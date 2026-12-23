@@ -2,39 +2,39 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsLedSigla.py: sigla luminata „A” a receptoarelor ZGEMMA H8 (fara afisaj), cu culori si efecte dupa ce face receptorul.
+# HdsLedSigla.py: illuminated "A" logo of ZGEMMA H8 receivers (without display), with colors and effects according to what the receiver does.
 #
-# PLACA (masurat pe ZGEMMA H8.2H Plus cu 0.7.8):
-# - sigla are doua LED-uri (doua culori), fiecare pe o linie GPIO a SoC-ului HiSilicon (controler PL061, grupa GPIO5 de la
-#   0xF8004000): gpio40 (bitul 0) culoarea de pornit, gpio45 (bitul 5) culoarea de standby, aprinse pe nivelul 1. Le comanda
-#   driverul placii (modulul ofuscat h8_4, prin gpiolib): la pornit bitul 0 = /proc/stb/power/powerled si bitul 5 stins; cu
-#   „aux” in /proc/stb/avs/0/input (enigma2 la intrarea in standby) bitul 0 stins si bitul 5 = standbyled; suspendled il ia
-#   microcontrolerul la oprirea completa. Nodurile au numai „off” / „on”.
-# - Nu exista PWM, LED RGB sau microcontroler de panou pe i2c. Scris direct, driverul nu rescrie pinii: cele doua culori se
-#   pot aprinde fiecare, amandoua deodata (a treia nuanta, amestecul) sau deloc; clipirile se fac din program (eTimer), iar
-#   trecerile line (respiratia) dintr-un proces python3 separat care aprinde si stinge liniile de PWM_HZ ori pe secunda
-#   (masurat: ~4% dintr-un nucleu, numai cat merge respiratia).
-# - ZGEMMA H8.2H SE (h8se_*) nu e masurat: driverul lui n-are powerled, numai standbyled / suspendled.
-# - Liniile se scriu prin /dev/mem, cu adresarea mascata PL061 (baza + (masca << 2)): se ating numai cei doi biti ai siglei,
-#   niciodata ceilalti pini ai grupei. Directia nu se schimba: modulul lucreaza numai daca driverul le-a facut deja iesiri.
-# - Ce lasa driverul pe cele doua linii la pornit si in standby se tine minte (STARE_FABRICA, pe tmpfs) si se pune la loc
-#   cand efectul se termina, deci „Ca din fabrică” inseamna exact purtarea driverului.
+# BOARD (measured on ZGEMMA H8.2H Plus with 0.7.8):
+# - the logo has two LEDs (two colors), each on a GPIO line of the HiSilicon SoC (PL061 controller, GPIO5 group from
+#   0xF8004000): gpio40 (bit 0) power-on color, gpio45 (bit 5) standby color, lit on level 1. Controlled by the board
+#   driver (obfuscated module h8_4, via gpiolib): on power-on bit 0 = /proc/stb/power/powerled and bit 5 off; with "aux"
+#   in /proc/stb/avs/0/input (enigma2 on standby entry) bit 0 off and bit 5 = standbyled; suspendled is taken by the
+#   microcontroller on complete shutdown. Nodes have only "off" / "on".
+# - There is no PWM, RGB LED, or panel microcontroller on i2c. Written directly, the driver does not rewrite pins: the
+#   two colors can be lit each, both at once (third shade, mix), or none; blinks are done by software (eTimer), and smooth
+#   transitions (breathing) by a separate python3 process that turns the lines on and off PWM_HZ times per second
+#   (measured: ~4% of a core, only while breathing runs).
+# - ZGEMMA H8.2H SE (h8se_*) is not measured: its driver has no powerled, only standbyled / suspendled.
+# - Lines are written via /dev/mem, with PL061 masked addressing (base + (mask << 2)): only the two logo bits are touched, never
+#   other pins of the group. Direction does not change: the module works only if the driver has already made them outputs.
+# - What the driver leaves on the two lines at boot and in standby is remembered (STARE_FABRICA, on tmpfs) and put back
+#   when the effect ends, so "Factory-like" means exactly the driver's behavior.
 #
-# STARILE, de la cea mai importanta: actualizarea care se instaleaza, cautarea de canale, antena care se roteste, semnalul
-# prins (cateva secunde), inregistrarea, asistenta pornita; apoi starea de baza: pornit sau standby. Starile se afla din ce
-# exista deja: registrul „ocupat” al paznicului (Components/HdsPaznic.py: scanare, cautare oarba, piste, motor,
-# actualizare), motorul din nucleu (eDVBSatelliteEquipmentControl.hdsRotorMovingSlot), Components/HdsActualizari.py,
-# inregistrarile din Navigation, sesiunea asistentei (Components/HdsAsistenta.py) si evTunedIn.
+# STATES, from most important: update installing, channel scan, antenna rotating, signal locked (a few seconds),
+# recording, support started; then base state: on or standby. States are found from what already exists:
+# watchdog "busy" register (Components/HdsPaznic.py: scan, blind scan, tracks, motor, update),
+# kernel motor (eDVBSatelliteEquipmentControl.hdsRotorMovingSlot), Components/HdsActualizari.py, recordings
+# from Navigation, support session (Components/HdsAsistenta.py) and evTunedIn.
 #
-# DIN FABRICA nu se scrie nimic pe pini: pornit si standby „Ca din fabrică”, „Sigla arată ce face receptorul” Nu. Singura
-# scriere din fabrica e suspendled „on” (randul opririi complete, „Aprinsă”): asa il pune imaginea producatorului, iar
-# driverul porneste cu „off” (pe 0.7.8 sigla ramanea stinsa la oprirea completa). Orice alegere schimbata (pe televizor sau
-# in web, /settings?id=hds_led_sigla) se vede pe loc PREVIZUALIZARE_S secunde.
-# Pe un model fara pinii masurati (PLACI) raman numai randul opririi complete (suspendled) si nimic din rest.
+# FACTORY default writes nothing to pins: on and standby "Factory-like", "Logo shows what the receiver does" No. The only
+# factory write is suspendled "on" (the complete shutdown row, "Lit"): that's how the manufacturer's image sets it, and
+# the driver starts with "off" (on 0.7.8 the logo remained off at complete shutdown). Any changed choice (on TV or in web,
+# /settings?id=hds_led_sigla) is seen instantly PREVIZUALIZARE_S seconds. On a
+# model without measured pins (BOARDS) only the complete shutdown row (suspendled) remains and nothing else.
 #
-# FIRUL: totul pe firul enigma2 (eTimer); ceasul starilor bate numai cand ceva nu e „din fabrica”, iar ceasul efectului
-# numai cat ruleaza un efect cu cadre. Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc
-# direct, iar procesul de respiratie il ruleaza ca program (--pwm).
+# THREAD: everything on the enigma2 thread (eTimer); the state clock beats only when something is not "factory", and the
+# effect clock only while an effect with frames is running. The file imports nothing from enigma2 on load: PC tests use it
+# directly, and the breathing process runs it as a program (--pwm).
 
 import math
 import os
@@ -43,9 +43,9 @@ import subprocess
 import sys
 import time
 
-# Pinii siglei, numai unde au fost masurati pe placa adevarata. baza: grupa PL061; a / b: bitul culorii de pornit / de
-# standby in grupa; sus_*: True cand nivelul 1 aprinde culoarea; fabrica: octetul lasat de driver pe cei doi biti la pornit
-# si in standby (cu powerled / standbyled „on”), folosit pana cand modulul il citeste singur de pe placa.
+# Logo pins, only where measured on the real board. base: PL061 group; a / b: power-on / standby color bit in the
+# group; sus_*: True when level 1 lights the color; factory: byte left by the driver on the two bits at power-on and
+# standby (with powerled / standbyled "on"), used until the module reads it from the board itself.
 PLACI = {
 	"zgemmah82hplus": {"baza": 0xF8004000, "a": 0, "b": 5, "sus_a": True, "sus_b": True,
 		"fabrica": {"pornit": 0x01, "standby": 0x20}},
@@ -54,14 +54,14 @@ MODELE_H8 = ("zgemmah82hplus", "zgemmah8se", "zgemmah82h", "zgemmah8")
 
 NOD_OPRIRE = "/proc/stb/power/suspendled"
 DEV_MEM = "/dev/mem"
-STARE_FABRICA = "/tmp/hds-led-sigla-fabrica"    # ce lasa driverul: „pornit=<octet>” si „standby=<octet>”
+STARE_FABRICA = "/tmp/hds-led-sigla-fabrica"    # what the driver leaves: "on=<byte>" and "standby=<byte>"
 DATE_PL061 = 0x3FC
 DIRECTIE_PL061 = 0x400
 
-TIC_STARI_MS = 500           # cat de des se privesc starile (si se pune la loc sigla pe care driverul a schimbat-o)
-INTARZIERE_STANDBY_MS = 500  # dupa intrarea / iesirea din standby: driverul isi pune intai culoarea lui
+TIC_STARI_MS = 500           # how often states are checked (and the logo restored if the driver changed it)
+INTARZIERE_STANDBY_MS = 500  # after entering / exiting standby: the driver sets its color first
 PREVIZUALIZARE_S = 6.0
-SEMNAL_S = 3.0               # cat arata sigla „semnalul prins”
+SEMNAL_S = 3.0               # how much the "signal locked" logo shows
 PWM_HZ = 100
 PRAG_PWM = 0.0002       # sub 0,2 ms aprins = stins
 RESPIRA_S = 3.0
@@ -75,14 +75,14 @@ def N_(text):
 
 try:
 	_
-except NameError:      # probele de pe PC
+except NameError:      # PC tests
 	def _(text):
 		return text
 
 
-# ---------------------------------------------------------------- efectele
+# ---------------------------------------------------------------- effects
 
-# (valoarea, eticheta). „fabrica” numai la pornit si standby, „obisnuit” numai la starile de mai sus.
+# (value, label). "factory" only at power-on and standby, "usual" only at the states above.
 EFECTE = (
 	("fabrica", N_("Ca din fabrică")),
 	("obisnuit", N_("Nu se schimbă")),
@@ -98,7 +98,7 @@ EFECTE = (
 	("respira", N_("Respiră încet, culoarea de standby")),
 	("lin", N_("Trece lin prin toate culorile")),
 )
-# cadrele: (culoarea de pornit, culoarea de standby, milisecunde); 0 ms = static
+# frames: (power-on color, standby color, milliseconds); 0 ms = static
 CADRE = {
 	"a": ((1, 0, 0),),
 	"b": ((0, 1, 0),),
@@ -111,10 +111,10 @@ CADRE = {
 	"pe_rand": ((1, 0, 350), (1, 1, 350), (0, 1, 350), (1, 1, 350)),
 }
 EFECTE_PWM = ("respira", "lin")
-# fara procesul de respiratie (python3 lipsa, proces cazut): cel mai apropiat efect cu cadre
+# without breathing process (python3 missing, process crashed): closest effect with frames
 INLOCUIRE_PWM = {"respira": "clipb", "lin": "pe_rand"}
 
-# randurile: (cheia din config.hds_led_sigla, starea, valoarea din fabrica)
+# rows: (key from config.hds_led_sigla, state, factory value)
 STARI_BAZA = (("pornit", "fabrica"), ("standby", "fabrica"))
 STARI_EVENIMENT = (
 	("actualizare", "respira"),
@@ -124,7 +124,7 @@ STARI_EVENIMENT = (
 	("inregistrare", "clipb"),
 	("asistenta", "ab"),
 )
-ORDINE = tuple(s for s, _i in STARI_EVENIMENT)     # de la cea mai importanta
+ORDINE = tuple(s for s, _i in STARI_EVENIMENT)     # from most important
 MOTIVE_CAUTARE = ("scanare", "oarba", "piste")
 
 
@@ -141,12 +141,12 @@ def alegeriOprire():
 
 
 def cadre(efect):
-	"""Cadrele unui efect fara respiratie; None pentru „fabrica” / „obisnuit” / efectele cu respiratie."""
+	"""Frames of an effect without breathing; None for "factory" / "usual" / effects with breathing."""
 	return CADRE.get(efect)
 
 
 def nivelePwm(efect, t):
-	"""(nivelul culorii de pornit, al celei de standby), 0..1 dupa gama, la t secunde de la inceputul efectului."""
+	"""(power-on color level, standby color level), 0..1 by gamma, at t seconds from effect start."""
 	if efect == "respira":
 		x = (1.0 - math.cos(2.0 * math.pi * (t % RESPIRA_S) / RESPIRA_S)) / 2.0
 		return 0.0, x ** GAMA
@@ -163,7 +163,7 @@ def _jurnal(text):
 # ---------------------------------------------------------------- pinii
 
 class Pini(object):
-	"""Cele doua linii ale siglei intr-o grupa PL061, prin /dev/mem. Scrierea mascata atinge numai bitii siglei."""
+	"""The two logo lines in a PL061 group, via /dev/mem. Masked write touches only logo bits."""
 
 	def __init__(self, baza, a, b, sus_a=True, sus_b=True, cale=DEV_MEM):
 		self.baza, self.bit_a, self.bit_b = baza, a, b
@@ -194,14 +194,14 @@ class Pini(object):
 			self.mm = None
 
 	def iesiri(self):
-		"""True cand driverul a facut ambele linii iesiri (registrul de directie)."""
+		"""True when the driver has made both lines outputs (direction register)."""
 		return (self.cuvinte[DIRECTIE_PL061 >> 2] & self.masca) == self.masca
 
 	def citesteBrut(self):
 		return self.cuvinte[DATE_PL061 >> 2] & self.masca
 
 	def scrieBrut(self, valoare):
-		# adresa baza + (masca << 2): numai bitii din masca se schimba (PL061), deci indexul cuvantului e chiar masca
+		# base address + (mask << 2): only bits in the mask change (PL061), so the word index is exactly the mask
 		self.cuvinte[self.masca] = valoare & self.masca
 
 	def brut(self, a, b):
@@ -216,11 +216,11 @@ class Pini(object):
 		self.scrieBrut(self.brut(a, b))
 
 
-# ---------------------------------------------------------------- procesul de respiratie (--pwm)
+# ---------------------------------------------------------------- heartbeat process (--pwm)
 
 def ruleazaPwm(baza, a, b, sus_a, sus_b, efect, parinte=None, durata=None):
-	"""Aprinde si stinge liniile de PWM_HZ ori pe secunda, cu nivelele din nivelePwm. Se opreste la SIGTERM sau cand
-	enigma2 (parintele) nu mai exista; nu pune nimic la loc (o face enigma2, care stie ce urmeaza)."""
+	"""Turns the PWM_HZ lines on and off per second, with the levels from nivelePwm. Stops at SIGTERM or when enigma2
+	(parent) no longer exists; puts nothing back (enigma2 does it, which knows what follows)."""
 	pini = Pini(baza, a, b, sus_a, sus_b)
 	pini.deschide()
 	oprit = []
@@ -244,7 +244,7 @@ def ruleazaPwm(baza, a, b, sus_a, sus_b, efect, parinte=None, durata=None):
 		trecut = 0.0
 		for durata_pas, care in sorted(((ta, 0), (tb, 1))):
 			if durata_pas <= PRAG_PWM or durata_pas >= perioada - PRAG_PWM:
-				continue        # stinsa toata perioada, sau aprinsa toata perioada
+				continue        # off the whole period, or on the whole period
 			time.sleep(max(0.0, durata_pas - trecut))
 			trecut = durata_pas
 			stari[care] = False
@@ -253,41 +253,41 @@ def ruleazaPwm(baza, a, b, sus_a, sus_b, efect, parinte=None, durata=None):
 	pini.inchide()
 
 
-# ---------------------------------------------------------------- motorul
+# ---------------------------------------------------------------- engine
 
 class Sigla(object):
-	"""Alege efectul dupa stare si il pune pe pini. Starile si ceasurile se dau din afara la probe (stari, ceas)."""
+	"""Chooses effect by state and sets it on pins. States and clocks are provided from outside for tests (states, clock)."""
 
 	def __init__(self, pini, setari, stari=None, ceas=None, cale_fabrica=STARE_FABRICA, porneste_pwm=None,
 			fabrica_implicita=None):
 		self.pini = pini
-		self.setari = setari                # functie: cheie -> valoare (config.hds_led_sigla.<cheie>.value)
+		self.setari = setari                # function: key -> value (config.hds_led_sigla.<key>.value)
 		self.stari = stari or StariReceptor()
 		self.ceas = ceas or time.monotonic
 		self.cale_fabrica = cale_fabrica
 		self.porneste_pwm = porneste_pwm or self._pornestePwm
 		self.fabrica = dict(fabrica_implicita or {})
 		citit, suprascris = self._citesteFabrica()
-		self.citit = set(citit)             # starile de baza citite de pe placa in aceasta pornire a receptorului
+		self.citit = set(citit)             # base states read from the board in this receiver boot
 		self.fabrica.update(citit)
-		# pinii sunt acum ai nostri (nu ai driverului); dupa o cadere a enigma2 in mijlocul unui efect, din fisier
+		# pins are now ours (not the driver's); after an enigma2 crash in the middle of an effect, from file
 		self.suprascris = suprascris
 		self.captura = False
-		self.efect = None                   # efectul pus acum (None = al driverului)
+		self.efect = None                   # effect currently set (None = driver's)
 		self.cadre = None
 		self.index = 0
 		self.pwm = None
 		self.pwm_esuat = False
 		self.previzualizare = None          # (efect, pana_la)
 		self.semnal_pana = 0.0
-		self.pauza = False                  # intre schimbarea standby-ului si citirea culorii driverului
-		self.cere_cadru = None              # functie(ms): ceasul efectului (eTimer.start)
+		self.pauza = False                  # between standby change and driver color reading
+		self.cere_cadru = None              # function(ms): effect clock (eTimer.start)
 		self.opreste_cadru = None
 
-	# ---- starea driverului ----
+	# ---- driver status ----
 
 	def _citesteFabrica(self):
-		"""({starea: octetul driverului} citite pe placa, pinii erau ai nostri) din STARE_FABRICA (tmpfs)."""
+		"""({state: driver byte} read on the board, pins were ours) from STARE_FABRICA (tmpfs)."""
 		d, suprascris = {}, False
 		try:
 			with open(self.cale_fabrica, "r") as f:
@@ -313,7 +313,7 @@ class Sigla(object):
 		return "standby" if self.stari.inStandby() else "pornit"
 
 	def tineMinteDriverul(self):
-		"""Ce a lasat driverul pe pini pentru starea de baza de acum; numai cand pinii nu sunt ai nostri."""
+		"""What the driver left on pins for the current base state; only when pins are not ours."""
 		if self.suprascris:
 			return
 		baza = self.baza()
@@ -321,7 +321,7 @@ class Sigla(object):
 		self.citit.add(baza)
 		self._scrieFabrica()
 
-	# ---- alegerea ----
+	# ---- choice ----
 
 	def efectDorit(self):
 		acum = self.ceas()
@@ -359,8 +359,8 @@ class Sigla(object):
 		self.aplica()
 
 	def previzualizeaza(self, efect):
-		"""O alegere schimbata se vede PREVIZUALIZARE_S: „fabrica” arata culoarea driverului, „obisnuit” (o stare care
-		nu schimba nimic) efectul starii de baza. Un efect cu respiratie ales din nou se incearca iar cu procesul."""
+		"""A changed choice is seen PREVIZUALIZARE_S: "factory" shows the driver color, "normal" (a state that
+		changes nothing) the base state effect. A breathing effect chosen again is tried again with the process."""
 		if efect in EFECTE_PWM:
 			self.pwm_esuat = False
 		self.previzualizare = ({"fabrica": "_driver", "obisnuit": "_baza"}.get(efect, efect),
@@ -368,14 +368,14 @@ class Sigla(object):
 		self.aplica()
 
 	def activ(self):
-		"""Trebuie ceasul starilor? Numai cand ceva nu e din fabrica (sau o previzualizare)."""
+		"""Is the state clock needed? Only when something is not factory (or a preview)."""
 		if self.previzualizare is not None or self.suprascris:
 			return True
 		if self.setari("stari"):
 			return True
 		return any(self.setari(k) not in (None, "fabrica") for k, _i in STARI_BAZA)
 
-	# ---- punerea pe pini ----
+	# ---- pin mapping ----
 
 	def aplica(self):
 		if self.pauza:
@@ -475,7 +475,7 @@ class Sigla(object):
 				pass
 
 	def verificaPwm(self):
-		"""Procesul de respiratie cazut: efectul trece pe cadre (INLOCUIRE_PWM)."""
+		"""Breathing process crashed: effect switches to frames (INLOCUIRE_PWM)."""
 		if self.pwm is not None and self.pwm.poll() is not None:
 			_jurnal("respiratia s-a oprit (cod %s), trec pe clipire" % self.pwm.returncode)
 			self.pwm = None
@@ -486,10 +486,10 @@ class Sigla(object):
 	# ---- standby ----
 
 	def laSchimbareaStandby(self):
-		"""Intrarea sau iesirea din standby: efectul se opreste (driverul isi pune culoarea lui), apoi peste
-		INTARZIERE_STANDBY_MS se pune efectul starii noi. Culoarea driverului se citeste numai cand pinii erau ai lui
-		(fara efect): altfel ar putea ramane pe pini ultimul cadru al nostru, iar la sfarsitul efectului se pune cea
-		stiuta pentru starea noua."""
+		"""Entering or exiting standby: effect stops (driver puts its color), then after INTARZIERE_STANDBY_MS
+		the new state effect is applied. Driver color is read only when pins were its own (no effect):
+		otherwise our last frame could remain on the pins, and at the end of the effect the one known for the
+		new state is applied."""
 		self.captura = not self.suprascris
 		self._oprestePwm()
 		self._opresteCadre()
@@ -504,17 +504,17 @@ class Sigla(object):
 		self.aplica()
 
 	def opreste(self):
-		"""La iesirea enigma2: pinii ai driverului, ca in fabrica."""
+		"""On enigma2 exit: pins to driver, as in factory."""
 		self._oprestePwm()
 		self._opresteCadre()
 		self.efect = None
 		self._puneDriverul()
 
 
-# ---------------------------------------------------------------- starile receptorului (enigma2)
+# ---------------------------------------------------------------- receiver states (enigma2)
 
 class StariReceptor(object):
-	"""Ce face receptorul acum, din ce exista deja in imagine. Fiecare privire e ieftina si nu arunca niciodata."""
+	"""What the receiver is doing now, from what already exists in the image. Each check is cheap and never raises."""
 
 	def __init__(self, session=None):
 		self.session = session
@@ -564,7 +564,7 @@ class StariReceptor(object):
 			return False
 		if getattr(getattr(m, "actualizari", None), "faza", None) == "instalez":
 			return True
-		# opkg pornit din Extensii sau din SSH: /proc/locks, cel mult o data la 2 s
+		# opkg started from Extensions or SSH: /proc/locks, at most once every 2 s
 		acum = time.monotonic()
 		if acum - self._opkg[0] >= 2.0:
 			try:
@@ -574,8 +574,8 @@ class StariReceptor(object):
 		return self._opkg[1]
 
 	def _inregistrare(self):
-		"""Numai inregistrarile adevarate (temporizatoarele care inregistreaza, si cele pornite pe loc): getRecordings
-		numara si fluxurile trimise in retea (StreamService)."""
+		"""Only actual recordings (timers recording, and those started on the spot): getRecordings also counts
+		streams sent over the network (StreamService)."""
 		try:
 			import NavigationInstance
 			nav = NavigationInstance.instance
@@ -594,7 +594,7 @@ class StariReceptor(object):
 			return False
 
 
-# ---------------------------------------------------------------- legatura cu enigma2
+# ---------------------------------------------------------------- link with enigma2
 
 _sigla = None
 _ceasuri = {}
@@ -621,7 +621,7 @@ def areOprire(m=None):
 
 
 def areCulori(m=None):
-	"""Pinii siglei masurati pentru model, /dev/mem deschis si liniile deja iesiri ale driverului."""
+	"""Logo pins measured for the model, /dev/mem opened and lines already set as driver outputs."""
 	p = placa(m)
 	if p is None or not os.path.exists(DEV_MEM):
 		return False
@@ -637,7 +637,7 @@ def areCulori(m=None):
 
 
 def initConfig():
-	"""config.hds_led_sigla si SystemInfo HdsLedSigla (intrarea din meniu) / HdsLedSiglaCulori (randurile cu culori)."""
+	"""config.hds_led_sigla and SystemInfo HdsLedSigla (menu entry) / HdsLedSiglaCulori (color rows)."""
 	from Components.config import config
 	if "hds_led_sigla" in config.content.items:
 		return
@@ -670,7 +670,7 @@ def _cfg():
 
 
 def aplicaOprirea(element=None):
-	"""Sigla la oprirea completa: suspendled, ca setarea din fabrica (driverul o da microcontrolerului)."""
+	"""Logo on full shutdown: suspendled, like the factory setting (the driver passes it to the microcontroller)."""
 	if not areOprire():
 		return
 	try:
@@ -754,8 +754,8 @@ def _laEveniment(ev):
 
 
 def _laSchimbare(cheie, valoare):
-	# ultima valoare vazuta: la „Închide fără salvare” ecranul Setup pune la loc fiecare rand (si anunta), dar numai un
-	# rand schimbat de adevarat se previzualizeaza
+	# last seen value: on "Close without saving" the Setup screen resets each row (and notifies), but
+	# only a truly changed row is previewed
 	ultima = [valoare]
 
 	def notificator(element):
@@ -773,7 +773,7 @@ def _laSchimbare(cheie, valoare):
 
 
 def porneste(session):
-	"""Din mytest.py, dupa sesiune. Fara pinii masurati: numai randul opririi complete."""
+	"""From mytest.py, after session. Without measured pins: only the full shutdown row."""
 	global _sigla
 	initConfig()
 	c = _cfg()
@@ -811,7 +811,7 @@ def porneste(session):
 
 
 def opreste():
-	"""La iesirea enigma2: pinii la driver (oprirea completa o tine microcontrolerul, dupa suspendled)."""
+	"""On enigma2 exit: pins to driver (full shutdown is held by the microcontroller, after suspendled)."""
 	global _sigla
 	s, _sigla = _sigla, None
 	for t in _ceasuri.values():

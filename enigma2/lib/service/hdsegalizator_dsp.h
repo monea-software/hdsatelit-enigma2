@@ -2,49 +2,49 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsegalizator_dsp.h: prelucrarea sunetului pentru egalizatorul din procesor (lib/service/hdsegalizator.cpp).
- * Fisierul nu depinde de enigma2, de GStreamer sau de ALSA, ca sa se poata proba singur pe PC.
+ * hdsegalizator_dsp.h: audio processing for the processor equalizer (lib/service/hdsegalizator.cpp). The
+ * file does not depend on enigma2, GStreamer, or ALSA, so it can be tested alone on a PC.
  *
- * Sunetul intra ca esantioane float intretesute, stereo, la 48 kHz (asa il da conversia din GStreamer).
+ * Audio enters as interleaved float samples, stereo, at 48 kHz (as provided by GStreamer conversion).
  *
- * Egalizator: 10 benzi la cate o octava (31 Hz ... 16 kHz, centrele 1000 * 2^(i-5) Hz), fiecare banda un filtru cu
- * varf (biquad, formulele publice din „Audio EQ Cookbook”), Q = sqrt(2) (latimea de o octava),
- * castig -24..+18 dB. Calculul e pe double, in forma directa I: la 31 Hz polii sunt foarte aproape de cercul unitate,
- * iar float ar aduce zgomot si oscilatii mici. O banda la 0 dB nu se calculeaza dupa stingerea reziduului anterior
- * (istoria ei se tine la zi, ca pornirea ei sa nu pocneasca).
- * Schimbarile nu sar: castigul fiecarei benzi se apropie de tinta cu cel mult PAS_DB pe fiecare bucata de BUCATA cadre
- * (12 dB in ~130 ms), iar coeficientii se refac numai pentru benzile care s-au miscat.
- * Castigul de dinainte (dupa benzi): numai cat cer varfurile adevarate ale sunetului. Varful fiecarei bucati, luat dupa
- * benzi, intra intr-o anvelopa care urca pe loc si coboara in REVENIRE_VARF_S; castigul tine anvelopa sub
- * PLAFON_INAINTE (-1 dBFS), fara sa scada vreodata mai mult decat cea mai mare ridicare a curbei (din raspunsul celor 10
- * filtre, pe PUNCTE_RASPUNS frecvente, la fiecare tinta noua) si fara sa urce peste 1. Asa, la un post cu loc pana la
- * plin (cum sunt cele mai multe), o banda ridicata se aude chiar mai tare, iar restul ramane la fel de tare ca fara
- * egalizator; numai un sunet deja aproape de plin coboara cat trebuie ca sa nu se strice. Ce scapa in primele
- * milisecunde prinde limitatorul.
- * Modul „Noapte”: compresor cu detector RMS (atac 10 ms, revenire 250 ms), prag -30 dBFS, raport 3:1, cot moale de
- * 6 dB, apoi +8 dB: partile incete urca, cele tari coboara.
- * Limitatorul de la capat (varf, fara intarziere): nimic nu trece de PLAFON; lucreaza rar, numai cand „Noapte” sau
- * nivelul ridica sunetul.
- * Rampa de pornire si de oprire: RAMPA_MS, ca intrarea si iesirea din egalizator sa nu pocneasca.
+ * Equalizer: 10 bands at one octave each (31 Hz ... 16 kHz, centers 1000 * 2^(i-5) Hz), each band a peak filter
+ * (biquad, public formulas from "Audio EQ Cookbook"), Q = sqrt(2) (one octave width), gain
+ * -24..+18 dB. Calculation is in double, direct form I: at 31 Hz poles are very close to the unit circle, and float
+ * would introduce noise and small oscillations. A band at 0 dB is not calculated after extinguishing the previous
+ * residue (its history is kept up to date, so its start does
+ * not pop). Changes do not jump: each band's gain approaches the target by at most PAS_DB per piece of CHUNK frames
+ * (12 dB in ~130 ms), and coefficients are recalculated only for the bands that moved.
+ * Previous gain (after bands): only as much as the true audio peaks require. The peak of each piece, taken after bands,
+ * enters an envelope that rises instantly and falls in REVENIRE_VARF_S; gain keeps the envelope under
+ * PLAFON_INAINTE (-1 dBFS), without ever dropping more than the largest curve rise (from the response of the 10 filters,
+ * on PUNCTE_RASPUNS frequencies, at each new target) and without rising above 1. Thus, on a station with headroom
+ * (like most), a raised band sounds even louder, and the rest remains as loud as without the equalizer; only audio
+ * already near full drops as much as needed to avoid distortion. What escapes in the first milliseconds is
+ * caught by the limiter. "Night"
+ * mode: compressor with RMS detector (attack 10 ms, release 250 ms), threshold -30 dBFS, ratio 3:1, soft knee
+ * of 6 dB, then +8 dB: quiet parts rise, loud ones drop.
+ * End limiter (peak, no delay): nothing passes the CEILING; works rarely, only when "Night" or
+ * level raises the audio.
+ * Start and stop ramp: RAMPA_MS, so that equalizer input and output do not pop.
  *
- * Spectru: nivelul sunetului care iese (dupa egalizator, inainte de volum), pe aceleasi 10 benzi, din FFT pe FFT_N
- * esantioane (fereastra Hann), de 10 ori pe secunda, in dBFS; urca pe loc si coboara cu cel mult 60 dB/s, pentru desen.
+ * Spectrum: level of output audio (after equalizer, before volume), on the same 10 bands, from FFT on FFT_N
+ * samples (Hann window), 10 times per second, in dBFS; rises instantly and falls by at most 60 dB/s, for drawing.
  *
- * Potrivire: tamponul dintre decodare si placa de sunet, cu potrivirea ceasurilor. Postul trimite esantioanele dupa
- * ceasul lui, placa le cere dupa ceasul ei; diferenta (zeci de milionimi) ar goli sau ar umple tamponul in ore. Citirea
- * trece printr-o interpolare Hermite cu 4 puncte, cu raportul 1 + K * abaterea (plafonat la MAX_ABATERE), deci
- * tamponul ramane in jurul tintei fara sarituri auzite. Golul (postul se opreste) iese ca liniste, cu o coborare
- * scurta a ultimului esantion, apoi se asteapta din nou tinta. Un scriitor si un cititor, pe fire diferite.
+ * Matching: buffer between decoding and sound card, with clock matching. The station sends samples by its clock, the
+ * board requests them by its own; the difference (tens of millionths) would empty or fill the buffer in hours. Reading
+ * passes through a Hermite interpolation with 4 points, with ratio 1 + K * deviation (capped at MAX_ABATERE), so
+ * the buffer remains around the target without audible jumps. Gap (station stops) exits as silence, with a short
+ * drop of the last sample, then waits for the target again. One writer and one reader, on different threads.
  *
- * Canalele TV: sunetul din procesor trebuie sa se auda odata cu imaginea pe care placa o arata dupa
- * ceasul ei. CeasImagine tine PTS-ul imaginii citit periodic (sincronul placii HiSilicon in ms, sau VIDEO_GET_PTS prin
- * servicedvb): afla singur unitatea (driverul poate da ms sau 90 kHz) daca sursa nu o spune, iar dintre citirile
- * ultimelor secunde o ia pe cea mai apropiata de schimbarea cadrului (cea mai mare diferenta fata de ceasul de perete),
- * ca saltul de un cadru sa nu intre in sincron.
- * SincronImagine compara PTS-ul esantionului care urmeaza sa iasa cu PTS-ul imaginii din clipa in care se va auzi:
- * peste prag devreme -> tacere, peste prag tarziu -> aruncare, altfel raportul tamponului (Potrivire) se potriveste
- * incet, fara sarituri auzite. Pragul e PRAG_S la pornirea sunetului si PRAG_MERS_S cat merge.
- * RampaIesire: castigul de la iesire, ca nicio pornire, tacere sau corectie sa nu ajunga in placa drept salt.
+ * TV channels: audio from the processor must be heard with the image the board shows by its
+ * clock. CeasImagine keeps the image PTS read periodically (board sync HiSilicon in ms, or VIDEO_GET_PTS via
+ * servicedvb): finds the unit itself (driver can give ms or 90 kHz) if the source doesn't say it, and among
+ * the last seconds' readings it takes the one closest to the frame change (largest difference from wall clock), so
+ * the one-frame jump doesn't enter sync.
+ * SincronImagine compares the PTS of the sample about to exit with the image PTS at the moment it will be heard:
+ * above threshold early -> silence, above threshold late -> drop, otherwise buffer ratio (Matching) adjusts
+ * slowly, without audible jumps. Threshold is PRAG_S at audio start and PRAG_MERS_S while
+ * running. RampaIesire: output gain, so no start, silence, or correction reaches the board as a jump.
  */
 
 #ifndef __lib_service_hdsegalizator_dsp_h
@@ -58,7 +58,7 @@
 
 namespace hdsegal
 {
-	/* Serviciul audio Meson detine PCM-urile placii 0. Iesirile externe raman independente. */
+	/* Meson audio service owns the board's PCM 0. External outputs remain independent. */
 	inline bool pcmMesonRezervat(bool meson, const char *nume)
 	{
 		return meson && (!nume || !*nume || !strcmp(nume, "default") || !strcmp(nume, "dreamhdmi") ||
@@ -71,18 +71,18 @@ namespace hdsegal
 	static const double CASTIG_MINIM_DB = -24.0;
 	static const double CASTIG_MAXIM_DB = 18.0;
 	static const double Q_BANDA = 1.41421356237;
-	static const int BUCATA = 128;             /* cadre intre doua apropieri de tinta */
-	static const double PAS_DB = 0.25;         /* cat se misca o banda pe bucata */
-	static const int PUNCTE_RASPUNS = 160;     /* frecvente pentru raspunsul total, 20 Hz ... 20 kHz */
+	static const int BUCATA = 128;             /* frames between two target approaches */
+	static const double PAS_DB = 0.25;         /* how much a band moves per piece */
+	static const int PUNCTE_RASPUNS = 160;     /* frequencies for total response, 20 Hz ... 20 kHz */
 	static const double PLAFON = 0.966;        /* -0,3 dBFS */
-	static const double PLAFON_INAINTE = 0.891; /* -1 dBFS: tinta castigului de dinainte, sub limitator */
-	static const double REVENIRE_VARF_S = 3.0; /* anvelopa varfurilor coboara cu ~2,9 dB/s */
+	static const double PLAFON_INAINTE = 0.891; /* -1 dBFS: previous gain target, under limiter */
+	static const double REVENIRE_VARF_S = 3.0; /* peak envelope falls by ~2,9 dB/s */
 	static const double RAMPA_MS = 30.0;
 	static const int FFT_N = 2048;
-	static const int SPECTRU_PAS = 4800;       /* un spectru la 100 ms */
+	static const int SPECTRU_PAS = 4800;       /* a spectrum at 100 ms */
 	static const double SPECTRU_MINIM_DB = -90.0;
 	static const double ANTI_DENORMAL = 1e-20;
-	static const double REZIDUU_OCOLIRE = 1e-12; /* cel mult -240 dBFS: istoria filtrului poate fi inlocuita cu intrarea */
+	static const double REZIDUU_OCOLIRE = 1e-12; /* at most -240 dBFS: filter history can be replaced with input */
 
 	inline double frecventaBanda(int i)
 	{
@@ -99,7 +99,7 @@ namespace hdsegal
 		return v < jos ? jos : (v > sus ? sus : v);
 	}
 
-	/* ---------------------------------------------------------------- un filtru biquad, forma directa I */
+	/* ---------------------------------------------------------------- a biquad filter, direct form I */
 	struct Biquad
 	{
 		double b0, b1, b2, a1, a2;
@@ -119,10 +119,10 @@ namespace hdsegal
 				x1[c] = x2[c] = y1[c] = y2[c] = 0.0;
 		}
 
-		/* filtru cu varf la f0, castig in dB, factor Q, la rata fs */
+		/* peak filter at f0, gain in dB, Q factor, at rate fs */
 		void varf(double f0, double castig_db, double q, double fs)
 		{
-			/* La 0 dB numaratorul egaleaza numitorul, dar polii raman: reziduul vechi se stinge lin. */
+			/* At 0 dB numerator equals denominator, but poles remain: old residue extinguishes smoothly. */
 			double A = pow(10.0, castig_db / 40.0);
 			double w0 = 2.0 * M_PI * f0 / fs;
 			double cw = cos(w0);
@@ -135,7 +135,7 @@ namespace hdsegal
 			a2 = (1.0 - alfa / A) / a0;
 		}
 
-		/* modulul raspunsului la frecventa f (in dB) */
+		/* frequency response module f (in dB) */
 		double raspunsDb(double f, double fs) const
 		{
 			double w = 2.0 * M_PI * f / fs;
@@ -158,7 +158,7 @@ namespace hdsegal
 			return y;
 		}
 
-		/* banda ocolita: istoria urmeaza intrarea (iesirea = intrarea), ca pornirea ei sa plece din starea buna */
+		/* bypassed band: history follows input (output = input), so its start departs from a good state */
 		inline void ocolire(double x, int c)
 		{
 			x2[c] = x1[c];
@@ -176,14 +176,14 @@ namespace hdsegal
 		}
 	};
 
-	/* ---------------------------------------------------------------- setarile lantului */
+	/* ---------------------------------------------------------------- chain settings */
 	struct Setari
 	{
 		double benzi[BENZI];    /* dB, -24..+18 */
 		bool noapte;
-		int efect;              /* 0 = fara efect, 1..15 in ordinea interfetei */
-		double nivel_db;        /* potrivirea tariei fata de sunetul placii, -12..+12 */
-		double volum;           /* 0..1, volumul aplicat aici (1 cand il pune placa) */
+		int efect;              /* 0 = no effect, 1..15 in interface order */
+		double nivel_db;        /* loudness matching against board audio, -12..+12 */
+		double volum;           /* 0..1, volume applied here (1 when the board sets it) */
 		bool mut;
 
 		Setari()
@@ -198,7 +198,7 @@ namespace hdsegal
 		}
 	};
 
-	/* ---------------------------------------------------------------- FFT radix 2, pe loc */
+	/* ---------------------------------------------------------------- FFT radix 2, in-place */
 	inline void fft(std::vector<double> &re, std::vector<double> &im)
 	{
 		const size_t n = re.size();
@@ -242,7 +242,7 @@ namespace hdsegal
 		}
 	}
 
-	/* ---------------------------------------------------------------- spectrul pe cele 10 benzi */
+	/* ---------------------------------------------------------------- spectrum on the 10 bands */
 	class Spectru
 	{
 	public:
@@ -275,7 +275,7 @@ namespace hdsegal
 			}
 		}
 
-		/* nivelurile in dBFS (o sinusoida la plin = 0); versiunea creste la fiecare calcul */
+		/* levels in dBFS (full-scale sine = 0); version increases on each calculation */
 		void citeste(double niv[BENZI], unsigned *versiune) const
 		{
 			for (int b = 0; b < BENZI; b++)
@@ -305,7 +305,7 @@ namespace hdsegal
 			}
 			fft(m_re, m_im);
 			const double latime = (double)RATA / FFT_N;
-			/* o sinusoida la plin (amplitudine 1) are in varful ei (suma_ferestrei / 2)^2 */
+			/* a full-scale sine (amplitude 1) has at its peak (suma_ferestrei / 2)^2 */
 			const double norma = 4.0 / (m_suma_ferestrei * m_suma_ferestrei);
 			for (int b = 0; b < BENZI; b++)
 			{
@@ -321,7 +321,7 @@ namespace hdsegal
 				double p = 0.0;
 				for (int k = k0; k <= k1; k++)
 					p += m_re[k] * m_re[k] + m_im[k] * m_im[k];
-				/* fereastra Hann imparte energia unei sinusoide pe ~1,5 casute: suma pe banda o aduce inapoi */
+				/* Hann window splits sine energy over ~1,5 bins: sum over band brings it back */
 				double db = p > 0.0 ? 10.0 * log10(p * norma / 1.5) : SPECTRU_MINIM_DB;
 				if (db < SPECTRU_MINIM_DB)
 					db = SPECTRU_MINIM_DB;
@@ -342,13 +342,13 @@ namespace hdsegal
 		std::atomic<unsigned> m_versiune;
 	};
 
-	/* ---------------------------------------------------------------- efectele proprii, stereo, fara intarzierea caii directe
-	 * Memoria se aloca numai la construirea sesiunii, pe firul de control. Cele patru inele se refolosesc;
-	 * resetarea invalideaza numai numarul de esantioane scrise, fara golire mare pe firul audio.
-	 * La schimbare: 30 ms catre sunetul direct, resetare O(1), 30 ms catre efectul nou. Cererile intermediare
-	 * se reunesc in ultima tinta. Calea directa nu se opreste si nu asteapta ecoul/reverberatia.
-	 * Reverberatiile folosesc patru intarzieri, amortizare cu un pol si matrice ortogonala /2;
-	 * bucla are castig cel mult 0,84, deci energia libera scade. Nu exista biblioteci de efecte.
+	/* ---------------------------------------------------------------- own effects, stereo, without direct path delay Memory
+	 * is allocated only when building the session, on the control thread. The four rings are reused;
+	 * reset invalidates only the number of written samples, without large clearing on the audio
+	 * thread. On change: 30 ms towards direct audio, reset O(1), 30 ms towards new effect. Intermediate
+	 * requests are merged into the last target. Direct path does not stop and does not wait for
+	 * echo/reverb. Reverbs use four delays, damping with one pole and orthogonal matrix /2;
+	 * loop has gain at most 0,84, so free energy decreases. There are no effect libraries.
 	 */
 	class Efecte
 	{
@@ -364,7 +364,7 @@ namespace hdsegal
 		void seteaza(int efect) { m_cerut = efect >= 0 && efect < NUMAR ? efect : 0; }
 		bool activa() const { return m_activ != 0 || m_cerut != 0; }
 
-		/* Intoarce varful pentru detectorul deja existent al castigului de dinainte. */
+		/* Returns peak for the already existing previous gain detector. */
 		double prelucreaza(double *date, int n)
 		{
 			double varf = 0.0;
@@ -375,7 +375,7 @@ namespace hdsegal
 				if (v > varf)
 					varf = v;
 			}
-			/* Oscilatorul recursiv nu cere trigonometrie pe esantion si nu deriva in rulari lungi. */
+			/* Recursive oscillator does not require trigonometry per sample and does not drift in long runs. */
 			if (m_activ >= 7 && m_activ <= 11)
 			{
 				double norma = 1.0 / sqrt(m_sin * m_sin + m_cos * m_cos);
@@ -450,7 +450,7 @@ namespace hdsegal
 
 		inline void scrie(int linie, double x)
 		{
-			/* Limita de siguranta a memoriei nu se atinge cu semnal audio normal. */
+			/* Memory safety limit is not reached with normal audio signal. */
 			m_memorie[linie * CAPACITATE + m_poz[linie]] = (float)limiteaza(x, -256.0, 256.0);
 			if (++m_poz[linie] == CAPACITATE)
 				m_poz[linie] = 0;
@@ -485,7 +485,7 @@ namespace hdsegal
 				double a = citeste(0, d), b = citeste(1, d);
 				m_filtrat[0] += 0.28 * (a - m_filtrat[0]);
 				m_filtrat[1] += 0.28 * (b - m_filtrat[1]);
-				/* Si intrarea memoriei urca lin: primul ecou nu incepe cu o muchie dupa 310 ms. */
+				/* And memory input rises smoothly: first echo does not start with an edge after 310 ms. */
 				scrie(0, m_mix * l + (m_activ == 1 ? 0.38 * m_filtrat[0] : 0.46 * m_filtrat[1]));
 				scrie(1, m_mix * r + (m_activ == 1 ? 0.38 * m_filtrat[1] : 0.46 * m_filtrat[0]));
 				el = 0.82 * l + 0.32 * a;
@@ -516,7 +516,7 @@ namespace hdsegal
 				double b = fractionar(1, baza + adancime * (m_activ == 11 ? m_sin : m_cos));
 				scrie(0, m_mix * l + (m_activ == 8 ? 0.3 * a : 0.0));
 				scrie(1, m_mix * r + (m_activ == 8 ? 0.3 * b : 0.0));
-				/* Vibrato mixat: se pastreaza si aici cale directa fara intarziere (inclusiv la TV). */
+				/* Mixed vibrato: direct path without delay is kept here too (including TV). */
 				el = m_activ == 11 ? 0.15 * l + 0.85 * a : 0.74 * l + 0.26 * a;
 				er = m_activ == 11 ? 0.15 * r + 0.85 * b : 0.74 * r + 0.26 * b;
 			}
@@ -559,7 +559,7 @@ namespace hdsegal
 			}
 			else if (m_activ == 15)
 			{
-				/* Atenueaza centrul peste 180 Hz; basul central ramane. Nu separa orice voce. */
+				/* Attenuates center above 180 Hz; center bass remains. Does not separate every voice. */
 				double mijloc = 0.5 * (l + r), lateral = 0.5 * (l - r);
 				m_f1[0] += m_jos * (mijloc - m_f1[0]);
 				el = m_f1[0] + lateral;
@@ -583,7 +583,7 @@ namespace hdsegal
 		double m_sin, m_cos, m_rotSin, m_rotCos, m_feedback, m_amortizare, m_umed, m_jos, m_sus;
 	};
 
-	/* ---------------------------------------------------------------- lantul de prelucrare */
+	/* ---------------------------------------------------------------- processing chain */
 	class Lant
 	{
 	public:
@@ -598,7 +598,7 @@ namespace hdsegal
 			recalculeazaPregain();
 		}
 
-		/* setarile noi (intre doua prelucrari, pe acelasi fir) */
+		/* new settings (between two processings, on the same thread) */
 		void seteaza(const Setari &s)
 		{
 			bool benziNoi = false;
@@ -621,11 +621,11 @@ namespace hdsegal
 
 		const Setari &setari() const { return m_s; }
 
-		/* sus = sunetul urca in RAMPA_MS, altfel coboara */
+		/* up = audio rises in RAMPA_MS, otherwise falls */
 		void rampa(bool sus) { m_fade_tinta = sus ? 1.0 : 0.0; }
 		bool tacut() const { return m_fade == 0.0 && m_fade_tinta == 0.0; }
 
-		/* sare direct la tinta (inceputul unui flux: fara apropiere pe benzi, fara rampa pe volum) */
+		/* jumps directly to target (start of a stream: no approach on bands, no ramp on volume) */
 		void aseazaBenzile()
 		{
 			for (int i = 0; i < BENZI; i++)
@@ -641,13 +641,13 @@ namespace hdsegal
 			m_lim = 1.0;
 		}
 
-		/* castigul de dinainte de acum (dupa varfurile sunetului) si cel mai mic posibil (minus cea mai mare ridicare) */
+		/* previous gain from now (after audio peaks) and the lowest possible (minus the largest rise) */
 		double pregainDb() const { return 20.0 * log10(m_pregain_tinta); }
 		double pregainMinimDb() const { return 20.0 * log10(m_pregain_minim); }
 		unsigned limitari() const { return m_limitari; }
 		int benziActive() const { return m_benziActive; }
 
-		/* raspunsul total al celor 10 filtre la f (dB), pentru tinta de acum, fara castigul de dinainte */
+		/* total response of the 10 filters at f (dB), for current target, without previous gain */
 		double raspunsDb(double f) const
 		{
 			double s = 0.0;
@@ -692,7 +692,7 @@ namespace hdsegal
 				m_pregain_tinta = m_pregain_minim;
 		}
 
-		/* benzile se apropie de tinta cu cel mult PAS_DB */
+		/* bands approach target by at most PAS_DB */
 		void apropie()
 		{
 			m_benziActive = 0;
@@ -718,11 +718,11 @@ namespace hdsegal
 
 		void bucata(float *date, int n)
 		{
-			/* Verificarea reziduului se face o data pe bucata, nu pentru fiecare esantion. */
+			/* Residue verification is done once per piece, not for every sample. */
 			bool ocolite[BENZI];
 			for (int b = 0; b < BENZI; b++)
 				ocolite[b] = m_acum[b] == 0.0 && m_filtre[b].poateOcoli();
-			/* intai benzile, cu varful bucatii dupa ele (castigul de dinainte vede varful bucatii pe care o scaleaza) */
+			/* first bands, with piece peak after them (previous gain sees the peak of the piece it scales) */
 			double varf_bucata = 0.0;
 			for (int i = 0; i < n; i++)
 			{
@@ -747,8 +747,8 @@ namespace hdsegal
 				if (v > varf_bucata)
 					varf_bucata = v;
 			}
-			/* Fara efect: o singura verificare pe bucata, fara acces la memoria efectelor.
-			 * Efectul precede castigul automat, Noapte, Nivel si limitatorul final. */
+			/* No effect: single verification per piece, no access to effect memory.
+			 * Effect precedes automatic gain, Night, Level, and final limiter. */
 			if (m_efecte.activa())
 				varf_bucata = m_efecte.prelucreaza(m_lucru, n);
 			m_varf *= exp(-(double)n / (REVENIRE_VARF_S * RATA));
@@ -756,7 +756,7 @@ namespace hdsegal
 				m_varf = varf_bucata;
 			m_pregain_tinta = limiteaza(m_varf > PLAFON_INAINTE ? PLAFON_INAINTE / m_varf : 1.0, m_pregain_minim, 1.0);
 
-			/* castigurile scalare trec liniar de la valoarea veche la cea noua pe lungimea bucatii */
+			/* scalar gains pass linearly from old to new value over piece length */
 			const double pregain0 = m_pregain;
 			double pregain1 = m_pregain_tinta;
 			const double pas_pre = dbLaLiniar(PAS_DB);
@@ -766,7 +766,7 @@ namespace hdsegal
 				pregain1 = pregain0 / pas_pre;
 			m_pregain = pregain1;
 
-			/* volumul si nivelul: in sus cel mult ~1 dB pe bucata, in jos pe loc (liniar pe bucata) */
+			/* volume and level: up at most ~1 dB per piece, down instantly (linearly per piece) */
 			const double tinta_iesire = m_s.mut ? 0.0 : dbLaLiniar(m_s.nivel_db) * m_s.volum;
 			const double iesire0 = m_iesire;
 			double iesire1 = tinta_iesire;
@@ -798,7 +798,7 @@ namespace hdsegal
 					double p = 0.5 * (l * l + r * r);
 					m_env += (p > m_env ? k_atac : k_revenire) * (p - m_env);
 					double nivel = m_env > 1e-12 ? 10.0 * log10(m_env) : -120.0;
-					/* prag -30 dBFS, raport 3:1, cot moale de 6 dB, apoi +8 dB */
+					/* threshold -30 dBFS, ratio 3:1, soft knee of 6 dB, then +8 dB */
 					double peste = nivel + 30.0, red = 0.0;
 					if (peste > 3.0)
 						red = peste * (1.0 - 1.0 / 3.0);
@@ -810,7 +810,7 @@ namespace hdsegal
 				double o = (iesire0 + (iesire1 - iesire0) * t) * m_gr;
 				l *= o;
 				r *= o;
-				/* limitatorul: atac pe loc, revenire in ~80 ms */
+				/* limiter: attack instantly, release in ~80 ms */
 				double varf = fabs(l) > fabs(r) ? fabs(l) : fabs(r);
 				if (varf * m_lim > PLAFON)
 				{
@@ -820,7 +820,7 @@ namespace hdsegal
 				else
 				{
 					m_lim += k_lim * (1.0 - m_lim);
-					/* si revenirea trebuie sa respecte plafonul esantionului de acum */
+					/* and release must respect the current sample ceiling */
 					if (varf * m_lim > PLAFON)
 					{
 						m_lim = PLAFON / varf;
@@ -857,10 +857,10 @@ namespace hdsegal
 		unsigned m_limitari;
 	};
 
-	/* ---------------------------------------------------------------- PTS pe 33 de biti (90 kHz) */
+	/* ---------------------------------------------------------------- PTS on 33 bits (90 kHz) */
 	const uint64_t MASCA_PTS = ((uint64_t)1 << 33) - 1;
 
-	/* a - b, cu trecerea prin zero a ceasului de 33 de biti: in -2^32 .. 2^32-1 */
+	/* a - b, with rollover of 33-bit clock: in -2^32 .. 2^32-1 */
 	inline int64_t diferentaPts(uint64_t a, uint64_t b)
 	{
 		int64_t d = (int64_t)((a - b) & MASCA_PTS);
@@ -869,17 +869,17 @@ namespace hdsegal
 		return d;
 	}
 
-	/* ---------------------------------------------------------------- ceasul imaginii (canalele TV) */
+	/* ---------------------------------------------------------------- image clock (TV channels) */
 	class CeasImagine
 	{
 	public:
-		static const int FEREASTRA_MS = 3000;     /* citirile din care se alege cea de langa schimbarea cadrului */
-		/* sursa care isi spune unitatea (sincronul placii) da ceasul imaginii continuu, nu in trepte de un cadru: fereastra
-		   scurta, ca un salt inapoi al imaginii (placa tine imaginea pe loc) sa intre in sincron in sutimi, nu in 3 s */
+		static const int FEREASTRA_MS = 3000;     /* readings from which the one near frame change is chosen */
+		/* source that states its unit (board sync) gives image clock continuously, not in frame steps:
+		   short window, so an image jump back (board holds image) enters sync in hundredths, not 3 s */
 		static const int FEREASTRA_EXACTA_MS = 150;
-		static const int VECHI_MS = 1000;         /* fara citire noua atata timp: ceasul nu se mai stie */
-		static const int MASURA_MS = 800;         /* cat se masoara pentru unitate */
-		static const int64_t SALT = 45000;        /* 500 ms: alt flux, ceasul porneste din nou */
+		static const int VECHI_MS = 1000;         /* no new reading for this long: clock is no longer known */
+		static const int MASURA_MS = 800;         /* how much is measured for unit */
+		static const int64_t SALT = 45000;        /* 500 ms: other stream, clock starts again */
 
 		CeasImagine() { reseteaza(); }
 
@@ -895,8 +895,8 @@ namespace hdsegal
 			m_fereastra = FEREASTRA_MS;
 		}
 
-		/* o citire a decodorului: `brut` cum il da driverul, `t_ms` ceasul monoton; `unitate_stiuta` (1 = ms, 90 = 90 kHz)
-		   cand sursa isi spune unitatea (sincronul placii HiSilicon da ms), fara cele MASURA_MS de invatare */
+		/* a decoder reading: `brut` as given by driver, `t_ms` monotonic clock; `unitate_stiuta` (1 = ms, 90 = 90 kHz)
+		   when source states its unit (board sync HiSilicon gives ms), without the MASURA_MS learning ones */
 		void citire(long long brut, int64_t t_ms, int unitate_stiuta = 0)
 		{
 			if (brut <= 0)
@@ -921,7 +921,7 @@ namespace hdsegal
 					m_unitate = 90;
 				else
 				{
-					/* imaginea sta (pauza) sau a sarit: masurarea incepe din nou */
+					/* image is still (pause) or jumped: measurement starts again */
 					m_prima_t = t_ms;
 					m_prima = brut;
 					return;
@@ -936,7 +936,7 @@ namespace hdsegal
 				m_ref_ok = true;
 				m_n = 0;
 			}
-			/* fereastra: cele mai vechi de m_fereastra ies */
+			/* window: those older than m_fereastra exit */
 			int k = 0;
 			for (int i = 0; i < m_n; i++)
 				if (t_ms - m_t[i] <= m_fereastra)
@@ -961,7 +961,7 @@ namespace hdsegal
 			m_ultima_t = t_ms;
 		}
 
-		/* PTS-ul imaginii la clipa `t_ms` (90 kHz, 33 de biti); false cand nu se stie (unitatea, citiri vechi) */
+		/* image PTS at moment `t_ms` (90 kHz, 33 bits); false when unknown (unit, old readings) */
 		bool la(int64_t t_ms, uint64_t &pts) const
 		{
 			if (m_unitate == 0 || !m_ref_ok || m_n == 0 || m_ultima_t < 0 || t_ms - m_ultima_t > VECHI_MS)
@@ -986,7 +986,7 @@ namespace hdsegal
 			return m;
 		}
 
-		int m_unitate;                /* 0 inca nu se stie, 1 ms, 90 = 90 kHz */
+		int m_unitate;                /* 0 not yet known, 1 ms, 90 = 90 kHz */
 		int64_t m_prima_t;
 		long long m_prima;
 		bool m_ref_ok;
@@ -997,24 +997,24 @@ namespace hdsegal
 		int m_fereastra;
 	};
 
-	/* ---------------------------------------------------------------- decizia de sincron (canalele TV) */
+	/* ---------------------------------------------------------------- sync decision (TV channels) */
 	struct SincronImagine
 	{
 		enum Fapta { MERGE, TACERE, ARUNCA };
-		static constexpr double PRAG_S = 0.030;        /* la pornirea sunetului: peste atat tacere sau aruncare */
-		/* cat merge sunetul: abaterile mici (pasii perioadelor dmix, citirile ceasului) le potriveste raportul, incet si
-		   neauzit; numai peste atat se taie (cu rampa), ca sa nu se auda corectii pentru cateva milisecunde */
+		static constexpr double PRAG_S = 0.030;        /* on audio start: above this silence or drop */
+		/* while audio runs: small deviations (dmix period steps, clock readings) are matched by ratio, slowly and
+		   inaudibly; only above this it cuts (with ramp), so corrections for a few milliseconds are not heard */
 		static constexpr double PRAG_MERS_S = 0.080;
-		static constexpr double K = 0.1;               /* 10 ms -> 1000 de milionimi */
-		static constexpr double MAX_ABATERE = 0.002;   /* ca la Potrivire: neauzit */
+		static constexpr double K = 0.1;               /* 10 ms -> 1000 millionths */
+		static constexpr double MAX_ABATERE = 0.002;   /* like Matching: inaudible */
 
 		Fapta fapta;
-		int cadre;            /* la TACERE (cate cadre de tacere inainte de sunet) si ARUNCA (cate se arunca) */
-		double raport;        /* la MERGE: cadre de intrare pe cadru de iesire */
-		double eroare_s;      /* > 0: sunetul ar iesi devreme */
+		int cadre;            /* at SILENCE (how many silence frames before audio) and DROP (how many are dropped) */
+		double raport;        /* at RUNNING: input frames per output frame */
+		double eroare_s;      /* > 0: audio would exit early */
 
-		/* pts_sunet: PTS-ul esantionului care urmeaza sa intre in placa; intarziere_s: cat trece pana se aude (ALSA si
-		   placa); pts_imagine: PTS-ul imaginii acum; potrivire_s: cat mai tarziu sa se auda sunetul (reglajul omului) */
+		/* pts_sunet: PTS of sample about to enter board; intarziere_s: time until heard (ALSA and board);
+		   pts_imagine: image PTS now; potrivire_s: how much later audio should be heard (user adjustment) */
 		static SincronImagine decide(uint64_t pts_sunet, double intarziere_s, uint64_t pts_imagine, double potrivire_s,
 			double prag_s = PRAG_S)
 		{
@@ -1041,15 +1041,15 @@ namespace hdsegal
 		}
 	};
 
-	/* ---------------------------------------------------------------- tamponul cu potrivirea ceasurilor */
+	/* ---------------------------------------------------------------- buffer with clock matching */
 	class Potrivire
 	{
 	public:
-		static constexpr double K = 0.02;             /* 50 ms peste tinta -> 1000 de milionimi mai repede */
-		static constexpr double MAX_ABATERE = 0.002;  /* cel mult 2000 de milionimi (3,5 centi, neauzit) */
-		static constexpr double SARITURA_S = 0.35;    /* peste atat deasupra tintei, surplusul se arunca */
+		static constexpr double K = 0.02;             /* 50 ms over target -> 1000 millionths faster */
+		static constexpr double MAX_ABATERE = 0.002;  /* at most 2000 millionths (3,5 cents, inaudible) */
+		static constexpr double SARITURA_S = 0.35;    /* above this much over target, surplus is dropped */
 
-		/* capacitate si tinta in cadre */
+		/* capacity and target in frames */
 		Potrivire(int capacitate = RATA * 2, int tinta = RATA * 150 / 1000):
 			m_cap(capacitate), m_tinta(tinta), m_tampon((size_t)capacitate * CANALE, 0.0f),
 			m_scris(0), m_citit(0), m_poz(0.0), m_raport(1.0), m_umplere(0.0), m_asteapta(true), m_fix(false),
@@ -1058,7 +1058,7 @@ namespace hdsegal
 			m_ist[0] = m_ist[1] = 0.0f;
 		}
 
-		/* scrie cadre (firul care decodeaza); ce nu incape se arunca si se numara */
+		/* writes frames (decoding thread); what doesn't fit is dropped and counted */
 		void scrie(const float *date, int cadre)
 		{
 			uint64_t s = m_scris.load(std::memory_order_relaxed), c = m_citit.load(std::memory_order_acquire);
@@ -1084,7 +1084,7 @@ namespace hdsegal
 			return (int)(m_scris.load(std::memory_order_acquire) - m_citit.load(std::memory_order_acquire));
 		}
 
-		/* da exact `cadre` cadre de iesire (firul placii de sunet); -> cate au venit din tampon (restul liniste) */
+		/* gives exactly `cadre` output frames (board thread); -> how many came from buffer (rest silence) */
 		int citeste(float *iesire, int cadre)
 		{
 			int disponibil = umplere();
@@ -1099,7 +1099,7 @@ namespace hdsegal
 				m_umplere = disponibil;
 				m_poz = 0.0;
 			}
-			/* abaterea masurata incet (constanta ~2 s), raportul dupa ea */
+			/* deviation measured slowly (constant ~2 s), ratio based on it */
 			m_umplere += (disponibil - m_umplere) * ((double)cadre / (2.0 * RATA));
 			double abatere = (m_umplere - m_tinta) / (double)RATA;
 			if (abatere > SARITURA_S && !m_extern)
@@ -1118,7 +1118,7 @@ namespace hdsegal
 			int produse = 0;
 			for (int i = 0; i < cadre; i++)
 			{
-				/* Hermite: x-1 (ultimul cadru consumat), x0, x1, x2 */
+				/* Hermite: x-1 (last consumed frame), x0, x1, x2 */
 				if (3 > disponibil)
 				{
 					m_goluri.fetch_add(1);
@@ -1156,7 +1156,7 @@ namespace hdsegal
 			return produse;
 		}
 
-		/* incepe din nou (flux nou): tamponul gol, asteapta tinta */
+		/* starts again (new stream): buffer empty, waits for target */
 		void goleste()
 		{
 			m_citit.store(m_scris.load(std::memory_order_acquire), std::memory_order_release);
@@ -1164,15 +1164,15 @@ namespace hdsegal
 			m_poz = 0.0;
 		}
 
-		/* fara potrivirea ceasurilor (sursa fara ceas propriu, de exemplu un fisier): raportul ramane 1 */
+		/* without clock matching (source without own clock, e.g., a file): ratio remains 1 */
 		void faraPotrivire() { m_fix = true; }
 
-		/* cat sunet se strange inainte de pornire si dupa un gol (si in jurul caruia se tine tamponul); de pe firul care
-		   deschide sesiunea, inainte ca firele sa porneasca */
+		/* how much audio gathers before start and after a gap (and around which the buffer is kept); from
+		   thread opening session, before threads start */
 		void setTinta(int cadre) { m_tinta = cadre > 0 && cadre < m_cap / 2 ? cadre : m_tinta; }
 
-		/* canalele TV: sunetul porneste cand o spune sincronul cu imaginea (dupa tacerea sau aruncarea hotarata pe primul
-		   esantion), nu la tinta; firul placii */
+		/* TV channels: audio starts when image sync says so (after silence or drop decided on first sample),
+		   not at target; board thread */
 		void porneste()
 		{
 			if (!m_asteapta)
@@ -1182,16 +1182,16 @@ namespace hdsegal
 			m_poz = 0.0;
 		}
 
-		/* canalele TV: raportul il da sincronul cu imaginea (SincronImagine), nu umplerea tamponului; saltul peste
-		   SARITURA_S nu se mai face aici (il face sincronul, prin arunca) */
+		/* TV channels: ratio is given by image sync (SincronImagine), not buffer fill; jump over
+		   SARITURA_S is no longer done here (sync does it, via drop) */
 		void raportExtern(double r)
 		{
 			m_extern = true;
 			m_raport_extern = limiteaza(r, 1.0 - MAX_ABATERE, 1.0 + MAX_ABATERE);
 		}
 
-		/* firul placii: arunca cel mult `cadre` cadre de la inceput (sunetul e in urma imaginii), lasand 3 pentru
-		   interpolare; -> cate s-au aruncat */
+		/* board thread: drops at most `cadre` frames from start (audio is behind image), leaving 3 for interpolation;
+		   -> how many were dropped */
 		int arunca(int cadre)
 		{
 			int disponibil = umplere() - 3;
@@ -1207,7 +1207,7 @@ namespace hdsegal
 			return cadre;
 		}
 
-		/* numarul cadrului care intra urmatorul (scriitorul) si al celui care iese urmatorul (cititorul), de la pornire */
+		/* number of the frame entering next (writer) and the one exiting next (reader), from start */
 		uint64_t scrise() const { return m_scris.load(std::memory_order_acquire); }
 		uint64_t citite() const { return m_citit.load(std::memory_order_acquire); }
 		double raport() const { return m_raport; }
@@ -1223,7 +1223,7 @@ namespace hdsegal
 			return m_tampon[(size_t)((baza + (uint64_t)(int64_t)k) % (uint64_t)m_cap) * CANALE + c];
 		}
 
-		/* ultimul esantion coboara la zero in cateva zeci de cadre, restul liniste (fara treapta care pocneste) */
+		/* last sample drops to zero in a few tens of frames, rest silence (no popping step) */
 		void linisteCoborata(float *iesire, int de_la, int cadre)
 		{
 			for (int i = de_la; i < cadre; i++)
@@ -1250,8 +1250,8 @@ namespace hdsegal
 		std::atomic<unsigned> m_goluri, m_aruncate;
 	};
 
-	/* ---------------------------------------------------------------- marcajele PTS ale tamponului (canalele TV)
-	   Perechi (numarul cadrului scris in tampon, PTS-ul lui): le scrie firul de decodare, le citeste firul placii. */
+	/* ---------------------------------------------------------------- buffer PTS marks (TV channels) Pairs
+	   (number of frame written to buffer, its PTS): written by decoding thread, read by board thread. */
 	class MarcajePts
 	{
 	public:
@@ -1271,7 +1271,7 @@ namespace hdsegal
 			m_numar++;
 		}
 
-		/* PTS-ul cadrului `cadru` (din marcajul de dinaintea lui, 48 kHz = 15/8 pasi de 90 kHz pe cadru) */
+		/* PTS of frame `cadru` (from mark before it, 48 kHz = 15/8 steps of 90 kHz per frame) */
 		bool ptsLa(uint64_t cadru, uint64_t &pts)
 		{
 			Lacat l(m_lacat);
@@ -1295,7 +1295,7 @@ namespace hdsegal
 			return true;
 		}
 
-		/* primul cadru marcat dupa `cadru` (inceputul urmatorului PES din tampon); false daca nu e niciunul */
+		/* first frame marked after `cadru` (start of next PES in buffer); false if none */
 		bool urmatorul(uint64_t cadru, uint64_t &urm)
 		{
 			Lacat l(m_lacat);
@@ -1309,8 +1309,8 @@ namespace hdsegal
 		}
 
 	private:
-		/* un scriitor (decodarea, la ~25-120 ms) si un cititor (placa, la 10 ms), operatii de cateva sute de ns: un lacat
-		   din <atomic> ajunge, fara alte antete (fisierul ramane fara legaturi) */
+		/* one writer (decoding, at ~25-120 ms) and one reader (board, at 10 ms), operations of a few hundred ns: a lock from
+		   <atomic> is enough, without other headers (file remains without links) */
 		struct Lacat
 		{
 			std::atomic_flag &f;
@@ -1323,19 +1323,19 @@ namespace hdsegal
 		int m_inceput, m_numar;
 	};
 
-	/* ---------------------------------------------------------------- sincronul cu imaginea (canalele TV), firul placii
-	   O data pe perioada de iesire (PERIOADA cadre): -> cate cadre de tacere incep perioada (PERIOADA = toata: fara ceas,
-	   inainte de primul sunet potrivit, sau sunetul e mai devreme decat o perioada); restul se citeste din tampon, cu
-	   raportul sincronului.
-	   - Inainte de primul sunet (si dupa un gol) NIMIC nu iese pana nu se hotaraste pe primul esantion: sunetul prea
-	     vechi se arunca in liniste (cel mult pana la urmatorul PES), cel devreme asteapta in tacere exact cat trebuie,
-	     apoi porneste. Primul sunet asteapta ceasul imaginii stabil (CEAS_STABIL_MS). Fara pornire potrivita in
-	     NEPOTRIVIT_MS: stare NEPOTRIVIT (motorul trece sunetul pe placa), tot in liniste, fara franturi.
-	   - Cat merge: abaterile pana la PRAG_MERS_S le potriveste raportul; peste, perioada aceasta coboara la zero
-	     (`coboara`) si corectia se face la urmatoarea. CORECTII_MAX corectii mari in CORECTII_FEREASTRA_MS = ceasul
-	     imaginii e gresit: NEPOTRIVIT.
-	   - Fara ceasul imaginii FARA_CEAS_MS: FARA_CEAS. Cat se asteapta, tamponul pastreaza numai ultima secunda (cel mai vechi
-	     sunet pleaca), ca sa nu se arunce sunetul nou si marcajele sa ramana pe cadrele lor. */
+	/* ---------------------------------------------------------------- image sync (TV channels), board thread Once
+	   per output period (PERIOD frames): -> how many silence frames start the period (PERIOD = all: no
+	   clock, before first matched audio, or audio is earlier than a period); rest is read from buffer,
+	   with sync ratio.
+	   - Before first audio (and after a gap) NOTHING exits until decided on first sample: audio too old is
+	     dropped in silence (at most until next PES), early one waits in silence exactly as needed, then starts.
+	     First audio waits for stable image clock (CEAS_STABIL_MS). Without proper start in NEPOTRIVIT_MS:
+	     UNMATCHED state (engine passes audio to board), still in silence, without breaks.
+	   - While running: deviations up to PRAG_MERS_S are matched by ratio; above, this period drops to zero
+	     (`coboara`) and correction is done at the next. CORECTII_MAX large corrections in CORECTII_FEREASTRA_MS =
+	     image clock is wrong: UNMATCHED.
+	   - Without image clock FARA_CEAS_MS: FARA_CEAS. While waiting, the buffer keeps only the last second (oldest audio is
+	     dropped) so that new audio is not discarded and timestamps remain on their frames. */
 	class SincronTv
 	{
 	public:
@@ -1343,16 +1343,16 @@ namespace hdsegal
 		enum Eveniment { NIMIC, PORNIT, NEPOTRIVIT_LA_PORNIRE, PREA_MULTE_CORECTII };
 		static const int PERIOADA = 480;                /* 10 ms */
 		static const int FARA_CEAS_MS = 4000;
-		static const int NEPOTRIVIT_MS = 2500;          /* de la prima citire a ceasului */
-		/* la pornirea imaginii placa o tine o clipa pe loc (pe SF8008 ~100 ms in prima jumatate de secunda: VidLocalTime
-		   merge mai incet decat ceasul): primul sunet asteapta un interval de CEAS_STABIL_MS in care ceasul imaginii a
-		   mers cu ritmul ceasului (abaterea sub RITM_STABIL), ca sa nu urmeze o corectie imediat dupa pornire */
+		static const int NEPOTRIVIT_MS = 2500;          /* from the first clock read */
+		/* at image startup, the tuner holds it for a moment (at SF8008 ~100 ms in the first half-second: VidLocalTime runs
+		   slower than the clock): the first audio waits for an interval of CEAS_STABIL_MS during which the image clock
+		   ran at the clock rate (deviation under RITM_STABIL), to avoid a correction immediately after startup */
 		static const int CEAS_STABIL_MS = 200;
 		static constexpr double RITM_STABIL = 0.05;
 		static const int CORECTII_MAX = 3;
 		static const int CORECTII_FEREASTRA_MS = 10000;
-		static constexpr double LATENTA_PLACA_S = 0.060; /* de la ALSA la iesire: pista din placa si iesirea */
-		static constexpr double LATENTA_ALSA_S = 0.100;  /* cand ALSA nu spune intarzierea */
+		static constexpr double LATENTA_PLACA_S = 0.060; /* from ALSA to output: track in tuner and output */
+		static constexpr double LATENTA_ALSA_S = 0.100;  /* when ALSA does not report latency */
 
 		SincronTv(): faraPornire(false), stare(ASTEAPTA), eroare_ms(0.0), intarziere_ms(0.0), taceri(0), aruncari(0), pana_auzit_s(0.0), m_pornit_ms(0), m_ultim_ceas_bun(0),
 			m_tacere_ramasa(0), m_ritm_t(0), m_ritm_pts(0), m_ceas_stabil(false), m_a_pornit(false), m_asteapta_de_la(0),
@@ -1365,15 +1365,15 @@ namespace hdsegal
 
 		void porneste(uint64_t acum_ms) { m_pornit_ms = acum_ms; }
 
-		/* HiSilicon: ALSA se deschide abia dupa ce decodorul placii si-a luat pista si placa da ceasul imaginii (motorul,
-		   asteaptaPista). Cat faraPornire e true, pas() tine numai ceasul imaginii (ritmul, FARA_CEAS) si tamponul, fara
-		   hotararea primului esantion si fara socotirea NEPOTRIVIT_MS; ceasStabil() spune cand se poate deschide ALSA. */
+		/* HiSilicon: ALSA opens only after the tuner decoder has taken the track and the tuner provides the image clock (engine,
+		   asteaptaPista). While faraPornire is true, pas() holds only the image clock (rate, FARA_CEAS) and the buffer, without
+		   determining the first sample and without calculating NEPOTRIVIT_MS; ceasStabil() says when ALSA can be opened. */
 		bool faraPornire;
 		bool ceasStabil() const { return m_ceas_stabil; }
 
-		/* are_v / pts_v: ceasul imaginii in clipa `acum` (90 kHz); alsa_s: intarzierea spusa de ALSA (< 0: nu se stie);
-		   potrivire_s: reglajul omului (+ = sunetul mai tarziu). `coboara`: sunetul perioadei coboara la zero; `ev`: ce
-		   s-a intamplat (pentru jurnal) */
+		/* are_v / pts_v: image clock at moment `acum` (90 kHz); alsa_s: latency reported by ALSA (< 0:
+		   unknown); potrivire_s: user adjustment (+ = audio later). `coboara`: period audio drops to zero; `ev`:
+		   what happened (for log) */
 		int pas(uint64_t acum, bool are_v, uint64_t pts_v, double alsa_s, double potrivire_s, Potrivire &p, MarcajePts &m,
 			bool &coboara, Eveniment &ev)
 		{
@@ -1382,7 +1382,7 @@ namespace hdsegal
 			if (are_v)
 			{
 				m_ultim_ceas_bun = acum;
-				/* ritmul ceasului imaginii pe intervale de CEAS_STABIL_MS */
+				/* image clock rate over CEAS_STABIL_MS intervals */
 				if (!m_ritm_t)
 				{
 					m_ritm_t = acum;
@@ -1413,7 +1413,7 @@ namespace hdsegal
 			}
 			if (m_tacere_ramasa > 0)
 				return dinTacere();
-			/* intarzierea pana se aude: ALSA (prin dmix sare cu cate o perioada a placii) netezita, plus placa */
+			/* latency until audible: ALSA (via dmix it jumps by one tuner period) smoothed, plus tuner */
 			const double a = alsa_s >= 0.0 && alsa_s < 1.0 ? alsa_s : LATENTA_ALSA_S;
 			m_intarziere_s = m_intarziere_s < 0.0 ? a : m_intarziere_s + (a - m_intarziere_s) * 0.05;
 			const double intarziere = m_intarziere_s + LATENTA_PLACA_S;
@@ -1430,11 +1430,11 @@ namespace hdsegal
 					ev = NEPOTRIVIT_LA_PORNIRE;
 				}
 				pastreazaCeleNoi(p);
-				/* primul sunet numai cu ceasul imaginii stabil; dupa un gol ceasul e deja stabil */
+				/* first audio only with stable image clock; after a gap the clock is already stable */
 				if ((!m_a_pornit && !m_ceas_stabil) || p.umplere() < 8)
 					return PERIOADA;
-				/* dupa un gol raman in fata cateva cadre (cel mult 2) din sunetul de dinainte: pleaca, ca hotararea sa se ia
-				   pe primul PES nou, nu pe ele */
+				/* after a gap, a few frames (at most 2) of the previous audio remain in front: they are dropped so that the decision is made
+				   on the first new PES, not on them */
 				uint64_t urm = 0;
 				if (m.urmatorul(p.citite(), urm) && urm - p.citite() <= 8)
 					p.arunca((int)(urm - p.citite()));
@@ -1442,13 +1442,13 @@ namespace hdsegal
 					return PERIOADA;
 				SincronImagine d = SincronImagine::decide(pts_a, intarziere, pts_v, potrivire_s);
 				eroare_ms = d.eroare_s * 1000.0;
-				/* sunetul atat de devreme incat tamponul nu l-ar tine pe toata tacerea: nu porneste */
+				/* audio so early that the buffer would not hold it during silence: it does not start */
 				if (d.fapta == SincronImagine::TACERE && p.umplere() + d.cadre > p.capacitate() - RATA / 4)
 					return PERIOADA;
 				if (d.fapta == SincronImagine::ARUNCA)
 				{
-					/* cel mult pana la urmatorul PES: dupa un gol, in fata sunetului nou pot ramane cateva cadre vechi, iar
-					   aruncarea socotita dupa PTS-ul lor ar lua si sunetul nou; perioada urmatoare hotaraste din nou */
+					/* at most until the next PES: after a gap, a few old frames may remain in front of the new audio, and
+					   dropping calculated by their PTS would also take the new audio; the next period decides again */
 					int n = d.cadre;
 					uint64_t urm = 0;
 					if (m.urmatorul(p.citite(), urm) && urm - p.citite() < (uint64_t)n)
@@ -1471,8 +1471,8 @@ namespace hdsegal
 					taceri++;
 					m_tacere_ramasa = d.cadre;
 				}
-				/* cat trece de acum pana se aude primul esantion (tacerea hotarata plus drumul prin ALSA si placa): la
-				   preluarea de la placa (Preluare) mesajul care opreste sunetul placii pleaca dupa el */
+				/* time elapsed from now until the first sample is heard (determined silence plus path through ALSA and tuner):
+				   upon takeover from tuner (Takeover), the message stopping the tuner audio follows it */
 				pana_auzit_s = (d.fapta == SincronImagine::TACERE ? (double)d.cadre / RATA : 0.0) + intarziere;
 				if (stare.load() != POTRIVIT && stare.load() != NEPOTRIVIT)
 				{
@@ -1484,7 +1484,7 @@ namespace hdsegal
 
 			if (m_corectie >= 0)
 			{
-				/* perioada de dinainte a coborat la zero: acum corectia, apoi sunetul urca din nou */
+				/* previous period dropped to zero: now the correction, then audio rises again */
 				const int fapta = m_corectie, cadre = m_corectie_cadre;
 				m_corectie = -1;
 				if (fapta == SincronImagine::ARUNCA)
@@ -1523,9 +1523,9 @@ namespace hdsegal
 
 		std::atomic<int> stare;
 		std::atomic<double> eroare_ms;
-		std::atomic<double> intarziere_ms;   /* drumul socotit de la ALSA pana se aude (ALSA netezit + placa), pentru jurnal */
+		std::atomic<double> intarziere_ms;   /* path calculated from ALSA until audible (smoothed ALSA + tuner), for log */
 		std::atomic<unsigned> taceri, aruncari;
-		double pana_auzit_s;   /* la PORNIT: din clipa hotararii pana se aude primul esantion (numai firul placii) */
+		double pana_auzit_s;   /* at START: from the moment of decision until the first sample is heard (tuner thread only) */
 
 	private:
 		int dinTacere()
@@ -1564,12 +1564,12 @@ namespace hdsegal
 		int m_corectii_poz;
 	};
 
-	/* ---------------------------------------------------------------- castigul de la iesire (firul placii)
-	   O perioada de iesire are trei parti: [0, tacere) tacerea hotarata de sincron (sau toata, fara ceas), apoi
-	   [tacere, tacere + produse) sunetul din tampon, apoi golul (tamponul s-a golit). In tacere si in gol iese ultimul
-	   esantion, stins in cateva zeci de cadre (fara treapta care pocneste); dupa orice tacere sau gol sunetul urca din
-	   zero in `rampa_s`; cu `coboara` sunetul perioadei coboara la zero (o corectie a sincronului urmeaza la perioada
-	   urmatoare). Asa nicio pornire, aruncare sau tacere nu ajunge in placa drept salt. */
+	/* ---------------------------------------------------------------- output gain (tuner thread) An output
+	   period has three parts: [0, silence) silence determined by sync (or all, without clock), then [silence,
+	   silence + products) audio from buffer, then gap (buffer emptied). In silence and gap, the last sample is
+	   output, faded out in a few dozen frames (without a clicking step); after any silence or gap, audio rises
+	   from zero to `rampa_s`; with `coboara`, period audio drops to zero (a sync correction follows in the next
+	   period). This way, no startup, drop, or silence reaches the tuner as a jump. */
 	class RampaIesire
 	{
 	public:
@@ -1578,7 +1578,7 @@ namespace hdsegal
 			m_ultim[0] = m_ultim[1] = 0.0;
 		}
 
-		/* numai urcarea urmatoare dureaza `rampa_s` (preluarea de la placa: Preluare::RAMPA_S); dupa ea, iar cea obisnuita */
+		/* only the next rise lasts `rampa_s` (takeover from tuner: Takeover::RAMPA_S); after it, the usual one again */
 		void urcareaUrmatoare(double rampa_s)
 		{
 			if (rampa_s > 0.0)
@@ -1603,7 +1603,7 @@ namespace hdsegal
 							m_ultim[c] = 0.0;
 						f[CANALE * i + c] = (float)m_ultim[c];
 					}
-					/* o urcare de preluare intrerupta (gol, tacere) nu ramane lenta pentru urcarea urmatoare */
+					/* an interrupted takeover rise (gap, silence) does not remain slow for the next rise */
 					if (m_c > 0.0)
 						m_pas = m_pas_obisnuit;
 					m_c = 0.0;
@@ -1639,23 +1639,23 @@ namespace hdsegal
 		double m_ultim[CANALE];
 	};
 
-	/* ---------------------------------------------------------------- preluarea de la placa (canalele TV)
-	   Ca sunetul sa porneasca odata cu imaginea, la un canal TV placa canta sunetul din primul cadru, ca fara egalizator,
-	   iar drumul din procesor porneste alaturi, tacut (in umbra), pana cand SincronTv hotaraste primul esantion (PORNIT).
-	   Atunci sunetul din procesor urca in RAMPA_S, iar firul placii trimite firului enigma2 mesajul de preluare (oprirea
-	   sunetului placii: decodorul primeste PID-ul -1). Placa se opreste deodata, deci oprirea ei trebuie sa cada la capatul
-	   rampei, cand sunetul de aici e aproape intreg: mai devreme ar fi un gol, mai tarziu doar cateva zeci de ms de sunet
-	   dublu. Mesajul pleaca asadar la clipa in care se aude primul esantion + RAMPA_S - LATENTA_OPRIRE_MS (cat trece de la
-	   mesaj pana tace placa: pompa firului enigma2, alegerea pistei, AUDIO_STOP; 0 pana o masuram: atunci nu poate iesi
-	   niciodata gol, numai sunetul dublu dureaza cu latenta mai mult). Orice cadere a drumului inainte de
-	   preluare lasa placa sa cante mai departe, fara nicio schimbare auzita. Cele doua cifre se masoara pe receptor (Vu+ si
-	   HiSilicon); simularea pe PC: teste/egalizator_preluare_egz_proba.cpp. */
+	/* ---------------------------------------------------------------- takeover from tuner (TV channels) For
+	   audio to start with the image, on a TV channel the tuner plays audio from the first frame, as if without equalizer,
+	   and the path from the processor starts alongside, silent (in the shadow), until SincronTv decides the first sample
+	   (START). Then the audio from the processor rises to RAMPA_S, and the tuner thread sends the takeover message to the
+	   enigma2 thread (stopping tuner audio: decoder receives PID -1). The tuner stops suddenly, so its stop must fall at the
+	   end of the ramp, when the audio here is almost complete: earlier would be a gap, later just a few dozen ms of double
+	   audio. The message therefore leaves at the moment the first sample is heard + RAMPA_S - LATENTA_OPRIRE_MS (time elapsed
+	   from message until tuner silences: enigma2 thread pump, track selection, AUDIO_STOP; 0 until we measure it: then
+	   a gap can never come out, only double audio lasts longer due to latency). Any path drop before
+	   takeover lets the tuner play on, without any audible change. The two figures are measured on the receiver (Vu+ and
+	   HiSilicon); simulation on PC: tests/egalizator_preluare_egz_proba.cpp. */
 	struct Preluare
 	{
 		static const int LATENTA_OPRIRE_MS = 0;
 		static constexpr double RAMPA_S = 0.030;
 
-		/* clipa (ms, ceasul monoton) la care pleaca mesajul: `acum` = clipa hotararii, `pana_auzit_s` = SincronTv::pana_auzit_s */
+		/* moment (ms, monotonic clock) when the message leaves: `acum` = decision moment, `pana_auzit_s` = SincronTv::pana_auzit_s */
 		static uint64_t clipaMesajului(uint64_t acum, double pana_auzit_s)
 		{
 			const int64_t pana = (int64_t)llround((pana_auzit_s + RAMPA_S) * 1000.0) - LATENTA_OPRIRE_MS;
@@ -1663,7 +1663,7 @@ namespace hdsegal
 		}
 	};
 
-	/* float -> 16 biti, cu zgomot de rotunjire triunghiular de un bit, taiat la plin */
+	/* float -> 16 bits, with one-bit triangular rounding noise, clipped to full */
 	class Conversie16
 	{
 	public:

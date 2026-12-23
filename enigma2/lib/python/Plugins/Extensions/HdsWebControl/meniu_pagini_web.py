@@ -2,42 +2,43 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# meniu_pagini_web.py: paginile web ale intrarilor de meniu care, pana in 0.3.4, se deschideau numai pe televizor
-# (semnul "TV" din meniul web). Regula: fiecare ecran sau setare de pe receptor are pereche in interfata web, cu
-# aceleasi setari si actiuni. Adunate intr-un singur loc, ca aspect_web.py sa le lege cu un singur nume din
-# lista lui MODULE (plugin.py nu se schimba):
-#   alimentare_web       /power            Meniu > Alimentare & Repornire (somn, standby, repornire, oprire)
-#   resetare_web         /reset-factory      Meniu > Setari > Sistem & Dispozitive > Resetare la valorile din fabrica
-#                        /cleanup             ... > Curatenia discului (CleanupWizard)
-#   parental_web         /parental-control      ... > Control parental (ParentalControlSetup)
-#   disc_web             /recording-locations   Meniu > Setari > Inregistrari & Stocare > Locurile inregistrarilor
-#                        /disks               ... > Formatarea si verificarea discului (HarddiskSetup)
-#                        /swap                  ... > Fisier de swap (SwapManager)
-#   jurnale_sistem_web   /system-logs        Meniu > Setari > Sistem & Dispozitive > Jurnalele sistemului (LogManager)
-#                        /crash-logs        ... > Jurnalele de cadere (HdsCrashlogAutoSubmit)
-#   canal_info_web       /channel-information      Meniu > Informatii despre sistem > Informatii despre canal (ServiceInfo)
-#   retea_web            /network, /dns           Meniu > Setari > Retea & Internet (NetworkSetup)
-#   unelte_retea_web     /wifi-channels,          ... > Cat de aglomerat e Wi-Fi-ul, Ce aparate sunt in retea
-#                        /network-devices         (HdsUnelteRetea), plus starea trecerii pe alta retea (0.4.4)
-#   internet_web         /dvb-i, /iptv,        Settings > Internet Sources (HdsDvbI, IptvSetup,
-#                        /interface-web         HdsWebControlSetup)
-#   intrari_web          /input-devices,  Meniu > Setari > Sistem & Dispozitive (InputDeviceSetup, ButtonSetup) si
-#                        /shortcuts, /skin   Interfata & Aspect > Aspectul ecranelor (SkinSelector)
-#   media_web            /player, /photos         Meniu > Media (MediaPlayer, PicturePlayer)
-#   extensii_web         /extensions              Meniu > Extensii & Aplicatii (HdsExtensii)
-#   diseqc_web           /diseqc-test          Meniu > Orientarea si setarea antenei > Proba DiSEqC (DiseqcTester)
-#   vpn_web              /vpn                   Meniu > Setari > Retea & Internet > VPN (HdsVpn)
-#   vpn_furnizori_web    /vpn-provider          ... > VPN > Alege furnizorul (fara fisiere) (HdsVpnFurnizor)
-#   asistenta_web        /assistance             Meniu > Setari > Asistenta de la distanta (HdsAsistenta), pentru oricine
-#   servere_media_web    /media-servers   Meniu > Setari > Retea & Internet > Servere media (HdsServereMedia, JLF1312A)
-#   ventilator_web       /fan            Meniu > Setari > Sistem & Dispozitive > Ventilatorul (TempFanControl)
+# meniu_pagini_web.py: web pages for menu entries that, until 0.3.4, opened only on the TV ("TV"
+# icon in the web menu). Rule: every screen or setting on the receiver has a pair in the web
+# interface, with the same settings and actions. Gathered in one place so aspect_web.py can
+# link them with a single name from its
+#   MODULE list (plugin.py does not change): alimentare_web /power Menu > Power & Reboot
+#   (sleep, standby, reboot, shutdown) resetare_web /reset-factory Menu > Settings > System & Devices
+#                        > Factory reset /cleanup ... > Disk cleanup
+#   (CleanupWizard) parental_web /parental-control ... > Parental control
+#   (ParentalControlSetup) disc_web /recording-locations Menu > Settings > Recording & Storage >
+#                        Recording paths /disks ... > Disk formatting and checking
+#                        (HarddiskSetup) /swap ... > Swap file (SwapManager)
+#   jurnale_sistem_web /system-logs Menu > Settings > System & Devices > System logs (LogManager)
+#                        /crash-logs ... > Crash logs (HdsCrashlogAutoSubmit)
+#   canal_info_web /channel-information Menu > System Information > Channel information (ServiceInfo)
+#   retea_web /network, /dns Menu > Settings > Network & Internet (NetworkSetup)
+#   unelte_retea_web /wifi-channels, ... > How crowded is the Wi-Fi, What devices are on the network
+#                        /network-devices (HdsUnelteRetea), plus network switching status (0.4.4)
+#   internet_web /dvb-i, /iptv, Settings > Internet Sources (HdsDvbI, IptvSetup,
+#                        /interface-web HdsWebControlSetup)
+#   intrari_web /input-devices, Menu > Settings > System & Devices (InputDeviceSetup, ButtonSetup)
+#                        and /shortcuts, /skin Interface & Appearance > Screen Appearance
+#   (SkinSelector) media_web /player, /photos Menu > Media (MediaPlayer,
+#   PicturePlayer) extensii_web /extensions Menu > Extensions & Applications
+#   (HdsExtensii) diseqc_web /diseqc-test Menu > Antenna Alignment & Setup > Test DiSEqC (DiseqcTester)
+#   vpn_web /vpn Menu > Settings > Network & Internet > VPN (HdsVpn) vpn_furnizori_web
+#   /vpn-provider ... > VPN > Choose Provider (no files) (HdsVpnFurnizor) asistenta_web
+#   /assistance Menu > Settings > Remote Assistance (HdsAsistenta), for anyone servere_media_web
+#   /media-servers Menu > Settings > Network & Internet > Media Servers (HdsServereMedia, JLF1312A)
+#   retea_wifi_web /receiver-wifi ... > Receiver Wi-Fi Network (HdsReteaWifiReceptor,
+#   HSP1512A) ventilator_web /fan Menu > Settings > System & Devices > Fan (TempFanControl)
 #
-# Fiecare modul are rute(baza, resource) -> ({nume: resursa /api}, {nume: resursa pagina}), ca modulele din
-# aspect_web.MODULE. Un modul care nu se poate incarca nu strica restul: se scrie in jurnal si paginile lui lipsesc.
+# Each module has routes(base, resource) -> ({name: resource /api}, {name: resource page}), like modules in
+# aspect_web.MODULE. A module that cannot load does not break the rest: it is written to the log and its pages are missing.
 
 MODULE = ("alimentare_web", "resetare_web", "parental_web", "disc_web", "jurnale_sistem_web", "canal_info_web",
 	"retea_web", "unelte_retea_web", "internet_web", "intrari_web", "media_web", "extensii_web", "diseqc_web", "vpn_web",
-	"vpn_furnizori_web", "vpn_nord_web", "tailscale_web",
+	"vpn_furnizori_web", "vpn_nord_web", "tailscale_web", "zerotier_web", "completari_web", "retea_wifi_web",
 	"asistenta_web", "radio_online_web", "filme_seriale_web", "ventilator_web", "calibration_web", "infrared_web", "servere_media_web")
 
 
@@ -47,9 +48,12 @@ def _modul(nume):
 	return __import__(nume)
 
 
-# Adresele se leaga fara importul paginilor la pornire.
+# Addresses are linked without importing pages at boot.
 AMANATE = {
 	'tailscale_web': ((b'tailscale', b'tailscale-action'), (b'tailscale',)),
+	'zerotier_web': ((b'zerotier', b'zerotier-action'), (b'zerotier',)),
+	'completari_web': ((b'image-additions', b'image-additions-action'), (b'image-additions',)),
+	'retea_wifi_web': ((b'receiver-wifi', b'receiver-wifi-action'), (b'receiver-wifi',)),
 	'calibration_web': ((b'calibration', b'calibration-show', b'calibration-preview', b'calibration-media', b'calibration-delay', b'calibration-install'), (b'calibration',)),
 	'infrared_web': ((b'infrared', b'infrared-action'), (b'infrared',)),
 	'vpn_nord_web': ((b'vpn-nord', b'vpn-nord-change'), (b'vpn-nord',)),
@@ -68,7 +72,7 @@ AMANATE = {
 	'diseqc_web': ((b'diseqc-test', b'diseqc-test-start', b'diseqc-test-stop'), (b'diseqc-test',)),
 	'vpn_web': ((b'vpn', b'vpn-start', b'vpn-stop', b'vpn-ip', b'vpn-restart', b'vpn-speed', b'vpn-dns', b'vpn-stick', b'vpn-stick-search', b'vpn-settings', b'vpn-account', b'vpn-account-delete', b'vpn-import', b'vpn-add', b'vpn-secrets', b'vpn-certificate', b'vpn-delete', b'vpn-delete-all', b'vpn-install', b'vpn-warp'), (b'vpn',)),
 	'vpn_furnizori_web': ((b'vpn-provider', b'vpn-provider-countries', b'vpn-provider-configure', b'vpn-provider-delete'), (b'vpn-provider',)),
-	'asistenta_web': ((b'assistance', b'assistance-catalog', b'assistance-submit', b'assistance-stop', b'assistance-duration', b'assistance-restore', b'assistance-reply'), (b'assistance',)),
+	'asistenta_web': ((b'assistance', b'assistance-catalog', b'assistance-submit', b'assistance-stop', b'assistance-duration', b'assistance-restore', b'assistance-reply', b'assistance-wake'), (b'assistance',)),
 	'radio_online_web': ((b'radio-online', b'radio-online-install'), (b'radio-online',)),
 	'filme_seriale_web': ((b'vod-sources', b'vod', b'vod-local', b'vod-photo', b'vod-play', b'vod-favourite', b'vod-servers', b'vod-server'), (b'movies-series',)),
 	'ventilator_web': ((b'fan', b'fan-set'), (b'fan',)),

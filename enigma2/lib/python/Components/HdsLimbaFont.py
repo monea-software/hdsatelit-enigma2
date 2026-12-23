@@ -2,25 +2,25 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsLimbaFont: literele unei limbi a meniurilor pe care fonturile imaginii nu le au (chineza: niciun font din imagine nu
-# are ideogramele; georgiana: numai fontul de rezerva monospatiat le are). Fontul vine in pachetul limbii, langa catalog: /usr/share/enigma2/po/<cod>/HdsLimba.ttf (po/Makefile.am;
-# pe receptoarele cu memorie mica dosarul limbii e pachetul enigma2-hdsatelit-po-<cod>, deci fontul ajunge numai la cine
-# alege limba). Cand limba lui e activa, fontul devine fontul de rezerva al desenului (al treilea, dupa fontul textului si
-# Replacement; lib/gdi/font.cpp il foloseste pentru orice litera pe care primele doua nu o au), iar la alta limba revine
-# fallback.font (DejaVu Sans Mono Bold, cu simbolurile pluginurilor si literele georgiene; pe Windows unifont). Celelalte
-# limbi nu se ating: desenul lor ramane ca inainte. Fontul limbii are si el
-# toate glifele lui fallback.font pe care sursa lui nu le are (unelte/fa_font_limba.py), deci pluginurile isi pastreaza
-# simbolurile si in limba lui.
-# Se aplica dupa skin (Screens/FontSetup.aplicaScalareFonturi) si la fiecare schimbare de limba (callback-ul limbii).
-# Un fisier care nu e font nu ajunge la addFont (HdsFonturiGoogle.verificaFisierFont; altfel eFatal in font.cpp).
+# HdsLimbaFont: letters of a menu language that the image fonts do not have (Chinese: no font in the image has the ideograms;
+# Georgian: only the monospaced fallback font has them). The font comes in the language package, next to the catalog: /usr/share/enigma2/po/<code>/HdsLimba.ttf (po/Makefile.am; on receivers
+# with small memory the language folder is the enigma2-hdsatelit-po-<code > package, so the font reaches only those who choose
+# the language). When its language is active, the font becomes the fallback font of the drawing (the third, after the text
+# font and Replacement; lib/gdi/font.cpp uses it for any letter that the first two do not have), and for another language
+# it returns to fallback.font (DejaVu Sans Mono Bold, with plugin symbols and Georgian letters; on Windows unifont). Other
+# languages are not touched: their drawing remains as before. The language
+# font also has all the glyphs of fallback.font that its source does not have (tools/fa_font_limba.py), so plugins keep
+# their symbols in its language
+# too. Applied after skin (Screens/FontSetup.aplicaScalareFonturi) and at each language change (language callback). A file
+# that is not a font does not reach addFont (HdsFonturiGoogle.verificaFisierFont; otherwise eFatal in font.cpp).
 #
-# Modulul nu importa nimic din enigma2 la incarcare: probele de pe PC dau addFont, verificarea si dosarul.
+# The module imports nothing from enigma2 on load: PC tests provide addFont, verification and folder.
 import os
 
 FISIER = "HdsLimba.ttf"
 FALLBACK = "/usr/share/fonts/fallback.font"
-ALIAS_FALLBACK = "Fallback"  # numele dat de font.cpp lui fallback.font
-_stare = {"pus": None}  # calea fontului de limba pus acum ca rezerva (None = fallback.font)
+ALIAS_FALLBACK = "Fallback"  # name given by font.cpp to fallback.font
+_stare = {"pus": None}  # path of the language font currently set as fallback (None = fallback.font)
 
 
 def _dosarPo():
@@ -29,7 +29,7 @@ def _dosarPo():
 
 
 def cale(cod, dosar_po=None):
-	"""Fontul limbii `cod` (zh, ka...) din dosarul catalogului ei, sau None."""
+	"""The font of the `code` language (zh, ka...) from its catalog folder, or None."""
 	if not cod:
 		return None
 	cod = cod.split("_")[0]
@@ -43,7 +43,7 @@ def _codActiv():
 
 
 def _fallback():
-	"""fallback.font cu ${datadir} al platformei (pe Windows radacina programului), ca in lib/gdi/font.cpp"""
+	"""fallback.font with the platform's ${datadir} (on Windows, the program root), as in lib/gdi/font.cpp"""
 	try:
 		from enigma import eEnv
 		return eEnv.resolve("${datadir}/fonts/fallback.font")
@@ -52,8 +52,8 @@ def _fallback():
 
 
 def aplica(cod=None, addFont=None, verifica=None, dosar_po=None, fallback=None):
-	"""Pune fontul limbii ca rezerva (sau fallback.font la loc). Intoarce calea pusa ("" = fallback.font, None = nimic
-	schimbat). Nu arunca: o eroare lasa desenul cum era."""
+	"""Sets the language font as fallback (or restores fallback.font). Returns the set path ("" = fallback.font, None = nothing
+	changed). Do not throw: an error leaves the drawing as it was."""
 	try:
 		if cod is None:
 			cod = _codActiv()
@@ -87,7 +87,7 @@ def aplica(cod=None, addFont=None, verifica=None, dosar_po=None, fallback=None):
 
 
 def pornire():
-	"""Dupa skin: fontul limbii de acum si urmarirea schimbarilor de limba."""
+	"""After skin: the current language font and tracking of language changes."""
 	from Components.Language import language
 	language.addCallback(aplica)
 	return aplica()

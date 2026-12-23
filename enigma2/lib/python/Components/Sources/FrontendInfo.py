@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from enigma import iPlayableService
 from .Source import Source
 from Components.PerServiceDisplay import PerServiceBase
@@ -58,7 +58,7 @@ class FrontendInfo(Source, PerServiceBase):
 
 
 def _feServiciu(service):
-	"""frontendInfo al serviciului redat; la Stream Relay, al tunerului care tine canalul (Hds.DabT2.server8001)."""
+	"""frontendInfo of the played service; at Stream Relay, of the tuner holding the channel (Hds.DabT2.server8001)."""
 	try:
 		from Hds.DabT2.server8001 import frontend_serviciu
 	except Exception:

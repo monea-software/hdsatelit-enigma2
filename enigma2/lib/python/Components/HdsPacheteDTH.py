@@ -1,49 +1,49 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Pachetele de satelit predefinite (DTH) pentru utilizatorul din Romania.
+"""Predefined satellite packages (DTH) for the user in Romania.
 
-De unde vin datele: inainte ele stateau in Screens/ScanSetup.py, in alegerea
-"Pachet Operator Satelit (DTH)" (scan_type == "provider_dth"). Ecranul acela nu mai arata randul
-"Tip de scanare" pe satelit, deci alegerea ramasese fara niciun drum spre ea si pachetele nu se mai
-puteau scana. Datele s-au mutat aici, langa restul componentelor noastre, ca sa nu mai atarne de un
-ecran vechi, iar scanarea lor se face din Screens/ScanerSatelit.py ("Ce se cauta" -> "Pachet").
+Where the data comes from: before, it resided in Screens/ScanSetup.py, in the
+"Satellite Operator Package (DTH)" choice (scan_type == "provider_dth"). That screen no longer shows
+the "Scan type" line on satellite, so the choice was left without any path to it and packages could no
+longer be scanned. The data moved here, next to the rest of our components, so it no longer hangs on an
+old screen, and their scanning is done from Screens/ScanerSatelit.py ("What to search" -> "Package").
 
-O reparatie mai veche se pastreaza intreaga si este singurul motiv pentru care unitatile sunt
-scrise explicit mai jos:
-  1. inversarea de spectru (inversion) are locul ei; lipsea, si toate valorile de dupa FEC se decalau
-     cu o pozitie. Aici e camp cu nume, deci nu se mai poate decala.
-  2. frecventa se scrie in MHz si symbol rate-ul in kSymb/s, asa cum le stie omul; inmultirea cu 1000
-     spre unitatile nucleului (kHz, respectiv simboluri/s) se face intr-un singur loc, in
-     transpondere_pachet(). Inainte, valorile erau scrise ca si cum ar fi fost deja in kHz si se mai
-     inmulteau o data, deci plecau de 1000 de ori prea mari.
-  3. pozitia orbitala e valoarea BRUTA pe care o asteapta eDVBFrontendParametersSatellite, 0..3599:
-     0,8 grade vest = 3600 - 8 = 3592, nu "-8". (Confirmat pe date reale de receptor: namespace
-     E080000 = orbpos 3592.) La est se scrie direct: 16,0 grade est = 160, 4,8 grade est = 48.
+An older repair is kept intact and is the only reason why units are written
+explicitly below:
+  1. spectrum inversion has its place; it was missing, and all values after FEC were shifted by one
+     position. Here it is a named field, so it can no longer shift.
+  2. frequency is written in MHz and symbol rate in kSymb/s, as the human knows them; multiplication
+     by 1000 towards kernel units (kHz, respectively symbols/s) is done in a single place,
+     in transpondere_pachet(). Before, values were written as if they were already in kHz and were
+     multiplied again, so they left 1000 times too large.
+  3. orbital position is the RAW value expected by eDVBFrontendParametersSatellite, 0..3599: 0.8 degrees
+     west = 3600 - 8 = 3592, not "-8". (Confirmed on real receiver data: namespace E080000 = orbpos
+     3592.) At east it is written directly: 16.0 degrees east = 160, 4.8 degrees east = 48.
 
-Codurile (sistem, polarizare, FEC, modulatie, rolloff, pilot) sunt cele din lib/dvb/frontendparms.h
-(eDVBFrontendParametersSatellite), aceleasi pe care le foloseste si Screens/ScanerSatelit.py:
-  sistem     0 = DVB-S, 1 = DVB-S2
-  polarizare 0 = H, 1 = V, 2 = L, 3 = R
-  FEC        0 = Auto, 1 = 1/2, 2 = 2/3, 3 = 3/4, 4 = 5/6, 5 = 7/8, 6 = 8/9, ...
-  modulatie  1 = QPSK, 2 = 8PSK, 3 = QAM16, 4 = 16APSK, 5 = 32APSK
-  inversare  2 = Auto
-Atentie: DVB-S2 nu primeste FEC Auto (lib/dvb/frontend.cpp, prepare_sat: "no valid fec for DVB-S2 set
-.. abort"), de aceea pachetele DVB-S2 de mai jos au FEC si modulatie reale, nu Auto.
+Codes (system, polarization, FEC, modulation, rolloff, pilot) are those from lib/dvb/frontendparms.h
+(eDVBFrontendParametersSatellite), the same ones used by Screens/ScanerSatelit.py: system 0 =
+  DVB-S, 1 = DVB-S2 polarization 0
+  = H, 1 = V, 2 = L, 3 = R FEC 0 = Auto,
+  1 = 1/2, 2 = 2/3, 3 = 3/4, 4 = 5/6, 5 = 7/8, 6 = 8/9, ... modulation 1 = QPSK,
+  2 = 8PSK, 3 = QAM16, 4 = 16APSK, 5 = 32APSK inversion 2 = Auto
+  Attention: DVB-S2
+does not receive FEC Auto (lib/dvb/frontend.cpp, prepare_sat: "no valid fec for DVB-S2 set .. abort"),
+that is why the DVB-S2 packages below have real FEC and modulation, not Auto.
 
-Modulul e numai date: nu importa nimic din enigma si nu porneste nimic.
+The module is data only: it imports nothing from enigma and starts nothing.
 """
 
-# Fiecare pachet: cheie interna, numele aratat, pozitia orbitala bruta si transponderul (sau
-# transponderele) lui de plecare. Restul canalelor pachetului vin din tabelele retelei (NIT), de-aceea
-# scanarea pachetului se porneste cu cautare in retea aprinsa.
+# Each package: internal key, shown name, raw orbital position and its starting transponder
+# (or transponders). The rest of the package channels come from network tables (NIT), that is why
+# package scanning is started with network search turned on.
 PACHETE = [
     {
         'cheie': 'focus_sat',
         'nume': 'Focus Sat (0.8°W Thor)',
         'pozitie': 3592,                      # 0,8 grade VEST = 3600 - 8
         'transpondere': [
-            # frecventa MHz, SR kSymb/s, polarizare, FEC, inversare, sistem, modulatie, rolloff, pilot
+            # frequency MHz, SR kSymb/s, polarization, FEC, inversion, system, modulation, rolloff, pilot
             {'frecventa': 11958, 'sr': 28000, 'pol': 1, 'fec': 5, 'inversare': 2,
              'sistem': 0, 'mod': 1, 'rolloff': 0, 'pilot': 0},
         ],
@@ -57,10 +57,10 @@ PACHETE = [
              'sistem': 0, 'mod': 1, 'rolloff': 0, 'pilot': 0},
         ],
     },
-    # cele doua intrari de mai jos aveau frecvente si pozitii care nu exista nici in satellites.xml,
-    # nici in scanarile noastre (mostenite din ecranul vechi, fara sursa). Inlocuite cu ce am masurat noi pe
-    # receptor. Focus Sat si Digi, de mai sus, au fost
-    # verificate si erau corecte.
+    # the two entries below had frequencies and positions that exist neither in satellites.xml nor
+    # in our scans (inherited from the old screen, without source). Replaced with what we measured on
+    # the receiver. Focus Sat and Digi, above, were
+    # verified and were correct.
     {
         'cheie': 'dab_sat',
         'nume': 'Radiouri DAB+ prin satelit (39,0°E)',
@@ -71,9 +71,9 @@ PACHETE = [
         ],
     },
     {
-        # ATENTIE: fluxul DVB-T2 prin satelit foloseste multistream (flux 0, PLS Gold 242133). Intrarea de aici nu
-        # are fluxul si PLS-ul (is_id, pls_mode, pls_code), deci singura n-ar prinde nimic; felul „DVB-T2 prin
-        # satelit” ia transponderul din data/operatori-satelit.json, cu fluxul si PLS-ul.
+        # ATTENTION: DVB-T2 stream via satellite uses multistream (stream 0, PLS Gold 242133). The entry here does not have
+        # the stream and PLS (is_id, pls_mode, pls_code), so alone it would catch nothing; the "DVB-T2 via satellite"
+        # type takes the transponder from data/operatori-satelit.json, with the stream and PLS.
         'cheie': 'dvbt2_sat',
         'nume': 'Pachete DVB-T2 prin satelit (39,0°E)',
         'pozitie': 390,                       # 39,0 grade est (Hellas Sat)
@@ -88,12 +88,12 @@ CHEI = [p['cheie'] for p in PACHETE]
 
 
 def lista_pachete():
-    """[(cheie, nume)] pentru campul de alegere din ecran, in ordinea de mai sus."""
+    """[(key, name)] for the choice field in the screen, in the order above."""
     return [(p['cheie'], p['nume']) for p in PACHETE]
 
 
 def pachet(cheie):
-    """Pachetul cu cheia data, sau None."""
+    """The package with the given key, or None."""
     for p in PACHETE:
         if p['cheie'] == cheie:
             return p
@@ -106,17 +106,17 @@ def nume_pachet(cheie):
 
 
 def pozitie_pachet(cheie):
-    """Pozitia orbitala bruta (0..3599) a pachetului, sau None daca cheia nu exista."""
+    """Raw orbital position (0..3599) of the package, or None if the key does not exist."""
     p = pachet(cheie)
     return p['pozitie'] if p else None
 
 
 def transpondere_pachet(cheie):
-    """Transponderele pachetului in unitatile nucleului: frecventa in kHz, SR in simboluri/s.
+    """Package transponders in kernel units: frequency in kHz, SR in symbols/s.
 
-    Singurul loc unde se face inmultirea cu 1000 (vezi punctul 2 din antet). Campurile si numele lor
-    sunt exact cele ale lui eDVBFrontendParametersSatellite, ca sa poata fi date direct mai departe.
-    Intoarce [] daca cheia nu exista.
+    The only place where multiplication by 1000 is done (see point 2 in header). Fields and their names
+    are exactly those of eDVBFrontendParametersSatellite, so they can be given directly further. Returns
+    [] if the key does not exist.
     """
     p = pachet(cheie)
     if not p:

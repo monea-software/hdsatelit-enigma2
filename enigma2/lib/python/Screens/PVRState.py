@@ -1,11 +1,11 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .Screen import Screen
 
 from Components.Label import Label
 
 
 def leagaStareaPlayerului(ecran):
-	"""Componentele barei filmului urmaresc acelasi flux de stari ca fereastra PVR."""
+	"""Movie bar components follow the same state flow as the PVR window."""
 	from Components.HdsNumeStandard import adauga, temaStraina
 	from Components.Pixmap import MultiPixmap
 	if not temaStraina():
@@ -30,7 +30,7 @@ def leagaStareaPlayerului(ecran):
 
 
 def actualizeazaStareTema(ecran, stare):
-	"""Pictograma si viteza, din starea serviciului, pentru ambele ferestre de redare."""
+	"""Icon and speed, from service state, for both playback windows."""
 	if "statusicon" not in ecran:
 		return
 	viteza = ""
@@ -59,8 +59,8 @@ def actualizeazaStareTema(ecran, stare):
 
 
 def pozitiePunct(x_bara, latime_bara, pozitie, lungime):
-	"""x-ul punctului PTSSeekPointer ca in OE-Alliance (ptsSeekPointerSetCurrentPos): marginea din stanga a barei PTSSeekBack,
-	plus 8, plus procentul intreg redat din latimea barei; temele sunt desenate dupa formula asta. None cand nu se stie lungimea."""
+	"""PTSSeekPointer point x as in OE-Alliance (ptsSeekPointerSetCurrentPos): left margin of the PTSSeekBack bar, plus 8,
+	plus the full percentage played of the bar width; themes are drawn according to this formula. None when length is unknown."""
 	if pozitie is None or lungime is None or lungime < 1:
 		return None
 	return int(x_bara) + 8 + int((float(int((pozitie * 100) / lungime)) / 100) * latime_bara)
@@ -69,8 +69,8 @@ class PVRState(Screen):
 	def __init__(self, session):
 		Screen.__init__(self, session)
 		self["state"] = Label(text="")
-		# temele straine (numele standard ale ferestrei de stare la redare si timeshift): numele emisiunii, viteza,
-		# pictograma starii si indicatorul de pozitie; numai sub alta tema decat HD Satelit (HdsNumeStandard)
+		# foreign themes (standard names for playback and timeshift status window): show name, speed, status
+		# icon and position indicator; only under a theme other than HD Satelit (HdsNumeStandard)
 		from Components.HdsNumeStandard import adauga
 		from Components.Pixmap import MultiPixmap, Pixmap
 		if adauga(self, "eventname", Label) is not None:
@@ -78,9 +78,9 @@ class PVRState(Screen):
 		adauga(self, "speed", Label)
 		adauga(self, "statusicon", MultiPixmap, ascuns=True)
 		adauga(self, "PTSSeekBack", Pixmap, ascuns=True)
-		# punctul de pe bara timeshift si bara lui (TSR 0.7.6, wlad-sat: ramaneau ascunse): punctul se muta dupa pozitia redarii
-		# cand fereastra se arata si apoi o data pe secunda cat ramane pe ecran (OE-Alliance il muta numai la aratare); fara
-		# pozitie raman ascunse
+		# point on the timeshift bar and its bar (TSR 0.7.6, wlad-sat: they remained hidden): the point moves according to playback position
+		# when the window is shown and then once per second while it remains on screen (OE-Alliance moves it only on show); without position
+		# they remain hidden
 		if adauga(self, "PTSSeekPointer", Pixmap, ascuns=True) is not None:
 			from enigma import eTimer
 			self.hdsCeasPunct = eTimer()
@@ -97,7 +97,7 @@ class PVRState(Screen):
 		self.hdsCeasPunct.stop()
 
 	def _pozitieRedare(self):
-		"""(pozitia, lungimea) redarii, in unitatile seek, sau None cand serviciul nu se poate derula"""
+		"""(position, length) of playback, in seek units, or None when the service cannot be seeked"""
 		try:
 			serviciu = self.session.nav.getCurrentService()
 			seek = serviciu and serviciu.seek()
@@ -110,11 +110,12 @@ class PVRState(Screen):
 			return None
 		if lungime[0] or pozitie[0]:
 			return None
-		return pozitie[1], lungime[1]
+		from Components import HdsTimpFilm
+		return HdsTimpFilm.pozitie(pozitie[1]), lungime[1]
 
 	def mutaPunct(self):
-		"""PTSSeekPointer la pozitia redarii pe bara PTSSeekBack (pozitiePunct); amandoua se vad, ca in OE-Alliance, numai cand
-		serviciul se poate derula si se stie lungimea, altfel raman ascunse"""
+		"""PTSSeekPointer at playback position on the PTSSeekBack bar (pozitiePunct); both are visible, as in OE-Alliance, only when the
+		service can be seeked and length is known, otherwise they remain hidden"""
 		punct = self.get("PTSSeekPointer")
 		bara = self.get("PTSSeekBack")
 		if getattr(punct, "instance", None) is None or getattr(bara, "instance", None) is None:
@@ -132,7 +133,7 @@ class PVRState(Screen):
 		punct.show()
 
 	def _numeEmisiune(self):
-		"""numele emisiunii redate (al inregistrarii sau al canalului din timeshift), cand se stie"""
+		"""name of the played show (of the recording or channel in timeshift), when known"""
 		nume = ""
 		try:
 			serviciu = self.session.nav.getCurrentService()
@@ -144,9 +145,9 @@ class PVRState(Screen):
 		self["eventname"].setText(nume)
 
 	def stareTema(self, stare):
-		"""Pictograma starii si viteza pentru temele straine (0.7.5, MOH), dupa textul starii redarii, ca in OE-Alliance:
-		poza 0 redare, 1 pauza, 2 sfarsit, 3 inainte, 4 inapoi, 5 incet; viteza "8x" la derulare, "/2" la incet.
-		Fara tema straina (statusicon nepus de HdsNumeStandard) nu face nimic."""
+		"""Status icon and speed for foreign themes (0.7.5, MOH), after the playback status text, as in OE-Alliance:
+		picture 0 play, 1 pause, 2 end, 3 forward, 4 rewind, 5 slow; speed "8x" for seek, "/2" for slow. Without
+		foreign theme (statusicon not set by HdsNumeStandard) it does nothing."""
 		if getattr(self, "hdsCeasPunct", None) is not None:
 			self.mutaPunct()
 		actualizeazaStareTema(self, stare)

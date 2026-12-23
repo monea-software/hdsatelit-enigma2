@@ -2,19 +2,23 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsCalitateImagine.py: ecranul „Calitatea imaginii”. Meniu > Setări > Video & Display Settings, langa setarile video.
-# Logica e in Components/HdsCalitateImagine.py (aceeasi ca in pagina web /picture-quality).
+# HdsCalitateImagine.py: "Picture Quality" screen. Menu > Settings > Video & Display Settings, next to video settings.
+# Logic is in Components/HdsCalitateImagine.py (same as in the /picture-quality web page).
 #
-# Ecranul sta in partea de jos a televizorului, ca imaginea de deasupra sa se vada cat se regleaza. Randurile:
-# - „Reglajele după canal” (Da / Nu): Nu = imaginea ca din fabrica;
-# - „Profilul”: care dintre cele 9 profiluri (SD, HD, 4K x SDR, HDR10, HLG) se regleaza; la deschidere cel al canalului
-#   de acum, cu semnul „(acum)”;
-# - reglajele profilului ales, numai cele pe care placa le foloseste pe clasa lui (pe HD si 4K mai putine);
-# - „Ieșire HDR”, numai cand receptorul o are si televizorul declara HDR, cu alegerile primite de televizor.
-# Stanga / dreapta pe un reglaj al profilului de acum il scrie pe loc in placa (previzualizare), fara sa-l salveze.
-# Verde sau OK pastreaza; o iesire HDR noua reporneste canalul si intreaba pe televizor (fara raspuns revine). Rosu sau
-# EXIT renunta si pune la loc ce era salvat. Galben: „Înapoi la implicite” (profilul ales sau toate). Albastru:
-# comparatia pe jumatate de ecran pentru reglajul ales (dreapta cu el, stanga fara), oprita la iesire.
+# The screen stays at the bottom of the TV, so the image above can be seen while adjusting. Rows:
+# - "Adjustments by channel" (Yes / No): No = image as from factory;
+# - "Color profile" (Standard / Mild / Improved), on boards whose driver has contrast curves
+#   (Components/HdsProfilCuloare.py): seen at once; the blue key shows Standard and the chosen one by turns on the whole
+#   screen: this window goes away meanwhile and only the name of the one seen now stays, small, in the top left corner.
+#   Any key stops;
+# - "Profile": which of the 9 profiles (SD, HD, 4K x SDR, HDR10, HLG) is being adjusted; upon opening the current channel's
+#   one, with "(now)" sign;
+# - adjustments of the chosen profile, only those the board uses on its class (fewer on HD and 4K);
+# - "HDR output", only when receiver has it and TV declares HDR, with choices received by TV. Left
+# / right on a current profile adjustment writes it immediately to the board (preview), without saving.
+# Green or OK keeps; a new HDR output restarts channel and asks TV (without response it returns). Red or EXIT
+# gives up and restores what was saved. Yellow: "Back to defaults" (chosen profile or all). Blue:
+# half-screen comparison for chosen adjustment (right with it, left without), stopped on exit.
 
 from .Screen import Screen
 from Components.ActionMap import ActionMap
@@ -24,6 +28,35 @@ from Components.config import config, getConfigListEntry, ConfigSelection, NoSav
 from Components import HdsCalitateImagine as M
 
 PROFIL_FARA_IMAGINE = "hd_sdr"
+
+
+class HdsProfilCuloareNume(Screen):
+	"""Name of the color profile seen now, small, away from the middle of the picture; no keys of its own."""
+	skin = """
+	<screen name="HdsProfilCuloareNume" position="40,36" size="380,44" zPosition="20" flags="wfNoBorder" backgroundColor="#30101820" title="Profil de culoare">
+		<widget source="nume" render="Label" position="12,4" size="356,36" zPosition="1" font="Regular;26" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#30101820" transparent="1" />
+	</screen>
+	"""
+
+	def __init__(self, session):
+		Screen.__init__(self, session)
+		self["nume"] = StaticText("")
+
+
+_NUME = {"ecran": None}
+
+
+def arataNume(session, nume):
+	"""The small name in the corner (this screen and the web page); None takes it away."""
+	if nume is None:
+		ecran, _NUME["ecran"] = _NUME["ecran"], None
+		if ecran is not None:
+			session.deleteDialog(ecran)
+		return
+	if _NUME["ecran"] is None:
+		_NUME["ecran"] = session.instantiateDialog(HdsProfilCuloareNume)
+	_NUME["ecran"]["nume"].setText(nume)
+	_NUME["ecran"].show()
 
 
 class HdsCalitateImagine(Screen, ConfigListScreen):
@@ -95,6 +128,7 @@ class HdsCalitateImagine(Screen, ConfigListScreen):
 			"showEventInfo": lambda: _calibration(self.session),
 		}, -2)
 		self.onClose.append(self.c.opresteComparatia)
+		self.onClose.append(self.c.opresteAlternarea)
 		self._hdrInchis = False
 		self.c.onHdrChanged.append(self._hdrSchimbat)
 		self.onClose.append(self._hdrInchide)
@@ -110,7 +144,7 @@ class HdsCalitateImagine(Screen, ConfigListScreen):
 			self.c.onHdrChanged.remove(self._hdrSchimbat)
 
 	def _hdrSchimbat(self):
-		# O notificare deja copiata pentru livrare poate ajunge dupa inchidere.
+		# A notification already copied for delivery may arrive after closing.
 		if getattr(self, "_hdrInchis", True):
 			return
 		rand = self._rand()
@@ -132,11 +166,13 @@ class HdsCalitateImagine(Screen, ConfigListScreen):
 			pastreaza = self.hdr if self.hdr is not None else config.hds_calitate.pornit
 		self.construieste(pastreaza=pastreaza)
 
-	# ---- randurile
+	# ---- rows
 
 	def construieste(self, pastreaza=None):
 		randuri = [getConfigListEntry(_("Reglajele după canal"), config.hds_calitate.pornit)]
 		if config.hds_calitate.pornit.value:
+			if self.c.culoareOferita():
+				randuri.append(getConfigListEntry(_("Profil de culoare"), config.hds_calitate.profil_culoare))
 			randuri.append(getConfigListEntry(_("Profilul"), self.alegereProfil))
 			for cheie, e in M.elementeProfil(self.profil):
 				randuri.append(getConfigListEntry(_(M.REGLAJ[cheie][4]), e))
@@ -158,7 +194,7 @@ class HdsCalitateImagine(Screen, ConfigListScreen):
 			return None
 
 	def _cheieRand(self):
-		"""Cheia reglajului de pe randul ales, sau None."""
+		"""Adjustment key of the chosen row, or None."""
 		r = self._rand()
 		if r is None:
 			return None
@@ -174,6 +210,8 @@ class HdsCalitateImagine(Screen, ConfigListScreen):
 		el = r[1] if r is not None else None
 		if el is config.hds_calitate.pornit:
 			text = _("Da: receptorul pune singur profilul canalului, după rezoluție și după felul imaginii trimise la televizor. Nu: imaginea rămâne ca din fabrică.")
+		elif el is config.hds_calitate.profil_culoare:
+			text = _(M.DESCRIERE_CULOARE)
 		elif el is self.alegereProfil:
 			text = _("Alegi profilul pe care îl reglezi. SD, HD și 4K sunt rezoluția canalului; SDR, HDR10 și HLG sunt felul imaginii trimise la televizor.")
 		elif cheie is not None:
@@ -186,13 +224,17 @@ class HdsCalitateImagine(Screen, ConfigListScreen):
 			text = ""
 		self["descriere"].setText(text)
 		self["nota"].setText(self._nota(cheie))
-		self["key_blue"].setText(_("Comparație") if self._comparatiePosibila(cheie) else _("Test image"))
+		self["key_blue"].setText(_("Comparație") if self._comparatiePosibila(cheie) or self._alternarePosibila() else _("Test image"))
 
 	def _nota(self, cheie):
 		if not config.hds_calitate.pornit.value:
 			return ""
 		if self.acum is None:
 			return _("Acum nu e nicio imagine: reglajele se văd când pornești un canal TV.")
+		if self._peCuloare():
+			if not self.acum.endswith("_sdr"):
+				return _("Canalul de acum e HDR și rămâne neschimbat: profilul de culoare se vede pe canalele SDR.")
+			return _("Ce schimbi se vede pe loc. Albastru arată pe rând Standard și profilul ales, cu numele în colț; orice tastă oprește.")
 		if self.profil != self.acum:
 			return _("Profilul acesta nu e al canalului de acum: îl vezi când pornești un canal %s.") % M.numeProfil(self.profil)
 		if self.c.comparatie is not None:
@@ -202,7 +244,25 @@ class HdsCalitateImagine(Screen, ConfigListScreen):
 	def _comparatiePosibila(self, cheie):
 		return cheie is not None and self.profil == self.acum and self.c.comparatieOferita(cheie)
 
-	# ---- tastele
+	def _peCuloare(self):
+		r = self._rand()
+		return r is not None and r[1] is config.hds_calitate.profil_culoare
+
+	def _alternarePosibila(self):
+		return self._peCuloare() and self.c.alternareOferita()
+
+	def _spuneCuloarea(self, nume):
+		"""Name of the color profile seen now, in the corner; None at the end: this window comes back."""
+		arataNume(self.session, nume)
+		if nume is None and not getattr(self, "_hdrInchis", True):
+			self.show()
+			self.arata()
+
+	def _opresteRandul(self):
+		"""Any key while the profiles change by turns only stops them."""
+		return self.c.opresteAlternarea()
+
+	# ---- keys
 
 	def _dupaSchimbare(self):
 		r = self._rand()
@@ -216,6 +276,10 @@ class HdsCalitateImagine(Screen, ConfigListScreen):
 			self.c.opresteComparatia()
 			self.construieste(pastreaza=el)
 			self._previzualizeaza()
+			return
+		if el is config.hds_calitate.profil_culoare:
+			self.c.incearcaCuloarea(el.value)
+			self.arata()
 			return
 		if el is self.alegereProfil:
 			self.c.opresteComparatia()
@@ -255,22 +319,32 @@ class HdsCalitateImagine(Screen, ConfigListScreen):
 			self.c.incearca(self.acum, M.valoriFabrica(self.acum.split("_")[0]))
 
 	def keyLeft(self):
+		if self._opresteRandul():
+			return
 		ConfigListScreen.keyLeft(self)
 		self._dupaSchimbare()
 
 	def keyRight(self):
+		if self._opresteRandul():
+			return
 		ConfigListScreen.keyRight(self)
 		self._dupaSchimbare()
 
 	def keyHome(self):
+		if self._opresteRandul():
+			return
 		ConfigListScreen.keyHome(self)
 		self._dupaSchimbare()
 
 	def keyEnd(self):
+		if self._opresteRandul():
+			return
 		ConfigListScreen.keyEnd(self)
 		self._dupaSchimbare()
 
 	def keyImplicite(self):
+		if self._opresteRandul():
+			return
 		from Screens.ChoiceBox import ChoiceBox
 		lista = [(_("Numai profilul %s") % M.numeProfil(self.profil), self.profil), (_("Toate profilurile"), None)]
 		self.session.openWithCallback(self._implicite, ChoiceBox, title=_("Pui înapoi valorile din fabrică?"),
@@ -286,6 +360,12 @@ class HdsCalitateImagine(Screen, ConfigListScreen):
 
 	def keyComparatie(self):
 		cheie = self._cheieRand()
+		if self._opresteRandul():
+			return
+		if self._alternarePosibila():
+			self.hide()
+			self.c.pornesteAlternarea(self._spuneCuloarea)
+			return
 		if self.c.comparatie is not None:
 			opreste = self.c.comparatie == cheie
 			self.c.opresteComparatia()
@@ -299,6 +379,8 @@ class HdsCalitateImagine(Screen, ConfigListScreen):
 		self.arata()
 
 	def keySave(self):
+		if self._opresteRandul():
+			return
 		self.c.opresteComparatia()
 		M.salveaza()
 		nou = self.hdr.value if self.hdr is not None else None
@@ -323,16 +405,18 @@ class HdsCalitateImagine(Screen, ConfigListScreen):
 		self["nota"].setText(mesaj)
 
 	def keyCancel(self):
+		if self._opresteRandul():
+			return
 		M.anuleaza()
 		self.close()
 
 
-# ---------------------------------------------------------------- PQ2 (0.8.0): placile fara /proc/msp/pq
-# Acelasi rand de meniu „Calitatea imaginii” pe placile al caror driver are /proc/stb/vmpeg/0/pep_* (Broadcom, ZGEMMA
-# H8.2H Plus): un rand pentru fiecare reglaj pe care placa il are (Components/HdsReglajeImagine.py). Stanga / dreapta
-# scrie pe loc in placa (imaginea de deasupra se schimba imediat), fara sa salveze. Verde sau OK pastreaza; rosu sau
-# EXIT pune la loc ce era salvat; galben: valorile din fabrica (vazute pe loc, pastrate cu verde). Foloseste blocul
-# HdsCalitateImagine al temei HD Satelit (aceleasi elemente).
+# ---------------------------------------------------------------- PQ2 (0.8.0): boards without /proc/msp/pq
+# Same "Picture quality" menu row on boards whose driver has /proc/stb/vmpeg/0/pep_* (Broadcom, ZGEMMA H8.2H
+# Plus): one row for each adjustment the board has (Components/HdsReglajeImagine.py). Left / right writes
+# immediately to the board (image above changes instantly), without saving. Green or OK keeps; red or EXIT
+# restores what was saved; yellow: factory values (seen immediately, kept with green). Uses HdsCalitateImagine
+# block of HD Satelit theme (same elements).
 
 class HdsReglajeImagine(Screen, ConfigListScreen):
 	skin = """

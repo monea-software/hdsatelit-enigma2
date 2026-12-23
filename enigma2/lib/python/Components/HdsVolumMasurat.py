@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Nivel mediu masurat local; reglarea mixerului ramane pe firul interfetei."""
+"""Average level measured locally; mixer adjustment remains on the interface thread."""
 import io
 import json
 import math
@@ -23,13 +23,13 @@ def nivelWav(date):
 	if not raw or len(raw) % 2:
 		return None
 	putere = sum(x[0] * x[0] for x in struct.iter_unpack('<h', raw)) / (len(raw) / 2 * 32768. ** 2)
-	# Tacerea nu ridica volumul; masurarea nu este un compresor al pauzelor dintre cuvinte.
+	# Silence does not increase volume; measurement is not a compressor for pauses between words.
 	return 10 * math.log10(putere) if putere > 1e-6 else None
 
 
 def volumPentru(baza, db):
 	castig = max(-12., min(12., TINTA_DB - db))
-	# volume.cpp: 0..100 devine 63..0 in trepte de 1 dB, nu amplitudine liniara.
+	# volume.cpp: 0..100 becomes 63..0 in 1 dB steps, not linear amplitude.
 	return max(0, min(100, int(round(baza + castig * 100 / 63)))) if baza else 0
 
 
@@ -106,7 +106,7 @@ class Controlor:
 
 
 class Masurare:
-	"""Cititorul nativ existent; numai conversie locala, niciun serviciu de vorbire."""
+	"""Existing native reader; local conversion only, no speech service."""
 	def __init__(self, generatie, canal):
 		from Components.HdsVorbireSunet import Cititor
 		self.versiune = generatie
@@ -246,7 +246,7 @@ class Serviciu:
 			if (self.controlor.rezultat(*resultat) and time.monotonic() - self.salvare > 30
 					and (self._scriere is None or not self._scriere.is_alive())):
 				self.salvare = time.monotonic()
-				# Copie inghetata; nicio scriere pe disc pe firul UI.
+				# Frozen copy; no disk writes on the UI thread.
 				copie = Memorie('')
 				copie.cale, copie.date = self.memorie.cale, dict(self.memorie.date)
 				self._scriere = threading.Thread(target=self._scrie, args=(copie,), daemon=True)

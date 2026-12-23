@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Lista Internet italiana inclusa in imagine, separata de testul national DVB-I."""
+"""Italian Internet list included in the image, separate from the national DVB-I test."""
 import xml.etree.ElementTree as ET
 import glob
 import hashlib
@@ -36,7 +36,7 @@ CANALE = (
 )
 
 
-# Siglele publicate de API-urile RTL din CANALE, verificate la 01.12.2026.
+# Logos published by RTL APIs in CHANNELS, verified on 01.12.2026.
 SIGLE = {'RTL 102.5 Radiovisione': 'https://cloud.rtl.it/assets/play.rtl.it/2.1.7/img/broadcaster/TV/300/1.png', 'RTL 102.5 Bro&Sis': 'https://cloud.rtl.it/assets/play.rtl.it/2.1.7/img/broadcaster/TV/300/16.png', 'Radiofreccia': 'https://cloud.rtl.it/assets/play.rtl.it/2.1.7/img/broadcaster/TV/300/17.png', 'Radio Zeta': 'https://cloud.rtl.it/assets/play.rtl.it/2.1.7/img/broadcaster/TV/300/18.png', 'RTL 102.5 Best': 'https://cloud.rtl.it/assets/play.rtl.it/2.1.7/img/broadcaster/TV/300/2.png', 'RTL 102.5 Napulè': 'https://cloud.rtl.it/assets/play.rtl.it/2.1.7/img/broadcaster/TV/300/20.png', 'RTL 102.5 Disco': 'https://cloud.rtl.it/assets/play.rtl.it/2.1.7/img/broadcaster/TV/300/21.png', 'RTL 102.5 Traffic': 'https://cloud.rtl.it/assets/play.rtl.it/2.1.7/img/broadcaster/TV/300/35.png', 'RTL 102.5 Caliente': 'https://cloud.rtl.it/assets/play.rtl.it/2.1.7/img/broadcaster/TV/300/44.png'}
 
 
@@ -54,7 +54,7 @@ CATALOG_LOCAL = '/usr/share/enigma2/legal-online-tv/italia-locali.json'
 
 
 def locale():
-    """Catalogul static verificat al extensiei; lipsa sau stricarea lui pastreaza baza."""
+    """Static verified extension catalog; missing or corrupted file preserves the base."""
     try:
         with open(CATALOG_LOCAL, encoding='utf-8') as f:
             text = f.read(2 * 1024 * 1024 + 1)
@@ -86,7 +86,7 @@ def locale():
 
 
 def mediasetLocale(radacina='/etc/enigma2'):
-    """Cele patru servicii publice deja prezente local; nu cere si nu exporta conturi IPTV."""
+    """The four public services already present locally; does not request or export IPTV accounts."""
     canale = {'canale5': 'Canale 5', 'canale5hd': 'Canale 5', 'rete4': 'Rete 4', 'rete4hd': 'Rete 4',
               'italia1': 'Italia 1', 'italia1hd': 'Italia 1', '20mediaset': '20 Mediaset', '20mediasethd': '20 Mediaset'}
     gasite = {}
@@ -145,7 +145,7 @@ def listaXml(numai_rtl=False, canali=None, nome=None, id_prefix='italia-internet
         instance = ET.SubElement(service, 'ServiceInstance', priority='1')
         ET.SubElement(instance, 'Locator', href=url)
     if not numai_rtl and canali is None:
-        # Catalogul local al extensiei completeaza numai lista Italia Internet, nu si Mediaset din sursele locale.
+        # Local extension catalog supplements only the Italy Internet list, not Mediaset from local sources.
         supliment = locale()
         identificatori = []
         for n, c in enumerate(supliment, 1):

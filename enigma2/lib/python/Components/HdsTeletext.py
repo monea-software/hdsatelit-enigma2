@@ -2,22 +2,22 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsTeletext.py: teletextul canalului care merge, comun pentru ecranul de pe tasta TEXT (Screens/HdsTeletext.py) si
-# pentru pagina web /teletext (Plugins/Extensions/HdsWebControl/teletext_web.py).
+# HdsTeletext.py: teletext of the running channel, common for the screen on the TEXT key (Screens/HdsTeletext.py) and
+# for the /teletext web page (Plugins/Extensions/HdsWebControl/teletext_web.py).
 #
-# Paginile le culege nucleul (lib/dvb/hdsteletext.cpp, clasa eHdsTeletext): toate paginile si subpaginile serviciului
-# primar, cat timp merge, intr-o memorie marginita. Aici: numarul tastat (trei cifre), paginile vecine, tintele tastelor
-# colorate (FastText, altfel TOP, altfel -1 / +1 / +100 / pagina de pornire), subpaginile si pagina ca date (celulele
-# 25 x 40) pentru web.
+# Pages are collected by the kernel (lib/dvb/hdsteletext.cpp, eHdsTeletext class): all pages and subpages of the
+# primary service, while it runs, in a limited memory. Here: typed number (three digits), neighboring pages, targets
+# of colored keys (FastText, otherwise TOP, otherwise -1 / +1 / +100 / home page), subpages and page as data (25 x
+# 40 cells) for web.
 #
-# Fisierul nu cere enigma2 la incarcare: probele de pe PC dau nucleul lor (nucleu=...).
+# The file does not require enigma2 at load: tests on PC give their kernel (kernel=...).
 import struct
 
 COLOANE, RANDURI = 40, 25
 PAGINA_MIN, PAGINA_MAX = 100, 899
 PAGINA_IMPLICITA = 100
 
-# atributele celulelor (aceleasi ca in lib/dvb/hdsteletext.h)
+# cell attributes (same as in lib/dvb/hdsteletext.h)
 A_DUBLA_INALTIME = 1
 A_DUBLA_LATIME = 2
 A_SEPARAT = 4
@@ -27,22 +27,22 @@ A_CUTIE = 32
 A_JUMATATE_JOS = 64
 A_JUMATATE_DREAPTA = 128
 
-# paleta teletextului: negru, rosu, verde, galben, albastru, magenta, cyan, alb
+# teletext palette: black, red, green, yellow, blue, magenta, cyan, white
 CULORI = ("#000000", "#ff0000", "#00ff00", "#ffff00", "#0000ff", "#ff00ff", "#00ffff", "#ffffff")
 
-# tipurile din tabelul TOP (pagina 1F0): 1 subtitrare, 2-5 pagini de bloc, 6-7 de grupa, 8 si peste pagini obisnuite
+# types from the TOP table (page 1F0): 1 subtitle, 2-5 block pages, 6-7 group pages, 8 and above ordinary pages
 TOP_SUBTITRARE = 1
 TOP_BLOC = (2, 3, 4, 5)
 TOP_GRUPA = (6, 7)
 
 _CELULA = struct.Struct("<IBBBB")
 
-# pagina aratata acum de ecranul de pe televizor (None = ecranul e inchis): pagina web porneste de la ea
+# page currently shown by the TV screen (None = screen is closed): web page starts from it
 PE_TELEVIZOR = {"numar": None, "subcod": -1}
 
 
 def nucleu():
-	"""eHdsTeletext din enigma2, sau None (nucleu fara teletext sau pe PC)."""
+	"""eHdsTeletext from enigma2, or None (core without teletext or on PC)."""
 	try:
 		from enigma import eHdsTeletext
 	except ImportError:
@@ -62,7 +62,7 @@ def disponibil(nucleu_dat=None):
 
 
 def normalizeaza(numar):
-	"""Numarul unei pagini, 100..899, sau None."""
+	"""Number of a page, 100..899, or None."""
 	try:
 		n = int(numar)
 	except (TypeError, ValueError):
@@ -71,12 +71,12 @@ def normalizeaza(numar):
 
 
 def pagina_televizor():
-	"""(numar, subcod) aratate acum pe televizor, sau (None, -1) cu ecranul inchis."""
+	"""(number, subcode) currently shown on TV, or (None, -1) with screen closed."""
 	return PE_TELEVIZOR["numar"], PE_TELEVIZOR["subcod"]
 
 
 def stare(nucleu_dat=None):
-	"""Ce stie nucleul acum: {pid, are_teletext, pagini, subpagini, octeti, versiune, bune, rele, nume, initiala}."""
+	"""What the kernel knows now: {pid, are_teletext, pages, subpages, bytes, version, good, bad, name, initial}."""
 	n = _n(nucleu_dat)
 	if n is None:
 		return {"pid": -1, "are_teletext": False, "pagini": 0, "subpagini": 0, "octeti": 0, "versiune": 0,
@@ -106,15 +106,15 @@ def subpagini(numar, nucleu_dat=None):
 
 
 def subcod_text(subcod, toate):
-	"""Pozitia subpaginii pentru om: "2/5"; gol cand pagina are una singura."""
+	"""Subpage position for the user: "2/5"; empty when the page has only one."""
 	if len(toate) < 2 or subcod not in toate:
 		return ""
 	return "%d/%d" % (toate.index(subcod) + 1, len(toate))
 
 
 def vecina(numar, pas, existente=None):
-	"""Pagina urmatoare (pas > 0) sau dinainte (pas < 0) dintre cele din memorie, cu trecere de la 899 la 100;
-	fara pagini cunoscute, numarul +/- 1."""
+	"""Next page (step > 0) or previous (step < 0) from those in memory, with wrap-around from 899 to 100;
+	without known pages, number +/- 1."""
 	numar = normalizeaza(numar) or PAGINA_IMPLICITA
 	existente = sorted(p for p in (existente or ()) if normalizeaza(p) is not None)
 	if existente:
@@ -141,7 +141,7 @@ def _plus_suta(numar, pas):
 
 
 def _top_urmatoarea(top, numar, tipuri):
-	"""Urmatoarea pagina dupa `numar` (cu trecere la inceput) al carei tip TOP e in `tipuri`."""
+	"""The next page after `numar` (wrapping to the beginning) whose TOP type is in `tipuri`."""
 	for k in range(1, 801):
 		p = PAGINA_MIN + (numar - PAGINA_MIN + k) % 800
 		t = top[p - PAGINA_MIN]
@@ -151,9 +151,9 @@ def _top_urmatoarea(top, numar, tipuri):
 
 
 def taste_colorate(numar, subcod=-1, nucleu_dat=None, initiala=PAGINA_IMPLICITA):
-	"""Tintele tastelor rosu, verde, galben, albastru: {"fel": fasttext|top|simplu, "tinte": [4 numere, 0 = nimic]}.
-	FastText: legaturile paginii (X/27/0). TOP: pagina dinainte si urmatoarea care se transmit, urmatoarea pagina de
-	grupa si de bloc. Altfel: -1, +1, +100 si pagina de pornire."""
+	"""Targets of red, green, yellow, blue keys: {"type": fasttext|top|simple, "targets": [4 numbers, 0
+	= nothing]}. FastText: page links (X/27/0). TOP: previous and next page transmitted, next group and
+	block page. Otherwise: -1, +1, +100 and home page."""
 	numar = normalizeaza(numar) or PAGINA_IMPLICITA
 	n = _n(nucleu_dat)
 	if n is not None:
@@ -182,14 +182,14 @@ def _top_urmatoarea_inapoi(top, numar, tipuri):
 
 
 def decodeaza(octeti):
-	"""Celulele din nucleu (1000 x 8 octeti) -> 25 de randuri a cate 40 de (cod, mozaic, culoare, fundal, atribute)."""
+	"""Cells from the core (1000 x 8 bytes) -> 25 rows of 40 (code, mosaic, color, background, attributes)."""
 	celule = [_CELULA.unpack_from(octeti, k * 8) for k in range(len(octeti) // 8)]
 	return [celule[r * COLOANE:(r + 1) * COLOANE] for r in range(RANDURI)]
 
 
 def pagina(numar, subcod=-1, stare_text="", cu_antet=True, nucleu_dat=None):
-	"""Pagina randata: {"numar", "subcod", "versiune", "gasita", "randuri"} sau None (fara nucleu, numar gresit, sau
-	pagina lipsa fara cu_antet). Randurile ca la decodeaza."""
+	"""Rendered page: {"number", "subcode", "version", "found", "rows"} or None (no kernel, wrong number, or
+	missing page without cu_antet). Rows as in decode."""
 	n = _n(nucleu_dat)
 	numar = normalizeaza(numar)
 	if n is None or numar is None:
@@ -202,7 +202,7 @@ def pagina(numar, subcod=-1, stare_text="", cu_antet=True, nucleu_dat=None):
 
 
 def litera(cod, mozaic):
-	"""Textul unei celule pentru copiere: litera, sau un bloc pentru mozaic."""
+	"""Text of a cell for copying: letter, or a block for mosaic."""
 	if mozaic & 0x3F:
 		return "█" if (mozaic & 0x3F) == 0x3F else "▒"
 	try:
@@ -212,7 +212,7 @@ def litera(cod, mozaic):
 
 
 def text_randuri(randuri, arata_ascuns=False):
-	"""Cele 25 de randuri ca text (fara culori): mozaicul ca blocuri, ce e ascuns ca spatiu."""
+	"""The 25 rows as text (without colors): mosaic as blocks, what is hidden as space."""
 	iesire = []
 	for rand in randuri:
 		s = []
@@ -226,20 +226,20 @@ def text_randuri(randuri, arata_ascuns=False):
 
 
 def text_stare(numar, tastate=""):
-	"""Coloanele 0-7 ale antetului: cifrele tastate ("P1--"), altfel numarul paginii ("P100")."""
+	"""Columns 0-7 of the header: typed digits ("P1--"), otherwise page number ("P100")."""
 	if tastate:
 		return ("P" + tastate + "-" * (3 - len(tastate)))[:8]
 	return "P%d" % numar if normalizeaza(numar) else "P---"
 
 
 class Tastare(object):
-	"""Numarul paginii din trei cifre: prima 1-8, apoi oricare. EXIT sau o tasta de navigare sterg ce s-a tastat."""
+	"""Page number of three digits: first 1-8, then any. EXIT or a navigation key clear what was typed."""
 
 	def __init__(self):
 		self.cifre = ""
 
 	def apasa(self, cifra):
-		"""-> numarul paginii cand s-au strans trei cifre, altfel None. O prima cifra 0 sau 9 nu incepe un numar."""
+		"""-> page number when three digits are collected, otherwise None. A leading 0 or 9 does not start a number."""
 		c = str(cifra)
 		if len(c) != 1 or not c.isdigit():
 			return None

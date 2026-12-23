@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Interfata publica a aplicatiei teletext, pe vizualizatorul propriu."""
+"""Public interface of the teletext application, on its own viewer."""
 
 
 class _Semnal:
@@ -36,8 +36,8 @@ class Aplicatie:
 		self._session = _sesiune()
 		self._timer = eTimer()
 		self._timer.callback.append(self._porneste)
-		# Apelul poate veni din constructorul ferestrei pluginului. Aceasta
-		# trebuie intai sa intre in executie, inainte sa deschidem vizualizatorul.
+		# The call can come from the plugin window constructor.
+		# This must first enter execution, before we open the viewer.
 		self._timer.start(1, True)
 
 	def _opresteCeas(self):

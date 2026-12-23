@@ -1,5 +1,8 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <dirent.h>
 #include <regex.h>
 #include <unistd.h>
@@ -14,6 +17,7 @@
 #include <lib/dvb/hdsmultistream.h>
 #include <lib/dvb/hdsterestru.h>
 #include <lib/dvb/hdsatsc.h>
+#include <lib/dvb/hdsvct.h>
 #include <lib/dvb/epgcache.h>
 #include <lib/base/eenv.h>
 #include <lib/base/eerror.h>
@@ -175,7 +179,7 @@ RESULT eDVBService::getName(const eServiceReference &ref, std::string &name)
 
 RESULT eDVBService::getEvent(const eServiceReference &ref, ePtr<eServiceEvent> &ptr, time_t start_time)
 {
-	/* dupa ~eEPGCache (iesirea) getInstance() da 0: fara ghid, fara emisiune */
+	/* after ~eEPGCache (output) getInstance() gives 0: no guide, no broadcast */
 	eEPGCache *epg = eEPGCache::getInstance();
 	return epg ? epg->lookupEventTime(ref, start_time, ptr) : -1;
 }
@@ -307,9 +311,9 @@ void eDVBService::setCacheEntry(cacheID id, int pid)
 
 namespace
 {
-	/* felul pistei de sunet (eDVBAudio in lib/dvb/decoder.h: aMPEG 0, aAC3 1, aDTS 2, aAAC 3, aAACHE 4, aLPCM 5,
-	   aDTSHD 6, aDDP 7) si intrarea ei din cache; in ordinea in care se cauta pista tinuta minte (AC3 inaintea MPEG, ca
-	   inainte, cand un lamedb vechi le are pe amandoua) */
+	/* type of audio track (eDVBAudio in lib/dvb/decoder.h: aMPEG 0, aAC3 1, aDTS 2, aAAC 3, aAACHE 4, aLPCM
+	   5, aDTSHD 6, aDDP 7) and its entry from cache; in the order the remembered track is searched (AC3 before
+	   MPEG, as before, when an old lamedb has both) */
 	struct SunetTinut
 	{
 		int fel;
@@ -353,7 +357,7 @@ void eDVBService::setCachedAudio(int pid, int type)
 
 DEFINE_REF(eDVBDB);
 
-/* furnizorii de scanare cu gradul stricat reparati la ultima citire a lamedb (lib/dvb/hdsgrad.h) */
+/* scan providers with broken grade repaired at the last lamedb read (lib/dvb/hdsgrad.h) */
 static int furnizori_reparati = 0;
 
 void eDVBDB::reloadServicelist()
@@ -401,9 +405,9 @@ void eDVBDB::parseServiceData(ePtr<eDVBService> s, std::string str)
 	}
 }
 
-/* Un rand intreg, inclusiv dupa expandarea numelor vechi in UTF8.
-   Memoria se refoloseste si tine numai cel mai lung rand, nu tot fisierul.
-   Newline-ul final ajuta parserul vechi si cand ultimul rand se termina la EOF. */
+/* A whole row, including after expanding old names to UTF8.
+   Memory is reused and holds only the longest row, not the whole file.
+   The final newline helps the old parser even when the last row ends at EOF. */
 static char *hdsCitesteRand(FILE *f, std::string &text)
 {
 	char fragment[1024];
@@ -434,6 +438,41 @@ static char *hdsCitesteRand(FILE *f, std::string &text)
 		text += '\n';
 	}
 	return &text[0];
+}
+
+/* AS1028: a service name with CR/LF from the SDT was written over several rows ("Viasat History HD\r\n" gave the
+   rows name, empty, p:...), so the provider row was lost and the p: row was skipped as a broken key. In lamedb 4 the
+   third row of a service always starts with "p:": the rows before it are pieces of the name, as long as none of them
+   is "end" or a service key. Returns true with the joined name and the p: row (without '\n'); otherwise the file
+   goes back to where it was and the old reading stays. */
+static bool hdsNumeRupt(FILE *f, std::string &nume, const std::string &primul, std::string &rand_p)
+{
+	if (primul == "end" || hdslistetext::randCheieServiciu(primul.c_str()))
+		return false;
+	long inapoi = ftell(f);
+	if (inapoi < 0)
+		return false;
+	std::string bucati = nume + "\n" + primul;
+	std::string urm;
+	for (int k = 0; k < 4; ++k)
+	{
+		char *l = hdsCitesteRand(f, urm);
+		if (!l)
+			break;
+		if (l[0] == 'p' && l[1] == ':')
+		{
+			urm.erase(urm.size() - 1);
+			nume = hdslistetext::faraRanduri(bucati);
+			rand_p = urm;
+			return true;
+		}
+		if (!strcmp(l, "end\n") || hdslistetext::randCheieServiciu(l))
+			break;
+		urm.erase(urm.size() - 1);
+		bucati += "\n" + urm;
+	}
+	fseek(f, inapoi, SEEK_SET);
+	return false;
 }
 
 	/* THIS CODE IS BAD. it should be replaced by somethine better. */
@@ -490,7 +529,7 @@ void eDVBDB::loadServicelist(const char *file)
 				break;
 			if (line[1]=='s')
 			{
-				// dupa pilot pot urma is_id:pls_code:pls_mode si t2mi_plp_id:t2mi_pid (lib/dvb/hdsmultistream.h)
+				// after pilot can follow is_id:pls_code:pls_mode and t2mi_plp_id:t2mi_pid (lib/dvb/hdsmultistream.h)
 				eDVBFrontendParametersSatellite sat;
 				hdsms::LinieSatelit l;
 				hdsms::citesteLinieSatelit(line+3, version, l);
@@ -513,7 +552,7 @@ void eDVBDB::loadServicelist(const char *file)
 				feparm->setFlags(l.flags);
 			} else if (line[1]=='t')
 			{
-				// 10 campuri (listele vechi: DVB-T), 11 sau 12 cu system:plp_id (lib/dvb/hdsterestru.h)
+				// 10 fields (old lists: DVB-T), 11 or 12 with system:plp_id (lib/dvb/hdsterestru.h)
 				eDVBFrontendParametersTerrestrial ter;
 				hdster::LinieTerestru l;
 				hdster::citesteLinieTerestru(line+3, l);
@@ -548,8 +587,8 @@ void eDVBDB::loadServicelist(const char *file)
 				feparm->setFlags(flags);
 			} else if (line[1]=='a')
 			{
-				// ATSC: frecventa:inversare:modulatie:steaguri:sistem (lib/dvb/hdsatsc.h, forma listelor OE-Alliance);
-				// pana la 0.8.0 randul era sarit si transponderul ramanea fara date
+				// ATSC: frequency:inversion:modulation:flags:system (lib/dvb/hdsatsc.h, OE-Alliance list format); until
+				// 0.8.0 the row was skipped and the transponder remained without data
 				eDVBFrontendParametersATSC atsc;
 				hdsatsc::LinieAtsc l;
 				hdsatsc::citesteLinieAtsc(line+3, l);
@@ -601,11 +640,19 @@ void eDVBDB::loadServicelist(const char *file)
 
 		s->m_service_name = hdslistetext::textUtf8(line);
 		s->genSortName();
+		std::string nume_rupt(line);
 
 		if (!(line = hdsCitesteRand(f, rand)))
 			break;
 		if (strlen(line))
 			line[strlen(line)-1]=0;
+		std::string rand_p;
+		if (version >= 4 && !(line[0] == 'p' && line[1] == ':') && hdsNumeRupt(f, nume_rupt, line, rand_p))
+		{
+			s->m_service_name = hdslistetext::textUtf8(nume_rupt);
+			s->genSortName();
+			line = &rand_p[0];
+		}
 		if (line[1]!=':')	// old ... (only service_provider)
 		{
 			s->m_provider_name=line;
@@ -618,6 +665,7 @@ void eDVBDB::loadServicelist(const char *file)
 		addService(ref, s);
 	}
 
+	eEPGCache::updateServiceNames(m_services);
 	eDebug("loaded %d services", count);
 	if (furnizori_reparati)
 		eDebug("[eDVBDB] %d furnizori de scanare cu gradul stricat, reparati (se scriu la urmatoarea salvare)",
@@ -626,10 +674,10 @@ void eDVBDB::loadServicelist(const char *file)
 	fclose(f);
 }
 
-/* LSV1012A: doua nume nu pot fi schimbate atomic impreuna. Copia v5 veche este
-   retrasa si sincronizata inainte de schimbarea bazei v4. La intrerupere ramane
-   o rezerva buna, niciodata un v5 vechi sub numele folosit de consumatori.
-   Rezerva semnaleaza si urmatoarei salvari ca v5 trebuie refacut. */
+/* LSV1012A: two names cannot be changed atomically together. The old v5 copy
+   is withdrawn and synchronized before the v4 base change. Upon interruption, a
+   good backup remains, never an old v5 under the name used by consumers.
+   The backup also signals the next save that v5 must be rebuilt. */
 namespace
 {
 	class HdsListaPregatita
@@ -675,8 +723,57 @@ namespace
 		HdsListaPregatita &operator=(const HdsListaPregatita &);
 	};
 
-	/* Parametrii sunt produsi o singura data de serializatoarele HDS existente.
-	   In v5 numai separatorii campurilor optionale de satelit sunt diferiti. */
+	/* FLH2112A: the list text, made in RAM first. An interface stop used to rewrite lamedb and lamedb5 (~750 KB with
+	   fsync) even when no channel had changed, and the new date made the search index rebuild and rewrite its own
+	   files. The files on flash are now touched only when their content differs. */
+	class HdsListaInMemorie
+	{
+		char *text;
+		size_t marime;
+		FILE *fisier;
+	public:
+		HdsListaInMemorie(): text(0), marime(0), fisier(0) {}
+		~HdsListaInMemorie()
+		{
+			if (fisier) fclose(fisier);
+			free(text);
+		}
+		FILE *deschide() { return fisier = open_memstream(&text, &marime); }
+		bool termina()
+		{
+			bool bun = !ferror(fisier);
+			if (fclose(fisier)) bun = false;
+			fisier = 0;
+			if (!bun) { free(text); text = 0; marime = 0; }
+			return bun;
+		}
+		bool are() const { return text && marime; }
+		bool scrie(FILE *f) const { return fwrite(text, 1, marime, f) == marime; }
+		/* the file already holds exactly this text */
+		bool laFel(const std::string &cale) const
+		{
+			if (!are()) return false;
+			FILE *f = fopen(cale.c_str(), "re");
+			if (!f) return false;
+			struct stat st;
+			bool egal = !fstat(fileno(f), &st) && S_ISREG(st.st_mode) && (size_t)st.st_size == marime;
+			char bucata[16384];
+			for (size_t poz = 0; egal && poz < marime; )
+			{
+				size_t n = fread(bucata, 1, sizeof(bucata), f);
+				if (!n || n > marime - poz || memcmp(bucata, text + poz, n)) egal = false;
+				poz += n;
+			}
+			fclose(f);
+			return egal;
+		}
+	private:
+		HdsListaInMemorie(const HdsListaInMemorie &);
+		HdsListaInMemorie &operator=(const HdsListaInMemorie &);
+	};
+
+	/* Parameters are produced only once by existing HDS serializers. In
+	   v5 only the optional satellite field separators are different. */
 	std::string hdsParametriLista5(const char *rand)
 	{
 		std::string text(rand);
@@ -717,16 +814,28 @@ void eDVBDB::saveServicelist(const char *file)
 		}
 		else if (errno != ENOENT) { eWarning("[eDVBDB] nu pot verifica rezerva lamedb5: %m"); return; }
 	}
+	/* without memory for the text, the lists are written directly, as before */
+	HdsListaInMemorie text4, text5;
+	FILE *f = text4.deschide();
+	if (f) { hdsScrieServicelist(f, false); text4.termina(); }
+	if (sincronizeaza5 && text4.are() && (f = text5.deschide()) != 0) { hdsScrieServicelist(f, true); text5.termina(); }
+	if (text4.laFel(cale) && (!sincronizeaza5 || text5.laFel(cale5)))
+	{
+		eDebug("[eDVBDB] lista de canale neschimbata, fisierele raman cum sunt");
+		return;
+	}
 	HdsListaPregatita lista4, lista5;
-	FILE *f = lista4.deschide(cale);
+	f = lista4.deschide(cale);
 	if (!f) { eWarning("[eDVBDB] nu pot pregati lamedb: %m"); return; }
-	hdsScrieServicelist(f, false);
+	if (!text4.are()) hdsScrieServicelist(f, false);
+	else if (!text4.scrie(f)) { eWarning("[eDVBDB] scriere lamedb nereusita: %m"); return; }
 	if (!lista4.termina()) { eWarning("[eDVBDB] scriere lamedb nereusita: %m"); return; }
 	if (sincronizeaza5)
 	{
 		f = lista5.deschide(cale5);
 		if (!f) { eWarning("[eDVBDB] nu pot pregati lamedb5: %m"); return; }
-		hdsScrieServicelist(f, true);
+		if (!text5.are()) hdsScrieServicelist(f, true);
+		else if (!text5.scrie(f)) { eWarning("[eDVBDB] scriere lamedb5 nereusita: %m"); return; }
 		if (!lista5.termina()) { eWarning("[eDVBDB] scriere lamedb5 nereusita: %m"); return; }
 	}
 	const std::string dosar = slash == std::string::npos ? "." : cale.substr(0, slash + 1);
@@ -764,7 +873,7 @@ void eDVBDB::hdsScrieServicelist(FILE *f, bool versiune5)
 		ch.m_frontendParameters->getFlags(flags);
 		if (!ch.m_frontendParameters->getDVBS(sat))
 		{
-			// DVB-S: 7 campuri; DVB-S2: 11; cu flux sau PLS (si T2-MI) inca 3 (si 2), numai cand difera de implicit
+			// DVB-S: 7 fields; DVB-S2: 11; with stream or PLS (and T2-MI) 3 more (and 2), only when different from default
 			hdsms::LinieSatelit l;
 			l.frequency = sat.frequency;
 			l.symbol_rate = sat.symbol_rate;
@@ -789,7 +898,7 @@ void eDVBDB::hdsScrieServicelist(FILE *f, bool versiune5)
 		}
 		else if (!ch.m_frontendParameters->getDVBT(ter))
 		{
-			// 12 campuri: dupa steaguri system:plp_id (lib/dvb/hdsterestru.h)
+			// 12 fields: after flags system:plp_id (lib/dvb/hdsterestru.h)
 			hdster::LinieTerestru l;
 			l.frequency = ter.frequency;
 			l.bandwidth = ter.bandwidth;
@@ -839,9 +948,10 @@ void eDVBDB::hdsScrieServicelist(FILE *f, bool versiune5)
 				s.getServiceType(),
 				0);
 
-		fprintf(f, versiune5 ? "\"%s\"," : "%s\n", i->second->m_service_name.c_str());
+		/* one row per name: CR/LF from the SDT would shift every following row (AS1028) */
+		fprintf(f, versiune5 ? "\"%s\"," : "%s\n", hdslistetext::faraRanduri(i->second->m_service_name).c_str());
 
-		fprintf(f, "p:%s", i->second->m_provider_name.c_str());
+		fprintf(f, "p:%s", hdslistetext::faraRanduri(i->second->m_provider_name).c_str());
 
 		// write cached pids
 		for (int x=0; x < eDVBService::cacheMax; ++x)
@@ -851,7 +961,7 @@ void eDVBDB::hdsScrieServicelist(FILE *f, bool versiune5)
 				fprintf(f, ",c:%02d%04x", x, entry);
 		}
 
-		// write cached ca pids
+		// write cached as pids
 		for (CAID_LIST::const_iterator ca(i->second->m_ca.begin());
 			ca != i->second->m_ca.end(); ++ca)
 			fprintf(f, ",C:%04x", *ca);
@@ -868,6 +978,7 @@ void eDVBDB::hdsScrieServicelist(FILE *f, bool versiune5)
 
 void eDVBDB::saveServicelist()
 {
+	eEPGCache::updateServiceNames(m_services);
 	saveServicelist(eEnv::resolve("${sysconfdir}/enigma2/lamedb").c_str());
 }
 
@@ -877,6 +988,32 @@ static bool isLazyBouquet(const std::string &name)
 {
 	return name.compare(0, 19, "subbouquet.hdsiptv_") == 0 || name == "userbouquet.hdsiptv.tv";
 }
+
+/* The bouquet file of a "#SERVICE ... FROM BOUQUET "file" ORDER BY bouquet" row whose reference has no closing quote: a ':' in
+   the name of the file cut the reference there (written so by some extensions), or the quote is not in the row at all. */
+static std::string hdsFileWithoutQuote(const char *row)
+{
+	const char *start = strstr(row, "FROM BOUQUET \"");
+	if (!start)
+		return "";
+	std::string file = start + 14;
+	size_t end = file.find('"');
+	if (end == std::string::npos)
+		end = file.find(" ORDER BY");
+	if (end != std::string::npos)
+		file.erase(end);
+	return file;
+}
+
+/* the bouquets being read now, from the first one down to its inner ones */
+struct eBouquetReading
+{
+	static std::set<std::string> &names() { static std::set<std::string> n; return n; }
+	std::string m_name;
+	bool m_first;
+	eBouquetReading(const std::string &name): m_name(name), m_first(names().insert(name).second) { }
+	~eBouquetReading() { if (m_first) names().erase(m_name); }
+};
 
 void eDVBDB::loadBouquet(const char *path)
 {
@@ -892,6 +1029,12 @@ void eDVBDB::loadBouquet(const char *path)
 	if (bouquet_name.empty())
 	{
 		eDebug("Bouquet load failed.. no filename given..");
+		return;
+	}
+	eBouquetReading reading(bouquet_name);
+	if (!reading.m_first)
+	{
+		eWarning("[eDVBDB] the bouquet %s contains itself, it is read once", bouquet_name.c_str());
 		return;
 	}
 	eBouquet &bouquet = m_bouquets[bouquet_name];
@@ -938,19 +1081,18 @@ void eDVBDB::loadBouquet(const char *path)
 		{
 			if (!strncmp(line, "#SERVICE", 8))
 			{
-				int offs = line[8] == ':' ? 10 : 9;
-				eServiceReference tmp(line+offs);
+				size_t offs = line[8] == ':' ? 10 : 9;
+				eServiceReference tmp(offs < strlen(line) ? line + offs : "");
 				tmp.name = hdslistetext::textUtf8(tmp.name);
-				// orice serviciu cu referinta citibila intra in buchet, nu numai cele DVB (tipul 1): posturile DAB+ din
-				// satelit sunt fluxuri servicemp3 (4097), la fel multe fluxuri de internet; sarite aici, buchetul
-				// „DAB+ din satelit” ramanea in lista numai cu marcajele. Referintele pe care nu le intelege nimeni
-				// (tip nevalid) raman afara.
+				// any service with a readable reference enters the bouquet, not just DVB ones (type 1): DAB+ stations from
+				// satellite are servicemp3 streams (4097), as are many internet streams; skipped here, the "DAB+
+				// from satellite" bouquet remained in the list only with markers. References that no one understands
+				// (invalid type) remain out.
 				if (tmp.type == eServiceReference::idInvalid)
 					continue;
 				if ( tmp.flags&eServiceReference::canDescent )
 				{
 					size_t pos = tmp.path.rfind('/');
-					char buf[256];
 					std::string path = tmp.path;
 					if ( pos != std::string::npos )
 						path.erase(0, pos+1);
@@ -969,14 +1111,25 @@ void eDVBDB::loadBouquet(const char *path)
 								tmp.toString().c_str());
 							continue;
 						}
-						char *beg = &path[pos+14];
-						char *end = strchr(beg, endchr);
-						path.assign(beg, end - beg);
+						size_t end = path.find(endchr, pos+14);
+						if (end != std::string::npos)
+							path = path.substr(pos+14, end - (pos+14));
+						else
+						{
+							/* LOT2212B (novaler4kpro, report 795315): the missing quote ended the interface at every
+							   start (length_error in std::string), in the safe mode too */
+							path = hdsFileWithoutQuote(line);
+							eWarning("[eDVBDB] %s: a bouquet without closing quote, read as '%s'",
+								bouquet_name.c_str(), path.c_str());
+							if (path.empty())
+								continue;
+							tmp.path = "FROM BOUQUET \"" + path + "\" ORDER BY bouquet";
+							tmp.name = "";
+						}
 					}
 					else
 					{
-						snprintf(buf, 256, "FROM BOUQUET \"%s\" ORDER BY bouquet", path.c_str());
-						tmp.path = buf;
+						tmp.path = "FROM BOUQUET \"" + path + "\" ORDER BY bouquet";
 					}
 					if (!isLazyBouquet(path))
 						loadBouquet(path.c_str());
@@ -988,8 +1141,8 @@ void eDVBDB::loadBouquet(const char *path)
 			}
 			else if (read_descr && !strncmp(line, "#DESCRIPTION", 12))
 			{
-				int offs = line[12] == ':' ? 14 : 13;
-				e->name = hdslistetext::textUtf8(line+offs);
+				size_t offs = line[12] == ':' ? 14 : 13;
+				e->name = hdslistetext::textUtf8(offs < strlen(line) ? line + offs : "");
 				read_descr=false;
 			}
 			else if (!strncmp(line, "#NAME ", 6))
@@ -1055,6 +1208,59 @@ static std::string hdsBouquetFile(const eServiceReference &ref)
 	if (end == std::string::npos)
 		return "";
 	return ref.path.substr(pos, end - pos);
+}
+
+// Follow only visible links in the loaded lists. Never open lazy IPTV groups
+// or require a lamedb match for an imported satellite service.
+PyObject *eDVBDB::hdsSatelitiBuchete()
+{
+	std::list<std::string> pending = {"bouquets.tv", "bouquets.radio"};
+	std::set<std::string> seen;
+	std::set<unsigned> positions;
+	while (!pending.empty())
+	{
+		std::string name = pending.front();
+		pending.pop_front();
+		if (!seen.insert(name).second)
+			continue;
+		auto bouquet = m_bouquets.find(name);
+		if (bouquet == m_bouquets.end())
+			continue;
+		for (const auto &ref : bouquet->second.m_services)
+		{
+			if (ref.flags & (eServiceReference::isInvisible | eServiceReference::isMarker))
+				continue;
+			if (ref.flags & eServiceReference::canDescent)
+			{
+				std::string child = hdsBouquetFile(ref);
+				if (!child.empty())
+					pending.push_back(child);
+				continue;
+			}
+			if (ref.type != eServiceReference::idDVB || !ref.path.empty() ||
+				(ref.flags & (eServiceReference::isDirectory | eServiceReference::isGroup)))
+				continue;
+			unsigned pos = ref.getUnsignedData(4) >> 16;
+			if (pos && pos < 3600)
+				positions.insert(pos);
+		}
+	}
+	PyObject *result = PyTuple_New(positions.size());
+	if (!result)
+		return nullptr;
+	int index = 0;
+	for (unsigned pos : positions)
+	{
+		PyObject *value = PyLong_FromLong(pos);
+		if (!value)
+		{
+			Py_DECREF(result);
+			return nullptr;
+		}
+		PyTuple_SET_ITEM(result, index, value);
+		++index;
+	}
+	return result;
 }
 
 /* a channel has a number, folders and markers do not, the numbered markers (Fast Scan) do, as in the channel list */
@@ -1490,7 +1696,7 @@ PyObject *eDVBDB::readSatellites(ePyObject sat_list, ePyObject sat_dict, ePyObje
 				}
 				if (freq && sr && pol != -1)
 				{
-					// indicii 0..11 ca inainte; 12 is_id, 13 pls_mode, 14 pls_code, 15 t2mi_plp_id, 16 t2mi_pid
+					// indices 0..11 as before; 12 is_id, 13 pls_mode, 14 pls_code, 15 t2mi_plp_id, 16 t2mi_pid
 					is_id = hdsms::isiNormalizat(is_id);
 					pls_code &= hdsms::PLS_MASCA;
 					if (pls_mode < eDVBFrontendParametersSatellite::PLS_Root || pls_mode > eDVBFrontendParametersSatellite::PLS_Combo)
@@ -1727,7 +1933,7 @@ PyObject *eDVBDB::readTerrestrials(ePyObject ter_list, ePyObject tp_dict)
 				transm = eDVBFrontendParametersTerrestrial::TransmissionMode_Auto;
 				hierarchy = eDVBFrontendParametersTerrestrial::Hierarchy_Auto;
 				inv = eDVBFrontendParametersTerrestrial::Inversion_Unknown;
-				// fara atributul system sistemul nu se stie (-1): cine scaneaza il incearca pe amandoua
+				// without the system attribute the system is unknown (-1): whoever scans tries both
 				system = -1;
 				plp_id = eDVBFrontendParametersTerrestrial::No_PLP_Id;
 				for (AttributeConstIterator it(tp_attributes.begin()); it != end; ++it)
@@ -1757,7 +1963,7 @@ PyObject *eDVBDB::readTerrestrials(ePyObject ter_list, ePyObject tp_dict)
 				}
 				if (freq)
 				{
-					// 6 e scris diferit de liste (None sau 6/7): Auto; 7..9 (8/9, 3/5, 4/5) raman
+					// 6 is written differently from lists (None or 6/7): Auto; 7..9 (8/9, 3/5, 4/5) remain
 					crh = hdster::fecValid(crh);
 					crl = hdster::fecValid(crl);
 					if (system != -1)
@@ -1837,7 +2043,7 @@ int eDVBDB::hdsMarcheazaLipsuri(const eDVBChannelID &chid, iDVBFrontendParameter
 			(s->first.flags & (eServiceReference::isDirectory | eServiceReference::isMarker | eServiceReference::isGroup)))
 			continue;
 		std::map<eServiceReferenceDVB, ePtr<eDVBService> >::const_iterator original = vechiServicii.find(s->first);
-		/* Importul sau adaugarea dupa pornirea cautarii nu devin absente dintr-o fotografie mai veche. */
+		/* Import or addition after starting the search do not become absent from an older snapshot. */
 		if (original == vechiServicii.end() || static_cast<eDVBService*>(original->second) != static_cast<eDVBService*>(s->second)) continue;
 		int inainte = s->second->m_flags;
 		if (prezente.count(s->first.getServiceID().get()))
@@ -1849,12 +2055,107 @@ int eDVBDB::hdsMarcheazaLipsuri(const eDVBChannelID &chid, iDVBFrontendParameter
 	return schimbate;
 }
 
+// Match satellite removal by channel, including hidden services and non-standard namespaces.
+PyObject *eDVBDB::hdsSatelliteServiceCounts() const
+{
+	std::map<int, int> counts;
+	for (const auto &service : m_services)
+	{
+		eDVBChannelID id;
+		service.first.getChannelID(id);
+		auto channel = m_channels.find(id);
+		if (channel == m_channels.end())
+			continue;
+		eDVBFrontendParametersSatellite sat;
+		if (!channel->second.m_frontendParameters->getDVBS(sat))
+			++counts[sat.orbital_position];
+	}
+	ePyObject result = PyDict_New();
+	if (!result)
+		return nullptr;
+	for (const auto &entry : counts)
+	{
+		ePyObject key = PyLong_FromLong(entry.first);
+		ePyObject value = PyLong_FromLong(entry.second);
+		bool failed = !key || !value || PyDict_SetItem(result, key, value) < 0;
+		if (key)
+			Py_DECREF(key);
+		if (value)
+			Py_DECREF(value);
+		if (failed)
+		{
+			Py_DECREF(result);
+			return nullptr;
+		}
+	}
+	return result;
+}
+
+/* Where the services of a search are now, for the bouquet entries of the satellite whose old reference is gone: by
+   identity (the same service with another type), then by shown name and kind (TV or radio) when only one has that name. */
+struct hdsFoundServices
+{
+	typedef std::pair<eDVBChannelID, int> identity;
+	typedef std::pair<std::string, bool> named;
+	std::map<identity, const eServiceReferenceDVB *> m_identities;
+	std::map<named, const eServiceReferenceDVB *> m_names;
+
+	static bool isRadio(const eServiceReferenceDVB &ref)
+	{
+		return ref.getServiceType() == 2 || ref.getServiceType() == 10;
+	}
+	static identity identityOf(const eServiceReferenceDVB &ref)
+	{
+		eDVBChannelID chid;
+		ref.getChannelID(chid);
+		return identity(chid, ref.getServiceID().get());
+	}
+	static named nameOf(const eServiceReferenceDVB &ref, const std::string &name)
+	{
+		std::string lower(name);
+		for (size_t i = 0; i < lower.size(); ++i)
+			if (lower[i] >= 'A' && lower[i] <= 'Z')
+				lower[i] += 'a' - 'A';
+		return named(lower, isRadio(ref));
+	}
+	hdsFoundServices(const eDVBDB::hdsServicii &found, unsigned int orbpos)
+	{
+		for (eDVBDB::hdsServicii::const_iterator f = found.begin(); f != found.end(); ++f)
+		{
+			if ((unsigned int)f->first.getDVBNamespace().get() >> 16 != orbpos)
+				continue;
+			m_identities[identityOf(f->first)] = &f->first;
+			if (f->second->m_service_name.empty() || hdsvct::numeDinFrecventa(f->second->m_service_name))
+				continue;
+			std::pair<std::map<named, const eServiceReferenceDVB *>::iterator, bool> n = m_names.insert(
+				std::make_pair(nameOf(f->first, f->second->m_service_name), &f->first));
+			if (!n.second)
+				n.first->second = NULL; /* two services with this name: not known which one */
+		}
+	}
+	const eServiceReferenceDVB *where(const eServiceReferenceDVB &ref, const std::string &name) const
+	{
+		std::map<identity, const eServiceReferenceDVB *>::const_iterator same = m_identities.find(identityOf(ref));
+		if (same != m_identities.end())
+			return same->second;
+		std::map<named, const eServiceReferenceDVB *>::const_iterator n = m_names.find(nameOf(ref, name));
+		return n == m_names.end() ? NULL : n->second;
+	}
+};
+
 int eDVBDB::hdsCurataCanaleCautate(unsigned int orbpos, bool pastreazaSursele)
+{
+	const hdsServicii none;
+	return hdsCurataCanaleCautate(orbpos, pastreazaSursele, none, none, false, std::map<eDVBChannelID, std::set<int> >());
+}
+
+int eDVBDB::hdsCurataCanaleCautate(unsigned int orbpos, bool pastreazaSursele, const hdsServicii &before,
+	const hdsServicii &found, bool onlyBefore, const std::map<eDVBChannelID, std::set<int> > &read)
 {
 	if (orbpos >= 3600)
 		return 0;
-	/* Si serviciile ramase fara transponder in baze vechi apartin numai pozitiei alese. */
-	for (std::map<eServiceReferenceDVB, ePtr<eDVBService> >::iterator s = m_services.begin(); s != m_services.end();)
+	/* And services left without a transponder in old databases belong only to the chosen position. */
+	for (std::map<eServiceReferenceDVB, ePtr<eDVBService> >::iterator s = m_services.begin(); !onlyBefore && s != m_services.end();)
 	{
 		unsigned int ns = s->first.getDVBNamespace().get();
 		eDVBChannelID chid;
@@ -1864,11 +2165,13 @@ int eDVBDB::hdsCurataCanaleCautate(unsigned int orbpos, bool pastreazaSursele)
 		else
 			++s;
 	}
+	const hdsFoundServices moved(found, orbpos);
 	int scoase = 0;
 	for (std::map<std::string, eBouquet>::iterator b = m_bouquets.begin(); b != m_bouquets.end(); ++b)
 	{
 		bool schimbat = false;
-		for (std::list<eServiceReference>::iterator r = b->second.m_services.begin(); r != b->second.m_services.end();)
+		std::list<eServiceReference> &entries = b->second.m_services;
+		for (std::list<eServiceReference>::iterator r = entries.begin(); r != entries.end();)
 		{
 			if (r->type != eServiceReference::idDVB || !r->path.empty() ||
 				(r->flags & (eServiceReference::isDirectory | eServiceReference::isMarker)))
@@ -1878,14 +2181,35 @@ int eDVBDB::hdsCurataCanaleCautate(unsigned int orbpos, bool pastreazaSursele)
 			}
 			const eServiceReferenceDVB &ref = static_cast<const eServiceReferenceDVB &>(*r);
 			unsigned int ns = ref.getDVBNamespace().get();
-			if ((ns >> 16) == orbpos && (!pastreazaSursele || !(ns & 0xffff)) && m_services.find(ref) == m_services.end())
+			hdsServicii::const_iterator was = before.find(ref);
+			eDVBChannelID chid;
+			ref.getChannelID(chid);
+			std::map<eDVBChannelID, std::set<int> >::const_iterator answer = read.find(chid);
+			if (answer == read.end() || (ns >> 16) != orbpos || (pastreazaSursele && (ns & 0xffff)) || m_services.find(ref) != m_services.end() ||
+				(onlyBefore && was == before.end()))
 			{
-				r = b->second.m_services.erase(r);
-				schimbat = true;
-				++scoase;
-			}
-			else
 				++r;
+				continue;
+			}
+			/* still on its transponder: only another type of the same service may take the place of the entry, not a name */
+			const bool there = answer->second.count(ref.getServiceID().get()) != 0;
+			const eServiceReferenceDVB *now = moved.where(ref, there || was == before.end() ? "" : was->second->m_service_name);
+			if (there && !now)
+			{
+				++r;
+				continue;
+			}
+			schimbat = true;
+			if (now && std::find(entries.begin(), entries.end(), static_cast<const eServiceReference &>(*now)) == entries.end())
+			{
+				/* only the service changes; the name the person gave to the entry stays */
+				eServiceReference entry(*now);
+				entry.name = r->name;
+				*r++ = entry;
+				continue;
+			}
+			r = entries.erase(r);
+			++scoase;
 		}
 		if (schimbat)
 			b->second.flushChanges();
@@ -1903,6 +2227,7 @@ RESULT eDVBDB::removeServices(int dvb_namespace, int tsid, int onid, unsigned in
 RESULT eDVBDB::removeServices(eDVBChannelID chid, unsigned int orbpos)
 {
 	RESULT ret=-1;
+	const size_t before = m_services.size();
 	eDVBNamespace eNs;
 	eTransportStreamID eTsid;
 	eOriginalNetworkID eOnid;
@@ -1927,13 +2252,13 @@ RESULT eDVBDB::removeServices(eDVBChannelID chid, unsigned int orbpos)
 				;
 			else if ( system == iDVBFrontend::feTerrestrial && chid.dvbnamespace.get() == (int)0xEEEE0000 )
 				;
-			// ATSC: numai semnul "toate canalele ATSC"; 0xEEEE0000 / 0xFFFF0000 raman ale terestrului si cablului
+			// ATSC: only the "all ATSC channels" sign; 0xEEEE0000 / 0xFFFF0000 remain for terrestrial and cable
 			else if ( system == iDVBFrontend::feATSC && chid.dvbnamespace.get() == (int)hdsatsc::HDS_ATSC_TOATE )
 				;
 			else if ( chid.dvbnamespace != ch.dvbnamespace )
 				remove=false;
 		}
-		// fara spatiu de nume (stergerea unui satelit) canalele de cablu, terestre si ATSC raman
+		// without namespace (deleting a satellite) cable, terrestrial and ATSC channels remain
 		else if ( system == iDVBFrontend::feCable || system == iDVBFrontend::feTerrestrial || system == iDVBFrontend::feATSC )
 			remove=false;
 		if ( remove && chid.original_network_id != eOnid && chid.original_network_id != ch.original_network_id )
@@ -1967,12 +2292,15 @@ RESULT eDVBDB::removeServices(eDVBChannelID chid, unsigned int orbpos)
 			ret=0;
 		}
 	}
+	eDebug("[eDVBDB] removeServices orbpos=%u namespace=%08x services=%zu",
+		orbpos, (unsigned int)chid.dvbnamespace.get(), before - m_services.size());
 	return ret;
 }
 
 RESULT eDVBDB::removeServices(iDVBFrontendParameters *feparm)
 {
 	int ret = -1;
+	const size_t before = m_services.size();
 	std::set<eDVBChannelID> removed_chids;
 	std::map<eDVBChannelID, channel>::iterator it(m_channels.begin());
 	while (it != m_channels.end())
@@ -2006,6 +2334,7 @@ RESULT eDVBDB::removeServices(iDVBFrontendParameters *feparm)
 		}
 		ret = 0;
 	}
+	eDebug("[eDVBDB] removeServices frontend services=%zu", before - m_services.size());
 	return ret;
 }
 

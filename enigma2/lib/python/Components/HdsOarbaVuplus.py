@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""HdsOarbaVuplus.py: cautarea oarba pe Vu+ Solo SE (tunerul AVL6211), prin programul inchis al producatorului
-vuplus_6211_blindscan (pachetul vuplus-blindscan-dvbs-utils din feedul de pluginuri, luat NEMODIFICAT, cu acordul Satco).
+"""HdsOarbaVuplus.py: blind scan on Vu+ Solo SE (AVL6211 tuner), via the closed-source manufacturer program
+vuplus_6211_blindscan (vuplus-blindscan-dvbs-utils package from the plugin feed, taken UNMODIFIED, with Satco's consent).
 
-Scris de la zero. Fisierul se ruleaza ca program separat (python3 HdsOarbaVuplus.py ...), pornit de HdsCautareOarba in locul lui
-hds-blindscan (care merge numai pe placile HiSilicon), cu ACELEASI argumente si scrie ACELASI protocol (PORNIT, TRECERE, TP,
-PROGRES, GATA, OPRIT, EROARE), deci ecranul, pagina web si probele raman cele de acum.
+Written from scratch. The file runs as a separate program (python3 HdsOarbaVuplus.py ...), started by HdsCautareOarba instead of
+hds-blindscan (which only works on HiSilicon boards), with the SAME arguments and writes the SAME protocol (STARTED, PASS, TP,
+PROGRESS, DONE, STOPPED, ERROR), so the screen, web page and probes remain as they are now.
 
 Programul Vu+ cauta pe o singura banda si polarizare la o chemare, prin legatura i2c cu demodulatorul; tensiunea si tonul
 LNB-ului le pune cine tine tunerul deschis (asa face si pluginul Blindscan din sursele GPL enigma2 (OE-Alliance), commitul 6b8de23:
@@ -18,12 +18,10 @@ Randurile lui de gasit: „OK <POLARIZARE> <frecventa kHz> <rata Sym/s> <DVB-S|D
 <rolloff> ...”, cu frecventa socotita pe un LNB universal (9750 / 10600 MHz). Ca nu misca antena si nu trimite DiSEqC, ca si
 hds-blindscan: cauta pe unde stau antena si comutatorul.
 
-Pentru45208 FBC nu exista un contract de cautare hardware al programului Vu+. Optiunea --standard foloseste numai
-API-ul public Linux DVBv5 pe intrarea fizica aleasa de parinte: acordari la rate exacte, eveniment nou de lock si
-readback coerent. Este o rezerva limitata, nu o masuratoare de spectru. Termenul expirat da OPRIT, cu rezultatele
-partiale masurate. Nu se importa/ruleaza vreun binar de la alt cip.
+On satellite FBC inputs --standard uses Linux DVBv5 only. It requires a fresh lock and coherent readback
+on the selected physical input. The time limit preserves partial results.
 
-Nimic din enigma2 nu se importa (programul ruleaza in afara interfetei); probele de pe PC dau programul Vu+ si frontend-ul fals."""
+Nothing from enigma2 is imported (the program runs outside the interface); PC probes provide the Vu+ program and the fake frontend."""
 from __future__ import absolute_import, print_function
 
 import os
@@ -35,21 +33,21 @@ import sys
 import threading
 import time
 
-# ioctl-urile DVB (linux/dvb/frontend.h): _IO('o', 66) si _IO('o', 67). _IO pune bitii de directie „fara date”: 0 pe ARM si x86,
-# dar 1 << 29 pe MIPS (asm/ioctl.h: _IOC_NONE 1, _IOC_DIRSHIFT 29); Solo SE e MIPS, deci numerele depind de procesor.
+# DVB ioctls (linux/dvb/frontend.h): _IO('o', 66) and _IO('o', 67). _IO sets the "no data" direction bits: 0 on ARM and x86, but 1
+# << 29 on MIPS (asm/ioctl.h: _IOC_NONE 1, _IOC_DIRSHIFT 29); Solo SE is MIPS, so the numbers depend on the processor.
 FE_SET_TONE_BAZA = 0x6f42
 FE_SET_VOLTAGE_BAZA = 0x6f43
 
 
 def ioctl_nr(baza, masina):
-    """Numarul ioctl _IO pentru procesorul dat (os.uname().machine: 'mips', 'armv7l', 'x86_64' ...)."""
+    """The _IO ioctl number for the given processor (os.uname().machine: 'mips', 'armv7l', 'x86_64' ...)."""
     return baza | (1 << 29) if (masina or '').startswith('mips') else baza
 
 
 def _masina():
     try:
         return os.uname().machine
-    except AttributeError:   # Windows (probele de pe PC)
+    except AttributeError:   # Windows (PC probes)
         return ''
 
 
@@ -58,14 +56,14 @@ FE_SET_VOLTAGE = ioctl_nr(FE_SET_VOLTAGE_BAZA, _masina())
 SEC_VOLTAGE_13, SEC_VOLTAGE_18 = 0, 1
 SEC_TONE_ON, SEC_TONE_OFF = 0, 1
 
-LO_UNIVERSAL_KHZ = (9750000, 10600000)        # banda joasa / inalta, cum socoteste programul Vu+ frecventa
+LO_UNIVERSAL_KHZ = (9750000, 10600000)        # low / high band, how the Vu+ program calculates the frequency
 RATA_MAX_MSYM = 45
-ASTEPTARE_FRONTEND_S = 15                      # enigma2 inchide frontend-ul la ~3 s dupa oprirea canalului
-PAUZA_LNB_S = 0.5                              # LNB-ul si comutatorul se aseaza dupa tensiune / ton
+ASTEPTARE_FRONTEND_S = 15                      # enigma2 closes the frontend ~3 s after stopping the channel
+PAUZA_LNB_S = 0.5                              # LNB and switch are set by voltage / tone
 NIM_SOCKETS = '/proc/bus/nim_sockets'
-# numele cipului din /proc/bus/nim_sockets -> programul Vu+ (ca _supportNimType al pluginului Blindscan OE-Alliance)
+# chip name from /proc/bus/nim_sockets -> Vu+ program (like _supportNimType of the OE-Alliance Blindscan plugin)
 PROGRAME = {'AVL6211': 'vuplus_6211_blindscan', 'AVL6222': 'vuplus_6222_blindscan', 'AVL1208': 'vuplus_blindscan'}
-# legatura i2c a slotului cand nim_sockets nu o spune (tabelul pluginului Blindscan pentru tunerele care nu sunt AVL6222)
+# slot i2c link when nim_sockets does not state it (Blindscan plugin table for tuners that are not AVL6222)
 I2C_IMPLICIT = {0: 2, 1: 3, 2: 1, 3: 0}
 
 _OPRIRE = []
@@ -77,7 +75,7 @@ def _iesire(rand):
 
 
 def tuner_din_nim_sockets(text, slot):
-    """(cipul, i2c) al slotului din continutul lui /proc/bus/nim_sockets; i2c None cand nu e scris acolo."""
+    """(chip, i2c) of the slot from the content of /proc/bus/nim_sockets; i2c None when not written there."""
     cip, i2c, sno = '', None, None
     gasit = {}
     for rand in (text or '').splitlines():
@@ -102,15 +100,25 @@ def tuner_din_nim_sockets(text, slot):
     return gasit.get(int(slot), ('', None))
 
 
+# Match both the NIM label and the shorter FE_GET_INFO name.
+CIPURI_FBC = ('45208', '45308X', '45308', '7376')
+
+
+def cip_fbc(nume):
+    import re
+    match = re.search(r'\b(?:BCM)?(' + '|'.join(CIPURI_FBC) + r')\b', nume.upper())
+    return match.group(1) if match else None
+
+
 def program_pentru(slot, nim_sockets=NIM_SOCKETS, dosar='/usr/bin'):
-    """{'program': cale, 'i2c': n, 'cip': nume} pentru tunerul din slot, sau None cand cipul nu are program Vu+."""
+    """{'program': path, 'i2c': n, 'chip': name} for the tuner in the slot, or None when the chip does not have a Vu+ program."""
     try:
         with open(nim_sockets) as f:
             text = f.read()
     except (IOError, OSError):
         return None
     cip, i2c = tuner_din_nim_sockets(text, slot)
-    # Un cip AVL poate exista si pe alta platforma, cu alt API. Numele complet confirma producatorul contractului.
+    # An AVL chip can exist on another platform as well, with a different API. The full name confirms the contract manufacturer.
     ales, nume_complet = False, ''
     for rand in text.splitlines():
         rand = rand.strip()
@@ -121,10 +129,11 @@ def program_pentru(slot, nim_sockets=NIM_SOCKETS, dosar='/usr/bin'):
                 ales = False
         elif ales and rand.startswith('Name:'):
             nume_complet = rand.split(':', 1)[1].strip()
-    if not nume_complet.lower().startswith('vuplus '):
-        return None
-    if cip in ('45208 FBC', 'BCM45208 FBC'):
-        # Acest cip nu are contract de cautare prin i2c. Frontend_Device este numarul DVB, nu numarul slotului.
+    # Generic satellite labels can use DVBv5, never a vendor-specific utility.
+    vuplus = nume_complet.lower().startswith('vuplus ')
+    if (nume_complet.upper().startswith(('VUPLUS DVB-S', 'DVB-S'))
+            and 'FBC' in cip.upper().split() and cip_fbc(cip)):
+        # The physical DVB frontend is independent of the slot and the I2C bus.
         sectiune = None
         for rand in text.splitlines():
             rand = rand.strip()
@@ -141,6 +150,8 @@ def program_pentru(slot, nim_sockets=NIM_SOCKETS, dosar='/usr/bin'):
                                 'i2c': i2c, 'cip': cip}
                 except ValueError:
                     pass
+        return None
+    if not vuplus:
         return None
     nume = PROGRAME.get(cip)
     if not nume:
@@ -167,7 +178,7 @@ def program_pentru(slot, nim_sockets=NIM_SOCKETS, dosar='/usr/bin'):
 
 
 def citeste_ok(rand):
-    """Un rand „OK ...” al programului Vu+ -> (pol 'H'|'V'|'L'|'R', frecventa kHz, rata Sym/s, sistem 0|1), altfel None."""
+    """An "OK ..." row of the Vu+ program -> (pol 'H'|'V'|'L'|'R', frequency kHz, rate Sym/s, system 0|1), otherwise None."""
     p = (rand or '').split()
     if len(p) < 6 or p[0] != 'OK':
         return None
@@ -184,12 +195,12 @@ def citeste_ok(rand):
 
 
 def real_din_if(if_khz, lo_khz):
-    """Frecventa pe satelit din frecventa intermediara (banda C: oscilatorul e deasupra; aceeasi socoteala ca HdsCautareOarba)."""
+    """Satellite frequency from intermediate frequency (C-band: oscillator is above; same calculation as HdsCautareOarba)."""
     return lo_khz - if_khz if lo_khz < 7500000 else lo_khz + if_khz
 
 
 def tp_din_ok(ok, ton, lo_khz, if_start, if_stop, pol_ceruta=None):
-    """Randul nostru „TP <frecventa reala kHz> <rata kSym/s> <sistem> <pol> <IF kHz> <calitate>” sau None in afara trecerii."""
+    """Our row "TP <real frequency kHz> <rate kSym/s> <system> <pol> <IF kHz> <quality>" or None outside the pass."""
     pol, frecventa, rata, sistem = ok
     if pol_ceruta is not None and pol != pol_ceruta:
         return None
@@ -200,7 +211,7 @@ def tp_din_ok(ok, ton, lo_khz, if_start, if_stop, pol_ceruta=None):
 
 
 def lo_trecere_khz(a, pol, ton):
-    """LOF dupa H/V numai la marcajul explicit; tonul pastreaza contractul programului vendor."""
+    """LOF after H/V only at explicit marking; tone keeps the vendor program contract."""
     if a.get('lo_polarizare'):
         if pol not in (('H', 'V', 'L', 'R') if a.get('lo_polarizare') == 2 else ('H', 'V')):
             raise ValueError('polarizare')
@@ -250,7 +261,7 @@ def argumente(argv):
 
 
 def deschide_frontend(cale, termen_s=ASTEPTARE_FRONTEND_S, dormi=time.sleep):
-    """Descriptorul frontend-ului, asteptand cat il elibereaza enigma2; None daca ramane ocupat."""
+    """Frontend descriptor, waiting for enigma2 to release it; None if it remains busy."""
     sfarsit = time.time() + termen_s
     while True:
         try:
@@ -262,7 +273,7 @@ def deschide_frontend(cale, termen_s=ASTEPTARE_FRONTEND_S, dormi=time.sleep):
 
 
 def lnb(fd, pol, ton):
-    """Tensiunea si tonul trecerii. Pe frontend-ul fals al probelor (un fisier obisnuit) ioctl-ul cade: se trece mai departe."""
+    """Pass voltage and tone. On the fake frontend of the probes (a regular file) the ioctl fails: it moves on."""
     try:
         import fcntl
         fcntl.ioctl(fd, FE_SET_VOLTAGE, SEC_VOLTAGE_13 if pol in ('V', 'R') else SEC_VOLTAGE_18)
@@ -271,7 +282,7 @@ def lnb(fd, pol, ton):
         _iesire('JURNAL lnb %s' % getattr(e, 'errno', ''))
 
 
-# Rate exacte, fara ipoteza ca driverul prinde o rata ceruta cu 3% mai mica.
+# Exact rates, without the assumption that the driver catches a requested rate 3% lower.
 RATE_STANDARD = (30000, 27500, 22000, 29900, 29500, 29700, 23000, 23500, 25000, 27000,
                  20000, 24500, 26000, 28000, 30500, 31000, 32000, 33000, 34000, 45000,
                  14400, 10000, 7200, 6111, 5000, 4800, 3600, 2000, 1000)
@@ -284,7 +295,7 @@ def rate_standard(trepte):
 
 
 def structuri_dvb():
-    """ABI Linux DVBv5, structuri locale pentru ioctl. FBC45208 este ARM; PC-ul foloseste acelasi ABI nativ."""
+    """Linux DVBv5 ABI, local structures for ioctl. FBC45208 is ARM; the PC uses the same native ABI."""
     import ctypes as C
 
     class Info(C.Structure):
@@ -313,9 +324,9 @@ def structuri_dvb():
 
 
 class FrontendStandard(object):
-    """Numai API-ul public Linux: acord S/QPSK, S2/QPSK, S2/8PSK si readback dupa FE_HAS_LOCK.
+    """Only public Linux API: S/QPSK, S2/QPSK, S2/8PSK tuning and readback after FE_HAS_LOCK.
 
-    Nu trimite comenzi motor. Nu schimba topologia FBC. Intrarea fizica este aleasa de parinte.
+    Does not send motor commands. Does not change FBC topology. The physical input is chosen by the parent.
     """
     def __init__(self, cale, numai_citire=False):
         self._abi()
@@ -382,20 +393,20 @@ class FrontendStandard(object):
                           (9, 9), (6, 2), (13, 3), (12, 2), (1, 0)], True)
 
     def _eveniment(self):
-        # dvb_frontend_event: status32 + dvb_frontend_parameters36; frecventa/rata sunt in cererea acordului.
+        # dvb_frontend_event: status32 + dvb_frontend_parameters36; frequency/rate are in the tuning request.
         ev = (self.C.c_uint32 * 10)()
         try:
             self._io(0x80286f4e, ev)
         except OSError as e:
-            if e.errno == 75:        # EOVERFLOW curata flagul, dar nu consuma evenimentele vechi.
-                return ev           # eveniment gol: bucla limitata continua drenarea
-            if e.errno == 11:        # EAGAIN: coada este goala
+            if e.errno == 75:        # EOVERFLOW clears the flag, but does not consume old events.
+                return ev           # empty event: limited loop continues draining
+            if e.errno == 11:        # EAGAIN: queue is empty
                 return None
             raise
         return ev
 
     def comuta(self, date, pol, ton, prima, dormi):
-        """Comutator DiSEqC1.0/1.1, fara instructiuni motor. Contractul SEC existent al backendului comun."""
+        """DiSEqC1.0/1.1 switch, without motor instructions. Existing SEC contract of the common backend."""
         date = date or {}
         pauze = {'intre-comenzi': 120, 'dupa-comanda': 50, 'dupa-toneburst': 50, 'inainte-secventa': 70,
                  'dupa-tensiune': 20, 'dupa-alimentare': 200, 'dupa-reset': 50, 'dupa-pornire': 150,
@@ -442,7 +453,7 @@ class FrontendStandard(object):
                     self._io(0x6f41, int(date['toneburst'] == 'B'))
                     asteapta('dupa-toneburst')
                 elif litera in comenzi:
-                    # Cadrele comis/necomis se alterneaza; numai prima litera executa grupul.
+                    # Committed/uncommitted frames alternate; only the first letter executes the group.
                     if litera != next(x for x in ordine if x in comenzi):
                         continue
                     grup = [comenzi[x] for x in ordine if x in comenzi]
@@ -477,12 +488,12 @@ class FrontendStandard(object):
 
 
 def capabil_standard(date):
-    return ('45208' in date.get('nume', '') and all(s in date.get('sisteme', []) for s in (5, 6))
+    return (cip_fbc(date.get('nume', '')) is not None and all(s in date.get('sisteme', []) for s in (5, 6))
             and 0 < date.get('rata_min', 0) <= date.get('rata_max', 0))
 
 
 def verifica_standard(cale, frontend=FrontendStandard):
-    """Sonda numai citire, inainte de oprirea canalului sau rotire. Nicio acordare ori scriere LNB."""
+    """Read-only probe, before stopping the channel or rotating. No tuning or LNB writing."""
     fe = None
     try:
         fe = frontend(cale, numai_citire=True)
@@ -495,9 +506,9 @@ def verifica_standard(cale, frontend=FrontendStandard):
 
 
 def plan_standard(a, rate):
-    """Toate intrarile primesc intai referintele si grila larga. Apoi umplem golurile, cu limita comuna de timp.
+    """All inputs receive references and the wide grid first. Then we fill the gaps, with a common time limit.
 
-    Grila larga nu presupune o raza de prindere. Rafinarile sunt necesare pentru purtatoarele dintre pasi.
+    Wide grid does not assume a capture range. Refinements are necessary for carriers between steps.
     """
     treceri = a['treceri']
     for nr, t in enumerate(treceri, 1):
@@ -511,7 +522,7 @@ def plan_standard(a, rate):
         for pas in ((a['pas_khz'],) if a.get('pas_khz') else (24000, 12000, 6000, 3000, 1500, 750)):
             for nr, t in enumerate(treceri, 1):
                 start, stop = t[2:]
-                # Numai punctele noi la injumatatirea pasului, fara lista de banda pastrata in memorie.
+                # Only new points at step halving, without the band list kept in memory.
                 primul = bool(a.get('pas_khz')) or pas == 24000
                 offset = 0 if primul else pas
                 frecvente = range(start + offset, stop + 1, pas if primul else 2 * pas)
@@ -523,9 +534,9 @@ def plan_standard(a, rate):
 
 
 def ruleaza_standard(a, frontend=FrontendStandard, ceas=time.monotonic, dormi=time.sleep):
-    """Rezerva limitata prin acord standard, nu blindscan hardware. Catalogul da numai acordari de incercat.
+    """Fallback limited by standard tuning, not hardware blindscan. The catalog only gives tunings to try.
 
-    O rata arbitrara poate lipsi fara o referinta locala. Nu exista un spectru hardware ori o garantie RF pe PC.
+    An arbitrary rate can be missing without a local reference. There is no hardware spectrum or RF guarantee on PC.
     """
     fe, anterior = None, None
     t0, gasite, facute = ceas(), [], 0
@@ -534,7 +545,7 @@ def ruleaza_standard(a, frontend=FrontendStandard, ceas=time.monotonic, dormi=ti
         if not a['treceri'] or len(a['treceri']) > 64:
             raise ValueError('treceri')
         rate = list(dict.fromkeys(a.get('rate') or RATE_STANDARD))
-        if any(not 1000 <= r <= 45000 for r in rate):
+        if any(not 100 <= r <= 70000 for r in rate):
             raise ValueError('rate')
         if any(p not in 'HVLR' or ton not in (0, 1) or not 950000 <= f <= g <= 2150000
                for p, ton, f, g in a['treceri']):
@@ -553,12 +564,12 @@ def ruleaza_standard(a, frontend=FrontendStandard, ceas=time.monotonic, dormi=ti
         if not capabil_standard(caps):
             _iesire('EROARE 1 placa-necunoscuta')
             return 1
-        # Cand driverul nu da starea SEC, revenirea este explicit la LNB oprit. Parintele reacordeaza canalul.
+        # When the driver does not give the SEC status, the return is explicitly to LNB off. The parent retunes the channel.
         try:
             anterior = fe.stare_lnb()
         except OSError:
             anterior = (2, SEC_TONE_OFF)
-        _iesire('PROFIL %d pasi BCM45208-standard' % a['tuner'])
+        _iesire('PROFIL %d pasi BCM%s-standard' % (a['tuner'], cip_fbc(caps['nume'])))
         plan = plan_standard(a, rate)
         nr_jobs = len(a['treceri']) * (1 + 6 * ((len(rate) + 2) // 3))
         _iesire('PORNIT %d 0' % len(a['treceri']))
@@ -590,7 +601,7 @@ def ruleaza_standard(a, frontend=FrontendStandard, ceas=time.monotonic, dormi=ti
                     verifica_termen()
                     fe.acordeaza(f, r * 1000, sistem, modulatie)
                     facute += 1
-                    # Nu acceptam lock-ul ramas de la acordarea anterioara imediat dupa FE_SET_PROPERTY.
+                    # We do not accept the lock remaining from the previous tuning immediately after FE_SET_PROPERTY.
                     dormi(0.05)
                     pana = ceas() + ASTEPTARE_STANDARD_S * max(1, 5000 / r)
                     lock_bun = False
@@ -609,7 +620,7 @@ def ruleaza_standard(a, frontend=FrontendStandard, ceas=time.monotonic, dormi=ti
                             if lock_bun:
                                 if not any(p == pol and abs(old - ik) <= 1000 for p, old, _sr in gasite):
                                     gasite.append((pol, ik, sr))
-                                    # Extensia DVB contine numerele Dreambox. FEC necunoscut ramane Auto, nu inventam unul.
+                                    # DVB extension contains Dreambox numbers. Unknown FEC remains Auto, we do not invent one.
                                     fec = {1: 1, 2: 2, 3: 3, 4: 8, 5: 4, 7: 5, 8: 6, 10: 7, 11: 9}.get(mas.get('fec'), 0)
                                     _iesire('TP %d %d %d %s %d 0 DVB %d %d %d %d %d' % (
                                         real_din_if(ik, lo), sr // 1000, 1 if ds == 6 else 0, pol, ik, fec,
@@ -651,7 +662,7 @@ def ruleaza_standard(a, frontend=FrontendStandard, ceas=time.monotonic, dormi=ti
 
 
 def ruleaza(a, porneste=subprocess.Popen, ceas=time.time):
-    """Toate trecerile. Intoarce codul de iesire: 0 gata sau oprit, 1 eroare, 3 timpul depasit."""
+    """All passes. Returns exit code: 0 done or stopped, 1 error, 3 timeout."""
     if a.get('standard'):
         return ruleaza_standard(a)
     t0 = ceas()
@@ -694,7 +705,7 @@ def ruleaza(a, porneste=subprocess.Popen, ceas=time.time):
             def cititor(proces=p, coada=randuri):
                 try:
                     for brut in iter(proces.stdout.readline, b''):
-                        # Coada limitata nu lasa un program galagios sa umple memoria.
+                        # Limited queue does not let a noisy program fill the memory.
                         while not oprire_cititor.is_set():
                             try:
                                 coada.put(brut, timeout=0.1)
@@ -718,7 +729,7 @@ def ruleaza(a, porneste=subprocess.Popen, ceas=time.time):
                     ok = citeste_ok(brut.decode('utf-8', 'replace'))
                     if ok is None:
                         continue
-                    # BSC0512A: pe o trecere L/R programul Vu+ (care stie numai 0=H, 1=V) spune H/V: eticheta trecerii
+                    # BSC0512A: on an L/R pass the Vu+ program (which only knows 0=H, 1=V) says H/V: pass label
                     if pol in ('L', 'R') and ok[0] in ('H', 'V'):
                         ok = (pol,) + tuple(ok[1:])
                     rand = tp_din_ok(ok, ton, lo, start, stop, pol if a.get('lo_polarizare') else None)

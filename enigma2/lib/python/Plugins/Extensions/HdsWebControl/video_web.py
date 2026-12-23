@@ -2,75 +2,75 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# video_web.py: „Video” in interfata web (HdsWebControl), perechea ecranului Setari > Video (Screens/VideoSetup.py).
+# video_web.py: "Video" in the web interface (HdsWebControl), pair of the Settings > Video screen (Screens/VideoSetup.py).
 #
-# Aceleasi randuri ca pe televizor: „Rezoluție” si „Frecvență” (cu „Automat după canal” unde receptorul are fisierele
-# de frecventa), spatiul de culoare, adancimea de culoare si HDR cand driverul le are, „La schimbarea canalului”
-# (zapmode) cand driverul are fisierul. O SINGURA LOGICA: listele, despartirea modului in cele doua randuri si
-# incercarea unui mod nou sunt in Components/VideoOutput.py (screenModes, resolutionChoices, rateRow, splitMode,
-# joinMode, tryVideo, keepVideo, cancelVideo); intrebarea si mesajele vin din Screens/VideoSetup.py.
+# Same rows as on the TV: "Resolution" and "Frequency" (with "Auto by channel" where the receiver has frequency
+# files), color space, color depth and HDR when the driver has them, "On channel change" (zapmode) when
+# the driver has the file. SINGLE LOGIC: lists, splitting the mode into the two rows and trying a new
+# mode are in Components/VideoOutput.py (screenModes, resolutionChoices, rateRow, splitMode, joinMode,
+# tryVideo, keepVideo, cancelVideo); the prompt and messages come from Screens/VideoSetup.py.
 #
-# Un mod video nou se incearca, nu se salveaza direct: pe televizor se deschide aceeasi intrebare ca in Setari > Video
-# (CONFIRM_SECONDS, implicit Nu), iar pagina arata cate secunde mai are si butoanele „Păstrează” si „Revino”. Primul
-# raspuns, de pe televizor sau din pagina, inchide intrebarea (pagina o inchide prin dlg.close, deci acelasi drum);
-# fara raspuns revine modul de dinainte. Telefonul ramane locul de unde se intoarce un mod care lasa televizorul negru.
-# Un ceas de rezerva (cateva secunde dupa termen) intoarce modul si daca intrebarea de pe televizor nu s-a inchis
-# singura. „La schimbarea canalului” nu poate lasa televizorul negru: se scrie si se salveaza direct. La fel „Imaginea
-# 4:3” (VideoOutput.policyElement, fisierul policy al driverului), numai cand driverul il are. La fel „Poza canalului la
-# schimbare” (Components/HdsUltimaImagine.py, config.av.hds_zap_poza, poza_canal=1|0), numai cand receptorul are grab.
-# La fel „Prima imagine rapidă” (Components/HdsPrimaImagine.py, config.av.hds_prima_imagine, prima_imagine=1|0), numai pe
-# receptoarele HiSilicon cu libreader.
-# La fel randul Filmele mai late de 16:9 (VideoOutput.policy169Element, config.av.policy_169, fisierul policy2 al
-# driverului, imagine169=letterbox|panscan|scale), numai cand driverul are policy2 cu lista lui.
-# „Culorile pe HDMI” (VideoOutput.HdmiColors): YCbCr se scrie pe loc si trece prin aceeasi intrebare (singur sau
-# impreuna cu un mod nou); fara „Da” nu se salveaza, dar iesirea ramane YCbCr pana la urmatoarea pornire (driverul nu
-# are drum inapoi). RGB se salveaza direct si se aplica la urmatoarea pornire. In ambele cazuri, cand iesirea e YCbCr
-# acum, mesajul intreaba daca receptorul reporneste acum, iar pagina arata butonul de repornire (POST
-# /api/video-restart, acelasi drum ca „Da” pe televizor: TryQuitMainloop 2). GET /api/video numai citeste: scrierile
-# de YCbCr le fac privirile HdmiColors, pe ceasul lor.
-# Nu se schimba nimic cat e deschis pe televizor Setari > Video sau asistentul de pornire (ar strica ecranul deschis),
-# cat merge o cautare de canale sau o incercare, in standby si inainte ca interfata web sa aiba sesiunea enigma2.
+# A new video mode is tried, not saved directly: on the TV, the same prompt opens as in Settings > Video (CONFIRM_SECONDS,
+# default No), and the page shows how many seconds are left and the "Keep" and "Revert" buttons. The first response,
+# from the TV or the page, closes the prompt (the page closes it via dlg.close, so the same path); without a response,
+# it reverts to the previous mode. The phone remains the place from which a mode that leaves the TV black is reverted.
+# A backup timer (a few seconds after the deadline) reverts the mode even if the prompt on the TV hasn't closed
+# itself. "On channel change" cannot leave the TV black: it is written and saved directly. Same for "Image 4:3"
+# (VideoOutput.policyElement, driver policy file), only when the driver has it. Same for "Channel snapshot on change"
+# (Components/HdsUltimaImagine.py, config.av.hds_zap_poza, poza_canal=1|0), only when the receiver has grab. Same for
+# "Fast first image" (Components/HdsPrimaImagine.py, config.av.hds_prima_imagine, prima_imagine=1|0), only on HiSilicon
+# receivers with libreader. Same for
+# the row Movies wider than 16:9 (VideoOutput.policy169Element, config.av.policy_169, driver policy2 file,
+# imagine169=letterbox|panscan|scale), only when the driver has policy2 with its list. "HDMI
+# colors" (VideoOutput.HdmiColors): YCbCr is written instantly and goes through the same prompt (alone or together
+# with a new mode); without "Yes" it is not saved, but the output remains YCbCr until the next boot (the driver has
+# no way back). RGB is saved directly and applied at the next boot. In both cases, when the output is YCbCr now,
+# the message asks if the receiver should reboot now, and the page shows the reboot button (POST
+# /api/video-restart, same path as "Yes" on the TV: TryQuitMainloop 2). GET /api/video is read-only: YCbCr writes are
+# done by HdmiColors observers, on their own timer.
+# Nothing changes while Settings > Video or the startup assistant is open on the TV (it would break the open screen),
+# while a channel search or a trial is running, in standby, and before the web interface has the enigma2 session.
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/video                                        randurile, valorile, alegerile, incercarea in curs
-#   POST /api/video-set?rezolutie=..&frecventa=..&colorspace=..&colordepth=..&hdrtype=..&zapmode=..&imagine43=..&imagine169=..&culori_hdmi=..&poza_canal=1|0&prima_imagine=1|0
-#                                                          oricare dintre ele; un mod video nou sau YCbCr pornesc
-#                                                          incercarea
-#   POST /api/video-confirm                               pastreaza setarea incercata (ca „Da” pe televizor)
-#   POST /api/video-return                                 setarea de dinainte, acum (ca „Nu” pe televizor)
-#   POST /api/video-restart                             reporneste receptorul (dupa culorile nepastrate sau RGB)
-#   GET  /video                                            pagina
+# Routes (common gate of HdsJsonResource: local network, then ?token= or the associated
+# browser cookie; anything that changes something requires,
+#   with cookie, POST, same origin and panel CSRF header): GET /api/video rows, values,
+#   choices, current trial POST /api/video-set?resolution=..&frequency=..&colorspace=..&colordepth=..&hdrtype=..&zapmode=..&imagine43=..&imagine169=..&culori_hdmi=..&poza_canal=1|0&prima_imagine=1|0
+#                                                          any of them; a new video mode or
+#                                                          YCbCr
+#   start the trial POST /api/video-confirm keep the tried setting (like
+#   "Yes" on the TV) POST /api/video-return previous setting, now (like
+#   "No" on the TV) POST /api/video-restart reboot the receiver (after
+#   unsaved colors or RGB) GET /video page
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2; scrierile sunt cateva fisiere din /proc/stb/video si
-# repornirea canalului, ca in Setari > Video. Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau
-# modulele lor (V = Components.VideoOutput, S = Screens.VideoSetup), sesiunea, fisierul de setari si ceasul.
+# THREAD: render_GET / render_POST runs on the enigma2 thread; writes are a few files from /proc/stb/video and
+# the channel reboot, like in Settings > Video. The file imports nothing from enigma2 on load: PC tests provide
+# their modules (V = Components.VideoOutput, S = Screens.VideoSetup), session, settings file and timer.
 
 import time
 
-# ce se poate trimite si cat de lung
+# what can be sent and the maximum length
 ARGUMENTE = ("rezolutie", "frecventa", "colorspace", "colordepth", "hdrtype", "zapmode", "imagine43", "imagine169",
 	"culori_hdmi", "poza_canal", "prima_imagine", "auto_resolution", "deinterlace", "hdmi_bandwidth", "hdmi_4k_stabil", "game_mode")
 CULORI = (("colorspace", "HDMI color space"), ("colordepth", "Color depth"), ("hdrtype", "HDR type"))
 MAX_VALOARE = 40
-# ceasul de rezerva: atatea secunde dupa termenul intrebarii, modul revine si daca intrebarea nu s-a inchis singura
+# fallback timer: seconds after the prompt deadline, the mode reverts even if the prompt did not close itself
 REZERVA_S = 5
-# repornirea receptorului incepe dupa atatea secunde, ca raspunsul sa ajunga intai la telefon
+# receiver reboot starts after these seconds, so the response reaches the phone first
 REPORNIRE_S = 1
-# cat timp arata pagina rezultatul ultimei incercari
+# how long the page shows the result of the last trial
 ULTIMUL_S = 60
 ECRANE_OCUPATE = ("VideoSetup", "HdsStartWizard")
 
-# incercarea in curs (una singura): id, fereastra intrebarii, ce avea driverul inainte, termenul, ceasul de rezerva;
-# video = un mod nou in incercare, culori = „Culorile pe HDMI” schimbate, culori_scrise = YCbCr scris la incercare,
-# culori_text = ce se spune dupa „Da” (RGB ales impreuna cu un mod)
+# ongoing trial (only one): id, prompt window, what the driver had before, deadline, fallback timer; video
+# = new mode in trial, colors = "HDMI colors" changed, culori_scrise = YCbCr written for trial, culori_text
+# = what is said after "Yes" (RGB chosen with a mode)
 _INCERCARE = {"id": 0, "activa": False, "dlg": None, "inainte": None, "pana_la": 0, "ceas": None, "fisier": None,
 	"video": True, "culori": False, "culori_scrise": False, "culori_text": None}
 _ULTIMUL = {"mesaj": "", "reusit": None, "t": 0, "repornire": False}
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -126,7 +126,7 @@ def _fisierSetari(configfile=None):
 
 
 def _ceasImplicit(secunde, functie):
-	"""un eTimer o singura data; intors ca sa fie tinut in viata cat merge"""
+	"""a eTimer once; returned to be kept alive while running"""
 	from enigma import eTimer
 	ceas = eTimer()
 	ceas.callback.append(functie)
@@ -139,7 +139,7 @@ def _jurnal(text):
 
 
 def _alegeri(element):
-	"""[[valoare, text tradus]] din alegerile unei setari, in ordinea de pe televizor."""
+	"""[[value, translated text]] from a setting's choices, in the order on the TV."""
 	return [[str(v), _t(element.description[v])] for v in element.choices]
 
 
@@ -162,7 +162,7 @@ def _inStandby():
 
 
 def _cautareInCurs(sesiune):
-	"""textul refuzului cand o cautare de canale merge pe receptor (scanare_web), altfel None"""
+	"""refusal text when a channel scan is running on the receiver (scanare_web), otherwise None"""
 	try:
 		from . import scanare_web
 	except Exception:
@@ -174,7 +174,7 @@ def _cautareInCurs(sesiune):
 
 
 def ocupat(sesiune, acum=None):
-	"""Textul refuzului cand pagina nu are voie sa schimbe setarile video, altfel None."""
+	"""Refusal text when the page is not allowed to change video settings, otherwise None."""
 	if sesiune is None:
 		return _t("Interfața web nu are încă legătura cu ecranul receptorului. Așteaptă pornirea completă a receptorului, apoi încearcă din nou.")
 	if _inStandby():
@@ -193,18 +193,18 @@ def _stareIncercare(S, acum):
 		rez["secunde"] = max(0, int(round(_INCERCARE["pana_la"] - acum)))
 		rez["intrebare"] = _INCERCARE.get("intrebare") or ""
 		if not _INCERCARE.get("video", True):
-			# numai culorile: fara raspuns nu se pastreaza, dar YCbCr ramane pana la urmatoarea pornire
+			# colors only: without response it is not saved, but YCbCr remains until the next boot
 			rez["doarCulori"] = True
 	if _ULTIMUL["mesaj"] and acum - _ULTIMUL["t"] <= ULTIMUL_S:
 		rez["ultimul"] = {"mesaj": _ULTIMUL["mesaj"], "reusit": _ULTIMUL["reusit"]}
 		if _ULTIMUL.get("repornire"):
-			# culorile „Ca la calculator” vin numai dupa o repornire: pagina arata butonul
+			# "PC-like" colors only come after a reboot: the page shows the button
 			rez["ultimul"]["repornire"] = True
 	return rez
 
 
 def _numaratoare(S, acum):
-	"""randul cu secundele al intrebarii in curs, acelasi text ca pe televizor (tradus), sau "" """
+	"""row with the seconds of the ongoing prompt, same text as on TV (translated), or "" """
 	if not _INCERCARE["activa"]:
 		return ""
 	secunde = max(0, int(round(_INCERCARE["pana_la"] - acum)))
@@ -214,8 +214,8 @@ def _numaratoare(S, acum):
 
 
 def stare(V=None, S=None, sesiune=None, acum=None, reciteste=True):
-	"""Pentru GET /api/video: randurile ecranului Setari > Video, cu valorile de acum (cele incercate, cat merge o
-	incercare) si alegerile lor."""
+	"""For GET /api/video: Settings > Video screen rows, with current values (tested ones, while a trial is
+	running) and their choices."""
 	V = _v(V)
 	S = _s(S)
 	acum = time.time() if acum is None else acum
@@ -225,9 +225,9 @@ def stare(V=None, S=None, sesiune=None, acum=None, reciteste=True):
 		return {"result": False, "message": _t("Ieșirea video a receptorului nu e pregătită.")}
 	refuz = ocupat(sesiune, acum)
 	if reciteste and refuz is None:
-		# ce accepta televizorul, citit din nou (poate fi pornit dupa receptor), ca la deschiderea ecranului; nu cat
-		# e deschis pe televizor Setari > Video (randurile lui sunt facute din lista de la deschidere) sau cat merge
-		# o incercare
+		# what the TV accepts, re-read (can be turned on after the receiver), like when opening the screen; not
+		# while Settings > Video is open on the TV (its rows are built from the list at opening) or while a trial
+		# is running
 		V.updateModeChoices()
 	moduri = S.screenModes()
 	rata = V.configElement(V.VideoOutput.RATE_ATTR)
@@ -248,16 +248,22 @@ def stare(V=None, S=None, sesiune=None, acum=None, reciteste=True):
 	el = V.colorElement()
 	if el is not None:
 		hdmi = V.hdmiColors()
-		# numai citire (hdmi0_sink, ~0,2 ms pe u57): pagina intreaba la cateva secunde, iar YCbCr il scriu privirile
-		# HdmiColors pe ceasul lor, nu cererile paginii
+		# read-only (hdmi0_sink, ~0,2 ms on u57): the page asks every few seconds, and YCbCr is written by HdmiColors
+		# views on their own timer, not by page requests
 		primeste = hdmi.tvAccepts() if hdmi is not None else None
 		culori_hdmi = {"eticheta": _t("Culorile pe HDMI"), "valoare": str(el.value), "alegeri": _alegeri(el),
 			"descriere": V.colorDescription(primeste)}
 	incercare = _stareIncercare(S, acum)
 	if getattr(iesire, "startupModeError", "") and not incercare.get("ultimul"):
 		incercare["ultimul"] = {"mesaj": iesire.startupModeError, "reusit": False}
+	try:
+		from Components.HdsSetariSunet import notaVolumMic, volumAcum
+		nota = notaVolumMic(volumAcum())
+	except ImportError:
+		nota = ""
 	return {
 		"result": True,
+		"nota_volum": nota,
 		"simulare": bool(iesire.simulation),
 		"rezolutii": [[g, e] for g, e in rezolutii],
 		"rezolutie": rezolutie,
@@ -285,8 +291,8 @@ def stare(V=None, S=None, sesiune=None, acum=None, reciteste=True):
 
 
 def _pozaElement():
-	"""HDSatelit: config.av.hds_zap_poza (Components/HdsUltimaImagine.py, poza canalului la schimbare) sau None; randul
-	e acelasi cu cel din Setari > Video (Screens/VideoSetup.py pozaElement)"""
+	"""HDSatelit: config.av.hds_zap_poza (Components/HdsUltimaImagine.py, channel snapshot on change) or None; row is
+	the same as in Settings > Video (Screens/VideoSetup.py pozaElement)"""
 	try:
 		from Components import HdsUltimaImagine
 		return HdsUltimaImagine.config() if HdsUltimaImagine.oferit() else None
@@ -304,8 +310,8 @@ def _pozaStare():
 
 
 def _primaElement():
-	"""HDSatelit: config.av.hds_prima_imagine (Components/HdsPrimaImagine.py, prima imagine rapida) sau None; randul e
-	acelasi cu cel din Setari > Video (Screens/VideoSetup.py primaElement)"""
+	"""HDSatelit: config.av.hds_prima_imagine (Components/HdsPrimaImagine.py, first quick image) or None; row is
+	the same as in Settings > Video (Screens/VideoSetup.py primaElement)"""
 	try:
 		from Components import HdsPrimaImagine
 		return HdsPrimaImagine.config() if HdsPrimaImagine.oferit() else None
@@ -336,8 +342,8 @@ def _alegeValoare(element, text):
 
 
 def seteaza(argumente, V=None, S=None, sesiune=None, configfile=None, acum=None, ceas=None):
-	"""POST /api/video-set. Toate valorile primite trebuie sa existe, altfel nu se schimba nimic. zapmode se scrie
-	si se salveaza pe loc; un mod video sau o culoare noua porneste incercarea, cu intrebarea pe televizor."""
+	"""POST /api/video-set. All received values must exist, otherwise nothing changes. zapmode is written
+	and saved immediately; a new video mode or color starts the trial, with the prompt on the TV."""
 	V = _v(V)
 	S = _s(S)
 	acum = time.time() if acum is None else acum
@@ -353,7 +359,7 @@ def seteaza(argumente, V=None, S=None, sesiune=None, configfile=None, acum=None,
 	iesire = V.videoOutput
 	moduri = S.screenModes()
 	noi = {}
-	# rezolutia si frecventa: impreuna, sau una din ele fata de ce e acum (ca pe televizor)
+	# resolution and frequency: together, or one of them relative to the current one (like on TV)
 	if "rezolutie" in argumente or "frecventa" in argumente:
 		rezolutie = argumente.get("rezolutie", baza["rezolutie"])
 		if rezolutie not in [g for g, e in baza["rezolutii"]]:
@@ -424,30 +430,30 @@ def seteaza(argumente, V=None, S=None, sesiune=None, configfile=None, acum=None,
 			element.save()
 			fisier.save()
 	if zap_nou is not None and zap_nou != zap.value:
-		zap.value = zap_nou             # notificatorul il scrie in driver
+		zap.value = zap_nou             # the notifier writes it in the driver
 		zap.save()
 		fisier.save()
 	if prima_nou is not None and prima_nou != prima.value:
-		prima.value = prima_nou          # se citeste la fiecare zap
+		prima.value = prima_nou          # read at every zap
 		prima.save()
 		fisier.save()
 	if poza_nou is not None and poza_nou != poza.value:
-		poza.value = poza_nou            # notificatorul modulului: oprita = pozele sterse din memorie
+		poza.value = poza_nou            # module notifier: off = images deleted from memory
 		poza.save()
 		fisier.save()
 	if imagine43_nou is not None and imagine43_nou != imagine43.value:
-		imagine43.value = imagine43_nou   # notificatorul il scrie in driver (policy); nu schimba formatul HDMI
+		imagine43.value = imagine43_nou   # the notifier writes it in the driver (policy); does not change HDMI format
 		imagine43.save()
 		fisier.save()
 	if imagine169_nou is not None and imagine169_nou != imagine169.value:
-		imagine169.value = imagine169_nou   # notificatorul il scrie in driver (policy2); se vede la urmatorul film sau canal
+		imagine169.value = imagine169_nou   # the notifier writes it in the driver (policy2); visible at the next movie or channel
 		imagine169.save()
 		fisier.save()
 	for atribut, valoare in noi.items():
 		el = V.configElement(atribut)
 		if el is not None:
 			el.value = valoare
-	# „Culorile pe HDMI”: YCbCr se scrie acum (imaginea se schimba pe loc, deci se intreaba), RGB la urmatoarea pornire
+	# "HDMI colors": YCbCr is written now (image changes immediately, so it prompts), RGB at next boot
 	culori_scrise = False
 	culori_text = None
 	culori_repornire = False
@@ -462,7 +468,7 @@ def seteaza(argumente, V=None, S=None, sesiune=None, configfile=None, acum=None,
 			elif incercat == V.TRY_LATER:
 				culori_text = S.colorLaterText()
 		elif hdmi is not None and hdmi.ycbcrNow():
-			# RGB cu iesirea YCbCr acum: se aplica numai dupa o repornire, pagina o ofera
+			# RGB with YCbCr output now: applied only after a reboot, the page offers it
 			culori_text = S.colorRestartQuestion(True)
 			culori_repornire = True
 	culori_schimbate = culori is not None and culori.isChanged()
@@ -473,7 +479,7 @@ def seteaza(argumente, V=None, S=None, sesiune=None, configfile=None, acum=None,
 		if culori_schimbate:
 			culori.save()
 			fisier.save()
-			# ca mesajul unei incercari vechi (rosu) sa nu mai ramana in pagina dupa o salvare reusita
+			# so an old trial message (red) does not remain on the page after a successful save
 			mesaj = culori_text or _t("Salvat.")
 			_noteaza(mesaj, True, acum, culori_repornire)
 			return _cuMesaj(stare(V, S, sesiune, acum, reciteste=False), True, mesaj)
@@ -492,8 +498,8 @@ def seteaza(argumente, V=None, S=None, sesiune=None, configfile=None, acum=None,
 
 
 def _faraCulori(S, mesaj, culori_scrise):
-	"""mesajul dupa „Nu” sau dupa un mod refuzat; cand YCbCr a fost scris la incercare, cu intrebarea repornirii (in
-	pagina, sub ea, butonul de repornire)"""
+	"""message after "No" or after a refused mode; when YCbCr was written for trial, with the reboot prompt (in the
+	page, below it, the reboot button)"""
 	if culori_scrise:
 		mesaj = (mesaj + "\n" + S.colorRestartQuestion(False)).strip()
 	return mesaj
@@ -506,8 +512,8 @@ def _noteaza(mesaj, reusit, acum=None, repornire=False):
 
 def _pornesteIntrebarea(V, S, sesiune, fisier, inainte, pe_ecran, acum, ceas, video=True, culori=False,
 		culori_scrise=False, culori_text=None, culori_repornire=False):
-	"""intrebarea de pe televizor (aceeasi ca in Setari > Video) si ceasul de rezerva; video = un mod nou in
-	incercare, culori = „Culorile pe HDMI” schimbate (salvate sau anulate odata cu raspunsul)"""
+	"""prompt on TV (same as in Settings > Video) and fallback timer; video = new mode in
+	trial, colors = "HDMI colors" changed (saved or canceled with the response)"""
 	_INCERCARE["id"] += 1
 	numar = _INCERCARE["id"]
 	intrebare = S.confirmText(pe_ecran) if video else S.colorQuestion()
@@ -517,8 +523,8 @@ def _pornesteIntrebarea(V, S, sesiune, fisier, inainte, pe_ecran, acum, ceas, vi
 		"culori_repornire": culori_repornire})
 	try:
 		from Screens.MessageBox import MessageBox
-		# aceeasi intrebare ca in Setari > Video, cu secundele ramase in text (VideoSetup.ModeQuestion); pentru
-		# culorile singure, cu randul lor de numaratoare (colorCountdown)
+		# same prompt as in Settings > Video, with seconds remaining in text (VideoSetup.ModeQuestion);
+		# for colors only, with their countdown row (colorCountdown)
 		ecran = getattr(S, "ModeQuestion", None)
 		optiuni = {"timeout": S.CONFIRM_SECONDS, "default": False}
 		if ecran is not None and not video:
@@ -526,7 +532,7 @@ def _pornesteIntrebarea(V, S, sesiune, fisier, inainte, pe_ecran, acum, ceas, vi
 		_INCERCARE["dlg"] = sesiune.openWithCallback(lambda raspuns=False: _raspuns(numar, raspuns),
 			ecran or MessageBox, intrebare, MessageBox.TYPE_YESNO, **optiuni)
 	except Exception as eroare:
-		# fara intrebare pe televizor nu se tine un mod pe care nu-l poate refuza nimeni de acolo
+		# without a prompt on the TV, a mode that no one can refuse from there is not kept
 		_jurnal("intrebarea nu s-a deschis pe televizor: %s" % eroare)
 		_raspuns(numar, False)
 		return _cuMesaj(stare(V, S, sesiune, acum, reciteste=False), False, _ULTIMUL["mesaj"])
@@ -543,7 +549,7 @@ def _pornesteIntrebarea(V, S, sesiune, fisier, inainte, pe_ecran, acum, ceas, vi
 
 
 def _raspuns(numar, raspuns):
-	"""raspunsul la intrebare (de pe televizor, din pagina sau la termen); o incercare veche nu mai schimba nimic"""
+	"""response to the prompt (from TV, page, or deadline); an old trial no longer changes anything"""
 	if not _INCERCARE["activa"] or numar != _INCERCARE["id"]:
 		return
 	V, S = _INCERCARE["V"], _INCERCARE["S"]
@@ -578,8 +584,8 @@ def _raspuns(numar, raspuns):
 
 
 def _inchideIntrebarea(raspuns):
-	"""inchide intrebarea de pe televizor cu raspunsul dat, ca tasta de pe telecomanda (acelasi drum, _raspuns); daca
-	fereastra nu se mai poate inchide (alta fereastra deasupra), raspunsul se aplica direct"""
+	"""closes the prompt on the TV with the given response, like the remote control key (same path, _response); if the
+	window can no longer be closed (another window on top), the response is applied directly"""
 	numar = _INCERCARE["id"]
 	dlg = _INCERCARE["dlg"]
 	try:
@@ -598,7 +604,7 @@ def _laTermen(numar):
 
 
 def raspunde(raspuns, V=None, S=None, sesiune=None, acum=None):
-	"""POST /api/video-confirm (raspuns True) si /api/video-return (False)."""
+	"""POST /api/video-confirm (True response) and /api/video-return (False)."""
 	V = _v(V)
 	S = _s(S)
 	acum = time.time() if acum is None else acum
@@ -610,7 +616,7 @@ def raspunde(raspuns, V=None, S=None, sesiune=None, acum=None):
 
 
 def _repornireInCurs(sesiune):
-	"""True cand merge o inregistrare sau o lucrare: TryQuitMainloop intreaba atunci pe televizor"""
+	"""True when a recording or task is running: TryQuitMainloop then prompts on the TV"""
 	try:
 		if sesiune.nav.getRecordings():
 			return True
@@ -624,9 +630,9 @@ def _repornireInCurs(sesiune):
 
 
 def reporneste(V=None, S=None, sesiune=None, acum=None, ceas=None):
-	"""POST /api/video-restart: repornirea receptorului, ca „Da” la intrebarea de repornire de pe televizor
-	(numai o repornire intreaga readuce iesirea la RGB). Deschide TryQuitMainloop(2) pe televizor dupa REPORNIRE_S, ca
-	raspunsul sa plece intai; cu o inregistrare in curs TryQuitMainloop intreaba acolo."""
+	"""POST /api/video-restart: receiver reboot, like "Yes" to the reboot prompt on TV (only a
+	full reboot restores output to RGB). Opens TryQuitMainloop(2) on TV after REPORNIRE_S, so the response
+	leaves first; with an ongoing recording TryQuitMainloop prompts there."""
 	V = _v(V)
 	S = _s(S)
 	acum = time.time() if acum is None else acum
@@ -643,7 +649,7 @@ def reporneste(V=None, S=None, sesiune=None, acum=None, ceas=None):
 		sesiune.open(TryQuitMainloop, 2)
 	intreaba = _repornireInCurs(sesiune)
 	_INCERCARE["repornire"] = ceas(REPORNIRE_S, deschide)
-	_ULTIMUL["repornire"] = False          # butonul dispare din pagina
+	_ULTIMUL["repornire"] = False          # button disappears from the page
 	_jurnal("repornirea receptorului ceruta din pagina%s" % (", cu intrebare pe televizor" if intreaba else ""))
 	if intreaba:
 		mesaj = _t("Merge o înregistrare sau o lucrare: răspunde la întrebarea de pe televizor.")
@@ -653,7 +659,7 @@ def reporneste(V=None, S=None, sesiune=None, acum=None, ceas=None):
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, numai cheile stiute, fara token."""
+	"""Request arguments as text: {key: text}, only known keys, without token."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -668,8 +674,8 @@ def argumente(request):
 
 
 def rute(baza, resource, sesiune=None, V=None, S=None, configfile=None, ceas=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py; `sesiune`
-	e o functie care da sesiunea enigma2."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py; `sesiune` is a
+	function that provides the enigma2 session."""
 
 	def _ses():
 		try:
@@ -678,7 +684,7 @@ def rute(baza, resource, sesiune=None, V=None, S=None, configfile=None, ceas=Non
 			return None
 
 	class StareResource(baza):
-		"""GET /api/video: numai citire."""
+		"""GET /api/video: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -699,7 +705,7 @@ def rute(baza, resource, sesiune=None, V=None, S=None, configfile=None, ceas=Non
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class SeteazaResource(_Schimba):
 		def fa(self, a):
@@ -718,7 +724,7 @@ def rute(baza, resource, sesiune=None, V=None, S=None, configfile=None, ceas=Non
 			return reporneste(V, S, _ses(), ceas=ceas)
 
 	class PaginaResource(resource.Resource):
-		"""GET /video: pagina „Video”."""
+		"""GET /video: "Video" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -735,7 +741,7 @@ def rute(baza, resource, sesiune=None, V=None, S=None, configfile=None, ceas=Non
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /clock si /languages."""
+	"""Same gateway as /clock and /languages."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -753,8 +759,8 @@ def pagina(request):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); modulul incarcat singur, fara pachet (probele de pe
-	PC), nu are meniul, deci ramane „Meniu”."""
+	"""Path from TV to screen (meniu_web.drumHtml); module loaded alone, without package (tests from PC),
+	has no menu, so it remains "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -814,6 +820,7 @@ PAGINA = """<!DOCTYPE html>
   </section>
   <section class="card">
     <p class="acum">Acum: <span id="acum"></span></p>
+    <div role="status" id="nota_volum"></div>
     <div class="rand">
       <label for="rezolutie">Rezoluție</label>
       <select id="rezolutie"></select>
@@ -925,6 +932,7 @@ function randCuloare(c){
   return div;
 }
 function arata(d){
+  $("nota_volum").textContent = d.nota_volum || "";
   D = d;
   var inc = d.incercare || {};
   $("incercare").classList.toggle("ascuns", !inc.activa);
@@ -1099,11 +1107,11 @@ bucla();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -1124,10 +1132,10 @@ TEXTE_PAGINA = {
 		N_("La schimbarea canalului"),
 		N_("Aceleași setări sunt pe televizor, în __DRUM_MENIU__."),
 		N_("Repornește receptorul"),
-		# 0.7.4 (lotul h2 al traducerilor): textele sablonului care lipseau din lista
+		# 0.7.4 (h2 batch of translations): template texts missing from the list
 		N_("Prima imagine rapidă"),
 		N_("Poza canalului la schimbare"),
-		# 0.7.5 (FTF): filmele mai late de 16:9 (policy2)
+		# 0.7.5 (FTF): movies wider than 16:9 (policy2)
 		N_("Filmele mai late de 16:9"),
 	),
 	"js": (
@@ -1144,10 +1152,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

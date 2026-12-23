@@ -61,7 +61,8 @@
 # noua; pe receptoarele care au deja 0.8.0 reparatia o duce pachetul hdsatelit-cron (cerut de enigma2-hdsatelit).
 # Tot .hds7: scriptul cauta crond dupa linia de comanda, nu dupa nume: pornit ca /etc/init.d/crond, se gasea pe sine
 # (start nu mai pornea crond, stop/restart se omora singur), deci nici pluginurile care chemau crond restart nu-l porneau.
-PR:append = ".hds7"
+# Start cron independently of the shell that called the init script.
+PR:append = ".hds9"
 
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 

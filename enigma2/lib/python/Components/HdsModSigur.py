@@ -2,53 +2,53 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsModSigur.py: modul sigur al interfetei, dupa opriri neasteptate repetate.
+# HdsModSigur.py: interface safe mode, after repeated unexpected shutdowns.
 #
-# tools/enigma2.sh.in numara opririle neasteptate ale lui enigma2 (in /tmp/hds-enigma2.caderi, secunde de la pornirea
-# receptorului) si, de la a 5-a in 10 minute, pune semnul /tmp/hds-mod-sigur. Cat timp semnul exista, enigma2 porneste
-# cu HDS_MOD_SIGUR=1 in mediu, iar acest modul spune ce se schimba in acel proces:
-#   - incarcatorul de pluginuri (Components/PluginComponent.py) porneste numai pluginurile venite cu imaginea
-#     (pluginPermis); celelalte raman instalate, doar nu se incarca;
-#   - skin.py nu citeste /etc/enigma2/skin_user.xml, iar fonturile descarcate de om nu se inregistreaza; skinul e
-#     HDSatelit/skin.xml asa cum e pe disc, deci cu paleta si afisajul alese in setarile skinului (HdsSkinSetari, al
-#     imaginii, le scrie chiar in skin.xml);
-#   - primul ecran e mesajul modului sigur (Screens/HdsModSigur.py), cu alegerile „Pornește normal”, „Pune înapoi
-#     setările de dinainte” si „Vezi ce s-a întâmplat”; aceleasi in interfata web (/safe-mode).
-# Starea se ia din mediul procesului, nu din semn: procesul ramane in modul sigur pana la repornirea interfetei.
+# tools/enigma2.sh.in counts the unexpected shutdowns of enigma2 (in /tmp/hds-enigma2.caderi, seconds from receiver startup)
+# and, from the 5-th in 10 minutes, sets the /tmp/hds-mod-sigur. flag. As long as the flag exists, enigma2 starts with
+# HDS_MOD_SIGUR=1 in the environment, and this module says what changes in that process:
+#   - PluginComponent skips the external plugins named by the crash; all of them when safe mode itself went down unnamed.
+#   - skin.py does not read /etc/enigma2/skin_user.xml, and user-downloaded fonts are not registered; the skin is
+#     HDSatelit/skin.xml as it is on disk, thus with the palette and display chosen in the skin settings (HdsSkinSetari, of the
+#     image, writes them directly into skin.xml);
+#   - the first screen is the safe mode message (Screens/HdsModSigur.py), with the choices "Start normally", "Restore
+#     previous settings" and "See what happened"; the same in the web interface (/safe-mode). The state
+# is taken from the process environment, not from the flag: the process remains in safe mode until the interface restarts.
 #
-# Pluginurile imaginii: dosarele Plugins/<fel>/<nume> ale pachetelor care erau in imagine la construire, dupa listele
-# opkg (/var/lib/opkg/info/<pachet>.list). Pachetele imaginii vin din lista licentelor facuta la construire
-# (/usr/share/hdsatelit/licente/lista.json, cheia „instalate”); fara ea (imagini de dinainte de 0.1.6) se iau pachetele
-# enigma2-hdsatelit si hdsatelit-skin, singurele cu pluginuri in imagine. Un plugin copiat de mana sau dintr-un pachet
-# instalat dupa scriere nu e in aceste liste. Fara nicio lista opkg (emulatorul) nu se poate spune care sunt ale
-# imaginii: atunci nu se opreste nimic si ecranul o spune.
+# Image plugins: the Plugins/<type>/<name> folders of the packages that were in the image at build time, according to
+# opkg lists (/var/lib/opkg/info/<package>.list). Image packages come from the license list made at build time
+# (/usr/share/hdsatelit/licente/lista.json, "installed" key); without it (images from before 0.1.6) the enigma2-hdsatelit
+# and hdsatelit-skin packages are taken, the only ones with plugins in the image. A plugin copied manually or from a
+# package installed after writing is not in these lists. Without any opkg list (emulator) it cannot be said which are
+# the image's: then nothing stops and the screen says so.
 #
-# Setarile de dinainte: la fiecare pornire enigma2.sh pastreaza in RAM o copie a lui settings, luata dupa carligul
-# enigma2_pre_start.sh, deci cu setarile cu care porneste interfata (/tmp/hds-setari-la-pornire, 0600). Dupa 10 minute
-# de mers ale aceluiasi proces (deci fara oprire neasteptata), numai in afara modului sigur, copia devine
-# /etc/enigma2/settings.bune: o scriere pe memoria interna la o pornire a interfetei cu alte setari decat copia de pe
-# disc, nimic cand sunt la fel. „Setările de dinainte” sunt deci ale ultimei porniri a interfetei care a mers 10 minute.
+# Previous settings: at every startup enigma2.sh keeps a copy of settings in RAM, taken after the enigma2_pre_start.sh
+# hook, so with the settings the interface starts with (/tmp/hds-setari-la-pornire, 0600). After 10 minutes of running
+# the same process (so without unexpected shutdown), only outside safe mode, the copy becomes
+# /etc/enigma2/settings.bune: a write to internal memory at an interface startup with different settings than the disk copy,
+# nothing when they are the same. "Previous settings" are therefore those of the last interface startup that ran for 10 minutes.
 #
-# Alegerile nu schimba nimic pe loc: scriu cererea in RAM (/tmp/hds-mod-sigur.cerere: „normal” sau „setari”) si cer
-# repornirea interfetei. enigma2.sh face cererea la pornirea urmatoare si numai atunci sterge semnul si numaratoarea si
-# scrie randul de iesire in jurnalul opririlor (/home/root/logs/hds-caderi.log). Settings nu se scrie de aici: la
-# iesirea curata configfile.save() ar scrie peste el setarile din memorie. Daca repornirea e refuzata (TryQuitMainloop
-# intreaba cand o inregistrare e in curs sau aproape), cererea se sterge si modul sigur continua.
-# Treapta a doua (enigma2.sh): cand si modul sigur se opreste neasteptat de 3 ori, setarile de dinainte se pun inapoi
-# singure, o singura data, iar modul sigur continua; semnul primeste randurile „oprire=” si „automat=”.
+# Choices do not change anything on the spot: they write the request to RAM (/tmp/hds-mod-sigur.cerere: "normal" or
+# "settings") and request an interface restart. enigma2.sh makes the request at the next startup and only then deletes the flag
+# and the counter and writes the exit line in the shutdown log (/home/root/logs/hds-caderi.log). Settings are not written
+# from here: on clean exit configfile.save() would overwrite it with the settings from memory. If the restart is refused
+# (TryQuitMainloop asks when a recording is in progress or near), the request is deleted and safe mode
+# continues. Second stage (enigma2.sh): when safe mode also stops unexpectedly 3 times, the previous settings are restored
+# automatically, once, and safe mode continues; the flag receives the lines "shutdown=" and "automatic=".
 #
-# Ce s-a intamplat: numaratoarea din RAM, jurnalul opririlor si ultimul raport de eroare din /home/root/logs (XML-ul
-# scris de main/bsod.cpp, cu jurnalul enigma2 in CDATA la inceput, sau textul scris de mytest.py cand un ecran nu se
-# deschide). Din el se scoate eroarea Python (felul, mesajul, locul), extensia in care a aparut sau, la o cadere in
-# codul nativ, ultima extensie care a scris in jurnal. Randurile de jurnal se arata numai in textul brut, fara
-# randurile cu jetonul web sau cu parole (un raport poate avea setarile intregi).
+# What happened: the counter in RAM, the shutdown log and the last error report in /home/root/logs (XML written by
+# main/bsod.cpp, with the enigma2 log in CDATA at the beginning, or the text written by mytest.py when a screen does not
+# open). From it, the Python error is extracted (type, message, location), the extension in which it appeared or, in case
+# of a crash in native code, the last extension that wrote to the log. Log lines are shown only in raw text, without
+# lines with the web token or passwords (a report can have the entire settings).
 #
-# FIRUL: stare() citeste fisiere mici (jurnalul opririlor de cel mult 64 KiB, inceputul unui raport XML sau sfarsitul
-# unui raport text) la deschiderea ecranului sau a paginii; textul brut se citeste pe un fir (peFir), iar rezultatul se
-# pune pe ecran din firul enigma2, cu un eTimer. Listele opkg (cateva sute de fisiere mici) se citesc o singura data pe
-# proces, numai in modul sigur. Copia setarilor se scrie pe un fir separat. Modulul nu importa nimic din enigma2 la
-# incarcare: probele de pe PC dau caile lor prin constantele de mai jos.
+# THREAD: state() reads small files (shutdown log of at most 64 KiB, the beginning of an XML report or the end of a
+# text report) when opening the screen or page; the raw text is read on a thread (peFir), and the result is put on the
+# screen from the enigma2 thread, with a eTimer. Opkg lists (a few hundred small files) are read only once per process,
+# only in safe mode. The settings copy is written on a separate thread. The module imports nothing from enigma2
+# at load: PC tests provide their paths through the constants below.
 
+from functools import lru_cache
 import io
 import json
 import os
@@ -62,7 +62,7 @@ SEMN = RAM + "/hds-mod-sigur"
 CERERE = RAM + "/hds-mod-sigur.cerere"
 CADERI = RAM + "/hds-enigma2.caderi"
 SETARI_PORNIRE = RAM + "/hds-setari-la-pornire"
-# rezultatul ultimei copii a setarilor (un cuvant, in RAM): numai pentru cine se uita pe receptor
+# result of the last settings copy (one word, in RAM): only for those looking at the receiver
 COPIE_FACUTA = RAM + "/hds-setari-bune.facut"
 SETARI = "/etc/enigma2/settings"
 SETARI_BUNE = SETARI + ".bune"
@@ -73,44 +73,44 @@ LISTA_LICENTE = "/usr/share/hdsatelit/licente/lista.json"
 OPKG_INFO = "/var/lib/opkg/info"
 PREFIX_PLUGINURI = "/usr/lib/enigma2/python/Plugins/"
 PREFIX_PYTHON = "/usr/lib/enigma2/python/"
-# pachetele cu pluginuri din imagine, cand lista licentelor lipseste
+# packages with plugins in the image, when the license list is missing
 PACHETE_REZERVA = ("enigma2-hdsatelit", "hdsatelit-skin")
 CHEIE_JETON = "config.plugins.hdswebcontrol.token"
 
-# aceleasi valori ca in enigma2.sh (HDS_MOD_SIGUR_PRAG, HDS_MOD_SIGUR_PRAG2, fereastra de 600 s a numaratorii)
+# same values as in enigma2.sh (HDS_MOD_SIGUR_PRAG, HDS_MOD_SIGUR_PRAG2, 600s counter window)
 PRAG = 5
 PRAG2 = 3
 FEREASTRA_S = 600
 COPIE_DUPA_S = 600
 MAX_CITIRE = 256 * 1024
-# un raport XML al lui bsod.cpp incepe cu antetul si jurnalul (inelul de 16 KiB din bsod.cpp); anexele de dupa
-# (setarile, pachetele, sumele fisierelor Python) nu se citesc
+# an XML report from bsod.cpp starts with the header and log (the 16 KiB ring from bsod.cpp); the attachments
+# after (settings, packages, Python file sums) are not read
 MAX_CITIRE_XML = 64 * 1024
 MAX_SETARI = 1024 * 1024
 MAX_LISTA = 4 * 1024 * 1024
 MAX_PACHETE = 3000
-# cate randuri se arata: opririle din jurnal, randurile de jurnal cercetate inaintea erorii, textul brut
+# how many rows are shown: shutdowns from the log, log rows checked before the error, raw text
 MAX_EVENIMENTE = 8
 MAX_RANDURI_JURNAL = 8
 MAX_BRUT_RANDURI = 400
-# dintr-un raport de eroare, textul brut are ultimele randuri ale jurnalului (inaintea lor e pornirea interfetei)
+# from an error report, the raw text has the last rows of the log (before them is the interface boot)
 MAX_BRUT_RAPORT = 60
 MAX_RAPOARTE_BRUTE = 2
-# fraza de sub mesaj: cate litere din numele extensiilor oprite (restul: „și încă N”); lista intreaga e in „Ce s-a
-# întâmplat”. Masurat cu fontul skinului: incape in 4 randuri in toate limbile, si cu fraza treptei a doua.
+# phrase below the message: how many letters from the names of stopped extensions (the rest: "and N more"); the full list is in
+# "See what happened". Measured with the skin font: fits in 4 rows in all languages, including the second stage phrase.
 MAX_NUME_EXPLICATIE = 64
-# cat asteapta firul enigma2 intre doua priviri la firul care citeste textul brut
+# how long the enigma2 thread waits between two looks at the thread reading the raw text
 PAS_FIR_MS = 50
 
 NUME_PACHET = re.compile(r"^[A-Za-z0-9][A-Za-z0-9+._-]{0,127}$")
 NUME_PLUGIN = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.+-]{0,127}$")
 RAPORT = re.compile(r"^enigma2_crash_(\d+)\.log$")
-# randurile care nu se arata niciodata: un raport poate avea settings intreg (sendAnonCrashlog=false), deci si
-# jetonul web, parolele, codurile PIN (ParentalControl setuppin/servicepin), cheia Wi-Fi (psk), alte chei si secrete.
-# Regula e aceeasi pentru /safe-mode si pentru paginile jurnalelor (HdsJurnale.faraSecrete). Pe langa cuvintele de
-# oriunde din rand: o cheie sau un PIN scrise cu spatii in jurul lui = sau : ("api_key = x", "pin = 1234", "cheie_api:
-# x"), parola in adresa ("&pwd=x", "?auth=x", "http://ion:parola@..."), antetele Authorization, Bearer si Cookie.
-# Cuvintele scurte (key, pin, pass, pwd) se iau numai cu = dupa ele, ca "KEY: 352" sau "keyboard = us" sa ramana.
+# rows that are never shown: a report can have full settings (sendAnonCrashlog=false), thus also the web token,
+# passwords, PIN codes (ParentalControl setuppin/servicepin), Wi-Fi key (psk), other keys and secrets. The rule is
+# the same for /safe-mode and for the log pages (HdsJurnale.faraSecrete). Besides words from anywhere in the row:
+# a key or a PIN written with spaces around = or : ("api_key = x", "pin = 1234", "cheie_api: x"), password in the
+# address ("&pwd=x", "?auth=x", "http://ion:parola@..."), Authorization, Bearer and Cookie headers. Short words
+# (key, pin, pass, pwd) are taken only with = after them, so that "KEY: 352" or "keyboard = us" remains.
 SECRET = re.compile(
 	r"(?i)(token|password|passwd|passphrase|parola|psk|secret"
 	r"|pin(?:[.][0-9]+)*\s*="
@@ -124,17 +124,17 @@ SECRET = re.compile(
 	r"|\b(?:set-)?cookie\s*:"
 	r"|[a-z][a-z0-9+.-]*://[^/\s:@]+:[^/\s@]+@)")
 RAND_JURNAL = re.compile(r"^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)(?::(\d\d))? (.*)$")
-# ASI7: si randul unei reporniri cerute (cod 143, SIGTERM din afara: tools/enigma2.sh.in), aratat "oprita la cerere"
+# ASI7: also the row of a requested restart (code 143, SIGTERM from outside: tools/enigma2.sh.in), shown as "stopped on request"
 OPRIRE = re.compile(r"enigma2 (?:s-a oprit neasteptat|oprita la cerere, nu e o cadere) \(cod (\d+)")
 CADRU = re.compile(r'File "([^"]+)", line (\d+), in (.+?)\s*$')
 EXCEPTIE = re.compile(r"^\s*(?:[<\[][^>\]]*[>\]]\s*)?([A-Za-z_][A-Za-z0-9_.]*(?:Error|Exception|Exit|Interrupt|"
 	r"Iteration|Warning|Fault))(?::\s?(.*))?$")
-# eticheta unui rand de jurnal („[NumeExtensie] ...”), dupa ora pusa de ENIGMA_DEBUG_TIME („<   123.456> ”)
+# label of a log line ("[NumeExtensie] ..."), after the time put by ENIGMA_DEBUG_TIME ("< 123.456> ")
 ETICHETA = re.compile(r"^\s*(?:<[^>]{0,40}>\s*)?\[([A-Za-z0-9_][A-Za-z0-9_.+-]{0,63})\]")
-# antetul raportului text scris de mytest.py (handleScreenCrash), inaintea Traceback-ului
+# header of the text report written by mytest.py (handleScreenCrash), before the Traceback
 ANTET_RAPORT_TEXT = ("HD Satelit:", "Ecran: ", "Eroare: ")
-# raportul unei erori dintr-un plugin extern (Components/HdsPluginExtern.ANTET, acelasi text): interfata a mers mai
-# departe, deci nu e cauza unei opriri; ultimaEroare il sare
+# report of an error from an external plugin (Components/HdsPluginExtern.ANTET, same text): the interface continued,
+# so it is not the cause of a shutdown; ultimaEroare skips it
 ANTET_PLUGIN_EXTERN = b"HD Satelit: raport de eroare, plugin extern"
 
 NORMAL, BUN, ATENTIE, RAU, STINS = "normal", "bun", "atentie", "rau", "stins"
@@ -143,17 +143,17 @@ _lacat = threading.Lock()
 _imagine = {"calculat": False, "set": None, "sursa": None}
 _oprite = []
 _ceas = {"t": None, "legatura": None}
-# ceasurile si legaturile firelor de citire in curs (tinute in viata pana la sfarsit)
+# clocks and links of current reading threads (kept alive until the end)
 _fire = []
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textele din tabele se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_), no effect: table texts are translated upon use."""
 	return text
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi pe PC."""
+	"""Translation enigma2 (_ function from builtins), or the text itself on PC."""
 	if not text:
 		return text or ""
 	try:
@@ -163,8 +163,8 @@ def _t(text):
 
 
 def _formaRo(unu, multe, n):
-	"""Fara Components/HdsPlural (modulul incarcat singur): pluralul din catalogul instalat de enigma2, daca e; altfel
-	forma romaneasca (msgid-urile sunt in romana): unu pentru n == 1, altfel multe, fara "de" ("20 canale")."""
+	"""Without Components/HdsPlural (module loaded alone): plural from the catalog installed by enigma2, if any; otherwise
+	the Romanian form (msgids are in Romanian): one for n == 1, otherwise many, without "de" ("20 channels")."""
 	try:
 		import builtins
 		f = getattr(getattr(builtins.__dict__.get("_"), "__self__", None), "ngettext", None)
@@ -176,9 +176,9 @@ def _formaRo(unu, multe, n):
 
 
 def ngettext(unu, multe, n):
-	"""Pluralul tradus (Components/HdsPlural.ngettext: formele din Plural-Forms ale limbii, intors ca Forma, al carei %
-	merge si cand forma pentru 1 n-are numarul, ca "un canal" din ro.po). Fara pachetul Components (probele de pe PC),
-	forma romaneasca de mai sus. Numele e cel stiut de xgettext."""
+	"""Translated plural (Components/HdsPlural.ngettext: forms from the language's Plural-Forms, returned as Form, whose % works
+	even when the form for 1 does not have the number, like "un canal" from ro.po). Without the Components package (PC tests),
+	the Romanian form above. The name is the one known by xgettext."""
 	try:
 		from Components.HdsPlural import ngettext as plural
 	except ImportError:
@@ -187,7 +187,7 @@ def ngettext(unu, multe, n):
 
 
 def _cuNumar(text, n):
-	"""Textul cu numarul pus, daca forma aleasa il are (singularul poate fi „o dată”, fara numar)."""
+	"""The text with the number added, if the chosen form has it (the singular can be "once", without a number)."""
 	return text % n if "%d" in text else text
 
 
@@ -196,28 +196,28 @@ def _log(text):
 
 
 def _ora(secunde, forma="%d.%m.%Y, %H:%M"):
-	"""„31.12.2026, 14:30” (ora receptorului) din secunde de la 1970, sau "" daca nu se poate."""
+	""""31.12.2026, 14:30" (receiver time) from seconds since 1970, or "" if not possible."""
 	try:
 		return time.strftime(forma, time.localtime(secunde))
 	except (ValueError, OSError, OverflowError, TypeError):
 		return ""
 
 
-# ------------------------------------------------------------------ starea procesului
+# ------------------------------------------------------------------ process state
 
 def activ(mediu=None):
-	"""True cand acest proces enigma2 a pornit in modul sigur (HDS_MOD_SIGUR=1 pus de enigma2.sh)."""
+	"""True when this enigma2 process started in safe mode (HDS_MOD_SIGUR=1 set by enigma2.sh)."""
 	return (os.environ if mediu is None else mediu).get(VAR_MEDIU) == "1"
 
 
 def semnPus():
-	"""Semnul din RAM: pornirea urmatoare a interfetei e tot in modul sigur."""
+	"""Flag in RAM: the next interface boot is also in safe mode."""
 	return os.path.exists(SEMN)
 
 
 def citesteSemn(cale=None):
-	"""Semnul scris de enigma2.sh: {"ora": secunde de la 1970 sau None, "opriri": cate opriri au fost si in modul sigur
-	(randurile „oprire=”), "automat": None sau {"rez": „da” / „lipsa” / pasul care n-a mers, "cand": ora in cuvinte}}."""
+	"""Sign written by enigma2.sh: {"time": seconds from 1970 or None, "stops": how many stops there were and in safe mode
+	("stop=" lines), "automatic": None or {"res": "yes" / "missing" / step that didn't work, "when": time in words}}."""
 	text = _citesteText(cale or SEMN, 4096, coada=False) or ""
 	rez = {"ora": None, "opriri": 0, "automat": None}
 	for rand in text.split("\n"):
@@ -235,20 +235,20 @@ def citesteSemn(cale=None):
 
 
 def oraSemn(cale=None):
-	"""Secundele (ceasul receptorului, fara fus orar) cand enigma2.sh a pus semnul, din randul „ora=”, sau None."""
+	"""Seconds (receiver clock, no timezone) when enigma2.sh set the flag, from the "ora=" row, or None."""
 	return citesteSemn(cale)["ora"]
 
 
 def cerereLasata(cale=None):
-	"""Cuvantul cererii care asteapta repornirea („normal”, „setari”, „automat”), sau "" daca nu e niciuna."""
+	"""The request word awaiting restart ("normal", "setari", "automat"), or "" if none."""
 	text = _citesteText(cale or CERERE, 64, coada=False) or ""
 	return text.strip().split("\n")[0][:12] if text.strip() else ""
 
 
-# ------------------------------------------------------------------ pluginurile imaginii
+# ------------------------------------------------------------------ image plugins
 
 def _pacheteImagine(lista=None):
-	"""(pachete, sursa): pachetele din imagine dupa lista licentelor („lista”) sau cele de rezerva („rezerva”)."""
+	"""(packages, source): packages in the image according to the license list ("lista") or backup ones ("rezerva")."""
 	lista = lista or LISTA_LICENTE
 	try:
 		if os.path.getsize(lista) <= MAX_LISTA:
@@ -260,7 +260,7 @@ def _pacheteImagine(lista=None):
 				if pachete:
 					return pachete, "lista"
 	except (IOError, OSError) as e:
-		if getattr(e, "errno", None) != 2:        # lipsa (imagini de dinainte de 0.1.6) nu e o eroare
+		if getattr(e, "errno", None) != 2:        # missing (images before 0.1.6) is not an error
 			_log("lista pachetelor imaginii nu se poate citi: %s" % e)
 	except ValueError as e:
 		_log("lista pachetelor imaginii nu se poate citi: %s" % e)
@@ -268,7 +268,7 @@ def _pacheteImagine(lista=None):
 
 
 def pluginuriDinListe(pachete, info=None, prefix=None):
-	"""(set de „<fel>/<nume>”, cate liste s-au citit) din listele opkg ale pachetelor date."""
+	"""(set of "<type>/<name>", how many lists were read) from the opkg lists of the given packages."""
 	info = info or OPKG_INFO
 	prefix = prefix or PREFIX_PLUGINURI
 	gasite = set()
@@ -287,19 +287,19 @@ def pluginuriDinListe(pachete, info=None, prefix=None):
 			if not cale.startswith(prefix):
 				continue
 			parti = cale[len(prefix):].split("/")
-			# numai fisierele dintr-un dosar de plugin (Plugins/<fel>/<nume>/...), nu __init__.py al felului
+			# only files in a plugin folder (Plugins/<type>/<name>/...), not the __init__.py of the type
 			if len(parti) >= 3 and parti[0] and parti[1]:
 				gasite.add(parti[0] + "/" + parti[1])
 	return gasite, citite
 
 
-# PRF0312B (03.12.2026): la pornirea interfetei, SystemInfo (HdsFunctiiImagine.disponibil) cere pluginurile imaginii si
-# pluginuriDinListe citea lista .list a fiecarui pachet al imaginii: ~1,9 s pe firul interfetei pe ZGEMMA H8.2H Plus (16-17
-# mostre ale firului principal la 10 pe secunda). Rezultatul se tine minte in RAM (/tmp, pierdut la repornirea receptorului)
-# impreuna cu semnul intrarilor: lista licentelor, fisierul de stare opkg (rescris la orice instalare, actualizare sau
-# stergere de pachet), dosarul listelor opkg si listele pachetelor de rezerva (cele care aduc pluginurile imaginii). La o
-# repornire a interfetei cu acelasi semn nu se mai citeste nicio lista; orice schimbare a pachetelor schimba semnul si
-# lista se citeste din nou, ca inainte. Caile goale se iau la apel din RAM si OPKG_INFO (probele le muta).
+# PRF0312B (03.12.2026): at interface boot, SystemInfo (HdsFunctiiImagine.disponibil) requests image plugins
+# and pluginuriDinListe read the .list file of each image package: ~1.9s on the interface thread on ZGEMMA H8.2H
+# Plus (16-17 samples of the main thread at 10 per second). The result is remembered in RAM (/tmp, lost on receiver
+# reboot) along with the input flag: license list, opkg status file (rewritten at any package installation,
+# update, or deletion), opkg lists folder, and backup package lists (those that bring the image plugins). On an
+# interface reboot with the same flag, no list is read; any change in packages changes the flag and the list is
+# read again, as before. Empty paths are taken at call from RAM and OPKG_INFO (tests move them).
 CACHE_PLUGINURI = None
 OPKG_STARE = None
 
@@ -348,8 +348,8 @@ def _scriePluginuriCache(semn, gasite, sursa, cale=None):
 
 
 def pluginuriImagine(lista=None, info=None, din_nou=False):
-	"""(set de „<fel>/<nume>” sau None, sursa): pluginurile venite cu imaginea. None = nu se poate afla (nicio lista
-	opkg a pachetelor imaginii). Se calculeaza o data pe proces (si se tine minte in /tmp cat timp pachetele nu se schimba)."""
+	"""(set of "<type>/<name>" or None, source): plugins that came with the image. None = cannot be determined (no
+	opkg list of image packages). Calculated once per process (and remembered in /tmp as long as packages do not change)."""
 	with _lacat:
 		if _imagine["calculat"] and not din_nou and lista is None and info is None:
 			return _imagine["set"], _imagine["sursa"]
@@ -366,8 +366,8 @@ def pluginuriImagine(lista=None, info=None, din_nou=False):
 	if not gasite and sursa == "lista":
 		gasite, citite = pluginuriDinListe(PACHETE_REZERVA, info)
 		sursa = "rezerva"
-	# nicio lista, sau liste fara niciun plugin (de exemplu enigma2-hdsatelit.list lipsa sau taiata): nu se poate
-	# spune care sunt ale imaginii, deci nu se opreste nimic (altfel s-ar opri si interfata web a imaginii)
+	# no list, or lists without any plugin (e.g., enigma2-hdsatelit.list missing or truncated): it cannot be said
+	# which are from the image, so nothing is stopped (otherwise the image's web interface would also stop)
 	rez = (gasite, sursa) if gasite else (None, None)
 	if not gasite:
 		_log("pluginurile imaginii nu se pot afla (%d liste opkg citite, niciun plugin in ele): nu se opreste nimic"
@@ -380,10 +380,16 @@ def pluginuriImagine(lista=None, info=None, din_nou=False):
 	return rez
 
 
+@lru_cache(maxsize=1)
+def _extensiiDinCaderi(cale):
+	"""The launcher updates this marker between processes, never during discovery."""
+	text = _citesteText(cale, 4096, coada=False) or ""
+	# Ignore any partial line at the read limit.
+	return frozenset(line.removeprefix("plugin=") for line in text.split("\n")[:-1] if line.startswith(("plugin=", "pastrat=")))
+
+
 def pluginPermis(fel, nume):
-	"""Chemata de incarcatorul de pluginuri pentru fiecare dosar Plugins/<fel>/<nume> cu plugin.py. In afara modului
-	sigur, mereu True. In modul sigur, True numai pentru pluginurile imaginii (sau pentru toate, daca nu se poate
-	afla care sunt); celelalte se tin minte pentru ecran si pagina web."""
+	"""Keep bundled plugins and any plugin without evidence from this crash loop."""
 	if not activ():
 		return True
 	try:
@@ -394,17 +400,20 @@ def pluginPermis(fel, nume):
 	if imagine is None:
 		return True
 	cheie = "%s/%s" % (fel, nume)
-	if cheie in imagine:
+	# "*": safe mode itself went down without naming a plugin (tools/enigma2.sh.in), so only the bundled ones are loaded.
+	# "pastrat=": the one kept for the first such start (MOHBoot on a receiver started from it), unless a line names it.
+	numite = _extensiiDinCaderi(SEMN)
+	if cheie in imagine or cheie not in numite and ("*" not in numite or "pastrat=" + cheie in numite):
 		return True
 	with _lacat:
 		if cheie not in _oprite:
 			_oprite.append(cheie)
-			_log("extensia %s nu porneste in modul sigur (nu a venit cu imaginea; ramane instalata)" % cheie)
+			_log("extensia %s nu porneste in modul sigur (ramane instalata)" % cheie)
 	return False
 
 
 def oprite():
-	"""Pluginurile oprite in acest proces: [„<fel>/<nume>”], in ordinea gasirii."""
+	"""Plugins stopped in this process: ["<type>/<name>"], in order of discovery."""
 	with _lacat:
 		return list(_oprite)
 
@@ -415,7 +424,7 @@ def numeExtensie(cheie):
 
 
 def pluginuriPeDisc(prefix=None):
-	"""{nume: „<fel>/<nume>”} pentru dosarele Plugins/<fel>/<nume> de pe disc (cateva zeci, numai numele)."""
+	"""{name: "<type>/<name>"} for Plugins/<type>/<name> folders on disk (a few dozen, names only)."""
 	prefix = prefix or PREFIX_PLUGINURI
 	rez = {}
 	try:
@@ -436,7 +445,7 @@ def pluginuriPeDisc(prefix=None):
 # ------------------------------------------------------------------ opririle
 
 def _citesteText(cale, maxim=MAX_CITIRE, coada=True):
-	"""Textul fisierului (cel mult `maxim` octeti; cu `coada`, sfarsitul lui), sau None."""
+	"""File text (at most `maxim` bytes; with `coada`, the end of it), or None."""
 	try:
 		with open(cale, "rb") as f:
 			if coada:
@@ -456,8 +465,8 @@ def _citesteText(cale, maxim=MAX_CITIRE, coada=True):
 
 
 def _citesteRaport(cale):
-	"""Textul unui raport de eroare: la XML-ul lui bsod.cpp inceputul (antetul si jurnalul sunt primele, anexele mari
-	vin dupa), la textul lui mytest.py sfarsitul (Traceback-ul e la urma). None daca nu se poate citi."""
+	"""Text of an error report: for bsod.cpp XML, the beginning (header and log are first, large attachments come
+	after), for mytest.py text, the end (Traceback is at the end). None if it cannot be read."""
 	try:
 		with open(cale, "rb") as f:
 			inceput = f.read(MAX_CITIRE_XML)
@@ -482,8 +491,8 @@ def _uptime():
 
 
 def opririRecente(acum=None, cale=None):
-	"""[(secunde de la oprire, cod)] din numaratoarea din RAM, numai cele din ultimele 10 minute, cele noi primele. O oprire
-	ceruta (al treilea cuvant „oprire”: SIGTERM fara paznic) nu e o cadere: nu se numara, ca in tools/enigma2.sh.in."""
+	"""[(seconds since shutdown, code)] from the RAM counter, only those from the last 10 minutes, new ones first. A requested
+	shutdown (third word "oprire": SIGTERM without watchdog) is not a crash: it is not counted, as in tools/enigma2.sh.in."""
 	text = _citesteText(cale or CADERI, 64 * 1024) or ""
 	acum = _uptime() if acum is None else acum
 	rez = []
@@ -498,7 +507,7 @@ def opririRecente(acum=None, cale=None):
 	return rez
 
 
-# ce inseamna codul de iesire al lui enigma2, in cuvinte (codurile numarate de enigma2.sh)
+# what the enigma2 exit code means, in words (codes counted by enigma2.sh)
 TEXTE_COD = {
 	5: N_("eroare în programul interfeței"),
 	134: N_("cădere în program (oprire forțată)"),
@@ -508,9 +517,9 @@ TEXTE_COD = {
 }
 
 
-# 0.3.0: cauza fiecarei opriri, scrisa de enigma2.sh la sfarsitul randului („; cauza: <fel>[: <amanunte>]”, din
-# fisierul lasat de bsodFatal, main/bsod.cpp); randul spune cauza in cuvinte, nota de sub el locul (fisierul si randul
-# erorii Python, biblioteca in care a cazut programul). Randurile vechi, fara cauza, raman cu textul codului.
+# 0.3.0: cause of each shutdown, written by enigma2.sh at the end of the row ("; cause: <type>[: <details>]", from
+# the file left by bsodFatal, main/bsod.cpp); the row states the cause in words, the note below it the location (file and
+# line of the Python error, library where the program crashed). Old rows, without cause, remain with the code text.
 CAUZA = re.compile(r"; cauza: ([a-z+]+)(?:: (.*))?$")
 LOC_CPP = re.compile(r"\bin ([A-Za-z0-9._+/-]+)")
 TEXTE_CAUZA = {
@@ -526,8 +535,12 @@ TEXTE_CAUZA = {
 
 
 def cauzaDinRand(rest):
-	"""-> (fel, locul) din randul jurnalului: fel e o cheie din TEXTE_CAUZA (sau None la un rand vechi), locul e textul
-	tehnic (fisierul si randul erorii Python, biblioteca caderii) sau „”."""
+	"""-> (type, location) from the log row: type is a key from TEXTE_CAUZA (or None for an old row), location is the
+	technical text (file and line of Python error, crash library) or ""."""
+	if "; cauza: oprita cu SIGKILL din afara" in (rest or ""):
+		# RPT2212A: "killall -9 enigma2" from an installation script, a panel or telnet. The row had no known cause, so the code 137
+		# was shown as "stopped after the error screen".
+		return "oprire", ""
 	m = CAUZA.search(rest or "")
 	if not m:
 		return None, ""
@@ -554,8 +567,8 @@ def _data(an, luna, zi, ora, minut):
 	return "%s.%s.%s, %s:%s" % (zi, luna, an, ora, minut)
 
 
-# randurile scrise de enigma2.sh despre modul sigur, in ordinea in care se cauta (cele mai lungi intai):
-# (inceputul randului, fel, textul)
+# rows written by enigma2.sh about safe mode, in the order they are searched (longest
+# first): (row start, type, text)
 INTAMPLARI = (
 	("modul sigur: iesire", "iesire", N_("ieșire din modul sigur")),
 	("setarile de dinainte puse inapoi singure", "setari", N_("setările de dinainte puse înapoi singure")),
@@ -567,10 +580,10 @@ INTAMPLARI = (
 
 
 def evenimente(cale=None, maxim=MAX_EVENIMENTE):
-	"""Ultimele intamplari din jurnalul opririlor, cele noi primele: [{"cand", "fel", "text", "cod"}] (la opriri si
-	"placa_2d": oprirea a venit cu accelerarea 2D pornita; se spune pe o nota sub rand, ca randul sa ramana intreg).
-	fel: „oprire”, „mod_sigur”, „mod_sigur_opriri” (si modul sigur s-a oprit), „iesire”, „setari”; randurile de alt
-	fel (unirea setarilor din copie, accelerarea 2D) raman numai in textul brut."""
+	"""Latest events from the shutdown log, newest first: [{"when", "type", "text", "code"}] (for shutdowns and
+	"placa_2d": shutdown occurred with 2D acceleration enabled; noted on a sub-line so the row remains intact). type:
+	"shutdown", "mod_sigur", "mod_sigur_opriri" (safe mode also stopped), "exit", "settings"; other types of rows
+	(merging settings from copy, 2D acceleration) remain only in the raw text."""
 	text = _citesteText(cale or JURNAL_CADERI, 64 * 1024) or ""
 	rez = []
 	for rand in reversed(text.split("\n")):
@@ -605,10 +618,10 @@ def evenimente(cale=None, maxim=MAX_EVENIMENTE):
 	return rez
 
 
-# ------------------------------------------------------------------ rapoartele de eroare
+# ------------------------------------------------------------------ error reports
 
 def rapoarte(dosare=None):
-	"""Rapoartele de eroare, cele noi primele: [(cale, ora)]; ora e din numele fisierului (secunde)."""
+	"""Error reports, new ones first: [(path, time)]; time is from the filename (seconds)."""
 	gasite = []
 	for dosar in (dosare or (DOSAR_JURNALE, RAM)):
 		try:
@@ -624,9 +637,9 @@ def rapoarte(dosare=None):
 
 
 def _jurnalDinRaport(text):
-	"""(jurnalul enigma2, data scrisa, ecranul, eroarea scrisa) din textul unui raport: XML-ul lui bsod.cpp (jurnalul in
-	CDATA) sau textul lui mytest.py (antetul „HD Satelit:”, „Ecran:”, „Eroare:”, apoi Traceback-ul; antetul nu e jurnal
-	si nu intra in el)."""
+	"""(enigma2 log, written date, screen, written error) from the text of a report: bsod.cpp XML (log in CDATA)
+	or mytest.py text (header "HD Satelit:", "Screen:", "Error:", then Traceback; header is not log and
+	is not included)."""
 	data = ecran = eroare = ""
 	m = re.search(r"<crashdate>([^<]{1,60})</crashdate>", text)
 	if m:
@@ -635,7 +648,7 @@ def _jurnalDinRaport(text):
 	if i >= 0:
 		j = text.find("</enigma2crashlog>", i)
 		corp = text[i + len("<enigma2crashlog>"):j if j >= 0 else len(text)]
-		# „]]>” din jurnal e scris ca „]]]]><![CDATA[>” (main/xmlgenerator.cpp)
+		# "]]> in the log is written as "]]]]><![CDATA[>" (main/xmlgenerator.cpp)
 		corp = corp.replace("]]]]><![CDATA[>", "\x00")
 		corp = corp.replace("<![CDATA[", "").replace("]]>", "").replace("\x00", "]]>")
 		return corp.strip("\n"), data, ecran, eroare
@@ -663,8 +676,8 @@ def _caleScurta(cale):
 
 
 def analizaEroare(jurnal):
-	"""Ultima eroare Python din textul unui jurnal: {"fel", "mesaj", "cadre": [(cale, rand, functie)], "randuri":
-	ultimele randuri dinaintea ei}, sau None daca jurnalul nu are un Traceback."""
+	"""Last Python error from a log text: {"fel", "mesaj", "cadre": [(path, line, function)],
+	"randuri": last rows before it}, or None if the log has no Traceback."""
 	randuri_ = jurnal.split("\n")
 	poz = -1
 	for k in range(len(randuri_) - 1, -1, -1):
@@ -687,7 +700,7 @@ def analizaEroare(jurnal):
 			fel, mesaj = e.group(1), (e.group(2) or "").strip()
 			break
 		if rand and not rand.startswith((" ", "\t")):
-			# un rand fara indentare care nu e o exceptie cunoscuta: „Nume: mesaj”
+			# a row without indentation that is not a known exception: "Name: message"
 			m = re.match(r"^([A-Za-z_][A-Za-z0-9_.]*): (.*)$", rand)
 			if m:
 				fel, mesaj = m.group(1), m.group(2).strip()
@@ -697,9 +710,9 @@ def analizaEroare(jurnal):
 
 
 def ultimeleRanduri(jurnal, n=MAX_RANDURI_JURNAL):
-	"""Ultimele randuri ale jurnalului unei caderi fara eroare Python (un semnal in codul nativ): cele dinaintea
-	registrelor scrise de main/bsod.cpp („PC: ...”), fara randurile goale; si randurile cu parole sau chei (REGULA 0, ASI7:
-	se arata numai pe receptor, pe televizor si in pagina web a modului sigur)."""
+	"""Last rows of a crash log without a Python error (a signal in native code): those before the
+	registers written by main/bsod.cpp ("PC: ..."), without empty rows; and rows with passwords or keys (RULE 0,
+	ASI7: shown only on receiver, on TV and in the safe mode web page)."""
 	randuri_ = jurnal.split("\n")
 	for k in range(len(randuri_) - 1, -1, -1):
 		if randuri_[k].lstrip().startswith("PC: "):
@@ -710,8 +723,8 @@ def ultimeleRanduri(jurnal, n=MAX_RANDURI_JURNAL):
 
 
 def extensieDinJurnal(randuri_, pe_disc):
-	"""„<fel>/<nume>” al ultimei extensii care a scris in randurile date („[NumeExtensie] ...”), cautand de la sfarsit;
-	"" daca niciun rand nu are eticheta unei extensii de pe disc (`pe_disc`: {nume: „<fel>/<nume>”})."""
+	""""<type>/<name>" of the last extension that wrote to the given rows ("[NumeExtensie] ..."), searching from
+	the end; "" if no row has an extension label from disk (`pe_disc`: {name: "<type>/<name>"})."""
 	for rand in reversed(randuri_ or []):
 		m = ETICHETA.match(rand)
 		if m and m.group(1) in pe_disc:
@@ -720,7 +733,7 @@ def extensieDinJurnal(randuri_, pe_disc):
 
 
 def analizaRaport(cale, ora=None, imagine=None, pe_disc=None):
-	"""Rezumatul unui raport de eroare, pentru ecran si web, sau None daca nu se poate citi."""
+	"""Summary of an error report, for screen and web, or None if it cannot be read."""
 	text = _citesteRaport(cale)
 	if text is None:
 		return None
@@ -730,7 +743,7 @@ def analizaRaport(cale, ora=None, imagine=None, pe_disc=None):
 		"mesaj": e["mesaj"] or ("" if e["fel"] else eroare), "loc": "", "rand": 0, "functie": "", "extensie": "",
 		"extensie_imagine": None, "extensie_jurnal": "", "randuri": e["randuri"]}
 	rez["cand"] = (_ora(ora) if ora else "") or data
-	# locul: ultimul cadru din codul enigma2 (nu din biblioteca Python); extensia: ultimul cadru dintr-un plugin
+	# location: last frame in enigma2 code (not from Python library); extension: last frame from a plugin
 	loc = None
 	for cadru in e["cadre"]:
 		if cadru[0].startswith(PREFIX_PYTHON):
@@ -743,7 +756,7 @@ def analizaRaport(cale, ora=None, imagine=None, pe_disc=None):
 		loc = e["cadre"][-1]
 	if loc is not None:
 		rez["loc"], rez["rand"], rez["functie"] = _caleScurta(loc[0]), loc[1], loc[2]
-	# fara extensie in Traceback (o cadere in codul nativ): ultima extensie care a scris in jurnal inaintea erorii
+	# no extension in Traceback (a crash in native code): last extension that wrote to the log before the error
 	if not rez["extensie"] and rez["randuri"]:
 		rez["extensie_jurnal"] = extensieDinJurnal(rez["randuri"], pluginuriPeDisc() if pe_disc is None else pe_disc)
 	ext = rez["extensie"] or rez["extensie_jurnal"]
@@ -753,7 +766,7 @@ def analizaRaport(cale, ora=None, imagine=None, pe_disc=None):
 
 
 def ePluginExtern(cale):
-	"""Raportul e al unei erori dintr-un plugin extern, dupa care interfata a mers mai departe (inceputul fisierului)."""
+	"""The report is of an error from an external plugin, after which the interface continued (beginning of the file)."""
 	try:
 		with open(cale, "rb") as f:
 			return f.read(len(ANTET_PLUGIN_EXTERN)) == ANTET_PLUGIN_EXTERN
@@ -769,10 +782,10 @@ def ultimaEroare(imagine=None, pe_disc=None):
 	return None
 
 
-# ------------------------------------------------------------------ copia setarilor
+# ------------------------------------------------------------------ settings copy
 
 def copie(cale=None):
-	"""{"exista", "cand"}: copia setarilor de dinainte (settings.bune) si ora ei."""
+	"""{"exists", "when"}: previous settings copy (settings.bune) and its timestamp."""
 	cale = cale or SETARI_BUNE
 	try:
 		st = os.stat(cale)
@@ -784,10 +797,10 @@ def copie(cale=None):
 
 
 def facCopia(pornire=None, bune=None, facuta=None, mediu=None):
-	"""Copia setarilor cu care a pornit interfata devine settings.bune. Chemata o data pe proces, dupa 10 minute de mers.
-	Intoarce un cuvant: „facuta”, „la_fel” (aceeasi ca pe disc, nimic scris), „mod_sigur”, „lipsa” (fara copia din
-	RAM: interfata nu a pornit prin enigma2.sh), „stricata” (fara niciun rand config.), „eroare”. Cuvantul ramane in RAM
-	(COPIE_FACUTA), numai pentru cine se uita pe receptor."""
+	"""The settings copy used at interface boot becomes settings.bune. Called once per process, after 10 minutes of
+	runtime. Returns a word: "done", "la_fel" (same as on disk, nothing written), "mod_sigur", "missing" (no RAM
+	copy: interface did not boot via enigma2.sh), "corrupt" (no config rows), "error". The word remains in RAM
+	(COPIE_FACUTA), only for those viewing on the receiver."""
 	pornire, bune, facuta = pornire or SETARI_PORNIRE, bune or SETARI_BUNE, facuta or COPIE_FACUTA
 	if activ(mediu):
 		return "mod_sigur"
@@ -852,11 +865,11 @@ def _programeazaCopia():
 	_ceas["t"] = t
 
 
-# ------------------------------------------------------------------ citirile pe fir
+# ------------------------------------------------------------------ thread reads
 
 def peFir(lucru, gata, fabrica_ceas=None):
-	"""lucru() pe un fir separat; gata(rezultat, eroare) pe firul enigma2, dintr-un eTimer care se uita la fir la
-	fiecare PAS_FIR_MS. `eroare` e None cand lucru() s-a terminat bine. Intoarce firul."""
+	"""work() on a separate thread; done(result, error) on thread enigma2, from a eTimer that watches the thread every
+	PAS_FIR_MS. `eroare` is None when work() finished successfully. Returns the thread."""
 	if fabrica_ceas is None:
 		from enigma import eTimer as fabrica_ceas
 	rez = {}
@@ -895,11 +908,11 @@ def peFir(lucru, gata, fabrica_ceas=None):
 	return t
 
 
-# ------------------------------------------------------------------ pornirea (mytest.py)
+# ------------------------------------------------------------------ startup (mytest.py)
 
 def porneste():
-	"""Chemata din mytest.py dupa ce se face sesiunea. In modul sigur intoarce clasa ecranului care se deschide primul;
-	altfel programeaza copia setarilor peste 10 minute si intoarce None. Nu arunca."""
+	"""Called from mytest.py after the session is created. In safe mode, returns the screen class that opens first; otherwise,
+	schedules the settings copy in 10 minutes and returns None. Does not raise."""
 	este = activ()
 	try:
 		from Components.SystemInfo import SystemInfo
@@ -923,7 +936,7 @@ def porneste():
 	return None
 
 
-# ------------------------------------------------------------------ alegerile
+# ------------------------------------------------------------------ selections
 
 def _sterge(*cai):
 	for cale in cai:
@@ -949,16 +962,16 @@ def _setariPuseSingure(s=None):
 
 
 def pornesteNormal():
-	"""„Pornește normal”: cererea „normal” pentru enigma2.sh. (ok, text). Semnul si numaratoarea le sterge enigma2.sh
-	la pornirea urmatoare, cand face cererea."""
+	""""Start normally": "normal" request for enigma2.sh. (ok, text). The flag and counter are deleted by enigma2.sh at
+	the next boot, when it makes the request."""
 	if not _scrieCererea("normal"):
 		return False, textCerereNescrisa()
 	return True, _t("La repornire pornesc toate extensiile.")
 
 
 def punInapoiSetarile():
-	"""„Pune înapoi setările de dinainte”: cererea „setari” pentru enigma2.sh, numai cu settings.bune si numai daca
-	setarile nu au fost deja puse inapoi singure. (ok, text)."""
+	""""Restore previous settings": "setari" request for enigma2.sh, only with settings.bune and only if settings
+	were not already restored automatically. (ok, text)."""
 	if _setariPuseSingure():
 		return False, textSetariDejaPuse()
 	c = copie()
@@ -970,13 +983,13 @@ def punInapoiSetarile():
 
 
 def anuleazaCererea():
-	"""Repornirea a fost refuzata: cererea nu se mai face, modul sigur continua."""
+	"""Restart was refused: the request is no longer made, safe mode continues."""
 	_sterge(CERERE)
 
 
 def repornireCuIntrebare(sesiune):
-	"""True cand repornirea interfetei cere o confirmare pe televizor (TryQuitMainloop intreaba cand o inregistrare e in
-	curs sau incepe in mai putin de 6 minute, sau cand sunt lucrari in fundal)."""
+	"""True when the interface restart requires confirmation on TV (TryQuitMainloop asks when a recording is in progress
+	or starts in less than 6 minutes, or when there are background tasks)."""
 	try:
 		nav = sesiune.nav
 		if nav.getRecordings():
@@ -995,11 +1008,16 @@ def repornireCuIntrebare(sesiune):
 	return False
 
 
+def codRepornire():
+	try:
+		from Components.HdsPlatforma import dreamOaspete
+	except ImportError:
+		return 3
+	return 2 if dreamOaspete() else 3
+
+
 def reporneste(sesiune, dupa_ms=0, la_refuz=None):
-	"""Repornirea interfetei, ca din meniu (TryQuitMainloop 3). Cu `dupa_ms` incepe dupa atatea milisecunde (raspunsul
-	unei cereri web pleaca inainte, textul alegerii se vede pe ecran). TryQuitMainloop cheama raspunsul numai cand
-	repornirea nu se face (la „Da” opreste interfata direct, la „Nu” inchide intrebarea cu True): atunci cererea se
-	sterge si se cheama `la_refuz`. False fara sesiune."""
+	"""Delay for the web reply and cancel the pending action if the restart is refused."""
 	if sesiune is None:
 		return False
 
@@ -1011,7 +1029,7 @@ def reporneste(sesiune, dupa_ms=0, la_refuz=None):
 
 	def acum():
 		from Screens.Standby import TryQuitMainloop
-		sesiune.openWithCallback(refuzata, TryQuitMainloop, 3)
+		sesiune.openWithCallback(refuzata, TryQuitMainloop, codRepornire())
 
 	if dupa_ms <= 0:
 		acum()
@@ -1027,7 +1045,7 @@ def reporneste(sesiune, dupa_ms=0, la_refuz=None):
 	return True
 
 
-# ------------------------------------------------------------------ textele (aceleasi pe televizor si in web)
+# ------------------------------------------------------------------ texts (same on TV and web)
 
 def titlu():
 	return _t("Mod sigur")
@@ -1038,12 +1056,12 @@ def textMesaj():
 
 
 def textFaraCopie():
-	"""Raspunsul la alegerea setarilor cand nu exista copia (OK pe randul stins, butonul din web)."""
+	"""Response to settings choice when no copy exists (OK on the dimmed row, web button)."""
 	return _t("Nu se poate încă: nu există o copie a setărilor. Alege „Pornește normal” sau „Vezi ce s-a întâmplat”.")
 
 
 def textNuSePoate(s):
-	"""Raspunsul la OK pe alegerea setarilor cand nu se poate (randul stins)."""
+	"""Response to OK on settings choice when not possible (dimmed row)."""
 	return textSetariDejaPuse() if _setariPuseSingure(s) else textFaraCopie()
 
 
@@ -1061,34 +1079,33 @@ def textRepornireRefuzata():
 
 
 def textPentruExtensii(mediu=None):
-	"""Fraza pentru ecranul si pagina Extensii in modul sigur, sau "" in afara lui."""
+	"""Phrase for the Extensions screen and page in safe mode, or "" otherwise."""
 	if not activ(mediu):
 		return ""
 	n = len(oprite())
 	if not n:
-		return _t("Mod sigur: pornesc numai extensiile venite cu imaginea.")
+		return _t("Mod sigur. Nu am oprit nicio extensie.")
 	return _cuNumar(ngettext("Mod sigur: o extensie instalată de tine e oprită acum, nu ștearsă.",
 		"Mod sigur: %d extensii instalate de tine sunt oprite acum, nu șterse.", n), n)
 
 
 def textPanou(mediu=None):
-	"""Banda panoului web (plugin.py, /api/statusinfo) cat timp interfata e in modul sigur, sau "" in afara lui. Numai
-	variabila de mediu: panoul o cere la 3 s."""
+	"""Web panel banner (plugin.py, /api/statusinfo) while the interface is in safe mode, or "" otherwise. Environment variable
+	only: the panel requests it every 3 s."""
 	if not activ(mediu):
 		return ""
-	return _t("Receptorul e în modul sigur: extensiile instalate de tine sunt oprite. Vezi ce s-a întâmplat și alege "
-		"cum continui.")
+	return _t("Receptorul e în modul sigur. Vezi ce s-a întâmplat și alege cum continui.")
 
 
 def textPentruFonturi(mediu=None):
-	"""Fraza pentru ecranul si pagina Fonturi in modul sigur, sau "" in afara lui."""
+	"""Phrase for the Fonts screen and page in safe mode, or "" otherwise."""
 	if not activ(mediu):
 		return ""
 	return _t("Mod sigur: fonturile descărcate nu sunt încărcate acum; rămân pe receptor și pornesc după ieșire.")
 
 
 def _listaScurta(nume, max_litere=MAX_NUME_EXPLICATIE):
-	"""Numele, cate incap in `max_litere` (cel putin unul), apoi „și încă N”."""
+	"""Names, as many as fit in `max_litere` (at least one), then "and N more"."""
 	ales = []
 	for n in nume:
 		if ales and len(", ".join(ales + [n])) > max_litere:
@@ -1102,8 +1119,8 @@ def _listaScurta(nume, max_litere=MAX_NUME_EXPLICATIE):
 
 
 def textExplicatie(s):
-	"""Fraza de sub mesaj: cate opriri au fost, setarile puse inapoi singure si extensiile oprite (primele nume; lista
-	intreaga in „Ce s-a întâmplat”)."""
+	"""Phrase below the message: how many stops occurred, settings reverted automatically, and extensions stopped (first names;
+	full list in "What happened")."""
 	fraze = []
 	n = s.get("recente") or 0
 	if n > 0:
@@ -1118,9 +1135,9 @@ def textExplicatie(s):
 	if s.get("imagine_necunoscuta"):
 		fraze.append(_t("Nu am putut afla care extensii vin cu imaginea, așa că au pornit toate."))
 	elif nume:
-		fraze.append(_t("Extensiile instalate de tine sunt oprite acum, nu șterse: %s.") % _listaScurta(nume))
+		fraze.append(_t("Am oprit temporar următoarele extensii: %s.") % _listaScurta(nume))
 	else:
-		fraze.append(_t("Pe receptor nu era nicio extensie instalată de tine."))
+		fraze.append(_t("Nu am oprit nicio extensie."))
 	return " ".join(fraze)
 
 
@@ -1128,25 +1145,28 @@ ALEGERI = ("normal", "setari", "detalii", "asistenta")
 
 
 def alegeri(s):
-	"""[(cheie, titlu, descriere, se_poate)] pentru lista de pe ecran si butoanele din web."""
+	"""[(key, title, description, se_poate)] for the on-screen list and web buttons."""
+	full = codRepornire() == 2
 	c = s.get("copie") or {}
 	if _setariPuseSingure(s):
 		setari, poate = _t("Setările de dinainte sunt deja puse înapoi: receptorul le-a pus singur, după ce și modul "
 			"sigur s-a oprit neașteptat."), False
 	elif c.get("exista"):
-		setari, poate = _t("Pune înapoi setările din %s, salvate după 10 minute de mers fără cădere, apoi repornește "
-			"interfața. Setările de acum rămân păstrate într-o copie.") % c.get("cand"), True
+		setari, poate = (_t("Pune înapoi setările din %s și repornește receptorul. Setările de acum rămân păstrate într-o copie.")
+			if full else _t("Pune înapoi setările din %s, salvate după 10 minute de mers fără cădere, apoi repornește "
+			"interfața. Setările de acum rămân păstrate într-o copie.")) % c.get("cand"), True
 	else:
 		setari, poate = _t("Nu există încă o copie a setărilor. Receptorul o face singur după 10 minute de mers fără "
 			"cădere."), False
 	return [
-		("normal", _t("Pornește normal"), _t("Repornește interfața cu toate extensiile. Dacă eroarea apare din nou de "
+		("normal", _t("Pornește normal"), _t("Repornește receptorul cu toate extensiile. După 5 căderi în 10 minute revine în modul sigur.") if full else
+			_t("Repornește interfața cu toate extensiile. Dacă eroarea apare din nou de "
 			"5 ori în 10 minute, receptorul revine singur în modul sigur."), True),
 		("setari", _t("Pune înapoi setările de dinainte"), setari, poate),
 		("detalii", _t("Vezi ce s-a întâmplat"), _t("Ultima eroare pe scurt, opririle din ultima vreme și extensiile "
 			"oprite."), True),
-		# HBC1112A: cand interfata cade mereu, omul nu mai ajunge la meniu; ecranul asistentei se deschide de aici (condițiile
-		# și pornirea rămân ale lui, ca oriunde: nimic nu pornește fără el)
+		# HBC1112A: when the interface crashes repeatedly, the user cannot reach the menu; the assistant screen opens from here (conditions and
+		# startup remain the user's, as everywhere: nothing starts without them).
 		("asistenta", _t("Cere ajutor de la distanță"), _t("Deschide asistența de la distanță: citești condițiile și o "
 			"pornești tu, apoi echipa se uită la receptor. În modul sigur interfața nu pornește canalul și nici HbbTV."),
 			True),
@@ -1154,7 +1174,7 @@ def alegeri(s):
 
 
 def stare():
-	"""Tot ce arata ecranul si pagina web."""
+	"""Everything shown on the screen and web page."""
 	este = activ()
 	imagine, sursa = pluginuriImagine() if este else (None, None)
 	semn = citesteSemn()
@@ -1173,13 +1193,13 @@ def stare():
 		"opriri_mod_sigur": semn["opriri"],
 		"ultima": ultimaEroare(imagine),
 	}
-	# raportul e de dinaintea opririi care a pus semnul (paznicul, cod 143, nu lasa raport): amandoua orele sunt
-	# secunde de la 1970 (numele raportului, randul „ora=” al semnului), deci fusul orar nu conteaza
+	# The report is from before the stop that set the flag (watchdog, code 143, does not leave a report): both times
+	# are seconds since 1970 (report name, "ora=" row of the flag), so the timezone does not matter.
 	u = st["ultima"]
 	if u and u.get("ora") and semn["ora"]:
 		u["vechi"] = semn["ora"] - u["ora"] > 120
-	# numaratoarea din RAM se sterge la iesirea din modul sigur: dupa ea, numarul e „de la iesire”, nu al ultimelor 10
-	# minute (opririle de dinainte raman in lista de dedesubt)
+	# The RAM counter is cleared upon exiting safe mode: after it, the number is "since exit", not of the last
+	# 10 minutes (previous stops remain in the list below).
 	for ev in st["evenimente"]:
 		if ev["fel"] == "oprire":
 			break
@@ -1212,12 +1232,12 @@ def _textExtensie(cheie, u, s):
 
 
 def randuri(s):
-	"""Randurile ecranului „Ce s-a întâmplat” si ale paginii web:
-	(„titlu”, text): numele grupei;
-	(„rand”, eticheta, valoare, ton): o valoare in cuvinte, colorata dupa ton;
-	(„linie”, text): un element al listei de deasupra (o extensie oprita), in coloana valorilor;
-	(„nota”, text): lamurirea tehnica a randului de deasupra, mai mica.
-	Randurile de jurnal nu sunt aici: ele sunt text brut (tasta ALBASTRA, sectiunea „Text brut” din web)."""
+	"""Rows of the "What happened" screen and web page:
+	("title", text): group name;
+	("row", label, value, tone): a value in words, colored by tone;
+	("line", text): an element of the list above (a stopped extension), in the values
+	column; ("note", text): technical explanation of the row above,
+	smaller. Log rows are not here: they are raw text (BLUE key, "Raw text" section in web)."""
 	R = []
 	R.append(("titlu", _t("Opririle interfeței")))
 	n = s.get("recente") or 0
@@ -1227,7 +1247,7 @@ def randuri(s):
 	for ev in s.get("evenimente") or []:
 		ton = RAU if ev["fel"] == "oprire" else (ATENTIE if ev["fel"] in ("mod_sigur", "mod_sigur_opriri") else NORMAL)
 		if ev.get("cauza") == "oprire":
-			ton = NORMAL          # oprire ceruta (SIGTERM fara paznic): nu e o cadere
+			ton = NORMAL          # Stop requested (SIGTERM without watchdog): not a crash.
 		text = ev["text"] + (" (%s %d)" % (_t("cod"), ev["cod"]) if ev.get("cod") is not None else "")
 		R.append(("rand", ev["cand"], text, ton))
 		if ev.get("loc"):
@@ -1306,7 +1326,7 @@ def randuri(s):
 	return R
 
 
-# ------------------------------------------------------------------ textul brut
+# ------------------------------------------------------------------ raw text
 
 def _faraSecrete(text):
 	return "\n".join(r for r in text.split("\n") if not SECRET.search(r))
@@ -1318,28 +1338,28 @@ def _coada(text, n=MAX_BRUT_RANDURI):
 
 
 def textBrutRaport(text):
-	"""Textul brut al unui raport: la XML-ul lui bsod.cpp, jurnalul enigma2 (fara sumele fisierelor Python si fara
-	restul anexelor, care nu spun ce s-a intamplat); la textul lui mytest.py, tot."""
+	"""Raw text of a report: for bsod.cpp XML, the enigma2 log (without Python file sums and without the rest of the
+	attachments, which do not say what happened); for mytest.py text, everything."""
 	if "<enigma2crashlog>" not in text:
 		return text
 	return _jurnalDinRaport(text)[0]
 
 
 def titluPagina(titlu_, pagina, total):
-	"""Titlul textului brut pe televizor: numele scurt si „(n/m)”; calea e in prima linie a textului."""
+	"""Title of the raw text on TV: short name and "(n/m)"; path is in the first line of the text."""
 	return "%s (%d/%d)" % (titlu_, pagina, total)
 
 
 def titluRaport(ora):
-	"""„Raport de eroare, 31.12.2026, 14:30:05”: cu secundele, fiindca doua opriri pot lasa rapoarte in acelasi minut."""
+	""""Error report, 31.12.2026, 14:30:05": with seconds, because two stops can leave reports in the same minute."""
 	cand = _ora(ora, "%d.%m.%Y, %H:%M:%S") if ora else ""
 	return (_t("Raport de eroare, %s") % cand) if cand else _t("Raport de eroare")
 
 
 def paginiBrute(cu_text=True):
-	"""[(titlu, cale, text)] pentru textul brut (tasta albastra pe televizor, lista din web), intreg (REGULA 0, ASI7). Titlul e
-	scurt (fara cale). Fara `cu_text` numai lista fisierelor (text gol), fara sa le citeasca. Cu text, citirile au cativa
-	zeci de KiB: pe receptor se cheama pe un fir (peFir)."""
+	"""[(title, path, text)] for raw text (blue key on TV, web list), full (RULE 0, ASI7). Title is short (no path).
+	Without `cu_text` only the file list (empty text), without reading them. With text, reads are a few tens of KiB:
+	on the receiver it is called on a thread (peFir)."""
 	pagini = []
 	t = _citesteText(JURNAL_CADERI, 64 * 1024) if cu_text else ""
 	pagini.append((_t("Jurnalul opririlor"), JURNAL_CADERI, "" if not cu_text else

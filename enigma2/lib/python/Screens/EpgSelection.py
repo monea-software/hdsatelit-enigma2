@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .Screen import Screen
 from Components.config import config, ConfigClock
 from Components.Button import Button
@@ -26,22 +26,22 @@ class EPGSelection(Screen):
 	
 	ZAP = 1
 
-	# pluginurile OE-Alliance care mostenesc ecranul (EPGSearch) nu cheama __init__: ce le trebuie se face la cerere
+	# OE-Alliance plugins that inherit the screen (EPGSearch) do not call __init__: what they need is done on demand.
 	_ghidInchis = False
 	eventviewDialog = None
 	zapFunc = None
 	type = EPG_TYPE_SINGLE
 
 	def __init__(self, session, service=None, zapFunc=None, eventid=None, bouquetChangeCB=None, serviceChangeCB=None, EPGtype=None, StartBouquet=None, StartRef=None, bouquets=None):
-		# EPGtype, StartBouquet, StartRef, bouquets: semnatura OE-Alliance (AutoTimer cere EPGtype="single");
-		# la noi felul ghidului vine din service si eventid, ca pana acum
+		# EPGtype, StartBouquet, StartRef, bouquets: OE-Alliance signature (AutoTimer requires EPGtype="single");
+		# for us the guide type comes from service and eventid, as until now.
 		if service is None and StartRef is not None:
 			service = StartRef
 		if service is None:
-			# OE-Alliance: fara canal = ghidul canalului de acum (AutoTimer din lista vederilor da canalul pornit, poate None)
+			# OE-Alliance: no channel = current channel guide (AutoTimer from the view list gives the started channel, maybe None).
 			service = session.nav.getCurrentlyPlayingServiceReference()
 		if service is None:
-			service = []  # niciun canal pornit: ghidul gol, nu o cadere in fillMultiEPG
+			service = []  # no channel started: empty guide, not a crash into fillMultiEPG.
 		Screen.__init__(self, session)
 		self.setTitle(_("TV guide"))
 		self.bouquetChangeCB = bouquetChangeCB
@@ -52,7 +52,7 @@ class EPGSelection(Screen):
 		self.saved_title = None
 		self["Service"] = ServiceEvent()
 		self["Event"] = Event()
-		# temele straine (numele standard): numarul tastat pentru salt; la noi ramane gol
+		# foreign themes (standard names): number typed for jump; for us it remains empty.
 		from Components.HdsNumeStandard import adauga
 		adauga(self, "number", Label, ascuns=True)
 		if isinstance(service, str) and eventid != None:
@@ -128,8 +128,8 @@ class EPGSelection(Screen):
 			self.onSelectionChanged()
 
 	def timerMenu(self):
-		# MENU in ghidul multiplu: lista; la coada "Ghidul TV din internet" (Screens/HdsGhidInternet.py, 0.7.5, TODO 14.11
-		# 22:14: EPG Import cu sursele tarii intr-un pas). In ghidul unui canal MENU ramane editarea directa.
+		# MENU in the multi-guide: list; at the end "TV Guide from internet" (Screens/HdsGhidInternet.py, 0.7.5, TODO 14.11
+		# 22:14: EPG Import with country sources in one step). In a channel's guide, MENU remains direct editing.
 		if self.type == EPG_TYPE_MULTI:
 			def ales(ret):
 				if ret is not None:
@@ -141,7 +141,7 @@ class EPGSelection(Screen):
 			self.timerEdit()
 
 	def hdsGhidGrafic(self):
-		"""MENU > 'Ghid grafic' (RW2): aceleasi canale in grila (Screens/HdsGhidGrafic.py), peste ghidul in lista"""
+		"""MENU > 'Graphic guide' (RW2): same channels in the grid (Screens/HdsGhidGrafic.py), over the list guide."""
 		from Screens.HdsGhidGrafic import HdsGhidGrafic
 		optiuni = {}
 		try:
@@ -158,14 +158,19 @@ class EPGSelection(Screen):
 				optiuni = {"buchete": buchete, "alegeBuchet": bara.hdsAlegeBuchetGrila, "numeBuchet": nume}
 		except Exception:
 			optiuni = {}
-		self.session.open(HdsGhidGrafic, self.services, self.zapFunc, None, self.bouquetChangeCB, **optiuni)
+		def gridClosed(confirmed=False, services=None):
+			# Only OK should dismiss the underlying list. Back returns to it.
+			if confirmed and config.usage.hds_ghid_ok_inchide.value:
+				self.close(True)
+
+		self.session.openWithCallback(gridClosed, HdsGhidGrafic, self.services, self.zapFunc, None, self.bouquetChangeCB, **optiuni)
 
 	def hdsGhidInternet(self):
 		from Screens.HdsGhidInternet import HdsGhidInternet
 		self.session.open(HdsGhidInternet)
 
 	def hdsGhid(self):
-		"""GhidTimer al ecranului; facut aici si pentru subclasele care nu cheama __init__ (EPGSearch)"""
+		"""GhidTimer of the screen; done here also for subclasses that do not call __init__ (EPGSearch)."""
 		ghid = self.__dict__.get("ghidTimer")
 		if ghid is None:
 			ghid = self.ghidTimer = GhidTimer(self.session, self.hdsTimerSchimbat)
@@ -264,32 +269,35 @@ class EPGSelection(Screen):
 			setService(cur[1])
 			setEvent(cur[0])
 
-	def zapTo(self): # just used in multiepg
+	def zapTo(self):
 		if self.zapFunc and self.key_red_choice == self.ZAP:
 			lst = self["list"]
-			count = lst.getCurrentChangeCount()
-			if count == 0:
+			if lst.getCurrentChangeCount() == 0:
+				cur = lst.getCurrent()
+				if not cur or cur[1] is None or cur[1].ref is None:
+					return
+				from Screens.ChannelSelection import hds_cere_pin
+				cere_pin = hds_cere_pin(cur[1].ref)
+				# Legacy callbacks return None on success. A rejected zap must keep the guide open.
+				if self.zapFunc(cur[1].ref) is False:
+					return
 				self.closeRecursive = True
-				ref = lst.getCurrent()[1]
-				self.zapFunc(ref.ref)
+				if cere_pin:
+					# the PIN window opens over the bar, after the guide is closed
+					self.close(True)
+					return
+				return True
 
 	def eventSelected(self):
-		# OK in Ghidul TV pentru mai multe canale porneste canalul, ca Rosu (Eduard, 23.11.2026: „nu porneste decat daca apas Rosu,
-		# ar trebui sa porneasca si cand apas OK, e foarte neintuitiv”). Detaliile emisiunii raman pe INFO; la canalele IPTV fara ghid
-		# OK nu facea nimic. In celelalte feluri de ghid OK deschide detaliile, ca pana acum.
 		if self.type == EPG_TYPE_MULTI and self.zapFunc and self.key_red_choice == self.ZAP:
-			# DIG1312A (Emi2027, telecomanda Samsung fara EXIT): OK pe canalul care ruleaza deja inchide ghidul, ca
-			# OpenATV si OpenViX (al doilea OK dupa pornire); primul OK porneste canalul si lasa ghidul deschis, ca pana acum
-			# (True: si selectorul de buchete de dedesubt se inchide, ca dupa ROSU; altfel omul ramane iar fara EXIT)
-			if self.hdsCanalPornit():
+			# OK on the current service always closes the guide and any bouquet selector.
+			if self.hdsCanalPornit() or (self.zapTo() and config.usage.hds_ghid_ok_inchide.value):
 				self.close(True)
-				return
-			self.zapTo()
 		else:
 			self.infoKeyPressed()
 
 	def hdsCanalPornit(self):
-		"""True cand canalul randului ales in ghid e cel care ruleaza acum."""
+		"""True when the channel of the chosen row in the guide is the one running now."""
 		try:
 			cur = self["list"].getCurrent()
 			ales = cur[1].ref if cur is not None and cur[1] is not None else None
@@ -434,9 +442,9 @@ class EPGSelection(Screen):
 			self["key_green"].setText(_("Înregistrează"))
 			self.key_green_choice = self.ADD_TIMER
 
-	# Numele OE-Alliance ale ecranului (vechea clasa EPGSelection), pentru pluginurile care il mostenesc sau il cheama:
-	# EPGSearch (care nu cheama __init__), AutoTimer, IMDb. Tastele ecranelor noastre nu sunt legate de ele.
-	# Fara zapExit, ca in OE-Alliance: EPGSearch trece atunci pe comutarea lui, care cauta canalul in buchete.
+	# OE-Alliance names of the screen (old EPGSelection class), for plugins that inherit or call it: EPGSearch (which
+	# does not call __init__), AutoTimer, IMDb. Our screen keys are not linked to them. Without zapExit,
+	# as in OE-Alliance: EPGSearch then switches to its own, which searches for the channel in bouquets.
 	def Info(self):
 		self.infoKeyPressed()
 
@@ -454,7 +462,7 @@ class EPGSelection(Screen):
 			self.eventviewDialog = None
 
 	def showConfig(self):
-		# OE-Alliance: setarile ghidului; la noi ele stau in meniul imaginii, deci aici nu se deschide nimic
+		# OE-Alliance: guide settings; for us they stay in the image menu, so nothing opens here.
 		self.closeEventViewDialog()
 
 	def hdsEmisiunea(self):
@@ -462,7 +470,7 @@ class EPGSelection(Screen):
 		return cur if cur is not None else (None, None)
 
 	def hdsPluginFilm(self):
-		"""numele pluginului de filme instalat, ca in OE-Alliance: TMDb intai, apoi IMDb; None daca nu e niciunul"""
+		"""name of the installed movie plugin, as in OE-Alliance: TMDb first, then IMDb; None if there is none."""
 		from Tools.Directories import isPluginInstalled
 		if isPluginInstalled("tmdb"):
 			return "TMDb"
@@ -495,7 +503,7 @@ class EPGSelection(Screen):
 				MessageBox.TYPE_INFO, timeout=10)
 
 	def blueButtonPressedLong(self):
-		# OE-Alliance: lista AutoTimer; se deschide prin intrarea pluginului, care isi salveaza singur lista la iesire
+		# OE-Alliance: AutoTimer list; it opens through the plugin entry, which saves its list by itself on exit.
 		self.closeEventViewDialog()
 		try:
 			from Plugins.Extensions.AutoTimer.plugin import main
@@ -507,12 +515,12 @@ class EPGSelection(Screen):
 		main(self.session)
 
 	def doRecordTimer(self):
-		# OE-Alliance: REC = programeaza inregistrarea emisiunii alese (la noi: ca tasta verde, cu stergerea la a doua apasare)
+		# OE-Alliance: REC = schedule recording of the chosen show (for us: like the green key, with deletion on the second press).
 		self.closeEventViewDialog()
 		self.timerAdd()
 
 	def doZapTimer(self):
-		# OE-Alliance: REC tinut = comutare programata pe emisiunea aleasa, fara formular; daca e deja programata, editarea
+		# OE-Alliance: REC held = scheduled switch to the chosen show, without a form; if already scheduled, editing.
 		event, service = self.hdsEmisiunea()
 		if event is None or service is None:
 			return

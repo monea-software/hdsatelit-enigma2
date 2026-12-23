@@ -2,113 +2,113 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsOcrSubtitrari - legatura enigma2 cu serviciul hds-ocr: textul citit din pozele subtitrarilor DVB.
+# HdsOcrSubtitrari - link enigma2 with the hds-ocr service: text read from DVB subtitle images.
 #
-# Subtitrarile DVB sunt poze cu paleta (720x576 sau marimea din DDS). Cand „Mărirea subtitrărilor DVB" = OCR
-# (config.subtitles.hds_marire_dvb), literele sunt recunoscute si desenate cu fontul si stilul din „Aspectul
-# subtitrărilor" (Components/HdsSubtitrariAspect.py); cand recunoasterea e nesigura sau intarzie, ramane poza.
+# DVB subtitles are images with a palette (720x576 or the size from DDS). When "DVB subtitle enlargement" = OCR
+# (config.subtitles.hds_marire_dvb), letters are recognized and drawn with the font and style from "Subtitle
+# appearance" (Components/HdsSubtitrariAspect.py); when recognition is uncertain or delayed, the image remains.
 #
 # CINE FACE CE
-#   - hds-ocr (/usr/bin/hds-ocr, reteta hds-ocr din stratul meta-local): proces separat,
-#     legat de libtesseract (Apache-2.0, care nu se poate lega de enigma2, GPL-2.0-only). Primeste pe socketul unix
-#     /tmp/hds-ocr.sock o regiune de subtitrare (indici de 8 biti + paleta), intoarce randurile: text, dreptunghi,
-#     linia de baza, culorile, increderea pe cuvant. Modelele: /usr/share/hds-ocr/tessdata (reteta hds-ocr-modele, numai
-#     limbile cu cele mai multe subtitrari DVB) si modelele descarcate la cerere (Components/HdsOcrModele.py: memoria
-#     interna, sau stick ori disc prin legaturile din /tmp/hds-ocr-modele), date serviciului cu --tessdata-extra.
-#   - fisierul acesta: clientul (protocolul din hds_ocr_protocol.h, scris aici din nou), pornirea serviciului la cerere,
-#     modelul dupa limba pistei, decizia „text sau poza", memoria paginilor, contorul si pauza dupa caderi.
-#   - nucleul (lib/gui/esubtitle.cpp, eSubtitleWidget): da paginile DVB functiei puse cu setOcrHandler, o data cand
-#     pagina soseste (inainte de momentul afisarii, daca serviciul DVB o anunta cu prefetchPage) sau la afisare, si
-#     deseneaza randurile primite cu setOcrText ca teletextul, sau poza (showOcrBitmap).
-#   - legaturile: Screens/SubtitleDisplay.py cheama legaNucleul() (functia pusa sau scoasa dupa setare si la fiecare
-#     schimbare a ei); Screens/InfoBarGenerics.py cheama pistaAleasa/pistaOprita cand porneste sau se opreste o
-#     subtitrare si urmaresteOprirea() (serviciul oprit la standby si la iesirea din enigma2).
-#   - traducerea subtitrarilor (Components/HdsTraducereSubtitrari.py): cand e pornita si pentru subtitrarile DVB,
-#     esteOcrPornit() e adevarat si fara „Mărirea subtitrărilor DVB” = OCR; textul unei pagini, de cum e citit, merge
-#     la traducere (inainte()), iar limba pistei alese ii spune din ce limba se traduce.
+#   - hds-ocr (/usr/bin/hds-ocr, hds-ocr recipe from the meta-local layer): separate
+#     process, linked to libtesseract (Apache-2.0, which cannot link to enigma2, GPL-2.0-only). Receives a subtitle
+#     region (8-bit indices + palette) on the unix socket /tmp/hds-ocr.sock, returns the lines: text, rectangle,
+#     baseline, colors, word confidence. Models: /usr/share/hds-ocr/tessdata (hds-ocr-models recipe, only languages
+#     with the most DVB subtitles) and models downloaded on demand (Components/HdsOcrModele.py: internal
+#     memory, or USB/disk via links in /tmp/hds-ocr-modele), provided to the service with --tessdata-extra.
+#   - this file: the client (protocol from hds_ocr_protocol.h, rewritten here), on-demand service startup, model
+#     based on track language, "text or image" decision, page memory, counter, and pause after crashes.
+#   - the core (lib/gui/esubtitle.cpp, eSubtitleWidget): provides DVB pages to the function set via setOcrHandler, once when
+#     the page arrives (before display time, if the DVB service announces it with prefetchPage) or at display time, and
+#     draws the lines received with setOcrText like teletext, or the image (showOcrBitmap).
+#   - the links: Screens/SubtitleDisplay.py calls legaNucleul() (function set or removed after settings and at
+#     every change); Screens/InfoBarGenerics.py calls pistaAleasa/pistaOprita when a subtitle starts or
+#     stops and tracks urmaresteOprirea() (service stopped at standby and on enigma2 exit).
+#   - subtitle translation (Components/HdsTraducereSubtitrari.py): when enabled for DVB subtitles, esteOcrPornit() is
+#     true even without "DVB subtitle enlargement" = OCR; the text of a page, as soon as it is read, goes to translation
+#     (before()), and the language of the chosen track tells it which language to translate from.
 #
-# NU BLOCHEAZA FIRUL INTERFETEI: socketul e neblocant si e citit/scris din bucla enigma2 (eSocketNotifier; daca nu
-# exista, un ceas de 20 ms), iar serviciul porneste cu Popen (se intoarce imediat) si e cules cu un ceas. Rezultatul
-# unei pagini vine prin functia data (laRezultat), tot pe firul enigma2. Singurul lucru facut pe loc e amprenta paginii
-# (blake2b peste pixeli, in C) si cautarea ei in memorie.
+# DOES NOT BLOCK THE INTERFACE THREAD: the socket is non-blocking and is read/written from the enigma2 loop (eSocketNotifier; if it
+# doesn't exist, a 20 ms timer), and the service starts with Popen (returns immediately) and is collected by a timer. The result of
+# a page comes through the data function (laRezultat), also on the enigma2 thread. The only thing done on the spot is the page fingerprint
+# (blake2b over pixels, in C) and searching for it in memory.
 #
-# TIMPUL
-#   - Cererea pleaca atunci cand nucleul da pagina: la sosire (intarziere_ms = cat mai e pana la afisare) sau la
-#     afisare (intarziere_ms < 0). Termenul trimis serviciului = cat timp mai foloseste raspunsul: pana la afisare plus
-#     DURATA_UTILA_MS (textul poate inlocui poza cat timp pagina e pe ecran). Serviciul socoteste singur, dupa numarul
-#     si latimea randurilor si viteza masurata pe receptor, cat are voie sa lucreze la pagina (hds-ocr.cpp), iar
-#     timpul petrecut in coada nu intra in el.
-#   - Clientul mai asteapta MARJA_MS peste termen; apoi pagina ramane poza, cu motivul „termen".
-#   - Nu se foloseste FLAG_SUPERSEDE: paginile trimise din timp sunt afisate in ordinea sosirii, deci o pagina noua
-#     nu face inutila una mai veche; o pagina ramasa fara folos se opreste singura la termen.
+# TIME
+#   - The request leaves when the core provides the page: upon arrival (intarziere_ms = time remaining until display) or at
+#     display (intarziere_ms < 0). Deadline sent to the service = how long the response is still useful: until display plus DURATA_UTILA_MS
+#     (text can replace the image as long as the page is on screen). The service calculates by itself, based on the number and
+#     width of lines and the speed measured on the receiver, how long it is allowed to work on the page (hds-ocr.cpp), and
+#     the time spent in the queue is not included.
+#   - The client waits an additional MARJA_MS past the deadline; then the page remains an image, with the reason "deadline".
+#   - FLAG_SUPERSEDE is not used: pages sent in time are displayed in the order of arrival, so a new page does
+#     not make an older one useless; a page left unused stops itself when the time expires.
 #
-# REGIUNILE TAIATE: unele posturi impart pagina in fasii (ZDFinfo HD: DDS 1280x720, patru regiuni de 1280x28 una sub
-# alta, iar un rand de litere are ~56 px), deci literele unui rand sunt in doua regiuni. Trimise separat, serviciul ar
-# citi jumatati de litere (masurat pe receptor: 0 pagini text din 62, cuvinte ca „Rıınkar” sau „TTTT”). De aceea
-# regiunile care se ating sau se suprapun (pe verticala cel mult UNIRE_GOL_PX intre ele, pe orizontala macar un pixel
-# comun) se lipesc intr-o singura cerere (unesteRegiunile), cu golurile pe o intrare transparenta; cu palete diferite,
-# paleta cererii e reuniunea lor (cel mult 256 de culori, altfel regiunile raman separate).
+# CROPPED REGIONS: some channels split the page into strips (ZDFinfo HD: DDS 1280x720, four 1280x28 regions one below
+# the other, and a row of letters is ~56 px), so the letters of a row are in two regions. Sent separately, the service
+# would read half-letters (measured on the receiver: 0 text pages from 62, words like "Rıınkar" or "TTTT"). Therefore,
+# regions that touch or overlap (vertically at most UNIRE_GOL_PX between them, horizontally at least one common pixel)
+# are glued into a single request (unesteRegiunile), with gaps on a transparent input; with different palettes, the
+# request palette is their union (at most 256 colors, otherwise the regions remain separate).
 #
-# MEMORIA: pagina e cunoscuta dupa amprenta (pozitia, marimea, paleta si pixelii fiecarei regiuni, plus modelul). O
-# pagina deja hotarata (text sau poza din cauza increderii / a lipsei de text; si o pagina aflata in lucru la doua
-# caderi ale serviciului) se rezolva pe loc, fara serviciu: DVB retrimite des aceeasi pagina. O pagina identica cu una
-# aflata inca la serviciu nu se trimite a doua oara, ci asteapta acelasi raspuns. Serviciul are si el memoria paginilor
-# si a randurilor: o pagina sau un rand deja citit primeste raspunsul pe loc, fara coada.
+# MEMORY: the page is identified by its fingerprint (position, size, palette and pixels of each region, plus the model).
+# A page already decided (text or image due to confidence / lack of text; and a page being processed at two service
+# crashes) is resolved on the spot, without the service: DVB often retransmits the same page. A page identical to one still
+# at the service is not sent a second time, but waits for the same response. The service also has its own memory of pages
+# and rows: a page or row already read receives the response on the spot, without a queue.
 #
-# TEXT MEREU: orice pagina cu litere citite iese text (si merge la traducere), chiar cu un cuvant citit gresit: un
-# cuvant gresit supara mai putin decat poza originala, care nici nu se traduce. Poza ramane numai pentru ce nu e text
-# (decizie): pagina fara nicio litera, sau cu cel mult LITERE_PUTINE litere citite nesigur (media lor sub
-# PRAG_INCREDERE: un desen citit "CD" 67, o fata citita "O" 60, note muzicale citite "Î J]"). Randurile fara nicio
-# litera (o nota muzicala, o liniuta singura) nu se arata, restul paginii da. Masurat pe 1715 pagini (reale si
-# facute), cu serviciul 0.2.1 (scrisul ingust intins, a doua citire a randului nesigur): toate ies text, cu 28 de
-# cuvinte gresite din ~12 700 (0,2 %); paginile fara text (desene, note) raman poza. Inainte, un SINGUR cuvant sub 70
-# tinea toata pagina poza: pe un post cu scris inalt si ingust (Food Network pe cablu) 31 % din pagini.
-# CELELALTE DRUMURI SPRE POZA, si ce se face ca pagina cu text sa nu ramana poza:
-#   - serviciul ocupat (MAX_IN_ZBOR pagini in lucru): pagina asteapta in coada clientului (MAX_COADA) si pleaca de cum
-#     se elibereaza un loc; numai una al carei termen a trecut ramane poza ("termen");
-#   - serviciul cazut cu pagina in lucru: pagina se trimite inca o data (serviciul porneste singur din nou), daca mai
-#     are timp; a doua cadere cu aceeasi pagina o tine poza (sa nu-l doboare iar, vezi MEMORIA);
-#   - raspunsul intarziat: pagina trimisa din timp are termenul pana la DURATA_UTILA_MS dupa afisare; fara traducere,
-#     nucleul arata poza dupa ASTEPTARE_TEXT_MS, iar textul venit mai tarziu ii ia locul cat pagina e pe ecran; cu
-#     traducerea pornita, coada nucleului asteapta textul (si traducerea) pana la termenul traducerii, cu ecranul gol;
-#     o traducere care nu vine lasa textul citit (netradus), nu poza;
-#   - limba fara model, serviciul lipsa sau in pauza dupa caderi, televizorul stins: OCR nu poate citi, poza.
+# TEXT ALWAYS: any page with read letters comes out as text (and goes to translation), even with a wrongly read word: a wrong
+# word is less annoying than the original image, which is not translated anyway. The image remains only for what is not text
+# (decision): a page without any letters, or with at most LITERE_PUTINE uncertainly read letters (their average
+# below PRAG_INCREDERE: a drawing read as "CD" 67, a face read as "O" 60, musical notes read as "Î J]"). Rows without any
+# letters (a musical note, a single dash) are not shown, the rest of the page is. Measured on 1715 pages (real and
+# generated), with the 0.2.1 service (narrow text stretched, second reading of the uncertain row): all come out as text, with
+# 28 wrong words out of ~12 700 (0,2 %); pages without text (drawings, notes) remain images. Before, a SINGLE word under 70 kept
+# the whole page as an image: on a channel with tall and narrow text (Food Network on cable) 31 % of pages. OTHER
+# PATHS TO IMAGE, and what is done so that a page with text does not remain an image:
+#   - service busy (MAX_IN_ZBOR pages in progress): page waits in the client queue (MAX_COADA) and leaves as soon as
+#     a spot opens; only one whose deadline has passed remains an image ("deadline");
+#   - service crashed with a page in progress: page is sent one more time (service restarts itself), if there is still time; a
+#     second crash with the same page keeps it as an image (so as not to crash it again, see MEMORY);
+#   - delayed response: page sent in time has a deadline until DURATA_UTILA_MS after display; without translation, the core shows
+#     the image after ASTEPTARE_TEXT_MS, and text arriving later replaces it while the page is on screen; with translation enabled,
+#     the core queue waits for the text (and translation) until the translation deadline, with a blank screen; a translation that
+#     does not arrive leaves the read text (untranslated), not the image;
+#   - language without model, service missing or paused after crashes, TV off: OCR cannot read, image.
 #
-# CADERILE: dupa CADERI_MAXIME caderi ale serviciului in CADERI_FEREASTRA_S secunde, OCR face o pauza (PAUZA_S, apoi
-# dublu la fiecare pauza noua, cel mult PAUZA_MAXIMA_S); dupa pauza incearca din nou singur. O pista aleasa din nou sau
-# contorul pus la zero opresc pauza pe loc; o pagina citita ca text sterge sirul pauzelor.
+# CRASHES: after CADERI_MAXIME service crashes in CADERI_FEREASTRA_S seconds, OCR takes a break (PAUZA_S, then double
+# for each new break, at most PAUZA_MAXIMA_S); after the break it tries again by itself. A track chosen again or the counter
+# reset to zero stop the break on the spot; a page read as text clears the break sequence.
 #
-# LIMBA: modelul se alege din limba pistei (codurile ISO 639-2 B si T, 639-1, si numele din EIT prin
-# HdsPisteLimbi.limbaCanonica). O limba fara model pe receptor = poza (si, o singura data, intrebarea daca se descarca
-# modelul: HdsOcrModele.propune). Un model descarcat intre timp se foloseste de la pagina urmatoare
-# (HdsOcrModele.generatie), fara repornirea serviciului.
-# PISTA FARA LIMBA ("und", "qaa", gol): limba se ghiceste dupa
-# canal (Components/HdsOcrLimbaGhicita.py: ghidul TV, limba sunetului, celelalte canale de pe transponder) si se
-# citeste cu modelul ei, intocmai ca o limba declarata (in imagine, descarcat, sau intrebarea de descarcare). Pe
-# televizor vine o data un mesaj scurt ca limba e ghicita (avertizeazaGhicirea), iar contorul (televizor si web) o
-# spune si el. Fara nicio sursa: poza (IMPLICIT_FARA_LIMBA = None), nu romana ca inainte: un model gresit scrie
-# diacriticele gresit si greseste ~5,6 % din litere (masurat pe pagini reale).
+# LANGUAGE: the model is chosen from the track language (ISO codes 639-2 B and T, 639-1, and the name from
+# EIT via HdsPisteLimbi.limbaCanonica). A language without a model on the receiver = image (and, once only, the question if the
+# model should be downloaded: HdsOcrModele.propose). A model downloaded in the meantime is used from the
+# next page (HdsOcrModele.generation), without restarting the
+# service. TRACK WITHOUT LANGUAGE ("und", "qaa", empty): the language
+# is guessed by channel (Components/HdsOcrLimbaGhicita.py: TV guide, audio language, other channels on the transponder)
+# and is read with its model, just like a declared language (in image, downloaded, or the download question). On the
+# TV, a short message appears once that the language is guessed (avertizeazaGhicirea), and the counter (TV and web) also
+# says it. Without any source: image (IMPLICIT_FARA_LIMBA = None), not Romanian as before: a wrong model writes
+# diacritics incorrectly and gets ~5,6 % of letters wrong (measured on real pages).
 #
-# API (pentru nucleu, ecrane si pagina web):
-#   o = instanta()
-#   o.activ()                         OCR ales in setari, serviciul si cel putin un model instalate, fara pauza
-#   o.pistaAleasa(pista)              tuplul din getSubtitleList() sau textul limbii; porneste serviciul si incarca
-#                                     modelul dinainte (o pagina mica de incalzire). Intoarce modelul sau None
-#   o.pistaOprita()                   subtitrarea DVB s-a oprit (serviciul iese singur dupa IDLE_EXIT_S)
-#   o.cerePagina(gen, regiuni, laRezultat, limba=None, intarziere_ms=-1)
-#                                     False = fara OCR, poza se arata acum. True = laRezultat(gen, linii, motiv) vine
-#                                     o singura data, poate chiar in timpul apelului (pagina din memorie): linii = lista
-#                                     de randuri (dict, coordonatele paginii) sau None (poza). regiuni: dict cu x, y,
-#                                     latime, inaltime, pixeli (bytes, cate un indice pe pixel), pas (optional, octeti
-#                                     pe rand), paleta (ARGB, A = opacitate) sau paleta_enigma (r, g, b, transparenta)
-#   o.stare()                         dict pentru pagina web / jurnal (cu contorul)
-#   o.opreste()                       inchide conexiunea si opreste serviciul (standby, iesire)
-#   pentruNucleu(widget)              functia de dat nucleului (eSubtitleWidget)
-#   esteOcrPornit(), cerutDeTraducere(), legaNucleul(), pistaAleasa(pista), pistaOprita(), urmaresteOprirea(), opreste()
-#   contor(), puneContorulLaZero(), textContorScurt(), textContorDetalii()
-#                                     contorul pentru „Aspectul subtitrărilor" si pagina web /subtitles
-#   textGhicire(s)                    fraza despre limba unei piste DVB fara limba (ghicita sau nu), si in
-#                                     textContorDetalii; stare() are fara_limba, limba_ghicita, sursa_ghicire
+# API (for core, screens and web page):
+#   o = instance()
+#   o.active() OCR chosen in settings, service and at least one model installed, no break
+#   o.pistaAleasa(track) tuple from getSubtitleList() or language text; starts the service and loads the
+#                                     model beforehand (a small warm-up page). Returns model or None
+#   o.pistaOprita() DVB subtitle stopped (service exits by itself after IDLE_EXIT_S)
+#   o.cerePagina(gen, regions, laRezultat, language=None,
+#                                     intarziere_ms=-1) False = no OCR, image shown now. True = laRezultat(gen,
+#                                     lines, reason) comes once, maybe even during the call (page from memory):
+#                                     lines = list of rows (dict, page coordinates) or None (image). regions:
+#                                     dict with x, y, width, height, pixels (bytes, one index per pixel), stride
+#                                     (optional, bytes per row), palette (ARGB, A = opacity) or paleta_enigma
+#   (r, g, b, transparency) o.status() dict for web page / log (with counter)
+#   o.stop() closes connection and stops the service (standby, exit) pentruNucleu(widget)
+#   function to give to the core (eSubtitleWidget) esteOcrPornit(),
+#   cerutDeTraducere(), legaNucleul(), pistaAleasa(track), pistaOprita(), urmaresteOprirea(), stop()
+#   counter(), puneContorulLaZero(), textContorScurt(), textContorDetalii()
+#                                     counter for "Subtitle appearance" and web page /subtitles
+#   textGhicire(s) phrase about the language of a DVB track without language (guessed or not), and in
+#                                     textContorDetalii; status() has fara_limba, limba_ghicita, sursa_ghicire
 
 from __future__ import absolute_import
 
@@ -123,7 +123,7 @@ import subprocess
 import time
 from collections import OrderedDict, deque
 
-# ------------------------------------------------------------------ protocolul (hds_ocr_protocol.h, versiunea 1)
+# ------------------------------------------------------------------ protocol (hds_ocr_protocol.h, version 1)
 
 MAGIC = b"HOCR"
 VERSIUNE_PROTOCOL = 1
@@ -152,42 +152,42 @@ NUME_STARE = {ST_OK: "OK", ST_TIMEOUT: "TIMEOUT", ST_CANCELLED: "CANCELLED", ST_
 
 LF_CACHED, LF_TIMEOUT, LF_LOW_CONF, LF_INVERTED = 1, 2, 4, 8
 
-# ------------------------------------------------------------------ locuri si reglaje
+# ------------------------------------------------------------------ locations and adjustments
 
 BINAR = "/usr/bin/hds-ocr"
 SOCKET = "/tmp/hds-ocr.sock"
 TESSDATA = "/usr/share/hds-ocr/tessdata"
-IDLE_EXIT_S = 300          # serviciul iese singur dupa atatea secunde fara cereri (tine ~40-60 MB cu un model)
+IDLE_EXIT_S = 300          # service exits itself after this many seconds without requests (takes ~40-60 MB with one model)
 NICE = 19
-DURATA_UTILA_MS = 5000     # dupa afisare, cat timp textul mai poate inlocui poza (o subtitrare sta de obicei 1-6 s)
-TIMP_CERERE_MS = DURATA_UTILA_MS   # termenul unei pagini trimise la afisare
-TERMEN_MAXIM_MS = 10000    # limita protocolului (timeout_ms)
-MARJA_MS = 1000            # peste termen: daca raspunsul tot nu vine, pagina ramane poza
-TIMP_PORNIRE_MS = 3000     # cat se asteapta socketul dupa pornirea serviciului
+DURATA_UTILA_MS = 5000     # after display, how long text can still replace the image (a subtitle usually stays 1-6 s)
+TIMP_CERERE_MS = DURATA_UTILA_MS   # deadline of a page sent at display
+TERMEN_MAXIM_MS = 10000    # protocol limit (timeout_ms)
+MARJA_MS = 1000            # past deadline: if the response still does not arrive, the page remains an image
+TIMP_PORNIRE_MS = 3000     # how long the socket waits after service startup
 PAS_CONECTARE_MS = 50
-PRAG_INCREDERE = 70        # media cuvintelor cu litere ale unei pagini cu cel mult LITERE_PUTINE litere
-PRAG_SEMNE = 40            # semnele fara litere (liniuta de dialog, puncte): numai pentru serviciu (a doua citire)
-LITERE_PUTINE = 3          # pagina cu atatea litere sau mai putine si nesigure: un desen, poza (desenele dau "CD", "O")
-ALFA_TRANSPARENT = 48      # ca in hds-ocr.cpp: sub atata opacitate intrarea din paleta e fundal
+PRAG_INCREDERE = 70        # average of words with letters of a page with at most LITERE_PUTINE letters
+PRAG_SEMNE = 40            # signs without letters (dialog dash, dots): only for service (second reading)
+LITERE_PUTINE = 3          # page with this many letters or fewer and uncertain: a drawing, image (drawings yield "CD", "O")
+ALFA_TRANSPARENT = 48      # as in hds-ocr.cpp: below this opacity, the palette entry is background
 CADERI_MAXIME = 3
 CADERI_FEREASTRA_S = 120
 PAUZA_S = 30
 PAUZA_MAXIMA_S = 600
-MAX_IN_ZBOR = 4            # pagini trimise si nerezolvate (serviciul are coada de 8 cereri)
-MAX_COADA = 16             # pagini care asteapta in client un loc la serviciu (peste: cea mai veche ramane poza)
-MEMORIE_PAGINI = 64        # pagini hotarate tinute minte (amprenta -> text sau poza)
-ULTIMELE = 20              # paginile aratate in pagina web
-UNIRE_GOL_PX = 2           # regiuni una sub alta cu cel mult atatia pixeli intre ele se lipesc (vezi REGIUNILE TAIATE)
+MAX_IN_ZBOR = 4            # pages sent and unresolved (service has a queue of 8 requests)
+MAX_COADA = 16             # pages waiting in the client for a spot at the service (above: the oldest remains an image)
+MEMORIE_PAGINI = 64        # decided pages kept in memory (fingerprint -> text or image)
+ULTIMELE = 20              # pages shown on the web page
+UNIRE_GOL_PX = 2           # regions one below the other with at most this many pixels between them are joined (see CROPPED REGIONS)
 
-# felurile revenirii la poza (contorul); textul lor e in _TEXT_MOTIV
+# types of return to image (counter); their text is in _TEXT_MOTIV
 M_TERMEN, M_INCREDERE, M_MODEL, M_SERVICIU, M_OCUPAT, M_FARA_TEXT, M_ALTELE = (
 	"termen", "incredere", "model", "serviciu", "ocupat", "fara_text", "altele")
 FELURI_MOTIV = (M_TERMEN, M_INCREDERE, M_MODEL, M_SERVICIU, M_OCUPAT, M_FARA_TEXT, M_ALTELE)
-# se tin minte numai hotararile care nu depind de clipa (o pagina nesigura ramane nesigura; un termen nu). Lipsa
-# modelului nu: un pachet de model instalat intre timp o schimba.
+# only decisions that do not depend on the moment are kept (an uncertain page remains uncertain; a deadline does not). Lack of
+# model does not: a model package installed in the meantime changes it.
 _MOTIVE_STABILE = frozenset((M_INCREDERE, M_FARA_TEXT))
-# o pagina in lucru la doua caderi ale serviciului se tine minte ca poza (sa nu-l doboare din nou cand DVB o
-# retrimite); o singura cadere poate fi iesirea obisnuita (--idle-exit) sau o oprire, deci nu ajunge
+# a page in progress during two service crashes is remembered as an image (so as not to crash it again when DVB
+# retransmits it); a single crash can be the normal exit (--idle-exit) or a stop, so it is not enough
 CADERI_ACEEASI_PAGINA = 2
 MAX_PAGINI_CAZUTE = 16
 
@@ -197,7 +197,7 @@ def _jurnal(text):
 
 
 def N_(text):
-	"""marcaj pentru xgettext (--keyword=N_), fara efect; textul se traduce la folosire cu _()"""
+	"""marker for xgettext (--keyword=N_), no effect; text is translated upon use with _()"""
 	return text
 
 
@@ -213,12 +213,12 @@ class EroareProtocol(ValueError):
 
 
 def argbDinEnigma(r, g, b, transparenta):
-	"""culoare gRGB din enigma2 (a = TRANSPARENTA) -> ARGB cu A = OPACITATE (argb_from_enigma2 din protocol)"""
+	"""gRGB color from enigma2 (a = TRANSPARENCY) -> ARGB with A = OPACITY (argb_from_enigma2 from protocol)"""
 	return ((255 - (int(transparenta) & 255)) << 24) | ((int(r) & 255) << 16) | ((int(g) & 255) << 8) | (int(b) & 255)
 
 
 def culoareEnigma(argb):
-	"""ARGB (A = opacitate) -> (r, g, b, transparenta) pentru gRGB"""
+	"""ARGB (A = opacity) -> (r, g, b, transparency) for gRGB"""
 	return ((argb >> 16) & 255, (argb >> 8) & 255, argb & 255, 255 - ((argb >> 24) & 255))
 
 
@@ -236,7 +236,7 @@ def _cod_limba(limba):
 
 
 def codeazaCerere(request_id, generatie, latime, inaltime, paleta, pixeli, limba="", flags=0, timeout_ms=0, x=0, y=0):
-	"""o cerere RECOGNIZE intreaga (antet + corp); ValueError daca nu respecta limitele protocolului"""
+	"""a full RECOGNIZE request (header + body); ValueError if it does not respect protocol limits"""
 	n = len(paleta)
 	if not 1 <= n <= 256:
 		raise ValueError("paleta trebuie sa aiba 1..256 intrari (are %d)" % n)
@@ -256,7 +256,7 @@ def codeazaCerere(request_id, generatie, latime, inaltime, paleta, pixeli, limba
 
 
 def decodeazaRezultat(corp):
-	"""corpul unui RESULT -> dict (ca decode_result din protocol); EroareProtocol daca e stricat"""
+	"""body of a RESULT -> dict (like decode_result from protocol); EroareProtocol if broken"""
 	if len(corp) < RESULT_FIX:
 		raise EroareProtocol("rezultat prea scurt")
 	rid, gen, stare, nl, timp, model, loviri, _r = struct.unpack_from("<IIHHI8sHH", corp, 0)
@@ -293,7 +293,7 @@ def decodeazaRezultat(corp):
 
 
 class Cititor(object):
-	"""aduna octetii primiti si scoate mesajele intregi (tip, corp); EroareProtocol la un antet stricat"""
+	"""adds received bytes and extracts whole messages (type, body); EroareProtocol on a broken header"""
 
 	def __init__(self):
 		self.buf = b""
@@ -314,9 +314,9 @@ class Cititor(object):
 		return mesaje
 
 
-# ------------------------------------------------------------------ limba pistei -> modelul
+# ------------------------------------------------------------------ track language -> model
 
-# ca LANG_MAP din hds-ocr.cpp; numele de limbi (EIT) trec intai prin HdsPisteLimbi.limbaCanonica
+# like LANG_MAP from hds-ocr.cpp; language names (EIT) pass first through HdsPisteLimbi.limbaCanonica
 LIMBA_MODEL = {
 	"rum": "ron", "ron": "ron", "mol": "ron", "ro": "ron",
 	"eng": "eng", "en": "eng",
@@ -371,19 +371,19 @@ LIMBA_MODEL = {
 	"ja": "jpn", "ko": "kor", "hi": "hin", "vi": "vie", "th": "tha",
 }
 LIMBA_MODEL.update({'afr': 'afr', 'amh': 'amh', 'ara': 'ara', 'asm': 'asm', 'aze': 'aze', 'zzaa': 'aze_cyrl', 'bel': 'bel', 'ben': 'ben', 'bod': 'bod', 'bos': 'bos', 'bre': 'bre', 'bul': 'bul', 'cat': 'cat', 'ceb': 'ceb', 'ces': 'ces', 'zzab': 'chi_sim', 'zzac': 'chi_sim_vert', 'zzad': 'chi_tra', 'zzae': 'chi_tra_vert', 'chr': 'chr', 'cos': 'cos', 'cym': 'cym', 'dan': 'dan', 'deu': 'deu', 'zzaf': 'deu_latf', 'div': 'div', 'dzo': 'dzo', 'ell': 'ell', 'eng': 'eng', 'enm': 'enm', 'epo': 'epo', 'equ': 'equ', 'est': 'est', 'eus': 'eus', 'fao': 'fao', 'fas': 'fas', 'fil': 'fil', 'fin': 'fin', 'fra': 'fra', 'frk': 'frk', 'frm': 'frm', 'fry': 'fry', 'gla': 'gla', 'gle': 'gle', 'glg': 'glg', 'grc': 'grc', 'guj': 'guj', 'hat': 'hat', 'heb': 'heb', 'hin': 'hin', 'hrv': 'hrv', 'hun': 'hun', 'hye': 'hye', 'iku': 'iku', 'ind': 'ind', 'isl': 'isl', 'ita': 'ita', 'zzag': 'ita_old', 'jav': 'jav', 'jpn': 'jpn', 'zzah': 'jpn_vert', 'kan': 'kan', 'kat': 'kat', 'zzai': 'kat_old', 'kaz': 'kaz', 'khm': 'khm', 'kir': 'kir', 'kmr': 'kmr', 'kor': 'kor', 'zzaj': 'kor_vert', 'lao': 'lao', 'lat': 'lat', 'lav': 'lav', 'lit': 'lit', 'ltz': 'ltz', 'mal': 'mal', 'mar': 'mar', 'mkd': 'mkd', 'mlt': 'mlt', 'mon': 'mon', 'mri': 'mri', 'msa': 'msa', 'mya': 'mya', 'nep': 'nep', 'nld': 'nld', 'nor': 'nor', 'oci': 'oci', 'ori': 'ori', 'osd': 'osd', 'pan': 'pan', 'pol': 'pol', 'por': 'por', 'pus': 'pus', 'que': 'que', 'ron': 'ron', 'rus': 'rus', 'san': 'san', 'sin': 'sin', 'slk': 'slk', 'slv': 'slv', 'snd': 'snd', 'spa': 'spa', 'zzak': 'spa_old', 'sqi': 'sqi', 'srp': 'srp', 'srpl': 'srp_latn', 'sun': 'sun', 'swa': 'swa', 'swe': 'swe', 'syr': 'syr', 'tam': 'tam', 'tat': 'tat', 'tel': 'tel', 'tgk': 'tgk', 'tha': 'tha', 'tir': 'tir', 'ton': 'ton', 'tur': 'tur', 'uig': 'uig', 'ukr': 'ukr', 'urd': 'urd', 'uzb': 'uzb', 'zzal': 'uzb_cyrl', 'vie': 'vie', 'yid': 'yid', 'yor': 'yor'})
-# o limba cu mai multe modele: primul care e pe receptor; pentru propunerea de descarcare, primul din lista. Sarba de
-# pe canalele regionale (filme, seriale) e de obicei cu litere latine, iar cea a televiziunii publice cu chirilice.
+# a language with multiple models: the first one on the receiver; for the download proposal, the first in the list. Serbian
+# on regional channels (movies, series) is usually with Latin letters, while that of public television with Cyrillic.
 VARIANTE = {"srp": ("srp_latn", "srp")}
-# codul trimis serviciului cand numele modelului nu incape in cele 4 litere ale protocolului (LANG_MAP din hds-ocr.cpp)
+# code sent to the service when the model name does not fit in the 4 letters of the protocol (LANG_MAP from hds-ocr.cpp)
 COD_PROTOCOL = {'srp_latn': 'srpl', 'aze_cyrl': 'zzaa', 'chi_sim': 'zzab', 'chi_sim_vert': 'zzac', 'chi_tra': 'zzad', 'chi_tra_vert': 'zzae', 'deu_latf': 'zzaf', 'ita_old': 'zzag', 'jpn_vert': 'zzah', 'kat_old': 'zzai', 'kor_vert': 'zzaj', 'spa_old': 'zzak', 'uzb_cyrl': 'zzal'}
 FARA_LIMBA = frozenset(("", "und", "unk", "mis", "mul", "zxx", "xxx", "---", "nar", "orig", "original", "ov", "vo"))
-# modelul pentru o pista fara limba cand limba nu se poate ghici dupa canal: niciunul (poza). Inainte era
-# romana; acum limba ghicita (OcrSubtitrari.limba_ghicita) se da ca `implicit` functiilor de mai jos.
+# model for a track without a language when the language cannot be guessed from the channel: none (image). Before it was
+# Romanian; now the guessed language (OcrSubtitrari.limba_ghicita) is given as `implicit` to the functions below.
 IMPLICIT_FARA_LIMBA = None
 
 
 def esteFaraLimba(limba):
-	"""Pista nu are limba declarata: gol, "und", "mul", "qaa".."qtz" (codurile locale) si celelalte din FARA_LIMBA"""
+	"""Track has no declared language: empty, "und", "mul", "qaa".."qtz" (local codes) and the others from FARA_LIMBA"""
 	if isinstance(limba, bytes):
 		limba = limba.decode("utf-8", "replace")
 	t = (limba or u"").strip().lower()
@@ -392,8 +392,8 @@ def esteFaraLimba(limba):
 	return not t or t in FARA_LIMBA or (len(t) == 3 and t[0] == "q" and "a" <= t[1] <= "t")
 
 
-# pistele versiunii originale: subtitrarea e de obicei in limba originala a filmului, nu in a dublajului, deci limba
-# sunetului sau a celorlalte canale ar da limba gresita; se crede numai ghidul TV care spune limba subtitrarii
+# original version tracks: subtitle is usually in the original language of the movie, not the dubbed one, so the audio language
+# or other channels would give the wrong language; only the TV guide is trusted which states the subtitle language
 VERSIUNE_ORIGINALA = frozenset(("orig", "original", "ov", "vo", "qaa"))
 
 
@@ -407,7 +407,7 @@ def esteVersiuneOriginala(limba):
 
 
 def modeleDisponibile(dosar=TESSDATA):
-	"""modelele din dosar (numele fisierelor .traineddata fara extensie)"""
+	"""models in the folder (.traineddata file names without extension)"""
 	try:
 		return frozenset(f[:-len(".traineddata")] for f in os.listdir(dosar)
 			if f.endswith(".traineddata") and not f.startswith("."))
@@ -416,7 +416,7 @@ def modeleDisponibile(dosar=TESSDATA):
 
 
 def codProtocol(model):
-	"""codul de 4 litere trimis serviciului pentru model (numele modelului, sau COD_PROTOCOL)"""
+	"""4-letter code sent to the service for the model (model name, or COD_PROTOCOL)"""
 	return COD_PROTOCOL.get(model, model or "")
 
 
@@ -429,12 +429,12 @@ def _canonic(limba):
 
 
 def _modeleLimbii(limba, implicit=IMPLICIT_FARA_LIMBA):
-	"""textul limbii pistei -> modelele potrivite, in ordinea preferintei (de obicei unul); () = limba necunoscuta"""
+	"""track language text -> suitable models, in order of preference (usually one); () = unknown language"""
 	if isinstance(limba, bytes):
 		limba = limba.decode("utf-8", "replace")
 	t = (limba or u"").strip().lower()
 	for sep in ("/", ",", ";", "+", "&", "|"):
-		t = t.split(sep)[0].strip()             # „deu/eng" (dual) -> prima
+		t = t.split(sep)[0].strip()             # "deu/eng" (dual) -> first
 	cod = None
 	if t in LIMBA_MODEL:
 		cod = LIMBA_MODEL[t]
@@ -450,8 +450,8 @@ def _modeleLimbii(limba, implicit=IMPLICIT_FARA_LIMBA):
 
 
 def modelPentruLimba(limba, disponibile, implicit=IMPLICIT_FARA_LIMBA):
-	"""textul limbii pistei -> modelul tessdata de folosit, sau None (fara OCR: poza).
-	O limba cunoscuta fara model pe receptor -> None (nu se incearca alt model: textul ar iesi fara sens)."""
+	"""track language text -> tessdata model to use, or None (no OCR: image). A known language
+	without a model on the receiver -> None (no other model is tried: the text would come out nonsensical)."""
 	for m in _modeleLimbii(limba, implicit):
 		if m in disponibile:
 			return m
@@ -459,21 +459,21 @@ def modelPentruLimba(limba, disponibile, implicit=IMPLICIT_FARA_LIMBA):
 
 
 def modelNecesar(limba, implicit=IMPLICIT_FARA_LIMBA):
-	"""modelul care ar trebui descarcat pentru limba pistei (primul din VARIANTE), sau None daca limba nu se stie"""
+	"""model that should be downloaded for the track language (first in VARIANTE), or None if the language is unknown"""
 	m = _modeleLimbii(limba, implicit)
 	return m[0] if m else None
 
 
-# Pistele playerului de filme (lib/service/servicemp3.cpp, getSubtitleList): (2, index, tip, 0, limba[, ...]), tipul dupa
-# subtype_t din lib/service/servicemp3.h. Cele desenate ca poza (stVOB = 5: DVD VobSub; stPGS = 6: Blu-ray PGS; din film
-# sau dintr-un fisier .idx/.sup de langa el; stDVB = 13: pista DVB a unui canal de internet) ajung la widget ca pagini DVB
-# (paginaDvb), deci se citesc la fel, cu limba pistei; cele text sunt deja text.
+# Movie player tracks (lib/service/servicemp3.cpp, getSubtitleList): (2, index, type, 0, language[, ...]), type based on
+# subtype_t from lib/service/servicemp3.h. Those rendered as images (stVOB = 5: DVD VobSub; stPGS = 6: Blu-ray PGS; from movie
+# or an adjacent .idx/.sup file; stDVB = 13: DVB track of an internet channel) reach the widget as DVB pages (paginaDvb), so
+# they are read the same way, with the track language; text ones are already text.
 FEL_FILM = 2
 TIPURI_POZA_FILM = (5, 6, 13)
 
 
 def estePozaFilm(pista):
-	"""tuplul unei piste de film desenate ca poza (VobSub, PGS), care se poate citi ca text"""
+	"""tuple of a movie track rendered as an image (VobSub, PGS), which can be read as text"""
 	if not isinstance(pista, (list, tuple)) or len(pista) < 3:
 		return False
 	try:
@@ -483,9 +483,9 @@ def estePozaFilm(pista):
 
 
 def limbaDinPista(pista):
-	"""tuplul din getSubtitleList() (fel, pid, pagina, magazin, limba[, ...]) sau textul limbii -> (fel, limba);
-	fel 0 = DVB, 1 = teletext, 2 = pista sau fisierul unui film (estePozaFilm: poza), None = necunoscut (s-a dat
-	numai limba)"""
+	"""tuple from getSubtitleList() (type, pid, page, store, language[, ...]) or language text -> (type, language);
+	type 0 = DVB, 1 = teletext, 2 = track or movie file (estePozaFilm: picture), None = unknown (only language
+	given)"""
 	if isinstance(pista, (list, tuple)):
 		fel = None
 		try:
@@ -496,15 +496,15 @@ def limbaDinPista(pista):
 	return None, pista
 
 
-# ------------------------------------------------------------------ decizia: text sau poza
+# ------------------------------------------------------------------ decision: text or picture
 
 def _areLitere(text):
 	return any(c.isalnum() for c in text)
 
 
 def randuriPagina(rezultate):
-	"""rezultatele regiunilor unei pagini -> randurile de aratat, de sus in jos: fara cele goale si fara cele fara nicio
-	litera sau cifra (o nota muzicala, o liniuta singura)"""
+	"""page region results -> rows to show, top to bottom: excluding empty ones and those without any letters
+	or numbers (a musical note, a single dash)"""
 	linii = []
 	for r in rezultate:
 		linii.extend(l for l in r["linii"] if _areLitere(l["text"]))
@@ -513,8 +513,8 @@ def randuriPagina(rezultate):
 
 
 def _increderiLitere(linie):
-	"""increderile cuvintelor cu litere ale randului; un rand fara cuvinte (serviciul cerut fara ele) da increderea lui,
-	sub 50 cand serviciul l-a insemnat nesigur (LF_LOW_CONF)"""
+	"""confidence of words with letters in the row; a row without words (requested service without them) yields its own confidence,
+	below 50 when the service marked it uncertain (LF_LOW_CONF)"""
 	if not linie["cuvinte"]:
 		c = linie.get("incredere", 0)
 		return [min(c, 49) if linie["steaguri"] & LF_LOW_CONF else c]
@@ -522,11 +522,11 @@ def _increderiLitere(linie):
 
 
 def decizie(rezultate, model, prag=PRAG_INCREDERE, prag_semne=PRAG_SEMNE):
-	"""(foloseste_textul, fel, motiv). Felul e unul din FELURI_MOTIV (gol cand textul e bun), motivul e pentru jurnal.
-	TEXT MEREU (vezi antetul): orice pagina cu litere citite e text, oricat de nesigure ar fi unele cuvinte; poza ramane
-	numai pagina fara nicio litera (M_FARA_TEXT) si pagina cu cel mult LITERE_PUTINE litere a caror incredere medie e sub
-	`prag` (M_INCREDERE: un desen citit "CD", note muzicale citite "Î J]"). Randurile fara litere nu se arata.
-	`prag_semne` ramane in semnatura pentru cei care o dau (nu mai hotaraste nimic aici)."""
+	"""(foloseste_textul, type, reason). Type is one of FELURI_MOTIV (empty when text is good), reason is for log. TEXT
+	ALWAYS (see header): any page with read letters is text, no matter how uncertain some words are; picture remains only the
+	page without any letters (M_FARA_TEXT) and the page with at most LITERE_PUTINE letters whose average confidence is below
+	`prag` (M_INCREDERE: a drawing read "CD", musical notes read "Î J]"). Rows without letters are not shown.
+	`prag_semne` remains in the signature for those who give it (it decides nothing here anymore)."""
 	if not rezultate:
 		return False, M_TERMEN, "fara raspuns"
 	for r in rezultate:
@@ -551,15 +551,15 @@ def decizie(rezultate, model, prag=PRAG_INCREDERE, prag_semne=PRAG_SEMNE):
 
 
 def decideTextSauPoza(rezultate, model, prag=PRAG_INCREDERE):
-	"""(foloseste_textul, motiv). Motivul e gol cand textul e bun."""
+	"""(foloseste_textul, reason). Reason is empty when text is good."""
 	ok, _fel, motiv = decizie(rezultate, model, prag)
 	return ok, motiv
 
 
-# ------------------------------------------------------------------ contorul
+# ------------------------------------------------------------------ counter
 
 class Contor(object):
-	"""cate pagini s-au citit ca text si cate au ramas poza (si de ce), timpii; numai in memorie"""
+	"""how many pages were read as text and how many remained images (and why), timings; memory only"""
 
 	def __init__(self, ceas=time.time):
 		self.acum = ceas
@@ -571,15 +571,15 @@ class Contor(object):
 		self.poza = 0
 		self.din_memorie = 0
 		self.motive = dict((f, 0) for f in FELURI_MOTIV)
-		self.timp_ms = 0.0           # suma timpilor paginilor recunoscute de serviciu (cerere -> raspuns)
+		self.timp_ms = 0.0           # sum of page times recognized by the service (request -> response)
 		self.timp_n = 0
 		self.timp_max_ms = 0.0
-		self.serviciu_ms = 0.0       # suma timpilor raportati de serviciu (elapsed_us)
+		self.serviciu_ms = 0.0       # sum of times reported by the service (elapsed_us)
 		self.serviciu_n = 0
-		self.avans_ms = 0.0          # cu cat timp inainte de afisare au venit paginile trimise din timp
+		self.avans_ms = 0.0          # how long before display the pre-sent pages arrived
 		self.avans_n = 0
-		self.la_timp = 0             # text gata cel tarziu la afisare
-		self.dupa_afisare = 0        # text gata dupa afisare
+		self.la_timp = 0             # text ready at the latest by display
+		self.dupa_afisare = 0        # text ready after display
 		self.caractere = 0
 		self.ultimul_motiv = ""
 		self.ultimele = deque(maxlen=ULTIMELE)
@@ -587,7 +587,7 @@ class Contor(object):
 
 	def pagina(self, rezultat, fel=u"", motiv=u"", ms=None, serviciu_ms=None, din_memorie=False, avans_ms=None,
 			dupa_afisare_ms=None, linii=None, incredere_min=None):
-		"""o pagina hotarata. rezultat: "text" sau "poza"."""
+		"""a decided page. result: "text" or "image"."""
 		self.pagini += 1
 		if rezultat == "text":
 			self.text += 1
@@ -643,13 +643,13 @@ def _incredereMinima(rezultate):
 	return min(v) if v else None
 
 
-# ------------------------------------------------------------------ bucla (enigma2 sau select, pentru probe)
+# ------------------------------------------------------------------ loop (enigma2 or select, for tests)
 
 POLLIN, POLLOUT = 1, 4
 
 
 class BuclaEnigma(object):
-	"""eSocketNotifier + eTimer; fara eSocketNotifier in Python, un ceas de 20 ms citeste/scrie socketul neblocant"""
+	"""eSocketNotifier + eTimer; without eSocketNotifier in Python, a 20 ms clock reads/writes the non-blocking socket"""
 
 	def ceas(self, functie):
 		from enigma import eTimer
@@ -668,7 +668,7 @@ class BuclaEnigma(object):
 
 
 class _NotificatorCeas(object):
-	"""inlocuitorul lui eSocketNotifier: la fiecare 20 ms se cheama functia cu evenimentele cerute"""
+	"""replacement for eSocketNotifier: every 20 ms the function is called with the requested events"""
 
 	def __init__(self, bucla, fd, functie, evenimente):
 		self.fd, self.functie, self.cerute = fd, functie, evenimente
@@ -685,7 +685,7 @@ class _NotificatorCeas(object):
 		self.t.stop()
 
 
-# ------------------------------------------------------------------ serviciul
+# ------------------------------------------------------------------ service
 
 def _vorbirePornita():
 	import sys
@@ -718,15 +718,25 @@ class InstantaneuDisc(object):
 		return self.valoare
 
 
+def cineAsculta(sock):
+	"""pid of the process that listens at the other end of a local socket (SO_PEERCRED), None when not known"""
+	try:
+		pid = struct.unpack("3i", sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[0]
+	except (OSError, AttributeError, struct.error):
+		return None
+	return pid if pid > 0 and pid != os.getpid() else None
+
+
 class Serviciu(object):
-	"""pornirea (Popen, fara sa astepte) si oprirea procesului hds-ocr"""
+	"""starting (Popen, non-blocking) and stopping the hds-ocr process"""
 
 	def __init__(self, binar=BINAR, cale_socket=SOCKET, tessdata=TESSDATA, idle_exit_s=IDLE_EXIT_S, extra=None):
 		self.binar, self.cale_socket, self.tessdata = binar, cale_socket, tessdata
 		self.idle_exit_s = idle_exit_s
 		self.extra = list(extra or [])
-		self.dosare_extra = []           # dosarele modelelor descarcate (--tessdata-extra), puse de OcrSubtitrari
+		self.dosare_extra = []           # downloaded model folders (--tessdata-extra), placed by OcrSubtitrari
 		self.proces = None
+		self.raspunde = None             # pid of the service that answers on our socket (cineAsculta), maybe not ours
 		self.porniri = 0
 
 	def instalat(self):
@@ -738,7 +748,7 @@ class Serviciu(object):
 		return os.access(self.binar, os.X_OK)
 
 	def porneste(self):
-		"""True daca procesul a fost lansat (sau merge deja al nostru)"""
+		"""True if the process was launched (or our own is already running)"""
 		if self.proces is not None and self.proces.poll() is None:
 			return True
 		if not self.instalat():
@@ -760,7 +770,7 @@ class Serviciu(object):
 		return True
 
 	def culege(self):
-		"""procesul nostru s-a terminat? (il culege, fara sa astepte). Intoarce codul de iesire sau None."""
+		"""has our process finished? (reaps it, non-blocking). Returns exit code or None."""
 		if self.proces is None:
 			return None
 		cod = self.proces.poll()
@@ -771,29 +781,22 @@ class Serviciu(object):
 	def pid(self):
 		return self.proces.pid if self.proces is not None and self.proces.poll() is None else None
 
-	def _pideStraine(self):
-		"""un hds-ocr pornit de alta instanta enigma2 (inainte de o repornire) pe acelasi socket"""
-		pide = []
+	def _alNostru(self, pid):
+		"""the pid still belongs to an hds-ocr (the name only: the command line may wait for a process stuck in its storage)"""
 		try:
-			intrari = os.listdir("/proc")
-		except OSError:
-			return pide
-		for p in intrari:
-			if not p.isdigit():
-				continue
-			try:
-				with open("/proc/%s/cmdline" % p, "rb") as f:
-					args = f.read().split(b"\0")
-			except (IOError, OSError):
-				continue
-			if args and os.path.basename(args[0]) == os.path.basename(self.binar).encode() and \
-					self.cale_socket.encode() in args:
-				pide.append(int(p))
-		return pide
+			with open("/proc/%d/comm" % pid, "rb") as f:
+				return f.read().strip() == os.path.basename(self.binar).encode()[:15]
+		except (IOError, OSError):
+			return False
 
 	def opreste(self):
-		"""SIGTERM (serviciul iese curat si sterge socketul); nu asteapta"""
-		pide = set(self._pideStraine())
+		"""SIGTERM (service exits cleanly and deletes the socket); does not wait. Also to a service left by the interface before
+		a restart, when it was the one we talked to. This runs at every zap, on the main loop: it used to read the command
+		line of every process of the receiver to find such a one, 2.2 s while the stick was busy (LOT2212C, CAN2212A)."""
+		pide = set()
+		if self.raspunde is not None and self._alNostru(self.raspunde):
+			pide.add(self.raspunde)
+		self.raspunde = None
 		if self.proces is not None and self.proces.poll() is None:
 			pide.add(self.proces.pid)
 		for p in pide:
@@ -804,7 +807,7 @@ class Serviciu(object):
 		return sorted(pide)
 
 
-# ------------------------------------------------------------------ clientul
+# ------------------------------------------------------------------ client
 
 class _Pagina(object):
 	def __init__(self, generatie, model, laRezultat, ids):
@@ -819,8 +822,8 @@ class _Pagina(object):
 
 
 class ClientOcr(object):
-	"""conexiunea cu serviciul: neblocanta, cu reconectare, pornirea serviciului la cerere si pauza dupa caderi.
-	laRezultat al unei pagini primeste (generatie, linii sau None, motiv, fel, rezultate)."""
+	"""connection with service: non-blocking, with reconnect, service start on demand and pause after crashes.
+	laRezultat of a page receives (generation, lines or None, reason, type, results)."""
 
 	def __init__(self, bucla, serviciu, cale_socket=SOCKET, ceas=time.time):
 		self.bucla = bucla
@@ -832,14 +835,14 @@ class ClientOcr(object):
 		self.cititor = Cititor()
 		self.iesire = b""
 		self.conectat = False
-		self.in_asteptare = []       # cadre de trimis dupa conectare
+		self.in_asteptare = []       # frames to send after connection
 		self.pagini = {}             # request_id -> _Pagina
 		self.urmatorul_id = 1
 		self.pong = None
 		self.caderi = []
 		self.caderi_total = 0
-		self.pauza_pana = 0.0        # pana cand OCR sta (dupa CADERI_MAXIME caderi)
-		self.pauze = 0               # pauzele la rand (fiecare de doua ori mai lunga)
+		self.pauza_pana = 0.0        # until OCR stops (after CADERI_MAXIME crashes)
+		self.pauze = 0               # consecutive pauses (each twice as long)
 		self.t_conectare = self.bucla.ceas(self._incearcaConectarea)
 		self.t_limita = self.bucla.ceas(self._verificaLimite)
 		self.t_culege = self.bucla.ceas(self._culege)
@@ -848,7 +851,7 @@ class ClientOcr(object):
 	# ---- pauza
 	@property
 	def oprit(self):
-		"""True cat timp dureaza pauza de dupa caderi (se termina singura)"""
+		"""True while the pause after crashes lasts (ends by itself)"""
 		return self.acum() < self.pauza_pana
 
 	def pauzaRamasa(self):
@@ -860,9 +863,9 @@ class ClientOcr(object):
 		if si_sirul:
 			self.pauze = 0
 
-	# ---- conectarea
+	# ---- connecting
 	def conecteaza(self):
-		"""incepe conectarea (si pornirea serviciului daca trebuie); nu asteapta"""
+		"""starts connection (and service startup if needed); does not wait"""
 		if self.conectat or self.oprit:
 			return
 		if self.inceput_conectare is None:
@@ -886,6 +889,7 @@ class ClientOcr(object):
 			return False
 		self.sock = s
 		self.conectat = True
+		self.serviciu.raspunde = cineAsculta(s)
 		self.inceput_conectare = None
 		self.t_conectare.stop()
 		self.cititor = Cititor()
@@ -909,14 +913,14 @@ class ClientOcr(object):
 			self._esec("serviciul nu raspunde pe %s" % self.cale_socket)
 
 	def _culege(self):
-		"""culege procesul pornit de noi cand iese (fara zombi); caderea se numara la conexiune, nu aici"""
+		"""reaps the process started by us when it exits (no zombies); crash is counted at connection, not here"""
 		cod = self.serviciu.culege()
 		if cod is not None or self.serviciu.proces is None:
 			if cod is not None:
 				_jurnal("serviciul a iesit cu codul %s" % cod)
 			self.t_culege.stop()
 
-	# ---- scrierea si citirea
+	# ---- writing and reading
 	def _trimite(self, cadru):
 		self.iesire += cadru
 		self._scrie()
@@ -977,16 +981,16 @@ class ClientOcr(object):
 			return
 		pagina = self.pagini.pop(r["request_id"], None)
 		if pagina is None or pagina.gata:
-			return                          # incalzire, sau o pagina deja rezolvata (termen)
+			return                          # warm-up, or a page already resolved (deadline)
 		pagina.asteptate.discard(r["request_id"])
 		pagina.rezultate.append(r)
 		if r["stare"] != ST_OK or not pagina.asteptate:
 			self._rezolva(pagina)
 
-	# ---- paginile
+	# ---- pages
 	def cere(self, generatie, cereri, model, laRezultat, termen_ms=None):
-		"""cereri: lista de dict pentru codeazaCerere (fara request_id); trimise ca o pagina. termen_ms = cat mai
-		foloseste raspunsul (timeout_ms-ul cererilor); clientul mai asteapta MARJA_MS peste el."""
+		"""requests: list of dict for codeazaCerere (without request_id); sent as a page. termen_ms = how long the
+		response is still used (timeout_ms of requests); client waits another MARJA_MS over it."""
 		ids = []
 		cadre = []
 		if termen_ms is None:
@@ -1012,7 +1016,7 @@ class ClientOcr(object):
 		return pagina
 
 	def incalzeste(self, model):
-		"""o regiune mica (o bara de 2x12) ca serviciul sa incarce modelul inainte de prima subtitrare"""
+		"""a small region (a 2x12 bar) for the service to load the model before the first subtitle"""
 		if self.oprit:
 			return
 		px = bytearray(8 * 16)
@@ -1045,7 +1049,7 @@ class ClientOcr(object):
 			linii = None
 			fel = fel or M_ALTELE
 		if linii is not None:
-			self.pauze = 0                   # serviciul merge: pauza urmatoare incepe iar de la PAUZA_S
+			self.pauze = 0                   # service running: next pause starts again from PAUZA_S
 		try:
 			pagina.laRezultat(pagina.generatie, linii, motiv, fel, pagina.rezultate)
 		except Exception as e:
@@ -1060,7 +1064,7 @@ class ClientOcr(object):
 			self.t_limita.stop()
 
 	def _esec(self, motiv):
-		"""conectarea nu a reusit: toate paginile pe poza"""
+		"""connection failed: all pages as images"""
 		_jurnal(motiv)
 		self.in_asteptare = []
 		vechi = list(set(self.pagini.values()))
@@ -1094,8 +1098,8 @@ class ClientOcr(object):
 		self.sock = None
 		self.conectat = False
 		self.iesire = b""
-		# fara pagini in lucru, un EOF e iesirea obisnuita a serviciului (--idle-exit): nu e o cadere. Paginile se scot
-		# din lista inainte de rezolvare (functia lor poate trimite din nou), iar caderea se numara inainte (pauza)
+		# no pages in progress, an EOF is the usual service exit (--idle-exit): not a crash. Pages are removed from
+		# the list before resolution (their function may send again), and the crash is counted before (pause)
 		in_lucru = [p for p in set(self.pagini.values()) if not p.gata]
 		self.pagini = {}
 		if motiv != "oprit" and (in_lucru or not motiv.startswith("serviciul a inchis")):
@@ -1120,7 +1124,7 @@ class ClientOcr(object):
 # ------------------------------------------------------------------ fatada
 
 def _setareOcr():
-	"""„Mărirea subtitrărilor DVB" = OCR? (config.subtitles.hds_marire_dvb)"""
+	""""DVB subtitle enlargement" = OCR? (config.subtitles.hds_marire_dvb)"""
 	try:
 		from Components.HdsSubtitrariAspect import initConfig
 		return initConfig().hds_marire_dvb.value == "ocr"
@@ -1129,7 +1133,7 @@ def _setareOcr():
 
 
 def _tvStins():
-	"""Components/HdsStandbyTv.tvStins (televizorul stins, dupa driverul HDMI); fara modul, False"""
+	"""Components/HdsStandbyTv.tvStins (TV off, via HDMI driver); without module, False"""
 	try:
 		from Components import HdsStandbyTv
 		return bool(HdsStandbyTv.tvStins())
@@ -1137,19 +1141,25 @@ def _tvStins():
 		return False
 
 
-# aceeasi fraza ca in Components/HdsTraducereSubtitrari.py (TEXT_TV_STINS): cu televizorul stins nimic nu se citeste si
-# nimic nu se traduce; se arata numai in contor (ecranul Aspectul subtitrarilor si pagina web), niciodata ca fereastra
+# same phrase as in Components/HdsTraducereSubtitrari.py (TEXT_TV_STINS): with TV off nothing is read and
+# nothing is translated; shown only in counter (Subtitle appearance screen and web page), never as a window
 TEXT_TV_STINS = N_("Televizorul e stins sau în standby: subtitrările nu se citesc și nu se traduc până se aprinde.")
 
 
+def _dublaj():
+	import sys
+	d = sys.modules.get("Components.HdsDublaj")
+	return d if d and d.activ() else None
+
+
 def ocrDeFolos():
-	"""Pagina DVB citita acum ar folosi cuiva? Nu cand televizorul e stins (HdsStandbyTv.tvStins) si nici cand OCR-ul
-	e cerut numai de traducere (fara "Mărirea subtitrărilor DVB" = OCR), iar traducerea nu traduce pista de acum (e deja
-	in limba tinta: HdsTraducereSubtitrari.traduceDvbAcum). Atunci pagina ramane poza si serviciul hds-ocr nu lucreaza
-	(iese singur dupa IDLE_EXIT_S fara cereri)."""
+	"""Would the currently read DVB page be useful to anyone? Not when the TV is off (HdsStandbyTv.tvStins) and not when OCR is requested
+	only by translation (without "DVB subtitle enlargement" = OCR), and the translation does not translate the current track (it is already in
+	the target language: HdsTraducereSubtitrari.traduceDvbAcum). Then the page remains an image and the hds-ocr service does not work (exits
+	by itself after IDLE_EXIT_S without requests)."""
 	if _tvStins():
 		return False
-	if _setareOcr():
+	if _setareOcr() or _dublaj():
 		return True
 	return bool(_traducere("traduceDvbAcum"))
 
@@ -1163,7 +1173,7 @@ def _tabelVizibil(paleta):
 
 
 def _amprenta(model, cereri):
-	"""amprenta paginii: modelul si, pentru fiecare regiune, pozitia, marimea, paleta si pixelii"""
+	"""page fingerprint: the model and, for each region, position, size, palette, and pixels"""
 	h = hashlib.blake2b(digest_size=16)
 	h.update((model or "").encode("ascii", "replace"))
 	for c in cereri:
@@ -1174,16 +1184,16 @@ def _amprenta(model, cereri):
 
 
 def _seAting(a, b, gol=UNIRE_GOL_PX):
-	"""doua dreptunghiuri (cereri) care se suprapun sau se ating pe verticala (cel mult `gol` px intre ele) si au macar
-	o coloana comuna"""
+	"""two rectangles (requests) that overlap or touch vertically (at most `gol` px between them) and have at least one
+	common column"""
 	return (a["x"] < b["x"] + b["latime"] and b["x"] < a["x"] + a["latime"] and
 		a["y"] <= b["y"] + b["inaltime"] + gol and b["y"] <= a["y"] + a["inaltime"] + gol)
 
 
 def _lipeste(grup):
-	"""cererile unui grup -> o singura cerere pe dreptunghiul lor, sau None cand nu se poate (prea mare pentru protocol,
-	ori culorile tuturor, plus o intrare transparenta pentru goluri, nu incap in 256). Cu aceeasi paleta peste tot
-	(ZDF) pixelii se copiaza ca atare; altfel paleta e reuniunea culorilor, iar indicii fiecarei regiuni se traduc."""
+	"""requests of a group -> a single request for their bounding box, or None when not possible (too large for protocol,
+	or colors of all, plus a transparent entry for gaps, don't fit in 256). With the same palette everywhere (ZDF)
+	pixels are copied as is; otherwise the palette is the union of colors, and indices of each region are translated."""
 	x0 = min(c["x"] for c in grup)
 	y0 = min(c["y"] for c in grup)
 	x1 = max(c["x"] + c["latime"] for c in grup)
@@ -1207,8 +1217,8 @@ def _lipeste(grup):
 	acoperit = sum(c["latime"] * c["inaltime"] for c in grup)
 	gol = 0
 	if not la_fel or acoperit < w * h or any(_seAting(a, b, gol=-1) for i, a in enumerate(grup) for b in grup[i + 1:]):
-		# goluri intre regiuni (sau suprapuneri, cand suma ariilor nu spune nimic), ori indici din afara paletei unei
-		# regiuni: fundalul = o intrare transparenta
+		# gaps between regions (or overlaps, when the sum of areas says nothing), or indices outside a region's
+		# palette: background = a transparent entry
 		gol = next((i for i, c in enumerate(paleta) if ((c >> 24) & 255) < ALFA_TRANSPARENT), None)
 		if gol is None:
 			if len(paleta) >= 256:
@@ -1220,7 +1230,7 @@ def _lipeste(grup):
 		cw = c["latime"]
 		date = c["pixeli"]
 		if not la_fel:
-			# indicele regiunii -> indicele in paleta reunita; un indice din afara paletei ei ramane fundal (transparent)
+			# region index -> index in the combined palette; an index outside its palette remains background (transparent)
 			tabel = bytearray([gol]) * 256
 			for i, culoare in enumerate(c["paleta"][:256]):
 				tabel[i] = loc[culoare]
@@ -1234,13 +1244,13 @@ def _lipeste(grup):
 
 
 def unesteRegiunile(cereri, gol=UNIRE_GOL_PX):
-	"""Cererile unei pagini (cate una pe regiune, ca din OcrSubtitrari._cerere) -> cererile de trimis: regiunile care se
-	ating sau se suprapun (un rand de litere taiat in fasii) lipite intr-una singura, de sus in jos; celelalte raman cum
-	sunt (si cele care nu se pot lipi, vezi _lipeste). Ordinea pixelilor la suprapunere: regiunea de mai jos in lista
-	paginii deasupra."""
+	"""Requests of a page (one per region, as from OcrSubtitrari._request) -> requests to send: regions that
+	touch or overlap (a row of letters cut into strips) glued into one, from top to bottom; others remain as
+	they are (and those that cannot be glued, see _glue). Pixel order on overlap: region lower in page
+	list is on top."""
 	if len(cereri) < 2:
 		return list(cereri)
-	grupe = []      # liste de indici in cereri
+	grupe = []      # lists of indices in requests
 	for k, c in enumerate(cereri):
 		legate = [g for g in grupe if any(_seAting(c, cereri[j], gol) for j in g)]
 		nou = [k]
@@ -1264,32 +1274,32 @@ def unesteRegiunile(cereri, gol=UNIRE_GOL_PX):
 
 
 def _deTinutMinte(linii, fel):
-	"""hotararile care nu depind de clipa: textul bun, increderea mica, pagina fara litere"""
+	"""decisions that do not depend on the moment: good text, low confidence, page without letters"""
 	return linii is not None or fel in _MOTIVE_STABILE
 
 
 def _cadereCuPagina(fel, motiv):
-	"""conexiunea s-a inchis cu pagina in lucru (poate chiar din cauza ei)"""
+	"""connection closed with page in progress (possibly because of it)"""
 	return fel == M_SERVICIU and (motiv.startswith("serviciul a inchis") or motiv.startswith("citire:"))
 
 
 class _Asteptare(object):
-	"""o pagina trimisa la serviciu (sau care asteapta un loc in coada clientului) si paginile identice venite intre
-	timp (fiecare cu generatia si functia ei)"""
+	"""a page sent to the service (or waiting for a spot in the client queue) and identical pages arrived in the meantime
+	(each with its generation and function)"""
 
 	def __init__(self, cheie, trimisa):
 		self.cheie = cheie
 		self.trimisa = trimisa
-		self.cei = []          # (generatie, laRezultat, clipa afisarii in secunde, avansul in ms sau None)
-		self.cereri = []       # cererile paginii (pentru trimiterea din coada si pentru a doua trimitere dupa o cadere)
+		self.cei = []          # (generation, laRezultat, display time in seconds, advance in ms or None)
+		self.cereri = []       # page requests (for sending from queue and for second sending after a crash)
 		self.model = None
 		self.generatie = 0
-		self.limita = 0.0      # pana cand mai foloseste raspunsul (clipa, secunde)
+		self.limita = 0.0      # until the response is still useful (time, seconds)
 		self.retrimisa = False
 
 
 def _depozitReceptor():
-	"""Components.HdsOcrModele.depozit() (modelele descarcate), sau None daca modulul lipseste"""
+	"""Components.HdsOcrModele.repository() (downloaded models), or None if module is missing"""
 	try:
 		from Components import HdsOcrModele
 		return HdsOcrModele.depozit()
@@ -1299,7 +1309,7 @@ def _depozitReceptor():
 
 
 def _ghicitor():
-	"""Components/HdsOcrLimbaGhicita (ghicirea limbii unei piste fara limba), sau None daca lipseste"""
+	"""Components/HdsOcrLimbaGhicita (guessing language of a track without language), or None if missing"""
 	try:
 		from Components import HdsOcrLimbaGhicita as G
 		return G
@@ -1313,7 +1323,7 @@ def _ghicitor():
 
 
 def _dateCanal():
-	"""datele canalului de acum pentru ghicire (HdsOcrLimbaGhicita.dateCanalDeAcum); {} fara modul sau fara canal"""
+	"""current channel data for guessing (HdsOcrLimbaGhicita.dateCanalDeAcum); {} without module or without channel"""
 	G = _ghicitor()
 	if G is None:
 		return {}
@@ -1330,13 +1340,13 @@ class OcrSubtitrari(object):
 		self.bucla = bucla or BuclaEnigma()
 		self.serviciu = serviciu or Serviciu(cale_socket=cale_socket, tessdata=tessdata)
 		self.tessdata = tessdata
-		# OCR ales la „Mărirea subtitrărilor DVB” sau cerut de traducerea subtitrarilor (esteOcrPornit)
+		# OCR chosen at "Increase DVB subtitles" or requested by subtitle translation (esteOcrPornit)
 		self.setare = setare or esteOcrPornit
-		# o pagina citita acum ar folosi cuiva (ocrDeFolos); probele care dau `setare` nu au aceasta verificare
+		# a page read now would be useful to someone (ocrDeFolos); tests that give `setare` do not have this check
 		self.deFolos = de_folos if de_folos is not None else (ocrDeFolos if setare is None else None)
 		self.acum = ceas
 		self.client = ClientOcr(self.bucla, self.serviciu, cale_socket=cale_socket, ceas=ceas)
-		# modelele descarcate: depozitul receptorului numai pentru dosarul modelelor al imaginii (probele dau altul)
+		# downloaded models: receiver storage only for the image's model folder (probes give another)
 		self.depozit = depozit if depozit is not None else (_depozitReceptor() if tessdata == TESSDATA else None)
 		if self.depozit is not None and hasattr(self.serviciu, "dosare_extra"):
 			self.serviciu.dosare_extra = [d for d in self.depozit.dosareServiciu() if d != tessdata]
@@ -1344,26 +1354,26 @@ class OcrSubtitrari(object):
 		self.model = None
 		self.limba = u""
 		self.fel = None
-		# pista DVB fara limba: limba ghicita dupa canal (cod canonic), sursa ei (HdsOcrLimbaGhicita.SURSE) si canalul;
-		# fara_limba = pista de acum e DVB fara limba (ghicita sau nu)
+		# DVB track without language: language guessed by channel (canonical code), its source (HdsOcrLimbaGhicita.SOURCES) and channel;
+		# fara_limba = current track is DVB without language (guessed or not)
 		self.dateCanal = date_canal or _dateCanal
 		self.limba_ghicita = None
 		self.sursa_ghicire = None
 		self.ref_ghicire = u""
 		self.fara_limba = False
-		# pista de acum e o poza dintr-un film (estePozaFilm): se citeste cu limba ei, fara ghicirea dupa canal
+		# current track is a picture from a movie (estePozaFilm): read with its language, without guessing by channel
 		self.poza_film = False
 		self._modele = None
 		self.pastreaza_sedila = False
 		self.contor = Contor(ceas)
-		self.memorie = OrderedDict()     # amprenta -> (linii relative la nimic: coordonatele paginii, fel, motiv)
+		self.memorie = OrderedDict()     # fingerprint -> (lines relative to nothing: page coordinates, type, reason)
 		self.asteptari = {}              # amprenta -> _Asteptare
-		self.coada = deque()             # _Asteptare care asteapta un loc la serviciu (MAX_IN_ZBOR ocupate)
-		self.cazute = OrderedDict()      # amprenta -> de cate ori a fost in lucru la o cadere a serviciului
+		self.coada = deque()             # _Wait that awaits a spot at the service (MAX_IN_ZBOR occupied)
+		self.cazute = OrderedDict()      # fingerprint -> how many times it was in progress during a service crash
 
 	def modele(self):
-		"""modelele de pe receptor: dosarul imaginii si cele descarcate. Se citesc din nou cand depozitul spune ca s-a
-		schimbat ceva (o descarcare, o stergere); atunci si modelul pistei de acum se alege din nou."""
+		"""models on the receiver: image folder and downloaded ones. Read again when storage says something
+		changed (a download, a deletion); then the current track model is also chosen again."""
 		if _vorbirePornita():
 			if not hasattr(self, "_disc_modele"):
 				self._disc_modele = InstantaneuDisc()
@@ -1405,15 +1415,15 @@ class OcrSubtitrari(object):
 		fel, limba = limbaDinPista(pista)
 		self.limba = limba
 		self.fel = fel
-		self._modele = None                  # se recitesc (un pachet de model instalat intre timp)
-		self.client.gataPauza()              # o pista aleasa de om: se incearca din nou pe loc
+		self._modele = None                  # re-read (a model package installed in the meantime)
+		self.client.gataPauza()              # a track chosen by human: retried on the spot
 		self._uitaGhicirea()
 		self.poza_film = estePozaFilm(pista)
 		if fel not in (None, 0) and not self.poza_film:
-			self.model = None                # teletextul si textul filmelor sunt deja text
+			self.model = None                # teletext and movie text are already text
 			return None
 		if esteFaraLimba(limba) and not self.poza_film:
-			# un film nu are canal dupa care sa se ghiceasca limba: fara limba ramane poza
+			# a movie has no channel to guess the language from: without language it remains an image
 			self.fara_limba = True
 			self._ghiceste(limba)
 		self.model = modelPentruLimba(limba, self.modele(), implicit=self.limba_ghicita)
@@ -1428,8 +1438,8 @@ class OcrSubtitrari(object):
 		self.fara_limba = False
 
 	def _ghiceste(self, limba_pistei=u""):
-		"""limba pistei DVB fara limba, ghicita dupa canalul de acum (Components/HdsOcrLimbaGhicita.py); la versiunea
-		originala numai dupa ghidul TV al subtitrarii (VERSIUNE_ORIGINALA)"""
+		"""language of DVB track without language, guessed by current channel (Components/HdsOcrLimbaGhicita.py); in
+		original version only by subtitle TV guide (VERSIUNE_ORIGINALA)"""
 		G = _ghicitor()
 		if G is None:
 			return None
@@ -1456,7 +1466,7 @@ class OcrSubtitrari(object):
 		self.limba = u""
 		self._uitaGhicirea()
 
-	# ---- o pagina
+	# ---- a page
 	def _numara(self, rezultat, fel=u"", motiv=u"", **kw):
 		try:
 			self.contor.pagina(rezultat, fel, motiv, **kw)
@@ -1464,13 +1474,13 @@ class OcrSubtitrari(object):
 			_jurnal("contor: %s" % e)
 
 	def cerePagina(self, generatie, regiuni, laRezultat, limba=None, intarziere_ms=-1):
-		"""False = fara OCR pentru pagina asta (poza se arata acum); True = laRezultat vine o data (poate chiar in
-		timpul apelului, pentru o pagina din memorie). intarziere_ms >= 0: pagina e trimisa din timp si se afiseaza
-		peste atatea milisecunde; < 0: pagina se afiseaza acum."""
+		"""False = no OCR for this page (picture is shown now); True = laRezultat comes once (maybe even
+		during the call, for a page in memory). intarziere_ms >= 0: page is sent in time and displayed after
+		so many milliseconds; < 0: page is displayed now."""
 		if not bool(self.setare()) or not self.serviciu.instalat() or not self.modele():
 			return False
 		if self.deFolos is not None and not self.deFolos():
-			return False                     # textul nu ar folosi nimanui (ocrDeFolos): poza, serviciul nu lucreaza
+			return False                     # text would be useful to no one (ocrDeFolos): picture, service not working
 		if self.client.oprit:
 			self._numara("poza", M_SERVICIU, "pauza dupa caderi (%d s ramase)" % int(self.client.pauzaRamasa()))
 			return False
@@ -1493,11 +1503,11 @@ class OcrSubtitrari(object):
 			if c is not None:
 				cereri.append(c)
 		if not cereri:
-			# nimic vizibil: poza (transparenta) e tot ce trebuie; se numara, ca o pagina cu regiuni goale (de exemplu
-			# un obiect pe care parserul nu l-a putut desena) sa se vada in contor, nu „nicio pagină încă”
+			# nothing visible: image (transparent) is all that is needed; counted, so a page with empty regions
+			# (e.g., an object the parser couldn't draw) shows in the counter, not "no page yet"
 			self._numara("poza", M_FARA_TEXT, "nimic vizibil in regiuni")
 			return False
-		# un rand de litere taiat in fasii (regiuni lipite una de alta) se trimite intreg (vezi REGIUNILE TAIATE)
+		# a row of letters cut into strips (regions glued together) is sent as a whole (see CUT REGIONS)
 		cereri = unesteRegiunile(cereri)
 		acum = self.acum()
 		intarziere_ms = int(intarziere_ms) if intarziere_ms is not None else -1
@@ -1508,7 +1518,7 @@ class OcrSubtitrari(object):
 		except Exception as e:
 			_jurnal("amprenta: %s" % e)
 			cheie = None
-		# o pagina deja hotarata: raspunsul pe loc
+		# a page already decided: response on the spot
 		if cheie is not None and cheie in self.memorie:
 			linii, fel, motiv = self.memorie[cheie]
 			self.memorie.move_to_end(cheie)
@@ -1516,7 +1526,7 @@ class OcrSubtitrari(object):
 				dupa_afisare_ms=0, linii=linii)
 			self._cheama(laRezultat, generatie, linii, motiv)
 			return True
-		# identica cu una aflata la serviciu: acelasi raspuns
+		# identical to one at the service: same response
 		if cheie is not None and cheie in self.asteptari:
 			self.asteptari[cheie].cei.append((generatie, laRezultat, afisare, avans))
 			return True
@@ -1529,7 +1539,7 @@ class OcrSubtitrari(object):
 		a.cereri, a.model, a.generatie = cereri, model, generatie
 		a.limita = acum + termen_ms / 1000.0
 		if self.client.in_zbor() >= MAX_IN_ZBOR:
-			# serviciul nu tine pasul: pagina asteapta un loc in coada clientului (nu poza), pleaca la primul loc liber
+			# service cannot keep up: page waits for a spot in client queue (not image), leaves at first free spot
 			if cheie is not None:
 				self.asteptari[cheie] = a
 			self.coada.append(a)
@@ -1547,7 +1557,7 @@ class OcrSubtitrari(object):
 		return True
 
 	def _trimite(self, a):
-		"""cererile paginii la serviciu, cu termenul ramas (ValueError: cerere gresita)"""
+		"""page requests at service, with remaining deadline (ValueError: bad request)"""
 		ramas_ms = int(round((a.limita - self.acum()) * 1000))
 		termen_ms = max(1, min(TERMEN_MAXIM_MS, ramas_ms))
 		for c in a.cereri:
@@ -1556,7 +1566,7 @@ class OcrSubtitrari(object):
 			lambda gen, linii, motiv, fel, rezultate: self._gata(a, linii, motiv, fel, rezultate), termen_ms)
 
 	def _renunta(self, a, fel, motiv):
-		"""o pagina care nu mai ajunge la serviciu (coada plina, termen trecut in coada, cerere gresita): poza"""
+		"""a page that no longer reaches the service (queue full, deadline passed in queue, bad request): image"""
 		if a.cheie is not None and self.asteptari.get(a.cheie) is a:
 			del self.asteptari[a.cheie]
 		for generatie, laRezultat, afisare, avans in a.cei:
@@ -1564,7 +1574,7 @@ class OcrSubtitrari(object):
 			self._cheama(laRezultat, generatie, None, motiv)
 
 	def _pompa(self):
-		"""paginile din coada clientului pleaca la serviciu cat sunt locuri; cele al caror termen a trecut raman poza"""
+		"""pages in client queue leave for service as spots become available; those whose deadline passed remain images"""
 		while self.coada and self.client.in_zbor() < MAX_IN_ZBOR:
 			a = self.coada.popleft()
 			if self.acum() >= a.limita:
@@ -1584,7 +1594,7 @@ class OcrSubtitrari(object):
 			_jurnal("laRezultat: %s" % e)
 
 	def _gata(self, a, linii, motiv, fel, rezultate):
-		"""raspunsul serviciului pentru o pagina (si copiile ei venite intre timp)"""
+		"""service response for a page (and its copies arrived in the meantime)"""
 		try:
 			self._gataPagina(a, linii, motiv, fel, rezultate)
 		finally:
@@ -1601,8 +1611,8 @@ class OcrSubtitrari(object):
 			while len(self.cazute) > MAX_PAGINI_CAZUTE:
 				self.cazute.popitem(last=False)
 			tine = n >= CADERI_ACEEASI_PAGINA
-			# serviciul a cazut cu pagina in lucru: inca o trimitere (serviciul porneste singur din nou), daca mai e timp;
-			# a doua cadere cu aceeasi pagina o tine poza (n >= CADERI_ACEEASI_PAGINA)
+			# service crashed with page in progress: another send (service starts itself again), if there is still time; second
+			# crash with same page keeps it as picture (n >= CADERI_ACEEASI_PAGINA)
 			if not tine and not a.retrimisa and a.cereri and acum < a.limita and not self.client.oprit:
 				a.retrimisa = True
 				_jurnal("serviciul a cazut cu o pagina in lucru: o trimit inca o data")
@@ -1660,9 +1670,9 @@ class OcrSubtitrari(object):
 			"in_lucru": self.client.in_zbor(), "in_coada": len(self.coada), "memorie": len(self.memorie),
 			"serviciu": self.client.pong,
 			"contor": self.contor.dict(),
-			# televizorul stins: paginile raman poza fara sa se numere (ocrDeFolos), deci contorul sta
+			# TV off: pages remain picture without counting (ocrDeFolos), so counter stops
 			"tv_stins": _tvStins()}
-		# numele vechi (pagina web si jurnalul le citesc)
+		# old name (web page and log read them)
 		c = s["contor"]
 		s.update({"pagini": c["pagini"], "text": c["text"], "poza": c["poza"], "motiv": c["ultimul_motiv"]})
 		return s
@@ -1672,7 +1682,7 @@ class OcrSubtitrari(object):
 		self.client.gataPauza(si_sirul=True)
 
 	def ping(self):
-		"""cere starea serviciului (vine in stare()["serviciu"])"""
+		"""requests service status (comes in stare()["serviciu"])"""
 		if self.client.conectat:
 			self.client._trimite(codeazaPing())
 
@@ -1699,20 +1709,20 @@ def pozaVizibila(regiuni):
 
 
 def pentruNucleu(widget, ocr=None):
-	"""Functia pe care nucleul o cheama la fiecare pagina DVB, cand „Mărirea subtitrărilor DVB" = OCR (lib/gui/
-	esubtitle.h: setOcrHandler, setOcrText, showOcrBitmap). eSubtitleWidget e facut de serviciu (enableSubtitles), nu
-	de Python, deci `widget` e chiar clasa eSubtitleWidget, cu functii statice care gasesc pagina dupa generatie (un
-	numar unic pentru toate widgeturile, niciodata 0):
+	"""Function called by the kernel for every DVB page when "DVB subtitle zoom" = OCR (lib/gui/esubtitle.h:
+	setOcrHandler, setOcrText, showOcrBitmap). eSubtitleWidget is handled by the service (enableSubtitles), not Python,
+	so `widget` is actually class eSubtitleWidget, with static functions that find the page by generation (a unique
+	number for all widgets, never 0):
 	    eSubtitleWidget.setOcrHandler(pentruNucleu(eSubtitleWidget))
-	    laPagina(generatie, regiuni[, intarziere_ms]) -> True: raspunsul vine prin widget.setOcrText(generatie, linii)
-	                                         sau widget.showOcrBitmap(generatie), mai tarziu sau chiar in timpul
-	                                         apelului (pagina din memorie)
-	                                  False: fara OCR pentru pagina asta; nucleul arata poza (nu vine nimic)
-	    regiuni: lista de tupluri (x, y, latime, inaltime, pas, paleta, pixeli), paleta = lista de (r, g, b, transparenta)
-	             ca gRGB, pixeli = bytes (pas octeti pe rand)
-	    intarziere_ms: >= 0 cand pagina e data la sosire (prefetchPage), cat mai e pana la afisare; -1 la afisare
-	    linii:   lista de tupluri (text, x, y, latime, inaltime, baza, culoare ARGB a literelor), de sus in jos, in
-	             coordonatele paginii DVB (720x576 sau marimea din DDS)"""
+	    laPagina(generation, regions[, intarziere_ms]) -> True: response comes via widget.setOcrText(generation, lines)
+	                                         or widget.showOcrBitmap(generation), later or even during the call
+	                                         (page in memory) False: no OCR
+	                                  for this page; kernel shows the image (nothing returned) regions: list
+	    of tuples (x, y, width, height, stride, palette, pixels), palette = list of (r, g, b, transparency) as gRGB, pixels
+	             = bytes (stride bytes per row) intarziere_ms:
+	    >= 0 when the page is provided upon arrival (prefetchPage), time remaining until display; -1 at display
+	    lines: list of tuples (text, x, y, width, height, baseline, ARGB color of letters), from top to bottom, in
+	             DVB page coordinates (720x576 or the size from DDS)"""
 	o = ocr or instanta()
 
 	def laPagina(generatie, regiuni, intarziere_ms=-1):
@@ -1730,8 +1740,11 @@ def pentruNucleu(widget, ocr=None):
 				if linii is None:
 					widget.showOcrBitmap(gen)
 				else:
-					# traducerea (Components/HdsTraducereSubtitrari.py): cererea pleaca acum, de obicei inainte de afisare
+					# translation (Components/HdsTraducereSubtitrari.py): request leaves now, usually before display
 					_traducere("inainte", [l["text"] for l in linii])
+					dub = _dublaj()
+					if dub and not cerutDeTraducere():
+						dub.pagina([l["text"] for l in linii], 1)
 					widget.setOcrText(gen, [(l["text"], l["x"], l["y"], l["latime"], l["inaltime"], l["baza"], l["fill"])
 						for l in linii])
 			except Exception as e:
@@ -1755,7 +1768,7 @@ def instanta():
 	return _INSTANTA[0]
 
 
-# ------------------------------------------------------------------ contorul, pentru ecran si pagina web
+# ------------------------------------------------------------------ counter for the screen and web page
 
 _TEXT_MOTIV = {
 	M_TERMEN: N_("%d prea târziu"),
@@ -1774,7 +1787,7 @@ def _secunde(ms):
 
 
 def contor():
-	"""contorul de acum (dict), fara sa porneasca serviciul; None cand OCR nu a fost folosit de la pornire"""
+	"""current counter (dict), without starting the service; None when OCR has not been used since startup"""
 	o = _INSTANTA[0]
 	if o is None:
 		return None
@@ -1789,7 +1802,7 @@ def puneContorulLaZero():
 
 
 def textContorScurt(s=None):
-	"""valoarea randului „Recunoașterea textului": „12 ca text, 3 ca imagine" sau „nicio pagină încă" """
+	"""value of "Text recognition" row: "12 as text, 3 as image" or "no page yet" """
 	s = s or contor()
 	c = s.get("contor") if s else None
 	if not c or not c.get("pagini"):
@@ -1798,12 +1811,12 @@ def textContorScurt(s=None):
 
 
 def textContorDetalii(s=None, cuOk=True):
-	"""fraza de sub lista: cate pagini, de ce au ramas imagine, timpul mediu; pe televizor (cuOk) si ca OK pune
-	contorul la zero (in web e un buton). La o pista DVB fara limba, si fraza despre limba ghicita (textGhicire)."""
+	"""phrase below the list: how many pages, why they remained as images, average time; on the TV (cuOk) and how OK resets the
+	counter (in web it is a button). For a DVB track without a language, also the phrase about the guessed language (textGhicire)."""
 	s = s or contor()
 	c = s.get("contor") if s else None
 	ghicire = textGhicire(s) if s else u""
-	# televizorul stins (0.6.2): paginile nu se citesc si nu se numara; fraza spune de ce contorul sta
+	# TV off (0.6.2): pages are not read and not counted; phrase says why counter stays
 	tv = _t(TEXT_TV_STINS) if s and s.get("tv_stins") else u""
 	if not c or not c.get("pagini"):
 		text = _t("Aici se numără paginile subtitrărilor DVB citite ca text și cele rămase imagine, cu motivul. "
@@ -1828,10 +1841,10 @@ def textContorDetalii(s=None, cuOk=True):
 	return u" ".join(parti)
 
 
-# ------------------------------------------------------------------ limba ghicita: textele (televizor si web)
+# ------------------------------------------------------------------ guessed language: texts (TV and web)
 
-# o fraza pentru fiecare sursa a ghicirii (Components/HdsOcrLimbaGhicita.SURSE); %s = numele limbii. Aceleasi fraze in
-# mesajul scurt de pe televizor, in ajutorul randului "Recunoașterea textului" si in pagina web /subtitles.
+# a phrase for each source of the guess (Components/HdsOcrLimbaGhicita.SURSE); %s = language name. Same phrases in
+# the short message on the TV, in the help for the "Text recognition" row and on the /subtitles web page.
 _TEXT_GHICIRE = {
 	"ghid": N_("Postul nu a declarat limba subtitrării. Limba ghicită după ghidul TV: %s."),
 	"sunet": N_("Postul nu a declarat limba subtitrării. Limba ghicită după sunet: %s."),
@@ -1842,12 +1855,12 @@ _TEXT_GHICIRE["ghid_sunet"] = _TEXT_GHICIRE["ghid"]
 TEXT_NEGHICITA = N_("Postul nu a declarat limba subtitrării și nu se poate ghici după canal. Subtitrarea rămâne "
 	"imagine.")
 SECUNDE_AVERTISMENT = 6
-_AVERTIZATE = set()      # (canal, limba) pentru care mesajul a venit deja de la pornirea interfetei
+_AVERTIZATE = set()      # (channel, language) for which the message has already arrived since interface startup
 
 
 def numeLimba(cod):
-	"""codul canonic al limbii ghicite -> numele ei, tradus: numele modelului OCR al limbii (HdsOcrModele.numeModel; asa
-	"esl" si "spa" dau amandoua Spaniolă), altfel Components/HdsPisteLimbi.numeLimba, altfel codul"""
+	"""canonical code of the guessed language -> its name, translated: name of the language OCR model (HdsOcrModele.numeModel; thus
+	"esl" and "spa" both yield Spanish), otherwise Components/HdsPisteLimbi.numeLimba, otherwise the code"""
 	if not cod:
 		return u""
 	model = modelNecesar(u"", implicit=cod)
@@ -1866,8 +1879,8 @@ def numeLimba(cod):
 
 
 def textGhicire(s=None):
-	"""Fraza despre limba unei piste DVB fara limba: ghicita (si dupa ce) sau imposibil de ghicit; "" cand pista de acum
-	are limba sau nu e DVB. s = stare() (sau contor())."""
+	"""Phrase about language of DVB track without language: guessed (and by what) or impossible to guess; "" when current track
+	has language or is not DVB. s = status() (or counter())."""
 	s = s if s is not None else contor()
 	if not s or not s.get("fara_limba"):
 		return u""
@@ -1878,7 +1891,7 @@ def textGhicire(s=None):
 
 
 def _arata(text):
-	"""mesajul scurt peste imagine (ca la subtitrarile din fisiere si din internet), SECUNDE_AVERTISMENT secunde"""
+	"""short message over the image (like for subtitles from files and internet), SECUNDE_AVERTISMENT seconds"""
 	try:
 		from Tools import Notifications
 		from Screens.MessageBox import MessageBox
@@ -1890,8 +1903,8 @@ def _arata(text):
 
 
 def avertizeazaGhicirea(o):
-	"""Pe televizor, o singura data pe canal si limba de la pornirea interfetei: limba subtitrarii e ghicita (si dupa
-	ce), sau nu se poate ghici. Intoarce True daca mesajul a plecat."""
+	"""On TV, once per channel and language since interface startup: subtitle language is guessed (and by
+	what), or cannot be guessed. Returns True if message left."""
 	if not getattr(o, "fara_limba", False):
 		return False
 	limba = getattr(o, "limba_ghicita", None)
@@ -1906,11 +1919,11 @@ def avertizeazaGhicirea(o):
 
 
 def _dupaAlegere(o, model):
-	"""Dupa alegerea unei piste DVB cu OCR pornit (`model` = ce a intors o.pistaAleasa): limba fara model pe receptor =
-	intrebarea de descarcare (o data; la o limba ghicita intrebarea spune asta); pista fara limba citita cu modelul
-	limbii ghicite, sau ramasa poza fiindca limba nu se poate ghici = mesajul scurt. O limba ghicita fara model si fara
-	intrebare (intrebata deja, "Nu mai întreba") ramane poza fara mesaj, ca o limba declarata fara model. La o poza
-	dintr-un film (VobSub, PGS) numai intrebarea de descarcare, pentru limba declarata a pistei."""
+	"""After choosing a DVB track with OCR enabled (`model` = what o.pistaAleasa returned): language without a model on the receiver =
+	download prompt (once; for a guessed language the prompt states this); track without a language read with the guessed language
+	model, or remaining as an image because the language cannot be guessed = short message. A guessed language without a model and without
+	a prompt (already asked, "Don't ask again") remains an image without a message, like a declared language without a model. For
+	an image from a movie (VobSub, PGS) only the download prompt, for the declared language of the track."""
 	if getattr(o, "fel", None) != 0 and not getattr(o, "poza_film", False):
 		return
 	ghicita = getattr(o, "limba_ghicita", None)
@@ -1926,33 +1939,33 @@ def _dupaAlegere(o, model):
 		avertizeazaGhicirea(o)
 
 
-# ------------------------------------------------------------------ legaturile cu nucleul si cu ecranele
+# ------------------------------------------------------------------ links with the kernel and screens
 
-# cat nu se arata nimic cat se asteapta textul unei pagini afisate (eSubtitleWidget.setOcrWait); apoi poza, iar
-# textul, daca mai vine, ii ia locul. O pagina trimisa din timp si gata la afisare nu asteapta deloc. Subtitrarile in
-# direct (Das Erste) vin fara avans: masurat pe 251 de pagini, textul vine dupa afisare la 0,54-0,68 s la mediana, ~1 s
-# la 90 %, 1,56 s cel mult; cu 500 ms, mai mult de jumatate din pagini aratau intai poza, apoi treceau la text (cu
-# traducerea oprita). Cu 2000 ms (cat asteapta si coada traducerii) nicio pagina masurata nu mai arata poza; pagina
-# apare direct cu textul. O pagina refuzata (poza) nu asteapta: showOcrBitmap vine pe loc.
+# how long nothing is shown while waiting for text of a displayed page (eSubtitleWidget.setOcrWait); then image,
+# and text, if it still comes, takes its place. A page sent in advance and ready at display does not wait at all. Live
+# subtitles (Das Erste) come without advance: measured on 251 pages, text comes after display at 0.54-0.68 s at median, ~1
+# s at 90 %, 1.56 s at most; with 500 ms, more than half of pages showed image first, then switched to text (with
+# translation off). With 2000 ms (as long as translation queue waits) no measured page showed image anymore; page appears
+# directly with text. A refused page (image) does not wait: showOcrBitmap comes on the spot.
 ASTEPTARE_TEXT_MS = 2000
 
-_PISTA = [None]          # subtitrarea pornita acum (tuplul din getSubtitleList); None = niciuna
+_PISTA = [None]          # subtitle started now (tuple from getSubtitleList); None = none
 _URMARIT = {"setare": False, "oprire": False}
 
 
 def esteOcrPornit():
-	"""„Mărirea subtitrărilor DVB" = „Recunoașterea textului (OCR)" (config.subtitles.hds_marire_dvb == "ocr"), sau
-	traducerea subtitrarilor pornita si pentru subtitrarile DVB (Components/HdsTraducereSubtitrari.cereOcr)"""
-	return bool(_setareOcr()) or cerutDeTraducere()
+	""""Increase DVB subtitles" = "Text recognition (OCR)" (config.subtitles.hds_marire_dvb == "ocr"), or
+	subtitle translation enabled for DVB subtitles as well (Components/HdsTraducereSubtitrari.cereOcr)"""
+	return bool(_setareOcr() or _dublaj()) or cerutDeTraducere()
 
 
 def cerutDeTraducere():
-	"""OCR-ul e cerut de traducerea subtitrarilor (pornita si pentru subtitrarile DVB), oricare ar fi marirea DVB"""
+	"""OCR is required by subtitle translation (enabled for DVB subtitles too), regardless of the DVB increase setting"""
 	return bool(_traducere("cereOcr"))
 
 
 def _traducere(nume, *argumente):
-	"""Components/HdsTraducereSubtitrari.py (traducerea textului citit); fara modul, nimic"""
+	"""Components/HdsTraducereSubtitrari.py (translation of read text); without the module, nothing happens"""
 	try:
 		from Components import HdsTraducereSubtitrari
 		return getattr(HdsTraducereSubtitrari, nume)(*argumente)
@@ -1967,8 +1980,8 @@ def _clasaNucleu():
 
 
 def puneLegatura(widget=None):
-	"""Pune functia in nucleu (OCR ales, serviciul si modelele instalate) sau o scoate (altfel; serviciul se opreste).
-	Intoarce True daca OCR e legat. Nu arunca."""
+	"""Adds the function to the kernel (OCR selected, service and models installed) or removes it (otherwise; service stops).
+	Returns True if OCR is linked. Does not raise."""
 	try:
 		w = widget if widget is not None else _clasaNucleu()
 	except Exception as e:
@@ -1993,8 +2006,8 @@ def puneLegatura(widget=None):
 				_jurnal("pornit (modele: %s)" % " ".join(sorted(o.modele())))
 				_cereStareaModelelor(o)
 				if _PISTA[0] is not None:
-					# pista pornita inainte ca OCR sa fie ales: aceeasi alegere, aceeasi propunere si acelasi mesaj
-					# despre limba ghicita ca la pistaAleasa
+					# track started before OCR was selected: same choice, same proposal, and same message about
+					# the guessed language as in pistaAleasa
 					_dupaAlegere(o, o.pistaAleasa(_PISTA[0]))
 				return True
 			_jurnal("ales, dar %s: subtitrarile DVB raman poze" % ("fara modele in %s" % o.tessdata
@@ -2014,8 +2027,8 @@ def puneLegatura(widget=None):
 
 
 def _cereStareaModelelor(o):
-	"""starea stickurilor citita pe fir (Components/HdsOcrModele.py) cand OCR se leaga: un model copiat de mana pe un
-	stick intra in index inainte de prima pista, deci receptorul nu propune descarcarea unui model pe care il are"""
+	"""USB stick status read on the thread (Components/HdsOcrModele.py) when OCR links: a model manually copied to a stick
+	enters the index before the first track, so the receiver does not suggest downloading a model it already has"""
 	try:
 		dep = getattr(o, "depozit", None)
 		if dep is not None:
@@ -2025,9 +2038,9 @@ def _cereStareaModelelor(o):
 
 
 def _cereInstalarea():
-	"""Recunoasterea textului lipseste (imaginea mica, de la 0.7.4: hds-ocr sta in feed): receptorul o descarca si o
-	instaleaza singur, semnat, cu dependintele ei (Components/HdsLimbaRestaurare.cereOcr: o singura cerere pe pornire,
-	cu mesajul mic "Se instalează completările receptorului"). Dupa instalare, dupaInstalare() o leaga."""
+	"""Text recognition missing (small image, since 0.7.4: hds-ocr is in the feed): the receiver downloads and installs
+	it automatically, signed, with its dependencies (Components/HdsLimbaRestaurare.cereOcr: one request per boot, with
+	the small message "Installing receiver additions"). After installation, dupaInstalare() links it."""
 	try:
 		from Components import HdsLimbaRestaurare
 		HdsLimbaRestaurare.cereOcr()
@@ -2036,9 +2049,9 @@ def _cereInstalarea():
 
 
 def dupaInstalare():
-	"""Pe firul interfetei, dupa ce hds-ocr s-a instalat din feed: modelele se citesc din nou, alegerea OCR din
-	"Mărirea subtitrărilor DVB" apare (si valoarea "ocr" salvata intr-o copie revine), apoi legatura cu nucleul, fara
-	repornirea interfetei. Intoarce True daca OCR e legat."""
+	"""On the interface thread, after hds-ocr is installed from the feed: models are read again, the OCR choice in "Increase
+	DVB subtitles" appears (and the "ocr" value saved in a copy returns), then the link to the kernel is established without
+	restarting the interface. Returns True if OCR is linked."""
 	if _INSTANTA[0] is not None:
 		_INSTANTA[0]._modele = None
 	try:
@@ -2054,8 +2067,8 @@ def _laSchimbareSetare(element=None):
 
 
 def legaNucleul():
-	"""Din Screens/SubtitleDisplay.py, la pornire: functia pusa sau scoasa dupa setare, si din nou la fiecare schimbare
-	a setarii (notificarea se pune o singura data). Intoarce True daca OCR e legat."""
+	"""From Screens/SubtitleDisplay.py, at startup: function added or removed after setting, and again at every
+	setting change (notification is set only once). Returns True if OCR is linked."""
 	if not _URMARIT["setare"]:
 		try:
 			from Components.HdsSubtitrariAspect import initConfig
@@ -2067,9 +2080,9 @@ def legaNucleul():
 
 
 def pistaAleasa(pista):
-	"""Screens/InfoBarGenerics.py, dupa enableSubtitles: limba pistei (sau, la o pista DVB fara limba, limba ghicita
-	dupa canal) -> modelul, incarcat dinainte (serviciul pornit); apoi intrebarea de descarcare sau mesajul despre limba
-	ghicita (_dupaAlegere). Pista se tine minte si cand OCR nu e ales (pentru cand se alege). Intoarce modelul sau
+	"""Screens/InfoBarGenerics.py, after enableSubtitles: track language (or, for a DVB track without language, language
+	guessed by channel) -> model, preloaded (service started); then the download prompt or the message about the guessed language
+	(_dupaAlegere). The track is remembered even when OCR is not selected (for when it is chosen). Returns the model or
 	None."""
 	_PISTA[0] = pista
 	_traducere("pistaAleasa", pista)
@@ -2084,10 +2097,39 @@ def pistaAleasa(pista):
 	return None
 
 
+def alternativaDvb(pista, modele, tinta):
+	"""Suggest a different DVB source from the current service, without changing tracks."""
+	if not modele:
+		return None
+	try:
+		import NavigationInstance
+		from Components import HdsPisteLimbi as P
+		service = NavigationInstance.instance.getCurrentService()
+		piste = P.subtitrari(service, doar_tupluri=True)
+		# A cached selection may have no language field. Match the four DVB identifiers.
+		if not any(P.aceeasiSubtitrare(pista, p["tuplu"]) for p in piste):
+			return None
+		destinatie = P.limbaCanonica(tinta)
+		for p in piste:
+			t = p["tuplu"]
+			if t[0] != 0 or P.aceeasiSubtitrare(pista, t):
+				continue
+			limba = limbaDinPista(t)[1]
+			cod = P.limbaCanonica(limba)
+			if not cod or cod == destinatie:
+				continue
+			model = modelPentruLimba(limba, modele, implicit=None)
+			if model:
+				return numeLimba(cod), int(t[1]), model
+	except Exception as e:
+		_jurnal("alternativa DVB: %s" % e.__class__.__name__)
+	return None
+
+
 def poateCiti(limba):
-	"""Components/HdsPisteLimbi.py (alegerea automata cu traducerea pornita): o pista DVB in limba `limba` poate fi
-	citita ca text acum? OCR pornit (esteOcrPornit), serviciul instalat si modelul limbii pe receptor. O limba
-	necunoscuta sau fara model: False (fara modelul implicit pentru pistele fara limba). Nu porneste serviciul."""
+	"""Components/HdsPisteLimbi.py (automatic selection with translation enabled): can a DVB track in language `limba` be
+	read as text now? OCR enabled (esteOcrPornit), service installed and language model on the receiver. An unknown
+	language or one without a model: False (no default model for tracks without a language). Does not start the service."""
 	try:
 		if not limba or not esteOcrPornit():
 			return False
@@ -2101,8 +2143,8 @@ def poateCiti(limba):
 
 
 def _propune(model, ghicita=False):
-	"""limba pistei DVB nu are model pe receptor: intrebarea daca se descarca (o data; Components/HdsOcrModele.py);
-	ghicita = limba e ghicita dupa canal (intrebarea o spune)"""
+	"""DVB track language has no model on the receiver: prompt to download (once; Components/HdsOcrModele.py); guessed
+	= language is guessed by channel (the prompt states this)"""
 	if not model:
 		return False
 	try:
@@ -2120,7 +2162,7 @@ def _propune(model, ghicita=False):
 
 
 def pistaOprita():
-	"""Screens/InfoBarGenerics.py: subtitrarea s-a oprit (serviciul iese singur dupa IDLE_EXIT_S)."""
+	"""Screens/InfoBarGenerics.py: subtitle stopped (service exits itself after IDLE_EXIT_S)."""
 	_PISTA[0] = None
 	_traducere("pistaOprita")
 	try:
@@ -2131,7 +2173,7 @@ def pistaOprita():
 
 
 def opreste(*argumente):
-	"""Serviciul oprit (standby, iesirea din enigma2); OCR ramane ales si porneste din nou la prima pagina."""
+	"""Service stopped (standby, exiting enigma2); OCR remains selected and starts again on the first page."""
 	try:
 		if _INSTANTA[0] is not None:
 			return _INSTANTA[0].opreste()
@@ -2141,8 +2183,8 @@ def opreste(*argumente):
 
 
 def urmaresteOprirea():
-	"""Screens/InfoBarGenerics.py (InfoBarSubtitleSupport): la standby (config.misc.standbyCounter) si la iesirea din
-	enigma2 (atexit) serviciul se opreste. Se pune o singura data, oricate ecrane ar avea subtitrari."""
+	"""Screens/InfoBarGenerics.py (InfoBarSubtitleSupport): at standby (config.misc.standbyCounter) and at enigma2
+	exit (atexit) the service stops. Set only once, regardless of how many screens have subtitles."""
 	if _URMARIT["oprire"]:
 		return
 	_URMARIT["oprire"] = True

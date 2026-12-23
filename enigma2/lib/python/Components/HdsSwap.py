@@ -2,61 +2,69 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsSwap.py: fisierul de swap (memorie virtuala) pe un disc montat. O singura logica pentru ecranul de pe televizor
-# (Screens/SwapManager.py, Meniu > Setari > Inregistrari & Stocare > Swap File) si pentru pagina web /swap
+# HdsSwap.py: swap file (virtual memory) on a mounted disk. A single logic for the TV screen (Screens/SwapManager.py,
+# Menu > Settings > Recordings & Storage > Swap File) and for the web page /swap
 # (Plugins/Extensions/HdsWebControl/disc_web.py).
 #
-# - discuriMontate(): discurile montate din harddiskmanager.getMountedPartitions(), fara / si /boot, numai cele al caror
-#   punct de montare e un dosar; nimic detectat aici.
-# - swapuriActive(): /proc/swaps, cu spatiile din cai decodate (\040, unescapeMountPath), altfel un swap activ de pe un
-#   stick cu spatiu in eticheta ar parea inactiv.
-# - activeaza(punct): pe discul ales, fisierul CALE_SWAPFILE de MARIME_MB_IMPLICITA MB: fallocate, iar daca nu merge (de
-#   exemplu pe FAT) dd din /dev/zero; apoi drepturile 600, mkswap si swapon. opreste(punct): swapoff pe acel fisier.
-#   Comenzile merg cu Components.Console, ca liste de argumente (program, argv0, argumente), fara shell, una dupa alta,
-#   pe firul enigma2, fara sa-l opreasca. Cel mult o lucrare deodata (televizorul si pagina web impart aceeasi stare).
-# - stareLucru(): ce se lucreaza acum sau ce s-a terminat ultima data (pagina web o arata, ecranul isi reincarca lista).
+# - discuriMontate(): disks mounted from harddiskmanager.getMountedPartitions(), without / and /boot, only those whose
+#   mount point is a folder; nothing detected here.
+# - swapuriActive(): /proc/swaps, with spaces in paths decoded (\040, unescapeMountPath), otherwise an active swap from a stick
+#   with space in the label would appear inactive.
+# - activate(point): on the chosen disk, file CALE_SWAPFILE of MARIME_MB_IMPLICITA MB: fallocate, and if it fails (e.g.
+#   on FAT) dd from /dev/zero; then permissions 600, mkswap and swapon. stop(point): swapoff on that file. Commands
+#   run with Components.Console, as argument lists (program, argv0, arguments), without shell, one after another,
+#   on thread enigma2, without stopping it. At most one job at a time (TV and web page share the same state).
+# - stareLucru(): what is currently working or what finished last (web page shows it, screen reloads its list).
 #
-# 0.7.4 (Ozgur, Vu+ Solo SE pe stickul chkroot, 11.11.2026: celelalte imagini pornesc singure partitia swap de pe stick,
-# la noi ecranul nu vedea nici stickul, fiindca Components/Harddisk.py tine tot discul sistemului deoparte):
-# - porneste() (din mytest.py): la 20 s si la 90 s dupa pornire, pe un fir, daca nu e niciun swap pornit (zram nu
-#   conteaza), pornesteSingur() da swapon pe prima partitie TYPE="swap" (blkid) de pe un disc extern /dev/sd*, intai cea
-#   de pe discul imaginii; daca nu e niciuna, pe un swapfile.hds facut din ecran (pe discul imaginii sau pe o partitie
-#   montata a unui disc extern). Numai swapon: fara mkswap, fara stergeri, fara scrieri in fstab. Aceeasi regula pentru
-#   partitie si fisier, fara nicio setare: swap-ul gasit porneste singur la fiecare pornire a receptorului (o data,
-#   semnul din /tmp: nu si la o repornire a interfetei); oprit din ecran, ramane oprit pana la urmatoarea pornire
-#   (textPornire(), pe televizor si in web).
-# - discul de pe care merge imaginea (radacina pe USB, Components/HdsRadacinaUsb.descrieRadacina) apare in lista ca loc
-#   pentru swapfile.hds, cu nume propriu (harddiskmanager ii zice "Internal Flash"); memoria interna niciodata.
-# - o partitie swap pornita apare in lista (fel="partitie") si se poate opri: altfel formatarea discului ar cere oprirea
-#   ei (HdsDiscuri.folosire) dintr-un ecran care nu o vede.
-# - activeaza() verifica intai locul liber (fisierul si o rezerva de MARJA_MB).
+# 0.7.4 (Ozgur, Vu+ Solo SE on chkroot stick, 11.11.2026: other images start the swap partition from the stick by themselves,
+# for us the screen didn't even see the stick, because Components/Harddisk.py keeps the whole system disk aside):
+# - start() (from mytest.py): at 20 s and at 90 s after boot, on a thread, if no swap is running (zram
+#   doesn't count), pornesteSingur() runs swapon on the first partition TYPE="swap" (blkid) on an external disk
+#   /dev/sd*, first the one on the image disk; if none, on a swapfile.hds made from the screen (on the image
+#   disk or on a mounted partition of an external disk). Swapon only: no mkswap, no deletions, no fstab writes.
+#   Same rule for partition and file, without any setting: the found swap starts by itself at every receiver
+#   boot (once, sign in /tmp: not on interface reboot); stopped from screen, remains stopped until next
+#   boot (textPornire(), on TV and web).
+# - the disk from which the image runs (root on USB, Components/HdsRadacinaUsb.descrieRadacina) appears in the list as a
+#   location for swapfile.hds, with its own name (harddiskmanager calls it "Internal Flash"); internal memory never.
+# - a running swap partition appears in the list (type="partition") and can be stopped: otherwise disk formatting would require stopping
+#   it (HdsDiscuri.usage) from a screen that doesn't see it.
+# - activate() first checks free space (file and a MARJA_MB backup).
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau managerul de discuri si consola lor.
+# The file imports nothing from enigma2 at load: tests on PC give their disk manager and console.
 
 import os
-from Components.HdsResursePC import pePC
 import re
+import threading
 import time
-from _thread import allocate_lock
 
-_lacat_swap_intern = allocate_lock()
+_lacat_swap_intern = threading.Lock()
+_lacat_automat = threading.Lock()
 _MODELE_SWAP_INTERN = ("h7", "h17", "zgemmah7", "zgemmah17combo", "zgemmah17twin")
 
-CALE_SWAPFILE = "swapfile.hds"  # numele fisierului, facut in radacina discului ales
+CALE_SWAPFILE = "swapfile.hds"  # File name, created in root of chosen disk.
+_SWAP_EXISTENT = "swapfile"
 MARIME_MB_IMPLICITA = 512
-MARJA_MB = 64  # ce ramane liber pe disc dupa fisierul de swap
+MARJA_MB = 64  # Remaining free space on disk after swap file.
 CALE_SWAPS = "/proc/swaps"
 CALE_MOUNTS = "/proc/mounts"
 EXCLUSE = ("/", "/boot")
 FEL_FISIER = "fisier"
 FEL_PARTITIE = "partitie"
-# partitiile (sau discurile intregi) de pe un disc extern USB/SATA; memoria interna (mmcblk, mtd), zram si loop nu
+# Partitions (or whole disks) on external USB/SATA disk; internal memory (mmcblk, mtd), zram and loop excluded.
 _PARTITIE_RX = re.compile(r"/dev/sd[a-z]+[0-9]*\Z")
 _CAMP_BLKID_RX = re.compile(r'\b([A-Z0-9_]+)="([^"\n]*)"')
-# sisteme de fisiere pe care nu se cauta swapfile.hds la pornire (in memorie, prin retea, prin fuse)
+# Filesystems not scanned for swapfile.hds at boot (in memory, network, fuse).
 _FS_FARA_SWAP = ("tmpfs", "ramfs", "devtmpfs", "autofs", "nfs", "nfs4", "cifs", "smbfs", "smb3", "fuse", "fuseblk",
 	"squashfs", "overlay", "proc", "sysfs")
 INTARZIERI_PORNIRE_S = (20, 90)
+PRAG_DISPONIBIL_KB = 60 * 1024
+
+
+def pePC():
+	# The standalone boot entry point sets up the package path in __main__.
+	from Components.HdsResursePC import pePC as detecteaza
+	return detecteaza()
 
 
 LUCRU_IN_LUCRU = "in_lucru"
@@ -75,14 +83,14 @@ _revizie_inventar = 0
 
 
 def semnDiscuri(hm=None):
-	"""Lista managerului din memorie; nu verifica punctele de montare."""
+	"""Manager list from memory; does not verify mount points."""
 	manager = _hm(hm)
 	return (id(manager), tuple((id(p), p.mountpoint, getattr(p, "device", None))
 		for p in manager.partitions), _revizie_inventar)
 
 
 def cereInventar(hm=None, reface=False):
-	"""Citeste o data la deschidere, dupa hotplug sau dupa comanda, pe fir separat."""
+	"""Read once at opening, after hotplug or command, on separate thread."""
 	global _citire
 	semn = semnDiscuri(hm)
 	if _inventar["cauta"] or inLucru():
@@ -120,12 +128,12 @@ def _(text):
 
 
 def _decodeaza(cale):
-	"""\\040 si celelalte coduri octale din /proc/swaps si /proc/mounts (ca Components/Harddisk.unescapeMountPath)."""
+	"""\\040 and other octal codes from /proc/swaps and /proc/mounts (like Components/Harddisk.unescapeMountPath)."""
 	return _OCTAL.sub(lambda m: chr(int(m.group(1), 8)), cale)
 
 
 def swapuriActive(cale_swaps=None):
-	"""Fisierele si partitiile de swap active acum, din /proc/swaps (fara nicio comanda)."""
+	"""Swap files and partitions active now, from /proc/swaps (no command)."""
 	active = []
 	try:
 		with open(cale_swaps or CALE_SWAPS, encoding="utf-8", errors="surrogateescape") as f:
@@ -149,8 +157,8 @@ _radacina = {}
 
 
 def _radacinaUsb():
-	"""Unde merge imaginea (Components/HdsRadacinaUsb.descrieRadacina: {"fel": "usb", "disc": "sda", ...}, "nand" sau
-	"necunoscut"), citit o data: radacina nu se muta cat merge interfata. Numai /proc si /sys, fara comenzi."""
+	"""Where the image runs (Components/HdsRadacinaUsb.descrieRadacina: {"type": "usb", "disk": "sda", ...}, "nand"
+	or "unknown"), read once: root does not move while interface runs. Only /proc and /sys, no commands."""
 	if "rez" not in _radacina:
 		try:
 			from Components.HdsRadacinaUsb import descrieRadacina
@@ -166,7 +174,7 @@ def _dispozitiv(cale):
 
 
 def _liber(cale):
-	"""Octetii liberi pe discul lui `cale`, sau None cand nu se pot citi (atunci hotaraste comanda)."""
+	"""Free bytes on `cale`'s disk, or None when they cannot be read (then the command decides)."""
 	try:
 		import shutil
 		return shutil.disk_usage(cale).free
@@ -175,7 +183,7 @@ def _liber(cale):
 
 
 class _DiscImagine(object):
-	"""Randul discului de pe care merge imaginea (radacina pe USB), cu numele lui."""
+	"""Row of disk running image (root on USB), with its name."""
 
 	def __init__(self):
 		self.mountpoint = "/"
@@ -183,9 +191,9 @@ class _DiscImagine(object):
 
 
 def _radacinaInLista(parti):
-	"""Partitia imaginii e montata si in alt loc din lista (de pilda /media/hdd)? Atunci ramane numai acolo.
-	HDD0312A: nu cand pe / sta un swapfile.hds (facut mai demult pe discul imaginii, si pe ZGEMMA de pe stick, al carui stick
-	e acum montat si pe /media/hdd): randul "/" ramane, ca fisierul sa se poata opri si din ecran, si din pagina web."""
+	"""Is image partition mounted elsewhere (e.g., /media/hdd)? Then keep only there. HDD0312A:
+	not when swapfile.hds sits on / (created earlier on image disk, and on ZGEMMA on stick, whose stick is
+	now mounted on /media/hdd): "/" row remains, so file can be stopped from screen and web page."""
 	try:
 		radacina = _dispozitiv("/")
 	except OSError:
@@ -202,9 +210,9 @@ def _radacinaInLista(parti):
 
 
 def discuriMontate(hm=None, radacina=None):
-	"""Partitiile montate pe care se poate face swap: fara / si /boot, numai cu punctul de montare un dosar. Cand
-	imaginea merge de pe un stick sau un disc USB (chkroot), si discul ei, primul, ca "/" (radacina, fisierul ajunge
-	pe stick); memoria interna (NAND, eMMC) niciodata."""
+	"""Mounted partitions where swap can be created: no / and /boot, only with folder mount point.
+	When image runs from USB stick/disk (chkroot), its disk, first, as "/" (root, file goes to
+	stick); internal memory (NAND, eMMC) never."""
 	rezultat = []
 	for partitie in _hm(hm).getMountedPartitions():
 		if partitie.mountpoint and partitie.mountpoint not in EXCLUSE and os.path.isdir(partitie.mountpoint):
@@ -230,23 +238,43 @@ def numeDisc(partitie):
 
 
 def _neluat(swap):
-	"""Swap-ul din memorie (zram) nu tine locul unui swap pe disc."""
+	"""Memory swap (zram) does not replace disk swap."""
 	return os.path.basename(swap).startswith("zram")
 
 
 def partitiiActive(active=None):
-	"""Partitiile de swap pornite acum de pe un disc extern (din /proc/swaps): se vad in lista si se pot opri."""
+	"""Swap partitions currently active on external disk (from /proc/swaps): visible in list and can be stopped."""
 	active = swapuriActive() if active is None else active
 	return [a for a in active if estePartitie(a)]
 
 
+def _caleActiva(punct, active):
+	"""Resolve the actual active path, including a mount alias, without changing the creation target."""
+	cale = caleSwap(punct)
+	if estePartitie(punct):
+		return cale
+	for nume in (CALE_SWAPFILE, _SWAP_EXISTENT):
+		for fisier in active:
+			if os.path.basename(fisier) != nume:
+				continue
+			candidat = os.path.join(punct, nume)
+			if fisier == candidat or _real(fisier) == _real(candidat):
+				return fisier
+			try:
+				if os.path.samefile(fisier, candidat):
+					return fisier
+			except OSError:
+				pass
+	return cale
+
+
 def discuri(hm=None, active=None):
-	"""[{punct, nume, cale, activ, fel}] pentru discurile montate, in ordinea ecranului, apoi partitiile de swap
-	pornite (punct = dispozitivul, de pilda /dev/sda3)."""
+	"""[{mount, name, path, active, type}] for mounted disks, in screen order, then active swap
+	partitions (mount = device, e.g., /dev/sda3)."""
 	active = swapuriActive() if active is None else active
 	rez = []
 	for p in discuriMontate(hm):
-		cale = caleSwap(p.mountpoint)
+		cale = _caleActiva(p.mountpoint, active)
 		rez.append({"punct": p.mountpoint, "nume": numeDisc(p), "cale": cale, "activ": cale in active,
 			"fel": FEL_FISIER})
 	for dev in partitiiActive(active):
@@ -256,7 +284,7 @@ def discuri(hm=None, active=None):
 
 
 def textRand(d):
-	"""Randul din lista ecranului: numele, punctul de montare, ACTIV sau inactiv."""
+	"""Screen list row: name, mount point, ACTIVE or inactive."""
 	return "%s (%s): %s" % (d["nume"], d["punct"], _("ACTIV") if d["activ"] else _("inactiv"))
 
 
@@ -266,13 +294,13 @@ def textActive(active=None):
 
 
 def textPornire():
-	"""Ce spun ecranul si pagina /swap despre pornirea singura (acelasi msgid in TEXTE_PAGINA din disc_web.py)."""
+	"""What the screen and /swap page say about auto-start (same msgid in TEXTE_PAGINA from disc_web.py)."""
 	return _("O partiție de swap de pe un stick sau un disc și fișierul de swap făcut aici pornesc singure la fiecare "
 		"pornire a receptorului, dacă nu e alt swap pornit. Oprit de aici, swap-ul rămâne oprit până la următoarea "
 		"pornire.")
 
 
-# ------------------------------------------------------------------ lucrarea
+# ------------------------------------------------------------------ work
 
 def stareLucru():
 	return _stare["lucru"]
@@ -284,7 +312,7 @@ def inLucru():
 
 
 def textLucru(lucru):
-	"""Fraza pentru o lucrare: in curs (aceeasi ca pe televizor), terminata bine sau cu eroare."""
+	"""Phrase for a job: in progress (same as on TV), finished successfully or with error."""
 	if lucru is None:
 		return ""
 	punct = lucru["punct"]
@@ -318,6 +346,14 @@ def _incepe(fel, punct, gata):
 def _termina(stare, pas="", cod=0):
 	global _revizie_inventar
 	lucru = dict(_stare["lucru"], stare=stare, pas=pas, cod=cod)
+	# A successful manual stop lasts until the next boot, including GUI restarts.
+	if lucru["fel"] == OPRESTE and stare == LUCRU_GATA and "oprit" in _pornire:
+		_pornire["oprit"] = True
+		try:
+			with open(CALE_SEMN_PORNIRE + ".oprit", "w"):
+				pass
+		except OSError as e:
+			print("[HdsSwap] swapoff: %s" % e)
 	_stare["lucru"] = lucru
 	_inventar["semn"] = None
 	_revizie_inventar += 1
@@ -341,19 +377,21 @@ def _real(cale):
 
 
 def esteActiv(cale, active=None):
-	"""True cand fisierul de swap `cale` e pornit (in /proc/swaps), si sub alt nume al aceleiasi cai: punctul de montare
-	din harddiskmanager poate fi un alias al locului scris in /proc/swaps."""
+	"""True when swap file `cale` is running (in /proc/swaps), and under another name of the same path: the mount point from
+	harddiskmanager can be an alias of the location written in /proc/swaps."""
 	active = swapuriActive() if active is None else active
 	real = _real(cale)
 	return any(x == cale or _real(x) == real for x in active)
 
 
 def motivRefuz(cale, active=None, lstat=None):
-	"""De ce nu se face fisierul de swap `cale` acum, sau None. Un swap pornit nu se rescrie: pe kernelul receptorului
-	(4.4) fallocate da ETXTBSY, iar dd ar scrie zerouri peste swap-ul in folosinta. Un nume care exista si nu e un
-	fisier obisnuit (dosar, legatura simbolica, dispozitiv) nu se atinge: dd ar scrie prin legatura in alta parte."""
+	"""Why swap file `cale` is not being made now, or None. A running swap is not overwritten: on the receiver kernel
+	(4.4) fallocate gives ETXTBSY, and dd would write zeros over the swap in use. A name that exists and is
+	not a regular file (folder, symlink, device) is not touched: dd would write through the link elsewhere."""
 	import stat
-	if esteActiv(cale, active):
+	active = swapuriActive() if active is None else active
+	if esteActiv(cale, active) or (os.path.basename(cale) == CALE_SWAPFILE and
+			_caleActiva(os.path.dirname(cale), active) in active):
 		return _("Swap-ul e deja pornit pe acest disc.")
 	try:
 		st = (lstat or os.lstat)(cale)
@@ -364,14 +402,37 @@ def motivRefuz(cale, active=None, lstat=None):
 	return None
 
 
+def _esteFat(punct):
+	"""VFAT permissions are mount-wide. Only allow the exception on that filesystem."""
+	try:
+		with open(CALE_MOUNTS, encoding="utf-8", errors="surrogateescape") as f:
+			for linie in f:
+				p = linie.split()
+				if len(p) >= 3 and p[2] == "vfat" and _real(_decodeaza(p[1])) == _real(punct):
+					return True
+	except OSError:
+		pass
+	return False
+
+
 def activeaza(punct, gata=None, consola=None, hm=None, chmod=None, lstat=None):
-	"""Porneste lucrarea pe discul `punct` (numai un disc din discuriMontate). (True, text) daca a pornit, altfel
-	(False, motivul). `gata(lucru)` se cheama la sfarsit, pe firul enigma2. Nu porneste peste un swap deja pornit si
-	nici peste un swapfile.hds care nu e un fisier obisnuit (motivRefuz)."""
+	"""Reserve the disk before checking it. Never wait for a worker on the GUI thread."""
+	if not _lacat_automat.acquire(False):
+		return False, _("Se lucrează deja la un fișier de swap. Așteaptă să se termine.")
+	try:
+		return _activeaza(punct, gata, consola, hm, chmod, lstat)
+	finally:
+		_lacat_automat.release()
+
+
+def _activeaza(punct, gata, consola, hm, chmod, lstat):
+	"""Start job on disk `punct` (only one disk from discuriMontate). (True, text) if started, otherwise (False,
+	reason). `gata(lucru)` is called at the end, on thread enigma2. Does not start over an already running swap
+	nor over a swapfile.hds that is not a regular file (motivRefuz)."""
 	if inLucru():
 		return False, _("Se lucrează deja la un fișier de swap. Așteaptă să se termine.")
 	if estePartitie(punct):
-		# o partitie nu se formateaza niciodata de aici; pornita, e deja in lista; oprita, porneste la pornire
+		# Partition is never formatted here; started, it's already in list; stopped, it starts at boot.
 		if punct in partitiiActive():
 			return False, _("Swap-ul e deja pornit pe acest disc.")
 		return False, _("Partiția de swap pornește singură la următoarea pornire a receptorului.")
@@ -403,65 +464,77 @@ def activeaza(punct, gata=None, consola=None, hm=None, chmod=None, lstat=None):
 	def drepturi():
 		try:
 			chmod(cale, 0o600)
-		except OSError:
-			_termina(LUCRU_EROARE, "chmod", 1)
-			return
+		except OSError as e:
+			import errno
+			if e.errno not in (errno.EPERM, errno.EOPNOTSUPP) or not _esteFat(punct):
+				_termina(LUCRU_EROARE, "chmod", 1)
+				return
 		cons.ePopen(("mkswap", "mkswap", cale), dupaMkswap)
 
 	def dupaDd(_date, cod, _extra=None):
-		# ca "fallocate ... || dd ...; chmod 600 ... && mkswap ... && swapon ...": drepturile se pun oricum
+		if cod != 0:
+			_termina(LUCRU_EROARE, "dd", cod)
+			return
 		drepturi()
+
+	def scrieZero():
+		cons.ePopen(("dd", "dd", "if=/dev/zero", "of=" + cale, "bs=1M", "count=%d" % MARIME_MB_IMPLICITA), dupaDd)
 
 	def dupaFallocate(_date, cod, _extra=None):
 		if cod == 0:
 			drepturi()
-			return
-		# fallocate lipseste sau nu merge pe acest sistem de fisiere (FAT): dd e mai lent, dar merge oriunde
-		cons.ePopen(("dd", "dd", "if=/dev/zero", "of=" + cale, "bs=1M", "count=%d" % MARIME_MB_IMPLICITA), dupaDd)
+		else:
+			scrieZero()
 
-	cons.ePopen(("fallocate", "fallocate", "-l", "%dM" % MARIME_MB_IMPLICITA, cale), dupaFallocate)
+	if _esteFat(punct):
+		scrieZero()
+	else:
+		cons.ePopen(("fallocate", "fallocate", "-l", "%dM" % MARIME_MB_IMPLICITA, cale), dupaFallocate)
 	return True, textLucru(_stare["lucru"])
 
 
 def opreste(punct, gata=None, consola=None, hm=None):
-	"""swapoff pe fisierul de swap al discului `punct` (numai un disc din discuriMontate) sau pe partitia de swap
-	`punct` (/dev/sd..., numai una pornita acum). (True, text) sau (False, motivul)."""
-	if inLucru():
+	"""swapoff on disk `punct`'s swap file (only one disk from discuriMontate) or on swap partition `punct`
+	(/dev/sd..., only one running now). (True, text) or (False, reason)."""
+	if inLucru() or _lacat_automat.locked():
 		return False, _("Se lucrează deja la un fișier de swap. Așteaptă să se termine.")
 	if estePartitie(punct):
-		# numai o partitie de swap pornita acum (din /proc/swaps)
+		# Only one swap partition active now (from /proc/swaps).
 		if punct not in partitiiActive():
 			return False, _("Swap-ul de pe acest disc nu mai e pornit.")
 	elif not _discBun(punct, hm):
 		return False, _("Discul ales nu mai este montat. Alege din nou.")
 	cons = _cons(consola)
+	cale = _caleActiva(punct, swapuriActive())
 	_incepe(OPRESTE, punct, gata)
 
 	def dupaSwapoff(_date, cod, _extra=None):
 		if cod == 0:
-			# STK0612A: descriptorul tinut deschis spre fisier se inchide, altfel ar opri demontarea curata a discului
-			elibereaza(caleSwap(punct))
+			# A manual activation may have retained the mount alias instead of the /proc/swaps path.
+			elibereaza(cale)
+			if os.path.basename(cale) == CALE_SWAPFILE and cale != caleSwap(punct):
+				elibereaza(caleSwap(punct))
 		_termina(LUCRU_GATA if cod == 0 else LUCRU_EROARE, "swapoff", cod)
 
-	cons.ePopen(("swapoff", "swapoff", caleSwap(punct)), dupaSwapoff)
+	cons.ePopen(("swapoff", "swapoff", cale), dupaSwapoff)
 	return True, textLucru(_stare["lucru"])
 
 
-# ------------------------------------------------------------------ pornirea singura (0.7.4, Ozgur)
+# ------------------------------------------------------------------ auto-start (0.7.4, Ozgur)
 
 def _ruleaza(args):
-	"""Comanda ca lista de argumente, fara shell, cu termen (numai pe firul de lucru)."""
+	"""Command as argument list, no shell, with timeout (only on worker thread)."""
 	import subprocess
-	# dd de 512 MB pe un stick lent dureaza ~45 s (ZGEMMA H8.2H Plus, 11,5 MB/s)
+	# 512 MB dd on slow stick takes ~45s (ZGEMMA H8.2H Plus, 11.5 MB/s).
 	p = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
 		timeout=600 if args[:1] == ["dd"] else 30, check=False)
 	return p.returncode, p.stdout.decode("utf-8", "replace")
 
 
 def partitiiSwap(text, disc_radacina=None):
-	"""Din iesirea lui blkid: partitiile cu TYPE="swap" de pe un disc extern (/dev/sd*), intai cele de pe discul
-	imaginii (disc_radacina, de pilda "sda"), apoi in ordinea numelor. O hibernare de PC (swsuspend), zram, loop, mtd si
-	memoria interna (mmcblk) nu se iau."""
+	"""From blkid output: partitions with TYPE="swap" on an external disk (/dev/sd*), first those on the image
+	disk (disc_radacina, e.g. "sda"), then in name order. PC hibernation (swsuspend), zram, loop, mtd and internal
+	memory (mmcblk) are not taken."""
 	gasite = []
 	for linie in (text or "").splitlines():
 		sursa, sep, date = linie.partition(":")
@@ -474,10 +547,31 @@ def partitiiSwap(text, disc_radacina=None):
 	return sorted(gasite, key=lambda dev: (re.match(r"/dev/(sd[a-z]+)", dev).group(1) != disc_radacina, dev))
 
 
+_MMC = re.compile(r"/dev/(mmcblk[0-9]+)(?:p[0-9]+)?")
+
+
+def _cardSD(dev):
+	"""Only SD media qualify, never the onboard eMMC. Also runs before the GUI loads."""
+	m = _MMC.fullmatch(dev)
+	return bool(m and _citesteSys("/sys/block/%s/device/type" % m.group(1)) == "SD")
+
+
+def _semnaturaSwap(cale):
+	"""Read only the Linux swap magic at the end of the first page."""
+	import stat
+	page = os.sysconf("SC_PAGESIZE") if hasattr(os, "sysconf") else 4096
+	fd = os.open(cale, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+	try:
+		if not stat.S_ISREG(os.fstat(fd).st_mode):
+			return False
+		os.lseek(fd, page - 10, os.SEEK_SET)
+		return os.read(fd, 10) == b"SWAPSPACE2"
+	finally:
+		os.close(fd)
+
+
 def fisiereSwap(radacina=None, cale_mounts=None, lstat=None):
-	"""swapfile.hds facute din ecran, de pornit la pornire: pe discul imaginii (radacina pe USB), apoi pe partitiile
-	montate ale discurilor externe /dev/sd* (din /proc/mounts, oriunde ar fi montate: /media/..., /run/media/... al
-	montarii de la pornire), fara / si /boot. Numai fisiere obisnuite (nu legaturi, nu dosare)."""
+	"""Prefer native files, then signed swap files on mounted local media."""
 	import stat
 	lstat = lstat or os.lstat
 	puncte = []
@@ -487,26 +581,30 @@ def fisiereSwap(radacina=None, cale_mounts=None, lstat=None):
 		with open(cale_mounts or CALE_MOUNTS, encoding="utf-8", errors="surrogateescape") as f:
 			for linie in f:
 				p = linie.split()
-				if len(p) < 3 or p[2] in _FS_FARA_SWAP or p[2].startswith("fuse.") or not estePartitie(p[0]):
+				if len(p) < 3 or p[2] in _FS_FARA_SWAP or p[2].startswith("fuse."):
 					continue
 				punct = _decodeaza(p[1])
-				if punct not in EXCLUSE:
+				if punct not in EXCLUSE and (estePartitie(p[0]) or _cardSD(p[0])):
 					puncte.append(punct)
 	except OSError:
 		pass
 	rez = []
-	for punct in puncte:
-		cale = caleSwap(punct)
-		try:
-			if stat.S_ISREG(lstat(cale).st_mode) and cale not in rez:
-				rez.append(cale)
-		except OSError:
-			continue
+	for nume in (CALE_SWAPFILE, _SWAP_EXISTENT):
+		for punct in puncte:
+			if nume == _SWAP_EXISTENT and not re.fullmatch(r"/(?:run/)?media/[^/]+", punct):
+				continue
+			cale = os.path.join(punct, nume)
+			try:
+				if cale not in rez and stat.S_ISREG(lstat(cale).st_mode):
+					if nume == CALE_SWAPFILE or _semnaturaSwap(cale):
+						rez.append(cale)
+			except OSError:
+				continue
 	return rez
 
 
 def pregatesteInstalarea(cale_memorie="/proc/meminfo"):
-	"""Pe firul instalarii: fotografia memoriei si swap-ul disponibil inainte de opkg."""
+	"""On installation thread: memory snapshot and available swap before opkg."""
 	def citeste():
 		with open(cale_memorie, encoding="ascii") as f:
 			return dict((p[0].rstrip(":"), int(p[1])) for p in (l.split() for l in f)
@@ -530,7 +628,7 @@ def _modelSwapIntern():
 
 
 def pornesteIntern(ruleaza=None, cale_swaps=None, model=None):
-	"""Activeaza partitia GPT de swap existenta a placii, fara tabela de partitii sau fstab."""
+	"""Activate existing board GPT swap partition, without partition table or fstab."""
 	with _lacat_swap_intern:
 		return _pornesteIntern(ruleaza, cale_swaps, model)
 
@@ -567,11 +665,19 @@ def _pornesteIntern(ruleaza=None, cale_swaps=None, model=None):
 
 
 def pornesteSingur(ruleaza=None, cale_swaps=None, radacina=None, cale_mounts=None, lstat=None, usb=None):
-	"""Pe firul de lucru: daca nu e niciun swap pornit, swapon pe prima partitie de swap care merge, apoi pe un
-	swapfile.hds. {"stare": "deja" | "pornit" | "nimic", "swap": ..., "radacina": felul radacinii, "candidati": [...],
-	"erori": [...]} (tot in jurnalul interfetei, ca un raport de la tester sa spuna ce a gasit). Numai swapon."""
+	"""Serialize boot, hotplug and package-install workers, including the slow dd step."""
 	if pePC():
 		return {"stare": "pc"}
+	with _lacat_automat:
+		if inLucru() or _pornire.get("oprit"):
+			return {"stare": "amanat"}
+		return _pornesteDisc(ruleaza, cale_swaps, radacina, cale_mounts, lstat, usb)
+
+
+def _pornesteDisc(ruleaza, cale_swaps, radacina, cale_mounts, lstat, usb):
+	"""On worker thread: if no swap active, swapon on first working swap partition, then on
+	swapfile.hds. {"status": "already" | "started" | "nothing", "swap": ..., "root": root type,
+	"candidates": [...], "errors": [...]} (all in interface log, as tester report). swapon only."""
 	intern = pornesteIntern(ruleaza, cale_swaps)
 	if intern.get("stare") in ("pornit", "deja"):
 		return intern
@@ -584,19 +690,19 @@ def pornesteSingur(ruleaza=None, cale_swaps=None, radacina=None, cale_mounts=Non
 	radacina = _radacinaUsb() if radacina is None else radacina
 	disc = radacina.get("disc") if radacina.get("fel") == "usb" else None
 	try:
-		# numai discurile externe: blkid fara argumente citeste si capatul lui romblock9 (flash-ul NAND al ZGEMMA H8, cu 2
-		# blocuri rele marcate din fabrica) si umple dmesg de „I/O error, dev romblock9”
+		# External disks only: blkid without arguments also reads end of romblock9 (ZGEMMA H8 NAND flash, with 2
+		# factory-marked bad blocks) and fills dmesg with "I/O error, dev romblock9".
 		discuri = discuriBlkid()
 		cod, text = ruleaza(["blkid"] + (discuri or [])) if discuri != [] else (2, "")
 	except Exception as eroare:
 		cod, text = -1, str(eroare)
 	erori = []
-	# blkid da 2 cand nu gaseste nimic
+	# blkid returns 2 when nothing found.
 	candidati = partitiiSwap(text, disc) if cod == 0 else []
 	if cod not in (0, 2):
 		erori.append("blkid %s" % cod)
 	candidati += fisiereSwap(radacina, cale_mounts, lstat)
-	# SPK0912S: cu „Swap automat pe stick: Nu” porneste singur numai swap-ul de pe discul imaginii
+	# SPK0912S: with "Auto swap on stick: No" it starts only swap on image disk.
 	usb = usbAutomat() if usb is None else usb
 	if not usb:
 		candidati = [c for c in candidati if peDisculImaginii(c, radacina, cale_mounts)]
@@ -608,15 +714,15 @@ def pornesteSingur(ruleaza=None, cale_swaps=None, radacina=None, cale_mounts=Non
 			cod, text = -1, str(eroare)
 		if cod == 0:
 			tine(swap, cale_mounts)
-			# SPK0912S: pe un stick care se poate scoate, mesajul „nu scoate stickul” (_dupaIncercare, _dupaStick)
+			# SPK0912S: on a removable stick, the message "do not remove stick" (_dupaIncercare, _dupaStick)
 			return dict(urma, stare="pornit", swap=swap, fel=FEL_PARTITIE if estePartitie(swap) else FEL_FISIER,
 				erori=erori, avertizare=not peDisculImaginii(swap, radacina, cale_mounts))
 		erori.append("swapon %s: %s %s" % (swap, cod, (text or "").strip()[:120]))
-	# 0.8.0 (Eduard, 26.11.2026 22:37, ZGEMMA H8.2H Plus cu 334 MB si fara swap: „să faci, nu accept eșec”): pe
-	# receptoarele cu memorie putina, daca nu s-a gasit niciun swap, swapfile.hds se face singur pe primul disc extern
-	# cu loc (ext2/3/4, xfs), apoi swapon; la urmatoarea pornire il gaseste fisiereSwap.
-	# SPK0912S: numai unde RAM + zram nu ajung (trebuieStick: cu zram pornit sub PRAG_STICK_CU_ZRAM_MB); cu „Nu” numai pe
-	# discul imaginii
+	# 0.8.0 (Eduard, 26.11.2026 22:37, ZGEMMA H8.2H Plus with 334 MB and no swap: "do it, I don't accept failure"):
+	# on receivers with low memory, if no swap is found, swapfile.hds is created automatically on the first external disk with
+	# space (ext2/3/4, xfs), then swapon; on the next boot, it finds fisiereSwap. SPK0912S:
+	# only where RAM + zram are insufficient (trebuieStick: with zram enabled below PRAG_STICK_CU_ZRAM_MB); with "No" only on
+	# the image disk
 	if trebuieStick(cale_swaps):
 		facut = faSingur(ruleaza, cale_mounts, radacina, numai_imaginea=not usb)
 		if facut.get("swap"):
@@ -627,13 +733,13 @@ def pornesteSingur(ruleaza=None, cale_swaps=None, radacina=None, cale_mounts=Non
 
 
 PRAG_MEMORIE_SWAP_AUTOMAT_MB = 768
-# NAV10 (0.8.0): si stickurile FAT32 asa cum vin din magazin (vfat are bmap, deci swapon merge pe un fisier facut cu dd),
-# ca omul sa nu fie nevoit sa formateze nimic
+# NAV10 (0.8.0): also FAT32 sticks as they come from the store (vfat has bmap, so swapon works on a file created with dd),
+# so the user doesn't have to format anything
 _FS_SWAP_AUTOMAT = ("ext2", "ext3", "ext4", "xfs", "vfat")
 
 
 def discuriBlkid():
-	"""/dev/sd* pe receptor; None in afara lui (probele de pe PC: blkid fara argumente)."""
+	"""/dev/sd* on the receiver; None otherwise (tests on PC: blkid without arguments)."""
 	import glob
 	if not os.path.isfile("/proc/partitions"):
 		return None
@@ -660,27 +766,27 @@ def textStick():
 	return _("The receiver has little memory (%d MB), so large applications (browser, HbbTV, YouTube) may run slowly or close. Insert a USB stick or disk with at least 1 GB free: the receiver will create swap memory on it automatically, with no buttons to press.") % (total or memorieTotalaMb())
 
 
-# ------------------------------------------------------------------ SPK0912S (09.12.2026): zram intai, stickul al doilea nivel
-# Wlad, GI S 8120 (141 MiB), 09.12: swap-ul facut singur pe stick (de mai sus) + stickul scos cu receptorul pornit =
-# „Read-error on swap-device” si Kernel panic (paginile lui init erau pe stick). Eduard, 09.12 21:48: pe receptoarele cu
-# memorie putina:
-#   1. zram (swap comprimat in RAM) INTAI, cu prioritate mare (ZRAM_PRIORITATE), pus singur la pornire unde nucleul il are
-#      (/sys/block/zram0, altfel modprobe zram); marimea: jumatate din RAM, cel mult ZRAM_MAXIM_MB;
-#   2. stickul numai al doilea nivel (prioritatea implicita, negativa, deci folosit numai cand zram e plin), facut singur numai
-#      unde RAM + zram nu ajung (sub PRAG_STICK_CU_ZRAM_MB; fara zram ramane pragul vechi de 768), cu mesajul „nu scoate
-#      stickul cu receptorul pornit” cand se pune (textStickPus); oprit inainte de demontare (Montarea discurilor,
-#      opresteSwapDisc) si la oprirea receptorului (umountfs din rc0/rc6 face swapoff -a dupa ce procesele s-au oprit);
-#   3. o setare Da/Nu (SETARE_USB, „Swap automat pe stick”, din fabrica Da): Nu = nimic de pe un stick nu se face si nu
-#      porneste singur (se poate porni din ecran); discul de pe care merge imaginea (radacina pe USB) ramane ca pana acum,
-#      fiindca el nu se poate scoate cat merge imaginea.
-# Masuratorile din R/STADIU-SPK0912S.md: enigma2 pe ZGEMMA H8.2H Plus (335 MiB, Python 3.14) VmRSS 172 MB + 11 MB in swap;
-# Python-ul lui enigma2 cu toate modulele Tools/Components/Screens, sub qemu-sh4: 73 MiB anonimi, comprimati pagina cu
-# pagina de 2,9 ori (zlib 1; LZO-ul lui zram ceva mai putin). Deci la 335 MiB RAM + zram ajunge, la 141 MiB nu.
+# ------------------------------------------------------------------ SPK0912S (09.12.2026): zram first, stick second level
+# Wlad, GI S 8120 (141 MiB), 09.12: swap made by itself on stick (above) + stick removed with receiver on =
+# „Read-error on swap-device” and Kernel panic (init pages were on stick). Eduard, 09.12 21:48: on receivers with
+# little memory:
+#   1. zram (compressed swap in RAM) FIRST, with high priority (ZRAM_PRIORITATE), enabled alone at boot where the kernel has
+#      it (/sys/block/zram0, otherwise modprobe zram); size: half of RAM, at most ZRAM_MAXIM_MB;
+#   2. stick only as second level (default priority, negative, so used only when zram is full), created automatically only where RAM
+#      + zram are insufficient (below PRAG_STICK_CU_ZRAM_MB; without zram the old 768 threshold remains), with the message
+#      "do not remove stick while receiver is on" when inserted (textStickPus); stopped before unmounting (Disk mounting,
+#      opresteSwapDisc) and at receiver shutdown (umountfs from rc0/rc6 runs swapoff -a after processes have stopped);
+#   3. a Yes/No setting (SETARE_USB, "Automatic swap on stick", factory default Yes): No = nothing is created on a stick and
+#      it doesn't start automatically (can be started from the screen); the disk from which the image runs (root on USB) remains
+#      as before, as it cannot be removed while the image
+# is running. Measurements from R/STADIU-SPK0912S.md: enigma2 on ZGEMMA H8.2H Plus (335 MiB, Python 3.14) VmRSS 172 MB + 11 MB
+# in swap; enigma2's Python with all Tools/Components/Screens modules, under qemu-sh4: 73 MiB anonymous, compressed page
+# by page 2.9 times (zlib 1; zram's LZO slightly less). So at 335 MiB RAM + zram is enough, at 141 MiB it is not.
 PRAG_STICK_CU_ZRAM_MB = 300
 ZRAM_MAXIM_MB = 256
 ZRAM_MINIM_MB = 16
 ZRAM_PRIORITATE = 100
-# RAM-ul rezervat de placa poate lasa si un receptor de 1 GB cu foarte putina memorie pentru interfata.
+# RAM reserved by the board can leave even a 1 GB receiver with very little memory for the interface.
 ZRAM_DISPONIBILA_MB = 192
 ZRAM_REVERIFICARE_S = 60
 SYS_ZRAM = "/sys/block/zram0"
@@ -688,17 +794,17 @@ DEV_ZRAM = "/dev/zram0"
 SETARE_USB = "hds_swap_usb_automat"
 _SWAP_FLAG_PREFER = 0x8000
 _SWAP_FLAG_PRIO_MASK = 0x7fff
-_zram_zavor = None
+_zram_zavor = threading.Lock()
 
 
 def marimeZramMb(total_mb=None):
-	"""Marimea lui zram (ce tine necomprimat): jumatate din RAM, intre ZRAM_MINIM_MB si ZRAM_MAXIM_MB."""
+	"""zram size (uncompressed capacity): half of RAM, between ZRAM_MINIM_MB and ZRAM_MAXIM_MB."""
 	total = memorieTotalaMb() if total_mb is None else total_mb
 	return max(ZRAM_MINIM_MB, min(ZRAM_MAXIM_MB, total // 2))
 
 
 def zramActiv(active=None, cale_swaps=None):
-	"""zram pornit ca swap (in /proc/swaps)."""
+	"""zram enabled as swap (in /proc/swaps)."""
 	active = swapuriActive(cale_swaps) if active is None else active
 	return any(_neluat(a) for a in active)
 
@@ -712,10 +818,10 @@ def _citesteSys(cale):
 
 
 def _scrieSys(cale, text):
-	"""O SINGURA scriere, fara „\\n”: pe nucleul 2.6.32 al lui GI S 8120 o scriere sparta in bucati (ca `echo` din bash pe
-	musl: writev „16777216” + „\\n”) ajunge la modul ca doua scrieri, iar „\\n” singur e refuzat (EINVAL). 0 sau errno."""
+	"""A SINGLE write, without "\\n": on the 2.6.32 kernel of GI S 8120 a write split into pieces (like `echo` from bash
+	on musl: writev "16777216" + "\\n") ends up as two writes, and "\\n" alone is rejected (EINVAL). 0 or errno."""
 	try:
-		# O_TRUNC ca `>` din shell (sysfs nu-l ia in seama)
+		# O_TRUNC like `>` in shell (sysfs ignores it)
 		fd = os.open(cale, os.O_WRONLY | os.O_TRUNC)
 	except OSError as e:
 		return e.errno or -1
@@ -729,8 +835,8 @@ def _scrieSys(cale, text):
 
 
 def _swaponPrioritate(dev, prioritate, ruleaza):
-	"""swapon cu prioritate: swapon(2) prin libc (fara sa depinda de optiunile lui busybox), apoi `swapon -p`, apoi fara
-	prioritate. (cod, text)"""
+	"""swapon with priority: swapon(2) via libc (without depending on busybox options), then `swapon -p`, then without
+	priority. (code, text)"""
 	try:
 		import ctypes
 		import ctypes.util
@@ -750,16 +856,12 @@ def _swaponPrioritate(dev, prioritate, ruleaza):
 
 
 def pornesteZram(ruleaza=None, cale_swaps=None, sys_zram=None, dev=None, total_mb=None, swapon=None, are_module=None):
-	"""Pe firul de lucru: zram0 ca swap cu prioritate mare, pe receptoarele cu memorie putina. {"stare": "deja" | "pornit"
-	| "nu" (memorie destula) | "lipsa" (nucleul n-are zram) | "ocupat" (zram0 folosit altfel) | "eroare", ...}.
-	zram0 se marimeaza numai cand nu e inca folosit: disksize 0 (modulele noi) sau initstate 0 (compcache vechi, GI S 8120:
-	disksize se poate schimba pana la prima folosire); unul folosit altfel nu se atinge."""
+	"""On the worker thread: zram0 as swap with high priority, on receivers with low memory. {"status": "already" |
+	"started" | "no" (enough memory) | "missing" (kernel lacks zram) | "busy" (zram0 used otherwise) | "error",
+	...}. zram0 is resized only when not yet in use: disksize 0 (new modules) or initstate 0 (old compcache, GI S 8120:
+	disksize can be changed until first use); one used otherwise is not touched."""
 	if pePC():
 		return {"stare": "pc"}
-	global _zram_zavor
-	import threading
-	if _zram_zavor is None:
-		_zram_zavor = threading.Lock()
 	ruleaza = ruleaza or _ruleaza
 	sys_zram = sys_zram or SYS_ZRAM
 	dev = dev or DEV_ZRAM
@@ -784,10 +886,10 @@ def pornesteZram(ruleaza=None, cale_swaps=None, sys_zram=None, dev=None, total_m
 		disksize = _citesteSys(os.path.join(sys_zram, "disksize"))
 		initstate = _citesteSys(os.path.join(sys_zram, "initstate"))
 		if not (disksize in (None, "", "0") or initstate == "0"):
-			# marimeat de altcineva si folosit (initstate 1): nu e al nostru
+			# resized by someone else and used (initstate 1): not ours
 			return {"stare": "ocupat", "disksize": disksize}
 		cod = _scrieSys(os.path.join(sys_zram, "disksize"), str(marime))
-		# hotararea dupa ce se citeste inapoi, nu dupa codul scrierii (o scriere sparta poate pune marimea si da eroare)
+		# decision after reading back, not after the write code (a split write can set the size and return an error)
 		disksize = _citesteSys(os.path.join(sys_zram, "disksize"))
 		if disksize in (None, "", "0"):
 			return {"stare": "eroare", "pas": "disksize", "cod": cod}
@@ -801,14 +903,14 @@ def pornesteZram(ruleaza=None, cale_swaps=None, sys_zram=None, dev=None, total_m
 
 
 def stareMemorie(cale_meminfo="/proc/meminfo", sys_zram=None):
-	"""Pentru jurnal (ca un raport sa aduca cifrele de pe receptor): MemTotal, MemAvailable, SwapTotal, SwapFree in kB si
-	ce tine zram (necomprimat / comprimat), daca e pornit."""
+	"""For the log (as a report to bring figures from the receiver): MemTotal, MemAvailable, SwapTotal, SwapFree in kB and
+	what zram holds (uncompressed / compressed), if enabled."""
 	rez = {}
 	try:
 		with open(cale_meminfo) as f:
 			for linie in f:
 				cheie = linie.split(":", 1)[0]
-				if cheie in ("MemTotal", "MemAvailable", "MemFree", "SwapTotal", "SwapFree"):
+				if cheie in ("MemTotal", "CmaTotal", "MemAvailable", "MemFree", "SwapTotal", "SwapFree"):
 					rez[cheie] = int(linie.split()[1])
 	except (OSError, ValueError, IndexError):
 		pass
@@ -827,8 +929,8 @@ def stareMemorie(cale_meminfo="/proc/meminfo", sys_zram=None):
 
 
 def setareUsb():
-	"""config.usage.hds_swap_usb_automat (Da/Nu, din fabrica Da), facuta aici la prima cerere (nu in UsageConfig, ca sa
-	nu se loveasca de alte loturi); None in afara receptorului (probele de pe PC)."""
+	"""config.usage.hds_swap_usb_automat (Yes/No, factory default Yes), created here on first request (not in UsageConfig,
+	to avoid conflicts with other batches); None outside the receiver (tests on PC)."""
 	try:
 		from Components.config import config, ConfigYesNo
 	except Exception:
@@ -846,7 +948,7 @@ def usbAutomat():
 
 
 def textUsb(da=None):
-	"""Randul setarii, acelasi pe televizor si in pagina /swap."""
+	"""Setting row, the same on TV and on the /swap page."""
 	da = usbAutomat() if da is None else da
 	return _("Swap automat pe stick: %s") % (_("Da") if da else _("Nu"))
 
@@ -869,7 +971,7 @@ def textStickPus():
 
 
 def anuntaStickPus():
-	"""Mesajul de pe ecran cand swap-ul se pune pe un stick care se poate scoate (pe firul enigma2)."""
+	"""On-screen message when swap is placed on a removable stick (on the enigma2 thread)."""
 	if pePC():
 		return
 	try:
@@ -880,17 +982,29 @@ def anuntaStickPus():
 		print("[HdsSwap] anuntul pentru stickul pus: %s" % e)
 
 
+def _cmaMare(mem):
+	"""Some older 1 GiB kernels omit CmaTotal. Require actual pressure before using USB."""
+	total = mem.get("MemTotal", 0)
+	return 768 * 1024 <= total <= 1024 * 1024 and (
+		"CmaTotal" not in mem or mem["CmaTotal"] >= total // 4)
+
+
 def trebuieStick(cale_swaps=None, total_mb=None, active=None):
-	"""RAM + zram nu ajung: sub PRAG_STICK_CU_ZRAM_MB cu zram pornit, sub PRAG_MEMORIE_SWAP_AUTOMAT_MB fara el."""
+	"""Preserve the static thresholds and also account for low headroom despite zram."""
 	if pePC():
 		return False
 	total = memorieTotalaMb() if total_mb is None else total_mb
 	prag = PRAG_STICK_CU_ZRAM_MB if zramActiv(active, cale_swaps) else PRAG_MEMORIE_SWAP_AUTOMAT_MB
-	return total < prag
+	if total < prag:
+		return True
+	if total > 1024:
+		return False
+	mem = stareMemorie()
+	return _cmaMare(mem) and mem.get("MemAvailable", PRAG_DISPONIBIL_KB) < PRAG_DISPONIBIL_KB
 
 
 def peDisculImaginii(swap, radacina=None, cale_mounts=None):
-	"""Swap-ul (partitie /dev/sdXN sau fisier) sta pe discul de pe care merge imaginea (radacina pe USB)."""
+	"""Swap (partition /dev/sdXN or file) stays on the disk from which the image runs (root on USB)."""
 	radacina = _radacinaUsb() if radacina is None else radacina
 	if (radacina or {}).get("fel") != "usb":
 		return False
@@ -906,8 +1020,8 @@ def anuntaStick():
 	if pePC():
 		return
 	if not usbAutomat() or not trebuieStick():
-		# SPK0912S: cu „Swap automat pe stick: Nu”, sau cand RAM + zram ajung (laStick nu mai pune nimic pe stick), anuntul
-		# ar promite ceva ce receptorul nu face (il cheama si navigatorul, HdsNavigator/lansator.py)
+		# SPK0912S: with "Automatic swap on stick: No", or when RAM + zram are sufficient (laStick no longer puts anything on the stick), the announcement
+		# would promise something the receiver doesn't do (it is also called by the navigator, HdsNavigator/lansator.py)
 		return
 	try:
 		from Tools import Notifications
@@ -918,9 +1032,9 @@ def anuntaStick():
 
 
 def _puncteSwapAutomat(linii, radacina=None):
-	"""[(dispozitiv, punct)] unde se poate face swapfile.hds singur: intai radacina, cand imaginea merge de pe un stick
-	(NAV10: Vu+ Solo SE din imaginea pentru USB are 559 MB si nu are alt disc; radacina e montata ca /dev/root), apoi
-	partitiile externe /dev/sd* montate rw, cu un sistem de fisiere din _FS_SWAP_AUTOMAT, fara / si /boot."""
+	"""[(device, point)] where swapfile.hds can be created automatically: first root, when the image runs from a stick
+	(NAV10: Vu+ Solo SE from the USB image has 559 MB and no other disk; root is mounted as /dev/root), then external
+	partitions /dev/sd* mounted rw, with a filesystem from _FS_SWAP_AUTOMAT, excluding / and /boot."""
 	rez = []
 	for linie in linii:
 		p = linie.split()
@@ -938,9 +1052,7 @@ def _puncteSwapAutomat(linii, radacina=None):
 
 
 def faSingur(ruleaza=None, cale_mounts=None, radacina=None, numai_imaginea=False):
-	"""Pe firul de lucru: swapfile.hds de MARIME_MB_IMPLICITA MB pe discul imaginii (radacina pe USB) sau pe prima
-	partitie externa montata (ext2/3/4, xfs, vfat) cu loc pentru fisier si MARJA_MB, cu dd, chmod 600, mkswap, swapon.
-	{"swap": cale} sau {"erori": [...]}."""
+	"""Create swap on a mounted local disk. Prefer 1 GiB on CMA-heavy boxes when space permits."""
 	if pePC():
 		return {"stare": "pc"}
 	ruleaza = ruleaza or _ruleaza
@@ -957,13 +1069,15 @@ def faSingur(ruleaza=None, cale_mounts=None, radacina=None, numai_imaginea=False
 		if disp in vazute:
 			continue
 		vazute.add(disp)
-		if (_liber(punct) or 0) < (MARIME_MB_IMPLICITA + MARJA_MB) * 1024 * 1024:
+		loc_mb = (_liber(punct) or 0) // (1024 * 1024) - MARJA_MB
+		if loc_mb < MARIME_MB_IMPLICITA:
 			erori.append("%s: loc putin" % punct)
 			continue
 		cale = caleSwap(punct)
 		if os.path.lexists(cale):
 			continue
-		cod, text = ruleaza(["dd", "if=/dev/zero", "of=" + cale, "bs=1M", "count=%d" % MARIME_MB_IMPLICITA])
+		marime = 1024 if loc_mb >= 1024 and _cmaMare(stareMemorie()) else MARIME_MB_IMPLICITA
+		cod, text = ruleaza(["dd", "if=/dev/zero", "of=" + cale, "bs=1M", "count=%d" % marime])
 		if cod != 0:
 			erori.append("dd %s: %s %s" % (cale, cod, (text or "").strip()[-120:]))
 			try:
@@ -979,7 +1093,7 @@ def faSingur(ruleaza=None, cale_mounts=None, radacina=None, numai_imaginea=False
 			cod, text = ruleaza(comanda)
 			if cod != 0:
 				erori.append("%s: %s %s" % (comanda[0], cod, (text or "").strip()[:120]))
-				# NAV10: fisierul care nu merge ca swap (de pilda un sistem de fisiere fara bmap) nu ramane pe stick
+				# NAV10: the file that doesn't work as swap (e.g., a filesystem without bmap) is not left on the stick
 				try:
 					os.remove(cale)
 				except OSError:
@@ -993,17 +1107,17 @@ def faSingur(ruleaza=None, cale_mounts=None, radacina=None, numai_imaginea=False
 
 
 _pornire = {"ceas": None, "lucru": None, "pas": 0}
-# semnul din /tmp (in memorie, sters la repornirea receptorului): incercarile s-au facut la aceasta pornire, deci o
-# repornire a interfetei nu mai porneste un swap oprit din ecran (ramane oprit pana la urmatoarea pornire)
+# flag in /tmp (in memory, cleared on receiver reboot): attempts were made in this boot session, so an interface
+# restart doesn't start a swap stopped from the screen (it remains stopped until the next boot)
 CALE_SEMN_PORNIRE = "/tmp/hds-swap-pornire-facuta"
 CALE_SWAP_TIMPURIU = "/tmp/hds-swap-timpuriu-stick"
 
 
 def pornesteInainte(cale_setari="/etc/enigma2/settings"):
-	"""Aceeasi pornire swap, inaintea importurilor interfetei pe placile sub 256 MiB."""
-	if memorieTotalaMb() >= 256 or os.path.exists(CALE_SEMN_PORNIRE):
+	"""Same swap boot, before interface imports on boards under 256 MiB."""
+	if memorieTotalaMb() >= 256 or os.path.exists(CALE_SEMN_PORNIRE) or os.path.exists(CALE_SEMN_PORNIRE + ".oprit"):
 		return {"stare": "nu"}
-	# Config nu este incarcat inca. Citim numai alegerea existenta, fara importurile UI.
+	# Config is not yet loaded. We only read the existing choice, without UI imports.
 	usb = True
 	try:
 		with open(cale_setari, encoding="utf-8", errors="replace") as f:
@@ -1023,14 +1137,43 @@ def pornesteInainte(cale_setari="/etc/enigma2/settings"):
 				f.write("1\n")
 		except OSError:
 			pass
-	# Fara semnul de sfarsit: discurile care apar tarziu si notificarea se trateaza in GUI.
+	# Without end flag: disks that appear late and notification are handled in GUI.
 	return rez
 
 
-# NAV10 (0.8.0): stickul pus DUPA pornire (anuntul spune „fara nimic de apasat”): pe receptoarele cu memorie putina si fara
-# swap, la STICK_ASTEPTARE_S dupa ce Hotplug il anunta (montarea vine dupa), aceeasi pornesteSingur pe un fir
+# NAV10 (0.8.0): stick inserted AFTER boot (announcement says „nothing to press”): on receivers with little memory and no
+# swap, at STICK_ASTEPTARE_S after Hotplug announces it (mounting comes after), same pornesteSingur on a thread
 STICK_ASTEPTARE_S = 15
 _stick = {"ceas": None}
+
+
+def _verificaPresiunea():
+	"""Reuse the watchdog sample. Only dispatch disk work once per low-memory episode."""
+	try:
+		mostre = _pornire["paznic"].firOcupat.mostre
+		mem = mostre[-1].get("memorie") if mostre else None
+		if not mem:
+			return
+		if mem[0] >= PRAG_DISPONIBIL_KB:
+			_pornire["presiune"] = False
+			return
+		if _pornire.get("presiune") or inLucru() or _pornire["lucru"] is not None or not usbAutomat():
+			return
+		_dupaStick()
+		_pornire["presiune"] = True
+	except Exception as e:
+		print("[HdsSwap] MemAvailable: %r" % (e,))
+
+
+def _urmaresteMemoria():
+	"""No extra polling timer or worker. Hotplug still handles a disk inserted later."""
+	if not _cmaMare(stareMemorie()):
+		return
+	from Components.HdsPaznic import bataie
+	paznic = bataie()
+	_pornire["paznic"] = paznic
+	if _verificaPresiunea not in paznic.timer.callback:
+		paznic.timer.callback.append(_verificaPresiunea)
 
 
 def _legaHotplug():
@@ -1044,15 +1187,15 @@ def _legaHotplug():
 
 
 def trebuieSwapAcum(cale_swaps=None):
-	"""Receptor caruia RAM + zram nu-i ajung (trebuieStick), cu „Swap automat pe stick: Da” si fara niciun swap pe disc
-	pornit (zram nu tine locul lui)."""
-	if not trebuieStick(cale_swaps) or not usbAutomat():
+	"""Receiver where RAM + zram are insufficient (trebuieStick), with "Automatic swap on stick: Yes" and no disk swap
+	enabled (zram doesn't replace it)."""
+	if _pornire.get("oprit") or not trebuieStick(cale_swaps) or not usbAutomat():
 		return False
 	return not [a for a in swapuriActive(cale_swaps) if not _neluat(a)]
 
 
 def laStick(device, stare):
-	"""hotplugNotifier: "1" = stick sau disc bagat, inainte de montare; altfel scos (STK0612A: swapoff pe swap-ul de pe el)"""
+	"""hotplugNotifier: "1" = stick or disk inserted, before mounting; otherwise removed (STK0612A: swapoff on the swap located on it)"""
 	if pePC():
 		return
 	if stare != "1":
@@ -1169,12 +1312,13 @@ def textRam(kb):
 
 
 def porneste():
-	"""Chemat din mytest.py: la INTARZIERI_PORNIRE_S dupa pornire (a doua oara pentru discurile care apar mai tarziu),
-	pornesteSingur pe un fir; o data pe pornirea receptorului (CALE_SEMN_PORNIRE), nu la fiecare repornire a
-	interfetei. Pe firul enigma2 numai un ceas; nimic pe ecran, rezultatul in jurnal. NAV10: ascultatorul stickurilor
-	(laStick) se pune la fiecare pornire a interfetei."""
+	"""Called from mytest.py: to INTARZIERI_PORNIRE_S after boot (second time for disks appearing later),
+	pornesteSingur on a thread; once on receiver boot (CALE_SEMN_PORNIRE), not on every interface
+	restart. On thread enigma2 only a clock; nothing on screen, result in log. NAV10: stick listener
+	(laStick) is set on every interface restart."""
 	if pePC():
 		return
+	_pornire["oprit"] = os.path.exists(CALE_SEMN_PORNIRE + ".oprit")
 	_legaHotplug()
 	try:
 		from Tools.HdsRam import mic
@@ -1185,16 +1329,22 @@ def porneste():
 	except Exception as e:
 		print("[HdsSwap] RAM monitor: %s" % e)
 	try:
-		# STK0612A: swap-urile pe fisier deja pornite (inainte de o repornire a interfetei) au iar descriptorul lor
+		# STK0612A: file swaps already started (before an interface restart) have their descriptor again
 		tineActive()
 	except Exception as e:
 		print("[HdsSwap] descriptorii swap-urilor: %r" % (e,))
 	try:
-		# SPK0912S: setarea „Swap automat pe stick” (aici, pe firul enigma2) si zram-ul acum, pe un fir, nu la 20 s
+		# SPK0912S: "Automatic swap on stick" setting (here, on the enigma2 thread) and zram now, on a thread, not at 20 s
 		setareUsb()
 		_pornesteZramAcum()
 	except Exception as e:
 		print("[HdsSwap] zram: %r" % (e,))
+	if _pornire["oprit"]:
+		return
+	try:
+		_urmaresteMemoria()
+	except Exception as e:
+		print("[HdsSwap] MemAvailable: %r" % (e,))
 	if os.path.exists(CALE_SEMN_PORNIRE):
 		print("[HdsSwap] pornirea singura s-a facut deja la aceasta pornire a receptorului")
 		return
@@ -1204,12 +1354,16 @@ def porneste():
 		_pornire["legatura"] = ceas.timeout.connect(_incearca)
 	except AttributeError:
 		ceas.callback.append(_incearca)
-	_pornire.update(ceas=ceas, pas=0)
+	# Allow a slow USB volume to appear up to two minutes after startup.
+	timpi = INTARZIERI_PORNIRE_S
+	if memorieTotalaMb() <= 1024:
+		timpi += (120,)
+	_pornire.update(ceas=ceas, pas=0, timpi=timpi)
 	ceas.start(INTARZIERI_PORNIRE_S[0] * 1000, True)
 
 
 def _pornesteZramAcum():
-	"""zram pe un fir, imediat (si la o repornire a interfetei: atunci raspunde „deja”); rezultatul si memoria in jurnal."""
+	"""zram on a thread, immediately (and at an interface restart: then it replies "already"); result and memory in log."""
 	if _pornire.get("zram") is not None:
 		return
 	from Components.HdsImportSurse import Lucrare
@@ -1225,7 +1379,7 @@ def _pornesteZramAcum():
 			_inventar["semn"] = None
 			_revizie_inventar += 1
 		if stare == "nu":
-			# Presiunea poate veni mult dupa pornire. Pe GUI numai ceasul; citirea si comenzile raman pe fir.
+			# Pressure can come long after boot. On GUI only the clock; reading and commands remain on the thread.
 			from enigma import eTimer
 			if _pornire.get("zram_ceas") is None:
 				_pornire["zram_ceas"] = eTimer()
@@ -1238,7 +1392,11 @@ def _pornesteZramAcum():
 
 
 def _incearca():
-	if inLucru() or _pornire["lucru"] is not None:
+	if _pornire["lucru"] is not None:
+		# A hotplug/pressure job owns the callback and its timer until completion.
+		_pornire["ceas"].start(STICK_ASTEPTARE_S * 1000, True)
+		return
+	if inLucru():
 		_dupaIncercare({"stare": "amanat"}, None)
 		return
 	from Components.HdsImportSurse import Lucrare
@@ -1246,8 +1404,8 @@ def _incearca():
 
 
 def _pornireSingura():
-	"""SPK0912S: intai zram (daca firul lui din porneste() inca lucreaza, zavorul lui pornesteZram asteapta sa termine, apoi
-	raspunde „deja”), ca trebuieStick sa vada zram-ul; abia apoi pornesteSingur."""
+	"""SPK0912S: first zram (if its thread in boot() is still running, its lock pornesteZram waits to finish, then replies
+	"already"), so trebuieStick sees the zram; only then pornesteSingur."""
 	try:
 		pornesteZram()
 	except Exception as e:
@@ -1260,13 +1418,14 @@ def _dupaIncercare(rez, eroare):
 	_pornire["lucru"] = None
 	print("[HdsSwap] pornirea singura: %s" % (eroare or rez))
 	if rez and rez.get("stare") == "pornit":
-		# ecranul si pagina recitesc lista
+		# screen and page reread the list
 		_inventar["semn"] = None
 		_revizie_inventar += 1
 	_pornire["pas"] += 1
 	pas = _pornire["pas"]
-	if (eroare or not rez or rez.get("stare") not in ("pornit", "deja")) and pas < len(INTARZIERI_PORNIRE_S):
-		_pornire["ceas"].start((INTARZIERI_PORNIRE_S[pas] - INTARZIERI_PORNIRE_S[pas - 1]) * 1000, True)
+	timpi = _pornire.get("timpi", INTARZIERI_PORNIRE_S)
+	if (eroare or not rez or rez.get("stare") not in ("pornit", "deja")) and pas < len(timpi):
+		_pornire["ceas"].start((timpi[pas] - timpi[pas - 1]) * 1000, True)
 		return
 	timpuriu = os.path.exists(CALE_SWAP_TIMPURIU)
 	if timpuriu:
@@ -1275,11 +1434,11 @@ def _dupaIncercare(rez, eroare):
 		except OSError:
 			pass
 	if timpuriu or ((rez or {}).get("stare") == "pornit" and rez.get("avertizare")):
-		# SPK0912S: swap-ul s-a pus pe un stick care se poate scoate
+		# SPK0912S: swap was placed on a removable stick
 		anuntaStickPus()
-	if (rez or {}).get("stare") == "nimic" and trebuieStick():
-		# Eduard, 26.11.2026 22:41: „să anunțe utilizatorul să bage stick dacă nu are” (SPK0912S: numai unde RAM + zram nu
-		# ajung, si numai cu „Swap automat pe stick: Da”, vezi anuntaStick)
+	if (rez or {}).get("stare") == "nimic" and trebuieStick() and not _cmaMare(stareMemorie()):
+		# Eduard, 26.11.2026 22:41: "notify the user to insert stick if they don't have one" (SPK0912S: only where RAM + zram are
+		# insufficient, and only with "Automatic swap on stick: Yes", see anuntaStick)
 		anuntaStick()
 	print("[HdsSwap] memoria dupa pornirea singura: %s" % stareMemorie())
 	try:
@@ -1289,23 +1448,22 @@ def _dupaIncercare(rez, eroare):
 		print("[HdsSwap] semnul pornirii: %s" % e)
 
 
-# ------------------------------------------------------------------ STK0612A: stickul scos cu swap-ul pornit pe el
-# AS543 (06.12.2026, Vu+ Solo2 0.8.0): swap-ul facut singur pe /run/media/<eticheta>-sda1/swapfile.hds a ramas pornit dupa
-# ce omul a scos stickul, cu 258 de „Write-error on swap-device” (paginile scrise acolo se pierd, procesele lor cad). Sistemul
-# demonteaza stickul lenes (umount -l, udev sau Harddisk), iar dupa aceea calea din /proc/swaps nu mai duce la fisier
-# („/swapfile.hds”), deci swapoff pe ea nu mai merge. De aceea: dupa fiecare swapon pe un fisier, un descriptor deschis
-# spre el (tine); la scoaterea discului (hotplug, laScoatere) swapoff pe /proc/self/fd/N, care duce la acelasi fisier si
-# dupa demontare, pe un fir (interfata nu asteapta), apoi alt loc pentru swap, ca la pornire. O partitie de swap de pe un
-# disc scos nu se mai poate opri (dispozitivul nu se mai deschide): se incearca, iar raspunsul ramane in jurnal.
+# ------------------------------------------------------------------ STK0612A: stick removed with swap active on it
+# AS543 (06.12.2026, Vu+ Solo2 0.8.0): swap created manually on /run/media/<label>-sda1/swapfile.hds remained active after the
+# user removed the stick, with 258 of "Write-error on swap-device" (pages written there are lost, their processes crash). The
+# system unmounts the stick lazily (umount -l, udev or Harddisk), and after that the path in /proc/swaps no longer leads
+# to the file ("/swapfile.hds"), so swapoff on it no longer works. Therefore: after every swapon on a file, an open descriptor
+# to it (keep); on disk removal (hotplug, laScoatere) swapoff on /proc/self/fd/N, which leads to the same file even after
+# unmounting, on a thread (interface does not wait), then another location for swap, like at boot. A swap partition on a
+# removed disk cannot be stopped (device no longer opens): it is attempted, and the response remains in the log.
 
-_tinute = {}  # calea fisierului de swap -> {"fd": descriptor deschis, "disp": partitia pe care sta (sda1)}
-_PARTITIE_NUME_RX = re.compile(r"^(sd[a-z]+)([0-9]*)$")
+_tinute = {}  # swap file path -> {"fd": open descriptor, "dev": partition it resides on (sda1)}
+_PARTITIE_NUME_RX = re.compile(r"^(sd[a-z]+)[0-9]+$|^(mmcblk[0-9]+)p[0-9]+$")
 _scoatere = {"in_lucru": set(), "lucrari": []}
 
 
 def _dispozitivPentru(cale, cale_mounts=None):
-	"""Partitia (sda1) pe care sta fisierul `cale`: punctul de montare cel mai lung din /proc/mounts care il contine, numai
-	pentru dispozitivele /dev/sd*; "" altfel."""
+	"""Resolve the backing disk or card partition from the longest matching mount point."""
 	ales, disp = "", ""
 	cale = cale.replace(os.sep, "/")
 	try:
@@ -1316,15 +1474,15 @@ def _dispozitivPentru(cale, cale_mounts=None):
 					continue
 				punct = _decodeaza(p[1]).replace(os.sep, "/").rstrip("/") or "/"
 				if (cale == punct or cale.startswith(punct.rstrip("/") + "/")) and len(punct) >= len(ales):
-					ales, disp = punct, (p[0][5:] if estePartitie(p[0]) else "")
+					ales, disp = punct, (p[0][5:] if estePartitie(p[0]) or _MMC.fullmatch(p[0]) else "")
 	except OSError:
 		pass
 	return disp
 
 
 def tine(cale, cale_mounts=None):
-	"""Dupa swapon pe un fisier: un descriptor deschis spre el (fara mostenire in procesele copil), ca swapoff sa poata
-	gasi fisierul si dupa ce discul a fost scos si demontat lenes. Partitiile nu (dispozitivul scos nu se mai deschide)."""
+	"""After swapon on a file: an open descriptor to it (without inheritance in child processes), so that swapoff can find the
+	file even after the disk has been removed and lazily unmounted. Partitions do not (removed device can no longer be opened)."""
 	if not cale or estePartitie(cale) or _neluat(cale) or cale in _tinute:
 		return False
 	try:
@@ -1346,20 +1504,20 @@ def elibereaza(cale):
 
 
 def tineActive(cale_swaps=None, cale_mounts=None):
-	"""La pornirea interfetei: descriptorii pentru swap-urile pe fisier pornite deja (calea lor inca duce la fisier)"""
+	"""At interface boot: descriptors for file swaps already started (their path still leads to the file)"""
 	for cale in swapuriActive(cale_swaps):
 		if not estePartitie(cale) and not _neluat(cale) and os.path.isfile(cale):
 			tine(cale, cale_mounts)
 
 
 def _eDinDisc(nume, device):
-	"""partitia `nume` (sda1) e chiar `device` sau o partitie a discului `device` (sda)"""
+	"""partition `nume` (sda1) is exactly `device` or a partition of disk `device` (sda)"""
 	if not nume or not device:
 		return False
 	if nume == device:
 		return True
 	m = _PARTITIE_NUME_RX.match(nume)
-	return bool(m and m.group(1) == device and m.group(2))
+	return bool(m and (m.group(1) or m.group(2)) == device)
 
 
 def _exista(nume):
@@ -1367,8 +1525,8 @@ def _exista(nume):
 
 
 def swapuriScoase(device, active=None, exista=None, cale_mounts=None):
-	"""Swap-urile de oprit cand discul sau partitia `device` (sda, sda1) a fost scoasa: [{"cale", "swapoff"}], cu
-	"swapoff" calea de dat lui swapoff (pentru fisierele tinute, /proc/self/fd/N). Si cele al caror disc nu mai exista."""
+	"""Swaps to stop when disk or partition `device` (sda, sda1) has been removed: [{"path", "swapoff"}], with
+	"swapoff" the path to give to swapoff (for held files, /proc/self/fd/N). And those whose disk no longer exists."""
 	exista = exista or _exista
 	active = swapuriActive() if active is None else active
 	rez, vazute = [], set()
@@ -1392,8 +1550,8 @@ def swapuriScoase(device, active=None, exista=None, cale_mounts=None):
 
 
 def _swapoff(cale):
-	"""swapoff(2) chiar din procesul interfetei (/proc/self/fd/N e al ei), prin libc; fara ctypes, comanda swapoff cu
-	/proc/<pid>/fd/N. (cod, text)"""
+	"""swapoff(2) directly from the interface process (/proc/self/fd/N is its own), via libc; without ctypes, swapoff command with
+	/proc/<pid>/fd/N. (code, text)"""
 	try:
 		import ctypes
 		import ctypes.util
@@ -1411,7 +1569,7 @@ def _swapoff(cale):
 
 
 def opresteScoase(tinte, swapoff=None):
-	"""Pe firul de lucru: swapoff pe fiecare (swapuriScoase), apoi descriptorul inchis. [{"cale", "cod", "text"}]"""
+	"""On the worker thread: swapoff on each (swapuriScoase), then descriptor closed. [{"path", "code", "text"}]"""
 	swapoff = swapoff or _swapoff
 	rez = []
 	for t in tinte:
@@ -1420,7 +1578,7 @@ def opresteScoase(tinte, swapoff=None):
 		except Exception as e:
 			cod, text = -1, str(e)
 		rez.append({"cale": t["cale"], "cod": cod, "text": (text or "").strip()[:120]})
-		# descriptorul ramane cand swapoff a cazut altfel decat „nu e swap” (EINVAL): ramane calea de reincercare
+		# descriptor remains when swapoff failed for reasons other than "not a swap" (EINVAL): the retry path remains
 		if t["cale"] in _tinute and cod in (0, 22):
 			elibereaza(t["cale"])
 	return rez
@@ -1428,19 +1586,19 @@ def opresteScoase(tinte, swapoff=None):
 
 def _scoateSiAlege(tinte):
 	rez = {"oprite": opresteScoase(tinte)}
-	# ca la pornire: pe un receptor cu memorie putina, alt disc cu loc primeste swap-ul (sau nimic, fara mesaj nou)
+	# like at boot: on a receiver with low memory, another disk with space receives the swap (or nothing, without a new message)
 	if trebuieSwapAcum():
 		rez["nou"] = pornesteSingur()
 	return rez
 
 
 def laScoatere(device):
-	"""hotplug: discul sau partitia `device` a fost scoasa. Swap-ul de pe ea se opreste imediat, pe un fir (fara sa
-	astepte interfata), apoi swap-ul trece pe alt disc daca receptorul are nevoie."""
+	"""hotplug: disk or partition `device` has been removed. Swap on it stops immediately, on a thread (without waiting
+	for the interface), then swap moves to another disk if the receiver needs it."""
 	if pePC():
 		return
 	try:
-		# Hotplug anunta si partitia (sda1), si discul (sda): un swap se opreste o singura data
+		# Hotplug announces both the partition (sda1) and the disk (sda): a swap stops only once
 		tinte = [t for t in swapuriScoase(device) if t["cale"] not in _scoatere["in_lucru"]]
 	except Exception as e:
 		print("[HdsSwap] stick scos: %r" % (e,))
@@ -1455,7 +1613,7 @@ def laScoatere(device):
 		global _revizie_inventar
 		print("[HdsSwap] stick scos, swap: %s" % (eroare or rez))
 		if ((rez or {}).get("nou") or {}).get("avertizare"):
-			# SPK0912S: swap-ul a trecut pe alt stick care se poate scoate
+			# SPK0912S: swap moved to another removable stick
 			anuntaStickPus()
 		for t in tinte:
 			_scoatere["in_lucru"].discard(t["cale"])
@@ -1465,7 +1623,7 @@ def laScoatere(device):
 		_revizie_inventar += 1
 	try:
 		from Components.HdsImportSurse import Lucrare
-		# Lucrare cere sa fie tinuta in viata pana la sfarsit (eTimer-ul ei)
+		# Work requires being kept alive until the end (its eTimer)
 		lucru["l"] = Lucrare(lambda: _scoateSiAlege(tinte), gata)
 		_scoatere["lucrari"].append(lucru["l"])
 	except Exception as e:
@@ -1473,13 +1631,13 @@ def laScoatere(device):
 		gata(_scoateSiAlege(tinte), None)
 
 
-# ------------------------------------------------------------------ SPK0912S: oprirea inainte de demontare
+# ------------------------------------------------------------------ SPK0912S: stop before unmount
 def opresteSwapDisc(dispozitiv, swapoff=None, active=None, cale_mounts=None):
-	"""Pe firul de lucru al demontarii (Components/HdsMontareDiscuri, „Demontează” pe televizor si in /mount-disks):
-	swapoff pe swap-urile de pe discul lui `dispozitiv` (sdb1 -> tot discul sdb), INAINTE de umount, cat stickul e inca
-	in receptor (dupa scoatere paginile de pe el nu se mai pot citi: Kernel panic la GI S 8120). Ce e in swap se muta
-	inapoi in memorie (si in zram); daca nu incape, swapoff da eroare si discul ramane montat.
-	{"bun": bool, "oprite": [{"cale", "cod", "text"}], "text": motivul refuzului}"""
+	"""On the unmount worker thread (Components/HdsMontareDiscuri, "Unmount" on TV and in /mount-disks): swapoff on
+	swaps from the disk of `dispozitiv` (sdb1 -> whole disk sdb), BEFORE umount, while the stick is still in the
+	receiver (after removal pages on it cannot be read: Kernel panic on GI S 8120). What is in swap is moved back to
+	memory (and zram); if it doesn't fit, swapoff errors out and the disk remains mounted.
+	{"good": bool, "stopped": [{"path", "code", "text"}], "text": refusal reason}"""
 	global _revizie_inventar
 	nume = os.path.basename((dispozitiv or "").rstrip("/"))
 	m = re.match(r"^(mmcblk[0-9]+|nvme[0-9]+n[0-9]+)(p[0-9]+)?$", nume)

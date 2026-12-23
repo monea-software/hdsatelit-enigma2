@@ -2,16 +2,16 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsRaportCanal.py: "Raporteaza canalul asta" (meniul Beta tester si pagina web a beta testerului). Pe canalul de acum
-# receptorul face pe loc un raport: datele tehnice ale canalului (numele, referinta, satelitul sau pozitia, frecventa,
-# polarizarea, rata de simboluri, sistemul, SID-ul, PID-urile video si audio, codecul, criptat, tunerul, semnalul,
-# marimea imaginii) si ultimele randuri din jurnalele tunerului, zap-ului si decodorului (Components/HdsJurnal.py).
-# Omul poate adauga un rand de text, dar nu e obligat.
+# HdsRaportCanal.py: "Report this channel" (Beta tester menu and beta tester web page). On the current channel,
+# the receiver immediately generates a report: technical channel data (name, reference, satellite or position,
+# frequency, polarization, symbol rate, system, SID, video and audio PIDs, codec, encrypted, tuner, signal,
+# image size) and the last lines from the tuner, zap, and decoder logs (Components/HdsJurnal.py). The user
+# can add a line of text, but is not required to.
 #
-# Raportul pleaca prin coada beta testerului (Components/HdsBetaTester.py), ca un mesaj de fel "greseala" (ruta "mesaj"
-# a serverului, aceeasi limita de mesaje pe zi), cu ecranul RAPORT_ECRAN si cu raportul tehnic ca jurnal atasat
-# ("raport-canal.txt"). Numai pentru cine e inscris in program.
-# Fisierul nu importa nimic din enigma2 la incarcare (probele de pe PC).
+# The report leaves via the beta tester queue (Components/HdsBetaTester.py), as a "bug" type message (server "message"
+# route, same daily message limit), with the RAPORT_ECRAN screen and the technical report as an attached
+# log ("raport-canal.txt"). Only for those enrolled in the
+# program. The file imports nothing from enigma2 on load (PC tests).
 
 import os
 
@@ -47,9 +47,9 @@ VIDEO = {0: "MPEG2", 1: "H264", 3: "VC1", 4: "MPEG4", 5: "VC1-SM", 6: "MPEG1", 7
 
 
 def dateDinServiciu(ref_text, nume, fe, info_valori, semnal=None):
-	"""Datele tehnice ale canalului, din valori deja citite (ca sa se poata proba pe PC):
-	fe = dict-ul tunerului (getAll / sTransponderData), info_valori = dict cu vpid, apid, sid, vtip, criptat, latime,
-	inaltime; semnal = dict (snr_db, calitate, lock) sau None."""
+	"""Technical channel data, from already read values (so it can be tested on PC):
+	fe = tuner dict (getAll / sTransponderData), info_valori = dict with vpid, apid, sid, vtip, encrypted, width,
+	height; signal = dict (snr_db, quality, lock) or None."""
 	d = HdsJurnal.canalDinReferinta(ref_text, nume)
 	fe = fe or {}
 	tip = fe.get("tuner_type") or fe.get("system") or ""
@@ -95,8 +95,8 @@ def dateDinServiciu(ref_text, nume, fe, info_valori, semnal=None):
 
 
 def dateCanalCurent(session=None):
-	"""Datele tehnice ale canalului de acum, din redare (session None: NavigationInstance, pentru pagina web);
-	{} daca nu ruleaza niciun canal."""
+	"""Technical data of the current channel, from playback (session None: NavigationInstance, for the web page);
+	{} if no channel is running."""
 	try:
 		from enigma import iServiceInformation as I, iFrontendInformation as F
 		from ServiceReference import ServiceReference
@@ -148,7 +148,7 @@ def dateCanalCurent(session=None):
 
 
 def textRaport(date, coada=None):
-	"""Raportul tehnic atasat: datele canalului si ultimele randuri din jurnalele tunerului, zap-ului si decodorului."""
+	"""Attached technical report: channel data and the last lines from the tuner, zap, and decoder logs."""
 	coada = coada or HdsJurnal.coada
 	randuri = ["Raportul canalului", HdsJurnal.textCanal(date) or "canal: necunoscut", ""]
 	for comp in JURNALE:
@@ -159,14 +159,14 @@ def textRaport(date, coada=None):
 
 
 def textMesaj(date, text_om=""):
-	"""Textul mesajului: o fraza fixa cu numele canalului si, daca e, randul scris de om."""
+	"""Message text: a fixed phrase with the channel name and, if present, the line written by the user."""
 	t = "Canalul nu merge: %s" % (date.get("nume") or date.get("ref") or "necunoscut")
 	om = " ".join((text_om or "").split())[:TEXT_OM_MAX]
 	return t + ("\n" + om if om else "")
 
 
 def trimite(session, text_om="", B=None, date=None):
-	"""Pune raportul in coada beta testerului. -> (reusit, mesaj pentru om)"""
+	"""Puts the report in the beta tester queue. -> (success, message for the user)"""
 	if B is None:
 		from Components import HdsBetaTester as B
 	b = B._b()

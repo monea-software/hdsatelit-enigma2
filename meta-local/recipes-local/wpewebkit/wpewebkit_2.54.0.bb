@@ -132,6 +132,10 @@ do_install:append() {
     rm -f ${D}${datadir}/wpe-webkit-2.0/inspector.gresource
     rmdir --ignore-fail-on-non-empty ${D}${datadir}/wpe-webkit-2.0 ${D}${datadir}
 }
+# RBX2212A: on the HK1 RBOX R1 the folders of the two rmdir above may not exist (as on HD Satelit OS, PCP1312A 15.12)
+do_install:prepend:hk1rboxr1() {
+    mkdir -p ${D}${libdir}/cmake ${D}${datadir}/wpe-webkit-2.0
+}
 
 FILES:${PN} += "${libdir}/wpe-webkit*/injected-bundle/libWPEInjectedBundle.so"
 
@@ -158,7 +162,11 @@ CXXFLAGS:append:gbquad4kpro = " -DBROADCOM_PLATFORM"
 CFLAGS:append:gbx34k = " -DBROADCOM_PLATFORM"
 CXXFLAGS:append:gbx34k = " -DBROADCOM_PLATFORM"
 CFLAGS:append:ax51 = " -DBROADCOM_PLATFORM"
+CFLAGS:append:bre2ze4k = " -DBROADCOM_PLATFORM"
 CXXFLAGS:append:ax51 = " -DBROADCOM_PLATFORM"
+CXXFLAGS:append:bre2ze4k = " -DBROADCOM_PLATFORM"
+CFLAGS:append:e4hdultra = " -DBROADCOM_PLATFORM"
+CXXFLAGS:append:e4hdultra = " -DBROADCOM_PLATFORM"
 # Galaxy Innovations ET11000 (ETX0412A, 04.12.2026; masina et1x000): EGL din et-v3ddriver-et1x000 (Broadcom v3d-nxpl), ca la
 # libepoxy_1.5.10.bbappend; desenul ramane pe procesor (peticul 0006), deci nxserver (pornit numai cu Kodi) nu trebuie
 CFLAGS:append:et1x000 = " -DBROADCOM_PLATFORM"
@@ -170,7 +178,12 @@ CXXFLAGS:append:osmini4k = " -DBROADCOM_PLATFORM"
 CFLAGS:append:osmio4k = " -DBROADCOM_PLATFORM"
 CXXFLAGS:append:osmio4k = " -DBROADCOM_PLATFORM"
 CFLAGS:append:zgemmah17combo = " -DBROADCOM_PLATFORM"
+CFLAGS:append:zgemmah17twin = " -DBROADCOM_PLATFORM"
 CXXFLAGS:append:zgemmah17combo = " -DBROADCOM_PLATFORM"
+CXXFLAGS:append:zgemmah17twin = " -DBROADCOM_PLATFORM"
+# Formuler F1 (MDC1912B): EGL from formuler-v3ddriver-formuler1, as in libepoxy_1.5.10.bbappend
+CFLAGS:append:formuler1 = " -DBROADCOM_PLATFORM"
+CXXFLAGS:append:formuler1 = " -DBROADCOM_PLATFORM"
 # Dreambox DM900 si DM920 (MDM dm900 egl): ca la libepoxy_1.5.10.bbappend (EGL din libvc5dream)
 CFLAGS:append:dm900 = " -DBROADCOM_PLATFORM"
 CFLAGS:append:dm920 = " -DBROADCOM_PLATFORM"
@@ -394,6 +407,14 @@ PR:arm = "r0.video3.jit4.wvn1"
 # H7: acelasi defconfig ca H17, verificat din nou pentru portul V13.
 CFLAGS:append:zgemmah7 = " -DBROADCOM_PLATFORM"
 CXXFLAGS:append:zgemmah7 = " -DBROADCOM_PLATFORM"
+
+# RBX2212A (22.12.2026): the HK1 RBOX R1 (aarch64, Mesa softpipe) needs 0008-0012 before 0037 too, like meson64 below; the hdsdvb
+# quirk stays inactive without the board sinks of the receivers. Here, not in a bbappend: the order of the patches is the order of reading.
+SRC_URI:append:hk1rboxr1 = " file://0008-GStreamer-require-gl-and-mpegts-only-when-their-options-are-on.patch \
+                             file://0009-GStreamer-add-the-hdsdvb-quirk-for-the-board-decoder-of-satellite-receivers.patch \
+                             file://0010-GStreamer-punch-the-video-hole-when-painting-without-compositing.patch \
+                             file://0011-GStreamer-hdsdvb-stops-decodebin3-at-the-caps-of-the-board-sinks.patch \
+                             file://0012-GStreamer-hdsdvb-board-sinks-preroll-e2-async-for-playbin3-and-MSE.patch"
 
 # CZT0712A (07.12.2026): Dreambox One/Two (meson64, aarch64) iau peticele hdsdvb 0008-0012 AICI, inaintea lui 0037, care schimba
 # GStreamerQuirkHdsDvb.cpp/.h facute de 0009. BitBake aplica :append-urile in ordinea citirii, deci din bbappend-ul

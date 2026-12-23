@@ -15,8 +15,8 @@ def LoadPixmap(path, desktop = None, cached = False, width = 0, height = 0, scal
 		return _LoadPixmapActual(path, desktop)
 	from sys import modules
 	memorie = modules.get("Tools.HdsCautareTema")
-	# Numai resurse PNG ale temei. Pozele generate, copertile si perechile alfa/JPG
-	# se pot schimba chiar in timpul construirii ecranului.
+	# Theme PNG resources only. Generated pictures, covers, and alpha/JPG
+	# pairs can change even while building the screen.
 	if memorie is None or not (path.startswith("/usr/share/enigma2/") and path.partition("#")[0].endswith(".png")):
 		return _LoadPixmapDirect(path, desktop, cached, width, height, scaletoFit, align, autoDetect, size)
 	return memorie.retine("pixmap", (path, id(desktop), bool(cached), bool(autoDetect)), _LoadPixmapDirect,
@@ -30,7 +30,7 @@ def uitaPixmapActuale():
 
 
 def _LoadPixmapActual(path, desktop):
-	"""Icoane cerute explicit: aceeasi decodare pana cand fisierul se schimba."""
+	"""Icons requested explicitly: same decoding until the file changes."""
 	global _octetiActuale
 	cheie = (path, id(desktop), get_ident())
 	try:
@@ -43,7 +43,7 @@ def _LoadPixmapActual(path, desktop):
 		if semn is not None and vechi[0] == semn:
 			return vechi[1]
 		_octetiActuale -= _pixmapActuale.pop(cheie)[3]
-	# Cache-ul istoric cached=True poate tine o versiune veche a aceleiasi cai.
+	# Historical cache cached=True can hold an old version of the same path.
 	ptr = _LoadPixmapDirect(path, desktop, proaspat=True)
 	if ptr is None or semn is None:
 		return ptr
@@ -56,18 +56,18 @@ def _LoadPixmapActual(path, desktop):
 		return ptr
 	while _pixmapActuale and (len(_pixmapActuale) >= MAX_PIXMAP_ACTUALE or _octetiActuale + octeti > MAX_OCTETI_ACTUALE):
 		_octetiActuale -= _pixmapActuale.pop(next(iter(_pixmapActuale)))[3]
-	# Desktopul ramane viu cat intrarea, ca id-ul lui sa nu poata fi refolosit.
+	# The desktop remains alive as long as the entry, so its id cannot be reused.
 	_pixmapActuale[cheie] = (semn, ptr, desktop, octeti)
 	_octetiActuale += octeti
 	return ptr
 
 
 def _LoadPixmapDirect(path, desktop = None, cached = False, width = 0, height = 0, scaletoFit = 0, align = 0, autoDetect = False, size = None, proaspat = False):
-	# PNG/JPG pastreaza incarcatorul nativ; SVG este rasterizat la dimensiunile cerute.
-	# O cale luata din tema poate avea dupa „#” optiunile incarcatorului din C++ (skin.py, ScaraEcran.imagine pune „#size=LxI”
-	# pe temele marite); un plugin care citeste atributul pixmap din skinAttributes o da aici asa cum e (Player media cadea
-	# la deschidere pe tema 2560x1440, asistenta AS197). Se incarca fisierul de dinaintea optiunilor; un fisier care chiar
-	# are „#” in nume ramane cum e.
+	# PNG/JPG keeps the native loader; SVG is rasterized to requested dimensions. A
+	# path taken from the theme can have loader options from C++ after "#" (skin.py, ScaraEcran.image puts "#size=LxI" on
+	# enlarged themes); a plugin reading the pixmap attribute from skinAttributes gives it here as is (Media player crashed
+	# on opening on 2560x1440 theme, support AS197). The file before the options is loaded; a file that actually has "#"
+	# in the name remains as is.
 	optiuni = ""
 	if "#" in path and not isfile(path):
 		path, _, optiuni = path.partition("#")
@@ -98,8 +98,8 @@ def _LoadPixmapDirect(path, desktop = None, cached = False, width = 0, height = 
 		alpha = loadPNG(path + "a.png")
 		ptr = loadJPG(path + "rgb.jpg", alpha)
 	else:
-		# Copertile din cache pot avea alt nume decat formatul continutului.
-		# Un antet necunoscut inseamna lipsa imaginii, nu caderea interfetei.
+		# Covers in cache can have a different name than the content format.
+		# An unknown header means missing image, not interface crash.
 		try:
 			with open(path, "rb") as f:
 				antet = f.read(8)
@@ -119,7 +119,7 @@ def _LoadPixmapDirect(path, desktop = None, cached = False, width = 0, height = 
 
 	return ptr
 
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+# Startup durations separate CPU waiting, without private texts or arguments.
 try:
 	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
 except ImportError:

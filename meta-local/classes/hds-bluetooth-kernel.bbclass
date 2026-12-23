@@ -27,7 +27,8 @@ python hds_bt_configure() {
     if values.get('USB') not in ('y', 'm'):
         return
     symbols = set()
-    for folder in ('net/bluetooth', 'drivers/bluetooth', 'drivers/hid'):
+    # BTF1512A: si controlerele (drivers/input/joystick: xpad) si receptoarele IR (drivers/media/rc: mceusb, imon)
+    for folder in ('net/bluetooth', 'drivers/bluetooth', 'drivers/hid', 'drivers/input/joystick', 'drivers/media/rc'):
         for path in (source / folder).rglob('Kconfig*'):
             symbols.update(re.findall(r'^\s*(?:menu)?config\s+(\w+)', path.read_text(), re.M))
     options = []
@@ -37,13 +38,17 @@ python hds_bt_configure() {
         # Keep the base Bluetooth ABI when adding modules to an existing image.
         if name in ('BT', 'HID') and values.get(name) in ('y', 'm'):
             continue
+        # BTF1512A: un driver incorporat (=y, ca hid-sony si xpad pe HiSilicon) ramane incorporat, nu trece pe modul
+        if value == 'm' and values.get(name) == 'y':
+            continue
         options += ['--module' if value == 'm' else '--enable', name]
     subprocess.check_call([str(source / 'scripts/config'), '--file', str(config)] + options)
     bb.build.exec_func('hds_bt_oldconfig', d)
     values = dict(re.findall(r'^CONFIG_(\w+)=(.*)$', config.read_text(), re.M))
     required = ['BT_HCIBTUSB', 'BT_HIDP', 'UHID']
     required += [name for name in ('BT_BCM', 'BT_INTEL', 'BT_RTL', 'BT_MTK', 'HID_GENERIC') if name in symbols]
-    missing = [name for name in required if values.get(name) != 'm']
+    # a driver kept built in (=y, e.g. UHID and HID_GENERIC on the HiSilicon 4.4.176 kernels) is as good as a module
+    missing = [name for name in required if values.get(name) not in ('y', 'm')]
     if missing:
         bb.fatal('Bluetooth USB/HID: missing modules for %s: %s' % (d.getVar('MACHINE'), ', '.join(missing)))
     bb.note('Bluetooth USB/HID modules verified for %s' % d.getVar('MACHINE'))
@@ -71,7 +76,8 @@ python hds_bt_configure_vechi() {
     if values.get('USB') not in ('y', 'm'):
         return
     symbols = set()
-    for folder in ('net/bluetooth', 'drivers/bluetooth', 'drivers/hid'):
+    # BTF1512A: si controlerele (drivers/input/joystick: xpad) si receptoarele IR (drivers/media/rc: mceusb, imon)
+    for folder in ('net/bluetooth', 'drivers/bluetooth', 'drivers/hid', 'drivers/input/joystick', 'drivers/media/rc'):
         for path in (source / folder).rglob('Kconfig*'):
             symbols.update(re.findall(r'^\s*(?:menu)?config\s+(\w+)', path.read_text(), re.M))
     options = []
@@ -80,13 +86,17 @@ python hds_bt_configure_vechi() {
             continue
         if name in ('BT', 'HID') and values.get(name) in ('y', 'm'):
             continue
+        # BTF1512A: un driver incorporat (=y, ca hid-sony si xpad pe HiSilicon) ramane incorporat, nu trece pe modul
+        if value == 'm' and values.get(name) == 'y':
+            continue
         options += ['--module' if value == 'm' else '--enable', name]
     subprocess.check_call([str(source / 'scripts/config'), '--file', str(config)] + options)
     bb.build.exec_func('hds_bt_oldconfig_vechi', d)
     values = dict(re.findall(r'^CONFIG_(\w+)=(.*)$', config.read_text(), re.M))
     required = ['BT_HCIBTUSB', 'BT_HIDP']
     required += [name for name in ('UHID', 'BT_BCM', 'BT_INTEL', 'BT_RTL', 'BT_MTK', 'HID_GENERIC') if name in symbols]
-    missing = [name for name in required if values.get(name) != 'm']
+    # a driver kept built in (=y, e.g. UHID and HID_GENERIC on the HiSilicon 4.4.176 kernels) is as good as a module
+    missing = [name for name in required if values.get(name) not in ('y', 'm')]
     if missing:
         bb.fatal('Bluetooth USB/HID: missing modules for %s: %s' % (d.getVar('MACHINE'), ', '.join(missing)))
     bb.note('Bluetooth USB/HID modules verified for %s (kernel < 3.7)' % d.getVar('MACHINE'))
@@ -114,7 +124,8 @@ python hds_bt_configure_vechi() {
     if values.get('USB') not in ('y', 'm'):
         return
     symbols = set()
-    for folder in ('net/bluetooth', 'drivers/bluetooth', 'drivers/hid'):
+    # BTF1512A: si controlerele (drivers/input/joystick: xpad) si receptoarele IR (drivers/media/rc: mceusb, imon)
+    for folder in ('net/bluetooth', 'drivers/bluetooth', 'drivers/hid', 'drivers/input/joystick', 'drivers/media/rc'):
         for path in (source / folder).rglob('Kconfig*'):
             symbols.update(re.findall(r'^\s*(?:menu)?config\s+(\w+)', path.read_text(), re.M))
     options = []
@@ -123,13 +134,17 @@ python hds_bt_configure_vechi() {
             continue
         if name in ('BT', 'HID') and values.get(name) in ('y', 'm'):
             continue
+        # BTF1512A: un driver incorporat (=y, ca hid-sony si xpad pe HiSilicon) ramane incorporat, nu trece pe modul
+        if value == 'm' and values.get(name) == 'y':
+            continue
         options += ['--module' if value == 'm' else '--enable', name]
     subprocess.check_call([str(source / 'scripts/config'), '--file', str(config)] + options)
     bb.build.exec_func('hds_bt_oldconfig_vechi', d)
     values = dict(re.findall(r'^CONFIG_(\w+)=(.*)$', config.read_text(), re.M))
     required = ['BT_HCIBTUSB', 'BT_HIDP']
     required += [name for name in ('UHID', 'BT_BCM', 'BT_INTEL', 'BT_RTL', 'BT_MTK', 'HID_GENERIC') if name in symbols]
-    missing = [name for name in required if values.get(name) != 'm']
+    # a driver kept built in (=y, e.g. UHID and HID_GENERIC on the HiSilicon 4.4.176 kernels) is as good as a module
+    missing = [name for name in required if values.get(name) not in ('y', 'm')]
     if missing:
         bb.fatal('Bluetooth USB/HID: missing modules for %s: %s' % (d.getVar('MACHINE'), ', '.join(missing)))
     bb.note('Bluetooth USB/HID modules verified for %s (kernel < 3.7)' % d.getVar('MACHINE'))

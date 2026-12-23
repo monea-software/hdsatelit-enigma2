@@ -563,6 +563,9 @@ config.skin.layout_meniu = ConfigSelection(default="lista", choices=[("lista", "
 # HDSatelit/skin_simplu.xml, scris de receptor/skin/tools/fa_skin_simplu.py). Se alege din Meniu > Interfata si aspect >
 # Tema interfetei (Screens/HdsTemaInterfata.py) si din web (/theme-tv); se aplica la repornirea interfetei. E separata de
 # tema interfetei web (config.plugins.hdswebcontrol.tema_web). Valorile raman identificatori, ca layout_meniu.
+config.skin.varianta_tv = ConfigSelection(default="standard", choices=["standard", "aurora", "dune", "iris"])
+variantaPornita = "standard"
+_culoriVarianta = {}
 config.skin.tema_tv = ConfigSelection(default="clasic", choices=[("clasic", "clasic"), ("pro", "pro"), ("simplu", "simplu")])
 config.skin.intreaba_restart_plugin = ConfigYesNo(default=False)
 TEMA_PRO_FISIER = "HDSatelit/skin_pro.xml"
@@ -783,6 +786,19 @@ if _radacinaSkinUser is not None and _skinUserTema is None:
 	except Exception as err:
 		skinWarning("verificarea temei lui skin_user.xml n-a mers, ramane aplicat: %s" % err)
 
+# Keep assistance overrides below hand-written user files and above the matching built-in variant.
+if skinPornit == _HdsSkinuri.SKIN_IMAGINE and _mediu.get("HDS_MOD_SIGUR") != "1":
+	try:
+		_stilLocal = "pro" if temaProDeIncarcat() else "simplu" if temaSimpluDeIncarcat() else "clasic"
+		_fisierLocal = "skin_user_HDSatelit_%s.xml" % _stilLocal
+		if fileExists(resolveFilename(SCOPE_CONFIG, _fisierLocal)):
+			_local = loadSkin(_fisierLocal, SCOPE_CONFIG)
+			dom_skins.insert(1 if _radacinaSkinUser is not None else 0, dom_skins.pop())
+			if _radacinaSkinUser is None:
+				_radacinaSkinUser = _local
+	except Exception as error:
+		skinWarning("local skin overlay: %s" % error)
+
 # sabloanele listei de canale ale temei alese (registrul componentTemplates; cu tema HD Satelit nu se citeste nimic)
 try:
 	reloadSkinTemplates()
@@ -795,9 +811,14 @@ incarcaAfisaj(rezerva=True)
 try:
 	loadSkin("HDSatelit/skin.xml")
 except Exception as err:
-	# Skinul HDSatelit nu s-a incarcat: NU cadem pe skinul Dreambox (este sters).
-	# Enigma2 va functiona cu skinul default minim incorporat (fara fisier extern).
 	skinWarning("skinul HDSatelit nu s-a incarcat: %s" % err)
+	# RPT2212A: without it there was no font, no colour and no window style, and the interface ended at every start
+	try:
+		from Components import HdsTemaRezerva
+		HdsTemaRezerva.pune(loadSkin, dom_skins, _surseSkin, resolveFilename(SCOPE_SKIN, "HDSatelit/skin.xml"), resolveFilename(SCOPE_FONTS),
+			err, skinNotice)
+	except Exception as err2:
+		skinWarning("tema de rezerva nu s-a pus: %s" % err2)
 
 
 profile("LoadSkinDefault")
@@ -1627,12 +1648,11 @@ def parseFont(s, scale=((1, 1), (1, 1))):
 		return gFont(name, _hds_scaleaza(size * scale[0][0] // scale[0][1]))
 	return gFont(s, _hds_scaleaza(20 * scale[0][0] // scale[0][1]))
 
-def parseColor(s, default = None):
-	"""o culoare #aarrggbb, #rrggbb sau un nume. default (forma OE-Alliance, parseColor(value, default=)): ce se intoarce
-	in locul unei culori gresite, in loc de SkinError"""
+def parseColor(s, default=None, _themeFallback=True):
+	"""Resolve hex and palette colors, giving an explicit default priority over theme fallbacks."""
 	if default is not None:
 		try:
-			return parseColor(s)
+			return parseColor(s, _themeFallback=False)
 		except Exception:
 			return gRGB(default) if isinstance(default, int) else default
 	if not s:
@@ -1641,13 +1661,17 @@ def parseColor(s, default = None):
 		try:
 			return colorNames[s]
 		except KeyError:
-			# HDSatelit: pluginurile altor imagini cer culorile de baza dupa nume (parseColor("red")), pe care le are skinul
-			# implicit al acelor imagini; numai cand skinul nostru nu are numele
-			if s.lower() in CULORI_DE_BAZA:
-				return gRGB(CULORI_DE_BAZA[s.lower()])
-			# tema externa cu gradient intre culori cu nume: se deseneaza prima culoare
-			if dosareSkinStraine and "," in s:
-				return parseColor(s.split(",")[0].strip())
+			name = s.lower()
+			if name in CULORI_DE_BAZA:
+				return gRGB(CULORI_DE_BAZA[name])
+			external = globals().get("dosareSkinStraine")
+			if external and "," in s:
+				return parseColor(s.split(",")[0].strip(), _themeFallback=_themeFallback)
+			# Missing palette entries must not discard the entire widget attribute.
+			if external and _themeFallback:
+				if name in ("red4", "gl"):
+					return gRGB(0xff4d4d if name == "red4" else 0x66ccff)
+				return gRGB(0 if name.startswith(("bg", "background")) else 0xffffff)
 			raise SkinError("color '%s' must be #aarrggbb or valid named color" % (s))
 	try:
 		memorie = getattr(parseColor, '_hex', None)
@@ -1662,9 +1686,9 @@ def parseColor(s, default = None):
 				memorie[s] = valoare
 		return gRGB(valoare)
 	except ValueError:
-		# tema externa cu gradient: se deseneaza prima culoare, ca fundalul sa ramana
+		# Use the first gradient stop as the solid background.
 		if dosareSkinStraine and "," in s:
-			return parseColor(s.split(",")[0].strip())
+			return parseColor(s.split(",")[0].strip(), _themeFallback=_themeFallback)
 		raise
 
 # HDSatelit: culorile de baza dupa nume, #aarrggbb (aa = 00 opac, ff transparent), cand skinul nu le defineste
@@ -1956,12 +1980,23 @@ def _resolveSkinImage(filename, path_prefix):
 	return _siglaTemaLipsa(gasit, path_prefix) or gasit
 
 def _siglaTemaLipsa(filename, path_prefix):
-	# Unele teme aleg sigla dupa numele imaginii si nu au o poza pentru o imagine noua.
-	# Numai cele doua nume de sigla, numai in tema externa, numai daca poza ceruta lipseste.
-	base, sep, options = filename.partition('#')
-	if path.basename(base) not in ('imagelogo.png', 'top_logo.png') or path_prefix not in dosareSkinStraine:
+	"""Recover an external theme asset only after normal resolution failed."""
+	if not path_prefix or path_prefix not in dosareSkinStraine:
 		return None
-	if fileExists(base):
+	base, sep, options = filename.partition('#')
+	name = path.basename(base)
+	if not name or fileExists(base):
+		return None
+	# A stale theme prefix can survive in an icon path or in a pixmaps list.
+	if path.basename(path.dirname(base)) == "icons":
+		for folder in (path_prefix, resolveFilename(SCOPE_SKIN, "skin_default")):
+			icon = path.join(folder, "icons", name)
+			if fileExists(icon):
+				return icon + sep + options
+	local = path.join(path_prefix, name)
+	if fileExists(local):
+		return local + sep + options
+	if name not in ("imagelogo.png", "top_logo.png", "fury_logo.png"):
 		return None
 	sigla = resolveFilename(SCOPE_SKIN, 'hds-protectie-sigla.png')
 	if fileExists(sigla):
@@ -1975,6 +2010,14 @@ def collectAttributes(skinAttributes, node, skin_path_prefix=None, ignore=()):
 			continue
 		if attrib in ("pixmap", "backgroundPixmap", "selectionPixmap") or attrib in POZE_BARA or attrib in POZE_PISTA:
 			value = resolveSkinImage(value, skin_path_prefix)
+		elif attrib == "pixmaps" and "/icons/" in value and skin_path_prefix in dosareSkinStraine:
+			# Keep valid entries and bare siblings in MultiPixmap's original search order.
+			items = value.split(",")
+			for i, item in enumerate(items):
+				if "/icons/" in item:
+					image = resolveFilename(SCOPE_SKIN_IMAGE, item.strip(), path_prefix=skin_path_prefix)
+					items[i] = _siglaTemaLipsa(image, skin_path_prefix) or item
+			value = ",".join(items)
 		elif attrib in ("pointer", "seek_pointer", "seekPointer"):
 			# "file.png:x,y": only the file part is a path
 			name, sep, pos = value.partition(':')
@@ -2461,6 +2504,9 @@ def loadSingleSkinData(desktop, skin, path_prefix, scara = None):
 		for color in c.findall("color"):
 			name = color.attrib.get("name")
 			value = color.attrib.get("value")
+			# Keep saved user palettes intact when switching back to Standard.
+			if _culoriVarianta and (dinHds or skin is _radacinaSkinUser):
+				value = _culoriVarianta.get(name, value)
 			try:
 				if value and "," in value:
 					gradients[name] = value
@@ -2662,6 +2708,7 @@ def rezolutiaTemeiHds(final, poate=None):
 	return final
 
 def loadSkinData(desktop):
+	global variantaPornita, _culoriVarianta
 	skins = dom_skins[:]
 	skins.reverse()
 	# rezolutia finala: a ultimului fisier cu <output> (skinul cu prioritatea cea mai mare care o spune); fisierele
@@ -2674,6 +2721,11 @@ def loadSkinData(desktop):
 	try:
 		from Components import HdsTemaTv as _HdsTemaTv
 		_HdsTemaTv.actualizeazaSystemInfo(dom_skins)
+		if skinPornit == _HdsSkinuri.SKIN_IMAGINE and _mediu.get("HDS_MOD_SIGUR") != "1":
+			variantaPornita = _HdsTemaTv.varianta(config)
+		else:
+			variantaPornita = "standard"
+		_culoriVarianta = _HdsTemaTv.culoriVarianta(variantaPornita)
 	except Exception as e:
 		skinWarning("tema Simplu in SystemInfo: %s" % e)
 	scara = None
@@ -2728,9 +2780,19 @@ def lookupScreen(name, style_id, numaiHds=False):
 				if screen_style_id == -1 and name.find('ummary') > 0:
 					screen_style_id = 1
 				if (style_id != 2 and screen_style_id == -1) or screen_style_id == style_id:
-					if name == "HdsInfoBarBase" and style_id == 0 and esteDinHds(path):
-						from Components.HdsTemaTv import asezareBara
-						x = asezareBara(x)
+					if name in ("InfoBar", "HdsInfoBarBase") and style_id == 0 and esteDinHds(path):
+						# All of them for the first bar, one after the other. The merge of 21.12 (FAK1612L, FAB1612L) had left the last two
+						# in "elif" branches never reached: no resolution in the Pro footer, and the place of the ECM row did nothing.
+						from Components.HdsTemaTv import asezareBara, asezareEcm, rezolutieBaraPro, spatiereBaraPro
+						x = asezareBara(x) if name == "HdsInfoBarBase" else asezareEcm(rezolutieBaraPro(x))
+						x = spatiereBaraPro(x, parseFont, _)
+					elif name in ("SecondInfoBar", "HdsSecondInfoBarFereastra") and style_id == 0 and esteDinHds(path):
+						if getattr(getattr(config.usage, "hds_bara_ip_local", None), "value", False):
+							from Components.HdsTemaTv import antetCuIp
+							x = antetCuIp(x, getFontScalePercent())
+					elif name == "HdsCadruListaCanale" and style_id == 0 and esteDinHds(path):
+						from Components.HdsTemaTv import cadruListaCanale
+						x = cadruListaCanale(x)
 					return x, path
 	# Panoul propriu completeaza numai o tema activa care nu il furnizeaza.
 	if name == "p700_DateMid" and style_id == 0 and not numaiHds:
@@ -2859,6 +2921,9 @@ def expandPanels(element, skin_path, style_id, screen_name, visited = None, cadr
 		if panel.get("hdsPanouStandard") == "data" and cadru is not None:
 			panel = _Tema().panouStandard(panel_name, cadru[2])
 		children += expandPanels(panel, panel_path, style_id, screen_name, visited | {panel_name}, cadru)
+	if style_id == 0 and element.get("name") == "InfoBar" and esteDinHds(skin_path):
+		from Components.HdsTemaTv import adaugaRezolutieBara
+		adaugaRezolutieBara(children, skin_path)
 	return children
 
 def widgetIsWanted(screen, get_attr):
@@ -2969,6 +3034,14 @@ def readSourceWidget(screen, widget, name, skin_path_prefix, scara = None, strai
 
 	if source is None:
 		raise SkinError("source '%s' not found" % wsource)
+	wrender = get_attr('render')
+	if not wrender:
+		if strain:
+			# A skipped external widget is not a missing theme component.
+			skinNotice("%s: no render= for source '%s'" % (name, wsource))
+			return
+		raise SkinError("no render= for source '%s'" % wsource)
+
 	if not hasattr(source, "connectDownstream") and hasattr(source, "onTextChanged"):
 		from Components.Sources.HdsComponentText import HdsComponentText
 		key = "_hds_text_source_" + source_path[0]
@@ -2977,11 +3050,13 @@ def readSourceWidget(screen, widget, name, skin_path_prefix, scara = None, strai
 			adapter = scr[key] = HdsComponentText(source)
 		source = adapter
 
-	wrender = get_attr('render')
-	if not wrender:
-		raise SkinError("no render= for source '%s'" % wsource)
+	# VideoPicture is a passive placeholder. A direct Pig needs decoder
+	# events even when the stream starts after the channel list is shown.
+	if wrender == "Pig" and wsource == "session.VideoPicture" and widget.find("convert") is None:
+		source = scr.get("CurrentService", source)
 
-	for converter in widget.findall("convert"):
+	converters = widget.findall("convert")
+	for converter in converters:
 		ctype = converter.get('type')
 		if not ctype:
 			raise SkinError("convert without type")
@@ -3014,7 +3089,27 @@ def readSourceWidget(screen, widget, name, skin_path_prefix, scara = None, strai
 			c.connect(source)
 		source = c
 
-	renderer_class = my_import('.'.join(("Components", "Renderer", wrender))).__dict__.get(wrender)
+	# Translate the final description, preserving the theme's choice of text.
+	# Inspect the event property on the class to avoid a service lookup here.
+	if strain and converters and parms.lower() in ("description", "shortdescription", "extendeddescription", "fulldescription"):
+		if ctype.lower().endswith("epg") or hasattr(type(getattr(source, "source", None)), "event"):
+			from Components.Converter.EventName import ThemeEventDescription
+			source = ThemeEventDescription.attach(source, parms)
+
+	module = "Components.Renderer." + wrender
+	try:
+		renderer_class = my_import(module).__dict__.get(wrender)
+	except ModuleNotFoundError as error:
+		# A packaged list skin can outlive its custom renderer. Keep the existing
+		# converter, template and selection chain. Never hide a missing dependency.
+		if error.name != module or not wrender.lower().endswith("listbox"):
+			raise
+		from Components.Converter.TemplatedMultiContent import TemplatedMultiContent
+		if not isinstance(source, TemplatedMultiContent) or source.content is None:
+			raise
+		from Components.Renderer.Listbox import Listbox
+		renderer_class = Listbox
+		skinNotice("%s/%s: missing %s, using Components.Renderer.Listbox" % (name, wsource, module))
 	if renderer_class is None:
 		raise SkinError("renderer %s not found" % wrender)
 	# lista desenata dintr-un sablon XML (<template> sau <templates> in widget; vezi convertorSablonXml)
@@ -3281,6 +3376,28 @@ def _citesteTemaInEtape(screen, skin, names, desktop):
 		# ecranele pluginurilor cu <panel> fara nume sau cu locul lui (position/size): copiii se aseaza in originea
 		# panoului, ca in ghidul skin-urilor straine (inainte se pierdeau: "panel None skipped"). Ecranele imaginii nu au.
 		children = expandPanels(myscreen, path, style_id, name, None, cadruPanouri(myscreen, desktop))
+		if name == "InfoBar" and style_id == 0 and esteDinHds(path):
+			from Components.HdsTemaTv import reteaJosBara
+			children = reteaJosBara(children)
+		if name in ("InfoBar", "InfoBarLite") and style_id == 0 and esteDinHds(path) and all(esteDinHds(p) for _, p in children):
+			from Components.HdsTemaTv import insigneSubFta
+			children = insigneSubFta(children)
+
+	if name == "InfoBar" and style_id == 0:
+		from Components.HdsTemaTv import cadruBara, geometrieBara
+		from Components.SystemInfo import SystemInfo
+		original = myscreen
+		fixed = strain or cadruBara(original) is None
+		if screen.__class__.__name__ == "InfoBar":
+			SystemInfo["HdsBaraFixa"] = fixed
+		if not fixed:
+			myscreen, children = geometrieBara(original, children)
+		screen.hdsBaraReglata = myscreen is not original
+		# A live rebuild replaces the window and all renderer references.
+		screen.hdsPozitieBara = screen._hdsPiconVecini = screen._hdsPictogramaVecini = None
+	if not strain and name in ("InfoBar", "InfoBarLite") and style_id == 0 and esteDinHds(path) and all(esteDinHds(p) for _, p in children):
+		from Components.HdsTemaTv import ipBara
+		children = ipBara(children)
 
 	if getattr(screen, "_hdsPregatesteResurse", False):
 		from Tools.HdsResurseTema import pregateste
@@ -3488,12 +3605,9 @@ def _guiInEtape(self, desktop):
 
 
 def pregatesteEcranInEtape(screen, desktop, gata, esec, fundal=None):
-	"""Meniul se pregateste ascuns, cu un singur obiect pe tic.
-	Un singur obiect nativ nu poate fi intrerupt; durata maxima ramane verificabila.
-	fundal (VDU1412A 14.12.2026): functie fara argumente; cat intoarce True (nimeni nu asteapta ecranul), fiecare tic
-	cedeaza si fereastra de dupa ultima tasta (HdsRaspunsTaste.FEREASTRA_S), nu numai tastele deja in coada. Altfel
-	pregatirea pornita la aparitia interfetei (meniul, a doua bara) mergea pe firul interfetei chiar cat omul
-	deschidea lista sau bara, intre ticurile lor; pe a35 nimic nu se pregatea dupa interfata.
+	"""Build a hidden screen on the GUI thread. Background work yields after
+	one step and respects the post-key quiet period. A requested screen may
+	opt into short batches. Individual native calls cannot be interrupted.
 	"""
 	from time import monotonic
 	from enigma import eTimer
@@ -3516,16 +3630,21 @@ def pregatesteEcranInEtape(screen, desktop, gata, esec, fundal=None):
 		if stare["gata"]:
 			return
 		from Tools.HdsRaspunsTaste import cedeaza_interfata
-		if cedeaza_interfata(ceas, fundal=bool(fundal is not None and fundal())):
+		inFundal = bool(fundal is not None and fundal())
+		if cedeaza_interfata(ceas, fundal=inFundal):
 			return
 		inceput = monotonic()
 		terminat = False
 		try:
-			for _i in range(1):
+			grupeaza = not inFundal and stare.get("grupeazaLaCerere", False)
+			for _i in range(32 if grupeaza else 1):
 				try:
 					pas = next(iteratie)
 				except StopIteration:
 					terminat = True
+					break
+				# Never wait or spin for the resource worker in a GUI callback.
+				if grupeaza and (pas == "resurse-asteptare" or monotonic() - inceput >= .002):
 					break
 		except Exception as eroare:
 			iteratie.close()

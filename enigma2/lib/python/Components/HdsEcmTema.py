@@ -1,12 +1,12 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Contractul ECM al temelor pe datele validate ale canalului si politica imaginii."""
+"""ECM contract of themes on validated channel data and image policy."""
 from types import SimpleNamespace
 import re
 
 
 def configurare():
-	"""Alegere proprie, incarcata si cand lipseste din configuratia veche."""
+	"""Own choice, loaded even when missing from old configuration."""
 	from Components.config import config
 	if not hasattr(config.usage, "hds_ecm_compact"):
 		from Components.config import ConfigYesNo
@@ -35,14 +35,14 @@ def alegeCompact(da):
 		el.value = veche
 		el.save()
 		raise
-	# Aceeasi notificare ca la ascunderea sursei, fara un timer suplimentar.
+	# Same notification as source hiding, without an additional timer.
 	_comun()._ecm_redeseneaza()
 	return compact()
 
 
 def incadreaza(text, incape, semnal=""):
-	"""Pastreaza campuri intregi; punctele anunta datele ramase in pagina Acces.
-	Nu scurteaza niciodata o eticheta de sursa si nu modifica datele detaliate."""
+	"""Keeps entire fields; dots announce remaining data in the Access page.
+	Never shortens a source label and does not modify detailed data."""
 	C = _comun()
 	parts = [p.replace("\n", " ").replace("\r", " ") for p in (text if isinstance(text, (list, tuple)) else [text]) if p]
 	tail = [semnal] if semnal else []
@@ -53,14 +53,14 @@ def incadreaza(text, incape, semnal=""):
 		value = C.join(parts[:n] + ["\u2026"] + tail)
 		if incape(value):
 			return value
-	# Pe o caseta neobisnuit de mica, nici semnalul nu incape: omisiune explicita.
+	# On an unusually small box, even the signal doesn't fit: explicit omission.
 	return "\u2026" if incape("\u2026") else ""
 
 
 def randBara(convertor, text, semnal=""):
-	"""Numai randul temei proprii: fontul parametrilor din acelasi panou nativ.
-	Masurarea foloseste fontul final, inclusiv rezolutia si marimea textului.
-	Cu Nu se restabileste fontul initial; temele terte raman neatinse."""
+	"""Only the own theme line: font of parameters in the same native panel.
+	Measurement uses the final font, including resolution and text size. With No,
+	the initial font is restored; third-party themes remain untouched."""
 	C = _comun()
 	full = C.join(text) if isinstance(text, (list, tuple)) else text
 	from Components.HdsTemaTv import skinAles
@@ -82,7 +82,7 @@ def randBara(convertor, text, semnal=""):
 			renderer._hdsEcmFont = initial
 		target = initial[1]
 		if activ:
-			# BarLeft (Clasic) / TechLeft (Pro): acelasi serviciu si acelasi ecran.
+			# BarLeft (Classic) / TechLeft (Pro): same service and same screen.
 			for field in getattr(getattr(convertor, "source", None), "downstream_elements", ()):
 				if getattr(field, "_fn", None) not in ("_bar_left", "_tech_left") or getattr(field, "_page", 0):
 					continue
@@ -90,7 +90,7 @@ def randBara(convertor, text, semnal=""):
 					param = getattr(other, "instance", None)
 					if param is not None:
 						a, b = param.getParent(), inst.getParent()
-						# getParent() poate crea doua invelisuri Python pentru acelasi eWidget.
+						# getParent() can create two Python wrappers for the same eWidget.
 						pa, pb = getattr(a, "this", None), getattr(b, "this", None)
 						if a is b or (pa is not None and pb is not None and int(pa) == int(pb)):
 							target = param.getFont() or target
@@ -122,12 +122,12 @@ def _cititor():
 
 
 def _ascundeServerul():
-	# Adresele si cuvintele de control nu sunt date pentru tema.
+	# Addresses and control words are not provided for the theme.
 	return True
 
 
 def getCaidData():
-	"""Interval, nume/abrevieri si afisarea implicita: metadatele publice ale interfetei."""
+	"""Interval, name/abbreviations, and default display: public interface metadata."""
 	def rand(start, end, name, short, label, visible):
 		return hex(start), hex(end), name, short, label, visible
 	return (
@@ -219,7 +219,7 @@ class GetEcmInfo:
 						parts.append(date["protocol"])
 					if "local" in date:
 						info["source"] = info["from"] = "local" if date["local"] else "network"
-					# Cititorul este disponibil numai prin alegerea si protectia capturii deja existente.
+					# Reader is available only through the choice and existing capture protection.
 					sursa = C.ecm_sursa()
 					if sursa.get("cititor"):
 						info["reader"] = sursa["cititor"]

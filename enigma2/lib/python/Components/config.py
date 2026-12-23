@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from enigma import getPrevAsciiCode
 from Tools.NumericalTextInput import NumericalTextInput
 from Tools.Directories import resolveFilename, SCOPE_CONFIG, fileExists
@@ -35,11 +35,15 @@ MEDIA_NAME_RX = re_compile(r"^/media/(hdd|usb[0-9]*)/?$")
 #            the default if saved_value is 'None' (default)
 #            or invalid.
 #
+# ZAP1812A: marker of an element whose saved value was never set (its __init__ not past saved_value yet)
+_FARA_SALVATA = object()
+
+
 class ConfigElement(object):
 	_hdsGeneratieSalvate = 0
 
 	class _DictionarViu(dict):
-		"""Mutatiile structurii invalideaza fotografia, inclusiv pop/update native."""
+		"""Structure mutations invalidate the snapshot, including native pop/update."""
 		def _muta(self, metoda, *args, **kw):
 			try:
 				return getattr(dict, metoda)(self, *args, **kw)
@@ -58,7 +62,16 @@ class ConfigElement(object):
 		return self.__dict__.get('saved_value')
 
 	def _hdsPuneSalvata(self, valoare):
+		vechi = self.__dict__.get('saved_value', _FARA_SALVATA)
 		self.__dict__['saved_value'] = valoare
+		# ZAP1812A (18.12.2026): the same saved text again (save() of an unchanged setting, a new element without a saved
+		# value) leaves the settings file as it was: no new generation, so the 10 s heartbeat (salveazaSchimbarile) does not
+		# walk the whole settings tree again. On the PC cost gate the new elements made by the modules started after the
+		# interface (~70 a minute) caused 7 walks in the first 60 s; only a really different saved value counts.
+		if valoare is None and (vechi is None or vechi is _FARA_SALVATA):
+			return
+		if type(valoare) is str and type(vechi) is str and vechi == valoare:
+			return
 		ConfigElement._hdsGeneratieSalvate += 1
 
 	saved_value = property(_hdsCitesteSalvata, _hdsPuneSalvata)
@@ -113,16 +126,16 @@ class ConfigElement(object):
 		if sv is None:
 			self.value = self.default
 		else:
-			# _hdsDinText: o clasa de plugin care citeste textul cu fromString (numele din alte imagini); altfel fromstring
+			# _hdsDinText: a plugin class that reads text with fromString (names from other images); otherwise fromstring.
 			self.value = self._hdsDinText(sv)
-		# HDSatelit (TMS1, 24.11.2026; ca in enigma2 de baza): valoarea citita devine si last_value. Altfel last_value ramanea
-		# valoarea din fabrica (din __init__) si onDeselect compara cu ea: o setare salvata "Nu" cu fabrica "Da", pusa iar
-		# pe "Da" dupa repornire, nu chema notificatorii finali (EPG Import "Arata in extensii": randul nu aparea), iar
-		# trecerea cursorului peste randul neschimbat ii chema degeaba ("[EPGImport] Failed to update extensions menu").
+		# HDSatelit (TMS1, 24.11.2026; as in base enigma2): the read value also becomes last_value. Otherwise, last_value remained
+		# the factory value (from __init__) and onDeselect compared against it: a saved setting "No" with factory "Yes", set
+		# back to "Yes" after reboot, did not call final notifiers ("EPG Import" "Show in extensions": row did not appear),
+		# and moving the cursor over the unchanged row called them in vain ("[EPGImport] Failed to update extensions menu").
 		try:
 			self.last_value = copy_copy(self.value)
 		except Exception:
-			# o valoare salvata stricata (ConfigNumber cu "abc"): load nu cade din cauza asta, ca inainte
+			# a corrupted saved value (ConfigNumber with "abc"): load does not crash because of this, as before.
 			pass
 
 	def tostring(self, value):
@@ -133,7 +146,7 @@ class ConfigElement(object):
 		if self.save_disabled or (self.value == self.default and not self.save_forced):
 			self.saved_value = None
 		else:
-			# _hdsInText: o clasa de plugin care scrie textul cu toString (numele din alte imagini); altfel tostring
+			# _hdsInText: a plugin class that writes text with toString (names from other images); otherwise tostring.
 			self.saved_value = self._hdsInText(self.value)
 		if self.callNotifiersOnSaveAndCancel:
 			self.changed()
@@ -202,11 +215,11 @@ class ConfigElement(object):
 			self.changedFinal()
 			self.last_value = self.value
 
-	# HDSatelit: o setare facuta de un plugin scris pentru alte imagini isi scrie si citeste uneori textul cu toString /
-	# fromString, numele de acolo (FootOnSat 1.7, cu ConfigDictionarySet-ul lui). Cand prima clasa care defineste unul din
-	# cele doua nume il are numai pe cel de acolo, load(), save() si isChanged() folosesc perechea pluginului; altfel
-	# tostring / fromstring, ca pana acum. Un text pe care fromString-ul lui nu-l intelege (scris inainte cu str()) se
-	# citeste ca pana acum.
+	# HDSatelit: a setting created by a plugin written for other images sometimes writes and reads its text with toString
+	# / fromString, the names from there (FootOnSat 1.7, with its ConfigDictionarySet). When the first class defining one
+	# of the two names only has the one from there, load(), save() and isChanged() use the plugin's pair; otherwise
+	# tostring / fromstring, as before. Text that its fromString does not understand (written before with str())
+	# is read as before.
 	def _hdsNumeStrain(self, mic, mare):
 		if mic in self.__dict__:
 			return None
@@ -250,7 +263,7 @@ KEY_0 = 12
 KEY_9 = 12+9
 
 class ActionKeys:
-	"""Codurile de taste cerute de pluginuri, identice cu KEY_*."""
+	"""Key codes requested by plugins, identical to KEY_*."""
 	LEFT = KEY_LEFT
 	RIGHT = KEY_RIGHT
 	NUMBER_0 = KEY_0
@@ -271,13 +284,13 @@ class choicesList(object): # XXX: we might want a better name for this
 			elif isinstance(choices, dict):
 				type = choicesList.LIST_TYPE_DICT
 			elif hasattr(choices, "keys") and hasattr(choices, "__getitem__"):
-				# RPC1312A: alt fel de dictionar (OrderedDict din alt modul, un Mapping): ca un dict
+				# RPC1312A: different type of dictionary (OrderedDict from another module, a Mapping): like a dict.
 				choices = dict(choices)
 				type = choicesList.LIST_TYPE_DICT
 			else:
-				# RPC1312A (13.12.2026, paznicul rapoartelor: 37 de receptoare, 142 de pachete, „'choicesList' object has no
-				# attribute 'type'”): enigma2 ruleaza cu python -O, deci assert-ul de aici disparea si un tuplu, un range
-				# sau un generator lasa obiectul fara .type; prima citire a setarii oprea interfata. O secventa e o lista.
+				# RPC1312A (13.12.2026, report watchdog: 37 receivers, 142 packets, "'choicesList' object has no attribute
+				# 'type'"): enigma2 runs with python -O, so the assert here disappeared and a tuple, range or generator left
+				# the object without .type; the first reading of the setting stopped the interface. A sequence is a list.
 				try:
 					choices = list(choices)
 				except TypeError:
@@ -305,7 +318,7 @@ class choicesList(object): # XXX: we might want a better name for this
 
 	def __getitem__(self, index):
 		if not self.choices:
-			# Aceeasi alegere virtuala ca la lungime, iteratie si default.
+			# Same virtual choice as for length, iteration and default.
 			return [""][index]
 		if self.type == choicesList.LIST_TYPE_LIST:
 			ret = self.choices[index]
@@ -319,7 +332,7 @@ class choicesList(object): # XXX: we might want a better name for this
 		try:
 			return lista.index(value)
 		except ValueError:
-			# ConfigSelectionNumber da .value ca numar, iar alegerile lui sunt text (cum asteapta pluginurile): cautam si dupa text
+			# ConfigSelectionNumber provides .value as a number, while its choices are text (as plugins expect): we also search by text.
 			if not isinstance(value, str):
 				return [str(x) for x in lista].index(str(value))
 			raise
@@ -389,7 +402,7 @@ class descriptionList(choicesList): # XXX: we might want a better name for this
 # (id, desc)-tuples (or just only the ids, in case the id
 # will be used as description)
 #
-# Identificatorii se salveaza ca text; la citire se reface tipul din choices.
+# Identifiers are saved as text; upon reading, the type is restored from choices.
 #
 class ConfigSelection(ConfigElement):
 	def __init__(self, choices, default = None):
@@ -427,7 +440,7 @@ class ConfigSelection(ConfigElement):
 		return str(val)
 
 	def fromstring(self, val):
-		# Pastreaza identificatorii text existenti, inclusiv la choices cu tipuri mixte.
+		# Keep existing text identifiers, including for choices with mixed types.
 		for choice in self.choices:
 			if isinstance(choice, str) and choice == val:
 				return choice
@@ -458,8 +471,8 @@ class ConfigSelection(ConfigElement):
 		try:
 			i = self.choices.index(self.value)
 		except ValueError:
-			# Valoarea salvata nu mai e in lista alegerilor (scrisa de un plugin sau de o versiune veche a lui; JAKITAKI,
-			# tema Cobalt, 09.11.2026): tasta nu mai opreste ecranul, alege prima valoare din lista (END pe ultima).
+			# Saved value is no longer in the choices list (written by a plugin or an old version of it; JAKITAKI, Cobalt
+			# skin, 09.11.2026): key no longer stops the screen, selects the first value in the list (END on the last).
 			if nchoices and key in (KEY_LEFT, KEY_RIGHT, KEY_HOME, KEY_END):
 				self.value = self.choices[nchoices - 1 if key == KEY_END else 0]
 			return
@@ -477,13 +490,13 @@ class ConfigSelection(ConfigElement):
 		try:
 			i = self.choices.index(self.value)
 		except ValueError:
-			# valoare care nu e in lista (vezi handleKey): urmatoarea e prima alegere
+			# value not in list (see handleKey): next is the first choice.
 			i = -1
 		self.value = self.choices[(i + 1) % nchoices]
 
 	def getText(self):
-		# HDSatelit 0.7.7 (DLG): tradus la fiecare apel, ca getMulti; _descr tine descrierea netradusa,
-		# iar de la al doilea apel textul ajungea netradus (in romana) in asistenta, pe pagina web si pe afisajul din fata
+		# HDSatelit 0.7.7 (DLG): translated at every call, like getMulti; _descr holds the untranslated description,
+		# and from the second call the text arrived untranslated (in Romanian) in help, on the web page and on the front display.
 		if self._descr is not None:
 			descr = self._descr
 		else:
@@ -540,7 +553,7 @@ class ConfigBoolean(ConfigElement):
 			self.value = True
 
 	def _valoareBool(self):
-		# unele pluginuri pun textul "true"/"false" in loc de True/False (vavoo, raportul 415353): se citeste ca valoare
+		# some plugins put "true"/"false" text instead of True/False (vavoo, report 415353): read as value.
 		v = self.value
 		if isinstance(v, str):
 			return v.strip().lower() in ("true", "1", "yes", "on", "enable", "enabled")
@@ -605,7 +618,7 @@ class ConfigEnableDisable(ConfigBoolean):
 		ConfigBoolean.__init__(self, default = default, descriptions = enable_disable_descriptions)
 
 def _dataText(format, t):
-	"""strftime cu numele zilelor si lunilor in limba meniului (Tools/HdsNumeData.py); la orice eroare, strftime."""
+	"""strftime with day and month names in the menu language (Tools/HdsNumeData.py); on any error, strftime."""
 	try:
 		from Tools.HdsNumeData import dataText
 		return dataText(format, t)
@@ -1110,7 +1123,7 @@ class ConfigText(ConfigElement, NumericalTextInput):
 		return self.text
 
 	def setValue(self, val):
-		# Python 3: valoarea e str; bytes (de ex. din fisiere vechi) se decodeaza din UTF-8
+		# Python 3: value is str; bytes (e.g., from old files) are decoded from UTF-8.
 		if isinstance(val, bytes):
 			try:
 				val = val.decode("utf-8")
@@ -1163,7 +1176,7 @@ class ConfigText(ConfigElement, NumericalTextInput):
 		self.value = str(value)
 
 class ConfigPassword(ConfigText):
-	"""Parola vizibila la scriere si dupa salvare; semnatura ramane compatibila."""
+	"""Password visible when writing and after saving; signature remains compatible."""
 	def __init__(self, default = "", fixed_size = False, visible_width = False, censor = ""):
 		ConfigText.__init__(self, default=default, fixed_size=fixed_size, visible_width=visible_width)
 		self.scrisa = True
@@ -1192,11 +1205,11 @@ class ConfigSelectionNumber(ConfigSelection):
 	def setValue(self, val):
 		ConfigSelection.setValue(self, str(val))
 
-	# Cum asteapta pluginurile: .value e numarul intreg. Fara randul acesta proprietatea venea din ConfigSelection si
-	# intorcea textul (de pilda Vavoo facea "30" * 2 = "3030" si cadea la comparatie).
+	# As plugins expect: .value is the integer. Without this line, the property came from ConfigSelection and
+	# returned text (e.g., Vavoo did "30" * 2 = "3030" and crashed on comparison).
 	value = property(getValue, setValue)
 
-	# default si alegerile raman text; comparam ca text, ca valoarea implicita sa nu para schimbata
+	# default and choices remain text; we compare as text, so the default value does not appear changed.
 	def save(self):
 		if self.save_disabled or (str(self.value) == str(self.default) and not self.save_forced):
 			self.saved_value = None
@@ -1615,7 +1628,7 @@ class ConfigNothing(ConfigSelection):
 
 
 class _DictionarSalvat(ConfigElement._DictionarViu):
-	"""Cheile necunoscute participa la aceeasi generatie ca valorile incarcate."""
+	"""Unknown keys participate in the same generation as loaded values."""
 	def __init__(self, values=()):
 		dict.__init__(self)
 		for k, v in dict(values).items():
@@ -1642,6 +1655,18 @@ class _DictionarSalvat(ConfigElement._DictionarViu):
 		return self
 
 
+def _hdsAduceText(value):
+	"""ZAP1812A: True when an element or container attached under a new name already holds saved text of its own."""
+	try:
+		if isinstance(value, ConfigElement):
+			return value.saved_value is not None
+		if isinstance(value, ConfigSubsection):
+			return bool(value.content.items)
+		return len(value) > 0
+	except Exception:
+		return True
+
+
 class ConfigSubsectionContent(object):
 	@property
 	def stored_values(self):
@@ -1649,7 +1674,11 @@ class ConfigSubsectionContent(object):
 
 	@stored_values.setter
 	def stored_values(self, values):
+		nou = '_stored_values' not in self.__dict__
 		self._stored_values = _DictionarSalvat(values)
+		# ZAP1812A: the empty values of a NEW subsection (ConfigSubsection.__init__) change no text: no new generation
+		if nou and not values:
+			return
 		ConfigElement._hdsGeneratieSalvate += 1
 
 
@@ -1800,9 +1829,18 @@ class ConfigSubsection(object):
 		if name == "saved_value":
 			return self.setSavedValue(value)
 		assert isinstance(value, (ConfigSubsection, ConfigElement, ConfigSubList, ConfigSubDict)), "ConfigSubsections can only store ConfigSubsections, ConfigSubLists, ConfigSubDicts or ConfigElements"
-		ConfigElement._hdsGeneratieSalvate += 1
 		content = self.content
-		content.items[name] = value
+		if name in content.items:
+			# an element replaced: its saved value may differ from the old one
+			ConfigElement._hdsGeneratieSalvate += 1
+			content.items[name] = value
+		else:
+			# ZAP1812A: a NEW name without saved text of its own (a new element, an empty subsection or list; its value from
+			# the file is already in stored_values, which the snapshot keeps, and is given to it just below): the settings text
+			# is the same, no new generation. An element saved before it was attached, or a filled container: new generation.
+			dict.__setitem__(content.items, name, value)
+			if _hdsAduceText(value):
+				ConfigElement._hdsGeneratieSalvate += 1
 		x = content.stored_values.get(name, None)
 		if x is not None:
 			#print "ok, now we have a new item,", name, "and have the following value for it:", x
@@ -1844,8 +1882,8 @@ class ConfigSubsection(object):
 		for x in list(self.content.items.values()):
 			x.load()
 
-	# EXIT intr-un ecran de setari care tine subsectiuni intregi (SubsSupport 2.0.0: keyCancel face x.cancel() pe
-	# config.plugins.subsSupport.external, raportul 493925): ca save(), pe fiecare setare dinauntru
+	# EXIT in a settings screen that holds entire subsections (SubsSupport 2.0.0: keyCancel does x.cancel() on
+	# config.plugins.subsSupport.external, report 493925): like save(), on every setting inside.
 	def cancel(self):
 		for x in list(self.content.items.values()):
 			x.cancel()
@@ -1865,8 +1903,8 @@ class Config(ConfigSubsection):
 		ConfigSubsection.__init__(self)
 
 	def pickle_this(self, prefix, topickle, result):
-		# Fotografia saved_value este deja completa; aici nu modificam dictionarele.
-		# Retinem prefixul comun separat, fara un nume sau rand nou per setare.
+		# The saved_value snapshot is already complete; here we do not modify dictionaries.
+		# We keep the common prefix separate, without a new name or row per setting.
 		prefix = prefix + '.'
 		for key, val in topickle.items():
 			if isinstance(val, dict):
@@ -1882,9 +1920,9 @@ class Config(ConfigSubsection):
 		return ''.join(result)
 
 	def textInEtape(self):
-		"""Numai valori salvate, inclusiv cheile necunoscute, fara fotografia recursiva.
-		Fiecare yield este un checkpoint chiar si pentru o ramura fara valori.
-		Se consuma exclusiv pe interfata; lucratorul primeste numai siruri.
+		"""Only saved values, including unknown keys, without recursive snapshot. Each
+		yield is a checkpoint even for a branch without values. Consumed
+		exclusively on the interface; the worker receives only strings.
 		"""
 		def salvate(obiect):
 			if isinstance(obiect, ConfigSubsection):
@@ -1921,8 +1959,8 @@ class Config(ConfigSubsection):
 		yield from ramura('config', fotografie)
 
 	def fotografieInEtape(self):
-		"""Valori salvate cooperant, apoi tokenuri primitive, fara format pe GUI.
-		Actualizarea stored_values pastreaza contractul descarcarii pluginurilor.
+		"""Values saved cooperatively, then primitive tokens, without GUI
+		formatting. Updating stored_values keeps the plugin download contract.
 		"""
 		def salvate(obiect):
 			if isinstance(obiect, ConfigSubsection):
@@ -2092,9 +2130,9 @@ class TranzactieSetari:
 		precedent = getattr(_firScrieri, "tranzactie", None)
 		if precedent is self:
 			return functie(*args)
-		# Rezervarea poate urma unei salvari de meniu. Numai lucratorul asteapta discul;
-		# profilul sau schimbul HDD nu este refuzat pentru o scriere deja pornita de interfata.
-		# Orice fotografie de disc si revenirea ei trebuie facute inauntrul acestui apel.
+		# Reservation can follow a menu save. Only the worker waits for the disk;
+		# profile or HDD swap is not refused for a write already started by the interface.
+		# Any disk snapshot and its return must be done within this call.
 		with _discScrieri:
 			_firScrieri.tranzactie = self
 			try:
@@ -2181,6 +2219,11 @@ def _scrieSigurDirect(filename, data):
 			vechi = os.stat(tinta)
 		except OSError:
 			vechi = None
+		# FLH2112A: the same settings (interface exit, a plugin that saves again) are not written on flash once more
+		if vechi is not None and vechi.st_size == len(data):
+			with open(tinta, "rb") as f:
+				if f.read() == data:
+					return True
 		with open(nou, "wb") as f:
 			f.write(data)
 			f.flush()
@@ -2221,9 +2264,17 @@ class _FotografiaConfig:
 		self.anulata = threading.Event()
 		self.terminata = threading.Event()
 		self.bine = False
+		self.verify_only = False
 
 	def valida(self):
 		return not self.anulata.is_set() and self.generatie == ConfigElement._hdsGeneratieSalvate
+
+
+# ZAP1812A (18.12.2026): while the settings are written off the interface (HdsConfigProces), the interface looks whether
+# the write ended every ASTEPTARE_SCRIERE_MS (was 10 ms: ~100 ticks a second on the interface thread for as long as the
+# write lasts; short on the PC, long on a receiver whose flash is slow or busy). The write itself does not wait for this
+# tick; only the next save starts at most this much later.
+ASTEPTARE_SCRIERE_MS = 100
 
 
 class ConfigFile:
@@ -2232,12 +2283,12 @@ class ConfigFile:
 	# salveazaSchimbarile() without writing the same file again and again; None = not known yet (after the start).
 	_scris = None
 	_eroareScriere = False
-	# OPT1: semnul fisierului (_semnFisier) chiar dupa ultima noastra scriere a lui _scris; None = nestiut
+	# OPT1: file sign (_semnFisier) right after our last write of _scris; None = unknown.
 	_semnScris = None
 
 	@staticmethod
 	def _semnFisier(cale):
-		"""OPT1: (dispozitiv, inode, marime, ora schimbarii in ns) ale fisierului (urmand legatura), sau None."""
+		"""OPT1: (device, inode, size, change time in ns) of the file (following the link), or None."""
 		try:
 			st = os.stat(cale)
 			return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)
@@ -2245,6 +2296,7 @@ class ConfigFile:
 			return None
 
 	def load(self):
+		self._heartbeat = None
 		self._hashScris = None
 		try:
 			config.loadFromFile(self.CONFIG_FILE, True)
@@ -2257,7 +2309,7 @@ class ConfigFile:
 		retry = getattr(self, '_ceasScriereFundal', None)
 		if retry is not None:
 			retry.stop()
-		# Salvarea ceruta explicit (inclusiv la iesire) asteapta scrierea deja pornita.
+		# Explicitly requested save (including on exit) waits for the already started write.
 		fundal = getattr(self, "_salvareFundal", None)
 		if fundal is not None:
 			fundal["terminat"].wait()
@@ -2265,7 +2317,7 @@ class ConfigFile:
 			self._scris = None
 			self._semnScris = None
 			return
-		# Procesul confirma octetii si semnul, fara sa retrimita textul mare pe GUI.
+		# Process confirms bytes and sign, without resending large text to GUI.
 		if getattr(self, '_hashScris', None) is not None and self._semnScris is not None and self._semnScris == self._semnFisier(self.CONFIG_FILE):
 			from hashlib import sha256
 			text = config.pickle()
@@ -2273,10 +2325,10 @@ class ConfigFile:
 				self._scris = text
 				self._eroareScriere = False
 				return
-		# OPT1 (0.8.0, Eduard 28.11.2026 08:58): iesirea din orice meniu (Menu.menuClosedWithConfigFlush) scria si sincroniza
-		# fisierul pe flash (doua fsync) si cand nu se schimbase nimic; in jurnalele receptoarelor firul interfetei statea acolo
-		# pana la 37 s. Cand textul e chiar cel scris ultima data de noi si fisierul e neatins de atunci (acelasi semn: inode,
-		# marime, ora schimbarii), pe disc e deja exact acest text: nu se mai scrie. Orice alta situatie scrie, ca inainte.
+		# OPT1 (0.8.0, Eduard 28.11.2026 08:58): exiting any menu (Menu.menuClosedWithConfigFlush) wrote and synced the
+		# file to flash (two fsyncs) even when nothing had changed; in receiver logs, the interface thread stayed there for
+		# up to 37 s. When the text is exactly what we last wrote and the file is untouched since then (same sign: inode,
+		# size, change time), this text is already on disk: no more writing. Any other situation writes, as before.
 		if self._semnScris is not None and self._scris is not None and self._semnScris == self._semnFisier(self.CONFIG_FILE) \
 				and config.pickle() == self._scris:
 			return
@@ -2296,13 +2348,13 @@ class ConfigFile:
 			self._semnScris = self._semnFisier(self.CONFIG_FILE)
 
 	def saveInBackground(self, pastreazaCanal=False):
-		"""Salvarea din meniu: fotografia valorilor in felii pe interfata.
-		Scrierile simultane se strang intr-una; save() ramane bariera sincrona la iesire.
-		Rezerva scrierii impiedica o tranzactie de profil sa intre peste ea."""
+		"""Menu save: snapshot of values in slices on the interface. Simultaneous
+		writes are merged into one; save() remains the synchronous barrier on exit. Write
+		reservation prevents a profile transaction from overriding it."""
 		if _amanaScriereSetari(self.CONFIG_FILE, canal=pastreazaCanal):
 			self._scris = self._semnScris = None
 			return False
-		# Compatibilitate pentru consumatorii fara bucla GUI sau configuratie nativa.
+		# Compatibility for consumers without GUI loop or native configuration.
 		if hasattr(config, 'textInEtape') and threading.current_thread() is threading.main_thread():
 			try:
 				from enigma import eTimer
@@ -2341,9 +2393,9 @@ class ConfigFile:
 		if 'job' in stare:
 			job = stare['job']
 			if not job.terminata.is_set():
-				self._ceasFotografie.start(10, True)
+				self._ceasFotografie.start(ASTEPTARE_SCRIERE_MS, True)
 				return
-			if not job.valida():
+			if not job.valida() or (job.verify_only and not job.bine):
 				self._fotografie = None
 				self.saveInBackground(pastreazaCanal=stare['canal'])
 			elif not job.bine:
@@ -2354,6 +2406,16 @@ class ConfigFile:
 			return
 		if stare['generatie'] != ConfigElement._hdsGeneratieSalvate:
 			self.saveInBackground(pastreazaCanal=stare['canal'])
+			return
+		# A heartbeat with no saved mutations needs only an off-thread disk check.
+		if stare['canal'] and getattr(self, '_heartbeat', None) == stare['generatie'] and self._semnScris is not None and getattr(self, '_hashScris', None):
+			stare['iter'].close()
+			job = stare['job'] = _FotografiaConfig([], stare['generatie'])
+			job.verify_only = True
+			if not self._pornesteScriereFundal(job, True):
+				self._heartbeat = None
+				job.terminata.set()
+			self._ceasFotografie.start(ASTEPTARE_SCRIERE_MS, True)
 			return
 		from time import monotonic
 		from Tools.HdsRaspunsTaste import cedeaza_interfata, limita_s
@@ -2381,10 +2443,10 @@ class ConfigFile:
 			job = stare['job'] = _FotografiaConfig(stare['loturi'], stare['generatie'])
 			if not self._pornesteScriereFundal(job, stare['canal']):
 				job.terminata.set()
-			self._ceasFotografie.start(10, True)
+			self._ceasFotografie.start(ASTEPTARE_SCRIERE_MS, True)
 			return
 		except RuntimeError:
-			# Structura schimbata intre ticuri: nu scriem o fotografie incompleta.
+			# Structure changed between ticks: we do not write an incomplete snapshot.
 			self._anuleazaFotografie()
 			self.saveInBackground(pastreazaCanal=stare['canal'])
 			return
@@ -2447,6 +2509,18 @@ class ConfigFile:
 		canal, self._retryCanal = getattr(self, "_retryCanal", False), True
 		self.saveInBackground(pastreazaCanal=canal)
 
+	def _unchangedSettings(self, job):
+		# Restores may preserve inode, size and mtime. Check content as well.
+		from hashlib import sha256
+		if not job.valida() or self._semnScris is None or self._semnFisier(self.CONFIG_FILE) != self._semnScris:
+			return False
+		try:
+			with open(self.CONFIG_FILE, 'rb') as f:
+				digest = sha256(f.read(self._semnScris[2] + 1)).digest()
+		except OSError:
+			return False
+		return digest == self._hashScris and self._semnFisier(self.CONFIG_FILE) == self._semnScris
+
 	def _scrieFundal(self, fundal):
 		global _scrieriActive, _scrieriFundal
 		try:
@@ -2457,24 +2531,30 @@ class ConfigFile:
 					text, canal = cerere
 					if isinstance(text, globals().get('_FotografiaConfig', ())):
 						try:
-							self._hdsProcesFolosit = True
-							from Tools.HdsConfigProces import proces
-							rezultat = proces().scrie(self.CONFIG_FILE, text.loturi, canal, text.valida)
-							self._timpiProces = rezultat
-							text.bine = rezultat is not None
-							self._eroareScriere = not text.bine
-							self._scris = self._verificatFundal = None
-							self._semnScris = rezultat['semn'] if rezultat else None
-							self._hashScris = rezultat['sha256'] if rezultat else None
+							self._heartbeat = None
+							if text.verify_only:
+								text.bine = self._unchangedSettings(text)
+							else:
+								self._hdsProcesFolosit = True
+								from Tools.HdsConfigProces import proces
+								rezultat = proces().scrie(self.CONFIG_FILE, text.loturi, canal, text.valida)
+								self._timpiProces = rezultat
+								text.bine = rezultat is not None
+								self._eroareScriere = not text.bine
+								self._scris = self._verificatFundal = None
+								self._semnScris = rezultat['semn'] if rezultat else None
+								self._hashScris = rezultat['sha256'] if rezultat else None
+							if canal and text.bine:
+								self._heartbeat = text.generatie
 						finally:
-							# Eliberarea fotografiei este si ea marginita, in afara GUI.
+							# Releasing the snapshot is also bounded, outside the GUI.
 							from time import sleep
 							while text.loturi:
 								text.loturi.pop()
 								sleep(0)
 							text.terminata.set()
 					else:
-						# Cedarea se face inainte de orice lucru CPU, nu sub lacatul starii.
+						# Yielding is done before any CPU work, not under the state lock.
 						try:
 							from Tools.HdsFereastraZap import cedeaza
 						except ImportError:
@@ -2537,8 +2617,8 @@ class ConfigFile:
 		60 s on screen, so a channel on which the interface stopped answering within a minute is not the channel of
 		the next start; the whole writes (configfile.save()) write it as before. The first time, the text on disk is
 		read, so a start alone does not write the file. -> True if written now."""
-		# Configuratia reala are acum si fotografia in felii. Valoarea True inseamna
-		# cerere acceptata; confirmarea scrierii ramane _verificatFundal/save().
+		# The real configuration now also has the snapshot in slices. True value means
+		# request accepted; write confirmation remains _verificatFundal/save().
 		if hasattr(config, 'textInEtape') and threading.current_thread() is threading.main_thread():
 			return self.saveInBackground(pastreazaCanal=True)
 		# During a profile transaction even the initial read must stay off main.
@@ -2576,6 +2656,13 @@ class ConfigFile:
 		return None
 
 	def getResolvedKey(self, key):
+		if key == "config.usage.timeshift_path":
+			# Services that start directly in pause also require the path via this call.
+			try:
+				from Components.HdsStocare import locPornireTimeshift
+				return locPornireTimeshift(config.usage)
+			except (ImportError, AttributeError, KeyError, OSError):
+				pass
 		names = key.split('.')
 		if len(names) > 1:
 			if names[0] == "config":
@@ -2594,7 +2681,7 @@ configfile = ConfigFile()
 configfile.load()
 
 def getConfigListEntry(*args):
-	# un singur element e un rand de titlu, care nu se poate alege (ConfigList il sare, elistboxcontent.cpp il deseneaza)
+	# a single element is a title row, which cannot be selected (ConfigList skips it, elistboxcontent.cpp draws it).
 	assert len(args) > 0, "getConfigListEntry needs at least a description"
 	return args
 
@@ -2626,7 +2713,7 @@ def updateConfigElement(element, newelement):
 #print config.pickle()
 
 class _NotificareCuArgumente:
-	"""addNotifier(f, extra_args=[a, b]): f(element, [a, b]); f(element, a, b) cand asa o cere pluginul nu se poate sti, deci ca in celelalte imagini: lista intreaga."""
+	"""addNotifier(f, extra_args=[a, b]): f(element, [a, b]); f(element, a, b) when the plugin requires it cannot be known, so like in other images: the whole list."""
 	def __init__(self, functie, extra_args):
 		self.functie = functie
 		self.extra_args = extra_args
@@ -2635,7 +2722,7 @@ class _NotificareCuArgumente:
 		return self.functie(element, self.extra_args)
 
 
-# callback-uri la salvarea unui ecran de setari: cheia e numele ecranului
+# callbacks when saving a settings screen: the key is the screen name.
 setupOnSave = {}
 
 
@@ -2643,9 +2730,9 @@ def setOnSaveCallback(setup, callback):
 	setupOnSave[setup] = callback
 
 
-# HDSatelit: stratul de compatibilitate cu API-ul din alte imagini al setarilor (pluginurile scrise pentru el).
-# Se adauga numai ce lipseste (o clasa care are deja metoda o pastreaza pe a ei); nimic din ce merge azi nu se schimba.
-# Codurile tastelor sunt aceleasi cu KEY_* de mai sus; PAGEUP...ERASE sunt coduri noi, pe care setarile noastre le ignora.
+# HDSatelit: compatibility layer with the settings API from other images (plugins written for it).
+# Only what is missing is added (a class that already has the method keeps its own); nothing that works today
+# changes. Key codes are the same as KEY_* above; PAGEUP...ERASE are new codes, which our settings ignore.
 ActionKeys.SELECT = KEY_OK
 ActionKeys.DELETE = KEY_DELETE
 ActionKeys.BACKSPACE = KEY_BACKSPACE
@@ -2678,7 +2765,7 @@ def _hdsAdauga(clasa, nume, functie):
 
 
 def _hdsTextAfisat(self, value):
-	"""toDisplayString: textul aratat pentru o valoare (descrierea alegerii, cand setarea are descrieri)."""
+	"""toDisplayString: text shown for a value (choice description, when the setting has descriptions)."""
 	for camp in ("description", "descriptions"):
 		try:
 			d = getattr(self, camp)
@@ -2710,17 +2797,17 @@ _hdsAdauga(ConfigSelection, "getDescriptions", lambda self: [self.toDisplayStrin
 _hdsAdauga(ConfigSelection, "getSelectionList", lambda self: [(x, self.toDisplayString(x)) for x in self.getChoices()])
 _hdsAdauga(ConfigSelection, "setSelectionList", lambda self, choices, default=None: self.setChoices(choices, default))
 _hdsAdauga(ConfigSequence, "getLimits", lambda self: self.limits[0] if len(self.limits) == 1 else self.limits)
-# functia chemata dupa o schimbare (handleKey(key, callback)); la ele o au toate setarile, iar clasele de setari ale
-# pluginurilor o citesc inainte s-o puna (FootOnSat 1.7: self.value = ... in __init__, apoi self.callback = None)
+# function called after a change (handleKey(key, callback)); all settings have them, and plugin settings classes
+# read it before setting it (FootOnSat 1.7: self.value = ... in __init__, then self.callback = None).
 _hdsAdauga(ConfigElement, "callback", None)
 descriptionsList = descriptionList
 
 
 class ConfigDictionarySet(ConfigElement):
-	"""Setarea din alte imagini (toate patru o au) care tine un dictionar de dictionare, salvat ca text: ordinea si
-	alegerile pe care un plugin le pastreaza pe intrari (FootOnSat, ordinea meniului). value = dictionarul;
-	getConfigValue / changeConfigValue / removeConfigValue lucreaza pe o intrare; callback (dat prin handleKey) e chemat
-	dupa fiecare schimbare, ca la ele. Textul salvat se citeste numai ca valoare (literal_eval), nu ca cod."""
+	"""Setting from other images (all four have it) that holds a dictionary of dictionaries, saved as text:
+	order and choices that a plugin keeps on entries (FootOnSat, menu order). value = the dictionary;
+	getConfigValue / changeConfigValue / removeConfigValue work on an entry; callback (given via handleKey) is called
+	after every change, as in theirs. Saved text is read only as a value (literal_eval), not as code."""
 
 	def __init__(self, default=None):
 		ConfigElement.__init__(self)
@@ -2798,14 +2885,14 @@ class ConfigDictionarySet(ConfigElement):
 
 
 def ReadOnly(element):
-	"""Alte imagini: setarea se arata, dar nu se poate schimba din liste (ConfigList o ocoleste)."""
+	"""Other images: setting is shown, but cannot be changed from lists (ConfigList bypasses it)."""
 	element.setReadOnly(True)
 	return element
 
 
 def _hdsCuCallback(clasa):
-	"""handleKey(key, callback=None) pe o clasa a noastra cu handleKey(self, key): pluginurile din alte imagini dau si
-	functia de chemat dupa tasta (YouTube, SubsSupport); fara ea, totul ca pana acum."""
+	"""handleKey(key, callback=None) on our class with handleKey(self, key): plugins from other images also provide the
+	function to call after the key (YouTube, SubsSupport); without it, everything as before."""
 	f = clasa.__dict__.get("handleKey")
 	if f is None or getattr(f, "_hdsCuCallback", False):
 		return

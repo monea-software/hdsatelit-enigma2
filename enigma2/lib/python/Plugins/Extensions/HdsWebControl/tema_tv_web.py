@@ -2,32 +2,32 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# tema_tv_web.py: "Tema interfeței" de pe televizor (Clasic / Pro / Simplu) in interfata web (HdsWebControl).
+# tema_tv_web.py: "Interface theme" from TV (Classic / Pro / Simple) in the web interface (HdsWebControl).
 #
-# Pe televizor: Meniu > Interfata si aspect > Tema interfetei (Screens/HdsTemaInterfata.py). Aici: aceleasi trei teme,
-# aceeasi setare (config.skin.tema_tv), aceeasi logica (Components/HdsTemaTv.py) si aceeasi repornire a interfetei pe
-# calea sigura (TryQuitMainloop 3). Tema de aici e numai a televizorului: tema paginilor web (Setari > Aspectul
-# interfetei web, cookie-ul hds_tema si config.plugins.hdswebcontrol.tema_web) nu se citeste si nu se schimba.
+# On TV: Menu > Interface and appearance > Interface theme (Screens/HdsTemaInterfata.py). Here: same three themes,
+# same setting (config.skin.tema_tv), same logic (Components/HdsTemaTv.py) and same interface restart on the
+# safe path (TryQuitMainloop 3). The theme here is only for the TV: web page theme (Settings > Web interface
+# appearance, hds_tema cookie and config.plugins.hdswebcontrol.tema_web) is not read and not changed.
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/theme-tv                        temele, tema aleasa, tema de pe ecran acum, daca trebuie repornit
-#   POST /api/theme-tv-set?tema=clasic|pro|simplu   alege tema (se vede pe televizor dupa repornirea interfetei)
-#   POST /api/theme-tv-restart             reporneste interfata (TryQuitMainloop 3)
-#   POST /api/theme-tv-reload              RLS6: tema citita din nou (si skin_user*.xml), fara repornire (skin.reincarcaTema)
-#   GET  /api/theme-tv-photo?id=clasic|pro|simplu     previzualizarea temei (JPEG din pachetul skinului)
-#   POST /api/theme-tv-resolution?rezolutie=auto|1080|1440&aplicare=acum|pornire   0.7.5: rezolutia interfetei temei HD
-#                                            Satelit, 1080p sau 2K (Components/HdsRezolutieTv.py; perechea ecranului
-#                                            „Rezoluția interfeței”); in pagina numai unde placa poate 2K. 0.7.7 (SK2): si
-#                                            Automată (2K numai pe iesirea 2160p), cu ce foloseste acum
-#   GET  /api/theme-tv-background                 0.7.6 (TPR): fundalurile temei Pro (din receptor si de pe server, citite pe un
-#                                            fir), fundalul ales, lucrul in curs (Components/HdsFundalPro.py; perechea
-#                                            ecranului "Fundalul temei Pro")
-#   POST /api/theme-tv-background-select?fundal=<id>   pune fundalul ("" = Pro fara fundal); cel de pe server se descarca, apoi
-#                                            interfata reporneste singura
-#   GET  /api/theme-tv-background-photo?fundal=<id>    previzualizarea unui fundal (JPEG)
-#   GET  /theme-tv                            pagina
+# Routes (common gate of HdsJsonResource; what changes something requires, with cookie, POST, same origin
+#   and CSRF header): GET /api/theme-tv themes, chosen theme, current screen theme, if restart is needed
+#   POST /api/theme-tv-set?theme=classic|pro|simple choose theme (seen on TV after interface restart) POST
+#   /api/theme-tv-restart restart interface (TryQuitMainloop 3) POST
+#   /api/theme-tv-reload RLS6: theme read again (and skin_user*.xml), without restart (skin.reincarcaTema) GET
+#   /api/theme-tv-photo?id=classic|pro|simple theme preview (JPEG from skin package) POST
+#   /api/theme-tv-resolution?resolution=auto|1080|1440&apply=now|startup 0.7.5: HD theme interface resolution Satelit,
+#                                            1080p or 2K (Components/HdsRezolutieTv.py; pair of "Interface resolution"
+#                                            screen); in page only where board can 2K. 0.7.7 (SK2): and Automatic (2K
+#                                            only on 2160p output), with what it uses now GET
+#   /api/theme-tv-background 0.7.6 (TPR): Pro theme backgrounds (from receiver and server, read on a thread), chosen background,
+#                                            work in progress (Components/HdsFundalPro.py; pair of "Pro theme
+#                                            background" screen) POST
+#   /api/theme-tv-background-select?background=<id> set background ("" = Pro without background); the one from server is downloaded,
+#                                            then interface restarts itself
+#   GET /api/theme-tv-background-photo?background=<id> background preview (JPEG)
+#   GET /theme-tv page
 #
-# Modulul nu importa nimic din enigma2 la incarcare (probele de pe PC dau config si caile).
+# The module imports nothing from enigma2 on load (PC tests provide config and paths).
 
 MAXIM_POZA = 512 * 1024
 
@@ -54,7 +54,7 @@ def _rezolutie(R=None):
 
 
 def _peEcran():
-	"""latimea interfetei de acum (1920 sau 2560), sau None pe PC"""
+	"""current interface width (1920 or 2560), or None on PC"""
 	try:
 		from enigma import getDesktop
 		return getDesktop(0).size().width()
@@ -63,8 +63,8 @@ def _peEcran():
 
 
 def stareRezolutie(R=None, config=None, latime=None, **cai):
-	"""partea „Rezoluția interfeței” din GET /api/theme-tv: se_alege (placa poate 2K sau e deja pe 2K), aleasa,
-	pe_ecran, motivul unei intoarceri pe 1080p; la Automată aleasa (SK2) si eticheta „(aleasă, acum 2K)” ca pe televizor"""
+	""""Interface resolution" part from GET /api/theme-tv: se_alege (board can 2K or is already on 2K),
+	chosen, pe_ecran, reason for a return to 1080p; at Automatic chosen (SK2) and label "(chosen, now 2K)" as on TV"""
 	R = _rezolutie(R)
 	latime = _peEcran() if latime is None else latime
 	pe_ecran = (R.R1440 if latime and latime >= R.MARIMI[R.R1440][0] else R.R1080) if latime else None
@@ -75,7 +75,8 @@ def stareRezolutie(R=None, config=None, latime=None, **cai):
 		"pe_ecran": pe_ecran,
 		"valori": [{"id": v, "nume": _t(R.NUME[v]), "descriere": _t(R.DESCRIERE[v]),
 			"eticheta": R.eticheta(v, aleasa, pe_ecran, _t)} for v in R.VALORI],
-		"refuz": R.textRefuz(R.citesteRefuz(cai.get("refuz")), _t) or _t(R.notaScalare(config)),
+		# CSC1912A: no note = "" (gettext("") is the catalogue header, shown on the page as a red error before)
+		"refuz": R.textRefuz(R.citesteRefuz(cai.get("refuz")), _t) or (_t(nota) if (nota := R.notaScalare(config)) else ""),
 	}
 
 
@@ -100,7 +101,7 @@ def _progres(config=None):
 
 
 def seteazaRezolutie(argumente, R=None, config=None, sesiune=None, **cai):
-	"""POST /api/theme-tv-resolution: aceeasi alegere ca pe televizor; aplicare=acum reporneste interfata."""
+	"""POST /api/theme-tv-resolution: same choice as on TV; apply=now restarts the interface."""
 	R = _rezolutie(R)
 	mod = argumente.get("aplicare", "pornire")
 	if mod not in ("acum", "pornire"):
@@ -122,7 +123,7 @@ def seteaza(argumente, T=None, config=None, configfile=None, sesiune=None, **cai
 	"""POST /api/theme-tv-set."""
 	if "progres_colorat" in argumente:
 		valoare = argumente["progres_colorat"]
-		if valoare not in ("0", "1") or "tema" in argumente:
+		if valoare not in ("0", "1") or "tema" in argumente or "varianta" in argumente:
 			return {"result": False, "message": _t("Alege Da sau Nu pentru bara de progres colorată.")}
 		setare = _progres(config)
 		setare.value = valoare == "1"
@@ -139,7 +140,8 @@ def seteaza(argumente, T=None, config=None, configfile=None, sesiune=None, **cai
 	if mod == "acum" and sesiune is None:
 		return {"result": False, "message": _t("Interfața nu este gata pentru repornire.")}
 	bun, mesaj, schimbata = T.seteaza(argumente.get("tema", ""), config=config, configfile=configfile,
-		dosar=cai.get("dosar"), exista=cai.get("exista"), traducere=_t, dom_skins=cai.get("dom_skins"))
+		dosar=cai.get("dosar"), exista=cai.get("exista"), traducere=_t, dom_skins=cai.get("dom_skins"),
+		varianta=argumente.get("varianta"))
 	rez = stare(T, config=config, **cai)
 	if bun and schimbata:
 		mesaj = mesaj + " " + _t("Se vede pe televizor după repornirea interfeței.")
@@ -154,9 +156,9 @@ _CEAS = {}
 
 
 def reporneste(sesiune, dupa_ms=1500):
-	"""POST /api/theme-tv-restart: aceeasi cale ca "Repornește interfața" din meniu (TryQuitMainloop 3), dupa
-	`dupa_ms`, ca raspunsul cererii sa plece inainte ca interfata sa se opreasca (in emulator, fara asteptare, cererea
-	ramanea fara raspuns)."""
+	"""POST /api/theme-tv-restart: same path as "Restart interface" from menu (TryQuitMainloop 3), after
+	`dupa_ms`, so the request response leaves before the interface shuts down (in emulator, without waiting, the request
+	remained unanswered)."""
 	if sesiune is None:
 		return {"result": False, "message": _t("Interfața nu este gata pentru repornire.")}
 
@@ -178,8 +180,8 @@ def reporneste(sesiune, dupa_ms=1500):
 
 
 def reincarca(functie=None):
-	"""POST /api/theme-tv-reload: aceeasi actiune ca tasta "Reincarca tema" (skin.reincarcaTema), pe firul interfetei
-	(cererile web ruleaza in bucla enigma2)."""
+	"""POST /api/theme-tv-reload: same action as "Reload theme" key (skin.reincarcaTema), on the interface thread
+	(web requests run in enigma2 loop)."""
 	if functie is None:
 		from skin import reincarcaTema as functie
 	bun, mesaj = functie()
@@ -187,7 +189,7 @@ def reincarca(functie=None):
 
 
 def poza(argumente, T=None, dosar=None):
-	"""(octetii JPEG, None) sau (None, motivul). Numai previzualizarile temelor din pachetul skinului."""
+	"""(JPEG bytes, None) or (None, reason). Only theme previews from the skin package."""
 	T = _tema(T)
 	cale = T.cale_poza(argumente.get("id", ""), dosar)
 	if cale is None:
@@ -207,7 +209,7 @@ def argumente(request):
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
 			cheie = cheie.decode("utf-8", "replace")
-		if cheie not in ("tema", "id", "aplicare", "rezolutie", "fundal"):
+		if cheie not in ("tema", "id", "aplicare", "rezolutie", "fundal", "varianta", "progres_colorat"):
 			continue
 		v = (valori or [b""])[0]
 		if isinstance(v, bytes):
@@ -216,7 +218,7 @@ def argumente(request):
 	return rez
 
 
-# ---------------------------------------------------------------- fundalul temei Pro (TPR, 0.7.6)
+# ---------------------------------------------------------------- Pro theme background (TPR, 0.7.6)
 def _fundal(F=None):
 	if F is not None:
 		return F
@@ -225,8 +227,8 @@ def _fundal(F=None):
 
 
 def stareFundal(F=None, **cai):
-	"""GET /api/theme-tv-background: randurile (id, nume, sursa, aleasa, are_poza), nota, lucrul in curs; porneste citirea
-	catalogului de pe server pe un fir cand nu e proaspat"""
+	"""GET /api/theme-tv-background: rows (id, name, source, chosen, are_poza), note, work in progress; starts reading the
+	catalog from the server on a thread when not fresh"""
 	F = _fundal(F)
 	F.citesteServer()
 	teme, motiv, citeste = F.server()
@@ -240,7 +242,7 @@ def stareFundal(F=None, **cai):
 
 
 def alegeFundal(argumente, F=None, sesiune=None, **cai):
-	"""POST /api/theme-tv-background-select: acelasi pas ca OK pe televizor"""
+	"""POST /api/theme-tv-background-select: same step as OK on TV"""
 	F = _fundal(F)
 	id_ = argumente.get("fundal", "")
 	if id_ and not F.valid(id_):
@@ -253,7 +255,7 @@ def alegeFundal(argumente, F=None, sesiune=None, **cai):
 
 
 def pozaFundal(argumente, F=None, **cai):
-	"""(octetii JPEG, None) sau (None, motivul): previzualizarea unui rand din lista fundalurilor"""
+	"""(JPEG bytes, None) or (None, reason): preview of a row from the background list"""
 	F = _fundal(F)
 	id_ = argumente.get("fundal", "")
 	teme, motiv, _c = F.server()
@@ -280,7 +282,7 @@ def _sesiune():
 
 
 def rute(baza, resource, T=None):
-	"""({nume: resursa de sub /api}, {nume: resursa paginii}). `baza` e HdsJsonResource din plugin.py."""
+	"""({name: resource under /api}, {name: page resource}). `baza` is HdsJsonResource from plugin.py."""
 
 	class StareResource(baza):
 		def render_GET(self, request):
@@ -300,7 +302,7 @@ def rute(baza, resource, T=None):
 					return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 			def render_GET(self, request):
-				return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+				return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 		return ScrieResource()
 
 	class PozaResource(baza):
@@ -350,7 +352,7 @@ def rute(baza, resource, T=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /watchdog: numai din casa, cu browserul asociat sau ?token=."""
+	"""Same gateway as /watchdog: only from home, with the associated browser or ?token=."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -434,6 +436,7 @@ PAGINA = """<!DOCTYPE html>
 <p class="mesaj" id="incarcare">Se citește tema...</p>
 <div id="continut" class="ascuns">
   <p class="mesaj eroare ascuns" id="altSkin"></p>
+  <label>Varianta de culori <select id="varianta"></select></label>
   <div class="teme" id="teme"></div>
   <section class="card rezolutie" id="bare">
     <h2>Bara de progres colorată</h2>
@@ -523,6 +526,9 @@ $("progresColorat").addEventListener("change", function(){
 function arata(d){
   $("progresColorat").value = d.progres_colorat ? "1" : "0";
   previzualizeazaBare();
+  var v = $("varianta"); v.textContent = ""; var butoane = []; v.disabled = d.skin_imaginii === false;
+  d.variante.forEach(function(a){ v.add(new Option(a.nume, a.id)); });
+  v.value = d.varianta;
   var c = $("teme"); c.textContent = "";
   d.teme.forEach(function(t){
     var card = document.createElement("section"); card.className = "card" + (t.aleasa ? " aleasa" : "");
@@ -542,16 +548,22 @@ function arata(d){
     var de = document.createElement("p"); de.className = "descriere"; de.textContent = t.descriere; card.appendChild(de);
     var b = document.createElement("button"); b.type = "button";
     b.textContent = "Aplică acum";
-    b.disabled = (t.aleasa && t.activa) || !t.disponibila || d.skin_imaginii === false;
     b.addEventListener("click", function(){ alege(t.id, "acum"); });
     card.appendChild(b);
     var maiTarziu = document.createElement("button"); maiTarziu.type = "button";
     maiTarziu.textContent = "La următoarea pornire";
-    maiTarziu.disabled = t.aleasa || !t.disponibila || d.skin_imaginii === false;
+    function actualizeaza(){
+      var blocat = !t.disponibila || v.disabled;
+      maiTarziu.disabled = blocat || (t.aleasa && v.value === d.varianta);
+      b.disabled = blocat || (maiTarziu.disabled && t.activa && v.value === d.varianta_activa);
+    }
+    butoane.push(actualizeaza);
+    actualizeaza();
     maiTarziu.addEventListener("click", function(){ alege(t.id, "pornire"); });
     card.appendChild(maiTarziu);
     c.appendChild(card);
   });
+  v.onchange = function(){ butoane.forEach(function(f){ f(); }); };
   $("altSkin").textContent = d.nota_skin || "";
   $("altSkin").classList.toggle("ascuns", !d.nota_skin);
   $("repornire").classList.toggle("ascuns", !d.repornire);
@@ -595,7 +607,7 @@ function citeste(){
   }).catch(function(){ $("incarcare").textContent = "Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."; });
 }
 function alege(id, aplicare){
-  var q = new URLSearchParams(); q.set("tema", id); q.set("aplicare", aplicare);
+  var q = new URLSearchParams(); q.set("tema", id); q.set("varianta", $("varianta").value); q.set("aplicare", aplicare);
   mesaj("Se salvează tema...");
   cerere("/api/theme-tv-set", "POST", q).then(function(d){
     if(d.teme){ arata(d); } mesaj(d.message, !d.result);
@@ -665,11 +677,11 @@ citeste();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -682,6 +694,7 @@ TEXTE_PAGINA = {
 		N_("Valoare de exemplu"),
 		N_("Emisiune"), N_("Semnal"), N_("Calitate"),
 		N_("Aplică acum repornește interfața. La următoarea pornire păstrează alegerea fără repornire."),
+		N_("Varianta de culori"),
 		N_("Tema interfeței de pe televizor"),
 		N_("Vremea pe televizor și pe afișaj"),
 		N_("Cum arată meniurile, lista de canale, ghidul și barele de informații pe televizor. Tema "
@@ -718,9 +731,9 @@ TEXTE_PAGINA = {
 		N_("Se repornește interfața..."),
 		N_("Se reîncarcă tema..."),
 		N_("Se salvează rezoluția..."),
-		# 0.7.5 (PRB, 14.11.2026): textele sablonului care lipseau din lista
+		# 0.7.5 (PRB, 14.11.2026): template texts missing from the list
 		N_("pe ecran acum"),
-		# 0.7.6 (TPR): fundalul temei Pro
+		# 0.7.6 (TPR): Pro theme background
 		N_("Se citesc fundalurile de pe server..."),
 		N_("Previzualizarea fundalului"),
 		N_("Fundalul de acum"),
@@ -732,10 +745,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

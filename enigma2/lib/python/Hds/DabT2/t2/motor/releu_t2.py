@@ -1,42 +1,42 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Releul DVB-T2 din satelit (T2-MI): fluxurile pe 127.0.0.1:8889, controlul pe 127.0.0.1:8890. Facut de hdsatelit.com.
-Ruleaza ca proces separat (nice 10), pornit de plugin; niciodata in enigma2.
+"""Satellite DVB-T2 relay (T2-MI): streams on 127.0.0.1:8889, control on 127.0.0.1:8890. Made by hdsatelit.com.
+Runs as separate process (nice 10), started by plugin; never in enigma2.
 
   python3 releu_t2.py /tmp/hdst2mi-feed.json [--port 8889] [--port-control 8890] [--inactiv 30] [--iesi-fara-clienti]
 
-  Portul fluxurilor (feed http_port, --port):
-  GET /t2/<feed>/<plp>              TS DVB-T2 decapsulat (video/mp2t)
-  Portul de control (feed port_control, --port-control, implicit portul fluxurilor + 1):
-  GET /stare                        JSON: sursa, debit, decapsulatoare, procesor, memorie
-  GET /t2/<feed>/<plp>/servicii     JSON din PAT si SDT ale fluxului scos (cand sunt complete sau dupa 6 s)
+  Stream port (feed http_port, --port):
+  GET /t2/<feed>/<plp> Decapsulated DVB-T2 TS (video/mp2t)
+  Control port (feed port_control, --port-control, default stream port + 1): GET
+  /stare JSON: source, bitrate, decapsulators, processor, memory GET
+  /t2/<feed>/<plp>/servicii JSON from PAT and SDT of the extracted stream (when complete or after 6 s)
 
-MODUL BINAR (implicit pe receptor: binarul exista, drumul e http8001, nu e sursa falsa): releul Python NU atinge datele.
-bin/t2mi_decap asculta singur pe portul fluxurilor (-u, cel mult 8 clienti), se conecteaza la 8001 doar cat are clienti
-(-h, -I), numara sesiunile 8001 (-c) si scrie statistici (-j) si pachetele PAT/SDT (-P) in fisiere mici din /tmp.
-Releul raspunde doar pe portul de control (citeste acele fisiere la cerere) si supravegheaza binarul: il reporneste daca
-iese (cel mult 5 ori in 10 minute), il opreste la iesire. Binarul se porneste din firul principal (PR_SET_PDEATHSIG
-se leaga de firul care l-a pornit).
-REZERVA (binar lipsa, alt drum, --sursa-falsa): releul de dinainte, cu fluxurile pe portul fluxurilor; acelasi handler
-raspunde si pe portul de control.
+BINARY MODE (default on receiver: binary exists, path is http8001, not fake source): Python relay DOES NOT touch
+data. bin/t2mi_decap listens alone on stream port (-u, at most 8 clients), connects to 8001 only while it has clients
+(-h, -I), counts 8001 sessions (-c) and writes statistics (-j) and PAT/SDT packets (-P) in small files in
+/tmp. Relay responds only on control port (reads those files on request) and supervises binary: restarts it if it
+exits (at most 5 times in 10 minutes), stops it on exit. Binary is started from main thread (PR_SET_PDEATHSIG
+binds to the thread that started
+it). RESERVE (binary missing, other path, --sursa-falsa): previous relay, with streams on stream port; same
+handler responds on control port.
 
-Sursa implicita: http://127.0.0.1:8001/<referinta purtatorului> (DOVEDIT pe receptor: singurul drum T2-MI
-fara pierderi; TAP pierde ~35%). Tunerul il acordeaza streamserverul enigma2, nu releul: primele date pot veni
-dupa pana la 90 s (rotirea antenei); raspunsul 400 in corp (tuner ocupat) se reincearca singur.
-Referinta: feed['ref_8001'] sau feed['purtator'] = {sid, tsid, onid, ns} -> 1:0:1:SID:TSID:ONID:NS:0:0:0:.
+Default source: http://127.0.0.1:8001/<carrier reference> (PROVEN on receiver: the only T2-MI path
+without loss; TAP loses ~35%). Tuner is tuned by enigma2 streamserver, not relay: first data may arrive
+after up to 90 s (antenna rotation); 400 response in body (tuner busy) retries itself.
+Reference: feed['ref_8001'] or feed['purtator'] = {sid, tsid, onid, ns} -> 1:0:1:SID:TSID:ONID:NS:0:0:0:.
 
-Memorie: vezi REGULILE din comun/surse.py (demux cel mult 1 MB, nimic mare in /tmp). Releul nu scrie fisiere; in
-modul binar binarul scrie doar fisiere mici (statistici sub 16 KB, PAT/SDT cel mult 64 KB, contorul de sesiuni).
-Cai (feed sau argumente): fisier_stat / --fisier-stat, fisier_psi / --fisier-psi, fisier_sesiuni / --fisier-sesiuni.
+Memory: see RULES in comun/surse.py (demux at most 1 MB, nothing large in /tmp). Relay does not write files; in
+binary mode, binary writes only small files (statistics under 16 KB, PAT/SDT at most 64 KB, session counter).
+Paths (feed or arguments): fisier_stat / --fisier-stat, fisier_psi / --fisier-psi, fisier_sesiuni / --fisier-sesiuni.
 
-In rezerva munca grea o face tot binarul, prin teava: releul ii da TS pe stdin si publica stdout. Daca binarul
-lipseste se foloseste motor/t2mi.py (referinta, lent).
-Sursa (surse.pachete_ts) porneste la primul client si se opreste dupa --inactiv secunde fara clienti.
-Forma datelor din TAP se afla la pornire: pachete de 188 -> t2mi_decap -p PID; unitati fara antete -> -r.
-Optional in feed: drum_ts (http8001|tap|dvr|fifo), port_8001, termen_8001, fifo, nule (true = -n), direct (true = binarul
-citeste singur fd-ul demux-ului, fara Python pe drum; cere si forma: ts188|sarcina).
-Merge pe Python 3 si pe Python 2.7 (imagini vechi, fara al doilea Python): ajutoarele din comun/compat.py."""
+In reserve, heavy lifting is still done by the binary, via pipe: relay gives it TS on stdin and publishes
+stdout. If binary is missing, motor/t2mi.py is used
+(reference, slow). Source (surse.pachete_ts) starts at first client and stops after --inactiv seconds
+without clients. TAP data format is found at startup: 188 packets -> t2mi_decap -p PID; units without
+headers -> -r. Optional in feed: drum_ts (http8001|tap|dvr|fifo), port_8001, termen_8001, fifo, nule (true = -n), direct
+(true = binary reads demux fd itself, no Python in path; requires format: ts188|sarcina).
+Works on Python 3 and Python 2.7 (old images, without second Python): helpers in comun/compat.py."""
 from __future__ import division
 
 import json
@@ -53,10 +53,10 @@ import time
 
 AICI = os.path.dirname(os.path.abspath(__file__))
 RADACINA = os.path.dirname(AICI)
-# Codul comun (surse.py, releu_http.py, text_dvb.py) se cauta in ordine: in imaginea HDSatelit doua niveluri mai sus
-# (Hds/DabT2/t2/motor -> Hds/DabT2); ca plugin in Plugins/SystemPlugins/HdsComun (langa Extensions, apoi calea
-# fixa), inaintea directoarelor comun/ de dinainte (un rest ramas de la o instalare veche nu are voie sa fie luat in
-# locul lui); in surse (S) comunul e S/comun, gasit prin ultima cale. Un dosar intra numai daca are surse.py.
+# Common code (surse.py, releu_http.py, text_dvb.py) is searched in order: in HDSatelit image two levels above
+# (Hds/DabT2/t2/motor -> Hds/DabT2); as plugin in Plugins/SystemPlugins/HdsComun (next to Extensions, then
+# fixed path), before previous comun/ directories (a remnant from an old installation must not be taken instead);
+# in sources (S) the common is S/comun, found via last path. A folder enters only if it has surse.py.
 for _d in (AICI, RADACINA):
     if os.path.isdir(_d) and _d not in sys.path:
         sys.path.append(_d)
@@ -70,13 +70,13 @@ for _d in (os.path.normpath(os.path.join(AICI, '..', '..')),
 import releu_http as H             # noqa: E402
 import surse                       # noqa: E402
 
-if sys.version_info[0] < 3:        # Python 2.7: aceleasi nume ca pe Python 3
+if sys.version_info[0] < 3:        # Python 2.7: same names as on Python 3
     from compat import (monoton as _monoton, ceas_procesor as _ceas_procesor, scrie_fd as _scrie_fd,  # noqa: E402
                         asteapta_proces as _asteapta_proces, TimeoutExpired as _TimeoutExpired,
                         fisier_nul as _fisier_nul, INCHIDE_FD as _INCHIDE_FD, BlockingIOError, BrokenPipeError)
-    OSError = EnvironmentError     # noqa: A001  (pe 2.7 IOError si socket.error nu sunt OSError)
+    OSError = EnvironmentError     # noqa: A001  (on 2.7 IOError and socket.error are not OSError)
     _PY2 = True
-    _B = bytearray                 # bytes(...) pe 2.7 e str: str[i] da un sir, nu un numar
+    _B = bytearray                 # bytes(...) on 2.7 is str: str[i] gives a string, not a number
 else:
     _monoton = time.monotonic
     _ceas_procesor = time.process_time
@@ -94,14 +94,14 @@ else:
 
 
 def _fir(tinta, nume, args=()):
-    """threading.Thread(..., daemon=True); pe 2.7 Thread nu primeste daemon in constructor."""
+    """threading.Thread(..., daemon=True); on 2.7 Thread does not receive daemon in constructor."""
     t = threading.Thread(target=tinta, name=nume, args=args)
     t.daemon = True
     return t
 
 
 def _popen_fara_iesiri(cmd, **kw):
-    """Popen cu iesirile (si intrarea, daca nu e data) spre /dev/null; pe 2.7 fara subprocess.DEVNULL."""
+    """Popen with outputs (and input, if not given) to /dev/null; on 2.7 without subprocess.DEVNULL."""
     nul = _fisier_nul()
     try:
         for k in ('stdin', 'stdout', 'stderr'):
@@ -112,32 +112,32 @@ def _popen_fara_iesiri(cmd, **kw):
             nul.close()
 
 ASTEPTARE_SERVICII_S = 6.0
-TERMEN_8001_S = 90.0               # streamserverul acordeaza tunerul si poate roti antena
-CAP_CLIENT = 4 * 1024 * 1024       # ~0,8 s la 40 Mbit/s
+TERMEN_8001_S = 90.0               # streamserver tunes the tuner and can rotate the antenna
+CAP_CLIENT = 4 * 1024 * 1024       # ~0.8 s at 40 Mbit/s
 MAX_PLP = 2
 BLOC = 65536
 STAT_BINAR = '/tmp/hdst2mi-stat.json'
 PSI_BINAR = '/tmp/hdst2mi-psi.ts'
-SESIUNI_8001 = '/tmp/hds-8001-sesiuni'   # acelasi fisier ca in comun/sesiuni8001.py
+SESIUNI_8001 = '/tmp/hds-8001-sesiuni'   # same file as in comun/sesiuni8001.py
 CITIRE_FISIER_MAX = 64 * 1024
-REPORNIRI_MAX = 5                  # repornirile binarului intr-o fereastra de REPORNIRI_FEREASTRA_S
+REPORNIRI_MAX = 5                  # binary restarts within a REPORNIRI_FEREASTRA_S window
 REPORNIRI_FEREASTRA_S = 600.0
-# Defectul 10b: binarul isi citeste la pornire randurile din -c (fereastra 4/120 s ramane si peste reporniri), dar pauza
-# de dupa conexiunile care nu au fost sesiuni (400, ocupat, inchidere inainte de antet) se pierde la repornire. De aceea
-# pauza dintre reporniri creste si ea: 2, 4, 8, 16, 32, 60 s, si revine la 2 s doar cand /stat arata date adevarate.
+# Defect 10b: binary reads its rows from -c at startup (4/120 s window remains across restarts), but delay after
+# connections that were not sessions (400, busy, close before header) is lost on restart. That is why delay
+# between restarts also increases: 2, 4, 8, 16, 32, 60 s, and returns to 2 s only when /stat shows real data.
 PAUZA_REPORNIRE_S = 2.0
 PAUZA_REPORNIRE_MAX_S = 60.0
-CONEXIUNI_FEREASTRA = 4            # -R: cel mult atatea conexiuni 8001 in 120 s (dat explicit, nu implicitul binarului)
+CONEXIUNI_FEREASTRA = 4            # -R: at most this many 8001 connections in 120 s (given explicitly, not binary default)
 _SIGKILL = getattr(signal, 'SIGKILL', 9)
 _ARH = {'armv7l': 'armv7', 'armv7': 'armv7', 'armv6l': 'armv7', 'aarch64': 'aarch64', 'arm64': 'aarch64',
         'mips': 'mipsel', 'mipsel': 'mipsel', 'x86_64': 'x86_64', 'amd64': 'x86_64'}
 
 
 def nume_contor(url):
-    """Numele randurilor binarului in fisierul sesiunilor 8001 (-c), ca in t2/bin/t2mi_decap.c nume_contor_din_url:
-    "t2mi_decap.<FNV-1a pe 32 de biti al adresei -h, 8 cifre hex>". Fereastra de 4 conexiuni / 120 s si pauza de la
-    pornire a binarului se socotesc numai pe randurile aceluiasi purtator (OC2: dupa o cautare DVB-T2 prin satelit,
-    sesiunile invatarii altor fluxuri opreau zap-ul pana la 120 s). Fara adresa: vechiul "t2mi_decap"."""
+    """Names of the binary's rows in the 8001 session file (-c), as in t2/bin/t2mi_decap.c nume_contor_din_url:
+    "t2mi_decap.<FNV-1a on 32 bits of -h address, 8 hex digits>". The window of 4 connections / 120 s and the binary's
+    startup pause are counted only on rows of the same carrier (OC2: after a DVB-T2 satellite search, learning
+    sessions of other streams stopped the zap for up to 120 s). Without address: the old "t2mi_decap"."""
     if not url:
         return 't2mi_decap'
     h = 2166136261
@@ -147,7 +147,7 @@ def nume_contor(url):
 
 
 class Jurnal(object):
-    PLAFON = 64 * 1024              # REGULA 2: stderr ajunge intr-un fisier din /tmp (RAM); peste plafon se tace
+    PLAFON = 64 * 1024              # RULE 2: stderr ends up in a file in /tmp (RAM); above limit it stays silent
 
     def __init__(self):
         self._ultim = {}
@@ -173,7 +173,7 @@ class Jurnal(object):
 
 
 def curata_id(feed_id):
-    """La fel ca buchete._curata_id: asa se construieste URL-ul in plugin."""
+    """Same as buchete._curata_id: this is how the URL is built in the plugin."""
     return ''.join(ch for ch in str(feed_id or '') if ch.isalnum() or ch in '_-.')[:64]
 
 
@@ -193,7 +193,7 @@ def gaseste_binarul(cerut=None):
     return None
 
 
-# ---------------------------------------------------------------- PSI din fluxul scos
+# ---------------------------------------------------------------- PSI from the extracted stream
 _T32 = []
 for _i in range(256):
     _c = _i << 24
@@ -210,20 +210,22 @@ def crc32_mpeg(d):
     return c
 
 
-from text_dvb import text_dvb      # noqa: E402  (comun/text_dvb.py, acelasi cod ca in detector)
+from text_dvb import text_dvb      # noqa: E402  (comun/text_dvb.py, same code as in detector)
 
 
 class Psi(object):
-    """PAT (PID 0) si SDT actual (PID 0x11, table_id 0x42) din pachete TS de 188 aliniate. Pachetele cu PID-urile
-    cautate se gasesc cu bytes.find (in C), nu pachet cu pachet."""
+    """PAT (PID 0) and current SDT (PID 0x11, table_id 0x42) from aligned 188 TS packets. Packets with searched
+    PIDs are found with bytes.find (in C), not packet by packet."""
     _TIPARE = (b'\x47\x40\x00', b'\x47\x00\x00', b'\x47\x40\x11', b'\x47\x00\x11')
 
     def __init__(self):
         self.pat = None              # (tsid, {program: pid_pmt})
-        self.sdt = {}                # sid -> {'nume', 'furnizor', 'tip'}
+        self._pat_key = None
+        self._pat_sections = {}
+        self.sdt = {}                # sid -> {'name', 'provider', 'type'}
         self.onid = None
         self.tsid_sdt = None
-        self._sectiuni_sdt = {}      # section_number -> octeti (pentru completitudine)
+        self._sectiuni_sdt = {}      # section_number -> bytes (for completeness)
         self._ultima_sdt = None
         self._buc = {0: None, 0x11: None}
         self._rest = b''
@@ -238,8 +240,8 @@ class Psi(object):
 
     def adauga(self, bloc):
         if _PY2 and type(bloc) is not bytearray:
-            bloc = bytearray(bloc)       # pe 2.7 os.read da str: p[1] ar fi un sir si PID-ul ar iesi gresit, tacut
-        # citirile din pipe nu cad pe 188: restul se lipeste in fata urmatorului bloc
+            bloc = bytearray(bloc)       # on 2.7 os.read gives str: p[1] would be a string and PID would come out wrong,
+        # silently pipe reads do not fall on 188: remainder sticks to the front of the next block
         if self._rest:
             bloc = self._rest + bloc
         n = len(bloc) // 188 * 188
@@ -302,12 +304,27 @@ class Psi(object):
                 self._sdt(s)
 
     def _pat(self, s):
+        if not s[5] & 1 or s[6] > s[7]:
+            return
         tsid = (s[3] << 8) | s[4]
+        key = (tsid, s[5], s[7])
+        if key != self._pat_key:
+            self._pat_key = key
+            self._pat_sections.clear()
+            self.pat = None
         prog = {}
         for i in range(8, len(s) - 4 - 3, 4):
             nr = (s[i] << 8) | s[i + 1]
             if nr:
                 prog[nr] = ((s[i + 2] & 0x1F) << 8) | s[i + 3]
+        if s[7]:
+            # A single section cannot describe all programs in a split PAT.
+            self._pat_sections[s[6]] = prog
+            if len(self._pat_sections) <= s[7]:
+                return
+            prog = {}
+            for section in self._pat_sections.values():
+                prog.update(section)
         self.pat = (tsid, prog)
 
     def _sdt(self, s):
@@ -333,10 +350,13 @@ class Psi(object):
                     self.sdt[sid] = {'tip': v[0], 'furnizor': text_dvb(v[2:2 + lp]), 'nume': text_dvb(v[k + 1:k + 1 + ls])}
 
     def servicii(self):
+        if self.pat is None and self._pat_sections:
+            return []  # Do not replace a saved bouquet with an incomplete PAT on timeout.
         rez = []
         prog = self.pat[1] if self.pat else {}
         tsid = self.pat[0] if self.pat else self.tsid_sdt
-        for sid in sorted(set(prog) | set(self.sdt)):
+        # A regional stream may carry the national SDT. Use it for names only when the PAT lists programs.
+        for sid in sorted(prog or self.sdt):
             info = self.sdt.get(sid, {})
             rez.append({'sid': sid, 'nume': info.get('nume') or '', 'furnizor': info.get('furnizor') or '',
                         'tip': info.get('tip') or 1, 'tsid': tsid or 0, 'onid': self.onid or 0, 'pmt': prog.get(sid)})
@@ -345,15 +365,15 @@ class Psi(object):
 
 # ---------------------------------------------------------------- decapsulatoare
 def ts_in_pid(feed):
-    """Feed-ul poarta un TS intreg direct in payload-ul PID-ului, fara T2-MI (felul abertis: fluxurile de distributie
-    spaniole de pe 30W). Binarul primeste -A, rezerva Python foloseste t2mi.TsInPid."""
+    """Feed carries a whole TS directly in PID payload, without T2-MI (Abertis type: Spanish distribution
+    streams on 30W). Binary receives -A, Python reserve uses t2mi.TsInPid."""
     return str((feed or {}).get('fel') or '') == 'abertis'
 
 
 def t2mi_interior(feed):
-    """Felul abertis al carui TS purtat e el insusi un flux T2-MI (fluxurile spre emitatoarele DVB-T2, ca 8008 pe
-    12583 V: T2-MI pe PID-ul 4096 al TS-ului interior): PID-ul acela (cheia t2mi_pid din lista), altfel None. Binarul
-    primeste -A -T PID cu -l/-n ca la felul t2mi; rezerva Python leaga t2mi.TsInPid de t2mi.Decapsulator."""
+    """Abertis type whose carried TS is itself a T2-MI stream (streams to DVB-T2 transmitters, like 8008 on
+    12583 V: T2-MI on PID 4096 of inner TS): that PID (t2mi_pid key from list), otherwise None. Binary receives
+    -A -T PID with -l/-n as for t2mi type; Python reserve links t2mi.TsInPid to t2mi.Decapsulator."""
     if not ts_in_pid(feed):
         return None
     try:
@@ -364,7 +384,7 @@ def t2mi_interior(feed):
 
 
 class DecapBinar(object):
-    """t2mi_decap ca proces: stdin TS (sau T2-MI brut cu -r), stdout TS 188. Un fir citeste stdout."""
+    """t2mi_decap as process: stdin TS (or raw T2-MI with -r), stdout 188 TS. A thread reads stdout."""
     fel = 'binar'
 
     def __init__(self, releu, binar, plp, forma, stdin=None):
@@ -373,9 +393,9 @@ class DecapBinar(object):
         self.intrat = self.iesit = self.aruncat = 0
         cmd = [binar] if not binar.endswith('.py') else [sys.executable, binar]
         if ts_in_pid(releu.feed):
-            cmd += ['-A', '-p', str(releu.pid)]       # TS intreg in payload-ul PID-ului: fara PLP, -r si -n
+            cmd += ['-A', '-p', str(releu.pid)]       # Whole TS in PID payload: no PLP, -r and -n
             interior = t2mi_interior(releu.feed)
-            if interior is not None:                  # T2-MI in TS-ul interior: PLP-ul si nulele ca la felul t2mi
+            if interior is not None:                  # T2-MI in inner TS: PLP and nulls as for t2mi type
                 cmd += ['-T', str(interior), '-l', str(plp)]
                 if releu.feed.get('nule'):
                     cmd.append('-n')
@@ -391,12 +411,12 @@ class DecapBinar(object):
         if self._in is not None and sys.platform != 'win32':
             try:
                 import fcntl
-                fcntl.fcntl(self._in, 1031, 1024 * 1024)   # F_SETPIPE_SZ: 1 MB intre releu si binar, nu mai mult
+                fcntl.fcntl(self._in, 1031, 1024 * 1024)   # F_SETPIPE_SZ: 1 MB between relay and binary, no more
             except (ImportError, OSError):
                 pass
             try:
-                os.set_blocking(self._in, False)       # un binar blocat pierde blocuri, nu opreste sursa
-            except AttributeError:                     # Python 2.7: acelasi lucru prin fcntl
+                os.set_blocking(self._in, False)       # a blocked binary loses blocks, does not stop source
+            except AttributeError:                     # Python 2.7: same thing via fcntl
                 try:
                     import fcntl
                     fcntl.fcntl(self._in, fcntl.F_SETFL, fcntl.fcntl(self._in, fcntl.F_GETFL) | os.O_NONBLOCK)
@@ -421,7 +441,7 @@ class DecapBinar(object):
                 except BlockingIOError:
                     acum = _monoton()
                     if termen is None:
-                        termen = acum + 0.2               # o sacadare scurta a binarului se asteapta
+                        termen = acum + 0.2               # a short stutter of the binary is expected
                     elif acum >= termen:
                         self.aruncat += len(mv)
                         return
@@ -474,7 +494,7 @@ class DecapBinar(object):
 
 
 class DecapPython(object):
-    """Rezerva: motor/t2mi.py in firul de date. Corect, dar lent; nu tine 40 Mbit/s pe receptor."""
+    """Reserve: motor/t2mi.py in data thread. Correct, but slow; does not hold 40 Mbit/s on receiver."""
     fel = 'python'
 
     def __init__(self, releu, plp, forma):
@@ -485,7 +505,7 @@ class DecapPython(object):
             self.d = t2mi.TsInPid(releu.pid)
             self.ad = self.d.adauga
             interior = t2mi_interior(releu.feed)
-            if interior is not None:                  # TS-ul scos din PID trece prin decapsulatorul T2-MI
+            if interior is not None:                  # TS extracted from PID passes through T2-MI decapsulator
                 self.t2 = t2mi.Decapsulator(interior, plp, nule=bool(releu.feed.get('nule')))
                 self.ad = lambda bloc, ts=self.d.adauga, t2=self.t2.adauga: t2(ts(bloc))
         else:
@@ -513,7 +533,7 @@ class DecapPython(object):
 
 
 class DemuxTsFisier(object):
-    """Sursa falsa pentru probe: un fisier TS in bucla, in blocuri de 65536, la debitul dat."""
+    """Fake source for tests: a TS file in loop, in 65536 blocks, at given bitrate."""
     cale = None
     kbit = 8000.0
 
@@ -555,7 +575,7 @@ class DemuxTsFisier(object):
             f.close()
 
 
-# ---------------------------------------------------------------- modul binar: ajutoare
+# ---------------------------------------------------------------- binary module: helpers
 def citeste_mic(cale, maxim=CITIRE_FISIER_MAX):
     try:
         with open(cale, 'rb') as f:
@@ -565,7 +585,7 @@ def citeste_mic(cale, maxim=CITIRE_FISIER_MAX):
 
 
 def cpu_proces(pid):
-    """Secundele de procesor (utime + stime) ale unui proces, din /proc/<pid>/stat; None daca nu se poate."""
+    """Processor seconds (utime + stime) of a process, from /proc/<pid>/stat; None if impossible."""
     try:
         with open('/proc/%d/stat' % pid, 'rb') as f:
             camp = f.read(2048).rsplit(b')', 1)[1].split()
@@ -590,8 +610,8 @@ def _intreg(v, implicit=None):
 
 
 class Scurgator(threading.Thread):
-    """Client scurt spre binar cat se asteapta /servicii fara player (modul "invata"): binarul se conecteaza la 8001
-    doar cand are un client. Citeste mereu in acelasi buffer (recv_into) si nu tine nimic."""
+    """Short client to binary while waiting for /servicii without player ("learn" mode): binary connects to 8001
+    only when it has a client. Always reads in same buffer (recv_into) and holds nothing."""
 
     def __init__(self, port, cale, termen):
         threading.Thread.__init__(self, name='servicii')
@@ -626,7 +646,7 @@ class Scurgator(threading.Thread):
                     pass
 
 
-# ---------------------------------------------------------------- releul
+# ---------------------------------------------------------------- relay
 class ReleuT2(object):
     def __init__(self, feed, arg, jurnal):
         self.feed = feed
@@ -636,9 +656,9 @@ class ReleuT2(object):
         self.pid = int(feed.get('pid') or 0)
         self.server = None
         self.binar = gaseste_binarul(arg.binar)
-        self.plp_dorite = frozenset()      # citit de firul de date
-        self.decap = {}                    # plp -> Decap (doar firul de date le schimba)
-        self.psi = {}                      # plp -> Psi cerut de /servicii
+        self.plp_dorite = frozenset()      # read by data thread
+        self.decap = {}                    # plp -> Decap (only data thread changes them)
+        self.psi = {}                      # plp -> Psi requested by /services
         self.chei_active = set()
         self.viata = {}
         self._fir = None
@@ -653,7 +673,7 @@ class ReleuT2(object):
         if arg.sursa_falsa:
             DemuxTsFisier.cale = arg.sursa_falsa
             DemuxTsFisier.kbit = arg.debit_fals
-        # modul binar (stabilit in main, dupa porturi)
+        # binary mode (set in main, after ports)
         self.mod_binar = False
         self.port_fluxuri = None
         self.port_control = None
@@ -666,11 +686,11 @@ class ReleuT2(object):
         self.iesiri_binar = 0
         self._reporniri = []
         self._iesit_la = -1e9
-        self._reporniri_fara_date = 0      # reporniri ale binarului fara date intre ele: pauza creste (10b)
-        self._stat_ultim = {}              # ultimul /stat al binarului viu (antet_200 cand binarul e omorat)
+        self._reporniri_fara_date = 0      # binary restarts without data between them: delay increases (10b)
+        self._stat_ultim = {}              # last /stat of the live binary (antet_200 when the binary is killed)
         self._stat_citit_la = -1e9
         self._octeti_vazuti = None
-        self.randuri_releu = 0             # randuri „t2mi_decap" scrise de releu in -c (binar omorat dupa antet 200)
+        self.randuri_releu = 0             # "t2mi_decap" rows written by relay in -c (binary killed after 200 header)
         self._binar_oprit = False
         self._binar_blocat = False
         self._scurgator = None
@@ -680,9 +700,9 @@ class ReleuT2(object):
 
     # ------------------------------------------------------------ HTTP
     def schimba_feed(self):
-        """Reface numai binarul; serverul de control si PID-ul Python raman.
+        """Only binary is remade; control server and Python PID remain.
 
-        Se executa intre ticuri, niciodata din handlerul unui semnal.
+        Executes between ticks, never from a signal handler.
         """
         feed = citeste_feed(self.arg.feed)
         nou = ReleuT2(feed, self.arg, self.jurnal)
@@ -763,9 +783,9 @@ class ReleuT2(object):
                 'http': dict(s.contoare) if s else {}, 'http_cai': dict(getattr(s, 'cereri_pe_cale', {})) if s else {}, 'erori': self.erori, 'ultima_eroare': self.ultima_eroare,
                 'cpu_s': round(_ceas_procesor(), 3), 'rss_kb': H.rss_kb(), 'fire': threading.active_count()}
 
-    # ------------------------------------------------------------ modul binar
+    # ------------------------------------------------------------ binary module
     def mod_binar_posibil(self):
-        """Binarul serveste singur fluxul: binar C adevarat, drumul 8001, nu sursa falsa, referinta purtatorului stiuta."""
+        """Binary serves stream alone: true C binary, 8001 path, not fake source, carrier reference known."""
         return (self.binar is not None and not self.binar.endswith('.py') and self.Dispozitiv is None
                 and sys.platform != 'win32' and self.drum() == 'http8001' and bool(surse.ref_purtator(self.feed)))
 
@@ -783,15 +803,15 @@ class ReleuT2(object):
                '-h', self.url_binar,
                '-I', str(max(0, int(math.ceil(self.arg.inactiv)))), '-w', str(max(1, int(math.ceil(termen)))),
                '-R', str(CONEXIUNI_FEREASTRA),
-               # -c: mereu acelasi fisier, la orice fel de pornire; releul nu il sterge si nu il goleste niciodata
-               # (binarul citeste la pornire randurile lui din ultimele 120 s: asa fereastra trece peste reporniri)
+               # -c: always same file, on any kind of startup; relay never deletes or clears it (binary
+               # reads its rows from last 120 s at startup: this is how window passes over restarts)
                '-j', self.cale_stat, '-P', self.cale_psi, '-c', self.cale_sesiuni]
         if ts_in_pid(f):
-            cmd.append('-A')           # TS intreg in payload-ul PID-ului (fara T2-MI): fara -l si -n
+            cmd.append('-A')           # Whole TS in PID payload (without T2-MI): no -l and -n
             interior = t2mi_interior(f)
             if interior is None:
                 return cmd
-            cmd += ['-T', str(interior)]   # T2-MI in TS-ul interior: -l si -n ca la felul t2mi
+            cmd += ['-T', str(interior)]   # T2-MI in inner TS: -l and -n as for t2mi type
         if plp is not None:
             cmd += ['-l', str(self.plp_binar)]
         if f.get('nule'):
@@ -799,9 +819,9 @@ class ReleuT2(object):
         return cmd
 
     def porneste_binarul(self, asteapta_s=0.0):
-        """Din firul principal. Fisierul -j apare dupa ce binarul asculta: asa se stie ca portul e al lui."""
-        # fisierele ramase de la alt feed nu au voie sa raspunda la /stare sau /servicii
-        for cale in (self.cale_stat, self.cale_psi):          # doar acestea doua; -c (sesiunile) ramane
+        """From main thread. -j file appears after binary listens: this is how we know the port is its own."""
+        # files left from another feed must not respond to /stare or /servicii
+        for cale in (self.cale_stat, self.cale_psi):          # only these two; -c (sessions) remains
             try:
                 os.remove(cale)
             except OSError:
@@ -837,7 +857,7 @@ class ReleuT2(object):
             if p.poll() is None:
                 sb, _ = self._stat_binar()
                 antet_200 = bool((sb or self._stat_ultim).get('antet_200'))
-                p.terminate()                  # SIGTERM: binarul scrie singur randul sesiunii 200 fara date in -c
+                p.terminate()                  # SIGTERM: binary writes 200 session row without data in -c itself
                 try:
                     _asteapta_proces(p, 2.0)
                 except _TimeoutExpired:
@@ -849,9 +869,9 @@ class ReleuT2(object):
             pass
 
     def _noteaza_sesiunea_binarului(self, motiv):
-        """Binarul omorat cu SIGKILL nu mai apuca sa scrie randul sesiunii in -c: il scrie releul, cu acelasi nume ca
-        binarul (nume_contor: t2mi_decap.<hash al adresei -h>), ca binarul urmator de pe acelasi purtator sa il ia in
-        fereastra (formatul din comun/sesiuni8001.noteaza)."""
+        """Binary killed with SIGKILL does not get to write the session row in -c: the relay writes it, with the same name
+        as the binary (nume_contor: t2mi_decap.<hash of -h address>), so the next binary on the same carrier takes it into
+        the window (format from common/sesiuni8001.note)."""
         try:
             import sesiuni8001
             if sesiuni8001.noteaza(nume_contor(getattr(self, 'url_binar', '')), cale=self.cale_sesiuni):
@@ -861,13 +881,13 @@ class ReleuT2(object):
             pass
 
     def _pauza_repornire(self):
-        """Secundele de asteptat de la iesirea binarului pana la repornire: 2, 4, 8, 16, 32, apoi 60."""
+        """Seconds to wait from binary exit until restart: 2, 4, 8, 16, 32, then 60."""
         return min(PAUZA_REPORNIRE_MAX_S, PAUZA_REPORNIRE_S * 2 ** min(self._reporniri_fara_date, 16))
 
     def _urmareste_stat(self, acum):
-        """Cel mult o data pe secunda, cat binarul traieste si pauza nu e la inceput: /stat. Date adevarate (octeti_intrare
-        a crescut si iesite > 0) pun pauza de repornire inapoi la inceput. Cu pauza la inceput nu e nimic de resetat, deci
-        nu se citeste (procesor: 60 de citiri pe minut in mersul normal); antet_200 se ia la iesire din fisierul -j."""
+        """At most once per second, while the binary is alive and the pause is not at the beginning: /stat. True data (octeti_intrare
+        increased and output > 0) put the restart pause back to the beginning. With pause at the beginning there is nothing to reset,
+        so it is not read (processor: 60 reads per minute in normal operation); antet_200 is taken at exit from the -j file."""
         if self._reporniri_fara_date == 0 or acum - self._stat_citit_la < 1.0:
             return
         self._stat_citit_la = acum
@@ -883,7 +903,7 @@ class ReleuT2(object):
     def _supravegheaza(self, acum):
         p = self.proc
         if p is not None:
-            cod = p.poll()                     # culege procesul iesit (fara zombi)
+            cod = p.poll()                     # reaps exited process (no zombies)
             if cod is None:
                 self._urmareste_stat(acum)
                 return
@@ -893,7 +913,7 @@ class ReleuT2(object):
             self._iesit_la = acum
             self.ultima_eroare = 'binarul a iesit cu codul %s' % cod
             self.jurnal(self.ultima_eroare)
-            # fisierul -j ramane pe disc dupa moartea binarului (se sterge doar la pornirea urmatoare): ultimul lui /stat
+            # -j file remains on disk after binary death (deleted only at next startup): its last /stat
             if cod == -_SIGKILL and (self._stat_binar()[0] or self._stat_ultim).get('antet_200'):
                 self._noteaza_sesiunea_binarului('binarul a murit cu SIGKILL dupa antet 200')
         if self._binar_oprit or acum - self._iesit_la < self._pauza_repornire():
@@ -939,7 +959,7 @@ class ReleuT2(object):
             s.prelungeste(termen)
             return
         if sb.get('clienti'):
-            return                             # playerul e deja conectat: binarul are sursa pornita
+            return                             # player is already connected: binary has source started
         self._scurgator = Scurgator(self.port_fluxuri, '/t2/%s/%d' % (self.feed_id, self.plp_binar), termen)
         self._scurgator.start()
 
@@ -956,7 +976,7 @@ class ReleuT2(object):
                 stare['la'] = acum
                 psi = Psi()
                 viu = self.proc is not None and self.proc.poll() is None
-                date = citeste_mic(self.cale_psi) if viu else None     # binar oprit: fisierul nu e de incredere
+                date = citeste_mic(self.cale_psi) if viu else None     # binary stopped: file is not reliable
                 if date:
                     psi.adauga(date)
                 stare['psi'] = psi
@@ -995,7 +1015,7 @@ class ReleuT2(object):
                     'aruncat': _intreg(sb.get('aruncate'), 0) * 188, 'viu': viu}},
                 'clienti': _intreg(sb.get('clienti'), 0), 'clienti_aruncati': sb.get('clienti_aruncati'),
                 'sesiuni_8001': sb.get('sesiuni_8001'),
-                # campurile noi ale binarului (defectul 10): pluginul poate renunta mai devreme cand binarul e in limita
+                # new binary fields (defect 10): plugin can give up earlier when binary is in limit
                 'pauza_ramasa_ms': sb.get('pauza_ramasa_ms'), 'conexiuni_fereastra': sb.get('conexiuni_fereastra'),
                 'sesiuni_fereastra': sb.get('sesiuni_fereastra'), 'pauza_idx': sb.get('pauza_idx'),
                 'antet_200': sb.get('antet_200'),
@@ -1028,7 +1048,7 @@ class ReleuT2(object):
         necesare = self.server.chei_necesare()
         noi = set(k for k in necesare if k.startswith('t2:') and k not in self.chei_active)
         if noi:
-            # loc pentru PLP-ul cerut: PLP-urile pornite dar fara clienti se opresc acum, nu dupa --inactiv
+            # space for requested PLP: PLPs started but without clients stop now, not after --inactiv
             libere = [k for k in self.chei_active if k.startswith('t2:') and k not in necesare]
             while libere and len(self.chei_active) + len(noi) > MAX_PLP:
                 k = libere.pop()
@@ -1039,10 +1059,10 @@ class ReleuT2(object):
             if d is not None and d.psi is not psi and not psi.complet():
                 d.psi = psi
             elif d is not None and d.psi is not None and d.psi.complet():
-                d.psi = None                       # gata: nu mai cautam PSI in flux
+                d.psi = None                       # ready: no longer searching for PSI in stream
         H.ciclu_viata(self.server, self.chei_active, self._porneste_cheie, self._opreste_cheie,
                       self.arg.inactiv, self.arg.iesi_fara_clienti, self.viata)
-        # PLP-urile raman decapsulate si in cele --inactiv secunde de dupa plecarea clientului (zap inapoi rapid)
+        # PLPs remain decapsulated even in those --inactiv seconds after client departure (fast zap back)
         dorite = frozenset(int(k[3:]) for k in self.chei_active if k.startswith('t2:'))
         if dorite != self.plp_dorite:
             self.plp_dorite = dorite
@@ -1060,7 +1080,7 @@ class ReleuT2(object):
             self._opreste_sursa()
             self.plp_dorite = frozenset()
 
-    # ------------------------------------------------------------ sursa
+    # ------------------------------------------------------------ source
     def _porneste_sursa(self):
         if self._fir_vechi is not None and self._fir_vechi.is_alive():
             self._fir_vechi.join(2.0)
@@ -1151,18 +1171,18 @@ class ReleuT2(object):
             src.close()
 
     def drum(self):
-        """Implicit portul 8001 pe serviciul purtator (singurul drum T2-MI fara pierderi dovedit pe receptor);
-        sursa falsa din probe inlocuieste demux-ul, deci merge pe 'tap'."""
+        """Default port 8001 on carrier service (only T2-MI path without loss proven on receiver); fake
+        source from tests replaces demux, so it works on 'tap'."""
         if self.feed.get('drum_ts'):
             return str(self.feed['drum_ts'])
         return 'tap' if self.Dispozitiv is not None else 'http8001'
 
     def _direct(self, oprire):
-        """Binarul citeste fd-ul demux-ului; Python doar tine filtrul si asteapta oprirea."""
+        """Binary reads demux fd; Python only holds filter and waits for stop."""
         f = self.feed
         dev = surse.Demux(int(f.get('adapter') or 0), int(f.get('demux') or 0))
         try:
-            dev.buffer(surse.BUFFER_DEMUX)            # REGULA 1 din surse.py: cel mult 1 MB
+            dev.buffer(surse.BUFFER_DEMUX)            # RULE 1 from surse.py: at most 1 MB
             dev.filtru_pes(self.pid, surse.DMX_OUT_TAP)
             self.forma = f.get('forma') or 'ts188'
             self.stare_sursa = surse.stare_noua()
@@ -1216,7 +1236,7 @@ def main(argv=None):
     releu.port_control = port_control
     releu.mod_binar = releu.mod_binar_posibil()
     if releu.mod_binar:
-        # Python doar pe portul de control; fluxul il serveste binarul pe portul fluxurilor
+        # Python only on control port; stream is served by binary on stream port
         server = H.Server(releu.handler, releu.la_tic, port=port_control, gazda=arg.gazda, coada_max=1024 * 1024,
                           jurnal=jurnal)
         releu.server = server
@@ -1227,7 +1247,7 @@ def main(argv=None):
             server = H.Server(releu.handler, releu.la_tic, port=port, gazda=arg.gazda, coada_max=16 * 1024 * 1024,
                               jurnal=jurnal, porturi_extra=(port_control,))
         except (OSError, socket.error) as e:
-            # rezerva: fara portul de control merge si asa (acelasi handler raspunde pe portul fluxurilor)
+            # reserve: without control port it works anyway (same handler responds on stream port)
             jurnal('portul de control %d: %s' % (port_control, e))
             server = H.Server(releu.handler, releu.la_tic, port=port, gazda=arg.gazda, coada_max=16 * 1024 * 1024,
                               jurnal=jurnal)
@@ -1243,8 +1263,8 @@ def main(argv=None):
             reincarca[0] = False
             try:
                 if not releu.schimba_feed():
-                    # Calea Python cere terminarea firului de date: se reia
-                    # prin supraveghetor, fara a pastra doua surse simultan.
+                    # Python path requires data thread termination: resumes via
+                    # supervisor, without keeping two sources simultaneously.
                     return server.opreste(1)
             except Exception as e:
                 jurnal('schimbarea feed-ului: %s' % e)

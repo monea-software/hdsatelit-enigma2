@@ -1,6 +1,6 @@
 /* SoftCSA (software descrambling of CSA-ALT with libdvbcsa). GPL-2.0-only.
  * Authors: WXbet, Betacentauri, 2026.
- * Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+ * Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #include <lib/dvb/csasession.h>
 #include <lib/dvb/csaengine.h>
 #include <lib/dvb/cahandler.h>
@@ -200,6 +200,28 @@ bool eDVBCSASession::init()
 	CONNECT(ca->receivedCw, eDVBCSASession::onCwReceived);
 
 	eDebug("[eDVBCSASession] Initialized - CSA-ALT detection via ECM analysis");
+	return true;
+}
+
+// Standard CSA has no CSA-ALT ECM mode. Register the exact active CA PMT
+// instead of using the triplet cache, which can span different satellites.
+bool eDVBCSASession::activateStandard(uint32_t serviceId)
+{
+	if (!serviceId || !m_engine || m_active || m_cw_handler_registered)
+		return false;
+	auto handler = eDVBCWHandler::getInstance();
+	handler->registerEngine(serviceId, m_engine, 0, m_replay_after_ms);
+	if (!hasKeys())
+	{
+		handler->unregisterEngine(serviceId, m_engine);
+		return false;
+	}
+	m_cw_service_id = serviceId;
+	m_cw_handler_registered = true;
+	m_ecm_mode = 0;
+	m_standard = m_active = true;
+	++s_active_count;
+	eDebug("[eDVBCSASession] standard CSA active for serviceId %u", serviceId);
 	return true;
 }
 
@@ -456,7 +478,8 @@ void eDVBCSASession::setActive(bool active)
 void eDVBCSASession::onCwReceived(eServiceReferenceDVB ref, int parity, const char* cw, uint16_t caid, uint32_t serviceId)
 {
 	// Only for our service
-	if (!matchesService(ref))
+	// Standard sessions receive updates directly from their registered engine.
+	if (m_standard || !matchesService(ref))
 		return;
 
 	if (!m_cw_handler_registered)

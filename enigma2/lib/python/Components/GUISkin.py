@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from traceback import print_exc
 from .GUIComponent import GUIComponent
 from .MenuList import dupaCreareaComponentelor
@@ -7,16 +7,16 @@ from Tools.CList import CList
 from .Sources.StaticText import StaticText
 
 def _intregi(fabrica):
-	"""ePoint/eSize care primesc si numere cu virgula (rotunjite); restul argumentelor trec neschimbate"""
+	"""ePoint/eSize which also accept floats (rounded); other arguments pass through unchanged."""
 	def fa(*argumente):
 		return fabrica(*[int(round(a)) if isinstance(a, float) else a for a in argumente])
 	return fa
 
 
 def _execApplet(cod, g, l):
-	"""Codul din skin (applet). Sub o tema externa scrisa pentru Python 2 (pozitii cu "/", deci numere cu virgula, pe
-	care ePoint si eSize nu le primesc: "argument 1 of type 'int'") ePoint si eSize rotunjesc, cat ruleaza codul.
-	Pe temele noastre codul ruleaza exact ca pana acum."""
+	"""Skin code (applet). Under an external theme written for Python 2 (positions with "/", thus floats, which
+	ePoint and eSize do not accept: "argument 1 of type 'int'"), ePoint and eSize round while the code runs.
+	On our themes, the code runs exactly as before."""
 	if callable(cod):
 		cod()
 		return
@@ -53,7 +53,7 @@ class GUISkin:
 	def createGUIScreen(self, parent, desktop, updateonly = False):
 		self._creeazaComponente(parent, desktop, updateonly)
 		for f in self.onLayoutFinish:
-			# codul din skin (applet) sau o functie gresita nu opreste receptorul: jurnal si mai departe
+			# Skin code (applet) or a faulty function does not stop the receiver: log and continue.
 			try:
 				if type(f) is not type(self.close): # is this the best way to do this?
 					_execApplet(f, globals(), locals())
@@ -77,7 +77,7 @@ class GUISkin:
 					if not val.applySkin(desktop, self):
 						print("warning, skin is missing renderer", val, "in", self)
 				except Exception as e:
-					# un element dintr-o tema externa care nu se poate face nu strica tot ecranul
+					# An element from an external theme that cannot be rendered does not break the entire screen.
 					if not self._elementTema(val, e):
 						raise
 
@@ -103,26 +103,26 @@ class GUISkin:
 				# w.instance.thisown = 0
 			applyAllAttributes(w.instance, desktop, w.skinAttributes, self.scale)
 
-		# HDSatelit: pictograma internetului ascunsa din setari: vecinii ei la locul lor de dinainte de pictograma
-		# (Components/HdsPictogramaBare; numai ecranele cu pictograma au ce muta)
+		# HDSatelit: internet icon hidden from settings: its neighbors return to their pre-icon positions
+		# (Components/HdsPictogramaBare; only screens with the icon have anything to move).
 		try:
 			from Components.HdsPictogramaBare import aseaza
 			aseaza(self)
 		except Exception:
 			print_exc()
 
-		# HDSatelit: sigla canalului pe bare: vecinii ei (atributul vecini al widgetului Picon) se muta la dreapta numai cat
-		# se vede o sigla adevarata (Components/HdsPiconBare; dupa pictograma internetului, ca mutarile sa se adune)
+		# HDSatelit: channel logo on bars: its neighbors (Picon widget's neighbors attribute) move to the right only as long
+		# as a real logo is visible (Components/HdsPiconBare; after the internet icon, so movements accumulate).
 		try:
 			from Components.HdsPiconBare import aseaza as aseazaSigla
 			aseazaSigla(self)
 		except Exception:
 			print_exc()
 
-		# HDSatelit: cu textul marit (Marimea textului peste 100 %), etichetele pe un rand mai joase decat literele cresc
-		# (textul ramane pe loc), iar textele fixe pe un rand care ies din caseta lor se potrivesc (Components/HdsMarireText);
-		# la 100 % nu se face nimic
-		# (numai pe televizor: ecranele afisajului din fata, *Summary, au desktopul lor si raman cum sunt)
+		# HDSatelit: with enlarged text (Text size over 100%), labels on a line lower than the letters grow
+		# (text stays in place), and fixed texts on a line that exceed their box fit (Components/HdsMarireText);
+		# at 100% nothing is done
+		# (TV only: front display screens, *Summary, have their own desktop and remain as is).
 		try:
 			from enigma import getDesktop
 			tv = getDesktop(0).size()
@@ -141,7 +141,7 @@ class GUISkin:
 			print_exc()
 
 	def _elementTema(self, val, eroare):
-		"""True cand ecranul vine dintr-o tema externa: elementul cazut se ascunde si se noteaza pentru raport."""
+		"""True when the screen comes from an external theme: the failed element is hidden and noted for the report."""
 		import skin
 		if getattr(self, "hdsSursaTema", None) not in skin.dosareSkinStraine:
 			return False
@@ -156,7 +156,9 @@ class GUISkin:
 		return True
 
 	def deleteGUIScreen(self):
-		for (name, val) in list(self.items()):
+		# LOT2212A (RAS1312N, RAN1412Y): a plugin screen may keep its own rows in self.items (a list), which hides the
+		# method of dict: closing it stopped enigma2 ("'list' object is not callable"). The dict methods are called directly.
+		for (name, val) in list(dict.items(self)):
 			if isinstance(val, GUIComponent):
 				val.GUIdelete()
 
@@ -172,7 +174,7 @@ class GUISkin:
 	def removeSummary(self, summary):
 		self.summaries.remove(summary)
 
-	# HDSatelit: titlul ecranului tinut si ca screenTitle, numele din alte imagini; pluginurile lor il citesc pe orice ecran
+	# HDSatelit: screen title also kept as screenTitle, the name from other images; their plugins read it on any screen.
 	screenTitle = ""
 
 	def setTitle(self, title):
@@ -219,8 +221,8 @@ class GUISkin:
 		if not self.instance:
 			from enigma import eWindow
 			self.instance = eWindow(self.desktop, z)
-			# HDSatelit: un ecran al nostru sub alt skin ales (stilHds, pus de skin.readSkin) ia stilul ferestrelor
-			# HDSatelit inainte sa se faca elementele lui (care iau stilul ferestrei): fundalul si culorile raman ale noastre
+			# HDSatelit: one of our screens under another chosen skin (stilHds, set by skin.readSkin) takes the HDSatelit
+			# window style before its elements are created (which take the window style): the background and colors remain ours.
 			if getattr(self, "stilHds", False):
 				import skin
 				skin.puneStilHds(self.instance)
@@ -249,7 +251,7 @@ except ImportError:
 else:
 	GUISkin.applySkin = _peEcran(GUISkin.applySkin)
 
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+# Startup durations separate CPU waiting, without private texts or arguments.
 try:
 	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
 except ImportError:

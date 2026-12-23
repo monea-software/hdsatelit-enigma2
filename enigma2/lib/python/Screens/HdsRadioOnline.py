@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Intrarea Radio online: acordul de instalare, progresul si lista pluginului."""
+"""Online Radio entry: installation agreement, progress and plugin list."""
 from enigma import eTimer
 
 from Components import HdsRadioOnline as R
@@ -57,7 +57,7 @@ class HdsRadioOnline(Screen):
 		self._puls = 0
 		self.tCeas = eTimer()
 		self.tCeas.callback.append(self._arata)
-		# Session permite un dialog modal abia dupa activarea ecranului.
+		# Session allows a modal dialog only after screen activation.
 		self.onFirstExecBegin.append(self._porneste)
 		self.onClose.append(self._inchide)
 
@@ -102,7 +102,7 @@ class HdsRadioOnline(Screen):
 		self["pas"].setText(stare.get("pas", ""))
 		activ = stare["faza"] in R.FAZE_ACTIVE
 		if activ:
-			# Indicator de activitate: nu afisam un procent pe care instalatorul nu-l masoara.
+			# Activity indicator: we do not show a percentage that the installer does not measure.
 			self._puls = (self._puls + 9) % 90
 			self["progres"].setValue(10 + self._puls)
 			self["progres"].show()
@@ -115,7 +115,7 @@ class HdsRadioOnline(Screen):
 			return
 		try:
 			from Plugins.Extensions.RadioOnline import ecran, web
-			# Pagina porneste si dupa instalarea fara repornirea interfetei.
+			# Page starts even after installation without interface reboot.
 			web.porneste(self.session)
 			lista = ecran.deschide(self.session)
 			lista.onClose.append(self._dupaPlugin)

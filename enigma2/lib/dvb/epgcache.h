@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #ifndef __epgcache_h_
 #define __epgcache_h_
 
@@ -49,41 +49,70 @@ class eDVBServicePMTHandler;
 
 struct uniqueEPGKey
 {
-	int sid, onid, tsid;
-	uniqueEPGKey( const eServiceReference &ref )
-		:sid( ref.type != eServiceReference::idInvalid ? ((eServiceReferenceDVB&)ref).getServiceID().get() : -1 )
-		,onid( ref.type != eServiceReference::idInvalid ? ((eServiceReferenceDVB&)ref).getOriginalNetworkID().get() : -1 )
-		,tsid( ref.type != eServiceReference::idInvalid ? ((eServiceReferenceDVB&)ref).getTransportStreamID().get() : -1 )
+	// epg.dat V7 writes the key directly, three integers in machine order.
+	// ONID and TSID each have 16 bits. In the free halves we preserve the IPTV
+	// namespace, without changing any byte in DVB or when reading an old V7.
+	int sid;
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+	__u16 nsLow, onid, nsHigh, tsid;
+#else
+	__u16 onid, nsLow, tsid, nsHigh;
+#endif
+	static bool isStream(int type)
 	{
+		return type == 4097 || type == 5001 || type == 5002 || type == 8193;
+	}
+	unsigned int streamNamespace() const
+	{
+		return (static_cast<unsigned int>(nsHigh) << 16) | nsLow;
+	}
+	uniqueEPGKey( const eServiceReference &ref )
+		:uniqueEPGKey()
+	{
+		// Validate before narrowing, otherwise 10006 would become 6.
+		if (ref.type == eServiceReference::idInvalid || ref.getUnsignedData(2) > 65535 || ref.getUnsignedData(3) > 65535)
+			return;
+		sid = ref.getData(1);
+		tsid = ref.getData(2);
+		onid = ref.getData(3);
+		if (isStream(ref.type))
+		{
+			const unsigned int ns = ref.getUnsignedData(4);
+			nsLow = ns & 0xffff;
+			nsHigh = ns >> 16;
+		}
 	}
 	uniqueEPGKey()
-		:sid(-1), onid(-1), tsid(-1)
+		:sid(-1)
 	{
+		onid = tsid = nsLow = nsHigh = 0;
 	}
 	uniqueEPGKey( int sid, int onid, int tsid )
 		:sid(sid), onid(onid), tsid(tsid)
 	{
+		nsLow = nsHigh = 0;
 	}
 	bool operator <(const uniqueEPGKey &a) const
 	{
-		return memcmp( &sid, &a.sid, sizeof(int)*3)<0;
+		return memcmp(this, &a, sizeof(*this)) < 0;
 	}
 	operator bool() const
 	{ 
-		return !(sid == -1 && onid == -1 && tsid == -1); 
+		return sid != -1;
 	}
 	bool operator==(const uniqueEPGKey &a) const
 	{
-		return !memcmp( &sid, &a.sid, sizeof(int)*3);
+		return !memcmp(this, &a, sizeof(*this));
 	}
 	struct equal
 	{
 		bool operator()(const uniqueEPGKey &a, const uniqueEPGKey &b) const
 		{
-			return !memcmp( &a.sid, &b.sid, sizeof(int)*3);
+			return a == b;
 		}
 	};
 };
+static_assert(sizeof(uniqueEPGKey) == 12, "epg.dat V7");
 
 //eventMap is sorted by event_id
 #define eventMap std::map<__u16, eventData*>
@@ -97,7 +126,8 @@ struct hash_uniqueEPGKey
 {
 	inline size_t operator()( const uniqueEPGKey &x) const
 	{
-		return (x.onid << 16) | x.tsid;
+		const unsigned int mux = (static_cast<unsigned int>(x.onid) << 16) | x.tsid;
+		return (mux ^ (x.sid * 0x9e3779b1u)) + x.streamNamespace();
 	}
 };
 
@@ -119,19 +149,19 @@ private:
 	__u8* EITdata;
 	__u8 ByteSize;
 	__u8 type;
-	unsigned short ImportedCost; // octetii rezervati de un eveniment importat; bitul EXTERN_COST spune bugetul
+	unsigned short ImportedCost; // bytes reserved by an imported event; bit EXTERN_COST indicates the budget
 	static descriptorMap descriptors;
 	static __u8 data[4108];
 	static int CacheSize;
-	static int ImportedCount; // HDSatelit: plafon global pentru XMLTV, inclusiv dupa refresh/reincarcare
-	static int ImportedBytes; // rezervare XMLTV separata de ghidul DVB; include noduri si descriptori
-	static int ExternCount; // HDSatelit: acelasi lucru pentru importul extern (pluginuri de ghid), buget separat
+	static int ImportedCount; // HDSatelit: global limit for XMLTV, including after refresh/reload
+	static int ImportedBytes; // XMLTV reservation separate from DVB guide; includes nodes and descriptors
+	static int ExternCount; // HDSatelit: same thing for external import (guide plugins), separate budget
 	static int ExternBytes;
 	static bool load(FILE *);
 	static void save(FILE *);
 public:
-	// IMPORT_IPTV: XMLTV-ul nostru (HdsIptvEpg); IMPORT_EXTERN: pluginuri de ghid. Ambele sunt mai mari decat orice sursa
-	// DVB, deci sectionRead si FixOverlapping le inlocuiesc cand soseste fluxul.
+	// IMPORT_IPTV: our XMLTV (HdsIptvEpg); IMPORT_EXTERN: guide plugins. Both are larger than any DVB source, so
+	// sectionRead and FixOverlapping replace them when the stream arrives.
 	enum { IMPORT_IPTV = 32, IMPORT_EXTERN = 64, EXTERN_COST = 0x8000 };
 	bool imported() const { return type == IMPORT_IPTV || type == IMPORT_EXTERN; }
 	eventData(const eit_event_struct* e=NULL, int size=0, int type=0);
@@ -157,11 +187,11 @@ public:
 struct hdsEpgRand;
 #endif
 
-// HDSatelit, regulile firelor pentru cache (eventDB si descriptorii):
-// - se schimba numai pe firul EPG sau cu import_lock + cache_lock tinute (importatorii, de pe firele lor);
-// - save ruleaza pe firul EPG si tine numai import_lock: nu scrie nimeni in timp ce citeste, iar firul
-//   UI, care numai citeste, nu asteapta dupa disc;
-// - nimeni nu asteapta GIL-ul tinand unul dintre lacate si nimeni nu asteapta un lacat de import tinand GIL-ul.
+// HDSatelit, thread rules for cache (eventDB and descriptors):
+// - modified only on the EPG thread or with both import_lock + cache_lock held (importers, from their threads);
+// - save runs on the EPG thread and holds only import_lock: no one writes while it reads, and the UI thread,
+//   which only reads, does not wait on the disk;
+// - no one waits for the GIL holding either lock, and no one waits for an import lock holding the GIL.
 class eEPGCache: public eMainloop, private eThread, public sigc::trackable
 {
 #ifndef SWIG
@@ -219,7 +249,7 @@ class eEPGCache: public eMainloop, private eThread, public sigc::trackable
 		void readDataViasat(const __u8 *data);
 		void startChannel();
 		void startEPG();
-		void hdsStartEPG(); // ESD0312A: startEPG numai cu EPG din satelit pornit (config.epg.satelit)
+		void hdsStartEPG(); // ESD0312A: startEPG only with satellite EPG enabled (config.epg.satelit)
 		bool finishEPG();
 		void abortEPG();
 		void abortNonAvail();
@@ -247,7 +277,7 @@ public:
 			timeChanged,
 			save /* HDSatelit: write the cache file now (requestSave) */,
 			load /* HDSatelit: replace the guide with the cache file (loadLater) */,
-			hds_satelit /* HDSatelit ESD0312A: EPG din satelit pornit sau oprit (avail), pe firul EPG */
+			hds_satelit /* HDSatelit ESD0312A: satellite EPG enabled or disabled (avail), on the EPG thread */
 		};
 		int type;
 		iDVBChannel *channel;
@@ -313,19 +343,19 @@ private:
 	timeMap::iterator m_timemap_cursor, m_timemap_end;
 	int currentQueryTsidOnid; // needed for getNextTimeEntry.. only valid until next startTimeQuery call
 
-// HDSatelit: cele doua drumuri ale importului (din Python, de pe firele importatorilor)
+// HDSatelit: the two import paths (from Python, from importer threads)
 	int importIptvEvents(const std::string &reference, ePyObject events);
 	int importIptvRows(const uniqueEPGKey &key, std::vector<hdsEpgRand> &rows, time_t now);
 	int importExternEvents(ePyObject services, ePyObject events);
 	bool importExternRow(const uniqueEPGKey &key, hdsEpgRand &row);
-	static std::atomic<bool> m_hds_epg_satelit; // ESD0312A: EPG din satelit (config.epg.satelit), din fabrica pornit
-	std::atomic<int> m_flushPending; // cereri flushEPG() trimise firului EPG si neterminate inca
-	int m_externAcceptate, m_externColiziuni, m_externPlafon; // de la pornire, sub import_lock; pentru jurnal
-	// EPG1 (0.8.0): locul ghidului importat, socotit la inceputul fiecarui import (hdsepgloc.h); sub import_lock
+	static std::atomic<bool> m_hds_epg_satelit; // ESD0312A: satellite EPG (config.epg.satelit), factory enabled
+	std::atomic<int> m_flushPending; // flushEPG() requests sent to the EPG thread and not yet finished
+	int m_externAcceptate, m_externColiziuni, m_externPlafon; // since boot, under import_lock; for EPG1 log
+	// (0.8.0): imported guide space, calculated at the start of each import (hdsepgloc.h); under import_lock
 	int m_externLocOcteti, m_externLocEvenimente;
 	time_t m_externUltimApel;
 	bool m_externPlinAnuntat;
-	std::atomic<int> m_externRefuzate; // emisiuni refuzate fiindca ghidul s-a umplut, in importul de acum sau ultimul
+	std::atomic<int> m_externRefuzate; // broadcasts rejected because the guide filled up, in current or last import
 	void externLocLaInceput(time_t now);
 #else
 	eEPGCache();
@@ -334,6 +364,7 @@ private:
 public:
 	static eEPGCache *getInstance() { return instance; }
 #ifndef SWIG
+	static void updateServiceNames(const std::map<eServiceReferenceDVB, ePtr<eDVBService> > &services);
 	eEPGCache();
 	~eEPGCache();
 
@@ -346,42 +377,42 @@ public:
 #endif
 	// must be called once!
 	void setCacheFile(const char *filename);
-	// HDSatelit ESD0312A: EPG din satelit (sectiunile DVB: acum/urmeaza, program, alte transpondere, Viasat si EPG-ul
-	// privat). false = cititoarele DVB nu mai pornesc si cele pornite se opresc; ghidul primit ramane, iar importul extern
-	// (importEvents, EPG-Importer) merge mai departe. true = cititoarele pornesc din nou pe canalele de acum.
+	// HDSatelit ESD0312A: satellite EPG (DVB sections: now/next, schedule, other transponders, Viasat, and
+	// private EPG). false = DVB readers no longer start and running ones stop; received guide remains, and external
+	// import (importEvents, EPG-Importer) continues. true = readers restart on current channels.
 	void hdsEpgSatelit(bool da);
 	static bool hdsEpgSatelitPornit() { return m_hds_epg_satelit.load(); }
 	// HDSatelit: the epg thread writes the cache file now, as at its end (Components/HdsEpgSalvare.py:
 	// at standby and every few hours); false when the thread does not run (no valid time yet) or there is no file
 	bool requestSave();
-	// HDSatelit, implementare proprie. Doua forme, un singur nume, numarul intors = evenimentele primite in ghid:
-	// - (referinta 4097, list de (inceput, durata, titlu, subtitlu, descriere, id)): grupul limitat al XMLTV-ului nostru,
-	//   SID/TSID/ONID nenule, plafoanele lui;
-	// - (referinta sau list/tuple de referinte, list/tuple de (inceput, durata, titlu, subtitlu, descriere[, ...])):
-	//   pluginurile de ghid. Servicii DVB si 4097; fluxul DVB castiga la coliziune, importul umple golurile.
-	// Sigure de pe orice fir Python: GIL-ul nu se tine cat se asteapta lacatele.
+	// HDSatelit, custom implementation. Two forms, single name, return value = events accepted into guide:
+	// - (reference 4097, list of (start, duration, title, subtitle, description, id)): restricted group of our XMLTV,
+	//   non-zero SID/TSID/ONID, its limits;
+	// - (reference or list/tuple of references, list/tuple of (start, duration, title, subtitle, description[,
+	//   ...])): guide plugins. DVB and 4097 services; DVB stream wins on collision, import fills gaps.
+	// Safe from any Python thread: GIL is not held while waiting for locks.
 	int importEvents(SWIG_PYOBJECT(ePyObject) services, SWIG_PYOBJECT(ePyObject) events);
-	// Numai forma stricta IPTV de mai sus: -1 = ocupat (reluati lotul), 0 = nimic importat sau inchidere.
-	// Nu asteapta niciun lacat si nu face disc; importEvents isi pastreaza contractul pentru pluginuri.
+	// Strict IPTV form above only: -1 = busy (retry batch), 0 = nothing imported or shutdown.
+	// Waits for no lock and performs no disk I/O; importEvents keeps its contract for plugins.
 	int tryImportEvents(SWIG_PYOBJECT(ePyObject) services, SWIG_PYOBJECT(ePyObject) events);
 	int importEvent(SWIG_PYOBJECT(ePyObject) service, SWIG_PYOBJECT(ePyObject) events);
-	// Pe firul ghidului, revin imediat (nimic pe firul UI): salvarea, ca requestSave (in Python: save, enigma_python.i), si
-	// golirea intregului ghid. load si timeUpdated raman private: load arunca tot ce nu vine din fisier, timeUpdated
-	// porneste firul inainte de ora.
+	// On the guide thread, return immediately (nothing on the UI thread): saving, as requestSave (in Python: save, enigma_python.i), and
+	// flushing the entire guide. load and timeUpdated remain private: load discards everything not from file, timeUpdated starts
+	// the thread before the time is set.
 	void saveLater();
 	void flushEPG();
-	// HDSatelit: pentru pluginurile de ghid ale altor imagini (EPGImport, EPGRefresh, ChannelsImporter, SystemTime...),
-	// cu numele cerute de ele (in Python: load, clear, timeUpdated; enigma_python.i). Toate revin imediat:
-	// - loadLater: pe firul ghidului, cand fisierul ghidului exista: ghidul de acum se goleste si se citeste fisierul (dupa
-	//   un save cerut inainte, in aceeasi coada, deci fisierul citit e cel scris); fara firul ghidului nu face nimic (firul
-	//   citeste fisierul cand porneste);
-	// - clear: tot ghidul golit (= flushEPG);
-	// - timeUpdatedSafe: ghidul pornit dupa ora noua, numai cand ora receptorului e deja buna (altfel nimic).
+	// HDSatelit: for guide plugins from other images (EPGImport, EPGRefresh, ChannelsImporter, SystemTime...), with
+	// their required names (in Python: load, clear, timeUpdated; enigma_python.i). All return immediately:
+	// - loadLater: on guide thread, when guide file exists: current guide is cleared and file is read (after a previously
+	//   requested save in the same queue, so file read is the one written); without guide thread it does nothing (thread
+	//   reads file when starting);
+	// - clear: entire guide cleared (= flushEPG);
+	// - timeUpdatedSafe: guide started after new time, only when receiver time is already valid (otherwise does nothing).
 	void loadLater();
 	void clear() { flushEPG(); }
 	void timeUpdatedSafe();
-	// HDSatelit 0.8.0 (EPG1): cate emisiuni ale importului extern de acum (sau ale ultimului) n-au mai incaput fiindca
-	// ghidul importat s-a umplut (locul se socoteste dupa memoria receptorului); 0 = a intrat tot. Nu asteapta niciun lacat.
+	// HDSatelit 0.8.0 (EPG1): how many broadcasts from current (or last) external import did not fit because
+	// imported guide filled up (space calculated based on receiver memory); 0 = everything fit. Waits for no lock.
 	int getExternRefused();
 
 	// called from main thread

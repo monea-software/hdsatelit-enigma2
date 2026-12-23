@@ -2,32 +2,32 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsEcranPornire.py: siglele imaginii, pozele proprii si comunitatea.
-# Lista locala apare imediat. Reteaua si descarcarea merg pe fire separate.
-# OK pe o sigla din comunitate o descarca si o pune direct.
+# HdsEcranPornire.py: image logos, custom pictures, and community. Local
+# list appears immediately. Network and download run on separate threads.
+# OK on a community logo downloads and applies it directly.
 #
-# Asezarea e aceeasi ca in pagina web (HdsWebControl/ecran_pornire_web.py): sus un rand de file cu grupele („Toate”,
-# „Logo”, „Natură”, ... „Pozele mele” cand exista, la urma „Adaugă o poză”), dedesubt ecranele grupei alese in
-# randuri si coloane, fiecare cu poza lui mica si numele, cel pus acum cu semnul „pus acum”. Pe fila „Adaugă o poză”
-# locul grilei il ia explicatia (ce poza, de unde, cat de mare, cate) si „OK: alegi poza de pe stick”.
+# Layout is the same as on the web page (HdsWebControl/ecran_pornire_web.py): top row of tabs with groups ("All", "Logo", "Nature",
+# ... "My pictures" when available, finally "Add a picture"), below are the screens of the chosen group in rows and columns,
+# each with its thumbnail and name, the one currently applied marked "applied now". On the "Add a picture" tab, the grid is
+# replaced by an explanation (what picture, from where, how large, how many) and "OK: choose picture from stick".
 #
-# Numai sagetile si OK: Stanga/Dreapta pe file schimba grupa, Jos intra in ecrane; in ecrane sagetile muta chenarul
-# (Stanga/Dreapta trec si de la un rand la altul, Sus din primul rand urca la file). OK pe un ecran deschide o
-# fereastra mica cu ce se poate face cu el: „Pune acest ecran” (primul, deci OK, OK il pune), „Șterge din galerie” sau
-# „Șterge poza”, „Pune la loc ecranele șterse” cand omul a sters vreunul, „Înapoi”. OK pe fila „Adaugă o poză”
-# deschide navigatorul de fisiere. Tastele colorate si MENU sunt numai scurtaturi pentru aceleasi lucruri.
+# Arrows and OK only: Left/Right on tabs changes group, Down enters screens; in screens, arrows move the border
+# (Left/Right also cross from one row to another, Up from the first row goes up to tabs). OK on a screen
+# opens a small window with available actions: "Apply this screen" (first, so OK, OK applies it), "Delete from gallery"
+# or "Delete picture", "Restore deleted screens" when the user has deleted any, "Back". OK on the "Add a
+# picture" tab opens the file browser. Colored keys and MENU are just shortcuts for the same things.
 #
-# Ecranul nu stie nimic despre fisiere: unde stau ecranele, cum se cheama, care e pus acum, cum se pune sau se sterge
-# unul, cum se face un ecran dintr-o poza stau in Components/HdsEcranePornire.py, acelasi modul ca pentru web.
-# Punerea si conversia unei poze merg pe un fir separat; rezultatul il arata un eTimer pe firul enigma2.
+# The screen knows nothing about files: where screens are stored, their names, which is currently applied, how to apply or delete
+# one, how to create a screen from a picture are all in Components/HdsEcranePornire.py, the same module as for the web.
+# Applying and converting a picture run on a separate thread; the result is shown by a eTimer on the enigma2 thread.
 #
 # One decoder, one visible page and at most one extra decoded row.
 # I/O for the next page is independent of the UI and the current download.
 #
-# Skinul se socoteste din marimea ecranului (1920x1080, 1280x720), ca sa arate la fel pe skinul nostru si pe altele.
-# Textele de pe file, din casute si de pe taste stau pe aceeasi linie de baza: eticheta cu valign="center" se
-# centreaza dupa conturul literelor (grc.cpp), deci „g” sau „j” ar ridica textul, iar „Ă” sau „Î” l-ar cobori. Aici
-# fundalul e o eticheta, iar textul alta, transparenta, cu valign="top", asezata dupa marimea fontului (_textCentrat).
+# The skin is calculated from the screen size (1920x1080, 1280x720) to look the same on our skin and others. Texts
+# on tabs, in boxes, and on keys sit on the same baseline: label with valign="center" is centered by letter
+# contours (grc.cpp), so "g" or "j" would raise the text, and "Ă" or "Î" would lower it. Here the background
+# is one label, and the text is another, transparent, with valign="top", positioned by font size (_textCentrat).
 
 from __future__ import absolute_import
 
@@ -54,18 +54,18 @@ from Components.Pixmap import Pixmap
 from Components import HdsEcranePornire as ecrane
 from Components import HdsMarireText as MT
 
-TIPAR_POZE = r"(?i)^.*\.(jpeg|jpg|png)"       # doar ce stie sa verifice modulul: JPG si PNG
+TIPAR_POZE = r"(?i)^.*\.(jpeg|jpg|png)"       # only what the module knows how to check: JPG and PNG
 
 COLOANE = 4
 RANDURI = 3
 CASUTE = COLOANE * RANDURI
 MAX_FILE = 12
 MAX_POZE_TINUTE = CASUTE + COLOANE
-# cat asteapta ecranul dupa firul de punere sau de conversie; dupa atat se elibereaza (tastele, iesirea), iar un
-# raspuns venit mai tarziu nu mai atinge ecranul
+# how long the screen waits after the setting or conversion thread; after that it is released (keys, exit), and a
+# response coming later no longer touches the screen
 TERMEN_LUCRU_S = 240
 
-# culorile din skinul HDSatelit si rezerva pentru alt skin (0xAARRGGBB, alfa 0 = plin)
+# colors from skin HDSatelit and reserve for another skin (0xAARRGGBB, alpha 0 = full)
 CULORI = {
 	"fila": ("hdsTrack", 0x002A3350),
 	"fila_aleasa": ("hdsBrand", 0x00374EA1),
@@ -82,7 +82,7 @@ def _marimeText(octeti):
 		if mb == int(mb):
 			return "%d MB" % mb
 		text = "%.1f MB" % mb
-		# virgula zecimala in toate limbile imaginii, in afara de engleza
+		# decimal comma in all image languages, except English
 		if not str(language.getLanguage() or "").startswith("en"):
 			text = text.replace(".", ",")
 		return text
@@ -110,7 +110,7 @@ def _ecran():
 
 
 def _scaleaza(xml, f):
-	"""Skinul facut pentru 1920x1080, adus la alt ecran: pozitiile, marimile si fonturile inmultite cu f."""
+	"""Skin made for 1920x1080, brought to another screen: positions, sizes and fonts multiplied by f."""
 	def numere(m):
 		return m.group(1) + ",".join(str(int(round(int(v) * f))) for v in m.group(2).split(",")) + '"'
 
@@ -119,9 +119,9 @@ def _scaleaza(xml, f):
 
 
 class HdsAlegePoza(Screen):
-	"""Navigatorul de fisiere, oprit la poze. Intoarce calea aleasa sau None."""
+	"""File browser, stopped at photos. Returns the chosen path or None."""
 
-	# la 1920x1080; pe alt ecran se scaleaza (_scaleaza). Textul de jos are loc pentru doua randuri.
+	# at 1920x1080; on another screen it scales (_scale). The bottom text has room for two rows.
 	skin = """
 	<screen name="HdsAlegePoza" position="center,center" size="1440,830" title="Alege o poză">
 		<widget name="hds_cale" position="24,14" size="1392,40" font="Regular;26" foregroundColor="#00ffcc66" noWrap="1" />
@@ -140,7 +140,7 @@ class HdsAlegePoza(Screen):
 		self.setTitle(_("Alege o poză"))
 		self.lista = FileList(None, matchingPattern=TIPAR_POZE)
 		self["lista"] = self.lista
-		# bara cu calea si mesajul pentru un dosar gol (Components/HdsNavigator.py)
+		# bar with path and message for an empty folder (Components/HdsNavigator.py)
 		self.panou = HdsPanouFisiere(self, self.lista, details=False)
 		self["stare"] = Label(_("Alege poza de pe stick, apoi apasă OK. Se aduce la 1920x1080, fără deformare."))
 		self["buton_rosu"] = Label(_("Înapoi"))
@@ -171,17 +171,17 @@ class HdsAlegePoza(Screen):
 
 
 def _masuriMeniu():
-	"""(latimea ferestrei, marginea, inaltimea randului, fontul) ferestrei mici de alegere, dupa marimea ecranului. Fontul
-	e pus din cod (MT.fontCod il mareste cu Marimea textului); randul, deci si fereastra, creste odata cu el cand textul
-	e marit (MT.inaltimeCod, la 100 % acelasi)."""
+	"""(window width, margin, row height, font) of the small selection window, by screen size. Font is set from
+	code (MT.fontCod increases it with Text size); row, so the window too, grows with it when text is scaled
+	(MT.inaltimeCod, at 100 % the same)."""
 	l, i = _ecran()
 	f = l / 1920.0
 	return int(820 * f), int(20 * f), MT.inaltimeCod(int(64 * f)), max(14, int(30 * f))
 
 
 def _skinMeniu(randuri):
-	"""Fereastra mica de alegere: cat cere lista (cel mult 6 randuri), in mijlocul ecranului. Titlul il scrie skinul
-	in bara de deasupra ferestrei (setTitle)."""
+	"""Small selection window: as much as the list asks (at most 6 rows), in the middle of the screen. Title is written by the
+	skin in the bar above the window (setTitle)."""
 	L, p, hRand, _fRand = _masuriMeniu()
 	H = 2 * p + hRand * max(1, min(6, randuri))
 	return ('<screen name="HdsMeniuEcranPornire" position="center,center" size="%d,%d">'
@@ -190,20 +190,20 @@ def _skinMeniu(randuri):
 
 
 class HdsMeniuEcranPornire(Screen):
-	"""Ce se poate face cu un ecran: o fereastra mica, cu titlul in bara ei, cat lista. Intoarce (text, cheie) sau
-	None (EXIT), ca ChoiceBox."""
+	"""What can be done with a screen: a small window, with title in its bar, as much as the list. Returns (text, key) or
+	None (EXIT), like ChoiceBox."""
 
 	def __init__(self, session, titlu, alegeri):
 		Screen.__init__(self, session)
 		self.skin = _skinMeniu(len(alegeri))
 		self.alegeri = list(alegeri)
-		# fiecare rand: textul cu o margine in stanga, centrat pe verticala; primul element e cheia (rand selectabil)
+		# each row: text with a margin on the left, vertically centered; first element is the key (selectable row)
 		L, p, hRand, fRand = _masuriMeniu()
 		lat = L - 2 * p
 		randuri = [[a[1], MultiContentEntryText(pos=(p, 0), size=(lat - 2 * p, hRand), font=0,
 			flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER, text=a[0])] for a in self.alegeri]
 		self["lista"] = MenuList(randuri, content=eListboxPythonMultiContent)
-		# fontul HD Satelit si sub un skin strain (skin.fontHds; cu HDSatelit ales ramane "Regular"), cu Marimea textului
+		# HD font Satelit and under a foreign skin (skin.fontHds; with HDSatelit chosen it remains "Regular"), with Text size
 		self["lista"].l.setFont(0, MT.fontCod("Regular", fRand))
 		self["lista"].l.setItemHeight(hRand)
 		self.setTitle(titlu)
@@ -234,7 +234,7 @@ class HdsMeniuEcranPornire(Screen):
 
 
 class HdsClasamentContributori(Screen):
-	"""Primele zece pozitii primite de la server, in aceeasi ordine."""
+	"""First ten positions received from server, in the same order."""
 
 	def __init__(self, session, contributori, nota=""):
 		Screen.__init__(self, session)
@@ -301,20 +301,20 @@ class HdsClasamentContributori(Screen):
 
 
 def _skinEcranPornire():
-	"""Skinul ecranului, socotit din marimea desktopului (1920x1080 sau 1280x720): file sus, grila 4x3 de ecrane (sau
-	explicatia de la „Adaugă o poză”), randul de stare si tastele colorate jos."""
+	"""Screen skin, calculated from desktop size (1920x1080 or 1280x720): tabs above, 4x3 grid of screens (or
+	explanation from "Add a photo"), status row and colored keys below."""
 
 	def _textCentrat(y, h, marime):
-		"""(y, inaltime) pentru o eticheta cu valign="top" care pune randul de litere mari la mijlocul cutiei y..y+h.
-		Cu valign="top" linia de baza sta la y + ascendentul fontului, oricare ar fi literele, deci toate textele cu
-		aceeasi marime stau la aceeasi inaltime. Fontul skinului (HdsRegular): ascendentul ~1,08 din marimea
-		fontului, literele mari ~0,71 (masurat pe fisier)."""
+		"""(y, height) for a label with valign="top" that puts the row of capital letters in the middle of the
+		box y..y+h. With valign="top" the baseline stays at y + font ascender, whatever the letters, so all texts
+		with the same size stay at the same height. Skin font (HdsRegular): ascender ~1,08 from font
+		size, capital letters ~0,71 (measured on file)."""
 		sus = y + h // 2 + int(round(0.71 * marime / 2.0)) - int(round(1.08 * marime))
 		return sus, int(round(1.45 * marime))
 
 	l, i = _ecran()
 	f = l / 1920.0
-	# sus loc pentru bara cu titlul, pe care skinul o deseneaza deasupra ferestrei
+	# above room for the title bar, which the skin draws above the window
 	x, y = int(60 * f), int(60 * f)
 	W, H = l - 2 * x, i - y - int(24 * f)
 	p = int(20 * f)
@@ -330,12 +330,12 @@ def _skinEcranPornire():
 	hButon, fButon = int(50 * f), max(14, int(26 * f))
 	yButon = H - p - hButon
 	yStare = yButon - int(10 * f) - hStare
-	b = max(3, int(6 * f))           # grosimea chenarului din jurul casutei alese
+	b = max(3, int(6 * f))           # thickness of the border around the chosen box
 	hPus, fPus = int(40 * f), max(14, int(24 * f))
 	r = ['<screen name="HdsEcranPornire" position="%d,%d" size="%d,%d" title="Ecran de pornire">' % (x, y, W, H)]
 	yT, hT = _textCentrat(p, hFila, fFila)
 	for k in range(MAX_FILE):
-		# fundalul filei si textul ei (latimea si locul le pune _deseneazaFile, dupa nume)
+		# tab background and its text (width and place are set by _drawTabs, by name)
 		r.append('<widget name="fila%d" position="%d,%d" size="%d,%d" font="Regular;%d" backgroundColor="#002A3350" '
 			'zPosition="2" />' % (k, p, p, 100, hFila, fFila))
 		r.append('<widget name="text_fila%d" position="%d,%d" size="%d,%d" font="Regular;%d" halign="center" valign="top" '
@@ -366,13 +366,13 @@ def _skinEcranPornire():
 			'backgroundColor="#000D1120" transparent="0" noWrap="1" zPosition="4" />'
 			% (k, cx + int(8 * f), cy + hPoza - int(34 * f),
 				lPoza - int(16 * f), int(30 * f), max(12, int(18 * f))))
-		# insigna „pus acum”: pe un rand (noWrap), destul de lata pentru cea mai lunga traducere; la deschidere se
-		# strange dupa text (_potrivesteInsignele). valign="top": textul (litere mici, cu „p”) sta cu mijlocul literelor
-		# la mijlocul insignei; centrat dupa contur urca din cauza cozii lui „p”
+		# "set now" badge: on a row (noWrap), wide enough for the longest translation; at opening it shrinks by
+		# text (_fitBadges). valign="top": text (small letters, with "p") stays with the middle of letters at the middle
+		# of the badge; centered by outline it rises because of the tail of "p"
 		r.append('<widget name="pus%d" position="%d,%d" size="%d,%d" font="Regular;%d" halign="center" valign="top" '
 			'foregroundColor="#0010162A" backgroundColor="#004FD18B" noWrap="1" zPosition="4" />'
 			% (k, cx + int(10 * f), cy + int(10 * f), int(200 * f), hPus, fPus))
-	# fila „Adaugă o poză”: explicatia, mare, in locul grilei
+	# "Add a photo" tab: explanation, large, in place of the grid
 	hGrila = RANDURI * hCasuta + (RANDURI - 1) * gol_y
 	r.append('<widget name="site" position="%d,%d" size="%d,%d" font="Regular;%d" '
 		'foregroundColor="#00AEB9CC" noWrap="1" transparent="1" />'
@@ -469,7 +469,7 @@ class _ThumbnailWindow:
 
 
 class HdsEcranPornire(Screen):
-	"""Ecranul de pornire: galeria gata făcută și pozele proprii, în rânduri și coloane."""
+	"""Home screen: ready-made gallery and custom images, in rows and columns."""
 
 	FILA_TOATE = "toate"
 	FILA_ADAUGA = "adauga"
@@ -479,25 +479,25 @@ class HdsEcranPornire(Screen):
 		Screen.__init__(self, session)
 		self.skin = _skinEcranPornire()
 		self.setTitle(_("Ecran de pornire"))
-		self.file = []                  # [{"id", "nume"}], cu „Toate” la inceput si „Adaugă o poză” la urma
-		self.ecrane = []                # toate ecranele, din galerie si proprii
+		self.file = []                  # [{"id", "name"}], with "All" at the beginning and "Add image" at the end.
+		self.ecrane = []                # all screens, from gallery and custom.
 		self._ordine = "implicit"
 		self._contributor = None
 		self._contributori = []
 		self._clasament_contributori = []
 		self._nota_contributori = ""
-		self.activ = None               # {"sursa", "id"} sau None
+		self.activ = None               # {"source", "id"} or None.
 		self.proprii = 0                # cate poze proprii are omul
-		self.sterse = 0                 # cate ecrane din galerie a sters omul
+		self.sterse = 0                 # how many gallery screens the user deleted.
 		self.fila = 0                   # fila aleasa
-		self.cursor = 0                 # ecranul ales in grupa (index in self._inGrupa())
-		self.sus = 0                    # primul rand aratat
-		self.zona = "grila"             # „file” sau „grila”
+		self.cursor = 0                 # screen selected in the group (index in self._inGrupa()).
+		self.sus = 0                    # first row shown.
+		self.zona = "grila"             # "file" or "grid".
 		self._inchis = False
 		self._lucreaza = False
-		self._lucrare = 0               # numarul lucrarii in curs (punere sau conversie)
+		self._lucrare = 0               # current task number (applying or converting).
 		self._pornitLa = 0.0
-		self._rezultat = None           # (lucrare, raspuns)
+		self._rezultat = None           # (work, response)
 		self._laPozaNoua = None
 		self._window = _ThumbnailWindow()
 		self._pending = False
@@ -577,10 +577,10 @@ class HdsEcranPornire(Screen):
 		except AttributeError:
 			self._comunitate_conn = self._ceas_comunitate.timeout.connect(self._bateComunitate)
 
-	# ------------------------------------------------------------------ viata ecranului
+	# ------------------------------------------------------------------ screen lifetime.
 
 	def _laInchidere(self):
-		# firul de conversie sau o poza decodata pot veni dupa inchidere; steagul le face inofensive
+		# conversion thread or a decoded image may arrive after closing; the flag makes them harmless.
 		self._inchis = True
 		self._ceas.stop()
 		self._ceas_comunitate.stop()
@@ -592,7 +592,7 @@ class HdsEcranPornire(Screen):
 		self.c = dict((k, _culoare(k)) for k in CULORI)
 		try:
 			marime = self["poza0"].instance.size()
-			# latime, inaltime, aspectul (doua numere), memorie, felul redimensionarii, fundal
+			# width, height, aspect ratio (two numbers), memory, resize mode, background.
 			self.incarcator.setPara((marime.width(), marime.height(), 1, 1, False, 1, "#00000000"))
 		except Exception as e:
 			print("[HdsEcranPornire] nu pot pregati pozele mici: %s" % e)
@@ -610,7 +610,7 @@ class HdsEcranPornire(Screen):
 		self._comunitate_lista_asteapta = False
 		self._comunitate_lucru = True
 		contributor = self._contributor
-		# siglele private ale omului: dovada receptorului se citeste aici, pe firul interfetei; reteaua pe fir
+		# user's private logos: receiver proof is read here, on the interface thread; network on thread.
 		privat = ecrane.contextPrivat()
 		def citeste():
 			try:
@@ -623,7 +623,7 @@ class HdsEcranPornire(Screen):
 		fir.start()
 
 	def _bateComunitate(self):
-		"""Numai acest ceas aduce rezultatele retelei in widgeturi."""
+		"""Only this clock brings network results into widgets."""
 		if self._inchis or self._lucreaza:
 			return
 		if self._comunitate_rezultat is not None:
@@ -646,24 +646,24 @@ class HdsEcranPornire(Screen):
 				for key, slot in self._window.items.items())
 
 	def _potrivesteInsignele(self):
-		"""Insigna „pus acum” cat textul ei, plus cate o margine (textul e acelasi pe toate casutele)."""
+		""""Applied now" badge as wide as its text, plus margins (text is the same on all boxes)."""
 		try:
 			w = self["pus0"].instance
 			lat = w.calculateSize().width()
 			f = self.instance.size().width() / 1800.0
 			nou = min(int(340 * f), max(int(90 * f), lat + int(32 * f)))
 			if nou >= w.size().width():
-				return            # latimea din skin ajunge deja
+				return            # width from skin is already enough.
 			for k in range(CASUTE):
 				i = self["pus%d" % k].instance
 				i.resize(eSize(nou, i.size().height()))
 		except Exception as e:
 			print("[HdsEcranPornire] insigna: %s" % e)
 
-	# ------------------------------------------------------------------ datele
+	# ------------------------------------------------------------------ data
 
 	def _reciteste(self, primaData=False, date=None):
-		"""Reia totul de la modul: galeria, pozele proprii si care ecran e pus acum."""
+		"""Resets everything from the mode: gallery, custom images, and which screen is currently applied."""
 		self._contributor = getattr(self, "_contributor", None)
 		try:
 			d = date if isinstance(date, dict) else ecrane.lista(
@@ -704,7 +704,7 @@ class HdsEcranPornire(Screen):
 		self._deseneaza()
 
 	def _laEcranulPus(self):
-		"""La deschidere: fila grupei ecranului pus acum si chenarul pe el (altfel prima grupa, primul ecran)."""
+		"""On open: tab of the currently applied screen group and border on it (otherwise first group, first screen)."""
 		self.fila, self.cursor, self.zona = 0, 0, "grila"
 		if self.activ:
 			for i, e in enumerate(self.ecrane):
@@ -800,7 +800,7 @@ class HdsEcranPornire(Screen):
 	def _estePus(self, e):
 		return bool(self.activ) and self.activ.get("sursa") == e.get("sursa") and self.activ.get("id") == e.get("id")
 
-	# ------------------------------------------------------------------ desenul
+	# ------------------------------------------------------------------ drawing
 
 	def _deseneaza(self):
 		if self._inchis:
@@ -810,8 +810,8 @@ class HdsEcranPornire(Screen):
 		self._deseneazaStare()
 
 	def _latimiFile(self, latime, f):
-		"""Latimea fiecarei file: textul masurat (calculateSize pe eticheta lui) plus marginile; daca nu incap toate,
-		marginile se strang intai, apoi filele se micsoreaza pe masura."""
+		"""Width of each tab: measured text (calculateSize on its label) plus margins; if they don't all
+		fit, margins shrink first, then tabs resize accordingly."""
 		gol = max(6, int(12 * f))
 		loc = latime - 2 * int(24 * f) - gol * (len(self.file) - 1)
 		texte = []
@@ -829,7 +829,7 @@ class HdsEcranPornire(Screen):
 		return [max(int(60 * f), w * loc // max(1, sum(latimi))) for w in latimi], gol
 
 	def _deseneazaFile(self):
-		"""Filele pe un rand, latimea fiecareia dupa nume; cea aleasa colorata, cea cu cursorul si mai deschisa."""
+		"""Tabs on one row, width of each based on name; selected one colored, one with cursor even lighter."""
 		try:
 			latime = self.instance.size().width()
 			f = latime / 1800.0
@@ -935,7 +935,7 @@ class HdsEcranPornire(Screen):
 		try:
 			fundal = self["fundal%d" % k].instance
 			b = max(3, int(6 * self.instance.size().width() / 1800.0))
-			# Dimensiunea reala include corectiile temei si ale marimii textului.
+			# Actual size includes theme and text size corrections.
 			self["chenar"].instance.resize(eSize(fundal.size().width() + 2 * b, fundal.size().height() + 2 * b))
 			self["chenar"].instance.move(ePoint(fundal.position().x() - b, fundal.position().y() - b))
 		except Exception as e:
@@ -945,7 +945,7 @@ class HdsEcranPornire(Screen):
 	def _deseneazaStare(self):
 		lista = self._inGrupa()
 		if self._peFilaAdauga():
-			text = ""                   # explicatia mare de deasupra spune tot, cu „OK: alegi poza de pe stick.”
+			text = ""                   # large explanation above says it all, with "OK: choose image from stick."
 		elif self.zona == "file":
 			text = _("Stânga și Dreapta schimbă grupa. Jos intri la ecrane.")
 		else:
@@ -976,7 +976,7 @@ class HdsEcranPornire(Screen):
 			self["pagina"].setText("")
 
 	def _textAdauga(self):
-		"""Explicatia mare de pe fila „Adaugă o poză”, in locul grilei."""
+		"""Large explanation on the "Add image" tab, instead of the grid."""
 		if not ecrane.pregatitDeConversie():
 			return _("Deocamdată nu se poate: receptorul nu are unealta care face un ecran de pornire dintr-o poză.")
 		randuri = [
@@ -992,7 +992,7 @@ class HdsEcranPornire(Screen):
 			randuri.append(_("OK: alegi poza de pe stick."))
 		return "\n\n".join(randuri)
 
-	# ------------------------------------------------------------------ pozele mici
+	# ------------------------------------------------------------------ thumbnails.
 
 	def _urmatoareaPoza(self):
 		if self._decodeaza is not None or self._inchis:
@@ -1038,7 +1038,7 @@ class HdsEcranPornire(Screen):
 		self["poza%d" % k].instance.setPixmap(ptr.__deref__())
 		self["poza%d" % k].show()
 
-	# ------------------------------------------------------------------ taste
+	# ------------------------------------------------------------------ keys
 
 	def _dupaMutare(self, redeseneazaGrila=False):
 		lista = self._inGrupa()
@@ -1085,7 +1085,7 @@ class HdsEcranPornire(Screen):
 			self.cursor += COLOANE
 			self._dupaMutare()
 		elif self.cursor // COLOANE < (len(lista) - 1) // COLOANE:
-			self.cursor = len(lista) - 1         # randul de jos e mai scurt: ultimul ecran
+			self.cursor = len(lista) - 1         # bottom row is shorter: last screen.
 			self._dupaMutare()
 
 	def stanga(self):
@@ -1116,10 +1116,10 @@ class HdsEcranPornire(Screen):
 
 	def inchide(self):
 		if self._lucreaza:
-			return                      # cat timp se face ecranul din poza, nu se inchide pe la spate
+			return                      # while the screen is being made from the image, it does not close in the background.
 		self.close()
 
-	# ------------------------------------------------------------------ ce se poate face cu un ecran
+	# ------------------------------------------------------------------ what can be done with a screen.
 
 	def _alegeriPentru(self, e):
 		alegeri = []
@@ -1137,7 +1137,7 @@ class HdsEcranPornire(Screen):
 		return alegeri
 
 	def meniulEcranului(self):
-		"""Actiunile ecranului ales si revenirea la ecranul din fabrica, disponibila si pe o grupa goala."""
+		"""Actions for the selected screen and return to factory screen, available even on an empty group."""
 		if self._lucreaza:
 			return
 		e = self._ecranAles()
@@ -1198,14 +1198,14 @@ class HdsEcranPornire(Screen):
 		self._spune(ecrane.sterge(e["id"], e.get("sursa")))
 
 	def _spune(self, rezultat):
-		"""Arata ce a iesit si reia listele, ca „pus acum” sa fie adevarat."""
+		"""Shows the result and refreshes lists, so "applied now" is accurate."""
 		reusit, mesaj = rezultat
 		self._reciteste()
 		self["stare"].setText(mesaj)
 		self.session.open(MessageBox, mesaj,
 			MessageBox.TYPE_INFO if reusit else MessageBox.TYPE_ERROR, timeout=8)
 
-	# ------------------------------------------------------------------ punerea ecranului
+	# ------------------------------------------------------------------ applying the screen.
 
 	def pune(self):
 		if self._lucreaza:
@@ -1234,9 +1234,9 @@ class HdsEcranPornire(Screen):
 		return self._lucrare
 
 	def _puneInFir(self, sursa, id_ecran):
-		"""Punerea (HdsEcranePornire.aplica: temporar, verificare, os.replace) pe un fir separat, ca web-ul: firul
-		enigma2 nu asteapta dupa memoria flash. Numai scrie fisierul: nu reporneste interfata, nu atinge showiframe;
-		ecranul se vede la urmatoarea pornire. Rezultatul il arata _bate, pe firul enigma2."""
+		"""Applying (HdsEcranePornire.apply: temporary, verification, os.replace) on a separate thread, like web:
+		thread enigma2 does not wait for flash memory. Only writes the file: does not restart interface, does not touch
+		showiframe; screen is visible on next boot. Result shown by _bate, on thread enigma2."""
 		mesaj = _("Se descarcă și se pune sigla. Așteaptă câteva clipe...") \
 			if sursa == "comunitate" or (sursa == "galerie" and ecrane.caleEcran(sursa, id_ecran) is None) \
 			else _("Se pune ecranul...")
@@ -1246,15 +1246,15 @@ class HdsEcranPornire(Screen):
 		fir.start()
 
 	def _firPunere(self, lucrare, sursa, id_ecran):
-		"""Firul punerii. Nimic de aici nu atinge un widget."""
+		"""Application thread. Nothing here touches a widget."""
 		try:
 			bun, mesaj = ecrane.aplica(sursa, id_ecran, self._rezolutie)
 			raspuns = {"result": bool(bun), "message": mesaj}
-		except Exception as e:          # nimic nu are voie sa scape dintr-un fir
+		except Exception as e:          # nothing is allowed to escape from a thread.
 			raspuns = {"result": False, "message": _("Nu am putut pune ecranul: %s") % e}
 		self._rezultat = (lucrare, raspuns)
 
-	# ------------------------------------------------------------------ poza utilizatorului
+	# ------------------------------------------------------------------ user image.
 
 	def pozaMea(self):
 		if self._lucreaza:
@@ -1287,30 +1287,30 @@ class HdsEcranPornire(Screen):
 		fir.start()
 
 	def _firPoza(self, lucrare, cale):
-		"""Firul care face treaba grea. Nimic de aici nu atinge un widget."""
+		"""Thread that does the heavy lifting. Nothing here touches a widget."""
 		try:
 			with open(cale, "rb") as f:
 				octeti = f.read(ecrane.MAX_POZA + 1)
 			if len(octeti) > ecrane.MAX_POZA:
 				raspuns = {"result": False, "message": _("Poza este prea mare.")}
 			else:
-				# acelasi drum ca poza urcata din interfata web: verificare dupa continut, scriere in dosarul
-				# ecranelor proprii, conversie, abia apoi punerea ecranului
+				# same path as image uploaded from web interface: content verification, writing to custom
+				# screens folder, conversion, only then applying the screen.
 				raspuns = ecrane.primestePoza(octeti, os.path.basename(cale), aplica_acum=True)
-		except Exception as e:          # nimic nu are voie sa scape dintr-un fir
+		except Exception as e:          # nothing is allowed to escape from a thread.
 			raspuns = {"result": False, "message": _("Ecranul nu a putut fi făcut: %s") % e}
 		raspuns["poza_noua"] = bool(raspuns.get("result") and raspuns.get("id"))
 		self._rezultat = (lucrare, raspuns)
 
 	def _bate(self):
-		"""Singurul loc care atinge widgeturile cat lucreaza firul: firul enigma2."""
+		"""The only place that touches widgets while the thread works: thread enigma2."""
 		if self._inchis:
 			return
 		rezultat = self._rezultat
 		if rezultat is None or rezultat[0] != self._lucrare:
 			if time.time() - self._pornitLa > TERMEN_LUCRU_S:
-				# firul nu s-a intors (un stick care nu mai raspunde, un codor agatat): ecranul se elibereaza, iar
-				# raspunsul lui tarziu (alta lucrare) nu mai e luat in seama
+				# thread did not return (a stick that stopped responding, a hung encoder): screen is released,
+				# and its late response (another task) is ignored.
 				self._ceas.stop()
 				self._lucreaza = False
 				self._lucrare += 1
@@ -1328,7 +1328,7 @@ class HdsEcranPornire(Screen):
 		if raspuns.get("poza_noua"):
 			nou = raspuns.get("id")
 			self._contributor = None
-			# dupa o poza noua: fila „Pozele mele”, chenarul pe ea
+			# after a new image: "My images" tab, border on it.
 			self._reciteste()
 			for k, f in enumerate(self.file):
 				if f["id"] == "proprii":
@@ -1341,4 +1341,4 @@ class HdsEcranPornire(Screen):
 			self["stare"].setText(mesaj)
 			self.session.open(MessageBox, mesaj, MessageBox.TYPE_INFO if reusit else MessageBox.TYPE_ERROR, timeout=8)
 		else:
-			self._spune((reusit, raspuns.get("message") or ""))     # _spune reia singur listele
+			self._spune((reusit, raspuns.get("message") or ""))     # _says resume lists automatically

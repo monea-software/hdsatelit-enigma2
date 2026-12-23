@@ -2,24 +2,24 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# CleanupWizard.py: Curățenia discului (fișiere temporare, cache pachete opkg).
-# Cod 100% propriu, scris de la zero.
+# CleanupWizard.py: Disk cleanup (temporary files, opkg package cache). Own
+# 100% code, written from scratch.
 #
-# SCOP DELIBERAT INGUST, cf. deciziei explicite: STRICT curățenie de cache/temporare
-# regenerabile, NICIODATĂ setări, canale, înregistrări sau cronometre. Resetarea COMPLETĂ la
-# valorile din fabrică există deja, separat ("Reset to Factory Defaults", `Screens/FactoryReset.py`,
-# `data/menu.xml`) -- acest ecran NU o dublează și nu o înlocuiește.
+# DELIBERATELY NARROW SCOPE, per explicit decision: STRICT cleanup of renewable
+# cache/temporary files, NEVER settings, channels, recordings or timers. COMPLETE reset to
+# factory defaults already exists, separately ("Reset to Factory Defaults", `Screens/FactoryReset.py`,
+# `data/menu.xml`) -- this screen DOES NOT duplicate or replace it.
 #
-# De ce doar aceste două categorii, verificate direct pe receptor (SSH, doar citire):
-# `/tmp` și `/var/cache/opkg` există amândouă pe imagine, sunt STRICT regenerabile prin
-# design (opkg redescarcă pachetele la nevoie, `/tmp` se golește oricum la fiecare repornire) — spre
-# deosebire de jurnalele din `/home/root/logs/`, deja gestionate separat de `Screens/LogManager.py`
-# (NEDUPLICAT aici, ca să nu existe două ecrane care fac același lucru).
+# Why only these two categories, verified directly on the receiver (SSH, read-only):
+# `/tmp` and `/var/cache/opkg` both exist on the image, are STRICTLY renewable by
+# design (opkg re-downloads packages as needed, `/tmp` empties anyway at every reboot) — unlike
+# logs in `/home/root/logs/`, already managed separately by `Screens/LogManager.py` (NOT
+# DUPLICATED here, so there aren't two screens doing the same thing).
 #
-# "Se golește oricum la repornire" e adevărat pentru `/tmp` DOAR la boot, nu și LIVE, cât sistemul
-# rulează: `/tmp` poate conține obiecte active — socket-uri
-# (`/tmp/mmi.socket`, dialogul MMI cu modulul CAM) și steagul propriu `hds-pornire-stick.ruleaza`
-# (`porneste.sh`). `_ePastrat()` le protejează automat, nu doar avertizează.
+# "It empties anyway at reboot" is true for `/tmp` ONLY at boot, not LIVE, while the system is
+# running: `/tmp` can contain active objects — sockets
+# (`/tmp/mmi.socket`, MMI dialog with the CAM module) and its own flag `hds-pornire-stick.ruleaza`
+# (`porneste.sh`). `_ePastrat()` protects them automatically, not just warns.
 
 import os
 
@@ -31,8 +31,8 @@ from Components.Pixmap import Pixmap
 from Components.Sources.StaticText import StaticText
 from Components.Sources.Boolean import Boolean
 from Screens.MessageBox import MessageBox
-# logica (categoriile, marimile, ce se pastreaza, golirea) e in Components/HdsCuratenie.py, folosita si de pagina web
-# /cleanup; numele de aici raman pentru cine le folosea
+# logic (categories, sizes, what is kept, emptying) is in Components/HdsCuratenie.py, also used by the web page
+# /cleanup; names here remain for those who used them.
 from Components import HdsCuratenie
 
 _marimeFolder = HdsCuratenie.marimeFolder
@@ -66,7 +66,7 @@ class CleanupWizard(Screen):
 		self["key_blue"] = StaticText("")
 		self["languagetext"] = Label(_("Curățenia discului"))
 		self["VKeyIcon"] = Boolean(fixed=False)
-		# Decoratiile asistentului vin din XML; nu sunt actiuni sau categorii in plus.
+		# Assistant decorations come from XML; they are not extra actions or categories.
 		for nume in ("wizard", "rc", "arrowdown", "arrowdown2", "arrowup", "arrowup2"):
 			self[nume] = Pixmap()
 

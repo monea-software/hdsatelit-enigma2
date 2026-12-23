@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #ifndef __lib_dvb_iservice_h
 #define __lib_dvb_iservice_h
 
@@ -8,6 +8,7 @@
 #include <string>
 #include <connection.h>
 #include <list>
+#include <vector>
 
 class eServiceEvent;
 
@@ -383,33 +384,33 @@ public:
 
 		sTransferBPS,
 
-			/* adaugat la coada, ca numerele de mai sus sa nu se mute:
-			   gama imaginii, 0 SDR, 1 HDR, 2 HDR10, 3 HLG, -1 necunoscuta */
+			/* added to queue, so the numbers above do not shift:
+			   image range, 0 SDR, 1 HDR, 2 HDR10, 3 HLG, -1 unknown */
 		sGamma,
 
-			/* HbbTV, tot la coada: PID-ul AIT din PMT (-1 PMT necitit sau program din cache, 0 fara AIT HbbTV, altfel
-			   PID-ul) si AIT-ul citit pe canalul redat, ca dictionar prin getInfoObject (pmt.h, getHbbtvInfo) */
+			/* HbbTV, also at the queue: AIT PID from PMT (-1 PMT unread or program from cache, 0 without AIT HbbTV, otherwise
+			   the PID) and AIT read on the played channel, as dictionary via getInfoObject (pmt.h, getHbbtvInfo) */
 		sAITPID,
 		sHBBTVAit,
 
-			/* tot la coada: pistele din PMT pe care nucleul nu le cunoaste (AV1, H.266 VVC, AVS2, AVS3, date...),
-			   ca text "pid:stream_type:inregistrare" in hex, despartite prin virgula (pmt.h, pisteNecunoscute);
-			   gol cand nu sunt sau PMT-ul nu e citit. Pentru mesajul cu numele formatului (HdsEcranNegru.py) */
+			/* also at the queue: tracks from PMT that the kernel does not know (AV1, H.266 VVC, AVS2, AVS3,
+			   data...), as text "pid:stream_type:recording" in hex, separated by comma (pmt.h, pisteNecunoscute);
+			   empty when none or PMT is not read. For the message with the format name (HdsEcranNegru.py) */
 		sPisteNecunoscute,
 		sHBBTVUrl,
-		/* Radio online: snapshot tehnic si spectru pasiv (servicemp3); dict fara adresa sau etichete personale. */
+		/* Online radio: technical snapshot and passive spectrum (servicemp3); dict without address or personal tags. */
 		sHdsRadioOnline,
 
-			/* SoftCSA, la coada: 1 cand canalul redat e descifrat in software (CSA-ALT, lib/dvb/csasession.h), altfel 0 */
+			/* SoftCSA, at the queue: 1 when the played channel is decrypted in software (CSA-ALT, lib/dvb/csasession.h), otherwise 0 */
 		sIsSoftCSA,
 
-			/* tot la coada: debitul masurat al pistei video si al pistei de sunet redate, in kbit/s (0 pana se incheie
-			   prima fereastra de masurare, -1 = nu se poate masura: inregistrare, flux, timeshift, canal nepornit, canal
-			   criptat unde demux-ul nu da pachetele TS ale unui PID).
-			   Pe canalele DVB se masoara numai cat timp le cere cineva (eDVBServicePlay::getLiveBitrate): pe cele libere
-			   filtrul PES al demux-ului, pe cele criptate pachetele TS (antetul lor e in clar), pe SoftCSA in bucla
-			   descifrarii (lib/dvb/demux.h eDVBBitrateCounter, iDVBTSRecorder::setCountPID); convertorul BitrateInfo le
-			   citeste o data pe secunda */
+			/* also at the queue: measured bitrate of the played video and audio tracks, in kbit/s (0 until the first
+			   measurement window ends, -1 = cannot measure: recording, stream, timeshift, channel not started, encrypted
+			   channel where demux does not provide TS packets of a PID).
+			   On DVB channels it is measured only while someone requests them (eDVBServicePlay::getLiveBitrate): on free
+			   ones the demux PES filter, on encrypted ones the TS packets (their header is in clear), on SoftCSA in the
+			   decryption loop (lib/dvb/demux.h eDVBBitrateCounter, iDVBTSRecorder::setCountPID); converter BitrateInfo
+			   reads them once per second */
 		sVideoBitrate,
 		sAudioBitrate,
 
@@ -417,18 +418,19 @@ public:
 		sHdsSpeechAudio,
 		sHdsSpeechStop,
 		/* Playback DVB observation, or None until its program/device is available.
-		   Dict: adapter, demux, salt (process-wide service generation), ts (0=PES, 1=TS).
+		   Dict: adapter, demux, salt (process-wide service generation), ts (0=PES, 1=TS),
+		   pid (selected audio PID, -1 until a track is selected).
 		   No tuning, decoder commands or source changes. Main-loop access only. */
 		sHdsSpeechDvb,
 		/* Same generation for live, files and timeshift; invalidated on stop/PMT/seek. */
 		sHdsSpeechEpoch,
 
-		/* tot la coada: sunetul serviciului redat dat altui program, pentru setQpipMode(value, audio) al pluginurilor de
-		   sunet extern (lib/python/HdsEnigmaCompat.py). getInfoObject(sHdsServiceAudioOff): decodorul placii ramane fara
-		   PID de sunet (audio0 se inchide) si egalizatorul isi lasa ALSA, imaginea si timeshift-ul merg mai departe, peste
-		   reluarile PMT, pana la getInfoObject(sHdsServiceAudioOn) (pista de dinainte inapoi) sau pana la zap. Raspunsul:
-		   True la serviciul DVB, None la celelalte. getInfo(sHdsServiceAudio): 1 sunetul e al serviciului, 0 dat altuia,
-		   -1 serviciul nu stie */
+		/* also at the queue: audio of the played service given to another program, for setQpipMode(value, audio) of
+		   external audio plugins (lib/python/HdsEnigmaCompat.py). getInfoObject(sHdsServiceAudioOff): board decoder
+		   runs out of audio PID (audio0 closes) and equalizer leaves its ALSA, image and timeshift continue, over PMT
+		   replays, until getInfoObject(sHdsServiceAudioOn) (previous track back) or until zap. Response: True for DVB
+		   service, None for others. getInfo(sHdsServiceAudio): 1 audio is the service's, 0 given to another, -1
+		   service does not know */
 		sHdsServiceAudio,
 		sHdsServiceAudioOff,
 		sHdsServiceAudioOn,
@@ -437,6 +439,17 @@ public:
 		sHdsSpeechCapture,
 		/* (connection epoch, bytes received, TS bytes served, queued socket bytes). */
 		sHdsHttpReception,
+		/* Current SDT confirms the service during a missing PAT entry. */
+		sHdsSidInSdt,
+		/* Live data (adapter, demux) for a missing PAT entry, even without a PMT. */
+		sHdsZapDemux,
+		/* Explicit recovery commands for a stopped live hardware decoder. */
+		sHdsReapplyVideo,
+		sHdsReapplyAudio,
+		/* Live TSID from a complete current PAT missing the selected SID, or -1. */
+		sHdsPatTsid,
+		/* 1 while the picture of a live channel plays behind and its subtitles are read at the live end. */
+		sHdsSubtitlesAhead,
 
 		sUser = 0x100
 	};
@@ -699,8 +712,20 @@ public:
 	virtual int isTimeshiftActive()=0;
 			/* this essentially seeks to the relative end of the timeshift buffer */
 	virtual RESULT activateTimeshift()=0;
+	// Recording can run while the decoder still shows live TV.
+	virtual bool isTimeshiftEnabled() const=0;
 };
 SWIG_TEMPLATE_TYPEDEF(ePtr<iTimeshiftService>, iTimeshiftServicePtr);
+
+SWIG_IGNORE(iTapService);
+class iTapService: public iObject
+{
+public:
+	/* Copy the selected transport packets. The caller retains its descriptor. */
+	virtual bool startTapToFD(int fd, const std::vector<int> &pids, int packetSize = 188) = 0;
+	virtual void stopTapToFD() = 0;
+};
+SWIG_TEMPLATE_TYPEDEF(ePtr<iTapService>, iTapServicePtr);
 
 	/* not related to eCueSheet */
 
@@ -828,6 +853,9 @@ public:
 		/* new, shiny interface: streaming. */
 	virtual SWIG_VOID(RESULT) getNext(eServiceReference &SWIG_OUTPUT)=0;
 
+	// Consume a bounded slice of this cursor, returning ([(comparison key, flags)], exhausted).
+	PyObject *hdsNumberRows();
+
 		/* use this for sorting. output is not sorted because of either
 		 - performance reasons: the whole list must be buffered or
 		 - the interface would be restricted to a list. streaming
@@ -837,10 +865,10 @@ public:
 
 	virtual SWIG_VOID(RESULT) startEdit(ePtr<iMutableServiceList> &SWIG_OUTPUT)=0;
 
-		/* locul lui ref printre canalele listei, numarat ca in lista de canale (1, 2, ...; dosarele si marcajele nu
-		   se numara, intrarile cu aceeasi referinta de comparat sunt egale): 0 cand nu e printre primele limit
-		   intrari. Consuma lista, ca getContent. Listele care nu stiu numara raspund -1 (atunci se citeste cu
-		   getContent). Pusa la sfarsitul interfetei, ca locurile metodelor de mai sus sa ramana aceleasi. */
+		/* ref's place among the list channels, counted as in the channel list (1, 2, ...; folders and markers are not
+		   counted, entries with the same reference to compare are equal): 0 when not among the first limit entries.
+		   Consumes list, like getContent. Lists that do not know count answer -1 (then it is read with
+		   getContent). Placed at the end of the interface, so the places of the methods above remain the same. */
 	virtual int hdsChannelNumber(const eServiceReference &ref, int limit) { (void)ref; (void)limit; return -1; }
 };
 SWIG_TEMPLATE_TYPEDEF(ePtr<iListableService>, iListableServicePtr);
@@ -880,6 +908,7 @@ public:
 };
 SWIG_TEMPLATE_TYPEDEF(ePtr<iServiceOfflineOperations>, iServiceOfflineOperationsPtr);
 
+class eHdsTapProgram;
 SWIG_IGNORE(iStreamableService);
 class iStreamableService: public iObject
 {
@@ -888,6 +917,10 @@ class iStreamableService: public iObject
 	~iStreamableService();
 #endif
 public:
+#ifndef SWIG
+	/* Native clients read PIDs on worker threads without a Python interpreter. */
+	virtual ePtr<eHdsTapProgram> nativeStreamData();
+#endif
 		/* returns a dict:
 			{ "demux": <n>,
 			  "pids": [(x,type),(y,type),(z,type),..],
@@ -986,16 +1019,21 @@ public:
 
 		evStopped,
 
-			/* gama imaginii s-a schimbat (sGamma); la coada, ca numerele de mai sus sa nu se mute */
+			/* image range changed (sGamma); at the queue, so the numbers above do not shift */
 		evVideoGammaChanged,
 
-			/* AIT-ul HbbTV al canalului redat s-a citit, s-a schimbat sau a disparut (sHBBTVAit); la coada */
+			/* AIT HbbTV of the played channel was read, changed or disappeared (sHBBTVAit); at the queue */
 		evHBBTVInfo,
 
 			/* the PMT of the playing DVB channel was read again (OE-Alliance: after evUpdatedInfo); the themes made for
 			   OE-Alliance reread the tuner data on it (MercPliExtraInfo, VfdDisplay); at the tail */
 		evNewProgramInfo,
 		evFccFailed,
+		evServiceNameChanged, /* SDT renamed the playing service without a new PMT. */
+
+			/* the timeshift buffer is not written any more: its storage is almost full or gone, or the file met the limit
+			   of the file system; what was saved can still be played; at the tail */
+		evHdsTimeshiftEnded,
 
 		evUser = 0x100
 	};
@@ -1025,6 +1063,8 @@ public:
 	virtual SWIG_VOID(RESULT) subServices(ePtr<iSubserviceList> &SWIG_OUTPUT)=0;
 	virtual SWIG_VOID(RESULT) frontendInfo(ePtr<iFrontendInformation> &SWIG_OUTPUT)=0;
 	virtual SWIG_VOID(RESULT) timeshift(ePtr<iTimeshiftService> &SWIG_OUTPUT)=0;
+	/* Native service ABI: tap follows timeshift, including on unsupported players. */
+	virtual SWIG_VOID(RESULT) tap(ePtr<iTapService> &SWIG_NAMED_OUTPUT(out)) { out = 0; return -1; }
 	virtual SWIG_VOID(RESULT) cueSheet(ePtr<iCueSheet> &SWIG_OUTPUT)=0;
 	virtual SWIG_VOID(RESULT) subtitle(ePtr<iSubtitleOutput> &SWIG_OUTPUT)=0;
 	virtual SWIG_VOID(RESULT) audioDelay(ePtr<iAudioDelay> &SWIG_OUTPUT)=0;
@@ -1089,12 +1129,12 @@ public:
 		   channel list then counts its channel uses as released (lib/dvb/hdscedare.h). Before prepare(); -1 when the
 		   service cannot */
 	virtual RESULT setYieldsToZap(bool yields) { return -1; }
-		/* HDSatelit: inregistrarea "decodeaza mai tarziu": nu se da modulului de acces conditionat (nici CI), deci
-		   pachetele ajung pe disc criptate; se inregistreaza in plus PID-urile ECM din PMT, EIT si TDT, iar langa fisier
-		   se scrie <fisier>.hdsdecodare. pe_televizor: acelasi serviciu era pe televizor la pornire (driverul leaga
-		   cheia lui si de canalele inregistrarii, deci o parte din fisier poate iesi clara). Primul apel vine inainte
-		   de prepare(); unul dupa (inainte de start()) schimba numai pe_televizor. -1 cand serviciul nu poate sau cand
-		   e prea tarziu */
+		/* HDSatelit: "decode later" recording: not given to the conditional access module (nor CI), so packets
+		   reach the disk encrypted; ECM PIDs from PMT, EIT and TDT are additionally recorded, and next to the file
+		   <file>.hdsdecodare is written. pe_televizor: same service was on TV at startup (driver binds its
+		   key also to recording channels, so part of the file may come out clear). First call comes before
+		   prepare(); one after (before start()) changes only pe_televizor. -1 when service cannot or when it
+		   is too late */
 	virtual RESULT setDecodareMaiTarziu(bool on, bool pe_televizor) { return -1; }
 };
 SWIG_TEMPLATE_TYPEDEF(ePtr<iRecordableService>, iRecordableServicePtr);
@@ -1138,7 +1178,7 @@ public:
 };
 SWIG_TEMPLATE_TYPEDEF(ePtr<iServiceHandler>, iServiceHandlerPtr);
 
-// Numararea unei liste fara obiect sau sir Python pentru fiecare referinta. -1 cere calea de rezerva.
+// Counting a list without Python object or string for each reference. -1 requests the backup path.
 int hdsNumarCanale(const eServiceReference &ref, int maxRows = 0);
 
 #endif

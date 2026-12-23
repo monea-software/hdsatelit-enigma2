@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Descoperirea DNS-SD a receptoarelor HD Satelit, pe un fir, fara scanarea adreselor IP."""
+"""DNS-SD discovery of HD Satelit receivers, on a thread, without scanning IP addresses."""
 import re
 import shutil
 import subprocess
@@ -58,5 +58,9 @@ def get():
     with _LOCK:
         if not _STATE['running'] and time.monotonic() - _STATE['at'] >= 30:
             _STATE['running'] = True
-            threading.Thread(target=_refresh, name='HdsReceptoareLocale', daemon=True).start()
+            try:
+                threading.Thread(target=_refresh, name='HdsReceptoareLocale', daemon=True).start()
+            except Exception:
+                # OSW2012A: a thread that cannot start must not block every later refresh
+                _STATE['running'] = False
         return [dict(row) for row in _STATE['rows']]

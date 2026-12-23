@@ -2,36 +2,36 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# parental_web.py: Control parental in interfata web (HdsWebControl). Orice ecran de pe receptor are pereche in web.
+# parental_web.py: Parental control in the web interface (HdsWebControl). Every screen on the receiver has a pair in the web.
 #
-# Pe televizor: Meniu > Setari > Sistem & Dispozitive > Control parental (Screens/ParentalControlSetup.py, cu
-# editoarele de canale si de buchete si schimbarea PIN-urilor). Aici: aceleasi randuri, aratate dupa aceleasi reguli,
-# aceleasi config.ParentalControl.*, aceleasi liste (parentalControl din Components/ParentalControl.py). Regulile sunt
-# scrise o singura data in Components/HdsControlParental.py.
+# On TV: Menu > Settings > System & Devices > Parental control (Screens/ParentalControlSetup.py,
+# with channel and bouquet editors and PIN changes). Here: same rows, shown by same rules, same
+# config.ParentalControl.*, same lists (parentalControl from Components/ParentalControl.py). Rules are
+# written once in Components/HdsControlParental.py.
 #
-# PIN-ul: cand ecranul de pe televizor cere PIN-ul setarilor la deschidere (Protect setup si Enable parental control
-# pornite), pagina il cere si ea inainte sa arate sau sa schimbe ceva, cu aceleasi 3 incercari si aceleasi 15 minute
-# de asteptare, numarate impreuna cu televizorul (config.ParentalControl.retries.setuppin). Un PIN bun da paginii un
-# bilet (aleator, 10 minute de la ultima folosire, legat de browserul care l-a primit), trimis apoi in antetul
-# X-HDS-Bilet; o pagina incarcata din nou cere iar PIN-ul, ca ecranul deschis din nou. PIN-urile nu pleaca niciodata
-# spre browser si se primesc numai din corpul cererii (scrise in adresa se ignora).
-# Campurile PIN sunt text obisnuit (cifrele se vad cat le scrii, fara stelute); dupa salvare pagina spune numai daca
-# PIN-ul e pus (pin_setari_setat / pin_canale_setat).
+# PIN: when the TV screen requests the settings PIN upon opening (Protect setup and Enable parental control on), the
+# page also requests it before showing or changing anything, with the same 3 attempts and same 15 wait minutes,
+# counted together with the TV (config.ParentalControl.retries.setuppin). A correct PIN gives the page a ticket
+# (random, 10 minutes from last use, linked to the browser that received it), then sent in the X-HDS-Bilet
+# header; a reloaded page requests the PIN again, like a screen opened again. PINs never leave for the browser and are
+# received only from the request body (written in the address, they are ignored).
+# PIN fields are plain text (digits are visible as you type, no asterisks); after saving, the page only says if the
+# PIN is set (pin_setari_setat / pin_canale_setat).
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/parental-control              starea: fara bilet, cand e cerut, numai ca e protejat si incercarile
-#   POST /api/parental-control-pin          pin=NNNN -> biletul
-#   POST /api/parental-control-set      una din configured, setuppinactive, servicepinactive (0|1), type,
-#                                           storeservicepin, storeservicepincancel; pin_nou=&pin_nou2= cand se porneste
-#                                           o protectie fara PIN (ca la iesirea din ecran)
-#   POST /api/parental-control-pin-new      fel=setari|canale, pin_vechi= (cand exista unul), pin_nou=, pin_nou2=
-#   GET  /api/parental-control-lists        fel=canale[&litera=a] | fel=buchete
-#   POST /api/parental-control-block    fel=canale|buchete, ref=<referinta>, blocat=0|1
-#   POST /api/parental-control-reload    Reload Black-/Whitelists
-#   GET  /parental-control                  pagina
+# Routes (common gate HdsJsonResource; anything changing requires cookie, POST, same origin, and CSRF header):
+#   GET /api/parental-control status: no ticket, when requested, only that it is protected and attempts POST
+#   /api/parental-control-pin pin=NNNN -> ticket POST
+#   /api/parental-control-set one of configured, setuppinactive, servicepinactive (0|1), type,
+#                                           storeservicepin, storeservicepincancel; pin_nou=&pin_nou2= when protection
+#                                           is started without PIN (like when exiting a
+#   screen) POST /api/parental-control-pin-new type=settings|channels, pin_vechi= (when one exists), pin_nou=,
+#   pin_nou2= GET /api/parental-control-lists type=channels[&letter=a] |
+#   type=bouquets POST /api/parental-control-block type=channels|bouquets, ref=<reference>,
+#   blocked=0|1 POST /api/parental-control-reload Reload
+#   Black-/Whitelists GET /parental-control page
 #
-# FIRUL: totul pe firul enigma2, scurt; listele de canale se citesc ca in editorul de pe televizor (o lista a
-# serviciilor TV). Fisierul nu importa nimic din enigma2 la incarcare.
+# THREAD: everything on thread enigma2, short; channel lists are read as in the TV editor (a list of
+# TV services). The file imports nothing from enigma2 on load.
 
 import time
 
@@ -74,7 +74,7 @@ def _bool(text):
 	return {"1": True, "0": False}.get(text)
 
 
-# ------------------------------------------------------------------ biletele
+# ------------------------------------------------------------------ tickets
 def _curata(acum):
 	for b in [b for b, (_c, expira) in _BILETE.items() if expira < acum]:
 		_BILETE.pop(b, None)
@@ -93,7 +93,7 @@ def biletNou(cine, acum=None):
 
 
 def biletBun(bilet, cine, acum=None):
-	"""True pentru un bilet dat aceluiasi browser, inca valabil; folosirea il prelungeste."""
+	"""True for a ticket given to the same browser, still valid; usage extends it."""
 	import hmac
 	acum = time.monotonic() if acum is None else acum
 	_curata(acum)
@@ -107,7 +107,7 @@ def biletBun(bilet, cine, acum=None):
 
 
 def _cine(request):
-	"""Browserul cererii: amprenta secretului sesiunii (cookie sau browser intrat fara cod), "jeton" pentru scripturi."""
+	"""Request browser: session secret fingerprint (cookie or browser entered without code), "token" for scripts."""
 	try:
 		import hashlib
 		from . import plugin as P
@@ -135,14 +135,14 @@ def _biletDinCerere(request, din_adresa):
 	return _M().argumente(request, ("bilet",), 64).get("bilet", "")
 
 
-# ------------------------------------------------------------------ starea
+# ------------------------------------------------------------------ state
 def _alegeri(el):
 	from .setari_web import _alegeri as a
 	return a(el, "alegere")
 
 
 def stare(c, deblocat=True, acum=None, H=None):
-	"""GET /api/parental-control. Fara bilet, cand ecranul cere PIN-ul: numai ca e protejat si incercarile."""
+	"""GET /api/parental-control. Without ticket, when the screen requests the PIN: only that it is protected and the attempts."""
 	H = _h(H)
 	acum = time.time() if acum is None else acum
 	rez = {"result": True, "protejat": H.protejat(c), "deblocat": bool(deblocat or not H.protejat(c))}
@@ -169,7 +169,7 @@ def _mesajAsteptare(secunde):
 
 
 def intraCuPin(arg, din_adresa, c, cine, acum=None, H=None):
-	"""POST /api/parental-control-pin: PIN-ul setarilor, ca la deschiderea ecranului pe televizor."""
+	"""POST /api/parental-control-pin: settings PIN, like when opening the screen on the TV."""
 	H = _h(H)
 	acum = time.time() if acum is None else acum
 	if not H.protejat(c):
@@ -178,7 +178,7 @@ def intraCuPin(arg, din_adresa, c, cine, acum=None, H=None):
 		return rez
 	pin = "" if "pin" in din_adresa else arg.get("pin", "")
 	if not H.pinBun(pin):
-		# pe televizor PIN-ul se trimite singur dupa a patra cifra: altceva nu e o incercare
+		# on the TV the PIN is sent automatically after the fourth digit: anything else is not an attempt
 		rez = stare(c, False, acum, H)
 		rez.update(result=False, message=_t("PIN-ul are 4 cifre."))
 		return rez
@@ -201,7 +201,7 @@ def intraCuPin(arg, din_adresa, c, cine, acum=None, H=None):
 
 
 def seteaza(arg, din_adresa, c, cine, configfile=None, acum=None, H=None):
-	"""POST /api/parental-control-set: o singura setare pe cerere, numai pe un rand care se vede pe televizor."""
+	"""POST /api/parental-control-set: a single setting per request, only on a row visible on the TV."""
 	H = _h(H)
 	acum = time.time() if acum is None else acum
 	chei = [k for k in H.SETARI if k in arg]
@@ -226,7 +226,7 @@ def seteaza(arg, din_adresa, c, cine, configfile=None, acum=None, H=None):
 		return rez
 	pin_pus = False
 	if v is True and H.pinLipsa(c, cheie):
-		# ca la iesirea din ecranul de pe televizor: fara PIN, protectia nu ramane pornita
+		# like when exiting the screen on the TV: without PIN, protection does not remain on
 		nou = "" if "pin_nou" in din_adresa else arg.get("pin_nou", "")
 		nou2 = "" if "pin_nou2" in din_adresa else arg.get("pin_nou2", "")
 		if not (H.pinBun(nou) and nou == nou2):
@@ -244,13 +244,13 @@ def seteaza(arg, din_adresa, c, cine, configfile=None, acum=None, H=None):
 	rez = stare(c, True, acum, H)
 	rez.update(message=_t("PIN-ul a fost pus. Salvat.") if pin_pus else _t("Salvat."))
 	if H.protejat(c) and not protejat_inainte:
-		# ecranul ramane deschis pe televizor dupa ce pornesti protectia; pagina la fel
+		# the screen remains open on the TV after you start protection; page as well
 		rez["bilet"] = biletNou(cine)
 	return rez
 
 
 def pinNou(arg, din_adresa, c, configfile=None, acum=None, H=None):
-	"""POST /api/parental-control-pin-new: ca Change setup PIN / Change service PIN."""
+	"""POST /api/parental-control-pin-new: like Change setup PIN / Change service PIN."""
 	H = _h(H)
 	acum = time.time() if acum is None else acum
 	fel = arg.get("fel", "")
@@ -289,7 +289,7 @@ def pinNou(arg, din_adresa, c, configfile=None, acum=None, H=None):
 	return rez
 
 
-# ------------------------------------------------------------------ listele
+# ------------------------------------------------------------------ lists
 def _intrari(H, pc, lista):
 	rez = []
 	for ref, nume in lista:
@@ -299,7 +299,7 @@ def _intrari(H, pc, lista):
 
 
 def liste(arg, c, pc=None, H=None, canale=None, buchete=None):
-	"""GET /api/parental-control-lists: canalele pe litere (ca editorul de pe televizor) sau buchetele."""
+	"""GET /api/parental-control-lists: channels by letter (like the editor on the TV) or bouquets."""
 	H = _h(H)
 	pc = _pc(pc)
 	fel = arg.get("fel", "")
@@ -325,7 +325,7 @@ def liste(arg, c, pc=None, H=None, canale=None, buchete=None):
 
 
 def blocheaza(arg, c, pc=None, H=None, canale=None, buchete=None):
-	"""POST /api/parental-control-block: un canal sau un buchet din lista, protejat sau nu (ca OK in editor)."""
+	"""POST /api/parental-control-block: a channel or a bouquet from the list, protected or not (as OK in editor)."""
 	H = _h(H)
 	pc = _pc(pc)
 	fel = arg.get("fel", "")
@@ -353,7 +353,7 @@ def reincarca(c, pc=None, H=None):
 	return {"result": True, "message": _t("Listele au fost citite din nou.")}
 
 
-# ------------------------------------------------------------------ resursele
+# ------------------------------------------------------------------ resources
 CHEI = ("pin", "configured", "setuppinactive", "servicepinactive", "type", "storeservicepin", "storeservicepincancel",
 	"pin_nou", "pin_nou2", "pin_vechi", "fel", "litera", "ref", "blocat")
 
@@ -368,7 +368,7 @@ def _dinAdresa(request):
 
 
 def rute(baza, resource, config=None, pc=None, H=None, configfile=None, canale=None, buchete=None, ceas=None):
-	"""({nume: resursa de sub /api}, {nume: resursa pagina}); restul argumentelor sunt pentru probele de pe PC."""
+	"""({name: resource under /api}, {name: page resource}); remaining arguments are for PC tests."""
 
 	def _c():
 		return _h(H).cp(config)
@@ -397,7 +397,7 @@ def rute(baza, resource, config=None, pc=None, H=None, configfile=None, canale=N
 					return self._fa(request)
 
 				def render_GET(self, request):
-					return self._fa(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+					return self._fa(request)   # only with ?token= (scripts); from browser the gate requires POST
 			else:
 				def render_GET(self, request):
 					return self._fa(request)
@@ -676,11 +676,11 @@ citeste();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -751,10 +751,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

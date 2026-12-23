@@ -1,18 +1,18 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Datele utilitarului „Telecomenzi” (Screens/HdsTelecomenzi.py). Doar în imaginea HDSatelit.
+"""Data for the "Remote Controls" utility (Screens/HdsTelecomenzi.py). Only in HDSatelit image.
 
-Fără importuri din enigma2, ca să se probeze pe PC (teste/test_telecomenzi.py). Aici stau:
-- butoanele telecomenzii receptorului (Amiko Viper 4K V20): eticheta, codul Linux, comanda NEC, KeyId-ul HiSilicon;
-  codurile sunt numere, nu KEYIDS[...], ca modulul să nu depindă de keyids.py (acolo 227 și 438 abia se adaugă);
-- fișierul de asocieri /etc/enigma2/hds-telecomenzi.json: citire care nu aruncă nimic (un fișier stricat se mută
-  deoparte ca .stricat și se pornește de la zero), scriere atomică (fișier .nou + os.replace);
-- regulile asocierii (pașii, coliziunile, „ține apăsat 2 secunde = Sari”), ca stare pură, fără ecran;
-- proba tastelor, contorul de semnale IR (numai semn, nu cod), exporturile pentru aplicații și pentru alte module.
+No imports from enigma2, to be testable on PC (tests/test_telecomenzi.py). Here are:
+- receiver remote buttons (Amiko Viper 4K V20): label, Linux code, NEC command, HiSilicon KeyId; codes are
+  numbers, not KEYIDS[...], so the module doesn't depend on keyids.py (where 227 and 438 are just being added);
+- association file /etc/enigma2/hds-telecomenzi.json: read that throws nothing (a broken file is moved
+  aside as .stricat and started from zero), atomic write (.nou file + os.replace);
+- association rules (steps, collisions, "hold 2 seconds = Skip"), as pure state, without screen;
+- key test, IR signal counter (only sign, not code), exports for applications and other modules.
 
-Săgeata dreapta (KEY_RIGHT, comanda NEC 0x41) e în tabel ca toate celelalte: într-o captură lipsea numai
-pentru că nu a fost apăsată; tasta merge.
+Right arrow (KEY_RIGHT, NEC command 0x41) is in the table like all others: in one capture it was missing only
+because it wasn't pressed; the key works.
 """
 import json
 import os
@@ -23,8 +23,8 @@ import threading
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: etichetele si mesajele de mai jos se
-	traduc la folosire, in ecran si in pagina web (_())."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: labels and messages below are
+	translated upon use, in screen and web page (_())."""
 	return text
 
 VERSIUNE_FISIER = 1
@@ -32,36 +32,37 @@ TITLU_COMENZI_VIRTUALE = N_('Comenzi virtuale')
 CALE_ASOCIERI = '/etc/enigma2/hds-telecomenzi.json'
 CALE_IR = '/etc/enigma2/hds-ir-asocieri.txt'
 
-# numele dispozitivului de intrare al telecomenzii receptorului (EVIOCGNAME pe /dev/input/event0)
+# name of the receiver remote input device (EVIOCGNAME on /dev/input/event0)
 NATIV = 'dreambox advanced remote control (native)'
-# dispozitivele receptorului însuși nu sunt niciodată surse de asociere (telecomanda lui, panoul frontal)
+# receiver's own devices are never association sources (its remote, front panel)
 PREFIX_PROPRIU = 'dreambox '
-CLIENT_VIPER = 0xCD02            # codul de client NEC al telecomenzii Viper (octeții adresei 0x02, 0xCD)
+CLIENT_VIPER = 0xCD02            # NEC client code of Viper remote (address bytes 0x02, 0xCD)
 
-# felurile unui eveniment de tastă (eRCKey::flags)
+# types of a key event (eRCKey::flags)
 APASAT, ELIBERAT, TINUT, LUNG, ASCII = 0, 1, 2, 3, 4
+DOAR_SCAN = -1
 FELURI = {APASAT: N_('apăsat'), ELIBERAT: N_('eliberat'), TINUT: N_('ținut'), LUNG: N_('apăsare lungă'),
 	ASCII: N_('caracter')}
 
-# modurile capturii din C++ (eRCMapper::setCapture) și motivele de oprire (captureEnded)
+# capture modes from C++ (eRCMapper::setCapture) and stop reasons (captureEnded)
 CAPTURA_OPRITA, CAPTURA_TOT, CAPTURA_ALTELE, CAPTURA_ASCULTA = 0, 1, 2, 3
 OPRIRE_CERUTA, OPRIRE_FARA_TASTE, OPRIRE_TERMEN, OPRIRE_TASTE_IESIRE, OPRIRE_TINUTA, OPRIRE_SEMN_VIATA = 0, 1, 2, 3, 4, 5
 
-# termenele (secunde); cele din C++ sunt puse de ecran la pornirea capturii
+# timeouts (seconds); those from C++ are set by the screen when starting capture
 TERMEN_FARA_TASTE = 30
-TERMEN_TOTAL_CITITOR = 120       # „Proba tastelor” și cititorul: 2 minute în total (revizia, P2)
-TERMEN_TOTAL_ASOCIERE = 600      # asocierea nu oprește telecomanda receptorului, deci poate dura mai mult
-TERMEN_SEMN_VIATA = 20           # ecranul trimite semnul la 5 s; fără el, C++ oprește captura
-TINERE_SARI_MS = 2000            # la asociere: o tastă ținută 2 s pe telecomanda nouă = Sari (revizia, P10)
-TINERE_IESIRE_MS = 3000          # la cititor și probă: orice tastă ținută 3 s = ieșire (în C++)
+TERMEN_TOTAL_CITITOR = 120       # “Key test” and reader: 2 minutes total (revision, P2)
+TERMEN_TOTAL_ASOCIERE = 600      # pairing does not stop the receiver remote, so it may take longer
+TERMEN_SEMN_VIATA = 20           # screen sends signal at 5 s; without it, C++ stops capture
+TINERE_SARI_MS = 2000            # at pairing: any key held 2 s on new remote = Skip (revision, P10)
+TINERE_IESIRE_MS = 3000          # at reader and test: any key held 3 s = exit (in C++)
 
-NUMAR_ISTORIC = 9                # rândurile istoricului din cititor (9 x 34 px încap deasupra rândului de ajutor)
+NUMAR_ISTORIC = 9                # reader history rows (9 x 34 px fit above the help row)
 MAX_TELECOMENZI = 32
 MAX_TASTE = 512
 MAX_NUME = 48
 
-# (id, eticheta, cod Linux, nume Linux, comanda NEC), în ordinea de pe telecomandă, de sus în jos.
-# Etichetele scrise cu litere mici se traduc (_()); cele mari sunt scrise așa pe telecomandă.
+# (id, label, Linux code, Linux name, NEC command), in order from the remote, top to bottom.
+# Labels in lowercase are translated (_()); uppercase ones are written as such on the remote.
 BUTOANE_VIPER = (
 	('power', 'POWER', 116, 'KEY_POWER', 0x0C),
 	('mute', 'MUTE', 113, 'KEY_MUTE', 0x02),
@@ -123,10 +124,10 @@ DUPA_COD = dict((b[2], b) for b in BUTOANE_VIPER)
 CODURI_VIPER = frozenset(DUPA_COD)
 NUMAR_BUTOANE = len(BUTOANE_VIPER)
 
-# ordinea pașilor la asociere: cele mai folosite întâi (proiectul, 2.4)
+# pairing step order: most used first (project, 2.4)
 ORDINE_DE_BAZA = ('power', 'ok', 'sus', 'jos', 'stanga', 'dreapta', 'exit', 'menu')
-# butoanele cu care omul ajunge oricând la meniu, deci și la Telecomenzi: tastele neasociate ale unei telecomenzi se
-# opresc numai după ce le are pe toate (inclusiv MENU)
+# buttons that always lead to the menu, thus to Remotes: unmapped keys of a remote stop only
+# after it has all of them (including MENU)
 BUTOANE_NAVIGARE = ('ok', 'sus', 'jos', 'stanga', 'dreapta', 'exit', 'menu')
 ORDINE_ASOCIERE = ORDINE_DE_BAZA + (
 	'volplus', 'volminus', 'chplus', 'chminus', 'mute',
@@ -136,7 +137,7 @@ ORDINE_ASOCIERE = ORDINE_DE_BAZA + (
 ORDINE_ASOCIERE = ORDINE_ASOCIERE + tuple(b[0] for b in BUTOANE_VIPER if b[0] not in ORDINE_ASOCIERE)
 INDEX_MENU = ORDINE_ASOCIERE.index('menu')
 
-# numele Linux al câtorva taste de tastatură, pentru cititor (restul le dă keyids.py în ecran)
+# Linux name of some keyboard keys, for the reader (the rest are provided by keyids.py in the screen)
 NUME_TASTE_EXTRA = {
 	1: 'KEY_ESC', 14: 'KEY_BACKSPACE', 15: 'KEY_TAB', 28: 'KEY_ENTER', 57: 'KEY_SPACE',
 	102: 'KEY_HOME', 104: 'KEY_PAGEUP', 107: 'KEY_END', 109: 'KEY_PAGEDOWN', 110: 'KEY_INSERT', 111: 'KEY_DELETE',
@@ -149,16 +150,16 @@ def jurnal(text):
 	print('[HdsTelecomenzi] %s' % text)
 
 
-# ------------------------------------------------------------------ coduri
+# ------------------------------------------------------------------ codes
 
 def keyid_viper(comanda):
-	"""KeyId-ul HiSilicon (32 de biți, primul octet transmis jos) al unei comenzi NEC Viper: 0x<~cmd><cmd>CD02."""
+	"""HiSilicon KeyId (32-bit, first byte transmitted low) of a NEC Viper command: 0x<~cmd><cmd>CD02."""
 	c = comanda & 0xFF
 	return ((~c & 0xFF) << 24) | (c << 16) | CLIENT_VIPER
 
 
 def nec_msb(comanda):
-	"""Aceeași secvență citită în ordinea biților de pe fir (forma LIRC, IRremoteESP8266). Calculată, nu capturată."""
+	"""Same sequence read in bit order from the wire (LIRC, IRremoteESP8266 format). Calculated, not captured."""
 	octeti = (0x02, 0xCD, comanda & 0xFF, ~comanda & 0xFF)
 	v = 0
 	for o in octeti:
@@ -171,15 +172,15 @@ def nec_msb(comanda):
 
 
 def e_viper_ir(keyid):
-	"""Egalitate exactă a celor 16 biți de jos cu 0xCD02 (revizia, P11): masca din showiframe, (k & cc) == cc,
-	ar lua drept Viper și o telecomandă NEC cu adresa 0x02 (0xFD02)."""
+	"""Exact equality of the lower 16 bits with 0xCD02 (revision, P11): the mask in showiframe, (k & cc) == cc,
+	would mistake a NEC remote with address 0x02 (0xFD02) for a Viper."""
 	return (keyid & 0xFFFF) == CLIENT_VIPER
 
 
 def difera_un_bit(a, b):
-	"""RC5 și RC6 schimbă un bit la fiecare apăsare nouă a aceluiași buton (revizia, P12). Poziția lui în KeyId-ul
-	driverului nu e dovedită, de aceea la asociere butonul se cere de două ori: dacă cele două coduri diferă
-	exact într-un bit, se păstrează amândouă."""
+	"""RC5 and RC6 change a bit on each new press of the same button (revision, P12). Its position in the driver
+	KeyId is unproven, which is why the button is requested twice during pairing: if the two codes differ
+	by exactly one bit, both are kept."""
 	x = (a ^ b) & 0xFFFFFFFFFFFFFFFF
 	return x != 0 and (x & (x - 1)) == 0
 
@@ -189,7 +190,7 @@ def e_dispozitiv_propriu(nume):
 
 
 class ProfilTelecomanda(object):
-	"""Descriere locala; lipsa listei nu inseamna o telecomanda Viper."""
+	"""Local description; missing list does not mean a Viper remote."""
 	def __init__(self, model, butoane=(), dispozitive=(), viper=False, descriere=''):
 		self.model = model
 		self.butoane = tuple(butoane)
@@ -206,7 +207,7 @@ class ProfilTelecomanda(object):
 		cod = ev['tinta'] if ev['tinta'] >= 0 else (ev['cod'] if self.propriu(ev['dispozitiv']) else -1)
 		if self.butoane:
 			return self.dupa_cod.get(cod)
-		# Numai coduri Linux cunoscute; nu inventam taste fizice sau comenzi IR.
+		# Only known Linux codes; we do not invent physical keys or IR commands.
 		if cod in DUPA_COD:
 			b = DUPA_COD[cod]
 			return (b[0], b[3], cod, b[3], None)
@@ -222,16 +223,19 @@ def _text_local(cale):
 		return ''
 
 
+# Receivers with the remote on rc-core (hisiir/input0): GigaBlue UHD TRIO 4K and TRIO 4K PRO (hisi-ir.ko identical in
+# gbtrio4k-hiko-20230224 and gbtrio4kpro-hiko-20240301, md5 73a1f050; GBT0112A)
+MODELE_HISIIR = ('gbtrio4k', 'gbtrio4kpro')
 _PROFIL_LACAT = threading.Lock()
 _PROFIL_CITIRE = None
 
 
 def profil_receptor(model=None, director=None, radacina=''):
-	"""Citire izolata; rezultatul lent ramane legat de cererea initiala."""
+	"""Isolated read; the slow result remains tied to the initial request."""
 	if threading.current_thread() is not threading.main_thread():
 		return _profil_receptor(model, director, radacina)
 	profil = ProfilTelecomanda(model or 'unknown', dispozitive=(('hisiir', 'hisiir/input0')
-		if model == 'gbtrio4k' else ()))
+		if model in MODELE_HISIIR else ()))
 	profil._cerere = (model, director, radacina)
 	profil._citire = None
 	_profil_cere(profil)
@@ -252,7 +256,7 @@ def _profil_cere(profil):
 				try:
 					citire['profil'] = _profil_receptor(*citire['cheie'])
 				except Exception:
-					# O citire nereusita ramane o proba limitata, nu opreste interfata.
+					# A failed read remains a limited test, it does not stop the interface.
 					pass
 				finally:
 					citire['gata'].set()
@@ -262,7 +266,7 @@ def _profil_cere(profil):
 
 
 def profil_actual(profil):
-	"""Preia numai pe firul principal; nu modifica obiectele unei sesiuni inchise."""
+	"""Fetch only on the main thread; do not modify objects of a closed session."""
 	if threading.current_thread() is not threading.main_thread() or not hasattr(profil, '_cerere'):
 		return profil
 	if profil._citire is None:
@@ -274,7 +278,7 @@ def profil_actual(profil):
 
 
 def _profil_receptor(model=None, director=None, radacina=''):
-	"""Modelul propriu si descrierea aferenta din imagine; fara profil, proba limitata."""
+	"""Own model and related description from the image; without a profile, limited test."""
 	if model is None:
 		try:
 			from Tools.HardwareInfo import getModelName
@@ -291,8 +295,8 @@ def _profil_receptor(model=None, director=None, radacina=''):
 		nume = _text_local(cale).strip()
 		if nume:
 			dispozitive.add(nume)
-	# Numele dovedit al driverului rc-core al Trio, nu un nume de tastatura USB.
-	if model == 'gbtrio4k':
+	# Proven name of the Trio rc-core driver, not a USB keyboard name.
+	if model in MODELE_HISIIR:
 		dispozitive.update(('hisiir', 'hisiir/input0'))
 	viper = model in ('viper4k', 'viper4kv20')
 	if viper:
@@ -339,16 +343,32 @@ def detalii_profil(profil, _):
 	return [_('Lipsește profilul complet al telecomenzii pentru acest model. Verificăm numai tastele cunoscute primite; proba nu poate confirma toate butoanele.')]
 
 
+def _intreruperi_ir(radacina):
+	"""Count CPU columns only. A shared IRQ cannot identify the IR sensor."""
+	rows = _text_local(os.path.join(radacina or '/', 'proc/interrupts')).splitlines()
+	if not rows or not re.fullmatch(r'(?:\s*CPU\d+)+\s*', rows[0]):
+		return None
+	cpus = len(rows[0].split())
+	for row in rows[1:]:
+		fields = row.split()
+		if len(fields) <= cpus + 1 or fields[-1] != 'ir_std' or ',' in row:
+			continue
+		counts = fields[1:1 + cpus]
+		if all(n.isdecimal() for n in counts):
+			return sum(map(int, counts))
+	return None
+
+
 def citeste_ir(cale=None, radacina=''):
-	"""Metadate rc-core si contoare optionale ale driverului; niciodata /dev/input sau LIRC."""
+	"""rc-core metadata and optional driver counters; never /dev/input or LIRC."""
 	if cale is not None:
 		return _text_local(cale)
 	contoare, protocoale = {}, set()
 	for rc in sorted(glob.glob(os.path.join(radacina or '/', 'sys/class/rc/rc*'))):
 		p = _text_local(os.path.join(rc, 'protocols'))
 		protocoale.update(re.findall(r'\[([a-zA-Z0-9_-]+)\]', p))
-		# rc-core nu garanteaza statistici. Acceptam numai contoare numite explicit
-		# de driver; protocoalele disponibile nu dovedesc primirea unui semnal.
+		# rc-core does not guarantee statistics. We accept only counters explicitly
+		# named by the driver; available protocols do not prove signal reception.
 		for rand in _text_local(os.path.join(rc, 'statistics')).splitlines():
 			m = re.fullmatch(r'\s*(unknown_frames|rx_frames)\s*[:=]\s*(\d+)\s*', rand)
 			if m:
@@ -360,9 +380,12 @@ def citeste_ir(cale=None, radacina=''):
 	text = _text_local(os.path.join(radacina or '/', legacy.lstrip('/')))
 	ok = ContorIR.citeste_ok(text)
 	if ok is not None:
-		# Acelasi driver poate expune ambele suprafete. Nu dublam semnalul.
+		# The same driver can expose both surfaces. We do not duplicate the signal.
 		contoare = {legacy: (ok, 'faze')}
-	return {'contoare': contoare, 'protocoale': sorted(protocoale)}
+	date = {'contoare': contoare, 'protocoale': sorted(protocoale)}
+	if not contoare:
+		date['irq'] = _intreruperi_ir(radacina)
+	return date
 
 
 def detalii_ir(profil, contor, _):
@@ -374,6 +397,8 @@ def detalii_ir(profil, contor, _):
 			randuri.append(_('Protocolul și adresa IR nu sunt confirmate pentru acest model.'))
 	if contor is not None and contor.disponibil is None:
 		randuri.append(_('Se verifică dacă există un contor IR disponibil.'))
+	elif contor is not None and contor.activitate is not None:
+		randuri.append(_('Activitate senzor IR (întreruperi): %d') % contor.activitate)
 	elif contor is None or not contor.disponibil:
 		randuri.append(_('Nu există un contor IR disponibil; semnalele străine nu pot fi numărate.'))
 	return randuri
@@ -403,14 +428,14 @@ def text_cod(cod, keyids=None):
 	return ('%d (0x%X) %s' % (cod, cod, n)).rstrip()
 
 
-# ------------------------------------------------------------------ fișierul de asocieri
+# ------------------------------------------------------------------ mapping file
 
 def date_goale():
 	return {'versiune': VERSIUNE_FISIER, 'codViperImplicit': True, 'telecomenzi': []}
 
 
 def _intreg(v):
-	"""Codul sursă din JSON: „28” sau „0x1C” (chei de dicționar) ori 28."""
+	"""Source code from JSON: “28” or “0x1C” (dictionary keys) or 28."""
 	if isinstance(v, bool):
 		raise ValueError('bool')
 	if isinstance(v, int):
@@ -478,7 +503,7 @@ def id_nou(fel, iduri):
 
 
 def curata(brut):
-	"""Datele din JSON, verificate: ce nu se înțelege se lasă deoparte, nimic nu aruncă."""
+	"""Data from JSON, verified: what is not understood is set aside, nothing is discarded."""
 	d = date_goale()
 	if not isinstance(brut, dict):
 		return d
@@ -493,8 +518,8 @@ def curata(brut):
 	return d
 
 
-# Mesajele despre fișierul de asocieri, ca șabloane: modulul nu traduce (nu are enigma2); ecranul
-# le trece prin _() și abia apoi pune numele sau motivul. Lista lor intră în textele de tradus (cod-unelte/texte_po.py).
+# Messages about the mapping file, as templates: the module does not translate (does not have enigma2); the screen
+# passes them through _() and only then inserts the name or reason. Their list enters the texts to be translated (code-tools/texte_po.py).
 FISIER_NECITIT = N_('fișierul de asocieri nu se poate citi (%s)')
 FISIER_DEOPARTE = N_('fișierul de asocieri e stricat; l-am pus deoparte ca %s.stricat')
 FISIER_IGNORAT = N_('fișierul de asocieri e stricat; îl ignor')
@@ -502,7 +527,7 @@ MESAJE_FISIER = (FISIER_NECITIT, FISIER_DEOPARTE, FISIER_IGNORAT)
 
 
 def text_mesaj(sablon, argument, traducere=None):
-	"""Mesajul gata de arătat: șablonul (tradus, dacă e dată `traducere`) cu argumentul pus; '' dacă nu e mesaj."""
+	"""Message ready to show: the template (translated, if `traducere` is given) with the argument inserted; '' if not a message."""
 	if not sablon:
 		return ''
 	text = traducere(sablon) if traducere is not None else sablon
@@ -510,9 +535,9 @@ def text_mesaj(sablon, argument, traducere=None):
 
 
 def incarca_cu_sablon(cale=CALE_ASOCIERI):
-	"""(date, șablon, argument). Fișier lipsă = date goale, fără mesaj (șablon ''). Fișier stricat = mutat deoparte ca
-	.stricat, date goale și un singur rând de informare; telecomanda receptorului merge oricum. Șablonul e unul din
-	MESAJE_FISIER, netradus; argumentul (numele fișierului sau motivul) se pune după traducere."""
+	"""(date, template, argument). Missing file = empty data, no message (template ''). Corrupted file = moved aside as
+	.corrupted, empty data and a single info row; receiver remote control works anyway. The template is one of
+	MESAJE_FISIER, untranslated; the argument (file name or reason) is inserted after translation."""
 	try:
 		with open(cale, 'rb') as f:
 			brut = f.read(1024 * 1024 + 1)
@@ -536,13 +561,13 @@ def incarca_cu_sablon(cale=CALE_ASOCIERI):
 
 
 def incarca(cale=CALE_ASOCIERI):
-	"""(date, mesaj): ca incarca_cu_sablon, cu mesajul în română, pentru jurnal și pentru pornire."""
+	"""(date, message): like incarca_cu_sablon, with the message in Romanian, for log and for boot."""
 	date, sablon, argument = incarca_cu_sablon(cale)
 	return date, text_mesaj(sablon, argument)
 
 
 def de_scris(date):
-	"""Forma din fișier: codurile ca șiruri (JSON nu are chei numerice); IR în hexa."""
+	"""File format: codes as strings (JSON has no numeric keys); IR in hex."""
 	lista = []
 	for t in date['telecomenzi']:
 		r = {'id': t['id'], 'nume': t['nume'], 'fel': t['fel'], 'activa': bool(t['activa'])}
@@ -558,7 +583,7 @@ def de_scris(date):
 
 
 def salveaza(date, cale=CALE_ASOCIERI):
-	"""Scriere atomică: fișier .nou, fsync, os.replace. Întoarce '' sau textul erorii (nu aruncă)."""
+	"""Atomic write: .new file, fsync, os.replace. Returns '' or error text (does not throw)."""
 	nou = cale + '.nou'
 	try:
 		text = json.dumps(de_scris(date), ensure_ascii=False, indent=1, sort_keys=True)
@@ -576,7 +601,7 @@ def salveaza(date, cale=CALE_ASOCIERI):
 	return ''
 
 
-# ------------------------------------------------------------------ lucrul cu asocierile
+# ------------------------------------------------------------------ working with mappings
 
 def gaseste(date, ident):
 	for t in date['telecomenzi']:
@@ -593,7 +618,7 @@ def gaseste_dispozitiv(date, dispozitiv):
 
 
 def adauga_usb(date, dispozitiv, nume=None):
-	"""O telecomandă USB nouă (sau cea existentă pentru același dispozitiv). Întoarce None dacă nu se poate."""
+	"""A new USB remote (or the existing one for the same device). Returns None if not possible."""
 	if not isinstance(dispozitiv, str) or not dispozitiv or e_dispozitiv_propriu(dispozitiv):
 		return None
 	t = gaseste_dispozitiv(date, dispozitiv)
@@ -603,8 +628,8 @@ def adauga_usb(date, dispozitiv, nume=None):
 		return None
 	iduri = set(x['id'] for x in date['telecomenzi'])
 	nume = (nume or dispozitiv).strip()[:MAX_NUME] or dispozitiv[:MAX_NUME]
-	# o tastatură lasă tastele neasociate să treacă; o telecomandă le oprește, ca un buton necunoscut să nu facă
-	# ceva neașteptat (proiectul, 6), dar numai după OK, săgeți, EXIT și MENU (opreste_neasociate)
+	# a keyboard lets unmapped keys pass; a remote control stops them, so an unknown button doesn't do something
+	# unexpected (project, 6), but only after OK, arrows, EXIT and MENU (opreste_neasociate)
 	neasociate = 'trec' if 'keyboard' in dispozitiv.lower() else 'opresc'
 	t = {'id': id_nou('usb', iduri), 'nume': nume, 'fel': 'usb', 'dispozitiv': dispozitiv, 'activa': True,
 		'neasociate': neasociate, 'taste': {}}
@@ -613,15 +638,15 @@ def adauga_usb(date, dispozitiv, nume=None):
 
 
 def sursa_pentru(t, cod_tinta):
-	"""Codurile sursă ale unei telecomenzi care dau butonul Viper `cod_tinta`."""
+	"""Source codes of a remote control that give the Viper `cod_tinta` button."""
 	return sorted(k for k, v in t['taste'].items() if v == cod_tinta)
 
 
 def asociaza(date, ident, cod_sursa, cod_tinta, muta=False):
-	"""Pune cod_sursa -> cod_tinta pe telecomanda `ident`. Întoarce (stare, detaliu):
-	('ok', None); ('folosit', cod_tinta_vechi) dacă același cod e deja al altui buton pe aceeași telecomandă și
-	muta=False; ('alta', (ident_alt, cod_tinta_vechi)) dacă un cod IR e deja al altei telecomenzi și muta=False;
-	('refuzat', motiv) pentru ce nu se poate asocia."""
+	"""Sets cod_sursa -> cod_tinta on remote control `ident`. Returns (status, detail):
+	('ok', None); ('used', cod_tinta_vechi) if the same code is already assigned to another button on the same remote and
+	move=False; ('other', (ident_alt, cod_tinta_vechi)) if an IR code is already assigned to another remote and move=False;
+	('refused', reason) for what cannot be mapped."""
 	t = gaseste(date, ident)
 	if t is None:
 		return 'refuzat', 'telecomanda nu există'
@@ -649,7 +674,7 @@ def asociaza(date, ident, cod_sursa, cod_tinta, muta=False):
 
 
 def sterge_buton(date, ident, cod_tinta):
-	"""Scoate toate codurile sursă care dau butonul Viper `cod_tinta` (refacerea unui buton, „Înapoi”)."""
+	"""Removes all source codes that give the Viper `cod_tinta` button (resetting a button, "Back")."""
 	t = gaseste(date, ident)
 	if t is None:
 		return 0
@@ -702,23 +727,23 @@ def comuta_neasociate(date, ident):
 
 
 def navigare_completa(t):
-	"""Are asociate toate butoanele de navigare (OK, săgețile, EXIT și MENU)?"""
+	"""Does it have all navigation buttons paired (OK, arrows, EXIT and MENU)?"""
 	facute = set(DUPA_COD[v][0] for v in t['taste'].values() if v in DUPA_COD)
 	return all(i in facute for i in BUTOANE_NAVIGARE)
 
 
 def opreste_neasociate(t):
-	"""Tastele neasociate ale unei telecomenzi USB se opresc numai când ea are asociate toate butoanele de navigare,
-	cu MENU. Până atunci trec, deci OK (KEY_ENTER), săgețile, EXIT și MENU merg ca
-	înainte de asociere: o asociere neterminată (un termen, o cădere, „Păstrezi ce ai asociat? Da” după doi pași) sau
-	una terminată fără MENU nu lasă omul fără telecomandă și fără drum spre meniu, nici după repornire. Alegerea „se
-	opresc” rămâne scrisă în fișier și lucrează singură după ultimul dintre aceste butoane."""
+	"""Unmapped keys of a USB remote stop only when it has all navigation buttons paired, including MENU. Until then
+	they pass, so OK (KEY_ENTER), arrows, EXIT and MENU work as before pairing: an
+	unfinished pairing (a timeout, a crash, “Keep what you paired? Yes” after two steps) or one finished without MENU
+	does not leave the user without a remote and without a path to the menu, even after reboot. The “stop” choice
+	remains written in the file and works automatically after the last of these buttons."""
 	return t['fel'] == 'usb' and t.get('neasociate') == 'opresc' and navigare_completa(t)
 
 
 def tabel_mapper(date):
-	"""Ce primește eRCMapper: ([(dispozitiv, cod, cod_tinta)], [dispozitive cu tastele neasociate oprite]).
-	Numai telecomenzile USB active; cele IR le traduce biblioteca din showiframe."""
+	"""What eRCMapper receives: ([(device, code, cod_tinta)], [devices with unmapped keys stopped]). Only
+	active USB remotes; IR ones are translated by the library in showiframe."""
 	perechi, oprite = [], []
 	for t in date['telecomenzi']:
 		if t['fel'] != 'usb' or not t['activa']:
@@ -731,8 +756,8 @@ def tabel_mapper(date):
 
 
 def incarca_in_mapper(mapper, date):
-	"""Pune tabelul în eRCMapper (clear, add, setBlockUnmapped, setDefaultViper). `mapper` e obiectul C++ sau un
-	fals în probe."""
+	"""Puts the table into eRCMapper (clear, add, setBlockUnmapped, setDefaultViper). `mapper` is the C++ object or a
+	mock in tests."""
 	perechi, oprite = tabel_mapper(date)
 	mapper.clear()
 	for disp, cod, tinta in perechi:
@@ -744,9 +769,9 @@ def incarca_in_mapper(mapper, date):
 
 
 def porneste(cale=CALE_ASOCIERI, mapper=None):
-	"""La pornirea interfeței (mytest.py): asocierile din fișier în eRCMapper. Un fișier stricat se mută deoparte
-	cu un singur rând în jurnal; telecomanda receptorului merge oricum. enigma se importă numai aici, ca modulul
-	să rămână de probat pe PC."""
+	"""At interface startup (mytest.py): pairings from the file into eRCMapper. A corrupted file is moved aside
+	with a single row in the log; the receiver remote works anyway. enigma is imported only here, so the module
+	remains testable on PC."""
 	if mapper is None:
 		from enigma import eRCMapper
 		mapper = eRCMapper.getInstance()
@@ -763,9 +788,9 @@ def porneste(cale=CALE_ASOCIERI, mapper=None):
 
 
 def text_ir(date, acum=None, asociere_in_curs=False):
-	"""Fișierul citit de libhdsir.so: rânduri „protocol<TAB>KeyId<TAB>KeyIdViper” în hexa. Codurile Viper
-	nu intră niciodată (egalitate exactă). Rândul „#asociere <secunde>” cere bibliotecii să nu mai dea taste străine
-	cât ține asocierea, cu termen de 5 minute de la data scrisă (revizia, P11)."""
+	"""File read by libhdsir.so: rows “protocol<TAB>KeyId<TAB>KeyIdViper” in hex. Viper codes never enter
+	(exact equality). The “#pairing <seconds>” row asks the library to stop providing foreign keys for the duration of
+	the pairing, with a 5-minute timeout from the written date (revision, P11)."""
 	randuri = ['# hds-ir-asocieri, scris de Telecomenzi']
 	if asociere_in_curs:
 		randuri.append('#asociere %d' % int(acum if acum is not None else time.time()))
@@ -780,10 +805,10 @@ def text_ir(date, acum=None, asociere_in_curs=False):
 	return '\n'.join(randuri[:257]) + '\n'
 
 
-# ------------------------------------------------------------------ exporturi pentru aplicații
+# ------------------------------------------------------------------ exports for applications
 
 def tabel_viper():
-	"""Butoanele Viper cu toate formele de cod (pentru export și pagina web)."""
+	"""Viper buttons with all code forms (for export and web page)."""
 	r = []
 	for ident, et, cod, nume, cmd in BUTOANE_VIPER:
 		r.append({'id': ident, 'eticheta': et, 'cod': cod, 'codHex': '0x%X' % cod, 'nume': nume,
@@ -793,7 +818,7 @@ def tabel_viper():
 
 
 def tabel_profil(profil=None):
-	"""Codurile confirmate ale profilului; IR numai pentru profilul Viper dovedit."""
+	"""Confirmed profile codes; IR only for the proven Viper profile."""
 	if profil is None or profil.viper:
 		return tabel_viper()
 	return [{'id': b[0], 'eticheta': b[1], 'cod': b[2], 'codHex': '0x%X' % b[2], 'nume': b[3]}
@@ -822,17 +847,17 @@ def export_csv(date, profil=None):
 	return '\n'.join(randuri) + '\n'
 
 
-# ------------------------------------------------------------------ pagina web
+# ------------------------------------------------------------------ web page
 
 MODUL_WEB = 'Plugins.Extensions.HdsWebControl.plugin'
 
 
 def adresa_pagina_web(modul):
-	"""Adresa paginii /remotes pentru rândul de pe ecran, sau '' (revizia, P21). `modul` e pluginul web deja
-	încărcat (sys.modules), niciodată importat de aici. Adresa se ia din adresaWeb() a pluginului (IP plus portul din
-	setări, implicit 80, fără „:80” în adresă), iar rândul se arată numai dacă serverul chiar ascultă (`_server_pornit`,
-	pus de pornirea lui) și dacă pagina există: pluginul are `ARE_PAGINA_TELECOMENZI = True`
-	odată cu pagina."""
+	"""Address of the /remotes page for the row on screen, or '' (revision, P21). `modul` is the web plugin already
+	loaded (sys.modules), never imported from here. The address is taken from adresaWeb() of the plugin (IP plus port from
+	settings, default 80, without ":80" in address), and the row is shown only if the server is actually listening (`_server_pornit`,
+	set by its boot) and if the page exists: the plugin has `ARE_PAGINA_TELECOMENZI = True` along
+	with the page."""
 	try:
 		if modul is None or getattr(modul, 'ARE_PAGINA_TELECOMENZI', False) is not True:
 			return ''
@@ -848,30 +873,48 @@ def adresa_pagina_web(modul):
 		return ''
 
 
-# ------------------------------------------------------------------ evenimentele din C++
+# ------------------------------------------------------------------ events from C++
 
 def eveniment(t):
-	"""Tuplul din eRCMapper.getEvents(): (numar, ms, dispozitiv, cod, fel, tinta, scan). `tinta` = codul Viper în
-	care se traduce tasta (-1 = niciunul), `scan` = codul brut MSC_SCAN al dispozitivelor USB (-1 = niciunul)."""
+	"""Decode a capture event. Linux carries 32-bit scan codes in signed evdev values."""
 	try:
 		numar, ms, disp, cod, fel, tinta, scan = t
+		scan = int(scan)
+		if scan != -1 or int(fel) == DOAR_SCAN:
+			scan &= 0xffffffff
 		return {'numar': int(numar), 'ms': int(ms), 'dispozitiv': str(disp), 'cod': int(cod), 'fel': int(fel),
-			'tinta': int(tinta), 'scan': int(scan)}
+			'tinta': int(tinta), 'scan': scan}
 	except (TypeError, ValueError):
 		return None
 
 
+def detalii_scan(profil, ev, _):
+	"""A standalone scan proves neither the transmitter's identity nor a key press."""
+	randuri = []
+	if ev is not None:
+		if ev['fel'] != DOAR_SCAN:
+			return randuri
+		randuri.extend([_('Dispozitiv: %s') % ev['dispozitiv'], _('Cod brut: 0x%X') % ev['scan']])
+		if not profil.propriu(ev['dispozitiv']):
+			return randuri
+	if profil.model == 'sf8008':
+		randuri.append(_('Pe un televizor Samsung, încearcă profilul Octagon „8008 4K”.'))
+	else:
+		randuri.append(_('Pentru o telecomandă universală, alege profilul exact al receptorului.'))
+	return randuri
+
+
 def ancora_ceas(ev):
-	"""(ms pe ceasul de perete, ms pe ceasul monoton al lui C++) luate la prima tastă a cititorului. Tasta ajunge aici
-	chiar din keyEvent() (rawKey), deci cele două ceasuri se citesc aproape odată."""
+	"""(ms on wall clock, ms on C++ monotonic clock) taken at the first key of the reader. The key arrives here directly
+	from keyEvent() (rawKey), so the two clocks are read almost at the same time."""
 	return int(round(time.time() * 1000)), ev['ms']
 
 
 def ora_tastei(ev, ancora=None):
-	"""„22:15:07.123”: ora tastei, dintr-un singur ceas. Cu `ancora` (ancora_ceas), ora se
-	socotește din ceasul monoton al evenimentelor, în milisecunde întregi, deci două taste au orele în ordinea în care
-	au venit, oricât de aproape ar fi și chiar peste granița unei secunde. Fără ancoră, e ora de acum, cu milisecundele
-	ei (secundele și milisecundele din același ceas)."""
+	""""22:15:07.123": key time, from a single clock. With `ancora` (ancora_ceas), the time is
+	calculated from the monotonic event clock, in whole milliseconds, so two keys have times in the order they arrived, no
+	matter how close they are and even across a second boundary. Without anchor, it is the current time, with its milliseconds
+	(seconds and milliseconds from the same clock)."""
 	if ancora is not None:
 		ms = ancora[0] + (ev['ms'] - ancora[1])
 	else:
@@ -881,9 +924,11 @@ def ora_tastei(ev, ancora=None):
 
 
 def rand_istoric(ev, ora=None, keyids=None, ancora=None, traduce=None):
-	"""„22:15:07.123  Logitech USB Receiver  352 (0x160) KEY_OK  apăsat”."""
+	"""“22:15:07.123 Logitech USB Receiver 352 (0x160) KEY_OK pressed”."""
 	if ora is None:
 		ora = ora_tastei(ev, ancora)
+	if ev['fel'] == DOAR_SCAN:
+		return '%s  %s  scan 0x%X' % (ora, ev['dispozitiv'][:32], ev['scan'])
 	if ev['fel'] == ASCII:
 		cod = 'caracter %r' % chr(ev['cod']) if 0 < ev['cod'] < 0x110000 else 'caracter %d' % ev['cod']
 	else:
@@ -899,7 +944,7 @@ def rand_istoric(ev, ora=None, keyids=None, ancora=None, traduce=None):
 
 
 class Proba(object):
-	"""Taste primite direct sau prin asociere, limitate la profilul dovedit al modelului."""
+	"""Keys received directly or via pairing, limited to the model's proven profile."""
 
 	def __init__(self, profil=None):
 		self.profil = profil if profil is not None else profil_receptor()
@@ -927,20 +972,20 @@ class Proba(object):
 		self._in_asteptare.clear()
 
 	def primeste(self, ev):
-		"""Întoarce id-ul butonului Viper aprins de eveniment sau None."""
+		"""Returns the ID of the Viper button triggered by the event or None."""
 		if ev['fel'] != ASCII:
-			# Numai coduri, in proba deschisa de om. Fara text tastat.
+			# Only codes, in the test opened by the user. No typed text.
 			print('[HdsTelecomenzi] tasta=%d semn=%d ms=%d' %
 				(ev['cod'], ev['fel'], ev['ms']))
 		if self.ancora is None:
 			self.ancora = ancora_ceas(ev)
-		# Pastram si eliberarile. Un buton aprins nu dovedeste tinerea.
+		# We also keep releases. A lit button does not prove holding.
 		self.evenimente.append(dict(ev))
 		self.evenimente = self.evenimente[-NUMAR_ISTORIC:]
 		if ev['fel'] not in (APASAT, TINUT, LUNG):
 			return None
 		if hasattr(self.profil, '_cerere'):
-			# Doar taste unice cat se incarca profilul, nu istoric nelimitat sau text.
+			# Only unique keys while the profile loads, not unlimited history or text.
 			cheie = (ev['dispozitiv'], ev['cod'], ev['tinta'])
 			if len(self._in_asteptare) < MAX_TASTE or cheie in self._in_asteptare:
 				self._in_asteptare[cheie] = dict(ev)
@@ -952,7 +997,7 @@ class Proba(object):
 		return b[0]
 
 	def istoric(self, traduce=None):
-		"""Aceeasi ordine si aceleasi faze pe televizor si in pagina web."""
+		"""Same order and same phases on TV and web page."""
 		return [rand_istoric(ev, ancora=self.ancora, traduce=traduce)
 			for ev in reversed(self.evenimente)]
 
@@ -963,16 +1008,16 @@ class Proba(object):
 		return bool(self.profil.butoane) and len(self.verificate) == len(self.profil.butoane)
 
 
-# repetarea și eliberarea tastei care pornește captura: 41 din 54 de apăsări Viper au o repetare,
-# eliberarea vine la 169-364 ms (masurat pe telecomanda Viper)
+# repeat and release of the key that starts capture: 41 out of 54 Viper presses have a repeat,
+# release comes at 169-364 ms (measured on Viper remote)
 CREDIT_TASTA_PORNIRE = 2
 
 
 class ContorIR(object):
-	"""Semn IR aproximativ, din contoarele disponibile ale driverului.
+	"""Approximate IR signal, from available driver counters.
 
-	Accepta Get(Try/OK) pentru faze HiSilicon si instantanee rc-core optionale.
-	Cadrele nu includ eliberari sintetice; absenta contorului nu inseamna zero semnale.
+	Accepts Get(Try/OK) for HiSilicon phases and optional rc-core snapshots. Frames
+	do not include synthetic releases; absence of a counter does not mean zero signals.
 	"""
 
 	def __init__(self, credit=0, profil=None):
@@ -980,16 +1025,17 @@ class ContorIR(object):
 		self.profil = profil if profil is not None else profil_receptor()
 		self.disponibil = None
 		self.protocoale = []
+		self.irq_baza = self.activitate = None
 		self.baze = {}
 		self.cadre_native = 0
 		self.ok = None
 		self.native = 0
 		self.straine = 0
 		self.straine_dovedite = 0
-		# tasta receptorului care a pornit captura (OK) era apasata
-		# INAINTE de captura, deci repetarea (~280 ms) si eliberarea ei (169-364 ms, masurat pe telecomanda Viper) cresc contorul
-		# fara sa fie evenimente in enigma2 (rcmapper.cpp nu face eveniment pentru o tasta apasata inainte). In prima
-		# fereastra de dupa baza se scad cel mult `credit` semnale (CREDIT_TASTA_PORNIRE); apoi creditul nu mai exista.
+		# the receiver key that started the capture (OK) was pressed
+		# BEFORE the capture, so its repeat (~280 ms) and release (169-364 ms, measured on Viper remote) increase the counter without
+		# being events in enigma2 (rcmapper.cpp does not create an event for a key pressed before). In the first window
+		# after the base, at most `credit` signals are subtracted (CREDIT_TASTA_PORNIRE); then the credit no longer exists.
 		self.credit = credit
 
 	@staticmethod
@@ -1017,10 +1063,10 @@ class ContorIR(object):
 			return self.straine
 		if self.ok is not None:
 			if ok >= self.ok:
-				# o tastă a receptorului poate cădea în fereastra de după semnalul ei (citirea a venit între ele): se scade
-				# tot din număr, deci numărul nu rămâne mai mare din cauza ei
+				# a receiver key can fall into the window after its signal (the read came between them): everything is subtracted from
+				# the number, so the number does not remain higher because of it
 				rest = (ok - self.ok) - self.native
-				rest -= min(self.credit, max(0, rest))      # V5: repetarea și eliberarea tastei de pornire
+				rest -= min(self.credit, max(0, rest))      # V5: repeat and release of the start key
 				self.straine = max(0, self.straine + rest)
 			self.credit = 0
 		self.ok = ok
@@ -1029,6 +1075,11 @@ class ContorIR(object):
 
 	def _surse(self, date):
 		self.protocoale = date.get('protocoale', [])
+		# Sensor activity includes releases and decode errors, not just presses.
+		irq = date.get('irq')
+		if irq is None or self.irq_baza is None or irq < self.irq_baza:
+			self.irq_baza = irq
+		self.activitate = None if irq is None else irq - self.irq_baza
 		contoare = date.get('contoare', {})
 		self.disponibil = bool(contoare)
 		if not contoare:
@@ -1057,8 +1108,8 @@ class ContorIR(object):
 				rest += cadre - self.cadre_native
 			rest -= min(self.credit, max(0, rest))
 			self.credit = 0
-			# Creditul tastei de pornire si corectiile fazelor proprii se aplica
-			# estimarii; un contor explicit de cadre necunoscute nu se reduce.
+			# Start key credit and own phase corrections are applied to the
+			# estimate; an explicit counter of unknown frames is not reduced.
 			estimat = max(0, self.straine - self.straine_dovedite + rest)
 			self.straine_dovedite += straine
 			self.straine = self.straine_dovedite + estimat
@@ -1067,19 +1118,20 @@ class ContorIR(object):
 		return self.straine
 
 	def reia(self, credit=0):
-		"""După o pauză fără captură (tastele receptorului din pauză nu s-au numărat): baza se ia din nou, numărul
-		de până acum rămâne. `credit`: captura pornește din nou la o tastă a receptorului (V5)."""
+		"""After a pause without capture (receiver keys from the pause were not counted): the base is taken again,
+		the number so far remains. `credit`: capture starts again at a receiver key (V5)."""
 		self.ok = None
 		self.pornit_la = time.perf_counter()
 		self.native = 0
 		self.credit = credit
 		self.baze = {}
 		self.cadre_native = 0
+		self.irq_baza = self.activitate = None
 		self.disponibil = None
 
 
 class DetectorTinere(object):
-	"""O tastă ținută: timpul de la apăsare până la ultima repetare a aceleiași taste, fără eliberare între ele."""
+	"""A held key: time from press until the last repeat of the same key, without release between them."""
 
 	def __init__(self):
 		self.cheie = None
@@ -1087,7 +1139,7 @@ class DetectorTinere(object):
 		self.consumata = False
 
 	def primeste(self, ev):
-		"""Întoarce durata în ms cât tasta e ținută (0 la apăsare sau eliberare)."""
+		"""Returns duration in ms while the key is held (0 at press or release)."""
 		cheie = (ev['dispozitiv'], ev['cod'])
 		if ev['fel'] == APASAT:
 			self.cheie, self.inceput, self.consumata = cheie, ev['ms'], False
@@ -1101,18 +1153,18 @@ class DetectorTinere(object):
 		return 0
 
 
-# ------------------------------------------------------------------ asocierea, ca stare
+# ------------------------------------------------------------------ mapping, as state
 
 class Asociere(object):
-	"""Pașii asocierii unei telecomenzi USB, fără ecran (proiectul 2.4, cu revizia P10).
+	"""Steps for pairing a USB remote, without screen (project 2.4, with revision P10).
 
-	1. Prima tastă de pe un dispozitiv străin alege telecomanda (a receptorului nu se poate asocia).
-	2. Numele: cel al dispozitivului; se schimbă după aceea cu GALBEN = Redenumește (se poate face asocierea și
-	   numai de pe telecomanda nouă, când a receptorului nu merge).
-	3. Buton cu buton, în ORDINE_ASOCIERE. Codul deja folosit pentru alt buton: se cere apăsat încă o dată ca să fie
-	   mutat (fără fereastră de întrebare, ca să se poată răspunde și de pe telecomanda nouă). O tastă ținută 2 s pe
-	   telecomanda nouă = Sari; ținută 2 s tasta asociată deja cu EXIT = Gata, după butoanele de bază (de_baza_facute).
-	Fiecare buton se scrie imediat (apelantul salvează după `schimbat`), deci o cădere nu pierde ce s-a făcut."""
+	1. The first key from a foreign device chooses the remote (the receiver's cannot be paired).
+	2. Name: that of the device; it changes afterwards with YELLOW = Rename (pairing can also be done only
+	   from the new remote, when the receiver's does not work).
+	3. Button by button, in ORDINE_ASOCIERE. Code already used for another button: it asks to be pressed again to
+	   be moved (without a question window, so it can be answered from the new remote too). A key held 2 s on the
+	   new remote = Skip; held 2 s key already mapped to EXIT = Done, after the base buttons (de_baza_facute). Each
+	button is written immediately (caller saves after `schimbat`), so a crash does not lose what was done."""
 
 	ALEGE, PAS, GATA = 'alege', 'pas', 'gata'
 
@@ -1125,11 +1177,11 @@ class Asociere(object):
 		self.sarite = set()
 		self.asociate = set()
 		self.mesaj = ''
-		self.refacere = False      # telecomanda era deja asociată
-		self.confirma = None       # (cod_sursa, cod_tinta_vechi) cât se așteaptă a doua apăsare
+		self.refacere = False      # remote was already paired
+		self.confirma = None       # (cod_sursa, cod_tinta_vechi) how long to wait for the second press
 		self.schimbat = False
 		self.tinere = DetectorTinere()
-		self.apasat = None         # (cod, ms) al tastei apăsate pe telecomanda nouă, până la eliberare
+		self.apasat = None         # (code, ms) of the key pressed on the new remote, until release
 
 	def buton_curent(self):
 		if self.stare != self.PAS or self.index >= len(ORDINE_ASOCIERE):
@@ -1137,17 +1189,17 @@ class Asociere(object):
 		return DUPA_ID[ORDINE_ASOCIERE[self.index]]
 
 	def de_baza_facute(self):
-		"""Gata se poate după butoanele de bază: OK, săgețile și EXIT asociate, iar
-		pasul MENU trecut (asociat sau sărit). POWER și MENU pot lipsi de pe o telecomandă mică; fără MENU asociat,
-		tastele neasociate nu se opresc (opreste_neasociate), deci un MENU al ei, dacă îl are, merge mai departe."""
+		"""Done is possible after base buttons: OK, arrows and EXIT mapped, and
+		MENU step passed (mapped or skipped). POWER and MENU can be missing from a small remote; without MENU
+		mapped, unmapped keys are not stopped (opreste_neasociate), so its MENU, if it has one, continues to work."""
 		for i in BUTOANE_NAVIGARE:
 			if i not in self.asociate and not (i == 'menu' and self.index > INDEX_MENU):
 				return False
 		return True
 
 	def lipsa_pentru_gata(self):
-		"""Dupa pasul MENU, butoanele de baza care lipsesc ca sa se poata Gata (sarite: OK, sagetile, EXIT); inainte de
-		pasul MENU, lista goala (Gata vine oricum abia dupa el)."""
+		"""After the MENU step, basic buttons that are missing so Done is possible (skipped: OK, arrows, EXIT); before the
+		MENU step, empty list (Done comes anyway only after it)."""
 		if self.stare != self.PAS or self.index <= INDEX_MENU:
 			return []
 		return [i for i in BUTOANE_NAVIGARE if i != 'menu' and i not in self.asociate]
@@ -1160,8 +1212,8 @@ class Asociere(object):
 			self.mesaj = 'gata'
 
 	def primeste(self, ev):
-		"""Un eveniment brut. Întoarce un cuvânt pentru ecran: 'nimic', 'propriu', 'ales', 'refacere', 'asociat',
-		'confirma', 'sarit', 'gata', 'alt_dispozitiv'."""
+		"""A raw event. Returns a word for the screen: 'nothing', 'own', 'chosen', 'reset', 'mapped',
+		'confirm', 'skipped', 'done', 'alt_dispozitiv'."""
 		self.schimbat = False
 		if ev is None or ev['fel'] == ASCII:
 			return 'nimic'
@@ -1183,14 +1235,14 @@ class Asociere(object):
 			self.stare = self.PAS
 			self.index = 0
 			self.tinere.primeste(ev)
-			self.tinere.consumata = True     # tasta care a ales telecomanda, ținută, nu sare primul buton
+			self.tinere.consumata = True     # the key that chose the remote, held, does not skip the first button
 			self.schimbat = True
 			return 'refacere' if self.refacere else 'ales'
 		if self.stare != self.PAS:
 			return 'nimic'
 		if disp != self.dispozitiv:
 			return 'alt_dispozitiv' if ev['fel'] == APASAT and not e_dispozitiv_propriu(disp) else 'nimic'
-		# codul se ia la eliberare, ca o tastă ținută 2 s să poată însemna Sari fără să fi fost asociată înainte
+		# the code is taken at release, so a key held 2 s can mean Skip without having been paired before
 		durata = self.tinere.primeste(ev)
 		cod = ev['cod']
 		if ev['fel'] == APASAT:
@@ -1214,7 +1266,7 @@ class Asociere(object):
 		if self.tinere.consumata:
 			return 'nimic'
 		if ev['ms'] - inceput >= TINERE_SARI_MS:
-			return self.sari()          # ținută fără repetări (dispozitiv fără EV_REP)
+			return self.sari()          # held without repeats (device without EV_REP)
 		b = self.buton_curent()
 		if b is None:
 			return 'nimic'
@@ -1228,7 +1280,7 @@ class Asociere(object):
 		return self._pune(cod, b, muta=False)
 
 	def _pune(self, cod, b, muta):
-		sterge_buton(self.date, self.ident, b[2])      # un buton refăcut pierde codurile de dinainte
+		sterge_buton(self.date, self.ident, b[2])      # a redone button loses previous codes
 		stare, detaliu = asociaza(self.date, self.ident, cod, b[2], muta=muta)
 		if stare != 'ok':
 			self.mesaj = str(detaliu)
@@ -1252,7 +1304,7 @@ class Asociere(object):
 		return 'gata' if self.stare == self.GATA else 'sarit'
 
 	def inapoi(self):
-		"""ROȘU: refaci butonul dinainte (codurile lui se scot)."""
+		"""RED: redo the previous button (its codes are removed)."""
 		if self.stare == self.GATA:
 			self.stare = self.PAS
 			self.index = len(ORDINE_ASOCIERE)
@@ -1268,7 +1320,7 @@ class Asociere(object):
 		return True
 
 	def termina(self):
-		"""VERDE: gata (după butoanele de bază)."""
+		"""GREEN: done (after basic buttons)."""
 		if self.stare == self.PAS and self.de_baza_facute():
 			self.stare = self.GATA
 			return True
@@ -1280,11 +1332,11 @@ class Asociere(object):
 		return n, NUMAR_BUTOANE - n
 
 
-# ------------------------------------------------------------------ desenul
+# ------------------------------------------------------------------ drawing
 
 def incarca_desen(cale):
-	"""telecomanda-viper.json, scris de scriptul de desen: {latime, inaltime, butoane: [{id, cod, x, y, w, h, forma,
-	poligon | cerc}]}. Întoarce (latime, inaltime, {id: buton}) sau None; butoanele necunoscute se sar."""
+	"""telecomanda-viper.json, written by the drawing script: {width, height, buttons: [{id, code, x, y, w, h, shape,
+	polygon | circle}]}. Returns (width, height, {id: button}) or None; unknown buttons are skipped."""
 	try:
 		with open(cale, 'rb') as f:
 			d = json.loads(f.read(512 * 1024).decode('utf-8'))

@@ -2,34 +2,34 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdscitirifrontend.h: o singura citire a starii tunerului pe secunda, impartita de toti cititorii.
+ * hdscitirifrontend.h: a single tuner status read per second, shared across all readers.
  *
- * DE CE: pe primul Vu+ Solo SE real (Broadcom BCM7241, MIPS, tunerul AVL6211 pe I2C) firul principal al enigma2 tinea
- * un nucleu la 95-99%, jumatate in nucleul Linux, cu intreruperea controlerului I2C (UPG_BSC) la sute pe secunda. Toate
- * citirile starii tunerului trec prin eDVBFrontend::readFrontendData (lib/dvb/frontend.cpp): FE_READ_BER, FE_READ_SNR,
- * FE_READ_SIGNAL_STRENGTH, FE_READ_STATUS, fiecare cu tranzactiile ei pe I2C. Peste zece cititori din Python (sursa
- * FrontendStatus, convertoarele temei, ecranul negru, culegerea, istoricul semnalului, pagina web, gasirea semnalului...)
- * le cer fiecare dupa ceasul lui, iar getFrontendStatus citea SNR-ul si starea de cate doua ori.
+ * WHY: on the original real Vu+ Solo SE (Broadcom BCM7241, MIPS, AVL6211 tuner on I2C), the enigma2 main thread kept
+ * one core at 95-99%, half of it in the Linux kernel, with I2C controller interrupts (UPG_BSC) reaching hundreds per
+ * second. All tuner status reads go through eDVBFrontend::readFrontendData (lib/dvb/frontend.cpp): FE_READ_BER, FE_READ_SNR,
+ * FE_READ_SIGNAL_STRENGTH, FE_READ_STATUS, each triggering its own I2C transactions. Over ten Python readers
+ * (FrontendStatus source, skin converters, blank screen, gathering, signal history, web interface, signal finder...) poll
+ * them on independent timers, and getFrontendStatus was reading SNR and status twice per call.
  *
- * CE FACE: pe fiecare tuner, ultima valoare bruta a fiecarei citiri (BER, SNR, nivel, stare) cu ora ei. O cerere in mai
- * putin de TTL de la citire primeste valoarea tinuta; altfel se face ioctl-ul. SNR-ul pentru calitate si pentru dB vine din
- * aceeasi citire, "prins" si "sincronizat" din aceeasi stare. TTL: TTL_MS (o citire pe secunda; pe MIPS una la doua
- * secunde); TTL_LENT_MS cand un ioctl dureaza in medie peste PRAG_LENT_US (I2C foarte lent). O eroare a ioctl-ului se
- * tine si ea TTL (cu valoarea 0, nu cu valoarea veche), ca un driver care refuza sa nu fie intrebat la fiecare cerere.
- * Citesc DIRECT (fara memorie, dar numarat): bucla SEC a acordarii (motorul, IF_TUNER_LOCKED) si timeout(). Memoria se
- * goleste la acordare, la deschiderea si inchiderea tunerului si la schimbarea starii venita de la driver (prins/pierdut),
- * deci pierderea semnalului se vede imediat ce driverul o anunta.
+ * WHAT IT DOES: per tuner, caches the latest raw value of each read (BER, SNR, level, status) along with its timestamp.
+ * A request within TTL of the previous read returns the cached value; otherwise the ioctl is issued. SNR for quality
+ * and for dB comes from the same read, "locked" and "sync" from the same status. TTL: TTL_MS (one read per
+ * second; on MIPS, one every two seconds); TTL_LENT_MS when an ioctl averages above PRAG_LENT_US (very slow I2C).
+ * An ioctl error is also cached for TTL (with value 0, not the stale value), preventing a failing driver from being
+ * queried on every single request. DIRECT reads (uncached, but counted): SEC tuning loop (rotor, IF_TUNER_LOCKED)
+ * and timeout(). Cache is flushed on tune, on tuner open/close, and on driver status transitions (lock/lost), so
+ * signal loss is reflected the moment the driver reports it.
  *
- * CONTOARE (toate tunerele): cereri, cate au venit din memorie, ioctl-uri facute (si cate directe), erori, microsecunde in
- * ioctl. Atomice pe 32 de biti (pe MIPS de 32 de biti cele de 64 nu sunt atomice), deci se pot citi din orice fir; se
- * folosesc diferentele (modulo 2^32). Python le citeste cu enigma.getFrontendReadCounts() (frontend.h), raportul de
- * procesor (Components/HdsProcesorRaport.py) le pune la inceputul si la sfarsitul ferestrei lui.
+ * COUNTERS (all tuners): requests, cache hits, ioctls executed (and how many direct), errors, microseconds spent in ioctl.
+ * 32-bit atomic (on 32-bit MIPS, 64-bit atomics are not atomic), making them safe to read from any thread; deltas
+ * are used (modulo 2^32). Python reads them via enigma.getFrontendReadCounts() (frontend.h); the CPU report
+ * (Components/HdsProcesorRaport.py) captures them at the start and end of its measurement window.
  *
- * Cititorii interfetei folosesc Asincron: ioctl pe lucrator nativ, ultimul rezultat
- * disponibil pe apelant. Memorie/cere raman pentru citirile directe SEC si probe.
- * Fara nimic din enigma2: se poate compila si proba separat, cu un ceas si un ioctl false.
+ * UI readers use Asynchronous mode: ioctl on native worker thread, latest available result on
+ * caller thread. Cached/direct paths remain for SEC direct reads and tests. Free of enigma2
+ * dependencies: can be compiled and tested standalone with mock clock and ioctl implementations.
  *
- * Scris de la zero pentru imaginea HD Satelit.
+ * Written from scratch for the HD Satelit image.
  */
 #ifndef __lib_dvb_hdscitirifrontend_h
 #define __lib_dvb_hdscitirifrontend_h
@@ -52,14 +52,14 @@ namespace hdscitiri
 enum Fel { BER = 0, SNR = 1, NIVEL = 2, STARE = 3, NUMAR_FELURI = 4 };
 
 #if defined(__mips__)
-/* receptoarele slabe (Vu+ Solo SE si celelalte MIPS): o citire la doua secunde si cu I2C obisnuit. Valorile tinute
-   sunt numai cele aratate omului (bare, cifre, web); acordarea, bucla SEC si timeout() citesc direct, fara memorie. */
+/* low-end receivers (Vu+ Solo SE and other MIPS): one read every two seconds, even with standard I2C. Cached values are
+   only those displayed to the user (bars, values, web); tuning, SEC loop, and timeout() read directly without cache. */
 static const int TTL_MS = 2000;
 #else
-static const int TTL_MS = 1000;              // o citire pe secunda
+static const int TTL_MS = 1000;              // one read per second
 #endif
-static const int TTL_LENT_MS = 2000;         // I2C foarte lent: o citire la doua secunde
-static const unsigned int PRAG_LENT_US = 25000;  // un ioctl in medie peste 25 ms = I2C foarte lent
+static const int TTL_LENT_MS = 2000;         // very slow I2C: one read every two seconds
+static const unsigned int PRAG_LENT_US = 25000;  // ioctl averaging above 25 ms = very slow I2C
 
 struct Valoare
 {
@@ -72,7 +72,7 @@ struct Valoare
 struct Memorie
 {
 	Valoare v[NUMAR_FELURI];
-	unsigned int cost_us;   // media alunecatoare (1/8) a duratei unui ioctl pe tunerul acesta; 0 = nemasurat
+	unsigned int cost_us;   // moving average (1/8) of ioctl duration on this tuner; 0 = unmeasured
 
 	Memorie(): cost_us(0) { goleste(); }
 
@@ -111,14 +111,14 @@ struct Contoare
 	Contoare(): cereri(0), din_memorie(0), ioctl(0), ioctl_direct(0), erori(0), us_ioctl(0) {}
 };
 
-/* contoarele tuturor tunerelor (unul singur in program) */
+/* counters of all tuners (only one in program) */
 inline Contoare &contoare()
 {
 	static Contoare c;
 	return c;
 }
 
-/* ceasul monoton adevarat (in probe: alt ceas, cu ms() si us()) */
+/* true monotonic clock (in tests: mock clock with ms() and us()) */
 struct CeasMonoton
 {
 	long long ms() const { return us() / 1000; }
@@ -131,8 +131,8 @@ struct CeasMonoton
 };
 
 /*
- * O cerere de citire. direct = fara memorie (bucla SEC, timeout()). citeste(val) face ioctl-ul si intoarce 0 sau errno
- * (val ramane 0 la eroare). err primeste eroarea citirii (tinute sau proaspete). Intoarce valoarea bruta.
+ * A read request. direct = bypass cache (SEC loop, timeout()). citeste(val) issues the ioctl and returns 0 or
+ * errno (val remains 0 on error). err receives the read error (cached or fresh). Returns raw value.
  */
 template <class Ceas, class Citeste>
 unsigned int cere(Memorie &m, Fel f, bool direct, const Ceas &ceas, Citeste citeste, int &err)

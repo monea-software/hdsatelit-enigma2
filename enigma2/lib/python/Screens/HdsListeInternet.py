@@ -2,18 +2,18 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsListeInternet.py: ecranul "Liste de canale de pe internet" (Meniu > Scanare > Liste implicite de canale, randul
-# "Descarcă o listă de canale de pe internet"). Totul dintr-o privire, numai cu sagetile si tastele colorate:
-#   - lista: autorul si satelitii fiecarei liste, data ultimei actualizari in dreapta (verde: potrivita antenei);
-#   - STANGA / DREAPTA: satelitii (Toate, Un satelit, Doi sateliti, Mai multi sateliti, Motor), ales la deschidere
-#     dupa antena receptorului;
-#   - ALBASTRU: autorul (Toti autorii, apoi fiecare);
-#   - OK / VERDE: instaleaza lista luminata, fara intrebare (lista de acum intra intai intr-o copie de siguranta);
-#   - GALBEN: pune la loc lista de dinainte de ultima instalare;
-#   - ROSU / EXIT: inapoi.
-# Sub lista: satelitii si autorul alesi, apoi lista luminata (autor, sateliti, data). Starea (citirea, instalarea,
-# rezultatul) pe randul de jos. Lucrul il face Components/HdsListeInternet.py, acelasi ca in pagina web
-# /lists-internet. Fereastra: a ecranului HdsListeImplicite din tema HDSatelit (aceleasi nume), altfel skin_rezerva.
+# HdsListeInternet.py: "Channel lists from the internet" screen (Menu > Scan > Default channel lists, "Download
+# a channel list from the internet" row). Everything at a glance, only with arrows and color keys:
+#   - list: author and satellites of each list, last update date on the right (green: suitable for the antenna);
+#   - LEFT / RIGHT: satellites (All, One satellite, Two satellites, More satellites, Motor), chosen at opening based
+#     on the receiver antenna;
+#   - BLUE: author (All authors, then each one);
+#   - OK / GREEN: installs the highlighted list, without asking (current list first goes into a backup copy);
+#   - YELLOW: restores the list from before the last installation;
+#   - RED / EXIT: back. Under
+# the list: chosen satellites and author, then the highlighted list (author, satellites, date). Status (reading, installing,
+# result) on the bottom row. The work is done by Components/HdsListeInternet.py, the same as on the /lists-internet
+# web page. Window: of the HdsListeImplicite screen from the HDSatelit theme (same names), otherwise skin_rezerva.
 
 from Screens.Screen import Screen
 
@@ -85,7 +85,7 @@ class HdsListeInternet(Screen):
 		self.onLayoutFinish.append(self._porneste)
 		self.onClose.append(self._inchis)
 
-	# ------------------------------------------------------------ citirea si desenul
+	# ------------------------------------------------------------ reading and drawing
 
 	def _porneste(self):
 		M = _M()
@@ -101,7 +101,7 @@ class HdsListeInternet(Screen):
 			self._citit()
 
 	def _inchis(self):
-		# lucrarile raman in viata in modul (HdsListeInternet._VII) pana la capat; ecranul nu mai vrea raspunsul
+		# tasks remain alive in the module (HdsListeInternet._VII) until the end; the screen no longer wants the answer
 		self._deschis = False
 		self._lucrari = []
 		M = _M()
@@ -167,7 +167,7 @@ class HdsListeInternet(Screen):
 	def _stare(self, text):
 		self["stare"].setText(text or "")
 
-	# ------------------------------------------------------------ tastele
+	# ------------------------------------------------------------ keys
 
 	def sus(self):
 		self["lista"].selectPrevious()
@@ -263,5 +263,5 @@ class HdsListeInternet(Screen):
 			return
 		mesaje = (rezultat or {}).get("mesaje") or []
 		self._deseneaza()
-		# primul mesaj spune ce s-a intamplat (al doilea, buchetele pastrate, cand sunt); restul sta in jurnal
+		# first message says what happened (the second, kept bouquets, when they are); the rest stays in the log
 		self._stare(" ".join(mesaje[:2 if any((rezultat or {}).get(k) for k in ("pastrate", "ct_pastrate", "baza_stricata")) else 1]))

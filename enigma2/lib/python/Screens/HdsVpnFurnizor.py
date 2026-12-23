@@ -2,20 +2,20 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsVpnFurnizor.py: ecranul "Furnizorul VPN, fără fișiere", deschis din ecranul VPN (Screens/HdsVpn.py). Omul alege
-# furnizorul (STANGA/DREAPTA sau OK pentru lista), scrie contul (tastatura de pe ecran; dupa salvare nu se mai arata)
-# si alege tara; receptorul pune serverele tarii si porneste VPN-ul. Contul salvat nu se mai cere. Pentru furnizorii
-# fara cale oficiala ecranul arata de unde iei fisierele (se importa apoi din ecranul VPN).
+# HdsVpnFurnizor.py: "VPN provider, no files" screen, opened from the VPN screen (Screens/HdsVpn.py). The user chooses the
+# provider (LEFT/RIGHT or OK for list), writes the account (on-screen keyboard; hidden after saving) and chooses the country;
+# the receiver sets the country's servers and starts the VPN. The saved account is not asked again. For providers without
+# an official path, the screen shows where to get the files (then imported from the VPN screen).
 #
-# Sus: titlul si starea VPN-ului; apoi randurile (furnizorul, contul, tara, "Servere pe tara" la NordVPN si IPVanish,
-# stergerea contului, "Inchide"); sub lista explicatia randului ales si rezultatul ultimei lucrari. VERDE pune VPN-ul
-# pentru tara aleasa. "Servere pe tara" (3, 10 sau Toate; tamiciav7, LinuxSat 164122): STANGA/DREAPTA schimba alegerea
-# (tinuta minte, F.seteazaServerePeTara), OK da lista celor trei si, cu tara aleasa, pune VPN-ul ca alegerea tarii.
+# Top: title and VPN status; then rows (provider, account, country, "Servers by country" for NordVPN and IPVanish, account
+# deletion, "Close"); below the list, explanation of the selected row and result of the last task. GREEN sets VPN for the
+# chosen country. "Servers by country" (3, 10 or All; tamiciav7, LinuxSat 164122): LEFT/RIGHT change the choice (remembered,
+# F.seteazaServerePeTara), OK gives the list of the three and, with country chosen, sets VPN like the country choice.
 #
-# Toata logica e in Components/HdsVpnFurnizori.py (aceeasi in pagina web /vpn-provider): ecranul citeste stare() la
-# fiecare CITIRE_MS si porneste lucrarile (lista tarilor, configurarea) pe firul lor; nicio cerere pe internet pe firul
-# enigma2. Skinul se face la deschidere dupa marimea ecranului si marimea literelor, cu culorile ecranului VPN; un bloc
-# <screen name="HdsVpnFurnizor"> din skin are intaietate.
+# All logic is in Components/HdsVpnFurnizori.py (same in /vpn-provider web page): the screen reads status() every
+# CITIRE_MS and starts tasks (country list, configuration) on their own thread; no internet request on the enigma2
+# thread. The skin is made at opening based on screen size and font size, with VPN screen colors; a <screen
+# name="HdsVpnFurnizor"> block in the skin takes precedence.
 
 from time import time
 
@@ -33,7 +33,7 @@ from Components import HdsVpnFurnizori as F
 CITIRE_MS = 1000
 MESAJ_S = 15
 
-# asezarea la 1920x1080 si litere 100 %: (nume, inaltime, font, spatiu dupa, creste)
+# layout at 1920x1080 and letters 100 %: (name, height, font, space after, grows)
 LATIME = 1400
 MARGINE = 40
 CONTINUT = 1320
@@ -64,7 +64,7 @@ def _procentLitere():
 
 
 def asezare(latime, inaltime, procent=None):
-	"""Pozitiile si marimile ecranului: {nume: (x, y, l, h, font)}, "fereastra", "randuri", "rand_lista"."""
+	"""Screen positions and sizes: {name: (x, y, w, h, font)}, "window", "rows", "rand_lista"."""
 	if procent is None:
 		procent = _procentLitere()
 	f = min(inaltime / 1080.0, (latime - 40) / float(LATIME))
@@ -127,7 +127,7 @@ def skinRezerva(latime, inaltime, procent=None):
 	</screen>""" % v
 
 
-# actiunile randurilor
+# row actions
 FURNIZOR = "furnizor"
 CONT = "cont"
 TARA = "tara"
@@ -137,7 +137,7 @@ INCHIDE = "inchide"
 
 
 def randuri(s, tara):
-	"""Randurile listei dupa stare si tara aleasa: (text, actiune, explicatie)."""
+	"""List rows by status and chosen country: (text, action, explanation)."""
 	r = [("%s: %s" % (_("Furnizorul"), s.get("titlu", "")), FURNIZOR,
 		s.get("ajutor", "") + " " + _("STÂNGA/DREAPTA: alt furnizor. OK: lista lor."))]
 	if s.get("fel") == "fisiere":
@@ -173,8 +173,8 @@ def randuri(s, tara):
 
 
 def textRandServere(s, in_tara=0):
-	"""Explicatia randului "Servere pe tara": ce face, cate are tara aleasa si, cand nu incap toate, cate mai incap."""
-	# prima propozitie e aceeasi in pagina web (vpn_furnizori_web.TEXTE_JS["servereNota"])
+	"""Explanation of "Servers by country" row: what it does, how many the chosen country has and, when they don't all fit, how many more fit."""
+	# first sentence is the same in web page (vpn_furnizori_web.TEXTE_JS["servereNota"])
 	text = _("Câte servere ale țării pune receptorul: 3, 10 sau toate. Cele puse înainte rămân.") + " " + _(
 		"STÂNGA/DREAPTA: schimbă. OK: lista.")
 	if in_tara:
@@ -232,7 +232,7 @@ class HdsVpnFurnizor(Screen):
 		self._citeste()
 		self._ceraTarile()
 
-	# ------------------------------------------------------------------ citirea
+	# ------------------------------------------------------------------ reading
 
 	def _citeste(self):
 		self._ceas.stop()
@@ -301,7 +301,7 @@ class HdsVpnFurnizor(Screen):
 	def _ocupat(self):
 		return bool(self._stare and self._stare["lucreaza"])
 
-	# ------------------------------------------------------------------ tastele
+	# ------------------------------------------------------------------ keys
 
 	def sus(self):
 		self["list"].up()
@@ -337,7 +337,7 @@ class HdsVpnFurnizor(Screen):
 		self._ceraTarile()
 
 	def _ceraTarile(self, din_nou=False):
-		"""Lista tarilor se citeste singura cand alegi un furnizor cu cont (fara asteptare la "Alege tara")."""
+		"""Country list is read automatically when you choose a provider with account (without waiting at "Choose country")."""
 		if self._furnizor not in F.ORDINE or F.indisponibil(self._furnizor):
 			return None
 		numar = F.pornesteTarile(self._furnizor, din_nou)
@@ -394,7 +394,7 @@ class HdsVpnFurnizor(Screen):
 			selection=coduri.index(ales) if ales in coduri else 0)
 
 	def _servereAlese(self, ales):
-		"""Alegerea din lista: tinuta minte; cu tara aleasa, VPN-ul se pune indata (ca la alegerea tarii)."""
+		"""Choice from list: remembered; with chosen country, VPN is put immediately (like country choice)."""
 		if not ales:
 			return
 		F.seteazaServerePeTara(self._furnizor, ales[1])
@@ -410,7 +410,7 @@ class HdsVpnFurnizor(Screen):
 		self.verde()
 
 	def verde(self):
-		"""Pune VPN-ul pentru tara aleasa: cere intai contul daca lipseste, apoi porneste configurarea."""
+		"""Put VPN for chosen country: asks for account first if missing, then starts configuration."""
 		s = self._stare
 		if s is None or self._furnizor not in F.ORDINE or s.get("indisponibil"):
 			return
@@ -432,13 +432,13 @@ class HdsVpnFurnizor(Screen):
 			self._mesaj(F.textLucrare(F.LUCRARE_CONFIGURARE))
 		self._citeste()
 
-	# ------------------------------------------------------------------ contul (tastatura de pe ecran)
+	# ------------------------------------------------------------------ account (on-screen keyboard)
 
 	def _scrieContul(self, apoi):
 		self._apoi = apoi
 		s = self._stare
 		if s["fel_cont"] == "numar":
-			# hdsSecret: cu asistenta pornita, prima tasta cere oprirea ei
+			# hdsSecret: with assistance on, the first key requests turning it off
 			self.session.openWithCallback(self._numarScris, VirtualKeyBoard, title=s["eticheta_cont"], text=(s.get("date_acces") or {}).get("numar", ""),
 				hdsSecret=True)
 		else:

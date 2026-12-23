@@ -2,20 +2,20 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsTastaturaUsb.py: tastatura pusa direct in receptor (USB, receptorul unei tastaturi fara fir, Bluetooth).
-# lib/driver/rcinput.cpp o recunoaste dupa nume ("keyboard") sau dupa taste (A, Z si Spatiu) si nu o ia exclusiv, deci
-# literele si cifrele ajung ca text prin consola (/dev/tty0, cu harta de taste a consolei) acolo unde se scrie: ecranele
-# de setari (ConfigList), cautarile, caseta de text si tastatura de pe ecran (kmAscii). Tastele care nu sunt pe
-# telecomanda primesc sensul lor de pe telecomanda in eRCMapper (lib/driver/rcmapper.cpp, keyboardDefault), iar
-# tastele care sunt si pe telecomanda (sagetile, cifrele, volumul, Mute ...) merg ca de pe telecomanda. Asezarea de mai
-# jos (ASEZARE) e aceeasi cu tabelul din C++ (teste/test_mouse_usb.py le compara).
+# HdsTastaturaUsb.py: keyboard plugged directly into the receiver (USB, wireless keyboard receiver, Bluetooth).
+# lib/driver/rcinput.cpp recognizes it by name ("keyboard") or by keys (A, Z and Space) and does not take it exclusively,
+# so letters and numbers arrive as text through the console (/dev/tty0, with console keymap) where it is written:
+# settings screens (ConfigList), searches, text box and on-screen keyboard (kmAscii). Keys not on the remote
+# control get their meaning from the remote control in eRCMapper (lib/driver/rcmapper.cpp, keyboardDefault),
+# and keys that are also on the remote (arrows, numbers, volume, Mute...) work as from the remote. The layout below
+# (LAYOUT) is the same as the C++ table (tests/test_mouse_usb.py compares them).
 #
-# Tastatura de pe ecran (Screens/VirtualKeyBoard.py) nu-si mai arata tastele cand e deschisa de la tastatura sau cand
-# se scrie in ea cu tastatura: ramane numai campul de text (Enter = gata, Esc = renunta, Backspace = sterge). O sageata
-# de pe telecomanda aduce tastele inapoi. Enter pe un camp de text din setari nu mai deschide tastatura de pe ecran:
-# textul se scrie direct in camp (Components/ConfigList.py).
+# The on-screen keyboard (Screens/VirtualKeyBoard.py) no longer shows its keys when opened from the keyboard or when typing
+# into it with the keyboard: only the text field remains (Enter = done, Esc = cancel, Backspace = delete). A remote control
+# arrow brings the keys back. Enter on a text field in settings no longer opens the on-screen keyboard: text is
+# written directly into the field (Components/ConfigList.py).
 
-# codurile Linux (linux/input.h)
+# Linux codes (linux/input.h)
 KEY_ESC, KEY_BACKSPACE, KEY_ENTER, KEY_SPACE, KEY_KPENTER, KEY_COMPOSE = 1, 14, 28, 57, 96, 127
 KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7 = 59, 60, 61, 62, 63, 64, 65
 KEY_KPMINUS, KEY_KPPLUS = 74, 78
@@ -24,19 +24,19 @@ KEY_OK, KEY_EXIT, KEY_MENU, KEY_INFO, KEY_EPG = 352, 174, 139, 358, 365
 KEY_RED, KEY_GREEN, KEY_YELLOW, KEY_BLUE = 398, 399, 400, 401
 KEY_VOLUMEUP, KEY_VOLUMEDOWN = 115, 114
 
-# (tasta de pe tastatura, tasta telecomenzii; cand se scrie text, tasta telecomenzii sau None = ramane a tastaturii)
+# (keyboard key, remote key; when typing text, remote key or None = keyboard key remains)
 ASEZARE = (
 	(KEY_ENTER, KEY_OK, KEY_OK),
 	(KEY_KPENTER, KEY_OK, KEY_OK),
 	(KEY_ESC, KEY_EXIT, KEY_EXIT),
-	(KEY_BACKSPACE, KEY_EXIT, None),        # cand se scrie text, Backspace sterge
-	(KEY_SPACE, KEY_OK, None),              # cand se scrie text, Spatiu e un spatiu
+	(KEY_BACKSPACE, KEY_EXIT, None),        # when typing text, Backspace deletes
+	(KEY_SPACE, KEY_OK, None),              # when typing text, Space is a space
 	(KEY_F1, KEY_RED, KEY_RED),
 	(KEY_F2, KEY_GREEN, KEY_GREEN),
 	(KEY_F3, KEY_YELLOW, KEY_YELLOW),
 	(KEY_F4, KEY_BLUE, KEY_BLUE),
 	(KEY_F5, KEY_MENU, KEY_MENU),
-	(KEY_COMPOSE, KEY_MENU, KEY_MENU),      # tasta de meniu de langa Ctrl-ul din dreapta
+	(KEY_COMPOSE, KEY_MENU, KEY_MENU),      # menu key next to the right Ctrl
 	(KEY_F6, KEY_INFO, KEY_INFO),
 	(KEY_F7, KEY_EPG, KEY_EPG),
 	(KEY_KPPLUS, KEY_VOLUMEUP, None),
@@ -45,7 +45,7 @@ ASEZARE = (
 
 
 def sens(cod, scrieText=False):
-	"""Tasta telecomenzii pentru o tasta de tastatura care nu e pe telecomanda (sau None), ca keyboardDefault din C++."""
+	"""Remote key for a keyboard key not on the remote (or None), like keyboardDefault in C++."""
 	for tasta, telecomanda, laText in ASEZARE:
 		if tasta == cod:
 			return laText if scrieText else telecomanda
@@ -53,8 +53,8 @@ def sens(cod, scrieText=False):
 
 
 def dinTastatura():
-	"""Ultima tasta apasata (sau ultimul caracter) a venit de la o tastatura (eRCMapper.lastKeyFromKeyboard). False
-	pentru telecomanda, panou, pagina web, mouse si cu un binar enigma2 mai vechi."""
+	"""Last key pressed (or last character) came from a keyboard (eRCMapper.lastKeyFromKeyboard). False
+	for remote, panel, web page, mouse and with an older enigma2 binary."""
 	try:
 		from enigma import eRCMapper
 		m = eRCMapper.getInstance()

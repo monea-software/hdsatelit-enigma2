@@ -2,20 +2,20 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsReteaProtocoale.py: protocoalele locurilor din retea (Components/HdsStocareRetea.py), numai partea de client:
-#   - SSDP (cautarea serverelor media din casa), descrierea aparatului UPnP, ContentDirectory Browse si DIDL-Lite
-#     (dosarele, filmele si subtitrarile date de server);
-#   - WebDAV: PROPFIND cu Depth 1, autentificarea Basic si Digest (RFC 7616, MD5 si SHA-256, qop=auth);
-#   - FTP: randurile MLSD si LIST (felul Unix si felul Windows);
-#   - NFS: lista exporturilor unui server (RPC: portmapper GETPORT, apoi MOUNT EXPORT, pe TCP);
-#   - NetBIOS: din raspunsul NBSTAT, numele aparatului si daca are serviciul de fisiere (sufixul 0x20);
-#   - mDNS: intrebarea PTR pentru serviciile de fisiere (_smb, _nfs, _webdav, _ftp) si raspunsul (PTR, SRV, A).
+# HdsReteaProtocoale.py: network location protocols (Components/HdsStocareRetea.py), client side only:
+#   - SSDP (searching for home media servers), UPnP device description, ContentDirectory Browse and DIDL-Lite (folders,
+#     movies, and subtitles provided by the server);
+#   - WebDAV: PROPFIND with Depth 1, Basic and Digest authentication (RFC 7616, MD5 and SHA-256, qop=auth);
+#   - FTP: MLSD and LIST rows (Unix style and Windows style);
+#   - NFS: list of a server's exports (RPC: portmapper GETPORT, then MOUNT EXPORT, over TCP);
+#   - NetBIOS: from the NBSTAT response, the device name and whether it has the file service (0x20 suffix);
+#   - mDNS: PTR query for file services (_smb, _nfs, _webdav, _ftp) and the response (PTR, SRV, A).
 #
-# Toate functiile primesc si dau octeti sau texte: soclurile, termenele si firele sunt in HdsStocareRetea. Un XML venit
-# din retea se citeste numai pana la MAX_XML octeti si fara entitati externe (expat din Python nu le incarca). Nimic de
-# aici nu tine o parola: antetele de autentificare se fac la cerere si nu se scriu nicaieri.
+# All functions receive and give bytes or texts: sockets, timeouts and threads are in HdsStocareRetea. An XML received from
+# the network is read only up to MAX_XML bytes and without external entities (Python's expat does not load them). No
+# password is stored here. Authentication headers are built on demand and never written to disk.
 #
-# Fisierul nu importa nimic din enigma2: probele de pe PC il folosesc direct.
+# The file imports nothing from enigma2: PC tests use it directly.
 
 import base64
 import hashlib
@@ -36,12 +36,12 @@ MAX_INTRARI = 5000
 # ------------------------------------------------------------------ XML
 
 def _xml(octeti):
-	"""Radacina unui document XML venit din retea, sau None (gol, prea mare, stricat, cu DOCTYPE)."""
+	"""The root of an XML document received from the network, or None (empty, too large, corrupted, with DOCTYPE)."""
 	if not octeti or len(octeti) > MAX_XML:
 		return None
 	if isinstance(octeti, str):
 		octeti = octeti.encode("utf-8", "replace")
-	# un DOCTYPE nu are ce cauta in raspunsurile UPnP sau WebDAV: refuzat, ca orice entitate sa nu se poata umfla
+	# a DOCTYPE has no place in UPnP or WebDAV responses: rejected, so that no entity can bloat
 	if b"<!DOCTYPE" in octeti[:2048].upper() or b"<!ENTITY" in octeti.upper():
 		return None
 	try:
@@ -52,7 +52,7 @@ def _xml(octeti):
 
 
 def _local(tag):
-	"""Numele fara spatiul de nume: '{urn:...}title' -> 'title'."""
+	"""Name without namespace: '{urn:...}title' -> 'title'."""
 	return tag.rsplit("}", 1)[-1] if isinstance(tag, str) else ""
 
 
@@ -75,7 +75,7 @@ def _text(nod, nume, implicit=u""):
 
 
 def _cauta(nod, nume):
-	"""Primul descendent cu numele dat (oricare spatiu de nume), sau None."""
+	"""First descendant with the given name (any namespace), or None."""
 	if nod is None:
 		return None
 	for c in nod.iter():
@@ -91,7 +91,7 @@ def _int(text, implicit=None):
 		return implicit
 
 
-# ------------------------------------------------------------------ SSDP si UPnP
+# ------------------------------------------------------------------ SSDP and UPnP
 
 SSDP = ("239.255.255.250", 1900)
 ST_SERVER_MEDIA = "urn:schemas-upnp-org:device:MediaServer:1"
@@ -105,7 +105,7 @@ def intrebareSsdp(st=ST_SERVER_MEDIA, asteptare=2):
 
 
 def raspunsSsdp(date):
-	"""Antetele unui raspuns SSDP (chei cu litere mici), sau {} daca nu e unul."""
+	"""SSDP response headers (lowercase keys), or {} if it is not one."""
 	try:
 		text = date.decode("utf-8", "replace") if isinstance(date, bytes) else date
 	except Exception:
@@ -122,8 +122,8 @@ def raspunsSsdp(date):
 
 
 def adresaHttpBuna(adresa, ip=None):
-	"""True pentru o adresa http:// cu gazda (si, cand e dat ip, numai spre acel aparat: un raspuns SSDP nu poate
-	trimite receptorul la alta gazda decat cea care a raspuns)."""
+	"""True for an http:// address with host (and, when ip is given, only to that device: an SSDP response cannot send
+	the receiver to a host other than the one that responded)."""
 	try:
 		p = urlsplit(adresa or "")
 	except ValueError:
@@ -134,8 +134,8 @@ def adresaHttpBuna(adresa, ip=None):
 
 
 def descriereAparat(octeti, adresa):
-	"""Descrierea unui aparat UPnP -> {nume, producator, model, control (adresa ContentDirectory), udn} sau None
-	daca nu are ContentDirectory. `adresa` e LOCATION (pentru adresele relative)."""
+	"""Description of a UPnP device -> {name, manufacturer, model, control (ContentDirectory address), udn} or None
+	if it lacks ContentDirectory. `adresa` is LOCATION (for relative addresses)."""
 	r = _xml(octeti)
 	if r is None:
 		return None
@@ -167,7 +167,7 @@ def _xmlText(text):
 
 
 def cerereBrowse(obiect, start=0, cate=200):
-	"""Corpul SOAP pentru ContentDirectory:1 Browse(BrowseDirectChildren) si antetul SOAPACTION."""
+	"""SOAP body for ContentDirectory:1 Browse(BrowseDirectChildren) and SOAPACTION header."""
 	corp = (u'<?xml version="1.0" encoding="utf-8"?>\r\n'
 		u'<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" '
 		u's:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body>'
@@ -179,7 +179,7 @@ def cerereBrowse(obiect, start=0, cate=200):
 
 
 def raspunsBrowse(octeti):
-	"""Raspunsul Browse -> (DIDL-Lite ca text, NumberReturned, TotalMatches) sau None (eroare SOAP sau stricat)."""
+	"""Browse response -> (DIDL-Lite as text, NumberReturned, TotalMatches) or None (SOAP error or corrupted)."""
 	r = _xml(octeti)
 	if r is None:
 		return None
@@ -193,7 +193,7 @@ EXT_SUBTITRARI = (".srt", ".ass", ".ssa", ".sub", ".smi", ".vtt", ".txt", ".idx"
 
 
 def _durata(text):
-	"""'1:23:45.000' -> secunde (int) sau None."""
+	"""'1:23:45.000' -> seconds (int) or None."""
 	m = re.match(r"^\s*(\d+):(\d{1,2}):(\d{1,2})", text or "")
 	if not m:
 		return None
@@ -201,9 +201,9 @@ def _durata(text):
 
 
 def didl(text, baza=u""):
-	"""DIDL-Lite -> [{fel: 'dosar'|'fisier', id, titlu, adresa, marime, durata, mime, clasa, subtitrari: [adrese]}].
-	Subtitrarile date de server: pistele <res> cu tip text (text/srt, application/x-subrip...), sec:CaptionInfo /
-	CaptionInfoEx si elementele *subtitleFileUri; numai adrese http(s)."""
+	"""DIDL-Lite -> [{type: 'folder'|'file', id, title, address, size, duration, mime, class, subtitles: [addresses]}].
+	Subtitles provided by the server: <res> tracks with text type (text/srt, application/x-subrip...), sec:CaptionInfo
+	/ CaptionInfoEx and *subtitleFileUri elements; http(s) addresses only."""
 	r = _xml(text)
 	if r is None:
 		return []
@@ -260,8 +260,8 @@ def _dataHttp(text):
 
 
 def raspunsPropfind(octeti, cale):
-	"""Multistatus -> [{nume, cale (decodata, fara schema si gazda), dosar, marime, data, mime}], fara dosarul
-	cerut insusi (`cale`)."""
+	"""Multistatus -> [{name, path (decoded, without scheme and host), folder, size, date, mime}], without the requested
+	folder itself (`cale`)."""
 	r = _xml(octeti)
 	if r is None:
 		return None
@@ -300,7 +300,7 @@ def antetBasic(utilizator, parola):
 
 
 def provocareDigest(antet):
-	"""WWW-Authenticate: Digest ... -> dict (realm, nonce, qop, algorithm, opaque) sau None."""
+	"""WWW-Authenticate: Digest ... -> dict (realm, nonce, qop, algorithm, opaque) or None."""
 	if not antet or not antet.strip().lower().startswith("digest"):
 		return None
 	rez = {}
@@ -310,8 +310,8 @@ def provocareDigest(antet):
 
 
 def antetDigest(provocare, metoda, uri, utilizator, parola, nc=1, cnonce=None):
-	"""Antetul Authorization pentru Digest (RFC 7616: MD5, MD5-sess, SHA-256, qop=auth sau fara qop); None pentru un
-	algoritm necunoscut sau qop fara auth."""
+	"""Authorization header for Digest (RFC 7616: MD5, MD5-sess, SHA-256, qop=auth or without qop); None for an
+	unknown algorithm or qop without auth."""
 	alg = (provocare.get("algorithm") or "MD5").upper()
 	sess = alg.endswith("-SESS")
 	baza = alg[:-5] if sess else alg
@@ -346,7 +346,7 @@ def antetDigest(provocare, metoda, uri, utilizator, parola, nc=1, cnonce=None):
 
 
 def caleWebdav(dosar, nume=None):
-	"""Calea codata pentru o cerere: '/Filme 2024/' + 'a b.mkv' -> '/Filme%202024/a%20b.mkv'."""
+	"""Encoded path for a request: '/Filme 2024/' + 'a b.mkv' -> '/Filme%202024/a%20b.mkv'."""
 	cale = u"/" + u"/".join(p for p in (dosar or u"").split(u"/") if p)
 	if nume:
 		cale = cale.rstrip(u"/") + u"/" + nume
@@ -365,8 +365,8 @@ _WINDOWS = re.compile(r"^(\d{2})-(\d{2})-(\d{2,4})\s+(\d{1,2}):(\d{2})([AP]M)?\s
 
 
 def randLista(rand, an=None):
-	"""Un rand LIST (Unix sau Windows/IIS) -> {nume, dosar, marime, data} sau None (legaturile Unix: numele de dinainte
-	de ' -> ', ca fisier)."""
+	"""A LIST row (Unix or Windows/IIS) -> {name, folder, size, date} or None (Unix links: the name before
+	' -> ', as file)."""
 	rand = (rand or u"").rstrip("\r\n")
 	m = _UNIX.match(rand)
 	if m:
@@ -407,7 +407,7 @@ def randLista(rand, an=None):
 
 
 def randMlsd(nume, fapte):
-	"""Un rand MLSD (nume, {fapt: valoare}) -> {nume, dosar, marime, data} sau None (cdir, pdir)."""
+	"""An MLSD row (name, {fact: value}) -> {name, folder, size, date} or None (cdir, pdir)."""
 	tip = (fapte.get("type") or "").lower()
 	if tip in ("cdir", "pdir") or nume in (".", ".."):
 		return None
@@ -425,7 +425,7 @@ def randMlsd(nume, fapte):
 
 
 def decodeazaNume(octeti):
-	"""Un nume primit de la un server FTP: UTF-8, altfel Windows-1250 (serverele vechi din casa)."""
+	"""A name received from an FTP server: UTF-8, otherwise Windows-1250 (old home servers)."""
 	if isinstance(octeti, str):
 		return octeti
 	try:
@@ -434,7 +434,7 @@ def decodeazaNume(octeti):
 		return octeti.decode("cp1250", "replace")
 
 
-# ------------------------------------------------------------------ NFS (RPC pe TCP)
+# ------------------------------------------------------------------ NFS (RPC over TCP)
 
 PROG_PORTMAP = 100000
 PROG_MOUNT = 100005
@@ -448,7 +448,7 @@ def _xdrSir(octeti):
 
 
 def cerereRpc(xid, program, versiune, procedura, argumente=b""):
-	"""Un apel RPC (RFC 5531) cu AUTH_NULL, cu marcajul de fragment pentru TCP."""
+	"""An RPC call (RFC 5531) with AUTH_NULL, with fragment marker for TCP."""
 	corp = struct.pack(">IIIIIIIIII", xid, 0, 2, program, versiune, procedura, 0, 0, 0, 0) + argumente
 	return struct.pack(">I", 0x80000000 | len(corp)) + corp
 
@@ -462,7 +462,7 @@ def cerereExport(xid, versiune=3):
 
 
 def corpRaspunsRpc(octeti, xid):
-	"""Datele unui raspuns RPC acceptat (dupa antet) sau None. `octeti`: fragmentele TCP lipite (fara marcaje)."""
+	"""Data of an accepted RPC response (after header) or None. `octeti`: TCP fragments glued (without markers)."""
 	try:
 		rxid, tip, stare = struct.unpack(">III", octeti[:12])
 		if rxid != xid or tip != 1 or stare != 0:
@@ -478,7 +478,7 @@ def corpRaspunsRpc(octeti, xid):
 
 
 def fragmenteRpc(citeste):
-	"""Citeste un raspuns RPC de pe TCP (citeste(n) -> octeti, cel mult n): fragmentele lipite, sau None."""
+	"""Read an RPC response from TCP (read(n) -> bytes, at most n): glued fragments, or None."""
 	rez = b""
 	while True:
 		antet = _citesteTot(citeste, 4)
@@ -514,7 +514,7 @@ def raspunsGetport(corp):
 
 
 def raspunsExport(corp):
-	"""exportlist (RFC 1813, MOUNTPROC3_EXPORT) -> [(dosar, [grupuri])]."""
+	"""exportlist (RFC 1813, MOUNTPROC3_EXPORT) -> [(folder, [groups])]."""
 	rez = []
 	i = 0
 	try:
@@ -536,10 +536,10 @@ def raspunsExport(corp):
 	return rez
 
 
-# ------------------------------------------------------------------ NetBIOS (raspunsul NBSTAT)
+# ------------------------------------------------------------------ NetBIOS (NBSTAT response)
 
 def numeNetbios(date):
-	"""Raspunsul NBSTAT -> (numele aparatului, are serviciul de fisiere) sau ("", False). Intrebarea o face
+	"""NBSTAT response -> (device name, has file service) or ("", False). The query is performed by
 	HdsAparateRetea.intrebare_netbios."""
 	nume = u""
 	fisiere = False
@@ -592,8 +592,8 @@ def _numeDns(nume):
 
 
 def intrebareMdns(ident=0):
-	"""O intrebare PTR pentru toate serviciile de fisiere, cu bitul 'raspunde direct' (QU), ca raspunsul sa vina la
-	soclul care a intrebat."""
+	"""A PTR query for all file services, with the 'direct response' (QU) bit, so the response comes to the
+	socket that queried."""
 	tipuri = sorted(SERVICII_MDNS)
 	pachet = struct.pack(">HHHHHH", ident, 0, len(tipuri), 0, 0, 0)
 	for t in tipuri:
@@ -602,7 +602,7 @@ def intrebareMdns(ident=0):
 
 
 def _numeDin(date, i, adancime=0):
-	"""(numele, pozitia de dupa el) dintr-un pachet DNS, cu pointeri; ("", -1) daca e stricat."""
+	"""(name, position after it) from a DNS packet, with pointers; ("", -1) if corrupted."""
 	parti = []
 	sfarsit = -1
 	while adancime < 20:
@@ -628,7 +628,7 @@ def _numeDin(date, i, adancime=0):
 
 
 def raspunsMdns(date):
-	"""Raspunsul mDNS -> {"ptr": [(tip, instanta)], "srv": {instanta: (gazda, port)}, "a": {gazda: ip}}."""
+	"""mDNS response -> {"ptr": [(type, instance)], "srv": {instance: (host, port)}, "a": {host: ip}}."""
 	rez = {"ptr": [], "srv": {}, "a": {}}
 	try:
 		_id, steaguri, qd, an, ns, ar = struct.unpack(">HHHHHH", date[:12])
@@ -663,7 +663,7 @@ def raspunsMdns(date):
 
 
 def serviciiMdns(raspunsuri, ip_sursa=None):
-	"""Din raspunsurile mDNS: [{fel, nume, gazda (ip), port}] pentru serviciile de fisiere cunoscute."""
+	"""From mDNS responses: [{type, name, host (ip), port}] for known file services."""
 	rez = []
 	for r in raspunsuri:
 		for tip, instanta in r["ptr"]:

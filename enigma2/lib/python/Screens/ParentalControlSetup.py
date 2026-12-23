@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .Screen import Screen
 from Components.ConfigList import ConfigListScreen
 from Components.ActionMap import NumberActionMap
@@ -13,8 +13,8 @@ from Screens.ChannelSelection import service_types_tv
 from Tools.BoundFunction import boundFunction
 from enigma import eServiceCenter, eTimer, eServiceReference
 from operator import itemgetter
-# HDSatelit: regulile ecranului (ce randuri se vad, cand cere PIN-ul, cand lipseste un PIN) stau in
-# Components/HdsControlParental.py, aceleasi pentru acest ecran si pentru pagina web /parental-control
+# HDSatelit: screen rules (what rows are visible, when it asks for PIN, when a PIN is missing) are
+# in Components/HdsControlParental.py, the same for this screen and for the web page /parental-control
 # (Plugins/Extensions/HdsWebControl/parental_web.py).
 from Components import HdsControlParental
 
@@ -54,7 +54,7 @@ class ParentalControlSetup(Screen, ConfigListScreen, ProtectedScreen):
 		ConfigListScreen.__init__(self, self.list, session = self.session, on_change = self.changedEntry)
 		self.createSetup()
 		
-		# HDSatelit: ROSU ("Anulare") si EXIT (cancel) anuleaza, VERDE (save) salveaza; inainte toate trei salvau
+		# HDSatelit: RED ("Cancel") and EXIT (cancel) cancel, GREEN (save) saves; before all three saved
 		self["actions"] = NumberActionMap(["SetupActions"],
 		{
 		  "cancel": self.keyCancel,
@@ -80,7 +80,7 @@ class ParentalControlSetup(Screen, ConfigListScreen, ProtectedScreen):
 		print("config.ParentalControl.configured.value", c.configured.value)
 
 		self.list = []
-		# randurile care se vad, in ordinea lor (HdsControlParental.randuri); "Configuration mode" ramane ascuns
+		# rows that are visible, in their order (HdsControlParental.rows); "Configuration mode" remains hidden
 		for cheie in HdsControlParental.randuri(c):
 			if cheie == "configured":
 				self.list.append(getConfigListEntry(_("Enable parental control"), c.configured))
@@ -169,13 +169,13 @@ class ParentalControlSetup(Screen, ConfigListScreen, ProtectedScreen):
 	def cancelCB(self,value):
 		self.keySave()
 
-	# randurile ecranului care tin o setare (si cele ascunse intre timp de "Enable parental control")
+	# screen rows that hold a setting (and those hidden in the meantime by "Enable parental control")
 	RANDURI_SETARI = ("configured", "setuppinactive", "servicepinactive", "type", "storeservicepin",
 		"storeservicepincancel", "mode")
 
 	def keyCancel(self):
-		"""ROSU si EXIT: setarile ecranului se intorc la cele salvate. PIN-urile se schimba (si se salveaza) in ecranul
-		lor, cu OK acolo."""
+		"""RED and EXIT: screen settings return to the saved ones. PINs are changed (and saved) in their screen,
+		with OK there."""
 		for nume in self.RANDURI_SETARI:
 			element = getattr(config.ParentalControl, nume, None)
 			if element is not None and hasattr(element, "cancel"):
@@ -332,7 +332,7 @@ class ParentalControlBouquetEditor(Screen):
 		list = serviceHandler.list(bouquetroot)
 		if list is not None:
 			self.bouquetlist = list.getContent("CN", True)
-		# 0.7.5: si grupele canalelor de internet (HdsControlParental.grupeIptv), ca in pagina web /parental-control
+		# 0.7.5: and internet channel groups (HdsControlParental.grupeIptv), as in the web page /parental-control
 		vazute = set(x[0] for x in self.bouquetlist or ())
 		self.bouquetlist = [tuple(x) for x in (self.bouquetlist or ())]
 		self.bouquetlist += [g for g in HdsControlParental.grupeIptv() if g[0] not in vazute]
@@ -352,7 +352,7 @@ class ParentalControlChangePin(Screen, ConfigListScreen, ProtectedScreen):
 
 		self.pin = pin
 		self.list = []
-		# PIN-ul nou se vede cat il scrii (fara stelute)
+		# the new PIN is visible while you type it (no asterisks)
 		self.pin1 = ConfigPIN(default = 1111)
 		self.pin2 = ConfigPIN(default = 1112)
 		self.pin1.addEndNotifier(boundFunction(self.valueChanged, 1))

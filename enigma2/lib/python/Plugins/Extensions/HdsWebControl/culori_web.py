@@ -2,29 +2,29 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# culori_web.py: "Culori pe roluri" ale skinului HDSatelit in interfata web (HdsWebControl).
+# culori_web.py: "Colors by role" of the HDSatelit skin in the web interface (HdsWebControl).
 #
-# Pe televizor: Setari skin > Culori pe roluri > un rol (pluginul skinului, Plugins/Extensions/HdsSkinSetari: ecrane.py,
-# ecrane_culoare.py). Aici: aceleasi roluri, aceeasi paleta si aceleasi fisiere (/etc/enigma2/hdsatelit-culori.conf si
-# blocul <colors> din skin.xml), din aceeasi logica (paleta.py, grila.py ale pluginului); culoarea se alege cu
-# selectorul browserului si transparenta pe aceleasi trepte ca pe televizor; o previzualizare in pagina se schimba pe
-# loc. Culorile noi se vad pe televizor dupa repornirea interfetei (butonul din pagina, ca la Salveaza pe televizor).
+# On the TV: Skin settings > Colors by role > a role (skin plugin, Plugins/Extensions/HdsSkinSetari: ecrane.py,
+# ecrane_culoare.py). Here: same roles, same palette, and same files (/etc/enigma2/hdsatelit-culori.conf and the
+# <colors> block from skin.xml), from the same logic (paleta.py, grila.py of the plugin); the color is chosen
+# with the browser selector and transparency on the same steps as on the TV; a preview on the page changes on the
+# fly. New colors are seen on the TV after restarting the interface (button on the page, like Save on the TV).
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/colours-skin                                         rolurile, culorile, paleta
-#   POST /api/colours-skin-set?rol=<rol>&culoare=%23RRGGBB[&alfa=0..90]   culoarea unui rol, salvata
-#   POST /api/colours-skin-set?rol=fundal&culoare=%23RRGGBB    "Fundalul tuturor ecranelor": acelasi RGB in
-#        hdsPanel, hdsPanelSolid si hdsPanelDialog, fiecare cu transparenta lui (ca randul de pe televizor)
-#   POST /api/colours-skin-palette?rol=<rol>|fundal|toate           inapoi la culoarea din paleta
-#   POST /api/colours-skin-restart                              reporneste interfata (TryQuitMainloop 3)
-#   GET  /colours-skin                                             pagina
+# Routes (common gate of HdsJsonResource; anything that changes requires cookie, POST, same
+#   origin and CSRF header): GET /api/colours-skin roles, colors, palette POST
+#   /api/colours-skin-set?role=<role>&color=%23RRGGBB[&alpha=0..90] color of a role,
+#   saved POST /api/colours-skin-set?role=background&color=%23RRGGBB "Background of all
+#        screens": same RGB in hdsPanel, hdsPanelSolid and hdsPanelDialog, each with its
+#   transparency (like the row on the TV) POST /api/colours-skin-palette?role=<role>|background|all
+#   back to palette color POST /api/colours-skin-restart restarts interface
+#   (TryQuitMainloop 3) GET /colours-skin page
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2 (un fisier mic de setari si primii 64 KB din skin.xml).
-# Fara pluginul skinului (alt skin, pachetul lipsa), pagina spune asta si nu scrie nimic.
+# THREAD: render_GET / render_POST run on the enigma2 thread (a small settings file and the first 64 KB of skin.xml).
+# Without the skin plugin (different skin, missing package), the page says so and writes nothing.
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (probele de pe PC)."""
+	"""Translation enigma2 (_ function from builtins), or the text itself if it doesn't exist (PC probes)."""
 	if not text:
 		return text or ""
 	try:
@@ -54,14 +54,14 @@ def _aspectComplet():
 		return None
 
 
-# "Fundalul tuturor ecranelor": aceleasi trei roluri ca paleta.FUNDAL din pluginul skinului (scrise si aici, ca pagina sa
-# mearga si cu un plugin mai vechi, care nu are randul)
+# "Background of all screens": same three roles as palette.FUNDAL from the skin plugin (written here too, so the page works
+# even with an older plugin that doesn't have the row).
 FUNDAL = ("hdsPanel", "hdsPanelSolid", "hdsPanelDialog")
 ROL_FUNDAL = "fundal"
 
 
 def _fundal(P, G, c, pal):
-	"""Starea randului de fundal: RGB comun sau amestecat (cele trei roluri difera ca RGB; alfa nu se compara)."""
+	"""Status of the background row: common or mixed RGB (the three roles differ as RGB; alpha is not compared)."""
 	culori = sorted(set([pal[r] & 0x00FFFFFF for r in FUNDAL]))
 	comun = culori[0] if len(culori) == 1 else None
 	return {"rol": ROL_FUNDAL, "nume": _t("Fundalul tuturor ecranelor"), "roluri": list(FUNDAL),
@@ -100,7 +100,7 @@ def stare(P=None, G=None, T=None, conf=None, skin_xml=None):
 
 
 def proprie(argumente, P=None, G=None, T=None, conf=None, skin_xml=None):
-	"""Aceeasi colectie de sapte culori ca editorul de pe receptor."""
+	"""Same collection of seven colors as the editor on the receiver."""
 	try:
 		P, G, T = _module(P, G, T)
 		if not hasattr(P, "salveaza_proprie"):
@@ -147,7 +147,7 @@ def seteaza(argumente, P=None, G=None, T=None, conf=None, skin_xml=None):
 		rez.update({"result": False, "message": _t("Culoarea se dă ca #RRGGBB.")})
 		return rez
 	if rol == ROL_FUNDAL:
-		# aceeasi alegere ca pe televizor: RGB-ul in toate trei, transparenta fiecarui rol pastrata; o singura scriere
+		# Same choice as on the TV: RGB in all three, transparency of each role preserved; a single write.
 		c = P.citeste_conf(conf)
 		palete = P.citeste_palete()
 		pal = P.paleta_din_conf(c, palete)
@@ -243,7 +243,7 @@ def _sesiune():
 
 
 def rute(baza, resource):
-	"""({nume: resursa de sub /api}, {nume: resursa paginii}). `baza` e HdsJsonResource din plugin.py."""
+	"""({name: resource under /api}, {name: page resource}). `baza` is HdsJsonResource from plugin.py."""
 
 	class StareResource(baza):
 		def render_GET(self, request):
@@ -263,7 +263,7 @@ def rute(baza, resource):
 					return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 			def render_GET(self, request):
-				return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+				return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 		return ScrieResource()
 
 	class PaginaResource(resource.Resource):
@@ -279,7 +279,7 @@ def rute(baza, resource):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /watchdog: numai din casa, cu browserul asociat sau ?token=."""
+	"""Same gateway as /watchdog: only from home, with the associated browser or ?token=."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -613,16 +613,16 @@ citeste();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
-# Erorile backendului comun sunt traduse la afisare prin _t(str(e)) in web
-# si _p(str(e)) in editorul TV. Marcajele pastreaza aceleasi mesaje in catalog.
+# Backend errors are translated upon display via _t(str(e)) in web and
+# _p(str(e)) in the TV editor. Markers keep the same messages in the catalog.
 _ERORI_PALETA = (
 	N_("Numele paletei lipsește."),
 	N_("Numele paletei trebuie să aibă între 1 și 48 de caractere."),
@@ -673,10 +673,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

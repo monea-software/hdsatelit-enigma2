@@ -1,29 +1,29 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Detector de fluxuri DAB+ si DVB-T2 pe un transponder deja acordat. Facut de hdsatelit.com.
+"""DAB+ and DVB-T2 stream detector on an already tuned transponder. Made by hdsatelit.com.
 
-Ruleaza in procesul separat (nu in enigma2). Citeste doar sectiuni (PAT, PMT, SDT, MPE) si, daca exista,
-pachete TS brute, apoi intoarce un dictionar JSON cu feed-urile gasite in formatul listei de frecvente.
+Runs in separate process (not in enigma2). Reads only sections (PAT, PMT, SDT, MPE) and, if
+exists, raw TS packets, then returns a JSON dictionary with feeds found in frequency list format.
 
-Sursele se dau ca functii, ca sa poata fi probat pe PC cu date sintetice:
-    sectiuni(pid, timp_s)   -> iterabil de sectiuni intregi (bytes) sau None cand nu a venit nimic;
-                               trebuie sa se termine singur dupa timp_s (sau sa dea None des, ca sa-l oprim).
-    pachete_ts(pid, timp_s) -> iterabil de blocuri de pachete TS de 188 octeti (sau None); optional.
-Iteratorul se inchide (close) dupa folosire, ca sa elibereze filtrul de demux.
+Sources are given as functions, so they can be tested on PC with
+    synthetic data: sections(pid, timp_s) -> iterable of whole sections (bytes) or None when
+                               nothing came; must end itself after timp_s (or give None often, so we can
+    stop it). pachete_ts(pid, timp_s) -> iterable of TS packet blocks of 188 bytes (or None);
+optional. The iterator is closed after use, to release the demux filter.
 
-Standarde: ISO/IEC 13818-1 (PAT, PMT), EN 300 468 (SDT, descriptori, T2MI_descriptor 6.4.14),
+Standards: ISO/IEC 13818-1 (PAT, PMT), EN 300 468 (SDT, descriptors, T2MI_descriptor 6.4.14),
 EN 301 192 (datagram_section MPE), TS 102 821 (EDI: PF, AF, TAG), TS 102 693 (deti), EN 300 401 (FIC),
-TS 102 773 (T2-MI: antet 6 octeti + CRC32, pointer la PUSI), EN 300 799 (ETI, FSYNC), ITU-T G.704 (FAS).
+TS 102 773 (T2-MI: 6-byte header + CRC32, pointer to PUSI), EN 300 799 (ETI, FSYNC), ITU-T G.704 (FAS).
 
-TS in PID (fluxurile de distributie de pe 30W, felul abertis): un PID cu stream_type 0x90 intr-un program fara imagine
-si sunet e luat direct drept flux TS in PID, fara proba de sectiuni MPE (nu poarta sectiuni): pe receptor PMT-ul
-ajunge (pachetele vin numai prin 8001, ca la T2-MI), deci feed-ul se confirma la invatarea prin releu; cu pachete TS
-(pe PC) se verifica aici: payload-urile puse cap la cap au 0x47 la fiecare 188 de octeti, sau pachetele au bitii de
-criptare (flux criptat, BISS).
+TS in PID (distribution streams on 30W, abertis type): a PID with stream_type 0x90 in a program without video and
+audio is taken directly as TS stream in PID, without MPE section test (does not carry sections): on receiver
+PMT arrives (packets come only through 8001, like T2-MI), so feed is confirmed at relay learning; with TS packets
+(on PC) it is verified here: payloads put together have 0x47 every 188 bytes, or packets have encryption bits
+(encrypted stream, BISS).
 
-Pe receptor:  python3 detector.py [dab|t2|toate] [timp_max_s]   (tunerul trebuie tinut acordat de altcineva)
-Merge si cu Python 2.7 (imagini vechi): acolo datele se citesc prin bytearray, ca indexul sa dea numere.
+On receiver: python3 detector.py [dab|t2|all] [timp_max_s] (the tuner must be kept tuned by someone else) Also
+works with Python 2.7 (old images): there data is read through bytearray, so that the index gives numbers.
 """
 from __future__ import division
 
@@ -32,13 +32,13 @@ import struct
 import sys
 import time
 
-if sys.version_info[0] < 3:                           # Python 2.7: aceleasi nume ca pe Python 3
+if sys.version_info[0] < 3:                           # Python 2.7: same names as on Python 3
     try:
         from compat import monoton as _monoton, din_octeti as _din_octeti
     except ImportError:
         from .compat import monoton as _monoton, din_octeti as _din_octeti
-    OSError = EnvironmentError                        # noqa: A001  (pe 2.7 IOError de la ioctl nu e OSError)
-    _B = bytearray                                    # bytes(...) pe 2.7 e str: str[i] da un sir, nu un numar
+    OSError = EnvironmentError                        # noqa: A001  (on 2.7 IOError from ioctl is not OSError)
+    _B = bytearray                                    # bytes(...) on 2.7 is str: str[i] gives a string, not a number
     _GOL = bytearray()
     _chr = unichr                                     # noqa: F821
     from collections import OrderedDict as _DictOrdonat
@@ -52,7 +52,7 @@ else:
     def _din_octeti(b):
         return int.from_bytes(b, 'big')
 
-# ---------------------------------------------------------------- CRC pe tabele
+# ---------------------------------------------------------------- CRC on tables
 _T32 = []
 for _i in range(256):
     _c = _i << 24
@@ -84,11 +84,11 @@ def crc16_ccitt(date, c=0xFFFF):
 
 
 def crc16_ok(date):
-    """CRC-CCITT complementat la coada (FIB, AF, HCRC la PF)."""
+    """CRC-CCITT complemented at tail (FIB, AF, HCRC at PF)."""
     return len(date) > 2 and (crc16_ccitt(date[:-2]) ^ 0xFFFF) == (date[-2] << 8 | date[-1])
 
 
-# ---------------------------------------------------------------- constante
+# ---------------------------------------------------------------- constants
 TID_PAT, TID_PMT, TID_SDT, TID_MPE = 0x00, 0x02, 0x42, 0x3E
 PID_PAT, PID_SDT = 0x0000, 0x0011
 
@@ -96,29 +96,29 @@ TIP_VIDEO = {0x01, 0x02, 0x10, 0x1B, 0x20, 0x24, 0x42, 0x33}
 TIP_AUDIO = {0x03, 0x04, 0x0F, 0x11, 0x1C, 0x81, 0x87}
 TIP_DSMCC = {0x0A, 0x0B, 0x0C, 0x0D}
 TIP_IGNORAT = {0x86}                    # SCTE-35
-TIP_TS_IN_PID = 0x90                    # PID-ul de date al purtatorilor de pe 30W (un TS terestru intreg in payload)
-# descriptori care arata ca un stream_type 0x06 e sunet, subtitrare, teletext, AIT sau carusel
+TIP_TS_IN_PID = 0x90                    # Data PID of carriers on 30W (a whole terrestrial TS in payload) descriptors
+# that look like a stream_type 0x06 is audio, subtitle, teletext, AIT or carousel
 DESC_NU_E_AL_NOSTRU = {0x0A, 0x13, 0x14, 0x45, 0x46, 0x56, 0x59, 0x6A, 0x6F, 0x7A, 0x7B, 0x7C}
 EXT_T2MI = 0x11
 DBID_MPE = 0x0005
 DBID_NU_E_MPE = {0x0006, 0x0007, 0x000A, 0x000B, 0x00F0, 0x00F1, 0x00F2}
 TIPURI_T2MI = frozenset((0x00, 0x01, 0x02, 0x10, 0x11, 0x12, 0x20, 0x21, 0x30, 0x31, 0x32, 0x33))
-# cat se citeste cel mult un PID cu EDI: cat sa vina din FIC lista posturilor fiecarui ansamblu (FIG 1/1 se repeta
-# cam o data pe secunda); de obicei se termina mai devreme, cand toate ansamblurile de pe PID sunt complete
+# how much to read at most a PID with EDI: enough for FIC to arrive with station list of each ensemble (FIG
+# 1/1 repeats about once per second); usually ends earlier, when all ensembles on PID are complete
 TIMP_PID_MPE_S = 9.0
-SECTIUNI_PE_ANSAMBLU = 2000     # plafonul de sectiuni pe PID, pe fiecare ansamblu EDI gasit acolo (cel putin 10000)
+SECTIUNI_PE_ANSAMBLU = 2000     # section limit on PID, on each EDI ensemble found there (at least 10000)
 
 FSYNC0, FSYNC1 = b'\x07\x3a\xb6', b'\xf8\xc5\x49'
 _FAS_MSB = _B(1 if (b & 0x7F) == 0x1B else 0 for b in range(256))
 _FAS_LSB = _B(1 if (b & 0xFE) == 0xD8 else 0 for b in range(256))
-# flux E1 cu bitii negati (dovedit pe 9E 12091,9 H): FAS-ul apare ca 0x64 / 0x27
+# E1 stream with negated bits (proven on 9E 12091,9 H): FAS appears as 0x64 / 0x27
 _FAS_MSB_NEG = _B(1 if ((255 - b) & 0x7F) == 0x1B else 0 for b in range(256))
 _FAS_LSB_NEG = _B(1 if ((255 - b) & 0xFE) == 0xD8 else 0 for b in range(256))
 
 
 # ---------------------------------------------------------------- sectiuni
 def sectiune_valida(s):
-    """Intoarce sectiunea taiata la lungimea ei, sau None daca e rea (lungime, CRC32)."""
+    """Returns section cut to its length, or None if bad (length, CRC32)."""
     if s is None or len(s) < 3:
         return None
     lung = ((s[1] & 0x0F) << 8) | s[2]
@@ -129,14 +129,14 @@ def sectiune_valida(s):
         if lung < 9:
             return None
         if s[0] == TID_MPE:
-            return s                      # MPE: CRC32 verificat separat (poate fi si suma de control)
+            return s                      # MPE: CRC32 verified separately (can also be checksum)
         if crc32_mpeg(s) != 0:
             return None
     return s
 
 
 def _pat(s):
-    """-> {program_number: pmt_pid} (fara programul 0, NIT)."""
+    """-> {program_number: pmt_pid} (without program 0, NIT)."""
     o, sf = {}, len(s) - 4
     i = 8
     while i + 4 <= sf:
@@ -193,14 +193,14 @@ def _pmt(s):
     return prog, es
 
 
-try:                                       # in pachetul pluginului
+try:                                       # in the plugin package
     from .text_dvb import text_dvb as _text_dvb, eticheta_dab as _eticheta_dab
-except (ImportError, ValueError):          # ca script (python3 comun/detector.py) sau cu comun/ in sys.path (2.7: ValueError)
+except (ImportError, ValueError):          # as script (python3 comun/detector.py) or with comun/ in sys.path (2.7: ValueError)
     from text_dvb import text_dvb as _text_dvb, eticheta_dab as _eticheta_dab
 
 
 def _sdt(s):
-    """-> {service_id: {'nume', 'furnizor', 'tip'}}"""
+    """-> {service_id: {'name', 'provider', 'type'}}"""
     o = {}
     i, sf = 11, len(s) - 4
     while i + 5 <= sf:
@@ -220,12 +220,12 @@ def _sdt(s):
 
 # ---------------------------------------------------------------- MPE -> IP -> UDP
 def udp_din_sectiune_mpe(s, verifica_crc=False):
-    """-> (ip_dest, port_dest, sarcina_udp, fragment) sau None. s e deja taiata la lungime.
-    CRC32 (section_syntax_indicator 1) costa mult pe sectiuni de 4 KB; detectorul il verifica doar pe primele
-    sectiuni ale fiecarui PID, iar EDI are oricum CRC-urile lui (HCRC, AF)."""
+    """-> (ip_dest, port_dest, sarcina_udp, fragment) or None. s is already cut to length.
+    CRC32 (section_syntax_indicator 1) is expensive on sections of 4 KB; the detector verifies it only on the
+    first sections of each PID, and EDI has its own CRCs anyway (HCRC, AF)."""
     if len(s) < 16 or s[0] != TID_MPE:
         return None
-    if s[5] & 0x3C:                        # adresa sau sarcina criptata
+    if s[5] & 0x3C:                        # address or encrypted payload
         return None
     if verifica_crc and s[1] & 0x80 and crc32_mpeg(s) != 0:
         return None
@@ -239,7 +239,7 @@ def udp_din_sectiune_mpe(s, verifica_crc=False):
             return None
         frag = ((c[6] & 0x1F) << 8) | c[7]
         if frag:
-            return None                    # doar primul fragment are antet UDP
+            return None                    # only the first fragment has a UDP header
         mf = bool(c[6] & 0x20)
         tot = (c[2] << 8) | c[3]
         ip = '%d.%d.%d.%d' % (c[16], c[17], c[18], c[19])
@@ -260,36 +260,36 @@ def udp_din_sectiune_mpe(s, verifica_crc=False):
 
 # ---------------------------------------------------------------- EDI
 class GrupEDI:
-    """Pentru un (ip, port): numara pachetele EDI valide si scoate din FIC ansamblul (FIG 0/0 si 1/0: EId, nume) si
-    posturile lui (FIG 0/2: SId cu componenta primara audio, deci subcanalul si DAB sau DAB+; FIG 1/1: numele).
+    """For an (ip, port): count valid EDI packets and extract the ensemble from FIC (FIG 0/0 and 1/0: EId, name) and
+    its stations (FIG 0/2: SId with primary audio component, i.e., subchannel and DAB or DAB+; FIG 1/1: name).
 
-    gata()     ansamblul e cunoscut (EId si nume): feed-ul se poate pune in lista.
-    complet()  in plus, fiecare post audio din FIG 0/2 are nume, iar de CADRE_LINISTE cadre nu a aparut nimic nou
-               (lista posturilor se repeta in rotatia FIC, deci o fereastra linistita arata ca s-a vazut toata).
-               Un ansamblu fara niciun post audio dupa de trei ori atatea cadre e si el complet (FIG 0/2 vine de
-               zece ori pe secunda: daca nu a venit, nu mai vine).
-    Dupa complet() pachetele grupului doar se numara: nicio refacere de fragmente, niciun CRC.
-    pare_edi(): cel putin doua pachete EDI bune cu numere de secventa diferite. O sectiune MPE cu adresa IP stricata
-    (CRC-ul MPE se verifica numai pe primele sectiuni) poate purta un pachet EDI bun; repetat, ar parea alt flux, dar
-    are mereu aceeasi secventa."""
+    ready() the ensemble is known (EId and name): the feed can be added to the list.
+    complete() furthermore, each audio channel in FIG 0/2 has a name, and for CADRE_LINISTE frames nothing new has appeared
+               (the channel list repeats in the FIC rotation, so a quiet window shows that everything has been seen). An
+               ensemble without any audio channel after three times as many frames is also complete (FIG 0/2 arrives ten
+               times per second: if it hasn't arrived, it won't). After
+    complete() the group's packets are only counted: no fragment recovery, no CRC. pare_edi(): at
+    least two good EDI packets with different sequence numbers. An MPE section with a corrupted IP address (the MPE CRC is
+    only checked on the first sections) can carry a good EDI packet; repeated, it would look like a different stream, but it
+    always has the same sequence."""
     __slots__ = ('pf', 'af', 'rele', 'fragmente', 'eid', 'nume', 'ptr', 'cadre', 'af_verificate', 'posturi',
                  'fib_vazute', 'ultima_noutate', '_complet', 'secvente')
 
-    CADRE_LINISTE = 60          # cadre de 24 ms, cam 1,4 s
-    FIB_MAX = 512               # FIB-uri deja vazute tinute minte (FIC-ul se repeta: CRC-ul doar pe cele noi)
-    POSTURI_MAX = 128           # un ansamblu are cel mult 64 de subcanale
+    CADRE_LINISTE = 60          # 24 ms frames, about 1.4 s
+    FIB_MAX = 512               # already seen FIBs are cached (FIC repeats: CRC only on new ones)
+    POSTURI_MAX = 128           # an ensemble has at most 64 subchannels
 
     def __init__(self):
         self.pf = self.af = self.rele = self.cadre = self.af_verificate = 0
-        self.fragmente = _DictOrdonat()       # „cel mai vechi pleaca" cere ordinea inserarii (pe 2.7 doar OrderedDict)
+        self.fragmente = _DictOrdonat()       # "oldest out" requires insertion order (on 2.7 only OrderedDict)
         self.eid = None
         self.nume = None
         self.ptr = None
-        self.posturi = {}                     # sid -> [nume sau None, ascty sau None, subcanal sau None]
+        self.posturi = {}                     # sid -> [name or None, ascty or None, subchannel or None]
         self.fib_vazute = set()
         self.ultima_noutate = 0
         self._complet = False
-        self.secvente = set()                 # cateva numere de secventa PF / AF vazute (ajung doua)
+        self.secvente = set()                 # a few seen PF / AF sequence numbers (two are enough)
 
     def gata(self):
         return self.eid is not None and self.nume is not None
@@ -310,8 +310,8 @@ class GrupEDI:
         return self._complet
 
     def lista_posturi(self):
-        """Posturile audio cu nume si subcanal, cu aceleasi campuri ca lista releului (/dab/<feed>/lista): sid,
-        nume, fel (DAB+ pentru ASCTy 63, altfel DAB), subcanal; ordonate dupa nume."""
+        """Audio stations with name and subchannel, with the same fields as the relay list (/dab/<feed>/list): sid,
+        name, type (DAB+ for ASCTy 63, otherwise DAB), subchannel; ordered by name."""
         rez = []
         for sid, (nume, ascty, subch) in self.posturi.items():
             if nume and subch is not None:
@@ -365,7 +365,7 @@ class GrupEDI:
             return None
         del self.fragmente[pseq]
         if fec and fcount > 1:
-            # cu RS octetul j al pachetului protejat sta in fragmentul j mod Fcount (dovedit pe 7E 12567,8 V)
+            # with RS, the j-th byte of the protected packet stays in the j mod Fcount fragment (proven on 7E 12567,8 V)
             date = bytearray(sum(len(x) for x in fr.values()))
             try:
                 for i in range(fcount):
@@ -402,8 +402,8 @@ class GrupEDI:
         if self._complet:
             return
         if af[8] & 0x80 and self.af_verificate < 4:
-            # CRC pe un AF intreg (pana la cativa KB) costa mult pe ARM: se verifica doar primele AF-uri ale
-            # grupului; mai departe ajunge CRC-ul fiecarui FIB (EN 300 401), din care se citeste numele
+            # CRC on an entire AF (up to several KB) is expensive on ARM: only the first AFs of the group are
+            # verified; further on, the CRC of each FIB (EN 300 401) is sufficient, from which the name is read
             if 12 + lung > len(af) or not crc16_ok(af[:12 + lung]):
                 self.rele += 1
                 return
@@ -432,7 +432,7 @@ class GrupEDI:
             self._fib(fic[i:i + 32])
 
     def _fib(self, fib):
-        # un FIB deja vazut (acelasi continut, deci aceleasi figuri) nu mai aduce nimic: fara CRC si fara citire
+        # an already seen FIB (same content, so same FIGs) brings nothing new: no CRC and no reading
         cheie = bytes(fib)
         if cheie in self.fib_vazute:
             return
@@ -456,7 +456,7 @@ class GrupEDI:
                         self.eid = eid
                         self.ultima_noutate = self.cadre
                 elif ext == 2 and not (fig[0] >> 5) & 1:
-                    self._fig0_2(fig)              # P/D = 0: programe audio, SId pe 16 biti
+                    self._fig0_2(fig)              # P/D = 0: audio programs, 16-bit SId
             elif tip == 1 and len(fig) >= 19:
                 ext = fig[0] & 0x07
                 if ext == 0:
@@ -465,7 +465,7 @@ class GrupEDI:
                         self.eid, self.nume = eid, nume
                         self.ultima_noutate = self.cadre
                 elif ext == 1 and not (fig[0] >> 3) & 1:
-                    # OE = 0: numele unui post din acest ansamblu (OE = 1 ar fi un post din alt ansamblu)
+                    # OE = 0: name of a station in this ensemble (OE = 1 would be a station from another ensemble)
                     nume = eticheta_ebu(fig[3:19], fig[0] >> 4)
                     p = self._post((fig[1] << 8) | fig[2])
                     if p is not None and nume and p[0] != nume:
@@ -473,9 +473,9 @@ class GrupEDI:
                         self.ultima_noutate = self.cadre
 
     def _fig0_2(self, fig):
-        """FIG 0/2 (EN 300 401 6.3.1): SId (16 biti), octetul cu numarul componentelor, apoi cate 2 octeti pe
-        componenta: TMId (2 biti) + ASCTy (6), SubChId (6) + P/S + CA. Se tine numai componenta primara audio
-        (TMId 0 = flux audio in MSC): subcanalul si felul (ASCTy 63 = DAB+)."""
+        """FIG 0/2 (EN 300 401 6.3.1): SId (16 bits), byte with number of components, then 2 bytes per component:
+        TMId (2 bits) + ASCTy (6), SubChId (6) + P/S + CA. Only the primary audio component is kept (TMId
+        0 = audio stream in MSC): subchannel and type (ASCTy 63 = DAB+)."""
         i, n = 1, len(fig)
         while i + 3 <= n:
             sid = (fig[i] << 8) | fig[i + 1]
@@ -494,14 +494,14 @@ class GrupEDI:
 
 
 def eticheta_ebu(b, set_caractere=0):
-    """Numele ansamblului sau al postului dintr-o FIG 1, dupa setul de caractere al FIG-ului (text_dvb.eticheta_dab:
-    EBU Latin, UTF-8, UCS-2), fara umplutura (spatii sau 0x00) de la capete."""
+    """The name of the ensemble or channel from a FIG 1, according to the FIG character set (text_dvb.eticheta_dab:
+    EBU Latin, UTF-8, UCS-2), without padding (spaces or 0x00) at the ends."""
     return _eticheta_dab(b, set_caractere)
 
 
-# ---------------------------------------------------------------- TS: T2-MI si ETI
+# ---------------------------------------------------------------- TS: T2-MI and ETI
 def _sarcini_ts(blocuri, pid, stat):
-    """Din blocuri TS -> (pusi, sarcina) pentru pid; numara salturile de contor."""
+    """From TS blocks -> (pusi, payload) for pid; count counter jumps."""
     ultim = None
     for bloc in blocuri:
         if not bloc:
@@ -536,7 +536,7 @@ def _sarcini_ts(blocuri, pid, stat):
 
 
 def verifica_t2mi(blocuri, pid, max_pachete=4000):
-    """Refac pachetele T2-MI si le verific CRC32. -> dict cu confirmarea."""
+    """Reconstruct T2-MI packets and verify CRC32. -> dict with confirmation."""
     stat = {'pachete': 0, 'salturi_cc': 0, 'sincron_pierdut': 0, 'erori_ts': 0, 'criptat': 0}
     buf = bytearray()
     sincron = False
@@ -546,7 +546,7 @@ def verifica_t2mi(blocuri, pid, max_pachete=4000):
     fluxuri = set()
     for pusi, sarcina in _sarcini_ts(blocuri, pid, stat):
         if sarcina is None:
-            del buf[:]                    # bytearray.clear() lipseste pe 2.7
+            del buf[:]                    # bytearray.clear() is missing on 2.7
             sincron = False
             continue
         if pusi:
@@ -596,8 +596,8 @@ def verifica_t2mi(blocuri, pid, max_pachete=4000):
 
 
 def verifica_ts_in_pid(blocuri, pid, max_pachete=3000):
-    """Payload-urile PID-ului puse cap la cap sunt un TS intreg (0x47 la fiecare 188 de octeti, cel putin 20 de
-    pachete interioare la rand), sau pachetele sunt criptate (bitii TSC: nu se poate citi nimic din ele). -> dict."""
+    """PID payloads concatenated are a full TS (0x47 every 188 bytes, at least 20 consecutive
+    internal packets), or packets are encrypted (TSC bits: cannot read anything from them). -> dict."""
     stat = {'pachete': 0, 'salturi_cc': 0, 'sincron_pierdut': 0, 'erori_ts': 0, 'criptat': 0}
     buf = bytearray()
     for _pusi, sarcina in _sarcini_ts(blocuri, pid, stat):
@@ -620,7 +620,7 @@ def verifica_ts_in_pid(blocuri, pid, max_pachete=3000):
 
 
 def verifica_eti(blocuri, pid, max_octeti=400000):
-    """ETI-NI (FSYNC alternant) sau ETI-NA (FAS G.704 la 64 de octeti), cu 0 sau 12 octeti de umplutura."""
+    """ETI-NI (alternating FSYNC) or ETI-NA (G.704 FAS at 64 bytes), with 0 or 12 bytes of padding."""
     stat = {'pachete': 0, 'salturi_cc': 0, 'sincron_pierdut': 0, 'erori_ts': 0, 'criptat': 0}
     brut, taiat = bytearray(), bytearray()
     unitati, unitate = [], None
@@ -650,8 +650,8 @@ def verifica_eti(blocuri, pid, max_octeti=400000):
         return rez
     n_li = sum(1 for u in unitati if _li_bun(u))
     if n_li >= 3 and n_li * 2 > len(unitati):
-        # ERT (39E), DAB Italia si EuroDab (9E): ETI(LI) fara SYNC, un cadru pe unitate PUSI; eti.cadre_din_tsniv2ni
-        # recunoaste singur forma, deci feed-ul ramane „tsniv2ni"
+        # ERT (39E), DAB Italia and EuroDab (9E): ETI(LI) without SYNC, one frame per PUSI unit; eti.cadre_din_tsniv2ni
+        # recognizes the format itself, so the feed remains "tsniv2ni"
         rez.update(confirmat=True, fel='tsniv2ni', motiv='ETI(LI) pe unitati PUSI, CRC antet bun (%d/%d)'
                    % (n_li, len(unitati)))
         return rez
@@ -664,7 +664,7 @@ def verifica_eti(blocuri, pid, max_octeti=400000):
 
 
 def _li_bun(u):
-    """Unitatea incepe cu FC ETI(LI) cu CRC-ul antetului (FC + STC + MNSC) bun."""
+    """Unit starts with FC ETI(LI) with a good header CRC (FC + STC + MNSC)."""
     if len(u) < 12:
         return False
     nst = u[1] & 0x7F
@@ -685,15 +685,15 @@ def _aliniere_fas(date, cadre=160):
     return None
 
 
-# ---------------------------------------------------------------- consum cu termen
+# ---------------------------------------------------------------- consumption with deadline
 def _citeste(fn, pid, termen, ceas, pana_cand=None, erori=None):
-    """Consuma sursa pana la termen; opreste cand pana_cand(sectiune) intoarce True."""
+    """Consumes the source until the deadline; stops when pana_cand(section) returns True."""
     rest = termen - ceas()
     if rest <= 0.05:
         return
     try:
         it = iter(fn(pid, rest))
-    except Exception as e:                # sursa nu se poate deschide: se trece mai departe
+    except Exception as e:                # source cannot be opened: moving on
         if erori is not None and len(erori) < 20:
             erori.append('%s pe PID %d' % (e.__class__.__name__, pid))
         return
@@ -703,7 +703,7 @@ def _citeste(fn, pid, termen, ceas, pana_cand=None, erori=None):
                 x = next(it)
             except StopIteration:
                 break
-            except Exception as e:        # sursa a cazut in mijloc (flux oprit, demux inchis)
+            except Exception as e:        # source dropped in the middle (stream stopped, demux closed)
                 if erori is not None and len(erori) < 20:
                     erori.append('%s pe PID %d' % (e.__class__.__name__, pid))
                 break
@@ -720,18 +720,18 @@ def _citeste(fn, pid, termen, ceas, pana_cand=None, erori=None):
                 pass
 
 
-# ---------------------------------------------------------------- detectorul
+# ---------------------------------------------------------------- the detector
 def _cheie_cunoscuta(f):
     return (f.get('pid'), f.get('ip'), f.get('port')) if f.get('fel') == 'edi' else (f.get('pid'),)
 
 
 def detecteaza(sectiuni, pachete_ts=None, timp_max=15.0, cunoscute=None, ceas=_monoton,
                max_sectiuni_mpe=10000, tip=None, la_progres=None, transponder_ts=None):
-    """Cauta fluxurile noastre pe transponderul acordat. Nu arunca exceptii pentru date rele.
-    tip: 'dab' (EDI, ETI-NA, ETI-NI), 't2' (T2-MI) sau None (amandoua). Fiecare plugin cere doar tipul lui.
-    Un PID cu EDI se citeste pana cand fiecare ansamblu de pe el are lista posturilor completa (GrupEDI.complet),
-    cel mult TIMP_PID_MPE_S. la_progres(dict), daca e dat, primeste fiecare ansamblu gasit imediat dupa PID-ul lui
-    (nume, ansamblu, numarul posturilor), ca scanerul sa arate ce a gasit pana atunci."""
+    """Search for our streams on the tuned transponder. Do not throw exceptions for bad data.
+    type: 'dab' (EDI, ETI-NA, ETI-NI), 't2' (T2-MI) or None (both). Each plugin requests only its type. A
+    PID with EDI is read until each ensemble on it has a complete station list (GrupEDI.complete), at most
+    TIMP_PID_MPE_S. la_progres(dict), if provided, receives each ensemble found immediately after its PID (name,
+    ensemble, number of stations), so the scanner can show what it has found so far."""
     if tip not in (None, 'dab', 't2'):
         raise ValueError('tip trebuie sa fie dab, t2 sau None')
     vrea_dab, vrea_t2 = tip != 't2', tip != 'dab'
@@ -751,7 +751,7 @@ def detecteaza(sectiuni, pachete_ts=None, timp_max=15.0, cunoscute=None, ceas=_m
     dupa_cheie = {}
     for f in cunoscute:
         dupa_cheie.setdefault(_cheie_cunoscuta(f), f.get('id'))
-    # T2P9 (0.8.0): la T2-MI acelasi PID poate purta mai multe PLP-uri (53E 10909: PID 4105, PLP 1 Krasnodar, PLP 2 Sochi)
+    # T2P9 (0.8.0): in T2-MI the same PID can carry multiple PLPs (53E 10909: PID 4105, PLP 1 Krasnodar, PLP 2 Sochi)
     dupa_pid_plp = {}
     for f in cunoscute:
         if f.get('fel') == 't2mi':
@@ -781,7 +781,7 @@ def detecteaza(sectiuni, pachete_ts=None, timp_max=15.0, cunoscute=None, ceas=_m
         pat.update(_pat(s))
     stare['pat'] = bool(pat)
 
-    # ---- PMT (cel mult jumatate din timpul ramas)
+    # ---- PMT (at most half of the remaining time)
     pe_pid = {}
     for prog, pid in pat.items():
         pe_pid.setdefault(pid, set()).add(prog)
@@ -850,14 +850,14 @@ def detecteaza(sectiuni, pachete_ts=None, timp_max=15.0, cunoscute=None, ceas=_m
     if not vrea_t2:
         t2, tsp = [], []
     if not vrea_dab:
-        mpe = []                       # PID-urile private se probeaza scurt ca sa fie scoase cele MPE
+        mpe = []                       # Private PIDs are probed briefly to remove MPE ones
 
     def nume_program(pid):
         e = es_toate.get(pid)
         return e and e.get('program')
 
-    # ---- MPE si PID-uri private: sectiuni 0x3E
-    grupuri = {}                       # (pid, ip, port) -> [GrupEDI, pachete, octeti]
+    # ---- MPE and private PIDs: 0x3E sections
+    grupuri = {}                       # (pid, ip, port) -> [GrupEDI, packets, bytes]
     fara_sectiuni = []
     de_probat = [(p, m, True) for p, m in mpe] + [(p, m, False) for p, m in private]
     for idx, (pid, motiv, e_mpe) in enumerate(de_probat):
@@ -870,15 +870,15 @@ def detecteaza(sectiuni, pachete_ts=None, timp_max=15.0, cunoscute=None, ceas=_m
 
         def destul(e_mpe=e_mpe, pornit=pornit, n_mpe=n_mpe, ale_pid=ale_pid):
             edi = [g for g in ale_pid if g[0].pare_edi()]
-            # plafonul de sectiuni creste cu ansamblurile de pe PID: 15 ansambluri pe acelasi PID (7E) dau de 15 ori
-            # mai multe sectiuni pentru aceeasi lista de posturi; unul complet costa numai numaratoarea
+            # section ceiling increases with ensembles on the PID: 15 ensembles on the same PID (7E) yield 15
+            # times more sections for the same station list; a complete one only costs the counting
             if n_mpe[0] >= max(max_sectiuni_mpe, SECTIUNI_PE_ANSAMBLU * len(edi)):
                 return True
             trecut = ceas() - pornit
             if trecut < 1.0:
                 return False
             if not edi:
-                # fara EDI: un PID privat se lasa dupa o secunda, unul anuntat ca MPE dupa trei (ca inainte)
+                # without EDI: a private PID is dropped after one second, one announced as MPE after three (as before)
                 return not e_mpe or trecut >= 3.0
             return all(g[0].complet() for g in edi)
 
@@ -901,8 +901,8 @@ def detecteaza(sectiuni, pachete_ts=None, timp_max=15.0, cunoscute=None, ceas=_m
                 u = None
             if u is None:
                 continue
-            # abia un datagram IP/UDP intreg arata MPE; gunoiul dat de filtru pe un PID de date brute
-            # (T2-MI, ETI) poate incepe si el cu 0x3E
+            # only a full IP/UDP datagram indicates MPE; garbage from the filter on a raw data PID
+            # (T2-MI, ETI) can also start with 0x3E
             vazut_ceva = True
             ip, port, sarcina, _mf = u
             k = (pid, ip, port)
@@ -952,7 +952,7 @@ def detecteaza(sectiuni, pachete_ts=None, timp_max=15.0, cunoscute=None, ceas=_m
         else:
             rez['alte_ip'].append({'pid': pid, 'ip': ip, 'port': port, 'pachete': pachete, 'octeti': octeti})
 
-    # ---- TS in PID (felul abertis): purtatorul e programul PID-ului (SID-ul lui, tsid-ul din PAT)
+    # ---- TS in PID (abertis type): the carrier is the PID's program (its SID, the tsid from PAT)
     for idx, (pid, motiv) in enumerate(tsp):
         prog = nume_program(pid)
         f = {'id': 'det_ab_%04x' % pid, 'tip': 't2', 'fel': 'abertis', 'pid': pid, 'plp': None,
@@ -973,13 +973,13 @@ def detecteaza(sectiuni, pachete_ts=None, timp_max=15.0, cunoscute=None, ceas=_m
                     rez['feeduri'].append(f)
                     continue
                 f['motiv'] += '; TS citit, neconfirmat (%d pachete)' % v['ts']['pachete']
-            except Exception as ex:       # sursa TS poate cadea; detectorul nu
+            except Exception as ex:       # TS source can drop; the detector cannot
                 f['motiv'] += '; TS indisponibil: %s' % ex.__class__.__name__
         else:
             f['motiv'] += '; pe receptor se confirma prin releu (portul 8001)'
         rez['candidati'].append(f)
 
-    # ---- T2-MI si ETI: pe sectiuni nu se vad; confirmare doar din TS
+    # ---- T2-MI and ETI: not visible in sections; confirmation only from TS
     candidati_ts = [(p, m, 't2') for p, m in t2] + [(p, m, '?') for p, m in fara_sectiuni]
     for idx, (pid, motiv, tip_c) in enumerate(candidati_ts):
         if tip_c == '?':
@@ -1005,7 +1005,7 @@ def detecteaza(sectiuni, pachete_ts=None, timp_max=15.0, cunoscute=None, ceas=_m
                          'motiv': 'T2-MI: %d pachete cu CRC32 bun' % v['pachete_t2mi_bune'],
                          'program': cand['program'], 'cunoscut': cand['cunoscut']}
                     if len(v['plp_uri']) > 1:
-                        # T2P9: un feed pe fiecare PLP, fiecare cu multiplexul lui din lista (cautat si invatat separat)
+                        # T2P9: one feed per PLP, each with its multiplex from the list (searched and learned separately)
                         for plp in v['plp_uri']:
                             rez['feeduri'].append(dict(f, id='det_t2_%04x_p%d' % (pid, plp), plp=plp,
                                                        nume='DVB-T2 PID %d PLP %d' % (pid, plp),
@@ -1023,11 +1023,11 @@ def detecteaza(sectiuni, pachete_ts=None, timp_max=15.0, cunoscute=None, ceas=_m
                     continue
                 cand['motiv'] += '; TS citit, neconfirmat (%d pachete TS, %d T2-MI bune)' % (
                     v['ts']['pachete'], v['pachete_t2mi_bune'])
-            except Exception as ex:       # sursa TS poate cadea; detectorul nu
+            except Exception as ex:       # TS source can drop; the detector cannot
                 cand['motiv'] += '; TS indisponibil: %s' % ex.__class__.__name__
         rez['candidati'].append(cand)
 
-    # ---- SDT pentru nume (doar daca a mai ramas timp)
+    # ---- SDT for name (only if there is time left)
     if termen_total - ceas() > 0.5 and (rez['feeduri'] or rez['candidati']):
         servicii = {}
         sec_sdt = set()
@@ -1050,12 +1050,12 @@ def detecteaza(sectiuni, pachete_ts=None, timp_max=15.0, cunoscute=None, ceas=_m
             srv = servicii.get(f.get('program'))
             if srv:
                 f['serviciu'] = srv['nume']
-                # numele din FIC ramane; numele generate (EDI ip:port, ETI PID, DVB-T2 PID) se inlocuiesc
+                # names from FIC remain; generated names (EDI ip:port, ETI PID, DVB-T2 PID) are replaced
                 if srv['nume'] and 'nume' in f and f['nume'].startswith(('EDI ', 'ETI ', 'DVB-T2 ')):
                     f['nume'] = srv['nume']
         rez['servicii'] = {str(k): v for k, v in sorted(servicii.items())}
 
-    # ETI poate fi pe un PID care nu exista in PMT. Citirea intregului TP este distincta de serviciul 8001.
+    # ETI can be on a PID that does not exist in PMT. Reading the entire TP is distinct from service 8001.
     if vrea_dab and transponder_ts is not None and ceas() < termen_flux:
         gasite = eti_din_transponder(citeste(transponder_ts, 8192, termen_flux))
         deja = {f.get('pid') for f in rez['feeduri'] if f.get('tip') == 'dab'}
@@ -1083,9 +1083,9 @@ def detecteaza(sectiuni, pachete_ts=None, timp_max=15.0, cunoscute=None, ceas=_m
     return rez
 
 
-# ---------------------------------------------------------------- sursa reala (Linux DVB), doar pe receptor
+# ---------------------------------------------------------------- real source (Linux DVB), only on receiver
 def eti_din_transponder(blocuri):
-    """Separa toate PID-urile observate, cu buffere rotative, fara a pastra un TS intreg in RAM."""
+    """Separate all observed PIDs, with circular buffers, without keeping a full TS in RAM."""
     from collections import OrderedDict
     class Rezultat(dict):
         citit = False
@@ -1127,7 +1127,7 @@ def eti_din_transponder(blocuri):
 
 
 def sursa_transponder(adapter=0, demux=0, Dispozitiv=None, Cititor=None, ceas=_monoton):
-    """DVR cu PID wildcard, termen finit si inchidere inclusiv la refuz/TERM al detectorului."""
+    """DVR with wildcard PID, finite timeout and closure including on detector refusal/TERM."""
     def citeste(pid, secunde):
         try:
             from . import surse
@@ -1151,11 +1151,14 @@ def sursa_transponder(adapter=0, demux=0, Dispozitiv=None, Cititor=None, ceas=_m
 
 
 def sursa_demux(adapter=0, demux=0):
-    """Filtru de sectiuni pe PID, fara masca (asa merge pe HiSilicon). Nu se foloseste pe PC."""
+    """Section filter on PID, without mask (works this way on HiSilicon). Not used on PC."""
     import fcntl
     import os
     import select
-    DMX_SET_FILTER, DMX_STOP, DMX_SET_BUFFER_SIZE = 0x403C6F2B, 0x6F2A, 0x6F2D
+    if __package__:
+        from .surse import DMX_SET_FILTER, DMX_STOP, DMX_SET_BUFFER_SIZE
+    else:
+        from surse import DMX_SET_FILTER, DMX_STOP, DMX_SET_BUFFER_SIZE
     cale = '/dev/dvb/adapter%d/demux%d' % (adapter, demux)
 
     def sectiuni(pid, timp_s):
@@ -1190,8 +1193,8 @@ def sursa_demux(adapter=0, demux=0):
 
 
 def _progres_pe_stderr(x):
-    """Un ansamblu gasit, ca rand „HDS-GASIT {json}" pe stderr: scanare.Scanare il citeste cat detectorul lucreaza
-    (iesirea standard ramane numai rezultatul JSON de la sfarsit)."""
+    """An ensemble found, as line "HDS-FOUND {json}" on stderr: scanare.Scanare reads it while the detector
+    works (standard output remains only the final JSON result)."""
     try:
         sys.stderr.write('HDS-GASIT %s\n' % json.dumps(x, ensure_ascii=True, sort_keys=True))
         sys.stderr.flush()
@@ -1200,7 +1203,7 @@ def _progres_pe_stderr(x):
 
 
 def main(argv):
-    # argumentele in orice ordine: scanare.py trimite „<timp> <tip>", documentatia spune „<tip> <timp>"
+    # arguments in any order: scanare.py sends "<time> <type>", documentation says "<type> <time>"
     tip, timp = None, 25.0
     for a in argv[1:3]:
         if a in ('dab', 't2', 'toate'):
@@ -1221,9 +1224,9 @@ def main(argv):
 
 
 def text_iesire(rez):
-    """Raspunsul pentru stdout, numai ASCII (literele din numele posturilor ca \\uXXXX). Enigma2 citeste teava cate
-    2048 de octeti si decodeaza fiecare bucata separat (UTF-8 cu inlocuire): o litera de doi octeti taiata la granita
-    s-ar strica. Pe Python 2.7 json.dumps cu ensure_ascii da tot str."""
+    """Response for stdout, ASCII only (letters in station names as \\uXXXX). Enigma2 reads the pipe in 2048-byte
+    chunks and decodes each piece separately (UTF-8 with replacement): a two-byte letter cut at the boundary would be
+    corrupted. On Python 2.7 json.dumps with ensure_ascii gives str."""
     text = json.dumps(rez, ensure_ascii=True, indent=1) + '\n'
     if not isinstance(text, str):
         text = text.encode('ascii')
@@ -1232,9 +1235,9 @@ def text_iesire(rez):
 
 # ---------------------------------------------------------------- Python 2.7
 if sys.version_info[0] < 3:
-    # Pe 2.7 sursele dau str si str[i] e un sir de 1 caracter: `s[1] & 0x80` ar crapa, iar `bloc[o] != 0x47` ar fi
-    # mereu adevarat, tacut. Datele se fac bytearray o singura data, cand intra in detector (sursa sau apelul direct);
-    # ce e deja bytearray trece fara copie. Pe Python 3 nimic de aici nu exista.
+    # On 2.7 sources give str and str[i] is a 1-character string: `s[1] & 0x80` would crash, and `block[o] != 0x47` would
+    # always be true, silently. Data is converted to bytearray once, when entering the detector (source or direct call); what
+    # is already bytearray passes without copying. On Python 3 none of this exists.
     def _ba(x):
         return x if type(x) is bytearray else bytearray(x)
 

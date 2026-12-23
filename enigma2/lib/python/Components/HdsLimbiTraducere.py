@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Limbile deja folosite de traducere si vorbire, fara incarcarea motoarelor."""
+"""Languages already used by translation and speech, without loading engines."""
 
 
 def N_(text):

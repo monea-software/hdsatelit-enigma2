@@ -2,44 +2,46 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsMouseUsb.py: mouse-ul pus direct in receptor (USB, receptorul unui mouse fara fir, touchpad-ul unei tastaturi).
-# lib/driver/rcinput.cpp recunoaste mouse-ul dupa ce stie sa trimita (REL_X, REL_Y, BTN_LEFT), iar eRCMapper
-# (lib/driver/rcmapper.cpp) aduna miscarea, rotita si butoanele pana la EV_SYN, le pune intr-o coada si anunta prin
-# mouseEvent; getMouse() da pachetele (dx, dy, rotita, butoane) si goleste coada. Aici:
-# - cursorul: o fereastra mica (EcranCursor: sageata alba cu contur inchis, data/hds-cursor-mouse.png) deasupra
-#   tuturor ecranelor (zPosition ZPOZITIE), cat sageata de mare (eWidget.setShapeFromPixmap: in jurul ei se vad
-#   ecranele de dedesubt), mutata la miscare si ascunsa singura dupa ASCUNDE_MS fara miscare si fara clic. In standby
-#   nu apare si nu trimite nimic;
-# - gesturile merg la locul cursorului prin Components/HdsMouseEcran.MouseEcran, aceleasi ca in panoul web: stanga =
-#   clic la ridicarea butonului (alege; pe randul ales, la dublu clic sau intr-un meniu = OK; in setari doi pasi),
-#   tinut si tras = trasul pe bara de derulare a listei; dreapta = IESIRE si mijloc (clic pe rotita) = MENIU, la
-#   apasare; rotita = un rand pe pas, iar pasii adunati cat trece ROTITA_MS de la trimiterea de dinainte (o rotire
-#   repede) = o pagina (MouseEcran.rotita); la privit rotita = volumul, iar clicul pe rotita si butoanele laterale
-#   (SPATE, FATA) fac ce s-a ales in Butoane colorate si taste rapide (MouseEcran, mouse-ul ca telecomanda);
-# - navigatorul web si aplicatiile (YouTube): cat pagina are ecranul, enigma2 nu poate desena cursorul (lacatul pe fb0),
-#   deci ecranul navigatorului primeste miscarea (hdsMouseMiscare: sageata o deseneaza navigatorul) si gesturile
-#   (hdsGestMouse, prin MouseEcran), vezi HdsNavigator/lansator.py, MOUSE-UL. Cu telecomanda blocata pentru alt program
-#   (eRCInput.islocked) si fara un asemenea ecran, mouse-ul nu apasa nimic;
-# - pornit singur: porneste() se cheama la pornirea barei (Screens/InfoBar.py); un mouse pus si la cald trece prin
-#   aceeasi cale (eInputDeviceInit urmareste /dev/input), fara nicio setare. Cu un binar enigma2 mai vechi (fara
-#   getMouse) modulul nu face nimic.
-# Modulul nu importa enigma2 la incarcare: CititorMouse se probeaza pe PC cu pachete false si un MouseEcran fals.
+# HdsMouseUsb.py: mouse plugged directly into the receiver (USB, wireless mouse receiver, keyboard touchpad).
+# lib/driver/rcinput.cpp recognizes the mouse once it knows what to send (REL_X, REL_Y, BTN_LEFT), and eRCMapper
+# (lib/driver/rcmapper.cpp) aggregates movement, wheel, and buttons until EV_SYN, puts them in a queue, and announces via
+# mouseEvent; getMouse() returns the packets (dx, dy, wheel, buttons) and clears the queue. Here:
+# - cursor: a small window (EcranCursor: white arrow with dark outline, data/hds-cursor-mouse.png) above all screens
+#   (zPosition ZPOZITIE), as big as the arrow (eWidget.setShapeFromPixmap: screens underneath are visible around
+#   it), moved on movement and hidden by itself after ASCUNDE_MS without movement and without click. In standby it does
+#   not appear and sends nothing;
+# - gestures go to the cursor location via Components/HdsMouseEcran.MouseEcran, same as in the web panel: left =
+#   click on button release (select; on selected row, at double-click or in a menu = OK; in settings two steps),
+#   held and dragged = dragging on the list scrollbar; right = EXIT and middle (click on wheel) = MENU, on press;
+#   wheel = one row per step, and steps aggregated as ROTITA_MS passes from the previous send (a fast rotation)
+#   = one page (MouseEcran.rotita); while watching wheel = volume, and click on wheel and side buttons (BACK,
+#   FORWARD) do what was chosen in Colored buttons and quick keys (MouseEcran, mouse as remote control);
+# - MOU1512A: on move (once on queue clear) "move" gesture: small button bar appears on TV and movie image
+#   for mouse (Components/HdsBaraMouse.py: Menu, Channels, Guide, Info, Audio, Subtitles, Teletext, volume);
+# - web navigator and applications (YouTube): as long as the page has the screen, enigma2 cannot draw the cursor (lock on fb0),
+#   so the navigator screen receives the movement (hdsMouseMiscare: arrow is drawn by the navigator) and gestures
+#   (hdsGestMouse, via MouseEcran), see HdsNavigator/lansator.py, MOUSE. With remote control blocked for another program
+#   (eRCInput.islocked) and without such a screen, the mouse does not press anything;
+# - auto-start: porneste() is called when the bar starts (Screens/InfoBar.py); a hot-plugged mouse follows the same
+#   path (eInputDeviceInit tracks /dev/input), without any settings. With an older enigma2 binary (without getMouse)
+#   the module does nothing. The
+# module does not import enigma2 on load: CititorMouse is tested on PC with fake packets and a fake MouseEcran.
 import time
 
-ASCUNDE_MS = 3000       # cursorul se ascunde dupa atat timp fara miscare si fara clic
-GOLIRE_MS = 15          # pachetele se iau din coada C++ dupa atat timp de la primul (pana atunci eRCMapper le aduna)
-ROTITA_MS = 80          # pasii rotitei veniti in acest timp de la trimiterea de dinainte se trimit impreuna
-PRAG_TRAS = 8           # pixeli: mai mult de atat cu butonul stang tinut = tras, nu clic
-DUBLU_CLIC_S = 0.45     # al doilea clic in atat timp ...
-DUBLU_CLIC_PX = 12      # ... si la cel mult atatia pixeli de primul = dublu clic
-# viteza (|dx| + |dy| intr-un pachet, in unitatile mouse-ului) -> inmultitorul miscarii: incet = precis, repede = departe
+ASCUNDE_MS = 3000       # cursor hides after this much time without movement or clicks
+GOLIRE_MS = 15          # packets are retrieved from the C++ queue after this much time from the first one (until then eRCMapper collects them)
+ROTITA_MS = 80          # wheel steps received during this time since the previous transmission are sent together
+PRAG_TRAS = 8           # pixels: more than this while holding the left button = drag, not click
+DUBLU_CLIC_S = 0.45     # second click within this time ...
+DUBLU_CLIC_PX = 12      # ... and at most this many pixels from the first =
+# double click speed (|dx| + |dy| in a packet, in mouse units) -> movement multiplier: slow = precise, fast = far
 ACCELERARE = ((6, 1.0), (20, 1.6), (None, 2.2))
-VARF = 3                # varful sagetii in imagine (pixeli de la stanga si de sus; conturul sta in jurul lui)
+VARF = 3                # arrow tip in the image (pixels from left and top; outline stays around it)
 MARIME_CURSOR = (32, 48)
 ZPOZITIE = 100
 IMAGINE = "hds-cursor-mouse.png"
 STANGA, DREAPTA, MIJLOC = 1, 2, 4
-SPATE, FATA = 8, 16     # butoanele laterale (lib/driver/rcmapper.cpp: BTN_SIDE/BTN_BACK, BTN_EXTRA/BTN_FORWARD)
+SPATE, FATA = 8, 16     # side buttons (lib/driver/rcmapper.cpp: BTN_SIDE/BTN_BACK, BTN_EXTRA/BTN_FORWARD)
 
 
 def jurnal(text):
@@ -47,8 +49,8 @@ def jurnal(text):
 
 
 class CititorMouse(object):
-	"""Pachetele mouse-ului -> locul cursorului si gesturile. mouse: un obiect cu gest(fel, x, y, ...) (MouseEcran);
-	marime: (latime, inaltime) ecranului enigma2; ceas: secunde. Cursorul porneste din mijlocul ecranului."""
+	"""Mouse packets -> cursor position and gestures. mouse: an object with gest(type, x, y, ...) (MouseEcran); size:
+	(width, height) of the enigma2 screen; clock: seconds. The cursor starts from the middle of the screen."""
 
 	def __init__(self, mouse, marime=(1920, 1080), ceas=time.monotonic):
 		self.mouse = mouse
@@ -56,10 +58,10 @@ class CititorMouse(object):
 		self.ceas = ceas
 		self.x, self.y = self.w // 2, self.h // 2
 		self.butoane = 0
-		self._apasat = None             # (x0, y0): unde s-a apasat butonul stang
+		self._apasat = None             # (x0, y0): where the left button was pressed
 		self._tras = False
 		self._ultimClic = (-1000.0, 0, 0)
-		self.rotita = 0                 # pasii neadusi inca (> 0 = in jos, spre utilizator)
+		self.rotita = 0                 # steps not yet retrieved (> 0 = down, towards the user)
 
 	def misca(self, dx, dy):
 		viteza = abs(dx) + abs(dy)
@@ -78,8 +80,8 @@ class CititorMouse(object):
 			return None
 
 	def pachet(self, dx, dy, roti, butoane):
-		"""Un pachet: intai miscarea (si trasul, cu stanga tinut), apoi butoanele schimbate, apoi rotita (adunata in
-		self.rotita; o trimite trimiteRotita)."""
+		"""A packet: first movement (and drag, with left held), then button changes, then wheel (summed in
+		self.rotita; sent via trimiteRotita)."""
 		if dx or dy:
 			self.misca(dx, dy)
 			if self.butoane & STANGA and self._apasat is not None:
@@ -104,7 +106,7 @@ class CititorMouse(object):
 		if schimbate & FATA and butoane & FATA:
 			self._gest("lateral_fata", x=self.x, y=self.y)
 		if roti:
-			# REL_WHEEL > 0 = rotita impinsa spre ecran = in sus; MouseEcran vrea pasi > 0 = in jos
+			# REL_WHEEL > 0 = wheel pushed towards the screen = up; MouseEcran wants steps > 0 = down
 			self.rotita -= roti
 
 	def _ridicare(self):
@@ -118,14 +120,18 @@ class CititorMouse(object):
 		t, ux, uy = self._ultimClic
 		if acum - t < DUBLU_CLIC_S and abs(self.x - ux) <= DUBLU_CLIC_PX and abs(self.y - uy) <= DUBLU_CLIC_PX:
 			clicuri = 2
-			self._ultimClic = (-1000.0, 0, 0)   # al treilea clic incepe alt dublu clic
+			self._ultimClic = (-1000.0, 0, 0)   # the third click starts another double click
 		else:
 			clicuri = 1
 			self._ultimClic = (acum, self.x, self.y)
 		return self._gest("clic", x=self.x, y=self.y, clicuri=clicuri)
 
+	def misc(self):
+		"""Cursor position after a move (gesture "move": bar on TV image, MouseEcran.move)."""
+		return self._gest("miscare", x=self.x, y=self.y)
+
 	def trimiteRotita(self):
-		"""Pasii adunati, deodata (3 sau mai multi = o pagina in MouseEcran.rotita)."""
+		"""Steps gathered, at once (3 or more = one page in MouseEcran.wheel)."""
 		pasi, self.rotita = self.rotita, 0
 		if pasi:
 			return self._gest("rotita", x=self.x, y=self.y, pasi=pasi)
@@ -152,8 +158,8 @@ def _clasaCursor():
 			p = LoadPixmap(resolveFilename(SCOPE_SKIN_IMAGE, IMAGINE))
 			if p is not None:
 				self["sageata"].instance.setPixmap(p)
-				# fereastra acopera numai sageata (eWidget.setShapeFromPixmap): in jur se vad ecranele de dedesubt; un
-				# fundal transparent ar arata imaginea video (gaura in meniu), nu meniul
+				# window covers only the arrow (eWidget.setShapeFromPixmap): screens underneath are visible around it; a transparent
+				# background would show the video image (hole in the menu), not the menu
 				if hasattr(self.instance, "setShapeFromPixmap"):
 					self.instance.setShapeFromPixmap(p)
 			else:
@@ -163,7 +169,7 @@ def _clasaCursor():
 
 
 class MouseUsb(object):
-	"""Legatura cu eRCMapper si cu ecranul: coada C++ -> CititorMouse -> cursorul si MouseEcran."""
+	"""Connection with eRCMapper and the screen: C++ queue -> CititorMouse -> cursor and MouseEcran."""
 
 	def __init__(self, session, mapper):
 		from enigma import eTimer
@@ -207,7 +213,7 @@ class MouseUsb(object):
 			return False
 
 	def _arunca(self, pachete):
-		# nimic nu se trimite; butoanele se tin minte, ca o ridicare de mai tarziu sa nu fie un clic
+		# nothing is sent; buttons are remembered, so a later release is not a click
 		self.cititor.rotita = 0
 		self.cititor.butoane = pachete[-1][3]
 		self.cititor._apasat = None
@@ -215,7 +221,7 @@ class MouseUsb(object):
 		self.ascunde()
 
 	def _miscareLaEcran(self):
-		"""Ecranul de deasupra deseneaza el sageata (navigatorul web): ii da locul mouse-ului. True daca l-a luat."""
+		"""The top screen draws the arrow itself (web browser): it provides the mouse position. True if it took it."""
 		miscare = getattr(self._ecranCurent(), "hdsMouseMiscare", None)
 		if miscare is None:
 			return False
@@ -234,20 +240,25 @@ class MouseUsb(object):
 		if not pachete:
 			return
 		if self._inStandby():
-			# in standby nimic nu se trimite
+			# in standby nothing is sent
 			self._arunca(pachete)
 			return
 		if self._rcBlocat() and getattr(self._ecranCurent(), "hdsMouseMiscare", None) is None:
-			# telecomanda e a altui program (rc.cpp lasa mouse-ul sa treaca si cu lacatul pus, pentru navigator)
+			# remote control belongs to another program (rc.cpp lets the mouse pass even with the lock on, for the browser)
 			self._arunca(pachete)
 			return
-		# intai cursorul, ca ecranul deschis de un clic sa nu-l acopere pana la pachetul urmator
+		# cursor first, so the screen opened by a click doesn't cover it until the next packet
+		miscat = False
 		for dx, dy, roti, butoane in pachete:
+			miscat = miscat or bool(dx or dy)
 			self.cititor.pachet(dx, dy, roti, butoane)
 		if self._miscareLaEcran():
-			self.ascunde()       # sageata navigatorului tine locul cursorului
+			self.ascunde()       # browser arrow takes the place of the cursor
 		else:
 			self.arata()
+			if miscat:
+				# MOU1512A: small button bar appears on TV image (Components/HdsBaraMouse.py), once on queue clear
+				self.cititor.misc()
 		if self.cititor.rotita and not self.tRotita.isActive():
 			self.cititor.trimiteRotita()
 			self.tRotita.start(ROTITA_MS, True)
@@ -281,7 +292,7 @@ _MOUSE = {}
 
 
 def porneste(session):
-	"""Pornit o data, din Screens/InfoBar.py. Fara eRCMapper.getMouse (binar enigma2 mai vechi): nimic."""
+	"""Started once, from Screens/InfoBar.py. Without eRCMapper.getMouse (older enigma2 binary): nothing."""
 	if "m" in _MOUSE:
 		return _MOUSE["m"]
 	try:

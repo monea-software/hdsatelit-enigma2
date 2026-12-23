@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-# Motorul comun pentru limbile suplimentare pe stick.
-# Baza ramane in NAND. Nu sterge fisierele omului si nu muta /usr.
-# Feedul, indexurile si toate pachetele se verifica inainte de opkg.
+# Common engine for additional languages on the stick.
+# Base remains in NAND. Does not delete user files and does not
+# move /usr. Feed, indexes and all packages are checked before opkg.
 import json
 import hashlib
 import os
@@ -18,8 +18,8 @@ import tarfile
 import copy
 
 def _blocuri():
-	"""Tools.BlockDevices (0.8.0, MNT1: caile din sysfs si pe nucleele vechi), si cand fisierul ruleaza singur (python3
-	<fisier>.py) sau e incarcat fara pachetul Tools: fisierul din Tools de langa"""
+	"""Tools.BlockDevices (0.8.0, MNT1: paths in sysfs and on old kernels), and when the file runs alone (python3
+	<file>.py) or is loaded without the Tools package: the file from Tools nearby"""
 	import sys
 	m = sys.modules.get("hds_block_devices")
 	if m is not None:
@@ -47,30 +47,30 @@ CONF = "etc/hdsatelit-partea-doua.conf"
 DOSAR_NAND = "etc/hdsatelit-partea-doua"
 FISIER_ID = "id"
 FISIER_LEGATURI = "legaturi"
-# STK0512A (05.12.2026): opkg ia drept destinatie implicita PRIMA destinatie citita din /etc/opkg/*.conf (in ordine
-# alfabetica); „hdsatelit-partea-doua.conf” venea inaintea lui opkg.conf (`dest root /`), deci cat partea a doua era montata
-# orice `opkg install` fara -d punea pachetele pe stick, fara legaturi. Numele de acum vine dupa opkg.conf; cel vechi se
-# scoate cand se scrie sau se scoate destinatia.
+# STK0512A (05.12.2026): opkg takes as default destination the FIRST destination read from /etc/opkg/*.conf (in alphabetical
+# order); "hdsatelit-partea-doua.conf" came before opkg.conf (`dest root /`), so while the second part was mounted any `opkg
+# install` without -d put packages on the stick, without links. Current name comes after opkg.conf; the old one is removed
+# when the destination is written or removed.
 OPKG_CONF = "etc/opkg/zz-hdsatelit-partea-doua.conf"
 OPKG_CONF_VECHI = "etc/opkg/hdsatelit-partea-doua.conf"
 STARE = "tmp/hdsatelit-partea-doua.stare"
 FISIER = "hdsatelit-partea-doua.img"
 DEST = "partea2"
 MONTARE_IMPLICIT = "media/hds-partea-doua"
-# numai aceste radacini se leaga (baza: programele, bibliotecile, datele, Enigma2); /etc ramane al bazei in
-# faza 1
+# only these roots are linked (base: programs, libraries, data, Enigma2); /etc remains with the base in
+# phase 1
 RADACINI = ("usr/",)
 REZERVA_MIB = 64
 FS_STICK = ("vfat", "msdos", "exfat", "fuseblk", "ext2", "ext3", "ext4", "ntfs", "ntfs3")
-# discurile USB (si SATA extern) apar ca /dev/sdX; memoria interna e mtd/ubi sau mmcblk, deci nu intra
-# niciodata
+# USB disks (and external SATA) appear as /dev/sdX; internal memory is mtd/ubi or mmcblk, so it never
+# enters
 DISPOZITIV_USB = r"^/dev/sd[a-z]+[0-9]*$"
-# starile (STARE, citite de Enigma2 si de web)
-NEDESCRIS = "nedescris"      # modelul nu are descrierea partii a doua: componenta nu face nimic
-NELEGAT = "nelegat"          # niciun stick legat (ca pana acum)
-LEGAT = "legat"              # stickul legat e montat si legaturile sunt la zi
-LIPSESTE = "lipseste"        # e un stick legat, dar nu l-am gasit la pornire
-STRICAT = "stricat"          # fisierul de pe stick nu trece de e2fsck sau nu se monteaza
+# states (STARE, read by Enigma2 and web)
+NEDESCRIS = "nedescris"      # model does not have the second part description: component does nothing
+NELEGAT = "nelegat"          # no stick linked (as before)
+LEGAT = "legat"              # linked stick is mounted and links are up to date
+LIPSESTE = "lipseste"        # there is a linked stick, but I didn't find it at boot
+STRICAT = "stricat"          # file on stick fails e2fsck or does not mount
 REFUZURI = "refuzuri.json"
 MESAJ_LIPSA = N_("Stickul cu partea a doua lipseste. Limbile de pe el nu sunt disponibile acum. Pune stickul si reporneste receptorul.")
 MESAJ_LIMITA = N_("Acum sunt disponibile limbile. Navigatorul si recunoasterea textului nu sunt inca disponibile pentru acest model.")
@@ -85,7 +85,7 @@ def _t(text):
 
 
 def radacinaNand(radacina=None):
-	"""Numai o radacina NAND cunoscuta poate primi extensia pe stick."""
+	"""Only a known NAND root can receive the extension on the stick."""
 	try:
 		from Components.HdsRadacinaUsb import radacinaNand as verifica
 	except ImportError:
@@ -102,7 +102,7 @@ def radacinaImplicita():
 
 
 def citesteConf(radacina=None):
-	"""Descrierea modelului ({cheie: valoare}) sau None cand modelul nu o are (componenta nu face nimic)"""
+	"""Model description ({key: value}) or None when the model doesn't have it (component does nothing)"""
 	try:
 		with open(_cale(radacina, CONF), encoding="utf-8") as f:
 			text = f.read()
@@ -137,7 +137,7 @@ def _relMontare(conf):
 	return montare(conf).lstrip("/")
 
 
-# ---------------------------------------------------------------- memoria interna si stickurile
+# ---------------------------------------------------------------- internal memory and sticks
 
 def liberMib(cale):
 	try:
@@ -152,7 +152,7 @@ def _decodeazaMount(text):
 
 
 def montari(radacina=None):
-	"""[(dispozitiv, punct, fs, optiuni)] din /proc/mounts"""
+	"""[(device, point, fs, options)] from /proc/mounts"""
 	rez = []
 	try:
 		with open(_cale(radacina, "proc/mounts"), encoding="utf-8", errors="replace") as f:
@@ -165,17 +165,17 @@ def montari(radacina=None):
 	return rez
 
 
-# UUID-ul fiecarui stick candidat (dispozitiv, punct, sistem de fisiere), tinut minte cat ramane montat (12.11.2026):
-# ecranul (la 2 s) si pagina web (la 3 s) cer lista mereu, iar fiecare cerere pornea cate un blkid pe firul principal pentru
-# fiecare stick bun (un proces nou la cateva secunde, pana la 5 s de asteptare cand stickul raspunde greu)
+# UUID of each candidate stick (device, point, file system), remembered while mounted (12.11.2026): screen (at
+# 2 s) and web page (at 3 s) request the list constantly, and each request started a blkid on the main thread for
+# each good stick (a new process every few seconds, up to 5 s wait when the stick responds slowly)
 _identStickuri = {}
 
 
 def candidati(radacina=None, conf=None, exclus=(), liber=None):
-	"""Stickurile pe care se poate pune partea a doua: montate sub /media sau /run/media din USB de tip disc (/dev/sdX),
-	cu scriere, cu sistem de fisiere cunoscut, cu loc liber >= MARIME_MIB + REZERVA_MIB, fara fisierul partii a doua deja
-	(nu se suprascrie nimic) si fara punctele din `exclus` (de pilda dosarul inregistrarilor). `liber` (teste) inlocuieste
-	statvfs. [{punct, liber_mib, fs, dispozitiv}] dupa locul liber, cel mai mare intai."""
+	"""Sticks on which the second part can be placed: mounted under /media or /run/media from USB disk type (/dev/sdX),
+	writable, with a known file system, with free space >= MARIME_MIB + REZERVA_MIB, without the second part file already
+	there (nothing is overwritten) and without points from `exclus` (e.g., the recordings folder). `liber` (tests) replaces
+	statvfs. [{point, liber_mib, fs, device}] sorted by free space, the largest first."""
 	conf = conf or citesteConf(radacina) or {}
 	if not radacinaNand(radacina):
 		return []
@@ -187,7 +187,7 @@ def candidati(radacina=None, conf=None, exclus=(), liber=None):
 	for disp, punct, fs, opt in montari(radacina):
 		if not punct.startswith(("/media/", "/run/media/")) or punct.rstrip("/") == m.rstrip("/") or punct in vazute:
 			continue
-		# HDS_PARTEA_DOUA_DISPOZITIV: numai pentru proba din container, unde "stickul" e un fisier loop
+		# HDS_PARTEA_DOUA_DISPOZITIV: only for container test, where "stick" is a loop file
 		if not re.match(os.environ.get("HDS_PARTEA_DOUA_DISPOZITIV") or DISPOZITIV_USB, disp) or fs not in FS_STICK:
 			continue
 		if not os.environ.get("HDS_PARTEA_DOUA_DISPOZITIV") and not dispozitivUsb(disp, radacina):
@@ -213,7 +213,7 @@ def candidati(radacina=None, conf=None, exclus=(), liber=None):
 		identNoi[cheie] = ident
 		rez.append({"punct": punct, "liber_mib": l, "fs": fs,
 			"dispozitiv": disp, "ident": ident.strip()})
-	# numai stickurile bune vazute acum: unul scos si altul pus in loc trece printr-o verificare fara el, deci blkid din nou
+	# only good sticks seen now: one removed and another put in its place goes through a check without it, so blkid again
 	_identStickuri.clear()
 	_identStickuri.update(identNoi)
 	rez.sort(key=lambda x: -x["liber_mib"])
@@ -223,17 +223,17 @@ def candidati(radacina=None, conf=None, exclus=(), liber=None):
 def dispozitivUsb(disp, radacina=None):
 	if not re.match(DISPOZITIV_USB, disp):
 		return False
-	# 0.8.0 (MNT1): locul pe magistrala si pe sysfs-ul vechi (Vu+ Duo2), din /sys/block/<disc>/device
+	# 0.8.0 (MNT1): location on bus and on old sysfs (Vu+ Duo2), from /sys/block/<disk>/device
 	cale = _blocuri().sysBlockDevicePath(os.path.basename(disp), None, None, _cale(radacina, "sys/class/block"), _cale(radacina, "sys/block"))
 	return any(re.match(r"usb[0-9]+$", p) for p in cale.replace("\\", "/").split("/"))
 
 
 def fisiereGasite(radacina=None, conf=None):
-	"""Caile (cu radacina) ale fisierelor hdsatelit-partea-doua.img de pe stickurile montate, fiecare fisier o data.
-	SCS0612A (06.12.2026, AS559, Vu+ Solo2): udev (/etc/udev/scripts/mount.sh, MOUNT_BASE=/run/media) monteaza stickul la
-	/run/media/<eticheta>-sdX inainte de Enigma2, iar /media/hdd vine abia din Enigma2; cu numai /media/ porneste (S05, inainte
-	de Enigma2) nu gasea niciodata fisierul si scria "lipseste" la fiecare pornire. Acelasi stick montat in ambele locuri
-	(dupa pornirea Enigma2) da acelasi fisier: se ia o data (dupa dispozitiv si inode), cu calea vazuta prima."""
+	"""Paths (with root) of hdsatelit-partea-doua.img files on mounted sticks, each file once. SCS0612A
+	(06.12.2026, AS559, Vu+ Solo2): udev (/etc/udev/scripts/mount.sh, MOUNT_BASE=/run/media) mounts the stick at
+	/run/media/<label>-sdX before Enigma2, and /media/hdd comes only from Enigma2; with only /media/ start (S05, before
+	Enigma2) it never found the file and wrote "missing" at every boot. The same stick mounted in both places (after
+	Enigma2 start) gives the same file: taken once (by device and inode), with the path seen first."""
 	m = montare(conf)
 	rez = []
 	vazute = set()
@@ -257,7 +257,7 @@ def fisiereGasite(radacina=None, conf=None):
 	return rez
 
 
-# ---------------------------------------------------------------- starea in memoria interna
+# ---------------------------------------------------------------- status in internal memory
 
 def idLegat(radacina=None):
 	try:
@@ -279,7 +279,7 @@ def _scrieAtomic(cale, text):
 
 
 def _scrieDacaAltfel(cale, text):
-	"""Scrie numai daca s-a schimbat (memoria NAND: fara scrieri la fiecare pornire)"""
+	"""Write only if changed (NAND memory: no writes at every boot)"""
 	try:
 		with open(cale, encoding="utf-8") as f:
 			if f.read() == text:
@@ -314,7 +314,7 @@ def esteMontat(radacina=None, conf=None):
 
 
 def puneDestinatiaOpkg(radacina, conf, pornita):
-	"""Destinatia opkg numai cat fisierul e montat; altfel o scoate (opkg nu are unde scrie in NAND)"""
+	"""Opkg destination only while the file is mounted; otherwise remove it (opkg has nowhere to write in NAND)"""
 	vechi = _cale(radacina, OPKG_CONF_VECHI)
 	if os.path.lexists(vechi):
 		os.remove(vechi)
@@ -328,11 +328,11 @@ def puneDestinatiaOpkg(radacina, conf, pornita):
 	return False
 
 
-# ---------------------------------------------------------------- legaturile (ca GNU stow)
+# ---------------------------------------------------------------- links (like GNU stow)
 
 def fisiereDestinatie(radacina, conf):
-	"""Caile relative (fara montare) ale fisierelor pachetelor din destinatie, din listele opkg ale ei, numai sub
-	RADACINI; {cale: pachet}"""
+	"""Relative paths (without mount) of package files in destination, from its opkg lists, only under
+	ROOTS; {path: package}"""
 	rm = _relMontare(conf)
 	dinfo = os.path.join(_cale(radacina, rm), "var", "lib", "opkg", "info")
 	rez = {}
@@ -355,7 +355,7 @@ def fisiereDestinatie(radacina, conf):
 				r = r.lstrip("/")
 			if not r or ".." in r.split("/") or not r.startswith(RADACINI):
 				continue
-			# numai fisierele (si legaturile) din destinatie; dosarele vin singure
+			# only files (and links) in destination; folders come by themselves
 			p = os.path.join(_cale(radacina, rm), r)
 			if os.path.isdir(p) and not os.path.islink(p):
 				continue
@@ -368,7 +368,7 @@ def _tinta(conf, rel):
 
 
 def _inMontare(cale, conf):
-	"""True cand `cale` duce (prin legaturi) in punctul de montare al partii a doua"""
+	"""True when `cale` leads (via links) to the mount point of the second part"""
 	try:
 		r = os.path.realpath(cale)
 	except OSError:
@@ -385,10 +385,10 @@ def _esteANoastra(cale, tinta):
 
 
 def legaturiDorite(radacina, conf, inventar=None):
-	"""({cale relativa: tinta}, [conflicte]): pentru fiecare fisier din destinatie, cel mai inalt dosar (sub
-	RADACINI, niciodata o radacina insasi) care nu exista in memoria interna sau e deja legatura noastra; daca toti
-	parintii exista ca dosare adevarate, fisierul insusi. O cale ocupata de baza (fisier, dosar pus de altcineva sau
-	legatura straina) e conflict."""
+	"""({relative path: target}, [conflicts]): for each file in destination, the highest folder (under
+	ROOTS, never a root itself) that does not exist in internal memory or is already our link; if all parents
+	exist as real folders, the file itself. A path occupied by base (file, folder put by someone else or
+	foreign link) is a conflict."""
 	inventar = inventar or {}
 	dorite = {}
 	conflicte = []
@@ -405,7 +405,7 @@ def legaturiDorite(radacina, conf, inventar=None):
 			if not os.path.lexists(full) or _esteANoastra(full, t) or (p in inventar and _esteANoastra(full, inventar[p])):
 				gasit = p
 				break
-			# un dosar al bazei (si o legatura a bazei spre un dosar din memoria interna): se coboara in el
+			# a base folder (and a base link to a folder in internal memory): descend into it
 			if i < len(parti) and os.path.isdir(full) and not _inMontare(full, conf):
 				continue
 			conflicte.append(p)
@@ -434,9 +434,9 @@ def _scrieInventar(radacina, inv):
 
 
 def reconciliaza(radacina=None, conf=None, numai_scoate=False):
-	"""Aduce legaturile din memoria interna la listele opkg ale destinatiei (stickul trebuie sa fie montat; numai_scoate:
-	le scoate pe toate, la dezlegare). Scoate numai legaturile din inventar care sunt inca legaturi spre tinta noastra.
-	Intoarce {"puse": [...], "scoase": [...], "conflicte": [...]}"""
+	"""Brings links from internal memory to destination opkg lists (stick must be mounted; numai_scoate: removes
+	them all, on unlinking). Removes only links from inventory that are still links to our target. Returns
+	{"puse": [...], "scoase": [...], "conflicte": [...]}"""
 	radacina = radacina or radacinaImplicita()
 	conf = conf or citesteConf(radacina)
 	inv = citesteInventar(radacina)
@@ -448,7 +448,7 @@ def reconciliaza(radacina=None, conf=None, numai_scoate=False):
 			return {"puse": [], "scoase": [], "conflicte": conflicte}
 	scoase = []
 	puse = []
-	# intai scoaterea (o legatura pe dosar poate fi inlocuita de legaturi mai adanci, sau invers)
+	# first removal (a folder link can be replaced by deeper links, or vice versa)
 	for rel in sorted(inv, key=lambda x: -x.count("/")):
 		if dorite.get(rel) == inv[rel]:
 			continue
@@ -476,10 +476,10 @@ def reconciliaza(radacina=None, conf=None, numai_scoate=False):
 	return {"puse": puse, "scoase": scoase, "conflicte": sorted(set(conflicte))}
 
 
-# ---------------------------------------------------------------- comenzile sistemului
+# ---------------------------------------------------------------- system commands
 
 def _ruleaza(argv, timp=600):
-	"""(cod, iesirea); cod 127 cand programul lipseste"""
+	"""(code, output); code 127 when program is missing"""
 	try:
 		r = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timp)
 		return r.returncode, r.stdout.decode("utf-8", "replace")
@@ -490,7 +490,7 @@ def _ruleaza(argv, timp=600):
 
 
 def ocupaOperatia(radacina=None):
-	"""Lacat pe intreaga operatie, inclusiv intre procesele CLI si Enigma2."""
+	"""Lock on the entire operation, including between CLI and Enigma2 processes."""
 	cale = _cale(radacina, "var/run/hds-partea-doua.lock")
 	f = None
 	try:
@@ -540,7 +540,7 @@ def _citesteId(radacina, conf):
 
 
 def verificaFisier(cale):
-	"""e2fsck -p pe fisierul nemontat: 0/1/2 = bun (2: reparat; pe un fisier loop nu cere repornire), altfel stricat"""
+	"""e2fsck -p on unmounted file: 0/1/2 = good (2: repaired; on a loop file it does not require reboot), otherwise broken"""
 	cod, iesire = _ruleaza(["e2fsck", "-p", cale], 300)
 	return cod in (0, 1, 2), cod, iesire
 
@@ -559,10 +559,10 @@ def demonteaza(radacina=None, conf=None):
 	return cod == 0
 
 
-# ---------------------------------------------------------------- pornirea, pregatirea, instalarea
+# ---------------------------------------------------------------- startup, preparation, installation
 
 def porneste(radacina=None, asteapta=None, dormi=time.sleep):
-	"""La pornire, inainte de Enigma2: monteaza stickul legat si reconciliaza legaturile. Nu arunca."""
+	"""At boot, before Enigma2: mount the linked stick and reconcile links. Do not discard."""
 	radacina = radacina or radacinaImplicita()
 	conf = citesteConf(radacina)
 	if conf is None or not radacinaNand(radacina):
@@ -627,8 +627,8 @@ def pregateste(punct, radacina=None, progres=None, ident=None):
 
 
 def _pregateste(punct, radacina=None, progres=None, ident=None):
-	"""Face fisierul ext4 pe stickul montat la `punct` (din sablon, fara sa stearga ceva), il verifica, il monteaza si
-	il leaga de receptor. (bine, mesaj)"""
+	"""Creates the ext4 file on the stick mounted at `punct` (from template, without deleting anything), verifies it, mounts it, and
+	links it to the receiver. (ok, message)"""
 	radacina = radacina or radacinaImplicita()
 	conf = citesteConf(radacina)
 	if conf is None:
@@ -648,7 +648,7 @@ def _pregateste(punct, radacina=None, progres=None, ident=None):
 	nevoie = _int(conf.get("MARIME_MIB"), 1024) + REZERVA_MIB
 	if liberMib(p) < nevoie:
 		return False, _t("pe stick nu sunt %d MiB liberi") % nevoie
-	# Deschiderea exclusiva nu poate trunchia un fisier existent pe FAT/exFAT.
+	# Exclusive opening cannot truncate an existing file on FAT/exFAT.
 	creat = False
 	progres(_t("scriu fisierul pe stick"))
 	try:
@@ -686,8 +686,8 @@ def _pregateste(punct, radacina=None, progres=None, ident=None):
 
 
 def instaleaza(fisiere, radacina=None, intrari=None, configurare=None):
-	"""Instaleaza in destinatia de pe stick pachetele date (fisiere .ipk deja verificate), apoi reconciliaza. Numai cu
-	stickul legat si montat. (bine, iesirea opkg, rezultatul legarii)"""
+	"""Installs given packages (already verified .ipk files) in the destination on the stick, then reconciles. Only
+	with stick linked and mounted. (good, opkg output, linking result)"""
 	radacina = radacina or radacinaImplicita()
 	if not intrari or not configurare or len(fisiere) != len(intrari):
 		return False, _t("Pachetele locale trebuie verificate din starea semnata."), None
@@ -702,7 +702,7 @@ def instaleaza(fisiere, radacina=None, intrari=None, configurare=None):
 	cod, iesire = _ruleaza(argv, 600)
 	if cod:
 		return False, iesire, None
-	# Configurarea privata nu are surse. Opkg primeste numai fisierele verificate.
+	# Private configuration has no sources. Opkg receives only verified files.
 	argv.remove("--noaction")
 	cod, iesire = _ruleaza(argv, 3600)
 	A = _actualizari()
@@ -717,7 +717,7 @@ def instaleaza(fisiere, radacina=None, intrari=None, configurare=None):
 
 
 def stare(radacina=None):
-	"""Ce stie Enigma2 si pagina web: starea de la pornire, descrierea modelului, memoria libera, stickurile bune"""
+	"""What Enigma2 and web page know: boot status, model description, free memory, good sticks"""
 	radacina = radacina or radacinaImplicita()
 	conf = citesteConf(radacina)
 	d = citesteStare(radacina)
@@ -735,7 +735,7 @@ def stare(radacina=None):
 
 
 def candidatUnic(d):
-	"""Comanda directă numește numai unicul mediu eligibil, înainte de legare."""
+	"""Direct command names only the single eligible medium, before linking."""
 	c = d.get("candidati") or []
 	if d.get("descris") and not d.get("legat") and not d.get("montat") and len(c) == 1:
 		return dict(c[0])
@@ -749,8 +749,8 @@ def alegereDisponibila(d, punct, ident=None):
 
 
 def trebuieIntrebat(d, refuzat_la=0, acum=None, zile=30):
-	"""Fereastra de la pornire: modelul e descris, memoria interna libera e sub prag, niciun stick legat, e pus un stick
-	bun si omul n-a spus "Nu acum" in ultimele `zile` zile"""
+	"""Startup window: the model is described, free internal memory is below threshold, no stick connected, a good stick is inserted
+	and the user hasn't said "Not now" in the last `zile` days"""
 	acum = time.time() if acum is None else acum
 	if not d.get("descris") or not d.get("nand") or d.get("legat") or not d.get("candidati"):
 		return False
@@ -803,14 +803,14 @@ def _actualizari():
 
 
 def _permisPeStick(nume):
-	"""Pe stick sunt auditate numai metapachetul partii a doua si cataloagele (fara scripturi, faraScripturi)."""
+	"""On the stick, only the second part metapackage and catalogs are audited (no scripts, faraScripturi)."""
 	return nume == "hdsatelit-partea-doua-continut" or nume.startswith("enigma2-hdsatelit-po-")
 
 
 def feedSemnat(A, adresa, server, surse, pc, credentiale=None, deschide=None):
-	"""{nume: strofa} din indexurile Packages ale arhitecturilor receptorului, fiecare verificat fata de marimea si
-	suma din stare.json semnat ("indexuri"); la acelasi nume, versiunea cea mai noua, apoi arhitectura cu prioritatea
-	mai mare. ValueError cand un index nu e chiar cel semnat (sau nu se poate citi)."""
+	"""{name: strofa} from the receiver architecture Packages indices, each verified against the size and sum in
+	the signed stare.json ("indices"); for the same name, the newest version, then the architecture with higher
+	priority. ValueError when an index is not the signed one (or cannot be read)."""
 	feed = {}
 	for arh in sorted(set(s[2] for s in surse)):
 		if arh not in pc.arhitecturi:
@@ -818,7 +818,7 @@ def feedSemnat(A, adresa, server, surse, pc, credentiale=None, deschide=None):
 		x = (server.get("indexuri") or {}).get(arh) or {}
 		corp, e = A._cere(adresa + "/" + arh + "/Packages", credentiale,
 			deschide=deschide, maxim=32 * 1024 * 1024, accept="text/plain")
-		# 0.7.5 (REL, TODO 13.11 03:05): un index gol (0 octeti, arhitectura fara pachete) e bun daca stare.json il semneaza asa
+		# 0.7.5 (REL, TODO 13.11 03:05): an empty index (0 bytes, architecture without packages) is valid if stare.json signs it as such.
 		if e or corp is None or len(corp) != x.get("marime") or hashlib.sha256(corp).hexdigest() != x.get("sha256"):
 			raise ValueError(_t("Indexul pachetelor nu este cel semnat: ") + arh)
 		for s in A.P.strofe_din_text(corp.decode("utf-8")):
@@ -833,9 +833,9 @@ def feedSemnat(A, adresa, server, surse, pc, credentiale=None, deschide=None):
 
 
 def planContinut(feed, instalate, cerute, A=None, permise=None):
-	"""Inchiderea dependintelor din indexuri semnate. Lipsurile opresc instalarea. permise(nume): ce pachete au voie in
-	plan; implicit numai cele auditate pentru stick (_permisPeStick). Completarile din memoria interna
-	(Components/HdsLimbaRestaurare.py) primesc orice pachet semnat, ca la actualizari."""
+	"""Closing dependencies from signed indices. Missing items stop installation. allowed(name): which packages are permitted
+	in the plan; by default only those audited for the stick (_permisPeStick). Additions from internal
+	memory (Components/HdsLimbaRestaurare.py) receive any signed package, like updates."""
 	A = A or _actualizari()
 	permise = permise or _permisPeStick
 	plan = {}
@@ -850,10 +850,12 @@ def planContinut(feed, instalate, cerute, A=None, permise=None):
 				raise ValueError(_t("Dependinte incompatibile: ") + n)
 			return
 		if s is None or (op and not A._satisface(s.get("version", ""), op, v)):
-			raise ValueError(_t("Pachetul lipseste din feedul semnat: ") + n)
+			eroare = ValueError(_t("Pachetul lipseste din feedul semnat: ") + n)
+			eroare.lipseste = n
+			raise eroare
 		if n in instalate and A.P.compara_versiuni(instalate[n], s["version"]) >= 0:
 			return
-		# Pe stick sunt auditate numai metapachetele si cataloagele.
+		# Only metapackages and catalogs are audited on the stick.
 		if not permise(n):
 			raise ValueError(_t("Pachetul nu este inca auditat pentru stick: ") + n)
 		plan[n] = s
@@ -864,7 +866,11 @@ def planContinut(feed, instalate, cerute, A=None, permise=None):
 			ales = next((x for x in grup if x[0] in feed and
 				(not x[1] or A._satisface(feed[x[0]]["version"], x[1], x[2]))), None)
 			if not ales:
-				raise ValueError(_t("Dependinta lipseste: ") + n)
+				# CAN2112B: the message named only the package that asks; what the feed lacks is the other one
+				lipseste = " | ".join(x[0] + (" (%s %s)" % (x[1], x[2]) if x[1] else "") for x in grup)
+				eroare = ValueError(_t("Dependinta lipseste: ") + "%s > %s" % (n, lipseste))
+				eroare.lipseste = lipseste
+				raise eroare
 			adauga(*ales)
 	for n in cerute:
 		adauga(n, obligatoriu=True)
@@ -881,7 +887,7 @@ def verificaPachet(cale, intrare):
 
 
 def faraScripturi(cale):
-	"""Citeste controlul IPK fara extractie. Orice script cere audit separat."""
+	"""Read IPK control without extraction. Any script requires separate audit."""
 	with open(cale, "rb") as f:
 		if f.read(8) != b"!<arch>\n":
 			raise ValueError(_t("Format IPK necunoscut"))
@@ -906,7 +912,7 @@ def faraScripturi(cale):
 
 
 def _localDeschide(dosar, adresa_baza):
-	"""Aceeasi verificare a semnaturii pentru dosarul copiat de pe PC."""
+	"""Same signature verification for the folder copied from PC."""
 	def deschide(cerere, timeout=None):
 		adresa = cerere.full_url
 		prefix = adresa_baza.rstrip("/") + "/"
@@ -920,8 +926,8 @@ def _localDeschide(dosar, adresa_baza):
 
 
 def actualizeazaContinut(radacina=None, progres=None, offline=None, lacat=None, cerute=(), deschide=None):
-	"""deschide: cititorul unei surse fara retea deja verificate de apelant (zip-ul de completari de pe stick,
-	Components/HdsLimbaRestaurare.SursaStick); semnatura, indexurile si sumele se verifica la fel ca online."""
+	"""open: reader of a non-network source already verified by the caller (the additions zip from the stick,
+	Components/HdsLimbaRestaurare.SursaStick); signature, indices, and sums are verified just like online."""
 	radacina = radacina or radacinaImplicita()
 	propriu = lacat is None
 	lacat = lacat if lacat is not None else ocupaOperatia(radacina)
@@ -935,7 +941,7 @@ def actualizeazaContinut(radacina=None, progres=None, offline=None, lacat=None, 
 
 
 def _actualizeazaContinut(radacina=None, progres=None, offline=None, cerute=(), deschide=None):
-	"""Semnatura, indexuri, plan, SHA256, proba opkg, instalare fara surse, legaturi."""
+	"""Signature, indices, plan, SHA256, opkg test, installation without sources, links."""
 	radacina = radacina or radacinaImplicita()
 	progres = progres or (lambda text: None)
 	conf = citesteConf(radacina)
@@ -945,7 +951,7 @@ def _actualizeazaContinut(radacina=None, progres=None, offline=None, cerute=(), 
 	A = _actualizari()
 	pc = A.P.citeste_configurarea(radacina)
 	canal, surse, baza = A.canalul(radacina, pc)
-	# 0.7.9 (UNF9): feedul din adrese poate fi si un feed unic (alta baza decat cea scrisa); stare.json hotaraste mai jos
+	# 0.7.9 (UNF9): the feed in addresses can also be a unique feed (different base than the written one); stare.json decides below
 	scrisa = A.baza_receptorului(radacina)
 	if canal not in ("public", "proba") or not surse or not A.baza_feed_potrivita(baza, scrisa):
 		return False, _t("Sursa partii a doua lipseste sau cere o alta imagine.")
@@ -958,8 +964,8 @@ def _actualizeazaContinut(radacina=None, progres=None, offline=None, cerute=(), 
 		server, eroare = A.descarca_stare(adresa + "/stare.json", credentiale, deschide=deschide)
 		if eroare:
 			raise ValueError(_t("Feedul nu poate fi verificat: ") + server.get("eroare", eroare))
-		# VAN1 (0.8.0): imagine_noua numai cand e si pentru acest receptor (modelul lasat pe dinafara de o versiune isi
-		# pune partea a doua din feed ca inainte); arhitecturile din arch.conf
+		# VAN1 (0.8.0): imagine_noua only when it is also for this receiver (model left out by a version puts its
+		# second part from the feed as before); architectures from arch.conf
 		if A.motiv_baza(server, baza, scrisa) or A.imagine_noua_pentru(server, pc.arhitecturi) or \
 				server.get("canal", canal) != canal:
 			raise ValueError(_t("Continutul cere o alta imagine sau alt canal."))
@@ -987,7 +993,7 @@ def _actualizeazaContinut(radacina=None, progres=None, offline=None, cerute=(), 
 				for n in os.listdir(info)):
 			raise ValueError(_t("Stickul contine scripturi de pachet care nu sunt auditate."))
 		configurare = os.path.join(dosar, "opkg.conf")
-		# Starea bazei este numai o copie, fara scripturi si fara cai spre NAND.
+		# Database state is only a copy, without scripts and without paths to NAND.
 		baza_virtuala = os.path.join(dosar, "baza")
 		copie = []
 		for s in A.P.citeste_strofe(A._cale(radacina, pc.status_file)):
@@ -1013,7 +1019,7 @@ def _actualizeazaContinut(radacina=None, progres=None, offline=None, cerute=(), 
 
 
 def detaseazaPentruBaza(radacina=None):
-	"""Baza se actualizeaza fara a urma legaturile spre stick."""
+	"""Database updates without following links to the stick."""
 	radacina = radacina or radacinaImplicita()
 	if not citesteConf(radacina) or not radacinaNand(radacina):
 		return False
@@ -1037,7 +1043,7 @@ def dupaActualizareaBazei(radacina=None, actualizeaza=True, lacat=None):
 
 
 class Lucrare:
-	"""Aceeasi lucrare pentru ecran si web. Firul nu atinge interfata Enigma2."""
+	"""Same work for screen and web. The thread does not touch the Enigma2 interface."""
 	def __init__(self):
 		self.ocupat = False
 		self.mesaj = ""
@@ -1045,7 +1051,7 @@ class Lucrare:
 		self.lacat = threading.Lock()
 
 	def porneste(self, punct=None, ident=None):
-		# Rezervarea nu citeste discul. UUID-ul vazut nu se deduce din starea noua.
+		# Reservation does not read the disk. The seen UUID is not deduced from the new state.
 		if punct and not ident:
 			return False
 		with self.lacat:
@@ -1097,10 +1103,10 @@ lucrare = Lucrare()
 
 
 class Inventar:
-	"""Un singur lucrator pentru inventar si comenzi TV/web; fara callbackuri GUI.
+	"""A single worker for inventory and TV/web commands; no GUI callbacks.
 
-	Lacatul protejeaza numai fotografiile mici si cererile, niciodata I/O.
-	Invalidarea arunca rezultatul unei citiri incepute in generatia anterioara.
+	The lock protects only small photos and requests, never I/O. Invalidation
+	discards the result of a read started in the previous generation.
 	"""
 	PROASPAT_S = 10.0
 
@@ -1131,7 +1137,7 @@ class Inventar:
 			self._cond.notify_all()
 
 	def hotplug(self):
-		# Harddisk este deja initializat de sesiune. Nu-l importam pe calea web.
+		# Harddisk is already initialized by the session. We do not import it via the web path.
 		m = sys.modules.get("Components.Harddisk")
 		lista = getattr(getattr(m, "harddiskmanager", None), "on_partition_list_change", None)
 		if not self._hotplug and lista is not None:
@@ -1158,7 +1164,7 @@ class Inventar:
 			self._cond.notify_all()
 
 	def oferta(self):
-		# Numai lucratorul ofertei asteapta, nici GUI si nici reactorul.
+		# Only the offer worker waits, neither GUI nor the reactor.
 		with self._cond:
 			while True:
 				d = self.citeste()
@@ -1184,7 +1190,7 @@ class Inventar:
 				comanda()
 				continue
 			try:
-				# Un stick schimbat fara tic intermediar la acelasi punct cere UUID nou.
+				# A stick changed without an intermediate tick at the same point requires a new UUID.
 				_identStickuri.clear()
 				d = stare()
 				r = refuzuri()
@@ -1196,7 +1202,7 @@ class Inventar:
 				if generatie == self._generatie:
 					self._date, self._refuzuri = d, r
 					self._pana = time.monotonic() + self.PROASPAT_S
-					# Ticurilor din timpul aceleiasi citiri le ajunge acest rezultat.
+					# Ticks during the same read are satisfied by this result.
 					self._cerut = False
 				self._cond.notify_all()
 

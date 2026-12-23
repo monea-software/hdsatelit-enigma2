@@ -2,14 +2,14 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# EGExtraInfo: convertorul cerut de temele scrise pentru alte imagini Enigma2 (12 teme din feeduri, 62 de folosiri; Premium-FHD
-# il cere in bara canalului cu E-C-N). Tipurile, tabelul sistemelor si culorile barei sunt cele ale convertorului GPL-2.0 cu
-# acelasi nume dintr-un enigma2 public (lib/python/Components/Converter/EGExtraInfo.py; nota autorilor: "Based on PliExtraInfo,
-# recoded by meo"). Datele vin din ce stie imaginea despre decodare (Components/HdsEcm.py prin HdsCommon.ecm_info), nu din
-# /tmp/ecm.info; adresele, cititoarele si porturile nu se arata niciodata. O valoare pe care nu o stim ramane goala.
+# EGExtraInfo: the converter requested by themes written for other Enigma2 images (12 themes from feeds, 62 of uses; Premium-FHD
+# requests it in the channel bar with E-C-N). The types, system table, and bar colors are those of the GPL-2.0 converter
+# with the same name from a public enigma2 (lib/python/Components/Converter/EGExtraInfo.py; authors' note: "Based on PliExtraInfo,
+# recoded by meo"). Data comes from what the image knows about decoding (Components/HdsEcm.py via HdsCommon.ecm_info),
+# not from /tmp/ecm.info; addresses, readers, and ports are never shown. A value we do not know remains empty.
 #
-# Tipurile (text): CamName, NetInfo, EcmInfo, E-C-N, CryptoBar; (boolean): CryptoCaid<Sistem>Available si
-# CryptoCaid<Sistem>Selected, cu <Sistem> = Seca, Via, Irdeto, NDS, Conax, CryptoW, Beta, Nagra, Biss, Dre.
+# Types (text): CamName, NetInfo, EcmInfo, E-C-N, CryptoBar; (boolean): CryptoCaid<System>Available and
+# CryptoCaid<System>Selected, with <System> = Seca, Via, Irdeto, NDS, Conax, CryptoW, Beta, Nagra, Biss, Dre.
 import time
 
 from enigma import iServiceInformation
@@ -22,7 +22,7 @@ try:
 except Exception:
 	C = None
 
-# (de la, pana la, numele, litera din bara), ca in convertorul original
+# (from, to, name, letter in the bar), as in the original converter.
 CAID_DATA = (
 	(0x1700, 0x17ff, "Beta", "B"),
 	(0x600, 0x6ff, "Irdeto", "I"),
@@ -36,18 +36,18 @@ CAID_DATA = (
 	(0x2600, 0x2600, "Biss", "BI"),
 )
 _LITERA = dict((nume, litera) for _a, _b, nume, litera in CAID_DATA)
-# culorile barei (codurile \c ale enigma2): sistemul care decodeaza, cele din canal, celelalte
+# bar colors (enigma2 \c codes): the system that decodes, those in the channel, the others.
 CULOARE_ALES = "\\c0000??00"
 CULOARE_CANAL = "\\c00????00"
 CULOARE_ALTUL = "\\c007?7?7?"
 CULOARE_SFARSIT = "\\c00??????"
-# protocoalele care decodeaza singure, fara card si fara retea (in raspunsul modulului, "internal" e cititorul de card al
-# receptorului, deci Card; HdsEcm.PROTOCOALE_LOCALE)
+# protocols that decode alone, without a card and without a network (in the module response, "internal" is the receiver's
+# card reader, so Card; HdsEcm.PROTOCOALE_LOCALE).
 _EMU = ("emu", "constcw")
 
 
 def ecmProaspat():
-	"""Dictionarul ultimei decodari (HdsEcm.stare), numai daca e proaspat (HdsCommon.ECM_FRESH_S), altfel {}."""
+	"""Dictionary of the last decoding (HdsEcm.stare), only if fresh (HdsCommon.ECM_FRESH_S), otherwise {}."""
 	if C is None:
 		return {}
 	try:
@@ -112,7 +112,7 @@ class EGExtraInfo(Poll, Converter, object):
 			return ""
 
 	def GetEcmInfo(self):
-		"""Ce stie imaginea despre decodare, cu cheile convertorului original (fara adrese si cititoare)."""
+		"""What the image knows about decoding, with the original converter keys (without addresses and readers)."""
 		d = ecmProaspat()
 		caid = d.get("caid", 0)
 		prov = d.get("prov", -1)

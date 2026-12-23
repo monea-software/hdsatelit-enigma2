@@ -2,14 +2,14 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsIptvSubtitrari: pistele WebVTT dintr-un canal HLS. Demuxerul HLS din playerul de acum nu le deschide, deci le citeste un fir de aici,
-# prin releu (Components/HdsIptvAdrese.py), numai pe cea aleasa de om, iar replicile merg in player ca la un fisier de subtitrari
-# (setExternalSubtitles / setExternalSubtitleCues): apar in meniul normal de subtitrari si trec prin traducerea existenta.
+# HdsIptvSubtitrari: WebVTT tracks from an HLS channel. The HLS demuxer in the current player doesn't open them, so a thread here reads them,
+# via relay (Components/HdsIptvAdrese.py), only the one chosen by the user, and the lines go to the player like a subtitle file
+# (setExternalSubtitles / setExternalSubtitleCues): they appear in the normal subtitle menu and go through existing translation.
 #
-# Timpul: o replica are timpul din fisierul ei, legat de ceasul imaginii prin X-TIMESTAMP-MAP; pozitia playerului incepe de la primul segment
-# video, al carui prim PTS il afla releul.
+# Time: a line has the time from its file, linked to the image clock via X-TIMESTAMP-MAP; the player position starts from the first video
+# segment, whose first PTS the relay finds.
 #
-# Partea de sus nu cere enigma2: se probeaza pe PC.
+# The top part does not require enigma2: it is tested on PC.
 
 import re
 import threading
@@ -20,10 +20,10 @@ from Components import HdsIptvSurse as I
 MAX_OCTETI_LISTA = 1024 * 1024
 MAX_OCTETI_SEGMENT = 256 * 1024
 MAX_REPLICI = 5000
-INAINTE_MS = 60000       # cat se aduce inaintea imaginii, la un film
-PE_TURA = 8              # segmente pe tura, ca firul sa nu tina releul ocupat
+INAINTE_MS = 60000       # how much is fetched before the image, for a movie
+PE_TURA = 8              # segments per turn, so the thread does not keep the relay busy
 PTS_CERC = 1 << 33
-TIP_WEBVTT = 7           # stWebVTT din lib/service/servicemp3.h
+TIP_WEBVTT = 7           # stWebVTT from lib/service/servicemp3.h
 
 _ATRIBUT = re.compile(r'([A-Z0-9\-]+)=("[^"]*"|[^,]*)')
 _HARTA = re.compile(r"X-TIMESTAMP-MAP=([^\r\n]+)")
@@ -32,7 +32,7 @@ _LOCAL = re.compile(r"LOCAL:(\d+):(\d+):(\d+)[.,](\d+)")
 
 
 def pisteDinLista(text):
-	"""Pistele de subtitrare din lista principala HLS: [{"nume", "limba", "uri"}]."""
+	"""Subtitle tracks from the main HLS list: [{"name", "language", "uri"}]."""
 	rez = []
 	for rand in text.splitlines():
 		if not rand.startswith("#EXT-X-MEDIA:"):
@@ -44,7 +44,7 @@ def pisteDinLista(text):
 
 
 def citesteLista(text):
-	"""Lista unei piste: (numarul primului segment, [(durata in secunde, adresa)], lista e intreaga)."""
+	"""List of a track: (number of the first segment, [(duration in seconds, address)], the list is complete)."""
 	secventa, segmente, durata = 0, [], 0.0
 	for rand in text.splitlines():
 		rand = rand.strip()
@@ -64,7 +64,7 @@ def citesteLista(text):
 
 
 def decalajMs(text, pts0):
-	"""Cat se aduna la timpul din fisier ca sa ajunga pe pozitia playerului. Fara harta sau fara PTS-ul imaginii: nimic."""
+	"""How much to add to the file time to reach the player position. Without a map or image PTS: nothing."""
 	m = _HARTA.search(text)
 	if not m or pts0 is None:
 		return 0
@@ -83,7 +83,7 @@ def decalajMs(text, pts0):
 
 
 def repliciSegment(text, pts0):
-	"""Replicile unui segment, pe pozitia playerului: [(inceput_ms, sfarsit_ms, text, sus)]."""
+	"""Replicas of a segment, on the player's position: [(inceput_ms, sfarsit_ms, text, up)]."""
 	from Components import HdsSubtitrariFilm as F
 	dec = decalajMs(text, pts0)
 	rez = []
@@ -94,7 +94,7 @@ def repliciSegment(text, pts0):
 
 
 def _aduce(uri, maxim):
-	"""Numai prin releu: adresa adevarata nu ajunge aici."""
+	"""Only via relay: the real address does not reach here."""
 	from urllib.request import ProxyHandler, Request, build_opener
 	o = build_opener(ProxyHandler({}))
 	with o.open(Request("http://127.0.0.1:%d%s" % (I.PORT, uri)), timeout=8) as f:
@@ -102,7 +102,7 @@ def _aduce(uri, maxim):
 
 
 class Pista(object):
-	"""O pista: ce s-a adus din ea si replicile ei."""
+	"""A track: what has been fetched from it and its cues."""
 
 	def __init__(self, uri, aduce=None):
 		self.uri = uri
@@ -113,7 +113,7 @@ class Pista(object):
 		self.pas_s = 4.0
 
 	def tura(self, pts0, pozitie_ms=None):
-		"""Citeste lista si segmentele noi, cate PE_TURA. -> True daca mai sunt de adus acum."""
+		"""Read the list and new segments, how many PE_TURA. -> True if there are more to bring now."""
 		secventa, segmente, intreaga = citesteLista(self.aduce(self.uri, MAX_OCTETI_LISTA))
 		if segmente:
 			self.pas_s = max(2.0, min(10.0, segmente[-1][0] or 4.0))
@@ -125,7 +125,7 @@ class Pista(object):
 			timp += durata
 			if nr in self.vazute:
 				continue
-			# la un film se aduce numai ce urmeaza in curand; la un flux viu tot ce e in lista
+			# for a movie, only what follows soon is fetched; for a live stream, everything in the list
 			if intreaga and pozitie_ms is not None and inceput_ms > pozitie_ms + INAINTE_MS:
 				break
 			if adusi >= PE_TURA:
@@ -146,7 +146,7 @@ class Pista(object):
 
 
 class Urmaritor(threading.Thread):
-	"""Firul care aduce pista aleasa. Ce scrie firul enigma2: ales (indexul pistei sau None), pts0, pozitie_ms. Replicile le ia tot el, cu noi()."""
+	"""The thread that brings the chosen track. What thread enigma2 writes: chosen (track index or None), pts0, pozitie_ms. It also takes the replicas, with new()."""
 
 	def __init__(self, piste, aduce=None):
 		threading.Thread.__init__(self, name="HdsIptvSubtitrari")
@@ -161,7 +161,7 @@ class Urmaritor(threading.Thread):
 		self.oprit.set()
 
 	def noi(self):
-		"""(index, replici) cand pista aleasa are replici noi, altfel None."""
+		"""(index, cues) when the chosen track has new cues, otherwise None."""
 		i = self.ales
 		if i is None or not 0 <= i < len(self.piste) or not self.piste[i].schimbat:
 			return None
@@ -179,7 +179,7 @@ class Urmaritor(threading.Thread):
 					else:
 						asteapta = 0.2
 				except Exception as e:
-					# numai felul erorii
+					# only the error type
 					print("[HdsIptvSubtitrari] %s" % type(e).__name__)
 					asteapta = 5.0
 			self.oprit.wait(asteapta)

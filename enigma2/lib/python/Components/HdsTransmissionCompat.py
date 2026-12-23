@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Numele cerut de plugin, numai cand clientul extern nu este deja instalat."""
+"""Name requested by the plugin, only when the external client is not already installed."""
 import importlib.util
 import sys
 

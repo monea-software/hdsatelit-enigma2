@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Intrarea permanenta Radio online: confirmare, instalatorul comun si pagina pluginului.
+"""Permanent Online radio entry: confirmation, common installer and plugin page.
 
-GET citeste numai starea locala. Numai Da porneste verificarea feedului si instalarea,
-prin acelasi singleton ca pe televizor. Pagina reala a pluginului este montata sub
-/radio-online/lista/, pastrand originea si protocolul panoului, inclusiv HTTPS.
+GET only reads local status. Only Yes starts feed verification and installation, through
+the same singleton as on the receiver. The actual plugin page is mounted under
+/radio-online/lista/, keeping the panel origin and protocol, including HTTPS.
 """
 import json
 
@@ -25,7 +25,7 @@ def _D(D=None):
 def stare(D=None):
 	D = _D(D)
 	p = D.pregatire().stare()
-	# Fisierele pot aparea inainte ca opkg sa termine configurarea pachetului.
+	# Files can appear before opkg finishes package configuration.
 	instalat = D.plugin_instalat() and p["faza"] == "gata"
 	return {"result": True, "instalat": bool(instalat), "pregatire": p,
 		"pagina": "/radio-online/lista/" if instalat else ""}
@@ -97,8 +97,8 @@ def rute(baza, resource, D=None, M=None, sesiune=None, plugin_web=None):
 
 	class ListaResource(resource.Resource):
 		def getChild(self, name, request):
-			# Pagina si API-urile pluginului isi verifica singure accesul. Poarta de aici
-			# preceda inclusiv importul si pornirea pluginului nou instalat.
+			# Plugin page and APIs verify their access themselves. Gate here precedes
+			# even the import and start of the newly installed plugin.
 			from . import plugin as P
 			if P._verificaAcces(request, False)[1] is not None:
 				return IndisponibilResource()
@@ -223,8 +223,8 @@ if(!blocat){citeste();setInterval(function(){if(!ocupat&&!document.hidden)citest
 
 
 def _cuLimba(text):
-	"""<html lang> in limba receptorului: textele paginii vin deja traduse din Python (_()), deci traduce() din
-	traducere_pagini, care schimba lang, nu trece pe aici. Pe PC (fara pachet) si in romana pagina ramane lang="ro"."""
+	"""<html lang> in the receiver's language: page texts are already translated from Python (_()), so translate() from
+	traducere_pagini, which changes lang, does not pass through here. On PC (without package) and in Romanian, the page remains lang="ro"."""
 	try:
 		from .traducere_pagini import limba
 	except ImportError:

@@ -2,54 +2,54 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsPasiDecriptare.py: pasii decriptarii canalului de pe televizor, ca jurnal viu scurt, cu ora socotita de la
-# pornirea canalului: cererea catre modulul de acces (sistemele si CAID-urile din PMT), raspunsurile modulului si timpul
-# lor, lipsa raspunsului, imaginea decriptata sau oprita (din decodor), starea si mesajele modulelor CI. Se vede pe
-# televizor sub mesajul canalului criptat (Screens/HdsEcranNegru.py), in interfata web in pagina TV (player.js) si la
-# randul Acces din panou (HdsWebControl/pasi_decriptare_web.py, GET /api/steps-decryption), din aceleasi functii.
+# HdsPasiDecriptare.py: channel decryption steps on the TV, as a short live log, with time calculated from
+# channel start: request to the access module (systems and CAIDs from PMT), module responses and their time, lack of
+# response, image decrypted or stopped (from decoder), CI module status and messages. Visible on TV under the encrypted
+# channel message (Screens/HdsEcranNegru.py), in the web interface on the TV page (player.js) and at the Access
+# row in the panel (HdsWebControl/pasi_decriptare_web.py, GET /api/steps-decryption), from the same functions.
 #
-# GENERAL, PENTRU ORICE MODUL DE ACCES (software sau CI). Nimic din acest fisier nu e al unui modul anume:
-# - cererea: enigma2 trimite oricarui modul software, la PMT gata, CAID-urile si PID-urile ECM ale canalului (CA PMT,
-#   lib/dvb/pmt.cpp, eDVBCAService), pe soclul SOCKET pe care asculta modulul (enigma2 e clientul); modulele CI primesc
-#   canalul prin slotul lor. Din Python se vad aceleasi CAID-uri si PID-uri ECM (sCAIDPIDs, apoi sCAIDs) si ora la care
-#   s-au aflat; soclul care exista spune ca un modul software asculta, sloturile CI gata si potrivite canalului (regula
-#   lui enigma2, HdsCommon.ci_slot_matches) spun ca cererea trece prin modulul CI;
-# - raspunsul: fisierul de stare pe care il scriu de obicei modulele software dupa fiecare raspuns, desfacut generic de
-#   Components/HdsEcm.py (HdsCommon.ecm_info). De aici se folosesc NUMAI CAID-ul, PID-ul ECM, timpul raspunsului si ora
-#   fisierului; un camp care lipseste nu se arata. Cititoarele, adresele, porturile, protocoalele si pasii prin retea nu
-#   se citesc aici si nu ajung nicaieri; continutul fisierului nu se scrie in jurnalele receptorului. Un raspuns conteaza
-#   numai daca e scris dupa pornirea canalului, e pentru un CAID al canalului si, cand PMT-ul da PID-urile ECM ale
-#   CAID-ului, pentru unul dintre ele (aceeasi regula ca HdsCommon.ecm_active);
-# - decodorul: imaginea vine sau nu (Components/HdsEcranNegru.Urmaritor.imagine: contorul de cadre al decodorului sau
-#   evenimentul de marime video);
-# - modulele CI: starea slotului (fara modul, porneste, gata) si mesajele MMI ale modulului. Mesajele le citeste numai
-#   Screens/Ci.py (MMIDialog.showScreen), fiindca enigma2 le da o singura data (getMMIScreen); de acolo vin la mesaj_ci().
+# GENERAL, FOR ANY ACCESS MODULE (software or CI). Nothing in this file belongs to a specific module:
+# - request: enigma2 sends to any software module, when PMT is ready, the CAIDs and ECM PIDs of the channel (CA PMT,
+#   lib/dvb/pmt.cpp, eDVBCAService), on the SOCKET the module listens on (enigma2 is the client); CI modules receive the
+#   channel through their slot. From Python, the same CAIDs and ECM PIDs are seen (sCAIDPIDs, then sCAIDs) and the time they
+#   were found; the existing socket says a software module is listening, CI slots ready and matched to the channel (enigma2
+#   rule, HdsCommon.ci_slot_matches) say the request passes through the CI module;
+# - response: the status file usually written by software modules after each response, generically parsed by
+#   Components/HdsEcm.py (HdsCommon.ecm_info). From here, ONLY the CAID, ECM PID, response time, and file time
+#   are used; a missing field is not shown. Readers, addresses, ports, protocols, and network steps are not
+#   read here and do not go anywhere; the file content is not written to receiver logs. A response counts only
+#   if it is written after channel start, is for a channel CAID and, when the PMT provides the ECM PIDs
+#   for the CAID, for one of them (same rule as HdsCommon.ecm_active);
+# - decoder: image comes or not (Components/HdsEcranNegru.Urmaritor.imagine: decoder frame counter
+#   or video size event);
+# - CI modules: slot status (no module, starting, ready) and module MMI messages. Messages are read only by Screens/Ci.py
+#   (MMIDialog.showScreen), because enigma2 gives them only once (getMMIScreen); from there they come to mesaj_ci().
 #
-# CINE CHEAMA: Components/HdsEcranNegru.Urmaritor, care oricum urmareste canalul redat (o data pe secunda cat se asteapta
-# imaginea, o data la doua secunde cand vine), cheama noteaza_din() numai cu setarea pornita; ruta web si pagina TV
-# citesc doar ce s-a notat (date_web), fara alta citire.
+# WHO CALLS: Components/HdsEcranNegru.Tracker, which anyway tracks the played channel (once per second while waiting for the image,
+# once every two seconds when it arrives), calls noteaza_din() only with the setting turned on; web route and TV page read
+# only what was noted (date_web), without another read.
 #
-# SETAREA: config.usage.hds_pasi_decriptare (setup.xml la usage, langa explicatiile de pe ecranul negru, deci si in
-# pagina web de setari si in Cauta setari), oprita din fabrica. Oprita: nicio citire in plus, nimic nou pe televizor,
-# iar ruta web raspunde cu o lista goala.
+# SETTING: config.usage.hds_pasi_decriptare (setup.xml at usage, next to the explanations on the black screen, so also
+# in the settings web page and in Search settings), off by default. Off: no extra reading, nothing new on TV, and the
+# web route responds with an empty list.
 #
-# Partea de sus nu importa nimic din enigma2: probele de pe PC dau fotografiile, ceasul si modulul HdsCommon.
+# The top part imports nothing from enigma2: PC tests provide the photos, clock and HdsCommon module.
 
 import os
 import time
 
-SOCKET = "/tmp/camd.socket"     # soclul pe care asculta un modul software (lib/dvb/pmt.cpp se leaga aici)
-MAX_EVENIMENTE = 40             # cat tine minte jurnalul unui canal (primul rand, cererea, ramane mereu)
-RANDURI_TV = 5                  # cate randuri se vad pe televizor (Screens/HdsEcranNegru.py, PASI_RANDURI)
-RANDURI_WEB = 12                # cate randuri da ruta web
-SISTEME_CERERE = 2              # cate CAID-uri se numesc in randul cererii (cele cu acelasi nume de sistem intr-un
-                                # singur grup: "NDS VideoGuard (CAID 098C, 098D)"); restul: si inca N
-PRAG_FARA_RASPUNS_S = 3         # dupa atatea secunde fara raspuns scris, randul viu "nu a scris niciun raspuns"
+SOCKET = "/tmp/camd.socket"     # socket on which a software module listens (lib/dvb/pmt.cpp connects here)
+MAX_EVENIMENTE = 40             # how long the log of a channel is kept (first row, the request, always remains)
+RANDURI_TV = 5                  # how many rows are visible on TV (Screens/HdsEcranNegru.py, PASI_RANDURI)
+RANDURI_WEB = 12                # number of rows returned by the web route
+SISTEME_CERERE = 2              # how many CAIDs are named in the request row (those with the same system name in a
+                                # single group: "NDS VideoGuard (CAID 098C, 098D)"); rest: and N more
+PRAG_FARA_RASPUNS_S = 3         # after so many seconds without a written response, the live row "no response written"
 FARA_RASPUNS_MAX_S = 999
 MESAJ_CI_MAX = 100
-MESAJ_CI_DUBLU_S = 5.0          # acelasi mesaj CI repetat in atat timp nu se scrie a doua oara
+MESAJ_CI_DUBLU_S = 5.0          # the same CI message repeated in that time is not written a second time
 
-# felurile evenimentelor
+# types of events
 CERERE = "cerere"
 CERERE_CI = "cerere_ci"
 FARA_MODUL = "fara_modul"
@@ -65,12 +65,12 @@ CI_MESAJ = "ci_mesaj"
 
 
 def N_(text):
-	"""Marcaj pentru xgettext, fara efect: textul se traduce la folosire."""
+	"""Marker for xgettext, no effect: text is translated upon use."""
 	return text
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi pe PC."""
+	"""Translation enigma2 (_ function from builtins), or the text itself on PC."""
 	if not text:
 		return text or ""
 	try:
@@ -79,7 +79,7 @@ def _t(text):
 		return text
 
 
-# ---------------------------------------------------------------- textele
+# ---------------------------------------------------------------- texts
 
 T_CERERE = N_("Cerere către modulul de acces: %s")
 T_CERERE_CI = N_("Cerere către modulul CI %(modul)s: %(sisteme)s")
@@ -95,28 +95,28 @@ T_CI_PORNESTE = N_("Modulul CI din slotul %d pornește.")
 T_CI_SCOS = N_("Modulul CI din slotul %d a fost scos.")
 T_CI_MESAJ = N_("Modulul CI spune: %s")
 T_SI_INCA = N_("și încă %d")
-# randul din setup.xml (aceleasi texte acolo; aici numai pentru xgettext si probe)
+# row from setup.xml (same texts there; here only for xgettext and tests)
 T_SETARE = N_("Arată pașii decriptării")
 T_SETARE_DESCRIERE = N_("Da: la canalele criptate, sub mesajul de pe ecranul negru și în interfața web apar pașii decriptării pe măsură ce se întâmplă: cererea către modulul de acces, răspunsurile și timpul lor, imaginea decriptată, mesajele modulului CI. Nu: nimic din toate acestea.")
 
 
-# ---------------------------------------------------------------- setarea
+# ---------------------------------------------------------------- setting
 
 def initConfig():
-	"""config.usage.hds_pasi_decriptare, oprita din fabrica. Se poate chema de mai multe ori."""
+	"""config.usage.hds_pasi_decriptare, disabled by default. Can be called multiple times."""
 	try:
 		from Components.config import config, ConfigYesNo
 		try:
 			config.usage.hds_pasi_decriptare
 		except (KeyError, AttributeError):
-			# ConfigSubsection da KeyError (nu AttributeError) pentru o cheie care lipseste
+			# ConfigSubsection gives KeyError (not AttributeError) for a missing key
 			config.usage.hds_pasi_decriptare = ConfigYesNo(default=False)
 	except Exception as e:
 		print("[HdsPasiDecriptare] setarea: %s" % e)
 
 
 def pornit():
-	"""True numai cu setarea pornita; fara setare (alt fisier de configurare, probe): False."""
+	"""True only with the setting enabled; without setting (other config file, tests): False."""
 	try:
 		from Components.config import config
 		return bool(config.usage.hds_pasi_decriptare.value)
@@ -124,7 +124,7 @@ def pornit():
 		return False
 
 
-# ---------------------------------------------------------------- ajutoare
+# ---------------------------------------------------------------- helpers
 
 def _monoton():
 	try:
@@ -144,7 +144,7 @@ def _c(C=None):
 
 
 def _curat(text, n=120):
-	"""Text venit din afara (numele modulului CI, mesajul lui): fara caractere de control, fara spatii in plus, taiat."""
+	"""Text coming from outside (CI module name, its message): no control characters, no extra spaces, trimmed."""
 	try:
 		t = text if isinstance(text, str) else str(text)
 	except Exception:
@@ -161,7 +161,7 @@ def _int(v, implicit=-1):
 
 
 def _secunde(x, C=None):
-	"""1.4 -> "1,4" (separatorul zecimal al limbii, HdsCommon.fmt_dec), cu rezerva cu virgula pe PC."""
+	"""1.4 -> "1,4" (language decimal separator, HdsCommon.fmt_dec), with comma fallback on PC."""
 	C = _c(C)
 	try:
 		if C is not None:
@@ -174,7 +174,7 @@ def _secunde(x, C=None):
 
 
 def _nume_sistem(caid, C=None):
-	"""Numele sistemului din tabelul skinului (HdsCommon.caid_name), "" cand nu e in tabel."""
+	"""System name from skin table (HdsCommon.caid_name), "" when not in table."""
 	C = _c(C)
 	try:
 		return (C.caid_name(caid) or u"") if C is not None else u""
@@ -183,21 +183,21 @@ def _nume_sistem(caid, C=None):
 
 
 def _grup(nume, caids):
-	"""NDS VideoGuard (CAID 098C, 098D); fara nume: CAID 0500."""
+	"""NDS VideoGuard (CAID 098C, 098D); without name: CAID 0500."""
 	coduri = u", ".join(u"%04X" % (c & 0xFFFF) for c in caids)
 	return (u"%s (CAID %s)" % (nume, coduri)) if nume else (u"CAID %s" % coduri)
 
 
 def _sistem(caid, C=None):
-	"""Viaccess (CAID 0500); fara nume in tabelul skinului: CAID 0500."""
+	"""Viaccess (CAID 0500); without name in skin table: CAID 0500."""
 	caid = _int(caid) & 0xFFFF
 	return _grup(_nume_sistem(caid, C), [caid])
 
 
 def _sisteme(lista, C=None):
-	"""Primele SISTEME_CERERE CAID-uri din lista [(caid, pid)], in ordinea PMT-ului, apoi si inca N. CAID-urile numite
-	cu acelasi sistem stau intr-un singur grup, cu numele o data: "NDS VideoGuard (CAID 098C, 098D) si inca 1", nu
-	"NDS VideoGuard (CAID 098C), NDS VideoGuard (CAID 098D) si inca 1" (randul de pe televizor e mai scurt)."""
+	"""First SISTEME_CERERE CAIDs from the list [(caid, pid)], in PMT order, then N more. CAIDs named with
+	the same system stay in one group, with the name once: "NDS VideoGuard (CAID 098C, 098D) and 1 more",
+	not "NDS VideoGuard (CAID 098C), NDS VideoGuard (CAID 098D) and 1 more" (TV row is shorter)."""
 	caids = []
 	for caid, _pid in lista:
 		caid = _int(caid)
@@ -219,11 +219,11 @@ def _sisteme(lista, C=None):
 	return text
 
 
-# ---------------------------------------------------------------- jurnalul unui canal
+# ---------------------------------------------------------------- channel log
 
 class Jurnal(object):
-	"""Pasii decriptarii unui canal redat, de la pornirea lui (t0, ceasul monoton; t0_perete, ceasul obisnuit, pentru
-	ora fisierului de stare). Evenimentele: [secunde de la pornire, fel, parametri]."""
+	"""Decryption steps of a played channel, from its start (t0, monotonic clock; t0_perete, wall clock,
+	for status file time). Events: [seconds from start, type, parameters]."""
 
 	def __init__(self, ref, t0, t0_perete):
 		self.ref = ref or u""
@@ -231,31 +231,31 @@ class Jurnal(object):
 		self.t0_perete = t0_perete
 		self.ev = []
 		self.criptat = None
-		self.cerere = None         # CAID-urile din cerere (tuple), None cat nu s-a trimis
+		self.cerere = None         # CAIDs from request (tuple), None while not sent
 		self.t_cerere = None
-		self.modul = None          # "soft", "ci" sau "" (niciun modul) la cerere
-		self.ecm_mtime = None      # ora fisierului de stare vazuta ultima data
+		self.modul = None          # "soft", "ci" or "" (no module) at request
+		self.ecm_mtime = None      # status file time seen last time
 		self.raspunsuri = 0
-		self.fara = None           # randul viu "nu a scris niciun raspuns"
-		self.img = None            # imaginea, cum s-a vazut ultima data pe canalul criptat
-		self.decriptat = False     # imaginea a venit macar o data
-		self.ci = {}               # slot -> starea vazuta ultima data
+		self.fara = None           # live row "no response written"
+		self.img = None            # image, as seen last time on the encrypted channel
+		self.decriptat = False     # image came at least once
+		self.ci = {}               # slot -> last seen status
 		self.ci_ultim = (None, -1000.0)
 
 	def _adauga(self, t, fel, **p):
 		e = [max(0.0, float(t)), fel, p]
 		self.ev.append(e)
 		if len(self.ev) > MAX_EVENIMENTE:
-			# primul rand (de obicei cererea) ramane; pleaca cel mai vechi de dupa el
+			# first row (usually request) remains; the oldest one after it leaves
 			del self.ev[1]
 		return e
 
 	def noteaza(self, f, acum, perete):
-		"""O fotografie a canalului (vezi noteaza_din): ce s-a schimbat de la cea dinainte devine eveniment."""
+		"""A channel snapshot (see noteaza_din): what changed from the previous one becomes an event."""
 		rel = max(0.0, acum - self.t0)
 		criptat = f.get("criptat")
 		if criptat is not True:
-			# canal liber sau inca nestiut (fara PMT): nimic de aratat
+			# free channel or still unknown (no PMT): nothing to show
 			if self.criptat is not True:
 				self.criptat = criptat
 			return
@@ -263,7 +263,7 @@ class Jurnal(object):
 		caidpids = [(c, p) for c, p in (f.get("caidpids") or []) if _int(c) > 0]
 		caids = [c for c in (f.get("caids") or []) if _int(c) > 0]
 		canal = set(c for c, _p in caidpids) | set(caids)
-		# 1. cererea: o data, cand PMT-ul s-a citit si canalul are CAID-uri
+		# 1. request: once, when PMT is read and channel has CAIDs
 		if self.cerere is None and f.get("pmt") and canal:
 			lista = caidpids or [(c, -1) for c in caids]
 			self.cerere = tuple(c for c, _p in lista)
@@ -276,21 +276,21 @@ class Jurnal(object):
 				self._adauga(rel, CERERE, lista=lista)
 			else:
 				self._adauga(rel, FARA_MODUL, lista=lista)
-		# 2. raspunsul modulului, din fisierul de stare (numai CAID, PID, timp, ora)
+		# 2. module response, from status file (only CAID, PID, time, clock)
 		e = f.get("ecm") or {}
 		mt = e.get("mtime")
 		if mt is not None and mt != self.ecm_mtime:
 			prima = self.ecm_mtime is None
 			self.ecm_mtime = mt
 			ceas_bun = self.t0_perete <= perete + 5.0
-			# prima vedere: numai un raspuns scris dupa pornire (ceasul dat inapoi: nimic sigur, deci nimic); o schimbare
-			# vazuta dupa pornire e un raspuns nou, scris acum
+			# first view: only a response written after start (clock set back: nothing certain, so nothing); a change
+			# seen after start is a new response, written now
 			nou = (not prima) or (ceas_bun and mt >= self.t0_perete - 1.0)
 			caid = _int(e.get("caid"))
 			pid = _int(e.get("pid"), 0)
 			pids = [p for c, p in caidpids if c == caid and 0 < p < 0x1FFF]
 			if nou and caid > 0 and caid in canal and not (pid > 0 and pids and pid not in pids):
-				# ora raspunsului din ora fisierului, cand ceasurile se potrivesc; altfel ora la care s-a vazut
+				# response time from file time, when clocks match; otherwise time it was seen
 				t = (mt - self.t0_perete) if ceas_bun else rel
 				if not -1.0 <= t <= rel + 1.0:
 					t = rel
@@ -298,7 +298,7 @@ class Jurnal(object):
 				self._adauga(max(0.0, min(rel, t)), RASPUNS, caid=caid, ms=ms if 0 <= ms < 600000 else -1)
 				self.raspunsuri += 1
 				self.fara = None
-		# 3. lipsa raspunsului (numai la un modul software: modulele CI nu scriu fisierul de stare)
+		# 3. lack of response (only for software module: CI modules do not write status file)
 		if self.cerere is not None and self.modul == "soft" and self.raspunsuri == 0 and not self.decriptat:
 			s = int(rel - self.t_cerere)
 			if s >= PRAG_FARA_RASPUNS_S:
@@ -307,7 +307,7 @@ class Jurnal(object):
 					self.fara = self._adauga(self.t_cerere + PRAG_FARA_RASPUNS_S, FARA_RASPUNS, s=s)
 				else:
 					self.fara[2]["s"] = s
-		# 4. imaginea, din decodor
+		# 4. image, from decoder
 		img = f.get("imagine")
 		if img is True and self.img is not True:
 			self._adauga(rel, IMAGINE_DIN_NOU if self.decriptat else IMAGINE)
@@ -317,7 +317,7 @@ class Jurnal(object):
 			self._adauga(rel, IMAGINE_OPRITA)
 		if img is not None:
 			self.img = img
-		# 5. starea sloturilor CI (numai schimbarile de dupa pornire)
+		# 5. CI slot status (only changes after start)
 		for slot, stare, nume in f.get("ci") or []:
 			vechi = self.ci.get(slot)
 			self.ci[slot] = stare
@@ -340,7 +340,7 @@ class Jurnal(object):
 		self.ci_ultim = (text, acum)
 		self._adauga(max(0.0, acum - self.t0), CI_MESAJ, text=text)
 
-	# ---- textele
+	# ---- texts
 
 	def text(self, e, C=None):
 		t, fel, p = e
@@ -374,7 +374,7 @@ class Jurnal(object):
 		return u""
 
 	def alese(self, n):
-		"""Cel mult n evenimente: primul (cererea) si ultimele n - 1."""
+		"""At most n events: first (request) and last n - 1."""
 		if n <= 0 or self.criptat is not True:
 			return []
 		if len(self.ev) <= n:
@@ -382,27 +382,27 @@ class Jurnal(object):
 		return [self.ev[0]] + self.ev[-(n - 1):] if n > 1 else self.ev[-1:]
 
 	def randuri(self, n=RANDURI_TV, C=None):
-		"""Randurile pentru televizor: "+0,4 s   Cerere catre modulul de acces: ..."."""
+		"""Rows for TV: "+0,4 s Request to access module: ..."."""
 		return [u"+%s s   %s" % (_secunde(e[0], C), self.text(e, C)) for e in self.alese(n)]
 
 	def web(self, n=RANDURI_WEB, C=None):
 		return [{"t": u"+%s s" % _secunde(e[0], C), "text": self.text(e, C), "fel": e[1]} for e in self.alese(n)]
 
 
-# ---------------------------------------------------------------- randurile in caseta de pe televizor
+# ---------------------------------------------------------------- rows in the box on the TV
 #
-# Pasii sunt o singura eticheta cu mai multe randuri ("\n"), deci derularea randurilor care nu incap (lib/gui/elabel,
-# numai pentru etichetele de un rand) nu o atinge, iar eticheta (noWrap) taia randul lung la marginea casetei, in
-# mijlocul cuvantului. Aici un rand mai lat decat caseta se rupe intre cuvinte pe randul urmator, cu continuarea
-# aliniata dupa timp; fontul ramane cel ales (si cu textul marit), niciun cuvant nu se taie. Masura o da eticheta
-# insasi (Screens/HdsEcranNegru.py): cu noWrap, calculateSize da latimea intreaga a unui rand.
+# The steps are a single label with multiple rows ("\n"), so the scrolling of rows that don't fit (lib/gui/elabel, only for
+# single-row labels) does not touch it, and the label (noWrap) used to cut the long row at the edge of the box, in the middle
+# of the word. Here a row wider than the box breaks between words on the next row, with the continuation aligned after
+# the time; the font remains the chosen one (and with the text enlarged), no word is cut. The measurement is given by the
+# label itself (Screens/HdsEcranNegru.py): with noWrap, calculateSize gives the full width of a row.
 
-SEPARATOR = u"   "              # intre timp si text, ca in Jurnal.randuri
-MEMORIE_MAX = 100               # cate randuri rupte tine minte fereastra (randul viu se schimba in fiecare secunda)
+SEPARATOR = u"   "              # between time and text, as in Journal.rows
+MEMORIE_MAX = 100               # how many broken rows the window remembers (live row changes every second)
 
 
 def _indent(cap, masoara):
-	"""Spatiile cat latimea timpului cu separatorul ("+1,5 s   "), masurate cu acelasi font; "" cand nu se poate."""
+	"""Spaces as wide as the time with separator ("+1,5 s "), measured with the same font; "" when not possible."""
 	if not cap:
 		return u""
 	spatiu = (masoara(u"x" + u" " * 10 + u"x") - masoara(u"xx")) / 10.0
@@ -413,8 +413,8 @@ def _indent(cap, masoara):
 
 
 def _rupe(rand, latime, masoara):
-	"""Un rand rupt intre cuvinte in randuri de cel mult `latime` pixeli. Pe fiecare rand intra cate mai multe cuvinte
-	incap (cautare prin injumatatire, putine masuri); un cuvant mai lat decat caseta ramane intreg pe randul lui."""
+	"""A line broken between words into lines of at most `latime` pixels. Each line contains as many words
+	as fit (binary search, few measurements); a word wider than the box remains whole on its line."""
 	if masoara(rand) <= latime:
 		return [rand]
 	timp, sep, text = rand.partition(SEPARATOR)
@@ -441,10 +441,10 @@ def _rupe(rand, latime, masoara):
 
 
 def asezate(randuri, latime, masoara, n=RANDURI_TV, memorie=None):
-	"""Randurile pasilor (Jurnal.randuri) pentru o caseta de `latime` pixeli si `n` randuri de font. masoara(text) =
-	latimea in pixeli a textului pe un singur rand, cu fontul etichetei. Un rand mai lat se rupe intre cuvinte (_rupe).
-	Cand randurile rupte trec de n: cererea (primul pas) si cei mai noi pasi care incap intregi. `memorie` (un dictionar
-	al ferestrei) tine randurile deja rupte. Fara masura (o eroare): randurile cum sunt, cele mai noi n."""
+	"""Step lines (Log.lines) for a box of `latime` pixels and `n` font lines. measure(text) = width in pixels of
+	the text on a single line, with the label's font. A wider line breaks between words (_break). When broken lines
+	exceed n: the request (first step) and the newest steps that fit entirely. `memorie` (a window dictionary) holds
+	the already broken lines. Without measurement (an error): the lines as they are, the newest n."""
 	randuri = list(randuri or [])
 	try:
 		grupuri = []
@@ -473,7 +473,7 @@ def asezate(randuri, latime, masoara, n=RANDURI_TV, memorie=None):
 	return primul + [r for g in noi for r in g]
 
 
-# ---------------------------------------------------------------- jurnalul canalului de pe televizor
+# ---------------------------------------------------------------- channel log on the TV
 
 _STARE = {"tv": None}
 
@@ -483,13 +483,13 @@ def jurnal_tv():
 
 
 def uita():
-	"""Fara jurnal (probe; setarea oprita nu sterge nimic, doar nu mai noteaza si nu mai arata)."""
+	"""No log (probes; setting off deletes nothing, just stops recording and showing)."""
 	_STARE["tv"] = None
 
 
 def _modul(r, C, sloturi):
-	"""Pe unde pleaca cererea: ("ci", slot, nume) prin modulul CI gata si potrivit canalului, ("soft", -1, "") cand un
-	modul software asculta pe SOCKET, altfel ("", -1, "")."""
+	"""Where the request goes: ("ci", slot, name) through the CI module ready and matching the channel, ("soft", -1, "") when a
+	software module listens on SOCKET, otherwise ("", -1, "")."""
 	for slot, stare, nume in sloturi:
 		try:
 			if stare == 2 and C.ci_slot_matches(r, slot):
@@ -505,7 +505,7 @@ def _modul(r, C, sloturi):
 
 
 def _sloturi(C):
-	"""[(slot, stare, nume)] ale sloturilor CI: stare 0 fara modul, 1 porneste, 2 gata (eDVBCI_UI.getState)."""
+	"""[(slot, state, name)] of CI slots: state 0 no module, 1 starting, 2 ready (eDVBCI_UI.getState)."""
 	rez = []
 	try:
 		n = C.cam_slots()
@@ -522,9 +522,9 @@ def _sloturi(C):
 
 
 def noteaza_din(r, C, d, t0, acum=None, perete=None):
-	"""Chemata de Urmaritor.fotografie (numai cu setarea pornita) pentru canalul DVB redat: `r` = HdsCommon.Reader,
-	`d` = fotografia ecranului negru (ref, criptat, pmt, caids, imagine), `t0` = pornirea canalului (ceasul monoton al
-	urmaritorului). Intoarce randurile pentru televizor (cel mult RANDURI_TV), goale la un canal liber."""
+	"""Called by Tracker.photo (only with the setting on) for the played DVB channel: `r` = HdsCommon.Reader,
+	`d` = black screen photo (ref, encrypted, pmt, caids, image), `t0` = channel startup (tracker's
+	monotonic clock). Returns lines for the TV (at most RANDURI_TV), empty for a free channel."""
 	acum = _monoton() if acum is None else acum
 	perete = time.time() if perete is None else perete
 	ref = d.get("ref") or u""
@@ -543,7 +543,7 @@ def noteaza_din(r, C, d, t0, acum=None, perete=None):
 			raspuns = C.ecm_info() or {}
 		except Exception:
 			raspuns = {}
-		# numai aceste patru campuri ies din fisierul de stare
+		# only these four fields come out of the status file
 		f["ecm"] = dict((k, raspuns[k]) for k in ("caid", "pid", "ms", "mtime") if k in raspuns)
 		f["ci"] = _sloturi(C)
 		if j.cerere is None:
@@ -556,8 +556,8 @@ def noteaza_din(r, C, d, t0, acum=None, perete=None):
 
 
 def mesaj_ci(slot, ecran, acum=None):
-	"""Un ecran MMI al unui modul CI (lista din getMMIScreen: ("TITLE", text), ("TEXT", text, ...), ...), dat de
-	Screens/Ci.py cand il arata. Cu setarea pornita, titlul si textele lui intra in jurnalul canalului de pe televizor."""
+	"""An MMI screen of a CI module (list from getMMIScreen: ("TITLE", text), ("TEXT", text, ...), ...), provided
+	by Screens/Ci.py when showing it. With the setting on, its title and texts enter the channel log on the TV."""
 	if not pornit():
 		return
 	j = _STARE["tv"]
@@ -577,8 +577,8 @@ def mesaj_ci(slot, ecran, acum=None):
 
 
 def date_web(C=None):
-	"""Pentru GET /api/steps-decryption: {result, pornit, ref, criptat, decriptat, pasi: [{t, text, fel}]}. Setarea
-	oprita: lista goala, fara nicio citire."""
+	"""For GET /api/steps-decryption: {result, enabled, ref, encrypted, decrypted, steps: [{t, text, type}]}.
+	Setting off: empty list, no reading."""
 	corp = {"result": True, "pornit": False, "ref": u"", "criptat": False, "decriptat": False, "pasi": []}
 	if not pornit():
 		return corp

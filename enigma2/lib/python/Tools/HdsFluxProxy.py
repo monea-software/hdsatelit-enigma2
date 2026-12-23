@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Fluxuri HLS locale: un proces de remuxare pe canal, cu clienti independenti."""
+"""Local HLS streams: one remuxing process per channel, with independent clients."""
 from collections import OrderedDict, deque
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -31,7 +31,7 @@ STARTUP_SECONDS = 20.0
 
 
 class StartupRequest:
-    """O singura cerere a playerului, niciodata canalul comun al proxy-ului."""
+    """A single player request, never the proxy's common channel."""
 
     def __init__(self, source):
         self.source = source
@@ -60,7 +60,7 @@ class StartupRequest:
             if self.state != 'failed':
                 self.state = 'cancelled'
             upstream = self.socket
-        # shutdown trezeste getresponse/read; close singur nu intrerupe recv.
+        # shutdown wakes getresponse/read; close alone does not interrupt recv.
         if upstream is not None:
             try:
                 upstream.shutdown(socket.SHUT_RDWR)
@@ -69,7 +69,7 @@ class StartupRequest:
 
 
 class StartupRelay:
-    """Observa numai manifestul initial; segmentele raman la proxy-ul original."""
+    """Observes only the initial manifest; segments remain at the original proxy."""
 
     def __init__(self):
         self.requests = OrderedDict()
@@ -96,7 +96,7 @@ class StartupRelay:
                         pass
                 class StartupServer(_Server):
                     def server_bind(self):
-                        # HTTPServer ar cauta inutil numele invers pe firul UI.
+                        # HTTPServer would uselessly look up reverse names on the UI thread.
                         TCPServer.server_bind(self)
                         self.server_name, self.server_port = self.server_address
                 self.server = StartupServer((HOST, 0), Handler)
@@ -161,7 +161,7 @@ class StartupRelay:
                 request.socket = connection.sock
                 if request.state in ('cancelled', 'failed'):
                     return
-            # Doar proxy HTTP local; nu urmarim redirecturi catre furnizor.
+            # Local HTTP proxy only; we do not follow redirects to the provider.
             headers = {k: v for k, v in handler.headers.items() if k.lower() not in ('host', 'connection', 'accept-encoding')}
             headers['Accept-Encoding'] = 'identity'
             connection.request('GET', parsed.path + ('?' + parsed.query if parsed.query else ''), headers=headers)
@@ -217,7 +217,7 @@ class StartupRelay:
 
 
 class FluxError(RuntimeError):
-    """Diagnostic propriu, fara adresele ori antetele furnizorului."""
+    """Own diagnostic, without provider addresses or headers."""
 
 
 def identifier(value):
@@ -584,7 +584,7 @@ class ProxyRegistry:
                                 channel.http_status = int(status[1])
                                 channel.error = 'HTTP ' + status[1]
                                 channel.ready.set()
-                        # Eroarea cunoscuta nu asteapta iesirea procesului.
+                        # Known error does not wait for process exit.
                         if starting:
                             process.terminate()
                     elif 'No space left on device' in line:

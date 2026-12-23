@@ -2,25 +2,25 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsLocuriLista: locuri adaugate de extensii in lista de canale pe sateliti, ca un satelit: un rand la acelasi nivel cu Astra sau
-# Cablu, cu dosarele extensiei sub el, canalele in buchete adevarate, pornite prin lista obisnuita, cu eticheta locului in dreapta
-# randului (si in buchetele amestecate ale omului). Nimic din logica listei nu stie ce extensie e; IPTV are drumul lui, facut inainte.
+# HdsLocuriLista: locations added by extensions to the channel list on satellites, like a satellite: a row at the same level as Astra or
+# Cable, with the extension folders under it, channels in real bouquets, started via the usual list, with the location label to the right
+# of the row (and in the user's mixed bouquets). Nothing in the list logic knows what extension it is; IPTV has its own path, made beforehand.
 #
-# Ce face o extensie: la WHERE_AUTOSTART (se cheama si la instalare, cu needsRestart=False) cheama inregistreaza(...) cu locul ei.
-# Registrul sta pe disc (/etc/enigma2/hds_locuri/<id>.json), cu ce trebuie ca locul sa fie curatat si cand extensia nu mai e:
-# - buchetul radacina si prefixul grupelor (dosarele de sub rand), legate din bouquets.tv sau bouquets.radio;
-# - marcajul caii: o bucata din adresa fiecarui canal al locului (de obicei o adresa locala 127.0.0.1:<port>/<cale>/);
-# - eticheta (din dreapta randului) si felul (in panoul listei), date de extensie, deja traduse;
-# - dosarul siglelor, cand extensia isi aduce singura siglele (numele fisierului: ca in Renderer/Picon.nume_sigle).
-# Doua lucruri raman numai in memorie: la_intrare (chemata cand omul intra intr-un dosar al locului, ca grupa sa se umple atunci, nu
-# toate odata) si text_gol (ce vede omul peste o grupa goala, „Se incarca...” sau eroarea).
+# What an extension does: at WHERE_AUTOSTART (also called at installation, with needsRestart=False) it calls register(...) with its location. The registry
+# stays on disk (/etc/enigma2/hds_locuri/<id>.json), with what is needed for the location to be cleaned up even when the extension is no longer there:
+# - Root bouquet and group prefix (folders under the row), linked from bouquets.tv or bouquets.radio;
+# - Path marker: a piece of the address of each channel of the location (usually a local address 127.0.0.1:<port>/<path>/);
+# - Label (to the right of the row) and type (in the list panel), provided by the extension, already translated;
+# - the picon folder, when the extension brings its own picons (filename: as in Renderer/Picon.nume_sigle). Two
+# things remain only in memory: la_intrare (called when the user enters a location folder, so the group fills up then, not all at
+# once) and text_gol (what the user sees over an empty group, "Loading..." or the error).
 #
-# Dezinstalarea: pachetul sterge numai fisierele lui. La deschiderea listei si dupa opkg (Components/HdsExtensiiLucru.py),
-# curataOrfane() gaseste locurile al caror dosar de plugin nu mai exista si scoate tot: randul din index, grupele si randurile
-# canalelor din orice buchet, si din Favorite (un post fara extensia lui n-ar mai porni, iar omul n-ar sti de ce). Apoi reincarca
-# buchetele, ca nucleul sa nu le scrie la loc din memorie.
+# Uninstalling: the package deletes only its files. Upon opening the list and after opkg (Components/HdsExtensiiLucru.py), curataOrfane()
+# finds the locations whose plugin folder no longer exists and removes everything: the row from the index, the groups and channel rows from
+# any bouquet, and from Favorites (a channel without its extension would no longer start, and the user wouldn't know why). Then it reloads the
+# bouquets, so the kernel doesn't write them back from memory.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau dosarele prin parametri.
+# The file imports nothing from enigma2 on load: PC tests provide the folders via parameters.
 import json
 import os
 import re
@@ -33,7 +33,7 @@ import hashlib
 
 try:
 	from Components import HdsCapLista as _Cap
-except ImportError:  # probele de pe PC
+except ImportError:  # PC tests
 	_Cap = None
 
 DIRECTOR = "/etc/enigma2"
@@ -46,7 +46,7 @@ _MARCAJ = re.compile(r"^127\.0\.0\.1:[0-9]{1,5}/[A-Za-z0-9_\-]{1,32}/\Z")
 _BUCHET = re.compile(r'FROM BOUQUET "([^"/]{1,100})"')
 MODURI = {"tv": 1, "radio": 2}
 
-_VII = {}          # id -> {"la_intrare": f, "text_gol": f}: ce a dat extensia in sesiunea asta
+_VII = {}          # id -> {"la_intrare": f, "text_gol": f}: what the extension provided in this session
 _CACHE = {"semn": None, "locuri": []}
 _CACHE_BUCHETE = {}
 _MAX_BUCHETE = 128
@@ -63,7 +63,7 @@ FOTO_S = 1.0
 
 
 def pregateste(dupa=None, dosar=None, pluginuri=None, director=None):
-	"""Citirile pentru lista pe lucrator; publicarea si refacerea listei pe interfata."""
+	"""Reads for the list on the worker; publishing and rebuilding the list on the interface."""
 	global _fotoTimer, _fotoCai
 	if threading.current_thread() is not threading.main_thread():
 		return False
@@ -90,7 +90,7 @@ def _cereFoto():
 	if _fotoTimer is None:
 		return
 	if _fotoInCurs is not None:
-		# Daca pornirea temporizatorului a esuat, reluam colectarea, nu citirea.
+		# If timer start failed, we resume collection, not reading.
 		try:
 			_fotoTimer.start(50, False)
 		except Exception:
@@ -131,7 +131,7 @@ def _cereFoto():
 	try:
 		_fotoTimer.start(50, False)
 	except Exception:
-		# Cererea ramane unica pana este preluata la urmatorul apel al listei.
+		# Request remains unique until picked up at the next list call.
 		pass
 
 
@@ -187,11 +187,11 @@ def _semn(cale):
 
 
 class _LecturaInstabila(Exception):
-	"""Citirea se reia pe lucrator, fotografia publicata ramane intreaga."""
+	"""Reading resumes on the worker, the published snapshot remains intact."""
 
 
 def _inventarRegistru(dosar):
-	"""Data directorului singura nu observa rescrierea unui JSON existent."""
+	"""Directory date alone does not detect rewriting of an existing JSON."""
 	inainte = _semn(dosar)
 	try:
 		nume = sorted(n for n in os.listdir(dosar) if n.endswith(".json"))
@@ -206,7 +206,7 @@ def _inventarRegistru(dosar):
 
 
 def _registruFoto(dosar):
-	"""Un singur registru retinut; copia nu imprumuta obiecte mutabile apelantului."""
+	"""Single registry kept; copy does not lend mutable objects to the caller."""
 	global _CACHE
 	semn = _inventarRegistru(dosar)
 	cache = _CACHE
@@ -220,7 +220,7 @@ def _registruFoto(dosar):
 
 
 def _semnBuchet(cale, semn):
-	"""Continutul decide refacerea; amprenta se calculeaza numai dupa schimbarea metadatelor."""
+	"""Content decides rebuild; fingerprint is calculated only after metadata change."""
 	if semn is None:
 		with _BUCHETE_LACAT:
 			_CACHE_BUCHETE.pop(cale, None)
@@ -234,14 +234,14 @@ def _semnBuchet(cale, semn):
 		raise _LecturaInstabila()
 	amprenta = hashlib.sha256(text.encode("utf-8", "surrogateescape")).digest()
 	with _BUCHETE_LACAT:
-		# Excedentul nu evacueaza intrarile calde la fiecare parcurgere.
+		# Excess does not evict warm entries on every traversal.
 		if cale in _CACHE_BUCHETE or len(_CACHE_BUCHETE) < _MAX_BUCHETE:
 			_CACHE_BUCHETE[cale] = (semn, amprenta)
 	return amprenta
 
 
 def _scrie(cale, text):
-	"""Atomic: un buchet taiat pe jumatate ar pierde canale."""
+	"""Atomic: a bouquet cut in half would lose channels."""
 	nou = cale + ".nou"
 	with open(nou, "w", encoding="utf-8", errors="surrogateescape", newline="") as f:
 		f.write(text)
@@ -265,7 +265,7 @@ def _valid(d):
 
 
 class _Registru(list):
-	# Iterarea pentru curatarea orfanelor pastreaza exact regulile existente.
+	# Iteration for cleaning orphans keeps exactly the existing rules.
 	complet = True
 
 
@@ -292,7 +292,7 @@ def _citesteRegistrul(dosar=DOSAR):
 
 
 def locuri(mod=None, dosar=DOSAR, pluginuri=PLUGINURI):
-	"""Locurile din registru ale caror extensii exista, in ordine stabila. Se citeste din nou numai cand registrul se schimba."""
+	"""Locations in the registry whose extensions exist, in stable order. Read again only when the registry changes."""
 	if threading.current_thread() is threading.main_thread():
 		if _fotoTimer is None and dosar == DOSAR and pluginuri == PLUGINURI:
 			pregateste()
@@ -315,10 +315,10 @@ def _puneInCapLista(lista):
 
 def inregistreaza(id_loc, nume, mod, buchet, prefix, marcaj, eticheta, plugin, fel="", sigle="", la_intrare=None, text_gol=None,
 		dosar=DOSAR, director=DIRECTOR, date_radio=None):
-	"""Locul unei extensii. Se poate chema la fiecare pornire: scrie numai ce s-a schimbat. -> True daca s-a schimbat ceva pe disc
-	(atunci cine cheama reincarca buchetele, dupa ce isi scrie si grupele: reincarca()).
-	date_radio(cale) -> {"text", "piesa", "rass"} sau None: textul unui post al locului pentru ecranul radio si pagina, cand extensia il stie
-	(Components/HdsRadioDate.rds). Numai citiri din memorie: se cheama pe firul interfetei."""
+	"""Location of an extension. Can be called at every boot: writes only what changed. -> True if something changed on disk
+	(then the caller reloads bouquets, after writing its groups: reincarca()).
+	date_radio(path) -> {"text", "track", "rass"} or None: text of a location channel for the radio screen and page, when the extension knows
+	it (Components/HdsRadioDate.rds). Only memory reads: called on the interface thread."""
 	d = {"id": id_loc, "nume": nume, "mod": mod, "buchet": buchet, "prefix": prefix, "marcaj": marcaj, "eticheta": eticheta, "plugin": plugin,
 		"fel": fel, "sigle": sigle}
 	if not _valid(d):
@@ -347,7 +347,7 @@ def _randIndex(d):
 
 
 def _leagaIndex(d, director=DIRECTOR):
-	"""Randul radacinii in bouquets.<mod>, la sfarsit: numerele canalelor omului nu se muta. Nucleul incarca un buchet numai prin index."""
+	"""Root row in bouquets.<mode>, at the end: user channel numbers do not move. Kernel loads a bouquet only via index."""
 	cale = os.path.join(director, "bouquets." + d["mod"])
 	text = _citeste(cale)
 	if text is None:
@@ -370,7 +370,7 @@ def fisierDinCale(cale):
 
 
 def locDosar(cale, mod=None):
-	"""Locul caruia ii apartine un dosar (radacina sau o grupa), sau None."""
+	"""Location to which a folder (root or group) belongs, or None."""
 	fisier = fisierDinCale(cale)
 	if not fisier:
 		return None
@@ -381,7 +381,7 @@ def locDosar(cale, mod=None):
 
 
 def locCanal(cale, mod=None):
-	"""Locul unui canal, dupa bucata din adresa lui; merge si in buchetele amestecate ale omului."""
+	"""Location of a channel, by the address part; also works in user's mixed bouquets."""
 	if not cale:
 		return None
 	c = cale.replace("%3a", ":").replace("%3A", ":")
@@ -392,7 +392,7 @@ def locCanal(cale, mod=None):
 
 
 def etichete():
-	"""[(marcaj, eticheta)] pentru ServiceList.setPathLabel."""
+	"""[(marker, label)] for ServiceList.setPathLabel."""
 	return [(d["marcaj"], d["eticheta"]) for d in locuri() if d.get("eticheta")]
 
 
@@ -404,7 +404,7 @@ def dosareSigle():
 
 
 def semnatura(mod=None):
-	"""Se schimba cand se schimba locurile sau dosarele lor de sus: lista pe sateliti se reface."""
+	"""Changes when locations or their top folders change: satellite list is rebuilt."""
 	if _fotoCai is not None and threading.current_thread() is threading.main_thread():
 		_cereFoto()
 		if _foto is None:
@@ -416,8 +416,8 @@ def semnatura(mod=None):
 
 
 def laIntrare(cale, gata):
-	"""Omul intra intr-un dosar al unui loc. `gata()`: pe firul enigma2, cand grupa s-a schimbat. -> True cand extensia a preluat
-	intrarea (lista nu mai intra in dosar)."""
+	"""The user enters a location folder. `gata()`: on thread enigma2, when the group has changed. -> True when the extension has taken over the
+	entry (the list no longer enters the folder)."""
 	d = locDosar(cale)
 	f = (_VII.get(d["id"]) or {}).get("la_intrare") if d else None
 	if f is None:
@@ -430,7 +430,7 @@ def laIntrare(cale, gata):
 
 
 def textGol(cale):
-	"""Ce vede omul peste o grupa goala: „Se incarca...”, eroarea, sau nimic."""
+	"""What the user sees over an empty group: "Loading...", error, or nothing."""
 	d = locDosar(cale)
 	f = (_VII.get(d["id"]) or {}).get("text_gol") if d else None
 	if f is None:
@@ -443,7 +443,7 @@ def textGol(cale):
 
 
 def dateRadio(cale):
-	"""Textul pe care il da extensia pentru un post al locului ei, sau None. Fara cale de flux (un canal obisnuit) nu cauta nimic."""
+	"""Text provided by the extension for one of its channels, or None. Without stream path (a regular channel) it searches for nothing."""
 	if not cale:
 		return None
 	d = locCanal(cale)
@@ -458,7 +458,7 @@ def dateRadio(cale):
 
 
 def reincarca():
-	"""Buchetele din nou in nucleu. Pe firul enigma2."""
+	"""Bouquets back in the kernel. On the enigma2 thread."""
 	try:
 		from enigma import eDVBDB
 		eDVBDB.getInstance().reloadBouquets()
@@ -467,7 +467,7 @@ def reincarca():
 
 
 def _curataBuchet(text, marcaj_codat, buchet, prefix):
-	"""Textul unui buchet fara randurile locului: canalele (dupa adresa) si legaturile spre dosarele lui, cu descrierea de sub ele."""
+	"""Text of a bouquet without location rows: channels (by address) and links to its folders, with description below them."""
 	rez = []
 	sari = False
 	schimbat = False
@@ -512,15 +512,15 @@ def _stergeLoc(d, director=DIRECTOR):
 
 
 def grupeLipsa(dosar=DOSAR, director=DIRECTOR, pluginuri=PLUGINURI):
-	"""EDC1312A (13.12.2026, EDT0712A C7): grupele unui loc se scriu pe disc abia cand omul intra in ele (la_intrare), iar
-	editoarele de pe PC (E-Channelizer, dreamboxEDIT) arunca la salvare randurile FROM BOUQUET al caror fisier lipseste:
-	dupa o trimitere de pe PC, „Radio online” ramanea numai cu Favorite. Aici fiecare grupa a radacinii fara fisier primeste
-	unul gol (#NAME cu numele din #DESCRIPTION), cu ora veche (1 ian. 2000), ca extensia sa o umple tot la intrare (o grupa
-	„proaspata” nu s-ar mai cere). Numai disc, fara reincarcare: nucleul arata deja grupa goala. -> fisierele scrise."""
+	"""EDC1312A (13.12.2026, EDT0712A C7): a location's groups are written to disk only when the user enters them (la_intrare),
+	and PC editors (E-Channelizer, dreamboxEDIT) drop FROM BOUQUET rows whose file is missing upon saving: after a send
+	from PC, "Online Radio" remained only with Favorites. Here, each root group without a file receives an empty one (#NAME with
+	the name from #DESCRIPTION), with the old time (1 Jan. 2000), so the extension fills it only upon entry (a "fresh" group
+	would no longer be requested). Disk only, no reload: the kernel already shows the empty group. -> files written."""
 	scrise = []
 	for d in locuri(dosar=dosar, pluginuri=pluginuri):
 		text = _citeste(os.path.join(director, d["buchet"]))
-		lipsa = {}           # fisier -> numele din #DESCRIPTION (sau fisierul)
+		lipsa = {}           # file -> name from #DESCRIPTION (or the file)
 		fisier = None
 		for r in (text or "").splitlines():
 			if r.startswith("#SERVICE"):
@@ -548,11 +548,11 @@ def grupeLipsa(dosar=DOSAR, director=DIRECTOR, pluginuri=PLUGINURI):
 	return scrise
 
 
-_ORA_VECHE = 946684800      # 01.01.2000: mai veche decat orice „proaspata” a unei extensii
+_ORA_VECHE = 946684800      # 01.01.2000: older than any "fresh" one from an extension
 
 
 def _grupeRadacina(text, prefix):
-	"""Fisierele grupelor locului legate din radacina, in ordine."""
+	"""Location group files linked from root, in order."""
 	rez = []
 	for r in (text or "").splitlines():
 		if r.startswith("#SERVICE"):
@@ -563,7 +563,7 @@ def _grupeRadacina(text, prefix):
 
 
 def _marcajNumit(text):
-	"""Un marcaj cu numele scris in randul SERVICE (1:64:...::Nume): asa il scriu editoarele de pe PC; extensiile il lasa gol."""
+	"""A marker with the name written in the SERVICE row (1:64:...::Name): that's how PC editors write it; extensions leave it empty."""
 	for r in (text or "").splitlines():
 		if r.startswith("#SERVICE 1:64:"):
 			campuri = r[9:].split(":", 11)
@@ -573,11 +573,11 @@ def _marcajNumit(text):
 
 
 def radaciniEditate(dosar=DOSAR, director=DIRECTOR, pluginuri=PLUGINURI, liniste=30, acum=None):
-	"""EDC1312A-2 (13.12.2026, EDT0712A C1/C6 pentru locuri): radacina unui loc (Radio online, DAB+ terestru) o scrie extensia numai
-	la pornire. dreamboxEDIT arunca randurile FROM BOUQUET (raman numai marcajele), E-Channelizer muta marcajele sus; ambele scriu cu
-	LF, extensia si nucleul cu CRLF. Aici: radacina buna (CRLF sau cu grupe si fara marcaj numit) se tine in hds_locuri/<id>.radacina;
-	una scrisa de un editor (fara CRLF si fara grupe sau cu marcaj numit), linistita de `liniste` secunde, se pune la loc din copie.
-	Numai disc; reincarcarea o face cine cheama, pe firul interfetei. -> fisierele radacinilor puse la loc."""
+	"""EDC1312A-2 (13.12.2026, EDT0712A C1/C6 for locations): a location's root (Online Radio, terrestrial DAB+) is written by the
+	extension only at boot. dreamboxEDIT drops FROM BOUQUET rows (only markers remain), E-Channelizer moves markers up; both write with
+	LF, the extension and kernel with CRLF. Here: a good root (CRLF or with groups and without named marker) is kept in hds_locuri/<id>.root;
+	one written by an editor (without CRLF and without groups or with named marker), quiet for `liniste` seconds, is replaced from
+	the copy. Disk only; reload is done by the caller, on the interface thread. -> root files replaced."""
 	acum = time.time() if acum is None else acum
 	puse = []
 	for d in locuri(dosar=dosar, pluginuri=pluginuri):
@@ -611,7 +611,7 @@ def radaciniEditate(dosar=DOSAR, director=DIRECTOR, pluginuri=PLUGINURI, liniste
 
 
 def curataOrfane(dosar=DOSAR, director=DIRECTOR, pluginuri=PLUGINURI):
-	"""Locurile fara extensie: scoase de tot. -> True daca s-a curatat ceva (buchetele s-au reincarcat)."""
+	"""Locations without extension: removed entirely. -> True if something was cleaned (bouquets reloaded)."""
 	if not os.path.isdir(dosar):
 		return False
 	orfane = [d for d in _citesteRegistrul(dosar) if not os.path.isdir(os.path.join(pluginuri, d["plugin"]))]

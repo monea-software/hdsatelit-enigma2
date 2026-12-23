@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Listele prezinta randurile OSD inainte de micsorarea planului video."""
+"""Lists present OSD rows before shrinking the video plane."""
 from enigma import eTimer
 
 
@@ -10,11 +10,11 @@ class ListaCuVideo:
 		if (self.shown and self.already_shown) or not self.instance:
 			return
 		from enigma import eVideoWidget, fbClass, getDesktop
-		# Lista este umpluta inainte de show. Planul video hardware reactioneaza la
-		# show imediat, inainte de onShow si de desenul OSD. Il lasam ascuns pana
-		# cand randurile au trecut efectiv prin coada grafica, cu Pig si VideoWindow.
+		# The list is filled before show. The hardware video plane reacts to show
+		# immediately, before onShow and OSD drawing. We leave it hidden until the rows
+		# have effectively passed through the graphic queue, with Pig and VideoWindow.
 		self.hdsVideoLista = []
-		for val in list(self.values()) + self.renderer:
+		for val in list(dict.values(self)) + self.renderer:
 			inst = getattr(val, "instance", None)
 			if isinstance(inst, eVideoWidget) and getattr(val, "visible", False):
 				self.hdsVideoLista.append((val, inst))
@@ -25,8 +25,8 @@ class ListaCuVideo:
 		super().show()
 		if self.hdsVideoLista:
 			self.hdsVideoListaDesktop = getDesktop(0)
-			# show nativ a invalidat deja fereastra. Nu fortam aici paint sincron
-			# pe tot desktopul. Dupa un framebuffer blocat trebuie refacut desenul.
+			# Native show has already invalidated the window. We do not force synchronous paint
+			# on the entire desktop here. After a blocked framebuffer, the drawing must be redone.
 			self.hdsVideoListaBlocat |= bool(self.hdsVideoListaFB and self.hdsVideoListaFB.islocked())
 			if getattr(self, "hdsVideoListaCeas", None) is None:
 				self.hdsVideoListaCeas = eTimer()
@@ -58,5 +58,5 @@ class ListaCuVideo:
 		if ceas is not None:
 			ceas.stop()
 		super().hide()
-		# Restabilim copiii numai sub parintele ascuns, inclusiv la EXIT rapid.
+		# We restore children only under the hidden parent, including on fast EXIT.
 		self.hdsRestabilesteVideo()

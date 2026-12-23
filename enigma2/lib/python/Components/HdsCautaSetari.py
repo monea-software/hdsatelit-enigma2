@@ -2,54 +2,55 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsCautaSetari - „Caută setări”: cautarea in tot meniul receptorului, ca la telefoanele Android. Scrii cateva litere
-# si apar meniurile, ecranele si randurile de setari care le au in nume, cu locul lor in meniu si valoarea de acum;
-# OK deschide ecranul cu cursorul pe randul gasit. Ecranul de pe televizor e Screens/HdsCautaSetari.py, perechea web
-# HdsWebControl/cauta_setari_web.py (/search-settings); amandoua folosesc indexul de aici.
+# HdsCautaSetari - "Search settings": search in the entire receiver menu, like on Android phones. You type a few letters
+# and the menus, screens, and setting rows that have them in the name appear, with their location in the menu and
+# current value; OK opens the screen with the cursor on the found row. The TV screen is Screens/HdsCautaSetari.py, the
+# web pair HdsWebControl/cauta_setari_web.py (/search-settings); both use the index here.
 #
-# INDEXUL se face din fisierele imaginii, cu aceleasi reguli ca televizorul:
-# - data/menu.xml: fiecare <menu> si <item> pe care il arata Screens/Menu.py acum (level= fata de
-#   config.usage.setup_level, requires= din SystemInfo, cu „!”, ordinea dupa weight), cu drumul de la primul nivel, si
-#   extensiile agatate de un meniu (PluginComponent.getPluginsForMenu, ca Menu.__init__);
-# - data/setup.xml: randurile ecranelor <setup id="..."/> la care duce o intrare vizibila, cu regulile lui
-#   Screens/Setup.addItems (level=, requires= fara „!”, conditional=, randurile ConfigNothing sau fara setare sarite);
-# - ecranele noastre cu randuri proprii (nu din setup.xml): REGISTRU de mai jos, pe entryID-ul intrarii care deschide
-#   ecranul (textul randului de pe ecran, setarea config, cuvinte de cautare); o extensie isi poate inscrie randurile
-#   cu inregistreaza(). Randurile unei intrari ascunse (requires=, level=) nu intra in index.
-# Textele sunt cele de pe ecran, traduse in limba meniului. Cautarea merge pe textul tradus, pe textul scris in fisier si
-# pe traducerea romaneasca, fara diacritice si fara majuscule („setari” si „SETARI” gasesc „Setări”). Fiecare cuvant
-# cautat trebuie sa fie undeva in titlu, in drum sau in cuvintele de cautare si descriere, si macar unul in afara
-# drumului; titlul cantareste cel mai mult.
-# Un ecran de setari la care duc doua intrari (avsetup, usage) are randurile sub amandoua; in rezultate ramane drumul
-# care se potriveste mai bine.
+# INDEX is made from image files, with the same rules as the TV:
+# - data/menu.xml: every <menu> and <item> that Screens/Menu.py shows now (level= vs
+#   config.usage.setup_level, requires= from SystemInfo, with "!", order by weight), with the path from the first level, and
+#   extensions attached to a menu (PluginComponent.getPluginsForMenu, like Menu.__init__);
+# - data/setup.xml: rows of <setup id="..."/> screens that a visible entry leads to, with the rules of
+#   Screens/Setup.addItems (level=, requires= without "!", conditional=, ConfigNothing rows or rows without settings skipped);
+# - our screens with custom rows (not from setup.xml): REGISTRY below, on the entryID of the entry that opens the screen
+#   (row text on screen, config setting, search words); an extension can register its rows with inregistreaza(). Rows of
+#   a hidden entry (requires=, level=) do not enter the index. The texts are those on the screen,
+# translated into the menu language. The search runs on the translated text, on the text written in the file, and on the
+# Romanian translation, without diacritics and without capitals ("setari" and "SETARI" find "Setări"). Each searched
+# word must be somewhere in the title, in the path, or in the search and description words, and at least one outside
+# the path; the title carries the most weight.
+# A settings screen to which two entries lead (avsetup, usage) has the rows under both; in the results, the path
+# that fits better remains.
 #
-# Traseele TV/web pregatesc XML pe lucratorul comun si primesc un index complet pe UI; API-ul index() ramane sincron.
-# Indexul se reface numai cand se schimba limba, nivelul, menu.xml / setup.xml,
-# SystemInfo-ul din requires=, rezultatul unui conditional= sau randurile inscrise; valorile de acum se citesc la
-# afisare, numai pentru rezultatele aratate. Valoarea se arata numai la setarile simple (Da / Nu, alegeri, numere,
-# glisoare), niciodata la texte (parole, chei, adrese). Conditional= se evalueaza fara eval: numai setari config,
-# valori scrise, comparatii, and / or / not (ast); ce nu se poate evalua arata randul, ca Setup.conditieAdevarata.
+# TV/web paths prepare XML on the common worker and receive a full index on the UI; the index() API remains synchronous.
+# The index is rebuilt only when the language, level, menu.xml / setup.xml, the
+# SystemInfo from requires=, the result of a conditional=, or registered rows change; current values are read upon
+# display, only for shown results. The value is shown only for simple settings (Yes / No, choices, numbers, sliders),
+# never for texts (passwords, keys, addresses). Conditional= is evaluated without eval: only config settings, written
+# values, comparisons, and / or / not (ast); what cannot be evaluated shows the row, like Setup.conditieAdevarata.
 #
-# Deschiderea (deschide()): un meniu se deschide ca submeniu (Screens/Menu.Menu); o intrare ca in Menu.runScreen /
-# openSetup, cu argumentele citite cu ast.literal_eval; un rand de setari deschide ecranul lui si muta cursorul pe rand
-# (dupa setare, apoi dupa textul randului). Intrarile <code>, oprirea si repornirea receptorului si extensiile nu se
-# pornesc din cautare: se deschide meniul lor cu cursorul pe ele, iar OK-ul ramane al omului. La inchidere setarile se
-# salveaza cand un meniu de deasupra are flushConfigOnClose, ca la inchiderea meniului.
+# Opening (deschide()): a menu opens as a submenu (Screens/Menu.Menu); an entry like in Menu.runScreen / openSetup,
+# with arguments read with ast.literal_eval; a settings row opens its screen and moves the cursor to the row (after
+# the setting, then after the row text). Entries <code>, receiver shutdown and reboot, and extensions are not
+# started from search: their menu is opened with the cursor on them, and OK remains the user's. On closing, settings
+# are saved when a menu above has flushConfigOnClose, as when closing the menu.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: il folosesc ecranul, interfata web si probele de pe PC.
+# The file imports nothing from enigma2 on loading: it is used by the screen, web interface, and PC tests.
 
 import ast
 from functools import lru_cache
 import functools
 import os
 import re
+from time import monotonic
 import unicodedata
 import xml.etree.ElementTree as ET
 
-CALE_MENIU = None          # probele pun aici un menu.xml; pe receptor resolveFilename(SCOPE_SKIN, "menu.xml")
-CALE_SETUP = None          # la fel pentru setup.xml; pe receptor ${datadir}/enigma2/setup.xml
+CALE_MENIU = None          # probes put a menu.xml here; on receiver resolveFilename(SCOPE_SKIN, "menu.xml")
+CALE_SETUP = None          # same for setup.xml; on receiver ${datadir}/enigma2/setup.xml
 CALE_PLUGINURI = None
-# Limitele ecranelor si randurilor urmeaza contractul web existent.
+# Screen and row limits follow the existing web contract.
 MAX_PLUGINURI = 60
 MAX_RANDURI_PLUGIN = 80
 MAX_XML_PLUGIN = 512 * 1024
@@ -58,27 +59,27 @@ MAX_NODURI_PLUGIN = 8192
 MAX_DOSARE_PLUGIN = 2048
 _NUME_PLUGIN = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.\-]{0,59}$")
 _PARTE_PLUGIN = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(?:\[(?:[0-9]{1,3}|'[A-Za-z0-9_]{1,40}'|\"[A-Za-z0-9_]{1,40}\")\])*$")
-ID_PROPRIU = "hds_cauta_setari"    # intrarea ecranului de cautare: nu se gaseste pe ea insasi
-# toate intrarile care deschid ecranul de cautare (prima din Setari si cea din meniul principal): niciuna nu se gaseste
+ID_PROPRIU = "hds_cauta_setari"    # search screen entry: it does not find itself among all
+# entries that open the search screen (the first in Settings and the one in the main menu): none are found
 ID_PROPRII = frozenset((ID_PROPRIU, "hds_cauta_setari_principal"))
 MAX_REZULTATE = 60
 MAX_ADANCIME = 6
-MAX_TEXT = 60              # cat se ia dintr-un text cautat (tastatura, web)
+MAX_TEXT = 60              # how much is taken from a searched text (keyboard, web)
 MAX_VALOARE = 40
-SEPARATOR = " › "     # „Setări › Sunet și subtitrări”; semnul e in fonturile HDSatelit
+SEPARATOR = " › "     # "Settings › Sound and subtitles"; the sign is in HDSatelit fonts
 SIMPLE = ("bool", "alegere", "numar", "glisor", "cifre")
-# ecranele care opresc sau repornesc receptorul (Screens/Standby.py): ca in meniu_web.NEDESCHISE
+# screens that stop or restart the receiver (Screens/Standby.py): as in meniu_web.UNOPENED
 OPRIRI = frozenset((("Standby", "Standby"), ("Standby", "TryQuitMainloop")))
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
-# Randurile ecranelor noastre care nu sunt in setup.xml: entryID-ul intrarii din menu.xml -> (textul randului, exact cum
-# il scrie ecranul prin _(), setarea config sau "", cuvinte de cautare sau ""). Textul trebuie sa ramana acelasi cu cel
-# din ecran: dupa el se gaseste randul cand setarea lipseste (proba test_cauta_setari_024 citeste ecranele).
+# Rows of our screens that are not in setup.xml: entryID of the entry from menu.xml -> (row text, exactly as the screen
+# writes it via _(), config setting or "", search words or ""). Text must remain the same as the one in the screen:
+# the row is found by it when the setting is missing (test_cauta_setari_024 test reads the screens).
 REGISTRU = {
 	"hds_piste_limbi": (       # Screens/HdsPisteLimbi.py
 		(N_("Sunet, prima alegere"), "config.hds_piste.audio1", N_("limba sunetului")),
@@ -107,16 +108,19 @@ REGISTRU = {
 		(N_("Serviciul"), "config.hds_traducere.serviciu", ""),
 		(N_("Limba traducerii"), "config.hds_traducere.limba", ""),
 		(N_("Afișarea"), "config.hds_traducere.afisare", ""),
+		(N_("Imaginea și traducerea"), "config.hds_traducere.sincron", ""),
+		(N_("Subtitrările live și din vorbire"), "config.hds_traducere.ritm", ""),
 		(N_("Traducerea care întârzie"), "config.hds_traducere.tarziu", ""),
 		(N_("Timpul de citire"), "config.hds_traducere.citire", ""),
 		(N_("Și subtitrările DVB (imagini)"), "config.hds_traducere.dvb", ""),
 		(N_("Tradu bara de jos"), "config.hds_traducere.bara", ""),
 		(N_("Tradu EPG"), "config.hds_traducere.epg", ""),
+		(N_("Tradu titlurile din lista de canale"), "config.hds_traducere.epg_lista", ""),
 		(N_("Tradu teletextul"), "config.hds_traducere.teletext", ""),
 		(N_("Teletextul tradus"), "config.hds_traducere.teletext_mod", ""),
 		(N_("Tradu HbbTV"), "config.hds_traducere.hbbtv", ""),
 	),
-	"hds_ecran_radio": (       # Screens/HdsEcranRadio.py, textele din Components/HdsRadioSetari.ETICHETE
+	"hds_ecran_radio": (       # Screens/HdsEcranRadio.py, texts from Components/HdsRadioSetari.LABELS
 		(N_("Ecranul radio pe tot ecranul"), "config.hds_radio.ecran", ""),
 		(N_("Vizualizatorul"), "config.hds_radio.vizualizator", ""),
 		(N_("Culorile"), "config.hds_radio.culori", ""),
@@ -156,29 +160,29 @@ REGISTRU = {
 		(N_("Alege țara și orașul"), "config.hds_locul.oras", N_("oraș țară")),
 		(N_("Scrie coordonatele"), "config.hds_locul.lat", N_("latitudine longitudine coordonate")),
 	),
-	"hds_navigator_setari": (      # Screens/HdsNavigatorWeb.py, textele din Plugins/Extensions/HdsNavigator/setari.py
+	"hds_navigator_setari": (      # Screens/HdsNavigatorWeb.py, texts in Plugins/Extensions/HdsNavigator/setari.py
 		(N_("Pagina de pornire"), "config.plugins.hdsnavigator.pagina_pornire", ""),
 		(N_("Mărirea paginii"), "config.plugins.hdsnavigator.marire", ""),
 		(N_("Mărimea minimă a literelor"), "config.plugins.hdsnavigator.font_minim", ""),
 		(N_("Desenul paginii"), "config.plugins.hdsnavigator.desen", ""),
 		(N_("Televizorul pentru YouTube"), "config.plugins.hdsnavigator.agent_tv", ""),   # 0.7.5, APL
 		(N_("Chenarul pe selecție"), "config.plugins.hdsnavigator.chenar", ""),
-		# 0.2.7: stilul chenarului; pe ecran numai cu chenarul pornit (viteza numai cu pulsul pornit)
+		# 0.2.7: border style; on screen only with border on (speed only with pulse on)
 		(N_("Culoarea chenarului"), "config.plugins.hdsnavigator.chenar_culoare", ""),
 		(N_("Forma chenarului"), "config.plugins.hdsnavigator.chenar_forma", ""),
 		(N_("Grosimea chenarului"), "config.plugins.hdsnavigator.chenar_grosime", ""),
 		(N_("Chenarul pulsează"), "config.plugins.hdsnavigator.chenar_puls", ""),
 		(N_("Viteza pulsului"), "config.plugins.hdsnavigator.chenar_viteza", ""),
-		# 0.2.8: setarea principala HbbTV (oprita, nimic HbbTV nu mai porneste)
+		# 0.2.8: main HbbTV setting (off, nothing HbbTV starts anymore)
 		(N_("HbbTV (aplicațiile canalelor)"), "config.plugins.hdsnavigator.hbbtv", ""),
 		(N_("Semnul roșu HbbTV în bară"), "config.plugins.hdsnavigator.hbbtv_semn", ""),
-		# 0.2.8: pornirea automata a aplicatiilor HbbTV, oprita din fabrica
+		# 0.2.8: automatic startup of HbbTV applications, off by default
 		(N_("Pornirea automată a aplicațiilor HbbTV"), "config.plugins.hdsnavigator.hbbtv_autostart", ""),
-		# HbbTV clar: desenul la marimea intreaga, oprit din fabrica; pe ecran numai cu HbbTV pornit
+		# Clear HbbTV: drawing at full size, off by default; on screen only with HbbTV on
 		(N_("HbbTV clar"), "config.plugins.hdsnavigator.hbbtv_clar", N_("claritate pixelat")),
 		(N_("Șterge datele HbbTV"), "", ""),
 	),
-	"video_setup": (       # Screens/VideoSetup.py: randurile nu sunt setari config, se gasesc dupa text
+	"video_setup": (       # Screens/VideoSetup.py: rows are not config settings, they are found by text
 		(N_("Resolution"), "", ""),
 		(N_("Frecvență"), "", ""),
 		(N_("Culorile pe HDMI"), "", ""),
@@ -187,14 +191,15 @@ REGISTRU = {
 	),
 }
 
-# Cuvinte de cautare pentru intrari de meniu care se cauta des cu alt nume decat cel din meniu (entryID -> cuvinte).
+# Search words for menu entries that are often searched by a name other than the one in the menu (entryID -> words).
 CUVINTE = {
+	"hds_afisaj": N_("afisaj lcd display front luminozitate brightness"),
 	"hds_ceas_ecran": N_("ceas clock ساعة oră 12 24"),
 	"hds_scanare": N_("căutare canale noi"),
 	"hds_antena_rotire": N_("motor DiSEqC USALS"),
 	"hds_ipv6": N_("adresa IPv6 odhcp6c DHCPv6"),
 	"hds_samba": N_("Samba SMB partajare dosare rețea Windows Explorer NAS"),
-	# Locuri din rețea (Media si copia din Rețea & internet): montarile cautate cu numele din alte imagini
+	# Network places (Media and the copy from Network & internet): mounts searched by the name from other images
 	"hds_locuri_retea": N_("montare mount SMB CIFS NFS NAS Windows dosar partajat"),
 	"hds_retea_locuri_retea": N_("montare mount SMB CIFS NFS NAS Windows dosar partajat"),
 	"hds_antena_locul": N_("oraș țară latitudine longitudine coordonate USALS motor"),
@@ -209,14 +214,14 @@ CUVINTE = {
 	"factory_reset": N_("fabrică"),
 	"hds_webcontrol_setup": N_("interfața web telefon"),
 	"cam_setup": N_("card decriptare"),
-	"hds_culegere_canale": N_("culegere canal cu canal"),     # numele vechi al „Scanare detaliată”
-	# 0.2.6: intrarile fostelor extensii ale imaginii
+	"hds_culegere_canale": N_("culegere canal cu canal"),     # old name of "Detailed scan"
+	# 0.2.6: entries of former image extensions
 	"media_player": N_("filme muzică video fișiere stick USB"),
 	"hds_poze": N_("imagini fotografii JPG prezentare"),
 	"hds_skin_setari": N_("culori paletă temă aspect"),
-	# 0.2.6: navigatorul web
+	# 0.2.6: web browser
 	"hds_navigator_web": N_("internet pagini site browser"),
-	# 0.3.2: descarcarea subtitrarilor (in imagine, Components/HdsSubtitrariInternet; nu mai e plugin separat)
+	# 0.3.2: subtitle downloading (in image, Components/HdsSubtitrariInternet; no longer a separate plugin)
 	"hds_descarcare_subtitrari": N_("subtitrări internet OpenSubtitles subs.ro SubDL conturi chei"),
 	# 0.8.0 FX3: HDMI-CEC searched under its own name and the TV makers' names for it; the receiver password searched
 	# by the services it protects ("FTP", "root"). Brand and protocol names only, the same in every language.
@@ -224,8 +229,13 @@ CUVINTE = {
 	"hds_acces_ssh": N_("FTP Telnet SSH SFTP root"),
 }
 
-_EXTRA = {}                # inregistreaza(): randurile extensiilor, ca REGISTRU
-_VERSIUNE = [0]            # creste la fiecare inregistreaza(), ca indexul sa se refaca
+# Keep common spellings across languages without outranking actual menu titles.
+NUME_ALTERNATIVE = {
+	"return_to_flash": ("MultiBoot", "Multi Boot", "Pornire multiplă", "ملتبوت", "ملتيبوت", "مالتي بوت"),
+}
+
+_EXTRA = {}                # registers(): extension rows, as REGISTRY
+_VERSIUNE = [0]            # increases at each register(), so the index is rebuilt
 _TR_RO = []
 _TR_EN = []
 _RO_LECTURA = None
@@ -244,14 +254,21 @@ _ULTIMA_SCANARE_PLUGIN = 0.0
 _CEAS_PLUGIN = None
 _CONTEXT_PLUGIN = None
 _DESCHIDERI_PLUGIN = []
-# Numai eTimer publica. Workerul comun pastreaza separat arborii XML,
-# astfel incat API-ul sincron sa nu poata modifica o lectura in curs.
+# Only eTimer publishes. The common worker keeps XML trees separate,
+# so the synchronous API cannot modify a read in progress.
 _XML_PREGATIT = {}
 _PREGATIRE = None
 _CEAS_INDEX = None
 _ASTEAPTA_INDEX = []
 _EPOCA_INDEX = 0
 _INDEX_PREGATIT = {"semn": None, "index": None}
+# VIT2212A (22.12.2026): the index (~600 entries) was built in one piece on the interface thread: 0.5-0.7 s on Zgemma H8.2H SE, 1-2 s after
+# the first opening of "Search in menu", and a key pressed then waited for it. The same steps now run in slices of FELIE_INDEX_S,
+# with the main loop (keys, drawing) let in between them.
+FELIE_INDEX_S = 0.012
+PAUZA_INDEX_MS = 5
+INCERCARI_INDEX = 3
+_LUCRU_INDEX = {"lot": None, "pasi": None}
 
 
 def _jurnal(text):
@@ -259,8 +276,8 @@ def _jurnal(text):
 
 
 def inregistreaza(entryID, randuri):
-	"""Randurile ecranului unei extensii, pe entryID-ul intrarii de meniu care il deschide: [(textul randului, setarea
-	config sau "", cuvinte sau "")]. Textul e msgid-ul pe care il scrie ecranul prin _()."""
+	"""Rows of an extension screen, on the entryID of the menu entry that opens it: [(row text, config setting
+	or "", words or "")]. Text is the msgid that the screen writes via _()."""
 	_EXTRA[entryID] = tuple((str(t), str(s or ""), str(c or "")) for t, s, c in randuri)
 	_VERSIUNE[0] += 1
 
@@ -271,7 +288,7 @@ def registru():
 	return rez
 
 
-# ------------------------------------------------------------------ texte
+# ------------------------------------------------------------------ texts
 
 _NU_LITERE = re.compile(r"[\W_]+", re.UNICODE)
 
@@ -298,8 +315,8 @@ def _normalizeazaMemorat(text):
 
 
 def _normalizeazaDirect(text):
-	"""Textul de cautare: litere mici, fara diacritice (ă â î ș ț, s si t cu sedila, si cele din alte limbi), semnele
-	devin spatii. „Setări & Sunet” -> „setari sunet”."""
+	"""Search text: lowercase, without diacritics (ă â î ș ț, s and t with cedilla, and those from other languages), signs
+	become spaces. "Settings & Sound" -> "settings sound"."""
 	if not text:
 		return ""
 	t = unicodedata.normalize("NFKD", str(text).casefold())
@@ -307,24 +324,24 @@ def _normalizeazaDirect(text):
 	return " ".join(x for x in _NU_LITERE.split(t) if x)
 
 
-# ------------------------------------------------------------------ a doua trecere (CAU0512A, Eduard 05.12 14:40)
-# Prima trecere (Intrare.scor) e cea de dinainte, neschimbata: fiecare cuvant trebuie sa fie undeva. Cand ea da putine
-# rezultate (TREAPTA2_SUB), a doua trecere le adauga DUPA ele pe cele gasite mai larg, ca un ajutor care intelege cum
-# scriu oamenii: cuvintele de legatura („nu”, „am”, „cum”, „the”...) nu mai sunt cerute, un cuvant cu terminatie
-# („ceasul”, „subtitrarile”) gaseste radacina lui, o greseala de tastare mica („subtirari”, „ceaz”) gaseste cuvantul bun
-# (distanta 1 la 4-7 litere, 2 de la 8), iar sinonimele din dictionarul cautarii (pachetul hdsatelit-cauta-dictionar,
-# cuvintele oamenilor in limba meniului, romana si engleza) se potrivesc si ele. Potrivirile se fac pe cuvinte intregi
-# sau pe inceputul lor (niciodata „port” in „sport”), o data pe cuvantul cautat, pe vocabularul indexului (nu pe fiecare
-# intrare): pe un receptor MIPS costul ramane cel al primei treceri.
-TREAPTA2_SUB = 10          # a doua trecere numai cand prima a gasit mai putin de atatea
-PRAG_PUTERNIC = 5          # scorul pe cuvant (prima trecere) peste care un rezultat ramane inaintea raspunsurilor
-MAX_CORECTURI = 25         # cuvintele bune propuse pentru un cuvant scris gresit (toate formele lui: „actualizare”, „actualizari”)
-MIN_FUZZY = 4              # cuvintele mai scurte nu se corecteaza (prea multe potriviri intamplatoare)
-MAX_CANDIDATI = 80         # cuvintele incercate cu distanta de editare pentru un cuvant scris gresit
-# terminatiile mai lungi de doua litere care lasa radacina (articolul si pluralul in romana, cateva in engleza)
+# ------------------------------------------------------------------ second pass (CAU0512A, Eduard 05.12 14:40)
+# First pass (Input.score) is the one from before, unchanged: each word must be somewhere. When it gives few
+# results (TREAPTA2_SUB), the second pass adds AFTER them those found more broadly, as a help that understands
+# how people write: connecting words ("no", "have", "how", "the"...) are no longer required, a word with
+# ending ("the clock", "the subtitles") finds its root, a small typo ("subtitles", "clock") finds the right word
+# (distance 1 to 4-7 letters, 2 from 8), and synonyms from the search dictionary (hdsatelit-search-dictionary
+# package, people's words in menu language, Romanian and English) also match. Matches are done on whole words or
+# on their beginning (never "port" in "sport"), once on the searched word, on the index vocabulary (not on each input):
+# on a MIPS receiver the cost remains that of the first pass.
+TREAPTA2_SUB = 10          # second pass only when the first found fewer than this many
+PRAG_PUTERNIC = 5          # score per word (first pass) above which a result remains before the answers
+MAX_CORECTURI = 25         # good words proposed for a misspelled word (all its forms: "update", "updates")
+MIN_FUZZY = 4              # shorter words are not corrected (too many accidental matches)
+MAX_CANDIDATI = 80         # words tried with edit distance for a misspelled word endings
+# longer than two letters that leave the root (article and plural in Romanian, a few in English)
 TERMINATII = frozenset("ului urile elor ilor lor ile ele uri ul ing ings ed ers ies".split())
-# cuvintele de legatura din limbile meniului (fara diacritice, ca normalizeaza): nu sunt cerute in a doua trecere,
-# dar daca se potrivesc tot adauga la scor
+# connecting words from menu languages (without diacritics, as it normalizes): not required in the second pass, but
+# if they match they still add to the score
 CUVINTE_GOALE = frozenset(normalizeaza(_w) for _w in (
 	# ro
 	"nu am ai are un o una unei unui la de din pe cu si sa se ce cum unde cand care este e sunt imi mi ma meu mea mele "
@@ -332,7 +349,7 @@ CUVINTE_GOALE = frozenset(normalizeaza(_w) for _w in (
 	# en
 	"i my me the a an to of on for is are not no how do does can cant want where what with and or it its dont doesnt "
 	"there please "
-	# de
+	# of
 	"ich mein meine der die das ein eine nicht kein keine wie wo was ist und oder mit fur zu im auf "
 	# fr
 	"je mon mes les une des du pas ne comment ou quoi est et avec pour sur dans "
@@ -348,8 +365,8 @@ CUVINTE_GOALE = frozenset(normalizeaza(_w) for _w in (
 
 
 def _distanta(a, b, maxim):
-	"""Distanta de editare (inlocuire, adaugare, stergere, doua litere schimbate intre ele), oprita peste `maxim`:
-	maxim + 1 inseamna „prea departe”. Cuvintele sunt scurte (sub 30 de litere)."""
+	"""Edit distance (replacement, addition, deletion, two letters swapped), stopped above `maximum`:
+	maximum + 1 means "too far". Words are short (under 30 letters)."""
 	la, lb = len(a), len(b)
 	if abs(la - lb) > maxim:
 		return maxim + 1
@@ -388,9 +405,9 @@ def _maximGreseli(cuvant):
 
 
 class Vocabular(object):
-	"""Cuvintele indexului (titluri, cuvinte de cautare, sinonime), facut o data pe index, la prima cautare larga.
-	potriviri(c) -> (exacte, apropiate): cuvintele care incep cu c; cele care sunt radacina lui c („ceas” pentru
-	„ceasul”) sau sunt la o greseala de tastare de el (tot sau inceputul lor)."""
+	"""Index words (titles, search words, synonyms), done once per index, at the first broad search.
+	matches(c) -> (exact, close): words that start with c; those that are the root of c ("clock" for
+	"the clock") or are one typo away from it (all or their beginning)."""
 
 	def __init__(self, cuvinte):
 		import bisect
@@ -432,15 +449,15 @@ class Vocabular(object):
 		for b in mele:
 			for nr in bg.get(b, ()):
 				numar[nr] = numar.get(nr, 0) + 1
-		# cei mai apropiati candidati intai (cele mai multe bigrame comune), cel mult MAX_CANDIDATI incercati: pe un
-		# procesor lent distanta se calculeaza pentru zeci de cuvinte, nu pentru tot vocabularul
+		# closest candidates first (most common bigrams), at most MAX_CANDIDATI tried: on a slow processor
+		# distance is calculated for dozens of words, not for the whole vocabulary
 		candidati = sorted((n, nr) for nr, n in numar.items() if n >= prag)
 		gasite = []
 		for n, nr in reversed(candidati[-MAX_CANDIDATI:]):
 			w = self.lista[nr]
 			if len(w) < MIN_FUZZY or len(w) < len(c) - d:
 				continue
-			# tot cuvantul, sau inceputul lui (omul inca scrie)
+			# the whole word, or its beginning (user is still typing)
 			dist = _distanta(c, w, d)
 			if dist > d and len(w) > len(c):
 				dist = _distanta(c, w[:len(c)], d)
@@ -458,13 +475,13 @@ class Vocabular(object):
 		exacte = self._incepCu(c)
 		apropiate = set()
 		if any(ch.isdigit() for ch in c):
-			# un cuvant cu cifre (ac3, dvb-t2, 4k, „setari0” scris din greseala) se potriveste numai la inceputul
-			# cuvintelor: fara radacina si fara corecturi („ac3” nu e „ac4”)
+			# a word with digits (ac3, dvb-t2, 4k, "setari0" written by mistake) matches only at the beginning
+			# of words: no root and no corrections ("ac3" is not "ac4")
 			rez = (frozenset(exacte), frozenset())
 			self._memorie[c] = rez
 			return rez
-		# radacina: „ceasul” -> „ceas”, „subtitrarile” -> „subtitrari”, „channels” -> „channel” (radacina de macar 4
-		# litere, terminatia de 1-2 litere sau una din TERMINATII); cantareste cat cuvantul intreg
+		# root: "the clock" -> "clock", "the subtitles" -> "subtitles", "channels" -> "channel" (root of at least 4
+		# letters, ending of 1-2 letters or one of the ENDINGS); weighs as much as the whole word
 		for k in range(max(MIN_FUZZY, len(c) - 5), len(c)):
 			if c[:k] in self.toate and (len(c) - k <= 2 or c[k:] in TERMINATII):
 				exacte.add(c[:k])
@@ -477,21 +494,21 @@ class Vocabular(object):
 		return rez
 
 
-# ------------------------------------------------------------------ dictionarul cautarii (CAU0512A)
-# Pachetul hdsatelit-cauta-dictionar (separat de enigma2, actualizat prin feed): cate un fisier <limba>.json in
-# DOSAR_DICTIONAR, {"v": versiunea, "limba": "ro", "chei": {cheie: "fraza|fraza|..."}}, frazele deja normalizate (ca
-# normalizeaza) cand s-a facut pachetul: cum scriu oamenii fiecare meniu, setare si raspuns, in limba lor. Cheile sunt
-# stabile, nu titluri: „m:<entryID>” (meniu sau intrare), „s:<cheia setup.xml>:<config...>” (rand din setup.xml),
-# „r:<entryID>:<config... sau textul>” (randurile ecranelor noastre, REGISTRU), „a:<id>” (raspunsurile la problemele
-# dese). Se citesc limba meniului, romana si engleza. Fara pachet totul merge ca inainte (fara sinonime).
+# ------------------------------------------------------------------ search dictionary (CAU0512A) The
+# hdsatelit-search-dictionary package (separate from enigma2, updated via feed): one <language>.json file in
+# DOSAR_DICTIONAR, {"v": version, "language": "ro", "keys": {key: "phrase|phrase|..."}}, phrases already normalized
+# (as normalize) when the package was made: how people write each menu, setting and answer, in their language. Keys
+# are stable, not titles: "m:<entryID>" (menu or input), "s:<key setup.xml>:<config...>" (row from setup.xml),
+# "r:<entryID>:<config... or text>" (rows of our screens, REGISTRY), "a:<id>" (answers to frequent problems). Menu
+# language, Romanian and English are read. Without package everything works as before (without synonyms).
 DOSAR_DICTIONAR = "/usr/share/hdsatelit-cauta-dictionar"
-MAX_DICTIONAR = 4 * 1024 * 1024        # un fisier mai mare nu se citeste (pachet stricat)
-_DICTIONAR = {}                        # (dosar, limbi) -> (semnele fisierelor, dictionarul)
-_GENERATIE_DICTIONAR = [0]             # creste la fiecare citire noua (semnul indexului, nu id())
+MAX_DICTIONAR = 4 * 1024 * 1024        # a larger file is not read (broken package)
+_DICTIONAR = {}                        # (folder, languages) -> (file signs, dictionary)
+_GENERATIE_DICTIONAR = [0]             # increases at each new read (index sign, not id())
 
 
 def limbiDictionar(limba):
-	"""Limbile citite pentru limba meniului („pt_BR” -> pt, apoi ro si en), fara dubluri."""
+	"""Languages read for menu language ("pt_BR" -> pt, then ro and en), no duplicates."""
 	scurta = (limba or "").split("_")[0].lower()
 	rez = []
 	for lb in (scurta, "ro", "en"):
@@ -512,8 +529,8 @@ def _semnDictionar(dosar, limbi):
 
 
 def citesteDictionar(dosar=None, limba=None):
-	"""{cheie: "fraza|fraza"} din limbile limbiDictionar(limba); {} fara pachet. Numai fisiere (merge pe lucrator);
-	refacut cand se schimba fisierele."""
+	"""{key: "phrase|phrase"} from limbiDictionar languages(language); {} without package. Files only (runs on
+	worker); rebuilt when files change."""
 	dosar = dosar or DOSAR_DICTIONAR
 	limbi = limbiDictionar(limba if limba is not None else limbaMeniului())
 	semn = _semnDictionar(dosar, limbi)
@@ -546,7 +563,7 @@ def citesteDictionar(dosar=None, limba=None):
 
 
 def generatieDictionar(dictionar):
-	"""Semnul unui dictionar dat de citesteDictionar (pentru semnul indexului): (generatia, numarul cheilor)."""
+	"""Sign of a dictionary given by citesteDictionar (for index sign): (generation, number of keys)."""
 	for semn, d in list(_DICTIONAR.values()):
 		if d is dictionar:
 			return (semn, len(d))
@@ -554,8 +571,8 @@ def generatieDictionar(dictionar):
 
 
 def _tr(text):
-	"""Traducerea imaginii (builtins._ pus de Components/Language.py); pe PC, textul asa cum e. Un text gol ramane
-	gol (gettext ar da antetul fisierului .po)."""
+	"""Image translation (builtins._ put by Components/Language.py); on PC, text as is. An empty text remains empty
+	(gettext would give the .po file header)."""
 	if not text:
 		return text or ""
 	try:
@@ -572,7 +589,7 @@ def _tr(text):
 
 
 def traducereRo():
-	"""API sincron pentru unelte; ecranele pregatesc catalogul pe lucrator."""
+	"""Synchronous API for tools; screens prepare the catalog on the worker."""
 	if not _TR_RO:
 		_TR_RO.append(_citesteTraducereRo())
 	return _TR_RO[0]
@@ -603,8 +620,8 @@ def _publicaTraducereRo():
 
 
 def pregatesteTraducereRo(la_gata):
-	"""Un singur catalog rece pe lucrator; callbackurile sunt numai pe interfata.
-	Intoarce dezabonarea ecranului sau cererii inchise intre timp."""
+	"""A single cold catalog on the worker; callbacks are only on the interface. Returns
+	unsubscription of the screen or request closed in the meantime."""
 	global _RO_LECTURA, _RO_CEAS
 	if _TR_RO:
 		la_gata()
@@ -635,8 +652,8 @@ def pregatesteTraducereRo(la_gata):
 
 
 def _citesteTraducereEn():
-	"""LRS0912A: traducerea englezeasca (catalogul enigma2 „en”), citita o data, ca meniurile noastre (msgid romanesc)
-	sa se gaseasca si dupa cuvinte englezesti, in orice limba ar fi meniul. Fara catalog (sters), ramane textul din cod."""
+	"""LRS0912A: English translation (enigma2 "en" catalog), read once, so our menus (Romanian msgid) can also be found
+	by English words, in whatever language the menu is. Without catalog (deleted), the text from the code remains."""
 	f = None
 	try:
 		import gettext
@@ -656,16 +673,16 @@ def _citesteTraducereEn():
 
 
 def traducereEn():
-	"""API sincron; catalogul en se citeste o data (de obicei odata cu cel romanesc, pe lucrator)."""
+	"""Synchronous API; en catalog is read once (usually along with the Romanian one, on the worker)."""
 	if not _TR_EN:
 		_TR_EN.append(_citesteTraducereEn())
 	return _TR_EN[0]
 
 
 def _citesteTraducereRo():
-	"""Traducerea romaneasca a imaginii (catalogul enigma2 „ro”), citita o data: textul romanesc se cauta si cand meniul
-	e in alta limba (titlurile scrise in engleza in menu.xml au traducerea lor romaneasca). Pe acelasi lucrator se
-	citeste si catalogul „en” (LRS0912A), ca indexul sa nu astepte alta citire."""
+	"""Romanian translation of the image (enigma2 "ro" catalog), read once: Romanian text is searched even when the menu is in
+	another language (titles written in English in menu.xml have their Romanian translation). The "en" catalog (LRS0912A)
+	is also read on the same worker, so the index does not wait for another read."""
 	traducereEn()
 	f = None
 	try:
@@ -694,7 +711,7 @@ def limbaMeniului():
 
 
 def _textNod(nod, tr, text):
-	"""Numele cu semnul „(netestat)” / „(în lucru)” (Components/HdsStareMeniu.py), ca pe televizor."""
+	"""Name with "(untested)" / "(in progress)" sign (Components/HdsStareMeniu.py), like on TV."""
 	try:
 		from Components import HdsStareMeniu
 		return HdsStareMeniu.textNod(nod, tr, text)
@@ -702,7 +719,7 @@ def _textNod(nod, tr, text):
 		return text
 
 
-# ------------------------------------------------------------------ fisierele si regulile meniului
+# ------------------------------------------------------------------ menu files and rules
 
 def caleMeniu():
 	if CALE_MENIU:
@@ -725,8 +742,8 @@ def caleSetup():
 
 
 def _radacina(cale):
-	"""(radacina XML, semnul fisierului); fisierul se citeste din nou numai cand se schimba (menu.xml ~30 KB). ET.parse
-	deschide fisierul binar: codarea vine din fisier, nu din locale (receptorul porneste cu locale C)."""
+	"""(XML root, file sign); file is read again only when changed (menu.xml ~30 KB). ET.parse opens the binary
+	file: encoding comes from the file, not from locale (receiver starts with C locale)."""
 	try:
 		semn = os.path.getmtime(cale)
 	except OSError:
@@ -744,7 +761,7 @@ def _radacina(cale):
 
 
 def nivelUtilizator(config):
-	"""config.usage.setup_level.index, ca in Menu.py (0 simplu, 1 intermediar, 2 expert)."""
+	"""config.usage.setup_level.index, as in Menu.py (0 simple, 1 intermediate, 2 expert)."""
 	try:
 		return int(config.usage.setup_level.index)
 	except Exception:
@@ -766,7 +783,7 @@ def _nivelNod(nod):
 
 
 def cerintaMeniu(nume, SystemInfo):
-	"""requires= din menu.xml, ca Menu.addItem / addMenu (cu „!” in fata: ascunsa cand exista)."""
+	"""requires= from menu.xml, like Menu.addItem / addMenu (with "!" in front: hidden when it exists)."""
 	if not nume:
 		return True
 	if nume[0] == "!":
@@ -775,10 +792,10 @@ def cerintaMeniu(nume, SystemInfo):
 
 
 def cerintaSetup(nume, SystemInfo, config=None):
-	"""requires= din setup.xml, ca Setup.includeElement: chei SystemInfo sau setari config.*, mai multe cu ';', '!' in
-	fata = negat; o setare config.* care nu exista ascunde randul. REV0212B (02.12.2026): inainte tot textul era luat ca
-	nume de cheie, deci randurile cu „!” (Aspectul listei de canale, tema Simplu) sau cu ';' (intarzierea AC3/PCM)
-	lipseau din cautare desi ecranul le arata."""
+	"""requires= from setup.xml, as Setup.includeElement: SystemInfo keys or config.* settings, multiple separated by ';', '!'
+	prefix = negated; a non-existent config.* setting hides the row. REV0212B (02.12.2026): previously the entire text was taken
+	as the key name, so rows with "!" (Channel list appearance, Simple skin) or ";" (AC3/PCM delay) were missing from
+	search even though the screen showed them."""
 	if not nume:
 		return True
 	for c in [c.strip() for c in nume.split(";") if c.strip()]:
@@ -799,8 +816,8 @@ def cerintaSetup(nume, SystemInfo, config=None):
 
 
 def copiiVizibili(nod, nivel, SystemInfo):
-	"""Copiii unui <menu>, ca in Menu.__init__: <item> numai cu level <= nivel, requires= indeplinit; ordinea dupa
-	weight (sortare stabila)."""
+	"""Children of a <menu>, as in Menu.__init__: <item> only with level <= level, requires= met; order by
+	weight (stable sort)."""
 	copii = []
 	for x in nod:
 		if x.tag == "item":
@@ -813,8 +830,8 @@ def copiiVizibili(nod, nivel, SystemInfo):
 
 
 def tinta(nod):
-	"""Ce deschide o intrare din menu.xml: {"fel": "ecran", "modul", "ecran", "argumente"} (argumentele citite cu
-	ast.literal_eval, None daca nu sunt valori simple), {"fel": "setup", "id"}, {"fel": "cod"} sau None."""
+	"""What opens a menu.xml entry: {"type": "screen", "module", "screen", "arguments"} (arguments read with
+	ast.literal_eval, None if not simple values), {"type": "setup", "id"}, {"type": "code"} or None."""
 	if nod is None:
 		return None
 	for x in nod:
@@ -837,8 +854,8 @@ def tinta(nod):
 
 
 def seDeschideDirect(t):
-	"""Ecranul se poate deschide din cautare: un <setup>, sau un ecran din Screens cu argumente simple care nu opreste
-	si nu reporneste receptorul. Altfel cautarea duce la meniul intrarii."""
+	"""The screen can be opened from search: a <setup>, or a screen from Screens with simple arguments that does not stop
+	and restart the receiver. Otherwise, search leads to the entry's menu."""
 	if not t:
 		return False
 	if t["fel"] == "setup":
@@ -847,10 +864,10 @@ def seDeschideDirect(t):
 		and t["ecran"].isidentifier() and (t["modul"], t["ecran"]) not in OPRIRI)
 
 
-# ------------------------------------------------------------------ setarile
+# ------------------------------------------------------------------ settings
 
 def element(cale, config=None):
-	"""Setarea pentru textul unui rand („config.av.downmix_ac3”), prin getattr, fara eval; None daca nu exista."""
+	"""The setting for a row's text ("config.av.downmix_ac3"), via getattr, without eval; None if it does not exist."""
 	parti = (cale or "").strip().split(".")
 	if len(parti) < 2 or parti[0] != "config":
 		return None
@@ -888,8 +905,8 @@ def element(cale, config=None):
 
 
 def felSetare(el):
-	"""'bool', 'alegere', 'numar', 'glisor', 'cifre' (setarile simple), 'text' (restul) sau None (ConfigNothing), dupa
-	numele claselor din config.py, ca setari_web._fel."""
+	"""'bool', 'choice', 'number', 'slider', 'digits' (simple settings), 'text' (the rest) or None (ConfigNothing), after
+	class names in config.py, like setari_web._type."""
 	clase = [c.__name__ for c in type(el).__mro__]
 	if "ConfigElement" not in clase or "ConfigNothing" in clase:
 		return None
@@ -907,8 +924,8 @@ def felSetare(el):
 
 
 def valoare(intrare, config=None):
-	"""Valoarea de acum a randului, cum o arata ecranul (getText), numai la setarile simple; "" altfel. Intreaga: un
-	rand care nu incape deruleaza (lib/gui/elabel.h)."""
+	"""Current row value, as shown on screen (getText), only for simple settings; "" otherwise. Full: a row
+	that does not fit scrolls (lib/gui/elabel.h)."""
 	if intrare is None or not intrare.setare:
 		return ""
 	el = element(intrare.setare, config)
@@ -991,13 +1008,13 @@ def _evalueaza(nod, config):
 
 @lru_cache(maxsize=512)
 def _conditieParsata(expresie):
-	# Numai sintaxa se memoreaza. Valorile config se citesc la fiecare evaluare.
+	# Only syntax is cached. Config values are read at each evaluation.
 	return ast.parse(expresie, mode="eval").body
 
 
 def conditieAdevarata(expresie, config=None):
-	"""conditional= din setup.xml, ca Setup.conditieAdevarata, fara eval: o expresie care nu se poate evalua (sau o
-	setare care lipseste) arata randul."""
+	"""conditional= from setup.xml, like Setup.conditieAdevarata, without eval: an expression that cannot be evaluated
+	(or a missing setting) shows the row."""
 	if config is None:
 		try:
 			from Components.config import config
@@ -1010,7 +1027,7 @@ def conditieAdevarata(expresie, config=None):
 
 
 def randuriSetup(nodSetup, nivel, SystemInfo, config):
-	"""[(nodul <item>, calea setarii)] vizibile pe ecranul Setup, cu regulile lui Setup.addItems."""
+	"""[(<item> node, setting path)] visible on the Setup screen, with Setup.addItems rules."""
 	rez = []
 	if nodSetup is None:
 		return rez
@@ -1030,12 +1047,12 @@ def randuriSetup(nodSetup, nivel, SystemInfo, config):
 	return rez
 
 
-# ------------------------------------------------------------------ indexul
+# ------------------------------------------------------------------ index
 
 class Intrare(object):
-	"""Un rezultat: un meniu („grup”), o intrare de meniu („intrare”), o extensie agatata de un meniu („extensie”) sau
-	un rand de setari („rand”). `nod` = nodul din menu.xml al meniului sau al intrarii care deschide ecranul; `parinti` =
-	meniurile de deasupra, de la meniul principal pana la cel care o contine."""
+	"""A result: a menu ("group"), a menu entry ("entry"), an extension attached to a menu ("extension")
+	or a settings row ("row"). `nod` = node in menu.xml of the menu or entry that opens the screen; `parinti`
+	= menus above, from the main menu to the one containing it."""
 	__slots__ = ("cheie", "fel", "titlu", "nume", "drum", "entryID", "setup", "setare", "web", "ajutor", "ordine",
 		"nod", "parinti", "_variante", "_cuvTitlu", "_drum", "_cuvDrum", "_alte", "_textSecret", "_configPlugin", "_siPlugin",
 		"_sin", "_sinFraze", "cheieDictionar", "date")
@@ -1070,19 +1087,19 @@ class Intrare(object):
 		self._drum = " ".join(d)
 		self._cuvDrum = self._drum.split()
 		self._alte = " ".join(normalizeaza(t) for t in alte if t)
-		# CAU0512A: sinonimele din dictionarul cautarii, deja normalizate la constructie, frazele despartite cu „|”;
-		# se cauta numai in a doua trecere (Index._cautaLarg)
+		# CAU0512A: synonyms from the search dictionary, already normalized at construction, phrases separated by "|";
+		# searched only in the second pass (Index._searchBroad)
 		self.cheieDictionar = cheieDictionar
 		self._sinFraze = sinonime or ""
 		self._sin = tuple(sorted(set(self._sinFraze.replace("|", " ").split()))) if sinonime else ()
-		self.date = date              # raspunsurile la problemele dese (fel „raspuns”): datele lor
+		self.date = date              # FAQ answers (type "answer"): their data
 
 	def dublura(self):
-		"""Cheia dupa care doua rezultate sunt acelasi lucru (randurile aceluiasi ecran de setari sub doua intrari)."""
+		"""The key by which two results are the same (rows of the same settings screen under two entries)."""
 		if self.fel == "rand" and self.setup:
 			return ("setup", self.setup, self.setare)
-		# copie="<entryID>" in menu.xml: aceeasi intrare pusa si in locul din meniul standard (Setări > Tunere și scanare,
-		# Control parental in Acces condiționat); se arata o singura data, cu drumul gasit primul
+		# copy="<entryID>" in menu.xml: same entry placed in the standard menu location (Setup > Tuner & scanning,
+		# Parental control in Conditional access); shown only once, with the first path found.
 		copie = self.nod.get("copie") if self.fel == "intrare" and self.nod is not None else None
 		if copie:
 			return ("cheie", "m:" + copie)
@@ -1092,15 +1109,15 @@ class Intrare(object):
 		return SEPARATOR.join(self.drum) if self.drum else (tr or _tr)("Meniu principal")
 
 	def scor(self, cuvinte, intreg):
-		"""Cat de bine se potriveste cautarea (cuvintele normalizate), sau None daca un cuvant nu e nicaieri. Drumul
-		singur nu ajunge: macar un cuvant trebuie sa fie in titlu, in cuvintele de cautare sau in descriere (altfel
-		„setari” ar aduce tot ce sta sub „Setări”)."""
+		"""How well the search matches (normalized words), or None if a word is nowhere. Path alone is not
+		enough: at least one word must be in the title, search words, or description (otherwise "settings" would
+		bring up everything under "Settings")."""
 		scor = 0.0
 		propriu = False
 		for c in cuvinte:
 			inDrum = any(w.startswith(c) for w in self._cuvDrum)
 			if any(w.startswith(c) for w in self._cuvTitlu):
-				# cuvantul si in drum: dintre doua drumuri spre acelasi rand castiga cel care il are
+				# word also in path: between two paths to the same row, the one containing it wins.
 				scor += 6.5 if inDrum else 6
 				propriu = True
 				continue
@@ -1125,7 +1142,7 @@ class Intrare(object):
 		if intreg in self._variante:
 			scor += 5
 		if self.fel != "rand":
-			scor += 1          # la potrivire egala, ecranul inaintea randurilor lui
+			scor += 1          # on equal match, screen before its rows.
 		return scor
 
 	def __repr__(self):
@@ -1151,7 +1168,7 @@ class Index(object):
 				_cuPluginuri(*_CONTEXT_PLUGIN)
 
 	def cauta(self, text, maxim=MAX_REZULTATE):
-		"""Rezultatele pentru textul cautat, cele mai potrivite intai (la egalitate, in ordinea din meniu)."""
+		"""Results for the searched text, best matches first (on ties, in menu order)."""
 		self._actualizeaza()
 		intreg = normalizeaza((text or "")[:MAX_TEXT])
 		if not intreg:
@@ -1160,13 +1177,13 @@ class Index(object):
 		gasite = []
 		for i in self.intrari:
 			if i.fel == "raspuns":
-				continue           # raspunsurile la problemele dese vin dupa, cu a doua trecere (_cautaLarg)
+				continue           # FAQ answers come after, with the second pass (_searchBroad).
 			s = i.scor(cuvinte, intreg)
 			if s is not None:
 				gasite.append((-s, i.ordine, i))
 		gasite.sort(key=lambda x: (x[0], x[1]))
 		rez, vazute = [], set()
-		puternice = 0          # cate rezultate de la inceput se potrivesc bine (cuvintele in titlu, nu numai in descriere)
+		puternice = 0          # how many results from the start match well (words in title, not just description).
 		for s, _o, i in gasite:
 			d = i.dublura()
 			if d in vazute:
@@ -1178,11 +1195,11 @@ class Index(object):
 			if len(rez) >= maxim:
 				break
 		try:
-			# CAU0512A: raspunsurile la problemele dese, mereu: dupa rezultatele care se potrivesc bine si inaintea celor
-			# gasite numai prin descriere sau drum („ceasul nu se vede” aduce intai raspunsul); apoi, cand prima trecere a
-			# gasit putin, restul celei de a doua
+			# CAU0512A: FAQ answers, always: after results that match well and before those found only via
+			# description or path ("clock not visible" brings the answer first); then, when the first pass found
+			# little, the rest of the second.
 			if len(cuvinte) < 2:
-				puternice = len(rez)       # un singur cuvant e numele unui meniu, nu o problema: raspunsurile la coada
+				puternice = len(rez)       # a single word is a menu name, not a question: answers at the end.
 			raspunsuri = self._cautaLarg(cuvinte, intreg, vazute, raspunsuri=True) if puternice < maxim else []
 			if raspunsuri:
 				rez[puternice:puternice] = raspunsuri
@@ -1196,11 +1213,11 @@ class Index(object):
 			_jurnal("a doua trecere: %s" % eroare)
 		return rez
 
-	# ------------------------------------------------------------ a doua trecere (vezi TREAPTA2_SUB)
+	# ------------------------------------------------------------ second pass (see TREAPTA2_SUB)
 
 	def vocabular(self):
-		"""Vocabularul si, pentru fiecare intrare, multimile ei de cuvinte (titlu, sinonime, cuvinte de cautare, drum);
-		facute o data, refacute cand lista intrarilor se schimba (pluginurile adaugate)."""
+		"""Vocabulary and, for each entry, its sets of words (title, synonyms, search words, path);
+		made once, remade when the entry list changes (plugins added)."""
 		semn = (id(self.intrari), len(self.intrari))
 		v = getattr(self, "_vocabular", None)
 		if v is not None and v[0] == semn:
@@ -1220,16 +1237,16 @@ class Index(object):
 		return voc, seturi
 
 	def _cautaLarg(self, cuvinte, intreg, vazute, raspunsuri=False):
-		"""Rezultatele celei de a doua treceri, fara cele deja date de prima (`vazute`, cheile dublura()); numai
-		raspunsurile la problemele dese (raspunsuri=True) sau numai restul."""
+		"""Results of the second pass, without those already given by the first (`vazute`, duplicate keys());
+		only answers to frequent problems (answers=True) or only the rest."""
 		voc, seturi = self.vocabular()
 		unice = []
 		for c in cuvinte:
 			if c not in unice:
 				unice.append(c)
 		continut = [c for c in unice if c not in CUVINTE_GOALE] or unice
-		# unul sau doua cuvinte cu inteles: toate („codarea xyzq” nu gaseste nimic, ca inainte); de la trei, macar doua si
-		# macar jumatate („cum pun ceasul pe ecran”: „pun” poate lipsi)
+		# one or two meaningful words: all ("xyzq encoding" finds nothing, as before); from three, at least two and at least
+		# half ("how to put clock on screen": "put" can be missing).
 		necesar = len(continut) if len(continut) <= 2 else max(2, (len(continut) + 1) // 2)
 		pot = dict((c, voc.potriviri(c)) for c in unice)
 		if not any(ex or ap for ex, ap in pot.values()):
@@ -1288,7 +1305,7 @@ class Index(object):
 
 
 def _numeText(nod, setupuri):
-	"""Textul scris in menu.xml (msgid-ul); la un <setup> fara text, titlul ecranului din setup.xml (ca Menu.addItem)."""
+	"""Text written in menu.xml (msgid); for a <setup> without text, the screen title from setup.xml (as Menu.addItem)."""
 	text = nod.get("text") or ""
 	if not text:
 		t = tinta(nod)
@@ -1298,7 +1315,7 @@ def _numeText(nod, setupuri):
 
 
 def _extensiiMeniu(nod):
-	"""Extensiile agatate de meniul cu <id val=...> (Menu.__init__): [(nume, id, weight)]."""
+	"""Extensions attached to the menu with <id val=...> (Menu.__init__): [(name, id, weight)]."""
 	ident = None
 	for x in nod:
 		if x.tag == "id":
@@ -1322,10 +1339,26 @@ def _extensiiMeniu(nod):
 	return rez
 
 
+def _pana_la_capat(pasi):
+	"""The value returned by a generator, with all its steps run on the spot."""
+	while True:
+		try:
+			next(pasi)
+		except StopIteration as gata:
+			return gata.value
+
+
 def construieste(radMeniu, radSetup, nivel, SystemInfo, config, tr=None, trRo=None, reg=None, extensii=None,
 		dictionar=None, trEn=None):
-	"""Indexul pentru meniul vazut acum. `extensii(nod)` -> [(nume, id, weight)] (implicit: PluginComponent);
-	`dictionar` = citesteDictionar() (sinonimele, vezi DOSAR_DICTIONAR), {} sau None = fara sinonime."""
+	"""Index for the currently viewed menu. `extensii(nod)` -> [(name, id, weight)] (default: PluginComponent);
+	`dictionar` = citesteDictionar() (synonyms, see DOSAR_DICTIONAR), {} or None = no synonyms."""
+	return _pana_la_capat(_construiesteInEtape(radMeniu, radSetup, nivel, SystemInfo, config, tr=tr, trRo=trRo, reg=reg,
+		extensii=extensii, dictionar=dictionar, trEn=trEn))
+
+
+def _construiesteInEtape(radMeniu, radSetup, nivel, SystemInfo, config, tr=None, trRo=None, reg=None, extensii=None,
+		dictionar=None, trEn=None):
+	"""construieste(), one step per entry (VIT2212A)."""
 	dictionar = dictionar or {}
 	tr = tr or _tr
 	trRo = trRo or (lambda t: t)
@@ -1347,7 +1380,7 @@ def construieste(radMeniu, radSetup, nivel, SystemInfo, config, tr=None, trRo=No
 		return (tr(msgid), msgid, trRo(msgid), trEn(msgid))
 
 	def umbla(nod, parinti, drum, drumAlte, adancime):
-		# drum: numele traduse (se arata); drumAlte: textele din fisier si traducerile romanesti (se cauta si ele)
+		# path: translated names (shown); drumAlte: texts from file and Romanian translations (also searched)
 		if adancime > MAX_ADANCIME:
 			return
 		ext = []
@@ -1361,23 +1394,46 @@ def construieste(radMeniu, radSetup, nivel, SystemInfo, config, tr=None, trRo=No
 			ident = x.get("entryID") or x.get("key") or ""
 			if ident in ID_PROPRII or ident in idExt:
 				continue
+			# The video shortcut has the same title and target as the System entry.
+			# Keep it searchable on hardware where it is the only route.
+			if ident == "video_hds_afisaj" and SystemInfo.get("HdsAfisaj"):
+				continue
 			msgid = _numeText(x, setupuri)
 			nume = tr(msgid)
 			numeRo = trRo(msgid)
 			titlu = _textNod(x, tr, nume)
-			cuvinte = CUVINTE.get(ident, "")
+			destinatie = "hds_afisaj" if ident == "video_hds_afisaj" else ident
+			cuvinte = CUVINTE.get(destinatie, "")
 			alte = (tr(cuvinte), cuvinte) if cuvinte else ()
+			if ident == "hds_antena_rotire":
+				# Keep the translated motor keywords and index protocol names without the optional dictionary.
+				alte += ("DiSEqC 1.2 diseqc1.2 positioner dish rotor mișcarea antenei antenă تحريك دايزك",)
+			if ident == "cam_info":
+				# Index the existing labels without loading the module or querying readers.
+				alte += ("cititorilor cititoarelor OSCam NCam Conax CAID readers status login failed no card",)
+				for label in ("Starea serverelor", "Cititoarele:", "Conectat", "Deconectat",
+						"Autentificare eșuată", "Fără cartele", "Fără cartelă pentru CAID %s solicitat"):
+					alte += variante(label)
 			if x.tag == "menu":
 				intrari.append(Intrare("m:" + ident, "grup", titlu, nume, drum, ident, x, parinti, ordine(),
 					web=x.get("web") or "", variante=variante(msgid), drumuri=drumuri, alte=alte,
 					sinonime=dictionar.get("m:" + ident, ""), cheieDictionar="m:" + ident))
-				umbla(x, parinti + [x], drum + [nume], drumAlte + [msgid, numeRo], adancime + 1)
+				yield
+				yield from umbla(x, parinti + [x], drum + [nume], drumAlte + [msgid, numeRo], adancime + 1)
 				continue
 			t = tinta(x)
 			setup = t["id"] if t and t["fel"] == "setup" else ""
+			titluri = variante(msgid)
+			if destinatie == "hds_afisaj":
+				# This custom screen has no setup.xml rows. Index its controls on the
+				# visible destination so both TV and web open the same panel.
+				for label in ("Afișaj", "Luminozitate", "Luminozitatea, ziua", "Luminozitatea, noaptea"):
+					titluri += variante(label)
+				titluri += ("lumina afisajului",)
 			intrari.append(Intrare("m:" + ident, "intrare", titlu, nume, drum, ident, x, parinti, ordine(), setup=setup,
-				web=x.get("web") or "", variante=variante(msgid), drumuri=drumuri, alte=alte,
+				web=x.get("web") or "", variante=titluri, drumuri=drumuri, alte=alte + NUME_ALTERNATIVE.get(ident, ()),
 				sinonime=dictionar.get("m:" + ident, ""), cheieDictionar="m:" + ident))
+			yield
 			drumRand = drum + [nume]
 			drumuriRand = drumuri + [nume, msgid, numeRo]
 			if setup:
@@ -1391,24 +1447,30 @@ def construieste(radMeniu, radSetup, nivel, SystemInfo, config, tr=None, trRo=No
 						parinti, ordine(), setup=setup, setare=cale, web=x.get("web") or "", ajutor=ajutor,
 						variante=variante(m), drumuri=drumuriRand, alte=(ajutor, trRo(descriere) if descriere else "", trEn(descriere) if descriere else ""),
 						sinonime=dictionar.get(cd, ""), cheieDictionar=cd))
+					yield
 			for k, (m, cale, cuv) in enumerate(reg.get(ident, ())):
 				n = tr(m)
 				cd = "r:%s:%s" % (ident, cale or m)
 				intrari.append(Intrare("r:%s:%d" % (ident, k), "rand", n, n, drumRand, ident, x, parinti, ordine(),
 					setare=cale, web=x.get("web") or "", variante=variante(m), drumuri=drumuriRand,
 					alte=(tr(cuv), cuv) if cuv else (), sinonime=dictionar.get(cd, ""), cheieDictionar=cd))
+				yield
 		for nume, ident, _greut in ext:
 			intrari.append(Intrare("e:%s:%s" % (nod.get("key") or "", ident), "extensie", nume, nume, drum, ident, None,
 				parinti, ordine(), variante=(nume,), drumuri=drumuri))
 
-	umbla(principal, [principal], [], [], 0)
-	intrari.extend(_raspunsuri(intrari, tr, trRo, dictionar, ordine, trEn))
+	yield from umbla(principal, [principal], [], [], 0)
+	intrari.extend((yield from _raspunsuriInEtape(intrari, tr, trRo, dictionar, ordine, trEn)))
 	return Index(intrari)
 
 
 def _raspunsuri(intrari, tr, trRo, dictionar, ordine, trEn=None):
-	"""CAU0512A: raspunsurile la problemele dese (Components/HdsCautaRaspunsuri.py) ca intrari de felul „raspuns”;
-	unul apare numai cand macar o tinta a lui e in meniul de acum sau are o reparatie. date = {"raspuns", "tinta"}."""
+	return _pana_la_capat(_raspunsuriInEtape(intrari, tr, trRo, dictionar, ordine, trEn))
+
+
+def _raspunsuriInEtape(intrari, tr, trRo, dictionar, ordine, trEn=None):
+	"""CAU0512A: FAQ answers (Components/HdsCautaRaspunsuri.py) as "answer" type entries; one appears only
+	when at least one of its targets is in the current menu or has a fix. data = {"answer", "target"}."""
 	try:
 		from Components import HdsCautaRaspunsuri as R
 	except ImportError:
@@ -1430,18 +1492,19 @@ def _raspunsuri(intrari, tr, trRo, dictionar, ordine, trEn=None):
 			ajutor=tr(r["text"]), variante=(tr(r["titlu"]), r["titlu"], trRo(r["titlu"]), trEn(r["titlu"])), drumuri=(),
 			alte=(tr(r["cuvinte"]), r["cuvinte"]), sinonime=dictionar.get(cd, ""), cheieDictionar=cd,
 			date={"raspuns": r, "tinta": tinta}))
+		yield
 	return rez
 
 
 def _instantaneu(radMeniu, radSetup, SystemInfo, config):
-	"""Ce poate ascunde sau arata randuri fara ca fisierele sa se schimbe: SystemInfo-ul numit in requires= si
-	rezultatul fiecarui conditional=."""
+	"""What can hide or show rows without changing files: SystemInfo named in requires= and the
+	result of each conditional=."""
 	nume, conditii = set(), []
 	for rad in (radMeniu, radSetup):
 		if rad is None:
 			continue
 		for x in rad.iter():
-			# fiecare cheie din requires= (REV0212B: si cele cu ';', fara „!”; o setare config.* cu valoarea ei)
+			# each key from requires= (REV0212B: and those with ';', without "!"; a config.* setting with its value).
 			for r in (x.get("requires") or "").split(";"):
 				r = r.strip().lstrip("!").strip()
 				if r:
@@ -1464,7 +1527,7 @@ def calePluginuri():
 
 
 def _fisierPlugin(plugin, radacina):
-	# Numai cai instalate sub radacina pluginurilor, fara legaturi in afara ei.
+	# Only paths installed under the plugin root, no symlinks outside it.
 	parti = plugin.split("/")
 	if len(parti) != 2 or not all(_NUME_PLUGIN.fullmatch(p) for p in parti):
 		return None
@@ -1477,7 +1540,7 @@ def _fisierPlugin(plugin, radacina):
 
 
 def _xmlPlugin(cale):
-	# Citire si arbore limitate; declaratiile de entitati sunt respinse inainte de parsare.
+	# Limited reading and tree; entity declarations are rejected before parsing.
 	try:
 		st = os.stat(cale)
 		semn = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
@@ -1488,7 +1551,7 @@ def _xmlPlugin(cale):
 		if st.st_size <= MAX_XML_PLUGIN:
 			with open(cale, "rb") as f:
 				date = f.read(MAX_XML_PLUGIN + 1)
-			# Eliminarea NUL prinde si declaratiile in UTF-16 sau UTF-32.
+			# NUL removal also catches declarations in UTF-16 or UTF-32.
 			control = date.replace(b"\x00", b"").upper()
 			if len(date) <= MAX_XML_PLUGIN and b"<!DOCTYPE" not in control and b"<!ENTITY" not in control:
 				rad = ET.fromstring(date)
@@ -1507,7 +1570,7 @@ def _xmlPlugin(cale):
 
 
 class _EcranPlugin:
-	# Snapshot XML si texte gettext; nu contine obiecte Enigma2.
+	# XML snapshot and gettext texts; contains no Enigma2 objects.
 	def __init__(self, nod, domeniu):
 		from gettext import dgettext
 		self.nod = nod
@@ -1529,7 +1592,7 @@ class _EcranPlugin:
 
 
 def _ecranePlugin(radacina, urmarire=None):
-	# Numai fisiere: niciun plugin importat sau chemat, nici pentru metadate.
+	# Files only: no plugin imported or called, not even for metadata.
 	rez, vazute, identificatori = [], set(), set()
 	buget = MAX_DOSARE_PLUGIN
 	octeti = MAX_XML_TOTAL_PLUGIN
@@ -1602,7 +1665,7 @@ def _lectorPlugin():
 
 def _publicaPluginuri():
 	import time
-	# Numai firul principal publica datele si atinge obiectele config.
+	# Only the main thread publishes data and touches config objects.
 	global _LECTURA_PLUGIN, _REZULTAT_PLUGIN, _ULTIMA_SCANARE_PLUGIN
 	if _LECTURA_PLUGIN is None:
 		return
@@ -1675,8 +1738,8 @@ def _includePlugin(nod, config, SystemInfo, conditionale=True):
 
 
 def _setariWebPlugin(nod, config, SystemInfo):
-	# Web-ul arata toate ramurile, cu limita comuna de 80 de randuri.
-	# Legaturile duc numai la randurile cuprinse in limita si in gramatica lui.
+	# Web shows all branches, with a common limit of 80 rows.
+	# Links lead only to rows within the limit and its grammar.
 	vazute = set()
 	stiva = [iter(nod)]
 	while stiva:
@@ -1698,7 +1761,7 @@ def _setariWebPlugin(nod, config, SystemInfo):
 
 
 def _randuriPlugin(nod, config, SystemInfo, adancime=0):
-	# Ca Setup.addIf, fara expresii arbitrare sau acces la starea ecranului.
+	# As Setup.addIf, without arbitrary expressions or access to screen state.
 	if adancime > MAX_ADANCIME:
 		return
 	for x in nod:
@@ -1721,6 +1784,11 @@ def _randuriPlugin(nod, config, SystemInfo, adancime=0):
 
 
 def _cuPluginuri(baza, config, SystemInfo, tr, trRo, trEn=None, ecranePregatite=None):
+	return _pana_la_capat(_cuPluginuriInEtape(baza, config, SystemInfo, tr, trRo, trEn, ecranePregatite))
+
+
+def _cuPluginuriInEtape(baza, config, SystemInfo, tr, trRo, trEn=None, ecranePregatite=None):
+	"""Only `baza` and _INDEX_PLUGIN are changed, both after the last step (VIT2212A)."""
 	trEn = trEn or (lambda t: t)
 	from hashlib import sha256
 	ecrane = []
@@ -1736,6 +1804,7 @@ def _cuPluginuri(baza, config, SystemInfo, tr, trRo, trEn=None, ecranePregatite=
 				break
 		if randuri:
 			ecrane.append((ident, plugin, nod, randuri))
+		yield
 	if not hasattr(baza, "_intrariImagine"):
 		baza._intrariImagine = list(baza.intrari)
 	baza._pluginuri = True
@@ -1766,7 +1835,7 @@ def _cuPluginuri(baza, config, SystemInfo, tr, trRo, trEn=None, ecranePregatite=
 
 		titlu = tradu(nod.get("title") or "")
 		drum = [tr(N_("Pluginuri")), domeniu, titlu]
-		# Tinta XML proprie pastreaza pluginul; niciun cod de plugin executat.
+		# Own XML target keeps the plugin; no plugin code executed.
 		tintaPlugin = ET.Element("item", {"hdsPlugin": plugin})
 		for x, cale in randuri:
 			m = x.get("text") or ""
@@ -1785,6 +1854,7 @@ def _cuPluginuri(baza, config, SystemInfo, tr, trRo, trEn=None, ecranePregatite=
 			intrari[-1]._textSecret = m
 			intrari[-1]._configPlugin = config
 			intrari[-1]._siPlugin = SystemInfo
+			yield
 	baza._arePluginuri = True
 	baza.intrari = intrari
 	baza._chei = {i.cheie: i for i in intrari}
@@ -1793,7 +1863,7 @@ def _cuPluginuri(baza, config, SystemInfo, tr, trRo, trEn=None, ecranePregatite=
 
 
 def serviceAppDisponibil(catalog=None):
-	"""Numai catalogul local opkg; nu descarca si nu instaleaza nimic."""
+	"""Local opkg catalog only; does not download or install anything."""
 	if catalog is None:
 		from Components import HdsPachete
 		catalog = HdsPachete.incarca()
@@ -1816,7 +1886,7 @@ def _includeServiceApp(idx, disponibil, tr=None):
 
 
 def index(config=None, SystemInfo=None, limba=None, tr=None, trRo=None, fortat=False, trEn=None):
-	"""Indexul de acum, refacut numai cand s-a schimbat ceva din ce il face (vezi capul fisierului)."""
+	"""Current index, remade only when something that makes it has changed (see file header)."""
 	if config is None:
 		from Components.config import config
 	if SystemInfo is None:
@@ -1859,9 +1929,9 @@ def _semnXmlSauLipsa(cale):
 
 
 def _citesteIndexXml(cai, limba):
-	"""Numai disc/XML pe executorul unic existent, fara config sau obiecte GUI.
-	Stat inainte/dupa intregul lot respinge inlocuirea fisierului in timpul parsarii.
-	Un XML corupt este memorat pana la schimbarea lui, dar nu devine index gol."""
+	"""Disk/XML only on the existing single executor, no config or GUI objects.
+	State before/after the entire batch rejects file replacement during parsing.
+	Corrupt XML is cached until changed, but does not become an empty index."""
 	radacini, semne = [], []
 	for cale in cai[:2]:
 		semn = _semnXml(cale)
@@ -1875,7 +1945,7 @@ def _citesteIndexXml(cai, limba):
 			_XML_PREGATIT[cale] = vechi
 		radacini.append(vechi[1])
 		semne.append(semn)
-	# Refoloseste cititorul si limitele JRL, inclusiv cache-ul XML al pluginurilor.
+	# Reuses JRL reader and limits, including plugin XML cache.
 	urmarire = {}
 	pluginuri = tuple(_ecranePlugin(cai[2], urmarire))
 	if tuple(_semnXml(c) for c in cai[:2]) != tuple(semne):
@@ -1885,13 +1955,13 @@ def _citesteIndexXml(cai, limba):
 	for cale in cai[:2]:
 		if _XML_PREGATIT[cale][2] is not None:
 			raise ValueError(_XML_PREGATIT[cale][2])
-	# CAU0512A: sinonimele (numai fisiere, pe lucrator); fara pachet {} si totul ca inainte
+	# CAU0512A: synonyms (files only, on worker); no {} package and everything as before.
 	try:
 		dictionar = citesteDictionar(limba=limba)
 	except Exception as e:
 		_jurnal("dictionarul: %s" % e)
 		dictionar = {}
-	# Nicio retinere nelimitata a cailor vechi dupa schimbarea surselor.
+	# No unlimited retention of old paths after source changes.
 	for cale in list(_XML_PREGATIT):
 		if cale not in cai[:2]:
 			del _XML_PREGATIT[cale]
@@ -1913,7 +1983,7 @@ def _contextIndex(cerere):
 
 
 def _caiIndex():
-	# SCOPE_SKIN/SCOPE_PLUGINS sunt cai fixe; nu rezolva tema curenta.
+	# SCOPE_SKIN/SCOPE_PLUGINS are fixed paths; does not resolve current skin.
 	return (caleMeniu(), caleSetup(), calePluginuri())
 
 
@@ -1937,35 +2007,75 @@ def _pornesteIndex():
 
 
 def _indexDinXml(date, cerere):
+	return _pana_la_capat(_indexDinXmlInEtape(date, cerere))
+
+
+def _semnIndex(date, cerere, context):
+	"""Steps; returns (what the index is made of, menu extensions). The sign holds everything outside the files that can change the
+	index: settings, SystemInfo, menu extensions, translations."""
 	radacini, semne, pluginuri = date[:3]
 	dictionar = date[3] if len(date) > 3 else {}
 	descarcareServiceApp = date[4] if len(date) > 4 else False
-	config, si, limba, tr, trRo, trEn = _contextIndex(cerere)
+	config, si, limba, tr, trRo, trEn = context
+	radM, radS = radacini
+	extensii = {}
+	for n in radM.iter("menu"):
+		extensii[id(n)] = tuple(_extensiiMeniu(n))
+		yield
+	def eligibile(rad):
+		rez = []
+		for x in rad.iter('item'):
+			cale = (x.text or '').strip()
+			if cale.startswith('config.'):
+				rez.append((cale, felSetare(element(cale, config))))
+				yield
+		return tuple(rez)
+	semnPlugin = []
+	for ident, plugin, n in pluginuri:
+		semnPlugin.append((ident, plugin, id(n.nod), tuple(sorted(n.traduceri.items())), _instantaneu(None, n.nod, si, config),
+			(yield from eligibile(n.nod))))
+	randuri = yield from eligibile(radS)
+	# the values that hide or show rows, all at once
+	return (_EPOCA_INDEX, _caiIndex(), semne, id(config), limba, nivelUtilizator(config),
+		_instantaneu(radM, radS, si, config), randuri, _VERSIUNE[0], tuple(semnPlugin),
+		tuple(extensii.items()), tr, trRo, trEn, generatieDictionar(dictionar), descarcareServiceApp), extensii
+
+
+def _indexDinXmlInEtape(date, cerere):
+	"""The index for a request, in steps. Config, SystemInfo, menu extensions and translations are read here, on their thread. Between
+	two steps the user may change a setting, so the sign is made again at the end: an index with parts from before and from
+	after a change is not published, it is built once more (the last try in one piece, as before VIT2212A)."""
+	radacini, _semne, pluginuri = date[:3]
+	dictionar = date[3] if len(date) > 3 else {}
+	descarcareServiceApp = date[4] if len(date) > 4 else False
 	radM, radS = radacini
 	if radM.find("menu") is None:
 		raise ValueError("menu.xml fara meniu principal")
-	# Config, SystemInfo, extensiile meniului si traducerile se fotografiaza aici,
-	# pe firul lor. Constructia nu cedeaza controlul intre fotografie si publicare.
-	extensii = {id(n): tuple(_extensiiMeniu(n)) for n in radM.iter("menu")}
-	def eligibile(rad):
-		return tuple(((x.text or '').strip(), felSetare(element((x.text or '').strip(), config)))
-			for x in rad.iter('item') if (x.text or '').strip().startswith('config.'))
-	semnPlugin = tuple((ident, plugin, id(n.nod), tuple(sorted(n.traduceri.items())),
-		_instantaneu(None, n.nod, si, config), eligibile(n.nod)) for ident, plugin, n in pluginuri)
-	semn = (_EPOCA_INDEX, _caiIndex(), semne, id(config), limba, nivelUtilizator(config),
-		_instantaneu(radM, radS, si, config), eligibile(radS), _VERSIUNE[0], semnPlugin,
-		tuple(extensii.items()), tr, trRo, trEn, generatieDictionar(dictionar), descarcareServiceApp)
-	if _INDEX_PREGATIT["semn"] == semn:
-		return _INDEX_PREGATIT["index"]
-	idx = construieste(radM, radS, nivelUtilizator(config), si, config, tr=tr, trRo=trRo,
-		extensii=lambda nod: extensii.get(id(nod), ()), dictionar=dictionar, trEn=trEn)
-	_includeServiceApp(idx, descarcareServiceApp, tr)
-	_cuPluginuri(idx, config, si, tr, trRo, trEn, ecranePregatite=pluginuri)
-	# Un index predat este complet si nu se mai modifica din cauta/dupaCheie.
+	for incercare in range(INCERCARI_INDEX):
+		dintr_o_bucata = incercare == INCERCARI_INDEX - 1
+		context = _contextIndex(cerere)
+		config, si, limba, tr, trRo, trEn = context
+		pasi = _semnIndex(date, cerere, context)
+		semn, extensii = _pana_la_capat(pasi) if dintr_o_bucata else (yield from pasi)
+		if _INDEX_PREGATIT["semn"] == semn:
+			return _INDEX_PREGATIT["index"]
+		pasi = _construiesteInEtape(radM, radS, nivelUtilizator(config), si, config, tr=tr, trRo=trRo,
+			extensii=lambda nod: extensii.get(id(nod), ()), dictionar=dictionar, trEn=trEn)
+		idx = _pana_la_capat(pasi) if dintr_o_bucata else (yield from pasi)
+		_includeServiceApp(idx, descarcareServiceApp, tr)
+		pasi = _cuPluginuriInEtape(idx, config, si, tr, trRo, trEn, ecranePregatite=pluginuri)
+		if dintr_o_bucata:
+			_pana_la_capat(pasi)
+			break
+		yield from pasi
+		context = _contextIndex(cerere)
+		if (yield from _semnIndex(date, cerere, context))[0] == semn:
+			break
+	# A provided index is complete and no longer modified by search/dupaCheie.
 	idx._pluginuri = False
 	_INDEX_PREGATIT.update(semn=semn, index=idx)
-	# CAU0512A: vocabularul si bigramele celei de a doua treceri se fac pe lucrator, cat omul inca nu a scris (pe un
-	# Cortex-A7 incarcat ~0,2 s + ~0,7 s cu dictionarul); daca omul cauta inainte, cautarea le face ea, la fel de bune
+	# CAU0512A: vocabulary and bigrams of the second pass are made on the worker, while the user hasn't typed yet (~0.2s
+	# + ~0.7s with dictionary on a loaded Cortex-A7); if the user searches before, the search does it, just as well.
 	try:
 		_lectorPlugin().submit(_incalzeste, idx)
 	except Exception as e:
@@ -1974,13 +2084,47 @@ def _indexDinXml(date, cerere):
 
 
 def _incalzeste(idx):
-	"""Pe lucrator: numai date Python ale indexului (cuvintele intrarilor), nimic din enigma2."""
+	"""On worker: only Python index data (entry words), nothing from enigma2."""
 	voc, _seturi = idx.vocabular()
 	voc._indexBigrame()
 
 
+def _lotVechi(epoca, cai, limba):
+	return epoca != _EPOCA_INDEX or cai != _caiIndex() or limba != limbaMeniului()
+
+
+def _indecsiInEtape(lot, date):
+	"""Steps; returns {id(request): (request, index, error)} for the requests that wait for this batch, or None when it is no longer good."""
+	_viitor, epoca, cai, limba = lot
+	facuti = {}
+	for cerere in list(_ASTEAPTA_INDEX):
+		if cerere not in _ASTEAPTA_INDEX:
+			continue
+		if _lotVechi(epoca, cai, limba):
+			return None
+		idx = err = None
+		pasi = _indexDinXmlInEtape(date, cerere)
+		try:
+			while True:
+				try:
+					next(pasi)
+				except StopIteration as gata:
+					idx = gata.value
+					break
+				yield
+				if epoca != _EPOCA_INDEX:
+					return None
+				if cerere not in _ASTEAPTA_INDEX:
+					# the screen was closed in the meantime
+					break
+		except Exception as e:
+			idx, err = None, e
+		facuti[id(cerere)] = (cerere, idx, err)
+	return facuti
+
+
 def _publicaIndex():
-	"""Pompa UI; niciun stat/open/parse si niciun Future.result care asteapta."""
+	"""UI pump; no state/open/parse and no Future.result that waits. Builds in slices of FELIE_INDEX_S."""
 	global _PREGATIRE
 	lot = _PREGATIRE
 	if lot is None:
@@ -1989,8 +2133,9 @@ def _publicaIndex():
 	if not viitor.done():
 		_CEAS_INDEX.start(50, True)
 		return
-	_PREGATIRE = None
-	if epoca != _EPOCA_INDEX or cai != _caiIndex() or limba != limbaMeniului():
+	if _lotVechi(epoca, cai, limba):
+		_LUCRU_INDEX.update(lot=None, pasi=None)
+		_PREGATIRE = None
 		_pornesteIndex()
 		return
 	try:
@@ -1998,20 +2143,32 @@ def _publicaIndex():
 	except Exception as e:
 		date, eroare = None, e
 	if date is None and eroare is None:
+		_PREGATIRE = None
 		_pornesteIndex()
 		return
-	# Scoate lotul inainte de callbackuri, care pot cere alta generatie/anula.
-	cereri = list(_ASTEAPTA_INDEX)
-	for cerere in cereri:
+	facuti = None
+	if eroare is None:
+		if _LUCRU_INDEX["lot"] is not lot:
+			_LUCRU_INDEX.update(lot=lot, pasi=_indecsiInEtape(lot, date))
+		pasi, limita = _LUCRU_INDEX["pasi"], monotonic() + FELIE_INDEX_S
+		try:
+			while True:
+				next(pasi)
+				if monotonic() >= limita:
+					_CEAS_INDEX.start(PAUZA_INDEX_MS, True)
+					return
+		except StopIteration as gata:
+			facuti = gata.value
+	_LUCRU_INDEX.update(lot=None, pasi=None)
+	# Pops the batch before callbacks, which may request another generation/cancel. The requests that came during the
+	# slices stay in the queue for the next batch.
+	_PREGATIRE = None
+	for cerere in [c for c in _ASTEAPTA_INDEX if eroare is not None or facuti and id(c) in facuti]:
 		if cerere not in _ASTEAPTA_INDEX:
 			continue
-		if epoca != _EPOCA_INDEX or cai != _caiIndex() or limba != limbaMeniului():
+		if _lotVechi(epoca, cai, limba):
 			break
-		try:
-			idx = _indexDinXml(date, cerere) if eroare is None else None
-			err = eroare
-		except Exception as e:
-			idx, err = None, e
+		idx, err = (None, eroare) if eroare is not None else facuti[id(cerere)][1:]
 		_ASTEAPTA_INDEX.remove(cerere)
 		gata, cerere[0] = cerere[0], None
 		try:
@@ -2022,9 +2179,9 @@ def _publicaIndex():
 
 
 def pregatesteIndex(la_gata, config=None, SystemInfo=None, limba=None, tr=None, trRo=None, trEn=None):
-	"""Traseul interactiv TV/web. Callback (index complet, eroare), numai pe UI.
-	Intoarce anularea abonamentului; nu opreste workerul comun al altor cereri.
-	Fiecare lot verifica fisierele pe worker, inclusiv cand indexul este cald."""
+	"""TV/web interactive path. Callback (complete index, error), only on UI. Returns
+	subscription cancellation; does not stop the common worker of other requests.
+	Each batch checks files on the worker, including when the index is warm."""
 	cerere = [la_gata, config, SystemInfo, limba, tr, trRo, object(), trEn]
 	anulat = [False]
 	def dupaRo():
@@ -2047,7 +2204,7 @@ def pregatesteIndex(la_gata, config=None, SystemInfo=None, limba=None, tr=None, 
 
 
 def uita():
-	"""Indexul se face din nou la cautarea urmatoare."""
+	"""Index is remade on the next search."""
 	global _GENERATIE_PLUGIN, _ULTIMA_SCANARE_PLUGIN, _REZULTAT_PLUGIN, _CONTEXT_PLUGIN
 	global _EPOCA_INDEX
 	_EPOCA_INDEX += 1
@@ -2060,7 +2217,7 @@ def uita():
 	_CONTEXT_PLUGIN = None
 
 
-# ------------------------------------------------------------------ deschiderea pe televizor
+# ------------------------------------------------------------------ opening on TV
 
 def _vizibilPlugin(intrare, ecrane, config, si):
 	for ident, plugin, nod in ecrane:
@@ -2071,15 +2228,15 @@ def _vizibilPlugin(intrare, ecrane, config, si):
 
 
 def _setupPlugin(nod, configurare, si):
-	# Adaptor local: Setup ramane neschimbat pentru restul imaginii.
+	# Local adapter: Setup remains unchanged for the rest of the image.
 	from Screens.Setup import Setup
 
 	class HdsSetupPlugin(Setup):
 		def __init__(self, sesiune, setup, plugin=None, PluginLanguageDomain=None):
 			self.hdsPlugin = plugin
-			# Fara plugin=, constructorul nu reciteste XML sau catalogul gettext.
+			# Without plugin=, the constructor does not re-read XML or gettext catalog.
 			Setup.__init__(self, sesiune, setup)
-			# Cheile pluginului nu activeaza actiuni speciale ale ecranelor imaginii.
+			# Plugin keys do not trigger special image screen actions.
 			self.setup = plugin + "/" + setup
 			self.pluginLanguageDomain = PluginLanguageDomain
 			if type(self).__name__ in self.skinName:
@@ -2116,7 +2273,7 @@ def _setupPlugin(nod, configurare, si):
 				self.hdsAdancime = adancime
 
 		def addItems(self, randuri, parinte):
-			# Setup primeste numai cai config validate, niciodata expresii de plugin.
+			# Setup receives only validated config paths, never plugin expressions.
 			for x in parinte:
 				if x.tag == "if":
 					self.addIf(randuri, x)
@@ -2129,7 +2286,7 @@ def _setupPlugin(nod, configurare, si):
 						continue
 					copie = ET.Element("item", dict(x.attrib))
 					copie.text = cale
-					# Nivelul nu ascunde setari in ecranele pluginurilor.
+					# Level does not hide settings in plugin screens.
 					copie.set("level", "0")
 					Setup.addItems(self, randuri, [copie])
 
@@ -2137,7 +2294,7 @@ def _setupPlugin(nod, configurare, si):
 
 
 class DeschiderePlugin:
-	# Controlul ramane pe firul principal; viitorul citeste numai XML.
+	# Control remains on the main thread; future reads only XML.
 	def __init__(self, sesiune, intrare, config, deschide, laDeschidere):
 		from enigma import eTimer
 		self.sesiune, self.intrare, self.config = sesiune, intrare, config
@@ -2182,8 +2339,8 @@ class DeschiderePlugin:
 
 
 def poateDeschide(intrare):
-	"""(se deschide ecranul insusi?, felul): „ecran” (ecranul intrarii, cu randul ales), „meniu” (meniul care o
-	contine, cu cursorul pe ea: <code>, oprirea, extensiile) sau „submeniu” (un meniu)."""
+	"""(is the screen itself opened?, type): "screen" (entry screen, with row selected), "menu" (menu
+	containing it, with cursor on it: <code>, stop, extensions) or "submenu" (a menu)."""
 	if intrare.nod is not None and intrare.nod.get("hdsPlugin"):
 		_actualizeazaPluginuri()
 		return _vizibilPlugin(intrare, _REZULTAT_PLUGIN,
@@ -2200,8 +2357,8 @@ def poateDeschide(intrare):
 
 
 def gasesteRandul(dlg, intrare, config=None):
-	"""Indexul randului in lista de setari a ecranului deschis (self["config"], ConfigList) sau -1: dupa setare
-	(acelasi obiect), apoi dupa textul randului (fara semnul starii, fara majuscule si diacritice)."""
+	"""Row index in the settings list of the opened screen (self["config"], ConfigList) or -1: by setting
+	(same object), then by row text (without state sign, without uppercase and diacritics)."""
 	try:
 		randuri = list(dlg["config"].list or [])
 	except Exception:
@@ -2222,7 +2379,7 @@ def gasesteRandul(dlg, intrare, config=None):
 
 
 def pozitioneaza(dlg, intrare, config=None, incercari=4, pas_ms=250):
-	"""Cursorul pe randul gasit. Ecranele care isi umplu lista mai tarziu (dupa un ceas) se mai incearca de cateva ori."""
+	"""Cursor on the found row. Screens that fill their list later (after a timer) are retried a few times."""
 	i = gasesteRandul(dlg, intrare, config)
 	if i >= 0:
 		try:
@@ -2252,14 +2409,14 @@ def pozitioneaza(dlg, intrare, config=None, incercari=4, pas_ms=250):
 		if ramase[0] > 0:
 			ceas.start(pas_ms, True)
 	ceas.callback.append(dinNou)
-	dlg.hdsCautaCeas = ceas    # tinut in viata cat dialogul
+	dlg.hdsCautaCeas = ceas    # kept alive while the dialog is active
 	ceas.start(pas_ms, True)
 	return False
 
 
 def alegeInMeniu(dlg, entryID):
-	"""Cursorul meniului (Screens/Menu.py, sursa "menu") pe intrarea cu entryID-ul dat. Meniul stie singur sa o aleaga
-	(Menu.alegeIntrarea, si in modul dale, unde randurile listei au cate trei intrari); altfel, dupa randurile listei."""
+	"""Menu cursor (Screens/Menu.py, "menu" source) on the entry with the given entryID. The menu knows how to select
+	it itself (Menu.alegeIntrarea, and in tile mode, where list rows have three entries each); otherwise, by list rows."""
 	alege = getattr(dlg, "alegeIntrarea", None)
 	if alege is not None:
 		try:
@@ -2286,9 +2443,9 @@ def _salveazaLaInchidere(intrare):
 
 
 def deschide(sesiune, intrare, laInchidere=None, config=None, laDeschidere=None):
-	"""Deschide rezultatul. Pentru pluginuri intoarce o DeschiderePlugin asincrona.
-	La inchidere pastreaza salvarea meniului si callbackul laInchidere.
-	laDeschidere primeste dialogul sau None dupa verificarea XML pe disc.
+	"""Opens the result. For plugins it returns an asynchronous DeschiderePlugin.
+	On close it keeps the menu save and the laInchidere callback.
+	laDeschidere receives the dialog or None after XML verification on disk.
 	"""
 	salveaza = _salveazaLaInchidere(intrare)
 

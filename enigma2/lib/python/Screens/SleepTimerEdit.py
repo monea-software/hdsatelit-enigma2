@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from Screens.Screen import Screen
 from Components.ActionMap import NumberActionMap
 from Components.Input import Input
@@ -12,16 +12,16 @@ from Components import HdsOprireAutomata
 HdsAlimentare.initConfig()
 HdsOprireAutomata.initConfig()
 
-# 0.7.7 (OSD; LinuxSat 164182, TODO 15.11 18:41 PSC11): sub durate, oprirea automata aleasa o data (Components/
-# HdsOprireAutomata.py): „Oprire automată fără taste” si, cand e pornita, „Felul opririi automate”. OK, stanga si dreapta
-# schimba valoarea pe loc (se salveaza pe loc, fara alt ecran); in web, acelasi card din /power.
+# 0.7.7 (OSD; LinuxSat 164182, TODO 15.11 18:41 PSC11): under durations, the auto-shutdown chosen once (Components/
+# HdsOprireAutomata.py): "Auto-shutdown without keys" and, when on, "Auto-shutdown type". OK, left and right change the
+# value on the spot (saved immediately, without another screen); in web, same card in /power.
 RAND_AUTO = "auto"
 RAND_AUTO_FEL = "auto_fel"
 
 
 class SleepTimerEdit(Screen):
-	# Nume nou: skinul vechi nu contine lista de durate. Rezerva ramane folosibila
-	# pana cand skinul ales ofera toate elementele ecranului nou.
+	# New name: old skin does not contain the duration list. Fallback remains usable
+	# until the chosen skin offers all elements of the new screen.
 	skin = """<screen name="HdsSleepTimerEditRapid" position="center,center" size="1000,772" title="Oprire programată">
 		<widget name="durate" position="20,16" size="960,308" font="Regular;24" itemHeight="44" scrollbarMode="showOnDemand" />
 		<widget name="pretext" position="20,340" size="440,44" font="Regular;24" />
@@ -38,8 +38,8 @@ class SleepTimerEdit(Screen):
 	def __init__(self, session):
 		Screen.__init__(self, session)
 		self.skinName = ["HdsSleepTimerEditRapid"]
-		# 0.7.7 (OSD): skinul de rezerva, scris pe 1920, potrivit si pe temele de 1280 (cu randurile opririi automate
-		# fereastra are 772 de pixeli inaltime)
+		# 0.7.7 (OSD): fallback skin, written on 1920, also suitable for 1280 themes (with auto-shutdown rows
+		# the window has 772 pixels height)
 		try:
 			from Tools.ScaledSkin import scaledSkin
 			self.skin = scaledSkin(SleepTimerEdit.skin, 1920)
@@ -89,14 +89,14 @@ class SleepTimerEdit(Screen):
 		self["durate"].moveToIndex(self._selectieInitiala)
 
 	def _randAles(self):
-		"""Cheia randului ales: o durata (30, 60, 90), "emisiune", "proprie", RAND_AUTO sau RAND_AUTO_FEL."""
+		"""Key of the chosen row: a duration (30, 60, 90), "broadcast", "custom", RAND_AUTO or RAND_AUTO_FEL."""
 		index = self["durate"].getSelectionIndex()
 		if index is None or not 0 <= index < len(self._randuri):
 			return None
 		return self._randuri[index]
 
 	def _schimbaAuto(self, rand, pas):
-		"""OK, stanga sau dreapta pe randurile opririi automate: valoarea urmatoare (sau cea dinainte), salvata pe loc."""
+		"""OK, left or right on auto-shutdown rows: next value (or previous), saved on the spot."""
 		A = HdsOprireAutomata
 		try:
 			if rand == RAND_AUTO:

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Pregatirea montarii pe fir separat si raspunsul pe firul interfetei."""
+"""Preparing the mount on a separate thread and the answer on the interface thread."""
 import threading
 import time
 
@@ -52,9 +52,9 @@ def executa(manager, cheie, functie, callback=None, termen=3):
 
 
 def culegeAcum(manager, gata, termen):
-	"""Inainte de bucla principala (la pornire eTimer-ul lui executa nu bate inca): culege pe firul interfetei raspunsurile
-	lucrarilor pornite de executa, pana cand gata() e adevarat sau trec `termen` secunde. Lucrul pe disc ramane pe fire,
-	aici numai se asteapta; ce nu termina in termen se culege mai tarziu, ca pana acum, de eTimer. Intoarce gata()."""
+	"""Before the main loop (at boot eTimer's exec does not beat yet): collects on the interface thread the responses
+	of jobs started by exec, until done() is true or `termen` seconds pass. Disk work remains on threads, here
+	we only wait; what does not finish in time is collected later, as before, by eTimer. Returns done()."""
 	pana = time.monotonic() + max(0.0, termen)
 	while not gata():
 		for culege in list(getattr(manager, "_disc_culegeri", {}).values()):

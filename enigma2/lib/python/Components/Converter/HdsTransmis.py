@@ -2,13 +2,13 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsTransmis.py: semnul "in retea" din bara de informatii si din a doua bara, cat canalul de pe televizor e transmis
-# acum spre un browser sau un player extern (Components/HdsTransmisie.py, Manager.transmise: exact inregistrarile care
-# cedeaza la zap, deci semnul si lista de canale nu se pot desparti).
-#   <convert type="HdsTransmis">Activ</convert>   adevarat cat canalul televizorului e transmis (cu ConditionalShowHide)
-#   <convert type="HdsTransmis">Text</convert>    textul semnului, cu litere mari, cat e transmis; altfel ""
-# Se reciteste la evenimentele sursei (session.CurrentService: zap, pornirea serviciului) si cand porneste sau se
-# opreste o transmisie (Manager.urmaresteTransmise, pe firul principal).
+# HdsTransmis.py: "in network" sign in the info bar and second bar, while the TV channel is currently streamed
+# to a browser or external player (Components/HdsTransmisie.py, Manager.transmise: exactly the recordings that
+# yield on zap, so the sign and channel list cannot be separated).
+#   <convert type="HdsTransmis">Active</convert> true while the TV channel is streamed (with ConditionalShowHide)
+#   <convert type="HdsTransmis">Text</convert> sign text, in uppercase, while it is streamed; otherwise
+# "" It is re-read at source events (session.CurrentService: zap, service start) and when a transmission
+# starts or stops (Manager.urmaresteTransmise, on the main thread).
 
 from Components.Converter.Converter import Converter
 from Components.Element import cached
@@ -23,8 +23,8 @@ def _(text):
 
 
 def _manager():
-	"""Managerul transmisiilor, sau None: pe alte imagini (skinul instalat ca extensie) modulul nu exista si semnul
-	ramane stins."""
+	"""Stream manager, or None: on other images (skin installed as extension) the module does not exist and the sign
+	remains off."""
 	try:
 		from Components import HdsTransmisie
 	except ImportError:
@@ -49,7 +49,7 @@ class HdsTransmis(Converter):
 		Converter.changed(self, (self.CHANGED_ALL,))
 
 	def _refTv(self):
-		"""Canalul de pe televizor, ca text: din sursa (session.CurrentService) sau din navigare."""
+		"""TV channel, as text: from source (session.CurrentService) or navigation."""
 		nav = getattr(self.source, "navcore", None)
 		if nav is None:
 			try:
@@ -101,7 +101,7 @@ class HdsTransmis(Converter):
 				pass
 		Converter.destroy(self)
 
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+# Startup durations separate CPU waiting, without private texts or arguments.
 try:
 	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
 except ImportError:

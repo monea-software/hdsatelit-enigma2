@@ -1,12 +1,13 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Cereri independente cu termen, pentru puntea externa verificata."""
+"""Independent requests with term, for the verified external bridge."""
 import hashlib
 import threading
 
 SHA_COMPAT = 'bb5ed26d5edb481ec86f88105e05b0ae00ee3e6e8c6c4c056f1a64b83ab048e2'
-TERMEN_S = 1.0
+# The extension asks with its own timeout (5 s for the page of a film); this is only the upper limit.
+TERMEN_S = 30.0
 
 
 def adapteaza(modul):

@@ -1,10 +1,10 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Componente de tema legate de surse, cu durata de viata controlata de ecran."""
+"""Theme components bound to sources, with lifetime controlled by the screen."""
 from Components.GUIComponent import GUIComponent
 from enigma import eListbox, eListboxPythonMultiContent, gFont
 
-# Orientarea desenului propriu nu cere aranjarea nativa in grila.
+# Drawing orientation does not require native grid arrangement.
 OR_HORIZONTAL = getattr(eListbox, 'orHorizontal', 2)
 OR_VERTICAL = getattr(eListbox, 'orVertical', 1)
 OR_GRID = getattr(eListbox, 'orGrid', 3)

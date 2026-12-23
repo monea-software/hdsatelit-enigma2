@@ -1,0 +1,299 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
+     SPDX-License-Identifier: GPL-2.0-only
+     RPT2212A: the beginning of HDSatelit/skin.xml (resolution, colours, fonts, parameters, window style, subtitles), copied
+     as it is. Read only when HDSatelit/skin.xml is missing or broken (Components/HdsTemaRezerva.py), so it stays outside the
+     theme folder. After a change there it is written again by teste/test_rpt2212a_tema_rezerva.py of the image tools (run
+     with the write option). -->
+<skin>
+	<output id="0">
+		<resolution xres="1920" yres="1080" bpp="32" />
+	</output>
+
+	<colors>
+		<color name="transparent" value="#FF000000" />
+		<color name="black" value="#00000000" />
+		<color name="white" value="#00FFFFFF" />
+		<color name="hdsPanel" value="#2610162A" />
+		<color name="hdsPanelSolid" value="#0010162A" />
+		<color name="hdsPanelDialog" value="#0D10162A" />
+		<color name="hdsPanelSoft" value="#6610162A" />
+		<color name="hdsDim" value="#59000000" />
+		<color name="hdsLine" value="#99FFFFFF" />
+		<color name="hdsDivider" value="#80FFFFFF" />
+		<color name="hdsText" value="#00F2F4F8" />
+		<color name="hdsText2" value="#00C9D2E3" />
+		<color name="hdsLabel" value="#00AEB9CC" />
+		<color name="hdsBrand" value="#00374EA1" />
+		<color name="hdsBrandLight" value="#009FB4FF" />
+		<color name="hdsAmber" value="#00F5B83D" />
+		<color name="hdsCryptBadge" value="#00F5B83D" />
+		<color name="hdsFtaBadge" value="#004FD18B" />
+		<color name="hdsCryptBadgePro" value="#00F1C40F" />
+		<color name="hdsGood" value="#004FD18B" />
+		<color name="hdsWarn" value="#00F1C40F" />
+		<color name="hdsBad" value="#00FF6B5E" />
+		<color name="hdsTrack" value="#002A3350" />
+		<!-- celulele grilelor EPG: opace (umplerea listei scrie alfa in cadru, nu amesteca; cu alfa se vede TV-ul prin grila). Alb 10% / 20% peste hdsPanelSolid -->
+		<color name="hdsCell" value="#00282D3F" />
+		<color name="hdsCellNow" value="#00404555" />
+		<color name="hdsDisabled" value="#00667085" />
+		<color name="key_red" value="#00E5484D" />
+		<color name="key_green" value="#0046B06A" />
+		<color name="key_yellow" value="#00E8B93A" />
+		<color name="key_blue" value="#003D7BE0" />
+		<color name="key_text" value="#00F2F4F8" />
+		<color name="key_back" value="#002A3350" />
+		<color name="hdsSelText" value="#00FFFFFF" />
+		<color name="hdsMarked" value="#00F5B83D" />
+		<color name="hdsMarkedText" value="#0010162A" />
+		<color name="hdsMarkedSel" value="#00C98F1E" />
+		<color name="hdsRec" value="#00B83A32" />
+		<color name="hdsRecSel" value="#00D9483F" />
+		<color name="hdsRadioBack" value="#000A0F1A" />
+	</colors>
+
+	<fonts>
+		<font filename="fonts/HdsRegular.ttf" name="HdsRegular" scale="100" />
+		<font filename="fonts/HdsBold.ttf" name="HdsBold" scale="100" />
+		<font filename="fonts/HdsCond.ttf" name="HdsCond" scale="100" />
+		<font filename="fonts/HdsRegular.ttf" name="Regular" scale="100" />
+		<font filename="fonts/HdsBold.ttf" name="Bold" scale="100" />
+		<font filename="fonts/HdsCond.ttf" name="Fixed" scale="100" />
+		<font filename="fonts/HdsRegular.ttf" name="RegularHD" scale="100" />
+		<font filename="fonts/HdsScripturi.ttf" name="Replacement" scale="100" replacement="1" />
+		<alias name="Body" font="HdsRegular" size="30" height="40" />
+		<alias name="ChoiceList" font="HdsRegular" size="32" height="48" />
+		<alias name="TextNormal" font="HdsRegular" size="30" height="40" />
+		<alias name="ChoiceBoxDescription" font="HdsRegular" size="28" height="38" />
+		<alias name="VirtualKeyBoard" font="HdsRegular" size="28" height="45" />
+		<alias name="VirtualKeyboard" font="HdsRegular" size="28" height="45" />
+		<alias name="SetupList" font="HdsRegular" size="32" height="60" />
+		<alias name="SetupValue" font="HdsBold" size="32" height="60" />
+		<alias name="MenuList" font="HdsRegular" size="34" height="72" />
+		<!-- listele de fisiere si dosare (LocationBox, MediaPlayer, alegerea dosarelor) -->
+		<alias name="FileList" font="HdsRegular" size="30" height="54" />
+		<alias name="FileListMulti" font="HdsRegular" size="30" height="54" />
+		<!-- imaginea HDSatelit: dispozitivele de stocare ca in carduri in navigatoarele de fisiere (numele, apoi spatiul liber) -->
+		<alias name="FileListStorage" font="HdsBold" size="32" height="104" />
+		<alias name="FileListStorageInfo" font="HdsCond" size="26" height="40" />
+		<!-- liste desenate de cod (pluginuri, bife, ajutorul tastelor) -->
+		<alias name="SelectionList" font="HdsRegular" size="30" height="54" />
+		<alias name="PluginBrowser0" font="HdsBold" size="32" height="96" />
+		<alias name="PluginBrowser1" font="HdsRegular" size="26" height="34" />
+		<alias name="PluginBrowserDownload0" font="HdsBold" size="32" height="96" />
+		<alias name="PluginBrowserDownload1" font="HdsRegular" size="26" height="34" />
+		<alias name="HelpMenuList" font="HdsRegular" size="30" height="54" />
+		<alias name="HelpMenuListExt0" font="HdsRegular" size="30" height="84" />
+		<alias name="HelpMenuListExt1" font="HdsCond" size="26" height="34" />
+		<!-- imaginea HDSatelit: celelalte liste desenate de cod (lista de redare cu numele ei din cod; temporizatoare,
+		     inregistrari pe cele trei feluri de lista, EPG si controlul parental cu nume HDSatelit). Inaltimea = randul. -->
+		<alias name="PlayList" font="HdsRegular" size="30" height="54" />
+		<alias name="TimerList0" font="HdsBold" size="32" height="100" />
+		<alias name="TimerList1" font="HdsRegular" size="28" height="40" />
+		<alias name="TimerListTimeFont" font="HdsRegular" size="32" height="44" />
+		<alias name="MovieListOriginal0" font="HdsBold" size="32" height="101" />
+		<alias name="MovieListOriginal1" font="HdsRegular" size="24" height="26" />
+		<alias name="MovieListOriginal2" font="HdsCond" size="26" height="40" />
+		<alias name="MovieListCompact0" font="HdsRegular" size="30" height="76" />
+		<alias name="MovieListCompact1" font="HdsCond" size="26" height="32" />
+		<alias name="MovieListMinimal0" font="HdsRegular" size="30" height="54" />
+		<alias name="MovieListMinimal1" font="HdsCond" size="26" height="54" />
+		<alias name="EPGList0" font="HdsRegular" size="32" height="56" />
+		<alias name="EPGList1" font="HdsCond" size="26" height="56" />
+		<alias name="ParentalControlList" font="HdsRegular" size="30" height="54" />
+		<!-- cautarea de canale din imaginea HDSatelit (Screens/HdsCautareCanale.py): randurile de filtre, numele si semnele din lista -->
+		<alias name="HdsCautareRand" font="HdsCond" size="28" height="50" />
+		<alias name="HdsCautareNume" font="HdsRegular" size="32" height="56" />
+		<alias name="HdsCautareMic" font="HdsCond" size="26" height="56" />
+		<!-- etichetele randurilor de filtre, cand filtrele stau pe doua coloane -->
+		<alias name="HdsCautareEticheta" font="HdsCond" size="24" height="50" />
+		<!-- editorul de canale din imaginea HDSatelit (Screens/HdsEditorCanale*.py): numele de pe randuri, semnele din dreapta
+		     (pozitia, HD, accesul, numarul canalului) si randul modurilor -->
+		<alias name="HdsEditorRand" font="HdsRegular" size="30" height="54" />
+		<alias name="HdsEditorMic" font="HdsCond" size="26" height="54" />
+		<alias name="HdsEditorMod" font="HdsBold" size="34" height="60" />
+		<!-- „Caută setări” (Screens/HdsCautaSetari.py): titlul rezultatului (sus), drumul din meniu si valoarea (jos, dreapta) -->
+		<alias name="HdsCautaSetariTitlu" font="HdsRegular" size="32" height="88" />
+		<alias name="HdsCautaSetariMic" font="HdsCond" size="26" height="88" />
+		<!-- Informatii HDMI din imaginea HDSatelit (Screens/HdsHdmiInfo.py): titlurile grupelor, etichetele si valorile din cele trei coloane -->
+		<alias name="HdsHdmiTitlu" font="HdsBold" size="28" height="42" />
+		<alias name="HdsHdmiEticheta" font="HdsCond" size="26" height="42" />
+		<alias name="HdsHdmiValoare" font="HdsCond" size="28" height="42" />
+		<!-- afisajul din fata (Screens/HdsAfisaj.py): randurile celor trei coloane si textul mic din dreapta lor -->
+		<alias name="HdsAfisajRand" font="HdsCond" size="28" height="56" />
+		<alias name="HdsAfisajMic" font="HdsCond" size="24" height="56" />
+		<!-- gestionarul de extensii din imaginea HDSatelit (Screens/HdsExtensii.py): randul listei (titlu, descriere,
+		     insigna, sursa si versiunea), filele, butoanele si jurnalul ferestrei de instalare -->
+		<alias name="HdsExtensiiTitlu" font="HdsBold" size="32" height="96" />
+		<alias name="HdsExtensiiText" font="HdsRegular" size="26" height="36" />
+		<alias name="HdsExtensiiInsigna" font="HdsBold" size="22" height="34" />
+		<alias name="HdsExtensiiMic" font="HdsCond" size="24" height="32" />
+		<alias name="HdsExtensiiFila" font="HdsBold" size="28" height="64" />
+		<alias name="HdsExtensiiButon" font="HdsBold" size="30" height="72" />
+		<alias name="HdsExtensiiJurnal" font="HdsCond" size="26" height="34" />
+		<!-- ajutorul fara internet (Screens/HdsAjutor.py): pagina si listele -->
+		<alias name="HdsAjutorTitlu" font="HdsBold" size="30" height="44" />
+		<alias name="HdsAjutorText" font="HdsRegular" size="28" height="42" />
+		<alias name="HdsAjutorEticheta" font="HdsCond" size="26" height="42" />
+		<alias name="HdsAjutorBold" font="HdsBold" size="28" height="42" />
+		<alias name="HdsAjutorLista" font="HdsRegular" size="32" height="64" />
+		<alias name="HdsAjutorListaMic" font="HdsCond" size="26" height="64" />
+	</fonts>
+
+	<!-- imaginea implicita de meniu: o citesc numai imaginile cu Menu.getMenuEntryImage; fara ea, la prima deschidere
+	     "[Menu] Error: Default image ... is not a file!". PNG mic deja folosit (2x2), widgetul menuimage e 1x1 sub linia de sus.
+	     Calea are peste 1 caracter (unele imagini fac din menuimage un Label daca toate valorile au 1 caracter).
+	     Alte imagini doar citesc cheia sau nu cauta eticheta (findall), deci o sar. -->
+	<menus>
+		<menu key="default" image="bs/edge.png" />
+	</menus>
+
+	<!-- parametri: numai numere intregi separate prin virgula (unele imagini refuza tot skinul la o valoare
+	     care nu se citeste, altele ignora eticheta). ChoiceList: iconita butonului 35x25 din skin_default, rand de 48 px -->
+	<parameters>
+		<parameter name="ChoicelistDash" value="0,0,836,48" />
+		<parameter name="ChoicelistName" value="60,0,776,48" />
+		<parameter name="ChoicelistIcon" value="12,11,35,25" />
+		<parameter name="ChoicelistNameSingle" value="16,0,820,48" />
+		<!-- randul listei de fisiere (poza din skin_default a imaginii, 20-40 px, apoi numele) -->
+		<parameter name="FileListIcon" value="12,7,40,40" />
+		<parameter name="FileListName" value="64,0,1600,54" />
+		<parameter name="FileListMultiLock" value="12,11,32,32" />
+		<parameter name="FileListMultiIcon" value="56,7,40,40" />
+		<parameter name="FileListMultiName" value="108,0,1560,54" />
+		<!-- randul listei de fisiere desenat de pluginul File Commander (FcFileList*: cutia numelui si a iconitei;
+		     panoul are 840 px, randul 54) -->
+		<parameter name="FcFileListIcon" value="16,11,32,32" />
+		<parameter name="FcFileListName" value="60,0,740,54" />
+		<parameter name="FcFileListMultiLock" value="12,11,32,32" />
+		<parameter name="FcFileListMultiIcon" value="52,11,32,32" />
+		<parameter name="FcFileListMultiName" value="96,0,704,54" />
+		<!-- bifele (SelectionList), pluginurile (PluginList), ajutorul tastelor (HelpMenuList) -->
+		<parameter name="SelectionListDescr" value="56,0,1600,54" />
+		<parameter name="SelectionListLock" value="12,15,25,24" />
+		<parameter name="PluginBrowserName" value="140,10,44" />
+		<parameter name="PluginBrowserDescr" value="140,54,34" />
+		<parameter name="PluginBrowserIcon" value="16,13,100,70" />
+		<parameter name="PluginBrowserDownloadName" value="100,10,44" />
+		<parameter name="PluginBrowserDownloadDescr" value="100,54,34" />
+		<parameter name="PluginBrowserDownloadIcon" value="16,13,70,70" />
+		<parameter name="HelpMenuListHlp" value="16,0,1100,54" />
+		<parameter name="HelpMenuListExtHlp0" value="16,4,1100,44" />
+		<parameter name="HelpMenuListExtHlp1" value="16,48,1100,34" />
+		<!-- lista de redare din playerul media: textul si icoana starii 16x16 -->
+		<parameter name="PlayListName" value="56,0,760,54" />
+		<parameter name="PlayListIcon" value="16,19,16,16" />
+	</parameters>
+
+	<!-- doar imaginea HDSatelit citeste <hdsparameters> (celelalte imagini sar peste eticheta, iar in <parameters> nu
+	     pot sta decat numere): icoanele HDSatelit ale listelor desenate de cod (fisiere .png din dosarul skinului,
+	     %s = cheia: tipul fisierului, tasta, starea bifei) si valorile care difera la noi fata de alte imagini (imaginea
+	     noastra nu micsoreaza icoanele, deci cutia are marimea icoanei). Pozitii x,y,w,h in rand; la temporizatoare
+	     si inregistrari x sub 0 se numara de la marginea dreapta, iar w de 0 sau sub 0 merge pana la marginea dreapta. -->
+	<hdsparameters>
+		<!-- MessageBox: fereastra se strange dupa text (Screens/MessageBox.py), cu 16 px sub ultimul element -->
+		<parameter name="MessageBoxDupaText" value="16" />
+		<parameter name="FileListImage" value="liste/fisier_%s.png" />
+		<parameter name="FileListMultiLockImage" value="liste/bifa_%s.png" />
+		<parameter name="SelectionListImage" value="liste/bifa_%s.png" />
+		<parameter name="SelectionListLock" value="12,11,32,32" />
+		<parameter name="ChoicelistKeyImage" value="liste/tasta_%s.png" />
+		<parameter name="ChoicelistDashImage" value="liste/linie.png" />
+		<parameter name="ChoicelistIcon" value="12,8,44,32" />
+		<!-- ChoiceBox: randurile se termina la 809, unde eListbox taie randul cand lista are bara de derulare
+		     (836 - 22 - 5), ca nimic sa nu intre sub bara; <parameters> raman ale celorlalte imagini -->
+		<parameter name="ChoicelistName" value="72,0,737,48" />
+		<parameter name="ChoicelistNameSingle" value="16,0,793,48" />
+		<parameter name="ChoicelistDash" value="0,0,809,48" />
+		<!-- fereastra de alegere a scanerelor (HdsAlegereScaner, lista de 1176): randurile pe toata latimea, pana la 1149,
+		     unde incepe bara de derulare (1176 - 22 - 5) -->
+		<parameter name="HdsAlegereScanerRand" value="16,0,1133,48" />
+		<parameter name="PluginBrowserImage" value="liste/extensie.png" />
+		<parameter name="PluginBrowserWidth" value="1176" />
+		<parameter name="TimerListName" value="24,6,520,44" />
+		<parameter name="TimerListDescription" value="560,6,-80,44" />
+		<parameter name="TimerListTime" value="24,50,-290,46" />
+		<parameter name="TimerListTimeColor" value="16777215,16777215" />
+		<parameter name="TimerListState" value="-280,52,256,40" />
+		<parameter name="TimerListIcon" value="-64,6,44,44" />
+		<parameter name="TimerListImage" value="liste/temporizator_%s.png" />
+		<parameter name="MovieListOriginalName" value="16,6,-300,40" />
+		<parameter name="MovieListOriginalTags" value="-290,6,274,40" />
+		<parameter name="MovieListOriginalService" value="340,48,400,26" />
+		<parameter name="MovieListOriginalDescription" value="16,74,-32,26" />
+		<parameter name="MovieListOriginalDate" value="16,48,300,26" />
+		<parameter name="MovieListOriginalLength" value="-216,48,200,26" />
+		<parameter name="MovieListCompactDescrName" value="16,4,-236,38" />
+		<parameter name="MovieListCompactDescrDescription" value="16,40,-420,32" />
+		<parameter name="MovieListCompactDescrDate" value="-236,4,220,38" />
+		<parameter name="MovieListCompactDescrService" value="-420,40,300,32" />
+		<parameter name="MovieListCompactDescrLength" value="-116,40,100,32" />
+		<parameter name="MovieListCompactName" value="16,4,-160,38" />
+		<parameter name="MovieListCompactTags" value="-420,40,404,32" />
+		<parameter name="MovieListCompactService" value="340,40,400,32" />
+		<parameter name="MovieListCompactDate" value="16,40,300,32" />
+		<parameter name="MovieListCompactLength" value="-156,4,140,38" />
+		<parameter name="MovieListMinimalName" value="16,0,-180,54" />
+		<parameter name="MovieListMinimalLength" value="-156,0,140,54" />
+		<parameter name="MovieListMinimalNameDate" value="16,0,-316,54" />
+		<parameter name="MovieListMinimalDate" value="-300,0,284,54" />
+		<parameter name="EPGListIcon" value="0,14,28,28" />
+		<parameter name="EPGListProgress" value="12" />
+		<!-- ziua emisiunii: 80 px, ca "Dum" (73 px la 32) sa incapa fara derulare; coloana titlului ramane la 326 -->
+		<parameter name="EPGListSingleColumns" value="16,80,200,15" />
+		<parameter name="EPGListMultiColumns" value="16,480,240,24" />
+		<parameter name="EPGListImage" value="liste/ceas_%s.png" />
+		<parameter name="ParentalControlListName" value="64,0,1080,54" />
+		<parameter name="ParentalControlListIcon" value="12,7,40,40" />
+		<parameter name="ParentalControlListImage" value="liste/lacat_%s.png" />
+		<parameter name="PlayListImage" value="liste/redare_%s.png" />
+		<parameter name="PlayListIcon" value="12,11,32,32" />
+		<!-- gestionarul de extensii: icoanele categoriilor, 88 in lista si 160 in detalii (cheia: <categorie>_<marime>) -->
+		<parameter name="HdsExtensiiImage" value="liste/ext_%s.png" />
+		<!-- navigatoarele de fisiere: cardul unui dispozitiv (randul are 104 px): icoana 64, numele, bara spatiului
+		     ocupat si textul „X libere din Y" (la retea: adresa); incap in cea mai ingusta lista, de 1000 px -->
+		<parameter name="FileListStorageIcon" value="16,20,64,64" />
+		<parameter name="FileListStorageName" value="100,8,880,48" />
+		<parameter name="FileListStorageBar" value="100,70,300,12" />
+		<parameter name="FileListStorageInfo" value="420,56,560,40" />
+		<parameter name="FileListStorageImage" value="navigator/disp_%s.png" />
+		<!-- panoul de detalii (96x96: tipurile de fisiere si dispozitivele) si chenarul miniaturii alese din pozele (276x260) -->
+		<parameter name="HdsNavigatorImage" value="navigator/mare_%s.png" />
+		<parameter name="HdsMiniaturaImage" value="navigator/cadru_miniatura.png" />
+		<parameter name="HdsMiniaturaLipsaImage" value="navigator/miniatura_lipsa.png" />
+	</hdsparameters>
+
+	<windowstyle id="0" type="skinned">
+		<title offset="24,8" font="HdsBold;34" />
+		<color name="Background" color="hdsPanelDialog" />
+		<color name="LabelForeground" color="hdsText" />
+		<color name="ListboxBackground" color="hdsPanelDialog" />
+		<color name="ListboxForeground" color="hdsText" />
+		<color name="ListboxSelectedBackground" color="hdsBrand" />
+		<color name="ListboxSelectedForeground" color="hdsSelText" />
+		<color name="ListboxMarkedBackground" color="hdsMarked" />
+		<color name="ListboxMarkedForeground" color="hdsMarkedText" />
+		<color name="ListboxMarkedAndSelectedBackground" color="hdsMarkedSel" />
+		<color name="ListboxMarkedAndSelectedForeground" color="hdsSelText" />
+		<color name="WindowTitleForeground" color="hdsText" />
+		<color name="WindowTitleBackground" color="hdsPanelDialog" />
+		<borderset name="bsWindow">
+			<pixmap pos="bpTopLeft" filename="bs/top.png" />
+			<pixmap pos="bpTop" filename="bs/top.png" />
+			<pixmap pos="bpTopRight" filename="bs/top.png" />
+			<pixmap pos="bpLeft" filename="bs/edge.png" />
+			<pixmap pos="bpRight" filename="bs/edge.png" />
+			<pixmap pos="bpBottomLeft" filename="bs/edge.png" />
+			<pixmap pos="bpBottom" filename="bs/edge.png" />
+			<pixmap pos="bpBottomRight" filename="bs/edge.png" />
+		</borderset>
+	</windowstyle>
+
+	<subtitles>
+		<sub name="Subtitle_TTX" font="HdsBold;50" borderColor="#00000000" borderWidth="3" />
+		<sub name="Subtitle_Regular" font="HdsRegular;50" foregroundColor="#00FFFFFF" borderColor="#00000000" borderWidth="3" />
+		<sub name="Subtitle_Bold" font="HdsBold;50" foregroundColor="#00FFFFFF" borderColor="#00000000" borderWidth="3" />
+		<sub name="Subtitle_Italic" font="HdsRegular;50" foregroundColor="#00FFFFFF" borderColor="#00000000" borderWidth="3" />
+	</subtitles>
+</skin>

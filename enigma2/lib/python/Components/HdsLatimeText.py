@@ -2,21 +2,21 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsLatimeText.py: lățimea în pixeli a unui text scris cu fonturile skinului HDSatelit și scurtarea lui după lățime.
+# HdsLatimeText.py: width in pixels of a text written with HDSatelit skin fonts and shortening it by width.
 #
-# Listele desenate de TemplatedMultiContent și de listele din Python (rândurile ferestrei de alegere a scanerelor,
-# valorile din coloana din dreapta) taie textul la marginea coloanei, fără semn. Numărul de litere nu spune cât loc
-# ia un text („MMM” e de două ori mai lat ca „iii”), deci textele care pot fi lungi (nume de operatori, de regiuni, de
-# copii de pe stick) se măsoară: suma avansurilor literelor, cum le așază lib/gdi/font.cpp (FreeType, cu hinting,
-# fără kerning, care la fonturile acestea doar apropie literele, deci suma e cel mult cu câțiva pixeli mai mare).
+# Lists drawn by TemplatedMultiContent and Python lists (scanner selection window rows, values in the right
+# column) cut the text at the column edge, without a sign. The number of letters does not say how much space a
+# text takes ("MMM" is twice as wide as "iii"), so texts that can be long (operator names, region names, copies from
+# stick) are measured: sum of letter advances, as lib/gdi/font.cpp places them (FreeType, with hinting, without
+# kerning, which for these fonts only brings letters closer, so the sum is at most a few pixels larger).
 #
-# TABELE: pentru fiecare font și mărime folosită, avansul fiecărei litere din CARACTERE (ASCII, Latin-1, Latin
-# Extended-A, ș ț cu virgulă, chirilica de bază, ghilimelele, liniuțele și „…”), în pixeli întregi, scris ca
-# chr(48 + lățime). Tabelele se fac din fișierele .ttf ale skinului (HDSatelit/fonts) cu FreeType; proba
-# teste/test_latime_text.py le recalculează și cade dacă fonturile se schimbă. O literă din afara tabelului se
-# socotește cât cea mai lată literă a fontului, deci textul iese mai scurt decât ar trebui, niciodată tăiat.
-# Mărirea fonturilor (Screens/FontSetup.py) nu schimbă aceste liste: TemplatedMultiContent și aliasul ChoiceList au
-# mărimile lor fixe. Fișierul nu importă nimic din enigma2: probele de pe PC îl folosesc direct.
+# TABLES: for each font and size used, the advance of each letter from CHARACTERS (ASCII, Latin-1, Latin
+# Extended-A, ș ț with comma, basic Cyrillic, quotes, dashes and "..."), in whole pixels, written as
+# chr(48 + width). Tables are made from skin .ttf files (HDSatelit/fonts) with FreeType;
+# tests/test_latime_text.py recalculates them and crashes if fonts change. A letter outside the table is
+# counted as the widest letter of the font, so the text comes out shorter than it should, never cut.
+# Increasing fonts (Screens/FontSetup.py) does not change these lists: TemplatedMultiContent and alias ChoiceList
+# have their fixed sizes. The file imports nothing from enigma2: PC tests use it directly.
 
 INTERVALE = ((0x20, 0x7E), (0xA0, 0x17F), (0x218, 0x21B), (0x400, 0x45F), (0x2013, 0x2014), (0x2018, 0x201E),
 	(0x2022, 0x2022), (0x2026, 0x2026))
@@ -104,22 +104,22 @@ TABELE = {
 
 PUNCTE = "\u2026"   # „…”
 
-# Randul ferestrei de alegere a scanerelor (HdsAlegereScaner, Screens/ScanerCablu.AlegereDinLista): parametrul
-# HdsAlegereScanerRand din skin.xml, 1133 px, cu aliasul ChoiceList (HdsRegular 32). Randurile de sub un titlu de
-# grupa incep cu INDENT.
+# Scanner selection window row (HdsAlegereScaner, Screens/ScanerCablu.AlegereDinLista): HdsAlegereScanerRand
+# parameter in skin.xml, 1133 px, with ChoiceList alias (HdsRegular 32). Rows under a group title
+# start with INDENT.
 LATIME_RAND_ALEGERE = 1133
 FONT_RAND_ALEGERE = ("HdsRegular", 32)
 INDENT = "   "
 
 
 def _latimi(font, marime):
-	"""{literă: lățime} pentru fontul și mărimea date (calculat o dată), plus lățimea celei mai late litere."""
+	"""{letter: width} for the given font and size (calculated once), plus the width of the widest letter."""
 	cheie = (font, marime)
 	gata = _CACHE.get(cheie)
 	if gata is None:
 		text = TABELE.get(cheie)
 		if text is None:
-			# o mărime fără tabel: cea mai apropiată a aceluiași font, înmulțită cu raportul mărimilor
+			# a size without a table: the closest one of the same font, multiplied by the size ratio.
 			alte = sorted((m for f, m in TABELE if f == font), key=lambda m: abs(m - marime)) or [32]
 			baza = TABELE.get((font, alte[0])) or TABELE[("HdsRegular", 32)]
 			raport = float(marime) / alte[0]
@@ -135,7 +135,7 @@ _CACHE = {}
 
 
 def latime(text, font="HdsRegular", marime=32):
-	"""Lățimea textului în pixeli, pe un singur rând."""
+	"""Text width in pixels, on a single line."""
 	tabel, maxim = _latimi(font, marime)
 	return sum(tabel.get(c, maxim) for c in text or "")
 
@@ -145,8 +145,8 @@ def incape(text, latime_max, font="HdsRegular", marime=32):
 
 
 def scurteaza(text, latime_max, font="HdsRegular", marime=32):
-	"""Textul întreg dacă încape; altfel tăiat la dreapta, cu „…” după ultima literă care încape (fără spațiu,
-	virgulă sau paranteză deschisă chiar înaintea lui „…”)."""
+	"""Full text if it fits; otherwise cut to the right, with "…" after the last letter that fits (no
+	space, comma, or open parenthesis right before "…")."""
 	text = text or ""
 	tabel, maxim = _latimi(font, marime)
 	if sum(tabel.get(c, maxim) for c in text) <= latime_max:
@@ -163,8 +163,8 @@ def scurteaza(text, latime_max, font="HdsRegular", marime=32):
 
 
 def text_incapator(nume, sufix="", latime_rand=LATIME_RAND_ALEGERE, font=FONT_RAND_ALEGERE):
-	"""nume + sufix pe un rand al ferestrei de alegere, dupa INDENT: cand randul nu incape, numele se scurteaza cu
-	„…”, iar sufixul (numarul de frecvente, pozitia, nota) ramane intreg."""
+	"""name + suffix on a selection window row, after INDENT: when the row doesn't fit, the name is shortened with "…",
+	and the suffix (number of frequencies, position, note) remains whole."""
 	loc = latime_rand - latime(INDENT, *font)
 	if latime(nume + sufix, *font) <= loc:
 		return nume + sufix
@@ -172,8 +172,8 @@ def text_incapator(nume, sufix="", latime_rand=LATIME_RAND_ALEGERE, font=FONT_RA
 
 
 def fara_paranteza(text, latime_max, font="HdsRegular", marime=32):
-	"""Pentru valorile care au la sfârșit o explicație în paranteză: textul întreg dacă încape, apoi fără paranteza
-	de la sfârșit, apoi tăiat la dreapta (scurteaza)."""
+	"""For values that have an explanation in parentheses at the end: full text if it fits, then without the parenthesis
+	at the end, then cut to the right (shorten)."""
 	if incape(text, latime_max, font, marime):
 		return text
 	if text.endswith(")") and " (" in text:

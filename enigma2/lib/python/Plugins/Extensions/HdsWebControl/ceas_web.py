@@ -2,29 +2,29 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# ceas_web.py: „Data și ora” in interfata web (HdsWebControl).
+# ceas_web.py: "Date and time" in the web interface (HdsWebControl).
 #
-# Orice setare de pe receptor are pereche in interfata web.
-# Pe televizor: Setari > Sistem si dispozitive > Data si ora (Screens/Time.py): fusul orar, sursa orei (Internet,
-# apoi transponder / numai Internet / numai transponder), serverul NTP, „Sincronizeaza acum” si starea. Aici: aceleasi
-# setari, aceeasi stare si acelasi buton, din aceeasi logica (Components/HdsCeas.py).
+# Any setting on the receiver has a pair in the web interface.
+# On the TV: Settings > System and devices > Date and time (Screens/Time.py): timezone, time source (Internet,
+# then transponder / Internet only / transponder only), NTP server, "Sync now" and status. Here: same settings,
+# same status, and same button, from the same logic (Components/HdsCeas.py).
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/clock                                    ora receptorului, setarile cu alegerile lor si starea
-#   POST /api/clock-set?sursa=..&server=..&fus=..  schimba si salveaza (oricare dintre ele); fus_automat=1|0: fusul
-#                                                     dupa internet (Components/HdsFusTara.py); un fus ales il trece pe 0
-#   POST /api/clock-sync                      o sincronizare prin Internet acum
-#   GET  /clock                                        pagina
+# Routes (common gate of HdsJsonResource: local network, then ?token= or the associated browser cookie;
+# anything that changes something requires cookie, POST, same
+#   origin, and panel CSRF header): GET /api/clock receiver time, settings with their choices,
+#   and status POST /api/clock-set?source=..&server=..&zone=.. changes and saves (any of them);
+#                                                     fus_automat=1|0: timezone by internet (Components/HdsFusTara.py);
+#   a chosen timezone switches it to 0 POST /api/clock-sync a
+#   synchronization via Internet now GET /clock page
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2; apelurile sunt scurte (NTP porneste un proces separat si
-# nu se asteapta dupa el). Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (C).
+# THREAD: render_GET / render_POST runs on the enigma2 thread; calls are short (NTP starts a separate process and
+# does not wait for it). The file imports nothing from enigma2 at loading: tests on PC give their module (C).
 
 import time
 from Tools.HdsFormatOra import ora12, textOra
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (probele de pe PC)."""
+	"""Translation enigma2 (_ function from builtins), or the text itself if it doesn't exist (PC probes)."""
 	if not text:
 		return text or ""
 	try:
@@ -41,7 +41,7 @@ def _c(C=None):
 
 
 def stare(C=None, acum=None):
-	"""Pentru GET /api/clock."""
+	"""For GET /api/clock."""
 	C = _c(C)
 	acum = time.time() if acum is None else acum
 	s = C.stare()
@@ -52,7 +52,7 @@ def stare(C=None, acum=None):
 		"ora_utc": int(acum),
 		"fus": C.fusCurent(),
 		"fusuri": C.fusuri(),
-		# fusul dupa internet (Da) sau ales de om (Nu), ca randul de pe televizor
+		# zone by internet (Yes) or chosen by user (No), like the row on the TV
 		"fus_automat": bool(getattr(C, "fusAutomat", lambda: True)()),
 		"fus_automat_alegeri": [["1", _t("Da")], ["0", _t("Nu")]],
 		"fus_text": getattr(C, "textFus", lambda: "")(),
@@ -64,7 +64,7 @@ def stare(C=None, acum=None):
 		"servere": [[v, _t(t)] for (v, t) in C.SERVERE],
 		"in_curs": s["in_curs"],
 		"confirmata": s["confirmata"],
-		# starea orei, ca pe ecranul „Data si ora” (provizorie, salvata, sigura si de unde)
+		# time status, like on the "Date and time" screen (provisional, saved, secure, and source)
 		"stare_ceas": s.get("stare_ceas", ""),
 		"sigura": s.get("confirmata"),
 		"transponder_pornit": s["transponder_pornit"],
@@ -75,7 +75,7 @@ def stare(C=None, acum=None):
 
 
 def seteaza(argumente, C=None):
-	"""POST /api/clock-set: o valoare straina nu schimba nimic (nici celelalte trimise odata cu ea)."""
+	"""POST /api/clock-set: a foreign value changes nothing (nor do others sent with it)."""
 	C = _c(C)
 	sursa = argumente.get("sursa")
 	server = argumente.get("server")
@@ -97,7 +97,7 @@ def seteaza(argumente, C=None):
 			return {"result": False, "message": _t("Invalid choice for the regional NTP server.")}
 		extra["server_tara"] = server_tara == "1"
 	if fus_automat is not None:
-		# numai 1 sau 0; altceva ajunge ca text si e refuzat de HdsCeas.seteaza (fara nicio schimbare)
+		# only 1 or 0; anything else arrives as text and is refused by HdsCeas.seteaza (without any change)
 		extra["fus_automat"] = {"1": True, "0": False}.get(fus_automat, fus_automat)
 	reusit, mesaj = C.seteaza(mod=sursa, server=server, fus=fus, **extra)
 	rez = stare(C)
@@ -115,7 +115,7 @@ def sincronizeaza(C=None):
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token."""
+	"""Request arguments as text: {key: text}, without token."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -130,10 +130,10 @@ def argumente(request):
 
 
 def rute(baza, resource, C=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	class StareResource(baza):
-		"""GET /api/clock: numai citire."""
+		"""GET /api/clock: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -154,7 +154,7 @@ def rute(baza, resource, C=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class SeteazaResource(_Schimba):
 		def fa(self, a):
@@ -165,7 +165,7 @@ def rute(baza, resource, C=None):
 			return sincronizeaza(C)
 
 	class PaginaResource(resource.Resource):
-		"""GET /clock: pagina „Data și ora”."""
+		"""GET /clock: "Date and time" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -180,8 +180,8 @@ def rute(baza, resource, C=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /acceleration: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser neconectat
-	primeste pagina de asociere. Pagina schimba ceva pe receptor, deci cu cookie primeste tokenul CSRF."""
+	"""Same gate as /acceleration: local network, then ?token= or associated browser cookie; an unconnected browser receives the
+	association page. The page changes something on the receiver, so with a cookie, it receives the CSRF token."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -199,8 +199,8 @@ def pagina(request):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); modulul incarcat singur, fara pachet (probele de pe
-	PC), nu are meniul, deci ramane „Meniu”."""
+	"""Path from TV to screen (meniu_web.drumHtml); module loaded alone, without package (tests from PC),
+	has no menu, so it remains "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -362,11 +362,11 @@ setInterval(citeste, 5000);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -400,10 +400,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

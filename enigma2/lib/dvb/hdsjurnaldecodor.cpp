@@ -2,7 +2,7 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsjurnaldecodor.cpp: jurnalul decodoarelor (vezi hdsjurnaldecodor.h). Scris de la zero. Pe firul principal.
+ * hdsjurnaldecodor.cpp: decoder log (see hdsjurnaldecodor.h). Written from scratch. On the main thread.
  */
 
 #include <lib/dvb/hdsjurnaldecodor.h>
@@ -19,7 +19,7 @@ namespace hdsjdecodor
 static const char *const COMPONENTA = "decodor";
 enum { DISPOZITIVE = 4, FRANA_MS = 10000 };
 
-/* Jurnalizarea pastreaza eroarea driverului, inclusiv la iesirile fara scriere. */
+/* Logging keeps the driver error, including for outputs without writing. */
 struct PastrareErrno
 {
 	const int valoare;

@@ -1,7 +1,7 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
-# Argumentele OE-Alliance in plus (11.11.2026): OnlyMinute (numai minutele ramase), OnlyMinute2 (ora de acum si minutele
-# ramase), Percentage (cat s-a scurs, in procente) si VFD, VFDWithSeconds, VFDNoSeconds, VFDInSeconds, VFDPercentage (ca cele
-# fara VFD). Sursa poate da si trei numere (durata, scurs, ramas): se iau durata si ce a ramas. Cele de dinainte dau acelasi text.
+# Modified by moneasoftware.com and hdsatelit.com, 2026
+# Additional OE-Alliance arguments (11.11.2026): OnlyMinute (only remaining minutes), OnlyMinute2 (current time and remaining minutes),
+# Percentage (how much elapsed, in percent) and VFD, VFDWithSeconds, VFDNoSeconds, VFDInSeconds, VFDPercentage (like those without VFD). The
+# source can also provide three numbers (duration, elapsed, remaining): duration and remaining are taken. The previous ones provide the same text.
 from time import localtime, strftime
 from Components.Converter.Converter import Converter
 from Components.Element import cached

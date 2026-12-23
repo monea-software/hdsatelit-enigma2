@@ -22,6 +22,10 @@ hds_paza_marime_flash_mic:dm520() {
         octeti=$(unzip -l "$zip_imagine" "dm520/$fisier" | awk -v f="dm520/$fisier" '$4 == f { print $1 }')
         [ -n "$octeti" ] && [ "$octeti" -gt 0 ] && [ "$octeti" -le "$maxim" ] || \
             bbfatal "DM520: $fisier are $octeti octeti, limita $maxim"
+        if [ "$fisier" = rootfs.bin ]; then
+            python3 ${HDS_NAND_BUDGET} "$octeti" "${HDS_NAND_CAPACITY}" "${HDS_FLASH_MIC_MAXIM_MIB}" "${HDS_NAND_FORMA}" || bbfatal "NAND capacity exceeded"
+            if grep -q ^ATENTIE ${HDS_NAND_FORMA} 2>/dev/null; then bbwarn "NAND ${MACHINE}: $(tail -n 1 ${HDS_NAND_FORMA})"; fi
+        fi
         bbnote "DM520: $fisier $octeti octeti, limita $maxim"
     done
 }

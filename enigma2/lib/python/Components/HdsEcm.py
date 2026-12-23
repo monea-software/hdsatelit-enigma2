@@ -2,23 +2,23 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsEcm.py: ce spune camul care decripteaza acum, pentru a doua bara (pagina accesului) si caseta din bara de jos.
+# HdsEcm.py: what the CAM that is currently decrypting says, for the second bar (access page) and the box in the bottom bar.
 #
-# Camul care decripteaza scrie in FISIER ce a decriptat ultima oara. Fisierul se desface generic, rand cu rand
-# („cheie: valoare”, plus randul de titlu „===== <sistem> ECM on CaID 0x.., pid 0x.. =====”), fara numele vreunui cam
-# in cod: CAID-ul, PID-ul ECM, furnizorul, sistemul, timpul ECM, protocolul, pasii (hops) si daca raspunsul a venit
-# local sau prin retea. Starea generala exclude cititorul, adresele, porturile si cuvintele de control. Fisierul
-# se reciteste numai cand i s-au schimbat data sau marimea, cel mult o data pe secunda.
+# The CAM that decrypts writes to FILE what it last decrypted. The file is parsed generically, line by
+# line ("key: value", plus the title line "===== <system> ECM on CaID 0x.., pid 0x.. ====="), without any CAM
+# name in the code: CAID, ECM PID, provider, system, ECM time, protocol, hops, and whether the response came
+# locally or via network. The general status excludes the reader, addresses, ports, and control words. The
+# file is reread only when its date or size has changed, at most once per second.
 #
-# Numele camului, in ordine: din alegerea facuta in gestiunea modulelor (legatura /etc/init.d/<fel> spre scriptul
-# <fel>.<nume>; felurile se afla dupa forma, ca in Components/HdsInterfeteCam.py, fara nume scrise in cod), cu
-# descrierea scriptului cand o are (antetul LSB sau DESC=), altfel <nume>, ca Components/HdsModuleAcces.py; altfel
-# numele procesului care tine socketul camului (/tmp/camd.socket: inodul din /proc/net/unix, cautat printre legaturile
-# /proc/<pid>/fd, apoi /proc/<pid>/comm), cautat pe un fir separat si tinut TINUT_PROCES_S; altfel ce scrie camul
-# despre el in fisierul lui (o cheie "emu", "emulator" sau un cuvant terminat in "cam", TIPAR_CHEIE_NUME); altfel gol.
+# CAM name, in order: from the choice made in module management (link /etc/init.d/<type> to script <type>.<name>;
+# types are found by shape, as in Components/HdsInterfeteCam.py, without names written in code), with the script
+# description when available (LSB header or DESC=), otherwise <name>, as Components/HdsModuleAcces.py; otherwise the
+# name of the process holding the CAM socket (/tmp/camd.socket: inode from /proc/net/unix, searched among links /proc/<pid>/fd,
+# then /proc/<pid>/comm), searched on a separate thread and kept TINUT_PROCES_S; otherwise what the CAM writes
+# about itself in its file (a "emu", "emulator" key or a word ending in "cam", TIPAR_CHEIE_NUME); otherwise empty.
 #
-# Modulul e numai al imaginii: skinul (convertoarele din Components/Converter, care merg si pe alte imagini) il cere
-# prin HdsCommon.ecm_info / access_module_name si, fara el, nu arata nimic din cam. Nu importa nimic din enigma2.
+# The module is image-only: the skin (converters in Components/Converter, which also work on other images) requests it via
+# HdsCommon.ecm_info / access_module_name and, without it, shows nothing from the CAM. It imports nothing from enigma2.
 
 import os
 import re
@@ -30,12 +30,12 @@ FISIER = "/tmp/ecm.info"
 MAXIM = 4096
 DOSAR_SCRIPTURI = "/etc/init.d"
 SUFIX_GOL = "None"
-# felurile modulelor (aceeasi regula ca HdsInterfeteCam.feluri_din_nume, scrisa si aici ca modulul sa mearga singur):
-# un nume N cu locul gol N.None sau cu legatura N spre un script N.<x>; felul terminat in "cam" primul
+# Module types (same rule as HdsInterfeteCam.feluri_din_nume, written here too so the module runs alone): a name
+# N with empty location N.None or with link N to a script N.<x>; type ending in "cam" first.
 TIPAR_FEL_PRINCIPAL = re.compile(r"cam$", re.I)
 _NUME_FEL = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,31}$")
 NUME_MAXIM = 40
-# protocoale ale cititoarelor legate direct de receptor (raspuns local, nu prin retea)
+# Protocols of readers connected directly to the receiver (local response, not via network).
 PROTOCOALE_LOCALE = ("internal", "emu", "constcw", "mouse", "smargo", "smartreader", "sc8in1", "pcsc", "sci", "card",
 	"local", "cache")
 
@@ -44,8 +44,8 @@ NET_UNIX = "/proc/net/unix"
 PROC = "/proc"
 TINUT_PROCES_S = 60.0
 MAX_PROCESE = 400
-# cheile din fisierul camului care spun numele camului (primul cuvant): "emu", "emulator" sau un cuvant terminat in
-# "cam" (si "cam" insusi)
+# Keys in the CAM file that state the CAM name (first word): "emu", "emulator", or a word ending in "cam"
+# (and "cam" itself).
 TIPAR_CHEIE_NUME = re.compile(r"^(?:[a-z]*cam|emu|emulator)$")
 
 _TITLU = re.compile(r"^=+\s*(.*?)\s*ECM on CaID\s*0x([0-9A-Fa-f]+),\s*pid\s*0x([0-9A-Fa-f]+)", re.I)
@@ -67,7 +67,7 @@ def _hex(v):
 
 
 def _cuvant(v, n=20):
-	"""Primul cuvant, numai cu litere, cifre si . _ + - (fara adrese, fara porturi)."""
+	"""First word, only letters, numbers, and . _ + - (no addresses, no ports)."""
 	p = str(v).strip().split()
 	t = "".join(c for c in (p[0] if p else "") if c.isalnum() or c in "._+-")[:n]
 	return "" if (not t or t.replace(".", "").isdigit()) else t
@@ -79,8 +79,8 @@ def _local(v):
 
 
 def desface(text):
-	"""Randurile fisierului -> {caid, pid, prov, prov_name, system, ms, protocol, local, hops}; cheile lipsa nu se pun.
-	Randurile cu cititorul, adresa, portul sau cuvintele de control nu lasa nimic in rezultat."""
+	"""File lines -> {caid, pid, prov, prov_name, system, ms, protocol, local, hops}; missing keys are not included.
+	Lines with reader, address, port, or control words leave nothing in the result."""
 	d = {}
 	for rand in str(text or "").splitlines()[:48]:
 		rand = rand.strip()
@@ -160,7 +160,7 @@ def desface(text):
 
 
 def stare(cale=None, acum=None):
-	"""Fisierul desfacut, plus `mtime`; {} cand lipseste. Recitit numai la schimbare, cel mult o data pe secunda."""
+	"""Parsed file, plus `mtime`; {} when missing. Re-read only on change, at most once per second."""
 	cale = cale or FISIER
 	acum = time.time() if acum is None else acum
 	if 0.0 <= acum - _stare["t"] < 1.0 and _stare.get("cale") == cale:
@@ -192,7 +192,7 @@ _fundal = {"cale": None, "val": {}, "cand": -1000.0, "ocupat": False}
 
 
 def stareFundal(cale=None):
-	"""Ultima citire pentru indicatori; nici stat, nici open pe interfata."""
+	"""Last read for indicators; neither stat nor open on the interface."""
 	cale = cale or FISIER
 	acum = time.monotonic()
 	with _fundalLacat:
@@ -216,18 +216,18 @@ def stareFundal(cale=None):
 	return val
 
 
-# ---------------------------------------------------------------- textul brut, pentru convertoarele temelor straine
-# CAS2 (28.11.2026): convertoarele aduse pentru temele altor imagini (Converter/ExtremeInfo, Converter/VtiInfo) deschideau
-# fisierul la fiecare indicator si la fiecare bataie (ExtremeInfo la 500 ms, cate o deschidere pentru fiecare indicator de sistem,
-# intai /tmp/ecm<tuner>.info, care de obicei lipseste). text() le da acelasi text, dintr-o memorie comuna: un stat cel mult o data
-# la TINUT_TEXT_S pe fisier si o citire numai cand s-au schimbat data sau marimea. Ce arata tema ramane acelasi.
+# ---------------------------------------------------------------- raw text, for foreign theme converters CAS2
+# (28.11.2026): converters brought for other images' themes (Converter/ExtremeInfo, Converter/VtiInfo) opened the
+# file at every indicator and every beat (ExtremeInfo at 500 ms, one opening for each system indicator, first /tmp/ecm<tuner>.info,
+# which usually is missing). text() gives them the same text, from a common memory: a state at most once at TINUT_TEXT_S
+# per file and a read only when date or size changed. What the theme shows remains the same.
 TINUT_TEXT_S = 0.25
 TEXT_MAXIM = 65536
 _texte = {}
 
 
 def text(cale=None, acum=None):
-	"""Textul fisierului `cale` (implicit FISIER) sau None cand lipseste; din memorie cat nu s-a schimbat."""
+	"""Text of file `cale` (default FILE) or None when missing; from memory as long as it has not changed."""
 	cale = cale or FISIER
 	acum = time.time() if acum is None else acum
 	m = _texte.get(cale)
@@ -263,36 +263,36 @@ def instantaneu():
 		return {}
 
 
-# ---------------------------------------------------------------- hop-urile si eticheta cititorului (la cerere)
-# Alegerea „Arată hop-urile și cititorul” (config.usage.hds_ecm_hopuri_cititor, oprita din fabrica): numarul de hop-uri
-# si ETICHETA cititorului (numele dat de om in modul, randul "reader:"), numai pentru ecranul receptorului si pagina web
-# locala (HdsCommon.ecm_rows / ecm_line). Serverul are o optiune separata; portul nu se arata. stare() ramane
-# fara eticheta (o citesc si altii: afisajul din fata, pasii decriptarii, temele straine). Eticheta nu se da deloc cat
-# ce se vede pe ecran poate pleca de pe receptor: o sesiune de asistenta pornita (echipa citeste ecranul si face
-# capturi) sau un mesaj de beta tester cu captura care asteapta sau se face (Screens/HdsBetaTester._asteptare,
-# Components/HdsBetaTester._capturiInLucru; captura vine la 15 s, ecranele se redeseneaza la 2 s).
+# ---------------------------------------------------------------- hops and reader label (on request) "Show
+# hops and reader" choice (config.usage.hds_ecm_hopuri_cititor, off by default): number of hops and reader LABEL
+# (name given by user in module, "reader:" row), only for receiver screen and local web page (HdsCommon.ecm_rows
+# / ecm_line). Server has a separate option; port is not shown. status() remains without label (others
+# read it: front display, decryption steps, foreign themes). Label is not given at all while what is seen on
+# screen can leave the receiver: an assistance session started (team reads screen and takes captures)
+# or a beta tester message with capture waiting or being taken (Screens/HdsBetaTester._waiting,
+# Components/HdsBetaTester._capturesInProgress; capture comes at 15 s, screens redraw at 2 s).
 _RAND_CITITOR = re.compile(r"^\s*reader\s*:\s*(.+?)\s*$", re.I | re.M)
-# o eticheta cu forma de adresa (IP, gazda.cu.puncte:port, cale, URL) nu se arata
+# A label with address format (IP, host.with.dots:port, path, URL) is not shown.
 _FORMA_ADRESA = re.compile(r"(\d{1,3}\.){3}\d{1,3}|:\d|/|@|\w\.[A-Za-z]{2,}")
 _cititor = {"t": -1000.0, "sig": None, "val": ""}
 _server = {"sig": None, "val": ""}
-# inainte de o captura cu tasta (Components/HdsCapturi.captureaza): eticheta nu se da ASCUNS_CAPTURA_S, iar ecranele care
-# o arata se redeseneaza pe loc (functiile date de laAscundere, HdsCommon._ecm_redeseneaza), deci nu intra in poza
+# Before a capture with key (Components/HdsCapturi.capture): the label is not given ASCUNS_CAPTURA_S, and screens showing it
+# redraw on the spot (functions provided by laAscundere, HdsCommon._ecm_redraw), so it does not enter the picture.
 ASCUNS_CAPTURA_S = 10.0
 _ascuns = {"pana": 0.0}
 _laAscundere = []
 
 
 def laAscundere(functie):
-	"""functie() se cheama la ascundereCititorului (redesenarea ecranelor cu eticheta), pe firul enigma2."""
+	"""function() is called at ascundereCititorului (redrawing screens with label), on thread enigma2."""
 	if functie not in _laAscundere:
 		_laAscundere.append(functie)
 
 
 def ascundeCititorul(secunde=ASCUNS_CAPTURA_S):
-	"""Eticheta cititorului nu se mai da `secunde` (o captura urmeaza), ecranele se redeseneaza acum. -> True cand
-	eticheta putea fi pe ecran (alegerea pornita si o eticheta citita): captura asteapta atunci redesenarea. Cu 'Keep
-	reader and server visible during assistance' pe Da nu se ascunde nimic (False: captura nu asteapta)."""
+	"""Reader label is no longer given `secunde` (a capture follows), screens redraw now. -> True when label
+	could be on screen (selection on and a label read): capture then waits for redraw. With 'Keep reader and
+	server visible during assistance' on Yes, nothing is hidden (False: capture does not wait)."""
 	if _optiuneAsistenta():
 		return False
 	era =(bool(_cititor["val"]) and _optiuneSursa()) or (bool(_server["val"]) and _optiuneServer())
@@ -315,7 +315,7 @@ def _optiuneSursa():
 
 
 def _poatePleca():
-	"""Adevarat cat ce e pe ecran poate pleca de pe receptor (asistenta pornita, captura pentru un raport beta)."""
+	"""True as long as what is on screen might leave the receiver (assistance started, screenshot for a beta report)."""
 	import sys
 	if time.time() < _ascuns["pana"]:
 		return True
@@ -341,7 +341,7 @@ def _optiuneServer():
 
 
 def _optiuneAsistenta():
-	"""'Keep reader and server visible during assistance' (TDN0112S, Regula 0): cu Da, _poatePleca nu mai ascunde nimic"""
+	"""'Keep reader and server visible during assistance' (TDN0112S, Rule 0): with Yes, _mightLeave no longer hides anything."""
 	try:
 		from Components.config import config
 		el = getattr(config.usage, "hds_ecm_si_in_asistenta", None)
@@ -382,8 +382,8 @@ def nume_server(text):
 
 
 def eticheta_cititor(text):
-	"""Eticheta cititorului din textul fisierului camului (randul "reader:"), curatata, cel mult 30 de litere; "" cand
-	lipseste sau are forma unei adrese."""
+	"""Reader label from CAM file text ("reader:" line), cleaned, max 30 letters; "" when
+	missing or has address format."""
 	m = _RAND_CITITOR.search(str(text or ""))
 	if not m:
 		return ""
@@ -394,8 +394,8 @@ def eticheta_cititor(text):
 
 
 def sursa(cale=None, acum=None):
-	"""Hop-uri, cititor si gazda pentru ecran/web, fiecare dupa optiunea lui si numai cat nimic nu pleaca
-	de pe receptor (_poatePleca); altfel {}. Etichetele se recitesc numai la schimbarea fisierului."""
+	"""Hops, reader, and host for screen/web, each according to its option and only while nothing
+	leaves the receiver (_mightLeave); otherwise {}. Labels are re-read only on file change."""
 	reader, server = _optiuneSursa(), _optiuneServer()
 	if not (reader or server) or (_poatePleca() and not _optiuneAsistenta()):
 		return {}
@@ -439,12 +439,12 @@ def _descriere(cale):
 
 
 def feluri(nume, legatura):
-	"""Felurile modulelor din numele aflate in dosarul scripturilor, in ordinea de cautare (regula din
-	HdsInterfeteCam.feluri_din_nume). `legatura(n)`: tinta legaturii n sau None."""
+	"""Module types from names found in the scripts folder, in search order (rule from
+	HdsInterfeteCam.feluri_din_nume). `legatura(n)`: link target n or None."""
 	toate = set(nume)
 	candidati = set()
 	for n in toate:
-		c = n.split(".", 1)[0]       # prefixul unui script N.<x> sau legatura N insasi
+		c = n.split(".", 1)[0]       # prefix of a script N.<x> or the link N itself
 		if _NUME_FEL.match(c):
 			candidati.add(c)
 	rez = []
@@ -491,8 +491,8 @@ def _din_alegere(dosar, legatura, listeaza=os.listdir):
 
 
 def nume_cam(dosar=None, legatura=None, acum=None, proces=None, fisier=None, listeaza=None):
-	"""Numele camului: alegerea din gestiunea modulelor, altfel procesul socketului camului, altfel ce scrie camul in
-	fisierul lui; gol cand nu se afla nimic. Tinut 10 s. `proces`, `fisier` si `listeaza` (functii) se dau in probe."""
+	"""Cam name: selection from module management, otherwise cam socket process, otherwise what the cam writes in its
+	file; empty when nothing is found. Kept 10 s. `proces`, `fisier` and `listeaza` (functions) are provided in tests."""
 	acum = time.time() if acum is None else acum
 	proba = dosar is not None or legatura is not None
 	if not proba and 0.0 <= acum - _nume["t"] < 10.0:
@@ -512,17 +512,17 @@ def nume_cam(dosar=None, legatura=None, acum=None, proces=None, fisier=None, lis
 		except Exception:
 			val = ""
 	if not proba and not asteapta:
-		# cat cauta firul, raspunsul gol nu se tine minte: urmatoarea chemare ia numele gasit
+		# While the thread searches, empty response is not remembered: next call takes the found name.
 		_nume["t"] = acum
 		_nume["val"] = val
 	return val
 
 
-# ---------------------------------------------------------------- procesul care tine socketul camului
+# ---------------------------------------------------------------- process holding the cam socket
 
 
 def inoduri_socket(text, cale=SOCKET):
-	"""Inodurile socketurilor unix legate de `cale`, din textul /proc/net/unix (coloana 7 = inodul, 8 = calea)."""
+	"""Unix socket inodes linked to `cale`, from text /proc/net/unix (column 7 = inode, 8 = path)."""
 	rez = set()
 	for rand in str(text or "").splitlines()[1:]:
 		p = rand.split()
@@ -535,8 +535,8 @@ def inoduri_socket(text, cale=SOCKET):
 
 
 def proces_socket(cale=SOCKET, proc=PROC, citeste=None, listeaza=None, legatura=None):
-	"""Numele (comm) procesului care tine deschis socketul unix `cale`, sau "". Numai citiri din /proc; o cautare
-	trece prin legaturile fd ale fiecarui proces, deci se face pe un fir, nu pe firul enigma2."""
+	"""Name (comm) of the process keeping unix socket `cale` open, or "". Only reads from /proc; a search goes
+	through the fd links of each process, so it is done on a thread, not on thread enigma2."""
 	citeste = citeste or _citeste_mic
 	listeaza = listeaza or os.listdir
 	legatura = legatura or os.readlink
@@ -572,8 +572,8 @@ def _citeste_mic(cale):
 
 
 def _nume_din_proces(acum):
-	"""Numele procesului socketului camului, din memoria de TINUT_PROCES_S; cand memoria e veche, cautarea porneste pe
-	un fir si numele vine la o chemare urmatoare. Fara socket: gol, fara cautare."""
+	"""Cam socket process name, from TINUT_PROCES_S memory; when memory is old, search starts on a thread and
+	the name comes at a subsequent call. Without socket: empty, no search."""
 	if _proces["merge"] or 0.0 <= acum - _proces["t"] < TINUT_PROCES_S:
 		return _proces["val"]
 	if not os.path.exists(SOCKET):

@@ -1,17 +1,17 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Traducerile codului DAB+ si DVB-T2 din satelit. Facut de hdsatelit.com.
+"""DAB+ and DVB-T2 code translations from satellite. Made by hdsatelit.com.
 
-Textele din cod sunt in romana fara diacritice (msgid); romana cu diacritice vine tot din catalog (ro).
-Doua feluri de lucru, dupa numele pachetului:
-  - in imaginea HDSatelit (pachetul Hds.DabT2): textele stau in catalogul imaginii (domeniul enigma2, po/<limba>.po)
-    si le traduce functia _ pusa de enigma2 in builtins; Components.Language o pune din nou la schimbarea limbii,
-    deci se cauta la fiecare apel, nu o data la import;
-  - ca plugin pe alte imagini (Plugins/SystemPlugins/HdsComun): catalogul propriu, domeniul HdsComun,
-    locale/<limba>/LC_MESSAGES/HdsComun.mo langa modul (facut din .po cu unelte/po_in_mo.py); limba vine din
-    Components.Language, iar in afara celor 13 limbi se foloseste engleza.
-`seteaza()` ramane pentru pluginuri: leaga schimbarea limbii o singura data si nu schimba domeniul.
+Texts in the code are in Romanian without diacritics (msgid); Romanian with diacritics comes from the catalog (ro).
+Two ways of working, depending on the package name:
+  - In the HDSatelit image (Hds.DabT2 package): texts stay in the image catalog (enigma2 domain, po/<lang>.po) and are
+    translated by the _ function placed by Enigma2 in builtins; Components.Language puts it back on language change,
+    so it is searched at every call, not once at import;
+  - as a plugin on other images (Plugins/SystemPlugins/HdsComun): own catalog, HdsComun domain,
+    locale/<language>/LC_MESSAGES/HdsComun.mo next to the module (made from .po with tools/po_in_mo.py); language
+    comes from Components.Language, and outside the 13 languages, English is
+used. `seteaza()` remains for plugins: binds the language change only once and does not change the domain.
 """
 import gettext
 import os
@@ -19,7 +19,7 @@ import os
 LIMBI = ('ro', 'en', 'de', 'fr', 'es', 'it', 'pt', 'pl', 'nl', 'tr', 'cs', 'hu', 'ru')
 IMPLICIT = 'en'
 DOMENIU = 'HdsComun'
-# In imagine pachetul e Hds.DabT2; ca plugin, Plugins.SystemPlugins.HdsComun (sau HdsComun in probe).
+# In the image the package is Hds.DabT2; as a plugin, Plugins.SystemPlugins.HdsComun (or HdsComun in probes).
 IN_IMAGINE = __name__.startswith('Hds.')
 
 _stare = {'domeniu': DOMENIU, 'cale': os.path.join(os.path.dirname(os.path.abspath(__file__)), 'locale'),
@@ -27,7 +27,7 @@ _stare = {'domeniu': DOMENIU, 'cale': os.path.join(os.path.dirname(os.path.abspa
 
 
 def seteaza(domeniu=None, cale_plugin=None):
-    """Chemat din plugin.py. Argumentele sunt pastrate pentru pluginurile vechi; catalogul e al comunului."""
+    """Called from plugin.py. Arguments are kept for old plugins; the catalog is the common one."""
     _stare['limba'] = None
     if _stare['legat']:
         return
@@ -40,7 +40,7 @@ def seteaza(domeniu=None, cale_plugin=None):
 
 
 def forteaza_limba(cod):
-    """Pentru probe: limba data, fara Components.Language."""
+    """For probes: given language, without Components.Language."""
     _stare['fortat'] = cod
     _stare['limba'] = None
 
@@ -66,7 +66,7 @@ def cod_limba(text):
 
 def _traducere():
     text_limba = limba_enigma2()
-    # fara limba de la enigma2 (unelte, paznicul in afara interfetei): textul din cod, ca in 0.1.4
+    # without language from enigma2 (tools, watchdog outside the interface): text from code, as in 0.1.4
     cod = cod_limba(text_limba) if text_limba else ''
     if _stare['limba'] != cod:
         t = None
@@ -81,12 +81,12 @@ def _traducere():
 
 
 def N_(text):
-    """Marcaj pentru xgettext (--keyword=N_): textul se traduce abia la afisare, cu _()."""
+    """Marker for xgettext (--keyword=N_): text is translated only at display, with _()."""
     return text
 
 
 def _din_imagine(text):
-    """Traducerea din catalogul imaginii (functia _ din builtins, pusa de Components.Language)."""
+    """Translation from the image catalog (_ function from builtins, placed by Components.Language)."""
     try:
         import builtins
     except ImportError:               # Python 2.7
@@ -101,12 +101,12 @@ def _din_imagine(text):
 
 
 def _plural_ro(unu, multe, n):
-    """Regula romaneasca (msgid-urile sunt in romana), fara "de": 2 posturi, 20 posturi."""
+    """Romanian rule (msgids are in Romanian), without "de": 2 posturi, 20 posturi."""
     return unu if n == 1 else multe
 
 
 def _forma(text, multe):
-    """Forma aleasa, cu % care merge si cand forma pentru 1 n-are numarul (Components/HdsPlural.Forma, in imagine)."""
+    """Chosen form, with % that works even when the form for 1 doesn't have the number (Components/HdsPlural.Forma, in image)."""
     try:
         from Components.HdsPlural import Forma
     except ImportError:
@@ -115,8 +115,8 @@ def _forma(text, multe):
 
 
 def ngettext(unu, multe, n):
-    """Pluralul tradus. In imagine: catalogul imaginii, cu formele limbii alese (Components.HdsListeCabluTerestru);
-    ca plugin: catalogul comun. Fara catalog, regula romaneasca."""
+    """Translated plural. In image: image catalog, with chosen language forms (Components.HdsListeCabluTerestru);
+    as plugin: common catalog. Without catalog, Romanian rule."""
     if IN_IMAGINE and not _stare['fortat']:
         try:
             from Components.HdsListeCabluTerestru import ngettext as plural
@@ -136,7 +136,7 @@ def ngettext(unu, multe, n):
 
 def _(text):
     if not text:
-        return text   # gettext('') ar intoarce antetul catalogului
+        return text   # gettext('') would return the catalog header.
     if IN_IMAGINE and not _stare['fortat']:
         return _din_imagine(text)
     try:
@@ -144,3 +144,17 @@ def _(text):
         return t.gettext(text) if t is not None else text
     except Exception:
         return text
+
+
+def text_lamedb(rez, normal=''):
+    """Translate the disk result on the UI thread, for both TV and web."""
+    if not rez:
+        return normal
+    if rez.get('stricat'):
+        return _('Lista de canale este deteriorată. Nu am putut să o repar automat.')
+    if rez.get('eroare'):
+        return _('Nu am putut salva lista de canale.')
+    if rez.get('reparat'):
+        mesaj = _('Am reparat automat lista de canale. Am păstrat o copie.')
+        return (normal + ' ' + mesaj) if normal else mesaj
+    return normal

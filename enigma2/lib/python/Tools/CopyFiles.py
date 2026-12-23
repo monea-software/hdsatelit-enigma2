@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# Pluginurile trimit perechi sursa-destinatie; lucrarile ruleaza prin Task, fara copiere pe firul interfetei.
+# Plugins send source-destination pairs; jobs run via Task, without copying on the interface thread.
 
 __all__ = ("copyFiles", "moveFiles")
 
@@ -10,7 +10,7 @@ def _transfer(files, name, move):
 	from os import fspath
 	from Components.Task import Job, Task, ReturncodePostcondition, job_manager
 
-	# Pastram perechile chiar daca apelantul isi schimba lista dupa intoarcere.
+	# We keep the pairs even if the caller changes their list after return.
 	pairs = tuple((fspath(source), fspath(destination)) for source, destination in files)
 	job = Job(name)
 	command = "/bin/mv" if move else "/bin/cp"
@@ -27,10 +27,10 @@ def _transfer(files, name, move):
 
 
 def copyFiles(files, name):
-	"""Programeaza copierea perechilor (sursa, destinatie); intoarce lucrarea Task."""
+	"""Schedules copying of pairs (source, destination); returns the Task job."""
 	return _transfer(files, name, False)
 
 
 def moveFiles(files, name):
-	"""Programeaza mutarea perechilor (sursa, destinatie); intoarce lucrarea Task."""
+	"""Schedules moving of pairs (source, destination); returns the Task job."""
 	return _transfer(files, name, True)

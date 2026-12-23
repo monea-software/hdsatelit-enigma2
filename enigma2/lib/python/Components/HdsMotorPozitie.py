@@ -2,164 +2,146 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsMotorPozitie.py - pozitia antenei cu motor, tinuta minte intre porniri.
+# HdsMotorPozitie.py - antenna position with motor, remembered between startups.
 #
-# De ce: la pornire receptorul trimitea de fiecare data comanda de motor, cu "pozitie
-# necunoscuta", chiar daca antena era deja pe satelitul ultimului program. Cauza: dupa pornire nucleul nu stie unde e
-# antena (frontend.cpp:477-478, sec.cpp:1020-1021), deci primul acord trece de poarta din sec.cpp:735 si trimite 6E.
+# Why: at startup the receiver sent the motor command every time, with "unknown position",
+# even if the antenna was already on the last program's satellite. Cause: after startup the kernel doesn't know where the
+# antenna is (frontend.cpp:477-478, sec.cpp:1020-1021), so the first tune passes the gate from sec.cpp:735 and sends 6E.
 #
 # Ce face:
-#   - tine minte, in /etc/enigma2/hds-motor-pozitie.json, perechea (pozitie, comanda) a nucleului pentru fiecare tuner
-#     cu motor, numai cand programul de pe acel tuner are semnal (revizia M5: nucleul trece tinta drept stiuta si fara
-#     semnal, la expirarea timpului); o pereche noua vazuta fara semnal, o miscare in curs sau o pozitie uitata scriu
-#     "necunoscut". Se scrie numai la schimbare (rar), in .nou si apoi os.replace;
-#   - la fiecare scriere pune un semn nou (16 cifre hexazecimale la intamplare) in fisier si acelasi semn in FISIER_SEMN
-#     (/home/root/hds-motor-pozitie.semn): in afara /etc/enigma2, deci nu intra in copia setarilor (care ia tot
-#     dosarul), si pe partitia imaginii, deci un flash il sterge. Intai fisierul, apoi semnul;
-#   - la pornire, o singura data, da perechea inapoi nucleului (hdsRestoreRotorPosition) numai daca cele doua semne sunt
-#     egale (fisierul l-a scris chiar pornirea dinainte), daca setarile tunerului au aceeasi amprenta si daca nucleul nu
-#     stie deja pozitia. Primul acord pe acelasi satelit calculeaza aceeasi comanda, deci nu mai pleaca nimic spre motor;
-#     pe alt satelit comanda pleaca, dar cu plecarea stiuta;
-#   - copia setarilor de la 04:33 avea 13,0E, antena a fost mutata pe 19,2E
-#     inainte de flash, iar dupa flash copia pusa la loc a dat nucleului 13,0E: Magic TV a pornit fara comanda, deci
-#     fara semnal. O copie e veche prin natura ei, iar antena se poate misca intre copie si punerea ei la loc. Acum un
-#     fisier venit dintr-o copie (dupa flash, din meniu, cu trusa de pe PC) are semnul de la ora copiei, iar dupa flash
-#     semnul din /home/root lipseste: pozitia nu se reda si primul acord trimite comanda. Orice cadere intre cele doua
-#     scrieri lasa semne diferite: tot "nu se reda", partea sigura. Perechile unui fisier strain nu se cred nici dupa
-#     prima scriere (se scriu "necunoscut"); intrarile tunerelor raman (Components/HdsLocul.py, pozitiiExista);
-#   - plasa: daca antena a fost miscata cat receptorul era oprit (de mana, cu alt receptor), pozitia redata ar lasa-o
-#     fara comanda. Programul de pe tunerul cu motor care sta fara semnal PLASA_S secunde la rand (acelasi satelit;
-#     numaratoarea incepe din nou la un program de pe alt satelit si cand tunerul nu mai e al programului), cat nucleul
-#     nu a miscat antena, face ca pozitia redata sa se uite si programul sa porneasca din nou o data: oprit,
-#     ELIBERARE_CANAL_MS pauza pe eTimer, pornit. O pornire imediata a aceluiasi program ar lua canalul pastrat de
-#     nucleu inca 3 s (lib/dvb/dvb.cpp:697-711, ReleaseUse/AddUse 1660-1680), fara acord nou, deci fara comanda de
-#     motor: asa a ramas fara semnal (aceeasi capcana, rezolvata la fel, in Components/HdsLnbAplicare.py:32-35 si 55).
-#     Orice miscare a nucleului dezarmeaza plasa (atunci comanda a plecat oricum); semnalul o confirma; dupa o folosire
-#     nu se mai armeaza pana la urmatoarea pornire (fara bucle). Sub o inregistrare pe antena programul nu se opreste
-#     (canalul ei ramane acelasi): pozitia se uita, comanda pleaca la urmatorul acord. Un zap al omului in pauza are
-#     intaietate (programul plasei nu mai porneste); standby-ul in pauza primeste programul, ca sa-l porneasca la trezire.
-#   - dupa flash primul acord a trimis comanda, iar antena nu a ajuns pe 19,2E;
-#     ecranul a stat ~6 minute pe rotire (timpul maxim al nucleului pentru plecarea nestiuta, 360 s), apoi a ramas fara
-#     semnal. Doua lucruri noi, in aceeasi bataie:
-#       * plafonul: timpul maxim cand plecarea nu se stie se calculeaza din viteza invatata si din arcul vizibil
-#         (Components/HdsMotorPlafon.py); se pune la redare, inaintea primului zap, si din bataie cand se schimba
-#         ceva (o mutare invatata, locul);
-#       * plasa de sosire: o mutare a nucleului terminata fara semnal (hdsRotorArrived = 1: timpul maxim trecut, sau
-#         motorul oprit dupa curent), dupa care programul de pe acelasi tuner si de pe acelasi satelit tot nu are semnal
-#         la SOSIRE_ASTEPTARE_MS de la oprire: pozitia se uita, iar programul se opreste si porneste din nou dupa
-#         ELIBERARE_CANAL_MS (acelasi drum ca plasa de mai sus), deci comanda pleaca inca o data. Cel mult o data pe
-#         mutare: mutarea pornita de aceasta reluare nu mai are reluare. Un zap al omului are intaietate (alt satelit,
-#         alt program in pauza); sub o inregistrare pe antena, cu tunerul luat de alt ecran sau de comenzile motorului
-#         nu se face nimic. Se aplica si primei mutari de dupa pornire sau dupa flash. O blocare confirmata vazuta
-#         dupa oprire (cel putin SOSIRE_SEMNAL_MARJA_S), chiar pierduta pana la judecata (transponder slab), spune ca
-#         antena a ajuns: comanda nu se mai trimite. Cand antena era pe satelitul plecarii la pornirea mutarii
-#         (blocare confirmata acolo cu cel mult PLECARE_DOVEDITA_S inainte; comanda neurmata de motor sau motorul ramas
-#         pe drum), pozitia nu se uita, ci se pune pe plecare cu comanda -1: nucleul trimite opririle si comanda cu
-#         drumul stiut (de pilda 8,4 grade si ~6 s pe 18 V), nu cu drumul cel mai lung (84 de grade, 43 s pe 18 V
-#         spre un transponder vertical, care nu se poate prinde pe 18 V); mutarea aceasta nu intra in invatarea
-#         vitezei (HdsMotorViteza.faraInvatare: antena putea fi deja pe drum). Fara aceasta dovada (pozitie redata la
-#         pornire, tunerul liber de mult) pozitia se uita, ca inainte; daca nici asa nu vine semnalul, readucerea de
-#         mai jos trimite comanda cu drumul cel mai lung.
-#   - antena cu motor a fost dusa departe de satelitul canalului de altceva decat
-#     receptor (de trei ori intr-o seara; in urma motorului nicio comanda), iar nucleul, care o credea tot acolo, la
-#     pierderea semnalului a reacordat fara comanda de motor (goto_omis, sec.cpp). Readucerea: tunerul cu motor fara
-#     semnal READUCERE_S secunde la rand, cu motorul oprit si cu pozitia crezuta egala cu satelitul canalului (al
-#     programului de pe televizor sau al unei inregistrari de pe acel tuner, si in standby): pozitia se uita si tunerul
-#     se acordeaza din nou pe acelasi canal (eDVBSatelliteEquipmentControl.hdsReaduceAntena, ca reacordarea nucleului
-#     dupa pierdere), deci pleaca aceeasi secventa ca la un zap (doua opriri, apoi comanda spre acelasi satelit), fara
-#     oprirea programului sau a inregistrarii. O comanda spre pozitia pe care motorul o are deja nu il misca. Fara
-#     semnal dupa incercare: urmatoarea peste READUCERE_PASI_S, dupa cate incercari la rand nu au adus semnalul (2 min,
-#     2 min, 10 min, apoi la 30 min), niciodata in bucla stransa; semnalul tinut READUCERE_STABIL_S dupa o readucere
-#     face ca pierderea urmatoare sa inceapa iar de la
-#     READUCERE_S (antena a plecat din nou la cateva minute dupa o readucere reusita). Nu se face: pe tunerele fara
-#     motor, cat motorul se misca, cu ecranele sau pagina motorului, Gasire semnal, scanarea, proba LNB-ului, lacatul
-#     probei, in standby fara nimic pornit, cat lucreaza una dintre plasele de mai sus. Pe televizor nu se spune nimic
-#     (panoul automat sta ascuns cat merge mutarea readucerii, ecranul negru ramane la Fara semnal); starea se vede
-#     numai in pagina web a antenei si in /api/motor (stareReaducere), iar fiecare pas intra in urma motorului (randul
-#     "readucere": pornita, semnal_revenit cu timpul pana la semnal si cat a mers motorul, fara_semnal cu urmatoarea
-#     incercare, incheiata, refuzata). Mutarea readucerii nu are reluarea plasei de sosire (are pasii ei).
-#   - in urma motorului: incercarea 2 a trimis o singura comanda spre 19,2E (doua opriri si 6E), pe
-#     18 V, cu drumul cel mai lung (88,7 grade) si 107 s de asteptare a nucleului, iar antena nu a venit; urmatoarea
-#     incercare ar fi venit abia peste 10 min (pasul al doilea, pentru ca semnalul adus de incercarea 1 tinuse numai
-#     ~55 s). Aceeasi comanda trimisa din nou a adus semnalul de doua ori (09:45, 20:19), iar readucerea
-#     de mana prin 13,0E a mers. Fara masurarea curentului (powerMeasurement) DiSEqC nu are raspuns: nu se vede daca
-#     motorul a primit comanda sau daca se misca, singurul semn e semnalul care nu vine nici dupa drumul cel mai lung.
-#     De aceea, dupa o incercare fara semnal, urmatoarea vine peste 2 min (nu 10) si, cand se poate, merge prin alta
-#     pozitie (ocolirea): programul de pe televizor se opreste (ecranul e oricum negru), tunerul se ia ca la Gasire
-#     semnal (HdsGasireSemnal.LuareTuner, cu coordonatorul extensiilor) si se acordeaza pe un transponder al
-#     satelitului tunerului cel mai apropiat de al canalului, la cel putin OCOLIRE_MIN_GRADE grade de motor si deasupra
-#     orizontului (pe receptorul de proba 13,0E), intai unul orizontal (18 V tot drumul), cu pozitia uitata: doua opriri,
-#     comanda si 18 V cat drumul cel mai lung (lib/dvb/hdsrotire.h). La semnalul de acolo, la oprirea mutarii in nucleu
-#     sau dupa drumul cel mai lung pana la el (_drumMaximS, aceeasi socoteala ca HdsMotorPlafon) plus
-#     OCOLIRE_PRINDERE_S, pozitia se uita din nou si programul porneste iar (fara
-#     intrebarea controlului parental, a trecut deja de ea), deci comanda spre satelitul canalului pleaca si ea cu
-#     plecarea necunoscuta, 18 V cat drumul cel mai lung; de aici incercarea se judeca la fel ca una directa. Ocolirea
-#     se face numai pentru programul de pe televizor, cu nimic altceva pe tuner: nu sub o inregistrare (ar opri-o), nu
-#     cu o transmisie in retea sau un client al serverului de fluxuri, nu in standby, nu cu o inregistrare care porneste
-#     in OCOLIRE_INREGISTRARE_S; atunci incercarea e directa, ca pana acum. Incercarea 1 e mereu directa, iar pana la
-#     semnal se fac cel mult OCOLIRE_MAX ocoliri (un transponder oprit, cu antena la locul ei, arata la fel ca antena
-#     plecata; dupa ele raman incercarile directe, la 10 si 30 min, care nu misca motorul daca e deja acolo). Ocolirea se
-#     opreste la zap-ul omului (programul lui porneste), la standby (programul il primeste ecranul Standby), la o
-#     inregistrare, la un ecran al antenei sau al comenzilor motorului (programul porneste iar, cu pozitia uitata), la
-#     cererea tunerului de catre o extensie (programul porneste cand tunerul se elibereaza). In urma motorului: randurile
-#     "ocolire", "ocolire_semnal" / "ocolire_fara_semnal" (capatul drumului ocolirii, apoi inapoi), "ocolire_refuzata"
-#     (cu cod; incercarea merge direct), "ocolire_oprita"; cererea anuntata nucleului numeste pozitia ("ocolire prin
-#     13,0E", "inapoi pe 19,2E"), deci o arata si comenzile de motor din urma. In /api/motor: "ocolire" si "esecuri".
-#   - antena se roteste cat mai rar (motorul poate avea apa in el), iar un transponder oprit, cu antena la locul ei,
-#     arata la fel ca antena plecata. De aceea, inaintea oricarei mutari a readucerii (directa sau ocolire), tunerul
-#     incearca cel mult REFERINTE_MAX transpondere de referinta ale ACELUIASI satelit: intai ale canalelor prinse cel mai
-#     recent pe el (notate la blocarea confirmata, o data pe program; fara transponderul canalului de acum), apoi din
-#     lista satelitului, in ordinea ocolirii; niciodata unul care are un geaman pe alt satelit al motorului (aceeasi
-#     polarizare, frecventa si rata: s-ar prinde si cu antena acolo, _areGeaman). Programul se opreste (ecranul e
-#     oricum negru), tunerul se ia ca la
-#     ocolire si se acordeaza FARA comanda de motor (HdsMotorTuner.acordFaraMotor; pozitia ramane stiuta), cel mult cat
-#     timpul de prindere al nucleului plus marja, pe fiecare referinta. Prinsa una (VERIFICARE_PRINDERI citiri la
-#     rand): antena e la locul ei, nicio comanda; programul porneste iar (pozitia stiuta, deci tot fara comanda), pe
-#     televizor mesajul spune ca transponderul canalului nu emite acum (transponderNuEmite, Components/HdsEcranNegru.py),
-#     iar verificarea se repeta rar (VERIFICARE_PASI_S), tot fara rotire. Niciuna prinsa: incercarea pleaca de aici, cu
-#     tunerul in mana (ocolirea direct, altfel pozitia uitata si programul pornit iar, deci comanda spre satelit la
-#     acordul lui). Tot asa inaintea comenzii trimise din nou de plasa de sosire (_verificaInainteDeReluare): referintele
-#     satelitului tinta; prinsa una, antena a ajuns si nu mai pleaca nicio comanda. Si inaintea plasei pozitiei redate
-#     la pornire (_plasaLaVerificare): prinsa una, pozitia redata e buna. Verificarea nu se face (readucerea
-#     ramane ca inainte: incercari directe, care nu misca un motor aflat
-#     deja acolo, fara ocolire) sub o inregistrare pe antena (o inregistrare nu se opreste niciodata pentru verificare),
-#     cu o transmisie in retea, in standby, cu o inregistrare care porneste in OCOLIRE_INREGISTRARE_S, fara nicio
-#     referinta. Ocolirea se face cel mult OCOLIRE_MAX ori pe o plecare a antenei: alta numai dupa ce o verificare a
-#     aratat antena la locul ei si o verificare de dupa arata ca a plecat iar, sau la alt program (un zap incepe un sir
-#     nou). Pierderea inceputa la un zap fara mutarea antenei, de pe un canal blocat pe acelasi satelit (blocare
-#     confirmata cu cel mult DUPA_ZAP_S inainte), nu are deloc ocolire (_dupaZap). In urma motorului, randurile
-#     "readucere" cu fazele "verificare" (fiecare referinta acordata, numita in cerere), "verificare_prins",
-#     "verificare_fara_semnal", "verificare_refuzata", "verificare_oprita", "verificare_zap"; in /api/motor:
-#     "verificare", "la_loc", "verificari".
-#   - zap-urile pe ACELASI satelit cat lipseste semnalul nu mai amana readucerea: zap-uri la 8 s, toate pe satelitul
-#     canalului si toate fara semnal, faceau sir nou la fiecare zap (READUCERE_S numarate iar de la zap) si opreau
-#     verificarea, deci comanda spre motor a venit abia dupa ce zap-urile s-au oprit. Acum un zap pe acelasi satelit
-#     (aceeasi pozitie orbitala, programul pe acelasi tuner) pastreaza sirul: pierderea se numara de la inceputul ei,
-#     verificarile, incercarile, pasii si ocolirile raman, se schimba numai programul sirului (_zapAcelasiSatelit).
-#     Programul nou are ZAP_PRINDERE_S sa prinda singur inainte ca o verificare sau o incercare sa-i ia tunerul (zap-uri
-#     mai dese de atat amana inca, dar numai cat tin). Dupa ce verificarea a aratat antena la locul ei sau dupa ce
-#     semnalul a revenit nu e nicio readucere de amanat: primul zap face sir nou, ca inainte, iar urmatoarele il
-#     pastreaza (verificarea programului nou vine la READUCERE_S de la primul zap, nu de la ultimul). Zap-ul pe
-#     acelasi satelit in timpul verificarii nu o mai opreste: programul cerut nu poate acorda cat tunerul e al
-#     verificarii, deci se opreste si porneste el la capatul ei, in locul celui oprit (cu pozitia stiuta cand antena e
-#     la locul ei, cu pozitia uitata, deci cu comanda spre acelasi satelit, cand nu e); randul "verificare_zap" in urma
-#     (_zapInVerificare). La fel plasa pozitiei redate la pornire: un zap pe acelasi satelit nu o mai ia de la capat.
-#     Zap-ul pe alt satelit sau pe alt tuner, standby-ul, comenzile motorului (ecran, web, meniu), ecranele antenei,
-#     o inregistrare opresc in continuare verificarea si readucerea, ca pana acum. Cat merge mutarea unei incercari, un
-#     zap pe acelasi satelit (pozitia e uitata) face nucleul sa trimita inca o data comanda spre aceeasi tinta: mutarea
-#     lui e tot a readucerii (o judeca ea, nu plasa de sosire). Ocolirea se opreste si ea la un zap, ca pana acum; pe
-#     satelitul canalului acordul zap-ului (pozitia e uitata de ocolire) aduce antena inapoi si e judecat ca
-#     intoarcerea ocolirii, deci pasii si limitele raman, iar plasa de sosire nu mai trimite comanda din nou.
-#   - readucerea avea pasi fara capat (la 30 min toata noaptea, fiecare cu verificarea si cu motorul pe 18 V cate
-#     68-98 s), chiar cand antena nu mai prindea nimic nicaieri (asistenta 737979, Octagon SF8008, motor DiSEqC 1.2).
-#     OE-Alliance nu mai misca singur antena dupa o mutare fara semnal (pozitia tintei ramane stiuta, deci reacordarea
-#     de la pierdere nu trimite comanda). Acum readucerea face cel mult READUCERE_INCERCARI_MAX incercari pe o pierdere
-#     (la 15 s, apoi dupa READUCERE_PASI_S), apoi se opreste: randul "oprita" in urma motorului, "oprita" in
-#     /api/motor si pe televizor un singur mesaj (Tools.Notifications, cu ID, se inchide singur) ca antena nu prinde
-#     semnal pe acel satelit, cu ce poate verifica omul. Nu e o limita de siguranta, e capatul unei bucle. Readucerea
-#     porneste din nou, de la zero, la alt satelit, cand semnalul revine si cand omul deschide un ecran al
-#     antenei sau al comenzilor motorului (Rotirea antenei, Gasire semnal, configurarea tunerului); o verificare care
-#     arata antena la locul ei numara si ea incercarile iar de la zero, ca pana acum.
+#   - remembers, in /etc/enigma2/hds-motor-pozitie.json, the (position, command) pair of the core for each motor tuner,
+#     only when the program on that tuner has a signal (M5 revision: the core treats the target as known even without
+#     signal, upon timeout); a new pair seen without signal, a move in progress, or a forgotten position writes
+#     "unknown". Written only upon change (rarely), to .new and then os.replace;
+#   - at each write it puts a new mark (16 random hexadecimal digits) in the file and the same mark in FISIER_SEMN
+#     (/home/root/hds-motor-pozitie.semn): outside /etc/enigma2, so it does not enter the settings copy (which takes the
+#     whole folder), and on the image partition, so a flash deletes it. First the file, then the mark;
+#   - at startup, once, it gives the pair back to the core (hdsRestoreRotorPosition) only if the two marks are equal (the file was
+#     written by the previous startup itself), if the tuner settings have the same footprint, and if the core does not already know
+#     the position. The first tune on the same satellite calculates the same command, so nothing leaves for the motor; on another
+#     satellite the command leaves, but with a known departure;
+#   - settings copy from 04:33 had 13,0E, antenna was moved to 19,2E before
+#     flash, and after flash the copy put back gave the kernel 13,0E: Magic TV started without command, so without signal.
+#     A copy is old by its nature, and the antenna can move between the copy and putting it back. Now a file coming from
+#     a copy (after flash, from menu, with PC kit) has the mark from the copy time, and after flash the mark from /home/root
+#     is missing: position is not restored and the first tuning sends the command. Any crash between the two writes
+#     leaves different marks: still "not restored", the safe part. Pairs of a foreign file are not trusted even after
+#     the first write (they are written "unknown"); tuner entries remain (Components/HdsLocul.py, pozitiiExista);
+#   - net: if the antenna was moved while the receiver was off (by hand, with another receiver), the restored position would
+#     leave it without command. The program on the motor tuner that stays without signal PLASA_S seconds in a row (same
+#     satellite; counting starts again at a program on another satellite and when the tuner is no longer the program's), as long
+#     as the kernel has not moved the antenna, makes the restored position look and the program start again once:
+#     stopped, ELIBERARE_CANAL_MS pause on eTimer, started. An immediate start of the same program would take the channel
+#     kept by the kernel for another 3 s (lib/dvb/dvb.cpp:697-711, ReleaseUse/AddUse 1660-1680), without new tuning, so
+#     without motor command: that is how it remained without signal (same trap, solved the same way, in Components/HdsLnbAplicare.py:32-35
+#     and 55). Any movement of the kernel disarms the net (then the command left anyway); the signal confirms it; after one
+#     use it does not re-arm until the next startup (no loops). Under a recording on the antenna, the program does not
+#     stop (its channel remains the same): position is looked at, command leaves at the next tuning. A user zap in the
+#     pause has precedence (net program does not start); standby in pause receives the program, to start it upon waking.
+#   - after flash the first tune sent the command, and the antenna did not reach
+#     19.2E; the screen stayed ~6 minutes on rotation (core's maximum time for unknown departure, 360 s), then remained without
+#     signal. Two new things, in the same heartbeat:
+#       * ceiling: the maximum time when the departure is unknown is calculated from the learned speed and the visible arc
+#         (Components/HdsMotorPlafon.py); it is set at restore, before the first zap, and from the heartbeat when something
+#         changes (a learned move, the location);
+#       * arrival net: a core move finished without signal (hdsRotorArrived = 1: max time elapsed, or motor stopped
+#         after current), after which the program on the same tuner and same satellite still has no signal at SOSIRE_ASTEPTARE_MS
+#         from stop: position is forgotten, and the program stops and starts again after ELIBERARE_CANAL_MS (same
+#         path as the net above), so the command is sent once more. At most once per move: the move started by this
+#         retry has no retry. A user zap takes precedence (different satellite, different program in pause); nothing is
+#         done under a recording on the antenna, with the tuner taken by another screen or motor commands. Also applies
+#         to the first move after boot or flash. A confirmed lock seen after stop (at least SOSIRE_SEMNAL_MARJA_S),
+#         even if lost until judgment (weak transponder), says the antenna has arrived: the command is no longer sent.
+#         When the antenna was on the departure satellite at the start of the move (lock confirmed there with
+#         at most PLECARE_DOVEDITA_S before; command not followed by motor or motor left on the way), the position is not
+#         forgotten, but set to departure with command -1: the core sends stops and the command with the known path
+#         (e.g., 8, 4 degrees and ~6 s on 18 V), not the longest path (84 degrees, 43 s on 18 V towards a vertical
+#         transponder, which cannot be caught on 18 V); this move does not enter speed learning
+#         (HdsMotorViteza.faraInvatare: antenna could already be on the way). Without this proof (position played at start,
+#         tuner free for a long time) the position is forgotten, as before; if signal still doesn't come, the recovery
+#         below sends the command with the longest path.
+#   - motorized antenna was moved away from the channel satellite by something other
+#     than the receiver (three times in one evening; no command following the motor), and the kernel, which still
+#     thought it was there, retuned upon signal loss without a motor command (goto_omis, sec.cpp). Recovery: the motorized
+#     tuner without signal for READUCERE_S seconds in a row, with the motor stopped and the position thought to be
+#     equal to the channel satellite (of the program on TV or of a recording on that tuner, and in standby): the position
+#     is forgotten and the tuner tunes again to the same channel (eDVBSatelliteEquipmentControl.hdsReaduceAntena, like
+#     the kernel retuning after loss), so the same sequence as a zap starts (two stops, then command to the same satellite),
+#     without stopping the program or recording. A command to the position the motor already has does not move it.
+#     No signal after attempt: the next one after READUCERE_PASI_S, after how many consecutive attempts did not bring
+#     the signal (2 min, 2 min, 10 min, then at 30 min), never in a tight loop; signal held READUCERE_STABIL_S after
+#     a recovery makes the next loss start again from
+#     READUCERE_S (antenna left again a few minutes after a successful recovery). Not done: on tuners without a
+#     motor, while the motor is moving, with the motor screens or page, Signal finder, scanning, LNB test, test lock,
+#     in standby without anything running, while one of the above nets is working. Nothing is said on TV (the automatic
+#     panel stays hidden while the recovery move runs, the black screen remains at No signal); the status is visible
+#     only on the antenna web page and in /api/motor (stareReaducere), and each step enters the motor log (row
+#     "recovery": started, semnal_revenit with time until signal and how long the motor ran, fara_semnal with next attempt,
+#     finished, refused). The recovery move does not have the arrival net retry (it has its own steps).
+#   - Motor follow-up: attempt 2 sent a single command to 19.2E (two stops and 6E), at 18V, using
+#     the longest path (88.7 degrees) and 107s kernel wait, but the dish did not move; the next attempt would have
+#     occurred only after 10 min (second step, because the signal brought by attempt 1 lasted only ~55s). The
+#     same command sent again brought the signal twice (09:45, 20:19), and manual return via 13.0E
+#     worked. Without powerMeasurement, DiSEqC has no feedback: it is unclear if the motor received the command
+#     or is moving; the only sign is the signal not appearing even after the longest path. Therefore, after an
+#     attempt without signal, the next one comes after 2 min (not 10) and, when possible, it uses a different
+#     position (detour): the TV program stops (screen is black anyway), the tuner is taken as in Signal Finder
+#     (HdsGasireSemnal.LuareTuner, with the extension coordinator) and tunes to a transponder of the tuner's
+#     satellite closest to the channel's, at least OCOLIRE_MIN_GRADE degrees from the motor and above the horizon
+#     (on the test receiver 13.0E), first a horizontal one (18V all the way), with the position forgotten: two stops,
+#     command, and 18V for the longest path (lib/dvb/hdsrotire.h). Upon signal there, when movement stops in the
+#     kernel or after the longest path to it (_drumMaximS, same calculation as HdsMotorPlafon) plus
+#     OCOLIRE_PRINDERE_S, the position is forgotten again and the program starts
+#     (skipping parental control as it already passed), so the command to the channel's satellite also leaves
+#     with unknown position, 18V for the longest path; from here, the attempt is judged like a direct one.
+#     Detour is performed only for the TV program, with nothing else on the tuner: not during a recording (it would
+#     stop it), not with a network stream or stream server client, not in standby, not with a recording starting
+#     within OCOLIRE_INREGISTRARE_S; otherwise, the attempt is direct, as before. Attempt 1 is always direct, and
+#     until signal, at most OCOLIRE_MAX detours are performed (a turned-off transponder, with the dish in place,
+#     looks the same as a moved dish; after these, direct attempts remain, at 10 and 30 min, which do not move the
+#     motor if it is already there). The detour stops on user zap (program starts), standby (program receives
+#     Standby screen), recording, dish or motor command screen (program restarts, position forgotten), or tuner
+#     request by an extension (program starts when tuner is released). Motor follow-up: rows "ocolire", "ocolire_semnal"
+#     / "ocolire_fara_semnal" (end of detour path, then back), "ocolire_refuzata" (with code; attempt goes
+#     direct), "ocolire_oprita"; the request announced to the kernel names the position ("ocolire prin 13,0E",
+#     "inapoi pe 19,2E"), thus showing it in motor commands follow-up. In /api/motor: "ocolire" and "esecuri".
+#   - Before a recovery move, try up to REFERINTE_MAX other carriers on the target satellite
+#     without moving the dish. Exclude known twins, then require a unique lamedb identity even
+#     for learned and XML references. A lock starts the PAT/SDT check. Only a match proves
+#     the dish is in place and allows playback to resume without a motor command.
+#     The same check applies after a move and when verifying the position restored at startup.
+#     Never interrupt a recording or stream. Skip verification during standby, near a scheduled
+#     recording, or without usable references. Keep the existing limits on recovery detours.
+#     The motor trace and /api/motor expose the verification and its result.
+#   - Zaps on the SAME satellite while signal is missing no longer postpone the return: 8s zaps, all on the channel's
+#     satellite and all without signal, used to make a new sequence each zap (READUCERE_S counted again from zap)
+#     and stopped the check, so the command to the motor came only after zaps stopped. Now a zap on the same satellite
+#     (same orbital position, program on the same tuner) keeps the sequence: the loss is counted from its beginning,
+#     checks, attempts, steps, and detours remain, only the sequence program changes (_zapAcelasiSatelit). The new
+#     program has ZAP_PRINDERE_S to lock by itself before a check or attempt takes its tuner (zaps more frequent than
+#     that still postpone, but only while they last). After the check showed the dish in place or after signal
+#     returned, there is no return to postpone: the first zap starts a new sequence, as before, and subsequent
+#     ones keep it (new program check comes at READUCERE_S from the first zap, not the last). Zap on the same
+#     satellite during the check no longer stops it: the requested program cannot tune while the tuner belongs
+#     to the check, so it stops and starts at its end, instead of the stopped one (with position known when dish is
+#     in place, with position forgotten, so with command to the same satellite, when it is not); "verificare_zap" row
+#     in follow-up (_zapInVerificare). Same for the position net played at startup: a zap on the same satellite does
+#     not restart it. Zap on another satellite or tuner, standby, motor commands (screen, web, menu), dish screens,
+#     a recording continue to stop the check and return, as before. While an attempt move is running, a zap on the
+#     same satellite (position is forgotten) makes the kernel send the command to the same target again: the move
+#     is still the return's (it judges it, not the arrival net). The detour also stops on a zap, as before; on the channel's
+#     satellite, the zap's tuning (position is forgotten by detour) brings the dish back and is judged as the
+#     detour's return, so steps and limits remain, and the arrival net no longer sends the command again.
+#   - The return had endless steps (every 30 min all night, each with check and motor at 18V for 68-98s),
+#     even when the dish caught nothing anywhere (support 737979, Octagon SF8008, DiSEqC 1.2 motor). OE-Alliance
+#     no longer moves the dish by itself after a move without signal (target position remains known, so re-tuning
+#     from loss does not send the command). Now the return performs at most READUCERE_INCERCARI_MAX attempts per
+#     loss (at 15s, then after READUCERE_PASI_S), then stops: "oprita" row in motor follow-up, "oprita"
+#     in /api/motor, and a single message on TV (Tools.Notifications, with ID, closes itself) that the dish
+#     catches no signal on that satellite, with what the user can check. It is not a safety limit, it is the end
+#     of a loop. The return starts again, from zero, at another satellite, when signal returns and
+#     when the user opens a dish or motor command screen (Rotate dish, Signal finder, tuner configuration); a
+#     check showing the dish in place also counts attempts from zero, as before.
 import json
 import os
 import sys
@@ -170,105 +152,102 @@ FISIER = "/etc/enigma2/hds-motor-pozitie.json"
 FISIER_SEMN = "/home/root/hds-motor-pozitie.semn"
 BATAIE_MS = 2000
 PLASA_S = 15
-# canalul folosit ultima data ramane pastrat 3 s dupa oprire (dvb.cpp:774-790); cu 3,5 s programul ia un canal nou
+# The last used channel remains kept for 3s after stop (dvb.cpp:774-790); with 3.5s the program takes a new channel.
 ELIBERARE_CANAL_MS = 3500
-# plasa de sosire: dupa oprirea fara semnal nucleul mai acordeaza o data (SET_FRONTEND, sec.cpp:907-909), iar semnalul
-# poate veni si atunci; numai dupa atatea milisecunde fara semnal se trimite comanda din nou
+# Arrival net: after stop without signal, the kernel tunes one more time (SET_FRONTEND, sec.cpp:907-909), and signal
+# may come then; only after so many milliseconds without signal is the command sent again.
 SOSIRE_ASTEPTARE_MS = 8000
-# o oprire mai veche de atat (vazuta abia acum) nu se mai judeca
+# A stop older than that (seen only now) is no longer judged.
 SOSIRE_VECHE_MS = 60000
-# aceeasi mutare: aceeasi tinta, aceeasi comanda si pornirea la cel mult atatea milisecunde (ca HdsMotorViteza)
+# Same move: same target, same command, and startup within at most so many milliseconds (like HdsMotorViteza).
 POTRIVIRE_MS = 1500
-# mutarea reluarii: cea care porneste pe acelasi tuner, spre aceeasi tinta, in atatea milisecunde de la pornirea
-# programului de catre reluare
+# Resume move: the one starting on the same tuner, to the same target, within so many milliseconds from the
+# program start by resume.
 RELUARE_VALABILA_MS = 30000
-# plasa de sosire: o blocare confirmata (motorul oprit, pozitia crezuta = satelitul programului) vazuta la cel putin
-# atatea secunde dupa oprire spune ca antena a ajuns, chiar daca la judecata semnalul s-a pierdut din nou (marja: la
-# oprire nucleul acordeaza din nou, iar starea citita chiar atunci poate fi a acordului de dinainte)
+# Arrival net: a confirmed lock (motor stopped, believed position = channel satellite) seen at least so many
+# seconds after stop says the dish has arrived, even if at judgment the signal was lost again (margin: at
+# stop the kernel tunes again, and the state read right then may be from the previous tuning).
 SOSIRE_SEMNAL_MARJA_S = 1.0
-# plecarea mutarii e dovedita de semnal cand programul a avut blocare confirmata pe satelitul plecarii cu cel mult
-# atatea secunde inainte de pornirea mutarii (bataia e de 2 s; zap-ul vine imediat dupa)
+# Move departure is proven by signal when the program had a confirmed lock on the departure satellite at most
+# so many seconds before the move start (beat is 2s; zap comes immediately after).
 PLECARE_DOVEDITA_S = 10
-# readucerea: atatea secunde fara semnal, cu motorul oprit si antena crezuta pe satelit
+# Return: so many seconds without signal, with motor stopped and dish believed on satellite.
 READUCERE_S = 15
-# dupa o incercare fara semnal, urmatoarea peste 2 min, apoi peste 5 min (de la pornirea incercarii), dupa cate
-# incercari la rand nu au adus semnalul: a doua comanda vine repede (in urma motorului: aceeasi comanda trimisa din nou
-# a adus antena), a treia mai rar
+# After an attempt without signal, the next one after 2 min, then after 5 min (from attempt start), after how many
+# consecutive attempts brought no signal: the second command comes quickly (motor follow-up: same command sent again brought
+# the dish), the third more rarely.
 READUCERE_PASI_S = (120, 300)
-# atatea incercari fara semnal la rand pe o pierdere, apoi readucerea se opreste (mesajul pe televizor, o data) pana la
-# alt canal, alt satelit, semnal sau un ecran al antenei
+# So many consecutive attempts without signal on a loss, then the return stops (message on TV, once) until another
+# channel, another satellite, signal, or a dish screen.
 READUCERE_INCERCARI_MAX = 3
-# mesajul opririi: ID-ul notificarii (inlocuieste unul aratat inca) si cat sta pe ecran
+# Stop message: notification ID (replaces one still shown) and how long it stays on screen.
 MESAJ_OPRITA_ID = "HdsReaducereOprita"
 MESAJ_OPRITA_S = 30
-# semnalul tinut atatea secunde dupa o readucere: pierderea urmatoare incepe iar de la READUCERE_S; o revenire mai
-# scurta (semnal care se prinde si se pierde) continua pasii
+# Signal held for so many seconds after a return: the next loss starts again from READUCERE_S; a shorter
+# return (signal that locks and loses) continues the steps.
 READUCERE_STABIL_S = 60
-# o incercare fara mutare vazuta in nucleu, sau cu motorul in mers de atata timp, se judeca oricum (paza)
+# An attempt without move seen in the kernel, or with motor running for so long, is judged anyway (guard).
 READUCERE_JUDECATA_MAX_S = 600
-# antena se intoarce de departe in ~55-60 s (masurat: 50-58 s pana la semnal la fiecare readucere de mana): o
-# incercare nu se socoteste fara semnal mai devreme de atat de la pornirea ei
+# The dish returns from afar in ~55-60s (measured: 50-58s until signal at each manual return): an attempt
+# is not counted as without signal earlier than that from its start.
 READUCERE_JUDECATA_MIN_S = 120
-# semnalul venit in timpul mutarii: randul asteapta oprirea motorului (cat a mers) cel mult atatea secunde
+# signal received during movement: row waits for motor stop (how long it ran) at most this many seconds
 READUCERE_OPRIRE_MAX_S = 10
-# panoul automat arata o mutare oprita inca HdsMotorStare.MILISECUNDE_DUPA_SOSIRE: dupa readucere ramane ascuns si
-# atat, plus marja
+# Automatic panel shows a move still stopped HdsMotorStare.MILISECUNDE_DUPA_SOSIRE: after return it remains hidden for that
+# long, plus margin.
 READUCERE_PANOU_MARJA_MS = 1000
 CERERE_READUCERE = "readucere: incercarea %d"
-# ocolirea: satelitul ei e la cel putin atatea grade de motor de al canalului (motorul trebuie sa se miste cu adevarat,
-# iar fasciculul satelitului canalului nu se mai prinde acolo)
+# Detour: its satellite is at least so many motor degrees from the channel's (motor must truly move, and
+# the channel satellite beam is no longer caught there).
 OCOLIRE_MIN_GRADE = 5.0
-# cel mult atatea ocoliri pe o plecare a antenei (dupa ele antena nu se mai plimba, raman incercarile directe, rare); o
-# verificare care arata antena la locul ei (sau alt program) le numara iar de la zero
+# At most so many detours per dish departure (after them the dish no longer wanders, direct attempts remain, rare); a
+# check showing the dish in place (or another program) counts them from zero again.
 OCOLIRE_MAX = 1
-# fara ocolire cand o inregistrare porneste in atatea secunde (tunerul ar fi luat de noi), oprita la mai putin de atat
+# No detour when a recording starts within so many seconds (tuner would be taken by us), stopped at less than that.
 OCOLIRE_INREGISTRARE_S = 300
 OCOLIRE_INREGISTRARE_OPRIRE_S = 60
-# tunerul trebuie sa vina in atatea secunde (LuareTuner reincearca 3 s dupa oprirea programului)
+# Tuner must come within so many seconds (LuareTuner retries 3s after program stop).
 OCOLIRE_LUARE_MAX_S = 10
-# mutarea nucleului spre ocolire nevazuta dupa atatea secunde si acordul iesit din TUNING: s-a terminat fara mers
+# Kernel move to detour not seen after so many seconds and tuning exited from TUNING: it finished without movement.
 OCOLIRE_PORNIRE_S = 5
-# drumul spre ocolire cand nu se poate socoti cel mai lung (locul sau viteza nu se stiu)
+# Path to detour when it cannot be calculated as the longest (location or speed unknown).
 OCOLIRE_DRUM_IMPLICIT_S = 120
-# peste drumul cel mai lung spre ocolire: prinderea semnalului acolo (si, pe un transponder vertical, capatul tinerii pe
-# 18 V, socotita de nucleu cu marja lui; proba pe receptor: tinerea 64,4 s, drumul socotit ~61 s)
+# Beyond the longest path to detour: signal lock there (and, on a vertical transponder, the end of holding at 18V,
+# calculated by kernel with its margin; test on receiver: holding 64.4s, calculated path ~61s).
 OCOLIRE_PRINDERE_S = 10
 NUME_OCOLIRE = "Readucerea antenei"
-# verificarea pe referinte: cate transpondere ale aceluiasi satelit se incearca, cate se tin minte pe satelit
+# Reference check: how many transponders of the same satellite are tried, how many are remembered on the satellite.
 REFERINTE_MAX = 2
 REFERINTE_TINUTE = 4
-# zap de pe un canal cu semnal: ultima blocare confirmata a canalului de dinainte e cu cel mult atatea secunde inaintea
-# primei batai fara semnal pe canalul nou (doua batai de BATAIE_MS si marja)
+# Zap from a channel with signal: last confirmed lock of the previous channel is at most so many seconds before the first
+# beat without signal on the new channel (two BATAIE_MS beats and margin).
 DUPA_ZAP_S = 5
-# zap pe acelasi satelit cat lipseste semnalul: programul ales de om are atatea secunde sa prinda singur (cat asteapta
-# si ecranul negru pana la Fara semnal) inainte ca o verificare, o incercare sau plasa sa-i ia tunerul; numaratoarea
-# pierderii nu incepe din nou la zap
+# Zap on the same satellite while signal is missing: the program chosen by the user has so many seconds to lock by itself
+# (how long the black screen waits until "No signal") before a check, attempt, or net takes its tuner; loss counting
+# does not start again at zap.
 ZAP_PRINDERE_S = 4
-# o referinta e prinsa dupa atatea citiri blocate la rand (o bataie de BATAIE_MS intre ele). 1 din 0.8.0 (MOT1): pe ZGEMMA
-# H8.2H Plus .129, 26.11 22:35:37, 11171 H s-a prins in 155 ms si s-a pierdut dupa 4 s; cu 2 citiri verificarea a zis
-# "antena nu e pe 19,2E" si a trimis comanda degeaba. Prima citire vine abia la bataia de dupa acord (stare != TUNING),
-# deci nu e starea veche a transponderului de dinainte
+# Start reading at the first lock to catch short reception windows on weak signals.
+VERIFICARE_TABELE_S = 4
 VERIFICARE_PRINDERI = 1
-# reacordarea fara motor (MOT1) tine atatea secunde: in ele, pierderea care continua trece la readucere
+# Re-tuning without motor (MOT1) lasts so many seconds: during them, the loss that continues switches to return.
 REACORDARE_VALABILA_S = 90
-# dupa pasii READUCERE_PASI_S, reacordarile fara motor pe antena dovedita vin la atatea secunde
-REACORDARE_RAR_S = 1800
-# o referinta niciodata prinsa, ramasa fara semnal la atatea verificari, nu se mai incearca (pe .129: 10921 H pe 19,2E
-# fara purtatoare la toate cele 5 verificari din 26.11, iar 11171 H prins de doua ori); una prinsa vreodata ramane
+# A brief lock during startup or a fade is not proof of stable reception.
+POZITIE_STABILA_S = 30
+# Reference never locked, signal lost across many checks, no further attempts (on .129: 10921 H on
+# 19.2E no carrier in all 5 checks on 26.11, while 11171 H locked twice); one ever locked remains.
 REFERINTA_ESECURI_MOARTA = 2
-# MOT1 (0.8.0): reacordarea fara motor inaintea readucerii, oprirea dupa antena dovedita la locul ei si referintele
-# moarte. Probele vechi ale readucerii (teste/motor_fals.py) il pun False ca sa urmeze mai departe drumul de dinainte
+# Legacy simulations can still exercise recovery without the initial quiet retune.
 READUCERE_MOT1 = True
-# MOT1: o referinta ramasa fara semnal intr-o verificare in care alta referinta a aceluiasi satelit s-a prins e moarta
-# (transponderul nu mai emite: 10921 H pe 19,2E); nu se mai incearca pana la repornirea interfetei
-# antena gasita la locul ei: verificarea urmatoare (tot fara rotire) peste 10 min, apoi la 30 min
+# MOT1: a reference left without signal in a check where another reference of the same satellite locked is dead
+# (transponder no longer broadcasting: 10921 H on 19.2E); no further attempts until interface
+# reboot. Antenna found in place: next check (still without rotation) in 10 min, then 30 min.
 VERIFICARE_PASI_S = (600, 1800)
-# asteptarea prinderii pe o referinta cand timpul nucleului nu se poate citi
+# Waiting for lock on a reference when kernel time cannot be read.
 VERIFICARE_PRINDERE_S = 8
-# doua transpondere sunt acelasi la aceeasi polarizare si frecventa la cel mult atatia kHz
+# Two transponders are the same at the same polarization and frequency within at most this many kHz.
 VERIFICARE_TOLERANTA_KHZ = 2000
-# geamanul unei referinte pe alt satelit: aceeasi polarizare si rata, frecventa la cel mult atatia kHz (marja de
-# prindere a demodulatorului, peste diferentele de cativa kHz dintre liste)
+# The twin of a reference on another satellite: same polarization and rate, frequency within at most this many kHz
+# (demodulator lock margin, over the few kHz differences between lists).
 VERIFICARE_GEAMAN_KHZ = 3000
 CERERE_VERIFICARE = "readucere: verificarea %d, transponderul %d din %d: %s"
 CERERE_VERIFICARE_PRINS = "readucere: verificarea %d, receptionat %s: antena la locul ei"
@@ -279,12 +258,12 @@ CERERE_VERIFICARE_ZAP = "readucere: verificarea %d continua dupa zap pe acelasi 
 CERERE_OCOLIRE = "readucere: incercarea %d, ocolire prin %s"
 CERERE_INAPOI = "readucere: incercarea %d, inapoi pe %s"
 CERERE_OCOLIRE_OPRITA = "readucere: incercarea %d, ocolirea oprita: %s"
-# codurile randului "ocolire_refuzata"
-OCOLIRE_COD_TUNER = -11      # tunerul nu s-a putut lua (o transmisie, o extensie): programul a fost pus la loc
-OCOLIRE_COD_ACORD = -12      # nucleul a refuzat acordul pe transponderul ocolirii
+# row codes "ocolire_refuzata"
+OCOLIRE_COD_TUNER = -11      # Tuner could not be taken (a transmission, an extension): program was put back.
+OCOLIRE_COD_ACORD = -12      # Kernel refused tuning on the bypass transponder.
 MOTIV_ZAP = "zap"
 MOTIV_STANDBY = "standby"
-# ecranele care tin tunerul sau setarile antenei (aceleasi ca Components/HdsLnbAplicare.ECRANE_OCUPATE)
+# Screens holding the tuner or antenna settings (same as Components/HdsLnbAplicare.ECRANE_OCUPATE).
 ECRANE_ANTENA = ("NimSetup", "ServiceScan", "ScanSetup", "ScanerSatelit", "ScanerMaiMultiSateliti", "Satfinder",
 	"HdsDishMotorEcran", "PositionerSetup", "HdsPositionerSetup", "DiseqcTester", "HdsDabPrincipal",
 	"HdsT2miPrincipal", "ConfigLNB")
@@ -299,8 +278,22 @@ def pozitie():
 	return _unic
 
 
+def orbitalReceptionat(slot):
+	"""Never return the last service's proof after a zap or a new movement."""
+	if _unic is None:
+		return None
+	entry = _unic._nit.get(slot)
+	if entry and entry[0] == _unic._programCurent():
+		probe = entry[1]
+		if probe.gata and _unic._aceeasiMiscare(T.controlSec(), slot, entry[2]):
+			nav = T._navigatie()
+			if nav and T.demuxProgram(nav.getCurrentService()) == entry[3]:
+				return probe.orbital
+	return None
+
+
 def restaureaza():
-	"""chemata o data, la crearea panoului automat (InfoBar), inaintea primului zap (ChannelSelection.py:1241-1243)"""
+	"""called once, at InfoBar creation, before the first zap (ChannelSelection.py:1241-1243)"""
 	try:
 		pozitie().restaureaza()
 	except Exception as e:
@@ -308,9 +301,9 @@ def restaureaza():
 
 
 def inainteDeReconfigurare(sloturi):
-	"""din SecConfigure.update(), inainte de sec.clear(): perechile (pozitie, comanda) stiute acum de nucleu, {slot: pereche}.
-	clear() (sec.cpp) le pune pe -1 fara nicio urma, iar urmatorul zap pleca cu plecarea nestiuta: comanda spre satelitul
-	pe care antena era deja si "Antena se roteste" pe tot timpul arcului (17.10, dupa iesirea din meniul antenei)."""
+	"""From SecConfigure.update(), before sec.clear(): pairs (position, command) now known by the kernel, {slot: pair}. clear()
+	(sec.cpp) sets them to -1 without a trace, and the next zap left with unknown departure: command to the satellite where
+	the antenna already was and "Antenna rotating" during the whole arc (17.10, after exiting the antenna menu)."""
 	_reconfigurat()
 	try:
 		return pozitie().perechiNucleu(sloturi)
@@ -320,8 +313,8 @@ def inainteDeReconfigurare(sloturi):
 
 
 def _reconfigurat():
-	"""PRF0212C: amprentele plafonului, ale modelului si ale transponderelor (Components/HdsMotorPlafon) se fac din nou
-	numai dupa o reconfigurare a tunerelor, nu la fiecare bataie"""
+	"""PRF0212C: ceiling, model, and transponder fingerprints (Components/HdsMotorPlafon) are redone only
+	after a tuner reconfiguration, not on every beat."""
 	try:
 		from Components import HdsMotorPlafon
 		HdsMotorPlafon.reconfigurat()
@@ -330,7 +323,7 @@ def _reconfigurat():
 
 
 def dupaReconfigurare(perechi):
-	"""din SecConfigure.update(), la sfarsit: perechile luate de inainteDeReconfigurare inapoi in nucleu"""
+	"""from SecConfigure.update(), at the end: pairs taken by inainteDeReconfigurare back into the core"""
 	_reconfigurat()
 	if not perechi:
 		return
@@ -355,10 +348,10 @@ def _textProgram(ref):
 		return str(ref)
 
 
-# ---- trecerea pe internet (Components/HdsDvbIRezerva.py): cat imaginea unui canal de satelit fara semnal
-# vine de pe internet, tunerul e liber, dar readucerea il socoteste tot al programului de satelit, fara semnal:
-# verificarea pe referinte merge fara sa opreasca internetul, iar o rotire cere inapoi programul de satelit. Fara import:
-# modulul e incarcat de pluginul DVB-I; lipsa lui lasa totul ca inainte.
+# ---- internet switch (Components/HdsDvbIRezerva.py): as long as the image of a satellite channel without signal
+# comes from the internet, the tuner is free, but the recovery still considers it the satellite program, without signal:
+# reference check runs without stopping the internet, and a rotation asks for the satellite program back. No import: module
+# is loaded by the DVB-I plugin; its absence leaves everything as before.
 def _rezerva():
 	return sys.modules.get("Components.HdsDvbIRezerva")
 
@@ -405,7 +398,7 @@ def _rezervaPreda(slot, luare):
 
 
 def _pereche(intrare):
-	"""(pozitie, comanda) dintr-o intrare a fisierului; ce nu e numar = necunoscut"""
+	"""(position, command) from a file entry; what is not a number = unknown."""
 	try:
 		return int(intrare.get("orbital", -1)), int(intrare.get("cmd", -1))
 	except (TypeError, ValueError):
@@ -413,7 +406,7 @@ def _pereche(intrare):
 
 
 def _confirmat(intrare):
-	"""ultima pozitie confirmata de semnal dintr-o intrare a fisierului (0..3599), -1 cand nu e"""
+	"""Last position confirmed by signal from a file entry (0..3599), -1 when there is none."""
 	try:
 		orbital = int((intrare or {}).get("confirmat", -1))
 	except (TypeError, ValueError):
@@ -422,16 +415,16 @@ def _confirmat(intrare):
 
 
 def pozitieConfirmata(slot):
-	"""Ultima pozitie a antenei prinsa cu semnal pe tunerul `slot` (pozitia orbitala), tinuta minte peste reporniri si
-	peste uitarea pozitiei de catre readucere; -1 cand nu se stie (fisier strain, copie pusa la loc, flash, niciun semnal
-	inca). Numai pentru afisaj (HdsMotorStare): nu se da nucleului si nu hotaraste nicio comanda. Fara a crea obiectul:
-	inainte de redarea de la pornire raspunsul e -1."""
+	"""Last antenna position locked with signal on the `slot` tuner (orbital position), remembered across reboots and
+	across position forgetting by recovery; -1 when unknown (foreign file, copy put back, flash, no signal yet). Only
+	for display (HdsMotorStare): not given to the kernel and does not decide any command. Without creating the object:
+	before playback at startup the response is -1."""
 	if _unic is None:
 		return -1
 	intrare = _unic.scris.get(str(slot))
 	confirmat = _confirmat(intrare)
 	if confirmat < 0:
-		# fisier de dinainte de MOT1: o pereche buna s-a scris numai cu semnal
+		# File from before MOT1: a good pair was written only with signal.
 		orbital, cmd = _pereche(intrare or {})
 		if 0 <= orbital < 3600 and cmd >= 0:
 			confirmat = orbital
@@ -439,11 +432,11 @@ def pozitieConfirmata(slot):
 
 
 def _ultimaPozitieSalvata(orbital):
-	"""config.misc.lastrotorposition = pozitia confirmata de semnal (0.7.7, M30). Pana acum o scria numai releul
-	DAB+/DVB-T2 (Hds/DabT2/tuner.py), iar intoarcerea antenei printr-un zap obisnuit (SEC) n-o schimba: pe Octagonul
-	SF8008 de proba ramasese 3300 (30,0V) cu antena pe 19,2E, deci cautarea oarba fara canal, bara motorului si
-	pluginurile care o citesc (ca in OE-Alliance) aratau 30,0V (WLD). Numai la schimbare; save() o scrie cu restul
-	setarilor."""
+	"""config.misc.lastrotorposition = position confirmed by signal (0.7.7, M30). Until now only the DAB+/DVB-T2 relay
+	(Hds/DabT2/tuner.py) wrote it, and returning the antenna through a normal zap (SEC) does not change it: on the test
+	Octagon SF8008 it remained 3300 (30.0V) with antenna on 19.2E, so blind search without channel, motor bar, and
+	plugins that read it (like in OE-Alliance) showed 30.0V (WLD). Only on change; save() writes it with the rest of the
+	settings."""
 	try:
 		from Components.config import config
 		c = config.misc.lastrotorposition
@@ -470,10 +463,10 @@ class PozitieMotor(object):
 		self.restaurat = False
 		self.semn = None
 		self.scris = self._citeste()
-		# fisierul l-a scris pornirea dinainte: numai atunci perechile lui se cred
+		# The file was written by the previous startup: only then are its pairs trusted.
 		self.semn_bun = self.semn is not None and self.semn == self._citesteSemn()
-		# altfel perechile lui se uita (raman intrarile tunerelor, cu amprenta): nu se dau nucleului si nu ajung sa para
-		# ale noastre cand alt tuner rescrie fisierul cu semnul nou
+		# Otherwise its pairs are ignored (tuner entries remain, with fingerprint): they are not given to the kernel and do not end up appearing
+		# as ours when another tuner rewrites the file with the new sign.
 		self.straine = []
 		if not self.semn_bun:
 			for slot, intrare in self.scris.items():
@@ -481,48 +474,51 @@ class PozitieMotor(object):
 				if orbital >= 0 and cmd >= 0:
 					self.straine.append(slot)
 				intrare["orbital"], intrare["cmd"] = -1, -1
-				# nici ultima pozitie confirmata a unui fisier strain nu se crede (MOT1)
+				# Even the last confirmed position of a foreign file is not trusted (MOT1).
 				intrare.pop("confirmat", None)
+		self._nit = {}
 		self.plasa = {}
 		self._t = None
 		self._fara_functii = False
 		self._de_reluat = None
 		self._t_reluare = None
-		# plasa de sosire: ultima mutare judecata pe fiecare slot (tinta, comanda, pornirea in ms) si reluarea in curs
-		# ({"slot", "la", "pornita_la"}: pornita_la = ora pornirii programului de catre reluare, None cat e in pauza)
+		# arrival net: last move judged on each slot (target, command, start in ms) and ongoing retry ({"slot",
+		# "la", "pornita_la"}: pornita_la = time the program was started by the retry, None while in pause)
 		self._judecate = {}
 		self._reluare = None
-		# ultima blocare confirmata a programului pe fiecare slot: (ora, orbital, program), numai cu motorul oprit si cu
-		# pozitia crezuta de nucleu egala cu satelitul programului (in tinerea pe 18 V demodulatorul poate arata inca
-		# blocarea transponderului de dinainte, acordul nou vine dupa ea)
+		# Last confirmed program lock on each slot: (time, orbital, program), only with motor stopped and
+		# position believed by kernel equal to program satellite (in 18V hold the demodulator may still show
+		# the previous transponder lock, new tuning comes after it).
 		self._blocat = {}
-		# referintele verificarii: transponderele prinse cel mai recent pe fiecare satelit (orbital -> [tp], cel mai nou
-		# intai) si programul notat ultima data pe fiecare slot (o data pe program)
+		# Check references: transponders locked most recently on each satellite (orbital -> [tp], newest
+		# first) and program noted last time on each slot (once per program).
 		self._invatate = {}
 		self._invatat_program = {}
+		# Keep the diagnostic across the brief service stop during a motor-free retune.
+		self._tp_dupa_zap = {}
 		self._locale = T.ReferinteLocale(os.path.dirname(fisier) or ".")
 		self._amprente_ref = {}
-		# readucerea: sirul de acum pe fiecare slot, mutarea pornita de ultima incercare (tinta, ora in ms) si motivul
-		# opririi spus ultima data in jurnal
+		# Recovery: current sequence on each slot, move started by the last attempt (target, time in ms), and stop
+		# reason last stated in the log.
 		self._readuceri = {}
 		self._mutari_readucere = {}
 		self._readucere_lipsa = False
 		self._readucere_oprita = None
-		# panoul automat de eliberat pe slot dupa readucere (_panouLaSfarsit)
+		# Automatic panel to be released on slot after recovery (_panouLaSfarsit).
 		self._panou_pana = {}
-		# programul oprit de ocolire si ramas fara stapan dupa cedarea tunerului catre o extensie (_datoratBate)
+		# Program stopped by bypass and left ownerless after handing the tuner to an extension (_datoratBate).
 		self._datorat = None
-		# MOT1: referintele moarte (orbital, polarizare, MHz) si antena dovedita la locul ei pe tuner ({slot: orbital}): dupa
-		# dovada, o pierdere pe acelasi satelit nu mai are verificare si nici comanda de motor, numai reacordarea programului
+		# Failed reference transponders (orbital position, polarization, MHz).
 		self._moarte = set()
-		# referintele prinse macar o data (vii) si de cate ori a ramas fiecare fara semnal la o verificare
+		# References locked at least once (alive) and how many times each remained without signal at a check.
 		self._vii = set()
 		self._esecuri_ref = {}
 		self._la_loc_dovedit = {}
-		# ultima reacordare fara motor pe tuner: (orbital, ora)
+		self._blocare_de = {}  # First consecutive valid program lock per slot.
+		# Last quiet retune per slot (orbital position, time).
 		self._reacordat = {}
 
-	# ------------------------------------------------------------------ fisierele
+	# ------------------------------------------------------------------ files
 
 	def _citeste(self):
 		try:
@@ -548,7 +544,7 @@ class PozitieMotor(object):
 	def _scrie(self):
 		semn = os.urandom(8).hex()
 		try:
-			# intai fisierul, apoi semnul: o cadere intre ele lasa semne diferite, deci la pornire "nu se reda"
+			# First the file, then the sign: a crash between them leaves different signs, so at startup "not playing".
 			_scrieAtomic(self.fisier, json.dumps({"semn": semn, "sloturi": self.scris}, sort_keys=True))
 		except Exception as e:
 			T.jurnal("pozitia motorului nu a putut fi scrisa: %r" % (e,))
@@ -562,7 +558,7 @@ class PozitieMotor(object):
 			T.jurnal("semnul pozitiei motorului nu a putut fi scris (%r); la pornire pozitia nu se reda" % (e,))
 
 	def _amprenta(self, slot):
-		"""setarile de care depinde comanda de motor: modul, coordonatele si orientarile (NimManager.py:1457-1461)"""
+		"""Settings on which the motor command depends: mode, coordinates, and orientations (NimManager.py:1457-1461)."""
 		try:
 			from Components.config import config
 			nim = config.Nims[slot]
@@ -584,13 +580,13 @@ class PozitieMotor(object):
 		except Exception:
 			return ""
 
-	# ------------------------------------------------------------------ redarea
+	# ------------------------------------------------------------------ playback
 
 	def restaureaza(self):
 		if self.restaurat:
 			return
 		self.restaurat = True
-		# plafonul asteptarii cu plecarea nestiuta, inaintea primului zap (primul acord dupa flash e chiar acest caz)
+		# Waiting ceiling with unknown departure, before the first zap (first tuning after flash is exactly this case).
 		self._plafon()
 		sec = T.controlSec()
 		for slot, nume in T.tunereCuMotor():
@@ -615,14 +611,11 @@ class PozitieMotor(object):
 				self._fara_functii = True
 				T.jurnal("nucleul nu are hdsRestoreRotorPosition; pozitia nu se reda")
 				return
-			if READUCERE_MOT1:
-				# MOT1 (26.11 23:13, ploaie pe .129): pozitia salvata (scrisa cu semnal de pornirea dinainte, semnele egale) e
-				# stiuta: fara plasa care roteste antena dupa 15 s fara semnal; o pierdere are numai reacordari
-				self._la_loc_dovedit[slot] = orbital
-			else:
+			# Restore the SEC hint for fast startup. Only live reception can prove position.
+			if not READUCERE_MOT1:
 				self.plasa[slot] = {"pereche": (orbital, cmd), "vazut_la": None, "program": None}
 			T.jurnal("pozitia antenei redata pe tunerul %s: %s (inaintea primului zap)" % (nume, orbital))
-		# cronometrul porneste abia dupa redare: altfel prima citire (-1 dupa clear) ar scrie "necunoscut" peste fisier
+		# Timer starts only after playback: otherwise the first read (-1 after clear) would write "unknown" over the file.
 		self._t = T.cronometru(self._bateSigur)
 		self._t.start(BATAIE_MS, True)
 
@@ -641,9 +634,9 @@ class PozitieMotor(object):
 		return perechi
 
 	def redaDupaReconfigurare(self, perechi):
-		"""perechea de dinainte de clear() se da inapoi numai daca setarile de care depinde comanda de motor sunt cele cu
-		care s-a scris pozitia (aceeasi amprenta ca la pornire) si daca nucleul n-a aflat intre timp alta pozitie; cu alte
-		coordonate sau alt mod, comanda calculata ar fi alta, deci pozitia ramane uitata si primul acord trimite comanda"""
+		"""Pair from before clear() is given back only if settings on which the motor command depends are those with which the position was
+		written (same fingerprint as at startup) and if the kernel hasn't learned another position in the meantime; with different coordinates
+		or mode, the calculated command would be different, so the position remains forgotten and the first tuning sends the command."""
 		sec = T.controlSec()
 		if sec is None:
 			return
@@ -659,7 +652,7 @@ class PozitieMotor(object):
 			sec.hdsRestoreRotorPosition(slot, pereche[0], pereche[1])
 			T.jurnal("pozitia antenei pastrata dupa reconfigurarea tunerelor pe %s: %s" % (nume, pereche[0]))
 
-	# ------------------------------------------------------------------ bataia
+	# ------------------------------------------------------------------ the beat
 
 	def _bateSigur(self):
 		try:
@@ -668,6 +661,44 @@ class PozitieMotor(object):
 			T.jurnal("pozitia motorului: %r" % (e,))
 		if not self._fara_functii and self._t is not None:
 			self._t.start(BATAIE_MS, True)
+
+	@staticmethod
+	def _oprire(sec, slot):
+		try:
+			if sec.hdsRotorMovingSlot() == slot:
+				return False
+			ms = sec.hdsRotorStoppedMs(slot)
+			if ms >= 0:
+				return T.acum() - ms / 1000.0
+		except (AttributeError, TypeError, ValueError):
+			pass
+		return None
+
+	def _aceeasiMiscare(self, sec, slot, ultima):
+		acum = self._oprire(sec, slot)
+		if acum is False:
+			return False
+		if ultima is None or acum is None:
+			return ultima is acum
+		return abs(ultima - acum) < 0.1
+
+	def _verificaProgram(self, sec, slot, serviciu):
+		program = self._programCurent() if serviciu is not None else None
+		demux = T.demuxProgram(serviciu) if program else None
+		entry = self._nit.get(slot)
+		if entry and (not program or program != entry[0] or demux != entry[3] or not self._aceeasiMiscare(sec, slot, entry[2])):
+			self._nit.pop(slot)[1].anuleaza()
+			entry = None
+		if not program:
+			return None
+		if not entry:
+			oprire = self._oprire(sec, slot)
+			if oprire is False:
+				return None
+			if demux is None:
+				return None
+			entry = self._nit[slot] = (program, T.CitireOrbital(demux), oprire, demux)
+		return entry[1].orbital if entry[1].gata else None
 
 	def _bate(self):
 		self._locale.cere()
@@ -684,8 +715,8 @@ class PozitieMotor(object):
 				return
 			pe_slot, semnal = T.programulCurentPeSlot(slot)
 			if semnal:
-				# LOCK poate ramane din acordarea precedenta cat driverul pregateste tinta.
-				# Nici istoricul, nici plasele nu considera acea citire receptie.
+				# LOCK may remain from the previous tuning while the driver prepares the target.
+				# Neither history nor nets consider that reading a reception.
 				try:
 					serviciu = T._navigatie().getCurrentService()
 					info = serviciu.frontendInfo()
@@ -694,16 +725,31 @@ class PozitieMotor(object):
 						and stare.get("tuner_state") == "LOCKED" and bool(stare.get("tuner_locked")))
 				except Exception:
 					semnal = False
-			self._noteazaBlocarea(sec, slot, pereche, pe_slot, semnal)
-			self._plasa(sec, slot, pereche, pe_slot, semnal)
-			self._sosire(sec, slot, pe_slot, semnal)
-			self._readucereSigur(sec, slot, pe_slot, semnal)
-			self._tineMinte(slot, pereche, pe_slot, semnal)
+			# Missing tables are not signal loss. Never trigger a motor retry just
+			# because identification is pending or unavailable.
+			real = self._verificaProgram(sec, slot, serviciu if pe_slot and semnal else None)
+			tinta = _orbitalProgram() if real is not None else None
+			confirmat = real is not None and real == pereche[0] and real == tinta
+			if tinta is not None and real != tinta:
+				semnal = False
+			if real is not None and real != pereche[0] and pereche[0] >= 0:
+				T.jurnal("motor NIT: tuner=%s target=%s received=%s cmd=%s" % (slot, pereche[0], real, pereche[1]))
+				sec.hdsForgetRotorPosition(slot)
+				pereche = (-1, -1)
+				self._blocat.pop(slot, None)
+				self._la_loc_dovedit.pop(slot, None)
+			self._noteazaBlocarea(sec, slot, pereche, pe_slot, confirmat)
+			if not semnal or confirmat:
+				self._plasa(sec, slot, pereche, pe_slot, semnal)
+				self._sosire(sec, slot, pe_slot, semnal)
+			if not semnal or real is not None:
+				self._readucereSigur(sec, slot, pe_slot, semnal)
+			self._tineMinte(slot, pereche, pe_slot, confirmat)
 
 	def _noteazaBlocarea(self, sec, slot, pereche, pe_slot, semnal):
-		"""ultima blocare confirmata a programului de pe slot (ora, orbital): motorul oprit si pozitia crezuta de nucleu
-		egala cu satelitul programului. O blocare citita in mers sau cu pozitia nevalidata nu se noteaza: in tinerea pe
-		18 V acordul nou nu e facut inca, iar starea poate fi a transponderului de dinainte."""
+		"""Keep the last lock for travel estimates, but restart the stability
+		window on every missing, moving or mismatched sample."""
+		inceput = self._blocare_de.pop(slot, None)
 		if not (pe_slot and semnal) or pereche[0] < 0:
 			return
 		try:
@@ -714,34 +760,39 @@ class PozitieMotor(object):
 		orbital = _orbitalProgram()
 		if orbital is not None and orbital == pereche[0]:
 			program = self._programCurent()
-			self._blocat[slot] = (T.acum(), orbital, program)
+			acum = T.acum()
+			ultima = self._blocat.get(slot)
+			self._blocat[slot] = (acum, orbital, program)
 			self._invata(slot, orbital, program)
 			if READUCERE_MOT1:
-				# MOT1 (26.11 23:05, ploaie): programul a prins semnal pe acest satelit, cu motorul oprit si dupa
-				# ultima mutare (orice mutare a motorului pe tuner sterge dovada, _readucereSigur): antena e la locul ei.
-				# O pierdere de dupa, oricat de lunga (ploaie, transponder oprit), are numai reacordari, fara rotire
-				self._la_loc_dovedit[slot] = orbital
-				self._reacordat.pop(slot, None)   # semnalul a revenit: pasii reacordarii incep iar de la 2 min
+				if (inceput is None or ultima is None or ultima[1] != orbital or ultima[2] != program
+						or acum - ultima[0] > 2 * BATAIE_MS / 1000.0):
+					inceput = acum
+				self._blocare_de[slot] = inceput
+				if acum - inceput >= POZITIE_STABILA_S:
+					self._la_loc_dovedit[slot] = orbital
+					self._reacordat.pop(slot, None)
 
 	def _invata(self, slot, orbital, program):
-		"""transponderul programului blocat intra primul in referintele satelitului (o data pe program)"""
-		if program is None or self._invatat_program.get(slot) == program:
+		"""Keep the locked carrier per tuner as well as in the shared satellite list."""
+		if program is None or self._invatat_program.get(slot, (None, None))[0] == program:
 			return
-		self._invatat_program[slot] = program
+		self._invatat_program[slot] = (program, None)
 		try:
 			tp, _semnal = T.programPeTuner(slot)
 		except Exception:
 			return
 		if tp and tp.get("orbital_position") == orbital:
 			self._invataTp(orbital, tp, slot=slot)
+			self._invatat_program[slot] = (program, tp)
 
 	def _invataTp(self, orbital, tp, slot=None):
 		if slot is not None:
 			self._verificaAmprentaReferinte(slot)
 		lista = [x for x in self._invatate.get(orbital, []) if not _acelasiTp(x, tp)]
 		self._invatate[orbital] = ([dict(tp)] + lista)[:REFERINTE_TINUTE]
-		# Apelantii ajung aici numai dupa lock: program blocat cu motorul oprit, sau verificare prinsa.
-		# Nicio pozitie si nicio comanda nu intra in fisierul separat al referintelor.
+		# Callers arrive here only after lock: program locked with motor stopped, or check
+		# locked. No position and no command enters the separate references file.
 		if slot is not None:
 			curat = T.transponderReferinta(tp, orbital, slot)
 			semn = self._amprente_ref.get(slot)
@@ -757,17 +808,26 @@ class PozitieMotor(object):
 		self._amprente_ref[slot] = semn
 		return semn
 
-	def _referinte(self, slot, sat, tp_canal):
-		"""cel mult REFERINTE_MAX transpondere ale satelitului de incercat, fara cel al canalului: intai cele prinse cel
-		mai recent, apoi din lista satelitului, in ordinea ocolirii (orizontale, DVB-S cu rata mare)"""
+	def _referinte(self, slot, sat, tp_canal, cu_id=False):
+		"""List recent then catalog carriers. Recovery needs an unambiguous transport ID as well."""
 		if REFERINTE_MAX <= 0:
 			return []
 		semn = self._verificaAmprentaReferinte(slot)
 		self._locale.cere()
 		baza_locala = self._locale.baza
-		# un transponder care are un geaman pe alt satelit al motorului (aceeasi polarizare, frecventa si rata) s-ar
-		# prinde si cu antena oprita acolo: nu dovedeste nimic, deci nu e referinta. Listele celorlalti sateliti se
-		# citesc o singura data, numai cand chiar e de judecat un transponder (bucla principala nu are voie sa stea)
+		# Index only the requested satellite. Apply the same check to learned, XML and local
+		# candidates before the reference limit, so an unknown carrier cannot crowd out a known one.
+		indice = {}
+		if cu_id:
+			for x in baza_locala.get(sat, ()):
+				indice.setdefault(x["frequency"] // 1000, []).append(x)
+			if not indice:
+				return []
+			g = _gasire()
+			marja = (g.TOLERANTA_FRECVENTA_KHZ + 999) // 1000
+		# A transponder that has a twin on another motor satellite (same polarization, frequency, and rate) would
+		# lock even with the antenna stopped there: it proves nothing, so it is not a reference. Lists of other
+		# satellites are read once, only when a transponder is actually to be judged (main loop must not stall).
 		vecini = []
 
 		def bun(tp, alese):
@@ -781,7 +841,7 @@ class PozitieMotor(object):
 				return False
 			if not vecini:
 				vecine = _transpondereVecine(slot, sat)
-				# Si catalogul vecin poate fi gol: un geaman din lamedb ramane ambiguu.
+				# Even the neighbor catalog can be empty: a twin from lamedb remains ambiguous.
 				for orbital, _nume in T.sateliti(slot):
 					if orbital == sat:
 						continue
@@ -792,7 +852,19 @@ class PozitieMotor(object):
 						except (KeyError,TypeError,ValueError):
 							continue
 				vecini.append(vecine)
-			return not _areGeaman(tp, vecini[0])
+			if _areGeaman(tp, vecini[0]):
+				return False
+			if cu_id:
+				mhz = tp["frequency"] // 1000
+				ids = {(x["tsid"], x["onid"]) for f in range(mhz - marja, mhz + marja + 1)
+					for x in indice.get(f, ()) if g.acelasi_transponder(tp, x)}
+				if len(ids) != 1:
+					return False
+				tsid, onid = ids.pop()
+				if not (0 < tsid < 0xffff and 0 < onid < 0xffff):
+					return False
+				tp["tsid"], tp["onid"] = tsid, onid
+			return True
 		alese = []
 		for x in self._invatate.get(sat, []):
 			tp = T.transponderReferinta(x, sat, slot)
@@ -824,26 +896,36 @@ class PozitieMotor(object):
 		return alese
 
 	def _asteaptaReferinte(self):
-		# Prima citire de disc nu inseamna catalog gol. Se reincearca la bataia obisnuita, cel mult cat o
-		# prindere de referinta; un disc blocat nu suspenda readucerea fara limita.
+		# First disk read does not mean empty catalog. Retried at the usual beat, at most as long as a
+		# reference lock; a blocked disk does not suspend recovery indefinitely.
 		return REFERINTE_MAX > 0 and self._locale.pregatire and T.acum() - self._locale.pornita_la < VERIFICARE_PRINDERE_S
 
 	def _dupaZap(self, slot, orbital, program, acum):
-		"""True cand pierderea incepe la un zap fara mutarea antenei, de pe un canal blocat pe acelasi satelit: ultima
-		blocare confirmata e a altui program, pe acelasi satelit, cu cel mult DUPA_ZAP_S in urma"""
+		"""True when loss starts at a zap without antenna move, from a channel locked on the same satellite: last
+		confirmed lock is of another program, on the same satellite, at most DUPA_ZAP_S ago."""
 		b = self._blocat.get(slot)
 		if program is None or b is None or len(b) < 3 or b[2] is None:
 			return False
 		return b[1] == orbital and b[2] != program and acum - b[0] <= DUPA_ZAP_S
 
+	def _referintaDupaZap(self, slot, orbital, program):
+		# Another service can share the same carrier. Never use a saved position
+		# or a reference learned on another tuner as proof of recent reception.
+		sursa, tp = self._invatat_program.get(slot, (None, None))
+		if not tp or sursa != self._blocat[slot][2] or tp.get("orbital_position") != orbital:
+			return
+		canal, prins = T.programPeTuner(slot)
+		if canal and not prins and canal.get("orbital_position") == orbital and not _acelasiTp(tp, canal):
+			self._tp_dupa_zap[slot] = (program, _tpText(tp))
+
 	def _blocatDupa(self, slot, orbital, de_la):
-		"""True daca programul de pe slot a avut blocare confirmata pe `orbital` la ora `de_la` sau dupa"""
+		"""True if program on slot had confirmed lock on `orbital` at time `de_la` or later."""
 		b = self._blocat.get(slot)
 		return b is not None and b[1] == orbital and b[0] >= de_la
 
 	def _plecareDovedita(self, slot, de_la, la, pornire_ms):
-		"""plecarea mutarii (de_la), daca e dovedita de semnal: blocare confirmata pe ea cu cel mult PLECARE_DOVEDITA_S
-		inainte de pornirea mutarii; altfel None (pozitie redata la pornire, tunerul liber de mult: antena putea pleca)"""
+		"""Move departure (de_la), if proven by signal: confirmed lock on it at most PLECARE_DOVEDITA_S before move
+		start; otherwise None (position played at startup, tuner free for a long time: antenna could have left)."""
 		if de_la is None or de_la < 0 or de_la == la:
 			return None
 		b = self._blocat.get(slot)
@@ -855,7 +937,7 @@ class PozitieMotor(object):
 		return de_la
 
 	def _plafon(self):
-		"""Components/HdsMotorPlafon: timpul maxim al nucleului cand plecarea antenei nu se stie (nu arunca)"""
+		"""Components/HdsMotorPlafon: maximum kernel time when antenna departure is unknown (do not throw)."""
 		try:
 			from Components import HdsMotorPlafon
 		except Exception as e:
@@ -867,12 +949,12 @@ class PozitieMotor(object):
 
 	def _tineMinte(self, slot, pereche, pe_slot, semnal):
 		intrare = self.scris.get(str(slot)) or {}
-		# perechile unui fisier strain sunt (-1, -1) in memorie (__init__), deci prima pereche cu semnal se scrie, cu
-		# semnul nou, chiar daca e aceeasi ca in copie: altfel fiecare pornire ar trimite din nou comanda
+		# Pairs of a foreign file are (-1, -1) in memory (__init__), so the first pair with signal is written, with the new
+		# sign, even if it is the same as in the copy: otherwise every startup would send the command again.
 		vechi = _pereche(intrare)
 		confirmat_vechi = _confirmat(intrare)
 		if confirmat_vechi < 0 and vechi[0] >= 0 and vechi[1] >= 0:
-			# o pereche buna din fisier s-a scris numai cu semnal (fisier de dinainte de MOT1, fara camp): ea e confirmata
+			# A good pair from the file was written only with signal (file from before MOT1, no field): it is confirmed.
 			confirmat_vechi = vechi[0]
 		confirmat = confirmat_vechi
 		if pereche[0] < 0 or pereche[1] < 0:
@@ -887,9 +969,9 @@ class PozitieMotor(object):
 			nou = (-1, -1)
 		if nou == vechi and intrare and confirmat == confirmat_vechi:
 			return
-		# "confirmat" (MOT1, 26.11): ultima pozitie prinsa cu semnal. Ramane si cand perechea devine "necunoscut" (readucerea,
-		# plasa, o miscare in curs), nu se da niciodata nucleului si foloseste numai panoului motorului (HdsMotorStare): tinta
-		# egala cu ea = mutare de siguranta fara fereastra; alta tinta = plecarea estimata, cu drumul animat
+		# "Confirmed" (MOT1, 26.11): last position locked with signal. Remains even when the pair becomes "unknown" (recovery,
+		# net, move in progress), is never given to the kernel and is used only by the motor panel (HdsMotorStare): target
+		# equal to it = safety move without window; other target = estimated departure, with animated path.
 		self.scris[str(slot)] = {"orbital": nou[0], "cmd": nou[1], "amprenta": self._amprenta(slot), "confirmat": confirmat}
 		self._scrie()
 
@@ -904,11 +986,11 @@ class PozitieMotor(object):
 		except Exception:
 			miscare = False
 		if miscare or pereche != p["pereche"]:
-			# nucleul a trimis o comanda (sau pozitia a fost uitata): plasa nu mai are rost
+			# Kernel sent a command (or position was forgotten): net is pointless.
 			del self.plasa[slot]
 			return
 		if not pe_slot:
-			# tunerul nu e al programului (standby, alt tuner, un ecran care l-a luat): numaratoarea incepe din nou
+			# Tuner is not the program's (standby, other tuner, a screen that took it): counting starts again.
 			p["vazut_la"] = None
 			p["program"] = None
 			return
@@ -924,7 +1006,7 @@ class PozitieMotor(object):
 			p["zap_la"] = None
 			return
 		if program != p["program"]:
-			# zap pe acelasi satelit: numaratoarea merge mai departe, programul nou are ZAP_PRINDERE_S sa prinda singur
+			# Zap on same satellite: counting continues, new program has ZAP_PRINDERE_S to lock by itself.
 			p["program"] = program
 			p["zap_la"] = acum
 		if acum - p["vazut_la"] < PLASA_S:
@@ -943,9 +1025,9 @@ class PozitieMotor(object):
 		self._acordaDinNou(slot)
 
 	def _plasaLaVerificare(self, sec, slot):
-		"""pozitia redata la pornire, programul fara semnal: intai verificarea pe referinte. Prinsa = pozitia e buna si
-		transponderul canalului nu emite (nicio comanda); altfel incercarea readucerii uita pozitia si porneste programul
-		iar, deci comanda pleaca la fel ca din plasa. True daca a pornit verificarea."""
+		"""Position played at startup, program without signal: first check on references. Locked = position is good
+		and channel transponder is not broadcasting (no command); otherwise recovery attempt forgets position and starts
+		program again, so command leaves same as from net. True if check started."""
 		e = self._readuceri.get(slot)
 		if e is None or e["fel"] != "televizor" or e.get("verificare") is not None or e.get("ocolire") is not None:
 			return False
@@ -964,24 +1046,24 @@ class PozitieMotor(object):
 			ref = T.programCurent()
 		except Exception:
 			return None
-		# canalul de satelit inlocuit de internet ramane programul sirului (fara "alt program" la trecere)
+		# Satellite channel replaced by internet remains the sequence program (no "other program" on switch).
 		sat = _rezervaRefSatelit()
 		if sat is not None:
 			return sat
 		return _textProgram(ref) if ref is not None else None
 
-	# ------------------------------------------------------------------ plasa de sosire
+	# ------------------------------------------------------------------ arrival net
 
 	def _sosire(self, sec, slot, pe_slot, semnal):
-		"""O mutare a nucleului terminata fara semnal se judeca o singura data, la SOSIRE_ASTEPTARE_MS de la oprire: daca
-		programul tot nu are semnal, comanda se trimite inca o data (_reiaComanda). Mutarea pornita de reluare nu mai are
-		reluare (fara bucle)."""
+		"""A kernel move finished without signal is judged once, at SOSIRE_ASTEPTARE_MS from stop: if
+		program still has no signal, command is sent again (_reiaComanda). Move started by retry has no
+		retry (no loops)."""
 		try:
 			if not sec.hdsRotorInfoValid(slot):
 				return
 			oprit_de = int(sec.hdsRotorStoppedMs(slot))
 			if oprit_de < 0:
-				return   # in mers, sau comanda notata si motorul inca nepornit
+				return   # Moving, or command noted and motor not yet started.
 			trecut = int(sec.hdsRotorElapsedMs(slot))
 			la = int(sec.hdsRotorToOrbital(slot))
 			cmd = int(sec.hdsRotorCmd(slot))
@@ -995,9 +1077,9 @@ class PozitieMotor(object):
 		pornire = T.acum() * 1000.0 - max(0, trecut) - oprit_de
 		vechi = self._judecate.get(slot)
 		if vechi is not None and vechi[0] == la and vechi[1] == cmd and abs(vechi[2] - pornire) <= POTRIVIRE_MS:
-			return   # judecata deja
+			return   # Already judged.
 		if sosire == 1 and oprit_de < SOSIRE_ASTEPTARE_MS:
-			return   # semnalul mai poate veni (nucleul acordeaza din nou dupa oprire); se judeca mai tarziu
+			return   # Signal may still come (kernel tunes again after stop); judged later.
 		if sosire == 1 and not (pe_slot and semnal) and self._asteaptaReferinte():
 			return
 		self._judecate[slot] = (la, cmd, pornire)
@@ -1006,17 +1088,17 @@ class PozitieMotor(object):
 			r["pornita_la"] - POTRIVIRE_MS <= pornire <= r["pornita_la"] + RELUARE_VALABILA_MS
 		if a_reluarii or (r is not None and r["slot"] == slot and r["pornita_la"] is not None and
 				pornire > r["pornita_la"] + RELUARE_VALABILA_MS):
-			# mutarea reluarii s-a terminat (sau a trecut de mult fara ea): reluarea s-a incheiat
+			# Retry move finished (or passed long ago without it): retry ended.
 			self._reluare = None
 		if sosire != 1 or oprit_de > SOSIRE_VECHE_MS:
-			return   # sosire cu semnal, o oprire care nu e sosire (zap in mers, standby, comenzile manuale) sau veche
+			return   # Arrival with signal, a stop that is not arrival (zap while moving, standby, manual commands) or old.
 		if self._aReaducerii(slot, la, pornire):
-			return   # mutarea pornita de readucere: o judeca readucerea, cu pasii ei (fara oprirea programului)
+			return   # Move started by recovery: recovery judges it, with its steps (without stopping program).
 		if pe_slot and semnal:
-			return   # semnalul a venit dupa oprire
+			return   # Signal came after stop.
 		if self._blocatDupa(slot, la, T.acum() - oprit_de / 1000.0 + SOSIRE_SEMNAL_MARJA_S):
-			# blocarea a venit dupa oprire si s-a pierdut pana la judecata: antena a ajuns (transponder slab); o pierdere
-			# mai lunga o judeca readucerea, cu READUCERE_S la rand
+			# Lock came after stop and was lost until judgment: antenna arrived (weak transponder); a longer loss
+			# is judged by recovery, with READUCERE_S in a row.
 			T.jurnal("dupa mutarea spre %s semnalul a venit si s-a pierdut din nou: antena a ajuns, comanda nu se trimite "
 				"din nou" % _gradeText(la))
 			return
@@ -1028,11 +1110,11 @@ class PozitieMotor(object):
 	def _reiaComanda(self, sec, slot, la, pe_slot, de_la=-1, pornire=0.0):
 		nume = T.numeTuner(slot)
 		if not pe_slot:
-			return   # programul nu e pe acest tuner (standby, alt tuner, un ecran care l-a luat)
+			return   # Program is not on this tuner (standby, other tuner, a screen that took it).
 		if self._de_reluat is not None or self._reluare is not None:
-			return   # o pauza e deja in curs
+			return   # A pause is already in progress.
 		if _orbitalProgram() != la:
-			return   # programul de acum e pe alt satelit: zap-ul omului are intaietate
+			return   # Current program is on another satellite: user's zap has priority.
 		if T.inregistrarePeAntena(slot):
 			T.jurnal("fara semnal dupa mutarea spre %s, dar o inregistrare foloseste antena: comanda nu se trimite din "
 				"nou" % _gradeText(la))
@@ -1042,7 +1124,7 @@ class PozitieMotor(object):
 				% _gradeText(la))
 			return
 		if self._verificaInainteDeReluare(sec, slot, la, de_la, pornire):
-			return   # verificarea pe alt transponder al tintei hotaraste daca se mai trimite comanda
+			return   # Check on another target transponder decides if command is sent again.
 		self._pozitieReluare(sec, slot, la, de_la, pornire, "programul se opreste si porneste din nou peste %.1f s" % (
 			ELIBERARE_CANAL_MS / 1000.0))
 		self._reluare = {"slot": slot, "la": la, "pornita_la": None}
@@ -1050,20 +1132,20 @@ class PozitieMotor(object):
 			self._reluare = None
 
 	def _pozitieReluare(self, sec, slot, la, de_la, pornire, cum):
-		"""pozitia de dinaintea comenzii trimise din nou: plecarea, cand e dovedita de semnal (drumul stiut), altfel uitata
-		(drumul cel mai lung); `cum` spune in jurnal cum porneste programul iar"""
+		"""Position before command sent again: departure, when proven by signal (known path), otherwise forgotten
+		(longest path); `cum` says in log how program starts again."""
 		nume = T.numeTuner(slot)
 		plecare = self._plecareDovedita(slot, de_la, la, pornire)
 		pune = getattr(sec, "hdsRestoreRotorPosition", None)
 		if plecare is not None and pune is not None:
-			# antena era pe satelitul plecarii la pornirea mutarii (semnalul il arata) si n-a ajuns: e intre plecare si
-			# tinta. Pozitia crezuta = plecarea, cu comanda -1 (nevalidata): nucleul trimite opririle si comanda, cu
-			# drumul stiut (tinerea pe 18 V si timpul maxim pentru aceste grade), nu cu drumul cel mai lung
+			# Antenna was on departure satellite at move start (signal shows it) and didn't arrive: it is between
+			# departure and target. Believed position = departure, with command -1 (unvalidated): kernel sends stops
+			# and command, with known path (18V hold and max time for these degrees), not longest path.
 			T.jurnal("tunerul %s: mutarea spre %s s-a terminat fara semnal; antena era pe %s la pornire, deci pozitia se pune "
 				"acolo, %s, ca nucleul sa trimita comanda de motor inca o data, cu drumul stiut" % (nume, _gradeText(la),
 				_gradeText(plecare), cum))
 			pune(slot, plecare, -1)
-			# cu plecarea stiuta mutarea ar parea o masuratoare buna, dar antena putea fi deja pe drum: nu se invata
+			# With known departure move would seem a good measurement, but antenna could have been already on the way: not learned.
 			try:
 				from Components import HdsMotorViteza as V
 				V.faraInvatare(slot, la)
@@ -1075,9 +1157,9 @@ class PozitieMotor(object):
 			sec.hdsForgetRotorPosition(slot)
 
 	def _verificaInainteDeReluare(self, sec, slot, la, de_la, pornire):
-		"""inaintea comenzii trimise din nou: verificarea pe alt transponder al tintei, fara comanda de motor. Prinsa =
-		antena a ajuns, iar transponderul canalului nu emite: nicio comanda. Altfel comanda pleaca de la capatul
-		verificarii (_reiaCuTunerul). True daca verificarea a pornit."""
+		"""Before command sent again: check on another target transponder, without motor command. Locked = antenna
+		arrived, and channel transponder is not broadcasting: no command. Otherwise command leaves from
+		end of check (_reiaCuTunerul). True if check started."""
 		e = self._readuceri.get(slot)
 		if e is None or e["sat"] != la or e.get("verificare") is not None or e.get("ocolire") is not None:
 			return False
@@ -1091,9 +1173,9 @@ class PozitieMotor(object):
 		return True
 
 	def _reiaCuTunerul(self, sec, slot, e, acum, luare, ds):
-		"""verificarea de dupa o mutare terminata fara semnal nu a prins nimic: comanda se trimite din nou, ca la plasa de
-		sosire, cu tunerul luat de verificare: pozitia pusa, tunerul dat inapoi, programul pornit iar (mutarea lui e a
-		reluarii, deci nu se mai reia)"""
+		"""Check after move finished without signal locked nothing: command is sent again, like at arrival net,
+		with tuner taken by check: position set, tuner given back, program started again (its move is the
+		retry's, so it doesn't retry)."""
 		la = e["sat"]
 		self._pozitieReluare(sec, slot, la, ds["de_la"], ds["pornire"], "programul porneste iar")
 		ref = luare.uita_canalul() if luare is not None else None
@@ -1105,8 +1187,8 @@ class PozitieMotor(object):
 		_pornesteProgramul(ref)
 
 	def _acordaDinNou(self, slot):
-		"""programul se opreste acum si porneste abia dupa ELIBERARE_CANAL_MS, pe un canal nou, deci cu acord nou si cu
-		comanda de motor (pornit imediat ar lua canalul pastrat de nucleu, fara acord). True daca s-a oprit."""
+		"""Program stops now and starts only after ELIBERARE_CANAL_MS, on a new channel, so with new tuning and motor
+		command (started immediately it would take channel kept by kernel, without tuning). True if stopped."""
 		nav = _navigatie()
 		if nav is None:
 			return False
@@ -1126,10 +1208,10 @@ class PozitieMotor(object):
 		self._t_reluare.start(ELIBERARE_CANAL_MS, True)
 		return True
 
-	# ------------------------------------------------------------------ readucerea
+	# ------------------------------------------------------------------ restoring
 
 	def _aReaducerii(self, slot, la, pornire):
-		"""True daca mutarea (tinta, pornirea in ms) e cea pornita de ultima incercare de readucere pe slot"""
+		"""True if move (target, start in ms) is the one started by last recovery attempt on slot."""
 		for tinta, ms in self._mutari_readucere.get(slot) or ():
 			if tinta == la and ms - POTRIVIRE_MS <= pornire <= ms + RELUARE_VALABILA_MS:
 				return True
@@ -1139,27 +1221,28 @@ class PozitieMotor(object):
 		if self._readucere_lipsa:
 			return
 		if self._la_loc_dovedit.get(slot) is not None:
-			# dovada antenei la locul ei (MOT1) se uita la orice mutare a motorului pe tuner si la un ecran al antenei
+			# Antenna proof in place (MOT1) is forgotten at any motor move on tuner and at an antenna screen.
 			try:
 				misca = int(sec.hdsRotorMovingSlot()) == slot
 			except (AttributeError, TypeError, ValueError):
 				misca = False
 			if misca or _omulLaAntena():
+				self._tp_dupa_zap.pop(slot, None)
 				del self._la_loc_dovedit[slot]
 		try:
 			self._readucere(sec, slot, pe_slot, semnal)
 			self._panouLaSfarsit(sec, slot)
 		except Exception as e:
-			# o greseala aici nu are voie sa lase panoul automat si mesajul de rotire ascunse pentru totdeauna, nici
-			# tunerul luat de ocolire si programul oprit
+			# A mistake here must not leave automatic panel and rotation message hidden forever, nor tuner
+			# taken by bypass and program stopped.
 			self._ocolireDeUrgenta(slot)
 			self._panou_pana.pop(slot, None)
 			_panouAscuns(False)
 			T.jurnal("readucerea antenei: %r" % (e,))
 
 	def _panouLaSfarsit(self, sec, slot):
-		"""dupa readucere panoul automat ramane ascuns si cat ar arata el mutarea oprita (HdsMotorStare,
-		MILISECUNDE_DUPA_SOSIRE); altfel ar aparea pe televizor "Antena a ajuns" dupa fiecare readucere"""
+		"""After recovery automatic panel remains hidden even while it would show stopped move (HdsMotorStare,
+		MILISECUNDE_DUPA_SOSIRE); otherwise "Antenna arrived" would appear on TV after every recovery."""
 		if not self._panou_pana.get(slot):
 			return
 		try:
@@ -1177,19 +1260,24 @@ class PozitieMotor(object):
 		acum = T.acum()
 		e = self._readuceri.get(slot)
 		if e is not None and e.get("ocolire") is not None:
-			# programul e oprit de ocolire: tunerul e al nostru pana la intoarcere
+			# Program is stopped by bypass: tuner is ours until return.
 			self._ocolireBate(sec, slot, e, acum)
 			return
 		if e is not None and e.get("verificare") is not None:
-			# programul e oprit de verificarea pe referinte: tunerul e al nostru pana la capatul ei
+			# Program is stopped by reference check: tuner is ours until its end.
 			self._verificareBate(sec, slot, e, acum)
 			return
 		u = _utilizator(slot, pe_slot, semnal)
 		if u is None:
+			if self._de_reluat is None:
+				self._tp_dupa_zap.pop(slot, None)
 			self._incheie(sec, slot, "tunerul nu mai e folosit de program sau de o inregistrare")
 			return
 		fel, semnal, orbital = u
 		program = self._programCurent() if fel == "televizor" else None
+		ref = self._tp_dupa_zap.get(slot)
+		if ref and (semnal or ref[0] != program or self._la_loc_dovedit.get(slot) != orbital):
+			del self._tp_dupa_zap[slot]
 		if self._la_loc_dovedit.get(slot) not in (None, orbital):
 			del self._la_loc_dovedit[slot]   # alt satelit: dovada era a celuilalt
 		if e is not None and e["sat"] != orbital:
@@ -1197,13 +1285,13 @@ class PozitieMotor(object):
 			e = None
 		elif e is not None and e.get("program") is not None and program is not None and program != e["program"]:
 			if e.get("la_loc") is not None or e["revenit_la"] is not None:
-				# zap pe acelasi satelit dupa ce verificarea a aratat antena la locul ei sau dupa ce semnalul a revenit:
-				# nu e nicio readucere de amanat; sir nou pentru programul nou (zap-urile urmatoare
-				# il pastreaza)
+				# Zap on same satellite after check showed antenna in place or after signal returned: no
+				# recovery to postpone; new sequence for new program (subsequent zaps
+				# keep it).
 				self._incheie(sec, slot, "alt program")
 				e = None
 			else:
-				# zap pe acelasi satelit cat readucerea e deschisa: sirul ramane (pierderea se numara de la inceputul ei)
+				# Zap on same satellite while recovery is open: sequence remains (loss is counted from its beginning).
 				self._zapAcelasiSatelit(slot, e, program, semnal, acum)
 		if semnal:
 			if e is not None:
@@ -1216,18 +1304,20 @@ class PozitieMotor(object):
 				"dupa_zap": self._dupaZap(slot, orbital, program, acum), "verificare": None, "verificari": 0,
 				"verificare_refuz": None, "la_loc": None, "la_loc_n": 0}
 			self._readuceri[slot] = e
+			if e["dupa_zap"] and self._la_loc_dovedit.get(slot) == orbital:
+				self._referintaDupaZap(slot, orbital, program)
 		e["fel"] = fel
 		if e.get("oprita") is not None:
-			# readucerea s-a oprit dupa READUCERE_INCERCARI_MAX incercari: alt canal pe acelasi satelit nu schimba
-			# rezultatul celor trei incercari; reluare la alt satelit, semnal
-			# sau pana deschide omul un ecran al antenei (atunci sir nou, de la zero)
+			# Recovery stopped after READUCERE_INCERCARI_MAX attempts: another channel on same satellite does not change
+			# result of the three attempts; retry on another satellite, signal,
+			# or until user opens an antenna screen (then new sequence, from zero).
 			if _omulLaAntena():
 				del self._readuceri[slot]
 				T.jurnal("tunerul %s: un ecran al antenei e deschis; readucerea spre %s porneste din nou de la zero" % (
 					T.numeTuner(slot), _gradeText(e["sat"])))
 			return
 		if e["revenit_la"] is not None:
-			# semnalul adus a tinut mai putin de READUCERE_STABIL_S: pasii continua
+			# the brought signal lasted less than READUCERE_STABIL_S: steps continue
 			e["revenit_la"] = None
 			e["pierdut_la"] = acum
 			e["fara_de"] = None
@@ -1241,13 +1331,13 @@ class PozitieMotor(object):
 		except (AttributeError, TypeError, ValueError):
 			return
 		if miscare or crezuta != orbital:
-			# motorul merge (atunci asteptam oprirea), sau nucleul nu crede antena pe acest satelit (atunci acordul
-			# urmator trimite oricum comanda): numaratoarea incepe din nou
+			# Motor is moving (waiting for stop), or kernel doesn't believe antenna is on this satellite
+			# (next tune sends command anyway): counter restarts
 			e["fara_de"] = None
 			return
 		motiv = self._opritaDe(slot, fel)
 		if motiv:
-			# numaratoarea incepe din nou dupa ce se termina ce a oprit-o (ecranul inchis, tunerul dat inapoi)
+			# Counter restarts after the process that stopped it finishes (screen closed, tuner set back)
 			if motiv != self._readucere_oprita:
 				T.jurnal("tunerul %s fara semnal pe %s; readucerea asteapta: %s" % (T.numeTuner(slot), _gradeText(orbital),
 					motiv))
@@ -1263,47 +1353,37 @@ class PozitieMotor(object):
 		if e["urmatoarea_la"] is not None and acum < e["urmatoarea_la"]:
 			return
 		if e.get("zap_la") is not None and acum - e["zap_la"] < ZAP_PRINDERE_S:
-			return   # programul ales de om abia a acordat: are cateva secunde sa prinda singur
+			return   # User-selected program just tuned: has a few seconds to lock on its own
 		if e["fel"] == "televizor" and self._reacordeazaIntai(slot, e, acum):
 			return
 		if self._la_loc_dovedit.get(slot) == e["sat"]:
-			return   # o inregistrare sau releul pe antena dovedita la locul ei: nici verificare, nici comanda de motor
+			return   # A recording or relay on antenna proven in place: no verification, no motor command
 		self._incearca(sec, slot, e, acum)
 
 	def _reacordeazaIntai(self, slot, e, acum):
-		"""MOT1 (ZGEMMA H8.2H Plus .129, 26.11 22:30-22:55): tunerul hi3716 pierde scurt prinderea (0,2 s), iar enigma2 scrie
-		atunci FE_TIMEDOUT / tune failed si programul ramane fara semnal; readucerea muta apoi tunerul pe referinte si
-		trimite comanda de motor, deci o clipire ajungea o pauza de 1-2 minute. Imaginea a adus-o inapoi repornirea
-		programului (acord nou, pozitia stiuta, goto_omis, semnal in 149 ms), nu motorul. Acum:
-		- intai o reacordare pe acelasi transponder, fara comanda de motor (programul oprit si pornit iar dupa
-		  ELIBERARE_CANAL_MS, ca plasa); verificarea si incercarile vin numai daca semnalul lipseste tot si dupa ea, deci
-		  dupa cel putin ~30 s fara semnal la rand (READUCERE_S, reacordarea, inca READUCERE_S);
-		- cu antena dovedita la locul ei pe acest satelit (o referinta prinsa): numai reacordari, cel mult una la
-		  READUCERE_PASI_S[0], niciodata verificare sau comanda de motor.
-		True cand nu mai e nimic de facut acum."""
+		"""Try one quiet retune before checking independent transponders.
+		A previously good position must not suppress recovery indefinitely."""
 		if not READUCERE_MOT1:
 			return False
 		r = self._reacordat.get(slot)
-		e["fara_de"] = None
-		if self._la_loc_dovedit.get(slot) == e["sat"]:
-			# pasii: 2 min, 5 min, apoi la 30 min (un transponder oprit nu e oprit si pornit toata noaptea la 2 min)
-			n = r[2] if r is not None and r[0] == e["sat"] else 0
-			pas = READUCERE_PASI_S[n - 1] if 0 < n <= len(READUCERE_PASI_S) else REACORDARE_RAR_S
-			if r is None or r[0] != e["sat"] or acum - r[1] >= pas:
-				self._reacordeaza(slot, e, acum, "antena e dovedita la locul ei")
-			return True
 		if e["incercari"] or e.get("verificari") or (r is not None and r[0] == e["sat"] and
 				acum - r[1] < REACORDARE_VALABILA_S):
-			# reacordarea s-a facut si semnalul tot lipseste (sau readucerea e deja pornita): pasii obisnuiti
-			e["fara_de"] = acum - READUCERE_S
+			# The quiet retune can destroy the previous recovery state while
+			# the service is stopped. Decide here, once it is playing again.
+			if self._la_loc_dovedit.get(slot) == e["sat"] or _pereche(self.scris.get(str(slot), {}))[0] == e["sat"]:
+				e["doar_direct"] = True
+			self._la_loc_dovedit.pop(slot, None)
 			return False
+		e["fara_de"] = None
 		self._reacordeaza(slot, e, acum, "intai fara comanda de motor")
 		return True
 
 	def _noteazaReferintele(self, sat, v, cate):
-		"""dupa o verificare: referintele prinse sunt vii, celelalte (din primele `cate`) mai au un esec"""
+		"""Count matches and missing locks. A foreign or unreadable stream proves neither."""
 		for j in range(min(cate, len(v["refs"]))):
 			cheie = _cheieTp(sat, v["refs"][j])
+			if j in v.get("neconfirmate", ()):
+				continue
 			if j in v.get("blocate", ()):
 				self._vii.add(cheie)
 				self._moarte.discard(cheie)
@@ -1311,29 +1391,28 @@ class PozitieMotor(object):
 				self._esecuri_ref[cheie] = self._esecuri_ref.get(cheie, 0) + 1
 
 	def _reacordeaza(self, slot, e, acum, motiv):
-		r = self._reacordat.get(slot)
-		self._reacordat[slot] = (e["sat"], acum, (r[2] + 1) if r is not None and r[0] == e["sat"] else 1)
+		self._reacordat[slot] = (e["sat"], acum)
 		T.jurnal("tunerul %s: fara semnal de %d s pe %s: programul se acordeaza din nou pe acelasi transponder, fara comanda de "
 			"motor (%s)" % (T.numeTuner(slot), int(acum - e["pierdut_la"]), _gradeText(e["sat"]), motiv))
 		self._acordaDinNou(slot)
 
 	def _zapAcelasiSatelit(self, slot, e, program, semnal, acum):
-		"""zap pe acelasi satelit cat semnalul nu a revenit, inclusiv dupa oprirea readucerii: sirul
-		ramane (numaratoarea, verificarile, incercarile, pasii si ocolirile), se schimba numai programul lui; programul nou
-		are ZAP_PRINDERE_S sa prinda singur inainte ca o verificare sau o incercare sa-i ia tunerul"""
+		"""zap on the same satellite while signal has not returned, including after stopping the
+		recovery: the thread remains (count, verifications, attempts, steps and bypasses), only its program changes; the new
+		program has ZAP_PRINDERE_S to catch by itself before a verification or attempt takes its tuner"""
 		e["program"] = program
 		e["zap_la"] = acum
 		inc = e["incercarea"]
 		if inc is not None and not inc["judecata"]:
-			# pozitia e uitata de incercare: acordul zap-ului trimite inca o data comanda spre aceeasi tinta; mutarea lui e
-			# tot a readucerii (o judeca ea, nu plasa de sosire). Zap-ul a venit cel mult o bataie inainte
+			# Position is forgotten by attempt: zap tune sends command to the same target again; its movement is still
+			# the restore's (it judges it, not the arrival net). Zap came at most one beat before
 			self._mutari_readucere.setdefault(slot, []).append((e["sat"], acum * 1000.0 - BATAIE_MS))
 		T.jurnal("tunerul %s: zap pe acelasi satelit (%s) cat lipseste semnalul; readucerea merge mai departe (pierdere "
 			"de %d s, %s)" % (T.numeTuner(slot), _gradeText(e["sat"]), int(acum - e["pierdut_la"]),
 			"cu semnal acum" if semnal else "programul are %d s sa prinda" % ZAP_PRINDERE_S))
 
 	def _opritaDe(self, slot, fel):
-		"""de ce nu se face acum readucerea, sau None"""
+		"""Why restore is not done now, or None"""
 		if T.lacatProba():
 			return "lacatul probei (fara comenzi de motor)"
 		if _comenziMotorActive() or _stapanComenzi():
@@ -1362,7 +1441,7 @@ class PozitieMotor(object):
 			self._readucere_lipsa = True
 			T.jurnal("nucleul nu are hdsReaduceAntena; antena nu se readuce dupa pierderea semnalului")
 			return
-		# inaintea oricarei mutari: verificarea pe alt transponder al aceluiasi satelit, fara comanda de motor
+		# Before any movement: verification on another transponder of the same satellite, without motor command
 		referinte, motiv = self._alegeVerificarea(sec, slot, e)
 		if referinte:
 			e["verificare_refuz"] = None
@@ -1375,17 +1454,17 @@ class PozitieMotor(object):
 		self._incercare(sec, slot, e, acum)
 
 	def _incercare(self, sec, slot, e, acum, luare=None):
-		"""o incercare de readucere (directa sau prin ocolire); `luare` = tunerul tinut de verificarea fara semnal"""
+		"""a recovery attempt (direct or via bypass); `luare` = tuner held by the no-signal verification"""
 		readuce = getattr(sec, "hdsReaduceAntena", None)
 		n = e["incercari"] + 1
 		e["incercari"] = n
 		e["ultima_la"] = acum
-		# pasul pana la urmatoarea: dupa cate incercari la rand ar fi fara semnal, cu aceasta
+		# Step until next: after how many consecutive attempts without signal, with this one
 		e["urmatoarea_la"] = acum + READUCERE_PASI_S[min(e["esecuri"] + 1, len(READUCERE_PASI_S)) - 1]
 		e["fara_de"] = None
 		fara_ms = int((acum - e["pierdut_la"]) * 1000)
 		if e["esecuri"]:
-			# incercarea de dinainte nu a adus semnalul: aceasta trece prin alta pozitie, daca se poate
+			# Previous attempt didn't bring signal: this one goes through another position, if possible
 			alegere, motiv = self._alegeOcolirea(sec, slot, e, cu_tunerul=luare is not None)
 			if alegere is not None:
 				e["ocolire_refuz"] = None
@@ -1397,11 +1476,11 @@ class PozitieMotor(object):
 					_gradeText(e["sat"]), motiv))
 		ref = None
 		if luare is not None:
-			# tunerul e al verificarii: se da inapoi; programul oprit de ea porneste iar cu pozitia uitata, deci acordul
-			# lui trimite comanda spre satelit (ca intoarcerea din ocolire)
+			# Tuner belongs to verification: it is given back; program stopped by it starts again with forgotten position, so
+			# its tune sends command to satellite (like return from bypass)
 			ref = luare.uita_canalul()
 			luare.elibereaza(reda_canalul=False)
-		# cererea intra in randurile nucleului (pozitia uitata, opririle, comanda); apoi randul pornirii
+		# Request enters kernel queues (forgotten position, stops, command); then start queue
 		T.anuntaCererea(CERERE_READUCERE % n)
 		self._rand(sec, slot, "pornita", n, e["sat"], fara_ms=fara_ms)
 		if ref is not None:
@@ -1421,15 +1500,15 @@ class PozitieMotor(object):
 			T.jurnal("readucerea antenei a dat eroare: %r" % (ex,))
 			cod = -9
 		if cod == 0 and e["fel"] == "transmisie" and _transmisieDinNou(sec, slot):
-			# tunerul releului e liber acum (nucleul: m_inuse 0, intre doua cereri sau in pauza canalului): pozitia e
-			# uitata, iar cererea urmatoare a releului acordeaza pe loc si trimite comanda; se judeca la fel
+			# Relay tuner is free now (kernel: m_inuse 0, between two requests or in channel pause): position is
+			# forgotten, and next relay request tunes on the spot and sends command; judged the same way
 			T.jurnal("tunerul %s: releul modulului de acces fara semnal pe %s: pozitia se uita, acordul cererii lui "
 				"urmatoare trimite comanda de motor (incercarea %d)" % (T.numeTuner(slot), _gradeText(e["sat"]), n))
 			cod = 1
 		urmatoarea = int(round(e["urmatoarea_la"] - acum))
 		if cod != 1:
-			# refuzul nucleului (nicio mutare) se numara si el spre oprire: altfel randul "refuzata" ar veni la 2 min
-			# toata noaptea
+			# Kernel refusal (no movement) is also counted towards stop: otherwise "refused" queue would come at 2
+			# min all night
 			e["refuzate"] = e.get("refuzate", 0) + 1
 			oprita = _faraSemnalLaRand(e) >= READUCERE_INCERCARI_MAX
 			e["ultima"] = {"faza": "refuzata", "cod": cod}
@@ -1450,8 +1529,8 @@ class PozitieMotor(object):
 			fara_ms // 1000, _gradeText(e["sat"]), n))
 
 	def _mutarea(self, sec, slot, e):
-		"""(oprit_de_ms, mers_ms, sosire) pentru mutarea pornita de ultima incercare (oprit_de_ms = -1 cat merge), sau None
-		cat nucleul nu arata una (tinta = satelitul sirului, pornita dupa incercare)"""
+		"""(oprit_de_ms, mers_ms, arrival) for the move started by the last attempt (oprit_de_ms = -1 while running), or None while
+		the core does not show one (target = thread satellite, started after attempt)"""
 		inc = e["incercarea"]
 		if inc is None:
 			return None
@@ -1472,9 +1551,9 @@ class PozitieMotor(object):
 		return oprit_de, trecut, sosire
 
 	def _judeca(self, sec, slot, e, acum):
-		"""incercarea fara semnal: se judeca cel mai devreme la READUCERE_JUDECATA_MIN_S de la pornire, dupa oprirea
-		motorului si SOSIRE_ASTEPTARE_MS (nucleul mai acordeaza o data dupa oprire), sau dupa READUCERE_JUDECATA_MAX_S
-		daca nucleul nu arata nicio oprire"""
+		"""no-signal attempt: judged at the earliest at READUCERE_JUDECATA_MIN_S from start, after motor
+		stop and SOSIRE_ASTEPTARE_MS (core tunes once more after stop), or after READUCERE_JUDECATA_MAX_S
+		if the core shows no stop"""
 		inc = e["incercarea"]
 		if acum - inc["la"] < READUCERE_JUDECATA_MIN_S:
 			return
@@ -1485,7 +1564,7 @@ class PozitieMotor(object):
 		inc["judecata"] = True
 		e["esecuri"] += 1
 		self._panou_pana[slot] = True
-		# fara semnal de la incercare: urmatoarea vine la pasul ei, fara inca READUCERE_S de numarat
+		# no signal from attempt: next one comes at its step, without another READUCERE_S to count
 		e["fara_de"] = acum - READUCERE_S
 		dupa_ms = int((acum - inc["la"]) * 1000)
 		mers_ms = m[1] if m is not None and m[0] >= 0 else -1
@@ -1501,8 +1580,8 @@ class PozitieMotor(object):
 			T.numeTuner(slot), _gradeText(e["sat"]), inc["n"], urmatoarea))
 
 	def _opreste(self, sec, slot, e, acum):
-		"""READUCERE_INCERCARI_MAX incercari fara semnal la rand: readucerea se opreste (nicio verificare, nicio comanda)
-		pana la alt satelit, semnal sau un ecran al antenei; pe televizor un singur mesaj"""
+		"""READUCERE_INCERCARI_MAX consecutive no-signal attempts: recovery stops (no verification, no command)
+		until another satellite, signal or an antenna screen; on TV a single message"""
 		e["oprita"] = {"la": acum}
 		e["urmatoarea_la"] = None
 		e["fara_de"] = None
@@ -1518,7 +1597,7 @@ class PozitieMotor(object):
 		e["fara_de"] = None
 		inc = e["incercarea"]
 		if e.get("la_loc") is not None and (inc is None or inc["judecata"]):
-			# antena era la locul ei (verificarea), iar transponderul canalului emite iar
+			# Antenna was in place (verification), and channel transponder is broadcasting again
 			del self._readuceri[slot]
 			T.jurnal("tunerul %s: semnalul a revenit pe %s fara nicio rotire (transponderul canalului emite iar)" % (
 				T.numeTuner(slot), _gradeText(e["sat"])))
@@ -1528,7 +1607,7 @@ class PozitieMotor(object):
 				inc["semnal_la"] = acum
 			m = self._mutarea(sec, slot, e)
 			if m is not None and m[0] < 0 and acum - inc["semnal_la"] < READUCERE_OPRIRE_MAX_S:
-				return   # motorul se opreste la semnal (sec.cpp, IF_TUNER_LOCKED_GOTO): randul asteapta cat a mers
+				return   # Motor stops at signal (sec.cpp, IF_TUNER_LOCKED_GOTO): queue waits as long as it moved
 			inc["judecata"] = True
 			self._panou_pana[slot] = True
 			dupa_ms = int((inc["semnal_la"] - inc["la"]) * 1000)
@@ -1537,20 +1616,20 @@ class PozitieMotor(object):
 			return
 		if e["revenit_la"] is None:
 			if not e["incercari"]:
-				del self._readuceri[slot]   # semnalul a venit singur, fara nicio incercare
+				del self._readuceri[slot]   # Signal came on its own, without any attempt
 				return
-			# semnalul a venit dupa o incercare judecata fara semnal (mai tarziu, sau adus de om)
+			# Signal came after an attempt judged without signal (later, or brought by user)
 			self._revenit(sec, slot, e, acum, e["incercari"], int((acum - e["ultima_la"]) * 1000), -1)
 			return
 		if acum - e["revenit_la"] >= READUCERE_STABIL_S:
-			del self._readuceri[slot]   # semnalul a tinut: pierderea urmatoare incepe iar de la READUCERE_S
+			del self._readuceri[slot]   # signal held: next loss starts again from READUCERE_S
 
 	def _revenit(self, sec, slot, e, acum, n, dupa_ms, mers_ms):
 		e["revenit_la"] = acum
 		e["incercarea"] = None
 		e.pop("oprita", None)
 		e["refuzate"] = 0
-		# semnalul a venit: urmatoarea pierdere (si o revenire scurta) incepe iar cu incercari directe si pasi scurti
+		# Signal came: next loss (and a short return) starts again with direct attempts and short steps
 		e["esecuri"] = 0
 		e["ocoliri"] = 0
 		e["ultima"] = {"faza": "semnal_revenit", "dupa_ms": dupa_ms, "mers_ms": mers_ms}
@@ -1566,7 +1645,7 @@ class PozitieMotor(object):
 		if e is None:
 			return
 		inc = e["incercarea"]
-		# zap-ul pe alt satelit sau standby-ul: o mutare a omului se vede pe loc, ca pana acum
+		# Zap on another satellite or standby: user movement is seen on the spot, as before
 		if self._panou_pana.pop(slot, None) or (inc is not None and not inc["judecata"]):
 			_panouAscuns(False)
 		if e["incercari"] and e["revenit_la"] is None:
@@ -1576,7 +1655,7 @@ class PozitieMotor(object):
 				_gradeText(e["sat"]), motiv))
 
 	def _rand(self, sec, slot, faza, n, orbital, fara_ms=-1, dupa_ms=-1, mers_ms=-1, urmatoarea_s=-1, cod=0):
-		"""randul "readucere" din urma motorului (lib/dvb/hdsurmamotor.cpp); pe o imagine fara el, nimic"""
+		""""restore" queue from motor backend (lib/dvb/hdsurmamotor.cpp); on an image without it, nothing"""
 		scrie_rand = getattr(sec, "hdsMotorReaducere", None)
 		if scrie_rand is None:
 			return
@@ -1587,7 +1666,7 @@ class PozitieMotor(object):
 			T.jurnal("randul readucerii nu s-a scris: %r" % (ex,))
 
 	def stareReaducere(self):
-		"""readucerea de acum, numai numere (pagina web a antenei si /api/motor); activa = cel putin o incercare"""
+		"""Current restore, numbers only (antenna web page and /api/motor); active = at least one attempt"""
 		acum = T.acum()
 		for slot in sorted(self._readuceri):
 			e = self._readuceri[slot]
@@ -1597,7 +1676,7 @@ class PozitieMotor(object):
 			o = e.get("ocolire")
 			in_curs = o is not None or (inc is not None and not inc["judecata"])
 			asteapta = e["revenit_la"] is None and e["urmatoarea_la"] is not None
-			# ocolirea incercarii de acum: drumul spre ea ("luare", "spre") sau intoarcerea pe satelitul canalului
+			# Bypass of current attempt: path to it ("take", "towards") or return to channel satellite
 			ocolire = None
 			if o is not None:
 				ocolire = {"prin": o["prin"], "faza": o["faza"], "secunde": int(acum - o["pornita_la"])}
@@ -1607,7 +1686,7 @@ class PozitieMotor(object):
 				text = _gradeTextWeb(ocolire["prin"])
 				if text:
 					ocolire["prin_text"] = text
-			# verificarea pe referinte in curs (transponderul incercat acum) si antena gasita la locul ei
+			# Verification on references in progress (transponder currently attempted) and antenna found in place
 			verificare = None
 			v = e.get("verificare")
 			if v is not None:
@@ -1626,12 +1705,14 @@ class PozitieMotor(object):
 				"oprita": e.get("oprita") is not None}
 		return {"activa": False}
 
-	# ------------------------------------------------------------------ ocolirea
+	# ------------------------------------------------------------------ bypassing
 
 	def _alegeOcolirea(self, sec, slot, e, cu_tunerul=False):
-		"""((orbital, transponder, secunde), "") pentru ocolire, sau (None, motiv): numai pentru programul de pe
-		televizor, cu nimic altceva pe tuner, cu nucleul care are functiile si cu un alt satelit potrivit.
-		`cu_tunerul`: tunerul e deja luat de verificare (programul e oprit de noi)."""
+		"""((orbital, transponder, seconds), "") for bypass, or (None, reason): only for the TV program, with
+		nothing else on the tuner, with the core having the functions and another suitable satellite.
+		`cu_tunerul`: tuner is already taken by verification (program stopped by us)."""
+		if e.get("doar_direct"):
+			return None, "revenire numai pe satelitul programului"
 		if e.get("dupa_zap"):
 			return None, ("pierderea a inceput la un zap de pe un canal cu semnal pe acelasi satelit, fara mutarea "
 				"antenei: fara ocolire")
@@ -1686,7 +1767,7 @@ class PozitieMotor(object):
 			"(programul se opreste, tunerul se acordeaza acolo cu pozitia uitata, cel mult %d s, apoi programul porneste "
 			"iar)" % (T.numeTuner(slot), fara_ms // 1000, _gradeText(e["sat"]), n, _gradeText(orbital), int(max_s)))
 		if luare is not None:
-			# tunerul vine de la verificarea fara semnal (programul e deja oprit): acordul ocolirii pe loc
+			# Tuner comes from no-signal verification (program is already stopped): bypass tune on the spot
 			luare.la_cedare = lambda motiv, s=slot: self._ocolireSigur(s, lambda: self._ocolireCedata(s, motiv))
 			o["luare"] = luare
 			sec.hdsForgetRotorPosition(slot)
@@ -1695,7 +1776,7 @@ class PozitieMotor(object):
 		luare = _gasire().LuareTuner(NUME_OCOLIRE,
 			la_cedare=lambda motiv, s=slot: self._ocolireSigur(s, lambda: self._ocolireCedata(s, motiv)))
 		o["luare"] = luare
-		# pozitia uitata inainte de luare: daca tunerul nu vine, programul pus la loc trimite oricum comanda spre satelit
+		# Position forgotten before take: if tuner doesn't come, restored program sends command to satellite anyway
 		sec.hdsForgetRotorPosition(slot)
 		luare.ia(slot, lambda ok, motiv, s=slot: self._ocolireSigur(s, lambda: self._ocolireLuata(s, ok, motiv)),
 			T.sesiuneInfoBar())
@@ -1715,7 +1796,7 @@ class PozitieMotor(object):
 		sec = T.controlSec()
 		acum = T.acum()
 		if not ok:
-			# LuareTuner a pus programul la loc; cu pozitia uitata, acordul lui trimite comanda spre satelitul canalului
+			# LuareTuner put the program back; with position forgotten, its tune sends the command to the channel satellite
 			self._ocolireRefuzata(sec, slot, e, acum, OCOLIRE_COD_TUNER, "tunerul nu s-a putut lua (%s)" % motiv, True)
 			return
 		sec.hdsForgetRotorPosition(slot)
@@ -1733,8 +1814,8 @@ class PozitieMotor(object):
 		self._mutari_readucere.setdefault(slot, []).append((o["prin"], acum * 1000.0))
 
 	def _ocolireBate(self, sec, slot, e, acum):
-		"""la fiecare bataie cat programul e oprit de ocolire: oprirea ceruta de altceva, apoi capatul drumului spre
-		ocolire (semnalul acolo, mutarea oprita in nucleu sau drumul cel mai lung trecut)"""
+		"""At every beat while program is stopped by bypass: stop requested by something else, then end of path
+		to bypass (signal there, movement stopped in kernel or longest path passed)"""
 		o = e["ocolire"]
 		motiv = _ocolireOpritaDe(slot)
 		if motiv:
@@ -1770,7 +1851,7 @@ class PozitieMotor(object):
 		mers_ms = _mersSpre(sec, slot, o["prin"], o["la"])
 		faza = "ocolire_semnal" if semnal else "ocolire_fara_semnal"
 		e["ultima"] = {"faza": faza, "prin": o["prin"], "dupa_ms": dupa_ms, "mers_ms": mers_ms}
-		# randul spune si pozitia ocolirii (cererea de la pornire a expirat intre timp)
+		# Queue also says bypass position (request from start expired in the meantime)
 		T.anuntaCererea(CERERE_OCOLIRE % (o["n"], _gradeText(o["prin"])))
 		self._rand(sec, slot, faza, o["n"], e["sat"], fara_ms=int((acum - e["pierdut_la"]) * 1000), dupa_ms=dupa_ms,
 			mers_ms=mers_ms)
@@ -1780,8 +1861,8 @@ class PozitieMotor(object):
 		self._inapoi(sec, slot, e, acum, o, o["prin"])
 
 	def _inapoi(self, sec, slot, e, acum, o, prin):
-		"""tunerul dat inapoi si programul pornit iar cu pozitia uitata: comanda spre satelitul canalului pleaca la
-		acordul lui, cu 18 V cat drumul cel mai lung; incercarea se judeca de aici ca una directa"""
+		"""Tuner given back and program started again with forgotten position: command to channel satellite leaves
+		at its tune, with 18 V as the longest path; attempt is judged from here as a direct one"""
 		e["ocolire"] = None
 		luare = o["luare"]
 		ref = luare.uita_canalul() if luare is not None else None
@@ -1802,7 +1883,7 @@ class PozitieMotor(object):
 		T.jurnal("tunerul %s: ocolirea prin %s nu a pornit: %s; incercarea %d merge direct spre %s" % (T.numeTuner(slot),
 			_gradeText(o["prin"]), motiv, o["n"], _gradeText(e["sat"])))
 		if program_pus:
-			# programul a pornit deja (LuareTuner), cu pozitia uitata: mutarea lui e a incercarii
+			# program already started (LuareTuner), with position forgotten: its move is the attempt's
 			e["ocolire"] = None
 			e["incercarea"] = {"la": acum, "n": o["n"], "judecata": False, "semnal_la": None, "prin": None}
 			self._mutari_readucere.setdefault(slot, []).append((e["sat"], acum * 1000.0))
@@ -1810,8 +1891,8 @@ class PozitieMotor(object):
 		self._inapoi(sec, slot, e, acum, o, None)
 
 	def _ocolireOprita(self, sec, slot, e, acum, motiv):
-		"""altceva are intaietate: zap-ul omului (programul lui porneste), standby-ul (programul il primeste ecranul
-		Standby), altfel programul porneste iar, cu pozitia uitata (incercarea merge direct)"""
+		"""Something else has priority: user zap (its program starts), standby (program receives Standby screen),
+		otherwise program starts again, with forgotten position (attempt goes direct)"""
 		o = e["ocolire"]
 		T.anuntaCererea(CERERE_OCOLIRE_OPRITA % (o["n"], motiv))
 		self._rand(sec, slot, "ocolire_oprita", o["n"], e["sat"], fara_ms=int((acum - e["pierdut_la"]) * 1000),
@@ -1820,15 +1901,15 @@ class PozitieMotor(object):
 		T.jurnal("tunerul %s: ocolirea prin %s s-a oprit: %s" % (T.numeTuner(slot), _gradeText(o["prin"]), motiv))
 		luare = o["luare"]
 		if motiv == MOTIV_ZAP:
-			# zap-ul omului castiga: programul lui (care nu a putut acorda cat tineam tunerul) porneste acum
+			# User zap wins: its program (which couldn't tune while we held the tuner) starts now
 			acelasi = _orbitalProgram() == e["sat"]
 			e["ocolire"] = None
 			if luare is not None:
 				luare.elibereaza(reda_canalul=True)
 			if acelasi:
-				# zap pe satelitul canalului: acordul lui, cu pozitia uitata de ocolire, trimite comanda inapoi spre
-				# satelit, adica intoarcerea ocolirii. Incercarea se judeca de aici ca una directa (ca _inapoi), deci
-				# pasii raman; mutarea zap-ului (pornita cel mult o bataie inainte) nu o mai judeca plasa de sosire
+				# Zap on channel satellite: its tune, with position forgotten by bypass, sends command back to
+				# satellite, i.e., bypass return. Attempt is judged from here as a direct one (like _back), so
+				# steps remain; zap movement (started at most one beat before) is no longer judged by arrival net
 				e["incercarea"] = {"la": acum, "n": o["n"], "judecata": False, "semnal_la": None, "prin": o["prin"]}
 				self._mutari_readucere.setdefault(slot, []).append((e["sat"], acum * 1000.0 - BATAIE_MS))
 				return
@@ -1848,8 +1929,8 @@ class PozitieMotor(object):
 		self._inapoi(sec, slot, e, acum, o, None)
 
 	def _ocolireCedata(self, slot, motiv):
-		"""chemata SINCRON prin LuareTuner.cedeaza cand coordonatorul da tunerul unei extensii: tunerul e deja dat;
-		programul oprit de noi porneste cand tunerul se elibereaza (_datoratBate)"""
+		"""called SYNCHRONOUS through LuareTuner.yields when the coordinator gives the tuner to an extension: tuner is already
+		given; program stopped by us starts when the tuner is released (_datoratBate)"""
 		e = self._readuceri.get(slot)
 		o = e.get("ocolire") if e is not None else None
 		if o is None:
@@ -1871,12 +1952,14 @@ class PozitieMotor(object):
 		_panouAscuns(False)
 
 	def _ocolireDeUrgenta(self, slot):
-		"""o greseala sau incheierea readucerii cu ocolirea (sau verificarea) in curs: tunerul dat inapoi si programul
-		pornit (fara rand)"""
+		"""An error or end of restore with bypass (or verification) in progress: tuner given back and program
+		started (no queue)"""
 		e = self._readuceri.get(slot)
 		v = e.get("verificare") if e is not None else None
 		if v is not None:
+			_inchideTransport(v)
 			e["verificare"] = None
+			self._anuleazaReper(v)
 			e.pop("dupa_sosire", None)
 			try:
 				luare = v.get("luare")
@@ -1905,18 +1988,18 @@ class PozitieMotor(object):
 			elif ref is not None and T.programCurent() is None:
 				_pornesteProgramul(ref)
 			elif standby is None and T.programCurent() is not None:
-				# programul n-a fost oprit, dar pozitia a fost uitata: fara un acord nou nimic nu mai trimite comanda
+				# Program wasn't stopped, but position was forgotten: without a new tune nothing sends the command anymore
 				sec = T.controlSec()
 				if sec is not None and int(sec.hdsKnownRotorPosition(slot)) < 0:
 					sec.hdsReaduceAntena(slot, e["sat"])
 		except Exception as ex:
 			T.jurnal("ocolirea nu a putut da tunerul inapoi: %r" % (ex,))
 
-	# ------------------------------------------------------------------ verificarea pe referinte
+	# ------------------------------------------------------------------ reference verification
 
 	def _alegeVerificarea(self, sec, slot, e):
-		"""([transpondere], "") pentru verificare, sau (None, motiv): numai pentru programul de pe televizor, cu nimic
-		altceva pe tuner (o inregistrare nu se opreste niciodata pentru verificare) si cu cel putin o referinta"""
+		"""([transponders], "") for verification, or (None, reason): only for TV program, with nothing
+		else on tuner (a recording never stops for verification) and with at least one reference"""
 		if e["fel"] != "televizor":
 			return None, "tunerul e al unei inregistrari (verificarea ar opri-o)"
 		if T.ecranStandby() is not None:
@@ -1940,9 +2023,9 @@ class PozitieMotor(object):
 		except Exception:
 			return None, "programul de pe televizor nu se poate citi"
 		tp_canal, _semnal = T.programPeTuner(slot)
-		referinte = self._referinte(slot, e["sat"], tp_canal)
+		referinte = self._referinte(slot, e["sat"], tp_canal, cu_id=True)
 		if not referinte:
-			return None, "niciun alt transponder al satelitului de incercat"
+			return None, "niciun alt transponder al satelitului de incercat cu TSID/ONID in lamedb"
 		return referinte, ""
 
 	def _pornesteVerificarea(self, sec, slot, e, acum, referinte):
@@ -1968,13 +2051,14 @@ class PozitieMotor(object):
 		sec = T.controlSec()
 		acum = T.acum()
 		if not ok:
-			# LuareTuner a pus programul la loc: readucerea merge ca inainte
+			# LuareTuner put the program back: recovery runs as before
 			self._verificareRefuzata(sec, slot, e, acum, OCOLIRE_COD_TUNER, "tunerul nu s-a putut lua (%s)" % motiv, True)
 			return
 		self._verificareAcord(sec, slot, e, v, acum)
 
 	def _verificareAcord(self, sec, slot, e, v, acum):
-		"""acordul fara comanda de motor pe referinta v["i"] (sau pe urmatoarea, daca nucleul o refuza)"""
+		"""Tune without motor command on reference v["i"] (or on the next one, if kernel refuses it)"""
+		self._anuleazaReper(v)
 		for i in range(v["i"], len(v["refs"])):
 			v["i"] = i
 			tp = v["refs"][i]
@@ -1996,8 +2080,34 @@ class PozitieMotor(object):
 			return
 		self._verificareFaraSemnal(sec, slot, e, acum)
 
+	@staticmethod
+	def _anuleazaReper(v):
+		proba = v.pop("nit", None)
+		if proba is not None:
+			proba.anuleaza()
+
+	def _reperConfirmat(self, sec, slot, e, acum):
+		"""Accept a reference only after verifying its actual orbital descriptor."""
+		v = e["verificare"]
+		if "nit" not in v:
+			v["nit"] = T.CitireOrbital(T.demuxMotor(v["luare"]))
+		proba = v["nit"]
+		if not proba.gata:
+			return False
+		if proba.orbital == e["sat"]:
+			return True
+		v.get("blocate", set()).discard(v["i"])
+		v.setdefault("neconfirmate", set()).add(v["i"])
+		T.jurnal("motor reference NIT: tuner=%s target=%s received=%s" % (slot, e["sat"], proba.orbital))
+		v["i"] += 1
+		if v["i"] < len(v["refs"]):
+			self._verificareAcord(sec, slot, e, v, acum)
+		else:
+			self._verificareFaraSemnal(sec, slot, e, acum)
+		return False
+
 	def _verificareBate(self, sec, slot, e, acum):
-		"""la fiecare bataie cat tine verificarea: oprirea ceruta de altceva, apoi prinderea pe referinta de acum"""
+		"""Honor preemption before polling the current carrier and its transport ID."""
 		v = e["verificare"]
 		motiv = _ocolireOpritaDe(slot)
 		if motiv == MOTIV_ZAP and self._zapInVerificare(sec, slot, e, acum):
@@ -2009,16 +2119,34 @@ class PozitieMotor(object):
 			if acum - v["la"] > OCOLIRE_LUARE_MAX_S:
 				self._verificareOprita(sec, slot, e, acum, "tunerul nu a venit in %d s" % OCOLIRE_LUARE_MAX_S)
 			return
-		blocat, stare = _stareFrontend(v["luare"].frontend)
-		if blocat and stare != "TUNING":
-			v.setdefault("blocate", set()).add(v["i"])
-			v["prinderi"] += 1
-			if v["prinderi"] >= VERIFICARE_PRINDERI:
+		if "nit" in v:
+			locked, state = _stareFrontend(v["luare"].frontend)
+			if locked and state == "LOCKED":
 				self._verificarePrinsa(sec, slot, e, acum)
-			return
-		v["prinderi"] = 0
-		if acum - v["la"] < _asteptarePrindere(v["refs"][v["i"]]):
-			return
+				return
+			self._anuleazaReper(v)
+			v.get("blocate", set()).discard(v["i"])
+		blocat, stare = _stareFrontend(v["luare"].frontend)
+		tp = v["refs"][v["i"]]
+		if blocat and stare == "LOCKED":
+			v["prinderi"] += 1
+			if v["prinderi"] < VERIFICARE_PRINDERI:
+				return
+			# A lock on a different satellite must never become evidence, even for MOT1.
+			v.setdefault("neconfirmate", set()).add(v["i"])
+			rezultat = _verificaTransport(v, tp, acum)
+			if rezultat is None:
+				return
+			if rezultat:
+				v["neconfirmate"].discard(v["i"])
+				v.setdefault("blocate", set()).add(v["i"])
+				self._verificarePrinsa(sec, slot, e, acum)
+				return
+		else:
+			_inchideTransport(v)
+			v["prinderi"] = 0
+			if acum - v["la"] < _asteptarePrindere(tp):
+				return
 		v["i"] += 1
 		if v["i"] < len(v["refs"]):
 			self._verificareAcord(sec, slot, e, v, acum)
@@ -2026,10 +2154,10 @@ class PozitieMotor(object):
 		self._verificareFaraSemnal(sec, slot, e, acum)
 
 	def _zapInVerificare(self, sec, slot, e, acum):
-		"""zap-ul omului cat verificarea tine tunerul. Pe acelasi satelit, cu programul cerut fara tuner (nu a putut acorda
-		cat tunerul e al verificarii), verificarea merge mai departe: programul cerut se opreste si porneste el la capatul
-		ei, in locul celui oprit de verificare (LuareTuner.preia_canalul_cerut). True daca zap-ul a fost preluat; altfel
-		(alt satelit, alt tuner, tunerul inca neluat, nu se poate citi) zap-ul castiga, ca inainte."""
+		"""user zap while verification holds the tuner. On the same satellite, with the requested program without tuner (could not
+		tune while tuner is the verification's), verification continues: the requested program stops and starts itself at the end
+		of it, in place of the one stopped by verification (LuareTuner.preia_canalul_cerut). True if zap was taken over; otherwise
+		(different satellite, different tuner, tuner not yet taken, cannot read) zap wins, as before."""
 		v = e["verificare"]
 		luare = v.get("luare")
 		if luare is None or not luare.are_tuner() or e["fel"] != "televizor":
@@ -2050,8 +2178,10 @@ class PozitieMotor(object):
 		return True
 
 	def _verificarePrinsa(self, sec, slot, e, acum):
-		"""o referinta s-a prins: antena e la locul ei. Nicio comanda; programul porneste iar (pozitia stiuta)"""
+		"""The transport matches lamedb. Restart playback without a motor command."""
 		v = e["verificare"]
+		if not self._reperConfirmat(sec, slot, e, acum):
+			return
 		e["verificare"] = None
 		tp = v["refs"][v["i"]]
 		text = _tpText(tp)
@@ -2061,16 +2191,16 @@ class PozitieMotor(object):
 			dupa_ms=dupa_ms)
 		e["la_loc"] = {"la": acum, "tp_text": text, "program": e.get("program")}
 		e["la_loc_n"] = e.get("la_loc_n", 0) + 1
-		# MOT1: dovada ramane si dupa ce semnalul revine (pana la alt satelit, o mutare a motorului, un ecran al antenei)
+		# Independent evidence is valid until the next scheduled check.
 		if READUCERE_MOT1:
 			self._la_loc_dovedit[slot] = e["sat"]
 		self._noteazaReferintele(e["sat"], v, v["i"] + 1)
 		for j in range(v["i"] if READUCERE_MOT1 else 0):
-			if j not in v.get("blocate", ()):
+			if j not in v.get("blocate", ()) and j not in v.get("neconfirmate", ()):
 				self._moarte.add(_cheieTp(e["sat"], v["refs"][j]))
 				T.jurnal("tunerul %s: %s pe %s nu emite (fara semnal, iar alt transponder al satelitului s-a prins); nu se mai "
 					"incearca la verificari" % (T.numeTuner(slot), _tpScurt(v["refs"][j]), _gradeText(e["sat"])))
-		# antena dovedita la locul ei: o plecare de dupa e plecare noua (incercarea directa intai, apoi o ocolire)
+		# Antenna proven in place: a departure after is a new departure (direct attempt first, then a bypass)
 		e["ocoliri"] = 0
 		e["esecuri"] = 0
 		e["refuzate"] = 0
@@ -2080,7 +2210,7 @@ class PozitieMotor(object):
 		e["urmatoarea_la"] = acum + pas
 		e["ultima"] = {"faza": "verificare_prins", "tp_text": text, "dupa_ms": dupa_ms}
 		e.pop("dupa_sosire", None)
-		self._invataTp(e["sat"], tp, slot=slot)
+		self._invataTp(e["sat"], _gasire().copie_tp(tp), slot=slot)
 		T.jurnal("tunerul %s: verificarea %d a prins %s dupa %.1f s: antena e pe %s, transponderul canalului nu emite acum; "
 			"nicio rotire, programul porneste iar; urmatoarea verificare peste %d s" % (T.numeTuner(slot), v["n"], text,
 			dupa_ms / 1000.0, _gradeText(e["sat"]), pas))
@@ -2092,7 +2222,7 @@ class PozitieMotor(object):
 			_pornesteProgramul(ref)
 
 	def _verificareFaraSemnal(self, sec, slot, e, acum):
-		"""nicio referinta prinsa: antena nu e pe satelit; incercarea pleaca de aici, cu tunerul in mana"""
+		"""No matching reference. Resume recovery with the tuner still allocated."""
 		v = e["verificare"]
 		e["verificare"] = None
 		self._noteazaReferintele(e["sat"], v, len(v["refs"]))
@@ -2130,7 +2260,7 @@ class PozitieMotor(object):
 			self._reiaCuTunerul(sec, slot, e, acum, v["luare"], ds)
 			return
 		if ds is not None:
-			# programul pus la loc de LuareTuner: comanda trimisa din nou ca inainte (oprit, pauza, pornit)
+			# program put back by LuareTuner: command sent again as before (stopped, pause, started)
 			self._pozitieReluare(sec, slot, e["sat"], ds["de_la"], ds["pornire"],
 				"programul se opreste si porneste din nou peste %.1f s" % (ELIBERARE_CANAL_MS / 1000.0))
 			self._reluare = {"slot": slot, "la": e["sat"], "pornita_la": None}
@@ -2140,10 +2270,12 @@ class PozitieMotor(object):
 		self._incercare(sec, slot, e, acum, luare=None if program_pus else v["luare"])
 
 	def _verificareOprita(self, sec, slot, e, acum, motiv):
-		"""altceva are intaietate: zap-ul omului (programul lui porneste), standby-ul (programul il primeste ecranul
-		Standby), altfel programul porneste iar, cu pozitia stiuta (fara comanda); incercarea nu se face acum"""
+		"""Something else has priority: user zap (its program starts), standby (program receives Standby screen),
+		otherwise program starts again, with known position (no command); attempt is not done now"""
 		v = e["verificare"]
+		_inchideTransport(v)
 		e["verificare"] = None
+		self._anuleazaReper(v)
 		e["fara_de"] = None
 		e.pop("dupa_sosire", None)
 		T.anuntaCererea(CERERE_VERIFICARE_OPRITA % (v["n"], motiv))
@@ -2167,13 +2299,15 @@ class PozitieMotor(object):
 		_pornesteProgramul(ref)
 
 	def _verificareCedata(self, slot, motiv):
-		"""chemata SINCRON prin LuareTuner.cedeaza cand coordonatorul da tunerul unei extensii: programul oprit de
-		verificare porneste cand tunerul se elibereaza (_datoratBate)"""
+		"""called SYNCHRONOUS through LuareTuner.yields when the coordinator gives the tuner to an extension: program stopped
+		by verification starts when the tuner is released (_datoratBate)"""
 		e = self._readuceri.get(slot)
 		v = e.get("verificare") if e is not None else None
 		if v is None:
 			return
+		_inchideTransport(v)
 		e["verificare"] = None
+		self._anuleazaReper(v)
 		e["fara_de"] = None
 		e.pop("dupa_sosire", None)
 		sec = T.controlSec()
@@ -2189,8 +2323,8 @@ class PozitieMotor(object):
 			self._datorat = ref
 
 	def _datoratBate(self):
-		"""programul oprit de ocolire si ramas fara stapan dupa o cedare: porneste cand tunerul nu mai e tinut de nimeni
-		si nu merge niciun program; in standby il primeste ecranul Standby; un program pornit intre timp ramane"""
+		"""Program stopped by bypass and left without owner after a yield: starts when tuner is no longer held by anyone and
+		no program is running; in standby it receives Standby screen; a program started in the meantime remains"""
 		ref = self._datorat
 		if ref is None:
 			return
@@ -2229,14 +2363,14 @@ class PozitieMotor(object):
 		if nav is None:
 			return
 		if nav.getCurrentlyPlayingServiceReference() is not None:
-			# zap-ul omului: mutarea lui e a lui (are dreptul la reluarea ei), nu a noastra
+			# User zap: its movement is its own (it has the right to resume it), not ours
 			T.jurnal("in pauza a pornit alt program; plasa nu il schimba")
 			return
 		standby = T.ecranStandby()
-		# un Screen e si dict (Screen.py): unul fara componente ar fi "fals", deci comparatia cu None
+		# A Screen is also a dict (Screen.py): one without components would be "false", hence comparison with None
 		if standby is not None:
-			# Standby porneste la trezire numai programul oprit de el (Standby.py:64-92); pe acesta l-am oprit noi, deci
-			# i-l dam lui (ca Components/HdsLnbAplicare.py, _reacordeaza), altfel la trezire ecranul ar ramane negru
+			# Standby starts at wake-up only the program stopped by it (Standby.py:64-92); we stopped this one, so we give it
+			# to it (like Components/HdsLnbAplicare.py, _reacordeaza), otherwise at wake-up the screen would remain black
 			try:
 				if getattr(standby, "prev_running_service", None) is None and \
 						getattr(standby, "paused_service", None) is None:
@@ -2246,15 +2380,15 @@ class PozitieMotor(object):
 			T.jurnal("receptorul a intrat in standby in pauza; programul porneste la trezire")
 			return
 		if reluare is not None:
-			# mutarea care incepe acum e a reluarii: daca se termina tot fara semnal, nu se mai trimite nimic
+			# Movement starting now is a resume: if it ends all without signal, nothing is sent anymore
 			reluare["pornita_la"] = T.acum() * 1000.0
 			self._reluare = reluare
-		# acelasi program care rula (deja trecut de controlul parental), acum pe un canal nou
+		# Same program that was running (already passed parental control), now on a new channel
 		nav.playService(ref, checkParentalControl=False)
 
 
 def _gradeText(orbital):
-	"""19,2E / 5,0V pentru jurnal (fara traducere); pozitia ramane in forma nucleului, se schimba numai textul"""
+	"""19.2E / 5.0V for log (no translation); position remains in kernel format, only text changes"""
 	if orbital is None or orbital < 0:
 		return "?"
 	from Components.DishMath import orbitalToDegrees
@@ -2263,7 +2397,7 @@ def _gradeText(orbital):
 
 
 def _orbitalProgram():
-	"""pozitia orbitala (0..3599) a programului care merge acum, din referinta lui, sau None"""
+	"""Orbital position (0..3599) of the program running now, from its reference, or None"""
 	try:
 		ref = T.programCurent()
 	except Exception:
@@ -2278,8 +2412,8 @@ def _orbitalProgram():
 
 
 def _tunerProgram():
-	"""tunerul pe care a acordat programul de acum (tuner_number din frontendInfo), -1 cand nu are niciunul (nu a putut
-	acorda, de pilda cat tunerul e tinut de verificare), None cand nu se poate citi"""
+	"""Tuner on which current program tuned (tuner_number from frontendInfo), -1 when it has none (couldn't tune,
+	e.g., while tuner is held by verification), None when it cannot be read"""
 	nav = _navigatie()
 	if nav is None:
 		return None
@@ -2293,7 +2427,7 @@ def _tunerProgram():
 
 
 def stareReaducere():
-	"""readucerea antenei de acum, pentru Components/HdsMotorStare.stareJson; fara import"""
+	"""current antenna recovery, for Components/HdsMotorStare.stareJson; no import"""
 	p = _unic
 	if p is None:
 		return {"activa": False}
@@ -2301,15 +2435,14 @@ def stareReaducere():
 
 
 def semnalSlab():
-	"""True cand programul de pe televizor e fara semnal pe un satelit unde antena e dovedita la locul ei (MOT1): receptorul
-	numai reacordeaza, deci ecranul negru spune "Semnal slab (posibil vreme rea)", nu o eroare"""
+	"""Report weak signal while a recent position is still credible."""
 	p = _unic
 	if p is None:
 		return False
 	if not READUCERE_MOT1:
 		return False
 	try:
-		# ecranul negru intreaba numai cand programul e fara semnal; aici: antena e dovedita pe satelitul lui
+		# Black screen asks only when program is without signal; here: antenna is proven on its satellite
 		dovedite = set(p._la_loc_dovedit.values())
 		if not dovedite:
 			return False
@@ -2323,25 +2456,94 @@ def semnalSlab():
 
 
 def transponderNuEmite():
-	"""transponderul de referinta prins de verificare ("11494 H 22000 DVB-S2 8PSK 2/3") cand antena e la locul ei si
-	transponderul programului de acum nu emite, altfel "" (Components/HdsEcranNegru.py, mesajul Fara semnal); fara
-	import"""
+	"""Return a different carrier locked by verification or just before the failed zap."""
 	p = _unic
 	if p is None:
 		return ""
 	try:
 		program = p._programCurent()
-		for e in list(p._readuceri.values()):
+		for slot, e in list(p._readuceri.items()):
+			if program is None or e.get("verificare") is not None:
+				continue
 			l = e.get("la_loc")
-			if l is not None and program is not None and l.get("program") == program and e.get("verificare") is None:
+			if l is not None and l.get("program") == program:
 				return l.get("tp_text") or ""
+			ref = p._tp_dupa_zap.get(slot)
+			if ref and ref[0] == program == e.get("program") and p._la_loc_dovedit.get(slot) == e["sat"]:
+				return ref[1]
 	except Exception:
 		return ""
 	return ""
 
 
+def _inchideTransport(v):
+	"""Close both filters before retuning or handing back the raw channel."""
+	lectura = v.pop("transport", None)
+	if lectura:
+		for fd in lectura["filtre"]:
+			lectura["sursa"].inchide(fd)
+
+
+def _citesteIdentitate(sursa, fd, tabel, rest):
+	"""One current, CRC-checked section suffices for the table identity."""
+	from Components.HdsAnalizaFlux import imparte
+	for _i in range(4):
+		buf = sursa.citeste(fd)
+		if not buf:
+			return b"" if buf == b"" else rest
+		sectiuni, rest = imparte(buf, rest)
+		for s in sectiuni:
+			if s[1] & 0x80:
+				tabel.primeste(s)
+			if tabel.cheie is not None:
+				return b""
+	return rest
+
+
+def _verificaTransport(v, tp, acum):
+	"""Poll current PAT and actual SDT on the existing motor tick. None means still pending."""
+	try:
+		from Components.HdsAnalizaFlux import SursaDemux
+		g = _gasire()
+		if "transport" not in v:
+			demux = v["luare"].canal.reserveDemux()
+			if isinstance(demux, (tuple, list)):
+				demux = demux[0]
+			if demux < 0:
+				raise ValueError("demux indisponibil")
+			sursa = SursaDemux(demux)
+			lectura = v["transport"] = {"sursa": sursa, "filtre": {}, "start": acum}
+			for pid, tid in ((g.PID_PAT, g.TID_PAT), (g.PID_SDT, g.TID_SDT)):
+				fd = sursa.sectiuni(pid, tid, crc=True)
+				lectura["filtre"][fd] = g.TabelCanale(tid), b""
+		lectura = v["transport"]
+		gata = True
+		for fd, (tabel, rest) in lectura["filtre"].items():
+			if tabel.cheie is None:
+				rest = _citesteIdentitate(lectura["sursa"], fd, tabel, rest)
+				lectura["filtre"][fd] = tabel, rest
+			if tabel.cheie is None:
+				gata = False
+				continue
+			tsid, _versiune, _ultima, onid = tabel.cheie
+			if tsid != tp["tsid"] or (tabel.tid == g.TID_SDT and onid != tp["onid"]):
+				T.jurnal("%s: TSID/ONID %s/%s, lamedb %s/%s" % (
+					_tpScurt(tp), tsid, onid, tp["tsid"], tp["onid"]))
+				_inchideTransport(v)
+				return False
+		if not gata and acum - lectura["start"] < VERIFICARE_TABELE_S:
+			return None
+		if not gata:
+			T.jurnal("%s: PAT/SDT incomplete" % _tpScurt(tp))
+	except Exception as ex:
+		T.jurnal("%s: citirea PAT/SDT a esuat: %r" % (_tpScurt(tp), ex))
+		gata = False
+	_inchideTransport(v)
+	return gata
+
+
 def _cheieTp(sat, tp):
-	"""cheia unei referinte moarte (MOT1): satelitul, polarizarea si frecventa in MHz"""
+	"""Key of a dead reference (MOT1): satellite, polarization and frequency in MHz"""
 	try:
 		return (int(sat), tp.get("polarisation"), int(tp.get("frequency", 0)) // 1000)
 	except (AttributeError, TypeError, ValueError):
@@ -2349,7 +2551,7 @@ def _cheieTp(sat, tp):
 
 
 def _acelasiTp(a, b):
-	"""True cand doua transpondere sunt acelasi: aceeasi polarizare, frecventa la cel mult VERIFICARE_TOLERANTA_KHZ"""
+	"""True when two transponders are the same: same polarization, frequency at most VERIFICARE_TOLERANTA_KHZ"""
 	try:
 		return a.get("polarisation") == b.get("polarisation") and \
 			abs(int(a.get("frequency", 0)) - int(b.get("frequency", 0))) <= VERIFICARE_TOLERANTA_KHZ
@@ -2358,9 +2560,9 @@ def _acelasiTp(a, b):
 
 
 def _transpondereVecine(slot, sat):
-	"""transponderele celorlalti sateliti ai motorului, din satellites.xml asa cum il are NimManager (fara filtrarea
-	scanarii: un geaman se cauta in tot ce emite acolo), asezate dupa (polarizare, frecventa in MHz) -> [(frecventa,
-	rata)], ca o cautare sa atinga numai cativa MHz; {} daca nu se pot citi"""
+	"""Transponders of other motor satellites, from satellites.xml as NimManager has it (no scan filtering: a twin
+	is searched in everything broadcasting there), sorted by (polarization, frequency in MHz) -> [(frequency,
+	rate)], so a search hits only a few MHz; {} if they cannot be read"""
 	try:
 		from Components.NimManager import nimmanager
 	except Exception:
@@ -2379,8 +2581,8 @@ def _transpondereVecine(slot, sat):
 
 
 def _areGeaman(tp, vecine):
-	"""True cand pe alt satelit (vecine: _transpondereVecine) e un transponder cu aceeasi polarizare, frecventa la cel
-	mult VERIFICARE_GEAMAN_KHZ si aceeasi rata de simbol (la 1 %): tunerul l-ar prinde si cu antena acolo"""
+	"""True when on another satellite (neighbors: _transpondereVecine) there is a transponder with the same polarization, frequency
+	at most VERIFICARE_GEAMAN_KHZ and same symbol rate (at 1 %): tuner would catch it even with the antenna there"""
 	try:
 		f = int(tp.get("frequency", 0))
 		sr = int(tp.get("symbol_rate", 0))
@@ -2397,12 +2599,12 @@ def _areGeaman(tp, vecine):
 
 
 def _ordineReferinta(tp):
-	"""ordinea referintelor din lista satelitului, ca la ocolire: intai orizontalele, intre ele DVB-S cu rata mare"""
+	"""Order of references from satellite list, as for bypass: horizontal first, among them DVB-S with high rate"""
 	return (tp.get("polarisation") != 0, not (tp.get("system") == 0 and tp.get("symbol_rate", 0) >= 20000000))
 
 
 def _tpScurt(tp):
-	"""11494 H (frecventa in MHz si polarizarea), pentru jurnal si pentru cererea din urma"""
+	"""11494 H (frequency in MHz and polarization), for log and for backend request"""
 	try:
 		pol = "HVLR"[tp["polarisation"]] if 0 <= tp["polarisation"] <= 3 else "?"
 		return "%d %s" % (int(tp["frequency"]) // 1000, pol)
@@ -2411,12 +2613,12 @@ def _tpScurt(tp):
 
 
 def _tpText(tp):
-	"""11494 H 22000 DVB-S2 8PSK 2/3 (ca in Gasire semnal), sau forma scurta"""
+	"""11494 H 22000 DVB-S2 8PSK 2/3 (as in Find signal), or short form"""
 	return T.transponderText(tp) or _tpScurt(tp)
 
 
 def _asteptarePrindere(tp):
-	"""cat se asteapta prinderea pe o referinta: timpul nucleului dupa rata de simbol plus marja (Gasire semnal)"""
+	"""How long to wait for lock on a reference: kernel time by symbol rate plus margin (Find signal)"""
 	try:
 		return float(_gasire().interval_incercare_s(tp))
 	except Exception:
@@ -2424,10 +2626,8 @@ def _asteptarePrindere(tp):
 
 
 def _utilizator(slot, pe_slot=None, semnal=False):
-	"""(fel, are_semnal, orbital) pentru ce tine tunerul cu motor: programul de pe televizor sau, altfel, o inregistrare
-	pe acel tuner (si in standby); None daca nu e nimic sau nu se poate citi. Semnalul e tuner_locked (citit din
-	driver), nu starea nucleului: o pierdere poate veni si fara evenimentul de pierdere. pe_slot/semnal: citite deja
-	de _bate in aceeasi bataie (None = se citesc aici)."""
+	"""Return the motor tuner's current user, confirmed RF and requested orbit.
+	Reuse the live service sample from this tick when available."""
 	if pe_slot is None:
 		pe_slot, semnal = T.programulCurentPeSlot(slot)
 	if pe_slot:
@@ -2448,19 +2648,19 @@ def _utilizator(slot, pe_slot=None, semnal=False):
 			orbital = int((info.getTransponderData(True) or {}).get("orbital_position", -1))
 			if orbital < 0:
 				continue
-			return "inregistrare", bool(T._stareServiciu(info).get("tuner_locked")), orbital
+			return "inregistrare", T.semnalConfirmat(T._stareServiciu(info)), orbital
 		except Exception:
 			continue
-	# sesiunile serverului de flux al imaginii (Hds/DabT2/server8001.py, eServiceCenter.record, deci nu in getRecordings):
-	# releul modulului de acces tine asa tunerul cu motor cand programul televizorului n-a primit tuner (tune failed);
-	# si canalul fara date pe care releul il cere inca, in pauza dintre doua cereri (fara inregistrare acum)
+	# Image stream server sessions (Hds/DabT2/server8001.py, eServiceCenter.record, so not in getRecordings): access
+	# module relay holds motor tuner like this when TV program didn't receive tuner (tune failed); and channel
+	# without data that relay still requests, in pause between two requests (no recording now)
 	for t in _tunereServer8001():
 		try:
 			if int(t.get("slot", -1)) == slot and int(t.get("orbital", -1)) >= 0:
 				return "transmisie", bool(t.get("blocat")), int(t["orbital"])
 		except (TypeError, ValueError):
 			continue
-	# canalul de satelit fara semnal, inlocuit acum de internet (HdsDvbIRezerva): tot programul televizorului
+	# satellite channel without signal, now replaced by internet (HdsDvbIRezerva): entire TV program
 	orbital = _rezervaOrbital(slot)
 	if orbital is not None:
 		return "televizor", False, orbital
@@ -2468,8 +2668,8 @@ def _utilizator(slot, pe_slot=None, semnal=False):
 
 
 def _tunereServer8001():
-	"""Tunerele sesiunilor serverului de flux al imaginii (Hds/DabT2/server8001.tunere): [{'slot', 'orbital', 'blocat',
-	'ref', 'in_pauza'}]. Fara import (modulul il incarca imaginea la pornire); [] daca lipseste sau nu se poate citi."""
+	"""Tuners of the image stream server sessions (Hds/DabT2/server8001.tuners): [{'slot', 'orbital', 'locked',
+	'ref', 'in_pauza'}]. No import (module loaded by image at boot); [] if missing or cannot read."""
 	m = sys.modules.get("Hds.DabT2.server8001")
 	f = getattr(m, "tunere", None) if m is not None else None
 	if f is None:
@@ -2481,7 +2681,7 @@ def _tunereServer8001():
 
 
 def _transmisiePeSlot(slot):
-	"""True cat o sesiune a serverului de flux (releul modulului de acces) tine sau cere tunerul `slot`"""
+	"""True while a stream server session (access module relay) holds or requests `slot` tuner"""
 	for t in _tunereServer8001():
 		try:
 			if int(t.get("slot", -1)) == slot:
@@ -2492,9 +2692,9 @@ def _transmisiePeSlot(slot):
 
 
 def _transmisieDinNou(sec, slot):
-	"""Readucerea pentru releul modulului de acces cand tunerul e liber intre doua cereri ale lui (pauza canalului fara
-	date): pozitia se uita, iar pauza canalului se sterge, deci acordul cererii urmatoare trimite comanda de motor.
-	-> True daca pozitia s-a uitat."""
+	"""Restore for access module relay when tuner is free between two of its requests (channel pause without data):
+	position is forgotten, and channel pause is cleared, so next request tune sends motor command. -> True
+	if position was forgotten."""
 	uita = getattr(sec, "hdsForgetRotorPosition", None)
 	if uita is None:
 		return False
@@ -2515,20 +2715,20 @@ def _transmisieDinNou(sec, slot):
 
 
 def _gasire():
-	"""Components/HdsGasireSemnal: luarea tunerului (LuareTuner) si acordul (acordeaza), scrise o singura data acolo"""
+	"""Components/HdsGasireSemnal: tuner taking (LuareTuner) and tuning (acordeaza), written only once there"""
 	from Components import HdsGasireSemnal
 	return HdsGasireSemnal
 
 
 def _pornesteProgramul(ref):
-	"""programul oprit de ocolire porneste iar; a trecut deja de controlul parental (ca plasa, _reia)"""
+	"""Program stopped by bypass starts again; already passed parental control (like net, _resume)"""
 	nav = _navigatie()
 	if nav is not None:
 		nav.playService(ref, checkParentalControl=False)
 
 
 def _daStandbyului(standby, ref):
-	"""Standby porneste la trezire numai programul oprit de el (Standby.py:64-92): pe cel oprit de noi i-l dam lui"""
+	"""Standby starts at wake-up only the program stopped by it (Standby.py:64-92): we give it the one stopped by us"""
 	try:
 		if standby is not None and getattr(standby, "prev_running_service", None) is None and \
 				getattr(standby, "paused_service", None) is None:
@@ -2539,9 +2739,9 @@ def _daStandbyului(standby, ref):
 
 
 def _transmisieInRetea():
-	"""True cat o transmisie in retea (Components/HdsTransmisie.py, TV in browser) sau un client al serverului de
-	fluxuri al enigma2 tine un canal: pe un receptor cu motor ele merg numai de pe transponderul televizorului, deci
-	ocolirea le-ar lua tunerul. Fara import; daca nu se poate citi, True (partea sigura)."""
+	"""True while a network stream (Components/HdsTransmisie.py, TV in browser) or an enigma2 stream server
+	client holds a channel: on a motorized receiver they only work from the TV's transponder, so bypassing
+	them would take the tuner. No import; if it cannot be read, True (safe side)."""
 	m = sys.modules.get("Components.HdsTransmisie")
 	manageri = getattr(m, "_MANAGER", None) if m is not None else None
 	if manageri:
@@ -2561,9 +2761,9 @@ def _transmisieInRetea():
 
 
 def _satelitOcolire(slot, sat):
-	"""(orbital, transponder) pentru ocolire: dintre satelitii tunerului deasupra orizontului, la cel putin
-	OCOLIRE_MIN_GRADE grade de motor (unghiul USALS, ca nucleul la comanda 6E) de satelitul canalului, cel mai apropiat
-	care are un transponder bun (T.alegeTransponder); None daca nu e niciunul sau locul nu se stie"""
+	"""(orbital, transponder) for bypass: among tuner satellites above horizon, at least
+	OCOLIRE_MIN_GRADE degrees of motor (USALS angle, like core at command 6E) from channel satellite, the closest
+	one that has a good transponder (T.alegeTransponder); None if none or location unknown"""
 	loc = T.coordonateUsalsNumere(slot)
 	if loc is None:
 		return None
@@ -2592,17 +2792,17 @@ def _satelitOcolire(slot, sat):
 
 
 def _transponderOcolire(bune):
-	"""transponderul ocolirii: intai unul orizontal (18 V tot drumul: motorul merge pe 18 V si semnalul vine cand antena
-	ajunge; pe unul vertical nucleul tine 18 V cat drumul cel mai lung, apoi trece pe 13 V), DVB-S cu rata mare cand se
-	poate (T.alegeTransponder); fara orizontale, cel ales ca la Mergi la satelit"""
+	"""bypass transponder: first a horizontal one (18 V all the way: motor runs on 18 V and signal comes when antenna
+	arrives; on a vertical one core holds 18 V while longest path, then switches to 13 V), DVB-S with high rate when
+	possible (T.alegeTransponder); no horizontals, chosen like Go to satellite"""
 	orizontale = T._ListaTp(tp for tp in bune or [] if tp.get("polarisation") == 0)
 	orizontale.prinse = sum(1 for tp in list(bune or [])[:getattr(bune, "prinse", 0)] if tp.get("polarisation") == 0)
 	return T.alegeTransponder(orizontale) or T.alegeTransponder(bune)
 
 
 def _drumMaximS(slot, orbital):
-	"""secundele celui mai lung drum posibil pana la `orbital` (de la marginea arcului vizibil cea mai departata), cu
-	viteza invatata si marja plafonului (Components/HdsMotorPlafon.secunde); None daca locul sau modelul nu se stiu"""
+	"""seconds for the longest possible path to `orbital` (from the furthest edge of the visible arc), with learned
+	speed and ceiling margin (Components/HdsMotorPlafon.seconds); None if the location or model is unknown."""
 	try:
 		from Components import HdsMotorPlafon as PL
 		from Components import HdsMotorViteza as V
@@ -2622,19 +2822,19 @@ def _drumMaximS(slot, orbital):
 
 
 def _stareFrontend(fe):
-	"""(blocat, starea acordului) pentru frontendul luat de ocolire; (False, "") daca nu se poate citi"""
+	"""(locked, tuning state) for the frontend taken by the bypass; (False, "") if it cannot be read."""
 	if fe is None:
 		return False, ""
 	try:
 		d = {}
 		fe.getFrontendStatus(d)
-		return bool(d.get("tuner_locked")), str(d.get("tuner_state", ""))
+		return T.semnalConfirmat(d), str(d.get("tuner_state", ""))
 	except Exception:
 		return False, ""
 
 
 def _sosireCuSemnal(sec, slot):
-	"""True daca ultima mutare a nucleului pe slot s-a oprit cu semnal (sec.cpp, hdsRotorArrived = 2)"""
+	"""True if the last core move to the slot stopped with signal (sec.cpp, hdsRotorArrived = 2)."""
 	try:
 		return int(sec.hdsRotorArrived(slot)) == 2
 	except (AttributeError, TypeError, ValueError):
@@ -2642,7 +2842,7 @@ def _sosireCuSemnal(sec, slot):
 
 
 def _mersSpre(sec, slot, la, dupa):
-	"""cat a mers (ms) mutarea nucleului spre `la` pornita dupa `dupa` (secunde, T.acum), sau -1"""
+	"""how long (ms) the kernel move towards `la` started after `dupa` (seconds, T.now) took, or -1"""
 	try:
 		if not sec.hdsRotorInfoValid(slot) or int(sec.hdsRotorToOrbital(slot)) != la:
 			return -1
@@ -2658,13 +2858,13 @@ def _mersSpre(sec, slot, la, dupa):
 
 
 def _ocolireOpritaDe(slot):
-	"""de ce se opreste ocolirea in curs, sau None; tunerul e al ocolirii, deci coordonatorul nu se intreaba (o
-	extensie care il cere ajunge la _ocolireCedata)"""
+	"""why the ongoing bypass is stopping, or None; the tuner belongs to the bypass, so the coordinator does not ask
+	(an extension requesting it reaches _bypassCeded)."""
 	if T.ecranStandby() is not None:
 		return MOTIV_STANDBY
 	try:
 		curent = T.programCurent()
-		# imaginea de pe internet a canalului fara semnal (HdsDvbIRezerva) nu e un zap al omului
+		# internet image of the channel without signal (HdsDvbIRezerva) is not a user zap
 		if curent is not None and not _rezervaEste(curent):
 			return MOTIV_ZAP
 	except Exception:
@@ -2689,8 +2889,8 @@ def _ocolireOpritaDe(slot):
 
 
 def _gradeTextWeb(orbital):
-	"""19,2 grade Est ca in /api/motor (Components/HdsMotorStare.gradeText, deja incarcat cand se cere starea); fara
-	import"""
+	"""19.2 degrees East as in /api/motor (Components/HdsMotorStare.gradeText, already loaded when status is requested); no
+	import."""
 	m = sys.modules.get("Components.HdsMotorStare")
 	f = getattr(m, "gradeText", None) if m is not None else None
 	if f is None:
@@ -2703,7 +2903,7 @@ def _gradeTextWeb(orbital):
 
 
 def _panouAscuns(da):
-	"""panoul automat de rotire (Screens/HdsDishMotor.py) sta ascuns cat merge mutarea readucerii"""
+	"""automatic rotation panel (Screens/HdsDishMotor.py) stays hidden while the return movement runs"""
 	try:
 		from Components.HdsMotorStare import panou_automat_oprit
 		panou_automat_oprit("readucere", da)
@@ -2712,7 +2912,7 @@ def _panouAscuns(da):
 
 
 def _dupaSosireMs():
-	"""cat arata panoul automat o mutare oprita (Components/HdsMotorStare.MILISECUNDE_DUPA_SOSIRE)"""
+	"""how long the automatic panel shows a stopped movement (Components/HdsMotorStare.MILISECUNDE_DUPA_SOSIRE)"""
 	m = sys.modules.get("Components.HdsMotorStare")
 	try:
 		return int(getattr(m, "MILISECUNDE_DUPA_SOSIRE", 6000))
@@ -2721,28 +2921,28 @@ def _dupaSosireMs():
 
 
 def _alteEcraneAscund():
-	"""True cat Rotirea antenei sau Gasire semnal tin panoul automat ascuns (Components/HdsMotorStare._ascuns_de)"""
+	"""True while Antenna rotation or Signal finding keeps the panel automatically hidden (Components/HdsMotorStare._hidden_by)."""
 	m = sys.modules.get("Components.HdsMotorStare")
 	cine = getattr(m, "_ascuns_de", None) if m is not None else None
 	return bool(cine) and bool(set(cine) - set(["readucere"]))
 
 
 def _stapanComenzi():
-	"""True cat ecranul sau pagina motorului (stapan ecran/web in Components/HdsMotorComenzi.py) are comenzile"""
+	"""True while the screen or motor page (screen/web master in Components/HdsMotorComenzi.py) has the commands."""
 	m = sys.modules.get("Components.HdsMotorComenzi")
 	c = getattr(m, "_unic", None) if m is not None else None
 	return c is not None and getattr(c, "stapan", None) is not None
 
 
 def _probaLnb():
-	"""True cat Configurare LNB are o schimbare in proba sau neconfirmata (Components/HdsLnbAplicare.py)"""
+	"""True while LNB configuration has a change in test or unconfirmed (Components/HdsLnbAplicare.py)."""
 	m = sys.modules.get("Components.HdsLnbAplicare")
 	a = getattr(m, "APLICARE", None) if m is not None else None
 	return a is not None and getattr(a, "faza", "liber") != "liber"
 
 
 def _ecranAntena():
-	"""numele ecranului de antena, scanare sau setari tuner deschis pe televizor, sau None"""
+	"""the name of the antenna, scan, or tuner settings screen open on the TV, or None."""
 	sesiune = T.sesiuneInfoBar()
 	if not sesiune:
 		return None
@@ -2757,8 +2957,8 @@ def _ecranAntena():
 
 
 def _comenziMotorActive():
-	"""True cat ecranul "Rotirea antenei" (Components/HdsMotorComenzi.py) tine tunerul sau are o comanda in lucru: acolo
-	asteptarea si oprirea le face el (laSatelit, _urmaresteNucleul). Fara import: daca modulul nu e incarcat, nu e."""
+	"""True while "Antenna rotation" screen (Components/HdsMotorComenzi.py) holds the tuner or has a command in progress:
+	waiting and stopping are done there (laSatelit, _urmaresteNucleul). No import: if module is not loaded, it is not."""
 	m = sys.modules.get("Components.HdsMotorComenzi")
 	c = getattr(m, "_unic", None) if m is not None else None
 	if c is None:
@@ -2767,13 +2967,13 @@ def _comenziMotorActive():
 
 
 def _faraSemnalLaRand(e):
-	"""incercarile la rand fara semnal ale sirului: judecate fara semnal plus refuzate de nucleu"""
+	"""the sequence's consecutive attempts without signal: judged as no signal plus refused by the core."""
 	return e.get("esecuri", 0) + e.get("refuzate", 0)
 
 
 def _omulLaAntena():
-	"""True cand omul are deschis un ecran al antenei sau al comenzilor motorului (Rotirea antenei, Gasire semnal,
-	configurarea tunerului, scanarea): dupa oprirea readucerii, aici incepe sirul nou"""
+	"""True when the user has an antenna or motor command screen open (Antenna rotation, Signal finding, tuner
+	configuration, scanning): after stopping the return, the new sequence starts here."""
 	try:
 		return bool(_comenziMotorActive() or _stapanComenzi() or _alteEcraneAscund() or _ecranAntena())
 	except Exception:
@@ -2781,8 +2981,8 @@ def _omulLaAntena():
 
 
 def _arataOprirea(orbital, incercari):
-	"""mesajul de pe televizor la oprirea readucerii, o data: unul aratat inca sau in asteptare, cu acelasi ID, se scoate
-	intai (RemovePopup); in standby asteapta trezirea"""
+	"""the message on the TV when stopping the return, once: one already shown or pending, with the same ID, is removed first
+	(RemovePopup); in standby it waits for wake-up."""
 	try:
 		import builtins
 		_ = getattr(builtins, "_", None) or (lambda text: text)

@@ -2,35 +2,34 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# volum_intarziere_web.py: „Volum și întârziere” in interfata web (HdsWebControl), perechea ecranului de pe televizor
-# (Meniu > Audio & Sound Tracks > Volum și întârziere, data/setup.xml hds_setari_sunet) si a randului „Întârzierea pistei
-# pe acest canal” din ecranul AUDIO.
+# volum_intarziere_web.py: "Volume and delay" in the web interface (HdsWebControl), pair of the TV screen (Menu
+# > Audio & Sound Tracks > Volume and delay, data/setup.xml hds_setari_sunet) and the "Track delay on this channel"
+# row from the AUDIO screen.
 #
-# Aceleasi setari ca pe televizor (Components/HdsSetariSunet.py, RANDURI: aceleasi texte, deci aceleasi traduceri):
-# pasul volumului, volumul tinut minte pe canal, volumul egal intre canale (AVC-ul placii), intarzierea pe HDMI si pe
-# optic. In plus, ce nu incape pe televizor intr-un rand: volumul de acum, ce arata placa (intarzierea fiecarei iesiri),
-# canalul si pista de acum cu intarzierea ei, cate canale au volumul tinut minte, cu „Uită volumele ținute minte”.
-# O SINGURA LOGICA: totul trece prin Components/HdsSetariSunet.py; setarile sunt config.hds_setari_sunet.*, cu
-# notificatorii lor (intarzierea si AVC-ul se scriu in placa de acolo).
-# 0.7.7 (VOL, forum 795 #2702/#2704): „Volum egal între canale” are doua randuri in RANDURI, unul pe driver (HiSilicon:
-# Oprit/Ușor/Puternic, HdsSunetAvc; Broadcom: Oprit si iesirile Auto Volume Level, HdsSunetAvl), cu aceeasi cheie „egal”;
-# se arata si se schimba numai cel al driverului de pe receptor.
-# VOL8 (ozgurc67, Vu+ Solo SE): „Locul barei de volum” (dreapta|mijloc) si „Arată numărul lângă bara de volum” (da|nu),
-# randuri in RANDURI ca celelalte; bara se muta pe televizor pe loc (Components/VolumeControl.py, notificatorii).
+# Same settings as on TV (Components/HdsSetariSunet.py, ROWS: same texts, so same translations): volume step,
+# volume remembered per channel, equal volume between channels (board's AVC), delay on HDMI and optical. Plus,
+# what doesn't fit on TV in one row: current volume, what board shows (delay of each output), current channel and
+# track with its delay, how many channels have remembered volume, with "Forget remembered volumes". SINGLE
+# LOGIC: everything goes through Components/HdsSetariSunet.py; settings are config.hds_setari_sunet.*, with
+# their notifiers (delay and AVC written to board there). 0.7.7 (VOL,
+# forum 795 #2702/#2704): "Equal volume between channels" has two rows in ROWS, one on driver (HiSilicon:
+# Off/Weak/Strong, HdsSunetAvc; Broadcom: Off and driver's Auto Volume Level outputs, HdsSunetAvl), with same key "equal";
+# only the receiver's driver one is shown and changed. Position
+# and number visibility come from the TV settings and take effect immediately.
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/volume-delay                       setarile, placa, canalul si pista de acum
-#   POST /api/volume-delay-set?pas=1..10&afisare=1..10&mut=0..10&loc=dreapta|mijloc&numar=da|nu&canal=da|nu&egal=oprit|usor|puternic&hdmi=0..500&optic=0..500
-#                                 &pista=-250..250&uita=volume
-#                                 (egal pe Broadcom: oprit si iesirile driverului, hdmi|spdif|dac)
-#                                                oricare dintre ele; toate verificate inainte de orice schimbare
-#   GET  /volume-delay                           pagina
-# Nu se schimba nimic cat e deschis pe televizor ecranul „Volum și întârziere” sau ecranul AUDIO.
+# Routes (common gateway of HdsJsonResource: local network, then ?token= or associated browser cookie;
+# anything that changes something requires, with cookie, POST, same
+#   origin and panel's CSRF header): GET /api/volume-delay settings, board, current
+#   channel and track POST /api/volume-delay-set?pas=1..10&afisare=1..10&mut=0..10&loc=right|middle|sus_centrat&numar=yes|no&canal=yes|no&egal=off|weak|strong&hdmi=0..500&optic=0..500&pista=-250..250&uita=volume
+#                                 (equal on Broadcom:
+#                                 off and driver outputs, hdmi|spdif|dac) any
+#                                                of them; all validated before any change GET
+#   /volume-delay page Nothing changes
+# while TV has "Volume and delay" screen or AUDIO screen open.
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2; citirile sunt un fisier mic din /proc, scrierile cel mult
-# cateva comenzi in /proc/msp/sound0. Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul
-# lor (S = Components.HdsSetariSunet), config-ul, SystemInfo, sesiunea si fisierul de setari.
+# THREAD: render_GET / render_POST runs on the enigma2 thread; reads are a small file from /proc, writes are at
+# most a few commands in /proc/msp/sound0. The file imports nothing from enigma2 on load: PC tests provide their
+# module (S = Components.HdsSetariSunet), config, SystemInfo, session and settings file.
 
 ARGUMENTE = ("pas", "pas_lung", "afisare", "mut", "loc", "numar", "canal", "egal", "egal_software", "hdmi", "optic", "ac3", "pcm", "pista", "uita")
 MAX_VALOARE = 12
@@ -40,7 +39,7 @@ DA_NU = (("da", "Yes"), ("nu", "No"))
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -92,7 +91,7 @@ def _dialoguri(sesiune):
 
 
 def ocupat(sesiune):
-	"""Textul refuzului cand pe televizor e deschis un ecran cu aceleasi setari (ar ramane cu valori vechi), altfel None."""
+	"""Refusal text when a screen with the same settings is open on the TV (it would remain with old values), otherwise None."""
 	if sesiune is None:
 		return None
 	for d in _dialoguri(sesiune):
@@ -116,12 +115,12 @@ def _vizibil(si, cere):
 
 
 def _altRandVizibil(S, si, cheie):
-	"""Aceeasi cheie are un rand pentru driverul de pe receptor (volumul egal: HiSilicon sau Broadcom)."""
+	"""The same key has a row for the receiver's driver (equal volume: HiSilicon or Broadcom)."""
 	return any(k == cheie and _vizibil(si, c) for k, a, e, d, c in S.RANDURI)
 
 
 def _daNu(element):
-	"""Randurile Da/Nu (ConfigYesNo: volumul tinut minte pe canal, numarul langa bara), trimise ca da|nu."""
+	"""Yes/No rows (ConfigYesNo: per-channel remembered volume, number next to bar), sent as yes|no."""
 	return isinstance(getattr(element, "value", None), bool)
 
 
@@ -136,7 +135,7 @@ def _rand(cheie, element, eticheta, descriere):
 
 
 def stare(S=None, cfg=None, sesiune=None, si=None):
-	"""Pentru GET /api/volume-delay."""
+	"""For GET /api/volume-delay."""
 	S = _s(S)
 	cfg = _cfg(cfg)
 	si = _sistem(si)
@@ -152,6 +151,7 @@ def stare(S=None, cfg=None, sesiune=None, si=None):
 	return {
 		"result": True,
 		"nota_egalizare": S.notaVolum(si),
+		"nota_volum": S.notaVolumMic(acum.get("volum")),
 		"randuri": randuri,
 		"placa": acum.get("placa"),
 		"volum": acum.get("volum"),
@@ -172,14 +172,14 @@ def _cuMesaj(rez, reusit, mesaj):
 
 
 def _valoareNoua(cheie, el, text, S):
-	"""Textul primit -> valoarea setarii, sau None cand nu e una din alegerile ei."""
+	"""Received text -> setting value, or None when it is not one of its choices."""
 	if _daNu(el):
 		return {"da": True, "nu": False}.get(text)
 	return text if text in [str(v) for v in el.choices] else None
 
 
 def seteaza(argumente, S=None, cfg=None, sesiune=None, configfile=None, si=None):
-	"""POST /api/volume-delay-set. Toate valorile primite trebuie sa fie bune, altfel nu se schimba nimic."""
+	"""POST /api/volume-delay-set. All received values must be valid, otherwise nothing changes."""
 	S = _s(S)
 	cfg = _cfg(cfg)
 	si = _sistem(si)
@@ -196,7 +196,7 @@ def seteaza(argumente, S=None, cfg=None, sesiune=None, configfile=None, si=None)
 		if cheie not in argumente or cheie in [x[0] for x in noi]:
 			continue
 		if not _vizibil(si, cere) and _altRandVizibil(S, si, cheie):
-			continue        # randul aceleiasi setari pentru celalalt driver
+			continue        # row of the same setting for the other driver
 		el = _element(cfg, atribut)
 		text = argumente[cheie]
 		valoare = None if el is None or not _vizibil(si, cere) else _valoareNoua(cheie, el, text, S)
@@ -219,7 +219,7 @@ def seteaza(argumente, S=None, cfg=None, sesiune=None, configfile=None, si=None)
 	schimbat = []
 	for cheie, el, valoare in noi:
 		if el.value != valoare:
-			el.value = valoare          # notificatorii scriu in placa (intarzierea, AVC-ul)
+			el.value = valoare          # notifiers write to the board (delay, AVC)
 			el.save()
 			schimbat.append("%s=%s" % (cheie, argumente[cheie]))
 	if schimbat:
@@ -237,7 +237,7 @@ def seteaza(argumente, S=None, cfg=None, sesiune=None, configfile=None, si=None)
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, numai cheile stiute, fara token."""
+	"""Request arguments as text: {key: text}, only known keys, without token."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -252,8 +252,8 @@ def argumente(request):
 
 
 def rute(baza, resource, sesiune=None, S=None, cfg=None, configfile=None, si=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py; `sesiune`
-	e o functie care da sesiunea enigma2."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py; `sesiune` is a
+	function that provides the enigma2 session."""
 
 	def _ses():
 		try:
@@ -262,7 +262,7 @@ def rute(baza, resource, sesiune=None, S=None, cfg=None, configfile=None, si=Non
 			return None
 
 	class StareResource(baza):
-		"""GET /api/volume-delay: numai citire."""
+		"""GET /api/volume-delay: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -280,10 +280,10 @@ def rute(baza, resource, sesiune=None, S=None, cfg=None, configfile=None, si=Non
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class PaginaResource(resource.Resource):
-		"""GET /volume-delay: pagina „Volum și întârziere”."""
+		"""GET /volume-delay: "Volume and delay" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -297,7 +297,7 @@ def rute(baza, resource, sesiune=None, S=None, cfg=None, configfile=None, si=Non
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /audio, /languages si /video."""
+	"""Same gateway as /audio, /languages and /video."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -315,8 +315,8 @@ def pagina(request):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); modulul incarcat singur, fara pachet (probele de pe
-	PC), nu are meniul, deci ramane „Meniu”."""
+	"""Path from TV to screen (meniu_web.drumHtml); module loaded alone, without package (tests from PC),
+	has no menu, so it remains "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -367,6 +367,7 @@ PAGINA = """<!DOCTYPE html>
   <section class="card">
     <h2>Acum</h2>
     <p class="acum" id="volum"></p>
+    <div role="status" id="nota_volum"></div>
     <p class="nota" id="placa"></p>
   </section>
   <section class="card" id="cardPista">
@@ -430,6 +431,7 @@ function randuri(lista){
   });
 }
 function arata(d){
+  $("nota_volum").textContent = d.nota_volum || "";
   D = d;
   $("nota_egalizare").textContent = d.nota_egalizare || "";
   var v = d.volum;
@@ -482,11 +484,11 @@ bucla();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -523,10 +525,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

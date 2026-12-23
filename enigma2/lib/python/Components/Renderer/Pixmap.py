@@ -1,6 +1,6 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
-# Atributul de skin pixmaps="a.png,b.png" (ca in imaginile OE-Alliance, 11.11.2026): imaginile se cauta in tema activa, iar
-# textul numeric al sursei alege imaginea (de la 0; alt numar = nicio imagine). O sursa cu pixmap trece inainte, ca pana acum.
+# Modified by moneasoftware.com and hdsatelit.com, 2026
+# Skin attribute pixmaps="a.png,b.png" (like in OE-Alliance images, 11.11.2026): images are searched in the active theme, and the
+# numeric text of the source chooses the image (from 0; other number = no image). A source with pixmap takes precedence, as before.
 from .Renderer import Renderer
 
 from enigma import ePixmap

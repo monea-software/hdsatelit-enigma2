@@ -2,43 +2,43 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsAsistentaRusia.py: sfatul cu VPN pentru receptoarele din Rusia, la pornirea asistentei de la distanta (RUA1312A,
-# Eduard 13.12.2026 04:37). Unii furnizori de internet din Rusia pot bloca sau incetini legatura cu serverul nostru de
-# asistenta (forum 3085: asistenta nu pornea fara VPN). Omul afla de la inceput ce poate face.
+# HdsAsistentaRusia.py: the VPN advice for receivers in Russia, at the start of remote assistance (RUA1312A, Eduard 13.12.2026
+# 04:37). Some internet providers in Russia may block or slow down the connection to our assistance server (forum 3085:
+# assistance did not start without VPN). The user finds out from the beginning what they can do.
 #
-# Cand e „Rusia” (inRusia), numai din ce stie deja receptorul, fara nicio cerere noua:
-#   - tara aflata deja dupa adresa de internet (Components/HdsCeas.taraNtp: raspunsurile primite de HdsLimbaTara si
-#     HdsFusTara, numai din memorie) este RU;
-#   - sau fusul orar al receptorului este unul al Rusiei (FUSURI_RU, din zone.tab). Fusul se citeste din legatura
-#     /etc/localtime (ce e aplicat acum), altfel din config.timezone.val prin lista Components/Timezones.
-#   Europe/Simferopol nu e in lista, cu buna stiinta: zone.tab il da la Ucraina, iar un om din Ucraina nu trebuie sa
-#   primeasca mesajul „din Rusia” la fiecare pornire. Europe/Minsk (tot +3) nu e Rusia.
-#   Tara aflata dupa internet vine de la serverul nostru; la cine are blocajul, cererea aceea cade si ea si tara ramane
-#   goala, iar fusul automat ramane cel din fabrica. De aceea, la pornirea care nu ajunge la server (pentruEsec), sfatul
-#   se da si cand limba meniului e rusa.
+# When it is "Russia" (inRusia), only from what the receiver already knows, without any new request:
+#   - Country found by internet address (Components/HdsCeas.taraNtp: responses received by HdsLimbaTara and
+#     HdsFusTara, from memory only) is RU;
+#   - or the receiver's time zone is one of Russia (FUSURI_RU, from zone.tab). The time zone is read from the /etc/localtime link
+#     (what is currently applied), otherwise from config.timezone.val through the Components/Timezones list. Europe/Simferopol
+#   is not in the list, intentionally: zone.tab assigns it to Ukraine, and a user from Ukraine should not receive the "from Russia"
+#   message at every startup. Europe/Minsk (also +3) is not Russia. The country found via internet
+#   comes from our server; for those who have the block, that request also fails and the country remains empty, and the automatic
+#   time zone remains the factory one. That is why, at startup that does not reach the server (pentruEsec), the advice is given
+#   even when the menu language is Russian.
 #
-# Unde se vede:
-#   - pe televizor: Screens/HdsAsistenta.HdsAsistentaAlege, la Start, o fereastra de informare (fara Da/Nu), care se
-#     inchide cu OK sau singura dupa FEREASTRA_S, apoi asistenta porneste ca de obicei. Fereastra se arata inainte de
-#     pornire, nu dupa: dupa pornire vine indata intrebarea „Cu ce te ajut?” (Screens/HdsAsistentaSemn.pornesteInceput),
-#     iar doua ferestre modale una peste alta s-ar fi inchis in ordinea gresita;
-#   - din pagina web: pagina /assistance il arata sub butonul Start si cat asistenta inca nu s-a conectat (campul
-#     vpn_rusia din asistenta_web.stare). Anuntul de pe televizor la pornirea din web ramane scurt: dupa el vine indata
-#     intrebarea „Cu ce te ajut?”, iar un anunt lung ar acoperi-o;
-#   - cand pornirea nu ajunge la server: un rand in jurnalul asistentei la prima asteptare (serverul nu raspunde /
-#     internetul lipseste: reincercarile tin pana la 10 minute) si in eroarea de pornire de la capat (ecran si web).
+# Where it is seen:
+#   - on TV: Screens/HdsAsistenta.HdsAsistentaAlege, at Start, an info window (no Yes/No), which closes with OK
+#     or by itself after FEREASTRA_S, then the assistant starts as usual. The window is shown before boot, not
+#     after: after boot comes the question "How can I help you?" (Screens/HdsAsistentaSemn.pornesteInceput), and two
+#     modal windows one over the other would have closed in the wrong order;
+#   - from the web page: the /assistance page shows it under the Start button while the assistant has not yet connected (field
+#     vpn_rusia from asistenta_web.state). The announcement on the TV when booting from the web remains short: after it comes the
+#     question "How can I help you?", and a long announcement would cover it;
+#   - when startup does not reach the server: a row in the assistance log at the first wait (server does not respond
+#     / internet is missing: retries last up to 10 minutes) and in the startup error at the end (screen and web).
 #
-# Textul: in rusa (TEXT_VPN_RU, scris aici, ca sa nu depinda de catalogul limbii de acum), iar sub el, cand meniul nu e
-# in rusa, in limba meniului (TEXT_VPN, tradus prin _()). Textul e conditional („Dacă ești în Rusia”),
-# deci nu strica la un om care vorbeste rusa din alta tara.
+# Text: in Russian (TEXT_VPN_RU, written here, so it does not depend on the current language catalog), and below it, when the menu is not in
+# Russian, in the menu language (TEXT_VPN, translated via _()). The text is conditional ("If you are in Russia"), so
+# it does not bother a user who speaks Russian from another country.
 #
-# Fisierul nu importa nimic din enigma la incarcare: probele de pe PC il folosesc direct (fusul, tara si limba se dau).
+# The file imports nothing from enigma at load: tests on the PC use it directly (time zone, country, and language are provided).
 
 import os
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_): textele se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_): texts are translated upon use."""
 	return text
 
 
@@ -51,7 +51,7 @@ def _t(text):
 		return text
 
 
-# fusurile orare ale Rusiei din zone.tab (tzdata), plus vechiul nume al Moscovei
+# Russia's timezones from zone.tab (tzdata), plus the old name of Moscow
 FUSURI_RU = frozenset((
 	"Europe/Kaliningrad", "Europe/Moscow", "W-SU", "Europe/Kirov", "Europe/Volgograd", "Europe/Astrakhan",
 	"Europe/Saratov", "Europe/Ulyanovsk", "Europe/Samara", "Asia/Yekaterinburg", "Asia/Omsk", "Asia/Novosibirsk",
@@ -60,23 +60,23 @@ FUSURI_RU = frozenset((
 	"Asia/Srednekolymsk", "Asia/Kamchatka", "Asia/Anadyr",
 ))
 
-# cat sta fereastra de pe televizor daca omul nu apasa OK
+# how long the window stays on the TV if the user does not press OK
 FEREASTRA_S = 20
-# motivele de pornire cazuta dupa care sfatul are rost (nu „cablu”, „wifi”, „retea”: acolo lipseste reteaua de acasa)
+# reasons for failed boot after which the advice makes sense (not "cable", "wifi", "network": there the home network is missing)
 MOTIVE_ESEC = ("server", "internet", "https", "dns")
 
-# VPN-ul pe router sau pe calculator, nu pe receptor: programele VPN ale receptorului (Components/HdsVpn: openvpn, wg) se
-# instaleaza din feedul de pe stb.hdsatelit.com, adica tocmai de pe serverul la care furnizorul limiteaza legatura
-# scurt: limba meniului si rusa incap amandoua pe o singura pagina a ferestrei (captura RUA1312A/emulator-ro)
+# VPN on the router or computer, not on the receiver: the receiver's VPN programs (Components/HdsVpn: openvpn, wg) are
+# installed from the feed on stb.hdsatelit.com, i.e., from the very server to which the provider limits the connection;
+# in short: menu language and Russian both fit on a single page of the window (RUA1312A/emulator-ro capture)
 TEXT_VPN = N_("Dacă ești în Rusia: unii furnizori de internet pot bloca serverul nostru de asistență. Dacă asistența "
 	"nu se conectează, pornește un VPN pe router sau pe calculatorul prin care receptorul iese în internet și încearcă "
 	"din nou.")
-# aceeasi fraza in rusa, aratata sub limba meniului; termenii ca in po/ru.po („ресивер”, „Удалённая помощь”, „ты”).
-# Proba test_rua1312a_* cere ca traducerea din ru.po sa fie chiar textul acesta.
+# same phrase in Russian, shown under the menu language; terms as in po/ru.po ("ресивер", "Удалённая помощь", "ты"). Test
+# test_rua1312a_* requires that the translation from ru.po be exactly this text.
 TEXT_VPN_RU = ("Если ты в России: некоторые провайдеры могут блокировать наш сервер удалённой помощи. Если помощь "
 	"не подключается, включи VPN на роутере или на компьютере, через который ресивер выходит в интернет, и попробуй "
 	"снова.")
-# titlul ferestrei de pe televizor (acelasi ca al ecranului asistentei)
+# title of the window on the TV (same as the assistance screen)
 TEXT_TITLU = N_("Asistență de la distanță")
 
 
@@ -100,12 +100,12 @@ def _fusDinSetari():
 
 
 def fusulReceptorului():
-	"""Zona orara aplicata acum ("Europe/Moscow"); "" cand nu se stie."""
+	"""Timezone currently applied ("Europe/Moscow"); "" when unknown."""
 	return _fusDinLegatura() or _fusDinSetari()
 
 
 def taraAflata():
-	"""Codul tarii aflat deja dupa adresa de internet ("RU"), numai din memorie; "" cand nu se stie."""
+	"""Country code already found by internet address ("RU"), only from memory; "" when unknown."""
 	try:
 		from Components import HdsCeas
 		return (HdsCeas.taraNtp() or "").strip().upper()
@@ -122,7 +122,7 @@ def limbaMeniului():
 
 
 def inRusia(fus=None, tara=None):
-	"""True cand tara aflata e RU sau fusul orar e al Rusiei. fus/tara: pentru probe."""
+	"""True when the found country is RU or the timezone is Russia's. tz/country: for tests."""
 	tara = taraAflata() if tara is None else (tara or "").strip().upper()
 	if tara == "RU":
 		return True
@@ -131,8 +131,8 @@ def inRusia(fus=None, tara=None):
 
 
 def pentruEsec(motiv, fus=None, tara=None, limba=None):
-	"""Sfatul are rost dupa o pornire cazuta cu motivul acesta: legatura cu serverul (MOTIVE_ESEC) si receptorul pare in
-	Rusia sau meniul e in rusa (tara aflata dupa internet lipseste tocmai la cine are blocajul)."""
+	"""The advice makes sense after a failed boot with this reason: connection to the server (MOTIVE_ESEC) and the receiver seems to be in
+	Russia or the menu is in Russian (country found via internet is missing precisely for those with the block)."""
 	if motiv not in MOTIVE_ESEC:
 		return False
 	if inRusia(fus=fus, tara=tara):
@@ -142,9 +142,9 @@ def pentruEsec(motiv, fus=None, tara=None, limba=None):
 
 
 def textVpn(limba=None):
-	"""Sfatul in rusa, iar dedesubt in limba meniului (cand meniul nu e in rusa). Rusa prima: e obligatorie si asa
-	ramane mereu pe prima pagina a ferestrei; in germana sau greaca, cu limba meniului sus, rusa trecea pe pagina 2
-	(capturi RUA1312A/emulator-de, emulator-el)."""
+	"""Advice in Russian, and below in the menu language (when the menu is not in Russian). Russian first: it is mandatory and that
+	is how it always remains on the first page of the window; in German or Greek, with the menu language at the top, Russian moved to
+	page 2 (RUA1312A/emulator-de, emulator-el captures)."""
 	limba = limbaMeniului() if limba is None else (limba or "")[:2].lower()
 	if limba == "ru":
 		return TEXT_VPN_RU

@@ -11,7 +11,8 @@ SEMN_PORNIRE = '/tmp/hds-nucleu-dream.facut'
 SEMN_REPORNIT = '/tmp/hds-nucleu-dream.repornit'   # interfata repornita o data dupa legarea modulelor gazdei (fara bucla)
 SEMN_SUNET = '/var/lib/hdsatelit/nucleu-dream-sunet-spus'   # nucleul gazdei pentru care s-a spus de sunetul la filme
 DREAMAUDIO = '/dev/dvb/adapter0/dreamaudio0'
-_sesiune = [None]
+_sesiune = None
+_audio = None
 
 
 def _jurnal(text):
@@ -176,27 +177,50 @@ def _dupaScriere(bun, nota, placa):
 		_mesaj('ecran_eroare', placa)
 
 
-def _verifica():
+def _rezultat(session, prima, s):
+	global _audio
+	if session is not _sesiune:
+		return
+	if prima:
+		_dupaStare(s)
+	# Adapter discovery may finish after the boot check. The live service
+	# supplies the actual tuner lock when playback starts.
+	if (s.get('verdict') == 'oaspete' and s.get('module_legate')
+			and not os.path.exists(DREAMAUDIO) and _audio is None):
+		from .audio_tv import LiveAudio
+		_audio = LiveAudio(session, DREAMAUDIO)
+
+
+def _verifica(session, prima):
 	from . import nucleu_dream as N
 	try:
 		s = N.stare('/')
 	except Exception as e:
 		s = {'verdict': 'necunoscut', 'nota': 'eroare: %s' % e}
-	_inFirulPrincipal(_dupaStare, s)
+	_inFirulPrincipal(_rezultat, session, prima, s)
 
 
 def sessionstart(reason, session=None, **kwargs):
-	if reason != 0 or session is None or os.path.exists(SEMN_PORNIRE):
+	global _sesiune, _audio
+	if reason == 1:
+		_sesiune = None
+		if _audio is not None:
+			_audio.close()
+			_audio = None
 		return
-	try:
-		with open(SEMN_PORNIRE, 'w') as f:
-			f.write('1\n')
-	except (IOError, OSError):
+	if reason != 0 or session is None or _sesiune is not None:
 		return
-	_sesiune[0] = session
-	threading.Thread(target=_verifica, name='HdsNucleuDream').start()
+	_sesiune = session
+	prima = not os.path.exists(SEMN_PORNIRE)
+	if prima:
+		try:
+			with open(SEMN_PORNIRE, 'w') as f:
+				f.write('1\n')
+		except OSError:
+			prima = False
+	threading.Thread(target=lambda: _verifica(session, prima), name='HdsNucleuDream').start()
 
 
 def Plugins(**kwargs):
 	from Plugins.Plugin import PluginDescriptor
-	return [PluginDescriptor(where=PluginDescriptor.WHERE_SESSIONSTART, fnc=sessionstart)]
+	return [PluginDescriptor(where=[PluginDescriptor.WHERE_SESSIONSTART, PluginDescriptor.WHERE_AUTOSTART], fnc=sessionstart)]

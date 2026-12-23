@@ -2,25 +2,25 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsMontareDiscuri.py: „Montarea discurilor” (0.7.5, cererea tamiciav7 si darog69: un stick apare ca /media/hdd si omul
-# nu are cum sa-l treaca pe /media/usb sau /media/mmc, nici sa-l demonteze). O singura logica pentru ecranul de pe
-# televizor (Screens/HdsMontareDiscuri.py) si pagina web /mount-disks (HdsWebControl/montare_web.py):
-#   - lista(): stick-urile, hard diskurile USB/SATA si cardurile SD ale receptorului (nu memoria interna), cu locul de
-#     acum din /media si alegerile de loc; discul de pe care porneste imaginea are un rand numai de citit (vezi mai jos,
-#     sectiunea discul de pornire);
-#   - porneste(LOC, disc, nume): locul ales se tine minte dupa UUID (Harddisk.setMediaName, /etc/enigma2/hds-media-names.json,
-#     ramane si dupa repornire) si se aplica ACUM: discul iese si intra din nou in lista lui Harddisk, pe aceeasi cale ca la
-#     scoaterea si punerea stickului (montarea sistemului din /run/media ramane neatinsa); dosarele inregistrarilor,
-#     programarile (HdsLocInregistrari.mutaCaiMedia) si locul ghidului TV (config.misc.hds_epg_loc) merg dupa disc;
-#   - porneste(DEMONTARE, disc): demontare curata (sync, apoi umount fara -l: un fisier deschis opreste demontarea si
-#     numele se pun la loc), dupa care discul se poate scoate; ramane demontat pana il scoti, pana la „Montează la loc” sau
-#     pana la repornire;
-#   - porneste(MONTARE, disc): montarea la loc a unui disc demontat de aici, pe locul ales.
-# Refuz (si pe televizor si in web) cat o inregistrare sau timeshift-ul scrie pe disc (Harddisk.mediaNameBusy). La
-# demontare, swap-ul pornit pe disc (HdsDiscuri.folosire) se opreste intai (SPK0912S, HdsSwap.opresteSwapDisc); refuz numai
-# daca nu se poate opri. Lucrul cu discul merge pe un fir (HdsStocareDisc.cere, cu
-# termen), iar ce tine de enigma2 (lista lui Harddisk, setarile, programarile) pe firul interfetei, cules de un eTimer.
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau managerul de discuri, firul si ceasul lor.
+# HdsMontareDiscuri.py: "Disk mounting" (0.7.5, tamiciav7 and darog69 request: a stick appears as /media/hdd and the
+# user has no way to move it to /media/usb or /media/mmc, nor to unmount it). Single logic for the TV screen
+# (Screens/HdsMontareDiscuri.py) and the /mount-disks web page (HdsWebControl/montare_web.py):
+#   - lista(): receiver's sticks, USB/SATA hard disks, and SD cards (not internal memory), with current
+#     location in /media and location choices; the disk the image boots from has a read-only row (see
+#     below, boot disk section).
+#   - starts(LOC, disk, name): chosen location is remembered by UUID (Harddisk.setMediaName, /etc/enigma2/hds-media-names.json,
+#     remains after reboot) and applied NOW: disk exits and re-enters Harddisk list, same path as removing and
+#     inserting a stick (system mount from /run/media remains untouched); recording folders, schedules
+#     (HdsLocInregistrari.mutaCaiMedia), and TV guide location (config.misc.hds_epg_loc) follow the disk.
+#   - starts(UNMOUNT, disk): clean unmount (sync, then umount without -l: an open file stops unmount and names
+#     are put back), after which the disk can be removed; remains unmounted until removed, until "Mount back",
+#     or until reboot.
+#   - starts(MOUNT, disk): remounting a disk unmounted from here, at the chosen location.
+# Refusal (on TV and web) as long as a recording or timeshift writes to disk (Harddisk.mediaNameBusy). On
+# unmount, swap started on disk (HdsDiscuri.folosire) stops first (SPK0912S, HdsSwap.opresteSwapDisc); refuse only if
+# it cannot be stopped. Disk work runs on a thread (HdsStocareDisc.cere, with
+# timeout), and enigma2-related stuff (Harddisk list, settings, schedules) on the interface thread, collected by
+# an eTimer. File imports nothing from enigma2 on load: PC tests provide disk manager, thread, and their timer.
 
 import os
 import base64
@@ -40,8 +40,9 @@ DEMONTARE = "demontare"
 MONTARE = "montare"
 SCHIMB_HDD = "schimb_hdd"
 RECUPERARE = "recuperare"
+COPIE_INTEGRALA = "copie_integrala"
 OPRESTE_RECUPERARE = "opreste_recuperare"
-FELURI = (LOC, DEMONTARE, MONTARE, SCHIMB_HDD, RECUPERARE, OPRESTE_RECUPERARE)
+FELURI = (LOC, DEMONTARE, MONTARE, SCHIMB_HDD, RECUPERARE, COPIE_INTEGRALA, OPRESTE_RECUPERARE)
 
 IN_LUCRU = "in_lucru"
 GATA = "gata"
@@ -50,21 +51,21 @@ EROARE = "eroare"
 TERMEN_FIR_S = 30
 TERMEN_DEMONTARE_S = 180
 TERMEN_UMOUNT_S = 20
-# dupa ce discul intra din nou in lista: cat se asteapta numele nou (scheduleMount + planul de montare)
+# after disk re-enters list: how long to wait for new name (scheduleMount + mount plan).
 TERMEN_NUME_S = 20
 INTARZIERE_MONTARE_MS = 3000
 PAS_MS = 250
-# cat timp ramane in pagina rezultatul ultimei lucrari
+# how long the result of the last task remains on the page.
 VARSTA_LUCRU_S = 600
 
 SYS_BLOCK = "/sys/class/block/"
-# 0.8.0 (MNT1): sysfs-ul vechi (Vu+ Duo2, nucleul 3.13) nu are /sys/class/block; partitia sta atunci sub disc aici
+# 0.8.0 (MNT1): old sysfs (Vu+ Duo2, kernel 3.13) lacks /sys/class/block; partition then stays under disk here.
 SYS_BLOCK_VECHI = "/sys/block/"
 
 
 def _blocuri():
-	"""Tools.BlockDevices (0.8.0, MNT1: caile din sysfs si pe nucleele vechi), si cand fisierul ruleaza singur (python3
-	<fisier>.py) sau e incarcat fara pachetul Tools: fisierul din Tools de langa"""
+	"""Tools.BlockDevices (0.8.0, MNT1: paths in sysfs and on old kernels), and when the file runs alone (python3
+	<file>.py) or is loaded without the Tools package: the file from Tools nearby"""
 	import sys
 	m = sys.modules.get("hds_block_devices")
 	if m is not None:
@@ -85,13 +86,13 @@ def _blocuri():
 
 
 def _bloc(dispozitiv):
-	"""Dosarul din sysfs al discului sau partitiei, pe ambele forme (Tools.BlockDevices.sysBlockPath)."""
+	"""Disk or partition sysfs folder, in both forms (Tools.BlockDevices.sysBlockPath)."""
 	return _blocuri().sysBlockPath(dispozitiv, os.path.exists, SYS_BLOCK, SYS_BLOCK_VECHI)
 MEDIA = "/media/"
 HDD = "/media/hdd"
 _DISPOZITIV_RX = re.compile(r"^(sd[a-z]+[0-9]*|mmcblk[0-9]+(p[0-9]+)?|nvme[0-9]+n[0-9]+(p[0-9]+)?)$")
 
-# discurile demontate de aici si inca prezente: dispozitiv -> {"nume", "eticheta", "sd", "physdev", "loc"}
+# disks unmounted from here and still present: device -> {"name", "label", "sd", "physdev", "loc"}.
 _demontate = {}
 _stare = {"lucru": None, "gen": 0, "ceas": None}
 
@@ -142,7 +143,28 @@ def _diagnosticDisc(dispozitiv):
 		return {"suspect": True, "probleme": ["SOURCE_UNREADABLE"], "ext": []}
 
 
-def _pornesteRecuperare(dispozitiv, destinatie, hm):
+def _copieIntegrala(r, l):
+	def progres(pos, verifica):
+		if verifica:
+			l["mesaj"] = _("Verific copia integrală. %d din %d octeți.") % (pos, r.s.marime)
+		else:
+			l["mesaj"] = _("Copiez tot discul. %d din %d octeți.") % (pos, r.s.marime)
+	try:
+		r.copiaza(l["oprire"], progres)
+	except InterruptedError:
+		if not l["oprire"].is_set():
+			raise
+	if r.stare["gata"]:
+		l["mesaj"] = _("Copie integrală verificată. Vezi stare.json pentru detalii.")
+		if r.stare["indicii_dcim"]:
+			l["mesaj"] += " " + _("Urmele DCIM nu confirmă recuperarea dosarului.")
+	else:
+		l["mesaj"] = _("Recuperarea a fost oprită. Poți relua pe același suport.")
+	l["mesaj"] += " " + r.dosar
+	l.update(stare=GATA, sfarsit=time.time())
+
+
+def _pornesteRecuperare(dispozitiv, destinatie, hm, integrala=False):
 	if inLucru():
 		return False, _("Se lucrează deja la un disc. Așteaptă să se termine.")
 	parts = _partitiiAle(hm)
@@ -160,36 +182,60 @@ def _pornesteRecuperare(dispozitiv, destinatie, hm):
 	_stare["lucru"] = l
 	def lucru():
 		r = None
+		copie = None
 		try:
 			R = _recuperare()
-			# Nu provocam niciun remount, sync, fsck sau replay de jurnal pe sursa.
+			# The manager can retain a stale mountpoint after a disk is unplugged.
+			montata = False
 			with open("/proc/mounts", encoding="utf8") as mounts:
 				for line in mounts:
 					p = line.split()
+					if len(p) > 3 and os.path.realpath(p[0]) == "/dev/" + destinatie and "rw" in p[3].split(","):
+						montata |= os.path.realpath(p[1].replace("\\040", " ")) == os.path.realpath(loc)
 					if len(p) > 3 and p[0].startswith("/dev/") and discul(os.path.basename(os.path.realpath(p[0]))) == discul(dispozitiv) and "rw" in p[3].split(","):
 						raise ValueError(_("Originalul este montat cu scriere. Demontează-l înaintea recuperării."))
 			with R.Sursa("/dev/" + discul(dispozitiv)) as s:
+				if s.bloc and not montata:
+					raise ValueError(_("Alege un dosar de pe alt suport montat."))
 				R.altaDestinatie(s, loc)
 				reluare = None
+				veche = None
+				imagine = None
 				for folder in sorted(os.listdir(loc)):
 					if not folder.startswith("HDS-recuperare-"):
 						continue
 					cale = os.path.join(loc, folder, "stare.json")
-					if os.path.islink(os.path.dirname(cale)):
+					if os.path.islink(os.path.dirname(cale)) or os.path.islink(cale):
 						continue
 					try:
 						with open(cale, encoding="utf8") as f:
 							d = json.load(f)
 					except (OSError, ValueError):
 						continue
-					if d.get("sursa") == s.cale:
+					if not isinstance(d, dict) or d.get("versiune") != 1:
+						continue
+					if d.get("amprenta") != s.amprenta:
+						if not integrala and "parti" not in d and d.get("sursa") == s.cale:
+							veche = os.path.dirname(cale)
+						continue
+					if ("parti" in d) == integrala and reluare is None:
 						reluare = os.path.dirname(cale)
-						break
-				r = R.Recuperare(s, loc, reluare)
+					elif not integrala and "parti" in d and d.get("gata") and imagine is None:
+						imagine = (os.path.dirname(cale), d)
+				if integrala:
+					r = R.Recuperare(s, loc, reluare, integrala=True)
+					l["dosar"] = r.dosar
+					_copieIntegrala(r, l)
+					return
+				if imagine:
+					copie = R._Imagine(s, *imagine, oprire=l["oprire"])
+					r = R.Recuperare(s, loc, reluare, copie=copie)
+				else:
+					r = R.Recuperare(s, loc, reluare or veche)
 				r.stare["sursa"] = s.cale
 				r.retine()
 				l["dosar"] = r.dosar
-				# Fisierele accesibile acum se salveaza inaintea scanarii profunde.
+				# Export readable files before the full scan.
 				l["mesaj"] = _("Se exportă fișierele cu lanțuri verificate, fără suprascriere.")
 				r.fisiere(l["oprire"])
 				while r.pas(l["oprire"]):
@@ -204,11 +250,15 @@ def _pornesteRecuperare(dispozitiv, destinatie, hm):
 					l["mesaj"] += " " + _("Unele lanțuri sunt invalide; detaliile și numele originale sunt în stare.json pe destinație.")
 				l["mesaj"] += " " + r.dosar
 				l.update(stare=GATA, sfarsit=time.time())
+		except InterruptedError as e:
+			l.update(stare=GATA if l["oprire"].is_set() else EROARE, mesaj=str(e), sfarsit=time.time())
 		except Exception as e:
 			l.update(stare=EROARE, mesaj=str(e), sfarsit=time.time())
 		finally:
 			if r is not None:
 				r.close()
+			if copie is not None:
+				copie.close()
 	l["fir"] = threading.Thread(target=lucru, name="hds-recuperare-disc", daemon=True)
 	l["fir"].start()
 	return True, l["mesaj"]
@@ -219,7 +269,7 @@ def dispozitivBun(dispozitiv):
 
 
 def discul(dispozitiv):
-	"""sdb1 -> sdb, mmcblk1p1 -> mmcblk1, nvme0n1p2 -> nvme0n1 (discul intreg, pentru HdsDiscuri.folosire)."""
+	"""sdb1 -> sdb, mmcblk1p1 -> mmcblk1, nvme0n1p2 -> nvme0n1 (whole disk, for HdsDiscuri.folosire)."""
 	m = re.match(r"^(mmcblk[0-9]+|nvme[0-9]+n[0-9]+)(p[0-9]+)?$", dispozitiv or "")
 	if m:
 		return m.group(1)
@@ -227,8 +277,8 @@ def discul(dispozitiv):
 
 
 def _marime(dispozitiv):
-	"""3,8 GB / 224 GB / 734 MB, ca in Locul inregistrarilor si in navigatorul de fisiere (HdsNavigator.formatSize): o
-	zecimala sub 10, cu virgula. Inainte zecimalele se taiau si un stick de 4 GB (3,8 GB) aparea ca 3 GB."""
+	"""3.8 GB / 224 GB / 734 MB, as in Recording location and file browser (HdsNavigator.formatSize): one decimal
+	under 10, with comma. Previously decimals were cut and a 4 GB stick (3.8 GB) appeared as 3 GB."""
 	try:
 		with open(_bloc(dispozitiv) + "/size") as f:
 			n = float(int(f.read().strip()) * 512)
@@ -255,8 +305,8 @@ def _feluri(p):
 
 
 def _partitiiAle(hm, sarite=None):
-	"""Partitiile de stick/disc/card pe care le stie managerul (listate sau inca asteptand numele): {dispozitiv: p}.
-	`sarite` (dict, optional) primeste {dispozitiv: motiv} pentru partitiile cu nume de disc lasate deoparte."""
+	"""Stick/disk/card partitions known to the manager (listed or still awaiting name): {device: p}.
+	`sarite` (dict, optional) receives {device: reason} for partitions with disk names left aside."""
 	H = _H()
 	rez = {}
 	for p in list(hm.partitions) + list(hm.pending.values()):
@@ -283,18 +333,18 @@ def _partitiiAle(hm, sarite=None):
 	return rez
 
 
-# ------------------------------------------------------------------ discurile montate pe care managerul nu le stie
-# 0.7.7 (DRG, darog69, Vu+ Duo4K, forum 789 #2619): pagina /mount-disks spunea "niciun disc" desi hard diskul era in
-# /media/hdd si stickul in /media/usb. Lista vine din managerul de discuri, care la pornire putea scoate o partitie din
-# liste cand pregatirea ei trecea de termen (Harddisk.retryLater o reia acum). Ca pagina si ecranul sa nu mai spuna
-# "niciun disc" cand un disc e montat: lista ia si discurile montate in /media sau /run/media pe care managerul nu le
-# stie (din /proc/mounts si /sys), iar interfata le pune singura inapoi in manager (reparaNecunoscute, fara nicio
-# apasare); in jurnal, un rand pentru fiecare disc sarit, cu motivul (o data pe disc si motiv).
+# ------------------------------------------------------------------ mounted disks that the manager does not know 0.7.7
+# (DRG, darog69, Vu+ Duo4K, forum 789 #2619): page /mount-disks said "no disk" even though the hard disk was in /media/hdd
+# and the stick in /media/usb. The list comes from the disk manager, which at boot could remove a partition from the lists
+# when its preparation timed out (Harddisk.retryLater resumes it now). So that the page and screen no longer say "no
+# disk" when a disk is mounted: the list also takes disks mounted in /media or /run/media that the manager does not know
+# (from /proc/mounts and /sys), and the interface puts them back into the manager itself (reparaNecunoscute, without
+# any press); in the log, a row for each skipped disk, with the reason (once per disk and reason).
 
 PAUZA_REPARARE_S = 60
-# 16.11 (DRG2, darog69 789 #2882, Vu+ Duo4K): o partitie pe care managerul o tine fara is_hotplug (partitie fixa) nu are
-# alegeri de loc; daca e montata in /media sau /run/media si e pe USB/SATA/card, apare totusi in lista (ca disc necunoscut),
-# nu se mai sare in tacere. Cele sarite pentru alt motiv (loc de pornire, nici USB nici SATA) raman sarite.
+# 16.11 (DRG2, darog69 789 #2882, Vu+ Duo4K): a partition the manager keeps without is_hotplug (fixed partition) has no
+# location choices; if mounted in /media or /run/media and on USB/SATA/card, it still appears in the list (as unknown disk), no
+# longer silently skipped. Those skipped for other reasons (boot location, neither USB nor SATA) remain skipped.
 MOTIV_FARA_HOTPLUG = "nu vine din lista de discuri conectate (is_hotplug)"
 _jurnalizate = set()
 _reparate = {}
@@ -308,10 +358,10 @@ def _jurnalOData(dispozitiv, motiv):
 
 
 def _felFizic(dispozitiv):
-	"""(usb, sata, sd, physdev) dupa calea din /sys a discului, ca HarddiskManager.addHotplugPartition."""
+	"""(usb, sata, sd, physdev) after disk /sys path, like HarddiskManager.addHotplugPartition."""
 	H = _H()
 	try:
-		# path al lui Harddisk (acelasi os.path pe receptor; probele ii dau sistemul de fisiere fals)
+		# Harddisk path (same os.path on receiver; tests give it a fake filesystem).
 		physdev = getattr(H, "path", os.path).realpath("/sys/block/" + discul(dispozitiv) + "/device")[4:]
 	except (OSError, ValueError):
 		physdev = ""
@@ -322,8 +372,8 @@ def _felFizic(dispozitiv):
 
 
 def _montateNecunoscute(cunoscute, hm):
-	"""{dispozitiv: [locuri]}: partitiile de stick/disc/card montate in /media sau /run/media pe care managerul nu le are
-	(nici in partitions, nici in pending). Nu discul de pe care porneste imaginea, nu un loc de pornire, nu memoria interna."""
+	"""{device: [locations]}: stick/disk/card partitions mounted in /media or /run/media that the manager doesn't
+	have (neither in partitions nor in pending). Not the image boot disk, not a boot location, not internal memory."""
 	H = _H()
 	locuri = {}
 	for sursa, loc in H.readMounts():
@@ -336,7 +386,7 @@ def _montateNecunoscute(cunoscute, hm):
 			continue
 		if loc not in locuri.setdefault(dev, []):
 			locuri[dev].append(loc)
-	# numele stabile facute ca legaturi (cand montarea bind n-a mers): /media/hdd -> /run/media/hdd-sda1
+	# stable names made as links (when bind mount failed): /media/hdd -> /run/media/hdd-sda1.
 	esteAlias = getattr(H, "isAliasOf", None)
 	try:
 		nume_media = sorted(getattr(H, "listdir", os.listdir)(MEDIA)) if esteAlias is not None else []
@@ -364,13 +414,13 @@ def _montateNecunoscute(cunoscute, hm):
 
 
 def _ordineLoc(loc):
-	"""Locul aratat intai: un nume stabil din /media (hdd, usb, usb2.., mmc; acolo merg inregistrarile), apoi celelalte din
-	/media, apoi /run/media; la acelasi fel montarea adevarata inaintea legaturii. Inainte ordinea era alfabetica, iar la un
-	stick pierdut de manager si montat pe /media/hdd locul aratat era legatura etichetei (/media/HDSATELIT), nu /media/hdd."""
+	"""Location shown first: a stable name from /media (hdd, usb, usb2.., mmc; recordings go there), then others from
+	/media, then /run/media; for the same type, real mount before link. Previously order was alphabetical, and for a stick
+	lost by manager and mounted on /media/hdd, the shown location was the label link (/media/HDSATELIT), not /media/hdd."""
 	H = _H()
 	nume = loc[len(MEDIA):].rstrip("/") if loc.startswith(MEDIA) else ""
 	try:
-		# path al lui Harddisk (acelasi os.path pe receptor; probele ii dau sistemul de fisiere fals)
+		# Harddisk path (same os.path on receiver; tests give it a fake filesystem).
 		legatura = getattr(H, "path", os.path).islink(loc)
 	except OSError:
 		legatura = False
@@ -378,9 +428,9 @@ def _ordineLoc(loc):
 
 
 def reparaNecunoscute(randuri, hm=None, acum=None):
-	"""Pe firul interfetei, dupa lista(): discurile montate pe care managerul nu le stie (randurile "necunoscut") intra din
-	nou in lista lui, ca la punerea stickului, fara fereastra de cautare a fisierelor; cel mult o data pe minut pentru acelasi
-	disc. Intoarce dispozitivele puse din nou."""
+	"""On interface thread, after lista(): mounted disks the manager doesn't know ("unknown" rows) re-enter
+	its list, like on stick insertion, without file search window; at most once per minute for the same
+	disk. Returns re-inserted devices."""
 	hm = _hm(hm)
 	acum = time.monotonic() if acum is None else acum
 	puse = []
@@ -389,7 +439,7 @@ def reparaNecunoscute(randuri, hm=None, acum=None):
 			continue
 		dev = r.get("dispozitiv")
 		if r.get("pornire"):
-			# discul de pornire iesit din manager: montat din nou pe drumul de la pornire (Harddisk.addSystemDisk)
+			# boot disk exited from manager: mounted again on the boot path (Harddisk.addSystemDisk).
 			if not r.get("nemontat") or not dispozitivBun(dev) or inLucru():
 				continue
 			if dev in _reparate and acum - _reparate[dev] < PAUZA_REPARARE_S:
@@ -423,24 +473,24 @@ def reparaNecunoscute(randuri, hm=None, acum=None):
 	return puse
 
 
-# ------------------------------------------------------------------ discul de pornire
-# 0.7.8 (MDP; Vu+ 4K pornit dintr-un loc kexec de pe un disc USB, la fel orice loc de pe disc cu rootsubdir): discul de pe
-# care porneste imaginea e montat a doua oara, intreg, pe un nume din /media (Harddisk.addSystemDisk), iar managerul il tine
-# ca SystemDiskPartition, cu is_hotplug. Lista il lua ca pe un stick, cu alegerile locului si Demonteaza: un loc ales il
-# scotea din manager (umount -l /media/hdd), iar managerul nu-l mai primea inapoi (discul sistemului e pe lista lui neagra),
-# deci discul ramanea demontat pana la repornirea interfetei si inregistrarile n-aveau unde merge. Acum randul lui e numai
-# de citit (numele Discul de pornire, locul, unde se salveaza inregistrarile), locul si demontarea se refuza si in web,
-# iar cand nu e montat pe niciun nume din /media (prima montare cazuta) se monteaza singur la loc, pe drumul de la pornire.
+# ------------------------------------------------------------------ boot disk 0.7.8
+# (MDP; Vu+ 4K started from a kexec location on a USB disk, same for any location on disk with rootsubdir): the disk from
+# which the image boots is mounted a second time, whole, on a name in /media (Harddisk.addSystemDisk), and the manager keeps
+# it as SystemDiskPartition, with is_hotplug. The list took it as a stick, with location choices and Unmount: a chosen
+# location removed it from the manager (umount -l /media/hdd), and the manager did not receive it back (system disk is on
+# its blacklist), so the disk remained unmounted until interface reboot and recordings had nowhere to go. Now its row is
+# read-only (name Boot disk, location, where recordings are saved), location and unmounting are refused in web too,
+# and when it is not mounted on any name in /media (first mount failed) it mounts itself back, on the path from boot.
 
 def _partitiaPornirii(hm):
-	"""Partitia discului de pe care porneste imaginea (Harddisk: system_partition, din HdsStocare.discRadacina) sau None."""
+	"""Partition of the disk the image boots from (Harddisk: system_partition, from HdsStocare.discRadacina) or None."""
 	dev = getattr(hm, "system_partition", None)
 	return dev if dispozitivBun(dev) else None
 
 
 def estePornirea(dispozitiv, hm=None, p=None):
-	"""Partitia e a discului de pe care porneste imaginea: semnul partitiei din manager (SystemDiskPartition) sau numele
-	tinut de manager, si cand partitia a iesit din liste."""
+	"""Partition is of the disk the image boots from: manager partition signature (SystemDiskPartition) or name
+	kept by manager, even when partition exited lists."""
 	if p is not None and getattr(p, "system_disk", False):
 		return True
 	hm = _hm(hm)
@@ -450,8 +500,8 @@ def estePornirea(dispozitiv, hm=None, p=None):
 
 
 def _pornireInLucru(hm, dispozitiv):
-	"""Montarea discului de pornire e pornita (comanda mount sau planul ei in coada managerului, ori, la stickul ZGEMMA,
-	rezerva care asteapta discurile de la pornire: ceasul "sistem:<partitie>" al managerului, HDD0312A)."""
+	"""Boot disk mounting is started (mount command or its plan in manager queue, or, for ZGEMMA stick,
+	the reserve waiting for boot disks: manager's "system:<partition>" timer, HDD0312A)."""
 	if dispozitiv in (getattr(hm, "busy", None) or {}):
 		return True
 	if ("sistem:%s" % dispozitiv) in (getattr(hm, "mount_timers", None) or {}):
@@ -460,7 +510,7 @@ def _pornireInLucru(hm, dispozitiv):
 
 
 def _randPornire(H, dispozitiv, p, listat, hm=None):
-	"""Randul discului de pornire: fara alegeri si fara demontare. `p` None: partitia nu e in manager (nemontata)."""
+	"""Boot disk row: no choices and no unmount. `p` None: partition not in manager (unmounted)."""
 	loc = (getattr(p, "mountpoint", "") or "") if listat else ""
 	rand = {"dispozitiv": dispozitiv, "nume": "%s (%s)" % (_("Discul de pornire"), dispozitiv),
 		"eticheta": H.deviceLabel(dispozitiv), "marime": _marime(dispozitiv), "sistem": H.deviceFsType(dispozitiv),
@@ -477,8 +527,8 @@ def _randPornire(H, dispozitiv, p, listat, hm=None):
 
 
 def _monteazaPornirea(hm, dispozitiv):
-	"""Pe firul interfetei: discul de pornire, iesit din manager, se monteaza din nou pe drumul de la pornire
-	(Harddisk.addSystemDisk: numele lui din /media, dupa ce e montat intra in manager ca Discul de pornire)."""
+	"""On interface thread: boot disk, exited from manager, is mounted again on boot path
+	(Harddisk.addSystemDisk: its name from /media, after mount it enters manager as Boot Disk)."""
 	if dispozitiv in hm.pending or any(getattr(p, "device", None) == dispozitiv for p in hm.partitions):
 		return False
 	if _pornireInLucru(hm, dispozitiv):
@@ -496,7 +546,7 @@ def _monteazaPornirea(hm, dispozitiv):
 
 
 def _locInregistrari():
-	"""Locul inregistrarilor din setari (config.usage.default_path), pe firul interfetei; sir gol cand nu se poate citi."""
+	"""Recording location from settings (config.usage.default_path), on interface thread; empty string when unreadable."""
 	try:
 		from Components.config import config
 		return config.usage.default_path.value or ""
@@ -505,7 +555,7 @@ def _locInregistrari():
 
 
 def _peLoc(cale, rand):
-	"""`cale` (/hdd/movie/ sau /media/hdd/movie/) sta pe unul din locurile din /media ale randului."""
+	"""`cale` (/hdd/movie/ or /media/hdd/movie/) stays on one of the locations in /media of the row."""
 	t = (cale or "").rstrip("/")
 	if t == "/hdd" or t.startswith("/hdd/"):
 		t = HDD + t[len("/hdd"):]
@@ -517,14 +567,14 @@ def _peLoc(cale, rand):
 
 
 def textPornire():
-	"""De ce discul de pornire nu are alegeri (nota lui si refuzul locului si al demontarii)."""
+	"""Why boot disk has no choices (its note and refusal of location/unmount)."""
 	return _("Imaginea pornește de pe acest disc, de aceea rămâne montat cât merge receptorul: nu se demontează și "
 		"nu i se schimbă locul de aici.")
 
 
 def notaRand(rand, locInregistrari=None):
-	"""Nota unui rand, pe firul interfetei (ecranul si pagina web): la discul de pornire, de ce nu are alegeri si, cand e
-	cazul, ca inregistrarile se salveaza pe el; altfel sir gol."""
+	"""Row note, on interface thread (screen and web page): for boot disk, why it has no choices and, when applicable,
+	that recordings are saved on it; otherwise empty string."""
 	if (rand or {}).get("diagnostic"):
 		return _recuperare().textDiagnostic(rand["diagnostic"])
 	if not (rand or {}).get("pornire"):
@@ -547,9 +597,9 @@ def _numele(p, dispozitiv, eticheta):
 
 
 def lista(hm=None):
-	"""Randurile ecranului (pe un fir: citeste /dev, /sys si /proc/mounts). Fiecare: dispozitiv, nume, eticheta, marime,
-	sistem, stare (montat / se_monteaza / demontat), loc (/media/<nume> de acum), ales (numele tinut minte, gol =
-	Automat), alegeri [[valoare, text]], sd, poate_demonta, poate_monta."""
+	"""Screen rows (on a thread: reads /dev, /sys and /proc/mounts). Each: device, name, label, size, system, status
+	(mounted / se_monteaza / unmounted), location (/media/<name> now), chosen (remembered name, empty =
+	Automatic), choices [[value, text]], sd, poate_demonta, poate_monta."""
 	hm = _hm(hm)
 	H = _H()
 	for dev in list(_demontate):
@@ -582,8 +632,8 @@ def lista(hm=None):
 			"oferta": info.get("oferta", ""), "locuri": [m for m in H.findMountpoints(dev)], "ales": info.get("valoare", ""), "alegeri": alegeri, "sd": sd,
 			"poate_demonta": listat, "poate_monta": False, "schimb_hdd": mediu and listat and loc.rstrip("/") != HDD})
 	if pornire and pornire not in partitii and _prezent(pornire):
-		# lasat deoparte de _partitiiAle (de pilda pe un card SD) sau iesit din manager (prima montare cazuta, ori scos din
-		# liste): in al doilea caz reparaNecunoscute il monteaza la loc
+		# left aside by _partitiiAle (e.g., on SD card) or exited from manager (first mount failed, or removed from
+		# lists): in the second case reparaNecunoscute mounts it back.
 		p = next((x for x in hm.partitions if getattr(x, "device", None) == pornire), None) or hm.pending.get(pornire)
 		rand = _randPornire(H, pornire, p, p is not None and p in hm.partitions, hm)
 		if p is None and _pornireInLucru(hm, pornire):
@@ -606,8 +656,8 @@ def lista(hm=None):
 		rez.append({"dispozitiv": dev, "nume": _numele(None, dev, eticheta), "eticheta": eticheta, "marime": _marime(dev),
 			"sistem": H.deviceFsType(dev), "stare": "montat", "loc": loc, "locuri": locuri, "ales": "", "alegeri": [],
 			"sd": sd, "poate_demonta": False, "poate_monta": False, "necunoscut": True})
-	# Un FAT respins la montare poate lipsi din partitions si pending. Ramane
-	# vizibil pentru diagnostic/recuperare, fara a reintra automat la montare.
+	# A FAT rejected on mount can be missing from partitions and pending. Remains
+	# visible for diagnostic/recovery, without automatically re-entering on mount.
 	try:
 		blocuri = os.listdir(SYS_BLOCK)
 	except OSError:
@@ -641,11 +691,11 @@ def lista(hm=None):
 
 
 def _sfatDiscPrincipal(rez, hm, H):
-	"""0.8.0 (SBD1, hotararea coordonatorului 24.11): cand /media/hdd e tinut de un card SD si e conectat un disc adevarat
-	pe alt nume, randul discului spune ca il poate face disc principal (alege /media/hdd); nimic nu se muta singur.
-	0.8.0 (HDD0312A): la fel cand /media/hdd e tinut de stickul de pe care porneste un ZGEMMA (Harddisk.system_fallback,
-	rezerva pana pune omul alt disc): randul discului pus mai tarziu spune ca la urmatoarea repornire ia singur /media/hdd
-	(sfat_hdd = "pornire"); nici atunci nu se muta nimic acum."""
+	"""0.8.0 (SBD1, coordinator decision 24.11): when /media/hdd is held by an SD card and a real disk is connected on
+	another name, the disk row says it can make it the main disk (choose /media/hdd); nothing moves by itself. 0.8.0
+	(HDD0312A): same when /media/hdd is held by the stick from which a ZGEMMA boots (Harddisk.system_fallback, reserve
+	until the user puts another disk): the disk row put later says that at the next reboot it takes /media/hdd itself
+	(sfat_hdd = "boot"); not even then does anything move now."""
 	try:
 		cine = getattr(hm, "mediaPlaceOwner", None)
 		proprietar = cine(HDD) if cine is not None else None
@@ -663,8 +713,8 @@ def _sfatDiscPrincipal(rez, hm, H):
 			if (row.get("loc") or "").rstrip("/") == HDD:
 				continue
 			if rezerva:
-				# numai unde e adevarat: discul nu are alt nume ales de mana, nu e un card (cardul lasa /media/hdd discului) si
-				# nu asteapta dupa alt proprietar tinut minte in hds-disc-hdd (hddOwnerWaits)
+				# only where true: the disk has no other manually chosen name, is not a card (the card leaves /media/hdd to the disk),
+				# and is not waiting for another owner stored in hds-disc-hdd (hddOwnerWaits)
 				if (row.get("ales") or "") not in ("", "hdd") or H.isCardPartition(dev):
 					continue
 				asteapta = getattr(hm, "hddOwnerWaits", None)
@@ -672,19 +722,19 @@ def _sfatDiscPrincipal(rez, hm, H):
 				if asteapta is not None and uuid and asteapta(uuid):
 					continue
 				candidati.append((not uuid or uuid != getattr(hm, "hdd_uuid", ""), bool(getattr(p, "removable", True)), dev, row))
-			# numai un text, nu muta nimic: si pentru discurile USB care se dau drept detasabile; numai cand hdd se poate alege
+			# text only, does not move anything: also for USB disks that claim to be removable; only when hdd can be chosen
 			elif any(c and c[0] == "hdd" for c in row.get("alegeri") or []):
 				row["sfat_hdd"] = True
 		if candidati:
-			# la repornire /media/hdd il ia unul singur, in ordinea managerului (Harddisk.pendingOrder: partitia tinuta minte in
-			# hds-disc-hdd intai, apoi discul fix inaintea celui detasabil, apoi dupa nume): numai pe acela se scrie ca trece singur
+			# at reboot /media/hdd is taken by one alone, in manager order (Harddisk.pendingOrder: partition stored in hds-disc-hdd
+			# first, then fixed disk before removable, then by name): only on that one is it written that it will switch itself
 			min(candidati, key=lambda c: (c[0], c[1], c[2]))[3]["sfat_hdd"] = "pornire"
 	except Exception as e:
 		_jurnal("sfatul discului principal: %r" % (e,))
 
 
 def textStare(rand):
-	"""Starea unui rand, in cuvinte."""
+	"""The status of a row, in words."""
 	if rand["stare"] == "nefolosit":
 		return _("Dosarul de lucru al imaginii nu este folosit în /media/hdd.")
 	if rand["stare"] == "demontat":
@@ -701,7 +751,7 @@ def textStare(rand):
 	return text
 
 
-# ------------------------------------------------------------------ cine foloseste discul
+# ------------------------------------------------------------------ who uses the disk
 
 def textStareAfisat(rand):
 	text = textStare(rand)
@@ -709,8 +759,8 @@ def textStareAfisat(rand):
 
 
 def motivRefuz(dispozitiv, fel, hm=None, folosire=None):
-	"""Textul refuzului, sau "" cand se poate. Pe firul interfetei (inregistrarile si timeshift-ul enigma2). `folosire`:
-	[(cheie, text)] din HdsDiscuri.folosire, citit pe fir (numai la demontare)."""
+	"""Refusal text, or "" when possible. On the interface thread (recordings and timeshift enigma2). `folosire`:
+	[(key, text)] from HdsDiscuri.usage, read on thread (only at unmount)."""
 	hm = _hm(hm)
 	if fel == MONTARE:
 		return ""
@@ -745,10 +795,10 @@ def _inregistrari():
 		return {}
 
 
-# ------------------------------------------------------------------ lucrul pe disc (pe fir)
+# ------------------------------------------------------------------ disk work (on thread)
 
 def _ruleaza(argumente, termen=TERMEN_UMOUNT_S):
-	"""(cod, iesirea) fara shell; HDS_PROBA_MOUNT=1 (probele) numai scrie comanda."""
+	"""(code, output) without shell; HDS_PROBA_MOUNT=1 (probes) only writes the command."""
 	if os.environ.get("HDS_PROBA_MOUNT"):
 		_jurnal("PROBA: %s" % " ".join(argumente))
 		return 0, ""
@@ -760,8 +810,8 @@ def _ruleaza(argumente, termen=TERMEN_UMOUNT_S):
 
 
 def demonteazaPeFir(dispozitiv, ruleaza=None, montari=None):
-	"""sync, apoi umount pe fiecare loc al partitiei: intai numele din /media (montarile bind), apoi montarea sistemului
-	din /run/media; cele mai adanci intai. -> {"bun", "demontate", "iesire"}. Fara -l: un fisier deschis opreste demontarea."""
+	"""sync, then umount on each partition location: first the name from /media (bind mounts), then the system
+	mount from /run/media; deepest first. -> {"good", "unmounted", "exit"}. Without -l: an open file stops unmounting."""
 	ruleaza = ruleaza or _ruleaza
 	if montari is None:
 		montari = _H().findMountpoints(dispozitiv)
@@ -778,11 +828,11 @@ def demonteazaPeFir(dispozitiv, ruleaza=None, montari=None):
 	return {"bun": True, "demontate": demontate, "iesire": ""}
 
 
-# ------------------------------------------------------------------ dupa disc: caile inregistrarilor si ghidul TV
+# ------------------------------------------------------------------ after disk: recording paths and TV guide
 
 def mutaCaile(vechi, nou, muta=None, ghid=None):
-	"""Dosarele inregistrarilor, programarile si locul ghidului TV merg dupa disc, de pe `vechi` pe `nou` (/media/...).
-	/hdd e legatura spre /media/hdd: cand discul pleaca de pe /media/hdd, si caile /hdd/... merg dupa el."""
+	"""Recording folders, schedules and TV guide location follow the disk, from `vechi` to `nou` (/media/...).
+	/hdd is link to /media/hdd: when the disk leaves /media/hdd, the /hdd/... paths also follow it."""
 	if not vechi or not nou or vechi.rstrip("/") == nou.rstrip("/"):
 		return []
 	if muta is None:
@@ -815,7 +865,7 @@ def _mutaGhidul(vechi, nou):
 		return False
 
 
-# ------------------------------------------------------------------ lucrarea (una odata)
+# ------------------------------------------------------------------ job (one at a time)
 
 def stareLucru():
 	l = _stare["lucru"]
@@ -847,8 +897,8 @@ def _ceasNou(functie):
 
 
 def porneste(fel, dispozitiv, nume=None, hm=None, cere=None, ceas=None, oferta=None):
-	"""Porneste lucrarea (pe firul interfetei). -> (bun, mesaj): bun=False cu motivul cand nu porneste. Starea se
-	citeste cu stareLucru() (ecranul si pagina o urmaresc)."""
+	"""Starts the task (on the interface thread). -> (good, message): good=False with the reason when it does not start.
+	Status is read with stareLucru() (screen and page track it)."""
 	hm = _hm(hm)
 	if fel == OPRESTE_RECUPERARE:
 		l = stareLucru()
@@ -856,14 +906,14 @@ def porneste(fel, dispozitiv, nume=None, hm=None, cere=None, ceas=None, oferta=N
 			l["oprire"].set()
 			return True, _("Oprirea recuperării a fost cerută. Starea rămâne pe destinație.")
 		return False, _("Nu rulează o recuperare pentru acest disc.")
-	if fel == RECUPERARE:
-		return _pornesteRecuperare(dispozitiv, nume, hm)
+	if fel in (RECUPERARE, COPIE_INTEGRALA):
+		return _pornesteRecuperare(dispozitiv, nume, hm, fel == COPIE_INTEGRALA)
 	if fel == SCHIMB_HDD:
 		return _pornesteSchimb(dispozitiv, hm)
 	if fel not in FELURI or not dispozitivBun(dispozitiv):
 		return False, _("Discul ales nu mai este conectat. Alege din nou.")
 	if fel in (LOC, DEMONTARE) and estePornirea(dispozitiv, hm, _partitiiAle(hm).get(dispozitiv)):
-		# 0.7.8 (MDP): si din web; discul de pornire ramane montat (vezi sectiunea discul de pornire)
+		# 0.7.8 (MDP): also from web; boot disk remains mounted (see boot disk section)
 		return False, textPornire()
 	if inLucru():
 		return False, _("Se lucrează deja la un disc. Așteaptă să se termine.")
@@ -891,15 +941,15 @@ def porneste(fel, dispozitiv, nume=None, hm=None, cere=None, ceas=None, oferta=N
 	elif fel == DEMONTARE:
 		inregistrari = _inregistrari()
 		def functie():
-			# pe fir: nimic din enigma2 (mediaNameBusy s-a intrebat mai sus, pe firul interfetei)
+			# on thread: nothing from enigma2 (mediaNameBusy was asked above, on the interface thread)
 			folosire = _citesteFolosire(dispozitiv, inregistrari)
 			refuz = next((text for cheie, text in folosire if cheie in ("inregistrare", "timeshift")), "")
 			if refuz:
 				return {"refuz": refuz}
 			if any(cheie == "swap" for cheie, _text in folosire):
-				# SPK0912S (09.12.2026, GI S 8120: stickul scos cu swap-ul pornit pe el = Kernel panic): „Demontează” opreste
-				# intai swap-ul de pe disc (swapoff cat stickul e inca in receptor), apoi demonteaza; daca nu se poate opri,
-				# refuzul de pana acum, cu motivul
+				# SPK0912S (09.12.2026, GI S 8120: stick removed with swap running on it = Kernel panic): "Unmount" first stops
+				# the swap on disk (swapoff while stick is still in receiver), then unmounts; if it cannot be stopped, the refusal
+				# from before, with the reason
 				oprit = _opresteSwap(dispozitiv)
 				if not oprit.get("bun"):
 					return {"refuz": oprit.get("text") or next(text for cheie, text in folosire if cheie == "swap")}
@@ -917,7 +967,7 @@ def porneste(fel, dispozitiv, nume=None, hm=None, cere=None, ceas=None, oferta=N
 			return initiala()
 	l["cheie"] = cheie
 	l["cere"] = cere
-	# SPK0912S: la demontare swapoff-ul muta inapoi in memorie ce era pe stick (de pe un stick lent poate dura)
+	# SPK0912S: at unmount, swapoff moves back to memory what was on the stick (can take time from a slow stick)
 	cere(cheie, functie, termen=TERMEN_DEMONTARE_S if fel == DEMONTARE else TERMEN_FIR_S, varsta=VARSTA_LUCRU_S)
 	if ceas is None:
 		ceas = _ceasNou(lambda: pas(hm))
@@ -927,7 +977,7 @@ def porneste(fel, dispozitiv, nume=None, hm=None, cere=None, ceas=None, oferta=N
 
 
 def pas(hm=None, stare=None, acum=None):
-	"""Un pas al lucrarii, pe firul interfetei (eTimer-ul lui porneste, sau probele)."""
+	"""A step of the task, on the interface thread (its eTimer starts, or the probes)."""
 	hm = _hm(hm)
 	if getattr(hm, "_hds_schimb", None) is not None:
 		_pasSchimb(hm)
@@ -974,9 +1024,9 @@ def _partitiaListata(hm, dispozitiv):
 
 
 def _reintra(hm, dispozitiv, p):
-	"""Discul iese si intra din nou in lista lui Harddisk, ca la scoaterea si punerea stickului: numele vechi din /media
-	se scot (legaturile si montarile bind; montarea sistemului din /run/media ramane), iar planul de montare ii da numele
-	ales (Harddisk.freeMediaName il ia intai pe cel ales)."""
+	"""The disk exits and enters the Harddisk list again, like when removing and inserting a stick: old names from /media
+	are removed (links and bind mounts; system mount from /run/media remains), and the mount plan gives it the chosen name
+	(Harddisk.freeMediaName takes the chosen one first)."""
 	physdev = getattr(p, "physdev", None) if p is not None else None
 	hm.removeHotplugPartition(dispozitiv)
 	hm.addHotplugPartition(dispozitiv, physdev or None)
@@ -998,14 +1048,14 @@ def _dupaFir(l, valoare, hm, acum):
 			_cereIdentitate(l, hm, "loc")
 			return
 		if valoare.get("dupa_repornire"):
-			# 0.8.0 (SBD1): locul e tinut de card sau de discul de pornire; numele se schimba la pornirea urmatoare. Caile
-			# (inregistrari, programari, ghidul) nu se muta acum (numele ales e inca al cardului): le muta
-			# Harddisk.applyPendingPaths dupa repornire, cand discul primeste numele
+			# 0.8.0 (SBD1): the location is held by the card or boot disk; the name changes at the next boot. Paths
+			# (recordings, timers, guide) do not move now (chosen name is still the card's): Harddisk.applyPendingPaths
+			# moves them after reboot, when the disk receives the name
 			_termina(l, True, valoare.get("message") or "")
 			return
 		p = _partitiaListata(hm, dispozitiv)
 		if p is None:
-			# inca se monteaza: numele ales il ia la anuntul montarii
+			# still mounting: takes the chosen name at the mount announcement
 			_termina(l, True, _("Locul a fost salvat. Discul îl primește când termină de montat."))
 			return
 		if motivRefuz(dispozitiv, LOC, hm):
@@ -1023,7 +1073,7 @@ def _dupaFir(l, valoare, hm, acum):
 			return
 		p = _partitiaListata(hm, dispozitiv) or _partitiiAle(hm).get(dispozitiv)
 		if not valoare.get("bun"):
-			# un fisier deschis: numele care apucasera sa se demonteze se pun la loc
+			# an open file: names that managed to unmount are put back
 			if valoare.get("demontate") and not (valoare.get("diagnostic") or {}).get("suspect"):
 				_reintra(hm, dispozitiv, p)
 			_termina(l, False, _("Discul e folosit de un program și nu s-a putut demonta. Oprește redarea sau "
@@ -1034,7 +1084,7 @@ def _dupaFir(l, valoare, hm, acum):
 		_demontate[dispozitiv] = {"nume": _numele(p, dispozitiv, eticheta), "eticheta": eticheta,
 			"sd": bool(getattr(p, "sd", False)), "physdev": getattr(p, "physdev", None), "loc": getattr(p, "mountpoint", "")}
 		hm.removeHotplugPartition(dispozitiv)
-		# un nume bind demontat lasa un dosar gol in /media: fara el, /hdd/movie ar duce in memoria interna
+		# a bind name unmounted leaves an empty folder in /media: without it, /hdd/movie would lead to internal memory
 		for loc in valoare.get("demontate") or []:
 			if loc.startswith(MEDIA):
 				hm.removeEmptyDir(loc)
@@ -1072,7 +1122,7 @@ def _asteaptaNumele(l, hm, acum):
 
 
 def _cereIdentitate(l, hm, dupa):
-	# Numai workerul citeste UUID-ul; o fotografie tardiva nu autorizeaza montarea.
+	# Only the worker reads the UUID; a late photo does not authorize mounting.
 	l.update(pas="identitate", dupa_identitate=dupa, cheie_identitate=("montare-identitate", l["gen"], dupa))
 	def citeste():
 		p = hm.mediaPartition(l["dispozitiv"])
@@ -1473,6 +1523,34 @@ def recupereazaHdd(io=None, jurnal=None, doar_verifica=False):
 	except Exception as e:
 		_jurnal("recuperarea schimbului hdd: %s" % type(e).__name__)
 		return False
+
+
+def renuntaHdd(io=None, jurnal=None):
+	"""Launcher only, after repeated refusals: each file saved by the exchange returns to the side of the journal (before the exchange,
+	or after it once confirmed), unless it was changed since. No mount or folder is touched; the launcher puts the journal aside."""
+	t = TranzactieHdd(io, jurnal)
+	try:
+		t.date = json.loads((t.io.citeste(t.jurnal) or b"").decode("ascii"))
+		t._valideazaJurnal()
+		fisiere = list(t.date["fisiere"].items())
+	except Exception as e:
+		_jurnal("jurnalul schimbului hdd nu se poate citi: %s" % type(e).__name__)
+		return False
+	bun = True
+	for cale, valori in fisiere:
+		try:
+			tinta = t._octeti(valori["nou" if t.date["gata"] else "vechi"])
+			actual = t.io.citeste(cale)
+			if actual == tinta or actual not in [t._octeti(valori[c]) for c in ("vechi", "nou", "precedent") if c in valori]:
+				continue
+			if tinta is None:
+				t.io.sterge(cale)
+			else:
+				t.io.scrie(cale, tinta)
+		except Exception as e:
+			_jurnal("%s dupa schimbul hdd: %s" % (os.path.basename(cale), type(e).__name__))
+			bun = False
+	return bun
 
 
 def _planSchimb(hm, dispozitiv, io):
@@ -2246,7 +2324,7 @@ def _culegeSalvariSchimb(l, final):
 	return rez
 
 
-def _recupereazaInainteDeInterfata(jurnal):
+def _recupereazaInainteDeInterfata(jurnal, lucrare=recupereazaHdd):
 	"""Standalone launcher entry: no Enigma2 module or object may be imported."""
 	class Montari:
 		@staticmethod
@@ -2254,10 +2332,11 @@ def _recupereazaInainteDeInterfata(jurnal):
 			with open("/proc/mounts", encoding="utf-8", errors="surrogateescape") as f:
 				return [(p[0], re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), p[1]))
 					for p in (line.split() for line in f) if len(p) >= 2]
-	return recupereazaHdd(_HddIO(Montari), jurnal)
+	return lucrare(_HddIO(Montari), jurnal)
 
 
 if __name__ == "__main__":
-	if len(sys.argv) != 3 or sys.argv[1] != "recupereaza-hdd":
+	_LUCRARI = {"recupereaza-hdd": recupereazaHdd, "renunta-hdd": renuntaHdd}
+	if len(sys.argv) != 3 or sys.argv[1] not in _LUCRARI:
 		raise SystemExit(2)
-	raise SystemExit(0 if _recupereazaInainteDeInterfata(sys.argv[2]) else 1)
+	raise SystemExit(0 if _recupereazaInainteDeInterfata(sys.argv[2], _LUCRARI[sys.argv[1]]) else 1)

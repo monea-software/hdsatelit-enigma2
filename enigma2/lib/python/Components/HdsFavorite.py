@@ -2,26 +2,26 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsFavorite.py: un canal pus in Favorite (sau in alt buchet al omului) si scos de acolo dintr-o apasare. Aceleasi
-# functii (adauga, scoate, comuta, pune) pentru lista de canale (tasta FAV, Screens/ChannelSelection.py), canalul vazut
-# (FAV tinut apasat pe bara, Screens/InfoBar.py) si pagina web a canalelor (steluta de pe fiecare rand,
+# HdsFavorite.py: a channel put into Favorites (or another user bouquet) and removed from there with one press.
+# The same functions (add, remove, toggle, put) for the channel list (FAV key, Screens/ChannelSelection.py), the watched
+# channel (FAV held on the bar, Screens/InfoBar.py) and the channel web page (star on each row,
 # Plugins/Extensions/HdsWebControl/canale_web.py).
 #
-# Favorite = userbouquet.favourites.tv pentru canalele TV si userbouquet.favourites.radio pentru posturile de radio,
-# aceleasi fisiere ca radacina listei cu „mai multe buchete” oprit (ChannelSelection.recallBouquetMode). Un canal e in
-# buchet daca o intrare din buchet are aceeasi cheie (HdsIndexCanale.cheie_din_ref: DVB fara tipul serviciului,
-# fluxurile dupa adresa), deci si cand tipul serviciului din buchet e altul decat al canalului din lista. La scoatere se
-# da nucleului intrarea gasita, asa cum e scrisa in buchet: eBouquet::removeService cauta exact referinta.
-# Adaugarea pune canalul la coada buchetului, ca „adauga in buchet” din meniul listei (ChannelSelectionEdit.
-# addServiceToBouquet), iar flushChanges scrie fisierul pe loc: dupa repornire canalul e tot acolo.
-# Un buchet de Favorite lipsa il face nucleul la reloadBouquets (lib/dvb/db.cpp: userbouquet.favourites.* gol si
-# randul lui in bouquets.*), fara sa atinga alte buchete; se cere numai cand buchetul chiar lipseste.
+# Favorites = userbouquet.favourites.tv for TV channels and userbouquet.favourites.radio for radio stations, the same files as
+# the list root with "more bouquets" turned off (ChannelSelection.recallBouquetMode). A channel is in a bouquet if an entry in
+# the bouquet has the same key (HdsIndexCanale.cheie_din_ref: DVB without service type, streams by address), so even when
+# the service type in the bouquet is different from the one in the list. Upon removal, the found entry is given to the kernel, as
+# it is written in the bouquet: eBouquet::removeService searches for the exact reference. Adding puts the channel
+# at the end of the bouquet, like "add to bouquet" from the list menu (ChannelSelectionEdit. addServiceToBouquet),
+# and flushChanges writes the file on the spot: after reboot the channel is still there. A missing Favorites
+# bouquet is created by the kernel at reloadBouquets (lib/dvb/db.cpp: userbouquet.favourites.* empty and its row in
+# bouquets.*), without touching other bouquets; it is requested only when the bouquet is actually missing.
 #
-# Dupa fiecare schimbare se anunta ascultatorii (asculta): lista de canale a barii se reimprospateaza cand sta chiar pe
-# buchetul schimbat (o schimbare facuta din web sau de pe bara), iar pagina web isi uita listele.
+# After every change, listeners are notified (listen): the bar's channel list refreshes when it is on the changed
+# bouquet (a change made from the web or the bar), and the web page forgets its lists.
 #
-# Nimic din enigma2 la incarcare: legatura cu nucleul e in clasa Nucleu (importurile in metode), iar probele de pe PC
-# dau alt furnizor (parametrul F al fiecarei functii).
+# Nothing from enigma2 at load: the connection with the kernel is in the Kernel class (imports in methods), and PC tests provide
+# a different provider (parameter F of each function).
 
 import os
 import re
@@ -33,18 +33,18 @@ SCOS = "scos"
 
 MARCAJ = 64              # eServiceReference.isMarker
 DOSAR = 1                # eServiceReference.isDirectory
-TIPURI_RADIO = (2, 10)   # tipurile de serviciu radio (ChannelSelection.service_types_radio)
+TIPURI_RADIO = (2, 10)   # radio service types (ChannelSelection.service_types_radio)
 DIRECTOR = "/etc/enigma2"
-# buchetele DAB+ / DVB-T2 din satelit le face si le tine cautarea lor (Hds/DabT2), iar „Last Scanned” il rescrie
-# fiecare scanare (proba din emulator: era a doua intrare in alegerea buchetului): nu sunt buchete de ales aici
+# DAB+ / DVB-T2 bouquets from satellite are made and kept by their scan (Hds/DabT2), and "Last Scanned" is rewritten
+# by every scan (emulator test: it was the second entry in bouquet choice): they are not bouquets to choose here
 BUCHETE_STRAINE = ("userbouquet.hds_dab.radio", "userbouquet.hds_t2.tv", "userbouquet.hds_abertis.tv",
 	"userbouquet.LastScanned.tv",
 	"userbouquet.LastScanned.radio")
 
 _FISIER = re.compile(r'FROM BOUQUET "([^"]{1,250})"')
-# 0.7.7 (UTF): numele fisierului se judeca dupa ce nu are voie sa aiba, ca in editorul de canale
-# (HdsEditorCanaleDate._NUME_FISIER; scrisa si aici: fisierul nu importa alte module la incarcare). Tiparul vechi, numai
-# ASCII, lasa pe dinafara buchetele cu diacritice, spatiu sau & in nume (Türksat 42E): FAV tinut apasat nu le arata.
+# 0.7.7 (UTF): file name judged by what it is not allowed to have, as in channel editor
+# (HdsEditorCanaleDate._NUME_FISIER; written here too: file does not import other modules on load). Old pattern, ASCII
+# only, leaves out bouquets with diacritics, space or & in name (Türksat 42E): FAV held down does not show them.
 MAX_OCTETI_NUME = 250
 _NUME_FISIER = re.compile('^[^.\\x00-\\x1f\\x7f-\\x9f/\\\\":%\\u2028\\u2029\\ud800-\\udfff]'
 	'[^\\x00-\\x1f\\x7f-\\x9f/\\\\":%\\u2028\\u2029\\ud800-\\udfff]*\\Z')
@@ -52,7 +52,7 @@ _CONTROL = re.compile(u"[\u0000-\u001f\u007f-\u009f]")
 
 
 def _t(text):
-	"""Traducerea enigma2 (_ din builtins), sau textul insusi (pe PC, fara traduceri)."""
+	"""Translation enigma2 (_ from builtins), or the text itself (on PC, without translations)."""
 	try:
 		return _(text)  # noqa: F821
 	except NameError:
@@ -63,14 +63,14 @@ def _jurnal(text):
 	print("[HdsFavorite] %s" % _CONTROL.sub("?", str(text)))
 
 
-# ---------------------------------------------------------------- referintele
+# ---------------------------------------------------------------- references
 
 def fisier_favorite(tip):
 	return "userbouquet.favourites.%s" % (RADIO if tip == RADIO else TV)
 
 
 def ref_buchet(fisier):
-	"""Referinta dosarului unui buchet, aceeasi ca randul lui din bouquets.tv / bouquets.radio."""
+	"""Reference of a bouquet folder, same as its row in bouquets.tv / bouquets.radio."""
 	return '1:7:%d:0:0:0:0:0:0:0:FROM BOUQUET "%s" ORDER BY bouquet' % (2 if fisier.endswith(".radio") else 1, fisier)
 
 
@@ -79,7 +79,7 @@ def ref_favorite(tip):
 
 
 def fisier_din_ref(ref):
-	"""Fisierul buchetului din referinta (sau calea) unui buchet, ori None."""
+	"""Bouquet file from reference (or path) of a bouquet, or None."""
 	m = _FISIER.search(ref or "")
 	if not m:
 		return None
@@ -92,7 +92,7 @@ def e_favorite(fisier):
 
 
 def _campuri(ref):
-	"""(tip, steaguri, [8 campuri], cale) din textul unei referinte, sau None."""
+	"""(type, flags, [8 fields], path) from a reference text, or None."""
 	parti = (ref or "").split(":")
 	if len(parti) < 10:
 		return None
@@ -108,8 +108,8 @@ def steaguri(ref):
 
 
 def se_poate(ref):
-	"""Un canal (sau post) care poate sta intr-un buchet: referinta buna, nu dosar, nu marcaj, nu un fisier (o
-	inregistrare, un film) si nu o referinta goala."""
+	"""A channel (or station) that can stay in a bouquet: good reference, not folder, not marker, not a file (a
+	recording, a movie) and not an empty reference."""
 	c = _campuri(ref)
 	if c is None:
 		return False
@@ -124,8 +124,8 @@ def se_poate(ref):
 
 
 def tip_canal(ref):
-	"""TV sau RADIO dupa referinta (canalul de pe bara): DVB cu tip de serviciu radio = RADIO (si posturile DAB+ din
-	satelit, care au tipul 2), restul TV."""
+	"""TV or RADIO by reference (channel on bar): DVB with radio service type = RADIO (and DAB+ stations from
+	satellite, which have type 2), rest TV."""
 	c = _campuri(ref)
 	if c is not None and c[0] == 1 and c[2][0] in TIPURI_RADIO:
 		return RADIO
@@ -133,7 +133,7 @@ def tip_canal(ref):
 
 
 def cheie(ref):
-	"""Cheia de potrivire (aceeasi ca in lista web si in cautare); fara ea, referinta fara nume."""
+	"""Match key (same as in web list and search); without it, reference without name."""
 	try:
 		from Components.HdsIndexCanale import cheie_din_ref
 		k = cheie_din_ref(ref)
@@ -148,18 +148,18 @@ def cheie(ref):
 
 
 def fara_mod(nume):
-	"""Numele buchetului fara „ (TV)” / „ (Radio)” (ChannelSelection.removeModeStr)."""
+	"""Bouquet name without " (TV)" / " (Radio)" (ChannelSelection.removeModeStr)."""
 	for coada in (" (TV)", " (Radio)"):
 		if nume.endswith(coada):
 			return nume[:-len(coada)]
 	return nume
 
 
-# ---------------------------------------------------------------- nucleul (numai pe receptor)
+# ---------------------------------------------------------------- kernel (receiver only)
 
 class _SchimbariBuchete(object):
-	"""Un singur director local, fara fir, temporizator sau stat la fiecare consultare.
-	La pierderea evenimentelor se revine definitiv la semnatura de fisier.
+	"""A single local directory, no thread, timer or stat at each consultation.
+	On event loss, revert permanently to file signature.
 	"""
 
 	def __init__(self, director):
@@ -203,8 +203,8 @@ class _SchimbariBuchete(object):
 		self.armate.clear()
 
 	def _urmareste(self, fisier):
-		# Urmarim si inode-ul: scrierile printr-un symlink/hardlink din alt director
-		# nu sunt garantate de observarea numai a directorului buchetelor.
+		# We also track the inode: writes through a symlink/hardlink from another
+		# directory are not guaranteed by observing only the bouquet directory.
 		if fisier not in self.armate:
 			if len(self.fisiere) >= 512:
 				self.inchide()
@@ -225,7 +225,7 @@ class _SchimbariBuchete(object):
 			return None
 		import struct
 		try:
-			# Cel mult 256 KiB / consultare. O avalansa nu tine GUI ocupat fara limita.
+			# At most 256 KiB / consultation. An avalanche does not keep GUI busy without limit.
 			for _ in range(4):
 				try:
 					date = os.read(self.fd, 65536)
@@ -245,7 +245,7 @@ class _SchimbariBuchete(object):
 					self.serial += 1
 					_wd, masca, _cookie, lung = struct.unpack_from("iIII", date, poz)
 					if poz + 16 + lung > len(date) or masca & 0x6000 or (_wd == self.wd and masca & 0x8C00):
-						# Overflow, unmount sau director mutat/sters/ignorat.
+						# Overflow, unmount or directory moved/deleted/ignored.
 						self.inchide()
 						return None
 					nume = os.fsdecode(date[poz + 16:poz + 16 + lung].split(b"\0", 1)[0])
@@ -269,10 +269,10 @@ class _SchimbariBuchete(object):
 
 
 class Nucleu(object):
-	"""Buchetele prin eServiceCenter / eDVBDB."""
+	"""Bouquets via eServiceCenter / eDVBDB."""
 
 	def continut(self, ref_b):
-		"""[(referinta, nume)] in ordinea din buchet; [] pentru un buchet necunoscut."""
+		"""[(reference, name)] in order from bouquet; [] for an unknown bouquet."""
 		from enigma import eServiceCenter, eServiceReference
 		lista = eServiceCenter.getInstance().list(eServiceReference(ref_b))
 		if lista is None:
@@ -280,7 +280,7 @@ class Nucleu(object):
 		return lista.getContent("SN", False) or []
 
 	def referinte(self, ref_b):
-		"""Iterator pe firul apelantului; nu cere toate numele intr-un getContent."""
+		"""Iterator on caller thread; does not request all names in one getContent."""
 		from enigma import eServiceCenter, eServiceReference
 		lista = eServiceCenter.getInstance().list(eServiceReference(ref_b))
 		if lista is None:
@@ -299,7 +299,7 @@ class Nucleu(object):
 		return lista.startEdit() if lista is not None else None
 
 	def exista(self, ref_b):
-		"""Nucleul cunoaste buchetul (startEdit merge numai pe un buchet incarcat, eDVBServiceList::startEdit)."""
+		"""The core knows the bouquet (startEdit only works on a loaded bouquet, eDVBServiceList::startEdit)."""
 		return self._editare(ref_b) is not None
 
 	def adauga(self, ref_b, ref):
@@ -349,11 +349,11 @@ class Nucleu(object):
 			return None
 
 	def revizie_nume(self):
-		"""Dovada comuna pentru validarea in felii; None impune fallback complet."""
+		"""Common proof for slice validation; None imposes a full fallback."""
 		monitor = getattr(self, "_schimbari", None)
 		if monitor is None or monitor.fd is None or not monitor.revizii:
 			return None
-		self.semnatura(next(iter(monitor.revizii)))  # Goleste evenimentele fara continut.
+		self.semnatura(next(iter(monitor.revizii)))  # Clear events without content.
 		return (monitor, monitor.serial) if monitor is not None and monitor.fd is not None else None
 
 
@@ -370,16 +370,16 @@ def _f(F=None):
 
 # ---------------------------------------------------------------- ce e in buchet
 
-_MEMORIE = {}  # dict in ordinea folosirii: (furnizor, referinta, fel) -> fotografie completa
+_MEMORIE = {}  # dict in order of use: (provider, reference, type) -> full snapshot
 def _creeaza_zavor_memorie():
 	from threading import RLock
 	return RLock()
 
 
-_ZAVOR_MEMORIE = _creeaza_zavor_memorie()  # Niciun apel nativ sub zavor.
+_ZAVOR_MEMORIE = _creeaza_zavor_memorie()  # No native call under lock.
 MAX_BUCHETE_MEMORIE = 192
 MAX_INTRARI_MEMORIE = 65536
-_VERSIUNE = [0]   # creste la fiecare schimbare facuta aici (o semnatura de fisier poate ramane aceeasi)
+_VERSIUNE = [0]   # Increments with every change made here (a file signature may remain the same).
 
 
 def _memoreaza(k, F, sem, versiune, rez):
@@ -396,8 +396,8 @@ def _memoreaza(k, F, sem, versiune, rez):
 
 
 def _fotografie(ref_b, F, fel, construieste, citeste=None, context=None):
-	"""Furnizorul ramane viu cat fotografia: nici id reciclat, nici amestec intre furnizori.
-	O editare in timpul construirii cere reluare; nu publicam o fotografie partiala.
+	"""The provider stays alive like the snapshot: no recycled IDs, no mixing between providers.
+	An edit during construction requires a restart; we do not publish a partial snapshot.
 	"""
 	fisier = fisier_din_ref(ref_b)
 	k = (id(F), ref_b, fel)
@@ -432,7 +432,7 @@ def _construieste_harta(randuri):
 
 
 def _harta(ref_b, F):
-	"""Prima referinta originala pentru fiecare cheie, numai din fotografia validata."""
+	"""First original reference for each key, only from the validated snapshot."""
 	return _fotografie(ref_b, F, "canale", _construieste_harta)
 
 
@@ -443,7 +443,7 @@ def uita():
 
 
 def gaseste(ref, ref_b, F=None):
-	"""Intrarea din buchet a canalului (referinta asa cum e scrisa acolo), sau None."""
+	"""The channel's bouquet entry (reference as written there), or None."""
 	return _harta(ref_b, _f(F)).get(cheie(ref))
 
 
@@ -454,21 +454,21 @@ def este_in(ref, ref_b=None, tip=None, F=None):
 
 
 def chei(ref_b, F=None):
-	"""Cheile canalelor din buchet (lista web: steluta plina)."""
+	"""Channel keys from the bouquet (web page: filled star)."""
 	return set(_harta(ref_b, _f(F)))
 
 
 def _context_nume():
-	# Modulul limbii este deja incarcat de GUI. Nu il importam aici: o consultare
-	# calda nu trebuie sa porneasca alte importuri sau I/O.
+	# The language module is already loaded by the GUI. We do not import it here:
+	# a warm lookup must not trigger other imports or I/O.
 	import sys
 	limba = getattr(sys.modules.get("Components.Language"), "language", None)
 	return (limba.getLanguage() if limba is not None else None, _t("Favourites"))
 
 
 def _nume_brut(ref_b, F):
-	# Pastram numai sursa, niciodata traducerea sau numele explicit dat de apelant.
-	# Numele neobisnuit de mare ramane corect, dar nu ocupa memoria comuna.
+	# We keep only the source, never the translation or the explicit name given by the caller.
+	# The unusually large name remains correct but does not occupy common memory.
 	def citeste():
 		nume = F.nume(ref_b) or ""
 		return (nume,) if len(nume) <= MAX_INTRARI_MEMORIE else nume
@@ -478,9 +478,9 @@ def _nume_brut(ref_b, F):
 
 
 def buchete_numite(radacina, F=None):
-	"""Lista completa sincrona (sau None daca radacina nativa lipseste).
-	Referintele au fotografia radacinii, fiecare nume are propria semnatura.
-	Consumatorii care au nevoie de nume explicite le dau in continuare nume_buchet.
+	"""Complete synchronous list (or None if the native root is missing).
+	References have the root snapshot, each name has its own signature.
+	Consumers needing explicit names continue to provide them to nume_buchet.
 	"""
 	F = _f(F)
 	masoara = getattr(F, "semnatura", lambda f: None)
@@ -499,12 +499,12 @@ def buchete_numite(radacina, F=None):
 
 
 def pregateste_nume(referinte, F=None, radacina=None):
-	"""Pasi anulabili pe firul GUI, cate un nume nativ pe pas, fara fire noi.
-	`referinte` este o functie care intoarce un iterator nou la reluare sau o secventa.
-	Apelantul programeaza next() cu eTimer si foloseste numai StopIteration.value:
-	[(referinta, nume afisat)]. close() anuleaza. API-urile sincrone raman neschimbate.
-	Cu radacina se verifica si apartenenta listei, fara publicarea ei partiala.
-	Un apel nativ individual si fallbackul semnaturii raman indivizibile.
+	"""Cancellable steps on the GUI thread, one native name per step, without
+	new threads. `referinte` is a function that returns a new iterator on resume or a
+	sequence. The caller schedules next() with eTimer and uses only StopIteration.value:
+	[(reference, display name)]. close() cancels. Synchronous APIs remain unchanged. With
+	the root, list membership is also verified, without partial publication. An
+	individual native call and the signature fallback remain indivisible.
 	"""
 	F = _f(F)
 	masoara = getattr(F, "semnatura", None)
@@ -512,7 +512,7 @@ def pregateste_nume(referinte, F=None, radacina=None):
 		fisier = fisier_din_ref(ref) if ref else None
 		return masoara(fisier) if fisier and masoara is not None else None
 
-	yield None  # Niciun apel nativ in prima felie: GUI poate desena/anula.
+	yield None  # No native call in the first slice: GUI can draw/cancel.
 	for _incercare in range(2):
 		versiune = _VERSIUNE[0]
 		context = _context_nume()
@@ -530,8 +530,8 @@ def pregateste_nume(referinte, F=None, radacina=None):
 			randuri.append((ref, nume))
 			semne.append((ref, inainte))
 			yield None
-		# Monitorul poate dovedi ca nici numele deja verificate nu s-au schimbat
-		# intre felii. Fara aceasta dovada pastram fallbackul complet, fara TTL.
+		# The monitor can prove that even already verified names have not changed
+		# between slices. Without this proof, we keep the full fallback, without TTL.
 		revizie = getattr(F, "revizie_nume", lambda: None)
 		inainte = revizie()
 		if inainte is None:
@@ -553,8 +553,8 @@ def pregateste_nume(referinte, F=None, radacina=None):
 
 
 def nume_buchet(ref_b, nume=None, F=None):
-	"""Numele implicit al unui buchet al imaginii, tradus la afisare. Numele omului ramane intact.
-	Al doilea argument poate fi si furnizorul vechi, pentru apelurile existente."""
+	"""Default name of an image bouquet, translated on display. The human name remains intact.
+	The second argument can also be the old provider, for existing calls."""
 	if nume is not None and not isinstance(nume, str):
 		F, nume = nume, None
 	fisier = fisier_din_ref(ref_b) or (ref_b if ref_b.startswith("userbouquet.") else "")
@@ -583,9 +583,9 @@ def nume_buchet(ref_b, nume=None, F=None):
 
 
 def buchete_proprii(tip, F=None):
-	"""[(ref_buchet, nume)] in care omul poate pune un canal din lista `tip`: Favorite intai, apoi celelalte buchete
-	din bouquets.<tip>, numai cu „mai multe buchete” pornit (oprit, lista arata numai Favorite). Fara buchetele DAB+ /
-	DVB-T2 din satelit si fara „Last Scanned” (BUCHETE_STRAINE)."""
+	"""[(ref_buchet, name)] where the user can place a channel from the `tip` list: Favorites first, then other bouquets
+	from bouquets.<type>, only with "more bouquets" enabled (off, the list shows only Favorites). Without DAB+ / DVB-T2 bouquets
+	from satellite and without "Last Scanned" (BUCHETE_STRAINE)."""
 	F = _f(F)
 	fav = ref_favorite(tip)
 	rez = [(fav, nume_buchet(fav, F))]
@@ -606,11 +606,11 @@ def buchete_proprii(tip, F=None):
 	return rez
 
 
-# ---------------------------------------------------------------- schimbarile
+# ---------------------------------------------------------------- changes
 
 class Rezultat(object):
-	"""ok: s-a facut (sau era deja asa); fapta: ADAUGAT / SCOS / None (nimic facut); canal, buchet: numele aratate;
-	fisier: buchetul atins; ref: intrarea pusa sau scoasa."""
+	"""ok: done (or was already so); fact: ADDED / REMOVED / None (nothing done); channel, bouquet: displayed names;
+	file: affected bouquet; ref: entry added or removed."""
 	__slots__ = ("ok", "fapta", "canal", "buchet", "fisier", "ref", "eroare")
 
 	def __init__(self, ok, fapta=None, canal="", buchet="", fisier=None, ref=None, eroare=""):
@@ -640,7 +640,7 @@ def intrebare_scoatere(canal, ref_b, F=None):
 
 
 def _pregateste(ref, ref_b, tip, F):
-	"""(ref_b, eroare): buchetul tinta, facut daca e Favorite si lipseste."""
+	"""(ref_b, error): the target bouquet, created if it is Favorites and missing."""
 	if not se_poate(ref):
 		return None, _t("Canalul acesta nu se poate pune în buchete.")
 	if ref_b is None:
@@ -659,7 +659,7 @@ def _pregateste(ref, ref_b, tip, F):
 
 
 def adauga(ref, ref_b=None, tip=None, nume="", F=None):
-	"""Canalul la coada buchetului (Favorite, daca ref_b lipseste). Era deja acolo: ok, fara schimbare."""
+	"""Channel at the end of the bouquet (Favorites, if ref_b is missing). It was already there: ok, no change."""
 	F = _f(F)
 	ref_b, eroare = _pregateste(ref, ref_b, tip, F)
 	if eroare:
@@ -679,7 +679,7 @@ def adauga(ref, ref_b=None, tip=None, nume="", F=None):
 
 
 def scoate(ref, ref_b=None, tip=None, nume="", F=None):
-	"""Intrarea canalului scoasa din buchet (Favorite, daca ref_b lipseste). Nu era acolo: ok, fara schimbare."""
+	"""Channel entry removed from the bouquet (Favorites, if ref_b is missing). It was not there: ok, no change."""
 	F = _f(F)
 	ref_b, eroare = _pregateste(ref, ref_b, tip, F)
 	if eroare:
@@ -699,27 +699,27 @@ def scoate(ref, ref_b=None, tip=None, nume="", F=None):
 
 
 def comuta(ref, ref_b=None, tip=None, nume="", F=None):
-	"""Nu e in buchet: il pune; e: il scoate."""
+	"""Not in bouquet: adds it; is: removes it."""
 	if se_poate(ref) and este_in(ref, ref_b, tip, F):
 		return scoate(ref, ref_b, tip, nume, F)
 	return adauga(ref, ref_b, tip, nume, F)
 
 
 def pune(ref, vrea, ref_b=None, tip=None, nume="", F=None):
-	"""Starea ceruta (pagina web: steluta): vrea True = in buchet, False = scos. Starea deja buna nu schimba nimic."""
+	"""Requested state (web page: star): wants True = in bouquet, False = removed. An already correct state changes nothing."""
 	if vrea:
 		return adauga(ref, ref_b, tip, nume, F)
 	return scoate(ref, ref_b, tip, nume, F)
 
 
-# ---------------------------------------------------------------- ascultatorii (lista barii, pagina web)
+# ---------------------------------------------------------------- listeners (bar list, web page)
 
 _ASCULTATORI = []
 
 
 def asculta(functie):
-	"""functie(fisier, scos) dupa fiecare schimbare facuta aici: fisierul buchetului schimbat si intrarea scoasa
-	(None la adaugare)."""
+	"""function(file, removed) after every change made here: the changed bouquet file and the removed entry
+	(None on addition)."""
 	if functie not in _ASCULTATORI:
 		_ASCULTATORI.append(functie)
 

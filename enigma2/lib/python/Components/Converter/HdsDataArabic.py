@@ -2,26 +2,26 @@
 # Copyright (C) 2026 أبو عمر (Abu Omar)
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# Scris de أبو عمر (Abu Omar) pentru meniul pe coloane (trimis pe forum, 13.12.2026); adaugat in imagine de moneasoftware.com si
-# hdsatelit.com, 2026 (UPC1312A: antetul, folosit in antetul ecranului MenuColoane din Components/HdsMeniuColoane.py).
-# Tabelul lungimii lunilor Umm al-Qura e luat din datele publice ale pachetului hijri-converter (licenta MIT), verificat zi cu
-# zi fata de el (35 761 de zile, 1979-11-20 ... 2077-10-16, 0 diferente).
+# Written by أبو عمر (Abu Omar) for the column menu (sent on forum, 13.12.2026); added to the image by moneasoftware.com and
+# hdsatelit.com, 2026 (UPC1312A: header, used in the MenuColoane screen header from Components/HdsMeniuColoane.py). The
+# Umm al-Qura month length table is taken from the public data of the hijri-converter package (MIT license), verified day by day
+# against it (35 761 of days, 1979-11-20 ... 2077-10-16, 0 differences).
 #
-# HDSatelit: data si ora in araba (ziua, luna, anul) si data hijri, pentru ecranele meniului.
-# Se pune in: /usr/lib/enigma2/python/Components/Converter/HdsDataArabic.py
+# HDSatelit: date and time in Arabic (day, month, year) and hijri date, for menu screens.
+# Put in: /usr/lib/enigma2/python/Components/Converter/HdsDataArabic.py
 #
-# In skin (sursa: global.CurrentTime, render: Label):
-#   <convert type="HdsDataArabic">Gregorian</convert>   ->  الجمعة 11 ديسمبر 2026
-#   <convert type="HdsDataArabic">Hijri</convert>       ->  2 رجب 1448 هـ
-#   <convert type="HdsDataArabic">Zi</convert>          ->  الجمعة
-#   <convert type="HdsDataArabic">Data</convert>        ->  11 ديسمبر 2026
-#   <convert type="HdsDataArabic">Gregorian,Hijri</convert>  ->  ambele, pe doua randuri
-# Corectarea zilei hijri (daca luna ta incepe cu o zi inaintea / dupa calendarul Umm al-Qura):
-#   <convert type="HdsDataArabic">Hijri,-1</convert>    ->  scade o zi;   Hijri,+1 adauga o zi
-# Cifre arabo-indice (٠١٢...) in loc de 0123...: pune CIFRE_ARABE = True mai jos.
+# In skin (source: global.CurrentTime, render: Label):
+#   <convert type="HdsDataArabic">Gregorian</convert> -> الجمعة 11 December 2026
+#   <convert type="HdsDataArabic">Hijri</convert> -> 2 Rajab 1448 AH
+#   <convert type="HdsDataArabic">Day</convert> -> الجمعة <convert
+#   type="HdsDataArabic">Date</convert> -> 11 December 2026 <convert
+#   type="HdsDataArabic">Gregorian,Hijri</convert> -> both, on two lines Hijri day
+# correction (if your month starts a day before / after the Umm al-Qura calendar): <convert
+#   type="HdsDataArabic">Hijri,-1</convert> -> subtract one day; Hijri,+1 add one day
+# Arabic-Indic digits (٠١٢...) instead of 0123...: set CIFRE_ARABE = True below.
 #
-# Calendarul hijri e cel Umm al-Qura (tabelul lungimii lunilor, 1400-1500 AH = 1979-2077); in afara lui se
-# foloseste calendarul aritmetic. Dar al-Ifta din Egipt poate diferi cu o zi de Umm al-Qura: pentru asta e +1 / -1.
+# The hijri calendar is the Umm al-Qura one (month length table, 1400-1500 AH = 1979-2077); outside of it
+# the arithmetic calendar is used. But al-Ifta in Egypt can differ by one day from Umm al-Qura: for this is +1 / -1.
 from datetime import date, timedelta
 from time import localtime
 
@@ -44,7 +44,7 @@ LUNI_HIJRI = ("محرم", "صفر", "ربيع الأول",
 	"ذو القعدة", "ذو الحجة")
 SUFIX_HIJRI = "هـ"
 
-# Umm al-Qura: lungimea fiecarei luni hijri din 1400-01 (= 1979-11-20) pana in 1500-12; 1 = 30 de zile, 0 = 29
+# Umm al-Qura: length of each hijri month from 1400-01 (= 1979-11-20) to 1500-12; 1 = 30 days, 0 = 29.
 _PRIMA_ZI = date(1979, 11, 20).toordinal()
 _ANI = 1400
 _LUNGIMI = (
@@ -67,7 +67,7 @@ _CACHE = {}
 
 
 def _hijri_tabel(zi):
-	"""(an, luna, zi) hijri dupa tabelul Umm al-Qura, sau None in afara lui."""
+	"""(year, month, day) hijri according to the Umm al-Qura table, or None outside it."""
 	n = zi.toordinal() - _PRIMA_ZI
 	if n < 0:
 		return None
@@ -80,7 +80,7 @@ def _hijri_tabel(zi):
 
 
 def _hijri_aritmetic(zi):
-	"""calendarul hijri aritmetic (algoritmul kuweitian), pentru datele din afara tabelului."""
+	"""arithmetic hijri calendar (Kuwaiti algorithm), for dates outside the table."""
 	y, m, d = zi.year, zi.month, zi.day
 	jd = (1461 * (y + 4800 + (m - 14) // 12)) // 4 + (367 * (m - 2 - 12 * ((m - 14) // 12))) // 12 \
 		- (3 * ((y + 4900 + (m - 14) // 12) // 100)) // 4 + d - 32075
@@ -96,7 +96,7 @@ def _hijri_aritmetic(zi):
 
 
 def hijri(zi):
-	"""(an, luna, zi) hijri pentru un datetime.date."""
+	"""(year, month, day) hijri for a datetime.date."""
 	return _hijri_tabel(zi) or _hijri_aritmetic(zi)
 
 

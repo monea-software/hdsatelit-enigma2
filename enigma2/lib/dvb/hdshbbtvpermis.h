@@ -2,16 +2,16 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdshbbtvpermis.h (HBC1112A): cand citeste nucleul AIT-ul HbbTV al canalului. O singura regula pentru servicedvb.cpp si
- * servicefcc.cpp, scrisa fara enigma2 (probele de pe PC o compileaza singure).
+ * hdshbbtvpermis.h (HBC1112A): when the kernel reads the channel's HbbTV AIT. A single rule for servicedvb.cpp and
+ * servicefcc.cpp, written without enigma2 (PC tests compile it on their own).
  *
- *   - modul sigur al interfetei (HDS_MOD_SIGUR=1, Components/HdsModSigur.py): niciodata; interfata care a cazut de 5 ori
- *     in 10 minute nu mai deschide niciun filtru de sectiuni pentru AIT;
- *   - setarea config.plugins.hdsnavigator.hbbtv citita din interfata ("False" = oprit): oprit;
- *   - cheia lipsa din interfata (pluginul HdsNavigator, care o creeaza, nu s-a incarcat: import care cade): se uita in
- *     fisierul settings, unde alegerea omului sta scrisa (config.plugins.hdsnavigator.hbbtv=false). Inainte, cheia
- *     lipsa insemna "pornit" chiar daca omul o oprise, iar AIT-ul se citea oricum;
- *   - altfel pornit, ca din fabrica.
+ *   - safe interface mode (HDS_MOD_SIGUR=1, Components/HdsModSigur.py): never; an interface that has crashed 5 times
+ *     in 10 minutes no longer opens any section filters for AIT;
+ *   - config.plugins.hdsnavigator.hbbtv setting read from the interface ("False" = off): off;
+ *   - missing key from the interface (the HdsNavigator plugin, which creates it, did not load: import crash): it looks in the
+ *     settings file, where the user's choice is written (config.plugins.hdsnavigator.hbbtv=false). Previously, a missing
+ *     key meant "on" even if the user had turned it off, and the AIT was read anyway;
+ *   - otherwise on, as from the factory.
  */
 
 #ifndef __lib_dvb_hdshbbtvpermis_h
@@ -24,7 +24,7 @@
 
 namespace hdshbbtvpermis
 {
-	/* valoarea unei setari boolene scrisa de enigma2 ("False"/"false"/"no"/"0"/"off" = oprit) */
+	/* the value of a boolean setting written by enigma2 ("False"/"false"/"no"/"0"/"off" = off) */
 	inline bool esteOprit(const std::string &v)
 	{
 		size_t b = 0, e = v.size();
@@ -38,7 +38,7 @@ namespace hdshbbtvpermis
 		return s == "false" || s == "no" || s == "0" || s == "off";
 	}
 
-	/* 1 = pornit, 0 = oprit, -1 = cheia nu apare in textul fisierului settings (ultima aparitie conteaza) */
+	/* 1 = on, 0 = off, -1 = the key does not appear in the settings file text (the last occurrence counts) */
 	inline int dinSettings(const std::string &text, const char *cheie = "config.plugins.hdsnavigator.hbbtv")
 	{
 		const size_t n = strlen(cheie);
@@ -56,14 +56,14 @@ namespace hdshbbtvpermis
 		return rez;
 	}
 
-	/* modul sigur: HDS_MOD_SIGUR=1 in mediul procesului */
+	/* safe mode: HDS_MOD_SIGUR=1 in the process environment */
 	inline bool modSigur(const char *mediu)
 	{
 		return mediu && mediu[0] == '1' && mediu[1] == '\0';
 	}
 
-	/* decizia. interogareReusita: getConfigValue a dat valoarea (nu o eroare); settings: textul fisierului settings,
-	   citit numai cand cheia lipseste din interfata (poate fi gol) */
+	/* decision. interogareReusita: getConfigValue returned the value (not an error); settings: the text of the settings file,
+	   read only when the key is missing from the interface (can be empty) */
 	inline bool citesteAit(bool interogareReusita, const std::string &valoare, const std::string &settings, const char *mediuModSigur)
 	{
 		if (modSigur(mediuModSigur))
@@ -73,7 +73,7 @@ namespace hdshbbtvpermis
 		return dinSettings(settings) != 0;
 	}
 
-	/* citeste fisierul settings numai cand trebuie (cheia lipseste din interfata); cel mult 2 MiB */
+	/* reads the settings file only when necessary (key missing from the interface); at most 2 MiB */
 	inline std::string citesteSettings(const char *cale = "/etc/enigma2/settings")
 	{
 		std::string rez;

@@ -2,59 +2,59 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsSkinuri.py: alegerea skinului, aceeasi pe televizor (Skin Selection: Plugins/SystemPlugins/SkinSelector/plugin.py,
-# deschis din Screens/SkinSelector.py) si in interfata web (HdsWebControl/intrari_web.py, pagina /skin), si pornirea
-# sigura cu skinul ales (skin.py).
+# HdsSkinuri.py: skin selection, same on TV (Skin Selection: Plugins/SystemPlugins/SkinSelector/plugin.py, opened from
+# Screens/SkinSelector.py) and in the web interface (HdsWebControl/intrari_web.py, /skin page), and safe boot
+# with the chosen skin (skin.py).
 #
-# - lista(): skinurile instalate de fapt, cate un dosar cu skin.xml chiar sub ${datadir}/enigma2
-#   (/usr/share/enigma2/<dosar>/skin.xml), fara skin_default; skinul imaginii (HDSatelit) primul, apoi celelalte in
-#   ordine alfabetica. skin.xml din radacina (o rama veche de 720x576 cu un singur ecran) nu e un skin de ales.
-# - verificaSkin(): inainte de alegere, fisierul trebuie sa existe si sa inceapa cu elementul <skin> (numai inceputul
-#   se citeste); rezolutia din <output> se citeste: ecranele HD Satelit care lipsesc din alt skin sunt scrise pentru
-#   1920x1080 si skin.py le scaleaza la rezolutia lui (ScaraEcran), deci incap la orice rezolutie; numai la un skin mai
-#   ingust de LATIME_LITERE_MICI (720x576) se spune ca literele lor ajung mici (avertismentRezolutie).
-# - alege(): config.skin.primary_skin = "<dosar>/skin.xml", salvat; skinul se incarca la pornirea urmatoare a interfetei.
+# - lista(): actually installed skins, one folder with skin.xml right under ${datadir}/enigma2
+#   (/usr/share/enigma2/<folder>/skin.xml), without skin_default; image skin (HDSatelit) first, then others
+#   alphabetically. skin.xml in root (old 720x576 frame with a single screen) is not a selectable skin.
+# - verificaSkin(): before choice, file must exist and start with <skin> element (only start is read); resolution
+#   from <output> is read: HD Satelit screens missing from another skin are written for 1920x1080 and skin.py
+#   scales them to its resolution (ScaraEcran), so they fit at any resolution; only for a skin narrower than
+#   LATIME_LITERE_MICI (720x576) is it said that their letters end up small (avertismentRezolutie).
+# - choose(): config.skin.primary_skin = "<folder>/skin.xml", saved; the skin loads on the next interface startup.
 #
-# PORNIREA (skinDePornit, chemat de skin.py inainte de ecrane): skinul ales se incarca primul, iar HDSatelit/skin.xml
-# dupa el, ca rezerva: un ecran pe care skinul ales nu il are (ecranele proprii Hds* si celelalte ale imaginii) se ia
-# din HDSatelit, scalat la rezolutia skinului ales si cu culorile si fonturile HDSatelit (skin.py); rama ferestrelor
-# ramane a skinului ales. In modul sigur (HDS_MOD_SIGUR=1)
-# skinul e mereu HDSatelit, ca la skin_user.xml. Tema interfetei (Clasic / Pro, Components/HdsTemaTv.py) e o varianta
-# a skinului HDSatelit: skin_pro.xml se incarca numai cand skinul ales e HDSatelit, iar tema se alege numai atunci.
-# Intoarcerea sigura pe HDSatelit, cu motivul spus omului:
-#   - fisierul lipseste sau nu e un skin: se vede la pornire, se incarca HDSatelit;
-#   - XML stricat (loadSkin cade): skin.py prinde eroarea, incarca HDSatelit si cheama incarcareCazuta();
-#   - interfata se opreste neasteptat cu skinul ales (de pilda un font care nu e font: addFont opreste enigma2 din
-#     cod nativ, fara exceptie Python): inainte de a-l incarca, skinDePornit scrie in RAM semnul PROBA (skinul si
-#     secundele de la pornirea receptorului, ca /proc/uptime); daca la pornirea urmatoare semnul e tot acolo si
-#     tools/enigma2.sh a scris intre timp o oprire neasteptata in /tmp/hds-enigma2.caderi (mecanismul modului sigur,
-#     Components/HdsModSigur.py), skinul nu se mai incarca. Semnul se sterge dupa PROBA_S secunde de mers ale
-#     interfetei (pornireReusita, din extensia SkinSelector la pornirea sesiunii). Peste el ramane modul sigur, la a
-#     cincea oprire in 10 minute.
-#   La intoarcere setarea se pune inapoi pe HDSatelit (salvata la pornirea sesiunii) si motivul se tine in RAM (REFUZ):
-#   televizorul il spune o data dupa pornire (mesaj), ecranul Skin Selection si pagina /skin il arata cat e acolo. O
-#   alegere noua il sterge (si a aceluiasi skin: omul vrea sa incerce din nou).
-#   TEH0212B (TODO 15.11 nr 98, 02.12.2026; hotararea coordonatorului 10:10, dupa Eduard 06:29: o tema care merge pe alte
-#   imagini nu se refuza, se repara imaginea):
-#   - oprirea facuta de paznic (interfata nu mai raspundea) nu se pune pe seama temei (FARA_VINA_TEMEI): interfata se
-#     reporneste cu aceeasi tema; pornirea oprita inainte de sfarsitul probei se numara totusi ca orice pornire
-#     neterminata (MAX_INCERCARI), ca o tema care ingheata la fiecare pornire sa nu tina receptorul intr-o bucla;
-#   - un refuz tine numai cat fisierul temei e acelasi (amprenta in REFUZ si in jurnalul activarii): tema care si-a primit
-#     fisierul dupa refuz, actualizata sau cu FHD pus in setarile ei porneste singura la pornirea urmatoare;
-#   - fisierul care lipseste la pornire (14 refuzuri "lipsa" in jurnalele 25.11-02.12: Obsidian-FHD, Fury-FHD, Dreamy,
-#     Aglare-FHD-PLI, Luka-FHD-PLI, MeTrO, teme puse de panouri, fara pachet) nu mai ia alegerea omului
-#     (pastreazaAlegerea) si se spune o singura data, cu ce se vede pe disc in detaliu (diagnosticLipsa);
-#   - o tema pusa pe alt disc, cu dosarul ei de aici legatura simbolica, se poate alege (caleSkin).
+# STARTUP (skinDePornit, called by skin.py before screens): the chosen skin loads first, followed by HDSatelit/skin.xml as a
+# fallback: a screen not present in the chosen skin (Hds* proprietary screens and other image screens) is taken from HDSatelit,
+# scaled to the chosen skin's resolution and with HDSatelit colors and fonts (skin.py); window borders remain those of the
+# chosen skin. In safe mode (HDS_MOD_SIGUR=1), the skin is
+# always HDSatelit, as in skin_user.xml. The interface theme (Classic / Pro, Components/HdsTemaTv.py) is a variant of the
+# HDSatelit skin: skin_pro.xml loads only when the chosen skin is HDSatelit, and the theme is chosen only then. Safe
+# return to HDSatelit, with the reason explained to the user:
+#   - File missing or not a skin: seen at boot, HDSatelit loads;
+#   - Broken XML (loadSkin fails): skin.py catches error, loads HDSatelit and calls incarcareCazuta();
+#   - Interface crashes with selected skin (e.g., invalid font: addFont crashes enigma2 from native code, no
+#     Python exception): before loading, skinDePornit writes the PROBA flag to RAM (skin name and uptime in
+#     seconds, like /proc/uptime); if the flag persists on next boot and tools/enigma2.sh logged an
+#     unexpected crash in /tmp/hds-enigma2.caderi (safe mode mechanism, Components/HdsModSigur.py), the skin
+#     won't load. The flag is cleared after PROBA_S seconds of interface uptime (pornireReusita, from
+#     SkinSelector extension on session start). Safe mode remains if there are five crashes in 10 minutes. On
+#     revert, the setting is reset
+#   to HDSatelit (saved at session start) and the reason is kept in RAM (REFUZ): the TV displays it once after
+#   boot (message), and the Skin Selection screen and /skin page show it while present. A new selection clears
+#   it (even for the same skin: user wants to retry). TEH0212B (TODO 15.11
+#   no 98, 02.12.2026; coordinator decision 10:10, after Eduard 06:29: a theme working on other images is
+#   not rejected, the image is repaired):
+#   - Crash caused by watchdog (interface unresponsive) is not attributed to the theme (FARA_VINA_TEMEI): interface
+#     restarts with the same theme; a boot interrupted before the test ends is still counted like any
+#     unfinished boot (MAX_INCERCARI), so a theme freezing at every boot doesn't keep the receiver in a loop;
+#   - A refusal lasts only as long as the theme file is the same (fingerprint in REFUZ and activation log): a theme that received
+#     its file after refusal, updated or with FHD enabled in its settings, starts automatically on the next boot;
+#   - Missing file at boot (14 "missing" refusals in 25.11-02.12 logs: Obsidian-FHD, Fury-FHD, Dreamy, Aglare-FHD-PLI,
+#     Luka-FHD-PLI, MeTrO, panel-installed themes without package) no longer takes the user's choice
+#     (pastreazaAlegerea) and is reported once, with detailed disk diagnostics (diagnosticLipsa);
+#   - a theme placed on another disk, with its folder linked here via symbolic link, can be chosen (caleSkin).
 #
-# TEMELE EXTERNE (Components/HdsTemaExterna.py, incarcat numai pentru ele): la alegere verificarea intreaga (tot XML-ul si
-# includerile, rezolutia, fonturile, componentele) si jurnalul activarii pe disc, inainte de schimbarea setarii; la pornire
-# numararea pornirilor in proba (o tema care opreste receptorul nu se incarca la nesfarsit, si dupa o repornire intreaga) si
-# retragerea dupa trei opriri neasteptate in zece minute, chiar daca proba s-a terminat. Trei erori de ecran in 30 de secunde
-# (mytest.py) retrag tema cu MOTIV_ECRANE, inainte de singura repornire a interfetei, numai daca macar una a trecut prin
-# fisierele temei (eroareDinTema); un plugin care cade singur reporneste interfata, dar tema ramane. Cu tema HD Satelit nu ruleaza nimic din ele.
+# EXTERNAL THEMES (Components/HdsTemaExterna.py, loaded only for them): upon selection, a full verification (entire XML and
+# includes, resolution, fonts, components) and activation log on disk, before changing the setting; at startup, counting
+# startup attempts (a theme that crashes the receiver does not load indefinitely, even after a full reboot) and withdrawal
+# after three unexpected crashes in ten minutes, even if the test finished. Three screen errors in 30 seconds (mytest.py)
+# withdraw the theme with MOTIV_ECRANE, before the only interface reboot, only if at least one passed through the theme
+# files (eroareDinTema); a plugin that crashes on its own restarts the interface, but the theme remains. With HD theme Satelit, none of them run.
 #
-# Modulul nu importa nimic din enigma2 la incarcare (skin.py il cheama inainte de ecrane; probele de pe PC dau radacina,
-# config si fisierele din RAM).
+# The module does not import anything from enigma2 at load (skin.py calls it before screens; PC tests provide root,
+# config, and files from RAM).
 
 import json
 import os
@@ -74,10 +74,10 @@ def _coduriArabe():
 
 
 def _citesteGlifeFont(cale):
-	"""CMAP Unicode ales de FreeType, in biblioteca proprie, numai la evenimente.
+	"""Unicode CMAP chosen by FreeType, in its own library, only for events.
 
-	Aceeasi selectie ca rendererul. Cost liniar, cel mult 65536 coduri; fonturile
-	cu o mapa mai mare raman pe lantul original, fara schimbare distructiva.
+	Same selection as the renderer. Linear cost, at most 65536 codes; fonts with
+	a larger map remain on the original chain, without destructive change.
 	"""
 	try:
 		import ctypes as C
@@ -117,7 +117,7 @@ def _citesteGlifeFont(cale):
 		while gid.value:
 			if cp > 0x10ffff or len(gasite) >= 65536:
 				return None
-			# Verifica si conturul, nu numai o intrare CMAP structural valida.
+			# Check the contour, not just a structurally valid CMAP entry.
 			if f.FT_Load_Glyph(face, gid.value, 1):  # FT_LOAD_NO_SCALE
 				return None
 			gasite.add(cp)
@@ -138,9 +138,9 @@ def _citesteGlifeFont(cale):
 
 
 class RezervaAraba:
-	"""Rezerva imaginii, separata de aliasurile temei si de Fallback pentru simboluri.
+	"""Image reserve, separate from theme aliases and Fallback for symbols.
 
-	Se cheama numai la inregistrare sau schimbarea limbii. Desenarea ramane integral nativa.
+	Called only on registration or language change. Drawing remains entirely native.
 	"""
 	ALIAS = "HdsArabicFallback"
 
@@ -187,29 +187,31 @@ class RezervaAraba:
 		self.aplica()
 
 	def aplica(self):
-		if self.context is None or not self.replacement:
+		if self.context is None:
 			return
 		addFont, setter, dosar, setterArab = self.context
+		if setterArab is None and not self.replacement:
+			return
 		cale = os.path.join(dosar, "ae_AlMateen.ttf")
 		imagine = self.glife(cale)
 		if imagine is not None and not {0x627, 0x644, 0x64a, 0xfe8d, 0xfefb, 0xfdf2}.issubset(imagine):
 			imagine = None
-		arabe = (imagine or frozenset()).intersection(_coduriArabe())
 		if setterArab is not None:
-			# Capacitate nativa optionala: pastreaza integral toate celelalte fete.
-			if arabe:
+			# The native slot is independent of any Replacement declared by the theme.
+			if imagine:
 				amprenta = _amprentaFont(cale)
 				if self.cache.get(cale, (None,))[0] != amprenta:
 					return
 				if self.inregistrat != amprenta:
 					addFont(cale, self.ALIAS, 90, 0)
 					self.inregistrat = amprenta
-			setterArab(self.ALIAS if arabe else "")
+			setterArab(self.ALIAS if imagine else "")
 			if self.activ != self.replacement:
 				setter(self.replacement)
 				self.activ = self.replacement
 			self.limitat = False
 			return
+		arabe = (imagine or frozenset()).intersection(_coduriArabe())
 		repl = self.fonturi.get(self.replacement)
 		if not repl:
 			return
@@ -217,8 +219,8 @@ class RezervaAraba:
 		original = self.glife(repl[0])
 		fallback = self.glife(fb[0])
 		acoperite = (original or frozenset()) | (fallback or frozenset())
-		# Fallbackul nativ nu primeste U+2000..U+218F. Nu pierdem niciun
-		# glyph al rezervei temei, inclusiv numele cerute direct de pluginuri.
+		# Native fallback does not receive U+2000..U+218F. We lose no glyphs
+		# from the theme reserve, including names requested directly by plugins.
 		pastrate = (imagine or frozenset()) | frozenset(cp for cp in (fallback or ()) if cp < 0x2000 or cp >= 0x2190)
 		sigur = original is not None and original.issubset(pastrate)
 		dorit = self.replacement
@@ -242,30 +244,31 @@ DOSAR_IMAGINE = "HDSatelit"
 SKIN_IMAGINE = DOSAR_IMAGINE + "/skin.xml"
 LATIME_IMAGINE = 1920
 INALTIME_IMAGINE = 1080
-# sub latimea aceasta (720x576 si alte skinuri SD) ecranele HD Satelit scalate au litere mici (avertismentRezolutie)
+# Below this width (720x576 and other SD skins) scaled HD Satelit screens have small letters (avertismentRezolutie)
 LATIME_LITERE_MICI = 1024
 
 RAM = "/tmp"
 PROBA = RAM + "/hds-skin-proba"
 REFUZ = RAM + "/hds-skin-refuz"
-# acelasi fisier ca in tools/enigma2.sh.in (HDS_CADERI) si Components/HdsModSigur.py (CADERI)
+# Same file as in tools/enigma2.sh.in (HDS_CADERI) and Components/HdsModSigur.py (CADERI)
 CADERI = os.environ.get("HDS_CADERI") or RAM + "/hds-enigma2.caderi"
 UPTIME = "/proc/uptime"
 PROBA_S = 60
 
 MOTIV_LIPSA = "lipsa"
+MOTIV_DEZINSTALATA = "dezinstalata"
 MOTIV_NU_E_SKIN = "nu_e_skin"
 MOTIV_XML = "xml"
 MOTIV_CADERE = "cadere"
 MOTIV_ECRANE = "ecrane"
 MOTIV_INCLUDE = "include"
 MOTIV_REZOLUTIE = "rezolutie"
-# R2K 0.7.5: placa nu primeste rezolutia temei (HdsTemaExterna.verificaRezolutiaPlacii); detaliul "1920x1080|2560x1440"
+# R2K 0.7.5: board does not accept theme resolution (HdsTemaExterna.verificaRezolutiaPlacii); detail "1920x1080|2560x1440"
 MOTIV_REZOLUTIE_PLACA = "rezolutie_placa"
 MOTIV_SCRIERE = "scriere"
-# atatea opriri neasteptate in zece minute retrag tema si dupa sfarsitul probei (modul sigur vine la cinci)
+# That many unexpected crashes in ten minutes withdraw the theme even after the test ends (safe mode triggers at five)
 PRAG_CADERI = 3
-# jurnalul activarii (Components/HdsTemaExterna.py); refuzul de acolo ramane si dupa repornirea receptorului
+# Activation log (Components/HdsTemaExterna.py); refusal there persists after receiver reboot
 ACTIVARE = "/etc/enigma2/hds-tema-activare.json"
 
 
@@ -304,25 +307,25 @@ def _jurnal(text):
 	print("[HdsSkinuri] %s" % text)
 
 
-# ------------------------------------------------------------------ fisierele temelor care nu sunt UTF-8 de la cap la coada
-# Temele facute sau schimbate de oameni cu un editor de Windows pot avea randuri salvate in codarea veche a limbii lor
-# (MERCUS-FHD, darog69, forum 1342: ecranul vremii cu "Wilgotno\x9c\xe6" in Windows-1250, restul fisierului in UTF-8, fara
-# antet <?xml encoding?>). Expat cere UTF-8 si refuza tot fisierul ("not well-formed (invalid token)"), in orice imagine.
-# Aici, NUMAI dupa un asemenea refuz: randurile care sunt UTF-8 bun raman neatinse, iar celelalte se citesc in codarea veche
-# a limbii receptorului (implicit Windows-1250). Pe rand intreg, nu pe octet: "SZCZEG\xd3\xa3\xd3W" are "\xd3\xa3" care ar
-# trece drept UTF-8 (alta litera). Fisierul omului nu se schimba pe disc. Un fisier UTF-8 bun sau cu antetul altei codari
-# nu ajunge niciodata aici (se citeste ca pana acum); unul stricat altfel ramane refuzat, cu eroarea lui.
+# ------------------------------------------------------------------ theme files that are not UTF-8 from start to finish. Themes
+# made or changed by people with a Windows editor may have lines saved in their old language encoding (MERCUS-FHD, darog69,
+# forum 1342: weather screen with "Wilgotno\x9c\xe6" in Windows-1250, rest of the file in UTF-8, without <?xml encoding?>
+# header). Expat requires UTF-8 and rejects the whole file ("not well-formed (invalid token)"), in any image. Here, ONLY
+# after such a refusal: lines that are good UTF-8 remain untouched, and the others are read in the receiver's old language
+# encoding (default Windows-1250). On the whole line, not per byte: "SZCZEG\xd3\xa3\xd3W" has "\xd3\xa3" which would pass
+# as UTF-8 (another letter). The user's file is not changed on disk. A good UTF-8 file or one with another encoding header
+# never reaches here (it is read as before); one corrupted otherwise remains rejected, with its error.
 CODARE_VECHE = "cp1250"
 CODARE_LIMBA = {"ru": "cp1251", "uk": "cp1251", "bg": "cp1251", "mk": "cp1251", "be": "cp1251", "sr": "cp1251",
 	"el": "cp1253", "tr": "cp1254", "lt": "cp1257", "lv": "cp1257", "et": "cp1257", "he": "cp1255", "ar": "cp1256",
 	"de": "cp1252", "fr": "cp1252", "es": "cp1252", "it": "cp1252", "pt": "cp1252", "nl": "cp1252",
 	"da": "cp1252", "sv": "cp1252", "no": "cp1252", "nb": "cp1252", "fi": "cp1252", "ca": "cp1252", "is": "cp1252"}
-# engleza nu e aici: interfata in engleza nu spune nimic despre limba temei (un polonez cu meniul in engleza ramane pe 1250)
+# English is not here: English interface says nothing about theme language (a Pole with English menu stays on 1250)
 SETARI = "/etc/enigma2/settings"
 
 
 def codareVeche(setari=None):
-	"""Codarea veche a limbii alese pe receptor (config.osd.language din settings), implicit Windows-1250."""
+	"""Old encoding of the language chosen on the receiver (config.osd.language from settings), default Windows-1250."""
 	try:
 		with open(setari or SETARI, encoding="utf-8", errors="replace") as f:
 			for rand in f:
@@ -334,8 +337,8 @@ def codareVeche(setari=None):
 
 
 def recodeaza(octeti, codare=None):
-	"""(text UTF-8 in octeti, cate randuri s-au citit in codarea veche) sau None cand fisierul nu e de reparat aici: e UTF-8
-	bun (eroarea XML e alta), are antetul altei codari (expat il citeste dupa antet) sau Python-ul n-are codarea veche."""
+	"""(UTF-8 text in bytes, number of lines read in old encoding) or None when the file cannot be repaired here: it is valid UTF-8
+	(XML error is different), has another encoding header (expat reads it by header), or Python lacks the old encoding."""
 	try:
 		octeti.decode("utf-8")
 		return None
@@ -351,7 +354,7 @@ def recodeaza(octeti, codare=None):
 	try:
 		codecs.lookup(codare)
 	except LookupError:
-		return None  # fara codarea in Python-ul receptorului: tema ramane refuzata cu eroarea ei, ca pana acum
+		return None  # Without encoding in receiver's Python: theme remains refused with its error, as before
 	randuri, schimbate = [], 0
 	for rand in octeti.split(b"\n"):
 		try:
@@ -366,9 +369,9 @@ def recodeaza(octeti, codare=None):
 
 
 def _randAmestecat(rand, codare):
-	"""Un rand cu litere UTF-8 si litere in codarea veche deodata (de pilda Ł in UTF-8 are octetul 0x81, pe care Windows-1250 nu
-	il are, deci randul nu se poate citi intreg in nicio codare): bucatile UTF-8 bune raman, octetii ramasi se citesc in codarea
-	veche (un octet fara litera acolo devine semnul de inlocuire), ca tema sa nu fie refuzata pentru un singur rand."""
+	"""A line with UTF-8 letters and old-encoding letters simultaneously (e.g., Ł in UTF-8 has byte 0x81, which Windows-1250
+	lacks, so the line cannot be read entirely in any encoding): good UTF-8 parts remain, remaining bytes are read in old encoding
+	(a byte without a letter there becomes the replacement sign), so the theme isn't refused for a single line."""
 	bucati, i = [], 0
 	while i < len(rand):
 		try:
@@ -382,7 +385,7 @@ def _randAmestecat(rand, codare):
 
 
 def _recodat(cale, codare=None):
-	"""(octeti UTF-8, randuri) din fisierul de la cale, cand recodeaza() il poate repara, altfel None."""
+	"""(UTF-8 bytes, lines) from the file at path, when recode() can repair it, otherwise None."""
 	try:
 		with open(cale, "rb") as f:
 			octeti = f.read()
@@ -395,7 +398,7 @@ _GHILIMEA_CULOARE = re.compile(r'''(?<![A-Za-z0-9_.-])(?:[A-Za-z_][A-Za-z0-9_.-]
 
 
 def _ghilimeleCulori(octeti, eroare):
-	"""Numai delimitatorul repetat al unei culori hex, exact la eroarea XML. Valorile raman identice."""
+	"""Only the repeated delimiter of a hex color, exactly at the XML error. Values remain identical."""
 	import xml.etree.ElementTree as ET
 	if len(octeti) > 4 * 1024 * 1024:
 		return None
@@ -429,8 +432,8 @@ def _ghilimeleCulori(octeti, eroare):
 
 
 def citesteXml(cale, codare=None):
-	"""ET.parse normal; la refuz, codarea veche sau delimitatorul repetat al unei culori hex, fara schimbarea valorii.
-	Restul erorilor XML raman reale; fisierul de pe disc nu se modifica."""
+	"""Normal ET.parse; on refusal, old encoding or repeated hex color delimiter, without changing the value.
+	Other XML errors remain real; disk file is not modified."""
 	import xml.etree.ElementTree as ET
 	try:
 		return ET.parse(cale).getroot()
@@ -464,7 +467,7 @@ def radacina():
 
 
 def _temaExterna():
-	"""Components/HdsTemaExterna.py, incarcat numai cand e nevoie; None unde nu exista (probele cu modulul singur)."""
+	"""Components/HdsTemaExterna.py, loaded only when needed; None where it doesn't exist (tests with module alone)."""
 	try:
 		from Components import HdsTemaExterna
 		return HdsTemaExterna
@@ -480,7 +483,7 @@ def _config(config=None):
 
 
 def lista(root=None):
-	"""Numele skinurilor instalate (dosarele cu skin.xml chiar sub radacina), HDSatelit primul."""
+	"""Names of installed skins (folders with skin.xml directly under root), HDSatelit first."""
 	if root is None:
 		root = radacina()
 	skinuri = []
@@ -521,7 +524,7 @@ def temeDisponibile():
 
 
 def numeDinValoare(valoare):
-	"""Dosarul temei, inclusiv cand extensia ei a generat un alt fisier XML."""
+	"""Theme folder, including when its extension generated another XML file."""
 	if not isinstance(valoare, str) or "\\" in valoare or "\0" in valoare or ":" in valoare:
 		return None
 	parti = valoare.split("/")
@@ -531,38 +534,53 @@ def numeDinValoare(valoare):
 
 
 def esteImaginii(valoare):
-	"""True cand valoarea inseamna skinul imaginii (si cand e goala sau veche: "skin.xml" din radacina)."""
+	"""True when the value means the image skin (and when empty or old: "skin.xml" from root)."""
 	return numeDinValoare(valoare) in (None, DOSAR_IMAGINE)
 
 
 def curent(config=None):
-	"""Dosarul temei alese, acelasi pentru fisierul de baza si varianta generata."""
+	"""Selected theme folder, same for base file and generated variant."""
 	return numeDinValoare(_config(config).skin.primary_skin.value)
 
 
 def fisier(nume):
-	"""Valoarea pentru config.skin.primary_skin."""
+	"""Value for config.skin.primary_skin."""
 	if nume == IMPLICIT:
 		return "skin.xml"
 	return nume + "/skin.xml"
 
 
+def _numeSelectabil(nume):
+	return (isinstance(nume, str) and bool(nume) and not nume.startswith(("skin_default", "."))
+		and not any(c in nume for c in ("/", "\\", "\0")))
+
+
 def caleSkin(root, nume):
-	"""Calea lui skin.xml pentru un nume din lista, sau None pentru un nume care nu poate fi din lista (cai cu .., cu
-	bare, cu inceput absolut, skin_default, fara skin.xml chiar in dosarul lui)."""
-	if not isinstance(nume, str) or not nume or "\0" in nume:
+	"""Path of skin.xml for a name in the list, or None for a name that cannot be in the list (paths with .., with
+	slashes, absolute start, skin_default, without skin.xml directly in its folder)."""
+	if not _numeSelectabil(nume):
 		return None
-	if "/" in nume or "\\" in nume or nume in (".", "..") or nume.startswith("skin_default") or nume.startswith("."):
-		return None
-	# TEH0212B: numele e deja un singur dosar chiar sub radacina (fara bare si ..). O tema pusa pe alt disc, cu dosarul
-	# ei de aici legatura simbolica spre acel disc (cum o lasa panourile care muta temele de pe memoria interna), se
-	# alege ca pe orice alta tema: lista() o arata, iar Aspectul ecranelor si /skin o pot alege.
+	# TEH0212B: name is already a single folder directly under root (no slashes or ..). A theme on another disk, with
+	# its folder linked here via symlink to that disk (as panels that move themes from internal memory do), is
+	# selected like any other theme: lista() shows it, and Screen Aspect and /skin can select it.
 	cale = os.path.join(root, nume, "skin.xml")
 	return cale if os.path.isfile(cale) else None
 
 
+def _temaIndisponibila(root, nume, sursa, traducere):
+	"""Identify stale UI theme selections without logging user-supplied names."""
+	if not _numeSelectabil(nume):
+		reason = "invalid name"
+	elif not os.path.isdir(os.path.join(root, nume)):
+		reason = "folder unavailable"
+	else:
+		reason = "skin.xml unavailable"
+	_jurnal("%s: %s" % (sursa, reason))
+	return "%s\n%s" % (_t("Aspectul ecranelor", traducere), _t("Tema nu există.", traducere))
+
+
 def previzualizare(root, nume, poza_lipsa=None):
-	"""Calea pozei skinului (prev.png din dosarul lui), altfel `poza_lipsa` (noprev.png al extensiei)."""
+	"""Path of the skin image (prev.png in its folder), otherwise `poza_lipsa` (extension's noprev.png)."""
 	if nume == IMPLICIT:
 		cale = os.path.join(root, NUME_POZA)
 	else:
@@ -575,8 +593,76 @@ def previzualizare(root, nume, poza_lipsa=None):
 	return cale
 
 
+# MNV1812B (Eduard 18.12 16:01-16:03): on "Aspectul ecranelor" every theme shows two pictures, the menu (prev.png, as
+# before) and the screen with the channel bar over the picture (prev_osd.png), with English texts, large and centred in the
+# right column. Themes from the feed not downloaded yet: the two pictures come from our server, next to the theme package
+# (made by us on a test receiver with the theme installed; the themes of others are not changed).
+NUME_POZA_OSD = "prev_osd.png"
+URL_POZE_TEME = "https://stb.hdsatelit.com/feed/teme-poze/%s/%s"
+POZE_TEME = ("prev.jpg", "prev_osd.jpg")
+DOSAR_POZE_TEME = "/tmp/hds-teme-poze"
+POZA_MAXIM = 2 * 1024 * 1024
+_pozeLipsa = set()
+
+
+def previzualizareOsd(root, nume):
+	"""The second picture of an installed theme (prev_osd.png next to prev.png), otherwise None."""
+	cale = os.path.join(root, NUME_POZA_OSD) if nume == IMPLICIT else os.path.join(root, nume, NUME_POZA_OSD)
+	return cale if os.path.exists(cale) else None
+
+
+def _pachetSigur(pachet):
+	return isinstance(pachet, str) and pachet and all(c.isalnum() or c in "-_.+" for c in pachet) and not pachet.startswith(".")
+
+
+def pozeOferta(pachet, dosar=DOSAR_POZE_TEME):
+	"""(menu, OSD) pictures of a theme from the feed already downloaded (descarcaPozeOferta); None where missing."""
+	if not _pachetSigur(pachet):
+		return None, None
+	rez = []
+	for nume in POZE_TEME:
+		cale = os.path.join(dosar, pachet, nume)
+		rez.append(cale if os.path.isfile(cale) else None)
+	return tuple(rez)
+
+
+def pozeOfertaCerute(pachet):
+	"""True when the pictures of the package were already asked from the server in this process (found or not)."""
+	return pachet in _pozeLipsa or pozeOferta(pachet)[0] is not None
+
+
+def descarcaPozeOferta(pachet, dosar=DOSAR_POZE_TEME, cere=None):
+	"""On a worker: the two pictures of a feed theme from URL_POZE_TEME into dosar/<pachet>/ (JPEG or PNG, at most
+	POZA_MAXIM); the server is asked once per process, as the Pro theme backgrounds are (HdsFundalPro._cere: https only to
+	our server, our User-Agent, no redirects). -> pozeOferta(pachet)"""
+	if not _pachetSigur(pachet) or pachet in _pozeLipsa:
+		return pozeOferta(pachet, dosar)
+	_pozeLipsa.add(pachet)
+	if cere is None:
+		from Components.HdsFundalPro import _cere as cere
+	tinta = os.path.join(dosar, pachet)
+	for nume in POZE_TEME:
+		cale = os.path.join(tinta, nume)
+		if os.path.isfile(cale):
+			continue
+		try:
+			date = cere(URL_POZE_TEME % (pachet, nume), POZA_MAXIM, 8)
+		except Exception:
+			continue
+		if len(date) > POZA_MAXIM or not (date[:3] == b"\xff\xd8\xff" or date[:8] == b"\x89PNG\r\n\x1a\n"):
+			continue
+		try:
+			os.makedirs(tinta, exist_ok=True)
+			with open(cale + ".nou", "wb") as f:
+				f.write(date)
+			os.replace(cale + ".nou", cale)
+		except OSError:
+			pass
+	return pozeOferta(pachet, dosar)
+
+
 def _inceputSkin(evenimente):
-	"""elementele de la inceputul temei, pana la primul <screen>/<windowstyle>/<fonts> (verificaSkin nu citeste tot)"""
+	"""Elements at the beginning of the theme, until the first <screen>/<windowstyle>/<fonts> (verificaSkin does not read everything)"""
 	for eveniment, el in evenimente:
 		yield el
 		if el.tag in ("screen", "windowstyle", "fonts"):
@@ -584,12 +670,12 @@ def _inceputSkin(evenimente):
 
 
 def verificaSkin(cale):
-	"""{"bun", "motiv", "detaliu", "latime", "inaltime"}: fisierul exista si incepe cu <skin>; rezolutia din primul
-	<output><resolution> (citire de la inceput, oprita la primul <screen>)."""
+	"""{"good", "reason", "detail", "width", "height"}: file exists and starts with <skin>; resolution from the
+	first <output><resolution> (read from start, stopped at first <screen>)."""
 	rez = {"bun": False, "motiv": "", "detaliu": "", "latime": 0, "inaltime": 0}
 	if not cale or not os.path.isfile(cale):
-		# JRZ0112C 5a5870de (Fury-FHD, 0.8.0): raportul spunea numai "refuzata: lipsa"; detaliul spune ce fisier si daca
-		# dosarul temei mai e (tema scoasa sau pe un disc nemontat, fata de un pachet de tema incomplet). Ecranul nu se schimba.
+		# JRZ0112C 5a5870de (Fury-FHD, 0.8.0): report only said "refused: missing"; detail says which file and if the theme
+		# folder still exists (theme removed or on an unmounted disk, vs. an incomplete theme package). Screen does not change.
 		rez["motiv"] = MOTIV_LIPSA
 		if not cale:
 			rez["detaliu"] = "calea temei goala"
@@ -603,7 +689,7 @@ def verificaSkin(cale):
 		try:
 			evenimente = list(_inceputSkin(ET.iterparse(cale, events=("start",))))
 		except ET.ParseError:
-			# Aceeasi citire ca la incarcare, inclusiv codarea veche si delimitatorul de culoare repetat.
+			# Same reading as at load, including old encoding and repeated color delimiter.
 			radacina = citesteXml(cale)
 			evenimente = list(_inceputSkin(("start", el) for el in radacina.iter()))
 		radacina_gasita = False
@@ -649,7 +735,7 @@ def textMotiv(motiv, detaliu="", traducere=None):
 	t = _t(t, traducere)
 	n = t.count("%s")
 	if n > 1:
-		# mai multe valori, despartite prin | in detaliu (MOTIV_REZOLUTIE_PLACA)
+		# Multiple values, separated by | in detail (MOTIV_REZOLUTIE_PLACA)
 		p = (str(detaliu).split("|") + [""] * n)[:n]
 		try:
 			return t % tuple(p)
@@ -659,36 +745,36 @@ def textMotiv(motiv, detaliu="", traducere=None):
 
 
 def pastreazaAlegerea(r):
-	"""True cand tema aleasa ramane aleasa dupa refuz: la rezolutia pe care placa n-o primeste (tema nu e stricata; cand omul
-	pune FHD in setarile ei, fisierul se schimba si tema porneste singura: skinDePornit, laPornire) si la fisierul care lipseste
-	la pornire (TEH0212B: tema pusa de un panou dupa alegere, sau pe un disc care nu era inca gata; ca in celelalte imagini,
-	alegerea ramane si tema porneste singura la prima pornire a interfetei cu fisierul la locul lui)."""
+	"""True when the selected theme remains selected after refusal: at resolution the board doesn't accept (theme is not
+	broken; when user sets FHD in its settings, file changes and theme starts automatically: skinDePornit, laPornire) and at
+	missing file at boot (TEH0212B: theme placed by a panel after selection, or on a disk not yet ready; like in other images,
+	selection remains and theme starts automatically at first interface boot with file in place)."""
 	return bool(r) and r.get("motiv") in (MOTIV_REZOLUTIE_PLACA, MOTIV_LIPSA)
 
 
 def avertismentRezolutie(nume, v, traducere=None):
-	"""Textul pentru un skin pe care ecranele HD Satelit ajung cu litere mici, sau "". Ecranele noastre se scaleaza la
-	rezolutia skinului ales (skin.py, ScaraEcran), deci incap la orice rezolutie (1280x720, 1024x576, 3840x2160 fara
-	nimic de spus); fonturile se inmultesc cu latimea / 1920, ca textul sa incapa in cutii, deci pe un skin mai ingust de
-	LATIME_LITERE_MICI (720x576: 30 px -> 11 px) literele lor sunt mici."""
+	"""Text for a skin where HD Satelit screens arrive with small letters, or "". Our screens scale to the selected
+	skin resolution (skin.py, ScaraEcran), so they fit at any resolution (1280x720, 1024x576, 3840x2160 with
+	nothing to say); fonts are multiplied by width / 1920, so text fits in boxes, therefore on a skin narrower than
+	LATIME_LITERE_MICI (720x576: 30 px -> 11 px) their letters are small."""
 	if not v.get("latime") or v["latime"] >= LATIME_LITERE_MICI:
 		return ""
 	return _t("Tema %s e făcută pentru %dx%d. Ecranele HD Satelit se micșorează ca să încapă în ea, deci literele lor "
 		"sunt mici.", traducere) % (nume, v["latime"], v["inaltime"])
 
 
-def alege(nume, config=None, root=None, traducere=None, refuz=None):
-	"""OK pe ecran si /api/skin-select: (bun, mesaj, avertisment). Tema trebuie sa fie din lista si sa inceapa cu <skin>; o
-	tema externa e verificata intreaga, iar jurnalul activarii se scrie inainte de schimbarea setarii. Alegerea se salveaza si
-	se vede la pornirea urmatoare a interfetei. Refuzul tinut minte se sterge (si pentru aceeasi tema: omul vrea sa o incerce
-	din nou)."""
+def alege(nume, config=None, root=None, traducere=None, refuz=None, sursa="TV"):
+	"""OK on screen and /api/skin-select: (good, message, warning). Theme must be in the list and start with <skin>;
+	an external theme is verified entirely, and activation log is written before changing the setting. Selection is
+	saved and seen at next interface boot. Remembered refusal is cleared (even for the same theme: user wants to try it
+	again)."""
 	if root is None:
 		root = radacina()
-	if _restaurareNeconfirmata(nume, root):
+	if _numeSelectabil(nume) and _restaurareNeconfirmata(nume, root):
 		return False, _t("Restaurarea nu este confirmată. Tema de rezervă rămâne activă.", traducere), ""
 	cale = caleSkin(root, nume)
 	if cale is None:
-		return False, _t("Tema nu există.", traducere), ""
+		return False, _temaIndisponibila(root, nume, sursa, traducere), ""
 	v = verificaSkin(cale)
 	if not v["bun"]:
 		return False, _t("Tema %s nu se poate folosi: %s.", traducere) % (nume, textMotiv(v["motiv"], v["detaliu"],
@@ -707,7 +793,7 @@ def alege(nume, config=None, root=None, traducere=None, refuz=None):
 	c = _config(config).skin.primary_skin
 	c.value = fisier(nume)
 	c.save()
-	# o alegere noua: motivul vechi nu mai e de spus (iar aceeasi tema aleasa din nou primeste o noua incercare)
+	# A new selection: old reason is no longer to be said (and the same theme selected again gets a new attempt)
 	stergeRefuz(refuz)
 	return True, _t("Tema aleasă se vede după repornirea interfeței.", traducere), avertisment
 
@@ -717,15 +803,15 @@ def aspect(config=None):
 
 
 def seteazaAspect(valoare, config=None):
-	"""Aspectul meniului (lista, dale sau coloane), salvat pe loc."""
+	"""Menu layout (list, tiles or columns), saved on the spot."""
 	c = _config(config).skin.layout_meniu
 	c.value = valoare
 	c.save()
 
 
 def comutaAspect(config=None, dale=None, coloane=None):
-	"""Tasta galbena: lista -> dale -> coloane -> lista (MCL1312A), sarind ce nu se poate pe tema si ecranul de acum
-	(dale / coloane None: intreaba meniul, Screens/Menu.py)."""
+	"""Yellow button: list -> tiles -> columns -> list (MCL1312A), skipping what is not possible on the current theme and
+	screen (tiles / columns None: ask menu, Screens/Menu.py)."""
 	from Components.HdsMeniuColoane import urmatorul
 	if dale is None or coloane is None:
 		try:
@@ -738,7 +824,7 @@ def comutaAspect(config=None, dale=None, coloane=None):
 	seteazaAspect(urmatorul(aspect(config), dale=dale, coloane=coloane), config)
 
 
-# ------------------------------------------------------------------ pornirea sigura
+# ------------------------------------------------------------------ safe startup
 
 def _uptime(cale=None):
 	try:
@@ -776,19 +862,20 @@ def _sterge(cale):
 		pass
 
 
-# Cuvintele din /tmp/hds-enigma2.caderi (al treilea, tools/enigma2.sh.in) care nu se pun pe seama temei: o oprire ceruta
-# si oprirea facuta de paznic (hds-watchdog) cand interfata nu mai raspunde. TEH0212B (TODO 15.11 nr 98, hotararea
-# coordonatorului 02.12 10:10, dupa Eduard 06:29): paznicul nu mai ia tema omului; interfata se reporneste, iar tema ramane
-# aleasa si se incarca din nou. Cauza blocajului se cauta si se repara in imagine (stivele paznicului spun ce tinea firul).
-# Pornirea oprita de paznic inainte de sfarsitul probei se numara totusi ca orice pornire neterminata (HdsTemaExterna.
-# laPornire, MAX_INCERCARI, ca la o repornire din buton): numai o tema care nu ajunge la PROBA_S secunde de mers de
-# MAX_INCERCARI ori la rand se retrage, altfel receptorul ar ramane intr-o bucla fara sfarsit (recenzia TEH0212B).
-FARA_VINA_TEMEI = ("oprire", "paznic")
+# Words from /tmp/hds-enigma2.caderi (third, tools/enigma2.sh.in) not attributed to the theme: a requested shutdown and
+# shutdown by watchdog (hds-watchdog) when the interface stops responding. TEH0212B (TODO 15.11 no 98, coordinator
+# decision 02.12 10:10, after Eduard 06:29): watchdog no longer takes the user's theme; interface restarts, and the theme
+# remains selected and loads again. Cause of the freeze is sought and repaired in the image (watchdog stacks say what held
+# the thread). Boot stopped by watchdog before test ends is still counted like any unfinished boot (HdsTemaExterna.laPornire,
+# MAX_INCERCARI, like a button reboot): only a theme that doesn't reach PROBA_S seconds of uptime for MAX_INCERCARI
+# times in a row is withdrawn, otherwise the receiver would remain in an endless loop (TEH0212B review).
+# A traceback through an external plugin does not establish a theme failure.
+# Explicit theme refusals and the consecutive unfinished trial limit still apply.
+FARA_VINA_TEMEI = ("oprire", "paznic", "plugin")
 
 
 def _caderiDupa(pornit, caderi=None):
-	"""True cand /tmp/hds-enigma2.caderi are o oprire neasteptata scrisa la sau dupa `pornit` (secunde de uptime). O oprire
-	ceruta si oprirea paznicului (FARA_VINA_TEMEI) nu sunt vina skinului."""
+	"""Check for an unexplained exit during this trial, using uptime seconds."""
 	try:
 		with open(caderi or CADERI, encoding="utf-8", errors="replace") as f:
 			for rand in f:
@@ -805,7 +892,7 @@ def citesteRefuz(cale=None):
 
 
 def refuzDeSpus(refuz=None, activare=None):
-	"""Selectorul si pagina web: refuzul din RAM sau, dupa o repornire a receptorului, cel din jurnalul activarii."""
+	"""Selector and web page: refusal from RAM or, after a receiver reboot, the one from the activation log."""
 	r = citesteRefuz(refuz)
 	if r:
 		return r
@@ -817,14 +904,14 @@ def refuzDeSpus(refuz=None, activare=None):
 
 def stergeRefuz(cale=None, activare=None):
 	_sterge(cale or REFUZ)
-	# refuzul tinut minte pe disc nu mai e de spus dupa o alegere noua (la o tema externa, jurnalul e deja scris din nou)
+	# Refusal remembered on disk is no longer to be said after a new selection (for an external theme, log is already rewritten)
 	a = _citesteJson(activare or ACTIVARE)
 	if a and a.get("stare") == "refuzat":
 		_sterge(activare or ACTIVARE)
 
 
 def _amprenta(cale):
-	"""Amprenta fisierului temei (sha256, ca HdsTemaExterna.amprentaFisier); "" cand fisierul nu se poate citi (lipseste)."""
+	"""Theme file fingerprint (sha256, like HdsTemaExterna.amprentaFisier); "" when file cannot be read (missing)."""
 	try:
 		T = _temaExterna()
 		if T is not None:
@@ -840,12 +927,12 @@ def _amprenta(cale):
 
 
 def _refuzVechi(r, cale_skin):
-	"""True cand refuzul din RAM e inca valabil. TEH0212B: refuzul unei teme care ramane aleasa (pastreazaAlegerea: fisierul
-	lipsa, rezolutia placii) tine numai cat fisierul temei e acelasi ca la refuz; tema care si-a primit fisierul dupa refuz
-	(lipsa la pornire, pusa apoi de panou sau de un disc gata mai tarziu) sau cu FHD pus in setarile ei porneste la pornirea
-	urmatoare a interfetei, fara nicio realegere. Celelalte refuzuri (si cele fara amprenta, scrise de o imagine mai veche)
-	raman ca inainte: skin.py pune atunci alegerea inapoi pe HD Satelit, iar o tema care a cazut nu se reincarca singura."""
-	if r.get("motiv") == MOTIV_LIPSA and os.path.isfile(cale_skin):
+	"""True when refusal in RAM is still valid. TEH0212B: refusal of a theme that remains selected (pastreazaAlegerea: missing
+	file, board resolution) lasts only as long as the theme file is the same as at refusal; a theme that received its file
+	after refusal (missing at boot, then placed by panel or a disk ready later) or with FHD set in its settings starts at the
+	next interface boot, without any re-selection. Other refusals (and those without fingerprint, written by an older image)
+	remain as before: skin.py then puts the selection back to HD Satelit, and a crashed theme does not reload itself."""
+	if r.get("motiv") in (MOTIV_LIPSA, MOTIV_DEZINSTALATA) and os.path.isfile(cale_skin):
 		return False
 	if "amprenta" not in r or not pastreazaAlegerea(r):
 		return True
@@ -853,14 +940,14 @@ def _refuzVechi(r, cale_skin):
 
 
 def refuza(valoare, motiv, detaliu="", cale=None, root=None):
-	"""Tine minte in RAM de ce skinul ales nu a pornit (pentru mesajul de pe televizor si pentru pagina), cu amprenta
-	fisierului de acum ("" cand lipseste). Fisierul care lipseste (alegerea ramane, pastreazaAlegerea) se spune omului si
-	echipei o singura data pentru alegerea aceea, si dupa repornirea receptorului (HdsTemaExterna.marcheazaLipsa, in jurnalul
-	activarii, fara sa-l rescrie: tema care revine porneste ca inainte, cu incercarile si anunturile ei)."""
+	"""Remembers in RAM why the selected skin didn't start (for the TV message and for the page), with current
+	file fingerprint ("" when missing). Missing file (selection remains, pastreazaAlegerea) is told to the user
+	and team once for that selection, and after receiver reboot (HdsTemaExterna.marcheazaLipsa, in activation log,
+	without rewriting it: returning theme starts as before, with its attempts and announcements)."""
 	try:
 		amprenta = _amprenta(os.path.join(root or radacina(), valoare))
 	except Exception:
-		# fara radacina (probele de pe PC fara enigma): fara amprenta, refuzul ramane ca inainte (_refuzVechi)
+		# Without root (PC tests without enigma): without fingerprint, refusal remains as before (_refuzVechi)
 		amprenta = None
 	r = {"skin": valoare, "motiv": motiv, "detaliu": detaliu, "aratat": False}
 	if amprenta is not None:
@@ -872,6 +959,10 @@ def refuza(valoare, motiv, detaliu="", cale=None, root=None):
 			r["aratat"] = True
 		if T is not None and T.marcheazaLipsa(valoare):
 			r["aratat"] = True
+	elif motiv == MOTIV_DEZINSTALATA:
+		# A future reinstall must not inherit a failure from the removed package.
+		if (_citesteJson(ACTIVARE) or {}).get("skin") == valoare:
+			_sterge(ACTIVARE)
 	elif T is not None:
 		T.marcheazaRefuz(valoare, motiv, detaliu, amprenta=r.get("amprenta"))
 	_scrieJson(cale or REFUZ, r)
@@ -881,8 +972,8 @@ def refuza(valoare, motiv, detaliu="", cale=None, root=None):
 
 
 def _cauzaCaderii(pornit=None):
-	"""MI6 0.7.5: cauza ultimei caderi (Components/HdsTemaExterna.cauzaCaderii), detaliul refuzului MOTIV_CADERE pentru
-	raportul temei; "" cand nu se stie. Nu arunca."""
+	"""MI6 0.7.5: cause of last crash (Components/HdsTemaExterna.cauzaCaderii), refusal detail MOTIV_CADERE for
+	theme report; "" when unknown. Do not throw."""
 	try:
 		T = _temaExterna()
 		return T.cauzaCaderii(pornit) if T is not None else ""
@@ -890,11 +981,11 @@ def _cauzaCaderii(pornit=None):
 		return ""
 
 
-# TEH0212B: tema care lipseste la pornire. Nu se asteapta nimic (a doua parere, regula 1f: alegerea ramane si tema revine
-# singura cand fisierul e la locul lui); detaliul refuzului spune ce se vede pe disc, ca raportul urmator sa arate cauza
-# (de pilda o legatura fara tinta spre un stick inca nemontat la pornirea rece).
+# TEH0212B: theme missing at boot. Nothing is awaited (second opinion, rule 1f: selection remains and theme
+# returns itself when file is in place); refusal detail says what is seen on disk, so the next report shows
+# the cause (e.g., broken link to a stick not yet mounted at cold boot).
 def _legaturaFaraTinta(cale):
-	"""Legatura simbolica fara tinta de pe drumul temei (dosarul temei sau skin.xml), sau None."""
+	"""Broken symlink on the theme path (theme folder or skin.xml), or None."""
 	for c in (os.path.dirname(cale), cale):
 		if os.path.islink(c) and not os.path.exists(c):
 			return c
@@ -902,9 +993,9 @@ def _legaturaFaraTinta(cale):
 
 
 def diagnosticLipsa(root, valoare):
-	"""Ce se vede pe disc cand skin.xml al temei lipseste (detaliul refuzului, deci si raportul catre echipa): dosarul lipseste
-	(si dosarul cu acelasi nume scris altfel, daca e), legatura fara tinta, dosarul fara skin.xml (cateva nume din el).
-	Numai nume de fisiere ale temei, scurt. Nu arunca."""
+	"""What is seen on disk when theme's skin.xml is missing (refusal detail, thus also the report to the team): folder missing
+	(and folder with same name written differently, if any), broken link, folder without skin.xml (some names from
+	it). Only theme filenames, short. Do not throw."""
 	try:
 		nume = numeDinValoare(valoare) or str(valoare).split("/")[0]
 		dosar = os.path.join(root, nume)
@@ -929,9 +1020,39 @@ def diagnosticLipsa(root, valoare):
 		return ""
 
 
+def _dezinstalareTema(root, valoare):
+	"""Keep temporary absences recoverable. Only a missing directory can represent a legacy uninstall."""
+	nume = numeDinValoare(valoare)
+	root = os.path.abspath(root)
+	if not nume or not root.replace("\\", "/").endswith("/usr/share/enigma2"):
+		return ""
+	try:
+		os.lstat(os.path.join(root, nume))
+	except FileNotFoundError:
+		pass
+	except OSError:
+		return ""
+	else:
+		return ""
+	rad = os.path.dirname(os.path.dirname(os.path.dirname(root)))
+	try:
+		# A saved local IPK knows the package name even when it differs from the folder.
+		ref = _caleIpkTema(rad, STOC_TEME_IPK + "/" + nume + ".json")
+		pachet = "enigma2-plugin-skins-" + nume.lower()
+		if os.path.lexists(ref):
+			date = json.loads(_citesteIpkTema(ref, 8 * 1024 * 1024))
+			if not isinstance(date, dict) or date.get("tema") != nume or date.get("schema") != 1:
+				return ""
+			pachet = date.get("package")
+		T = _temaExterna()
+		return T.stergereConfirmata(rad, pachet, valoare) if T is not None else ""
+	except (OSError, ValueError, TypeError, OverflowError, AttributeError):
+		return ""
+
+
 def _skinDePornit(valoare, mediu=None, root="/usr/share/enigma2", proba=None, refuz=None, caderi=None, uptime=None):
-	"""Ce skin incarca skin.py: (valoarea de incarcat in plus fata de HDSatelit, sau None; refuzul, sau None).
-	None, None = numai HDSatelit, fara nimic de spus (skinul imaginii e cel ales sau modul sigur)."""
+	"""Which skin skin.py loads: (value to load in addition to HDSatelit, or None; refusal, or None). None,
+	None = only HDSatelit, with nothing to say (image skin is the selected one or safe mode)."""
 	mediu = os.environ if mediu is None else mediu
 	proba = proba or PROBA
 	if esteImaginii(valoare):
@@ -945,8 +1066,14 @@ def _skinDePornit(valoare, mediu=None, root="/usr/share/enigma2", proba=None, re
 	r = citesteRefuz(refuz)
 	if r and r.get("skin") == valoare:
 		if _refuzVechi(r, cale):
+			# An old missing-file warning can predate the completed removal.
+			if r.get("motiv") == MOTIV_LIPSA:
+				stearsa = _dezinstalareTema(root, valoare)
+				if stearsa:
+					_sterge(proba)
+					return None, refuza(valoare, MOTIV_DEZINSTALATA, stearsa, refuz, root)
 			return None, r
-		# TEH0212B: fisierul temei s-a schimbat de la refuz (a aparut, s-a actualizat, FHD in setarile ei): o noua incercare
+		# TEH0212B: theme file changed since refusal (appeared, updated, FHD in its settings): a new attempt
 		_sterge(refuz or REFUZ)
 	semn = _citesteJson(proba)
 	pornit_proba = int(semn.get("pornit") or 0) if semn and semn.get("skin") == valoare else None
@@ -958,8 +1085,11 @@ def _skinDePornit(valoare, mediu=None, root="/usr/share/enigma2", proba=None, re
 		_sterge(proba)
 		detaliu = v["detaliu"]
 		if v["motiv"] == MOTIV_LIPSA:
-			# UNI0212B: verificaSkin da deja detaliul JRZ0112C (calea, dosarul temei exista/lipseste), deci diagnosticul
-			# TEH0212B (dosarul scris altfel, legatura fara tinta, dosarul fara skin.xml) nu mai ajungea in refuz; amandoua.
+			stearsa = _dezinstalareTema(root, valoare)
+			if stearsa:
+				return None, refuza(valoare, MOTIV_DEZINSTALATA, stearsa, refuz, root)
+			# UNI0212B: verificaSkin already gives JRZ0112C detail (path, theme folder exists/missing), so TEH0212B
+			# diagnosis (folder written differently, broken link, folder without skin.xml) didn't reach the refusal; both.
 			detaliu = "; ".join(x for x in (diagnosticLipsa(root, valoare), detaliu) if x)
 		return None, refuza(valoare, v["motiv"], detaliu, refuz, root)
 	acum = _uptime(uptime) if uptime is None or isinstance(uptime, str) else int(uptime)
@@ -973,7 +1103,7 @@ def _skinDePornit(valoare, mediu=None, root="/usr/share/enigma2", proba=None, re
 			_sterge(proba)
 			return None, refuza(valoare, motiv[0], motiv[1], refuz, root)
 	if not _scrieJson(proba, {"skin": valoare, "pornit": acum}) and T is not None:
-		# fara semnul probei, o oprire la pornire n-ar mai retrage tema: nu se activeaza
+		# Without the test flag, a crash at boot would no longer withdraw the theme: not activated
 		return None, refuza(valoare, MOTIV_SCRIERE, "", refuz, root)
 	return valoare, None
 
@@ -981,7 +1111,7 @@ def _skinDePornit(valoare, mediu=None, root="/usr/share/enigma2", proba=None, re
 def skinDePornit(valoare, mediu=None, root="/usr/share/enigma2", proba=None, refuz=None, caderi=None, uptime=None):
 	rezultat = _skinDePornit(valoare, mediu, root, proba, refuz, caderi, uptime)
 	if esteImaginii(valoare):
-		# Pastram si intoarcerea explicita la tema imaginii fara importul modulului extern.
+		# We also keep the explicit return to the image theme without importing the external module.
 		cale = ACTIVARE + '.porniri'
 		istoric = _citesteJson(cale)
 		if istoric and isinstance(istoric.get('porniri'), list):
@@ -1004,7 +1134,7 @@ def skinDePornit(valoare, mediu=None, root="/usr/share/enigma2", proba=None, ref
 
 
 def incarcareCazuta(valoare, eroare, proba=None, refuz=None):
-	"""skin.py: incarcarea temei alese a cazut, cu motivul efectiv al erorii."""
+	"""skin.py: loading of selected theme crashed, with the actual reason for the error."""
 	motiv = getattr(eroare, "motiv", None)
 	detaliu = getattr(eroare, "detaliu", "") if motiv else str(eroare)[:200]
 	motiv = motiv or MOTIV_XML
@@ -1019,20 +1149,20 @@ def incarcareCazuta(valoare, eroare, proba=None, refuz=None):
 
 
 def pornireReusita(proba=None):
-	"""Interfata a mers PROBA_S secunde cu skinul ales: semnul probei se sterge."""
+	"""Interface ran for PROBA_S seconds with the selected skin: test flag is cleared."""
 	_sterge(proba or PROBA)
 	T = _temaExterna() if skinPornit() != SKIN_IMAGINE else None
 	if T is not None:
 		T.probaReusita()
 
 
-# semnul scris de hds-watchdog inainte de SIGTERM (pid=, parinte=, uptime=, motiv=), acelasi ca HDS_PAZNIC_OPRIRE din
+# Flag written by hds-watchdog before SIGTERM (pid=, parent=, uptime=, reason=), same as HDS_PAZNIC_OPRIRE from
 # tools/enigma2.sh.in
 PAZNIC_OPRIRE = os.environ.get("HDS_PAZNIC_OPRIRE") or RAM + "/hds-paznic.oprire"
 
 
 def _opritDePaznic(cale=None, pid=None):
-	"""True cand iesirea de acum e ceruta de paznic (semnul lui poarta pid-ul acestui proces)."""
+	"""True when current exit is requested by watchdog (its flag carries this process's pid)."""
 	try:
 		with open(cale or PAZNIC_OPRIRE, encoding="utf-8", errors="replace") as f:
 			randuri = f.read(4096).split()
@@ -1042,9 +1172,9 @@ def _opritDePaznic(cale=None, pid=None):
 
 
 def iesireCeruta(paznic=None):
-	"""mytest.py, cand interfata se opreste la cerere: pornirea asta nu se numara impotriva temei externe. TEH0212B: nu si
-	cand iesirea e SIGTERM-ul paznicului (bucla principala s-a intors dupa un blocaj): pornirea aceea ramane numarata, ca un
-	blocaj repetat in proba sa nu tina receptorul intr-o bucla (paznic: semnul opririi, pentru probe)."""
+	"""mytest.py, when the interface stops on request: this startup does not count against the external skin. TEH0212B:
+	not when the exit is the watchdog's SIGTERM (main loop returned after a hang): that startup remains counted, so a repeated
+	hang in the probe does not keep the receiver in a loop (watchdog: stop signal, for probes)."""
 	if skinPornit() != SKIN_IMAGINE:
 		if _opritDePaznic(paznic):
 			_jurnal("iesirea e ceruta de paznic: pornirea ramane numarata pentru tema")
@@ -1055,8 +1185,8 @@ def iesireCeruta(paznic=None):
 
 
 def eroareDinTema(stiva, valoare=None, root=None, info=None):
-	"""mytest.py, la fiecare eroare de ecran: True cand stiva trece prin fisierele temei externe pornite (dosarul ei sau
-	fisierele pachetului ei: convertoare, randatoare, pluginul ei). Cu tema HD Satelit, False."""
+	"""mytest.py, on every screen error: True when the stack passes through the started external skin files (its folder
+	or its package files: converters, renderers, its plugin). With HD Satelit skin, False."""
 	valoare = valoare or skinPornit()
 	if valoare == SKIN_IMAGINE or esteImaginii(valoare):
 		return False
@@ -1069,10 +1199,10 @@ def eroareDinTema(stiva, valoare=None, root=None, info=None):
 
 
 def eroriEcrane(detaliu="", dinTema=True):
-	"""mytest.py, la a treia eroare de ecran in 30 de secunde, inainte de repornirea interfetei: cu o tema externa, tema se
-	retrage, deci repornirea e una singura si interfata nu intra in bucla. Numai cand macar una dintre erori a trecut prin
-	fisierele temei (dinTema, eroareDinTema): un plugin care cade singur (OAWeatherOverview sub Obsidian-FHD, 12.11.2026) nu
-	ia omului tema. True daca s-a retras."""
+	"""mytest.py, at the third screen error in 30 seconds, before interface restart: with an external theme, the theme is withdrawn, so
+	the restart is a single one and the interface does not enter a loop. Only when at least one of the errors passed through the theme
+	files (dinTema, eroareDinTema): a plugin that crashes on its own (OAWeatherOverview under Obsidian-FHD, 12.11.2026) does not take the theme
+	away from the user. True if withdrawn."""
 	valoare = skinPornit()
 	if valoare == SKIN_IMAGINE:
 		return False
@@ -1087,12 +1217,14 @@ def textRefuz(r, traducere=None):
 	if not r:
 		return ""
 	nume = numeDinValoare(r.get("skin")) or r.get("skin") or ""
+	if r.get("motiv") == MOTIV_DEZINSTALATA:
+		return _t("Tema %s a fost dezinstalată. Interfața a revenit la tema HD Satelit.", traducere) % nume
 	return _t("Tema aleasă (%s) nu a pornit: %s. Interfața a revenit la tema HD Satelit.", traducere) % (nume,
 		textMotiv(r.get("motiv"), r.get("detaliu", ""), traducere))
 
 
 def textStareTema(traducere=None):
-	"""Selectorul si pagina web: ce nu merge din tema externa de pe ecran, sau "" (si cu tema HD Satelit)."""
+	"""The selector and the web page: what does not work from the external skin on the screen, or "" (also with HD Satelit skin)."""
 	valoare = skinPornit()
 	if valoare == SKIN_IMAGINE:
 		return ""
@@ -1106,7 +1238,7 @@ def textStareTema(traducere=None):
 
 
 def deAratat(refuz=None):
-	"""Refuzul nespus inca pe televizor (si il marcheaza spus), sau None."""
+	"""The refusal not yet spoken on the TV (and marks it as spoken), or None."""
 	cale = refuz or REFUZ
 	r = citesteRefuz(cale)
 	if not r or r.get("aratat"):
@@ -1117,7 +1249,7 @@ def deAratat(refuz=None):
 
 
 def skinPornit():
-	"""Valoarea skinului cu care a pornit interfata acum (skin.py.skinPornit), altfel skinul imaginii."""
+	"""Skin value with which the interface started now (skin.py.skinPornit), otherwise the image skin."""
 	try:
 		import skin
 		return getattr(skin, "skinPornit", SKIN_IMAGINE) or SKIN_IMAGINE
@@ -1125,15 +1257,15 @@ def skinPornit():
 		return SKIN_IMAGINE
 
 
-# ------------------------------------------------------------------ skin_user.xml scris pentru alta tema
-# SKU (15.11.2026, asistenta 452351, AX HD51, 0.7.5): unealta de setari a unei teme straine (MERCUS-FHD) scrie
-# /etc/enigma2/skin_user.xml cu ecranele si fonturile ei (InfoBar, SecondInfoBar; Regular, Bold... din dosarul temei).
-# skin.py citeste fisierul la orice tema, inaintea ei, deci dupa intoarcerea pe HD Satelit barele de informatii ramaneau
-# cele ale temei straine. Acum skin.py, dupa ce stie tema care porneste de fapt (skinPornit), intreaba
-# skinUserPentruAltaTema: un skin_user.xml care trimite numai in dosarele altei teme (fonturi, poze, cai) nu se aplica peste
-# tema pornita. Fisierul ramane pe loc, neatins: la intoarcerea pe tema lui se aplica iar (setarile facute cu unealta temei
-# nu se pierd, iar unealta il gaseste unde l-a scris). Un fisier fara nicio cale de tema (adaugirile scrise de mana) se
-# aplica la orice tema, ca pana acum. Fisierele pe tema din OE-Alliance (skin_user_<tema>.xml) nu sunt atinse.
+# ------------------------------------------------------------------ skin_user.xml written for another SKU
+# theme (15.11.2026, support 452351, AX HD51, 0.7.5): a foreign theme's settings tool (MERCUS-FHD) writes
+# /etc/enigma2/skin_user.xml with its screens and fonts (InfoBar, SecondInfoBar; Regular, Bold... from the theme folder).
+# skin.py reads the file for any theme, before it, so after returning to HD Satelit the info bars remained those of the foreign
+# theme. Now skin.py, after knowing the theme that is actually starting (skinPornit), asks skinUserPentruAltaTema:
+# a skin_user.xml that points only to another theme's folders (fonts, pictures, paths) is not applied over the started theme.
+# The file remains in place, untouched: upon returning to its theme it is applied again (settings made with the theme tool
+# are not lost, and the tool finds it where it wrote it). A file without any theme path (manually written additions) is
+# applied to any theme, as before. Files on the theme from OE-Alliance (skin_user_<theme>.xml) are not touched.
 RADACINA_TEME = "/usr/share/enigma2/"
 _CALE_TEMA = re.compile(r"/usr/share/enigma2/+([^/\s\"'<>,;|]+)/")
 _BUCATI = re.compile(r"[\s,;|]+")
@@ -1141,17 +1273,17 @@ _NUME_DOSAR = re.compile(r"^[^\\/:*?\"<>|\s]+$")
 
 
 def _dosarComun(nume):
-	"""dosarele de sub radacina temelor care nu sunt ale unei teme: skin_default (al imaginii) si piconurile (puse de om,
-	uneori lipsa sau pe stick)"""
+	"""folders under the skins root that are not a skin: skin_default (of the image) and picons (placed by the user, sometimes
+	missing or on a stick)"""
 	n = nume.lower()
 	return n.startswith("skin_default") or n.startswith("picon") or n.startswith(".")
 
 
 def dosareTeme(radacina_xml, root=None):
-	"""Dosarele de teme spre care trimite un skin deja citit (elementul <skin>), {dosar: de cate ori}: cai absolute sub
-	radacina temelor (/usr/share/enigma2/<dosar>/..., de pilda fonturile) si cai relative care incep cu dosarul unei teme
-	(<dosar>/okna/bara.png). Se numara dosarul imaginii (HDSatelit) si dosarele cu skin.xml. Un dosar lipsa nu dovedeste o
-	tema dezinstalata: poate fi o cale scrisa de mana. skin_default si piconurile nu se numara."""
+	"""Skin folders to which an already read skin points (the <skin> element), {folder: count}: absolute paths under the
+	skins root (/usr/share/enigma2/<folder>/..., for example fonts) and relative paths starting with a skin folder
+	(<folder>/okna/bara.png). The image folder (HDSatelit) and folders with skin.xml are counted. A missing folder does not prove
+	an uninstalled skin: it may be a manually written path. skin_default and picons are not counted."""
 	if root is None:
 		root = radacina()
 	gasite = {}
@@ -1188,21 +1320,21 @@ def dosareTeme(radacina_xml, root=None):
 
 
 def skinUserPentruAltaTema(radacina_user, tema, root=None, radacina_tema=None, proprietar=None):
-	"""Dosarul temei pentru care e scris skin_user.xml (deja citit), cand e alta decat `tema` (valoarea temei care porneste,
-	"MERCUS-FHD/skin.xml"); atunci fisierul nu se aplica. None cand se aplica: fara nicio cale de tema (scris de mana) sau
-	cand trimite si in dosarele temei pornite. `radacina_tema` (skin.xml-ul temei pornite, citit) adauga dosarele spre care
-	trimite chiar tema: o varianta (X-Black) care isi ia pozele din dosarul temei de baza (X) primeste si fisierul scris in X.
-	`proprietar` (TEM, amintireSkinUser): tema straina in a carei sesiune s-a schimbat fisierul ("" = sesiunea temei imaginii,
-	None = nu se stie: in ambele cazuri hotaraste continutul, ca pana acum). Conteaza NUMAI cand continutul nu trimite in nicio
-	tema instalata: cand trimite, hotaraste continutul (cazul MERCUS-FHD de la asistenta 452351)."""
+	"""Theme folder for which skin_user.xml is written (already read), when it is different from `tema` (value of the starting
+	theme, "MERCUS-FHD/skin.xml"); then the file is not applied. None when it applies: without any theme path (manually written)
+	or when it also points to the started theme's folders. `radacina_tema` (the skin.xml of the started theme, read) adds the
+	folders to which the theme itself points: a variant (X-Black) that takes its pictures from the base theme folder (X) also receives
+	the file written in X. `proprietar` (TEM, amintireSkinUser): foreign theme in whose session the file was changed ("" = image
+	theme session, None = unknown: in both cases the content decides, as before). It matters ONLY when the content does not point to
+	any installed theme: when it points, the content decides (MERCUS-FHD case from support 452351)."""
 	if root is None:
 		root = radacina()
 	gasite = dosareTeme(radacina_user, root)
 	dosar = numeDinValoare(tema) or DOSAR_IMAGINE
 	instalate = [d for d in gasite if d == DOSAR_IMAGINE or os.path.isfile(os.path.join(root, d, "skin.xml"))]
 	if not instalate and proprietar:
-		# fara cai spre o tema instalata (unealta care scrie fonturi din /usr/share/fonts): hotaraste tema straina in a carei
-		# sesiune s-a schimbat fisierul. Dovada ramane si dupa dezinstalarea temei; o cale lipsa singura nu e dovada.
+		# without paths to an installed skin (a tool that writes fonts from /usr/share/fonts): the foreign skin in whose session the
+		# file was changed decides. The proof remains even after uninstalling the skin; a missing path alone is not proof.
 		if proprietar in (dosar, DOSAR_IMAGINE):
 			return None
 		if radacina_tema is not None and proprietar in dosareTeme(radacina_tema, root):
@@ -1217,23 +1349,23 @@ def skinUserPentruAltaTema(radacina_user, tema, root=None, radacina_tema=None, p
 	return max(sorted(gasite), key=lambda d: gasite[d])
 
 
-# ------------------------------------------------------------------ amintirea lui skin_user.xml si fisierul pe tema
-# TEM (16.11.2026; TODO 15.11 22:25 SKU, completari la TODO 15.11 13:05 FR11, asistenta 452351):
-# 1. Semnul de mai sus (caile spre dosarul temei) nu vede unealta unei teme care scrie skin_user.xml fara asemenea cai. Semnul
-#    in plus: imaginea tine minte, langa skin_user.xml (hds-skin-user.json), amprenta fisierului si tema care a pornit ultima
-#    data. Cand amprenta s-a schimbat in sesiunea unei teme straine, fisierul e al ei. Schimbat sub tema imaginii nu hotaraste
-#    nimic (poate fi un fisier al altei teme pus la loc dintr-o copie). O cale spre un dosar lipsa nu dovedeste o tema.
-#    Fisierul existent dinainte (fara amintire) ramane la semnul din continut.
-#    Se scrie numai cand se schimba fisierul sau tema pornita; orice greseala = nu se stie.
-# 2. Fisierul pe tema, ca in imaginile OE-Alliance (skin.py: USER_SKIN_TEMPLATE "skin_user_%s.xml" cu dosarul temei;
-#    Tools/Directories.py, SCOPE_GUISKIN): cand exista pentru tema care porneste, se aplica el in locul lui skin_user.xml.
+# ------------------------------------------------------------------ memory of skin_user.xml and the file on theme
+# TEM (16.11.2026; TODO 15.11 22:25 SKU, additions to TODO 15.11 13:05 FR11, support 452351):
+# 1. The above sign (paths to the skin folder) does not see a skin tool that writes skin_user.xml without such paths. The additional
+#    sign: the image remembers, next to skin_user.xml (hds-skin-user.json), the file fingerprint and the skin that started
+#    last. When the fingerprint changed in a foreign skin's session, the file is its own. Changed under the image skin decides
+#    nothing (it could be another skin's file put back from a copy). A path to a missing folder does not prove a skin.
+#    The pre-existing file (without memory) remains at the sign from the content.
+#    It is written only when the file or the started skin changes; any error = unknown.
+# 2. The file per skin, as in OE-Alliance images (skin.py: USER_SKIN_TEMPLATE "skin_user_%s.xml" with the skin folder;
+#    Tools/Directories.py, SCOPE_GUISKIN): when it exists for the starting skin, it applies instead of skin_user.xml.
 AMINTIRE_SKIN_USER = "hds-skin-user.json"
 
 
 def caiSkinUserTema(tema):
-	"""Unde se cauta fisierul pe tema pornita, in ordinea din imaginile OE-Alliance: [(nume, "config"|"skin")] =
-	/etc/enigma2/<dosar>/skin_user_<dosar>.xml, /etc/enigma2/skin_user_<dosar>.xml, /usr/share/enigma2/<dosar>/
-	skin_user_<dosar>.xml (nume relativ la /etc/enigma2, respectiv la radacina temelor). [] cand valoarea nu are dosar."""
+	"""Where the file for the started skin is searched, in the order from OE-Alliance images: [(name, "config"|"skin")]
+	= /etc/enigma2/<folder>/skin_user_<folder>.xml, /etc/enigma2/skin_user_<folder>.xml, /usr/share/enigma2/<folder>/skin_user_<folder>.xml
+	(name relative to /etc/enigma2, respectively to the skins root). [] when the value has no folder."""
 	dosar = numeDinValoare(tema)
 	if not dosar or not _NUME_DOSAR.match(dosar) or dosar in (".", ".."):
 		return []
@@ -1242,7 +1374,7 @@ def caiSkinUserTema(tema):
 
 
 def _semnSkinUser(cale):
-	"""md5-ul fisierului, "" cand lipseste; None cand nu se poate citi"""
+	"""the file md5, "" when missing; None when it cannot be read"""
 	import hashlib
 	try:
 		with open(cale, "rb") as f:
@@ -1255,9 +1387,9 @@ def _semnSkinUser(cale):
 
 
 def amintireSkinUser(cale_user, tema, cale_amintire=None):
-	"""skin.py, la fiecare pornire (nu in modul sigur): a cui e skin_user.xml dupa sesiunea in care s-a schimbat. Intoarce
-	dosarul temei straine, "" (schimbat sub tema imaginii; skinUserPentruAltaTema il trateaza ca None) sau None (nu se stie: fisier dinainte de amintire, lipsa,
-	greseala). Tine la zi amintirea: amprenta de acum, proprietarul ei si tema care porneste acum (`tema`, skinPornit)."""
+	"""skin.py, at every startup (not in safe mode): whose skin_user.xml is after the session in which it was changed. Returns
+	the foreign theme folder, "" (changed under the image theme; skinUserPentruAltaTema treats it as None) or None (unknown: file from before the memory, missing,
+	error). Keeps the memory up to date: current fingerprint, its owner, and the theme starting now (`tema`, skinPornit)."""
 	try:
 		cale_amintire = cale_amintire or os.path.join(os.path.dirname(cale_user), AMINTIRE_SKIN_USER)
 		semn = _semnSkinUser(cale_user)
@@ -1284,13 +1416,13 @@ def amintireSkinUser(cale_user, tema, cale_amintire=None):
 		_jurnal("amintirea lui skin_user.xml: %s" % eroare)
 		return None
 
-# Pachetul original este pastrat ca date. Numai instalatorul comun il poate instala.
+# Keep the original as data. Recovery never invokes package scripts.
 STOC_TEME_IPK = 'var/lib/hdsatelit/teme-ipk'
 MAX_IPK_TEMA = 64 * 1024 * 1024
 MAX_DATE_TEMA = 256 * 1024 * 1024
 
 
-def _caleIpkTema(radacina, relativa, creare=False):
+def _caleIpkTema(radacina, relativa, creare=False, mod=0o700):
 	import stat
 	parti = relativa.split('/')
 	if any(not p or p in ('.', '..') or '\\' in p or ':' in p or '\0' in p for p in parti):
@@ -1302,7 +1434,7 @@ def _caleIpkTema(radacina, relativa, creare=False):
 			s = os.lstat(cale)
 		except FileNotFoundError:
 			if creare and i < len(parti) - 1:
-				os.mkdir(cale, 0o700)
+				os.mkdir(cale, mod)
 			continue
 		if stat.S_ISLNK(s.st_mode) or (i < len(parti)-1 and not stat.S_ISDIR(s.st_mode)):
 			raise ValueError(_t('Calea pachetului temei nu este sigură.'))
@@ -1346,8 +1478,8 @@ def _manifestIpkTema(date, nume):
 		raise ValueError(_t('Pachetul temei este corupt.')) from e
 
 
-def _citesteManifestIpkTema(date, nume):
-	"""Citeste octetii verificati, fara extractall, import sau executie de scripturi."""
+def _citesteManifestIpkTema(date, nume, fisier_verificat=None):
+	"""Read package data without extracting archive paths or running scripts."""
 	import io
 	import tarfile
 	if nume is not None and (numeDinValoare(fisier(nume)) != nume or nume == DOSAR_IMAGINE or ':' in nume):
@@ -1407,6 +1539,8 @@ def _citesteManifestIpkTema(date, nume):
 								raise ValueError(_t('Pachetul temei este corupt.'))
 							campuri[k] = v.strip()
 				if cheie == payload[0]:
+					if fisier_verificat and m.isfile():
+						fisier_verificat(n, continut)
 					inventar[n] = {'fel': 'fisier' if m.isfile() else 'dosar', 'marime': m.size,
 						'sha256': _shaTema(continut) if m.isfile() else ''}
 	pachet = campuri.get('package', '')
@@ -1429,7 +1563,7 @@ def _citesteManifestIpkTema(date, nume):
 		'architecture': campuri['architecture'], 'sha256': _shaTema(date), 'inventar': inventar}
 
 
-def _scrieDurabilTema(cale, date):
+def _scrieDurabilTema(cale, date, exclusiv=False):
 	import tempfile
 	fd, tmp = tempfile.mkstemp(prefix='.tema-', dir=os.path.dirname(cale))
 	try:
@@ -1437,7 +1571,13 @@ def _scrieDurabilTema(cale, date):
 			f.write(date)
 			f.flush()
 			os.fsync(f.fileno())
-		os.replace(tmp, cale)
+		if exclusiv:
+			# Publish a complete file only if no other writer has supplied it.
+			os.chmod(tmp, 0o644)
+			os.link(tmp, cale)
+			os.unlink(tmp)
+		else:
+			os.replace(tmp, cale)
 		if os.name != 'nt':
 			fd = os.open(os.path.dirname(cale), os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0))
 			try:
@@ -1456,7 +1596,7 @@ class _ZavorTema:
 		try:
 			if os.name == 'nt':
 				import msvcrt
-				# Byte-ul exista si cand procesul precedent s-a oprit neasteptat.
+				# The byte exists even when the previous process stopped unexpectedly.
 				if os.fstat(self.fd).st_size == 0:
 					os.write(self.fd, b'0')
 				os.lseek(self.fd, 0, 0)
@@ -1478,43 +1618,70 @@ class _ZavorTema:
 
 
 def conservaIpkTema(cale, nume, radacina='/', sha256=None):
-	"""Inaintea instalarii locale: copie originala durabila si inventar SHA, fara executie.
+	"""Before local installation: durable original copy and SHA inventory, without execution.
 
-	SHA dat de sursa verificata este obligatoriu; simpla extensie .ipk nu certifica provenienta.
+	SHA given by the verified source is mandatory; the simple .ipk extension does not certify the origin.
 	"""
 	date = _citesteIpkTema(cale)
 	if not sha256 or _shaTema(date) != sha256:
 		raise ValueError(_t('Amprenta pachetului temei nu corespunde copiei verificate.'))
-	manifest = _manifestIpkTema(date, nume)
-	try:
-		vechi, original = _originalTema(nume, radacina)
-		if vechi == manifest and original == date:
-			return manifest
-	except (OSError, ValueError):
-		pass
+	return _pastreazaIpkTema(date, _manifestIpkTema(date, nume), radacina, False)
+
+
+def conservaIpkLocalTema(cale, radacina='/', in_asteptare=False):
+	"""Read the chosen file once, before the installer starts any scripts."""
+	date = _citesteIpkTema(cale)
+	return _pastreazaIpkTema(date, _manifestIpkTema(date, None), radacina, in_asteptare)
+
+
+def _pastreazaIpkTema(date, manifest, radacina, in_asteptare):
+	import shutil
 	zavor = _ZavorTema(radacina)
 	try:
 		stoc = _caleIpkTema(radacina, STOC_TEME_IPK+'/'+manifest['sha256']+'.ipk', True)
-		import shutil
-		if shutil.disk_usage(os.path.dirname(stoc)).free < len(date)*2 + 1024*1024:
-			raise ValueError(_t('Nu este suficient spațiu pentru copia pachetului temei.'))
-		_scrieDurabilTema(stoc, date)
-		ref = _caleIpkTema(radacina, STOC_TEME_IPK+'/'+nume+'.json', True)
-		_scrieDurabilTema(ref, json.dumps(manifest, ensure_ascii=False, sort_keys=True).encode('utf-8'))
+		if not os.path.isfile(stoc) or _citesteIpkTema(stoc) != date:
+			if shutil.disk_usage(os.path.dirname(stoc)).free < len(date)*2 + 1024*1024:
+				raise ValueError(_t('Nu este suficient spațiu pentru copia pachetului temei.'))
+			_scrieDurabilTema(stoc, date)
+		if not in_asteptare:
+			_publicaIpkTema(manifest, radacina, True)
 		return manifest
 	finally:
 		zavor.close()
 
 
-def conservaIpkLocalTema(cale, radacina='/'):
-	"""Hook al instalatorului: originalul ales local, verificat structural inainte de scripturi."""
-	date = _citesteIpkTema(cale)
-	manifest = _manifestIpkTema(date, None)
-	return conservaIpkTema(cale, manifest['tema'], radacina, manifest['sha256'])
+def _publicaIpkTema(manifest, radacina, reusit):
+	# A failed update must not displace the last usable original.
+	ref = _caleIpkTema(radacina, STOC_TEME_IPK+'/'+manifest['tema']+'.json', True)
+	try:
+		vechi = json.loads(_citesteIpkTema(ref, 8*1024*1024))
+	except (FileNotFoundError, ValueError):
+		vechi = {}
+	sha = vechi.get('sha256') if isinstance(vechi, dict) else None
+	if reusit:
+		_scrieDurabilTema(ref, json.dumps(manifest, ensure_ascii=False, sort_keys=True).encode('utf-8'))
+	vechi_sha = sha if reusit else manifest['sha256']
+	if sha != manifest['sha256'] and isinstance(vechi_sha, str) and re.fullmatch('[a-f0-9]{64}', vechi_sha):
+		_sterge(_caleIpkTema(radacina, STOC_TEME_IPK+'/'+vechi_sha+'.ipk'))
+	return reusit
 
 
-def _originalTema(nume, radacina):
-	# Validam numele inainte sa compunem calea referintei.
+def confirmaIpkTema(manifest, radacina, reusit):
+	zavor = _ZavorTema(radacina)
+	try:
+		if reusit:
+			try:
+				_registruTema(manifest, radacina)
+			except (OSError, ValueError):
+				_publicaIpkTema(manifest, radacina, False)
+				raise
+		return _publicaIpkTema(manifest, radacina, reusit)
+	finally:
+		zavor.close()
+
+
+def _referintaTema(nume, radacina):
+	# A reference is only a hint until both the archive and opkg are checked.
 	if numeDinValoare(fisier(nume)) != nume or ':' in nume or nume == DOSAR_IMAGINE:
 		raise ValueError(_t('Numele temei nu este valid.'))
 	ref = _caleIpkTema(radacina, STOC_TEME_IPK+'/'+nume+'.json')
@@ -1525,11 +1692,19 @@ def _originalTema(nume, radacina):
 	if not isinstance(manifest, dict):
 		raise ValueError(_t('Referința pachetului temei este coruptă.'))
 	sha = manifest.get('sha256', '')
-	if not re.fullmatch('[a-f0-9]{64}', sha):
+	if not isinstance(sha, str) or not re.fullmatch('[a-f0-9]{64}', sha):
 		raise ValueError(_t('Referința pachetului temei este coruptă.'))
+	if manifest.get('tema') != nume or not isinstance(manifest.get('inventar'), dict):
+		raise ValueError(_t('Referința pachetului temei este coruptă.'))
+	return manifest
+
+
+def _originalTema(nume, radacina):
+	manifest = _referintaTema(nume, radacina)
+	sha = manifest['sha256']
 	cale = _caleIpkTema(radacina, STOC_TEME_IPK+'/'+sha+'.ipk')
 	date = _citesteIpkTema(cale)
-	if _manifestIpkTema(date, nume) != manifest:
+	if _shaTema(date) != sha or _manifestIpkTema(date, nume) != manifest:
 		raise ValueError(_t('Amprenta pachetului temei nu corespunde copiei verificate.'))
 	return manifest, date
 
@@ -1544,11 +1719,13 @@ def _registruTema(manifest, radacina):
 		campuri = dict((k.lower(), v.strip()) for k, sep, v in (r.partition(':') for r in strofa.splitlines()) if sep)
 		if campuri.get('package') == manifest['package']:
 			gasite.append(campuri)
-	if len(gasite) != 1 or any(gasite[0].get(k) != manifest[k] for k in ('package', 'version', 'architecture')) or gasite[0].get('status') != 'install ok installed':
+	if (len(gasite) != 1 or any(gasite[0].get(k) != manifest[k] for k in ('package', 'version', 'architecture'))
+			or gasite[0].get('status') not in ('install ok installed', 'install user installed')):
 		raise ValueError(_t('Pachetul păstrat nu corespunde versiunii instalate a temei.'))
 	cale = _caleIpkTema(radacina, conf.info_dir.lstrip('/')+'/'+manifest['package']+'.list')
 	lista = _citesteIpkTema(cale, 8*1024*1024)
-	nume = [_numeArhivaTema(r.lstrip('/')) for r in lista.decode('utf-8').splitlines() if r.strip()]
+	# opkg may append the octal mode after a tab. Keep the full bytes in the confirmation.
+	nume = [_numeArhivaTema(r.split('\t', 1)[0].lstrip('/')) for r in lista.decode('utf-8').splitlines() if r.strip()]
 	inventar = manifest['inventar']
 	fisiere = {n for n, v in inventar.items() if v['fel'] == 'fisier'}
 	permise = set(inventar)
@@ -1560,16 +1737,50 @@ def _registruTema(manifest, radacina):
 	return _shaTema(json.dumps(gasite[0], sort_keys=True).encode('utf-8') + b'\0' + lista)
 
 
+def temeFaraXml(root, radacina):
+	# Called on the inventory worker. Never open an IPK while populating the menu.
+	try:
+		stoc = _caleIpkTema(radacina, STOC_TEME_IPK)
+		refs = os.listdir(stoc)
+	except (OSError, ValueError):
+		return []
+	rezultat = []
+	for ref in refs:
+		if not ref.endswith('.json') or ref.endswith('.restaurare.json'):
+			continue
+		nume = ref[:-5]
+		if caleSkin(root, nume):
+			continue
+		try:
+			manifest = _referintaTema(nume, radacina)
+			_registruTema(manifest, radacina)
+			rezultat.append(nume)
+		except (OSError, ValueError, KeyError, TypeError, AttributeError):
+			continue
+	return rezultat
+
+
 def planRestaurareTema(nume, radacina='/'):
-	"""Plan verificabil; nu scrie tema si nu porneste instalatorul."""
-	manifest, date = _originalTema(nume, radacina)
+	"""Verifiable plan; does not write the skin and does not start the installer."""
+	try:
+		manifest, _date = _originalTema(nume, radacina)
+	except FileNotFoundError:
+		raise ValueError(_t('Nu am găsit copia locală a pachetului temei.')) from None
+	return _planFisiereTema(manifest, radacina)
+
+
+def _planFisiereTema(manifest, radacina):
+	nume = manifest['tema']
 	registru = _registruTema(manifest, radacina)
 	lipsa = []
 	baza = 'usr/share/enigma2/'+nume+'/'
 	for n, v in manifest['inventar'].items():
-		cale = _caleIpkTema(radacina, n)
-		if v['fel'] == 'fisier' and n.startswith(baza) and not os.path.exists(cale):
-			lipsa.append(n)
+		if v['fel'] == 'fisier' and n.startswith(baza):
+			cale = _caleIpkTema(radacina, n)
+			if not os.path.exists(cale):
+				lipsa.append(n)
+			elif not os.path.isfile(cale):
+				raise ValueError(_t('Calea pachetului temei nu este sigură.'))
 	semn = _caleIpkTema(radacina, STOC_TEME_IPK+'/'+nume+'.restaurare.json')
 	if not lipsa and not os.path.lexists(semn):
 		raise ValueError(_t('Fișierele originale ale temei sunt prezente.'))
@@ -1584,7 +1795,7 @@ def textRestaurareTema(plan, traducere=None):
 
 
 def _restaurareNeconfirmata(nume, root):
-	# Rootul standard si radacinile private au acelasi sufix. Nu cercetam alte discuri.
+	# The standard root and private roots have the same suffix. We do not search other disks.
 	root = os.path.abspath(root)
 	if not nume or not root.replace('\\', '/').endswith('/usr/share/enigma2'):
 		return False
@@ -1596,8 +1807,55 @@ def _restaurareNeconfirmata(nume, root):
 		return True
 
 
+def _refaceFisiereTema(plan, radacina):
+	"""Recover only missing skin files. Never reinstall a bundled plugin or run its scripts."""
+	import shutil
+	from Components import HdsTemaStergere as T
+	nume = plan['tema']
+	manifest, date = _originalTema(nume, radacina)
+	lipsa = set(plan['lipsa'])
+	inventar = manifest['inventar']
+	if not lipsa.issubset(inventar):
+		raise ValueError(_t('Starea temei s-a schimbat. Verifică din nou restaurarea.'))
+	necesar = sum(inventar[n]['marime'] for n in lipsa)
+	dest = _caleIpkTema(radacina, 'usr/share/enigma2')
+	if shutil.disk_usage(dest).free < necesar + 1024*1024:
+		raise ValueError(_t('Nu este suficient spațiu pentru restaurarea temei.'))
+	semn = _caleIpkTema(radacina, STOC_TEME_IPK+'/'+nume+'.restaurare.json')
+	def scrie(n, continut):
+		if n in lipsa:
+			if _shaTema(continut) != inventar[n]['sha256']:
+				raise ValueError(_t('Pachetul temei este corupt.'))
+			_scrieDurabilTema(_caleIpkTema(radacina, n, True, 0o755), continut, exclusiv=True)
+	with T._lacatOpkg(radacina):
+		T._verificaOpkg()
+		if _planFisiereTema(manifest, radacina) != plan:
+			raise ValueError(_t('Starea temei s-a schimbat. Verifică din nou restaurarea.'))
+		# A retry must also verify all files published before an interruption.
+		verifica = set(lipsa)
+		if os.path.exists(semn):
+			precedent = json.loads(_citesteIpkTema(semn, 8*1024*1024))
+			if precedent.get('sha256') == plan['sha256']:
+				verifica.update(n for n in precedent.get('lipsa', ()) if n in inventar and
+					n.startswith('usr/share/enigma2/'+nume+'/') and inventar[n]['fel'] == 'fisier')
+		_scrieDurabilTema(semn, json.dumps({'sha256': plan['sha256'], 'lipsa': sorted(verifica)}).encode('utf-8'))
+		# Second pass over the same immutable bytes, after full manifest validation.
+		_citesteManifestIpkTema(date, nume, scrie)
+		for n in verifica:
+			if _shaTema(_citesteIpkTema(_caleIpkTema(radacina, n), MAX_DATE_TEMA)) != inventar[n]['sha256']:
+				raise ValueError(_t('Pachetul temei este corupt.'))
+		T._verificaOpkg()
+		final = _planFisiereTema(manifest, radacina)
+		if final['lipsa'] or final['registru'] != plan['registru']:
+			raise ValueError(_t('Starea temei s-a schimbat. Verifică din nou restaurarea.'))
+		os.unlink(semn)
+
+
+_restaurariActive = set()
+
+
 class RestaurareTema:
-	"""Pregatire si verificare pe lucrator; Lucrare si callbackuri pe firul interfetei."""
+	"""Keep the worker alive even when its screen closes before the callback."""
 	def __init__(self, plan, radacina, gata, instalator, pe_fir):
 		self.plan, self.radacina, self.gata = plan, radacina, gata
 		self.instalator, self.pe_fir = instalator, pe_fir
@@ -1607,7 +1865,37 @@ class RestaurareTema:
 		self.mesaj = ''
 		self.terminata = False
 		self.faza = 'pregatire'
-		self.pe_fir(self._pregateste, self._pregatit)
+		if instalator is not None:
+			# Retain the explicit installer adapter contract for existing callers.
+			self.pe_fir(self._pregateste, self._pregatit)
+			return
+		_restaurariActive.add(self)
+		try:
+			self.fir = self.pe_fir(self._reface, self._refacut)
+		except Exception:
+			_restaurariActive.discard(self)
+			raise
+
+	def _reface(self):
+		try:
+			self.zavor = _ZavorTema(self.radacina)
+			_refaceFisiereTema(self.plan, self.radacina)
+			return True, _t('Fișierele temei au fost restaurate și verificate. Poți alege din nou tema.')
+		except ValueError as e:
+			return False, str(e)
+		except OSError as e:
+			_jurnal('restaurare tema: %s' % type(e).__name__)
+			return False, _t('Restaurarea nu este confirmată. Tema de rezervă rămâne activă.')
+		finally:
+			self._inchide()
+
+	def _refacut(self, rezultat, eroare):
+		_restaurariActive.discard(self)
+		if eroare or not rezultat:
+			_jurnal('restaurare tema: %s' % eroare)
+			self._sfarsit(False, _t('Restaurarea nu este confirmată. Tema de rezervă rămâne activă.'))
+		else:
+			self._sfarsit(*rezultat)
 
 	def _inchide(self):
 		try:
@@ -1624,9 +1912,6 @@ class RestaurareTema:
 			self.zavor = _ZavorTema(self.radacina)
 			if planRestaurareTema(self.plan['tema'], self.radacina) != self.plan:
 				raise ValueError(_t('Starea temei s-a schimbat. Verifică din nou restaurarea.'))
-			if self.instalator is None:
-				from Components import HdsExtensiiLucru
-				self.instalator = HdsExtensiiLucru
 			if self.instalator.lucrareInCurs():
 				raise ValueError(_t('O instalare este deja în curs. Încearcă restaurarea după încheierea ei.'))
 			self.manifest, date = _originalTema(self.plan['tema'], self.radacina)
@@ -1665,7 +1950,7 @@ class RestaurareTema:
 		if plan is None:
 			self._sfarsit(False, mesaj)
 			return
-		# Niciun alt opkg pornit intre pregatire si predarea pe firul interfetei.
+		# No other opkg started between preparation and handover on the interface thread.
 		if self.instalator.lucrareInCurs():
 			self._inchide()
 			self._sfarsit(False, _t('O instalare este deja în curs. Încearcă restaurarea după încheierea ei.'))
@@ -1721,9 +2006,9 @@ def _peFirTema(lucru, apoi):
 
 
 def restaureazaTema(plan, confirmat=False, radacina='/', gata=None, instalator=None, pe_fir=None):
-	"""Confirmarea explicita este obligatorie; nu schimba alegerea sau tema in uz."""
+	"""Explicit confirmation is mandatory; does not change the choice or the skin in use."""
 	if confirmat is not True:
 		return None
-	# Fotografia confirmata nu poate fi schimbata de apelant cat lucreaza firul.
+	# The confirmed snapshot cannot be changed by the caller while the thread is working.
 	from copy import deepcopy
 	return RestaurareTema(deepcopy(plan), radacina, gata, instalator, pe_fir or _peFirTema)

@@ -2,13 +2,13 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HDSatelit 0.7.5: ecranul „Montarea discurilor” (Meniu > Înregistrări și stocare). Pe fiecare rand un stick, un hard disk
-# USB/SATA sau un card SD, cu locul lui din /media. OK deschide o singura lista: locurile de montare (Automat, /media/hdd,
-# /media/usb, /media/usb2.., /media/mmc, numele etichetei), apoi „Demontează” sau „Montează la loc”. Nimic de confirmat:
-# alegerea se aplica pe loc si ramane si dupa repornire. Logica (si pagina web /mount-disks) e in
-# Components/HdsMontareDiscuri.py; citirea discurilor merge pe un fir, cu termen (HarddiskSetup.HdsDiscCitire).
-# 0.7.8 (MDP): discul de pe care porneste imaginea are randul Discul de pornire, fara alegeri; OK si nota de jos spun
-# de ce ramane montat si unde se salveaza inregistrarile.
+# HDSatelit 0.7.5: "Mount disks" screen (Menu > Recordings and storage). On each row a stick, a USB/SATA hard disk, or
+# an SD card, with its location from /media. OK opens a single list: mount locations (Automatic, /media/hdd, /media/usb,
+# /media/usb2.., /media/mmc, label name), then "Unmount" or "Remount". Nothing to confirm: the choice applies immediately
+# and remains after restart. Logic (and web page /mount-disks) is in Components/HdsMontareDiscuri.py;
+# disk reading runs on a thread, with timeout (HarddiskSetup.HdsDiscCitire). 0.7.8 (MDP): the disk from
+# which the image starts has the Startup disk row, without choices; OK and the bottom note explain why it
+# remains mounted and where recordings are saved.
 from .Screen import Screen
 from Components.ActionMap import ActionMap
 from Components.Label import Label
@@ -49,13 +49,13 @@ class HdsMontareDiscuri(Screen):
 		self.ceas = eTimer()
 		self.ceas.callback.append(self.urmareste)
 		self.onClose.append(self.ceas.stop)
-		# 0.7.7 (DRG): dupa ce un disc montat, necunoscut managerului, e pus din nou in lista lui, ecranul citeste iar
+		# 0.7.7 (DRG): after a disk mounted, unknown to the manager, is put back in its list, the screen reads again
 		self.ceasReparare = eTimer()
 		self.ceasReparare.callback.append(self.dupaReparare)
 		self.onClose.append(self.ceasReparare.stop)
 		self.citind = False
 		self.deAratat = None
-		# citirea e alta fereastra: se deschide la prima executie, nu din onLayoutFinish (Session.open ar refuza-o)
+		# reading is another window: it opens at first execution, not from onLayoutFinish (Session.open would refuse it)
 		self.onFirstExecBegin.append(self.citeste)
 		try:
 			from Components.Harddisk import harddiskmanager
@@ -128,7 +128,7 @@ class HdsMontareDiscuri(Screen):
 		l = M.stareLucru()
 		if l is not None:
 			if l["fel"] == M.RECUPERARE:
-				# Diagnosticul este deja in nota; rezultatul si calea trebuie sa incapa.
+				# The diagnosis is already in the note; the result and path must fit.
 				nota = M.notaRand(r) if r is not None else ""
 				text = l["mesaj"][len(nota):].strip() if nota and l["mesaj"].startswith(nota) else l["mesaj"]
 				if l["stare"] == M.IN_LUCRU:
@@ -136,7 +136,7 @@ class HdsMontareDiscuri(Screen):
 			else:
 				text = (text + "\n" if text else "") + l["mesaj"]
 		self["detalii"].setText(text)
-		# discul de pornire: nota de jos spune de ce nu are alegeri (si unde merg inregistrarile)
+		# startup disk: bottom note says why it has no choices (and where recordings go)
 		self["nota"].setText((M.notaRand(r) if r is not None else "") or self.notaImplicita)
 
 	def ok(self):
@@ -166,6 +166,7 @@ class HdsMontareDiscuri(Screen):
 		if r.get("poate_recupera"):
 			for dest, nume in r.get("destinatii_recuperare", []):
 				alegeri.append((_("Recuperează numai prin citire în %s") % nume, (M.RECUPERARE, dest)))
+				alegeri.append((_("Copiază tot discul pe %s") % nume, (M.COPIE_INTEGRALA, dest)))
 		if not alegeri:
 			self.session.open(MessageBox, M.textStareAfisat(r), MessageBox.TYPE_INFO, timeout=8)
 			return
@@ -188,7 +189,7 @@ class HdsMontareDiscuri(Screen):
 			self.arataDetalii()
 			return
 		self.ceas.stop()
-		# intai lista noua, apoi mesajul rezultatului peste ea
+		# first the new list, then the result message over it
 		self.deAratat = l
 		self.citeste()
 

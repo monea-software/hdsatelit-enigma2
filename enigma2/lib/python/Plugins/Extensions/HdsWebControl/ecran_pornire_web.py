@@ -2,35 +2,35 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# ecran_pornire_web.py: „Ecranul de pornire” in interfata web (HdsWebControl), perechea ecranului de pe televizor
-# (Screens/HdsEcranPornire.py). Aceleasi date si aceleasi comenzi, din acelasi modul, Components/HdsEcranePornire.py.
+# ecran_pornire_web.py: "Startup screen" in web interface (HdsWebControl), the pair of the screen on TV
+# (Screens/HdsEcranPornire.py). Same data and same commands, from the same module, Components/HdsEcranePornire.py.
 #
-# Pagina are aceeasi asezare ca ecranul de pe televizor: sus grupele („Toate”, „Logo”, „Natură”, ..., „Pozele mele”
-# cand exista), dedesubt ecranele in randuri si coloane (chenarele se aseaza singure pe cate incap, si pe telefon),
-# cu semnul „pus acum” pe cel pus si „șterge” pe cele care se pot sterge (nu ecranul din fabrica, nici cel pus acum),
-# apoi „Pune la loc ecranele șterse” cand omul a sters vreunul. Jos, bara cu ecranul ales, „Pune pe receptor” si
-# „Ecranul din fabrică” (tasta albastra de pe televizor); mai jos, trimiterea unei poze proprii, cu limita de poze.
-# Pozele nu au niciun text: randul cu siturile si versiunea il scrie receptorul peste poza, la pornire. Pagina e in
-# romana, deci si numele grupelor si ale ecranelor vin romanesti (lista("ro")).
+# The page has the same layout as the screen on TV: at the top the groups ("All", "Logo", "Nature", ..., "My photos" when
+# they exist), below are the screens in rows and columns (borders arrange themselves based on space, even on phone), with
+# the "currently set" sign on the one set and "delete" on those that can be deleted (not the factory screen, nor the one currently
+# set), then "Restore deleted screens" when the user has deleted one. At the bottom, the bar with the chosen screen,
+# "Set on receiver" and "Factory screen" (blue key on TV); further down, sending a personal photo, with photo limit. Photos
+# have no text: the row with sites and version is written by the receiver over the photo, at startup. The page is in
+# Romanian, so the names of the groups and screens also come in Romanian (list("ro")).
 #
-# Rute (toate prin poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat;
-# ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/screens                                  grupele, ecranele, pozele proprii, ecranul pus acum
-#   GET  /api/screens?comunitate=1                     completeaza lista de pe server, pe fir separat
-#   GET  /api/screen-photo?sursa=galerie|propriu|comunitate&id=..  thumbnail
-#   POST /api/screen-select?sursa=..&id=..              pune ecranul (fir separat)
-#   POST /api/screen-delete?sursa=galerie|propriu&id=..  sterge un ecran din galerie sau o poza proprie (fara sursa:
-#                                                     poza proprie cu acel id, altfel ecranul din galerie)
-#   POST /api/screen-at-location                            „Pune la loc ecranele șterse”
-#   POST /api/screen-upload?nume=..                      poza ca octeti bruti in corp (application/octet-stream; limita
-#                                                     de marime o pune _CerereHds din plugin.py dupa cale)
-#   GET  /screens                                      pagina
+# Routes (all via HdsJsonResource common gateway: local network, then ?token= or associated browser
+# cookie; any state-changing operation requires cookie, POST, same origin,
+#   and panel CSRF header): GET /api/screens groups, screens, own photos, current screen
+#   GET /api/screens?community=1 completes list from server, on separate thread GET
+#   /api/screen-photo?source=gallery|own|community&id=.. thumbnail
+#   POST /api/screen-select?source=..&id=.. sets screen (separate
+#   thread) POST /api/screen-delete?source=gallery|own&id=.. deletes a screen from gallery or
+#                                                     own photo (no source: own photo with that
+#   id, otherwise gallery screen) POST /api/screen-at-location "Put back
+#   deleted screens" POST /api/screen-upload?name=.. photo as raw bytes in body (application/octet-stream;
+#                                                     size limit enforced by _CerereHds from
+#   plugin.py after path) GET /screens page
 #
-# FIRUL: punerea si conversia unei poze scriu pe flash si pot tine secunde bune, deci NU se fac pe firul enigma2 (ar
-# ingheta televizorul): fir separat + dictionar simplu + eTimer care trimite raspunsul (callLater nu trezeste bucla
-# reactorului imaginii). Steagul unei lucrari cade abia cand firul s-a terminat, nu la raspunsul „a durat prea mult”:
-# altfel o a doua cerere ar porni a doua conversie langa prima. Fisierul nu importa nimic din enigma2 la incarcare:
-# probele de pe PC dau furnizori falsi.
+# THREAD: setting and converting a photo write to flash and can take several seconds, so they are NOT done on thread enigma2
+# (it would freeze the TV): separate thread + simple dictionary + eTimer which sends the response (callLater does not wake
+# the image reactor loop). The job flag falls only when the thread has finished, not at the "took too long" response:
+# otherwise a second request would start a second conversion next to the first. The file imports nothing from enigma2 on
+# load: PC tests provide fake providers.
 
 import hashlib
 import json
@@ -39,12 +39,12 @@ import time
 
 try:
 	from twisted.web.server import NOT_DONE_YET
-except ImportError:          # pe PC, fara Twisted
+except ImportError:          # on PC, without Twisted
 	NOT_DONE_YET = 1
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi pe PC."""
+	"""Translation enigma2 (_ function from builtins), or the text itself on PC."""
 	try:
 		return _(text)  # noqa: F821
 	except NameError:
@@ -91,8 +91,8 @@ def _rezolutie():
 
 
 def date(limba="ro", ep=None, rezolutie="1920x1080", comunitate=True, contributor=None, privat=None):
-	"""Corpul lui GET /api/screens: exact ce foloseste si ecranul de pe televizor. privat: dovada receptorului pentru
-	siglele private ale omului (ep.contextPrivat(), citita pe firul reactorului)."""
+	"""Body of GET /api/screens: exactly what the TV screen uses. private: receiver proof for the user's
+	private logos (ep.contextPrivat(), read on the reactor thread)."""
 	ep = ep or _ep()
 	optiuni = {"comunitate": comunitate, "rezolutie": rezolutie}
 	if contributor:
@@ -105,7 +105,7 @@ def date(limba="ro", ep=None, rezolutie="1920x1080", comunitate=True, contributo
 
 
 class _Stare(object):
-	"""Cate o singura lucrare de fiecare fel, in tot procesul: o conversie de poza, o punere de ecran."""
+	"""Only one job of each type at a time in the entire process: one photo conversion, one screen setting."""
 	conversie = [False]
 	punere = [False]
 	ceasuri = []
@@ -114,9 +114,9 @@ class _Stare(object):
 
 
 def porneste_pe_fir(request, lucru, steag, timeout_s, fabrica_ceas=None, jpeg=False):
-	"""`lucru` (fara parametri, pregatit pe firul reactorului) ruleaza pe un fir separat; raspunsul il trimite un
-	eTimer pe firul enigma2. `lucru` intoarce corpul raspunsului sau (corp, cod_http). `steag` e [bool], pus pe True
-	cat merge firul. Intoarce NOT_DONE_YET."""
+	"""`lucru` (no parameters, prepared on the reactor thread) runs on a separate thread; response is sent by a
+	eTimer on thread enigma2. `lucru` returns its response body (body, cod_http). `steag` is [bool], set to True while
+	the thread runs. Returns NOT_DONE_YET."""
 	if fabrica_ceas is None:
 		from enigma import eTimer as fabrica_ceas
 	rezultat = {}
@@ -131,8 +131,8 @@ def porneste_pe_fir(request, lucru, steag, timeout_s, fabrica_ceas=None, jpeg=Fa
 			if jpeg and isinstance(corp, bytes):
 				rezultat["gata"] = (corp, cod)
 				return
-			# Galeria poate fi mare; codarea ei face parte din lucrarea de
-			# fundal. Obiectul request ramane exclusiv pe firul reactorului.
+			# The gallery can be large; its encoding is part of the background
+			# job. The request object remains exclusively on the reactor thread.
 			codor = json.JSONEncoder(ensure_ascii=False)
 			corp = b"".join(parte.encode("utf-8", "replace") for parte in codor.iterencode(corp))
 			rezultat["gata"] = (corp, cod)
@@ -141,7 +141,7 @@ def porneste_pe_fir(request, lucru, steag, timeout_s, fabrica_ceas=None, jpeg=Fa
 		finally:
 			if jpeg:
 				_Stare.poze.release()
-			steag[0] = False        # lucrarea s-a terminat de-adevaratelea
+			steag[0] = False        # the task has truly finished
 
 	def trimite(corp, cod=200):
 		try:
@@ -198,15 +198,26 @@ def porneste_pe_fir(request, lucru, steag, timeout_s, fabrica_ceas=None, jpeg=Fa
 	except AttributeError:
 		_Stare.legaturi[id(ceas)] = ceas.timeout.connect(verifica)
 	steag[0] = True
-	t = threading.Thread(target=fir)
-	t.daemon = True
-	t.start()
+	try:
+		t = threading.Thread(target=fir)
+		t.daemon = True
+		t.start()
+	except Exception as eroare:
+		# OSW2012A: "can't start new thread" (little memory) must not leave the flag set forever, the timer
+		# registered or the photo slot taken; the request gets 503 at once
+		steag[0] = False
+		opreste()
+		if jpeg:
+			_Stare.poze.release()
+		_jurnal("ecran de pornire: firul separat nu a pornit: %s" % eroare)
+		trimite({"result": False, "message": _t("Receptorul este ocupat. Încearcă din nou.")}, 503)
+		return NOT_DONE_YET
 	ceas.start(40 if jpeg else 150, False)
 	return NOT_DONE_YET
 
 
 def rute(baza, resource, ep=None, fabrica_ceas=None, sigla=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii /screens). `baza` e HdsJsonResource din plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource /screens). `baza` is HdsJsonResource from plugin.py."""
 
 	def m():
 		return ep or _ep()
@@ -229,7 +240,7 @@ def rute(baza, resource, ep=None, fabrica_ceas=None, sigla=None):
 			return self._raspunde(request, dict(result=True, **stare))
 
 	class EcraneResource(baza):
-		"""GET /api/screens: numai citire."""
+		"""GET /api/screens: read-only."""
 
 		def render_GET(self, request):
 			M, rez = m(), _rezolutie()
@@ -242,8 +253,8 @@ def rute(baza, resource, ep=None, fabrica_ceas=None, sigla=None):
 				privat=privat), [False], 180, fabrica_ceas)
 
 	class PozaResource(baza):
-		"""GET /api/screen-photo: calea o face MODULUL, din identificator, verificata cu realpath; nimic din ce vine
-		prin retea nu ajunge intr-o cale asa cum a venit. Numai citire."""
+		"""GET /api/screen-photo: path is created by the MODULE from the identifier, verified with realpath;
+		nothing coming over the network enters a path as-is. Read-only."""
 
 		def render_GET(self, request):
 			M = m()
@@ -273,14 +284,14 @@ def rute(baza, resource, ep=None, fabrica_ceas=None, sigla=None):
 				return self._eroare(request, "nu am putut citi previzualizarea: %s" % eroare, 500)
 			request.setResponseCode(200)
 			request.setHeader(b"content-type", tip.encode("ascii"))
-			# se schimba doar cand omul urca alta poza: 5 minute de cache scutesc receptorul de zeci de citiri
+			# changes only when the user uploads a different photo: 5-minute cache saves the receiver from dozens of reads
 			request.setHeader(b"cache-control", b"private, max-age=300")
 			request.setHeader(b"x-content-type-options", b"nosniff")
 			return octeti
 
 	class AlegeResource(baza):
-		"""POST /api/screen-select: pune ecranul pe un fir separat (HdsEcranePornire.aplica). Nu reporneste interfata si
-		nu atinge showiframe; ecranul se vede la urmatoarea pornire. Acelasi drum ca OK pe televizor."""
+		"""POST /api/screen-select: sets the screen on a separate thread (HdsEcranePornire.aplica). Does not restart the interface
+		and does not touch showiframe; the screen is visible at the next boot. Same path as OK on the TV."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -305,8 +316,8 @@ def rute(baza, resource, ep=None, fabrica_ceas=None, sigla=None):
 			return porneste_pe_fir(request, lucru, _Stare.punere, 180, fabrica_ceas)
 
 	class StergeResource(baza):
-		"""POST /api/screen-delete: sterge un ecran din galerie sau o poza proprie (nu ecranul din fabrica, nici cel
-		pus sau ales acum; regulile sunt ale modulului). Numai fisiere mici si o lista, deci pe loc."""
+		"""POST /api/screen-delete: deletes a screen from the gallery or a custom photo (not the factory screen, nor the one
+		currently set or chosen; rules are module-specific). Only small files and a list, so done immediately."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -321,7 +332,7 @@ def rute(baza, resource, ep=None, fabrica_ceas=None, sigla=None):
 			return self._raspunde(request, {"result": bool(bun), "message": mesaj, "id": id_ecran}, 200 if bun else 400)
 
 	class LaLocResource(baza):
-		"""POST /api/screen-at-location: „Pune la loc ecranele șterse” (uita lista ecranelor sterse din galerie)."""
+		"""POST /api/screen-at-location: "Restore deleted screens" (forgets the list of deleted gallery screens)."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -332,9 +343,9 @@ def rute(baza, resource, ep=None, fabrica_ceas=None, sigla=None):
 			return self._raspunde(request, {"result": bool(bun), "message": mesaj}, 200 if bun else 400)
 
 	class UrcaResource(baza):
-		"""POST /api/screen-upload?nume=<numele fisierului>, cu POZA CA OCTETI BRUTI in corp: Twisted nu parseaza nimic pe
-		firul enigma2 si nu scrie nimic in /tmp. Poza se verifica DUPA CONTINUT si NU se scrie niciodata peste ecranul
-		activ: se salveaza in dosarul pozelor proprii, se converteste acolo si abia fisierul .mvi rezultat se pune."""
+		"""POST /api/screen-upload?nume=<filename>, with PHOTO AS RAW BYTES in body: Twisted parses nothing on the enigma2
+		thread and writes nothing to /tmp. The photo is verified BY CONTENT and is NEVER written over the active screen:
+		it is saved in the custom photos folder, converted there, and only then is the resulting .mvi file applied."""
 		schimbaCeva = True
 
 		def render_GET(self, request):
@@ -350,7 +361,7 @@ def rute(baza, resource, ep=None, fabrica_ceas=None, sigla=None):
 			except Exception as eroare:
 				return self._eroare(request, "nu am putut citi poza: %s" % eroare)
 			nume = request.args.get(b"nume", [b""])[0].decode("utf-8", "replace")
-			# verificarile ieftine se fac aici, pe firul reactorului: un refuz nu porneste niciun fir
+			# cheap checks are done here, on the reactor thread: a rejection starts no thread
 			fel, _latime, _inaltime, eroare = M.verificaPoza(octeti)
 			if fel is None:
 				return self._raspunde(request, {"result": False, "message": eroare}, 400)
@@ -362,7 +373,7 @@ def rute(baza, resource, ep=None, fabrica_ceas=None, sigla=None):
 			return porneste_pe_fir(request, lucru, _Stare.conversie, 180, fabrica_ceas)
 
 	class PaginaResource(resource.Resource):
-		"""GET /screens: pagina „Ecranul de pornire”."""
+		"""GET /screens: "Startup screen" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -382,8 +393,8 @@ def rute(baza, resource, ep=None, fabrica_ceas=None, sigla=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca panoul: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser neconectat
-	primeste pagina de asociere. Pagina schimba ceva pe receptor, deci cu cookie primeste tokenul CSRF."""
+	"""Same gateway as the panel: local network, then ?token= or the associated browser cookie; an unconnected browser receives the
+	association page. The page changes settings on the receiver, so it receives the CSRF token with the cookie."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -397,7 +408,7 @@ def pagina(request):
 		if browser is None:
 			return P._PAGINA_ASOCIERE.encode("utf-8")
 		config_pagina = P._configPanou(P.csrfPentru(secret), "", browser.get("nume", ""))
-	# subsolul scurt: lista „Toate paginile” (fostul subsol al panoului) e in meniul cadrului (cadru_web.py)
+	# short footer: "All pages" list (former panel footer) is in the frame menu (cadru_web.py)
 	text = pagina_text(P._STIL_COMUN, config_pagina)
 	legaturi = getattr(P, "_legaturiDisponibile", None)
 	if legaturi is not None:
@@ -412,8 +423,8 @@ SUBSOL_SCURT = """<footer>
 
 
 def _subsolTradus(subsol):
-	"""Numele legaturilor din subsol in limba meniurilor (subsolul intra dupa traducerea paginii; numele sunt in
-	registrul paginilor din plugin.py, marcate acolo pentru po)."""
+	"""Footer link names in the menu language (footer is inserted after page translation; names are
+	in the plugin.py page registry, marked there for po)."""
 	import re
 
 	def tradus(m):
@@ -975,11 +986,11 @@ incarca();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -1041,10 +1052,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

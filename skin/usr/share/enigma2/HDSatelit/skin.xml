@@ -552,13 +552,13 @@
 		<widget source="session.CurrentService" render="Label" position="1148,33" size="80,30" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
 			<convert type="HdsInfo">Flag,hbbtv</convert>
 		</widget>
-		<!-- acces: CRIPTAT pe chihlimbar sau FTA pe verde, text inchis -->
+		<!-- acces: sistemul de acces pe chihlimbar sau FTA pe verde, text inchis -->
 		<widget source="session.CurrentService" render="FixedLabel" position="1236,33" size="110,30" backgroundColor="hdsCryptBadge" zPosition="2">
 			<convert type="HdsInfo">IsCrypted</convert>
 			<convert type="ConditionalShowHide" />
 		</widget>
-		<widget source="session.CurrentService" render="Label" position="1236,33" size="110,30" font="HdsBold;22" foregroundColor="hdsPanelSolid" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
-			<convert type="HdsInfo">Flag,crypt</convert>
+		<widget source="session.CurrentService" render="Label" position="1236,33" size="110,30" font="HdsCond;22" foregroundColor="hdsPanelSolid" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
+			<convert type="HdsSignal">AccessBadge</convert>
 		</widget>
 		<widget source="session.CurrentService" render="FixedLabel" position="1236,33" size="110,30" backgroundColor="hdsFtaBadge" zPosition="2">
 			<convert type="HdsInfo">IsFta</convert>
@@ -1690,7 +1690,7 @@
 
 	<!-- ChoiceBox: randurile vin din ChoiceList (alias ChoiceList: HdsRegular 32, rand 48) -->
 	<!-- ========== Canale recente (UXP 0.7.5, Screens/HdsIstoricCanale.py; desenul din Stitch, ecranul ea722cfbc83a4ac48be26bd6043fb155):
-	     fereastra mica in stanga, imaginea ramane in dreapta; randul (cheie, numar, nume, emisiune, "acum"), 9 randuri de 76 px ========== -->
+	     fereastra mica in stanga, imaginea ramane in dreapta; randul (cheie, numar, nume, emisiune, "acum", sigla), 9 randuri de 76 px ========== -->
 	<screen name="HdsIstoricCanale" position="72,120" size="820,840" backgroundColor="hdsPanelDialog" flags="wfNoBorder">
 		<eLabel position="0,0" size="820,2" backgroundColor="hdsBrandLight" zPosition="1" />
 		<widget source="Title" render="Label" position="32,18" size="580,56" font="HdsBold;40" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="1" />
@@ -1699,7 +1699,7 @@
 		</widget>
 		<eLabel position="32,88" size="756,1" backgroundColor="hdsDivider" zPosition="1" />
 		<widget source="list" render="Listbox" position="32,100" size="756,684" backgroundColor="hdsPanelDialog" backgroundColorSelected="hdsBrand" foregroundColor="hdsText" foregroundColorSelected="white" transparent="1" scrollbarMode="showOnDemand" zPosition="2">
-			<convert type="TemplatedMultiContent">{"template": [MultiContentEntryText(pos=(12, 0), size=(48, 76), font=2, flags=RT_HALIGN_RIGHT | RT_VALIGN_CENTER, text=1, color=0xAEB9CC, color_sel=0xF2F4F8), MultiContentEntryText(pos=(80, 6), size=(520, 38), font=0, flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER, text=2), MultiContentEntryText(pos=(80, 42), size=(640, 30), font=1, flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER, text=3, color=0xAEB9CC, color_sel=0xC9D2E3), MultiContentEntryText(pos=(608, 6), size=(120, 38), font=2, flags=RT_HALIGN_RIGHT | RT_VALIGN_CENTER, text=4, color=0x9FB4FF, color_sel=0xF2F4F8)], "fonts": [gFont("HdsBold", 32), gFont("HdsRegular", 24), gFont("HdsCond", 26)], "itemHeight": 76}</convert>
+			<convert type="TemplatedMultiContent">{"template": [MultiContentEntryPixmapAlphaBlend(pos=(68, 8), size=(100, 60), png=5, flags=BT_SCALE), MultiContentEntryText(pos=(12, 0), size=(48, 76), font=2, flags=RT_HALIGN_RIGHT | RT_VALIGN_CENTER, text=1, color=0xAEB9CC, color_sel=0xF2F4F8), MultiContentEntryText(pos=(182, 4), size=(418, 38), font=0, flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER, text=2), MultiContentEntryText(pos=(182, 42), size=(538, 30), font=1, flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER, text=3, color=0xAEB9CC, color_sel=0xC9D2E3), MultiContentEntryText(pos=(608, 4), size=(120, 38), font=2, flags=RT_HALIGN_RIGHT | RT_VALIGN_CENTER, text=4, color=0x9FB4FF, color_sel=0xF2F4F8)], "fonts": [gFont("HdsBold", 32), gFont("HdsRegular", 24), gFont("HdsCond", 26)], "itemHeight": 76}</convert>
 		</widget>
 		<widget source="gol" render="Label" position="32,112" size="756,160" font="HdsRegular;30" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" zPosition="1" />
 		<eLabel position="32,792" size="756,1" backgroundColor="hdsDivider" zPosition="1" />
@@ -7918,8 +7918,11 @@
 		</widget>
 		<widget name="SkinList" conditional="SkinList" position="32,104" size="840,720" itemHeight="60" font="HdsRegular;32" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" backgroundColorSelected="hdsBrand" foregroundColorSelected="white" transparent="1" textOffset="16,0" scrollbarMode="showOnDemand" zPosition="2" />
 		<eLabel position="888,104" size="1,720" backgroundColor="hdsDivider" zPosition="1" />
-		<widget name="preview" conditional="preview" position="920,144" size="824,464" transparent="1" alphatest="on" zPosition="2" />
-		<widget name="Preview" conditional="Preview" position="920,144" size="824,464" transparent="1" alphatest="on" zPosition="2" />
+		<!-- MNV1812B: the picture fills the right column, centred, proportions kept; two pictures (menu, channel bar) one above the other -->
+		<widget name="preview" conditional="preview" position="904,104" size="840,724" transparent="1" alphatest="on" scale="scaleCenter" zPosition="2" />
+		<widget name="Preview" conditional="Preview" position="904,104" size="840,724" transparent="1" alphatest="on" scale="scaleCenter" zPosition="2" />
+		<widget name="PreviewMeniu" conditional="PreviewMeniu" position="904,104" size="840,354" transparent="1" alphatest="on" scale="scaleCenter" zPosition="2" />
+		<widget name="PreviewOsd" conditional="PreviewOsd" position="904,474" size="840,354" transparent="1" alphatest="on" scale="scaleCenter" zPosition="2" />
 		<eLabel position="32,836" size="1712,1" backgroundColor="hdsDivider" zPosition="1" />
 		<widget source="description" render="Label" conditional="description" position="32,844" size="1712,76" font="HdsRegular;28" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" zPosition="2" />
 		<widget source="introduction" render="Label" conditional="introduction" position="32,844" size="1712,76" font="HdsRegular;28" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" zPosition="2" />

@@ -2,20 +2,20 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsMargini: marginile ecranului (overscan), aceeasi logica pentru ecranul de pe televizor (Screens/OSDCalibration.py)
-# si pentru pagina web /margini-ecran (HdsWebControl/margini_web.py).
+# HdsMargini: screen margins (overscan), same logic for the TV screen (Screens/OSDCalibration.py) and for
+# the /margini-ecran web page (HdsWebControl/margini_web.py).
 #
-# Patru margini (sus, dreapta, jos, stanga), in pixeli ai ecranului (1920 x 1080 la skinul HDSatelit), fiecare intre 0
-# si 5% din latura ei. Se tin in aceleasi setari ca pana acum: config.osd.cal_left = stanga, cal_top = sus,
-# cal_width = -(stanga + dreapta), cal_height = -(sus + jos); deci valorile salvate raman.
+# Four margins (top, right, bottom, left), in screen pixels (1920 x 1080 at skin HDSatelit), each between 0 and 5%
+# of its side. They are kept in the same settings as before: config.osd.cal_left = left, cal_top = top,
+# cal_width = -(left + right), cal_height = -(top + bottom); so the saved values remain.
 #
-# Driverul receptorului (/proc/stb/fb/dst_left, dst_top, dst_width, dst_height si, unde exista, dst_apply) citeste numerele in baza 16,
-# in spatiul 720 x 576, si cere afisajului o micsorare pe tot ecranul (imaginea TV si meniurile): stanga = left * W /
-# 720, sus = top * H / 576, dreapta = (720 - left - width) * W / 720, jos = (576 - top - height) * H / 576, cel mult 200
-# de puncte pe latura. Pe un receptor fara aceste fisiere (si in
-# emulator) nimic nu se scrie: ecranul arata numai unde ar ajunge marginile.
+# The receiver driver (/proc/stb/fb/dst_left, dst_top, dst_width, dst_height and, where it exists, dst_apply) reads the numbers in base 16, in
+# the 720 x 576 space, and asks the display for a reduction across the whole screen (TV image and menus): left = left * W /
+# 720, top = top * H / 576, right = (720 - left - width) * W / 720, bottom = (576 - top - height) * H / 576, at most 200 points
+# per side. On a receiver without these files (and in the emulator)
+# nothing is written: the screen shows only where the margins would end up.
 #
-# Modulul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc cu un config si un dosar ale lor.
+# The module imports nothing from enigma2 on load: PC tests use it with their own config and folder.
 import os
 
 LATURI = ("sus", "dreapta", "jos", "stanga")
@@ -28,7 +28,7 @@ SPATIU = (720, 576)
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_): textele se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_): texts are translated upon use."""
 	return text
 
 
@@ -46,13 +46,13 @@ def implicite():
 
 
 def maxim(latura, latime, inaltime):
-	"""Cea mai mare margine pentru latura: 5% din latime (stanga, dreapta) sau din inaltime (sus, jos), numar par."""
+	"""Max margin per side: 5% of width (left, right) or height (top, bottom), even number."""
 	baza = inaltime if latura in ("sus", "jos") else latime
 	return int(baza * PROCENT_MAXIM // 100) // 2 * 2
 
 
 def limiteaza(margini, latime, inaltime):
-	"""Marginile intregi, intre 0 si maxim; o latura lipsa sau stricata e 0."""
+	"""Integer margins, between 0 and max; a missing or invalid side is 0."""
 	rez = {}
 	for l in LATURI:
 		try:
@@ -64,7 +64,7 @@ def limiteaza(margini, latime, inaltime):
 
 
 def muta(margini, latura, delta, latime, inaltime):
-	"""Marginile dupa ce latura aleasa (sau toate) s-a dus cu `delta` spre mijloc (+) sau spre margine (-)."""
+	"""Margins after the chosen side (or all) moved by `delta` toward center (+) or edge (-)."""
 	m = dict(limiteaza(margini, latime, inaltime))
 	for l in (LATURI if latura == TOATE else (latura,)):
 		if l in m:
@@ -72,9 +72,38 @@ def muta(margini, latura, delta, latime, inaltime):
 	return limiteaza(m, latime, inaltime)
 
 
+def ajutorPotrivire(faza, traduce):
+	"""Use the same visual checkpoints on the receiver and in the browser."""
+	if faza == "scan":
+		return traduce("Cadrul se micșorează automat. Apasă OK când vezi toate cele patru laturi pe televizor.")
+	if faza == "confirm":
+		return traduce("Se vede tot cadrul? Salvează în 20 de secunde sau revii la reglajul anterior.")
+	if faza == "limit":
+		return traduce("Ai ajuns la limită. Dacă vezi tot cadrul, apasă OK în 20 de secunde. Altfel, renunță.")
+	if faza == "error":
+		return traduce("Receptorul nu a putut aplica marginile.")
+	return traduce("Albastru pornește potrivirea asistată.")
+
+
+class Potrivire:
+	"""Sweep in desktop pixels. Only the viewer can observe cropping after HDMI."""
+
+	def __init__(self, latime, inaltime):
+		self.latime, self.inaltime = latime, inaltime
+		self.margini = implicite()
+		self.faza = "scan"
+		# Distinguish delayed web actions from a new preview.
+		self.id = os.urandom(8).hex()
+
+	def avanseaza(self):
+		self.margini = muta(self.margini, TOATE, PAS, self.latime, self.inaltime)
+		if all(self.margini[l] == maxim(l, self.latime, self.inaltime) for l in LATURI):
+			self.faza = "limit"
+
+
 def delta_sageata(latura, sageata, pas=PAS):
-	"""Cat se schimba marginea la o sageata: sageata spre marginea laturii o micsoreaza, cea opusa o mareste; la toate
-	laturile Sus si Dreapta maresc cadrul, Jos si Stanga il micsoreaza; o sageata de-a lungul laturii nu face nimic."""
+	"""Margin change per arrow press: arrow toward the side edge shrinks it, opposite arrow expands it; for all
+	sides, Top and Right expand the frame, Bottom and Left shrink it; an arrow along the side does nothing."""
 	if latura == TOATE:
 		return -pas if sageata in ("up", "right") else pas
 	spre_margine = {"sus": "up", "jos": "down", "stanga": "left", "dreapta": "right"}[latura]
@@ -87,19 +116,19 @@ def delta_sageata(latura, sageata, pas=PAS):
 
 
 def urmatoarea(latura):
-	"""Latura de dupa `latura` la OK: toate, sus, dreapta, jos, stanga, apoi iar toate."""
+	"""Side after `latura` at OK: all, top, right, bottom, left, then all again."""
 	i = ALEGERI.index(latura) if latura in ALEGERI else 0
 	return ALEGERI[(i + 1) % len(ALEGERI)]
 
 
 def dreptunghi(margini, latime, inaltime):
-	"""(x, y, latime, inaltime) al zonei ramase intre margini."""
+	"""(x, y, width, height) of the area remaining between margins."""
 	m = limiteaza(margini, latime, inaltime)
 	return m["stanga"], m["sus"], latime - m["stanga"] - m["dreapta"], inaltime - m["sus"] - m["jos"]
 
 
 def valori_driver(margini, latime, inaltime):
-	"""(left, top, width, height) pentru /proc/stb/fb/dst_*, in spatiul 720 x 576."""
+	"""(left, top, width, height) for /proc/stb/fb/dst_*, in 720 x 576 space."""
 	m = limiteaza(margini, latime, inaltime)
 	sx, sy = SPATIU
 	stanga = int(round(m["stanga"] * sx / float(latime)))
@@ -110,22 +139,32 @@ def valori_driver(margini, latime, inaltime):
 
 
 def areDriver(cale=CALE_FB):
-	"""Receptorul poate muta afisajul: are /proc/stb/fb/dst_left (ca CanChangeOsdPosition din SystemInfo si din
-	OE-Alliance). dst_apply NU se cere: driverele Vu+ vechi (Vu+ Solo SE, 0.7.4 si 0.7.5) au numai dst_left, dst_top,
-	dst_width si dst_height si aplica singure ce se scrie acolo; cu dst_apply cerut nu se scria nimic pe ele, iar marginile
-	salvate nu ajungeau in driver (Ozgur, e-mailul 6322; driverul ramanea pe 0, 0, 2D0, 240; TODO 14.11 23:45)."""
+	"""Receiver can move display: has /proc/stb/fb/dst_left (like CanChangeOsdPosition in SystemInfo and
+	OE-Alliance). dst_apply NOT required: old Vu+ drivers (Vu+ Solo SE, 0.7.4 and 0.7.5) only have dst_left, dst_top,
+	dst_width and dst_height and apply changes automatically; with dst_apply requested, nothing was written to them, and saved
+	margins didn't reach the driver (Ozgur, e-mail 6322; driver remained at 0, 0, 2D0, 240; TODO 14.11 23:45)."""
 	return os.path.isfile(os.path.join(cale, "dst_left"))
 
 
 def aplica(margini, latime, inaltime, cale=CALE_FB, la_pornire=False):
-	"""Scrie marginile in driver (in baza 16, cum le citeste el), apoi dst_apply numai unde exista (ca OE-Alliance).
-	La pornire, cu toate marginile 0, nu scrie nimic (afisajul porneste oricum fara micsorare). True daca s-a scris."""
+	"""Writes margins to driver (per 16, as read), then dst_apply only where available (like OE-Alliance). At
+	boot, with all margins 0, corrects a driver that started undersized; skips write if values already
+	correct or unreadable. Returns true if written."""
 	if not areDriver(cale):
 		return False
 	m = limiteaza(margini, latime, inaltime)
+	valori = valori_driver(m, latime, inaltime)
 	if la_pornire and not any(m.values()):
-		return False
-	stanga, sus, w, h = valori_driver(m, latime, inaltime)
+		try:
+			acum = []
+			for nume in ("dst_left", "dst_top", "dst_width", "dst_height"):
+				with open(os.path.join(cale, nume), encoding="ascii") as f:
+					acum.append(int(f.read().strip(), 16))
+		except (IOError, OSError, ValueError):
+			return False
+		if tuple(acum) == valori:
+			return False
+	stanga, sus, w, h = valori
 	try:
 		for nume, v in (("dst_left", stanga), ("dst_top", sus), ("dst_width", w), ("dst_height", h)):
 			with open(os.path.join(cale, nume), "w", encoding="ascii") as f:
@@ -148,7 +187,7 @@ def initConfig(config=None):
 	items = config.osd.content.items
 	if "cal_left" not in items or "cal_top" not in items or "cal_width" not in items or "cal_height" not in items:
 		from Components.config import ConfigInteger
-		# limitele cuprind si valorile salvate de ecranul vechi (deplasari negative); ecranul le aduce intre 0 si maxim
+		# Limits include saved values from old screen (negative offsets); screen brings them between 0 and max.
 		if "cal_left" not in items:
 			config.osd.cal_left = ConfigInteger(default=0, limits=(-60, 200))
 		if "cal_top" not in items:
@@ -161,7 +200,7 @@ def initConfig(config=None):
 
 
 def citeste(latime, inaltime, config=None):
-	"""Marginile salvate (sau puse acum in config), aduse intre 0 si maxim."""
+	"""Saved margins (or currently set in config), brought between 0 and max."""
 	o = initConfig(config)
 	stanga, sus = int(o.cal_left.value), int(o.cal_top.value)
 	return limiteaza({"stanga": stanga, "sus": sus, "dreapta": -int(o.cal_width.value) - stanga,
@@ -169,7 +208,7 @@ def citeste(latime, inaltime, config=None):
 
 
 def pune(margini, latime, inaltime, config=None, salveaza=False, configfile=None):
-	"""Marginile in config (cal_*); cu salveaza=True si pe disc."""
+	"""Margins in config (cal_*); with save=True, also on disk."""
 	o = initConfig(config)
 	m = limiteaza(margini, latime, inaltime)
 	o.cal_left.value = m["stanga"]
@@ -202,13 +241,13 @@ def marimeEcran():
 
 def textValori(margini, traducere=None):
 	t = traducere or (lambda s: s)
-	# N_: xgettext vede textul numai prin cuvintele cheie din po/Makefile.am (t nu e unul dintre ele)
+	# N_: xgettext sees text only via keywords in po/Makefile.am (t is not one of them).
 	return t(N_("Sus %(sus)s · Dreapta %(dreapta)s · Jos %(jos)s · Stânga %(stanga)s")) % dict(
 		(l, "%d px" % margini[l]) for l in LATURI)
 
 
 def stare(config=None, latime=None, inaltime=None, cale=CALE_FB, traducere=None):
-	"""Pentru pagina web."""
+	"""For web page."""
 	t = traducere or (lambda s: s)
 	if latime is None or inaltime is None:
 		latime, inaltime = marimeEcran()
@@ -228,8 +267,8 @@ def stare(config=None, latime=None, inaltime=None, cale=CALE_FB, traducere=None)
 
 
 def seteaza(argumente, config=None, latime=None, inaltime=None, cale=CALE_FB, configfile=None):
-	"""Marginile din web (sus, dreapta, jos, stanga, in pixeli; lipsa = cum sunt), salvate si aplicate.
-	(True, marginile) sau (False, motivul)."""
+	"""Margins from web (top, right, bottom, left, in pixels; missing = current), saved and applied.
+	(True, margins) or (False, reason)."""
 	if latime is None or inaltime is None:
 		latime, inaltime = marimeEcran()
 	m = citeste(latime, inaltime, config)

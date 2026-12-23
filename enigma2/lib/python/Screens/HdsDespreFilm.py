@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Ecranul Despre film: afisul, titlul, anul, genul, durata, notele, descrierea, regia si actorii filmului din ghid sau
-dintr-o inregistrare. Se deschide din ecranul de informatii al emisiunii (INFO): tasta albastra unde e libera (lista
-inregistrarilor), TEXT peste tot. Logica si cererile: Components/HdsDespreFilm.py; pagina web: /about-movie."""
+"""About Movie screen: poster, title, year, genre, duration, ratings, description, director, and actors of the movie
+from the guide or a recording. It opens from the program info screen (INFO): blue key where available (recording
+list), TEXT everywhere. Logic and requests: Components/HdsDespreFilm.py; web page: /about-movie."""
 from Components.ActionMap import ActionMap
 from Components.Label import Label
 from Components.Pixmap import Pixmap
@@ -41,7 +41,7 @@ class HdsDespreFilm(Screen):
 		self["stare"] = Label(_("Caut filmul în Wikidata și Wikipedia..."))
 		self["key_red"] = Label(_("Înapoi"))
 		self["key_green"] = Label("")
-		# Galben: cheia TMDB a omului (a doua sursa, numai cu cheia lui; Components/HdsDespreFilm.py, partea TMDB)
+		# Yellow: user's TMDB key (second source, only with their key; Components/HdsDespreFilm.py, TMDB part).
 		self["key_yellow"] = Label(_("Cheia TMDB"))
 		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions", "DirectionActions"], {
 			"cancel": self.close,
@@ -129,7 +129,7 @@ class HdsDespreFilm(Screen):
 			self["afis"].show()
 
 	def _cheieTmdb(self):
-		"""Galben: tastatura pentru cheia TMDB (goala = sterge cheia). Starea de acum scrisa in titlul tastaturii, fara cheie."""
+		"""Yellow: keyboard for TMDB key (empty = delete key). Current state written in keyboard title, without key."""
 		from Screens.VirtualKeyBoard import VirtualKeyBoard
 		stare = D.stareCheieTmdb()
 		titlu = u"%s\n%s" % (stare["text"], _("Lipește sau scrie cheia API sau tokenul de citire; gol = șterge cheia."))
@@ -147,7 +147,7 @@ class HdsDespreFilm(Screen):
 		ok, mesaj = rez if isinstance(rez, tuple) else (False, (rez or {}).get("mesaj") or u"")
 		self["stare"].setText(mesaj)
 		if ok and self._info:
-			# fisa din nou, cu sau fara TMDB (memoria fiselor s-a golit odata cu cheia)
+			# file again, with or without TMDB (file memory cleared along with the key).
 			self._cautare.porneste(D.cauta, self._info, D.limbaMeniului())
 
 

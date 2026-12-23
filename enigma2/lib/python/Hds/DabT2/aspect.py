@@ -1,28 +1,28 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Aspectul HDSatelit al ferestrelor: curat, usor, fara nicio imagine. Facut de hdsatelit.com.
+"""HDSatelit look of the windows: clean, light, without any image. Made by hdsatelit.com.
 
-Ferestrele se descriu o singura data, in unitati de 1280x720, si se scaleaza la rezolutia reala a interfetei
-(getDesktop(0).size().width(): 1280 HD, 1920 FHD, 2560/3840 pe cutiile UHD care au interfata mare). Se
-scaleaza position, size, font, itemHeight si borderWidth.
+Windows are described once, in 1280x720 units, and scaled to the real interface resolution
+(getDesktop(0).size().width(): 1280 HD, 1920 FHD, 2560/3840 on UHD boxes that have a large interface).
+position, size, font, itemHeight and borderWidth are scaled.
 
-Aspect simplu, dupa cerinta: doar culori si text. Panoul e o culoare cu alfa, bara de titlu o culoare plina,
-sub ea o linie de accent albastru, fara sigla si fara numele sitului. Asta costa zero memorie de imagine si arata la fel pe orice imagine.
-Doar atribute pe care le au toate imaginile (verificat in skin.py al imaginilor Enigma2 raspandite): position, size, font,
-foregroundColor, backgroundColor, transparent, zPosition, halign, valign, itemHeight, scrollbarMode,
-backgroundColorSelected, foregroundColorSelected, flags. Font doar „Regular", care exista in orice skin.
+Simple layout as requested: colors and text only. Panel is a color with alpha, title bar is solid
+color, blue accent line below it, no logo, no site name. Costs zero image memory and looks the same on any image. Only
+attributes common to all images (verified in Enigma2 skin.py): position, size, font, foregroundColor,
+backgroundColor, transparent, zPosition, halign, valign, itemHeight, scrollbarMode,
+backgroundColorSelected, foregroundColorSelected, flags. Font is "Regular" only, available in any skin.
 
-Culorile enigma2 sunt #AARRGGBB, cu AA = 00 opac si FF transparent.
+enigma2 colors are #AARRGGBB, with AA = 00 opaque and FF transparent.
 """
 import re
 
 from .limba import IN_IMAGINE
 
 CULORI = {
-    'fond': '#1A0B1526',          # albastru foarte inchis, ~90% opac
+    'fond': '#1A0B1526',          # very dark blue, ~90% opaque
     'titlu': '#000E2440',
-    'accent': '#002E9BE0',        # albastrul hdsatelit
+    'accent': '#002E9BE0',        # hdsatelit blue
     'text': '#00F2F6FC',
     'text2': '#0099BAD6',
     'verde': '#00B2E0B4',
@@ -39,8 +39,8 @@ _FONT = re.compile(r'font="Regular;(\d+)"')
 
 
 def factor():
-    # HDSatelit: si in jos, nu numai in sus; sub 1280 de puncte (1024x576,
-    # 720x576) ferestrele ramaneau de 1280 si ieseau din ecran. Pe 1280x720 ramane 1.0, pe 1920x1080 1.5, ca inainte.
+    # HDSatelit: downwards too, not just upwards; below 1280 points (1024x576,
+    # 720x576) windows remained at 1280 and went off-screen. On 1280x720 it stays 1.0, on 1920x1080 1.5, as before.
     try:
         from enigma import getDesktop
         latime = getDesktop(0).size().width()
@@ -73,7 +73,7 @@ def _culori(xml):
 
 
 def _cadru(latime, inaltime):
-    """Fundalul comun: panou, bara de titlu, linia de accent si titlul (fara numele sitului pe ecran)."""
+    """Common background: panel, title bar, accent line, and title (without site name on screen)."""
     return (
         '<eLabel position="0,0" size="{w},{h}" backgroundColor="{{fond}}" zPosition="-2" />'
         '<eLabel position="0,0" size="{w},52" backgroundColor="{{titlu}}" zPosition="-1" />'
@@ -84,7 +84,7 @@ def _cadru(latime, inaltime):
 
 
 def _butoane(y, latime):
-    """Patru butoane colorate jos: text + bara colorata de 4 px sub el."""
+    """Four colored buttons at the bottom: text + 4px colored bar below it."""
     pas = (latime - 40) // 4
     bucati = []
     for i, (nume, culoare) in enumerate((('key_red', 'rosu'), ('key_green', 'verde_buton'),
@@ -99,7 +99,7 @@ def _butoane(y, latime):
 
 
 def principal():
-    # lata: un rand de feed are transponderul, numele, posturile invatate si starea verificarii
+    # wide: a feed row contains the transponder, name, learned channels, and verification status
     w, h = 1180, 580
     return scaleaza(
         '<screen position="center,center" size="%d,%d" flags="wfNoBorder" backgroundColor="{fond}">' % (w, h)
@@ -116,8 +116,8 @@ def principal():
 
 def configurare():
     w, h = 900, 560
-    # in imaginea HDSatelit lista de setari primeste si litera valorilor (secondfont, stiut de skin.py al imaginii);
-    # pe alte imagini atributul poate lipsi din skin.py, deci ramane numai in imagine
+    # in the HDSatelit image, the settings list also receives the value letter (secondfont, known by the image's skin.py); on
+    # other images the attribute may be missing from skin.py, so it remains only in the image
     valori = ' secondfont="Regular;24"' if IN_IMAGINE else ''
     return scaleaza(
         '<screen position="center,center" size="%d,%d" flags="wfNoBorder" backgroundColor="{fond}">' % (w, h)
@@ -144,9 +144,9 @@ def despre():
 
 
 def mesaj():
-    """Mesajul de stare (acord, rotire, pornire): sus in dreapta, sub fereastra de volum, mic, fara taste. Nu sta in
-    mijloc, unde ar acoperi titlul listei de canale deschise; textul are doua randuri, ca numele lungi ale fluxurilor
-    sa nu fie taiate."""
+    """Status message (tuning, rotating, starting): top right, below the volume window, small, no keys. Does not
+    stay in the middle, where it would cover the open channel list title; text has two lines so long stream names are
+    not truncated."""
     w, h = 400, 110
     return scaleaza(
         '<screen position="816,93" size="%d,%d" flags="wfNoBorder" backgroundColor="{fond}" zPosition="10">'
@@ -161,8 +161,8 @@ def mesaj():
 
 
 def notita():
-    """HdsRecoveryNotice cand skinul nu il are: sus dreapta, sub fereastra de volum, doar culori.
-    In skinul HDSatelit (1920): 1224,140 600x150; aici in unitati 1280, putin mai inalt pentru mesaje pe doua randuri."""
+    """HdsRecoveryNotice when the skin doesn't have it: top right, below the volume window, colors
+    only. In HDSatelit skin (1920): 1224,140 600x150; here in 1280 units, slightly taller for two-line messages."""
     w, h = 400, 120
     return scaleaza(
         '<screen position="816,93" size="%d,%d" flags="wfNoBorder" backgroundColor="{fond}" zPosition="15">' % (w, h)
@@ -178,7 +178,7 @@ def notita():
 
 
 def osd():
-    """Banda de captura: jos, pe toata latimea. Doua bare (Semnal, Calitate) si campurile pe randuri."""
+    """Capture bar: bottom, full width. Two bars (Signal, Quality) and fields on rows."""
     w, h = 1220, 230
     return scaleaza(
         '<screen position="30,466" size="%d,%d" flags="wfNoBorder" backgroundColor="#80081022" zPosition="20">'

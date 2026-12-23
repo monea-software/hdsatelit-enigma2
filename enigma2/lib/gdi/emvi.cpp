@@ -2,9 +2,9 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  */
-/* Invelisul dintre enigma2 si codorul nostru MPEG-2: dintr-un gPixmap iese direct
-   fisierul .mvi pe care il arata showiframe la pornirea receptorului.
-   Poza se aduce la 1920x1080 mai devreme, de ePicLoad (setPara cu 1920, 1080). */
+/* The wrapper between enigma2 and our MPEG-2 encoder: a .mvi file that showiframe
+   displays at receiver startup comes out directly from a gPixmap. The
+   picture is brought to 1920x1080 earlier by ePicLoad (setPara with 1920, 1080). */
 
 #include <stdio.h>
 #include <unistd.h>
@@ -36,7 +36,7 @@ int saveMVI(const char *filename, gPixmap *pixmap, int quantiser_scale_code)
 	if (!surface->data)
 		return -5;
 
-	/* cele trei planuri: Y pe 1088 de randuri, croma pe 544 (4:2:0), in total vreo 3 MB */
+	/* the three planes: Y on 1088 rows, chroma on 544 (4:2:0), about 3 MB in total */
 	std::vector<unsigned char> planY((size_t)mpeg2intra::LATIME * mpeg2intra::INALTIME_CODATA);
 	std::vector<unsigned char> planCb((size_t)mpeg2intra::LATIME_CROMA * mpeg2intra::INALTIME_CROMA);
 	std::vector<unsigned char> planCr(planCb.size());

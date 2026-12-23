@@ -1,31 +1,31 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""ScanerTerestru.py: scanerul terestru al imaginii HDSatelit.
+"""ScanerTerestru.py: the image's terrestrial scanner HDSatelit.
 
-Scris de la zero.
-Deschis din meniu: Scanare -> Terestru -> unul din cele cinci feluri (data/menu.xml trimite felul ca argument):
-  "canal"    un canal sau un multiplex ales din lista canalelor (VHF III 5-12, UHF 21-69)
-  "banda"    maturarea intregii benzi terestre, plus retelele gasite in semnal
-  "regiune"  multiplexurile unei regiuni: intai tara utilizatorului (Romania: emitatoarele MUX1 Radiocom, pe
-             judete, din data/terestru-romania.json), apoi regiunile din terrestrial.xml, pe tari
-  "manual"   frecventa, latimea de banda, sistemul, modulatia, inversarea si PLP-ul scrise de mana
-  "automat"  un canal de pornire, apoi retelele citite din semnal (tabela NIT)
-Fara fel (ScanerTerestru(session)) se deschide pe ultimul fel folosit, la inceput „manual", ca pana acum.
+Written from scratch.
+Opened from menu: Scan -> Terrestrial -> one of the five types (data/menu.xml sends the type as argument):
+  "channel" a channel or a multiplex chosen from the channel list (VHF III 5-12, UHF 21-69)
+  "band" scanning the entire terrestrial band, plus networks found in the
+  signal "region" multiplexes of a region: first the user's country (Romania: MUX1 Radiocom transmitters,
+             by county, from data/terestru-romania.json), then regions from terrestrial.xml, by
+  country "manual" frequency, bandwidth, system, modulation, inversion, and PLP written by hand
+  "automatic" a start channel, then networks read from the signal (NIT table)
+Without type (ScanerTerestru(session)) it opens on the last used type, initially "manual", as before.
 
-Sisteme: DVB-T/T2 (Europa, Australia, Africa, Asia); ISDB-T, DTMB si ATSC raman in lista ca sa primeasca un
-raspuns limpede: tunerul acestui receptor (Viper 4K V20) e DVB-C/T/T2 si nu are demodulator pentru ele.
-ATSC 1.0 (0.8.0, ATS0312A): cu un tuner ATSC in receptor (stickurile USB) cautarea manuala ATSC 1.0 merge pe el, iar
-fara tuner DVB-T orice fel de aici cauta toata banda ATSC (Screens/ScanerAtsc.py); fara tuner ATSC, ca pana acum.
+Systems: DVB-T/T2 (Europe, Australia, Africa, Asia); ISDB-T, DTMB, and ATSC remain in the list to receive a
+clear answer: this receiver's tuner (Viper 4K V20) is DVB-C/T/T2 and has no demodulator for them. ATSC 1.0
+(0.8.0, ATS0312A): with an ATSC tuner in the receiver (USB sticks), the ATSC 1.0 manual scan works on it, and without a
+DVB-T tuner, any type from here scans the whole ATSC band (Screens/ScanerAtsc.py); without an ATSC tuner, as before.
 
-DVB-T2: nucleul acordeaza DVB-T si DVB-T2 (lib/dvb/frontendparms.h: `system` si `plp_id`; frontend.cpp: proprietatile
-DTV_DELIVERY_SYSTEM si DTV_STREAM_ID). Felurile fara sistem stiut (canalul, toata banda, automat, listele fara
-atributul system) cauta fiecare frecventa intai DVB-T2, apoi DVB-T (HdsListeCabluTerestru.cu_ambele_sisteme); cu o
-structura veche, fara `system` (numai in probe), ecranul spune inainte ca DVB-T2 nu se poate cauta.
+DVB-T2: the kernel tunes DVB-T and DVB-T2 (lib/dvb/frontendparms.h: `system` and `plp_id`; frontend.cpp: DTV_DELIVERY_SYSTEM
+and DTV_STREAM_ID properties). Types without a known system (channel, whole band, automatic, lists without the
+system attribute) scan each frequency first DVB-T2, then DVB-T (HdsListeCabluTerestru.cu_ambele_sisteme); with an old
+structure, without `system` (only in testing), the screen says beforehand that DVB-T2 cannot be scanned.
 
-Ce se cauta hotaraste functia de modul pregateste(fel, valori), fara ecran, folosita si de interfata web;
-cerere_scanare(rezultat) face lista pentru ServiceScan; alegeri(camp) da randurile listelor de alegere.
-Ecranul comun al scanerelor (EcranScaner) sta in Screens/ScanerCablu.py.
+What is scanned is decided by the prepare(type, values) mode function, without screen, also used by the web
+interface; cerere_scanare(result) makes the list for ServiceScan; choices(field) gives the selection list
+rows. The common scanner screen (EcranScaner) sits in Screens/ScanerCablu.py.
 """
 from __future__ import absolute_import, unicode_literals
 
@@ -44,8 +44,8 @@ SISTEME = [
     (9, _('ATSC 3.0 (SUA, nouă generație)')),
 ]
 
-# Latimile folosite in Europa, America si Asia; 5, 10 si 1,712 MHz (le stie si nucleul) vin numai din listele de
-# frecvente. 256QAM e numai la DVB-T2 (verifica_terestru).
+# Bandwidths used in Europe, America, and Asia; 5, 10 and 1,712 MHz (the kernel also knows them) come only from frequency
+# lists. 256QAM is only for DVB-T2 (verifica_terestru).
 BENZI = [
     (0, _('8 MHz (Europa standard)')),
     (1, _('7 MHz (Australia, Caraibe)')),
@@ -80,7 +80,7 @@ def nume_feluri():
 
 
 def titluri_scurte():
-    """Felul din titlul ferestrei, scurt: titlul incape si cu fonturile marite la 130 % (HdsBold 52 in 1000 px)."""
+    """Type in the window title, short: the title fits even with fonts enlarged to 130 % (HdsBold 52 in 1000 px)."""
     return {'canal': _('După canal'), 'banda': _('Toată banda'), 'regiune': _('După regiune'), 'manual': _('Manual'),
             'automat': _('Automat')}
 
@@ -102,8 +102,8 @@ def config_implicit():
 
 
 def verifica_terestru(c, hz):
-    """(eroare, nota) inainte de cautarea manuala. prepare_terrestrial nu refuza nimic, orice valoare necunoscuta
-    devine Auto, deci fara verificarea asta utilizatorul vede doar 0 canale, fara motiv."""
+    """(error, note) before manual scan. prepare_terrestrial doesn't refuse anything, any unknown value
+    becomes Auto, so without this check the user sees only 0 channels, without reason."""
     if not liste.FRECV_MIN_MHZ * 1000000 <= hz <= liste.FRECV_MAX_MHZ * 1000000:
         return _('Frecvența %s MHz e în afara benzii terestre (%d-%d MHz). Scrie-o în MHz, de exemplu 474.') % (
             liste.mhz(hz), liste.FRECV_MIN_MHZ, liste.FRECV_MAX_MHZ), ''
@@ -120,15 +120,15 @@ def verifica_terestru(c, hz):
     return None, ''
 
 
-# ---------------------------------------------------------------- listele de alegere
+# ---------------------------------------------------------------- selection lists
 def campuri(fel):
-    """Randurile felului: [(cheie, eticheta, tip, optiuni)], ca in Screens/ScanerCablu.py (campuri)."""
+    """Type rows: [(key, label, type, options)], as in Screens/ScanerCablu.py (fields)."""
     if fel == 'canal':
         return [('canal', _('Canalul'), 'alegere', None)]
     if fel == 'automat':
         return [('canal', _('Canalul de pornire'), 'alegere', None)]
     if fel == 'banda':
-        # UHF9: ultimul canal dupa tara receptorului (48 unde banda 700 MHz e a telefoniei mobile)
+        # UHF9: last channel by receiver's country (48 where the 700 MHz band is for mobile telephony)
         fara_700 = liste.ultimul_canal_uhf() == liste.ULTIMUL_CANAL_FARA_700
         return [('cu_vhf', _('Și banda VHF (canalele 5-12)'), 'lista',
                  [('da', _('Da')), ('nu', _('Nu, numai UHF 21-48') if fara_700 else _('Nu, numai UHF 21-69'))])]
@@ -142,12 +142,12 @@ def campuri(fel):
             ('plp', _('PLP ID (numai DVB-T2)'), 'numeric', None)]
 
 def _text_regiune(lista):
-    """Randul regiunii in lista de alegere: numele si canalele sau numarul de frecvente, intregi (un rand care nu
-    incape deruleaza, lib/gui/elabel.h)."""
+    """Region row in the selection list: name and channels or number of frequencies, full (a row that doesn't
+    fit scrolls, lib/gui/elabel.h)."""
     if 'canale' in lista:
         canale = lista['canale']
         if len(canale) > 6:
-            # toata tara are 18 canale: primele patru, apoi ultimul
+            # the whole country has 18 channels: the first four, then the last one
             sufix = ' (%s)' % (_('canalele %s') % (', '.join('%d' % c for c in canale[:4]) + ' … %d' % canale[-1]))
         else:
             sufix = ' (%s)' % liste.text_canale(canale)
@@ -157,12 +157,12 @@ def _text_regiune(lista):
 
 
 def alegeri(camp, cale_xml=None, cale_romania=None):
-    """Randurile listei de alegere a unui camp: [(text, cheie)]; titlurile de grupa au cheia None."""
+    """Rows of a field's selection list: [(text, key)]; group titles have the None key."""
     if camp == 'regiune':
         return liste.alegeri_pe_tari(liste.liste_terestre(cale_xml, cale_romania), liste.tara_alfa3(),
                                      _text_regiune)
     if camp == 'canal':
-        # MUX1 are alt canal in fiecare zona: semnul spune judetele in care canalul e MUX1, nu „in Romania”
+        # MUX1 has a different channel in each zone: the sign says the counties where the channel is MUX1, not "in Romania"
         mux1 = liste.judete_pe_canal(cale_romania) if liste.tara_utilizatorului() == 'RO' else {}
         randuri = [(_('VHF III, canale de 7 MHz:'), None)]
         for canal in liste.canale():
@@ -170,7 +170,7 @@ def alegeri(camp, cale_xml=None, cale_romania=None):
                 randuri.append((_('UHF, canale de 8 MHz:'), None))
             text = _('Canalul %d, %s MHz') % (canal, liste.mhz(liste.frecventa_canal(canal)))
             if canal in mux1:
-                # cate judete incap pe rand; toate sunt in previzualizarea canalului ales
+                # how many counties fit on a row; all are in the chosen channel's preview
                 sablon = ' ' + _('(MUX1 în %s)')
                 loc = liste.LATIME_RAND_ALEGERE - liste.latime_text(liste.INDENT + text + sablon % '',
                                                                    *liste.FONT_RAND_ALEGERE)
@@ -180,12 +180,12 @@ def alegeri(camp, cale_xml=None, cale_romania=None):
     return []
 
 
-# ---------------------------------------------------------------- ce se cauta (fara ecran: ecranul si web-ul)
+# ---------------------------------------------------------------- what is searched (without screen: screen and web)
 def pregateste(fel, valori, nimmanager=None, clasa=None, cale_xml=None, cale_romania=None):
-    """Ce se cauta pentru felul ales si valorile date (aceleasi chei ca in configuratia ecranului).
-    Intoarce {'fel', 'transpondere': [dict in unitatile nucleului], 'slot', 'flags', 'text', 'intrebare'} sau
-    {'eroare': text}. 'intrebare' nevida = se cere confirmarea utilizatorului inainte de pornire: DVB-T2 pe care
-    nucleul nu il acordeaza inca, sau o scanare lunga."""
+    """What is scanned for the chosen type and given values (same keys as in screen configuration).
+    Returns {'type', 'transponders': [dict in kernel units], 'slot', 'flags', 'text', 'question'} or
+    {'error': text}. Non-empty 'question' = user confirmation is requested before start: DVB-T2 which
+    the kernel doesn't tune yet, or a long scan."""
     valori = valori or {}
     if fel not in FELURI:
         return {'eroare': _('Felul de scanare „%s" nu există. Alege unul din listă.') % fel}
@@ -212,7 +212,7 @@ def pregateste(fel, valori, nimmanager=None, clasa=None, cale_xml=None, cale_rom
     slot, eroare = liste.tuner_pentru(nimmanager, 'DVB-T')
     if eroare:
         if _are_atsc(nimmanager) and fel != 'manual':
-            # fara tuner DVB-T, dar cu unul ATSC: canalele europene de aici n-au rost, deci toata banda ATSC
+            # without DVB-T tuner, but with an ATSC one: European channels here are pointless, so the whole ATSC band
             return _prin_atsc('banda', valori, nimmanager)
         if _are_atsc(nimmanager):
             eroare += ' ' + _('Receptorul are un tuner ATSC: alege la Sistem „ATSC 1.0” sau caută din Scanare > ATSC.')
@@ -234,8 +234,8 @@ def pregateste(fel, valori, nimmanager=None, clasa=None, cale_xml=None, cale_rom
                 canal, liste.mhz(tps[0]['frequency']))
         else:
             text = _('Canalul %d, %s MHz.') % (canal, liste.mhz(tps[0]['frequency']))
-        # MUX1 are alt canal in fiecare zona: toate judetele in care canalul ales e MUX1 (randul listei are loc
-        # numai pentru cateva)
+        # MUX1 has a different channel in each zone: all counties where the chosen channel is MUX1 (the list row only
+        # has space for a few)
         judete = liste.judete_pe_canal(cale_romania).get(canal) if liste.tara_utilizatorului() == 'RO' else None
         if judete:
             note.append(_('Pe acest canal emite MUX1 în: %s.') % liste.text_judete(judete))
@@ -244,7 +244,7 @@ def pregateste(fel, valori, nimmanager=None, clasa=None, cale_xml=None, cale_rom
         fara_700 = liste.ultimul_canal_uhf() == liste.ULTIMUL_CANAL_FARA_700
         tps = liste.maturare_terestru(cu_vhf)
         flags = retea
-        # fiecare canal se incearca DVB-T2 si DVB-T (mai jos), deci timpul cel mai lung e dublu
+        # each channel is tried DVB-T2 and DVB-T (below), so the longest time is double
         incercari = len(tps) * (2 if liste.nucleul_stie_dvbt2(clasa) else 1)
         text = _('Toată banda terestră: %d canale (%s), cel mult %d minute, plus rețelele găsite în semnal.') % (
             len(tps), (_('VHF 5-12 și UHF 21-48') if cu_vhf else _('UHF 21-48')) if fara_700 else
@@ -287,7 +287,7 @@ def pregateste(fel, valori, nimmanager=None, clasa=None, cale_xml=None, cale_rom
 
     intrebari = []
     if liste.nucleul_stie_dvbt2(clasa):
-        # fara sistem stiut: DVB-T2, apoi DVB-T pe aceeasi frecventa (a doua incercare cade cand prima a prins)
+        # without known system: DVB-T2, then DVB-T on the same frequency (the second attempt fails when the first one caught)
         if any(tp.get('system') is None for tp in tps):
             tps = liste.cu_ambele_sisteme(tps)
             note.append(_('Fiecare frecvență se încearcă DVB-T2 și DVB-T.'))
@@ -308,7 +308,7 @@ def pregateste(fel, valori, nimmanager=None, clasa=None, cale_xml=None, cale_rom
     minute = liste.minute_maxime(len(tps))
     if minute > MINUTE_CU_DURATA and fel != 'banda':
         note.append(_('Căutarea are %d încercări și poate dura până la %d minute.') % (len(tps), minute))
-    try:  # SCN1312A: canalul de pe alt tuner merge mai departe (Components/HdsCautareTv.py)
+    try:  # SCN1312A: the channel on the other tuner continues (Components/HdsCautareTv.py)
         from Components.HdsCautareTv import nota_intrerupere
         note.append(nota_intrerupere(slot, nimmanager))
     except ImportError:
@@ -322,7 +322,7 @@ def pregateste(fel, valori, nimmanager=None, clasa=None, cale_xml=None, cale_rom
 
 
 def _are_atsc(nimmanager):
-    """Receptorul are un tuner ATSC (Screens/ScanerAtsc.py); False si cand modulul lipseste."""
+    """The receiver has an ATSC tuner (Screens/ScanerAtsc.py); False even when the module is missing."""
     try:
         from Screens import ScanerAtsc
         return any(n.isCompatible('ATSC') for n in getattr(nimmanager, 'nim_slots', []) or [])
@@ -331,8 +331,8 @@ def _are_atsc(nimmanager):
 
 
 def _prin_atsc(fel, valori, nimmanager):
-    """Cautarea ATSC (Screens/ScanerAtsc.pregateste): manual pe frecventa scrisa, 8VSB, sau toata banda; rezultatul
-    poarta 'atsc', ca cerere_scanare sa faca parametrii ATSC."""
+    """ATSC scan (Screens/ScanerAtsc.prepare): manual on the written frequency, 8VSB, or whole band; the result
+    carries 'atsc', so cerere_scanare makes ATSC parameters."""
     from Screens import ScanerAtsc as A
     if fel == 'manual':
         rez = A.pregateste('manual', {'frecventa': valori.get('frecventa'), 'modulatie': A.MOD_VSB8}, nimmanager)
@@ -348,21 +348,21 @@ def _prin_atsc(fel, valori, nimmanager):
 
 
 def cerere_scanare(rez, clasa=None):
-    """Rezultatul lui pregateste -> lista primita de Screens.ServiceScan.ServiceScan. Sistemul si PLP-ul DVB-T2
-    se pun numai daca structura din nucleu le are (vezi antetul)."""
+    """Result of prepare -> list received by Screens.ServiceScan.ServiceScan. DVB-T2 system and PLP are
+    set only if the kernel structure has them (see header)."""
     if rez.get('atsc'):
         from Screens import ScanerAtsc
         return ScanerAtsc.cerere_scanare(rez)
     if clasa is None:
         from enigma import eDVBFrontendParametersTerrestrial as clasa
     parametri = [liste.in_parametri(clasa, tp)[0] for tp in rez['transpondere']]
-    # hds_fel: felul scanarii in /api/scan-latest (Components/HdsScanareUltima.py)
+    # hds_fel: scan mode in /api/scan-latest (Components/HdsScanareUltima.py)
     return [{"transponders": parametri, "feid": rez['slot'], "flags": rez['flags'],
              "hds_fel": "terestru/%s" % rez.get('fel', '')}]
 
 
 class ScanerTerestru(EcranScaner):
-    """Scanerul terestru: cele cinci feluri din FELURI, pe primul tuner DVB-T pornit."""
+    """Terrestrial scanner: the five types from TYPES, on the first started DVB-T tuner."""
 
     CALE_CONFIG = CALE_CONFIG
     ANTET_CONFIG = 'Scaner Terestru HDSatelit'
@@ -382,8 +382,8 @@ class ScanerTerestru(EcranScaner):
         return config_implicit()
 
     def potriveste_config(self, c):
-        """Configuratia scrisa de versiunile vechi ale ecranului: frecventa in Hz (474000000) si PLP 0 pentru
-        „implicit”. Acum frecventa e in MHz si PLP gol inseamna implicit."""
+        """Configuration written by old screen versions: frequency in Hz (474000000) and PLP 0 for
+        "default". Now frequency is in MHz and empty PLP means default."""
         f = _int(c.get('frecventa'), 0)
         if f > 100000:
             c['frecventa'] = liste.mhz(f)
@@ -395,13 +395,13 @@ class ScanerTerestru(EcranScaner):
         return campuri(fel)
 
     def _eticheta_valoare(self, cheie, tip, optiuni):
-        # PLP gol inseamna PLP-ul implicit al multiplexului; in lista se scrie asa, nu „-”
+        # Empty PLP means the multiplex's default PLP; it is written like this in the list, not as "-"
         if cheie == 'plp' and not str(self._config.get('plp', '')).strip():
             return _('Implicit')
         text = EcranScaner._eticheta_valoare(self, cheie, tip, optiuni)
         if cheie == 'canal' and self._config.get(cheie):
-            # in rand numai canalul si frecventa (judetele MUX1 nu incap si se taiau); ele raman in lista de alegere si
-            # in descrierea de jos
+            # Only channel and frequency in the row (MUX1 counties did not fit and were truncated); they remain in the selection list and
+            # in the description below
             text = text.split(' (')[0]
         return text
 

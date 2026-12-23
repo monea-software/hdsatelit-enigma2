@@ -2,14 +2,14 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsMarimeText: marimea tuturor textelor de pe ecran (config.osd.fontscale), aceeasi logica pentru ecranul de pe
-# televizor (Screens/FontSetup.py) si pentru pagina web /marime-text (HdsWebControl/marime_text_web.py).
+# HdsMarimeText: size of all texts on screen (config.osd.fontscale), same logic for the TV screen
+# (Screens/FontSetup.py) and for the /marime-text web page (HdsWebControl/marime_text_web.py).
 #
-# Procentul se aplica in skin.py (setFontScalePercent): fiecare font citit din skin dupa aceea e inmultit cu el, deci
-# ecranele deschise de acum. Ecranele deja desenate raman cum sunt; de aceea ecranul are o proba proprie, cu fonturile
-# puse direct pe etichete (marime(baza, procent)), aceeasi formula ca skin._hds_scaleaza.
+# The percentage is applied in skin.py (setFontScalePercent): every font read from the skin afterwards is multiplied by it,
+# so screens opened from now on. Already drawn screens remain as they are; that's why the screen has its own test, with fonts
+# put directly on labels (size(base, percentage)), the same formula as skin._hds_scaleaza.
 #
-# Modulul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc cu un config al lor.
+# The module imports nothing from enigma2 on load: PC tests use it with their own config.
 
 MINIM = 80
 MAXIM = 130
@@ -18,13 +18,13 @@ IMPLICIT = 100
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_): textele se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_): texts are translated upon use."""
 	return text
 
 
-# Proba de pe ecran si din web: (cheia, familia din skin, marimea de baza la 1920, textul). Familiile sunt cele de pe
-# orice skin (Regular, Bold, Fixed: skin.xml HDSatelit le leaga de HdsRegular, HdsBold, HdsCond), marimile sunt cele
-# ale skinului HDSatelit: titlul ferestrei 40, randul de lista 32, valoarea 30, eticheta mica 24.
+# Screen and web test: (key, skin family, base size at 1920, text). Families are those on any skin
+# (Regular, Bold, Fixed: HDSatelit skin.xml links them to HdsRegular, HdsBold, HdsCond), sizes are
+# HDSatelit skin sizes: window title 40, list row 32, value 30, small label 24.
 PROBA = (
 	("proba_titlu", "Bold", 40, N_("Știri de seară, la ora 20:00")),
 	("proba_rand", "Regular", 32, N_("Rândul obișnuit al unei liste: emisiunea de acum")),
@@ -36,7 +36,7 @@ PROBA = (
 
 
 def limiteaza(valoare):
-	"""Procentul intre MINIM si MAXIM, pe treptele de PAS (de la MINIM); orice altceva da IMPLICIT."""
+	"""Percentage between MIN and MAX, in STEP increments (from MIN); anything else returns DEFAULT."""
 	try:
 		v = int(valoare)
 	except (TypeError, ValueError):
@@ -46,18 +46,18 @@ def limiteaza(valoare):
 
 
 def urmator(valoare, directie):
-	"""Procentul dupa o apasare pe Stanga (-1) sau Dreapta (+1), oprit la capete."""
+	"""Percentage after a Left (-1) or Right (+1) press, stopped at ends."""
 	return limiteaza(limiteaza(valoare) + (PAS if directie > 0 else -PAS))
 
 
 def umplere(valoare):
-	"""Cat din sina glisorului se umple (0-100): de la MINIM, nu de la zero (80% = gol, 130% = plin)."""
+	"""Slider fill amount (0-100): from MIN, not from zero (80% = empty, 130% = full)."""
 	v = limiteaza(valoare)
 	return (v - MINIM) * 100 // (MAXIM - MINIM)
 
 
 def marime(baza, procent):
-	"""Marimea fontului `baza` la `procent`, ca in skin.py (_hds_scaleaza)."""
+	"""Font size `baza` at `procent`, as in skin.py (_hds_scale)."""
 	p = limiteaza(procent)
 	if p == 100:
 		return int(baza)
@@ -69,7 +69,7 @@ def text(valoare):
 
 
 def initConfig(config=None):
-	"""config.osd.fontscale (aceeasi cheie de la inceput, deci valoarea salvata ramane)."""
+	"""config.osd.fontscale (same key as start, so saved value remains)."""
 	if config is None:
 		from Components.config import config
 	if "osd" not in config.content.items:
@@ -86,14 +86,14 @@ def salvat(config=None):
 
 
 def aplica(procent, skin_modul=None):
-	"""Procentul pentru fonturile citite de acum inainte din skin."""
+	"""Percentage for fonts read from skin from now on."""
 	if skin_modul is None:
 		import skin as skin_modul
 	skin_modul.setFontScalePercent(limiteaza(procent))
 
 
 def seteaza(procent, config=None, skin_modul=None, configfile=None):
-	"""Salveaza procentul si il aplica. (True, procentul) sau (False, motivul)."""
+	"""Saves percentage and applies it. (True, percentage) or (False, reason)."""
 	try:
 		cerut = int(procent)
 	except (TypeError, ValueError):
@@ -116,7 +116,7 @@ def seteaza(procent, config=None, skin_modul=None, configfile=None):
 
 
 def stare(config=None, traducere=None):
-	"""Pentru pagina web: valoarea salvata, limitele si proba (textele traduse)."""
+	"""For web page: saved value, limits, and test (translated texts)."""
 	t = traducere or (lambda s: s)
 	v = salvat(config)
 	return {

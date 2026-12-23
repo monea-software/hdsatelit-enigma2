@@ -3,10 +3,10 @@
 #ifndef __lib_dvb_hdsamlogicvideo_h
 #define __lib_dvb_hdsamlogicvideo_h
 
-/* GT Media GT Combo / GTX Combo (configure.ac: HAVE_HDS_AMLOGIC): imaginea decodorului principal la TV in direct si la
-   inregistrari. Un fir citeste pachetele PES ale imaginii din demux (filtru TAP pe PID-ul video) si le da cadru cu cadru
-   dispozitivului Amlogic de cadre (numerele si aritmetica in hdsamlogicframe.h). Sunetul, ceasul tsync si volumul
-   raman pe calea Dreambox One/Two (hdsdreammeson.h). */
+/* GT Media GT Combo / GTX Combo (configure.ac: HAVE_HDS_AMLOGIC): main decoder video for live TV and playback.
+   A worker thread reads video PES packets from demux (TAP filter on video PID) and feeds them frame by frame to
+   the Amlogic frame device (constants and math in hdsamlogicframe.h). Audio, tsync clock, and volume stay
+   on the Dreambox One/Two path (hdsdreammeson.h). */
 
 #include <atomic>
 #include <stdint.h>
@@ -28,19 +28,19 @@ class eHdsAmlogicVideo: public eThread
 	void thread();
 
 public:
-	/* adaptorul si demuxul decodorului (eDVBVideo le stie: eDVBDemux il are prieten) */
+	/* decoder adapter and demux (known to eDVBVideo: eDVBDemux friend) */
 	eHdsAmlogicVideo(int adaptor, int demux);
 	~eHdsAmlogicVideo();
 
-	/* porneste imaginea pentru PID-ul si tipul enigma2 dat (decoder.h); 0 sau -errno (-ENOTSUP: tip netrimis) */
+	/* starts video playback for specified PID and enigma2 stream type (decoder.h); returns 0 or -errno (-ENOTSUP: unsupported type) */
 	int start(int pid, int tip);
 	void stop();
 	bool activ() const { return m_pid >= 0; }
-	/* goleste cadrele asteptate (derularea unei inregistrari): decodorul se deschide din nou pe acelasi PID */
+	/* flush queued frames (playback seeking): reopen decoder on same PID */
 	void reporneste();
-	/* pauza imaginii (pauza in timeshift si la inregistrari) */
+	/* pause video (pause in timeshift and playback) */
 	void pauza(bool da);
-	/* PTS-ul imaginii aratate, pe 33 de biti; -1 pana la primul cadru aratat */
+	/* displayed video PTS, 33-bit; -1 until first frame is displayed */
 	int getPTS(int64_t &acum);
 };
 

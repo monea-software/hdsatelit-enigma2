@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #ifndef __servicemp3_h
 #define __servicemp3_h
 
@@ -7,6 +7,7 @@
 #include <lib/dvb/pmt.h>
 #include <lib/dvb/subtitle.h>
 #include <lib/dvb/teletext.h>
+#include <atomic>
 #include <deque>
 #include <mutex>
 #include <gst/gst.h>
@@ -79,9 +80,9 @@ public:
 	/* defined in servicemp3.cpp: the gate of the GStreamer callbacks and the thread of the film */
 	struct Poarta;
 	struct FirFilm;
-	/* Oprirea unui radio GStreamer inca tine iesirea placii; numai citire atomica. */
+	/* Stopping a GStreamer radio still holds the board output; atomic read only. */
 	static bool asteaptaEliberareaRadio();
-	/* O oprire GStreamer care inca poate tine video0 (pipeline-ul nu e inca in NULL); numai citire atomica. */
+	/* A GStreamer stop that can still hold video0 (the pipeline is not yet in NULL); atomic read only. */
 	static bool asteaptaEliberareaImaginii();
 
 		// iPlayableService
@@ -176,8 +177,9 @@ public:
 		audiotype_t type;
 		std::string language_code; /* iso-639, if available. */
 		std::string codec; /* clear text codec description */
+		int cautari; /* how many times a missing name was asked again (hdsNumePista) */
 		audioStream()
-			:pad(0), type(atUnknown)
+			:pad(0), type(atUnknown), cautari(0)
 		{
 		}
 	};
@@ -272,6 +274,13 @@ private:
 	void refuza(const char *fel, const std::string &capuri, const std::string &text);
 	ePtr<eTimer> m_start_timer;
 	ePtr<eTimer> m_epg_timer;
+	int m_audio_watch = -1;
+	ePtr<eSocketNotifier> m_audio_notifier;
+	ePtr<eTimer> m_audio_poll;
+	void urmaresteAudioDvb();
+	void verificaPeriodicAudioDvb();
+	void evenimentAudioDvb(int);
+	void actualizeazaAudioDvb();
 	void epgTick();
 	void startTimeout();
 	int m_n_video;			/* video streams at the last ASYNC_DONE, -1 unknown */
@@ -288,6 +297,9 @@ private:
 	int m_hds_dropped = -1;
 	std::string m_hds_qos_source;
 	unsigned int m_hds_buffer_revision = 0;
+	/* -1 until primed, 0 while nonempty, otherwise the first zero in microseconds. */
+	gint64 m_hds_empty_since = -1;
+	int m_hds_short_drains = 0;
 	errorInfo m_errorInfo;
 	eServiceMP3(eServiceReference ref);
 	sigc::signal<void(iPlayableService*, int)> m_event;
@@ -320,6 +332,17 @@ private:
         };
 
         eFixedMessagePump<Message> m_pump;
+	/* FAZ1612P: a GStreamer thread must never wait for the main loop. The bus wakes the loop through its own
+	   descriptor: readable from the moment the message is queued until it is taken, so nothing is written to m_pump for
+	   it (a full pipe stopped the thread in write(), holding the locks the main thread needs) and the last message
+	   cannot be missed (the pipe woke the loop before GstBus had queued it). Subtitles and teletext take everything that
+	   waits at one wakeup, so one of each kind in the pump is enough. */
+	ePtr<eSocketNotifier> m_bus_notifier;
+	std::atomic<bool> m_subtitle_wake{false}, m_teletext_wake{false};
+	void listenToBus(GstBus *bus);
+	void busReady(int) { gstPoll(Message(1)); }
+	void wakeOnce(std::atomic<bool> &waiting, int type);
+	/* FAZ1612P end */
 
         audiotype_t gstCheckAudioPad(GstStructure* structure);
         void gstBusCall(GstBus *bus, GstMessage *msg);
@@ -364,7 +387,7 @@ private:
 	std::string m_ttx_limba;
 	int m_ttx_activ;		/* the number of the page shown, -1 none */
 	void teletextPackets();
-	/* Reperul complet al bufferului: numai parserele PES pierd epoca PTS33. */
+	/* Complete buffer reference: only PES parsers lose the PTS33 epoch. */
 	pts_t m_ttx_parser_pts = -1, m_dvb_parser_pts = -1;
 	void teletextPage(const eDVBTeletextSubtitlePage &p);
 	void teletextOff();
@@ -447,6 +470,7 @@ private:
 	long long m_hds_info_ultim_ms;	/* steady clock of the last evUpdatedInfo sent from the tags, -1 = none yet */
 	hdsfluxurma::Cronologie m_hds_flux_urma;
 	void hdsInfoDinEtichete();
+	void hdsNumePista(unsigned int i);
 	void hdsInfoAmanat();
 	std::string m_useragent;
 };

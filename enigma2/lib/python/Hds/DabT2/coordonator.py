@@ -1,20 +1,20 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Locul unde HdsDab si HdsT2mi se intalnesc cand sunt instalate amandoua. Facut de hdsatelit.com.
+"""The place where HdsDab and HdsT2mi meet when both are installed. Made by hdsatelit.com.
 
-Codul comun poate exista in acelasi proces in mai multe copii (de exemplu o asezare veche, cu comunul copiat in
-fiecare plugin). Doua copii inseamna doua seturi de variabile globale, care nu se vad intre ele. De aceea starea
-comuna sta intr-un singur obiect pus in sys.modules sub un nume fix (NUME_MODUL): primul care il cere il creeaza,
-ceilalti il gasesc. Tot dupa acest nume il gasesc si alte parti ale imaginii (Gasire semnal, rotirea antenei).
+Common code can exist in the same process in multiple copies (e.g., an old layout, with the common code copied into
+each plugin). Two copies mean two sets of global variables, which do not see each other. That is why the common state
+stays in a single object put in sys.modules under a fixed name (NUME_MODUL): the first one that asks for it creates
+it, the others find it. Other parts of the image (Signal finding, antenna rotation) also find it by this name.
 
-Ce tine:
-  - cine tine tunerul unic de satelit (un singur detinator; cererea unui plugin il face pe celalalt sa cedeze
-    intai, sincron, inainte de a aloca tunerul);
-  - care plugin a inregistrat captura OSD (intrarea din Extensii si tasta), ca sa apara o singura data;
-  - controlorii activi, ca captura sa afle ce post canta acum, indiferent de plugin.
+What it holds:
+  - who holds the unique satellite tuner (a single owner; a plugin's request makes the other yield first,
+    synchronously, before allocating the tuner);
+  - which plugin registered the OSD capture (entry from Extensions and key), so it appears only once;
+  - active controllers, so capture knows which station is playing now, regardless of the plugin.
 
-Interfata e mica si nu se schimba intre versiuni; `protocol` creste doar la schimbari compatibile.
+Interface is small and does not change between versions; `protocol` increases only for compatible changes.
 """
 import sys
 
@@ -26,15 +26,15 @@ class Coordonator(object):
     protocol = PROTOCOL
 
     def __init__(self):
-        self.detinator = None          # controlorul care tine tunerul
-        self.captura_la = None         # numele pluginului care a inregistrat captura
+        self.detinator = None          # controller holding the tuner
+        self.captura_la = None         # name of the plugin that registered the capture
         self.tasta_legata = False
-        self.controlori = {}           # nume plugin -> controlor
-        self.captura = None            # obiectul de captura activ (unul singur)
+        self.controlori = {}           # plugin name -> controller
+        self.captura = None            # active capture object (only one)
 
-    # ---- tunerul unic
+    # ---- unique tuner
     def cere_tuner(self, cine):
-        """`cine` vrea tunerul. Daca il tine altcineva, acela cedeaza acum. Nu arunca."""
+        """`cine` wants the tuner. If someone else holds it, they yield it now. Does not throw."""
         vechi = self.detinator
         if vechi is not None and vechi is not cine:
             try:
@@ -47,18 +47,18 @@ class Coordonator(object):
         if self.detinator is cine:
             self.detinator = None
 
-    # ---- inregistrari unice
+    # ---- unique recordings
     def inregistreaza_controlor(self, nume, controlor):
         self.controlori[nume] = controlor
 
     def ia_captura(self, nume):
-        """True daca pluginul `nume` trebuie sa arate captura (primul care cere o primeste)."""
+        """True if the `nume` plugin must show the capture (the first one that asks gets it)."""
         if self.captura_la is None:
             self.captura_la = nume
         return self.captura_la == nume
 
     def controlor_activ(self):
-        """Controlorul care canta acum un post al nostru, sau None."""
+        """Controller currently playing one of our stations, or None."""
         for c in list(self.controlori.values()):
             try:
                 if c.activ():
@@ -69,7 +69,7 @@ class Coordonator(object):
 
 
 def obtine():
-    """Coordonatorul comun al procesului. Il creeaza la primul apel."""
+    """Common process coordinator. Creates it on the first call."""
     m = sys.modules.get(NUME_MODUL)
     c = getattr(m, 'coordonator', None) if m is not None else None
     if c is None:
@@ -82,5 +82,5 @@ def obtine():
 
 
 def uita():
-    """Doar pentru probe: sterge coordonatorul comun."""
+    """For testing only: delete the common coordinator."""
     sys.modules.pop(NUME_MODUL, None)

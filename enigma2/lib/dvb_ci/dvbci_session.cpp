@@ -295,6 +295,9 @@ void eDVBCISession::receiveData(eDVBCISlot *slot, const unsigned char *ptr, size
 		{
 			session->state=stateStarted;
 			session->action=1;
+			// The constructor registers the manager before its session number is set.
+			if (slot->getCCManager() == &*session)
+				slot->restoreContentPrograms();
 		}
 	}
 	else

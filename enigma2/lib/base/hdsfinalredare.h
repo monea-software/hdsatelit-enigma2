@@ -49,12 +49,10 @@ struct hdsFinalRedare
  * pierdea. Pe H8, timeshift cu pauza de 2 s: pe direct imediat dupa reluare, cu si fara sunet, fara nicio oprire a
  * inregistrarii; un film care creste: sfarsitul in redare, cu ~10 s de date inca in driver. Imaginea fara sunet merge
  * in timp real (1,0x, masurat pe H8).
- * Acum, dupa ce fisierul a crescut in timpul redarii (date noi dupa o citire care a gasit capatul), firul mai citeste
- * o data la PAS_MS, de cel mult PASI_MAX ori, si trimite evtEOF numai daca n-a venit nimic nou. Un fisier care nu
- * creste (un film terminat) primeste evtEOF dupa PASI_FARA_CRESTERE pasi (0,4 s). Pasul e scurt, ca o intarziere mica
- * (0,5 s) sa nu ramana fara date; PASI_MAX * PAS_MS = cat asteapta si cititorul inregistrarii (HISI_FAIL_MS,
- * filepush.cpp). La derulare (setTrickPlay, filepush.h) evtEOF vine ca inainte, ca timeshift-ul derulat pana la capat
- * sa treaca pe direct.
+ * The service marks its own timeshift source before playback. Even the first empty read can then wait for
+ * PASI_MAX retries at PAS_MS intervals (10 s, matching HISI_FAIL_MS). For other files, use the short grace
+ * period until a successful read after an empty one proves the file is growing. Fast forwarding to the
+ * end bypasses both delays so the user can return to live TV.
  * Asteptarea se pune pe toate placile fara libreader; pe una cu driverul cinstit schimba numai cazul in care decodorul
  * ajunge la capat fara derulare (inregistrarea a stat mai mult decat intarzierea): timeshift-ul ramane, in loc sa treaca
  * pe direct. Placile cu libreader (SF8008 si celelalte) raman cum erau: acolo „eof ok” vine numai cu decodorul golit
@@ -62,12 +60,11 @@ struct hdsFinalRedare
  */
 struct hdsFinalRedareCrestere
 {
-	/* PASI_FARA_CRESTERE: la primul capat, inainte sa se fi vazut cresterea (redarea pornita direct, fara pauza), doi
-	   pasi ajung ca o inregistrare in curs sa aduca date; un film terminat primeste evtEOF cu 0,4 s mai tarziu */
+	/* A finished movie only waits for two retries (400 ms). */
 	enum { PAS_MS = 200, PASI_MAX = 50, PASI_FARA_CRESTERE = 2 };
 	int pasi;
 	bool la_capat; /* ultima citire a gasit capatul fisierului */
-	bool creste;   /* fisierul a crescut de cand se reda (timeshift, inregistrare in curs) */
+	bool creste;   /* active timeshift source or observed growth */
 
 	hdsFinalRedareCrestere(): pasi(0), la_capat(false), creste(false) {}
 

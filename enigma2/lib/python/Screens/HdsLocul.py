@@ -2,18 +2,18 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsLocul.py (ecranul) - alegerea locului antenei pe televizor: locul aflat dupa internet (prima optiune, numai cand
-# receptorul are ruta spre internet; din ANT0712A si pe motor fara intrebare), tara si orasul din tabel, sau coordonatele scrise de
-# mana. Locul il tine Components/HdsLocul.py (locul unic al motorului USALS); ecranul doar il arata si il schimba.
-# Tabelul e in imagine (GeoNames, CC BY 4.0; orasele in /usr/share/enigma2/hds-locuri.tsv.gz). Cererea pe internet o
-# face Components/HdsLoculInternet.py, spre serverul nostru. Din 0.8.0 (LOC2: implicit cat timp e internet)
-# locul dupa internet e cel implicit: cat omul nu a ales singur un oras sau coordonate, ecranul il afla din nou la
-# deschidere si il scrie singur, cu sau fara motor (ANT0712A, cererea: "Mișcă ce vrei"; pe motor randul de sus
-# spune ca e aproximativ). Fara internet ramane ultimul loc stiut.
+# HdsLocul.py (screen) - choosing antenna location on TV: location found via internet (first option, only when the receiver has
+# an internet route; from ANT0712A and on motor without asking), country and city from the table, or manually entered coordinates. The location
+# is held by Components/HdsLocul.py (unique USALS motor location); the screen only shows and changes it. The table is in the
+# image (GeoNames, CC BY 4.0; cities in /usr/share/enigma2/hds-locuri.tsv.gz). The internet request is made by
+# Components/HdsLoculInternet.py, to our server. From 0.8.0 (LOC2: default while internet is available) the internet-based
+# location is the default: as long as the user hasn't manually chosen a city or coordinates, the screen finds it again at opening
+# and writes it itself, with or without motor (ANT0712A, request: "Move whatever you want"; on motor, the top row says
+# it is approximate). Without internet, the last known location remains.
 #
-# Il deschid: meniul „Orientarea și setarea antenei" > „Locul antenei", Rotirea antenei („Mergi la satelit" cu locul
-# nestabilit si randul „Schimbă locul antenei"), Setari tuner (randul „Locul antenei"), Calculatorul de unghiuri si
-# mesajul de ecran negru („Locul antenei nu e stabilit", OK). Se inchide cu True cand locul s-a schimbat.
+# Opening it: "Antenna orientation and settings" menu > "Antenna location", Antenna rotation ("Go to satellite" with
+# unset location and "Change antenna location" row), Tuner settings ("Antenna location" row), Angle calculator,
+# and black screen message ("Antenna location not set", OK). Closes with True when location has changed.
 
 from .Screen import Screen
 from .MessageBox import MessageBox
@@ -29,8 +29,8 @@ from Tools.BoundFunction import boundFunction
 from Tools.NumericalTextInput import NumericalTextInput
 from enigma import eTimer
 
-# eliberarea si tinerea sagetilor ajung si la listele de alegere (keymap.xml); fara efect, ca jurnalul sa nu scrie
-# „unknown action" la fiecare apasare (acelasi lucru face Screens/HdsDishMotor.py)
+# releasing and holding the arrows also reaches the selection lists (keymap.xml); no effect, so the log does not
+# write "unknown action" at every press (Screens/HdsDishMotor.py does the same)
 TASTE_FARA_EFECT = ("leftUp", "rightUp", "upUp", "downUp", "leftRepeated", "rightRepeated", "upRepeated", "downRepeated")
 
 
@@ -39,11 +39,11 @@ def N_(text):
 
 
 NOTA = N_("Motorul USALS calculează unghiul spre fiecare satelit din locul tău. Alege țara și orașul cel mai apropiat (o greșeală de câțiva kilometri nu contează) sau scrie coordonatele, dacă le știi exact.")
-# cat de des intreaba ecranul starea cautarii dupa internet (cererea merge pe firul ei)
+# how often the screen asks for the search status via internet (the request runs on its own thread)
 PAS_MS = 250
-# etichetele tastelor colorate: scurte, fiindca lista de deasupra are textele intregi. "Afla locul dupa internet" avea 372
-# px la marimea textului 115% (426 la 130%, 500-720 px in germana, maghiara, portugheza) intr-o tasta de 352 px si trecea pe
-# doua randuri taiate; cele de aici au cel mult 299 px la 130%, in toate cele 13 limbi (masurat cu fontul skinului)
+# colored key labels: short, because the list above has the full texts. "Find location via internet" had 372 px
+# at text size 115% (426 at 130%, 500-720 px in German, Hungarian, Portuguese) in a key of 352 px and went onto two
+# cut lines; those here have at most 299 px at 130%, in all 13 languages (measured with the skin font)
 TASTA_LISTA = N_("Țara și orașul")
 TASTA_DE_MANA = N_("Coordonatele")
 TASTA_INTERNET = N_("După internet")
@@ -54,7 +54,7 @@ def _fara_efect():
 	pass
 
 
-# cifrele ca la telefon, pentru cautarea in liste: 0 si 1 nu scriu nimic in nume de tari si orase, deci scriu cifra
+# digits like on a phone, for searching in lists: 0 and 1 do not write anything in country and city names, so they write the digit
 LITERE_SMS = ("0", "1", "abc2", "def3", "ghi4", "jkl5", "mno6", "pqrs7", "tuv8", "wxyz9")
 MAX_CAUTARE = 30
 INDICIU_CAUTARE = N_("Scrie primele litere ca să găsești mai repede: tastele 0-9 ca la SMS, Verde = tastatura.")
@@ -62,12 +62,12 @@ NIMIC_GASIT = N_("Nimic nu se potrivește. Galben șterge o literă.")
 
 
 class HdsLoculAlegere(Screen):
-	"""Lista tarilor sau a oraselor, cu cautare dupa litere (LOC1, 26.11.2026: tabelul are acum toata lumea, ~245 de tari
-	si pana la cateva sute de orase pe tara; lme, Canada, nu-si gasea tara). Pastreaza felul de chemare al ChoiceBox-ului
-	de pana acum: title, list=[(textul aratat, valoarea)], selection; se inchide cu randul ales (tuplul din list) sau cu
-	None. Literele: tastele 0-9 ca la SMS, tastatura USB, Verde (sau TEXT) tastatura de pe ecran; Galben sterge o
-	litera, Rosu sterge tot. Lista arata numai randurile care contin literele scrise (fara semne: "sao" gaseste "São
-	Paulo", "montr" gaseste "Montréal")."""
+	"""List of countries or cities, with letter search (LOC1, 26.11.2026: the table now has the whole world, ~245 countries
+	and up to several hundred cities per country; lme, Canada, could not find its country). Keeps the calling method of the
+	ChoiceBox used so far: title, list=[(displayed text, value)], selection; closes with the selected row (tuple from list) or
+	with None. Letters: 0-9 keys like SMS, USB keyboard, Green (or TEXT) on-screen keyboard; Yellow deletes a letter,
+	Red deletes everything. The list shows only the rows containing the written letters (without signs: "sao" finds "São
+	Paulo", "montr" finds "Montréal")."""
 	SKIN = """
 	<screen name="HdsLoculAlegere" position="center,center" size="1000,640" title="Alege">
 		<widget source="cautare" render="Label" position="30,15" size="940,44" font="Regular;28" backgroundColor="#2a3350" valign="center" noWrap="1" transparent="0" />
@@ -84,9 +84,9 @@ class HdsLoculAlegere(Screen):
 		Screen.__init__(self, session)
 		self.titlu = title
 		self.setTitle(title)
-		# `list` e numele parametrului din ChoiceBox (cine cheama ramane la fel), deci aici nu e functia list()
+		# `list` is the parameter name from ChoiceBox (the caller remains the same), so this is not the list() function
 		self.toate = [r for r in (list or [])]
-		# orasele se cauta dupa nume (valoarea randului), nu dupa textul cu coordonate (altfel "n" gasea orice "N")
+		# cities are searched by name (row value), not by the coordinate text (otherwise "n" would find any "N")
 		self.numeRand = (lambda r: r[1]) if cautaInValoare else (lambda r: r[0])
 		self.text = ""
 		self.inAsteptare = ""
@@ -125,13 +125,13 @@ class HdsLoculAlegere(Screen):
 		self["sterge"] = ActionMap(["HdsTastaturaStergeActions"], {"deleteBackward": self.stergeLitera}, -1)
 		self.selectieInitiala = selection if isinstance(selection, int) and 0 <= selection < len(self.toate) else 0
 		self.onLayoutFinish.append(self._primaData)
-		# la deschidere si la intoarcerea din tastatura de pe ecran (probele de pe PC au un ecran fals fara onExecBegin)
+		# at startup and upon returning from the on-screen keyboard (PC tests have a fake screen without onExecBegin)
 		if hasattr(self, "onExecBegin"):
 			self.onExecBegin.append(self._modAscii)
 		self.onClose.append(self._laInchidere)
 		self._arataText()
 
-	# ---- lista si cautarea
+	# ---- list and search
 
 	def _primaData(self):
 		if self.toate:
@@ -141,7 +141,7 @@ class HdsLoculAlegere(Screen):
 		return self.text + self.inAsteptare
 
 	def _filtreaza(self):
-		"""randurile care contin literele scrise; cursorul ramane pe randul ales, daca inca se vede"""
+		"""rows containing the written letters; the cursor remains on the selected row, if still visible"""
 		text = self._textCautat()
 		ales = self._curent()
 		self.vazute = L.filtreaza(self.toate, text, self.numeRand) if text else self.toate
@@ -190,12 +190,12 @@ class HdsLoculAlegere(Screen):
 	def renunta(self):
 		self.close(None)
 
-	# ---- literele
+	# ---- letters
 
 	def cifra(self, n):
 		if len(self.text) >= MAX_CAUTARE:
 			return
-		litera = self.sms.getKey(n)  # alta tasta decat inainte: litera veche se confirma (_literaConfirmata)
+		litera = self.sms.getKey(n)  # different key than before: old letter is confirmed (_letterConfirmed)
 		if litera is None:
 			return
 		self.inAsteptare = litera
@@ -210,7 +210,7 @@ class HdsLoculAlegere(Screen):
 			self._arataText()
 
 	def ascii(self):
-		"""o tastatura USB: literele intra in cautare; ce nu e litera (Enter, Esc) merge mai departe (0)"""
+		"""a USB keyboard: letters enter the search; what is not a letter (Enter, Esc) proceeds (0)"""
 		try:
 			from enigma import getPrevAsciiCode
 			cod = getPrevAsciiCode()
@@ -259,7 +259,7 @@ class HdsLoculAlegere(Screen):
 		self._filtreaza()
 
 	def _modAscii(self):
-		"""tastatura USB scrie litere (nu taste de telecomanda) cat e deschisa lista; la inchidere, modul de dinainte"""
+		"""USB keyboard writes letters (not remote control keys) while the list is open; upon closing, the previous mode"""
 		try:
 			from enigma import eRCInput
 			rc = eRCInput.getInstance()
@@ -280,13 +280,13 @@ class HdsLoculAlegere(Screen):
 
 
 class HdsLoculEcran(Screen):
-	"""Locul de acum si felurile de a-l schimba, intr-o lista: "Afla locul dupa internet" (prima, numai cand receptorul
-	are ruta spre internet), "Alege tara si orasul", "Scrie coordonatele". OK alege randul; culorile sunt scurtaturile
-	(verde lista, galben coordonatele, albastru internetul). `mesaj` (de exemplu refuzul unei miscari USALS) se scrie
-	deasupra; `actualizeaza_sec`=False cand cine deschide face singur sec.update() (Setari tuner, la salvare).
-	Tasta albastra e un Label ca celelalte trei, fara convertor: un Label sub ConditionalShowHide nu se creeaza (Label
-	cere source.text, iar convertorul nu-l are); fara internet textul ei e gol. Etichetele tastelor sunt cele scurte
-	(TASTA_*), pe un rand (noWrap); nota sursei are loc de 3 randuri (atatea are la marimea textului 130%)."""
+	"""Current location and ways to change it, in a list: "Find location via internet" (first, only when the receiver has
+	an internet route), "Choose country and city", "Enter coordinates". OK selects the row; colors are shortcuts (green
+	list, yellow coordinates, blue internet). `mesaj` (e.g., refusal of a USALS move) is written above; `actualizeaza_sec`=False
+	when the opener performs sec.update() itself (Tuner settings, at save). The blue key is a Label like the
+	other three, without a converter: a Label under ConditionalShowHide is not created (Label requires source.text,
+	and the converter does not have it); without internet its text is empty. Key labels are the short ones (KEY_*),
+	on one row (noWrap); the source note has room for 3 lines (that many it has at text size 130%)."""
 	SKIN = """
 	<screen name="HdsLoculEcran" position="center,center" size="1000,600" title="Locul antenei">
 		<widget source="mesaj" render="Label" position="30,15" size="940,60" font="Regular;22" foregroundColor="#ffc250" valign="center" />
@@ -310,10 +310,10 @@ class HdsLoculEcran(Screen):
 		self.mesajInitial = mesaj or ""
 		self.cautand = False
 		self._inchis = False
-		# True cat cautarea e cea pornita singura la deschidere (fara ferestre: numai randul de sus)
+		# True while the search is the one started automatically at startup (no windows: only the top row)
 		self.singur = False
 		self._orasDorit = None
-		# ruta spre internet, citita local la deschidere: fara ea optiunea nu apare si nu pleaca nicio cerere
+		# internet route, read locally at startup: without it the option does not appear and no request is sent
 		self.cuInternet = I.retea()
 		self["mesaj"] = StaticText(self._mesajRepaus())
 		self["loc"] = StaticText("")
@@ -336,15 +336,15 @@ class HdsLoculEcran(Screen):
 		self.ceas.callback.append(self._urmareste)
 		self.onClose.append(self.ceas.stop)
 		self.onClose.append(self._laInchidereLoc)
-		# locul scris din alta parte (pagina web) se vede aici fara sa inchizi ecranul
+		# location written from elsewhere (web page) is seen here without closing the screen
 		L.laSchimbare(self._locSchimbat)
 		self.onClose.append(lambda: L.nuMaiAscultaLaSchimbare(self._locSchimbat))
 		self._arata()
-		# La deschidere se afla din nou (numai cat locul e cel dupa internet) si se scrie, cu sau fara motor.
+		# At startup it is found again (only while the location is the internet-based one) and written, with or without motor.
 		self.onLayoutFinish.append(self._cautaSingur)
 
 	def _mesajRepaus(self):
-		"""randul de sus cand nu se cauta: de ce s-a deschis ecranul, altfel felul locului (dupa internet sau ales)"""
+		"""top row when not searching: why the screen was opened, otherwise the type of location (internet-based or chosen)"""
 		return self.mesajInitial or I.textFel()
 
 	def _cautaSingur(self):
@@ -358,7 +358,7 @@ class HdsLoculEcran(Screen):
 		self.ceas.start(PAS_MS, True)
 
 	def _optiuni(self):
-		"""randurile listei, in ordine: locul dupa internet (numai cu ruta spre internet), lista, coordonatele"""
+		"""list rows, in order: internet-based location (only with internet route), list, coordinates"""
 		rez = []
 		if self.cuInternet:
 			rez.append((_(I.OPTIUNE), "internet"))
@@ -370,9 +370,9 @@ class HdsLoculEcran(Screen):
 		self["loc"].setText(_("Locul antenei: %s") % L.textLoc())
 
 	def _locSchimbat(self):
-		"""locul s-a scris (HdsLocul.seteaza) cat timp ecranul e deschis, de exemplu din pagina web: se arata locul nou,
-		iar cine a deschis ecranul afla la inchidere ca locul s-a schimbat. Mesajul de deasupra (de ce s-a deschis
-		ecranul) nu mai e de actualitate; cat se cauta, ramane 'Caut locul...'."""
+		"""location was written (HdsLocul.set) while the screen is open, e.g., from the web page: the new location is shown, and
+		the opener finds out upon closing that the location has changed. The message above (why the screen was opened)
+		is no longer relevant; while searching, it remains 'Finding location...'."""
 		self.schimbat = True
 		self.mesajInitial = ""
 		if not self.cautand:
@@ -397,21 +397,21 @@ class HdsLoculEcran(Screen):
 		else:
 			self.lista()
 
-	# ---- locul dupa internet (Components/HdsLoculInternet.py)
+	# ---- internet-based location (Components/HdsLoculInternet.py)
 
 	def internet(self):
-		"""Cerere explicita: locul redevine cel dupa internet si se scrie, cu sau fara motor (ANT0712A)."""
+		"""Explicit request: the location becomes the internet-based one again and is written, with or without motor (ANT0712A)."""
 		if not self.cuInternet:
 			return
 		L.alegeInternet()
 		if self.cautand:
-			# cautarea pornita singura la deschidere continua; rezultatul se arata acum ca pentru o alegere a omului
+			# search started automatically at startup continues; the result is now shown as for a user choice
 			self.singur = False
 			I.CAUTARE.porneste(scrie=True, actualizeaza_sec=self.actualizeaza_sec, la_cerere=True)
 			return
 		self.singur = False
 		if not I.CAUTARE.porneste(scrie=True, actualizeaza_sec=self.actualizeaza_sec, la_cerere=True):
-			# ruta a disparut intre timp: nicio cerere; omul afla de ce si primeste lista
+			# route disappeared in the meantime: no request; the user finds out why and receives the list
 			self.cuInternet = False
 			self["optiuni"].setList(self._optiuni())
 			self["key_blue"].setText("")
@@ -433,14 +433,14 @@ class HdsLoculEcran(Screen):
 		self._rezultat(st)
 
 	def _rezultat(self, st):
-		"""Locul gasit e deja scris (si pe motor, ANT0712A). Un refuz (antena se roteste, o inregistrare) sau o eroare
-		(fara internet, serverul nu raspunde): la cautarea pornita singura numai in randul de sus, la cea ceruta de om
-		fereastra, apoi lista, ca pana acum"""
+		"""Found location is already written (also on motor, ANT0712A). A refusal (antenna rotates, a recording) or an error (no
+		internet, server does not respond): for the search started automatically only in the top row, for the one requested by the
+		user a window, then the list, as before"""
 		if self._inchis:
 			return
 		singur, self.singur = self.singur, False
 		if st["stare"] == I.GASIT and st.get("scris") is None:
-			# omul a ales intre timp singur locul: ramane al lui, fara nicio fereastra
+			# the user has chosen the location manually in the meantime: it remains theirs, without any window
 			self._arata()
 			return
 		if st["stare"] == I.GASIT and st["gasit"] and st.get("scris"):
@@ -457,12 +457,12 @@ class HdsLoculEcran(Screen):
 			return
 		self.session.openWithCallback(lambda *a: self.lista(), MessageBox, st["mesaj"], MessageBox.TYPE_INFO)
 
-	# ---- tara si orasul
+	# ---- country and city
 
 	def lista(self, tara=None, oras=None):
-		"""lista tarilor; `tara` si `oras` (locul gasit dupa internet, refuzat) sunt alese dinainte"""
-		# toata lumea, cu numele in limba meniului si in ordinea lui (LOC1); aleasa dinainte: tara de data trecuta, altfel
-		# tara limbii meniului (nu mai e Romania pentru oricine)
+		"""list of countries; `tara` and `oras` (location found via internet, refused) are pre-selected"""
+		# whole world, with names in the menu language and in its order (LOC1); pre-selected: country from last time, otherwise country
+		# of the menu language (it is no longer Romania for everyone)
 		tari = L.tariAfisate()
 		curenta = tara or L.taraImplicita()
 		ales = 0
@@ -501,7 +501,7 @@ class HdsLoculEcran(Screen):
 			return
 		self._dupa(*L.seteaza(loc[0], loc[1], cod, rezultat[1], L.SURSA_TABEL, actualizeaza_sec=self.actualizeaza_sec))
 
-	# ---- coordonatele scrise de mana
+	# ---- manually written coordinates
 
 	def deMana(self):
 		self.session.openWithCallback(self._dinMana, HdsLoculDeMana, actualizeaza_sec=self.actualizeaza_sec)
@@ -519,15 +519,15 @@ class HdsLoculEcran(Screen):
 		self["mesaj"].setText(self._mesajRepaus())
 		self._arata()
 		text = _("Locul antenei este acum: %s") % L.textLoc()
-		# randul locului scris de mana (ANT0712A: varianta salvata singura sau varianta posibila), cu timp de citit
+		# manually written location row (ANT0712A: automatically saved variant or possible variant), with reading time
 		self.session.open(MessageBox, "%s\n%s" % (text, info) if info else text, MessageBox.TYPE_INFO, timeout=12 if info else 5)
 
 
 class HdsLoculDeMana(Screen, ConfigListScreen):
-	"""longitudinea si latitudinea in grade cu trei zecimale (cifrele telecomenzii), partea fata de Greenwich si fata de
-	ecuator. Ordinea randurilor e cea din Setarile tunerului OE-Alliance (Longitude, East/West, Latitude, North/South):
-	cine vine din alta imagine scrie numerele in ordinea cu care e obisnuit (asistenta 681415: 30 si 41 scrise invers).
-	Sub randuri, locul scris in cuvinte ("41,000 N, 30,000 E"), pus la zi la fiecare schimbare."""
+	"""longitude and latitude in degrees with three decimals (remote control digits), side relative to Greenwich and relative to
+	the equator. The order of rows is that of the OE-Alliance Tuner Settings (Longitude, East/West, Latitude, North/South): whoever
+	comes from another image writes the numbers in the order they are used to (681415 assistance: 30 and 41 written in reverse).
+	Below the rows, the location written in words ("41,000 N, 30,000 E"), updated at every change."""
 	SKIN = """
 	<screen name="HdsLoculDeMana" position="center,center" size="900,440" title="Coordonatele antenei">
 		<widget name="config" position="30,30" size="840,200" font="Regular;24" secondfont="Regular;16" itemHeight="48" scrollbarMode="showOnDemand" />
@@ -544,7 +544,7 @@ class HdsLoculDeMana(Screen, ConfigListScreen):
 		self.setTitle(_("Coordonatele antenei"))
 		self.actualizeaza_sec = actualizeaza_sec
 		lat, lon = L.locul() or (0, 0)
-		# gradele tastate ca la calculator: "30" si "030" dau 30 (Components/HdsLocul.py, campGrade; orion_bilo)
+		# degrees typed like on a calculator: "30" and "030" give 30 (Components/HdsLocul.py, campGrade; orion_bilo)
 		self.lat = NoSave(L.campGrade(L.LAT_MAX // 1000, lat))
 		self.nord = NoSave(ConfigSelection([("north", _("Nord")), ("south", _("Sud"))], "north" if lat >= 0 else "south"))
 		self.lon = NoSave(L.campGrade(L.LON_MAX // 1000, lon))
@@ -560,7 +560,7 @@ class HdsLoculDeMana(Screen, ConfigListScreen):
 		for element in (self.lon, self.est, self.lat, self.nord):
 			element.addNotifier(self._arataScris, initial_call=False)
 		self._arataScris()
-		# nota fara Romania (LOC1): imaginea e pentru toata lumea; America e la vest, emisfera sudica la sud
+		# note without Romania (LOC1): the image is for everyone; America is to the west, southern hemisphere to the south
 		self["nota"] = StaticText(_(NOTA_DE_MANA))
 		self["key_red"] = StaticText(_("Renunță"))
 		self["key_green"] = StaticText(_("Salvează"))
@@ -572,7 +572,7 @@ class HdsLoculDeMana(Screen, ConfigListScreen):
 		}, -2)
 
 	def _valori(self):
-		"""(lat_mii, lon_mii) cu semn, din randuri (nord si est pozitive)"""
+		"""(lat_mii, lon_mii) with sign, from rows (north and east positive)"""
 		lat = int(self.lat.value[0]) * 1000 + int(self.lat.value[1])
 		lon = int(self.lon.value[0]) * 1000 + int(self.lon.value[1])
 		return (-lat if self.nord.value == "south" else lat), (-lon if self.est.value == "west" else lon)
@@ -594,9 +594,9 @@ class HdsLoculDeMana(Screen, ConfigListScreen):
 			lat = -lat
 		if self.est.value == "west":
 			lon = -lon
-		# departe de tara receptorului, dar cu emisferele schimbate (sau latitudinea cu longitudinea) aproape: fara
-		# intrebare (ANT0712A, cererea); varianta se salveaza singura numai cand e dovedita, altfel ce s-a scris,
-		# iar randul de informatie apare langa "Locul antenei este acum" (Components/HdsLocul.py, locScris; la fel in web)
+		# far from the receiver's country, but with hemispheres swapped (or latitude with longitude) almost: without
+		# prompt (ANT0712A, request); the variant is saved automatically only when proven, otherwise what was written,
+		# and the information row appears next to "Antenna location is now" (Components/HdsLocul.py, locScris; same in web)
 		lat, lon, info = L.locScris(lat, lon)
 		self._scrie(lat, lon, info)
 
@@ -609,7 +609,7 @@ class HdsLoculDeMana(Screen, ConfigListScreen):
 
 
 def deschide(session, apoi=None, mesaj=None, actualizeaza_sec=True):
-	"""alegerea locului; `apoi(schimbat)` dupa inchidere"""
+	"""location selection; `apoi(schimbat)` after closing"""
 	def gata(schimbat=False):
 		if apoi is not None:
 			apoi(bool(schimbat))

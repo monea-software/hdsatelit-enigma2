@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Indicatoarele de acces cerute de teme, pe PMT si ECM validate ale imaginii."""
+"""Access indicators requested by themes, on the image's validated PMT and ECM."""
 import re
 import weakref
 from enigma import eTimer, iServiceInformation
@@ -8,8 +8,8 @@ from Components.Converter.Converter import Converter
 from Components.Converter import HdsCommon as C
 from Components.Element import cached, reportElementError
 
-# Gruparile numerice ale interfetei temei sunt date publice. Numele sistemului
-# afisat ramane cel din registrul imaginii, separat de aceste grupari pentru pictograme.
+# Numeric groupings of the theme interface are public data. The displayed system
+# name remains the one from the image registry, separate from these groupings for icons.
 GRUPE = {
  'Beta':((5890,5890),(5922,5922),(5986,5986)), 'Ird':((1536,1791),),
  'Seca':((256,511),), 'Via':((1280,1535),), 'Nagra':((6144,6399),),

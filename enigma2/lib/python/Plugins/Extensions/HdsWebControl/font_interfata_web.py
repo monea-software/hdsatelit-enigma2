@@ -2,22 +2,22 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# font_interfata_web.py: "Fontul interfetei" in interfata web (HdsWebControl).
+# font_interfata_web.py: "Interface font" in the web interface (HdsWebControl).
 #
-# Pe televizor: Meniu > Interfata si aspect > Fontul interfetei (Screens/HdsFontInterfata.py). Aici: aceleasi familii,
-# aceeasi alegere, aceeasi verificare a literelor limbii meniului, din aceeasi logica (Components/HdsFontInterfata.py).
-# Proba din pagina e scrisa chiar cu fisierele fontului de pe receptor (@font-face din /api/font-interface-file), deci
-# arata ce se va vedea pe televizor.
+# On TV: Menu > Interface and appearance > Interface font (Screens/HdsFontInterfata.py). Here: the same families, the
+# same choice, the same menu language character check, from the same logic (Components/HdsFontInterfata.py). The test
+# on the page is written using the font files from the receiver (@font-face from /api/font-interface-file), so it
+# shows what will be seen on the TV.
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/font-interface                          familiile, alegerea de acum, limba meniului
-#   POST /api/font-interface-set?id=<familie>     foloseste familia (pe loc si la pornire)
-#   GET  /api/font-interface-file?id=<familie>&rol=regular|bold|cond   fisierul TTF (numai cele din tabel)
-#   GET  /font-interface                              pagina
+# Routes (common gate HdsJsonResource; anything that changes something requires, with cookie, POST,
+#   same origin and CSRF header): GET /api/font-interface families, current choice, menu
+#   language POST /api/font-interface-set?id=<family> uses the family (instantly
+#   and on boot) GET /api/font-interface-file?id=<family>&role=regular|bold|cond TTF file
+#   (only those in the table) GET /font-interface page
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2; addFont trebuie chemat chiar pe el (lista fonturilor din
-# lib/gdi/font.cpp nu are lacat pentru cititori). Fisierul de font se citeste o data (cel mult 600 KB). Modulul nu
-# importa nimic din enigma2 la incarcare.
+# THREAD: render_GET / render_POST runs on the enigma2 thread; addFont must be called on it (the font list
+# from lib/gdi/font.cpp has no lock for readers). The font file is read once (at most 600 KB). The module
+# imports nothing from enigma2 on load.
 
 import os
 
@@ -62,7 +62,7 @@ def seteaza(argumente, F=None, config=None, addFont=None, verifica=None, configf
 
 
 def fisier(argumente, F=None, **cai):
-	"""(octetii fontului, None) sau (None, motivul). Numai fisierele din tabelul familiilor."""
+	"""(font bytes, None) or (None, reason). Only files from the family table."""
 	F = _f(F)
 	fid, rol = argumente.get("id", ""), argumente.get("rol", "")
 	if F.familie(fid) is None or rol not in F.ROLURI:
@@ -94,7 +94,7 @@ def argumente(request):
 
 
 def rute(baza, resource, F=None):
-	"""({nume: resursa de sub /api}, {nume: resursa paginii}). `baza` e HdsJsonResource din plugin.py."""
+	"""({name: resource under /api}, {name: page resource}). `baza` is HdsJsonResource from plugin.py."""
 
 	class StareResource(baza):
 		def render_GET(self, request):
@@ -113,13 +113,13 @@ def rute(baza, resource, F=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class FisierResource(baza):
 		def render_GET(self, request):
 			try:
 				args = argumente(request)
-				# Fontul CJK este mare: producatorul de fisiere il trimite pe bucati, fara o copie intreaga in RAM.
+				# The CJK font is large: the file producer sends it in pieces, without a full copy in RAM.
 				if args.get("id") == "notocjk" and args.get("rol") in _f(F).ROLURI and _f(F).familie("notocjk"):
 					cale = _f(F).cale("notocjk", args["rol"])
 					if os.path.getsize(cale) > MAXIM_CJK:
@@ -150,7 +150,7 @@ def rute(baza, resource, F=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /watchdog: numai din casa, cu browserul asociat sau ?token=."""
+	"""Same gateway as /watchdog: only from home, with the associated browser or ?token=."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -303,11 +303,11 @@ citeste();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -342,10 +342,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

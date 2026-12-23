@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from Components.Converter.Converter import Converter
 from Components.Element import cached
 
@@ -13,6 +13,9 @@ class FrontendInfo(Converter, object):
 
 	def __init__(self, type):
 		Converter.__init__(self, type)
+		self.dvb_only = type in ("DvbSNRdB", "DvbBER")
+		if self.dvb_only:
+			type = type[3:]
 		if type == "BER":
 			self.type = self.BER
 		elif type == "SNR":
@@ -28,9 +31,29 @@ class FrontendInfo(Converter, object):
 		else:
 			self.type = self.LOCK
 
+	def _flux(self):
+		if self.type not in (self.BER, self.SNR, self.SNRdB, self.AGC):
+			return None
+		nav = getattr(getattr(self.source, "service_source", None), "__self__", None)
+		if nav is None or getattr(self.source, "frontend_source", None):
+			return None
+		from Components.Converter import HdsCommon as C
+		return C.flux_nav(nav)
+
 	@cached
 	def getText(self):
 		assert self.type not in (self.LOCK, self.SLOT_NUMBER), "the text output of FrontendInfo cannot be used for lock info"
+		flux = self._flux()
+		if flux is not None:
+			if self.dvb_only:
+				return ""
+			from Components.Converter import HdsCommon as C
+			if self.type == self.BER:
+				return C.tampon_flux(flux) or "-"
+			if self.type == self.AGC:
+				ms = flux.get("raspuns_ms")
+				return "%d ms" % ms if ms is not None else "-"
+			return C.debit_flux(flux) or "-"
 		percent = None
 		if self.type == self.BER: # as count
 			count = self.source.ber
@@ -75,6 +98,9 @@ class FrontendInfo(Converter, object):
 	@cached
 	def getValue(self):
 		assert self.type != self.LOCK, "the value/range output of FrontendInfo can not be used for lock info"
+		flux = self._flux()
+		if flux is not None:
+			return 0 if self.type == self.BER else int(flux.get("buffer_pct", 0) * 65535 / 100)
 		if self.type == self.AGC:
 			return self.source.agc or 0
 		elif self.type == self.SNR:

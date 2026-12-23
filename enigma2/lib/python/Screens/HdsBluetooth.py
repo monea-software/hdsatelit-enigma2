@@ -92,7 +92,7 @@ class HdsBluetooth(Screen):
 
 	def schimbaSunetul(self):
 		if self.tip == "controler":
-			# BTF1512A: tastele controlerului (profilul, „apasa butonul pe care il vrei”)
+			# Controller profile and button learning.
 			from Screens.HdsControlere import HdsControlere
 			self.session.open(HdsControlere)
 			return
@@ -115,7 +115,7 @@ class HdsBluetooth(Screen):
 				if self.tip == "telecomanda":
 					self["nota"].setText(_("Vu+ BLE: ține AUDIO + MENU apăsate 5 secunde, apoi apasă GALBEN. Pentru alte telecomenzi, folosește modul lor de asociere."))
 				elif self.tip == "controler":
-					# BTF1512A: asocierea controlerului, pas cu pas; pe cablu USB merge fara asociere
+					# BTF1512A: controller pairing, step by step; on USB cable it works without pairing
 					self["nota"].setText(_("1. Pune controlerul în modul de asociere (pașii de mai jos).  2. Apasă GALBEN.  3. Alege controlerul și apasă OK. Pe cablu USB merge fără asociere."))
 					self["sunet"].setText(_("PS4: ține apăsate SHARE și PS până clipește repede lumina. PS5: ține apăsate CREATE și PS până clipește lumina din jurul touchpad-ului. Xbox: ține apăsat butonul mic de asociere de sus până clipește repede sigla."))
 				else:
@@ -140,7 +140,15 @@ class HdsBluetooth(Screen):
 		if tip is None:
 			return
 		s = sunet.stare() if tip == "casti" else manager.stare()
-		rows = [(r["nume"] + " - " + (_("legătură Bluetooth activă") if r["conectata"] else _("asociată") if r["asociata"] else _("nouă")), r["id"]) for r in s["dispozitive"]]
+		rows = []
+		for r in s["dispozitive"]:
+			if r["conectata"]:
+				status = _("legătură Bluetooth activă")
+			elif r.get("fara_nume"):
+				status = _("asociat") if r["asociata"] else _("nou")
+			else:
+				status = _("asociată") if r["asociata"] else _("nouă")
+			rows.append((r["nume"] + " - " + status, r["id"]))
 		if rows != self.last:
 			from Components.HdsCursorLista import pune_randurile
 			pune_randurile(self["lista"], rows, cheie=1)

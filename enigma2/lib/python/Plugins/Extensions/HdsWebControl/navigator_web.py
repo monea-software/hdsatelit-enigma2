@@ -2,55 +2,55 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# navigator_web.py: „Navigator web” in interfata web (HdsWebControl).
+# navigator_web.py: "Web navigator" in the web interface (HdsWebControl).
 #
-# Pe televizor: Meniu > Media > Navigator web (Plugins/Extensions/HdsNavigator), butonul Albastru din ecranul camului,
-# meniul navigatorului si Setari > Surse Internet > „Setări navigator web”. Aici, aceleasi lucruri:
-#   - starea navigatorului de pe televizor (deschis sau nu, modul, felul desenului, campul activ, marirea), fara adrese;
-#   - textul scris aici ajunge in campul de text activ de pe televizor (in navigator sau intr-o fereastra de text a
-#     enigma2: Plugins/Extensions/HdsNavigator/campuri.py). Numai dintr-un browser (cookie sau intrat liber din casa, + antetul CSRF),
-#     niciodata cu ?token=; textul sta numai in corpul cererii si nu se scrie in niciun jurnal;
-#   - „Deschide pe televizor” pentru o adresa scrisa aici, pentru pagina de pornire si pentru interfata camului;
-#   - setarile (aceleasi setari config.plugins.hdsnavigator ca pe televizor), favoritele, stergerea datelor;
-#   - HbbTV: semnul rosu din bara si "Șterge datele HbbTV" (datele aplicatiilor HbbTV ale canalelor);
-#     "Pornirea automată a aplicațiilor HbbTV" (ca pe televizor); o aplicatie pornita automat si inca
-#     nevazuta nu e "navigatorul deschis": deschiderea si stergerile o opresc pe loc (lansator.cedeaza);
-#     "HbbTV clar" (desenul la marimea intreaga, oprit din fabrica), ca pe televizor, de la urmatoarea pornire a
-#     aplicatiei;
-#   - chenarul pe selectie si stilul lui (0.2.7): culoarea, forma, grosimea, pulsul, viteza, ca pe
-#     televizor (randurile stilului se vad numai cu chenarul pornit, viteza numai cu pulsul pornit); cu navigatorul
-#     deschis pe televizor, chenarul se schimba pe loc (Navigator.schimbaChenar).
+# On TV: Menu > Media > Web navigator (Plugins/Extensions/HdsNavigator), Blue button in the cam screen, navigator
+# menu and Settings > Internet Sources > "Web navigator settings". Here, the same things:
+#   - status of the TV browser (open or not, mode, drawing type, active field, zoom), without URLs;
+#   - text written here ends up in the active text field on TV (in browser or in a text window of enigma2:
+#     Plugins/Extensions/HdsNavigator/campuri.py). Only from a browser (cookie or entered freely from home, + CSRF header),
+#     never with ?token=; text stays only in request body and is not written to any log;
+#   - "Open on TV" for an address written here, for the home page, and for the cam interface;
+#   - settings (same config.plugins.hdsnavigator settings as on TV), favorites, data deletion;
+#   - HbbTV: red sign in the bar and "Delete HbbTV data" (HbbTV application data of channels);
+#     "Automatic startup of HbbTV applications" (as on TV); an automatically started application
+#     not yet seen is not "browser open": opening and deletions stop it immediately (launcher.cedeaza);
+#     "HbbTV clear" (drawing at full size, off by default), as on TV, from the next application
+#     startup;
+#   - selection border and its style (0.2.7): color, shape, thickness, pulse, speed, as on
+#     TV (style rows are visible only with border on, speed only with pulse on); with the navigator open
+#     on TV, the border changes on the spot (Navigator.schimbaChenar).
 #
-# O SINGURA LOGICA: setarile, favoritele si stergerea sunt in Plugins/Extensions/HdsNavigator/setari.py, textul in
-# campuri.py, starea in lansator.py; paginile nu le scriu a doua oara.
+# SINGLE LOGIC: settings, favorites, and deletion are in Plugins/Extensions/HdsNavigator/setari.py, text in
+# campuri.py, state in lansator.py; pages do not write them a second time.
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/browser                        starea, setarile cu alegerile, favoritele, unde ar ajunge textul
-#   POST /api/browser-text                   text=... (in corp): in campul activ de pe televizor; fara ?token=
-#   POST /api/browser-open               adresa=... (gol: pagina de pornire): navigatorul pe televizor
-#   POST /api/browser-cam                    port=... (cand camul are mai multe): interfata web a camului pe televizor
-#   POST /api/browser-close                inchide navigatorul de pe televizor
-#   POST /api/browser-set                pagina_pornire, marire, font_minim, desen, chenar (1|0), chenar_culoare,
-#                                              chenar_forma, chenar_grosime, chenar_puls (1|0), chenar_viteza (oricare)
-#   POST /api/browser-favourite-add         adresa, titlu
-#   POST /api/browser-favourite-delete         index
-#   POST /api/browser-delete-data          confirmat=1
-#   POST /api/browser-delete-hbbtv           confirmat=1 (cu aplicatia HbbTV inchisa)
-#   (navigator-seteaza primeste si hbbtv=1|0, setarea principala HbbTV, hbbtv_semn=1|0, hbbtv_autostart=1|0 si
-#   hbbtv_clar=1|0;
-#   GET /api/browser da in hbbtv.ultima motivul ultimei aplicatii HbbTV care nu s-a deschis, ca pe televizor:
-#   Components/HdsHbbtvPornire.ultima)
-#   GET  /browser                            pagina
+# Routes (common gate of HdsJsonResource: local network, then ?token= or the associated browser cookie;
+# anything that changes something requires cookie, POST, same origin
+#   and panel CSRF header): GET /api/browser state, settings with choices, favorites, where the
+#   text would end up POST /api/browser-text text=... (in body): in the active field on TV; without
+#   ?token= POST /api/browser-open address=... (empty: home page): navigator on TV POST
+#   /api/browser-cam port=... (when the cam has several): web interface of the cam on TV POST /api/browser-close
+#   close navigator on TV POST /api/browser-set pagina_pornire, zoom,
+#   font_minim, draw, border (1|0), chenar_culoare, chenar_forma, chenar_grosime, chenar_puls (1|0),
+#                                              chenar_viteza (any) POST /api/browser-favourite-add address,
+#   title POST /api/browser-favourite-delete index
+#   POST /api/browser-delete-data confirmed=1
+#   POST /api/browser-delete-hbbtv confirmed=1
+#   (with application HbbTV closed) (navigator-set also receives hbbtv=1|0,
+#   main setting HbbTV, hbbtv_semn=1|0, hbbtv_autostart=1|0 and hbbtv_clar=1|0; GET /api/browser
+#   gives in
+#   hbbtv.last the reason for the last application HbbTV that did not open, as on TV:
+#   Components/HdsHbbtvPornire.last)
+#   GET /browser page
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2; nimic nu asteapta (fisierul favoritelor e mic).
+# THREAD: render_GET / render_POST runs on the enigma2 thread; nothing waits (favorites file is small).
 
 SETARI = ("pagina_pornire", "marire", "font_minim", "desen", "agent_tv", "opreste_iptv", "chenar", "chenar_culoare", "chenar_forma", "chenar_grosime",
 	"chenar_puls", "chenar_viteza", "cache_disc", "pastreaza_youtube", "youtube_reluare_derulare", "spatial_ecran", "bara_fara_animatie", "hbbtv_cadre_reduse")
 ALEGERI = ("marire", "font_minim", "desen", "agent_tv", "chenar_culoare", "chenar_forma", "chenar_grosime", "chenar_viteza")
 DA_NU = ("chenar", "chenar_puls", "opreste_iptv", "cache_disc", "pastreaza_youtube", "youtube_reluare_derulare", "spatial_ecran", "bara_fara_animatie", "hbbtv_cadre_reduse")
 CHENAR = ("chenar", "chenar_culoare", "chenar_forma", "chenar_grosime", "chenar_puls", "chenar_viteza")
-# randurile care se vad numai cand alte setari au o anumita valoare (ca pe televizor, setari.randuriChenar)
+# rows that are visible only when other settings have a certain value (like on the TV, settings.randuriChenar)
 DEPINDE = {
 	"chenar_culoare": [["chenar", "1"]],
 	"chenar_forma": [["chenar", "1"]],
@@ -63,7 +63,7 @@ MAX_TEXT = 4096
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -77,7 +77,7 @@ def _t(text):
 
 
 class Legaturi(object):
-	"""Modulele pluginului HdsNavigator si deschiderea ecranelor; probele de pe PC dau altele."""
+	"""Plugin modules HdsNavigator and opening screens; tests from PC yield others."""
 
 	def __init__(self):
 		from Plugins.Extensions.HdsNavigator import setari, lansator, campuri
@@ -150,12 +150,12 @@ def _alegeri(element):
 
 
 def stare(N=None, sesiune=None):
-	"""Pentru GET /api/browser. Fara adrese de pagini si fara texte din pagini."""
+	"""For GET /api/browser. No page addresses and no texts from pages."""
 	N = _n(N)
 	c = N.S.initConfig()
 	nav = N.L.activ()
 	if nav is not None and getattr(getattr(nav, "a", None), "fundal", False) is True:
-		nav = None   # aplicatia HbbTV pornita automat, inca nevazuta
+		nav = None   # application HbbTV started automatically, not yet visible
 	st = nav.stareWeb() if nav is not None else {"stare": "oprit", "mod": "", "desen": "", "rezerva": "", "camp": "niciunul", "marire": 0}
 	fel, parola = N.campuri.tinta(sesiune)
 	setari = {"pagina_pornire": {"eticheta": _t(N.S.ETICHETE["pagina_pornire"]), "valoare": c.pagina_pornire.value,
@@ -195,8 +195,8 @@ def stare(N=None, sesiune=None):
 
 
 def _ultimaHbbtv(N):
-	"""Motivul ultimei aplicatii HbbTV care nu a pornit, s-a inchis singura sau nu s-a aratat (text tradus, fara adrese),
-	sau None."""
+	"""Reason for the last application HbbTV that did not start, closed itself, or did not show (translated text, no addresses),
+	or None."""
 	f = getattr(N, "ultimaHbbtv", None)
 	if f is None:
 		return None
@@ -211,8 +211,8 @@ def _ultimaHbbtv(N):
 
 
 def _activ(N):
-	"""Navigatorul deschis pe televizor, dupa ce o aplicatie HbbTV pornita automat si inca nevazuta a lasat locul
-	(lansator.cedeaza)."""
+	"""Navigator open on the TV, after an automatically started and not yet visible application HbbTV has yielded
+	(launcher.yields)."""
 	f = getattr(N.L, "cedeaza", None)
 	return f() if f is not None else N.L.activ()
 
@@ -224,14 +224,14 @@ def _cuStare(rez, N, sesiune):
 
 
 def trimiteText(argumente, N=None, sesiune=None):
-	"""POST /api/browser-text: textul numai in corp; raspunsul nu il repeta."""
+	"""POST /api/browser-text: text only in body; the response does not repeat it."""
 	N = _n(N)
 	text = argumente.get("text", "")
 	if not text:
 		return _cuStare({"result": False, "message": _t("Scrie întâi textul.")}, N, sesiune)
 	if len(text) > MAX_TEXT:
 		return _cuStare({"result": False, "message": _t("Textul este prea lung (cel mult %d de semne).") % MAX_TEXT}, N, sesiune)
-	# fara semne de control, in afara de randul nou (campurile cu mai multe randuri)
+	# no control characters, except for the new line (multi-line fields)
 	text = "".join(ch for ch in text if ch == "\n" or ord(ch) >= 0x20)
 	ok, fel = N.campuri.trimite(sesiune, text)
 	if ok:
@@ -245,7 +245,7 @@ def trimiteText(argumente, N=None, sesiune=None):
 
 
 def deschide(argumente, N=None, sesiune=None):
-	"""POST /api/browser-open: adresa pe televizor; cu navigatorul deschis, pagina se schimba in el."""
+	"""POST /api/browser-open: address on the TV; with the navigator open, the page changes inside it."""
 	N = _n(N)
 	if sesiune is None:
 		return _cuStare({"result": False, "message": _t("Interfața web nu are încă legătura cu televizorul. Încearcă peste câteva secunde.")}, N, sesiune)
@@ -266,7 +266,7 @@ def deschide(argumente, N=None, sesiune=None):
 
 
 def deschideCam(argumente, N=None, sesiune=None):
-	"""POST /api/browser-cam: acelasi lucru ca butonul Albastru din ecranul camului."""
+	"""POST /api/browser-cam: same thing as the Blue button on the cam screen."""
 	N = _n(N)
 	if sesiune is None:
 		return _cuStare({"result": False, "message": _t("Interfața web nu are încă legătura cu televizorul. Încearcă peste câteva secunde.")}, N, sesiune)
@@ -295,7 +295,7 @@ def _valoareAleasa(element, text):
 
 
 def seteaza(argumente, N=None, sesiune=None, configfile=None):
-	"""POST /api/browser-set: toate valorile primite trebuie sa fie bune, altfel nu se schimba nimic."""
+	"""POST /api/browser-set: all received values must be valid, otherwise nothing changes."""
 	N = _n(N)
 	c = N.S.initConfig()
 	noi = {}
@@ -330,7 +330,7 @@ def seteaza(argumente, N=None, sesiune=None, configfile=None):
 	configfile.save()
 	if schimbate & set(("hbbtv", "hbbtv_autostart", "hbbtv_virtual")):
 		try:
-			# HbbTV si pornirea automata se aplica pe loc pe televizor (Components/HdsHbbtvPornire.setari_salvate)
+			# HbbTV and automatic startup apply instantly on the TV (Components/HdsHbbtvPornire.setari_salvate)
 			from Components import HdsHbbtvPornire
 			HdsHbbtvPornire.setari_salvate()
 		except Exception as e:
@@ -339,7 +339,7 @@ def seteaza(argumente, N=None, sesiune=None, configfile=None):
 	nav = N.L.activ()
 	chenar_pe_loc = False
 	if nav is not None and schimbate & set(CHENAR) and nav.mod != N.L.MOD_HBBTV:
-		# chenarul si stilul lui se vad pe loc in navigatorul deschis pe televizor
+		# the border and its style are visible instantly in the navigator open on the TV
 		chenar_pe_loc = nav.schimbaChenar(N.S.setariChenar(c))
 	if chenar_pe_loc and schimbate - set(CHENAR):
 		mesaj += " " + _t("Chenarul se schimbă acum pe televizor; celelalte setări se folosesc la următoarea deschidere a navigatorului.")
@@ -378,7 +378,7 @@ def stergeDatele(argumente, N=None, sesiune=None):
 
 
 def stergeHbbtv(argumente, N=None, sesiune=None):
-	"""POST /api/browser-delete-hbbtv: datele aplicatiilor HbbTV (ca pe televizor, Setari navigator web)."""
+	"""POST /api/browser-delete-hbbtv: data of applications HbbTV (like on the TV, Web browser settings)."""
 	N = _n(N)
 	if argumente.get("confirmat") != "1":
 		return _cuStare({"result": False, "message": _t("Se cere confirmarea (confirmat=1).")}, N, sesiune)
@@ -395,7 +395,7 @@ def stergeHbbtv(argumente, N=None, sesiune=None):
 def argumente(request, permise=SETARI + ("adresa", "titlu", "index", "confirmat", "port", "hbbtv", "hbbtv_semn",
 		"hbbtv_autostart", "hbbtv_virtual", "hbbtv_clar"),
 		maxim=MAX_VALOARE):
-	"""Argumentele cererii (adresa sau corpul formularului), fara token; numai cheile cunoscute."""
+	"""Request arguments (address or form body), without token; only known keys."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -410,14 +410,14 @@ def argumente(request, permise=SETARI + ("adresa", "titlu", "index", "confirmat"
 
 
 def cuJeton(request):
-	"""Cererea poarta ?token= (sau token in corp): textul nu se primeste asa, numai din browserul asociat."""
+	"""The request carries ?token= (or token in body): the text is not received this way, only from the associated browser."""
 	return any((k.decode("utf-8", "replace") if isinstance(k, bytes) else k) == "token"
 		for k in (getattr(request, "args", None) or {}))
 
 
 def rute(baza, resource, sesiune=None, N=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py; `sesiune`
-	e o functie care da sesiunea enigma2."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py; `sesiune` is a
+	function that provides the enigma2 session."""
 
 	def _ses():
 		try:
@@ -426,7 +426,7 @@ def rute(baza, resource, sesiune=None, N=None):
 			return None
 
 	class StareResource(baza):
-		"""GET /api/browser: numai citire."""
+		"""GET /api/browser: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -435,7 +435,7 @@ def rute(baza, resource, sesiune=None, N=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class TextResource(baza):
-		"""POST /api/browser-text: numai dintr-un browser, nu cu cheia pentru scripturi; textul nu apare in nicio eroare."""
+		"""POST /api/browser-text: only from a browser, not with the key for scripts; the text does not appear in any error."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -460,7 +460,7 @@ def rute(baza, resource, sesiune=None, N=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class DeschideResource(_Schimba):
 		lucru = staticmethod(deschide)
@@ -487,7 +487,7 @@ def rute(baza, resource, sesiune=None, N=None):
 		lucru = staticmethod(stergeHbbtv)
 
 	class PaginaResource(resource.Resource):
-		"""GET /browser: pagina „Navigator web”."""
+		"""GET /browser: "Web browser" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -509,7 +509,7 @@ def rute(baza, resource, sesiune=None, N=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /cpu si /languages."""
+	"""Same gate as /cpu and /languages."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -554,7 +554,7 @@ ETICHETE = {
 	"TRIMITE": N_("Trimite pe televizor"),
 	"DESCHIDE": N_("Deschide pe televizor"),
 	"ADRESA": N_("Adresa paginii"),
-	# campul "Deschide pe televizor": un cuvant fara punct merge la cautarea Google (HdsNavigator/setari.adresaBuna)
+	# field "Open on TV": a word without a dot goes to Google search (HdsNavigator/settings.adresaBuna)
 	"ADRESA_CAUTARE": N_("Adresa paginii sau cuvintele de căutat cu Google"),
 	"ACASA": N_("Pagina de pornire pe televizor"),
 	"CAM": N_("Interfața web a modulului pe televizor"),
@@ -947,9 +947,9 @@ setInterval(function(){ if(document.visibilityState === "visible"){ citeste(); }
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 TEXTE_PAGINA = {
 	"html": (
 		N_("https://"),
@@ -961,10 +961,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

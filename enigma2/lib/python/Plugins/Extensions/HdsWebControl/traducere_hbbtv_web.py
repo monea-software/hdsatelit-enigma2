@@ -2,25 +2,25 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# traducere_hbbtv_web.py: calea locala prin care scriptul din paginile HbbTV (HdsNavigator/hds-hbbtv.js) cere
-# traducerea textelor vazute ("Tradu HbbTV", Components/HdsTraducereTexte.py, instanta "hbbtv").
+# traducere_hbbtv_web.py: local path through which the script in pages HbbTV (HdsNavigator/hds-hbbtv.js) requests
+# translation of visible texts ("Translate HbbTV", Components/HdsTraducereTexte.py, instance "hbbtv").
 #
-#   POST /api/translation-hbbtv   corpul (text simplu, JSON): {"k": cheia pornirii, "t": [texte]}
-#                               raspunsul: {"result": true, "t": [traducerea | 0 | null]}: traducerea textului, 0 =
-#                               ramane originalul (deja in limba ta, intors neschimbat), null = inca se traduce (se
-#                               cere din nou mai tarziu); {"result": false, "oprit": true} cand setarea e oprita sau
-#                               niciun serviciu nu e gata (scriptul se opreste, pagina ramane in original)
+#   POST /api/translation-hbbtv body (plain text, JSON): {"k": startup key, "t": [texts]}
+#                               response: {"result": true, "t": [translation | 0 | null]}: text translation, 0 =
+#                               original remains (already in your language, returned unchanged), null = still
+#                               translating (requested again later); {"result": false, "oprit": true} when setting
+#                               is off or no service is ready (script stops, page remains in original)
 #
-# POARTA (a ei, nu cea a panoului): navigatorul HbbTV ruleaza pe receptor, deci clientul e numai 127.0.0.1; o aplicatie
-# HbbTV ruleaza acum si cheia trimisa e cheia pornirii ei (HdsHbbtvPornire.cheieTraducere: noua la fiecare pornire,
-# data paginii numai pe stdin, in config); setarea "Tradu HbbTV" pornita. Cel mult MAX_TEXTE texte de cel mult
-# MAX_TEXT semne, un corp de cel mult MAX_CORP octeti, cel mult CERERI_PE_SECUNDA cereri pe secunda. Raspunsul are
-# Access-Control-Allow-Origin: * (pagina e pe domeniul aplicatiei; fara cookie-uri), cererea e "simpla" (POST cu
-# text simplu, fara antete), deci fara cerere de verificare; OPTIONS raspunde oricum.
+# GATEWAY (its own, not the panel's): browser HbbTV runs on the receiver, so the client is only 127.0.0.1; a HbbTV
+# application is currently running and the sent key is its startup key (HdsHbbtvPornire.cheieTraducere: new at each
+# startup, given to the page only on stdin, in config); "Translate HbbTV" setting on. At most MAX_TEXTE texts of
+# at most MAX_TEXT characters, a body of at most MAX_CORP bytes, at most CERERI_PE_SECUNDA requests per second.
+# Response has Access-Control-Allow-Origin: * (page is on the application domain; no cookies), request is "simple"
+# (POST with plain text, no headers), so no preflight request; OPTIONS responds anyway.
 #
-# FIRUL: render_POST ruleaza pe firul enigma2 (reactorul); traduceri() numai cauta in memorie si pune textele lipsa in
-# coada traducatorului (cererea HTTP spre serviciu pleaca pe firul lui). Fisierul nu importa nimic din enigma2 la
-# incarcare: probele de pe PC dau modulele lor.
+# THREAD: render_POST runs on thread enigma2 (reactor); traduceri() only searches in memory and puts missing texts in
+# the translator queue (HTTP request to the service leaves on its thread). The file imports nothing from enigma2
+# on load: PC tests provide their modules.
 
 import json
 import time
@@ -46,7 +46,7 @@ def _local(adresa):
 
 
 def debitBun(acum=None):
-	"""cel mult CERERI_PE_SECUNDA cereri intr-o secunda"""
+	"""at most CERERI_PE_SECUNDA requests in one second"""
 	acum = time.monotonic() if acum is None else acum
 	if acum - _DEBIT["inceput"] >= 1.0:
 		_DEBIT["inceput"] = acum
@@ -56,7 +56,7 @@ def debitBun(acum=None):
 
 
 def raspunde(adresa, corp, X=None, H=None, acum=None):
-	"""(cod HTTP, dict) pentru o cerere: adresa clientului, corpul (octeti)"""
+	"""(HTTP code, dict) for a request: client address, body (bytes)"""
 	if not _local(adresa):
 		return 403, {"result": False, "message": "numai navigatorul receptorului"}
 	if corp is None or len(corp) > MAX_CORP:
@@ -111,7 +111,7 @@ def _adresaClient(request):
 
 
 def rute(resource):
-	"""{nume: resursa de sub /api}; `resource` e twisted.web.resource"""
+	"""{name: resource under /api}; `resource` is twisted.web.resource"""
 
 	class TraducereHbbtvResource(resource.Resource):
 		isLeaf = True

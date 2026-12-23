@@ -3,17 +3,17 @@
 #ifndef __lib_dvb_hdsamlogicframe_h
 #define __lib_dvb_hdsamlogicframe_h
 
-/* GT Media GT Combo (C20) si GTX Combo (C21): Amlogic S905X3, familia SM1 (configure.ac: HAVE_HDS_AMLOGIC; GTX1312A,
-   13.12.2026). Ce e altfel la imaginea TV in direct fata de Dreambox One/Two (hdsdreammeson.h, care ramane valabil pentru
-   sunet, ceas si volum), dupa BSP-ul public OE-Alliance (gtx-player-video, gtx-media-modules, linux-amlogic 5.15.196):
-   - video0 este un player de fisiere (cadre prin ABI-ul Dream); cu sursa DEMUX nu decodeaza nimic, deci imaginea
-     canalului nu poate trece prin filtrul PES spre decodor;
-   - imaginea canalului intra cadru cu cadru in dispozitivul Amlogic de cadre (/dev/amstream_vframe, pentru H.265
-     /dev/amstream_hevc_frame): o scriere = un cadru intreg, cu PTS-ul dat inainte prin AMSTREAM_IOC_SET;
-   - ceasul ramane tsync pe PCR-ul canalului (calea tunel a decodorului), ca la Dreambox One/Two;
-   - PTS-ul imaginii aratate se citeste din /sys/class/tsync/pts_video (32 de biti, in hexazecimal).
-   Aici stau numai numere, structuri de marimea nucleului si aritmetica (fara enigma2), ca probele de pe PC sa le
-   compileze singure (receptor/imagine-hdsatelit/teste/test_gtx1312a_*.py). Codul care le foloseste: hdsamlogicvideo.cpp. */
+/* GT Media GT Combo (C20) and GTX Combo (C21): Amlogic S905X3, SM1 family (configure.ac: HAVE_HDS_AMLOGIC; GTX1312A,
+   13.12.2026). Live TV video pipeline differences compared to Dreambox One/Two (hdsdreammeson.h, which remains in use for
+   audio, clock, and volume), based on OE-Alliance public BSP (gtx-player-video, gtx-media-modules, linux-amlogic 5.15.196):
+   - video0 is a file player (frames via Dream ABI); with DEMUX source it decodes nothing, so channel
+     video cannot reach decoder via PES filter;
+   - channel video enters Amlogic frame device (/dev/amstream_vframe, /dev/amstream_hevc_frame for
+     H.265) frame by frame: one write = one full frame, PTS set beforehand via AMSTREAM_IOC_SET;
+   - clock remains tsync on channel PCR (decoder tunnel path), as on Dreambox One/Two;
+   - displayed video PTS is read from /sys/class/tsync/pts_video (32-bit hex). Contains
+   only scalar values, kernel-matching structs, and arithmetic (no enigma2), so PC unit tests can compile
+   standalone (receptor/imagine-hdsatelit/teste/test_gtx1312a_*.py). Consumer code: hdsamlogicvideo.cpp. */
 
 #include <errno.h>
 #include <stddef.h>
@@ -26,9 +26,9 @@
 namespace hdsamlogic
 {
 
-/* ---------------------------------------------------------------- ABI-ul dispozitivului de cadre */
+/* ---------------------------------------------------------------- frame device ABI */
 
-/* parametrul lui AMSTREAM_IOC_SET: 8 octeti de valoare, comanda pe 32 de biti si 4 octeti rezervati (16 in total) */
+/* AMSTREAM_IOC_SET parameter: 8-byte value, 32-bit command, and 4 reserved bytes (16 bytes total) */
 struct ParamAmstream
 {
 	union
@@ -42,7 +42,7 @@ struct ParamAmstream
 };
 static_assert(sizeof(ParamAmstream) == 16, "ParamAmstream trebuie sa fie struct am_ioctl_parm a nucleului");
 
-/* descrierea fluxului pentru AMSTREAM_IOC_SYSINFO (struct dec_sysinfo a nucleului) */
+/* stream description for AMSTREAM_IOC_SYSINFO (kernel struct dec_sysinfo) */
 struct InfoSistem
 {
 	uint32_t format, latime, inaltime, rata, extra, stare, raport;
@@ -57,7 +57,7 @@ static_assert(sizeof(InfoSistem) == 48, "InfoSistem trebuie sa fie struct dec_sy
 #define HDS_AMSTREAM_IOC_VPAUSE _IOW('S', 0x17, int)
 #define HDS_AMSTREAM_IOC_SET _IOW('S', 0xc2, struct hdsamlogic::ParamAmstream)
 
-/* comenzile lui AMSTREAM_IOC_SET folosite aici */
+/* AMSTREAM_IOC_SET commands used here */
 enum
 {
 	COMANDA_FORMAT_VIDEO = 0x105,
@@ -66,7 +66,7 @@ enum
 	COMANDA_CALEA_CADRELOR = 0x174
 };
 
-/* calea cadrelor decodate: tunel, adica direct pe stratul video principal, cu ceasul tsync */
+/* decoded frame path: tunnel, directly onto main video layer, using tsync clock */
 static const uint32_t CALE_TUNEL = 7;
 
 static const char *const DISPOZITIV_CADRE = "/dev/amstream_vframe";
@@ -76,20 +76,20 @@ static const char *const FISIER_PTS_VIDEO = "/sys/class/tsync/pts_video";
 static const char *const FISIER_XRES = "/proc/stb/vmpeg/0/xres";
 static const char *const FISIER_YRES = "/proc/stb/vmpeg/0/yres";
 
-/* ---------------------------------------------------------------- codecul */
+/* ---------------------------------------------------------------- codec */
 
-/* tipurile enigma2 (eDVBVideo din decoder.h) */
+/* enigma2 video types (eDVBVideo from decoder.h) */
 enum { TIP_MPEG2 = 0, TIP_H264 = 1, TIP_MPEG1 = 6, TIP_H265 = 7 };
 
 struct Codec
 {
 	const char *dispozitiv;
-	uint32_t formatVideo;   /* enum vformat_e a nucleului */
-	uint32_t formatSistem;  /* numarul din dec_sysinfo.format */
+	uint32_t formatVideo;   /* kernel vformat_e enum */
+	uint32_t formatSistem;  /* dec_sysinfo.format value */
 };
 
-/* decodorul de cadre pentru un tip enigma2; false pentru tipurile pe care nu le trimitem (VC-1, MPEG-4 partea 2, AVS:
-   rare pe satelit, raman pentru o versiune urmatoare) */
+/* frame decoder for an enigma2 type; false for unsupported types (VC-1, MPEG-4 Part 2, AVS: rare
+   on satellite, deferred to future release) */
 inline bool codecPentru(int tip, Codec &c)
 {
 	switch (tip)
@@ -118,7 +118,7 @@ inline bool codecPentru(int tip, Codec &c)
 
 static const uint64_t MASCA_PTS = (1ULL << 33) - 1;
 
-/* inceputul unui pachet PES video: 00 00 01, flux 0xE0..0xEF si octetul de optiuni cu bitii 10 */
+/* video PES packet start: 00 00 01, stream ID 0xE0..0xEF, and flags byte with bits 10 */
 inline bool estePornirePes(const uint8_t *p, size_t n)
 {
 	return n >= 7 && p[0] == 0 && p[1] == 0 && p[2] == 1 && (p[3] & 0xF0) == 0xE0 && (p[6] & 0xC0) == 0x80;
@@ -126,12 +126,12 @@ inline bool estePornirePes(const uint8_t *p, size_t n)
 
 struct AntetPes
 {
-	size_t inceputEs;   /* unde incep datele cadrului */
-	size_t lungime;     /* lungimea intreaga a pachetului; 0 = nespusa (video, se termina la urmatorul pachet) */
-	int64_t pts;        /* -1 cand pachetul nu are PTS */
+	size_t inceputEs;   /* where frame data begins */
+	size_t lungime;     /* total packet length; 0 = unbounded (video, ends at next packet) */
+	int64_t pts;        /* -1 when packet has no PTS */
 };
 
-/* antetul unui pachet PES video; false cand nu e unul sau e taiat */
+/* video PES packet header; false if invalid or truncated */
 inline bool citesteAntetPes(const uint8_t *p, size_t n, AntetPes &a)
 {
 	if (n < 9 || !estePornirePes(p, n))
@@ -145,7 +145,7 @@ inline bool citesteAntetPes(const uint8_t *p, size_t n, AntetPes &a)
 	if ((p[7] & 0x80) && p[8] >= 5)
 	{
 		const uint8_t *t = p + 9;
-		/* bitii de marcaj (bitul 0 al fiecarei bucati) trebuie sa fie 1 */
+		/* marker bits (bit 0 of each piece) must be 1 */
 		if ((t[0] & 1) && (t[2] & 1) && (t[4] & 1))
 			a.pts = (((int64_t)(t[0] >> 1) & 7) << 30) | ((int64_t)t[1] << 22) | (((int64_t)t[2] >> 1) << 15) |
 				((int64_t)t[3] << 7) | ((int64_t)t[4] >> 1);
@@ -153,17 +153,17 @@ inline bool citesteAntetPes(const uint8_t *p, size_t n, AntetPes &a)
 	return true;
 }
 
-/* Desface fluxul citit din demux (iesirea TAP, pachete PES intregi, dar in bucati oarecare) in pachete PES. Un pachet
-   cu lungimea spusa se termina la lungimea lui; unul cu lungimea 0 la inceputul urmatorului pachet. In datele
-   cadrului 00 00 01 urmat de 0xE0..0xEF nu apare (H.264 si H.265 au bitul interzis 0 in antetul NAL, MPEG-2 nu
-   foloseste codurile de flux ale sistemului), deci taietura e sigura. Ce e inaintea primului pachet se arunca. */
+/* Unpacks the stream read from the demux (TAP output, full PES packets, but in arbitrary chunks) into PES packets. A packet
+   with the stated length ends at its length; one with length 0 at the start of the next packet. In the 00 frame
+   data 00 01 followed by 0xE0..0xEF does not appear (H.264 and H.265 have the forbidden bit 0 in the NAL header,
+   MPEG-2 does not use system stream codes), so the cut is safe. What is before the first packet is discarded. */
 class Desfacator
 {
 	std::vector<uint8_t> m_buf;
 	size_t m_aruncati;
 	size_t m_maxim;
 
-	/* pozitia urmatorului inceput de pachet de la `de`, sau npos */
+	/* offset of next packet start from `de`, or npos */
 	size_t cauta(size_t de) const
 	{
 		const size_t n = m_buf.size();
@@ -181,7 +181,7 @@ public:
 	size_t aruncati() const { return m_aruncati; }
 	size_t inAsteptare() const { return m_buf.size(); }
 
-	/* scoate urmatorul pachet intreg in `pes`; false cand mai trebuie date */
+	/* extracts next complete packet into `pes`; false if more data is needed */
 	bool urmatorul(std::vector<uint8_t> &pes)
 	{
 		for (;;)
@@ -193,7 +193,7 @@ public:
 				size_t p = cauta(1);
 				if (p == (size_t)-1)
 				{
-					/* pastram ultimii 6 octeti: un inceput poate fi taiat la granita citirii */
+					/* keep trailing 6 bytes: packet start prefix may span read boundary */
 					size_t pastrat = m_buf.size() > 6 ? 6 : m_buf.size();
 					m_aruncati += m_buf.size() - pastrat;
 					m_buf.erase(m_buf.begin(), m_buf.end() - pastrat);
@@ -207,7 +207,7 @@ public:
 			if (!citesteAntetPes(m_buf.data(), m_buf.size(), a))
 			{
 				if (m_buf.size() < 9 + (size_t)m_buf[8])
-					return false; /* antetul nu a venit intreg */
+					return false; /* header incomplete */
 				m_aruncati += 1;
 				m_buf.erase(m_buf.begin());
 				continue;
@@ -226,7 +226,7 @@ public:
 				{
 					if (m_buf.size() > m_maxim)
 					{
-						/* niciun capat intr-un cadru prea mare: se reia de la urmatorul pachet */
+						/* no packet end in oversized frame: resume search from next packet */
 						m_aruncati += m_buf.size();
 						m_buf.clear();
 					}
@@ -240,8 +240,8 @@ public:
 	}
 };
 
-/* Strange datele cadrului din pachete: un pachet cu PTS incepe un cadru nou si il trimite pe cel strans pana atunci;
-   un pachet fara PTS continua cadrul (un cadru MPEG-2 impartit in mai multe pachete cu lungime). */
+/* Reassembles frame data from packets: a packet with PTS starts a new frame and outputs the previously buffered frame; a packet
+   without PTS appends to the current frame (e.g. MPEG-2 frame split across multiple bounded packets). */
 class Cadre
 {
 	std::vector<uint8_t> m_date;
@@ -252,7 +252,7 @@ public:
 	Cadre(): m_pts(-1), m_are(false) {}
 	void goleste() { m_date.clear(); m_pts = -1; m_are = false; }
 
-	/* adauga un pachet; intoarce true cand `gata` / `ptsGata` tin un cadru intreg de trimis */
+	/* appends packet; returns true when `gata` / `ptsGata` contain a complete frame ready for output */
 	bool adaugaPes(const std::vector<uint8_t> &pes, std::vector<uint8_t> &gata, int64_t &ptsGata)
 	{
 		AntetPes a;
@@ -278,7 +278,7 @@ public:
 
 /* ---------------------------------------------------------------- PTS */
 
-/* un numar din fisierele tsync ("0x1a2b3c" sau zecimal); -1 cand textul nu e un numar */
+/* numeric value from tsync files ("0x1a2b3c" or decimal); -1 if not a valid number */
 inline int64_t numarTsync(const char *text)
 {
 	while (*text == ' ' || *text == '\t')
@@ -297,8 +297,8 @@ inline int64_t numarTsync(const char *text)
 	return (int64_t)(v & 0xFFFFFFFFULL);
 }
 
-/* PTS-ul pe 33 de biti al imaginii aratate: nucleul da numai 32 de biti; bitul 33 se ia de la ultimul PTS trimis
-   (acelasi flux, la cel mult cateva secunde de el) */
+/* 33-bit PTS of displayed video: kernel exposes only 32 bits; bit 33 is inferred from last injected
+   PTS (same stream, within a few seconds) */
 inline int64_t ptsAratat(int64_t ultimTrimis, uint32_t aratat)
 {
 	const int32_t diferenta = (int32_t)(aratat - (uint32_t)ultimTrimis);

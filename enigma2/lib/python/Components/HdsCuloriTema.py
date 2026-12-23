@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Contractul public de culori in text, disponibil numai cand lipseste modulul cerut."""
+"""Public color contract in text, available only when the required module is missing."""
 import importlib.util
 import sys
 
@@ -13,13 +13,13 @@ def Hex2strColor(rgb):
 
 
 def OLD_Hex2strColor(rgb):
-	# Codul de culoare Dreambox: fiecare cifra hexazecimala ocupa un semn de la '0' la '?'.
+	# Dreambox color code: each hexadecimal digit occupies a sign from '0' to '?'.
 	numar = int(rgb) & 0xffffffff
 	return "\\c" + "".join(chr(48 + ((numar >> bit) & 15)) for bit in range(28, -1, -4))
 
 
 def paleta():
-	# Numele si valorile RGB fac parte din contractul public al ajutorului.
+	# RGB names and values are part of the public help contract.
 	culori = (("Y", 0xffcc00), ("O", 0xffcc00), ("R", 0xff3333), ("G", 0x66ff33),
 		("B", 0x33ccff), ("Gray", 0xe6e6e6), ("VeryGood", 0x009900), ("Good", 0x99ff33),
 		("Moderate", 0xffff00), ("satisfactory", 0xff6600), ("Bad", 0xff0000), ("VeryBad", 0x990000))
@@ -47,5 +47,5 @@ class _Modul:
 
 def instaleaza():
 	if not any(isinstance(f, _Modul) for f in sys.meta_path):
-		# PathFinder si ceilalti incarcatori au intai sansa sa gaseasca pachetul real.
+		# PathFinder and other loaders have the first chance to find the actual package.
 		sys.meta_path.append(_Modul())

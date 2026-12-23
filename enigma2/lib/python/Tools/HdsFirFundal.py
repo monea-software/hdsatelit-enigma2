@@ -1,15 +1,15 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Fire daemon fara confirmare asteptata pe interfata.
+"""Daemon threads without confirmation expected on the interface.
 
-start() ramane strict: un refuz nativ lasa obiectul nepornit si reutilizabil.
-Pentru lucrari finite care suporta amanarea, start(amanator=..., la_esec=...)
-rezerva explicit un loc in CoadaPornire. is_alive() descrie numai firul nativ;
-in_asteptare descrie rezervarea, iar join() asteapta terminarea rezervarii.
-Apelantul trebuie sa trateze esecul asincron prin la_esec(fir, exceptie).
-Nu activam amanarea dupa numele firului: buclele persistente si apelantii care
-publica rezultatul numai din target au contracte diferite.
+start() remains strict: a native refusal leaves the object unstarted and reusable.
+For finite jobs supporting deferral, start(deferrer=..., la_esec=...) explicitly
+reserves a spot in CoadaPornire. is_alive() describes only the native thread;
+in_asteptare describes the reservation, and join() waits for the reservation to
+finish. The caller must handle asynchronous failure via la_esec(thread, exception).
+We do not enable deferral by thread name: persistent loops and callers that publish
+results only from the target have different contracts.
 """
 import _thread
 import builtins
@@ -24,7 +24,22 @@ def _(text):
 
 
 class PornireAnulata(RuntimeError):
-	"""Lucrarea rezervata a fost anulata inainte de pornirea nativa."""
+	"""Reserved job was canceled before native start."""
+
+
+# _thread workers may be missing from threading.enumerate() or listed as Dummy.
+# Keep only scalar metadata for the lifetime of the target, never the callable.
+_lucratori = {}
+
+
+def fireActive(fire=None):
+	"""Merge a thread snapshot with running workers, keyed by Python ident."""
+	rez = {} if fire is None else fire.copy()
+	for ident, (tid, nume) in _lucratori.copy().items():
+		if ident in rez and rez[ident][0] == tid and rez[ident][1] != nume:
+			nume = "%s (%s)" % (rez[ident][1], nume)
+		rez[ident] = (tid, nume)
+	return rez
 
 
 class FirFundal:
@@ -65,8 +80,8 @@ class FirFundal:
 				self._lanseaza()
 
 	def _lanseaza(self):
-		# Apelat cu zavorul tinut. Copilul il ia inainte sa publice ident/gata,
-		# deci poate termina imediat fara sa inverseze starea publicata de start.
+		# Called with lock held. The child takes it before publishing ident/ready,
+		# so it can finish immediately without reversing the state published by start.
 		_thread.start_new_thread(self._ruleaza, ())
 		self._acceptat = self._pornit = True
 
@@ -75,7 +90,8 @@ class FirFundal:
 			with self._zavor:
 				self.ident = threading.get_ident()
 				self.native_id = threading.get_native_id()
-			# RSP1012A: cedeaza intai interfetei; fara modulul (incarcare izolata) lucrarea porneste oricum (FEP1012A).
+			_lucratori[self.ident] = (self.native_id, self.name)
+			# RSP1012A: yields to the interface first; without the module (isolated loading) the job starts anyway (FEP1012A).
 			try:
 				from Tools.HdsFereastraZap import cedeaza
 			except ImportError:
@@ -84,6 +100,7 @@ class FirFundal:
 				cedeaza()
 			self.target()
 		finally:
+			_lucratori.pop(self.ident, None)
 			with self._zavor:
 				self.target = None
 				self._gata.set()
@@ -100,20 +117,20 @@ class FirFundal:
 
 
 class CoadaPornire:
-	"""Admitere explicita pentru lucrari finite, administrata numai de UI.
+	"""Explicit admission for finite jobs, managed only by UI.
 
-	Toate limitele sunt ale apelantului, dupa durata si utilitatea lucrarilor,
-	nu limite ale sistemului: capacitate include asteptarea SI firele active;
-	paralelism limiteaza firele, interval_s distanteaza incercarile native,
-	termen_s limiteaza asteptarea pana la lansare. Un tick incearca cel mult
-	o pornire, chiar dupa revenirea resurselor. Nu exista fir de supraveghere.
+	All limits are the caller's, based on job duration and utility, not
+	system limits: capacity includes waiting AND active threads;
+	parallelism limits threads, interval_s spaces out native attempts,
+	termen_s limits wait time until launch. A tick attempts at most one
+	start, even after resources return. There is no watchdog thread.
 
-	la_esec este obligatoriu: la termen/anulare callbackul primeste eroarea,
-	target nu este executat, iar join este eliberat. La coada plina/inchisa
-	start ridica sincron si firul ramane reutilizabil. Exceptiile targetului
-	raman vizibile prin mecanismul nativ _thread, ca la start strict.
-	opreste anuleaza asteptarea; firele deja lansate se termina cooperativ,
-	prin contractul targetului, fara asteptare sau ucidere din UI.
+	la_esec is mandatory: upon deadline/cancellation the callback receives the
+	error, target is not executed, and join is released. When queue is full/closed
+	start raises synchronously and the thread remains reusable. Target exceptions
+	remain visible through the native _thread mechanism, as with strict
+	start. stop cancels waiting; threads already launched end cooperatively,
+	via the target's contract, without waiting or UI-forced killing.
 	"""
 
 	def __init__(self, capacitate, paralelism, interval_s, termen_s, fabrica_ceas=None, ceas=time.monotonic):
@@ -185,7 +202,7 @@ class CoadaPornire:
 		try:
 			self._curataActive()
 			acum = self._ceas()
-			# Scoatem toate expiratele inaintea callbackurilor, care pot reintra.
+			# We remove all expired ones before callbacks, which may re-enter.
 			expirate = [x for x in self._asteapta if x[1] <= acum]
 			self._asteapta[:] = [x for x in self._asteapta if x[1] > acum]
 			self._notifica(expirate, TimeoutError(_("Termenul pornirii în fundal a expirat")))
@@ -193,8 +210,8 @@ class CoadaPornire:
 			if self._inchis or not self._asteapta or len(self._active) >= self.paralelism or acum < self._urmatoarea:
 				return
 			intrare = self._asteapta[0]
-			# Un callback anterior poate dura sau reintra. Nu lansam cu ora
-			# veche si nici nu repetam nelimitat callbackuri in acelasi tick.
+			# A previous callback may take time or re-enter. We do not launch
+			# with the old time nor repeat callbacks indefinitely in the same tick.
 			if intrare[1] <= acum:
 				self._asteapta.remove(intrare)
 				self._incheie(intrare, TimeoutError(_("Termenul pornirii în fundal a expirat")))
@@ -221,7 +238,7 @@ class CoadaPornire:
 			try:
 				self._armeaza()
 			except BaseException as e:
-				# Fara timer nu promitem reluarea lucrarilor ramase.
+				# Without a timer we do not promise resumption of remaining jobs.
 				ramase, self._asteapta = self._asteapta, []
 				self._notifica(ramase, e)
 				raise

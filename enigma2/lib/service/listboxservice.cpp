@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #include <lib/service/listboxservice.h>
 #include <lib/service/service.h>
 #include <lib/gdi/font.h>
@@ -15,7 +15,7 @@
 
 PyObject *eListboxServiceContent::getList()
 {
-	// Copii ale referintelor desenate, fara miscarea cursorului listei.
+	// Copies of drawn references, without moving the list cursor.
 	PyObject *rows = PyList_New(0);
 	if (!rows)
 		return NULL;
@@ -36,6 +36,44 @@ PyObject *eListboxServiceContent::getList()
 		}
 	}
 	return rows;
+}
+
+// Take the count, cursor and displayed references from the same committed list.
+// Only the diagnostic window crosses into Python, even for "All services".
+PyObject *eListboxServiceContent::hdsServiceWindow(int limit)
+{
+	int total = 0, selected = -1;
+	for (list::const_iterator row = m_list.begin(); row != m_list.end(); ++row)
+	{
+		if (row->flags & eServiceReference::isInvisible)
+			continue;
+		if (row == m_cursor)
+			selected = total;
+		++total;
+	}
+
+	// Match _fereastraLista, including the last page and an absent cursor.
+	limit = std::max(0, limit);
+	const int start = std::max(0, std::min(selected - limit / 3, total - limit));
+	const int count = std::min(limit, total);
+	PyObject *rows = PyList_New(count);
+	if (!rows)
+		return NULL;
+	int visible = 0, copied = 0;
+	for (list::const_iterator row = m_list.begin(); row != m_list.end() && copied < count; ++row)
+	{
+		if ((row->flags & eServiceReference::isInvisible) || visible++ < start)
+			continue;
+		PyObject *reference = New_eServiceReference(*row);
+		if (!reference)
+		{
+			Py_DECREF(rows);
+			return NULL;
+		}
+		PyList_SET_ITEM(rows, copied, reference);
+		++copied;
+	}
+	return Py_BuildValue("(iiN)", total, selected, rows);
 }
 
 void eListboxServiceContent::addService(const eServiceReference &service, bool beforeCurrent)
@@ -532,6 +570,7 @@ eListboxServiceContent::~eListboxServiceContent()
 	if (Py_IsInitialized())
 	{
 		Py_XDECREF(m_picon_resolver);
+		Py_XDECREF(m_event_title_func);
 		Py_XDECREF(m_template_build);
 	}
 }
@@ -558,6 +597,14 @@ public:
 		m_listbox = 0;
 	}
 };
+
+void eListboxServiceContent::setEventTitleFunc(ePyObject func)
+{
+	ePyObject next = (func && PyCallable_Check(func)) ? func : ePyObject();
+	Py_XINCREF(next);
+	Py_XDECREF(m_event_title_func);
+	m_event_title_func = next;
+}
 
 void eListboxServiceContent::setTemplateBuildFunc(ePyObject func)
 {
@@ -773,7 +820,7 @@ ePtr<gPixmap> eListboxServiceContent::servicePicon(const eServiceReference &ref,
 	};
 	if (m_picon_resolver)
 	{
-		// Aceeasi cautare ca pe bare, numai la randurile vizibile iesite din cache.
+		// Same search as on bars, only on visible rows out of cache.
 		ePyObject args = PyTuple_New(2);
 		ePyObject service = PyUnicode_DecodeUTF8(text.data(), text.size(), "surrogateescape");
 		ePyObject channel = PyUnicode_DecodeUTF8(name.data(), name.size(), "surrogateescape");
@@ -950,6 +997,15 @@ void eListboxServiceContent::setColumnWidth(int value)
 	if (value == m_column_width)
 		return;
 	m_column_width = value;
+	if (m_listbox && m_listbox->isVisible())
+		m_listbox->invalidate();
+}
+
+void eListboxServiceContent::setEventTitleColor(int rgb)
+{
+	if (m_event_title_color == rgb)
+		return;
+	m_event_title_color = rgb;
 	if (m_listbox && m_listbox->isVisible())
 		m_listbox->invalidate();
 }
@@ -1403,7 +1459,7 @@ void eListboxServiceContent::paint(gPainter &painter, eWindowStyle &style, const
 	eRect event_progress_area = m_element_position[celServiceEventProgressbar];
 	if (event_progress_area.width() > 0 && event_progress_area.left() > service_name_area.left())
 	{
-		// Bara de derulare poate micsora locul desenat fata de latimea widgetului.
+		// Scrollbar can shrink the drawn space relative to the widget width.
 		int right = std::min(m_itemsize.width(), event_progress_area.right());
 		int width = std::min(event_progress_area.width(), std::max(0, right - service_name_area.left() - 10));
 		event_progress_area = eRect(right - width, event_progress_area.top(), width, event_progress_area.height());
@@ -1725,9 +1781,26 @@ void eListboxServiceContent::paint(gPainter &painter, eWindowStyle &style, const
 				if (tmp.width() <= 0)
 					continue;
 
+				// Translate only the visible event column. Keep the original on any callback failure.
+				if (e == celServiceInfo && m_event_title_func)
+				{
+					PyObject *result = PyObject_CallFunction(m_event_title_func, "s", text.c_str());
+					if (result && PyUnicode_Check(result))
+					{
+						const char *title = PyUnicode_AsUTF8(result);
+						if (title && *title)
+							text = title;
+					}
+					Py_XDECREF(result);
+					if (PyErr_Occurred())
+						PyErr_Clear();
+				}
+
 				eTextPara *para = new eTextPara(tmp);
 				para->setFont(m_element_font[e]);
 				para->renderString(text.c_str());
+				if (e == celServiceInfo && m_event_title_color >= 0)
+					para->setInitialColor(m_event_title_color);
 
 				if (isPlayable && e == celServiceName)
 				{
@@ -1833,7 +1906,7 @@ void eListboxServiceContent::paint(gPainter &painter, eWindowStyle &style, const
 				{
 					// we schedule it to paint it as last element.. so we dont need to reset fore/background color
 					paintProgress = isPlayable;
-					// Bara din dreapta are deja loc separat de text.
+					// Right bar already has space separate from text.
 					if (area.left() <= service_name_area.left())
 						xoffset = area.width() + 10;
 				}

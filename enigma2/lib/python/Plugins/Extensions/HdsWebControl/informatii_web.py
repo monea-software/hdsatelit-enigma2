@@ -2,27 +2,27 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# informatii_web.py: „System Information” in interfata web (HdsWebControl).
+# informatii_web.py: "System Information" in the web interface (HdsWebControl).
 #
-# Pe televizor: Meniu > System Information > Despre imagine, Device & Hardware, Tuner Overview, Memory Status,
-# Storage & Disks, Network Status (Screens/Information.py) si Informații HDMI (Screens/HdsHdmiInfo.py). Aici, aceleasi
-# texte din acelasi cod: textul fiecarui ecran se ia chiar din functia lui populate() (scrie in self["text"]), iar
-# Informații HDMI din Components/HdsHdmiDate.py (citeste + coloane), ca pe televizor. Numai citire.
+# On TV: Menu > System Information > About image, Device & Hardware, Tuner Overview, Memory Status, Storage &
+# Disks, Network Status (Screens/Information.py) and HDMI Information (Screens/HdsHdmiInfo.py). Here, the same texts from
+# the same code: the text of each screen is taken directly from its populate() function (writes to self["text"]),
+# and HDMI Information from Components/HdsHdmiDate.py (reads + columns), like on the TV. Read-only.
 #
-# Rute (poarta comuna a HdsJsonResource):
-#   GET /api/information?pagina=despre|receptor|tunere|memorie|stocare|retea|hdmi
-#   GET /information/<pagina>                 pagina (adresa din menu.xml; fara <pagina>, „Despre imagine”)
+# Routes (common gate HdsJsonResource):
+#   GET /api/information?page=about|receiver|tuners|memory|storage|network|hdmi
+#   GET /information/<page> page (address from menu.xml; without <page>, "About image")
 #
-# FIRUL: render_GET ruleaza pe firul enigma2. Temperaturile folosesc numai cache-ul citireFundal comun cu TV;
-# primul raspuns poate spune ca se citesc, iar urmatoarea improspatare primeste masuratoarea lucratorului.
+# THREAD: render_GET runs on the enigma2 thread. Temperatures use only the citireFundal cache shared with the TV;
+# the first response may say they are being read, and the next refresh receives the worker's measurement.
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele din tabel se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: table texts are translated upon use."""
 	return text
 
 
-# (cheia paginii, clasa din Screens/Information.py, titlul ecranului de pe televizor)
+# (page key, class from Screens/Information.py, screen title from the TV)
 PAGINI = (
 	("despre", "HdsAbout", N_("Despre imagine")),
 	("receptor", "HdsReceiverInfo", N_("Receptor și procesor")),
@@ -34,7 +34,7 @@ PAGINI = (
 _PAGE_PATHS = {'despre': 'about', 'receptor': 'receiver', 'tunere': 'tuners', 'memorie': 'memory', 'stocare': 'storage', 'retea': 'network', 'hdmi': 'hdmi'}
 _PAGE_IDS = {path: key for key, path in _PAGE_PATHS.items()}
 
-RADACINA_HDMI = "/"        # probele pun aici un dosar cu /proc/msp falsi
+RADACINA_HDMI = "/"        # Tests put a folder with fake /proc/msp here.
 
 
 def _t(text):
@@ -55,7 +55,9 @@ class _Text(object):
 
 
 class _Ecran(dict):
-	"""Ce foloseste populate() din ecran: self["text"].setText(...)."""
+	"""What the screen's populate() uses: self["text"].setText(...)."""
+	# The web page has its own controls (e.g. the internal memory cleanup button); populate() leaves out the TV key rows.
+	WEB = True
 
 
 def _textEcran(clasa, Information=None):
@@ -69,7 +71,7 @@ def _textEcran(clasa, Information=None):
 
 
 def _coloanaOsd(O=None):
-	"""Ultima captură comună cu jurnalul; cererea web nu pornește citiri ale driverului."""
+	"""Last capture common with the log; the web request does not start driver reads."""
 	_ = _t
 	try:
 		if O is None:
@@ -150,10 +152,25 @@ def informatii(pagina, Information=None, D=None, O=None):
 		cheie, clasa, titlu = gasit[0]
 		rez = {"result": True, "pagina": cheie, "titlu": _t(titlu), "text": _textEcran(clasa, Information)}
 	rez["pagini"] = lista
+	if rez["pagina"] == "despre":
+		# Keep reader details on the existing local-only status page.
+		rez["pagini"] = lista + [{"id": "cam_info", "titlu": _t("Starea serverelor"), "href": "/conditional-access"}]
+	if rez.get("pagina") in ("memorie", "stocare"):
+		# FAQ1612J: the same hint and shortcut as green on the TV pages Memory and Disks and storage.
+		from Components.HdsJurnalSistem import ofertaSpatiu
+		oferta = ofertaSpatiu()
+		if oferta:
+			rez["spatiu"] = oferta[0]
+			rez["mutare"] = "/settings?id=" + oferta[1] + "&setare=config.usage.hds_spatiu_automat"
 	if rez.get("pagina") == "memorie":
 		from Components import HdsCacheMemorie as C
 		rez["cache_manual"] = C.permis()
 		rez["cache_ocupat"] = C.stare()["ocupat"]
+		# FAS1612G: the same cleanup offer as yellow on the TV page Memorie (POST /api/cleanup-clear, resetare_web.py)
+		from Components import HdsJurnalSistem as J
+		rez["curatare"] = J.intrebareCuratenie()
+		rez["curatare_ocupat"] = J.curatareInCurs()
+		rez["curatare_mesaj"] = J.mesajCuratenie()
 	for p in lista:
 		if p["href"] == "/information/" + _PAGE_PATHS[rez["pagina"]]:
 			rez["titlu"] = p["titlu"]
@@ -162,7 +179,7 @@ def informatii(pagina, Information=None, D=None, O=None):
 
 
 def paginiMeniu():
-	"""Navigarea categoriei vine din acelasi arbore ca pe TV."""
+	"""Category navigation comes from the same tree as on the TV."""
 	try:
 		from .meniu_web import sectiune
 	except ImportError:
@@ -223,8 +240,8 @@ def pagina(request):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); modulul incarcat singur, fara pachet (probele de pe
-	PC), nu are meniul, deci ramane „Meniu”."""
+	"""Path from TV to screen (meniu_web.drumHtml); module loaded alone, without package (tests from PC),
+	has no menu, so it remains "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -299,9 +316,35 @@ function file(d){
     n.appendChild(b);
   });
 }
+// answer of the last cleanup request when it did not reach the worker (refused, disk busy): shown until the next click
+var MESAJ_CURATARE = "";
 function arata(d){
   var c = $("continut"); c.textContent = "";
   $("titlu").textContent = d.titlu;
+  if(d.mutare){
+    var info = document.createElement("p"); info.className = "atentie";
+    info.textContent = d.spatiu + " ";
+    var link = document.createElement("a"); link.href = adresa(d.mutare);
+    link.textContent = "Setări de mutare pe stick sau disc";
+    info.appendChild(link); c.appendChild(info);
+  }
+  if(d.curatare || d.curatare_mesaj || (MESAJ_CURATARE && d.pagina === "memorie")){
+    var cur = document.createElement("p"); cur.className = "atentie";
+    cur.textContent = [MESAJ_CURATARE || d.curatare_mesaj, d.curatare].filter(Boolean).join(" ") + " ";
+    if(d.curatare){
+      var bc = document.createElement("button"); bc.type = "button";
+      bc.textContent = "Curăță acum"; bc.disabled = !!d.curatare_ocupat;
+      bc.onclick = function(){
+        bc.disabled = true; MESAJ_CURATARE = "";
+        cerere("/api/cleanup-clear?categorie=memorie&pas=curata", "POST").then(function(r){
+          MESAJ_CURATARE = (r && !r.result && r.message) || "";
+          citeste();
+        }).catch(function(e){ MESAJ_CURATARE = (e && e.message) || ""; citeste(); });
+      };
+      cur.appendChild(bc);
+    }
+    c.appendChild(cur);
+  }
   if(d.cache_manual){
     var b = document.createElement("button"); b.type = "button";
     b.textContent = "Clear memory cache"; b.disabled = !!d.cache_ocupat;
@@ -338,9 +381,9 @@ setInterval(function(){ if((ALES === "receptor" || ALES === "despre") && documen
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 TEXTE_PAGINA = {
 	"html": (
 		N_("Informații despre receptor"),
@@ -349,6 +392,8 @@ TEXTE_PAGINA = {
 	),
 	"js": (
 		N_("Clear memory cache"),
+		N_("Setări de mutare pe stick sau disc"),
+		N_("Curăță acum"),
 		N_("browser deconectat"),
 		N_("Receptorul nu a putut citi informațiile."),
 		N_("Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."),
@@ -357,10 +402,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

@@ -2,36 +2,36 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsSubtitrariFilm.py: subtitrarile din fisierele de langa film (srt, sub, ass/ssa, vtt, smi, txt, mpl).
+# HdsSubtitrariFilm.py: subtitles from files next to the movie (srt, sub, ass/ssa, vtt, smi, txt, mpl).
 #
 # Ce face:
-# - gaseste fisierele: in dosarul filmului si in subdosarele Subs, Subtitles, Subtitrari, tot ce incepe cu numele
-#   filmului fara extensie (film.srt, film.ro.srt, film_en.forced.srt, Film.SRT); intr-un subdosar al unui dosar cu un
-#   singur film, si fisierele cu alt nume (Subs/2_English.srt); cel mult MAX_FISIERE fisiere, MAX_OCTETI_TEXT pe fisier;
-# - limba din nume (ultimul cuvant cu limba: ro, rum, ron, romanian, Romana; forced si sdh/hi/cc tinute separat), altfel
-#   ghicita din text (ă ș ț = romana);
-# - codarea: BOM (UTF-8, UTF-16, UTF-32), apoi UTF-8 valid, apoi „Codarea implicita” (Windows-1250 din oficiu: pentru
-#   literele romanesti CP1250, ISO-8859-2 si ISO-8859-16 au aceiasi octeti), cu un detector pentru ghilimelele din
-#   ISO-8859-16 („ si ” la 0xA5 si 0xB5); s si t cu sedila devin ș ț cu virgula la textul romanesc (setarea
-#   hds_film_virgula); multe semne de inlocuire = codarea pare gresita;
-# - formatele, recunoscute dupa continut (nu dupa extensie): SubRip, WebVTT, MicroDVD (in cadre: fps din film, din
-#   primul rand {1}{1}23.976 sau ales de om), SubViewer 1 si 2, MPL2, TMPlayer, SAMI (fiecare limba din fisier apare
-#   separat), SSA/ASS simplu (textul replicilor, fara stil; {\an7}-{\an9} si stilurile cu aliniere sus = replica sus);
-# - replicile ajung in servicemp3 (iSubtitleOutput.setExternalSubtitles / setExternalSubtitleCues, lib/service/servicemp3.cpp)
-#   si se arata de widgetul subtitrarilor cu „Aspectul subtitrărilor”; fisierele apar in lista de la tasta SUB dupa
-#   pistele din container, cu numerele 100, 101, ...; schimbarea subtitrarii, a codarii sau a fps-ului nu atinge filmul;
-# - tine minte pe film (dupa numele fisierului filmului si marimea lui, deci si dupa mutarea in alt dosar): subtitrarea
-#   aleasa (sau „fara”), intarzierea, codarea, fps-ul si fisierele adaugate de mana, in CALE_MEMORIE (scris atomic,
-#   stricat sau prea mare = ignorat, cel mult MAX_FILME filme, cele mai vechi pleaca), scris la cel mult o data in cateva
-#   secunde (eMMC).
+# - finds files: in movie folder and Subs, Subtitles, Subtitrari subfolders, everything starting with movie
+#   name without extension (film.srt, film.ro.srt, film_en.forced.srt, Film.SRT); in a subfolder of a single-movie
+#   folder, also files with other names (Subs/2_English.srt); at most MAX_FISIERE files, MAX_OCTETI_TEXT per file;
+# - language from name (last word with language: ro, rum, ron, romanian, Romana; forced and sdh/hi/cc kept separately), otherwise
+#   guessed from text (ă ș ț = Romanian);
+# - encoding: BOM (UTF-8, UTF-16, UTF-32), then valid UTF-8, then "Default encoding" (Windows-1250 by default: for
+#   Romanian letters CP1250, ISO-8859-2 and ISO-8859-16 have same bytes), with a detector for ISO-8859-16 quotes
+#   („ and ” at 0xA5 and 0xB5); s and t with cedilla become ș ț with comma for Romanian text (hds_film_virgula
+#   setting); many replacement characters = encoding seems wrong;
+# - formats, recognized by content (not extension): SubRip, WebVTT, MicroDVD (in frames: fps from movie, from first
+#   line {1}{1}23.976 or user-chosen), SubViewer 1 and 2, MPL2, TMPlayer, SAMI (each language in file appears
+#   separately), simple SSA/ASS (dialogue text, no style; {\an7}-{\an9} and styles with top alignment = top subtitle);
+# - subtitles reach servicemp3 (iSubtitleOutput.setExternalSubtitles / setExternalSubtitleCues, lib/service/servicemp3.cpp)
+#   and are shown by subtitle widget with "Subtitle appearance"; files appear in the list at SUB key after
+#   container tracks, with numbers 100, 101, ...; changing subtitle, encoding or fps does not affect the movie;
+# - remembers the movie (by movie filename and size, so also after moving to another folder): chosen subtitle (or
+#   "none"), delay, encoding, fps, and manually added files, in CALE_MEMORIE (written atomically, corrupted
+#   or too large = ignored, at most MAX_FILME movies, the oldest ones leave), written at most once every few
+#   seconds (eMMC).
 #
-# FIRELE: cautarea si citirea fisierelor ruleaza pe un fir (un NAS poate raspunde greu); firul nu atinge serviciul. Pe
-# firul enigma2, un eTimer ia rezultatele si le da serviciului, cate un fisier pe bataie. Alegerea automata a subtitrarii
-# (Components/HdsPisteLimbi.py, aplicaSubtitrare) asteapta lista fisierelor cel mult TIMP_CAUTARE_S.
+# THREADS: searching and reading files runs on a thread (a NAS can respond slowly); the thread does not touch the service.
+# On thread enigma2, a eTimer takes the results and gives them to the service, one file at a time. Automatic subtitle selection
+# (Components/HdsPisteLimbi.py, aplicaSubtitrare) waits for the file list for at most TIMP_CAUTARE_S.
 #
-# PARTEA DE SUS A FISIERULUI E CURATA (nu cere enigma): citirea, codarea, gasirea si memoria se probeaza pe PC
-# (test_subtitrari_film.py). Ce atinge serviciul, ecranele si setarile
-# sta dupa linia „legatura cu enigma2”, cu importuri tarzii.
+# THE TOP OF THE FILE IS CLEAN (does not request enigma): reading, encoding, finding, and memory are tested on the PC
+# (test_subtitrari_film.py). What touches the service, screens, and settings
+# stays after the "link with enigma2" line, with late imports.
 
 from __future__ import absolute_import
 
@@ -44,15 +44,15 @@ import time
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele din tabele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: table texts are translated upon use."""
 	return text
 
 
-# ------------------------------------------------------------------ tipurile, aceleasi numere ca subtype_t (servicemp3.h)
+# ------------------------------------------------------------------ types, same numbers as subtype_t (servicemp3.h)
 TIP_NECUNOSCUT, TIP_TEXT, TIP_SSA, TIP_ASS, TIP_SRT, TIP_VOB, TIP_PGS, TIP_VTT, TIP_MICRODVD, TIP_SUBVIEWER, \
 	TIP_MPL2, TIP_TMPLAYER, TIP_SAMI = range(13)
 
-# eticheta din lista: sursa, nu forma interna (textul din container e „Text”, un fisier are numele formatului)
+# label in list: source, not internal form (text in container is "Text", a file has format name)
 ETICHETE = {
 	TIP_TEXT: u"Text", TIP_SSA: u"SSA", TIP_ASS: u"ASS", TIP_SRT: u"SRT", TIP_VOB: u"VobSub", TIP_PGS: u"PGS",
 	TIP_VTT: u"VTT", TIP_MICRODVD: u"SUB", TIP_SUBVIEWER: u"SUB", TIP_MPL2: u"MPL2", TIP_TMPLAYER: u"TMPlayer",
@@ -60,25 +60,25 @@ ETICHETE = {
 }
 TIPURI_TEXT = (TIP_SRT, TIP_VTT, TIP_MICRODVD, TIP_SUBVIEWER, TIP_MPL2, TIP_TMPLAYER, TIP_SAMI, TIP_SSA, TIP_ASS)
 
-INDEX_FISIER = 100          # numarul primului fisier in lista serviciului (pistele din container: 0, 1, 2, ...)
-FLAG_FORCED = 1             # numai replicile in alta limba si inscriptiile
-FLAG_SURZI = 2              # pentru surzi (sunete, nume)
+INDEX_FISIER = 100          # number of the first file in service list (container tracks: 0, 1, 2, ...)
+FLAG_FORCED = 1             # only subtitles in another language and inscriptions
+FLAG_SURZI = 2              # for the deaf (sounds, names)
 
 EXTENSII = (".srt", ".sub", ".ass", ".ssa", ".vtt", ".smi", ".sami", ".txt", ".mpl", ".idx", ".sup")
 TIPURI_IMAGINE = (TIP_VOB, TIP_PGS)
-MAX_OCTETI_IDX = 2 * 1024 * 1024        # antetul si timpii unui .idx (text)
+MAX_OCTETI_IDX = 2 * 1024 * 1024        # header and timings of an .idx (text)
 MAX_SETURI_PGS = 100000
 EXTENSII_FILM = (".mkv", ".mp4", ".m4v", ".mov", ".avi", ".divx", ".mpg", ".mpeg", ".vob", ".dat")
 SUBDOSARE = ("subs", "sub", "subtitles", "subtitle", "subtitrari", u"subtitrări")
 SEPARATORI_NUME = (".", "_", "-", " [", " (")
 
 MAX_FISIERE = 30
-MAX_OCTETI_TEXT = 1536 * 1024       # ~20000 de replici; unul mai mare tine firul (si GIL-ul) secunde pe receptor
+MAX_OCTETI_TEXT = 1536 * 1024       # ~20000 subtitles; a larger one holds the thread (and GIL) for seconds on receiver
 MAX_REPLICI = 200000
 MAX_TEXT_REPLICA = 1000
-OCTETI_PROBA = 64 * 1024     # cat se citeste pentru recunoasterea formatului, a codarii si a limbii
-OCTETI_PREVIZUALIZARE = 16 * 1024   # inceputul tinut in memorie pentru previzualizarea codarii (fara disc pe firul enigma2)
-TIMP_CAUTARE_S = 4.0         # cat asteapta alegerea automata lista fisierelor
+OCTETI_PROBA = 64 * 1024     # how much is read for format, encoding and language recognition
+OCTETI_PREVIZUALIZARE = 16 * 1024   # beginning kept in memory for encoding preview (no disk on enigma2 thread)
+TIMP_CAUTARE_S = 4.0         # how long automatic selection waits for file list
 INTARZIERE_MAX_MS = 600000   # +/- 10 minute
 DURATA_FARA_SFARSIT_MS = 5000
 
@@ -88,10 +88,10 @@ MAX_OCTETI_MEMORIE = 512 * 1024
 MAX_ADAUGATE = 10
 OPRIT = "oprit"
 
-# ------------------------------------------------------------------ codarile
+# ------------------------------------------------------------------ encodings
 
 CODARE_AUTO = "auto"
-# alegerile din tasta SUB si din web (codurile sunt nume de codecuri Python, toate in imagine: python3-codecs)
+# choices from SUB key and web (codes are Python codec names, all in image: python3-codecs)
 CODARI = (
 	(CODARE_AUTO, N_("Automat")),
 	("utf-8", "UTF-8"),
@@ -102,8 +102,8 @@ CODARI = (
 	("cp1253", N_("Grec (Windows-1253)")),
 	("cp1254", N_("Turc (Windows-1254)")),
 )
-# „Codarea implicită”: pentru fisierele care nu sunt UTF-8 si pentru pistele din MKV care nu sunt UTF-8 (acolo prin
-# GST_SUBTITLE_ENCODING, pus de servicemp3 la pornirea filmului)
+# "Default encoding": for files that are not UTF-8 and for MKV tracks that are not UTF-8 (there via
+# GST_SUBTITLE_ENCODING, set by servicemp3 at movie start)
 CODARI_IMPLICITE = (
 	("cp1250", N_("Europa Centrală (Windows-1250)")),
 	("iso8859_15", N_("Europa de Vest (ISO-8859-15)")),
@@ -120,7 +120,7 @@ FPS_ALEGERI = (("auto", N_("Automat (din film)")), ("23.976", "23,976"), ("24", 
 	("29.97", "29,97"), ("30", "30"))
 FPS_IMPLICIT = 23.976
 
-# s, t, S, T cu sedila (U+015F, U+0163, U+015E, U+0162) -> cu virgula (U+0219, U+021B, U+0218, U+021A)
+# s, t, S, T with cedilla (U+015F, U+0163, U+015E, U+0162) -> with comma (U+0219, U+021B, U+0218, U+021A)
 _VIRGULA = {0x15F: u"\u0219", 0x163: u"\u021b", 0x15E: u"\u0218", 0x162: u"\u021a"}
 _ROMANESTI = frozenset(u"ăĂșȘțȚ\u015f\u015e\u0163\u0162")
 
@@ -130,8 +130,8 @@ def numeCodare(cod):
 
 
 def _pareIso885916(date):
-	"""Ghilimelele romanesti din ISO-8859-16 („ la 0xA5, ” la 0xB5) fata de cele din CP1250 (0x84, 0x93, 0x94): in
-	CP1250, 0xA5 si 0xB5 ar iesi „Ą” si „µ”."""
+	"""Romanian quotes from ISO-8859-16 („ at 0xA5, ” at 0xB5) vs CP1250 (0x84, 0x93, 0x94): in CP1250,
+	0xA5 and 0xB5 would be "Ą" and "µ"."""
 	n16 = date.count(b"\xa5") + date.count(b"\xb5")
 	n1250 = date.count(b"\x84") + date.count(b"\x93") + date.count(b"\x94")
 	return n16 >= 2 and n16 > 2 * n1250
@@ -152,8 +152,8 @@ def _pareUtf16FaraBom(date):
 
 
 def decodeaza(date, codare=CODARE_AUTO, implicita="cp1250"):
-	"""octetii unui fisier -> (textul, codarea folosita). codare: CODARE_AUTO sau un cod din CODARI; implicita: pentru
-	textul care nu e UTF-8. Nu cade niciodata: ce nu se poate citi devine U+FFFD."""
+	"""file bytes -> (text, encoding used). encoding: CODARE_AUTO or a code from ENCODINGS; default: for text
+	that is not UTF-8. Never crashes: what cannot be read becomes U+FFFD."""
 	if codare in (None, u"", CODARE_AUTO):
 		if date.startswith(codecs.BOM_UTF8):
 			return date[3:].decode("utf-8", "replace"), "utf-8"
@@ -180,7 +180,7 @@ def decodeaza(date, codare=CODARE_AUTO, implicita="cp1250"):
 
 
 def pareRomana(text):
-	"""Textul are litere romanesti (ă, ș, ț, si s t cu sedila, pe care turca nu le are pe amandoua cu ă)."""
+	"""Text has Romanian letters (ă, ș, ț, and s t with cedilla, which Turkish does not have both with ă)."""
 	n = 0
 	for c in text[:20000]:
 		if c in _ROMANESTI:
@@ -191,18 +191,18 @@ def pareRomana(text):
 
 
 def cuVirgula(text):
-	"""s t S T cu sedila -> ș ț Ș Ț cu virgula (scrierea corecta a limbii romane)."""
+	"""s t S T with cedilla -> ș ț Ș Ț with comma (correct Romanian language writing)."""
 	return text.translate(_VIRGULA)
 
 
 def pareCodareGresita(text):
-	"""Multe semne de inlocuire (U+FFFD): codarea aleasa nu se potriveste fisierului."""
+	"""Many replacement characters (U+FFFD): chosen encoding does not match file."""
 	if not text:
 		return False
 	return text.count(u"�") > max(3, len(text) // 200)
 
 
-# ------------------------------------------------------------------ textul replicilor
+# ------------------------------------------------------------------ subtitle text
 
 _COD_ASS = re.compile(r"\{\\[^{}]*\}")
 _ETICHETA = re.compile(r"<(/?)([a-zA-Z][a-zA-Z0-9]*)(?:\s[^<>]*)?>|<\d{1,2}:\d{2}(?::\d{2})?\.\d{1,3}>")
@@ -210,8 +210,8 @@ _ENTITATI_WEB = ((u"&nbsp;", u" "), (u"&lrm;", u""), (u"&rlm;", u""), (u"&#160;"
 
 
 def _codariAss(text):
-	"""Codurile {\\...}: (textul fara ele, sus, False). {\\an7}-{\\an9} si {\\a5}-{\\a7} (SSA) = sus. {\\i1} si {\\i0}
-	devin <i> si </i> oriunde ar fi (si dupa {\\an8}), deci cursivul se socoteste pe rand, ca la etichetele HTML."""
+	"""Codes {\\...}: (text without them, top, False). {\\an7}-{\\an9} and {\\a5}-{\\a7} (SSA) = top. {\\i1} and {\\i0}
+	become <i> and </i> wherever they are (even after {\\an8}), so italics are counted per line, like HTML tags."""
 	sus = [False]
 
 	def inlocuieste(m):
@@ -226,9 +226,9 @@ def _codariAss(text):
 
 
 def _randuriHtml(text):
-	"""Text cu etichete simple (<i>, <b>, <u>, <font>, <c.clasa>, <v Nume>, marcaje de timp) -> randuri [(text, italic)].
-	Un rand e cursiv daca mai mult de jumatate din literele lui sunt intre <i> si </i>; <i> care tine peste mai multe
-	randuri se socoteste pe fiecare."""
+	"""Text with simple tags (<i>, <b>, <u>, <font>, <c.class>, <v Name>, timestamps) -> lines [(text,
+	italic)]. A line is italic if more than half its letters are between <i> and </i>; <i> spanning multiple
+	lines is counted on each."""
 	randuri = []
 	italic = 0
 	for linie in text.split(u"\n"):
@@ -264,8 +264,8 @@ def _randuriHtml(text):
 
 
 def textPentruNucleu(randuri):
-	"""Randurile -> textul dat serviciului: randuri despartite de „\\n”, un rand cursiv intre <i> si </i> (widgetul
-	subtitrarilor alege litera dupa eticheta de la inceputul randului)."""
+	"""Lines -> text given to service: lines separated by "\\n", an italic line between <i> and
+	</i> (subtitle widget chooses font by tag at line start)."""
 	iesire = []
 	for text, italic in randuri:
 		text = text[:MAX_TEXT_REPLICA]
@@ -274,7 +274,7 @@ def textPentruNucleu(randuri):
 
 
 class _Replici(object):
-	"""Adunarea replicilor unui fisier: [(inceput_ms, sfarsit_ms, randuri, sus)]."""
+	"""Gathering file subtitles: [(inceput_ms, sfarsit_ms, lines, top)]."""
 
 	def __init__(self):
 		self.lista = []
@@ -298,7 +298,7 @@ class _Replici(object):
 
 
 def _ms(ore, minute, secunde, fractie):
-	"""hh, mm, ss si fractia de secunda scrisa cu 1-3 cifre (5 = 500 ms, 50 = 500 ms, 500 = 500 ms)."""
+	"""hh, mm, ss and fraction of a second written with 1-3 digits (5 = 500 ms, 50 = 500 ms, 500 = 500 ms)."""
 	f = (fractie or u"0")[:3]
 	return ((int(ore or 0) * 60 + int(minute)) * 60 + int(secunde)) * 1000 + int(f.ljust(3, u"0"))
 
@@ -307,7 +307,7 @@ def _linii(text):
 	return text.replace(u"\r\n", u"\n").replace(u"\r", u"\n").split(u"\n")
 
 
-# ------------------------------------------------------------------ formatele
+# ------------------------------------------------------------------ formats
 
 _SRT_TIMP = re.compile(r"(\d{1,3}):(\d{1,2}):(\d{1,2})[,.:](\d{1,3})\s*-+>\s*(\d{1,3}):(\d{1,2}):(\d{1,2})[,.:](\d{1,3})")
 _VTT_TIMP = re.compile(r"^(?:(\d{1,3}):)?(\d{1,2}):(\d{1,2})\.(\d{1,3})\s+-->\s+(?:(\d{1,3}):)?(\d{1,2}):(\d{1,2})\.(\d{1,3})(.*)$")
@@ -319,7 +319,7 @@ _SUBVIEWER1 = re.compile(r"^\[(\d{1,2}):(\d{2}):(\d{2})\]\s*$")
 
 
 def recunoaste(text):
-	"""Formatul unui fisier de subtitrare dupa continut (inceputul lui): unul din TIP_*, sau TIP_NECUNOSCUT."""
+	"""Subtitle file format by content (its beginning): one of TYPE_*, or TIP_NECUNOSCUT."""
 	cap = text[:OCTETI_PROBA].lstrip(u"﻿")
 	inceput = cap.lstrip()
 	if inceput[:6].upper() == u"WEBVTT":
@@ -378,7 +378,7 @@ def citesteVtt(text):
 	linii = _linii(text)
 	r = _Replici()
 	i, n = 0, len(linii)
-	# antetul (WEBVTT si randurile lui) pana la primul rand gol
+	# header (WEBVTT and its lines) until first empty line
 	while i < n and linii[i].strip():
 		i += 1
 	while i < n:
@@ -395,7 +395,7 @@ def citesteVtt(text):
 			continue
 		k = 0
 		if not _VTT_TIMP.match(bloc[0].strip()) and len(bloc) > 1:
-			k = 1     # identificatorul replicii
+			k = 1     # subtitle identifier
 		m = _VTT_TIMP.match(bloc[k].strip())
 		if not m:
 			continue
@@ -415,8 +415,8 @@ def citesteVtt(text):
 
 
 def citesteMicroDvd(text):
-	"""-> (replici in CADRE [(cadru_inceput, cadru_sfarsit, text, sus)], fps scris in fisier sau None). Cadrele se trec
-	in milisecunde cu cadreInMs, dupa fps-ul ales."""
+	"""-> (subtitles in FRAMES [(cadru_inceput, cadru_sfarsit, text, top)], fps written in file or None). Frames are converted to
+	milliseconds with cadreInMs, according to chosen fps."""
 	replici = []
 	fps = None
 	for rand in _linii(text):
@@ -435,7 +435,7 @@ def citesteMicroDvd(text):
 					continue
 			except ValueError:
 				pass
-		# {y:i} (randul acesta) si {Y:i} (toate randurile) = cursiv; celelalte coduri {x:...} se scot
+		# {y:i} (this line) and {Y:i} (all lines) = italic; other {x:...} codes are removed
 		italicTot = bool(re.search(r"\{Y:[^}]*i", t))
 		parti = []
 		for p in t.split(u"|"):
@@ -523,7 +523,7 @@ def citesteSubViewer(text):
 		if m1:
 			v1.append((i, ((int(m1.group(1)) * 60 + int(m1.group(2))) * 60 + int(m1.group(3))) * 1000))
 		i += 1
-	# SubViewer 1: [hh:mm:ss] / text / [hh:mm:ss] (sfarsitul), un rand gol intre replici
+	# SubViewer 1: [hh:mm:ss] / text / [hh:mm:ss] (end), an empty line between subtitles
 	k = 0
 	while k < len(v1):
 		poz, inceput = v1[k]
@@ -544,7 +544,7 @@ def citesteSubViewer(text):
 
 
 def claseSami(text):
-	"""Limbile unui fisier SAMI: [(clasa, limba din definitie sau None)], in ordinea din <STYLE>."""
+	"""Languages of a SAMI file: [(class, language from definition or None)], in order from <STYLE>."""
 	stil = re.search(r"(?is)<style[^>]*>(.*?)</style>", text[:OCTETI_PROBA])
 	clase = []
 	if stil:
@@ -563,7 +563,7 @@ def claseSami(text):
 
 
 def citesteSami(text, clasa=None):
-	"""Replicile unei limbi (clasa) dintr-un fisier SAMI; fara clasa, prima din fisier."""
+	"""Subtitles of a language (class) from a SAMI file; without class, first in file."""
 	if clasa is None:
 		clase = claseSami(text)
 		clasa = clase[0][0] if clase else None
@@ -597,8 +597,8 @@ def _timpAss(t):
 
 
 def citesteAss(text):
-	"""SSA/ASS, varianta simpla: textul replicilor (dupa al 9-lea camp al Format-ului), fara stil; \\N = rand nou;
-	replicile cu desene (\\p1) se sar; stilurile cu aliniere sus si {\\an7}-{\\an9} = replica sus."""
+	"""SSA/ASS, simple variant: dialogue text (after 9th Format field), no style; \\N = new line; subtitles with
+	drawings (\\p1) are skipped; styles with top alignment and {\\an7}-{\\an9} = top subtitle."""
 	sectiune = u""
 	format_ev = [u"layer", u"start", u"end", u"style", u"name", u"marginl", u"marginr", u"marginv", u"effect", u"text"]
 	format_stil = []
@@ -645,7 +645,7 @@ def citesteAss(text):
 
 
 def replici(text, tip, fps=None, clasa=None):
-	"""Textul unui fisier -> replicile [(inceput_ms, sfarsit_ms, randuri, sus)], dupa tipul lui."""
+	"""File text -> subtitles [(inceput_ms, sfarsit_ms, lines, top)], by its type."""
 	if tip == TIP_SRT:
 		return citesteSrt(text)
 	if tip == TIP_VTT:
@@ -667,14 +667,14 @@ def replici(text, tip, fps=None, clasa=None):
 
 
 def pentruNucleu(lista):
-	"""Replicile -> tuplurile pentru setExternalSubtitleCues: (inceput_ms, sfarsit_ms, text, sus)."""
+	"""Subtitles -> tuples for setExternalSubtitleCues: (inceput_ms, sfarsit_ms, text, top)."""
 	return [(a, b, textPentruNucleu(randuri), sus) for a, b, randuri, sus in lista]
 
 
-# ------------------------------------------------------------------ gasirea fisierelor si limba din nume
+# ------------------------------------------------------------------ finding files and language from name
 
 def _limbi():
-	"""Components/HdsPisteLimbi (tabelul limbilor), sau None."""
+	"""Components/HdsPisteLimbi (language table), or None."""
 	try:
 		from Components import HdsPisteLimbi as L
 		return L
@@ -693,8 +693,8 @@ _NU_LIMBA = frozenset(("sub", "subs", "subtitle", "subtitles", "subtitrare", "su
 
 
 def limbaDinNume(rest):
-	"""Partea numelui dintre numele filmului si extensie („.ro.forced”, „_English”, „.en.sdh”) -> (limba canonica sau
-	None, forced, surzi). „hi” inseamna „pentru surzi” numai langa alt cuvant cu limba (altfel e hindi)."""
+	"""Part of the name between movie name and extension (".ro.forced", "_English", ".en.sdh") -> (canonical language or None, forced,
+	hearing impaired). "hi" means "hearing impaired" only next to another language word (otherwise it is Hindi)."""
 	cuvinte = [c for c in re.split(r"[\s._\-\[\](),]+", rest) if c]
 	L = _limbi()
 	limba = None
@@ -725,8 +725,8 @@ def limbaDinNume(rest):
 
 
 def _potrivesteNumele(nume, baza):
-	"""Fisierul `nume` tine de filmul cu numele fara extensie `baza` (fara sa conteze literele mari): „film.srt”,
-	„film.ro.srt”, „film_en.srt”, „film [ro].srt”; nu si „film 2.srt” (alt film din acelasi dosar)."""
+	"""File `nume` belongs to the movie with name without extension `baza` (case insensitive): "film.srt",
+	"film.ro.srt", "film_en.srt", "film [ro].srt"; not "film 2.srt" (another movie in the same folder)."""
 	n = nume.lower()
 	b = baza.lower()
 	if not n.startswith(b):
@@ -744,18 +744,18 @@ _CLASA_IN_NUME = re.compile(r"^(.*\S) \(([^()/]{1,40})\)$")
 
 
 def numeAfisat(nume, film=u"", limbaCunoscuta=False, maxim=20):
-	"""Numele unui fisier de langa film, scurt pentru o coloana ingusta: partea de dupa numele filmului
-	(„Film.2024.x264-GRUP.ro.forced.srt” -> „ro.forced.srt”, „Subs/Film...ro.srt” -> „Subs/ro.srt”); un nume care nu
-	incepe cu numele filmului (sau e chiar numele filmului) isi pastreaza sfarsitul („…x264-GRUP.srt”), partea care
-	deosebeste fisierele. Clasa SAMI sau pista VobSub dintre paranteze („film.smi (ROMRO)”) se lasa deoparte cand limba e
-	cunoscuta: coloana limbii o arata. Cheia memoriei ramane numele intreg; asta e numai pentru ecran."""
+	"""Name of a file next to the movie, shortened for a narrow column: part after the movie name
+	("Film.2024.x264-GROUP.ro.forced.srt" -> "ro.forced.srt", "Subs/Film...ro.srt" -> "Subs/ro.srt"); a name not
+	starting with the movie name (or is the movie name itself) keeps its end ("…x264-GROUP.srt"), the part that
+	distinguishes files. SAMI class or VobSub track in parentheses ("film.smi (ROMRO)") is omitted when the language is known:
+	the language column shows it. The memory key remains the full name; this is only for the screen."""
 	nume = nume or u""
 	m = _CLASA_IN_NUME.match(nume)
 	if m and limbaCunoscuta:
 		nume = m.group(1)
 	dosar, fisier = os.path.split(nume)
 	if dosar.startswith(u"/"):
-		dosar = u""       # un fisier ales de om din alt loc: numai numele lui
+		dosar = u""       # A file chosen by the user from another location: only its name.
 	baza = os.path.splitext(os.path.basename(film or u""))[0]
 	scurt = fisier
 	if baza and fisier.lower().startswith(baza.lower()) and len(fisier) > len(baza):
@@ -770,9 +770,9 @@ def numeAfisat(nume, film=u"", limbaCunoscuta=False, maxim=20):
 
 
 def gasesteFisiere(cale_film, subdosare=True, listeaza=None, esteDosar=None, marime=None):
-	"""Fisierele de subtitrare ale filmului: [{"cale", "nume" (scurt, relativ la dosarul filmului), "ext", "rest"
-	(partea dintre numele filmului si extensie, "" pentru film.srt), "marime"}], cel mult MAX_FISIERE, in ordinea:
-	dosarul filmului, apoi subdosarele. Functiile de sistem se pot inlocui (probele)."""
+	"""Movie subtitle files: [{"path", "name" (short, relative to movie folder), "ext", "rest" (part
+	between movie name and extension, "" for film.srt), "size"}], at most MAX_FISIERE, in order: movie
+	folder, then subfolders. System functions can be replaced (tests)."""
 	listeaza = listeaza or os.listdir
 	esteDosar = esteDosar or os.path.isdir
 	marime = marime or os.path.getsize
@@ -800,7 +800,7 @@ def gasesteFisiere(cale_film, subdosare=True, listeaza=None, esteDosar=None, mar
 		if ext not in EXTENSII or n == nume_film:
 			continue
 		if ext == ".sub" and os.path.splitext(n)[0].lower() in idx:
-			continue      # VobSub (.idx + .sub): poze, nu text
+			continue      # VobSub (.idx + .sub): images, not text.
 		rest = _potrivesteNumele(n, baza)
 		if rest is None:
 			continue
@@ -827,13 +827,13 @@ def gasesteFisiere(cale_film, subdosare=True, listeaza=None, esteDosar=None, mar
 				if rest is None:
 					if len(filme) != 1:
 						continue
-					rest = os.path.splitext(n)[0]   # singurul film din dosar: numele intreg poate spune limba
+					rest = os.path.splitext(n)[0]   # Only movie in the folder: the full name can indicate the language.
 				ia(os.path.join(cale_d, n), d + u"/" + n, rest, ext)
 	return gasite
 
 
 def limbiIdx(text):
-	"""Limbile unui .idx VobSub: [(indexul pistei, codul scris la „id:”)], in ordinea din fisier."""
+	"""Languages of a VobSub .idx: [(track index, code written at "id:")], in the order from the file."""
 	rez = []
 	for m in re.finditer(r"(?m)^id:\s*([A-Za-z-]*)\s*,\s*index:\s*(\d+)", text):
 		rez.append((int(m.group(2)), m.group(1)))
@@ -841,7 +841,7 @@ def limbiIdx(text):
 
 
 def _cercetaImagine(intrare, date):
-	"""Prima privire intr-un fisier de subtitrari-imagine: .idx (VobSub, cu .sub langa el) sau .sup (PGS)."""
+	"""First look into an image-subtitle file: .idx (VobSub, with .sub next to it) or .sup (PGS)."""
 	limba, forced, surzi = limbaDinNume(intrare.get("rest") or u"")
 	L = _limbi()
 	baza = {"forced": forced, "surzi": surzi, "codare_gasita": u"", "clasa": None, "fps_fisier": None}
@@ -876,9 +876,9 @@ def _cercetaImagine(intrare, date):
 
 
 def cercetaFisier(intrare, date, codare=CODARE_AUTO, implicita="cp1250"):
-	"""Prima privire intr-un fisier (inceputul lui, OCTETI_PROBA): formatul, codarea, limba (din nume, altfel din text),
-	forced/surzi, clasele SAMI. Intoarce o lista de intrari (un fisier SAMI cu doua limbi da doua), fiecare o copie a
-	lui `intrare` cu campurile noi; un fisier care nu e subtitrare da lista goala."""
+	"""First look into a file (its beginning, OCTETI_PROBA): format, encoding, language (from name, otherwise from text),
+	forced/deaf, SAMI classes. Returns a list of entries (a SAMI file with two languages gives two), each a copy of
+	`intrare` with new fields; a file that is not a subtitle gives an empty list."""
 	if intrare.get("ext") in (".idx", ".sup"):
 		return _cercetaImagine(intrare, date)
 	text, gasita = decodeaza(date, codare, implicita)
@@ -913,7 +913,7 @@ def cercetaFisier(intrare, date, codare=CODARE_AUTO, implicita="cp1250"):
 
 
 def citesteIntreg(intrare, date, codare=CODARE_AUTO, implicita="cp1250", virgula=True, fps=None):
-	"""Tot fisierul -> (replicile pentru nucleu, codarea folosita, codarea pare gresita)."""
+	"""Entire file -> (subtitles for core, encoding used, encoding seems wrong)."""
 	text, folosita = decodeaza(date, codare, implicita)
 	if virgula and (intrare.get("limba") == "ron" or (intrare.get("limba") in (None, u"", u"und") and pareRomana(text))):
 		text = cuVirgula(text)
@@ -930,8 +930,8 @@ def _ms_idx(text):
 
 
 def pachetIdx(text, index=0):
-	"""Antetul .idx (tot ce e inainte de prima pista: paleta, marimea) si pachetele pistei `index`:
-	[(start_ms, pozitia in .sub, 0)]. „delay:” muta pachetele care urmeaza."""
+	""".idx header (everything before the first track: palette, size) and `index` track packets:
+	[(start_ms, position in .sub, 0)]. "delay:" moves the following packets."""
 	antet = []
 	pachete = []
 	pista = None
@@ -963,8 +963,8 @@ def pachetIdx(text, index=0):
 
 
 def seturiSup(cale, limita=MAX_SETURI_PGS):
-	"""Seturile de afisare ale unui .sup (PGS), din antetele segmentelor: [(start_ms, pozitia, lungimea)]; un set incepe la
-	o compozitie (PCS) si se termina la END. Se citesc numai antetele (13 octeti) si se sare peste restul."""
+	"""Display sets of a .sup (PGS), from segment headers: [(start_ms, position, length)]; a set starts at a
+	composition (PCS) and ends at END. Only headers (13 bytes) are read and the rest is skipped."""
 	rez = []
 	try:
 		with open(cale, "rb") as f:
@@ -993,7 +993,7 @@ def seturiSup(cale, limita=MAX_SETURI_PGS):
 
 
 def citesteOcteti(cale, cat=None):
-	"""Octetii unui fisier (cel mult `cat` sau MAX_OCTETI_TEXT); None daca nu se poate citi."""
+	"""File bytes (at most `cat` or MAX_OCTETI_TEXT); None if it cannot be read."""
 	try:
 		with open(cale, "rb") as f:
 			return f.read(cat if cat is not None else MAX_OCTETI_TEXT)
@@ -1002,7 +1002,7 @@ def citesteOcteti(cale, cat=None):
 
 
 def fpsDinNucleu(valoare):
-	"""sFrameRate de la servicemp3 (dvbmediasink da cadre pe 1000 de secunde: 23976, 25000) -> fps, sau None."""
+	"""sFrameRate from servicemp3 (dvbmediasink gives frames per 1000 seconds: 23976, 25000) -> fps, or None."""
 	try:
 		v = int(valoare)
 	except (TypeError, ValueError):
@@ -1014,7 +1014,7 @@ def fpsDinNucleu(valoare):
 
 
 def fpsAles(fps_om, fps_fisier, fps_film):
-	"""fps-ul pentru MicroDVD: ales de om, apoi scris in fisier, apoi al filmului, apoi 23,976."""
+	"""fps for MicroDVD: chosen by user, then written in file, then movie's, then 23.976."""
 	for v in (fps_om, fps_fisier, fps_film):
 		try:
 			f = float(v)
@@ -1025,10 +1025,10 @@ def fpsAles(fps_om, fps_fisier, fps_film):
 	return FPS_IMPLICIT
 
 
-# ------------------------------------------------------------------ memoria pe film
+# ------------------------------------------------------------------ movie memory
 
 def cheieFilm(cale_film, marime):
-	"""Numele fisierului filmului si marimea lui: un film mutat in alt dosar isi pastreaza setarile."""
+	"""Movie filename and its size: a movie moved to another folder keeps its settings."""
 	return u"%s|%d" % (os.path.basename(cale_film)[:200], int(marime or 0))
 
 
@@ -1082,10 +1082,10 @@ def _curataIntrare(v):
 
 
 class MemorieFilme(object):
-	"""Ce se tine minte pe fiecare film: {"s": sursa aleasa (OPRIT, {"fel": "fisier", "nume"} sau {"fel": "pista",
-	"index", "tip", "limbi"}), "d": intarzierea in ms, "c": {nume fisier: codare}, "f": {nume fisier: fps}, "a": [cai
-	adaugate de mana], "t": ora}. Scrierea e atomica (.nou + fsync + os.replace); un fisier stricat sau prea mare se
-	ignora; peste maxFilme pleaca cele mai vechi."""
+	"""What is remembered for each movie: {"s": chosen source (OFF, {"type": "file", "name"} or {"type": "track",
+	"index", "type", "languages"}), "d": delay in ms, "c": {filename: encoding}, "f": {filename: fps}, "a": [manually
+	added paths], "t": time}. Writing is atomic (.new + fsync + os.replace); a corrupted or too large file is
+	ignored; over maxFilme the oldest ones leave."""
 
 	def __init__(self, cale=CALE_MEMORIE, maxFilme=MAX_FILME, maxOcteti=MAX_OCTETI_MEMORIE, ceas=None):
 		self.cale = cale
@@ -1123,7 +1123,7 @@ class MemorieFilme(object):
 			return dict(self._citeste().get(cheie) or {})
 
 	def noteaza(self, cheie, **campuri):
-		"""Schimba campurile unui film (in memorie); salveaza() le scrie."""
+		"""Change a movie's fields (in memory); save() writes them."""
 		if not cheie:
 			return False
 		with self._lacat:
@@ -1158,8 +1158,8 @@ class MemorieFilme(object):
 		return self._murdar
 
 	def _scrie(self, date):
-		"""JSON-ul (taiat la maxOcteti, cele mai vechi filme pleaca) scris atomic: .nou + fsync + os.replace. `date` e o
-		copie de sus a dictionarului: noteaza() si uita() inlocuiesc intrarile, nu le schimba pe loc."""
+		"""JSON (cut at maxOcteti, oldest movies leave) written atomically: .new + fsync + os.replace. `date` is a copy
+		of the dictionary above: note() and forget() replace entries, do not change them in place."""
 		text = json.dumps(date, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
 		if len(text) > self.maxOcteti:
 			date = dict(date)
@@ -1191,7 +1191,7 @@ class MemorieFilme(object):
 			return False
 
 	def salveaza(self):
-		"""Scrie memoria pe loc, daca s-a schimbat; True daca e pe disc (probele; pe receptor salveazaPeFir)."""
+		"""Writes memory in place, if changed; True if on disk (tests; on receiver salveazaPeFir)."""
 		with self._lacat:
 			if not self._murdar:
 				return True
@@ -1201,8 +1201,8 @@ class MemorieFilme(object):
 			return False
 
 	def salveazaPeFir(self):
-		"""Ca salveaza(), dar JSON-ul si fsync-ul pe un fir: pe firul enigma2 ramane numai copia de sus a dictionarului.
-		Cel mult o scriere deodata; o schimbare venita cat se scrie se scrie la sfarsit, de acelasi fir."""
+		"""Like save(), but JSON and fsync on a thread: only the top-level dictionary copy remains on the enigma2 thread. At
+		most one write at a time; a change arriving while writing is written at the end, by the same thread."""
 		with self._lacat:
 			if not self._murdar:
 				return
@@ -1232,7 +1232,7 @@ class MemorieFilme(object):
 
 
 def sursaDinTuplu(tuplu, L=None):
-	"""Tuplul unei subtitrari din getSubtitleList (sau None = fara subtitrare) -> ce se tine minte pe film."""
+	"""Tuple of a subtitle from getSubtitleList (or None = no subtitle) -> what is remembered for the movie."""
 	if not tuplu:
 		return OPRIT
 	try:
@@ -1250,8 +1250,8 @@ def sursaDinTuplu(tuplu, L=None):
 
 
 def potrivesteSursa(tupluri, sursa, L=None):
-	"""Tuplul din lista de acum care e sursa tinuta minte, sau None. Un fisier dupa nume; o pista din container dupa
-	numar si limba, apoi dupa limba si tip."""
+	"""Tuple from the current list that is the remembered source, or None. A file by name; a track from container by number
+	and language, then by language and type."""
 	if not isinstance(sursa, dict):
 		return None
 	if sursa.get("fel") == "fisier":
@@ -1274,7 +1274,7 @@ def potrivesteSursa(tupluri, sursa, L=None):
 
 
 def _limbaPreferinta(L, pref, limbaReceptor):
-	"""O preferinta de subtitrare (HdsPisteLimbi: „receptor”, „nimic” sau un cod de limba) -> codul limbii, sau None."""
+	"""A subtitle preference (HdsPisteLimbi: "receiver", "nothing" or a language code) -> language code, or None."""
 	if L is None or pref in (None, u"", getattr(L, "PREF_NIMIC", "nimic"), getattr(L, "PREF_CANAL", "canal")):
 		return None
 	if pref == getattr(L, "PREF_RECEPTOR", "receptor"):
@@ -1284,12 +1284,12 @@ def _limbaPreferinta(L, pref, limbaReceptor):
 
 def alegeFilm(subtitrari, preferinte, limbaReceptor, niciodata=False, sursa=None, fisierIntai=True, forced=None,
 		limbaSunet=None, L=None, rang=None):
-	"""Alegerea automata a subtitrarii la un film (curata). subtitrari: forma comuna din HdsPisteLimbi (subtitrareDinTuplu,
-	cu "tuplu"); sursa: ce se tine minte pe film; forced(s) spune daca o subtitrare e „forced”; limbaSunet: limba pistei
-	audio care merge (codul canonic) sau None. -> (subtitrarea sau None, motiv), cu motivele din HdsPisteLimbi.
-	La aceeasi limba, fisierul de langa film trece inaintea pistei din film (fisierIntai). O subtitrare forced (numai
-	replicile in alta limba) se alege cand sunetul e chiar in limba dorita; altfel intai cea completa. rang(s): intre
-	fisierele de aceeasi limba, cel cu numarul mai mic trece primul (rangFisier)."""
+	"""Automatic subtitle selection for a movie (clean). subtitles: common form from HdsPisteLimbi (subtitrareDinTuplu, with "tuple");
+	source: what is remembered on the movie; forced(s) says if a subtitle is "forced"; limbaSunet: language of the playing audio
+	track (canonical code) or None. -> (subtitle or None, reason), with reasons from HdsPisteLimbi. For the same language,
+	the file next to the movie takes precedence over the track in the movie (fisierIntai). A forced subtitle (only subtitles in
+	another language) is chosen when the sound is in the desired language; otherwise the complete one first. rank(s): between
+	files of the same language, the one with the lower number goes first (rangFisier)."""
 	if sursa == OPRIT:
 		return (None, "memorat-oprit")
 	if sursa:
@@ -1329,25 +1329,26 @@ def alegeFilm(subtitrari, preferinte, limbaReceptor, niciodata=False, sursa=None
 
 
 def rangFisier(intrare):
-	"""Intre fisierele in aceeasi limba: limba scrisa in nume (film.ro.srt) sau in fisier (SAMI) inaintea celei ghicite din
-	text, iar SubRip inaintea celorlalte formate. Numar mai mic = mai bun."""
+	"""Between files in the same language: language written in name (film.ro.srt) or in file (SAMI) before the one guessed
+	from text, and SubRip before other formats. Lower number = better."""
 	din = intrare.get("limba_din")
 	limba = 0 if din in ("nume", "fisier") else 2
-	return limba + (0 if intrare.get("tip") == TIP_SRT else 1)
+	# one inside the movie, brought from the server only when chosen, after any file that is already here
+	return limba + (0 if intrare.get("tip") == TIP_SRT else 1) + (4 if intrare.get("interna") else 0)
 
 
 def eticheta(tuplu):
-	"""Eticheta scurta a unei subtitrari de film pentru liste: „SRT”, „Text”, „VobSub”."""
+	"""Short label of a movie subtitle for lists: "SRT", "Text", "VobSub"."""
 	try:
 		return ETICHETE.get(int(tuplu[2]), u"")
 	except (TypeError, ValueError, IndexError):
 		return u""
 
 
-# ================================================================== legatura cu enigma2 (importuri tarzii)
+# ================================================================== connection with enigma2 (late imports)
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi (pe PC)."""
+	"""Translation enigma2 (_ function from builtins), or the text itself (on PC)."""
 	if not text:
 		return text or u""
 	try:
@@ -1357,16 +1358,16 @@ def _t(text):
 
 
 def initConfig():
-	"""config.subtitles.hds_film_*: codarea implicita (si pentru pistele din MKV care nu sunt UTF-8), s t cu sedila -> ș ț,
-	fisierul de langa film inaintea pistei din film, cautarea in subdosare. Se poate chema de oricate ori."""
+	"""config.subtitles.hds_film_*: default encoding (also for MKV tracks that are not UTF-8), s t with cedilla -> ș ț,
+	file next to movie before track from movie, search in subfolders. Can be called any number of times."""
 	from Components.config import config, ConfigSubsection, ConfigSelection, ConfigYesNo
-	if "subtitles" not in config.content.items:     # hasattr nu merge: o subsectiune lipsa da KeyError
+	if "subtitles" not in config.content.items:     # hasattr does not work: a missing subsection gives KeyError.
 		config.subtitles = ConfigSubsection()
 	s = config.subtitles
 	if "hds_film_codare" in s.content.items:
 		return s
-	# numele codarilor raman netraduse: setarea se face la pornire, inainte ca limba sa fie activa, iar ConfigSelection
-	# si pagina web le traduc la afisare
+	# Encoding names remain untranslated: setting is done at startup, before language is active, and ConfigSelection and
+	# web page translate them on display.
 	s.hds_film_codare = ConfigSelection(choices=list(CODARI_IMPLICITE), default="cp1250")
 	s.hds_film_virgula = ConfigYesNo(default=True)
 	s.hds_film_fisier_intai = ConfigYesNo(default=True)
@@ -1375,7 +1376,7 @@ def initConfig():
 
 
 def _setari():
-	"""(codarea implicita, virgula, fisierul intai, subdosare), cu valorile implicite daca setarile lipsesc."""
+	"""(default encoding, comma, file first, subfolders), with default values if settings are missing."""
 	try:
 		s = initConfig()
 		return (s.hds_film_codare.value, bool(s.hds_film_virgula.value), bool(s.hds_film_fisier_intai.value),
@@ -1394,15 +1395,23 @@ def memorie():
 	return _MEMORIE[0]
 
 
-# filmele din locurile de retea redate prin http (DLNA, puntea locala pentru FTP si WebDAV, Components/HdsStocareRetea):
-# adresa -> {"cale": numele virtual al filmului intr-un dosar din /tmp, langa subtitrarile descarcate, "marime"}
+# movies from network locations played via http (DLNA, local bridge for FTP and WebDAV, Components/HdsStocareRetea):
+# address -> {"path": virtual movie name in a folder in /tmp, next to downloaded subtitles, "size"}
 _RETEA = {}
 
 
-def inregistreazaRetea(adresa, cale_virtuala, marime=0):
-	"""Un film din retea redat prin adresa: subtitrarile lui se cauta langa cale_virtuala (descarcate acolo)."""
+T_SE_ADUCE = N_("Subtitrarea din film se pregătește pe server. Apare singură, de obicei în mai puțin de un minut.")
+ASTEPTARE_RETEA_S = 20.0     # how long the search waits for the subtitles still being brought from a server
+
+
+def inregistreazaRetea(adresa, cale_virtuala, marime=0, gata=None, nume=None, la_cerere=None):
+	"""A movie from network played via address: its subtitles are searched next to cale_virtuala (downloaded there).
+	`gata`: threading.Event set when they are all there (the search waits for it on its thread); `nume`: file path -> name
+	shown in lists instead of the file name; `la_cerere()` -> subtitles listed at once but brought only when one is chosen (those
+	inside a movie, which a server takes long to pull out): [{"cale", "nume", "limba", "forced", "surzi", "aduce": f() ->
+	True when the file is at `cale`}]."""
 	_RETEA.clear()
-	_RETEA[adresa] = {"cale": cale_virtuala, "marime": int(marime or 0)}
+	_RETEA[adresa] = {"cale": cale_virtuala, "marime": int(marime or 0), "gata": gata, "nume": nume, "la_cerere": la_cerere}
 
 
 def uitaRetea():
@@ -1410,14 +1419,14 @@ def uitaRetea():
 
 
 def caleLocala(cale):
-	"""Calea dupa care se cauta subtitrarile: cea virtuala pentru un film din retea redat prin adresa, altfel aceeasi."""
+	"""Path used to search for subtitles: the virtual one for a network movie played via address, otherwise the same."""
 	r = _RETEA.get(cale)
 	return r["cale"] if r else cale
 
 
 def esteFilm(cale):
-	"""Un fisier video redat de servicemp3 (nu o inregistrare .ts, nu un flux din retea; un film dintr-un loc din
-	retea redat prin adresa da, dupa calea lui virtuala)."""
+	"""Video file played by servicemp3 (not a .ts recording, not a network stream; a movie from a network location
+	played via address does, by its virtual path)."""
 	try:
 		cale = caleLocala(cale)
 		return isinstance(cale, str) and cale.startswith("/") and os.path.splitext(cale)[1].lower() in EXTENSII_FILM
@@ -1440,26 +1449,26 @@ def _caleRef(ref):
 
 
 class _Film(object):
-	"""Starea filmului care merge: fisierele gasite (in ordinea din serviciu), coada replicilor de dat serviciului."""
+	"""State of the playing movie: found files (in service order), queue of lines to give to the service."""
 
 	def __init__(self, ref, cale, serviciu):
 		self.ref = ref
 		self.cale = cale
-		self.serviciu = serviciu      # getPtrString(): acelasi film pornit din nou e alt serviciu
+		self.serviciu = serviciu      # getPtrString(): same movie started again is a different service.
 		self.marime = 0
 		self.cheie = None
 		self.fisiere = []
-		self.lista_gata = False       # firul a terminat lista fisierelor
-		self.gata = False             # lista data serviciului, sau timpul de asteptare a trecut
+		self.lista_gata = False       # Thread finished file list.
+		self.gata = False             # List given to service, or timeout passed.
 		self.inregistrat = False
-		self.coada = []               # (index, replici pentru nucleu)
+		self.coada = []               # (index, lines for core).
 		self.pornit = time.time()
 		self.oprit = False
 		self.fire = 0
 		self.lacat = threading.Lock()
 		self.mesaj = u""
-		self.nDat = 0                 # cate fisiere are lista data ultima data serviciului (replicile merg numai la ele)
-		self.adaugari = []            # (cale, proba, gata): fisiere alese de om, cercetate pe fir, de pus in lista pe firul enigma2
+		self.nDat = 0                 # How many files the list last given to the service has (lines go only to them).
+		self.adaugari = []            # (path, sample, done): files chosen by user, researched on thread, to be put in list on enigma2 thread.
 
 
 _FILM = [None]
@@ -1518,7 +1527,7 @@ def _porneste(ceas, functie, ms, repetat):
 
 
 def _programeazaSalvarea():
-	"""Memoria pe film se scrie la 3 s dupa ultima schimbare (o apasare repetata pe intarziere = o singura scriere)."""
+	"""Movie memory is written 3s after the last change (repeated delay press = one write)."""
 	try:
 		_porneste(_CEAS_SALVARE, _salveazaAcum, 3000, False)
 	except Exception:
@@ -1530,7 +1539,7 @@ def _salveazaAcum():
 
 
 def _filmCurent(service=None, ref=None):
-	"""Filmul care merge acum, daca starea lui e a serviciului de acum; altfel None."""
+	"""Currently playing movie, if its state is that of the current service; otherwise None."""
 	f = _FILM[0]
 	if f is None:
 		return None
@@ -1542,9 +1551,9 @@ def _filmCurent(service=None, ref=None):
 
 
 def pregatit(session):
-	"""Chemat din Components/HdsPisteLimbi.py (aplicaSubtitrare) la fiecare evUpdatedInfo: la un film nou porneste
-	cautarea fisierelor. True cand alegerea automata poate lucra (lista fisierelor e in serviciu, sau nu e un film, sau
-	cautarea a trecut de TIMP_CAUTARE_S); False cat se cauta inca."""
+	"""Called from Components/HdsPisteLimbi.py (aplicaSubtitrare) every evUpdatedInfo: for a new movie it
+	starts file search. True when automatic selection can work (file list is in service, or it is not a movie, or
+	search passed TIMP_CAUTARE_S); False while still searching."""
 	_SESIUNE[0] = session
 	service, ref = _serviciuSiRef()
 	cale = _caleRef(ref)
@@ -1576,7 +1585,7 @@ def _pornesteFir(f, tinta, argumente):
 	def lucreaza():
 		try:
 			tinta(*argumente)
-		except Exception as e:          # nimic nu scapa dintr-un fir
+		except Exception as e:          # nothing escapes a thread
 			print("[HdsSubtitrariFilm] cautarea subtitrarilor: %s" % e)
 			f.lista_gata = True
 		finally:
@@ -1588,7 +1597,7 @@ def _pornesteFir(f, tinta, argumente):
 
 
 def _intrareAdaugata(f, cale):
-	"""Intrarea (inainte de prima privire) pentru un fisier ales de om, oriunde ar fi."""
+	"""Entry (before first look) for a file chosen by user, wherever it is."""
 	n = os.path.basename(cale)
 	baza = os.path.splitext(os.path.basename(f.cale))[0]
 	rest = _potrivesteNumele(n, baza)
@@ -1602,13 +1611,18 @@ def _intrareAdaugata(f, cale):
 
 
 def _cautaFisiere(f, implicita, virgula, subdosare, fps_film):
-	"""Pe fir: marimea filmului (cheia memoriei), fisierele gasite si cele adaugate de mana, prima privire in fiecare,
-	apoi citirea intreaga, fisier cu fisier, in coada."""
+	"""On thread: movie size (memory key), found files and manually added ones, first look in each,
+	then full read, file by file, in queue."""
+	retea = next((r for r in list(_RETEA.values()) if r["cale"] == f.cale), None) or {}
+	if retea.get("gata") is not None:
+		pana_la = time.time() + ASTEPTARE_RETEA_S
+		while not f.oprit and time.time() < pana_la and not retea["gata"].wait(0.2):
+			pass
 	try:
 		f.marime = os.path.getsize(f.cale)
 	except (OSError, IOError):
-		# un film din retea redat prin adresa: marimea data de server
-		f.marime = next((r["marime"] for r in list(_RETEA.values()) if r["cale"] == f.cale), 0)
+		# Network movie played via address: size given by server.
+		f.marime = retea.get("marime") or 0
 	f.cheie = cheieFilm(f.cale, f.marime)
 	mem = memorie().film(f.cheie)
 	gasite = gasesteFisiere(f.cale, subdosare)
@@ -1625,13 +1639,21 @@ def _cautaFisiere(f, implicita, virgula, subdosare, fps_film):
 		date = citesteOcteti(g["cale"], OCTETI_PROBA)
 		if not date:
 			continue
+		g["nume"] = (retea.get("nume") or {}).get(g["cale"]) or g["nume"]
 		for e in cercetaFisier(g, date, codari.get(g["nume"], CODARE_AUTO), implicita):
 			e["codare"] = codari.get(e["nume"], CODARE_AUTO)
 			e["proba"] = date[:OCTETI_PREVIZUALIZARE]
 			intrari.append(e)
+	if retea.get("la_cerere") is not None:
+		L = _limbi()
+		for g in retea["la_cerere"]():
+			intrari.append({"cale": g["cale"], "nume": g["nume"], "ext": ".srt", "rest": u"", "marime": 0, "tip": TIP_SRT,
+				"limba": (L.limbaCanonica(g["limba"]) if L is not None else g["limba"]) or u"und", "limba_din": "nume",
+				"forced": bool(g.get("forced")), "surzi": bool(g.get("surzi")), "codare": CODARE_AUTO, "codare_gasita": u"",
+				"clasa": None, "fps_fisier": None, "proba": b"", "aduce": g["aduce"], "interna": True})
 	with f.lacat:
-		# fisierele alese de om cat mergea cautarea (adaugaFisier) raman pe locurile lor, primele: numarul lor in
-		# lista serviciului (100 + i) e deja dat tastei SUB si web-ului
+		# files chosen by human while search was running (adaugaFisier) remain in their places, first: their number in
+		# the service list (100 + i) is already given to the SUB key and web
 		alese = set(e["cale"] for e in f.fisiere)
 		inceput = len(f.fisiere)
 		noi = [e for e in intrari if e["cale"] not in alese][:max(0, MAX_FISIERE - inceput)]
@@ -1641,11 +1663,54 @@ def _cautaFisiere(f, implicita, virgula, subdosare, fps_film):
 	for k, e in enumerate(noi):
 		if f.oprit:
 			return
-		_citesteInCoada(f, inceput + k, e, implicita, virgula, fps_om.get(e["nume"]), fps_film)
+		if e.get("aduce") is None:
+			_citesteInCoada(f, inceput + k, e, implicita, virgula, fps_om.get(e["nume"]), fps_film)
+
+
+def _aduceInCoada(f, i, e, implicita, virgula):
+	"""On thread: a subtitle brought only now, because it was chosen, then read like the others."""
+	bun = False
+	try:
+		bun = e["aduce"]()
+	except Exception as x:
+		print("[HdsSubtitrariFilm] subtitrarea aleasa: %s" % type(x).__name__)
+	e["aduce"] = None
+	if not bun:
+		e["eroare"] = "citire"
+		return
+	date = citesteOcteti(e["cale"], OCTETI_PROBA) or b""
+	e["proba"] = date[:OCTETI_PREVIZUALIZARE]
+	e["tip"] = recunoaste(decodeaza(date)[0]) or e["tip"]
+	_citesteInCoada(f, i, e, implicita, virgula)
+
+
+def _linieDinNou(f):
+	"""AVA2112A: with many long files next to a movie only the lines of the running subtitle are kept for the voice and the
+	translation made ahead (Components/HdsFilmAvans.py): one chosen later is read once more."""
+	i = indexFisierActiv()
+	if i is None or not 0 <= i < len(f.fisiere) or f.fisiere[i].get("aduce") is not None or f.fisiere[i].get("din_nou"):
+		return
+	from Components import HdsFilmAvans
+	if HdsFilmAvans.lipseste(i):
+		f.fisiere[i]["din_nou"] = True
+		_reciteste(f, i)
+
+
+def _aduceAleasa(f):
+	"""On enigma2 thread: the running subtitle, if it is one that comes only when chosen, starts coming."""
+	i = indexFisierActiv()
+	e = f.fisiere[i] if i is not None and 0 <= i < len(f.fisiere) else None
+	if e is None or e.get("aduce") is None or e.get("se_aduce"):
+		return False
+	e["se_aduce"] = True
+	implicita, virgula, fisierIntai, subdosare = _setari()
+	_arataPeEcran(_t(T_SE_ADUCE))
+	_pornesteFir(f, _aduceInCoada, (f, i, e, implicita, virgula))
+	return True
 
 
 def _citesteImagini(f, i, e):
-	"""Pe fir: indexul pachetelor unui fisier de subtitrari-imagine (fara pachetele insele: le citeste serviciul)."""
+	"""On thread: index of packets of an image-subtitle file (without the packets themselves: service reads them)."""
 	if e["tip"] == TIP_VOB:
 		date = citesteOcteti(e["cale"], MAX_OCTETI_IDX)
 		if not date:
@@ -1691,7 +1756,7 @@ def _listaPentruNucleu(fisiere):
 
 
 def _daLista(f, sub):
-	"""Da serviciului lista fisierelor de acum (pe firul enigma2). -> lista data."""
+	"""Give service the current file list (on enigma2 thread). -> list given."""
 	with f.lacat:
 		lista = _listaPentruNucleu(f.fisiere)
 	try:
@@ -1704,7 +1769,7 @@ def _daLista(f, sub):
 
 
 def _arataPeEcran(text):
-	"""Un mesaj scurt peste film, o singura data (Notifications: nu opreste ecranul deschis acum)."""
+	"""Short message over movie, once (Notifications: does not stop currently open screen)."""
 	try:
 		from Tools import Notifications
 		from Screens.MessageBox import MessageBox
@@ -1714,7 +1779,7 @@ def _arataPeEcran(text):
 
 
 def _bate():
-	"""Pe firul enigma2, la 100 ms cat e ceva de facut: lista fisierelor, apoi replicile, un fisier pe bataie."""
+	"""On enigma2 thread, at 100ms while something to do: file list, then lines, one file per beat."""
 	f = _FILM[0]
 	service, ref = _serviciuSiRef()
 	if f is None or service is None or _textRef(ref) != f.ref or _ptr(service) != f.serviciu:
@@ -1744,21 +1809,22 @@ def _bate():
 		f.inregistrat = True
 		intarziere_ms = memorie().film(f.cheie).get("d", 0) if f.cheie else 0
 		try:
-			sub.setSubtitleDelay(int(intarziere_ms))
+			_CORECTAT[0] = _corectie()
+			sub.setSubtitleDelay(int(intarziere_ms) + _CORECTAT[0])
 		except Exception as e:
 			print("[HdsSubtitrariFilm] intarzierea: %s" % e)
-		lista = _daLista(f, sub)      # evUpdatedInfo -> alegerea automata (HdsPisteLimbi)
+		lista = _daLista(f, sub)      # evUpdatedInfo -> automatic selection (HdsPisteLimbi)
 		if lista:
 			print("[HdsSubtitrariFilm] %d subtitrari langa film: %s" % (len(lista), u", ".join(x[0] for x in lista)[:300]))
 		return
 	if not f.gata and time.time() - f.pornit > TIMP_CAUTARE_S:
-		# un NAS lent: alegerea nu mai asteapta; fisierele vin cand se termina cautarea (cele alese de om raman)
+		# Slow NAS: selection does not wait; files come when search finishes (user-chosen ones remain).
 		f.gata = True
 		print("[HdsSubtitrariFilm] cautarea subtitrarilor dureaza, alegerea merge fara ele deocamdata")
 		_daLista(f, sub)
 		return
 	with f.lacat:
-		# replicile merg numai la fisierele pe care serviciul le are deja in lista (nDat)
+		# Lines go only to files that the service already has in the list (nDat).
 		element = None
 		for k, x in enumerate(f.coada):
 			if x[0] < f.nDat:
@@ -1771,6 +1837,8 @@ def _bate():
 				sub.setExternalSubtitlePictures(i, lista[1], lista[2], lista[3], lista[4])
 			else:
 				sub.setExternalSubtitleCues(i, lista)
+				from Components import HdsFilmAvans
+				HdsFilmAvans.replici(i, lista, f.fisiere[i]["limba"] if i < len(f.fisiere) else u"")
 		except Exception as e:
 			print("[HdsSubtitrariFilm] replicile: %s" % e)
 		e = f.fisiere[i] if i < len(f.fisiere) else None
@@ -1780,13 +1848,20 @@ def _bate():
 				e["mesaj_aratat"] = True
 				_arataPeEcran(f.mesaj)
 		return
+	adus = _aduceAleasa(f)
+	_linieDinNou(f)
 	with f.lacat:
 		lucru = f.fire > 0 or bool(f.coada) or bool(f.adaugari) or not f.inregistrat
-	if not lucru and _CEAS[0] is not None:
+		la_cerere = any(e.get("aduce") is not None and not e.get("se_aduce") for e in f.fisiere)
+	if adus:
+		_porneste(_CEAS, _bate, 100, True)
+	elif not lucru and la_cerere:
+		_porneste(_CEAS, _bate, 1000, True)          # only a look at which subtitle runs
+	elif not lucru and _CEAS[0] is not None:
 		_CEAS[0].stop()
 
 
-# ------------------------------------------------------------------ alegerea automata si memoria (din HdsPisteLimbi)
+# ------------------------------------------------------------------ automatic selection and memory (from HdsPisteLimbi)
 
 def _limbaSunetului(service, L):
 	try:
@@ -1800,7 +1875,7 @@ def _limbaSunetului(service, L):
 
 
 def alege(lista, preferinte, limbaReceptor, niciodata, session=None):
-	"""Alegerea automata la filmul care merge (HdsPisteLimbi.aplicaSubtitrare): memoria filmului, apoi preferintele."""
+	"""Automatic selection for the playing movie (HdsPisteLimbi.aplicaSubtitrare): movie memory, then preferences."""
 	L = _limbi()
 	service, ref = _serviciuSiRef()
 	f = _filmCurent(service, ref)
@@ -1814,12 +1889,31 @@ def alege(lista, preferinte, limbaReceptor, niciodata, session=None):
 		i = s["pid"] - INDEX_FISIER
 		return rangFisier(fisiere[i]) if s["fel"] == "fisier" and 0 <= i < len(fisiere) else 1
 	fisierIntai = _setari()[2]
-	return alegeFilm(lista, preferinte, limbaReceptor, niciodata, sursa, fisierIntai, forced,
-		_limbaSunetului(service, L) if L is not None else None, L, rang)
+	sunet = _limbaSunetului(service, L) if L is not None else None
+	ales, motiv = alegeFilm(lista, preferinte, limbaReceptor, niciodata, sursa, fisierIntai, forced, sunet, L, rang)
+	if ales is None and motiv == "fara-potrivire" and lista:
+		return _pentruTraducere(lista, sunet)
+	return ales, motiv
+
+
+def _pentruTraducere(lista, sunet):
+	"""AVA2112A: no preference fits and the translation is on: as on channels, the subtitle in the language of the translation, or one
+	that can be translated ahead; nothing when the film already speaks that language"""
+	from Components import HdsPisteLimbi as P, HdsFilmAvans
+	limba = P.limbaTraducerii()
+	if not limba or sunet == limba or not P.traducerePeCanal():
+		return (None, "fara-potrivire")
+	dupa = dict((tuple(s["tuplu"]), s) for s in lista)
+	for t in HdsFilmAvans.ordinea(list(dupa), limba, sunet or ""):
+		if limba in dupa[t]["limbi"]:
+			return (dupa[t], P.MOTIV_TRADUCERE_TINTA)
+		if HdsFilmAvans.text(t):
+			return (dupa[t], P.MOTIV_TRADUCERE_TEXT)
+	return (None, "fara-potrivire")
 
 
 def noteazaAlegere(session, tuplu):
-	"""Omul a ales o subtitrare (tuplu) sau „Fără subtitrări” (None) la filmul care merge: se tine minte pe film."""
+	"""User chose a subtitle (tuple) or "No subtitles" (None) for playing movie: remembered on movie."""
 	f = _filmCurent()
 	if f is None or not f.cheie:
 		return False
@@ -1831,7 +1925,7 @@ def noteazaAlegere(session, tuplu):
 	return True
 
 
-# ------------------------------------------------------------------ pentru tasta SUB si pentru web
+# ------------------------------------------------------------------ for SUB key and for web
 
 def _tupluPornit(session=None):
 	try:
@@ -1842,7 +1936,7 @@ def _tupluPornit(session=None):
 
 
 def indexFisierActiv(session=None):
-	"""Numarul (in lista filmului) al fisierului pornit acum, sau None (o pista din film, sau nimic)."""
+	"""Number (in movie list) of the file started now, or None (a track from movie, or nothing)."""
 	t = _tupluPornit(session)
 	try:
 		if t and int(t[1]) >= INDEX_FISIER:
@@ -1852,25 +1946,57 @@ def indexFisierActiv(session=None):
 	return None
 
 
+# the part of the delay that is not the person's: how far the player's clock is ahead of the picture (Components/HdsTimpFilm.py),
+# never shown and never remembered on the movie
+_CORECTAT = [0]
+
+
+def _corectie():
+	try:
+		from Components import HdsTimpFilm
+		return HdsTimpFilm.decalaj() // 90
+	except Exception:
+		return 0
+
+
+def sincronizeaza():
+	"""On enigma2 thread, after a jump: the subtitles follow the picture again. -> True when something changed."""
+	nou = _corectie()
+	if nou == _CORECTAT[0] or _filmCurent() is None:
+		return False
+	service, ref = _serviciuSiRef()
+	sub = _subtitrari(service)
+	if sub is None:
+		return False
+	try:
+		om = int(sub.getSubtitleDelay()) - _CORECTAT[0]
+		_CORECTAT[0] = nou
+		sub.setSubtitleDelay(om + nou)
+	except Exception as e:
+		print("[HdsSubtitrariFilm] sincronizarea: %s" % e)
+		return False
+	return True
+
+
 def intarziere():
-	"""Intarzierea subtitrarilor la filmul care merge, in ms (0 fara film)."""
+	"""Subtitle delay for playing movie, in ms (0 without movie)."""
 	service, ref = _serviciuSiRef()
 	sub = _subtitrari(service)
 	try:
-		return int(sub.getSubtitleDelay()) if sub else 0
+		return int(sub.getSubtitleDelay()) - _CORECTAT[0] if sub else 0
 	except Exception:
 		return 0
 
 
 def alegeIntarziere(ms=None, pas=None):
-	"""Pune intarzierea (ms) sau o muta (pas, ms); o tine minte pe film. -> (reusit, intarzierea de acum)."""
+	"""Set delay (ms) or move it (step, ms); remembered on movie. -> (success, current delay)."""
 	service, ref = _serviciuSiRef()
 	f = _filmCurent(service, ref)
 	sub = _subtitrari(service)
 	if f is None or sub is None:
 		return False, 0
 	try:
-		acum = int(sub.getSubtitleDelay())
+		acum = int(sub.getSubtitleDelay()) - _CORECTAT[0]
 	except Exception:
 		acum = 0
 	try:
@@ -1879,7 +2005,7 @@ def alegeIntarziere(ms=None, pas=None):
 		return False, acum
 	nou = max(-INTARZIERE_MAX_MS, min(INTARZIERE_MAX_MS, nou))
 	try:
-		if sub.setSubtitleDelay(nou) < 0:
+		if sub.setSubtitleDelay(nou + _CORECTAT[0]) < 0:
 			return False, acum
 	except Exception:
 		return False, acum
@@ -1893,13 +2019,15 @@ def _reciteste(f, i):
 	implicita, virgula, fisierIntai, subdosare = _setari()
 	service, ref = _serviciuSiRef()
 	e = f.fisiere[i]
+	if e.get("aduce") is not None:
+		return          # not here yet: read with the chosen encoding when it comes
 	fps_om = (memorie().film(f.cheie).get("f") or {}).get(e["nume"]) if f.cheie else None
 	_pornesteFir(f, _citesteInCoada, (f, i, e, implicita, virgula, fps_om, _fpsFilm(service)))
 	_porneste(_CEAS, _bate, 100, True)
 
 
 def alegeCodare(cod, index=None):
-	"""Codarea unui fisier (implicit cel pornit): se reciteste pe fir si se arata pe loc; se tine minte pe film."""
+	"""Encoding of a file (default the started one): re-read on thread and shown on spot; remembered on movie."""
 	if cod not in dict(CODARI):
 		return False
 	f = _filmCurent()
@@ -1922,7 +2050,7 @@ def alegeCodare(cod, index=None):
 
 
 def alegeFps(fps, index=None):
-	"""fps-ul unui fisier MicroDVD (implicit cel pornit): „auto” sau un numar din FPS_ALEGERI."""
+	"""fps of a MicroDVD file (default the started one): "auto" or a number from FPS_ALEGERI."""
 	if fps not in dict(FPS_ALEGERI):
 		return False
 	f = _filmCurent()
@@ -1943,7 +2071,7 @@ def alegeFps(fps, index=None):
 
 
 def fpsAlesPentru(index=None):
-	"""„auto” sau fps-ul ales de om pentru fisierul MicroDVD (implicit cel pornit)."""
+	""""auto" or fps chosen by user for MicroDVD file (default the started one)."""
 	f = _filmCurent()
 	i = index if index is not None else indexFisierActiv()
 	if f is None or i is None or not (0 <= i < len(f.fisiere)) or not f.cheie:
@@ -1956,8 +2084,8 @@ def fpsAlesPentru(index=None):
 
 
 def previzualizare(cod, index=None, cate=3):
-	"""Primele `cate` replici ale unui fisier cu codarea `cod`, ca sa se vada pe loc daca ă ș ț ies bine. Din inceputul
-	fisierului tinut in memorie la prima privire (fara disc pe firul enigma2); intai 4 KB, apoi 16 KB. -> lista de texte."""
+	"""First `cate` lines of a file with `cod` encoding, to see immediately if ă ș ț come out well. From the beginning
+	of the file kept in memory at first look (no disk on thread enigma2); first 4 KB, then 16 KB. -> list of texts."""
 	f = _filmCurent()
 	i = index if index is not None else indexFisierActiv()
 	if f is None or i is None or not (0 <= i < len(f.fisiere)):
@@ -1976,18 +2104,18 @@ def previzualizare(cod, index=None, cate=3):
 
 
 def _probaFisier(f, cale):
-	"""Pe fir (sau in probe): verificarea si prima privire intr-un fisier ales de om. -> (reusit, mesaj, intrarile)."""
+	"""On thread (or in tests): verification and first look in a user-chosen file. -> (success, message, entries)."""
 	ext = os.path.splitext(cale)[1].lower()
 	if ext not in EXTENSII or not os.path.isfile(cale):
 		return False, _t("Fișierul acesta nu este o subtitrare."), []
 	if ext == ".sub":
-		# un .sub DVD (VobSub) se citeste prin .idx-ul de langa el
+		# A DVD .sub (VobSub) is read through the .idx next to it.
 		for idx in (os.path.splitext(cale)[0] + ".idx", os.path.splitext(cale)[0] + ".IDX"):
 			if os.path.isfile(idx):
 				cale, ext = idx, ".idx"
 				break
 	if not f.cheie:
-		# marimea filmului (cheia memoriei) inca necitita de firul cautarii: aceeasi valoare, citita aici
+		# Movie size (memory key) not yet read by search thread: same value, read here.
 		try:
 			marime = os.path.getsize(f.cale)
 		except (OSError, IOError):
@@ -2004,8 +2132,8 @@ def _probaFisier(f, cale):
 
 
 def _adauga(f, proba, sub=None):
-	"""Pe firul enigma2: intrarea cercetata intra in lista filmului (sau se gaseste acolo), se tine minte pe film si
-	se da serviciului pe loc, si cat merge inca cautarea. -> (reusit, mesaj, numarul in lista serviciului sau None)."""
+	"""On enigma2 thread: researched entry enters movie list (or is found there), remembered on movie and given
+	to service on spot, and while search still runs. -> (success, message, number in service list or None)."""
 	reusit, mesaj, intrari = proba
 	if not reusit:
 		return False, mesaj, None
@@ -2033,11 +2161,11 @@ def _adauga(f, proba, sub=None):
 
 
 def adaugaFisier(cale, gata=None):
-	"""Un fisier ales de om („Alege alt fișier...” pe televizor sau in web): intra in lista filmului, se tine minte pe
-	film si se poate porni pe loc, si cat merge inca cautarea fisierelor de langa film.
-	Cu `gata(reusit, mesaj, numar)`: citirea si prima privire in fisier se fac pe un fir (un NAS lent nu opreste
-	meniurile), iar adaugarea si `gata` pe firul enigma2, din _bate; intoarce (True, "", None) cand citirea a pornit.
-	Fara `gata` (probele): totul pe loc. -> (reusit, mesaj, numarul lui in lista serviciului sau None)."""
+	"""A file chosen by human ("Choose other file..." on TV or web): enters movie list, is remembered on movie and can
+	be started immediately, and while file search next to movie is still running. With
+	`ready(success, message, number)`: reading and first look in file are done on a thread (a slow NAS does not
+	stop menus), and adding and `gata` on thread enigma2, from _beat; returns (True, "", None) when reading started.
+	Without `gata` (tests): everything in place. -> (success, message, its number in service list or None)."""
 	f = _filmCurent()
 	if f is None:
 		return False, _t("Nu rulează niciun film."), None
@@ -2056,7 +2184,7 @@ def adaugaFisier(cale, gata=None):
 
 
 def tupluri():
-	"""Lista subtitrarilor serviciului care merge (pistele din film, apoi fisierele), ca tupluri."""
+	"""List of subtitles of the playing service (tracks from movie, then files), as tuples."""
 	service, ref = _serviciuSiRef()
 	sub = _subtitrari(service)
 	try:
@@ -2066,7 +2194,7 @@ def tupluri():
 
 
 def tupluPentru(numar):
-	"""Tuplul din lista serviciului pentru numarul `numar` (100 + index la fisiere), sau None."""
+	"""Tuple from service list for number `numar` (100 + index to files), or None."""
 	for t in tupluri():
 		try:
 			if int(t[1]) == int(numar):
@@ -2077,9 +2205,9 @@ def tupluPentru(numar):
 
 
 def stare(session=None):
-	"""Ce stie modulul despre filmul care merge, pentru ecrane si web: {"film", "nume", "fisiere": [{index, nume,
-	limba, format, codare, codare_gasita, forced, surzi, replici, eroare}], "activ" (numarul din lista sau None),
-	"intarziere_ms", "codare", "codare_gasita", "fps", "e_text", "e_microdvd", "mesaj", "cautare_in_curs"}."""
+	"""What the module knows about the playing movie, for screens and web: {"movie", "name", "files": [{index, name,
+	language, format, encoding, codare_gasita, forced, deaf, lines, error}], "active" (number in list or None),
+	"intarziere_ms", "encoding", "codare_gasita", "fps", "e_text", "e_microdvd", "message", "cautare_in_curs"}."""
 	service, ref = _serviciuSiRef()
 	f = _filmCurent(service, ref)
 	rez = {"film": f is not None, "nume": os.path.basename(f.cale) if f is not None else u"", "fisiere": [],

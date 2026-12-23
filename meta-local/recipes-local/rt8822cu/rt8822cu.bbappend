@@ -9,6 +9,7 @@
 KCFLAGS:append:u57 = " -mlong-calls"
 KCFLAGS:append:u571 = " -mlong-calls"
 KCFLAGS:append:u53 = " -mlong-calls"
+KCFLAGS:append:u55 = " -mlong-calls"
 
 # ZER1: fara depanare in driverul Wi-Fi livrat.
 PR:append = ".hdszer1"
@@ -22,3 +23,6 @@ EXTRA_OEMAKE:append = " CONFIG_RTW_DEBUG=n"
 KERNEL_MODULE_PROBECONF += "88x2cu"
 module_conf_88x2cu = "options 88x2cu rtw_power_mgnt=0 rtw_ips_mode=0 rtw_enusbss=0"
 PR:append = ".wps6"
+
+
+require recipes-local/hds-mv200/abi.inc

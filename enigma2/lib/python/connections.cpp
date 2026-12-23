@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #include <lib/python/connections.h>
 
 PSignal::PSignal()
@@ -20,12 +20,12 @@ void PSignal::callPython(ePyObject tuple)
 			PyErr_Print();
 		return;
 	}
-	/* HDSatelit: se merge pe o copie a listei (un tuplu care tine cate o referinta la fiecare functie).
-	   Pe lista vie, cu lungimea luata o singura data, o functie care se scotea pe sine sau pe alta din lista in
-	   timpul chemarii facea ca alta functie sa fie chemata de doua ori, sau ca bucla sa citeasca dupa capatul
-	   listei si sa cheme un obiect eliberat (revizia Telecomenzi, P24: rawKey si captureEnded pot avea doua
-	   ascultatoare, ecranul si pagina web). Acum fiecare functie din lista de la inceputul semnalului e chemata o
-	   singura data si ramane in viata pana la capat; una adaugata in timpul chemarii intra de la semnalul urmator. */
+	/* HDSatelit: we go on a copy of the list (a tuple holding one reference to each function). On the
+	   live list, with the length taken only once, a function that removed itself or another from the list
+	   during the call caused another function to be called twice, or the loop to read past the end of the
+	   list and call a freed object (Remote control revision, P24: rawKey and captureEnded can have two
+	   listeners, the screen and the web page). Now each function from the list at the beginning of the signal is
+	   called only once and remains alive until the end; one added during the call enters from the next signal. */
 	if (!m_list)
 		return;
 	ePyObject copy = PyList_AsTuple(m_list);

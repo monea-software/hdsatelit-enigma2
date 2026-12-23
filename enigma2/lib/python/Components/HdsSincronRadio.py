@@ -1,23 +1,23 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Radioul fara sunet pe placile cu libreader (Octagon SF8008 si familia lui): sincronul placii scos numai unde blocheaza.
+"""Radio without sound on boards with libreader (Octagon SF8008 and family): board sync removed only where it blocks.
 
-Pe aceste placi sunetul unui canal din tuner se sincronizeaza pe PCR (/proc/msp/sync00: SyncRef PCR). Masurat pe un
-SF8008 prin tunerul virtual al placii: cadrele de sunet fara PTS nu pornesc niciodata (pre-sincronizarea nu se termina:
-PreSyncFinish 0, AudFirstPlay 0, desi decodorul le decodeaza), iar cele al caror PTS ramane in urma PCR-ului cu peste
-~1 s sunt aruncate toate (tot AudFirstPlay 0). Radioul tace, desi toate comenzile reusesc; asa erau unele posturi AAC
-de pe 99.1W, cu PCR pe un PID separat. AUDIO_SET_AV_SYNC 0 (SyncRef NONE) le reda pe toate.
+On these boards, sound of a tuner channel is synced to PCR (/proc/msp/sync00: SyncRef PCR). Measured on an SF8008
+via the board's virtual tuner: sound frames without PTS never start (pre-sync doesn't finish: PreSyncFinish 0, AudFirstPlay
+0, even though the decoder decodes them), and those whose PTS lags behind PCR by more than ~1 s are all discarded
+(still AudFirstPlay 0). Radio is silent, even though all commands succeed; that's how some AAC stations on 99.1W
+were, with PCR on a separate PID. AUDIO_SET_AV_SYNC 0 (SyncRef NONE) plays them all.
 
-Sincronul ramane pornit pe orice post care merge (el tine si ceasul placii dupa al postului; fara el tamponul scade
-incet). Deci: la un serviciu DVB din tuner fara imagine, la ~3 s dupa pornire (pre-sincronizarea normala se termina in
-cel mult 1 s), daca placa a primit sunet (AudFirstCome 1), il decodeaza (cadrele cresc) si n-a inceput sa-l redea
-(AudFirstPlay 0) la trei citiri pe 1,5 s, se trimite AUDIO_SET_AV_SYNC 0 pe /dev/dvb/adapter0/audio0, dintr-un
-descriptor separat, si se scrie un rand in jurnal. AUDIO_PLAY (urmatorul zap, alta pista) pune singur sincronul inapoi
-pe PCR, deci nu e nimic de pus la loc; dupa o schimbare de pista sau de informatii verificarea porneste din nou.
+Sync remains on for any working station (it also keeps the board clock after the station's; without it, the
+buffer slowly drops). So: at a DVB service from tuner without video, ~3 s after boot (normal pre-sync finishes
+in at most 1 s), if board received sound (AudFirstCome 1), decodes it (frames increase), and hasn't started
+playing it (AudFirstPlay 0) at three reads over 1.5 s, AUDIO_SET_AV_SYNC 0 is sent to /dev/dvb/adapter0/audio0,
+from a separate descriptor, and a line is written to the log. AUDIO_PLAY (next zap, other track) puts
+sync back on PCR, so nothing to restore; after a track or info change, the check starts again.
 
-Citirile din /proc/msp si ioctl-ul se fac pe un fir de fundal, niciodata pe firul interfetei; un fir inca ocupat nu e
-dublat. Pe celelalte placi (fara /dev/phi sau fara /proc/msp/sync00) nu se face nimic.
+Reads from /proc/msp and ioctl are done on a background thread, never on the interface thread; a still-busy thread is
+not duplicated. On other boards (without /dev/phi or /proc/msp/sync00) nothing is done.
 """
 
 import os
@@ -27,16 +27,16 @@ import time
 
 from Components.HdsRadioAnaliza import _IOC, _IOC_NONE
 
-PRIMA_CITIRE_MS = 3000       # dupa pornirea serviciului; pre-sincronizarea normala: cel mult 1000 ms (PreSyncTimeoutMs)
-INTRE_CITIRI_S = 0.75        # trei citiri, deci starea blocata se vede pe 1,5 s, nu numai la o clipa
+PRIMA_CITIRE_MS = 3000       # After service boot; normal pre-sync: at most 1000 ms (PreSyncTimeoutMs).
+INTRE_CITIRI_S = 0.75        # Three reads, so the blocked state is seen over 1.5 s, not just for a moment.
 AUDIO_SET_AV_SYNC = _IOC(_IOC_NONE, "o", 7, 0)   # linux/dvb/audio.h
 AUDIO_STOP = _IOC(_IOC_NONE, "o", 1, 0)
 AUDIO_PLAY = _IOC(_IOC_NONE, "o", 2, 0)
-AUDIO_SET_BYPASS_MODE = _IOC(_IOC_NONE, "o", 8, 0)   # 1 = MPEG, 8 = AAC (ADTS), ca in eDVBAudio
+AUDIO_SET_BYPASS_MODE = _IOC(_IOC_NONE, "o", 8, 0)   # 1 = MPEG, 8 = AAC (ADTS), as in eDVBAudio
 BYPASS_MPEG = 1
 BYPASS_AAC = 8
-DUPA_AAC_S = 2.0             # cat asteapta cadrele AAC dupa schimbarea decodorului
-RADACINA = ""                # probele de pe PC dau un dosar cu proc/msp si dev
+DUPA_AAC_S = 2.0             # How long it waits for AAC frames after decoder change.
+RADACINA = ""                # PC tests provide a folder with proc/msp and dev.
 
 
 def _cale(c):
@@ -44,7 +44,7 @@ def _cale(c):
 
 
 def esteLibreader():
-	"""Placa din familia libreader: hi_dvb are /dev/phi, iar sincronul se vede in /proc/msp/sync00."""
+	"""Board from libreader family: hi_dvb has /dev/phi, and sync is seen in /proc/msp/sync00."""
 	return os.path.exists(_cale("/dev/phi")) and os.path.exists(_cale("/proc/msp/sync00"))
 
 
@@ -62,7 +62,7 @@ def _camp(text, nume):
 
 
 def stare():
-	"""(AudFirstCome, AudFirstPlay, cadre decodate) din /proc/msp/sync00 si adec00; None la ce lipseste."""
+	"""(AudFirstCome, AudFirstPlay, decoded frames) from /proc/msp/sync00 and adec00; None for what is missing."""
 	s = _citeste("/proc/msp/sync00")
 	a = _citeste("/proc/msp/adec00")
 	m = re.search(r"FrameNum\(Total/Error\)\s*:\s*(\d+)", a)
@@ -70,7 +70,7 @@ def stare():
 
 
 def decodor():
-	"""(numele decodorului placii, cadre decodate, cereri de cadre incercate) din /proc/msp/adec00."""
+	"""(board decoder name, decoded frames, attempted frame requests) from /proc/msp/adec00."""
 	a = _citeste("/proc/msp/adec00")
 	n = re.search(r"DecoderName\s*:\s*(.*)", a)
 	f = re.search(r"FrameNum\(Total/Error\)\s*:\s*(\d+)", a)
@@ -79,8 +79,8 @@ def decodor():
 
 
 def mp3FaraCadre(*dec):
-	"""True cand placa a pornit decodorul MP3 (pista semnalata MPEG in PMT), fluxul intra (SendStream creste), dar nu iese
-	niciun cadru, la toate citirile. Asa arata un post care trimite AAC (ADTS) semnalat ca MPEG (WRVO-KuHUB, 99.1W)."""
+	"""True when board started MP3 decoder (track signaled MPEG in PMT), stream enters (SendStream increases), but no
+	frame exits, at all reads. This is how a station sending AAC (ADTS) signaled as MPEG looks (WRVO-KuHUB, 99.1W)."""
 	if len(dec) < 2:
 		return False
 	for d in dec:
@@ -90,7 +90,7 @@ def mp3FaraCadre(*dec):
 
 
 def schimbaDecodorul(bypass):
-	"""STOP, AUDIO_SET_BYPASS_MODE, PLAY pe decodorul de sunet al placii, dintr-un descriptor separat. -> None sau eroarea."""
+	"""STOP, AUDIO_SET_BYPASS_MODE, PLAY on board sound decoder, from a separate descriptor. -> None or error."""
 	import fcntl
 	try:
 		fd = os.open(_cale("/dev/dvb/adapter0/audio0"), os.O_RDWR | os.O_NONBLOCK)
@@ -108,8 +108,8 @@ def schimbaDecodorul(bypass):
 
 
 def blocat(*stari):
-	"""True cand placa a primit si decodeaza sunetul (cadrele cresc de la o citire la alta), dar nu l-a pornit, la toate
-	citirile (cel putin doua)."""
+	"""True when board received and decodes sound (frames increase from one read to another), but hasn't started it, at
+	all reads (at least two)."""
 	if len(stari) < 2:
 		return False
 	for s in stari:
@@ -119,7 +119,7 @@ def blocat(*stari):
 
 
 def opresteSincronul():
-	"""AUDIO_SET_AV_SYNC 0 pe decodorul de sunet al placii, dintr-un descriptor separat. -> None sau textul erorii."""
+	"""AUDIO_SET_AV_SYNC 0 on board sound decoder, from a separate descriptor. -> None or error text."""
 	import fcntl
 	try:
 		fd = os.open(_cale("/dev/dvb/adapter0/audio0"), os.O_RDWR | os.O_NONBLOCK)
@@ -150,13 +150,13 @@ class SincronRadio:
 		if ref is None or ref.type != eServiceReference.idDVB or ref.getPath():
 			return False
 		service = nav.getCurrentService()
-		if service is None or service.seek() is not None:     # inregistrare sau timeshift: redare, alt sincron
+		if service is None or service.seek() is not None:     # Recording or timeshift: playback, different sync.
 			return False
 		info = service.info()
 		return info is not None and info.getInfo(iServiceInformation.sVideoPID) == -1
 
 	def incepe(self, nav):
-		"""La pornirea unui serviciu, la informatii noi si la alta pista: verificarea de la capat."""
+		"""At service boot, new info, and other track: check from the beginning."""
 		self.generatie += 1
 		self.nav = nav
 		if self.ceas is None:
@@ -178,7 +178,7 @@ class SincronRadio:
 			print("[HdsSincronRadio] verificarea serviciului: %s" % e)
 			return
 		if self.fir is not None and self.fir.is_alive():
-			# Citirea veche poate astepta driverul. Ultima cerere nu se pierde la un zap intre timp.
+			# Old read may wait for the driver. Last request is not lost on a zap in the meantime.
 			self.ceas.start(100, True)
 			return
 		gen = self.generatie
@@ -187,8 +187,8 @@ class SincronRadio:
 		self.fir.start()
 
 	def _aacInLocDeMp3(self, gen):
-		"""Postul semnalat MPEG care trimite AAC: decodorul MP3 nu scoate cadre. Se incearca AAC; daca nici el nu
-		decodeaza, MP3 se pune la loc. -> True cand s-a schimbat pe AAC si merge."""
+		"""Station signaled MPEG sending AAC: MP3 decoder outputs no frames. AAC is tried; if it doesn't decode
+		either, MP3 is restored. -> True when switched to AAC and working."""
 		dec = [decodor()]
 		for _ in range(2):
 			time.sleep(INTRE_CITIRI_S)
@@ -213,7 +213,7 @@ class SincronRadio:
 		return False
 
 	def _verificaPePlaca(self, gen):
-		"""Inclusiv stat pe /dev si /proc ramane pe lucrator, inainte de citiri si ioctl."""
+		"""Including stat on /dev and /proc remains on worker, before reads and ioctl."""
 		try:
 			if gen != self.generatie or not esteLibreader() or gen != self.generatie:
 				return

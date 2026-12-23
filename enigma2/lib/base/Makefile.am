@@ -21,7 +21,7 @@ hds_lib_base_baseincludedir = $(pkgincludedir)/lib/base
 hds_lib_base_baseinclude_HEADERS = \
 	lib/base/xmltree.h lib/base/buffer.h lib/base/console.h lib/base/ebase.h lib/base/eenv.h \
 	lib/base/eerror.h lib/base/elock.h lib/base/encoding.h lib/base/eptrlist.h lib/base/estring.h \
-	lib/base/etpm.h lib/base/filepush.h lib/base/hdsdm920.h lib/base/hdsfinalredare.h lib/base/hdsjurnal.h lib/base/hdsstiva.h \
+	lib/base/etpm.h lib/base/filepush.h lib/base/hdsdm920.h lib/base/hdsfinalredare.h lib/base/hdsfir.h lib/base/hdsjurnal.h lib/base/hdsstiva.h \
 	lib/base/i18n.h lib/base/itssource.h lib/base/init.h lib/base/init_num.h lib/base/ioprio.h \
 	lib/base/message.h lib/base/nconfig.h lib/base/object.h lib/base/rawfile.h lib/base/ringbuffer.h \
 	lib/base/smartptr.h lib/base/thread.h

@@ -2,44 +2,44 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# ocr_limbi_web.py: „Limbile recunoașterii textului” in interfata web (HdsWebControl), perechea ecranului de pe
-# televizor (Screens/HdsOcrLimbi.py, din „Aspectul subtitrărilor”, randul „Limbile recunoașterii”).
+# ocr_limbi_web.py: "Text recognition languages" in the web interface (HdsWebControl), counterpart of the
+# screen on TV (Screens/HdsOcrLimbi.py, from "Subtitle appearance", "Recognition languages" row).
 #
-# Lista tuturor limbilor pentru care receptorul poate citi ca text subtitrarile DVB, grupate: in imagine (nume si
-# marime, strans, fara butoane), descarcate, de descarcat (si cele care se descarca, in locul lor, cu bara si butonul
-# „Oprește” pe locul butonului apasat); fiecare cu marimea modelului si starea in
-# cuvinte, cu butonul potrivit (Descarcă, Oprește, Șterge; pentru un model al carui stick lipseste, Descarcă din nou si
-# Scoate din listă) si o cautare dupa nume, si fara diacritice. Sub un rand se scrie ceva numai cand spune ce s-a
-# intamplat (descarcarea nereusita si de ce, stickul scos). Sus: cate sunt, unde merg modelele noi si cat loc e acolo;
-# cand subtitrarea DVB de acum are o limba fara model, limba ei; limbile pentru care omul a spus „Nu mai întreba”, cu
-# butonul care il face sa fie intrebat din nou. Cand singurul loc e memoria interna, pagina pune aceeasi intrebare ca
-# televizorul (cu locul liber), iar descarcarea porneste numai dupa „da”.
+# List of all languages for which the receiver can read DVB subtitles as text, grouped: in image (name and size, collapsed,
+# without buttons), downloaded, to be downloaded (and those being downloaded, in their place, with the bar and "Stop" button
+# in place of the pressed button); each with model size and state in words, with the
+# appropriate button (Download, Stop, Delete; for a model whose stick is missing, Download again and Remove from list) and
+# a search by name, and without diacritics. Under a row, something is written only when it says what happened (failed
+# download and why, stick removed). Top: how many there are, where new models go and how much space is there; when the
+# current DVB subtitle has a language without a model, its language; languages for which the user said "Don't ask again",
+# with the button that makes it be asked again. When the only place is internal memory, the page asks the same question
+# as the TV (with free space), and the download starts only after "yes".
 #
-# O SINGURA LOGICA: randurile, textele, locul, descarcarea, oprirea si stergerea vin din Components/HdsOcrModele.py
-# (depozit()), exact ce foloseste ecranul. Descarcarea merge pe firul modulului; pagina intreaba starea din nou la
-# PAS_DESCARCARE_MS cat merge o descarcare si la PAS_MS altfel (numai cat se vede fila). Randurile se schimba pe loc
-# (textul starii, bara, butoanele), fara sa fie facute din nou: un buton cu focus sau apasat ramane acelasi.
+# SINGLE LOGIC: rows, texts, space, download, stop, and delete come from Components/HdsOcrModele.py (depozit()),
+# exactly what the screen uses. Download runs on the module thread; the page asks for the state again at PAS_DESCARCARE_MS
+# while a download is running and at PAS_MS otherwise (only while the tab is visible). Rows change on the spot
+# (status text, bar, buttons), without being re-rendered: a button with focus or pressed remains the same.
 #
-# Rute (toate prin poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat;
-# ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/ocr-languages                          randurile, textul de sus, locul, descarcarile, limba pistei de acum,
-#                                                limbile fara intrebare
-#   POST /api/ocr-languages-download?model=slk[&intern=1]   porneste descarcarea; fara intern=1, cand locul ar fi memoria
-#                                                interna, intoarce intrebarea (cere_intern) si nu porneste nimic
-#   POST /api/ocr-languages-stop?model=slk        opreste descarcarea
-#   POST /api/ocr-languages-delete?model=slk         sterge un model descarcat (cele din imagine nu), sau il scoate din
-#                                                lista cand stickul lui nu e pus
-#   POST /api/ocr-languages-ask                 receptorul intreaba din nou pentru limbile cu „Nu mai întreba”
-#   GET  /ocr-languages                              pagina
+# Routes (all via common gate HdsJsonResource: local network, then ?token= or associated browser cookie;
+# anything changing requires cookie, POST, same origin, and panel CSRF header):
+#   GET /api/ocr-languages rows, top text, location, downloads, current track language, languages without
+#                                                POST prompt
+#   /api/ocr-languages-download?model=slk[&intern=1] starts download; without intern=1, when location is
+#                                                internal memory, returns prompt (cere_intern) and starts
+#   nothing POST /api/ocr-languages-stop?model=slk stops download
+#   POST /api/ocr-languages-delete?model=slk deletes a downloaded model (not those in the image), or
+#                                                removes it from the list when
+#   its stick is not inserted POST /api/ocr-languages-ask receiver prompts again for languages
+#   with "Don't ask again" GET /ocr-languages page
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2 (reactorul e bucla enigma2) si fac numai lucruri scurte
-# (depozitul citeste pe fir tot ce atinge un stick). Fisierul nu importa nimic din enigma2 la incarcare: probele de pe
-# PC dau depozitul lor (D).
+# THREAD: render_GET / render_POST runs on thread enigma2 (reactor is loop enigma2) and performs only short tasks
+# (repository reads everything a stick touches on the thread). The file imports nothing from enigma2 on load: PC tests provide
+# their own repository (D).
 
 import re
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (probele de pe PC)."""
+	"""Translation enigma2 (_ function from builtins), or the text itself if it doesn't exist (PC probes)."""
 	if not text:
 		return text or ""
 	try:
@@ -53,7 +53,7 @@ MODEL = re.compile(r"^[a-z]{3}(_[a-z]{4})?$")
 
 
 def _om(D=None):
-	"""Components.HdsOcrModele si depozitul (cel dat de probe, sau al receptorului)"""
+	"""Components.HdsOcrModele and the repository (the one given by tests, or the receiver's)"""
 	from Components import HdsOcrModele
 	return HdsOcrModele, (D if D is not None else HdsOcrModele.depozit())
 
@@ -67,9 +67,9 @@ def _ocrAles():
 
 
 def _pista(randuri):
-	"""limba subtitrarii DVB de acum, cand modelul ei lipseste de pe receptor (altfel None), din clientul OCR, fara
-	sa-l porneasca. Numai o pista DVB (teletextul si fisierele sunt deja text), numai cat subtitrarea e pornita, si
-	numai cand modelul necesar nu e in imagine si nici descarcat (randurile listei)."""
+	"""current DVB subtitle language, when its model is missing from the receiver (otherwise None), from the OCR client,
+	without starting it. Only one DVB track (teletext and files are already text), only while the subtitle is on, and
+	only when the required model is not in the image and not downloaded (list rows)."""
 	try:
 		from Components import HdsOcrSubtitrari as O
 		s = O.contor()
@@ -176,11 +176,11 @@ def argumente(request):
 
 
 def rute(baza, resource, D=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py; D e depozitul
-	dat de probe (implicit Components.HdsOcrModele.depozit())."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py; D is the repository
+	given by tests (default Components.HdsOcrModele.repository())."""
 
 	class StareResource(baza):
-		"""GET /api/ocr-languages: numai citire."""
+		"""GET /api/ocr-languages: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -201,7 +201,7 @@ def rute(baza, resource, D=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class DescarcaResource(_Schimba):
 		def fa(self, a):
@@ -220,7 +220,7 @@ def rute(baza, resource, D=None):
 			return intreaba(a, D)
 
 	class PaginaResource(resource.Resource):
-		"""GET /ocr-languages: pagina „Limbile recunoașterii textului”."""
+		"""GET /ocr-languages: "Text recognition languages" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -237,8 +237,8 @@ def rute(baza, resource, D=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /subtitles: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser
-	neconectat primeste pagina de asociere. Pagina schimba ceva pe receptor, deci cu cookie primeste tokenul CSRF."""
+	"""Same gate as /subtitles: local network, then ?token= or associated browser cookie; an unconnected browser
+	receives the association page. The page changes something on the receiver, so with cookie it receives the CSRF token."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -256,8 +256,8 @@ def pagina(request):
 
 
 def _drumMeniu():
-	"""Drumul de pe televizor spre ecran, scris ca meniu_web.drumText („Meniu, „Setări”, ...”); modulul incarcat
-	singur (probele de pe PC) nu are meniul, deci incepe cu „Meniu”."""
+	"""Path from the TV to the screen, written as meniu_web.drumText ("Menu", "Settings", ...); the module loaded
+	alone (PC tests) does not have the menu, so it starts with "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 		drum = drumHtml("hds_subtitrari_aspect")
@@ -519,11 +519,11 @@ citeste();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -570,10 +570,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

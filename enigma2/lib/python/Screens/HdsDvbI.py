@@ -1,21 +1,21 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""HdsDvbI: ecranele DVB-I (canale de pe internet) in imaginea HDSatelit.
+"""HdsDvbI: DVB-I screens (internet channels) in the HDSatelit image.
 
-Scris de la zero.
-Accesat din meniu: Setari > Surse Internet > DVB-I.
+Written from scratch.
+Accessed from menu: Settings > Internet Sources > DVB-I.
 
-Ecranele DVB-I (design din Stitch):
-  HdsDvbISetup      "Canale de pe internet (DVB-I)": tara si regiunea alese din registrele DVB-I, listele tarii (cele
-                    adevarate bifate singure, cele de proba de bifat de mana), trecerea singura pe internet, canalele
-                    incercate din casa, adresele puse de mana (avansat). Verde reincarca, Galben incearca canalele,
-                    Albastru adauga o adresa.
-  HdsDvbIAlegeTara  lista tarilor din registre (raspunsul tinut minte; registrele se intreaba din nou cand lipseste).
-  HdsDvbIAvansat    listele predefinite, adresele puse de mana si pornirea DVB-I (ce era inainte ecranul de setari).
-  HdsDvbIOprit      mesajul pentru un canal oprit pentru tara omului, cu tasta spre setarea VPN.
-  HdsDvbIReloadNow  reincarcarea acum (DVB-I Reload Now).
-Toata logica e in Components/HdsDvbISetari.py (aceeasi in pagina web /dvb-i, HdsWebControl/internet_web.py).
+DVB-I screens (Stitch design):
+  HdsDvbISetup "Internet channels (DVB-I)": country and region chosen from DVB-I registries, country lists (the real
+                    ones checked automatically, test ones to be checked manually), automatic switch to internet,
+                    channels tried from home, manually entered addresses (advanced). Green reloads, Yellow tries
+                    channels, Blue adds an
+  address. HdsDvbIAlegeTara list of countries from registries (cached response; registries are queried again when
+  missing). HdsDvbIAvansat predefined lists, manually entered addresses and DVB-I startup (what was previously the
+  settings screen). HdsDvbIOprit message for a channel blocked for the user's country, with key to
+  VPN setting. HdsDvbIReloadNow reload now (DVB-I Reload
+Now). All logic is in Components/HdsDvbISetari.py (same in web page /dvb-i, HdsWebControl/internet_web.py).
 """
 from __future__ import absolute_import, unicode_literals
 
@@ -29,19 +29,19 @@ from Components.Button import Button
 from Components.Sources.StaticText import StaticText
 from enigma import eTimer, eListboxPythonMultiContent, RT_HALIGN_LEFT, RT_VALIGN_CENTER
 
-# ---------------------------------------------------------------- setarile
-# Citirea si scrierea /etc/enigma2/hdsdvbi.conf, listele predefinite (din pluginul DVB-I, o singura lista) si
-# reincarcarea stau in Components/HdsDvbISetari.py, aceleasi pentru aceste ecrane si pentru pagina web /dvb-i
-# (HdsWebControl/internet_web.py). Inainte, aici era o copie a citirii si scrierii, care pierdea interval_refresh.
+# ---------------------------------------------------------------- settings
+# Reading and writing /etc/enigma2/hdsdvbi.conf, predefined lists (from the DVB-I plugin, a single list) and
+# reloading stay in Components/HdsDvbISetari.py, the same for these screens and for the web page /dvb-i
+# (HdsWebControl/internet_web.py). Previously, there was a copy of the reading and writing here, which lost interval_refresh.
 from Components import HdsDvbISetari as S
 from Components import HdsMarireText as MT
 
 CALE_CONFIG = S.CALE_CONFIG
 CITIRE_MS = 1500
-# DRL0412A: cat sta o pagina a explicatiei randului ales cand nu incape in eticheta (ca Screens/Setup.AJUTOR_PAGINA_MS)
+# DRL0412A: how long a page of the chosen row explanation stays when it does not fit in the label (like Screens/Setup.AJUTOR_PAGINA_MS)
 RAND_PAGINA_MS = 6000
 
-# culorile sistemului HD Satelit Control (Stitch): fundal, linii, accent, textele, verde, chihlimbar, rosu
+# HD system colors Satelit Control (Stitch): background, lines, accent, texts, green, amber, red
 FUNDAL = "#0010162a"
 LINIE = "#001c2440"
 ALBASTRU = "#00374ea1"
@@ -63,7 +63,7 @@ def _scrie_config(config):
 
 
 def _taste(y, taste):
-    """pastilele colorate si etichetele tastelor (fisa Stitch: pastila 28x16, eticheta 24 px, 44 px intre taste)"""
+    """colored pills and key labels (Stitch sheet: pill 28x16, label 24 px, 44 px between keys)"""
     culori = {"red": ROSU, "green": VERDE, "yellow": GALBEN, "blue": ALBASTRU}
     rez = []
     for nume, x, latime in taste:
@@ -79,12 +79,12 @@ def _stari(x, y, latime, inaltime, font):
         for k, c in sorted(CULORI_STARE.items()))
 
 
-# ---------------------------------------------------------------- ecran principal DVB-I
+# ---------------------------------------------------------------- main DVB-I screen
 class HdsDvbIReloadNow(Screen):
-    """HDSatelit: "DVB-I Reload Now" din meniu deschidea exact
-    acelasi ecran ca "DVB-I Setup", fara nicio actiune reala. Ecran nou, minimal: porneste
-    efectiv reincarcarea listelor configurate (plugin.reincarca_acum(), fir separat, nu
-    blocheaza interfata) si arata rezultatul cand se termina."""
+    """HDSatelit: "DVB-I Reload Now" from the menu opened exactly
+    the same screen as "DVB-I Setup", without any real action. New, minimal screen: effectively
+    starts reloading the configured lists (plugin.reincarca_acum(), separate thread, does
+    not block the interface) and shows the result when finished."""
 
     skin = """
         <screen name="HdsDvbIReloadNow" resolution="1920,1080" position="center,center" size="760,220" flags="wfNoBorder" backgroundColor="#0010162a" title="DVB-I: Reîncărcare">
@@ -107,16 +107,16 @@ class HdsDvbIReloadNow(Screen):
         ceas = getattr(self, '_ceas', None)
         if ceas is not None:
             ceas.stop()
-        # HDSatelit (gasit prin testare reala, KeyError necaptat): reincarcarea
-        # ruleaza pe fir separat; daca utilizatorul inchide ecranul INAINTE sa se termine,
-        # callback-ul _gata() venea oricum mai tarziu si incerca sa scrie pe un widget al unui
-        # ecran deja inchis ("self['stare']" -> KeyError: 'stare'). Steag simplu, verificat in
-        # _gata() inainte de a atinge orice widget.
+        # HDSatelit (found through real testing, KeyError not captured): reloading
+        # runs on a separate thread; if the user closes the screen BEFORE it finishes, the
+        # _ready() callback would come later anyway and try to write to a widget of an already
+        # closed screen ("self['status']" -> KeyError: 'status'). Simple flag, checked in
+        # _ready() before touching any widget.
         self._inchis = True
         Screen.close(self, *args)
 
     def _porneste(self):
-        # o reincarcare deja pornita (din web sau din ecranul de setari) isi spune rezultatul aici cand se termina
+        # a reload already started (from web or settings screen) reports its result here when finished
         if not S.reincarca(la_gata=self._gata):
             self._ceas = eTimer()
             self._ceas.callback.append(self._verifica)
@@ -133,7 +133,7 @@ class HdsDvbIReloadNow(Screen):
         if self._inchis:
             return
         if succes and S.stareReincarcare().get('fara_liste'):
-            # 0.6.2: nicio lista de descarcat (fara tara, liste sau adrese): nu "terminată cu succes"
+            # 0.6.2: no list to download (no country, lists or addresses): not "successfully finished"
             self['stare'].setText(_(S.TEXT_FARA_LISTE))
         elif succes:
             self['stare'].setText(_('Reîncărcare terminată cu succes.\nApasă OK sau Roșu pentru a închide.'))
@@ -150,7 +150,7 @@ def _factor():
 
 
 def _fontHds(nume):
-    """fontul HD Satelit cu rolul `nume` sub un skin strain (skin.fontHds); cu HDSatelit ales, `nume`"""
+    """HD font Satelit with role `nume` under a foreign skin (skin.fontHds); with HDSatelit chosen, `nume`"""
     try:
         import skin
         return skin.fontHds(nume)
@@ -159,7 +159,7 @@ def _fontHds(nume):
 
 
 def _bifa(aleasa):
-    """casuta listei (liste/bifa_on.png / bifa_off.png din skin, ca SelectionList), sau None"""
+    """list box (lists/bifa_on.png / bifa_off.png from skin, like SelectionList), or None"""
     try:
         from skin import getListPixmap
         return getListPixmap("SelectionListImage", "on" if aleasa else "off")
@@ -168,10 +168,10 @@ def _bifa(aleasa):
 
 
 class ListaRanduri(MenuList):
-    """Randurile ecranului DVB-I desenate din Python: textul centrat pe rand si, la listele tarii, casuta bifata sau nu
-    (fisa Stitch: randuri de 64 px, text 28 px, casuta inaintea numelui). Numerele sunt pe 1920 (skin.factorHds).
-    Fontul e pus din cod, deci urmeaza Marimea textului (Components/HdsMarireText); cu textul marit randul creste odata
-    cu el (la 100 % aceleasi numere)."""
+    """DVB-I screen rows drawn from Python: text centered on the row and, for country lists, box checked or not
+    (Stitch sheet: rows of 64 px, text 28 px, box before name). Numbers are on 1920 (skin.factorHds). Font
+    is set from code, so it follows Text Size (Components/HdsMarireText); with text enlarged the row grows with
+    it (at 100 % same numbers)."""
 
     def __init__(self, inaltime=64, font=28):
         MenuList.__init__(self, [], content=eListboxPythonMultiContent)
@@ -183,7 +183,7 @@ class ListaRanduri(MenuList):
 
     def applySkin(self, desktop, parent):
         ret = MenuList.applySkin(self, desktop, parent)
-        # itemHeight din skin (64) ar pune randul inapoi: cu textul marit ramane cel socotit aici
+        # itemHeight from skin (64) would put the row back: with text enlarged it remains what is calculated here
         MT.randuriCod(self, self._inaltime)
         return ret
 
@@ -230,15 +230,15 @@ def _stareIncercare():
 
 
 def _dateEcran(config, incercare):
-    """Numai date si fisiere; fara widgeturi sau apeluri native."""
+    """Data and files only; no widgets or native calls."""
     culoare, text, detalii = S.rezumatEcran(config)
     randuri = S.randuriSetari(config, rez=_rezumatIncercari(), incercare=incercare)
     return culoare, text, detalii, randuri
 
 
 class HdsDvbISetup(Screen):
-    """Canale de pe internet (DVB-I): tara, regiunea, listele tarii, trecerea pe internet, canalele incercate din casa.
-    Fisa Stitch: dvbi-048/stitch/tv-dvbi-setari (fereastra de 1400 px, randuri de 64 px, explicatia in chihlimbar)."""
+    """Internet channels (DVB-I): country, region, country lists, switch to internet, channels tried from home.
+    Stitch sheet: dvbi-048/stitch/tv-dvbi-settings (window of 1400 px, rows of 64 px, explanation in amber)."""
 
     skin = """
         <screen name="HdsDvbISetup" resolution="1920,1080" position="center,center" size="1400,920" flags="wfNoBorder" backgroundColor="#0010162a" title="DVB-I: Configurare">
@@ -291,11 +291,11 @@ class HdsDvbISetup(Screen):
         self['list'].onSelectionChanged.append(self._randAles)
         self._ceas = eTimer()
         self._ceas.callback.append(self._citeste)
-        # o schimbare de tara sau regiune reincarca listele dupa 2 s de liniste (apasarile repetate nu pornesc cate o
-        # reincarcare, iar ultima alegere chiar se descarca, si cand o reincarcare era deja in curs)
+        # a country or region change reloads lists after 2 s of silence (repeated presses do not start a reload,
+        # and the last choice is actually downloaded, even when a reload was already in progress)
         self._ceasReincarcare = eTimer()
         self._ceasReincarcare.callback.append(self._reincarcaAcum)
-        # DRL0412A: explicatia randului ales, pe pagini care se schimba singure cand nu incape (_arataRandul)
+        # DRL0412A: explanation of the chosen row, on pages that change automatically when it does not fit (_showRow)
         self._randText = None
         self._randPagini = []
         self._randPagina = 0
@@ -311,11 +311,11 @@ class HdsDvbISetup(Screen):
         if self._citireDate is not None:
             self._citireDate.inchide()
 
-    # ------------------------------------------------------------------ citirea
+    # ------------------------------------------------------------------ reading
 
     def _porneste(self):
         self._citeste()
-        # registrele nu au fost intrebate niciodata (sau raspunsul e vechi): se intreaba acum, in fundal
+        # registries were never queried (or the response is old): querying now, in the background
         try:
             from Components import HdsDvbIRegistru as R
             if R.deIntrebat(R.incarca()):
@@ -382,7 +382,7 @@ class HdsDvbISetup(Screen):
         self._arataRandul(r[3] if r is not None else '')
 
     def _etichetaRand(self):
-        """Eticheta care deseneaza explicatia (sursa rand), din skinul de aici sau din tema; None fara ea."""
+        """Label that draws the explanation (row source), from the skin here or from the theme; None without it."""
         sursa = self['rand']
         for r in getattr(self, 'renderer', None) or []:
             if getattr(r, 'source', None) is sursa and getattr(r, 'instance', None) is not None:
@@ -390,14 +390,14 @@ class HdsDvbISetup(Screen):
         return None
 
     def _arataRandul(self, text):
-        """DRL0412A: explicatia randului ales sta in eticheta sursei rand (doua randuri in skin); una mai lunga (randul
-        incercarilor, cu canalele protejate) se taia jos. Ca ajutorul din Setup (Screens/Setup.arataAjutorul): pe pagini
-        masurate cu eticheta insasi, care se schimba singure la RAND_PAGINA_MS. Acelasi text (citirea de la CITIRE_MS il
-        pune din nou) nu reia paginile de la inceput."""
+        """DRL0412A: explanation of the chosen row stays in the row source label (two rows in skin); a longer one (trials row,
+        with protected channels) was cut off at the bottom. Like the help in Setup (Screens/Setup.arataAjutorul): on pages measured
+        with the label itself, which change automatically at RAND_PAGINA_MS. The same text (reading from CITIRE_MS puts it again)
+        does not restart the pages from the beginning."""
         inst = self._etichetaRand()
         if inst is not None and text == self._randText:
             return
-        # fara eticheta (inainte de asezare, alta tema) textul se pune intreg, ca inainte, si se masoara la urmatoarea citire
+        # without label (before layout, other theme) the text is placed in full, as before, and measured at the next reading
         self._randText = text if inst is not None else None
         pagini = [text]
         if inst is not None and text:
@@ -406,7 +406,7 @@ class HdsDvbISetup(Screen):
                 from enigma import fontRenderClass
                 inaltime = inst.size().height()
                 rand = fontRenderClass.getInstance().getLineHeight(inst.getFont())
-                # numai randuri intregi: cutia literelor (calculateSize) a randului taiat jos poate incapea in caseta
+                # full rows only: the letter box (calculateSize) of the row cut off at the bottom might fit in the box
                 if rand and 0 < rand <= inaltime:
                     inaltime = (inaltime // rand) * rand
 
@@ -436,7 +436,7 @@ class HdsDvbISetup(Screen):
         self['mesaj'].setText(text)
         self._mesajPana = time.time() + 15
 
-    # ------------------------------------------------------------------ tastele
+    # ------------------------------------------------------------------ keys
 
     def sus(self):
         self['list'].up()
@@ -452,7 +452,7 @@ class HdsDvbISetup(Screen):
 
     def _reincarcaAcum(self):
         if not S.reincarca():
-            # o reincarcare e deja in curs (cu alegerea de dinainte): a noastra porneste dupa ea
+            # a reload is already in progress (with the previous choice): ours starts after it
             self._ceasReincarcare.start(2000, True)
 
     def stanga(self):
@@ -491,7 +491,7 @@ class HdsDvbISetup(Screen):
             S.comutaRezerva(self._config)
             self._salveaza()
         elif actiune == getattr(S, 'R_TOATE', None):
-            # TODO 1883: listele din toate tarile pornite / oprite; buchetul se reface
+            # TODO 1883: lists from all countries started / stopped; bouquet is rebuilt
             S.comutaToateTarile(self._config)
             self._salveaza(reincarca=True)
         elif actiune == S.R_PUBLIC:
@@ -504,11 +504,11 @@ class HdsDvbISetup(Screen):
             S.comutaMediasetLocale(self._config)
             self._salveaza(reincarca=True)
         elif actiune == getattr(S, 'R_PROBA', None):
-            # DVI2: listele de proba ale registrelor, din toate tarile, pornite / oprite; buchetul se reface
+            # DVI2: registry test lists, from all countries, started / stopped; bouquet is rebuilt
             S.comutaProba(self._config)
             self._salveaza(reincarca=True)
         elif actiune == getattr(S, 'R_IN_LISTA', None):
-            # lista DVB-I pusa la loc in lista de canale sau scoasa, pe loc (randul arata starea noua)
+            # DVB-I list put back in channel list or removed, on the spot (row shows new status)
             S.comutaInLista()
             self._citeste()
         elif actiune == S.R_INCERCARI:
@@ -551,8 +551,8 @@ class HdsDvbISetup(Screen):
                 self._mesaj(mesaj)
 
     def reincarca(self):
-        """Reincarcarea acum, aceeasi ca DVB-I Reload Now si ca in pagina web (Components/HdsDvbISetari.py); fisierul
-        se scrie inainte, ca listele bifate acum sa se si descarce."""
+        """Reload now, same as DVB-I Reload Now and as in the web page (Components/HdsDvbISetari.py); file is written
+        first, so that the checked lists are also downloaded."""
         try:
             _scrie_config(self._config)
             if S.reincarca():
@@ -566,17 +566,17 @@ class HdsDvbISetup(Screen):
     def inchide(self):
         _scrie_config(self._config)
         if self._ceasReincarcare.isActive():
-            # alegerea facuta chiar inainte de iesire se descarca oricum
+            # the choice made just before exit is downloaded anyway
             self._ceasReincarcare.stop()
             S.reincarca()
         self.close()
 
 
-# ---------------------------------------------------------------- lista tarilor
+# ---------------------------------------------------------------- country list
 class HdsDvbIAlegeTara(Screen):
-    """Tarile care au liste DVB-I in registre (fisa Stitch tv-dvbi-tara): "Germania · liste: 26", ultimul rand "Nicio
-    tara". Cand raspunsul tinut minte lipseste, registrele se intreaba acum; daca niciunul nu raspunde, ecranul spune
-    ce s-a intrebat si ce a raspuns fiecare."""
+    """Countries that have DVB-I lists in registries (Stitch sheet tv-dvbi-country): "Germany · lists: 26", last row
+    "No country". When the cached response is missing, registries are queried now; if none respond, the screen says
+    what was queried and what each responded."""
 
     skin = """
         <screen name="HdsDvbIAlegeTara" resolution="1920,1080" position="center,center" size="760,840" flags="wfNoBorder" backgroundColor="#0010162a" title="Alege țara">
@@ -591,7 +591,7 @@ class HdsDvbIAlegeTara(Screen):
     def __init__(self, session, tara='', config=None):
         Screen.__init__(self, session)
         self._tara = tara or ''
-        # REP0112A (G6): setarile DVB-I de acum; cu listele publice pe Nu tarile si numerele sunt ale listelor folosite
+        # REP0112A (G6): current DVB-I settings; with public lists on No, the countries and numbers are those of the used lists
         self._config_dvbi = config
         self._coduri = []
         self._inchis = False
@@ -605,7 +605,7 @@ class HdsDvbIAlegeTara(Screen):
             'ok': self.alege, 'green': self.alege, 'red': self.inapoi, 'cancel': self.inapoi,
             'up': lambda: self['list'].up(), 'down': lambda: self['list'].down(),
         }, -1)
-        # cat se intreaba registrele (de aici sau din ecranul de setari), lista se umple cand vine raspunsul
+        # while registries are being queried (from here or from the settings screen), the list fills up when the response comes
         self._ceas = eTimer()
         self._ceas.callback.append(self._asteapta)
         self.onLayoutFinish.append(self._umple)
@@ -640,7 +640,7 @@ class HdsDvbIAlegeTara(Screen):
         randuri.append(_('Nicio țară (numai adresele puse de mână)'))
         self._coduri.append('')
         self['list'].setList(randuri)
-        # fara tara aleasa cursorul sta pe prima tara (nu pe "Nicio tara", la capatul listei)
+        # without a chosen country the cursor stays on the first country (not on "No country", at the end of the list)
         if self._tara and self._tara in self._coduri:
             self['list'].moveToIndex(self._coduri.index(self._tara))
 
@@ -650,7 +650,7 @@ class HdsDvbIAlegeTara(Screen):
         if raspuns and raspuns.get('liste'):
             self._umple()
             return
-        # niciun registru n-a raspuns cu liste: ce s-a intrebat si ce a raspuns fiecare
+        # no registry responded with lists: what was queried and what each responded
         self['nota'].setText(S.textFaraRegistre(raspuns))
 
     def alege(self):
@@ -662,9 +662,9 @@ class HdsDvbIAlegeTara(Screen):
         self.close(None)
 
 
-# ---------------------------------------------------------------- avansat: liste predefinite si adrese de mana
+# ---------------------------------------------------------------- advanced: predefined lists and manual addresses
 class HdsDvbIAvansat(Screen):
-    """Listele predefinite, adresele puse de mana si pornirea DVB-I (ce era inainte ecranul de setari)."""
+    """Predefined lists, manually entered addresses and DVB-I startup (what was previously the settings screen)."""
 
     skin = """
         <screen name="HdsDvbIAvansat" resolution="1920,1080" position="center,center" size="1400,840" flags="wfNoBorder" backgroundColor="#0010162a" title="DVB-I: avansat">
@@ -685,7 +685,7 @@ class HdsDvbIAvansat(Screen):
         self['stare'] = StaticText(S.textStare(self._config))
         self['lista'] = ListaRanduri()
         self['lista'].setList(self._randuri())
-        # DVK (15.11.2026, L4088): la o adresa proprie care nu raspunde, fraza intreaga sta in eticheta de stare
+        # DVK (15.11.2026, L4088): for a custom address that does not respond, the whole phrase stays in the status label
         self['lista'].onSelectionChanged.append(self._stareAleasa)
         self['key_red'] = StaticText(_('Înapoi'))
         self['key_green'] = StaticText(_('Reîncarcă'))
@@ -705,7 +705,7 @@ class HdsDvbIAvansat(Screen):
             }, -1)
 
     def _construieste_lista(self):
-        """Construieste lista de intrari afisate: predefinite + URL-uri proprii."""
+        """Builds the list of displayed entries: predefined + custom URLs."""
         self._intrari = []
         predefinite_active = set(self._config.get('predefinite', []))
 
@@ -714,30 +714,30 @@ class HdsDvbIAvansat(Screen):
             self._intrari.append((descriere, ('predefinit', cheie), cheie in predefinite_active))
 
         self._intrari.append((_('--- Adrese proprii ---'), None))
-        # DVK (15.11.2026): adresa care nu raspunde are semnul inainte (adresa lunga deruleaza, semnul ramane vazut)
+        # DVK (15.11.2026): address that does not respond has the sign in front (long address scrolls, sign remains visible)
         nu = S.stariAdrese(self._config.get('url_uri', []))
-        # tinute pentru eticheta de stare: mutarea cursorului nu mai cere nimic
+        # kept for the status label: moving the cursor no longer requests anything
         self._nu = nu
         for i, url in enumerate(self._config.get('url_uri', [])):
-            # adresa intreaga: un rand care nu incape deruleaza (lib/gui/elabel.h)
+            # full address: a row that does not fit scrolls (lib/gui/elabel.h)
             semn = '(%s) ' % _(S.TEXT_SEMN_NU_RASPUNDE) if url in nu else ''
             self._intrari.append(('  ' + semn + url, ('url', i)))
 
     def _randuri(self):
-        """Randurile desenate: cele predefinite au casuta lor, bifata sau nu"""
+        """Drawn rows: predefined ones have their box, checked or not"""
         lista = self['lista']
         return [lista.intrare(r[0], r[2] if len(r) > 2 else None, 1160) for r in self._intrari]
 
     def _reactualizeaza(self):
-        """Reconstruieste lista si actualizeaza starea."""
+        """Rebuilds the list and updates the status."""
         self._construieste_lista()
         self['lista'].setList(self._randuri())
         self['stare'].setText(self._textStare())
         _scrie_config(self._config)
 
     def _textStare(self):
-        """Fraza intreaga (de cand nu raspunde, urmatoarea incercare) pentru adresa proprie aleasa, din starea tinuta la
-        construirea listei; altfel randul obisnuit."""
+        """Full phrase (from when it does not respond, next attempt) for the chosen custom address, from the status kept when
+        building the list; otherwise the usual row."""
         index = self['lista'].getSelectionIndex() if 'lista' in self else -1
         rand = self._intrari[index] if 0 <= index < len(self._intrari) else None
         if rand and rand[1] and rand[1][0] == 'url':
@@ -751,7 +751,7 @@ class HdsDvbIAvansat(Screen):
         self['stare'].setText(self._textStare())
 
     def toggle_selectat(self):
-        """OK pe o intrare predefinita o activeaza/dezactiveaza."""
+        """OK on a predefined entry activates/deactivates it."""
         index = self['lista'].getSelectionIndex()
         selectat = self._intrari[index] if 0 <= index < len(self._intrari) else None
         if not selectat or not selectat[1]:
@@ -761,7 +761,7 @@ class HdsDvbIAvansat(Screen):
             if S.comutaPredefinita(self._config, valoare):
                 self._reactualizeaza()
         elif tip == 'url':
-            # OK pe o adresa proprie o sterge, dupa o intrebare cu Nu ales dinainte (ca pagina web /dvb-i)
+            # OK on a custom address deletes it, after a question with No pre-selected (like web page /dvb-i)
             from Screens.MessageBox import MessageBox
             self.session.openWithCallback(lambda da, i=valoare: self._stergeUrl(i, da), MessageBox,
                 _('Ștergi adresa din listele DVB-I?') + '\n' + selectat[0].strip(), MessageBox.TYPE_YESNO, default=False)
@@ -795,11 +795,11 @@ class HdsDvbIAvansat(Screen):
         self.close()
 
 
-# ---------------------------------------------------------------- canalul oprit pentru tara omului
+# ---------------------------------------------------------------- channel blocked for the user's country
 class HdsDvbIOprit(Screen):
-    """Mesajul pentru un canal DVB-I oprit pentru tara omului (raspunsul televiziunii masurat din casa: 403/451/401),
-    cu Verde spre setarea VPN (Screens/HdsVpn.py). Fisa Stitch: tv-dvbi-oprit. Dupa iesirea din setarea VPN, canalele
-    oprite se incearca din nou singure (pluginul DVB-I vede schimbarea VPN-ului); close(True) cand s-a deschis VPN-ul."""
+    """Message for a DVB-I channel blocked for the user's country (television response measured from home: 403/451/401),
+    with Green to VPN setting (Screens/HdsVpn.py). Stitch sheet: tv-dvbi-blocked. After exiting the VPN setting,
+    blocked channels are tried again automatically (DVB-I plugin sees the VPN change); close(True) when VPN was opened."""
 
     skin = """
         <screen name="HdsDvbIOprit" resolution="1920,1080" position="center,center" size="1000,440" flags="wfNoBorder" backgroundColor="#0010162a" title="DVB-I">
@@ -844,7 +844,7 @@ class HdsDvbIOprit(Screen):
 
 # ---------------------------------------------------------------- dialog adauga URL
 class HdsDvbIAdaugaURL(Screen):
-    """Dialog simplu pentru introducerea unui URL DVB-I."""
+    """Simple dialog for entering a DVB-I URL."""
 
     skin = """
         <screen name="HdsDvbIAdaugaURL" resolution="1920,1080" position="center,center" size="900,280" flags="wfNoBorder" backgroundColor="#0010162a" title="Adaugă adresă">
@@ -858,19 +858,19 @@ class HdsDvbIAdaugaURL(Screen):
             <widget name="buton_rosu"   position="460,200" size="300,40" font="Regular;24" valign="center" foregroundColor="#00f2f4f8" backgroundColor="#0010162a" transparent="1" />
         </screen>"""
 
-    # Deschis cu openWithCallback (ecranul de setari): adresa pleaca prin close(url), None la anulare. Inainte,
-    # __init__ cerea si un callback pe care openWithCallback nu-l da, deci Albastru (Adauga URL) cadea cu TypeError.
-    # HDSatelit: inainte, 'input' era un simplu Label, iar self._url nu era
-    # NICIODATA modificat de nicaieri -- nu exista niciun ascultator de taste, nicio tastatura
-    # virtuala, nimic; Salveaza dadea mereu "URL invalid" pentru ca self._url ramanea "". Reparat
-    # cu tastatura virtuala deja existenta in imagine (Screens/VirtualKeyBoard.py, folosita peste
-    # tot unde nu exista un widget nativ de introducere text) -- tipar standard Dreambox, nu cod nou.
+    # Opened with openWithCallback (settings screen): address leaves via close(url), None on cancel. Previously,
+    # __init__ also requested a callback that openWithCallback does not give, so Blue (Add URL) crashed with
+    # TypeError. HDSatelit: previously, 'input' was a simple Label, and
+    # self._url was NEVER modified from anywhere -- there was no key listener, no virtual
+    # keyboard, nothing; Save always gave "Invalid URL" because self._url remained "". Repaired
+    # with virtual keyboard already existing in the image (Screens/VirtualKeyBoard.py, used
+    # everywhere where there is no native text input widget) -- standard pattern Dreambox, no new code.
 
     def __init__(self, session):
         Screen.__init__(self, session)
         self._url      = ''
 
-        # 0.6.2: "adresa", ca pagina web si restul ecranului DVB-I (inainte "URL"); textele erau deja traduse
+        # 0.6.2: "address", like web page and the rest of the DVB-I screen (previously "URL"); texts were already translated
         self['eticheta']    = Label(_('Adresă nouă (http:// sau https://)'))
         self['input']       = Label(self._url or _('(apasă OK sau Verde ca să scrii adresa)'))
         self['eroare']      = Label('')

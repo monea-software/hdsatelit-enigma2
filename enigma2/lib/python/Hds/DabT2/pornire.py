@@ -1,68 +1,68 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Pornirea la zap: tunerul si releul merg doar cat e ascultat / vizionat un serviciu al nostru.
-Facut de hdsatelit.com.
+"""Zap startup: tuner and relay work only as long as one of our services is listened to / watched.
+Made by hdsatelit.com.
 
-Legatura cu enigma2 (Navigation.py, punctele de extensie ale zap-ului si ale inregistrarii):
-  playService: pnav.stopService() -> streamrelay -> serviceHook -> Navigation.playServiceExtensions -> pnav.playService
-  Extensia primeste (nav, playref, event, infobar) si intoarce (playref, asincron).
-  - serviciu al nostru, nepregatit: pornim acordul si releul si intoarcem (playref, True); enigma2 NU mai
-    porneste playerul. Cand releul are date, chemam nav.playService(ref, forceRestart=True); a doua oara
-    extensia vede „pregatit" si intoarce (playref, False), iar playerul porneste pe un releu care raspunde.
-    Fara asta, sursa http a serviciului (eHdsFluxHttp in imagine, sursa bazei pe alte imagini, souphttpsrc la 4097)
-    s-ar conecta la un port inchis si serviciul ar cadea.
-  - serviciu strain: oprim releul si eliberam tunerul SINCRON, inainte ca enigma2 sa aloce tunerul pentru el.
-  recordService: Navigation.recordServiceExtensions ruleaza inainte de pnav.recordService. La o inregistrare
-  adevarata (simulate=False) cedam tunerul acolo, altfel alocarea ar cadea.
-  grupFaraTuner (0.7.7, numai in imagine): la un grup de alternative fara nicio alternativa libera Navigation nu ajunge
-  la extensiile de mai sus; extensie_grup face aceeasi cedare pe alternativele grupului (pusa la inceputul listei).
+Link with enigma2 (Navigation.py, zap and recording extension points): playService:
+  pnav.stopService() -> streamrelay -> serviceHook -> Navigation.playServiceExtensions -> pnav.playService The extension
+  receives (nav, playref, event, infobar) and returns (playref, asynchronous).
+  - our service, unprepared: we start the tuning and relay and return (playref, True); enigma2 does NOT start the
+    player anymore. When the relay has data, we call nav.playService(ref, forceRestart=True); the second time
+    the extension sees "prepared" and returns (playref, False), and the player starts on a relay that responds.
+    Without this, the service's http source (eHdsFluxHttp in the image, base source on other images, souphttpsrc at 4097)
+    would connect to a closed port and the service would crash.
+  - foreign service: we stop the relay and release the tuner SYNCHRONOUSLY, before enigma2 allocates the tuner for it.
+  recordService: Navigation.recordServiceExtensions runs before pnav.recordService. For a real recording (simulate=False)
+  we yield the tuner there, otherwise the allocation would fail. grupFaraTuner
+  (0.7.7, only in image): for a group of alternatives without any free alternative, Navigation does not reach the extensions
+  above; extensie_grup performs the same yielding on the group's alternatives (placed at the beginning of the list).
 
-Imagini fara Navigation.playServiceExtensions (multe imagini mai vechi): se lucreaza pe evenimentele serviciului. La evEnd al unui serviciu de-al nostru se elibereaza
-tot, sincron (evEnd vine din stopService, inainte ca serviciul nou sa ceara tunerul); la evStart pe o
-referinta de-a noastra se pregateste acordul si releul, apoi playerul se reporneste cand releul are date.
-Plasa pentru opriri fara zap (stop, standby, alt plugin care iese primul din bucla extensiilor): un eTimer la
-2 s, activ doar cat tinem ceva, verifica referinta care ruleaza; 10 s pe altceva = oprim tot.
+Images without Navigation.playServiceExtensions (many older images): it works on service events. At evEnd of one of our services, everything is released, synchronously (evEnd
+comes from stopService, before the new service requests the tuner); at evStart on one of our references,
+the tuning and relay are prepared, then the player restarts when the relay has data. Safety net for stops
+without zap (stop, standby, another plugin that exits the extension loop first): an eTimer at 2 s, active only while
+we hold something, checks the running reference; 10 s on something else = we stop everything.
 
-FIRUL (reparatia dupa un blocaj cu zap cerut din alt fir): extensiile de mai sus pot fi chemate de enigma2 din orice fir care a
-chemat Navigation.playService (puntea 1.12 o facea din fir twisted). Din alt fir decat cel principal NU se atinge
-nimic din enigma2 si nici starea controlorului: extensia de zap intoarce (playref, True) daca serviciul e al nostru
-sau daca tinem ceva, iar toata munca se muta in firul principal prin fir.programeaza; acolo se reface zap-ul cu
-nav.playService(forceRestart=True), care cheama din nou extensia, de data asta in firul bun. Un serviciu strain
-pornit din alt fir cat tineam tunerul poate astepta o clipa (tunerul se elibereaza abia in firul principal).
-Scrierile pe disc (lamedb, buchete, servicii) si citirile de frontend se fac in fire de fundal; in firul principal
-raman apelurile enigma2 (reloadServicelist, reloadBouquets, ferestre), care nu pot pleca de acolo.
+THREAD (repair after a crash with zap requested from another thread): the extensions above can be called by enigma2 from any thread
+that called Navigation.playService (bridge 1.12 did it from the twisted thread). From a thread other than the main one,
+NOTHING from enigma2 is touched, nor the controller state: the zap extension returns (playref, True) if the service is
+ours or if we hold something, and all work moves to the main thread via thread.schedule; there the zap is redone with
+nav.playService(forceRestart=True), which calls the extension again, this time in the correct thread. A foreign
+service started from another thread while we held the tuner can wait a moment (the tuner is released only in the
+main thread). Disk writes (lamedb, bouquets, services) and frontend reads are done in background threads; in the main
+thread remain enigma2 calls (reloadServicelist, reloadBouquets, windows), which cannot leave there.
 
-PORTUL 8001 (T2-MI si ETI, reparatia din 0.1.3): pe Viper 4K V20 fiecare sesiune 8001 pierde ~4 MB vmalloc in driver si
-dupa ~45 de sesiuni decodorul video nu mai porneste pana la repornirea completa. De aceea:
-  - zap intre canalele aceluiasi feed: releul (si sesiunea lui 8001) ramane pornit, playerul se muta pe alt SID;
-  - o sesiune NOUA porneste abia dupa ce utilizatorul sta INTARZIERE_8001_MS pe canal (CH+ tinut apasat nu deschide
-    sesiuni pentru fiecare canal trecut); pana atunci releul vechi ramane „tinut";
-  - la plecarea de pe canalele noastre spre ceva ce nu cere tunerul (stop, standby, fisier, flux din retea, alt canal
-    de pe acelasi transponder) releul se tine inca TINERE_8001_S; o intoarcere in acest timp nu deschide sesiune noua.
-    Spre un canal care cere tunerul (alt transponder) totul se elibereaza sincron, ca inainte;
-  - fara date: releul se reconecteaza singur la 8001 (cu limita de sesiuni); pluginul nu mai reporneste releul, doar
-    renunta dupa FARA_DATE_8001_S. Un releu agatat (nu raspunde la /stare) se reporneste ca inainte.
+PORT 8001 (T2-MI and ETI, repair from 0.1.3): on Viper 4K V20 each 8001 session loses ~4 MB vmalloc in the driver
+and after ~45 sessions the video decoder does not start until a full reboot. Therefore:
+  - zap between channels of the same feed: the relay (and its 8001 session) remains on, the player moves to another SID;
+  - a NEW session starts only after the user stays INTARZIERE_8001_MS on the channel (CH+ held down does not open
+    sessions for every channel passed); until then the old relay remains "held";
+  - when leaving our channels for something that does not require the tuner (stop, standby, file, network stream, another channel on
+    the same transponder) the relay is still held TINERE_8001_S; a return during this time does not open a new session. Towards a
+    channel that requires the tuner (different transponder) everything is released synchronously, as before;
+  - no data: the relay reconnects itself to 8001 (with session limit); the plugin no longer restarts the relay, just
+    gives up after FARA_DATE_8001_S. A hung relay (does not respond to /status) is restarted as before.
 
-PLECAREA DE PE 8001 SPRE UN CANAL CARE CERE TUNERUL (reparatia din 0.1.4: un canal de satelit pornit dupa T2 a
-ramas fara tuner 200 s, al doilea zap a mers): releul si t2mi_decap se opresc sincron in extensia de zap, dar capatul
-8001 al streamserverului se inchide abia cand bucla principala enigma2 prelucreaza inchiderea socketului, adica dupa ce
-playService a alocat deja (fara succes) tunerul pentru serviciul nou. De aceea:
-  - daca streamserverul mai are un client pe purtatorul nostru (eStreamServer.getConnectedClients, altfel conexiunile
-    portului 8001 din /proc/net/tcp), extensia intoarce (playref, True) si un eTimer la ELIBERARE_PAS_MS verifica, fara
-    asteptare in firul principal, cand clientul a plecat (doua citiri la rand), cel mult ELIBERARE_MAX_S; apoi
-    nav.playService(forceRestart=True) porneste canalul (a doua trecere prin extensie nu mai tine nimic);
-  - plasa, pe toate imaginile (si pe cele fara extensii de zap): la VERIFICARE_TUNER_S dupa plecare, daca serviciul
-    curent este tot cel ales, se uita la tuner si la imagine. Cat antena inca se roteste (isRotorMoving), verificarea
-    se amana cu VERIFICARE_PAS_S, cel mult pana la VERIFICARE_MAX_S de la plecare: imaginea si lock-ul lipsesc firesc
-    in timpul rotirii. Fara tuner (frontendInfo fara tuner_number), sau cu tuner dar fara imagine pe un canal TV
-    (PID video stiut, decodorul fara marimea imaginii), se da O SINGURA DATA stopService + playService, cu jurnal.
-    Daca nici dupa el canalul nu are tuner, serviciul se opreste (Navigation il uita, deci OK pe acelasi canal in lista
-    sau un zap din web il porneste) si apare mesajul, cu numele canalului deasupra. Cu tuner dar tot fara imagine nu se
-    mai face nimic: ecranul negru (Components/HdsEcranNegru) spune de ce (criptat, fara semnal). Nimic la plecarea
-    spre alt feed al nostru, spre un flux din retea sau spre alt canal de pe acelasi transponder.
-  - dupa „Caută posturile din flux”, starea repunerii canalului de dinainte (repunere: asteapta, pornit, fara_imagine,
-    nepornit) o citeste si pagina web /dabt2, cu acelasi text ca pe televizor.
+LEAVING 8001 FOR A CHANNEL THAT REQUIRES A TUNER (repair from 0.1.4: a satellite channel started after T2 remained
+without tuner for 200 s, the second zap worked): the relay and t2mi_decap stop synchronously in the zap extension, but the
+8001 end of the streamserver closes only when the enigma2 main loop processes the socket closure, i.e., after playService
+has already allocated (unsuccessfully) the tuner for the new service. Therefore:
+  - if the streamserver still has a client on our carrier (eStreamServer.getConnectedClients, otherwise port 8001 connections
+    from /proc/net/tcp), the extension returns (playref, True) and a eTimer at ELIBERARE_PAS_MS checks, without waiting
+    in the main thread, when the client has left (two consecutive reads), at most ELIBERARE_MAX_S; then
+    nav.playService(forceRestart=True) starts the channel (the second pass through the extension holds nothing);
+  - net, on all images (and on those without zap extensions): at VERIFICARE_TUNER_S after leaving, if the current service
+    is still the chosen one, it looks at the tuner and the image. While the antenna is still rotating (isRotorMoving), the
+    check is postponed by VERIFICARE_PAS_S, at most until VERIFICARE_MAX_S from leaving: image and lock are naturally missing
+    during rotation. Without tuner (frontendInfo without tuner_number), or with tuner but without image on a TV channel
+    (video PID known, decoder without image size), stopService + playService is given ONCE, with log. If even after that
+    the channel has no tuner, the service stops (Navigation forgets it, so OK on the same channel in the list or a zap from
+    web starts it) and the message appears, with the channel name above. With tuner but still without image nothing else is
+    done: the black screen (Components/HdsEcranNegru) says why (encrypted, no signal). Nothing when leaving towards
+    another of our feeds, towards a network stream, or towards another channel on the same transponder.
+  - after "Search for channels from stream", the status of the previous channel restoration (restoration: waiting, started, fara_imagine,
+    not started) is read by the web page /dabt2, with the same text as on the TV.
 """
 import json
 import hashlib
@@ -75,107 +75,115 @@ import time
 
 from . import buchete, compat, coordonator, fir, fundal, jurnal, marcaj, proces, receptie, sesiuni8001, tuner
 from . import profil as profil_mod
-from .limba import _
+from .limba import _, text_lamedb
 
-STAT_T2 = '/tmp/hdst2mi-stat.json'      # statisticile binarului T2 (t2/motor/releu_t2.py STAT_BINAR, t2mi_decap -j)
+STAT_T2 = '/tmp/hdst2mi-stat.json'      # T2 binary statistics (t2/motor/releu_t2.py STAT_BINAR, t2mi_decap -j)
 
 
 def text_flux_criptat(feed):
     nume = (feed or {}).get('nume') or (feed or {}).get('id') or ''
     if str((feed or {}).get('acces') or '').upper() == 'BISS':
+        try:
+            from Components.HdsModuleAcces import nota_varianta_oscam
+        except ImportError:  # The standalone plugin has no receiver module manager.
+            pass
+        else:
+            nota = nota_varianta_oscam(_)
+            if nota:
+                return _('Fluxul %s ajunge încă criptat.') % nume + ' ' + nota
         return _('Fluxul %s ajunge încă criptat. Verifică modulul de acces și datele BISS locale.') % nume
     return _('Fluxul %s ajunge încă criptat. Verifică modulul de acces și datele lui locale.') % nume
 
 
 def flux_criptat(cale=STAT_T2, prag=1):
-    """Binarul T2 a primit pachete pe PID-ul feed-ului, dar toate cu bitii de criptare pusi (si nimic iesit): un flux
-    criptat, nu o lipsa de semnal. Fisierul e mic (sub 16 KB, in /tmp); cel al releului de dinainte se sterge la pornirea
-    releului (Controlor._lanseaza_releul). prag: cate pachete criptate cel putin."""
+    """Check for scrambled payload since the last clear one, before first output."""
     try:
         with open(cale) as f:
             st = json.load(f)
     except (IOError, OSError, ValueError):
         return False
     try:
-        return int(st.get('criptate') or 0) >= max(1, prag) and int(st.get('iesite') or 0) == 0
+        # Older binaries only report the total. A current count of zero is meaningful.
+        curent = st.get('criptate_curent', st.get('criptate'))
+        return int(curent or 0) >= max(1, prag) and int(st.get('iesite') or 0) == 0
     except (TypeError, ValueError, AttributeError):
         return False
 
 
-# La invatare un flux criptat se lasa dupa atatea pachete criptate fara niciun pachet iesit si dupa cel putin atatea
-# secunde de la pornirea releului, nu dupa cele 40 de secunde ale termenului. Masurat pe 30W: cand modulul de
-# acces decodeaza fluxul, criptate raman 300-800 si pachetele desfacute ies dupa 3-10 s; un flux pe care nu-l decodeaza
-# nimeni vine prin 8001 cu cam 135 de pachete pe secunda (1 MB in 40 s), deci 1500 de pachete criptate = cam 11 s.
+# At learning, an encrypted stream is left after so many encrypted packets without any packet output and after at least
+# so many seconds from relay start, not after the 40 seconds of the deadline. Measured on 30W: when the access
+# module decodes the stream, encrypted remain 300-800 and the decrypted packets come out after 3-10 s; a stream that no one
+# decodes comes through 8001 with about 135 packets per second (1 MB in 40 s), so 1500 encrypted packets = about 11 s.
 CRIPTATE_SIGUR = 1500
 CRIPTAT_DUPA_S = 12
 
-# Duratele si termenele merg pe ceasul monoton (compat.monoton): nu sare cand ora sistemului se potriveste din retea
-# dupa pornire. time.time() ramane numai pentru ora adevarata (marcajul de pe disc, receptie.json, repunerea din /dabt2).
+# Durations and deadlines run on the monotonic clock (compat.monotonic): it does not jump when the system time is set from
+# the network after boot. time.time() remains only for the true time (disk marker, receptie.json, restoration from /dabt2).
 _monoton = compat.monoton
 
 PAS_ASTEPTARE_MS = 100
-# OPT1412A: primele PAS_RAPID_S de la pornirea releului se intreaba la PAS_RAPID_MS (releul raspunde de obicei in
-# prima secunda), apoi la PAS_ASTEPTARE_MS. NEU1212A (unirea 0.8.1): BTS1212G a coborat deja pasul obisnuit la 100 ms
-# (releul binar pastrat intre feeduri), deci pasul rapid ramane tot 100 ms, nu 150 (n-ar fi mai rapid decat cel obisnuit).
+# OPT1412A: the first PAS_RAPID_S from relay start are queried at PAS_RAPID_MS (relay usually responds in the first
+# second), then at PAS_ASTEPTARE_MS. NEU1212A (merging 0.8.1): BTS1212G has already lowered the usual step to 100 ms
+# (binary relay kept between feeds), so the fast step remains 100 ms, not 150 (it wouldn't be faster than the usual one).
 PAS_RAPID_MS = 100
 PAS_RAPID_S = 3.0
 TERMEN_RELEU_S = 40
 PAZA_MS = 2000
-ABATERI_MAX = 5              # 10 s pe alt serviciu = oprim
+ABATERI_MAX = 5              # 10 s on another service = we stop
 REINCERCARI_DATE = 3
 LINISTE_RESETARE_S = 60
-PRIMELE_DATE_S = 90         # T2: cat asteptam primii octeti (acordul si rotirea le face streamserver-ul)
+PRIMELE_DATE_S = 90         # T2: how long we wait for the first bytes (tuning and rotation are done by the streamserver)
 ID_POPUP = 'hdsdabt2'
-TINERE_8001_S = 20          # releul si sesiunea 8001 se tin atat dupa plecarea de pe canalele noastre
-INTARZIERE_8001_MS = 1500   # o sesiune 8001 noua porneste abia dupa atata timp pe canal
-# OPT1412A (forum 531 #8859, DM920: „la alta frecventa canalul T2-MI se deschide tarziu”): cele 1500 ms apara driverul
-# HiSilicon, unde fiecare sesiune 8001 pierde 4 MB vmalloc (sesiuni8001, Viper 4K V20); pe celelalte placi (Broadcom,
-# Dreambox) pierderea nu exista, deci amanarea tine numai cat apasarile tinute pe CH+ (repetarea tastei vine la
-# 100-300 ms) si nu mai intarzie fiecare trecere pe alta frecventa cu o secunda intreaga
+TINERE_8001_S = 20          # the relay and 8001 session are held this long after leaving our channels
+INTARZIERE_8001_MS = 1500   # a new 8001 session starts only after this much time on channel
+# OPT1412A (forum 531 #8859, DM920: "on another frequency the T2-MI channel opens late"): the 1500 ms protects the
+# HiSilicon driver, where each 8001 session loses 4 MB vmalloc (sesiuni8001, Viper 4K V20); on other boards (Broadcom,
+# Dreambox) the loss does not exist, so the delay lasts only as long as the CH+ key presses (key repetition comes
+# at 100-300 ms) and no longer delays every switch to another frequency by a whole second
 INTARZIERE_8001_FARA_HISI_MS = 500
 _intarziere_8001 = []
 
 
 def intarziere_8001_ms():
-    """INTARZIERE_8001_MS pe HiSilicon (sesiuni8001.hisilicon), INTARZIERE_8001_FARA_HISI_MS pe celelalte; citit o data."""
+    """INTARZIERE_8001_MS on HiSilicon (sesiuni8001.hisilicon), INTARZIERE_8001_FARA_HISI_MS on the others; read once."""
     if not _intarziere_8001:
         _intarziere_8001.append(INTARZIERE_8001_MS if sesiuni8001.hisilicon() else INTARZIERE_8001_FARA_HISI_MS)
     return _intarziere_8001[0]
 
 
-FARA_DATE_8001_S = 45       # 8001: fara octeti atat timp (releul viu, reconectandu-se singur) -> renuntare
-PAZA_STARE_S = 5            # /stare cel mult o data la 5 s
-INACTIV_RELEU_S = 30        # releul tine sursa atat fara clienti (acopera tinerea)
-ELIBERARE_PAS_MS = 100      # plecarea de pe 8001: cat de des se intreaba daca streamserverul a eliberat purtatorul
-ELIBERARE_MAX_S = 3.0       # ... si cel mult cat timp, apoi canalul porneste oricum (plasa de mai jos il reia)
-ELIBERARE_FARA_API_S = 0.5  # nici eStreamServer, nici /proc/net/tcp: o pauza fixa, cat sa ruleze bucla principala
-VERIFICARE_TUNER_S = 9      # dupa plecarea de pe 8001: serviciul nou are tuner si imagine? daca nu, un zap din nou
-VERIFICARE_PAS_S = 3        # cat antena inca se roteste, verificarea se amana cu atat...
-VERIFICARE_MAX_S = 60       # ... dar cel mult atat de la plecare
-# T2: playerul porneste cand releul raspunde, inainte de date (antena se poate roti). enigma2 cauta tabelul PAT al
-# fluxului cel mult PAT_TERMEN_S (eDVBPATSpec, lib/dvb/specs.h), apoi renunta. La RELUARE_DUPA_S de la pornirea
-# playerului, cu datele curgand, serviciul fara tabelul programului (sPMTPID) se porneste o data din nou
+FARA_DATE_8001_S = 45       # 8001: no bytes for this long (relay alive, reconnecting itself) -> give up
+PAZA_STARE_S = 5            # /status at most once every 5 s
+INACTIV_RELEU_S = 30        # the relay holds the source for this long without clients (covers the holding)
+ELIBERARE_PAS_MS = 100      # leaving 8001: how often it is queried if the streamserver has released the carrier
+ELIBERARE_MAX_S = 3.0       # ... and at most for how long, then the channel starts anyway (the net below resumes it)
+ELIBERARE_FARA_API_S = 0.5  # neither eStreamServer, nor /proc/net/tcp: a fixed pause, just enough to run the main loop
+VERIFICARE_TUNER_S = 9      # after leaving 8001: does the new service have a tuner and image? if not, a zap again
+VERIFICARE_PAS_S = 3        # The antenna is still rotating, verification is delayed by this amount...
+VERIFICARE_MAX_S = 60       # ... but at most that much from leaving
+# T2: the player starts when the relay responds, before data (antenna might be rotating). enigma2 searches the
+# stream's PAT table at most PAT_TERMEN_S (eDVBPATSpec, lib/dvb/specs.h), then gives up. At RELUARE_DUPA_S from
+# player start, with data flowing, the service without the program table (sPMTPID) is started once again
 PAT_TERMEN_S = 20
 RELUARE_DUPA_S = PAT_TERMEN_S + 2
-REFUZURI_8001_MAX = 2       # sesiuni 8001 refuzate la rand (tuner ocupat) cat nu a venit niciun octet = mesaj pe loc
-# T2 pe placa: releul arunca playerul cand coada lui trece de 2 MB (t2mi_decap.c COADA_CLIENT, ~0,6 s la 27 Mbit/s), adica
-# atunci cand playerul nu mai citeste (AS546: redarea blocata in driver dupa o schimbare a pistei de sunet in prima
-# secunda). Playerul porneste atunci din nou pe loc pe aceeasi referinta (releul si sesiunea 8001 raman: binarul le tine
-# 30 s fara clienti), nu dupa FARA_DATE_8001_S si reluarile de minute. Cel mult REPORNIRI_ARUNCARE_MAX in
-# REPORNIRI_ARUNCARE_S, ca un player care cade iar si iar sa nu fie pornit la nesfarsit (atunci ramane drumul de dinainte).
+REFUZURI_8001_MAX = 2       # 8001 sessions refused in a row (tuner busy) while no byte has arrived = immediate message T2
+# on board: the relay drops the player when its queue exceeds 2 MB (t2mi_decap.c COADA_CLIENT, ~0.6 s at 27 Mbit/s), i.e., when
+# the player is no longer reading (AS546: playback blocked in driver after a sound track change in the first second). The
+# player then starts again immediately on the same reference (the relay and 8001 session remain: the binary holds them for 30
+# s without clients), not after FARA_DATE_8001_S and minute-long retries. At most REPORNIRI_ARUNCARE_MAX in
+# REPORNIRI_ARUNCARE_S, so that a player that crashes repeatedly is not started indefinitely (then the previous path remains).
 REPORNIRI_ARUNCARE_MAX = 3
 REPORNIRI_ARUNCARE_S = 180
-# Reluarea dupa un esec adevarat pe 8001 (antena oprita si datele tot nu vin): releul se opreste si tunerul se
-# elibereaza ca inainte, dar canalul ramas pe ecran se porneste din nou singur dupa o pauza care creste, cat timp
-# omul nu schimba canalul (inainte canalul ramanea negru ore intregi, fara nicio incercare). Pauzele sunt de minute:
-# fiecare sesiune 8001 noua costa 4 MB in driverul HiSilicon (sesiuni8001); cand paznicul acelei memorii cere repornirea
-# receptorului (sesiuni8001.stare), nu se mai reia nimic.
+# Resuming after a true failure on 8001 (antenna stopped and data still not arriving): the relay stops and the tuner is
+# released as before, but the channel left on the screen starts again by itself after an increasing pause, as long as the
+# user does not change the channel (previously the channel remained black for hours, without any attempt). The pauses are in
+# minutes: each new 8001 session costs 4 MB in the HiSilicon driver (sesiuni8001); when the watchdog of that memory requests a receiver
+# reboot (sesiuni8001.stare), nothing is resumed anymore.
 RELUARE_PAUZE_S = (60, 120, 300, 600, 1800)
 
 
 def _sub_zavor(functie, *argumente):
-    """Scrierile din fundal (servicii.json, buchet, lamedb) una cate una. Zavorul sta in coordonatorul comun: lamedb
-    e scris de ambele pluginuri, iar fiecare are copia lui de module."""
+    """Background writes (servicii.json, bouquet, lamedb) one by one. The lock resides in the common coordinator: lamedb
+    is written by both plugins, and each has its own copy of modules."""
     coord = coordonator.obtine()
     zavor = getattr(coord, 'zavor_disc', None)
     if zavor is None:
@@ -201,38 +209,49 @@ def _semn_lamedb(lamedb):
     return tuple(rez)
 
 
+def _amprenta_purtator(date):
+    return hashlib.sha256(json.dumps(date, sort_keys=True).encode('utf-8')).digest()
+
+
 def _purtator_si_lamedb(lista, tp, feed, active, tip):
-    """In fundal, sub zavorul scrierilor (FRD): purtatorul feed-ului care porneste (lamedb.purtator_pentru; la felul
-    abertis citeste si desface tot lamedb-ul) si scrierea lui in lamedb (lamedb.actualizeaza, fara reincarcare: aceea
-    se face in firul principal). -> (purtator, rezultatul scrierii); (None, None) cand feed-ul nu are purtator."""
+    """Prepare carriers under the disk lock. Native reload stays on the main thread."""
     from . import lamedb
-    # Numai sub zavorul listelor. Orice editare, scanare sau inlocuire a bazei
-    # invalideaza rezultatele; erorile nu intra in memoria pregatirilor.
-    cheie = hashlib.sha256(json.dumps((lista, tp, feed, sorted(active) if active is not None else None, tip),
-                                     sort_keys=True).encode('utf-8')).digest()
+    # Hash the shared catalog once, regardless of how many feeds it prepares.
+    context = _amprenta_purtator((lista, sorted(active) if active is not None else None, tip))
+    cheie = (context, _amprenta_purtator((tp, feed)))
     semn = _semn_lamedb(lamedb)
     memorat = _purtatori_pregatiti.get(cheie)
     if semn is not None and memorat is not None and memorat[0] == semn:
-        # Un callback anulat poate lasa scrierea gata, dar baza nativa veche.
-        return dict(memorat[1]), dict(memorat[2], schimbat=bool(lamedb._de_scos))
+        # A cancelled callback can leave a native reload pending.
+        # A repair belongs to the original write, never to the cached carrier.
+        rezultat = dict(memorat[2], schimbat=bool(lamedb._de_scos))
+        rezultat.pop('reparat', None)
+        return dict(memorat[1]), rezultat
     purtator = lamedb.purtator_pentru(lista, tp, feed)
     if purtator is None:
         return None, None
-    rez = lamedb.actualizeaza(lista, None, None, False, active, tip)
+    pregatiti = []
+    rez = lamedb.actualizeaza(lista, None, None, False, active, tip, pregatiti=pregatiti)
     if isinstance(rez, dict) and not rez.get('eroare'):
-        semn = _semn_lamedb(lamedb)
-        if semn is not None:
-            if len(_purtatori_pregatiti) >= 64:
+        dupa = _semn_lamedb(lamedb)
+        if dupa is not None and (semn == dupa or rez.get('schimbat')):
+            # One update already resolved all active carriers. Store only their
+            # small records, never the parsed service database or the catalog.
+            if len(_purtatori_pregatiti) + len(pregatiti) + 1 > 64:
                 _purtatori_pregatiti.clear()
-            _purtatori_pregatiti[cheie] = (semn, dict(purtator), dict(rez))
+            rezultat = dict(rez)
+            for tp_activ, f, x in pregatiti[:63]:
+                k = (context, _amprenta_purtator((tp_activ, f)))
+                _purtatori_pregatiti[k] = (dupa, dict(x), rezultat)
+            _purtatori_pregatiti[cheie] = (dupa, dict(purtator), rezultat)
     return purtator, rez
 
 
 def _purtator_in_jurnal(x):
-    """Pentru randul din jurnal cand nu vin date pe 8001: ce purtator a cerut releul si ce PID de date tine minte in
-    lamedb (c:18 al nostru, al altui automat sau PID-ul T2-MI ca video). Programul din jurnalul serverului 8001 e cel
-    din PMT (getStreamingData) si nu arata PID-urile din lamedb; inregistrarea le pune in filtru (RECORD: PID tinut
-    minte, hds-interfata.log)."""
+    """For the log row when no data arrives on 8001: what carrier the relay requested and what data PID it remembers in
+    lamedb (our c:18, another automaton's, or the T2-MI PID as video). The program in the 8001 server log is the one from the
+    PMT (getStreamingData) and does not show the PIDs from lamedb; the recording puts them in the filter (RECORD: PID
+    remembered, hds-interfata.log)."""
     try:
         fel = ('al altui automat, tipul %X' % x['tip'] if x.get('strain') else
                'al nostru, c:18' if x.get('real') else 'al nostru, HDSatelit T2-MI')
@@ -249,8 +268,8 @@ def _ref_text(ref):
 
 
 def _ref_dupa_text(vechi, text):
-    """Referinta noua din text, de acelasi fel cu cea primita: eServiceReference in enigma2 (numele vine din text,
-    ca la toString), textul insusi cand s-a primit un text sau enigma lipseste (probele de pe PC)."""
+    """New reference from text, of the same type as the one received: eServiceReference in enigma2 (name comes from
+    text, like toString), the text itself when a text was received or enigma is missing (tests on PC)."""
     if compat.e_text(vechi):
         return text
     try:
@@ -261,9 +280,9 @@ def _ref_dupa_text(vechi, text):
 
 
 def aceeasi_ref(a, b):
-    """Doua referinte (sir sau eServiceReference) ale aceluiasi serviciu? Pe cheie, nu pe text: fara nume, fara ':' la
-    sfarsit, %3A = %3a, litere mari = mici (altfel un zap in acelasi feed era tratat ca plecare). None sau
-    gol e egal doar cu None sau gol."""
+    """Two references (string or eServiceReference) of the same service? By key, not by text: no name, no ':' at the end,
+    %3A = %3a, uppercase = lowercase (otherwise a zap in the same feed was treated as departure). None or empty
+    is equal only to None or empty."""
     ta, tb = _ref_text(a) if a is not None else '', _ref_text(b) if b is not None else ''
     if not ta.strip() or not tb.strip():
         return not ta.strip() and not tb.strip()
@@ -278,16 +297,16 @@ def _hex(v):
 
 
 def cere_tunerul(text, ref_purtator):
-    """Serviciul `text` are nevoie de tunerul de satelit (altul decat transponderul purtatorului nostru)?
-    Nu: nimic (stop), fisier sau flux din retea (cale in referinta / URL), alt tip decat 1 (4097, 5001, 5002),
-    sau acelasi transponder ca purtatorul (TSID, ONID, namespace egale: streamserver-ul imparte canalul).
-    Da, in rest (inclusiv cand nu se poate citi referinta): la dubiu tunerul se da. Functie pura."""
+    """Does the `text` service need the satellite tuner (other than our carrier's transponder)? No: nothing
+    (stop), file or network stream (path in reference / URL), type other than 1 (4097, 5001, 5002), or the same
+    transponder as the carrier (TSID, ONID, namespace equal: streamserver shares the channel). Yes, otherwise
+    (including when the reference cannot be read): in case of doubt, the tuner is given. Pure function."""
     t = str(text or '')
     if not t.strip():
         return False
     if '%3a//' in t.lower() or '://' in t:
         from . import straine
-        # Un decapsulator local poate cere alt purtator prin 8001. Cedam tunerul.
+        # A local decapsulator can request another carrier via 8001. We yield the tuner.
         return straine.adresa_decapsulator(t) is not None
     parti = t.split(':')
     if len(parti) < 10:
@@ -298,7 +317,7 @@ def cere_tunerul(text, ref_purtator):
     if int(parti[0]) != 1:
         return False
     if len(parti) > 10 and parti[10].strip().startswith('/'):
-        return False                           # inregistrare de pe disc
+        return False                           # recording from disk
     p = str(ref_purtator or '').split(':')
     if len(p) < 7:
         return True
@@ -307,8 +326,8 @@ def cere_tunerul(text, ref_purtator):
 
 
 def _fel_tuner(text):
-    """Felul tunerului pentru o referinta DVB, dupa spatiul de nume: 'teren' (EEEE....), 'cablu' (FFFF....), altfel 'sat';
-    None daca referinta nu se poate citi (ca familie() din Components/HdsTransmisie.py). Functie pura."""
+    """Tuner type for a DVB reference, by namespace: 'terrestrial' (EEEE....), 'cable' (FFFF....), otherwise 'sat'; None
+    if the reference cannot be read (like familie() from Components/HdsTransmisie.py). Pure function."""
     p = str(text or '').split(':')
     ns = _hex(p[6]) if len(p) > 6 else None
     if ns is None:
@@ -318,8 +337,8 @@ def _fel_tuner(text):
 
 
 def _sesiuni_server_local(ref):
-    """Imaginea HDSatelit: sesiunile serverului local 8001 (server8001.py, acelasi proces) care inca tin sau pot lua
-    tunerul pentru purtatorul `ref`. None in afara imaginii (modulul lipseste) sau cu serverul oprit."""
+    """HDSatelit image: local 8001 server sessions (server8001.py, same process) that still hold or can take the
+    tuner for the `ref` carrier. None outside the image (module missing) or with the server stopped."""
     try:
         from . import server8001
     except ImportError:
@@ -331,8 +350,8 @@ def _sesiuni_server_local(ref):
 
 
 def _nume_serviciu(ref):
-    """Numele de afisat al unui serviciu (lista enigma2, apoi numele din referinta), fara caracterele de evidentiere
-    din numele DVB. '' daca nu se afla."""
+    """Display name of a service (enigma2 list, then the name from the reference), without DVB name highlighting
+    characters. '' if not found."""
     nume = ''
     try:
         from enigma import eServiceCenter
@@ -349,7 +368,7 @@ def _nume_serviciu(ref):
 
 
 def _inchide_popup_acord():
-    """Fereastra de eroare a pornirii canalului (Screens/InfoBarGenerics.py, id ZapError)."""
+    """Channel startup error window (Screens/InfoBarGenerics.py, id ZapError)."""
     try:
         from Tools.Notifications import RemovePopup
         RemovePopup('ZapError')
@@ -369,11 +388,11 @@ class Controlor(object):
         self.tuner = tuner.Tuner(self.et)
         self.releu = proces.Supraveghetor(self.et, self._releu_repornit, self._releu_renunta)
         self.fundal = fundal.Fundal(self.et)
-        self.fundal_disc = fundal.Fundal(self.et + '-disc')   # scrieri pe disc; nu se opreste la zap
-        self.fundal_rece = fundal.Fundal(self.et + '-rece')   # inventarul poate fi anulat fara a pierde scrieri
+        self.fundal_disc = fundal.Fundal(self.et + '-disc')   # disk writes; does not stop on zap
+        self.fundal_rece = fundal.Fundal(self.et + '-rece')   # inventory can be cancelled without losing writes
         self.zapuri_din_alt_fir = 0
-        self.stare = 'oprit'          # oprit / pregatire / canta
-        self.mod = None               # zap / invata
+        self.stare = 'oprit'          # stopped / preparing / playing
+        self.mod = None               # zap / learn
         self.feed = None
         self.tp = None
         self.ref_asteptat = None
@@ -386,11 +405,13 @@ class Controlor(object):
         self._la_invatat = None
         self._scriere_invatare = None
         self._ref_inainte = None
-        self._invata_prin_8001 = False   # invatarea curenta trece prin 8001 (repunerea asteapta eliberarea)
+        self._invata_prin_8001 = False   # current learning goes through 8001 (resumption waits for release)
         self._lista = None
         self._lista_semn = None
         self.ultima_stare_releu = {}
         self.mesaj = None
+        self.eroare_lamedb = ''
+        self.reparatie_invatare = ''
         self.zapuri = 0
         self._extensii = False
         self._servicii_cerute = False
@@ -399,7 +420,7 @@ class Controlor(object):
         self._in_repornire = False
         self._ultimii_octeti = None
         self._date_la = 0.0
-        self._ultimele_utile = None   # contorul datelor care chiar ies din releu (T2 octeti iesiti, DAB cadre)
+        self._ultimele_utile = None   # counter of data actually exiting the relay (T2 bytes out, DAB frames)
         self._utile_de_la = 0.0
         self._utile_la = 0.0
         self._reincercari_date = 0
@@ -420,51 +441,51 @@ class Controlor(object):
         self._servicii_cache = {}
         self._ref_purtator = None
         self._cerere_purtator = None
-        self._purtator_jurnal = ''    # felul purtatorului si PID-ul de date tinut minte, pentru randul "renunt" din jurnal
-        self._amanat = None           # (feed, tp, playref, text): zap pe un feed 8001 nou, pornit dupa intarziere
+        self._purtator_jurnal = ''    # carrier type and data PID remembered, for the "give up" row in the log
+        self._amanat = None           # (feed, tp, playref, text): zap on a new 8001 feed, started after delay
         self._timer_amanat = None
         self._timer_tinere = None
         self._tinut_pana = 0.0
         self._stare_la = 0.0
-        self.amanari = 0              # cate zapuri pe un feed 8001 nou au trecut prin intarziere (probe, jurnal)
+        self.amanari = 0              # how many zaps on a new 8001 feed went through delay (probes, log)
         self.tineri = 0
-        self._eliberare = None        # zap strain amanat pana streamserverul elibereaza purtatorul (dict)
+        self._eliberare = None        # foreign zap postponed until streamserver releases the carrier (dict)
         self._timer_eliberare = None
-        self._verificare = None       # dupa plecarea de pe 8001: serviciul nou are tuner? (dict)
+        self._verificare = None       # after leaving 8001: does the new service have a tuner? (dict)
         self._timer_verificare = None
         self.zapuri_dupa_eliberare = 0
-        self.rezapuri = 0             # zapuri date din nou pe un serviciu ramas fara tuner (probe, jurnal)
-        self._player_la = 0.0         # cand a pornit playerul pe un serviciu al nostru (T2: reluarea dupa date tarzii)
+        self.rezapuri = 0             # zaps re-issued on a service left without a tuner (probes, log)
+        self._player_la = 0.0         # when the player started on one of our services (T2: resumption after late data)
         self._reluat_dupa_date = False
-        self.reluari_dupa_date = 0    # probe, jurnal
-        self._aruncati_vazuti = None  # clienti_aruncati din /stare la ultima paza, numarat de la pornirea de acum a playerului
+        self.reluari_dupa_date = 0    # probes, log
+        self._aruncati_vazuti = None  # clienti_aruncati from /status at the last guard, counted from the current player start
         self._aruncati_player_la = None
-        self._reporniri_aruncare = []  # cand a fost pornit din nou playerul dupa o aruncare (cel mult REPORNIRI_ARUNCARE_MAX)
-        self.reporniri_dupa_aruncare = 0  # probe, jurnal
-        self._fara_imagine_notat = False  # randul „fara imagine” al pornirii de acum a playerului e scris
-        self._a_curs = False          # a venit macar un octet de la releu de la pornirea postului
-        self._nota_pornire = False    # nota „Pornesc ...” sta pe ecran pana la primele date (T2)
-        self.repunere = None          # dupa „Caută posturile din flux”: canalul de dinainte (pentru /dabt2), vezi _noteaza_repunerea
-        self._semnal_purtator = None  # 8001: semnalul frontend-ului purtatorului, citit in fundal (receptie.json)
+        self._reporniri_aruncare = []  # when the player was started again after a drop (at most REPORNIRI_ARUNCARE_MAX)
+        self.reporniri_dupa_aruncare = 0  # probes, log
+        self._fara_imagine_notat = False  # the "no image" row of the current player startup is written
+        self._a_curs = False          # at least one byte has arrived from the relay since the station started
+        self._nota_pornire = False    # the "Starting ..." note stays on screen until the first data (T2)
+        self.repunere = None          # after "Searching for stations in stream": the previous channel (for /dabt2), see _noteaza_repunerea
+        self._semnal_purtator = None  # 8001: carrier frontend signal, read in background (receptie.json)
         self._semnal_la = 0.0
-        self._frontend_purtator = None  # (cheia transponderului, slot, calea frontend-ului)
+        self._frontend_purtator = None  # (transponder key, slot, frontend path)
         self._fundal_semnal = None
-        self._reluare = None          # dupa un esec adevarat pe 8001: {feed, tp, playref, text, pauza_s} (canalul reluat)
+        self._reluare = None          # after a true failure on 8001: {feed, tp, playref, text, pauza_s} (resumed channel)
         self._timer_reluare = None
-        self._reluari = 0             # reluari la rand fara date (pauza urmatoare); 0 dupa date adevarate
-        self.reluari_facute = 0       # probe, jurnal
-        # manierele legaturilor timerelor, pe nume (compat.conecteaza_timer). Cu semnale-obiect legatura traieste
-        # doar cat e tinut manierul; timerele raman eTimer simple in atributele _timer_*.
+        self._reluari = 0             # consecutive retries without data (next pause); 0 after true data
+        self.reluari_facute = 0       # probes, log
+        # timer link handlers, by name (compat.conecteaza_timer). With object-signals, the link lives only as long
+        # as the handler is held; timers remain simple eTimer in _timer_* attributes.
         self._legaturi = {}
-        self._abonamente_web = []     # tin releul pentru browsere; nu pornesc playerul televizorului
+        self._abonamente_web = []     # hold the relay for browsers; do not start the TV player
 
     def _leaga(self, nume, timer, functie):
-        """Leaga functia la timer si tine manierul sub `nume` (un timer nou cu acelasi nume il inlocuieste)."""
+        """Binds the function to the timer and keeps the handle under `nume` (a new timer with the same name replaces it)."""
         vechi = self._legaturi.pop(nume, None)
         compat.deconecteaza(vechi)
         self._legaturi[nume] = compat.conecteaza_timer(timer, functie)
 
-    # ------------------------------------------------------------ instalarea in enigma2
+    # ------------------------------------------------------------ installation in enigma2
     def instaleaza(self, sesiune):
         fir.marcheaza_principal()
         fir.porneste_plasa()
@@ -503,8 +524,8 @@ class Controlor(object):
             self._pune_in_lista(sesiune.nav.event, ev)
         except Exception:
             jurnal.eroare(self.et, 'nav.event')
-        # 0.7.7, grupurile de alternative (Navigation.grupFaraTuner, numai in imagine): la inceputul listei, fiindca
-        # releul isi da oricum tunerul canalului ales si oricarei inregistrari (extensie_zap, extensie_inregistrare)
+        # 0.7.7, alternative groups (Navigation.grupFaraTuner, only in image): at the beginning of the list, because the
+        # relay gives its tuner to the chosen channel anyway and to any recording (extensie_zap, extensie_inregistrare)
         try:
             from Navigation import Navigation
             lista = getattr(Navigation, 'grupFaraTuner', None)
@@ -516,7 +537,7 @@ class Controlor(object):
             jurnal.eroare(self.et, 'extensia grupului de alternative')
 
     def _eticheta(self, functie):
-        """Functiile puse in listele enigma2 poarta numele pluginului, ca o reincarcare sa o scoata pe cea veche."""
+        """Functions placed in enigma2 lists carry the plugin name, so a reload removes the old one."""
         functie._hds_nume = self.nume
         return functie
 
@@ -561,12 +582,12 @@ class Controlor(object):
         self.sesiune = None
 
     def _curata_orfani(self, epoca=None):
-        """Inventar pe lucrator, cate un PID pe pas; numai procese proprii adoptate de init."""
+        """Inventory per worker, one PID per step; only own processes adopted by init."""
         intrari = None
         epoca = self._epoca_rece if epoca is None else epoca
         copii, parinti = [], []
         try:
-            # scandir nu materializeaza un /proc mare dintr-un singur apel.
+            # scandir does not materialize a large /proc in a single call.
             scaneaza = getattr(os, 'scandir', None)
             intrari = scaneaza('/proc') if scaneaza is not None else iter(os.listdir('/proc'))
             for intrare in intrari:
@@ -579,10 +600,10 @@ class Controlor(object):
                         if identitate is not None:
                             (parinti if identitate[2] == 1 else copii).append((pid, identitate))
                 except (IOError, OSError, ValueError, IndexError):
-                    pass                       # proces disparut sau schimbat intre citiri
+                    pass                       # process disappeared or changed between reads
                 yield None
-            # Binarul poate fi inca fiul releului orfan. Copiii verificati
-            # sunt opriti intai, independent de ordinea PID-urilor din proc.
+            # The binary can still be the child of the orphan relay. Checked
+            # children are stopped first, independent of the PID order in proc.
             for grup in (copii, parinti):
                 for pid, identitate in grup:
                     if epoca != self._epoca_rece:
@@ -617,7 +638,7 @@ class Controlor(object):
             return None
         with open('/proc/%s/stat' % pid, 'rb') as f:
             campuri = f.read(4096).rsplit(b')', 1)[1].split()
-        # Dupa comm: state, ppid, ..., starttime (campul22 din proc/stat).
+        # After comm: state, ppid, ..., starttime (campul22 from proc/stat).
         ppid = int(campuri[1])
         if ppid != 1:
             if not (copil and verifica_parinte and ppid != int(pid) and
@@ -642,7 +663,7 @@ class Controlor(object):
             if fd is not None:
                 trimite(fd, 15, None, 0)
             else:
-                # Nucleele vechi nu au pidfd: revalidare imediat inainte de kill.
+                # Old kernels do not have pidfd: revalidation immediately before kill.
                 os.kill(int(pid), 15)
             jurnal.noteaza(self.et, 'releu orfan oprit, pid %s' % pid)
         finally:
@@ -658,7 +679,7 @@ class Controlor(object):
                 and self.feed is not None and self.feed.get('id') == asteptat[0]):
             self._lanseaza_releul(asteptat[1])
 
-    # ------------------------------------------------------------ lista de feed-uri, tinuta in memorie
+    # ------------------------------------------------------------ list of feeds, kept in memory
     def _semn_lista(self):
         semn = []
         for c in (os.path.join(self.profil.director, n) for n in ('manual.json', 'scanate.json', 'frecvente.json')):
@@ -670,7 +691,7 @@ class Controlor(object):
 
     @staticmethod
     def _arata_nedecodabile():
-        """Setarea „Arata si feed-urile care nu se decodeaza" (implicit nu)."""
+        """Setting "Show feeds that do not decode" (default no)."""
         try:
             from . import captura
             return bool(captura.configureaza().nedecodabile.value)
@@ -700,9 +721,50 @@ class Controlor(object):
                     return f, tp
         return None, None
 
+    def _inregistreaza_feed(self):
+        return any(item.get('record') for item in getattr(self, '_abonamente_web', ()))
+
+    def inregistreaza_t2(self, nav, ref):
+        """Share the relay with playback or start it without zapping for a timer."""
+        text = _ref_text(ref)
+        mapped = self._ref_din_adresa_straina(text) or self._ref_din_lista_altei_imagini(text)
+        if mapped:
+            ref, text = _ref_dupa_text(ref, mapped), mapped
+        parts = buchete.desparte_ref(self.profil, text)
+        if parts is None:
+            # A local decapsulator already serving its own URL needs no lease.
+            return nav.pnav.recordService(ref, False)
+        feed, tp = self.cauta_feed(parts[0])
+        if feed is None or tp is None:
+            return None
+        # Match the priority of a timer over preview or live TV. A second
+        # recording on the same multiplex shares the first subscription.
+        if self.feed and self.feed.get('id') != feed.get('id'):
+            if self._inregistreaza_feed():
+                return None
+            self.cedeaza('inregistrare', opreste_serviciul=True)
+        other = self.coord.detinator
+        if other is not None and other is not self:
+            other.cedeaza('inregistrare', opreste_serviciul=True)
+        subscription, _error = self.pregateste_web(feed, tp, ref)
+        if subscription is None:
+            return None
+        subscription['record'] = True
+        try:
+            service = nav.pnav.recordService(ref, False)
+            if service is not None:
+                if not hasattr(nav, '_hdsT2Records'):
+                    nav._hdsT2Records = []
+                nav._hdsT2Records.append((service, self, subscription))
+                subscription = None
+            return service
+        finally:
+            if subscription is not None:
+                self.elibereaza_web(subscription)
+
     def pregateste_web(self, feed, tp, ref):
-        """Din firul principal: abonament la feed, fara zap. Datele vin asincron prin releu.
-        Un feed al televizorului poate fi impartit; alt feed activ nu este intrerupt de browser."""
+        """From the main thread: feed subscription, no zap. Data comes asynchronously via
+        relay. A TV feed can be shared; another active feed is not interrupted by the browser."""
         if self.stare != 'oprit' and (self.mod == 'invata' or self.feed is None
                                      or self.feed.get('id') != feed.get('id')):
             return None, _('Releul DAB+ este folosit acum pentru alt flux. Oprește mai întâi acea redare.')
@@ -728,7 +790,7 @@ class Controlor(object):
         return abonament, None
 
     def elibereaza_web(self, abonament):
-        """Ultimul browser elibereaza doar pregatirea pe care o detine web-ul."""
+        """The last browser releases only the preparation held by the web."""
         if abonament in self._abonamente_web:
             self._abonamente_web.remove(abonament)
         abonament['oprit'].set()
@@ -740,8 +802,8 @@ class Controlor(object):
             abonament['gata'].set()
 
     def feeduri_active(self, plus=None):
-        """T2: feed-urile care au nevoie de purtator in lamedb: cele invatate (servicii.json), cel care ruleaza
-        acum si `plus` (cel care porneste). Restul listei nu intra in lamedb-ul utilizatorului."""
+        """T2: feeds that need a carrier in lamedb: those learned (servicii.json), the one currently running,
+        and `plus` (the one starting). The rest of the list does not enter the user's lamedb."""
         active = set(k for k in buchete.citeste_servicii(self.profil) if k)
         if self.feed is not None and self.stare != 'oprit':
             active.add(buchete._curata_id(self.feed.get('id')))
@@ -750,14 +812,14 @@ class Controlor(object):
         return active
 
     def reface_buchete(self):
-        # sub acelasi zavor ca scrierile din fundal (_scrie_servicii, purtatorul): altfel doi scriitori pe acelasi
-        # lamedb.hds-tmp pot lasa lamedb trunchiat
+        # under the same lock as background writes (_scrie_servicii, carrier): otherwise two writers on the same
+        # lamedb.hds-tmp can leave lamedb truncated
         return _sub_zavor(self._reface_buchete)
 
     def reface_in_fundal(self, la_gata=None, readuce=False):
-        """Dupa o lista noua (descarcarea zilnica): lista citita din nou, buchetul si purtatorii scrisi in fundal, sub
-        zavorul scrierilor; reincarcarile enigma2 vin in firul principal (_servicii_scrise), numai daca s-a schimbat
-        ceva. readuce=True (ALBASTRU „Refa buchetele" din ecran): un buchet scos de om din lista se pune iar (RPA0612A)."""
+        """After a new list (daily download): list read again, bouquet and carriers written in the background, under
+        the write lock; enigma2 reloads come in the main thread (_servicii_scrise), only if something changed.
+        readuce=True (BLUE "Redo bouquets" from screen): a bouquet removed by the user from the list is put back (RPA0612A)."""
         lista = self.lista(forteaza=True)
         active = self.feeduri_active()
 
@@ -769,8 +831,10 @@ class Controlor(object):
 
         def gata(ok, rez):
             if ok:
+                baza = rez.get('lamedb') or {}
+                self.eroare_lamedb = text_lamedb(baza) if baza.get('eroare') else ''
                 self._servicii_scrise(True, {'buchete': bool(rez.get('schimbat')),
-                                            'lamedb': bool((rez.get('lamedb') or {}).get('schimbat'))})
+                                            'lamedb': baza})
             else:
                 self._servicii_scrise(False, rez)
             if la_gata is not None:
@@ -779,14 +843,14 @@ class Controlor(object):
 
     def _reface_buchete(self):
         rez = buchete.reface(self.profil, self.lista())
-        # purtatorii din lamedb: T2-MI (HdsT2mi) sau ETI in TS (HdsDab: ts2na, ts2na12, tsniv2ni)
+        # carriers in lamedb: T2-MI (HdsT2mi) or ETI in TS (HdsDab: ts2na, ts2na12, tsniv2ni)
         from . import lamedb
         rez['lamedb'] = lamedb.actualizeaza(self.lista(), active=self.feeduri_active(), tip=self.profil.tip)
         return rez
 
     def _prin_8001(self, feed=None):
-        """Datele vin prin portul 8001 al enigma2 (serviciu purtator in lamedb, tunerul il ia streamserver-ul):
-        T2-MI mereu; DAB doar pentru ETI in TS. EDI (sectiuni MPE) tine singur tunerul (canal brut)."""
+        """Data comes through enigma2 port 8001 (carrier service in lamedb, streamserver takes the tuner): T2-MI
+        always; DAB only for ETI in TS. EDI (MPE sections) holds the tuner itself (raw channel)."""
         if not self.profil.tine_tuner:
             return True
         feed = self.feed if feed is None else feed
@@ -795,7 +859,7 @@ class Controlor(object):
     def _tine_tuner(self, feed=None):
         return not self._prin_8001(feed)
 
-    # ------------------------------------------------------------ intrebari
+    # ------------------------------------------------------------ questions
     def activ(self):
         return self.stare == 'canta'
 
@@ -803,7 +867,7 @@ class Controlor(object):
         return self.stare != 'oprit'
 
     def context(self):
-        """Pentru captura: ce canta, pe ce transponder, cu ce semnal."""
+        """For capture: what is playing, on what transponder, with what signal."""
         rez = {'plugin': self.nume, 'tip': self.profil.tip, 'stare': self.stare}
         if self.feed:
             rez['feed'] = dict((k, v) for k, v in self.feed.items() if k != 'sursa')
@@ -812,14 +876,14 @@ class Controlor(object):
         if self._tine_tuner():
             rez['semnal'] = self.tuner.semnal()
         elif self.tp:
-            # T2: tunerul e al streamserver-ului; frontend-ul de satelit pentru pozitia feed-ului se citeste in
-            # fundal de captura (ioctl, nu in firul principal)
+            # T2: the tuner belongs to the streamserver; the satellite frontend for the feed position is read in the
+            # background by capture (ioctl, not in the main thread)
             rez['frontend_slot'] = tuner.alege_slot(tuner.parametri(self.tp)['orbital_position'])[0]
         rez['releu'] = self.ultima_stare_releu
         rez['latime_video'] = self.latime_video()
         return rez
 
-    # ------------------------------------------------------------ extensiile enigma2
+    # ------------------------------------------------------------ enigma2 extensions
     def extensie_zap(self, nav, playref, *rest):
         try:
             if not fir.in_principal():
@@ -830,10 +894,10 @@ class Controlor(object):
             return playref, False
 
     def _ref_din_adresa_straina(self, text):
-        """Referinta noastra (releul T2, acelasi program) pentru un canal din lista altui automat al fluxurilor de pe
-        30W (abertis.pid_din_adresa_straina), daca PID-ul e un feed abertis din lista; altfel None."""
-        # Parserul adreselor nu poate recunoaste un serviciu fara aceasta
-        # cale. Ruta DVB obisnuita nu are nevoie de importul lui de pe disc.
+        """Our reference (T2 relay, same program) for a channel from another automaton's list of streams on 30W
+        (abertis.pid_din_adresa_straina), if the PID is an Abertis feed from the list; otherwise None."""
+        # The address parser cannot recognize a service without this
+        # path. The usual DVB route does not need its import from disk.
         parti = str(text or '').split(':')
         if len(parti) < 11 or '/abertis/' not in parti[10].lower():
             return None
@@ -849,20 +913,25 @@ class Controlor(object):
         return None
 
     def _ref_din_t2mi_strain(self, text, doar_din_memorie=False, nav=None):
-        """Canal DVB-T2 prin satelit dintr-o lista facuta in alta imagine (T2-MI in nucleu: o referinta DVB obisnuita
-        1:0:<tip>:<SID>:<TSID>:<ONID>:<NS>:0:0:0:, iar transponderul ei din lamedb are t2mi_plp_id:t2mi_pid) -> referinta
-        noastra (releul T2, acelasi program), daca feed-ul (pozitie, frecventa +-2 MHz, polarizare, PID, PLP) e in lista;
-        altfel None. Pe placile al caror driver nu decapsuleaza T2-MI (straine.driver_decapsuleaza_t2mi) un feed care
-        lipseste din lista se face singur din lamedb (straine.feed_din_t2mi, pus in scanate.json); acolo unde driverul
-        decapsuleaza, canalul merge direct chiar daca feed-ul exista in catalog (frontend.cpp trimite PID-ul si PLP-ul).
-        Tunere amestecate (straine.tunere_amestecate: unul cu T2-MI in driver, altul fara): direct numai cand enigma2 il
-        poate porni acum (_t2mi_direct_acum: frontend.cpp il da numai tunerului cu T2-MI, deci acela e liber si prinde
-        satelitul), altfel prin releu, pe orice tuner. nav: Navigation (canalul de acum se socoteste liber, zap-ul il
-        inlocuieste). Din alt fir alegerea pentru tunere amestecate se amana in firul principal."""
-        x = self._t2mi_strain(text, doar_din_memorie)
+        """DVB-T2 channel via satellite from a list made in another image (T2-MI in kernel: a regular DVB reference
+        1:0:<type>:<SID>:<TSID>:<ONID>:<NS>:0:0:0:, and its transponder from lamedb has t2mi_plp_id:t2mi_pid) -> our reference
+        (T2 relay, same program), if the feed (position, frequency +-2 MHz, polarization, PID, PLP) is in the list; otherwise
+        None. On boards whose driver does not decapsulate T2-MI (straine.driver_decapsuleaza_t2mi), a feed missing from
+        the list is created by itself from lamedb (straine.feed_din_t2mi, put in scanate.json); where the driver decapsulates,
+        the channel works directly even if the feed exists in the catalog (frontend.cpp sends the PID and PLP). Mixed tuners
+        (straine.tunere_amestecate: one with T2-MI in driver, another without): direct only when enigma2 can start it now
+        (_t2mi_direct_acum: frontend.cpp gives it only to the tuner with T2-MI, so that one is free and catches the
+        satellite), otherwise via relay, on any tuner. nav: Navigation (current channel is considered free, zap replaces
+        it). From another thread, the choice for mixed tuners is postponed to the main thread."""
+        x = self._t2mi_strain(text, doar_din_memorie, si_purtatori=True)
         if x is None:
             return None
         parti, (tip, sid, tsid, onid, _ns), t = x
+        if 'plp' not in t:
+            if doar_din_memorie:
+                # Defer candidates to the main thread before reading learned services.
+                return text
+            return self._ref_invatata(parti, t['feeduri'], sid, tsid, onid)
         from . import straine
         pol = 'HVLR'[t['pol'] & 3]
         desc = '%d %d %s, PID %d, PLP %d' % (t['poz'], t['khz'] // 1000, pol, t['pid'], t['plp'])
@@ -899,9 +968,9 @@ class Controlor(object):
         return None
 
     def _t2mi_direct_acum(self, text, nav=None):
-        """Tunere amestecate: enigma2 poate porni canalul T2-MI `text` direct, acum (isPlayable, managerul de tunere; cu
-        frontend.cpp numai tunerul cu T2-MI in driver primeste transponderul). Canalul de pe televizor se socoteste
-        liber (zap-ul il inlocuieste). Daca enigma2 nu raspunde: True (direct, ca inainte)."""
+        """Mixed tuners: enigma2 can start the T2-MI `text` channel directly, now (isPlayable, tuner manager; with
+        frontend.cpp only the tuner with T2-MI in driver receives the transponder). The TV channel is considered
+        free (zap replaces it). If enigma2 does not respond: True (direct, as before)."""
         try:
             from enigma import eServiceCenter, eServiceReference
         except ImportError:
@@ -917,28 +986,109 @@ class Controlor(object):
             jurnal.eroare(self.et, 'tunerul cu T2-MI (isPlayable)')
             return True
 
-    def _t2mi_strain(self, text, doar_din_memorie=False):
-        """Referinta DVB obisnuita al carei transponder din lamedb are campurile T2-MI -> (parti, (tip, sid, tsid, onid,
-        ns), transponderul din lamedb.transpondere_t2mi), altfel None. doar_din_memorie: fara citire de disc."""
+    def _t2mi_strain(self, text, doar_din_memorie=False, si_purtatori=False):
+        """Resolve plain DVB references. Explicit PLP always takes precedence over carrier aliases."""
         parti = str(text or '').split(':')
         if len(parti) < 10 or parti[0] != '1' or parti[1] != '0' or (len(parti) > 10 and parti[10]):
             return None
         from . import lamedb
         t2mi = lamedb.transpondere_t2mi(doar_din_memorie=doar_din_memorie)
-        if not t2mi:
+        if not t2mi and not si_purtatori:
             return None
         try:
             chei = tuple(int(parti[k], 16) for k in range(2, 7))
         except ValueError:
             return None
-        t = t2mi.get((chei[4], chei[2], chei[3]))
+        cheie = (chei[4], chei[2], chei[3])
+        t = t2mi.get(cheie)
+        if t is None and si_purtatori:
+            acord = lamedb.acord_satelit(cheie)
+            if acord is not None:
+                feeduri = self._feeduri_purtator(acord, doar_din_memorie)
+                if feeduri:
+                    return parti, chei, {'feeduri': feeduri}
         if t is None:
             return None
         return parti, chei, t
 
+    def _feeduri_purtator(self, acord, doar_din_memorie):
+        """Match the actual satellite tuning, never just the orbital namespace."""
+        poz, khz, pol, isi = acord
+        lista = getattr(self, '_lista', None) if doar_din_memorie else self.lista()
+        gasite = []
+        for tp in (lista or {}).get('transpondere', []):
+            if tp.get('pozitie') != poz or abs(tp['frecventa'] - khz) > 2000:
+                continue
+            p = tuner.parametri(tp)
+            if p['polarisation'] != pol or p['is_id'] != isi:
+                continue
+            for f in tp.get('feeduri', []):
+                if (f.get('tip') == 't2' and f.get('fel') == 't2mi' and f.get('pid_sigur') is True
+                        and 0 < (f.get('pid') or 0) < 0x1fff):
+                    gasite.append((tp, f))
+        return gasite
+
+    def _ref_invatata(self, parti, feeduri, sid, tsid, onid):
+        """A service from the carrier must identify exactly one learned programme."""
+        memorate = None
+        stb = None
+        gasit = None
+        for tp, f in feeduri:
+            fid = buchete._curata_id(f['id'])
+            servicii = getattr(self, '_servicii_cache', {}).get(fid)
+            if not servicii:
+                if memorate is None:
+                    memorate = buchete.citeste_servicii(self.profil)
+                date = memorate.get(fid)
+                servicii = date.get('servicii') if isinstance(date, dict) else None
+            if not servicii:
+                if stb is None:
+                    stb = buchete.citeste_servicii_stb(self.profil)
+                servicii = buchete.servicii_stb_pentru(self.profil, f, tp, stb)
+            for s in servicii:
+                if not isinstance(s, dict) or (s.get('sid'), s.get('tsid'), s.get('onid')) != (sid, tsid, onid):
+                    continue
+                if gasit is not None:
+                    return None
+                ref = buchete.ref_t2(self.profil, f, s)
+                nume = ':'.join(parti[11:]) or s.get('nume')
+                gasit = '%s:%s' % (ref, nume) if nume else ref
+        return gasit
+
+    def canal_din_buchet_t2(self, text, piduri):
+        """Only offer an actual bouquet entry on a carrier confirmed by the current PMT."""
+        x = self._t2mi_strain(text, si_purtatori=True)
+        if not x or 'feeduri' not in x[2]:
+            return None
+        _, sid, tsid, onid, _ = x[1]
+        fluxuri = {(buchete._curata_id(f['id']), int(f.get('plp') or 0)): f
+                   for tp, f in x[2]['feeduri'] if f['pid'] in piduri}
+        if not fluxuri:
+            return None
+        cale = os.path.join(buchete.DIRECTOR_ENIGMA2, self.profil.buchet)
+        gasite = set()
+        for linie in (buchete._citeste_text(cale) or '').splitlines():
+            if not linie.startswith('#SERVICE'):
+                continue
+            ref = buchete._ref_din_linie(linie)
+            f = fluxuri.get(buchete.desparte_ref(self.profil, ref))
+            if not f:
+                continue
+            try:
+                tip, s, t, o = (int(k, 16) for k in ref.split(':')[2:6])
+            except ValueError:
+                continue
+            # Built-in programme lists may lack both network identifiers. Only offer
+            # those entries for explicit selection, never for automatic routing.
+            if s == sid and (t, o) in ((tsid, onid), (0, 0)):
+                baza = buchete.ref_t2(self.profil, f, dict(tip=tip, sid=s, tsid=t, onid=o))
+                nume = buchete._nume_din(linie)
+                gasite.add('%s:%s' % (baza, nume) if nume else baza)
+        return gasite.pop() if len(gasite) == 1 else None
+
     def _ref_t2mi_in_lista(self, parti, t, tip, sid, tsid, onid):
-        """Referinta releului pentru transponderul T2-MI t, daca feed-ul (pozitie, frecventa +-2 MHz, polarizare, flux,
-        PID, PLP) e in lista noastra; altfel None."""
+        """Relay reference for T2-MI transponder t, if the feed (position, frequency +-2 MHz, polarization, stream,
+        PID, PLP) is in our list; otherwise None."""
         f = self._feed_t2mi_in_lista(t)
         if not f:
             return None
@@ -947,8 +1097,8 @@ class Controlor(object):
         return '%s:%s' % (ref, nume) if nume else ref
 
     def _feed_t2mi_in_lista(self, t):
-        """Feed-ul din lista noastra pentru transponderul T2-MI t (pozitie, frecventa +-2 MHz, polarizare, flux, PID,
-        PLP); altfel {}."""
+        """The feed from our list for T2-MI transponder t (position, frequency +-2 MHz, polarization, stream, PID, PLP);
+        otherwise {}."""
         pol = 'HVLR'[t['pol'] & 3]
         gasite = []
         for tp in self.lista().get('transpondere', []):
@@ -968,10 +1118,10 @@ class Controlor(object):
         return gasite[0] if len(gasite) == 1 else {}
 
     def _ref_din_lista_altei_imagini(self, text):
-        """Post DAB+ (4115 dab://, dabstreamer pe 5237) sau DVB-T2 (decapsulator pe 9999) din lista altei imagini ->
-        referinta noastra pentru acelasi post (straine.py), daca feed-ul e in lista noastra; altfel None."""
-        # Un serviciu DVB obisnuit nu are adresa la campul 10. Nu incarca
-        # recunoasterea listelor externe la fiecare prima acordare DVB.
+        """DAB+ station (4115 dab://, dabstreamer on 5237) or DVB-T2 (decapsulator on 9999) from another image's list
+        -> our reference for the same station (straine.py), if the feed is in our list; otherwise None."""
+        # A regular DVB service does not have an address at field 10. Does
+        # not load external list recognition at every first DVB tuning.
         parti = str(text or '').split(':')
         if len(parti) < 11 or not parti[10]:
             return None
@@ -991,7 +1141,7 @@ class Controlor(object):
             return '%s:%s' % (ref, nume) if nume else ref
         servicii = {}
         servicii.update(buchete.citeste_servicii_stb(self.profil))
-        servicii.update(buchete.citeste_servicii(self.profil))          # invatate pe acest receptor: inainte
+        servicii.update(buchete.citeste_servicii(self.profil))          # learned on this receiver: before
         x = straine.t2_din_ref(text, self.lista(), servicii)
         if x is None:
             jurnal.noteaza(self.et, 'pare din lista altei imagini, fara potrivire: %s' % str(text)[:100])
@@ -1000,17 +1150,17 @@ class Controlor(object):
         return '%s:%s' % (ref, x[1]['nume']) if x[1]['nume'] else ref
 
     def _zap_din_alt_fir(self, nav, playref):
-        """Extensia chemata din alt fir: doar citiri de atribute Python, nimic din enigma2, nicio asteptare."""
+        """Extension called from another thread: only Python attribute reads, nothing from enigma2, no waiting."""
         text = _ref_text(playref)
         al_nostru = buchete.desparte_ref(self.profil, text) is not None
         if not al_nostru and self.profil.tip == 't2':
             from . import abertis
             al_nostru = abertis.pid_din_adresa_straina(text) is not None or                 self._ref_din_t2mi_strain(text, doar_din_memorie=True) is not None
             if not al_nostru and self._t2mi_strain(text, doar_din_memorie=True) is not None:
-                # T2-MI pe transponder fara feed in lista: pe placile fara T2-MI in driver feed-ul se face in firul
-                # principal (scriere pe disc), deci zap-ul se muta acolo; la tunere amestecate alegerea (direct sau
-                # releu) intreaba enigma2, deci tot acolo. driver_decapsuleaza_t2mi si tunere_amestecate sunt tinute
-                # minte (prima chemare cauta o data in /proc: procfs, fara asteptare si fara nimic din enigma2)
+                # T2-MI on transponder without feed in list: on boards without T2-MI in driver, the feed is created in
+                # the main thread (disk write), so the zap moves there; for mixed tuners, the choice (direct or relay)
+                # asks enigma2, so it is also there. driver_decapsuleaza_t2mi and tunere_amestecate are remembered
+                # (first call searches once in /proc: procfs, without waiting and without anything from enigma2)
                 from . import straine
                 al_nostru = not straine.driver_decapsuleaza_t2mi() or straine.tunere_amestecate()
         if not al_nostru:
@@ -1025,7 +1175,7 @@ class Controlor(object):
         return playref, True
 
     def _zap_amanat(self, nav, playref, text):
-        """In firul principal: zap-ul cerut din alt fir, refacut prin enigma2 ca sa treaca iar prin extensie."""
+        """In the main thread: zap requested from another thread, redone through enigma2 to pass through the extension again."""
         curent = _ref_text(nav.getCurrentlyPlayingServiceReference())
         if not aceeasi_ref(curent, text):
             jurnal.noteaza(self.et, 'zap-ul din alt fir e depasit (acum ruleaza %s)' % curent[:80])
@@ -1041,41 +1191,41 @@ class Controlor(object):
                 tinea_8001 = self._tine_8001()
                 self.opreste('zap pe alt serviciu (cerut din alt fir)')
                 if self._dupa_plecarea_de_pe_8001(nav, playref, text, tinea_8001):
-                    return                # canalul porneste din timer, dupa eliberarea purtatorului
+                    return                # channel starts from timer, after carrier release
         nav.playService(playref, checkParentalControl=False, forceRestart=True)
 
     def _extensie_zap(self, nav, playref):
-        self._anuleaza_reluarea()     # omul a ales un canal (si acelasi): reluarea de dupa un esec nu mai are rost
+        self._anuleaza_reluarea()     # user chose a channel (and the same one): resumption after a failure is pointless
         text = _ref_text(playref)
         reparat = buchete.repara_cale_decodata(text)
         if reparat is not None and buchete.al_nostru(self.profil, reparat):
-            # zap cu referinta decodata o data in plus (de pilda un sRef cu „%3a” pus intr-o adresa web fara sa fie
-            # scris „%253a”): enigma2 ar lua calea „http” si playerul n-ar avea flux. Se reda in forma buna.
+            # zap with reference decoded once more (e.g., an sRef with "%3a" put in a web address without being written "%253a"):
+            # enigma2 would take the "http" path and the player would have no stream. It is played in the correct form.
             jurnal.noteaza(self.et, 'referinta cu adresa decodata (%s), redata in forma buna' % text[:100])
             playref, text = _ref_dupa_text(playref, reparat), reparat
         nou = buchete.ref_curenta(self.profil, text)
         if nou is not None:
-            # post al nostru scris cu un port vechi sau, la DAB, in alta forma a sunetului (favorite, ultimul
-            # serviciu, un buchet nerescris): se reda in forma de acum. Inlocuit aici, inaintea oricarei comparatii,
-            # ca marcajul, paza si pornirea amanata sa vada aceeasi referinta; Navigation porneste referinta intoarsa
-            # si o tine ca serviciul curent.
+            # our station written with an old port or, for DAB, in another sound format (favorites, last service,
+            # an unrewritten bouquet): it is played in the current form. Replaced here, before any comparison, so that
+            # the marking, watch, and delayed start see the same reference; Navigation starts the returned reference and
+            # holds it as the current service.
             jurnal.noteaza(self.et, 'referinta veche, redata pe %d (tipul %s)' % (self.profil.port, nou.split(':', 1)[0]))
             playref, text = _ref_dupa_text(playref, nou), nou
         strain = self._ref_din_adresa_straina(text) if self.profil.tip == 't2' else None
         if strain is not None:
-            # canal din lista altui automat pentru fluxurile de pe 30W: se reda prin desfacerea noastra, acelasi program
+            # channel from another automaton's list for streams on 30W: played through our unpacking, same program
             jurnal.noteaza(self.et, 'adresa altui automat, redata prin releul nostru: %s' % strain[:100])
             playref, text = _ref_dupa_text(playref, strain), strain
         elif self.profil.tip == 't2':
             strain = self._ref_din_t2mi_strain(text, nav=nav)
             if strain is not None:
-                # canal T2-MI din lista altei imagini (campurile T2-MI ale transponderului): tot prin releul nostru
+                # T2-MI channel from another image's list (T2-MI fields of the transponder): also through our relay
                 jurnal.noteaza(self.et, 'canal T2-MI din alta lista, redat prin releul nostru: %s' % strain[:100])
                 playref, text = _ref_dupa_text(playref, strain), strain
         if strain is None:
             strain = self._ref_din_lista_altei_imagini(text)
             if strain is not None:
-                # post DAB+ sau DVB-T2 dintr-o lista facuta in alta imagine: acelasi post, prin releul nostru
+                # DAB+ or DVB-T2 station from a list made in another image: same station, through our relay
                 jurnal.noteaza(self.et, 'post din lista altei imagini, redat prin releul nostru: %s' % strain[:100])
                 playref, text = _ref_dupa_text(playref, strain), strain
         parti = buchete.desparte_ref(self.profil, text)
@@ -1087,20 +1237,28 @@ class Controlor(object):
                 return playref, True
             self._zap_rece = None
             self._prima_alegere = False
-        protectie, self._protectie = self._protectie, None      # doar primul zap dupa pornirea sesiunii
+        protectie, self._protectie = self._protectie, None      # only the first zap after session startup
         if (protectie is not None and parti is not None and buchete.cheie_ref(text) == protectie['cheie']
                 and marcaj.compat.monoton() < protectie['pana']):
             return self._refuza_pornirea_automata(nav, playref, text, protectie)
         if self._verificare is not None and not aceeasi_ref(self._verificare.get('text'), text):
-            self._anuleaza_verificarea()          # utilizatorul a ales altceva: verificarea tunerului nu mai are rost
+            self._anuleaza_verificarea()          # user chose something else: tuner verification is pointless
+        if self._inregistreaza_feed():
+            if parti is None:
+                # The recorder now owns the relay until the last subscriber leaves.
+                self.mod = 'web'
+                return playref, False
+            if self.feed and parti[0] != self.feed.get('id'):
+                self._popup(_('Tunerul e ocupat (inregistrare sau alt canal). Alege mai tarziu.'))
+                return playref, True
         if parti is None:
             if not buchete.al_hds(text):
                 self._ultimul_strain = text
             self._anuleaza_amanat()
             if self._eliberare is not None:
                 if cere_tunerul(text, self._ref_purtator):
-                    # alt canal de satelit cat inca asteptam eliberarea purtatorului: il pornim pe acesta, dupa ea
-                    # (si in locul canalului de dinainte de invatare, daca acela astepta)
+                    # another satellite channel while still waiting for carrier release: we start this one, after it (and
+                    # instead of the channel from before learning, if that one was waiting)
                     self._eliberare.update(nav=nav, playref=playref, text=text, repunere=False)
                     if self._verificare is None:
                         self._arma_verificarea(text)
@@ -1108,7 +1266,7 @@ class Controlor(object):
                 self._anuleaza_eliberarea()
             if self.stare != 'oprit':
                 if self.mod == 'invata':
-                    self._ref_inainte = None      # utilizatorul a ales alt serviciu: nu il mai repunem
+                    self._ref_inainte = None      # user chose another service: we do not resume it
                     tinea_8001 = self._tine_8001()
                     self._esec(self._text_cautare_oprita())
                     if self._dupa_plecarea_de_pe_8001(nav, playref, text, tinea_8001):
@@ -1133,7 +1291,7 @@ class Controlor(object):
             self._popup(_('Feed-ul %s nu mai e in lista. Refa buchetele.') % feed_id)
             return playref, False
         if tuner.multistream_neprins(tp):
-            # fara is_id / pls in nucleu acordul ar da alt flux: mesajul limitei in loc de esecul general
+            # without is_id / pls in kernel, tuning would give another stream: limit message instead of general failure
             jurnal.noteaza(self.et, 'zap refuzat: %s cere multistream' % feed_id)
             self._popup(tuner.text_multistream())
             return playref, True
@@ -1141,7 +1299,7 @@ class Controlor(object):
             self._reincercari_date = 0
         self._scrie_marcaj(text)
         if self._pregatit_pentru(feed, tp):
-            # acelasi feed (si din starea „tinut"): releul si sesiunea 8001 raman, playerul trece pe alt SID
+            # same feed (and from "held" state): relay and 8001 session remain, player switches to another SID
             self._opreste_tinerea()
             self.stare = 'canta'
             self.mod = 'zap'
@@ -1151,8 +1309,8 @@ class Controlor(object):
             self._paza_abateri = 0
             self._player_la = _monoton()
             self._fara_imagine_notat = False
-            # bara citeste receptie.json cel mult o data la 2 s: scris inaintea playerului, il gaseste la primul
-            # eveniment al serviciului nou (altfel ar ramane pe „Flux IP” cu datele programului de dinainte)
+            # bar reads receptie.json at most once every 2 s: written before the player, finds it at the first event
+            # of the new service (otherwise it would remain on "IP Stream" with the previous program data)
             self._scrie_receptie(fortat=True)
             self._porneste_paza()
             return playref, False
@@ -1163,14 +1321,14 @@ class Controlor(object):
         self._pregateste(feed, tp, playref, 'zap')
         return playref, True
 
-    # ------------------------------------------------------------ 8001: intarzierea pornirii si tinerea sesiunii
+    # ------------------------------------------------------------ 8001: start delay and session holding
     def _sesiune_noua(self, feed):
-        """Porneste o sesiune 8001 noua? Nu, daca releul aceluiasi feed ruleaza (in orice stare)."""
+        """Start a new 8001 session? No, if the relay of the same feed is running (in any state)."""
         return not (self.feed is not None and self.feed.get('id') == feed.get('id') and self.releu.ruleaza())
 
     def _amana(self, feed, tp, playref, text):
-        """Zap pe un feed 8001 fara releu pornit: releul porneste abia dupa INTARZIERE_8001_MS pe canal. Releul de acum
-        (alt feed) se tine intre timp, ca o intoarcere rapida sa nu deschida sesiune noua."""
+        """Zap on an 8001 feed without relay started: relay starts only after INTARZIERE_8001_MS on the channel. The current
+        relay (other feed) is held in the meantime, so a quick return does not open a new session."""
         if self.stare in ('canta', 'pregatire') and self.mod == 'zap':
             if self.releu.ruleaza() and self._prin_8001():
                 self._tine('trecere pe alt feed', TINERE_8001_S)
@@ -1197,7 +1355,7 @@ class Controlor(object):
             feed, tp, playref, text = a
             curent = _ref_text(self.sesiune.nav.getCurrentlyPlayingServiceReference())
             if not aceeasi_ref(curent, text):
-                # utilizatorul a plecat fara zap prin extensie (stop, standby): releul tinut expira singur
+                # user left without zap via extension (stop, standby): held relay expires by itself
                 jurnal.noteaza(self.et, 'zap-ul amanat e depasit (acum %s)' % curent[:80])
                 return
             self._opreste_tinerea()
@@ -1206,7 +1364,7 @@ class Controlor(object):
             jurnal.eroare(self.et, 'pornirea amanata')
 
     def _poate_tine(self, text_nou):
-        """Releul 8001 se poate tine dupa plecare daca serviciul nou nu cere tunerul nostru."""
+        """Relay 8001 can be kept after departure if the new service does not require our tuner."""
         if self.mod != 'zap' or self.stare not in ('canta', 'tinut') or not self._prin_8001():
             return False
         if not self.releu.ruleaza():
@@ -1215,7 +1373,7 @@ class Controlor(object):
 
     def _tine(self, motiv, secunde):
         if self.stare == 'tinut':
-            return                       # termenul nu se prelungeste la fiecare zap
+            return                       # The timeout is not extended on every zap.
         jurnal.noteaza(self.et, 'tin releul si sesiunea 8001 inca %d s (%s)' % (secunde, motiv))
         self.tineri += 1
         self._nota_pornire = False
@@ -1229,7 +1387,7 @@ class Controlor(object):
         self._opreste_timer(self._timer_asteptare)
         self._opreste_timer(self._timer_paza)
         self.fundal.opreste()
-        fundal.inchide_conexiunile(self.profil.port_control)   # paza nu mai cere /stare: fara socket lasat deschis
+        fundal.inchide_conexiunile(self.profil.port_control)   # The watchdog no longer requests /status: no socket left open.
         self._ascunde()
         self._tinut_pana = _monoton() + secunde
         if self._timer_tinere is None:
@@ -1249,20 +1407,20 @@ class Controlor(object):
         except Exception:
             jurnal.eroare(self.et, 'tinerea sesiunii')
 
-    # ------------------------------------------------------------ 8001: plecarea spre un canal care cere tunerul
+    # ------------------------------------------------------------ 8001: leaving towards a channel that requires the tuner
     def _tine_8001(self):
-        """Tinem acum o sesiune (sau un releu care o poate deschide) pe portul 8001?"""
+        """Are we currently holding a session (or a relay that can open one) on port 8001?"""
         return self._prin_8001() and self.releu.ruleaza()
 
     def _dupa_plecarea_de_pe_8001(self, nav, playref, text, tinea_8001):
-        """Chemat imediat dupa opreste(), in firul principal. -> True daca pornirea canalului se amana pana cand
-        streamserverul elibereaza purtatorul (atunci extensia intoarce asincron)."""
+        """Called immediately after stop(), in the main thread. -> True if channel startup is deferred until the
+        streamserver releases the carrier (then the extension returns asynchronously)."""
         if not tinea_8001 or not cere_tunerul(text, self._ref_purtator):
             return False
         self._arma_verificarea(text)
         clienti = self._clienti_purtator()
         if clienti == 0:
-            return False                  # streamserverul a eliberat deja purtatorul
+            return False                  # The streamserver has already released the carrier.
         acum = _monoton()
         self._eliberare = {'nav': nav, 'playref': playref, 'text': text, 'de_la': acum,
                            'pana': acum + ELIBERARE_MAX_S, 'libere': 0, 'fara_api': clienti is None}
@@ -1276,9 +1434,9 @@ class Controlor(object):
         return True
 
     def _clienti_purtator(self):
-        """Cati clienti ai streamserverului enigma2 mai sunt pe purtatorul nostru. None = nu se poate afla.
-        Doar citiri fara asteptare: in imaginea HDSatelit sesiunile serverului local (server8001.py, acelasi proces),
-        altfel lista din enigma2 sau, pe imaginile fara ea, /proc/net/tcp (fisier mic)."""
+        """How many enigma2 streamserver clients are still on our carrier. None = cannot be determined.
+        Only non-blocking reads: in the HDSatelit image, server sessions (server8001.py, same process), otherwise
+        the list from enigma2 or, on images without it, /proc/net/tcp (small file)."""
         n = _sesiuni_server_local(self._ref_purtator)
         if n is not None:
             return n
@@ -1307,8 +1465,8 @@ class Controlor(object):
                 self._opreste_timer(self._timer_eliberare)
                 return
             curent = _ref_text(e['nav'].getCurrentlyPlayingServiceReference())
-            # repunerea canalului de dinainte de invatare: in timpul asteptarii nu ruleaza nimic (invatarea a oprit
-            # serviciul); orice alt serviciu pornit intre timp (din web, fara extensie) o face depasita
+            # Restoring the channel from before learning: nothing runs during the wait (learning stopped the service);
+            # any other service started in the meantime (from web, without extension) makes it obsolete.
             liber = e.get('repunere') and not curent.strip()
             if not liber and not aceeasi_ref(curent, e['text']):
                 jurnal.noteaza(self.et, 'pornirea amanata pana la eliberarea purtatorului e depasita (acum %s)'
@@ -1340,13 +1498,13 @@ class Controlor(object):
             self._opreste_timer(self._timer_eliberare)
 
     def _arma_verificarea(self, text, repunere=False):
-        """text None: imagine fara extensii de zap; serviciul nou se afla la verificare. repunere: canalul de dinainte
-        de „Caută posturile din flux” (rezultatul ajunge si in /dabt2)."""
+        """text None: image without zap extensions; new service is being verified. restore: channel from before
+        "Search for channels in stream" (result also ends up in /dabt2)."""
         from . import straine
         if straine.adresa_decapsulator(text):
-            return                       # playerul HTTP nu expune tunerul decapsulatorului
+            return                       # The HTTP player does not expose the tuner to the decapsulator.
         if not repunere:
-            self._noteaza_repunerea(self._verificare, 'depasit')   # alt canal decat cel repus: nu mai e urmarit
+            self._noteaza_repunerea(self._verificare, 'depasit')   # Channel other than the restored one: no longer tracked.
         try:
             self._verificare = {'text': text, 'purtator': self._ref_purtator, 'rezap': False, 'la': _monoton(),
                                 'repunere': repunere}
@@ -1366,8 +1524,8 @@ class Controlor(object):
             self._opreste_timer(self._timer_verificare)
 
     def _tunerul_serviciului(self):
-        """Numarul tunerului folosit de serviciul curent: >= 0, -1 fara tuner, None daca imaginea nu spune.
-        Datele frontend-ului tinute de enigma2 (getFrontendData), fara citire din placa."""
+        """Tuner number used by the current service: >= 0, -1 if no tuner, None if the image does not report it.
+        Frontend data held by enigma2 (getFrontendData), without reading from the board."""
         try:
             s = self.sesiune.nav.getCurrentService()
         except Exception:
@@ -1404,9 +1562,9 @@ class Controlor(object):
             return None
 
     def _imaginea_serviciului(self):
-        """Serviciul curent da imagine? True: decodorul are marimea imaginii; False: canal TV (PID video din PMT sau din
-        lamedb) fara imagine; None: fara PID video (radio, PMT inca necitit pe un canal necunoscut) sau nu se poate
-        afla. Numai citiri ale info-ului tinut de enigma2, fara fisiere."""
+        """Does the current service provide an image? True: decoder has image size; False: TV channel (video PID from
+        PMT or lamedb) without image; None: no video PID (radio, PMT not yet read on an unknown channel) or cannot
+        be determined. Only reads of info held by enigma2, no files."""
         try:
             from enigma import iServiceInformation
             s = self.sesiune.nav.getCurrentService()
@@ -1420,8 +1578,8 @@ class Controlor(object):
             return None
 
     def _noteaza_repunerea(self, v, stare):
-        """Rezultatul repunerii canalului de dinainte de „Caută posturile din flux”, pentru /dabt2 (dabt2_web), cu textul de pe
-        televizor. stare: asteapta, pornit, fara_imagine, nepornit, depasit (s-a ales alt canal)."""
+        """Result of the restoration of the channel before "Search for channels from stream", for /dabt2 (dabt2_web), with the text from the
+        TV. status: waiting, started, fara_imagine, not started, exceeded (another channel was chosen)."""
         if not v or not v.get('repunere') or self.repunere is None:
             return
         nume = self.repunere.get('nume') or ''
@@ -1435,7 +1593,7 @@ class Controlor(object):
             self.repunere = None
             return
         self.repunere.update(stare=stare, mesaj=texte[stare] % nume, la=time.time())
-        self.repunere['la_mono'] = _monoton()     # varsta rezultatului in /dabt2; `la` ramane ora de perete
+        self.repunere['la_mono'] = _monoton()     # Age of the result in /dabt2; `la` remains the wall-clock time.
 
     def _verifica_tunerul(self):
         try:
@@ -1461,14 +1619,14 @@ class Controlor(object):
                 self._noteaza_repunerea(v, 'pornit')
                 return
             if nr >= 0 and self._rotorul_se_misca() and _monoton() - v['la'] < VERIFICARE_MAX_S:
-                # antena inca se roteste spre satelitul canalului: imaginea nu are cum sa vina inca
+                # Antenna is still rotating toward the channel's satellite: image cannot arrive yet.
                 self._timer_verificare.start(int(VERIFICARE_PAS_S * 1000), True)
                 return
             imagine = self._imaginea_serviciului() if nr >= 0 else None
             if nr >= 0 and imagine is not False:
                 if v['rezap']:
                     jurnal.noteaza(self.et, 'dupa zap-ul dat din nou, %s are tunerul %d' % (curent[:80], nr))
-                    _inchide_popup_acord()        # fereastra de tuner ocupat a primei porniri nu mai e adevarata
+                    _inchide_popup_acord()        # The occupied tuner window of the first startup is no longer true.
                 self._verificare = None
                 self._noteaza_repunerea(v, 'pornit')
                 return
@@ -1476,7 +1634,7 @@ class Controlor(object):
                 jurnal.noteaza(self.et, 'tot fara tuner si dupa zap-ul dat din nou (%s); opresc serviciul, ca alegerea '
                                'lui din nou sa-l porneasca' % curent[:80])
                 self._verificare = None
-                nav.stopService()             # Navigation uita serviciul: OK pe acelasi canal (lista, web) il porneste
+                nav.stopService()             # Navigation forgets the service: OK on the same channel (list, web) starts it.
                 self._mesaj_canal(ref, _('Canalul nu a pornit: tunerul e inca ocupat. Alege-l din nou.'))
                 self._noteaza_repunerea(v, 'nepornit')
                 return
@@ -1498,19 +1656,19 @@ class Controlor(object):
         except Exception:
             v, self._verificare = self._verificare, None
             try:
-                self._noteaza_repunerea(v, 'depasit')   # fara rezultat: /dabt2 nu mai asteapta
+                self._noteaza_repunerea(v, 'depasit')   # No result: /dabt2 is no longer waiting.
             except Exception:
                 self.repunere = None
             jurnal.eroare(self.et, 'verificarea tunerului dupa 8001')
 
-    # ------------------------------------------------------------ protectia la pornire (marcajul pe disc)
+    # ------------------------------------------------------------ startup protection (marker on disk)
     def _scrie_marcaj(self, text):
-        # in fundal (FRD, pachetul 2186: open pe flash a tinut firul principal 4,8 s la pornire); ordinea fata de
-        # stergeri o tine marcaj.py
+        # In the background (FRD, package 2186: open on flash held the main thread for 4.8 s at startup); order relative to
+        # deletions is kept by marcaj.py.
         try:
             marcaj.scrie_in_fundal(self.profil.director, text, self._ultimul_strain, time.time(),
                                    marcaj.compat.monoton(), self._boot)
-            self._marcaj_la = _monoton()          # varsta redarii (_redare_buna); pe disc raman ora si ceasul monoton
+            self._marcaj_la = _monoton()          # Playback age (_redare_buna); wall-clock time and monotonic clock remain on disk.
         except Exception:
             self._marcaj_la = None
             jurnal.eroare(self.et, 'marcajul de pornire')
@@ -1530,15 +1688,15 @@ class Controlor(object):
             jurnal.eroare(self.et, 'stergerea marcajului de pornire')
 
     def _pregateste_marcajul(self):
-        """Porneste imediat citirea marcajului; firul interfetei nu atinge discul."""
+        """Starts reading the marker immediately; the interface thread does not touch the disk."""
         self._marcaj_verificat = False
         n = marcaj._urmatorul(self.profil.director)
         if not self.fundal_rece.lanseaza(self._citeste_marcajul, self._marcaj_citit, n):
             self._marcaj_citit(False, None)
 
     def _citeste_marcajul(self, n):
-        # Rezervarea ordinii e facuta in firul principal, inaintea oricarei
-        # scrieri de zap. Citirea lenta nu tine zavorul numerelor FRD.
+        # Order reservation is done in the main thread, before any zap
+        # write. Slow reading does not hold the FRD number lock.
         boot = marcaj.boot_id()
         if not marcaj._ultimul(self.profil.director, n):
             return None, boot, n
@@ -1548,8 +1706,8 @@ class Controlor(object):
         return m, boot, n
 
     def _sterge_marcajul_citit(self, n):
-        # Numai dupa acceptarea rezultatului in interfata. O reinstalare
-        # inainte de callback trebuie sa poata citi inca marcajul de pe disc.
+        # Only after accepting the result in the interface. A reinstallation
+        # before the callback must still be able to read the marker from the disk.
         with marcaj._zavor_disc:
             if marcaj._ultimul(self.profil.director, n):
                 try:
@@ -1574,7 +1732,7 @@ class Controlor(object):
                 nav.playService(playref, checkParentalControl=False, forceRestart=True)
 
     def _verifica_marcajul(self, m):
-        """Numai aplicarea in interfata. Marcaj recent = cadere in timpul pornirii."""
+        """Only application in the interface. Recent marker = crash during startup."""
         if m is None:
             return
         if not marcaj.recent(m, time.time(), marcaj.compat.monoton(), self._boot):
@@ -1584,7 +1742,7 @@ class Controlor(object):
                            'pana': marcaj.compat.monoton() + 300, 'ref': m['ref']}
         if not self._prima_alegere:
             self._protectie = None
-        text_ref = compat.text_nativ(m['ref']) if compat.e_text(m['ref']) else str(m['ref'])   # 2.7: nume ne-ASCII
+        text_ref = compat.text_nativ(m['ref']) if compat.e_text(m['ref']) else str(m['ref'])   # 2.7: non-ASCII name.
         nume = text_ref.split(':', 10)[-1].split(':', 1)[-1] if text_ref.count(':') > 10 else text_ref
         jurnal.noteaza(self.et, 'PROTECTIE: enigma2 a murit cat pornea %s (marcaj de acum %d s); nu il pornesc automat'
                        % (m['ref'], max(0, time.time() - (m.get('t') or 0))))
@@ -1609,7 +1767,7 @@ class Controlor(object):
         try:
             nav = self.sesiune.nav
             if not aceeasi_ref(nav.getCurrentlyPlayingServiceReference(), refuzat):
-                return          # utilizatorul a ales deja altceva
+                return          # The user has already chosen something else.
             if inainte:
                 from enigma import eServiceReference
                 nav.playService(eServiceReference(inainte))
@@ -1624,8 +1782,8 @@ class Controlor(object):
 
     def extensie_inregistrare(self, nav, ref, *rest):
         try:
-            # un post al nostru scris cu un port vechi sau in alta forma a sunetului (de pilda intr-un timer facut
-            # inainte) se inregistreaza in forma de acum; pe portul vechi asculta acum alt program
+            # One of our channels written with an old port or in another audio format (e.g., in a timer created earlier)
+            # is registered in the current format; another program is now listening on the old port.
             nou = buchete.ref_curenta(self.profil, _ref_text(ref))
             if nou is not None:
                 return _ref_dupa_text(ref, nou)
@@ -1634,11 +1792,11 @@ class Controlor(object):
         try:
             tine = (self.tuner.tinut() or (self._prin_8001() and self.releu.ruleaza())
                     or self._pregatire_rece_pendenta())
-            if tine and not self._simulare():
+            if tine and not self._inregistreaza_feed() and not self._simulare():
                 text = _ref_text(ref)
                 if '%3a//' not in text and '://' not in text:
                     if not fir.in_principal():
-                        # din alt fir tunerul nu se poate da sincron: se cedeaza in firul principal, cat de curand
+                        # The tuner cannot be yielded synchronously from another thread: it is yielded in the main thread, as soon as possible.
                         jurnal.noteaza(self.et, 'o inregistrare din alt fir cere tunerul: cedez in firul principal')
                         fir.programeaza(self.cedeaza, 'inregistrare', True)
                         return ref
@@ -1653,17 +1811,17 @@ class Controlor(object):
                 getattr(self, '_releu_dupa_inventar', None) is not None)
 
     def extensie_grup(self, nav, grup, liber, inregistrare=False):
-        """Navigation.grupFaraTuner (0.7.7): niciuna dintre alternativele unui grup n-are tuner, deci zap-ul si
-        inregistrarea se opreau inainte de extensie_zap / extensie_inregistrare (televizorul pe un canal prin releu, zap pe
-        un grup de pe alt transponder: ecran negru, releul oprit abia de plasa, dupa ~10 s). Aceeasi regula ca acolo, pe
-        alternativele DVB ale grupului (_cedeaza_grupului). `liber` nu trebuie: in imagine sesiunile 8001 ale purtatorului
-        se opresc pe loc (_inchide_sesiunile_8001), iar Navigation intreaba din nou dupa extensie. Din alt fir nu se atinge
-        nimic aici: cedarea se face in firul principal (_grup_din_alt_fir). Nu arunca."""
+        """Navigation.grupFaraTuner (0.7.7): none of the group's alternatives have a tuner, so zap and recording
+        stopped before extensie_zap / extensie_inregistrare (TV on a channel via relay, zap on a group from another
+        transponder: black screen, relay stopped only by the net, after ~10 s). Same rule as there, on the group's DVB
+        alternatives (_yield_to_group). `liber` is not needed: in the image the carrier's 8001 sessions stop on the spot
+        (_inchide_sesiunile_8001), and Navigation asks again for the extension. From another thread nothing is touched here:
+        yielding is done in the main thread (_group_from_other_thread). Do not throw."""
         try:
             if grup is None:
                 return
             if not fir.in_principal():
-                # doar citiri de atribute, ca in _zap_din_alt_fir
+                # Attribute reads only, as in _zap_din_alt_fir.
                 if self.stare != 'oprit' or self.tuner.canal is not None or self.releu._container is not None:
                     jurnal.noteaza(self.et, '%s din alt fir cere un grup de alternative: cedez in firul principal'
                                    % ('o inregistrare' if inregistrare else 'zap-ul'))
@@ -1674,11 +1832,13 @@ class Controlor(object):
             jurnal.eroare(self.et, 'extensia grupului de alternative')
 
     def _cedeaza_grupului(self, nav, grup, inregistrare):
-        """Firul principal. La zap: releul se opreste cand o alternativa cere tunerul (cere_tunerul, ca la un canal strain in
-        _extensie_zap; in cautarea posturilor, esecul ei). La o inregistrare adevarata: releul cedeaza ca la orice
-        inregistrare (cedeaza, cu oprirea canalului de pe televizor daca era al nostru), dar numai cand o alternativa e de
-        felul tunerului purtatorului: altfel tunerul releului nu i-ar folosi, iar canalul de pe televizor s-ar opri degeaba.
-        Fara releu pornit, alternativele nici nu se citesc. -> True daca releul s-a oprit."""
+        """Main thread. On zap: relay stops when an alternative requests the tuner (cere_tunerul, like a foreign channel in
+        _extensie_zap; in channel search, its failure). On a real recording: relay yields as in any recording (cedeaza,
+        with stopping the channel on the TV if it was ours), but only when an alternative is of the carrier's tuner type:
+        otherwise the relay's tuner would not be useful to it, and the channel on the TV would stop for nothing. Without a
+        running relay, alternatives are not even read. -> True if the relay has stopped."""
+        if self._inregistreaza_feed():
+            return False
         if inregistrare:
             if not (self.tuner.tinut() or (self._prin_8001() and self.releu.ruleaza())
                     or self._pregatire_rece_pendenta()):
@@ -1706,9 +1866,9 @@ class Controlor(object):
         return True
 
     def _grup_din_alt_fir(self, nav, grup, inregistrare):
-        """In firul principal: grupul cerut din alt fir. Inregistrarea gaseste tunerul la urmatoarea incercare a
-        temporizatorului (dupa pauza); la zap, daca televizorul a ramas oprit (Navigation n-a gasit alternativa), zap-ul pe
-        grup se reface, ca sa treaca iar prin extensie."""
+        """In the main thread: group requested from another thread. Recording finds the tuner at the next timer
+        attempt (after pause); on zap, if the TV remained off (Navigation did not find an alternative), the zap on the group
+        is redone to pass through the extension again."""
         try:
             if not self._cedeaza_grupului(nav, grup, inregistrare) or inregistrare:
                 return
@@ -1730,8 +1890,8 @@ class Controlor(object):
 
     @staticmethod
     def _simulare():
-        """In Navigation.recordService, variabila locala `simulate` spune daca e doar o verificare.
-        Daca nu o putem citi, tratam cererea ca inregistrare adevarata (inregistrarea are prioritate)."""
+        """In Navigation.recordService, the local variable `simulate` says if it is just a check.
+        If we cannot read it, we treat the request as a real recording (recording has priority)."""
         try:
             cadru = sys._getframe(2)
             for _pas in range(3):
@@ -1745,7 +1905,7 @@ class Controlor(object):
         return False
 
     def _eveniment(self, ev):
-        """Doar pe imaginile fara extensii de zap. Evenimentele vin des: aici nu se face nimic greu."""
+        """Only on images without zap extensions. Events come frequently: nothing heavy is done here."""
         if self._extensii or self._in_repornire:
             return
         if not fir.in_principal():
@@ -1758,7 +1918,7 @@ class Controlor(object):
                     tinea_8001 = self._tine_8001()
                     self.opreste('serviciul s-a oprit (imagine fara extensii de zap)')
                     if tinea_8001:
-                        self._arma_verificarea(None)   # serviciul nou porneste chiar acum: doar plasa la 9 s
+                        self._arma_verificarea(None)   # New service starts right now: just net at 9 s.
             elif ev == iPlayableService.evStart and self.stare == 'oprit' and self.sesiune is not None:
                 ref = self.sesiune.nav.getCurrentlyPlayingServiceReference()
                 parti = buchete.desparte_ref(self.profil, _ref_text(ref))
@@ -1771,7 +1931,7 @@ class Controlor(object):
         except Exception:
             jurnal.eroare(self.et, 'evenimentul serviciului')
 
-    # ------------------------------------------------------------ pregatirea
+    # ------------------------------------------------------------ preparation
     def _pregatit_pentru(self, feed, tp):
         return (self.feed is not None and self.feed.get('id') == feed.get('id') and self._releu_gata
                 and self.releu.ruleaza() and (self.tuner.prins_pe(tp) or self._prin_8001(feed)))
@@ -1800,6 +1960,8 @@ class Controlor(object):
         acelasi_feed = acelasi_tp and self.feed is not None and self.feed.get('id') == feed.get('id') \
             and self.releu.ruleaza()
         self.mod = mod
+        self.eroare_lamedb = ''
+        self.reparatie_invatare = ''
         self.stare = 'pregatire'
         self.feed, self.tp = feed, tp
         self._playref = playref
@@ -1810,19 +1972,19 @@ class Controlor(object):
             self._asteapta_releul()
         elif acelasi_tp:
             if self._prin_8001(feed):
-                self.tuner.elibereaza()       # din EDI (canal brut) in ETI pe acelasi transponder: 8001 cere tunerul
+                self.tuner.elibereaza()       # From EDI (raw channel) to ETI on the same transponder: 8001 requests the tuner.
             if not self._releu_pastrat:
                 self.releu.opreste()
             self._releu_gata = False
             self._porneste_releul()
         elif self._prin_8001(feed):
-            # 8001 (T2-MI, ETI): tunerul il ia streamserver-ul enigma2 pentru purtator; celalalt plugin si un canal
-            # brut al nostru (feed EDI de dinainte) trebuie sa-l dea inapoi
+            # 8001 (T2-MI, ETI): the tuner is taken by the enigma2 streamserver for the carrier; the other plugin and
+            # one of our raw channels (previous EDI feed) must give it back.
             self.tuner.elibereaza()
             if not self._releu_pastrat:
                 self.releu.opreste()
-            # imaginea: sesiunea feed-ului de dinainte (alt transponder) se opreste pe loc, ca releul nou sa gaseasca
-            # tunerul liber la prima cerere (altfel cererea lui cade pe tuner ocupat si se reia dupa o pauza)
+            # Image: the session of the previous feed (different transponder) stops on the spot, so the new relay finds the tuner
+            # free at the first request (otherwise its request falls on an occupied tuner and resumes after a pause).
             if not self._releu_pastrat:
                 self._inchide_sesiunile_8001('trecere pe alt feed')
             self._releu_gata = False
@@ -1854,16 +2016,16 @@ class Controlor(object):
         date.update({'http_port': self.profil.port, 'port_control': self.profil.port_control, 'adapter': 0, 'demux': 0,
                      'frontend': self.tuner.slot, 'plugin': self.nume})
         if self._prin_8001():
-            # feed nou: purtatorul lui se afla si se scrie acum, inainte de releu (streamserver-ul trebuie sa-l stie).
-            # Amandoua merg in fundal (FRD, pachetul 2186: la felul abertis aflarea citeste tot lamedb-ul, 8-11 s pe
-            # firul principal cu o lista mare); releul porneste din callback, in firul principal.
+            # New feed: its carrier is found and written now, before the relay (the streamserver must know it). Both run
+            # in the background (FRD, package 2186: for the abertis type, finding reads the entire lamedb, 8-11 s on
+            # the main thread with a large list); relay starts from callback, in the main thread.
             feed_id = self.feed.get('id')
             self._cerere_purtator = date
             if self.profil.tip == 't2':
                 self._arata(_('Se pregătește canalul DVB-T2...'))
             def pregateste(lista, tp, feed, active, tip):
-                # Verificarea ruleaza dupa luarea zavorului, inclusiv cand
-                # acelasi feed a fost cerut din nou intre doua zap-uri.
+                # Verification runs after taking the lock, including when
+                # the same feed was requested again between two zaps.
                 if (self._cerere_purtator is not date or self.stare != 'pregatire'
                         or self.feed is None or self.feed.get('id') != feed_id):
                     return None, None
@@ -1885,19 +2047,26 @@ class Controlor(object):
             self._esec(_('Eroare interna.'))
             return
         if not ok or not isinstance(r, dict) or r.get('eroare'):
-            self._esec(_('Nu pot scrie serviciul purtator in lamedb.'))
+            self.eroare_lamedb = text_lamedb(r if isinstance(r, dict) else {'eroare': True})
+            self._esec(self.eroare_lamedb)
             return
+        self.eroare_lamedb = ''
         if r.get('schimbat'):
             from . import lamedb
-            lamedb.reincarca_servicii()          # enigma2: doar in firul principal
+            lamedb.reincarca_servicii()          # Native reload must run on the main thread.
+        if r.get('reparat'):
+            if self.mod == 'zap':
+                self._popup(text_lamedb(r))
+            elif self.mod == 'invata':
+                self.reparatie_invatare = text_lamedb(r)
         date['purtator_ref'] = purtator['ref']
-        date['ref_8001'] = purtator['ref']      # asta citeste releul (surse.ref_purtator)
+        date['ref_8001'] = purtator['ref']      # This reads the relay (surse.ref_purtator).
         self._ref_purtator = purtator['ref']
         self._purtator_jurnal = _purtator_in_jurnal(purtator)
-        self._uita_refuzurile()                 # refuzurile 8001 se numara de la pornirea acestui releu
+        self._uita_refuzurile()                 # 8001 refusals are counted from the start of this relay.
         date['url_8001'] = 'http://127.0.0.1:8001/%s' % purtator['ref']
-        # antena cu motor: releul (t2mi_decap -w, surse.CititorHttp) tine sesiunea 8001 cat poate roti sec.cpp antena
-        # (tuner.termen_8001); altfel o inchidea la 90 s si motorul se oprea la jumatate, de fiecare data
+        # Motorized antenna: the relay (t2mi_decap -w, surse.CititorHttp) holds the 8001 session as long as sec.cpp can rotate the
+        # antenna (tuner.termen_8001); otherwise it would close it at 90 s and the motor would stop halfway, every time.
         termen = tuner.termen_8001(self.tp, date.get('termen_8001'))
         if termen:
             date['termen_8001'] = termen
@@ -1906,7 +2075,7 @@ class Controlor(object):
         self._lanseaza_releul(date)
 
     def _setare_sunet(self):
-        """Decodarea sunetului DAB+ aleasa in ecranul DAB (automat / placa / software), pentru releu."""
+        """DAB+ audio decoding chosen in the DAB screen (automatic / board / software), for the relay."""
         try:
             from . import captura
             return str(captura.configureaza().sunet.value)
@@ -1914,8 +2083,8 @@ class Controlor(object):
             return 'automat'
 
     def sunet_schimbat(self, valoare):
-        """Setarea „Decodarea sunetului DAB+” schimbata (televizor sau web): releul DAB care ruleaza o ia pe loc
-        (GET /sunet/<valoare>, in fundal); unul pornit mai tarziu o citeste din feed."""
+        """Setting "DAB+ audio decoding" changed (TV or web): the running DAB relay takes it immediately (GET
+        /sunet/<value>, in the background); one started later reads it from the feed."""
         if self.profil.tip != 'dab' or not self.releu.ruleaza():
             return
 
@@ -1942,10 +2111,10 @@ class Controlor(object):
             self._asteapta_releul()
             return
         self._releu_pastrat = False
-        # FARA redirectari (>/dev/null, 2>fisier): o teava inchisa face enigma2 sa astepte blocant procesul in
-        # firul principal (vezi releu_http.muta_erorile). Fisierul de erori il deschide releul, din HDS_ERORI.
-        # interpretorul: python3 cand exista pe receptor, altfel python (imagini doar cu 2.7); aflat o data, fara
-        # subprocess (compat.interpretor_python), deci nimic blocant in firul principal
+        # NO redirects (>/dev/null, 2>file): a closed pipe makes enigma2 wait blockingly for the process in the
+        # main thread (see releu_http.muta_erorile). The error file is opened by the relay, from HDS_ERORI. interpreter:
+        # python3 when it exists on the receiver, otherwise python (images only with 2.7); found once, without
+        # subprocess (compat.interpretor_python), so nothing blocking in the main thread.
         prioritate = '' if self.profil.tip == 't2' else 'nice -n 10 '
         comanda = 'exec env HDS_ERORI=%s %s%s %s %s --inactiv %d' % (
             self.profil.fisier_erori_releu(), prioritate, compat.interpretor_python(), script, self.profil.fisier_feed(),
@@ -1953,7 +2122,7 @@ class Controlor(object):
         self._arata(_('Pornesc %s') % (self.feed.get('nume') or self.feed.get('id')))
         if self.profil.tip == 't2':
             try:
-                os.remove(STAT_T2)              # statisticile releului de dinainte: flux_criptat citeste numai pe ale lui
+                os.remove(STAT_T2)              # Previous relay statistics: flux_criptat reads only its own.
             except OSError:
                 pass
         if not self.releu.porneste(comanda):
@@ -1975,9 +2144,9 @@ class Controlor(object):
     def _cale_gata(self):
         fid = buchete._curata_id(self.feed.get('id'))
         if self.profil.tip == 't2' and self.mod == 'zap':
-            # T2: ordinea dovedita pe receptor: playerul porneste imediat ce releul asculta;
-            # releul cere 8001, streamserver-ul roteste antena si acordeaza, enigma2 asteapta datele fara sa
-            # renunte. Deci „gata" = releul raspunde, nu „are servicii". Serviciile se invata dupa, in fundal.
+            # T2: order proven on the receiver: the player starts as soon as the relay listens; the
+            # relay requests 8001, the streamserver rotates the antenna and tunes, enigma2 waits for data without giving
+            # up. So "ready" = relay responds, not "has services". Services are learned afterwards, in the background.
             return '/stare'
         if self.profil.tip == 'dab':
             return '/dab/%s/lista' % fid
@@ -1990,9 +2159,9 @@ class Controlor(object):
                 return
             if getattr(self, '_pas_rapid', False) and _monoton() - self._releu_pornit_la >= PAS_RAPID_S:
                 self._pas_rapid = False
-                self._timer_asteptare.start(PAS_ASTEPTARE_MS, False)   # dupa primele secunde, pasul de dinainte
+                self._timer_asteptare.start(PAS_ASTEPTARE_MS, False)   # After the first few seconds, the previous step.
             if self._prin_8001() and self._rotorul_se_misca():
-                # streamserver-ul roteste antena: termenul curge doar dupa ce s-a oprit
+                # The streamserver rotates the antenna: the timeout only runs after it has stopped.
                 self._termen = max(self._termen, _monoton() + 20)
                 self.rotire = True
                 self._arata(_('Se roteste antena'))
@@ -2006,11 +2175,11 @@ class Controlor(object):
             if _monoton() > self._termen:
                 nume = self.feed.get('nume') or self.feed.get('id')
                 if self.profil.tip == 't2' and flux_criptat():
-                    # datele vin, dar toate pachetele PID-ului au bitii de criptare: nu e o lipsa de semnal
+                    # Data is coming, but all PID packets have encryption bits: it is not a signal loss.
                     self._esec(text_flux_criptat(self.feed))
                     return
-                # zap prin 8001 (DAB+ asteapta aici lista posturilor, deci datele): antena nu se mai roteste (rotirea
-                # muta termenul mai sus), deci canalul se reia singur dupa o pauza
+                # Zap via 8001 (DAB+ waits here for the channel list, so the data): the antenna is no longer rotating (rotation
+                # moves the timeout higher), so the channel resumes by itself after a pause.
                 self._esec_cu_reluare(_('Releul nu a primit date de la %s.') % nume,
                                       _('Releul nu a primit date de la %s. Incerc din nou singur peste %d min.'))
                 return
@@ -2036,7 +2205,7 @@ class Controlor(object):
         if self.stare != 'pregatire' or self.feed is None:
             return
         if not ok:
-            return   # releul inca porneste; mai incercam pana la termen
+            return   # The relay is still starting; we keep trying until the timeout.
         if self.profil.tip == 't2' and self.mod == 'zap':
             if not isinstance(raspuns, dict):
                 return
@@ -2049,8 +2218,8 @@ class Controlor(object):
             self._releu_gata = True
             self._servicii_cerute = False
             self._asteapta_prime_date_pana = _monoton() + PRIMELE_DATE_S
-            # playerul porneste inainte de date (acordul si rotirea le face sesiunea 8001): nota „Pornesc ...”
-            # ramane pe ecran pana vin primele date sau apare imaginea, ca ecranul negru sa nu ramana fara nimic
+            # The player starts before the data (tuning and rotation are done by the 8001 session): the note "Starting..."
+            # remains on the screen until the first data arrives or the image appears, so the black screen does not remain empty.
             self._arata_pornesc()
             self._porneste_playerul()
             return
@@ -2063,10 +2232,16 @@ class Controlor(object):
             if self._scriere_invatare is not None:
                 return
             token = self._scriere_invatare = object()
-            def salvate(ok, numar):
+            def salvate(ok, numar, baza=None):
                 if self._scriere_invatare is not token or self.mod != 'invata':
                     return
                 self._scriere_invatare = None
+                if baza and baza.get('eroare'):
+                    self.eroare_lamedb = text_lamedb(baza)
+                    self._invatare_gata(False, self.eroare_lamedb)
+                    return
+                if baza and baza.get('reparat'):
+                    self.reparatie_invatare = text_lamedb(baza)
                 self._invatare_gata(ok, numar if ok else _('Programele au fost citite, dar nu au putut fi salvate. Incearca din nou.'))
             self._memoreaza_servicii(servicii, salvate)
             return
@@ -2095,7 +2270,7 @@ class Controlor(object):
         self._reluat_dupa_date = False
         self._fara_imagine_notat = False
         self._criptat_spus = False
-        # inaintea playerului: bara citeste receptie.json cel mult o data la 2 s, iar PMT-ul poate veni in acest timp
+        # Before the player: the bar reads receptie.json at most once every 2 s, and the PMT can arrive during this time.
         self._scrie_receptie(fortat=True)
         self._in_repornire = True
         try:
@@ -2104,7 +2279,7 @@ class Controlor(object):
             self._in_repornire = False
 
     def _scrie_receptie(self, fortat=False):
-        """/tmp/hdsatelit/receptie.json pentru skin: la pornirea postului si apoi cel mult la 2 s (din paza)."""
+        """/tmp/hdsatelit/receptie.json for skin: at channel startup and then at most every 2 s (from watchdog)."""
         if self.stare != 'canta' or self.feed is None or self.mod not in ('zap', 'web'):
             return
         acum = _monoton()
@@ -2118,7 +2293,7 @@ class Controlor(object):
             jurnal.eroare(self.et, 'receptie.json')
 
     def receptie_web(self, ref):
-        """Datele din memorie pentru postul cerut de browser. Fara HTTP, fisiere sau citiri ale placii."""
+        """Data from memory for the channel requested by the browser. No HTTP, files, or board reads."""
         if self.feed is None or self.tp is None:
             return None
         fid = buchete._curata_id(self.feed.get('id'))
@@ -2138,7 +2313,7 @@ class Controlor(object):
                                self._ref_purtator if self._prin_8001() else None, time.time(), slot)
 
     def _text_cautare_oprita(self):
-        """Mesajul cand cautarea posturilor / programelor (mod „invata”) se opreste inainte de sfarsit."""
+        """Message when channel/program search ("learn" mode) stops before the end."""
         if self.profil.tip == 'dab':
             return _('Cautarea posturilor s-a oprit.')
         return _('Cautarea programelor s-a oprit.')
@@ -2152,11 +2327,11 @@ class Controlor(object):
         elif mod != 'web':
             self._popup(mesaj)
 
-    # ------------------------------------------------------------ reluarea dupa un esec adevarat pe 8001
+    # ------------------------------------------------------------ resumption after a real failure on 8001
     def _esec_cu_reluare(self, mesaj, mesaj_reluare):
-        """Esecul unui canal pornit de om prin 8001 (antena oprita, datele tot nu vin): ca _esec (releul oprit, tunerul
-        eliberat), dar canalul ramas pe ecran se porneste din nou singur dupa RELUARE_PAUZE_S. mesaj_reluare: acelasi
-        mesaj cu minutele pana la reluare (%s numele, %d minutele). In afara zap-ului prin 8001: _esec simplu."""
+        """Failure of a channel started by a human via 8001 (antenna stopped, data still not coming): like _esec (relay stopped,
+        tuner released), but the channel left on the screen starts again by itself after RELUARE_PAUZE_S. mesaj_reluare:
+        same message with minutes until resumption (%s name, %d minutes). Outside of zap via 8001: simple _esec."""
         if self.mod != 'zap' or not self._prin_8001() or self.feed is None or self.tp is None or self._playref is None:
             self._esec(mesaj)
             return
@@ -2179,15 +2354,15 @@ class Controlor(object):
             jurnal.eroare(self.et, 'reluarea dupa esec')
 
     def _anuleaza_reluarea(self):
-        """O reluare care astepta nu mai porneste (omul a ales un canal, alt start): pauzele incep iar de la prima."""
+        """A resumption that was waiting no longer starts (human chose a channel, different start): pauses start again from the first one."""
         if self._reluare is not None:
             self._reluare = None
             self._reluari = 0
             self._opreste_timer(self._timer_reluare)
 
     def _reluarea_inca_are_rost(self, r):
-        """Canalul reluat e tot serviciul curent, iar controlorul nu face altceva (omul n-a schimbat canalul, receptorul
-        nu e in asteptare: acolo serviciul e oprit)."""
+        """The resumed channel is still the current service, and the controller does nothing else (human did not change the channel, receiver
+        is not in standby: there the service is stopped)."""
         if r is None or self._reluare is not r or self.stare != 'oprit' or self.sesiune is None:
             return False
         try:
@@ -2197,7 +2372,7 @@ class Controlor(object):
         return aceeasi_ref(curent, r['text'])
 
     def _pas_reluare(self):
-        """Timerul reluarii: intai memoria driverului (in fundal), apoi pornirea canalului."""
+        """Resumption timer: first driver memory (in the background), then channel startup."""
         try:
             r = self._reluare
             if not self._reluarea_inca_are_rost(r):
@@ -2230,7 +2405,7 @@ class Controlor(object):
         except Exception:
             jurnal.eroare(self.et, 'reluarea dupa esec')
 
-    # ------------------------------------------------------------ paza
+    # ------------------------------------------------------------ guard
     def _porneste_paza(self):
         if self._timer_paza is None:
             from enigma import eTimer
@@ -2247,20 +2422,22 @@ class Controlor(object):
                 self._opreste_timer(self._timer_paza)
                 return
             if self._amanat is not None:
-                return                   # zap amanat pe alt feed: referinta curenta e a lui, nu a releului de acum
+                return                   # Deferred zap on another feed: current reference is its own, not the current relay's.
             nav = self.sesiune and self.sesiune.nav
             curent = _ref_text(nav.getCurrentlyPlayingServiceReference()) if nav else ''
             if not aceeasi_ref(curent, self.ref_asteptat):
                 self._paza_abateri += 1
                 if self._paza_abateri == 1:
-                    # dovada pe receptor pentru defectul 9: ce forma are referinta curenta fata de cea asteptata
+                    # Proof on the receiver for defect 9: what form the current reference has compared to the expected one.
                     asteptat = self.ref_asteptat
                     asteptat = compat.text_nativ(asteptat) if compat.e_text(asteptat) else _ref_text(asteptat)
                     jurnal.noteaza(self.et, 'paza: alta referinta, curent=%s asteptat=%s'
                                    % (compat.text_nativ(curent or '')[:80], (asteptat or '')[:80]))
                 if self._paza_abateri >= ABATERI_MAX:
-                    if self._poate_tine(curent):
-                        # oprire fara zap (stop, standby): s-au scurs deja ABATERI_MAX pasi
+                    if self._inregistreaza_feed():
+                        self.mod = 'web'
+                    elif self._poate_tine(curent):
+                        # Stop without zap (stop, standby): ABATERI_MAX steps have already passed.
                         self._tine('serviciul nostru nu mai ruleaza',
                                    max(PAZA_MS / 1000.0, TINERE_8001_S - ABATERI_MAX * PAZA_MS / 1000.0))
                     else:
@@ -2271,9 +2448,9 @@ class Controlor(object):
             if (self.stare == 'canta' and self.profil.tip == 't2' and not getattr(self, '_criptat_spus', True)
                     and acum - getattr(self, '_player_la', acum) >= CRIPTAT_DUPA_S and self.latime_video() <= 0
                     and flux_criptat(prag=CRIPTATE_SIGUR)):
-                # B46 (Silviu, forum 683, Abertis 30W pe SF8008): un flux BISS fara cheia lui in modulul de acces lasa
-                # ecranul negru, fara niciun cuvant (masurat pe receptorul de probe SF8008: 178935 de pachete criptate, 0 iesite). O data pe
-                # pornire, aceeasi fraza ca la cautare; canalul ramane pornit (cheia poate veni din modulul de acces).
+                # B46 (Silviu, forum 683, Abertis 30W on SF8008): a BISS stream without its key in the access module
+                # leaves the screen black, without a word (measured on the SF8008 test receiver: 178935 encrypted packets, 0 output). Once
+                # per startup, same phrase as at search; channel remains on (key can come from the access module).
                 self._criptat_spus = True
                 nume = self.feed.get('nume') or self.feed.get('id') if self.feed else ''
                 jurnal.noteaza_criptat(self.et, nume)
@@ -2282,19 +2459,19 @@ class Controlor(object):
                 self._stare_la = acum
                 self.fundal.lanseaza(fundal.cere_json, self._stare_paza, self.profil.url_releu('/stare'))
             if self.stare == 'canta' and self._tine_tuner():
-                self.tuner.reimprospateaza()     # semnalul pentru receptie.json si captura, citit in fundal
+                self.tuner.reimprospateaza()     # Signal for receptie.json and capture, read in the background.
             elif self.stare == 'canta' and self._prin_8001():
                 self._citeste_semnalul_purtatorului(acum)
             if self._nota_pornire and self.latime_video() > 0:
-                self._nota_pornire = False       # imaginea a venit inaintea primei citiri /stare cu date
+                self._nota_pornire = False       # Image arrived before the first /status read with data.
                 self._ascunde()
             if self.stare == 'canta' and self.ultima_stare_releu:
-                self._scrie_receptie()           # la 2 s cu semnalul proaspat; starea releului e cea de la ultimul /stare
+                self._scrie_receptie()           # At 2 s with fresh signal; relay status is the one from the last /status.
         except Exception:
             jurnal.eroare(self.et, 'paza')
 
     def _pas_paza_web(self):
-        """Numai starea si semnalul feed-ului. Nu citeste playerul TV si nu reia acordul."""
+        """Only feed status and signal. Does not read the TV player and does not resume tuning."""
         if self.stare != 'canta' or not self._abonamente_web:
             return
         acum = _monoton()
@@ -2316,9 +2493,9 @@ class Controlor(object):
         return 8.0 if self.profil.tip == 'dab' else 5.0
 
     def _numara_utile(self, r, acum):
-        """T2 fara semnal (vazut pe 53E): octetii intrati din 8001 pot creste fara nicio data utila, iar
-        marcajul de pornire se stergea ca dupa o redare buna. Aici se numara ce iese chiar din releu: T2 octetii iesiti
-        din decapsulatoare, DAB cadrele. Daca /stare nu are aceste campuri (releu vechi), nu se numara nimic."""
+        """T2 without signal (seen on 53E): bytes entered from 8001 can increase without any useful data,
+        and the startup marker was deleted as after a good playback. Here we count what comes out of the relay: T2 bytes
+        out of decapsulators, DAB frames. If /status does not have these fields (old relay), nothing is counted."""
         utile = None
         try:
             if self.profil.tip == 't2':
@@ -2340,14 +2517,14 @@ class Controlor(object):
         self._ultimele_utile = utile
 
     def _pe_placa(self):
-        """Postul curent se reda prin placa (tipul 1 cu sursa http, eHdsFluxHttp): T2, si DAB in forma TS. Atunci
-        programul (PAT/PMT) se poate citi din serviciu; la 4097 (servicemp3) nu."""
+        """Current channel is played through the board (type 1 with http source, eHdsFluxHttp): T2, and DAB in TS form. Then the
+        program (PAT/PMT) can be read from the service; at 4097 (servicemp3) it cannot."""
         if self.profil.tip == 't2':
             return True
         return _ref_text(self.ref_asteptat or '').split(':', 1)[0] == '1'
 
     def _are_program(self):
-        """Serviciul curent are tabelul programului (PMT gasit dupa PAT)? True / False; None daca nu se poate afla."""
+        """Does the current service have the program table (PMT found after PAT)? True / False; None if it cannot be determined."""
         try:
             from enigma import iServiceInformation
             s = self.sesiune.nav.getCurrentService()
@@ -2359,12 +2536,12 @@ class Controlor(object):
             return None
 
     def _reia_dupa_date_tarzii(self, acum):
-        """T2 si DAB pe placa (_pe_placa): playerul porneste cand releul raspunde, uneori inainte de date; enigma2 cauta
-        PAT-ul numai PAT_TERMEN_S. O singura hotarare pe pornirea playerului, luata dupa starea serviciului, nu dupa
-        ceas: la RELUARE_DUPA_S de la pornire, cu datele utile curgand, serviciul fara tabelul programului (sPMTPID) a
-        pierdut PAT-ul, deci playerul porneste o data din nou pe aceeasi referinta (releul si sesiunea 8001 raman). Cu
-        programul gasit imaginea sau sunetul merg si nu se atinge nimic; fara raspuns de la info nu se reporneste
-        nimic."""
+        """T2 and DAB on board (_pe_placa): player starts when the relay responds, sometimes before data; enigma2 searches
+        for PAT only PAT_TERMEN_S. A single decision on player startup, taken after service status, not after clock:
+        at RELUARE_DUPA_S from startup, with useful data flowing, service without program table (sPMTPID) lost the
+        PAT, so the player starts once again on the same reference (relay and 8001 session remain). With the program
+        found, image or sound works and nothing is touched; without response from info, nothing is
+        restarted."""
         if (not self._pe_placa() or self.mod != 'zap' or self._reluat_dupa_date or not self._player_la
                 or not self._utile_de_la or acum - self._player_la < RELUARE_DUPA_S):
             return
@@ -2388,16 +2565,16 @@ class Controlor(object):
             self._in_repornire = False
 
     def _reporneste_dupa_aruncare(self, r, acum):
-        """T2 pe placa: clienti_aruncati din /stare a crescut de la pornirea de acum a playerului si releul nu mai are
-        niciun client => playerul nu mai citea si a fost aruncat; il pornesc din nou pe loc pe aceeasi referinta (vezi
-        REPORNIRI_ARUNCARE_MAX). True daca l-a pornit (paza de acum se opreste aici)."""
+        """T2 on board: clienti_aruncati from /status increased since the current player startup and the relay has no
+        more clients => player was not reading and was thrown; I start it again on the spot on the same reference (see
+        REPORNIRI_ARUNCARE_MAX). True if it started it (current watchdog stops here)."""
         if self.profil.tip != 't2' or self.mod != 'zap' or not self._pe_placa() or not self._player_la:
             return False
         n = r.get('clienti_aruncati') if isinstance(r, dict) else None
         if not isinstance(n, int) or isinstance(n, bool):
             return False
         if self._aruncati_player_la != self._player_la:
-            # o pornire noua a playerului: aruncarile de dinainte (playerul vechi, la zap) nu se numara
+            # A new player startup: previous throws (old player, at zap) are not counted.
             self._aruncati_player_la = self._player_la
             self._aruncati_vazuti = n
             return False
@@ -2428,10 +2605,10 @@ class Controlor(object):
         return True
 
     def _noteaza_fara_imagine(self, acum):
-        """T2 pe placa: la RELUARE_DUPA_S de la pornirea playerului, cu datele utile curgand, programul gasit si un PID
-        video, dar fara imagine: un singur rand in jurnal pe pornirea playerului. Asa arata decodorul video care nu a
-        pornit (in nucleu: „VDEC_Chan_Create ... no memory” in /home/root/logs/messages), deosebit de un flux
-        care nu vine. Nu se reporneste nimic: o repornire nu ajuta cand decodorul nu-si gaseste memoria."""
+        """T2 on board: at RELUARE_DUPA_S from player startup, with useful data flowing, program found and a video PID, but
+        no image: a single line in the log at player startup. This is what a video decoder that didn't start looks like
+        (in kernel: "VDEC_Chan_Create ... no memory" in /home/root/logs/messages), distinct from a stream that
+        doesn't arrive. Nothing is restarted: a restart doesn't help when the decoder doesn't find its memory."""
         if (self._fara_imagine_notat or self.profil.tip != 't2' or self.mod != 'zap' or not self._player_la
                 or not self._utile_de_la or acum - self._player_la < RELUARE_DUPA_S):
             return
@@ -2443,9 +2620,9 @@ class Controlor(object):
                                                                         (self.ref_asteptat or '')[:80]))
 
     def _redare_buna(self, acum):
-        """Redarea merge de REDARE_BUNA_S cu date adevarate? Cu contorul datelor utile: a crescut de atata timp si
-        creste si acum. Fara el (releu vechi): dupa octetii din /stare, ca inainte. Pe placa (_pe_placa) si serviciul
-        trebuie sa aiba programul (PMT gasit): datele releului singure nu spun ca decodorul le primeste."""
+        """Does playback run for REDARE_BUNA_S with real data? With the useful data counter: it has increased for that long
+        and is still increasing. Without it (old relay): after bytes from /status, as before. On board (_pe_placa) and service
+        must also have the program (PMT found): relay data alone does not say the decoder receives them."""
         if self._pe_placa() and self._are_program() is False:
             return False
         if self._ultimele_utile is not None:
@@ -2454,14 +2631,14 @@ class Controlor(object):
         return acum - max(self._marcaj_la, self._flux_de_la) >= marcaj.REDARE_BUNA_S
 
     def _stare_paza(self, ok, r):
-        """Paznicul releului: fara octeti noi N secunde (DAB 8, T2 5) cat canta = reacord si releu nou."""
+        """Relay watchdog: no new bytes for N seconds (DAB 8, T2 5) while playing = retune and new relay."""
         if self.stare != 'canta':
             return
         agatat = False
         if not ok or not isinstance(r, dict):
             if not self.releu.ruleaza():
-                return   # releul cazut il prinde supraveghetorul procesului
-            r = {}       # procesul traieste dar /stare nu raspunde (releu agatat): se socoteste ca fara octeti
+                return   # the fallen relay is caught by the process supervisor
+            r = {}       # Process is alive but /status does not respond (relay hung): counted as no bytes.
             agatat = True
         else:
             self.ultima_stare_releu = r
@@ -2469,7 +2646,7 @@ class Controlor(object):
         acum = _monoton()
         if self._prin_8001():
             if self._rotorul_se_misca():
-                # antena se roteste pentru streamserver: nu e lipsa de date, doar asteptam (fara alt zap)
+                # Antenna rotates for streamserver: not a lack of data, just waiting (no other zap).
                 self.rotire = True
                 self._asteapta_prime_date_pana = max(self._asteapta_prime_date_pana, acum + 30)
                 self._arata(_('Se roteste antena'))
@@ -2511,17 +2688,17 @@ class Controlor(object):
             if self._reincercari_date and acum - self._flux_de_la >= LINISTE_RESETARE_S:
                 self._reincercari_date = 0
             if self._reluari and acum - self._flux_de_la >= LINISTE_RESETARE_S:
-                self._reluari = 0         # datele merg de un minut: o reluare viitoare incepe iar cu pauza cea scurta
+                self._reluari = 0         # Data has been running for a minute: a future resumption starts again with the short pause.
             if self._marcaj_la is not None and self._redare_buna(acum):
                 self._sterge_marcaj('redarea merge de %d s' % marcaj.REDARE_BUNA_S)
             return
         if not self._date_la:
             if self._asteapta_prime_date_pana and acum < self._asteapta_prime_date_pana:
-                return   # T2: primii octeti pot intarzia cat acordeaza streamserver-ul
+                return   # T2: first bytes may be delayed while the streamserver tunes
             self._date_la = acum
         if self._prin_8001() and not agatat:
-            # releul raspunde si se reconecteaza singur la 8001 (cu limita de sesiuni): un releu nou ar insemna inca o
-            # sesiune (4 MB pierduti in driver). Se renunta dupa FARA_DATE_8001_S, fara reporniri.
+            # Relay responds and reconnects by itself to 8001 (with session limit): a new relay would mean another
+            # session (4 MB lost in driver). Gives up after FARA_DATE_8001_S, without restarts.
             if acum - self._date_la < FARA_DATE_8001_S:
                 return
             nume = self.feed.get('nume') or self.feed.get('id')
@@ -2529,7 +2706,7 @@ class Controlor(object):
                            % (acum - self._date_la, 'au venit date' if self._a_curs else 'niciun octet',
                               self._purtator_jurnal))
             self._reincercari_date = 0
-            # antena nu se mai roteste (altfel se astepta mai sus), deci esecul e adevarat: canalul se reia dupa o pauza
+            # Antenna no longer rotates (otherwise it would wait above), so the failure is real: channel resumes after a pause.
             if self._a_curs:
                 self._esec_cu_reluare(_('Nu mai vin date de la %s. Tunerul a fost eliberat.') % nume,
                                       _('Nu mai vin date de la %s. Incerc din nou singur peste %d min.'))
@@ -2566,8 +2743,8 @@ class Controlor(object):
         self._memoreaza_servicii(servicii)
 
     def _memoreaza_servicii(self, servicii, dupa_salvare=None):
-        """Serviciile invatate, buchetul si purtatorii se scriu in fundal; reincarcarile enigma2 vin in firul
-        principal, doar daca s-a schimbat ceva."""
+        """Learned services, bouquet, and carriers are written in the background; enigma2 reloads come in the
+        main thread, only if something changed."""
         try:
             fid = buchete._curata_id(self.feed.get('id'))
             def scrise(ok, rez):
@@ -2575,8 +2752,8 @@ class Controlor(object):
                 if ok:
                     self._servicii_cache[fid] = buchete._servicii_curate(self.profil, servicii)[:500]
                 if dupa_salvare:
-                    dupa_salvare(ok and bool(rez.get('servicii')) if ok else False,
-                                  rez.get('servicii', 0) if ok else 0)
+                    numar = rez.get('servicii', 0) if ok else 0
+                    dupa_salvare(bool(numar), numar, rez.get('lamedb') if ok else None)
             if not self.fundal_disc.lanseaza(_sub_zavor, scrise, self._scrie_servicii, fid, servicii,
                                             self.lista(), self.feeduri_active() | set([fid])):
                 if dupa_salvare:
@@ -2587,8 +2764,8 @@ class Controlor(object):
                 dupa_salvare(False, 0)
 
     def _scrie_servicii(self, fid, servicii, lista, active):
-        """In firul de fundal: doar fisiere, nimic din enigma2."""
-        rez = {'buchete': False, 'lamedb': False, 'servicii': 0}
+        """In the background thread: files only, nothing from enigma2."""
+        rez = {}
         buchete.salveaza_servicii(self.profil, fid, servicii)
         memorate = (buchete.citeste_servicii(self.profil).get(fid) or {}).get('servicii') or []
         curate = buchete._servicii_curate(self.profil, servicii)
@@ -2597,8 +2774,7 @@ class Controlor(object):
         rez['servicii'] = len(memorate)
         rez['buchete'] = bool(buchete.reface(self.profil, lista, reincarca=False).get('schimbat'))
         from . import lamedb
-        rez['lamedb'] = bool(lamedb.actualizeaza(lista, reincarca=False, active=active,
-                                                 tip=self.profil.tip).get('schimbat'))
+        rez['lamedb'] = lamedb.actualizeaza(lista, reincarca=False, active=active, tip=self.profil.tip)
         return rez
 
     def _servicii_scrise(self, ok, rez):
@@ -2607,12 +2783,12 @@ class Controlor(object):
             return
         if rez.get('buchete'):
             buchete.reincarca_buchete()
-        if rez.get('lamedb'):
+        if (rez.get('lamedb') or {}).get('schimbat'):
             from . import lamedb
             lamedb.reincarca_servicii()
 
     def latime_video(self):
-        """Martorul imaginii (dovedit pe receptor): latimea din info-ul serviciului. -1 daca nu se stie."""
+        """Image witness (proven on receiver): width from service info. -1 if unknown."""
         try:
             from enigma import iServiceInformation
             s = self.sesiune.nav.getCurrentService()
@@ -2621,10 +2797,10 @@ class Controlor(object):
         except Exception:
             return -1
 
-    # ------------------------------------------------------------ releul cade
+    # ------------------------------------------------------------ relay falls
     def _releu_repornit(self, numar):
         jurnal.noteaza(self.et, 'releul repornit (%d)' % numar)
-        fundal.inchide_conexiunile(self.profil.port_control)     # conexiunea spre releul mort nu se mai refoloseste
+        fundal.inchide_conexiunile(self.profil.port_control)     # Connection to the dead relay is no longer reused.
         if self.stare == 'canta' and self.mod in ('zap', 'web'):
             self.stare = 'pregatire'
             self._asteapta_releul()
@@ -2634,8 +2810,10 @@ class Controlor(object):
     def _releu_renunta(self, mesaj):
         self._esec(mesaj)
 
-    # ------------------------------------------------------------ oprirea si cedarea
+    # ------------------------------------------------------------ stopping and yielding
     def cedeaza(self, motiv, opreste_serviciul=False):
+        if self._inregistreaza_feed():
+            return
         canta = self.stare in ('canta', 'pregatire') and self.mod == 'zap'
         if self.mod == 'invata':
             self._ref_inainte = None
@@ -2647,8 +2825,8 @@ class Controlor(object):
             self._opreste_serviciul_dupa()
 
     def _opreste_serviciul_dupa(self):
-        """Serviciul nostru care ruleaza se opreste la urmatoarea trecere prin bucla principala (nu din mijlocul unui
-        apel al Navigation sau al pazei): Navigation il uita, deci alegerea lui din nou (lista, web) il porneste."""
+        """Our running service stops at the next pass through the main loop (not from the middle of a
+        Navigation or watchdog call): Navigation forgets it, so choosing it again (list, web) starts it."""
         try:
             from enigma import eTimer
             t = eTimer()
@@ -2691,7 +2869,7 @@ class Controlor(object):
         self.tuner.elibereaza()
         self.coord.elibereaza_tuner(self)
         self.fundal.opreste()
-        # 0.1.4: fara CLOSE_WAIT ramas in enigma2 spre releul oprit (conexiunea tinuta a pazei)
+        # 0.1.4: no CLOSE_WAIT left in enigma2 toward the stopped relay (connection held by watchdog).
         fundal.inchide_conexiunile(self.profil.port_control)
         self._opreste_timer(self._timer_asteptare)
         self._opreste_timer(self._timer_paza)
@@ -2703,7 +2881,7 @@ class Controlor(object):
         self._utile_de_la = self._utile_la = 0.0
         self._nota_pornire = False
         self._semnal_purtator = None
-        self.rotire = False           # randul de stare (TV, /dabt2, bataia) nu mai spune ca antena se roteste
+        self.rotire = False           # Status line (TV, /dabt2, beat) no longer says the antenna is rotating.
         self.stare = 'oprit'
         self.mod = None
         self._scriere_invatare = None
@@ -2720,18 +2898,18 @@ class Controlor(object):
             except Exception:
                 pass
 
-    # ------------------------------------------------------------ invatarea posturilor fara zap
+    # ------------------------------------------------------------ learning channels without zap
     def servicii_invatate(self, feed_id):
-        """Posturile / serviciile invatate ale unui feed: cele tinute de la ultima invatare, altfel servicii.json
-        (citire mica). [] daca nu se stie nimic."""
+        """Learned channels/services for a feed: those kept from the last learning, otherwise servicii.json
+        (small read). [] if nothing is known."""
         fid = buchete._curata_id(feed_id)
         if self._servicii_cache.get(fid):
             return list(self._servicii_cache[fid])
         return list((buchete.citeste_servicii(self.profil).get(fid) or {}).get('servicii') or [])
 
     def invata(self, feed, tp, la_gata):
-        """Acord + releu doar cat sa aflam posturile / serviciile. la_gata(ok, numar_sau_mesaj).
-        Serviciul care rula se opreste (tunerul e unul) si se repune la sfarsit."""
+        """Tuning + relay only as long as to find channels / services. la_gata(ok, numar_sau_mesaj).
+        The running service stops (the tuner is one) and is restored at the end."""
         self.repunere = None
         try:
             nav = self.sesiune.nav
@@ -2763,11 +2941,11 @@ class Controlor(object):
                 jurnal.eroare(self.et, 'la_invatat')
 
     def _repune(self, inainte, prin_8001):
-        """Dupa invatare: canalul de dinainte porneste din nou, cu pornire fortata (un playService simplu pe aceeasi
-        referinta nu face nimic in Navigation, iar o pornire cazuta pe tuner ocupat lasa ultimul cadru pe ecran).
-        Daca invatarea a mers prin 8001 si sesiunea de pe purtator inca tine tunerul (streamserverul altor imagini o
-        inchide abia in bucla principala), pornirea asteapta eliberarea, ca la plecarea de pe un canal 8001.
-        Verificarea de la VERIFICARE_TUNER_S da un zap din nou, o singura data, daca serviciul a ramas fara tuner."""
+        """After learning: the previous channel starts again, with forced start (a simple playService on the same
+        reference does nothing in Navigation, and a start failed on a busy tuner leaves the last frame on screen).
+        If learning went through 8001 and the session on the carrier still holds the tuner (other images' streamserver
+        closes it only in the main loop), the start waits for release, like when leaving an 8001 channel.
+        The check from VERIFICARE_TUNER_S does a zap again, only once, if the service remained without a tuner."""
         nav = self.sesiune.nav
         text = _ref_text(inainte)
         curent = _ref_text(nav.getCurrentlyPlayingServiceReference())
@@ -2780,8 +2958,8 @@ class Controlor(object):
         except Exception:
             standby = None
         if standby is not None:
-            # in standby nu porneste nimic acum: standby-ul tine minte canalul (invatarea il oprise, deci tinea minte
-            # niciunul) si il porneste la iesire
+            # in standby nothing starts now: standby remembers the channel (learning had stopped it, so it remembered
+            # none) and starts it on exit
             if getattr(standby, 'prev_running_service', None) is None:
                 standby.prev_running_service = inainte
             jurnal.noteaza(self.et, 'dupa invatare receptorul e in standby: %s porneste la iesirea din standby'
@@ -2809,13 +2987,13 @@ class Controlor(object):
         jurnal.noteaza(self.et, 'dupa invatare repornesc %s' % text[:80])
         nav.playService(inainte, checkParentalControl=False, forceRestart=True)
         if self._verificare is None or not self._verificare.get('repunere'):
-            self.repunere = None              # fara verificare (flux, alt transponder al purtatorului): nimic de urmarit
+            self.repunere = None              # no check (stream, other transponder of the carrier): nothing to track
 
     def _inchide_sesiunile_8001(self, motiv):
-        """Imaginea HDSatelit: sesiunile serverului local 8001 de pe purtatorul nostru se opresc acum, in firul
-        principal, deci tunerul e liber cand se intoarce functia (altfel s-ar elibera abia dupa ce bucla principala
-        prelucreaza plecarea releului, iar un canal pornit imediat dupa ar ramane fara tuner). Pe alte imagini nu
-        exista serverul local: streamserverul enigma2 il elibereaza singur, iar pornirea asteapta (_eliberare)."""
+        """HDSatelit image: local 8001 server sessions on our carrier stop now, in the main thread, so the tuner
+        is free when the function returns (otherwise it would be released only after the main loop processes the relay
+        departure, and a channel started immediately after would be left without a tuner). On other images the local
+        server does not exist: the enigma2 streamserver releases it itself, and the start waits (_eliberare)."""
         if not self._ref_purtator or not fir.in_principal():
             return 0
         try:
@@ -2839,10 +3017,10 @@ class Controlor(object):
             pass
 
     def _tuner_8001_refuzat(self):
-        """Imaginea: sesiunea 8001 a purtatorului a fost refuzata de REFUZURI_8001_MAX ori la rand (inregistrarea nu
-        porneste: tunerul de satelit e luat de o inregistrare sau de alt canal). Atunci asteptarea datelor se opreste,
-        mesajul apare pe loc, nu dupa PRIMELE_DATE_S + FARA_DATE_8001_S de ecran negru, iar serviciul se opreste (fara
-        el Navigation l-ar tine ca serviciu curent, iar alegerea lui din nou n-ar face nimic). -> True daca s-a oprit."""
+        """Image: the carrier's 8001 session was refused REFUZURI_8001_MAX times in a row (recording does not start:
+        satellite tuner is taken by a recording or another channel). Then data waiting stops, the message appears
+        immediately, not after PRIMELE_DATE_S + FARA_DATE_8001_S of black screen, and the service stops (without it
+        Navigation would keep it as the current service, and choosing it again would do nothing). -> True if it stopped."""
         if not self._prin_8001() or not self._ref_purtator or not fir.in_principal():
             return False
         try:
@@ -2861,9 +3039,9 @@ class Controlor(object):
         return True
 
     def _citeste_semnalul_purtatorului(self, acum):
-        """8001: tunerul il tine sesiunea serverului (sau streamserverul), nu controlorul; semnalul frontend-ului de
-        satelit al purtatorului se citeste in fundal (ioctl, ca la captura), cel mult o data la receptie.PAS_S, pentru
-        receptie.json (bara)."""
+        """8001: the tuner is held by the server session (or streamserver), not the controller; the carrier's
+        satellite frontend signal is read in the background (ioctl, like for capture), at most once per PAS_S, for
+        receptie.json (bar)."""
         if self.tp is None or acum - self._semnal_la < receptie.PAS_S:
             return
         if self._fundal_semnal is None:
@@ -2892,8 +3070,8 @@ class Controlor(object):
         self._arata(_('Pornesc %s') % (self.feed.get('nume') or self.feed.get('id')) if self.feed else '')
 
     def _mesaj_canal(self, ref, text):
-        """Fereastra scurta despre un canal care nu e al nostru (de pilda cel de dinainte de invatare): numele lui
-        deasupra, nu titlul DVB-T2 / DAB+ al profilului."""
+        """Short window about a channel that is not ours (e.g., the one before learning): its name above,
+        not the profile's DVB-T2 / DAB+ title."""
         try:
             from Tools.Notifications import AddPopup
             from Screens.MessageBox import MessageBox
@@ -2902,7 +3080,7 @@ class Controlor(object):
         except Exception:
             jurnal.eroare(self.et, 'mesajul canalului')
 
-    # ------------------------------------------------------------ mesaje
+    # ------------------------------------------------------------ messages
     def _arata(self, text):
         if self.mod == 'web':
             return

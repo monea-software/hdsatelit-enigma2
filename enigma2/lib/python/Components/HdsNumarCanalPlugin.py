@@ -1,40 +1,40 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# HDSatelit 0.8.0 (LCN0412A, AS422/AS254, Vu+ Duo2): numarul canalului asa cum il numara pluginurile vechi (LCD4linux
-# getNumber), din memorie.
+# HDSatelit 0.8.0 (LCN0412A, AS422/AS254, Vu+ Duo2): channel number as counted by old plugins (LCD4linux
+# getNumber), from memory.
 #
-# Pluginurile de afisaj (LCD4linux 5.0.43, plugin.py getNumber) afla numarul canalului numarand, la FIECARE apel, toate
-# serviciile din toate buchetele listei (getBouquetList), cu getNext/valid/flags/== pe fiecare, pana dau de el; cand lista
-# deschisa nu e un buchet din lista buchetelor (Toate, sateliti, furnizori) sau canalul nu e acolo, le numara pe toate si dau
-# None. Cu 224 de buchete si 13.402 servicii, firul interfetei statea 3-39 s la fiecare schimbare de canal (AS422, 04.12).
+# Display plugins (LCD4linux 5.0.43, plugin.py getNumber) find the channel number by counting, at EVERY call, all services
+# in all bouquets of the list (getBouquetList), with getNext/valid/flags/== on each, until they find it; when the open list is
+# not a bouquet from the bouquet list (All, satellites, providers) or the channel is not there, they count them all and return
+# None. With 224 of bouquets and 13.402 services, the interface thread stayed 3-39 s at each channel change (AS422, 04.12).
 #
-# numarCaInBuchete(ref) da ACELASI rezultat ca acea numaratoare (aceeasi ordine a buchetelor, aceeasi masca isMarker |
-# isDirectory, deci fara semnele numerotate si fara alternative_number_mode, numarul cumulat peste buchete, None unde ea da
-# None), dintr-un index construit in pasi pe firul interfetei. Enumerarea SWIG si stat-urile cedeaza controlul intre
-# operatii: getContent pe un buchet intreg nu poate fi intrerupt. Cheia toCompareString = type + data + path ramane cea
-# a egalitatii eServiceReference::operator==. Indexul se reface numai cand s-a schimbat ceva de care depinde numaratoarea:
-#   - versiunea buchetelor (Screens/ChannelSelection.hds_stare_numerotare_la_zi.versiune: reloadBouquets, apelurile de
-#     buchete ale pluginurilor, lista editabila addService/removeService/moveService), aceeasi ca la numerele listei;
-#   - radacina buchetelor (TV <-> Radio), setarea multibouquet sau alta lista de canale;
-#   - fisierele buchetelor (marimea si ora scrierii, privite cel mult o data la PAUZA_FISIERE secunde): scanarea si Fast Scan
-#     din C++ schimba buchetele fara versiune, dar le scriu pe disc (eBouquet::flushChanges).
-# Pluginurile isi pastreaza functia lor: adaptarea lor (Components/HdsAdaptariPluginuri.py) o inlocuieste cu aceasta; unde
-# indexul nu se poate face (alta lista decat ChannelSelection, referinta fara toCompareString), se cheama functia lor.
+# numarCaInBuchete(ref) gives the SAME result as that count (same bouquet order, same mask isMarker | isDirectory, so
+# without numbered signs and without alternative_number_mode, number accumulated over bouquets, None where it gives None),
+# from an index built in steps on the interface thread. SWIG enumeration and stats yield control between operations:
+# getContent on an entire bouquet cannot be interrupted. The key toCompareString = type + data + path remains that of
+# the equality eServiceReference::operator==. The index is rebuilt only when something the count depends on has changed:
+#   - bouquet version (Screens/ChannelSelection.hds_stare_numerotare_la_zi.versiune: reloadBouquets, plugin
+#     bouquet calls, editable list addService/removeService/moveService), same as for list numbers;
+#   - bouquet root (TV <-> Radio), multibouquet setting or other channel list;
+#   - bouquet files (size and write time, checked at most once every PAUZA_FISIERE seconds): C++ scan and Fast Scan change
+#     bouquets without version, but write them to disk (eBouquet::flushChanges). Plugins
+# keep their function: their adaptation (Components/HdsAdaptariPluginuri.py) replaces it with this one; where the index
+# cannot be made (list other than ChannelSelection, reference without toCompareString), their function is called.
 
 import os
 import time
 import weakref
 
-MASCA = 64 | 1          # eServiceReference.isMarker | eServiceReference.isDirectory, ca in pluginuri
-PAUZA_FISIERE = 2.0     # secunde intre doua priviri ale fisierelor buchetelor (un stat pe fisier; zap-urile repezi nu le refac)
-_index = None           # numai rezultatul complet poate deveni _index
+MASCA = 64 | 1          # eServiceReference.isMarker | eServiceReference.isDirectory, as in plugins
+PAUZA_FISIERE = 2.0     # seconds between two bouquet file checks (a file stat; fast zaps do not rebuild them)
+_index = None           # only the complete result can become _index
 _lucru = None
 _ceas = None
 _esec = None
-BUGET_PAS = 0.004       # cooperativ: un apel SWIG/stat individual nu poate fi intrerupt
-MAX_OPERATII_PAS = 128  # plafon si cand ceasul nu avanseaza intre operatii
-PAUZA_PAS_MS = 1        # cedeaza buclei UI fara pauza lunga dupa fiecare buchet
+BUGET_PAS = 0.004       # cooperative: an individual SWIG/stat call cannot be interrupted
+MAX_OPERATII_PAS = 128  # ceiling and when the clock does not advance between operations
+PAUZA_PAS_MS = 1        # yield to the UI loop without a long pause after each bouquet
 
 
 def _dosarConfig():
@@ -46,7 +46,7 @@ def _dosarConfig():
 
 
 def _fisierBuchet(cale):
-	"""Fisierul unui buchet din calea lui (FROM BOUQUET "userbouquet.x.tv" ORDER BY bouquet), sau None."""
+	"""The file of a bouquet from its path (FROM BOUQUET "userbouquet.x.tv" ORDER BY bouquet), or None."""
 	try:
 		i = cale.index('FROM BOUQUET "') + len('FROM BOUQUET "')
 		j = cale.index('"', i)
@@ -57,7 +57,7 @@ def _fisierBuchet(cale):
 
 
 def _semnatura(fisiere):
-	"""(marime, ora scrierii) pentru fiecare fisier; None pentru cele care lipsesc. Fara citirea fisierelor."""
+	"""(size, write time) for each file; None for missing ones. Without reading the files."""
 	semn = []
 	for f in fisiere:
 		try:
@@ -74,10 +74,7 @@ def _versiuneBuchete():
 
 
 def _construieste(radacina, cheie, fisierRadacina, slab):
-	"""Operatii mici pe firul UI; generatorul nu retine lista de canale.
-	getContent pe un buchet intreg nu poate fi intrerupt, de aceea enumeram.
-	Cheia toCompareString pastreaza egalitatea type + data + path din LCN.
-	"""
+	"""Read bounded slices on the UI thread without retaining the channel list."""
 	from enigma import eServiceCenter, eServiceReference
 	inceput = time.monotonic()
 	h = eServiceCenter.getInstance()
@@ -88,7 +85,7 @@ def _construieste(radacina, cheie, fisierRadacina, slab):
 	for f in fisiere:
 		semne.extend(_semnatura([f]))
 		yield
-	# Ordinea si filtrarea getBouquetList, fara getName pentru nume nefolosite.
+	# getBouquetList order and filtering, without getName for unused names.
 	buchete = h.list(radacina) if cheie[1] else None
 	yield
 	numar = servicii = 0
@@ -119,23 +116,30 @@ def _construieste(radacina, cheie, fisierRadacina, slab):
 			yield
 			if lista is not None:
 				numere = {}
-				while True:
-					r = lista.getNext()
-					yield
-					if not r.valid():
-						break
-					c = r.toCompareString()
-					if not r.flags & MASCA:
-						numar += 1
-					numere.setdefault(c, numar)
-					global_.setdefault(c, numar)
-					servicii += 1
+				citeste = getattr(lista, "hdsNumberRows", None)
+				gata = False
+				while not gata:
+					if citeste is not None:
+						lot, gata = citeste()
+					else:
+						# Older binaries expose only the single-row cursor.
+						r = lista.getNext()
+						yield
+						if not r.valid():
+							break
+						lot = ((r.toCompareString(), r.flags),)
+					for c, flags in lot:
+						if not flags & MASCA:
+							numar += 1
+						numere.setdefault(c, numar)
+						global_.setdefault(c, numar)
+						servicii += 1
 					yield
 				pe_buchet.setdefault(bouquet.toCompareString(), []).append(numere)
 				yield
 		if not cheie[1]:
 			break
-	# Scanarile pot scrie fara versiune in timpul construirii.
+	# Scans can write without version during construction.
 	for f, semn in zip(fisiere, semne):
 		if _semnatura([f])[0] != semn:
 			raise RuntimeError("buchetele s-au schimbat in timpul indexarii")
@@ -147,7 +151,7 @@ def _construieste(radacina, cheie, fisierRadacina, slab):
 
 
 def _verifica(index):
-	"""Si cache-ul cald verifica fisierele pe bucati, nu toate stat-urile intr-un apel UI."""
+	"""And the warm cache checks files in chunks, not all stats in one UI call."""
 	for f, semn in zip(index["fisiere"], index["semn"]):
 		if _semnatura([f])[0] != semn:
 			return None
@@ -223,14 +227,14 @@ def _programeaza(lista, cheie, fisierRadacina, index=None):
 	_lucru = {"lista": slab, "cheie": cheie,
 			"generator": _verifica(index) if index is not None else
 				_construieste(lista.bouquet_root, cheie, fisierRadacina, slab)}
-	# In verificare ramane disponibil numai indexul complet validat anterior.
-	# Daca un stat arata o schimbare, _pas il retrage inainte de reconstructie.
+	# Only the previously validated complete index remains available during
+	# verification. If a stat shows a change, _pas withdraws it before reconstruction.
 	_index = index
 	_ceas.start(PAUZA_PAS_MS, True)
 
 
 def _slab(obiect):
-	"""Referinta slaba la lista de canale (indexul n-o tine in viata); obiectul insusi unde nu se poate."""
+	"""Weak reference to the channel list (the index does not keep it alive); the object itself where not possible."""
 	try:
 		return weakref.ref(obiect)
 	except TypeError:
@@ -238,8 +242,8 @@ def _slab(obiect):
 
 
 def _cheie(servicelist):
-	"""Ce determina lista buchetelor: radacina ei, setarea multibouquet, versiunea buchetelor (lista de canale insasi se
-	compara separat, prin referinta, nu prin id: un obiect nou poate lua adresa unuia sters)."""
+	"""What determines the bouquet list: its root, multibouquet setting, bouquet version (the channel list itself is compared
+	separately, by reference, not by id: a new object can take the address of a deleted one)."""
 	from Components.config import config
 	radacina = servicelist.bouquet_root
 	return (radacina.toString(), bool(config.usage.multibouquet.value), _versiuneBuchete()), \
@@ -247,14 +251,14 @@ def _cheie(servicelist):
 
 
 def _laZi(index, servicelist, cheie):
-	"""Cache complet in termenul LCN; dupa termen se verifica incremental."""
+	"""Full cache within the LCN term; after the term it is verified incrementally."""
 	return (index is not None and index["cheie"] == cheie and index["lista"]() is servicelist and
 			time.monotonic() - index["privit"] < PAUZA_FISIERE)
 
 
 def numarCaInBuchete(actservice, original=None):
-	"""Contract LCN; None pana la terminarea indexului, fara bucla lenta a pluginului.
-	Numai referintele/listele incompatibile pastreaza functia originala.
+	"""LCN contract; None until index completion, without the slow plugin loop.
+	Only incompatible references/lists keep the original function.
 	"""
 	try:
 		Servicelist = _listaCurenta()
@@ -289,7 +293,7 @@ def numarCaInBuchete(actservice, original=None):
 
 
 def uita():
-	"""Anuleaza indexul si generatia in lucru, inclusiv dupa EXIT."""
+	"""Cancels the index and the generation in progress, including after EXIT."""
 	global _index, _lucru, _esec
 	_index = _lucru = _esec = None
 	if _ceas is not None:

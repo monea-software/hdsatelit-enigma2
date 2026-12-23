@@ -2,33 +2,33 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsGhidGrafic: ghidul TV grafic (grila canale x ore), scris de la zero pentru imaginea HD Satelit (26.11.2026;
-# nimic din pluginurile Dream sau din alte imagini, numai ideea obisnuita a unei grile). Designul: Stitch, proiectul
-# 'HD Satelit - Ghid TV grafic (RW2)'.
+# HdsGhidGrafic: Graphic TV guide (channel grid x hours), written from scratch for the HD Satelit image
+# (26.11.2026; nothing from Dream plugins or other images, just the usual grid concept). Design: Stitch, project 'HD
+# Satelit - Graphic TV guide (RW2)'.
 #
-# Ce se vede: canalele buchetului pe verticala (numarul, sigla mica daca exista, numele), timpul pe orizontala (doua
-# ore, rigla din jumatate in jumatate de ora), emisiunile ca blocuri cu titlul, linia orei de acum, emisiunea aleasa
-# cu ora si descrierea jos, tastele colorate.
-# Taste: sageti = canal sus/jos, emisiune stanga/dreapta; CH+/CH- = pagina de canale; << >> (si |<< >>|) = o zi
-# inapoi/inainte; OK = porneste canalul (a doua oara, pe canalul care merge deja, inchide ghidul); pe o emisiune care
-# n-a inceput OK deschide detaliile; INFO = detaliile; ROSU = inregistreaza (sau sterge programarea); VERDE =
-# aminteste-mi (comutare la ora emisiunii); GALBEN = cauta in ghid dupa titlu; ALBASTRU = alege buchetul; MENU = ziua
-# si ora, inapoi la acum, ghidul in lista; 0 = inapoi la acum; EXIT = inchide.
+# What is visible: bouquet channels vertically (number, small logo if available, name), time horizontally (two
+# hours, ruler in half-hour increments), programs as blocks with titles, current time line, selected program
+# with time and description below, colored
+# buttons. Keys: arrows = channel up/down, program left/right; CH+/CH- = channel page; << >> (and |<< >>|)
+# = one day back/forward; OK = start channel (second press, on an already running channel, closes the guide);
+# on a program that hasn't started, OK opens details; INFO = details; RED = record (or delete schedule);
+# GREEN = remind me (switch at program time); YELLOW = search guide by title; BLUE = select bouquet; MENU = day
+# and time, back to now, guide in list; 0 = back to now; EXIT = close.
 #
-# RAPID PE RECEPTOARELE SLABE (Eduard, 26.11.2026: grila altor imagini 'merge foarte greu'; tinta: deschiderea sub 1 s,
-# o sageata sub 100 ms pe ZGEMMA H8.2H si Vu+ Solo SE):
-#   - lista e un eListbox cu un rand pe canal; eListbox construieste si deseneaza numai randurile care se vad;
-#   - ghidul se citeste cu un singur apel la cache pentru randurile paginii si o fereastra de 4 ore
-#     (Components/HdsGhidGrila.Memorie); pagina urmatoare (canalele de dedesubt) se citeste dupa desenare, din ceas;
-#   - stanga/dreapta in fereastra = un singur rand redesenat (invalidateEntry); sus/jos = numai randul vechi si cel nou
-#     (eListbox.moveSelection); numai mutarea ferestrei (alta ora, alta zi, alta pagina) redeseneaza pagina;
-#   - selectia listei e oprita (setSelectionEnable 0): blocul ales e desenat de noi, iar titlurile randului ales nu
-#     mai deruleaza toate odata;
-#   - siglele se decodeaza micsorate de ePicLoad, pe firul lui, una dupa alta, numai pentru randurile vazute; randul se
-#     redeseneaza o data cand vin (niciodata LoadPixmap in desenarea randului);
-#   - marcajele temporizatoarelor se fac o data pe fereastra, nu la fiecare bloc.
-# Masurare: cu fisierul /tmp/hds-ghid-masura prezent, timpii (deschiderea, fiecare tasta, randurile construite,
-# apelurile la cache) se scriu in /tmp/hds-ghid-masura.txt.
+# FAST ON WEAK RECEIVERS (Eduard, 26.11.2026: other images' grids 'run very slowly'; target: opening under 1 s, an
+# arrow under 100 ms on ZGEMMA H8.2H and Vu+ Solo SE):
+#   - the list is a eListbox with one row per channel; eListbox builds and draws only the visible rows;
+#   - the guide is read with a single cache call for page rows and a 4 hour window
+#     (Components/HdsGhidGrila.Memory); the next page (channels below) is read after drawing, from the clock;
+#   - left/right in window = a single row redrawn (invalidateEntry); up/down = only the old and new row (eListbox.moveSelection);
+#     only moving the window (different time, different day, different page) redraws the page;
+#   - list selection is disabled (setSelectionEnable 0): the selected block is drawn by us, and the titles of the selected row
+#     no longer scroll all at once;
+#   - logos are decoded downscaled by ePicLoad, on its own thread, one after another, only for visible rows; the row
+#     is redrawn once when they arrive (never LoadPixmap during row drawing);
+#   - timer markers are made once per window, not per block. Measurement:
+# with file /tmp/hds-ghid-masura present, times (opening, each button, rows built, cache
+# calls) are written to /tmp/hds-ghid-masura.txt.
 
 import os
 import time
@@ -55,7 +55,7 @@ except Exception:
 FISIER_MASURA = "/tmp/hds-ghid-masura"
 LATIME_SKIN = 1920
 
-# culorile temei HD Satelit (HDSatelit/skin.xml), ca numere (alfa 00 = opac)
+# HD Satelit theme colors (HDSatelit/skin.xml), as numbers (alpha 00 = opaque)
 C_FOND = 0x0010162A
 C_CANAL = 0x0010162A
 C_CANAL_ALES = 0x001C2440
@@ -70,11 +70,11 @@ C_TEXT_SLAB = 0x00AEB9CC
 C_AMBRA = 0x00F5B83D
 C_REC = 0x00E5484D
 C_GOL = 0x001A2034
-C_TRECUT = 0x00141A2E   # partea din fereastra care a trecut: cache-ul sterge emisiunile terminate, locul ramane marcat
+C_TRECUT = 0x00141A2E   # the part of the window that has passed: cache clears finished programs, the space remains marked
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_): textele se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_): texts are translated upon use."""
 	return text
 
 
@@ -100,8 +100,8 @@ def _scara():
 
 
 def _marimeFont(baza):
-	"""Marimea in pixeli a unui font scris pentru 1920: scara ecranului si 'Mărimea textului' (config.osd.fontscale), cel
-	mult 127 px (literele mai mari nu se deseneaza, SSV1)."""
+	"""Pixel size of a font written for 1920: screen scale and 'Text size' (config.osd.fontscale), at most
+	127 px (larger letters are not drawn, SSV1)."""
 	try:
 		from skin import getFontScalePercent
 		p = getFontScalePercent()
@@ -123,8 +123,8 @@ def _scrieMasura(text):
 
 
 class Sigle(object):
-	"""Siglele mici ale canalelor: cautarea imaginii (Tools/PiconResolver.cauta_sigla), decodare micsorata cu un singur
-	ePicLoad pe firul lui, cate una, numai cele cerute de randurile desenate; cand vine una, `gata(ref)`."""
+	"""Small channel logos: image search (Tools/PiconResolver.cauta_sigla), downscaled decoding with a single ePicLoad
+	on its own thread, one by one, only those requested by drawn rows; when one arrives, `gata(ref)`."""
 
 	MAX = 120
 
@@ -156,7 +156,7 @@ class Sigle(object):
 			self.incarcator = None
 
 	def sigla(self, ref, nume):
-		"""Pixmap-ul siglei sau None (lipseste ori se decodeaza acum)."""
+		"""Logo pixmap or None (missing or currently decoding)."""
 		if self.incarcator is None or not ref:
 			return None
 		cale = self.cai.get(ref)
@@ -214,7 +214,7 @@ class Sigle(object):
 
 
 class HdsGrila(GUIComponent):
-	"""Randurile grilei: un rand pe canal. Starea (fereastra, randul si emisiunea alese) o tine ecranul."""
+	"""Grid rows: one row per channel. State (window, selected row and program) is held by the screen."""
 
 	GUI_WIDGET = eListbox
 
@@ -258,7 +258,7 @@ class HdsGrila(GUIComponent):
 		instance.setContent(None)
 
 	def hdsTraducereEpg(self):
-		"""Components/HdsTraducereEpg.py: a venit o traducere; randurile vazute se redeseneaza."""
+		"""Components/HdsTraducereEpg.py: a translation has arrived; visible rows are redrawn."""
 		if self.instance is not None:
 			self.l.invalidate()
 
@@ -276,7 +276,7 @@ class HdsGrila(GUIComponent):
 
 
 class HdsRigla(GUIComponent):
-	"""Rigla orelor: un singur rand, redesenat numai cand se muta fereastra (si o data pe minut, pentru ora de acum)."""
+	"""Time ruler: a single row, redrawn only when the window moves (and once per minute, for the current time)."""
 
 	GUI_WIDGET = eListbox
 
@@ -349,8 +349,8 @@ SKIN = """<screen name="HdsGhidGrafic" position="72,40" size="1776,1000" flags="
 
 
 class HdsGhidGrafic(Screen):
-	"""Ghidul TV grafic. Aceeasi semnatura ca ghidul in lista (EPGSelection) pentru buchet: (services, zapFunc, None,
-	bouquetChangeCB); `buchete` = lista buchetelor [(nume, ref)] si `alegeBuchet(ref, ecran)` pentru tasta albastra."""
+	"""Graphic TV guide. Same signature as the list guide (EPGSelection) for bouquet: (services, zapFunc, None,
+	bouquetChangeCB); `buchete` = bouquet list [(name, ref)] and `alegeBuchet(ref, screen)` for the blue button."""
 
 	def __init__(self, session, services, zapFunc=None, eventid=None, bouquetChangeCB=None, buchete=None, alegeBuchet=None,
 			numeBuchet="", ghidLista=None):
@@ -376,10 +376,10 @@ class HdsGhidGrafic(Screen):
 		acum = int(time.time())
 		self.minim = G.aliniaza(acum)
 		self.t0 = self.minim
-		self.t_cursor = acum                     # momentul dupa care se alege emisiunea la sus/jos
-		self.ales = -1                           # indexul emisiunii alese in randul ales (in memorie)
-		self.randuri = []                        # [(cheie, ServiceReference)]
-		self.sel = 0                             # randul ales
+		self.t_cursor = acum                     # moment after which the program is selected on up/down
+		self.ales = -1                           # index of the selected program in the selected row (in memory)
+		self.randuri = []                        # [(key, ServiceReference)]
+		self.sel = 0                             # selected row
 		self.nume = {}
 		self.marcaje = {}
 		self.pe_pagina = 1
@@ -441,7 +441,7 @@ class HdsGhidGrafic(Screen):
 		from Screens.TimerEntry import GhidTimer
 		self.ghidTimer = GhidTimer(session, self.timereSchimbate)
 
-	# ------------------------------------------------------------------ randurile
+	# ------------------------------------------------------------------ rows
 	def _seteazaRanduri(self, services):
 		self.sel = 0
 		self.randuri = []
@@ -462,7 +462,7 @@ class HdsGhidGrafic(Screen):
 		return n
 
 	def setServices(self, services, numeBuchet=None):
-		"""Alt buchet (CH din ghid sau tasta albastra): aceeasi fereastra, primul canal."""
+		"""Other bouquet (CH from guide or blue button): same window, first channel."""
 		self._seteazaRanduri(services)
 		if numeBuchet is not None:
 			self["buchet"].setText(numeBuchet)
@@ -483,22 +483,22 @@ class HdsGhidGrafic(Screen):
 		self.lw = self.latime - self.x0
 		sh = max(16, inaltime - 16)
 		self.sigle = Sigle(int(round(sh * 5 / 3.0)), sh, self.siglaVenita)
-		# THM0112A: cu tema Simplu canalele si emisiunile sunt carduri cu colturi rotunjite si cu loc intre ele, ca in lista de
-		# canale IPTV (Components/HdsIptvAspect.Desen.card: benzi native, fara poze); Clasic si Pro raman ca pana acum
+		# THM0112A: with Simplu theme, channels and programs are cards with rounded corners and space between them, like in the IPTV
+		# channel list (Components/HdsIptvAspect.Draw.card: native strips, no pictures); Clasic and Pro remain as before
 		self.desenSimplu = None
 		try:
 			from Components.HdsTemaTv import esteSimplu
 			if esteSimplu():
 				from Components.HdsIptvAspect import Desen
 				self.desenSimplu = Desen(getDesktop(0).size().width() / 1920.0, _font("Regular"))
-				# fontul titlului din blocuri (fontul 0 al grilei), pentru "..." la titlurile care nu incap
+				# block title font (grid 0 font), for "..." on titles that don't fit
 				self.fontTitluSimplu = gFont(_font("Regular"), _marimeFont(28))
 				self.scurtateSimplu = {}
 		except Exception as e:
 			print("[HdsGhidGrafic] tema Simplu: %s" % e)
 		self["grila"].l.setList([(i,) for i in range(len(self.randuri))])
 		self["rigla"].l.setList([(0,)])
-		# randul canalului care merge, emisiunea de acum
+		# row of the running channel, current program
 		start = 0
 		try:
 			ref = self.session.nav.getCurrentlyPlayingServiceReference()
@@ -527,8 +527,8 @@ class HdsGhidGrafic(Screen):
 			self.sigle.opreste()
 
 	def indexAles(self):
-		"""Randul ales, tinut de ecran: in timpul desenarii eListbox muta cursorul continutului pe fiecare rand
-		(getCurrentIndex ar da randul desenat, nu pe cel ales)."""
+		"""Selected row, held by screen: during drawing, eListbox moves the content cursor on each row (getCurrentIndex
+		would give the drawn row, not the selected one)."""
 		return self.sel
 
 	def _sus(self):
@@ -538,12 +538,12 @@ class HdsGhidGrafic(Screen):
 		return [k for k, s in self.randuri[inceput:inceput + self.pe_pagina]]
 
 	def _fereastraCitire(self):
-		"""(a, b, b_citire): ce trebuie sa fie in memorie (fereastra vazuta) si pana unde se citeste cand lipseste: de trei
-		ori cat se vede, ca sagetile si mutarile ferestrei spre dreapta din urmatoarele ore sa nu mai ceara nimic."""
+		"""(a, b, b_citire): what must be in memory (visible window) and how far to read when missing: three times what
+		is visible, so that arrows and window moves to the right for future hours don't request anything."""
 		return self.t0, self.t0 + self.vedere, self.t0 + 3 * self.vedere
 
 	def _umple(self, tot=False):
-		"""Citeste pagina vazuta (ce lipseste) si marcajele; redeseneaza pagina daca tot=True."""
+		"""Reads the visible page (what is missing) and markers; redraws the page if all=True."""
 		a, b, bc = self._fereastraCitire()
 		sus = self._sus()
 		self.memorie.cere(self._refsPagina(sus), a, b, bc)
@@ -557,7 +557,7 @@ class HdsGhidGrafic(Screen):
 		self.ceasAvans.start(150, True)
 
 	def citesteInAvans(self):
-		"""Dupa desenare: pagina de dedesubt (si cea de deasupra) in aceeasi fereastra, ca CH-/jos sa nu astepte."""
+		"""After drawing: the page below (and above) in the same window, so CH-/down doesn't wait."""
 		a, b, bc = self._fereastraCitire()
 		sus = self._sus()
 		self.memorie.cere(self._refsPagina(sus + self.pe_pagina), a, b, bc)
@@ -595,9 +595,9 @@ class HdsGhidGrafic(Screen):
 			return ev[self.ales]
 		return None
 
-	# ------------------------------------------------------------------ desenarea
+	# ------------------------------------------------------------------ drawing
 	def randul(self, index):
-		"""Intrarile unui rand (apelat de eListbox numai pentru randurile care se vad)."""
+		"""Row entries (called by eListbox only for visible rows)."""
 		if index >= len(self.randuri):
 			return [None]
 		ref, s = self.randuri[index]
@@ -616,7 +616,7 @@ class HdsGhidGrafic(Screen):
 		T = eListboxPythonMultiContent.TYPE_TEXT
 		d = getattr(self, "desenSimplu", None)
 		sp = d.px(4) if d is not None else 0
-		# coloana canalului
+		# channel column
 		if d is not None:
 			rez.extend(d.card(0, sp, self.col - 2 * sp, h - 2 * sp,
 				stil.culoare('ServiceBorderColor', C_BARA_ALES) if ales_rand else stil.culoare('ServiceBackgroundColor', C_BLOC),
@@ -637,12 +637,12 @@ class HdsGhidGrafic(Screen):
 			x += sw + 10
 		rez.append((T, x + padCanal - 8, 0, max(0, self.col - x - 2 * padCanal + 8), h, 1,
 			RT_HALIGN_LEFT | RT_VALIGN_CENTER, nume, textCanal, None, None, None))
-		# blocurile emisiunilor
+		# program blocks
 		t1 = self.t0 + self.vedere
 		ev = self.memorie.emisiuni(ref)
 		acum = int(time.time())
 		if ev is None:
-			# nu s-a citit inca (pagina de dedesubt inainte de citire): se cere acum, numai pagina lui
+			# not yet read (page below before reading): requested now, only its page
 			a, b, bc = self._fereastraCitire()
 			sus = (index // self.pe_pagina) * self.pe_pagina
 			self.memorie.cere(self._refsPagina(sus), a, b, bc)
@@ -675,7 +675,7 @@ class HdsGhidGrafic(Screen):
 			bord = stil.valori.get('EventBorderWidth', 2 if este_ales else 0)
 			chenar = stil.culoare('EntryBorderColor', C_CHENAR_ALES)
 			if d is not None:
-				# cardul emisiunii, cu 4 px de o parte si de alta; cea aleasa cu chenarul de accent de 2 px
+				# program card, with 4 px on each side; selected one with accent border of 2 px
 				if este_ales:
 					rez.extend(d.card(x + sp, sp, w - 2 * sp, h - 2 * sp, chenar, fond))
 				else:
@@ -707,8 +707,8 @@ class HdsGhidGrafic(Screen):
 		return rez
 
 	def _scurtSimplu(self, text, w):
-		"""Tema Simplu: titlul care nu incape in blocul lui se termina cu "..." (masurat in fontul grilei), nu se taie la
-		jumatate de litera; cache mic, golit cand creste (textele se repeta de la un rand la altul)."""
+		"""Simplu theme: title that doesn't fit in its block ends with "..." (measured in grid font), not cut at half
+		a letter; small cache, cleared when it grows (texts repeat from one row to another)."""
 		from enigma import eLabel, eSize
 		cheie = (text, w)
 		c = self.scurtateSimplu
@@ -752,7 +752,7 @@ class HdsGhidGrafic(Screen):
 			if x is None:
 				continue
 			if xa is not None and x + 170 > xa - lw // 2 and x + 10 < xa + lw // 2:
-				continue   # eticheta orei ar fi sub ora de acum
+				continue   # time label would be below current time
 			rez.append((T, x, 4, 2, h - 8, 0, RT_HALIGN_LEFT, "", None, None, 0x002A3350, None))
 			rez.append((T, x + 10, 0, 160, h, 0, align | RT_VALIGN_CENTER, text,
 				stil.culoare('TimeForegroundColor', C_TEXT2), None, None, None))
@@ -777,7 +777,7 @@ class HdsGhidGrafic(Screen):
 		acum = int(time.time())
 		self["ceas"].setText(G.hhmm(acum))
 		if not prima:
-			# linia orei de acum se muta: pagina si rigla se redeseneaza o data pe minut
+			# current time line moves: page and ruler are redrawn once per minute
 			nou_minim = G.aliniaza(acum)
 			self.minim = nou_minim
 			self["grila"].l.invalidate()
@@ -794,7 +794,7 @@ class HdsGhidGrafic(Screen):
 				self[n].setText("")
 			return
 		self["gol"].setText("")
-		self["gol"].hide()          # altfel fondul lui acopera randul al cincilea
+		self["gol"].hide()          # otherwise its background covers the fifth row
 		if e is None:
 			self["emTitlu"].setText(self._nume(i))
 			self["emOra"].setText("")
@@ -827,7 +827,7 @@ class HdsGhidGrafic(Screen):
 		text = " ".join(x for x in (scurta, lunga) if x and x not in ("",))
 		return text.replace("\n", " ")[:600]
 
-	# ------------------------------------------------------------------ masurarea
+	# ------------------------------------------------------------------ measurement
 	def _incepe(self, nume):
 		if self.masoara:
 			self.tasta = (nume, time.time(), self.memorie.apeluri, self["grila"].construite)
@@ -841,8 +841,8 @@ class HdsGhidGrafic(Screen):
 		if self.tasta is None:
 			return
 		nume, t, apeluri, construite = self.tasta
-		# pana la ultimul rand construit de eListbox pentru tasta asta (randurile se construiesc cand se deseneaza);
-		# ceasul pornit la 400 ms dupa tasta lasa desenarea sa se termine inainte
+		# up to the last row built by eListbox for this button (rows are built when drawn); clock
+		# started at 400 ms after button lets drawing finish first
 		functie = getattr(self, "functie_ms", 0)
 		ultim = self["grila"].ultim
 		total = max(functie, (ultim - t) * 1000) if ultim >= t else functie
@@ -861,7 +861,7 @@ class HdsGhidGrafic(Screen):
 			pass
 		return "?"
 
-	# ------------------------------------------------------------------ miscarea
+	# ------------------------------------------------------------------ movement
 	def _mutaLa(self, index):
 		inst = self["grila"].instance
 		if self.randuri:
@@ -876,7 +876,7 @@ class HdsGhidGrafic(Screen):
 			self["grila"].l.invalidate()
 
 	def _schimbaRand(self, nou):
-		"""Sus/jos: randul nou; emisiunea dupa momentul cursorului. Pagina noua = citirea ei (daca lipseste)."""
+		"""Up/down: new row; program after cursor moment. New page = reading it (if missing)."""
 		if not self.randuri:
 			return
 		n = len(self.randuri)
@@ -888,7 +888,7 @@ class HdsGhidGrafic(Screen):
 			self.memorie.cere(self._refsPagina(self._sus()), a, b, bc)
 			self.ceasAvans.start(150, True)
 		self._alegeLaTimp()
-		# eListbox a redesenat randul vechi si pe cel nou (sau pagina); randul nou se construieste cu emisiunea aleasa
+		# eListbox redrew the old and new row (or page); new row is built with the selected program
 		self._detalii()
 
 	def sus(self):
@@ -931,7 +931,7 @@ class HdsGhidGrafic(Screen):
 		urm = self.ales + 1 if self.ales >= 0 else G.laTimp(ev, self.t0 + self.vedere)
 		acop = self.memorie.acopera(ref)
 		if (urm < 0 or urm >= len(ev)) and acop is not None:
-			# dupa ultima emisiune citita: fereastra canalului dusa cu inca 6 ore
+			# after the last read program: channel window moved by another 6 hours
 			self.memorie.extinde(ref, min(acop[1] + 6 * 3600, self.minim + G.ZILE * G.ZI + self.vedere))
 			ev = self._emisiuni(ref)
 		if 0 <= urm < len(ev) and (self.ales < 0 or ev[urm][1] >= ev[self.ales][1]):
@@ -949,7 +949,7 @@ class HdsGhidGrafic(Screen):
 				self._redeseneazaRand(i)
 				self._detalii()
 		else:
-			# randul n-are nimic mai departe: se muta ora
+			# row has nothing further: time moves
 			self.t_cursor = self.t0 + self.vedere
 			self._mutaFereastra(self.t0 + self.vedere // 2)
 		self._gata()
@@ -964,7 +964,7 @@ class HdsGhidGrafic(Screen):
 		if ant < 0 and self.t0 > self.minim:
 			acop = self.memorie.acopera(ref)
 			if acop is not None and acop[0] > self.minim - G.VEDERE_IMPLICITA:
-				# emisiunea aleasa se tine minte inainte: extinderea pune emisiuni in fata, indexul se schimba
+				# selected program is remembered beforehand: expansion puts programs in front, index changes
 				ales_id = ev[self.ales][0] if 0 <= self.ales < len(ev) else -1
 				self.memorie.extindeInapoi(ref, max(self.minim - 3600, acop[0] - 6 * 3600))
 				ev = self._emisiuni(ref)
@@ -1017,6 +1017,31 @@ class HdsGhidGrafic(Screen):
 		self._gata()
 
 	# ------------------------------------------------------------------ fapte
+	def hdsGestMouse(self, fel, x=None, y=None, pasi=0, **optiuni):
+		from Components.HdsMouseEcran import punctInWidget
+		if fel == "rotita":
+			for _i in range(min(abs(int(pasi)), 12)):
+				(self.jos if pasi > 0 else self.sus)()
+			return {"facut": "derulare", "ecran": type(self).__name__, "rand": self.sel}
+		if fel not in ("clic", "dublu"):
+			return None
+		p = punctInWidget(self["grila"], x, y)
+		if p is None:
+			return None
+		rez = {"facut": "nimic", "ecran": type(self).__name__}
+		index = self["grila"].instance.getIndexAt(int(p[0]), int(p[1]))
+		if index < 0 or index >= len(self.randuri):
+			return rez
+		if p[0] >= self.x0:
+			self.t_cursor = self.t0 + int(min(self.lw - 1, p[0] - self.x0) * self.vedere / max(1, self.lw))
+		vechi = self.sel
+		self._schimbaRand(index)
+		self._redeseneazaRand(vechi)
+		self._redeseneazaRand(index)
+		self.ok()
+		rez.update(facut="ok", rand=index, emisiune=self.ales)
+		return rez
+
 	def _eveniment_si_serviciu(self):
 		i, ref, s = self._randCurent()
 		e = self.emisiuneAleasa()
@@ -1024,16 +1049,15 @@ class HdsGhidGrafic(Screen):
 			return None, s
 		return self._eveniment(ref, e), s
 
+	def canZapSelection(self):
+		event = self.emisiuneAleasa()
+		return self.zapFunc is not None and (event is None or event[1] <= int(time.time()))
+
 	def ok(self):
 		i, ref, s = self._randCurent()
 		if s is None:
 			return
-		e = self.emisiuneAleasa()
-		acum = int(time.time())
-		if e is not None and e[1] > acum:
-			self.detalii()
-			return
-		if self.zapFunc is None:
+		if not self.canZapSelection():
 			self.detalii()
 			return
 		try:
@@ -1043,8 +1067,15 @@ class HdsGhidGrafic(Screen):
 				return
 		except Exception:
 			pass
+		from Screens.ChannelSelection import hds_cere_pin
+		cere_pin = hds_cere_pin(s.ref)
+		if self.zapFunc(s.ref) is False:
+			return
 		self.closeRecursive = True
-		self.zapFunc(s.ref)
+		# with a PIN to ask, the guide closes in any case: the window opens over the bar
+		if config.usage.hds_ghid_ok_inchide.value or cere_pin:
+			self.close(True)
+			return
 		self._actualizeazaCanalRedat()
 
 	def _actualizeazaCanalRedat(self):
@@ -1138,7 +1169,7 @@ class HdsGhidGrafic(Screen):
 					self._redeseneazaRand(i)
 					self._detalii()
 				return
-		# canalul nu e in buchet: detaliile emisiunii
+		# channel not in bouquet: program details
 		try:
 			ev = self.epg.lookupEventId(eServiceReference(r), eid)
 		except Exception:
@@ -1168,14 +1199,14 @@ class HdsGhidGrafic(Screen):
 		self.session.openWithCallback(lambda r: r and r[1](), ChoiceBox, title=_(T_TITLU), list=lista)
 
 	def inLista(self):
-		"""Ghidul in lista pentru aceleasi canale: il deschide cine a deschis grila, dupa inchiderea ei (Session.close cere
-		ca ecranul inchis sa fie cel de deasupra)."""
+		"""List guide for the same channels: opened by whoever opened the grid, after closing it (Session.close requires
+		the closed screen to be the one on top)."""
 		self.close(False, [s for k, s in self.randuri])
 
 	def alegeOra(self):
 		from Components.config import ConfigClock
 		from Screens.TimeDateInput import TimeDateInput
-		# un ceas nou, fara salvare: porneste de la ora ferestrei de acum
+		# a new clock, without saving: starts from the current window time
 		self.session.openWithCallback(self._oraAleasa, TimeDateInput, ConfigClock(default=max(self.t0, int(time.time()))))
 
 	def _oraAleasa(self, ret):
@@ -1184,7 +1215,7 @@ class HdsGhidGrafic(Screen):
 			self._mutaFereastra(G.aliniaza(int(ret[1])))
 			self._detalii()
 
-	# ------------------------------------------------------------------ siglele
+	# ------------------------------------------------------------------ logos
 	def siglaVenita(self, ref):
 		self.sigle_venite.add(ref)
 		if not self.ceasSigle.isActive():
@@ -1201,4 +1232,4 @@ class HdsGhidGrafic(Screen):
 		self.close(False)
 
 
-_MODUL_MS = (time.time() - _T_MODUL) * 1000   # cat a durat incarcarea modulului (masurare, prima deschidere)
+_MODUL_MS = (time.time() - _T_MODUL) * 1000   # how long module loading took (measurement, first opening)

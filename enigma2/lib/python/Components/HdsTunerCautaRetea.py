@@ -2,28 +2,28 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsTunerCautaRetea.py (TRD1212A, 12.12.2026, cerut de Eduard): cand niciun tuner local nu poate primi canalul (nu exista
-# tuner local, e ocupat sau nu e setat pentru satelitul canalului), imaginea cauta SINGURA in reteaua locala tunere ale altor
-# receptoare si, cand gaseste unul care poate recepționa semnalul, intreaba o singura data:
-#   „Am găsit tunerul receptorului <nume> (<model>) în rețea, care poate recepționa semnalul. Îl folosești?”
-# cu Da / Nu / Nu mai întreba. La Da, receptorul gasit devine „Tuner de rezervă din rețea” (Components/HdsTunerRezerva.py:
-# canalul vine prin fluxul 8001 al receptorului, fara PIN si fara repornire) si canalul porneste imediat. Merge la fel pe
-# receptoare si in HD Satelit Windows / Linux / OS (aceeasi imagine).
+# HdsTunerCautaRetea.py (TRD1212A, 12.12.2026, requested by Eduard): when no local tuner can receive the channel (no local tuner
+# exists, it is busy, or it is not set for the channel's satellite), the image searches ALONE in the local network for tuners of other
+# receivers and, when it finds one that can receive the signal, it asks only once: "I found the
+#   receiver tuner <name> (<model>) on the network, which can receive the signal. Do you use it?" with Yes / No /
+# Don't ask again. On Yes, the found receiver becomes "Network fallback tuner" (Components/HdsTunerRezerva.py: the channel comes
+# through the 8001 stream of the receiver, without PIN and without reboot) and the channel starts immediately. It works the
+# same on receivers and in HD Satelit Windows / Linux / OS (same image).
 #
-# GASIREA, trei cai (o singura cautare pe un fir, cel mult o data la VECHIME_S):
-#  - serverele pluginului HdsTunerRetea (portul 39715): intrebarea UDP "HDSTR?" (difuzare), raspunsul "HDSTR!" are modelul,
-#    tunerele (tip, stare) si, de la pluginul 0.1.5, pozitiile orbitale setate pe fiecare tuner (`sateliti`): numai asa se stie
-#    sigur ca tunerul poate primi un satelit;
-#  - serverele de flux ale altor receptoare (mDNS _e2stream._tcp, Components/HdsTunerRezerva.py), cu modelul si tunerele din
-#    OpenWebif (/api/deviceinfo); fara pluginul nostru se poate afirma numai cablu si terestru (tipul tunerului), niciodata
-#    satelitul (nu se stie ce satelit are setat);
-#  - serverele SAT>IP (SSDP): se gasesc si se scriu in jurnal, dar NU se ofera: imaginea nu are client SAT>IP (rtsp),
-#    deci nu poate folosi tunerul lor.
+# FINDING, three ways (a single search on a thread, at most once per VECHIME_S):
+#  - HdsTunerRetea plugin servers (39715 port): UDP question "HDSTR?" (broadcast), the "HDSTR!" response has the model, tuners
+#    (type, state) and, from the 0.1.5 plugin, the orbital positions set on each tuner (`sateliti`): only this way is it known for sure
+#    that the tuner can receive a satellite;
+#  - stream servers of other receivers (mDNS _e2stream._tcp, Components/HdsTunerRezerva.py), with the model and tuners from
+#    OpenWebif (/api/deviceinfo); without our plugin, only cable and terrestrial can be asserted (tuner type), never the satellite
+#    (it is not known what satellite it has set);
+#  - SAT>IP servers (SSDP): they are found and written to the log, but NOT offered: the image has no SAT>IP client (rtsp),
+#    so it cannot use their tuner.
 #
-# Setarea (Tuner de rezervă din rețea, setup.xml): config.usage.hds_cauta_tuner_retea, pornita din fabrica; „Nu mai întreba” o
-# opreste. „Nu” nu mai intreaba pentru acelasi receptor timp de PAUZA_NU_S. Niciodata o intrebare daca rezerva e deja aleasa.
+# Setting (Network fallback tuner, setup.xml): config.usage.hds_cauta_tuner_retea, enabled by default; "Don't ask again" disables
+# it. "No" does not ask again for the same receiver for PAUZA_NU_S. Never a question if the fallback is already chosen.
 #
-# Modulul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc direct.
+# The module imports nothing from enigma2 on load: PC tests use it directly.
 
 import json
 import socket
@@ -34,17 +34,17 @@ PORT_PLUGIN = 39715
 PORT_FLUX = 8001
 TERMEN_UDP_S = 1.2
 TERMEN_HTTP_S = 1.0
-VECHIME_S = 60.0        # o cautare mai noua de atat nu se reface
-PAUZA_NU_S = 1800.0     # dupa „Nu” nu se mai intreaba pentru acelasi receptor
+VECHIME_S = 60.0        # a search newer than this is not redone
+PAUZA_NU_S = 1800.0     # after "No" it does not ask again for the same receiver
 SSDP = ("239.255.255.250", 1900)
 ST_SATIP = "urn:ses-com:device:SatIPServer:1"
 
-CODURI_CAUTARE = ("fara_tuner", "tuner_nesetat", "multistream_fara_tuner")   # verdictele din HdsEcranNegru
+CODURI_CAUTARE = ("fara_tuner", "tuner_nesetat", "multistream_fara_tuner", "fara_tuner_tip")   # verdict codes from HdsEcranNegru (fara_tuner_tip: FAL1612K, no terrestrial/cable tuner at all)
 FEL_SATELIT, FEL_CABLU, FEL_TERESTRU = "s", "c", "t"
 
 
 def N_(text):
-	"""Marcaj pentru xgettext, fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext, no effect: texts are translated upon use."""
 	return text
 
 
@@ -68,10 +68,10 @@ T_NU_MAI = N_("Nu mai întreba")
 T_TITLU = N_("Tuner găsit în rețea")
 
 
-# ------------------------------------------------------------------ potrivirea tunerului cu canalul
+# ------------------------------------------------------------------ matching the tuner with the channel
 
 def feluri_din_tip(tip):
-	"""„DVB-S2X” -> {"s"}, „DVB-C” -> {"c"}, „DVB-C/T” si „DVB-C,T/T2” -> {"c", "t"}; ATSC, ISDB, necunoscut -> set()."""
+	""""DVB-S2X" -> {"s"}, "DVB-C" -> {"c"}, "DVB-C/T" and "DVB-C,T/T2" -> {"c", "t"}; ATSC, ISDB, unknown -> set()."""
 	t = str(tip or "").upper().replace(" ", "")
 	if t in ("S", "C", "T"):
 		return {t.lower()}
@@ -85,7 +85,7 @@ def feluri_din_tip(tip):
 
 
 def felul_tunerului(tip):
-	"""Primul fel al tipului ("s", "c", "t") sau ""."""
+	"""First type of the type ("s", "c", "t") or ""."""
 	f = feluri_din_tip(tip)
 	for x in (FEL_SATELIT, FEL_CABLU, FEL_TERESTRU):
 		if x in f:
@@ -94,7 +94,7 @@ def felul_tunerului(tip):
 
 
 def feluri_tuner(t):
-	"""Felurile pe care le poate primi un tuner din raspunsul pluginului (tip si, la tunerele multi-tip, toate modurile)."""
+	"""Types that a tuner can receive from the plugin response (type and, for multi-type tuners, all modes)."""
 	rez = set()
 	for tip in [t.get("tip")] + list(t.get("moduri") or []):
 		rez |= feluri_din_tip(tip)
@@ -102,14 +102,14 @@ def feluri_tuner(t):
 
 
 def tuner_potrivit(t, fel, orbital=None):
-	"""Tunerul `t` (din raspunsul pluginului) poate primi canalul de felul `fel` (si de pe satelitul `orbital`, in zecimi
-	de grad, cum il are enigma2): 0 = nu, 1 = da. Pe satelit se cere ca pozitia sa fie in `sateliti` (plugin 0.1.5)."""
+	"""The `t` tuner (from the plugin response) can receive the channel type `fel` (and from satellite `orbital`, in tenths of a
+	degree, as enigma2 has it): 0 = no, 1 = yes. On satellite, the position is required to be in `sateliti` (plugin 0.1.5)."""
 	if fel not in feluri_tuner(t):
 		return False
 	if fel == FEL_SATELIT:
 		sat = t.get("sateliti")
 		if orbital is None or not isinstance(sat, list) or not sat:
-			return False       # fara lista nu se afirma nimic (plugin vechi sau tuner nesetat)
+			return False       # without the list, nothing is asserted (old plugin or unset tuner)
 		return int(orbital) in [int(x) for x in sat]
 	return True
 
@@ -119,22 +119,22 @@ def _rang_stare(stare):
 
 
 def potrivire(cand, fel, orbital=None):
-	"""(poate, rang) pentru un receptor gasit: poate = are un tuner care primeste canalul; rang mic = mai bun (tuner liber)."""
+	"""(can, rank) for a found receiver: can = has a tuner that receives the channel; low rank = better (free tuner)."""
 	if cand.get("sursa") == "satip":
-		return False, 9          # fara client SAT>IP nu se foloseste
+		return False, 9          # without SAT>IP client it is not used
 	tunere = cand.get("tunere") or []
 	pot = [t for t in tunere if tuner_potrivit(t, fel, orbital)]
 	if pot:
 		return True, min(_rang_stare(t.get("stare")) for t in pot)
 	if cand.get("sursa") == "flux" and fel in (FEL_CABLU, FEL_TERESTRU):
-		# fara pluginul nostru: tipul tunerului din OpenWebif ajunge pentru cablu si terestru
+		# without our plugin: tuner type from OpenWebif is enough for cable and terrestrial
 		if any(fel in feluri_tuner(t) for t in tunere):
 			return True, 3
 	return False, 9
 
 
 def alege(candidati, fel, orbital=None, ignorate=(), proprii=()):
-	"""Cel mai bun receptor care poate primi canalul, sau None. `ignorate` = adresele carora li s-a spus „Nu” de curand."""
+	"""The best receiver that can receive the channel, or None. `ignorate` = addresses that were recently told "No"."""
 	bune = []
 	for c in candidati:
 		ip = c.get("ip")
@@ -149,10 +149,10 @@ def alege(candidati, fel, orbital=None, ignorate=(), proprii=()):
 	return bune[0][3]
 
 
-# ------------------------------------------------------------------ cautarea
+# ------------------------------------------------------------------ search
 
 def _tinte_difuzare(adrese_locale=None):
-	"""Adresele de difuzare: 255.255.255.255 si x.y.z.255 pentru fiecare adresa IPv4 a receptorului."""
+	"""Broadcast addresses: 255.255.255.255 and x.y.z.255 for each IPv4 address of the receiver."""
 	tinte = ["255.255.255.255"]
 	try:
 		if adrese_locale is None:
@@ -170,8 +170,8 @@ def _tinte_difuzare(adrese_locale=None):
 
 
 def cere_plugin(fabrica_soclu=None, tinte=None, termen=TERMEN_UDP_S, ceas=None, port=PORT_PLUGIN):
-	"""Intrebarea UDP a pluginului HdsTunerRetea: lista receptoarelor care raspund, [{"ip", "nume", "model", "tunere",
-	"server_id", "sursa": "plugin", "url"}]. Raspunsurile fara forma buna se sar."""
+	"""UDP question of the HdsTunerRetea plugin: list of receivers that respond, [{"ip", "name", "model", "tuners", "server_id",
+	"source": "plugin", "url"}]. Responses without the correct format are skipped."""
 	fabrica = fabrica_soclu or socket.socket
 	ceas = ceas or time.time
 	s = fabrica(socket.AF_INET, socket.SOCK_DGRAM)
@@ -236,8 +236,8 @@ def _http_json(ip, cale, termen=TERMEN_HTTP_S, port=80):
 
 
 def deviceinfo(ip, http_json=None):
-	"""Modelul si tunerele din OpenWebif (/api/deviceinfo) al unui receptor: ({"model", "tunere": [{"tip", "nume", "stare"}]}).
-	Fara OpenWebif: ({"model": "", "tunere": []})."""
+	"""Model and tuners from OpenWebif (/api/deviceinfo) of a receiver: ({"model", "tuners": [{"type", "name", "state"}]}). Without
+	OpenWebif: ({"model": "", "tuners": []})."""
 	j = (http_json or _http_json)(ip, "/api/deviceinfo")
 	if not isinstance(j, dict):
 		return {"model": "", "tunere": []}
@@ -245,7 +245,7 @@ def deviceinfo(ip, http_json=None):
 	for t in j.get("tuners") or []:
 		if isinstance(t, dict):
 			tip = t.get("type") or t.get("name") or ""
-			# "Tuner A: DVB-S2" sau "DVB-S2": tipul e ultimul cuvant cu liniuta
+			# "Tuner A: DVB-S2" or "DVB-S2": type is the last word with a dash
 			cuvinte = [c.strip(" ,;:()") for c in str(tip).replace(":", " ").split()]
 			gasit = next((c for c in reversed(cuvinte) if c.upper().startswith("DVB") and feluri_din_tip(c)), "")
 			tunere.append({"tip": gasit or str(tip), "nume": str(t.get("name") or ""), "stare": "necunoscut"})
@@ -257,7 +257,7 @@ def deviceinfo(ip, http_json=None):
 
 
 def cere_flux(receptoare_mdns, proprii=(), vazute=(), http_json=None):
-	"""Receptoarele cu server de flux (HdsTunerRezerva.Cautare) care nu raspund la pluginul nostru, completate din OpenWebif."""
+	"""Receivers with stream server (HdsTunerRezerva.Cautare) that do not respond to our plugin, completed from OpenWebif."""
 	rez = []
 	for r in receptoare_mdns or []:
 		ip = r.get("ip")
@@ -270,7 +270,7 @@ def cere_flux(receptoare_mdns, proprii=(), vazute=(), http_json=None):
 
 
 def cere_satip(fabrica_soclu=None, termen=TERMEN_UDP_S, ceas=None):
-	"""Serverele SAT>IP (SSDP M-SEARCH): [{"ip", "nume": "", "sursa": "satip"}]. Se afla numai ca sa se scrie in jurnal."""
+	"""SAT>IP servers (SSDP M-SEARCH): [{"ip", "name": "", "source": "satip"}]. Found only to be written to the log."""
 	fabrica = fabrica_soclu or socket.socket
 	ceas = ceas or time.time
 	s = fabrica(socket.AF_INET, socket.SOCK_DGRAM)
@@ -304,7 +304,7 @@ def cere_satip(fabrica_soclu=None, termen=TERMEN_UDP_S, ceas=None):
 
 
 def cauta(proprii=(), receptoare_mdns=None, **extra):
-	"""O cautare intreaga: plugin, apoi serverele de flux (fara cele deja gasite), apoi SAT>IP. Fara aruncarea de erori."""
+	"""A full search: plugin, then stream servers (without those already found), then SAT>IP. Without throwing errors."""
 	gasite = []
 	try:
 		gasite += [c for c in cere_plugin(**extra.get("plugin", {})) if c["ip"] not in proprii]
@@ -323,10 +323,10 @@ def cauta(proprii=(), receptoare_mdns=None, **extra):
 	return gasite
 
 
-# ------------------------------------------------------------------ intrebarea
+# ------------------------------------------------------------------ the question
 
 def text_intrebare(c):
-	"""Textul intrebarii pentru receptorul gasit `c` (tradus)."""
+	"""Question text for the found receiver `c` (translated)."""
 	nume = c.get("nume") or c.get("ip") or ""
 	model = c.get("model") or ""
 	if model and model.lower() != nume.lower():
@@ -335,9 +335,9 @@ def text_intrebare(c):
 
 
 class Cautator(object):
-	"""Starea cautarii automate. Pentru probe: cauta (functia cautarii), arata (afisarea intrebarii), ceas, setare (functie
-	care spune daca cautarea e pornita), opreste (oprirea setarii), alege_rezerva (pune receptorul ca rezerva), reporneste
-	(porneste din nou canalul), proprii (adresele receptorului), pe_loc (probe: fara fir)."""
+	"""Auto-search status. For testing: search (search function), show (display prompt), clock, setting (function
+	that indicates if search is on), stop (stop setting), alege_rezerva (set receiver as backup), restart
+	(restart channel), own (receiver addresses), pe_loc (tests: wireless)."""
 
 	def __init__(self, cauta=None, arata=None, ceas=None, setare=None, opreste=None, alege_rezerva=None, reporneste=None,
 			proprii=None, pe_loc=False, rezerva_pornita=None):
@@ -353,15 +353,15 @@ class Cautator(object):
 		self.pe_loc = pe_loc
 		self._zavor = threading.Lock()
 		self.lucreaza = False
-		self.intreaba = False       # o intrebare e pe ecran
-		self.curenta = None         # {"text", "cand", "session", "sref", "inchide"} cat intrebarea e pe ecran (televizor si web)
-		self.ultima = None          # ora ultimei cautari
-		self.nu_pana = {}           # ip -> ora pana cand nu se mai intreaba
+		self.intreaba = False       # a question is on screen
+		self.curenta = None         # {"text", "when", "session", "sref", "close"} while the question is on screen (TV and web)
+		self.ultima = None          # time of last search
+		self.nu_pana = {}           # ip -> time until it is no longer asked
 		self.jurnal = []
 
 	def la_verdict(self, session, cod, sref, fel, orbital=None):
-		"""Chemat din urmaritorul ecranului negru la fiecare verdict (de multe ori): porneste cautarea numai cand trebuie.
-		True cand a pornit o cautare."""
+		"""Called from the black screen tracker at every verdict (often): starts search only when needed. True
+		when a search has started."""
 		if cod not in CODURI_CAUTARE or not sref or fel not in (FEL_SATELIT, FEL_CABLU, FEL_TERESTRU):
 			return False
 		with self._zavor:
@@ -408,7 +408,7 @@ class Cautator(object):
 				self.lucreaza = False
 
 	def raspuns(self, r, c, session, sref, q=None):
-		"""r: "da" | "nu" | "nu_mai" (sau None la inchidere = Nu). Doar primul raspuns (televizor sau web) conteaza."""
+		"""r: "yes" | "no" | "nu_mai" (or None on close = No). Only the first response (TV or web) counts."""
 		with self._zavor:
 			if q is not None and self.curenta is not q:
 				return
@@ -426,7 +426,7 @@ class Cautator(object):
 
 
 	def intrebare_curenta(self):
-		"""Intrebarea de pe ecran pentru web: {"text", "raspunsuri": [{"id", "text"}]} sau None."""
+		"""Question on screen for web: {"text", "responses": [{"id", "text"}]} or None."""
 		q = self.curenta
 		if not q:
 			return None
@@ -434,7 +434,7 @@ class Cautator(object):
 			{"id": "retea_nu_mai", "text": _t(T_NU_MAI)}]}
 
 	def raspunde_web(self, fapta):
-		"""Raspunsul dat din web: (cod HTTP, mesaj). Inchide si intrebarea de pe televizor."""
+		"""Response given from web: (HTTP code, message). Also closes the question on TV."""
 		q = self.curenta
 		if not q:
 			return 409, _t("Nicio întrebare despre tunere din rețea nu e pe ecran acum.")
@@ -444,7 +444,7 @@ class Cautator(object):
 		inchide = q.get("inchide")
 		if inchide is not None:
 			try:
-				inchide(None)       # inchide fereastra de pe televizor; raspunsul il da apelul de mai jos, o singura data
+				inchide(None)       # close the window on TV; the response is given by the call below, only once
 			except Exception:
 				pass
 		self.raspuns(r, q["cand"], q["session"], q["sref"], q)
@@ -452,7 +452,7 @@ class Cautator(object):
 			"nu_mai": _t("Bine, nu mai caut tunere în rețea.")}[r]
 
 
-# ------------------------------------------------------------------ legaturile cu enigma2 (nu se ating la probe)
+# ------------------------------------------------------------------ links with enigma2 (not touched during tests)
 
 def _proprii():
 	try:
@@ -466,7 +466,7 @@ def _cauta_reala(proprii):
 	mdns = []
 	try:
 		from Components import HdsTunerRezerva as R
-		R.cautare().porneste(pe_loc=True)       # firul cautarii e deja al nostru
+		R.cautare().porneste(pe_loc=True)       # search thread is already ours
 		mdns = R.cautare().rezultat()["receptoare"]
 	except Exception as e:
 		_jurnal("mDNS: %r" % (e,))
@@ -503,7 +503,7 @@ def _opreste_setarea():
 
 
 def _alege_rezerva(c):
-	"""Pune receptorul gasit ca tuner de rezerva din retea (acelasi rand de setari ca la alegerea facuta de om)."""
+	"""Set the found receiver as network reserve tuner (same settings row as the user's choice)."""
 	from Components import HdsTunerRezerva as R
 	u = _config().usage
 	url = c.get("url") or ""
@@ -511,12 +511,12 @@ def _alege_rezerva(c):
 	el.setChoices(R.alegeri([{"url": url, "nume": c.get("nume") or "", "gazda": c.get("ip") or "", "ip": c.get("ip") or "",
 		"port": PORT_FLUX}], url, u.remote_fallback.value), default=R.OPRIT)
 	el.value = url
-	el.save()       # notificatorul scrie si numele OE-Alliance si leaga zap-ul (HdsTunerRezerva._schimbat)
+	el.save()       # notifier also writes the OE-Alliance name and links the zap (HdsTunerRezerva._schimbat)
 	R._schimbat()
 
 
 def _reporneste(session):
-	"""Canalul de pe ecran porneste din nou, acum prin tunerul din retea (Navigation.playServiceUltima e legat de _schimbat)."""
+	"""The channel on screen starts again, now through the network tuner (Navigation.playServiceUltima is linked to _schimbat)."""
 	try:
 		nav = session.nav
 		ref = nav.getCurrentlyPlayingServiceReference()
@@ -527,8 +527,8 @@ def _reporneste(session):
 
 
 def _arata_real(session, text, la_raspuns):
-	"""Intrebarea pe ecran, pe firul enigma2: Da / Nu / Nu mai întreba (Nu si inchiderea cu Exit). Intoarce un obiect cu
-	close() (fereastra), ca raspunsul din web sa o inchida; fereastra apare dupa ce firul enigma2 o deschide."""
+	"""Question on screen, on enigma2 thread: Yes / No / Don't ask again (No and closing with Exit). Returns an object
+	with close() (window), so the web response can close it; window appears after the enigma2 thread opens it."""
 	class Maner(object):
 		dlg = None
 
@@ -574,7 +574,7 @@ def raspunde_web(fapta):
 
 
 def laVerdict(session, verdict, d):
-	"""Cheamat din HdsEcranNegru.Urmaritor.calculeaza cu verdictul si fotografia canalului. Nu arunca erori."""
+	"""Called from HdsEcranNegru.Tracker.calculates with the verdict and channel snapshot. Does not throw errors."""
 	try:
 		if not verdict or verdict.get("cod") not in CODURI_CAUTARE:
 			return False
@@ -591,7 +591,7 @@ def laVerdict(session, verdict, d):
 
 
 def initConfig():
-	"""config.usage.hds_cauta_tuner_retea (setup.xml, sub Tuner de rezervă din rețea): pornita din fabrica."""
+	"""config.usage.hds_cauta_tuner_retea (setup.xml, under Network fallback tuner): enabled by default."""
 	try:
 		from Components.config import config, ConfigYesNo
 		try:

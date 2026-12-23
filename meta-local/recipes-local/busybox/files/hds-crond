@@ -73,13 +73,32 @@ opreste() {
 	done
 }
 
-# tabelul lui root, gol, daca lipseste (crontab -l / -e il cer; un fisier pus de om sau de plugin ramane neatins)
+# BusyBox crontab uses the spool path even when crond is started with -c.
+# Restore the directory alias after a volatile /var or an in-place upgrade.
+# Never replace custom links or a directory containing any files.
+restore_spool() {
+	[ "$DOSAR" = /etc/cron/crontabs ] || return 0
+	spool=/var/spool/cron
+	[ ! -L "$spool" ] || return 0
+	if [ ! -e "$spool" ]; then
+		mkdir -p /var/spool && ln -sT /etc/cron "$spool"
+		return
+	fi
+	[ -d "$spool" ] && [ ! -L "$spool/crontabs" ] || return 0
+	if [ -e "$spool/crontabs" ]; then
+		rmdir "$spool/crontabs" 2>/dev/null || return 0
+	fi
+	ln -sT "$DOSAR" "$spool/crontabs"
+}
+
+# Create an empty table only if missing. Keep existing jobs intact.
 tabel_root() {
 	[ -d "$DOSAR" ] || mkdir -p "$DOSAR"
 	chmod 0700 "$DOSAR" 2>/dev/null
 	if [ ! -e "$DOSAR/root" ] && [ ! -L "$DOSAR/root" ]; then
-		: > "$DOSAR/root" && chmod 0600 "$DOSAR/root"
+		(umask 077; set -C; : > "$DOSAR/root")
 	fi
+	restore_spool
 }
 
 porneste() {
@@ -89,12 +108,23 @@ porneste() {
 		return $?
 	fi
 	if [ ! -x "$DAEMON" ]; then
-		echo "crond: lipseste $DAEMON"
-		return 0
+		echo "crond: lipseste $DAEMON" >&2
+		return 1
 	fi
-	# sarcinile ruleaza cu /bin/sh oricine porneste scriptul (crond ia shell-ul din SHELL; din alt mediu putea veni
-	# un shell care nu exista pe receptor, iar sarcina nu mai pornea: vazut la proba din chroot)
-	SHELL=/bin/sh "$DAEMON" -c "$DOSAR"
+	# Keep the service out of the caller's process group and close its capture
+	# pipe. Older systems without setsid still have BusyBox's own daemonization.
+	set -- "$DAEMON" -c "$DOSAR"
+	if command -v setsid >/dev/null 2>&1; then
+		set -- setsid "$@"
+	fi
+	# Use a shell available on the receiver for cron jobs, regardless of caller.
+	SHELL=/bin/sh "$@" </dev/null >/dev/null 2>&1 || return $?
+	# A successful fork does not mean the child survived initialization.
+	usleep 100000 2>/dev/null || sleep 0.1 2>/dev/null || sleep 1
+	if ! ruleaza; then
+		echo "crond: oprit" >&2
+		return 1
+	fi
 	urmaritor start || return $?
 	echo "crond: pornit ($DOSAR)"
 }

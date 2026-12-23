@@ -2,29 +2,29 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsSubtitrariAspect (ecranul) - „Aspectul subtitrărilor": stilul literelor subtitrarilor TEXT (teletext, fisiere si,
-# textul citit din subtitrarile DVB). Subtitrarile DVB ca poze raman cum le trimite postul.
-# Randurile, grupate: un stil gata facut; literele (fontul, grosimea, marimea, culoarea); conturul (grosimea, culoarea);
-# umbra (da/nu, culoarea, directia, distanta, moale sau tare); fundalul (niciunul, pe fiecare rand, o cutie; culoarea,
-# opacitatea); asezarea (inaltimea fata de marginea de jos, distanta dintre randuri); subtitrarile DVB (marirea pozelor:
-# clara sau OCR, numai cele care merg; textul de ajutor spune ce face cand cursorul e pe ea) si, cu OCR
-# ales sau cerut de traducerea subtitrarilor (HdsOcrSubtitrari.esteOcrPornit), contorul „Recunoașterea textului": cate pagini s-au citit ca text si cate au ramas imagine; pe rand, ajutorul
-# spune de ce (prea tarziu, text nesigur, fara model ...) si timpul mediu, iar OK pune contorul la zero. Tot atunci,
-# randul „Limbile recunoașterii” („8 în imagine, 2 descărcate”): OK deschide lista limbilor (Screens/HdsOcrLimbi.py),
-# de unde un model se descarca, se opreste sau se sterge. Contorul si numarul limbilor se improspateaza la CONTOR_MS
-# cat e ecranul deschis. Randurile care nu au efect (culoarea umbrei cand umbra e oprita, culoarea fundalului fara
-# fundal, culoarea conturului fara contur, contorul si limbile fara OCR) nu se arata.
+# HdsSubtitrariAspect (screen) - "Subtitle appearance": style of TEXT subtitle letters (teletext, files, and text
+# read from DVB subtitles). DVB subtitles as images remain as the station sends them. Rows,
+# grouped: a ready-made style; letters (font, weight, size, color); outline (thickness, color); shadow (yes/no, color,
+# direction, distance, soft or hard); background (none, per row, a box; color, opacity); layout (height relative to
+# the bottom edge, distance between rows); DVB subtitles (image scaling: clear or OCR, only those that work; help text
+# says what it does when the cursor is on it) and, with OCR chosen or requested by subtitle translation
+# (HdsOcrSubtitrari.esteOcrPornit), the "Text recognition" counter: how many pages were read as text and how many remained images; on the row, help says why (too late, uncertain text,
+# no model ...) and average time, and OK resets the counter to zero. At the same time, the "Recognition languages"
+# row ("8 in image, 2 downloaded"): OK opens the language list (Screens/HdsOcrLimbi.py), from where a model is
+# downloaded, stopped, or deleted. The counter and number of languages refresh at CONTOR_MS while the screen is
+# open. Rows that have no effect (shadow color when shadow is off, background color without background,
+# outline color without outline, counter and languages without OCR) are not shown.
 #
-# Previzualizarea: o fraza de proba desenata chiar de eSubtitleWidget (acelasi cod care deseneaza subtitrarile),
-# pe tot ecranul, peste imaginea de acum, deci exact unde si cum vor aparea subtitrarile. Setarile se pun in
-# eSubtitleWidget la fiecare schimbare (notificarile din Components/HdsSubtitrariAspect.py), iar eSubtitleWidget
-# reface singur textul de pe ecran; la Anulare valorile se intorc si se pun inapoi o singura data.
-# Galben: un fundal de proba deschis (jumatate alb, jumatate gri) in spatele frazei, pentru cand nu merge niciun
-# canal sau imaginea e intunecata: pe el se vad umbra, conturul si fundalul randurilor.
+# Preview: a sample sentence drawn by eSubtitleWidget (the same code that draws subtitles), full-screen,
+# over the current image, exactly where and how subtitles will appear. Settings are saved to
+# eSubtitleWidget on every change (notifications in Components/HdsSubtitrariAspect.py), and eSubtitleWidget
+# redraws the text on screen automatically; on Cancel, values are reverted and saved once.
+# Yellow: a light sample background (half white, half gray) behind the sentence, for when no channel is
+# working or the image is dark: it shows the row shadow, outline, and background.
 #
-# Skinul HDSatelit nu se atinge: ecranul isi poarta skinul aici, facut la deschidere dupa marimea ecranului
-# (1920x1080 sau 1280x720), pentru ca fraza de proba trebuie sa acopere tot ecranul, ca subtitrarile.
-# Aceleasi alegeri sunt in interfata web, pagina /subtitles (Plugins/Extensions/HdsWebControl/subtitrari_web.py).
+# The HDSatelit skin is not touched: the screen uses its own skin here, generated at opening based on screen
+# size (1920x1080 or 1280x720), because the sample sentence must cover the whole screen, like subtitles.
+# The same options are in the web interface, /subtitles page (Plugins/Extensions/HdsWebControl/subtitrari_web.py).
 
 from __future__ import absolute_import
 
@@ -40,14 +40,14 @@ from Components.Sources.StaticText import StaticText
 
 from Components import HdsSubtitrariAspect as sa
 
-# 8 randuri de lista, ca sub ea sa incapa doua randuri de ajutor (nota despre marirea DVB)
+# 8 list rows, so that two rows of help fit under it (note about DVB enlargement)
 RANDURI_VIZIBILE = 8
-# cat de des se improspateaza contorul OCR cat e ecranul deschis
+# how often OCR counter refreshes while screen is open
 CONTOR_MS = 2000
 
 
 def _ocr():
-	"""Components.HdsOcrSubtitrari, sau None (modulul lipseste sau nu se incarca: ecranul merge fara contor)"""
+	"""Components.HdsOcrSubtitrari, or None (module missing or not loading: screen works without counter)"""
 	try:
 		from Components import HdsOcrSubtitrari
 		return HdsOcrSubtitrari
@@ -56,8 +56,8 @@ def _ocr():
 
 
 def _ocrLucreaza(ocr, setari):
-	"""OCR-ul paginilor DVB lucreaza: ales la „Mărirea subtitrărilor DVB” sau cerut de traducerea subtitrarilor
-	(Components/HdsOcrSubtitrari.esteOcrPornit); fara functie (modul vechi), numai alegerea maririi"""
+	"""DVB page OCR is working: chosen at "DVB subtitle enlargement" or requested by subtitle translation
+	(Components/HdsOcrSubtitrari.esteOcrPornit); without function (old module), only enlargement choice"""
 	if setari.hds_marire_dvb.value == "ocr":
 		return True
 	f = getattr(ocr, "esteOcrPornit", None)
@@ -68,7 +68,7 @@ def _ocrLucreaza(ocr, setari):
 
 
 def _modeleOcr():
-	"""Components.HdsOcrModele, sau None (fara el randul limbilor nu se arata)"""
+	"""Components.HdsOcrModele, or None (without it language row is not shown)"""
 	try:
 		from Components import HdsOcrModele
 		return HdsOcrModele
@@ -77,7 +77,7 @@ def _modeleOcr():
 
 
 class ProbaSubtitrare(GUIComponent):
-	"""eSubtitleWidget-ul adevarat, cu fraza de proba tinuta pe ecran."""
+	"""The real eSubtitleWidget, with test sentence kept on screen."""
 	GUI_WIDGET = eSubtitleWidget
 
 	def __init__(self):
@@ -161,20 +161,20 @@ class HdsSubtitrariAspect(Screen, ConfigListScreen):
 			"blue": self.valoriImplicite,
 		}, -2)
 
-		# stilul gata facut: nu e o setare salvata, arata care stil se potriveste cu setarile de acum
+		# ready-made style: not a saved setting, shows which style fits current settings
 		self.stil = ConfigSelection(choices=sa.textStiluri(), default=sa.PERSONALIZAT)
 		self.stil.value = sa.stilCurent()
 		self._inStil = False
 		self.stil.addNotifier(self._stilAles, initial_call=False)
-		# Comutarea schimba doar lista, fara sa salveze sau sa schimbe reglajele.
+		# Switching changes only the list, without saving or changing adjustments.
 		self.vedere = ConfigSelection(choices=[("vedere", "")], default="vedere")
-		# contorul OCR: un rand de citit (o singura alegere, textul contorului), improspatat de un ceas
+		# OCR counter: a read-only row (a single choice, counter text), refreshed by a clock
 		self.contorOcr = ConfigSelection(choices=[("contor", self._textContor())], default="contor")
-		# limbile OCR: un rand de citit („8 în imagine, 2 descărcate”); OK deschide lista lor
+		# OCR languages: a read-only row ("8 in image, 2 downloaded"); OK opens their list
 		self.limbiOcr = ConfigSelection(choices=[("limbi", self._textLimbi())], default="limbi")
 		self._ceasContor = eTimer()
 		self._ceasContor.callback.append(self._improspateazaContor)
-		# randurile care apar si dispar dupa umbra, fundal, contur si marirea DVB (contorul numai cu OCR)
+		# rows that appear and disappear after shadow, background, outline and DVB enlargement (counter only with OCR)
 		for cheie in ("umbra", "fundal", "contur", "marire_dvb"):
 			sa.element(cheie, self.setari).addNotifier(self._randuriSchimbate, initial_call=False)
 		for e in self._toate:
@@ -185,7 +185,7 @@ class HdsSubtitrariAspect(Screen, ConfigListScreen):
 		self.onLayoutFinish.append(self._pornit)
 		self.onClose.append(self._inchis)
 
-	# ------------------------------------------------------------------ randurile
+	# ------------------------------------------------------------------ rows
 	def _randuri(self):
 		s = self.setari
 		titlu = lambda text: getConfigListEntry(text, ConfigNothing())
@@ -215,12 +215,12 @@ class HdsSubtitrariAspect(Screen, ConfigListScreen):
 		lista.append(getConfigListEntry(_("Înălțimea față de marginea de jos"), s.hds_jos))
 		lista.append(getConfigListEntry(_("Distanța dintre rânduri"), s.hds_spatiere))
 		lista.append(getConfigListEntry(_("Subtitle text for browser translation"), s.hds_web_text))
-		# numai cand are ce alege: fara serviciul OCR ramane doar „clara” (Components/HdsSubtitrariAspect.seAlegeMarireaDvb)
+		# only when it has something to choose: without OCR service only "clear" remains (Components/HdsSubtitrariAspect.seAlegeMarireaDvb)
 		if sa.seAlegeMarireaDvb(s):
 			lista.append(titlu(_("SUBTITRĂRILE DVB")))
 			lista.append(getConfigListEntry(_("Mărirea subtitrărilor DVB"), s.hds_marire_dvb))
 			lista.append(getConfigListEntry(_("Download the subtitle language model automatically"), s.hds_modele_auto))
-			# contorul si limbile: si cand OCR-ul e cerut numai de traducerea subtitrarilor (marirea = clara)
+			# counter and languages: also when OCR is requested only by subtitle translation (enlargement = clear)
 			ocr = _ocr()
 			if ocr is not None and _ocrLucreaza(ocr, s):
 				lista.append(getConfigListEntry(_("Recunoașterea textului"), self.contorOcr))
@@ -245,7 +245,7 @@ class HdsSubtitrariAspect(Screen, ConfigListScreen):
 		self["ajutor"].setText(self._textAjutor())
 
 	def _facLista(self):
-		"""Lista din nou, cu cursorul pe aceeasi setare."""
+		"""List again, with cursor on the same setting."""
 		curent = self["config"].getCurrent()
 		lista = self._randuri()
 		self["config"].list = lista
@@ -262,7 +262,7 @@ class HdsSubtitrariAspect(Screen, ConfigListScreen):
 		return rand is not None and len(rand) > 1 and isinstance(rand[1], ConfigNothing)
 
 	def _sariPesteTitlu(self):
-		"""Sus/jos nu se opreste pe titlurile grupelor: merge mai departe in aceeasi directie."""
+		"""Up/down does not stop on group titles: it goes further in the same direction."""
 		lista = self["config"]
 		i = lista.getCurrentIndex()
 		if self._esteTitlu(lista.getCurrent()):
@@ -276,7 +276,7 @@ class HdsSubtitrariAspect(Screen, ConfigListScreen):
 		self["ajutor"].setText(self._textAjutor())
 
 	def _textAjutor(self):
-		"""Sub lista: pe randul maririi DVB, ce face ea acum; pe contorul OCR, amanuntele lui; altfel ajutorul obisnuit."""
+		"""Below list: on DVB enlargement row, what it does now; on OCR counter, its details; otherwise standard help."""
 		rand = self["config"].getCurrent() if "config" in self else None
 		if rand is not None and len(rand) > 1 and rand[1] is getattr(self, "vedere", None):
 			text = _("Schimbarea vederii păstrează toate valorile.")
@@ -296,7 +296,7 @@ class HdsSubtitrariAspect(Screen, ConfigListScreen):
 		return _("Stânga și dreapta schimbă valoarea, OK deschide lista. Fraza de jos arată "
 			"subtitrările text așa cum vor fi.")
 
-	# ------------------------------------------------------------------ contorul OCR
+	# ------------------------------------------------------------------ OCR counter
 	@staticmethod
 	def _textContor():
 		ocr = _ocr()
@@ -313,9 +313,9 @@ class HdsSubtitrariAspect(Screen, ConfigListScreen):
 			return u""
 
 	def _puneValoare(self, element, cheie, text):
-		"""valoarea unui rand de citit (o singura alegere), schimbata numai cand difera"""
+		"""value of a read-only row (a single choice), changed only when it differs"""
 		if element.getText() != text:
-			# setChoices tine descrierea veche cand valoarea ramane aceeasi; value= o citeste din nou
+			# setChoices keeps old description when value remains the same; value= reads it again
 			element.setChoices([(cheie, text)], default=cheie)
 			element.value = cheie
 			for rand in self["config"].list:
@@ -323,8 +323,8 @@ class HdsSubtitrariAspect(Screen, ConfigListScreen):
 					self["config"].invalidate(rand)
 
 	def _improspateazaContor(self):
-		"""Textul randurilor OCR si, cand cursorul e pe unul, ajutorul, dupa contorul de acum (se schimba numai ce
-		difera). Numarul limbilor se citeste numai cand randul lui se vede."""
+		"""OCR row text and, when cursor is on one, help, after current counter (only what differs changes).
+		Number of languages is read only when its row is visible."""
 		self._puneValoare(self.contorOcr, "contor", self._textContor())
 		if any(rand[1] is self.limbiOcr for rand in self["config"].list):
 			self._puneValoare(self.limbiOcr, "limbi", self._textLimbi())
@@ -341,7 +341,7 @@ class HdsSubtitrariAspect(Screen, ConfigListScreen):
 	def _randuriSchimbate(self, element):
 		self._facLista()
 
-	# ------------------------------------------------------------------ stilul gata facut
+	# ------------------------------------------------------------------ ready-made style
 	def _stilAles(self, element):
 		if self._inStil or element.value == sa.PERSONALIZAT:
 			return
@@ -353,7 +353,7 @@ class HdsSubtitrariAspect(Screen, ConfigListScreen):
 		self._facLista()
 
 	def _setareSchimbata(self, element):
-		"""Dupa o setare schimbata de mana, randul „Stil gata făcut" arata stilul care se potriveste (sau Personalizat)."""
+		"""After a setting changed by hand, "Ready-made style" row shows the style that fits (or Custom)."""
 		if self._inStil:
 			return
 		self._actualizeazaVedere()
@@ -384,7 +384,7 @@ class HdsSubtitrariAspect(Screen, ConfigListScreen):
 		self["proba"].arata(sa.textProba())
 		self._ceasContor.start(CONTOR_MS, False)
 
-	# ------------------------------------------------------------------ taste
+	# ------------------------------------------------------------------ keys
 	def keyLeft(self):
 		if self["config"].getCurrent() is not None and self["config"].getCurrent()[1] is self.vedere:
 			self.schimbaVedere()
@@ -399,7 +399,7 @@ class HdsSubtitrariAspect(Screen, ConfigListScreen):
 		if not self._esteTitlu(self["config"].getCurrent()):
 			ConfigListScreen.keyRight(self)
 
-	# ------------------------------------------------------------------ fundalul de proba
+	# ------------------------------------------------------------------ test background
 	def _arataFundalProba(self):
 		for nume in ("fundal_deschis", "fundal_mediu"):
 			if self._fundalProba:
@@ -412,9 +412,9 @@ class HdsSubtitrariAspect(Screen, ConfigListScreen):
 		self._fundalProba = not self._fundalProba
 		self._arataFundalProba()
 
-	# ------------------------------------------------------------------ lista
+	# ------------------------------------------------------------------ list
 	def lista(self):
-		"""OK: la Da/Nu schimba valoarea; la celelalte deschide lista tuturor valorilor."""
+		"""OK: at Yes/No changes value; at others opens list of all values."""
 		rand = self["config"].getCurrent()
 		if rand is None or len(rand) < 2 or self._esteTitlu(rand):
 			return
@@ -449,19 +449,19 @@ class HdsSubtitrariAspect(Screen, ConfigListScreen):
 		self["config"].invalidateCurrent()
 
 	def valoriImplicite(self):
-		"""Albastru: toate valorile de la inceput (se vad pe loc; se pastreaza numai cu Salvează)."""
+		"""Blue: all values from the beginning (visible on the spot; kept only with Save)."""
 		sa.implicite()
 		self._facLista()
 		for rand in self["config"].list:
 			self["config"].invalidate(rand)
 
-	# ------------------------------------------------------------------ salvare / anulare
+	# ------------------------------------------------------------------ save / cancel
 	def salveaza(self):
 		for element in self._toate:
 			element.save()
 		configfile.save()
 		sa.aplica()
-		# fara True: meniul (Screens/Menu.py, menuClosed) ar inchide atunci toate meniurile, nu numai ecranul
+		# without True: menu (Screens/Menu.py, menuClosed) would then close all menus, not just the screen
 		self.close()
 
 	def anuleaza(self):

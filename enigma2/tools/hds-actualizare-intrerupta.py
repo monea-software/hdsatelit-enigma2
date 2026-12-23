@@ -521,10 +521,12 @@ def _optiuni_reinstalare(lipsa, tinta, inst):
 	cale ("Refusing to load file ... as it matches the installed version", proba AJU pe receptorul de proba, 15.11.2026). Atunci
 	--force-reinstall, plus --force-overwrite: fisierul luat de un pachet strain (JAKITAKI, OAWeather strain) se ia
 	inapoi, ca la instalarea din meniu (HdsActualizari.argumente_instalare). Numai pachete din listele semnate ajung
-	aici. [] in rest (actualizarea obisnuita, ca inainte)."""
+	aici. Otherwise only --force-overwrite, as the update from the menu always has (PUB2112A, 22.12.2026): the files that
+	moved from one package of the image to another (hdsatelit-skin -> hdsatelit-skin-2k, the languages) stopped this
+	program with "already provided by package", and the interface stayed half written after a power cut."""
 	if any((inst.get(n) or ('', False))[0] == tinta[n] for n in lipsa):
 		return ['--force-reinstall', '--force-overwrite']
-	return []
+	return ['--force-overwrite']
 
 
 def principal_coerent(inst, img):

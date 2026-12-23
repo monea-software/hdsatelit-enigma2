@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Alegerea rezervei pe canalul TRIS, aceeasi optiune ca in pagina Canale."""
+"""Choosing the reserve on the TRIS channel, same option as in the Channels page."""
 from Components import HdsTrisRezerva as R
 from Screens.ChoiceBox import ChoiceBox
 

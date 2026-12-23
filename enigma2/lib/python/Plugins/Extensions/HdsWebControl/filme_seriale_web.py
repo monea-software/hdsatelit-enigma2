@@ -1,19 +1,20 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Pagina web „Filme și seriale” (/movies-series): perechea ecranului de pe televizor (Screens/HdsFilmeSeriale.py), regula din
-24.09.2026. Aceeasi sursa (Components/HdsVod.py), aceleasi randuri (Continuă să vizionezi, Favorite, Adăugate recent, categoriile),
-pagina filmului si a serialului, cautarea, favoritele, iar „Redă” porneste filmul pe televizor, de unde ai ramas.
+"""Web page "Movies and series" (/movies-series): pair of the screen on the TV (Screens/HdsFilmeSeriale.py), rule from
+24.09.2026. Same source (Components/HdsVod.py), same rows (Continue watching, Favorites, Recently added, categories),
+movie and series page, search, favorites, and "Play" starts the movie on the TV from where you left off.
 
-Posterele trec prin receptor (/api/vod-photo, cu semnul pozei, nu cu adresa ei): browserul nu vede gazda furnizorului, iar
-receptorul le micsoreaza o singura data, in acelasi cache ca ecranul.
-API: GET /api/vod-sources; GET /api/vod?fel=categorii|rand|recente|detalii|cauta&id=&tip=&arg= (sau &cerere=<cheie>);
-GET /api/vod-local?id=&tip=; GET /api/vod-photo?s=&l=&h=&fel=; POST /api/vod-play (id, cheie, de_la), POST /api/vod-favourite.
-Serverele Emby / Jellyfin (Components/HdsVodServere): GET /api/vod-servers; POST /api/vod-server (fel=cauta: cautarea in retea;
-fel=adauga: adresa, utilizator, parola; fel=scoate: id), apoi GET /api/vod-server?lucrare= pana e gata (reteaua merge pe un fir,
-pagina si televizorul nu asteapta). Parola nu se intoarce niciodata in pagina.
-0.7.7 (FLM): /movies-series?sursa=<id> se deschide direct pe acel cont (butonul 'Filme și seriale' de pe cartela unui cont Xtream
-din /iptv; pe televizor randul de sub cartela, Screens/IptvSetup); un id necunoscut deschide pagina ca de obicei.
+Posters pass through the receiver (/api/vod-photo, with the picture sign, not its address): the browser does not see the
+provider host, and the receiver shrinks them once, in the same cache
+as the screen. The whole library (tabs, grid, order and filters, letters, folders) is the one of the TV: Components/HdsVodBiblioteca.py;
+the request of a grid goes as text in arg. API: GET /api/vod-sources; GET /api/vod?type=categories|row|recent|details|search&id=&type=&arg= (or
+&request=<key>); GET /api/vod-local?id=&type=; GET /api/vod-photo?s=&l=&h=&type=; POST /api/vod-play (id, key, de_la), POST
+/api/vod-favourite. Emby / Jellyfin servers (Components/HdsVodServere): GET /api/vod-servers; POST /api/vod-server (type=search:
+network search; type=about: address -> the server's own name and its users; type=add: address, user, password; type=remove: id),
+then GET /api/vod-server?job= until ready (network runs on a thread, page and TV do not wait). Password is never returned to the page.
+0.7.7 (FLM): /movies-series?source=<id> opens directly on that account (the 'Movies and series' button on an Xtream account
+card from /iptv; on TV the row under the card, Screens/IptvSetup); an unknown ID opens the page as usual.
 """
 import json
 import os
@@ -48,13 +49,13 @@ def _Z():
 
 
 _SID = re.compile(r"^[0-9a-f]{8}$")
-_CHEIE = re.compile(r"^([ves][0-9A-Za-z]{1,40}(\.[A-Za-z0-9]{1,5})?|[0-9a-f]{12}(-[0-9]{1,5})?)$")   # Xtream: numere; Emby: numere;
-# Jellyfin: hex; disc: suma; 0.7.7 (FLM2): filmele unui playlist M3U, cheia canalului (HdsIptvSurse.cheieDinNume: 12 hex, -n)
-_FELURI = ("categorii", "rand", "recente", "detalii", "cauta")
+_CHEIE = re.compile(r"^([ves][0-9A-Za-z]{1,40}(\.[A-Za-z0-9]{1,5})?|[0-9a-f]{12}(-[0-9]{1,5})?)$")   # Xtream: numbers; Emby: numbers;
+# Jellyfin: hex; disk: sum; 0.7.7 (FLM2): movies of an M3U playlist, channel key (HdsIptvSurse.cheieDinNume: 12 hex, -n).
+_FELURI = ("categorii", "rand", "recente", "detalii", "cauta", "randacasa", "file", "pagina", "litera", "optiuni")
 
 
 def _titluPublic(t, sid, Z, P):
-	"""Un titlu fara adrese: poza devine semnul ei; se adauga progresul si favoritul."""
+	"""A title without addresses: the photo becomes its sign; progress and favorite are added."""
 	t = dict(t)
 	for camp in ("poza", "poster", "fundal"):
 		if t.get(camp):
@@ -64,6 +65,8 @@ def _titluPublic(t, sid, Z, P):
 		k = Z.cheie(sid, cheie)
 		t["progres"] = round(Z.progres(k), 3)
 		t["pozitie"] = Z.pozitie(k)
+	if t.get("vazut") or t.get("parte"):
+		t["progres"] = 1 if t.get("vazut") else max(t.get("progres") or 0, round(t["parte"], 3))
 	if t.get("sezoane"):
 		t["sezoane"] = [dict(sz, episoade=[_titluPublic(e, sid, Z, P) for e in sz["episoade"]]) for sz in t["sezoane"]]
 	return t
@@ -91,7 +94,7 @@ def raspunsPublic(rez, sid, Z=None, P=None):
 
 
 def _pozitiiServer(rez, src):
-	"""Serverele Emby/Jellyfin tin pozitia (vazut si pe alt aparat): pagina arata pozitia de acolo."""
+	"""Emby/Jellyfin servers keep the position (seen on another device too): the page shows the position from there."""
 	if src is None or not src.continuaPeServer:
 		return rez
 	for t in (rez.get("titluri") or []) + ([rez["detalii"]] if isinstance(rez.get("detalii"), dict) else []):
@@ -110,9 +113,15 @@ def vod(arg, V=None, Z=None, P=None):
 		return {"result": False, "message": _(V.E_FARA_SURSA)}
 	if not cerere:
 		fel = arg.get("fel", "")
-		if fel not in _FELURI:
+		if fel not in _FELURI and fel != "vedere":
 			return {"result": False, "message": _(V.E_LIPSA)}
-		cerere = V.cere(fel, sid, arg.get("tip", ""), arg.get("arg", ""))
+		if fel == "categorii" and arg.get("arg") == "aleasa":
+			(Z or _Z()).puneSursa(sid)              # chosen by the person and it has movies: TV and page open on it next time
+			(Z or _Z()).scrie()
+			return {"result": True}
+		if fel == "vedere":
+			return _vedere(arg, Z or _Z())
+		cerere = V.cere(fel, sid, arg.get("tip", "") or "filme", arg.get("arg", ""))
 		if not cerere:
 			return {"result": False, "message": _(V.E_OCUPAT)}
 	rez = V.rezultat(cerere)
@@ -123,8 +132,22 @@ def vod(arg, V=None, Z=None, P=None):
 	return rez
 
 
+def _vedere(arg, Z):
+	"""The order and filters of a library, the same on the TV and here: arg = the request; "+" in front keeps them."""
+	from Components import HdsVodBiblioteca as B
+	text = arg.get("arg", "")
+	c = B.citeste(text.lstrip("+"))
+	cheie = arg.get("id", "") + "/" + B.cheieVedere(c)
+	if text.startswith("+"):
+		Z.puneVedere(cheie, B.dePastrat(c, arg.get("gen", "")))
+		Z.scrie()
+		return {"result": True}
+	c, gen = B.cuVederea(c, Z.vedere(cheie))
+	return {"result": True, "cerere": c, "gen": gen}
+
+
 def locale(arg, V=None, Z=None, P=None):
-	"""Randurile fara retea: Continuă să vizionezi si Favorite."""
+	"""Rows without network: Continue watching and Favorites."""
 	V, Z, P = V or _V(), Z or _Z(), P or _P()
 	sid, tip = arg.get("id", ""), arg.get("tip", "filme")
 	if not _SID.match(sid):
@@ -142,15 +165,15 @@ def locale(arg, V=None, Z=None, P=None):
 			t.update(id=cheie[1:].split(".")[0], cheie=cheie, progres=round(Z.progres(k), 3), pozitie=Z.pozitie(k))
 		return t
 	src = V.sursa(sid)
-	cont = [titlu(k, r) for k, r in Z.continua(sid) if (r.get("tip") or "filme") == tip]
+	cont = [titlu(k, r) for k, r in Z.continua(sid) if not tip or (r.get("tip") or "filme") == tip]
 	if src is not None and src.continuaPeServer:
-		cont = []               # randul 'Continuă de unde ai rămas' vine de la server, cu categoriile
-	fav = [titlu(k, r) for k, r in Z.favorite(sid) if (r.get("tip") or "filme") == tip]
+		cont = []               # 'Continue where you left off' row comes from the server, with the categories.
+	fav = [titlu(k, r) for k, r in Z.favorite(sid) if not tip or (r.get("tip") or "filme") == tip]
 	return {"result": True, "continua": cont, "favorite": fav, "recente": V.activ("recente")}
 
 
 def reda(arg, V=None, Z=None, zap=None):
-	"""Porneste pe televizor, in playerul de filme, de unde ai ramas (de_la=0: de la inceput)."""
+	"""Starts on TV, in the movie player, where you left off (de_la=0: from the beginning)."""
 	V, Z = V or _V(), Z or _Z()
 	sid, cheie = arg.get("id", ""), arg.get("cheie", "")
 	if not _SID.match(sid) or not _CHEIE.match(cheie) or cheie[0] == "s":
@@ -177,7 +200,7 @@ def _ora(s):
 
 
 def _zapPlayer(src, cheie, meta, de_la):
-	"""Pe firul enigma2 (cererile web vin pe el): deschide playerul de filme peste ce e pe ecran."""
+	"""On the enigma2 thread (web requests come on it): opens the movie player over what is on the screen."""
 	from Screens.HdsFilmeSeriale import reda as redaTv
 	from . import meniu_comun_web as M
 	redaTv(M.sesiune(), src, cheie, meta, de_la)
@@ -195,7 +218,7 @@ def favorit(arg, V=None, Z=None, P=None):
 
 
 def poza(arg, P=None):
-	"""-> (octetii JPEG, None) sau (None, cod HTTP). 404 = inca nu e gata (pagina incearca din nou)."""
+	"""-> (JPEG bytes, None) or (None, HTTP code). 404 = not ready yet (page tries again)."""
 	P = P or _P()
 	adresa = P.adresaSemn(arg.get("s", ""))
 	if not adresa:
@@ -214,12 +237,12 @@ def poza(arg, P=None):
 		with open(cale, "rb") as f:
 			return f.read(2 * 1024 * 1024), None
 	except (IOError, OSError):
-		# stickul scos: poza iese din cache si se aduce din nou (pagina incearca iar la 404)
+		# Stick removed: photo leaves cache and is brought again (page tries again at 404).
 		P.lipsa(cale)
 		return None, 404
 
 
-# ------------------------------------------------------------------ serverele Emby / Jellyfin
+# ------------------------------------------------------------------ Emby / Jellyfin servers
 
 def _S():
 	from Components import HdsVodServere
@@ -260,7 +283,7 @@ def _inFundal(functie, *argumente):
 
 
 def server(arg, S=None, fundal=None):
-	"""POST: fel=cauta (fel_server) | adauga (fel_server, adresa, utilizator, parola) | scoate (id). Cautarea si logarea pe un fir."""
+	"""POST: type=search (fel_server) | add (fel_server, address, user, password) | remove (id). Search and login on a thread."""
 	S = S or _S()
 	fundal = fundal or _inFundal
 	fel, fs = arg.get("fel", ""), arg.get("fel_server", "")
@@ -271,6 +294,15 @@ def server(arg, S=None, fundal=None):
 		return {"result": False, "message": _(S.E_ADRESA)}
 	if fel == "cauta":
 		cheie = fundal(lambda: {"result": True, "gasite": S.descopera(2.0, (fs,))})
+	elif fel == "despre":
+		if not S.adresaBuna(arg.get("adresa", "")):
+			return {"result": False, "message": _(S.E_ADRESA)}
+
+		def despre():
+			adresa = S.adresaBuna(arg.get("adresa", ""))
+			d = S.despre(adresa)
+			return {"result": True, "nume": S.numeAfisat(d["nume"], adresa), "utilizatori": d["utilizatori"]}
+		cheie = fundal(despre)
 	elif fel == "adauga":
 		if not S.adresaBuna(arg.get("adresa", "")):
 			return {"result": False, "message": _(S.E_ADRESA)}
@@ -335,7 +367,8 @@ def rute(baza, resource):
 	class Surse(baza):
 		def render_GET(self, request):
 			try:
-				return self._raspunde(request, {"result": True, "surse": _V().publicSurse(), "postere_mari": _V().activ("postere_mari")})
+				return self._raspunde(request, {"result": True, "surse": _V().publicSurse(), "ultima": _Z().ultimaSursa(),
+					"postere_mari": _V().activ("postere_mari")})
 			except Exception as e:
 				print("[HdsWebControl] filme si seriale: %s" % type(e).__name__)
 				return self._eroare(request, _eroare(), 503)
@@ -405,6 +438,15 @@ def texte():
 		"adauga": N_("Adaugă serverul"), "scoate": N_("Scoate serverul"), "maLeg": N_("Mă conectez la server..."),
 		"legat": N_("Gata: serverul %s este adăugat."), "cautaIar": N_("Caută din nou în rețea"),
 		"faraDisc": N_("Nu am găsit filme pe discuri, stick-uri sau în locurile din rețea."),
+		"faraFilme": N_("Nu am găsit filme în %s."),
+		"maConectez": N_("Mă conectez la %s..."), "nuRaspundeSursa": N_("%s nu răspunde acum. Mai încerc; filmele apar singure când răspunde."),
+		"configureaza": N_("Configurează %s"), "configureazaIptv": N_("Configurează IPTV"), "configureazaDisc": N_("Configurează discurile"),
+		"acasa": N_("Acasă"), "colectii": N_("Colecții"), "genuri": N_("Genuri"), "foldere": N_("Foldere"), "toate": N_("Toate (%s)"),
+		"din": N_("%s din %s"), "titluri": N_("Titluri: %s"), "golFiltru": N_("Niciun titlu cu filtrele alese."), "sortare": N_("Sortare"),
+		"dupaNume": N_("După nume"), "dupaAdaugate": N_("După data adăugării"), "dupaAn": N_("După an"), "dupaNota": N_("După notă"),
+		"invers": N_("Ordinea inversă"), "nevazute": N_("Numai nevăzute"), "numaiFavorite": N_("Numai favorite"), "genul": N_("Genul: %s"),
+		"anul": N_("Anul: %s"), "oricare": N_("oricare"),
+		"maUit": N_("Mă uit la server..."), "utilizatorDe": N_("Utilizatorul de pe serverul %s"),
 	}.items() if k != "grupe"} | {"grupe": dict((g, _(t)) for g, t in _V().GRUPE)}
 
 
@@ -419,8 +461,8 @@ def pagina_text(stil, config_pagina):
 	return _cuLimba(text.replace("__TEXTE__", json.dumps(texte(), ensure_ascii=True).replace("</", "<\\/")))
 
 
-# FSV (15.11.2026): textele de peste fundal (titlul, descrierea, randurile, pagina titlului) au umbra fondului, ca pe televizor
-# (Screens/HdsFilmeSeriale.py); fundalul e aceeasi poza intunecata (HdsVodPoze.MASTI["fundal"]).
+# FSV (15.11.2026): texts over the background (title, description, rows, title page) have background shadow, like on the TV
+# (Screens/HdsFilmeSeriale.py); background is the same dark photo (HdsVodPoze.MASTI["background"]).
 PAGINA = """<!doctype html>
 <html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>__TITLU__</title><style>__STIL_COMUN__ __STIL_PAGINI__
@@ -448,7 +490,15 @@ body{background:#0b1020} main{max-width:1600px!important;width:auto}
 @keyframes vodTitlu{0%,15%{transform:translateX(0)}85%,100%{transform:translateX(var(--drum))}}
 .progres{position:absolute;left:0;right:0;bottom:0;height:6px;background:#000}.progres i{display:block;height:100%;background:#374ea1}
 .progres i.plin{background:#4fd18b}
+.bifa{position:absolute;top:0;right:0;width:26px;height:26px;background:#4fd18b;color:#0b1020;display:flex;align-items:center;justify-content:center;font-weight:700}
+#grila{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px 14px;margin-top:12px}
+#grila .poster{flex:none;max-width:none;width:100%}#grila .poster .img{width:100%;height:auto;aspect-ratio:2/3}
+#grila .poster .a{color:#aeb9cc;font-size:12px;margin-top:2px}#grila .dosar .n{font-weight:700;font-size:16px}
+#sus{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:12px}#drum{font-size:16px;color:#c9d2e3}#drum button{background:none;border:0;color:#9fb4ff;padding:4px 0;cursor:pointer;font:inherit}
+#numar{margin-left:auto;font-weight:700}#vedere{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:8px}#vedere label{display:flex;gap:6px;align-items:center}
+#vedere input{width:auto;min-height:0}#litere{display:flex;flex-wrap:wrap;gap:2px;margin-top:8px}#litere button{background:#10162a;border:0;color:#c9d2e3;min-width:30px;min-height:32px;padding:4px 6px;cursor:pointer}
 #pagina{display:flex;gap:24px;flex-wrap:wrap}#pagina h2{font-size:34px;margin:0 0 6px}#pagina .mare{width:240px;height:360px;background:#1a2340;object-fit:cover}
+#gol{text-align:center;padding:60px 16px}#gol p{font-size:22px;font-weight:600;margin:0 0 18px}
 #pagina .dreapta{flex:1;min-width:280px}.piste{color:#f2f4f8}.oameni{color:#aeb9cc}
 .ascuns{display:none!important}
 main>h1,#info,.vrand h3,.poster .t,#pagina .dreapta{text-shadow:0 1px 3px #0b1020,0 0 2px #0b1020}
@@ -456,22 +506,28 @@ main>h1,#info,.vrand h3,.poster .t,#pagina .dreapta{text-shadow:0 1px 3px #0b102
 <h1>__TITLU__</h1>
 <section class="card"><div class="bara" id="grupe" role="tablist"></div>
 <div id="server" class="ascuns"><p id="serverText"></p><div class="bara" id="gasite"></div>
-<div class="bara"><input id="sAdresa" maxlength="200" placeholder="192.168.1.10:8096" autocomplete="off">
-<input id="sUtilizator" maxlength="100" autocomplete="username"><input id="sParola" type="text" maxlength="200" autocomplete="current-password">
+<div class="bara"><input id="sAdresa" maxlength="200" placeholder="192.168.1.10:8096" autocomplete="off"></div>
+<p id="serverNume" class="ascuns"></p><div class="bara" id="utilizatori"></div>
+<div class="bara"><input id="sUtilizator" maxlength="100" autocomplete="username"><input id="sParola" type="text" maxlength="200" autocomplete="current-password">
 <button type="button" id="sAdauga"></button><button type="button" id="sCauta"></button></div></div>
 <div class="bara" id="baraFilme">
-<button class="fila aleasa" id="filaFilme" type="button"></button><button class="fila" id="filaSeriale" type="button"></button>
+<span class="bara" id="file" role="tablist"></span>
 <input type="search" id="text" maxlength="80" aria-label="__CAUTA_ETICHETA__" placeholder="__CAUTA_ETICHETA__">
 <button type="button" id="cauta">__CAUTA__</button>
 <label id="contEticheta" class="ascuns">__CONT__ <select id="cont"></select></label>
 <button type="button" id="sScoate" class="ascuns"></button></div>
 <p id="mesaj" class="mesaj" role="status" aria-live="polite"></p></section>
+<section id="gol" class="ascuns" role="status" aria-live="polite"><p id="golText"></p><button type="button" class="principal" id="golButon"></button></section>
+<section id="biblioteca" class="ascuns"><div id="sus"><span id="drum"></span><span id="numar"></span></div>
+<div id="vedere"><select id="sortare"></select><label><input type="checkbox" id="invers"><span></span></label><label><input type="checkbox" id="nevazute"><span></span></label>
+<label><input type="checkbox" id="favorite"><span></span></label><select id="gen"></select><select id="an"></select></div>
+<div id="litere"></div><div id="grila"></div></section>
 <section id="acasa"><div id="info"><h2 id="titlu"></h2><div id="meta"></div><p id="desc"></p></div><div id="randuri"></div></section>
 <section id="detalii" class="card ascuns"><button type="button" id="inapoi"></button><div id="pagina"></div></section>
 </main><script>
 "use strict";
 var CFG=__CONFIG__, T=__TEXTE__;
-var S={sid:"",tip:"filme",randuri:[],cat:[],catPus:0,detalii:{},cereri:0,pagina:0,mari:false};
+var S={sid:"",tip:"filme",randuri:[],cat:[],catPus:0,detalii:{},cereri:0,pagina:0,mari:false,inLucru:0,areFilme:false,tinut:false,despre:0};
 function $(id){return document.getElementById(id)}
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function cale(c){if(CFG.jeton)c+=(c.indexOf("?")<0?"?":"&")+"token="+encodeURIComponent(CFG.jeton);return c}
@@ -490,13 +546,14 @@ function ora(s){var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (
 function nota(n){return n?T.nota.replace("%s",n.replace(".",",")):""}
 function meta(d){return [d.an,durata(d.durata),nota(d.nota),d.gen,d.varsta].filter(Boolean).join("  ·  ")}
 function lucrare(q){
+ var pauza=100;                                    /* a page of the grid is ready in 0,1-0,2 s; a long work is asked rarely */
  return cerere("/api/vod?"+q.toString()).then(function asteapta(d){
-  if(d.lucreaza){return new Promise(function(r){setTimeout(r,500)}).then(function(){return cerere("/api/vod?id="+S.sid+"&cerere="+encodeURIComponent(d.cerere))}).then(function(x){if(x.lucreaza&&x.titluri&&q.onPartial)q.onPartial(x.titluri);return asteapta(x)})}
+  if(d.lucreaza){return new Promise(function(r){setTimeout(r,pauza);pauza=Math.min(500,pauza*1.6)}).then(function(){return cerere("/api/vod?id="+S.sid+"&cerere="+encodeURIComponent(d.cerere))}).then(function(x){if(x.lucreaza&&x.titluri&&q.onPartial)q.onPartial(x.titluri);return asteapta(x)})}
   return d})
 }
 function cere(fel,arg,tip){var q=new URLSearchParams();q.set("fel",fel);q.set("id",S.sid);q.set("tip",tip||S.tip);q.set("arg",arg||"");return q}
 function imagine(box,semn,l,h,fel){
- if(!semn)return;var i=new Image(),n=0;i.alt="";i.loading="lazy";
+ if(!semn)return;var i=new Image(),n=0;i.alt="";i.loading="lazy";i.style.opacity=0;i.onload=function(){i.style.opacity=1};      /* the name stays until the picture is here */
  i.onerror=function(){if(++n<12)setTimeout(function(){i.src=src+"&r="+n},1000+300*n);else i.remove()};
  var src=cale("/api/vod-photo?s="+semn+"&l="+l+"&h="+h+"&fel="+fel);i.src=src;box.appendChild(i)
 }
@@ -516,11 +573,12 @@ function poster(t,lat){
  var b=el("button","poster"+(lat?" lat":""));b.type="button";
  var box=el("div","img"),n=el("div","n");n.appendChild(el("span","",t.nume));box.appendChild(n);
  b.appendChild(box);imagine(box,t.poza,lat?320:S.mari?320:162,lat?180:S.mari?480:243,lat?"lat":"poster");
+ if(t.progres>=1)box.appendChild(el("div","bifa","\u2713"));
  if(t.progres>0){var p=el("div","progres"),i=el("i",t.progres>=1?"plin":"");i.style.width=Math.round(t.progres*100)+"%";p.appendChild(i);box.appendChild(p)}
  var titre=el("div","t");titre.appendChild(el("span","",t.sub||t.nume));b.appendChild(titre);
  function ales(){deruleazaPoster(b);arata(t);if(marimePoster){marimePoster.disconnect();marimePoster.observe(b)}}
  b.addEventListener("focus",ales);b.addEventListener("mouseenter",ales);
- b.addEventListener("click",function(){deschide(t)});return b
+ b.addEventListener("click",function(){if(t.toate)deschideGrila(t.toate,t.titlu,false);else deschide(t)});return b
 }
 function rand(titlu,titluri,lat){
  var r=el("div","vrand");r.appendChild(el("h3","",titlu));var p=el("div","vpostere");
@@ -530,7 +588,7 @@ function rand(titlu,titluri,lat){
 var infoT=null;
 function arata(t){
  $("titlu").textContent=t.nume;$("meta").textContent=[t.an,nota(t.nota)].filter(Boolean).join("  ·  ");$("desc").textContent="";
- clearTimeout(infoT);infoT=setTimeout(function(){detalii(t).then(function(d){if(!d)return;$("titlu").textContent=d.nume||t.nume;$("meta").textContent=meta(d);$("desc").textContent=d.descriere||"";fundal(d)})},400)
+ clearTimeout(infoT);if(!t.id)return;infoT=setTimeout(function(){detalii(t).then(function(d){if(!d)return;$("titlu").textContent=d.nume||t.nume;$("meta").textContent=meta(d);$("desc").textContent=d.descriere||"";fundal(d)})},400)
 }
 function fundal(d){var s=d.fundal||d.poster;$("fundal").style.backgroundImage=s?"url('"+cale("/api/vod-photo?s="+s+"&l=960&h=540&fel=fundal")+"')":""}
 function detalii(t){
@@ -540,28 +598,160 @@ function detalii(t){
   if(sursa!==S.sid || generatie!==S.cereri)return null;
   if(d.result){d.detalii._cerere=d.cerere;S.detalii[k]=d.detalii;return d.detalii}mesaj(d.message);return null})
 }
-function porneste(){
- var tura=++S.cereri;S.aratat=false;$("randuri").innerHTML="";S.cat=[];S.catPus=0;$("detalii").classList.add("ascuns");$("acasa").classList.remove("ascuns");
- var cont=$("randuri");
- cerere("/api/vod-local?id="+S.sid+"&tip="+S.tip).then(function(d){
+/* the open source: its name in every text, and what is said when it has nothing or does not answer */
+function sursa(){return G.surse.filter(function(s){return s.id===S.sid})[0]||{}}
+function arataGol(text){
+ $("gol").classList.toggle("ascuns",!text);$("acasa").classList.toggle("ascuns",!!text);if(!text)return;
+ var srv=G.grupa==="emby"||G.grupa==="jellyfin";$("golText").textContent=text;
+ $("golButon").textContent=srv?T.configureaza.replace("%s",T.grupe[G.grupa]):G.grupa==="iptv"?T.configureazaIptv:T.configureazaDisc
+}
+function verifica(tura){
+ if(tura!==S.cereri||!S.sid)return;
+ if(S.areFilme){
+  arataGol("");
+  if(!S.tinut&&(!G.incerc||!G.ultima)){S.tinut=true;G.ultima=S.sid;cerere("/api/vod?fel=categorii&arg=aleasa&id="+S.sid+"&tip=filme")}
+  G.incerc=null;return
+ }
+ if(S.inLucru>0)return;
+ if(S.catPus<S.cat.length){maiMulte();return}
+ if(urmatoarea(false))return;
+ arataGol(G.grupa==="disc"?T.faraDisc:T.faraFilme.replace("%s",sursa().afisat))
+}
+function gataRand(tura,titluri){if(tura!==S.cereri)return;S.inLucru--;if(titluri&&titluri.length)S.areFilme=true;verifica(tura)}
+/* first opening: a source with nothing gives way to the next one; the source used last stays when it only does not answer */
+function urmatoarea(nuRaspunde){
+ var l=G.incerc;if(!l||!l.length)return false;
+ var acum=l[0];
+ if(nuRaspunde&&acum===G.ultima){G.incerc=null;return false}
+ if(!G.prima||nuRaspunde&&!G.primaTace){G.prima=acum;G.primaTace=nuRaspunde}
+ l.shift();
+ var tinta=l[0];
+ if(!tinta){G.incerc=null;if(G.prima===acum)return false;tinta=G.prima}
+ var s=G.surse.filter(function(x){return x.id===tinta})[0];
+ grupa(s.grupa,s.id,true);return true
+}
+function faraRaspuns(tura,d){
+ if(S.tace===tura)return;S.tace=tura;              /* movies and series ask the same server: said once */
+ if(urmatoarea(true))return;
+ var spune=S.areFilme?mesaj:arataGol;              /* favorites kept on the receiver stay on the page */
+ if(!d.trecator){spune(d.message);return}
+ G.legatura=G.legatura||Date.now();
+ spune((Date.now()-G.legatura>25000?T.nuRaspundeSursa:T.maConectez).replace("%s",sursa().afisat));
+ setTimeout(function(){if(tura===S.cereri)porneste(true)},4000)
+}
+function mii(n){var l=document.documentElement.lang.slice(0,2);return String(n).replace(/\\B(?=(\\d{3})+$)/g,/en|zh|ar/.test(l)?",":/ro|de|es|it|nl|pt|tr|el|hr|sl|sr|da|is|ca|fy/.test(l)?".":"\\u00a0")}
+function cuToate(titluri,total,c,titlu){return total?titluri.concat([{nume:T.toate.replace("%s",mii(total)),toate:c,titlu:titlu}]):titluri}
+/* the home page: movies and series together, each row ends with the tile that opens all of them */
+function porneste(iar){
+ var tura=++S.cereri;S.aratat=false;$("randuri").innerHTML="";S.cat=[];S.catPus=0;S.inLucru=5;S.areFilme=false;S.tinut=false;
+ L.drum=[];puneFila("acasa");$("biblioteca").classList.add("ascuns");
+ if(!iar){G.legatura=0;arataGol("");$("detalii").classList.add("ascuns")}
+ S.conectez=T.maConectez.replace("%s",sursa().afisat);if(G.grupa!=="disc"&&!iar)mesaj(S.conectez);
+ cereFile();
+ var cont=$("randuri"),locale=el("div"),continua=[el("div"),el("div")];continua.concat(locale).forEach(function(x){cont.appendChild(x)});
+ cerere("/api/vod-local?tip=&id="+S.sid).then(function(d){
   if(tura!==S.cereri||!d.result)return;
-  if(d.continua.length)cont.insertBefore(rand(T.continua,d.continua,false),cont.firstChild);
-  if(d.favorite.length)cont.insertBefore(rand(T.favorite,d.favorite,false),cont.children[d.continua.length?1:0]||null)});
- var rec=rand(T.recente,null,false);cont.appendChild(rec);
- rec.style.display="none";
- lucrare(cere("recente","")).then(function arata(d){if(tura!==S.cereri)return;if(d.oprit){rec.remove();return}var t=d.result?d.titluri:[];
-  if(!t.length&&d.aduce){var q=new URLSearchParams();q.set("id",S.sid);q.set("cerere",d.aduce);return lucrare(q).then(function(x){x.aduce="";return arata(x)})}
-  if(!t.length){rec.remove();return}cont.replaceChild(rand(T.recente,t,false),rec)});
- lucrare(cere("categorii","")).then(function(d){if(tura!==S.cereri)return;if(!d.result){mesaj(d.message);return}S.cat=d.categorii;if(!S.cat.length&&G.grupa==="disc")mesaj(T.faraDisc);maiMulte()})
+  if(d.continua.length)locale.appendChild(rand(T.continua,d.continua,false));
+  if(d.favorite.length)locale.appendChild(rand(T.favorite,d.favorite,false));
+  gataRand(tura,d.continua.concat(d.favorite))});
+ ["filme","seriale"].forEach(function(tip,nr){
+  var loc=el("div");cont.appendChild(loc);
+  lucrare(cere("recente","",tip)).then(function arata(d){if(tura!==S.cereri)return;var t=d.result?d.titluri||[]:[];
+   if(!t.length&&d.aduce){var q=new URLSearchParams();q.set("id",S.sid);q.set("cerere",d.aduce);return lucrare(q).then(function(x){x.aduce="";return arata(x)})}
+   t.forEach(function(x){x.tip=x.tip||tip});
+   if(t.length)loc.appendChild(rand(T.recente+"  ·  "+T[tip],cuToate(t,d.total,{fel:"titluri",tip:tip,sort:"adaugate"},T[tip]),false));gataRand(tura,t)});
+  lucrare(cere("categorii","",tip)).then(function(d){if(tura!==S.cereri)return;if($("mesaj").textContent===S.conectez)mesaj("");
+   if(!d.result){faraRaspuns(tura,d);return}G.legatura=0;
+   d.categorii.forEach(function(c){c.tip=tip;if(c.id==="continua"&&nr)c.nume+="  ·  "+T.seriale});
+   d.categorii.filter(function(c){return c.id==="continua"}).forEach(function(c){puneCategoria(c,continua[nr])});
+   d.categorii=d.categorii.filter(function(c){return c.id!=="continua"});
+   S.cat=nr?S.cat.concat(d.categorii):S.cat.slice(0,S.catPus).concat(d.categorii,S.cat.slice(S.catPus));maiMulte();gataRand(tura)})
+ })
 }
-function maiMulte(){
- var tura=S.cereri,cont=$("randuri");
- S.cat.slice(S.catPus,S.catPus+4).forEach(function(c){
-  var r=rand(c.nume,null,false);cont.appendChild(r);
-  lucrare(cere("rand",c.id)).then(function(d){if(tura===S.cereri)cont.replaceChild(rand(c.nume,d.result?d.titluri:[],false),r)})});
- S.catPus+=4
+function puneCategoria(c,cont){
+  var tura=S.cereri,r=rand(c.nume,null,false);cont.appendChild(r);S.inLucru++;
+  lucrare(cere("randacasa",c.id,c.tip)).then(function(d){if(tura!==S.cereri)return;var t=d.result?d.titluri:[];t.forEach(function(x){x.tip=x.tip||c.tip});
+   if(t.length)cont.replaceChild(rand(c.nume,c.id==="continua"?t:cuToate(t,d.total,{fel:"titluri",tip:c.tip,"in":c.id},c.nume),false),r);else r.remove();gataRand(tura,t)})
 }
-window.addEventListener("scroll",function(){if(S.catPus<S.cat.length&&innerHeight+scrollY>document.body.offsetHeight-400)maiMulte()});
+function maiMulte(){var acum=S.cat.slice(S.catPus,S.catPus+4);S.catPus+=4;acum.forEach(function(c){puneCategoria(c,$("randuri"))})}
+/* ---- the whole library: tabs, grid, order and filters, letters, folders (the same requests as on the TV) */
+var L={fila:"acasa",file:[],de:"",drum:[],total:0,puse:0,lucru:false,tura:0,dorit:0,sus:0};
+function cereFile(){
+ if(L.de===S.sid)return;L.de=S.sid;L.file=[];puneFila(L.fila);var sid=S.sid;
+ lucrare(cere("file","")).then(function(d){if(sid!==S.sid)return;if(!d.result){L.de="";return}L.file=d.file;puneFila(L.fila)})
+}
+function puneFila(f){
+ L.fila=f;var c=$("file"),lista=[{id:"acasa"}].concat(L.file.length?L.file:[{id:"filme"},{id:"seriale"}]);c.innerHTML="";
+ lista.forEach(function(x){if(!T[x.id])return;var b=buton(T[x.id],"fila"+(x.id===f?" aleasa":""),function(){
+  G.incerc=null;if(x.id==="acasa"){porneste();return}
+  L.fila=x.id;deschideGrila(x.cerere||{fel:G.grupa==="iptv"?"categorii":"titluri",tip:x.id},T[x.id],false)});b.setAttribute("role","tab");c.appendChild(b)})
+}
+function deschideGrila(c,titlu,adauga){
+ var tura=++S.cereri;if(!adauga){L.drum=[];if(c.tip&&L.fila==="acasa")L.fila=c.tip}
+ puneFila(L.fila);$("acasa").classList.add("ascuns");$("detalii").classList.add("ascuns");$("gol").classList.add("ascuns");$("biblioteca").classList.remove("ascuns");mesaj("");
+ ++L.tura;L.lucru=true;$("grila").innerHTML="";$("numar").textContent="";$("litere").classList.add("ascuns");$("vedere").classList.add("ascuns");   /* until its order is known */
+ var q=cere("vedere",JSON.stringify(c));
+ cerere("/api/vod?"+q.toString()).then(function(d){if(tura!==S.cereri)return;L.drum.push({c:d.result?d.cerere:c,titlu:titlu,gen:d.gen||""});grila()}).catch(function(){mesaj(T.nuRaspunde)})
+}
+function drum(){
+ var d=$("drum");d.innerHTML="";
+ L.drum.forEach(function(x,i){
+  if(i)d.appendChild(document.createTextNode("  ›  "));
+  if(i<L.drum.length-1)d.appendChild(buton(x.titlu,"",function(){L.drum=L.drum.slice(0,i+1);grila()}));else d.appendChild(document.createTextNode(x.titlu))})
+}
+function grila(deLa){
+ var c=L.drum[L.drum.length-1].c,tura=++L.tura;L.total=0;L.puse=deLa||0;L.sus=L.puse;L.lucru=false;$("grila").innerHTML="";$("numar").textContent="";drum();
+ var titluri=c.fel==="titluri"||c.fel==="colectii"||!!c["in"];$("vedere").classList.toggle("ascuns",!titluri);
+ $("sortare").value=c.sort||"nume";$("invers").checked=!!c.invers;$("nevazute").checked=!!c.nevazute;$("favorite").checked=!!c.favorite;
+ $("litere").classList.toggle("ascuns",(c.sort||"nume")!=="nume"||c.fel==="categorii");
+ optiuni(c,titluri,tura);aduce(tura)
+}
+function optiuni(c,titluri,tura){
+ var gen=$("gen"),an=$("an");[gen,an].forEach(function(s){s.innerHTML="";s.classList.add("ascuns")});if(!titluri)return;
+ var ultim=L.drum[L.drum.length-1];
+ lucrare(cere("optiuni",JSON.stringify(c))).then(function(d){if(tura!==L.tura||!d.result)return;
+  function pune(s,sablon,lista,ales){if(!lista.length)return;s.classList.remove("ascuns");[["",T.oricare]].concat(lista).forEach(function(x){var o=el("option","",sablon.replace("%s",x[1]));o.value=x[0];o.dataset.nume=x[1];s.appendChild(o)});s.value=ales||""}
+  if(c.fel==="titluri"&&(!c.gen||ultim.gen))pune(gen,T.genul,d.genuri,c.gen);pune(an,T.anul,d.ani.map(function(a){return [a,a]}),c.an)})
+}
+function dala(t){
+ var b=el("button","poster"+(t.dosar?" dosar":""));b.type="button";
+ var box=el("div","img"),n=el("div","n");n.appendChild(el("span","",t.nume));box.appendChild(n);b.appendChild(box);imagine(box,t.poza,320,480,"poster");
+ if(t.progres>=1)box.appendChild(el("div","bifa","\u2713"));
+ if(t.progres>0){var p=el("div","progres"),i=el("i",t.progres>=1?"plin":"");i.style.width=Math.round(t.progres*100)+"%";p.appendChild(i);box.appendChild(p)}
+ if(t.poza||!t.dosar){var titre=el("div","t");titre.appendChild(el("span","",t.nume));b.appendChild(titre)}
+ var a=[t.an,t.nota?t.nota.replace(".",","):"",t.numar?mii(t.numar):""].filter(Boolean).join("  ·  ");if(a)b.appendChild(el("div","a",a));
+ b.addEventListener("click",function(){if(t.dosar)deschideGrila(t.dosar,t.nume,true);else if(t.id)deschide(t)});return b
+}
+function aduce(tura){
+ if(L.lucru||tura!==L.tura||L.puse&&L.puse>=L.total&&L.total)return;L.lucru=true;
+ var de=Math.floor(L.puse/42)*42;
+ lucrare(cere("pagina",de+"|"+JSON.stringify(L.drum[L.drum.length-1].c))).then(function(d){
+  if(tura!==L.tura)return;L.lucru=false;
+  if(!d.result){mesaj(d.message);if(d.trecator)setTimeout(function(){aduce(tura)},4000);return}
+  mesaj("");L.total=d.total;
+  d.titluri.slice(L.puse-de).forEach(function(t){$("grila").appendChild(dala(t))});L.puse=de+d.titluri.length;
+  $("numar").textContent=L.sus?T.din.replace("%s",mii(L.sus+1)).replace("%s",mii(L.total)):$("vedere").classList.contains("ascuns")?mii(L.total):T.titluri.replace("%s",mii(L.total));
+  if(!L.total)$("grila").appendChild(el("p","nota",L.drum[L.drum.length-1].c.nevazute||L.drum[L.drum.length-1].c.favorite||L.drum[L.drum.length-1].c.an||L.drum[L.drum.length-1].gen?T.golFiltru:T.gol));
+  if(d.titluri.length&&L.puse<L.total&&document.body.offsetHeight<innerHeight+scrollY+900)aduce(tura)
+ }).catch(function(){L.lucru=false;mesaj(T.nuRaspunde)})
+}
+function schimbaVederea(camp,valoare){
+ var d=L.drum[L.drum.length-1],c=Object.assign({},d.c);if(valoare)c[camp]=valoare;else delete c[camp];
+ if(camp==="sort"&&valoare==="nume")delete c.sort;if(camp==="sort")delete c.invers;if(camp==="gen")d.gen=valoare?$("gen").selectedOptions[0].dataset.nume:"";
+ d.c=c;var q=cere("vedere","+"+JSON.stringify(c));q.set("gen",d.gen||"");cerere("/api/vod?"+q.toString());grila()
+}
+function litera(l){
+ var c=L.drum[L.drum.length-1].c,tura=L.tura;
+ lucrare(cere("litera",l+"|"+JSON.stringify(c))).then(function(d){if(tura===L.tura&&d.result)grila(d.dosare?d.loc_dosare:d.loc)})
+}
+[["nume","dupaNume"],["adaugate","dupaAdaugate"],["an","dupaAn"],["nota","dupaNota"]].forEach(function(x){var o=el("option","",T[x[1]]);o.value=x[0];$("sortare").appendChild(o)});
+$("sortare").setAttribute("aria-label",T.sortare);$("sortare").addEventListener("change",function(){schimbaVederea("sort",this.value)});
+[["invers","invers"],["nevazute","nevazute"],["favorite","numaiFavorite"]].forEach(function(x){$(x[0]).nextElementSibling.textContent=T[x[1]];$(x[0]).addEventListener("change",function(){schimbaVederea(x[0],this.checked)})});
+["gen","an"].forEach(function(x){$(x).addEventListener("change",function(){schimbaVederea(x,this.value)})});
+"#ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").forEach(function(l){$("litere").appendChild(buton(l,"",function(){litera(l)}))});
+window.addEventListener("scroll",function(){
+ if(innerHeight+scrollY<=document.body.offsetHeight-900)return;
+ if(!$("biblioteca").classList.contains("ascuns"))aduce(L.tura);else if(!$("acasa").classList.contains("ascuns")&&S.catPus<S.cat.length)maiMulte()});
 function buton(text,cls,f){var b=el("button",cls||"",text);b.type="button";b.addEventListener("click",f);return b}
 function reda(t,d,deLa,extra){
  var q=new URLSearchParams();q.set("id",S.sid);q.set("cheie",t.cheie);q.set("de_la",deLa?"1":"0");q.set("nume",t.nume||"");q.set("poza",t.poza||d.poster||"");
@@ -574,7 +764,7 @@ function favorit(cheie,nume,poza,b){
 }
 function deschide(t){
 	var generatie = S.cereri, sursa = S.sid, pagina=++S.pagina;
- $("acasa").classList.add("ascuns");$("detalii").classList.remove("ascuns");var p=$("pagina");p.innerHTML="";p.appendChild(el("p","nota",T.incarca));scrollTo(0,0);
+ S.loc=scrollY;$("acasa").classList.add("ascuns");$("biblioteca").classList.add("ascuns");$("detalii").classList.remove("ascuns");var p=$("pagina");p.innerHTML="";p.appendChild(el("p","nota",T.incarca));scrollTo(0,0);
  detalii(t).then(function(d){
 	if(pagina!==S.pagina || generatie!==S.cereri || sursa!==S.sid)return;
   p.innerHTML="";if(!d)return;fundal(d);
@@ -618,12 +808,9 @@ function deschide(t){
   }
  })
 }
-$("inapoi").textContent=T.inapoi;$("inapoi").addEventListener("click",function(){++S.pagina;$("detalii").classList.add("ascuns");$("acasa").classList.remove("ascuns")});
-$("filaFilme").textContent=T.filme;$("filaSeriale").textContent=T.seriale;
-function fila(tip){S.tip=tip;$("filaFilme").classList.toggle("aleasa",tip==="filme");$("filaSeriale").classList.toggle("aleasa",tip==="seriale");porneste()}
-$("filaFilme").addEventListener("click",function(){fila("filme")});$("filaSeriale").addEventListener("click",function(){fila("seriale")});
+$("inapoi").textContent=T.inapoi;$("inapoi").addEventListener("click",function(){++S.pagina;$("detalii").classList.add("ascuns");$(L.drum.length?"biblioteca":"acasa").classList.remove("ascuns");scrollTo(0,S.loc||0)});
 function cauta(){
- var text=$("text").value.trim();if(!text)return;mesaj(T.caut);$("detalii").classList.add("ascuns");$("acasa").classList.remove("ascuns");
+ var text=$("text").value.trim();if(!text)return;G.incerc=null;if(L.drum.length)porneste();mesaj(T.caut);arataGol("");$("detalii").classList.add("ascuns");
  ["seriale","filme"].forEach(function(tip){
   var titlu=T.rezultate.replace("%s",text)+"  ·  "+(tip==="filme"?T.filme:T.seriale),r=rand(titlu,null,false),cont=$("randuri");cont.insertBefore(r,cont.firstChild);
   var q=cere("cauta",text,tip);q.onPartial=function(l){var n=rand(titlu,l,false);cont.replaceChild(n,r);r=n};
@@ -631,15 +818,17 @@ function cauta(){
  })
 }
 $("cauta").addEventListener("click",cauta);$("text").addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();cauta()}});
-var G={surse:[],grupa:""};
-function grupa(g,sid){
+var G={surse:[],grupa:"",ultima:"",incerc:null,prima:null,primaTace:false,legatura:0};
+function grupa(g,sid,singura){
+ if(!singura)G.incerc=null;
+ $("gol").classList.add("ascuns");
   document.getElementById("pwvDateSalvate").textContent = G.surse.filter(function(s){return s.grupa===g}).map(function(s){return [s.nume,s.adresa,s.utilizator,s.parola,s.jeton].filter(Boolean).join(" / ");}).join("\\n");
  G.grupa=g;Array.prototype.forEach.call($("grupe").children,function(b){b.classList.toggle("aleasa",b.dataset.g===g)});
  var lista=G.surse.filter(function(s){return s.grupa===g}),c=$("cont");c.innerHTML="";
  lista.forEach(function(s){var o=el("option","",s.nume);o.value=s.id;c.appendChild(o)});
- $("contEticheta").classList.toggle("ascuns",lista.length<2);mesaj("");
+ $("contEticheta").classList.toggle("ascuns",lista.length<2);mesaj("");$("biblioteca").classList.add("ascuns");L.drum=[];
  var srv=(g==="emby"||g==="jellyfin");$("sScoate").classList.toggle("ascuns",!srv||!lista.length);
- $("server").classList.toggle("ascuns",!srv||lista.length>0);
+ $("server").classList.toggle("ascuns",!srv||lista.length>0);$("serverNume").classList.add("ascuns");$("utilizatori").innerHTML="";
  $("baraFilme").classList.toggle("ascuns",!lista.length);$("acasa").classList.toggle("ascuns",!lista.length);$("detalii").classList.add("ascuns");
  if(!lista.length){S.sid="";$("randuri").innerHTML="";if(srv)cautaServer();else {mesaj(T.faraSursa);if(g==="iptv"){var a=el("a","buton",T.grupe.iptv);a.href="/iptv#adaugaCont";$("randuri").appendChild(a)}}return}
  var ales=lista.filter(function(s){return s.id===sid})[0]||lista[0];
@@ -649,48 +838,70 @@ function incarcaSurse(alege){
  return cerere("/api/vod-sources").then(function(d){
   if(!d.result){mesaj(d.message||T.neasteptat);return}
   S.mari=!!d.postere_mari;document.body.classList.toggle("vod-postere-mari",S.mari);
-  G.surse=d.surse;var gr=$("grupe");gr.innerHTML="";
+  G.surse=d.surse;G.ultima=d.ultima||"";G.prima=null;G.primaTace=false;var gr=$("grupe");gr.innerHTML="";
   Object.keys(T.grupe).forEach(function(g){var b=buton(T.grupe[g],"fila",function(){grupa(g)});b.dataset.g=g;b.setAttribute("role","tab");gr.appendChild(b)});
   var cerut=alege?"":(new URLSearchParams(location.search).get("sursa")||""),dinAdresa=G.surse.filter(function(s){return s.id===cerut})[0];
   if(dinAdresa){grupa(dinAdresa.grupa,dinAdresa.id);return}
-  grupa(alege||(G.surse.length?G.surse[0].grupa:"iptv"))
+  if(alege){grupa(alege);return}
+  var alte=G.surse.filter(function(s){return s.id!==G.ultima}).map(function(s){return s.id});
+  var prima=G.surse.filter(function(s){return s.id===G.ultima})[0];
+  if(!prima)G.ultima="";else alte.unshift(prima.id);
+  prima=prima||G.surse[0];G.incerc=alte;if(prima)grupa(prima.grupa,prima.id,true);else grupa("iptv")
  })
 }
+$("golButon").addEventListener("click",function(){
+ if(G.grupa==="iptv"){location.href=cale("/iptv#adaugaCont");return}
+ if(G.grupa==="disc"){location.href=cale("/mount-disks");return}
+ var s=sursa();$("server").classList.remove("ascuns");$("serverText").textContent=s.afisat||"";$("sAdresa").value=s.adresa||"";$("sUtilizator").value=s.utilizator||"";
+ $("sParola").value=s.parola||"";despreServer()
+});
 function asteaptaServer(r){
  if(!r.lucreaza)return Promise.resolve(r);
  return new Promise(function(x){setTimeout(x,700)}).then(function(){return cerere("/api/vod-server?lucrare="+encodeURIComponent(r.lucrare))}).then(asteaptaServer)
+}
+/* the server says its own name and, when it publishes them, its users: the person sees where they sign in */
+function despreServer(){
+ var g=G.grupa,adresa=$("sAdresa").value.trim(),n=++S.despre;$("utilizatori").innerHTML="";$("serverNume").classList.add("ascuns");G.numeServer="";
+ if(!adresa)return;mesaj(T.maUit);
+ postServer({fel:"despre",fel_server:g,adresa:adresa}).then(function(r){
+  if(n!==S.despre||G.grupa!==g)return;mesaj(r.result?"":r.message||T.neasteptat);if(!r.result)return;
+  G.numeServer=r.nume;$("serverNume").textContent=T.utilizatorDe.replace("%s",r.nume)+":";$("serverNume").classList.remove("ascuns");
+  r.utilizatori.forEach(function(u){$("utilizatori").appendChild(buton(u[0],"",function(){$("sUtilizator").value=u[0];$("sParola").value="";if(u[1])$("sParola").focus();else $("sAdauga").click()}))});
+  $("sUtilizator").focus()
+ }).catch(function(){mesaj(T.nuRaspunde)})
 }
 function postServer(campuri){var q=new URLSearchParams();Object.keys(campuri).forEach(function(k){q.set(k,campuri[k])});return cerere("/api/vod-server","POST",q).then(asteaptaServer)}
 function cautaServer(){
  var g=G.grupa,nume=T.grupe[g];$("serverText").textContent=T.faraServer.replace("%s",nume);mesaj(T.cautServer.replace("%s",nume));$("gasite").innerHTML="";
  postServer({fel:"cauta",fel_server:g}).then(function(r){
   if(G.grupa!==g)return;var l=r.gasite||[];mesaj(l.length?"":T.nuGasit);
-  l.forEach(function(x){$("gasite").appendChild(buton(x.nume+"  ·  "+x.adresa.replace("http://","").replace("https://",""),"fila",function(){$("sAdresa").value=x.adresa;$("sUtilizator").focus()}))});
-  if(l.length===1){$("sAdresa").value=l[0].adresa;$("sUtilizator").focus()}
+  l.forEach(function(x){$("gasite").appendChild(buton(x.nume+"  ·  "+x.adresa.replace("http://","").replace("https://",""),"",function(){$("sAdresa").value=x.adresa;despreServer()}))});
+  if(l.length===1){$("sAdresa").value=l[0].adresa;despreServer()}
  }).catch(function(){mesaj(T.nuRaspunde)})
 }
 $("sAdresa").setAttribute("aria-label",T.adresa);$("sUtilizator").placeholder=T.utilizator;$("sUtilizator").setAttribute("aria-label",T.utilizator);
 $("sParola").placeholder=T.parola;$("sParola").setAttribute("aria-label",T.parola);
 $("sAdauga").textContent=T.adauga;$("sCauta").textContent=T.cautaIar;$("sScoate").textContent=T.scoate;
 $("sCauta").addEventListener("click",cautaServer);
+$("sAdresa").addEventListener("change",despreServer);
 $("sAdauga").addEventListener("click",function(){
  var g=G.grupa;mesaj(T.maLeg);
  postServer({fel:"adauga",fel_server:g,adresa:$("sAdresa").value,utilizator:$("sUtilizator").value,parola:$("sParola").value}).then(function(r){
   $("sParola").value="";if(!r.result){mesaj(r.message||T.neasteptat);return}
-  incarcaSurse(g).then(function(){mesaj(T.legat.replace("%s",T.grupe[g]))})
+  var nume=G.numeServer||T.grupe[g];incarcaSurse(g).then(function(){mesaj(T.legat.replace("%s",nume))})
  }).catch(function(){mesaj(T.nuRaspunde)})
 });
 $("sScoate").addEventListener("click",function(){var q=new URLSearchParams();q.set("fel","scoate");q.set("id",S.sid);
  cerere("/api/vod-server","POST",q).then(function(){incarcaSurse(G.grupa)})});
-$("cont").addEventListener("change",function(){S.sid=$("cont").value;S.detalii={};porneste()});
+$("cont").addEventListener("change",function(){S.sid=$("cont").value;S.detalii={};G.incerc=null;porneste()});
 incarcaSurse().catch(function(){mesaj(T.nuRaspunde)});
 </script></body></html>
 """
 
 
 def _cuLimba(text):
-	"""<html lang> in limba receptorului: textele paginii vin deja traduse din Python (_()), deci traduce() din
-	traducere_pagini, care schimba lang, nu trece pe aici. Pe PC (fara pachet) si in romana pagina ramane lang="ro"."""
+	"""<html lang> in the receiver's language: page texts are already translated from Python (_()), so translate() from
+	traducere_pagini, which changes lang, does not pass through here. On PC (without package) and in Romanian, the page remains lang="ro"."""
 	try:
 		from .traducere_pagini import limba
 	except ImportError:

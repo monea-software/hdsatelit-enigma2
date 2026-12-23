@@ -1,4 +1,4 @@
-/* Copyright (C) 2026 moneasoftware.com si hdsatelit.com. GPL-2.0-only. */
+/* Copyright (C) 2026 moneasoftware.com and hdsatelit.com. GPL-2.0-only. */
 #ifndef HDS_LISTE_TEXT_H
 #define HDS_LISTE_TEXT_H
 
@@ -6,7 +6,7 @@
 
 namespace hdslistetext
 {
-	/* UTF8 valid ramane intact. Numai octetii invalizi devin CP1252/Latin1. */
+	/* Valid UTF8 remains intact. Only invalid bytes become CP1252/Latin1. */
 	inline std::string textUtf8(const std::string &text)
 	{
 		static const unsigned short cp1252[] = {
@@ -44,6 +44,63 @@ namespace hdslistetext
 			++i;
 		}
 		return rez;
+	}
+
+	/* Match complete UTF-8 sequences only. DVB uses U+0086/U+0087 to mark the short name (buildShortName). */
+	inline size_t lungimeControl(const std::string &text, size_t i)
+	{
+		const unsigned char c = text[i];
+		if (c < 0x20 || c == 0x7f)
+			return 1;
+		if (c == 0xc2 && i + 1 < text.size())
+		{
+			const unsigned char b = text[i + 1];
+			if (b >= 0x80 && b <= 0x9f && b != 0x86 && b != 0x87)
+				return 2;
+		}
+		if (c == 0xe2 && i + 2 < text.size() && (unsigned char)text[i + 1] == 0x80 &&
+			((unsigned char)text[i + 2] == 0xa8 || (unsigned char)text[i + 2] == 0xa9))
+			return 3;
+		return 0;
+	}
+
+	/* Keep service and provider names on one row. Insert a single space only between words (AS1022, AS1028).
+	   Match _nume_curat in DabT2, including embedded NULs which would truncate the name at fprintf. */
+	inline std::string faraRanduri(const std::string &text)
+	{
+		std::string rez;
+		size_t start = 0;
+		for (size_t i = 0; i < text.size();)
+		{
+			size_t n = lungimeControl(text, i);
+			if (!n)
+			{
+				++i;
+				continue;
+			}
+			rez.append(text, start, i - start);
+			do
+				i += n;
+			while (i < text.size() && (n = lungimeControl(text, i)) != 0);
+			if (!rez.empty() && rez[rez.size() - 1] != ' ' && i < text.size() && text[i] != ' ')
+				rez += ' ';
+			start = i;
+		}
+		if (!start)
+			return text;
+		rez.append(text, start, text.size() - start);
+		return rez;
+	}
+
+	/* True for a row that can be a service key in lamedb (4): six fields separated by ':' (the test the loader
+	   always used, sscanf of "%x:%x:%x:%x:%d:%d"). */
+	inline bool randCheieServiciu(const char *rand)
+	{
+		int campuri = 1;
+		for (const char *p = rand; *p; ++p)
+			if (*p == ':')
+				++campuri;
+		return campuri >= 6;
 	}
 }
 

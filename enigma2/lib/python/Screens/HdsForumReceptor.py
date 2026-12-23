@@ -2,30 +2,30 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsForumReceptor.py: forumul receptorului pe televizor (Meniu > Setari > Beta tester > Forumul receptorului) si
-# capturile de ecran. Logica: Components/HdsForumReceptor.py (forumul) si Components/HdsCapturi.py (capturile); in
-# interfata web aceleasi lucruri la /forum-receiver.
+# HdsForumReceptor.py: receiver forum on TV (Menu > Settings > Beta tester > Receiver forum) and
+# screenshots. Logic: Components/HdsForumReceptor.py (forum) and Components/HdsCapturi.py (screenshots); in
+# web interface same things at /forum-receiver.
 #
-# - HdsForum: subiectul modelului, ultimele mesaje, cel mai nou jos; fiecare mesaj pe un card (autorul, insigna, ora,
-#   textul in limba receptorului, "Tradus din …", pozele mici). OK deschide mesajul, Galben (sau Sus pe primul mesaj)
-#   aduce mesaje mai vechi, Albastru "Capturile mele". Testerul: Verde scrie un mesaj, MENU schimba numele de pe forum.
-#   Vizitatorul: banda de invitatie si Verde "Devino beta tester" (acordul; dupa el scrierea porneste singura).
-# - HdsForumMesaj: un mesaj intreg, pozele mari (Stanga/Dreapta, OK mareste), Galben/Albastru mesajul anterior/urmator,
-#   Verde raspunde.
-# - HdsForumScrie: textul (tastatura de pe ecran), cel mult 4 poze (Galben deschide direct galeria capturilor), Verde
-#   trimite. Numele cu care apare omul se vede jos; MENU il schimba. Profilul si jetonul se pregatesc singure.
-# - HdsCapturiGalerie: grila capturilor (cele mai noi intai), stick sau memoria receptorului (Albastru), alegere
-#   multipla cand e deschisa din scriere, Galben sterge. O captura noua apare singura in grila.
-# - HdsForumPoza: o poza pe tot ecranul.
-# - HdsCapturaSalvata: mesajul mic de dupa captura, sus in dreapta, fara taste (Components/HdsCapturi.py il arata).
+# - HdsForum: model subject, latest messages, newest at bottom; each message on a card (author, badge, time, text
+#   in receiver language, "Translated from ...", thumbnails). OK opens message, Yellow (or Up on the first message)
+#   fetches older messages, Blue "My screenshots". Tester: Green writes a message, MENU changes forum name. Visitor:
+#   invitation banner and Green "Become a beta tester" (agreement; after it, writing starts automatically).
+# - HdsForumMesaj: a full message, large photos (Left/Right, OK zooms), Yellow/Blue previous/next message,
+#   Green replies.
+# - HdsForumScrie: text (on-screen keyboard), at most 4 photos (Yellow opens screenshot gallery directly), Green sends.
+#   The name the user appears with is visible below; MENU changes it. Profile and token prepare themselves.
+# - HdsCapturiGalerie: screenshot grid (newest first), stick or receiver memory (Blue), multiple selection when
+#   opened from writing, Yellow deletes. A new screenshot appears automatically in the grid.
+# - HdsForumPoza: one photo full screen.
+# - HdsCapturaSalvata: small message after capture, top right, no keys (Components/HdsCapturi.py shows it).
 #
-# Tot ce vorbeste cu serverul sau citeste poze mari ruleaza pe fire (Lucrare) sau in ePicLoad; ecranele asteapta cu un
-# eTimer. Pozele mici se decodeaza una dupa alta (_Miniaturi).
+# Everything that talks to the server or reads large pictures runs on threads (Work) or in ePicLoad; screens wait with a
+# eTimer. Thumbnails are decoded one after another (_Miniaturi).
 #
-# Skinul: ecranele sunt in skinul HDSatelit (HDSatelit/skin.xml, cu cadrul HdsCadru1776: titlul, ceasul, legenda
-# tastelor); skinul de aici e numai rezerva pentru alt skin ales, cu aceleasi nume de widgeturi. Codul nu tine minte
-# coordonate: insigna si ora se muta dupa latimea numelui, chenarele sub widgetul ales, textul cardului se strange pana
-# la randul pozelor, pozele mici iau marimea widgetului, culorile puse din cod sunt rolurile skinului (CULORI).
+# Skin: screens are in skin HDSatelit (HDSatelit/skin.xml, with frame HdsCadru1776: title, clock, key legend);
+# the skin here is only a fallback for another chosen skin, with the same widget names. The code does not
+# remember coordinates: badge and time move according to name width, borders under the chosen widget, card text
+# shrinks to the picture row, thumbnails take the widget size, colors set from code are skin roles (COLORS).
 
 import os
 import time
@@ -64,8 +64,8 @@ TASTE = (("key_red", "#9F1313"), ("key_green", "#1F771F"), ("key_yellow", "#A080
 
 
 def _taste(y, latime=1440, x=30, chei=None):
-	"""Legenda tastelor colorate pentru skinul de rezerva (alt skin decat HDSatelit, care are cadrul lui): pe locul
-	fiecarei culori o liniuta colorata si textul tastei; cele nefolosite nu apar."""
+	"""Colored key legend for the reserve skin (skin other than HDSatelit, which has its own frame): in place
+	of each color a colored dash and key text; unused ones do not appear."""
 	lat = latime // 4
 	rez = []
 	for i, (nume, culoare) in enumerate(TASTE):
@@ -78,7 +78,7 @@ def _taste(y, latime=1440, x=30, chei=None):
 	return "\n\t\t".join(rez)
 
 
-# adresa pozei de pe forum -> calea descarcata (pentru toate ecranele forumului, cat traieste interfata)
+# photo address from forum -> downloaded path (for all forum screens, as long as interface lives)
 _CAI = {}
 
 
@@ -91,8 +91,8 @@ def _nimic():
 
 
 def _cuDirectii(actiuni):
-	"""Toate actiunile hartii DirectionActions din keymap (si cele Repeated si Up): cele pe care ecranul nu le
-	foloseste nu fac nimic, ca jurnalul sa nu scrie unknown action."""
+	"""All actions of DirectionActions map from keymap (and Repeated and Up ones): those the screen does
+	not use do nothing, so the log does not write unknown action."""
 	for d in ("up", "down", "left", "right"):
 		for nume in (d, d + "Repeated", d + "Up"):
 			actiuni.setdefault(nume, _nimic)
@@ -121,7 +121,7 @@ def marime(octeti):
 	return "%d KB" % max(1, int(round(octeti / 1024.0)))
 
 
-# culorile puse din cod: rolul din skinul HDSatelit si rezerva pentru alt skin
+# colors set from code: role from skin HDSatelit and reserve for another skin
 CULORI = {
 	"card": ("hdsCell", 0x1B2436),
 	"card_ales": ("hdsTrack", 0x1E2A5A),
@@ -147,7 +147,7 @@ def _culoare(cheie):
 
 
 def _pozitie(w):
-	"""(x, y, latime, inaltime) ale widgetului dupa asezarea skinului, sau None."""
+	"""(x, y, width, height) of the widget after skin layout, or None."""
 	try:
 		i = w.instance
 		p, m = i.position(), i.size()
@@ -163,7 +163,7 @@ def _mutaX(w, x):
 
 
 def _chenarPe(chenar, w, b=4):
-	"""Chenarul (o eticheta plina, mai mare cu b pe fiecare parte) mutat sub widgetul w."""
+	"""Border (a filled label, larger by b on each side) moved under widget w."""
 	p = _pozitie(w)
 	if p is not None:
 		_muta(chenar, p[0] - b, p[1] - b)
@@ -215,8 +215,8 @@ def _fundal(w, cheie):
 
 
 class _Miniaturi(object):
-	"""Un singur ePicLoad, pozele una dupa alta (coada), pixmap-urile tinute minte pe cale. pune(cheie, pixmap) le
-	duce pe ecran; cheia spune ecranului daca mai e de actualitate."""
+	"""A single ePicLoad, photos one after another (queue), pixmaps remembered by path. put(key, pixmap) takes
+	them to screen; key tells the screen if it is still relevant."""
 
 	def __init__(self, latime, inaltime, pune, maxim=40):
 		from enigma import ePicLoad
@@ -236,12 +236,12 @@ class _Miniaturi(object):
 		self.pregatit = False
 
 	def pregateste(self, w=None):
-		"""Marimea pozelor: a widgetului w (din skin), altfel cea data la facere."""
+		"""Photo size: of widget w (from skin), otherwise the one given at creation."""
 		p = _pozitie(w) if w is not None else None
 		if p is not None and p[2] > 0 and p[3] > 0:
 			self.latime, self.inaltime = p[2], p[3]
 		try:
-			# latime, inaltime, aspectul (doua numere), memorie, felul redimensionarii, fundal
+			# width, height, aspect ratio (two numbers), memory, resize mode, background.
 			self.pl.setPara((self.latime, self.inaltime, 1, 1, False, 1, "#00101626"))
 			self.pregatit = True
 		except Exception as e:
@@ -313,7 +313,7 @@ def _punePixmap(w, ptr, loc=None):
 
 
 def _descarcata(adresa):
-	"""Poza e deja in dosarul pozelor descarcate (dosarul are limita: una veche poate fi stearsa intre timp)."""
+	"""Photo is already in the downloaded photos folder (folder has a limit: an old one may be deleted in the meantime)."""
 	cale = _CAI.get(adresa)
 	if cale and os.path.isfile(cale):
 		return True
@@ -322,8 +322,8 @@ def _descarcata(adresa):
 
 
 class _Descarcari(object):
-	"""Pozele de pe forum, descarcate una dupa alta pe un fir (Components/HdsForumReceptor.descarcaPoza). gata(cheie,
-	cale) se cheama de pe firul enigma2, din bate()."""
+	"""Photos from forum, downloaded one after another on a thread (Components/HdsForumReceptor.descarcaPoza). done(key,
+	path) is called from thread enigma2, from bate()."""
 
 	def __init__(self, gata):
 		self.gata = gata
@@ -342,7 +342,7 @@ class _Descarcari(object):
 		self.coada = []
 
 	def bate(self):
-		"""-> True cat mai are de lucru."""
+		"""-> True while it still has work."""
 		if self.lucru is not None:
 			cheie, adresa, l = self.lucru
 			if not l.gata:
@@ -371,7 +371,7 @@ def _tastaturaNume(ecran, dupa):
 
 
 def _tastaturaNumePublic(ecran, dupa):
-	"""MENU: 'Numele tău pe forum', tastatura de pe ecran cu numele de acum; OK salveaza (schimbaNume pe un fir)."""
+	"""MENU: 'Your name on forum', on-screen keyboard with current name; OK saves (schimbaNume on a thread)."""
 	from Screens.VirtualKeyBoard import VirtualKeyBoard
 
 	def gata(text=None):
@@ -440,7 +440,7 @@ class HdsForumCont(Screen,ConfigListScreen):
 		self.ceas.stop(); self.parola.value=''
 
 
-# ------------------------------------------------------------------ forumul
+# ------------------------------------------------------------------ forum
 
 def _skinForum():
 	W, H = 1500, 920
@@ -451,7 +451,7 @@ def _skinForum():
 	r.append('<widget name="numar" position="1100,16" size="370,32" font="Regular;20" foregroundColor="%s" halign="right" '
 		'noWrap="1" transparent="1" />' % C_GRI)
 	r.append('<widget name="linie" position="30,56" size="1440,2" backgroundColor="%s" />' % C_AUTOR)
-	# banda: invitatia pentru vizitator, numele de pe forum pentru tester
+	# banner: invitation for visitor, forum name for tester
 	r.append('<widget name="banda_fundal" position="30,72" size="1440,70" backgroundColor="%s" zPosition="1" />' % C_CARD)
 	r.append('<widget name="banda_bara" position="30,72" size="6,70" backgroundColor="%s" zPosition="2" />' % C_AUTOR)
 	r.append('<widget name="banda" position="52,76" size="1400,34" font="Regular;23" foregroundColor="%s" noWrap="1" '
@@ -516,7 +516,7 @@ class HdsForum(Screen):
 		self._nume = None
 		self._generatie = 0
 		self._inchis = False
-		# textul de jos care ramane dupa citirea pornita odata cu el (mesajul trimis, numele schimbat)
+		# bottom text that remains after reading started with it (message sent, name changed)
 		self._dupaCitireText = ""
 		self._texte = {}
 		for nume in ("subiect", "numar", "banda", "banda_jos", "gol", "stare", "pagina"):
@@ -557,11 +557,11 @@ class HdsForum(Screen):
 		self._texteTester()
 		self._ascundeCardurile()
 
-	# ------------------------------------------------------------ viata ecranului
+	# ------------------------------------------------------------ screen lifetime.
 
 	def _porneste(self):
 		self.miniaturi.pregateste(self["poza0_0"])
-		# marimea textului fiecarui card din skin (fara poze); cu poze se strange pana la randul lor
+		# text size of each card from skin (no photos); with photos it shrinks to their row
 		self._texte = dict((k, _pozitie(self["text%d" % k])) for k in range(CARDURI))
 		self._citeste()
 
@@ -570,7 +570,7 @@ class HdsForum(Screen):
 		self._ceas.stop()
 		self.miniaturi.opreste()
 		self.descarcari.goleste()
-		# pozele descarcate (in RAM) se sterg odata cu forumul
+		# downloaded photos (in RAM) are deleted with the forum
 		_CAI.clear()
 		F.golestePozele()
 
@@ -648,7 +648,7 @@ class HdsForum(Screen):
 			self.mesaje = noi
 			self.cursor = max(0, len(noi) - 1)
 			self.sus = max(0, len(noi) - CARDURI)
-			F.tineVazut(rezultat)      # ultimele mesaje sunt pe ecran: insigna din meniul testerului se sterge
+			F.tineVazut(rezultat)      # latest messages are on screen: badge from tester menu is deleted
 		self.mai_vechi = bool(rezultat.get("mai_vechi"))
 		self["subiect"].setText(self.subiect.get("titlu") or _("Forumul receptorului"))
 		total = self.subiect.get("mesaje")
@@ -662,7 +662,7 @@ class HdsForum(Screen):
 		self["gol"].setText("" if self.mesaje else _("Încă nu e niciun mesaj aici."))
 		self._deseneaza()
 
-	# ------------------------------------------------------------ desenul
+	# ------------------------------------------------------------ drawing
 
 	def _ascundeCardurile(self):
 		for k in range(CARDURI):
@@ -711,7 +711,7 @@ class HdsForum(Screen):
 		autor = self["autor%d" % k]
 		autor.setText(m.get("autor") or "")
 		autor.show()
-		# insigna si ora imediat dupa nume (latimea numelui masurata)
+		# badge and time immediately after name (name width measured)
 		pa = _pozitie(autor)
 		x = pa[0] + min(pa[2], _latimeText(autor, pa[2] // 2)) + 16 if pa else None
 		insigna = m.get("insigna") or ""
@@ -753,7 +753,7 @@ class HdsForum(Screen):
 				loc.hide()
 
 	def _marimeText(self, k, cu_poze):
-		"""Textul cardului: cat il da skinul; cu poze, pana la randul lor (sub text) sau pana la ele (in dreapta)."""
+		"""Card text: as much as the skin gives; with photos, up to their row (below text) or up to them (to the right)."""
 		t = self._texte.get(k)
 		if t is None:
 			return
@@ -776,7 +776,7 @@ class HdsForum(Screen):
 			return
 		_punePixmap(self["poza%d_%d" % (k, j)], ptr, self["loc%d_%d" % (k, j)])
 
-	# ------------------------------------------------------------ tastele
+	# ------------------------------------------------------------ keys
 
 	def sus_(self):
 		if not self.mesaje:
@@ -894,7 +894,7 @@ class HdsForum(Screen):
 		self["stare"].setText(self._dupaCitireText)
 
 
-# ------------------------------------------------------------------ un mesaj
+# ------------------------------------------------------------------ a message
 
 class HdsForumMesaj(Screen):
 	skin = """
@@ -1123,7 +1123,7 @@ class HdsForumMesaj(Screen):
 		self.close({"index": self.index})
 
 
-# ------------------------------------------------------------------ o poza pe tot ecranul
+# ------------------------------------------------------------------ a photo full screen
 
 class HdsForumPoza(Screen):
 	skin = """
@@ -1175,7 +1175,7 @@ class HdsForumPoza(Screen):
 			self._arata()
 
 
-# ------------------------------------------------------------------ scrie un mesaj
+# ------------------------------------------------------------------ writes a message
 
 class HdsForumScrie(Screen):
 	skin = """
@@ -1252,12 +1252,12 @@ class HdsForumScrie(Screen):
 		self.miniaturi.pregateste(self["poza0"])
 		self._arata()
 		if F.poateScrie():
-			# jetonul si profilul se pregatesc cat omul scrie (si numele cu care apare)
+			# token and profile prepare while user writes (and the name they appear with)
 			self._jeton = F.cereJetonul()
 			self._ceas.start(PAS_MS, False)
 
 	def _deschideTastaturaInitiala(self):
-		# Ecranul trebuie sa fie activ inainte sa deschida tastatura deasupra lui.
+		# Screen must be active before opening the keyboard over it.
 		if self._tastaturaInitiala:
 			self._tastaturaInitiala = False
 			if not self.textul.strip() and F.poateScrie():
@@ -1307,7 +1307,7 @@ class HdsForumScrie(Screen):
 	def _ocupat(self):
 		return self._trimitere is not None or (getattr(self, "_reinscriere", None) is not None and not self._reinscriere.gata)
 
-	# ------------------------------------------------------------ tastele
+	# ------------------------------------------------------------ keys
 
 	def sus_(self):
 		if not self._ocupat():
@@ -1438,7 +1438,7 @@ class HdsForumScrie(Screen):
 			return
 		self["stare"].setText(l.mesaj)
 		if l.reusit:
-			# Textul si pozele raman in acest editor; numai identitatea se pregateste din nou.
+			# Text and photos remain in this editor; only identity is prepared again.
 			self._jeton = F.cereJetonul()
 			self._ceas.start(PAS_MS, False)
 
@@ -1473,7 +1473,7 @@ class HdsForumScrie(Screen):
 			self.close(None)
 
 
-# ------------------------------------------------------------------ galeria capturilor
+# ------------------------------------------------------------------ screenshot gallery
 
 COLOANE = 4
 RANDURI = 3
@@ -1523,8 +1523,8 @@ def _skinGalerie(cu_verde):
 
 
 class HdsCapturiGalerie(Screen):
-	"""alege = cate capturi se pot alege (din scrierea unui mesaj; Verde le da inapoi ca liste de cai); 0 = numai
-	privite ('Capturile mele')."""
+	"""choose = how many screenshots can be chosen (from writing a message; Green returns them as lists of paths); 0 = only
+	viewed ('My screenshots')."""
 
 	skin = _skinGalerie(False)
 	skin_alege = _skinGalerie(True)
@@ -1591,7 +1591,7 @@ class HdsCapturiGalerie(Screen):
 		self.mari.opreste()
 
 	def _capturaNoua(self, _cale=None):
-		"""O captura facuta cat galeria e deschisa apare pe loc in grila."""
+		"""A screenshot taken while gallery is open appears on the spot in the grid."""
 		if self._inchis:
 			return
 		self.locuri = CAP.locuri()
@@ -1735,7 +1735,7 @@ class HdsCapturiGalerie(Screen):
 		if self.alese:
 			self.close(list(self.alese))
 		elif self.capturi:
-			# Verde pe o captura nealeasa: chiar aceea (fara pasul OK)
+			# Green on an unchosen screenshot: that very one (without OK step)
 			self.close([self.capturi[self.cursor]["cale"]])
 
 	def sterge(self):
@@ -1775,10 +1775,10 @@ class HdsCapturiGalerie(Screen):
 		self.close(None)
 
 
-# ------------------------------------------------------------------ mesajul de dupa captura
+# ------------------------------------------------------------------ message after screenshot
 
 class HdsCapturaSalvata(Screen):
-	"""Sus in dreapta, 3 secunde (Components/HdsCapturi.py il arata si il ascunde); fara harta de taste."""
+	"""Top right, 3 seconds (Components/HdsCapturi.py shows and hides it); no key map."""
 
 	skin = """
 	<screen name="HdsCapturaSalvata" resolution="1920,1080" position="984,54" size="880,112" flags="wfNoBorder" backgroundColor="#10162A" zPosition="99">

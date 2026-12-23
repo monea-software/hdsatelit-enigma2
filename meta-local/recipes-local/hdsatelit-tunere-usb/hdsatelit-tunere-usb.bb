@@ -50,6 +50,17 @@ HDS_XBOX_MN_KERNEL:vuduo4klite = "4.1.20-1.9"
 HDS_XBOX_MN_BASE = "kernel-module-mn88472${@'-%s' % d.getVar('HDS_XBOX_MN_KERNEL') if d.getVar('HDS_XBOX_MN_KERNEL') else ''}"
 HDS_XBOX_MN_DEP = "kernel-module-mn88472${@'-%s (>= %s)' % (d.getVar('HDS_XBOX_MN_KERNEL'), d.getVar('HDS_XBOX_MN_MIN')) if d.getVar('HDS_XBOX_MN_MIN') else ''}"
 
+# FAA1712C (17.12.2026): the Amlogic SM1 boxes get the package in the FEED (the feed gate asks it on every receiver), without
+# joining HDS_XBOX_MASINI (that would change their kernel config and image). Their 5.15 kernels build all the modules below.
+# One regex for every override: hk1box and mecoolk5 also carry the gtcombo override.
+HDS_XBOX_SM1 = "^(gtcombo|xcyber|hk1box|mecoolk5)$"
+COMPATIBLE_MACHINE:gtcombo = "${HDS_XBOX_SM1}"
+COMPATIBLE_MACHINE:xcyber = "${HDS_XBOX_SM1}"
+COMPATIBLE_MACHINE:hk1box = "${HDS_XBOX_SM1}"
+COMPATIBLE_MACHINE:mecoolk5 = "${HDS_XBOX_SM1}"
+# CTV1912A: the X96 mini (generic GXL SD image, mainline 7.3.4 with the same modules as =m) gets it in the feed as well
+COMPATIBLE_MACHINE:x96mini = "^x96mini$"
+
 # Only firmware is portable to the private Dinobot DVB stack.
 COMPATIBLE_MACHINE:u57 = "^u57$"
 COMPATIBLE_MACHINE:u571 = "^u571$"
@@ -57,3 +68,7 @@ RDEPENDS:${PN}:u57 = "linux-firmware-dib0700 firmware-mn8847x"
 RDEPENDS:${PN}:u571 = "linux-firmware-dib0700 firmware-mn8847x"
 PR:append:u57 = ".1"
 PR:append:u571 = ".1"
+
+# DTU1812A: og2s4k is in HDS_XBOX_MASINI now and the package also asks kernel-module-tda18250 there; a new PR, so a
+# receiver that got the feed-only r5 of OGS1712A upgrades to it.
+PR:append:og2s4k = ".1"

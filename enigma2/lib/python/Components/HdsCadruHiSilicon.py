@@ -1,9 +1,9 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Cadru reconstruit in RAM din fluxul TV local, fara SDK/dispozitive video.
+"""Frame reconstructed in RAM from local TV stream, without SDK/video devices.
 
-Demultiplexor TS propriu si API public libavcodec/libswscale. Nu captureaza VO,
-nu incarca biblioteci de platforma, nu deschide /dev si nu face ioctl.
+Own TS demuxer and public libavcodec/libswscale API. Does not capture VO, does not
+load platform libraries, does not open /dev and does not perform ioctl.
 """
 import ctypes as C
 import json
@@ -12,7 +12,7 @@ import struct
 import time
 
 LATIME, INALTIME = 480, 270
-MAX_PIXELS = 1920 * 1088  # bugetul auxiliarului H8; nu modifica decodorul TV
+MAX_PIXELS = 1920 * 1088  # H8 auxiliary budget; does not modify TV decoder
 CODECS = {2: (b'mpeg2video', 2), 0x1b: (b'h264', 27), 0x24: (b'hevc', 173)}
 
 
@@ -49,7 +49,7 @@ def citesteComanda(canal,veche=None):
 
 
 class Transport:
-    """PAT/PMT si PES video; limite fixe, fara tunere sau resurse ale playerului."""
+    """PAT/PMT and video PES; fixed limits, no tuners or player resources."""
     def __init__(self, sid):
         self.sid = sid
         self.pmt = self.video = self.codec = None
@@ -141,13 +141,13 @@ class Transport:
 
 
 class Cadru(C.Structure):
-    # Prefixul public AVFrame, ABI libavutil60/61. Restul nu este accesat.
+    # Public AVFrame prefix, libavutil60/61 ABI. The rest is not accessed.
     _fields_ = [('data', C.c_void_p*8), ('stride', C.c_int*8), ('extended', C.c_void_p),
                 ('width', C.c_int), ('height', C.c_int), ('samples', C.c_int), ('format', C.c_int)]
 
 
 class CadruCulori(C.Structure):
-    # Continuarea publica AVFrame din libavutil60/61, pana la colorimetrie.
+    # Public AVFrame continuation from libavutil60/61, up to colorimetry.
     _fields_=Cadru._fields_+[
         ('pict_type',C.c_int),('sar',C.c_int*2),('pts',C.c_int64),('dts',C.c_int64),
         ('time_base',C.c_int*2),('quality',C.c_int),('opaque',C.c_void_p),
@@ -281,9 +281,9 @@ class Decodor:
                 dst.width,dst.height,dst.format=LATIME,INALTIME,3
                 if self.l.u.av_frame_copy_props(self.convertit,self.frame)<0:raise RuntimeError('copiere colorimetrie')
                 colors=C.cast(self.convertit,C.POINTER(CadruCulori)).contents
-                colors.range,colors.space=2,0  # RGB complet pentru OSD; primare/TRC din sursa
-                # API-ul pe cadre pastreaza matricea/range-ul sursei SD/HD;
-                # contextul legacy ar presupune BT.601 inclusiv pentru HD.
+                colors.range,colors.space=2,0  # Full RGB for OSD; primaries/TRC from source
+                # API on frames keep the SD/HD source matrix/range;
+                # legacy context would assume BT.601 including for HD.
                 r=self.l.s.sws_scale_frame(self.scale,self.convertit,self.frame)
                 if r<0:raise RuntimeError('sws_scale_frame %d'%r)
                 raw=b''.join(C.string_at(dst.data[0]+y*dst.stride[0],LATIME*3) for y in range(INALTIME))
@@ -337,7 +337,7 @@ class Decodor:
 
 
 class DemuxC:
-    """Demuxare in libavformat, I/O furnizat de noi si anulabil; fara I/O video."""
+    """Demuxing in libavformat, I/O provided by us and cancellable; no video I/O."""
     def __init__(self,libs,read,sid):
         if libs.f is None:raise RuntimeError('demultiplexor MPEGTS software lipsa')
         self.l=libs;self.ctx=self.io=self.buffer=self.packet=None
@@ -364,7 +364,7 @@ class DemuxC:
             if not self.buffer:raise MemoryError()
             self.io=libs.f.avio_alloc_context(self.buffer,32768,0,None,C.cast(self.callback,C.c_void_p),None,None)
             if not self.io:raise MemoryError()
-            self.buffer=None  # tamponul actual se citeste din AVIOContext la inchidere
+            self.buffer=None  # current buffer is read from AVIOContext on close
             self.ctx=libs.f.avformat_alloc_context()
             if not self.ctx:raise MemoryError()
             C.cast(self.ctx,C.POINTER(Format)).contents.io=self.io
@@ -420,7 +420,7 @@ def limite():
     if sys.platform.startswith('linux'):
         import resource
         resource.setrlimit(resource.RLIMIT_AS,(256*1024*1024,256*1024*1024))
-    if hasattr(os,'nice'):os.nice(10)  # cedeaza procesorul comenzilor GUI
+    if hasattr(os,'nice'):os.nice(10)  # yields the processor to GUI commands
 
 
 def conexiune(port):
@@ -428,7 +428,7 @@ def conexiune(port):
     s=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
     try:
         s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
-        # Inchiderea auxiliarului nu lasa portul rezervat in TIME_WAIT.
+        # Closing the auxiliary does not leave the port reserved in TIME_WAIT.
         s.setsockopt(socket.SOL_SOCKET,socket.SO_LINGER,struct.pack('ii',1,0))
         s.bind(('127.0.0.1',port));s.settimeout(2)
         s.connect(('127.0.0.1',8001))
@@ -521,9 +521,9 @@ def ruleaza(dosar, canal=None, port=0):
         while not stop.is_set():
             d=citesteComanda(canal,d)
             if d is None:
-                # GUI poate fi ocupat cu pornirea inaintea primului eTimer.
-                # Paznicul trebuie sa vada ca auxiliarul asteapta sanatos,
-                # fara biblioteci incarcate sau sesiune TV deschisa.
+                # GUI may be busy with boot before the first eTimer. The
+                # guard must see that the auxiliary is waiting healthily,
+                # without loaded libraries or open TV session.
                 print(json.dumps({'generatie':-1,'t':time.monotonic(),'software':True}),flush=True)
                 stop.wait(.1);continue
             gen,phase,start,ref=d
@@ -534,7 +534,7 @@ def ruleaza(dosar, canal=None, port=0):
                 token=None
             if wanted!=token:
                 if not anuleaza():
-                    # Nu deschidem o a doua sesiune cat cititorul vechi traieste.
+                    # We do not open a second session while the old reader lives.
                     print(json.dumps(rez),flush=True);stop.wait(.025);continue
                 token=wanted;latest[0]=None;worker=None
                 if wanted:
@@ -568,7 +568,7 @@ if __name__=='__main__':
     try:
         ruleaza(sys.argv[1],port=int(sys.argv[3]) if len(sys.argv)>3 else 0)
     except Exception as e:
-        # Eroarea de initializare trebuie sa ajunga la GUI, nu sa dispara
-        # pe stderr-ul auxiliarului. Nu schimbam niciodata serviciul TV.
+        # Initialization error must reach the GUI, not disappear on
+        # the auxiliary's stderr. We never change the TV service.
         print(json.dumps({'fatal':str(e)}),flush=True)
         sys.exit(1)

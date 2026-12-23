@@ -2,10 +2,10 @@ from Components.Element import notifyChanged
 
 
 def _textEticheta(mesaj):
-	"""HDSatelit (FXC1, 28.11.2026; JRN1 A9, 7 receptoare): ce primeste eLabel.setText trebuie sa fie str. Pluginurile
-	(mai ales cele scrise pentru Python 2) pun uneori octeti sau un numar; SWIG refuza atunci cu "in method
-	'eLabel_setText'" si ecranul nu se mai deschidea. Octetii se citesc ca UTF-8 (ce nu se poate citi se inlocuieste),
-	restul trece prin str(); None si textul gol raman "". Valoarea pusa ramane neschimbata in self.message (getText)."""
+	"""HDSatelit (FXC1, 28.11.2026; JRN1 A9, 7 receivers): what eLabel.setText receives must be str. Plugins (especially
+	those written for Python 2) sometimes put bytes or a number; SWIG then refuses with "in method
+	'eLabel_setText'" and the screen would no longer open. Bytes are read as UTF-8 (what cannot be read is replaced), the
+	rest passes through str(); None and empty text remain "". The set value remains unchanged in self.message (getText)."""
 	if not mesaj:
 		return ""
 	if isinstance(mesaj, str):
@@ -29,10 +29,17 @@ class VariableText(object):
 	def setText(self, text):
 		self.message = text
 		if self.instance:
-			self.instance.setText(_textEticheta(self.message))
-		for callback in list(self.onTextChanged):
-			callback()
-		notifyChanged(self)
+			self.instance.setText(text if text.__class__ is str else _textEticheta(text))
+		if self.onTextChanged:
+			for callback in list(self.onTextChanged):
+				callback()
+		# VIT2112A: almost no text has observers; no call for the others
+		try:
+			observers = self.onChanged
+		except AttributeError:
+			observers = None
+		if observers:
+			notifyChanged(self)
 
 	def setMarkedPos(self, pos):
 		if self.instance:
@@ -46,7 +53,7 @@ class VariableText(object):
 	def postWidgetCreate(self, instance):
 		instance.setText(_textEticheta(self.message))
 
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+# Startup durations separate CPU waiting, without private texts or arguments.
 try:
 	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
 except ImportError:

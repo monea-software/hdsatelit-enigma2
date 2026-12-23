@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# Pluginul salveaza certificatul si cheia ca octeti; inlocuirea fisierului se face dupa scrierea intreaga.
+# The plugin saves the certificate and key as bytes; file replacement is done after the full write.
 import os
 import tempfile
 
 
 def saveFile(filename, data):
-	"""Scrie octeti sau text UTF-8, cu drepturi 0600. Intoarce None; erorile OSError ajung la apelant."""
+	"""Writes bytes or UTF-8 text, with 0600 rights. Returns None; OSError errors reach the caller."""
 	filename = os.path.abspath(os.fspath(filename))
 	if isinstance(data, str):
 		data = data.encode("utf-8")

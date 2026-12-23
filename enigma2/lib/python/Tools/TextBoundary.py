@@ -2,8 +2,8 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# TextBoundary.py: cat loc ia un text scris cu un font, cand latimea e data (marimea data de targetSize). Numele si argumentele sunt cele cerute de
-# pluginurile altor imagini (managerul de fisiere, EPG-ul grafic). Se masoara cu o eticheta ascunsa, copil al ferestrei date, care se scoate imediat.
+# TextBoundary.py: how much space a text written with a font takes, when the width is given (size given by targetSize). The names and arguments are those
+# required by other image plugins (file manager, graphical EPG). It is measured with a hidden label, child of the given window, which is removed immediately.
 from enigma import eLabel
 
 

@@ -32,12 +32,16 @@ enum
 /* numarul folosit in locul lui N pentru /dev/ciplus_ca0 (caN adevarate: 0-15) */
 #define HDS_CA_NR_CIPLUS 100
 #define HDS_CA_CALE_CIPLUS "/dev/ciplus_ca0"
+/* Identificatori locali sesiunii, fara schimbarea valorilor memorate 0..3. */
+#define HDS_CA_NR_SLOT 101
 
 /* calea dispozitivului: /dev/ciplus_ca0 sau /dev/dvb/adapter0/caN */
 static inline const char *hdsCaCale(int ca, char *buf, size_t marime)
 {
 	if (ca == HDS_CA_NR_CIPLUS)
 		snprintf(buf, marime, "%s", HDS_CA_CALE_CIPLUS);
+	else if (ca >= HDS_CA_NR_SLOT)
+		snprintf(buf, marime, "/dev/ciplus%d", ca - HDS_CA_NR_SLOT);
 	else
 		snprintf(buf, marime, "/dev/dvb/adapter0/ca%d", ca);
 	return buf;
@@ -48,6 +52,9 @@ static inline const char *hdsCaNume(int ca, char *buf, size_t marime)
 {
 	if (ca == HDS_CA_NR_CIPLUS)
 		snprintf(buf, marime, "ciplus_ca0");
+	else if (ca >= HDS_CA_NR_SLOT)
+		/* slot ids are 0..3; the bound keeps gcc -Werror=format-truncation quiet on 16-byte buffers */
+		snprintf(buf, marime, "ciplus%u", (unsigned)(ca - HDS_CA_NR_SLOT) % 1000u);
 	else
 		snprintf(buf, marime, "ca%d", ca);
 	return buf;

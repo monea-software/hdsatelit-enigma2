@@ -1,36 +1,36 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""HdsDvbI — suport DVB-I integrat in imaginea HDSatelit.
+"""HdsDvbI — DVB-I support integrated into the HDSatelit image.
 
-DVB-I (ETSI TS 103 669): canale TV liniare livrate prin internet (HLS/DASH/TS).
-Scris de la zero.
+DVB-I (ETSI TS 103 669): linear TV channels delivered via internet (HLS/DASH/TS).
+Written from scratch.
 
-DVB-I: listele tarii alese din registrele DVB-I (Components/HdsDvbIRegistru, HdsDvbISetari), un singur
-buchet TV "Canale de pe internet (DVB-I)" in ordinea LCN a regiunii (Components/HdsDvbILegare), in lista din fabrica;
-scos de om din lista de canale nu mai revine singur (semnul CALE_SCOASA, Components/HdsDvbISetari), pana il pune la loc
-randul "Arată lista în lista de canale" (ecranul DVB-I, pagina web);
-adresele cu ':' codificat (%3a) si buchetele reincarcate (reloadBouquets); starea pentru lista de canale, bara,
-trecerea pe internet si web (Components/HdsDvbIDate); canalele incercate din casa (Components/HdsDvbIIncercare) la
-6 ore, la cerere si dupa schimbarea VPN-ului; la pornirea sesiunii, trecerea pe internet (Components/HdsDvbIRezerva).
+DVB-I: country lists chosen from DVB-I registries (Components/HdsDvbIRegistru, HdsDvbISetari), a single
+TV bouquet "Internet channels (DVB-I)" in the region's LCN order (Components/HdsDvbILegare), in the factory list;
+if removed by the user from the channel list it does not return automatically (CALE_SCOASA flag, Components/HdsDvbISetari),
+until the "Show list in channel list" row is set back (DVB-I screen,
+web page); addresses with encoded ':' (%3a) and reloaded bouquets (reloadBouquets); status for channel list,
+bar, internet switch and web (Components/HdsDvbIDate); channels tested in-house (Components/HdsDvbIIncercare)
+at 6 hours, on demand and after VPN change; at session start, internet switch (Components/HdsDvbIRezerva).
 
-EPG2 (0.7.7, asistenta 058499, hotararea coordonatorului 16.11 02:45, varianta 2): in buchet intra numai canalele care pot
-merge. Adresele care nu sunt canale (clipurile Vimeo cu lungime si imaginile de proba DASH-IF, HdsDvbIIncercare.felScos)
-nu intra deloc si nu se incearca; canalele care n-au trecut incercarea din casa (oprite pentru tara, adrese moarte, fara
-raspuns) stau ascunse pana la urmatoarea incercare reusita: raman in starea DVB-I (lista din web le arata, incercarea le
-reia la fiecare reincarcare, INCERCARE_ASCUNSE_S), iar buchetul se rescrie fara descarcare cand se schimba ceva. Totul pe
-firul de fundal, cu un termen pe canal (TERMEN_CANAL_S) si unul pe toata incercarea (TERMEN_INCERCARI_S); in jurnal un
-singur rand pe buchet, cu cate s-au scos si cate s-au ascuns, si de ce.
+EPG2 (0.7.7, 058499 support, 16.11 02:45 coordinator decision, 2 variant): only channels that can work enter the bouquet. Addresses
+that are not channels (Vimeo clips with duration and DASH-IF test images, HdsDvbIIncercare.felScos) do not enter at all and are
+not attempted; channels that failed the in-house test (disabled for country, dead addresses, no response) remain hidden until
+the next successful attempt: they remain in DVB-I status (web list shows them, the attempt retries them at every reload,
+INCERCARE_ASCUNSE_S), and the bouquet is rewritten without downloading when something changes. Everything on the background
+thread, with a timeout per channel (TERMEN_CANAL_S) and one for the whole test (TERMEN_INCERCARI_S); in the log a single row
+per bouquet, with how many were removed and how many were hidden, and why.
 
-DVI2 (0.8.0, Eduard 26.11.2026 17:32-17:34): listele din toate tarile vin si cu listele de proba
-(Components/HdsDvbISetari); canalele oprite pentru tara nu se mai ascund (se pot porni cu VPN-ul), ci au eticheta, cu
-tara listei lor ("tara" la lista si la canal in starea DVB-I) cand e alta decat tara aleasa. Listele de proba nu dau
-trecerea singura satelit -> internet.
+DVI2 (0.8.0, Eduard 26.11.2026 17:32-17:34): lists from all countries also come with test lists
+(Components/HdsDvbISetari); channels disabled for the country are no longer hidden (they can be started with VPN), but have a label with
+their list's country ("country" in the list and channel in DVB-I status) when it differs from the chosen country. Test lists do not trigger
+automatic satellite -> internet switch.
 
 Integrare:
-  - Autostart la pornire Enigma2 (PluginDescriptor.WHERE_AUTOSTART)
-  - NU apare in Plugin Browser (fara WHERE_PLUGINMENU)
-  - Meniu: HDSatelit → Surse → DVB-I
+  - Autostart at boot Enigma2 (PluginDescriptor.WHERE_AUTOSTART)
+  - Does NOT appear in Plugin Browser (no WHERE_PLUGINMENU)
+  - Menu: HDSatelit → Sources → DVB-I
   - Config: /etc/enigma2/hdsdvbi.conf
   - Bouquet generat: /etc/enigma2/userbouquet.hdsdvbi.tv
                      /etc/enigma2/userbouquet.hdsdvbi.radio
@@ -51,24 +51,24 @@ except ImportError:
 
 from Plugins.Plugin import PluginDescriptor
 
-# ---------------------------------------------------------------- constante
+# ---------------------------------------------------------------- constants
 VERSIUNE             = '0.1.0'
 CALE_CONFIG          = '/etc/enigma2/hdsdvbi.conf'
 CALE_BOUQUET_TV      = '/etc/enigma2/userbouquet.hdsdvbi.tv'
 CALE_BOUQUET_RADIO   = '/etc/enigma2/userbouquet.hdsdvbi.radio'
 CALE_BOUQUETS_TV     = '/etc/enigma2/bouquets.tv'
 CALE_BOUQUETS_RADIO  = '/etc/enigma2/bouquets.radio'
-CALE_SCOASA          = '/etc/enigma2/hdsdvbi.scoasa'   # listele scoase de om din lista de canale (tv, radio)
+CALE_SCOASA          = '/etc/enigma2/hdsdvbi.scoasa'   # lists removed by the user from the channel list (tv, radio)
 USER_AGENT           = 'HDSatelit/%s DVB-I/1.0 (hdsatelit.com)' % VERSIUNE
 TIMP_FETCH           = 15.0
 MAX_LISTA            = 4 * 1024 * 1024
-INTERVAL_REFRESH_SEC = 3600   # 1 ora
-# PRF0212A (02.12.2026, ZGEMMA H8.2H Plus .129): prima reincarcare de dupa pornire astepta numai 10 s, deci firul ei lua
-# 23-50 % din procesor (si lacatul Python) chiar cat interfata isi construia ecranele (30-90 s de la pornirea ei); API-ul
-# web venea la 83-90 s. Acum: cel putin PRIMA_MIN_S, apoi pana spune sessionstart ca interfata e gata (_INTERFATA_GATA:
-# bara canalului facuta, un canal pornit sau standby, bucla principala la timp de LA_RAND ori la rand), dar nu mai mult de
-# PRIMA_MAX_S (receptor fara canale, interfata care nu ajunge la bara). Lista si canalele DVB-I raman cele de dinainte
-# pana atunci, ca intre doua reincarcari.
+INTERVAL_REFRESH_SEC = 3600   # 1 time
+# PRF0212A (02.12.2026, ZGEMMA H8.2H Plus .129): the first reload after boot waited only 10 s, so its thread took 23-50
+# % of the CPU (and Python lock) just as the interface was building its screens (30-90 s from its start); the web API
+# came at 83-90 s. Now: at least PRIMA_MIN_S, then until sessionstart says the interface is ready (_INTERFACE_READY:
+# channel bar done, a channel started or standby, main loop at LA_RAND time or row), but no more than PRIMA_MAX_S
+# (receiver without channels, interface that doesn't reach the bar). The DVB-I list and channels remain as they were
+# until then, like between two reloads.
 PRIMA_MIN_S = 10
 PRIMA_MAX_S = 300
 PAS_ASTEPTARE_S = 2
@@ -81,15 +81,15 @@ _NS = [
     'urn:dvb:metadata:serviceDiscovery:2019',
 ]
 
-# Liste DVB-I predefinite (activate optional din config).
-# HDSatelit: cele 14 URL-uri vechi de aici NU rezolvau DNS deloc (verificat cu
-# nslookup si socket.gethostbyname pe toate 14 -- pareau ghicite dupa un tipar plauzibil
-# "dvb-i.<domeniu>/service-list", nu cercetate real). Inlocuite cu 7 adrese REALE, verificate
-# una cate una (HTTP 200, continut XML DVB-I valid, descarcate si inspectate) din registrul
-# oficial DVB-I (https://competition-csr.dvb-i.tv/api/query, endpoint recomandat chiar de DVB
-# pentru dezvoltare/testare). Un registru se schimba in timp -- daca vreuna nu mai raspunde la
-# o verificare ulterioara, se cere din nou lista curenta de la endpoint-ul de mai sus, nu se
-# ghicesc adrese noi dupa tipar.
+# Predefined DVB-I lists (optionally activated from config).
+# HDSatelit: those 14 old URLs here did NOT resolve DNS at all (verified with
+# nslookup and socket.gethostbyname on all 14 -- they seemed guessed after a plausible pattern
+# "dvb-i.<domain>/service-list", not actually researched). Replaced with 7 REAL addresses,
+# verified one by one (HTTP 200, valid DVB-I XML content, downloaded and inspected) from the
+# official DVB-I registry (https://competition-csr.dvb-i.tv/api/query, endpoint recommended by
+# DVB itself for development/testing). A registry changes over time -- if any no longer responds
+# to a subsequent check, the current list is requested again from the above endpoint, not guessing
+# new addresses by pattern.
 LISTE_PREDEFINITE = [
     ('babeleye',     'https://aws.onscreenpublisher.co.uk/dvb-i/api/serviceList/dvbUICompetition', 'DVB-I Competition (OnScreen Publishing)', 'INT'),
     ('ccma',         'https://dvbi-statics.3cat.cat/servicelist/pilot_dvbi_3cat.xml?version=1.0',  '3Cat / CCMA Catalonia',                    'ES'),
@@ -102,26 +102,26 @@ LISTE_PREDEFINITE = [
 
 
 # ---------------------------------------------------------------- fetch + parse DVB-I
-# 0.2.5: textul „ceasul e în urmă” (Components/HdsCeasHttps.py) cand o lista a cazut la reincarcare din cauza ceasului
-# receptorului; reincarca_acum il da ecranului in locul lui „terminată cu succes”. Se goleste la fiecare reincarcare.
+# 0.2.5: the text "clock is behind" (Components/HdsCeasHttps.py) when a list failed to reload due to the receiver's
+# clock; reincarca_acum gives it to the screen instead of "finished successfully". It clears at every reload.
 _ULTIMA_EROARE_CEAS = [None]
-# 0.2.8: True cand la ultima reincarcare NICIO lista configurata nu s-a putut descarca. Atunci
-# buchetele nu se rescriu (inainte deveneau goale si canalele DVB-I bune de dinainte se pierdeau pana la urmatoarea
-# reincarcare reusita), lista de canale nu se reincarca, iar reincarca_acum spune ecranului T_NICIO_LISTA in locul lui
-# "terminata cu succes". O lista descarcata, chiar fara niciun canal, se scrie ca pana acum (e raspunsul ei).
+# 0.2.8: True when at the last reload NO configured list could be downloaded. Then bouquets are
+# not rewritten (previously they became empty and the good previous DVB-I channels were lost until the next successful
+# reload), the channel list is not reloaded, and reincarca_acum tells the screen T_NICIO_LISTA instead of "finished
+# successfully". A downloaded list, even without any channel, is written as before (it is its response).
 _TOATE_AU_CAZUT = [False]
-# 0.6.2: True cand la ultima reincarcare nu era nicio lista de descarcat (fara tara, fara liste bifate, fara adrese
-# proprii). Reincarcarea "reuseste" fara sa faca nimic; Components/HdsDvbISetari.reincarca il citeste dupa ea, ca
-# ecranul DVB-I Reload Now si pagina web sa nu mai spuna "terminată cu succes".
+# 0.6.2: True when at the last reload there was no list to download (no country, no checked lists, no own addresses).
+# The reload "succeeds" without doing anything; Components/HdsDvbISetari.reload reads it after, so the DVB-I
+# Reload Now screen and web page no longer say "finished successfully".
 _FARA_LISTE = [False]
-# DVJ (15.11.2026): textul erorii ultimei descarcari nereusite (_fetch nu mai scrie el in jurnal: listele care nu
-# raspund le noteaza Components/HdsDvbISurse, un rand la prima cadere si cel mult unul pe zi, cu pauza crescatoare)
+# DVJ (15.11.2026): error text of the last failed download (_fetch no longer writes to log: lists that don't respond
+# are noted by Components/HdsDvbISurse, one row at the first failure and at most one per day, with increasing pause)
 _ULTIMA_EROARE_FETCH = [None]
 _ULTIMO_COD_FETCH = [None]
 
 
 def N_(text):
-    """Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textul se traduce la folosire."""
+    """Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: text is translated upon use."""
     return text
 
 
@@ -144,7 +144,7 @@ def _mesaj_ceas(eroare):
 
 
 def _fetch(url):
-    """Descarca URL-ul listei DVB-I. -> bytes sau None la eroare (textul ei in _ULTIMA_EROARE_FETCH)."""
+    """Download the DVB-I list URL. -> bytes or None on error (its text in _LAST_FETCH_ERROR)."""
     _ULTIMA_EROARE_FETCH[0] = None
     _ULTIMO_COD_FETCH[0] = None
     from Components import HdsDvbIItalia as Italia
@@ -184,7 +184,7 @@ def _text_element(el):
 
 
 def _itereaza(el, tag_local):
-    """Itereaza toti descendentii cu tag-ul local dat (indiferent de namespace)."""
+    """Iterate all descendants with the given local tag (regardless of namespace)."""
     for copil in el.iter():
         tl = copil.tag.split('}')[-1] if '}' in copil.tag else copil.tag
         if tl == tag_local:
@@ -192,18 +192,18 @@ def _itereaza(el, tag_local):
 
 
 def _url_din_service_instance(el_inst):
-    """Cauta URL-ul de flux intr-un <ServiceInstance>, dupa formele reale gasite
-    inspectand 6 liste DVB-I reale, in productie, descarcate din registrul oficial DVB-I
-    (nu presupuse, nu ghicite dupa denumire): schema 2019-2023 (mai veche, folosita de codul
-    initial) foloseste <Locator href="..."/>; schema curenta 2024-2025 foloseste alte forme:
+    """Search for stream URL in a <ServiceInstance>, after real forms found
+    by inspecting 6 real DVB-I lists, in production, downloaded from the official
+    DVB-I registry (not assumed, not guessed by name): schema 2019-2023 (older, used by
+    initial code) uses <Locator href="..."/>; current schema 2024-2025 uses other forms:
       - <DASHDeliveryParameters><UriBasedLocation><...:URI>url</...:URI></UriBasedLocation></DASHDeliveryParameters>
       - <OtherDeliveryParameters extensionName="vnd.apple.mpegurl">
             <hls:UriBasedLocation><...:URI>url</...:URI></hls:UriBasedLocation>
         </OtherDeliveryParameters>   (fluxuri HLS/m3u8)
-      - <IdentifierBasedDeliveryParameters contentType="audio/mpeg">url</IdentifierBasedDeliveryParameters>
-        (text direct, folosit des la radio)
-    <DVBTDeliveryParameters> (triplet DVB-T clasic, nu URL) se ignora intentionat -- nu e livrare IP."""
-    # 1. schema veche: Locator cu href/src/uri sau text
+      - <IdentifierBasedDeliveryParameters contentType="audio/mpeg">url</IdentifierBasedDeliveryParameters> (direct
+        text, often used for radio)
+    <DVBTDeliveryParameters> (classic DVB-T triplet, not URL) is intentionally ignored -- it is not IP delivery."""
+    # 1. old schema: Locator with href/src/uri or text
     for el_loc in _itereaza(el_inst, 'Locator'):
         for attr in ('href', 'src', 'uri'):
             v = el_loc.get(attr, '').strip()
@@ -212,21 +212,21 @@ def _url_din_service_instance(el_inst):
         if _text_element(el_loc).startswith(('http://', 'https://')):
             return _text_element(el_loc)
 
-    # 2. schema curenta: DASH/HLS ("Other") -- ambele au un <...:UriBasedLocation> cu un
-    #    copil <...:URI> care contine textul URL-ului, indiferent de prefixul de namespace
+    # 2. current schema: DASH/HLS ("Other") -- both have a <...:UriBasedLocation> with
+    #    a <...:URI> child containing the URL text, regardless of namespace prefix
     for el_uri_loc in _itereaza(el_inst, 'UriBasedLocation'):
         for el_uri in _itereaza(el_uri_loc, 'URI'):
             v = _text_element(el_uri)
             if v.startswith(('http://', 'https://')):
                 return v
 
-    # 3. schema curenta, radio simplu: IdentifierBasedDeliveryParameters cu URL ca text direct
+    # 3. current schema, simple radio: IdentifierBasedDeliveryParameters with URL as direct text
     for el_id in _itereaza(el_inst, 'IdentifierBasedDeliveryParameters'):
         v = _text_element(el_id)
         if v.startswith(('http://', 'https://')):
             return v
 
-    # 4. fallback generic pentru variante viitoare de schema: orice element cunoscut cu atribut URL
+    # 4. generic fallback for future schema variants: any known element with URL attribute
     for tag in ('ContentLocator', 'Availability', 'StreamSource'):
         for el_alt in _itereaza(el_inst, tag):
             for attr in ('href', 'src', 'uri'):
@@ -237,38 +237,38 @@ def _url_din_service_instance(el_inst):
 
 
 def _id_stabil_serviciu(nume, url_flux):
-    """Id stabil (16 biti) derivat din URL, NU un contor secvential care se reseteaza la fiecare
-    refresh -- inainte, doua rulari ale parserului puteau da acelasi serviciu la indexuri diferite
-    daca ordinea din XML se schimba intre timp (servicii adaugate/scoase la sursa), ceea ce rupea
-    referinta de canal salvata de enigma2 (ultimul canal vazut, timere). Acum acelasi URL da mereu
-    acelasi id, indiferent de pozitia lui in document sau de refresh-urile ulterioare."""
+    """Stable ID (16 bits) derived from URL, NOT a sequential counter that resets at every
+    refresh -- previously, two parser runs could give the same service at different indexes if
+    the XML order changed in the meantime (services added/removed at source), which broke the
+    channel reference saved by enigma2 (last seen channel, timers). Now the same URL always gives
+    the same id, regardless of its position in the document or subsequent refreshes."""
     import binascii
     date = (url_flux or nume).encode('utf-8', 'replace')
-    return (binascii.crc32(date) & 0xFFFF) or 1  # niciodata 0 (rezervat/gol in referintele enigma2)
+    return (binascii.crc32(date) & 0xFFFF) or 1  # never 0 (reserved/empty in enigma2 references)
 
 
 def _areDoctypeSuspect(xml_bytes):
     """HDSatelit: xml.etree.
-    ElementTree.fromstring() (stdlib) NU e protejat implicit impotriva bombelor de entitati XML
-    ("billion laughs", documentat oficial de Python) -- un DOCTYPE de cativa KB poate defini
-    entitati care se expandeaza la GB la parsare, mult peste plafonul MAX_LISTA (care limiteaza
-    doar DESCARCAREA, nu si expandarea la PARSARE; un receptor cu ~244 MB memorie masurata ar
-    putea bloca/crapa enigma2). Cere compromiterea unuia din serverele configurate (fetch e pe
-    HTTPS peste tot, TLS blocheaza un man-in-the-middle simplu) -- dar cel putin unul e explicit
-    endpoint de test/demo, mai plausibil compromis decat unul de productie.
-    Schemele DVB-I reale (ETSI TS 103 669) nu folosesc niciodata DOCTYPE/ENTITY -- respingerea nu
-    pierde nimic legitim. Verificare pe OCTETI BRUTI, inainte de orice parsare/decodare -- nu pe
-    atribute interne ale modulului expat (nu exista o cale stabila, documentata, de a injecta un
-    parser expat propriu in ET.XMLParser incepand cu Python 3.8, iar atributul intern folosit de
-    `defusedxml` pentru asta s-a dovedit sa difere intre versiuni de Python la verificare directa
-    -- de-aici alegerea sa NU adaugam `defusedxml` ca dependinta noua, ci sa respingem devreme,
-    portabil, orice document care ar putea contine o definitie de entitate)."""
+    ElementTree.fromstring() (stdlib) is NOT implicitly protected against XML entity bombs
+    ("billion laughs", officially documented by Python) -- a few KB DOCTYPE can define
+    entities that expand to GB on parsing, far above the MAX_LISTA limit (which limits only
+    DOWNLOAD, not expansion on PARSING; a receiver with ~244 MB measured memory could
+    lock/crash enigma2). Requires compromising one of the configured servers (fetch is over
+    HTTPS everywhere, TLS blocks a simple man-in-the-middle) -- but at least one is explicitly
+    a test/demo endpoint, more plausible to be compromised than a production
+    one. Real DVB-I schemas (ETSI TS 103 669) never use DOCTYPE/ENTITY -- rejecting them loses
+    nothing legitimate. Verification on RAW BYTES, before any parsing/decoding -- not on
+    internal attributes of the expat module (there is no stable, documented way to inject a
+    custom expat parser into ET.XMLParser starting with Python 3.8, and the internal attribute
+    used by `defusedxml` for this proved to differ between Python versions on direct check
+    -- hence the choice NOT to add `defusedxml` as a new dependency, but to reject early,
+    portably, any document that might contain an entity definition)."""
     prefix = (xml_bytes or b'')[:8192].lower()
     return b'<!doctype' in prefix or b'<!entity' in prefix
 
 
-def _parseaza_servicii(xml_bytes, url_baza='', aplicatii=None, sigle=None):
-    """Parseaza XML DVB-I -> lista de (id_stabil, nume, url_flux, tip) unde tip: 'tv'/'radio'."""
+def _parseaza_servicii(xml_bytes, url_baza='', aplicatii=None, sigle=None, fluxuri_5002=None):
+    """Parse DVB-I XML -> list of (id_stabil, name, url_flux, type) where type: 'tv'/'radio'."""
     servicii = []
     if _areDoctypeSuspect(xml_bytes):
         print('[HdsDvbI] XML respins: contine DOCTYPE/ENTITY (posibila bomba de entitati)')
@@ -288,7 +288,7 @@ def _parseaza_servicii(xml_bytes, url_baza='', aplicatii=None, sigle=None):
 
     id_folosite = set()
     for el_svc in _itereaza(root, 'Service'):
-        # Nume
+        # Name
         nume = ''
         for el_dn in _itereaza(el_svc, 'DisplayName'):
             if _text_element(el_dn):
@@ -300,14 +300,14 @@ def _parseaza_servicii(xml_bytes, url_baza='', aplicatii=None, sigle=None):
                     nume = _text_element(el_n)
                     break
         if not nume:
-            for el_n in _itereaza(el_svc, 'ServiceName'):  # numele folosit de schema curenta (2024-2025)
+            for el_n in _itereaza(el_svc, 'ServiceName'):  # name used by current schema (2024-2025)
                 if _text_element(el_n):
                     nume = _text_element(el_n)
                     break
         if not nume:
             continue
 
-        # Tip serviciu
+        # Service type
         tip = 'tv'
         for el_tip in _itereaza(el_svc, 'ServiceType'):
             t = (el_tip.get('href', '') or _text_element(el_tip)).lower()
@@ -315,12 +315,12 @@ def _parseaza_servicii(xml_bytes, url_baza='', aplicatii=None, sigle=None):
                 tip = 'radio'
                 break
 
-        # URL flux: HDSatelit -- inainte cauta o singura data pe tot Service-ul si se
-        # oprea la primul Locator gasit oriunde in subarbore (nu neaparat cel mai bun); acum
-        # parcurge fiecare <ServiceInstance> in ordinea de prioritate DVB-I (atribut "priority",
-        # numar mai mic = preferat; cele fara atribut trec ultimele) si ia primul care chiar
-        # produce un URL de flux valid -- daca prima sursa (ex. CDN principal) nu are URL utilizabil,
-        # trece la urmatoarea in loc sa renunte la tot serviciul.
+        # Stream URL: HDSatelit -- previously it searched once throughout the Service and
+        # stopped at the first Locator found anywhere in the subtree (not necessarily the best one);
+        # now it traverses each <ServiceInstance> in DVB-I priority order ("priority" attribute, smaller
+        # number = preferred; those without attribute go last) and takes the first one that actually
+        # produces a valid stream URL -- if the first source (e.g. main CDN) has no usable URL, it moves
+        # to the next instead of giving up on the whole service.
         instante = list(_itereaza(el_svc, 'ServiceInstance'))
         instante.sort(key=lambda el: int(el.get('priority') or 999999))
         url_flux = ''
@@ -330,9 +330,9 @@ def _parseaza_servicii(xml_bytes, url_baza='', aplicatii=None, sigle=None):
                 break
 
         if not url_flux:
-            continue  # ex. doar DVBTDeliveryParameters (triplet clasic, nu livrare IP) -- normal, se sare
-        # DRM0612A: canalele protejate (DRM) pe care postul le da si clare, pe pagina lui (ANT1, Alpha, Skai, Star din
-        # lista greceasca): adresa clara a postului intra in locul celei protejate, ca randul sa porneasca
+            continue  # e.g. only DVBTDeliveryParameters (classic triplet, not IP delivery) -- normal, skip
+        # DRM0612A: protected channels (DRM) that the station also provides in clear, on its page (ANT1, Alpha, Skai, Star from
+        # the Greek list): the clear address of the station enters instead of the protected one, so the row starts
         try:
             from Components.HdsDvbIClar import clar as _clar
             url_flux = _clar(url_flux)
@@ -340,7 +340,10 @@ def _parseaza_servicii(xml_bytes, url_baza='', aplicatii=None, sigle=None):
             pass
 
         id_serviciu = _id_stabil_serviciu(nume, url_flux)
-        while id_serviciu in id_folosite:  # coliziune rara de CRC32 pe 16 biti -- pastram unicitatea
+        # Keep the original service ID but index all metadata by the URL actually played.
+        if tip == 'tv' and fluxuri_5002:
+            url_flux = fluxuri_5002.get(url_flux, url_flux)
+        while id_serviciu in id_folosite:  # rare collision of CRC32 on 16 bits -- we keep uniqueness
             id_serviciu = (id_serviciu + 1) & 0xFFFF or 1
         id_folosite.add(id_serviciu)
 
@@ -363,55 +366,56 @@ def _parseaza_servicii(xml_bytes, url_baza='', aplicatii=None, sigle=None):
 
 
 def _url_codificat(url):
-    """Codifica URL-ul pentru referinta enigma2: '%', spatiul si ':'. Referinta se imparte la ':'
-    (lib/service/service.cpp), deci fara '%3a' adresa "https://..." devenea calea "https" si canalul nu pornea."""
+    """Encode URL for enigma2 reference: '%', space and ':'. Reference is split by ':' (lib/service/service.cpp),
+    so without '%3a' the address "https://..." became the path "https" and the channel did not start."""
     return url.replace('%', '%25').replace(' ', '%20').replace(':', '%3a')
 
 
-# randul #SERVICE al buchetului se citeste in char line[256] (lib/dvb/db.cpp, loadBouquet): un rand mai lung se strica
+# bouquet #SERVICE row is read in char line[256] (lib/dvb/db.cpp, loadBouquet): a longer row gets corrupted
 LUNGIME_RAND_MAX = 255
 
 
 def _linie_sigura(text):
-    """HDSatelit: un <DisplayName>/URL de flux
-    dintr-un XML DVB-I extern poate contine, legitim din punct de vedere XML, orice caracter in
-    interiorul textului unui element -- inclusiv \\r/\\n. `_text_element()` (mai sus) face doar
-    `.strip()`, care curata STRICT capetele, nu si newline-uri din mijloc; `_url_codificat()` nu
-    atinge deloc \\r/\\n. Fara aceasta curatare, `_genereaza_bouquet()` scria `nume`/`url_flux`
-    NESCHIMBATE direct in liniile fisierului bouquet -- o sursa DVB-I rea intentionata sau
-    compromisa (unul din cele 7 endpoint-uri predefinite, sau un URL propriu al utilizatorului)
-    putea injecta linii `#SERVICE`/`#DESCRIPTION` proprii, ARBITRARE, in bouquet-ul userului
-    (canale false/spoofing), nedetectabile de deduplicarea de mai sus (care lucreaza pe tupluri
-    structurate, nu pe textul final scris in fisier). CONFIRMAT cu o proba directa (XML crafted,
-    linie `#SERVICE` falsa injectata cu succes inainte de aceasta reparatie) -- nu doar presupus.
-    Nu modifica sensul textului legitim (fara CR/LF, un nume/URL normal ramane identic)."""
+    """HDSatelit: a <DisplayName>/stream URL
+    from an external DVB-I XML can contain, legitimately from an XML point of view, any character
+    inside an element's text -- including \\r/\\n. `_text_element()` (above) only does `.strip()`,
+    which cleans STRICTLY the ends, not newlines in the middle; `_url_codificat()` does not
+    touch \\r/\\n at all. Without this cleaning, `_genereaza_bouquet()` wrote `nume`/`url_flux`
+    UNCHANGED directly into the bouquet file lines -- a malicious or compromised DVB-I
+    source (one of the 7 predefined endpoints, or a user's own URL) could inject its own,
+    ARBITRARY #SERVICE/#DESCRIPTION lines into the user's bouquet (fake channels/spoofing),
+    undetectable by the deduplication above (which works on structured tuples, not on the
+    final text written to file). CONFIRMED with a direct test (XML crafted, fake #SERVICE
+    line successfully injected before this fix) -- not just assumed. Does not change the
+    meaning of legitimate text (without CR/LF, a normal name/URL remains identical)."""
     return (text or '').replace('\r', ' ').replace('\n', ' ').strip()
 
 
-def ref_serviciu(idx, url_flux, tip='tv'):
-    """Referinta enigma2 a unui canal DVB-I (fara numele de la coada): aceeasi in buchet, in starea pentru lista de
-    canale si in trecerea pe internet (Components/HdsDvbIRezerva)."""
-    return '4097:0:%d:%X:0:0:0:0:0:0:%s' % (2 if tip == 'radio' else 1, idx + 1, _url_codificat(_linie_sigura(url_flux)))
+def ref_serviciu(idx, url_flux, tip='tv', externe=()):
+    """Use one service reference for the bouquet, channel state and satellite fallback."""
+    player = 5002 if tip == 'tv' and url_flux in externe else 4097
+    return '%d:0:%d:%X:0:0:0:0:0:0:%s' % (player, 2 if tip == 'radio' else 1, idx + 1,
+                                         _url_codificat(_linie_sigura(url_flux)))
 
 
-# cate randuri au fost lasate afara la ultima scriere a buchetelor, fiind prea lungi pentru nucleu (LUNGIME_RAND_MAX)
+# how many rows were left out at the last bouquet write, being too long for the kernel (LUNGIME_RAND_MAX)
 _SARITE_LUNGI = [0]
 
 
-def _genereaza_bouquet(servicii_tv, servicii_radio, nume_tv='DVB-I TV', lungime_max=LUNGIME_RAND_MAX):
-    """Genereaza continutul fisierelor bouquet pentru enigma2. Randurile #SERVICE mai lungi decat LUNGIME_RAND_MAX
-    nu intra (le-ar strica citirea nucleului); cate au ramas afara sta in _SARITE_LUNGI."""
+def _genereaza_bouquet(servicii_tv, servicii_radio, nume_tv='DVB-I TV', lungime_max=LUNGIME_RAND_MAX, externe=()):
+    """Generate bouquet file content for enigma2. #SERVICE rows longer than LUNGIME_RAND_MAX do not enter
+    (it would break kernel reading); how many remained out is in _SKIPPED_LONG."""
     _SARITE_LUNGI[0] = 0
 
     def linii(nume_buchet, servicii, tip):
         rez = ['#NAME %s' % _linie_sigura(nume_buchet)]
         for idx, nume, url_flux, _tip in servicii:
             if _tip == 'marcaj':
-                # TODO 1883: marcajul grupei unei tari (listele din toate tarile), cu numele tarii
+                # TODO 1883: country group marker (lists from all countries), with country name
                 rez.append('#SERVICE 1:64:%d:0:0:0:0:0:0:0::%s' % (idx, _linie_sigura(nume)))
                 rez.append('#DESCRIPTION %s' % _linie_sigura(nume))
                 continue
-            rand = '#SERVICE %s' % ref_serviciu(idx, url_flux, tip)
+            rand = '#SERVICE %s' % ref_serviciu(idx, url_flux, tip, externe)
             if len(rand.encode('utf-8')) > lungime_max:
                 _SARITE_LUNGI[0] += 1
                 continue
@@ -423,8 +427,8 @@ def _genereaza_bouquet(servicii_tv, servicii_radio, nume_tv='DVB-I TV', lungime_
 
 
 def _repara_tipul_radio(continut, fisier):
-    """In bouquets.radio randul buchetului `fisier` scris cu tipul TV (#SERVICE 1:7:1:...) trece pe tipul radio
-    (#SERVICE 1:7:2:...). Celelalte randuri si sfarsiturile de rand raman neatinse."""
+    """In bouquets.radio the `fisier` bouquet row written with TV type (#SERVICE 1:7:1:...) switches to radio
+    type (#SERVICE 1:7:2:...). Other rows and line endings remain untouched."""
     gresit, bun = '#SERVICE 1:7:1:', '#SERVICE 1:7:2:'
     cauta = 'FROM BOUQUET "%s"' % fisier
     randuri = continut.splitlines(True)
@@ -435,7 +439,7 @@ def _repara_tipul_radio(continut, fisier):
 
 
 def _scrieDacaDiferit(cale, continut, valida=None):
-    """Compara octetii si inlocuieste atomic numai fisierul schimbat, pe lucrator."""
+    """Compare bytes and replace atomically only the changed file, on the worker."""
     octeti = continut.encode('utf-8', 'surrogateescape')
     mod = 0o644
     try:
@@ -460,16 +464,16 @@ def _scrieDacaDiferit(cale, continut, valida=None):
 
 
 def _adauga_in_bouquets_master(cale_master, cale_bouquet_nou, nume_bouquet, valida=None):
-    """Adauga referinta la bouquet-ul DVB-I in bouquets.tv sau bouquets.radio daca nu exista deja. In bouquets.radio
-    referinta poarta tipul radio (1:7:2), ca favoritele si celelalte buchete radio ale imaginii. Pana in 0.7.4 se
-    scria si acolo 1:7:1 (tipul TV): randul gresit deja scris (sau adus inapoi de o copie a setarilor ori de un import)
-    se repara pe loc la fiecare chemare; dupa scriere vine reloadBouquets, deci il ia si lista din memorie."""
+    """Add reference to DVB-I bouquet in bouquets.tv or bouquets.radio if it doesn't already exist. In bouquets.radio the
+    reference carries the radio type (1:7:2), like the image's favorites and other radio bouquets. Until 0.7.4 it was
+    written there as 1:7:1 (TV type): the wrong row already written (or brought back by a settings copy or import) is
+    repaired on the spot at every call; after writing comes reloadBouquets, so the list in memory takes it too."""
     fisier = os.path.basename(cale_bouquet_nou)
     tip = 2 if cale_master.endswith('.radio') or cale_master == CALE_BOUQUETS_RADIO else 1
     referinta = '#SERVICE 1:7:%d:0:0:0:0:0:0:0:FROM BOUQUET "%s" ORDER BY bouquet' % (tip, fisier)
     try:
         if os.path.exists(cale_master):
-            # newline='': sfarsiturile de rand ale fisierului raman cum sunt (o reparatie nu rescrie tot fisierul)
+            # newline='': file line endings remain as they are (a repair does not rewrite the whole file)
             with open(cale_master, 'r', encoding='utf-8', errors='surrogateescape', newline='') as f:
                 continut = f.read()
         else:
@@ -489,9 +493,9 @@ def _adauga_in_bouquets_master(cale_master, cale_bouquet_nou, nume_bouquet, vali
 
 
 def _scoasa(fel):
-    """Buchetul DVB-I de felul 'tv' / 'radio' scos de om din lista de canale (semnul CALE_SCOASA, pus de
-    Components/HdsDvbISetari): nu se mai scrie si nu se mai leaga singur. Citit din fisier la fiecare scriere, nu din
-    setarile tinute de manager."""
+    """DVB-I bouquet of type 'tv' / 'radio' removed by user from channel list (flag CALE_SCOASA, set by
+    Components/HdsDvbISetari): no longer written or linked automatically. Read from file on every write, not from
+    settings held by manager."""
     try:
         with open(CALE_SCOASA, 'r', encoding='utf-8', errors='replace') as f:
             return fel in f.read().split()
@@ -500,8 +504,8 @@ def _scoasa(fel):
 
 
 def _scoate_din_bouquets_master(cale_master, cale_bouquet, valida=None):
-    """Scoate randul buchetului DVB-I din bouquets.tv / bouquets.radio; celelalte randuri si sfarsiturile lor raman.
-    -> True daca s-a scris."""
+    """Remove DVB-I bouquet line from bouquets.tv / bouquets.radio; other lines and their endings remain.
+    -> True if written."""
     cauta = 'FROM BOUQUET "%s"' % os.path.basename(cale_bouquet)
     try:
         with open(cale_master, 'r', encoding='utf-8', errors='surrogateescape', newline='') as f:
@@ -521,11 +525,11 @@ def _scoate_din_bouquets_master(cale_master, cale_bouquet, valida=None):
 
 # ---------------------------------------------------------------- citire/scriere config
 def _citeste_config():
-    """Citeste /etc/enigma2/hdsdvbi.conf -> dict, cu toate cheile (tara, regiunea, listele tarii scoase sau puse,
-    rezerva; fara tara aleasa, tara receptorului) prin Components/HdsDvbISetari.citeste, aceeasi citire ca ecranul si
-    pagina web. Citirea veche de mai jos (numai activ, interval, predefinite, url) pierdea tara: dupa o repornire
-    reincarcarea din ora in ora nu mai pornea ("nicio lista configurata"), iar buchetul ramanea cel vechi.
-    Fara modulul setarilor (probele de pe PC), citirea veche."""
+    """Read /etc/enigma2/hdsdvbi.conf -> dict, with all keys (country, region, country lists removed or added,
+    reserve; excluding chosen country, receiver country) via Components/HdsDvbISetari.read, same reading as screen
+    and web page. Old reading below (only active, interval, predefined, url) lost the country: after a
+    reboot, hourly reloading would not start ("no list configured"), and the bouquet remained the old
+    one. Without settings module (PC tests), old reading."""
     S = _setari()
     if S is not None:
         try:
@@ -535,8 +539,8 @@ def _citeste_config():
     config = {
         'activ': 'da',
         'interval_refresh': str(INTERVAL_REFRESH_SEC),
-        'url_uri': [],         # lista URL-uri adaugate de utilizator
-        'predefinite': [],     # cheile din LISTE_PREDEFINITE activate (ex. 'bbc,ard')
+        'url_uri': [],         # list of URLs added by user
+        'predefinite': [],     # keys from LISTE_PREDEFINITE activated (e.g., 'bbc,ard')
     }
     if not os.path.exists(CALE_CONFIG):
         return config
@@ -565,7 +569,7 @@ def _citeste_config():
 
 
 def _scrie_config(config):
-    """Scrie configuratia in /etc/enigma2/hdsdvbi.conf."""
+    """Write configuration to /etc/enigma2/hdsdvbi.conf."""
     linii = [
         '# Configurare HdsDvbI — HDSatelit DVB-I over Internet',
         '# activ = da / nu',
@@ -588,7 +592,7 @@ def _scrie_config(config):
 
 # ---------------------------------------------------------------- manager principal
 class HdsDvbIManager(object):
-    """Gestioneaza incarcarea si actualizarea canalelor DVB-I."""
+    """Manage DVB-I channel loading and updating."""
 
     def __init__(self):
         self._generatie = 0
@@ -605,13 +609,13 @@ class HdsDvbIManager(object):
         self._proba = set()
         self._thread = None
         self._activ  = True
-        # o singura reincarcare deodata (firul periodic si reincarcarea ceruta din ecran sau din web)
+        # single reload at a time (periodic thread and reload requested from screen or web)
         self._lacat = threading.Lock()
         self._vpn = None
-        # registrele au raspuns cu liste la ultima intrebare (_adrese): numai atunci "tara n-are liste" e sigur
+        # registers responded with lists to the last query (_addresses): only then is "country has no lists" certain
         self._registru_raspuns = False
-        # EPG2: ce a dat ultima descarcare (buchetul se rescrie din ea dupa o incercare, fara descarcare) si adresele
-        # ascunse in buchetul scris
+        # EPG2: what the last download yielded (bouquet is rewritten from it after a trial, without download) and addresses
+        # hidden in the written bouquet
         self._ultim = None
         self._ascunse = None
 
@@ -630,7 +634,7 @@ class HdsDvbIManager(object):
                 and u.get('_config', self._config) == self._config)
 
     def _programeazaAplicarea(self):
-        """O singura aplicare UI pentru toate scrierile terminate pana la urmatoarea bataie."""
+        """Single UI application for all writes finished until the next tick."""
         if not self._activ or self._programata or self._revizie == self._aplicata:
             return
         self._programata = True
@@ -656,7 +660,7 @@ class HdsDvbIManager(object):
                 print('[HdsDvbI] buchete aplicate: revizie=%d, reload=%d ms' %
                       (revizie, int((time.monotonic() - inceput) * 1000)))
             except Exception as e:
-                # Nu consuma revizia: urmatoarea cerere reia aplicarea chiar cu fisiere identice.
+                # Do not consume revision: next request resumes application even with identical files.
                 print('[HdsDvbI] reloadBouquets: %s' % e)
                 self._eroare_reload = str(e)
                 return
@@ -677,7 +681,7 @@ class HdsDvbIManager(object):
             self._revizie += 1
 
     def _curataScoase(self, valida):
-        """Si stergerea din editorul nativ poate veni in timpul unui rename, fara legaInLista."""
+        """Deletion from native editor can also occur during a rename, without legaInLista."""
         for master, cale, fel in ((CALE_BOUQUETS_TV, CALE_BOUQUET_TV, 'tv'),
                                   (CALE_BOUQUETS_RADIO, CALE_BOUQUET_RADIO, 'radio')):
             if valida() and _scoasa(fel):
@@ -691,7 +695,7 @@ class HdsDvbIManager(object):
                         pass
 
     def _legaPeLucrator(self, da, initial=False):
-        """Alegerea invalideaza imediat lotul vechi; discul asteapta numai pe lucrator."""
+        """Selection immediately invalidates old batch; disk waits only for worker."""
         self._generatie += 1
         self._legare_id += 1
         cerere = self._legare_id
@@ -722,23 +726,23 @@ class HdsDvbIManager(object):
         return self._config.get('activ', 'da').lower() in ('da', 'yes', '1', 'true')
 
     def _are_liste_configurate(self):
-        """Aceeasi verificare ca inceputul lui fetch_si_actualizeaza (predefinite activate + URL-uri proprii),
-        dar fara sa descarce nimic -- doar ca sa stim daca are rost sa pornim firul de reincarcare periodica.
-        HDSatelit (optimizare de pornire): pluginul e activ implicit pentru toata lumea, dar marea
-        majoritate a instalarilor nu au atins niciodata ecranul DVB-I -- fara asta, firul de mai jos pornea
-        oricum la fiecare boot si statea de veghe la nesfarsit (trezire la 60s) fara sa aiba vreodata ceva de
-        facut. Nu schimba nimic pentru cine chiar are o lista configurata. Si tara aleasa
-        inseamna liste (ale ei, din registre)."""
+        """Same check as start of fetch_si_actualizeaza (predefined activated + own URLs), but without downloading
+        anything -- just to know if it is worth starting the periodic reload thread. HDSatelit (boot
+        optimization): plugin is active by default for everyone, but the vast majority of installations
+        have never touched the DVB-I screen -- without this, the thread below started anyway at every boot
+        and stayed on standby indefinitely (wake at 60s) without ever having anything to do. Does not change
+        anything for those who actually have a configured list. And chosen country
+        means lists (its own, from registers)."""
         if self._config.get('url_uri') or self._config.get('tara'):
             return True
         predefinite_active = set(self._config.get('predefinite', []))
         return any(cheie in predefinite_active for cheie, _url, _desc, _tara in LISTE_PREDEFINITE)
 
     def _golesteFaraListe(self):
-        """Nicio lista de descarcat pentru tara de acum (registrele raspunsesera si n-o au, sau nicio tara aleasa):
-        buchetele DVB-I raman goale, nu cu canalele altei tari sau ale unei liste scoase, iar starea spune tara si ca
-        nu are liste (textul listei goale, Components/HdsIndexCanale). Fara raspunsul registrelor (fara internet de la
-        pornire) nu se sterge nimic: nu se stie."""
+        """No list to download for current country (registers responded and do not have it, or no country chosen):
+        DVB-I bouquets remain empty, not with another country's channels or a removed list, and status states country
+        and that it has no lists (empty list text, Components/HdsIndexCanale). Without register response (no internet at
+        boot) nothing is deleted: it is unknown."""
         config = getattr(self, '_config_lot', self._config)
         tara = config.get('tara', '')
         if tara and not self._registru_raspuns:
@@ -759,8 +763,8 @@ class HdsDvbIManager(object):
                     _anuntaSchimbarea(lambda: self._valida(u))
 
     def _adrese(self):
-        """adresele de descarcat: listele alese ale tarii (raspunsul registrelor, intrebate din nou cand e vechi),
-        cele predefinite bifate si adresele proprii (Components/HdsDvbISetari.adreseDeDescarcat)"""
+        """addresses to download: chosen country lists (register response, queried again when old), checked
+        predefined ones and own addresses (Components/HdsDvbISetari.adreseDeDescarcat)"""
         config = getattr(self, '_config_lot', self._config)
         S, R = _setari(), _registru()
         self._registru_raspuns = False
@@ -785,9 +789,9 @@ class HdsDvbIManager(object):
             self._registru_raspuns = bool((registru or {}).get('liste'))
         if R is not None:
             registru = R.cuListeLocale(registru)
-        # DVI2: listele de proba ale registrelor (nu dau trecerea singura pe internet)
+        # DVI2: register test lists (do not provide internet pass-through)
         self._proba = set(l.get('adresa') for l in (registru or {}).get('liste', []) if l.get('proba'))
-        # TODO 1883: tara fiecarei adrese, pentru marcajele grupelor din buchet ({} cu toate_tarile oprit)
+        # TODO 1883: country of each address, for group markers in bouquet ({} with toate_tarile off)
         try:
             self._grupe = S.grupeAdrese(config, registru) if hasattr(S, 'grupeAdrese') else {}
         except Exception as e:
@@ -796,8 +800,8 @@ class HdsDvbIManager(object):
         return S.adreseDeDescarcat(config, registru, plugin=_eu())
 
     def fetch_si_actualizeaza(self, forteaza=False):
-        """Descarca toate listele DVB-I configurate si actualizeaza bouquet-urile enigma2. forteaza (reincarcarea
-        ceruta de om): si listele aflate in pauza pentru ca nu raspundeau (Components/HdsDvbISurse)."""
+        """Download all configured DVB-I lists and update enigma2 bouquets. force (reload requested by
+        user): also lists on pause because they were not responding (Components/HdsDvbISurse)."""
         with self._lacat, self._aplicare_lacat:
             if not self._activ:
                 return
@@ -823,35 +827,36 @@ class HdsDvbIManager(object):
         if not url_uri:
             print('[HdsDvbI] nicio lista configurata')
             _FARA_LISTE[0] = True
-            # EPG2: o incercare de dupa asta nu mai rescrie buchetul listelor de dinainte
+            # EPG2: a trial after this no longer rewrites the previous list bouquet
             self._ultim = None
             self._golesteFaraListe()
             return
 
-        # HDSatelit: un singur buchet TV pentru toate listele, fiecare lista in ordinea numerelor ei
-        # (tabelul LCN al regiunii alese), apoi listele una dupa alta. Id-ul vine din adresa fluxului (stabil intre
-        # reincarcari si intre liste); aceeasi adresa din doua liste intra o singura data.
+        # HDSatelit: a single TV bouquet for all lists, each list in order of its numbers (LCN
+        # table of chosen region), then lists one after another. ID comes from stream address (stable between
+        # reloads and between lists); same address from two lists enters only once.
         L = _legare()
         regiune = config.get('regiune', '')
         tara_aleasa = (config.get('tara') or '').upper()
         tv_all, radio_all = [], []
         aplicatii = {}
         sigle = {}
+        fluxuri_5002 = _setari().fluxuriTv5002()
         urluri_puse = {}
         id_folosite = set()
-        # EPG2: clipurile si imaginile de proba (nu sunt canale), numarate o data pe adresa
+        # EPG2: test clips and images (not channels), counted once per address
         I = _incercare()
         felScos = getattr(I, 'felScos', None) if I is not None else None
         scoase, scoase_url = {}, set()
         liste_info, legaturi_brute = [], []
         descarcate = 0
-        # DVJ: o lista care nu raspundea sta in pauza crescatoare (nu se mai asteapta 15 s la fiecare pornire)
+        # DVJ: a list that was not responding stays in increasing pause (no longer waiting 15 s at every boot)
         SU = _surse()
         sarite = SU.deIncercat(url_uri, forteaza)[1] if SU is not None else {}
         rezultate = []
 
         for index_lista, url in enumerate(url_uri):
-            # DVI2: tara listei cand e alta decat tara aleasa (eticheta "merge doar în <țara>" a canalelor oprite)
+            # DVI2: list country when it is different from chosen country ("works only in <country>" label for stopped channels)
             grupa = (self._grupe.get(url) or '').upper()
             info = {'adresa': url, 'nume': '', 'ok': False, 'tv': 0, 'radio': 0, 'regiuni': [],
                     'tara': grupa if grupa and grupa != tara_aleasa else ''}
@@ -873,17 +878,17 @@ class HdsDvbIManager(object):
             descarcate += 1
             info['ok'] = True
             info['nume'] = _numeLista(date)
-            servicii = _parseaza_servicii(date, url, aplicatii, sigle)
+            servicii = _parseaza_servicii(date, url, aplicatii, sigle, fluxuri_5002)
             lcn = {}
             if L is not None:
                 try:
                     lcn = L.numerotare(date, regiune)
                     info['regiuni'] = L.regiuni(date)
-                    # TODO 1883: trecerea singura satelit -> internet (HdsDvbIRezerva) ia legaturile numai din listele
-                    # tarii alese (si din cele fara grupa: predefinite, puse de mana), ca inainte; listele celorlalte
-                    # tari dau canale in buchet, dar un flux strain blocat pe tara ar da ecran negru la pierderea
-                    # semnalului
-                    # DVI2: nici listele de proba ale registrelor (un flux de test nu inlocuieste canalul de satelit)
+                    # TODO 1883: automatic satellite -> internet switch (HdsDvbIRezerva) takes links only from chosen
+                    # country lists (and those without group: predefined, manually added), as before; other countries'
+                    # lists provide channels in bouquet, but a foreign stream blocked by country would give black
+                    # screen on
+                    # signal loss DVI2: not even register test lists (a test stream does not replace the satellite channel)
                     if self._grupe.get(url, tara_aleasa) == tara_aleasa and url not in getattr(self, '_proba', ()):
                         legaturi_brute += [(index_lista, l) for l in L.legaturi(date) if l.get('url')]
                 except Exception as e:
@@ -902,7 +907,7 @@ class HdsDvbIManager(object):
                         info['scoase'] = info.get('scoase', 0) + 1
                     continue
                 id_serviciu = id_stabil
-                while id_serviciu in id_folosite:  # coliziune rara de CRC32 pe 16 biti -- pastram unicitatea
+                while id_serviciu in id_folosite:  # rare collision of CRC32 on 16 bits -- we keep uniqueness
                     id_serviciu = (id_serviciu + 1) & 0xFFFF or 1
                 id_folosite.add(id_serviciu)
                 intrare = (id_serviciu, nume, url_flux, tip)
@@ -921,15 +926,15 @@ class HdsDvbIManager(object):
                 print('[HdsDvbI] sursele: %s' % e)
 
         if not descarcate and not rezultate:
-            # toate listele sunt in pauza (nu raspundeau): nimic de descarcat acum, buchetele raman cum erau
+            # all lists are on pause (not responding): nothing to download now, bouquets remain as they were
             return
 
         if not self._valida({'_config': config, '_generatie': self._generatie_lot}):
             return
 
         if not descarcate:
-            # fara internet, server cazut, ceasul in urma: buchetele de dinainte raman cum erau (nescrise, fara
-            # reincarcarea listei de canale); randul din jurnal il scrie HdsDvbISurse (o data, nu la fiecare incercare)
+            # no internet, server down, clock behind: previous bouquets remain as they were (not written,
+            # without channel list reload); log line is written by HdsDvbISurse (once, not at every attempt)
             _TOATE_AU_CAZUT[0] = True
             if SU is None:
                 print('[HdsDvbI] nicio lista nu s-a putut descarca (%d configurate); buchetele raman neschimbate'
@@ -940,18 +945,19 @@ class HdsDvbIManager(object):
         self._ultim = {'tv': tv_all, 'radio': radio_all, 'urluri_puse': urluri_puse, 'url_uri': url_uri,
                        'liste_info': liste_info, 'legaturi': legaturi_brute, 'grupe': dict(self._grupe),
                        'scoase': scoase, 'hbbtv': aplicatii, 'sigle': sigle,
+                       'externe': frozenset(fluxuri_5002.values()),
                        '_config': config, '_generatie': self._generatie_lot}
         self._scrieBuchetele(self._ultim)
 
     def _scrieBuchetele(self, u, numai_buchetele=False):
-        """Scrie buchetele DVB-I din ce a dat o descarcare (u = self._ultim), fara canalele ascunse (EPG2: n-au trecut
-        incercarea din casa), apoi starea (cu toate canalele, si cele ascunse, ca incercarea sa le reia) si randul din
-        jurnal; reincarcarea listei de canale merge pe firul principal. numai_buchetele: rescrierea de dupa o incercare
-        (lamedb nu s-a schimbat, ajunge reloadBouquets). -> False daca fisierele nu s-au putut scrie."""
+        """Write DVB-I bouquets from what a download yielded (u = self._last), without hidden channels (EPG2: did
+        not pass in-house trial), then status (with all channels, including hidden ones, so the trial can resume
+        them) and log line; channel list reload runs on main thread. numai_buchetele: rewrite after a trial (lamedb
+        did not change, reloadBouquets is enough). -> False if files could not be written."""
         if not self._valida(u):
             return False
         ascunse = _ascunse(u['tv'] + u['radio'])
-        # numarul de canale al fiecarei liste (ecranul si web: "canale: N") fara cele ascunse
+        # channel count of each list (screen and web: "channels: N") excluding hidden ones
         for info in u['liste_info']:
             info['ascunse'] = 0
         for url in ascunse:
@@ -961,12 +967,14 @@ class HdsDvbIManager(object):
         tv_all = [x for x in u['tv'] if x[2] not in ascunse]
         radio_all = [x for x in u['radio'] if x[2] not in ascunse]
         urluri_puse, url_uri, grupe = u['urluri_puse'], u['url_uri'], u['grupe']
+        externe = u.get('externe', ())
         bouquet_tv, bouquet_radio = _genereaza_bouquet(_cuMarcaje(tv_all, urluri_puse, url_uri, grupe),
             _cuMarcaje(radio_all, urluri_puse, url_uri, grupe), _numeBuchet(),
+            externe=externe,
             lungime_max=4096 if _setari().publicePornit(u.get('_config', self._config)) else LUNGIME_RAND_MAX)
 
-        # Scrie fisierele bouquet si le leaga in bouquets.tv / bouquets.radio; cel scos de om din lista de canale nu
-        # se mai scrie si nu se mai leaga (_scoasa)
+        # Write bouquet files and link them in bouquets.tv / bouquets.radio; the one removed by user from channel list
+        # is no longer written or linked (_removed)
         for cale, continut, master, nume, fel in (
                 (CALE_BOUQUET_TV, bouquet_tv, CALE_BOUQUETS_TV, 'DVB-I TV', 'tv'),
                 (CALE_BOUQUET_RADIO, bouquet_radio, CALE_BOUQUETS_RADIO, 'DVB-I Radio', 'radio')):
@@ -981,6 +989,7 @@ class HdsDvbIManager(object):
             return False
         self._curataScoase(lambda: self._valida(u))
         _scrieStare(u['liste_info'], (u['tv'], u['radio'], urluri_puse), u['legaturi'], ascunse=ascunse,
+            externe=externe,
             in_plus={'scoase': dict(u.get('scoase') or {}), 'hbbtv': dict(u.get('hbbtv') or {}),
                      'sigle': dict(u.get('sigle') or {})})
         self._ascunse = set(ascunse)
@@ -995,8 +1004,8 @@ class HdsDvbIManager(object):
         return True
 
     def _dupaIncercare(self):
-        """EPG2: dupa o incercare din casa, buchetul se rescrie (fara descarcare) numai daca s-au schimbat canalele
-        ascunse: unul a cazut sau unul ascuns merge din nou."""
+        """EPG2: after an in-house trial, bouquet is rewritten (without download) only if hidden channels
+        changed: one failed or a hidden one works again."""
         u = self._ultim
         if u is None:
             return
@@ -1012,12 +1021,12 @@ class HdsDvbIManager(object):
                     self._programeazaAplicarea()
 
     def incearca_canalele(self, forteaza=False, numai=None):
-        """Incearca din casa fluxurile canalelor (Components/HdsDvbIIncercare): numai pe cele neincercate sau
-        incercate de mai mult de INCERCARE_S, ori toate cu forteaza; 'numai' = stari de incercat din nou (de pilda
-        oprit_tara dupa pornirea VPN-ului). Pe firul celui care cheama (mereu un fir de fundal); una deodata.
-        EPG2: cele ascunse (n-au trecut incercarea) se reiau dupa INCERCARE_ASCUNSE_S; fiecare canal are TERMEN_CANAL_S,
-        toata incercarea TERMEN_INCERCARI_S (cele ramase se iau la urmatoarea); la sfarsit buchetul se rescrie daca s-a
-        schimbat ce e ascuns."""
+        """Try channel streams in-house (Components/HdsDvbIIncercare): only those not tried or tried
+        more than INCERCARE_S ago, or all with force; 'only' = states to be tried again (e.g. oprit_tara
+        after VPN start). On the caller's thread (always a background thread); one at a time. EPG2:
+        hidden ones (did not pass trial) resume after INCERCARE_ASCUNSE_S; each channel has TERMEN_CANAL_S, whole
+        trial TERMEN_INCERCARI_S (remaining ones are taken at next); at the end, bouquet is rewritten if hidden
+        status changed."""
         I, D = _incercare(), _date()
         if I is None or D is None:
             return
@@ -1027,7 +1036,7 @@ class HdsDvbIManager(object):
             acum = time.time()
             de_incercat = []
             ascunsa = getattr(I, 'ascunsa', lambda st: False)
-            # DRM1: un "merge" notat de o imagine care nu se uita in manifest dupa DRM se reia acum, nu peste 6 ore
+            # DRM1: a "works" noted by an image that does not look in manifest for DRM is resumed now, not in 6 hours
             veche = getattr(D, 'incercareVeche', lambda url: False)
             for pozitie, c in enumerate(D.canale(), 1):
                 st, _cod, ora = D.stareUrl(c.get('url', ''))
@@ -1039,9 +1048,9 @@ class HdsDvbIManager(object):
                     de_incercat.append((pozitie, c))
             _INCERCARE.update(in_curs=True, facute=0, total=len(de_incercat), ora=acum)
             rezultate = {}
-            # EPG2: "nu raspunde" (cod 0) spune ceva despre canal numai daca reteaua mergea: pana la primul raspuns HTTP
-            # (oricare, si 403 sau 404) nimic nu se scrie, iar o incercare fara niciun raspuns (reteaua cazuta, routerul
-            # repornit, VPN-ul abia oprit) lasa starile cum erau, deci nu goleste buchetul
+            # EPG2: "not responding" (code 0) says something about the channel only if network was working: until first HTTP
+            # response (any, including 403 or 404) nothing is written, and a trial without any response (network down, router rebooted,
+            # VPN just stopped) leaves states as they were, so it does not empty the bouquet
             raspuns_http = False
             for pozitie, c in de_incercat:
                 if not self._activ:
@@ -1079,7 +1088,7 @@ class HdsDvbIManager(object):
         _anuntaSchimbarea()
 
     def _pazaVpn(self):
-        """VPN-ul receptorului tocmai a pornit (sau s-a oprit): canalele oprite pentru tara se incearca din nou"""
+        """Receiver VPN just started (or stopped): channels stopped for country are tried again"""
         try:
             from Components import HdsVpn
             s = HdsVpn.stare()
@@ -1092,7 +1101,7 @@ class HdsDvbIManager(object):
             self.incearca_canalele(numai=('oprit_tara', 'nu_raspunde') if semn[0] else ('merge',))
 
     def porneste_refresh_periodic(self):
-        """Porneste un thread daemon care refresheaza listele la intervalul configurat."""
+        """Start a daemon thread that refreshes lists at the configured interval."""
         try:
             interval = int(self._config.get('interval_refresh', INTERVAL_REFRESH_SEC))
         except (ValueError, TypeError):
@@ -1101,10 +1110,10 @@ class HdsDvbIManager(object):
         if interval <= 0:
             return
 
-        # HDSatelit (optimizare de pornire, vezi _are_liste_configurate): fara nicio lista
-        # activata, firul nu are niciodata ce reincarca -- nu-l mai pornim deloc (thread + trezire la
-        # 60s, pe toata durata functionarii, degeaba). Daca thread-ul e deja pornit (apelul de mai jos
-        # se poate repeta, ex. dintr-o sesiune viitoare care activeaza ceva), nu pornim un al doilea.
+        # HDSatelit (boot optimization, see _has_configured_lists): without any activated list,
+        # the thread never has anything to reload -- we don't start it at all (thread + wake at 60s, for
+        # the entire duration of operation, for nothing). If thread is already started (call below can
+        # repeat, e.g. from a future session that activates something), we don't start a second one.
         if self._thread is not None and self._thread.is_alive():
             return
         if not self._are_liste_configurate():
@@ -1112,7 +1121,7 @@ class HdsDvbIManager(object):
             return
 
         def _bucla():
-            # Prima incarcare dupa ce interfata e gata (PRF0212A, vezi PRIMA_MIN_S), nu dupa 10 s
+            # First load after interface is ready (PRF0212A, see PRIMA_MIN_S), not after 10 s
             asteptat = 0
             time.sleep(PRIMA_MIN_S)
             asteptat += PRIMA_MIN_S
@@ -1128,27 +1137,32 @@ class HdsDvbIManager(object):
                     except Exception as e:
                         print('[HdsDvbI] reincarcarea periodica: %s' % e)
                         self._reincearca_peste = 60
-                    # DVJ: cand nu a raspuns nicio lista (internetul inca nepregatit la pornire), din nou curand
-                    # (60 s, 2, 5, 10 min: HdsDvbISurse.REINCERCARI_RETEA_S), nu peste o ora
+                    # DVJ: when no list responded (internet not yet ready at boot), again soon (60 s,
+                    # 2, 5, 10 min: HdsDvbISurse.REINCERCARI_RETEA_S), not in an hour
                     peste = getattr(self, '_reincearca_peste', None)
                     urmatoarea = time.time() + (min(peste, interval) if peste else interval)
                 self._pazaVpn()
                 time.sleep(60)
 
         self._thread = threading.Thread(target=_bucla, name='HdsDvbI-refresh', daemon=True)
-        self._thread.start()
+        try:
+            self._thread.start()
+        except (RuntimeError, MemoryError) as e:
+            # LOT2212A: on a small receiver the start of the interface is worth more than the periodic refresh.
+            self._thread = None
+            print('[HdsDvbI] reincarcarea periodica nu porneste: %r' % (e,))
 
     def opreste(self):
         self._activ = False
         self._generatie += 1
 
 
-# ---------------------------------------------------------------- ajutoarele DVB-I
-# Componentele se incarca la folosire si pot lipsi (probele de pe PC dau pluginul fara ele): atunci pluginul merge ca
-# inainte (adresele proprii si predefinite, fara stare, legare si incercari).
+# ---------------------------------------------------------------- DVB-I Component
+# helpers load on use and may be missing (PC tests provide plugin without them): then plugin works as before
+# (own and predefined addresses, without status, linking and trials).
 INCERCARE_S = 6 * 3600
-# EPG2: canalele ascunse (n-au trecut incercarea) se reiau la fiecare reincarcare (o ora), ca sa revina repede; termenul
-# unui canal (manifestul cerut, cu redirectari) si al intregii incercari, pe firul de fundal
+# EPG2: hidden channels (did not pass trial) resume at every reload (one hour), to return quickly; term of a channel
+# (manifest requested, with redirects) and of the entire trial, on background thread
 INCERCARE_ASCUNSE_S = 3000
 TERMEN_CANAL_S = 8
 TERMEN_INCERCARI_S = 300
@@ -1170,9 +1184,9 @@ def _numeTara(cod):
 
 
 def _cuMarcaje(servicii, urluri_puse, url_uri, grupe):
-    """TODO 1883: serviciile buchetului cu un marcaj (numele tarii) la inceputul fiecarei grupe de tara, cand
-    serviciile vin din mai mult de o grupa; altfel lista ca atare. Grupa unui serviciu = tara listei lui
-    (grupe: {adresa listei: cod}); listele fara grupa (predefinite, adrese puse de mana) merg sub "Alte liste"."""
+    """TODO 1883: bouquet services with a marker (country name) at the beginning of each country group, when
+    services come from more than one group; otherwise list as is. Service group = its list country (groups:
+    {list address: code}); lists without group (predefined, manually added addresses) go under "Other lists"."""
     if not grupe or not servicii:
         return servicii
     def grupa(intrare):
@@ -1197,9 +1211,9 @@ def _numeBuchet():
 
 
 def _ascunse(servicii):
-    """EPG2: {adresa: starea incercarii} pentru canalele care n-au trecut incercarea din casa (oprite pentru tara, adrese
-    moarte, fara raspuns): nu intra in buchet pana la urmatoarea incercare reusita. Neincercatele intra. {} fara
-    componente (probele de pe PC fara ele: ca inainte)."""
+    """EPG2: {address: trial status} for channels that did not pass in-house trial (stopped for country, dead
+    addresses, no response): do not enter bouquet until next successful trial. Untried ones enter. {} without
+    components (PC tests without them: as before)."""
     I, D = _incercare(), _date()
     if I is None or D is None or not hasattr(I, 'ascunsa'):
         return {}
@@ -1212,8 +1226,8 @@ def _ascunse(servicii):
 
 
 def _textBuchet(tv, radio, scoase, ascunse):
-    """Randul din jurnal la fiecare buchet scris: cate canale, cate adrese scoase (clipuri, imagini de proba) si cate
-    canale ascunse pana merg din nou, pe stari."""
+    """Log line at every written bouquet: how many channels, how many removed addresses (clips, test images) and how many hidden
+    channels until they work again, by status."""
     parti = ['[HdsDvbI] buchetul: %d TV, %d radio' % (tv, radio)]
     n = sum(scoase.values())
     if n:
@@ -1225,7 +1239,7 @@ def _textBuchet(tv, radio, scoase, ascunse):
         parti.append('ascunse pana merg din nou %d (oprite pentru tara %d, adrese moarte %d, fara raspuns %d)' % (
             len(ascunse), st.get('oprit_tara', 0), st.get('adresa_moarta', 0), st.get('nu_raspunde', 0)))
         if st.get('drm'):
-            # DRM1: criptate cu DRM (receptorul n-are decriptor)
+            # DRM1: encrypted with DRM (receiver has no decryptor)
             parti.append('din ele protejate DRM %d' % st['drm'])
     return '; '.join(parti)
 
@@ -1276,7 +1290,7 @@ def _date():
 
 
 def _surse():
-    """starea listelor care nu raspund (Components/HdsDvbISurse), sau None (probele de pe PC fara el: ca inainte)"""
+    """status of lists that do not respond (Components/HdsDvbISurse), or None (PC tests without it: as before)"""
     try:
         from Components import HdsDvbISurse
         return HdsDvbISurse.surse(os.path.join(os.path.dirname(CALE_STARE), 'hdsdvbi-surse.json'))
@@ -1289,7 +1303,7 @@ def stareIncercare():
 
 
 def _numeLista(xml_bytes):
-    """<Name> de la radacina listei (numele dat de cine a facut-o), sau ''"""
+    """<Name> from list root (name given by creator), or ''"""
     if _areDoctypeSuspect(xml_bytes):
         return ''
     try:
@@ -1303,10 +1317,10 @@ def _numeLista(xml_bytes):
     return ''
 
 
-def _scrieStare(liste_info, canale, legaturi_brute, pastreaza_canalele=False, in_plus=None, ascunse=None):
-    """Starea pentru lista de canale, bara, trecerea pe internet si pagina web (Components/HdsDvbIDate). in_plus:
-    chei in plus (fara_liste, tara: tara de acum nu are liste; scoase). ascunse (EPG2): {adresa: stare} pentru canalele
-    care nu sunt in buchet; raman in stare cu "ascuns" si fara loc in buchet ("nr" None)."""
+def _scrieStare(liste_info, canale, legaturi_brute, pastreaza_canalele=False, in_plus=None, ascunse=None, externe=()):
+    """Status for channel list, bar, internet switch and web page (Components/HdsDvbIDate). in_plus: extra keys
+    (fara_liste, country: current country has no lists; removed). hidden (EPG2): {address: status} for channels not
+    in bouquet; remain in status with "hidden" and no place in bouquet ("nr" None)."""
     ascunse = ascunse or {}
     D = _date()
     if D is None:
@@ -1315,7 +1329,7 @@ def _scrieStare(liste_info, canale, legaturi_brute, pastreaza_canalele=False, in
     stare = {'ora': int(time.time()), 'liste': liste_info, 'lungi': _SARITE_LUNGI[0],
              'canale': list(vechi.get('canale') or []), 'legaturi': dict(vechi.get('legaturi') or {})}
     if pastreaza_canalele and isinstance(vechi.get('scoase'), dict):
-        # EPG2: cand toate listele cad, canalele raman, deci si ce s-a scos din ele
+        # EPG2: when all lists fall, channels remain, so what was removed from them also remains
         stare['scoase'] = dict(vechi['scoase'])
     if pastreaza_canalele and isinstance(vechi.get('hbbtv'), dict):
         stare['hbbtv'] = dict(vechi['hbbtv'])
@@ -1340,7 +1354,7 @@ def _scrieStare(liste_info, canale, legaturi_brute, pastreaza_canalele=False, in
                 nr = nr_tv
             lista_canale.append({'id': idx, 'nume': nume, 'url': url_flux, 'tip': tip, 'lcn': lcn, 'nr': nr,
                                  'lista': liste_info[index_lista]['adresa'], 'sat': '',
-                                 'ref': ref_serviciu(idx, url_flux, tip), 'ascuns': ascunse.get(url_flux, ''),
+                                 'ref': ref_serviciu(idx, url_flux, tip, externe), 'ascuns': ascunse.get(url_flux, ''),
                                  'tara': liste_info[index_lista].get('tara', '')})
             lista_canale[-1]['logo'] = stare.get('sigle', {}).get(url_flux, '')
             id_dupa_lista_nume.setdefault((index_lista, nume), lista_canale[-1])
@@ -1358,10 +1372,11 @@ def _scrieStare(liste_info, canale, legaturi_brute, pastreaza_canalele=False, in
                 c['sat'] = cheie
         stare['canale'] = lista_canale
         stare['legaturi'] = legaturi
-    D.scrieJson(CALE_STARE, stare)
+    # FLH2112A: 216 KB at every reading of the lists; it reaches the flash only when the channels changed
+    D.scrieJson(CALE_STARE, stare, rar=True)
 
 
-# cine vrea sa afle ca s-a schimbat ceva (lista de canale, bara): functii fara argumente, chemate pe firul enigma2
+# who wants to know that something changed (channel list, bar): functions without arguments, called on enigma2 thread
 ASCULTATORI = []
 
 
@@ -1382,12 +1397,12 @@ def _anuntaSchimbarea(valida=None):
 
 
 def _asiguraBuchetul():
-    """Asigura buchetul TV, fara sa atinga buchetele existente sau listele scoase."""
+    """Ensure TV bouquet, without touching existing bouquets or removed lists."""
     return _legaInListaDirect(True, initial=True)
 
 
 def legaInLista(da):
-    """Cu manager activ accepta legarea pe lucrator; rezultatul discului vine prin anuntul UI."""
+    """With active manager accepts linking on worker; disk result comes via UI announcement."""
     if _manager is not None:
         _manager._legaPeLucrator(da)
         return True
@@ -1403,7 +1418,7 @@ def legaInLista(da):
 
 
 def _legaInListaDirect(da, initial=False, schimbare=None, valida=None):
-    """Reconciliaza fisierele pe lucrator; numara fiecare schimbare, inclusiv inaintea unei erori."""
+    """Reconcile files on worker; count every change, including before an error."""
     schimbat = [False]
 
     def noteaza(scris):
@@ -1435,13 +1450,13 @@ def _legaInListaDirect(da, initial=False, schimbare=None, valida=None):
 
 
 def reincarca_acum(la_gata=None):
-    """HDSatelit: "DVB-I Reload Now" din meniu deschidea exact
-    acelasi ecran ca "DVB-I Setup", fara nicio actiune reala de reincarcare. Functia de fata
-    porneste chiar reincarcarea (aceeasi metoda folosita de refresh-ul periodic), intr-un fir
-    separat ca sa nu blocheze interfata; `la_gata()` (daca e data) se cheama pe firul principal
-    dupa terminare, prin acelasi reactor.callFromThread folosit si de fetch_si_actualizeaza.
-    Dupa raspuns, pe acelasi fir: incercarea din casa a canalelor noi si pornirea reincarcarii periodice (o tara
-    aleasa acum nu astepta o repornire)."""
+    """HDSatelit: "DVB-I Reload Now" from menu opened exactly
+    the same screen as "DVB-I Setup", without any real reload action. This function starts
+    the actual reload (same method used by periodic refresh), in a separate thread so as
+    not to block the interface; `la_gata()` (if given) is called on main thread after
+    finishing, via the same reactor.callFromThread used also by fetch_si_actualizeaza.
+    After response, on same thread: in-house trial of new channels and start of periodic reload (a country chosen
+    now did not wait for a reboot)."""
     if _manager is None:
         if la_gata:
             from twisted.internet import reactor
@@ -1487,8 +1502,8 @@ def reincarca_acum(la_gata=None):
 
 
 def incearca_acum(forteaza=True, numai=None):
-    """Incercarea din casa a canalelor, pe un fir (tasta galbena pe televizor, butonul din web). -> False daca o
-    incercare e deja in curs sau pluginul nu e pornit."""
+    """In-house channel trial, on a thread (yellow key on TV, button from web). -> False if a trial is
+    already in progress or plugin is not started."""
     if _manager is None or _INCERCARE['in_curs']:
         return False
 
@@ -1499,14 +1514,14 @@ def incearca_acum(forteaza=True, numai=None):
     return True
 
 
-# ---------------------------------------------------------------- instanta globala
+# ---------------------------------------------------------------- global instance
 _manager = None
 _sesiune_date = [None]
 _paznic_date = [None]
 
 
 def _dupaCitireaStarii():
-    """Fotografia este deja publicata pe principal; reface si primele verdicturi necunoscute."""
+    """Photo is already published on main; redoes first unknown verdicts too."""
     sesiune = _sesiune_date[0]
     if sesiune is not None:
         try:
@@ -1516,7 +1531,7 @@ def _dupaCitireaStarii():
             print('[HdsDvbI] afisajul dupa citire: %s' % eroare)
         paznic = _paznic_date[0]
         if paznic is not None:
-            # Diagnosticul manual memoreaza referinta chiar daca fotografia inca lipsea.
+            # Manual diagnostic memorizes reference even if photo was still missing.
             paznic.dvbi_vazut = ''
             try:
                 paznic.bate()
@@ -1526,9 +1541,9 @@ def _dupaCitireaStarii():
 
 
 def autostart(reason, **kwargs):
-    """Apelata de enigma2 la pornire (reason=0) si oprire (reason=1)."""
+    """Called by enigma2 at startup (reason=0) and shutdown (reason=1)."""
     global _manager
-    if reason == 0:   # pornire
+    if reason == 0:   # boot
         D = _date()
         if D is not None:
             from twisted.internet import reactor
@@ -1537,7 +1552,7 @@ def autostart(reason, **kwargs):
         if _manager.activ:
             _manager._legaPeLucrator(True, initial=True)
             _manager.porneste_refresh_periodic()
-    elif reason == 1:  # oprire
+    elif reason == 1:  # shutdown
         _sesiune_date[0] = None
         _paznic_date[0] = None
         D = _date()
@@ -1548,11 +1563,11 @@ def autostart(reason, **kwargs):
 
 
 class _PazaInterfetei(object):
-    """PRF0212A: spune firului de reincarcare cand e gata interfata (_INTERFATA_GATA). La fiecare PAS_ASTEPTARE_S, pe firul
-    enigma2: bara canalului exista, un canal e pornit (sau receptorul e in standby), iar ceasul a venit la timp (sub
-    INTARZIERE_MAX_S fata de pas, nici tarziu, nici in rafala) de LA_RAND ori la rand (10 s), adica firul principal nu mai
-    construieste ecrane. Apoi se opreste. Masurat pe .129: fara limita de jos, semnul venea la ~53 s, imediat dupa blocajul
-    de ~19 s al ecranelor, cu 11 s inaintea API-ului web, si cu 2, si cu 5 batai (bataile recuperate vin in rafala)."""
+    """PRF0212A: tells reload thread when interface is ready (_INTERFACE_READY). At every PAS_ASTEPTARE_S, on enigma2
+    thread: channel bar exists, a channel is started (or receiver is in standby), and clock arrived on time (under
+    INTARZIERE_MAX_S from step, neither late nor in burst) LA_RAND times in a row (10 s), meaning main thread no longer
+    builds screens. Then it stops. Measured on .129: without lower limit, flag came at ~53 s, immediately after ~19
+    s screen block, with 11 s before web API, and with 2, and with 5 ticks (recovered ticks come in burst)."""
     INTARZIERE_MAX_S = 0.5
     LA_RAND = 5
 
@@ -1575,9 +1590,9 @@ class _PazaInterfetei(object):
         return self
 
     def _treciPePoartaComuna(self):
-        """PRF0312A (03.12.2026): la primul tic (sessionstart vine inaintea pazei comune din mytest.py), daca poarta comuna a
-        pornirii (Components/HdsDateFundal.py, aceeasi regula) merge, prima reincarcare intra in coada ei, la rand cu
-        celelalte porniri amanate, nu deodata cu ele; paza aceasta se opreste. Fara poarta comuna, ca inainte."""
+        """PRF0312A (03.12.2026): at first tick (sessionstart comes before common guard in mytest.py), if common startup
+        gate (Components/HdsDateFundal.py, same rule) works, first reload enters its queue, in line with other
+        postponed startups, not at the same time as them; this guard stops. Without common gate, as before."""
         self.comuna_vazuta = True
         try:
             from Components import HdsDateFundal
@@ -1611,8 +1626,8 @@ class _PazaInterfetei(object):
         if not self.comuna_vazuta and self._treciPePoartaComuna():
             return
         acum = self.ceas()
-        # la timp = nici tarziu, nici prea devreme: dupa un blocaj, un ceas periodic care recupereaza bataile pierdute le da
-        # una dupa alta, la ~0 s (masurat pe .129: semnul venea imediat dupa blocajul de ~19 s si cu 2, si cu 5 batai)
+        # on time = neither late nor too early: after a block, a periodic clock that recovers lost ticks gives them one after
+        # another, at ~0 s (measured on .129: flag came immediately after ~19 s block and with 2, and with 5 ticks)
         pas = acum - self.ultima if self.ultima is not None else None
         la_timp = pas is not None and (PAS_ASTEPTARE_S - self.INTARZIERE_MAX_S <= pas <= PAS_ASTEPTARE_S +
             self.INTARZIERE_MAX_S)
@@ -1634,8 +1649,8 @@ _paza_interfetei = [None]
 
 
 def sessionstart(reason, session=None, **kwargs):
-    """La pornirea sesiunii: trecerea singura pe internet cand satelitul nu se receptioneaza si mesajul
-    pentru canalele oprite pe tara (Components/HdsDvbIRezerva.py; bataia ei pe firul enigma2)."""
+    """At session start: automatic internet switch when satellite is not received and message for
+    channels stopped by country (Components/HdsDvbIRezerva.py; its tick on enigma2 thread)."""
     if reason != 0:
         _sesiune_date[0] = None
         _paznic_date[0] = None
@@ -1664,7 +1679,7 @@ def sessionstart(reason, session=None, **kwargs):
 
 
 def Plugins(**kwargs):
-    """Inregistrare plugin: autostart si pornirea sesiunii, NU apare in Plugin Browser."""
+    """Plugin registration: autostart and session start, does NOT appear in Plugin Browser."""
     return [
         PluginDescriptor(
             name='HdsDvbI',

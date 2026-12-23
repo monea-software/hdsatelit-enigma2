@@ -1,31 +1,31 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Operatorii de satelit: scanarea dupa operator, DVB-T2 prin satelit si DAB+ prin satelit.
+"""Satellite operators: scan by operator, DVB-T2 via satellite, and DAB+ via satellite.
 
-Datele stau in data/operatori-satelit.json (instalat in /usr/share/enigma2), cu sursa scrisa pe fiecare valoare.
-Modulul le citeste, le pune in ordine (intai operatorii din tara
-utilizatorului, apoi ceilalti, pe tari) si le da in cele doua forme de care e nevoie:
-  - transponder_nucleu(op): campurile lui eDVBFrontendParametersSatellite (lib/dvb/frontendparms.h), pentru o
-    scanare obisnuita (ServiceScan), aceleasi pe care le folosesc Screens/ScanerSatelit.py si probele lui;
-  - transponder_hdscomun(op): formatul listelor HdsComun (HdsComun/liste.py, HdsComun/tuner.parametri), pentru
-    DVB-T2 si DAB+ prin satelit, unde nu se face o scanare DVB, ci acord plus detectorul HdsComun.
+Data resides in data/operatori-satelit.json (installed in /usr/share/enigma2), with the source written for each value.
+The module reads them, sorts them (first the operators from the
+user's country, then the others, by country), and provides them in the two required forms:
+  - transponder_nucleu(op): fields of eDVBFrontendParametersSatellite (lib/dvb/frontendparms.h), for
+    a standard scan (ServiceScan), the same ones used by Screens/ScanerSatelit.py and its probes;
+  - transponder_hdscomun(op): format of HdsComun lists (HdsComun/liste.py, HdsComun/tuner.parametri), for DVB-T2
+    and DAB+ via satellite, where a DVB scan is not performed, but tuning plus the HdsComun detector.
 
-Unitatile (antetul JSON-ului): frecventa e deja in kHz; rata e in kSymb/s si se inmulteste cu 1000 numai aici, o
-singura data (inmultirea dubla a stricat deja de doua ori transpondere in acest depozit); pozitia e bruta,
-0..3599, cu vestul ca 3600 - x (5,0 vest = 3550).
+Units (JSON header): frequency is already in kHz; rate is in kSymb/s and is multiplied by 1000 only here, once
+(double multiplication has already broken transponders twice in this repository); position is raw,
+0..3599, with west as 3600 - x (5.0 west = 3550).
 
-Motorul: pozitia NU se traduce in numere negative. lib/dvb/db.cpp (randurile 825-832) aduce deja position="-50"
-din satellites.xml la 3550 cand il citeste, deci NimManager si SEC-ul lucreaza numai cu 0..3599, iar
-lib/dvb/sec.cpp (randul 506) calculeaza unghiul USALS din abs(orbital_position) / 10: un -50 trimis nucleului
-ar fi insemnat 5,0 grade EST si antena ar fi plecat in partea cealalta. Antena se duce singura pe pozitia
-ceruta, la acord, din orbital_position.
+Motor: position is NOT translated into negative numbers. lib/dvb/db.cpp (lines 825-832) already brings position="-50"
+from satellites.xml to 3550 when reading it, so NimManager and SEC only work with 0..3599, and lib/dvb/sec.cpp
+(line 506) calculates the USALS angle from abs(orbital_position) / 10: a -50 sent to the kernel would have meant 5.0
+degrees EAST and the antenna would have gone to the other side. The antenna moves itself to the requested position,
+upon tuning, from orbital_position.
 
-Tara utilizatorului: nu exista o setare de tara; se ia din config.osd.language (implicit "ro_RO"), bucata de
-dupa "_". Components/Language.py nu scrie peste tot coduri ISO: sarba e "YU" (in JSON "RS"), engleza "EN"
-(aici "GB"). POTRIVIRI_TARA le aduce la codul din JSON.
+User's country comes from antenna location. Without country in set location, fallback is the part from config.osd.language
+after "_". Components/Language.py doesn't write ISO codes everywhere: Serbian is "YU" (in JSON "RS"), English "EN"
+(here "GB"). POTRIVIRI_TARA brings them to the JSON code.
 
-Modulul nu importa nimic din enigma la incarcare: se poate proba pe PC (teste/test_scaner_satelit.py).
+The module imports nothing from enigma on load: it can be tested on PC (teste/test_scaner_satelit.py).
 """
 from __future__ import absolute_import, unicode_literals
 
@@ -36,14 +36,14 @@ from contextlib import contextmanager
 
 NUME_FISIER = 'operatori-satelit.json'
 
-# felul de scanare din meniu -> felul din JSON
+# scan type from menu -> type from JSON
 FEL_JSON = {'operator': 'tv', 'dvbt2': 't2mi', 'dab': 'dab', 'tv': 'tv', 't2mi': 't2mi'}
 
-# Components/Language.py -> codul de tara din JSON (ISO 3166, doua litere)
+# Components/Language.py -> country code from JSON (ISO 3166, two letters)
 POTRIVIRI_TARA = {'YU': 'RS', 'EN': 'GB'}
 TARA_IMPLICITA = 'RO'
 
-# textele din JSON -> codurile lui eDVBFrontendParametersSatellite (lib/dvb/frontendparms.h)
+# texts from JSON -> codes of eDVBFrontendParametersSatellite (lib/dvb/frontendparms.h)
 POLARIZARE = {'H': 0, 'V': 1, 'L': 2, 'R': 3}
 SISTEM = {'DVB-S': 0, 'DVB-S2': 1}
 MODULATIE = {'QPSK': 1, '8PSK': 2, 'QAM16': 3, '16APSK': 4, '32APSK': 5}
@@ -51,17 +51,17 @@ FEC = {'1/2': 1, '2/3': 2, '3/4': 3, '5/6': 4, '7/8': 5, '8/9': 6, '3/5': 7, '4/
 
 _cache = {}
 
-# Contract intern cu eDVBScan::start: cererea exista numai in apelul sincron
-# start(), apoi fiecare scaner nativ detine fotografia lui. Nu este o setare.
+# Internal contract with eDVBScan::start: the request exists only in the synchronous
+# start() call, then each native scanner owns its snapshot. It is not a setting.
 STEAG_OPERATOR = 256
 _cerere_nativa = None
 
 
 def criteriu_operator(op):
-    """Domeniu explicit, verificat din catalog; niciodata dupa numele canalului.
+    """Explicit domain, verified from catalog; never by channel name.
 
-    Lipsa identificatorilor este o cautare incompleta, nu acceptarea satelitului.
-    BAT este autoritar; regulile SDT nu completeaza implicit o lista BAT lipsa.
+    Lack of identifiers is an incomplete search, not satellite acceptance. BAT
+    is authoritative; SDT rules do not implicitly complete a missing BAT list.
     """
     c = (op or {}).get('selectie') or {}
     mod = c.get('mod')
@@ -100,10 +100,10 @@ def criteriu_operator(op):
 
 @contextmanager
 def cerere_nativa(criteriu):
-    """Puntea Python/C++ pe API-ul Python existent, fara stare pe disc sau SWIG nou.
+    """Python/C++ bridge on the existing Python API, without disk state or new SWIG.
 
-    Ecranul amana obligatoriu salvarea. Un binar vechi nu confirma preluarea,
-    deci nu poate salva accidental rezultatul nefiltrat.
+    The screen mandatorily delays saving. An old binary does not confirm receipt,
+    so it cannot accidentally save the unfiltered result.
     """
     global _cerere_nativa
     if _cerere_nativa is not None:
@@ -117,24 +117,24 @@ def cerere_nativa(criteriu):
 
 
 def preia_cerere_nativa():
-    """Numai eDVBScan::start, inaintea primului acord; nu consuma cererea altui scaner."""
+    """Only eDVBScan::start, before the first tune; does not consume another scanner's request."""
     return _cerere_nativa
 
 
 def N_(text):
-    """Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textul se traduce la folosire, cu _text()."""
+    """Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: text is translated upon use, with _text()."""
     return text
 
 
 def _text(s):
     try:
-        return _(s)          # noqa: F821  (functia de traducere a enigma2, pusa in builtins)
+        return _(s)          # noqa: F821  (enigma2 translation function, placed in builtins)
     except NameError:
         return s
 
 
 def cai_posibile():
-    """Unde poate sta fisierul: in imagine (/usr/share/enigma2) si, pe PC, in data/ din depozit."""
+    """Where the file can reside: in the image (/usr/share/enigma2) and, on PC, in data/ from the repository."""
     cai = []
     try:
         from enigma import eEnv
@@ -156,8 +156,8 @@ def cale_date():
 
 
 def incarca(cale=None):
-    """Continutul JSON-ului ({"operatori": [...], ...}). Fisier lipsa sau stricat: {"operatori": [], "eroare": ...}.
-    Se tine minte dupa cale si data modificarii, deci o actualizare a fisierului se vede fara repornire."""
+    """JSON content ({"operatori": [...], ...}). File missing or corrupted: {"operatori": [], "eroare": ...}.
+    It is remembered by path and modification date, so a file update is visible without a restart."""
     cale = cale or cale_date()
     try:
         semn = os.path.getmtime(cale)
@@ -178,7 +178,7 @@ def incarca(cale=None):
 
 
 def tara_din_limba(limba):
-    """"ro_RO" -> "RO", "sr_YU" -> "RS", "en_EN" -> "GB". None daca nu are tara."""
+    """"ro_RO" -> "RO", "sr_YU" -> "RS", "en_EN" -> "GB". None if it has no country."""
     if not limba or '_' not in str(limba):
         return None
     tara = str(limba).split('_', 1)[1].strip().upper()
@@ -188,7 +188,16 @@ def tara_din_limba(limba):
 
 
 def tara_utilizatorului():
-    """Codul de tara (doua litere) din limba aleasa pentru meniuri; "RO" daca nu se poate afla."""
+    """Antenna location, then menu language country, and, in absence of both, RO."""
+    try:
+        from Components import HdsLocul
+        loc = HdsLocul.initConfig()
+        if loc.stabilit.value:
+            cod = loc.tara.value.strip().upper()
+            if cod and (cod in NUME_TARI or HdsLocul.numeTara(cod)):
+                return cod
+    except (ImportError, KeyError, AttributeError):
+        pass
     try:
         from Components.config import config
         tara = tara_din_limba(config.osd.language.value)
@@ -198,20 +207,20 @@ def tara_utilizatorului():
 
 
 def cere_multistream(op):
-    """Transponderul operatorului are mai multe fluxuri (flux = is_id) sau cod PLS: se acordeaza numai cu un tuner
-    care poate alege fluxul (NIM.isMultistream) si cu nucleul care are is_id, pls_mode si pls_code
+    """Operator transponder has multiple streams (stream = is_id) or PLS code: it tunes only with a tuner that can
+    select the stream (NIM.isMultistream) and with the kernel that has is_id, pls_mode, and pls_code
     (lib/dvb/frontendparms.h, lib/dvb/hdsmultistream.h)."""
     t = op.get('transponder') or {}
     return t.get('pls') is not None or t.get('flux') is not None
 
 
-# modul PLS din JSON -> pls_mode din nucleu (0 Root, 1 Gold, 2 Combo)
+# PLS mode from JSON -> pls_mode from kernel (0 Root, 1 Gold, 2 Combo)
 PLS_MOD = {'root': 0, 'gold': 1, 'combo': 2}
 
 
 def campuri_multistream(op):
-    """is_id, pls_mode si pls_code ale transponderului de pornire, in valorile nucleului. Fara flux si fara PLS: fara
-    filtru (-1) si secventa implicita (Gold 0). Cu PLS si fara flux se trimite fluxul 0 (lib/dvb/hdsmultistream.h)."""
+    """is_id, pls_mode, and pls_code of the startup transponder, in kernel values. Without stream and without PLS: no
+    filter (-1) and default sequence (Gold 0). With PLS and without stream, stream 0 is sent (lib/dvb/hdsmultistream.h)."""
     t = op.get('transponder') or {}
     pls = t.get('pls') or None
     flux = t.get('flux')
@@ -236,9 +245,9 @@ def _prima_tara(op):
 
 
 def operatori(fel, tara=None, cale=None):
-    """Operatorii unui fel ("tv", "t2mi", "dab" sau felul de scanare "operator", "dvbt2", "dab"), in ordinea de
-    afisat: intai cei din tara utilizatorului, in ordinea din JSON; apoi ceilalti, pe tari (prima tara a
-    operatorului), tarile in ordinea in care apar in JSON. Fiecare e operatorul din JSON plus "din_tara" si
+    """Operators of a type ("tv", "t2mi", "dab" or scan type "operator", "dvbt2", "dab"), in display order: first
+    those from the user's country, in the order from JSON; then the others, by country (first country of the
+    operator), countries in the order they appear in JSON. Each is the operator from JSON plus "din_tara" and
     "cere_multistream"."""
     fel = FEL_JSON.get(fel, fel)
     if tara is None:
@@ -256,9 +265,9 @@ def operatori(fel, tara=None, cale=None):
 
 
 def grupe(fel, tara=None, cale=None):
-    """Blocurile de afisat: [(titlu, [op, ...])]. Primul e mereu cel al tarii utilizatorului, chiar gol (pentru
-    Romania, la DVB-T2 si DAB+ prin satelit, nu exista niciun operator, iar ecranul trebuie sa o spuna limpede);
-    apoi cate un bloc pe tara, in ordinea din operatori()."""
+    """Blocks to display: [(title, [op, ...])]. The first is always that of the user's country, even if empty (for
+    Romania, for DVB-T2 and DAB+ via satellite, there is no operator, and the screen must state this clearly); then
+    one block per country, in the order from operatori()."""
     if tara is None:
         tara = tara_utilizatorului()
     lista = operatori(fel, tara, cale)
@@ -275,7 +284,7 @@ def grupe(fel, tara=None, cale=None):
 
 
 def operator(id_operator, tara=None, cale=None):
-    """Operatorul cu id-ul dat (din JSON, completat cu din_tara si cere_multistream), sau None."""
+    """Operator with the given id (from JSON, completed with din_tara and cere_multistream), or None."""
     for o in incarca(cale).get('operatori', []):
         if isinstance(o, dict) and o.get('id') == id_operator:
             return _completat(o, tara_utilizatorului() if tara is None else tara)
@@ -283,10 +292,10 @@ def operator(id_operator, tara=None, cale=None):
 
 
 def transponder_nucleu(op):
-    """Transponderul de pornire, cu campurile si unitatile lui eDVBFrontendParametersSatellite: frecventa in kHz
-    (asa e deja in JSON), rata in simboluri/s, pozitia bruta 0..3599. Inversare Auto (2), roll-off 0,35 (0) si
-    pilot Auto (2), ca in HdsComun/tuner.parametri, cu care s-a acordat pe receptor. La un transponder multistream
-    se adauga is_id, pls_mode si pls_code (campuri_multistream)."""
+    """Startup transponder, with its eDVBFrontendParametersSatellite fields and units: frequency in kHz (as it is
+    already in JSON), rate in symbols/s, raw position 0..3599. Auto Inversion (2), roll-off 0.35 (0), and Auto
+    pilot (2), as in HdsComun/tuner.parametri, with which it tuned on the receiver. For a multistream transponder,
+    is_id, pls_mode, and pls_code (campuri_multistream) are added."""
     t = op['transponder']
     sistem = SISTEM.get(t.get('sistem'), -1)
     modulatie = MODULATIE.get(t.get('modulatie'), -1)
@@ -308,9 +317,9 @@ def transponder_nucleu(op):
 
 
 def transponder_hdscomun(op):
-    """Transponderul in formatul listelor HdsComun (frecvente.json): frecventa in kHz, sr in simboluri/s, pol,
-    sistem, modulatie si FEC ca text, is_id din "flux", pls_mod/pls_cod din "pls". Il primesc
-    HdsComun/tuner.Tuner.acordeaza si HdsComun/liste.adauga_scanat."""
+    """Transponder in HdsComun list format (frecvente.json): frequency in kHz, sr in symbols/s, pol, system,
+    modulation, and FEC as text, is_id from "flux", pls_mod/pls_cod from "pls". Received by
+    HdsComun/tuner.Tuner.acordeaza and HdsComun/liste.adauga_scanat."""
     t = op['transponder']
     pls = t.get('pls') or None
     return {
@@ -331,12 +340,18 @@ def transponder_hdscomun(op):
 
 
 def nume_tara(cod):
-    """Numele tarii, tradus; codul insusi daca nu e in tabel."""
+    """Countries without operators also have a name in the antenna locations table."""
     nume = NUME_TARI.get(cod)
+    if not nume:
+        try:
+            from Components import HdsLocul
+            nume = HdsLocul.numeTara(cod)
+        except (ImportError, AttributeError):
+            pass
     return _text(nume) if nume else str(cod)
 
 
-# Tarile din JSON si cele din Components/Language.py (tara limbii de meniu), cu numele in romana (msgid).
+# Countries from JSON and those from Components/Language.py (menu language country), with names in Romanian (msgid).
 NUME_TARI = {
     'RO': N_('România'), 'MD': N_('Republica Moldova'), 'CZ': N_('Cehia'), 'SK': N_('Slovacia'), 'HU': N_('Ungaria'),
     'PL': N_('Polonia'), 'RS': N_('Serbia'), 'HR': N_('Croația'), 'SI': N_('Slovenia'),

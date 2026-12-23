@@ -1,0 +1,50 @@
+evremote2: input_event time fields for musl time64 on 32-bit sh4
+
+With musl 1.2 (64-bit time_t on 32-bit targets) linux/input.h has no "time" member in struct input_event, only
+input_event_sec/input_event_usec (the 32-bit fields the 2.6.32 kernel uses). Fill and print those.
+
+Upstream-Status: Inappropriate [musl time64 build of HD Satelit, MDE1912B 19.12.2026]
+
+--- a/global.c
++++ b/global.c
+@@ -215,7 +215,13 @@
+ 	struct input_event  vInev;
+ 	int                 cSize  = sizeof(struct input_event);
+ 
+-	gettimeofday(&vInev.time, NULL);
++	{
++		/* musl time64 on 32-bit: input_event carries the 32-bit kernel time fields */
++		struct timeval tv;
++		gettimeofday(&tv, NULL);
++		vInev.input_event_sec = tv.tv_sec;
++		vInev.input_event_usec = tv.tv_usec;
++	}
+ 	vInev.type             = 1;
+ 	vInev.code             = cCode;
+ 
+--- a/evtest.c
++++ b/evtest.c
+@@ -392,12 +392,12 @@
+ 			if (ev[i].type == EV_SYN)
+ 			{
+ 				printf("Event: time %ld.%06ld, -------------- %s ------------\n",
+-				       ev[i].time.tv_sec, ev[i].time.tv_usec, ev[i].code ? "Config Sync" : "Report Sync");
++				       (long)ev[i].input_event_sec, (long)ev[i].input_event_usec, ev[i].code ? "Config Sync" : "Report Sync");
+ 			}
+ 			else if (ev[i].type == EV_MSC && (ev[i].code == MSC_RAW || ev[i].code == MSC_SCAN))
+ 			{
+ 				printf("Event: time %ld.%06ld, type %d (%s), code %d (%s), value %02x\n",
+-				       ev[i].time.tv_sec, ev[i].time.tv_usec, ev[i].type,
++				       (long)ev[i].input_event_sec, (long)ev[i].input_event_usec, ev[i].type,
+ 				       events[ev[i].type] ? events[ev[i].type] : "?",
+ 				       ev[i].code,
+ 				       names[ev[i].type] ? (names[ev[i].type][ev[i].code] ? names[ev[i].type][ev[i].code] : "?") : "?",
+@@ -406,7 +406,7 @@
+ 			else
+ 			{
+ 				printf("Event: time %ld.%06ld, type %d (%s), code %d (%s), value %d\n",
+-				       ev[i].time.tv_sec, ev[i].time.tv_usec, ev[i].type,
++				       (long)ev[i].input_event_sec, (long)ev[i].input_event_usec, ev[i].type,
+ 				       events[ev[i].type] ? events[ev[i].type] : "?",
+ 				       ev[i].code,
+ 				       names[ev[i].type] ? (names[ev[i].type][ev[i].code] ? names[ev[i].type][ev[i].code] : "?") : "?",

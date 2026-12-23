@@ -1,52 +1,57 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""HdsMultumiri: randul de multumiri pentru toti beta testerii, jos in "Despre imagine" (Screens/Information.py,
-HdsAbout.populate; pagina web /information/about ia acelasi text).
+"""HdsMultumiri: thank you row for all beta testers, at the bottom of "About image" (Screens/Information.py,
+HdsAbout.populate; web page /information/about takes the same text).
 
-Numele vin de pe server (https://stb.hdsatelit.com/forum/testeri.json, lista publica a testerilor), deja in ordinea
-lor: cele mai multe XP de tester primul, la XP egal cine s-a inscris mai devreme. Imaginea ia numai campul "nume", in
-ordinea primita (fara sortare proprie), deci un tester nou apare fara imagine noua. Numai numele alese de testeri pe
-site si pe forum; serverul nu trimite altceva.
+Names come from the server (https://stb.hdsatelit.com/forum/testeri.json, public list of testers), already in order:
+most tester XP first, at equal XP whoever registered earlier. The image takes only the "name" field, in the order
+received (no custom sorting), so a new tester appears without a new image. Only names chosen by testers on the
+site and forum; the server sends nothing else.
 
-Doua copii, aceeasi forma {"v": 1, "actualizat": <unix, de pe server>, "nume": [...]}:
-  - in imagine: ${datadir}/enigma2/multumiri-testeri.json (data/multumiri-testeri.json, refacuta la fiecare versiune
-    de unealta multumiri_versiune.py --despre), pentru receptorul fara internet;
-  - pe receptor: /etc/enigma2/hds-multumiri.json, scrisa atomic de actualizeaza(). Se arata copia cu "actualizat" mai
-    nou; la egalitate, cea de pe receptor.
-actualizeaza() cere lista cel mult o data pe zi (copia de pe receptor mai veche de o zi, socotita dupa ora scrierii
-ei, si nicio incercare in ultima zi de la pornirea interfetei); un raspuns rau sau lipsa retelei nu schimba nimic.
-porneste() o cheama pe un fir separat cand se deschide "Despre imagine" (pe televizor sau in web); ecranul arata ce
-are, iar o lista noua se vede la urmatoarea deschidere. Fara dosarul copiei de pe receptor (pe PC) nu cere nimic.
+The total (MUL1412A): the public list also has the testers who chose no name (field "total" of the server, for example 759, of
+which 51 with a name). The copy keeps "total", and below the row of names comes "And N more beta testers who chose not to show
+their name." (N = total - names shown; lista_cu_total, text_fara_nume), so the list does not look shorter than it is. A copy
+without "total" (from before) does not show the row.
 
-Numele se curata: fara caractere de control sau de format (directie, latime zero), spatiile unite intr-unul (altfel
-tabelul ar despica randul in eticheta / valoare), cel mult LUNGIME_MAX semne (unul mai lung se scurteaza cu "..."
-tipografic, ca testerul sa ramana pe lista), cel mult NUME_MAX nume.
+Two copies, same format {"v": 1, "updated": <unix, from server>, "names": [...], "total": N}:
+  - in image: ${datadir}/enigma2/multumiri-testeri.json (data/multumiri-testeri.json, rebuilt at each version
+    by multumiri_versiune.py --despre), for the receiver without internet;
+  - on receiver: /etc/enigma2/hds-multumiri.json, written atomically by actualizeaza(). The copy with the newer "updated"
+    is shown; in case of a tie, the one on
+the receiver. actualizeaza() requests the list at most once a day (receiver copy older than a day, calculated from
+its write time, and no attempt in the last day since interface start); a bad response or lack of network changes
+nothing. porneste() calls it on a separate thread when "About image" is opened (on TV or web); the screen shows what
+it has, and a new list is seen at the next opening. Without the receiver copy folder (on PC) it requests nothing.
 
-Albastrul, ca pe pagina /testeri/ a site-ului: beta testerii care si-au trimis propriul receptor la HD Satelit
-(campul "receptor_trimis": true din testeri.json, pus de echipa in moderarea forumului) au numele ca o eticheta, text
-albastru pe fundal alb (acelasi fundal si pe tema inchisa), iar sub rand sta legenda (LEGENDA), cu aceeasi eticheta ca
-exemplu (bucati_legenda), numai cand e macar unul. Copia primeste cheia "trimis" (numele lor, curate ca
-restul, numai cele din "nume"); fara niciunul cheia lipseste, deci copiile vechi raman bune. lista() da numele si pe cei
-albastri din aceeasi copie; bucati_albastre() da tabelului de pe televizor si paginii web randul pe bucati
-[(text, albastru)] si legenda, ca sa le deseneze colorate (textul enigma2 nu are coduri de culoare).
+Names are cleaned: no control or format characters (direction, zero-width), spaces joined into one (otherwise the
+table would split the row into label/value), at most LUNGIME_MAX signs (a longer one is shortened with a typographic
+"...", so the tester remains on the list), at most NUME_MAX names.
 
-Producatorii care ne ajuta: producatori() citeste lista din imagine (data/multumiri-producatori.json) si
-da firmele cu motivele; HdsAbout.populate le pune in sectiunea „Mulțumiri”, inaintea randului testerilor.
+Blue, like on page /testeri/ of the site: beta testers who sent their own receiver to HD Satelit (field
+"receptor_trimis": true in testeri.json, set by the team in forum moderation) have their names as a label, blue text on
+white background (same background on dark theme), and below the row is the legend (LEGEND), with the same label as an example
+(bucati_legenda), only when there is at least one. The copy receives the "sent" key (their names, cleaned
+like the rest, only those in "name"); without any, the key is missing, so old copies remain valid. lista() gives the names
+and the blue ones from the same copy; bucati_albastre() gives the table on the TV and the web page the row
+in pieces [(text, blue)] and the legend, to draw them colored (the enigma2 text has no color codes).
 
-Contributorii (cine ne trimite cod, corecturi, pluginuri sau grafica folosite in imagine e trecut la contributori, pe site
-si in imagine): contributori(limba) da [(nume, ce a adus, in limba receptorului)], sub
-producatori, ca sectiunea Contributori de pe pagina /dezvoltatori/ a site-ului. Aceeasi lista din doua copii, ca la
-testeri: ${datadir}/enigma2/contributori.json (data/contributori.json, refacuta la fiecare versiune de
-multumiri_versiune.py --despre din situl-imaginii/date/contributori.json) si /etc/enigma2/hds-contributori.json, luata o
-data pe zi de pe https://stb.hdsatelit.com/contributori.json (scris de fa_situl.py), ca un contributor nou sau unul scos
-la cererea lui sa se vada fara imagine noua. Forma: {"v": 1, "actualizat": "AAAA-LL-ZZ HH:MM", "contributori": [{"nume",
-"data", "ce": {limba: text}}]}; se arata copia cu "actualizat" mai nou (la egalitate cea de pe receptor), deci o lista
-mai scurta trece si ea; o lista goala e buna (sectiunea nu apare). Textul „ce” vine din fisier in limba receptorului,
-altfel in engleza, altfel in romana; numele nu se traduc.
+Manufacturers who help us: producatori() reads the list from the image (data/multumiri-producatori.json) and
+gives the companies with reasons; HdsAbout.populate puts them in the "Thanks" section, before the testers row.
 
-Modul curat (fara enigma la incarcare): probele pe PC in test_multumiri_testeri_0621.py,
-test_testeri_albastri_0611.py, test_multumiri_producatori_mu_074.py si test_ctb_contributori_077.py.
+Contributors (whoever sends us code, fixes, plugins or graphics used in the image is listed as a contributor, on the site and in
+the image): contributori(language) gives [(name, contribution, in receiver language)], below
+manufacturers, like the Contributors section on the /dezvoltatori/ page of the site. Same list from two copies, as with
+testers: ${datadir}/enigma2/contributori.json (data/contributori.json, rebuilt at each version by
+multumiri_versiune.py --despre from image-site/data/contributori.json) and /etc/enigma2/hds-contributori.json, fetched once a day
+from https://stb.hdsatelit.com/contributori.json (written by fa_situl.py), so a new contributor or one removed at his request is
+seen without a new image. Format: {"v": 1, "updated": "YYYY-MM-DD HH:MM", "contributors": [{"name", "date", "what": {language:
+text}}]}; the copy with the newer "updated" is shown (in case of a tie the one on the receiver), so a shorter list also passes;
+an empty list is fine (section does not appear). The "what" text comes from the file in the receiver's language, otherwise
+in English, otherwise in Romanian; names are not translated.
+
+Clean module (no enigma on load): tests on PC in test_multumiri_testeri_0621.py,
+test_testeri_albastri_0611.py, test_multumiri_producatori_mu_074.py and test_ctb_contributori_077.py.
 """
 
 import json
@@ -56,11 +61,11 @@ import threading
 import time
 
 NUME_IMAGINE = "multumiri-testeri.json"
-CALE_IMAGINE = None                       # None: ${datadir}/enigma2/multumiri-testeri.json; probele pun alta cale
+CALE_IMAGINE = None                       # None: ${datadir}/enigma2/multumiri-testeri.json; tests set another path
 CALE_RECEPTOR = "/etc/enigma2/hds-multumiri.json"
 URL = "https://stb.hdsatelit.com/forum/testeri.json"
-TIMP = 10.0                               # secunde, pentru conectare si fiecare citire
-MARIME_MAX = 2 * 1024 * 1024              # octetii raspunsului si ai unei copii
+TIMP = 10.0                               # seconds, for connection and each read
+MARIME_MAX = 2 * 1024 * 1024              # bytes of the response and of a copy
 NUME_MAX = 1000
 LUNGIME_MAX = 40
 ZI = 24 * 3600
@@ -69,19 +74,22 @@ NOU = "nou"
 SARIT = "sarit"
 EROARE = "eroare"
 
-# caracterele de control (C0, C1) si de format (directia textului, latime zero, separatorii de rand si paragraf)
+# control characters (C0, C1) and formatting (text direction, zero-width, line and paragraph separators)
 _ASCUNSE = re.compile(u"[\x00-\x1f\x7f-\x9f­؜᠎​-‏ -‮⁠-⁯﻿￹-￻]")
 _STARE = {"incercare": None, "incercare_contributori": None, "fir": None}
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_): textul se traduce la folosire."""
+	"""Marker for xgettext (--keyword=N_): text is translated at use."""
 	return text
 
 
 TEXT = N_("Mulțumim tuturor beta testerilor care au participat la realizarea imaginii HD Satelit: %s.")
 LEGENDA = N_("Cu albastru: beta testerii care și-au trimis propriul receptor la HD Satelit, pentru probe și pentru "
 	"îmbunătățirea imaginii E2 HD Satelit.")
+# the row below the names (MUL1412A): how many testers are on the list without a chosen name (total - names shown)
+TEXT_FARA_NUME = N_("Și încă %d beta testeri care au ales să nu-și arate numele.")
+TOTAL_MAX = 10000000
 
 
 def _t(text):
@@ -96,7 +104,7 @@ def _jurnal(text):
 
 
 def cale_imagine():
-	"""Copia venita cu imaginea: ${datadir}/enigma2/multumiri-testeri.json."""
+	"""Copy included with the image: ${datadir}/enigma2/multumiri-testeri.json."""
 	if CALE_IMAGINE:
 		return CALE_IMAGINE
 	try:
@@ -106,10 +114,10 @@ def cale_imagine():
 		return "/usr/share/enigma2/" + NUME_IMAGINE
 
 
-# ---------------------------------------------------------------- numele
+# ---------------------------------------------------------------- names
 
 def curat(nume):
-	"""Un nume curat, sau "" (nu e sir sau nu ramane nimic din el)."""
+	"""A clean name, or "" (not a string or nothing remains of it)."""
 	if not isinstance(nume, str):
 		return ""
 	nume = " ".join(_ASCUNSE.sub(" ", nume).split())
@@ -119,8 +127,8 @@ def curat(nume):
 
 
 def curata(lista):
-	"""Numele curate, in ordinea primita, cel mult NUME_MAX; cele care nu raman nimic se sar, iar un nume care
-	apare a doua oara (acelasi om cu cont de forum si cont de receptor, MLT0812A) ramane numai prima data."""
+	"""Cleaned names, in the order received, at most NUME_MAX; those that remain nothing are skipped, and a name that
+	appears a second time (same person with forum account and receiver account, MLT0812A) remains only the first time."""
 	rez = []
 	vazute = set()
 	for n in lista if isinstance(lista, list) else []:
@@ -139,16 +147,23 @@ def _actualizat(valoare, rezerva=0):
 	return int(valoare)
 
 
+def _total(valoare, rezerva=0):
+	"""A number of testers: an integer (not bool) between 0 and TOTAL_MAX; otherwise `rezerva`."""
+	if isinstance(valoare, bool) or not isinstance(valoare, int) or not 0 <= valoare <= TOTAL_MAX:
+		return int(rezerva)
+	return valoare
+
+
 def _albastri(lista, nume):
-	"""Numele albastre curate, numai cele care sunt si in `nume`, fara dubluri, in ordinea din `nume`."""
+	"""Cleaned blue names, only those that are also in `nume`, without duplicates, in the order from `nume`."""
 	ale = set(curata(lista))
 	return [n for i, n in enumerate(nume) if n in ale and n not in nume[:i]]
 
 
 def copie_din_raspuns(corp, acum=None):
-	"""Raspunsul serverului (octeti) -> octetii copiei {"v": 1, "actualizat", "nume"[, "trimis"]}, sau None: raspuns
-	rau (prea mare, JSON stricat, fara lista "testeri", niciun nume). "trimis" = numele testerilor cu
-	"receptor_trimis": true (numai true), numai cand e macar unul. Folosita si de unealta care face copia din imagine."""
+	"""Server response (bytes) -> bytes of the copy {"v": 1, "updated", "names"[, "sent"]}, or None: bad response (too
+	large, broken JSON, missing "testers" list, no names). "sent" = names of testers with "receptor_trimis":
+	true (only true), only when there is at least one. Also used by the tool that makes the copy in the image."""
 	if not isinstance(corp, bytes) or len(corp) > MARIME_MAX:
 		return None
 	try:
@@ -163,6 +178,13 @@ def copie_din_raspuns(corp, acum=None):
 		return None
 	copie = {"v": 1, "actualizat": _actualizat(d.get("actualizat"), time.time() if acum is None else acum),
 		"nume": nume}
+	# "total": all the testers of the public list, also those without a chosen name (field "total" of the server, otherwise how many
+	# entries the list has), without the repeated names (one person with two accounts is shown once, so is not counted as
+	# nameless either); never less than the names
+	toate = [n for n in (curat(t.get("nume")) for t in testeri) if n]
+	dubluri = len(toate) - len(set(n.lower() for n in toate))
+	total = _total(d.get("total"), len(testeri))
+	copie["total"] = max(total - dubluri, len(nume))
 	trimis = _albastri([t.get("nume") for t in testeri if t.get("receptor_trimis") is True], nume)
 	if trimis:
 		copie["trimis"] = trimis
@@ -170,8 +192,8 @@ def copie_din_raspuns(corp, acum=None):
 
 
 def _citeste_copie(cale):
-	"""(actualizat, nume, trimis) dintr-o copie, sau None (lipseste, stricata, fara niciun nume); trimis = [] cand
-	cheia lipseste (copiile de dinainte de albastru)."""
+	"""(updated, names, sent) from a copy, or None (missing, broken, no names); sent = [] when
+	key is missing (copies from before blue)."""
 	try:
 		with open(cale, "rb") as f:
 			date = f.read(MARIME_MAX + 1)
@@ -186,26 +208,57 @@ def _citeste_copie(cale):
 	if not nume:
 		return None
 	trimis = d.get("trimis")
-	return _actualizat(d.get("actualizat")), nume, _albastri(trimis if isinstance(trimis, list) else [], nume)
+	# "total" missing (copies from before MUL1412A) = only the names, so the row of the nameless ones does not appear
+	total = max(_total(d.get("total"), len(nume)), len(nume))
+	return _actualizat(d.get("actualizat")), nume, _albastri(trimis if isinstance(trimis, list) else [], nume), total
 
 
-def lista():
-	"""(nume, trimis) de aratat, din aceeasi copie: cea de pe receptor, altfel cea din imagine (si cea din imagine cand
-	e mai noua, dupa o versiune noua pe un receptor fara internet), altfel ([], [])."""
+def _copia():
+	"""(updated, names, sent, total) of the copy to show: the one on the receiver, otherwise the one in the image (and the one in
+	the image when it is newer, after a new version on a receiver without internet), otherwise None."""
 	receptor = _citeste_copie(CALE_RECEPTOR)
 	imagine = _citeste_copie(cale_imagine())
 	if receptor and (not imagine or receptor[0] >= imagine[0]):
-		return receptor[1], receptor[2]
-	return (imagine[1], imagine[2]) if imagine else ([], [])
+		return receptor
+	return imagine
+
+
+def lista():
+	"""(name, sent) to show, from the same copy (_copia), otherwise ([], [])."""
+	copie = _copia()
+	return (copie[1], copie[2]) if copie else ([], [])
+
+
+def lista_cu_total():
+	"""(name, sent, nameless) from the same copy (_copia): nameless = total - names shown, how many testers are on the
+	public list without a chosen name; otherwise ([], [], 0)."""
+	copie = _copia()
+	if not copie:
+		return [], [], 0
+	return copie[1], copie[2], max(0, copie[3] - len(copie[1]))
+
+
+def text_fara_nume(fara_nume, traducere=None):
+	"""The translated TEXT_FARA_NUME; "" when N is not a positive integer (the row does not appear). A translation with any % other
+	than a single %d is replaced by the Romanian sentence."""
+	if isinstance(fara_nume, bool) or not isinstance(fara_nume, int) or fara_nume <= 0:
+		return ""
+	try:
+		tradus = (traducere or _t)(TEXT_FARA_NUME)
+	except Exception:
+		tradus = TEXT_FARA_NUME
+	if not isinstance(tradus, str) or tradus.count("%") != 1 or tradus.count("%d") != 1:
+		tradus = TEXT_FARA_NUME
+	return tradus % fara_nume
 
 
 def nume():
-	"""Numele de aratat (lista()), fara cei albastri."""
+	"""Name to show (list()), excluding the blue ones."""
 	return lista()[0]
 
 
 def _sablon(traducere=None):
-	"""Fraza tradusa, daca are un singur %s si niciun alt %; altfel cea romaneasca."""
+	"""Translated phrase, if it has a single %s and no other %; otherwise the Romanian one."""
 	try:
 		tradus = (traducere or _t)(TEXT)
 	except Exception:
@@ -216,7 +269,7 @@ def _sablon(traducere=None):
 
 
 def text(lista=None, traducere=None):
-	"""Fraza tradusa cu numele unite prin ", "; fara niciun nume, "" (randul nu apare)."""
+	"""Translated phrase with names joined by ", "; if no names, "" (row does not appear)."""
 	lista = nume() if lista is None else lista
 	if not lista:
 		return ""
@@ -228,7 +281,7 @@ def text(lista=None, traducere=None):
 
 
 def legenda(trimis, traducere=None):
-	"""Legenda de sub rand, tradusa; "" cand nu e niciun nume albastru (legenda nu apare)."""
+	"""Legend below the row, translated; "" when there are no blue names (legend does not appear)."""
 	if not trimis:
 		return ""
 	try:
@@ -239,8 +292,8 @@ def legenda(trimis, traducere=None):
 
 
 def segmente(lista, trimis, traducere=None):
-	"""Randul de multumiri pe bucati [(text, albastru)], lipite la loc = text(lista): numele din `trimis` albastre,
-	restul (fraza, virgulele) nu. Bucatile vecine de acelasi fel se unesc; fara niciun nume, []."""
+	"""The thank you row in pieces [(text, blue)], glued back = text(list): the names from `trimis` are blue, the rest
+	(phrase, commas) are not. Neighboring pieces of the same type are joined; without any name, []."""
 	if not lista:
 		return []
 	inainte, dupa = _sablon(traducere).split("%s")
@@ -265,46 +318,46 @@ def segmente(lista, trimis, traducere=None):
 
 
 def bucati_albastre(traducere=None):
-	"""Pentru tabelul de pe televizor (Screens/Information.py) si pagina web /information/about: {text: bucati} cu
-	randul de multumiri si legenda, fiecare cum il scrie populate() (fara " • "), si bucatile lui [(text, albastru)];
-	{} cand nu e niciun nume albastru (nimic de colorat). Randul se potriveste numai daca textul e acelasi, deci o copie
-	schimbata intre timp nu coloreaza nimic gresit."""
+	"""For the TV table (Screens/Information.py) and the /information/about web page: {text: pieces} with the
+	credits row and legend, each as written by populate() (without " • "), and its pieces [(text, blue)]; {} when
+	there are no blue names (nothing to color). The row matches only if the text is the same, so a copy changed in the
+	meantime does not color anything incorrectly."""
 	lista_nume, trimis = lista()
 	if not lista_nume or not trimis:
 		return {}
 	rand = text(lista_nume, traducere)
 	bucati = segmente(lista_nume, trimis, traducere)
 	if "".join(b for b, _a in bucati) != rand:
-		# o traducere cu alt % decat %s: randul ramane, dar fara albastru
+		# a translation with a different % than %s: the row remains, but without blue.
 		return {}
 	leg = legenda(trimis, traducere)
 	return {rand: bucati, leg: bucati_legenda(leg)}
 
 
 def bucati_legenda(leg):
-	"""Legenda pe bucati: ce sta inainte de primele doua puncte („Cu albastru”) e eticheta-exemplu, ca numele din rand
-	(text albastru pe fundal alb), restul text obisnuit, fara spatiul de la inceput (eticheta isi are marginea ei).
-	Fara doua puncte, toata legenda e eticheta."""
+	"""Legend in pieces: what stands before the colon ("In blue") is the example-label, like the name in the row (blue
+	text on white background), the rest is plain text, without the leading space (the label has its own margin).
+	Without a colon, the whole legend is a label."""
 	inainte, sep, dupa = leg.partition(":")
 	if not sep or not inainte.strip() or not dupa.strip():
 		return [(leg, True)]
 	return [(inainte.strip(), True), (dupa.strip(), False)]
 
 
-# ---------------------------------------------------------------- producatorii care ne ajuta
+# ---------------------------------------------------------------- manufacturers who help us
 
-# Sectiunea „Mulțumiri” din „Despre imagine”: firmele care ne ajuta, fiecare cu motivul scurt. Lista sta in imagine,
-# in ${datadir}/enigma2/multumiri-producatori.json (data/multumiri-producatori.json), date simple:
-# {"v": 1, "producatori": [{"nume", "sigla", "unicable", "receptoare"}]}; un camp de ajutor are data (AAAA-LL-ZZ) sau
-# ramane gol. Cand sosesc receptoarele unui producator se scrie data in campul lui "receptoare", nimic
-# altceva. Numai numele firmelor (marca si firma), niciun nume de persoana; numele nu se traduc, motivele da.
+# The "Credits" section in "About image": firms that help us, each with a short reason. The list is in the image, in
+# ${datadir}/enigma2/multumiri-producatori.json (data/multumiri-producatori.json), simple data:
+# {"v": 1, "manufacturers": [{"name", "logo", "unicable", "receivers"}]}; a help field has a date (YYYY-MM-DD) or
+# remains empty. When a manufacturer's receivers arrive, the date is written in its "receivers" field,
+# nothing else. Only firm names (brand and firm), no person names; names are not translated, reasons are.
 NUME_PRODUCATORI = "multumiri-producatori.json"
-CALE_PRODUCATORI = None                   # None: ${datadir}/enigma2/multumiri-producatori.json; probele pun alta cale
+CALE_PRODUCATORI = None                   # None: ${datadir}/enigma2/multumiri-producatori.json; tests set another path
 PRODUCATORI_MAX = 50
 TITLU_MULTUMIRI = N_("Mulțumiri")
 SUBTITLU_PRODUCATORI = N_("Producători care ne ajută")
 SUBTITLU_TESTERI = N_("Beta testeri")
-# campul din fisier -> motivul aratat, in aceasta ordine
+# field from file -> reason shown, in this order
 MOTIVE = (
 	("sigla", N_("acordul pentru siglă în ecranele de pornire")),
 	("unicable", N_("datele convertoarelor Unicable")),
@@ -313,7 +366,7 @@ MOTIVE = (
 
 
 def cale_producatori():
-	"""Lista din imagine: ${datadir}/enigma2/multumiri-producatori.json."""
+	"""List from the image: ${datadir}/enigma2/multumiri-producatori.json."""
 	if CALE_PRODUCATORI:
 		return CALE_PRODUCATORI
 	try:
@@ -324,13 +377,13 @@ def cale_producatori():
 
 
 def _are(valoare):
-	"""Un camp de ajutor e completat: un sir cu ceva in el (data) sau true."""
+	"""A help field is completed: a string with something in it (date) or true."""
 	return valoare is True or (isinstance(valoare, str) and bool(valoare.strip()))
 
 
 def producatori(traducere=None):
-	"""[(nume, motive)] din lista din imagine, in ordinea din fisier: motivele traduse, unite prin ", ". Se sar intrarile
-	fara nume sau fara niciun camp completat; lista lipsa, stricata sau de alta forma da [] (sectiunea nu apare)."""
+	"""[(name, reasons)] from the list in the image, in the order from the file: reasons translated, joined by ", ". Entries without a name
+	or without any completed field are skipped; missing, broken, or differently formatted list yields [] (section does not appear)."""
 	try:
 		with open(cale_producatori(), "rb") as f:
 			date = f.read(MARIME_MAX + 1)
@@ -361,11 +414,11 @@ def producatori(traducere=None):
 	return rez
 
 
-# ---------------------------------------------------------------- codul deschis luat de la altii
+# ---------------------------------------------------------------- open source taken from others
 
-# Proiectele de cod deschis din care imaginea a luat cod, date sau idei (citate in fisierele lor, cu licenta si commitul),
-# in „Despre imagine”, sectiunea „Mulțumiri”, sub producatori; pagina web /information/about arata acelasi text. Numele nu se
-# traduc, ce am luat da. Regula (12.11.2026): un lot care citeaza o sursa noua in fisiere adauga aici un rand scurt.
+# Open source projects from which the image took code, data, or ideas (cited in their files, with license and commit), in
+# "About image", "Credits" section, under manufacturers; the /information/about web page shows the same text. Names are not
+# translated, what we took is. Rule (12.11.2026): a batch that cites a new source in files adds a short row here.
 SUBTITLU_SURSE = N_("Cod deschis folosit în imagine")
 SURSE = (
 	("OE-Alliance", N_("componentele și convertoarele cerute de teme și pluginuri, ecranul Common Interface")),
@@ -376,8 +429,8 @@ SURSE = (
 	("fissix", N_("traducerea pluginurilor scrise pentru Python 2")),
 	("oZeta", N_("forma convertorului ReceiverInfo")),
 	("polywasm (Evan Wallace)", N_("WebAssembly pentru aplicațiile HbbTV pe receptoarele care nu-l au")),
-	# autorii pluginurilor construite de noi din sursa lor pentru feedul extern (retetele din
-	# meta-pluginuri-externe citeaza depozitul, autorul si licenta; pachetul are licenta si sursa langa el)
+	# authors of plugins built by us from their source for the external feed (recipes in
+	# meta-external-plugins cite the repository, author, and license; the package has the license and source next to it)
 	("Taapat", N_("pluginul YouTube din feedul nostru")),
 	("Anders Holst", N_("pluginul MovieCut din feedul nostru")),
 	("Maros Ondrasek (mx3L)", N_("pluginul SubsSupport din feedul nostru")),
@@ -391,7 +444,7 @@ SURSE = (
 
 
 def surse(traducere=None):
-	"""[(proiectul, ce am luat, tradus)], in ordinea din SURSE."""
+	"""[(project, what we took, translated)], in the order from SOURCES."""
 	tr = traducere or _t
 	rez = []
 	for nume, ce in SURSE:
@@ -416,15 +469,15 @@ def subtitluContributori(traducere=None):
 		return SUBTITLU_CONTRIBUTORI
 
 
-# ---------------------------------------------------------------- contributorii (oameni care ne-au trimis ceva)
+# ---------------------------------------------------------------- contributors (people who sent us something)
 
 NUME_CONTRIBUTORI = "contributori.json"
-CALE_CONTRIBUTORI = None                  # None: ${datadir}/enigma2/contributori.json; probele pun alta cale
+CALE_CONTRIBUTORI = None                  # None: ${datadir}/enigma2/contributori.json; tests set another path
 CALE_CONTRIBUTORI_RECEPTOR = "/etc/enigma2/hds-contributori.json"
 URL_CONTRIBUTORI = "https://stb.hdsatelit.com/contributori.json"
 MARIME_MAX_CONTRIBUTORI = 256 * 1024
 CONTRIBUTORI_MAX = 200
-CE_MAX = 400                              # semnele textului „ce” intr-o limba
+CE_MAX = 400                              # the signs of the "what" text in a language
 LIMBI_MAX = 40
 SUBTITLU_CONTRIBUTORI = N_("Contributori")
 _ACTUALIZAT_CONTRIBUTORI = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$")
@@ -433,7 +486,7 @@ _COD_LIMBA = re.compile(r"^[a-z]{2,3}(_[A-Z]{2})?$")
 
 
 def cale_contributori():
-	"""Copia venita cu imaginea: ${datadir}/enigma2/contributori.json."""
+	"""Copy arrived with the image: ${datadir}/enigma2/contributori.json."""
 	if CALE_CONTRIBUTORI:
 		return CALE_CONTRIBUTORI
 	try:
@@ -444,8 +497,8 @@ def cale_contributori():
 
 
 def curat_text(text, maxim=CE_MAX):
-	"""Un text curat (fara semne ascunse, spatiile unite), cel mult `maxim` semne (unul mai lung se scurteaza cu „…”),
-	sau "" (nu e sir sau nu ramane nimic din el)."""
+	"""A clean text (without hidden signs, spaces joined), at most `maximum` signs (a longer one is shortened with "..."),
+	or "" (not a string or nothing remains of it)."""
 	if not isinstance(text, str):
 		return ""
 	text = " ".join(_ASCUNSE.sub(" ", text).split())
@@ -455,15 +508,15 @@ def curat_text(text, maxim=CE_MAX):
 
 
 def curat_nume_contributor(nume):
-	"""Numele ca la testeri (curat), fara „:” (in tabel numele e eticheta, iar „: ” ar despica randul in doua)."""
+	"""Name as for testers (clean), without ":" (in the table the name is a label, and ": " would split the row in two)."""
 	return curat(" ".join(nume.replace(":", " ").split()) if isinstance(nume, str) else nume)
 
 
 def contributori_din_raspuns(corp):
-	"""Octetii unei liste (raspunsul serverului sau fisierul site-ului) -> octetii copiei curate {"v": 1, "actualizat",
-	"contributori": [{"nume", "data"?, "ce"}]}, sau None: prea mare, JSON stricat, alta forma, "actualizat" lipsa sau gresit.
-	Se sar intrarile fara nume sau fara niciun text „ce”; o lista goala e buna (cineva a cerut sa fie scos). Campurile
-	interne (de pilda "_despre") nu trec. Folosita si de unealta care face copia din imagine."""
+	"""Bytes of a list (server response or site file) -> bytes of the clean copy {"v": 1, "updated", "contributors":
+	[{"name", "date"?, "what"}]}, or None: too large, broken JSON, other format, "updated" missing or wrong. Entries without
+	a name or without any "what" text are skipped; an empty list is fine (someone asked to be removed). Internal fields
+	(e.g., "_about") do not pass. Also used by the tool that makes the copy in the image."""
 	if not isinstance(corp, bytes) or len(corp) > MARIME_MAX_CONTRIBUTORI:
 		return None
 	try:
@@ -499,7 +552,7 @@ def contributori_din_raspuns(corp):
 
 
 def _citeste_contributori(cale):
-	"""(actualizat, lista curata) dintr-o copie, sau None (lipseste, stricata, alta forma)."""
+	"""(updated, clean list) from a copy, or None (missing, broken, other format)."""
 	try:
 		with open(cale, "rb") as f:
 			date = f.read(MARIME_MAX_CONTRIBUTORI + 1)
@@ -513,8 +566,8 @@ def _citeste_contributori(cale):
 
 
 def lista_contributori():
-	"""Intrarile de aratat: copia de pe receptor, altfel cea din imagine (si cea din imagine cand e mai noua, dupa o versiune
-	noua pe un receptor fara internet), altfel []."""
+	"""Entries to show: the copy on the receiver, otherwise the one in the image (and the one in the image when it is newer, after a new
+	version on a receiver without internet), otherwise []."""
 	receptor = _citeste_contributori(CALE_CONTRIBUTORI_RECEPTOR)
 	imagine = _citeste_contributori(cale_contributori())
 	if receptor and (not imagine or receptor[0] >= imagine[0]):
@@ -523,7 +576,7 @@ def lista_contributori():
 
 
 def _text_in_limba(ce, limba):
-	"""Textul „ce” in limba receptorului (ro_RO, apoi ro), altfel in engleza, altfel in romana, altfel primul."""
+	"""The "what" text in the receiver's language (ro_RO, then ro), otherwise in English, otherwise in Romanian, otherwise the first one."""
 	limba = limba if isinstance(limba, str) else ""
 	for cheie in (limba, limba.split("_")[0].lower(), "en", "ro"):
 		if cheie and ce.get(cheie):
@@ -532,13 +585,13 @@ def _text_in_limba(ce, limba):
 
 
 def contributori(limba=None):
-	"""[(nume, ce a adus)] in ordinea din lista; `limba` = limba receptorului (language.getLanguage(), de pilda "pl_PL"),
-	data de ecran ca modulul sa ramana fara enigma; fara ea, engleza."""
+	"""[(name, what they brought)] in the order from the list; `limba` = receiver language (language.getLanguage(), for example "pl_PL"),
+	given by the screen so the module remains enigma-free; without it, English."""
 	return [(c["nume"], _text_in_limba(c["ce"], limba)) for c in lista_contributori()]
 
 
 def titluri(traducere=None):
-	"""(titlul sectiunii, subtitlul producatorilor, subtitlul testerilor), traduse."""
+	"""(section title, producers subtitle, testers subtitle), translated."""
 	tr = traducere or _t
 	rez = []
 	for text in (TITLU_MULTUMIRI, SUBTITLU_PRODUCATORI, SUBTITLU_TESTERI):
@@ -549,7 +602,7 @@ def titluri(traducere=None):
 	return tuple(rez)
 
 
-# ---------------------------------------------------------------- actualizarea de pe server
+# ---------------------------------------------------------------- update from server
 
 def _citeste_url(url, timp, limita):
 	from urllib.request import Request, urlopen
@@ -569,7 +622,7 @@ def _citeste_url(url, timp, limita):
 
 
 def _scrie_atomic(cale, octeti):
-	"""Fisier temporar langa cel bun, fsync, os.replace; o cadere lasa copia veche neatinsa."""
+	"""Temporary file next to the good one, fsync, os.replace; a crash leaves the old copy untouched."""
 	nou = cale + ".nou"
 	try:
 		with open(nou, "wb") as f:
@@ -586,9 +639,9 @@ def _scrie_atomic(cale, octeti):
 
 
 def _e_timpul(cale, cheie, acum=None):
-	"""Se cere lista acum? Numai pe receptor (dosarul copiei `cale` exista), cel mult o incercare pe zi de la pornirea
-	interfetei (_STARE[cheie]), si numai cand copia de pe receptor lipseste, e mai veche de o zi sau are ora in viitor
-	(ceasul pus abia dupa scriere)."""
+	"""Is the list requested now? Only on the receiver (copy folder `cale` exists), at most one attempt per day from interface
+	startup (_STATE[key]), and only when the copy on the receiver is missing, is older than a day, or has a time in the future
+	(clock set only after writing)."""
 	acum = time.time() if acum is None else acum
 	if not os.path.isdir(os.path.dirname(cale) or "."):
 		return False
@@ -603,18 +656,18 @@ def _e_timpul(cale, cheie, acum=None):
 
 
 def e_timpul(acum=None):
-	"""Lista testerilor (_e_timpul pe copia de pe receptor CALE_RECEPTOR)."""
+	"""Tester list (_e_time on the copy on receiver CALE_RECEPTOR)."""
 	return _e_timpul(CALE_RECEPTOR, "incercare", acum)
 
 
 def e_timpul_contributori(acum=None):
-	"""Lista contributorilor (_e_timpul pe CALE_CONTRIBUTORI_RECEPTOR, cu incercarea ei separata)."""
+	"""Contributor list (_e_time on CALE_CONTRIBUTORI_RECEPTOR, with its separate attempt)."""
 	return _e_timpul(CALE_CONTRIBUTORI_RECEPTOR, "incercare_contributori", acum)
 
 
 def actualizeaza(acum=None, citeste_url=None):
-	"""Lista de pe server, scrisa atomic in copia de pe receptor cand e buna. Blocanta (fir separat).
-	-> (stare, mesaj): NOU (scrisa), SARIT (nu e timpul) sau EROARE (nimic schimbat)."""
+	"""List from the server, written atomically to the copy on the receiver when it is good. Blocking (separate
+	thread). -> (state, message): NEW (written), SKIPPED (not time yet), or ERROR (nothing changed)."""
 	acum = time.time() if acum is None else acum
 	if not e_timpul(acum):
 		return SARIT, "nu e timpul"
@@ -630,12 +683,13 @@ def actualizeaza(acum=None, citeste_url=None):
 		_scrie_atomic(CALE_RECEPTOR, octeti)
 	except (IOError, OSError) as e:
 		return EROARE, "scriere: %s" % e
-	return NOU, "%d nume" % len(json.loads(octeti.decode("utf-8"))["nume"])
+	copie = json.loads(octeti.decode("utf-8"))
+	return NOU, "%d nume din %d" % (len(copie["nume"]), copie["total"])
 
 
 def actualizeaza_contributori(acum=None, citeste_url=None):
-	"""Lista contributorilor de pe server, scrisa atomic in copia de pe receptor cand e buna (si goala). Blocanta (fir
-	separat), independenta de lista testerilor. -> (stare, mesaj): NOU, SARIT sau EROARE (nimic schimbat)."""
+	"""Contributors list from the server, written atomically to the copy on the receiver when it is good (and empty). Blocking
+	(separate thread), independent of the testers list. -> (state, message): NEW, SKIPPED, or ERROR (nothing changed)."""
 	acum = time.time() if acum is None else acum
 	if not e_timpul_contributori(acum):
 		return SARIT, "nu e timpul"
@@ -655,7 +709,7 @@ def actualizeaza_contributori(acum=None, citeste_url=None):
 
 
 def _lucreaza():
-	# testerii, apoi contributorii; o cadere la una nu o opreste pe cealalta
+	# testers, then contributors; a crash on one does not stop the other
 	try:
 		stare, mesaj = actualizeaza()
 	except Exception as e:
@@ -678,8 +732,8 @@ def _fir_daemon(functie):
 
 
 def porneste(fir=None):
-	"""Din "Despre imagine" (ecranul si pagina web): actualizarea pe un fir separat, cand e timpul pentru lista
-	testerilor sau pentru cea a contributorilor si nu merge deja una. -> True daca a pornit."""
+	"""From "About image" (screen and web page): update on a separate thread, when it is time for the testers
+	list or for the contributors one and one is not already running. -> True if it started."""
 	vechi = _STARE["fir"]
 	if vechi is not None and vechi.is_alive():
 		return False

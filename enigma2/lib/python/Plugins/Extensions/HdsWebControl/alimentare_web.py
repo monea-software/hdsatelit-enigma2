@@ -2,82 +2,82 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# alimentare_web.py: grupul Meniu > Standby si repornire in interfata web (HdsWebControl), pagina /power.
+# alimentare_web.py: Menu > Standby and restart group in the web interface (HdsWebControl), /power page.
 #
-# Orice ecran sau setare de pe receptor are pereche in interfata web. Pe televizor grupul are sase intrari (data/menu.xml):
-#   Oprire programata (sleep, Screens/SleepTimerEdit.py), Standby (standby, Screens/Standby.Standby), Reporneste
-#   interfata (restart_enigma, TryQuitMainloop 3), Reporneste receptorul (restart, TryQuitMainloop 2), Reporneste
-#   in alta imagine (return_to_flash, Screens/HdsPornireMultipla.py, cu SystemInfo["HdsMultiboot"]:
-#   bootoptions sau kexec instalat; altfel cardul lipseste ca si intrarea) si Oprire completa (deep_standby,
+# Any screen or setting on the receiver has a pair in the web interface. On TV the group has six entries (data/menu.xml):
+#   Sleep timer (sleep, Screens/SleepTimerEdit.py), Standby (standby, Screens/Standby.Standby), Restart interface
+#   (restart_enigma, TryQuitMainloop 3), Restart receiver (restart, TryQuitMainloop 2), Restart in another image
+#   (return_to_flash, Screens/HdsPornireMultipla.py, with SystemInfo["HdsMultiboot"]: bootoptions
+#   or kexec installed; otherwise the card is missing like the entry) and Full shutdown (deep_standby,
 #   TryQuitMainloop 1).
-#   Aici: un card pentru fiecare, cu aceleasi setari si actiuni, plus starea receptorului. Meniul web trimite
-#   ?f=somn|standby|interfata|receptor|flash|oprire, iar pagina aduce cardul acela primul.
+#   Here: a card for each, with the same settings and actions, plus receiver status. The web menu sends
+#   ?f=somn|standby|interfata|receptor|flash|oprire, and the page brings that card first.
 #
-# O SINGURA LOGICA: Components/HdsAlimentare.py (ecranul opririi programate o foloseste si el) si, pentru cardul flash
-# (imaginile instalate in celelalte locuri si alegerea uneia), Components/HdsPornireMultipla.py, ca ecranul.
+# SINGLE LOGIC: Components/HdsAlimentare.py (sleep timer screen also uses it) and, for the flash card (images
+# installed in other locations and choosing one), Components/HdsPornireMultipla.py, like the screen.
 #
-# Standby-ul, repornirile si oprirea se fac in doi pasi (meniu_comun_web: intrebarea, apoi un cod de unica folosinta),
-# numai din browserul conectat (nu cu ?token=). Apoi se deschide pe televizor acelasi ecran ca din meniu, dupa 1,5 s, ca
-# raspunsul sa plece inainte. TryQuitMainloop intreaba si pe televizor cand o inregistrare e in curs sau incepe curand
-# sau cand lucreaza ceva in fundal: pagina o spune in intrebare si in raspuns. meniu_web.NEDESCHISE ramane: butonul
-# "Deschide pe televizor" din /menu nu opreste receptorul fara confirmare; calea cu confirmare e pagina aceasta.
+# Standby, restarts and shutdown are done in two steps (meniu_comun_web: the question, then a one-time code), only from the
+# connected browser (not with ?token=). Then the same screen as from the menu opens on the TV, after 1,5 s, so the response is
+# sent before. TryQuitMainloop also asks on the TV when a recording is in progress or starting soon or when something is
+# working in the background: the page says so in the question and in the response. meniu_web.UNOPENED remains: "Open on
+# TV" button from /menu does not shut down the receiver without confirmation; the path with confirmation is this page.
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/power                                   starea receptorului, oprirea programata, cardurile
-#   POST /api/power-sleep?fapta=porneste&minute=<n>&actiune=shutdown|standby&intreaba=0|1
-#                                                          ca OK pe ecran cu Enable timer (actiunea si intrebarea
-#                                                          sunt optionale: lipsa = valoarea de acum)
-#   POST /api/power-sleep?fapta=opreste                ca OK pe ecran cu Disable timer
-#   POST /api/power-auto?minute=0|60|120|180|240|360|480&fel=standby|shutdown
-#                                                          0.7.7 (OSD, LinuxSat 164182): oprirea automata dupa atatea
-#                                                          minute fara nicio tasta, aleasa o data (Components/
-#                                                          HdsOprireAutomata.py), ca randurile ei din ecranul Sleep Timer;
-#                                                          fiecare argument e optional, o valoare straina nu schimba nimic
-#   POST /api/power-execute?ce=standby|interfata|receptor|flash|oprire&pas=intreaba   intrebarea si codul
-#   POST /api/power-execute?ce=...&cod=<cod>                fapta: ecranul de pe televizor peste 1,5 s
-#   POST /api/power-execute?ce=...&pas=renunta              codul nu mai e bun
-#   GET  /api/startup-multiple                             imaginile din memorie, de pe card, stick sau HDD, aceleasi randuri
-#                                                          ca pe televizor (cardul flash; monteaza partitii, deci pe un fir,
-#                                                          si nu in starea de la 10 s)
-#   POST /api/power-execute?ce=flash&loc=<N>&pas=intreaba / &cod=<cod>   alegerea imaginii din locul N (cifre; Recovery
-#                                                          kexec e locul 0, din STARTUP_RECOVERY): STARTUP scris
-#                                                          (HdsPornireMultipla.reporneste), apoi TryQuitMainloop 2
-#   POST /api/startup-multiple-setare?ascunde_fara_disc=0|1  setarea "Ascunde locurile fara disc" (GALBEN in ecran, AS561):
-#                                                          locurile de pe discuri care nu sunt puse nu mai apar (Nu din fabrica)
-#   GET  /api/startup-multiple-kexec                       Vu+ 4K fara pornire multipla: se poate instala Kexec, de ce nu
-#                                                          (instalabil = kexecStare aratat, ca HdsKexecInstalabil: KXH)
-#                                                          si comenzile de mai jos refuza fara aratat (acelasi motiv)
-#   POST /api/startup-multiple-kexec-execute  ce=pachet         pe un fir: pachetul kexec-multiboot-<masina> din feedul extern
-#                                        ce=instaleaza     verificarile si scrierea (HdsPornireMultipla.kexecInstaleaza),
-#                                                          apoi TryQuitMainloop 2 (cardul kexec, ca ecranul HdsKexecInstalare)
-#   GET  /power[?f=...]                                pagina
+# Routes (common gate for HdsJsonResource; what changes something requires, with cookie, POST, same
+#   origin and CSRF header): GET /api/power receiver status, sleep timer, cards POST
+#   /api/power-sleep?fact=start&minutes=<n>&action=shutdown|standby&ask=0|1 as OK
+#                                                          on screen with Enable timer (action and ask are
+#                                                          optional: missing = current value) POST
+#   /api/power-sleep?fact=stop as OK on screen with Disable timer POST
+#   /api/power-auto?minutes=0|60|120|180|240|360|480&type=standby|shutdown
+#                                                          0.7.7 (OSD, LinuxSat 164182): auto shutdown after so
+#                                                          many minutes without any key press, chosen once
+#                                                          (Components/HdsOprireAutomata.py), like its rows in the
+#                                                          Sleep Timer screen; each argument is optional, a foreign
+#   value changes nothing POST /api/power-execute?what=standby|interface|receiver|flash|shutdown&step=ask
+#   the prompt and code POST /api/power-execute?what=...&code=<code> fact: the screen on
+#   the TV after 1.5 s POST /api/power-execute?what=...&step=cancel
+#   the code is no longer valid GET /api/startup-multiple images from memory, card, stick or HDD, same rows as
+#                                                          on the TV (flash card; mounts partitions, so on a thread,
+#                                                          and not in the state from
+#   10 s) POST /api/power-execute?ce=flash&loc=<N>&pas=intreaba / &cod=<cod> choice of image from location N (digits;
+#                                                          Recovery kexec is location 0, from STARTUP_RECOVERY):
+#                                                          STARTUP written (HdsPornireMultipla.restarts), then
+#   TryQuitMainloop 2 POST /api/startup-multiple-setare?ascunde_fara_disc=0|1 setting "Hide locations without disk"
+#                                                          (YELLOW in screen, AS561): locations on disks that are not mounted
+#   no longer appear (Not factory default) GET /api/startup-multiple-kexec Vu+ 4K without multiboot: Kexec can be
+#                                                          installed, why not (installable = kexecStare shown, like
+#                                                          HdsKexecInstalabil: KXH) and the commands below refuse
+#   without shown (same reason) POST /api/startup-multiple-kexec-execute ce=pachet on a thread: kexec-multiboot-<machine>
+#                                        package from external feed ce=instaleaza checks and writing
+#                                                          (HdsPornireMultipla.kexecInstaleaza), then TryQuitMainloop 2 (kexec
+#   card, like screen HdsKexecInstalare) GET /power[?f=...] page
 #
-# FIRUL: pe firul enigma2 si scurt (cateva atribute, o cautare in ghidul TV), in afara de lista imaginilor, citita pe un
-# fir separat. Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (A), sesiunea, config,
-# SystemInfo si Standby.
+# THREAD: on thread enigma2 and short (a few attributes, a search in the TV guide), apart from the list of images, read on
+# a separate thread. The file imports nothing from enigma2 on load: PC tests provide their own module (A), session, config,
+# SystemInfo and Standby.
 
 DUPA_MS = 1500
 CONFIRMARE = "alimentare"
 CHEI_SOMN = ("fapta", "minute", "actiune", "intreaba", "durata")
 CHEI_AUTO = ("minute", "fel")
-CHEI_FA = ("ce", "pas", "cod", "loc")
+CHEI_FA = ("ce", "pas", "cod", "loc", "copie")
 CHEI_FARA_DISC = ("ascunde_fara_disc",)
 CACHE_IMAGINI_S = 15
 TIMP_FIR_IMAGINI_S = 60
-# ?f= din meniul web -> cardul paginii (aceleasi chei ca HdsAlimentare.ACTIUNI, plus somn)
+# ?f= from web menu -> page card (same keys as HdsAlimentare.ACTIONS, plus sleep).
 CARDURI = ("somn", "standby", "interfata", "receptor", "flash", "stick", "kexec", "oprire")
-# entryID-urile din data/menu.xml, pentru drumul de pe televizor al fiecarui card
+# entryIDs from data/menu.xml, for TV path of each card.
 INTRARI = {"somn": "sleep", "standby": "standby", "interfata": "restart_enigma", "receptor": "restart",
 	"flash": "return_to_flash", "stick": "stick_multiboot", "kexec": "kexec_multiboot", "oprire": "deep_standby"}
 TIMP_FIR_KEXEC_S = 600
 CHEI_KEXEC = ("ce",)
-# Imagini pe stick (ZGEMMA H8, Components/HdsPornireStick.py, MB1 27.11.2026), cardul "stick":
-#   GET  /api/startup-stick                                locurile (memoria interna + linuxrootfsN), discurile, arhivele
-#                                                          .zip de pe stick si lucrarea in curs (pe un fir: monteaza)
-#   POST /api/startup-stick-execute  ce=porneste|o_data&loc=<flash|N>   alegerea si repornirea (mesaj pe televizor inainte)
-#                               ce=sterge&loc=N                    stergerea locului (pe un fir)
-#                               ce=instaleaza&sursa=feed|zip|adresa[&cale=..][&adresa=..]&setari=1|0   (pe un fir)
-#                               ce=pregateste&disc=sdX             sterge stickul (intrebarea o pune pagina)
+# Images on stick (ZGEMMA H8, Components/HdsPornireStick.py, MB1 27.11.2026), "stick"
+#   card: GET /api/startup-stick locations (internal memory + linuxrootfsN), disks, .zip archives on stick
+#                                                          and current job (on a thread: mount) POST
+#   /api/startup-stick-execute what=start|o_data&loc=<flash|N> choice and restart (message on TV before)
+#                               what=delete&loc=N deleting location (on a thread)
+#                               what=install&source=feed|zip|address[&path=..][&address=..]&settings=1|0 (on
+#                               a thread) what=prepare&disk=sdX erases stick (page asks the question)
 CHEI_STICK = ("ce", "loc", "sursa", "cale", "adresa", "setari", "disc", "activat", "identitate", "intentia")
 _citireStick = [False]
 
@@ -90,9 +90,9 @@ def _ps(PS=None):
 
 
 def stick(PS=None, SystemInfo=None, pregatire=False):
-	"""Pentru GET /api/startup-stick: aceleasi randuri ca ecranul Imagini pe stick, plus arhivele de pe stick."""
+	"""For GET /api/startup-stick: same rows as Images on stick screen, plus archives on stick."""
 	SI = _si(SystemInfo, porneste=False)
-	if not SI.get("HdsPornireStick"):
+	if not (SI.get("HdsPornireStick") or SI.get("HdsInstalareInterna")):
 		return {"result": False, "message": _t("Imaginea nu are altă memorie din care să pornească, deci intrarea nu e nici pe televizor.")}
 	PS = _ps(PS)
 	# Some board modules forward unknown attributes to the NAND backend.
@@ -112,12 +112,14 @@ def _anuntaPeTelevizor(text):
 
 
 def stickFa(argumente, sesiune=None, PS=None, Standby=None, fabrica_ceas=None, SystemInfo=None):
-	"""POST /api/startup-stick-execute: ca tastele ecranului Imagini pe stick."""
+	"""POST /api/startup-stick-execute: like keys of Images on stick screen."""
 	SI = _si(SystemInfo, porneste=False)
-	if not SI.get("HdsPornireStick"):
+	if not (SI.get("HdsPornireStick") or SI.get("HdsInstalareInterna")):
 		return {"result": False, "message": _t("Acțiune necunoscută.")}
 	PS = _ps(PS)
 	ce, loc = argumente.get("ce", ""), argumente.get("loc", "")
+	if getattr(PS, "INTERN", False) and ce != "instaleaza":
+		return {"result": False, "message": _t("Acțiune necunoscută.")}
 	extra = {"uuid": argumente.get("uuid", "")} if getattr(PS, "USB_O_DATA", False) else {}
 	if ce == "activare" and callable(getattr(PS, "seteaza", None)):
 		try:
@@ -190,6 +192,7 @@ def _o(O=None):
 
 _imagini = {}
 _alegeriConfirmate = {}
+_stergeriConfirmate = {}
 _citireImagini = [False]
 _asteptariPornire = []
 
@@ -262,13 +265,13 @@ def _faraMultiboot(SI=None):
 
 
 def _semnDiscuri(PM):
-	"""Discurile puse acum (se pune sau se scoate unul = lista tinuta minte nu mai e buna)."""
+	"""Disks currently inserted (inserting or removing one = remembered list is no longer valid)."""
 	semn = getattr(PM, "semnLista", None) or getattr(PM, "semnDiscuri", None)
 	return semn() if semn is not None else None
 
 
 def _dinCache(PM):
-	"""Lista tinuta minte, cat e proaspata si discurile sunt aceleasi; None altfel."""
+	"""Remembered list, as long as it is fresh and disks are the same; None otherwise."""
 	import time
 	if not _imagini.get("stare") or time.time() - _imagini.get("cand", 0) > CACHE_IMAGINI_S:
 		return None
@@ -280,7 +283,7 @@ def _dinCache(PM):
 
 
 def imagini(PM=None, SystemInfo=None, proaspat=False):
-	"""Pentru GET /api/startup-multiple: imaginile instalate (randurile ca pe receptor) si nota."""
+	"""For GET /api/startup-multiple: installed images (rows like on receiver) and note."""
 	SI = _si(SystemInfo)
 	if SI.get("HdsMultibootCitire"):
 		return {"result": True, "in_curs": True, "locuri": [], "randuri": [], "nota": _faraMultiboot(SI)}
@@ -293,6 +296,10 @@ def imagini(PM=None, SystemInfo=None, proaspat=False):
 		return _cuFaraDisc(rez, PM)
 	semn = _semnDiscuri(PM)
 	stare = PM.locuri()
+	# The synchronous fallback for a boot question must not start a disk scan.
+	if not proaspat and hasattr(PM, "locuriCuSpatiu"):
+		PM.locuriCuSpatiu(stare)
+	_imagini["stergeri"] = {l["loc"]: l for l in stare["locuri"] if l.get("stergere")}
 	_imagini["stare"] = PM.publice(stare)
 	if not callable(getattr(PM, "semnDiscuri", None)):
 		_imagini["stare"]["compatibilitate"] = _t("Ecranul și componenta pornirii multiple nu au aceeași versiune. Lista se poate citi, dar schimbarea discurilor nu se urmărește automat.")
@@ -308,16 +315,19 @@ def imagini(PM=None, SystemInfo=None, proaspat=False):
 
 
 def _cuFaraDisc(rez, PM):
-	"""AS561/RPA0612A: setarea "Ascunde locurile fara disc" in raspunsul listei (cand componenta o are)."""
+	"""AS561/RPA0612A: "Hide locations without disk" setting in list response (when component has it)."""
 	f = getattr(PM, "ascundeFaraDisc", None)
 	if callable(f):
 		rez["ascunde_fara_disc"] = bool(f())
+	f = getattr(PM, "discCopie", None)
+	if callable(f):
+		rez["copie_hdd"] = bool(f())   # FAG1612O: the card offers the HDD copy before deleting a slot
 	return rez
 
 
 def faraDisc(argumente, PM=None, SystemInfo=None):
-	"""POST /api/startup-multiple-setare: ascunde_fara_disc=1 ascunde locurile de pe discurile care nu sunt puse, 0 le arata
-	din nou (ca GALBEN in ecranul Reporneste in alta imagine). Lista tinuta minte se uita, deci urmatoarea citire e noua."""
+	"""POST /api/startup-multiple-setare: ascunde_fara_disc=1 hides locations from disks that are not mounted, 0 shows
+	them again (like YELLOW in Restart in another image screen). Remembered list is looked at, so next read is new."""
 	SI = _si(SystemInfo)
 	if not SI.get("HdsMultiboot"):
 		return {"result": False, "message": _faraMultiboot(SI)}
@@ -334,8 +344,8 @@ def faraDisc(argumente, PM=None, SystemInfo=None):
 
 
 def imaginiLaIntrebare(PM, SI):
-	"""Lista pentru intrebarea de dinainte de alegere: cea citita pe fir de pagina, cat timp o avem (alegerea verifica din
-	nou locul ales, deci o lista mai veche nu poate porni nimic gresit); o citire pe loc numai cand nu e deloc."""
+	"""List for question before choice: the one read on thread by page, as long as we have it (choice verifies chosen
+	location again, so an older list cannot start anything wrong); a read on the spot only when none at all."""
 	if _imagini.get("stare"):
 		rez = {"result": True}
 		rez.update(_imagini["stare"])
@@ -343,13 +353,52 @@ def imaginiLaIntrebare(PM, SI):
 	return imagini(PM, SI, proaspat=True)
 
 
+def _stergeLoc(arg, PM, SI, rezultat):
+	"""Bind a single confirmation to the directory displayed before the request."""
+	MC = _mc()
+	loc = arg.get("loc", "")
+	tinta = "sterge-loc:" + loc
+	pas = arg.get("pas", "")
+	if pas == "renunta":
+		MC.uita(CONFIRMARE, tinta)
+		_stergeriConfirmate.pop(loc, None)
+		return {"result": True, "message": _t("Nu s-a făcut nimic.")}
+	if SI.get("HdsMultibootCitire") or not SI.get("HdsMultiboot"):
+		return {"result": False, "message": _faraMultiboot(SI)}
+	if pas == "intreaba":
+		l = _imagini.get("stergeri", {}).get(loc)
+		if not l:
+			return {"result": False, "message": _t(PM.NEGASIT)}
+		# FAG1612O: the HDD copy chosen in the card is bound to this confirmation code
+		copie = arg.get("copie") == "1" and callable(getattr(PM, "discCopie", None)) and bool(PM.discCopie())
+		intrebare = PM.intrebareStergere(l, _t)
+		rez = MC.raspunsIntrebare(CONFIRMARE, tinta, intrebare, _t(PM.STERGE_CU_COPIE) if copie else _t("Șterge"))
+		if len(_stergeriConfirmate) >= 64:
+			_stergeriConfirmate.clear()
+		_stergeriConfirmate[loc] = (rez["confirmare"]["cod"], l["stergere"], copie)
+		return rez
+	cod = arg.get("cod", "")
+	if not MC.verifica(CONFIRMARE, tinta, cod):
+		return MC.codGresit()
+	alegere = _stergeriConfirmate.pop(loc, None)
+	if not alegere or alegere[0] != cod or rezultat is None:
+		return MC.codGresit()
+	def gata(ok, text):
+		_imagini.clear()
+		rezultat({"result": bool(ok), "message": text, "reporneste": False})
+	ok, text = PM.stergeLocFundal(loc, alegere[1], gata, copie=True) if len(alegere) > 2 and alegere[2] else \
+		PM.stergeLocFundal(loc, alegere[1], gata)
+	return None if ok else {"result": False, "message": text}
+
+
 def _faImagine(argumente, PM, sesiune, SI, Standby, job_manager, fabrica_ceas, A, rezultat=None):
-	"""Cardul flash: alegerea imaginii din locul `loc`, in doi pasi, apoi repornirea in ea."""
+	"""Flash card: choosing image from `loc` location, in two steps, then restarting into it."""
 	MC = _mc()
 	loc = argumente.get("loc", "")
 	incarcator = loc == getattr(_pm(PM), "LOC_INCARCATOR", None)
 	ba = isinstance(loc, str) and loc.startswith("ba:") and 3 < len(loc) <= 203
-	if not incarcator and not ba and not (0 < len(loc) <= 200 and loc.isascii() and loc.isdigit()):
+	sd = loc == "android-sd" and hasattr(_pm(PM), "opresteAndroidSD")
+	if not incarcator and not ba and not sd and not (0 < len(loc) <= 200 and loc.isascii() and loc.isdigit()):
 		return {"result": False, "message": _t("Acțiune necunoscută.")}
 	tinta = "flash:" + loc
 	pas = argumente.get("pas", "")
@@ -366,6 +415,14 @@ def _faImagine(argumente, PM, sesiune, SI, Standby, job_manager, fabrica_ceas, A
 		return {"result": False, "message": _t("Pe televizor așteaptă deja o întrebare de oprire sau de repornire. "
 			"Răspunde acolo.")}
 	PM = _pm(PM)
+	def oferta(text, asteptat):
+		# Bind the destination and inventory to a fresh, single-use code on the server.
+		rez = MC.raspunsIntrebare(CONFIRMARE, tinta, str(text), _t("Mută și continuă"))
+		if len(_alegeriConfirmate) >= 64:
+			_alegeriConfirmate.clear()
+		_alegeriConfirmate[loc] = (rez["confirmare"]["cod"], asteptat, text.mutare)
+		return rez
+
 	if pas == "intreaba" and incarcator:
 		# BLD5 web: one start in the maker's bootloader, the same question as on the TV
 		stare = imaginiLaIntrebare(PM, SI)
@@ -394,17 +451,20 @@ def _faImagine(argumente, PM, sesiune, SI, Standby, job_manager, fabrica_ceas, A
 			return rez
 		if gasit[0]["acum"]:
 			if gasit[0].get('pastreaza'):
-				ok, text = PM.reporneste(sesiune, loc, asteptat=_imagini.get('asteptate', {}).get(loc))
+				asteptat = _imagini.get('asteptate', {}).get(loc)
+				ok, text = PM.reporneste(sesiune, loc, asteptat=asteptat)
 				_imagini.clear()
+				if not ok and getattr(text, "mutare", None):
+					return oferta(text, asteptat)
 				return {'result': bool(ok), 'message': text, 'reporneste': False}
 			return {"result": False, "message": _t(PM.DEJA)}
 		if not gasit[0]["alegere"]:
 			return {"result": False, "message": gasit[0].get("refuz") or _t(PM.REFUZ) % loc}
 		r = A.stareReceptor(sesiune, Standby=_standby(Standby), job_manager=job_manager)
-		# MBT0412A: aceeasi intrebare ca pe televizor, cu AVERTISMENT_DISCURI cand sunt mai multe discuri puse
+		# MBT0412A: same question as on TV, with AVERTISMENT_DISCURI when multiple disks are mounted
 		text = PM.intrebare(gasit[0], _t) if hasattr(PM, "intrebare") else _t(PM.INTREBARE) % gasit[0]["imagine"]
-		rez = MC.raspunsIntrebare(CONFIRMARE, tinta, text, _t(PM.BUTON),
-			[x for x in _detalii("flash", r)])
+		rez = MC.raspunsIntrebare(CONFIRMARE, tinta, text, _t(PM.OPRIRE_SD if sd else PM.BUTON),
+			[x for x in _detalii("oprire" if sd else "flash", r)])
 		if len(_alegeriConfirmate) >= 64:
 			_alegeriConfirmate.clear()
 		_alegeriConfirmate[loc] = (rez["confirmare"]["cod"], _imagini.get("asteptate", {}).get(loc))
@@ -425,6 +485,13 @@ def _faImagine(argumente, PM, sesiune, SI, Standby, job_manager, fabrica_ceas, A
 		ok, text = PM.baPregateste(loc, asteptat=confirmata[1])
 		return raspunsBa(ok, text)
 	intreaba = A.vaIntreba(sesiune)
+	if sd:
+		ok = PM.opresteAndroidSD(sesiune, confirmata[1], dupa_ms=DUPA_MS, fabrica_ceas=fabrica_ceas, Standby=Standby)
+		_imagini.clear()
+		if not ok:
+			return {"result": False, "message": _t(PM.NEGASIT)}
+		return {"result": True, "ce": "oprire", "intreaba": bool(intreaba),
+			"message": _dupa("oprire", intreaba) + " " + _t(PM.NOTA_ANDROID_SD)}
 	if incarcator:
 		# the write runs on a thread; a later failure (STARTUP_ONCE not written) shows on the TV like from the screen
 		ok, text = PM.pornesteIncarcator(sesiune, dupa_ms=DUPA_MS, fabrica_ceas=fabrica_ceas, Standby=Standby,
@@ -434,20 +501,25 @@ def _faImagine(argumente, PM, sesiune, SI, Standby, job_manager, fabrica_ceas, A
 			return {"result": False, "message": text}
 		return {"result": True, "ce": "flash", "intreaba": bool(intreaba),
 			"message": _dupa("flash", True) if intreaba else _t(PM.GATA_INCARCATOR)}
+	optiuni = {"mutare": confirmata[2]} if len(confirmata) > 2 else {}
+
+	def raspuns(ok, text):
+		_imagini.clear()
+		if not ok:
+			if getattr(text, "mutare", None):
+				return oferta(text, confirmata[1])
+			return {"result": False, "message": text}
+		if text == _t(getattr(PM, "PASTRATA", "")):
+			return {"result": True, "message": text, "reporneste": False}
+		return {"result": True, "ce": "flash", "intreaba": bool(intreaba), "message": _dupa("flash", intreaba, text)}
+
 	if rezultat is not None and hasattr(PM, "repornesteFundal"):
-		def gata(ok, text):
-			_imagini.clear()
-			rezultat({"result": True, "ce": "flash", "intreaba": bool(intreaba),
-				"message": _dupa("flash", intreaba, text)} if ok else {"result": False, "message": text})
 		ok, text = PM.repornesteFundal(sesiune, loc, dupa_ms=DUPA_MS, fabrica_ceas=fabrica_ceas,
-			Standby=Standby, asteptat=confirmata[1], rezultat=gata)
-		return None if ok else {"result": False, "message": text}
+			Standby=Standby, asteptat=confirmata[1], rezultat=lambda ok, text: rezultat(raspuns(ok, text)), **optiuni)
+		return None if ok else raspuns(ok, text)
 	ok, text = PM.reporneste(sesiune, loc, dupa_ms=DUPA_MS, fabrica_ceas=fabrica_ceas,
-		Standby=Standby, asteptat=confirmata[1])
-	_imagini.clear()
-	if not ok:
-		return {"result": False, "message": text}
-	return {"result": True, "ce": "flash", "intreaba": bool(intreaba), "message": _dupa("flash", intreaba, text)}
+		Standby=Standby, asteptat=confirmata[1], **optiuni)
+	return raspuns(ok, text)
 
 
 def _dupaIncarcator(ok, text):
@@ -500,7 +572,7 @@ def _cardVizibil(ce, SI):
 	if ce == "kexec":
 		return bool(SI.get("HdsKexecInstalabil"))
 	if ce == "stick":
-		return bool(SI.get("HdsPornireStick"))
+		return bool(SI.get("HdsPornireStick") or SI.get("HdsInstalareInterna"))
 	return True
 
 
@@ -508,13 +580,13 @@ _descarcareKexec = [False]
 
 
 def _kexecRefuz(PM, st):
-	"""De ce nu se arata (si nu se face) instalarea Kexec: motivul garzilor, altfel KEXEC_EROARE (poarta KXH: fara
-	pachetul masinii si fara semnul testerului). Acelasi text in GET si in comanda directa."""
+	"""Why Kexec installation is not shown (and not done): guard reason, otherwise KEXEC_EROARE (KXH gate:
+	without machine package and without tester sign). Same text in GET and direct command."""
 	return _t(st["motiv"] or PM.KEXEC_EROARE)
 
 
 def kexec(PM=None, SystemInfo=None):
-	"""Pentru GET /api/startup-multiple-kexec: se poate instala pornirea multipla Kexec (si de ce nu)."""
+	"""For GET /api/startup-multiple-kexec: Kexec multiboot can be installed (and why not)."""
 	if PM is None:
 		SI = _si(SystemInfo)
 		if SI.get("HdsMultibootCitire") or SI.get("HdsMultibootEroare"):
@@ -529,14 +601,14 @@ def kexec(PM=None, SystemInfo=None):
 
 
 def kexecPachet(PM=None, ruleaza=None, SystemInfo=None):
-	"""Pe un fir: aduce pachetul masinii din feedul extern, daca nu e deja (opkg poate dura)."""
+	"""On a thread: fetches machine package from external feed, if not already there (opkg can take time)."""
 	if PM is None:
 		SI = _si(SystemInfo)
 		if SI.get("HdsMultibootCitire") or SI.get("HdsMultibootEroare"):
 			return {"result": False, "message": _faraMultiboot(SI)}
 	PM = _pm(PM)
 	st = PM.kexecStare()
-	if not st["aratat"]:   # poarta KXH: comanda directa fara pachet si fara semn nu descarca nimic
+	if not st["aratat"]:   # KXH port: direct command without package and without sign downloads nothing.
 		return {"result": False, "message": _kexecRefuz(PM, st)}
 	if not st["fisiere"]:
 		if ruleaza is None:
@@ -560,7 +632,7 @@ def kexecActualizare(PM=None):
 
 
 def kexecInstaleaza(sesiune, PM=None, Standby=None, fabrica_ceas=None, A=None, SystemInfo=None):
-	"""Pe firul enigma2: verificarile si scrierea (o secunda sau doua), apoi repornirea dupa DUPA_MS."""
+	"""On enigma2 thread: checks and writing (a second or two), then restart after DUPA_MS."""
 	if PM is None:
 		SI = _si(SystemInfo)
 		if SI.get("HdsMultibootCitire") or SI.get("HdsMultibootEroare"):
@@ -569,7 +641,7 @@ def kexecInstaleaza(sesiune, PM=None, Standby=None, fabrica_ceas=None, A=None, S
 	if sesiune is None:
 		return {"result": False, "message": _faraSesiune()}
 	st = PM.kexecStare()
-	if not st["aratat"]:   # poarta KXH, ca in kexecPachet: nimic scris
+	if not st["aratat"]:   # KXH gate, as in kexecPachet: nothing written
 		return {"result": False, "message": _kexecRefuz(PM, st)}
 	ok, text = PM.kexecInstaleaza()
 	if not ok:
@@ -592,7 +664,7 @@ def kexecDezinstaleaza(PM=None):
 
 
 def stareAuto(O=None, config=None, SystemInfo=None):
-	"""Oprirea automata (0.7.7, OSD) pentru starea paginii; None cand modulul lipseste."""
+	"""Automatic shutdown (0.7.7, OSD) for page status; None when module is missing."""
 	try:
 		return _o(O).stare(_config(config), _si(SystemInfo))
 	except Exception as eroare:
@@ -622,7 +694,7 @@ def textOprire(argumente=None, config=None, configfile=None):
 
 
 def stare(A=None, sesiune=None, config=None, SystemInfo=None, Standby=None, job_manager=None, O=None):
-	"""Pentru GET /api/power."""
+	"""For GET /api/power."""
 	A = _a(A)
 	SI = _si(SystemInfo)
 	S = _standby(Standby)
@@ -658,8 +730,8 @@ def stare(A=None, sesiune=None, config=None, SystemInfo=None, Standby=None, job_
 
 def auto(argumente, O=None, A=None, sesiune=None, config=None, SystemInfo=None, Standby=None, job_manager=None,
 		configfile=None):
-	"""POST /api/power-auto: ca randurile opririi automate din ecranul Sleep Timer (salvate pe loc). O valoare
-	straina nu schimba nimic."""
+	"""POST /api/power-auto: like automatic shutdown rows in Sleep Timer screen (saved on the spot). A foreign
+	value changes nothing."""
 	O = _o(O)
 	minute = argumente.get("minute")
 	fel = argumente.get("fel")
@@ -678,7 +750,7 @@ def auto(argumente, O=None, A=None, sesiune=None, config=None, SystemInfo=None, 
 
 def somn(argumente, A=None, sesiune=None, config=None, SystemInfo=None, Standby=None, job_manager=None,
 		configfile=None):
-	"""POST /api/power-sleep: ca OK pe ecranul opririi programate. O valoare straina nu schimba nimic."""
+	"""POST /api/power-sleep: like OK on sleep timer screen. A foreign value changes nothing."""
 	A = _a(A)
 	config = _config(config)
 
@@ -721,7 +793,7 @@ def somn(argumente, A=None, sesiune=None, config=None, SystemInfo=None, Standby=
 	intreaba = argumente.get("intreaba")
 	if intreaba is not None and intreaba not in ("0", "1"):
 		return cu_stare(False, _t("Se alege cu intreaba=1 sau intreaba=0."))
-	# ca tastele verde si galben ale ecranului (valoarea pusa -> notificatorii), apoi ca OK (save, temporizatorul)
+	# Like green and yellow keys of the screen (value set -> notifiers), then like OK (save, timer).
 	if actiune is not None and c.action.value != actiune:
 		c.action.value = actiune
 	if intreaba is not None and bool(c.ask.value) != (intreaba == "1"):
@@ -731,8 +803,18 @@ def somn(argumente, A=None, sesiune=None, config=None, SystemInfo=None, Standby=
 	return cu_stare(True, _t("The sleep timer has been activated."))
 
 
+def _receptor(ce):
+	if ce == "interfata":
+		try:
+			from Components.HdsPlatforma import dreamOaspete
+			return dreamOaspete()
+		except ImportError:
+			pass
+	return ce == "receptor"
+
+
 def _intrebare(ce):
-	"""Intrebarea de pe televizor (TryQuitMainloop) pentru fiecare actiune; standby-ul nu are una pe televizor."""
+	"""TV question (TryQuitMainloop) for each action; standby has none on TV."""
 	if ce == "dupa-inregistrare":
 		return _t("Oprește la sfârșitul înregistrării")
 	if ce == "anuleaza-dupa-inregistrare":
@@ -741,7 +823,7 @@ def _intrebare(ce):
 		return _t("Pui receptorul în standby acum?")
 	if ce == "oprire":
 		return _t("Really shutdown now?")
-	if ce == "receptor":
+	if _receptor(ce):
 		return _t("Really reboot now?")
 	return _t("Really restart now?")
 
@@ -752,13 +834,13 @@ def _buton(ce):
 	if ce == "standby":
 		return _t("Da, pune în standby")
 	if ce == "oprire":
-		# alt text decat la oprirea swap-ului (disc_web): in unele limbi verbul difera (es apagar, it spegni)
+		# Different text than swap shutdown (disc_web): in some languages the verb differs (es apagar, it spegni).
 		return _t("Da, oprește receptorul")
 	return _t("Da, repornește")
 
 
 def _detalii(ce, r):
-	"""Ce trebuie stiut inainte de Da: inregistrarile, lucrarile, intrebarea care urmeaza pe televizor."""
+	"""What must be known before Yes: recordings, tasks, the question that follows on TV."""
 	d = []
 	if r.get("inregistrari"):
 		d.append(_t("Înregistrări în curs: %d.") % r["inregistrari"])
@@ -788,10 +870,10 @@ def _dupa(ce, intreaba, imagine=""):
 			"fundal. Se face numai dacă răspunzi Da acolo.")
 	if ce == "standby":
 		return _t("Receptorul trece în standby.")
+	if _receptor(ce):
+		return _t("Receptorul se repornește. Pagina se reîncarcă singură când răspunde din nou.")
 	if ce == "interfata":
 		return _t("Interfața se repornește. Pagina se reîncarcă singură în câteva secunde.")
-	if ce == "receptor":
-		return _t("Receptorul se repornește. Pagina se reîncarcă singură când răspunde din nou.")
 	if ce == "flash":
 		return _t("Receptorul repornește în imaginea %s. Interfața web de aici răspunde din nou când pornești înapoi "
 			"imaginea HD Satelit.") % imagine
@@ -800,11 +882,13 @@ def _dupa(ce, intreaba, imagine=""):
 
 def fa(argumente, A=None, sesiune=None, SystemInfo=None, Standby=None, job_manager=None, fabrica_ceas=None, PM=None,
 		rezultat=None):
-	"""POST /api/power-execute: standby, repornirile si oprirea, in doi pasi. Refuzul pentru ?token= il da resursa."""
+	"""POST /api/power-execute: standby, restarts and shutdown, in two steps. Refusal for ?token= is given by resource."""
 	A = _a(A)
 	SI = _si(SystemInfo)
 	MC = _mc()
 	ce = argumente.get("ce", "")
+	if ce == "sterge-loc":
+		return _stergeLoc(argumente, _pm(PM), SI, rezultat)
 	if ce == "flash":
 		return _faImagine(argumente, PM, sesiune, SI, Standby, job_manager, fabrica_ceas, A, rezultat)
 	if ce not in A.CHEI + ("dupa-inregistrare", "anuleaza-dupa-inregistrare"):
@@ -841,8 +925,8 @@ def fa(argumente, A=None, sesiune=None, SystemInfo=None, Standby=None, job_manag
 
 def rute(baza, resource, A=None, sesiune=None, config=None, SystemInfo=None, Standby=None, job_manager=None,
 		fabrica_ceas=None, configfile=None, PM=None):
-	"""({nume: resursa de sub /api}, {nume: resursa paginii}). `baza` e HdsJsonResource din plugin.py; `sesiune` e o
-	functie care intoarce sesiunea enigma2 (implicit cea tinuta de plugin.py)."""
+	"""({name: resource under /api}, {name: page resource}). `baza` is HdsJsonResource from plugin.py; `sesiune` is a
+	function that returns the enigma2 session (implicitly the one held by plugin.py)."""
 	MC = _mc()
 
 	def _ses():
@@ -852,7 +936,7 @@ def rute(baza, resource, A=None, sesiune=None, config=None, SystemInfo=None, Sta
 			return None
 
 	class StareResource(baza):
-		"""GET /api/power: numai citire."""
+		"""GET /api/power: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -872,7 +956,7 @@ def rute(baza, resource, A=None, sesiune=None, config=None, SystemInfo=None, Sta
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class AutoResource(baza):
 		schimbaCeva = True
@@ -886,7 +970,7 @@ def rute(baza, resource, A=None, sesiune=None, config=None, SystemInfo=None, Sta
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class TextOprireResource(baza):
 		schimbaCeva = True
@@ -907,7 +991,7 @@ def rute(baza, resource, A=None, sesiune=None, config=None, SystemInfo=None, Sta
 				return self._eroare(request, refuz, 403)
 			try:
 				arg = MC.argumente(request, CHEI_FA, 40)
-				if arg.get("ce") == "flash" and arg.get("pas") != "renunta":
+				if arg.get("ce") in ("flash", "sterge-loc") and arg.get("pas") != "renunta":
 					def continua(SI):
 						from twisted.web.server import NOT_DONE_YET
 						plecat = [False]
@@ -925,18 +1009,18 @@ def rute(baza, resource, A=None, sesiune=None, config=None, SystemInfo=None, Sta
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # cu ?token= refuzat; din browser poarta cere POST
+			return self.render_POST(request)   # with ?token= refused; from browser port requires POST.
 
 	class ImaginiResource(baza):
-		"""GET /api/startup-multiple: numai citire, pe un fir separat (monteaza partitii numai pentru citit, pentru o clipa).
-		Cat merge o citire, o alta cerere primeste "in_curs" si pagina intreaba din nou."""
+		"""GET /api/startup-multiple: read-only, on a separate thread (mounts partitions read-only, for a moment). While a
+		read is running, another request receives "in_curs" and the page asks again."""
 
 		def render_GET(self, request):
 			try:
 				SI = dict(_si(SystemInfo))
 				if SI.get("HdsMultibootCitire") or not SI.get("HdsMultiboot"):
 					return self._raspunde(request, imagini(PM, SI))
-				# setarea "Ascunde locurile fara disc" se defineste aici, pe firul enigma2, nu pe firul citirii (AS561)
+				# "Hide locations without disk" setting is defined here, on enigma2 thread, not on read thread (AS561).
 				setare = getattr(_pm(PM), "setareAscundeFaraDisc", None)
 				if callable(setare):
 					try:
@@ -963,10 +1047,10 @@ def rute(baza, resource, A=None, sesiune=None, config=None, SystemInfo=None, Sta
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class KexecResource(baza):
-		"""GET /api/startup-multiple-kexec: numai citire."""
+		"""GET /api/startup-multiple-kexec: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -976,7 +1060,7 @@ def rute(baza, resource, A=None, sesiune=None, config=None, SystemInfo=None, Sta
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class KexecFaResource(baza):
-		"""POST ce=pachet (pe un fir) sau ce=instaleaza (pe firul enigma2), numai din browser."""
+		"""POST what=package (on a thread) or what=install (on enigma2 thread), only from browser."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -1002,10 +1086,10 @@ def rute(baza, resource, A=None, sesiune=None, config=None, SystemInfo=None, Sta
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # cu ?token= refuzat; din browser poarta cere POST
+			return self.render_POST(request)   # with ?token= refused; from browser port requires POST.
 
 	class StickResource(baza):
-		"""GET /api/startup-stick: numai citire, pe un fir (monteaza partitiile stickului)."""
+		"""GET /api/startup-stick: read-only, on a thread (mounts stick partitions)."""
 
 		def render_GET(self, request):
 			try:
@@ -1038,7 +1122,7 @@ def rute(baza, resource, A=None, sesiune=None, config=None, SystemInfo=None, Sta
 			return self.render_POST(request)
 
 	class PaginaResource(resource.Resource):
-		"""GET /power: pagina Standby si repornire."""
+		"""GET /power: Standby and restart page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -1066,7 +1150,10 @@ def pagina_text(stil, config_pagina):
 	inlocuiri["__SCURT_TV__"] = scurtTv()
 	for card, intrare in INTRARI.items():
 		inlocuiri["__DRUM_%s__" % card.upper()] = MC.drumHtml(intrare)
-	return MC.sablon(_traducePagina(PAGINA), stil, config_pagina, inlocuiri)
+	page = _traducePagina(PAGINA)
+	if _receptor("interfata"):
+		page = page.replace('id="card-interfata"', 'id="card-interfata" hidden')
+	return MC.sablon(page, stil, config_pagina, inlocuiri)
 
 
 def scurtTv():
@@ -1170,6 +1257,10 @@ __SCURT_TV__
       <div class="rand ascuns" id="imaginiFaraDiscRand">
         <label for="imaginiFaraDisc">Ascunde locurile fără disc</label>
         <select id="imaginiFaraDisc"><option value="0">Nu</option><option value="1">Da</option></select>
+      </div>
+      <div class="rand ascuns" id="imaginiCopieRand">
+        <label for="imaginiCopie">Copiază pe HDD înainte de ștergere</label>
+        <select id="imaginiCopie"><option value="0">Nu</option><option value="1">Da</option></select>
       </div>
       <p class="nota" id="imaginiRepornire">Receptorul repornește în imaginea aleasă, din memoria lui sau de pe card ori stick. Pe receptor: __DRUM_FLASH__.</p>
     </section>
@@ -1332,9 +1423,20 @@ function citesteImagini(){
       $("imaginiFaraDisc").value = d.ascunde_fara_disc ? "1" : "0";
       $("imaginiFaraDiscRand").classList.remove("ascuns");
     }
+    // FAG1612O: the HDD copy before deleting a slot, only with an HDD and a slot that can be deleted
+    $("imaginiCopieRand").classList.toggle("ascuns", !(d.result && d.copie_hdd && (d.locuri || []).some(function(x){ return x.sterge; })));
     (d.locuri || []).forEach(function(x, i){
       var r = document.createElement("div"); r.className = "status-linie";
       var s = document.createElement("span"); s.textContent = (d.randuri || [])[i] || x.imagine; r.appendChild(s);
+      if(x.sterge){
+        var del = document.createElement("button"); del.type = "button"; del.className = "rosu"; del.textContent = "Șterge";
+        del.addEventListener("click", function(){
+          var q = new URLSearchParams(); q.set("ce", "sterge-loc"); q.set("loc", x.loc);
+          if(d.copie_hdd){ q.set("copie", $("imaginiCopie").value); }
+          cuConfirmare("/api/power-execute", q, citesteImagini);
+        });
+        r.appendChild(del);
+      }
       if(x.alegere || x.pastreaza || x.pregatire){
         var b = document.createElement("button"); b.type = "button"; b.className = "rosu"; b.textContent = x.buton || (x.pastreaza ? "Keep this image selected" : "Pornește");
         b.addEventListener("click", function(){ faImagine(x.loc); }); r.appendChild(b);
@@ -1420,7 +1522,7 @@ function citesteStick(){
     var lu = d.lucrare || {};
     scrie("stickLucrare", lu.text && (lu.lucreaza || lu.gata) ? lu.text : "");
     stickUUID=d.uuid || "";
-    $("stickMod").classList.toggle("ascuns", !!d.o_data_numai);
+    $("stickMod").classList.toggle("ascuns", !!d.o_data_numai || !!d.intern);
     if(d.o_data_numai){
       var activare = document.createElement("label"); activare.textContent = (d.optiune || "Permite pornirea de pe stick") + " ";
       var alegere = document.createElement("select");
@@ -1440,10 +1542,17 @@ function citesteStick(){
     });
     filtruImagini("stick", d.locuri || []);
     stickBootoptions = !!d.bootoptions; stickTinte = d.tinte || [];
+    if(d.intern){
+      if(lu.gata && lu.ok){ citesteImagini(); }
+      $("card-stick").querySelector("h2").textContent=d.titlu;
+      $("stickSetari").parentElement.classList.add("ascuns");
+      $("stickPune").disabled=!!lu.lucreaza || !stickTinte.length || !(d.zipuri||[]).length;
+      $("stickTintaRand").querySelector("label").textContent=d.alege;
+    }
     $("stickInstalare").classList.toggle("ascuns", !d.stick && !stickBootoptions);
     $("stickTintaRand").classList.toggle("ascuns", !stickBootoptions);
     var st = $("stickTinta"); st.textContent = "";
-    var vide = document.createElement("option"); vide.value = ""; vide.textContent = "Alege explicit slotul extern și dispozitivul pentru instalare."; st.appendChild(vide);
+    var vide = document.createElement("option"); vide.value = ""; vide.textContent = d.alege || "Alege explicit slotul extern și dispozitivul pentru instalare."; st.appendChild(vide);
     stickTinte.forEach(function(x, i){var o=document.createElement("option");o.value=String(i);o.textContent=x.nume;st.appendChild(o);});
     Array.from($("stickSursa").options).forEach(function(o){o.disabled=stickBootoptions && o.value!=="zip";});
     if(stickBootoptions){$("stickSursa").value="zip";$("stickSetari").value="0";}
@@ -1485,8 +1594,8 @@ $("stickAdresa").value = "https://";
 $("stickPune").addEventListener("click", function(){
   if(stickBootoptions){
     var i=$("stickTinta").value, t=i!=="" ? stickTinte[Number(i)] : null;
-    if(!t){mesaj("Alege explicit slotul extern și dispozitivul pentru instalare.",true);return;}
-    faStick("instaleaza",t.loc,{sursa:"zip",cale:$("stickZip").value||"",setari:"0",disc:t.disc,identitate:t.identitate,intentia:"instalare-slot-extern"});
+    if(!t){mesaj($("stickTinta").options[0].textContent || "Alege explicit slotul extern și dispozitivul pentru instalare.",true);return;}
+    faStick("instaleaza",t.loc,{sursa:"zip",cale:$("stickZip").value||"",setari:"0",disc:t.disc,identitate:t.identitate,intentia:t.intentia||"instalare-slot-extern"});
     return;
   }
   faStick("instaleaza", "", {uuid:stickUUID, sursa: $("stickSursa").value, cale: $("stickZip").value || "", adresa: $("stickAdresa").value.trim(), setari: $("stickSetari").value});
@@ -1499,11 +1608,13 @@ $("stickPregateste").addEventListener("click", function(){
 });
 function faImagine(loc){
   var q = new URLSearchParams(); q.set("ce", "flash"); q.set("loc", loc);
-  cuConfirmare("/api/power-execute", q, function(d){
+  function dupaAlegere(d){
+    if(d.confirmare){ arataConfirmarea("/api/power-execute", q, d.confirmare, dupaAlegere); return; }
     if(d.result && d.reporneste === false){ citesteImagini(); citeste(); }
     else if(d.result && d.intreaba){ setTimeout(citeste, 3000); }
     else if(d.result){ asteapta = true; }
-  });
+  }
+  cuConfirmare("/api/power-execute", q, dupaAlegere);
 }
 function citeste(){
   return cerere("/api/power").then(function(d){
@@ -1565,6 +1676,7 @@ Array.prototype.forEach.call(document.querySelectorAll("button[data-fa]"), funct
 (function(){
   var f = new URLSearchParams(location.search).get("f");
   var card = f && /^[a-z]{3,12}$/.test(f) ? $("card-" + f) : null;
+  if(card && card.hidden && f === "interfata"){ card = $("card-receptor"); }
   if(card){ $("carduri").insertBefore(card, $("carduri").firstChild); }
   citeste().then(function(){ if(card && !card.classList.contains("ascuns")){ card.scrollIntoView({block: "start"}); } });
 })();
@@ -1575,11 +1687,11 @@ setInterval(function(){ if(!asteapta){ citeste(); } }, 10000);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -1587,6 +1699,7 @@ TEXTE_PAGINA = {
 	"html": (
 		N_("Slotul extern și dispozitivul"),
 		N_("Ascunde locurile fără disc"),
+		N_("Copiază pe HDD înainte de ștergere"),
 		N_("Keep the shutdown message until the interface exits"),
 		N_("Keep this image selected"),
 		N_("Standby și repornire"),
@@ -1688,10 +1801,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

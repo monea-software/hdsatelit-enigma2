@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Verificari de resurse statice pregatite in afara firului GUI."""
+"""Static resource checks prepared outside the GUI thread."""
 from contextvars import ContextVar
 from os import path
 import os
@@ -29,7 +29,7 @@ def activa():
 
 
 def _refuza():
-	# Fallbackul sincron nu trebuie sa regaseasca raspunsul vechi in alte cacheuri.
+	# The synchronous fallback must not find the old response in other caches.
 	from sys import modules
 	invalideaza()
 	skin = modules.get("skin")
@@ -49,7 +49,7 @@ def consulta(fel, cale):
 
 
 class _Urmarire:
-	"""Notificari locale; legaturile si sistemele neacoperite folosesc fallback."""
+	"""Local notifications; links and uncovered systems use fallback."""
 	def __init__(self, cai):
 		import ctypes
 		import select
@@ -108,7 +108,7 @@ class _Urmarire:
 			return False
 		if self.montari.poll(0):
 			return False
-		# Buget finit inclusiv sub o furtuna de evenimente fara legatura cu tema.
+		# Finite budget including under a storm of events unrelated to the theme.
 		for _i in range(4):
 			try:
 				data = os.read(self.fd, 65536)
@@ -192,7 +192,7 @@ class Cerere:
 				if self.oprita.is_set():
 					self.fotografie.inchide()
 			except Exception:
-				# Fara inotify, permisiuni, limita, legaturi: API-ul sincron ramane disponibil.
+				# Without inotify, permissions, limit, links: the synchronous API remains available.
 				pass
 			finally:
 				if urmarire is not None:
@@ -222,7 +222,7 @@ def semnTema():
 
 
 def planifica(nume_prefixe):
-	"""Superset finit al cailor citite de resolver, fara acces la filesystem."""
+	"""Finite superset of paths read by the resolver, without filesystem access."""
 	from Tools import Directories as D
 	rad = D.defaultPaths[D.SCOPE_SKIN][0]
 	cfg = D.defaultPaths[D.SCOPE_CONFIG][0]
@@ -282,7 +282,7 @@ def pregateste(screen, noduri, poze):
 
 
 def peEtape(screen, iteratie):
-	"""Fotografia este activa numai in next(), niciodata intre ticurile reactorului."""
+	"""The snapshot is active only in next(), never between reactor ticks."""
 	screen._hdsPregatesteResurse = True
 	try:
 		while True:

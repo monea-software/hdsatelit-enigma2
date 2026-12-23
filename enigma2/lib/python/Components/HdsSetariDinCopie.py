@@ -2,21 +2,21 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsSetariDinCopie.py: setarile puse la loc cat enigma2 ruleaza (importul, mai tarziu ecranele de copie).
+# HdsSetariDinCopie.py: settings put back while enigma2 is running (import, later copy screens).
 #
-# Ele nu se scriu in /etc/enigma2/settings: la iesirea curata configfile.save() (mytest.py) scrie peste fisier arborele
-# din memorie, deci o valoare pusa acolo se pierde la repornirea interfetei. Se scriu in settings.din-copie, numai
-# cheile puse la loc, cate un rand „config.<nume>=valoare”. tools/enigma2.sh.in le uneste peste settings inainte de
-# urmatoarea pornire a lui enigma2 (cheile din fisier castiga, celelalte raman), pastreaza settings de dinainte ca
-# settings.inainte-de-copie si scrie semnul garzii (.hds-setari-din-copie, secundele din /proc/uptime).
-# Garda (tot in enigma2.sh): 2 opriri neasteptate ale interfetei in 10 minute de la unire pun la loc settings de
-# dinainte (sau niciunul: nu existau setari inainte de unire) si muta setarile unite in settings.din-copie-cazut, care
-# ramane pana la o garda urmatoare; dupa 30 de minute fara asa ceva semnul si instantaneul se sterg (instantaneul are
-# si jetonul web). O repornire a receptorului inchide fereastra (semnul are pe randul 2 id-ul pornirii). Unirea nu
-# inlocuieste settings daca un pas nu se poate verifica (disc plin): fisierul in asteptare ramane pentru pornirea
-# urmatoare.
-# Aceleasi reguli pentru chei ca in enigma2.sh: numele potrivit cu TIPAR_CHEIE, niciodata jetonul interfetei web
-# (e al receptorului, nu al copiei), valoarea fara sfarsit de rand. Fisierul nu importa nimic din enigma2.
+# They are not written to /etc/enigma2/settings: on clean exit configfile.save() (mytest.py) overwrites the file
+# with the tree from memory, so a value put there is lost on interface restart. They are written to
+# settings.din-copie, only the keys put back, one row "config.<name>=value". tools/enigma2.sh.in merges them
+# over settings before the next boot of enigma2 (keys in file win, others remain), keeps previous settings as
+# settings.inainte-de-copie and writes the guard sign (.hds-setari-din-copie, seconds from /proc/uptime).
+# Guard (also in enigma2.sh): 2 unexpected interface stops in 10 minutes from merge put back previous settings
+# (or none: no settings existed before merge) and move merged settings to settings.din-copie-cazut, which remains
+# until a next guard; after 30 minutes without such, the sign and snapshot are deleted (snapshot also has the
+# web token). A receiver reboot closes the window (the sign has the boot ID on the 2 row). The merge does
+# not replace settings if a step cannot be verified (disk full): the pending file remains for the next boot.
+# Same rules
+# for keys as in enigma2.sh: name matched with TIPAR_CHEIE, never the web interface token (it belongs to
+# the receiver, not the copy), value without end of line. The file imports nothing from enigma2.
 
 import os
 import re
@@ -27,9 +27,9 @@ CALE_CAZUT = DOSAR + "/settings.din-copie-cazut"
 CALE_SEMN = DOSAR + "/.hds-setari-din-copie"
 CHEIE_JETON = "config.plugins.hdswebcontrol.token"
 TIPAR_CHEIE = re.compile(r"^config\.[A-Za-z0-9_.-]+$")
-# aceeasi limita ca in enigma2.sh: un fisier mai mare se sterge acolo, fara unire
+# same limit as in enigma2.sh: a larger file is deleted there, without merge
 MARIME_MAXIMA = 1024 * 1024
-# fereastra garzii, in secunde de la unire: aceeasi valoare ca HDS_SETARI_FEREASTRA din enigma2.sh
+# guard window, in seconds from merge: same value as HDS_SETARI_FEREASTRA in enigma2.sh
 FEREASTRA = 1800
 
 
@@ -43,8 +43,8 @@ def _valoare(v):
 
 
 def _citesteStrict(cale):
-	"""({cheie: valoare}, None); ({}, None) daca fisierul lipseste; (None, eroare) la orice alta eroare de citire,
-	ca un fisier necitit sa nu fie scris peste."""
+	"""({key: value}, None); ({}, None) if file is missing; (None, error) on any other read error, so
+	an unreadable file is not overwritten."""
 	chei = {}
 	try:
 		with open(cale, "r", encoding="utf-8", errors="surrogateescape") as f:
@@ -60,15 +60,15 @@ def _citesteStrict(cale):
 
 
 def citeste(cale=None):
-	"""{cheie: valoare} din fisierul in asteptare (ordinea din fisier); {} daca lipseste sau nu se poate citi."""
+	"""{key: value} from the pending file (order from file); {} if missing or unreadable."""
 	chei, _eroare = _citesteStrict(cale or CALE)
 	return chei or {}
 
 
 def scrie(chei, cale=None):
-	"""Adauga cheile la cele deja in asteptare (cele noi castiga) si scrie atomic (.nou, fsync, os.replace).
-	Intoarce (numarul cheilor in asteptare, eroare sau None). Cheile rele si jetonul web nu intra; daca nu ramane
-	nicio cheie buna, nu se scrie nimic."""
+	"""Adds keys to those already pending (new ones win) and writes atomically (.nou, fsync, os.replace).
+	Returns (number of pending keys, error or None). Bad keys and web token do not enter; if no good
+	key remains, nothing is written."""
 	cale = cale or CALE
 	noi = {}
 	for cheie, valoare in (chei or {}).items():
@@ -105,7 +105,7 @@ def scrie(chei, cale=None):
 
 
 def _uptime():
-	"""Secundele de la pornirea receptorului (acelasi ceas ca enigma2.sh); None daca /proc/uptime nu se poate citi."""
+	"""Seconds from receiver boot (same clock as enigma2.sh); None if /proc/uptime cannot be read."""
 	try:
 		with open("/proc/uptime", "r") as f:
 			return int(float(f.read().split()[0]))
@@ -114,9 +114,9 @@ def _uptime():
 
 
 def _gardaPornita(cale_semn, acum=None):
-	"""Garda lucreaza numai in fereastra: semnul are numarul unirii si au trecut mai putin de FEREASTRA secunde de
-	atunci. enigma2.sh inchide fereastra numai la o pornire sau o iesire a lui enigma2, deci un semn ramas dupa 30 de
-	minute nu mai inseamna „in proba”. Fara ceas (probele de pe PC): semnul cu numar ajunge."""
+	"""Guard works only in the window: the sign has the merge number and less than WINDOW seconds have passed
+	since then. enigma2.sh closes the window only on an enigma2 boot or exit, so a sign left after 30 minutes
+	no longer means "in test". Without clock (PC tests): the sign with number arrives."""
 	try:
 		with open(cale_semn, "r") as f:
 			rand = f.readline()
@@ -133,8 +133,8 @@ def _gardaPornita(cale_semn, acum=None):
 
 
 def stare(cale=None, cale_cazut=None, cale_semn=None, acum=None):
-	"""Pentru ecranul importului si pentru interfata web: cheile in asteptare, garda pornita (unire in ultimele 30 de
-	minute) si setarile scoase de garda. acum: secundele de la pornire (numai pentru probe)."""
+	"""For the import screen and web interface: pending keys, guard on (merge in the last 30 minutes)
+	and settings removed by the guard. now: seconds from boot (only for tests)."""
 	return {
 		"asteapta": len(citeste(cale)),
 		"garda": _gardaPornita(cale_semn or CALE_SEMN, acum),
@@ -143,7 +143,7 @@ def stare(cale=None, cale_cazut=None, cale_semn=None, acum=None):
 
 
 def texteStare(st=None):
-	"""Randurile de afisat pe televizor si in web (traduse pe receptor)."""
+	"""Lines to display on TV and web (translated on receiver)."""
 	st = stare() if st is None else st
 	randuri = []
 	if st.get("asteapta"):

@@ -2,41 +2,41 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsTimpCautare.py - cat dureaza un transponder la cautarea canalelor pe acest receptor, invatat din cautarile facute.
+# HdsTimpCautare.py - how long a transponder takes during channel scanning on this receiver, learned from previous scans.
 #
-# De ce: timpul ramas al cautarii (Components/ServiceScan.py) se calcula numai din transponderele cautarii de acum, deci
-# fiecare cautare incepea cu „se calculează” si nu tinea minte nimic; primul transponder de pe fiecare satelit (cu
-# rotirea antenei) nu intra deloc in estimare.
+# Why: the remaining scan time (Components/ServiceScan.py) was calculated only from the current scan's transponders, so every
+# scan started with "calculating" and remembered nothing; the first transponder of each satellite (with antenna rotation)
+# was not included in the estimate at all.
 #
-# Ce face modulul:
-#   - tine minte secundele pe transponder pe fel de cautare: cheia „<fel>:<pozitie>:<mod>”, cu fel = sat / cablu /
-#     terestru, pozitia orbitala (zecimi) numai la satelit, mod = retea (cu NIT, transpondere noi) sau simplu;
-#   - media se tine ca medie cu uitare (cea mai noua cautare cantareste cel mai mult), plafonata la MASURATORI_MAX
-#     masuratori, ca o antena sau un LNB schimbat sa se vada dupa cateva cautari;
-#   - estimarea pentru o cheie: masuratorile ei; altfel media celorlalte chei de acelasi fel si mod, apoi de acelasi
-#     fel; fara nicio masuratoare, valorile de pornire PORNIRE_S (presupuneri, inlocuite de prima cautare);
-#   - timpul rotirii antenei intre doi sateliti vine din viteza invatata a motorului (Components/HdsMotorViteza.py, prin
-#     Components/HdsCulegereTotala.secunde_mutare), nu de aici.
-# Pastrare: /etc/enigma2/hds-cautare-timpi.json, scris o data la sfarsitul unei treceri a cautarii, in .nou si apoi
-# os.replace. La import nu se atinge nimic din enigma.
+# What the module does:
+#   - remembers seconds per transponder per scan type: key "<type>:<position>:<mode>", with type = sat / cable /
+#     terrestrial, orbital position (tenths) only for satellite, mode = network (with NIT, new transponders) or simple;
+#   - average is kept as a moving average (newest scan weighs most), capped at MASURATORI_MAX
+#     measurements, so an antenna or LNB change is seen after a few scans;
+#   - estimate for a key: its measurements; otherwise average of other keys of same type and mode, then same
+#     type; without any measurement, starting values PORNIRE_S (assumptions, replaced by first scan);
+#   - antenna rotation time between two satellites comes from learned motor speed (Components/HdsMotorViteza.py, via
+#     Components/HdsCulegereTotala.secunde_mutare), not from
+# here. Storage: /etc/enigma2/hds-cautare-timpi.json, written once at the end of a scan pass, in .nou then
+# os.replace. On import, nothing from enigma is touched.
 import json
 import os
 import time
 import threading
 
 FISIER = "/etc/enigma2/hds-cautare-timpi.json"
-# presupunerile de dinainte de prima cautare masurata (secunde pe transponder: acordul, tabelele PAT/SDT/NIT si
-# transponderele fara semnal, care asteapta pana la capatul timpului lor)
+# assumptions before first measured scan (seconds per transponder: tuning, PAT/SDT/NIT tables, and
+# transponders without signal, which wait until the end of their time)
 PORNIRE_S = {"sat": 6.0, "cablu": 3.0, "terestru": 4.0}
-# cat cantareste o masuratoare noua fata de media de pana atunci, cand sunt deja multe
+# how much a new measurement weighs against the previous average, when there are already many
 MASURATORI_MAX = 40
 SECUNDE_MIN = 0.3
 SECUNDE_MAX = 120.0
-# cate transpondere „cantaresc” valorile invatate langa cele masurate in cautarea de acum (ServiceScan.py): dupa cateva
-# transpondere ritmul cautarii de acum conteaza mai mult
+# how many transponders "weigh" the learned values next to those measured in current scan (ServiceScan.py): after
+# a few transponders, current scan rhythm counts more
 GREUTATE_INVATAT = 2.0
-# modelul motorului (potrivirea din mutarile invatate) se ia cel mult o data la atatea secunde: estimarile se cer de
-# cateva ori pe secunda, iar mutarile invatate se schimba numai la o sosire
+# motor model (matching from learned moves) is taken at most once every so many seconds: estimates are requested
+# several times per second, and learned moves change only upon arrival
 MODEL_VALABIL_S = 30.0
 
 
@@ -45,13 +45,13 @@ def jurnal(text):
 
 
 def cheie(fel, pozitie=None, retea=False):
-	"""cheia unei cautari: sat:192:retea, cablu:-:simplu"""
+	"""scan key: sat:192:retea, cable:-:simplu"""
 	poz = str(int(pozitie)) if fel == "sat" and pozitie is not None else "-"
 	return "%s:%s:%s" % (fel, poz, "retea" if retea else "simplu")
 
 
 class Timpi(object):
-	"""secundele pe transponder invatate, pe cheie, pastrate in `fisier`"""
+	"""seconds on transponder learned, by key, kept in `fisier`"""
 
 	def __init__(self, fisier=None):
 		self.fisier = fisier or FISIER
@@ -97,7 +97,7 @@ class Timpi(object):
 			return False
 
 	def scrie_in_fundal(self):
-		"""Ultima fotografie asteapta un singur scriitor, fara fsync pe interfata."""
+		"""Last snapshot awaits a single writer, without fsync on interface."""
 		with self._scriereLacat:
 			self._scriereAsteapta = {k: dict(v) for k, v in self.chei.items()}
 			if self._scrierePornita:
@@ -123,8 +123,8 @@ class Timpi(object):
 			self.scrie(chei)
 
 	def estimare(self, k):
-		"""(secunde pe transponder, de unde): „masurat” (cheia insasi), „asemanator” (acelasi fel si mod, alt satelit,
-		sau acelasi fel), „pornire” (nicio masuratoare)"""
+		"""(seconds per transponder, source): "measured" (the key itself), "similar" (same type and mode, other satellite,
+		or same type), "startup" (no measurement)"""
 		v = self.chei.get(k)
 		if v:
 			return v["s"], "masurat"
@@ -137,8 +137,8 @@ class Timpi(object):
 		return PORNIRE_S.get(fel, PORNIRE_S["sat"]), "pornire"
 
 	def invata(self, k, secunde):
-		"""masuratorile unei treceri pentru cheia `k` (lista de secunde pe transponder); intoarce noua medie sau None.
-		Nu scrie pe disc (scrie() o data, la sfarsitul trecerii)."""
+		"""measurements of a pass for key `k` (list of seconds per transponder); returns new average or None.
+		Does not write to disk (scrie() once, at pass end)."""
 		bune = [float(s) for s in secunde if SECUNDE_MIN <= float(s) <= SECUNDE_MAX]
 		if not bune:
 			return None
@@ -173,7 +173,7 @@ _model = [None, 0.0]
 
 
 def modelMotor():
-	"""{t0, viteza} din mutarile invatate ale motorului (sau presupunerile lor), tinut MODEL_VALABIL_S; None la eroare"""
+	"""{t0, speed} from learned motor moves (or their assumptions), kept MODEL_VALABIL_S; None on error"""
 	acum = time.monotonic()
 	if _model[0] is None or acum - _model[1] > MODEL_VALABIL_S:
 		try:
@@ -186,8 +186,8 @@ def modelMotor():
 
 
 def secundeMutare(de_la, la, model=None):
-	"""cat ia rotirea antenei intre doua pozitii orbitale (zecimi), dupa viteza invatata a motorului (sau presupunerile
-	ei); 0 pe aceeasi pozitie; None daca nu se poate calcula. `model` = modelMotor() luat o data de cel care cheama."""
+	"""how long antenna rotation takes between two orbital positions (tenths), by learned motor speed (or its
+	assumptions); 0 on same position; None if uncalculatable. `model` = modelMotor() taken once by caller."""
 	if de_la is None or la is None or de_la == la:
 		return 0.0
 	try:

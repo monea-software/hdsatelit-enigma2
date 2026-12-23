@@ -2,119 +2,119 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# canale_web.py: lista de canale in interfata web (HdsWebControl): alegerea si pornirea canalului pe televizor.
+# canale_web.py: channel list in the web interface (HdsWebControl): choosing and starting the channel on the TV.
 #
-# Aceeasi pagina pe telefon, tableta si calculator: asezarea se schimba numai dupa latimea ecranului.
+# Same page on phone, tablet, and computer: layout changes only based on screen width.
 #
-# Ce arata si de unde:
-# - filele TV / Radio si lista aleasa: buchetele utilizatorului, cu aceleasi radacini ca lista de pe televizor
-#   (Screens/ChannelSelection.py, recallBouquetMode: bouquets.tv|radio cand „mai multe buchete” e pornit, altfel numai
-#   userbouquet.favourites), si „Toate canalele” (indexul cautarii de pe televizor, Screens/HdsCautareCanale.py);
-# - continutul unui buchet: exact lista de pe televizor (eServiceCenter.list(buchet).getContent("SN", False), ordinea
-#   din fisier), cu marcajele ca titluri de sectiune;
-# - numarul canalului: cel la care duc cifrele telecomenzii (InfoBarGenerics.zapToNumber: se numara numai canalele,
-#   fara marcaje si dosare, buchet dupa buchet; semnele numerotate de la Fast Scan nu se arata, dar se numara, ca pe
-#   televizor); in „Toate canalele” nu exista numar;
-# - emisiunea de acum (cu progresul) si cea urmatoare: eEPGCache.lookupEvent, cel mult MAX_EPG canale pe cerere; cu
-#   „Tradu EPG” titlul vine tradus NUMAI daca traducerea e deja in memorie (Components/HdsTraducereEpg.dinMemorie):
-#   lista de canale (pana la 100 de titluri pe cerere) nu porneste traduceri noi, ca sa nu consume cota;
-# - sigla: numai daca fisierul exista in caile lui Tools/PiconResolver.py, cu acelasi nume;
-# - cautarea dupa nume si filtrele: aceleasi grupe si aceleasi reguli ca pe televizor (Components/HdsIndexCanale.py:
-#   SAU in grup, SI intre grupe), aplicate listei alese; numerele de langa optiuni se numara pe lista aleasa.
+# What it shows and from where:
+# - TV / Radio tabs and the chosen list: user bouquets, with the same roots as the list on the TV
+#   (Screens/ChannelSelection.py, recallBouquetMode: bouquets.tv|radio when "more bouquets" is on, otherwise only
+#   userbouquet.favourites), and "All channels" (the search index from the TV, Screens/HdsCautareCanale.py);
+# - content of a bouquet: exactly the list from the TV (eServiceCenter.list(bouquet).getContent("SN", False), order
+#   from file), with markers as section titles;
+# - channel number: the one the remote control digits lead to (InfoBarGenerics.zapToNumber: only channels
+#   are counted, without markers and folders; Fast Scan numbered signs are not shown, but are counted, like
+#   on TV); in "All channels" there is no number;
+# - current show (with progress) and the next one: eEPGCache.lookupEvent, at most MAX_EPG channels per request; with "Translate
+#   EPG" the title comes translated ONLY if the translation is already in memory (Components/HdsTraducereEpg.dinMemorie):
+#   channel list (up to 100 titles per request) does not start new translations, so as not to consume quota;
+# - logo: only if the file exists in the paths of Tools/PiconResolver.py, with the same name;
+# - search by name and filters: same groups and same rules as on the TV (Components/HdsIndexCanale.py: OR in group,
+#   AND between groups), applied to the chosen list; numbers next to options are counted on the chosen list.
 #
-# Pornirea unui canal merge pe drumul listei de pe televizor, ca istoricul, „ultimul canal” si locul din lista sa fie
-# aceleasi ca dupa OK in lista: dintr-un buchet ca zapToNumber (clearPath, enterPath, setCurrentSelection, zap), din
-# „Toate canalele” ca rezultatul cautarii de pe televizor (hdsPunePeLista, zap). Selectia se verifica inainte de zap():
-# setCurrent pe un canal care lipseste din lista muta cursorul la capatul ei. Radio cu „mod radio separat” oprit: lista
-# TV porneste postul numai cu playService (ChannelSelection.hdsLaCanal); daca lista radio e deschisa pe televizor,
-# postul se pune in ea ca la OK acolo.
+# Starting a channel follows the TV list path, so that history, "last channel", and position in the list are the same
+# as after OK in the list: from a bouquet like zapToNumber (clearPath, enterPath, setCurrentSelection, zap), from
+# "All channels" like the search result on the TV (hdsPunePeLista, zap). Selection is verified before zap(): setCurrent
+# on a missing channel moves the cursor to the end of the list. Radio with "separate radio mode" off: TV list starts
+# the station only with playService (ChannelSelection.hdsLaCanal); if the radio list is open on the TV, the station
+# is placed in it as with OK there.
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; pornirea cere,
-# cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/channels-bouquets?fila=tv|radio         listele de ales si lista pe care sta televizorul
-#   GET  /api/channels-list?fila=&buchet=&text=&<grup>=v1,v2&de_la=&cate=  randurile (pe pagini), grupele de filtre
-#        (numerele lor: cate canale ar ramane cu optiunea bifata, gen_fatete)
-#   GET  /api/channels-list?fila=&buchet=toate&grupe=1      „Toate canalele” pe grupe: antetele (locul, numele, numarul)
-#        si grupa canalului de pe televizor (numai fara text si fara filtre)
-#   GET  /api/channels-list?fila=&buchet=toate&grupa=<cheie>&de_la=&cate=  randurile unei grupe (pagini pana la
-#        MAX_PAGINA_GRUPA)
-#   GET  /api/channels-list|canale-buchete?...&progres=1  202 cat se pregateste raspunsul, apoi raspunsul complet;
-#        browserul intreaba din nou dupa dupa_ms, fara sa reporneasca lucrul sau sa tina o conexiune lunga
-#   GET  /api/channels-epg?refs=r1,r2,...             emisiunea de acum si urmatoarea, cel mult MAX_EPG canale
-#   GET  /api/channels-now                           canalul de pe televizor
-#   GET  /api/channels-history                        canalele vazute de curand (Components/HdsIstoricCanale.py), ca pe televizor
-#   POST /api/channels-history-start?cheie=        porneste un canal din istoric, ca OK in fereastra Canale recente
-#   POST /api/channels-export?fila=&buchet=&text=&<grup>=v1,v2  playlistul intregii selectii, pregatit pe felii si fir
-#   POST /api/channels-start?fila=&buchet=&ref=[&varianta=1]  porneste canalul pe televizor (varianta=1: aleasa la
-#        "Alte variante", ramane cea aratata)
-#   POST /api/channels-favourite?fila=&buchet=&ref=&vrea=1|0  canalul in Favorite (1) sau scos (0): steluta randului
-#   POST /api/channels-startup?fila=&buchet=&ref=&vrea=1|0  receptorul porneste pe acest canal (1) sau pe ultimul canal
-#                                                   urmarit (0): butonul Pornire al randului, ca MENU > Pornește pe acest
-#                                                   canal pe televizor (0.7.5, LCS; Components/HdsListaSetari.py)
-#   POST /api/channels-rename-bouquet?fila=&buchet=<fisier>&nume=  numele nou al buchetului ales (butonul
-#        "Redenumește buchetul" de sus, ca MENU > Redenumește buchetul in lista buchetelor; 0.7.6, RBC); salvarea merge pe
-#        un fir: 202, apoi POST ?stare=1 pana la "gata" sau "eroare" (GET numai cu ?token=, ca celelalte)
-#   POST /api/channels-stream-relay?fila=&buchet=&ref=&vrea=1|0  canalul trece prin Stream Relay (1) sau nu (0): butonul SR
-#        al randului (0.7.0, Components/HdsStreamRelay.py; aceeasi lista ca meniul listei de pe televizor)
-#   GET  /api/channels-window-iptv                 fereastra pasilor la canalele IPTV (fi=1|0), config.usage.hds_iptv_fereastra
-#   GET  /api/channels-satellite-direct            alegerea intrarii directe in satelit
-#   GET  /api/channels-network-lists                listele retelelor, inclusiv cele ascunse
-#   POST /api/channels-network-lists-change?cheie=&vrea=1|0  Ascunde lista (1) / Arata lista (0), ca in meniu
-#   POST /api/channels-satellite-direct-change?vrea=1|0  aceeasi alegere ca in meniul listei
-#   POST /api/channels-window-iptv-change?vrea=1|0  fereastra pornita (1) sau oprita (0), casuta de sus a paginii; aceeasi
-#        setare ca pe televizor (Functiile televiziunii prin internet); numai fereastra, playerul ramane neschimbat
-#   GET  /api/channels-logo?p=<nume>                 sigla (PNG), numai un nume gasit pe disc
-#   GET  /channels                                    pagina
+# Routes (common gateway of HdsJsonResource: local network, then ?token= or the associated browser cookie; starting
+# requires, with cookie, POST, same origin, and panel CSRF
+#   header): GET /api/channels-bouquets?file=tv|radio lists to choose from and the list the TV is
+#   on GET /api/channels-list?file=&bouquet=&text=&<group>=v1,v2&de_la=&count= rows (on pages), filter groups
+#        (their numbers: how many channels would remain with the option
+#   checked, gen_fatete) GET /api/channels-list?file=&bouquet=all&groups=1 "All channels" by groups: headers (location,
+#        name, number) and the channel group from the TV (only without text
+#   and without filters) GET /api/channels-list?file=&bouquet=all&group=<key>&de_la=&count= rows of a group
+#        (pages up to
+#   MAX_PAGINA_GRUPA) GET /api/channels-list|channels-bouquets?...&progress=1 202 while the response is being
+#        prepared, then the complete response; the browser asks again after dupa_ms, without restarting
+#   the work or holding a long connection GET /api/channels-epg?refs=r1,r2,... current and next broadcast,
+#   at most MAX_EPG channels GET /api/channels-now the channel on the TV
+#   GET /api/channels-history recently watched channels (Components/HdsIstoricCanale.py), as on the TV POST
+#   /api/channels-history-start?key= starts a channel from history, as OK in the Recent Channels window POST
+#   /api/channels-export?file=&bouquet=&text=&<group>=v1,v2 playlist of the entire selection, prepared in slices and thread
+#   POST /api/channels-start?file=&bouquet=&ref=[&variant=1] starts the channel on the TV (variant=1: chosen
+#        at "Other variants", remains the
+#   one shown) POST /api/channels-favourite?file=&bouquet=&ref=&want=1|0 channel in Favorites (1) or removed
+#   (0): row star POST /api/channels-startup?file=&bouquet=&ref=&want=1|0 receiver starts on this channel (1) or
+#                                                   on the last watched channel (0): Start button of the row, as MENU
+#                                                   > Start on this channel on the TV (0.7.5, LCS;
+#   Components/HdsListaSetari.py) POST /api/channels-rename-bouquet?file=&bouquet=<file>&name= new
+#        name of the chosen bouquet (top "Rename bouquet" button, as MENU > Rename bouquet in the bouquet list; 0.7.6,
+#        RBC); saving runs on a thread: 202, then POST ?status=1 until "done" or "error" (GET only
+#   with ?token=, like the others) POST /api/channels-stream-relay?file=&bouquet=&ref=&want=1|0 channel passes through
+#        Stream Relay (1) or not (0): SR button of the row (0.7.0, Components/HdsStreamRelay.py; same
+#   list as the TV list menu) GET /api/channels-window-iptv window of steps for IPTV channels (fi=1|0),
+#   config.usage.hds_iptv_fereastra GET /api/channels-satellite-direct choice of direct
+#   satellite input GET /api/channels-network-lists network lists, including hidden ones
+#   POST /api/channels-network-lists-change?key=&want=1|0 Hide list (1) / Show list (0), as in the menu
+#   POST /api/channels-satellite-direct-change?want=1|0 same choice as in the list menu
+#   POST /api/channels-window-iptv-change?want=1|0 window started (1) or stopped (0), top box
+#        of the page; same setting as on the TV (Internet TV functions); only window, player
+#   remains unchanged GET /api/channels-logo?p=<name> logo (PNG), only
+#   one name found on disk GET /channels page
 #
-# VEZI LIVE SI PLAYLISTURI: fiecare canal are, langa stea si "Ghid", butonul "Vezi live": un dialog in
-# pagina (nu o fereastra noua) cu playerul comun /tv/player.js (imaginea, stratul receptorului peste ea, butoanele sub
-# ea, ecran intreg, inchidere si cu Esc). Fereastra, butonul si descarcarea playlistului sunt codul comun cu pagina
-# /search (vezi_live_web.py, pus in pagina de vezi_live_web.inPagina); aici raman numai mutaTv (televizorul trece pe
-# canal prin /api/channels-start) si strangerea listei. Playerul verifica intai canalul (/api/tv-check) si, daca nu
-# se poate reda acum in browser, arata motivul fara sa porneasca nimic; "Descarca playlist (M3U)" ramane (VLC reda si
-# MPEG-2). "Exporta playlist (M3U)" trimite selectia la POST /api/channels-export; receptorul parcurge intreaga lista
-# pe felii si formateaza fisierul pe un fir: adresele au cheia playlistului, nu jetonul API. Pagina are
-# politica continutului paginii /tv (tv_web.CSP_TV): scripturile de pe receptor si redarea prin MediaSource (blob:).
-# "Adresa fixa pentru un aparat" (aparate_web.py): lista si filtrele de acum devin sursa unui aparat din casa (cheie
-# fara termen, playlist citit din nou la fiecare cerere, ghid XMLTV); fereastra, stilul, scriptul comun (si deschiderea
-# ferestrei, aparatDeschide, comuna cu /search) si textele traduse vin din aparate_web.inPagina. Siglele aparatelor se
-# citesc prin cere_sigla, ca /api/channels-logo.
-# RANDURILE CARE ARATA LA FEL (acelasi nume si aceleasi semne, de pilda acelasi canal pe trei SID-uri ale aceluiasi
-# transponder): langa semne vine ce le deosebeste ("d" in rand: pozitia, frecventa si polarizarea, furnizorul sau
-# SID-ul; HdsIndexCanale.deosebiri_treptat), socotit pe toate randurile gasite, nu numai pe pagina ceruta.
-# Fila se trimite ca „fila”, nu ca „tip”: „tip” e numele unei grupe de filtre (TV, Radio, DAB+, T2, Internet).
-# VARIANTELE ACELUIASI CANAL PE ACELASI SATELIT (Components/HdsVarianteCanal.py, ca lista de pe televizor): in "Toate
-# canalele" fara text si fara filtre (lista pe grupe, ca "Sateliți" pe televizor) se arata o singura varianta, cu
-# butonul "Alte variante (N)" ("v" in rand: referinta si textul fiecareia); alegerea porneste pe televizor
-# (/api/channels-start cu varianta=1) si ramane cea aratata, ca la MENU pe televizor. Cautarea si filtrele arata toate
-# variantele (ca ecranul de cautare de pe televizor); buchetele raman cum le-a facut omul.
+# WATCH LIVE AND PLAYLISTS: each channel has, next to the star and "Guide", the "Watch live" button: a
+# dialog on the page (not a new window) with the common player /tv/player.js (image, receiver layer over it, buttons below
+# it, full screen, close and with Esc). The window, button, and playlist download are common code with the /search page
+# (vezi_live_web.py, put in the page by vezi_live_web.inPagina); here only mutaTv remain (the TV switches to the channel
+# via /api/channels-start) and list gathering. The player first checks the channel (/api/tv-check) and, if it cannot
+# be played now in the browser, shows the reason without starting anything; "Download playlist (M3U)" remains (VLC also
+# plays MPEG-2). "Export playlist (M3U)" sends the selection to POST /api/channels-export; the receiver traverses the
+# entire list in slices and formats the file on a thread: addresses have the playlist key, not the API
+# token. The page has the content policy of the /tv page (tv_web.CSP_TV): scripts from the receiver and playback via
+# MediaSource (blob:). "Fixed address for a device" (aparate_web.py): current list and filters become the source for a
+# device in the house (key without term, playlist re-read at each request, XMLTV guide); window, style, common script (and
+# window opening, aparatDeschide, common with /search) and translated texts come from aparate_web.inPagina. Device logos
+# are read via cere_sigla, like /api/channels-logo.
+# ROWS THAT LOOK THE SAME (same name and same signs, for example the same channel on three SIDs of the same transponder):
+# next to the signs comes what distinguishes them ("d" in row: position, frequency and polarization, provider or
+# SID; HdsIndexCanale.deosebiri_treptat), calculated on all found rows, not only on the requested page.
+# File is sent as "file", not as "type": "type" is the name of a filter group (TV, Radio, DAB+, T2, Internet).
+# VARIANTS OF THE SAME CHANNEL ON THE SAME SATELLITE (Components/HdsVarianteCanal.py, like the TV list): in "All
+# channels" without text and without filters (list by groups, like "Satellites" on the TV) a single variant is
+# shown, with the "Other variants (N)" button ("v" in row: reference and text of each); choice starts on the
+# TV (/api/channels-start with variant=1) and remains the one shown, as with MENU on the TV. Search and filters show
+# all variants (like the search screen on the TV); bouquets remain as the user made them.
 #
-# FAVORITE: fiecare rand are steluta lui („f”: 1 cand canalul e in Favorite-le filei,
-# userbouquet.favourites.tv|radio). Steluta trimite starea ceruta (vrea=1|0), nu „schimba”: o stare deja buna (de
-# pilda schimbata intre timp de pe televizor) nu se intoarce. Pune si scoate aceeasi functie ca tasta FAV de pe
-# televizor (Components/HdsFavorite.py), pe referinta DIN LISTA aleasa, ca pornirea. Dupa schimbare listele din memorie
-# se uita pe loc (semnatura fisierelor poate prinde o schimbare in aceeasi clipa abia la cererea urmatoare), iar lista
-# de pe televizor se citeste din nou daca sta pe Favorite (ascultatorul din ChannelSelection).
+# FAVORITES: each row has its star ("f": 1 when the channel is in the file's Favorites,
+# userbouquet.favourites.tv|radio). The star sends the requested state (want=1|0), not "toggle": an already good
+# state (e.g., changed in the meantime from the TV) does not return. It adds and removes the same function as the
+# FAV button on the TV (Components/HdsFavorite.py), on the reference FROM THE CHOSEN LIST, like starting. After change,
+# lists in memory are forgotten immediately (file signature might catch a change at the same moment only at the next
+# request), and the TV list is re-read if it stays on Favorites (listener in ChannelSelection).
 #
-# FIRUL: construirea listelor si numararea filtrelor ruleaza pe firul enigma2 in felii de cel mult BUGET_S (generatoare
-# care cedeaza dupa cel mult UNITATE intrari), iar raspunsul pleaca la sfarsit (NOT_DONE_YET). Toate lucrarile au UN
-# singur planificator cu UN singur eTimer: o bataie ruleaza o singura felie, apoi ceasul se pune din nou la cel putin
-# PAUZA_MS. Motivul: lib/base/ebase.cpp (processOneEvent) ruleaza intr-un while toate ceasurile scadente inainte de
-# poll(), iar un eTimer pornit cu 0 ms e scadent pe loc; felii legate prin ceasuri de 0 ms (sau ceasuri separate pentru
-# doua lucrari) ar tine firul fara ca tastele si soclurile sa fie citite. Cu un singur ceas pus la 1 ms dupa felie,
-# poll() ruleaza intre oricare doua felii, oricate lucrari ar fi. Bariere: cel mult o constructie in curs pe fel (a doua
-# cerere asteapta rezultatul primei); termen TERMEN_S (504), cel mult MAX_LUCRARI in lucru (503).
-# Browserul foloseste progres=1: cel mult MAX_PREGATIRI lucrari continua intre cereri scurte (202), cu termenul
-# TERMEN_PREGATIRE_S. O cautare inlocuita nu mai intreaba dupa raspuns si cedeaza locul sub presiune; 503 se reincearca
-# numai cat cititorul mai este activ. Raspunsul terminat se consuma o data, iar listele si cautarile raman in memorie.
-# Cautarea siglelor pe disc si citirea lor ruleaza pe doua fire separate, cu termen pe fiecare lucrare, iar rezultatul
-# se preda firului enigma2 printr-un eTimer (reactor.callLater nu trezeste bucla enigma2).
-# Indexul cautarii (memoria comuna a modulului HdsIndexCanale, pe care o schimba si ecranul de cautare) se ia ca la
-# ecranul de cautare, fara sa tina firul enigma2 (gen_index): cel din memorie, facut din fisierele de acum; cand nu e
-# la zi, pregatirea unuia nou porneste in fundal (fisierele pe un fir, masuratorile si pistele in felii scurte), iar
-# cand nu exista niciunul pentru fisierele de acum, cererea il asteapta cu pauze. Inainte se incarca dintr-o bucata
-# (index_cu_piste), iar prima cerere dupa o schimbare a pistelor sau a masuratorilor tinea firul secunde intregi.
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau un furnizor fals (M).
+# THREAD: building lists and counting filters runs on thread enigma2 in slices of at most BUGET_S (generators that yield
+# after at most UNIT entries), and the response leaves at the end (NOT_DONE_YET). All jobs have ONE single scheduler
+# with ONE single eTimer: a beat runs a single slice, then the clock is set again to at least PAUZA_MS. Reason:
+# lib/base/ebase.cpp (processOneEvent) runs in a while all due clocks before poll(), and a eTimer started with 0 ms is
+# due immediately; slices linked by 0 ms clocks (or separate clocks for two jobs) would hold the thread without keys and
+# sockets being read. With a single clock set to 1 ms after the slice, poll() runs between any two slices, no matter
+# how many jobs there are. Barriers: at most one construction in progress per slice (second request waits for the result
+# of the first); term TERMEN_S (504), at most MAX_LUCRARI in work (503). Browser uses progress=1:
+# at most MAX_PREGATIRI jobs continue between short requests (202), with term TERMEN_PREGATIRE_S. A replaced search
+# no longer asks for the response and yields the place under pressure; 503 is retried only as long as the reader is still
+# active. The finished response is consumed once, and lists and searches remain in memory. Searching for logos on disk
+# and reading them runs on two separate threads, with a term on each job, and the result is handed to the thread enigma2
+# through a eTimer (reactor.callLater does not wake the enigma2 loop). Search index (common
+# memory of the HdsIndexCanale module, which the search screen also changes) is taken as in the search screen,
+# without holding the enigma2 thread (gen_index): the one in memory, made from current files; when it is not up to date,
+# preparing a new one starts in the background (files on a thread, measurements and tracks in short slices), and
+# when none exists for the current files, the request waits for it with pauses. Previously it loaded in one piece
+# (index_cu_piste), and the first request after a change of tracks or measurements held the thread for whole
+# seconds. The file imports nothing from enigma2 on load: PC probes provide a fake provider (M).
 
 import os
 import re
@@ -126,7 +126,7 @@ TOATE = "toate"
 TIPURI = ("tv", "radio")
 MAX_EPG = 50
 MAX_PAGINA = 200
-MAX_PAGINA_GRUPA = 500    # limita API pentru grupa=; browserul cere numai 100 de randuri o data
+MAX_PAGINA_GRUPA = 500    # API limit for group=; the browser requests only 100 rows at a time
 IMPLICIT_PAGINA = 100
 MAX_TEXT = 40
 MAX_NUME = 128
@@ -134,43 +134,43 @@ MAX_TITLU = 256
 MAX_REF = 600
 MAX_SIGLA = 256 * 1024
 BUGET_S = 0.008
-ASTEAPTA_INDEX_MS = 100   # pauza intre doua priviri dupa indexul pregatit in fundal
+ASTEAPTA_INDEX_MS = 100   # pause between two looks after the index prepared in the background
 JURNAL_FELIE_S = 0.050
-PAUZA_MS = 1              # intre doua felii (vezi FIRUL: un ceas de 0 ms nu lasa poll() sa ruleze)
-UNITATE = 50              # intrari (randuri, canale) pe un pas de generator
-TERMEN_S = 10             # o cerere pe felii care nu termina in atat primeste 504
-TERMEN_PREGATIRE_S = 120  # pregatire ceruta cu progres=1; fiecare raspuns HTTP ramane scurt
-MAX_PREGATIRI = 4         # lucrari independente de conexiunea HTTP; polling-ul nu ocupa un loc
-MAX_LUCRARI = 8           # cereri pe felii in lucru deodata; peste: 503
-ASTEAPTA_BARIERA_MS = 10  # cat doarme o cerere care asteapta constructia aceleiasi liste
+PAUZA_MS = 1              # between two slices (see THREAD: a 0 ms clock does not let poll() run)
+UNITATE = 50              # entries (rows, channels) per generator step
+TERMEN_S = 10             # a slice-based request that does not finish in this time receives 504
+TERMEN_PREGATIRE_S = 120  # preparation requested with progress=1; each HTTP response remains short
+MAX_PREGATIRI = 4         # tasks independent of the HTTP connection; polling does not occupy a slot
+MAX_LUCRARI = 8           # slice-based requests in progress simultaneously; over: 503
+ASTEAPTA_BARIERA_MS = 10  # how long a request sleeps while waiting for the construction of the same list
 VIATA_LISTA_S = 60
 VIATA_EPG_S = 30
 VIATA_SIGLE_S = 600
 ASTEAPTA_SIGLE_S = 3
-TERMEN_CITIRE_S = 5       # citirea unei sigle pe fir
-TERMEN_CAUTARE_S = 60     # cautarea siglelor pe disc (un disc USB adormit se trezeste in cateva secunde)
+TERMEN_CITIRE_S = 5       # reading a logo on a thread
+TERMEN_CAUTARE_S = 60     # searching for logos on disk (a sleeping USB disk wakes up in a few seconds)
 MAX_LISTE = 8
 MAX_SIGLE_MEMORIE = 200
 
 MARCAJ = 64          # eServiceReference.isMarker
 DOSAR = 1            # eServiceReference.isDirectory
-SEMN_NUMEROTAT = 256 # eServiceReference.isNumberedMarker: randul „-” pus de Fast Scan in locul unui numar nefolosit
+SEMN_NUMEROTAT = 256 # eServiceReference.isNumberedMarker: the "-" row placed by Fast Scan in place of an unused number
 
 _REF = re.compile(r"^\d{1,4}:\d{1,5}(:[0-9A-Fa-f]{1,8}){8}:")
 _NUME_SIGLA = re.compile(r"(?:[0-9A-Fa-f]{1,8}(?:_[0-9A-Fa-f]{1,8}){9}|[a-z0-9]+)\Z")
 _FISIER_BUCHET = re.compile(r'FROM BOUQUET "([^"]{1,250})"')
-# 0.7.7 (UTF): id-ul unui buchet in pagina e numele fisierului lui, judecat dupa ce nu are voie sa aiba, ca in editorul
-# de canale (Components/HdsEditorCanaleDate._NUME_FISIER; scrisa si aici: fisierul nu importa alte module la incarcare):
-# / si \ (cai), ghilimelele, : si %, caracterele de control (si C1), LS si PS, octetii care nu sunt UTF-8, punctul la
-# inceput (., ..); cel mult 250 de octeti UTF-8. Tiparul vechi, numai ASCII, dadea buchetelor cu diacritice, spatiu
-# sau & in nume (Türksat 42E) un id b<loc>, fara redenumire si fara locul lor in alegerea buchetului.
+# 0.7.7 (UTF): a bouquet's id on the page is its filename, judged by what it is not allowed to have, as in the channel
+# editor (Components/HdsEditorCanaleDate._NUME_FISIER; also written here: the file does not import other modules upon loading):
+# / and \ (paths), quotes, : and %, control characters (and C1), LS and PS, non-UTF-8 bytes, dot at the beginning (.,
+# ..); at most 250 UTF-8 bytes. The old pattern, ASCII only, gave bouquets with diacritics, spaces, or & in the name
+# (Türksat 42E) an id b<location>, without renaming and without their place in the bouquet selection.
 MAX_OCTETI_BUCHET = 250
 _TIPAR_ID_BUCHET = re.compile('^[^.\\x00-\\x1f\\x7f-\\x9f/\\\\":%\\u2028\\u2029\\ud800-\\udfff]'
 	'[^\\x00-\\x1f\\x7f-\\x9f/\\\\":%\\u2028\\u2029\\ud800-\\udfff]*\\Z')
 
 
 class _IdBuchet(object):
-	"""_ID_BUCHET: match(id) ca la un tipar re (None sau potrivirea), cu lungimea numarata in octeti UTF-8."""
+	"""_ID_BUCHET: match(id) like a re pattern (None or the match), with length counted in UTF-8 bytes."""
 
 	def match(self, id_):
 		if not isinstance(id_, str):
@@ -189,10 +189,10 @@ _REF_PUBLIC = re.compile(r"^canal-[0-9a-f]{32}$")
 
 
 def ref_publica(ref, c=False):
-	"""Referintele cu o cale raman numai pe receptor; identificatorul nu permite recuperarea adresei.
-	Se calculeaza din flux fara numele de la coada si cu campurile scrise la fel (hex mic), ca acelasi canal din buchet si
-	de pe televizor (care il poate scrie cu alt nume) sa aiba acelasi identificator, deci sa fie marcat in lista.
-	`c`: campurile deja citite cu _campuri(ref) (Rand le citeste o singura data pentru toate trei)."""
+	"""References with a path remain only on the receiver; the identifier does not allow address recovery. It
+	is calculated from the stream without the name at the end and with fields written the same way (lowercase hex), so that the same
+	channel from the bouquet and from the TV (which may write it with a different name) has the same identifier, thus being
+	marked in the list. `c`: fields already read with _campuri(ref) (Row reads it only once for all three)."""
 	if c is False:
 		c = _campuri(ref)
 	if c is not None and c[1]:
@@ -207,7 +207,7 @@ def cheie_publica(ref, cheie):
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -217,8 +217,8 @@ def _t(text):
 
 
 def ngettext(unu, multe, n, X):
-	"""Pluralul tradus prin HdsIndexCanale.ngettext (formele din Plural-Forms ale limbii; netradus, regula romaneasca:
-	msgid-urile sunt in romana). Chemat cu numele simplu, ca xgettext sa vada textul (ngettext e cuvant-cheie implicit)."""
+	"""Plural translated via HdsIndexCanale.ngettext (forms from the language's Plural-Forms; untranslated, Romanian rule:
+	msgids are in Romanian). Called with the simple name, so xgettext sees the text (ngettext is an implicit keyword)."""
 	return X.ngettext(unu, multe, n)
 
 
@@ -227,22 +227,22 @@ def _jurnal(text):
 
 
 def curat(text, maxim=MAX_NUME):
-	"""Text venit din satelit (nume, titluri EPG): fara caractere de control si surogate, taiat la `maxim`."""
+	"""Text coming from satellite (names, EPG titles): without control characters and surrogates, truncated at `maximum`."""
 	if text is None:
 		return ""
 	if isinstance(text, bytes):
 		text = text.decode("utf-8", "replace")
 	text = _CONTROL.sub("", str(text)).strip()
-	# o adresa are mereu „//”; fara el cautarea nu mai ruleaza (pe receptorul de probe era o treime din curatarea a 36 846 de nume)
+	# an address always has "//"; without it, the search no longer runs (on the test receiver it was a third of the cleanup of 36,846 names)
 	if "//" in text and _ADRESA_IN_TEXT.search(text):
 		return "?"
 	return text[:maxim]
 
 
-# ---------------------------------------------------------------- referintele
+# ---------------------------------------------------------------- references
 
 def ref_buna(text):
-	"""O referinta de serviciu cu forma enigma2 (tip:steaguri:8 campuri hex:...), fara caractere de control."""
+	"""A service reference in enigma2 format (type:flags:8 hex fields:...), without control characters."""
 	return bool(text) and (bool(_REF_PUBLIC.fullmatch(text)) or
 		(len(text) <= MAX_REF and _REF.match(text) is not None and _CONTROL.search(text) is None))
 
@@ -262,17 +262,28 @@ def steaguri(ref):
 	return c[0][1] if c else 0
 
 
-# Canalele de internet (Components/HdsIptvSurse.refCanal): 4097 cu calea releului local; ghidul lor sta in acelasi cache, sub SID/TSID/ONID
-_CALE_IPTV = "http%3a//127.0.0.1%3a8897/tv/"
-
-
 def _eIptv(campuri, cale):
-	return campuri[0] == 4097 and (not cale or cale.lower().startswith(_CALE_IPTV))
+	# Same header as in aplicatii_web.ref_epg, including for direct bouquets.
+	if campuri[0] not in (4097, 5001, 5002) or campuri[1] & (128 | SEMN_NUMEROTAT | 512):
+		return False
+	if not (0 < campuri[2] <= 65535 and 0 < campuri[3] <= 65535 and
+			0 <= campuri[4] <= 65535 and 0 <= campuri[5] <= 65535 and (campuri[4] or campuri[5])):
+		return False
+	if not cale:
+		return True
+	from urllib.parse import unquote, urlsplit
+	try:
+		adresa = unquote(cale)
+		if any(ch.isspace() or ord(ch) < 32 or 127 <= ord(ch) <= 159 for ch in adresa):
+			return False
+		u = urlsplit(adresa)
+		return u.scheme in ("http", "https", "rtsp", "rtmp", "mms", "udp") and bool(u.hostname) and u.port != 0
+	except ValueError:
+		return False
 
 
 def ref_epg(ref, c=False):
-	"""Referinta DVB fara nume si fara cale, cu hex mare (cum o scrie toString), pentru EPG; la un canal de internet, 4097 fara
-	cale (ghidul lui adus de Components/HdsIptvEpg); None la celelalte fluxuri."""
+	"""The channel's DVB or IPTV header, without address and name."""
 	if c is False:
 		c = _campuri(ref)
 	if c is None:
@@ -283,13 +294,13 @@ def ref_epg(ref, c=False):
 	if campuri[0] == 1 and not cale:
 		return "1:0:" + ":".join("%X" % v for v in campuri[2:10]) + ":"
 	if _eIptv(campuri, cale):
-		return "4097:0:" + ":".join("%X" % v for v in campuri[2:10]) + ":"
+		return "%d:0:" % campuri[0] + ":".join("%X" % v for v in campuri[2:10]) + ":"
 	return None
 
 
 def cheie_epg(c):
-	"""Aceeasi conditie ca ref_epg, dar ca un singur numar intreg (cele 8 campuri hex, fiecare sub 2**32 dupa _REF, puse
-	unul dupa altul; exact, fara formatarea textului si cat un text in memorie): ce tine lista minte pentru
+	"""Same condition as ref_epg, but as a single integer (the 8 hex fields, each under 2**32 after _REF, placed one after
+	another; exact, without text formatting and as much as a text in memory): what the list remembers for
 	/api/channels-epg (_refCunoscut). `c` = _campuri(ref)."""
 	if c is None:
 		return None
@@ -299,15 +310,15 @@ def cheie_epg(c):
 	iptv = _eIptv(campuri, cale)
 	if not iptv and (campuri[0] != 1 or cale):
 		return None
-	v = 1 if iptv else 0   # canalele de internet au cheia lor, chiar daca numerele ar semana cu ale unui canal DVB
+	v = campuri[0]   # Same type as in header sent to lookupEvent
 	for x in campuri[2:10]:
 		v = (v << 32) | (x & 0xFFFFFFFF)
 	return v
 
 
 def sigle_pornite():
-	"""Setarea "Siglele canalelor (piconuri)" (config.usage.hds_piconuri); fara ea (probele de pe PC) sau la orice
-	eroare: da."""
+	"""Setting "Channel logos (picons)" (config.usage.hds_piconuri); without it (PC tests) or at any
+	error: yes."""
 	try:
 		import sys
 		return bool(sys.modules["Components.config"].config.usage.hds_piconuri.value)
@@ -316,8 +327,8 @@ def sigle_pornite():
 
 
 def sursa_pornita():
-	"""Setarea "Semnele din lista de canale" (config.usage.hds_semne_lista) cere sursa canalului (ambele, sursa); fara
-	ea (probele de pe PC) sau la orice eroare: da, ca implicitul."""
+	"""Setting "Signs in the channel list" (config.usage.hds_semne_lista) requires the channel source (both, source);
+	without it (PC tests) or at any error: yes, as the default."""
 	try:
 		import sys
 		return sys.modules["Components.config"].config.usage.hds_semne_lista.value in ("ambele", "sursa")
@@ -325,12 +336,12 @@ def sursa_pornita():
 		return True
 
 
-# sursa canalului, ca pe televizor (Components/ServiceList.py, hdsSemne): pozitia din index -> textul
+# channel source, as on the TV (Components/ServiceList.py, hdsSemne): position in index -> text
 SURSE = {"cablu": "Cablu", "terestru": "Terestru"}
 
 
 def _modSursaPictograme():
-	# Setarea este deja creata de componenta comuna la pornire; randul nu incarca module.
+	# The setting is already created by the common component at startup; the row does not load modules.
 	try:
 		import sys
 		return bool(sys.modules["Components.config"].config.usage.hds_lista_sursa_pictograme.value)
@@ -339,7 +350,7 @@ def _modSursaPictograme():
 
 
 def _sursaPictograma(c):
-	"""Transportul din baza nativa in memorie, fara ghicire dupa namespace sau nume."""
+	"""Transport from the native database to memory, without guessing by namespace or name."""
 	if c is None or getattr(c, "tip", None) not in ("tv", "radio"):
 		return ""
 	fields = _campuri(getattr(c, "ref", ""))
@@ -357,8 +368,8 @@ def _sursaPictograma(c):
 
 
 def _sursa(c):
-	"""Satelit, Cablu sau Terestru pentru un canal DVB (pozitia lui din index), Online pentru un post al unui loc adaugat de o extensie,
-	"" pentru celelalte fluxuri si fara pozitie."""
+	"""Satelit, Cable or Terrestrial for a DVB channel (its index position), Online for a station from a location added by an extension,
+	"" for other streams and without position."""
 	poz = getattr(c, "poz", None)
 	if getattr(c, "tip", None) == "online":
 		return _eticheta_loc(c)
@@ -368,7 +379,7 @@ def _sursa(c):
 
 
 def nume_sigla(ref, c=False):
-	"""Numele local ca in Tools/PiconResolver.py, pentru DVB si referinte radio audio HTTP(S)."""
+	"""Local name as in Tools/PiconResolver.py, for DVB and HTTP(S) audio radio references."""
 	if c is False:
 		c = _campuri(ref)
 	if c is None:
@@ -402,14 +413,14 @@ def fisier_buchet(ref):
 
 
 def fara_mod(nume):
-	"""Numele buchetului fara „ (TV)” / „ (Radio)” (ChannelSelection.removeModeStr)."""
+	"""Bouquet name without " (TV)" / " (Radio)" (ChannelSelection.removeModeStr)."""
 	for coada in (" (TV)", " (Radio)"):
 		if nume.endswith(coada):
 			return nume[:-len(coada)]
 	return nume
 
 
-# ---------------------------------------------------------------- furnizorul adevarat (numai pe receptor)
+# ---------------------------------------------------------------- the true provider (only on receiver)
 
 def _legaCeas(ceas, functie):
 	try:
@@ -420,18 +431,18 @@ def _legaCeas(ceas, functie):
 
 
 class FirAgatat(Exception):
-	"""Firul sta de prea mult timp la o lucrare (de exemplu o montare moarta sub /media): nu se mai pune nimic in coada."""
+	"""The thread has been stuck on a task for too long (e.g., a dead mount under /media): nothing else is added to the queue."""
 
 
 class TermenDepasit(Exception):
-	"""Lucrarea de pe fir nu a terminat la termen; rezultatul ei intarziat se arunca."""
+	"""The task on the thread did not finish on time; its delayed result is discarded."""
 
 
 class _Fir(object):
-	"""Un fir pentru fisiere, cu o coada. Rezultatele se predau pe firul enigma2 de un eTimer care bate numai cat asteapta
-	cineva un rezultat. Fiecare lucrare are un termen: la depasire se preda TermenDepasit, iar rezultatul intarziat se
-	arunca. Cat timp firul sta la o lucrare mai mult decat termenul lucrarii noi, aceasta primeste FirAgatat la prima
-	bataie, fara sa intre in coada (un fir nu se poate opri din afara)."""
+	"""A thread for files, with a queue. Results are handed to the enigma2 thread by an eTimer that ticks only as long as someone is
+	waiting for a result. Each task has a timeout: upon exceeding it, TermenDepasit is returned, and the delayed result is
+	discarded. As long as the thread stays on a task longer than the new task's timeout, it receives FirAgatat at the first tick,
+	without entering the queue (a thread cannot be stopped from the outside)."""
 
 	def __init__(self, nume):
 		import collections
@@ -500,7 +511,7 @@ class _Fir(object):
 
 
 class _Ceasuri(object):
-	"""eTimer-e de o bataie; fara referinta pastrata, un eTimer e cules de GC si nu mai bate."""
+	"""Single-tick eTimers; without a kept reference, an eTimer is collected by GC and stops ticking."""
 
 	def __init__(self):
 		self.vii = []
@@ -523,7 +534,7 @@ class _Ceasuri(object):
 
 
 class _Furnizor(object):
-	"""Modulele imaginii, importate abia la prima cerere."""
+	"""Image modules, imported only at the first request."""
 
 	def __init__(self):
 		self._fire = {}
@@ -539,10 +550,36 @@ class _Furnizor(object):
 		from Screens import HdsCautareCanale
 		return HdsCautareCanale.index_cu_piste()
 
+	def cauta_dvb(self, cheie):
+		"""Read the service on the file worker, leaving the UI free to handle other requests."""
+		X, director = self.X, self.director()
+
+		def semn():
+			st = os.stat(os.path.join(director, "lamedb"))
+			return st.st_ino, st.st_mtime_ns, st.st_size
+
+		# A scan can replace or rewrite lamedb while the request is queued.
+		try:
+			for _ in range(2):
+				inainte = semn()
+				rezultat = []
+				self.in_fir(lambda: X.canal_dvb(director, cheie),
+					lambda canal, eroare: rezultat.append((canal, eroare)))
+				while not rezultat:
+					yield ASTEAPTA_BARIERA_MS
+				canal, eroare = rezultat[0]
+				if eroare is not None:
+					return _NEFACUT
+				if semn() == inainte:
+					return canal
+		except OSError:
+			pass
+		return _NEFACUT
+
 	def index_gata(self):
-		"""Indexul de folosit acum, fara lucru pe firul enigma2: cel la zi; altfel porneste pregatirea in fundal (una
-		singura odata, ca la ecranul de cautare) si da indexul din memorie daca e facut din fisierele de acum (lamedb,
-		buchetele: canalele sunt aceleasi, numai masuratorile sau pistele sunt mai vechi). None cat nu exista niciunul."""
+		"""Index to be used now, without work on the enigma2 thread: the up-to-date one; otherwise, background preparation
+		starts (only one at a time, like the search screen) and gives the index from memory if it is made from current
+		files (lamedb, bouquets: channels are the same, only measurements or tracks are older). None as long as none exists."""
 		from Screens import HdsCautareCanale as H
 		if not getattr(H, "IN_FUNDAL", False):
 			return H.index_cu_piste()
@@ -562,7 +599,7 @@ class _Furnizor(object):
 		return bool(config.usage.alternative_number_mode.value)
 
 	def dosare_in_buchete(self):
-		"""0.7.7 (OBU): "Afișează IPTV și alte liste în Buchete" (Components/HdsListaSetari.py); Da daca lipseste."""
+		"""0.7.7 (OBU): "Show IPTV and other lists in Bouquets" (Components/HdsListaSetari.py); Yes if missing."""
 		from Components.config import config
 		setare = getattr(config.usage, "hds_lista_dosare_buchete", None)
 		return setare is None or bool(setare.value)
@@ -581,9 +618,11 @@ class _Furnizor(object):
 		if lista is None:
 			return []
 		randuri = lista.getContent("SN", False) or []
-		# serviciile fara nume din lamedb (nucleul le numeste „(...)”) nu se arata, ca in lista Sateliti de pe televizor
+		# services without names in lamedb (the kernel calls them "(...)") or with a placeholder name ("." / ".1.", CSL1812A)
+		# are not shown, like in the Satellite list on the TV
 		if "FROM BOUQUET" not in ref:
-			randuri = [r for r in randuri if r[1] != "(...)"]
+			from Components.HdsIndexCanale import nume_de_umplutura
+			randuri = [r for r in randuri if not nume_de_umplutura(r[1])]
 		return randuri
 
 	def nume(self, ref):
@@ -629,7 +668,7 @@ class _Furnizor(object):
 		return Screens.Standby.inStandby is not None
 
 	def lista_tv(self, tip):
-		"""Radacina pe care sta acum lista de pe televizor, daca e in modul filei (altfel None)."""
+		"""Root where the TV list currently sits, if in tab mode (otherwise None)."""
 		from Screens.InfoBar import InfoBar
 		from Screens.ChannelSelection import MODE_RADIO
 		ib = InfoBar.instance
@@ -641,7 +680,7 @@ class _Furnizor(object):
 		return sl.servicePath[-1].toString()
 
 	def zap(self, ref_text, tip, ref_buchet, canal):
-		"""Porneste canalul prin lista de pe televizor. -> (True, None) sau (False, motivul)."""
+		"""Starts the channel via the TV list. -> (True, None) or (False, reason)."""
 		from enigma import eServiceReference
 		from Screens.InfoBar import InfoBar
 		from Screens import ChannelSelection as CS
@@ -671,6 +710,8 @@ class _Furnizor(object):
 		if not self._punePeLista(sl, ref, ref_buchet, canal):
 			return False, _t("Canalul nu s-a găsit în lista de pe televizor.")
 		sl.zap()
+		from Components.HdsLaCanal import arata
+		arata(ref)
 		return True, None
 
 	def _punePeLista(self, sl, ref, ref_buchet, canal):
@@ -692,7 +733,7 @@ class _Furnizor(object):
 		return ales is not None and ales.valid() and ales == ref
 
 	def _inListaRadio(self, dlg, ref, ref_buchet, canal):
-		"""Lista radio deschisa pe televizor: postul se pune in ea si porneste, ca la OK acolo."""
+		"""Radio list open on the TV: the station is placed in it and starts, like OK there."""
 		from Components.config import config
 		if dlg.movemode:
 			return False, _t("Lista de canale e în editare pe televizor. Închide editarea, apoi încearcă din nou.")
@@ -711,12 +752,12 @@ class _Furnizor(object):
 		return HdsFavorite
 
 	def chei_favorite(self, tip):
-		"""Cheile canalelor din Favorite-le filei (steluta plina)."""
+		"""Keys of channels in the tab's Favorites (filled star)."""
 		F = self.favorite()
 		return F.chei(F.ref_favorite(tip))
 
 	def pune_favorit(self, ref, tip, vrea, nume):
-		"""Canalul in Favorite (vrea True) sau scos de acolo -> HdsFavorite.Rezultat."""
+		"""Channel in Favorites (want True) or removed from there -> HdsFavorite.Rezultat."""
 		return self.favorite().pune(ref, vrea, tip=tip, nume=nume)
 
 	def stream_relay(self):
@@ -724,15 +765,15 @@ class _Furnizor(object):
 		return HdsStreamRelay
 
 	def chei_stream_relay(self):
-		"""(functia cheii, canalele care trec prin Stream Relay): randurile DVB au butonul SR, plin pentru cele care trec
-		prin releu, din lista sau singure (0.7.4, canalele cu ICAM), ca meniul listei de pe televizor."""
+		"""(key function, channels passing through Stream Relay): DVB rows have the SR button, filled for those passing
+		through the relay, from the list or alone (0.7.4, channels with ICAM), like the TV list menu."""
 		R = self.stream_relay()
 		return R.cheie, R.releu().instantaneu()
 
 	def pune_stream_relay(self, ref, vrea):
-		"""Canalul trece prin Stream Relay (vrea True) sau nu mai trece (un canal trecut singur ajunge la exceptii,
-		HdsStreamRelay.Releu.pune); canalul de pe televizor porneste din nou, ca schimbarea sa se vada (ca in meniul
-		listei). -> (reusit, trece_acum)"""
+		"""The channel switches via Stream Relay (want True) or no longer switches (a channel switched alone goes to
+		exceptions, HdsStreamRelay.Relay.put); the channel on the TV starts again, so the change can be seen (as in the list
+		menu). -> (success, trece_acum)"""
 		R = self.stream_relay()
 		ok, in_lista = R.releu().pune(ref, vrea)
 		if ok:
@@ -748,7 +789,7 @@ class _Furnizor(object):
 		return ok, in_lista
 
 	def lista_in_editare(self):
-		"""Lista de pe televizor e in mutare sau in editarea buchetelor (tine un buchet deschis)."""
+		"""The TV list is in move mode or bouquet editing (holds a bouquet open)."""
 		from Screens.InfoBar import InfoBar
 		from Screens import ChannelSelection as CS
 		ib = InfoBar.instance
@@ -756,7 +797,7 @@ class _Furnizor(object):
 		return sl is not None and (bool(sl.movemode) or sl.bouquet_mark_edit != CS.OFF)
 
 	def cai_sigle(self):
-		"""Pe fir: aceleasi dosare ca pe televizor, inclusiv discurile montate."""
+		"""On thread: same folders as on the TV, including mounted disks."""
 		from Tools.PiconResolver import dosare_sigle
 		cai = tuple(dosare_sigle())
 		try:
@@ -774,7 +815,7 @@ class _Furnizor(object):
 		self._ceasuri.mai_tarziu(functie, ms)
 
 	def in_fir(self, functie, dupa, fel="citire", termen_s=TERMEN_CITIRE_S):
-		"""Pe firul `fel` (cautarea siglelor si citirea lor au fire separate: o cautare agatata nu opreste citirile)."""
+		"""On thread `fel` (logo search and reading have separate threads: a hung search does not stop reads)."""
 		fir = self._fire.get(fel)
 		if fir is None:
 			fir = self._fire[fel] = _Fir(fel)
@@ -792,7 +833,7 @@ def _m(M=None):
 	return _FURNIZOR[0]
 
 
-# ---------------------------------------------------------------- memoria
+# ---------------------------------------------------------------- memory
 
 _MEMORIE = {"buchete": {}, "liste": {}, "numarari": {}, "fatete": {}, "epg": {}, "sigle": None, "sigle_ora": 0.0,
 	"sigle_in_curs": False, "sigle_pornit": 0.0, "sigle_octeti": {}, "sigle_generatie": None,
@@ -801,7 +842,7 @@ MAX_FATETE = 16
 
 
 def uita():
-	"""Goleste toata memoria (probele)."""
+	"""Clear all memory (probes)."""
 	_uita_pregatiri()
 	_MEMORIE.update({"buchete": {}, "liste": {}, "numarari": {}, "fatete": {}, "epg": {}, "sigle": None, "sigle_ora": 0.0,
 		"sigle_in_curs": False, "sigle_pornit": 0.0, "sigle_octeti": {}, "sigle_generatie": None,
@@ -810,7 +851,7 @@ def uita():
 
 
 def uita_listele():
-	"""Buchetele, listele si numararile din memorie (dupa o schimbare facuta de aici in buchete)."""
+	"""Bouquets, lists, and counts in memory (after a change made here in bouquets)."""
 	_uita_pregatiri()
 	_MEMORIE.update({"buchete": {}, "liste": {}, "numarari": {}, "fatete": {}})
 
@@ -823,7 +864,7 @@ def _uita_pregatiri():
 
 
 def semnatura(director):
-	"""Data si marimea fisierelor listelor (lamedb, bouquets.*, userbouquet.*): o lista refacuta cand se schimba."""
+	"""Date and size of list files (lamedb, bouquets.*, userbouquet.*): a list remade when it changes."""
 	rez = []
 	try:
 		nume = sorted(os.listdir(director))
@@ -840,14 +881,14 @@ def semnatura(director):
 
 
 def _proaspat(vechi, sem, acum, viata):
-	"""O intrare din memorie e buna: aceeasi semnatura si, daca `viata` nu e None, mai noua de `viata` secunde."""
+	"""A memory entry is valid: same signature and, if `viata` is not None, newer than `viata` seconds."""
 	return vechi is not None and vechi[0] == sem and (viata is None or acum - vechi[1] < viata)
 
 
 def gen_index(M):
-	"""Indexul cautarii pentru o cerere, fara sa tina firul enigma2 cat se face (M.index_gata): pe loc cand exista unul
-	pentru fisierele de acum, altfel dupa pregatirea in fundal, asteptata cu pauze de ASTEAPTA_INDEX_MS (termenul
-	cererii ramane TERMEN_S). Furnizorii falsi ai probelor de pe PC au numai index()."""
+	"""Search index for a request, without holding the enigma2 thread while being made (M.index_gata): immediately when
+	one exists for current files, otherwise after background preparation, awaited with ASTEAPTA_INDEX_MS pauses
+	(request timeout remains TERMEN_S). PC test fake providers have only index()."""
 	gata = getattr(M, "index_gata", None)
 	if gata is None:
 		index = M.index()
@@ -861,7 +902,7 @@ def gen_index(M):
 
 
 def gen_canale_index(index):
-	"""({cheie: Canal}, {"tv": n, "radio": n}) din indexul cautarii, facute o data pe index, pe pasi."""
+	"""({key: Channel}, {"tv": n, "radio": n}) from the search index, made once per index, in steps."""
 	vechi_index, rez = _MEMORIE["canale_index"]
 	if vechi_index is index and rez is not None:
 		return rez
@@ -884,17 +925,17 @@ def gen_canale_index(index):
 	return (yield from gen_unul_pe_fel(("index", id(index)), fa))
 
 
-# ---------------------------------------------------------------- construirea listelor (generatoare, pe felii)
-# Fiecare bucla peste randuri cedeaza dupa cel mult UNITATE intrari: o felie se opreste la BUGET_S, dar un singur pas
-# nu se poate taia (pe receptor Python e de cateva ori mai incet decat pe PC).
+# ---------------------------------------------------------------- building lists (generators, in slices)
+# Each loop over rows yields after at most UNIT entries: a slice stops at BUGET_S, but a single step cannot
+# be cut (on the receiver Python is several times slower than on PC).
 
 _NEFACUT = object()
 
 
 class Rand(object):
-	"""Un rand al listei. Referinta se citeste o singura data (_campuri) pentru EPG si identificatorul public; numele
-	siglei se face abia cand e cerut (numai randurile aratate in pagina, playlisturile, aparatele): la 36 846 de canale
-	pe receptorul de probe, constructia „Toate canalele” tinea enigma2 ocupat 18 s, din care o treime erau aceste trei citiri."""
+	"""A list row. The reference is read only once (_fields) for EPG and public identifier; the logo name is
+	made only when requested (only rows shown on the page, playlists, devices): at 36,846 channels on the
+	test receiver, "All channels" construction kept enigma2 busy for 18s, of which a third were these three reads."""
 	__slots__ = ("k", "ref", "nume", "cheie_nume", "n", "marcaj", "canal", "pub", "ek", "_sigla", "_epg")
 
 	def __init__(self, k, ref, nume, X, n=None, marcaj=False, canal=None):
@@ -913,8 +954,8 @@ class Rand(object):
 			self.ek = cheie_epg(c)
 			self._sigla = self._epg = _NEFACUT
 
-	# textul EPG si numele siglei numai pentru randurile cerute: referinta se citeste din nou (campurile nu se tin minte pe
-	# rand, ar fi ~8 MB in plus la 36 846 de canale)
+	# EPG text and logo name only for requested rows: reference is read again (fields are not remembered per row,
+	# it would be ~8 MB extra at 36,846 channels)
 	@property
 	def epg(self):
 		if self._epg is _NEFACUT:
@@ -929,7 +970,7 @@ class Rand(object):
 
 
 class Lista(object):
-	"""O lista aleasa (un buchet sau TOATE), construita rand cu rand (adauga), cu cautarile ei gata facute."""
+	"""A chosen list (a bouquet or ALL), constructed row by row (add), with its searches already done."""
 
 	def __init__(self, tip, id_, nume, ref_buchet, index):
 		self.tip = tip
@@ -943,16 +984,16 @@ class Lista(object):
 		self.dupa_cheie = {}
 		self.poz_cheie = {}
 		self.canale = 0
-		self.refs_epg = set()   # cheie_epg (numar) a fiecarui canal cu EPG
-		self.grupe = None       # [(cheia grupei, numele, [randuri])], facute o data (gen_grupe)
-		self.poz_grupe = {}     # cheia canalului -> (grupa, pozitia); salt direct la canalul de pe televizor
-		self.cautari = {}        # rezultate complete, comune tuturor paginilor aceleiasi cautari
-		self.deosebiri = {}      # deosebirile tuturor rezultatelor, calculate o data pe cautare/grupa
+		self.refs_epg = set()   # cheie_epg (number) of each channel with EPG
+		self.grupe = None       # [(group key, name, [rows])], made once (gen_grupe)
+		self.poz_grupe = {}     # channel key -> (group, position); direct jump to the channel on the TV
+		self.cautari = {}        # complete results, common to all pages of the same search
+		self.deosebiri = {}      # differences of all results, calculated once per search/group
 		self.parinti_grupe = {}
 		self.radio_valori = {}
 		self.radio_versiune = None
-		# variantele aceluiasi canal (numai TOATE, _gen_variante): referintele ascunse in lista pe grupe, randul aratat
-		# (cheia) in locul fiecareia, celelalte variante ale randului aratat [[ref, text]] si lista fara cele ascunse
+		# variants of the same channel (only ALL, _gen_variants): references hidden in the group list, the shown row (key)
+		# in place of each, the other variants of the shown row [[ref, text]] and the list without the hidden ones
 		self.ascunse = frozenset()
 		self.arata_k = {}
 		self.variante = {}
@@ -977,17 +1018,17 @@ def _radacina(M, tip):
 
 
 def id_buchet(ref, loc):
-	"""Id-ul unui buchet in pagina: fisierul lui, sau „b<locul in radacina>” pentru unul fara fisier."""
+	"""A bouquet's id on the page: its file, or "b<location in root>" for one without a file."""
 	return fisier_buchet(ref) or ("b%d" % loc)
 
 
 def gen_surse(M, tip):
-	"""Buchetele filei ca pe televizor, [(ref, nume)]: cu „mai multe buchete”, dosarele din bouquets.tv|radio; altfel
-	numai radacina cu Favorite."""
+	"""Tab bouquets as on the TV, [(ref, name)]: with "more bouquets", folders from bouquets.tv|radio; otherwise
+	only root with Favorites."""
 	radacina = _radacina(M, tip)
 	if not M.multibuchet():
-		# ca pe televizor, unde „Sateliți” are dosarele lor: buchetele DAB+ (Radio) / DVB-T2 (TV) din satelit, cand
-		# exista si sunt trecute in bouquets.* (HdsIndexCanale.buchete_fluxuri)
+		# as on the TV, where "Satellites" has their folders: DAB+ (Radio) / DVB-T2 (TV) bouquets from satellite, when
+		# they exist and are listed in bouquets.* (HdsIndexCanale.buchete_fluxuri)
 		surse = [(radacina, M.nume(radacina))]
 		for ref, nume in surse_fluxuri(M, tip):
 			surse.append((ref, nume))
@@ -1002,7 +1043,7 @@ def gen_surse(M, tip):
 
 
 def surse_fluxuri(M, tip):
-	"""[(ref, nume)] ale buchetelor DAB+ / DVB-T2 din satelit care se pot deschide in fila `tip`."""
+	"""[(ref, name)] of DAB+ / DVB-T2 bouquets from satellite that can be opened in file `tip`."""
 	X = M.X
 	f = getattr(X, "buchete_fluxuri", None)
 	if f is None:
@@ -1015,7 +1056,7 @@ def surse_fluxuri(M, tip):
 
 
 def fel_buchet_gol(M, lista):
-	"""'dab' / 't2' cand lista aleasa e buchetul DAB+ / DVB-T2 din satelit si nu are niciun post, altfel None."""
+	"""'dab' / 't2' when the chosen list is the DAB+ / DVB-T2 bouquet from satellite and has no station, otherwise None."""
 	if lista is None or lista.canale or not lista.ref_buchet:
 		return None
 	f = getattr(M.X, "fel_buchet_flux", None)
@@ -1023,8 +1064,8 @@ def fel_buchet_gol(M, lista):
 
 
 def gen_buchete(M, tip, viata=VIATA_LISTA_S):
-	"""Buchetele filei, cu continutul si numerele lor, ca lista de pe televizor. Memorie pana se schimba fisierele si,
-	daca `viata` nu e None, cel mult `viata` secunde (o lista editata pe televizor e in memorie inainte sa fie scrisa)."""
+	"""File bouquets, with their content and numbers, like the list on the TV. Memory until files change and, if
+	`viata` is not None, at most `viata` seconds (a list edited on the TV is in memory before it is written)."""
 	sem = (semnatura(M.director()), M.multibuchet(), dosare_in_buchete(M), numere_locale(M))
 	vechi = _MEMORIE["buchete"].get(tip)
 	if _proaspat(vechi, sem, M.acum(), viata):
@@ -1041,12 +1082,12 @@ def _gen_construieste_buchete(M, tip, sem):
 		if sem[3]:
 			numar = 0
 		if fisier_buchet(ref) == buchet_iptv(M):
-			# Grupele online vin din indexul citit pe fir, niciodata prin getContent pe toate fluxurile.
+			# Online groups come from the index read on the thread, never via getContent on all streams.
 			index = yield from gen_index(M)
 			numar += getattr(index, "numar_radacina_online", 0)
-			# 0.7.7 (M3U): lista "IPTV" in caseta, ca dosarul ei din lista buchetelor de pe televizor; randurile le face
-			# _gen_construieste_lista din index (aici numai numarul, fara intrari). Numai cu "Afișează IPTV și alte liste
-			# în Buchete" = Da, ca pe televizor (OBU, dosare_in_buchete)
+			# 0.7.7 (M3U): "IPTV" list in the box, like its folder from the bouquet list on the TV; rows are made by
+			# _gen_construieste_lista from the index (here only the number, without entries). Only with "Show IPTV and other
+			# lists in Bouquets" = Yes, as on the TV (OBU, dosare_in_buchete)
 			if tip == "tv" and sem[2]:
 				randuri = yield from _gen_randuri_iptv(M, index)
 				canale = sum(1 for _k, c, _n in randuri if c is not None)
@@ -1065,7 +1106,7 @@ def _gen_construieste_buchete(M, tip, sem):
 				continue
 			marcaj = bool(f & MARCAJ)
 			if marcaj and f & SEMN_NUMEROTAT:
-				# ca pe televizor (OE-Alliance): semnul numerotat nu se vede in lista, dar tine locul unui numar
+				# as on the TV (OE-Alliance): the numbered sign is not seen in the list, but holds the place of a number
 				numar += 1
 				continue
 			if not marcaj:
@@ -1073,8 +1114,8 @@ def _gen_construieste_buchete(M, tip, sem):
 				canale += 1
 			intrari.append((r, curat(n) or "?", None if marcaj else numar, marcaj))
 		if dosare and not canale:
-			# numai dosare (radacina unui loc adaugat de o extensie, radacina IPTV): pagina n-are ce arata in lista asta, ar ramane goala.
-			# Posturile se vad in „Toate canalele”, pe grupa lor. Un buchet gol facut de om ramane.
+			# only folders (root of a location added by an extension, IPTV root): the page has nothing to show in this list, it would remain
+			# empty. Stations are seen in "All channels", in their group. A manual empty bouquet remains.
 			continue
 		id_ = id_buchet(ref, i)
 		nume_b = nume_buchet(ref, nume)
@@ -1085,26 +1126,26 @@ def _gen_construieste_buchete(M, tip, sem):
 
 
 def nume_buchet(ref, nume):
-	"""Acelasi nume de sistem ca pe televizor; numele personalizat ramane al utilizatorului."""
+	"""Same system name as on the TV; the custom name remains the user's."""
 	nume = curat(fara_mod(curat(nume)))
 	try:
 		from Components.HdsFavorite import nume_buchet as nume_comun
 	except ImportError:
-		# Pe PC modulul poate fi incarcat singur, fara pachetul Components.
+		# On PC the module can be loaded alone, without the Components package.
 		nume_comun = None
 	text = nume_comun(ref, nume) if nume_comun is not None else nume
 	return curat(text)
 
 
 def gen_lista(M, tip, id_, viata=VIATA_LISTA_S):
-	"""Lista aleasa (un buchet sau TOATE) -> Lista, sau None daca nu exista in fila. `viata` None: lista din memorie
-	oricat de veche, cat timp fisierele nu s-au schimbat (paginile urmatoare ale aceleiasi liste)."""
+	"""Chosen list (a bouquet or ALL) -> List, or None if it does not exist in the file. `viata` None: list from
+	memory no matter how old, as long as files have not changed (subsequent pages of the same list)."""
 	index = yield from gen_index(M)
 	sem = (semnatura(M.director()), M.multibuchet(), id(index), versiune_variante(M) if id_ == TOATE else None, numere_locale(M))
 	if id_ == TOATE or (tip == "radio" and id_ in RADIO_LISTE) or e_lista_iptv(M, tip, id_):
-		# facuta numai din index (legat de fisiere prin id(index)) si din variante, ambele in semnatura: aceeasi lista cat
-		# timp nu se schimba nimic, oricat de veche. Limita de VIATA_LISTA_S ramane la buchete (editate pe televizor
-		# inainte sa fie scrise). Pe receptorul de probe, cu 35 552 de canale, refacerea la fiecare deschidere dupa un minut costa ~18 s.
+		# made only from index (linked to files by id(index)) and variants, both in signature: same list as long as
+		# nothing changes, no matter how old. VIATA_LISTA_S limit remains for bouquets (edited on the TV
+		# before being written). On the test receiver, with 35,552 channels, remaking at each opening after a minute costs ~18s.
 		sem = sem + (_limba(),)
 		viata = None
 	vechi = _MEMORIE["liste"].get((tip, id_))
@@ -1115,7 +1156,7 @@ def gen_lista(M, tip, id_, viata=VIATA_LISTA_S):
 
 
 def _limba():
-	"""Limba interfetei (numele „Fără nume · ...” din index e tradus la constructia listei)."""
+	"""Interface language (the name "Unnamed · ..." from the index is translated during list construction)."""
 	try:
 		from .traducere_pagini import limba
 	except ImportError:
@@ -1146,14 +1187,14 @@ def sursa_radio(c):
 
 
 def buchet_iptv(M):
-	"""Fisierul radacinii IPTV (Components/HdsIptvSurse.BUCHET_RADACINA, acelasi in indexul cautarii)."""
+	"""IPTV root file (Components/HdsIptvSurse.BUCHET_RADACINA, same as in the search index)."""
 	return getattr(M.X, "BUCHET_IPTV", "userbouquet.hdsiptv.tv")
 
 
 def dosare_in_buchete(M):
-	"""0.7.7 (OBU): setarea "Afișează IPTV și alte liste în Buchete" (perechea lui Screens/ChannelSelection
-	.hdsArataDosareleInBuchete): Da (din fabrica) = lista "IPTV" in caseta listelor, Nu = fara ea. Furnizorii falsi ai
-	probelor fara metoda: Da."""
+	"""0.7.7 (OBU): "Show IPTV and other lists in Bouquets" setting (pair to Screens/ChannelSelection.hdsArataDosareleInBuchete):
+	Yes (factory default) = "IPTV" list in the channel box, No = hidden. Fake probe providers
+	without method: Yes."""
 	f = getattr(M, "dosare_in_buchete", None)
 	return True if f is None else bool(f())
 
@@ -1164,15 +1205,15 @@ def numere_locale(M):
 
 
 def e_lista_iptv(M, tip, id_):
-	"""0.7.7 (M3U): lista "IPTV" din caseta listelor, perechea dosarului IPTV din lista buchetelor de pe televizor
-	(Screens/ChannelSelection.hdsBucheteAscunse nu il mai ascunde). Se face din indexul cautarii, ca "Toate canalele"."""
+	"""0.7.7 (M3U): "IPTV" list in the channel box, pair to the IPTV folder in the TV bouquet list
+	(Screens/ChannelSelection.hdsBucheteAscunse no longer hides it). Handled via search index, like "All channels"."""
 	return tip == "tv" and id_ == buchet_iptv(M)
 
 
 def _grupe_iptv(M, index):
-	"""Grupele surselor IPTV, in ordinea radacinii: [(numele grupei, [cheile canalelor])]. Numai structura deja citita in index
-	(HdsIndexCanale._grupe_online / grupe_online_canale); locurile extensiilor raman in fila lor. Cu mai multe surse, grupa
-	poarta si numele sursei, ca marcajele surselor din radacina de pe televizor."""
+	"""IPTV source groups, in root order: [(group name, [channel keys])]. Only structure already read in the index
+	(HdsIndexCanale._grupe_online / grupe_online_canale); extension locations remain in their file. With multiple sources,
+	the group also carries the source name, like source markers in the TV root."""
 	radacina = buchet_iptv(M)
 	grupe = [g for g in getattr(index, "grupe_online", ()) if g[0] == radacina or str(g[0]).startswith("subbouquet.hdsiptv_")]
 	surse = set(g[1] for g in grupe)
@@ -1187,7 +1228,7 @@ def _grupe_iptv(M, index):
 
 
 def _gen_randuri_iptv(M, index):
-	"""Randurile listei "IPTV": [(cheie, None, titlu) pentru marcaj | (cheie, canal, nume)], fara radio si fara chei lipsa din index."""
+	""""IPTV" list rows: [(key, None, title) for marker | (key, channel, name)], excluding radio and missing index keys."""
 	harta, _numar = yield from gen_canale_index(index)
 	rez = []
 	for titlu, chei in _grupe_iptv(M, index):
@@ -1210,7 +1251,7 @@ def _gen_construieste_lista(M, tip, id_, index, sem, viata):
 	X = M.X
 	virtual = tip == "radio" and id_ in RADIO_LISTE
 	if e_lista_iptv(M, tip, id_):
-		# fara ref_buchet: canalul porneste ca rezultatul cautarii de pe televizor (hdsPunePeLista), in grupa lui
+		# without ref_buchet: the channel starts like the search result from the TV (hdsPunePeLista), in its group
 		lista = Lista(tip, id_, "IPTV", None, index)
 		randuri = yield from _gen_randuri_iptv(M, index)
 		for i, (k, c, nume) in enumerate(randuri):
@@ -1260,7 +1301,7 @@ def _gen_construieste_lista(M, tip, id_, index, sem, viata):
 
 
 def _modul_variante(M):
-	"""Components/HdsVarianteCanal (furnizorii falsi ai probelor il pot da ca M.V), sau None."""
+	"""Components/HdsVarianteCanal (fake probe providers may return it as M.V), or None."""
 	V = getattr(M, "V", None)
 	if V is not None:
 		return V
@@ -1272,7 +1313,7 @@ def _modul_variante(M):
 
 
 def _gen_variante(M, lista):
-	"""TOATE: variantele aceluiasi canal pe acelasi satelit (lamedb-ul din M.director()), pentru lista pe grupe."""
+	"""ALL: variants of the same channel on the same satellite (lamedb from M.director()), for the group list."""
 	V = _modul_variante(M)
 	if V is None:
 		return
@@ -1300,7 +1341,7 @@ def _gen_variante(M, lista):
 
 
 def versiune_variante(M):
-	"""Versiunea alegerilor si notelor variantelor (o alegere facuta pe televizor reface lista "Toate canalele")."""
+	"""Version of choices and variant notes (a choice made on the TV refreshes the "All channels" list)."""
 	V = _modul_variante(M)
 	try:
 		return V.stare().versiune if V is not None else None
@@ -1309,7 +1350,7 @@ def versiune_variante(M):
 
 
 def unice(lista):
-	"""Randurile listei fara variantele ascunse (lista pe grupe), facute o data pe lista."""
+	"""List rows excluding hidden variants (group list), generated once per list."""
 	if not lista.ascunse:
 		return lista.randuri
 	if lista.unice is None:
@@ -1318,8 +1359,8 @@ def unice(lista):
 
 
 def gen_numarare(M, lista):
-	"""Grupele de filtre ale listei alese: optiunile indexului, cu numarul de canale DIN LISTA (fix, ca pe televizor:
-	nu depinde de ce e ales). Grupele cu o singura optiune nu se arata (cele ale pistelor de la una)."""
+	"""Filter groups of the chosen list: index options, with the number of channels IN LIST (fixed, as on TV:
+	independent of selection). Single-option groups are not shown (those of single-track items)."""
 	X = M.X
 	index = lista.index
 	baza, versiune = M.debite_radio() if lista.tip == "radio" and hasattr(M, "debite_radio") else (None, None)
@@ -1394,12 +1435,12 @@ def _gen_numara(X, lista, cheie):
 
 
 def gen_fatete(M, lista, grupuri, sel, text="", X=None):
-	"""Numerele optiunilor cu filtrele alese (numaratoarea „fatetata”, HdsIndexCanale.Index.numara_fatetat_treptat):
-	optiunea X din grupa G = canalele listei care au X si trec de toate celelalte grupe alese (in G insasi optiunile se
-	aduna cu „sau”), adica cate canale ar ramane cu X bifat; cu un nume cautat, numai printre canalele listei care se
-	potrivesc cu el (aceeasi regula ca gen_filtreaza); fara nimic bifat si fara text, numerele de pe toata lista.
-	Optiunile si grupele raman cele ale listei (o optiune cu 0 se vede, estompata in pagina). Memorie pe (lista,
-	selectie, text)."""
+	"""Option numbers with chosen filters ("faceted" count, HdsIndexCanale.Index.numara_fatetat_treptat): option X
+	in group G = list channels that have X and pass all other chosen groups (within G itself, options are added with
+	"or"), i.e., how many channels would remain with X checked; with a search name, only among list channels matching
+	it (same rule as gen_filtreaza); with nothing checked and no text, numbers for the whole list. Options and
+	groups remain those of the list (an option with 0 is visible, dimmed on the page). Memory on (list,
+	selection, text)."""
 	q = X.normalizeaza(text or "") if X is not None else ""
 	if not sel and not q:
 		return grupuri
@@ -1414,7 +1455,7 @@ def gen_fatete(M, lista, grupuri, sel, text="", X=None):
 		return vechi[1]
 	canale = getattr(lista, "canale_unice", None) if not q else None
 	if q:
-		# canalele listei care se potrivesc cu numele cautat (randurile, ca gen_filtreaza), fiecare o data
+		# list channels matching the search name (rows, like gen_filtreaza), each once.
 		canale, vazute = [], set()
 		for j, r in enumerate(lista.randuri):
 			if j % UNITATE == UNITATE - 1:
@@ -1449,7 +1490,7 @@ def _trece_radio(lista, c, sel, omite=None):
 
 
 def gen_fatete_radio(lista, grupuri, sel, q, X):
-	"""Numaratoare pe intreaga selectie radio; filtrele de sursa/debit folosesc aceleasi reguli SAU/SI."""
+	"""Count on the entire radio selection; source/bitrate filters use the same OR/AND rules."""
 	index = lista.index
 	standard = {g: v for g, v in sel.items() if g in X.GRUPURI}
 	conditii = {g: index.conditii({k: v for k, v in standard.items() if k != g}) for g, _t, _o in grupuri}
@@ -1474,7 +1515,7 @@ def gen_fatete_radio(lista, grupuri, sel, q, X):
 
 
 def selectie(argumente_, grupuri):
-	"""{grup: set(valori)} numai cu valorile care exista in grupele listei (o valoare necunoscuta se ignora)."""
+	"""{group: set(values)} only with values existing in the list groups (an unknown value is ignored)."""
 	sel = {}
 	for g, _titlu, optiuni in grupuri:
 		text = argumente_.get(g)
@@ -1489,10 +1530,10 @@ def selectie(argumente_, grupuri):
 
 
 def gen_filtreaza(lista, text, sel, X, cheie_acum=None):
-	"""-> (randurile care se potrivesc, cate canale sunt intre ele, locul primului rand cu `cheie_acum` sau -1).
-	Fara text si filtre: toata lista, cu marcajele. Numele se cauta in numele aratat in rand (fara diacritice, spatii,
-	semne): intai cele care incep cu textul, apoi celelalte, fiecare in ordinea listei. Filtrele: prin indexul cautarii
-	(aceleasi reguli ca pe televizor); un rand fara canal in index nu trece de filtre."""
+	"""-> (matching rows, how many channels between them, index of the first row with `cheie_acum` or -1). Without
+	text and filters: entire list, with markers. Name is searched in the displayed row name (no diacritics, spaces,
+	signs): first those starting with the text, then the others, each in list order. Filters: via search index (same
+	rules as on TV); a row without a channel in the index does not pass filters."""
 	q = X.normalizeaza(text or "")
 	if not q and not sel:
 		return lista.randuri, lista.canale, (lista.poz_cheie.get(cheie_acum, -1) if cheie_acum else -1)
@@ -1501,8 +1542,8 @@ def gen_filtreaza(lista, text, sel, X, cheie_acum=None):
 	vechi = lista.cautari.get(cheie)
 	if vechi is not None:
 		return vechi
-	# Aceleasi conditii ca Index.filtreaza, aplicate aici in pasi scurti; apelul sau sincron ar parcurge
-	# intregul index intr-un singur pas al generatorului, inainte ca planificatorul sa poata ceda firul.
+	# Same conditions as Index.filtreaza, applied here in short steps; the synchronous call would
+	# traverse the entire index in a single generator step, before the scheduler can yield the thread.
 	standard = {g: v for g, v in sel.items() if g in X.GRUPURI}
 	conditii = lista.index.conditii(standard) if standard else ()
 	inceput, rest = [], []
@@ -1520,8 +1561,8 @@ def gen_filtreaza(lista, text, sel, X, cheie_acum=None):
 			if q in r.cheie_nume:
 				unde = inceput if r.cheie_nume.startswith(q) else rest
 			else:
-				# posturile DAB+ / DVB-T2 din satelit se gasesc si dupa fel („DAB+”, „DVB-T2”) si dupa ansamblu, ca pe
-				# televizor (HdsIndexCanale.Canal.rang)
+				# DAB+ / DVB-T2 stations from satellite are found by type ("DAB+", "DVB-T2") and by ensemble, as
+				# on TV (HdsIndexCanale.Canal.rang).
 				alte = getattr(r.canal, "alte", None) if r.canal is not None else None
 				if not alte or not r.canal.se_potriveste(q):
 					continue
@@ -1548,21 +1589,21 @@ def gen_filtreaza(lista, text, sel, X, cheie_acum=None):
 	return rez
 
 
-# ---------------------------------------------------------------- „Toate canalele” pe grupe, ca lista de pe televizor
-# Fara text si fara filtre, „Toate canalele” se arata ca lista „Sateliți” de pe televizor (Screens/ChannelSelection.py,
-# hdsUmpleSateliti): un rand-antet pe loc (cablul, terestrul, apoi satelitii de la vest la est), deschis sau inchis, cu
-# numarul de canale; dupa ele posturile DVB-T2 / DAB+ din satelit (pe televizor: dosarele lor, dupa sateliti) si, la
-# urma, ce nu are loc (fluxurile de internet). Posturile unui loc adaugat de o extensie (Components/HdsLocuriLista.py) au grupa lor,
-# dupa cablu si terestru, ca randul lor de pe televizor. Cererea grupe=1 da antetele; grupa=<cheie> da randurile unei grupe, pe
-# pagini. Toate grupele pornesc inchise; butonul canalului curent cere direct pagina lui.
+# ---------------------------------------------------------------- "All channels" by groups, like the list on the TV Without
+# text and without filters, "All channels" is shown as the "Satellites" list on the TV (Screens/ChannelSelection.py,
+# hdsUmpleSateliti): one header row per location (cable, terrestrial, then satellites from west to east), open or closed, with
+# the number of channels; after them the DVB-T2 / DAB+ stations from satellite (on TV: their folders, after satellites)
+# and, finally, what does not fit (internet streams). Stations of a location added by an extension (Components/HdsLocuriLista.py) have their
+# group, after cable and terrestrial, like their row on the TV. Request groups=1 gives headers; group=<key> gives a group's rows,
+# by pages. All groups start closed; the current channel button directly requests its page.
 GRUPA_ALTE = "alte"
 GRUPA_ONLINE = "online"
 
 
 def cheie_grupa(c):
-	"""Grupa unui canal din indexul cautarii: locul lui ("cablu", "terestru" sau pozitia satelitului, ca text),
-	"dab" / "t2" pentru posturile din satelit ale releelor, GRUPA_ONLINE pentru posturile unui loc adaugat de o extensie, GRUPA_ALTE pentru
-	restul."""
+	"""Group of a channel from the search index: its location ("cable", "terrestrial" or satellite position,
+	as text), "dab" / "t2" for relay satellite stations, GRUPA_ONLINE for stations of a location added by an extension, GRUPA_ALTE for the
+	rest."""
 	if c is None:
 		return GRUPA_ALTE
 	tip = getattr(c, "tip", None)
@@ -1579,8 +1620,8 @@ def cheie_grupa(c):
 
 
 def ordine_grupa(cheie, X):
-	"""Locul grupei in pagina: cablul, terestrul, locurile adaugate de extensii, satelitii de la vest la est (ca pe televizor), DVB-T2, DAB+,
-	restul."""
+	"""Location of the group on the page: cable, terrestrial, locations added by extensions, satellites from west to east (as on TV), DVB-T2, DAB+,
+	rest."""
 	if cheie == X.POZ_CABLU:
 		return (0, 0)
 	if cheie == X.POZ_TERESTRU:
@@ -1611,7 +1652,7 @@ def nume_grupa(cheie, c, X):
 
 
 def _loc(c):
-	"""Locul adaugat de o extensie caruia ii apartine un post, sau None."""
+	"""Location added by an extension to which a station belongs, or None."""
 	try:
 		from Components import HdsLocuriLista as L
 		return L.locCanal(getattr(c, "ref", ""))
@@ -1621,25 +1662,25 @@ def _loc(c):
 
 
 def _nume_loc(c):
-	"""Numele locului unui post, ca randul lui din lista de pe televizor; registrul il tine in limba interfetei."""
+	"""Location name of a station, like its row in the TV list; the registry keeps it in the interface language."""
 	d = _loc(c)
 	return d["nume"] if d else "Online"
 
 
 def _eticheta_loc(c):
-	"""Sursa unui post al unui loc, ca eticheta din dreapta randului de pe televizor (Online, DAB+ USB)."""
+	"""Source of a station of a location, like the label to the right of the row on TV (Online, DAB+ USB)."""
 	d = _loc(c)
 	return d.get("eticheta") or "Online" if d else "Online"
 
 
 def _grupa_loc(c):
-	"""Grupa din pagina: fiecare loc are grupa lui, ca randul lui de pe televizor; Radio online ramane pe cheia veche."""
+	"""Group on the page: each location has its group, like its row on TV; Online Radio remains on the old key."""
 	d = _loc(c)
 	return GRUPA_ONLINE if d is None or d.get("id") == "radioonline" else "%s:%s" % (GRUPA_ONLINE, d["id"])
 
 
 class VedereGrupe(list):
-	"""Grupele si hartile lor apartin aceleiasi publicari complete."""
+	"""Groups and their maps belong to the same complete publication."""
 
 	def __init__(self, randuri, semn, poz, parinti, parinte, nume):
 		super().__init__(randuri)
@@ -1652,12 +1693,12 @@ class VedereGrupe(list):
 
 
 def _versiune_om(semn):
-	"""Semn opac pentru pagina, fara nume de fisiere sau datele canalelor."""
+	"""Opaque sign for the page, without filenames or channel data."""
 	return hashlib.sha256(repr(semn).encode("utf-8")).hexdigest()
 
 
 def gen_grupe(lista, X):
-	"""Grupele listei (numai „Toate canalele”), facute o data pe lista: [(cheie, nume, [randuri])], in ordinea paginii."""
+	"""List groups (only "All channels"), generated once per list: [(key, name, [rows])], in page order."""
 	semn_om = _semn_om()
 	if lista.grupe is not None and getattr(lista, "semn_om", None) == semn_om:
 		return lista.grupe
@@ -1665,7 +1706,7 @@ def gen_grupe(lista, X):
 
 
 def _semn_om():
-	"""Semnul vederii complete din fundal, fara citiri pe firul paginii."""
+	"""Sign of the complete background view, without reads on the page thread."""
 	try:
 		from Components import HdsIptvSurse as I
 		return I.semnaturaOm()
@@ -1674,8 +1715,8 @@ def _semn_om():
 
 
 def _harta_om():
-	"""{calea decodata: (fisier, numele buchetului)} pentru canalele din buchetele de internet ale omului, aratate pe televizor sub
-	"IPTV" in fila Sateliti (Components/HdsIptvSurse.harteOm); {} fara ele sau la orice eroare."""
+	"""{decoded path: (file, bouquet name)} for channels in user internet bouquets, shown on TV under "IPTV" in the
+	Satellites tab (Components/HdsIptvSurse.harteOm); {} without them or on any error."""
 	try:
 		from Components import HdsIptvSurse as I
 		return I.harteOm()
@@ -1685,7 +1726,7 @@ def _harta_om():
 
 
 def _cale_ref(ref):
-	"""Calea decodata a unei referinte scrise ca text ("" fara cale)."""
+	"""Decoded path of a reference written as text ("" without path)."""
 	parti = (ref or "").split(":")
 	if len(parti) < 11 or not parti[10]:
 		return ""
@@ -1697,7 +1738,7 @@ def _cale_ref(ref):
 
 
 def _gen_grupe(lista, X):
-	# Pregatirea ramane privata pana la ultima instructiune, inclusiv dupa o intrerupere.
+	# Preparation remains private until the last instruction, including after an interruption.
 	semn_om = _semn_om()
 	om = _harta_om()
 	parinti_grupe = {}
@@ -1745,11 +1786,11 @@ def _gen_grupe(lista, X):
 		else:
 			k = cheie_grupa(c)
 			if getattr(c, "tip", None) == "iptv":
-				# O lista veche fara metadate ramane online; numele grupei este cel din buchet.
+				# An old list without metadata remains online; the group name is the one from the bouquet.
 				k = "g-" + hashlib.sha256((c.buchet or c.ansamblu or "iptv").encode("utf-8")).hexdigest()[:24]
 				nume_grupe[k] = curat(c.ansamblu) or _t("Online")
 			elif om and k in (GRUPA_ALTE, GRUPA_ONLINE):
-				# un canal din buchetele de internet ale omului: grupa cu numele buchetului, ca pe televizor sub "IPTV"
+				# a channel from user internet bouquets: group with the bouquet name, as on TV under "IPTV".
 				b = om.get(_cale_ref(r.ref))
 				if b is not None:
 					k = "b-" + hashlib.sha256(b[0].encode("utf-8")).hexdigest()[:24]
@@ -1758,7 +1799,7 @@ def _gen_grupe(lista, X):
 		poz_grupe.setdefault(r.k, (k, len(randuri)))
 		randuri.append(r)
 		primul.setdefault(k, r.canal)
-	# In grupele existente se pastreaza inclusiv ordinea si repetarile din buchetul receptorului.
+	# In existing groups, the order and repetitions from the receiver bouquet are preserved.
 	for fisier, refs in getattr(lista.index, "grupe_online_canale", {}).items():
 		meta = online.get(fisier)
 		if meta is None or meta[0] not in pe_cheie:
@@ -1780,7 +1821,7 @@ def _gen_grupe(lista, X):
 		return (1, 1, ordine_online[k]) if k in ordine_online else ordine_grupa(k, X)
 	grupe = VedereGrupe([(k, nume_grupe.get(k) or nume_grupa(k, primul[k], X), pe_cheie[k])
 		for k in sorted(pe_cheie, key=ordine)], semn_om, poz_grupe, parinti_grupe, parinte_grupa, nume_grupe)
-	# Aliasurile vechi raman pentru cititorii sincroni. Cererile pastreaza obiectul grupe.
+	# Old aliases remain for synchronous readers. Requests preserve the groups object.
 	lista.poz_grupe, lista.parinti_grupe = poz_grupe, parinti_grupe
 	lista.parinte_grupa, lista.nume_grupe = parinte_grupa, nume_grupe
 	lista.semn_om = semn_om
@@ -1789,14 +1830,14 @@ def _gen_grupe(lista, X):
 
 
 def filtreaza(lista, text, sel, X):
-	"""Randurile care se potrivesc (gen_filtreaza), fara pauze."""
+	"""Matching rows (gen_filtreaza), without pauses."""
 	return ruleaza_tot(gen_filtreaza(lista, text, sel, X))[0]
 
 
-# ---------------------------------------------------------------- cererile
+# ---------------------------------------------------------------- requests
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token."""
+	"""Request arguments as text: {key: text}, without token."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -1831,7 +1872,7 @@ def _ora(t):
 
 
 def _dinMemorieEpg(titlu):
-	"""titlul tradus de traducerea ghidului, numai din memorie (nicio cerere noua), sau titlul"""
+	"""title translated by guide translation, only from memory (no new request), or the title."""
 	try:
 		from Components import HdsTraducereEpg
 		return curat(HdsTraducereEpg.dinMemorie("titlu", titlu), MAX_TITLU) or titlu
@@ -1840,7 +1881,7 @@ def _dinMemorieEpg(titlu):
 
 
 def _emisiune(tupla):
-	"""(R, I, B, D, T) din lookupEvent -> {"t", "i", "d", "o"} sau None."""
+	"""(R, I, B, D, T) from lookupEvent -> {"t", "i", "d", "o"} or None."""
 	if not tupla or len(tupla) < 5 or tupla[2] is None or tupla[3] is None:
 		return None
 	titlu = curat(tupla[4], MAX_TITLU)
@@ -1849,26 +1890,32 @@ def _emisiune(tupla):
 	return {"t": _dinMemorieEpg(titlu), "i": int(tupla[2]), "d": int(tupla[3]), "o": _ora(tupla[2])}
 
 
-def _acum(M):
-	"""Canalul de pe televizor: cheia lui (ca randurile) si numele."""
+def _canalCurent(M):
+	"""Read once so a channel change cannot mix the public row and its guide."""
 	ref = None
 	try:
 		ref = M.ref_acum()
 	except Exception as e:
 		_jurnal("canalul de acum: %s" % type(e).__name__)
 	if not ref:
-		return {"ref": None, "cheie": None, "nume": ""}
+		return None, {"ref": None, "cheie": None, "nume": ""}
 	try:
 		nume = curat(M.nume_serviciu(ref))
 	except Exception:
 		nume = ""
-	return {"ref": ref_publica(ref), "cheie": cheie_publica(ref, M.X.cheie_din_ref(ref) or ref), "nume": nume}
+	public = ref_publica(ref)
+	cheie = public if public != ref else M.X.cheie_din_ref(ref) or ref
+	return ref, {"ref": public, "cheie": cheie, "nume": nume}
+
+
+def _acum(M):
+	return _canalCurent(M)[1]
 
 
 def _transmise(M):
-	"""Cheile (ca ale randurilor) canalelor transmise acum in retea, spre un browser sau un player extern
-	(Components/HdsTransmisie.py, Manager.transmise: aceleasi inregistrari care cedeaza la zap, deci acelasi semn ca
-	in lista de pe televizor). [] cand nu se poate afla."""
+	"""Keys (like row keys) of channels currently streamed over the network, to a browser or external
+	player (Components/HdsTransmisie.py, Manager.transmise: same records that yield on zap, so same sign as
+	in the TV list). [] when it cannot be determined."""
 	try:
 		from Components import HdsTransmisie
 		refs = HdsTransmisie.manager().transmise()
@@ -1884,7 +1931,7 @@ def _transmise(M):
 
 
 def _cautaSigle(cai):
-	"""Pe fir: siglele dupa referinta sau nume; prima cale castiga, apoi PNG inainte de JPEG."""
+	"""On thread: logos by reference or name; first path wins, then PNG before JPEG."""
 	gasite = {}
 	for d in cai:
 		try:
@@ -1898,7 +1945,7 @@ def _cautaSigle(cai):
 
 
 def _generatie_sigle(M):
-	"""Uita indexul si octetii dupa montarea sau scoaterea unui disc; fara I/O aici."""
+	"""Forget index and bytes after mounting or removing a disk; no I/O here."""
 	functie = getattr(M, "generatie_sigle", None)
 	generatie = functie() if functie is not None else 0
 	if generatie != _MEMORIE["sigle_generatie"]:
@@ -1907,8 +1954,8 @@ def _generatie_sigle(M):
 
 
 def porneste_cautarea_siglelor(M):
-	"""Cauta siglele pe disc pe firul „cautare”, cel mult o cautare deodata. O cautare cazuta sau peste termen lasa
-	siglele de dinainte (sau niciuna); se reincearca dupa VIATA_SIGLE_S."""
+	"""Search logos on disk on the "search" thread, at most one search at a time. A failed or timed-out search
+	leaves previous logos (or none); retries after VIATA_SIGLE_S."""
 	generatie = _generatie_sigle(M)
 	if _MEMORIE["sigle_in_curs"]:
 		return
@@ -1931,9 +1978,9 @@ def porneste_cautarea_siglelor(M):
 
 
 def gen_sigle(M):
-	"""Siglele stiute. Se asteapta numai prima cautare, cel mult ASTEAPTA_SIGLE_S de la pornirea ei; dupa aceea cererile
-	merg fara sigle pana vine rezultatul (o montare moarta nu mai intarzie fiecare cerere). O reimprospatare dupa
-	VIATA_SIGLE_S nu se asteapta: raman siglele de dinainte."""
+	"""Known logos. Only the first search is awaited, at most ASTEAPTA_SIGLE_S from its start; after that, requests
+	proceed without logos until the result arrives (a dead mount no longer delays every request). A refresh after
+	VIATA_SIGLE_S is not awaited: previous logos remain."""
 	_generatie_sigle(M)
 	if _MEMORIE["sigle"] is None or M.acum() - _MEMORIE["sigle_ora"] >= VIATA_SIGLE_S:
 		porneste_cautarea_siglelor(M)
@@ -1950,8 +1997,8 @@ LA_FIR = object()
 
 
 def cere_sigla(M, nume, dupa):
-	"""Octetii siglei `nume` (una gasita de cautare). -> octetii pe loc (din memorie), None (necunoscuta), sau LA_FIR:
-	citirea merge pe firul "citire" si raspunsul vine prin dupa(octeti sau None), pe firul enigma2."""
+	"""Bytes of logo `nume` (one found by search). -> bytes on the spot (from memory), None (unknown), or LA_FIR: reading
+	runs on the "read" thread and the response comes via after(bytes or None), on thread enigma2."""
 	generatie = _generatie_sigle(M)
 	sigle = _MEMORIE["sigle"] or {}
 	if not _NUME_SIGLA.match(nume or "") or nume not in sigle:
@@ -1999,8 +2046,8 @@ def gen_buchete_raspuns(argumente_, M=None):
 	harta, numar = yield from gen_canale_index(index)
 	toate = numar[tip]
 	acum = _acum(M)
-	# satelitul canalului de pe televizor (valoarea lui din grupa "poz" a filtrelor): pagina deschide "Toate canalele" pe
-	# el, ca prima pagina sa vina repede, iar restul listei se cere in fundal
+	# satellite of the channel on TV (its value from the "pos" filter group): the page opens "All channels" on it, so the first page
+	# arrives quickly, and the rest of the list is requested in the background.
 	c_acum = harta.get(acum["cheie"]) if acum["cheie"] else None
 	poz_acum = getattr(c_acum, "poz", None) if c_acum is not None and bool(c_acum.radio) == (tip == "radio") else None
 	ales = None
@@ -2016,7 +2063,7 @@ def gen_buchete_raspuns(argumente_, M=None):
 				ales = b["id"]
 				break
 		if ales is None and pe_tv.startswith(M.tipuri_servicii(tip) + " ORDER BY name"):
-			ales = TOATE       # lista „Toate” de pe televizor (ChannelSelection.showAllServices)
+			ales = TOATE       # "All" list on TV (ChannelSelection.showAllServices).
 	if ales is None and acum["cheie"]:
 		X = M.X
 		for b in buchete:
@@ -2030,7 +2077,7 @@ def gen_buchete_raspuns(argumente_, M=None):
 				break
 			yield
 	if ales is None:
-		# canalul de pe televizor nu e in niciun buchet: lista intreaga, prima din pagina (ordineWeb)
+		# channel on TV is not in any bouquet: entire list, first on the page (ordineWeb).
 		ales = TOATE
 	lista = ordineWeb([{"id": b["id"], "nume": b["nume"], "numar": b["numar"]} for b in buchete], toate)
 	if tip == "radio":
@@ -2049,10 +2096,10 @@ def gen_buchete_raspuns(argumente_, M=None):
 		"reparatie_buchete": _mesajReparatieBuchete()}
 
 
-# ordinea listelor in caseta de alegere a paginii: DVB-T2 din satelit dupa canalele obisnuite, fiindca
-# se folosesc mai rar; Favorite la urma; la fel la radio:
-# "Toate canalele", buchetele omului, posturile din satelit ale releelor (DVB-T2, DAB+), Favorite. Numai ordinea din
-# pagina: bouquets.tv / bouquets.radio raman neatinse, deci numerele telecomenzii de pe televizor nu se schimba.
+# order of lists in the page selection box: DVB-T2 from satellite after regular channels, as
+# they are used less often; Favorites at the end; same
+# for radio: "All channels", user bouquets, relay satellite stations (DVB-T2, DAB+), Favorites. Only page
+# order: bouquets.tv / bouquets.radio remain untouched, so TV remote control numbers do not change.
 BUCHETE_RELEE = ("userbouquet.hds_t2.tv", "userbouquet.hds_abertis.tv", "userbouquet.hds_dab.radio")
 
 
@@ -2067,7 +2114,7 @@ def ordineWeb(buchete, toate):
 
 
 def _cheiFavorite(M, tip):
-	"""Cheile canalelor din Favorite-le filei; fara ele (o eroare) niciun rand nu are steluta plina."""
+	"""Keys of channels from the tab's Favorites; without them (an error) no row has a filled star."""
 	try:
 		return M.chei_favorite(tip)
 	except Exception as e:
@@ -2076,12 +2123,12 @@ def _cheiFavorite(M, tip):
 
 
 def _semne(c, X):
-	"""Semnele randului (rezolutia, accesul, sursa dupa setare, felul, ansamblul), ca text; "" pentru un rand fara
-	canal in index."""
+	"""Row signs (resolution, access, source by setting, type, ensemble), as text; "" for a row without a channel
+	in the index."""
 	if c is None:
 		return ""
 	fel = X.ETICHETA_TIP.get(c.tip, "") if c.tip not in ("tv", "radio") else ""
-	# la posturile DAB+ / DVB-T2 din satelit si ansamblul (numele marcajului din buchet), ca in cautarea de pe TV
+	# for DAB+ / DVB-T2 stations from satellite and ensemble (marker name from bouquet), as in TV search.
 	sursa = _sursa(c) if sursa_pornita() else ""
 	if _modSursaPictograme() and getattr(c, "tip", None) in ("tv", "radio"):
 		sursa = ""
@@ -2091,9 +2138,9 @@ def _semne(c, X):
 
 
 def _transponder_rand(c, X):
-	"""Pozitia si transponderul canalului (de pilda 19,2°E · 11538 H, Cablu · 346 MHz), din indexul canalelor (lamedb),
-	fara nicio citire in plus; perechea randului de sub lista de pe televizor (LCF 0.7.5, sursa hdsTpAles). "" pentru
-	randurile fara canal in index (internet, marcaje) sau fara transponder."""
+	"""Position and transponder of the channel (e.g., 19.2°E · 11538 H, Cable · 346 MHz), from the channel index (lamedb),
+	without any extra read; pair to the row below the TV list (LCF 0.7.5, hdsTpAles source). "" for rows without
+	a channel in the index (internet, markers) or without a transponder."""
 	if c is None or not getattr(c, "tp", ""):
 		return ""
 	try:
@@ -2104,7 +2151,7 @@ def _transponder_rand(c, X):
 
 
 def _cheiReleu(M):
-	"""(functia cheii, cheile) din lista Stream Relay, sau None (o eroare: randurile fara butonul SR)."""
+	"""(key function, keys) from the Stream Relay list, or None (an error: rows without the SR button)."""
 	try:
 		return M.chei_stream_relay()
 	except Exception as e:
@@ -2112,16 +2159,16 @@ def _cheiReleu(M):
 		return None
 
 
-def _sigla_rand(r, sigle):
-	"""Aceeasi ordine ca pe televizor, cautata numai in indexul din memorie."""
+def _sigla_canal(ref, nume, sigle):
+	"""Same order as on TV, searched only in the memory index."""
 	if not sigle:
 		return None
 	try:
 		from Tools.PiconResolver import nume_sigle, nume_cautate_canal
 	except ImportError:
-		candidate = (r.sigla,)  # Fara motorul de afisare ramane referinta exacta.
+		candidate = (nume_sigla(ref),)  # Without the display engine, the exact reference remains.
 	else:
-		candidate = tuple(nume_sigle(r.ref)) + tuple(nume_cautate_canal(r.nume))
+		candidate = tuple(nume_sigle(ref)) + tuple(nume_cautate_canal(nume))
 	return next((nume for nume in candidate if nume in sigle), None)
 
 
@@ -2132,7 +2179,7 @@ def _rand_json(r, sigle, X, favorite=None, deosebire="", releu=None, variante=No
 	if favorite and r.k in favorite:
 		d["f"] = 1
 	if releu is not None:
-		# Stream Relay (0.7.0): "srp" = canalul poate intra (DVB), "sr" = trece prin releu (din lista sau singur, 0.7.4)
+		# Stream Relay (0.7.0): "srp" = channel can enter (DVB), "sr" = passes through relay (from list or alone, 0.7.4).
 		k_releu = releu[0](r.ref)
 		if k_releu:
 			d["srp"] = 1
@@ -2142,7 +2189,7 @@ def _rand_json(r, sigle, X, favorite=None, deosebire="", releu=None, variante=No
 		d["n"] = r.n
 	if r.epg:
 		d["e"] = r.epg
-	sigla = _sigla_rand(r, sigle)
+	sigla = _sigla_canal(r.ref, r.nume, sigle)
 	if sigla:
 		d["s"] = sigla
 	if _modSursaPictograme() and sursa_pornita():
@@ -2158,8 +2205,8 @@ def _rand_json(r, sigle, X, favorite=None, deosebire="", releu=None, variante=No
 	tp = _transponder_rand(r.canal, X)
 	if tp:
 		d["tp"] = tp
-		# 0.7.7 (SRF, tfrc LinuxSat 164118 #970941): si referinta canalului (din care se fac numele siglelor), ca randul
-		# de sub lista de pe televizor; in 0.7.5 (LCS) era SID-ul. Camp separat, ca pagina s-o puna pe randul ei
+		# 0.7.7 (SRF, tfrc LinuxSat 164118 #970941): and channel reference (from which logo names are made), like the row
+		# below the TV list; in 0.7.5 (LCS) it was the SID. Separate field, so the page can put it on its row.
 		rf = _referinta_rand(r.ref)
 		if rf:
 			d["rf"] = rf
@@ -2178,7 +2225,7 @@ def _rand_json(r, sigle, X, favorite=None, deosebire="", releu=None, variante=No
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire, cu _t."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use with _t."""
 	return text
 
 
@@ -2191,7 +2238,7 @@ VIATA_IPTV_S = 2.0
 
 
 def _date_iptv():
-	"""(HdsIptvSurse, HdsIptv4K, semnele, porniri sau None, rezultatele 4K) citite o data la VIATA_IPTV_S (lista are mii de randuri)."""
+	"""(HdsIptvSurse, HdsIptv4K, signs, starts or None, 4K results) read once at VIATA_IPTV_S (list has thousands of rows)."""
 	acum = time.monotonic()
 	if _IPTV_DATE[1] is not None and acum - _IPTV_DATE[0] < VIATA_IPTV_S:
 		return _IPTV_DATE[1]
@@ -2206,9 +2253,9 @@ def _date_iptv():
 
 
 def eticheta_iptv(ref):
-	"""(text, rau) pentru un canal de internet al imaginii, ca in lista de pe televizor (Components/ServiceList.py): „n-a pornit:
-	<motivul>” (rau = 1) pana porneste din nou; altfel ce trimite canalul „4K” verificat si timpul mediu de pornire. None altfel."""
-	if not ref or not ref.startswith("4097:") or "8897" not in ref:   # numai canalele releului local (HdsIptvSurse.PORT)
+	"""(text, bad) for an internet channel of the image, as in the TV list (Components/ServiceList.py): "failed to start: <reason>"
+	(bad = 1) until it starts again; otherwise what the "4K" channel sends verified and the average start time. None otherwise."""
+	if not ref or not ref.startswith(("4097:", "5001:", "5002:")) or "8897" not in ref:
 		return None
 	I, K, semne, porniri, rez4k = _date_iptv()
 	if I is None:
@@ -2234,9 +2281,9 @@ def eticheta_iptv(ref):
 
 
 def _eticheta_dvbi(ref):
-	"""Eticheta DVB-I a randului, ca in lista de pe televizor (Components/ServiceList.hdsEticheteDvbI):
-	"DVB-I" la canalul de satelit care are si varianta de internet; la canalul DVB-I, starea incercarii din casa cand nu
-	merge. "" altfel."""
+	"""DVB-I label of the row, as in the TV list (Components/ServiceList.hdsEticheteDvbI): "DVB-I" for a
+	satellite channel that also has an internet variant; for a DVB-I channel, the status of the home attempt when it doesn't
+	work. "" otherwise."""
 	if not ref:
 		return ""
 	try:
@@ -2247,7 +2294,7 @@ def _eticheta_dvbi(ref):
 		return "DVB-I"
 	url = DD.urlDinRef(ref)
 	if url and DD.canalUrl(url) is not None:
-		# DVI2: oprit pentru tara, cu tara listei cand se stie, ca in lista de pe televizor
+		# DVI2: disabled for country, with the list country when known, as in the TV list.
 		st, cod_http, _ora = DD.stareUrl(url)
 		if DD.accesRefuzat(url, cod_http):
 			return _t(DD.T_ACCES_REFUZAT)
@@ -2259,8 +2306,8 @@ def _eticheta_dvbi(ref):
 
 
 def gen_deosebiri(randuri, X, lista=None):
-	"""Ce deosebeste randurile care arata la fel (acelasi nume si aceleasi semne; pozitia nu se vede in rand, deci intra
-	printre deosebiri): HdsIndexCanale.deosebiri_treptat pe toate randurile gasite, in pasi de UNITATE. -> {id(rand):
+	"""What distinguishes rows that look the same (same name and same signs; position is not visible in the row, so it
+	enters among differences): HdsIndexCanale.deosebiri_treptat on all found rows, in UNIT steps. -> {id(row):
 	text}."""
 	f = getattr(X, "deosebiri_treptat", None)
 	if f is None:
@@ -2296,8 +2343,8 @@ def gen_lista_raspuns(argumente_, M=None):
 	de_la = _intreg(argumente_.get("de_la"), 0, 0, 1000000)
 	grupa = argumente_.get("grupa") or None
 	cate = _intreg(argumente_.get("cate"), IMPLICIT_PAGINA, 1, MAX_PAGINA_GRUPA if grupa else MAX_PAGINA)
-	# prima pagina: lista proaspata (cel mult VIATA_LISTA_S); paginile urmatoare si randurile unei grupe: aceeasi lista
-	# cat timp fisierele nu s-au schimbat, oricat de veche (derularea si deschiderea grupelor nu refac lista)
+	# first page: fresh list (at most VIATA_LISTA_S); subsequent pages and rows of a group: same list as long as
+	# files haven't changed, no matter how old (scrolling and opening groups do not refresh the list).
 	lista = yield from gen_lista(M, tip, id_, VIATA_LISTA_S if de_la == 0 and not grupa else None)
 	if lista is None:
 		return 404, {"result": False, "message": _t("Lista aleasă nu există pe receptor. Reîncarcă pagina."),
@@ -2311,11 +2358,11 @@ def gen_lista_raspuns(argumente_, M=None):
 	pe_grupe = lista.id == TOATE and not X.normalizeaza(text) and not sel
 	if pe_grupe and argumente_.get("grupe") == "1":
 		return 200, (yield from gen_antete(M, X, lista, tip, acum, grupuri, sel))
-	# Antetele nu au sigle si vin fara cautarea lor. Numai prima pagina de randuri asteapta cautarea initiala,
-	# pe fir separat si cel mult ASTEAPTA_SIGLE_S; urmatoarele pagini refolosesc rezultatul.
+	# Headers have no logos and come without searching for them. Only the first page of rows awaits the initial
+	# search, on a separate thread and at most ASTEAPTA_SIGLE_S; subsequent pages reuse the result.
 	sigle = (yield from gen_sigle(M)) if sigle_pornite() else {}
 	if de_la == 0 and not grupa:
-		# numerele din pagina: cate canale ar ramane cu fiecare optiune bifata, tinand cont de celelalte grupe alese
+		# numbers on the page: how many channels would remain with each option checked, taking into account other chosen groups.
 		grupuri = yield from gen_fatete(M, lista, grupuri, sel, text, X)
 	if grupa is not None:
 		if not pe_grupe:
@@ -2324,12 +2371,12 @@ def gen_lista_raspuns(argumente_, M=None):
 		grupe = yield from gen_grupe(lista, X)
 		gasite = next((randuri for k, _n, randuri in grupe if k == grupa), [])
 		canale = len(gasite)
-		# canalul de pe televizor ascuns ca varianta: cursorul pe randul aratat in locul lui
+		# channel on TV hidden as variant: cursor on the row shown in its place.
 		loc = grupe.poz_grupe.get(lista.arata_k.get(cheie_acum, cheie_acum))
 		acum_poz = loc[1] if loc is not None and loc[0] == grupa else -1
 	elif pe_grupe and lista.ascunse:
-		# lista plata a paginii, fara text si fara filtre: o singura varianta a fiecarui canal, ca pe grupe (playlisturile
-		# si aparatele iau lista intreaga, prin gen_filtreaza)
+		# flat page list, without text and without filters: a single variant of each channel, as by group (playlists and
+		# devices take the entire list, via gen_filtreaza).
 		gasite = unice(lista)
 		canale = lista.canale - len(lista.ascunse)
 		k_acum = lista.arata_k.get(cheie_acum, cheie_acum)
@@ -2352,7 +2399,7 @@ def gen_lista_raspuns(argumente_, M=None):
 	if canale == 0:
 		text_gasite = _t("Niciun canal găsit")
 	else:
-		# un singur text cu plural (formele fiecarei limbi), nu numarul lipit de un cuvant tradus separat
+		# a single text with plural (forms for each language), not a number glued to a separately translated word.
 		text_gasite = ngettext("%d canal găsit", "%d canale găsite", canale, X) % canale
 	corp = {
 		"result": True,
@@ -2377,9 +2424,9 @@ def gen_lista_raspuns(argumente_, M=None):
 		return 200, corp
 	gol = fel_buchet_gol(M, lista) if de_la == 0 else None
 	if gol is not None:
-		# buchetul DAB+ / DVB-T2 din satelit gol: ce e, cum se umple si drumul spre cautare (pagina de scanare); buchetul
-		# DVB-I gol: butonul cauta acum cele mai noi liste (POST /api/dvb-i-search), iar pentru o tara fara liste duce
-		# la pagina DVB-I (alta tara)
+		# DAB+ / DVB-T2 bouquet from satellite empty: what it is, how to fill it and the path to search (scan page); DVB-I bouquet
+		# empty: button now searches for the newest lists (POST /api/dvb-i-search), and for a country without lists it leads to the
+		# DVB-I page (other country).
 		corp["gol_text"] = X.text_buchet_gol(gol, cuOk=False)
 		corp["gol_legatura"] = "/scan/satelit/dab" if gol == "dab" else "/scan/satelit/dvbt2"
 		if gol == "dvbi":
@@ -2405,9 +2452,9 @@ def _grupuri_json(grupuri, sel, X):
 
 
 def grupe_neprinse(chei):
-	"""Cheile grupelor de satelit (pozitia ca text) aduse din alta lista pe care acest receptor n-a receptionat niciodata
-	semnal (Components/HdsIstoricSemnal.aduse_fara_semnal), ca semnul de pe antetul din lista Sateliti de pe televizor
-	(Screens/ChannelSelection.hds_text_antet). Pozitiile scanate aici sau cu originea nestiuta nu au semn."""
+	"""Keys of satellite groups (position as text) brought from another list from which this receiver has never received a
+	signal (Components/HdsIstoricSemnal.aduse_fara_semnal), like the sign on the header in the Satellites list on TV
+	(Screens/ChannelSelection.hds_text_antet). Positions scanned here or with unknown origin have no sign."""
 	try:
 		from Components import HdsIstoricSemnal
 	except Exception:
@@ -2422,16 +2469,16 @@ def grupe_neprinse(chei):
 
 
 def _text_grupa(X, n, neprins):
-	"""Numarul de canale al antetului, cu semnul pozitiei aduse din alta lista, fara semnal aici (acelasi text ca pe
-	televizor)."""
+	"""Channel count of the header, with the sign of the position brought from another list, without signal here (same text
+	as on TV)."""
 	text = X.text_numar(n)
 	return text + u" · " + _t("din altă listă, fără semnal aici") if neprins else text
 
 
 def gen_numai_radio(M, X, grupe):
-	"""Fila TV: pozitiile de satelit numai cu radio, ca randul lor din lista de pe televizor (Screens/ChannelSelection.py,
-	hds_locuri_numai_radio): [{"g", "text", "n", "inainte_de": cheia grupei TV dinaintea careia sta sau None}]. Fila TV nu le
-	are in grupe, deci altfel pozitia n-ar aparea nicaieri; clicul trece pe fila Radio."""
+	"""TV File: satellite positions with radio only, like their row from the list on the TV (Screens/ChannelSelection.py, hds_locuri_numai_radio):
+	[{"g", "text", "n", "inainte_de": the key of the TV group before which it stands or None}]. The TV file does not have them in groups,
+	so otherwise the position would not appear anywhere; click switches to the Radio file."""
 	index = yield from gen_index(M)
 	tv = set(k for k, _nume, _randuri in grupe)
 	numere, primul = {}, {}
@@ -2452,8 +2499,8 @@ def gen_numai_radio(M, X, grupe):
 
 
 def gen_antete(M, X, lista, tip, acum, grupuri, sel):
-	"""GET /api/channels-list cu grupe=1 („Toate canalele” fara text si fara filtre): antetele grupelor, cu numarul de
-	canale, si grupa canalului de pe televizor (pagina o deschide pe ea)."""
+	"""GET /api/channels-list with grupe=1 ("All channels" without text and without filters): group headers, with channel
+	count, and the group of the channel on TV (the page opens on it)."""
 	grupe = yield from gen_grupe(lista, X)
 	numai_radio = (yield from gen_numai_radio(M, X, grupe)) if tip == "tv" else []
 	neprinse = grupe_neprinse([k for k, _nume, _randuri in grupe])
@@ -2461,7 +2508,7 @@ def gen_antete(M, X, lista, tip, acum, grupuri, sel):
 	if acum["cheie"]:
 		r = lista.dupa_public.get(acum["ref"]) or lista.dupa_cheie.get(acum["cheie"])
 		if r is not None:
-			# canalul de pe televizor ascuns ca varianta: grupa randului aratat in locul lui
+			# channel on TV hidden as variant: group of the row shown in its place.
 			r = lista.dupa_cheie.get(lista.arata_k.get(r.k), r)
 			acum_grupa = grupe.poz_grupe.get(r.k, (None, -1))[0]
 	parinti = [dict(p, nt=X.text_numar(p["n"])) for p in grupe.parinti_grupe.values() if p["n"]]
@@ -2492,7 +2539,7 @@ def gen_antete(M, X, lista, tip, acum, grupuri, sel):
 
 
 def _refCunoscut(ref):
-	"""Referinta EPG apare intr-o lista data de server (cele din memorie)."""
+	"""EPG reference appears in a list provided by the server (those in memory)."""
 	e = cheie_epg(_campuri(ref))
 	if e is None:
 		return False
@@ -2503,8 +2550,8 @@ def _refCunoscut(ref):
 
 
 def epg(argumente_, M=None):
-	"""GET /api/channels-epg -> (cod, corp): emisiunea de acum si urmatoarea, numai pentru canale din listele date de
-	server; memorie VIATA_EPG_S, iar o emisiune terminata se cere din nou."""
+	"""GET /api/channels-epg -> (code, body): current and next program, only for channels in lists provided by the
+	server; memory VIATA_EPG_S, and a finished program is requested again."""
 	M = _m(M)
 	cerute = []
 	for r in (argumente_.get("refs") or "").split(","):
@@ -2515,12 +2562,21 @@ def epg(argumente_, M=None):
 		return 400, {"result": False, "message": _t("Nu s-a cerut niciun canal."), "camp": "refs"}
 	if len(cerute) > MAX_EPG:
 		return 400, {"result": False, "message": _t("Cel mult %d de canale pe cerere.") % MAX_EPG, "camp": "refs"}
-	cerute = [r for r in cerute if _refCunoscut(r)]
+	# A full IPTV reference and its numeric header share one cache entry.
+	# Only the header may reach lookupEvent or become a response key.
+	chei = []
+	for r in cerute:
+		if not r.startswith("1:"):
+			if not _REF.match(r) or _CONTROL.search(r):
+				continue
+			r = ref_epg(r)
+		if r and r not in chei and _refCunoscut(r):
+			chei.append(r)
 	acum = M.acum()
 	memorie = _MEMORIE["epg"]
 	rez = {}
 	lipsa = []
-	for r in cerute:
+	for r in chei:
 		v = memorie.get(r)
 		if v is not None and acum - v[0] < VIATA_EPG_S and (v[1] is None or v[1]["i"] + v[1]["d"] > acum):
 			rez[r] = {"acum": v[1], "urm": v[2]}
@@ -2546,12 +2602,20 @@ def epg(argumente_, M=None):
 	return 200, {"result": True, "ora": int(acum), "epg": rez}
 
 
+def _indicator_activ():
+	"""Mirror the receiver's actual overlay, including the resolver phase."""
+	import sys
+	bara = getattr(getattr(sys.modules.get("Screens.InfoBar"), "InfoBar", None), "instance", None)
+	legaturi = getattr(bara, "hdsIptvRedare", None)
+	return bool(legaturi and getattr(getattr(legaturi[0], "ecran", None), "vizibil", False))
+
+
 def stare_acum(M=None):
-	"""GET /api/channels-now -> (cod, corp): canalul de pe televizor, emisiunea lui si standby-ul."""
+	"""GET /api/channels-now -> (code, body): channel on TV, its program and standby."""
 	M = _m(M)
-	a = _acum(M)
+	ref, a = _canalCurent(M)
 	emisiune = None
-	r = ref_epg(a["ref"]) if a["ref"] else None
+	r = ref_epg(ref) if ref else None
 	if r:
 		try:
 			for tupla in M.epg([r]):
@@ -2563,24 +2627,30 @@ def stare_acum(M=None):
 		standby = bool(M.in_standby())
 	except Exception:
 		standby = False
-	a.update({"result": True, "emisiune": emisiune, "standby": standby, "ora": int(M.acum()),
+	a.update({"result": True, "emisiune": emisiune, "standby": standby, "ora": int(M.acum()), "incarcare": _indicator_activ(),
 		"transmise": _transmise(M), "progres_colorat": progres_colorat(), "versiune_grupe": _versiune_om(_semn_om())})
 	return 200, a
 
 
-def stare_istoric():
-	"""GET /api/channels-history -> (cod, corp): randurile ferestrei Canale recente (cel mai nou intai), aceleasi ca pe
-	televizor (Components/HdsIstoricCanale.randuri); cheia e referinta canalului, pentru canale-istoric-porneste."""
+def stare_istoric(sigle=None):
+	"""GET /api/channels-history -> (code, body): Recent channels window rows (current channel first), same as
+	on TV (Components/HdsIstoricCanale.rows); key is channel reference, for channels-history-start."""
 	from Components import HdsIstoricCanale as I
+	if sigle is None:
+		sigle = _MEMORIE["sigle"] if I.sigle_pornite() else {}
 	randuri = []
 	for r in I.randuri():
-		randuri.append({"cheie": r["cheie"], "nume": curat(r.get("nume") or u""), "emisiune": curat(r.get("emisiune") or u""),
-			"acum": bool(r.get("acum"))})
+		rand = {"cheie": r["cheie"], "nume": curat(r.get("nume") or u""), "emisiune": curat(r.get("emisiune") or u""),
+			"acum": bool(r.get("acum"))}
+		sigla = _sigla_canal(rand["cheie"], rand["nume"], sigle)
+		if sigla:
+			rand["s"] = sigla
+		randuri.append(rand)
 	return 200, {"result": True, "randuri": randuri}
 
 
 def porneste_istoric(argumente_):
-	"""POST /api/channels-history-start?cheie= -> (cod, corp): canalul ales din istoric, ca un zap nou (alege)."""
+	"""POST /api/channels-history-start?key= -> (code, body): channel chosen from history, like a new zap (select)."""
 	cheie = argumente_.get("cheie") or ""
 	if not ref_buna(cheie):
 		return 400, {"result": False, "message": _t("Canalul nu e bun.")}
@@ -2591,7 +2661,7 @@ def porneste_istoric(argumente_):
 
 
 def gen_porneste(argumente_, M=None):
-	"""POST /api/channels-start -> (cod, corp). Canalul trebuie sa fie in lista din care a fost ales."""
+	"""POST /api/channels-start -> (code, body). Channel must be in the list from which it was chosen."""
 	M = _m(M)
 	tip = _tip(argumente_)
 	if tip is None:
@@ -2613,7 +2683,7 @@ def gen_porneste(argumente_, M=None):
 		return 409, {"result": False, "message": _t("Receptorul e în standby. Pornește-l, apoi alege canalul.")}
 	varianta = argumente_.get("varianta") == "1" and id_ == TOATE
 	if varianta:
-		# "Alte variante": varianta aleasa se arata de acum in liste (si pe televizor) si rezerva nu o inlocuieste
+		# "Other variants": chosen variant is shown from now on in lists (and on TV) and the backup does not replace it.
 		alege_varianta(M, ref_lista)
 	ok, motiv = M.zap(ref_lista, tip, ref_buchet, canal)
 	if not ok:
@@ -2621,11 +2691,13 @@ def gen_porneste(argumente_, M=None):
 	if varianta:
 		uita_listele()
 	_jurnal("pornit din web")
-	return 200, {"result": True, "message": _t("Pornește pe receptor: %s") % nume, "acum": _acum(M)}
+	acum = _acum(M)
+	acum["incarcare"] = _indicator_activ()
+	return 200, {"result": True, "message": _t("Pornește pe receptor: %s") % nume, "acum": acum}
 
 
 def _dvbi_fara_liste(X):
-	"""Tara DVB-I de acum n-are liste in registre (Components/HdsDvbISetari.faraListe; probele dau X.dvbi_fara_liste)."""
+	"""Current DVB-I country has no lists in registries (Components/HdsDvbISetari.faraListe; probes give X.dvbi_fara_liste)."""
 	fara = getattr(X, "dvbi_fara_liste", None)
 	if fara is None:
 		try:
@@ -2640,7 +2712,7 @@ def _dvbi_fara_liste(X):
 
 
 def alege_varianta(M, ref):
-	"""Varianta aleasa de om (Components/HdsVarianteCanal.alege) si pastrata de rezerva pana la urmatorul zap."""
+	"""Variant chosen by the user (Components/HdsVarianteCanal.alege) and kept by the backup until the next zap."""
 	V = _modul_variante(M)
 	try:
 		if V is not None:
@@ -2654,9 +2726,9 @@ def alege_varianta(M, ref):
 
 
 def _referinta_rand(ref):
-	"""Referinta unui canal DVB in forma din care se fac numele siglelor, primele 10 campuri si ":" la capat
-	("1:0:19:2B66:3F6:1:C00000:0:0:0:", ca HdsCommon.referinta_scurta pe televizor); "" pentru restul (canale de
-	internet, inregistrari, dosare). 0.7.7 (SRF): in locul SID-ului din 0.7.5 (LCS)."""
+	"""DVB channel reference in the format used for logo names, first 10 fields with ":" at the end
+	("1:0:19:2B66:3F6:1:C00000:0:0:0:", as HdsCommon.referinta_scurta on TV); "" for the rest (internet
+	channels, recordings, folders). 0.7.7 (SRF): replaces the SID from 0.7.5 (LCS)."""
 	campuri = (ref or "").split(":")
 	if len(campuri) < 10 or campuri[0] != "1" or campuri[10:] and campuri[10] or not all(campuri[:10]):
 		return ""
@@ -2664,7 +2736,7 @@ def _referinta_rand(ref):
 
 
 def _e_pornire(ref):
-	"""Canalul randului e canalul de pornire ales (Components/HdsListaSetari.py)."""
+	"""The row channel is the chosen startup channel (Components/HdsListaSetari.py)."""
 	try:
 		from Components.HdsListaSetari import e_canal_pornire
 	except ImportError:
@@ -2673,9 +2745,9 @@ def _e_pornire(ref):
 
 
 def gen_pornire(argumente_, M=None):
-	"""POST /api/channels-startup -> (cod, corp): receptorul porneste de acum pe canalul randului (vrea=1) sau pe ultimul
-	canal urmarit (vrea=0), ca MENU > Pornește pe acest canal pe televizor. Canalul trebuie sa fie in lista din care a
-	fost ales; se foloseste referinta DIN LISTA, nu textul primit."""
+	"""POST /api/channels-startup -> (code, body): receiver now starts on the row channel (wants=1) or the last watched
+	channel (wants=0), like MENU > Start on this channel on TV. The channel must be in the list from which it was
+	chosen; use the reference FROM THE LIST, not the received text."""
 	M = _m(M)
 	tip = _tip(argumente_)
 	if tip is None:
@@ -2710,7 +2782,7 @@ def gen_pornire(argumente_, M=None):
 
 
 def liste_retele(argumente_=None):
-	"""Dosarele virtuale si aceeasi alegere Ascunde lista ca in meniul listei de canale."""
+	"""Virtual folders and the same Hide list choice as in the channel list menu."""
 	from Components import HdsRetele as R
 	R.generatie()
 	if argumente_ is not None:
@@ -2727,7 +2799,7 @@ def liste_retele(argumente_=None):
 
 
 def satelit_direct(argumente_=None):
-	"""Aceeasi alegere locala ca in meniul listei, fara zap sau invalidarea listelor."""
+	"""Same local choice as in the list menu, without zap or invalidating lists."""
 	from Screens.ChannelSelection import hdsSetareSatelitDirect
 	el = hdsSetareSatelitDirect()
 	if argumente_ is not None:
@@ -2756,7 +2828,7 @@ def fereastra_iptv(argumente_=None, C=None):
 	(configfile.salveazaSchimbarile), so no disk write here, on the main loop."""
 	el = _setare_fereastra_iptv(C)
 	if el is None:
-		return 409, {"result": False, "message": _t("Fereastra pașilor IPTV nu se poate alege pe acest receptor.")}
+		return 409, {"result": False, "message": _t("Indicatorul de încărcare nu este disponibil pe acest receptor.")}
 	vrea = (argumente_ or {}).get("vrea")
 	if vrea is None:
 		return 200, {"result": True, "fi": 1 if el.value else 0}
@@ -2768,12 +2840,12 @@ def fereastra_iptv(argumente_=None, C=None):
 	el.save()
 	_jurnal("fereastra pasilor IPTV din web: %s" % ("da" if nou else "nu"))
 	if nou:
-		return 200, {"result": True, "fi": 1, "message": _t("Fereastra cu pașii se arată la pornirea canalelor IPTV.")}
-	return 200, {"result": True, "fi": 0, "message": _t("Canalele IPTV pornesc fără fereastra cu pașii.")}
+		return 200, {"result": True, "fi": 1, "message": _t("Indicatorul de încărcare este activ.")}
+	return 200, {"result": True, "fi": 0, "message": _t("Indicatorul de încărcare este oprit.")}
 
 
 def _redenumire(R=None):
-	"""Components/HdsRedenumireBuchet (probele dau unul fals), sau None cand lipseste."""
+	"""Components/HdsRedenumireBuchet (tests return a false one), or None when missing."""
 	if R is not None:
 		return R
 	try:
@@ -2784,10 +2856,10 @@ def _redenumire(R=None):
 
 
 def redenumeste_buchet(argumente_, R=None):
-	"""POST /api/channels-rename-bouquet?fila=&buchet=<fisier>&nume= -> (cod, corp): numele nou al buchetului, ca
-	MENU > Redenumește buchetul in lista buchetelor de pe televizor (0.7.6, RBC; aceeasi functie ca editorul de canale,
-	Components/HdsRedenumireBuchet.redenumeste). Salvarea merge pe un fir: 202 cu "lucreaza", apoi pagina intreaba
-	cu stare=1 (tot POST: din browser poarta cere POST) pana e "gata" sau "eroare"."""
+	"""POST /api/channels-rename-bouquet?fila=&buchet=<file>&name= -> (code, body): new bouquet name, like
+	MENU > Rename bouquet in the bouquet list on TV (0.7.6, RBC; same function as channel editor,
+	Components/HdsRedenumireBuchet.redenumeste). Saving runs on a thread: 202 with "working", then the page polls
+	with status=1 (also POST: browser gate requires POST) until "done" or "error"."""
 	R = _redenumire(R)
 	if R is None:
 		return 409, {"result": False, "message": _t("Buchetul nu s-a putut schimba.")}
@@ -2816,9 +2888,9 @@ def redenumeste_buchet(argumente_, R=None):
 
 
 def gen_favorit(argumente_, M=None):
-	"""POST /api/channels-favourite -> (cod, corp): canalul in Favorite-le filei (vrea=1) sau scos de acolo (vrea=0), prin
-	aceeasi functie ca tasta FAV de pe televizor. Canalul trebuie sa fie in lista din care a fost ales; se foloseste
-	referinta DIN LISTA, nu textul primit."""
+	"""POST /api/channels-favourite -> (code, body): channel in the file's Favorites (wants=1) or removed (wants=0), via the
+	same function as the FAV key on TV. The channel must be in the list from which it was chosen; use the reference
+	FROM THE LIST, not the received text."""
 	M = _m(M)
 	tip = _tip(argumente_)
 	if tip is None:
@@ -2848,7 +2920,7 @@ def gen_favorit(argumente_, M=None):
 		return 409, {"result": False,
 			"message": _t("Lista de canale e în editare pe televizor. Închide editarea, apoi încearcă din nou.")}
 	rez = M.pune_favorit(ref_lista, tip, vrea == "1", nume)
-	mesaj = rez.mesaj()   # tradus in Components/HdsFavorite.py (_t), acelasi text ca pe televizor
+	mesaj = rez.mesaj()   # translated in Components/HdsFavorite.py (_t), same text as on TV
 	if not rez.ok:
 		return 409, {"result": False, "message": mesaj}
 	uita_listele()
@@ -2857,9 +2929,9 @@ def gen_favorit(argumente_, M=None):
 
 
 def gen_stream_relay(argumente_, M=None):
-	"""POST /api/channels-stream-relay -> (cod, corp): canalul in Stream Relay (vrea=1) sau scos (vrea=0), prin aceeasi
-	lista ca meniul listei de pe televizor (Components/HdsStreamRelay.py). Canalul trebuie sa fie in lista din care a
-	fost ales si sa fie un canal DVB; se foloseste referinta DIN LISTA, nu textul primit."""
+	"""POST /api/channels-stream-relay -> (code, body): channel in Stream Relay (wants=1) or removed (wants=0), via the
+	same list as the TV menu (Components/HdsStreamRelay.py). The channel must be in the list from which it was chosen
+	and must be a DVB channel; use the reference FROM THE LIST, not the received text."""
 	M = _m(M)
 	tip = _tip(argumente_)
 	if tip is None:
@@ -2897,15 +2969,13 @@ def gen_stream_relay(argumente_, M=None):
 
 
 def gen_gaseste(M, tip, id_, ref):
-	"""Canalul de pornit din lista aleasa, fara sa refaca lista intreaga -> (ref din lista, nume, ref_buchet, canal);
-	None daca lista nu exista, False daca canalul nu e in ea. Se porneste referinta DIN LISTA, nu textul primit.
-	Lista din memorie se foloseste cat timp fisierele nu s-au schimbat, oricat de veche (selectia se verifica oricum pe
-	lista de pe televizor inainte de zap); altfel se citeste numai buchetul ales, sau harta indexului la TOATE.
-	`canal` (din index) numai la TOATE: il cere drumul cautarii de pe televizor; dintr-un buchet drumul e al lui
-	zapToNumber si nu il foloseste."""
+	"""Resolve the receiver's (ref, name, bouquet, channel), never the browser's display text.
+	Return None for a missing list and False for a missing service. Reuse an unchanged list,
+	otherwise read the chosen bouquet or look up a single DVB service in lamedb for TOATE.
+	The TV selection needs the channel object only outside a bouquet."""
 	X = M.X
 	if e_lista_iptv(M, tip, id_):
-		# lista "IPTV" (0.7.7, M3U) e facuta din index: canalul vine cu locul lui din index, ca din "Toate canalele"
+		# "IPTV" list (0.7.7, M3U) is made from the index: channel comes with its position from the index, as from "All channels"
 		lista = yield from gen_lista(M, tip, id_, None)
 		if lista is None:
 			return None
@@ -2931,9 +3001,15 @@ def gen_gaseste(M, tip, id_, ref):
 		return rand.ref, rand.nume, lista.ref_buchet, (rand.canal if lista.ref_buchet is None else None)
 	yield
 	if id_ == TOATE:
-		index = yield from gen_index(M)
-		harta, _numar = yield from gen_canale_index(index)
-		c = harta.get(k)
+		# Only pathless DVB services have a four-part key. Streams still need the index.
+		cauta = getattr(M, "cauta_dvb", None)
+		c = _NEFACUT
+		if cauta is not None and k.count(":") == 3:
+			c = yield from cauta(k)
+		if c is _NEFACUT:
+			index = yield from gen_index(M)
+			harta, _numar = yield from gen_canale_index(index)
+			c = harta.get(k)
 		if c is None or bool(c.radio) != (tip == "radio"):
 			return False
 		return c.ref, curat(c.nume_afisat() if hasattr(c, "nume_afisat") else c.nume) or "?", None, c
@@ -2959,11 +3035,11 @@ def gen_gaseste(M, tip, id_, ref):
 	return dupa_cheie or False
 
 
-# ---------------------------------------------------------------- executorul pe felii
+# ---------------------------------------------------------------- slice executor
 
 def gen_exporta(argumente_, M=None, H=None, A=None):
-	"""Referintele si numele intregii selectii, in pasi scurti. Nici paginarea browserului, nici limita vechiului
-	POST cu referinte nu taie lista; se pastreaza regulile referintelor exportabile din tv_web.m3u."""
+	"""References and names of the entire selection, in short steps. Neither browser pagination nor the old POST
+	limit with references cuts the list; the exportable reference rules from tv_web.m3u are kept."""
 	if H is None:
 		from Components import HdsTransmisie as H
 	if A is None:
@@ -2998,10 +3074,10 @@ def gen_exporta(argumente_, M=None, H=None, A=None):
 	return 200, (refs, canale)
 
 class _Planificator(object):
-	"""Lucrarile pe felii ale unui furnizor, cu un singur ceas. O bataie ruleaza o singura felie (a primei lucrari
-	treze; lucrarea trece apoi la coada, deci lucrarile merg pe rand), apoi ceasul se pune din nou la cel putin PAUZA_MS
-	sau la trezirea celei mai apropiate lucrari care doarme. Un ceas pus mai devreme il inlocuieste pe cel vechi: bataia
-	veche gaseste alt numar si nu face nimic, deci doua felii nu ruleaza niciodata in aceeasi trecere prin ceasuri."""
+	"""Slice jobs of a provider, with a single clock. A beat runs a single slice (of the first awake job;
+	the job then moves to the queue, so jobs run in turn), then the clock is set again to at least PAUZA_MS
+	or to the wake-up of the closest sleeping job. A clock set earlier replaces the old one: the old beat
+	finds a different number and does nothing, so two slices never run in the same pass through clocks."""
 
 	def __init__(self, M):
 		self.M = M
@@ -3023,7 +3099,7 @@ class _Planificator(object):
 		ms = max(PAUZA_MS, int(peste_s * 1000 + 0.999))
 		la = time.monotonic() + ms / 1000.0
 		if self.la is not None and self.la <= la:
-			return              # un ceas la fel de devreme e deja pus
+			return              # a clock just as early is already set
 		self.bataie += 1
 		bataie = self.bataie
 		self.la = la
@@ -3031,7 +3107,7 @@ class _Planificator(object):
 
 	def _bate(self, bataie):
 		if bataie != self.bataie:
-			return              # inlocuit de un ceas pus mai devreme
+			return              # replaced by an earlier set clock
 		self.la = None
 		self.lucrari = [l for l in self.lucrari if l.viu()]
 		acum = time.monotonic()
@@ -3058,8 +3134,8 @@ _IN_CURS = {}
 
 
 def gen_unul_pe_fel(cheie, fabrica):
-	"""Bariera: cel mult o constructie in curs pe `cheie`; o a doua cerere de acelasi fel asteapta rezultatul primei
-	(acelasi raspuns). Daca prima e abandonata (browserul a plecat, termen), urmatoarea o ia de la capat."""
+	"""Barrier: at most one build in progress on `cheie`; a second request of the same kind waits for the result of the
+	first (same response). If the first is abandoned (browser left, timeout), the next one starts from scratch."""
 	while True:
 		stare = _IN_CURS.get(cheie)
 		if stare is None:
@@ -3081,9 +3157,9 @@ def gen_unul_pe_fel(cheie, fabrica):
 
 
 class PeBucati(object):
-	"""Ruleaza un generator pe firul enigma2 in felii de cel mult BUGET_S, prin planificatorul furnizorului (intre doua
-	felii bucla ajunge la poll()). Un pas care da un numar cere o pauza de atatea ms (asteapta un fir sau o bariera).
-	Dupa termen_s: 504, iar generatorul se inchide. La sfarsit: gata(cod, corp)."""
+	"""Runs a generator on thread enigma2 in slices of at most BUGET_S, through the provider scheduler (between two slices
+	the loop reaches poll()). A step that yields a number requests a pause of that many ms (waits for a thread or a barrier).
+	After termen_s: 504, and the generator closes. At the end: done(code, body)."""
 
 	def __init__(self, gen, gata, M, termen_s=TERMEN_S, primul=False):
 		self.gen = gen
@@ -3161,14 +3237,14 @@ class PeBucati(object):
 
 
 def _masoaraDirect(nume, inceput):
-	"""O cerere facuta dintr-o bucata (EPG, canalul de acum) care a tinut firul enigma2 peste JURNAL_FELIE_S."""
+	"""A request made in one piece (EPG, current channel) that held thread enigma2 over JURNAL_FELIE_S."""
 	durata = time.monotonic() - inceput
 	if durata > JURNAL_FELIE_S:
 		_jurnal("cererea %s a tinut %d ms" % (nume, int(durata * 1000)))
 
 
 def ruleaza_tot(gen):
-	"""Generatorul pana la capat, fara pauze (probele de pe PC)."""
+	"""Generator to the end, without pauses (PC tests)."""
 	try:
 		while True:
 			next(gen)
@@ -3177,10 +3253,10 @@ def ruleaza_tot(gen):
 
 
 def lista_progres(argumente_, M=None, buchete=False):
-	"""O bucata a listei, pregatita independent de durata conexiunii HTTP. 202 inseamna ca browserul poate
-	intreba din nou: lucrul deja facut ramane pe planificator, nu se ia de la capat dupa termenul unei cereri.
-	Cel mult MAX_PREGATIRI lucrari; raspunsurile terminate se consuma la prima citire, fara un ceas permanent.
-	Cele fara cititor se opresc la urmatoarea cerere dupa 30 s, ori la TERMEN_PREGATIRE_S chiar fara alte cereri."""
+	"""A piece of the list, prepared independently of the HTTP connection duration. 202 means the browser can
+	ask again: the work already done remains on the scheduler, it does not start from scratch after a request timeout.
+	At most MAX_PREGATIRI jobs; finished responses are consumed at the first read, without a permanent clock.
+	Those without a reader stop at the next request after 30 s, or at TERMEN_PREGATIRE_S even without other requests."""
 	M = _m(M)
 	acum = time.monotonic()
 	mem = _MEMORIE["pregatiri"]
@@ -3195,8 +3271,8 @@ def lista_progres(argumente_, M=None, buchete=False):
 	cheie = ("buchete" if buchete else "lista", tuple(sorted(a.items())))
 	stare = mem.get(cheie)
 	if stare is None:
-		# O cautare inlocuita in browser nu mai intreaba dupa rezultatul ei. Sub presiune eliberam mai intai
-		# cea mai veche asemenea lucrare; cititorii activi intreaba la 200 ms si isi pastreaza locul.
+		# A search replaced in the browser no longer asks for its result. Under pressure, we release
+		# the oldest such task first; active readers ask every 200 ms and keep their place.
 		active = [(k, s) for k, s in mem.items() if s["lucru"].viu()]
 		if len(active) >= MAX_PREGATIRI:
 			k_vechi, veche = min(active, key=lambda intrare: intrare[1]["vazut"])
@@ -3216,7 +3292,7 @@ def lista_progres(argumente_, M=None, buchete=False):
 		stare["lucru"] = PeBucati(gen, gata, M, termen_s=TERMEN_PREGATIRE_S)
 		mem[cheie] = stare
 		stare["lucru"].porneste()
-		# Pagini terminate, nu lucrari: o limita separata tine memoria marginita chiar la derulare indelungata.
+		# Finished pages, not tasks: a separate limit keeps memory bounded even during long scrolling.
 		for k in list(mem):
 			if len(mem) <= 32:
 				break
@@ -3231,10 +3307,10 @@ def lista_progres(argumente_, M=None, buchete=False):
 		"lucru": {"felii": lucru.felii, "felie_max_ms": round(lucru.maxim_s * 1000, 1)}}
 
 
-# ---------------------------------------------------------------- resursele
+# ---------------------------------------------------------------- resources
 
 def rute(baza, resource, NOT_DONE_YET=None, M=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	def _trimite(obiect, request, cod, corp):
 		try:
@@ -3245,7 +3321,7 @@ def rute(baza, resource, NOT_DONE_YET=None, M=None):
 			_jurnal("raspunsul nu a plecat (browser plecat?): %s" % type(e).__name__)
 
 	class _PeFelii(baza):
-		"""Raspunsul se face pe felii; browserul care inchide conexiunea opreste lucrul."""
+		"""Response is done in slices; browser closing the connection stops the work."""
 		primul = False
 
 		def fa(self, a, Mx):
@@ -3265,7 +3341,7 @@ def rute(baza, resource, NOT_DONE_YET=None, M=None):
 			return NOT_DONE_YET
 
 	class BucheteResource(_PeFelii):
-		"""GET /api/channels-bouquets: numai citire."""
+		"""GET /api/channels-bouquets: read-only."""
 
 		def fa(self, a, Mx):
 			return gen_buchete_raspuns(a, Mx)
@@ -3278,7 +3354,7 @@ def rute(baza, resource, NOT_DONE_YET=None, M=None):
 			return self._porneste(request)
 
 	class ListaResource(_PeFelii):
-		"""GET /api/channels-list: numai citire."""
+		"""GET /api/channels-list: read-only."""
 
 		def fa(self, a, Mx):
 			return gen_lista_raspuns(a, Mx)
@@ -3291,23 +3367,35 @@ def rute(baza, resource, NOT_DONE_YET=None, M=None):
 			return self._porneste(request)
 
 	class ReparaBucheteResource(baza):
-		"""POST: aceeasi recuperare ca pe TV, cu poarta comuna a scrierilor."""
+		"""POST: same recovery as on TV, with common write gate."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
+			if b"sateliti" in (getattr(request, "args", None) or {}):
+				from Components import HdsReparaBuchete as R
+				a = argumente(request)
+				if a.get("raspuns") not in ("0", "1") or not R.raspuns_sateliti(a["sateliti"], a["raspuns"] == "1"):
+					return self._eroare(request, _t("Nu am putut confirma schimbarea listei. Încearcă din nou."), 409)
+				return self._raspunde(request, R.stare_web(), 202)
 			from Components import HdsReparaBuchete as R
+			a = argumente(request)
+			if "copie_lista" in a:
+				from Components import HdsBucheteOrfane as O
+				if a.get("raspuns") not in ("da", "nu") or not O.raspunde_copie(a["copie_lista"], a["raspuns"] == "da"):
+					return self._eroare(request, _t("Lista de canale este în lucru. Încearcă din nou peste câteva secunde."), 409)
+				return self._raspunde(request, R.stare_web(), 202)
 			if R._LUCRU is None and not R.cerere(la_gata=lambda rez: None):
 				return self._eroare(request, _t("Lista de canale este în lucru. Încearcă din nou peste câteva secunde."), 409)
 			return self._raspunde(request, R.stare_web(), 202)
 
 	class StareReparatieBucheteResource(baza):
-		"""GET: numai starea din memorie, fara pornire sau scriere."""
+		"""GET: only state in memory, no startup or write."""
 		def render_GET(self, request):
 			from Components import HdsReparaBuchete as R
-			return self._raspunde(request, R.stare_web())
+			return self._raspunde(request, dict(R.stare_web(), sateliti=R.intrebare_sateliti()))
 
 	class PornesteResource(_PeFelii):
-		"""POST /api/channels-start: schimba canalul pe televizor; trece inaintea listelor in lucru."""
+		"""POST /api/channels-start: changes channel on TV; moves ahead of lists in progress."""
 		schimbaCeva = True
 		primul = True
 
@@ -3318,11 +3406,11 @@ def rute(baza, resource, NOT_DONE_YET=None, M=None):
 			return self._porneste(request)
 
 		def render_GET(self, request):
-			return self._porneste(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self._porneste(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class ExportaResource(baza):
-		"""POST cu selectia, nu cu zeci de mii de referinte. Numele vin din lista pregatita, fara apeluri Enigma
-		pentru fiecare canal; serializarea, persistenta mare si textul M3U ruleaza pe fire separate."""
+		"""POST with selection, not tens of thousands of references. Names come from the prepared list, without Enigma
+		calls for each channel; serialization, high persistence, and M3U text run on separate threads."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -3373,7 +3461,7 @@ def rute(baza, resource, NOT_DONE_YET=None, M=None):
 				try:
 					if cod is not None and raspuns_inceput[0]:
 						request.transport.loseConnection()
-						return  # un M3U deja inceput nu primeste niciodata un corp JSON de eroare
+						return  # an already started M3U never receives an error JSON body
 					if cod is not None:
 						request.write(self._raspunde(request, corp, cod))
 					request.finish()
@@ -3389,7 +3477,7 @@ def rute(baza, resource, NOT_DONE_YET=None, M=None):
 			return NOT_DONE_YET
 
 	class FavoritResource(_PeFelii):
-		"""POST /api/channels-favourite: schimba Favorite pe receptor; trece inaintea listelor in lucru."""
+		"""POST /api/channels-favourite: changes Favorites on receiver; moves ahead of lists in progress."""
 		schimbaCeva = True
 		primul = True
 
@@ -3400,10 +3488,10 @@ def rute(baza, resource, NOT_DONE_YET=None, M=None):
 			return self._porneste(request)
 
 		def render_GET(self, request):
-			return self._porneste(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self._porneste(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class PornireResource(_PeFelii):
-		"""POST /api/channels-startup: canalul de pornire (0.7.5, LCS)."""
+		"""POST /api/channels-startup: startup channel (0.7.5, LCS)."""
 		schimbaCeva = True
 		primul = True
 
@@ -3414,10 +3502,10 @@ def rute(baza, resource, NOT_DONE_YET=None, M=None):
 			return self._porneste(request)
 
 		def render_GET(self, request):
-			return self._porneste(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self._porneste(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class RedenumesteBuchetResource(baza):
-		"""POST /api/channels-rename-bouquet: numele nou al unui buchet (0.7.6, RBC); cu stare=1: cum a mers."""
+		"""POST /api/channels-rename-bouquet: new name of a bouquet (0.7.6, RBC); with status=1: how it went."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -3429,10 +3517,10 @@ def rute(baza, resource, NOT_DONE_YET=None, M=None):
 				return self._eroare(request, _t("Eroare pe receptor."), 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class FereastraIptvResource(baza):
-		"""GET /api/channels-window-iptv: numai citire, setarea ferestrei pasilor IPTV."""
+		"""GET /api/channels-window-iptv: read-only, IPTV step window setting."""
 
 		def render_GET(self, request):
 			try:
@@ -3443,7 +3531,7 @@ def rute(baza, resource, NOT_DONE_YET=None, M=None):
 				return self._eroare(request, _t("Eroare pe receptor."), 500)
 
 	class FereastraIptvSchimbaResource(baza):
-		"""POST /api/channels-window-iptv-change?vrea=1|0: fereastra pasilor IPTV pornita sau oprita, ca pe televizor."""
+		"""POST /api/channels-window-iptv-change?wants=1|0: IPTV step window on or off, like on TV."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -3458,7 +3546,7 @@ def rute(baza, resource, NOT_DONE_YET=None, M=None):
 				return self._eroare(request, _t("Eroare pe receptor."), 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class SatelitDirectResource(baza):
 		def render_GET(self, request):
@@ -3485,7 +3573,7 @@ def rute(baza, resource, NOT_DONE_YET=None, M=None):
 			return self._raspunde(request, corp, cod)
 
 	class StreamRelayResource(_PeFelii):
-		"""POST /api/channels-stream-relay: schimba lista Stream Relay pe receptor; trece inaintea listelor in lucru."""
+		"""POST /api/channels-stream-relay: changes Stream Relay list on receiver; moves ahead of lists in progress."""
 		schimbaCeva = True
 		primul = True
 
@@ -3496,10 +3584,10 @@ def rute(baza, resource, NOT_DONE_YET=None, M=None):
 			return self._porneste(request)
 
 		def render_GET(self, request):
-			return self._porneste(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self._porneste(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class EpgResource(baza):
-		"""GET /api/channels-epg: numai citire; un singur apel lookupEvent de cel mult MAX_EPG canale."""
+		"""GET /api/channels-epg: read-only; a single lookupEvent call of at most MAX_EPG channels."""
 
 		def render_GET(self, request):
 			inceput = time.monotonic()
@@ -3513,7 +3601,7 @@ def rute(baza, resource, NOT_DONE_YET=None, M=None):
 				_masoaraDirect("EPG", inceput)
 
 	class AcumResource(baza):
-		"""GET /api/channels-now: numai citire."""
+		"""GET /api/channels-now: read-only."""
 
 		def render_GET(self, request):
 			inceput = time.monotonic()
@@ -3526,19 +3614,19 @@ def rute(baza, resource, NOT_DONE_YET=None, M=None):
 			finally:
 				_masoaraDirect("acum", inceput)
 
-	class IstoricResource(baza):
-		"""GET /api/channels-history: numai citire."""
+	class IstoricResource(_PeFelii):
+		"""GET /api/channels-history: read-only."""
+
+		def fa(self, a, Mx):
+			from Components import HdsIstoricCanale as I
+			sigle = (yield from gen_sigle(Mx)) if I.sigle_pornite() else {}
+			return stare_istoric(sigle)
 
 		def render_GET(self, request):
-			try:
-				cod, corp = stare_istoric()
-				return self._raspunde(request, corp, cod)
-			except Exception as e:
-				_jurnal("istoric: %s" % type(e).__name__)
-				return self._eroare(request, _t("Eroare pe receptor."), 500)
+			return self._porneste(request)
 
 	class IstoricPornesteResource(baza):
-		"""POST /api/channels-history-start: schimba canalul pe televizor."""
+		"""POST /api/channels-history-start: changes channel on TV."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -3550,7 +3638,7 @@ def rute(baza, resource, NOT_DONE_YET=None, M=None):
 				return self._eroare(request, _t("Eroare pe receptor."), 500)
 
 	class SiglaResource(baza):
-		"""GET /api/channels-logo?p=<nume>: PNG-ul unei sigle gasite pe disc; citirea pe fir."""
+		"""GET /api/channels-logo?p=<name>: PNG of a logo found on disk; read on thread."""
 
 		def render_GET(self, request):
 			Mx = _m(M)
@@ -3587,7 +3675,7 @@ def rute(baza, resource, NOT_DONE_YET=None, M=None):
 			return octeti
 
 	class PaginaResource(resource.Resource):
-		"""GET /channels: pagina „Canale”."""
+		"""GET /channels: "Channels" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -3642,8 +3730,8 @@ def rute(baza, resource, NOT_DONE_YET=None, M=None):
 
 
 def pagina(request, sablon=None):
-	"""Aceeasi poarta ca /search: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser
-	neconectat primeste pagina de asociere. Pagina porneste canale, deci cu cookie primeste tokenul CSRF."""
+	"""Same gate as /search: local network, then ?token= or associated browser cookie; an unconnected browser
+	receives the association page. The page starts channels, so with cookie it receives the CSRF token."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -3657,7 +3745,7 @@ def pagina(request, sablon=None):
 		if browser is None:
 			return P._PAGINA_ASOCIERE.encode("utf-8")
 		config_pagina = P._configPanou(P.csrfPentru(secret), "", browser.get("nume", ""))
-	# playerul "Vezi live": aceeasi politica a continutului ca pagina /tv (scripturi de pe receptor, MediaSource)
+	# "Watch live" player: same content policy as /tv page (scripts from receiver, MediaSource)
 	try:
 		from . import tv_web
 		request.setHeader(b"content-security-policy", tv_web.CSP_TV)
@@ -3674,7 +3762,7 @@ def pagina(request, sablon=None):
 
 
 def _aparate():
-	"""aparate_web (fereastra aparatelor); pe PC, cand fisierul e incarcat singur, din acelasi dosar."""
+	"""aparate_web (device window); on PC, when the file is loaded alone, from the same folder."""
 	try:
 		from . import aparate_web
 		return aparate_web
@@ -3692,7 +3780,7 @@ def _aparate():
 
 
 def _vezi_live():
-	"""vezi_live_web (fereastra "Vezi live" si playlisturile, comune cu /search); pe PC, din acelasi dosar."""
+	"""vezi_live_web ("Watch live" window and playlists, shared with /search); on PC, from the same folder."""
 	try:
 		from . import vezi_live_web
 		return vezi_live_web
@@ -3710,7 +3798,7 @@ def _vezi_live():
 
 
 def progres_colorat():
-	"""Aceeasi alegere ca pe televizor, citita si de fila deja deschisa."""
+	"""Same choice as on TV, also read by the already open tab."""
 	try:
 		from Components.config import config
 		return bool(config.skin.progres_colorat.value)
@@ -3749,9 +3837,13 @@ PAGINA = """<!DOCTYPE html>
   .recente summary{cursor:pointer;color:var(--text-slab);}
   .recente ol{list-style:none;margin:.4rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:.4rem;}
   .recente button{font:inherit;text-align:left;cursor:pointer;border-radius:8px;padding:.35rem .6rem;max-width:22rem;}
+  #recenteLista button{display:flex;align-items:center;gap:.5rem;}
+  #recenteLista button span{min-width:0;overflow-wrap:anywhere;}
   .recente button small{display:block;opacity:.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .pe-tv{flex:1 1 260px;min-width:0;color:var(--text-slab);font-size:.92rem;line-height:1.4;overflow-wrap:anywhere;}
   .pe-tv b{color:var(--text);}
+  .pe-tv .incarcare{display:inline-block;width:1em;height:1em;vertical-align:middle;border:3px dotted currentColor;border-left-color:transparent;border-radius:50%;animation:hdsBuffer .9s linear infinite;}
+  @keyframes hdsBuffer{to{transform:rotate(360deg);}}
   /* bara de sus (filele, lista, cautarea, „Filtre” si randul filtrelor deschis) ramane lipita sub antetul cadrului
      cand se deruleaza canalele; --canale-sus = inaltimea antetului, masurata din script */
   .bara-sus{position:sticky;top:var(--canale-sus,0px);z-index:40;margin:0 -16px 10px calc(-1 * var(--st,16px));padding:8px 16px 2px var(--st,16px);background:var(--fundal,#10141a);box-shadow:0 8px 10px -8px rgba(0,0,0,.55);}
@@ -3895,6 +3987,11 @@ __LIVE_STIL__
 <div class="sus">
   <h1>Canale</h1>
   <p id="reparatie-buchete" role="status" hidden></p>
+  <div id="buchete-sateliti" hidden role="group" aria-labelledby="intrebare-sateliti">
+    <span id="intrebare-sateliti"></span>
+    <button type="button" id="sateliti-nu">Nu</button>
+    <button type="button" id="sateliti-da">Da</button>
+  </div>
   <div class="pe-tv" id="peTv" aria-live="polite"></div>
   <details class="recente" id="recente"><summary>Canale recente</summary><ol id="recenteLista"></ol></details>
   <details class="recente" id="reteleListe"><summary>Listele rețelelor</summary><ol id="reteleListeRanduri"></ol></details>
@@ -4091,11 +4188,31 @@ function reparaBuchetele(){
   }
   function pas(d){
     if(!d.result){ arata(d.reparatie_buchete || d.message); return; }
+    if(d.sateliti && !d.ocupat){
+      $("intrebare-sateliti").textContent = d.sateliti.text;
+      $("buchete-sateliti").hidden = false;
+      function alege(raspuns){
+        $("buchete-sateliti").hidden = true;
+        inceput = Date.now();
+        cerere("/api/channels-repair-bouquets?sateliti=" + encodeURIComponent(d.sateliti.id) + "&raspuns=" + raspuns, "POST").then(pas).catch(function(){
+          arata("Nu am putut afla rezultatul verificării buchetelor. Reîncarcă pagina.");
+        });
+      }
+      $("sateliti-nu").onclick = function(){ alege("0"); };
+      $("sateliti-da").onclick = function(){ alege("1"); };
+    }
     if(d.ocupat){
       if(Date.now() - inceput > 60000){ arata("Verificarea buchetelor continuă pe receptor. Reîncarcă pagina mai târziu."); return; }
       return new Promise(function(gata){ setTimeout(gata, 250); }).then(function(){
         return cerere("/api/channels-bouquet-repair-status").then(pas);
       });
+    }
+    if(d.copie_lista && d.intrebare_lista){
+      var date = new URLSearchParams();
+      date.set("copie_lista", d.copie_lista);
+      date.set("raspuns", window.confirm(d.intrebare_lista) ? "da" : "nu");
+      inceput = Date.now();
+      return cerere("/api/channels-repair-bouquets", "POST", date).then(pas);
     }
     MEMORIE = {};
     return incarcaBuchete(true, true);
@@ -4605,6 +4722,13 @@ function randEmisiune(clasa){
   d.appendChild(el("span", "t hds-derulant"));
   return d;
 }
+function adaugaSigla(b, r){
+  if(!r.s){ return; }
+  var img = el("img", "sigla"); img.alt = ""; img.loading = "lazy"; img.decoding = "async";
+  img.src = adresa("/api/channels-logo?p=" + encodeURIComponent(r.s));
+  img.addEventListener("error", function(){ img.remove(); });
+  b.appendChild(img);
+}
 function deseneaza(randuri, tinta){
   var l = tinta || $("lista");
   var cer = [];
@@ -4615,12 +4739,7 @@ function deseneaza(randuri, tinta){
     if(r.m){ li.className = "marcaj"; li.textContent = r.nume; l.appendChild(li); return; }
     var b = el("button", "canal hds-derulant-rand"); b.type = "button";
     b.appendChild(el("span", "nr", r.n ? String(r.n) : ""));
-    if(r.s){
-      var img = el("img", "sigla"); img.alt = ""; img.loading = "lazy"; img.decoding = "async";
-      img.src = adresa("/api/channels-logo?p=" + encodeURIComponent(r.s));
-      img.addEventListener("error", function(){ img.remove(); });
-      b.appendChild(img);
-    }
+    adaugaSigla(b, r);
     var corp = el("span", "corp");
     var linie = el("span", "linie");
     linie.appendChild(el("span", "nume", r.nume));
@@ -4826,7 +4945,7 @@ function porneste(r, b, varianta){
   q.set("fila", S.tip); q.set("buchet", buchetActiv()); q.set("ref", r.ref);
   if(varianta){ q.set("varianta", "1"); }
   cerere("/api/channels-start", "POST", q).then(function(d){
-    mesaj(d.message || (d.result ? "Pornește pe receptor." : "Canalul nu a pornit."), !d.result);
+    if(!d.result || !d.acum || !d.acum.incarcare){ mesaj(d.message || (d.result ? "Pornește pe receptor." : "Canalul nu a pornit."), !d.result); }
     if(d.result && varianta){ MEMORIE = {}; incarcaLista(); }
     if(d.result && d.acum){ MEMORIE = {}; marcheaza(d.acum.cheie); arataAcum(d.acum, null); setTimeout(citesteAcum, 1500); }
   }).catch(function(){ mesaj("Receptorul nu răspunde.", true); })
@@ -4905,8 +5024,15 @@ function streamRelay(r, b){
   }).catch(function(){ mesaj("Receptorul nu răspunde.", true); })
     .then(function(){ b.disabled = false; });
 }
+var timpIncarcare;
 function arataAcum(a, emisiune){
   var p = $("peTv"); gol(p);
+  clearTimeout(timpIncarcare);
+  if(a && a.incarcare){
+    p.appendChild(el("span", "incarcare", ""));
+    if(document.visibilityState === "visible"){ timpIncarcare = setTimeout(citesteAcum, 700); }
+    return;
+  }
   if(!a || !a.nume){ return; }
   p.appendChild(document.createTextNode("Pe televizor: "));
   p.appendChild(el("b", "", a.nume));
@@ -4928,9 +5054,12 @@ function citesteRecente(){
     if(!d.result){ return; }
     if(!d.randuri.length){ ol.appendChild(el("li", "", "Încă nu ai schimbat canalul. Canalele văzute apar aici.")); return; }
     d.randuri.forEach(function(r){
-      var li = el("li", ""), b = el("button", "", r.nume + (r.acum ? " (acum)" : ""));
+      var li = el("li", ""), b = el("button", "");
+      adaugaSigla(b, r);
+      var text = el("span", "", r.nume + (r.acum ? " (acum)" : ""));
       b.type = "button"; b.disabled = r.acum;
-      if(r.emisiune){ b.appendChild(el("small", "", r.emisiune)); }
+      if(r.emisiune){ text.appendChild(el("small", "", r.emisiune)); }
+      b.appendChild(text);
       b.addEventListener("click", function(){
         var q = new URLSearchParams(); q.set("cheie", r.cheie);
         cerere("/api/channels-history-start", "POST", q).then(function(){ citesteAcum(); citesteRecente(); }).catch(function(){});
@@ -5120,9 +5249,9 @@ if($("recente")){ $("recente").addEventListener("toggle", citesteRecente); }
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 TEXTE_PAGINA = {
 	"html": (
 		N_("Listele rețelelor"),
@@ -5150,9 +5279,9 @@ TEXTE_PAGINA = {
 		N_("Caută după nume"),
 		N_("Filtre"),
 		N_("Lista așa cum e aleasă și filtrată acum, pentru VLC, Kodi sau alt player din casă"),
-		# 0.7.5 (PRB, 14.11.2026): textele sablonului care lipseau din lista
+		# 0.7.5 (PRB, 14.11.2026): template texts missing from the list
 		N_("TV"),
-		# 0.7.5 (TRD, 14.11.2026): caseta Canale recente (UXP)
+		# 0.7.5 (TRD, 14.11.2026): Recent Channels box (UXP)
 		N_("Canale recente"),
 	),
 	"js": (
@@ -5215,10 +5344,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# Cautarea si memoria siglelor imaginii raman aici, separat de rendererele temelor.
-# Pentru sablonul picon se cauta numai picon, pe discurile montate si in locurile fixe.
-# Un alt set se cauta numai cand rendererul lui cere explicit dosarul respectiv.
+# The search and memory of image logos remain here, separate from theme renderers. For
+# the picon template, only picon is searched, on mounted disks and in fixed locations.
+# Another set is searched only when its renderer explicitly requests that folder.
 from collections import OrderedDict
 from threading import Event, Lock, RLock
 from Tools.Directories import fileExists, eEnv
@@ -14,7 +14,7 @@ import re
 
 
 class _LucratorSigle:
-	"""Pornire fara asteptarea GIL-ului noului fir; terminarea se poate astepta numai din afara desenarii."""
+	"""Start without waiting for the new thread's GIL; termination can be waited for only from outside the drawing."""
 	def __init__(self, target, args=()):
 		self._gata = Event()
 		self._target, self._args = target, args
@@ -41,7 +41,7 @@ class _LucratorSigle:
 
 
 def sigle_pornite():
-	"""Setarea "Siglele canalelor (piconuri)"; fara setare (probele de pe PC, alt cod) sau la orice eroare: da."""
+	"""The "Channel logos (picons)" setting; without setting (PC tests, other code) or on any error: yes."""
 	try:
 		import sys
 		return bool(sys.modules["Components.config"].config.usage.hds_piconuri.value)
@@ -49,7 +49,7 @@ def sigle_pornite():
 		return True
 
 
-# Dosarele de sigle in ordinea cautarii; %s este numele dosarului.
+# Logo folders in search order; %s is the folder name.
 CAI_SIGLE = (eEnv.resolve('${datadir}/enigma2/%s/'),
 	'/media/hdd/%s/',
 	'/media/usb/%s/',
@@ -57,17 +57,17 @@ CAI_SIGLE = (eEnv.resolve('${datadir}/enigma2/%s/'),
 	'/media/cf/%s/',
 	'/%s/',
 	'/data/%s/')
-# radacinile montarilor; in probe se pot inlocui cu dosare temporare
+# mount roots; in tests they can be replaced with temporary folders
 RADACINI_MEDIA = ("/media", "/run/media")
 DOSARE_SIGLE = ("picon",)
 
-# Pluginurile primesc aici cai complete, fara sablonul folosit de clasa Picon.
+# Plugins receive full paths here, without the template used by the Picon class.
 searchPaths = tuple(cale % "picon" for cale in CAI_SIGLE)
 _cai_pluginuri = []
 
 
 def adaugaCaleSigle(cale):
-	"""Un plugin isi anunta dosarul de sigle, fara sa modifice dosarele imaginii."""
+	"""A plugin announces its logo folder, without modifying the image folders."""
 	cale = os.fspath(cale)
 	if not isinstance(cale, str) or not cale or not os.path.isabs(cale):
 		return False
@@ -79,21 +79,42 @@ def adaugaCaleSigle(cale):
 		resetPiconPath()
 	return True
 
-# tipurile de referinta ale fluxurilor care poarta si partea DVB (SID, TSID, ONID, namespace)
+# reference types of streams that also carry the DVB part (SID, TSID, ONID, namespace)
 TIPURI_FLUX = ("4097", "5001", "5002", "5003", "8193", "8739")
-# the players an IPTV source can use (Player si piconuri); the DVB part of the reference is the same for all three
+# the players an IPTV source can use (Player and picons); the DVB part of the reference is the same for all three
 TIPURI_PLAYER_IPTV = ("4097", "5001", "5002")
-# tipurile de serviciu radio (ca lista de radio a imaginii)
+# radio service types (like the image's radio list)
 TIPURI_RADIO = ("2", "a", "A")
 
 
+def _dvb_releu_local(cale, baza):
+	"""Return a canonical DVB reference only for the same service on a local HTTP relay."""
+	from urllib.parse import unquote, urlsplit
+	try:
+		url = urlsplit(unquote(cale))
+		if url.scheme != "http" or url.hostname not in ("127.0.0.1", "localhost", "::1"):
+			return ""
+		if url.username is not None or url.port == 0:
+			return ""
+		canal = unquote(url.path)
+		if not re.fullmatch(r"/1:0:(?:[0-9A-Fa-f]{1,8}:){8}", canal):
+			return ""
+		campuri = canal[1:-1].split(":")
+		if any(int(campuri[i], 16) != int(baza[i], 16) for i in (3, 4, 5)):
+			return ""
+		return ":".join("%X" % int(c, 16) for c in campuri) + ":"
+	except ValueError:
+		return ""
+
+
 def nume_sigle(sref):
-	"""Numele de fisier (fara .png) incercate pentru o referinta, in ordine: exact, cu tipul serviciului 1, la fluxuri
-	cu tipul referintei 1. Lista goala pentru o referinta fara campurile DVB."""
-	campuri = str(sref or "").split(":")
+	"""Filename (without .png) tried for a reference, in order: exact, with service type 1, for streams with
+	reference type 1. Empty list for a reference without DVB fields."""
+	campuri = str(sref or "").split(":", 11)
 	if len(campuri) < 10:
 		return []
 	baza = campuri[:10]
+	cale = campuri[10] if len(campuri) > 10 else ""
 	nume = []
 
 	def adauga(c):
@@ -119,7 +140,7 @@ def nume_sigle(sref):
 		if c[2] not in ("1", "0"):
 			c[2] = "1"
 			adauga(c)
-	# Unele liste au subreteaua in ultimele patru cifre ale namespace-ului.
+	# Some lists have the subnet in the last four digits of the namespace.
 	for c in list(nume):
 		campuri = c.split("_")
 		try:
@@ -129,11 +150,19 @@ def nume_sigle(sref):
 		if namespace & 0xffff:
 			campuri[6] = "%X" % (namespace & 0xffff0000)
 			adauga(campuri)
+	# Keep all outer matches first, including player and namespace variants.
+	# Only a path starting with an encoded DVB type can carry a relay reference.
+	if cale and ("/1%" in cale or "%2f1%" in cale.lower()):
+		dvb = _dvb_releu_local(cale, baza)
+		if dvb:
+			for n in nume_sigle(dvb):
+				if n not in nume:
+					nume.append(n)
 	return nume
 
 
 def nume_dupa_canal(nume):
-	"""Numele siglei dupa canal: ASCII fara diacritice, litere mici si cifre."""
+	"""Logo name by channel: ASCII without diacritics, lowercase letters and digits."""
 	import unicodedata
 	text = unicodedata.normalize("NFKD", str(nume or "")).encode("ascii", "ignore").decode("ascii")
 	for semn, cuvant in (("&", "and"), ("+", "plus"), ("*", "star")):
@@ -142,7 +171,7 @@ def nume_dupa_canal(nume):
 
 
 def nume_cautate_canal(nume):
-	"""Numele complet, apoi fara terminatia de calitate, daca exista."""
+	"""Full name, then without quality suffix, if it exists."""
 	n = nume_dupa_canal(nume)
 	rez = [n] if n else []
 	for coada in ("fhd", "uhd", "hd", "sd", "4k"):
@@ -153,7 +182,7 @@ def nume_cautate_canal(nume):
 
 
 def nume_canal(sref):
-	"""Numele din lista serviciilor; la fluxuri, si numele adaugat dupa adresa din referinta."""
+	"""Name from the service list; for streams, also the name added after the address from the reference."""
 	try:
 		from enigma import eServiceCenter, eServiceReference
 		ref = eServiceReference(sref)
@@ -175,19 +204,19 @@ _cautari = OrderedDict()
 _zavor = RLock()
 _generatie = 0
 _manager_disc = None
-# OPT1 (0.8.0, Eduard 28.11.2026 08:58): dosar -> lista de dosare de dinaintea lui resetPiconPath. Lista de canale cheama
-# resetPiconPath la fiecare deschidere (ServiceList.onShow), deci prima sigla de dupa refacea lista pe firul interfetei
-# (_cai_sigle: /proc/mounts, discurile, isdir pe fiecare montare): in jurnalele receptoarelor 0.7.9, 35 de receptoare cu
-# „isdir <- _existente <- Screen.show/execBegin” si 9 in _montari_sigle. Acum, cat firul de fundal reface lista, se foloseste
-# cea de dinainte (fara disc); daca lista noua iese alta, rezultatele cautarilor se uita (generatia creste), deci nicio sigla
-# nu ramane gasita sau negasita dupa lista veche. Fara lista veche (prima pornire) ramane ca inainte.
+# OPT1 (0.8.0, Eduard 28.11.2026 08:58): folder -> list of folders before resetPiconPath. The channel list calls resetPiconPath
+# on every open (ServiceList.onShow), so the first icon after the refresh rebuilds the list on the interface thread
+# (_cai_sigle: /proc/mounts, disks, isdir on each mount): in receiver logs 0.7.9, 35 of receivers with "isdir <- _existente
+# <- Screen.show/execBegin" and 9 in _montari_sigle. Now, while the background thread rebuilds the list, the previous one is
+# used (without disk); if the new list turns out different, search results are forgotten (generation increases), so no icon
+# remains found or unfound after the old list. Without the old list (first boot) it remains as before.
 _vechi = {}
 MAX_CAUTARI = 2048
 VIATA_CAUTARII = 60
 
 
 def generatie_sigle():
-	"""Numarul schimbarii discurilor sau siglelor; fara acces la disc."""
+	"""Number of disk or icon changes; no disk access."""
 	return _generatie
 
 
@@ -209,7 +238,7 @@ def _leaga_discurile():
 
 
 def _montari_sigle():
-	"""Montarile cunoscute si locurile obisnuite, fara parcurgerea discurilor."""
+	"""Known mounts and usual locations, without traversing disks."""
 	_leaga_discurile()
 	montari = set()
 	if _manager_disc is not None:
@@ -239,7 +268,7 @@ def _montari_sigle():
 		for intrare in intrari:
 			cale = os.path.join(radacina, intrare)
 			montari.add(cale)
-			# Reteaua si montarile pe utilizator au inca un nivel.
+			# Network and user mounts have one more level.
 			if intrare in ("net", "autofs") or radacina == "/run/media":
 				try:
 					montari.update(os.path.join(cale, n) for n in os.listdir(cale))
@@ -248,19 +277,19 @@ def _montari_sigle():
 	return sorted(montari)
 
 
-# HDSatelit 0.7.6 (FRZ, raportul 2149, SF8008 0.7.5): firul interfetei a stat 12,2 s la pornire cu cadrul in isdir <- Screen.execBegin
-# (prima sigla a barei). dosare_sigle facea isdir pe <montare>/picon pentru FIECARE montare din /proc/mounts, pe firul care cere
-# sigla, si din nou la fiecare minut: o montare de retea moarta (cifs, nfs, autofs care incearca sa monteze) sau un disc adormit
-# tin stat()-ul secunde intregi. Acum montarile de retea se verifica numai pe un fir de fundal, iar dupa prima lista (numai
-# discurile locale) refacerea de la un minut merge tot pe firul de fundal: cine cere sigla primeste lista de pana atunci.
+# HDSatelit 0.7.6 (FRZ, report 2149, SF8008 0.7.5): the interface thread stayed 12,2 s at boot with the frame in isdir <- Screen.execBegin
+# (first icon of the bar). dosare_sigle performed isdir on <mount>/picon for EVERY mount from /proc/mounts, on the thread requesting
+# the icon, and again every minute: a dead network mount (cifs, nfs, autofs trying to mount) or a sleeping disk holds stat() for
+# whole seconds. Now network mounts are checked only on a background thread, and after the first list (local disks only) the
+# one-minute refresh also runs on the background thread: whoever requests an icon receives the list available until then.
 FS_RETEA = frozenset(("cifs", "smb3", "smbfs", "nfs", "nfs4", "autofs", "fuse.sshfs", "sshfs", "davfs", "fuse.davfs2",
 	"fuse.rclone", "9p", "ncpfs", "afs", "ceph", "glusterfs", "fuse.glusterfs"))
 DOSARE_RETEA = ("/media/net/", "/media/autofs/", "/autofs/", "/mnt/net/", "/mnt/autofs/")
-_fire_sigle = {}        # dosar -> firul care reface lista lui
+_fire_sigle = {}        # folder -> the thread that rebuilds its list
 
 
 def _montari_retea():
-	"""Caile montarilor de retea din /proc/mounts (dupa tipul sistemului de fisiere)."""
+	"""Network mount paths in /proc/mounts (by filesystem type)."""
 	rez = set()
 	try:
 		with open("/proc/mounts", "r") as f:
@@ -277,7 +306,7 @@ def _montari_retea():
 
 
 def _e_retea(cale, retea):
-	"""True cand dosarul e pe o montare de retea (sau sub dosarele obisnuite ale retelei)."""
+	"""True when the folder is on a network mount (or under usual network folders)."""
 	c = os.path.normpath(cale)
 	if any((c.replace(os.sep, "/") + "/").startswith(d) for d in DOSARE_RETEA):
 		return True
@@ -292,7 +321,7 @@ def _e_retea(cale, retea):
 
 
 def _cai_sigle(dosar):
-	"""(cai locale, cai de retea) in ordinea cautarii: dosarele imaginii, apoi montarile."""
+	"""(local paths, network paths) in search order: image folders, then mounts."""
 	montari = _montari_sigle()
 	retea = _montari_retea()
 	altele = [c % dosar for c in CAI_SIGLE]
@@ -302,7 +331,7 @@ def _cai_sigle(dosar):
 			altele.extend(_cai_pluginuri)
 	locale, de_retea = [], []
 	for cale in altele:
-		# Datele interne pot aparea dupa init; prima lor verificare ramane pe lucrator.
+		# Internal data may appear after init; their first check remains on the worker.
 		(de_retea if cale.replace(os.sep, "/").startswith("/data/") or _e_retea(cale, retea) else locale).append(cale)
 	return locale, de_retea, altele
 
@@ -320,7 +349,7 @@ def _existente(cai):
 
 
 def _reface(dosar):
-	"""Pe firul de fundal: lista intreaga (si montarile de retea), pusa in cache daca discurile nu s-au schimbat intre timp."""
+	"""On the background thread: full list (and network mounts), cached if disks have not changed in the meantime."""
 	global _generatie
 	try:
 		acum = time.time()
@@ -334,7 +363,7 @@ def _reface(dosar):
 				vechi = _vechi.pop(dosar, precedent[1] if precedent is not None else None)
 				_dosare[dosar] = (acum, gasite)
 				if vechi is not None and list(vechi) != list(gasite):
-					# OPT1: cautarile facute cu lista veche nu mai sunt bune
+					# OPT1: searches performed with the old list are no longer valid
 					_generatie += 1
 					_cautari.clear()
 					_index.clear()
@@ -346,8 +375,8 @@ def _reface(dosar):
 
 
 def _reface_pregatit(dosar):
-	"""Firul pregatirii de la pornire: un resetPiconPath venit cat lucra (ServiceList.onShow, plugin) arunca rezultatul,
-	deci se reia, cel mult de 3 ori, pana ramane o lista pentru cine cere prima sigla."""
+	"""Boot preparation thread: a resetPiconPath that arrived while working (ServiceList.onShow, plugin) discards the result, so
+	it resumes, at most 3 times, until a list remains for whoever requests the first icon."""
 	for _ in range(3):
 		if _reface(dosar):
 			return
@@ -368,10 +397,10 @@ def _porneste_refacerea(dosar, tinta=None):
 
 
 def pregateste_sigle(dosar="picon"):
-	"""JRZ0112D (e8bb06f6, 41aacdae; SF8008 si 12 modele, 0.8.0): prima lista a dosarelor de sigle se facea pe firul
-	interfetei, la prima sigla ceruta din Screen.execBegin (isdir pe fiecare disc si montare, secunde pe un disc adormit sau
-	cu usb lent). Pornita din mytest imediat dupa tema, lista se face pe firul de fundal; cine cere sigla gaseste lista gata
-	(sau face ea lista, ca pana acum, daca firul nu a terminat). Nu asteapta si nu atinge discul pe firul apelantului."""
+	"""JRZ0112D (e8bb06f6, 41aacdae; SF8008 and 12 models, 0.8.0): the first list of icon folders was made on the interface thread,
+	at the first icon requested from Screen.execBegin (isdir on every disk and mount, seconds on a sleeping disk or slow usb). Started from
+	mytest immediately after the theme, the list is made on the background thread; whoever requests an icon finds the list ready (or makes
+	the list itself, as before, if the thread hasn't finished). It does not wait and does not touch the disk on the caller's thread."""
 	with _zavor:
 		if dosar in _dosare or dosar in _vechi:
 			return False
@@ -381,19 +410,19 @@ def pregateste_sigle(dosar="picon"):
 		return False
 
 
-# SGL0712A (07.12.2026; forum 787, Vu+ Zero 4K, 0.8.0 cu Actualizarea 6): din 03edbbeb3 lista de canale nu mai cheama
-# resetPiconPath la deschidere (AS399: indexul mare se recitea de fiecare data, ~10 s de procesor). Cu asta s-a dus si
-# reverificarea dosarelor de la deschidere, pe care 0.7.9 o facea mereu: un dosar de sigle aparut dupa prima lista (stickul
-# montat dupa vestea hotplug, sau dupa lista facuta la pornire) lipsea pana la refacerea de la un minut. Acum deschiderea
-# listei reverifica NUMAI dosarele, pe firul de fundal, prin calea OPT1 (_vechi): lista de pana acum ramane de folosit, iar
-# generatia creste numai daca lista iese alta (atunci lista de canale se redeseneaza singura). Indexul si rezultatele
-# cautarilor raman neatinse, deci redeschiderea calda nu cauta si nu reciteste nimic in plus.
+# SGL0712A (07.12.2026; forum 787, Vu+ Zero 4K, 0.8.0 with Update 6): from 03edbbeb3 the channel list no longer calls
+# resetPiconPath on open (AS399: the large index was re-read every time, ~10 s of processor). With this, the folder
+# re-verification at open, which 0.7.9 always did, is also gone: an icon folder that appeared after the first list (stick
+# mounted after hotplug event, or after the list made at boot) was missing until the one-minute refresh. Now opening the
+# list re-verifies ONLY the folders, on the background thread, via path OPT1 (_vechi): the list so far remains to be used, and
+# the generation increases only if the list turns out different (then the channel list redraws itself). The index and
+# search results remain untouched, so a warm open does not search or re-read anything extra.
 REVERIFICARE_DOSARE_S = 2.0
 
 
 def reverifica_dosare(dosar="picon"):
-	"""Deschiderea listei de canale: lista dosarelor se reface pe firul de fundal daca are cel putin
-	REVERIFICARE_DOSARE_S secunde. Fara disc si fara asteptare pe firul apelantului."""
+	"""Opening the channel list: the folder list is rebuilt on the background thread if it is at least
+	REVERIFICARE_DOSARE_S seconds old. No disk and no waiting on the caller's thread."""
 	with _zavor:
 		e = _dosare.get(dosar)
 		if e is None or 0 <= time.time() - e[0] < REVERIFICARE_DOSARE_S:
@@ -413,7 +442,7 @@ def reverifica_dosare(dosar="picon"):
 
 
 def dosare_sigle(dosar="picon"):
-	"""Dosare comune; refacute la hotplug, deschiderea listei sau dupa un minut (dupa prima lista: pe un fir de fundal)."""
+	"""Common folders; rebuilt at hotplug, list opening or after one minute (after the first list: on a background thread)."""
 	acum = time.time()
 	with _zavor:
 		e = _dosare.get(dosar)
@@ -425,14 +454,14 @@ def dosare_sigle(dosar="picon"):
 		_porneste_refacerea(dosar)
 		return e[1]
 	if vechi is not None:
-		# OPT1: dupa resetPiconPath, lista de dinainte cat o reface firul (sus, la _vechi)
+		# OPT1: after resetPiconPath, the previous list while the thread rebuilds it (up, at _vechi)
 		_porneste_refacerea(dosar)
 		return list(vechi)
 	locale, de_retea, _toate = _cai_sigle(dosar)
 	gasite = _existente(locale)
 	with _zavor:
 		if generatie == _generatie:
-			# cu montari de retea, lista locala tine pana o completeaza firul (fara asteptarea minutului)
+			# with network mounts, the local list holds until the thread completes it (without waiting for the minute)
 			_dosare[dosar] = (acum - (60 if de_retea else 0), gasite)
 	if de_retea:
 		_porneste_refacerea(dosar)
@@ -440,31 +469,31 @@ def dosare_sigle(dosar="picon"):
 
 
 def getPiconPath(context=None):
-	"""Primul dosar de sigle existent sau text gol; imaginea foloseste aceleasi dosare in toate ecranele."""
+	"""First existing icon folder or empty text; the image uses the same folders in all screens."""
 	dosare = dosare_sigle()
 	return dosare[0] if dosare else ""
 
 
-# ASF0312A (03.12.2026; dupa Actualizarea 3, Vu+ Solo SE si Octagon SF8008, confirmat de doi testeri): siglele din lista de
-# canale apareau la 1-2 s dupa FIECARE deschidere. Lista cheama resetPiconPath(lista_veche=True) la fiecare deschidere
-# (ServiceList.onShow), iar generatia crestea de fiecare data: rezultatele lucratorului (cauta_sigla_fundal, din JR7) si
-# indexul din memorie, legate de generatie, nu mai erau bune, deci lista se desena fara sigle pana la ticul urmator
-# (1,5 s). Alte imagini OE-Alliance nu uita siglele la deschiderea listei (numai la schimbarea setarilor siglelor). Acum, la
-# deschidere, generatia ramane: siglele stiute se arata pe loc, iar ce s-ar fi putut schimba se verifica din nou in fundal
-# (dosarele, indexul si cautarile mai vechi decat deschiderea); generatia creste numai cand lista dosarelor iese alta
-# (_reface) sau la un reset obisnuit (hotplug, pluginuri, instalarea siglelor). O sigla schimbata pe disc apare la ticul
-# urmator, ca inainte; una neschimbata nu mai dispare deloc.
-_reverifica = [0.0]     # ceasul (monotonic) ultimei deschideri a listei: cautarile si indexul mai vechi se reverifica
-# numarul deschiderilor listei (scris numai de firul interfetei), intra in revizie_fundal: lista isi goleste cache-ul de
-# imagini (ServiceList.hdsSigle -> invalidatePicons) si cere iar siglele, care vin pe loc din rezultatele de pana acum, iar
-# cererile pornesc reverificarea; fara el o sigla pusa pe disc intre doua deschideri nu ar mai fi ceruta deloc
+# ASF0312A (03.12.2026; after Update 3, Vu+ Solo SE and Octagon SF8008, confirmed by two testers): icons in the channel list
+# appeared at 1-2 s after EVERY open. The list calls resetPiconPath(lista_veche=True) at every open (ServiceList.onShow),
+# and the generation increased every time: worker results (cauta_sigla_fundal, from JR7) and the index in memory, linked
+# to the generation, were no longer valid, so the list was drawn without icons until the next tick (1,5 s). Other
+# OE-Alliance images do not forget icons at list open (only when changing icon settings). Now, at open, the generation
+# remains: known icons are shown immediately, and what could have changed is checked again in the background (folders,
+# index and searches older than the open); the generation increases only when the folder list turns out different
+# (_reface) or at a normal reset (hotplug, plugins, icon installation). An icon changed on disk appears at the next tick,
+# as before; an unchanged one no longer disappears at all.
+_reverifica = [0.0]     # the (monotonic) clock of the last list open: searches and index older than that are re-verified
+# the number of list opens (written only by the interface thread), enters revizie_fundal: the list clears its image cache
+# (ServiceList.hdsSigle -> invalidatePicons) and requests icons again, which come immediately from the results so far, and
+# requests start the re-verification; without it an icon put on disk between two opens would not be requested at all
 _deschideri = [0]
 
 
 def resetPiconPath(lista_veche=False):
-	"""Uita dosarele si rezultatele, inclusiv lipsurile, pentru toate ecranele. `lista_veche` (OPT1): dosarele de pana acum
-	raman de folosit cat le reface firul de fundal (fara disc pe firul care cere sigla), iar rezultatele raman de aratat cat
-	se reverifica (ASF0312A, mai sus)."""
+	"""Forget folders and results, including misses, for all screens. `lista_veche` (OPT1): folders so far remain to be used
+	while the background thread rebuilds them (no disk on the thread requesting the icon), and results remain to be shown while
+	re-verifying (ASF0312A, above)."""
 	global _generatie
 	with _zavor:
 		if lista_veche:
@@ -472,41 +501,41 @@ def resetPiconPath(lista_veche=False):
 			_deschideri[0] += 1
 		else:
 			_generatie += 1
-		# OPT1: cu lista_veche (deschiderea listei de canale, fara schimbare de discuri) lista de acum ramane de folosit cat o
-		# reface firul de fundal (sus, la _vechi); altfel (hotplug, pluginurile, instalarea siglelor) ca inainte
+		# OPT1: with lista_veche (channel list open, no disk change) the current list remains to be used while the background
+		# thread rebuilds it (up, at _vechi); otherwise (hotplug, plugins, icon installation) as before
 		_vechi.clear()
 		if lista_veche:
 			for d, e in _dosare.items():
 				_vechi[d] = list(e[1])
 		_dosare.clear()
 		_cautari.clear()
-		# indexul se reciteste la prima lipsa de dupa (fara pauza): discurile s-au schimbat. La deschiderea listei (ASF0312A)
-		# indexul de acum ramane de folosit cat se reciteste in fundal (cere_index il vede mai vechi decat _reverifica)
+		# index is re-read at the first miss after (no pause): disks have changed. At list open (ASF0312A) the current index
+		# remains to be used while it is re-read in the background (cere_index sees it as older than _reverifica)
 		if not lista_veche:
 			_index.clear()
 		_index_cerut.clear()
 
 
-# HDSatelit 0.7.8 (PCN6, raportul robiul, forum 1591 #3354): sigle numite dupa referinta, dar scrise altfel decat o cere
-# cautarea exacta (litere mici in campurile hex, .PNG, zerouri in fata) nu se vedeau. Cautarea exacta de mai sus ramane
-# neschimbata. In plus, un fir de fundal citeste dosarele de sigle locale (os.listdir; montarile de retea nu) si tine in
-# memorie un index: numele normalizat -> calea fisierului. Firul interfetei NU face niciun acces la disc pentru index: il citeste numai cand cautarea
-# exacta n-a gasit nimic, iar o potrivire din index nu intra in memoria rezultatelor (nicio verificare in plus la apelul
-# urmator). Cat timp indexul nu e gata, rezultatul e exact cel vechi. Indexul nu goleste memoria si nu schimba generatia.
-_index = {}             # dosar -> (generatie, ceas, [tabela nume normalizat -> cale, ...], toate dosarele aflate)
-_fire_index = {}        # dosar -> firul care citeste indexul
-_index_cerut = {}       # dosar -> ceasul ultimei porniri a firului
-_citiri_index = {}      # ultima citire inceputa; una mai veche nu publica peste ea
-_zavor_index = Lock()   # numai acquire(False): firul interfetei nu asteapta niciodata
-_revizie_index = [0]    # creste cand un index publicat difera de cel dinainte
-VIATA_INDEXULUI = 60    # secunde; dupa atat indexul se reciteste in fundal, la urmatoarea cerere
-PAUZA_INDEXULUI = 1.5   # secunde intre doua porniri ale firului pentru acelasi dosar
+# HDSatelit 0.7.8 (PCN6, report robiul, forum 1591 #3354): icons named by reference, but written differently than exact search
+# requires (lowercase letters in hex fields, .PNG, leading zeros) were not seen. The exact search above remains unchanged.
+# In addition, a background thread reads local icon folders (os.listdir; network mounts do not) and keeps an index in memory:
+# normalized name -> file path. The interface thread does NOT perform any disk access for the index: it reads it only when the exact search found nothing,
+# and a match from the index does not enter the results memory (no extra check on the next call). As long as the index
+# is not ready, the result is exactly the old one. The index does not clear memory and does not change the generation.
+_index = {}             # folder -> (generation, clock, [normalized name table -> path, ...], all folders found)
+_fire_index = {}        # folder -> the thread that reads the index
+_index_cerut = {}       # folder -> clock of the last thread start
+_citiri_index = {}      # last reading started; an older one does not publish over it
+_zavor_index = Lock()   # only acquire(False): the interface thread never waits
+_revizie_index = [0]    # increases when a published index differs from the previous one
+VIATA_INDEXULUI = 60    # seconds; after that the index is re-read in the background, at the next request
+PAUZA_INDEXULUI = 1.5   # seconds between two thread starts for the same folder
 _NUME_CANONIC = re.compile(r"(?:0|[1-9A-F][0-9A-F]*)(?:_(?:0|[1-9A-F][0-9A-F]*))+\Z")
 
 
 def _normalizat(baza):
-	"""Cheia de index a unui nume de fisier fara extensie: campurile hex fara zerouri in fata, cu litere mari;
-	orice alt nume cu litere mici. Aceeasi functie pentru fisiere si pentru numele cautate."""
+	"""Index key of a filename without extension: hex fields without leading zeros, with uppercase letters;
+	any other name with lowercase letters. Same function for files and searched names."""
 	campuri = baza.split("_")
 	if len(campuri) > 1:
 		try:
@@ -517,7 +546,7 @@ def _normalizat(baza):
 
 
 def _cheie_index(baza):
-	# Referintele deja canonice nu cer conversii int pentru fiecare camp.
+	# Already canonical references do not require int conversions for each field.
 	if _NUME_CANONIC.fullmatch(baza):
 		return baza
 	return _normalizat(baza)
@@ -529,13 +558,129 @@ def _semn_dosar(cale):
 
 
 def revizie_index():
-	"""Numarul schimbarilor indexului de sigle; numai memorie."""
+	"""Number of icon index changes; memory only."""
 	return _revizie_index[0]
 
 
+_DOSAR_LAMEDB = "/etc/enigma2"
+_TV = (1, 0x19, 0x16, 0x1F, 0x11)
+
+
+def _sigle_dvb(tabele):
+	"""Group local TV logos by triplet, retaining directory order for ties."""
+	grupe = {}
+	for tabela in tabele:
+		for cheie, cale in tabela.items():
+			if not cheie.startswith("1_0_") or not cheie.endswith("_0_0_0"):
+				continue
+			try:
+				tip, sid, tsid, onid, ns = (int(x, 16) for x in cheie.split("_")[2:-3])
+			except ValueError:
+				continue
+			if tip in _TV and sid:
+				grupe.setdefault((sid, tsid, onid), []).append((ns, tip, cale))
+	return grupe
+
+
+def _apropiata(grupa, ns, tip):
+	"""Prefer the exact namespace, then the nearest satellite within one degree."""
+	orbita = ns >> 16
+	ales, scor = "", None
+	for alt, fel, cale in grupa:
+		dist = 0
+		if alt != ns:
+			poz = alt >> 16
+			if not (0 <= orbita < 3600 and 0 <= poz < 3600):
+				continue
+			d = abs(orbita - poz)
+			dist = min(d, 3600 - d)
+			if dist > 10:
+				continue
+		rang = (alt != ns, dist, fel != tip, fel != 1, fel, alt)
+		if scor is None or rang < scor:
+			ales, scor = cale, rang
+	return ales
+
+
+def _semn_lamedb():
+	for nume in ("lamedb5", "lamedb"):
+		try:
+			return nume, _semn_dosar(os.path.join(_DOSAR_LAMEDB, nume))
+		except OSError:
+			continue
+
+
+def _nume_complet(nume):
+	"""Keep non-Latin letters when matching service names across transponders."""
+	import unicodedata
+	text = unicodedata.normalize("NFKD", nume or "").casefold()
+	return "".join(c for c in text if c.isalnum() or c in "+&*")
+
+
+def _aceeasi_sigla(a, b):
+	"""Identical duplicates are common in DVB packs. Only compare small local files."""
+	try:
+		marime = os.path.getsize(a)
+		if marime != os.path.getsize(b) or not 0 < marime <= 256 * 1024:
+			return False
+		with open(a, "rb") as f, open(b, "rb") as g:
+			return f.read(marime) == g.read(marime)
+	except OSError:
+		return False
+
+
+def _dupa_lamedb(grupe):
+	"""Reuse the scan reader on the index worker. Skip conflicting logo names."""
+	from Components.HdsCautareTv import citeste_lamedb
+	dupa_nume, lipsa = {}, {}
+	for (ns, tsid, onid), servicii in (citeste_lamedb(_DOSAR_LAMEDB) or {}).items():
+		for sid, (nume, tip) in servicii.items():
+			if tip not in _TV:
+				continue
+			n = _nume_complet(nume)
+			if len(n) < 4:
+				continue
+			k = (sid, tsid, onid)
+			cale = _apropiata(grupe.get(k, ()), ns, tip)
+			if not cale:
+				lipsa[k + (ns,)] = n
+			else:
+				veche = dupa_nume.setdefault(n, cale)
+				if veche and veche != cale and not _aceeasi_sigla(veche, cale):
+					dupa_nume[n] = ""
+	return dupa_nume, {k: dupa_nume[n] for k, n in lipsa.items() if dupa_nume.get(n)}
+
+
+def _tabela_locala(cale, memorate, subdosar):
+	"""Cache each immediate subdirectory separately, including changes inside it."""
+	semn = _semn_dosar(cale)
+	veche = memorate.get(cale)
+	if veche and veche[0] == semn:
+		return veche
+	fisiere, copii = [], []
+	with os.scandir(cale) as it:
+		for e in it:
+			if e.is_symlink():
+				continue
+			if e.is_file(follow_symlinks=False):
+				if e.name.lower().endswith(".png"):
+					fisiere.append(e.name)
+			elif not subdosar and e.is_dir(follow_symlinks=False) and not e.name.startswith("."):
+				copii.append(os.path.join(cale, e.name, ""))
+	tabela = {}
+	for fisier in sorted(fisiere):
+		baza = fisier[:-4]
+		if subdosar:
+			for cheie in nume_cautate_canal(baza):
+				tabela.setdefault(cheie, cale + fisier)
+		elif baza:
+			tabela.setdefault(_cheie_index(baza), cale + fisier)
+	return semn if _semn_dosar(cale) == semn else None, tabela, sorted(copii)
+
+
 def _citeste_index(dosar):
-	"""Pe firul de fundal: listeaza dosarele de sigle LOCALE si publica indexul, daca discurile nu s-au schimbat intre timp.
-	Dosarele de pe montari de retea nu intra in index: acolo ramane numai cautarea exacta de pe HEAD."""
+	"""On the background thread: lists LOCAL icon folders and publishes the index, if disks have not changed in the meantime.
+	Folders on network mounts do not enter the index: there, only the exact search on HEAD remains."""
 	try:
 		citire = _citiri_index.get(dosar, 0) + 1
 		_citiri_index[dosar] = citire
@@ -545,45 +690,42 @@ def _citeste_index(dosar):
 		tabele = []
 		precedent = _index.get(dosar)
 		memorate = precedent[5] if precedent is not None and precedent[0] == generatie and len(precedent) > 5 else {}
-		detalii = {}
+		detalii, copii = {}, []
 		for cale in dosare:
-			if _e_retea(cale, retea):
-				continue
-			# dosarul insusi poate fi o legatura spre o montare de retea: conteaza calea lui reala
-			radacina = os.path.realpath(cale)
-			if _e_retea(cale, retea) or _e_retea(radacina, retea):
+			if _e_retea(cale, retea) or _e_retea(os.path.realpath(cale), retea):
 				continue
 			try:
-				semn = _semn_dosar(cale)
-				veche = memorate.get(cale)
-				if veche is not None and veche[0] == semn:
-					tabele.append(veche[1])
-					detalii[cale] = veche
-					continue
-				with os.scandir(cale) as it:
-					# numai fisiere obisnuite din dosar: o legatura simbolica (de pilda spre o sigla de pe NAS) nu intra
-					# in index, fiindca firul interfetei ar deschide-o la incarcare
-					intrari = sorted(e.name for e in it if not e.is_symlink() and e.is_file(follow_symlinks=False))
+				detalii[cale] = _tabela_locala(cale, memorate, False)
 			except OSError:
 				continue
-			tabela = {}
-			for n in intrari:
-				baza, extensie = os.path.splitext(n)
-				if extensie.lower() == ".png" and baza:
-					tabela.setdefault(_cheie_index(baza), cale + n)
-			tabele.append(tabela)
-			# Un dosar schimbat in timpul citirii se reciteste la cererea urmatoare.
-			try:
-				if _semn_dosar(cale) == semn:
-					detalii[cale] = (semn, tabela)
-			except OSError:
-				pass
+			tabele.append(detalii[cale][1])
+			if dosar == "picon":
+				for sub in detalii[cale][2]:
+					if _e_retea(sub, retea) or _e_retea(os.path.realpath(sub), retea) or os.path.islink(sub):
+						continue
+					try:
+						detalii[sub] = _tabela_locala(sub, memorate, True)
+						copii.append(detalii[sub][1])
+					except OSError:
+						continue
+		semn = _semn_lamedb() if dosar == "picon" and tabele else None
+		if precedent and len(precedent) > 8 and precedent[8] == semn and precedent[5] == detalii and precedent[3] == tuple(dosare):
+			dvb = precedent[6]
+		else:
+			grupe = _sigle_dvb(tabele)
+			nume, lipsa = {}, {}
+			if grupe and semn:
+				try:
+					nume, lipsa = _dupa_lamedb(grupe)
+				except Exception as e:
+					print("[PiconResolver] lamedb: %s" % type(e).__name__)
+			dvb = (grupe, nume, lipsa)
 		if generatie != _generatie or _citiri_index.get(dosar) != citire:
 			return
 		vechi = _index.get(dosar)
-		fisiere = frozenset(cale for tabela in tabele for cale in tabela.values())
-		_index[dosar] = (generatie, time.monotonic(), tabele, tuple(dosare), fisiere, detalii)
-		if vechi is None or vechi[2] != tabele:
+		fisiere = frozenset(cale for tabela in tabele + copii for cale in tabela.values())
+		_index[dosar] = (generatie, time.monotonic(), tabele, tuple(dosare), fisiere, detalii, dvb, copii, semn)
+		if vechi is None or vechi[2] != tabele or vechi[6:8] != (dvb, copii):
 			_revizie_index[0] += 1
 	except Exception as e:
 		print("[PiconResolver] indexul siglelor: %s" % e)
@@ -592,11 +734,11 @@ def _citeste_index(dosar):
 
 
 def cere_index(dosar="picon"):
-	"""Porneste citirea indexului in fundal cand lipseste sau e vechi. Fara disc si fara asteptare: numai memorie si,
-	cel mult o data la PAUZA_INDEXULUI secunde, pornirea unui fir."""
+	"""Starts reading the index in the background when missing or old. No disk and no waiting: memory only and, at
+	most once every PAUZA_INDEXULUI seconds, starting a thread."""
 	acum = time.monotonic()
 	e = _index.get(dosar)
-	# dosarele aflate intre timp (de pilda o montare de retea gasita in fundal) cer recitirea indexului
+	# folders found in the meantime (e.g. a network mount found in the background) require index re-reading
 	d = _dosare.get(dosar)
 	if (e is not None and e[0] == _generatie and 0 <= acum - e[1] < VIATA_INDEXULUI and e[1] > _reverifica[0]
 			and (d is None or tuple(d[1]) == e[3])):
@@ -627,11 +769,11 @@ ASTEPTARE_INDEX_S = 10.0
 
 
 def pregateste_index(dosar="picon"):
-	"""VDU1412A 15.12 (etapa pornirii, Components/HdsEtapaPornire.py): indexul se citeste PE LOC, pe firul apelantului,
-	inaintea interfetei, cand nimeni nu apasa. Altfel il pornea abia prima lista de canale (cere_index), iar publicarea lui
-	(prima data revizia creste mereu, chiar cu indexul gol) redesena lista deschisa: pe Viper .122 lista aparea la ~250 ms
-	si se tot schimba pana la 0,6-1,1 s. Daca il citeste deja un fir (pornit de sigla barei), il asteapta cel mult
-	ASTEPTARE_INDEX_S (in etapa nimeni nu apasa; vdu9: fara asteptare pasul nu facea nimic). -> True daca e gata."""
+	"""VDU1412A 15.12 (boot stage, Components/HdsEtapaPornire.py): the index is read ON THE SPOT, on the caller's thread, before the
+	interface, when no one is pressing anything. Otherwise, only the first channel list would start it (cere_index), and its publication
+	(the revision always increases the first time, even with an empty index) redrew the open list: on Viper .122 the list appeared at
+	~250 ms and kept changing until 0,6-1,1 s. If a thread is already reading it (started by the bar icon), it waits at most
+	ASTEPTARE_INDEX_S (in the stage no one is pressing; vdu9: without waiting the step did nothing). -> True if ready."""
 	if dosar in _index:
 		return True
 	fir = _fire_index.get(dosar)
@@ -639,8 +781,8 @@ def pregateste_index(dosar="picon"):
 		fir.join(ASTEPTARE_INDEX_S)
 		if dosar in _index or (_fire_index.get(dosar) is not None and _fire_index[dosar].is_alive()):
 			return dosar in _index
-	# vdu10 pe .122: firul pornit de sigla barei se termina fara sa publice cand lista dosarelor se reface intre timp
-	# (generatia alta); atunci indexul se citeste aici, de cel mult doua ori
+	# vdu10 on .122: the thread started by the bar icon ends without publishing when the folder list is rebuilt in the
+	# meantime (different generation); then the index is read here, at most twice
 	for _i in range(2):
 		_index_cerut[dosar] = time.monotonic()
 		_citeste_index(dosar)
@@ -650,10 +792,10 @@ def pregateste_index(dosar="picon"):
 
 
 def sigla_din_index(sref, dosar="picon", nume=None):
-	"""Calea siglei din indexul din memorie (numai dosare locale), sau "". Fara niciun acces la disc, fara zavor si fara
-	servicii enigma: numele canalului se primeste deja aflat (nume), nu se cere aici; eServiceCenter.info() pe o
-	inregistrare (/media/net/.../film.ts) citeste .meta de pe disc. Referintele cu cale de fisier nu folosesc indexul:
-	pentru ele ramane numai ce gaseste cautarea HEAD."""
+	"""Icon path from the memory index (local folders only), or "". Without any disk access, without lock and without
+	enigma services: the channel name is received already found (name), not requested here; eServiceCenter.info()
+	on a recording (/media/net/.../film.ts) reads .meta from disk. References with file paths do not use the index: for
+	them, only what the HEAD search finds remains."""
 	e = _index.get(dosar)
 	if e is None or e[0] != _generatie:
 		return ""
@@ -661,30 +803,51 @@ def sigla_din_index(sref, dosar="picon", nume=None):
 	if len(campuri) > 10 and campuri[10].startswith("/"):
 		return ""
 	cautate = [_normalizat(n) for n in nume_sigle(sref)]
-	cautate.extend(_normalizat(n) for n in nume_cautate_canal(nume or "") if n)
+	dupa_nume = nume_cautate_canal(nume)
+	cautate.extend(dupa_nume)
 	for cheie in cautate:
 		for tabela in e[2]:
 			cale = tabela.get(cheie)
 			if cale:
 				return cale
+	if len(e) < 8:
+		return ""
+	if e[7]:
+		if dupa_nume and "plutotv" in dupa_nume[0]:
+			dupa_nume.extend(nume_cautate_canal(dupa_nume[0].replace("plutotv", "")))
+		for cheie in dupa_nume:
+			for tabela in e[7]:
+				if cheie in tabela:
+					return tabela[cheie]
+	if (len(campuri) >= 10 and campuri[:2] == ["1", "0"] and campuri[7:10] == ["0"] * 3
+			and (len(campuri) == 10 or not campuri[10])):
+		try:
+			tip, sid, tsid, onid, ns = (int(x, 16) for x in campuri[2:7])
+		except ValueError:
+			return ""
+		if tip in _TV and sid:
+			grupe, nume_db, lipsa = e[6]
+			k = (sid, tsid, onid)
+			return (_apropiata(grupe.get(k, ()), ns, tip)
+				or nume_db.get(_nume_complet(nume), "") or lipsa.get(k + (ns,), ""))
 	return ""
 
 
 def fisier_memorat(cale, dosar="picon"):
-	"""Numai un rezultat pozitiv recent; o cale necunoscuta ramane de verificat."""
+	"""Only a recent positive result; an unknown path remains to be verified."""
 	e = _index.get(dosar)
 	return bool(e is not None and len(e) > 4 and e[0] == _generatie
 		and 0 <= time.monotonic() - e[1] < 2.0 and cale in e[4])
 
 
 def nume_memorat(sref, dosar="picon"):
-	"""Numele canalului aflat de ultima cautare a acestei referinte (memoria rezultatelor), sau None. Numai memorie."""
+	"""Channel name found by the last search of this reference (results memory), or None. Memory only."""
 	mem = _cautari.get((sref, dosar, None))
 	return mem[2] if mem is not None and len(mem) > 2 else None
 
 
 def _dosare_locuri():
-	"""Dosarele de sigle ale locurilor adaugate de extensii (Components/HdsLocuriLista.py); acolo poate fi si JPEG."""
+	"""Icon folders of locations added by extensions (Components/HdsLocuriLista.py); JPEG can also be there."""
 	try:
 		from Components.HdsLocuriLista import dosareSigle
 		return dosareSigle()
@@ -693,9 +856,9 @@ def _dosare_locuri():
 
 
 def cauta_sigla(sref, dosar="picon", nume=None):
-	"""Calea siglei unui serviciu, sau "" cand nu e niciuna. Dupa referinta, apoi dupa numele explicit sau aflat."""
+	"""Service icon path, or "" when there is none. By reference, then by explicit or found name."""
 	if sref and not isinstance(sref, str) and hasattr(sref, "toString"):
-		# eServiceReference primit direct: str() nu da referinta
+		# eServiceReference received directly: str() does not give the reference
 		sref = sref.toString()
 	sref = str(sref or "")
 	cheie = (sref, dosar, nume)
@@ -711,7 +874,7 @@ def cauta_sigla(sref, dosar="picon", nume=None):
 			return mem[1]
 	g = generatie_sigle()
 	png = _cauta_locala(sref, dosar, nume)
-	# numele canalului aflat la o lipsa se tine langa ea: indexul nu-l mai cere o data
+	# channel name found at a miss is kept next to it: the index does not request it again
 	canal = _canal_aflat.pop(sref, nume) if nume is None else nume
 	with _zavor:
 		if g == _generatie:
@@ -725,8 +888,8 @@ def cauta_sigla(sref, dosar="picon", nume=None):
 
 
 def _din_index(sref, dosar, nume):
-	"""Dupa o lipsa a cautarii exacte: potrivirea din indexul din memorie (fara disc); cere recitirea lui in fundal
-	cand e vechi (o sigla stearsa iese din index la urmatoarea citire)."""
+	"""After an exact search miss: match from the memory index (no disk); requests re-reading it in the background
+	when old (a deleted icon leaves the index at the next reading)."""
 	try:
 		png = sigla_din_index(sref, dosar, nume)
 		cere_index(dosar)
@@ -736,7 +899,7 @@ def _din_index(sref, dosar, nume):
 		return ""
 
 
-_canal_aflat = {}       # referinta -> numele canalului aflat de _cauta_locala, luat indata de cauta_sigla
+_canal_aflat = {}       # reference -> channel name found by _cauta_locala, taken immediately by cauta_sigla
 
 
 def _cauta_locala(sref, dosar, nume):
@@ -769,7 +932,7 @@ def _cauta_locala(sref, dosar, nume):
 
 
 def _sigla_extensiei(sref, dosar):
-	# Siglele aduse in fundal pot aparea intre doua cautari locale.
+	# Icons brought in the background can appear between two local searches.
 	if dosar == "picon":
 		try:
 			from Components import HdsIptvSigle
@@ -783,13 +946,13 @@ _leaga_discurile()
 
 
 def getPiconName(serviceRef):
-	"""Numele cerut de pluginuri: calea siglei unui serviciu (text), "" cand nu e niciuna."""
+	"""Name requested by plugins: service icon path (text), "" when there is none."""
 	if not isinstance(serviceRef, str):
 		serviceRef = serviceRef.toString() if hasattr(serviceRef, "toString") else str(serviceRef)
 	return cauta_sigla(serviceRef) or ""
 
 
-# Rezultatele pentru desen se cer fara niciun stat pe firul interfetei.
+# Results for drawing are requested without any stat on the interface thread.
 _cereri_fundal = OrderedDict()
 _rezultate_fundal = OrderedDict()
 _nume_fundal = OrderedDict()
@@ -798,8 +961,8 @@ _zavor_fundal = Lock()
 _revizie_fundal = 0
 
 
-# SGL0712A: o cerere care gaseste zavorul rezultatelor ocupat (lucratorul publica chiar atunci) nu se pune in coada; ca sa nu
-# ramana lipsa tinuta de lista nativa pana la alt eveniment, numarul lor intra in revizie: lista cere iar la ticul urmator.
+# SGL0712A: a request that finds the results lock occupied (the worker is publishing right then) is not queued; so that a miss held by
+# the native list until another event does not remain, their number enters the revision: the list requests again at the next tick.
 _pierdute = [0]
 
 
@@ -821,8 +984,8 @@ def _lucreaza_fundal(semn):
 					_fir_fundal = False
 					return
 				cheie, ceruta = _cereri_fundal.popitem(last=False)
-			# SGL0712A (recenzia V2): numai o schimbare a dosarelor (generatia siglelor) face cererea veche; o sigla IPTV adusa
-			# intre timp (generatia lor) nu arunca cererea, se cauta cu generatia de acum
+			# SGL0712A (review V2): only a folder change (icon generation) makes the request old; an IPTV icon brought in the meantime (their
+			# generation) does not discard the request, it searches with the current generation
 			generatie = _generatie_fundal()
 			if ceruta[0] != generatie[0]:
 				continue
@@ -835,14 +998,14 @@ def _lucreaza_fundal(semn):
 					png = _cauta_locala(sref, dosar, nume)
 					if not png:
 						png = sigla_din_index(sref, dosar, nume)
-						# ASF0312A: indexul poate fi cel de dinaintea redeschiderii listei, inca nerecitit; pe lucrator se
-						# poate verifica discul, ca o sigla stearsa sa nu ramana gasita
+						# ASF0312A: the index can be the one from before the list re-open, not yet re-read; on the worker the
+						# disk can be checked, so that a deleted icon does not remain found
 						if png and not fileExists(png):
 							png = ""
 					png = png or _sigla_extensiei(sref, dosar)
 				with _zavor_fundal:
-					# cu aceleasi dosare rezultatul se publica si daca intre timp a venit o sigla IPTV (ramane de reverificat,
-					# fiindca generatia lui e cea de la inceputul cautarii); revizia creste numai cand se schimba ce se arata
+					# with the same folders the result is published even if an IPTV icon arrived in the meantime (remains to be re-verified,
+					# because its generation is the one from the start of the search); the revision increases only when what is shown changes
 					if generatie[0] == _generatie_fundal()[0]:
 						vechi = _rezultate_fundal.get(cheie)
 						_rezultate_fundal[cheie] = (generatie, time.monotonic(), png)
@@ -860,8 +1023,8 @@ def _lucreaza_fundal(semn):
 
 
 def cauta_sigla_fundal(sref, dosar="picon", nume=None, fisier=None):
-	"""Ultima potrivire, iar la prima cerere text gol pana la cautare. Numai octeti si cai pe lucrator.
-	Numele canalului se afla aici, pe firul Enigma2, niciodata pe lucrator. `fisier` cere un nume fix, ca picon_default."""
+	"""Last match, and at the first request empty text until search. Bytes and paths on the worker only. The
+	channel name is found here, on the Enigma2 thread, never on the worker. `fisier` requests a fixed name, like picon_default."""
 	global _fir_fundal
 	if hasattr(sref, "toString"):
 		sref = sref.toString()
@@ -872,7 +1035,7 @@ def cauta_sigla_fundal(sref, dosar="picon", nume=None, fisier=None):
 			nume = mem_nume[1]
 		else:
 			campuri = str(sref or "").split(":", 10)
-			# info() al unei inregistrari ar citi .meta pe NAS; referinta DVB ramane in memorie.
+			# info() of a recording would read .meta on NAS; DVB reference remains in memory.
 			nume = "" if len(campuri) > 10 and campuri[10].startswith("/") else nume_canal(sref)
 			_nume_fundal[cheie_nume] = (time.monotonic(), nume)
 			_nume_fundal.move_to_end(cheie_nume)
@@ -880,14 +1043,14 @@ def cauta_sigla_fundal(sref, dosar="picon", nume=None, fisier=None):
 				_nume_fundal.popitem(last=False)
 	cheie = (str(sref or ""), dosar, nume, fisier)
 	acum, generatie = time.monotonic(), _generatie_fundal()
-	# SGL0712A (recenzia V2): rezultatul cu aceleasi dosare (generatie[0]) se arata si dupa o sigla IPTV adusa intre timp
-	# (generatie[1]); daca generatia intreaga e alta, se cere iar in fundal, dar sigla vazuta nu dispare pana atunci
-	# Indexul local are propriul lucrator. Continua si cand cautarea exacta asteapta un NAS.
+	# SGL0712A (review V2): the result with the same folders (generation[0]) is shown even after an IPTV icon brought in the meantime
+	# (generation[1]); if the whole generation is different, it is requested again in the background, but the seen icon does not disappear
+	# until then. The local index has its own worker. Continues even when the exact search waits for a NAS.
 	if not fisier:
 		cere_index(dosar)
 	if not _zavor_fundal.acquire(False):
-		# SGL0712A: rezultatul stiut se da si fara zavor (o citire din dictionar, sub GIL), ca sigla vazuta sa nu dispara;
-		# numai o cerere care trebuia pusa in coada se numara ca pierduta
+		# SGL0712A: the known result is given even without a lock (a dictionary read, under GIL), so that the seen icon does not
+		# disappear; only a request that had to be queued is counted as lost
 		mem = _rezultate_fundal.get(cheie)
 		png = mem[2] if mem is not None and mem[0][0] == generatie[0] else ""
 		if not png and not fisier:
@@ -902,15 +1065,15 @@ def cauta_sigla_fundal(sref, dosar="picon", nume=None, fisier=None):
 			png = sigla_din_index(sref, dosar, nume)
 		if mem is not None and mem[0] == generatie and 0 <= acum - mem[1] < VIATA_CAUTARII and mem[1] > _reverifica[0]:
 			return png
-		# SGL0712A: cea mai noua cerere fara rezultat se serveste prima (randurile desenate acum, nu cele cerute de alt ecran
-		# inainte); o reverificare (rezultat deja aratat, numai vechi) merge la coada, ca sa nu treaca inaintea randurilor fara
-		# sigla. Lucratorul ia din fata, iar cand coada e plina iese ce e in spate
+		# SGL0712A: the newest request without a result is served first (rows drawn now, not those requested by another screen before);
+		# a re-verification (result already shown, only old) goes to the queue, so as not to pass ahead of rows without an icon. The worker
+		# takes from the front, and when the queue is full what is in the back exits
 		_cereri_fundal[cheie] = generatie
 		_cereri_fundal.move_to_end(cheie, last=not (mem is None or mem[0][0] != generatie[0]))
 		while len(_cereri_fundal) > MAX_CAUTARI:
 			_cereri_fundal.popitem(last=True)
 		if not _fir_fundal:
-			# Thread.start asteapta prima executie a firului nou; aici nu asteptam GIL-ul lui.
+			# Thread.start waits for the first execution of the new thread; here we do not wait for its GIL.
 			import _thread
 			_fir_fundal = object()
 			try:
@@ -931,7 +1094,7 @@ class PiconResolver:
 			return png
 		nameCache.pop(cheie, None)
 		png = getPiconName(cheie)
-		# Dosarul ales de plugin se verifica numai prin functia data de el.
+		# The folder chosen by the plugin is verified only through the function provided by it.
 		if not png and findPicon is not None:
 			for nume in nume_sigle(cheie):
 				png = findPicon(nume)
@@ -939,5 +1102,5 @@ class PiconResolver:
 					break
 		if png:
 			nameCache[cheie] = png
-		# Lipsa nu se memoreaza: un disc sau o sigla poate aparea mai tarziu.
+		# A miss is not memorized: a disk or an icon can appear later.
 		return png or ""

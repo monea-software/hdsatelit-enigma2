@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from Screens.Screen import Screen
 from Screens.LocationBox import MovieLocationBox, TimeshiftLocationBox
 from Screens.MessageBox import MessageBox
@@ -10,8 +10,8 @@ from Components.UsageConfig import preferredPath
 from Components import HdsDosareInregistrari as HDI
 from enigma import eTimer
 
-# HDSatelit: alegerile randurilor, verificarea dosarului si salvarea sunt in Components/HdsDosareInregistrari.py,
-# folosit si de pagina web /recording-locations (HdsWebControl/disc_web.py).
+# HDSatelit: row choices, folder verification, and saving are in Components/HdsDosareInregistrari.py, also
+# used by the /recording-locations web page (HdsWebControl/disc_web.py).
 
 class RecordPathsSettings(Screen,ConfigListScreen):
 	skin = """
@@ -26,7 +26,7 @@ class RecordPathsSettings(Screen,ConfigListScreen):
 	def __init__(self, session):
 		from Components.Sources.StaticText import StaticText
 		Screen.__init__(self, session)
-		# HDSatelit: titlul ecranului (capul ferestrelor Pro il arata; fara el capul ramanea gol), numele din meniu
+		# HDSatelit: screen title (Pro window headers show it; without it the header remained empty), name from menu
 		self.setTitle(_("Recording Locations"))
 		self["key_red"] = StaticText(_("Cancel"))
 		self["key_green"] = StaticText(_("Save"))
@@ -73,7 +73,7 @@ class RecordPathsSettings(Screen,ConfigListScreen):
 		self.timeshift_dirname.addNotifier(self.checkReadWriteDir, initial_call=False, immediate_feedback=False)
 
 		self.list = []
-		# acelasi nivel si aceleasi texte ca pagina web (HDI.randuriVazute, HDI.eticheta)
+		# same level and same texts as the web page (HDI.randuriVazute, HDI.label)
 		self.timer_entry = self.instantrec_entry = None
 		elemente = {HDI.RAND_IMPLICIT: self.default_dirname, HDI.RAND_TEMPORIZATOR: self.timer_dirname,
 			HDI.RAND_IMEDIAT: self.instantrec_dirname, HDI.RAND_TIMESHIFT: self.timeshift_dirname}
@@ -163,7 +163,7 @@ class RecordPathsSettings(Screen,ConfigListScreen):
 				self.instantrec_dirname.setChoices(HDI.alegeriCuStiluri(default, config), default=default)
 				self.entrydirname.value = res
 			if config.usage.allowed_timeshift_paths.value != self.lasttimeshiftdirs:
-				# era: implicitul luat din instantrec_dirname (greseala veche); acum valoarea de timeshift
+				# era: the default taken from instantrec_dirname (old mistake); now the timeshift value
 				default = self.timeshift_dirname.value
 				self.timeshift_dirname.setChoices(HDI.alegeriTimeshift(default, config), default=default)
 				self.entrydirname.value = res

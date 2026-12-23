@@ -2,24 +2,24 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# jurnal_web.py: „Ce e nou” in interfata web (HdsWebControl), perechea ecranului de pe televizor
-# (Screens/HdsJurnalVersiuni.py). Aceleasi doua parti, din acelasi modul (Components/HdsJurnalVersiuni.sectiuni):
-# sus ce e nou (versiunile nevazute inca, sau versiunea care ruleaza), dedesubt „Versiunile de dinainte”, fara dubluri.
-# Felurile au culorile de pe televizor (nou verde, reparat galben, imbunatatit albastru deschis); versiunile de
-# dinainte stau stranse (<details>), fiecare se deschide la atingere, ca pagina sa nu aiba metri de derulat pe telefon.
+# jurnal_web.py: "What's new" in web interface (HdsWebControl), pair of the screen on TV
+# (Screens/HdsJurnalVersiuni.py). Same two parts, from the same module (Components/HdsJurnalVersiuni.sections):
+# top what's new (versions not yet seen, or the running version), below "Previous versions", without duplicates.
+# Types have the colors from TV (new green, fixed yellow, improved light blue); previous versions
+# stay collapsed (<details>), each opens on touch, so the page doesn't have meters to scroll on phone.
 #
-# Din web jurnalul se DOAR citeste: „ultima versiune vazuta” o retine ecranul de pe receptor. Daca ar bifa-o si
-# telefonul, ecranul care se arata singur la prima pornire dupa o actualizare nu s-ar mai arata.
+# From web the log is ONLY read: "last seen version" is remembered by the screen on the receiver. If the phone were to
+# check it too, the screen that shows itself at first startup after an update would not show anymore.
 #
-# Rute (prin poarta comuna a HdsJsonResource):
-#   GET /api/log     {"versiune", "data", "build", "vazut", "titlu_sus", "sus": [versiuni], "jos": [versiuni],
-#                        "noutati": [intrari nevazute, cu versiunea], "versiuni": [toate versiunile instalate]}
-#   GET /log         pagina
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau un modul fals.
+# Routes (via common gateway of HdsJsonResource):
+#   GET /api/log {"version", "date", "build", "seen", "titlu_sus", "top": [versions], "bottom":
+#                        [versions], "news": [unseen entries, with version], "versions": [all installed
+#   versions]} GET /log
+# page The file imports nothing from enigma2 on load: PC tests give a fake module.
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi pe PC."""
+	"""Translation enigma2 (_ function from builtins), or the text itself on PC."""
 	try:
 		return _(text)  # noqa: F821
 	except NameError:
@@ -27,7 +27,7 @@ def _t(text):
 
 
 def _limba():
-	"""Limba interfetei, doua litere, ca pe televizor; pe PC romana."""
+	"""Interface language, two letters, as on TV; Romanian on PC."""
 	try:
 		from Components.Language import language
 		return str(language.getLanguage() or "ro")[:2].lower()
@@ -41,7 +41,7 @@ def _J():
 
 
 def date(J=None, lista=None):
-	"""Corpul lui GET /api/log. Un fisier lipsa sau stricat inseamna liste goale, nu eroare."""
+	"""Body of GET /api/log. A missing or corrupted file means empty lists, not an error."""
 	pasi = date_pasi(J, lista)
 	while True:
 		try:
@@ -51,7 +51,7 @@ def date(J=None, lista=None):
 
 
 def date_pasi(J=None, lista=None):
-	"""Transformarea se cedeaza dupa fiecare intrare, fara copierea tuturor limbilor."""
+	"""Transformation is yielded after each entry, without copying all languages."""
 	J = J or _J()
 	if lista is None:
 		lista = J.versiuni()
@@ -109,10 +109,10 @@ def date_pasi(J=None, lista=None):
 
 
 def rute(baza, resource, J=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii /log). `baza` e HdsJsonResource din plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource /log). `baza` is HdsJsonResource from plugin.py."""
 
 	class JurnalResource(baza):
-		"""GET /api/log: numai citire."""
+		"""GET /api/log: read only."""
 
 		def render_GET(self, request):
 			from twisted.web.server import NOT_DONE_YET
@@ -132,8 +132,8 @@ def rute(baza, resource, J=None):
 					stare['cerere'].inchide()
 
 			def codifica(obiect):
-				# JSONEncoder encodeaza un sir intreg inainte sa cedeze. Aici inclusiv
-				# sirurile mari se escapeaza in fragmente, cu acelasi JSON final.
+				# JSONEncoder encodes a whole string before yielding. Here, even large
+				# strings are escaped in fragments, with the same final JSON.
 				if isinstance(obiect, str):
 					yield '"'
 					for i in range(0, len(obiect), 1024):
@@ -162,7 +162,7 @@ def rute(baza, resource, J=None):
 				request.setResponseCode(200)
 				request.setHeader(b'content-type', b'application/json; charset=utf-8')
 				request.setHeader(b'cache-control', b'no-store')
-				# Encoder incremental: nici dumps() integral, nici corp mare pe tic.
+				# Incremental encoder: neither full dumps() nor large body per tick.
 				bucati, marime, pasi = [], 0, 0
 				for fragment in codifica(corp):
 					for i in range(0, len(fragment), 4096):
@@ -248,7 +248,7 @@ def rute(baza, resource, J=None):
 			return NOT_DONE_YET
 
 	class PaginaResource(resource.Resource):
-		"""GET /log: pagina „Ce e nou”."""
+		"""GET /log: "What's new" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -258,8 +258,8 @@ def rute(baza, resource, J=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca panoul (reteaua locala, apoi ?token= sau cookie-ul browserului asociat); un browser neconectat
-	primeste pagina de asociere. Pagina nu schimba nimic, deci nu primeste tokenul CSRF."""
+	"""Same gate as the panel (local network, then ?token= or associated browser cookie); an unconnected browser receives
+	the association page. Page changes nothing, so it doesn't receive the CSRF token."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -449,11 +449,11 @@ incarca(true);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -480,10 +480,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

@@ -2,48 +2,48 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# telecomenzi_web.py: „Telecomenzi” in interfata web (HdsWebControl).
+# telecomenzi_web.py: "Remotes" in the web interface (HdsWebControl).
 #
-# Pe televizor: Meniu > Setari > Sistem & Dispozitive > Telecomenzi (Screens/HdsTelecomenzi.py). Aici, cu aceleasi date
-# si reguli (Components/HdsTelecomenziDate.py) si aceleasi texte:
-# - lista telecomenzilor asociate: Porneste/Opreste, Redenumeste, „Tastele neasociate: se opresc / trec”, tastele
-#   asociate cu stergerea fiecareia, Sterge telecomanda, Sterge toate asocierile; exportul JSON si CSV;
-# - cititorul de coduri si proba tastelor: pagina NUMAI asculta (captureListen), tastele merg si pe televizor, cel mult
-#   120 de secunde (C++ taie oricum), cu anuntul „Pagina web vede tastele apăsate.” pe televizor la fiecare pornire
-#   (vede si un PIN tastat pe televizor: de aceea termenul scurt si anuntul);
-# - asocierea unei telecomenzi noi: captureOthers (telecomanda receptorului merge), anuntul „Asociere pornită din
-#   browser”, aceeasi clasa D.Asociere, fiecare pas scris imediat (D.salveaza, incarca_in_mapper, apply);
-# - telecomanda virtuala: clic pe desen = tasta ca de pe telecomanda receptorului (/api/remotecontrol, prin
-#   eRCMapper.inject din plugin.py); tinut apasat = apasare lunga.
+# On TV: Menu > Settings > System & Devices > Remotes (Screens/HdsTelecomenzi.py). Here, with the same data and
+# rules (Components/HdsTelecomenziDate.py) and the same texts:
+# - List of associated remote controls: Start/Stop, Rename, "Unassociated keys: stop / pass", keys
+#   associated with deleting each, Delete remote, Delete all associations; JSON and CSV export;
+# - Code reader and key test: page ONLY listens (captureListen), keys also work on the TV, at most 120 seconds (C++
+#   cuts it anyway), with the announcement "Web page sees pressed keys." on the TV at each start (it also sees
+#   a PIN typed on the TV: hence the short term and the announcement);
+# - Associating a new remote control: captureOthers (receiver remote works), announcement "Association started from
+#   browser", same D.Association class, each step written immediately (D.save, incarca_in_mapper, apply);
+# - virtual remote: click on drawing = key as from the receiver remote (/api/remotecontrol, via
+#   eRCMapper.inject from plugin.py); held down = long press.
 #
-# Captura din C++ e una singura (revizia, P23): pagina o atinge (touch) si o opreste numai daca a pornit-o ea; cand o
-# are ecranul de pe televizor, pagina raspunde 409 „Ecranul Telecomenzi e deschis pe televizor.” si nu i-o ia. Cat
-# asociaza ecranul (captureOthers), pagina nu schimba asocierile (ecranul scrie fisierul la fiecare buton); altfel
-# fisierul se citeste din nou inaintea oricarei schimbari, ca sa nu se scrie peste ecran.
+# There is only one C++ capture (revision, P23): the page touches it and stops it only if it started it; when the TV
+# screen has it, the page responds 409 "The Remotes screen is open on the TV." and does not take it. While associating
+# the screen (captureOthers), the page does not change associations (the screen writes the file at each button);
+# otherwise, the file is read again before any change, so as not to overwrite the screen.
 #
-# FARA ASTEPTARE LUNGA: proiectul cerea GET /api/remotes/evenimente cu asteptare de pana la 25 s pe
-# reactor.callLater; in reactorul enigma2 callLater se intarzie cand bucla n-are alt motiv sa se trezeasca (nota din
-# ScreenshotResource, plugin.py). Aici tastele se prelucreaza pe loc, din semnalul rawKey (ca pe televizor), iar pagina
-# cere starea la o secunda cat tine captura; fiecare cerere e si semnul de viata (touch). Fara cereri 20 de secunde
-# (browser inchis, fila ascunsa), C++ opreste captura singur. Coada tastelor e in C++ si se goleste la oprire; pagina
-# nu tine copie.
+# NO LONG WAIT: the project required GET /api/remotes/evenimente with a wait of up to 25 s on
+# reactor.callLater; in the enigma2 callLater reactor, it delays when the loop has no other reason to wake up (note from
+# ScreenshotResource, plugin.py). Here, keys are processed on the spot, from the rawKey signal (like on TV), and the page
+# requests the status every second while capturing; each request is also a heartbeat (touch). Without 20-second requests
+# (browser closed, tab hidden), C++ stops the capture itself. The key queue is in C++ and is cleared on stop; the page does not
+# keep a copy.
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/remotes                         lista, captura paginii (texte, butoane aprinse), tabelul Viper
-#   POST /api/remotes-capture?fel=cititor|proba|proba-noua|asociere|oprit
-#   POST /api/remotes-pairing?pas=inapoi|sari|gata|continua|anuleaza|proba|inchide[&pastreaza=0|1]
-#   POST /api/remotes-change?actiune=activa|neasociate|redenumeste|sterge-tasta|sterge|sterge-tot&id=&cod=&nume=
-#   GET  /api/remotes-export?format=json|csv  codurile pentru aplicatii
-#   GET  /remotes                             pagina (cu desenul SVG al telecomenzii, din /usr/share/enigma2)
+# Routes (common gate of HdsJsonResource; what changes something requires, with cookie, POST, same
+#   origin and CSRF header): GET /api/remotes list, page capture (texts, lit buttons), Viper table
+#   POST /api/remotes-capture?type=reader|probe|new-probe|association|stopped
+#   POST /api/remotes-pairing?step=back|skip|done|continue|cancel|probe|close[&keep=0|1]
+#   POST /api/remotes-change?action=activate|unassociated|rename|delete-key|delete|delete-all&id=&code=&name=
+#   GET /api/remotes-export?format=json|csv codes for
+#   applications GET /remotes page (with SVG remote drawing, from /usr/share/enigma2)
 #
-# FIRUL: totul ruleaza pe firul enigma2 (reactorul e bucla enigma2); fisierul de asocieri are cel mult 1 MB. Functiile
-# legate de rawKey si captureEnded nu arunca niciodata (le cheama C++ din keyEvent) si nu se scot din lista din
-# interiorul unui semnal (revizia, P24): scoaterea se amana cu un eTimer.
+# THREAD: everything runs on thread enigma2 (reactor is loop enigma2); the association file has at most 1 MB. Functions
+# related to rawKey and captureEnded never throw (C++ calls them from keyEvent) and are not removed from the
+# list inside a signal (revision, P24): removal is deferred with a eTimer.
 
 import time
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (probele de pe PC)."""
+	"""Translation enigma2 (_ function from builtins), or the text itself if it doesn't exist (PC probes)."""
 	if not text:
 		return text or ""
 	try:
@@ -52,20 +52,20 @@ def _t(text):
 		return text
 
 MOD_NIMIC, MOD_CITITOR, MOD_PROBA, MOD_ASOCIERE = "", "cititor", "proba", "asociere"
-CALE_DESEN_SVG = None      # probele pun aici desenul; pe receptor: resolveFilename(SCOPE_SKIN_IMAGE, ...)
-CALE_ASOCIERI = None       # probele pun aici fisierul; pe receptor: D.CALE_ASOCIERI
+CALE_DESEN_SVG = None      # Tests put the drawing here; on the receiver: resolveFilename(SCOPE_SKIN_IMAGE, ...)
+CALE_ASOCIERI = None       # Tests put the file here; on the receiver: D.CALE_ASOCIERI
 CALE_IR = None
-MAPPER = None              # probele pun aici un eRCMapper fals
-AMANA = None               # probele pun aici amanarea (altfel un eTimer de 0 ms)
-ANUNTA = None              # probele pun aici anuntul de pe televizor (altfel Notifications.AddPopup)
+MAPPER = None              # Tests put a fake eRCMapper here
+AMANA = None               # Tests put the delay here (otherwise a eTimer of 0 ms)
+ANUNTA = None              # Tests put the TV announcement here (otherwise Notifications.AddPopup)
 ID_ANUNT = "hds_telecomenzi_web"
 MAX_NUME = 48
 MAX_ISTORIC = 9
 
 
 def _(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC). Un text gol ramane
-	gol (gettext ar da antetul fisierului .po)."""
+	"""enigma2 translation (_ function from builtins), or the text itself if it doesn't exist (on PC). An empty text remains
+	empty (gettext would give the .po file header)."""
 	if not text:
 		return text or ""
 	try:
@@ -118,16 +118,16 @@ def _nume_taste():
 	return _KEYIDS
 
 
-# ------------------------------------------------------------------ starea paginii (una singura: captura e una)
+# ------------------------------------------------------------------ Page state (only one: capture is unique)
 class _Stare(object):
 	def __init__(self):
 		self.goleste()
-		self.proba = None           # proba se pastreaza intre porniri, ca pe televizor cat e deschis ecranul (P28)
+		self.proba = None           # Test is kept between starts, like on the TV while the screen is open (P28)
 
 	def goleste(self):
 		self.profil = None
 		self.mod = MOD_NIMIC
-		self.captura = False        # captura din C++ e pornita de pagina
+		self.captura = False        # C++ capture is started by the page
 		self.ultimul = 0
 		self.istoric = []
 		self.ancora = None
@@ -138,11 +138,11 @@ class _Stare(object):
 		self.rezultat = None
 		self.ultim = None
 		self.ultim_sarit = None
-		self.asteapta = False       # asocierea oprita de un termen: „Continuă”
-		self.gata = False           # asocierea terminata: rezumatul si intrebarea „Le probezi acum?”
+		self.asteapta = False       # Association stopped by a term: "Continue"
+		self.gata = False           # Association finished: summary and the question "Test them now?"
 		self.contor_ir = None
 		self.ir = 0
-		self.oprita = ""            # de ce s-a oprit captura (textul pentru pagina)
+		self.oprita = ""            # Why the capture stopped (text for the page)
 		self.date = None
 
 
@@ -167,7 +167,7 @@ _CEASURI = []
 
 
 def _amana(f):
-	"""f() dupa ce se termina chemarea de acum (niciodata din interiorul unui semnal)."""
+	"""f() after the current call finishes (never from inside a signal)."""
 	if AMANA is not None:
 		AMANA(f)
 		return
@@ -192,7 +192,7 @@ def _amana(f):
 
 
 def _anunta(text):
-	"""Anuntul scurt de pe televizor (revizia, P25): cine se uita la televizor stie ca pagina web vede tastele."""
+	"""Short TV announcement (revision, P25): whoever watches the TV knows the web page sees the keys."""
 	if ANUNTA is not None:
 		ANUNTA(text)
 		return
@@ -213,7 +213,7 @@ def _leaga(m):
 
 
 def _dezleaga():
-	"""Scoate functiile din semnale (numai amanat, cand captura paginii s-a terminat)."""
+	"""Remove functions from signals (only postponed, when page capture has finished)."""
 	m = _mapper()
 	if m is None or S.captura or not _LEGAT["da"]:
 		return
@@ -225,13 +225,13 @@ def _dezleaga():
 
 
 def _captura_televizor(m):
-	"""True daca o captura e pornita de altcineva (ecranul de pe televizor)."""
+	"""True if a capture is started by someone else (the TV screen)."""
 	return m is not None and not S.captura and m.getCaptureMode() != m.captureOff
 
 
-# ------------------------------------------------------------------ tastele (din C++)
+# ------------------------------------------------------------------ Keys (from C++)
 def _buton_ev(D, ev):
-	"""Butonul profilului: tinta asocierii sau codul propriu primit prin API."""
+	"""Profile button: association target or own code received via API."""
 	return _profil(D).buton(ev)
 
 
@@ -245,8 +245,8 @@ def _aprinde(D, ev, b):
 
 
 def _prelucreaza():
-	"""Evenimentele noi din C++, prelucrate dupa modul paginii. Se cheama din rawKey si din fiecare cerere a paginii
-	(acelasi numar `ultimul`, deci niciun eveniment nu se ia de doua ori)."""
+	"""New events from C++, processed according to the page mode. Called from rawKey and from each page
+	request (same `ultimul` number, so no event is taken twice)."""
 	m = _mapper()
 	if m is None or not S.captura:
 		return
@@ -256,6 +256,8 @@ def _prelucreaza():
 		if ev is None:
 			continue
 		S.ultimul = max(S.ultimul, ev["numar"])
+		if ev["fel"] == D.DOAR_SCAN and S.mod != MOD_CITITOR:
+			continue
 		if S.contor_ir is not None:
 			S.contor_ir.nativ(ev)
 		b = _buton_ev(D, ev)
@@ -263,7 +265,7 @@ def _prelucreaza():
 			S.ev = ev
 			if S.ancora is None:
 				S.ancora = D.ancora_ceas(ev)
-			if ev["fel"] in (D.APASAT, D.LUNG, D.ASCII):
+			if ev["fel"] in (D.APASAT, D.LUNG, D.ASCII, D.DOAR_SCAN):
 				S.istoric.append(D.rand_istoric(ev, keyids=_nume_taste(), ancora=S.ancora))
 				S.istoric = S.istoric[-MAX_ISTORIC:]
 			_aprinde(D, ev, b)
@@ -295,7 +297,7 @@ def _eveniment_asociere(D, ev):
 
 
 def _taste(numar):
-	"""rawKey: ruleaza in keyEvent(), deci nu are voie sa arunce."""
+	"""rawKey: runs in keyEvent(), so it is not allowed to throw."""
 	try:
 		_prelucreaza()
 	except Exception as eroare:
@@ -303,7 +305,7 @@ def _taste(numar):
 
 
 def _oprita(motiv):
-	"""captureEnded: numai captura paginii; scoaterea din semnale se amana (P24)."""
+	"""captureEnded: page capture only; removal from signals is postponed (P24)."""
 	try:
 		if not S.captura:
 			return
@@ -328,9 +330,9 @@ def _text_oprire(D, motiv):
 	return ""
 
 
-# ------------------------------------------------------------------ fisierul de asocieri
+# ------------------------------------------------------------------ Association file
 def _incarca(D):
-	"""(date, mesajul fisierului tradus sau '')."""
+	"""(data, translated file message or '')."""
 	date, sablon, argument = D.incarca_cu_sablon(_cale())
 	return date, D.text_mesaj(sablon, argument, _) if sablon else ""
 
@@ -346,7 +348,7 @@ def _salveaza(D, date):
 	return not eroare
 
 
-# ------------------------------------------------------------------ pornirea si oprirea capturii
+# ------------------------------------------------------------------ Start and stop capture
 def _raspuns(corp, cod=200):
 	corp["_cod"] = cod
 	return corp
@@ -365,7 +367,7 @@ def porneste(fel):
 	if _captura_televizor(m):
 		return _raspuns(dict(stare(), result=False, message=_("Ecranul Telecomenzi e deschis pe televizor.")), 409)
 	if S.captura:
-		m.setCapture(m.captureOff, 0, 0, 0)      # schimbarea modului: intai se opreste captura paginii
+		m.setCapture(m.captureOff, 0, 0, 0)      # Mode change: first stop page capture
 	proba = S.proba
 	S.goleste()
 	S.proba = proba
@@ -386,7 +388,7 @@ def porneste(fel):
 				S.proba = D.Proba(_profil(D))
 		_anunta(_("Pagina web vede tastele apăsate."))
 		return dict(stare(), result=True, message="")
-	# asocierea: fisierul citit din nou (ecranul poate sa-l fi schimbat), copia de dinainte pentru „nu pastra”
+	# Association: file read again (the screen might have changed it), previous copy for "don't keep"
 	S.date, _mesaj = _incarca(D)
 	S.inainte = D.curata(D.de_scris(S.date))
 	S.asociere = D.Asociere(S.date)
@@ -411,7 +413,7 @@ def _exista(cale):
 
 
 def opreste():
-	"""Opreste numai captura paginii; pagina se intoarce la lista (proba ramane pentru „reia”)."""
+	"""Stop only page capture; page returns to list (test remains for "resume")."""
 	m = _mapper()
 	if S.mod == MOD_ASOCIERE and S.asociere is not None and not S.gata and S.asociere.ident is not None:
 		return _raspuns(dict(stare(), result=False, message=_("Păstrezi ce ai asociat până acum?"), intrebare="pastreaza"), 409)
@@ -426,7 +428,7 @@ def opreste():
 
 
 def _termina():
-	"""Asocierea gata: captura oprita, rezumatul, intrebarea „Le probezi acum?” (ca pe televizor)."""
+	"""Association ready: capture stopped, summary, question "Test them now?" (like on the TV)."""
 	m = _mapper()
 	S.gata = True
 	if m is not None and S.captura:
@@ -502,16 +504,16 @@ def pas(actiune, pastreaza=None):
 	return _raspuns(dict(stare(), result=False, message=_("Pasul nu e cunoscut.")), 400)
 
 
-# ------------------------------------------------------------------ schimbarile din lista
+# ------------------------------------------------------------------ Changes in the list
 def schimba(actiune, ident="", cod="", nume="", confirmat=""):
-	"""POST /api/remotes-change: aceleasi schimbari ca tastele colorate din lista de pe televizor."""
+	"""POST /api/remotes-change: same changes as colored keys from the TV list."""
 	D = _d()
 	m = _mapper()
 	if m is not None and m.getCaptureMode() == m.captureOthers and not S.captura:
 		return _raspuns(dict(stare(), result=False, message=_("Ecranul Telecomenzi e deschis pe televizor.")), 409)
 	if S.mod == MOD_ASOCIERE and not S.gata:
 		return _raspuns(dict(stare(), result=False, message=_("Asocierea e în curs.")), 409)
-	date, _mesaj = _incarca(D)       # din nou din fisier: ecranul l-a putut schimba
+	date, _mesaj = _incarca(D)       # Again from file: the screen could have changed it
 	if actiune == "sterge-tot":
 		if confirmat != "1":
 			return _raspuns(dict(stare(), result=False, message=_("Ștergi toate asocierile?"), intrebare="sterge-tot"), 409)
@@ -547,7 +549,7 @@ def schimba(actiune, ident="", cod="", nume="", confirmat=""):
 	return dict(stare(), result=True, message="")
 
 
-# ------------------------------------------------------------------ starea pentru pagina
+# ------------------------------------------------------------------ State for the page
 def _text_telecomanda(D, t):
 	fel = _("USB") if t["fel"] == "usb" else _("IR")
 	n = len(set(t["taste"].values()))
@@ -592,8 +594,8 @@ def _secunde(m):
 
 
 def _procFundal(functie, *argumente):
-	# fisierele driverului (/proc/msp, /proc/hisi), citite de pe firul principal: prin firul de fundal
-	# (Components/HdsProcFundal.py); fara modul (probele de pe PC), direct
+	# driver files (/proc/msp, /proc/hisi), read from the main thread: via background thread
+	# (Components/HdsProcFundal.py); without module (PC tests), directly.
 	try:
 		from Components import HdsProcFundal
 	except Exception:
@@ -602,7 +604,7 @@ def _procFundal(functie, *argumente):
 
 
 def _citesteIrText(cale, automat=False):
-	# Momentul inceperii, ca un rezultat vechi din cache sa nu intre in alta captura.
+	# Start time, so an old result from cache doesn't enter another capture.
 	inceput = time.perf_counter()
 	return inceput, _d().citeste_ir(None if automat else cale)
 
@@ -628,7 +630,9 @@ def _captura_cititor(D):
 	profil = _profil(D)
 	ev = S.ev
 	mare = _("Apasă orice buton.")
-	if ev is not None:
+	if ev is not None and ev["fel"] == D.DOAR_SCAN:
+		mare = _("Cod primit fără tastă")
+	elif ev is not None:
 		b = _buton_ev(D, ev)
 		if ev["fel"] == D.ASCII:
 			mare = _("caracterul %s") % (repr(chr(ev["cod"])) if 0 < ev["cod"] < 0x110000 else ev["cod"])
@@ -650,6 +654,7 @@ def _captura_cititor(D):
 			randuri.append(_("IR: NEC, adresa 0x02 0xCD, comanda 0x%02X, KeyId 0x%08X") % (b[4], D.keyid_viper(b[4])))
 	else:
 		randuri.append(_("Tastele merg și pe televizor cât ascultă pagina; aici se arată codul lor."))
+	randuri.extend(D.detalii_scan(profil, ev, _))
 	if S.ir:
 		randuri.append(_("Semnale IR pe care receptorul nu le folosește: %d") % S.ir)
 		randuri.append(_("Receptorul a primit un semnal de la altă telecomandă, dar nu îl poate citi încă."))
@@ -752,13 +757,13 @@ def taste_model():
 
 
 def stare():
-	"""Pentru GET /api/remotes. Prelucreaza tastele venite si da semnul de viata numai pentru captura paginii."""
+	"""For GET /api/remotes. Processes incoming keys and gives heartbeat only for page capture."""
 	D = _d()
 	_profil(D)
 	m = _mapper()
 	if m is not None and S.captura:
 		if m.getCaptureMode() == m.captureOff:
-			S.captura = False       # oprita fara semnal (de exemplu la oprirea interfetei)
+			S.captura = False       # Stopped without signal (e.g., on interface shutdown)
 		else:
 			m.touch()
 			_prelucreaza()
@@ -803,7 +808,7 @@ def stare():
 	}
 
 
-# ------------------------------------------------------------------ rutele
+# ------------------------------------------------------------------ routes
 def _tastaturaAcum():
 	from . import plugin
 	ecran = getattr(plugin._sesiune, "current_dialog", None)
@@ -872,7 +877,7 @@ def _scoateCod(corp):
 
 
 def rute(baza, resource):
-	"""({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	class StareResource(baza):
 		def render_GET(self, request):
@@ -898,7 +903,7 @@ def rute(baza, resource):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class CapturaResource(_Schimba):
 		def lucru(self, a):
@@ -919,7 +924,7 @@ def rute(baza, resource):
 			return schimba(a.get("actiune", ""), a.get("id", ""), a.get("cod", ""), a.get("nume", ""), a.get("confirmat", ""))
 
 	class ExportResource(baza):
-		"""GET /api/remotes-export?format=json|csv: fisier de salvat (codurile pentru aplicatii)."""
+		"""GET /api/remotes-export?format=json|csv: file to save (codes for applications)."""
 
 		def render_GET(self, request):
 			D = _d()
@@ -953,12 +958,12 @@ def rute(baza, resource):
 	return api, PaginaResource()
 
 
-# ------------------------------------------------------------------ pagina
+# ------------------------------------------------------------------ page
 _DESEN_CITIRE = None
 
 
 def _desen(reincarca=False):
-	"""Desenul SVG al telecomenzii (fisierul imaginii, al nostru); '' daca lipseste sau nu e SVG."""
+	"""SVG drawing of the remote (image file, ours); '' if missing or not SVG."""
 	import threading
 	if not _profil(_d()).viper:
 		return ""
@@ -972,7 +977,7 @@ def _desen(reincarca=False):
 	global _DESEN_CITIRE
 	citire = _DESEN_CITIRE
 	if citire is None or citire['cale'] != cale or (reincarca and citire['gata'].is_set()):
-		# Un singur lucrator; o alta cale asteapta terminarea citirii existente.
+		# Single worker; another path waits for existing read to finish.
 		if citire is not None and not citire['gata'].is_set():
 			return ""
 		citire = {'cale': cale, 'svg': '', 'gata': threading.Event()}
@@ -982,13 +987,18 @@ def _desen(reincarca=False):
 				citire['svg'] = _citesteDesen(cale)
 			finally:
 				citire['gata'].set()
-		threading.Thread(target=incarca, name='HdsDesenTelecomanda', daemon=True).start()
+		try:
+			threading.Thread(target=incarca, name='HdsDesenTelecomanda', daemon=True).start()
+		except Exception:
+			# OSW2012A: forget the read that never started, otherwise every later call returns "" forever
+			_DESEN_CITIRE = None
+			return ""
 		citire['gata'].wait(0.2)
 	return citire['svg'] if citire['gata'].is_set() else ""
 
 
 def _citesteDesen(cale):
-	"""Citeste numai fisierul imaginii, pe lucrator, fara obiecte Enigma2."""
+	"""Read image file only, on worker, without Enigma2 objects."""
 	try:
 		with open(cale, "rb") as f:
 			text = f.read(256 * 1024).decode("utf-8", "replace")
@@ -1001,7 +1011,7 @@ def _citesteDesen(cale):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /watchdog si /clock."""
+	"""Same gate as /watchdog and /clock."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -1019,8 +1029,8 @@ def pagina(request):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); modulul incarcat singur, fara pachet (probele de pe
-	PC), nu are meniul, deci ramane „Meniu”."""
+	"""Path from TV to screen (meniu_web.drumHtml); module loaded alone, without package (tests from PC),
+	has no menu, so it remains "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -1029,7 +1039,7 @@ def _drumMeniu(id_intrare):
 
 
 def _comenzi_virtuale():
-	"""Catalogul existent de comenzi Linux, fara a pretinde un profil fizic sau IR."""
+	"""Existing Linux command catalog, without claiming a physical or IR profile."""
 	from html import escape
 	D = _d()
 	randuri = ['<p class="nota">%s</p>' % escape(_(D.TITLU_COMENZI_VIRTUALE)),
@@ -1385,11 +1395,11 @@ setInterval(sensuriTelecomanda, 2000);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -1452,10 +1462,10 @@ TEXTE_PAGINA["js"] += (N_("Scurt:"), N_("Lung:"))
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

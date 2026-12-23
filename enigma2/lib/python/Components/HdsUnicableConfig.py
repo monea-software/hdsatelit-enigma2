@@ -10,7 +10,7 @@ def _t(text):
 
 
 def unicableSnapshot(cfg):
-	# Copia separa valorile editate de valorile deja salvate.
+	# Copy separates edited values from already saved values.
 	from copy import deepcopy
 	from Components import HdsLnb
 	from Components.config import ConfigSubsection, ConfigSubDict, ConfigSubList
@@ -81,8 +81,8 @@ def unicableRestore(cfg, snapshot):
 			return 8, path
 		return 7, path
 
-	# Activarea poate inlocui ConfigNothing si crea liste noi.
-	# Revenim la aceleasi obiecte, astfel incat urmatoarea activare sa fie curata.
+	# Activation can replace ConfigNothing and create new
+	# lists. We return to the same objects, so that the next activation is clean.
 	for node, children in snapshot["structure"]:
 		if isinstance(node, ConfigSubsection):
 			node.dict().clear()
@@ -111,7 +111,7 @@ def unicableRestore(cfg, snapshot):
 		else:
 			element.load()
 		element.save_forced = snapshot["forced"].get(path, False)
-	# Niciun camp nu pastreaza valorile salvate de incercarea esuata.
+	# No field keeps the values saved by the failed attempt.
 	restoreSaved(cfg, snapshot["saved"])
 	for path, text in snapshot["values"].items():
 		element = HdsLnb.element(cfg, path)
@@ -122,7 +122,7 @@ def unicableRestore(cfg, snapshot):
 
 
 def unicableRows(lnb, advanced=None, manager=None, slot=None):
-	# Aceleasi randuri si elemente config pe televizor si in pagina web.
+	# Same rows and config elements on TV and web page.
 	from Components.config import ConfigSelection, NoSave
 	from Components.NimManager import getUnicableConfig, updateUnicablePositionChoices
 	updateUnicablePositionChoices(lnb)

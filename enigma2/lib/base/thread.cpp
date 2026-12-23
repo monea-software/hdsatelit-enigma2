@@ -64,7 +64,15 @@ int eThread::runAsync(int prio, int policy)
 		the_thread = 0;
 	}
 
-	if (pthread_create(&the_thread, &attr, wrapper, this))
+	int err = pthread_create(&the_thread, &attr, wrapper, this);
+	if (err)
+	{
+		/* LOT2212A: the system refused the 8 MB of address space of the default stack (process with a memory limit, small
+		   receiver); the thread is asked for once more with a small one, as Tools/HdsFirRezerva.py does for Python. */
+		pthread_attr_setstacksize(&attr, 512 * 1024);
+		err = pthread_create(&the_thread, &attr, wrapper, this);
+	}
+	if (err)
 	{
 		pthread_attr_destroy(&attr);
 		m_alive = 0;

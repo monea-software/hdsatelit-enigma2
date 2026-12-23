@@ -2,15 +2,15 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsAnuntRetea.py: mesajul mic din mijlocul ecranului cand receptorul pierde internetul sau cand internetul merge din
-# nou (din 0.4.4). Cand si ce text: Components/HdsStareRetea.py (o singura data pe pierdere, numai
-# cand nicio bara cu pictograma retelei nu e deschisa si receptorul nu e in standby).
+# HdsAnuntRetea.py: small message in the center of the screen when the receiver loses internet or when internet
+# is restored (from 0.4.4). When and what text: Components/HdsStareRetea.py (only once per
+# loss, only when no network icon bar is open and the receiver is not in standby).
 #
-# Fereastra e nemodala (session.instantiateDialog): nu ia tastele nimanui. Dispare singura dupa DURATA_MS sau la
-# prima tasta apasata; tasta aceea merge mai departe la ce e pe ecran (bara, lista, aplicatia pe tot ecranul).
-# Skinul HDSatelit o are (HdsAnuntRetea in skin.xml); in alt skin se foloseste cea de aici, scalata dupa ecran.
-# Un text care nu incape (mesajul unui plugin extern, Components/HdsPluginExtern: patru fraze) face fereastra si textul
-# mai inalte, centrate pe ecran; un text care incape lasa marimile din skin (_potriveste).
+# The window is non-modal (session.instantiateDialog): it does not capture keys. It disappears on its own after DURATA_MS
+# or upon the first key press; that key is then passed on to whatever is on the screen (bar, list, full-screen
+# application). Skin HDSatelit has it (HdsAnuntRetea in skin.xml); in other skins, the one here is used, scaled to the
+# screen. Text that does not fit (message from an external plugin, Components/HdsPluginExtern: four sentences) makes the window
+# and text taller, centered on the screen; text that fits keeps the skin dimensions (_fit).
 
 import time
 
@@ -21,9 +21,9 @@ from Components.Pixmap import Pixmap
 from Screens.Screen import Screen
 
 DURATA_MS = 6000
-# CPT1: un mesaj ascuns de o tasta cu cel mult atatea secunde inainte de o captura intra in captura (o tasta colorata
-# tinuta apasata porneste captura dupa ~1 s, ROSU scurt la ridicare; un mesaj inchis de om cu alta tasta nu mai revine
-# dupa atat)
+# CPT1: a message hidden by a key with at most that many seconds before a capture enters the capture (a colored key held
+# pressed starts capture after ~1 s, short RED on release; a message closed by the user with another key does not return
+# after that)
 CAPTURA_DUPA_TASTA_S = 1.5
 
 
@@ -32,8 +32,8 @@ def _jurnal(text):
 
 
 def _tastaDeLaEchipa():
-	"""Tasta de acum e trimisa de echipa prin asistenta (Components/HdsAsistentaControl.apasaTasta), nu apasata de om;
-	numai din ce e deja incarcat (fara asistenta pornita, modulul nici nu e incarcat)."""
+	"""Current key is sent by the team via support (Components/HdsAsistentaControl.apasaTasta), not pressed by the user; only
+	from what is already loaded (without support started, the module is not even loaded)."""
 	import sys
 	C = sys.modules.get("Components.HdsAsistentaControl")
 	try:
@@ -43,7 +43,7 @@ def _tastaDeLaEchipa():
 
 
 def _cale_poza(cheie):
-	"""retea/<cheie>@2x.png din skinul ales, altfel din skinul HDSatelit; "" cand nu e niciuna."""
+	"""network/<key>@2x.png from the chosen skin, otherwise from the HDSatelit skin; "" when there is neither."""
 	import os
 	from Tools.Directories import resolveFilename, SCOPE_CURRENT_SKIN, SCOPE_SKIN
 	nume = "retea/%s@2x.png" % cheie
@@ -65,35 +65,35 @@ class HdsAnuntRetea(Screen):
 		Screen.__init__(self, session)
 		self["pictograma"] = Pixmap()
 		self["text"] = Label("")
-		# bara si marginile ferestrei din tema (numai in skinul HDSatelit); tin toata inaltimea
+		# window bar and margins from the theme (only in HDSatelit skin); keep full height
 		for nume in ("felBara", "ramaDr", "ramaJos"):
 			self[nume] = Label("")
 		self.ceas = eTimer()
 		self.ceas.callback.append(self.ascunde)
 		self.ceasTasta = eTimer()
 		self.ceasTasta.callback.append(self.ascunde)
-		# ascunderea la tasta pornita mai tarziu (ascunde_la_tasta in ms)
+		# hiding at key pressed later (ascunde_la_tasta in ms)
 		self.ceasLegare = eTimer()
 		self.ceasLegare.callback.append(lambda: self._leaga(True))
 		self.legat = False
 		self._marimi = None
-		# CPT1: ora ascunderii la tasta si mesajul tinut pe ecran pentru o captura
+		# CPT1: time of hiding at key and message kept on screen for a capture
 		self.ascunsDeTastaLa = None
 		self.pentruCaptura = False
 		_toate.append(self)
 
 	def anunta(self, text, cheie, durata_ms=None, ascunde_la_tasta=True):
-		"""Arata textul cu pictograma cheie. durata_ms: cat sta (implicit DURATA_MS); ascunde_la_tasta=False: nu
-		dispare la prima tasta (tastele merg oricum mai departe); un numar (ms): dispare la prima tasta apasata dupa
-		atatea milisecunde, ca o tasta apasata chiar atunci sa nu-l stearga necitit (mesajele echipei din asistenta)."""
+		"""Show text with key icon. durata_ms: how long it stays (default DURATA_MS); ascunde_la_tasta=False: does
+		not disappear at the first key (keys go through anyway); a number (ms): disappears at the first key pressed
+		after that many milliseconds, so a key pressed just then doesn't erase it unread (team messages from support)."""
 		self["text"].setText(text)
-		# un mesaj nou nu mai e cel ascuns de tasta (si nici cel tinut pentru o captura)
+		# a new message is no longer the one hidden by the key (nor the one kept for a capture)
 		self.ascunsDeTastaLa = None
 		self.pentruCaptura = False
 		cale = _cale_poza(cheie)
 		try:
 			if cale and self["pictograma"].instance is not None:
-				# la marimea ecranelor HDSatelit (tema la 2K: din setul HDSatelit/2k/, ca fereastra marita de 4/3)
+				# at screen size HDSatelit (theme at 2K: from set HDSatelit/2k/, as window enlarged by 4/3)
 				import skin
 				poza = skin.pozaHds(cale)
 				if poza is not None:
@@ -114,8 +114,8 @@ class HdsAnuntRetea(Screen):
 			self.ceasLegare.start(int(ascunde_la_tasta), True)
 
 	def _potriveste(self):
-		"""Inaltimea ferestrei dupa text: marimile din skin, iar cand textul nu incape in eticheta, eticheta si fereastra
-		cresc cu cat lipseste (cel mult pana la marginile ecranului) si fereastra ramane centrata pe acelasi loc."""
+		"""Window height after text: sizes from the skin, and when text doesn't fit in the label, the label and window
+		grow by what's missing (at most to the screen edges) and the window remains centered on the same spot."""
 		try:
 			from enigma import ePoint, eSize, getDesktop
 			fer, et = self.instance, self["text"].instance
@@ -156,29 +156,29 @@ class HdsAnuntRetea(Screen):
 			self.legat = False
 
 	def _tasta(self, tasta, steag):
-		"""Orice tasta a omului ascunde mesajul; tasta merge mai departe (0). Ascunderea se face dupa ce eActionMap a
-		terminat. Tastele trimise de echipa prin asistenta (op taste, op text) nu il ascund: mesajul e pentru om."""
+		"""Any user key hides the message; the key continues (0). Hiding is done after eActionMap has finished.
+		Keys sent by the team via support (op keys, op text) do not hide it: the message is for the user."""
 		if _tastaDeLaEchipa():
 			return 0
-		# CPT1: tasta care il ascunde poate fi chiar tasta capturii (ROSU scurt porneste captura la ridicare): ora
-		# ascunderii ramane, ca mesajul sa poata intra in captura (tinePentruCaptura)
+		# CPT1: the key that hides it can be the capture key itself (short RED starts capture on release): hiding
+		# time remains, so the message can enter the capture (tinePentruCaptura)
 		self.ascunsDeTastaLa = time.monotonic()
 		self.ceasTasta.start(0, True)
 		return 0
 
 
 _fereastra = [None]
-# CPT1: toate ferestrele de felul acesta (cea de aici si cele ale altor module, de pilda mesajele echipei din asistenta)
+# CPT1: all windows of this type (the one here and those of other modules, for example team messages from support)
 _toate = []
 
 
 def _tine(f):
-	"""O fereastra pentru captura -> True cand captura o prinde."""
+	"""A window for capture -> True when capture catches it."""
 	if f.shown:
 		if not f.legat:
-			# mesajul nu pleaca la tasta (sau inca nu): ramane cu durata lui, captura il prinde oricum
+			# message doesn't leave at key (or not yet): it remains with its duration, capture catches it anyway
 			return True
-		# pleca la tasta: ascunderea, durata si tastele asteapta captura
+		# leave at key: hiding, duration and keys wait for capture
 		f.ceasTasta.stop()
 		f.ceas.stop()
 		f.ceasLegare.stop()
@@ -193,9 +193,9 @@ def _tine(f):
 
 
 def tinePentruCaptura():
-	"""CPT1 (Components/HdsCapturi.captureaza, pe firul enigma2): mesajul de pe ecran care pleaca la tasta ramane pana dupa
-	captura, iar unul ascuns de tasta care a pornit captura (de cel mult CAPTURA_DUPA_TASTA_S) se arata din nou pentru
-	ea, fara taste legate. True cand captura prinde un mesaj; dupaCaptura() ii ascunde apoi pe cei tinuti."""
+	"""CPT1 (Components/HdsCapturi.capture, on thread enigma2): the message on screen that leaves at key remains until
+	after capture, and one hidden by the key that started capture (of at most CAPTURA_DUPA_TASTA_S) is shown again for
+	it, without linked keys. True when capture catches a message; dupaCaptura() then hides those kept."""
 	prins = False
 	for f in list(_toate):
 		try:
@@ -206,7 +206,7 @@ def tinePentruCaptura():
 
 
 def dupaCaptura():
-	"""Dupa captura: mesajele tinute pentru ea se ascund (tasta apasata le ascundea oricum)."""
+	"""After capture: messages kept for it are hidden (the pressed key hid them anyway)."""
 	ascunse = False
 	for f in list(_toate):
 		if not getattr(f, "pentruCaptura", False):
@@ -222,7 +222,7 @@ def dupaCaptura():
 
 
 def arata(session, text, cheie, durata_ms=None):
-	"""Arata mesajul (sau il inlocuieste pe cel de pe ecran) pentru durata_ms (implicit DURATA_MS)."""
+	"""Show the message (or replace the one on screen) for durata_ms (default DURATA_MS)."""
 	if not text:
 		return
 	try:

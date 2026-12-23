@@ -2,10 +2,10 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsfastscantabele.cpp: citirea tabelelor FastScan FNT (0xBC) si FST (0xBD), vezi hdsfastscantabele.h. Sintaxa sectiunii
- * lungi si a descriptorilor 0x40 (numele retelei), 0x41 (lista serviciilor), 0x43 (livrarea prin satelit) si 0x48
- * (serviciul): ETSI EN 300 468. Descriptorul 0x83 al numerelor de canal are aici forma tabelelor FastScan: 4 octeti pe canal,
- * sid pe 16 biti, apoi un cuvant de 16 biti cu semnul „ascuns” pe bitul 14 si numarul pe bitii 0-13.
+ * hdsfastscantabele.cpp: reading FastScan FNT (0xBC) and FST (0xBD) tables, see hdsfastscantabele.h. Long section
+ * syntax and descriptors 0x40 (network name), 0x41 (service list), 0x43 (satellite delivery) and 0x48
+ * (service): ETSI EN 300 468. Channel number descriptor 0x83 has the FastScan table form here: 4 bytes per channel,
+ * 16-bit sid, then a 16-bit word with the "hidden" flag on bit 14 and the number on bits 0-13.
  */
 
 #include <lib/dvb/hdsfastscantabele.h>
@@ -28,7 +28,7 @@ static unsigned int pid13(const uint8_t *p)
 	return r16(p) & 0x1fff;
 }
 
-/* cifrele BCD din n semi-octeti, incepand cu semi-octetul de sus al lui p[0] */
+/* BCD digits in n nibbles, starting with the high nibble of p[0] */
 static unsigned int bcd(const uint8_t *p, int semiocteti)
 {
 	unsigned int v = 0;
@@ -81,7 +81,7 @@ bool citesteLivrareSatelit(const uint8_t *d, size_t lungime, Transponder &tp)
 	tp.rolloff = (d[8] >> 3) & 0x03;
 	tp.sistem = (d[8] >> 2) & 0x01;
 	tp.modulatie = d[8] & 0x03;
-	/* DVB-S nu are 8PSK: o valoare gresita in tabela se acorda ca QPSK (ca la descriptorul din NIT, frontend.cpp) */
+	/* DVB-S does not have 8PSK: a wrong value in the table is tuned as QPSK (like the NIT descriptor, frontend.cpp) */
 	if (tp.sistem == 0 && tp.modulatie == 2)
 		tp.modulatie = 1;
 	tp.simboluri = bcd(d + 9, 7) * 100;
@@ -92,7 +92,7 @@ bool citesteLivrareSatelit(const uint8_t *d, size_t lungime, Transponder &tp)
 	return true;
 }
 
-/* antetul comun al unei sectiuni lungi: tabela ceruta, lungimea in tampon, loc de CRC; capat = inceputul CRC-ului */
+/* common header of a long section: requested table, length in buffer, CRC space; end = beginning of CRC */
 static bool antet(const uint8_t *s, size_t lungime, int tid, size_t minim, size_t &capat)
 {
 	size_t total = lungimeSectiune(s, lungime);
@@ -112,7 +112,7 @@ static void citesteDescriptoriTransponder(const uint8_t *s, size_t poz, size_t c
 			break;
 		switch (d[0])
 		{
-		case 0x83: /* numerele canalelor (forma FastScan) */
+		case 0x83: /* channel numbers (FastScan form) */
 			for (size_t i = 2; i + 4 <= lung; i += 4)
 			{
 				Canal c;
@@ -126,7 +126,7 @@ static void citesteDescriptoriTransponder(const uint8_t *s, size_t poz, size_t c
 		case 0x43:
 			citesteLivrareSatelit(d, lung, tp);
 			break;
-		case 0x41: /* lista serviciilor: sid + tip */
+		case 0x41: /* service list: sid + type */
 			for (size_t i = 2; i + 3 <= lung; i += 3)
 			{
 				ServiciuTp sv;

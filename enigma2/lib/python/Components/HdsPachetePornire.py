@@ -2,26 +2,26 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsPachetePornire: pachetele Python de care depinde pornirea interfetei si paza lor la instalare (0.7.5, CTU, TODO 15.11 07:08).
+# HdsPachetePornire: Python packages that the interface startup depends on and their protection during installation (0.7.5, CTU, TODO 15.11 07:08).
 #
-# De ce (Ustym 4K PRO, raportul 340957, 0.7.4): un pachet strain instalat cu opkg a inlocuit python3-attrs si twisted ale
-# imaginii. enigma2 cadea la fiecare pornire in "import e2reactor" (mytest.py) cu attr.exceptions.UnannotatedAttributeError
-# (o versiune veche de attrs, fara adnotarile amanate din Python 3.14), iar modul sigur nu ajuta: cade inainte de pluginuri.
-# Un pachet scris numai in Python nu are module .so, deci refuzul pentru alt Python (HdsPython2.alt_python) nu-l prinde.
+# Why (Ustym 4K PRO, report 340957, 0.7.4): a foreign package installed with opkg replaced the image's python3-attrs and twisted.
+# enigma2 crashed at every startup in "import e2reactor" (mytest.py) with attr.exceptions.UnannotatedAttributeError (an old version
+# of attrs, without the deferred annotations from Python 3.14), and safe mode didn't help: it crashes before plugins. A package
+# written only in Python has no .so modules, so the refusal for another Python (HdsPython2.alt_python) doesn't catch it.
 #
-# Aici:
-#   - PACHETE_PORNIRE si PREFIXE_PORNIRE: pachetele fara de care mytest.py nu trece de importul lui twisted (Python, attrs,
-#     twisted si dependintele lor, ca in manifestul imaginii). Aceeasi lista sta in tools/hds-actualizare-intrerupta.py
-#     (programul nu importa nimic din enigma2); proba test_ctu_lista_pornire_075 le compara.
-#   - verifica(cale): un .ipk care ar inlocui unul dintre ele, instalat acum, se refuza (Components/HdsExtensiiLucru.py,
-#     fila Din fisier pe televizor si in pagina web, si pachetele surselor straine dupa descarcare, cu dependintele lor):
-#       nume       acelasi nume de pachet, dar fisierul nu e cel din listele feedului HD Satelit (suma SHA256 alta);
-#       inlocuieste  alt nume, cu Replaces, Provides sau Conflicts pe unul dintre ele;
-#       fisiere    alt nume, cu un fisier care e al unuia dintre ele (/var/lib/opkg/info/<pachet>.list).
-#     Un pachet nou (python3-foo, cerut de un plugin) nu e oprit: sunt pazite numai pachetele pornirii instalate acum.
+# Here:
+#   - PACHETE_PORNIRE and PREFIXE_PORNIRE: packages without which mytest.py does not pass twisted's import (Python, attrs,
+#     twisted and their dependencies, as in the image manifest). The same list is in tools/hds-actualizare-intrerupta.py
+#     (the program imports nothing from enigma2); test_ctu_lista_pornire_075 test compares them.
+#   - verify(path): an .ipk that would replace one of them, installed now, is refused (Components/HdsExtensiiLucru.py,
+#     From file tab on TV and web page, and foreign source packages after download, with their dependencies): name same
+#       package name, but the file is not the one from the HD Satelit feed lists (sum SHA256 different); replaces
+#       another name, with Replaces, Provides or Conflicts on one of them; files another
+#       name, with a file that belongs to one of them (/var/lib/opkg/info/<package>.list). A new package
+#     (python3-foo, requested by a plugin) is not stopped: only the startup packages installed now are protected.
 #
-# Numai biblioteca standard si nimic din enigma2 la incarcare: probele de pe PC il folosesc direct. Nu se despacheteaza
-# nimic pe disc si nu se ruleaza nimic din pachet.
+# Only standard library and nothing from enigma2 at load: PC tests use it directly. Nothing is unpacked to
+# disk and nothing is run from the package.
 
 import gzip
 import hashlib
@@ -41,7 +41,7 @@ STATUS = '/var/lib/opkg/status'
 INFO = '/var/lib/opkg/info'
 LISTE = '/var/lib/opkg/lists'
 DOSAR_CONF = '/etc/opkg'
-# sursele HD Satelit: /etc/opkg/hdsatelit-feed.conf (imaginea) si celelalte hdsatelit-*.conf (completari, drivere)
+# HD Satelit sources: /etc/opkg/hdsatelit-feed.conf (image) and the other hdsatelit-*.conf (additions, drivers)
 PREFIX_CONF = 'hdsatelit'
 
 _AR = b'!<arch>\n'
@@ -50,7 +50,7 @@ _MAXIM_MEMBRI = 200000
 
 
 def al_pornirii(nume):
-	"""True pentru un pachet de care depinde pornirea interfetei"""
+	"""True for a package that interface startup depends on"""
 	return isinstance(nume, str) and (nume in PACHETE_PORNIRE or nume.startswith(PREFIXE_PORNIRE))
 
 
@@ -58,10 +58,10 @@ def _cale(radacina, cale):
 	return os.path.join(radacina or '/', cale.lstrip('/'))
 
 
-# ---------------------------------------------------------------- fisierul .ipk
+# ---------------------------------------------------------------- the .ipk file
 
 class _Bucata(object):
-	"""o bucata dintr-un fisier deschis, citita pe rand (tarfile in mod flux), fara sa fie copiata in memorie"""
+	"""a piece of an open file, read line by line (tarfile in stream mode), without being copied into memory"""
 
 	def __init__(self, fh, inceput, marime):
 		self.fh = fh
@@ -79,7 +79,7 @@ class _Bucata(object):
 
 
 def _membri_ar(fh):
-	"""[(nume, inceput, marime)] ai unui .ipk in format ar"""
+	"""[(name, start, size)] of an .ipk in ar format"""
 	rez = []
 	fh.seek(len(_AR))
 	for _k in range(16):
@@ -112,7 +112,7 @@ def _control(text):
 
 
 def _din_tar(t, control):
-	"""(control, fisiere) din arhiva tar deschisa in mod flux"""
+	"""(control, files) from the tar archive opened in stream mode"""
 	fisiere = []
 	ctrl = {}
 	for n, m in enumerate(t):
@@ -131,13 +131,13 @@ def _din_tar(t, control):
 
 
 def citeste_ipk(cale):
-	"""(control, fisiere) ale unui .ipk: campurile din control cu chei mici si caile fisierelor (fara dosare), cu / in
-	fata; ({}, []) daca nu se poate citi"""
+	""".ipk control file: control fields with lowercase keys and file paths (no directories), with /
+	prefix; ({}, []) if unreadable"""
 	control, fisiere = {}, []
 	try:
 		with open(cale, 'rb') as fh:
 			if fh.read(8) != _AR:
-				# opkg-build vechi: un tar.gz cu control.tar.gz si data.tar.gz inauntru
+				# Legacy opkg-build: a tar.gz containing control.tar.gz and data.tar.gz
 				fh.seek(0)
 				with tarfile.open(fileobj=fh, mode='r:*') as t:
 					for m in t:
@@ -160,7 +160,7 @@ def citeste_ipk(cale):
 						fisiere = _din_tar(t, False)[1]
 	except (tarfile.TarError, OSError, EOFError, ValueError, LookupError, MemoryError) as e:
 		print('[HdsPachetePornire] %s nu se poate citi: %s' % (os.path.basename(cale or ''), e))
-	except Exception as e:  # lzma, zlib, zstd: erorile modulelor de dezarhivare
+	except Exception as e:  # lzma, zlib, zstd: decompression module errors
 		print('[HdsPachetePornire] %s nu se poate citi: %s' % (os.path.basename(cale or ''), e))
 	return control, fisiere
 
@@ -168,7 +168,7 @@ def citeste_ipk(cale):
 # ---------------------------------------------------------------- ce e instalat
 
 def instalate(radacina='/'):
-	"""{nume: versiune} ale pachetelor instalate (status-ul opkg)"""
+	"""{name: version} of installed packages (opkg status)."""
 	rez = {}
 	try:
 		with open(_cale(radacina, STATUS), 'r', encoding='utf-8', errors='replace') as f:
@@ -184,7 +184,7 @@ def instalate(radacina='/'):
 
 
 def fisiere_pornire(radacina='/', inst=None):
-	"""{cale: pachet} ale fisierelor pachetelor pornirii instalate"""
+	"""{path: package} of installed boot package files"""
 	rez = {}
 	for nume in sorted(inst if inst is not None else instalate(radacina)):
 		if not al_pornirii(nume):
@@ -201,7 +201,7 @@ def fisiere_pornire(radacina='/', inst=None):
 
 
 def sume_feed(radacina='/'):
-	"""Sumele SHA256 ale pachetelor din listele surselor HD Satelit descarcate (/etc/opkg/hdsatelit*.conf)"""
+	"""SHA256 sums of packages from downloaded HD Satelit source lists (/etc/opkg/hdsatelit*.conf)"""
 	sume = set()
 	try:
 		confuri = sorted(n for n in os.listdir(_cale(radacina, DOSAR_CONF)) if n.startswith(PREFIX_CONF) and
@@ -243,7 +243,7 @@ def _sha256(cale):
 
 
 def _nume_din(camp):
-	"""numele dintr-un camp Depends/Replaces/Provides/Conflicts (fara versiuni si alternative)"""
+	"""Names from a Depends/Replaces/Provides/Conflicts field (without versions and alternatives)"""
 	rez = []
 	for parte in (camp or '').replace('|', ',').split(','):
 		n = parte.strip().split(' ', 1)[0].split('(', 1)[0].strip()
@@ -252,11 +252,11 @@ def _nume_din(camp):
 	return rez
 
 
-# ---------------------------------------------------------------- hotararea
+# ---------------------------------------------------------------- the decision
 
 def verifica(cale, radacina='/', inst=None, sume=None):
-	"""None cand pachetul nu atinge pachetele pornirii, altfel {fel, pachet, versiune, inlocuit, instalata, fisier}
-	(fel: nume, inlocuieste sau fisiere; vezi antetul)"""
+	"""None when the package does not affect boot packages, otherwise {type, package, version, replaced, installed,
+	file} (type: name, replaces, or files; see header)"""
 	inst = instalate(radacina) if inst is None else inst
 	pazite = dict((n, v) for n, v in inst.items() if al_pornirii(n))
 	if not pazite:

@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .HTMLComponent import HTMLComponent
 from .GUIComponent import GUIComponent
 from .VariableText import VariableText
@@ -13,7 +13,7 @@ class Input(VariableText, HTMLComponent, GUIComponent, NumericalTextInput):
 	PIN = 1
 	NUMBER = 2
 
-	# currPos si allMarked ca in enigma2 OE-Alliance: pluginurile (editorul din File Commander) le dau prin InputBox
+	# currPos and allMarked as in enigma2 OE-Alliance: plugins (the editor in File Commander) provide them via InputBox
 	def __init__(self, text="", maxSize = False, visible_width = False, type = TEXT, currPos = 0, allMarked = True):
 		NumericalTextInput.__init__(self, self.right)
 		GUIComponent.__init__(self)
@@ -45,7 +45,7 @@ class Input(VariableText, HTMLComponent, GUIComponent, NumericalTextInput):
 			self.setMarkedPos(-2)
 		else:
 			self.setMarkedPos(self.currPos-self.offset)
-		# si PIN-ul se vede cat il scrii (fara stelute)
+		# and the PIN is visible while you type it (no asterisks)
 		if self.visible_width:
 			self.text = self.Text[self.offset:self.offset+self.visible_width] + " "
 		else:
@@ -322,8 +322,8 @@ class Input(VariableText, HTMLComponent, GUIComponent, NumericalTextInput):
 			return
 		unic = False
 		if self.type == self.TEXT:
-			# o tasta cu un singur caracter permis (0 la un CAID hexazecimal, cu useableChars) scrie si trece la pozitia
-			# urmatoare, ca la cifre: altfel a doua apasare scria peste aceeasi pozitie si „0B00” iesea „0B0” (CI, 11.11.2026)
+			# a key with a single allowed character (0 for a hexadecimal CAID, with useableChars) writes and moves to the next position,
+			# like digits: otherwise, the second press would overwrite the same position and "0B00" would come out as "0B0" (CI, 11.11.2026)
 			unic = self._tastaCuUnCaracter(number)
 			owr = self.lastKey == number and not unic
 			newChar = self.getKey(number)
@@ -342,7 +342,7 @@ class Input(VariableText, HTMLComponent, GUIComponent, NumericalTextInput):
 		self.update()
 
 	def _tastaCuUnCaracter(self, number):
-		"""True cand tasta `number` are, cu useableChars, un singur caracter permis (fara ciclu de litere)"""
+		"""True when the `number` key has, with useableChars, a single allowed character (no letter cycle)"""
 		u = getattr(self, "useableChars", None)
 		if not u:
 			return False

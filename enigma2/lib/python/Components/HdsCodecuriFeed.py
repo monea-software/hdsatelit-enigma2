@@ -1,17 +1,17 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Completeaza FFmpeg-ul NAND mic prin instalatorul semnat existent.
+"""Complements the small NAND FFmpeg via the existing signed installer.
 
-Bibliotecile sunt cerute explicit, chiar daca dependintele ABI sunt deja
-satisfacute. Tranzactia ramane pana la incarcarea bibliotecilor noi de catre
-alta sesiune a interfetei; o instalare partiala se reia.
+Libraries are explicitly requested, even if ABI dependencies are already
+satisfied. Transaction remains until new libraries are loaded by another
+interface session; a partial installation is resumed.
 """
 import json
 import os
 
-# Numele opkg reale ale ABI FFmpeg9, verificate in controalele pachetelor OE6.
-# Numele retetelor (libavcodec etc.) sunt numai Provides, nu chei in feed.
+# Real opkg names of FFmpeg9 ABI, verified in OE6 package controls. Recipe
+# names (libavcodec etc.) are only Provides, not keys in the feed.
 PACHETE = ('ffmpeg', 'libavcodec63', 'libavdevice63', 'libavfilter12', 'libavformat63',
            'libavutil61', 'libswresample7', 'libswscale10')
 MARCAJ = 'usr/share/hdsatelit/ffmpeg-varianta'

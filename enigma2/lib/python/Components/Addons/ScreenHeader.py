@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Antet de ecran: titlu si cale din sursele reale, cu fonturi independente."""
+"""Screen header: title and path from actual sources, with independent fonts."""
 from Components.Addons.GUIAddon import GUIAddon
 from Components.MultiContent import MultiContentEntryText
 from enigma import gFont, RT_BLEND, RT_HALIGN_LEFT, RT_VALIGN_CENTER

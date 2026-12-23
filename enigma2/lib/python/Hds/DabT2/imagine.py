@@ -1,30 +1,30 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Legatura DAB+ si DVB-T2 din satelit cu imaginea HDSatelit: pornirea, oprirea si ferestrele din meniu.
+"""DAB+ and DVB-T2 link from satellite with the HDSatelit image: startup, shutdown, and menu windows.
 
-Numai acest modul tine de imagine; restul pachetului e codul comun, acelasi cu al pluginului pentru alte imagini.
-In imagine nu exista descriptori de plugin si nici steag de dezactivare:
-  porneste(sesiune)   chemat din mytest.py dupa Navigation si Session, in firul principal: fiecare controlor (DAB,
-                      T2) se pune in Navigation.playServiceExtensions / recordServiceExtensions si in nav.event;
-                      captura se leaga de tasta (numai daca setarea e pornita). Nimic greu: releele pornesc abia la
-                      zap pe un post al nostru; curatarea releelor ramase, buchetele puse prima data si rescrierea o
-                      singura data a referintelor vechi din buchete (port, forma sunetului DAB; SEMN_PORT) si a
-                      marcajelor ansamblurilor („MUX DAB+: ...”; SEMN_MARCAJE) merg in fir de fundal; la fel
-                      buchetele scrise in alta limba decat a interfetei (SEMN_LIMBA, retradu), si la fiecare
-                      schimbare a limbii (Components.Language), si buchetele facute dupa alta lista din imagine
-                      (SEMN_LISTA, reface_daca_lista_noua), o data dupa o actualizare.
-  opreste()           chemat din mytest.py la iesirea enigma2: marcajele protectiei la pornire se sterg primele
-                      (sterge_marcajele), apoi releele se opresc, tunerul se elibereaza.
-  descarcarea zilnica a listelor (liste.Zilnic) porneste aici; merge numai cu setarea ei pornita.
-  server8001          serverul local de flux pe 127.0.0.1:8001 (pornit aici): baza nu are streamserver, iar releele
-                      cer fluxul serviciului purtator acolo.
-  controlor_dab(), controlor_t2()   controlorii (acelasi obiect pe tot procesul), pentru ferestre si web.
-  inainte_de_scanare(), cine_tine_tunerul()   o scanare de canale (Components/ServiceScan.py) primeste tunerul de
-                      satelit inainte de start; daca tot nu-l primeste, ce il mai tine.
-Paznicul pluginului (bataia din /tmp/hds-bataie) nu porneste in imagine: imaginea are paznicul ei
-(Components/HdsPaznic.py si hds-watchdog). Caile de plugin ale controlorilor sunt dab/ si t2/ de langa modul
-(motor/, date/, bin/).
+Only this module relates to the image; the rest of the package is common code, the same as the plugin for other
+images. In the image there are no plugin descriptors and no disable
+  flag: start(session) called from mytest.py after Navigation and Session, in the main thread: each controller
+                      (DAB, T2) is placed in Navigation.playServiceExtensions / recordServiceExtensions and in
+                      nav.event; capture is bound to the key (only if the setting is on). Nothing heavy: relays
+                      start only when zapping to one of our channels; cleaning up remaining relays, bouquets placed
+                      for the first time and rewriting old references in bouquets only once (port, DAB sound
+                      format; SEMN_PORT) and ensemble tags ("MUX DAB+: ..."; SEMN_MARCAJE) run in a background
+                      thread; same for bouquets written in a language other than the interface (SEMN_LIMBA,
+                      retranslate), and at each language change (Components.Language), and bouquets made
+                      after another list in the image (SEMN_LISTA, reface_daca_lista_noua),
+  once after an update. stop() called from mytest.py at exit enigma2: boot protection tags are cleared
+                      first (sterge_marcajele), then relays stop, tuner is released.
+  daily list download (liste.Zilnic) starts here; runs only with its setting on. server8001
+  local stream server on 127.0.0.1:8001 (started here): the base has no streamserver, and relays request
+                      the carrier service stream there.
+  controlor_dab(), controlor_t2() controllers (same object for the whole process), for windows and web.
+  inainte_de_scanare(), cine_tine_tunerul() a channel scan (Components/ServiceScan.py) receives the satellite tuner
+                      before start; if it still doesn't receive it, what is holding it. The
+plugin watchdog (beat in /tmp/hds-bataie) does not start in the image: the image has its own watchdog
+(Components/HdsPaznic.py and hds-watchdog). The controller plugin paths are dab/ and t2/ next to the module
+(motor/, data/, bin/).
 """
 import os
 
@@ -35,52 +35,52 @@ from .limba import _ as _tr
 AICI = os.path.dirname(os.path.abspath(__file__))
 CALE_DAB = os.path.join(AICI, 'dab')
 CALE_T2 = os.path.join(AICI, 't2')
-# fisierele pluginurilor din imaginile 0.1.0-0.1.6 (steagul de dezactivare si contorul de esecuri la incarcare):
-# in imagine nu mai inseamna nimic, se sterg o data daca au ramas
+# plugin files from images 0.1.0-0.1.6 (disable flag and load failure counter): in the image they mean
+# nothing anymore, they are deleted once if they remained.
 FISIERE_VECHI = ('/etc/enigma2/hdsdab.dezactivat', '/etc/enigma2/hdst2mi.dezactivat',
                  '/etc/enigma2/hdsdab.esecuri', '/etc/enigma2/hdst2mi.esecuri')
 
-# semnul (in dosarul de date al fiecarui fel) ca buchetul a fost pus o data in lista de canale: un buchet scos de om
-# din lista nu revine la pornire; o scanare cu rezultat il pune iar (buchete.reface)
+# the sign (in each type's data folder) that the bouquet was placed once in the channel list: a bouquet removed by the user from
+# the list does not return at startup; a scan with a result puts it back (bouquets.remake).
 SEMN_BUCHET = 'buchet-pus'
-# semnul (in dosarul de date al profilului) ca referintele scrise cu porturi vechi in buchetele utilizatorului au
-# primit o data portul curent; numele poarta portul, deci o mutare viitoare pe alt port rescrie din nou
+# the sign (in the profile's data folder) that references written with old ports in user bouquets have received
+# the current port once; the name carries the port, so a future move to another port rewrites it again.
 SEMN_PORT = 'port-%d'
-# la DAB in forma TS semnul poarta si forma (buchete.forma_dab): trecerea pe TS rescrie o data posturile scrise
-# pentru 4097, si cand portul era deja cel curent
+# for DAB in TS format the signal also carries the format (buchete.forma_dab): switching to TS rewrites the channels written for
+# 4097 once, and when the port was already the current one
 SEMN_PORT_FORMA = 'port-%d-%s'
 
-# semnul (in dosarul de date al profilului) ca marcajele ansamblurilor din buchetul nostru au primit o data numele de
-# acum („MUX DAB+: <ansamblu>”, „MUX DVB-T2: <nume>”, buchete.redenumeste_marcajele)
+# the sign (in the profile data folder) that the ensemble tags in our bouquet have received the current name once
+# ("MUX DAB+: <ensemble>", "MUX DVB-T2: <name>", buchete.redenumeste_marcajele)
 SEMN_MARCAJE = 'marcaje-mux'
 
-# semnul (in dosarul de date al profilului) cu limba in care s-a scris buchetul: numele lui si numele multiplexurilor
-# („MUX DVB-T2: Dasto Semtel (Bosna i Hercegovina)”, nume.nume_feed) sunt scrise in fisier in limba receptorului. La
-# pornire, daca limba e alta decat cea din semn (si la prima pornire a unei versiuni care scria numele in romana), si
-# la fiecare schimbare a limbii (Components.Language), buchetul se reface in fundal: numele noastre trec in limba noua,
-# referintele, ordinea si numele puse de om raman (buchete.compune)
+# the sign (in the profile data folder) with the language in which the bouquet was written: its name and the names of the multiplexes
+# ("MUX DVB-T2: Dasto Semtel (Bosna i Hercegovina)", nume.nume_feed) are written in the file in the receiver's language. At startup,
+# if the language is different from the one in the sign (and at the first startup of a version that wrote names in Romanian), and
+# at each language change (Components.Language), the bouquet is rebuilt in the background: our names switch to the new language,
+# references, order and names set by the user remain (buchete.compose)
 SEMN_LIMBA = 'limba-buchet'
 
-# semnul (in dosarul de date al profilului) cu amprenta listei din imagine (date/frecvente.json) dupa care s-a scris
-# buchetul. O actualizare a imaginii poate aduce alta lista (programe noi intr-un flux, un canal mutat, un flux cu id
-# nou): la prima pornire cu ea buchetul se reface o data, in fundal, ca schimbarea sa ajunga in lista de canale fara
-# scanare si fara alt pas al omului; referintele, ordinea si numele puse de om raman (buchete.compune)
+# the sign (in the profile's data folder) with the fingerprint of the list from the image (data/frecvente.json) after which the
+# bouquet was written. An image update can bring another list (new programs in a stream, a moved channel, a stream with a new id): at
+# the first startup with it, the bouquet is remade once, in the background, so that the change reaches the channel list without a
+# scan and without another step by the user; references, order, and names set by the user remain (bouquets.compose).
 SEMN_LISTA = 'lista-buchet'
 
-# DAB in imagine: sunetul ca TS cu un program pe tipul 1 (eHdsFluxHttp, decodorul placii: AAC-LATM si MP2). Pe
-# receptor 4097 nu poate suna: gstreamer nu are tsdemux si nici decodor AAC, iar dvbaudiosink refuza LOAS/LATM
+# DAB in the image: sound as TS with one program on type 1 (eHdsFluxHttp, board decoder: AAC-LATM and MP2). On
+# receiver 4097 it cannot sound: gstreamer lacks tsdemux and AAC decoder, and dvbaudiosink refuses LOAS/LATM.
 _profil.DAB.sunet_ts = True
 
 _stare = {'sesiune': None, 'fundal': None, 'zilnic': None}
 
 
 def profiluri():
-    """(profil, calea pluginului) pentru DAB si T2, in ordinea pornirii."""
+    """(profile, plugin path) for DAB and T2, in order of startup."""
     return ((_profil.DAB, CALE_DAB), (_profil.T2, CALE_T2))
 
 
 def cale_pentru(tip):
-    """'dab' sau 't2' -> dosarul cu motor/ si date/ din imagine."""
+    """'dab' or 't2' -> folder with motor/ and data/ from the image."""
     return CALE_DAB if tip == 'dab' else CALE_T2
 
 
@@ -95,15 +95,15 @@ def controlor_t2():
 
 
 def dupa_scanare(pozitii=None):
-    """Dupa o scanare obisnuita (Components/ServiceScan.py, la sfarsit): daca lista DVB-T2 are fluxuri cu programele
-    scrise in ea (felul abertis de pe 30W si fluxurile T2-MI invatate pe receptoarele noastre: Cipru, Ucraina, Rai) sau
-    invatate de acest receptor (servicii.json) pe una din pozitiile scanate (`pozitii`, None = oricare), buchetul lor si
-    purtatorii din lamedb se refac in fundal, ca transponderele prinse acum sa-si aiba canalele in lista fara alt pas.
-    Nu arunca; nimic de facut = nicio scriere."""
+    """After a regular scan (Components/ServiceScan.py, at the end): if the DVB-T2 list has streams with programs written
+    in it (abertis type on 30W and T2-MI streams learned on our receivers: Cyprus, Ukraine, Rai) or learned by this receiver
+    (servicii.json) on one of the scanned positions (`pozitii`, None = any), their bouquet and carriers from lamedb are
+    rebuilt in the background, so that the transponders caught now have their channels in the list without another step.
+    Do not discard; nothing to do = no writing."""
     try:
         poz = set(int(p) % 3600 for p in pozitii) if pozitii is not None else None
         if poz is not None and not poz:
-            return False                      # numai cablu sau terestru
+            return False                      # only cable or terrestrial.
         from . import buchete
         c = controlor_t2()
         invatate = set(k for k, v in buchete.citeste_servicii(c.profil).items() if (v or {}).get('servicii'))
@@ -120,11 +120,11 @@ def dupa_scanare(pozitii=None):
 
 
 def buchete_dupa_scanare(pozitii, lista=None, memorate=None, prinse=None):
-    """Pentru rezumatul scanarii obisnuite (Screens/ServiceScan.hdsIndiciuT2): pe care din pozitiile scanate fluxurile
-    DVB-T2 prin satelit intra singure in lista de canale (dupa_scanare): fluxuri cu programele stiute (scrise in lista
-    sau invatate de receptor) pe un transponder pe care receptorul il prinde. -> {pozitie: {'buchete': [numele
-    buchetelor, in limba meniului], 'tp': [(frecventa kHz, polarizare 'H'/'V'/'L'/'R')]}}; pozitiile fara asa ceva
-    lipsesc. lista / memorate / prinse: pentru probe. Nu arunca."""
+    """For the regular scan summary (Screens/ServiceScan.hdsIndiciuT2): on which of the scanned positions the DVB-T2
+    satellite streams enter the channel list by themselves (dupa_scanare): streams with known programs (written in the
+    list or learned by the receiver) on a transponder that the receiver catches. -> {position: {'bouquets': [bouquet
+    names, in menu language], 'tp': [(frequency kHz, polarization 'H'/'V'/'L'/'R')]}}; positions without such are
+    missing. list / stored / caught: for tests. Do not discard."""
     rez = {}
     try:
         from . import buchete, liste
@@ -138,6 +138,9 @@ def buchete_dupa_scanare(pozitii, lista=None, memorate=None, prinse=None):
             memorate = buchete.citeste_servicii(prof)
         if prinse is None:
             prinse = buchete.transpondere_prinse(prof)
+        # The scan summary is shared by the TV and web interfaces. Check each
+        # destination once, even when many feeds point to the same bouquet.
+        scoase = {}
         for tp in lista.get('transpondere', []):
             p = int(tp.get('pozitie') or -1)
             if p not in poz or not buchete.prins(tp, prinse):
@@ -147,7 +150,13 @@ def buchete_dupa_scanare(pozitii, lista=None, memorate=None, prinse=None):
                     continue
                 if not (f.get('programe') or (memorate.get(buchete._curata_id(f.get('id'))) or {}).get('servicii')):
                     continue
-                nume = buchete.NUME_BUCHET_ABERTIS if buchete.e_abertis(f) else _tr(prof.nume_buchet)
+                abertis = buchete.e_abertis(f)
+                fisier = buchete.BUCHET_ABERTIS if abertis else prof.buchet
+                if fisier not in scoase:
+                    scoase[fisier] = buchete.scos_de_om(prof, buchete.DIRECTOR_ENIGMA2, fisier)
+                if scoase[fisier]:
+                    continue
+                nume = buchete.NUME_BUCHET_ABERTIS if abertis else _tr(prof.nume_buchet)
                 x = rez.setdefault(p, {'buchete': [], 'tp': []})
                 if nume not in x['buchete']:
                     x['buchete'].append(nume)
@@ -160,22 +169,22 @@ def buchete_dupa_scanare(pozitii, lista=None, memorate=None, prinse=None):
 
 
 def _tine_ceva(c):
-    """Controlorul tine tunerul de satelit sau il poate lua: post pornit sau tinut, releu care ruleaza (cu sesiunea
-    lui 8001), canal brut."""
+    """The controller holds the satellite tuner or can take it: station started or held, relay running (with its 8001
+    session), raw channel."""
     return c.stare != 'oprit' or c.tuner.tinut() or c.releu.ruleaza()
 
 
 def inainte_de_scanare(motiv='Tunerul a fost dat căutării de canale.'):
-    """Chemat de Components/ServiceScan.py chiar inainte de eComponentScan.start, care ia tunerul cu
-    allocateRawChannel(feid) (lib/components/scan.cpp) si cade daca il tine altcineva. Ecranul ServiceScan opreste
-    serviciul cu nav.stopService(), care nu trece prin extensiile de zap: un program DVB-T2 (sau un post DAB+) pornit
-    inainte si-ar tine releul si sesiunea 8001 (o inregistrare pe purtator) pana il vede paza controlorului (10 s) si
-    inca pana la TINERE_8001_S dupa, iar cautarea ar cadea pe loc cu „tunerul nu a putut fi folosit” (de pilda dupa
-    „Ascultă” in „DVB-T2 prin satelit”, apoi „După satelit” din acelasi meniu). Aici controlorii care tin ceva cedeaza
-    acum, sincron, ca la un zap pe alt transponder (releul, sesiunile 8001 oprite pe loc, canalul brut); o pornire
-    amanata a altui canal (dupa eliberarea purtatorului) se anuleaza, fiindca tunerul il ia cautarea. `motiv` ajunge in
-    jurnal si, la un post DAB+ ascultat in browser, in pagina (HdsTransmisie.textEroare).
-    -> felurile ('dab', 't2') care au cedat. Nu arunca."""
+    """Called by Components/ServiceScan.py just before eComponentScan.start, which takes the tuner with
+    allocateRawChannel(feid) (lib/components/scan.cpp) and crashes if held by someone else. Screen ServiceScan stops the
+    service with nav.stopService(), which does not go through zap extensions: a DVB-T2 program (or DAB+ station) started earlier
+    would hold its relay and 8001 session (a recording on the carrier) until the controller guard sees it (10 s) and even
+    until TINERE_8001_S after, and the search would crash on the spot with "tuner could not be used" (e.g., after "Listen"
+    in "DVB-T2 via satellite", then "After satellite" from the same menu). Here, controllers holding something now yield,
+    synchronously, like a zap to another transponder (relay, 8001 sessions stopped on the spot, raw channel); a delayed
+    start of another channel (after carrier release) is canceled, because the search takes the tuner. `motiv` ends up in the log
+    and, for a DAB+ station listened to in the browser, on the page (HdsTransmisie.textEroare).
+    -> types ('dab', 't2') that yielded. Do not discard."""
     from . import intrare
     cedate = []
     for prof, _cale in profiluri():
@@ -185,7 +194,7 @@ def inainte_de_scanare(motiv='Tunerul a fost dat căutării de canale.'):
         try:
             c._anuleaza_eliberarea()
             if _tine_ceva(c):
-                # ce tinea, scris inainte de cedare: proba de pe receptor arata ce anume a oprit cautarea
+                # what it was holding, written before yielding: probe from the receiver shows exactly what stopped the search.
                 ce = 'stare %s, mod %s, releu %s, canal brut %s, sesiuni 8001 %s' % (
                     c.stare, c.mod, 'pornit' if c.releu.ruleaza() else 'oprit', 'da' if c.tuner.tinut() else 'nu',
                     _sesiuni_8001(c._ref_purtator))
@@ -198,7 +207,7 @@ def inainte_de_scanare(motiv='Tunerul a fost dat căutării de canale.'):
 
 
 def _sesiuni_8001(ref):
-    """Sesiunile serverului local 8001 de pe purtatorul `ref` (toate, fara ref), sau '?' daca nu se poate afla."""
+    """Sessions of the local 8001 server on carrier `ref` (all, without ref), or '?' if it cannot be found."""
     try:
         from . import server8001
         n = server8001.sesiuni_deschise(ref or None)
@@ -208,9 +217,9 @@ def _sesiuni_8001(ref):
 
 
 def cine_tine_tunerul():
-    """Dupa o scanare de canale care n-a putut lua tunerul (Components/ServiceScan.py): ce tine inca imaginea pe el,
-    din memorie. -> 't2' / 'dab' (un controlor tine inca ceva), '8001' (sesiuni ale serverului local de flux: Stream
-    Relay, alt aparat din retea) sau None (nu stie). Nu arunca."""
+    """After a channel scan that could not take the tuner (Components/ServiceScan.py): what the image still holds on it,
+    from memory. -> 't2' / 'dab' (a controller still holds something), '8001' (local stream server sessions: Stream Relay,
+    other device on the network) or None (unknown). Do not discard."""
     from . import intrare
     for prof, _cale in profiluri():
         c = intrare._controlori.get(prof.nume)
@@ -239,14 +248,14 @@ def _sterge_fisierele_vechi():
 
 
 def de_pus():
-    """Profilurile al caror buchet n-a fost pus inca in lista de canale (cateva os.stat, pe firul principal)."""
+    """Profiles whose bouquet has not been put into the channel list yet (a few os.stat, on the main thread)."""
     return [prof for prof, _cale in profiluri() if not os.path.exists(os.path.join(prof.director, SEMN_BUCHET))]
 
 
 def pune_buchetele(profiluri_, director_enigma2=None):
-    """In fir: pentru fiecare profil, o singura data, buchetul („#NAME DAB+ din satelit”, gol pana la prima scanare)
-    si randul lui din bouquets.radio / bouquets.tv, ca lista de canale sa-l arate, cu explicatia, inainte de prima
-    scanare. Un fisier care exista deja nu se rescrie. -> True daca s-a scris ceva (buchetele trebuie reincarcate)."""
+    """In thread: for each profile, once, the bouquet ("#NAME DAB+ from satellite", empty until the first scan) and its
+    row from bouquets.radio / bouquets.tv, so that the channel list shows it, with the explanation, before the first
+    scan. A file that already exists is not rewritten. -> True if something was written (bouquets must be reloaded)."""
     from . import buchete
     director = director_enigma2 or buchete.DIRECTOR_ENIGMA2
     scris = False
@@ -263,7 +272,7 @@ def pune_buchetele(profiluri_, director_enigma2=None):
 
 
 def semn_rescriere(prof):
-    """Numele semnului trecerii prin rescriere: portul, iar la DAB in forma TS si forma (port-8898-ts)."""
+    """Name of the rewrite pass sign: the port, and for DAB in TS format, the format (port-8898-ts)."""
     from . import buchete
     if prof.tip == 'dab' and buchete.forma_dab(prof) == buchete.FORMA_TS:
         return SEMN_PORT_FORMA % (prof.port, buchete.FORMA_TS)
@@ -271,9 +280,9 @@ def semn_rescriere(prof):
 
 
 def _buchete_dupa_semn(semn, director_enigma2=None):
-    """True cand un buchet al utilizatorului (userbouquet.*.tv / .radio) e scris dupa semnul trecerii: o copie a
-    setarilor pusa la loc de mana sau un editor de canale pe PC pot aduce referinte vechi dupa prima pornire. Numai
-    os.stat (pe firul principal, la pornire); False cand semnul sau dosarul nu se pot citi."""
+    """True when a user bouquet (userbouquet.*.tv / .radio) is written after the pass sign: a copy of settings
+    put back by hand or a channel editor on PC can bring old references after the first startup. Only os.stat
+    (on the main thread, at startup); False when the sign or folder cannot be read."""
     from . import buchete
     director = director_enigma2 or buchete.DIRECTOR_ENIGMA2
     try:
@@ -292,9 +301,9 @@ def _buchete_dupa_semn(semn, director_enigma2=None):
 
 
 def de_rescris_porturile(director_enigma2=None):
-    """Profilurile cu referinte de adus la forma de acum (porturi vechi, forma DAB) ale caror buchete n-au trecut
-    inca prin rescriere sau au fost scrise dupa ultima trecere (cate un os.stat). O trecere care nu gaseste nimic
-    scrie semnul din nou, deci buchetele schimbate de om (favorite) dau cel mult o trecere ieftina, in fir."""
+    """Profiles with references to be brought to the current form (old ports, DAB format) whose bouquets have not yet
+    passed through the rewrite or were written after the last pass (one os.stat each). A pass that finds nothing
+    writes the sign again, so bouquets changed by the user (favorites) give at most one cheap pass, in thread."""
     from . import buchete
     rez = []
     for prof, _cale in profiluri():
@@ -307,13 +316,13 @@ def de_rescris_porturile(director_enigma2=None):
 
 
 def rescrie_porturile(profiluri_, director_enigma2=None):
-    """In fir, sub zavorul scrierilor: referintele vechi din toate buchetele utilizatorului (favorite, buchetele lui,
-    al nostru) trec in forma de acum: portul curent si, la DAB, tipul dupa forma sunetului
-    (buchete.rescrie_referinte_vechi). Semnul se scrie numai dupa o trecere fara eroare, deci o scriere cazuta se
-    reia la urmatoarea pornire. Profilul cu un buchet necitit sau nescris (randul e in jurnal, scris de buchete)
-    ramane fara semn, celelalte profiluri merg mai departe, iar la sfarsit se arunca prima eroare (_porturi_rescrise
-    reincarca totusi buchetele). -> True daca s-a rescris vreun buchet (buchetele trebuie reincarcate in firul
-    principal)."""
+    """In thread, under the write lock: old references in all user bouquets (favorites, their bouquets, ours) switch
+    to the current format: current port and, for DAB, type according to sound format
+    (buchete.rescrie_referinte_vechi). The sign is written only after an error-free pass, so a failed write is
+    resumed at the next startup. The profile with an unread or unwritten bouquet (row is in the log, written by
+    bouquets) remains without a sign, other profiles continue, and at the end the first error is thrown (_ports_rewritten
+    reloads the bouquets anyway). -> True if any bouquet was rewritten (bouquets must be reloaded in the main
+    thread)."""
     from . import buchete
     scris = False
     eroare = None
@@ -331,7 +340,7 @@ def rescrie_porturile(profiluri_, director_enigma2=None):
 
 
 def de_redenumit_marcajele():
-    """Profilurile al caror buchet exista si n-a trecut inca prin redenumirea marcajelor (cate doua os.stat)."""
+    """Profiles whose bouquet exists and has not yet passed through the marker renaming (two os.stat each)."""
     from . import buchete
     return [prof for prof, _cale in profiluri()
             if os.path.exists(os.path.join(buchete.DIRECTOR_ENIGMA2, prof.buchet))
@@ -339,9 +348,9 @@ def de_redenumit_marcajele():
 
 
 def redenumeste_marcajele(profiluri_, director_enigma2=None):
-    """In fir, sub zavorul scrierilor: marcajele ansamblurilor din buchetul fiecarui profil primesc o data numele de
-    acum (buchete.redenumeste_marcajele). Semnul se scrie numai dupa o trecere fara eroare (o scriere cazuta se reia la
-    pornirea urmatoare); prima eroare se arunca la sfarsit, dupa celelalte profiluri. -> True daca s-a scris ceva."""
+    """In thread, under the write lock: ensemble tags in each profile's bouquet receive the current name once
+    (buchete.redenumeste_marcajele). The sign is written only after an error-free pass (a failed write is resumed at the
+    next startup); the first error is thrown at the end, after the other profiles. -> True if anything was written."""
     from . import buchete
     scris = False
     eroare = None
@@ -369,7 +378,7 @@ def _marcaje_redenumite(ok, rez):
 
 def _porturi_rescrise(ok, rez):
     if not ok:
-        # o parte poate fi rescrisa (alt buchet, alt profil): enigma2 citeste buchetele din nou oricum
+        # a part can be rewritten (another bouquet, another profile): enigma2 reads the bouquets again anyway.
         jurnal.noteaza('imagine', 'referintele cu port vechi nu s-au putut rescrie toate (se reia la pornirea '
                        'urmatoare): %s' % rez)
         from . import buchete
@@ -388,13 +397,13 @@ def _buchete_puse(ok, rez):
 
 
 def limba_acum():
-    """Limba interfetei („it_IT”), sau „” fara Components.Language."""
+    """Interface language ("it_IT"), or "" without Components.Language."""
     from . import limba
     return limba.limba_enigma2() or ''
 
 
 def _limba_din_semn(prof):
-    """Limba din semn, sau None fara semn (scrierile raman in buchete.py: imagine.py nu deschide fisiere)."""
+    """Language from the sign, or None without a sign (writes remain in buchete.py: imagine.py does not open files)."""
     from . import buchete
     text = buchete._citeste_text(os.path.join(prof.director, SEMN_LIMBA))
     if text is None:
@@ -405,8 +414,8 @@ def _limba_din_semn(prof):
 
 
 def de_tradus(limba_=None, director_enigma2=None):
-    """Profilurile al caror buchet exista si a fost scris in alta limba decat cea de acum (fara semn: scris de o
-    versiune care punea numele in romana). Cateva os.stat si un fisier mic, pe firul principal."""
+    """Profiles whose bouquet exists and was written in a language other than the current one (without sign: written
+    by a version that put names in Romanian). A few os.stat and a small file, on the main thread."""
     from . import buchete
     limba_ = limba_acum() if limba_ is None else limba_
     if not limba_:
@@ -416,8 +425,8 @@ def de_tradus(limba_=None, director_enigma2=None):
     for prof, _cale in profiluri():
         if not os.path.exists(os.path.join(director, prof.buchet)) or _limba_din_semn(prof) == limba_:
             continue
-        # un buchet scos de om din lista (fisierul ramas, de pilda dupa un editor de canale pe PC) nu revine: refacerea
-        # l-ar pune iar in bouquets.* (buchete.asigura_index), ca la pornire (SEMN_BUCHET)
+        # a bouquet removed by the user from the list (file remaining, e.g. after a channel editor on PC) does not return: rebuilding
+        # would put it back in bouquets.* (buchete.asigura_index), as at startup (SEMN_BUCHET)
         index = buchete._citeste_text(os.path.join(director, prof.index_buchete))
         if isinstance(index, bytes):
             index = index.decode('utf-8', 'replace')
@@ -427,9 +436,9 @@ def de_tradus(limba_=None, director_enigma2=None):
 
 
 def traduce_buchetele(lucrari, limba_, director_enigma2=None):
-    """In fir, sub zavorul scrierilor: lucrari = [(profil, lista unita)]; fiecare buchet refacut in limba de acum
-    (buchete.reface, fara reincarcare), apoi semnul limbii. Un profil cazut nu primeste semnul (se reia la pornirea
-    urmatoare). -> True daca s-a schimbat vreun buchet."""
+    """In thread, under the write lock: jobs = [(profile, merged list)]; each bouquet remade in the current language
+    (bouquets.remake, without reload), then the language sign. A failed profile does not receive the sign (resumed at
+    the next startup). -> True if any bouquet changed."""
     from . import buchete
     schimbat = False
     for prof, lista in lucrari:
@@ -451,8 +460,8 @@ def _buchete_traduse(ok, rez):
 
 
 def retradu(*_a):
-    """Pe firul principal (la pornire si din Components.Language la schimbarea limbii): buchetele scrise in alta limba
-    se refac in fundal, cu lista unita a fiecarui controlor. Nimic de facut de om. Nu arunca."""
+    """On the main thread (at startup and from Components.Language upon language change): bouquets written in another language are remade
+    in the background, with the merged list of each controller. Nothing for the user to do. Do not discard."""
     try:
         from .intrare import _controlori
         limba_ = limba_acum()
@@ -468,8 +477,8 @@ def retradu(*_a):
 
 
 def amprenta_listei(cale):
-    """sha1 al listei din imagine (cateva zeci de KB, citita in fir), sau None daca nu se poate citi. Citirea ramane
-    in buchete.py (imagine.py nu deschide fisiere)."""
+    """sha1 of the list in the image (a few tens of KB, read in thread), or None if it cannot be read. Reading remains
+    in buchete.py (imagine.py does not open files)."""
     import hashlib
     from . import buchete
     text = buchete._citeste_text(cale)
@@ -481,10 +490,10 @@ def amprenta_listei(cale):
 
 
 def de_refacut_dupa_lista(director_enigma2=None):
-    """[(profil, calea listei din imagine)] pentru profilurile cu cel putin un buchet al lor care exista si e in lista
-    de canale: prof.buchet (DVB-T2 sau DAB+ din satelit), iar la T2 si BUCHET_ABERTIS (omul poate pastra numai unul).
-    Cateva os.stat si indexul, pe firul principal; amprenta listei se socoteste in fir (reface_dupa_lista), iar
-    refacerea nu pune in index un buchet scos de om."""
+    """[(profile, image list path)] for profiles with at least one of their bouquets that exists and is in the channel list:
+    prof.bouquet (DVB-T2 or DAB+ from satellite), and at T2 and BUCHET_ABERTIS (the user can keep only one). A few os.stat and
+    the index, on the main thread; list fingerprint is calculated in thread (reface_dupa_lista), and rebuilding does not
+    put a bouquet removed by the user into the index."""
     from . import buchete
     director = director_enigma2 or buchete.DIRECTOR_ENIGMA2
     rez = []
@@ -501,10 +510,10 @@ def de_refacut_dupa_lista(director_enigma2=None):
 
 
 def reface_dupa_lista(lucrari, director_enigma2=None):
-    """In fir, sub zavorul scrierilor: lucrari = [(profil, calea listei din imagine, arata_nedecodabile)]. Pentru
-    fiecare profil a carui lista din imagine are alta amprenta decat cea din SEMN_LISTA (sau fara semn): lista unita
-    citita din nou, buchetul refacut (buchete.reface, fara reincarcare), apoi semnul. Un profil cazut ramane fara semn
-    (se reia la pornirea urmatoare). -> True daca s-a schimbat vreun buchet."""
+    """In thread, under the write lock: jobs = [(profile, image list path, arata_nedecodabile)]. For each profile
+    whose image list has a different fingerprint than the one in SEMN_LISTA (or without a sign): merged list read
+    again, bouquet rebuilt (buchete.rebuild, without reloading), then the sign. A failed profile remains without
+    a sign (resumed at next startup). -> True if any bouquet changed."""
     from . import buchete, liste
     schimbat = False
     for prof, incorporat, arata in lucrari:
@@ -539,8 +548,8 @@ def _buchete_dupa_lista(ok, rez):
 
 
 def reface_daca_lista_noua():
-    """Pe firul principal, la pornire: buchetele facute dupa alta lista din imagine se refac o data, in fundal. Nimic
-    de facut de om. Nu arunca."""
+    """On the main thread, at startup: bouquets created from a different image list are rebuilt once in the background. No manual
+    action needed. Do not discard."""
     try:
         from .intrare import _controlori
         lucrari = []
@@ -560,7 +569,7 @@ def reface_daca_lista_noua():
 
 
 def _leaga_limba():
-    """retradu() la fiecare schimbare a limbii interfetei (o singura legatura pe proces)."""
+    """retradu() on every interface language change (one connection per process)."""
     if _stare.get('limba_legata'):
         return
     from Components.Language import language
@@ -569,7 +578,7 @@ def _leaga_limba():
 
 
 def porneste(sesiune):
-    """Extensiile de zap si de inregistrare pentru DAB si T2, apoi captura pe tasta. Nu arunca."""
+    """DAB and T2 zap and recording extensions, then capture on key. Do not discard."""
     from .intrare import controlor
     _stare['sesiune'] = sesiune
     try:
@@ -581,8 +590,8 @@ def porneste(sesiune):
                 lamedb.reincarca_servicii()
             elif not ok:
                 jurnal.noteaza('radio30w', 'completarea radiourilor se reia la scanare: %s' % schimbat)
-        # PRF0312A (03.12.2026): completarea citeste toata lista de canale in Python (31552 pe .129) pe un fir; dupa poarta
-        # pornirii (Components/HdsDateFundal.py), nu cat se fac primul ecran si API-ul
+        # PRF0312A (03.12.2026): completion reads the entire channel list in Python (31552 on .129) on one thread; after the startup gate
+        # (Components/HdsDateFundal.py), not while the first screen and API are being built.
         try:
             from Components import HdsDateFundal
             HdsDateFundal.dupaPornire(lambda: _sub_zavor_in_fundal(radiouri30w.pune, radiouri_gata), 'radio30w')
@@ -591,7 +600,7 @@ def porneste(sesiune):
     except Exception:
         jurnal.eroare('radio30w', 'completarea radiourilor directe')
     try:
-        # setarile comune exista inaintea primului zap: rezerva de pornire o citeste nucleul la fiecare post
+        # Common settings exist before the first zap: the startup reserve is read by the kernel for each channel.
         from . import captura
         captura.configureaza()
     except Exception:
@@ -613,14 +622,14 @@ def porneste(sesiune):
         jurnal.eroare('imagine', 'captura pe tasta')
     _sterge_fisierele_vechi()
     try:
-        # descarcarea zilnica a listelor (numai daca setarea e pornita; prima privire la 5 minute dupa pornire)
+        # Daily list download (only if the setting is enabled; first check 5 minutes after startup).
         from . import liste
         _stare['zilnic'] = liste.zilnic()
         _stare['zilnic'].porneste()
     except Exception:
         jurnal.eroare('imagine', 'descarcarea zilnica')
     try:
-        # releele cer fluxul purtatorului la 127.0.0.1:8001; baza imaginii nu are streamserver (server8001.py)
+        # Relays request the carrier stream at 127.0.0.1:8001; the base image lacks a streamserver (server8001.py).
         from . import server8001
         server8001.porneste()
     except Exception:
@@ -643,9 +652,9 @@ def porneste(sesiune):
             _sub_zavor_in_fundal(redenumeste_marcajele, _marcaje_redenumite, marcaje)
     except Exception:
         jurnal.eroare('imagine', 'marcajele buchetelor')
-    # numele buchetelor si ale multiplexurilor in limba receptorului (SEMN_LIMBA), acum si la schimbarea limbii
+    # Bouquet and multiplex names in the receiver's language (SEMN_LIMBA), now also upon language change.
     retradu()
-    # buchetele facute dupa lista de dinainte a imaginii (SEMN_LISTA): o data, dupa o actualizare care aduce alta lista
+    # Bouquets created from the previous image list (SEMN_LISTA): once, after an update that brings a different list.
     reface_daca_lista_noua()
     try:
         _leaga_limba()
@@ -654,8 +663,8 @@ def porneste(sesiune):
 
 
 def _sub_zavor_in_fundal(functie, la_gata, *argumente):
-    """functie(*argumente) intr-un fir, sub acelasi zavor ca celelalte scrieri ale buchetelor si ale lui bouquets.*
-    (reface, scanarea); la_gata(ok, rezultat) in firul principal."""
+    """function(*arguments) in a thread, under the same lock as other bouquet and bouquets.* writes
+    (rebuild, scan); la_gata(ok, result) in the main thread."""
     from . import fundal, pornire
     if _stare['fundal'] is None:
         _stare['fundal'] = fundal.Fundal('imagine')
@@ -663,11 +672,11 @@ def _sub_zavor_in_fundal(functie, la_gata, *argumente):
 
 
 def sterge_marcajele():
-    """Iesirea curata a enigma2 (repornirea interfetei din meniu sau din web, TryQuitMainloop, SIGTERM la oprirea
-    receptorului): marcajele protectiei la pornire (marcaj.py) ale ambelor feluri se sterg PRIMELE, inaintea oricarei
-    opriri lente (releu, tuner, sesiuni 8001). Altfel, un proces omorat in timpul opririi (init trimite SIGKILL la
-    scurt timp dupa SIGTERM) lasa marcajul unui post pornit de curand, iar pornirea urmatoare il ia drept o cadere a
-    interfetei si nu mai porneste postul. Nu arunca."""
+    """Clean enigma2 exit (interface restart from menu or web, TryQuitMainloop, SIGTERM on receiver shutdown):
+    startup protection marks (marcaj.py) of both types are deleted FIRST, before any slow shutdowns (relay,
+    tuner, 8001 sessions). Otherwise, a process killed during shutdown (init sends SIGKILL shortly after
+    SIGTERM) leaves the mark of a recently started channel, and the next boot treats it as an interface crash and
+    fails to start the channel. Do not discard."""
     from . import intrare, marcaj
     for prof, _cale in profiluri():
         try:
@@ -681,7 +690,7 @@ def sterge_marcajele():
 
 
 def opreste():
-    """La iesirea enigma2: marcajele protectiei sterse, apoi releele oprite si tunerul dat inapoi. Nu arunca."""
+    """On enigma2 exit: protection marks deleted, then relays stopped and tuner released. Do not discard."""
     from . import intrare
     sterge_marcajele()
     try:

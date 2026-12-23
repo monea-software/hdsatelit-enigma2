@@ -15,6 +15,11 @@ HDS_DM800SEV2_DIN_FEED = "ffmpeg hds-software-video gstreamer1.0-libav gstreamer
     gstreamer1.0-plugins-bad-dash gstreamer1.0-plugins-bad-hls \
     libdvdread libdvdnav libdreamdvd ofgwrite python3-tmdbsimple python3-mutagen \
     python3-backports-lzma python3-sqlite3 python3-xmlrpc python3-zoneinfo \
-    openvpn parted mtools exfatprogs"
+    openvpn parted mtools exfatprogs \
+    python3-pygobject python3-pycairo"
+# GIS2012 (20.12.2026): python3-pygobject python3-pycairo (FAM1612F) too: they and cairo pushed the web NFI over its budget.
 RDEPENDS:${PN}:remove:dm800sev2 += "${HDS_DM800SEV2_DIN_FEED}"
 RDEPENDS:${PN}:append:dm800sev2 = " libcap-ng"
+
+# PUB2112A (22.12.2026): not in this image either, as in enigma2-hdsatelit.bbappend: it comes with hds-dm800sev2-completari.
+RRECOMMENDS:${PN}:remove:dm800sev2 = "enigma2-hdsatelit-youtube"

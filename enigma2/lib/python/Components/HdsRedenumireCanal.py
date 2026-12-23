@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Renaming a channel directly from the channel list (0.8.0, FX1; AS203, 25.11.2026: the rename was only in
-MENU > Editor > MENU on a channel). ChannelContextMenu > "Redenumește canalul": one keyboard, OK, done. The web side
-is the channel editor (/channel-editor, the same redenumeste / redenumeste_serviciu).
+"""Renaming a channel directly from the channel list (0.8.0, FX1; AS203, 25.11.2026: the rename was only
+in MENU > Editor > MENU on a channel). ChannelContextMenu > "Rename channel": one keyboard, OK, done. The web side
+is the channel editor (/channel-editor, the same rename / redenumeste_serviciu).
 
-- In a user bouquet (userbouquet file): the name changes only in that bouquet (Sesiune.redenumeste, #DESCRIPTION),
-  as "Numai în acest buchet" in the editor.
+- In a user bouquet (userbouquet file): the name changes only in that bouquet (Sesiune.rename, #DESCRIPTION),
+  as "Only in this bouquet" in the editor.
 - In the image's own lists (satellites, providers, all channels): the receiver list name (Sesiune.redenumeste_serviciu,
   lamedb, with the flag that keeps it across scans), as "Peste tot" in the editor.
 - Opened on a thread like Components/HdsRedenumireBuchet.py: deschide_fundal, save with backup and reload without

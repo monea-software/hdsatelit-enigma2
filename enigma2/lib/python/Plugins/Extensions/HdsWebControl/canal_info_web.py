@@ -2,24 +2,24 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# canal_info_web.py: Informatii despre canal in interfata web (HdsWebControl). Orice ecran de pe receptor are pereche
-# in web.
+# canal_info_web.py: Channel information in the web interface (HdsWebControl). Every screen on the receiver has a pair on
+# the web.
 #
-# Pe televizor: Meniu > Informatii despre sistem > Channel Information (Screens/ServiceInfo.py), cu patru pagini pe
-# tastele colorate: Rosu Serviciu (numele, furnizorul, formatul, rezolutia, HDR, namespace, referinta), Verde PID-uri
-# (video, audio, PCR, PMT, teletext, TSID, ONID, SID, in hex si zecimal), Galben Multiplex (tunerul, felul transmisiei,
-# satelitul, frecventa, rata de simboluri, polarizarea, modulatia, FEC si restul parametrilor), Albastru Stare tuner
-# (tunerele receptorului, sincronizarea, calitatea si nivelul semnalului, rata erorilor). Aici: aceleasi patru pagini,
-# toate odata, numai citire, citite din nou la cateva secunde, din aceleasi randuri (Components/HdsInformatiiCanal.py,
-# folosit si de ecran). Fara canal (sau in standby, cand receptorul nu reda nimic) randurile arata ca pe televizor
-# (N/A si randurile goale); pagina spune in plus ca receptorul e in standby.
+# On TV: Menu > System Information > Channel Information (Screens/ServiceInfo.py), with four pages on the
+# colored buttons: Red Service (name, provider, format, resolution, HDR, namespace, reference), Green PIDs (video,
+# audio, PCR, PMT, teletext, TSID, ONID, SID, in hex and decimal), Yellow Multiplex (tuner, transmission type,
+# satellite, frequency, symbol rate, polarization, modulation, FEC, and remaining parameters), Blue Tuner status
+# (receiver tuners, sync, signal quality and level, error rate). Here: the same four pages, all at once, read-only,
+# re-read every few seconds, from the same rows (Components/HdsInformatiiCanal.py, also used by the screen).
+# Without a channel (or in standby, when the receiver plays nothing) the rows look like on the TV (N/A and
+# empty rows); the page additionally says the receiver is in standby.
 #
-# Rute (poarta comuna a HdsJsonResource):
-#   GET  /api/channel-information    cele patru pagini: {"pagini": [{"id", "randuri": [[eticheta, valoare]]}], ...}
-#   GET  /channel-information        pagina
+# Routes (common gateway of HdsJsonResource):
+#   GET /api/channel-information the four pages: {"pages": [{"id", "rows": [[label, value]]}], ...}
+#   GET /channel-information page
 #
-# FIRUL: pe firul enigma2, scurt (informatiile serviciului de acum si starea tunerului, ca ecranul). Fisierul nu
-# importa nimic din enigma2 la incarcare: probele de pe PC dau navigatia, serviciul si tunerele lor.
+# THREAD: on thread enigma2, short (current service info and tuner status, like the screen). The file
+# imports nothing from enigma2 on load: PC probes provide their navigation, service, and tuners.
 
 PAGINI = ("serviciu", "pid", "multiplex", "tuner")
 
@@ -46,7 +46,7 @@ def _h(H=None):
 
 
 class Mediu(object):
-	"""Ce ii trebuie paginii din enigma2, luat la cerere; probele de pe PC dau obiectele lor."""
+	"""What the page needs from enigma2, taken on request; PC probes provide their objects."""
 
 	def __init__(self, nav=None, I=None, centru=None, convertor=None, nimmanager=None, ServiceReference=None,
 			rec_info=None, nume_receptor=None, in_standby=None):
@@ -78,7 +78,7 @@ class Mediu(object):
 	def recInfo(self):
 		if self.rec_info is not None:
 			return self.rec_info
-		# legatura emulatorului cu receptorul (pe receptor: is_pc_emu fals), din ecran, unde o pazesc probele
+		# emulator link with the receiver (on receiver: is_pc_emu false), from the screen, where probes guard it
 		from Screens.ServiceInfo import getReceiverConnectionInfo
 		return getReceiverConnectionInfo()
 
@@ -99,10 +99,10 @@ class Mediu(object):
 
 
 def casete_semnal(feinfo, C=None, diagnostic=None, H=None):
-	"""DSG2 (14.11.2026): casetele semnalului de deasupra paginilor, aceleasi ca pe televizor (Informatii canal: calitatea,
-	nivelul, SNR, BER, starea tunerului), din starea tunerului canalului de acum. Etichetele sunt cele ale televizorului
-	(HdsCommon.tr, deja traduse in limba receptorului), deci pagina nu are texte noi. [] fara tuner (fisier redat, IPTV,
-	standby, nimic redat): atunci pagina nu arata casete."""
+	"""DSG2 (14.11.2026): signal boxes above the pages, same as on TV (Channel info: quality, level, SNR, BER, tuner
+	status), from the current channel's tuner status. Labels are the TV's (HdsCommon.tr, already translated
+	into the receiver's language), so the page has no new texts. [] without tuner (played file, IPTV, standby,
+	nothing playing): then the page shows no boxes."""
 	H = _h(H)
 	if diagnostic is None:
 		diagnostic = H.diagnosticTuner(feinfo)
@@ -136,10 +136,10 @@ def casete_semnal(feinfo, C=None, diagnostic=None, H=None):
 	return rez
 
 
-# MI9 (0.7.6, TODO NOU BRT 15.11 11:41): debitul masurat de enigma2 pe canalele DVB (iServiceInformation sVideoBitrate /
-# sAudioBitrate, kbit/s), perechea temei (HdsInfo Bitrate). Numai pe pagina web: ea se citeste din nou la 4 s, sub cele
-# 5 s dupa care numaratorul din demux se opreste singur; ecranul de pe televizor citeste o singura data, iar prima
-# intrebare doar porneste numaratorul (-1). Randurile apar numai cand enigma2 are cheile si a masurat ceva (> 0).
+# MI9 (0.7.6, NEW TODO BRT 15.11 11:41): bitrate measured by enigma2 on DVB channels (iServiceInformation sVideoBitrate
+# / sAudioBitrate, kbit/s), theme pair (HdsInfo Bitrate). Only on the web page: it re-reads every 4 s, under the 5
+# s after which the demux counter stops itself; the screen on the TV reads only once, and the first prompt
+# only starts the counter (-1). Rows appear only when enigma2 has the keys and has measured something (> 0).
 def randuriDebit(info, I, tip_text):
 	cv, ca = getattr(I, "sVideoBitrate", None), getattr(I, "sAudioBitrate", None)
 	if info is None or cv is None or ca is None:
@@ -183,7 +183,7 @@ def randuriDecodor(service, ref, tip_text, C=None):
 
 
 def stare(mediu=None, H=None):
-	"""GET /api/channel-information: cele patru pagini ale ecranului, pentru canalul de acum."""
+	"""GET /api/channel-information: the four pages of the screen, for the current channel."""
 	H = _h(H)
 	m = (mediu or Mediu()).completeaza()
 	nav = m.nav
@@ -218,7 +218,7 @@ def stare(mediu=None, H=None):
 		try:
 			pagini.append({"id": id_pagina, "randuri": [list(r) for r in H.randuriText(functie())]})
 		except Exception as eroare:
-			# o pagina care nu se poate citi (pe televizor ecranul ar cadea) nu le ascunde pe celelalte
+			# a page that cannot be read (on TV the screen would crash) does not hide the others
 			_jurnal("%s: %r" % (id_pagina, eroare))
 			pagini.append({"id": id_pagina, "randuri": [], "eroare": _t("Pagina aceasta nu s-a putut citi acum.")})
 	in_standby = m.standby()
@@ -231,7 +231,7 @@ def stare(mediu=None, H=None):
 
 
 def rute(baza, resource, mediu=None, H=None):
-	"""({nume: resursa de sub /api}, {nume: resursa pagina}); `mediu` si `H` sunt pentru probele de pe PC."""
+	"""({name: resource under /api}, {name: page resource}); `medium` and `H` are for PC probes."""
 
 	class StareResource(baza):
 		def render_GET(self, request):
@@ -351,11 +351,11 @@ document.addEventListener("visibilitychange", citeste);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -379,10 +379,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Standby optional dupa revenirea alimentarii, o singura data pe pornirea nucleului."""
+"""Optional standby after power return, once per kernel boot."""
 import os
 import time
 
@@ -16,7 +16,7 @@ def boot_id():
 
 
 def oprirePlanificata(cod):
-    """Repornirea interfetei nu schimba motivul urmatoarei porniri a nucleului."""
+    """Interface restart does not change the reason for the next kernel boot."""
     if cod not in (1, 2):
         return
     try:
@@ -29,7 +29,7 @@ def oprirePlanificata(cod):
 
 
 def primaPornire():
-    """Semn in tmpfs: o cadere sau repornire GUI nu rearmeaza standby-ul."""
+    """Flag in tmpfs: a crash or GUI restart does not rearm standby."""
     try:
         fd = os.open(RULAT, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         os.close(fd)
@@ -97,7 +97,7 @@ def porneste(session):
     from Components.config import config
     if not primaPornire() or not config.usage.hds_standby_dupa_curent.value:
         return
-    # Semnul driverului a fost deja memorat de Navigation, inainte sa fie sters.
+    # Driver flag was already stored by Navigation before being deleted.
     if session.nav.wasTimerWakeup():
         return
     _asteptare = Asteptare(session, int(config.usage.hds_standby_dupa_curent_secunde.value))

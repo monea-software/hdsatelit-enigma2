@@ -1,18 +1,18 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Ecranele mici ale editorului de canale de pe televizor (Screens/HdsEditorCanale.py). Doar in imaginea HDSatelit.
+"""Small screens of the channel editor on TV (Screens/HdsEditorCanale.py). Only in HDSatelit image.
 
-- HdsEditorCanaleBife: o unealta cu grupe de randuri bifabile: canalele de test (numele gol sau numai semne; numele de
-  test), dublurile, canalele care nu mai exista. Nimic nu e bifat singur si nimic nu se sterge fara alegerea omului; la
-  fiecare rand pozitia, frecventa, polarizarea, SID-ul si daca are imagine / sunet. Datele: partea comuna
-  (s.canale_test, s.dubluri, s.referinte_moarte), aceleasi grupe ca in pagina web.
-- HdsEditorCanaleFiltre: filtrele bazei noastre pentru sursa (aceleasi grupe ca la cautarea de canale, din indexul ei).
-- HdsEditorCanaleCopii: copiile de siguranta (aceleasi ca in web) si intoarcerea la una.
-- HdsEditorCanaleFisier: alegerea de pe stick a listei de importat (arhiva, m3u sau dosarul unei liste) sau a dosarului
-  in care se scrie lista (exportul).
-- HdsEditorCanaleDetalii: detaliile unui canal, in cuvinte simple.
-- HdsEditorCanaleAjutor: ajutorul editorului (tasta HELP)."""
+- HdsEditorCanaleBife: a tool with checkable row groups: test channels (empty name or only signs; test names),
+  duplicates, channels that no longer exist. Nothing is checked alone and nothing is deleted without the user's choice;
+  at each row position, frequency, polarization, SID and if it has image / sound. Data: common part
+  (s.canale_test, s.duplicates, s.referinte_moarte), same groups as in the web page.
+- HdsEditorCanaleFiltre: our base filters for source (same groups as channel search, from its index).
+- HdsEditorCanaleCopii: backups (same as in web) and return to one.
+- HdsEditorCanaleFisier: choice from USB stick of the list to import (archive, m3u or folder of a list) or the folder
+  where the list is written (export).
+- HdsEditorCanaleDetalii: details of a channel, in simple words.
+- HdsEditorCanaleAjutor: editor help (HELP button)."""
 import time
 
 from enigma import eListboxPythonMultiContent, eTimer, getDesktop, RT_HALIGN_LEFT, RT_HALIGN_RIGHT, \
@@ -32,7 +32,7 @@ from Screens import HdsEditorCanaleLegatura as G
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textele din tabele se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_), no effect: table texts are translated upon use."""
 	return text
 
 
@@ -61,10 +61,10 @@ def _font(alias, nume, marime, inaltime):
 	return f(alias, nume, marime, inaltime)
 
 
-# ---------------------------------------------------------------- textele unui rand de canal
+# ---------------------------------------------------------------- texts of a channel row
 
 def text_imagine_sunet(video, sunet):
-	"""„imagine și sunet”, „numai sunet”, „fără imagine și sunet”, „nu se știe”."""
+	""""image and sound", "sound only", "no image and sound", "unknown"."""
 	if video is None and sunet is None:
 		return _('imagine / sunet: nu se știe')
 	if video and sunet:
@@ -77,7 +77,7 @@ def text_imagine_sunet(video, sunet):
 
 
 def nume_aratat(nume):
-	"""Numele gol sau numai din semne se arata ca sa se vada ce e: „(fără nume)”, „.” intre ghilimele."""
+	"""Empty name or only signs is shown to see what it is: "(no name)", "." in quotes."""
 	n = nume or ''
 	if not n.strip():
 		return _('(fără nume)')
@@ -87,9 +87,11 @@ def nume_aratat(nume):
 
 
 def detalii_rand(r):
-	"""Randul de sub nume: „19,2°E · 11494 H · SID 0x1234 · imagine și sunet · în 2 buchete”; la randurile care nu
-	sunt canale (buchete, marcaje, transpondere, sigle) numai ce au (pozitia, buchetul, „înainte: ...”); la un canal
-	care nu mai exista, canalul gasit la care se leaga („→ Pro TV”)."""
+	"""Row below name: "19,2°E · 11494 H · SID 0x1234 · image and sound · in 2 bouquets"; at rows that are not channels
+	(bouquets, markers, transponders, logos) only what they have (position, bouquet, "before: ..."); at a channel that
+	no longer exists, the found channel it links to ("→ Pro TV")."""
+	if _g(r, 'inlocuire') and _g(r, 'tp_text'):
+		return '%s · %s → %s · %s' % (r.poz_text, r.tp_text, r.inlocuire.tp_text, r.buchet_nume)
 	parti = []
 	poz = _g(r, 'poz_text')
 	if poz:
@@ -112,14 +114,15 @@ def detalii_rand(r):
 	return u' · '.join(parti)
 
 
-# ---------------------------------------------------------------- uneltele cu bife
+# ---------------------------------------------------------------- tools with checks
 
-# Actiunile uneltelor: id -> (textul tastei rosii, intrebarea cu numarul (singular, plural) sau None, metoda ecranului
-# HdsEditorCanaleBife care o face pe randurile bifate ale grupei). Toate trec prin partea comuna (cu anulare, nimic scris
-# pana la salvare), afara de stergerea siglelor, care sterge fisierele pe loc (o spune intrebarea).
+# Tool actions: id -> (red button text, number question (singular, plural) or None, HdsEditorCanaleBife screen method
+# that performs it on the checked rows of the group). All go through the common part (with cancel, nothing written
+# until save), except deleting logos, which deletes files immediately (as the question says).
 ACTIUNI = {
 	'sterge_servicii': (L.N_('Șterge din receptor'), True, '_faStergeServicii'),
 	'scoate_randuri': (L.N_('Șterge din buchet'), True, '_faScoateRanduri'),
+	'actualizeaza': (L.N_('Actualizează'), True, '_faActualizeaza'),
 	'repara': (L.N_('Repară'), True, '_faRepara'),
 	'sterge_marcaje': (L.N_('Șterge marcajele bifate'), True, '_faScoateRanduri'),
 	'scoate_fluxuri': (L.N_('Șterge din buchet'), True, '_faScoateRanduri'),
@@ -133,13 +136,15 @@ ACTIUNI = {
 
 
 def text_intrebare(actiune, n):
-	"""Intrebarea cu numarul de dinaintea unei actiuni care sterge (regula: o confirmare cu numarul)."""
+	"""Number question before an action that deletes (rule: a confirmation with the number)."""
 	if actiune == 'sterge_servicii':
 		t = L.ngettext('Ștergi %d canal din receptor? Dispare și din toate buchetele.',
 			'Ștergi %d canale din receptor? Dispar și din toate buchetele.', n)
 	elif actiune == 'scoate_randuri':
 		t = L.ngettext('Ștergi %d rând dublat din buchete? Canalul rămâne în lista receptorului.',
 			'Ștergi %d rânduri dublate din buchete? Canalele rămân în lista receptorului.', n)
+	elif actiune == 'actualizeaza':
+		t = L.ngettext('Actualizezi %d canal la frecvența găsită?', 'Actualizezi %d canale la frecvențele găsite?', n)
 	elif actiune == 'repara':
 		t = L.ngettext('Repari %d rând? Cel cu un canal găsit se leagă la el, altfel se șterge din buchet.',
 			'Repari %d rânduri? Cele cu un canal găsit se leagă la el, celelalte se șterg din buchet.', n)
@@ -158,7 +163,7 @@ def text_intrebare(actiune, n):
 
 
 def _grupe_unice(f):
-	"""f(sesiunea partii comune) -> o grupa; unealta are o singura grupa."""
+	"""f(common part session) -> a group; the tool has a single group."""
 	return lambda s, extra=None: [f(s.s)]
 
 
@@ -176,8 +181,15 @@ UNELTE = {
 		'explicatie': N_('Același canal de două ori în același buchet. Același nume pe alt satelit nu e dublură.'),
 		'gol': N_('Nicio dublură în buchete.'),
 		'cauta': 'dubluri',
-		# acelasi nume pe aceeasi pozitie, alt SID: numai de vazut
+		# same name at the same position, different SID: view only
 		'actiuni': {'in_buchet': 'scoate_randuri'},
+	},
+	'mutate': {
+		'titlu': N_('Canale mutate'),
+		'explicatie': N_('După scanarea satelitului, alege canalele de pe frecvențe fără semnal pe care vrei să le actualizezi.'),
+		'gol': N_('Ultima scanare nu arată canale de actualizat.'),
+		'cauta': lambda s, extra=None: s.canale_mutate(),
+		'actiuni': {'*': 'actualizeaza'},
 	},
 	'moarte': {
 		'titlu': N_('Canale care nu mai există'),
@@ -252,8 +264,8 @@ UNELTE = {
 
 
 def grupa_sigle_nefolosite(s):
-	"""Grupa siglelor nefolosite (Components/HdsEditorSigle.nefolosite, ca in web): randul = numele fisierului, sub
-	el dosarul; cheie = calea."""
+	"""Unused logos group (Components/HdsEditorSigle.unused, as in web): row = filename, below it
+	the folder; key = path."""
 	from Components import HdsEditorSigle as SG
 	U = G.unelte()
 	refs, nume = s.refs_si_nume()
@@ -264,7 +276,7 @@ def grupa_sigle_nefolosite(s):
 
 
 def grupa_buchete_arhiva(ce):
-	"""Buchetele unei arhive (ce_are_arhiva: [(id, nume, n, radio)]) ca grupa bifabila."""
+	"""Bouquets of an archive (ce_are_arhiva: [(id, name, n, radio)]) as a checkable group."""
 	U = G.unelte()
 	randuri = []
 	for bid, nume, n, radio in (ce or {}).get('buchete') or ():
@@ -309,7 +321,7 @@ class HdsEditorCanaleBife(Screen):
 		self.fel = fel
 		self.radio = radio
 		self.extra = extra                  # copia comparata, dosarul arhivei, ce are arhiva
-		self.alese = None                   # buchete_arhiva: ce s-a ales
+		self.alese = None                   # buchete_arhiva: what was selected
 		self.date = UNELTE[fel]
 		self.setTitle(_(self.date['titlu']))
 		self.grupe = []
@@ -335,7 +347,7 @@ class HdsEditorCanaleBife(Screen):
 			'left': boundFunction(_actiuniStanga, self), 'right': boundFunction(self._muta, 'pageDown'),
 			'paginaSus': boundFunction(self._muta, 'pageUp'), 'paginaJos': boundFunction(self._muta, 'pageDown'),
 			'info': self.keyDetalii,
-			# tastele editorului care nu au ce face aici: legate, ca jurnalul sa nu scrie unknown action
+			# editor keys that have no function here: bound, so the log doesn't write unknown action
 			'anuleaza': self._nimic, 'reface': self._nimic, 'listaTv': self._nimic, 'listaRadio': self._nimic,
 			'tastatura': self._nimic,
 		}, -1)
@@ -365,7 +377,7 @@ class HdsEditorCanaleBife(Screen):
 	def _cauta(self):
 		cauta = self.date['cauta']
 		if isinstance(cauta, str):
-			# o unealta a partii comune: varianta ei pe fir, cand o are
+			# a common part tool: its thread variant, when it has one
 			fundal = getattr(self.s.s, cauta + '_fundal', None)
 			if fundal is not None:
 				try:
@@ -384,7 +396,7 @@ class HdsEditorCanaleBife(Screen):
 				return
 			self._gasite(grupe)
 			return
-		# celelalte: pe firul uneltelor al partii comune (numai citesc), cand se poate
+		# the others: on the common part tool thread (read only), when possible
 		self.s.unealta(lambda: cauta(self.s, self.extra), self._gasite, self._eroare)
 
 	def _eroare(self, e):
@@ -420,12 +432,12 @@ class HdsEditorCanaleBife(Screen):
 		self._arata()
 
 	def _muta(self, cum):
-		"""Cursorul mutat; tasta rosie spune actiunea grupei in care a ajuns."""
+		"""Cursor moved; red button states the action of the group it reached."""
 		getattr(self['lista'], cum)()
 		self._arata()
 
 	def _actiune(self, g):
-		"""Actiunea grupei (id din ACTIUNI) sau None: grupa e numai de vazut."""
+		"""Group action (id from ACTIONS) or None: group is view only."""
 		a = self.date.get('actiuni') or {}
 		return a.get(_g(g, 'id'), a.get('*'))
 
@@ -433,7 +445,7 @@ class HdsEditorCanaleBife(Screen):
 		return self._actiune(g) is None
 
 	def _grupaActiunii(self):
-		"""Grupa pe care lucreaza tasta rosie: a randului ales, cand are o actiune; altfel prima grupa cu bife."""
+		"""Group the red button works on: of the chosen row, when it has an action; otherwise the first group with checks."""
 		r = self._curent()
 		if r is not None and not self._deVazut(r[1]):
 			return r[1]
@@ -556,7 +568,7 @@ class HdsEditorCanaleBife(Screen):
 			self.restranse.discard(gid)
 		else:
 			self.restranse.add(gid)
-		# cursorul pe titlul grupei
+		# cursor on the group title
 		i = 0
 		for j, rr in enumerate(self.randuri):
 			if rr[0] == 'grupa' and _g(rr[1], 'id') == gid:
@@ -577,7 +589,7 @@ class HdsEditorCanaleBife(Screen):
 		self.session.open(HdsEditorCanaleDetalii, srv or rr, self.s)
 
 	def _alese(self, grupa=None):
-		"""Randurile bifate (numai ale grupei date, cand e data)."""
+		"""Checked rows (only of the given group, when given)."""
 		alese = []
 		for g in self.grupe:
 			if grupa is not None and g is not grupa:
@@ -607,7 +619,7 @@ class HdsEditorCanaleBife(Screen):
 			getattr(self, metoda)(alese)
 
 	def _fa(self, functie, *a):
-		"""O actiune pe partea comuna, apoi unealta cauta din nou (indicii randurilor s-au schimbat)."""
+		"""An action on the common part, then the tool searches again (row indices have changed)."""
 		try:
 			functie(*a)
 		except G.Eroare as e:
@@ -627,12 +639,15 @@ class HdsEditorCanaleBife(Screen):
 	def _faStergeServicii(self, alese):
 		self._fa(self.s.sterge_servicii, [_g(r, 'ref') for r in alese if _g(r, 'ref')])
 
+	def _faActualizeaza(self, alese):
+		self._fa(self.s.actualizeaza_mutate, [(r.buchet_id, r.id_intrare, r.ref, r.inlocuire.ref) for r in alese])
+
 	def _faRepara(self, alese):
 		self._fa(self.s.repara_moarte, alese)
 
 	def _faScoateRanduri(self, alese):
-		"""Randuri din buchete (dubluri, marcaje goale, fluxuri): o singura scoatere pe buchet, cu indicii de acum
-		(dupa id-ul randului, cand il are; altfel indicii de la cautare)."""
+		"""Rows from bouquets (duplicates, empty markers, streams): a single removal per bouquet, with current indices
+		(by row id, when it has one; otherwise indices from search)."""
 		pe_buchete = {}
 		for r in alese:
 			pe_buchete.setdefault(_g(r, 'buchet_id'), []).append(r)
@@ -692,20 +707,20 @@ class HdsEditorCanaleBife(Screen):
 		self.close(None if self.fel == 'buchete_arhiva' else self.schimbat)
 
 
-# ---------------------------------------------------------------- filtrele sursei
+# ---------------------------------------------------------------- source filters
 
-# grupul filtrelor editorului (starea canalului in lista), in plus fata de cele ale bazei noastre; cheia lui nu e a
-# indexului cautarii (HdsEditorCanale._cautare il scoate inainte de Index.filtreaza)
+# editor filter group (channel state in list), in addition to those of our database; its key is not the
+# search index one (HdsEditorCanale._search removes it before Index.filter)
 FILTRU_EDITOR = L.FILTRU_EDITOR
 FILTRE_EDITOR = (('noi', L.N_('Noi')), ('blocate', L.N_('Blocate')), ('ascunse', L.N_('Ascunse')),
 	('nicaieri', L.N_('În niciun buchet')), ('fara_sigla', L.N_('Fără siglă')), ('hd_sd', L.N_('HD în nume, tip SD')))
 
 
 class HdsEditorCanaleFiltre(Screen):
-	"""Filtrele bazei noastre (Components/HdsIndexCanale: tip, rezolutie, acces, sistem, codare, pozitie, piste) si,
-	primul rand, ale editorului (noi, blocate, ascunse, in niciun buchet, fara sigla, HD in nume cu tip SD), cate un
-	rand pe grup: Stanga / Dreapta aleg optiunea, OK o porneste sau o opreste. Se intorc la iesire (EXIT sau verde), ca
-	dictionar {grup: set(valori)}. numara(selectie) -> cate canale raman (editorul il da; altfel numai indexul)."""
+	"""Our database filters (Components/HdsIndexCanale: type, resolution, access, system, encryption, position, tracks)
+	and, the first row, the editor's (new, locked, hidden, in no bouquet, no logo, HD in name with SD type), one row per
+	group: Left / Right choose the option, OK toggles it. They return on exit (EXIT or green), as a dictionary {group:
+	set(values)}. count(selection) -> how many channels remain (the editor provides it; otherwise only the index)."""
 	skin = """
 	<screen name="HdsEditorCanaleFiltre" position="center,center" size="1240,700" title="Filtre">
 		<widget name="lista" position="10,10" size="1220,600" itemHeight="50" selectionDisabled="1" scrollbarMode="showNever" transparent="0" zPosition="2" />
@@ -769,7 +784,7 @@ class HdsEditorCanaleFiltre(Screen):
 			return e
 
 	def _optiuni(self, g):
-		"""[(valoare, eticheta, numar)] ale unui grup: ale editorului sau ale indexului cautarii."""
+		"""[(value, label, number)] of a group: of the editor or the search index."""
 		if g == FILTRU_EDITOR:
 			return [(v, _(t), None) for v, t in FILTRE_EDITOR]
 		return self.index.optiuni.get(g, ())
@@ -795,7 +810,7 @@ class HdsEditorCanaleFiltre(Screen):
 			e.append(MultiContentEntryText(pos=(0, 0), size=(latTitlu, h), font=1, flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER,
 				text=titlu, color=c['focus'] if focus else c['eticheta']))
 			optiuni = self._optiuni(g)
-			# fereastra de optiuni care se vede: cea cu focus mereu inauntru
+			# visible options window: the one with focus always inside
 			x = latTitlu
 			lat = [int(self.marime * 0.55 * len(et) + 40 * f) for _v, et, _n in optiuni]
 			start = 0
@@ -881,7 +896,7 @@ class HdsEditorCanaleFiltre(Screen):
 		self.close(self._selectie())
 
 
-# ---------------------------------------------------------------- copiile de siguranta
+# ---------------------------------------------------------------- backups
 
 class HdsEditorCanaleCopii(Screen):
 	skin = """
@@ -901,7 +916,7 @@ class HdsEditorCanaleCopii(Screen):
 		self.s = s
 		self.copii = []
 		self.lucru = ''
-		self.schimbat = False               # din comparatie: buchet nou sau canale aduse inapoi
+		self.schimbat = False               # from comparison: new bouquet or channels brought back
 		self.c = _culori()
 		self.f = _factor()
 		self['explicatie'] = Label(_('O copie se face singură înainte de fiecare salvare, aici și în interfața web. '
@@ -961,7 +976,7 @@ class HdsEditorCanaleCopii(Screen):
 			self['key_yellow'].setText('')
 
 	def keyCompara(self):
-		"""Galben: lista de acum fata de copia aleasa (canale noi, care nu mai sunt, redenumite; buchetele)."""
+		"""Yellow: current list versus chosen copy (new channels, missing ones, renamed; bouquets)."""
 		if self.lucru or not self.copii or not self.s.are('compara'):
 			return
 		cp = self.copii[self['lista'].getSelectionIndex() or 0]
@@ -1003,13 +1018,13 @@ class HdsEditorCanaleCopii(Screen):
 			self.close('schimbat' if self.schimbat else False)
 
 
-# ---------------------------------------------------------------- alegerea de pe stick
+# ---------------------------------------------------------------- selection from USB stick
 
 TIPAR_IMPORT = r'(?i)^.*\.(m3u|m3u8|zip|tar|tgz|gz|bz2|xz)$'
 
 
 def are_lista(dosar):
-	"""Dosarul are o lista de canale (lamedb, lamedb5 sau bouquets.tv)."""
+	"""The folder has a channel list (lamedb, lamedb5 or bouquets.tv)."""
 	import os
 	try:
 		nume = set(os.listdir(dosar)) if dosar else set()
@@ -1019,10 +1034,10 @@ def are_lista(dosar):
 
 
 class HdsEditorCanaleFisier(Screen):
-	"""Navigatorul de fisiere al editorului. fel 'import': arhivele (zip, tar, tar.gz), fisierele m3u si dosarele;
-	intoarce ('fisier', cale) sau ('dosar', cale) cand dosarul de acum are o lista (galben). fel 'dosar': numai
-	dosarele; verde intoarce ('dosar', dosarul de acum) pentru scriere. EXIT intoarce None. Tasta galbena exista numai
-	la import (cadrul skinului arata semnul unei taste numai cand ecranul o are)."""
+	"""Editor file browser. type 'import': archives (zip, tar, tar.gz), m3u files and folders; returns
+	('file', path) or ('folder', path) when the current folder has a list (yellow). type 'folder': only
+	folders; green returns ('folder', current folder) for writing. EXIT returns None. Yellow button exists only
+	at import (skin frame shows a button sign only when the screen has it)."""
 	skin = """
 	<screen name="HdsEditorCanaleFisier" position="center,center" size="1240,700" title="Editorul de canale">
 		<widget name="hds_cale" position="10,10" size="1220,36" font="Regular;22" foregroundColor="#00ffcc66" noWrap="1" />
@@ -1107,10 +1122,10 @@ class HdsEditorCanaleFisier(Screen):
 		self.close(None)
 
 
-# ---------------------------------------------------------------- detaliile canalului
+# ---------------------------------------------------------------- channel details
 
 def text_detalii(srv, s=None):
-	"""Detaliile unui canal (Serviciu sau randul unei unelte), rand cu rand, in cuvinte simple."""
+	"""Details of a channel (Service or tool row), row by row, in simple words."""
 	randuri = []
 
 	def pune(eticheta, valoare):
@@ -1148,7 +1163,7 @@ def text_detalii(srv, s=None):
 		except Exception as e:
 			_jurnal('in_buchete: %r' % (e,))
 	pune(_('Referința'), _g(srv, 'ref'))
-	# tot ce stie lamedb (partea comuna, s.detalii): numerele DVB, tipul, steagurile, PID-urile, CAID-urile
+	# everything lamedb knows (common part, s.details): DVB numbers, type, flags, PIDs, CAIDs
 	if s is not None and _g(srv, 'ref') and _g(srv, 'sid') is not None and s.are('detalii'):
 		try:
 			d = s.detalii(_g(srv, 'ref')) or {}
@@ -1188,7 +1203,7 @@ class HdsEditorCanaleDetalii(Screen):
 			'up': self['text'].pageUp, 'down': self['text'].pageDown,
 			'left': self['text'].pageUp, 'right': self['text'].pageDown,
 			'paginaSus': self['text'].pageUp, 'paginaJos': self['text'].pageDown,
-			# tastele editorului care nu au ce face aici: legate, ca jurnalul sa nu scrie unknown action
+			# editor keys that have no function here: bound, so the log doesn't write unknown action
 			'anuleaza': self._nimic, 'reface': self._nimic, 'listaTv': self._nimic, 'listaRadio': self._nimic,
 			'tastatura': self._nimic,
 		}, -1)
@@ -1197,7 +1212,7 @@ class HdsEditorCanaleDetalii(Screen):
 		pass
 
 
-# ---------------------------------------------------------------- ajutorul
+# ---------------------------------------------------------------- help
 
 AJUTOR = (
 	(N_('Anulează și salvează'),
@@ -1226,8 +1241,8 @@ AJUTOR = (
 
 
 def _config_sfaturi():
-	"""config.misc.hds_editor_sfaturi: sfaturile de la prima deschidere au fost vazute (la valoarea din fabrica, nimic
-	in settings)."""
+	"""config.misc.hds_editor_sfaturi: first-run tips have been seen (at factory value, nothing in
+	settings)."""
 	from Components.config import config, ConfigYesNo
 	if 'hds_editor_sfaturi' not in config.misc.content.items:
 		config.misc.hds_editor_sfaturi = ConfigYesNo(default=False)
@@ -1235,7 +1250,7 @@ def _config_sfaturi():
 
 
 def sfaturi_vazute():
-	"""True cand sfaturile s-au aratat o data (sau cand setarile nu se pot citi: atunci nu se arata)."""
+	"""True when tips have been shown once (or when settings cannot be read: then they are not shown)."""
 	try:
 		return bool(_config_sfaturi().value)
 	except Exception as e:
@@ -1244,7 +1259,7 @@ def sfaturi_vazute():
 
 
 def pune_sfaturi_vazute(da):
-	"""Sfaturile vazute (da) sau de aratat din nou la urmatoarea deschidere (nu: valoarea din fabrica, scoasa din
+	"""Tips seen (yes) or to be shown again at next opening (no: factory value, removed from
 	settings)."""
 	try:
 		c = _config_sfaturi()
@@ -1294,7 +1309,7 @@ class HdsEditorCanaleAjutor(Screen):
 		}, -1)
 
 	def keySfaturi(self):
-		"""Galben: sfaturile de la prima deschidere se arata din nou la urmatoarea deschidere a editorului."""
+		"""Yellow: first-run tips are shown again at the next editor opening."""
 		if self['key_yellow'].getText():
 			pune_sfaturi_vazute(False)
 			self['key_yellow'].setText('')

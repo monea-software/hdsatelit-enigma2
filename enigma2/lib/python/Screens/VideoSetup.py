@@ -6,16 +6,16 @@
 # setting must be confirmed; without an answer the previous one comes back, because a TV that does not accept a
 # mode stays black.
 # The mode is shown as two rows: "Resolution" (2160p, 1080p, ... of the modes the TV accepts, read again when the
-# screen opens, plus the saved one) and "Frecventa" (the rates of that resolution, plus "Automat dupa canal" where
+# screen opens, plus the saved one) and "Refresh rate" (the rates of that resolution, plus "Auto by channel" where
 # the receiver has the rate files). They are derived from config.av.hds_videomode and "Refresh rate by channel"
 # (Components/VideoOutput.py splitMode / joinMode), which stay the only saved values. A confirmed choice is written
 # to the settings file at once and applied again at every start. The platform daemon uses a new mode only when a
 # video starts, so the playing channel starts again after the mode is written and after it is put back; with
-# nothing playing the question says the mode is used when a channel starts. With "Automat dupa canal" a line
+# nothing playing the question says the mode is used when a channel starts. With "Auto by channel" a line
 # under the list says the TV resynchronizes at every channel with another frame rate. The zapmode row is written
 # to the driver at every change; alone it is saved without the question (it cannot leave the TV black). The same for
-# the "Imaginea 4:3" row (VideoOutput.policyElement, the driver file policy): it does not change the HDMI format; and for
-# the "Filmele mai late de 16:9" row (VideoOutput.policy169Element, config.av.policy_169, the driver file policy2).
+# the "Picture 4:3" row (VideoOutput.policyElement, the driver file policy): it does not change the HDMI format; and for
+# the "Movies wider than 16:9" row (VideoOutput.policy169Element, config.av.policy_169, the driver file policy2).
 # OK saves like Green, so the whole screen works with the arrows and OK. The web page /video (HdsWebControl
 # video_web.py) has the same rows and tries a setting the same way (VideoOutput.tryVideo).
 # The HDMI colours row (VideoOutput.HdmiColors: YCbCr or RGB) is written only on OK. YCbCr is applied at once, so
@@ -145,7 +145,7 @@ class ModeQuestion(MessageBox):
 
 
 def rateWarning():
-	"""the line shown when "Refresh rate by channel" is Yes ("Automat dupa canal"), empty otherwise"""
+	"""the line shown when "Refresh rate by channel" is Yes ("Auto by channel"), empty otherwise"""
 	element = VideoOutput.configElement(VideoOutput.VideoOutput.RATE_ATTR)
 	if element is None or not element.value:
 		return ""
@@ -169,8 +169,8 @@ class VideoSetup(ConfigListScreen, Screen):
 		self.resolution = self.rate = None
 		self.rateEntry = self.zapEntry = self.colorEntry = self.policyEntry = None
 		self.policy169Entry = None
-		self.pozaEntry = None          # HDSatelit: poza canalului la schimbare (Components/HdsUltimaImagine.py)
-		self.primaEntry = None         # HDSatelit: prima imagine rapida (Components/HdsPrimaImagine.py)
+		self.pozaEntry = None          # HDSatelit: channel picture on change (Components/HdsUltimaImagine.py)
+		self.primaEntry = None         # HDSatelit: first quick image (Components/HdsPrimaImagine.py)
 		self.colorTried = False        # YCbCr written on this OK (the question covers it)
 		self.colorText = None          # said when the screen closes (a TV without YCbCr, YCbCr for later)
 		self.colorRestart = False      # RGB saved on this OK while the output is YCbCr: the restart question
@@ -265,7 +265,7 @@ class VideoSetup(ConfigListScreen, Screen):
 
 	@staticmethod
 	def primaElement():
-		"""HDSatelit: config.av.hds_prima_imagine (Components/HdsPrimaImagine.py), numai pe receptoarele cu libreader"""
+		"""HDSatelit: config.av.hds_prima_imagine (Components/HdsPrimaImagine.py), only on receivers with libreader"""
 		try:
 			from Components import HdsPrimaImagine
 			return HdsPrimaImagine.config() if HdsPrimaImagine.oferit() else None
@@ -274,7 +274,7 @@ class VideoSetup(ConfigListScreen, Screen):
 
 	@staticmethod
 	def pozaElement():
-		"""HDSatelit: config.av.hds_zap_poza (Components/HdsUltimaImagine.py), numai cu grab pe receptor"""
+		"""HDSatelit: config.av.hds_zap_poza (Components/HdsUltimaImagine.py), only with grab on receiver"""
 		try:
 			from Components import HdsUltimaImagine
 			return HdsUltimaImagine.config() if HdsUltimaImagine.oferit() else None
@@ -332,6 +332,8 @@ class VideoSetup(ConfigListScreen, Screen):
 			self.syncing = False
 
 	def layoutFinished(self):
+		from Components.HdsSetariSunet import urmaresteVolum
+		urmaresteVolum(self)
 		title = self.setup_title
 		if VideoOutput.videoOutput is not None and VideoOutput.videoOutput.simulation:
 			title += " - " + _("simulation, no video driver on this system")
@@ -386,6 +388,8 @@ class VideoSetup(ConfigListScreen, Screen):
 		reparatii-tv-0320/iesiri/ajutor-video-masura.txt). Like Screens/Setup.py: a text that does not fit is shown in
 		pages that change by themselves every 6 s, with "..." at the end of the pages that go on; one that fits stays
 		as it was (lot reparatii-tv-0320)"""
+		from Components.HdsSetariSunet import ajutorVolum
+		text = ajutorVolum(text)
 		try:
 			from Screens.Setup import Setup
 			Setup.arataAjutorul(self, text)

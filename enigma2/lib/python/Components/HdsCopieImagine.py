@@ -2,86 +2,86 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsCopieImagine.py: copia COMPLETA a imaginii care ruleaza (nucleul si tot sistemul, cu setarile, canalele si
-# pluginurile), facuta de receptor pe un stick sau un disc USB, intr-un fisier care se pune inapoi cu instalarea de pe
-# stick a imaginii (Meniu > Setari > Software & Firmware > Imagine noua de pe stick, Screens/HdsSoftwareUpdate.py).
-# Cerut de JAKITAKI (Satedu p=68457, 08.11.2026, si forumul nostru 768 #1572, 10.11.2026): „Full Backup” fara plugin
-# separat. Ecranul: Screens/HdsCopieImagine.py; perechea web: HdsWebControl/copie_imagine_web.py (/image-backup).
+# HdsCopieImagine.py: COMPLETE copy of the running image (kernel and entire system, with settings, channels,
+# and plugins), made by the receiver on a USB stick or disk, in a file that is restored via stick image installation
+# (Menu > Settings > Software & Firmware > New image from stick, Screens/HdsSoftwareUpdate.py). Requested by
+# JAKITAKI (Satedu p=68457, 08.11.2026, and our forum 768 #1572, 10.11.2026): "Full Backup" without a separate
+# plugin. Screen: Screens/HdsCopieImagine.py; web pair: HdsWebControl/copie_imagine_web.py (/image-backup).
 #
-# FORMA = a imaginilor noastre de pe site pentru acelasi model (hdsatelit-image.bb, hds_marcaj_model_zip): un zip
-# <nume>_mmc.zip cu e2/update/imageversion (un rand), e2/update/kernel.bin, e2/update/rootfs.tar.bz2 si
-# e2/update/hdsatelit-model (marcajul). Marcajul = fisierul de reguli al imaginii care ruleaza (/etc/hdsatelit-model,
-# scris la construire din aceleasi randuri ca marcajul de pe site) plus imageversion=, kernel_sha256= si rootfs_sha256=.
-# Instalarea il verifica la fel ca pe cel de pe site: HdsPazaModel.verificaPachet (marcajul fata de amprenta
-# receptorului), apoi sumele SHA-256 ale fisierelor. Zip-ul sta in RADACINA stickului, acolo unde il cauta instalarea.
+# FORMAT = of our site images for the same model (hdsatelit-image.bb, hds_marcaj_model_zip): a zip <name>_mmc.zip
+# with e2/update/imageversion (one line), e2/update/kernel.bin, e2/update/rootfs.tar.bz2 and
+# e2/update/hdsatelit-model (marker). Marker = rules file of the running image (/etc/hdsatelit-model, written at
+# build time from the same lines as the site marker) plus imageversion=, kernel_sha256= and rootfs_sha256=. Installation
+# verifies it like the one on the site: HdsPazaModel.verificaPachet (marker vs. receiver fingerprint),
+# then SHA-256 sums of the files. The zip sits in the ROOT of the stick, where installation looks for it.
 #
-# Cum se face (mecanismul cunoscut al copiilor complete eMMC, scris de la zero aici):
-#   1. nucleul: citit din partitia slotului pornit (kernel= din /proc/cmdline, altfel kernel_part= din reguli), numai
-#      cat spune antetul uImage (64 de octeti + marimea din antet), ca fisierul kernel.bin de pe site. Fara antet uImage
-#      nu se ghiceste nimic: copia nu se face.
-#   2. sistemul: radacina montata inca o data (mount --bind /) intr-un dosar din /tmp, deci numai sistemul de fisiere al
-#      radacinii, cu dosarele de sub montari (/dev cu nodurile statice, /media, /tmp goale), fara /proc, /sys, stickuri
-#      sau discuri. Arhiva tar (forma GNU, nume „./...”, ca pe site) se comprima bz2 si se scrie DIRECT in zip, pe stick,
-#      cu suma SHA-256 socotita din mers: nimic in /tmp (RAM), nimic pe memoria interna (REGULI-FLASH-RECEPTOR, regula 1).
-#      Fisierul de swap activ nu intra. Un fisier disparut intre listare si citire se sare; unul care se scurteaza in
-#      timpul citirii se completeaza cu zerouri (arhiva ramane buna).
-#   3. verificarea, ca la instalare, DE PE STICK: fisierul se scrie pe disc (fsync), paginile lui se scot din memorie,
-#      apoi zip-ul se citeste din nou: structura (kernel.bin si rootfs.tar.bz2 in e2/update), cheile marcajului, sumele
-#      SHA-256 recitite si, la urma, marcajul fata de receptor (aceeasi functie a instalarii, cu amprenta receptorului).
-#      Abia apoi numele de lucru <nume>.zip.partial (pe care instalarea nu il vede) devine <nume>.zip. Oprirea si
-#      erorile din pasii 1-2 sterg fisierul de lucru. Ce gaseste verificarea NU il sterge: fisierul ramane pe stick, iar
-#      mesajul spune ce nu e bine si cum se numeste fisierul. Intreg (sumele bune, numai receptorul nu se potriveste) ramane
-#      sub numele lui; stricat (structura, marcajul sau sumele) ramane sub numele de lucru, pe care instalarea nu il vede.
-#      Pornita dintr-un loc de multiboot cu nucleul in alta partitie decat cea de baza (Vu+ Duo 4K Lite, locurile 2-8:
-#      kernel=/dev/mmcblk0p5..p11), imaginea are alt loc al nucleului decat marcajul (regulile ei, locul de baza);
-#      potrivirea cu receptorul e atunci cea a garzii de la pornire (HdsPazaModel.comparaPornire: numai partitiile
-#      locului pot diferi). Pana in 0.7.6 verificarea cerea potrivirea stricta a pachetelor de instalat, cadea pe locul
-#      nucleului si stergea copia abia facuta. Instalarea pachetelor ramane stricta.
-# Copia numai CITESTE de pe receptor; nu scrie nimic pe memoria interna. Nu porneste ofgwrite.
+# How it's done (known mechanism of complete copies eMMC, written from scratch here):
+#   1. kernel: read from the booted slot partition (kernel= from /proc/cmdline, otherwise kernel_part= from rules), only as much as
+#      the uImage header specifies (64 bytes + size from header), like the kernel.bin file on the site. Without a uImage header, nothing
+#      is guessed: the backup is not performed.
+#   2. system: root mounted again (mount --bind /) in a folder in /tmp, so only the root filesystem, with sub-mount folders
+#      (/dev with static nodes, /media, /tmp empty), excluding /proc, /sys, sticks, or disks. The tar archive (GNU format,
+#      "./..." names, like on the site) is bz2 compressed and written DIRECTLY to the zip on the stick, with the SHA-256
+#      sum calculated on the fly: nothing in /tmp (RAM), nothing on internal memory (REGULI-FLASH-RECEPTOR, rule 1). The
+#      active swap file is excluded. A file disappearing between listing and reading is skipped; one that shrinks
+#      during reading is padded with zeros (archive remains valid).
+#   3. verification, like installation, FROM STICK: file is written to disk (fsync), its pages are cleared from memory,
+#      then the zip is read again: structure (kernel.bin and rootfs.tar.bz2 in e2/update), marker keys, SHA-256 sums re-read
+#      and, finally, marker vs. receiver (same installation function, with receiver fingerprint). Only then does the working
+#      name <name>.zip.partial (which installation does not see) become <name>.zip. Stopping and errors in 1-2 steps
+#      delete the working file. What verification finds it DOES NOT delete: the file remains on the stick, and the message
+#      says what is wrong and the file name. Intact (good sums, only receiver doesn't match) remains under its name; corrupted
+#      (structure, marker, or sums) remains under the working name, which installation does not see. Started from a multiboot
+#      location with the kernel in a partition other than the base one (Vu+ Duo 4K Lite, locations 2-8: kernel=/dev/mmcblk0p5..p11),
+#      the image has a different kernel location than the marker (its rules, base location); matching with the
+#      receiver is then that of the boot guard (HdsPazaModel.comparaPornire: only location partitions can differ).
+#      Until 0.7.6, verification required strict matching of installed packages, failed on the kernel location, and
+#      deleted the just-made copy. Package installation remains strict. The copy only
+# READS from the receiver; it writes nothing to internal memory. It does not start ofgwrite.
 #
-# Modelele: eMMC HiSilicon (forma de mai sus) si, din 0.7.5, Vu+ 4K (familie=broadcom; JAKITAKI, Satedu, 14.11.2026).
-# Pe Vu+ forma e a stickului Vu+, ca la OE-Alliance (Screens/ImageBackup.py) si ca zip-urile noastre de pe site:
-# <nume>_usb.zip cu vuplus/<model>/imageversion, kernel_auto.bin (zImage, taiat la marimea din antet), rootfs.tar.bz2,
-# reboot.update si marcajul. Fara initrd_auto.bin, splash_auto.bin si FARA mkpart.update (ar reface partitiile): copia
-# pune inapoi numai nucleul si sistemul. Se pune inapoi ca imaginea Vu+ de pe site: zip-ul dezarhivat pe stick, apoi
-# receptorul pornit cu stickul (incarcatorul Vu+; instalarea din meniu cauta kernel.bin si nu o vede).
-# Celelalte Broadcom pe eMMC (familie=broadcom, nu Vu+) au forma arhivei lor de pe site: acelasi zip ca pe HiSilicon
-# (imageversion, kernel.bin, rootfs.tar.bz2, marcajul), dar in dosarul modelului din reteta imaginii (IMAGEDIR din
-# hdsatelit-image.bb, ca la arhivele OE-Alliance pentru aceste aparate): AX HD51 hd51/, GigaBlue UHD Quad 4K Pro
-# gigablue/quad4kpro/, Dreambox DM900 si DM920 dm900/ si dm920/ (DOSARE_MODEL). Instalarea din meniu (Imagine noua de
-# pe stick) cauta kernel.bin si rootfs.tar.bz2 in orice dosar al zip-ului, deci o vede si o pune inapoi ca pe arhiva de
-# pe site. Fara fisierele de pornire ale producatorului (boot, gpt, bolt, rescue, splash pe GigaBlue): copia pune inapoi
-# numai nucleul si sistemul. Pana in 0.7.6 orice Broadcom primea forma Vu+ (vuplus/<masina>, kernel_auto.bin), pe care
-# nici instalarea din meniu, nici incarcatorul acestor receptoare nu o citesc. Un Broadcom fara forma cunoscuta in
-# DOSARE_MODEL nu are copie (NU_FORMA), cu textul modelelor fara copie: o arhiva fara dosarul bun nu s-ar putea pune inapoi.
-# NAND Vu+ Solo SE, Solo2, Duo2 si Zero: HdsCopieNand face root_cfe_auto.bin UBI si kernel_cfe_auto.bin gzip/ELF,
-# numai cand montarea si geometria curenta corespund profilului placii. NeoBoot (/.multinfo) ramane separat.
-# Vu+ 4K cu pornirea multipla kexec (OE-Alliance kexec-multiboot; din 0.8.0, marci70, LinuxSat 164248 #973647, Ultimo 4K
-# locul 2): orice loc porneste prin nucleul kexec din partitia nucleului (mmcblk0p1 pe Solo/Uno/Ultimo 4K), deci
-# /proc/cmdline are mereu kexec=1, iar nucleul imaginii pornite e FISIERUL kernel= din STARTUP_N, socotit de la radacina
-# partitiei din root=: /linuxrootfsN/zImage (memoria), <model>/linuxrootfsN/zImage (USB), /zImage (Recovery, locul 0,
-# rootsubdir=linuxrootfs0 = radacina flash). Cu rootsubdir=linuxrootfsN, sistemul pornit e chiar dosarul locului, deci
-# nucleul e /zImage in sistemul care ruleaza (aceeasi cale o copiaza unealta de copii OE-Alliance: cp /zImage). Copia ia
-# fisierul intreg (nucleuLocKexec, citesteNucleuFisier), nu partitia nucleului, care e a nucleului kexec. Din Recovery
-# dosarele celorlalte locuri (linuxrootfsN din radacina flash) nu intra in arhiva. Forma ramane a stickului Vu+;
-# textGata si textPunere spun ca, pusa cu stickul, copia inlocuieste pornirea multipla (scrie si partitia nucleului,
-# unde sta nucleul kexec).
-# Refuzul (NU_KEXEC) ramane numai cand fisierul nucleului nu se gaseste sau nu are antet zImage/uImage.
-# NU: imaginea pornita dintr-un dosar de pe disc sau stick de un program de pornire multipla al imaginii din memorie (MOH
-# Boot: / pe disc, imaginea din memorie pe /oldroot, moh_image= in /proc/cmdline). Nucleul care ruleaza e al imaginii din
-# memorie, iar arhiva imaginii nu are nucleul ei (fara /boot), deci o copie completa ar avea nucleul altei imagini.
-# Refuzul vine inainte de copie, cu textul lui (NU_DOSAR). /oldroot intra oricum gol (GOALE), ca /run.
-# Nucleul: kernel= din /proc/cmdline cand exista (slotul pornit, si de pe stick: /dev/sdaK pe SF8008), altfel
-# kernel_part din reguli. Cand kernel= numeste altceva decat o partitie, copia nu se face: pana pe 14.11.2026 cadea pe
-# kernel_part, adica pe nucleul ALTEI imagini cand pornirea era dintr-un loc de pe stick (typhoones12, SF8008). Fara
-# kernel=, kernel_part se ia numai cand pornirea e chiar din locul de baza al regulilor (root= lipsa sau rootfs_part, fara
-# alt subdosar decat linuxrootfs1); dintr-un alt loc fara kernel= in linia de comanda (Components/HdsPornireMultipla
-# primeste si locuri emmcflash0.kernelN fara kernel=) kernel_part ar fi nucleul locului de baza, al altei imagini, deci
-# copia nu se face. Fara
-# fisierul de reguli (emulatorul de pe PC, alta imagine) copia nu se face: un zip fara marcaj nu s-ar putea instala.
+# Models: eMMC HiSilicon (format above) and, from 0.7.5, Vu+ 4K (family=broadcom; JAKITAKI, Satedu, 14.11.2026). On Vu+,
+# the format is that of the Vu+ stick, like OE-Alliance (Screens/ImageBackup.py) and our site zips: <name>_usb.zip
+# with vuplus/<model>/imageversion, kernel_auto.bin (zImage, trimmed to header size), rootfs.tar.bz2, reboot.update and
+# the marker. Without initrd_auto.bin, splash_auto.bin and WITHOUT mkpart.update (it would rebuild partitions): the copy
+# restores only the kernel and system. It is restored like the Vu+ image from the site: zip unzipped on the stick,
+# then receiver booted with the stick (Vu+ loader; menu installation looks for kernel.bin and doesn't
+# see it). Other Broadcoms on eMMC (family=broadcom, not Vu+) have the format of their site archive: same zip as on
+# HiSilicon (imageversion, kernel.bin, rootfs.tar.bz2, marker), but in the model folder from the image recipe (IMAGEDIR
+# from hdsatelit-image.bb, like OE-Alliance archives for these devices): AX HD51 hd51/, GigaBlue UHD Quad 4K Pro
+# gigablue/quad4kpro/, Dreambox DM900 and DM920 dm900/ and dm920/ (DOSARE_MODEL). Menu installation (New image from
+# stick) looks for kernel.bin and rootfs.tar.bz2 in any folder of the zip, so it sees it and restores it like the site
+# archive. Without manufacturer boot files (boot, gpt, bolt, rescue, splash on GigaBlue): the copy restores only the
+# kernel and system. Until 0.7.6, any Broadcom received the Vu+ format (vuplus/<machine>, kernel_auto.bin), which neither
+# menu installation nor these receivers' loaders read. A Broadcom without a known format in DOSARE_MODEL has no
+# copy (NU_FORMA), with the text of models without copy: an archive without the right folder could not be restored. NAND
+# Vu+ Solo SE, Solo2, Duo2 and Zero: HdsCopieNand makes root_cfe_auto.bin UBI and kernel_cfe_auto.bin gzip/ELF,
+# only when mounting and current geometry match the board profile. NeoBoot (/.multinfo) remains separate. Vu+ 4K
+# with kexec multiboot (OE-Alliance kexec-multiboot; from 0.8.0, marci70, LinuxSat 164248 #973647, Ultimo 4K location 2): any
+# location boots via the kexec kernel in the kernel partition (mmcblk0p1 on Solo/Uno/Ultimo 4K), so /proc/cmdline
+# always has kexec=1, and the booted image's kernel is the FILE kernel= from STARTUP_N, counted from the root of the partition
+# in root=: /linuxrootfsN/zImage (memory), <model>/linuxrootfsN/zImage (USB), /zImage (Recovery, location 0,
+# rootsubdir=linuxrootfs0 = flash root). With rootsubdir=linuxrootfsN, the booted system is the location's folder itself,
+# so the kernel is /zImage in the running system (same path copied by the OE-Alliance copy tool: cp /zImage). The copy takes
+# the whole file (nucleuLocKexec, citesteNucleuFisier), not the kernel partition, which belongs to the kexec kernel. From
+# Recovery, the folders of other locations (linuxrootfsN from flash root) do not enter the archive. The format remains
+# that of the Vu+ stick; textGata and textPunere say that, when put with the stick, the copy replaces multiboot (it also
+# writes the kernel partition,
+# where the kexec kernel resides). Refusal (NU_KEXEC) remains only when the kernel file is not found or
+# lacks zImage/uImage header. NO: image booted from a disk or stick folder by a multiboot program of the image in memory (MOH
+# Boot: / on disk, image in memory on /oldroot, moh_image= in /proc/cmdline). The running kernel is that of the image in
+# memory, and the image archive lacks its kernel (no /boot), so a complete copy would have another image's kernel.
+# Refusal comes before copying, with its text (NU_DOSAR). /oldroot enters empty anyway (EMPTY), like /run.
+# Kernel: kernel= from /proc/cmdline when it exists (booted slot, and from stick: /dev/sdaK on SF8008), otherwise
+# kernel_part from rules. When kernel= names something other than a partition, the copy is not made: until 14.11.2026 it fell
+# on kernel_part, i.e., on the kernel of ANOTHER image when booting from a location on the stick (typhoones12, SF8008).
+# Without kernel=, kernel_part is taken only when booting from the base location of the rules (root= missing or rootfs_part, without
+# any subfolder other than linuxrootfs1); from another location without kernel= in the command line (Components/HdsPornireMultipla
+# also receives emmcflash0.kernelN locations) kernel_part would be the base location's kernel, of another image, so the
+# copy is not made. Without
+# the rules file (PC emulator, another image) the copy is not made: a zip without a marker could not be installed.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare; `radacina` (fisierele de reguli, cmdline, mounts) si
-# `radacina_arhivei` (ce se arhiveaza) se dau din probele de pe PC (teste/test_copie_imagine_074.py).
+# The file imports nothing from enigma2 upon loading; `radacina` (rules files, cmdline, mounts) and
+# `radacina_arhivei` (what is archived) are provided from PC tests (tests/test_copie_imagine_074.py).
 
 import bz2
 import hashlib
@@ -122,61 +122,67 @@ CUVANT_COPIE = "-copie-"
 DOSAR_LEGARE = "/tmp/hds-copie-imagine-radacina"
 MAGIC_UIMAGE = b"\x27\x05\x19\x56"
 ANTET_UIMAGE = 64
-# zImage ARM (nucleul Vu+ 4K): semnul 0x016F2818 la 0x24, inceputul si sfarsitul (little-endian) la 0x28 si 0x2C
+# zImage ARM (Vu+ 4K kernel): 0x016F2818 signature at 0x24, start and end (little-endian) at 0x28 and 0x2C
 MAGIC_ZIMAGE = b"\x18\x28\x6f\x01"
 ANTET_NUCLEU = 64
 NUCLEU_MAXIM = 64 * 1024 * 1024
 BLOC = 1024 * 1024
 NIVEL_BZ2 = 9
-# fisierele fara de care imaginea nu porneste (REGULI-FLASH-RECEPTOR, regula 7)
+# files without which the image does not boot (REGULI-FLASH-RECEPTOR, rule 7)
 OBLIGATORII = ("./sbin/init", "./sbin/ldconfig", "./usr/bin/enigma2")
-# dosarele care intra goale, ca in imaginea de pe site: pe imaginea noastra /run sta pe radacina (nu in RAM), iar pe receptorul de proba
-# (11.11.2026) avea 408 intrari de rulare (pid-uri, baza udev, avahi); puse inapoi, ar strica pornirea serviciilor
-# /oldroot: sub un program de pornire multipla e imaginea din memorie (cu setarile ei); nu intra niciodata in copie
+# folders included empty, as in the site image: on our image /run is on root (not in RAM), and on the test receiver (11.11.2026)
+# it had 408 running entries (pids, udev base, avahi); restored, they would break service startup /oldroot:
+# under a multiboot program is the image in memory (with its settings); never included in the backup
 GOALE = ("./run", "./oldroot")
-# cererile de punere la loc a copiei setarilor (Components/HdsCopieSetari: cerere, inceputa.json) nu intra: puse inapoi
-# cu copia completa, prima pornire ar pune peste ea o copie a setarilor
+# requests to restore settings backup (Components/HdsCopieSetari: cerere, inceputa.json) are not included: restored with the
+# full backup, the first boot would overwrite it with a copy of the settings
 FARA = ("./home/root/hds-restaurare/cerere", "./home/root/hds-restaurare/inceputa.json")
-# semnul copiei complete in marcaj: instalarea de pe stick (Screens/HdsSoftwareUpdate.esteCopieCompleta) o pune inapoi
-# exact cum a fost facuta, fara copia setarilor de acum. In marcaj, nu in numele fisierului: numele il poate schimba
-# omul, iar marcajul e chiar fisierul pe care instalarea il citeste si il verifica (reguliValide trece peste cheile in plus).
+# full backup signature in the tag: stick installation (Screens/HdsSoftwareUpdate.esteCopieCompleta) restores it
+# exactly as it was made, without the current settings backup. In the tag, not in the filename: the name can be changed
+# by the user, and the tag is the very file that the installation reads and verifies (reguliValide ignores extra keys).
 CHEIE_COPIE = "copie_completa"
-# locul cerut: nucleul + 60 % din octetii radacinii (pe site bz2 da 41 %) + rezerva; in timpul scrierii, sub REZERVA_MINIMA
-# libera copia se opreste (stickul nu se umple pana la capat)
+GHID_EGAMIBOOT = "EgamiBoot.txt"
+# requested location: kernel + 60 % of root bytes (on site bz2 gives 41 %) + reserve; during writing, under REZERVA_MINIMA
+# free the copy stops (stick is not filled to the end)
 RAPORT_LOC = 0.6
 REZERVA_LOC = 64 * 1024 * 1024
 REZERVA_MINIMA = 16 * 1024 * 1024
 LIMITA_FARA_ZIP64 = 1536 * 1024 * 1024
 _USB_RX = re.compile(r"^/dev/sd[a-z]+[0-9]*$")
-# root= din /proc/cmdline care numeste o partitie a memoriei interne (pornirea din dosar: _pornireDinDosar)
+# root= from /proc/cmdline naming an internal memory partition (boot from folder: _pornireDinDosar)
 _MEMORIE_RX = re.compile(r"^/dev/mmcblk[0-9]+p[0-9]+$")
 _NUME_RX = re.compile(r"[^A-Za-z0-9_.+-]")
 _KERNEL_RX = re.compile(r"^mmcblk[0-9]+p[0-9]+$")
-# kernel= din /proc/cmdline: o partitie din memorie sau de pe un stick (locurile USB ale SF8008: /dev/sdaK)
+# kernel= from /proc/cmdline: a memory partition or from a stick (SF8008 USB slots: /dev/sdaK)
 _KERNEL_CMDLINE_RX = re.compile(r"^/dev/(mmcblk[0-9]+p[0-9]+|sd[a-z]+[0-9]+)$")
 
-# FORMELE copiei (aceeasi tabela la scriere si la verificare): dosarul din zip, numele nucleului, sufixul, fisierele in plus
+# Backup FORMATS (same table for writing and verification): zip folder, kernel name, suffix, extra files
 FORMA_EMMC = {"fel": "emmc", "subcale": "e2/update", "kernel": "kernel.bin", "sufix": "_mmc.zip", "in_plus": ()}
-# reboot.update: ca toate zip-urile Vu+ 4K de pe site (masina din stratul OE-Alliance); fara el incarcatorul cere confirmare
+# reboot.update: like all Vu+ 4K zips on the site (machine from OE-Alliance layer); without it, the loader asks for confirmation
 FORMA_VUPLUS = {"fel": "vuplus", "subcale": "vuplus/%s", "kernel": "kernel_auto.bin", "sufix": "_usb.zip",
 	"in_plus": (("reboot.update", "This file forces a reboot after the update.\n"),)}
-# Broadcom pe eMMC care nu e Vu+ (machinebuild -> dosarul din zip): IMAGEDIR din reteta imaginii, acelasi dosar ca in
-# arhiva de pe site (hdsatelit-0.7.6-ax51-*.zip: hd51/, hdsatelit-0.7.4-gbquad4kpro-*.zip: gigablue/quad4kpro/); forma
-# FORMA_EMMC, numai cu alt dosar. Un model nou se adauga aici dupa arhiva lui de pe site (proba test_cpf_* o cere).
+# Map machinebuild to the image recipe's IMAGEDIR. Only back up the running system and kernel.
 DOSARE_MODEL = {"ax51": "hd51", "gbquad4kpro": "gigablue/quad4kpro", "dm900": "dm900", "dm920": "dm920",
-	# Zgemma (PUB0512C, 05.12.2026; JAKITAKI, H7S): H7 si H17 COMBO sunt Broadcom pe eMMC, cu arhiva de pe site in
-	# zgemma/h7/ si zgemma/h17/ (IMAGEDIR din hdsatelit-image.bb, kernel.bin si rootfs.tar.bz2 ca la AX HD51); familia H9
-	# (HiSilicon, dar cu familie=broadcom in marcaj pentru ramura garzii) are dosarul meniului de recuperare (IMAGEDIR h9se,
-	# h9combo, h9combose). Copia pune in el kernel.bin (nucleul uImage al locului pornit), pe care instalarea de pe stick il
-	# gaseste in orice dosar, ca la celelalte modele.
-	"zgemmah7": "zgemma/h7", "zgemmah17combo": "zgemma/h17", "zgemmah92hse": "h9se", "zgemmah9combo": "h9combo",
-	"zgemmah9twinse": "h9combose",
-	# GigaBlue UHD X3 4K (RZC0612A, 06.12.2026; publicat pe site pe 05.12): arhiva hdsatelit-0.8.0-gbx34k-*.zip are
-	# gigablue/x34k/{kernel.bin (zImage), rootfs.tar.bz2, imageversion, hdsatelit-model} plus fisierele de pornire ale
-	# producatorului (boot, gpt, rescue, splash), care nu intra in copie, ca la Quad 4K Pro; IMAGEDIR:gbx34k din reteta
-	"gbx34k": "gigablue/x34k"}
+	"novaler4k": "multibox", "novaler4kpro": "multiboxpro", "novaler4kse": "multiboxse",
+	"pulse4k": "pulse4k", "pulse4kmini": "pulse4kmini", "gi11000": "et1x000",
+	# Zgemma eMMC layouts from airdigital-oem.inc. Several H9 builds share a recovery directory.
+	"zgemmah7": "zgemma/h7", "zgemmah17combo": "zgemma/h17", "zgemmah17twin": "zgemma/h17twin",
+	"zgemmah92hse": "h9se", "zgemmah9sse": "h9se",
+	"zgemmah9combo": "h9combo", "zgemmah9twin": "h9combo",
+	"zgemmah9twinse": "h9combose", "zgemmah9combose": "h9combose",
+	# Zgemma H17 TWIN (MDC1912B, 19.12.2026): the same h17 machine as the COMBO, site archive folder zgemma/h17twin
+	"zgemmah17twin": "zgemma/h17twin",
+	# GigaBlue UHD X3 4K (RZC0612A, 06.12.2026; published on site 05.12): hdsatelit-0.8.0-gbx34k-*.zip archive has
+	# gigablue/x34k/{kernel.bin (zImage), rootfs.tar.bz2, imageversion, hdsatelit-model} plus manufacturer boot files
+	# (boot, gpt, rescue, splash), which are not included in the backup, like Quad 4K Pro; IMAGEDIR:gbx34k from recipe
+	"gbx34k": "gigablue/x34k",
+	# Axas E4HD Ultra 4K (MDA1912B, 19.12.2026): IMAGEDIR:e4hdultra = "e4hd" (ceryon-oem.inc), kernel.bin and rootfs.tar.bz2
+	# like AX HD51
+	"e4hdultra": "e4hd",
+	# WWIO BRE2ZE 4K (BRZ2012A, 20.12.2026): IMAGEDIR bre2ze4k (hdsatelit-image.bb, gfutures-oem.inc), like AX HD51
+	"bre2ze4k": "bre2ze4k"}
 
-# Contractul One este separat de eMMC generic. Recuperarea primeste rootfs-one.tar.bz2.
+# One contract is separate from generic eMMC. Recovery receives rootfs-one.tar.bz2.
 FORMA_DREAMONE = {"fel": "dreamone", "subcale": "dreamone", "kernel": "kernel.bin",
 	"rootfs": "rootfs-one.tar.bz2", "sufix": "_mmc.zip",
 	"in_plus": (("dreamone_READ.ME", _("Pentru recuperarea Dreambox One, alege rootfs-one.tar.bz2 din această arhivă în pagina recuperării.\n")),)}
@@ -191,7 +197,7 @@ _DREAM_CAI = ("etc/hdsatelit-model", "boot/Image.gz-4.9", "boot/dreamone.dtb",
 _dream_lacat = threading.Lock()
 _dream_stare = {"cheie": None, "gata": False, "bun": False, "activ": False}
 
-# Contractul One este separat de eMMC generic. Recuperarea primeste rootfs-one.tar.bz2.
+# One contract is separate from generic eMMC. Recovery receives rootfs-one.tar.bz2.
 FORMA_DREAMONE = {"fel": "dreamone", "subcale": "dreamone", "kernel": "kernel.bin",
 	"rootfs": "rootfs-one.tar.bz2", "sufix": "_mmc.zip",
 	"in_plus": (("dreamone_READ.ME", _("Pentru recuperarea Dreambox One, alege rootfs-one.tar.bz2 din această arhivă în pagina recuperării.\n")),)}
@@ -209,38 +215,38 @@ _dream_stare = {"cheie": None, "gata": False, "bun": False, "activ": False}
 PAS_NUCLEU, PAS_SISTEM, PAS_VERIFICARE = 1, 2, 3
 PASI = 3
 
-# de ce nu se poate face copia pe acest receptor (suport())
+# why the backup cannot be performed on this receiver (suport())
 NU_REGULI = "fara-reguli"
-NU_VUPLUS = "vuplus"  # pana in 0.7.4; din 0.7.5 Vu+ 4K are copia (FORMA_VUPLUS), ramane numai pentru textul vechi
+NU_VUPLUS = "vuplus"  # up to 0.7.4; from 0.7.5 Vu+ 4K has the copy (FORMA_VUPLUS), remains only for old text
 NU_NAND = "nand"
 NU_LOC = "loc-fara-partitie"
 NU_DOSAR = "pornire-din-dosar"
-NU_FORMA = "fara-forma"  # Broadcom fara forma arhivei cunoscuta (DOSARE_MODEL)
+NU_FORMA = "fara-forma"  # Broadcom without known archive format (DOSARE_MODEL)
 NU_FORMA_MESON = "forma-meson64"
-NU_KEXEC = "kexec-fara-nucleu"  # Vu+ 4K kexec: fisierul nucleului locului nu s-a gasit (nucleuLocKexec)
+NU_KEXEC = "kexec-fara-nucleu"  # Vu+ 4K kexec: slot kernel file not found (nucleuLocKexec)
 
-# dosarele locurilor kexec din radacina flash (Recovery): ale altor imagini, nu intra in copia Recovery-ului
+# kexec slot folders in flash root (Recovery): belong to other images, not included in Recovery backup
 _LOC_KEXEC_RX = re.compile(r"^linuxrootfs[0-9]+$")
 
-# ce a gasit verificarea din pasul 3 (EroareCopie.fisier): fisierul stricat ramane sub numele de lucru, cel intreg sub numele lui
+# what step 3 verification found (EroareCopie.fisier): corrupted file remains under working name, intact one under its name
 FISIER_STRICAT = "stricat"
 FISIER_INTREG = "intreg"
 
 
 class Oprita(Exception):
-	"""Omul a oprit copia."""
+	"""User stopped the backup."""
 
 
 class EroareCopie(Exception):
-	"""O eroare cu text pentru om (fara inceputul 'Copia nu s-a facut:' in fata). `fisier` numai pentru ce gaseste
-	verificarea din pasul 3: FISIER_STRICAT sau FISIER_INTREG (fisierul ramane pe stick); None altfel."""
+	"""An error with text for the user (without the 'Copy failed:' beginning in front). `fisier` only for what the
+	check from step 3 finds: FISIER_STRICAT or FISIER_INTREG (file remains on stick); None otherwise."""
 
 	def __init__(self, text="", fisier=None):
 		Exception.__init__(self, text)
 		self.fisier = fisier
 
 
-# ------------------------------------------------------------------------------------------- receptorul
+# ------------------------------------------------------------------------------------------- receiver
 
 def _cale(radacina, rel):
 	return os.path.join(radacina or "/", rel.lstrip("/"))
@@ -255,12 +261,12 @@ def _citesteText(cale, maxim=65536):
 
 
 def textReguli(radacina=None):
-	"""Fisierul de reguli al imaginii care ruleaza, ca text (None cand lipseste)."""
+	"""Rules file of the running image, as text (None when missing)."""
 	return _citesteText(_cale(radacina, P.FISIER_REGULI), P.MARIME_MAXIMA_TEXT)
 
 
 def _reguliCopie(radacina=None):
-	# Bazele vechi nu cunosc meson64 in garda generica. Instalarea ramane neatinsa.
+	# Old bases do not know meson64 in generic guard. Installation remains untouched.
 	r = P.cheiValori(textReguli(radacina) or "")
 	if r.get("familie") == "meson64":
 		if r.get("format") == "1" and r.get("distro") == "hdsatelit" and all(r.get(k) for k in P.CHEI_REGULI):
@@ -285,7 +291,7 @@ def _citesteDream(cale, maxim):
 
 
 def _componenteDream(nucleu, dtb):
-	# Image.gz ramane identic. Decompresia verifica CRC si antetul ARM64.
+	# Image.gz remains identical. Decompression verifies CRC and ARM64 header.
 	with gzip.GzipFile(fileobj=io.BytesIO(nucleu)) as f:
 		antet = f.read(64)
 		if len(antet) != 64 or antet[56:60] != b"ARMd":
@@ -304,7 +310,7 @@ def _componenteDream(nucleu, dtb):
 	if (magic != 0xd00dfeed or total != len(dtb) or version != 17 or compatible > 17
 		or reserve < 40 or so + size > total or sto + ss > total):
 		raise ValueError("DTB invalid")
-	# One/Two au acelasi model generic in DTB. Identitatea exacta vine din regulile radacinii.
+	# One/Two have the same generic model in DTB. Exact identity comes from root rules.
 	if b"g12b_w400_a\0" not in dtb or b"amlogic, g12b\0" not in dtb:
 		raise ValueError("DTB nepotrivit")
 
@@ -398,21 +404,28 @@ def _suportDream(radacina):
 
 
 def forma(reguli):
-	"""Forma copiei pentru regulile date: FORMA_EMMC pe HiSilicon; pe Broadcom FORMA_EMMC cu dosarul arhivei de pe site
-	(DOSARE_MODEL) sau FORMA_VUPLUS cu dosarul modelului (Vu+ 4K); None pe un Broadcom fara forma cunoscuta."""
-	# Arhiva acestui model are bootimg si rootfs-one/two, nu forma eMMC generica.
+	"""Select the model's backup layout, or None for an unsupported board."""
+	# This model's archive has bootimg and rootfs-one/two, not generic eMMC format.
 	if (reguli or {}).get("familie") == "meson64":
 		return dict(FORMA_DREAMONE) if _modelDream(reguli) else None
 	if P.nand(reguli):
 		from Components import HdsCopieNand
 		return HdsCopieNand.forma(reguli)
-	if not P.broadcom(reguli):
-		return FORMA_EMMC
+	# Older Multibox markers omit the board family. Prefer the known machine layout.
 	masina = (reguli or {}).get("machinebuild", "")
 	if masina in DOSARE_MODEL:
-		f = dict(FORMA_EMMC)
-		f["subcale"] = DOSARE_MODEL[masina]
+		f = dict(FORMA_EMMC, subcale=DOSARE_MODEL[masina])
+		if f["subcale"] in ("zgemma/h7", "zgemma/h17", "zgemma/h17twin"):
+			f["sufix"] = "_multi.zip"
+		elif f["subcale"] in ("multibox", "multiboxpro", "multiboxse", "h9se", "h9combo", "h9combose"):
+			f.update(kernel="uImage", sufix="_multi.zip")
+		elif masina in ("pulse4k", "pulse4kmini"):
+			f["kernel"] = "uImage"
+		elif masina == "gi11000":
+			f["sufix"] = "_usb.zip"
 		return f
+	if not P.broadcom(reguli):
+		return FORMA_EMMC
 	if masina.startswith("vu"):
 		f = dict(FORMA_VUPLUS)
 		f["subcale"] = f["subcale"] % masina[2:]
@@ -421,8 +434,8 @@ def forma(reguli):
 
 
 def nucleuDinCmdline(cmdline):
-	"""(are_kernel, partitia): are_kernel = /proc/cmdline are kernel=; partitia = "mmcblk0p13" / "sda1" cand kernel=
-	numeste o partitie, "" altfel (un fisier, UUID, kexec)."""
+	"""(are_kernel, partition): are_kernel = /proc/cmdline has kernel=; partition = "mmcblk0p13" / "sda1" when kernel=
+	names a partition, "" otherwise (a file, UUID, kexec)."""
 	for cuvant in (cmdline or "").split():
 		if cuvant.startswith("kernel="):
 			m = _KERNEL_CMDLINE_RX.match(cuvant[7:])
@@ -431,8 +444,8 @@ def nucleuDinCmdline(cmdline):
 
 
 def _pornireFaraPartitie(radacina, cmdline):
-	"""True cand nucleul pornit nu sta intr-o partitie: kexec (Vu+ 4K cu pornire multipla), NeoBoot (/.multinfo, ca paza
-	din ofgwrite) sau kernel= care nu e o partitie."""
+	"""True when the booted kernel does not reside in a partition: kexec (Vu+ 4K with multiboot), NeoBoot (/.multinfo, like
+	ofgwrite guard), or kernel= that is not a partition."""
 	cuvinte = (cmdline or "").split()
 	if "kexec=1" in cuvinte or os.path.exists(_cale(radacina, ".multinfo")):
 		return True
@@ -441,12 +454,12 @@ def _pornireFaraPartitie(radacina, cmdline):
 
 
 def _kexec(cmdline):
-	"""True cand pornirea e prin nucleul kexec al pornirii multiple Vu+ 4K (kexec=1 in /proc/cmdline, in orice loc)."""
+	"""True when booting via Vu+ 4K multiboot kexec kernel (kexec=1 in /proc/cmdline, in any slot)."""
 	return "kexec=1" in (cmdline or "").split()
 
 
 def _parametru(cmdline, cheie):
-	"""Valoarea primului cheie= din /proc/cmdline; "" cand lipseste."""
+	"""Value of the first key= from /proc/cmdline; "" when missing."""
 	for cuvant in (cmdline or "").split():
 		if cuvant.startswith(cheie + "="):
 			return cuvant[len(cheie) + 1:]
@@ -454,13 +467,13 @@ def _parametru(cmdline, cheie):
 
 
 def _subdosarKexec(cmdline):
-	"""rootsubdir= al locului kexec, fara / la capete; "" la Recovery (linuxrootfs0 sau lipsa: radacina flash)."""
+	"""rootsubdir= of the kexec slot, without / at ends; "" at Recovery (linuxrootfs0 or missing: flash root)."""
 	sub = _parametru(cmdline, "rootsubdir").strip("/")
 	return "" if sub in ("", "linuxrootfs0") else sub
 
 
 def _nucleuFisierBun(cale):
-	"""Fisierul are antet zImage sau uImage, iar marimea din antet incape in fisier (fisierul e cel mult NUCLEU_MAXIM)."""
+	"""File has header zImage or uImage, and size from header fits in file (file is at most NUCLEU_MAXIM)."""
 	try:
 		marime_fisier = os.path.getsize(cale)
 		with open(cale, "rb") as f:
@@ -471,10 +484,10 @@ def _nucleuFisierBun(cale):
 
 
 def nucleuLocKexec(radacina, cmdline):
-	"""Calea fisierului nucleului locului kexec pornit, in sistemul care ruleaza: kernel= fara subdosarul locului
-	(rootsubdir=linuxrootfs2, kernel=/linuxrootfs2/zImage -> /zImage; Recovery: kernel=/zImage -> /zImage); fara kernel=
-	in linia de comanda (unele initramfs nu il pastreaza), /zImage, ca in forma kexec-multiboot. "" fara kexec=1, cand
-	kernel= sta in afara dosarului locului, cand fisierul lipseste sau nu are antetul unui nucleu."""
+	"""Path of the kexec kernel file in the running system: kernel= without the slot subdirectory
+	(rootsubdir=linuxrootfs2, kernel=/linuxrootfs2/zImage -> /zImage; Recovery: kernel=/zImage -> /zImage); no kernel=
+	in command line (some initramfs do not keep it), /zImage, as in kexec-multiboot form. "" without kexec=1, when
+	kernel= is outside the slot folder, when the file is missing or lacks a kernel header."""
 	if not _kexec(cmdline):
 		return ""
 	sub = _subdosarKexec(cmdline)
@@ -494,8 +507,8 @@ def nucleuLocKexec(radacina, cmdline):
 
 
 def locuriKexecVecine(radacina_arhivei, cmdline):
-	"""Pornita din Recovery-ul kexec (radacina flash), radacina are dosarele celorlalte locuri (linuxrootfsN): caile lor,
-	ca sa nu intre in copie. [] in orice alt loc (sistemul pornit e chiar dosarul locului) si fara kexec."""
+	"""Started from kexec Recovery (flash root), root contains the folders of other slots (linuxrootfsN): their paths, so they are not
+	included in the backup. [] in any other slot (the running system is the slot folder itself) and without kexec."""
 	if not _kexec(cmdline) or _subdosarKexec(cmdline):
 		return []
 	try:
@@ -507,7 +520,7 @@ def locuriKexecVecine(radacina_arhivei, cmdline):
 
 
 def _dispozitivRadacina(radacina=None):
-	"""Dispozitivul montat pe / (ultimul rand pentru / din /proc/mounts, nu rootfs-ul de la pornire); "" cand lipseste."""
+	"""Device mounted on / (last row for / from /proc/mounts, not the boot rootfs); "" when missing."""
 	dispozitiv = ""
 	for d, punct, tip in montari(radacina):
 		if punct == "/" and tip != "rootfs":
@@ -516,11 +529,11 @@ def _dispozitivRadacina(radacina=None):
 
 
 def _pornireDinDosar(radacina, cmdline):
-	"""True cand imaginea ruleaza dintr-un dosar de pe disc sau stick, pornita de un program de pornire multipla al
-	imaginii din memorie, cu nucleul acelei imagini (MOH Boot). Semnele, oricare: moh_image= in /proc/cmdline (MOH Boot
-	pune peste /proc/cmdline un fisier al lui, cu el), o montare pe /oldroot (imaginea din memorie, mutata acolo) sau / pe un
-	disc USB cand root= numeste o partitie a memoriei interne. Locurile de pe stick cu nucleul lor (root= si kernel= pe
-	/dev/sd*), locurile din memorie si root=UUID nu sunt atinse."""
+	"""True when the image runs from a disk or stick folder, started by a multiboot bootloader from
+	memory, with that image's kernel (MOH Boot). Signs, any: moh_image= in /proc/cmdline (MOH Boot overlays
+	/proc/cmdline with its own file), a mount on /oldroot (image from memory, moved there) or / on a USB disk
+	when root= names an internal memory partition. Stick slots with their kernel (root= and kernel= on
+	/dev/sd*), memory slots and root=UUID are not touched."""
 	cuvinte = (cmdline or "").split()
 	if any(c.startswith("moh_image=") for c in cuvinte):
 		return True
@@ -530,8 +543,30 @@ def _pornireDinDosar(radacina, cmdline):
 	return bool(_MEMORIE_RX.match(root) and _USB_RX.match(_dispozitivRadacina(radacina)))
 
 
+def _pornireEgamiBoot(radacina):
+	"""Only a mounted guest has the same device and inode as the running root."""
+	dosar = _cale(radacina, "media/egamiboot/EgamiBootI")
+	try:
+		nume = os.listdir(dosar)
+		rad = os.stat(radacina or "/")
+	except OSError:
+		return False
+	for loc in nume:
+		try:
+			info = os.stat(os.path.join(dosar, loc), follow_symlinks=False)
+		except OSError:
+			continue
+		if stat.S_ISDIR(info.st_mode) and os.path.samestat(rad, info):
+			return True
+	return False
+
+
 def suport(radacina=None):
-	"""(True, "") cand copia se poate face pe acest receptor; altfel (False, NU_*)."""
+	return _suport(radacina, _pornireEgamiBoot(radacina))
+
+
+def _suport(radacina, egamiboot):
+	"""Use the same boot detection result for eligibility and archive creation."""
 	reguli = _reguliCopie(radacina)
 	if not reguli:
 		return False, NU_REGULI
@@ -550,14 +585,14 @@ def suport(radacina=None):
 	if os.path.exists(_cale(radacina, ".multinfo")):
 		return False, NU_LOC
 	if _kexec(cmdline):
-		# Vu+ 4K: nucleul locului e un fisier al lui; fara el (sau pe alt receptor decat Vu+) nu se face
+		# Vu+ 4K: the slot kernel is its own file; without it (or on a receiver other than Vu+) it is not performed.
 		if forma(reguli)["fel"] != FORMA_VUPLUS["fel"]:
 			return False, NU_LOC
 		if not nucleuLocKexec(radacina, cmdline):
 			return False, NU_KEXEC
 	elif _pornireFaraPartitie(radacina, cmdline):
 		return False, NU_LOC
-	if _pornireDinDosar(radacina, cmdline):
+	if not egamiboot and _pornireDinDosar(radacina, cmdline):
 		return False, NU_DOSAR
 	return True, ""
 
@@ -593,15 +628,15 @@ def textSuport(motiv):
 
 
 def setariLaRefuz(motiv):
-	"""Loc fara nucleu copiabil: acces direct la copia setarilor din TV si web."""
+	"""Slot without copyable kernel: direct access to settings backup via TV and web."""
 	return motiv in (NU_LOC, NU_KEXEC, NU_DOSAR)
 
 
 def dispozitivNucleu(reguli, cmdline):
-	"""mmcblk0p9 / sda1: partitia nucleului pornit (kernel= din /proc/cmdline: slotul ales, si locurile de pe stick),
-	altfel, numai cand cmdline nu are kernel=, kernel_part= din reguli. "" cand kernel= nu numeste o partitie, cand
-	regulile nu au o partitie eMMC si cand, fara kernel=, pornirea nu e din locul de baza al regulilor: root= altul decat
-	/dev/<rootfs_part> sau rootsubdir= altul decat linuxrootfs1 (atunci kernel_part ar fi nucleul altui loc)."""
+	"""mmcblk0p9 / sda1: the booted kernel partition (kernel= from /proc/cmdline: chosen slot, and stick slots), otherwise,
+	only when cmdline has no kernel=, kernel_part= from rules. "" when kernel= does not name a partition, when rules
+	have no eMMC partition and when, without kernel=, the boot is not from the base slot of the rules: root= other than
+	/dev/<rootfs_part> or rootsubdir= other than linuxrootfs1 (then kernel_part would be another slot's kernel)."""
 	if (reguli or {}).get("machine") in ("osmio4k", "osmio4kplus", "osmini4k"):
 		from Tools.BlockDevices import nativeImagePair
 		pereche = nativeImagePair(cmdline, reguli)
@@ -622,8 +657,8 @@ def dispozitivNucleu(reguli, cmdline):
 
 
 def marimeUimage(antet):
-	"""Octetii nucleului dupa antetul uImage (64 + marimea datelor) sau zImage ARM (sfarsit - inceput, din antet);
-	None fara unul din ele."""
+	"""Kernel bytes after uImage header (64 + data size) or ARM zImage (end - start, from header); None
+	without one of them."""
 	if len(antet) >= ANTET_UIMAGE and antet[:4] == MAGIC_UIMAGE:
 		return ANTET_UIMAGE + struct.unpack(">I", antet[12:16])[0]
 	if len(antet) >= 0x30 and antet[0x24:0x28] == MAGIC_ZIMAGE:
@@ -633,7 +668,7 @@ def marimeUimage(antet):
 
 
 def citesteNucleu(cale_dispozitiv):
-	"""Nucleul din partitie, taiat la marimea din antetul uImage. EroareCopie cand nu se poate citi sau nu are antet."""
+	"""Kernel from partition, cut to size from uImage header. EroareCopie when it cannot be read or has no header."""
 	try:
 		with open(cale_dispozitiv, "rb") as f:
 			antet = f.read(ANTET_NUCLEU)
@@ -656,8 +691,8 @@ def citesteNucleu(cale_dispozitiv):
 
 
 def citesteNucleuFisier(cale):
-	"""Nucleul locului kexec (fisierul zImage al locului), INTREG, ca la unealta de copii OE-Alliance (cp /zImage): un
-	fisier nu are rest de partitie de taiat. EroareCopie cand lipseste, nu se poate citi sau nu are antetul unui nucleu."""
+	"""Kernel of kexec location (location's zImage file), WHOLE, as with OE-Alliance copy tool (cp /zImage): a
+	file has no partition remainder to cut. EroareCopie when missing, cannot be read or has no kernel header."""
 	if not cale or not _nucleuFisierBun(cale):
 		raise EroareCopie(_("Nucleul receptorului nu are forma cunoscută, deci copia nu se poate face."))
 	try:
@@ -671,7 +706,7 @@ def citesteNucleuFisier(cale):
 
 
 def montari(radacina=None):
-	"""[(dispozitiv, punct, tip)] din /proc/mounts (punctul decodat: \\040 = spatiu)."""
+	"""[(device, point, type)] from /proc/mounts (decoded point: \\040 = space)."""
 	text = _citesteText(_cale(radacina, "proc/mounts"), 262144) or ""
 	rez = []
 	for rand in text.splitlines():
@@ -688,7 +723,7 @@ def _campMontare(text):
 
 
 def _montariCopie(radacina=None):
-	"""Identitatea de bloc si optiunile montarii, fara a presupune numele sursei /dev/root."""
+	"""Block identity and mount options, without assuming the /dev/root source name."""
 	text = _citesteText(_cale(radacina, "proc/self/mountinfo"), 262144) or ""
 	rez = []
 	for rand in text.splitlines():
@@ -710,7 +745,7 @@ def _montariCopie(radacina=None):
 
 
 def _dispozitivMontarii(montare, radacina=None):
-	"""Numele real din sysfs are prioritate fata de aliasul de dispozitiv din mountinfo."""
+	"""The real name from sysfs has priority over the device alias from mountinfo."""
 	numar = montare["numar"]
 	if numar and os.path.isdir(_cale(radacina, "sys/dev/block")):
 		text = _citesteText(_cale(radacina, "sys/dev/block/%s/uevent" % numar), 8192) or ""
@@ -720,7 +755,7 @@ def _dispozitivMontarii(montare, radacina=None):
 		return ""
 	d = montare["dispozitiv"]
 	if d.startswith("/dev/"):
-		# Rezolvarea are loc in radacina data de proba, niciodata in /dev al PC-ului.
+		# Resolution occurs in the root provided by the test, never in the PC's /dev.
 		cale = os.path.realpath(_cale(radacina, d))
 		if _USB_RX.fullmatch(d):
 			return d
@@ -767,7 +802,7 @@ _ultimaMontare = -30.0
 
 
 def cautaPartitii(radacina=None, manager=None, acum=None):
-	"""Reia montarea normala, fara formatare sau schimbarea locurilor alese."""
+	"""Resumes normal mounting, without formatting or changing the chosen slots."""
 	global _ultimaMontare
 	acum = time.monotonic() if acum is None else acum
 	if acum - _ultimaMontare < 30:
@@ -796,7 +831,7 @@ def cautaPartitii(radacina=None, manager=None, acum=None):
 
 
 def locEstimat():
-	"""Numara pe fir numai imaginea de acum, fara discuri sau alte locuri de pornire."""
+	"""Counts on the thread only the current image, without disks or other boot slots."""
 	try:
 		from Components.HdsStocareDisc import cere
 		def numara():
@@ -813,17 +848,17 @@ def locEstimat():
 
 
 def _radacinaInDosar(punct, radacina=None):
-	"""AS366 (02.12.2026, Vu+ Duo 4K SE pornit de pe stick): True cand / e locul kexec Vu+ (rootsubdir=) de pe chiar
-	partitia montata pe `punct` (imaginea pornita de pe stick, singurul stick fiind al ei): dosarul locului vazut sub
-	`punct` e chiar / (acelasi st_dev si st_ino), iar `punct` e alt dosar decat /, deci zip-ul scris in `punct` sta in
-	afara arborelui legat cu mount --bind / si nu intra in copie. Fara rootsubdir= (Recovery, memoria interna) sau cand
-	`punct` e chiar /, False: montarea se sare ca inainte.
-	0.8.0 (HDD0312A): fara rootsubdir= (ZGEMMA pornit de pe stick: initramfs-ul citeste STARTUP singur, /proc/cmdline ramane
-	root=ubi0:rootfs) subdosarul locului se ia din campul root al lui / din /proc/self/mountinfo (HdsStocare.subdosarRadacina);
-	partitia stickului e atunci montata a doua oara pe un nume din /media (Harddisk.addSystemDisk).
-	Montarile bind cu alte nume se identifica tot din mountinfo, cu aceeasi proba de dispozitiv si inod."""
-	# Un bind poate avea orice nume de dosar. Coordonatele montarii au
-	# prioritate fata de conventiile sloturilor din linia de comanda.
+	"""AS366 (02.12.2026, Vu+ Duo 4K SE booted from stick): True when / is the kexec location (rootsubdir=) from the very
+	partition mounted on `punct` (image booted from stick, the only stick being its own): the folder location seen under `punct`
+	is exactly / (the same st_dev and st_ino), and `punct` is a different folder than /, so the zip written in `punct` stays
+	outside the tree linked with mount --bind / and is not included in the copy. Without rootsubdir= (Recovery, internal memory)
+	or when `punct` is exactly /, False: mounting is skipped
+	as before. 0.8.0 (HDD0312A): without rootsubdir= (ZGEMMA booted from stick: initramfs reads STARTUP itself, /proc/cmdline remains
+	root=ubi0:rootfs) the subfolder of the location is taken from the root field of / in /proc/self/mountinfo (HdsStocare.subdosarRadacina);
+	the stick partition is then mounted a second time on a name in /media (Harddisk.addSystemDisk).
+	Bind mounts with other names are also identified from mountinfo, with the same device and inode test."""
+	# A bind can have any folder name. Mount coordinates
+	# have priority over command line slot conventions.
 	montate = _montariCopie(radacina)
 	rad_m = next((m for m in reversed(montate) if m["punct"] == "/"), None)
 	dest_m = next((m for m in reversed(montate) if m["punct"] == punct), None)
@@ -853,10 +888,10 @@ def _radacinaInDosar(punct, radacina=None):
 
 
 def medii(radacina=None, root_dev=None, diagnostic=None):
-	"""Stickurile si discurile USB pe care se poate scrie: [{"id": punctul, "nume": text, "liber": octeti}]. Numai
-	/dev/sd* (ca paznicul instalarii, Tools/MediuImagine), niciodata memoria interna sau dispozitivul radacinii (afara de
-	partitia intreaga a stickului de pe care porneste locul kexec Vu+, _radacinaInDosar, AS366); un dispozitiv montat de
-	doua ori apare o data."""
+	"""Sticks and USB disks that can be written to: [{"id": point, "name": text, "free": bytes}]. Only
+	/dev/sd* (as installation guard, Tools/MediuImagine), never internal memory or the root device (except the
+	whole partition of the stick from which the Vu+ kexec slot boots, _radacinaInDosar, AS366); a device mounted
+	twice appears once."""
 	try:
 		cautaPartitii(radacina)
 	except Exception as eroare:
@@ -874,7 +909,7 @@ def medii(radacina=None, root_dev=None, diagnostic=None):
 		motive.append(_("%s, montat în %s (%s): %s") % (
 			dispozitiv or montare["dispozitiv"], montare["punct"], montare["tip"], text))
 	montari_copie = _montariCopie(radacina)
-	# Montarea intregului sistem de fisiere are prioritate fata de aliasurile bind din subdosare.
+	# Mounting the entire filesystem has priority over bind aliases in subfolders.
 	for montare in sorted(montari_copie, key=lambda m: m["radacina"] != "/"):
 		punct = montare["punct"]
 		dispozitiv = _dispozitivMontarii(montare, radacina)
@@ -933,7 +968,7 @@ def medii(radacina=None, root_dev=None, diagnostic=None):
 
 
 def stareMedii(radacina=None, root_dev=None):
-	"""O singura scanare pentru lista si explicatia ei, identica pe TV si web."""
+	"""A single scan for the list and its explanation, identical on TV and web."""
 	rez = {"text": "", "motive": []}
 	rez["medii"] = medii(radacina, root_dev, diagnostic=rez)
 	return rez
@@ -945,12 +980,12 @@ def textPartitii(radacina=None):
 
 
 def mediuImplicit(lista):
-	"""Locul cu cel mai mult loc liber (omul nu are de ales nimic cand are un singur stick)."""
+	"""The slot with the most free space (the user has no choice when having only one stick)."""
 	return max(lista, key=lambda m: m["liber"]) if lista else None
 
 
 def mediuAles(lista, ales):
-	"""Pastreaza alegerea cu loc; un disc plin cedeaza automat altuia suficient."""
+	"""Keeps the slot choice; a full disk automatically yields to another with sufficient space."""
 	curent = next((m for m in lista if m["id"] == ales), None)
 	bun = [m for m in lista if m.get("liber", 0) >= m.get("necesar_estimat", 0)]
 	if curent is not None and (curent in bun or not bun):
@@ -979,8 +1014,8 @@ def setBackupName(value):
 
 
 def numeCopie(versiune, masina, acum=None, backup=None):
-	"""„hdsatelit-0.7.4-viper4kv20-copie-20261111-1930”: aceeasi forma ca imaginile de pe site (instalarea scoate din
-	el versiunea si data), cu „copie” in nume."""
+	"""„hdsatelit-0.7.4-viper4kv20-backup-20261111-1930”: same format as images on the site (installation extracts version
+	and date from it), with „backup” in the name."""
 	t = time.localtime(acum if acum is not None else time.time())
 	nume = "%s%s-%s%s%s" % (PREFIX, versiune or "0", masina or "receptor", CUVANT_COPIE, time.strftime("%Y%m%d-%H%M", t))
 	if backupName() if backup is None else backup:
@@ -990,18 +1025,22 @@ def numeCopie(versiune, masina, acum=None, backup=None):
 
 _COPIE_EXISTENTA_RX = re.compile(
 	r"(?:backup_)?hdsatelit-[A-Za-z0-9_.+-]+-\d{8}-\d{4}(?:-loc[0-9]+)?(?:_mmc|_usb)\.zip(?:\.partial)?\Z")
+# A plain _multi.zip may be an installer. Only include explicitly named backups in the deletion list.
+_COPIE_MULTI_RX = re.compile(
+	r"(?:backup_hdsatelit-[A-Za-z0-9_.+-]+|hdsatelit-[A-Za-z0-9_.+-]+-copie)"
+	r"-\d{8}-\d{4}(?:-loc[0-9]+)?_multi\.zip(?:\.partial)?\Z")
 
 
 def copiiExistente(punct):
-	"""Copiile facute de aceasta functie, gasite in radacina locului `punct` (nume dupa numeCopie; numai fisiere obisnuite):
-	[{"nume", "cale", "marime", "data"}], cele mai noi intai. Un fisier cu alt nume nu intra niciodata."""
+	"""Copies made by this function, found in the root of location `punct` (name after numeCopie; only regular files):
+	[{"name", "path", "size", "date"}], newest first. A file with a different name is never included."""
 	rez = []
 	try:
 		nume = os.listdir(punct)
 	except OSError:
 		return rez
 	for n in nume:
-		if not _COPIE_EXISTENTA_RX.match(n):
+		if not (_COPIE_EXISTENTA_RX.match(n) or _COPIE_MULTI_RX.match(n)):
 			continue
 		cale = os.path.join(punct, n)
 		try:
@@ -1016,7 +1055,7 @@ def copiiExistente(punct):
 
 
 def textCopii(punct):
-	"""Randul „copii facute aici”, ca utilizatorul sa stie unde sunt (ecran si web); "" cand nu e niciuna."""
+	"""The „backups made here” row, so the user knows where they are (screen and web); "" when none."""
 	lista = copiiExistente(punct)
 	if not lista:
 		return ""
@@ -1025,7 +1064,7 @@ def textCopii(punct):
 
 
 def stergeCopii(punct):
-	"""Sterge copiile din `punct` (numai cele cu numele din copiiExistente). (ok, text) pentru ecran si web."""
+	"""Deletes copies from `punct` (only those with the name from copiiExistente). (ok, text) for screen and web."""
 	with _lacat:
 		if _stare["lucreaza"]:
 			return False, _("Copia se face acum. Așteaptă să se termine.")
@@ -1049,16 +1088,16 @@ def stergeCopii(punct):
 
 
 def marcaj(text_reguli, versiune_imagine, sume):
-	"""Marcajul copiei: regulile imaginii care ruleaza, ca atare, plus imageversion= si sumele (ca hds_marcaj_model_zip)."""
+	"""Copy marker: rules of the running image, as such, plus imageversion= and sums (like hds_marcaj_model_zip)."""
 	baza = text_reguli if text_reguli.endswith("\n") else text_reguli + "\n"
 	return baza + "%s=da\nimageversion=%s\nkernel_sha256=%s\nrootfs_sha256=%s\n" % (
 		CHEIE_COPIE, versiune_imagine, sume["kernel_sha256"], sume["rootfs_sha256"])
 
 
-# ------------------------------------------------------------------------------------------- scrierea
+# ------------------------------------------------------------------------------------------- writing
 
 class _ScriitorBz2(object):
-	"""Obiect-fisier pentru tarfile: comprima bz2, scrie in `dest` (intrarea din zip) si socoteste SHA-256 a ce scrie."""
+	"""File-object for tarfile: compresses bz2, writes to `dest` (zip entry) and calculates SHA-256 of what it writes."""
 
 	def __init__(self, dest, verifica=None):
 		self._dest = dest
@@ -1084,8 +1123,8 @@ class _ScriitorBz2(object):
 
 
 class _CititorFix(object):
-	"""Citeste exact `marime` octeti dintr-un fisier: daca fisierul s-a scurtat, restul e zero; daca a crescut, se taie.
-	Numara octetii in progres."""
+	"""Reads exactly `marime` bytes from a file: if the file has shortened, the rest is zero; if it has grown, it is truncated.
+	Counts bytes in progress."""
 
 	def __init__(self, f, marime, progres, oprit, strict=False):
 		self._f = f
@@ -1120,9 +1159,9 @@ class _CititorFix(object):
 
 
 def numaraRadacina(radacina_arhivei, exclus=()):
-	"""(octeti in fisierele obisnuite, numarul intrarilor) sub `radacina_arhivei`, fara a urma legaturile."""
+	"""(bytes in regular files, number of entries) under `radacina_arhivei`, without following links."""
 	octeti = intrari = 0
-	vazute = set()  # legaturile tari se citesc o singura data
+	vazute = set()  # hard links are read only once
 	for dosar, dosare, fisiere in os.walk(radacina_arhivei):
 		dosare.sort()
 		_tai(radacina_arhivei, dosar, dosare, exclus)
@@ -1145,16 +1184,16 @@ def numaraRadacina(radacina_arhivei, exclus=()):
 
 
 def _tai(radacina_arhivei, dosar, dosare, exclus=()):
-	"""os.walk nu mai intra in dosarele GOALE (ele intra in arhiva numai ca dosar) si nici in cele din `exclus` (ele nu
-	intra deloc: dosarele celorlalte locuri kexec, locuriKexecVecine)."""
+	"""os.walk no longer enters EMPTY folders (they enter the archive only as a folder) nor those in `exclus` (they do not
+	enter at all: folders of other kexec locations, locuriKexecVecine)."""
 	rel = os.path.relpath(dosar, radacina_arhivei)
 	baza = "." if rel == "." else "./" + rel.replace(os.sep, "/")
 	dosare[:] = [d for d in dosare if baza + "/" + d not in GOALE and os.path.join(dosar, d) not in exclus]
 
 
 def scrieArhiva(tar, radacina_arhivei, progres=None, oprit=None, exclus=(), strict=False):
-	"""Toata radacina in `tar`, in ordinea dosarelor: „.” intai, apoi fiecare dosar cu intrarile lui. Intoarce
-	(numele „./...” vazute dintre OBLIGATORII, numarul fisierelor sarite)."""
+	"""The entire root in `tar`, in folder order: „.” first, then each folder with its entries. Returns
+	(names „./...” seen among MANDATORY, number of skipped files)."""
 	vazute = set()
 	sarite = 0
 
@@ -1169,7 +1208,7 @@ def scrieArhiva(tar, radacina_arhivei, progres=None, oprit=None, exclus=(), stri
 				raise EroareCopie(_("Un fișier al imaginii a dispărut în timpul copiei. Încearcă din nou."))
 			sarite += 1
 			return
-		if info is None:  # socket: nu intra in arhiva
+		if info is None:  # socket: does not enter the archive.
 			return
 		if arc in FARA:
 			return
@@ -1204,15 +1243,15 @@ def scrieArhiva(tar, radacina_arhivei, progres=None, oprit=None, exclus=(), stri
 
 
 def _legatSub(punct, radacina=None):
-	"""True cand ceva e montat pe `punct`. /proc/mounts arata calea adevarata: pe receptor /tmp e o legatura spre
-	/var/volatile/tmp (gasit pe receptorul de proba, 11.11.2026), deci se compara si calea cu legaturile rezolvate."""
+	"""True when something is mounted on `punct`. /proc/mounts shows the true path: on the receiver /tmp is a link
+	to /var/volatile/tmp (found on the test receiver, 11.11.2026), so the path is also compared with resolved links."""
 	cai = {punct, os.path.realpath(punct)}
 	return any(p in cai for _d, p, _t in montari(radacina))
 
 
 def legaRadacina(dosar=DOSAR_LEGARE):
-	"""Radacina montata inca o data in `dosar` (mount --bind /). O legare ramasa de la o copie cazuta se scoate intai;
-	daca legarea nu se poate dovedi, se scoate si ea (nimic ramas montat)."""
+	"""Root mounted again in `dosar` (mount --bind /). A link left over from a failed copy is removed first; if the
+	link cannot be proven, it is also removed (nothing left mounted)."""
 	if _legatSub(dosar):
 		dezlegaRadacina(dosar)
 	os.makedirs(dosar, exist_ok=True)
@@ -1235,8 +1274,8 @@ def dezlegaRadacina(dosar=DOSAR_LEGARE):
 
 
 def _intrare(nume, subcale=SUBCALE):
-	"""Intrarea din zip: <subcale>/<nume> (e2/update sau vuplus/<model>), ora de acum, drepturile 0644, fara comprimare
-	(bz2 e deja comprimat)."""
+	"""Zip entry: <subpath>/<name> (e2/update or vuplus/<model>), current time, 0644 permissions, no compression (bz2
+	is already compressed)."""
 	info = zipfile.ZipInfo(subcale + "/" + nume, time.localtime(time.time())[:6])
 	info.compress_type = zipfile.ZIP_STORED
 	info.external_attr = (stat.S_IFREG | 0o644) << 16
@@ -1251,7 +1290,7 @@ def _sterge(cale):
 
 
 def _scoateDinMemorie(cale):
-	"""Paginile fisierului scrise pe disc si scoase din memorie: citirea de dupa vine de pe stick."""
+	"""File pages written to disk and removed from memory: subsequent reading comes from the stick."""
 	try:
 		fd = os.open(cale, os.O_RDONLY)
 		try:
@@ -1266,13 +1305,15 @@ def _scoateDinMemorie(cale):
 
 def scrieZip(f, nucleu, radacina_arhivei, text_reguli, versiune_imagine, octeti, progres=None, oprit=None, exclus=(),
 		verificaLoc=None, fel=None, strict=False):
-	"""Zip-ul copiei in obiectul-fisier `f` (fisierul de pe stick; in proba de pe receptorul de proba, fara stick, iesirea ssh spre PC):
-	imageversion, kernel.bin, rootfs.tar.bz2 (tar GNU -> bz2, cu SHA-256 din mers) si marcajul. Intoarce numarul
-	fisierelor sarite; EroareCopie cand lipsesc fisierele de pornire."""
+	"""Copy zip in the file-object `f` (file on the stick; in the test on the test receiver, without a stick, ssh output to PC):
+	imageversion, kernel.bin, rootfs.tar.bz2 (GNU tar -> bz2, with SHA-256 on the fly) and the marker. Returns the
+	number of skipped files; EroareCopie when boot files are missing."""
 	fel = fel or FORMA_EMMC
 	sc = fel["subcale"]
 	sume = {"kernel_sha256": hashlib.sha256(nucleu).hexdigest()}
 	with zipfile.ZipFile(f, "w", allowZip64=True) as z:
+		if fel.get("ghid_egamiboot"):
+			z.writestr(GHID_EGAMIBOOT, fel["ghid_egamiboot"])
 		z.writestr(_intrare(NUME_VERSIUNE, sc), versiune_imagine + "\n")
 		z.writestr(_intrare(fel["kernel"], sc), nucleu)
 		for nume_plus, text_plus in fel["in_plus"]:
@@ -1280,7 +1321,7 @@ def scrieZip(f, nucleu, radacina_arhivei, text_reguli, versiune_imagine, octeti,
 		with z.open(_intrare(fel.get("rootfs", NUME_ROOTFS), sc), "w", force_zip64=octeti > LIMITA_FARA_ZIP64) as dest:
 			scriitor = _ScriitorBz2(dest, verificaLoc)
 			with tarfile.open(fileobj=scriitor, mode="w|", format=tarfile.GNU_FORMAT) as tar:
-				tar.copybufsize = BLOC  # bucati de 1 MiB: mai putine treceri prin Python, interfata ramane vie
+				tar.copybufsize = BLOC  # 1 MiB chunks: fewer passes through Python, interface remains alive.
 				vazute, sarite = scrieArhiva(tar, radacina_arhivei, progres, oprit, exclus, strict)
 			scriitor.termina()
 		lipsa = [n[2:] for n in OBLIGATORII if n not in vazute]
@@ -1288,7 +1329,7 @@ def scrieZip(f, nucleu, radacina_arhivei, text_reguli, versiune_imagine, octeti,
 			raise EroareCopie(_("În sistem lipsesc fișiere de pornire (%s), deci copia nu ar porni.") % ", ".join(lipsa))
 		sume["rootfs_sha256"] = scriitor.sha.hexdigest()
 		if fel["fel"] == "dreamone":
-			# Recuperarea nu foloseste semnul meniului generic; regulile trebuie sa ramana identice cu radacina.
+			# Recovery does not use the generic menu sign; rules must remain identical to the root.
 			text_marcaj = text_reguli.rstrip("\n") + "\nimageversion=%s\nkernel_sha256=%s\nrootfs_sha256=%s\n" % (
 				versiune_imagine, sume["kernel_sha256"], sume["rootfs_sha256"])
 		else:
@@ -1358,7 +1399,7 @@ def _verificaDream(cale, radacina=None, amprenta=None, progres=None, oprit=None,
 						hook = t.extractfile(i).read()
 						if any(x not in hook for x in (b"flash-kernel", b"/boot/Image.gz-4.9", b"root=/dev/mmcblk0p7")):
 							raise ValueError("mecanismul recuperarii nepotrivit")
-				# Cere si sfarsitul fluxului bz2, inclusiv CRC, nu numai sfarsitul logic tar.
+				# Requests the end of the bz2 stream as well, including CRC, not just the logical tar end.
 				while bf.read(BLOC):
 					continua()
 			if set(_DREAM_CAI) - vazute or not ({"usr/lib/enigma2/python/Components/HdsPazaModel.py", "usr/lib/enigma2/python/Components/HdsPazaModel.pyc"} & vazute):
@@ -1402,7 +1443,7 @@ def _copieDream(punct, progres, oprit, radacina, radacina_arhivei, amprenta, acu
 		if os.path.lexists(cale) or os.path.lexists(lucru):
 			raise ValueError("destinatia exista")
 		exclus = {_cale(radacina_arhivei, s) for s in _swapuri(radacina)}
-		# In probe sau intr-o radacina de pe disc, destinatia nu intra in propria copie.
+		# In tests or in a root on disk, the destination does not enter its own backup.
 		if os.path.commonpath((os.path.realpath(punct), os.path.realpath(radacina_arhivei))) == os.path.realpath(radacina_arhivei):
 			exclus.add(os.path.realpath(punct))
 		octeti, _intrari = numaraRadacina(radacina_arhivei, exclus)
@@ -1442,9 +1483,9 @@ def _copieDream(punct, progres, oprit, radacina, radacina_arhivei, amprenta, acu
 
 
 def faCopia(punct, progres=None, oprit=None, radacina=None, radacina_arhivei=None, amprenta=None, acum=None, sursa=None):
-	"""Copia completa pe `punct`. `progres` (dict comun cu ecranul): pas, total, gata, inceput. `oprit()` = True opreste.
-	`radacina` / `radacina_arhivei` / `amprenta`: numai pentru probele de pe PC (fara ele: receptorul, cu legarea
-	radacinii). Intoarce {"cale", "nume", "marime", "secunde", "sarite"}; ridica EroareCopie sau Oprita."""
+	"""Full copy on `punct`. `progres` (dict shared with screen): step, total, done, started. `oprit()` = True stops.
+	`radacina` / `radacina_arhivei` / `amprenta`: only for PC tests (without them: receiver, with root
+	binding). Returns {"path", "name", "size", "seconds", "skipped"}; raises EroareCopie or Stopped."""
 	progres = progres if progres is not None else {}
 	if (_reguliCopie(radacina) or {}).get("familie") == "meson64":
 		return _copieDream(punct, progres, oprit, radacina, radacina_arhivei, amprenta, acum, sursa)
@@ -1457,7 +1498,8 @@ def faCopia(punct, progres=None, oprit=None, radacina=None, radacina_arhivei=Non
 		if oprit is not None and oprit():
 			raise Oprita()
 
-	ok, motiv = suport(radacina)
+	egamiboot = _pornireEgamiBoot(radacina)
+	ok, motiv = _suport(radacina, egamiboot)
 	if not ok:
 		raise EroareCopie(textSuport(motiv))
 	if P.nand(P.citesteReguli(radacina)):
@@ -1484,7 +1526,7 @@ def faCopia(punct, progres=None, oprit=None, radacina=None, radacina_arhivei=Non
 	cale_zip = os.path.join(punct, nume + fel["sufix"])
 	cale_lucru = cale_zip + SUFIX_LUCRU
 
-	# pasul 1: nucleul
+	# step 1: kernel
 	pas(PAS_NUCLEU)
 	cmdline = _citesteText(_cale(radacina, "proc/cmdline"), 4096) or ""
 	kexec = bool(sursa["kexec"]) if sursa else _kexec(cmdline)
@@ -1493,7 +1535,7 @@ def faCopia(punct, progres=None, oprit=None, radacina=None, radacina_arhivei=Non
 		radacina_arhivei = sursa["root"]
 		nucleu = citesteNucleuFisier(sursa["kernel"]) if sursa["kernel_file"] else citesteNucleu(sursa["kernel"])
 	elif kexec:
-		# Vu+ 4K kexec: fisierul nucleului locului (partitia nucleului e a nucleului kexec)
+		# Vu+ 4K kexec: the slot kernel file (kernel partition is the kexec kernel's).
 		nucleu = citesteNucleuFisier(nucleuLocKexec(radacina, cmdline))
 	else:
 		kp = dispozitivNucleu(reguli, cmdline)
@@ -1501,7 +1543,11 @@ def faCopia(punct, progres=None, oprit=None, radacina=None, radacina_arhivei=Non
 			raise EroareCopie(_("Nucleul receptorului nu se poate citi, deci copia nu se poate face."))
 		nucleu = citesteNucleu(_cale(radacina, "dev/" + kp))
 	kexec_slot = bool(kexec and re.fullmatch(r"(?:[a-z0-9_-]+/)?linuxrootfs[1-9]", _subdosarKexec(cmdline)))
-	if kexec_slot:
+	if egamiboot and not sursa:
+		# The host supplies the running kernel. Restore this guest through the boot manager.
+		text_reguli += "\nbackup_boot=egamiboot\n"
+		fel = dict(fel, ghid_egamiboot=_ghidEgamiBoot())
+	elif kexec_slot:
 		text_reguli += "\nbackup_boot=kexec-slot\n"
 	verificaOprit()
 
@@ -1520,7 +1566,7 @@ def faCopia(punct, progres=None, oprit=None, radacina=None, radacina_arhivei=Non
 				_gb(necesar), _gb(liber)))
 		verificaOprit()
 
-		# pasul 2: sistemul, scris direct in zip, pe stick
+		# step 2: system, written directly to zip, on stick.
 		pas(PAS_SISTEM, octeti)
 
 		ultim = [0]
@@ -1545,7 +1591,7 @@ def faCopia(punct, progres=None, oprit=None, radacina=None, radacina_arhivei=Non
 		if legat:
 			dezlegaRadacina(radacina_arhivei)
 
-	# pasul 3: verificarea de pe stick, ca la instalare; ce gaseste ea nu sterge fisierul (_pastreaza)
+	# step 3: verification from stick, as in installation; what it finds does not delete the file (_keep).
 	try:
 		_scoateDinMemorie(cale_lucru)
 		verifica(cale_lucru, radacina=radacina, amprenta=amprenta, progres=progres, oprit=oprit,
@@ -1562,7 +1608,8 @@ def faCopia(punct, progres=None, oprit=None, radacina=None, radacina_arhivei=Non
 		_sterge(cale_lucru)
 		raise
 	return {"cale": cale_zip, "nume": os.path.basename(cale_zip), "marime": os.path.getsize(cale_zip),
-		"secunde": time.time() - inceput, "sarite": sarite, "fel": fel["fel"], "kexec": kexec, "kexec_slot": kexec_slot}
+		"secunde": time.time() - inceput, "sarite": sarite, "fel": fel["fel"], "kexec": kexec, "kexec_slot": kexec_slot,
+		"egamiboot": bool(fel.get("ghid_egamiboot"))}
 
 
 def _fsyncDosar(punct):
@@ -1577,9 +1624,9 @@ def _fsyncDosar(punct):
 
 
 def _pastreaza(eroare, cale_lucru, cale_zip, punct):
-	"""Fisierul in care verificarea a gasit ceva ramane pe stick. Intreg (FISIER_INTREG: sumele bune, numai potrivirea cu
-	receptorul) primeste numele lui, ca omul sa-l poata folosi; stricat ramane sub numele de lucru (.partial), pe care
-	instalarea nu il vede, deci nu se pune inapoi din greseala. Intoarce textul erorii cu numele fisierului ramas."""
+	"""The file where the check found something remains on the stick. Whole (FISIER_INTREG: good sums, only matching with the
+	receiver) receives its name, so the user can use it; broken remains under the working name (.partial), which the
+	installation does not see, so it is not put back by mistake. Returns the error text with the remaining file name."""
 	cale = cale_lucru
 	if eroare.fisier == FISIER_INTREG:
 		try:
@@ -1595,12 +1642,12 @@ def _pastreaza(eroare, cale_lucru, cale_zip, punct):
 
 
 def verifica(cale_zip, radacina=None, amprenta=None, progres=None, oprit=None, la_inceput=None, fel=None):
-	"""Verificarea instalarii pe zip-ul de pe stick: structura (dosarul si numele formei: e2/update sau vuplus/<model>),
-	cheile marcajului, sumele SHA-256 recitite, apoi marcajul fata de receptor (HdsPazaModel.verificaPachet, ca instalarea).
-	Sumele vin inaintea receptorului, ca mesajul sa spuna daca fisierul e intreg. Pornita dintr-un loc de multiboot
-	(amprenta["multiboot"]), imaginea poate avea alt loc al nucleului decat marcajul: atunci potrivirea e a garzii de la
-	pornire (HdsPazaModel.comparaPornire), in care numai partitiile locului pot diferi. EroareCopie la orice nepotrivire,
-	cu .fisier = FISIER_STRICAT (structura, marcajul, sumele) sau FISIER_INTREG (numai receptorul)."""
+	"""Installation check on the zip on the stick: structure (folder and form name: e2/update or vuplus/<model>),
+	marker keys, SHA-256 sums re-read, then the marker against the receiver (HdsPazaModel.verificaPachet, like installation).
+	Sums come before the receiver, so the message says if the file is whole. Started from a multiboot location
+	(fingerprint["multiboot"]), the image may have a different kernel location than the marker: then the match is the
+	boot guard (HdsPazaModel.comparaPornire), where only location partitions can differ. EroareCopie at any mismatch,
+	with .file = FISIER_STRICAT (structure, marker, sums) or FISIER_INTREG (receiver only)."""
 	if (fel or {}).get("fel") == "dreamone" or (_reguliCopie(radacina) or {}).get("familie") == "meson64":
 		return _verificaDream(cale_zip, radacina, amprenta, progres, oprit, la_inceput)
 	fel = fel or FORMA_EMMC
@@ -1609,6 +1656,9 @@ def verifica(cale_zip, radacina=None, amprenta=None, progres=None, oprit=None, l
 	try:
 		with zipfile.ZipFile(cale_zip) as z:
 			nume = set(z.namelist())
+			if fel.get("ghid_egamiboot") and (GHID_EGAMIBOOT not in nume or
+					z.read(GHID_EGAMIBOOT) != fel["ghid_egamiboot"].encode("utf-8")):
+				raise EroareCopie(_("Copia de pe stick nu e întreagă (lipsește %s).") % GHID_EGAMIBOOT, FISIER_STRICAT)
 			for n in (NUME_VERSIUNE, fel["kernel"], rootfs, NUME_MARCAJ) + tuple(p[0] for p in fel["in_plus"]):
 				if sc + "/" + n not in nume:
 					raise EroareCopie(_("Copia de pe stick nu e întreagă (lipsește %s).") % n, FISIER_STRICAT)
@@ -1642,7 +1692,7 @@ def verifica(cale_zip, radacina=None, amprenta=None, progres=None, oprit=None, l
 	except (zipfile.BadZipFile, OSError, KeyError) as eroare:
 		raise EroareCopie(_("Copia de pe stick nu se poate citi înapoi (%s). Încearcă din nou, pe alt stick.") % (
 			getattr(eroare, "strerror", None) or eroare.__class__.__name__), FISIER_STRICAT)
-	# fisierul e intreg; acum marcajul fata de receptor, ca instalarea, cu toleranta garzii pentru locul de multiboot
+	# file is whole; now mark against receiver, like installation, with guard tolerance for the multiboot slot.
 	a = amprenta if amprenta is not None else P.amprenta(radacina)
 	cod, text, _m = P.verificaPachet(text_marcaj, a=a)
 	if cod != P.PACHET_BUN and not (a.get("multiboot") and not P.comparaPornire(m, a)):
@@ -1650,7 +1700,7 @@ def verifica(cale_zip, radacina=None, amprenta=None, progres=None, oprit=None, l
 	return True
 
 
-# ------------------------------------------------------------------------------------------- lucrul pe fir (TV + web)
+# ------------------------------------------------------------------------------------------- thread work (TV + web)
 
 _lacat = threading.Lock()
 _stare = {"lucreaza": False, "oprit": False, "progres": {}, "mediu": "", "rezultat": None, "inceput": 0}
@@ -1682,7 +1732,7 @@ def _textProcent(progres, trecut):
 
 
 def textPas(progres, acum=None):
-	"""„Pasul 2 din 3: ... 45 % (210 din 467 MB). Mai durează cam 6 min.”"""
+	"""„Step 2 of 3: ... 45 % (210 of 467 MB). About 6 min remaining.”"""
 	pas = (progres or {}).get("pas") or PAS_NUCLEU
 	trecut = (acum if acum is not None else time.time()) - ((progres or {}).get("inceput") or time.time())
 	if pas == PAS_NUCLEU:
@@ -1696,23 +1746,38 @@ def textPas(progres, acum=None):
 
 
 def textKexec():
-	"""Cum se pune inapoi o copie facuta dintr-un loc kexec Vu+ 4K: stickul scrie partitia nucleului (acolo sta nucleul
-	kexec, kexec-multiboot-recovery OE-Alliance: mmcblk0p1 pe Solo/Uno/Ultimo 4K) si sistemul din memorie, deci inlocuieste
-	pornirea multipla. Dedus din scriptul OE-Alliance, nemasurat pe un aparat. Scurt: sta si in randul fix al ecranului."""
+	"""How to restore a backup made from a Vu+ 4K kexec slot: the stick writes the kernel partition (where the kexec kernel
+	resides, OE-Alliance kexec-multiboot-recovery: mmcblk0p1 on Solo/Uno/Ultimo 4K) and the system from memory, thus replacing the
+	multiboot. Deduced from the OE-Alliance script, not measured on a device. Short: it also stays in the fixed screen row."""
 	return _("Copia e făcută dintr-un loc de pornire multiplă: pusă cu stickul, se scrie în memoria principală și "
 		"înlocuiește pornirea multiplă (celelalte locuri nu mai pornesc).")
 
 
 def textRestaurareKexec():
 	return _("Păstrează fișierul ZIP întreg pe un disc USB extern. Din locul Kexec pe care vrei să-l înlocuiești, deschide "
-		"Meniu > Setări > Software și firmware > Imagine nouă de pe stick și alege fișierul ZIP. Se înlocuiește numai locul pornit; "
+		"Meniu > Setări > Software și firmware > Instalează o imagine de pe USB și alege fișierul ZIP. Se înlocuiește numai locul pornit; "
 		"Recovery și celelalte locuri se păstrează. Copiile vechi fără marcajul locului Kexec trebuie verificate separat.")
 
 
 def _salvataIn(r):
-	"""Unde a ramas copia: stickul sau discul, ca s-o gaseasca si peste doua zile."""
+	"""Where the backup remained: stick or disk, so it can be found even after two days."""
 	cale = r.get("cale")
 	return " " + _("Salvată pe stick sau disc, în %s.") % os.path.dirname(cale) if cale else ""
+
+
+def _ghidEgamiBoot():
+	return _("Restaurarea copiei în EgamiBoot\n\n"
+		"Nu folosi Recovery sau instalarea de pe stick. Poți suprascrie imaginea din flash și pierde pornirea multiplă.\n\n"
+		"1. Pornește imaginea din flash care gestionează EgamiBoot.\n"
+		"2. Copiază fișierul ZIP întreg, fără să-l dezarhivezi, în /media/egamiboot/EgamiBootUpload/\n"
+		"3. În EgamiBoot, alege instalarea locală, selectează acest ZIP și dă imaginii un nume nou. "
+		"Păstrează imaginile existente. Dacă ți se cere, refuză preluarea setărilor din flash. Copia are deja setările tale.\n"
+		"4. La repornire, alege imaginea cu numele nou în EgamiBoot.\n\n"
+		"Dacă EgamiBoot nu recunoaște arhiva, oprește-te și cere asistență. Nu scrie copia în flash.\n")
+
+
+def _textEgamiBoot():
+	return _("Pune copia înapoi prin EgamiBoot. Citește EgamiBoot.txt din ZIP. Dacă folosești Recovery, poți pierde pornirea multiplă.")
 
 
 def textGata(r):
@@ -1720,6 +1785,9 @@ def textGata(r):
 
 
 def _textGataFaraLoc(r):
+	if r.get("egamiboot"):
+		return _("Copia e gata: %s (%d MB), făcută în %s.") % (r["nume"],
+			(r["marime"] + BLOC - 1) // BLOC, _textDurata(r["secunde"])) + " " + _textEgamiBoot()
 	if r.get("fel") == "dreamone":
 		return _("Copia e gata: %s (%d MB), făcută în %s.") % (r["nume"],
 			(r["marime"] + BLOC - 1) // BLOC, _textDurata(r["secunde"])) + " " + textRecuperareDream()
@@ -1731,13 +1799,15 @@ def _textGataFaraLoc(r):
 			"pe un stick FAT32 (dosarul vuplus ajunge în rădăcina stickului), oprești receptorul, pui stickul și îl pornești."
 			) % (r["nume"], (r["marime"] + 1024 * 1024 - 1) // (1024 * 1024), _textDurata(r["secunde"]))
 		return text + (" " + textKexec() if r.get("kexec") else "")
-	return _("Copia e gata: %s (%d MB), făcută în %s. Se pune înapoi din Meniu, Setări, Software & Firmware, Imagine nouă "
-		"de pe stick.") % (r["nume"], (r["marime"] + 1024 * 1024 - 1) // (1024 * 1024), _textDurata(r["secunde"]))
+	return _("Copia e gata: %s (%d MB), făcută în %s. Se pune înapoi din Meniu, Setări, Software & Firmware, Instalează o imagine "
+		"de pe USB.") % (r["nume"], (r["marime"] + 1024 * 1024 - 1) // (1024 * 1024), _textDurata(r["secunde"]))
 
 
 def textDespre(radacina=None):
 	if (forma(_reguliCopie(radacina)) or {}).get("fel") == "dreamone":
 		return _("Copia Dreambox One păstrează imaginea, canalele, setările și pluginurile.")
+	if _pornireEgamiBoot(radacina):
+		return _("Copia imaginii pornite prin EgamiBoot păstrează canalele, setările și pluginurile tale.")
 	return _("Copia completă are tot ce e pe receptor: imaginea, canalele, setările, pluginurile și modulele de acces. "
 		"Se face pe un stick sau un disc USB, ca un fișier pe care instalarea de pe stick îl pune înapoi exact cum e acum. "
 		"Receptorul rămâne pornit cât se face copia.")
@@ -1748,11 +1818,12 @@ def textRecuperareDream():
 
 
 def textPunere(radacina=None):
-	"""Cum se pune inapoi copia, numai pe Vu+ (pe celelalte, si pe Broadcom cu forma arhivei de pe site, ramane randul fix
-	al ecranului si al paginii web: Imagine noua de pe stick)."""
+	"""Override the default restore hint on the receiver and web page."""
 	f = forma(_reguliCopie(radacina))
 	if f and f["fel"] == "dreamone":
 		return textRecuperareDream()
+	if _pornireEgamiBoot(radacina):
+		return _textEgamiBoot()
 	if not f or f["fel"] not in (FORMA_VUPLUS["fel"], "vuplus-nand"):
 		return ""
 	cmdline = _citesteText(_cale(radacina, "proc/cmdline"), 4096)
@@ -1766,7 +1837,7 @@ def textPunere(radacina=None):
 
 
 def textParole():
-	"""Randul despre parole, pe ecran si in pagina web (hotararea din 11.11.2026: scurt, fara alarma)."""
+	"""Row about passwords, on screen and web page (decision from 11.11.2026: short, no alarm)."""
 	return _("Copia are și parolele (Wi-Fi, interfața web, modulele de acces), deci păstrează stickul ca pe o cheie.")
 
 
@@ -1774,7 +1845,7 @@ def _ruleaza(punct, loc=""):
 	r = None
 	try:
 		try:
-			os.nice(10)  # pe Linux numai acest fir: interfata ramane vie
+			os.nice(10)  # on Linux only this thread: interface remains alive.
 		except OSError:
 			pass
 		if loc:
@@ -1791,7 +1862,7 @@ def _ruleaza(punct, loc=""):
 		r = {"ok": False, "mesaj": _("Copia a fost oprită. Fișierul început s-a șters; pe receptor nu s-a schimbat nimic.")}
 	except EroareCopie as eroare:
 		if eroare.fisier:
-			# fisierul a ramas pe stick: copia s-a scris, verificarea a gasit ceva
+			# file remained on stick: backup was written, verification found something.
 			r = {"ok": False, "mesaj": _("Copia s-a scris pe stick, dar verificarea de la sfârșit a găsit o problemă: %s"
 				) % eroare}
 		else:
@@ -1805,15 +1876,15 @@ def _ruleaza(punct, loc=""):
 			_stare["lucreaza"] = False
 
 
-# ceasul de pe firul enigma2 care arata mesajul de la sfarsit (copia merge si cu ecranul inchis); firul copiei nu
-# atinge interfata
+# clock on the enigma2 thread showing the message at the end (backup works even with screen closed); backup thread does not touch
+# the interface.
 _ceas = []
 
 
 def _pornesteCeasul():
 	try:
 		from enigma import eTimer
-	except Exception:  # in afara lui enigma2 (probele, python3 de pe receptor) nu e ceas si nici mesaj
+	except Exception:  # outside enigma2 (tests, python3 on receiver) there is no clock and no message.
 		return
 	if not _ceas:
 		t = eTimer()
@@ -1826,7 +1897,7 @@ def _pornesteCeasul():
 	_ceas[0].start(1000, False)
 
 
-# ecranele deschise (Screens/HdsCopieImagine.py): cat unul e deschis, rezultatul se vede in el, fara mesajul de deasupra
+# open screens (Screens/HdsCopieImagine.py): while one is open, the result is seen in it, without the message above.
 ecrane = []
 
 
@@ -1847,7 +1918,7 @@ def locuriCopie():
 
 
 def porneste(punct, loc=""):
-	"""(True, text) cand copia a pornit pe firul ei; (False, motiv) altfel."""
+	"""(True, text) when the backup started on its thread; (False, reason) otherwise."""
 	if loc:
 		from Components.HdsCopieLoc import enabled
 		if not enabled():
@@ -1877,7 +1948,7 @@ def opreste():
 
 
 def stare():
-	"""Starea comuna pentru ecran si web: lucreaza, textul pasului, rezultatul ultimei copii."""
+	"""Shared state for screen and web: working, step text, result of the last backup."""
 	with _lacat:
 		lucreaza = _stare["lucreaza"]
 		progres = dict(_stare["progres"])
@@ -1889,7 +1960,7 @@ def stare():
 
 
 def mesajTelevizor(r):
-	"""La sfarsit, un mesaj scurt pe televizor (copia merge si cu ecranul inchis); pe firul enigma2."""
+	"""At the end, a short message on TV (backup works even with screen closed); on the enigma2 thread."""
 	try:
 		from Screens.MessageBox import MessageBox
 		from Tools import Notifications

@@ -1,10 +1,10 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Sursa meteo a temelor: date reale din serviciul imaginii sau din furnizorul deja pornit.
+"""Theme weather source: real data from the image service or from the already started provider.
 
-Constructia nu porneste reteaua. Cat se vede, sursa publica rezultatele asincrone prin
-Weatherinfo, care are deja memorie, limita cererilor si intoarcerea pe firul interfetei.
-Niciun import sau cod preluat din pluginul extern.
+Construction does not start the network. As long as it is visible, the source publishes asynchronous
+results through Weatherinfo, which already has memory, request limit, and return on the interface
+thread. No import or code taken from the external plugin.
 """
 import sys
 from enigma import eTimer
@@ -202,7 +202,7 @@ def _getter(key, unit=None):
 	return value
 
 
-# Nume publice ale aceluiasi contract, toate citesc datele reale ale perioadei cerute.
+# Public names of the same contract, all read real data for the requested period.
 for _name, _key, _unit in (
 	("WeatherSource", "source", None), ("ObservationTime", "observationTime", None),
 	("Sunrise", "sunrise", None), ("Sunset", "sunset", None), ("Moonrise", "moonrise", None),

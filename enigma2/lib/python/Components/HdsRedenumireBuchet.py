@@ -1,42 +1,42 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Redenumirea unui buchet direct din lista buchetelor (0.7.6, RBC).
+"""Renaming a bouquet directly from the bouquet list (0.7.6, RBC).
 
-De ce (Pete29871, LinuxSat 164155 #970561, Octagon SF8008, 15.11.2026): redenumirea unui buchet era numai in
-MENU > Editor > MENU pe buchet > Redenumește buchetul, greu de gasit. Acum: in lista buchetelor, MENU pe buchet >
-Redenumește buchetul (Screens/ChannelSelection.py, ChannelContextMenu), tastatura cu numele de acum, OK, gata. In web:
-butonul "Redenumește buchetul" de langa lista aleasa pe /channels (HdsWebControl/canale_web.py).
+Why (Pete29871, LinuxSat 164155 #970561, Octagon SF8008, 15.11.2026): renaming a bouquet was only in
+MENU > Editor > MENU on bouquet > Rename bouquet, hard to find. Now: in the bouquet list, MENU on bouquet >
+Rename bouquet (Screens/ChannelSelection.py, ChannelContextMenu), keyboard with current name, OK, done. In web:
+"Rename bouquet" button next to the chosen list on /channels (HdsWebControl/canale_web.py).
 
-Cum merge (regula 1f: o tastatura, nimic de confirmat; numele nou vazut in lista e confirmarea):
-- aceeasi functie ca editorul de canale: Components/HdsEditorCanale.Sesiune.redenumeste_buchet (numele curatat,
-  semnul TV/Radio pastrat, Favorite ca in editor), deschisa pe un fir cu deschide_fundal, apoi salveaza_fundal
-  (copia de siguranta, scrierea atomica, reincarcarea buchetelor fara repornire) si inchide; ca
+How it works (rule 1f: a keyboard, nothing to confirm; the new name seen in the list is the confirmation):
+- same function as channel editor: Components/HdsEditorCanale.Session.redenumeste_buchet (cleaned name,
+  TV/Radio sign kept, Favorites as in editor), opened on a thread with deschide_fundal, then
+  salveaza_fundal (backup, atomic write, bouquet reload without reboot) and close; like
   Components/HdsBucheteOrfane.pune_inapoi;
-- numele neschimbat: nimic de salvat, sesiunea se inchide;
-- buchetele refacute de alte module ale imaginii (automat): intrarea nu se arata, web-ul spune de ce;
-- lista deschisa in editor (interfata web) sau editorul ocupat: textul editorului (Ocupat) ajunge la om, nimic
-  schimbat.
+- name unchanged: nothing to save, session closes;
+- bouquets rebuilt by other image modules (automatically): entry not shown, web says why;
+- list opened in editor (web interface) or editor busy: editor text (Busy) reaches the user, nothing
+  changed.
 
-Fisierul nu importa nimic din enigma2 la incarcare: proba de pe PC da un editor fals prin `editor=`
-(teste/test_rbc_redenumire_buchet_075.py)."""
+File imports nothing from enigma2 on load: PC test gives a fake editor via `editor=`
+(tests/test_rbc_redenumire_buchet_075.py)."""
 
 import builtins
 import re
 
-# id_client propriu: cu acelasi cine si id_client, deschide_fundal ar inchide pe tacute editorul deschis pe televizor
+# Own id_client: with the same who and id_client, deschide_fundal would silently close the editor opened on the TV
 ID_CLIENT = "hds-redenumire-buchet"
 _FROM = re.compile(r'FROM BOUQUET "([^"/]{1,250})"')
-# acelasi nume ca editorul (HdsEditorCanaleDate._NUME_FISIER) si importul (HdsImportSurse.TIPAR_BUCHET, 0.7.7): numai
-# buchetele omului, din fisiere userbouquet, si cu diacritice, spatiu sau & in nume (scrisa si aici: fisierul nu
-# importa alte module la incarcare)
+# same name as editor (HdsEditorCanaleDate._FILE_NAME) and import (HdsImportSurse.TIPAR_BUCHET, 0.7.7): only
+# user bouquets, from userbouquet files, and with diacritics, space or & in name (written here too: file
+# imports no other modules on load)
 MAX_OCTETI_NUME = 250
 _TIPAR_NUME = re.compile('^userbouquet\\.[^\\x00-\\x1f\\x7f-\\x9f/\\\\":%\\u2028\\u2029\\ud800-\\udfff]+'
 	'\\.(tv|radio)\\Z')
 
 
 class _NumeBuchet(object):
-	"""_NUME: match(nume) ca la un tipar re (None sau potrivirea), cu lungimea numarata in octeti UTF-8."""
+	"""_NAME: match(name) like a re pattern (None or the match), with length counted in UTF-8 bytes."""
 
 	def match(self, nume):
 		if not isinstance(nume, str):
@@ -49,12 +49,12 @@ class _NumeBuchet(object):
 
 _NUME = _NumeBuchet()
 
-# ultima redenumire (pentru pagina web, care intreaba din nou pana e gata): fel = lucreaza | gata | eroare
+# last rename (for the web page, which asks again until ready): status = working | done | error
 STARE = {"fel": "", "buchet": "", "nume": "", "mesaj": ""}
 
 
 def _(text):
-	"""Traducerea enigma2 (gettext pus in builtins la pornire); pe PC, in probe, textul romanesc."""
+	"""enigma2 translation (gettext put in builtins at boot); on PC, in tests, the Romanian text."""
 	tradu = getattr(builtins, "_", None)
 	return tradu(text) if callable(tradu) else text
 
@@ -64,8 +64,8 @@ def _jurnal(text):
 
 
 def fisier_din_ref(ref_text):
-	"""Fisierul buchetului (userbouquet.x.tv) din referinta lui din lista buchetelor, sau "" pentru orice altceva
-	(radacina bouquets.tv, sateliti, furnizori, randurile puse de imagine)."""
+	"""Bouquet file (userbouquet.x.tv) from its reference in the bouquet list, or "" for anything else
+	(bouquets.tv root, satellites, providers, rows put by the image)."""
 	m = _FROM.search(ref_text or "")
 	if not m:
 		return ""
@@ -92,8 +92,8 @@ def _editor():
 
 
 def automat(fisier, editor=None):
-	"""Textul editorului cand buchetul e refacut de alt modul al imaginii (DAB+ / DVB-T2, DVB-I, ultima scanare:
-	HdsEditorCanale.buchet_automat), altfel "". Un nume nou s-ar pierde acolo: intrarea nu se arata, iar web-ul il spune."""
+	"""Editor text when bouquet is rebuilt by another image module (DAB+ / DVB-T2, DVB-I, last scan:
+	HdsEditorCanale.buchet_automat), otherwise "". A new name would be lost there: entry doesn't show, and web says it."""
 	try:
 		E = editor if editor is not None else _editor()
 		f = getattr(E, "buchet_automat", None)
@@ -104,9 +104,9 @@ def automat(fisier, editor=None):
 
 
 def redenumeste(fisier, nume, la_gata=None, la_eroare=None, editor=None, director=None, sateliti=None):
-	"""Numele nou al buchetului `fisier`, prin editorul de canale, pe un fir. la_gata(nume) dupa salvare (nume = None
-	cand numele era acelasi si nu s-a scris nimic) sau la_eroare(text), pe firul enigma2. -> True daca a pornit, False
-	daca editorul e ocupat sau cererea nu e buna (la_eroare a primit deja textul)."""
+	"""New bouquet name `fisier`, via channel editor, on a thread. la_gata(name) after save (name = None
+	when name was same and nothing written) or la_eroare(text), on enigma2 thread. -> True if started, False
+	if editor is busy or request is bad (la_eroare already received text)."""
 	E = editor if editor is not None else _editor()
 	nume = (nume or "").strip()
 	STARE.update(fel="lucreaza", buchet=fisier or "", nume=nume, mesaj="")
@@ -138,7 +138,7 @@ def redenumeste(fisier, nume, la_gata=None, la_eroare=None, editor=None, directo
 
 	def deschis(s):
 		try:
-			# buchetul sters intre timp: Eroare("Buchetul nu mai există.") din editor
+			# bouquet deleted in the meantime: Error("Bouquet no longer exists.") from editor
 			rez = s.redenumeste_buchet(fisier, nume)
 			if rez is None:
 				inchide(s)

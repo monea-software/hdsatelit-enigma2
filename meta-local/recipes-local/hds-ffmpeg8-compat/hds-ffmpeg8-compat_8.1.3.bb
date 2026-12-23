@@ -11,7 +11,9 @@ DEPENDS = "openssl zlib alsa-lib srt"
 HDS_FFMPEG8_ARCH_ARGS = ""
 HDS_FFMPEG8_ARCH_ARGS:h8 = "--disable-neon --disable-vfpv3"
 inherit pkgconfig
-COMPATIBLE_HOST = "arm.*-linux"
+# FAA1712C (17.12.2026): also aarch64 (Dreambox One/Two and the Amlogic boxes share the aarch64 feed directory; the
+# feed gate asks this package on every receiver). Same private libraries and soname checks as on ARM.
+COMPATIBLE_HOST = "(arm|aarch64).*-linux"
 
 # Nu devine furnizorul global FFmpeg si nu suprascrie bibliotecile imaginii.
 PRIVATE_LIBS = "libavcodec.so.62 libavformat.so.62 libavdevice.so.62 libavfilter.so.11 libavutil.so.60 libswresample.so.6 libswscale.so.9"

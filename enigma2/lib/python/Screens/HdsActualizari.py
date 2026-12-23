@@ -2,31 +2,31 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsActualizari: ecranul "Actualizare software" (Meniu > Setări > Software & Firmware), actualizarile prin pachete de
-# pe stb.hdsatelit.com. Logica si starea sunt in Components/HdsActualizari.py, aceleasi pentru pagina web
-# /updates (HdsWebControl/actualizari_web.py); ecranul doar arata si porneste.
+# HdsActualizari: "Software update" screen (Menu > Settings > Software & Firmware), updates via packages from
+# stb.hdsatelit.com. Logic and status are in Components/HdsActualizari.py, the same for web page
+# /updates (HdsWebControl/actualizari_web.py); screen only shows and starts.
 #
-# Randurile ca la "Copia setărilor" (eticheta si valoarea, skinul de rezerva al scanerelor cand skinul nu are ecranul
-# HdsActualizariScreen): versiunea instalata (0.3.2; imaginea de baza numai la avertizarea de imagine noua), canalul,
-# versiunea de pe server, ce se instaleaza (cate un rand pe pachet, versiunea de acum si cea noua), verificarea
-# zilnica. Sub lista: "Ce e nou" al actualizarii, sau de ce trebuie imagine noua, sau
-# ce nu a mers. Tastele: ROSU inapoi, VERDE instaleaza (numai cand se poate; o singura comanda, cu efectul spus pe randul
-# de stare: actualizarea rapida cauta, instaleaza si reporneste interfata singura cand receptorul e liber), GALBEN cauta
-# din nou, ALBASTRU porneste sau opreste verificarea zilnica. Repornirea e pe calea sigura (TryQuitMainloop 3, ca
-# "Restart Interface" din meniu); pana atunci nimic altceva nu mai porneste de aici. Din 0.7.8 (RIA) inca un rand,
-# "Repornire singura" Da/Nu (OK schimba): Da = inainte de repornire numaratoarea pe televizor, Nu = intrebarea de dinainte
-# (Components/HdsActualizari, NUMARATOARE_S). Din 0.7.8 (RPR8) randul "Repară imaginea" (OK porneste, fara intrebari): pune la
-# loc din feedul semnat fisierele imaginii sterse (Components/HdsActualizari.reparaImaginea), spune ce a pus la loc sau ca
-# imaginea e intreaga si reporneste interfata cu numaratoarea obisnuita; perechea din pagina web e butonul cu acelasi nume.
-# Din 0.8.0 (AUT1) randul "Actualizări automate" Da/Nu (OK schimba, Da din fabrica): versiunile noi din feed se instaleaza
-# singure in standby sau noaptea (Components/HdsActualizari, AUTO_CEAS_S); perechea din pagina web e butonul cu acelasi nume.
+# Lines like "Copy settings" (label and value, scanner backup skin when skin doesn't have HdsActualizariScreen
+# screen): installed version (0.3.2; base image only at new image warning), channel, server version, what
+# is being installed (one line per package, current and new version), daily check. Below list: "What's
+# new" of the update, or why new image is needed, or what didn't work. Keys:
+# RED back, GREEN install (only when possible; a single command, with effect stated on status line: quick update
+# searches, installs and restarts interface by itself when receiver is free), YELLOW search again, BLUE starts
+# or stops daily check. Restart is on the safe path (TryQuitMainloop 3, like "Restart Interface" from
+# menu); until then nothing else starts from here. From 0.7.8 (RIA) another line, "Auto restart" Yes/No
+# (OK changes): Yes = before restart countdown on TV, No = previous question (Components/HdsActualizari,
+# NUMARATOARE_S). From 0.7.8 (RPR8) line "Repair image" (OK starts, without questions): puts back deleted image
+# files from signed feed (Components/HdsActualizari.reparaImaginea), says what it put back or that image is
+# whole and restarts interface with usual countdown; pair on web page is button with same name. From 0.8.0
+# (AUT1) line "Automatic updates" Yes/No (OK changes, Yes by default): new versions from feed install themselves
+# in standby or at night (Components/HdsActualizari, AUTO_CEAS_S); pair on web page is button with same name.
 #
-# "Ce e nou": noutatile tuturor versiunilor de la cea instalata pana la cea de pe server,
-# grupate pe versiuni (Components/HdsActualizari.text_noutati), pot avea zeci de randuri. Textul de sub lista e un
-# ScrollLabel (acelasi nume si loc, "preview", deci merge cu orice skin care are ecranul): STANGA/DREAPTA si CH+/CH-
-# (si |<< >>|) dau pagina textului, SUS/JOS raman pe lista; bara de derulare apare cand textul nu incape, iar randul de
-# stare spune pagina si tastele. Fontul textului nu se mai micsoreaza ca sa incapa (potriveste_textul numai pe stare);
-# un text neschimbat nu se scrie din nou, ca pagina aleasa sa ramana la fiecare reimprospatare.
+# "What's new": news of all versions from the installed one to the one on server,
+# grouped by version (Components/HdsActualizari.text_noutati), can have dozens of lines. Text below list
+# is a ScrollLabel (same name and place, "preview", so it works with any skin that has the screen): LEFT/RIGHT
+# and CH+/CH- (and |<< >>|) give text page, UP/DOWN stay on list; scroll bar appears when text doesn't fit,
+# and status line says page and keys. Text font no longer shrinks to fit (potriveste_textul only on status);
+# an unchanged text is not written again, so chosen page remains at each refresh.
 
 from Components.ActionMap import ActionMap
 from Components.Label import Label
@@ -41,7 +41,7 @@ from Components import HdsActualizari as A
 from Components import HdsPachete as P
 from Components.HdsCursorLista import pune_randurile
 
-# coloana etichetei (440 la 1920, ca la scanere); valoarea are restul randului
+# label column (440 to 1920, as in scanners); value has the rest of the row
 COTE = {"eticheta": 440}
 
 
@@ -50,8 +50,8 @@ def _nimic():
 
 
 def _ngettext(unu, multe, n):
-	"""ngettext din traducerea enigma2 (Components/HdsImportSurse.ngettext, formele din Plural-Forms ale limbii); fara
-	modul (probele de pe PC cu inlocuitori), regula romaneasca, fiindca msgid-urile sunt in romana."""
+	"""ngettext from enigma2 translation (Components/HdsImportSurse.ngettext, forms from Plural-Forms of the language);
+	without module (PC tests with substitutes), Romanian rule, because msgids are in Romanian."""
 	try:
 		from Components.HdsImportSurse import ngettext
 	except ImportError:
@@ -60,26 +60,26 @@ def _ngettext(unu, multe, n):
 
 
 def text_pachete(n, marime):
-	"""Un pachet, 14 MB; 2 pachete, 14 MB; 20 pachete, 1 GB: pluralul dupa numar, cu formele limbii (inainte,
-	randul „De instalat” si intrebarea instalarii scriau „1 pachete”)."""
-	# numele ngettext: asa il cauta xgettext (po/Makefile.am)
+	"""One package, 14 MB; 2 packages, 14 MB; 20 packages, 1 GB: plural after number, with language forms (before,
+	the "To install" row and installation prompt wrote "1 packages")."""
+	# ngettext name: this is how xgettext looks for it (po/Makefile.am)
 	ngettext = _ngettext
 	return ngettext("%d pachet, %s", "%d pachete, %s", n) % (n, marime)
 
 
 TASTE = ("key_red", "key_green", "key_yellow", "key_blue")
-# dupa textul unei taste si intre taste, cand se aseaza dupa texte (masurat in 13 limbi la 130%: franceza si poloneza
-# au nevoie de aproape tot randul)
+# after a key's text and between keys, when laying out after texts (measured in 13 languages at 130%: French and
+# Polish need almost the entire row)
 TASTA_DUPA_TEXT = 2
 TASTE_SPATIU = 12
 
 
 def locuri_taste(latimi, locuri, spatiu_minim, sfarsit=None):
-	"""Unde stau tastele colorate pe randul lor. latimi = latimea de care are nevoie fiecare tasta (bara de culoare,
-	distanta pana la text si textul), locuri = [(x, latime)] din skin, sfarsit = capatul randului (implicit capatul
-	ultimului loc). Cand fiecare incape in locul ei: None (raman ca in skin). Altfel [(x, latime)] noi pe acelasi rand:
-	fiecare tasta cat ii trebuie, restul impartit egal intre ele, cel putin `spatiu_minim`; cand nici asa nu incap
-	toate (HdsActualizari._aseazaTastele micsoreaza intai literele), locul ramas se imparte in proportie cu nevoile."""
+	"""Where colored keys sit on their row. widths = width each key needs (color bar, distance to text and
+	text), locations = [(x, width)] from skin, end = end of row (default end of last location). When each fits
+	in its place: None (remain as in skin). Otherwise new [(x, width)] on the same row: each key gets what it
+	needs, the rest divided equally among them, at least `spatiu_minim`; when even then they don't all fit
+	(HdsActualizari._arrangeKeys shrinks letters first), the remaining space is divided in proportion to needs."""
 	if not locuri or len(latimi) != len(locuri) or all(w <= l for w, (_x, l) in zip(latimi, locuri)):
 		return None
 	inceput = locuri[0][0]
@@ -101,7 +101,7 @@ def locuri_taste(latimi, locuri, spatiu_minim, sfarsit=None):
 
 
 class HdsAnuntActualizare(Screen):
-	"""Anunțul peste vizionarea normală. OK/verde instalează, EXIT/roșu amână."""
+	"""Announcement over normal viewing. OK/green installs, EXIT/red postpones."""
 	def __init__(self, session, text, cheie):
 		Screen.__init__(self, session)
 		self.cheie = cheie
@@ -125,7 +125,10 @@ class HdsAnuntActualizare(Screen):
 			inaltime-160, latime-80, font-4, inaltime-80, buton, font, latime-40-buton, inaltime-80, buton, font)
 		self["titlu"] = Label(_("Actualizare importantă"))
 		self["text"] = ScrollLabel(text)
-		self["nota"] = Label(fill(_("Actualizarea se instalează și apoi interfața se repornește când receptorul este liber."), self._nota_latime))
+		nota = (A.actualizari.rezultat.get("nota_dolby") or _("La sfârșit receptorul trebuie repornit, ca să încarce driverul nou al plăcii.")) \
+			if A.actualizari.rezultat.get("repornire_receptor") else \
+			_("Actualizarea se instalează și apoi interfața se repornește când receptorul este liber.")
+		self["nota"] = Label(fill(nota, self._nota_latime))
 		self["key_green"] = Label(_("Actualizează acum"))
 		self["key_red"] = Label(_("Mai târziu"))
 		self["actions"] = ActionMap(["OkCancelActions", "ColorActions", "DirectionActions"], {
@@ -137,7 +140,7 @@ class HdsAnuntActualizare(Screen):
 		self.onLayoutFinish.append(self._aseaza)
 
 	def _aseaza(self):
-		# Alinierea și împărțirea pe rânduri se refac după orice schimbare a limbii.
+		# Alignment and row splitting are redone after any language change.
 		for nume in ('key_red', 'key_green'):
 			inst = self[nume].instance
 			if inst is not None:
@@ -205,8 +208,8 @@ class HdsActualizari(Screen):
 		}
 		actiuni.update((nume, _nimic) for nume in TASTE_RIDICATE)
 		self["actions"] = ActionMap(["OkCancelActions", "ColorActions", "DirectionActions"], actiuni, -1)
-		# CH+/CH- (si |<< >>|): contextul listei de canale, ca la Extensii; tastele colorate din el merg la aceleasi
-		# functii ca in ColorActions (altfel jurnalul ar scrie "unknown action" la fiecare tasta colorata)
+		# CH+/CH- (and |<< >>|): channel list context, like in Extensions; colored keys in it go to the same functions
+		# as in ColorActions (otherwise the log would write "unknown action" for every colored key)
 		self["pagini"] = ActionMap(["ChannelSelectBaseActions"], {
 			"nextBouquet": self.paginaSus,
 			"prevBouquet": self.paginaJos,
@@ -223,7 +226,7 @@ class HdsActualizari(Screen):
 		self.onFirstExecBegin.append(self._prima)
 		self.onLayoutFinish.append(self._potrivesteTextele)
 		self.onLayoutFinish.append(self._aseazaTastele)
-		# paginile textului se stiu abia dupa asezarea ferestrei (ScrollLabel.applySkin)
+		# text pages are known only after window layout (ScrollLabel.applySkin)
 		self.onLayoutFinish.append(self._scrieStarea)
 		self._arata()
 
@@ -236,18 +239,18 @@ class HdsActualizari(Screen):
 			self._reparaLaPornire = False
 			self.repara()
 			return
-		# la deschidere se cauta singur; nu si cand instalarea a terminat si asteapta repornirea
+		# on open it searches itself; not when installation finished and is waiting for restart
 		if not self.a.ocupat() and not self.a.repornire:
 			self.a.cauta()
 
 	def _potrivesteTextele(self):
-		# numai randul de stare: textul de sub lista se deruleaza, deci literele lui raman cat le-a ales omul
+		# only status row: text below the list scrolls, so its letters remain as the user chose them
 		font, marime = self._fonturi["stare"]
 		self._potriveste(self["stare"], font, marime)
 
-	# ---- textul de sub lista, pe pagini
+	# ---- text below the list, in pages
 	def _pagina(self):
-		"""(pagina, pagini) a textului de sub lista, sau None cand incape intreg (ScrollLabel.pages e None atunci)"""
+		"""(page, pages) of the text below the list, or None when it fits entirely (ScrollLabel.pages is None then)"""
 		p = self["preview"]
 		total = getattr(p, "pages", None)
 		if not total or total < 2:
@@ -261,10 +264,10 @@ class HdsActualizari(Screen):
 
 	def _scrieStarea(self):
 		text = self._stare
-		# 0.7.8 (RPR8): pe randul "Repară imaginea", ce face
+		# 0.7.8 (RPR8): on the "Repair image" row, what it does
 		if not text and self._cheie() == "repara" and getattr(A, "TEXT_REPARA_NOTA", None):
 			text = _(A.TEXT_REPARA_NOTA)
-		# 0.8.0 (AUT1): pe randul "Actualizări automate", ce face
+		# 0.8.0 (AUT1): on the "Automatic updates" row, what it does
 		if not text and self._cheie() == "automat" and getattr(A, "TEXT_AUTOMAT_NOTA", None):
 			text = _(A.TEXT_AUTOMAT_NOTA)
 		if not text and self._cheie() == "anunt_important":
@@ -284,7 +287,7 @@ class HdsActualizari(Screen):
 		self["preview"].pageDown()
 		self._scrieStarea()
 
-	# ---- randurile
+	# ---- rows
 	def _randuri(self):
 		st = self.a.stare_publica()
 		r = st["rezultat"]
@@ -294,8 +297,8 @@ class HdsActualizari(Screen):
 		def rand(eticheta, valoare, cheie, stins=False):
 			from Screens.ScanerCablu import valoare_scurta
 			randuri.append((eticheta, cheie, valoare_scurta(valoare, COTE), self._culoare_stinsa if stins else self._culoare))
-		# omul vede numai versiunea (0.3.2); imaginea de baza (de pe stick) e un detaliu, aratat la avertizarea de imagine
-		# noua, unde conteaza
+		# the user only sees the version (0.3.2); the base image (from USB) is a detail, shown at new image warning,
+		# where it matters
 		rand(_("Versiunea instalată"), st["imagine_text"] or _("necunoscută"), "imagine")
 		if r.get("stare") == A.IMAGINE_NOUA and img["baza"]:
 			rand(_("Imaginea de bază"), img["baza"], "baza", stins=True)
@@ -304,7 +307,7 @@ class HdsActualizari(Screen):
 		rand(_("Canalul"), canal, "canal", stins=not st["canal"])
 		server = r.get("server") or {}
 		if r.get("stare") in (A.LA_ZI, A.DISPONIBILA, A.IMAGINE_NOUA, "instalata", "eroare-instalare"):
-			# "actualizare" (numarul intern) 0 = feedul bazei fara pachete
+			# "update" (internal number) 0 = base feed without packages
 			if server.get("actualizare"):
 				pe_server = "%s (%s)" % (server.get("versiune") or "?", server.get("data") or "?")
 			else:
@@ -316,28 +319,28 @@ class HdsActualizari(Screen):
 			for p in pachete:
 				rand(p["titlu"], _("de la %s la %s") % (p["de_la_scurt"], p["la_scurt"]), "pachet:" + p["nume"], stins=True)
 		rand(_("Verificare zilnică"), _("Pornită") if st["zilnic"] else _("Oprită"), "zilnic")
-		# 0.7.8 (RIA): setarea repornirii singure dupa actualizare (OK schimba; eticheta scurta, ca sa incapa in coloana),
-		# perechea din pagina web; cu un Components/HdsActualizari mai vechi in memorie (interfata nerepornita dupa
-		# actualizare) randul lipseste
+		# 0.7.8 (RIA): setting auto restart after update (OK toggles; short label, to fit in column), pair from
+		# web page; with an older Components/HdsActualizari in memory (interface not restarted after
+		# update) the row is missing
 		singura = _repornireSingura()
 		if singura is not None:
 			rand(_("Repornire singură"), _("Da") if singura else _("Nu"), "repornire")
-		# 0.8.0 (AUT1): Actualizari automate (OK schimba), perechea din pagina web; lipseste cu un modul mai vechi in memorie
+		# 0.8.0 (AUT1): Automatic updates (OK toggles), pair from web page; missing with an older module in memory
 		if "automat" in st:
 			rand(_("Actualizări automate"), _("Da") if st["automat"] else _("Nu"), "automat")
 		if "anunt_important" in st:
 			rand(_("Anunțuri importante"), _("Da") if st["anunt_important"] else _("Nu"), "anunt_important")
-		# 0.7.8 (RPR8): "Repară imaginea" (OK); cu un Components/HdsActualizari mai vechi in memorie randul lipseste
+		# 0.7.8 (RPR8): "Repair image" (OK); with an older Components/HdsActualizari in memory the row is missing
 		if getattr(A, "TITLU_REPARA", None) and hasattr(self.a, "reparaImaginea"):
 			rand(_(A.TITLU_REPARA), _("Pornește"), "repara", stins=st["faza"] != "liber" or st["repornire"])
 		return randuri, st
 
 	def _arata(self):
 		randuri, st = self._randuri()
-		# cursorul ramane pe randul lui (dupa cheie) la OK pe "Verificare zilnică" si la reimprospatarile cautarii
+		# cursor remains on its row (after key) on OK on "Daily check" and on search refreshes
 		pune_randurile(self["lista"], randuri)
 		r = st["rezultat"]
-		# sub lista: ce e nou, sau de ce nu se instaleaza, sau ce nu a mers
+		# below the list: what's new, or why it doesn't install, or what failed
 		jos = []
 		if st["mesaj"]:
 			jos.append(st["mesaj"])
@@ -345,7 +348,7 @@ class HdsActualizari(Screen):
 			jos.append(st["text_conflicte_pluginuri"])
 		if r.get("stare") == A.IMAGINE_NOUA:
 			jos.extend(_(t) for t in r.get("texte_motive") or [])
-			jos.append(_(A.TEXT_IMAGINE_NOUA))
+			jos.append(st["text_stare"] if r.get("punte") else _(A.TEXT_IMAGINE_NOUA))
 		elif r.get("stare") in (A.DISPONIBILA, "instalata"):
 			if r.get("nepotrivite"):
 				jos.append(_("Lista pachetelor și starea de pe server nu sunt din aceeași publicare. Caută din nou."))
@@ -361,10 +364,10 @@ class HdsActualizari(Screen):
 		elif r.get("stare") == A.LA_ZI:
 			jos.append(st["text_stare"])
 		text = "\n".join(x for x in jos if x)
-		# reimprospatarile (progresul, verificarea zilnica) nu duc textul inapoi la prima pagina
+		# refreshes (progress, daily check) do not take the text back to the first page
 		if text != self["preview"].getText():
 			self["preview"].setText(text)
-		# randul de stare: pasul in lucru, sau ce urmeaza; dedesubt, pagina textului cand nu incape
+		# status row: step in progress, or what follows; below, text page when it doesn't fit
 		if st["faza"] != "liber":
 			facut, total = st["progres"]
 			text = st["pas"] or ""
@@ -372,10 +375,17 @@ class HdsActualizari(Screen):
 				text = _("Pachete gata: %d din %d. %s") % (facut, total, text)
 			self._stare = text
 		elif st["repornire"]:
-			self._stare = _("Repornește interfața ca să folosești actualizarea (VERDE).")
+			self._stare = _("Repornește receptorul") if st.get("repornire_receptor") else \
+				_("Repornește interfața ca să folosești actualizarea (VERDE).")
 		elif r.get("stare") == A.DISPONIBILA and r.get("poate_instala"):
-			if _repornireSingura() is False:
-				# 0.7.8 (RIA): repornirea singura oprita din setari: la sfarsit se intreaba pe televizor
+			if r.get("repornire_receptor"):
+				self._stare = _("VERDE: instalează versiunea %s.") % (r.get("server") or {}).get("versiune", "") + \
+					" " + (r.get("nota_dolby") or _("La sfârșit receptorul trebuie repornit, ca să încarce driverul nou al plăcii."))
+			elif getattr(A, "_dream_oaspete", lambda: False)():
+				self._stare = _("VERDE: instalează versiunea %s.") % (r.get("server") or {}).get("versiune", "") + " " + \
+					_("La sfârșit receptorul trebuie repornit.")
+			elif _repornireSingura() is False:
+				# With automatic restart disabled, ask at the end.
 				self._stare = _("VERDE: instalează versiunea %s.") % (r.get("server") or {}).get("versiune", "")
 			else:
 				self._stare = _("VERDE: instalează versiunea %s. Interfața repornește apoi singură, când receptorul e "
@@ -394,8 +404,8 @@ class HdsActualizari(Screen):
 		self._aseazaTastele()
 
 	def _tasta(self, nume):
-		"""(eticheta, bara) ale tastei `nume` din skin: eticheta e desenata din StaticText-ul ei, bara (FixedLabel cu
-		ConditionalShowHide) din convertorul legat de el; None cand skinul nu le are."""
+		"""(label, bar) of the `nume` key from skin: label is drawn from its StaticText, bar (FixedLabel with ConditionalShowHide)
+		from the converter linked to it; None when the skin doesn't have them."""
 		sursa = self[nume]
 		eticheta = bara = None
 		for r in self.renderer:
@@ -407,10 +417,10 @@ class HdsActualizari(Screen):
 		return eticheta, bara
 
 	def _aseazaTastele(self):
-		"""Tastele colorate dupa lungimea textelor lor, cand unul nu incape in locul din skin (locuri_taste); altfel
-		raman ca in skin. Randul merge pana la marginea cadrului. Literele raman la marimea din skin: cand nici asa nu
-		incap, textul care nu incape deruleaza (lib/gui/elabel.h, eDerulare). Locurile si literele din skin se citesc o
-		data, la prima asezare (literele micsorate de o versiune mai veche a ecranului revin la marimea din skin)."""
+		"""Colored keys by their text length, when one doesn't fit in the skin location (locuri_taste); otherwise they
+		remain as in the skin. The row goes to the frame edge. Letters remain at skin size: when even then they don't
+		fit, the text that doesn't fit scrolls (lib/gui/elabel.h, eDerulare). Locations and letters from the skin are
+		read once, at the first layout (letters shrunk by an older version of the screen return to skin size)."""
 		if getattr(self, "instance", None) is None:
 			return
 		try:
@@ -461,7 +471,7 @@ class HdsActualizari(Screen):
 		except Exception as e:
 			print("[HdsActualizari] tastele: %r" % (e,))
 
-	# ---- tastele
+	# ---- keys
 	def _cheie(self):
 		c = self["lista"].getCurrent()
 		return c[1] if c else ""
@@ -494,8 +504,8 @@ class HdsActualizari(Screen):
 		self._arata()
 
 	def repara(self):
-		"""0.7.8 (RPR8): "Repară imaginea", un singur pas, fara intrebari: cautarea cu reparatia, reinstalarea pachetelor cu
-		fisiere sterse si repornirea interfetei cu numaratoarea (Components/HdsActualizari.reparaImaginea)"""
+		"""0.7.8 (RPR8): "Repair image", a single step, no prompts: search with repair, reinstalling packages with deleted
+		files and restarting the interface with countdown (Components/HdsActualizari.reparaImaginea)"""
 		if self.a.repornire or self.a.ocupat() or getattr(self.a, "rapid", False):
 			return
 		try:
@@ -528,9 +538,9 @@ class HdsActualizari(Screen):
 		r = self.a.rezultat
 		if self.a.ocupat() or not r.get("poate_instala"):
 			return
-		# R11 (analiza "cat mai simplu", 09.11.2026): VERDE e o singura comanda, cu efectul spus dinainte pe randul de
-		# stare: cauta din nou, instaleaza si reporneste interfata singura cand receptorul e liber (nu sub o inregistrare,
-		# o lucrare in fundal sau o intrebare deschisa), ca butonul rapid din pagina web (actualizeazaRapid)
+		# R11 (analysis "as simple as possible", 09.11.2026): GREEN is a single command, with the effect stated beforehand
+		# on the status row: searches again, installs and restarts the interface itself when the receiver is free (not during a
+		# recording, background task or open prompt), like the quick button on the web page (actualizeazaRapid)
 		try:
 			from Components.HdsImagineOnline import porneste_feed
 			pornit = porneste_feed(self.session)
@@ -538,13 +548,14 @@ class HdsActualizari(Screen):
 			print("[HdsActualizari] actualizarea rapida: %r" % (e,))
 			pornit = False
 		if not pornit:
-			# fara actualizarea rapida (pagina web lipsa): calea veche, cu intrebarea ei
+			# without quick update (web page missing): old path, with its prompt
 			server = r.get("server") or {}
 			text = _("Instalezi versiunea %s (%s)?") % (server.get("versiune", ""), text_pachete(len(r.get("pachete") or []),
 				P.marime_text(r.get("marime")) or "?"))
-			# 0.7.7 (DRV): cu driverul placii in plan se reporneste receptorul intreg
-			text += "\n" + (_("La sfârșit receptorul trebuie repornit, ca să încarce driverul nou al plăcii.")
-				if r.get("repornire_receptor") else _("La sfârșit interfața trebuie repornită."))
+			# 0.7.7 (DRV): with board driver in plan the entire receiver is restarted
+			text += "\n" + ((r.get("nota_dolby") or _("La sfârșit receptorul trebuie repornit, ca să încarce driverul nou al plăcii."))
+				if r.get("repornire_receptor") else _("La sfârșit receptorul trebuie repornit.")
+				if getattr(A, "_dream_oaspete", lambda: False)() else _("La sfârșit interfața trebuie repornită."))
 			self.session.openWithCallback(self._confirmat, MessageBox, text, MessageBox.TYPE_YESNO, default=True)
 			return
 		self._arata()
@@ -553,7 +564,7 @@ class HdsActualizari(Screen):
 		if not da:
 			return
 		vazuta = (self.a.rezultat.get("server") or {}).get("actualizare")
-		# ascultatorul intai: sfarsitul instalarii trebuie prins si cand vine imediat
+		# listener first: end of installation must be caught even when it comes immediately
 		self.a.ascultatori.append(self._dupaInstalare)
 		if not self.a.instaleaza(vazuta) and self._dupaInstalare in self.a.ascultatori:
 			self.a.ascultatori.remove(self._dupaInstalare)
@@ -564,22 +575,22 @@ class HdsActualizari(Screen):
 			return
 		if self._dupaInstalare in self.a.ascultatori:
 			self.a.ascultatori.remove(self._dupaInstalare)
-		# 0.7.8 (RIA): dupa o instalare reusita repornirea o duce Components/HdsActualizari (numaratoarea sau intrebarea),
-		# pe drumul modului rapid; aici numai cand nu a pornit-o (un modul mai vechi in memorie, o instalare cazuta)
+		# 0.7.8 (RIA): after a successful installation restart is handled by Components/HdsActualizari (countdown or prompt),
+		# on the quick mode path; here only when it didn't start it (older module in memory, failed installation)
 		if self.a.repornire and not getattr(self.a, "rapid", False):
 			self._intreabaRepornirea()
 
 	def _intreabaRepornirea(self):
-		# HDSatelit: o intrebare cu raspunsuri nu creste peste caseta de text din skin, iar mesajul instalarii
-		# si intrebarea nu incapeau (ultimul rand taiat): la reusita doua randuri scurte; la eroare intai eroarea
-		# intreaga (fereastra fara raspunsuri creste cat textul), apoi intrebarea
+		# HDSatelit: a prompt with answers doesn't grow over the text box in the skin, and the installation
+		# message and prompt didn't fit (last row cut): on success two short rows; on error first the entire
+		# error (window without answers grows with text), then the prompt
 		if self.a.mesaj and (self.a.rezultat or {}).get("stare") != "instalata":
 			self.session.openWithCallback(lambda *a: self._intreaba(""), MessageBox, self.a.mesaj, MessageBox.TYPE_ERROR)
 			return
 		self._intreaba(_("Actualizarea s-a instalat.") + "\n")
 
 	def _intreaba(self, inainte):
-		# HDSatelit: cu memoria decodorului farmitata (si fara inregistrare) se reporneste tot receptorul
+		# HDSatelit: with fragmented decoder memory (and no recording) the entire receiver is restarted
 		intrebare = _("Repornești receptorul acum?") if _codRepornire(self.session, False) == 2 else \
 			_("Repornești interfața acum?")
 		self.session.openWithCallback(self._reporneste, MessageBox, inainte + intrebare,
@@ -588,15 +599,15 @@ class HdsActualizari(Screen):
 	def _reporneste(self, da):
 		if not da:
 			return
-		# calea sigura, aceeasi ca "Restart Interface" din meniu (NU init 4/3); cu memoria decodorului farmitata si fara
-		# inregistrare, TryQuitMainloop 2 (receptorul intreg, ca Repornire din meniu): Components/HdsMemorieDriver.py
+		# safe path, same as "Restart Interface" from menu (NOT init 4/3); with fragmented decoder memory and no
+		# recording, TryQuitMainloop 2 (entire receiver, like Restart from menu): Components/HdsMemorieDriver.py
 		from Screens.Standby import TryQuitMainloop
 		self.session.open(TryQuitMainloop, _codRepornire(self.session, True))
 
 
 def _repornireSingura():
-	"""0.7.8 (RIA): setarea repornirii singure (True/False), sau None cu un Components/HdsActualizari mai vechi in memorie
-	(fisierul acesta, nou de pe disc, cat interfata asteapta repornirea dupa actualizare)"""
+	"""0.7.8 (RIA): auto restart setting (True/False), or None with an older Components/HdsActualizari in memory
+	(this file, new from disk, while interface waits for restart after update)"""
 	f = getattr(A, "repornire_singura", None)
 	if f is None:
 		return None
@@ -607,8 +618,8 @@ def _repornireSingura():
 
 
 def _codRepornire(sesiune, jurnal):
-	"""3 (interfata) sau 2 (receptorul intreg: memoria decodorului farmitata, nicio inregistrare). jurnal=False: numai
-	intrebarea (fara randul din jurnalul paznicului). La orice eroare 3, ca inainte."""
+	"""3 (interface) or 2 (entire receiver: fragmented decoder memory, no recording). log=False: only the
+	prompt (without the row from the watchdog log). On any 3 error, as before."""
 	try:
 		from Components import HdsMemorieDriver as M
 		return M.codRepornireDupaActualizare(sesiune, jurnal=None if jurnal else (lambda text: None))

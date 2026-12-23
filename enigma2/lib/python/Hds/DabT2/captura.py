@@ -1,23 +1,23 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Captura ecranului cu banda HDSatelit.com. Facut de hdsatelit.com.
+"""Screen capture with HDSatelit.com banner. Made by hdsatelit.com.
 
-Pe receptor nu exista PIL, deci banda nu se poate desena peste o poza ca pe calculator (unelte/fa_osd.py).
-Ce e realist si ce facem:
-  1. Afisam banda ca fereastra enigma2 (skin fara imagini, aspect.osd), apoi, dupa 400 ms, rulam `grab` fara -v
-     si fara -o: grab lipeste singur planul video cu OSD-ul, deci iese poza COMPUSA direct pe cutie.
-  2. Imediat dupa, `grab -v` ia cadrul BRUT (fara banda). Cadrul brut se priveste inainte de publicare
-     (regula AdSense) si, la nevoie, banda se recompune pe PC din JSON.
-  3. Langa ele se scrie un JSON cu toate datele (semnal, transponder, post, debit, momentul capturii in UTC).
-`grab` e unealta obisnuita de captura a imaginilor Enigma2 (aio-grab); ruleaza in eConsoleAppContainer, fara
-blocare.
+There is no PIL on the receiver, so the banner cannot be drawn over a picture like on a computer (unelte/fa_osd.py). What
+is realistic and what we do:
+  1. We display the banner as an enigma2 window (skin without images, aspect.osd), then, after 400 ms, we run `grab` without -v and
+     without -o: grab merges the video plane with the OSD itself, so the COMPOSED picture comes out directly on the box.
+  2. Immediately after, `grab -v` takes the RAW frame (without banner). The raw frame is watched before publication
+     (AdSense rule) and, if needed, the banner is recomposed on PC from JSON.
+  3. Next to them, a JSON is written with all data (signal, transponder, station, bitrate, capture time in
+UTC). `grab` is the usual Enigma2 image capture tool (aio-grab); it runs in eConsoleAppContainer, without
+blocking.
 
-Regulile benzii (aceleasi ca in fa_osd.py): scrie HDSatelit.com; locatia (judetul) NU apare; SNR-ul nu se
-transforma in dB, fiindca placa da o valoare relativa: apare „Calitate" in procente.
+Banner rules (same as in fa_osd.py): write HDSatelit.com; location (county) does NOT appear; SNR is not
+converted to dB, because the card gives a relative value: “Quality” appears in percent.
 
-Captura se inregistreaza o singura data cand sunt instalate ambele pluginuri: coordonatorul tine obiectul si
-tasta; al doilea plugin il foloseste pe acelasi.
+Capture is registered only once when both plugins are installed: the coordinator holds the object and
+key; the second plugin uses the same one.
 """
 import json
 import os
@@ -39,9 +39,9 @@ TRANSPORT = {'edi': N_('EDI prin MPE'), 'ts2na': N_('ETI-NA in TS'), 'ts2na12': 
 
 
 def _are(sectiune, nume):
-    """Subsectiunea de config are deja `nume`? hasattr nu e sigur: ConfigSubsection.__getattr__ poate arunca
-    KeyError (nu AttributeError) pentru o cheie lipsa, iar hasattr din Python 3 prinde numai AttributeError. Se
-    citeste dictionarul intern (content.items); unde nu exista, hasattr cu KeyError prins."""
+    """Does the config subsection already have `nume`? hasattr is not safe: ConfigSubsection.__getattr__ can throw
+    KeyError (not AttributeError) for a missing key, and hasattr from Python 3 catches only AttributeError. Read the
+    internal dictionary (content.items); where it does not exist, hasattr with KeyError caught."""
     try:
         return nume in sectiune.content.items
     except (AttributeError, TypeError):
@@ -52,7 +52,7 @@ def _are(sectiune, nume):
         return False
 
 
-# rezerva de pornire (ms): „fara”, apoi secundele cu virgula
+# boot reserve (ms): “none”, then seconds with comma
 REZERVE_MS = ('0', '200', '400', '600', '800', '1000')
 
 
@@ -60,8 +60,8 @@ def variante_rezerva():
     return [(v, _('fara') if v == '0' else '%s s' % ('%g' % (int(v) / 1000.0)).replace('.', ',')) for v in REZERVE_MS]
 
 
-# decodarea sunetului DAB+ redat prin placa (0.7.4): automat = placa pe HiSilicon, in receptor (software) pe celelalte
-# (Broadcom/Vu+ nu stie cadrele de 960 ale DAB+); hotararea o ia releul (sunet_software.alege)
+# DAB+ audio decoding played via board (0.7.4): automatic = board on HiSilicon, software receiver on others
+# (Broadcom/Vu+ does not support 960 DAB+ frames); decision made by relay (sunet_software.alege)
 SUNET = ('automat', 'placa', 'software')
 
 
@@ -70,7 +70,7 @@ def variante_sunet():
 
 
 def configureaza():
-    """config.plugins.hdscomun, comun ambelor pluginuri (se defineste o singura data)."""
+    """config.plugins.hdscomun, common to both plugins (defined only once)."""
     from Components.config import config, ConfigSubsection, ConfigYesNo, ConfigSelection
     if not _are(config.plugins, 'hdscomun'):
         config.plugins.hdscomun = ConfigSubsection()
@@ -81,18 +81,18 @@ def configureaza():
         config.plugins.hdscomun.latime = ConfigSelection(default='1920', choices=[
             ('1920', '1920'), ('1280', '1280')])
     if not _are(config.plugins.hdscomun, 'nedecodabile'):
-        # 0.1.3: feed-urile verificate „nu_se_decodeaza" sunt ascunse din liste si buchete, cat timp setarea e pe nu.
-        # Definita separat: un plugin vechi incarcat primul a creat deja subsectiunea fara ea.
+        # 0.1.3: feeds verified "nu_se_decodeaza" are hidden from lists and bouquets, as long as the setting is on no.
+        # Defined separately: an old plugin loaded first already created the subsection without it.
         config.plugins.hdscomun.nedecodabile = ConfigYesNo(default=False)
     if not _are(config.plugins.hdscomun, 'liste_zilnic'):
-        # 0.2.2: descarcarea zilnica a listelor de pe stb.hdsatelit.com, numai daca omul o porneste (liste.Zilnic)
+        # 0.2.2: daily download of lists from stb.hdsatelit.com, only if the user starts it (liste.Zilnic)
         config.plugins.hdscomun.liste_zilnic = ConfigYesNo(default=False)
     if not _are(config.plugins.hdscomun, 'rezerva'):
-        # 0.2.2: rezerva de la pornirea unui post DAB+ sau DVB-T2 redat prin placa, in milisecunde (citita de
+        # 0.2.2: reserve at the start of a DAB+ or DVB-T2 station played via board, in milliseconds (read by
         # lib/service/servicedvb.cpp, createTsSource -> eHdsFluxHttp::setStartReserve)
         config.plugins.hdscomun.rezerva = ConfigSelection(default='400', choices=variante_rezerva())
     if not _are(config.plugins.hdscomun, 'sunet'):
-        # 0.7.4: cine decodeaza sunetul posturilor DAB+ (releul il primeste in feed, iar la schimbare prin /audio/<setare>)
+        # 0.7.4: who decodes DAB+ station audio (relay receives it in feed, and on change via /audio/<setting>)
         config.plugins.hdscomun.sunet = ConfigSelection(default='automat', choices=variante_sunet())
     return config.plugins.hdscomun
 
@@ -102,12 +102,12 @@ def _zecimal(x, cifre=1):
 
 
 def campuri(date):
-    """Datele adunate -> (lista de campuri text, semnal %, calitate %). Functie pura, probata pe PC."""
+    """Collected data -> (list of text fields, signal %, quality %). Pure function, tested on PC."""
     c = []
 
     def pune(eticheta, valoare):
         if valoare not in (None, '', 'N/A'):
-            # pe 2.7: eticheta tradusa e octeti UTF-8, numele din JSON unicode; totul in aceeasi forma
+            # on 2.7: translated label is UTF-8 bytes, name from JSON unicode; everything in the same form
             c.append('%s: %s' % (compat.text_nativ(eticheta), compat.text_nativ(valoare)))
 
     ctx = date.get('context') or {}
@@ -158,7 +158,7 @@ def dosar_capturi(ales='auto'):
         candidati = list(DOSARE)
     for d in candidati:
         parinte = os.path.dirname(d)
-        # /media/hdd poate fi o legatura spre /run/media/...: ismount pe legatura da False, deci calea reala
+        # /media/hdd can be a link to /run/media/...: ismount on link gives False, so use real path
         if d.startswith('/tmp') or os.path.ismount(os.path.realpath(parinte)):
             try:
                 if not os.path.isdir(d):
@@ -180,8 +180,8 @@ class Captura(object):
         self._container = None
         self._timer = None
         self._termen = None
-        self._conexiuni = []          # manierele timerelor capturii (semnale-obiect: tinute aici)
-        self._legatura_grab = None    # manierul appClosed al containerului grab
+        self._conexiuni = []          # capture timer handlers (signal-objects: kept here)
+        self._legatura_grab = None    # appClosed handler of the grab container
         self._legatura_tasta = None
         self._pasi = []
         self._date = None
@@ -189,7 +189,7 @@ class Captura(object):
         self.in_lucru = False
         self._legat = False
 
-    # ---- tasta lunga INFO, doar daca e ceruta in Setari
+    # ---- long INFO key, only if requested in Settings
     def leaga_tasta(self):
         try:
             cfg = configureaza()
@@ -238,7 +238,7 @@ class Captura(object):
         else:
             date['transponder'] = self._transponder_serviciu()
             date['latime_video'] = latime_serviciu(self.sesiune)
-        # in fundal: /stare al releului, ioctl pe frontend, dosarul (poate trezi discul); nimic din enigma2
+        # in background: relay /status, ioctl on frontend, folder (may wake up disk); nothing from enigma2
         self.fundal.lanseaza(_aduna_in_fundal, lambda ok, r: self._date_venite(date, ctrl, ok, r), url, slot,
                              ctrl is None, configureaza().dosar.value)
 
@@ -273,7 +273,7 @@ class Captura(object):
 
     @staticmethod
     def _semnal_serviciu():
-        """In fundal: primul frontend de satelit prins."""
+        """In background: first satellite frontend caught."""
         for f in range(4):
             cale = '/dev/dvb/adapter0/frontend%d' % f
             if os.path.exists(cale) and tuner.e_satelit(cale):
@@ -317,7 +317,7 @@ class Captura(object):
                 self.fereastra.hide()
             from enigma import eConsoleAppContainer
             c = eConsoleAppContainer()
-            # manier separat de al timerelor: la sfarsitul unui pas se desface doar legatura containerului
+            # handler separate from timers: at the end of a step only the container link is released
             self._legatura_grab = compat.conecteaza(c.appClosed, self._pas_gata)
             self._container = c
             if c.execute(comanda):
@@ -336,7 +336,7 @@ class Captura(object):
             date = dict(self._date or {})
             date['camp_text'], date['semnal_la_suta'], date['calitate_la_suta'] = campuri(date)
             date['titlu'] = _(TITLU)
-            # martorul imaginii e latimea din info-ul serviciului, nu poza: grab poate iesi negru pe HiSilicon
+            # image marker is width from service info, not picture: grab may output black on HiSilicon
             latime = (date.get('context') or {}).get('latime_video', date.get('latime_video', -1))
             date['imagine_confirmata'] = isinstance(latime, int) and latime > 0
             if not date['imagine_confirmata']:
@@ -381,8 +381,8 @@ class Captura(object):
 
 
 def _json_utf8(date):
-    """dict -> octeti JSON in UTF-8, pe Python 3 si pe 2.7. Pe 2.7 textele traduse vin ca octeti UTF-8 si
-    json.dumps(ensure_ascii=False) nu le poate amesteca cu unicode; atunci iese JSON cu \\u (tot valid)."""
+    """dict -> JSON bytes in UTF-8, on Python 3 and 2.7. On 2.7 translated texts come as UTF-8 bytes and
+    json.dumps(ensure_ascii=False) cannot mix them with unicode; then JSON comes out with \\u (still valid)."""
     try:
         text = json.dumps(date, ensure_ascii=False, indent=1, default=str)
         return text if isinstance(text, bytes) else text.encode('utf-8')
@@ -392,11 +392,11 @@ def _json_utf8(date):
 
 
 def _aduna_in_fundal(url, slot, fara_controlor, dosar_ales):
-    """Firul de fundal al capturii: citiri de retea, ioctl si disc. -> dict. Nu atinge enigma2."""
+    """Capture background thread: network, ioctl, and disk reads. -> dict. Does not touch enigma2."""
     rez = {}
     if url:
         try:
-            # fara conexiune tinuta: captura poate fi a celuilalt plugin, iar rezerva ei nu o inchide nimeni
+            # no connection kept: capture may belong to the other plugin, and its reserve is not closed by anyone
             rez['releu'] = fundal.cere_json(url, tine=False)
         except Exception as e:
             rez['releu_eroare'] = '%s' % e
@@ -412,14 +412,14 @@ def _aduna_in_fundal(url, slot, fara_controlor, dosar_ales):
 
 
 def obtine(coord):
-    """Obiectul de captura unic al procesului (tinut de coordonator)."""
+    """The process's unique capture object (held by coordinator)."""
     if coord.captura is None:
         coord.captura = Captura(coord)
     return coord.captura
 
 
 def latime_serviciu(sesiune):
-    """Latimea video a serviciului curent (martorul imaginii), -1 daca nu se stie."""
+    """Video width of current service (image marker), -1 if unknown."""
     try:
         from enigma import iServiceInformation
         s = sesiune.nav.getCurrentService()
@@ -430,7 +430,7 @@ def latime_serviciu(sesiune):
 
 
 def video_asteptat(sesiune):
-    """True daca serviciul curent ar trebui sa aiba imagine (are PID video)."""
+    """True if current service should have an image (has video PID)."""
     try:
         from enigma import iServiceInformation
         s = sesiune.nav.getCurrentService()

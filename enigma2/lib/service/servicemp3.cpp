@@ -1,9 +1,10 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 	/* note: this requires gstreamer 1.0.x and a big list of plugins. */
 	/* The places changed from the GStreamer 0.10 API are marked "GST1.0" below. The file is built only with
 	   --with-gstreamer=yes (lib/service/Makefile.am, `if HAVE_GSTREAMER`). */
 #include <lib/base/ebase.h>
 #include <lib/base/eerror.h>
+#include <lib/base/hdsfir.h>
 #include <lib/base/init_num.h>
 #include <lib/base/init.h>
 #include <lib/base/nconfig.h>
@@ -30,6 +31,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <cstdlib>
 #include <chrono>
 #include <condition_variable>
@@ -44,6 +46,11 @@
 #include <lib/service/hdsvorbire.h>
 #include <gst/pbutils/missing-plugins.h>
 #include <sys/stat.h>
+#include <sys/inotify.h>
+#include <cerrno>
+#include <cstdio>
+#include <unistd.h>
+#include <unistd.h>
 #include <dirent.h>
 #include <endian.h>
 #include <arpa/inet.h>
@@ -81,7 +88,7 @@ static const int ASTEPTARE_PORNIRE_MS = 30000;
 /* the last position is kept only after the first minute and before the last one (pts, 90 kHz) */
 static const pts_t MARGINE_RELUARE = 60 * 90000LL;
 static std::atomic<unsigned> radiouriInOprire(0);
-/* cat asteapta serviciul urmator un radio care se opreste: un driver sau o retea care nu se mai intorc nu lasa serviciul nou fara pornire */
+/* how long the next service waits for a radio that stops: a driver or a network that does not return does not leave the new service without starting */
 static const int ELIBERARE_RADIO_MS = 3000;
 
 bool eServiceMP3::asteaptaEliberareaRadio() { return radiouriInOprire.load() != 0; }
@@ -127,9 +134,9 @@ struct eServiceMP3::Poarta
    takes the lock. Then the pipeline goes to NULL and the cue file is written. */
 typedef std::vector<std::pair<pts_t, unsigned int> > listaCues;
 
-/* Ceasul comun: PTS90k <-> ns, raport exact 100000/9. Impartim inainte de
-   inmultire; -1 este necunoscut, inclusiv la depasirea domeniului ns semnat.
-   ns -> PTS rotunjeste la cel mai apropiat tick, PTS -> ns in jos (< 1 ns). */
+/* Common clock: PTS90k <-> ns, exact ratio 100000/9. Divide before
+   multiplying; -1 is unknown, including when exceeding the signed ns domain.
+   ns -> PTS rounds to the nearest tick, PTS -> ns downwards (< 1 ns). */
 static gint64 nsDinPts(pts_t pts)
 {
 	if (pts < 0) return -1;
@@ -142,7 +149,7 @@ static pts_t ptsDinNs(gint64 ns)
 {
 	if (ns < 0) return -1;
 	pts_t pts = (ns / 100000) * 9 + ((ns % 100000) * 9 + 50000) / 100000;
-	/* Ultimul tick nearest ar depasi ns semnat la conversia inversa. */
+	/* Last nearest tick would exceed signed ns during reverse conversion. */
 	const gint64 maxim = std::numeric_limits<gint64>::max();
 	const pts_t limita = (maxim / 100000) * 9 + (maxim % 100000) * 9 / 100000;
 	return std::min(pts, limita);
@@ -158,8 +165,8 @@ static bool adunaTimp(gint64 a, gint64 b, T &rezultat)
 	return true;
 }
 
-/* Numai PTS33 brut, niciodata o pozitie continua din GST_FORMAT_TIME. Reperul
-   alege epoca, nu pozitia: abaterea reala a mostrei fata de salt ramane. */
+/* Only raw PTS33, never a continuous position from GST_FORMAT_TIME. The reference chooses
+   the epoch, not the position: the actual sample deviation from the jump remains. */
 static pts_t epocaPts33(pts_t brut, pts_t reper)
 {
 	const pts_t ciclu = 1LL << 33;
@@ -173,10 +180,10 @@ static pts_t epocaPts33(pts_t brut, pts_t reper)
 	return rezultat;
 }
 
-/* Contractul sinkului DVB fixat in strat: semnal = PTS brut * 11111 -
-   (segment.start - segment.position). Recuperam tickurile inaintea conversiei
-   exacte. Nu aplicam acest adaptor pozitiilor continue sau altor fabrici.
-   Dupa o schimbare a acestui ABI, adaptorul trebuie revizuit impreuna cu sinkul. */
+/* DVB sink contract fixed in the layer: signal = raw PTS * 11111 -
+   (segment.start - segment.position). We recover ticks before exact conversion.
+   We do not apply this adapter to continuous positions or other factories.
+   After an ABI change, the adapter must be reviewed together with the sink. */
 static pts_t ptsDinDecodorDvb(gint64 semnal, gint64 offset, pts_t reper)
 {
 	if (semnal == -1) return -1;
@@ -194,17 +201,66 @@ static pts_t ptsDinDecodorDvb(gint64 semnal, gint64 offset, pts_t reper)
 	return ptsDinNs(pozitie);
 }
 
+/* The streaming thread never touches the service. Only scalar timestamps
+   cross threads, and the pad can outlive the service during asynchronous stop. */
+struct VideoPts
+{
+	std::mutex lock;
+	unsigned epoch = 0;
+	pts_t input = -1;
+
+	std::string snapshot()
+	{
+		std::lock_guard<std::mutex> guard(lock);
+		if (input < 0) return {};
+		return std::to_string(epoch) + "|" + std::to_string(input);
+	}
+};
+
+static std::shared_ptr<VideoPts> watchVideoPts(GstElement *sink)
+{
+	GstPad *pad = gst_element_get_static_pad(sink, "sink");
+	if (!pad) return {};
+	auto state = std::make_shared<VideoPts>();
+	using Owner = std::shared_ptr<VideoPts>;
+	gst_pad_add_probe(pad, GstPadProbeType(GST_PAD_PROBE_TYPE_BUFFER | GST_PAD_PROBE_TYPE_EVENT_DOWNSTREAM),
+		[](GstPad *, GstPadProbeInfo *info, gpointer data) {
+			VideoPts &s = **static_cast<Owner *>(data);
+			std::lock_guard<std::mutex> guard(s.lock);
+			if (GST_PAD_PROBE_INFO_TYPE(info) & GST_PAD_PROBE_TYPE_BUFFER)
+			{
+				GstBuffer *buffer = GST_PAD_PROBE_INFO_BUFFER(info);
+				if (GST_BUFFER_FLAG_IS_SET(buffer, GST_BUFFER_FLAG_DISCONT)) ++s.epoch;
+				GstClockTime t = GST_BUFFER_PTS(buffer);
+				s.input = t <= G_MAXINT64 ? ptsDinNs(t) : -1;
+			}
+			else
+			{
+				GstEventType type = GST_EVENT_TYPE(GST_PAD_PROBE_INFO_EVENT(info));
+				if (type == GST_EVENT_SEGMENT || type == GST_EVENT_STREAM_START || type == GST_EVENT_EOS)
+				{
+					++s.epoch;
+					s.input = -1;
+				}
+			}
+			return GST_PAD_PROBE_OK;
+		}, new Owner(state), [](gpointer data) { delete static_cast<Owner *>(data); });
+	gst_object_unref(pad);
+	return state;
+}
+
 struct eServiceMP3::FirFilm
 {
+	std::shared_ptr<VideoPts> videoPts;
 	std::mutex lacat;
 	std::condition_variable semnal;
 	/* Set by the bus sync callback before the main loop sees the error. */
 	std::atomic<bool> salturi_oprite{false};
 	GstElement *pipeline;
-	GstElement *text_sink = NULL;     /* referinta proprie pana la distrugerea cozii */
+	GstElement *text_sink = NULL;     /* own reference until queue destruction */
 	bool schimba_subtitrarea = false, subtitrare_in_lucru = false;
 	int subtitrare_pid = -1;
-	int subtitrare_aplicata = 0;      /* aceeasi pista initiala ca in serviciu */
+	int subtitrare_aplicata = 0;      /* same initial track as in the service */
 	bool subtitrare_salt = false, subtitrare_resync = false;
 	unsigned subtitrare_generatie = 0;
 	std::shared_ptr<Poarta> poarta;
@@ -214,7 +270,7 @@ struct eServiceMP3::FirFilm
 	bool salt;				/* a jump is waiting: only the last one asked is kept */
 	bool salt_derulare;			/* the waiting jump is a step of fast winding (the end of the winding drops it) */
 	gint64 salt_ns;
-	/* Sub lacat; numai un salt executat cu succes schimba reperul epocii. */
+	/* Locked; only a successfully executed jump changes the epoch reference. */
 	pts_t reper_ceas = -1;
 	unsigned generatie_ceas = 0;
 	bool salt_in_lucru = false;
@@ -224,6 +280,7 @@ struct eServiceMP3::FirFilm
 	bool schimba_sunetul;			/* the sound changes sink (the equalizer on a radio stream): sunet_nou, NULL = by rank */
 	bool sunet_asteapta_alsa = false;
 	bool radio = false;
+	bool audio_cedat = false;		/* External commentary owns audio0. Protected by lacat. */
 	bool prima_pornire = true;
 	bool decodor_recuperabil = false;
 	/* 0: first start, 1: retiring that start, 2: the only retry. Never reset on pause/play. */
@@ -231,6 +288,13 @@ struct eServiceMP3::FirFilm
 	std::atomic<bool> decodor_terminat{false};
 	std::atomic<bool> decodor_anulat{false};
 	bool reface_decodor = false;
+#if HAVE_HISILICON
+	bool proba_vfmw = false, vfmw_incheiat = false;
+	std::atomic<bool> eroare_vfmw{false};
+	gint64 vfmw_timp = 0;
+	unsigned long long vfmw_intrare = 0;
+	unsigned vfmw_generatie = 0;
+#endif
 	unsigned long long egal_pregatire = 0;
 	GstElement *sunet_nou;
 	bool opreste, oprit;
@@ -247,8 +311,8 @@ struct eServiceMP3::FirFilm
 
 static pts_t pozitiePistaFilm(std::shared_ptr<eServiceMP3::FirFilm> f);
 
-/* Apelata cu lacatul cozii luat. GStreamer ruleaza numai dupa eliberarea lui:
-   interfata poate alege alta pista, relua filmul sau opri chiar in timpul schimbarii. */
+/* Called with the queue lock held. GStreamer runs only after releasing it: the
+   interface can choose another track, resume the movie or stop even during the change. */
 static bool schimbaPistaFilm(std::shared_ptr<eServiceMP3::FirFilm> f, std::unique_lock<std::mutex> &l)
 {
 	if (!f->schimba_subtitrarea || f->pauza || f->salturi_oprite.load())
@@ -258,7 +322,7 @@ static bool schimbaPistaFilm(std::shared_ptr<eServiceMP3::FirFilm> f, std::uniqu
 	GstState stare = GST_STATE_VOID_PENDING, tinta = GST_STATE_VOID_PENDING;
 	GstStateChangeReturn rezultat = gst_element_get_state(f->pipeline, &stare, &tinta, 0);
 	l.lock();
-	/* Pauza/pregatirea pot tine selectorul blocat. Reluarea si starea au prioritate. */
+	/* Pause/preparation can keep the selector locked. Resume and state have priority. */
 	if (f->opreste || f->pauza || generatie != f->subtitrare_generatie ||
 			rezultat == GST_STATE_CHANGE_FAILURE || stare != GST_STATE_PLAYING || tinta != GST_STATE_VOID_PENDING)
 		return false;
@@ -272,7 +336,7 @@ static bool schimbaPistaFilm(std::shared_ptr<eServiceMP3::FirFilm> f, std::uniqu
 	if (veche != pid)
 	{
 		g_object_set(G_OBJECT(f->pipeline), "current-text", pid, NULL);
-		/* Golim coada veche inainte de salt; si interfata o goleste cat asteptam. */
+		/* Clear the old queue before the jump; the interface also clears it while waiting. */
 		for (int k = 0; f->text_sink && k < 64; ++k)
 		{
 			GstSample *mostra = NULL;
@@ -286,13 +350,13 @@ static bool schimbaPistaFilm(std::shared_ptr<eServiceMP3::FirFilm> f, std::uniqu
 	f->subtitrare_resync = f->subtitrare_resync || veche != pid;
 	bool salt = resincronizeaza && f->subtitrare_resync && !f->opreste && generatie == f->subtitrare_generatie;
 	l.unlock();
-	/* Citim ceasul acum, pe firul filmului. Alegerea din pauza sau o schimbare lenta
-	   nu trebuie sa intoarca filmul la pozitia veche de la primirea cererii. */
+	/* Read the clock now, on the movie thread. A choice from pause or a slow change
+	   must not return the movie to the old position from the request receipt. */
 	pts_t pozitie = salt ? pozitiePistaFilm(f) : -1;
 	gint64 ns = nsDinPts(pozitie);
 	l.lock();
 	f->subtitrare_in_lucru = false;
-	/* O alegere noua, saltul cerut de om sau oprirea au prioritate. */
+	/* A new choice, the jump requested by the user or stop have priority. */
 	if (!f->opreste && !f->salturi_oprite.load() && generatie == f->subtitrare_generatie && !f->salt && pozitie > 90000 && ns >= 0)
 	{
 		f->salt = true;
@@ -398,11 +462,11 @@ static void golesteSinkurile(GstElement *pipeline)
 	}
 }
 
-/* Saltul unui fisier pleaca din sursa decodata, inaintea selectoarelor.
-   Trimiterea prin playbin tine lacatul reader al selectorului in apelul upstream;
-   demuxerul trimite sincron FLUSH_START inapoi si poate cere writer pe acelasi
-   selector sau poate astepta un fir EOS care cere writer. Un pad al sursei
-   decodate ajunge la acelasi demuxer fara sa tina lacatul selectorului. */
+/* A file jump starts from the decoded source, before the selectors. Sending
+   through playbin holds the selector's reader lock in the upstream call; the demuxer
+   sends FLUSH_START back synchronously and can request a writer on the same
+   selector or wait for an EOS thread that requests a writer. A decoded
+   source pad reaches the same demuxer without holding the selector lock. */
 static gboolean saltaFilm(GstElement *pipeline, gint64 ns, int fel, bool fisier)
 {
 	GstPad *iesire = NULL;
@@ -505,6 +569,10 @@ static void eticheteazaDecodorFilm(std::shared_ptr<eServiceMP3::FirFilm> f, GstM
 		GUINT_TO_POINTER(generatie + 1), NULL);
 	if (GST_MESSAGE_TYPE(message) == GST_MESSAGE_EOS)
 		f->decodor_terminat.store(true);
+#if HAVE_HISILICON
+	if (GST_MESSAGE_TYPE(message) == GST_MESSAGE_ERROR)
+		f->eroare_vfmw.store(true);
+#endif
 }
 
 static bool mesajVechiDecodorFilm(std::shared_ptr<eServiceMP3::FirFilm> f, GstMessage *message)
@@ -591,11 +659,127 @@ static bool refaceDecodorFilm(std::shared_ptr<eServiceMP3::FirFilm> f, std::uniq
 	return true;
 }
 
+#if HAVE_HISILICON
+/* Only schedule work from the size timer. Never query a sink or firmware on the GUI thread. */
+static void cereProbaVfmw(const std::shared_ptr<eServiceMP3::FirFilm> &f)
+{
+	std::lock_guard<std::mutex> l(f->lacat);
+	if (!f->decodor_recuperabil || f->vfmw_incheiat || f->decodor_generatie.load() || f->opreste)
+		return;
+	f->proba_vfmw = true;
+	f->semnal.notify_all();
+}
+
+/* Accept only the complete empty table. An unknown layout, an active second
+   decoder or an unreadable proc entry must never cause a restart. */
+static bool faraCanalVfmw()
+{
+	FILE *fp = fopen("/proc/vfmw/info", "r");
+	if (!fp)
+		return false;
+	char buf[4097];
+	size_t n = fread(buf, 1, sizeof(buf), fp);
+	bool complet = feof(fp) && !ferror(fp) && n < sizeof(buf);
+	fclose(fp);
+	if (!complet)
+		return false;
+	std::string info(buf, n);
+	const std::string titlu = "\nchan status:\n";
+	size_t pos = info.find(titlu);
+	if (pos == std::string::npos || info.find("VFMW INFO") >= pos ||
+		info.find(titlu, pos + 1) != std::string::npos)
+		return false;
+	pos = info.find_first_not_of(" \t\r\n", pos + titlu.size());
+	return pos != std::string::npos && info.compare(pos, 8, "--------") == 0 &&
+		info.find_first_not_of('-', pos) == info.find('\n', pos) && info.find('\n', pos) != std::string::npos;
+}
+
+static bool intrareFaraCanal(GstElement *pipeline, guint64 &intrare)
+{
+	GstState stare, tinta;
+	if (gst_element_get_state(pipeline, &stare, &tinta, 0) != GST_STATE_CHANGE_SUCCESS ||
+		stare != GST_STATE_PLAYING || tinta != GST_STATE_VOID_PENDING || !faraCanalVfmw())
+		return false;
+	GstContext *ctx = gst_element_get_context(pipeline, "hds-native-license");
+	if (ctx)
+	{
+		gst_context_unref(ctx);
+		return false;
+	}
+	gint64 durata = -1;
+	if (gst_element_query_duration(pipeline, GST_FORMAT_TIME, &durata) && durata > 0)
+		return false;
+	GstElement *sink = NULL;
+	g_object_get(pipeline, "video-sink", &sink, NULL);
+	if (!sink)
+		return false;
+	GstElementFactory *factory = gst_element_get_factory(sink);
+	GstStructure *stats = NULL;
+	if (factory && !strcmp(gst_plugin_feature_get_name(GST_PLUGIN_FEATURE(factory)), "dvbvideosink") &&
+		g_object_class_find_property(G_OBJECT_GET_CLASS(sink), "stats"))
+		g_object_get(sink, "stats", &stats, NULL);
+	gst_object_unref(sink);
+	if (!stats)
+		return false;
+	bool ok = gst_structure_get_uint64(stats, "rendered", &intrare);
+	gst_structure_free(stats);
+	return ok && intrare > 0;
+}
+
+/* A PLAYING sink may accept video without creating a decoder channel. Count
+   buffers at the video sink, not HTTP bytes, audio time or missing PTS. */
+static void verificaVfmw(const std::shared_ptr<eServiceMP3::FirFilm> &f, std::unique_lock<std::mutex> &l)
+{
+	f->proba_vfmw = false;
+	unsigned generatie = f->generatie_ceas;
+	guint64 intrare = 0;
+	l.unlock();
+	bool gol = intrareFaraCanal(f->pipeline, intrare);
+	gint64 acum = g_get_monotonic_time();
+	l.lock();
+	f->vfmw_incheiat = true;
+	if (!gol || f->opreste || f->pauza || f->schimba_starea || f->salt || f->salturi_oprite.load() ||
+		f->decodor_anulat.load() || f->decodor_terminat.load() || f->eroare_vfmw.load() ||
+		f->decodor_generatie.load() || generatie != f->generatie_ceas)
+		return;
+	if (!f->vfmw_timp)
+	{
+		f->vfmw_timp = acum;
+		f->vfmw_intrare = intrare;
+		f->vfmw_generatie = generatie;
+		f->vfmw_incheiat = false;
+		return;
+	}
+	if (generatie != f->vfmw_generatie || acum - f->vfmw_timp < 5 * G_USEC_PER_SEC ||
+		acum - f->vfmw_timp > 9 * G_USEC_PER_SEC || intrare <= f->vfmw_intrare || intrare - f->vfmw_intrare < 25)
+		return;
+	eWarning("[eServiceMP3] VFMW empty twice, video buffers %llu -> %" G_GUINT64_FORMAT ", decoder retry 1/1",
+		f->vfmw_intrare, intrare);
+	f->decodor_generatie.store(1);
+	f->reface_decodor = true;
+}
+#endif
+
 static void firFilm(std::shared_ptr<eServiceMP3::FirFilm> f)
 {
 	std::unique_lock<std::mutex> l(f->lacat);
+	bool audioCedat = false;
 	while (!f->opreste)
 	{
+		/* Reconfigure only playbin's audio branch, including before the first
+		   preroll. Keep the URI, selected tracks, video and subtitles running. */
+		if (audioCedat != f->audio_cedat && !f->decodor_anulat.load())
+		{
+			audioCedat = f->audio_cedat;
+			l.unlock();
+			const guint audio = 1u << 1; // GST_PLAY_FLAG_AUDIO
+			guint flags = 0;
+			g_object_get(f->pipeline, "flags", &flags, NULL);
+			g_object_set(f->pipeline, "flags", audioCedat ? flags & ~audio : flags | audio, NULL);
+			eDebug("[eServiceMP3] IPTV audio %s for external commentary", audioCedat ? "released" : "restored");
+			l.lock();
+			continue;
+		}
 		if (refaceDecodorFilm(f, l))
 			continue;
 		if (f->schimba_sunetul)
@@ -607,8 +791,8 @@ static void firFilm(std::shared_ptr<eServiceMP3::FirFilm> f)
 			f->sunet_nou = NULL;
 			unsigned long long pregatire = f->egal_pregatire;
 			f->egal_pregatire = 0;
-			/* Numai trecerea EQ -> hardware asteapta ALSA veche. O comanda mai noua
-			   (OFF -> ON rapid) sau stop anuleaza asteptarea si sinkul inca nefolosit. */
+			/* Only the EQ -> hardware transition waits for the old ALSA. A newer
+			   command (fast OFF -> ON) or stop cancels the wait and the still unused sink. */
 			std::chrono::steady_clock::time_point limita = std::chrono::steady_clock::now() + std::chrono::milliseconds(ELIBERARE_RADIO_MS);
 			while (!f->opreste && !f->schimba_sunetul && std::chrono::steady_clock::now() < limita &&
 				((f->sunet_asteapta_alsa && eHdsEgalizator::asteaptaEliberareaFluxului()) ||
@@ -648,8 +832,8 @@ static void firFilm(std::shared_ptr<eServiceMP3::FirFilm> f)
 			}
 			g_object_set(G_OBJECT(f->pipeline), "audio-sink", sink, "uri", f->cale.c_str(), NULL);
 			f->prima_pornire = false;
-			/* Hardware este acum inchis. Confirmarea este valabila numai pentru intentia curenta;
-			   stop sau alt toggle invalideaza tokenul inclusiv daca a ajuns deja in coada motorului. */
+			/* Hardware is now closed. The confirmation is valid only for the current intent; stop
+			   or another toggle invalidates the token even if it has already reached the engine queue. */
 			if (pregatire && eHdsEgalizator::existent())
 				eHdsEgalizator::existent()->fluxPregatit(pregatire);
 			l.unlock();
@@ -664,14 +848,24 @@ static void firFilm(std::shared_ptr<eServiceMP3::FirFilm> f)
 		{
 			f->schimba_starea = false;
 			GstState stare = f->pauza ? GST_STATE_PAUSED : GST_STATE_PLAYING;
-			/* Pornirea initiala a oricarui flux sau film: stop-ul unui radio nu mai asteapta, deci sinkul lui poate fi inca
-			   deschis. Nu se deschide nici ALSA noua, nici alt sink, inaintea confirmarii lui NULL. */
+			/* A timed-out stop may still own video0. Share the radio handoff
+			   deadline on the worker, including when a channel restarts itself. */
 			std::chrono::steady_clock::time_point limita = std::chrono::steady_clock::now() + std::chrono::milliseconds(ELIBERARE_RADIO_MS);
 			while (f->prima_pornire && stare > GST_STATE_READY && !f->opreste && !f->schimba_sunetul &&
-				std::chrono::steady_clock::now() < limita && (radiouriInOprire.load() || eHdsEgalizator::asteaptaEliberareaFluxului()))
+				std::chrono::steady_clock::now() < limita && (radiouriInOprire.load() ||
+				(f->decodor_recuperabil && fluxuriInOprire.load()) || eHdsEgalizator::asteaptaEliberareaFluxului()))
 				f->semnal.wait_for(l, std::chrono::milliseconds(20));
+			/* Honour a pause requested while the previous output was closing. */
+			stare = f->pauza ? GST_STATE_PAUSED : GST_STATE_PLAYING;
+			f->schimba_starea = false;
 			if (f->opreste || f->schimba_sunetul)
 				continue;
+			/* The handoff may have changed while waiting for the old radio. */
+			if (audioCedat != f->audio_cedat && !f->decodor_anulat.load())
+			{
+				f->schimba_starea = true;
+				continue;
+			}
 			if (stare == GST_STATE_PLAYING)
 				f->prima_pornire = false;
 			if (stare == GST_STATE_PLAYING && f->egal_pregatire && eHdsEgalizator::existent())
@@ -722,6 +916,13 @@ static void firFilm(std::shared_ptr<eServiceMP3::FirFilm> f)
 			++f->generatie_ceas;
 			continue;
 		}
+#if HAVE_HISILICON
+		if (f->proba_vfmw)
+		{
+			verificaVfmw(f, l);
+			continue;
+		}
+#endif
 		if (f->schimba_subtitrarea && !f->pauza && !f->salturi_oprite.load())
 			f->semnal.wait_for(l, std::chrono::milliseconds(20));
 		else
@@ -734,7 +935,7 @@ static void firFilm(std::shared_ptr<eServiceMP3::FirFilm> f)
 	}
 	l.unlock();
 	std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
-	/* Poarta este inchisa; bus-ul nu mai trimite callback-uri la oprire. */
+	/* The gate is closed; the bus no longer sends callbacks on stop. */
 	GstBus *bus = gst_pipeline_get_bus(GST_PIPELINE(f->pipeline));
 	if (bus)
 	{
@@ -743,14 +944,15 @@ static void firFilm(std::shared_ptr<eServiceMP3::FirFilm> f)
 		gst_object_unref(bus);
 	}
 	golesteSinkurile(f->pipeline);
-	/* NULL este sincron. La radio, o cadere tranzitorie se reincearca numai pe acest fir, de cel mult 10 ori:
-	   audio0 nu se declara liber la esec, dar serviciul urmator nu ramane nici el fara sfarsit in asteptare. */
+	/* Keep the handoff pending across transient shutdown failures. Only
+	   retry on this pipeline's worker, with the original bounded budget. */
+	const bool reincearca = f->radio_in_oprire || (f->in_oprire && f->decodor_recuperabil);
 	for (int incercare = 0; ; ++incercare)
 	{
-		if (gst_element_set_state(f->pipeline, GST_STATE_NULL) != GST_STATE_CHANGE_FAILURE || !f->radio_in_oprire || incercare >= 10)
+		if (gst_element_set_state(f->pipeline, GST_STATE_NULL) != GST_STATE_CHANGE_FAILURE || !reincearca || incercare >= 10)
 			break;
 		if (!incercare)
-			eWarning("[eServiceMP3] radio stop failed; the film thread retries NULL");
+			eWarning("[eServiceMP3] output stop failed; the film thread retries NULL");
 		std::this_thread::sleep_for(std::chrono::milliseconds(200));
 	}
 	if (f->radio_in_oprire)
@@ -792,24 +994,27 @@ static GstElement *sinkFolosit(GstElement *playbin, const char *proprietate)
 	return sink;
 }
 
-/* The sound in a Bluetooth headset or speaker (Components/HdsBluetoothSunet.py): /var/run/hds-bt-sunet holds the ALSA
-   device of the connected headset (bluealsa:DEV=...,PROFILE=a2dp). It is read once, when the film starts (and when the
-   sound comes back from the equalizer). Without the file (the option is off, the headset is not connected) or without
-   alsasink it gives NULL and the sound goes to dvbaudiosink exactly as before. The name keeps "audiosink" (the errors of
-   the sinks are told apart by it) but not "dvbaudiosink": alsasink has no decoder time and no hardware delay. */
+/* Select an ALSA output at playback start and on return from the equalizer.
+   The explicit route from HdsBluetoothSunet always takes precedence. */
 static GstElement *sinkSunetBluetooth()
 {
+	char dispozitiv[256] = {};
 	FILE *f = fopen("/var/run/hds-bt-sunet", "r");
-	if (!f)
-		return NULL;
-	char dispozitiv[256];
-	size_t lung = fread(dispozitiv, 1, sizeof(dispozitiv) - 1, f);
-	fclose(f);
-	while (lung > 0 && (dispozitiv[lung - 1] == '\n' || dispozitiv[lung - 1] == '\r' || dispozitiv[lung - 1] == ' ' ||
-		dispozitiv[lung - 1] == '\t'))
-		--lung;
-	dispozitiv[lung] = 0;
-	if (!lung)
+	if (f)
+	{
+		size_t lung = fread(dispozitiv, 1, sizeof(dispozitiv) - 1, f);
+		fclose(f);
+		while (lung && strchr(" \t\r\n", dispozitiv[lung - 1]))
+			--lung;
+		dispozitiv[lung] = 0;
+	}
+#ifdef HAVE_DREAMBOX_MESON
+	/* A guest kernel may lack the device required by the Dream audio sink.
+	   Decode audio in playbin and use the same HDMI mixer as dreamaudiod. */
+	if (!dispozitiv[0] && ::access("/dev/dvb/adapter0/dreamaudio0", F_OK) < 0 && errno == ENOENT)
+		strcpy(dispozitiv, "dreamhdmi");
+#endif
+	if (!dispozitiv[0])
 		return NULL;
 	GstElement *sink = gst_element_factory_make("alsasink", "hdsbtaudiosink");
 	if (!sink)
@@ -818,12 +1023,12 @@ static GstElement *sinkSunetBluetooth()
 		return NULL;
 	}
 	g_object_set(G_OBJECT(sink), "device", dispozitiv, NULL);
-	eDebug("[eServiceMP3] the sound goes to the Bluetooth headset (%s)", dispozitiv);
+	eDebug("[eServiceMP3] ALSA audio output (%s)", dispozitiv);
 	return sink;
 }
 
-/* Acelasi ceas pentru interfata si FirFilm; nicio citire GStreamer sub lacatul
-   cozii. O mostra suprapusa unui salt/reset nu poate publica epoca veche. */
+/* Same clock for the interface and FirFilm; no GStreamer reading under the queue
+   lock. A sample superimposed on a jump/reset cannot publish the old epoch. */
 static pts_t pozitiePistaFilm(std::shared_ptr<eServiceMP3::FirFilm> f)
 {
 	if (!f) return -1;
@@ -855,7 +1060,7 @@ static pts_t pozitiePistaFilm(std::shared_ptr<eServiceMP3::FirFilm> f)
 			{
 				offset = (gint64)segment->start - (gint64)segment->position;
 				g_signal_emit_by_name(sink, "get-decoder-time", &semnal);
-				/* Zero era folosit de unele decodoare si cand nu redau. */
+				/* Zero was used by some decoders even when not playing. */
 				if (semnal != 0) pozitie = ptsDinDecodorDvb(semnal, offset, reper);
 			}
 			GstEvent *dupa = gst_pad_get_sticky_event(pad, GST_EVENT_SEGMENT, 0);
@@ -868,8 +1073,8 @@ static pts_t pozitiePistaFilm(std::shared_ptr<eServiceMP3::FirFilm> f)
 	if (pozitie < 0)
 	{
 		gint64 ns = -1;
-		/* Query TIME este continuu, chiar daca valoarea e sub un ciclu PTS33.
-		   Nu folosim playbin: appsinkul subtitrarilor poate fi in avans. */
+		/* Query TIME is continuous, even if the value is below a PTS33 cycle.
+		   We do not use playbin: the subtitle appsink can be ahead. */
 		if (gst_element_query_position(sink, GST_FORMAT_TIME, &ns)) pozitie = ptsDinNs(ns);
 	}
 	gst_object_unref(sink);
@@ -1324,7 +1529,7 @@ eServiceMP3::eServiceMP3(eServiceReference ref)
 		   (GST_MESSAGE_ERROR). Without dvbmediasink (the emulator on the PC) playbin chooses by rank, as before. */
 		GstElement *sinkImagine = softwareVideo ? hdsSoftwareVideoSink("dvbvideosink", softwareMode == HDS_SOFTWARE_VIDEO_LOW) : gst_element_factory_make("dvbvideosink", "dvbvideosink");
 #if HAVE_HDS_PCDEC
-		/* PCX1112A: calculatorul nu are dvbvideosink; imaginea ajunge in stratul video al ferestrei SDL (lib/dvb/hdspcsession.cpp) */
+		/* PCX1112A: the computer does not have dvbvideosink; the image reaches the SDL window video layer (lib/dvb/hdspcsession.cpp) */
 		if (!sinkImagine && !softwareVideo)
 			sinkImagine = hdsPcVideoSink();
 #endif
@@ -1333,7 +1538,7 @@ eServiceMP3::eServiceMP3(eServiceReference ref)
 			g_object_set (G_OBJECT (m_gst_playbin), "video-sink", sinkImagine, NULL);
 		else
 			eDebug("eServiceMP3::dvbvideosink is missing: playbin chooses the picture sink by rank");
-		/* a connected Bluetooth headset first (sinkSunetBluetooth), else the decoder of the receiver as before */
+		/* Prefer the selected ALSA output when available. */
 		GstElement *sinkSunet = sinkSunetBluetooth();
 		if (!sinkSunet)
 			sinkSunet = gst_element_factory_make("dvbaudiosink", "dvbaudiosink");
@@ -1419,6 +1624,7 @@ eServiceMP3::eServiceMP3(eServiceReference ref)
 	{
 		GstBus *bus = gst_pipeline_get_bus (GST_PIPELINE (m_gst_playbin));
 		gst_bus_set_sync_handler(bus, gstBusSyncHandler, m_poarta.get(), NULL);  // GST1.0: the 4th argument (GDestroyNotify) is required
+		listenToBus(bus);
 		gst_object_unref(bus);
 		/* Subtitle files next to the film (film.srt, film.ro.srt, .sub, .ass, ...) are found and read by
 		   Components/HdsSubtitrariFilm.py and come through setExternalSubtitles; the old "suburi" for film.srt
@@ -1434,13 +1640,41 @@ eServiceMP3::eServiceMP3(eServiceReference ref)
 		m_fir->pipeline = GST_ELEMENT(gst_object_ref(m_gst_playbin));
 		m_fir->text_sink = subsink ? GST_ELEMENT(gst_object_ref(subsink)) : NULL;
 		m_fir->radio = m_sourceinfo.is_streaming && m_ref.getData(0) == 2;
+		if (m_sourceinfo.is_streaming && !m_fir->radio && !softwareVideo)
+		{
+			GstElement *video = nullptr;
+			g_object_get(m_gst_playbin, "video-sink", &video, NULL);
+			if (video)
+			{
+				m_fir->videoPts = watchVideoPts(video);
+				gst_object_unref(video);
+			}
+		}
 #if HAVE_HISILICON
 		m_fir->decodor_recuperabil = m_sourceinfo.is_streaming && !m_fir->radio && !softwareVideo;
 #endif
 		m_fir->poarta = m_poarta;
 		m_fir->cale = m_ref.path;
-		std::thread(firFilm, m_fir).detach();
-		setBufferSize(m_buffer_size);
+		std::shared_ptr<FirFilm> film = m_fir;
+		eHdsFir fir;
+		if (fir.porneste([film] { firFilm(film); }))
+		{
+			fir.detach();
+			setBufferSize(m_buffer_size);
+		}
+		else
+		{
+			/* LOT2212Q: without its thread nothing would start or stop the film. The pipeline is still in NULL: it is dropped, and
+			   start() tells the player, as for a decoder without memory above. */
+			m_bus_notifier = 0;
+			gst_object_unref(m_fir->pipeline);
+			film.reset();
+			m_fir.reset();
+			gst_object_unref(GST_OBJECT(m_gst_playbin));
+			m_gst_playbin = NULL;
+			m_errorInfo.error_message = "no memory for the thread of the film, a restart of the receiver brings it back\n";
+			m_refuz = "decodor|||no thread";
+		}
 	} else
 		/* the player is told in start(): nothing listens to the events of this service yet */
 		eDebug("eServiceMP3::sorry, can't play: %s",m_errorInfo.error_message.c_str());
@@ -1448,6 +1682,7 @@ eServiceMP3::eServiceMP3(eServiceReference ref)
 
 eServiceMP3::~eServiceMP3()
 {
+	m_bus_notifier = 0;	/* the descriptor belongs to the bus, which goes away with the pipeline */
 	m_vorbire.reset();
 	if (m_state == stRunning)
 		stop();
@@ -1499,6 +1734,7 @@ RESULT eServiceMP3::start()
 		if (m_sourceinfo.is_streaming && m_ref.getData(0) == 2)
 			m_hds_radio = HdsRadioOnline::creeaza();
 		hdsEgalAlege();
+		urmaresteAudioDvb();
 		int video = 0, audio = 0;
 		numaraDecodoare(video, audio);
 		eDebug("eServiceMP3::starting pipeline (video0 open %d, audio0 open %d times before the film)", video, audio);
@@ -1529,6 +1765,79 @@ RESULT eServiceMP3::start()
 		m_event((iPlayableService*)this, evUser+16);
 
 	return 0;
+}
+
+/* Some commentary players move the device node before replaying the IPTV
+   service. Subscribe before taking the snapshot so STOP cannot be missed. */
+void eServiceMP3::urmaresteAudioDvb()
+{
+	if (!m_sourceinfo.is_streaming || !m_fir || m_fir->radio)
+		return;
+	GstElement *sink = NULL;
+	g_object_get(m_gst_playbin, "audio-sink", &sink, NULL);
+	if (!sink)
+		return;
+	GstElementFactory *factory = gst_element_get_factory(sink);
+	bool dvb = factory && !strcmp(gst_plugin_feature_get_name(GST_PLUGIN_FEATURE(factory)), "dvbaudiosink");
+	gst_object_unref(sink);
+	if (!dvb)
+		return;
+
+	m_audio_watch = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+	if (m_audio_watch >= 0 && inotify_add_watch(m_audio_watch, "/dev/dvb/adapter0",
+		IN_MOVED_FROM | IN_MOVED_TO | IN_CREATE | IN_DELETE) >= 0)
+	{
+		m_audio_notifier = eSocketNotifier::create(eApp, m_audio_watch, eSocketNotifier::Read);
+		CONNECT(m_audio_notifier->activated, eServiceMP3::evenimentAudioDvb);
+	}
+	else
+		verificaPeriodicAudioDvb();
+	actualizeazaAudioDvb();
+}
+
+void eServiceMP3::verificaPeriodicAudioDvb()
+{
+	m_audio_notifier = 0;
+	if (m_audio_watch >= 0)
+		::close(m_audio_watch);
+	m_audio_watch = -1;
+	m_audio_poll = eTimer::create(eApp);
+	CONNECT(m_audio_poll->timeout, eServiceMP3::actualizeazaAudioDvb);
+	m_audio_poll->start(500, false);
+}
+
+void eServiceMP3::evenimentAudioDvb(int)
+{
+	/* One snapshot also covers coalesced moves and queue overflows.
+	   A removed adapter directory invalidates the watch permanently. */
+	alignas(inotify_event) char events[1024];
+	ssize_t n = ::read(m_audio_watch, events, sizeof(events));
+	for (ssize_t pos = 0; pos < n; )
+	{
+		const auto *event = reinterpret_cast<const inotify_event *>(events + pos);
+		if (event->mask & IN_IGNORED)
+		{
+			verificaPeriodicAudioDvb();
+			break;
+		}
+		pos += sizeof(*event) + event->len;
+	}
+	actualizeazaAudioDvb();
+}
+
+void eServiceMP3::actualizeazaAudioDvb()
+{
+	/* A missing driver alone is not a handoff. Wait for audio0 itself
+	   before giving the decoder back, even during a multi-step restore. */
+	bool cedat = ::access("/dev/dvb/adapter0/audio0", F_OK) != 0;
+	if (cedat && (errno != ENOENT || ::access("/dev/dvb/adapter0/audio10", F_OK) != 0))
+		return;
+	std::lock_guard<std::mutex> l(m_fir->lacat);
+	if (m_fir->audio_cedat != cedat)
+	{
+		m_fir->audio_cedat = cedat;
+		m_fir->semnal.notify_all();
+	}
 }
 
 // IPTV has no DVB EIT event handler to refresh now/next at the end of a programme.
@@ -1604,11 +1913,12 @@ void eServiceMP3::hdsEgalReaplica()
 		if (!sink)
 			sink = gst_element_factory_make("dvbaudiosink", "dvbaudiosink");
 	}
-	eDebug("eServiceMP3::the sound changes to %s", vrea ? "the equalizer" : "the decoder of the receiver");
+	eDebug("eServiceMP3::the sound changes to %s", vrea ? "the equalizer" : "the playback output");
 	m_hds_egal_flux = vrea;
 	m_hds_egal_schimbare = true;
 	/* the tracks and the reasons are found again, as at a start */
 	m_prerolled = false;
+	m_hds_empty_since = -1;
 	m_audioStreams.clear();
 	m_refuz.clear();
 	m_capuri_lipsa.clear();
@@ -1821,7 +2131,7 @@ void eServiceMP3::sourceTimeout()
 RESULT eServiceMP3::stop()
 {
 #if HAVE_HDS_PCDEC
-	hdsPcVideoClear(); /* PCX1112A: la oprire stratul video se goleste */
+	hdsPcVideoClear(); /* PCX1112A: on stop the video layer is cleared */
 #endif
 	m_vorbire.reset();
 	ASSERT(m_state != stIdle);
@@ -1830,12 +2140,20 @@ RESULT eServiceMP3::stop()
 		return -1;
 	/* Cancel recovery as soon as stop/zap arrives, before radio and cue teardown. */
 	if (m_fir) m_fir->decodor_anulat.store(true);
+	m_audio_notifier = 0;
+	if (m_audio_watch >= 0)
+	{
+		::close(m_audio_watch);
+		m_audio_watch = -1;
+	}
+	if (m_audio_poll)
+		m_audio_poll->stop();
 
 	eDebug("eServiceMP3::stop %s: begin", m_sourceinfo.is_streaming ? "[stream]" : m_ref.path.c_str());
 	if (m_hds_radio)
 		m_hds_radio->opreste();
-	/* Cerem oprirea ALSA; bariera din servicedvb asteapta confirmarea inchiderii ALSA/audio0
-	   si NULL al pipeline-ului, fara a astepta pe firul enigma2. */
+	/* Request ALSA stop; the servicedvb barrier waits for ALSA/audio0 closure confirmation
+	   and pipeline NULL, without waiting on the enigma2 thread. */
 	if (eHdsEgalizator::existent())
 		eHdsEgalizator::existent()->serviciuOprit(this);
 	/* Nothing before the bounded wait asks the sinks or opens the decoder: the position and the length are the last
@@ -1902,6 +2220,8 @@ RESULT eServiceMP3::stop()
 	}
 	/* nothing of GStreamer reaches this service any more; the film thread stops the pipeline */
 	m_poarta->inchide();
+	if (m_bus_notifier)
+		m_bus_notifier->stop();
 	std::unique_lock<std::mutex> l(m_fir->lacat);
 	m_fir->reper_ceas = -1;
 	++m_fir->generatie_ceas;
@@ -1912,8 +2232,8 @@ RESULT eServiceMP3::stop()
 	m_fir->opreste = true;
 	m_fir->schimba_subtitrarea = false;
 	++m_fir->subtitrare_generatie;
-	/* Schimbarea inceputa poate astepta consumatorul appsink. Dupa oprire interfata
-	   nu mai trage mostre; drop trezeste producatorul fara sa asteptam schimbarea. */
+	/* The started change can wait for the appsink consumer. After stop the interface no
+	   longer pulls samples; drop wakes the producer without waiting for the change. */
 	if (m_fir->text_sink)
 		g_object_set(G_OBJECT(m_fir->text_sink), "drop", TRUE, NULL);
 	m_fir->in_oprire = true;
@@ -1924,8 +2244,8 @@ RESULT eServiceMP3::stop()
 		++radiouriInOprire;
 	}
 	m_fir->semnal.notify_all();
-	/* Radio nu asteapta reteaua sau sinkul. FirFilm detine pipeline/Poarta pana la NULL,
-	   iar bariera din servicedvb porneste TV numai dupa eliberarea reala a iesirilor. */
+	/* Radio does not wait for the network or sink. FirFilm holds the pipeline/Gate until NULL,
+	   and the servicedvb barrier starts TV only after the actual release of the outputs. */
 	if (m_fir->radio_in_oprire)
 	{
 		if (reda_sunetul)
@@ -2133,6 +2453,7 @@ RESULT eServiceMP3::pause()
 	trickStop();
 	cereStarea(true);
 	m_paused = true;
+	m_hds_empty_since = -1;
 	m_subtitle_sync_timer->stop();
 	/* the widget counts the time of a line on the wall clock: during a pause the line of the film stays */
 	if (m_subtitle_widget && m_page_end_pts >= 0 && m_external_active < 0)
@@ -2191,7 +2512,7 @@ RESULT eServiceMP3::getLength(pts_t &pts)
 	GstFormat fmt = GST_FORMAT_TIME;
 	gint64 len;
 	
-	if (!gst_element_query_duration(m_gst_playbin, fmt, &len))  // GST1.0: al doilea argument e acum GstFormat direct, nu pointer
+	if (!gst_element_query_duration(m_gst_playbin, fmt, &len))  // GST1.0: the second argument is now GstFormat directly, not a pointer
 		return -1;
 		/* len is in nanoseconds. we have 90 000 pts per second. */
 	
@@ -2217,6 +2538,7 @@ RESULT eServiceMP3::seekToImpl(pts_t to)
 	m_fir->salt_derulare = false;
 	m_fir->salt_ns = ns;
 	m_fir->salt_fel = GST_SEEK_FLAG_FLUSH;
+	m_hds_empty_since = -1;
 	m_hds_flux_urma.cauta(g_get_monotonic_time());
 	m_fir->semnal.notify_all();
 	return 0;
@@ -2299,7 +2621,7 @@ RESULT eServiceMP3::seekRelative(int direction, pts_t to)
 		ppos = m_pending_seek;
 	else if (getPlayPosition(ppos) < 0)
 		return -1;
-	/* Pasul relativ pastreaza orice directie intreaga, fara overflow semnat. */
+	/* The relative step keeps any integer direction, without signed overflow. */
 	pts_t pas = 0;
 	if (direction && to)
 	{
@@ -2331,7 +2653,7 @@ RESULT eServiceMP3::realPlayPosition(pts_t &pts)
 	if (!m_gst_playbin || m_state != stRunning) return -1;
 	pts = pozitiePistaFilm(m_fir);
 	if (pts < 0) return -1;
-	/* Pastram numai pozitia masurata, nu tinta unui salt doar cerut. */
+	/* Keep only the measured position, not the target of a just requested jump. */
 	if (!m_currentTrickRatio) m_last_position = pts;
 	return 0;
 }
@@ -2561,6 +2883,13 @@ void eServiceMP3::hdsMarimeDinDecodor()
 		return;
 	}
 	m_hds_marime_pasi++;
+	if ((m_hds_marime_pasi == 6 || m_hds_marime_pasi == 12) && m_fir && m_fir->decodor_recuperabil &&
+		m_n_video > 0 && !m_paused && !m_currentTrickRatio && m_refuz.empty())
+	{
+		std::string activ;
+		if (ePythonConfigQuery::getConfigValue("config.usage.hds_iptv_reconectare", activ) == 0 && activ == "True")
+			cereProbaVfmw(m_fir);
+	}
 	if (m_width <= 0)
 	{
 		int x = vmpegProc("xres", true), y = vmpegProc("yres", true);
@@ -2613,6 +2942,15 @@ int eServiceMP3::getInfo(int w)
 	case sUser+17: return m_n_video;
 	case sUser+18: return m_hds_dropped;
 	case sUser+19: return m_hds_buffer_revision;
+	/* Only the startup timeout cancels decoder recovery while still running.
+	   EOS, refusals and a late preroll must not switch a working player. */
+	case sUser+20:
+		return m_state == stRunning && !m_prerolled && !m_watched_to_end && m_refuz.empty() &&
+			m_fir && m_fir->decodor_anulat.load() && m_gst_playbin &&
+			GST_STATE(m_gst_playbin) != GST_STATE_PLAYING &&
+			g_object_get_data(G_OBJECT(m_gst_playbin), "hds-hls") &&
+			g_object_get_data(G_OBJECT(m_gst_playbin), "hds-hevc");
+	case sUser+22: return m_hds_short_drains;
 	case sVideoHeight: return videoInfo("yres", true, m_height);
 	case sVideoWidth: return videoInfo("xres", true, m_width);
 	case sFrameRate: return videoInfo("framerate", false, m_framerate);
@@ -2662,6 +3000,7 @@ int eServiceMP3::getInfo(int w)
 	case sTagChannelMode:
 	case sUser+12:
 	case sUser+15:
+	case sUser+21:
 		return resIsString;
 	case sTagTrackGain:
 	case sTagTrackPeak:
@@ -2673,6 +3012,7 @@ int eServiceMP3::getInfo(int w)
 	case sTagPreviewImage:
 	case sTagAttachment:
 	case sHdsRadioOnline:
+	case sCAIDs:
 		return resIsPyObject;
 	case sTagTrackNumber:
 		tag = GST_TAG_TRACK_NUMBER;
@@ -2828,6 +3168,8 @@ std::string eServiceMP3::getInfoString(int w)
 		return m_errorInfo.error_message;
 	case sUser+15:
 		return m_refuz;
+	case sUser+21:
+		return m_fir && m_fir->videoPts ? m_fir->videoPts->snapshot() : std::string();
 	default:
 		return "";
 	}
@@ -2881,6 +3223,9 @@ PyObject *eServiceMP3::hdsRadioInfo()
 
 PyObject *eServiceMP3::getInfoObject(int w)
 {
+	// Match DVB's empty CAID list even before stream metadata arrives.
+	if (w == sCAIDs)
+		return PyList_New(0);
 	if (w == sHdsSpeechEpoch)
 		return PyLong_FromUnsignedLong(m_hds_speech_epoch);
 	if (w == sHdsSpeechStop)
@@ -2952,13 +3297,13 @@ PyObject *eServiceMP3::getInfoObject(int w)
 		{
 			GstBuffer *buffer;
 			buffer = gst_value_get_buffer (gv_buffer);
-			// GST1.0: GST_BUFFER_DATA/SIZE (macro-uri directe pe pointer) au disparut -- bufferul
-			// se acceseaza acum prin gst_buffer_map/GstMapInfo. PyBuffer_FromMemory era API Python 2
-			// (nu exista in Python 3.13, la care a fost adus restul depozitului) -- inlocuit cu
-			// PyBytes_FromStringAndSize (copiaza datele): o vedere fara copiere (PyMemoryView) ar
-			// ramane agatata dupa gst_buffer_unmap de mai jos, iar bufferul GStreamer nu poate ramane
-			// mapat pe durata de viata a obiectului Python -- copierea e mai sigura pentru date de tag
-			// (coperta/atasament), mici si rar cerute, nu date de flux pe calea fierbinte.
+			// GST1.0: GST_BUFFER_DATA/SIZE (direct pointer macros) are gone -- the buffer is now
+			// accessed via gst_buffer_map/GstMapInfo. PyBuffer_FromMemory was the Python 2 API (does
+			// not exist in Python 3.13, to which the rest of the repository was brought) -- replaced
+			// with PyBytes_FromStringAndSize (copies the data): a view without copying (PyMemoryView)
+			// would remain hanging after gst_buffer_unmap below, and the GStreamer buffer cannot remain
+			// mapped for the lifetime of the Python object -- copying is safer for tag data
+			// (cover/attachment), small and rarely requested, not stream data on the hot path.
 			GstMapInfo map;
 			if (!gst_buffer_map(buffer, &map, GST_MAP_READ))
 				return 0;
@@ -3034,16 +3379,17 @@ RESULT eServiceMP3::selectTrack(unsigned int i)
 
 int eServiceMP3::selectAudioStream(int i)
 {
-	int current_audio;
+	gint n_audio = 0;
+	g_object_get (G_OBJECT (m_gst_playbin), "n-audio", &n_audio, NULL);
+	if (i < 0 || i >= n_audio)
+		return -1;
 	g_object_set (G_OBJECT (m_gst_playbin), "current-audio", i, NULL);
-	g_object_get (G_OBJECT (m_gst_playbin), "current-audio", &current_audio, NULL);
-	if ( current_audio == i )
-	{
-		eDebug ("eServiceMP3::switched to audio stream %i", current_audio);
-		m_currentAudioStream = i;
-		return 0;
-	}
-	return -1;
+	/* JFA2112A: playbin changes the track a moment later (10-100 ms, 1.28.2) and until then "current-audio" gives the old number. Read
+	   back at once it looked like a failure: the old track stayed marked while the new one was heard, and the old one could not be
+	   chosen any more, being the marked one (forum, Vu+ Solo4K; seen on a HiSilicon receiver too). */
+	eDebug ("eServiceMP3::switched to audio stream %i", i);
+	m_currentAudioStream = i;
+	return 0;
 }
 
 int eServiceMP3::getCurrentChannel()
@@ -3057,10 +3403,58 @@ RESULT eServiceMP3::selectChannel(int i)
 	return 0;
 }
 
+/* The format and the language of a track that had none when the film started (GST_MESSAGE_ASYNC_DONE). The tags of the track that is
+   heard reach its pad only after its first events went through the sound sink: when the sink needs 20 ms or more to take the format,
+   that track, and only that one, has no language yet when the list is made (measured with playbin 1.28.2, 10 runs of 10; JFA2112A).
+   The choice by language then left it for another track. */
+void eServiceMP3::hdsNumePista(unsigned int i)
+{
+	if (!m_gst_playbin || i >= m_audioStreams.size())
+		return;
+	gint n_audio = 0;
+	g_object_get (m_gst_playbin, "n-audio", &n_audio, NULL);
+	if ((gint)i >= n_audio)
+		return;
+	audioStream &audio = m_audioStreams[i];
+	++audio.cautari;
+	const std::string inainte = audio.codec + "|" + audio.language_code;
+	GstPad *pad = NULL;
+	g_signal_emit_by_name (m_gst_playbin, "get-audio-pad", (gint)i, &pad);
+	GstCaps *caps = pad ? gst_pad_get_current_caps(pad) : NULL;
+	if (caps)
+	{
+		GstStructure *str = gst_caps_get_structure(caps, 0);
+		audio.type = gstCheckAudioPad(str);
+		if (audio.codec.empty())
+			audio.codec = gst_structure_get_name(str);
+		gst_caps_unref(caps);
+	}
+	if (pad)
+		gst_object_unref(pad);
+	GstTagList *tags = NULL;
+	g_signal_emit_by_name (m_gst_playbin, "get-audio-tags", (gint)i, &tags);
+	if (tags && GST_IS_TAG_LIST(tags))
+	{
+		gchar *nume = NULL, *limba = NULL;
+		if (gst_tag_list_get_string(tags, GST_TAG_AUDIO_CODEC, &nume) && nume)
+			audio.codec = nume;
+		if (gst_tag_list_get_string(tags, GST_TAG_LANGUAGE_CODE, &limba) && limba)
+			audio.language_code = limba;
+		g_free (nume);
+		g_free (limba);
+		gst_tag_list_unref(tags);
+	}
+	if (inainte != audio.codec + "|" + audio.language_code)
+		eDebug("eServiceMP3::audio stream=%u known later: codec=%s language=%s", i, audio.codec.c_str(), audio.language_code.c_str());
+}
+
 RESULT eServiceMP3::getTrackInfo(struct iAudioTrackInfo &info, unsigned int i)
 {
  	if (i >= m_audioStreams.size())
 		return -2;
+	/* asked for a while only: many films never say the language */
+	if ((m_audioStreams[i].codec.empty() || m_audioStreams[i].language_code == "und") && m_audioStreams[i].cautari < 200)
+		hdsNumePista(i);
 	info.m_description = m_audioStreams[i].codec;
 	// File tracks have no DVB PID; callers must not receive uninitialized memory.
 	info.m_pid = -1;
@@ -3582,6 +3976,11 @@ void eServiceMP3::gstBusCall(GstBus *bus, GstMessage *msg)
 				}
 				if ( !g_codec && m_stream_tags )
 					gst_tag_list_get_string(m_stream_tags, GST_TAG_AUDIO_CODEC, &g_codec);
+				/* JFA2112A: with two tracks one can still be nameless here. Left out, it would move the numbers of the others (the list is
+				   shown and chosen by the numbers of playbin). It stays in the list and gets its name when it is asked for
+				   (getTrackInfo). */
+				if ( !g_codec && n_audio > 1 )
+					g_codec = g_strdup("");
 				if ( !g_codec )
 				{
 					g_free (g_lang);
@@ -3672,7 +4071,7 @@ void eServiceMP3::gstBusCall(GstBus *bus, GstMessage *msg)
 			{
 				if ( gst_is_missing_plugin_message(msg) )
 				{
-					/* detail este caps pentru codec, sir pentru protocol sau element. */
+					/* detail is caps for codec, string for protocol or element. */
 					const GValue *detail = gst_structure_get_value(msgstruct, "detail");
 					std::string codec;
 					if (detail && GST_VALUE_HOLDS_CAPS(detail))
@@ -3741,9 +4140,9 @@ void eServiceMP3::gstBusCall(GstBus *bus, GstMessage *msg)
 						}
 						else if (!strcmp(eventname, "eventGammaChanged"))
 						{
-							/* dupa enigma2 (GPLv2): dvbmediasink-ul nou
-							   (a147a35, instalat pe receptor) trimite evenimentul 17 al decodorului ca "eventGammaChanged",
-							   cu aceleasi valori: 0 SDR, 1 HDR, 2 HDR10, 3 HLG */
+							/* after enigma2 (GPLv2): the new dvbmediasink
+							   (a147a35, installed on the receiver) sends the decoder 17 event as "eventGammaChanged", with
+							   the same values: 0 SDR, 1 HDR, 2 HDR10, 3 HLG */
 							gst_structure_get_int (msgstruct, "gamma", &m_gamma);
 							m_event((iPlayableService*)this, evVideoGammaChanged);
 						}
@@ -3785,6 +4184,25 @@ void eServiceMP3::gstBusCall(GstBus *bus, GstMessage *msg)
 			gst_message_parse_buffering(msg, &(m_bufferInfo.bufferPercent));
 			gst_message_parse_buffering_stats(msg, &mode, &(m_bufferInfo.avgInRate), &(m_bufferInfo.avgOutRate), &(m_bufferInfo.bufferingLeft));
 			m_hds_buffer_revision = (m_hds_buffer_revision + 1) & G_MAXINT;
+			/* The next one-second sample may see a full buffer again.
+			 * Count only completed dips below the sustained stall threshold.
+			 * Repeated zeros must not restart the clock. */
+			const int percent = m_bufferInfo.bufferPercent;
+			if (m_paused || m_currentTrickRatio || percent < 0 || percent > 100)
+				m_hds_empty_since = -1;
+			else if (!m_prerolled)
+				/* A filled buffer can be reported just before ASYNC_DONE.
+				 * Never start a drain until playback itself has started. */
+				m_hds_empty_since = percent > 0 ? 0 : -1;
+			else if (percent > 0)
+			{
+				if (m_hds_empty_since > 0 && g_get_monotonic_time() - m_hds_empty_since < 2 * G_USEC_PER_SEC
+					&& m_hds_short_drains < G_MAXINT)
+					++m_hds_short_drains;
+				m_hds_empty_since = 0;
+			}
+			else if (m_hds_empty_since == 0)
+				m_hds_empty_since = g_get_monotonic_time();
 			m_event((iPlayableService*)this, evBuffering);
 			break;
 		}
@@ -3793,35 +4211,23 @@ void eServiceMP3::gstBusCall(GstBus *bus, GstMessage *msg)
 			GstStreamStatusType type;
 			GstElement *owner;
 			gst_message_parse_stream_status (msg, &type, &owner);
-			if ( type == GST_STREAM_STATUS_TYPE_CREATE && m_sourceinfo.is_streaming )
-			{
-				if ( GST_IS_PAD(source) )
-					owner = gst_pad_get_parent_element(GST_PAD(source));
-				else if ( GST_IS_ELEMENT(source) )
-					owner = GST_ELEMENT(source);
-				else
-					owner = 0;
-				if ( owner )
-				{
-					GstElementFactory *factory = gst_element_get_factory(GST_ELEMENT(owner));
-					const gchar *name = gst_plugin_feature_get_name(GST_PLUGIN_FEATURE(factory));
-					if (!strcmp(name, "souphttpsrc"))
-					{
-						/* only until the first start: HLS makes a new source for every list and segment, and a timer started after
-						   PLAYING was never stopped, so a playing channel got evEOF after 10 s */
-						const unsigned modVideo = static_cast<unsigned>(m_ref.getData(7));
-						const bool releu = modVideo == HDS_SOFTWARE_VIDEO_EXTERNAL || modVideo == HDS_SOFTWARE_VIDEO_EXTERNAL_LOW;
-						const int asteptare = releu ? HTTP_TIMEOUT_RELEU : HTTP_TIMEOUT;
-						if ( GST_STATE(m_gst_playbin) != GST_STATE_PLAYING )
-							m_streamingsrc_timeout->start((releu ? HTTP_PORNIRE_RELEU : HTTP_PORNIRE)*1000, true);
-						g_object_set (G_OBJECT (owner), "timeout", asteptare, NULL);
-						eDebug("eServiceMP3::GST_STREAM_STATUS_TYPE_CREATE -> setting timeout on %s to %is", name, asteptare);
-					}
-					
-				}
-				if ( GST_IS_PAD(source) )
-					gst_object_unref(owner);
-			}
+			if (type != GST_STREAM_STATUS_TYPE_CREATE || !m_sourceinfo.is_streaming || !owner)
+				break;
+			/* The message keeps its owner alive even after a segment pad detaches. */
+			GstElementFactory *factory = gst_element_get_factory(owner);
+			if (!factory || strcmp(GST_OBJECT_NAME(factory), "souphttpsrc"))
+				break;
+			/* The HTTP timeout is per request. The startup deadline belongs to
+			   the service, even when playlists and segments create new sources. */
+			const unsigned modVideo = static_cast<unsigned>(m_ref.getData(7));
+			const bool releu = modVideo == HDS_SOFTWARE_VIDEO_EXTERNAL || modVideo == HDS_SOFTWARE_VIDEO_EXTERNAL_LOW;
+			const int asteptare = releu ? HTTP_TIMEOUT_RELEU : HTTP_TIMEOUT;
+			if (m_state == stRunning && !m_prerolled && !m_watched_to_end && m_refuz.empty() &&
+				m_fir && !m_fir->decodor_anulat.load() && !m_streamingsrc_timeout->isActive() &&
+				GST_STATE(m_gst_playbin) != GST_STATE_PLAYING)
+				m_streamingsrc_timeout->start((releu ? HTTP_PORNIRE_RELEU : HTTP_PORNIRE)*1000, true);
+			g_object_set(G_OBJECT(owner), "timeout", asteptare, NULL);
+			eDebug("eServiceMP3::GST_STREAM_STATUS_TYPE_CREATE -> setting timeout on souphttpsrc to %is", asteptare);
 			break;
 		}
 		default:
@@ -3851,10 +4257,25 @@ GstBusSyncReply eServiceMP3::gstBusSyncHandler(GstBus *bus, GstMessage *message,
 			if (err)
 				g_error_free(err);
 		}
-		poarta->serviciu->m_pump.send(Message(1));
 	}
-		/* wake */
+	/* no wakeup here: the bus does it itself once the message is in its queue (listenToBus) */
 	return GST_BUS_PASS;
+}
+
+void eServiceMP3::listenToBus(GstBus *bus)
+{
+	GPollFD ready = { -1, 0, 0 };	/* left so when the bus has no descriptor (no free ones in the process) */
+	gst_bus_get_pollfd(bus, &ready);
+	m_bus_notifier = eSocketNotifier::create(eApp, ready.fd, eSocketNotifier::Read);
+	CONNECT(m_bus_notifier->activated, eServiceMP3::busReady);
+}
+
+/* One wakeup of a kind in the pump at a time. The flag is cleared by gstPoll before the work is taken, so what comes
+   after that asks for a new one. */
+void eServiceMP3::wakeOnce(std::atomic<bool> &waiting, int type)
+{
+	if (!waiting.exchange(true))
+		m_pump.send(Message(type));
 }
 
 void eServiceMP3::gstHTTPSourceSetAgent(GObject *object, GParamSpec *unused, gpointer user_data)
@@ -3918,8 +4339,12 @@ audiotype_t eServiceMP3::gstCheckAudioPad(GstStructure* structure)
 
 void eServiceMP3::gstPoll(const Message &msg)
 {
-	/* Un ascultator poate opri serviciul din eveniment. */
+	/* A listener may stop the service from an event. */
 	ePtr<eServiceMP3> viuServiciu = this;
+	/* The bus has its own descriptor, the other kinds come through the pump: what the bus already holds goes first, the
+	   order they had when all of them shared the pipe. */
+	if (msg.type != 1)
+		gstPoll(Message(1));
 	/* after stop() the pipeline belongs to the film thread: what is still queued is only dropped */
 	bool viu = m_state != stStopped && m_gst_playbin;
 	if (msg.type == 1)
@@ -3938,11 +4363,13 @@ void eServiceMP3::gstPoll(const Message &msg)
 	}
 	else if (msg.type == 2)
 	{
+		m_subtitle_wake = false;
 		if (viu)
 			pullSubtitle();
 	}
 	else if (msg.type == 4)
 	{
+		m_teletext_wake = false;
 		if (viu)
 			teletextPackets();
 	}
@@ -3967,13 +4394,52 @@ GstFlowReturn eServiceMP3::gstCBsubtitleAvail(GstElement *appsink, gpointer user
 	eServiceMP3 *_this = poarta->serviciu;
 	if (!_this)
 		return GST_FLOW_OK;
-	eSingleLocker l(_this->m_subs_to_pull_lock);
-	++_this->m_subs_to_pull;
-	_this->m_pump.send(Message(2));
+	{
+		eSingleLocker l(_this->m_subs_to_pull_lock);
+		++_this->m_subs_to_pull;
+	}
+	_this->wakeOnce(_this->m_subtitle_wake, 2);
 	return GST_FLOW_OK;
 }
 
 /* ------------------------------------------------------------------ teletext in a transport stream */
+
+/* Only hint at the initial bitrate. Older demuxers have a network speed
+   property in kbit/s instead; release that hint as soon as pads appear. */
+static void hdsAutoBitrate(GstElement *element, GstPad *, gpointer)
+{
+	g_signal_handlers_disconnect_by_func(element, (gpointer)hdsAutoBitrate, nullptr);
+	/* Not here: "pad-added" comes from the download thread, and setting the property takes the api_lock of the demuxer.
+	   A stop holds that lock while it waits for this very thread, so a zap in this moment never ended (RCB2212A). The
+	   thread of the async call is waited for by nobody, and the call holds a reference to the element until it is done. */
+	gst_element_call_async(element, [](GstElement *e, gpointer) { g_object_set(e, "connection-speed", 0u, NULL); },
+		nullptr, nullptr);
+}
+
+static void hdsInitialBitrate(GstElement *element, const char *name)
+{
+	if (strcmp(name, "hlsdemux") && strcmp(name, "dashdemux") &&
+		strcmp(name, "hlsdemux2") && strcmp(name, "dashdemux2"))
+		return;
+	GObjectClass *klass = G_OBJECT_GET_CLASS(element);
+	GParamSpec *prop = g_object_class_find_property(klass, "start-bitrate");
+	if (prop && G_IS_PARAM_SPEC_UINT(prop) && (prop->flags & G_PARAM_WRITABLE))
+	{
+		g_object_set(element, "start-bitrate", 1500000u, NULL);
+		return;
+	}
+	prop = g_object_class_find_property(klass, "connection-speed");
+	if (prop && G_IS_PARAM_SPEC_UINT(prop) && (prop->flags & G_PARAM_READWRITE) == G_PARAM_READWRITE)
+	{
+		guint current = 0;
+		g_object_get(element, "connection-speed", &current, NULL);
+		if (!current)
+		{
+			g_signal_connect(element, "pad-added", G_CALLBACK(hdsAutoBitrate), nullptr);
+			g_object_set(element, "connection-speed", 1500u, NULL);
+		}
+	}
+}
 
 void eServiceMP3::gstElementAdded(GstBin *bin, GstBin *sub, GstElement *element, gpointer user_data)
 {
@@ -3982,10 +4448,17 @@ void eServiceMP3::gstElementAdded(GstBin *bin, GstBin *sub, GstElement *element,
 	hdshttp::aplica(element, context);
 	if (context) gst_context_unref(context);
 	GstElementFactory *f = gst_element_get_factory(element);
+	/* Observe the actual pipeline, including extensionless HTTP redirects.
+	   These flags live on this playbin only, not on the shared factory. */
+	if (f && (!strcmp(GST_OBJECT_NAME(f), "hlsdemux") || !strcmp(GST_OBJECT_NAME(f), "hlsdemux2")))
+		g_object_set_data(G_OBJECT(bin), "hds-hls", GINT_TO_POINTER(1));
+	if (f && !strcmp(GST_OBJECT_NAME(f), "h265parse"))
+		g_object_set_data(G_OBJECT(bin), "hds-hevc", GINT_TO_POINTER(1));
 	if (f && !strcmp(GST_OBJECT_NAME(f), "tsdemux"))
 		g_signal_connect (element, "pad-added", G_CALLBACK (gstDemuxPadAdded), user_data);
 	if (!f)
 		return;
+	hdsInitialBitrate(element, GST_OBJECT_NAME(f));
 	const char *fel = gst_element_factory_get_metadata(f, GST_ELEMENT_METADATA_KLASS);
 	if (!fel || !strstr(fel, "Audio") || (!strstr(fel, "Sink") && !strstr(fel, "Decoder")))
 		return;
@@ -3996,7 +4469,7 @@ void eServiceMP3::gstElementAdded(GstBin *bin, GstBin *sub, GstElement *element,
 	GstPad *pad = gst_element_get_static_pad(element, "sink");
 	poarta->serviciu->m_hds_radio->leaga(pad);
 	if (pad) gst_object_unref(pad);
-	/* PCM-ul decodorului existent este disponibil si pentru FLAC/Vorbis/Opus, fara a adauga vreun decodor. */
+	/* The existing decoder PCM is also available for FLAC/Vorbis/Opus, without adding any decoder. */
 	if (strstr(fel, "Decoder"))
 	{
 		pad = gst_element_get_static_pad(element, "src");
@@ -4052,7 +4525,7 @@ GstPadProbeReturn eServiceMP3::gstTeletextBuffer(GstPad *pad, GstPadProbeInfo *i
 		}
 	}
 	gst_buffer_unmap(b, &map);
-	_this->m_pump.send(Message(4));
+	_this->wakeOnce(_this->m_teletext_wake, 4);
 	return GST_PAD_PROBE_OK;
 }
 
@@ -4438,6 +4911,7 @@ void eServiceMP3::pullSubtitle()
 							page.pango_page.m_show_pts = ptsDinNs(buf_pos);
 							/* a text of unknown length (GST_CLOCK_TIME_NONE) gets the widget default */
 							page.pango_page.m_timeout = GST_CLOCK_TIME_IS_VALID(duration_ns) ? (int)(duration_ns / 1000000) : 0;
+							eSubtitleWidget::prepareSpeech(page.pango_page.m_elements.front().m_pango_line);
 							m_subtitle_pages.push_back(page);
 						}
 					}
@@ -5065,6 +5539,8 @@ void eServiceMP3::externalTick()
 	/* the first line that starts after now */
 	size_t urmatoarea = std::upper_bound(c.begin(), c.end(), acum,
 		[](int t, const externalCue &x) { return t < x.start_ms; }) - c.begin();
+	for (size_t n = urmatoarea; n < c.size() && n < urmatoarea + 2 && c[n].start_ms - acum < 8000; ++n)
+		eSubtitleWidget::prepareSpeech(c[n].text);
 	std::vector<int> active;
 	for (size_t k = urmatoarea, pasi = 0; k > 0 && pasi < 16; --k, ++pasi)
 		if (c[k - 1].end_ms > acum)
@@ -5171,8 +5647,8 @@ RESULT eServiceMP3::enableSubtitles(eWidget *parent, ePyObject tuple)
 		return -1;
 
 	{
-		/* Afisarea si parserele raman aici; numai selectorul trece pe FirFilm.
-		   Respingem pistele inexistente inainte sa modificam alegerea veche. */
+		/* Display and parsers remain here; only the selector switches to FirFilm.
+		   We reject non-existent tracks before modifying the old choice. */
 		teletextOff();
 		if (pid >= PISTA_TELETEXT && pid < 100)
 		{
@@ -5198,8 +5674,8 @@ RESULT eServiceMP3::enableSubtitles(eWidget *parent, ePyObject tuple)
 		}
 		else
 		{
-			/* Pastram saltul pe loc pentru fisiere, dupa selector, pe firul filmului.
-			   Fluxurile din retea nu sunt intoarse inapoi aici. */
+			/* Keep the jump in place for files, after the selector, on the movie
+			   thread. Network streams are not returned back here. */
 			if (cerePistaSubtitrare(pid, !m_sourceinfo.is_streaming && !m_currentTrickRatio) < 0)
 				return -1;
 			m_external_active = -1;
@@ -5271,9 +5747,9 @@ RESULT eServiceMP3::disableSubtitles(eWidget *parent)
 
 PyObject *eServiceMP3::getCachedSubtitle()
 {
-	/* Alegerea salvata pe film apartine Python-ului. Raportam numai pista pornita
-	   in acest serviciu: current-text poate indica inca pista din container cand
-	   se arata un fisier extern sau dupa oprirea subtitrarilor. */
+	/* The choice saved on the movie belongs to Python. We report only the track started
+	   in this service: current-text can still indicate the track from the container
+	   when an external file is shown or after stopping subtitles. */
 	if (!m_subtitle_widget || m_state != stRunning)
 		Py_RETURN_NONE;
 	const int pid = m_external_active >= 0 ? 100 + m_external_active :

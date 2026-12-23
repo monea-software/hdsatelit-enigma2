@@ -2,28 +2,28 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# actualizare_web.py: imagine de pe stick, cu acelasi flux de verificare si scriere ca pe TV.
+# actualizare_web.py: image from stick, with the same verification and writing flow as on TV.
 #
-# Pe televizor: ecranul de actualizare (Screens/HdsSoftwareUpdate.py) arata pachetele gasite pe stick sau pe disc, cu
-# verdictul pazei de model pentru fiecare (pentru acest receptor, sau de ce nu se scrie). Aici: aceeasi lista, din
-# aceeasi logica (HdsSoftwareUpdate.cautaCandidati: marcajul fiecarui pachet fata de amprenta receptorului, citita o
-# data), cu textul intreg al fiecarui refuz. Adaptorul refoloseste metodele ecranului, iar intrebarile si rezultatul
-# apar in pagina. Nu trimite taste catre TV si nu deschide ferestre in sesiunea lui.
+# On TV: update screen (Screens/HdsSoftwareUpdate.py) shows packages found on stick or disk, with the model guard
+# verdict for each (for this receiver, or why it is not written). Here: same list, from the same logic
+# (HdsSoftwareUpdate.cautaCandidati: marking of each package against the receiver fingerprint, read once), with
+# the full text of each refusal. The adapter reuses screen methods, and questions and result appear on the page.
+# It does not send keys to the TV and does not open windows in its session.
 #
-# Rute prin poarta comuna HdsJsonResource; actiunile cer POST si CSRF:
-#   GET /api/update-packages   pachetele gasite acum si verdictul pazei pentru fiecare
-#   GET /api/update-state     lucrarea si intrebarea curenta
-#   POST /api/update-check id=<pachet din lista>, fara cale primita din browser
-#   POST /api/update-install   cere ultima confirmare, fara scriere
-#   POST /api/update-reply intrebare=<id unic>&da=0|1
-#   POST /api/update-stop  renunta dupa verificare, inainte de scriere
-#   POST /api/update-repair-tip id=<stick din lista "tipuri">: scrie numai octetul tipului partitiei (USB6)
-#   GET /update               pagina (aceeasi poarta ca /watchdog: reteaua locala, apoi browserul asociat)
+# Routes through common gate HdsJsonResource; actions require POST
+#   and CSRF: GET /api/update-packages packages found now and guard verdict for each
+#   GET /api/update-state current job and question POST
+#   /api/update-check id=<package from list>, no path received from browser
+#   POST /api/update-install requests final confirmation, without
+#   writing POST /api/update-reply question=<unique
+#   id>&yes=0|1 POST /api/update-stop gives up after verification,
+#   before writing POST /api/update-repair-tip id=<stick from "types" list>: writes only the partition
+#   type byte (USB6) GET /update page (same gate as /watchdog: local network, then associated browser)
 #
-# FIRUL: lista mediilor montate se ia pe firul enigma2 (harddiskmanager nu e de atins din alt fir); citirea dosarelor si
-# a zipurilor si amprenta ruleaza pe un fir separat (Components/HdsPazaModel.LucrareFundal, rezultatul cules cu un
-# eTimer), iar raspunsul pleaca dupa (NOT_DONE_YET). Fisierul nu importa nimic din enigma2 la incarcare: probele de pe
-# PC dau modulele lor (U = ecranul de actualizare, H = paza de model).
+# THREAD: The list of mounted media is retrieved on thread enigma2 (harddiskmanager is inaccessible from another thread);
+# directory/zip reading and fingerprinting run on a separate thread (Components/HdsPazaModel.LucrareFundal, result collected
+# with a eTimer), and the response is sent afterwards (NOT_DONE_YET). The file imports nothing from enigma2 on load: PC
+# tests provide their own modules (U = update screen, H = model watchdog).
 
 import json
 import re
@@ -31,12 +31,12 @@ import secrets
 
 try:
 	from html import escape as _escape
-except ImportError:  # Python 2 (probele vechi)
+except ImportError:  # Python 2 (old tests).
 	from cgi import escape as _escape
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -46,7 +46,7 @@ def _t(text):
 
 
 def _limba():
-	"""Codul limbii interfetei pentru <html lang>, „ro” daca nu se poate afla"""
+	"""Interface language code for <html lang>, "ro" if it cannot be determined"""
 	try:
 		from Components.Language import language
 		cod = (language.getLanguage() or "").split("_")[0].lower()
@@ -71,12 +71,12 @@ def _h(H=None):
 
 
 def _r(R=None, U=None):
-	"""Functiile tipului partitiei (USB6): din ecranul de actualizare (Screens/HdsSoftwareUpdate), sau R din probe."""
+	"""Partition type functions (USB6): from update screen (Screens/HdsSoftwareUpdate), or R from tests."""
 	return R if R is not None else _u(U)
 
 
 def tipuri(R, discuri):
-	"""Stickurile cu tipul partitiei gresit (USB6, HdsSoftwareUpdate.tipuriGresite), pe firul separat: [(rand, info)]."""
+	"""Sticks with incorrect partition type (USB6, HdsSoftwareUpdate.tipuriGresite), on separate thread: [(row, info)]."""
 	rez = []
 	for info in R.tipuriGresite([d.mountpoint for d in discuri]):
 		rez.append(({"nume": info.get("punct") or info["disc"], "text": R.textTipGresit(info),
@@ -85,17 +85,17 @@ def tipuri(R, discuri):
 
 
 def pachete(U, H, discuri, candidati=None):
-	"""Pachetele de pe `discuri`, fiecare ca dict pentru pagina (ruleaza pe firul separat: numai fisiere)."""
+	"""Packages from `discuri`, each as a dict for the page (runs on separate thread: files only)."""
 	rez = []
 	for c in U.cautaCandidati(discuri) if candidati is None else candidati:
 		cod, text = c.get("paza") or (H.REFUZ_NECITIT, "")
-		# numele stickului (Tools/MediuImagine.pregatesteNumeStick): refuz numai daca montarea nu s-a putut muta, ca in
-		# lista de pe televizor
+		# stick name (Tools/MediuImagine.pregatesteNumeStick): refuse only if mount could not be moved,
+		# as in the TV list
 		stick = getattr(U, "scurtNumeStick", lambda m: None)(c.get("nume_stick"))
-		# stickul pus pe numai citire, fara alt disc pentru dezarhivare (U.marcheazaMediu); verificarea e in pagina Discurile
+		# stick set to read-only, no other disk for extraction (U.marcheazaMediu); verification is on the Disks page
 		fara_loc = bool(c.get("numai_citire")) and not c.get("loc_lucru") and not U.pachetRefuzat(c)
 		rez.append({
-			# copia completa facuta de receptor (HdsCopieImagine): „Copia completă din <data, ora>”, ca pe televizor
+			# full copy made by receiver (HdsCopieImagine): "Full copy from <date, time>", as on TV
 			"nume": U.numeImagineStraina(c) if c.get("fel") == "straina" else (U.titluPachet(c) if getattr(
 				U, "esteCopieCompleta", lambda x: False)(c) else U._numePachet(c)),
 			"fel": c.get("fel") or "",
@@ -112,7 +112,7 @@ def pachete(U, H, discuri, candidati=None):
 			"cod": cod,
 			"bun": cod == H.PACHET_BUN and not stick and not fara_loc,
 			"verdict": stick or (_t("Pe stick se poate numai citi") if fara_loc else "") or (
-				(U.textScurtStrain(c) if hasattr(U, "textScurtStrain") else _t("Nu este imagine HD Satelit și nu o putem verifica"))
+				(U.textScurtStrain(c) if hasattr(U, "textScurtStrain") else _t("Imagine a altei echipe"))
 				if c.get("fel") == "straina" else U.scurtRefuzPachet(c)),
 			"text": (_t("Pune stickul în calculator, schimbă-i numele într-unul fără spații și fără semne (de exemplu "
 				"HDSATELIT), apoi introdu-l din nou în receptor.") if stick else "") or (U.textStickCazut(c, cu_ok=False) if fara_loc else "") or text or "",
@@ -122,7 +122,7 @@ def pachete(U, H, discuri, candidati=None):
 
 
 class _Afisare:
-	"""Destinatia textelor ecranului cand lucrarea este ceruta din browser."""
+	"""Destination of screen texts when the job is requested from the browser."""
 	def __init__(self):
 		self.text = ""
 
@@ -143,8 +143,8 @@ class _Afisare:
 
 
 def controler(U, sesiune):
-	"""Adaptor de afisare, fara Screen sau ferestre TV. Pregatirea, sumele, simularea,
-	copia si scrierea sunt chiar metodele HdsSoftwareUpdate, mostenite fara rescriere."""
+	"""Display adapter, without Screen or TV windows. Preparation, checksums, simulation,
+	copy, and write are the actual HdsSoftwareUpdate methods, inherited without rewrite."""
 	class Actualizare(U.HdsSoftwareUpdate):
 		def __init__(self):
 			self._afisare = {n: _Afisare() for n in ("detaliu", "lista", "iesire", "key_green", "key_yellow")}
@@ -200,7 +200,7 @@ def controler(U, sesiune):
 			self.refuz = text
 
 		def openWithCallback(self, callback, clasa, text, *args, **kwargs):
-			# Si exceptia copiei esuate ramane o alegere explicita, cu Nu implicit.
+			# And the failed copy exception remains an explicit choice, with implicit No.
 			self._intreaba(callback, text, _t("Instalarea este oprită"), _t("Da, continuă"), False, (0, 0))
 
 		def _arataRefuzPaza(self, text):
@@ -236,12 +236,12 @@ def controler(U, sesiune):
 			if not self.intrebare or ident != self.intrebare["id"] or da not in ("0", "1"):
 				return False
 			callback, self._raspuns = self._raspuns, None
-			self.intrebare = None  # un raspuns repetat sau vechi nu mai poate porni nimic
+			self.intrebare = None  # a repeated or old response can no longer start anything
 			callback(da == "1")
 			return True
 
 		def opreste(self):
-			# Copierea si sumele se pot anula, ca pe TV; simularea (ofgwrite -n, nu scrie nimic) se opreste ca la EXIT pe TV.
+			# Copying and checksums can be canceled, as on TV; simulation (ofgwrite -n, writes nothing) stops as on EXIT on TV.
 			if self._scriereRealaPornita or self._faza == "anulare":
 				return False
 			if self._ocupat and self._faza == "verificare":
@@ -278,8 +278,8 @@ def argumente(request):
 
 
 def raspuns(lista, H, radacina=None):
-	"""Corpul lui GET /api/update-packages. "versiune" = cea care ruleaza acum (etc/image-version,
-	HdsPazaModel.versiuneAcum), nu imaginea scrisa din reguli, care ramane aceeasi dupa o actualizare prin pachete."""
+	"""Body of GET /api/update-packages. "version" = the one currently running (etc/image-version,
+	HdsPazaModel.versiuneAcum), not the image written from rules, which remains the same after a package update."""
 	reguli = H.citesteReguli(radacina) or {}
 	acum = getattr(H, "versiuneAcum", None)
 	return {
@@ -291,11 +291,11 @@ def raspuns(lista, H, radacina=None):
 
 
 def rute(baza, resource, NOT_DONE_YET, U=None, H=None, sesiune=None, R=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
-	_lucrari = []   # lucrarile in curs; fara referinta pastrata, eTimer-ul lor e cules si raspunsul nu mai pleaca
+	_lucrari = []   # jobs in progress; without saved reference, their eTimer is collected and the response no longer leaves
 	_inventar = {}
-	_tipuri = {}    # USB6: id -> stickul cu tipul partitiei gresit, din ultima citire
+	_tipuri = {}    # USB6: id -> stick with wrong partition type, from last read
 	_controler = []
 
 	def lucrare():
@@ -311,7 +311,7 @@ def rute(baza, resource, NOT_DONE_YET, U=None, H=None, sesiune=None, R=None):
 		return _controler[0]
 
 	class PacheteResource(baza):
-		"""GET /api/update-packages: numai citire, pe un fir separat."""
+		"""GET /api/update-packages: read-only, on a separate thread."""
 
 		def render_GET(self, request):
 			try:
@@ -402,7 +402,7 @@ def rute(baza, resource, NOT_DONE_YET, U=None, H=None, sesiune=None, R=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class ReparaTipResource(baza):
-		"""POST /api/update-repair-tip id=<stick>: octetul tipului partitiei, pe un fir separat (USB6)."""
+		"""POST /api/update-repair-tip id=<stick>: partition type byte, on a separate thread (USB6)."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -433,7 +433,7 @@ def rute(baza, resource, NOT_DONE_YET, U=None, H=None, sesiune=None, R=None):
 			return NOT_DONE_YET
 
 	class PaginaResource(resource.Resource):
-		"""GET /update: pagina „Imagine nouă de pe stick” (actualizarile prin pachete sunt la /updates)."""
+		"""GET /update serves the USB installer. Package updates use /updates."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -449,7 +449,7 @@ def rute(baza, resource, NOT_DONE_YET, U=None, H=None, sesiune=None, R=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /watchdog."""
+	"""Same gate as /watchdog."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -467,8 +467,8 @@ def pagina(request):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); modulul incarcat singur, fara pachet (probele de pe
-	PC), nu are meniul, deci ramane „Meniu”."""
+	"""Path from TV to screen (meniu_web.drumHtml); module loaded alone, without package (tests from PC),
+	has no menu, so it remains "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -481,7 +481,7 @@ def _e(text):
 
 
 def texte():
-	"""Textele scrise de scriptul paginii, traduse pe receptor"""
+	"""Texts written by the page script, translated on the receiver"""
 	return {
 		"citeste": _t("Se caută software de receptor pe stick și pe disc..."),
 		"niciunul": _t("Nu am găsit software de receptor pe stick sau pe disc."),
@@ -504,13 +504,13 @@ def pagina_text(stil, config_pagina, limba="ro"):
 		"__LIMBA__": _e(limba or "ro"),
 		"__CONFIG__": config_pagina,
 		"__TEXTE__": json.dumps(texte(), ensure_ascii=False).replace("</", "<\\/"),
-		"__T_TITLU__": _e(_t("Imagine nouă de pe stick")),
+		"__T_TITLU__": _e(_t("Instalează o imagine de pe USB")),
 		"__T_CAUTA__": _e(_t("Caută din nou software de receptor")),
-		"__T_NOTA__": _e(_t("Verifică software-ul pornește direct verificarea, fără să instaleze imaginea pe receptor. După verificare, Instalează pe receptor arată efectul și cere acordul tău înainte de scriere. Pe televizor, aceeași funcție este la:")),
+		"__T_NOTA__": _e(_t("„Verifică software-ul” simulează instalarea fără să scrie imaginea. Apoi, „Instalează pe receptor” îți cere confirmarea finală. Pe receptor găsești opțiunea în")),
 		"__DRUM_MENIU__": _drumMeniu("hds_software_update"),
-		"__T_PAZA__": _e(_t("Software-ul HD Satelit se instalează numai dacă este făcut pentru acest receptor și fișierele lui sunt întregi. Se păstrează verificarea locului de instalare, simularea și copia de siguranță. O imagine care nu este HD Satelit cere mai întâi un acord după avertisment, pentru că nu o putem verifica.")),
+		"__T_PAZA__": _e(_t("Pentru HD Satelit se verifică modelul și integritatea fișierelor. Pentru imaginile altor echipe, confirmă mai întâi că vrei verificarea. Simularea nu garantează compatibilitatea cu modelul tău.")),
 	}
-	# o singura trecere: un nume venit din browser (in __CONFIG__) nu poate fi luat drept semn __X__
+	# single pass: a name coming from the browser (in __CONFIG__) cannot be taken as an __X__ mark
 	return re.sub(r"__[A-Z_]+__", lambda m: valori.get(m.group(0), m.group(0)), _traducePagina(PAGINA))
 
 
@@ -710,11 +710,11 @@ setInterval(citesteStare, 1500);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -729,10 +729,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

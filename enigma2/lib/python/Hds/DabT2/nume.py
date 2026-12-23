@@ -1,21 +1,21 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Numele aratate ale multiplexurilor din listele DAB+ si DVB-T2 din satelit, in limba receptorului. Facut de hdsatelit.com.
+"""Displayed names of multiplexes from DAB+ and DVB-T2 lists from satellite, in the receiver's language. Made by hdsatelit.com.
 
-Listele (frecvente.json din imagine si cea de pe stb.hdsatelit.com) au numele scrise in romana: tara in paranteza la
-capat („Dasto Semtel (Bosnia și Herțegovina)”, campul „tara” al feed-ului) si cateva nume cu cuvinte romanesti
-(„KRRT Ucraina (criptat BISS)”). Numele aratat (marcajul „MUX DVB-T2: ...” din buchet, ecranele, pagina web):
-  - un nume din FRAZE se traduce intreg;
-  - altfel, tara din paranteza de la capat se inlocuieste cu numele ei tradus („Dasto Semtel (Bosna i Hercegovina)”);
-    tara din mijlocul numelui nu se atinge („Oman TV” e numele postului);
-  - restul ramane cum e scris (nume proprii: operatori, ansambluri).
-Textele sunt msgid-uri ale catalogului imaginii (N_ aici, ca xgettext sa le vada). Un nume nou in lista de pe stb cu
-cuvinte romanesti se adauga in FRAZE; o tara noua, in TARI (proba test_num_nume_limba_075 le cere pe toate).
+The lists (frecvente.json in the image and the one on stb.hdsatelit.com) have names written in Romanian: country in parentheses
+at the end ("Dasto Semtel (Bosnia și Herțegovina)", the "country" field of the feed) and some names with Romanian words
+("KRRT Ucraina (criptat BISS)"). Displayed name (the "MUX DVB-T2: ..." marker in the bouquet, screens, web page):
+  - a name from PHRASES is translated entirely;
+  - otherwise, the country in parentheses at the end is replaced with its translated name ("Dasto Semtel (Bosna i Hercegovina)"); the
+    country in the middle of the name is not touched ("Oman TV" is the channel name);
+  - the rest remains as written (proper names: operators, ensembles).
+The texts are msgids of the image catalog (N_ here, so xgettext sees them). A new name in the list on stb with Romanian
+words is added to PHRASES; a new country, to COUNTRIES (test_num_nume_limba_075 probe requires them all).
 """
 from .limba import N_, _
 
-# numele tarilor din campul „tara” al listelor (romana, ca in HdsOperatoriSatelit.NUME_TARI si HdsLocuriDate)
+# country names from the "country" field of the lists (Romanian, as in HdsOperatoriSatelit.NUME_TARI and HdsLocuriDate)
 TARI = (
     N_('Spania'), N_('Rusia'), N_('Ucraina'), N_('Cipru'), N_('Italia'), N_('Bosnia și Herțegovina'), N_('Oman'),
     N_('Germania'), N_('Grecia'), N_('Turcia'), N_('Polonia'), N_('Franța'), N_('Portugalia'), N_('Austria'),
@@ -27,7 +27,7 @@ TARI = (
     N_('Arabia Saudită'), N_('Emiratele Arabe Unite'), N_('Irak'), N_('Liban'),
 )
 
-# numele intregi din liste care au cuvinte romanesti in afara tarii
+# full names from lists that have Romanian words outside the country
 FRAZE = (
     N_('MX-7 Ucraina (clar): doar DSNS Informed'),
     N_('KRRT Ucraina (criptat BISS)'),
@@ -37,7 +37,7 @@ _FRAZE = frozenset(FRAZE)
 
 
 def _u(text):
-    """Text unicode (pe 2.7 octetii UTF-8 ai traducerii devin unicode)."""
+    """Unicode text (on 2.7 the UTF-8 bytes of the translation become unicode)."""
     if text is None:
         return u''
     if isinstance(text, bytes):
@@ -46,13 +46,13 @@ def _u(text):
 
 
 def tara(text):
-    """Numele tarii (romana, cum e in lista) in limba receptorului; textul insusi fara traducere."""
+    """Country name (Romanian, as in the list) in the receiver's language; the text itself without translation."""
     t = _u(text).strip()
     return _u(_(t)) if t else t
 
 
 def nume_feed(feed):
-    """Numele aratat al unui feed din lista (dictul din frecvente.json), in limba receptorului."""
+    """Displayed name of a feed from the list (dict from frecvente.json), in the receiver's language."""
     nume = _u(feed.get('nume') or feed.get('id') or '').strip()
     if nume in _FRAZE:
         return _u(_(nume))

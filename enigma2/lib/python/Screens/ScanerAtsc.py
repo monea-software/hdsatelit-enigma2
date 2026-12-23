@@ -1,23 +1,23 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""ScanerAtsc.py: cautarea canalelor ATSC (America de Nord, Coreea de Sud) pe tunerele ATSC prin USB (0.8.0, ATS0312A).
+"""ScanerAtsc.py: ATSC channel search (North America, South Korea) on USB ATSC tuners (0.8.0, ATS0312A).
 
-Scris de la zero. Tunerele: stickurile USB ATSC (Hauppauge WinTV-HVR-950Q, 955Q si altele), pe care nucleul le da
-ca FE_ATSC; enigma2 le stie din 0.8.0 (lib/dvb/hdsatsc.h). Meniul: Scanare -> ATSC, numai cand receptorul are un tuner
-ATSC (data/menu.xml, requires="HdsTunerAtsc", pus de Components/NimManager.py). Felurile:
-  "banda"   toata banda prin antena, 8VSB: canalele 2-36 si 38-51 (SUA, Canada si Mexic folosesc 2-36 dupa 2020,
-            Coreea de Sud pana la 51; 37 e al radioastronomiei); omul apasa numai OK
-  "canal"   un singur canal de emisie (2-69), 8VSB
-  "lista"   o lista din atsc.xml (/etc/enigma2/atsc.xml, apoi /etc/tuxbox/atsc.xml): antena 8VSB sau cablul american
-            256QAM; sistemul (ATSC sau cablu, anexa B) il spune modulatia, omul nu alege nimic
-  "manual"  frecventa si modulatia scrise de mana
-Numele canalelor vin din VCT (lib/dvb/hdsvct.h, citit la orice cautare); ATSC n-are SDT si NIT, deci nucleul nu le
-asteapta pe transponderele ATSC (scan.cpp, hdsFaraSdt).
+Written from scratch. Tuners: USB ATSC sticks (Hauppauge WinTV-HVR-950Q, 955Q and others), which the core provides
+as FE_ATSC; enigma2 knows them from 0.8.0 (lib/dvb/hdsatsc.h). Menu: Scan -> ATSC, only when the receiver has an ATSC tuner
+(data/menu.xml, requires="HdsTunerAtsc", set by Components/NimManager.py). Modes: "band"
+  whole band via antenna, 8VSB: channels 2-36 and 38-51 (USA, Canada and Mexico use 2-36 after 2020, South Korea up
+            to 51; 37 is for radio astronomy); the user only presses OK "channel" a
+  single broadcast channel (2-69), 8VSB "list" a list
+  from atsc.xml (/etc/enigma2/atsc.xml, then /etc/tuxbox/atsc.xml): antenna 8VSB or American cable 256QAM; the system
+            (ATSC or cable, annex B) is told by the modulation, the user chooses nothing "manual"
+  frequency and modulation written by hand Channel
+names come from VCT (lib/dvb/hdsvct.h, read at any search); ATSC has no SDT and NIT, so the core does not expect
+them on ATSC transponders (scan.cpp, hdsFaraSdt).
 
-Ca la celelalte scanere: pregateste(fel, valori) hotaraste ce se cauta, fara ecran (si pentru interfata web,
-HdsWebControl/scanare_web.py); cerere_scanare(rez) face lista pentru ServiceScan; alegeri(camp) da randurile listelor
-de alegere. Ecranul e EcranScaner din Screens/ScanerCablu.py.
+As with other scanners: prepare(mode, values) decides what is searched, without a screen (also for web interface,
+HdsWebControl/scanare_web.py); cerere_scanare(res) makes the list for ServiceScan; choices(field) gives the rows of the choice
+lists. The screen is EcranScaner from Screens/ScanerCablu.py.
 """
 from __future__ import absolute_import, unicode_literals
 
@@ -27,11 +27,11 @@ from Screens.ScanerCablu import EcranScaner
 CALE_CONFIG = '/etc/enigma2/hdsscaner_atsc.conf'
 FELURI = ('banda', 'canal', 'lista', 'manual')
 
-# valorile structurii eDVBFrontendParametersATSC (lib/dvb/hdsatsc.h)
+# values of the eDVBFrontendParametersATSC structure (lib/dvb/hdsatsc.h)
 MOD_AUTO, MOD_QAM64, MOD_QAM256, MOD_VSB8, MOD_VSB16 = 0, 3, 5, 6, 7
 SISTEM_ATSC, SISTEM_ANEXA_B = 0, 1
 INV_AUTO = 2
-# canalele de emisie (FCC 47 CFR 73.603): fara 1 si fara 37 (radioastronomie)
+# broadcast channels (FCC 47 CFR 73.603): without 1 and without 37 (radio astronomy)
 CANALE = list(range(2, 37)) + list(range(38, 70))
 CANALE_BANDA = list(range(2, 37)) + list(range(38, 52))
 FRECV_MIN_MHZ, FRECV_MAX_MHZ = 54, 864
@@ -45,8 +45,8 @@ def _int(v, implicit):
 
 
 def modulatii():
-    """Numai ce primesc driverele stickurilor (au8522, LGDT3306A): 8VSB, 256QAM si 64QAM; Auto si 16VSB nu prind nimic
-    (raman citite din listele altor receptoare, unde Auto devine modulatia sistemului: lib/dvb/hdsatsc.h)."""
+    """Only what the stick drivers receive (au8522, LGDT3306A): 8VSB, 256QAM and 64QAM; Auto and 16VSB find nothing (they
+    remain read from other receivers' lists, where Auto becomes the system modulation: lib/dvb/hdsatsc.h)."""
     return [(MOD_VSB8, _('8VSB (antenă)')), (MOD_QAM256, _('256QAM (cablu SUA)')), (MOD_QAM64, _('64QAM (cablu SUA)'))]
 
 
@@ -64,7 +64,7 @@ def config_implicit():
 
 
 def frecventa_canal(canal):
-    """Frecventa centrala in Hz a canalului de emisie (aceeasi regula ca hdsatsc::frecventaCanal); None in afara."""
+    """Central frequency in Hz of the broadcast channel (same rule as hdsatsc::frecventaCanal); None otherwise."""
     canal = _int(canal, 0)
     if 2 <= canal <= 4:
         return 57000000 + (canal - 2) * 6000000
@@ -78,12 +78,12 @@ def frecventa_canal(canal):
 
 
 def sistem_din_modulatie(modulatie):
-    """QAM = cablul american (anexa B); VSB si Auto = ATSC prin antena (hdsatsc::sistemDinModulatie)."""
+    """QAM = American cable (annex B); VSB and Auto = ATSC via antenna (hdsatsc::sistemDinModulatie)."""
     return SISTEM_ANEXA_B if 1 <= _int(modulatie, 0) <= 5 else SISTEM_ATSC
 
 
 def tp(hz, modulatie=MOD_VSB8, sistem=None):
-    """Transponderul in unitatile nucleului (eDVBFrontendParametersATSC)."""
+    """Transponder in core units (eDVBFrontendParametersATSC)."""
     modulatie = _int(modulatie, MOD_AUTO)
     if not 0 <= modulatie <= MOD_VSB16:
         modulatie = MOD_AUTO
@@ -93,7 +93,7 @@ def tp(hz, modulatie=MOD_VSB8, sistem=None):
 
 
 def tuner_atsc(nimmanager):
-    """(slot, None) pentru primul tuner ATSC pornit in Setari tuner, sau (None, motiv)."""
+    """(slot, None) for the first ATSC tuner started in Tuner settings, or (None, reason)."""
     oprit = None
     for nim in getattr(nimmanager, 'nim_slots', []) or []:
         try:
@@ -127,7 +127,7 @@ def are_tuner_atsc(nimmanager=None):
 
 
 def liste_atsc(nimmanager=None, cai=None):
-    """[(nume, steaguri, [tp])] din atsc.xml: listele citite de NimManager, sau citite acum (cai = probele)."""
+    """[(name, flags, [tp])] from atsc.xml: lists read by NimManager, or read now (paths = probes)."""
     lista, tps = None, None
     if cai is None and nimmanager is not None:
         lista = getattr(nimmanager, 'atscList', None)
@@ -142,7 +142,7 @@ def liste_atsc(nimmanager=None, cai=None):
 
 
 def campuri(fel):
-    """Randurile felului: [(cheie, eticheta, tip, optiuni)], ca la celelalte scanere."""
+    """Mode rows: [(key, label, type, options)], as in other scanners."""
     if fel == 'canal':
         return [('canal', _('Canalul'), 'alegere', None)]
     if fel == 'lista':
@@ -154,7 +154,7 @@ def campuri(fel):
 
 
 def alegeri(camp, nimmanager=None, cai=None):
-    """Randurile listei de alegere: [(text, cheie)]; titlurile de grupa au cheia None."""
+    """Choice list rows: [(text, key)]; group titles have the key None."""
     if camp == 'canal':
         randuri = []
         for canal in CANALE:
@@ -186,8 +186,8 @@ def text_modulatie(modulatie):
 
 
 def pregateste(fel, valori, nimmanager=None, cai=None):
-    """Ce se cauta: {'fel', 'transpondere': [dict in unitatile nucleului], 'slot', 'flags', 'text', 'intrebare'} sau
-    {'eroare': text}."""
+    """What is searched: {'mode', 'transponders': [dict in core units], 'slot', 'flags', 'text', 'prompt'} or
+    {'error': text}."""
     valori = valori or {}
     if fel not in FELURI:
         return {'eroare': _('Felul de scanare „%s" nu există. Alege unul din listă.') % fel}
@@ -235,7 +235,7 @@ def pregateste(fel, valori, nimmanager=None, cai=None):
     minute = liste.minute_maxime(len(tps))
     if fel != 'banda' and len(tps) > 1:
         note.append(_('Căutarea are %d încercări și poate dura până la %d minute.') % (len(tps), minute))
-    try:  # SCN1312A: canalul de pe alt tuner merge mai departe (Components/HdsCautareTv.py)
+    try:  # SCN1312A: the channel on the other tuner continues (Components/HdsCautareTv.py)
         from Components.HdsCautareTv import nota_intrerupere
         note.append(nota_intrerupere(slot, nimmanager))
     except ImportError:
@@ -245,7 +245,7 @@ def pregateste(fel, valori, nimmanager=None, cai=None):
 
 
 def cerere_scanare(rez, clasa=None):
-    """Rezultatul lui pregateste -> lista primita de Screens.ServiceScan.ServiceScan."""
+    """Result of prepare -> list received by Screens.ServiceScan.ServiceScan."""
     if clasa is None:
         from enigma import eDVBFrontendParametersATSC as clasa
     parametri = []
@@ -256,13 +256,13 @@ def cerere_scanare(rez, clasa=None):
         p.inversion = t['inversion']
         p.system = t['system']
         parametri.append(p)
-    # hds_fel: felul scanarii in /api/scan-latest (Components/HdsScanareUltima.py)
+    # hds_fel: scan mode in /api/scan-latest (Components/HdsScanareUltima.py)
     return [{"transponders": parametri, "feid": rez['slot'], "flags": rez['flags'],
              "hds_fel": "atsc/%s" % rez.get('fel', '')}]
 
 
 class ScanerAtsc(EcranScaner):
-    """Scanerul ATSC: cele patru feluri din FELURI, pe primul tuner ATSC pornit."""
+    """ATSC scanner: the four modes from MODES, on the first started ATSC tuner."""
 
     CALE_CONFIG = CALE_CONFIG
     ANTET_CONFIG = 'Scaner ATSC HDSatelit: ultimii parametri folositi'
@@ -271,7 +271,7 @@ class ScanerAtsc(EcranScaner):
 
     def __init__(self, session, fel=None, config_initial=None):
         EcranScaner.__init__(self, session, fel, config_initial)
-        # acelasi desen ca scanerul terestru (skinul HDSatelit il are pe acela; fara el, desenul de rezerva)
+        # same design as the terrestrial scanner (the HDSatelit skin has it; without it, the fallback design)
         self.skinName = ['ScanerAtsc', 'ScanerTerestru']
         from Screens.ScanerCablu import fonturi_texte
         self._fonturi = fonturi_texte('ScanerTerestru')
@@ -291,7 +291,7 @@ class ScanerAtsc(EcranScaner):
     def _eticheta_valoare(self, cheie, tip, optiuni):
         text = EcranScaner._eticheta_valoare(self, cheie, tip, optiuni)
         if cheie == 'lista' and self._config.get(cheie):
-            # in rand numai numele listei; numarul frecventelor ramane in lista de alegere si in descrierea de jos
+            # in the row only the list name; the number of frequencies remains in the choice list and in the description below
             text = text.split(', ')[0]
         return text
 

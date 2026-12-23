@@ -1,5 +1,6 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #include <lib/base/eerror.h>
+#include <chrono>
 #include <lib/base/estring.h>
 #include <lib/python/python.h>
 #include <lib/service/service.h>
@@ -110,6 +111,38 @@ std::string eServiceReference::toCompareString() const
 		ret+=":"+getNum(data[i], 0x10);
 	ret+=":"+encode(path);
 	return ret;
+}
+
+PyObject *iListableService::hdsNumberRows()
+{
+	// Stay on the main thread. A single getNext cannot be interrupted.
+	using Clock = std::chrono::steady_clock;
+	const auto deadline = Clock::now() + std::chrono::microseconds(500);
+	PyObject *rows = PyList_New(0);
+	if (!rows)
+		return nullptr;
+	int exhausted = 0;
+	for (int i = 0; i < 32; ++i)
+	{
+		eServiceReference ref;
+		if (getNext(ref) || !ref.valid())
+		{
+			exhausted = 1;
+			break;
+		}
+		PyObject *key = PyUnicode_FromString(ref.toCompareString().c_str());
+		PyObject *row = key ? Py_BuildValue("(Ni)", key, ref.flags) : nullptr;
+		if (!row || PyList_Append(rows, row) < 0)
+		{
+			Py_XDECREF(row);
+			Py_DECREF(rows);
+			return nullptr;
+		}
+		Py_DECREF(row);
+		if (Clock::now() >= deadline)
+			break;
+	}
+	return Py_BuildValue("(Ni)", rows, exhausted);
 }
 
 eServiceCenter *eServiceCenter::instance;

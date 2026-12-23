@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""JSON DAB citit pe lucrator; metoda originala construieste UI pe UI."""
+"""JSON DAB read on worker; original method builds UI on UI."""
 from functools import wraps
 import glob
 import io
@@ -41,7 +41,7 @@ def _fotografie(plugin):
 		except (OSError, ValueError) as e:
 			valoare = False, e, continut
 		date[_cheie(cale)] = valoare
-		# Originalul muta listele vechi in ELENCHI inaintea citirii.
+		# The original moves old lists to ELENCHI before reading.
 		if tinta and os.path.dirname(cale) != tinta and cale != getattr(plugin, 'FREQUENZE', ''):
 			dest = os.path.join(tinta, os.path.basename(cale))
 			if not os.path.exists(dest):

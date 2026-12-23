@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #ifndef __lib_dvb_frontendparms_h
 #define __lib_dvb_frontendparms_h
 
@@ -43,9 +43,9 @@ struct eDVBFrontendParametersSatellite
 		Pilot_Off, Pilot_On, Pilot_Unknown
 	};
 
-	// multistream DVB-S2 (lib/dvb/hdsmultistream.h): is_id 0..255 sau No_Stream_Id_Filter, pls_mode, pls_code pe 18 biti;
-	// t2mi_plp_id / t2mi_pid: din lamedb si satellites.xml; la acordarea DVB-S2 merg la driver ca in OE-Alliance
-	// (frontend.cpp, DTV_ISDBT_SB_SEGMENT_IDX), iar driverele care stiu T2-MI decapsuleaza in placa
+	// DVB-S2 multistream (lib/dvb/hdsmultistream.h): is_id 0..255 or No_Stream_Id_Filter, pls_mode, 18-bit pls_code;
+	// t2mi_plp_id / t2mi_pid: from lamedb and satellites.xml; sent to driver on DVB-S2 tune as in OE-Alliance
+	// (frontend.cpp, DTV_ISDBT_SB_SEGMENT_IDX), and T2-MI capable drivers decapsulate in hardware
 	enum {
 		No_Stream_Id_Filter = -1
 	};
@@ -62,22 +62,29 @@ struct eDVBFrontendParametersSatellite
 	};
 
 	bool no_rotor_command_on_tune;
+#ifndef SWIG
+	// Finder only. Use existing padding, keep all published field offsets.
+	unsigned char lnbProbeVoltage;
+	bool lnbProbeTone;
+#endif
 	unsigned int frequency, symbol_rate;
 	int polarisation, fec, inversion, orbital_position, system, modulation, rolloff, pilot;
 	int is_id, pls_mode, pls_code, t2mi_plp_id, t2mi_pid;
 
 #ifndef SWIG
-	// structura ramane fara constructor (sta in uniuni: eDVBFrontendParameters, eDVBFrontend::oparm), deci orice loc
-	// care o face din nou cheama aceasta functie; obiectele facute din Python primesc aceleasi valori din %extend
+	// structure lacks a constructor (resides in unions: eDVBFrontendParameters, eDVBFrontend::oparm), so every place
+	// reconstructing it calls this function; Python-instantiated objects receive the same defaults via %extend
 	void setMultistreamDefaults()
 	{
+		lnbProbeVoltage = 0;
+		lnbProbeTone = false;
 		is_id = No_Stream_Id_Filter;
 		pls_mode = PLS_Gold;
 		pls_code = 0;
 		t2mi_plp_id = No_T2MI_PLP_Id;
 		t2mi_pid = T2MI_Default_Pid;
 	}
-	// filtrul de flux sau o secventa PLS: numai atunci primeste driverul DTV_STREAM_ID
+	// stream filter or PLS sequence: only then is DTV_STREAM_ID sent to the driver
 	bool needsStreamSelection() const;
 #endif
 };
@@ -124,7 +131,7 @@ struct eDVBFrontendParametersTerrestrial
 #ifndef SWIG
 	void set(const TerrestrialDeliverySystemDescriptor  &);
 #endif
-	// valorile noi (DVB-T2) sunt adaugate dupa Auto: numerele vechi din lamedb si din terrestrial.xml raman la fel
+	// new values (DVB-T2) are added after Auto: legacy values in lamedb and terrestrial.xml remain intact
 	// (lib/dvb/hdsterestru.h)
 	enum {
 		Bandwidth_8MHz, Bandwidth_7MHz, Bandwidth_6MHz, Bandwidth_Auto, Bandwidth_5MHz, Bandwidth_1_712MHz,
@@ -157,7 +164,7 @@ struct eDVBFrontendParametersTerrestrial
 		Inversion_Off, Inversion_On, Inversion_Unknown
 	};
 
-	// system: DVB-T sau DVB-T2; plp_id: PLP-ul ales (0..255, numai DVB-T2) sau No_PLP_Id = PLP-ul implicit
+	// system: DVB-T or DVB-T2; plp_id: selected PLP (0..255, DVB-T2 only) or No_PLP_Id = default PLP
 	enum {
 		System_DVB_T, System_DVB_T2
 	};
@@ -178,8 +185,8 @@ struct eDVBFrontendParametersTerrestrial
 	int plp_id;
 
 #ifndef SWIG
-	// structura ramane fara constructor (sta in uniuni, ca cea de satelit): orice loc care o face din nou cheama aceasta
-	// functie; obiectele facute din Python primesc aceleasi valori din %extend
+	// structure lacks a constructor (resides in unions, like satellite): every place reconstructing it calls this function;
+	// Python-instantiated objects receive the same defaults via %extend
 	void setDVBT2Defaults()
 	{
 		system = System_DVB_T;
@@ -200,9 +207,9 @@ struct eDVBFrontendParametersTerrestrial
 #endif
 SWIG_ALLOW_OUTPUT_SIMPLE(eDVBFrontendParametersTerrestrial);
 
-// ATSC (America de Nord, Coreea de Sud): 8VSB prin antena si QAM pe cablul american (anexa B), pe tunerele USB. Valorile,
-// randul `a` din lamedb si spatiul de nume: lib/dvb/hdsatsc.h (aceeasi forma ca listele OE-Alliance). Fara constructor
-// (sta in uniuni, ca celelalte); obiectele facute din Python primesc valorile implicite din %extend.
+// ATSC (North America, South Korea): over-the-air 8VSB and American cable QAM (Annex B) on USB tuners. Values,
+// lamedb line `a`, and namespace: lib/dvb/hdsatsc.h (same format as OE-Alliance lists). No constructor (resides
+// in unions, like the others); Python-instantiated objects receive defaults via %extend.
 struct eDVBFrontendParametersATSC
 {
 	enum {

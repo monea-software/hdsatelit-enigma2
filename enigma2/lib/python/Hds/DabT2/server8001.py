@@ -1,63 +1,69 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Serverul local de flux al imaginii, pe 127.0.0.1:8001, pentru releele DAB+ si DVB-T2. Facut de hdsatelit.com.
+"""Local image stream server, on 127.0.0.1:8001, for DAB+ and DVB-T2 relays. Made by hdsatelit.com.
 
-Releele (t2/motor/releu_t2.py cu binarul t2mi_decap, dab/motor/releu_dab.py prin surse.CititorHttp) cer fluxul
-serviciului purtator la http://127.0.0.1:8001/<referinta>, ca la streamserverul altor imagini. Baza imaginii nu are
-streamserver; acest modul il inlocuieste, numai pe 127.0.0.1 (nimic deschis in retea), numai in imagine (pornit din
-imagine.porneste; pluginul pentru alte imagini nu il foloseste):
-  - GET /1:0:<tip>:<sid>:<tsid>:<onid>:<ns>:0:0:0: -> „HTTP/1.0 200 OK", apoi TS-ul serviciului, cat sta clientul;
-  - tunerul il ia o inregistrare enigma2 facuta direct cu eServiceCenter.record (alocarea obisnuita a canalului, cu
-    rotirea antenei; aceeasi citire a demux-ului ca la inregistrarile obisnuite, lib/dvb/demux.cpp eDVBTSRecorder),
-    nu prin Navigation: nu apare in lista inregistrarilor, nu cheama extensiile de inregistrare;
-  - inregistrarea scrie intr-o teava a procesului enigma2 (calea /proc/self/fd/N a capatului de scriere), nu intr-un
-    fisier: nimic in /tmp. doRecord sterge intai calea (pe /proc nu se poate, deci nu se intampla nimic) si o
-    deschide pentru scriere (se deschide teava). Fisierele de langa inregistrare (.meta, .sc, .ap, .cuts) nu se pot
-    face langa o cale din /proc: enigma2 le sare (prepare intoarce -255 numai pentru .meta, inregistrarea merge);
-  - un fir pe sesiune muta datele din teava in soclu; firul principal porneste si opreste inregistrarea (enigma2 se
-    atinge numai din bucla principala; trezirea vine printr-o teava de trezire cu eSocketNotifier, nu prin twisted);
-  - serviciul nu porneste (tuner ocupat, acord cazut): „HTTP/1.0 503 Service Unavailable" ca raspuns, fara antetul
-    200 (din 0.8.x, SCB0212A; inainte 200 si apoi 400 in corp), apoi inchidere; surse.CititorHttp si t2mi_decap il iau
-    ca tuner ocupat (TunerOcupat, reincercare). Dupa antetul 200, o eroare inchide fluxul fara alt raspuns HTTP in corp.
-    Referinta pe care enigma2 n-o poate inregistra: 404. O cerere straina (nu e referinta de serviciu): 400.
-Cel mult SESIUNI_MAX sesiuni ale clientilor din retea deodata si SESIUNI_LOCALE_MAX ale releelor receptorului (0.7.8:
-pana atunci un singur plafon pentru toate); numai referinte DVB de serviciu (fara cai de fisier, fara alte cereri).
+Relays (t2/motor/releu_t2.py with t2mi_decap binary, dab/motor/releu_dab.py via sources.CititorHttp) request the
+carrier service stream at http://127.0.0.1:8001/<reference>, like the streamserver of other images. The image base has
+no streamserver; this module replaces it, only on 127.0.0.1 (nothing open on the network), only in the image (started
+from image.porneste; the plugin for other images does not use it):
+  - GET /1:0:<type>:<sid>:<tsid>:<onid>:<ns>:0:0:0: -> "HTTP/1.0 200 OK", then the service TS, as long as the client stays;
+  - the tuner is taken by an enigma2 recording made directly with eServiceCenter.record (usual channel allocation,
+    with antenna rotation; same demux reading as for regular recordings, lib/dvb/demux.cpp eDVBTSRecorder), not through
+    Navigation: it does not appear in the recording list, does not call recording extensions;
+  - the recording writes to an enigma2 process pipe (path /proc/self/fd/N of the write end), not to a file: nothing
+    in /tmp. doRecord first deletes the path (on /proc it is not possible, so nothing happens) and opens
+    it for writing (the pipe is opened). Files next to the recording (.meta, .sc, .ap, .cuts) cannot be made
+    next to a /proc path: enigma2 skips them (prepare returns -255 only for .meta, the recording works);
+  - a thread per session moves data from the pipe to the socket; the main thread starts and stops the recording (enigma2
+    is touched only from the main loop; wake-up comes through a wake-up pipe with eSocketNotifier, not through twisted);
+  - service does not start (tuner busy, tuning failed): "HTTP/1.0 503 Service Unavailable" as response, without
+    200 header (from 0.8.x, SCB0212A; before 200 and then 400 in body), then close; sources.CititorHttp and t2mi_decap
+    take it as tuner busy (TunerOcupat, retry). After 200 header, an error closes the stream without another HTTP
+    response in body. Reference that enigma2 cannot record: 404. A foreign request (not a service reference):
+400. At most SESIUNI_MAX client sessions from the network at once and SESIUNI_LOCALE_MAX of receiver relays
+(0.7.8: until then a single ceiling for all); only DVB service references (no file paths, no other requests).
 
-0.7.7, INTAIETATEA TELEVIZORULUI: o sesiune ceruta din retea (VLC, telefonul, alt receptor care foloseste acest receptor ca
-tuner de rezerva, Components/HdsTunerRezerva.py) tine tunerul ca o inregistrare; la zap, enigma2 nu o opreste (marcajul
-setYieldsToZap ajuta numai lista de canale). Extensia de zap la_zap (pusa de porneste) face ca televizorul sa castige:
-cand canalul cerut de televizor nu are tuner liber, sesiunile din retea de pe alt transponder, al aceluiasi fel de
-tuner (satelit / cablu si terestru), se opresc pe rand, cea mai noua intai, pana cand televizorul are tuner; un rand in
-jurnal pentru fiecare. Clientul primeste sfarsitul obisnuit al fluxului (soclul inchis dupa ultimii octeti), nu un
-raspuns de eroare. Sesiunile de pe receptor (releele DAB+ / DVB-T2, releul modulului de acces) nu se ating aici: pe ele
-le opreste extensia releelor, iar transmisia din browser are drumul ei (Components/HdsTransmisie.py).
+0.7.7, TV PRIORITY: a session requested from the network (VLC, phone, another receiver using this receiver as a backup
+tuner, Components/HdsTunerRezerva.py) holds the tuner like a recording; on zap, enigma2 does not stop it (setYieldsToZap
+flag helps only the channel list). The zap extension la_zap (set by porneste) makes the TV win: when the channel
+requested by the TV has no free tuner, network sessions from another transponder, of the same tuner type
+(satellite / cable and terrestrial), stop one by one, the newest first, until the TV has a tuner; a line in the
+log for each. The client receives the usual end of stream (socket closed after last bytes), not an error
+response. Receiver sessions (DAB+ / DVB-T2 relays, access module relay) are not touched here: they are stopped by
+the relay extension, and browser transmission has its own path (Components/HdsTransmisie.py).
 
-0.7.8, PLECAREA DE PE UN RELEU DE PE RECEPTOR: un canal din buchet cu adresa releului scrisa direct
-(http://127.0.0.1:<port>/<referinta>, nu din lista Stream Relay a imaginii) nu trece prin extensia releului, deci nimeni
-nu oprea sesiunea prin care releul isi lua canalul de aici: ea mai tinea tunerul ~3 s dupa zap, iar cu un singur tuner
-canalul urmator, de pe alt transponder, ramanea negru (allocate Channel: res -6). La zap, la_zap (cu serviciul de dinainte,
-nav.hdsRefDinainteDeZap) si la_grup opresc intai, pe loc, sesiunile de pe receptor ale canalului vechi, cand canalul cerut e
-pe alt transponder si nu are tuner (Server.lasa_releul_vechi); abia apoi vine intaietatea fata de clientii din retea.
-Aceeasi eliberare se aplica cititorilor locali ai serviciului TV vechi cand acesta este DVB direct.
+0.7.8, LEAVING A RECEIVER RELAY: a channel from the bouquet with the relay address written directly
+(http://127.0.0.1:<port>/<reference>, not from the image's Stream Relay list) does not pass through the relay extension, so
+no one stopped the session through which the relay took the channel from here: it kept the tuner ~3 s after zap, and with a
+single tuner the next channel, from another transponder, remained black (allocate Channel: res -6). On zap, la_zap (with the
+previous service, nav.hdsRefDinainteDeZap) and la_grup stop first, on the spot, the receiver sessions of the old channel, when the
+requested channel is on another transponder and has no tuner (Server.lasa_releul_vechi); only then comes priority over
+network clients. The same release applies to local readers of the old TV service when it is direct DVB.
+LOT2212E: a relay session can also outlive the zap that left its channel (next channel on the same transponder, so the
+tuner was shared and nothing was stopped; or the module asked again 100 ms after its session was stopped, while the player
+connection was still open). No later zap looked for it, so with one tuner every other transponder got "no resources" for
+minutes. The server now remembers the channels the TV played through a relay on the receiver
+(tv_prin_releu) and the ones it left (tv_cere); a zap or a recording without a free tuner stops their sessions
+(opreste_ramasele), and for RELEU_PLECAT_S a new local request for a channel just left is refused.
 
-0.7.7, INTAIETATEA INREGISTRARILOR: la fel pentru o inregistrare adevarata (temporizatorul, inregistrarea pe loc), prin
-extensia de inregistrare la_inregistrare (pusa de porneste la COADA extensiilor de inregistrare, deci dupa releele DAB+ /
-DVB-T2, care isi dau tunerul oricarei inregistrari, si dupa transmisia din browser si transcodare, puse la inceput).
-Extensia ruleaza in Navigation.recordService, inainte de pnav.recordService; tunerul se aloca abia la prepare, imediat
-dupa, cand sesiunile oprite l-au lasat deja. Deosebirea fata de zap: televizorul inca ruleaza, deci o sesiune de pe
-transponderul lui imparte tunerul cu el, iar oprirea ei nu elibereaza nimic: ramane. Verificarile (simulate:
-TimerSanityCheck, importul ghidului, fereastra temporizatorului) nu opresc nimic. Temporizatoarele de zap trec prin la_zap.
+0.7.7, RECORDING PRIORITY: same for a real recording (timer, instant recording), through the recording extension
+la_inregistrare (set by porneste at the QUEUE of recording extensions, so after DAB+ / DVB-T2 relays, which give
+their tuner to any recording, and after browser transmission and transcoding, set at the beginning). The extension
+runs in Navigation.recordService, before pnav.recordService; the tuner is allocated only at prepare, immediately
+after, when the stopped sessions have already left it. Difference from zap: the TV is still running, so a
+session from its transponder shares the tuner with it, and stopping it releases nothing: it remains.
+Checks (simulated: TimerSanityCheck, guide import, timer window) stop nothing. Zap timers pass through la_zap.
 
-0.7.7, GRUPURILE DE ALTERNATIVE: la un grup, Navigation (si temporizatorul) alege intai alternativa care are tuner; cand
-niciuna n-are (toate tinute de sesiuni din retea), zap-ul si inregistrarea se opreau inainte de la_zap / la_inregistrare.
-Extensia la_grup (Navigation.grupFaraTuner, pusa de porneste) face aceeasi cedare pe toate alternativele DVB ale grupului
-(felul de tuner al oricareia, nu de pe transponderul vreuneia), cea mai noua intai, pana cand o alternativa are tuner; la
-o inregistrare raman sesiunile de pe transponderul televizorului, ca mai sus.
+0.7.7, ALTERNATIVE GROUPS: for a group, Navigation (and the timer) first selects the alternative that has a tuner;
+when none have one (all held by network sessions), zap and recording stopped prematurely in la_zap / la_inregistrare.
+The la_grup extension (Navigation.grupFaraTuner, set at boot) forces the same release on all DVB alternatives of
+the group (tuner type of any, not from the transponder of one), newest first, until an alternative has a tuner;
+for a recording, sessions on the TV's transponder remain, as above.
 
-0.7.8, CLIENTII PENTRU TEME SI PLUGINURI: clienti_din_retea si opreste_clientul dau ce dau la OE-Alliance
-eStreamServer.getConnectedClients / stopStreamClient / stopStream; enigma.eStreamServer (HdsEnigmaCompat.py) le citeste
-la chemare. Cererile primesc si subserviciile (campurile 8-9 ale referintei nenule), ca la OE-Alliance.
+0.7.8, CLIENTS FOR THEMES AND PLUGINS: clienti_din_retea and opreste_clientul provide data to OE-Alliance
+eStreamServer.getConnectedClients / stopStreamClient / stopStream; enigma.eStreamServer (HdsEnigmaCompat.py) reads them
+on call. Requests also receive subservices (fields 8-9 of the non-null reference), as in OE-Alliance.
 """
 import collections
 import errno
@@ -72,70 +78,74 @@ import time
 
 from . import compat, jurnal
 
-# duratele si termenele sesiunilor pe ceasul monoton; ora de perete numai la inceputul inregistrarii enigma2
+# session durations and deadlines on the monotonic clock; wall clock time only at the start of the enigma2 recording.
 _monoton = compat.monoton
 
 ET = '8001'
 GAZDA = '127.0.0.1'
-# 0.7.0: cu setarea "Fluxuri pentru alte aparate din reteaua de acasa" pornita serverul asculta pe toate interfetele,
-# dar primeste numai adresele private (adresa_permisa); oprita, numai 127.0.0.1, ca pana acum
+# 0.7.0: with the "Streams for other devices on the home network" setting enabled, the server listens on all interfaces
+# but only accepts private addresses (adresa_permisa); if disabled, only 127.0.0.1, as before.
 GAZDA_RETEA = '0.0.0.0'
 PORT = 8001
-SESIUNI_MAX = 2              # clientii din retea (VLC, Kodi, telefonul, alt receptor) deodata
-# 0.7.8: releele receptorului (Stream Relay pentru televizor, DAB+, DVB-T2), cerute de la 127.0.0.1 sau de la adresa
-# receptorului (_de_pe_receptor), au plafonul lor: doi clienti din retea nu mai lasa televizorul fara releu
+SESIUNI_MAX = 2              # network clients (VLC, Kodi, phone, other receiver) suddenly
+# 0.7.8: receiver relays (Stream Relay for TV, DAB+, DVB-T2), requested from 127.0.0.1 or from the receiver's address
+# (_de_pe_receptor), have their own limit: two network clients no longer leave the TV without a relay.
 SESIUNI_LOCALE_MAX = 6
-TERMEN_CERERE_S = 5.0        # cat asteapta firul sesiunii randul GET
-TERMEN_PORNIRE_S = 15.0      # cat asteapta firul sesiunii ca firul principal sa porneasca inregistrarea
-TERMEN_GOLIRE_S = 5.0        # dupa plecarea clientului teava se goleste pana se opreste inregistrarea
-TERMEN_TRIMITERE_S = 5      # o trimitere in soclu asteapta cel mult atat (SO_SNDTIMEO), ca firul sa nu stea agatat
-TERMEN_FARA_CITIRE_S = 30.0  # un client care nu mai citeste atata timp e lasat: inregistrarea se opreste, tunerul e liber
-CEAS_MS = 1000               # verificarea erorilor inregistrarilor, numai cat exista sesiuni
-SECUNDE_FARA_DATE = 10       # o sesiune fara niciun octet atata timp lasa in jurnal starea acordului (o data)
-# 0.7.5: canalul fara semnal. Releul modulului de acces (Stream Relay) cere canalul din nou la ~4 s dupa fiecare sesiune
-# fara date, iar fiecare pornire de inregistrare scrie ~40 de randuri in jurnalul interfetei (start recording,
-# HdsPazaDemux): 2 MB in ~50 de minute, deci inceputul penei se pierdea din jurnal. Dupa GOALE_LIBERE sesiuni pornite
-# bine si incheiate fara date (sub PRAG_DATE_OCTETI), pe acelasi canal, inregistrarea urmatoare porneste abia dupa o
-# pauza crescatoare (PAUZE_GOL_S); o cerere venita in pauza primeste pe loc raspunsul de refuz, fara inregistrare si fara
-# rand in jurnal (un singur rand la inceputul fiecarei pauze). O sesiune cu date, uita_refuzurile (zap nou) sau
-# fara_pauza (readucerea antenei, care vrea acordul pe loc) pornesc iar fara asteptare.
+TERMEN_CERERE_S = 5.0        # how long the session thread waits for the GET row
+TERMEN_PORNIRE_S = 15.0      # how long the session thread waits for the main thread to start the recording.
+TERMEN_GOLIRE_S = 5.0        # after the client leaves, the pipe is drained until the recording stops.
+TERMEN_TRIMITERE_S = 5      # a socket send waits at most this long (SO_SNDTIMEO), so the thread does not hang.
+TERMEN_FARA_CITIRE_S = 30.0  # a client that does not read for this long is dropped: recording stops, tuner is free.
+CEAS_MS = 1000               # recording error verification, only while sessions exist.
+SECUNDE_FARA_DATE = 10       # a session without any bytes for this long logs the tuning state (once) 0.7.5:
+# channel without signal. The Stream Relay requests the channel again ~4s after each session without data, and each
+# recording start writes ~40 lines to the interface log (start recording, HdsPazaDemux): 2 MB in ~50 minutes,
+# so the start of the outage was lost from the log. After GOALE_LIBERE sessions started well and ended without data
+# (below PRAG_DATE_OCTETI), on the same channel, the next recording starts only after an increasing pause (PAUZE_GOL_S);
+# a request arriving during the pause receives an immediate refusal response, without recording and without a log line
+# (a single line at the start of each pause). A session with data, uita_refuzurile (new zap) or fara_pauza
+# (antenna return, which wants tuning immediately) start again without waiting.
 GOALE_LIBERE = 2
-# STM0212A (02.12.2026, masurat pe receptorul de probe .129 dupa asistenta AS351): o cerere pe alta frecventa venita la
-# ~1 s dupa oprirea altei sesiuni gasea uneori tunerul inca tinut ("allocate Channel: res -6", "available channel" al
-# canalului vechi; la "stop recording!" nu urma "start release channel timer", deci obiectul inregistrarii oprite nu era
-# inca distrus). Atunci gunoiul Python se strange o data si pornirea se reia la RELUARE_PAS_MS, cel mult RELUARE_MAX_S,
-# in loc de 400 pe loc (clientul asteapta oricum raspunsul, TERMEN_PORNIRE_S); numai la RELUARE_DUPA_OPRIRE_S dupa o
-# oprire a acestui server, deci un tuner ocupat de altceva (televizorul, o inregistrare) primeste refuzul ca pana acum.
-# Si numai cat canalul sesiunii oprite apare inca in managerul de tunere (getChannelUseCounts, semnul masurat) si nu e
-# canalul televizorului: un client care lasa canalul televizorului si cere unul ocupat primeste refuzul pe loc.
+# STM0212A (02.12.2026, measured on test receiver .129 after AS351 support): a request on another frequency arriving ~1s after
+# stopping another session sometimes found the tuner still held ("allocate Channel: res -6", "available channel" of the old
+# channel; "stop recording!" was not followed by "start release channel timer", so the stopped recording object was not yet
+# destroyed). Then Python garbage collection runs once and the start resumes at RELUARE_PAS_MS, at most RELUARE_MAX_S, instead
+# of 400 immediately (the client waits for the response anyway, TERMEN_PORNIRE_S); only at RELUARE_DUPA_OPRIRE_S after a
+# stop of this server, so a tuner occupied by something else (TV, a recording) receives the refusal as before. And only as
+# long as the stopped session's channel still appears in the tuner manager (getChannelUseCounts, measured sign) and is not
+# the TV channel: a client leaving the TV channel and requesting an occupied one receives the refusal immediately.
 RELUARE_DUPA_OPRIRE_S = 5.0
 RELUARE_PAS_MS = 250
 RELUARE_MAX_S = 4.0
 PAUZE_GOL_S = (5, 10, 20, 30, 60)
 PRAG_DATE_OCTETI = 188 * 1000
-CERERE_RECENTA_S = 90        # clientul canalului fara date "inca cere" daca a cerut in ultimele atatea secunde
+# LOT2212E (support AS612, AS1432): the access module asks the channel again 100 ms after its source closed and gives up
+# after 3 failures in a row, so a refusal for this long after the TV left ends its thread before it takes the tuner again.
+RELEU_PLECAT_S = 3.0
+RELEU_CANALE_MAX = 64        # channels played through a relay that are remembered (the oldest one is dropped)
+CERERE_RECENTA_S = 90        # the channel client without data "still requests" if it requested in the last so many seconds.
 EROARE_PAUZA = 'pauza dupa sesiuni fara date'
-# sfarsitul unei sesiuni din retea oprite ca receptorul sa-si ia tunerul (in jurnal, ca motivul sesiunii incheiate)
+# the end of a network session stopped so the receiver can take its tuner (in the log, as the reason for the ended session).
 MOTIV_TV = 'televizorul receptorului a luat tunerul'
 MOTIV_INREGISTRARE = 'o inregistrare a receptorului a luat tunerul'
 MOTIV_OPRIT = 'oprit de pe receptor (eStreamServer.stopStreamClient / stopStream)'
 F_SETPIPE_SZ = 1031          # fcntl: marimea tevii (Linux)
-TEAVA_OCTETI = 1024 * 1024   # se cere; daca nucleul refuza ramane marimea implicita
+TEAVA_OCTETI = 1024 * 1024   # requested; if the kernel refuses, the default size remains.
 BLOC = 256 * 1024
 _SPLICE = getattr(os, 'splice', None)
 
-# 0.7.7: si fara doua puncte la coada ("...:0:0:0"), cum cer receptoarele OE-Alliance care folosesc acest receptor ca
-# tuner de rezerva (Components/HdsTunerRezerva.py); ref_din_cerere le pune inapoi, deci restul vede aceeasi referinta.
-# 0.7.8: campurile 8-9 (serviciul parinte al unui subserviciu) pot fi nenule, ca la streamserverul OE-Alliance
+# 0.7.7: and without a trailing colon ("...:0:0:0"), as required by OE-Alliance receivers using this receiver as a
+# backup tuner (Components/HdsTunerRezerva.py); ref_din_cerere puts them back, so the rest sees the same reference.
+# 0.7.8: fields 8-9 (parent service of a subservice) can be non-null, as in the OE-Alliance streamserver.
 REF_BUNA = re.compile(r'^1:0:[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}:'
                       r'[0-9A-Fa-f]{1,8}:[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}:0:?$')
 ANTET_200 = b'HTTP/1.0 200 OK\r\nConnection: Close\r\nContent-Type: video/mpeg\r\nServer: HDSatelit\r\n\r\n'
 RASPUNS_400 = b'HTTP/1.0 400 Bad Request\r\nConnection: Close\r\n\r\n'
-# SCB0212A (0.8.x): serviciul cerut nu porneste acum (tuner ocupat, pauza canalului fara date, plafonul sesiunilor): 503,
-# nu 400, ca un receptor care foloseste acest receptor ca tuner de rezerva (lib/service/hdsfluxhttp.cpp) sa reincerce (un
-# 4xx il opreste pana la zap); fara Retry-After, ca niciun client sa nu fie chemat inapoi in mijlocul unei pauze
+# SCB0212A (0.8.x): the requested service does not start now (tuner occupied, channel pause without data, session
+# limit): 503, not 400, so a receiver using this receiver as a backup tuner (lib/service/hdsfluxhttp.cpp) retries
+# (a 4xx stops it until zap); without Retry-After, so no client is called back in the middle of a pause.
 RASPUNS_503 = b'HTTP/1.0 503 Service Unavailable\r\nConnection: Close\r\n\r\n'
-# ... iar o referinta pe care enigma2 n-o poate inregistra deloc (necunoscuta aici): 404, ca rezerva sa nu reincerce
+# ... and a reference that enigma2 cannot record at all (unknown here): 404, so the backup does not retry.
 RASPUNS_404 = b'HTTP/1.0 404 Not Found\r\nConnection: Close\r\n\r\n'
 RASPUNS_403 = b'HTTP/1.0 403 Forbidden\r\nConnection: Close\r\n\r\n'
 
@@ -149,7 +159,7 @@ def paza_browser_pornita():
 
 
 def cerere_browser_straina(date):
-    """Fetch Metadata identifica browserul; clientii IPTV fara aceste antete raman acceptati."""
+    """Fetch Metadata identifies the browser; IPTV clients without these headers remain accepted."""
     from urllib.parse import urlsplit
     raw = bytes(date).replace(b'\r\n', b'\n')
     if b'\n\n' not in raw:
@@ -182,25 +192,37 @@ def cerere_browser_straina(date):
 
 
 def ref_din_cerere(date):
-    """Cererea HTTP (octeti, cel putin primul rand) -> referinta DVB, sau None: alt verb, alta cale, cale de fisier,
-    caractere straine. Codarea %3A a doua puncte se primeste. Releele de flux termina randurile numai cu \\n, deci se
-    primesc ambele feluri. 0.7.8: si subserviciile (campurile 8-9 nenule, REF_BUNA)."""
-    try:
-        rand = bytes(date).split(b'\n', 1)[0].rstrip(b'\r').decode('ascii')
-    except (UnicodeDecodeError, ValueError):
+    """Return only the DVB fields, even when a player appends a display name."""
+    # Split off the version from the right: some players send literal spaces.
+    rand = bytes(date).partition(b'\n')[0].rstrip(b'\r')
+    cerere, _, versiune = rand.rpartition(b' ')
+    if not cerere.startswith(b'GET /') or not re.fullmatch(rb'HTTP/1\.[0-9]', versiune):
         return None
-    parti = rand.split(' ')
-    if len(parti) != 3 or parti[0] != 'GET' or not parti[2].startswith('HTTP/1.') or not parti[1].startswith('/'):
+    cale = cerere[5:]
+    if b'%' in cale:
+        from urllib.parse import unquote_to_bytes
+        cale = unquote_to_bytes(cale)
+    if re.search(rb'[\x00-\x1f\x7f]', cale):
         return None
-    ref = parti[1][1:].replace('%3A', ':').replace('%3a', ':')
-    if not REF_BUNA.match(ref):
+    # Both :name and ::name occur. Never pass a path or a name to the recorder.
+    campuri = cale.split(b':', 10)
+    if len(campuri) == 11 and campuri[10]:
+        coada = campuri[10]
+        # A slash inside an explicit ::name is unambiguous (e.g. TV/Radio).
+        if not coada.startswith(b':') and (b'/' in coada or coada.lstrip().startswith((b'?', b'#'))):
+            return None
+        nume = coada.removeprefix(b':').strip()
+        if not nume or nume.startswith(b'/') or b'://' in nume:
+            return None
+    ref = b':'.join(campuri[:10]).decode('ascii', 'replace')
+    if not REF_BUNA.fullmatch(ref):
         return None
-    return ref if ref.endswith(':') else ref + ':'
+    return ref + ':'
 
 
 def adresa_privata(ip):
-    """0.7.0: True pentru o adresa IPv4 din reteaua de acasa (10.x.x.x, 172.16-31.x.x, 192.168.x.x; din si
-    169.254.x.x, legatura directa fara DHCP)."""
+    """0.7.0: True for an IPv4 address on the home network (10.x.x.x, 172.16-31.x.x, 192.168.x.x; including
+    169.254.x.x, direct link without DHCP)."""
     try:
         a = [int(x) for x in str(ip).split('.')]
     except ValueError:
@@ -212,14 +234,14 @@ def adresa_privata(ip):
 
 
 def adresa_permisa(ip, retea):
-    """Cine poate cere un flux: 127.0.0.1 mereu; cu setarea "Fluxuri pentru alte aparate din reteaua de acasa"
-    pornita si adresele private; din internet niciodata."""
+    """Who can request a stream: 127.0.0.1 always; with the "Streams for other devices on the home network" setting
+    enabled and private addresses; from the internet never."""
     return ip == GAZDA or (bool(retea) and adresa_privata(ip))
 
 
 def retea_pornita():
-    """Setarea config.misc.hds_fluxuri_retea_acasa (Components/UsageConfig.py, pornita din fabrica din 0.7.4); fara
-    ea (probele de pe PC, alt cod) sau la orice eroare: oprita."""
+    """The config.misc.hds_fluxuri_retea_acasa setting (Components/UsageConfig.py, enabled by default from 0.7.4);
+    without it (PC tests, other code) or on any error: disabled."""
     try:
         import sys
         return bool(sys.modules['Components.config'].config.misc.hds_fluxuri_retea_acasa.value)
@@ -228,12 +250,12 @@ def retea_pornita():
 
 
 def cale_teava(fd):
-    """Calea prin care inregistrarea deschide capatul de scriere al tevii (in acelasi proces)."""
+    """The path through which the recording opens the write end of the pipe (in the same process)."""
     return '/proc/self/fd/%d' % fd
 
 
 class Sesiune(object):
-    """Un client. Firul sesiunii: cererea, antetul, mutarea datelor, golirea la sfarsit. Firul principal: rec, w."""
+    """A client. Session thread: request, header, data movement, draining at the end. Main thread: rec, w."""
 
     def __init__(self, server, conn, adresa=None):
         self.server = server
@@ -241,28 +263,29 @@ class Sesiune(object):
         self.adresa = adresa
         self.ref = None
         self.refuz_browser = False
-        self.rec = None                      # numai firul principal
-        self.r = None                        # capatul de citire: il inchide firul sesiunii
-        self.w = None                        # capatul de scriere: il inchide firul principal, dupa rec.stop()
-        self.pornita = threading.Event()     # firul principal a raspuns la pornire (bine sau cu eroare)
-        self.oprita = threading.Event()      # firul principal a oprit inregistrarea si a inchis w
-        self.eroare = None                   # text: de ce nu merge (pus de firul principal)
-        self.cod_refuz = 503                 # SCB0212A: raspunsul la pornirea esuata (404 la referinta necunoscuta)
+        self.audio_tv = False
+        self.rec = None                      # main thread only.
+        self.r = None                        # read end: closed by the session thread.
+        self.w = None                        # write end: closed by the main thread, after rec.stop().
+        self.pornita = threading.Event()     # main thread responded to start (success or error).
+        self.oprita = threading.Event()      # main thread stopped the recording and closed w.
+        self.eroare = None                   # text: why it doesn't work (set by the main thread).
+        self.cod_refuz = 503                 # SCB0212A: response to failed start (404 for unknown reference).
         self.octeti = 0
         self.inceput = _monoton()
         self.notat_fara_date = False
-        self.pornita_bine = False            # numai firul principal: inregistrarea a pornit (pentru pauza canalelor fara date)
-        self.in_pauza = False                # numai firul principal: cererea a venit in pauza, fara inregistrare
-        self.reluare_pana = None             # STM0212A: pornirea se reia pana atunci (tunerul se elibereaza inca)
-        self.tuner = None                    # (tuner_number, orbital_position) citite la pornire, sau None
-        self.cedata = False                  # firul principal: oprita ca televizorul sa ia tunerul (cedeaza_televizorului)
-        self.motiv_cedare = MOTIV_TV         # sau MOTIV_INREGISTRARE (cedeaza_inregistrarii): sfarsitul sesiunii cedate
-        self.locala = None                   # 0.7.8: ceruta de pe receptor (_de_pe_receptor, tinut minte la prima citire)
-        self.plecata = False                 # STM0212A: clientul a plecat (firul sesiunii a iesit din _muta), se goleste
+        self.pornita_bine = False            # main thread only: recording started (for pause of channels without data).
+        self.in_pauza = False                # main thread only: request arrived during pause, no recording.
+        self.reluare_pana = None             # STM0212A: start resumes until then (tuner is still being released).
+        self.tuner = None                    # (tuner_number, orbital_position) read at start, or None.
+        self.cedata = False                  # main thread: stopped so the TV can take the tuner (cedeaza_televizorului).
+        self.motiv_cedare = MOTIV_TV         # or MOTIV_INREGISTRARE (cedeaza_inregistrarii): end of the yielded session.
+        self.locala = None                   # 0.7.8: requested from the receiver (_de_pe_receptor, remembered at first read).
+        self.plecata = False                 # STM0212A: client left (session thread exited _muta), draining.
         self.fir = threading.Thread(target=self._lucreaza, name='hds8001')
         self.fir.daemon = True
 
-    # ------------------------------------------------------------ firul sesiunii
+    # ------------------------------------------------------------ session thread
     def _citeste_cererea(self):
         self.conn.settimeout(TERMEN_CERERE_S)
         date = bytearray()
@@ -278,6 +301,16 @@ class Sesiune(object):
                 return None
             if self.refuz_browser:
                 return None
+        # Only the loopback DVB audio reader follows the TV. Other local
+        # relays and remote clients have independent tuner lifetimes.
+        if self.adresa and self.adresa[0] == '127.0.0.1':
+            for line in bytes(date).splitlines()[1:]:
+                if not line:
+                    break
+                name, _, value = line.partition(b':')
+                if name.lower() == b'user-agent':
+                    self.audio_tv = value.strip() in (b'HdsNucleuDream', b'HDS-AS857')
+                    break
         return ref_din_cerere(date)
 
     def _trimite(self, date):
@@ -288,17 +321,17 @@ class Sesiune(object):
             return False
 
     def _muta(self):
-        """Din teava in soclu, cat sta clientul si cat merge inregistrarea. -> motivul opririi (text)."""
+        """From pipe to socket, how long the client waits and how long the recording runs. -> reason for stopping (text)."""
         conn, r = self.conn, self.r
         conn.setblocking(True)
         conn.settimeout(None)
         _termen_trimitere(conn, TERMEN_TRIMITERE_S)
         fd_conn = conn.fileno()
-        blocat_din = None            # de cand nu mai pleaca nimic spre client (soclul plin)
+        blocat_din = None            # since nothing is leaving to the client (socket full).
         while True:
             if self.server.oprit:
                 return 'serverul se opreste'
-            # Antetul 200 a plecat deja: inclusiv fara TS, eroarea incheie corpul, fara alt raspuns HTTP.
+            # 200 header already sent: including without TS, error ends the body, no other HTTP response.
             if self.eroare:
                 return self.eroare
             try:
@@ -307,7 +340,7 @@ class Sesiune(object):
                 if getattr(e, 'errno', None) == errno.EINTR:
                     continue
                 return self.eroare or 'select: %s' % e
-            # Firul principal poate afla eroarea cat select asteapta datele sau inchiderea tevii.
+            # Main thread can find the error while select waits for data or pipe closure.
             if self.eroare:
                 return self.eroare
             if fd_conn in gata:
@@ -330,7 +363,7 @@ class Sesiune(object):
                     if getattr(e, 'errno', None) == errno.EINTR:
                         continue
                     if getattr(e, 'errno', None) in (errno.EAGAIN, errno.EWOULDBLOCK) or isinstance(e, socket.timeout):
-                        # soclul a stat plin TERMEN_TRIMITERE_S: clientul nu citeste; dupa TERMEN_FARA_CITIRE_S e lasat
+                        # socket was full for TERMEN_TRIMITERE_S: client is not reading; after TERMEN_FARA_CITIRE_S it is dropped.
                         blocat_din = blocat_din or _monoton()
                         if _monoton() - blocat_din >= TERMEN_FARA_CITIRE_S:
                             return self.eroare or 'clientul nu mai citeste de %d s' % TERMEN_FARA_CITIRE_S
@@ -342,8 +375,8 @@ class Sesiune(object):
                 self.octeti += n
 
     def _goleste(self):
-        """Clientul a plecat: teava se citeste in gol pana opreste firul principal inregistrarea (scrierea ei nu
-        ramane blocata pe o teava plina)."""
+        """Client left: pipe is read until empty until the main thread stops the recording (its writing does not
+        remain blocked on a full pipe)."""
         termen = _monoton() + TERMEN_GOLIRE_S
         while not self.oprita.is_set() and _monoton() < termen:
             try:
@@ -369,11 +402,11 @@ class Sesiune(object):
             if not self.pornita.wait(TERMEN_PORNIRE_S):
                 self.eroare = self.eroare or 'pornirea nu a raspuns in termen'
             if self.eroare:
-                # SCB0212A (02.12.2026, asistenta AS356): numai 503, fara antetul 200 inainte. Cu 200 si apoi 400 in corp
-                # (ca streamserverul OE-Alliance) playerul de pe receptor (4097) vedea 200 si astepta fluxul pana la
-                # termenul lui (~15 s) pe un canal care nu putea porni (alt satelit decat cel de pe televizor, tunerele
-                # FBC pe acelasi cablu). Cititorii de pe receptor (surse.CititorHttp, t2mi_decap) iau 503 din antet tot
-                # ca tuner ocupat. Dupa 200, _muta inchide fluxul si pastreaza motivul in jurnal.
+                # SCB0212A (02.12.2026, AS356 support): only 503, without 200 header before. With 200 and then 400 in body
+                # (like OE-Alliance streamserver) the receiver player (4097) saw 200 and waited for the stream until
+                # its timeout (~15 s) on a channel that could not start (different satellite than the TV, FBC tuners on
+                # the same cable). Readers on the receiver (surse.CititorHttp, t2mi_decap) take 503 from the header as tuner
+                # occupied. After 200, _muta closes the stream and keeps the reason in the log.
                 motiv = self.eroare
                 self._trimite(RASPUNS_404 if self.cod_refuz == 404 else RASPUNS_503)
                 return
@@ -384,8 +417,8 @@ class Sesiune(object):
         except Exception as e:
             motiv = 'eroare: %s' % e
         finally:
-            # STM0212A: de aici sesiunea nu mai are client: nu se mai numara la plafon (_accepta) si o pornire noua o
-            # opreste pe loc daca 'opreste' inca n-a ajuns la firul principal (_porneste_inregistrarea)
+            # STM0212A: from here the session has no client: it no longer counts towards the limit (_accepta) and a new start
+            # stops it immediately if 'opreste' has not yet reached the main thread (_porneste_inregistrarea).
             self.plecata = True
             if self.pornita.is_set() and not self.oprita.is_set():
                 self.server.cere('opreste', self)
@@ -405,12 +438,12 @@ class Sesiune(object):
 
 
 class Server(object):
-    """Soclul de ascultare si sesiunile. Tot ce atinge enigma2 ruleaza in firul principal (porneste, _trezit, _ceas)."""
+    """Listening socket and sessions. Everything touching enigma2 runs in the main thread (starts, _trezit, _ceas)."""
 
     def __init__(self, gazda=GAZDA, port=PORT, sesiuni_max=SESIUNI_MAX):
         self.gazda, self.port, self.sesiuni_max = gazda, port, sesiuni_max
-        self.retea = gazda == GAZDA_RETEA    # 0.7.0: se primesc si adresele private (adresa_permisa)
-        self._ascultare = None               # (notificatorul, manierul) soclului de ascultare: schimba_reteaua
+        self.retea = gazda == GAZDA_RETEA    # 0.7.0: private addresses are also received (adresa_permisa).
+        self._ascultare = None               # (notifier, handler) of the listening socket: schimba_reteaua
         self.sock = None
         self.sesiuni = []
         self.oprit = False
@@ -422,20 +455,23 @@ class Server(object):
         self._ceas = None
         self.pornite = 0
         self.refuzate = 0
-        # pe cheia purtatorului: sesiunile refuzate la rand de la ultima pornire buna (tuner ocupat, acord cazut).
-        # Controlorii DVB-T2 / DAB+ le citesc cat asteapta primele date (refuzuri), ca sa spuna pe loc de ce nu merge.
+        # on the carrier key: sessions refused in line since the last good start (tuner occupied, tuning failed). DVB-T2
+        # / DAB+ controllers read them while waiting for the first data (refusals), to say immediately why it doesn't work.
         self._refuzuri = {}
-        # pe cheia canalului: sesiunile pornite bine si incheiate fara date, la rand ({'n', 'la', 'cerere', 'tuner'})
+        # on the channel key: sessions started well and ended without data, in line ({'n', 'la', 'cerere', 'tuner'}).
         self._goale = {}
-        # STM0212A: ora ultimei opriri a unei inregistrari a acestui server si sesiunile a caror pornire se reia
+        # STM0212A: time of the last stop of a recording of this server and sessions whose start is resuming.
         self._ultima_oprire = None
         self._ultima_oprire_ref = None
         self._de_reluat = []
         self._ceas_reluare = None
+        # LOT2212E: key of a channel the TV played through a relay on the receiver -> None while the TV is on it, or the
+        # time the TV left it.
+        self._releu_tv = {}
 
-    # ------------------------------------------------------------ firul principal
+    # ------------------------------------------------------------ main thread
     def porneste(self):
-        """Leaga 127.0.0.1:8001 si pune notificatorii. -> True daca asculta. Nu arunca."""
+        """Bind 127.0.0.1:8001 and set notifiers. -> True if listening. Do not throw."""
         try:
             from enigma import eSocketNotifier, eTimer
             s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -464,7 +500,7 @@ class Server(object):
             return False
 
     def opreste(self):
-        """La iesirea enigma2: sesiunile se opresc, soclul se inchide. Nu arunca."""
+        """On enigma2 exit: sessions stop, socket closes. Do not throw."""
         self.oprit = True
         for ses in list(self.sesiuni):
             self._opreste_inregistrarea(ses)
@@ -498,9 +534,9 @@ class Server(object):
             self._trezire = None
 
     def schimba_reteaua(self, pornita):
-        """0.7.0, firul principal, la schimbarea setarii retelei de acasa: soclul de ascultare se leaga din nou
-        (GAZDA_RETEA pornita, GAZDA oprita); oprita, sesiunile cerute din retea se opresc. Sesiunile de pe 127.0.0.1
-        raman. Daca noua legare nu merge, se revine la cea de dinainte. -> True daca serverul asculta. Nu arunca."""
+        """0.7.0, main thread, on home network setting change: listening socket binds again (GAZDA_RETEA
+        enabled, GAZDA disabled); disabled, sessions requested from the network stop. Sessions on 127.0.0.1 remain.
+        If the new bind fails, it reverts to the previous one. -> True if server is listening. Do not throw."""
         pornita = bool(pornita)
         self.retea = pornita
         if not pornita:
@@ -570,10 +606,10 @@ class Server(object):
                 conn.close()
                 continue
             ses = Sesiune(self, conn, adresa)
-            # 0.7.8: plafonul clientilor din retea nu se umple cu releele receptorului si nici invers
+            # 0.7.8: network client limit is not filled with receiver relays and vice versa.
             locala = _de_pe_receptor(ses)
-            # STM0212A (asistenta AS351, 02.12.2026): o sesiune al carei client a plecat (se goleste) nu mai ocupa locul
-            # unui client nou; pana atunci un player din retea care schimba repede canalul (plafonul 2) era refuzat
+            # STM0212A (AS351 support, 02.12.2026): a session whose client left (draining) no longer occupies a
+            # new client slot; until then a network player changing channels quickly (limit 2) was refused.
             la_fel = sum(1 for s in self.sesiuni if _de_pe_receptor(s) == locala and not s.plecata)
             if la_fel >= (SESIUNI_LOCALE_MAX if locala else self.sesiuni_max):
                 ses.eroare = 'prea multe sesiuni (%d)' % la_fel
@@ -583,7 +619,7 @@ class Server(object):
             ses.fir.start()
 
     def cere(self, ce, ses, *rest):
-        """Din orice fir: munca pentru firul principal ('porneste', 'opreste', 'gata'), cu trezirea buclei."""
+        """From any thread: work for the main thread ('porneste', 'opreste', 'gata'), with loop wakeup."""
         with self._lacat:
             self._coada.append((ce, ses, rest))
         try:
@@ -613,10 +649,10 @@ class Server(object):
                     if ses in self.sesiuni:
                         self.sesiuni.remove(ses)
                     if ses.in_pauza:
-                        continue                 # cererea din pauza: nimic in jurnal (randul l-a scris inceputul pauzei)
+                        continue                 # request during pause: nothing in the log (the line was written by the start of the pause).
                     jurnal.noteaza(ET, 'sesiune incheiata %s: %s, %d octeti in %d s' % (
                         ses.ref or '-', rest[0] if rest else '-', ses.octeti, int(_monoton() - ses.inceput)))
-                    if not ses.cedata:           # oprita pentru televizor: nu e un canal fara date
+                    if not ses.cedata:           # stopped for TV: not a channel without data.
                         self._noteaza_capatul(ses)
             except Exception:
                 jurnal.eroare(ET, ce)
@@ -631,25 +667,36 @@ class Server(object):
             self._ceas.stop()
 
     def _porneste_inregistrarea(self, ses):
-        if ses.pornita.is_set():             # refuzata la acceptare (prea multe sesiuni)
+        if ses.pornita.is_set():             # refused at accept (too many sessions)
+            return
+        # A zap can overtake a queued HTTP request or a deferred retry.
+        if ses.audio_tv:
+            nav = getattr(sys.modules.get('NavigationInstance'), 'instance', None)
+            if not _audio_curent(ses.ref, _ref_tv(nav)):
+                self._opreste_inregistrarea(ses)
+                return
+        if self._releu_parasit_acum(ses):
+            ses.eroare = 'televizorul tocmai a plecat de pe canalul redat prin releu'
+            ses.oprita.set()
+            ses.pornita.set()
             return
         if self.pauza_ramasa(ses.ref) > 0:
-            # canalul a dat numai sesiuni fara date: fara inregistrare pana la capatul pauzei, fara rand in jurnal si fara
-            # numarare la refuzuri (controlorii DAB+ / DVB-T2 numara acolo tunerul ocupat)
+            # channel only gave sessions without data: no recording until the end of the pause, no log line and no counting
+            # towards refusals (DAB+ / DVB-T2 controllers count tuner occupied there).
             self._goale[_cheie_ref(ses.ref)]['cerere'] = _monoton()
             ses.in_pauza = True
             ses.eroare = EROARE_PAUZA
             ses.oprita.set()
             ses.pornita.set()
             return
-        # STM0212A: sesiunile acestui server al caror client a plecat, cu 'opreste' inca in coada, se opresc acum, inainte
-        # sa ceara tunerul cererea noua (altfel tunerul lor ramanea ocupat pana la randul lor in coada)
+        # STM0212A: sessions of this server whose client left, with 'opreste' still in the queue, stop now, before the new
+        # request asks for the tuner (otherwise their tuner remained occupied until their turn in the queue).
         for vechi in list(self.sesiuni):
             if vechi is not ses and vechi.plecata and not vechi.oprita.is_set() and vechi.pornita.is_set():
                 self._opreste_inregistrarea(vechi)
-        # STM0212A (asistenta AS351, 02.12.2026): sesiunea unui player extern plecat de pe pagina TV a panoului
-        # (/tv-external, Components/HdsTransmisie.py) tinea tunerul inca 15 s, iar cererile 8001 pe alta frecventa primeau
-        # 400; acum o opreste pe loc cererea care are nevoie de tuner (numai cand nu e liber)
+        # STM0212A (AS351 support, 02.12.2026): session of an external player that left the TV page of the panel
+        # (/tv-external, Components/HdsTransmisie.py) held the tuner for another 15 s, and 8001 requests on another frequency received
+        # 400; now the request that needs the tuner stops it immediately (only when not free).
         amanata = False
         transmisie = sys.modules.get('Components.HdsTransmisie')
         if transmisie is not None and hasattr(transmisie, 'lasaTunerulPlecatilor'):
@@ -672,21 +719,21 @@ class Server(object):
                 ses.cod_refuz = 404
                 return
             ses.rec = rec
-            # Orice cerere (VLC, Kodi, telefonul, browserul prin HdsTransmisie, un releu Stream Relay pus de om) primeste
-            # fluxul descifrat de receptor: inregistrarea se inscrie la modulul de acces ca orice flux, iar canalele
-            # CSA-ALT (ICAM) le descifreaza nucleul in software (SoftCSA, lib/service/servicedvbrecord.cpp
-            # softCsaRecord). Pana la 0.7.4 un canal din lista Stream Relay cerut din retea venea criptat (pentru un
-            # releu de pe alt aparat), deci VLC pe 8001 nu vedea canalele Sky din lista; drumul acela e scos.
-            # releele cedeaza tunerul la zap (extensia de zap din pornire.py opreste sesiunile 8001 inainte de
-            # alocare): marcata asa (lib/dvb/hdscedare.h), inregistrarea nu mai face gri in lista de canale
-            # canalele pe care televizorul le poate porni; cu un enigma2 fara functie, nimic
+            # Any request (VLC, Kodi, phone, browser via HdsTransmisie, a user-placed Stream Relay) receives the stream decrypted
+            # by the receiver: the recording registers with the access module like any stream, and CSA-ALT (ICAM) channels
+            # are decrypted by the kernel in software (SoftCSA, lib/service/servicedvbrecord.cpp softCsaRecord).
+            # Until 0.7.4 a channel from the Stream Relay list requested from the network came encrypted (for a relay
+            # on another device), so VLC on 8001 did not see Sky channels in the list; that path is removed.
+            # Relays yield the tuner on zap (zap extension in pornire.py stops 8001 sessions before allocation):
+            # marked as such (lib/dvb/hdscedare.h), the recording no longer greys out channels in the channel
+            # list that the TV can start; with an enigma2 without the function, nothing.
             cedeaza = getattr(rec, 'setYieldsToZap', None)
             if cedeaza is not None:
                 try:
                     cedeaza(True)
                 except Exception:
                     jurnal.eroare(ET, 'cedarea la zap')
-            # -255: numai fisierul .meta nu se poate face langa /proc/self/fd/N; inregistrarea e pregatita
+            # -255: only the .meta file cannot be created next to /proc/self/fd/N; recording is prepared.
             rez = rec.prepare(cale_teava(w), int(time.time()), -1, -1, 'HDSatelit 8001', '', '')
             if rez not in (0, -255):
                 if self._amana_pornirea(ses, rez):
@@ -721,14 +768,14 @@ class Server(object):
                 ses.pornita.set()
 
     def _amana_pornirea(self, ses, rez):
-        """STM0212A (RELUARE_*, sus): tunerul ocupat (-6, errAllSourcesBusy) la cel mult RELUARE_DUPA_OPRIRE_S dupa o
-        oprire a acestui server: incercarea se curata (inregistrarea nepornita, teava), gunoiul se strange la prima, iar
-        pornirea se reia din ceasul _ceas_reluare, cel mult RELUARE_MAX_S. -> True cand s-a amanat."""
+        """STM0212A (RELUARE_*, above): tuner occupied (-6, errAllSourcesBusy) at most RELUARE_DUPA_OPRIRE_S after a stop
+        of this server: the attempt is cleaned (recording not started, pipe), garbage is collected at the first, and the
+        start resumes from the _ceas_reluare clock, at most RELUARE_MAX_S. -> True when postponed."""
         if rez != -6 or self._ceas_reluare is None:
             return False
         acum = _monoton()
         vechi = self._ultima_oprire_ref
-        # canalul sesiunii oprite trebuie sa fie inca alocat (altfel tunerul il tine altceva) si sa nu fie al televizorului
+        # the stopped session's channel must still be allocated (otherwise the tuner is held by something else) and not be the TV's.
         if not vechi or not _canal_inca_tinut(vechi) or _al_televizorului(vechi):
             return False
         if ses.reluare_pana is None:
@@ -760,7 +807,7 @@ class Server(object):
         return True
 
     def _reluari(self):
-        """Ceasul reluarilor (firul principal): pornirea sesiunilor amanate de _amana_pornirea, inca o data."""
+        """Resume clock (main thread): starting sessions postponed by _amana_pornirea, once more."""
         lista, self._de_reluat = self._de_reluat, []
         for ses in lista:
             if self.oprit or ses.pornita.is_set() or ses not in self.sesiuni:
@@ -776,7 +823,7 @@ class Server(object):
         rec, ses.rec = ses.rec, None
         if rec is not None:
             if ses.pornita_bine:
-                self._ultima_oprire = _monoton()     # numai o inregistrare pornita (RELUARE_*), nu un refuz
+                self._ultima_oprire = _monoton()     # only a started recording (RELUARE_*), not a refusal.
                 self._ultima_oprire_ref = ses.ref
             try:
                 rec.stop()
@@ -796,7 +843,7 @@ class Server(object):
             ses._inchide_r()
 
     def _verifica(self):
-        """Ceasul (firul principal): o inregistrare cazuta (acord pierdut, tuner luat) inchide sesiunea ei."""
+        """Clock (main thread): a failed recording (tuning lost, tuner taken) closes its session."""
         for ses in list(self.sesiuni):
             if ses.rec is not None and not ses.eroare:
                 eroare = _eroare_rec(ses.rec)
@@ -811,17 +858,17 @@ class Server(object):
         self._porneste_ceasul()
 
     def deschise(self, ref=None):
-        """Firul principal. Cate sesiuni inca tin sau pot lua tunerul (inregistrarea neoprita, inclusiv cele care abia
-        pornesc). Cu `ref` (referinta purtatorului) numai sesiunile acelui serviciu, comparate pe cheie: fara nume, fara
-        ':' la sfarsit, litere mari = mici. Dupa ce clientul pleaca, inregistrarea se opreste abia cand bucla principala
-        prelucreaza trezirea; pana atunci sesiunea se numara aici."""
+        """Main thread. How many sessions still hold or can take the tuner (recording not stopped, including those
+        just starting). With `ref` (carrier reference) only sessions of that service, compared by key: no name, no
+        ':' at the end, case-insensitive. After the client leaves, the recording stops only when the main loop processes
+        the wakeup; until then the session is counted here."""
         cheie = _cheie_ref(ref) if ref else None
         return sum(1 for s in self.sesiuni if not s.oprita.is_set() and (cheie is None or _cheie_ref(s.ref) == cheie))
 
     def opreste_sesiunile(self, ref):
-        """Firul principal. Opreste pe loc inregistrarile sesiunilor de pe purtatorul `ref` (aceeasi cheie ca la
-        deschise): tunerul e liber cand se intoarce functia, fara sa se astepte trezirea buclei. Firul sesiunii vede
-        teava inchisa si incheie sesiunea singur. -> cate sesiuni s-au oprit."""
+        """Main thread. Stops recordings of sessions on the `ref` carrier immediately (same key as open ones):
+        tuner is free when the function returns, without waiting for loop wakeup. Session thread sees the pipe
+        closed and ends the session itself. -> how many sessions stopped."""
         cheie = _cheie_ref(ref)
         if not cheie:
             return 0
@@ -835,16 +882,16 @@ class Server(object):
         return n
 
     def lasa_releul_vechi(self, vechi, cerut, liber):
-        """Firul principal, la zap (la_zap, la_grup), cand televizorul pleaca de pe `vechi` (textul serviciului de dinainte).
-        `vechi` poate fi DVB direct sau un canal redat printr-un releu de pe receptor (ref_releu: calea
-        http://127.0.0.1:<orice port>/<referinta>, inclusiv adresa scrisa direct in buchet). Cititorii locali ai
-        serviciului vechi mai pot tine tunerul pana afla ca televizorul a plecat; noua acordare l-ar gasi ocupat
-        (allocate Channel: res -6). `cerut`: textul serviciului cerut (canal DVB sau alt canal prin releu, a carui referinta o cere apoi
-        releul) sau lista alternativelor unui grup; `liber()`: True cand televizorul are tuner pentru el. Cand niciunul
-        dintre cele cerute nu e pe transponderul canalului vechi si televizorul n-are tuner, sesiunile de pe receptor ale
-        canalului vechi se opresc pe loc; daca tunerul tot nu e liber (obiectul inregistrarii tinut de un ciclu de
-        referinte), gunoiul se strange o data. Cele din retea raman pentru cedeaza_televizorului. -> cate sesiuni s-au
-        oprit."""
+        """Main thread, on zap (la_zap, la_grup), when the TV leaves `vechi` (text of the previous service). `vechi` can be
+        direct DVB or a channel played through a relay on the receiver (ref_releu: path http://127.0.0.1:<any
+        port>/<reference>, including address written directly in the bouquet). Local readers of the old service
+        might still hold the tuner until they find out the TV has left; new tuning would find it occupied (allocate
+        Channel: res -6). `cerut`: text of the requested service (DVB channel or other channel via relay, whose reference the relay
+        then requests) or the list of alternatives of a group; `liber()`: True when the TV has a tuner for it. When
+        none of the requested ones are on the old channel's transponder and the TV has no tuner, the receiver sessions
+        of the old channel stop immediately; if the tuner is still not free (recording object held by a reference
+        cycle), garbage is collected once. Network ones remain for cedeaza_televizorului. -> how many sessions
+        stopped."""
         tinta = ref_releu(vechi)
         prin_releu = tinta is not None
         if not tinta and _ref_dvb_fara_cale(vechi):
@@ -868,9 +915,9 @@ class Server(object):
             self._opreste_inregistrarea(ses)
         self._porneste_ceasul()
         if not liber():
-            # tunerul se elibereaza abia cand se distruge obiectul inregistrarii, nu la rec.stop(); cand il mai tine un ciclu
-            # de referinte Python, asta se intampla la strangerea gunoiului, uneori dupa minute (proba ZAP8 pe receptorul de
-            # probe SF8008: 33 s si 112 s cu ecran negru): gunoiul se strange acum, o data
+            # The tuner is released only when the recording object is destroyed, not at rec.stop(); when a Python reference
+            # cycle holds it, this happens at garbage collection, sometimes after minutes (ZAP8 test on SF8008 test
+            # receiver: 33 s and 112 s with black screen): garbage is now collected once.
             t = _monoton()
             n = gc.collect()
             jurnal.noteaza(ET, 'dupa oprirea %s tunerul era tot ocupat: gunoiul strans (%d obiecte, %d ms), tuner '
@@ -878,25 +925,97 @@ class Server(object):
                 n, int((_monoton() - t) * 1000), 'da' if liber() else 'nu'))
         return len(locale)
 
+    # ------------------------------------------------------------ channels left by the TV (LOT2212E)
+    def tv_prin_releu(self, ref):
+        """Main thread. The TV plays channel `ref` (DVB reference) through a relay on the receiver, which takes it from
+        here; from now on its sessions are known to belong to the TV."""
+        cheie = _cheie_ref(ref)
+        if not cheie:
+            return
+        self._releu_tv.pop(cheie, None)      # the newest one last
+        self._releu_tv[cheie] = None
+        while len(self._releu_tv) > RELEU_CANALE_MAX:
+            self._releu_tv.pop(next(iter(self._releu_tv)))
+
+    def tv_cere(self, cerut):
+        """Main thread. `cerut`: text of the service the TV is on from now on (DVB or through a relay), or None (standby):
+        every other channel it played through a relay is left behind."""
+        cheie = _cheie_ref(ref_releu(cerut) or cerut)
+        acum = _monoton()
+        for k, plecat in list(self._releu_tv.items()):
+            if k == cheie:
+                self._releu_tv[k] = None
+            elif plecat is None:
+                self._releu_tv[k] = acum
+
+    def _releu_parasit_acum(self, ses):
+        """The request of the relay itself (loopback) for a channel the TV left at most RELEU_PLECAT_S ago."""
+        if not ses.adresa or ses.adresa[0] not in ADRESE_LOCALE:
+            return False
+        plecat = self._releu_tv.get(_cheie_ref(ses.ref))
+        return plecat is not None and _monoton() - plecat < RELEU_PLECAT_S
+
+    def opreste_ramasele(self, cine, cerut, liber, motiv=MOTIV_TV, ramane=None):
+        """Main thread, after tv_cere: `cine` (for the log) needs a tuner for `cerut` (a DVB reference, a channel through a
+        relay, or the alternatives of a group). When there is none (`liber()`), the receiver sessions of the channels the TV
+        played through a relay and left are stopped one by one, newest first, until there is one. As in _cedeaza, only those
+        which can free it: same tuner type, not on the transponder of a requested channel or of `ramane` (the channel of
+        the TV, during a recording). Relays of DAB+ / DVB-T2 and the network clients are not among them.
+        -> how many sessions stopped."""
+        cerute = [ref_releu(r) or r for r in (cerut if isinstance(cerut, (list, tuple)) else [cerut])]
+        cerute = [r for r in cerute if _ref_dvb_fara_cale(r)]
+        ramane = ref_releu(ramane) or ramane
+        pastrate = cerute + ([ramane] if _ref_dvb_fara_cale(ramane) else [])
+        feluri = set(_fel_tuner(r) for r in cerute)
+        ramase = [ses for ses in self.sesiuni if not ses.oprita.is_set()
+            and self._releu_tv.get(_cheie_ref(ses.ref)) is not None and _de_pe_receptor(ses)
+            and _fel_tuner(ses.ref) in feluri and not any(_acelasi_transponder(ses.ref, r) for r in pastrate)]
+        if not ramase or liber():
+            return 0
+        n = 0
+        for ses in sorted(ramase, key=lambda x: x.inceput, reverse=True):
+            jurnal.noteaza(ET, '%s cere %s si n-are tuner liber: opresc sesiunea %s, ramasa de la un canal redat mai devreme '
+                'prin releu (%d octeti in %d s)' % (cine, ', '.join(_cheie_ref(r) for r in cerute), ses.ref, ses.octeti,
+                int(_monoton() - ses.inceput)))
+            ses.cedata = True
+            ses.motiv_cedare = motiv
+            self._opreste_inregistrarea(ses)
+            n += 1
+            if liber():
+                break
+        self._porneste_ceasul()
+        return n
+
     def cedeaza_televizorului(self, ref, liber):
-        """Firul principal, la zap (la_zap), dupa oprirea serviciului vechi. `ref`: textul referintei cerute de
-        televizor; `liber()`: True cand televizorul are tuner pentru ea (isPlayable). Daca n-are, sesiunile cerute din
-        retea (nu de pe receptor) de pe alt transponder, al aceluiasi fel de tuner, se opresc pe rand, cea mai noua
-        intai, pana cand liber() spune da; inregistrarea oprita inchide teava, iar firul sesiunii incheie fluxul
-        obisnuit (soclul inchis dupa ultimii octeti). `ref` poate fi si lista alternativelor unui grup (la_grup).
-        -> cate sesiuni s-au oprit."""
+        """Main thread, at zap (la_zap), after stopping the old service. `ref`: the reference text requested by the
+        TV; `liber()`: True when the TV has a tuner for it (isPlayable). If not, sessions requested from the network (not
+        from the receiver) on another transponder, of the same tuner type, are stopped one by one, newest first, until
+        liber() returns true; the stopped recording closes the pipe, and the session thread ends the usual stream
+        (socket closed after the last bytes). `ref` can also be the list of alternatives for a group (la_grup). ->
+        number of sessions stopped."""
         return self._cedeaza(ref, liber, 'televizorul', MOTIV_TV)
 
     def cedeaza_inregistrarii(self, ref, liber, tv=None):
-        """Firul principal, la o inregistrare adevarata (la_inregistrare, la_grup), inainte ca ea sa ceara tunerul. Ca
-        la televizor (`liber()`: isPlayable pentru `ref`), dar televizorul inca ruleaza: sesiunile de pe transponderul
-        lui (`tv`, textul referintei redate, sau None) impart tunerul cu el, deci raman. `ref` poate fi si lista
-        alternativelor unui grup. -> cate sesiuni s-au oprit."""
-        return self._cedeaza(ref, liber, 'o inregistrare', MOTIV_INREGISTRARE, tv)
+        """Main thread, at a real recording (la_inregistrare, la_grup), before it requests the tuner. Like the TV
+        (`liber()`: isPlayable for `ref`), but the TV is still running: sessions on its transponder (`tv`, the text of
+        the played reference, or None) share the tuner with it, so they remain. `ref` can also be the list of
+        alternatives for a group. -> number of sessions stopped."""
+        # The socket close notification may still be queued after standby.
+        # Release only obsolete TV audio before considering network viewers.
+        released = 0
+        for ses in self.sesiuni:
+            if ses.audio_tv and ses.rec is not None and not _audio_curent(ses.ref, tv):
+                ses.cedata = True
+                ses.motiv_cedare = MOTIV_INREGISTRARE
+                self._opreste_inregistrarea(ses)
+                released += 1
+        self.tv_cere(tv)
+        released += self.opreste_ramasele('o inregistrare', ref, liber, MOTIV_INREGISTRARE, tv)
+        return released + self._cedeaza(ref, liber, 'o inregistrare', MOTIV_INREGISTRARE, tv)
 
     def _cedeaza(self, ref, liber, cine, motiv, ramane=None):
-        # `ref`: o referinta, sau lista alternativelor unui grup (la_grup): felul de tuner al oricareia, nu de pe
-        # transponderul vreuneia (acolo tunerul se imparte, deci oprirea n-ar elibera nimic)
+        # `ref`: a reference, or the list of alternatives for a group (la_grup): the tuner type of any of them, not from
+        # the transponder of any (there the tuner is shared, so stopping would release nothing).
         grup = isinstance(ref, (list, tuple))
         cerute = [r for r in (ref if grup else [ref]) if _ref_dvb_fara_cale(r)]
         if not cerute:
@@ -929,19 +1048,19 @@ class Server(object):
         return n
 
     def refuzuri(self, ref):
-        """Firul principal. Cate sesiuni ale purtatorului `ref` au fost refuzate la rand (inregistrarea nu a pornit:
-        tuner ocupat, acord cazut) de la ultima pornire buna. 0 dupa o pornire buna sau pentru un purtator necerut."""
+        """Main thread. How many sessions of the `ref` carrier were refused in a row (recording did not start: tuner
+        busy, tuning failed) since the last successful start. 0 after a successful start or for an unrequested carrier."""
         return self._refuzuri.get(_cheie_ref(ref), 0) if ref else 0
 
     def uita_refuzurile(self, ref):
-        """Firul principal. Un zap nou pe purtator incepe numaratoarea de la zero (si pauza canalelor fara date)."""
+        """Main thread. A new zap on the carrier starts the counter from zero (and the pause for channels without data)."""
         if ref:
             self._refuzuri.pop(_cheie_ref(ref), None)
             self._goale.pop(_cheie_ref(ref), None)
 
-    # ------------------------------------------------------------ pauza canalelor fara date (0.7.5)
+    # ------------------------------------------------------------ pause channels without data (0.7.5)
     def pauza_ramasa(self, ref, acum=None):
-        """Firul principal. Cate secunde mai tine pauza canalului `ref` (0 = inregistrarea porneste pe loc)."""
+        """Main thread. How many seconds the `ref` channel pause lasts (0 = recording starts immediately)."""
         g = self._goale.get(_cheie_ref(ref)) if ref else None
         if not g or g['n'] <= GOALE_LIBERE:
             return 0.0
@@ -949,8 +1068,8 @@ class Server(object):
         return max(0.0, g['la'] + pauza - (_monoton() if acum is None else acum))
 
     def _noteaza_capatul(self, ses):
-        """Firul principal, la incheierea unei sesiuni: cu date, pauza canalului se uita; pornita bine si fara date, se
-        numara (cu tunerul si satelitul ei, pentru readucerea antenei). Refuzurile nu intra aici."""
+        """Main thread, at the end of a session: with data, the channel pause is forgotten; started successfully and without data, it
+        is counted (with its tuner and satellite, for antenna repositioning). Refusals are not included here."""
         cheie = _cheie_ref(ses.ref)
         if not cheie or not ses.pornita_bine:
             return
@@ -969,8 +1088,8 @@ class Server(object):
                 ses.ref, g['n'], int(round(self.pauza_ramasa(ses.ref, acum)))))
 
     def fara_pauza(self, ref):
-        """Firul principal. Cererea urmatoare a canalului porneste inregistrarea pe loc (numaratoarea ramane: daca nici
-        atunci nu vin date, pauza urmatoare e cea lunga). -> True daca era o pauza de sters."""
+        """Main thread. The next channel request starts the recording immediately (the counter remains: if data does not arrive
+        then either, the next pause is the long one). -> True if it was a pause to be cleared."""
         g = self._goale.get(_cheie_ref(ref)) if ref else None
         if not g:
             return False
@@ -978,10 +1097,10 @@ class Server(object):
         return True
 
     def tunere(self, acum=None):
-        """Firul principal. Tunerele tinute (sau cerute din nou) de sesiunile serverului: [{'slot', 'orbital', 'blocat',
-        'ref', 'in_pauza'}]. Sesiunile pornite: tunerul inregistrarii, citit acum. Canalele fara date pe care clientul
-        le cere inca (de cel mult CERERE_RECENTA_S): tunerul ultimei lor sesiuni, fara semnal, chiar daca acum nu e
-        nicio inregistrare (pauza sau clipa dintre doua cereri)."""
+        """Main thread. Tuners held (or re-requested) by server sessions: [{'slot', 'orbital', 'locked', 'ref', 'in_pauza'}].
+        Started sessions: recording tuner, currently reading. Channels without data that the client still requests
+        (for at most CERERE_RECENTA_S): tuner of their last session, no signal, even if there is no recording
+        currently (pause or the moment between two requests)."""
         acum = _monoton() if acum is None else acum
         lista, vazute = [], set()
         for ses in list(self.sesiuni):
@@ -1007,12 +1126,12 @@ class Server(object):
 
 
 def _cheie_ref(ref):
-    """Referinta DVB ca cheie de comparatie: primele 10 campuri, litere mici, fara ':' la sfarsit."""
+    """DVB reference as comparison key: first 10 fields, lowercase, no ':' at the end."""
     return ':'.join(str(ref or '').split(':')[:10]).rstrip(':').lower()
 
 
 def _ref_dvb_fara_cale(ref):
-    """Textul unei referinte de canal DVB (tipul 1, cu numarul serviciului, fara cale): ce poate cere un tuner."""
+    """Text of a DVB channel reference (type 1, with service number, no path): what a tuner can request."""
     p = str(ref or '').split(':')
     if len(p) < 10 or p[0] != '1' or (len(p) > 10 and p[10].strip()):
         return False
@@ -1022,8 +1141,12 @@ def _ref_dvb_fara_cale(ref):
         return False
 
 
+def _audio_curent(ref, tv):
+    return _ref_dvb_fara_cale(tv) and _cheie_ref(ref) == _cheie_ref(tv)
+
+
 def _acelasi_transponder(a, b):
-    """Doua referinte DVB pe acelasi transponder (TSID, ONID, spatiul de nume): tunerul se imparte."""
+    """Two DVB references on the same transponder (TSID, ONID, namespace): the tuner is shared."""
     pa, pb = str(a or '').split(':'), str(b or '').split(':')
     try:
         return len(pa) > 6 and len(pb) > 6 and all(int(pa[i] or '0', 16) == int(pb[i] or '0', 16) for i in (4, 5, 6))
@@ -1032,10 +1155,10 @@ def _acelasi_transponder(a, b):
 
 
 def _fel_tuner(ref):
-    """Felul de tuner al unei referinte, dupa spatiul de nume: 'ct' cablu si terestru (FFFF..., EEEE...; tunerele
-    combinate le iau pe amandoua), altfel 's' (satelit, pozitia orbitala in partea de sus). Canalele ATSC (0.8.0,
-    lib/dvb/hdsatsc.h) au spatiul listelor OE-Alliance, EEEE... sau FFFF..., deci ies si ele 'ct'; ramura 'atsc' (DDDD...)
-    nu prinde niciun canal: DDDD e numai semnul de stergere al nucleului, nu spatiul unui canal."""
+    """Tuner type of a reference, by namespace: 'ct' cable and terrestrial (FFFF..., EEEE...; combined tuners take
+    both), otherwise 's' (satellite, orbital position at the top). ATSC channels (0.8.0, lib/dvb/hdsatsc.h) have
+    the OE-Alliance list namespace, EEEE... or FFFF..., so they also come out as 'ct'; the 'atsc' branch (DDDD...) does
+    not catch any channel: DDDD is only the kernel's deletion flag, not a channel namespace."""
     try:
         sus = int(str(ref or '').split(':')[6], 16) >> 16
     except (IndexError, ValueError):
@@ -1044,8 +1167,8 @@ def _fel_tuner(ref):
 
 
 def _canal_inca_tinut(ref):
-    """STM0212A (RELUARE_*): canalul (TSID, ONID, spatiul de nume) referintei `ref` e inca alocat in managerul de tunere
-    (eDVBResourceManager.getChannelUseCounts, lib/dvb/hdscedare.h). False cand nu se poate afla (alt enigma2)."""
+    """STM0212A (REPLAY_*): the channel (TSID, ONID, namespace) of the `ref` reference is still allocated in the tuner manager
+    (eDVBResourceManager.getChannelUseCounts, lib/dvb/hdscedare.h). False when it cannot be determined (other enigma2)."""
     p = str(ref or '').split(':')
     try:
         tsid, onid, ns = int(p[4], 16), int(p[5], 16), int(p[6], 16)
@@ -1053,7 +1176,7 @@ def _canal_inca_tinut(ref):
         citire = getattr(eDVBResourceManager.getInstance(), 'getChannelUseCounts', None)
         if citire is None:
             return False
-        # folosiri peste cea a cache-ului (c[5]): numai cache-ul nu tine tunerul (allocateChannel il elibereaza)
+        # uses above the cache one (c[5]): only the cache does not hold the tuner (allocateChannel releases it).
         return any(int(c[0]) == tsid and int(c[1]) == onid and (int(c[2]) & 0xFFFFFFFF) == ns
                    and int(c[3]) > (1 if c[5] else 0) for c in citire())
     except Exception:
@@ -1061,7 +1184,7 @@ def _canal_inca_tinut(ref):
 
 
 def _al_televizorului(ref):
-    """STM0212A: `ref` e pe transponderul canalului de pe televizor (in standby nu e niciunul)."""
+    """STM0212A: `ref` is on the transponder of the channel on the TV (in standby there is none)."""
     try:
         import NavigationInstance
         nav = NavigationInstance.instance
@@ -1085,8 +1208,7 @@ def _eroare_rec(rec):
 
 
 def _tuner_rec(rec, cu_semnal=False):
-    """(tuner_number, orbital_position) al inregistrarii (cu tuner_locked la sfarsit daca cu_semnal), sau None cand nu
-    e pe un tuner de satelit sau nu se poate citi."""
+    """Return the recording slot and orbit, optionally with confirmed RF for motor recovery."""
     try:
         fi = rec.frontendInfo()
         if fi is None:
@@ -1097,18 +1219,14 @@ def _tuner_rec(rec, cu_semnal=False):
             return None
         if not cu_semnal:
             return slot, orbital
-        try:
-            d = fi.getFrontendStatus()
-        except TypeError:
-            d = {}
-            fi.getFrontendStatus(d)
-        return slot, orbital, bool((d or {}).get('tuner_locked'))
+        from Components import HdsMotorTuner
+        return slot, orbital, HdsMotorTuner.semnalConfirmat(HdsMotorTuner._stareServiciu(fi))
     except Exception:
         return None
 
 
 def _stare_tuner(rec):
-    """Starea acordului inregistrarii, pentru jurnal: tuner_state din enigma2 (LOCKED, TUNING, FAILED...)."""
+    """Tuning state of the recording, for the log: tuner_state from enigma2 (LOCKED, TUNING, FAILED...)."""
     try:
         fi = rec.frontendInfo()
         d = fi.getFrontendStatus() if fi is not None else None
@@ -1116,9 +1234,9 @@ def _stare_tuner(rec):
     except Exception as e:
         text = 'necunoscut (%s)' % e
     try:
-        # programul din PMT si demux-ul inregistrarii (eDVBServiceRecord::getStreamingData). PID-urile tinute minte in
-        # lamedb (c:18, PID-ul de date al purtatorilor de pe 30W) nu apar aici, desi inregistrarea le pune in filtru
-        # (RECORD: PID tinut minte, in hds-interfata.log): fara acel rand, filtrul are numai ce e aici
+        # Program from PMT and recording demux (eDVBServiceRecord::getStreamingData). PIDs remembered in lamedb (c:18,
+        # data PID of carriers on 30W) do not appear here, although the recording puts them in the filter (RECORD:
+        # PID remembered, in hds-interfata.log): without that line, the filter has only what is here.
         s = rec.stream()
         date = s.getStreamingData() if s is not None else None
         if isinstance(date, dict):
@@ -1131,12 +1249,12 @@ def _stare_tuner(rec):
 
 
 def _termen_trimitere(conn, secunde):
-    """SO_SNDTIMEO pe soclu: o trimitere (si splice spre soclu) care nu poate pune nimic atata timp se intoarce cu
-    EAGAIN in loc sa astepte la nesfarsit; soclul ramane blocant pentru restul."""
+    """SO_SNDTIMEO on socket: a send (and splice to socket) that cannot put anything for so long returns with EAGAIN
+    instead of waiting indefinitely; the socket remains blocking for the rest."""
     import struct
     eroare = None
-    # struct timeval: doua numere de 64 de biti (Linux pe 64 de biti si receptorul armv7, unde SO_SNDTIMEO e varianta
-    # cu timp pe 64 de biti), sau doua long (sistemele pe 32 de biti cu varianta veche)
+    # struct timeval: two 64-bit numbers (Linux on 64-bit and armv7 receiver, where SO_SNDTIMEO is the
+    # 64-bit time variant), or two longs (32-bit systems with the old variant).
     for forma in ('qq', 'll'):
         try:
             conn.setsockopt(socket.SOL_SOCKET, socket.SO_SNDTIMEO, struct.pack(forma, int(secunde), 0))
@@ -1157,7 +1275,7 @@ _server = []
 
 
 def porneste():
-    """Din imagine.porneste (firul principal). O singura data pe proces. -> serverul sau None."""
+    """From image.start (main thread). Once per process. -> the server or None."""
     if _server:
         return _server[0]
     s = Server(gazda=GAZDA_RETEA if retea_pornita() else GAZDA)
@@ -1172,18 +1290,18 @@ def porneste():
 
 
 def _tuner_liber(sref):
-    """Un tuner poate lua `sref` acum (isPlayable, nimic ignorat): la zap serviciul vechi e deja oprit cand se cheama
-    extensiile; la o inregistrare televizorul isi tine tunerul (pe acelasi transponder il imparte)."""
+    """A tuner can take `sref` now (isPlayable, nothing ignored): at zap the old service is already stopped when extensions
+    are called; at a recording the TV keeps its tuner (on the same transponder it shares it)."""
     try:
         from enigma import eServiceCenter, eServiceReference
         info = eServiceCenter.getInstance().info(sref)
         return bool(info and info.isPlayable(sref, eServiceReference()))
     except Exception:
-        return True                          # nu se poate afla: nimic oprit
+        return True                          # cannot be determined: nothing stopped.
 
 
 def _tuner_liber_text(text):
-    """_tuner_liber pentru textul unei referinte DVB (canalul pe care il cere un releu de pe receptor)."""
+    """_tuner_free for the text of a DVB reference (the channel requested by a relay on the receiver)."""
     try:
         from enigma import eServiceReference
         return _tuner_liber(eServiceReference(text))
@@ -1192,15 +1310,15 @@ def _tuner_liber_text(text):
 
 
 def _starea_tunerelor(text):
-    """SCB0212A (02.12.2026, asistenta AS356): pentru randul de jurnal al unui refuz -6 (errAllSourcesBusy), daca un
-    tuner poate lua canalul acum si ce canal tine televizorul (tunerele FBC de pe acelasi cablu nu pot lua alt satelit
-    decat cel de pe televizor). Numai citiri."""
+    """SCB0212A (02.12.2026, AS356 support): for the log line of a -6 refusal (errAllSourcesBusy), if a tuner can
+    take the channel now and what channel the TV holds (FBC tuners on the same cable cannot take a satellite other
+    than the one on the TV). Reads only."""
     tv = None
     try:
         import NavigationInstance
         nav = NavigationInstance.instance
         acum = nav.getCurrentlyPlayingServiceReference() if nav is not None else None
-        # numai primele 10 campuri: dupa ele vine adresa unui canal din internet (poate avea utilizator si parola)
+        # first 10 fields only: after them comes the address of an internet channel (may have username and password).
         tv = ':'.join(acum.toString().split(':')[:10]) if acum is not None else None
     except Exception:
         tv = None
@@ -1209,7 +1327,7 @@ def _starea_tunerelor(text):
 
 
 def _text_serviciu(ref):
-    """Textul unei referinte (eServiceReference sau text), sau None."""
+    """Text of a reference (eServiceReference or text), or None."""
     if ref is None:
         return None
     try:
@@ -1219,20 +1337,29 @@ def _text_serviciu(ref):
 
 
 def la_zap(nav, playref, *rest):
-    """Navigation.playServiceExtensions: intai sesiunile locale ale canalului de pe care pleaca
-    televizorul (Server.lasa_releul_vechi, cu nav.hdsRefDinainteDeZap; nu mai au cui da fluxul), apoi intaietatea
-    televizorului fata de sesiunile cerute din retea (Server.cedeaza_televizorului). Referinta ramane neschimbata; nicio
-    eroare nu opreste zap-ul."""
+    """Navigation.playServiceExtensions: first the local sessions of the channel the TV is leaving
+    (Server.lasa_releul_vechi, with nav.hdsRefDinainteDeZap; they no longer have anyone to stream to), then the
+    TV's priority over sessions requested from the network (Server.cedeaza_televizorului). Reference remains unchanged;
+    no error stops the zap."""
     s = obtine()
-    if s is None or not s.sesiuni or playref is None:
+    if s is None or playref is None:
         return playref
     text = playref.toString()
+    tinta = ref_releu(text)
+    s.tv_cere(text)
+    if tinta is not None:                    # a relay address written directly in the bouquet
+        s.tv_prin_releu(tinta)
+    if not s.sesiuni:
+        return playref
+    liber = (lambda: _tuner_liber(playref)) if tinta is None else (lambda: _tuner_liber_text(tinta))
     try:
-        tinta = ref_releu(text)
-        liber = (lambda: _tuner_liber(playref)) if tinta is None else (lambda: _tuner_liber_text(tinta))
         s.lasa_releul_vechi(_text_serviciu(getattr(nav, 'hdsRefDinainteDeZap', None)), text, liber)
     except Exception:
         jurnal.eroare(ET, 'plecarea de pe serviciul TV vechi')
+    try:
+        s.opreste_ramasele('televizorul', text, liber)
+    except Exception:
+        jurnal.eroare(ET, 'sesiunile ramase ale releului')
     try:
         s.cedeaza_televizorului(text, lambda: _tuner_liber(playref))
     except Exception:
@@ -1249,7 +1376,7 @@ def _lista_zap():
 
 
 def _leaga_zap(lista=None):
-    """La pornirea serverului: la_zap la inceputul extensiilor de zap (inaintea releelor si a tunerului de rezerva)."""
+    """At server start: la_zap at the beginning of zap extensions (before relays and the backup tuner)."""
     lista = _lista_zap() if lista is None else lista
     if isinstance(lista, list) and la_zap not in lista:
         lista.insert(0, la_zap)
@@ -1262,11 +1389,11 @@ def _dezleaga_zap(lista=None):
 
 
 def _simulata():
-    """Cererea de inregistrare e numai o verificare: variabila locala `simulate` a lui Navigation._extensiiInregistrare
-    (cadrul care cheama extensia), cautata in cel mult trei cadre deasupra extensiei. Necitita: inregistrare adevarata
-    (inregistrarea castiga), ca la releele DAB+ / DVB-T2 (pornire._simulare)."""
+    """The recording request is only a check: local variable `simulate` of Navigation._recordingExtensions (the
+    frame calling the extension), searched in at most three frames above the extension. Unread: real recording
+    (the recording wins), like DAB+ / DVB-T2 relays (start._simulation)."""
     try:
-        cadru = sys._getframe(2)             # 0 aceasta functie, 1 la_inregistrare, 2 cine a chemat extensia
+        cadru = sys._getframe(2)             # 0 this function, 1 la_inregistrare, 2 who called the extension.
         for _pas in range(3):
             if cadru is None:
                 break
@@ -1279,7 +1406,7 @@ def _simulata():
 
 
 def _ref_tv(nav):
-    """Textul referintei redate acum de televizor, sau None (oprit, in asteptare, nu se poate afla)."""
+    """Text of the reference currently played by the TV, or None (stopped, standby, cannot be determined)."""
     try:
         r = nav.getCurrentlyPlayingServiceReference()
         return r.toString() if r is not None else None
@@ -1296,21 +1423,25 @@ def _in_principal():
 
 
 def la_inregistrare(nav, ref, *rest):
-    """Navigation.recordServiceExtensions: intaietatea inregistrarilor adevarate fata de sesiunile cerute din retea
-    (Server.cedeaza_inregistrarii). Fara sesiuni (si la fiecare verificare simulate a importului ghidului) se intoarce pe
-    loc. Din alt fir decat cel principal enigma2 nu se atinge: cedarea se face in firul principal, cat de curand, iar
-    temporizatorul o gaseste la urmatoarea incercare. Referinta ramane neschimbata; nicio eroare nu opreste inregistrarea."""
+    """Navigation.recordServiceExtensions: priority of actual recordings over sessions requested from the network
+    (Server.cedeaza_inregistrarii). Without sessions (and at every simulated guide import check) it returns immediately.
+    From a thread other than the main one enigma2 is not touched: handover is done in the main thread, as soon as
+    possible, and the timer finds it at the next attempt. Reference remains unchanged; no error stops the recording."""
     s = obtine()
     if s is None or not s.sesiuni or ref is None or _simulata():
         return ref
     try:
-        text, tv = ref.toString(), _ref_tv(nav)
+        text = ref.toString()
+        # A queued recording must use the service current at dispatch time.
+        def release():
+            s.cedeaza_inregistrarii(text, lambda: _tuner_liber(ref), _ref_tv(nav))
+
         if not _in_principal():
             from . import fir
             jurnal.noteaza(ET, 'o inregistrare din alt fir cere %s: cedez in firul principal' % _cheie_ref(text))
-            fir.programeaza(s.cedeaza_inregistrarii, text, lambda: _tuner_liber(ref), tv)
+            fir.programeaza(release)
             return ref
-        s.cedeaza_inregistrarii(text, lambda: _tuner_liber(ref), tv)
+        release()
     except Exception:
         jurnal.eroare(ET, 'intaietatea inregistrarii')
     return ref
@@ -1325,8 +1456,8 @@ def _lista_inregistrare():
 
 
 def _leaga_inregistrarea(lista=None):
-    """La pornirea serverului: la_inregistrare la COADA extensiilor de inregistrare, dupa releele DAB+ / DVB-T2 (puse
-    inainte, la pornirea sesiunii), care isi dau tunerul oricarei inregistrari adevarate."""
+    """At server start: la_inregistrare at the QUEUE of recording extensions, after DAB+ / DVB-T2 relays
+    (placed before, at session start), which give their tuner to any real recording."""
     lista = _lista_inregistrare() if lista is None else lista
     if isinstance(lista, list) and la_inregistrare not in lista:
         lista.append(la_inregistrare)
@@ -1339,8 +1470,8 @@ def _dezleaga_inregistrarea(lista=None):
 
 
 def _alternative(grup):
-    """Textele alternativelor DVB ale grupului `grup` (canalele care cer un tuner), in ordinea grupului; [] daca nu se
-    pot afla."""
+    """Texts of DVB alternatives for group `grup` (channels requiring a tuner), in group order; [] if they cannot
+    be found."""
     try:
         from enigma import eServiceCenter
         lista = eServiceCenter.getInstance().list(grup)
@@ -1351,11 +1482,11 @@ def _alternative(grup):
 
 
 def la_grup(nav, grup, liber, inregistrare=False, *rest):
-    """Navigation.grupFaraTuner: niciuna dintre alternativele unui grup n-are tuner (Navigation.celMaiBunDinGrup), deci
-    zap-ul si inregistrarea nu ajung la la_zap / la_inregistrare. Aceeasi intaietate, pe toate alternativele DVB ale
-    grupului: la zap ca la televizor, la o inregistrare adevarata ca la inregistrari (sesiunile de pe transponderul
-    televizorului raman); `liber()` (dat de Navigation, aceeasi intrebare ca la alegerea alternativei) spune cand o
-    alternativa are tuner. Verificarile simulate nu ajung aici. Nicio eroare nu opreste zap-ul sau inregistrarea."""
+    """Navigation.grupFaraTuner: none of a group's alternatives has a tuner (Navigation.celMaiBunDinGrup), so
+    zap and recording do not reach la_zap / la_inregistrare. Same priority, on all DVB alternatives of the
+    group: for zap like TV, for an actual recording like recordings (sessions on the TV's transponder
+    remain); `liber()` (given by Navigation, same question as for alternative selection) says when an
+    alternative has a tuner. Simulated checks do not reach here. No error stops the zap or recording."""
     s = obtine()
     if s is None or not s.sesiuni or grup is None:
         return
@@ -1364,18 +1495,21 @@ def la_grup(nav, grup, liber, inregistrare=False, *rest):
         if not alternative:
             return
         if not inregistrare:
-            # Navigation alege alternativa inainte sa opreasca serviciul vechi: televizorul inca reda acel canal
+            # Navigation chooses the alternative before stopping the old service: the TV is still playing that channel.
             s.lasa_releul_vechi(_ref_tv(nav), alternative, liber)
+            s.opreste_ramasele('televizorul', alternative, liber)
             s.cedeaza_televizorului(alternative, liber)
             return
-        tv = _ref_tv(nav)
+        def release():
+            s.cedeaza_inregistrarii(alternative, liber, _ref_tv(nav))
+
         if not _in_principal():
             from . import fir
             jurnal.noteaza(ET, 'o inregistrare din alt fir cere grupul de alternative (%s): cedez in firul principal' % (
                 ', '.join(_cheie_ref(r) for r in alternative)))
-            fir.programeaza(s.cedeaza_inregistrarii, alternative, liber, tv)
+            fir.programeaza(release)
             return
-        s.cedeaza_inregistrarii(alternative, liber, tv)
+        release()
     except Exception:
         jurnal.eroare(ET, 'intaietatea pe grupul de alternative')
 
@@ -1389,7 +1523,7 @@ def _lista_grup():
 
 
 def _leaga_grupul(lista=None):
-    """La pornirea serverului: la_grup in Navigation.grupFaraTuner (o singura data)."""
+    """At server startup: la_grup in Navigation.grupFaraTuner (once)."""
     lista = _lista_grup() if lista is None else lista
     if isinstance(lista, list) and la_grup not in lista:
         lista.append(la_grup)
@@ -1402,7 +1536,7 @@ def _dezleaga_grupul(lista=None):
 
 
 def _urmareste_reteaua(s):
-    """0.7.0: la schimbarea setarii retelei de acasa (televizor sau web) serverul se leaga din nou, pe loc."""
+    """0.7.0: upon changing the home network setting (TV or web) the server reconnects, immediately."""
     try:
         import sys
         element = sys.modules['Components.config'].config.misc.hds_fluxuri_retea_acasa
@@ -1424,8 +1558,8 @@ def obtine():
 
 
 def sesiuni_deschise(ref=None):
-    """Firul principal. Sesiunile serverului local care inca tin sau pot lua tunerul (Server.deschise), sau None daca
-    serverul nu ruleaza. Asa afla controlorii DAB+ / DVB-T2 cand s-a eliberat tunerul dupa plecarea releului."""
+    """Main thread. Local server sessions that still hold or can take the tuner (Server.open), or None if the server is
+    not running. This is how DAB+ / DVB-T2 controllers find out when the tuner was released after the relay left."""
     s = obtine()
     return s.deschise(ref) if s is not None else None
 
@@ -1434,15 +1568,15 @@ ADRESE_LOCALE = ('127.0.0.1', '::1', '::ffff:127.0.0.1')
 
 
 def _de_pe_receptor(ses):
-    """Clientul sesiunii e chiar receptorul: 127.0.0.1, sau adresa lui din retea (atunci adresa clientului e aceeasi cu
-    adresa locala a legaturii). Releul modulului cere canalul de la 127.0.0.1 pentru televizor, dar de la adresa din
-    retea a receptorului pentru un aparat din casa (o ia din cererea aparatului; proba WCR pe receptorul de probe SF8008, 14.11.2026)."""
+    """The session client is the receiver itself: 127.0.0.1, or its network address (then the client address is the same
+    as the local link address). The module relay requests the channel from 127.0.0.1 for the TV, but from the receiver's
+    network address for a device in the house (it takes it from the device's request; WCR test on SF8008 test receiver, 14.11.2026)."""
     ip = ses.adresa[0] if ses.adresa else None
     if not ip:
         return False
     if ip in ADRESE_LOCALE:
         return True
-    stiut = getattr(ses, 'locala', None)     # 0.7.8: tinut minte, ca dupa inchiderea soclului sa ramana acelasi
+    stiut = getattr(ses, 'locala', None)     # 0.7.8: remembered, so that after closing the socket it remains the same.
     if stiut is not None:
         return stiut
     try:
@@ -1453,9 +1587,9 @@ def _de_pe_receptor(ses):
 
 
 def sesiuni_locale(ref):
-    """Firul principal. Cate sesiuni deschise ale serviciului `ref` (aceeasi cheie ca la deschise) au fost cerute de pe
-    receptor (_de_pe_receptor): asa isi ia canalul releul modulului de acces (Stream Relay). Cat releul da un canal,
-    modulul trimite cuvintele lui numai releului (Components/HdsTransmisie.py, TEXT_GASIT_RELEU). 0 fara server."""
+    """Main thread. How many open sessions of service `ref` (same key as open ones) were requested from the receiver
+    (_from_the_receiver): this is how the channel gets the access module relay (Stream Relay). As long as the relay provides a
+    channel, the module sends its words only to the relay (Components/HdsTransmisie.py, TEXT_GASIT_RELEU). 0 without server."""
     s = obtine()
     cheie = _cheie_ref(ref)
     if s is None or not cheie:
@@ -1465,16 +1599,16 @@ def sesiuni_locale(ref):
 
 
 def _client_din_retea(ses):
-    """Sesiunea unui client din retea care primeste (sau abia porneste) un flux: referinta citita, nerefuzata, neoprita,
-    nu un releu al receptorului."""
+    """The session of a network client receiving (or just starting) a stream: reference read, not refused, not
+    stopped, not a receiver relay."""
     return bool(ses.ref) and not ses.eroare and not ses.in_pauza and not ses.oprita.is_set() and not _de_pe_receptor(ses)
 
 
 def clienti_din_retea():
-    """0.7.8, firul principal. Clientii din retea, in ordinea venirii, ca eStreamServer.getConnectedClients din OE-Alliance:
-    [(adresa, referinta, 0)] (0 = fara transcodare). Releele receptorului (Stream Relay pentru televizor, DAB+, DVB-T2)
-    nu sunt clienti: asa reda televizorul acele canale. [] fara server. Il citesc enigma.eStreamServer (HdsEnigmaCompat),
-    temele (convertorul ClientsStreaming, addon-ul ServiceInfoBar) si pluginurile."""
+    """0.7.8, main thread. Network clients, in order of arrival, like eStreamServer.getConnectedClients from OE-Alliance:
+    [(address, reference, 0)] (0 = no transcoding). Receiver relays (Stream Relay for TV, DAB+, DVB-T2) are not
+    clients: this is how the TV plays those channels. [] without server. Read by enigma.eStreamServer (HdsEnigmaCompat),
+    skins (ClientsStreaming converter, ServiceInfoBar addon) and plugins."""
     s = obtine()
     if s is None:
         return []
@@ -1482,9 +1616,9 @@ def clienti_din_retea():
 
 
 def opreste_clientul(ip=None, ref=None):
-    """0.7.8, firul principal. Opreste primul client din retea cu adresa `ip` si referinta `ref` (aceeasi cheie ca la
-    deschise; fara ele, primul client), ca eStreamServer.stopStreamClient / stopStream. Clientul primeste sfarsitul
-    obisnuit al fluxului, tunerul e liber cand se intoarce functia. -> True daca a oprit unul."""
+    """0.7.8, main thread. Stops the first network client with address `ip` and reference `ref` (same key as in open;
+    without them, the first client), like eStreamServer.stopStreamClient / stopStream. The client receives the usual
+    end of stream, the tuner is free when the function returns. -> True if it stopped one."""
     s = obtine()
     if s is None:
         return False
@@ -1507,15 +1641,15 @@ def opreste_clientul(ip=None, ref=None):
 
 
 def opreste_sesiunile(ref):
-    """Firul principal. Sesiunile de pe purtatorul `ref` se opresc pe loc (Server.opreste_sesiunile). -> numarul lor,
-    0 daca serverul nu ruleaza."""
+    """Main thread. Sessions on carrier `ref` stop immediately (Server.opreste_sesiunile). -> their number, 0 if
+    the server is not running."""
     s = obtine()
     return s.opreste_sesiunile(ref) if s is not None else 0
 
 
 def frontend_sesiune(ref):
-    """Firul principal. frontendInfo() al inregistrarii unei sesiuni deschise de pe purtatorul `ref`: tunerul care tine
-    canalul pe care Stream Relay (OSCam/NCam) il ia de aici. None daca nu e nicio sesiune sau serverul nu ruleaza."""
+    """Main thread. frontendInfo() of the recording of a session opened on the `ref` carrier: the tuner holding the channel
+    that Stream Relay (OSCam/NCam) takes from here. None if there is no session or the server is not running."""
     s = obtine()
     cheie = _cheie_ref(ref)
     if s is None or not cheie:
@@ -1534,8 +1668,8 @@ def frontend_sesiune(ref):
 
 
 def ref_releu(sref):
-    """Referinta DVB redata prin Stream Relay de pe receptor (calea http://127.0.0.1:<port>/<referinta>, ca la
-    HdsStreamRelay.textReleu), sau None pentru orice alta referinta."""
+    """DVB reference played via Stream Relay from the receiver (path http://127.0.0.1:<port>/<reference>, like
+    HdsStreamRelay.textReleu), or None for any other reference."""
     campuri = str(sref or '').split(':')
     if len(campuri) < 11:
         return None
@@ -1548,17 +1682,35 @@ def ref_releu(sref):
     return None
 
 
+def aceeasi_sursa_releu(cerut, sursa):
+    """Navigation can expose either the original service or the local relay URL."""
+    return _cheie_ref(ref_releu(cerut) or cerut) == _cheie_ref(sursa)
+
+
+def inregistrare_releu(ref):
+    """Return the active local recording for this exact DVB service, on the main thread."""
+    server = obtine()
+    if server is None or not REF_BUNA.fullmatch(ref):
+        return None
+    cheie = _cheie_ref(ref)
+    for ses in server.sesiuni:
+        if (ses.rec is not None and not ses.oprita.is_set() and not ses.plecata and not ses.eroare
+                and _cheie_ref(ses.ref) == cheie and _de_pe_receptor(ses)):
+            return ses.rec
+    return None
+
+
 def frontend_releu(sref):
-    """Firul principal. Pentru un canal redat prin Stream Relay: frontendInfo() al tunerului care il tine (al sesiunii
-    8001 de la care releul ia fluxul). Canalul redat e un flux, fara tuner al lui: enigma2 da 0 la semnal si calitate.
-    None pentru orice alt serviciu."""
+    """Main thread. For a channel played via Stream Relay: frontendInfo() of the tuner holding it (of the 8001 session from
+    which the relay takes the stream). The played channel is a stream, without its own tuner: enigma2 gives 0 for signal and
+    quality. None for any other service."""
     tinta = ref_releu(sref)
     return frontend_sesiune(tinta) if tinta else None
 
 
 def frontend_serviciu(service):
-    """Firul principal. frontendInfo() de citit pentru un serviciu redat (Sources.FrontendStatus / FrontendInfo, temele
-    din afara): la Stream Relay al tunerului care tine canalul, altfel al serviciului."""
+    """Main thread. frontendInfo() to read for a played service (Sources.FrontendStatus / FrontendInfo, external
+    skins): for Stream Relay the tuner holding the channel, otherwise the service's."""
     if service is None:
         return None
     try:
@@ -1572,9 +1724,18 @@ def frontend_serviciu(service):
     return service.frontendInfo()
 
 
+def tv_prin_releu(sref):
+    """Main thread. The TV starts `sref`, a channel through a relay on the receiver (Server.tv_prin_releu); anything else:
+    nothing."""
+    s = obtine()
+    tinta = ref_releu(sref)
+    if s is not None and tinta:
+        s.tv_prin_releu(tinta)
+
+
 def refuzuri(ref):
-    """Firul principal. Sesiunile purtatorului `ref` refuzate la rand (Server.refuzuri), sau None daca serverul nu
-    ruleaza (alte imagini: acolo streamserverul nu spune asa ceva)."""
+    """Main thread. Sessions of the `ref` carrier refused in a row (Server.refusals), or None if the server is not running
+    (other images: there the streamserver does not say such a thing)."""
     s = obtine()
     return s.refuzuri(ref) if s is not None else None
 
@@ -1586,15 +1747,15 @@ def uita_refuzurile(ref):
 
 
 def tunere():
-    """Firul principal. Tunerele sesiunilor serverului (Server.tunere): readucerea antenei (Components/HdsMotorPozitie)
-    vede asa tunerul cu motor tinut de releul modulului de acces cand programul televizorului n-are tuner. [] fara
+    """Main thread. Tuners of server sessions (Server.tuners): antenna repositioning (Components/HdsMotorPozitie)
+    sees the motor tuner held by the access module relay when the TV program has no tuner. [] without
     server."""
     s = obtine()
     return s.tunere() if s is not None else []
 
 
 def fara_pauza(ref):
-    """Firul principal. Pauza canalului `ref` se sterge (Server.fara_pauza): readucerea antenei uita pozitia, iar acordul
-    sesiunii urmatoare trimite comanda de motor. False fara server sau fara pauza."""
+    """Main thread. Channel `ref` pause is cleared (Server.fara_pauza): antenna reset forgets position, and the next
+    session's tuning sends the motor command. False without server or without pause."""
     s = obtine()
     return s.fara_pauza(ref) if s is not None else False

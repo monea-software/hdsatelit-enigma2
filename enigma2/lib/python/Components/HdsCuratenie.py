@@ -2,18 +2,18 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsCuratenie.py: curatenia discului (Meniu > Setari > Sistem & Dispozitive > Cleanup & Reset Wizard), aceeasi pentru
-# ecranul de pe televizor (Screens/CleanupWizard.py) si pentru pagina web /cleanup (HdsWebControl/resetare_web.py).
-# Codul e cel al ecranului, mutat aici fara schimbari; ecranul il foloseste, deci se poarta la fel.
+# HdsCuratenie.py: disk cleanup (Menu > Settings > System & Devices > Cleanup & Reset Wizard), same for the TV
+# screen (Screens/CleanupWizard.py) and for the web page /cleanup (HdsWebControl/resetare_web.py). The code is
+# that of the screen, moved here without changes; the screen uses it, so it behaves the same.
 #
-# Numai doua categorii, strict regenerabile: fisierele temporare din /tmp si pachetele descarcate de opkg
-# (/var/cache/opkg). Niciodata setari, canale, inregistrari sau programari (resetarea completa e separata,
-# Components/HdsResetareFabrica.py). In /tmp pot fi obiecte vii cat merge sistemul: socket-urile si FIFO-urile (de
-# exemplu /tmp/mmi.socket, dialogul cu modulul din fanta CI, Components/Ci.py) si steagul hds-pornire-stick.ruleaza
-# (porneste.sh, proba prin stick); ePastrat() le lasa pe loc.
+# Only two categories, strictly regenerable: temporary files in /tmp and packages downloaded by opkg
+# (/var/cache/opkg). Never settings, channels, recordings or timers (full reset is separate,
+# Components/HdsResetareFabrica.py). In /tmp there can be live objects while the system runs: sockets and FIFOs (e.g.,
+# /tmp/mmi.socket, dialog with the module in the CI slot, Components/Ci.py) and the flag hds-pornire-stick.ruleaza
+# (porneste.sh, test via stick); ePastrat() leaves them in place.
 #
-# Marimile si golirea citesc tot dosarul: pe receptor pagina web le face pe un fir (meniu_comun_web.peFir).
-# Fisierul nu importa nimic din enigma2 la incarcare; textele se traduc la folosire (N_ le marcheaza pentru xgettext).
+# Sizes and clearing read the whole folder: on the receiver, the web page does it on one thread (meniu_comun_web.peFir).
+# The file imports nothing from enigma2 on load; texts are translated upon use (N_ marks them for xgettext).
 
 import os
 import re
@@ -25,12 +25,12 @@ NUME_EXCLUSE_TMP = frozenset((
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textele din tabel se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_), no effect: table texts are translated upon use."""
 	return text
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi pe PC."""
+	"""Translation enigma2 (_ function from builtins), or the text itself on PC."""
 	if not text:
 		return text or ""
 	try:
@@ -39,7 +39,7 @@ def _t(text):
 		return text
 
 
-# (cheie, eticheta netradusa, dosarul, numele pastrate)
+# (key, untranslated label, folder, kept names)
 CATEGORII = (
 	("tmp", N_("Fișiere temporare"), "/tmp", NUME_EXCLUSE_TMP),
 	("opkg_cache", N_("Cache pachete descărcate (opkg)"), "/var/cache/opkg", frozenset()),
@@ -47,12 +47,12 @@ CATEGORII = (
 
 
 def categorii():
-	"""CATEGORII cu etichetele traduse: [(cheie, eticheta, dosarul, numele pastrate)]."""
+	"""CATEGORIES with translated labels: [(key, label, folder, kept names)]."""
 	return [(cheie, _t(eticheta), cale, excluse) for cheie, eticheta, cale, excluse in CATEGORII]
 
 
 def categorie(cheie):
-	"""(cheie, eticheta tradusa, dosarul, numele pastrate) sau None pentru o cheie necunoscuta."""
+	"""(key, translated label, folder, kept names) or None for an unknown key."""
 	for c in categorii():
 		if c[0] == cheie:
 			return c
@@ -60,8 +60,8 @@ def categorie(cheie):
 
 
 def marimeFolder(cale):
-	"""Suma octetilor tuturor fisierelor din `cale` (recursiv). Erorile de acces (fisiere in curs de scriere sau fara
-	drept de citire) se sar, una cate una."""
+	"""Sum of bytes of all files in `cale` (recursively). Access errors (files being written or without read
+	rights) are skipped, one by one."""
 	total = 0
 	try:
 		for radacina, _dirs, fisiere in os.walk(cale):
@@ -76,21 +76,21 @@ def marimeFolder(cale):
 
 
 def ePastrat(cale_fisier, nume_excluse):
-	"""True pentru ce nu se sterge cat merge sistemul: un nume din `nume_excluse` (steagul probei prin stick), un
-	socket sau un FIFO (un proces care il tine deschis ar ramane cu legatura rupta)."""
+	"""True for what is not deleted while the system runs: a name from `nume_excluse` (probe flag via stick), a
+	socket or a FIFO (a process that keeps it open would remain with a broken link)."""
 	nume = os.path.basename(cale_fisier)
 	if nume in nume_excluse:
 		return True
 	try:
 		mod = os.stat(cale_fisier).st_mode
 	except OSError:
-		return False  # deja disparut sau inaccesibil: os.remove de mai jos cade oricum curat
+		return False  # already gone or inaccessible: os.remove below fails cleanly anyway
 	return stat.S_ISSOCK(mod) or stat.S_ISFIFO(mod)
 
 
 def curataFolder(cale, nume_excluse=frozenset()):
-	"""Sterge CONTINUTUL lui `cale` (fisierele si subdosarele golite); pastreaza dosarul insusi si tot ce pastreaza
-	ePastrat(). Fiecare eroare (fisier folosit, drept lipsa) se sare, restul continua. Intoarce (fisiere_sterse,
+	"""Deletes the CONTENT of `cale` (files and emptied subfolders); keeps the folder itself and everything that ePastrat()
+	keeps. Each error (file in use, missing rights) is skipped, the rest continues. Returns (fisiere_sterse,
 	octeti_eliberati)."""
 	sterse = 0
 	eliberati = 0
@@ -110,7 +110,7 @@ def curataFolder(cale, nume_excluse=frozenset()):
 			for nume in dirs:
 				dp = os.path.join(radacina, nume)
 				try:
-					os.rmdir(dp)  # numai daca a ramas gol: un dosar cu un fisier pastrat inauntru ramane
+					os.rmdir(dp)  # only if it remained empty: a folder with a kept file inside remains
 				except OSError:
 					pass
 	except OSError:
@@ -123,7 +123,7 @@ def formatMB(octeti):
 
 
 def marimi():
-	"""Pentru pagina web: [{cheie, eticheta, cale, exista, octeti, marime}], ca randurile ecranului."""
+	"""For the web page: [{key, label, path, exists, bytes, size}], like screen rows."""
 	rez = []
 	for cheie, eticheta, cale, _excluse in categorii():
 		exista = os.path.isdir(cale)
@@ -133,17 +133,17 @@ def marimi():
 	return rez
 
 
-# 0.7.9 (BLD8, 23.11.2026; coordonatorul 14:20): opkg pastreaza in /var/cache/opkg pachetele descarcate dintr-un feed
-# (opkg.conf n-are nicio optiune de cache), iar /var/cache e tmpfs, adica RAM, pe toate receptoarele: pe ZGEMMA H8.2H Plus
-# (~335 MB vazuti de Linux) enigma2-hdsatelit de 37 MB a stat acolo pana la repornire. Dupa orice instalare, actualizare sau
-# scoatere reala (nu --download-only si nu --noaction, unde pachetele descarcate se citesc dupa aceea) se sterg pachetele de
-# acolo; numai cand niciun opkg nu mai ruleaza (o instalare cu mai multe pachete le deschide pe rand). Listele feedurilor
-# (*_Packages.gz) si orice alt fisier raman. Fara nimic pentru om: nicio fereastra, niciun text nou.
+# 0.7.9 (BLD8, 23.11.2026; coordinator 14:20): opkg keeps in /var/cache/opkg the packages downloaded from a feed
+# (opkg.conf has no cache option), and /var/cache is tmpfs, i.e., RAM, on all receivers: on ZGEMMA H8.2H Plus (~335 MB
+# seen by Linux) the 37 MB enigma2-hdsatelit stayed there until reboot. After any installation, update, or actual removal
+# (not --download-only and not --noaction, where downloaded packages are read afterwards) the packages are deleted from
+# there; only when no opkg is running anymore (an installation with multiple packages opens them one by one). Feed
+# lists (*_Packages.gz) and any other file remain. Nothing for the user: no window, no new text.
 DOSAR_CACHE_OPKG = "/var/cache/opkg"
 
 
 def opkgRuleaza(proc="/proc"):
-	"""True cand ruleaza un proces opkg (comm = opkg), altul decat acesta"""
+	"""True when an opkg process is running (comm = opkg), other than this one"""
 	eu = str(os.getpid())
 	try:
 		intrari = os.listdir(proc)
@@ -162,7 +162,7 @@ def opkgRuleaza(proc="/proc"):
 
 
 def schimbaPachete(argumente):
-	"""True cand argumentele opkg (fara program) instaleaza, actualizeaza sau scot de-a binelea"""
+	"""True when opkg arguments (without program) install, update, or remove for real"""
 	argumente = [a for a in (argumente or ()) if isinstance(a, str)]
 	if argumente and argumente[0].endswith("opkg"):
 		argumente = argumente[1:]
@@ -172,13 +172,13 @@ def schimbaPachete(argumente):
 
 
 def ePachetInCache(nume):
-	"""True pentru un pachet descarcat de opkg (<suma>_<pachet>.ipk); opkg taie numele lungi, deci si fara .ipk la coada
-	(de pilda ..._streamlink_..._cortexa15hf-n). Listele feedurilor (<suma>_Packages.gz si semnaturile) raman."""
+	"""True for a package downloaded by opkg (<sum>_<package>.ipk); opkg cuts long names, so even without .ipk at the
+	end (e.g., ..._streamlink_..._cortexa15hf-n). Feed lists (<sum>_Packages.gz and signatures) remain."""
 	return not re.search(r"_Packages(\.gz|\.sig|\.asc)?$", nume)
 
 
 def golesteCacheOpkg(dosar=DOSAR_CACHE_OPKG, proc="/proc"):
-	"""Sterge pachetele din cache-ul opkg dupa o instalare: (fisiere_sterse, octeti_eliberati); (0, 0) cat ruleaza un opkg"""
+	"""Deletes packages from opkg cache after an installation: (fisiere_sterse, octeti_eliberati); (0, 0) while an opkg runs"""
 	try:
 		nume = [n for n in os.listdir(dosar) if ePachetInCache(n) and os.path.isfile(os.path.join(dosar, n))]
 	except OSError:
@@ -202,7 +202,7 @@ def golesteCacheOpkg(dosar=DOSAR_CACHE_OPKG, proc="/proc"):
 
 
 def golesteCacheOpkgDupa(argumente):
-	"""golesteCacheOpkg() numai dupa o comanda opkg care schimba pachete (schimbaPachete); orice eroare se inghite"""
+	"""golesteCacheOpkg() only after an opkg command that changes packages (schimbaPachete); any error is swallowed"""
 	try:
 		if schimbaPachete(argumente):
 			return golesteCacheOpkg()
@@ -212,7 +212,7 @@ def golesteCacheOpkgDupa(argumente):
 
 
 def goleste(cheie):
-	"""Ca Da in intrebarea ecranului: (exista, fisiere_sterse, octeti_eliberati); KeyError pentru o cheie necunoscuta."""
+	"""Like Yes in the screen question: (exists, fisiere_sterse, octeti_eliberati); KeyError for an unknown key."""
 	c = categorie(cheie)
 	if c is None:
 		raise KeyError(cheie)
@@ -221,3 +221,76 @@ def goleste(cheie):
 		return False, 0, 0
 	sterse, eliberati = curataFolder(cale, excluse)
 	return True, sterse, eliberati
+
+
+def curataSurseSiCache(limba, radacina="/"):
+	"""Only unused gettext sources and completed package downloads on the running root.
+
+	Keep every compiled catalogue, including fallback translations. Never recurse
+	through arbitrary plugin data, other slots, symlinks or bind mounts.
+	"""
+	if opkgRuleaza():
+		return None
+	disc = os.stat(radacina).st_dev
+	monturi = set()
+	if radacina == "/":
+		with open("/proc/self/mountinfo", encoding="utf-8", errors="replace") as f:
+			for line in f:
+				monturi.add(re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), line.split()[4]))
+
+	def local(cale, dosar):
+		try:
+			st = os.lstat(cale)
+			if st.st_dev != disc or cale in monturi or os.path.ismount(cale):
+				return False
+			return stat.S_ISDIR(st.st_mode) if dosar else stat.S_ISREG(st.st_mode) and st.st_nlink == 1
+		except OSError:
+			return False
+
+	def intrari(*parti):
+		cale = radacina
+		for parte in parti:
+			cale = os.path.join(cale, parte)
+			if not local(cale, True):
+				return ()
+		try:
+			return os.listdir(cale)
+		except OSError:
+			return ()
+
+	def cod(nume):
+		m = re.fullmatch(r"([a-z]{2})(?:[_-][A-Za-z]{2})?", nume)
+		return m[1] if m else None
+
+	def candidati():
+		cache = ("var", "cache", "opkg")
+		for nume in intrari(*cache):
+			if nume.endswith(".ipk"):
+				yield os.path.join(radacina, *cache, nume)
+		activa = cod(limba or "")
+		if not activa:
+			return
+		for grupa in ("Extensions", "SystemPlugins"):
+			baza = ("usr", "lib", "enigma2", "python", "Plugins", grupa)
+			for plugin in intrari(*baza):
+				loc = baza + (plugin, "locale")
+				for nume in intrari(*loc):
+					if cod(nume.removesuffix(".po")) in (None, activa, "en"):
+						continue
+					if nume.endswith(".po"):
+						yield os.path.join(radacina, *loc, nume)
+					else:
+						mesaje = loc + (nume, "LC_MESSAGES")
+						for fisier in intrari(*mesaje):
+							if fisier.endswith(".po"):
+								yield os.path.join(radacina, *mesaje, fisier)
+
+	sterse = erori = 0
+	for cale in candidati():
+		if local(cale, False):
+			try:
+				os.unlink(cale)
+				sterse += 1
+			except OSError:
+				erori += 1
+	return sterse, erori

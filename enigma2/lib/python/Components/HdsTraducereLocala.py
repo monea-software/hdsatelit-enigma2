@@ -2,29 +2,29 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsTraducereLocala - traducerea subtitrarilor TEXT pe receptor, fara internet (serviciul „Pe receptor” din
-# Components/HdsTraducereSubtitrari.py, SUB0512A, 05.12.2026). Clientul procesului hds-traducator (pachetul cu acelasi
-# nume, legat de CTranslate2 si sentencepiece; enigma2 vorbeste cu el numai prin socketul unix SOCKET, un rand JSON pe
-# cerere): il porneste cand socketul lipseste, iar el iese singur dupa IESIRE_S fara cereri (un model tine ~130 MB).
+# HdsTraducereLocala - TEXT subtitle translation on the receiver, without internet ("On receiver" service in
+# Components/HdsTraducereSubtitrari.py, SUB0512A, 05.12.2026). The hds-traducator process client (package of the same name,
+# linked to CTranslate2 and sentencepiece; enigma2 talks to it only via the unix SOCKET, one JSON line per request): it
+# starts it when the socket is missing, and it exits itself after IESIRE_S without requests (a model takes ~130 MB).
 #
-# UNDE SE ARATA: numai pe receptoarele unde masuratoarea arata ca tine pasul: procesor ARM cu NEON (sau AArch64), cel
-# putin NUCLEE_MINIM nuclee si MEMORIE_MINIMA_MB de memorie (masurat pe 05.12.2026: SF8008 / HiSilicon 3798MV200, 4 x
-# Cortex-A53, ~2,2 s pe un rand englezesc tradus in romana; ZGEMMA H8.2H Plus, 2 x Cortex-A7 fara NEON, 60-200 s, deci
-# acolo nu apare). potrivit() se citeste o data (/proc/cpuinfo, /proc/meminfo). Dupa instalarea modelului, o proba
-# tacuta (proba()) traduce PROBA_RANDURI randuri; peste PRAG_PROBA_S pe rand serviciul spune ca merge prea incet pe
-# acest receptor si nu mai e folosit (rezultatul tinut minte in config.hds_traducere.local_proba, refacut cand se
-# schimba modelul sau programul).
+# WHERE IT IS SHOWN: only on receivers where the measurement shows it keeps up: ARM processor with NEON (or AArch64),
+# at least NUCLEE_MINIM cores and MEMORIE_MINIMA_MB memory (measured on 05.12.2026: SF8008 / HiSilicon 3798MV200, 4 x
+# Cortex-A53, ~2,2 s on an English line translated into Romanian; ZGEMMA H8.2H Plus, 2 x Cortex-A7 without NEON, 60-200
+# s, so it does not appear there). suitable() is read once (/proc/cpuinfo, /proc/meminfo). After model installation,
+# a silent test (test()) translates PROBA_RANDURI lines; over PRAG_PROBA_S per line the service says it runs too
+# slowly on this receiver and is no longer used (result remembered in config.hds_traducere.local_proba, rebuilt when
+# the model or program changes).
 #
-# LIMBILE: modelele OPUS-MT (Helsinki-NLP, CC-BY 4.0) pentru subtitrari in ENGLEZA, catre limbile din PERECHI, fiecare
-# pachet separat in feed (hds-traducere-model-en-<limba>), instalat la cerere (Components/HdsLimbaRestaurare: feedul
-# semnat, pe stick cand nu incape). O pista in alta limba sau fara limba trece la urmatorul serviciu din lant (eroarea
-# „limba”, fara pauza pentru acest serviciu): OPUS-MT nu-si afla singur limba sursa.
+# LANGUAGES: OPUS-MT models (Helsinki-NLP, CC-BY 4.0) for subtitles in ENGLISH, to the languages in PAIRS, each package separate
+# in the feed (hds-traducere-model-en-<limba>), installed on request (Components/HdsLimbaRestaurare: signed feed, on stick
+# when it doesn't fit). A track in another language or without a language moves to the next service in the chain ("language" error,
+# without pause for this service): OPUS-MT does not find its source language by itself.
 #
-# TIMPUL: o cerere are cel mult MAX_RANDURI randuri (randurile unei pagini de subtitrare), ca termenul obisnuit al
-# lantului sa ajunga; traducerea pleaca din timp cand nucleul da pagina inainte (teletextul, OCR-ul).
+# TIME: a request has at most MAX_RANDURI lines (lines of a subtitle page), so the chain's usual term
+# arrives; translation leaves in time when the kernel gives the page ahead (teletext, OCR).
 #
-# API: potrivit(), PERECHI, perecheInstalata(sursa, tinta), ceLipseste(tinta), textCeLipseste(cod), traduce(texte,
-# sursa, tinta, termen_s), proba(tinta), cereModel(tinta), stareModel(tinta), pachetModel(tinta)
+# API: suitable(), PAIRS, perecheInstalata(source, target), ceLipseste(target), textCeLipseste(code), translate(texts,
+# source, target, termen_s), test(target), cereModel(target), stareModel(target), pachetModel(target)
 
 from __future__ import absolute_import
 
@@ -37,11 +37,11 @@ import time
 
 PROGRAM = "/usr/bin/hds-traducator"
 SOCKET = "/tmp/hds-traducator.sock"
-IESIRE_S = 300                # procesul iese singur dupa atatea secunde fara cereri (elibereaza memoria modelului)
-FIRE = 2                      # firele procesului (masurat: 2 fire = 1,7 s mediana pe rand pe SF8008, 1 fir = 3,0 s)
+IESIRE_S = 300                # process exits itself after this many seconds without requests (frees model memory)
+FIRE = 2                      # process threads (measured: 2 threads = 1.7 s median per line on SF8008, 1 thread = 3.0 s)
 DOSAR_MODELE = "/usr/share/hds-traducere"
 PREFIX_PACHET = "hds-traducere-model-"
-# limba subtitrarii -> limba omului: (dosarul modelului, prefixul de limba cerut de modelele cu mai multe tinte)
+# subtitle language -> human language: (model folder, language prefix requested by multi-target models)
 PERECHI = {
 	("en", "ro"): ("en-ro", ""),
 	("en", "fr"): ("en-fr", ""),
@@ -52,18 +52,18 @@ NUCLEE_MINIM = 4
 MEMORIE_MINIMA_MB = 700
 MAX_RANDURI = 4
 PRAG_PROBA_S = 3.0
-INTARZIERE_LENTA_MS = 5000    # o pagina tradusa la atat dupa afisare e „prea tarziu” aici (~2 s sunt pretul stiut; criteriul de primire: 95% <= 5 s)
+INTARZIERE_LENTA_MS = 5000    # a page translated at this much after display is "too late" here (~2 s is the known price; reception criteria: 95% <= 5 s)
 PROBA_RANDURI = (
 	"Good evening, and welcome to the program.",
 	"The weather will stay cold for the rest of the week.",
 	"I didn't think you would come back so soon.",
 )
-PORNIRE_S = 8.0               # cat se asteapta socketul dupa pornirea procesului
-INCARCARE_S = 8.0             # timp in plus la cererea care porneste procesul sau schimba modelul: incarcarea lui de pe
-                              # flash (SF8008: 4,7-5,6 s cu memoria rece, 1,7-2,5 s cand e deja in memorie)
-VERSIUNE_PROBA = "1"          # schimbata cand se schimba proba (rezultatele vechi se refac)
+PORNIRE_S = 8.0               # how long the socket waits after process startup
+INCARCARE_S = 8.0             # extra time for the request that starts the process or changes the model: loading it from
+                              # flash (SF8008: 4.7-5.6 s with cold memory, 1.7-2.5 s when already in memory)
+VERSIUNE_PROBA = "1"          # changed when the probe changes (old results are redone)
 
-# codurile cererilor de lipsa (ceLipseste), cu textele lor (textCeLipseste)
+# missing request codes (ceLipseste), with their texts (textCeLipseste)
 NEPOTRIVIT, PROGRAM_LIPSA, MODEL_LIPSA, LENT, PROBA_IN_LUCRU, TINTA = (
 	"receptor_nepotrivit", "receptor_program", "receptor_model", "receptor_lent", "receptor_proba", "receptor_tinta")
 
@@ -93,13 +93,13 @@ def _jurnal(text):
 	print("[HdsTraducereLocala] %s" % text)
 
 
-# ------------------------------------------------------------------ receptorul poate?
+# ------------------------------------------------------------------ can the receiver?
 
 _POTRIVIT = []
 
 
 def potrivit(cpuinfo="/proc/cpuinfo", meminfo="/proc/meminfo", reciteste=False):
-	"""procesor ARM cu NEON (sau AArch64, „asimd”), cel putin NUCLEE_MINIM nuclee si MEMORIE_MINIMA_MB; citit o data"""
+	"""ARM processor with NEON (or AArch64, "asimd"), at least NUCLEE_MINIM cores and MEMORIE_MINIMA_MB; read once"""
 	if _POTRIVIT and not reciteste:
 		return _POTRIVIT[0]
 	rez = False
@@ -126,7 +126,7 @@ def potrivit(cpuinfo="/proc/cpuinfo", meminfo="/proc/meminfo", reciteste=False):
 
 
 def cod2(limba):
-	"""ISO 639-1 al unei piste (doua sau trei litere); "" daca nu se stie"""
+	"""ISO 639-1 of a track (two or three letters); "" if unknown"""
 	try:
 		from Components.HdsTraducereSubtitrari import cod2 as c2
 		return c2(limba or "")
@@ -150,8 +150,8 @@ def _modelBun(dosar):
 
 
 def perecheInstalata(sursa, tinta, rad="/"):
-	"""(dosarul modelului, prefixul) pentru subtitrarea in `sursa` tradusa in `tinta`, sau None (pereche fara model sau
-	modelul neinstalat)"""
+	"""(model folder, prefix) for subtitle in `sursa` translated to `tinta`, or None (pair without model or model
+	not installed)"""
 	p = PERECHI.get((cod2(sursa), tinta))
 	if not p:
 		return None
@@ -160,14 +160,14 @@ def perecheInstalata(sursa, tinta, rad="/"):
 
 
 def stareModel(tinta, rad="/"):
-	""""instalat", "lipsa" sau "fara_pereche" (limba omului fara model local)"""
+	""""installed", "missing" or "fara_pereche" (user language without local model)"""
 	p = PERECHI.get(("en", tinta))
 	if not p:
 		return "fara_pereche"
 	return "instalat" if _modelBun(dosarModel(p[0], rad)) else "lipsa"
 
 
-# ------------------------------------------------------------------ proba de viteza (o data pe model)
+# ------------------------------------------------------------------ speed test (once per model)
 
 def _setari():
 	try:
@@ -178,7 +178,7 @@ def _setari():
 
 
 def _semnProba(tinta):
-	"""semnul a ce s-a probat: versiunea probei, programul si modelul (marimea si data); altul = proba din nou"""
+	"""sign of what was probed: probe version, program and model (size and date); other = probe again"""
 	p = PERECHI.get(("en", tinta))
 	semn = [VERSIUNE_PROBA, tinta]
 	for cale in (PROGRAM, os.path.join(dosarModel(p[0]), "model.bin") if p else ""):
@@ -191,7 +191,7 @@ def _semnProba(tinta):
 
 
 def rezultatProba(tinta):
-	"""secundele pe rand masurate pentru modelul de acum, sau None (nemasurat inca)"""
+	"""seconds per line measured for the current model, or None (not yet measured)"""
 	s = _setari()
 	el = getattr(s, "local_proba", None) if s is not None else None
 	try:
@@ -213,8 +213,8 @@ _PROBA = {"in_lucru": False}
 
 
 def proba(tinta, gata=None):
-	"""masoara o data, pe un fir, cat ia un rand (PROBA_RANDURI, fiecare in cererea lui, ca la subtitrari); rezultatul in
-	setari; gata(sec) pe firul probei. False daca nu porneste (alta proba in lucru, model lipsa)."""
+	"""measures once, on a thread, how long a row takes (PROBA_RANDURI, each in its own request, like subtitles); result in settings;
+	ready(sec) on the test thread. False if it doesn't start (another test in progress, missing model)."""
 	if _PROBA["in_lucru"] or perecheInstalata("en", tinta) is None:
 		return False
 	_PROBA["in_lucru"] = True
@@ -245,10 +245,10 @@ def proba(tinta, gata=None):
 
 
 def remasoara(tinta):
-	"""paginile vin de multe ori la rand prea tarziu (HdsTraducereSubtitrari._spuneDacaELent): proba de viteza se reface
-	acum, cu receptorul incarcat ca in realitate. Pana la rezultat lucreaza celelalte servicii din lant; daca iese peste
-	PRAG_PROBA_S, serviciul ramane deoparte (LENT), iar ce lipseste se spune ca la orice serviciu. Numai de pe firul
-	enigma2 (setarea se scrie)."""
+	"""pages often arrive too late in a row (HdsTraducereSubtitrari._sayIfSlow): speed test is redone now, with the
+	receiver loaded as in reality. Until the result, other services in the chain work; if it exceeds PRAG_PROBA_S, the
+	service is sidelined (SLOW), and what is missing is reported as with any service. Only from the enigma2
+	thread (setting is written)."""
 	s = _setari()
 	el = getattr(s, "local_proba", None) if s is not None else None
 	if el is not None:
@@ -260,8 +260,8 @@ def remasoara(tinta):
 # ------------------------------------------------------------------ ce lipseste
 
 def ceLipseste(tinta, rad="/", porneste=True):
-	"""[] daca serviciul poate traduce acum spre `tinta`, altfel [cod]; porneste=True cere singur ce lipseste
-	(programul si modelul din feed, proba de viteza), fara intrebari"""
+	"""[] if the service can translate now to `tinta`, otherwise [code]; start=True requests what is missing by
+	itself (program and model from feed, speed test), without questions"""
 	if not potrivit():
 		return [NEPOTRIVIT]
 	stare = stareModel(tinta, rad)
@@ -288,8 +288,8 @@ def textCeLipseste(cod):
 
 
 def cereModel(tinta):
-	"""programul si modelul limbii `tinta` din feedul semnat (HdsLimbaRestaurare.cereTraducereLocala), o singura data
-	pe pornire; True daca s-a cerut acum"""
+	"""program and language model `tinta` from the signed feed (HdsLimbaRestaurare.cereTraducereLocala), once
+	per boot; True if requested now"""
 	pachet = pachetModel(tinta)
 	if not pachet:
 		return False
@@ -301,10 +301,10 @@ def cereModel(tinta):
 		return False
 
 
-# ------------------------------------------------------------------ cererea catre proces
+# ------------------------------------------------------------------ request to process
 
 class EroareLocala(Exception):
-	"""fel: "limba" (pereche fara model), "program" (procesul nu porneste), "termen", "raspuns" """
+	"""type: "language" (pair without model), "program" (process doesn't start), "term", "response" """
 	def __init__(self, fel, text=u""):
 		Exception.__init__(self, text or fel)
 		self.fel = fel
@@ -332,16 +332,16 @@ def _pornesteProcesul():
 
 
 _LACAT = threading.Lock()
-_MODEL = {"ultimul": None}     # modelul ultimei cereri reusite (procesul tine unul singur incarcat)
+_MODEL = {"ultimul": None}     # model of the last successful request (process keeps only one loaded)
 
 
 def _cere(obiect, termen_s):
-	"""un rand JSON trimis, un rand JSON primit; porneste procesul daca lipseste sau a iesit intre timp"""
+	"""one JSON line sent, one JSON line received; starts the process if missing or exited in the meantime"""
 	date = (json.dumps(obiect, ensure_ascii=False) + "\n").encode("utf-8")
 	with _LACAT:
 		for incercare in (1, 2):
-			# procesul pornit acum sau alt model decat ultimul: termenul primeste si incarcarea modelului (altfel prima
-			# subtitrare dupa pornirea receptorului sau dupa iesirea procesului cadea pe termen, cu pagina netradusa)
+			# process started now or different model than the last: the term also receives the model loading (otherwise
+			# the first subtitle after receiver boot or process exit would fall on the term, with untranslated page)
 			extra = INCARCARE_S if obiect.get("model") and obiect.get("model") != _MODEL["ultimul"] else 0.0
 			if not _socketViu():
 				_pornesteProcesul()
@@ -352,7 +352,7 @@ def _cere(obiect, termen_s):
 				try:
 					s.connect(SOCKET)
 				except (socket.error, OSError):
-					# socket ramas de la un proces iesit chiar acum: o data cu pornire
+					# socket left from a process that just exited: once with startup
 					if incercare == 1:
 						try:
 							os.unlink(SOCKET)
@@ -386,7 +386,7 @@ _RO = {u"ş": u"ș", u"Ş": u"Ș", u"ţ": u"ț", u"Ţ": u"Ț"}
 
 
 def curata(text, tinta):
-	"""romana cu virgula dedesubt (modelele OPUS-MT scriu uneori sedila)"""
+	"""Romanian with comma below (OPUS-MT models sometimes write cedilla)"""
 	if tinta == "ro":
 		for a, b in _RO.items():
 			text = text.replace(a, b)
@@ -394,7 +394,7 @@ def curata(text, tinta):
 
 
 def traduce(texte, sursa, tinta, termen_s=8.0):
-	"""randurile traduse, in ordine; EroareLocala la orice problema (fel "limba" = perechea nu are model)"""
+	"""translated rows, in order; EroareLocala for any issue (type "language" = pair has no model)"""
 	p = perecheInstalata(sursa, tinta)
 	if p is None:
 		raise EroareLocala("limba")

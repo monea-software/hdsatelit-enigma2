@@ -2,16 +2,16 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdspcdecoder.h (PCX1112A, 11.12.2026): partile fara enigma2 ale decodorului pentru PC (imaginea pentru calculator x64).
+ * hdspcdecoder.h (PCX1112A, 11.12.2026): non-enigma2 parts of the decoder for PC (x64 computer image).
  *
- * Pe un receptor, PID-urile video, audio si PCR ale canalului merg prin demux in decodorul placii (video0, audio0). Pe PC
- * nu exista placa. Calea aleasa: acelasi recorder TS al enigma2 (DMX_OUT_TS_TAP, cu descifrarea SoftCSA ca la inregistrari)
- * ia numai PID-urile canalului, iar fluxul merge intr-un decodor software GStreamer (appsrc, tsdemux, avdec/VAAPI) al carui
- * cadru ajunge intr-o textura SDL sub meniu. tsdemux are nevoie de tabelele PAT si PMT, iar recorderul trimite numai
- * PID-urile cerute: tabelele le facem noi, aici, si le punem la inceputul fluxului si la fiecare schimbare de PID.
+ * On a receiver, the channel's video, audio, and PCR PIDs go through the demux into the board's decoder (video0, audio0).
+ * On PC, there is no board. Chosen path: the same enigma2 TS recorder (DMX_OUT_TS_TAP, with SoftCSA decryption as in recordings)
+ * takes only the channel's PIDs, and the stream goes into a GStreamer software decoder (appsrc, tsdemux, avdec/VAAPI) whose
+ * frame reaches an SDL texture under the menu. tsdemux needs PAT and PMT tables, and the recorder sends only the
+ * requested PIDs: we create the tables here and put them at the beginning of the stream and at every PID change.
  *
- * Totul de aici foloseste numai biblioteca standard: se compileaza si se probeaza pe PC fara enigma2
- * (receptor/imagine-hdsatelit/teste/test_pcx1112a_pat_pmt.py).
+ * Everything here uses only the standard library: it compiles and is tested on PC without enigma2
+ * (receiver/image-hdsatelit/tests/test_pcx1112a_pat_pmt.py).
  */
 #ifndef __lib_dvb_hdspcdecoder_h
 #define __lib_dvb_hdspcdecoder_h
@@ -24,14 +24,14 @@ namespace hdspcdec
 {
 	enum { TS = 188, PID_PAT = 0, PROGRAM = 1, PID_PMT = 0x1000 };
 
-	/* codurile din decoder.h: eDVBVideo::{MPEG2=0, MPEG4_H264=1, VC1=3, MPEG4_Part2, VC1_SM, MPEG1, H265_HEVC, CAVS=16} */
+	/* codes from decoder.h: eDVBVideo::{MPEG2=0, MPEG4_H264=1, VC1=3, MPEG4_Part2, VC1_SM, MPEG1, H265_HEVC, CAVS=16} */
 	inline int tipVideo(int enigma)
 	{
 		switch (enigma)
 		{
 		case 0: return 0x02;  /* MPEG-2 */
 		case 1: return 0x1b;  /* H.264 */
-		case 3: case 5: return 0x06; /* VC-1: fara tip de flux standard in PMT, GStreamer il ghiceste din date */
+		case 3: case 5: return 0x06; /* VC-1: no standard stream type in PMT, GStreamer guesses it from data. */
 		case 4: return 0x10;  /* MPEG-4 part 2 */
 		case 6: return 0x01;  /* MPEG-1 */
 		case 7: return 0x24;  /* H.265 */
@@ -40,13 +40,13 @@ namespace hdspcdec
 		return 0x02;
 	}
 
-	/* codurile din decoder.h: eDVBAudio::{aMPEG, aAC3, aDTS, aAAC, aAACHE, aLPCM, aDTSHD, aDDP} */
+	/* codes from decoder.h: eDVBAudio::{aMPEG, aAC3, aDTS, aAAC, aAACHE, aLPCM, aDTSHD, aDDP} */
 	inline int tipAudio(int enigma)
 	{
 		switch (enigma)
 		{
 		case 0: return 0x03;  /* MPEG-1/2 audio */
-		case 1: return 0x81;  /* AC-3 (ATSC; pe DVB e 0x06 cu descriptor 0x6a, vezi descriptorAudio) */
+		case 1: return 0x81;  /* AC-3 (ATSC; on DVB it is 0x06 with descriptor 0x6a, see descriptorAudio). */
 		case 2: return 0x82;  /* DTS */
 		case 3: return 0x0f;  /* AAC ADTS */
 		case 4: return 0x11;  /* AAC LATM (HE-AAC) */
@@ -57,7 +57,7 @@ namespace hdspcdec
 		return 0x03;
 	}
 
-	/* CRC-32/MPEG-2 (poly 0x04c11db7, init 0xffffffff, fara reflectie, fara xor final), cea din sectiunile DVB */
+	/* CRC-32/MPEG-2 (poly 0x04c11db7, init 0xffffffff, no reflection, no final xor), the one from DVB sections. */
 	inline uint32_t crc32Mpeg(const uint8_t *d, size_t n)
 	{
 		uint32_t c = 0xffffffffu;
@@ -73,8 +73,8 @@ namespace hdspcdec
 	struct Flux
 	{
 		int pid;
-		int tip;           /* stream_type din PMT */
-		bool ac3Dvb;       /* AC-3/E-AC-3 pe DVB: tip 0x06 + descriptor 0x6a / 0x7a */
+		int tip;           /* stream_type from PMT. */
+		bool ac3Dvb;       /* AC-3/E-AC-3 on DVB: type 0x06 + descriptor 0x6a / 0x7a. */
 	};
 
 	inline void pune32(std::vector<uint8_t> &v, uint32_t x)
@@ -82,7 +82,7 @@ namespace hdspcdec
 		v.push_back(x >> 24); v.push_back(x >> 16); v.push_back(x >> 8); v.push_back(x);
 	}
 
-	/* o sectiune PSI (cu pointer_field) taiata in pachete TS de 188 de octeti pe pid; cc = contorul de continuitate al pid-ului */
+	/* a PSI section (with pointer_field) cut into 188-byte TS packets per PID; cc = PID continuity counter. */
 	inline std::vector<uint8_t> inPachete(int pid, const std::vector<uint8_t> &sectiune, uint8_t &cc)
 	{
 		std::vector<uint8_t> o;
@@ -115,8 +115,8 @@ namespace hdspcdec
 		v.push_back(0x00);                       /* table_id */
 		v.push_back(0xb0); v.push_back(13);      /* section_syntax=1, lungime 13 */
 		v.push_back(tsId >> 8); v.push_back(tsId);
-		v.push_back(0xc1);                       /* versiune 0, current_next=1 */
-		v.push_back(0); v.push_back(0);          /* sectiunea 0 din 0 */
+		v.push_back(0xc1);                       /* version 0, current_next=1. */
+		v.push_back(0); v.push_back(0);          /* section 0 of 0. */
 		v.push_back(program >> 8); v.push_back(program);
 		v.push_back(0xe0 | ((pidPmt >> 8) & 0x1f)); v.push_back(pidPmt);
 		pune32(v, crc32Mpeg(v.data(), v.size()));
@@ -153,7 +153,7 @@ namespace hdspcdec
 		return v;
 	}
 
-	/* PAT + PMT gata de pus in flux (4 pachete de 188 de octeti sau mai putine); cc-urile le tine apelantul */
+	/* PAT + PMT ready to be put into the stream (4 packets of 188 bytes or fewer); ccs are kept by the caller. */
 	inline std::vector<uint8_t> tabele(int pidPcr, const std::vector<Flux> &fluxuri, uint8_t &ccPat, uint8_t &ccPmt, int versiune)
 	{
 		std::vector<uint8_t> o = inPachete(PID_PAT, sectiunePat(PROGRAM, PID_PMT), ccPat);
@@ -162,7 +162,7 @@ namespace hdspcdec
 		return o;
 	}
 
-	/* PID-urile pe care le cere recorderul TS: PCR, video, audio (fara dubluri, fara -1) */
+	/* PIDs requested by the TS recorder: PCR, video, audio (no duplicates, no -1). */
 	inline std::vector<int> pidDeCerut(int pcr, int vpid, int apid)
 	{
 		std::vector<int> r;

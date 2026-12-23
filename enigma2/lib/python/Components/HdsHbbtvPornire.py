@@ -1,178 +1,178 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Aplicatia HbbTV a canalului redat, pornita la tasta ROSIE, cu obiectele OIPF/HbbTV
-din pagina.
+"""HbbTV application of the played channel, started on RED key, with OIPF/HbbTV objects in
+the page.
 
-ROSU in bara (Screens/InfoBar.py, actiunea „hbbtvRosu” din HdsInfobarActions, data/keymap.xml) cheama apasaRosu(bara):
-  - canalul nu are in AIT o aplicatie de pornit: intoarce 0, tasta merge mai departe ca inainte (nimic nou);
-  - imediat dupa un zap, PMT-ul are PID-ul AIT dar tabelul nu e citit inca (ait_in_asteptare): ROSU e tinut minte si
-    hotararea de mai sus se ia cand vine AIT-ul (_asteaptaAit, cel mult ROSU_ASTEAPTA_AIT_MS); inainte tasta se pierdea
-    cu "Tasta nefolosita", iar omul trebuia sa apese din nou;
-  - timeshift pornit: un mesaj, aplicatia nu porneste (in timeshift HbbTV se opreste, hotararea C3 a planului);
-  - aplicatia are numai carusel DSM-CC (fara adresa HTTP): caruselul se citeste din semnal, apoi navigatorul porneste la
-    adresa locala a aplicatiei (vezi CARUSELUL mai jos);
-  - altfel navigatorul web porneste in modul HbbTV (Plugins/Extensions/HdsNavigator/lansator.py, MOD_HBBTV) cu adresa
-    intreaga a aplicatiei (HdsHbbtv.url_complet). O aplicatie AUTOSTART primeste un ROSU (VK_RED), ca sa treaca din
-    semnul ei in meniu (cu stratul H3: numai daca masca ei de taste are ROSU), o singura data, abia cand e gata: la
-    ROSU_DUPA_ARATA_MS dupa Application.show() sau, daca nu se arata singura, la ROSU_FARA_ARATA_MS dupa prima pagina
-    (0.2.8: trimis la 1 s dupa prima pagina se pierdea la aplicatiile lente, de pilda ProSieben si SAT.1, care cereau
-    a doua apasare); cu aplicatia pe ecran, urmarit (ROSU-UL URMARIT mai jos) si trimis inca o data daca s-a pierdut;
-  - inregistrare (OPRESTE_LA_INREGISTRARE): un mesaj, nu porneste; memoria (cu swap) sub MEMORIE_ROSU_KB: porneste oricum,
-    cu anuntul pentru stick (NAV10).
-Memoria: cat ruleaza, o verificare la VERIFICARE_MS: sub MEMORIE_OPRIRE_KB (cu swap) aplicatia se inchide cu un mesaj scurt.
-Cache-ul aplicatiilor (DOSAR_CACHE, in memorie) peste CACHE_MAXIM_KB se goleste la pornirea urmatoarei (curata_cache).
+RED in bar (Screens/InfoBar.py, action "hbbtvRosu" from HdsInfobarActions, data/keymap.xml) calls apasaRosu(bar):
+  - channel has no application to start in AIT: returns 0, key proceeds as before (nothing new);
+  - immediately after a zap, PMT has the AIT PID but the table is not read yet (ait_in_asteptare): RED is remembered
+    and the decision above is taken when AIT arrives (_waitAit, at most ROSU_ASTEAPTA_AIT_MS); before, the key was
+    lost with "Unused key", and the user had to press again;
+  - timeshift started: a message, application does not start (in timeshift HbbTV stops, plan's decision C3);
+  - application has DSM-CC carousel only (no HTTP address): carousel is read from signal, then browser starts at
+    application's local address (see CAROUSEL below);
+  - otherwise the web browser starts in HbbTV mode (Plugins/Extensions/HdsNavigator/lansator.py, MOD_HBBTV) with the
+    full address of the application (HdsHbbtv.url_complet). An AUTOSTART application receives a RED (VK_RED), to
+    move from its sign to the menu (with layer H3: only if its key mask has RED), once, only when ready: at
+    ROSU_DUPA_ARATA_MS after Application.show() or, if it doesn't show itself, at ROSU_FARA_ARATA_MS after the first
+    page (0.2.8: sent at 1 s after the first page was lost on slow applications, for example ProSieben and SAT.1, which
+    requested a second press); with the application on screen, tracked (TRACKED RED below) and sent once more if lost;
+  - recording (OPRESTE_LA_INREGISTRARE): a message, does not start; memory (with swap) below MEMORIE_ROSU_KB: starts anyway, with
+    the announcement for the stick
+(NAV10). Memory: while running, a check at VERIFICARE_MS: below MEMORIE_OPRIRE_KB (with swap) the application closes with a short
+message. Application cache (DOSAR_CACHE, in memory) over CACHE_MAXIM_KB is cleared at the start of the next one (curata_cache).
 
-CE S-A REPARAT DUPA PARCURGEREA TUTUROR SATELITILOR:
-  - VK_RED trimis de receptor care inchide aplicatia: daca ea cere inchiderea (destroyApplication, window.close) la cel
-    mult INCHISA_DUPA_ROSU_S dupa el, se incarca din nou o data, fara el (_reiaFaraRosu; REIA_FARA_ROSU);
-  - mesajul la inchidere spune ce s-a intamplat: "nu a pornit" numai fara prima pagina, "s-a inchis" dupa ea (cu
-    motivul), "s-a inchis singura, inainte sa se arate" la destroyApplication fara nicio aratare; "nu s-a aratat pe
-    ecran" (TERMEN_ARATA_MS) nu mai cere al doilea ROSU: aplicatiile fara show() sunt de obicei numai de fundal.
+WHAT WAS FIXED AFTER TRAVERSING ALL SATELLITES:
+  - VK_RED sent by receiver that closes the application: if it requests closing (destroyApplication, window.close) at most
+    INCHISA_DUPA_ROSU_S after it, it loads again once, without it (_resumeWithoutRed; REIA_FARA_ROSU);
+  - closing message says what happened: "did not start" only without the first page, "closed" after it (with the
+    reason), "closed itself, before showing" at destroyApplication without any showing; "did not show on screen"
+    (TERMEN_ARATA_MS) no longer requests a second RED: applications without show() are usually background only.
 
-ROSU-UL URMARIT (VK_RED trimis de receptor cu stratul, aplicatia pe ecran si ecranul citibil, Mediu.semn_ecran):
-  - unele aplicatii cheama show() inainte sa fie gata de ROSU: SUPER RTL isi arata semnul de ROSU (coltul din dreapta
-    jos) la 2-4 s dupa show() si pana atunci ignora tasta, deci omul vedea semnul si trebuia sa apese ROSU a doua oara.
-    Altele (sixx si celelalte de pe redbutton.de) nu deseneaza nimic pana la ROSU, dar sunt gata de la show(), iar ARD
-    isi are semnul pe ecran chiar la show(). De aceea VK_RED pleaca tot la ROSU_DUPA_ARATA_MS, apoi se urmareste ce
-    face ecranul, la ROSU_PAS_MS, dupa cum era in clipa trimiterii (urmare_rosu):
-      cu ceva pe ecran: o reactie e ecranul schimbat; nimic schimbat in ROSU_REACTIE_MS -> inca un VK_RED;
-      ecranul gol: o reactie e un continut mare (ROSU_SEMN_MARE din ecran: un meniu, un portal); un continut mic
-                   (semnul aplicatiei, macar ROSU_DESEN_MINIM puncte) vazut de doua ori la rand -> inca un VK_RED, acum
-                   ca aplicatia s-a aratat gata; nimic in ROSU_SEMN_MAXIM_MS -> inca un VK_RED (aplicatia s-a aratat
-                   inainte sa-si puna ascultatorii de taste si a pierdut primul VK_RED: masurat pe receptor, o
-                   aplicatie a raspuns abia la a doua apasare, la 6 s si la 9 s dupa prima); cat tot nu e nimic
-                   desenat, tasta pleaca din nou la fiecare ROSU_SEMN_MAXIM_MS, de cel mult ROSU_GOL_REPETARI ori
-                   (masurat pe receptor: o aplicatie raspunde la a doua tasta abia la 4-9 s dupa show(), pana
-                   atunci tasta se pierde); o masca noua pe ecranul gol nu e reactie (o aplicatie isi pune
-                   tastele la ~2 s dupa VK_RED si nu deseneaza nimic), e numai tinuta minte: masca noua urmata de
-                   un semn mic e reactia (bara aplicatiei), fara alta tasta;
-    oricand, reactii sunt si o pagina noua (lansatorul spune INCARCARE: laIncarcare), alta masca de taste cu ceva pe
-    ecran (ARD trece din 13 in 63 la ROSU), arata, ascunde, distruge, aplicatie, canal, urmator, anterior. Legarea
-    video/broadcast, fereastra si o masca pusa din nou cu aceeasi valoare vin si singure, cat aplicatia se pregateste,
-    deci nu sunt reactii. Cu ceva pe ecran al doilea VK_RED pleaca o singura data; orice tasta trimisa aplicatiei de
-    om opreste urmarirea;
-  - tasta de pornire: aplicatiile care se deschid cu ALBASTRU (HdsHbbtvAplicatii.tasta_pornire, lista "albastru")
-    primesc VK_BLUE in locul lui VK_RED, cu aceleasi reguli (masca, urmarirea, trimiterile din nou);
-  - ecranul: pagina afisata a /dev/fb0 (cat aplicatia e pe ecran numai navigatorul deseneaza acolo, enigma2 are
-    lacatul), un rand din SEMN_PAS si un punct din SEMN_PAS pe rand (alfa > 0) si crc32 al randurilor citite
-    (semn_ecran, ca stratul web Plugins/Extensions/HdsWebControl/osd_strat.py; ~14 ms pe Amiko Viper 4K V20);
-  - fara ecran citibil (emulatorul, Mediile de proba fara semn_ecran) totul e ca inainte: un singur VK_RED, neurmarit;
-  - receptorul LENT (JavaScript pe interpretor: ARM fara NEON, ZGEMMA H8.2H Plus, sau interpretorul de rezerva dupa caderi
-    ale JIT-ului, procesor_lent): ZDF primeste primul VK_RED, dar isi deseneaza bara abia la 8-15 s dupa el, iar ROSU e
-    comutator la ZDF. VK_RED trimis din nou la 8 s (sau la primul semn mic, care pe H8 e bara pe jumatate desenata)
-    inchidea bara: cu doua VK_RED ecranul ramanea gol (ZDF 3 din 6, 27.11.2026). Pe receptorul lent: semnul mic nu mai
-    aduce alt VK_RED si receptorul NU mai trimite tasta a doua oara: urmarirea se lasa dupa ROSU_SEMN_MAXIM_LENT_MS (ecranul
-    gol) sau ROSU_REACTIE_LENT_MS (cu ceva pe ecran); pe .129 bara a venit si la 9-16 s dupa VK_RED (27.11.2026).
+TRACKED RED (VK_RED sent by receiver with layer, application on screen and readable screen, Medium.semn_ecran):
+  - Some apps call show() before they are ready for RED: SUPER RTL shows its RED sign (bottom-right corner) 2-4 s
+    after show() and ignores keys until then, so the user sees the sign and has to press RED a second time. Others
+    (sixx and those from redbutton.de) draw nothing until RED, but are ready from show(), and ARD has its sign on
+    screen right at show(). Therefore, VK_RED is sent at ROSU_DUPA_ARATA_MS, then the screen is monitored at
+    ROSU_PAS_MS, as it was at the time of sending (urmare_rosu): with something
+      on screen: a reaction is a changed screen; nothing changed in ROSU_REACTIE_MS -> another VK_RED;
+      empty screen: a reaction is large content (ROSU_SEMN_MARE on screen: a menu, a portal); small content
+                   (app sign, at least ROSU_DESEN_MINIM pixels) seen twice in a row -> another VK_RED, now that the
+                   app has shown it is ready; nothing in ROSU_SEMN_MAXIM_MS -> another VK_RED (the app showed itself
+                   before setting key listeners and missed the first VK_RED: measured on receiver, an app
+                   responded only at the second press, 6 s and 9 s after the first); while nothing is drawn,
+                   the key is sent again every ROSU_SEMN_MAXIM_MS, at most ROSU_GOL_REPETARI times (measured
+                   on receiver: an app responds to the second key only 4-9 s after show(), until then the
+                   key is lost); a new mask on an empty screen is not a reaction (an app sets its keys
+                   ~2 s after VK_RED and draws nothing), it is only remembered: a new mask followed by a small
+                   sign is the reaction (app bar), without another key;
+    At any time, reactions are also a new page (launcher says INCARCARE: laIncarcare), another key mask with something
+    on screen (ARD goes from 13 to 63 at RED), show, hide, destroy, app, channel, next, previous. Video/broadcast
+    binding, window and a mask set again with the same value come on their own while the app is preparing, so they are
+    not reactions. With something on screen, the second VK_RED is sent only once; any key sent to the app by the user
+    stops the tracking;
+  - Start key: apps that open with BLUE (HdsHbbtvAplicatii.tasta_pornire, "blue" list) receive
+    VK_BLUE instead of VK_RED, with the same rules (mask, tracking, re-sending);
+  - Screen: the page displayed on /dev/fb0 (while the app is on screen only the browser draws there, enigma2 has the
+    lock), one row from SEMN_PAS and one pixel from SEMN_PAS per row (alpha > 0) and crc32 of the read rows
+    (semn_ecran, like the web layer Plugins/Extensions/HdsWebControl/osd_strat.py; ~14 ms on Amiko Viper 4K V20);
+  - Without a readable screen (emulator, test media without semn_ecran) everything is as before: a single VK_RED, untracked;
+  - SLOW receiver (JavaScript on interpreter: ARM without NEON, ZGEMMA H8.2H Plus, or the fallback interpreter after JIT crashes,
+    procesor_lent): ZDF receives the first VK_RED, but draws its bar only 8-15 s after it, and RED is a toggle on ZDF. VK_RED
+    sent again at 8 s (or at the first small sign, which on H8 is the half-drawn bar) closed the bar: with two VK_REDs
+    the screen remained empty (ZDF 3 out of 6, 27.11.2026). On the slow receiver: the small sign no longer triggers another
+    VK_RED and the receiver does NOT send the key a second time: tracking stops after ROSU_SEMN_MAXIM_LENT_MS (empty screen) or
+    ROSU_REACTIE_LENT_MS (with something on screen); on .129 the bar came even 9-16 s after VK_RED (27.11.2026).
 
-COMPATIBILITATEA SI MOTIVUL (Components/HdsHbbtvAplicatii.py):
-  - partea HbbTV a User-Agent-ului si localSystem vin din Mediu.agent_pentru(adresa) (compatibilitate cu aplicatiile
-    din lista);
-  - cand aplicatia nu a pornit (fara prima pagina), s-a inchis singura inainte sa se arate sau nu s-a aratat in
-    TERMEN_ARATA_MS, mesajul spune motivul adevarat cand se afla (HdsHbbtvAplicatii.motiv): cercetarea adresei pe un
-    fir separat (Mediu.cercetare), asteptata cel mult MOTIV_ASTEPTARE_S, plus listele din fisierul de date si canalul
-    criptat; altfel mesajul de pana acum. Motivul ramane si pentru web (ultima(), /api/browser) si in jurnalul
-    erorilor navigatorului. Un Mediu fara cercetare (probele vechi) da mesajul de pana acum, pe loc.
+COMPATIBILITY AND REASON (Components/HdsHbbtvAplicatii.py):
+  - The HbbTV part of the User-Agent and localSystem come from Mediu.agent_pentru(address) (compatibility with apps in
+    the list);
+  - When the app did not start (no first page), closed itself before showing, or did not show within TERMEN_ARATA_MS,
+    the message states the true reason when known (HdsHbbtvAplicatii.motiv): address lookup on a separate thread
+    (Mediu.cercetare), waited at most MOTIV_ASTEPTARE_S, plus lists from the data file and encrypted channel;
+    otherwise the previous message. The reason remains for web (ultima(), /api/browser) and in the browser
+    error log. An environment without lookup (old tests) gives the previous message, immediately.
 
-STRATUL H3 (hds-hbbtv.js, pus de lansator in pagina; "HDS-NAV HBBTV strat 1"): obiectele OIPF vorbesc cu acest
-controlor prin randurile "HBBTV <comanda> ..." (Controlor.laHbbtv), iar controlorul le raspunde cu partile starii
-(app, canal, config, lista, programe, taste: Navigator.hbbtvParte) si cu evenimente (Navigator.hbbtvEv):
-  - Application.show()/hide(): aplicatia porneste ASCUNSA (ETSI TS 102 796 cap. 6.2.2.4) si ia ecranul abia la
-    show(); fara show() in TERMEN_ARATA_MS dupa prima pagina un mesaj scurt, iar aplicatia ramane pornita, ascunsa
-    (urmatorul ROSU ajunge la ea; pana se arata o data primeste numai culorile). hide(): lansatorul goleste ce a
-    desenat, enigma2 ia fb0 inapoi (bara si meniurile merg), aplicatia ramane pornita;
-  - Keyset.setValue: masca de taste; enigma2 trimite paginii NUMAI tastele din masca (Tabelul 12 al standardului,
-    bitii din OIPF DAE 7.2.5; fara setValue: toate cele sustinute, ca in DAE), vezi fel_tasta;
-  - video/broadcast: canalul de acum (ccid cu spatiul de nume, ca referinta sa se poata reface), EIT acum/urmeaza,
-    setChannel / nextChannel / prevChannel prin zap in enigma2, stop / release (canalul oprit si pornit din nou),
-    setFullScreen si pozitia/marimea ferestrei (numai tinute minte aici; imaginea o muta partea de fereastra video);
-  - createApplication: dvb://current.ait/<org>.<app> (o aplicatie din AIT-ul canalului) sau http(s) (aplicatie
-    independenta de canal: canalul se opreste, cap. 6.2.2.6); destroyApplication si window.close() = EXIT;
-  - setChannel(null): aplicatia devine independenta de canal (canalul se opreste).
-Fara strat (fisierul scriptului lipseste) totul merge ca in H2: aplicatia se arata la prima pagina, toate tastele
-aplicatiei merg la ea.
+H3 LAYER (hds-hbbtv.js, placed by launcher in the page; "HDS-NAV HBBTV layer 1"): OIPF objects talk to this
+controller via "HBBTV <command> ..." lines (Controlor.laHbbtv), and the controller replies with state parts
+(app, channel, config, list, programs, keys: Navigator.hbbtvParte) and events (Navigator.hbbtvEv):
+  - Application.show()/hide(): app starts HIDDEN (ETSI TS 102 796 ch. 6.2.2.4) and takes the screen only at
+    show(); without show() within TERMEN_ARATA_MS after the first page a short message, and the app remains started,
+    hidden (the next RED reaches it; until it shows once it only receives colors). hide(): launcher clears
+    what it drew, enigma2 takes back fb0 (bar and menus work), app remains started;
+  - Keyset.setValue: key mask; enigma2 sends the page ONLY keys from the mask (Table 12 of the standard,
+    bits from OIPF DAE 7.2.5; without setValue: all supported, as in DAE), see fel_tasta;
+  - video/broadcast: current channel (ccid with namespace, as a reference so it can be restored), EIT now/next,
+    setChannel / nextChannel / prevChannel via zap in enigma2, stop / release (channel stopped and started again),
+    setFullScreen and window position/size (only remembered here; the image is moved by the video window part);
+  - createApplication: dvb://current.ait/<org>.<app> (an app from the channel's AIT) or http(s)
+    (channel-independent app: channel stops, ch. 6.2.2.6); destroyApplication and window.close() = EXIT;
+  - setChannel(null): app becomes channel-independent (channel stops).
+Without layer (script file missing) everything works as in H2: app shows at the first page, all
+app keys go to it.
 
-CAT RULEAZA APLICATIA:
-  - navigatorul ruleaza ca utilizatorul fara root UTILIZATOR (facut de reteta hds-navigator), daca exista: lansatorul
-    deschide /dev/fb0 ca root, apoi coboara pe el (--utilizator); dosarele lui le face si i le da Mediu.dosare;
-  - canalul ramane pornit; navigatorul deseneaza pe /dev/fb0 cu fundal transparent (zonele fara continut lasa canalul
-    sa se vada), cu lacatul fbClass ca navigatorul obisnuit; telecomanda ramane a enigma2 (fara eRCInput.lock si fara
-    EVIOCGRAB): o legatura pe toate tastele (eActionMap, prioritatea cea mai mare) le imparte dupa fel_tasta:
-      aplicatie  tastele din masca (fara strat: sagetile, OK, culorile, cifrele, BACK): trimise navigatorului;
-      receptor   volumul, MUTE, P+/P-, POWER: merg mai departe la enigma2 (P+/P- schimba canalul, iar schimbarea
-                 facuta de om inchide aplicatia; bara de volum nu se vede cat aplicatia e pe ecran);
-      inchide    EXIT: aplicatia se inchide, canalul ramane, telecomanda e libera pe loc (nu a fost apucata);
-      nimic      restul (MENU, INFO, EPG ... din afara mastii): nicio urmare cat aplicatia e pe ecran (enigma2 nu poate
-                 desena peste ea).
-    Cat se incarca (pana la prima pagina si pana la show()) EXIT e al aplicatiei (renunta), iar culorile nu mai ajung
-    la enigma2 (tasta_la_incarcare: ALBASTRU deschidea lista extensiilor si fereastra inchidea aplicatia): cele din
-    masca merg la aplicatie dupa prima pagina, tasta de pornire si restul se tin; celelalte taste merg la enigma2 ca
-    inainte. Cat aplicatia e ascunsa (hide()), tastele din masca ajung la ea numai cand pe ecran e bara
-    (televizorul), nu un meniu; EXIT o inchide si merge si la enigma2.
-  - se inchide singura la: schimbarea canalului facuta de om (evStart / evEnd), standby, timeshift pornit, memorie
-    putina, caderea navigatorului, o schimbare de canal ceruta de aplicatie spre un canal in care aplicatia nu e
-    semnalata (AUTOSTART/PRESENT cu acelasi org/app, cap. 6.2.2.2). Dupa inchidere o fereastra transparenta pe tot
-    ecranul se arata si se ascunde, ca enigma2 sa-si redeseneze ecranul peste ce a lasat pagina; un canal oprit de
-    aplicatie porneste din nou.
+WHILE THE APPLICATION IS RUNNING:
+  - browser runs as non-root user UTILIZATOR (created by hds-navigator recipe), if it exists: launcher opens
+    /dev/fb0 as root, then drops to it (--utilizator); its folders are created and assigned by Mediu.dosare;
+  - channel remains running; browser draws on /dev/fb0 with transparent background (areas without content let the
+    channel show through), with fbClass lock like the regular browser; remote control remains enigma2's (without
+    eRCInput.lock and without EVIOCGRAB): a link on all keys (eActionMap, highest priority) splits them
+      by fel_tasta: app keys in the mask (without layer: arrows, OK, colors, digits, BACK): sent to browser;
+      receiver volume, MUTE, P+/P-, POWER: go further to enigma2 (P+/P- change channel, and the change made
+                 by the user closes the app; volume bar is not seen while the app is on screen);
+      close EXIT: app closes, channel remains, remote is free immediately (it wasn't grabbed); nothing
+      rest (MENU, INFO, EPG ... outside the mask): no action while the app is on screen (enigma2 cannot draw over
+                 it). While loading
+    (until the first page and until show()) EXIT belongs to the app (it quits), and colors no longer reach
+    enigma2 (tasta_la_incarcare: BLUE opened the extensions list and window closed the app): those in the
+    mask go to the app after the first page, start key and the rest are kept; other keys go to enigma2 as
+    before. While the app is hidden (hide()), keys in the mask reach it only when the bar (TV) is
+    on screen, not a menu; EXIT closes it and also goes to enigma2.
+  - closes itself on: channel change made by user (evStart / evEnd), standby, timeshift started, low
+    memory, browser crash, a channel change requested by the app to a channel where the app is not
+    signaled (AUTOSTART/PRESENT with the same org/app, ch. 6.2.2.2). After closing, a transparent full-screen
+    window shows and hides, so enigma2 redraws its screen over what the page left; a channel stopped
+    by the app starts again.
 
-TRADUCEREA ("Tradu HbbTV", Components/HdsTraducereTexte.py): la fiecare pornire o cheie noua (secrets); cand setarea
-e pornita, partea "config" trimisa pe stdin (_trimite, dupa "HBBTV strat 1") are si "traducere": {port, cheie} (port 0
-cand interfata web nu asculta), pentru scriptul din pagina (hds-hbbtv.js). Cu hds-navigator 0.7.0 scriptul cere
-traducerile prin puntea lansatorului: randul "HBBTV tradu <id> <base64>" (lansatorul a verificat id-ul, semnele si
-debitul), raspunsul pleaca inapoi ca eveniment {"ev": "traducere", "id", "result", "t" | "oprit"} (raspuns_traducere,
-acelasi ca la interfata web), deci merge si in paginile https. Cu un lansator mai vechi scriptul cere traducerile la
-HdsWebControl/traducere_hbbtv_web.py; acolo cheia se verifica (cheieTraducere). Linia de comanda (starea de pornire)
-nu are niciodata cheia. O setare a traducerii schimbata trimite din nou "config" (pornita: textele se traduc; oprita:
-originalele se pun la loc).
+TRANSLATION ("Tradu HbbTV", Components/HdsTraducereTexte.py): at each start a new key (secrets); when the setting
+is on, the "config" part sent on stdin (_trimite, after "HBBTV layer 1") also has "translation": {port, key} (port
+0 when web interface is not listening), for the page script (hds-hbbtv.js). With hds-navigator 0.7.0 the
+script requests translations through the launcher bridge: "HBBTV tradu <id> <base64>" line (launcher verified
+id, signs and bitrate), response goes back as event {"ev": "traducere", "id", "result", "t" | "oprit"} (raspuns_traducere,
+same as web interface), so it also works on https pages. With an older launcher the script requests translations
+at HdsWebControl/traducere_hbbtv_web.py; there the key is verified (cheieTraducere). The command line (start
+state) never has the key. A changed translation setting sends "config" again (on: texts are translated; off:
+originals are put back).
 
-FEREASTRA VIDEO: video/broadcast legat trimite pozitia si marimea lui ("fereastra x y l i", puncte CSS ale
-paginii de 1280x720) si setFullScreen ("ecran-intreg"). Cat aplicatia e pe ecran, imaginea canalului se muta in acel
-dreptunghi prin /proc/stb/vmpeg/0/dst_left|top|width|height (hex, 720x576, ca lib/gui/evideo.cpp) + dst_apply
-(fereastra_vmpeg, scrie_fereastra_video; masurat pe receptor: driverul o tine si dupa zap). Ecranul intreg se scrie ca
-dreptunghiul plin ECRAN_INTREG = 0/0/720/576 (YTV0412A, din AS435), nu 0/0/0/0: pe HiSilicon latimea sau inaltimea 0
-inseamna ecran intreg (masurat pe receptorul de proba), dar pe Broadcom 4K (Vu+ Solo4K, filmul paginii pe dvbvideosink) 0/0/0/0 lasa
-filmul la marimea lui (720p mic, sus-stanga); 0/0/720/576 e tot ecranul pe toate familiile (sistemul de coordonate al
-driverelor, acelasi pe care il scrie evideo.cpp pentru o fereastra Pig cat tot ecranul). Imaginea revine OBLIGATORIU pe
-tot ecranul la: ascunderea aplicatiei, release(), setChannel(null),
-un obiect ascuns sau prea mic, orice inchidere (EXIT, zap, cadere, standby, memorie, laOprit) si la pornirea enigma2,
-daca a ramas mica dupa o cadere a interfetei (porneste -> video_intreg_la_pornire).
+VIDEO WINDOW: bound video/broadcast sends its position and size ("fereastra x y l i", CSS points of the
+1280x720 page) and setFullScreen ("ecran-intreg"). While the app is on screen, the channel image moves into that
+rectangle via /proc/stb/vmpeg/0/dst_left|top|width|height (hex, 720x576, like lib/gui/evideo.cpp) + dst_apply
+(fereastra_vmpeg, scrie_fereastra_video; measured on receiver: driver keeps it even after zap). Full screen is
+written as the full rectangle ECRAN_INTREG = 0/0/720/576 (YTV0412A, from AS435), not 0/0/0/0: on HiSilicon width
+or height 0 means full screen (measured on test receiver), but on Broadcom 4K (Vu+ Solo4K, page movie on dvbvideosink) 0/0/0/0
+leaves the movie at its size (720p small, top-left); 0/0/720/576 is the whole screen on all families (driver
+coordinate system, same as evideo.cpp writes for a Pig window as big as the whole screen). Image returns MANDATORILY
+to full screen on: app hide, release(), setChannel(null), a
+hidden or too small object, any closing (EXIT, zap, crash, standby, memory, laOprit) and on enigma2 start, if it
+remained small after an interface crash (starts -> video_intreg_la_pornire).
 
-SETAREA PRINCIPALA HbbTV (config.plugins.hdsnavigator.hbbtv, 0.2.8, PORNITA din fabrica din 0.7.3; omul o poate opri
-de tot, daca i se pare ca ingreuneaza receptorul): oprita, ROSU si Portal nu pornesc nimic
-(rosu() intoarce 0), pornirea automata nu se face, o aplicatie deschisa se inchide pe loc (laSetareaHbbtv), semnul rosu
-nu se arata (HdsHbbtv.arata_semn) si nucleul nu mai cere filtrul AIT (lib/service/servicedvb.cpp, la urmatorul zap).
+MAIN HbbTV SETTING (config.plugins.hdsnavigator.hbbtv, 0.2.8, ON by default since 0.7.3; user can turn it off
+completely if they feel it slows down the receiver): off, RED and Portal start nothing
+(rosu() returns 0), autostart does not happen, an opened app closes immediately (laSetareaHbbtv), red sign does not
+show (HdsHbbtv.arata_semn) and kernel no longer requests AIT filter (lib/service/servicedvb.cpp, at next zap).
 
-PORNIREA AUTOMATA (setarea config.plugins.hdsnavigator.hbbtv_autostart, „Pornirea automată a aplicațiilor
-HbbTV”, oprita din fabrica; ascultarea canalului o pune porneste(session), din mytest.py):
-  - cu setarea pornita, la AIT-ul canalului redat aplicatia AUTOSTART (cu adresa HTTP) porneste singura, ASCUNSA
-    (ETSI TS 102 796 cap. 6.2.2.4): fara fereastra „se porneste”, fara taste (telecomanda ramane toata a enigma2),
-    pagina facuta nevazuta pentru WebKit ("vizibil 0": nu deseneaza), show() tinut minte. ROSU o arata pe loc (si ii
-    trimite VK_RED, daca masca ei are ROSU); de acolo e ca o aplicatie pornita de om;
-  - zap facut de om: aplicatia legata de canal ramane pornita (ascunsa) pana vine AIT-ul canalului nou si ramane numai
-    daca e semnalata acolo (acelasi org_id si app_id, AUTOSTART sau PRESENT); altfel se inchide, iar aplicatia
-    AUTOSTART a canalului nou porneste ascunsa; pe un canal fara HbbTV nu ramane nimic;
-  - paza: nu porneste si se opreste (fara mesaj cat e nevazuta) in standby, in timeshift, cat ruleaza o inregistrare
-    (OPRESTE_LA_INREGISTRARE) sau cu MemAvailable sub MEMORIE_AUTOSTART_KB (pornirea) / MEMORIE_FUNDAL_KB (cat e
-    nevazuta); dupa o cadere sau o oprire de paza nu se mai incearca pe acelasi canal pana la urmatorul zap;
-  - ROSU apasat de om cand paza opreste pornirea: un mesaj limpede (inregistrarea, memoria, timeshift-ul);
-  - navigatorul obisnuit, interfata camului si „Șterge datele HbbTV” iau locul unei aplicatii nevazute (cedeaza: oprire
-    pe loc), nu se refuza;
-  - cu setarea oprita totul e ca in H3 (pornire numai la ROSU, inchidere la zap).
+AUTOSTART (setting config.plugins.hdsnavigator.hbbtv_autostart, "HbbTV app autostart",
+off by default; channel listening starts it(session), from mytest.py):
+  - with setting on, at the AIT of the played channel the AUTOSTART app (with HTTP address) starts automatically,
+    HIDDEN (ETSI TS 102 796 ch. 6.2.2.4): no "starting" window, no keys (remote remains entirely enigma2's), page
+    made invisible to WebKit ("visible 0": does not draw), show() remembered. RED shows it immediately (and sends it
+    VK_RED, if its mask has RED); from there it is like an app started by the user;
+  - zap made by user: app bound to channel remains started (hidden) until the new channel's AIT comes and remains only
+    if it is signaled there (same org_id and app_id, AUTOSTART or PRESENT); otherwise it closes, and the new
+    channel's AUTOSTART app starts hidden; on a channel without HbbTV nothing remains;
+  - guard: does not start and stops (no message while invisible) in standby, in timeshift, while a recording is running
+    (OPRESTE_LA_INREGISTRARE) or with MemAvailable below MEMORIE_AUTOSTART_KB (start) / MEMORIE_FUNDAL_KB (while
+    invisible); after a crash or guard stop it is not tried again on the same channel until the next zap;
+  - RED pressed by user when guard stops start: a clear message (recording, memory, timeshift);
+  - regular browser, cam interface and "Delete HbbTV data" take the place of a hidden app (yields: stop
+    immediately), not refused;
+  - with setting off everything is as in H3 (start only at RED, close at zap).
 
-CARUSELUL (aplicatiile care vin numai prin caruselul DSM-CC al canalului, Components/HdsCaruselServer.py): la ROSU,
-dupa aceeasi paza (inregistrarea, memoria), Mediu.carusel da sesiunea caruselului (cititorul pe demux-ul televizorului,
-numai filtre de sectiuni, si serverul HTTP local, numai pe 127.0.0.1). Cat se incarca, fereastra mica spune ca
-aplicatia se incarca din satelit, cu partile venite; EXIT renunta, un zap o opreste. La CARUSEL_PAS_MS,
-_verificaCarusel se uita la stare: fisierul de pornire (calea initiala din AIT) pe disc si caruselul intreg (sau
-TERMEN_CARUSEL_S trecut) -> navigatorul porneste la adresa locala, iar pagina primeste in config "carusel"
-(hds-hbbtv.js rescrie spre server adresele dvb:// ale caruselului); altfel un mesaj: pista fara date (criptata sau fara
-semnal), semnal slab, carusel prea mare, fara fisierul de pornire, caruselul pe alt serviciu (CARUSEL). Cat ruleaza
-aplicatia, cititorul tine caruselul la zi; la orice inchidere (laOprit), la zap si la renuntare, cititorul si serverul se
-opresc si dosarul se sterge (si la pornirea enigma2, porneste). O aplicatie din carusel nu ramane dupa un zap (nici dupa
-unul cerut de ea), pornirea automata nu o porneste, iar o pornire cazuta nu se cerceteaza pe internet.
+CAROUSEL (apps that come only through the channel's DSM-CC carousel, Components/HdsCaruselServer.py): at RED,
+after the same guard (recording, memory), Mediu.carusel gives the carousel session (reader on TV demux, only section
+filters, and local HTTP server, only on 127.0.0.1). While loading, a small window says the app is loading
+from satellite, with parts arrived; EXIT quits, a zap stops it. At CARUSEL_PAS_MS, _verificaCarusel
+looks at state: start file (initial path from AIT) on disk and entire carousel (or TERMEN_CARUSEL_S passed)
+-> browser starts at local address, and page receives "carousel" in config (hds-hbbtv.js rewrites
+dvb:// carousel addresses towards server); otherwise a message: track without data (encrypted or no signal), weak
+signal, carousel too large, no start file, carousel on another service (CARUSEL). While the app runs, the
+reader keeps the carousel up to date; at any closing (laOprit), at zap and at quit, reader and server stop and folder
+is deleted (also on enigma2 start, starts). A carousel app does not remain after a zap (not even after one requested
+by it), autostart does not start it, and a crashed start is not researched on the internet.
 
-Partea de sus (hotarare_rosu, ait_in_asteptare, fel_tasta, taste_din_masca, canal_hbbtv, programe_hbbtv, config_hbbtv,
-adresa_dvb, fereastra_valida, fereastra_vmpeg, text_mesaj, text_carusel, semn_ecran, urmare_rosu) nu importa enigma2, iar Controlor
-primeste totul printr-un Mediu, deci se probeaza pe PC (test_hbbtv_h2.py, test_hbbtv_h3.py, test_hbbtv_h4_h6.py,
+The top part (hotarare_rosu, ait_in_asteptare, fel_tasta, taste_din_masca, canal_hbbtv, programe_hbbtv, config_hbbtv, adresa_dvb,
+fereastra_valida, fereastra_vmpeg, text_mesaj, text_carusel, semn_ecran, urmare_rosu) does not import enigma2, and Controller receives
+everything through an Environment, so it is tested on PC (test_hbbtv_h2.py, test_hbbtv_h3.py, test_hbbtv_h4_h6.py,
 test_hbbtv_rosu_auto.py)."""
 
 from __future__ import absolute_import
@@ -191,7 +191,7 @@ from threading import Lock
 PORNESTE, NIMIC, TIMESHIFT, CARUSEL, FARA_ADRESA = "porneste", "nimic", "timeshift", "carusel", "fara_adresa"
 APLICATIE, RECEPTOR, INCHIDE = "aplicatie", "receptor", "inchide"
 
-# codurile tastelor (linux/input-event-codes.h), asa cum le da enigma2 legaturilor eActionMap
+# key codes (linux/input-event-codes.h), as provided by enigma2 to eActionMap bindings
 KEY_1, KEY_0, KEY_ENTER = 2, 11, 28
 KEY_UP, KEY_PAGEUP, KEY_LEFT, KEY_RIGHT, KEY_DOWN, KEY_PAGEDOWN = 103, 104, 105, 106, 108, 109
 KEY_MUTE, KEY_VOLUMEDOWN, KEY_VOLUMEUP, KEY_POWER = 113, 114, 115, 116
@@ -205,8 +205,8 @@ TASTE_APLICATIE = frozenset([KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_OK, KEY_
 TASTE_RECEPTOR = frozenset([KEY_MUTE, KEY_VOLUMEDOWN, KEY_VOLUMEUP, KEY_POWER, KEY_CHANNELUP, KEY_CHANNELDOWN])
 TASTE_CULORI = frozenset([KEY_RED, KEY_GREEN, KEY_YELLOW, KEY_BLUE])
 
-# Keyset (OIPF DAE 7.2.5.1): bitii mastii si tastele telecomenzii fiecaruia. ALPHA (0x200) nu are taste pe
-# telecomanda, OTHER (0x400) nu e in HbbTV 1.5 (anexa A): masca cea mai mare e 0x1FF.
+# Keyset (OIPF DAE 7.2.5.1): mask bits and remote control keys for each. ALPHA (0x200) has no remote
+# keys, OTHER (0x400) is not in HbbTV 1.5 (appendix A): the largest mask is 0x1FF.
 MASCA_RED, MASCA_GREEN, MASCA_YELLOW, MASCA_BLUE = 0x1, 0x2, 0x4, 0x8
 MASCA_NAVIGATION, MASCA_VCR, MASCA_SCROLL, MASCA_INFO, MASCA_NUMERIC = 0x10, 0x20, 0x40, 0x80, 0x100
 MASCA_MAXIM = 0x1FF
@@ -224,129 +224,130 @@ TASTE_PE_BIT = {
 	MASCA_NUMERIC: tuple(range(KEY_1, KEY_0 + 1)),
 }
 
-# flagurile enigma2 (apasare, ridicare, repetare) -> valoarea evdev trimisa navigatorului; lunga si ASCII nu se trimit
+# enigma2 flags (press, release, repeat) -> evdev value sent to the browser; long press and ASCII are not sent
 VALOARE_TASTA = {0: 1, 1: 0, 2: 2}
 PRIORITATE_TASTE = -0x7FFFFFFF
 
 VERIFICARE_MS = 2000
 MEMORIE_OPRIRE_KB = 50 * 1024
-ROSU_DUPA_MS = 1000         # fara strat (H2): VK_RED la atat dupa ce aplicatia e pe ecran
-# AUTOSTART cu stratul: VK_RED abia cand aplicatia e gata, adica la ROSU_DUPA_ARATA_MS dupa Application.show() (ARD si
-# ZDF cheama show() dupa ce si-au citit configurarea si si-au pus Keyset-ul; un VK_RED mai devreme se pierde, masurat
-# pe receptor cu ProSieben si SAT.1), sau, daca aplicatia asteapta ROSU ca sa se arate, la ROSU_FARA_ARATA_MS dupa prima
-# pagina. O singura data: ARD comuta ascuns/aratat la fiecare ROSU.
+EXIT_TINUT_S = 1.5          # EXIT held this long closes the application, whatever it does with Back
+ROSU_DUPA_MS = 1000         # without layer (H2): VK_RED right after the application is on
+# screen AUTOSTART with layer: VK_RED only when the application is ready, i.e., at ROSU_DUPA_ARATA_MS after Application.show()
+# (ARD and ZDF call show() after reading their configuration and setting their Keyset; an earlier VK_RED is lost, measured
+# on the receiver with ProSieben and SAT.1), or, if the application waits for RED to show itself, at ROSU_FARA_ARATA_MS after
+# the first page. Once only: ARD toggles hidden/shown on every RED.
 ROSU_DUPA_ARATA_MS = 500
 ROSU_FARA_ARATA_MS = 6000
-# ROSU apasat imediat dupa un zap, cat PMT-ul canalului are PID-ul AIT, dar tabelul AIT nu e citit inca (ait_in_asteptare):
-# tasta e tinuta minte si aplicatia porneste cand vine AIT-ul, uitandu-ne la ROSU_AIT_PAS_MS, cel mult ROSU_ASTEAPTA_AIT_MS
-# (masurat pe Octagon SF8008: AIT-ul ajunge la ~2 s dupa zap; ROSU apasat la 1 s dadea "Tasta nefolosita" si nimic). Daca
-# AIT-ul nu vine, pe acel canal tasta nu se mai tine (merge mai departe ca inainte) pana cand AIT-ul lui e citit o data;
-# cu alta fereastra deschisa intre timp peste bara (MENU, OK...) tasta tinuta minte se lasa.
+# RED pressed immediately after a zap, while the channel PMT has the AIT PID, but the AIT table is not yet read (ait_in_asteptare):
+# the key is remembered and the application starts when the AIT arrives, looking at ROSU_AIT_PAS_MS, at most ROSU_ASTEAPTA_AIT_MS
+# (measured on Octagon SF8008: AIT arrives ~2 s after zap; RED pressed at 1 s gave "Unused key" and nothing). If the AIT does
+# not arrive, the key is no longer remembered on that channel (proceeds as before) until its AIT is read once; with another
+# window opened in the meantime over the bar (MENU, OK...), the remembered key is dropped.
 ROSU_ASTEAPTA_AIT_MS = 4000
 ROSU_AIT_PAS_MS = 250
-# Unele aplicatii se deschid direct cu tot ecranul si iau ROSU drept "inchide" (Anixe LinearToVOD: Anixe+ s-a aratat si
-# s-a inchis singura la ROSU-ul de mai sus). Daca aplicatia se inchide singura (destroyApplication, window.close) la cel
-# mult INCHISA_DUPA_ROSU_S dupa VK_RED trimis de receptor, se incarca din nou, o singura data, fara el.
+# Some applications open directly in full screen and treat RED as "close" (Anixe LinearToVOD: Anixe+ showed itself
+# and closed itself on the RED above). If the application closes itself (destroyApplication, window.close) at most
+# INCHISA_DUPA_ROSU_S after VK_RED sent by the receiver, it is loaded again, once only, without it.
 REIA_FARA_ROSU = True
 INCHISA_DUPA_ROSU_S = 3
-# ROSU-ul urmarit (vezi sus): masurat pe receptor, semnul SUPER RTL = 272 de puncte din 32400 (0,8%), semnul ARD 11%,
-# Startleiste ARD, ghidul SUPER RTL si portalul sixx 72-100%
-ROSU_PAS_MS = 250            # cat de des se citeste ecranul dupa VK_RED trimis de receptor
-ROSU_DESEN_MINIM = 20        # puncte opace (din esantion) de la care pe ecran "e ceva"
-ROSU_SEMN_MARE = 0.25        # de atat din ecran incolo e un meniu deschis (o reactie), nu semnul de ROSU
-ROSU_REACTIE_MS = 2500       # ecranul avea ceva: neschimbat atat dupa VK_RED -> inca un VK_RED
-ROSU_SEMN_MAXIM_MS = 8000    # ecranul era gol: cat se asteapta semnul aplicatiei, apoi inca un VK_RED
-# ecranul gol si nimic desenat: de cate ori se mai trimite tasta de pornire, la fiecare ROSU_SEMN_MAXIM_MS (masurat pe
-# receptor: o aplicatie raspunde la a doua tasta abia la 4-9 s dupa show(); cu trei repetari tasta pleaca pana la ~25 s)
+# tracked RED (see above): measured on the receiver, SUPER RTL sign = 272 pixels out of 32400 (0.8%), ARD sign 11%,
+# ARD Startleiste, SUPER RTL guide, and sixx portal 72-100%
+ROSU_PAS_MS = 250            # how often the screen is read after VK_RED sent by the receiver
+ROSU_DESEN_MINIM = 20        # opaque pixels (from the sample) from which "something is" on the screen
+ROSU_SEMN_MARE = 0.25        # from this much of the screen onwards, an open menu is present (a reaction), not the RED sign
+ROSU_REACTIE_MS = 2500       # the screen had something: unchanged this long after VK_RED -> another VK_RED
+ROSU_SEMN_MAXIM_MS = 8000    # the screen was empty: how long to wait for the application sign, then another
+# VK_RED empty screen and nothing drawn: how many more times the start key is sent, at every ROSU_SEMN_MAXIM_MS (measured on
+# receiver: an application responds to the second key only 4-9 s after show(); with three repeats the key is sent up to ~25 s)
 ROSU_GOL_REPETARI = 3
-# receptorul lent (procesor_lent): ZDF a desenat bara la 2-15 s dupa primul VK_RED pe ZGEMMA H8.2H Plus (27.11.2026)
+# slow receiver (procesor_lent): ZDF drew the bar 2-15 s after the first VK_RED on ZGEMMA H8.2H Plus (27.11.2026)
 ROSU_SEMN_MAXIM_LENT_MS = 25000
 ROSU_REACTIE_LENT_MS = 12000
 CPUINFO = "/proc/cpuinfo"
 FISIER_JIT_CADERI = "/etc/enigma2/hds-navigator-jit-cazut"
-SEMN_PAS = 8                 # semn_ecran: un rand din atatea si un punct din atatea pe rand
+SEMN_PAS = 8                 # semn_ecran: one row out of this many and one pixel out of this many per row
 CURAT_MS = 150
-TERMEN_ARATA_MS = 10000      # de la prima pagina pana la Application.show()
-TERMEN_ZAP_S = 8             # dupa un zap cerut de aplicatie: pana la AIT-ul canalului nou
-IGNORA_ZAP_S = 3             # evenimentele canalului dupa un stop/start/zap cerut de aplicatie nu o inchid
-DISTRUGE_DUPA_APLICATIE_S = 5  # destroyApplication() al documentului vechi, imediat dupa createApplication() acceptat
-LISTA_MAXIM = 500            # canalele buchetului de acum date paginii (ChannelConfig.channelList)
+TERMEN_ARATA_MS = 10000      # from the first page to Application.show()
+TERMEN_ZAP_S = 8             # after a zap requested by the application: until the new channel's AIT
+IGNORA_ZAP_S = 3             # channel events after a stop/start/zap requested by the application do not close it
+DISTRUGE_DUPA_APLICATIE_S = 5  # destroyApplication() of the old document, immediately after accepted createApplication()
+LISTA_MAXIM = 500            # channels of the current bouquet given to the page (ChannelConfig.channelList)
 
-# pornirea automata si paza ei
-AUTOMAT_DUPA_MS = 1500       # dupa AIT-ul canalului (sau o inchidere): verificarea pornirii automate
-# inchiderile date de canal, dupa care o aplicatie pornita automat (nevazuta) se poate porni din nou
+# autostart and its guard
+AUTOMAT_DUPA_MS = 1500       # after channel AIT (or close): autostart check closes given
+# by the channel, after which an autostarted application (unseen) can start again
 INCHIDERI_DE_CANAL = ("canalul schimbat", "nesemnalata in canalul nou", "fara AIT in canalul nou",
 	"nesemnalata in canalul cerut de ea", "fara AIT in canalul cerut de ea")
-MEMORIE_AUTOSTART_KB = 250 * 1024   # pornirea automata numai cu atata memorie libera (o aplicatie ia ~110-200 MB)
-MEMORIE_FUNDAL_KB = 120 * 1024      # aplicatia nevazuta se opreste sub atat (lasa memoria, inainte de MEMORIE_OPRIRE_KB)
-MEMORIE_ROSU_KB = 150 * 1024        # ROSU apasat de om: sub atat (cu swap) porneste oricum, cu anuntul pentru stick
-# NAV10 (0.8.0, receptoarele slabe): ROSU si caruselul nu mai refuza din lipsa memoriei; pragul
-# se socoteste cu swap-ul (Mediu.memorie_cu_swap_kb) si sub el omul afla o data ca un stick ii da memoria de schimb
-# (lansator.anuntaMemoriePutina). Paza aplicatiei vazute (MEMORIE_OPRIRE_KB) numara si ea swap-ul: cu swap pe stick nu se
-# mai inchide la 50 MB de memorie reala, ci numai cand se termina si swap-ul. Pornirea automata (MEMORIE_AUTOSTART_KB) si
-# aplicatia nevazuta (MEMORIE_FUNDAL_KB) raman pe memoria reala: pe un receptor de 334 MB o aplicatie pornita singura la
-# fiecare canal ar umple swap-ul cat omul se uita la televizor.
-OPRESTE_LA_INREGISTRARE = True      # cat ruleaza o inregistrare HbbTV nu porneste si se opreste
-# NAV10: motivele lansatorului cand hds-navigator lipseste (Solo SE pe NAND): mesajul lor direct, fara cercetare
+MEMORIE_AUTOSTART_KB = 250 * 1024   # autostart only with this much free memory (an application takes ~110-200 MB)
+MEMORIE_FUNDAL_KB = 120 * 1024      # unseen application stops below this (frees memory, before MEMORIE_OPRIRE_KB)
+MEMORIE_ROSU_KB = 150 * 1024        # RED pressed by user: below this (with swap) it starts anyway, with the notification
+# for the NAV10 stick (0.8.0, weak receivers): RED and the carousel no longer refuse due to low memory;
+# the threshold is calculated including swap (Mediu.memorie_memorie_cu_swap_kb) and below it the user is informed once that a
+# stick provides swap memory (lansator.anuntaMemoriePutina). The guard for the visible application (MEMORIE_OPRIRE_KB) also counts
+# swap: with swap on a stick it no longer closes at 50 MB of real memory, but only when swap is also exhausted. Autostart
+# (MEMORIE_AUTOSTART_KB) and unseen application (MEMORIE_FUNDAL_KB) remain on real memory: on a 334 MB receiver an application starting
+# alone on every channel would fill the swap while the user watches TV.
+OPRESTE_LA_INREGISTRARE = True      # while an HbbTV recording is running, NAV10 does not start and
+# stops: launcher reasons when hds-navigator is missing (Solo SE on NAND): their direct message, without investigation
 MOTIVE_NAVIGATOR_LIPSA = ("lipsa", "se-instaleaza")
 
-# caruselul DSM-CC (aplicatiile numai prin carusel)
-TERMEN_CARUSEL_S = 30        # de la ROSU: cat se asteapta caruselul intreg (apoi porneste cu ce e, daca are pornirea)
-CARUSEL_PAS_MS = 400         # verificarea caruselului cat se incarca
-ADRESA_LOCALA = "http://127.0.0.1:"   # adresele serverului local al caruselului
+# DSM-CC carousel (applications via carousel only)
+TERMEN_CARUSEL_S = 30        # from RED: how long to wait for the complete carousel (then starts with what is available, if it has startup)
+CARUSEL_PAS_MS = 400         # carousel check while loading
+ADRESA_LOCALA = "http://127.0.0.1:"   # local carousel server addresses
 
-# fereastra video (coordonatele aplicatiilor HbbTV si nodurile decodorului 0)
+# video window (HbbTV application coordinates and decoder 0 nodes)
 VIDEO_LATIME_CSS, VIDEO_INALTIME_CSS = 1280, 720
-VIDEO_MINIM_CSS = 32         # un dreptunghi mai mic (sau ascuns, 0x0) = imaginea pe tot ecranul
+VIDEO_MINIM_CSS = 32         # a smaller rectangle (or hidden, 0x0) = full screen image
 VMPEG = "/proc/stb/vmpeg/0"
-# La inchiderea unei aplicatii cu fereastra video: dupa ce imaginea canalului s-a pus pe tot ecranul, navigatorul isi
-# goleste stratul abia dupa atatea ms. Decodorul schimba fereastra la o imagine urmatoare (la 50 de imagini pe secunda,
-# 20 ms una), iar stratul golit se vede pe loc; fara asteptare imaginea mica ar putea ramane la vedere o imagine-doua.
+# When closing an application with a video window: after the channel image has been placed in full screen, the browser clears
+# its layer only after this many ms. The decoder changes the window to a subsequent image (at 50 frames per second, 20 ms
+# each), and the cleared layer is seen immediately; without waiting, the small image could remain visible for a frame or two.
 INCHIDERE_ASTEAPTA_MS = 60
 
-# filmele aplicatiilor (obiectul A/V, OIPF DAE 7.14): starile playState si codurile error ale obiectului
+# application movies (A/V object, OIPF DAE 7.14): playState states and error codes of the object
 AV_OPRIT, AV_REDA, AV_PAUZA, AV_CONECTARE, AV_ASTEAPTA, AV_GATA, AV_EROARE = 0, 1, 2, 3, 4, 5, 6
 AV_ACTIV = (AV_REDA, AV_PAUZA, AV_CONECTARE, AV_ASTEAPTA)
 AV_E_FORMAT, AV_E_LEGATURA, AV_E_NESTIUTA, AV_E_RESURSE = 0, 1, 2, 3
-# tipurile de film primite (atributul type al obiectului); playerul receptorului (serviciul 4097) le reda pe toate
+# received movie types (type attribute of the object); receiver player (service 4097) plays all of them
 AV_TIPURI = frozenset(["video/mp4", "audio/mp4", "video/mpeg", "audio/mpeg", "audio/mp3", "application/dash+xml",
 	"application/vnd.apple.mpegurl", "application/x-mpegurl"])
 AV_TIP_SERVICIU = 4097
-# HBB0612A (AS555, missile, SF8008): marcajul din data[7] al referintei care cere playerul receptorului (servicemp3, cu
-# decodorul placii; lib/service/hdssoftwarevideomode.h HDS_NATIVE_PLAYER). Cu ServiceApp pus sa "inlocuiasca servicemp3",
-# serviciul 4097 e al lui ServiceApp, care nu cauta intr-un DASH viu (Restart din RaiPlay pornea de la marginea live);
-# alegerea omului ramane pentru canalele IPTV, filmele aplicatiilor merg mereu pe playerul receptorului.
+# HBB0612A (AS555, missile, SF8008): the flag in data[7] of the reference that requests the receiver player (servicemp3,
+# with board decoder; lib/service/hdssoftwarevideomode.h HDS_NATIVE_PLAYER). With ServiceApp set to "replace servicemp3",
+# service 4097 belongs to ServiceApp, which does not seek in a live DASH (Restart from RaiPlay started from the live
+# edge); user choice remains for IPTV channels, application movies always run on the receiver player.
 AV_PLAYER_NATIV = 0x48445355
 AV_ADRESA_MAXIM = 2048
-AV_PAS_MS = 500              # cat de des se citesc pozitia si starea playerului cat merge filmul
-AV_POZITIE_PAS_MS = 1000     # pozitia trimisa paginii cel mult o data pe atat (o stare noua pleaca pe loc)
-AV_TERMEN_CONECTARE_S = 30   # filmul care nu a inceput in atat: eroarea "nu se poate lega"
-# Cautarea refuzata temporar ramane pana o primeste playerul, cel mult AV_TERMEN_CONECTARE_S.
-# Dupa acceptare nu se repeta: playerul nativ pastreaza deja saltul pana la preroll.
-# cea mai mare pozitie ceruta de pagina: DASH viu numara de la availabilityStartTime (Rai: ~2,8 miliarde de ms, peste
-# 2^31); GStreamer primeste ns semnate pe 64 de biti (AS404). Indicii pistelor raman sub 2^31.
+AV_PAS_MS = 500              # how often player position and state are read while the movie is playing
+AV_POZITIE_PAS_MS = 1000     # position sent to the page at most once per this interval (a new state is sent immediately)
+AV_TERMEN_CONECTARE_S = 30   # movie that did not start within this interval: error "cannot
+# connect" Temporarily refused seek remains until received by the player, at most AV_TERMEN_CONECTARE_S.
+# After acceptance it is not repeated: native player already keeps the jump up to
+# preroll. highest position requested by page: live DASH counts from availabilityStartTime (Rai: ~2.8 billion ms,
+# above 2^31); GStreamer receives 64-bit signed ns (AS404). Track indices remain below 2^31.
 AV_CAUTA_MAXIM_MS = 9223372036854
-AV_BLOCAT_S = 2              # AS191: filmul pornit trece in asteptare (4) abia cand pozitia sta pe loc atat
-AV_BUFER_GATA = 100          # procentul tamponului de la care filmul merge din nou (evBuffering)
+AV_BLOCAT_S = 2              # AS191: started movie transitions to buffering (4) only when position stands still this long
+AV_BUFER_GATA = 100          # buffer percentage from which the movie resumes playback (evBuffering)
 AV_PISTE_MAXIM = 16
 
 UTILIZATOR = "hdsnav"
 DOSAR_ACASA = "/var/lib/hds-navigator"
 DOSAR_DATE = "/var/lib/hds-navigator/hbbtv"
 DOSAR_CACHE = "/tmp/hds-hbbtv-cache"
-# cache-ul WebKit al aplicatiilor sta in /tmp (tmpfs, adica in memoria receptorului) si creste cu fiecare aplicatie
-# (82 MB dupa ~400 de aplicatii la parcurgerea satelitilor pe receptor): la pornirea unei aplicatii, peste atat se goleste
+# WebKit application cache resides in /tmp (tmpfs, i.e., in receiver memory) and grows with each application (82
+# MB after ~400 applications during satellite scanning on receiver): upon application startup, above this it is cleared
 CACHE_MAXIM_KB = 32 * 1024
-# HBQ0312A (PRB0212C, ZGEMMA H8.2H SE: o sesiune Rai 1 de ~4 minute a lasat 4,9 MB in DOSAR_DATE, pe flash, din care
-# 3,8 MB WAL-ul stocarii locale): datele aplicatiilor au plafon. La pornirea unei aplicatii, numai cu posesorul datelor
-# oprit (niciun proces cu `--date DOSAR_DATE` in linia de comanda), pe lucrator: WAL-urile mari se trec in bazele lor
-# (checkpoint SQLite, nimic sters); peste plafon, pe UI, dupa reverificarea navigatorului, intrarile cele mai mari se
-# desprind atomic (redenumire) si se sterg in fundal. Cookie-urile raman mereu (conectarile si acordurile aplicatiilor).
+# HBQ0312A (PRB0212C, ZGEMMA H8.2H SE: a Rai 1 session of ~4 minutes left 4.9 MB in DOSAR_DATE, on flash, of which 3.8 MB
+# was local storage WAL): application data has a ceiling. At application startup, only with the data owner stopped (no process
+# with `--date DOSAR_DATE` in command line), on the worker: large WALs are checkpointed into their databases (SQLite
+# checkpoint, nothing deleted); above the ceiling, on the UI, after re-verifying the browser, the largest entries are
+# detached atomically (rename) and deleted in the background. Cookies always remain (connections and application consents).
 DATE_MAXIM_KB = 8 * 1024
 DATE_MINIM_KB = 1024
-DATE_PARTE_DIN_LIBER = 10          # plafonul nu trece de a zecea parte din locul liber al partitiei (flash mic)
-WAL_MAXIM_KB = 256                 # WAL-urile mai mari se trec in baza la pornirea urmatoare
-DATE_NUMAR_MAXIM = 20000           # cel mult atatea fisiere socotite (lstat, fara a urma legaturile)
+DATE_PARTE_DIN_LIBER = 10          # the ceiling does not exceed one tenth of the partition free space (small flash)
+WAL_MAXIM_KB = 256                 # larger WALs are checkpointed into the database at the next startup
+DATE_NUMAR_MAXIM = 20000           # at most this many counted files (lstat, without following symlinks)
 DATE_PASTRATE = ("cookies.sqlite", "cookies.sqlite-wal", "cookies.sqlite-shm", "cookies.sqlite-journal")
 PRODUCATOR = "HD Satelit"
 
@@ -356,7 +357,7 @@ def N_(text):
 
 
 def _(text):
-	"""Traducerea imaginii (builtins._ pus de Components/Language.py); pe PC, textul asa cum e."""
+	"""Image translation (builtins._ set by Components/Language.py); on PC, text as is."""
 	try:
 		import builtins
 		f = builtins.__dict__.get("_")
@@ -370,7 +371,7 @@ def _(text):
 TEXTE = {
 	TIMESHIFT: N_("Aplicațiile HbbTV nu pornesc cât timeshift-ul e pornit."),
 	CARUSEL: N_("Aplicația HbbTV a acestui canal vine din semnalul altui canal și receptorul nu o poate încărca de aici."),
-	# caruselul DSM-CC: cat se incarca (fereastra mica) si de ce nu a pornit
+	# DSM-CC carousel: loading duration (small window) and why it did not start
 	"carusel-incarca": N_("HbbTV: se încarcă aplicația din satelit..."),
 	"carusel-progres": N_("HbbTV: se încarcă aplicația din satelit (%(gata)d din %(toate)d părți)..."),
 	"carusel-criptat": N_("Aplicația HbbTV a acestui canal nu vine din satelit: pista ei e criptată sau semnalul lipsește."),
@@ -381,28 +382,28 @@ TEXTE = {
 	FARA_ADRESA: N_("Aplicația HbbTV a acestui canal nu are o adresă pe internet."),
 	"memorie-oprire": N_("Memoria liberă a receptorului a scăzut, așa că aplicația HbbTV s-a închis."),
 	"drm-refuzat": N_("Programul cere un sistem DRM pe care această cale de redare nu îl are încă. Apasă EXIT ca să revii la canal. Lucrez la redarea protejată în imagine. :)"),
-	# HBL1 (Lanus, TRIS pe DVB-T): PMT-ul anunta AIT-ul, dar pe PID-ul lui nu vine nimic in ROSU_ASTEAPTA_AIT_MS
+	# HBL1 (Lanus, TRIS on DVB-T): PMT announces AIT, but nothing arrives on its PID within ROSU_ASTEAPTA_AIT_MS
 	"ait-lipsa": N_("Canalul anunță o aplicație HbbTV, dar nu o trimite în semnal, așa că nu are ce porni. Nu e de la receptorul tău."),
-	# HBL1 (Lanus, Video Regione): filmul pornit de aplicatie a cazut inainte de prima imagine (in pagina, aplicatia ramane deschisa)
+	# HBL1 (Lanus, Video Regione): movie started by application crashed before the first frame (in page, application remains open)
 	"film-sursa": N_("Filmul aplicației nu a pornit: fluxul lui nu vine de la serverul postului (poate lipsește acum la post). Încearcă mai târziu."),
 	"film-format": N_("Filmul aplicației nu a pornit: receptorul nu poate reda formatul lui."),
 	"film-nepornit": N_("Filmul aplicației nu a pornit: nu a venit nicio imagine. Încearcă mai târziu."),
-	# AS136: decodorul e al filmului din pagina, dar imaginea nu a venit inca (poate dura pana la o jumatate de minut)
+	# AS136: decoder belongs to page movie, but image has not arrived yet (may take up to half a minute)
 	"film-incarca": N_("Se încarcă filmul, poate dura până la jumătate de minut..."),
 	"nu-a-pornit": N_("Aplicația HbbTV nu a pornit."),
-	# aplicatia pornise (prima pagina venise, de obicei se si vedea) si navigatorul s-a oprit dupa: nu "nu a pornit"
+	# application had started (first page had arrived, usually also visible) and browser stopped after: not "did not start"
 	"s-a-inchis": N_("Aplicația HbbTV s-a închis."),
-	# destroyApplication sau window.close() inainte de prima aratare (Anixe, Aristo TV pe 19,2E)
+	# destroyApplication or window.close() before first show (Anixe, Aristo TV on 19.2E)
 	"s-a-inchis-singura": N_("Aplicația HbbTV a canalului s-a închis singură, înainte să se arate."),
 	"ocupat": N_("Navigatorul web e deschis. Închide-l, apoi apasă din nou ROȘU."),
-	# parcurgerea tuturor satelitilor (51 de canale): aplicatiile care nu cheama show() sunt de obicei numai de fundal
-	# (masurare de audienta) sau pagini goale la post; al doilea ROSU nu le arata
+	# scanning all satellites (51 channels): applications that do not call show() are usually background-only (audience
+	# measurement) or blank pages on the station; second RED does not show them
 	"nu-s-a-aratat": N_("Aplicația HbbTV a canalului nu s-a arătat pe ecran. Unele aplicații lucrează numai în fundal, fără nimic de arătat."),
-	# paza pornirii automate
+	# auto-start watchdog
 	"inregistrare": N_("Aplicațiile HbbTV nu pornesc cât rulează o înregistrare."),
 	"inregistrare-oprire": N_("A început o înregistrare, așa că aplicația HbbTV s-a închis."),
 	"memorie-pornire": N_("Memoria liberă a receptorului nu ajunge acum pentru aplicația HbbTV."),
-	# motivul (Components/HdsHbbtvAplicatii.motiv), "motiv-" + cod
+	# reason (Components/HdsHbbtvAplicatii.motiv), "motiv-" + code
 	"motiv-audienta": N_("Aplicația HbbTV a acestui canal e folosită numai pentru măsurarea audienței și nu are nimic de arătat pe ecran."),
 	"motiv-pagina-goala": N_("Aplicația HbbTV a acestui canal e o pagină goală: postul nu a pus nimic în ea."),
 	"motiv-pagina-mutata": N_("Aplicația HbbTV a acestui canal nu mai este la adresa anunțată de post: pagina a fost mutată sau ștearsă."),
@@ -416,7 +417,7 @@ TEXTE = {
 	"motiv-certificat": N_("Certificatul de securitate al aplicației HbbTV a acestui canal nu este valid, deci pagina nu se poate deschide în siguranță. Postul trebuie să îl repare."),
 }
 
-# cat asteapta mesajul cercetarea motivului (pe firul ei); apoi se arata ce se stie, iar restul ajunge numai in web
+# how long reason investigation waits (on its thread); then what is known is shown, and the rest goes to web only
 MOTIV_ASTEPTARE_S = 4.0
 MOTIV_TOTAL_S = 25.0
 MOTIV_PAS_MS = 250
@@ -427,9 +428,9 @@ def _jurnal(text):
 
 
 def hotarare_rosu(rez, timeshift=False):
-	"""Ce face ROSU pe canalul redat, dupa HdsHbbtv.rezumat(): (PORNESTE, adresa), (NIMIC, "") cand nu e nicio
-	aplicatie de pornit (ROSU ramane cum era), (TIMESHIFT, ""), (CARUSEL, "") cand aplicatia vine numai prin carusel
-	(sau are o adresa dvb://: Controlor.rosu porneste atunci caruselul, daca e pe acest serviciu), (FARA_ADRESA, "")."""
+	"""What RED does on the played channel, after HdsHbbtv.rezumat(): (PORNESTE, address), (NIMIC, "") when there
+	is no application to start (RED stays as it was), (TIMESHIFT, ""), (CARUSEL, "") when the application comes only via
+	carousel (or has a dvb:// address: Controller.rosu then starts the carousel, if on this service), (FARA_ADRESA, "")."""
 	if not rez or rez.get("are_hbbtv") is not True or rez.get("aleasa") is None:
 		return NIMIC, ""
 	if timeshift:
@@ -443,16 +444,16 @@ def hotarare_rosu(rez, timeshift=False):
 
 
 def ait_in_asteptare(rez):
-	"""PMT-ul canalului redat are PID-ul AIT, dar tabelul AIT nu e citit inca (rezumatul HdsHbbtv cu are_hbbtv None si
-	pid > 0): ROSU apasat acum se tine minte pana vine AIT-ul (Controlor.rosu). Fara PID (un flux de internet, PMT-ul
-	necitit) sau fara AIT in PMT (pid 0): False, tasta merge mai departe ca inainte."""
+	"""PMT of played channel has AIT PID, but AIT table is not read yet (HdsHbbtv summary with are_hbbtv None and
+	pid > 0): RED pressed now is remembered until AIT arrives (Controller.rosu). Without PID (an internet stream,
+	unread PMT) or without AIT in PMT (pid 0): False, key proceeds as before."""
 	if not rez or rez.get("are_hbbtv") is not None:
 		return False
 	return _intreg(rez.get("pid"), -1) > 0
 
 
 def taste_din_masca(masca):
-	"""Tastele telecomenzii (coduri evdev) pe care masca Keyset le da aplicatiei."""
+	"""Remote control keys (evdev codes) that the Keyset mask gives to the application."""
 	rez = set()
 	for bit, taste in TASTE_PE_BIT.items():
 		if masca & bit:
@@ -461,10 +462,10 @@ def taste_din_masca(masca):
 
 
 def fel_tasta(cod, aratat, masca=None, ascunsa=False):
-	"""Unde merge o tasta cat aplicatia e deschisa: APLICATIE, RECEPTOR, INCHIDE sau NIMIC (vezi antetul).
-	masca None (fara stratul H3): tastele aplicatiei din H2 (TASTE_APLICATIE); altfel numai tastele din masca.
-	aratat: aplicatia e pe ecran; ascunsa: aplicatia ruleaza ascunsa (dupa hide()): tastele din masca merg la ea,
-	restul la enigma2. Cat se incarca (nici aratata, nici ascunsa) numai EXIT e al aplicatiei."""
+	"""Where a key goes while the application is open: APLICATIE, RECEPTOR, INCHIDE or NIMIC (see header). mask
+	None (without H3 layer): application keys from H2 (TASTE_APLICATIE); otherwise only keys from the mask. shown:
+	application is on screen; hidden: application runs hidden (after hide()): keys in the mask go to it, the rest
+	to enigma2. While loading (neither shown nor hidden) only EXIT belongs to the application."""
 	if cod == KEY_EXIT:
 		return INCHIDE
 	if cod in TASTE_RECEPTOR:
@@ -479,9 +480,9 @@ def fel_tasta(cod, aratat, masca=None, ascunsa=False):
 
 
 def cod_inapoi(cod, aratat, masca=None, inapoi=True):
-	"""Aplicatia vizibila primeste acelasi Back pentru EXIT si Inapoi.
-	Fara tasta de navigare revendicata, revenirea apartine receptorului.
-	Aplicatia care o revendica isi cere singura iesirea prin destroyApplication.
+	"""Visible application receives the same Back for EXIT and Back.
+	Without a claimed navigation key, returning belongs to the receiver.
+	Application claiming it requests its own exit via destroyApplication.
 	"""
 	if not aratat or cod not in (KEY_EXIT, KEY_BACK):
 		return cod
@@ -491,11 +492,11 @@ def cod_inapoi(cod, aratat, masca=None, inapoi=True):
 
 
 def tasta_la_incarcare(cod, masca=None, pornita=False, tasta_pornire=KEY_RED):
-	"""O tasta colorata apasata cat aplicatia pornita de om se incarca (de la ROSU pana la show() sau pana la
-	TERMEN_ARATA_MS): None pentru celelalte taste (merg mai departe dupa fel_tasta); APLICATIE cand prima pagina a venit
-	si masca ei o are; NIMIC altfel: tasta e tinuta, nu mai ajunge la enigma2. Masurat pe receptor: ALBASTRU apasat in
-	primele secunde deschidea lista extensiilor, iar fereastra deschisa peste bara inchidea aplicatia. Tasta de pornire
-	(ROSU sau ALBASTRU) e tinuta mereu: receptorul o trimite singur cand aplicatia e gata (vezi ROSU-UL URMARIT)."""
+	"""A colored key pressed while an application started by the user is loading (from RED to show() or until
+	TERMEN_ARATA_MS): None for other keys (proceeds according to fel_tasta); APLICATIE when the first page has arrived
+	and its mask has it; NIMIC otherwise: key is held, no longer reaches enigma2. Measured on receiver: BLUE pressed in
+	the first few seconds opened the extensions list, and the window opened over the bar closed the application. Start
+	key (RED or BLUE) is always held: receiver sends it itself when the application is ready (see TRACKED RED)."""
 	if cod not in TASTE_CULORI:
 		return None
 	if cod != tasta_pornire and pornita and masca is not None and cod in taste_din_masca(masca):
@@ -509,8 +510,8 @@ def text_mesaj(fel, traducere=None):
 
 
 def text_carusel(gata, toate, traducere=None):
-	"""Fereastra mica cat se incarca aplicatia din carusel: partile (modulele) venite din cate, cand se stie cate sunt,
-	apoi "EXIT: renunta"."""
+	"""Small window while application is loading from carousel: parts (modules) received out of total, when total is known,
+	then "EXIT: cancel"."""
 	t = traducere or (lambda s: s)
 	x = t(TEXTE["carusel-incarca"])
 	if isinstance(toate, int) and toate > 0 and isinstance(gata, int):
@@ -523,9 +524,9 @@ def text_carusel(gata, toate, traducere=None):
 
 
 def text_motiv(fel, cod, baza="", traducere=None, text=None):
-	"""Mesajul cu motivul: fel "nu-s-a-aratat" = numai motivul (sau textul de pana acum); "nu-a-pornit" si
-	"s-a-inchis-singura" = fraza lor, apoi motivul (sau `baza`, textul erorii navigatorului, deja tradus). `text`: textul
-	motivului dat deja tradus (ceasul receptorului, din Components/HdsCeasHttps), in locul celui din TEXTE."""
+	"""Message with reason: type "did-not-show" = only reason (or text so far); "did-not-start" and
+	"closed-itself" = their phrase, then reason (or `baza`, browser error text, already translated). `text`: reason text
+	given already translated (receiver clock, from Components/HdsCeasHttps), instead of the one in TEXTS."""
 	t = traducere or (lambda s: s)
 	motiv = text or (text_mesaj("motiv-" + cod, t) if cod else "")
 	if fel == "nu-s-a-aratat":
@@ -535,9 +536,9 @@ def text_motiv(fel, cod, baza="", traducere=None, text=None):
 	return inceput + ("\n\n" + rest if rest else "")
 
 
-# ---------------------------------------------------------------- starea data paginii (curat, fara enigma2)
+# ---------------------------------------------------------------- page state (clean, without enigma2)
 
-# OIPF DAE 7.13.11.1: Channel.idType si channelType
+# OIPF DAE 7.13.11.1: Channel.idType and channelType
 ID_DVB_C, ID_DVB_S, ID_DVB_T = 10, 11, 12
 TYPE_TV, TYPE_RADIO = 0, 1
 TIPURI_RADIO = frozenset([0x02, 0x0A])
@@ -553,9 +554,9 @@ TARA_3 = {"RO": "ROU", "MD": "MDA", "DE": "DEU", "AT": "AUT", "CH": "CHE", "GB":
 	"RU": "RUS", "TR": "TUR", "BG": "BGR", "GR": "GRC", "UA": "UKR", "US": "USA",
 	"RS": "SRB", "HR": "HRV", "SI": "SVN", "SE": "SWE", "DK": "DNK", "FI": "FIN", "NO": "NOR", "EE": "EST", "LT": "LTU",
 	"LV": "LVA", "IS": "ISL", "AD": "AND", "AE": "ARE"}
-# Tara dupa limba meniului, cand limba nu vine cu o tara stiuta (in TARA_3), pentru toate limbile imaginii (po/). Tara e
-# cea din Components/Language.py (ar_AE, ca_AD), afara de sarba (acolo YU, tara care nu mai exista: Serbia) si frizona
-# (x-FY: Olanda). O limba lipsa de aici ar da paginilor HbbTV tara Romania.
+# Country by menu language, when language does not come with a known country (in TARA_3), for all image languages (po/). Country is the
+# one from Components/Language.py (ar_AE, ca_AD), except Serbian (there YU, country that no longer exists: Serbia) and Frisian (x-FY:
+# Netherlands). A missing language here would give HbbTV pages Romania as country.
 TARA_LIMBII = {"ro": "RO", "en": "GB", "de": "DE", "fr": "FR", "it": "IT", "es": "ES", "pt": "PT", "hu": "HU",
 	"cs": "CZ", "pl": "PL", "nl": "NL", "ru": "RU", "tr": "TR",
 	"bg": "BG", "el": "GR", "uk": "UA", "sk": "SK", "sr": "RS", "hr": "HR", "sl": "SI", "sv": "SE", "da": "DK",
@@ -563,8 +564,8 @@ TARA_LIMBII = {"ro": "RO", "en": "GB", "de": "DE", "fr": "FR", "it": "IT", "es":
 
 
 def parte_ref(ref):
-	"""Referinta unui canal DVB ("1:0:19:283D:3FB:1:C00000:0:0:0:") -> {"tip", "sid", "tsid", "onid", "ns"}, sau None
-	pentru orice altceva (dosare, marcaje, fluxuri din retea, fisiere)."""
+	"""Reference of a DVB channel ("1:0:19:283D:3FB:1:C00000:0:0:0:") -> {"tip", "sid", "tsid", "onid", "ns"}, or
+	None for anything else (folders, markers, network streams, files)."""
 	p = (ref or "").split(":")
 	if len(p) < 10 or p[0] != "1":
 		return None
@@ -579,13 +580,13 @@ def parte_ref(ref):
 
 
 def ccid_ref(ref):
-	"""ccid-ul unui canal (Channel.ccid): spatiul de nume, onid, tsid, sid in hex, ca referinta sa se poata reface."""
+	"""ccid of a channel (Channel.ccid): namespace, onid, tsid, sid in hex, so reference can be reconstructed."""
 	r = parte_ref(ref)
 	return "ccid:%x.%x.%x.%x" % (r["ns"], r["onid"], r["tsid"], r["sid"]) if r else None
 
 
 def canal_hbbtv(ref, nume="", numar=None):
-	"""Canalul pentru pagina (proprietatile Channel din OIPF DAE 7.13.11), sau None pentru ce nu e canal DVB."""
+	"""Channel for the page (Channel properties in OIPF DAE 7.13.11), or None for non-DVB channel."""
 	r = parte_ref(ref)
 	if r is None:
 		return None
@@ -600,7 +601,7 @@ def canal_hbbtv(ref, nume="", numar=None):
 
 
 def programe_hbbtv(evenimente, ref):
-	"""EIT acum/urmeaza (dictionare {"nume", "scurt", "lung", "inceput", "durata", "id", "varsta"}) -> Programme
+	"""EIT now/next (dictionaries {"nume", "scurt", "lung", "inceput", "durata", "id", "varsta"}) -> Programme
 	(OIPF DAE 7.16.2: programmeIDType ID_DVB_EVENT, programmeID = dvb://onid.tsid.sid;event in hex)."""
 	r = parte_ref(ref)
 	rez = []
@@ -620,8 +621,8 @@ def programe_hbbtv(evenimente, ref):
 
 
 def limbi_preferate(preferinte, limba3):
-	"""Preferintele de sunet/subtitrare (Components/HdsPisteLimbi: coduri ISO 639-2, "receptor", "canal", "nimic")
-	-> "ron,eng" (OIPF DAE 7.3.2: lista de coduri ISO 639-2 despartite prin virgula)."""
+	"""Sound/subtitle preferences (Components/HdsPisteLimbi: ISO 639-2 codes, "receptor", "canal", "nimic")
+	-> "ron,eng" (OIPF DAE 7.3.2: comma-separated list of ISO 639-2 codes)."""
 	rez = []
 	for p in preferinte or ():
 		cod = limba3 if p == "receptor" else p
@@ -632,8 +633,8 @@ def limbi_preferate(preferinte, limba3):
 
 def config_hbbtv(limba, audio=(), subtitrari=(), model="", versiune="", memorie_kb=None, livrare=("DVB_S",),
 		producator=PRODUCATOR):
-	"""Configuration si LocalSystem pentru pagina: limbile preferate, tara (ISO 3166 alfa-3), producatorul, modelul,
-	versiunea, memoria libera (getFreeMem, octeti), sistemele de receptie (ui_profile din xmlCapabilities)."""
+	"""Configuration and LocalSystem for the page: preferred languages, country (ISO 3166 alpha-3), manufacturer,
+	model, version, free memory (getFreeMem, bytes), reception systems (ui_profile from xmlCapabilities)."""
 	limba = str(limba or "ro")
 	lb = limba.split("_")[0].lower()[:2]
 	tara2 = limba.split("_")[1].upper() if "_" in limba else ""
@@ -650,8 +651,8 @@ def config_hbbtv(limba, audio=(), subtitrari=(), model="", versiune="", memorie_
 
 
 def lipeste_url(baza, interogare, fragment):
-	"""ETSI TS 102 796 cap. 9.2: interogarea din dvb:// se lipeste cu "&" la cea din AIT (sau o inlocuieste cand AIT-ul
-	nu are), fragmentul din dvb:// il inlocuieste pe cel din AIT."""
+	"""ETSI TS 102 796 ch. 9.2: query from dvb:// is appended with "&" to that from AIT (or replaces it when AIT
+	has none), fragment from dvb:// replaces that from AIT."""
 	baza, _d, frag_ait = baza.partition("#")
 	if interogare:
 		baza += ("&" if "?" in baza else "?") + interogare
@@ -659,25 +660,25 @@ def lipeste_url(baza, interogare, fragment):
 	return baza + ("#" + f if f else "")
 
 
-# dosarul caruselului (acelasi cu HdsCaruselServer.DOSAR_CARUSEL; proba test_fz2_hbbtv_pornire_075 le compara), aici ca
-# porneste() sa nu importe serverul numai ca sa vada daca a ramas ceva de la o cadere
+# carousel folder (same as HdsCaruselServer.DOSAR_CARUSEL; test run test_fz2_hbbtv_pornire_075 compares them), here so that
+# pornire() does not import the server just to see if anything was left from a crash
 DOSAR_CARUSEL_RAMAS = "/tmp/hds-carusel"
 
 
 def _server():
 	try:
 		from Components import HdsCaruselServer as S
-	except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+	except ImportError:  # on PC, in tests, Components is actually the module folder.
 		import HdsCaruselServer as S
 	return S
 
 
 def adresa_dvb(url, aplicatii, carusel=None):
-	"""createApplication("dvb://current.ait/<org>.<app>[?q][#f]", numere hex): (adresa HTTP a aplicatiei din AIT-ul
-	canalului, cu interogarea si fragmentul lipite, aplicatia) sau (None, None) daca nu e in AIT, nu se poate porni
-	(KILL, DISABLED) sau vine numai prin carusel. carusel: info() al caruselului servit acum (aplicatia de acum vine din
-	el): o aplicatie numai prin acelasi carusel da adresa ei locala, iar o adresa dvb:// intreaga a caruselului
-	(dvb://<onid>.<tsid>.<sid>.<tag>/<cale>) da (adresa locala, None)."""
+	"""createApplication("dvb://current.ait/<org>.<app>[?q][#f]", hex numbers): (HTTP address of the application from
+	channel AIT, with query and fragment appended, application) or (None, None) if not in AIT, cannot start (KILL,
+	DISABLED) or comes via carousel only. carousel: info() of currently served carousel (current application comes from it):
+	an application only via the same carousel gives its local address, and a full dvb:// address of the carousel
+	(dvb://<onid>.<tsid>.<sid>.<tag>/<path>) gives (local address, None)."""
 	m = re.match(r"^dvb://current\.ait/([0-9a-fA-F]{1,8})\.([0-9a-fA-F]{1,4})(?:\?([^#]*))?(?:#(.*))?$", url or "", re.I)
 	if not m:
 		local = _server().din_dvb(url, carusel) if carusel else None
@@ -699,11 +700,11 @@ def adresa_dvb(url, aplicatii, carusel=None):
 
 
 def de_pornit_prin_dvb(aplicatii, carusel=None):
-	"""[[org, app], ...] ale aplicatiilor din AIT pe care createApplication("dvb://current.ait/<org>.<app>") le poate
-	porni acum (aceeasi regula ca adresa_dvb), pentru stratul JS (app.ait): o adresa dvb spre o aplicatie care lipseste
-	de aici primeste null pe loc, ca pe televizor, iar aplicatia trece singura pe adresa ei http (bara ARD de pe Das
-	Erste porneste mediateca cu "dvb://current.ait/13.14?...", aplicatie care nu e in AIT-ul canalului). None cand AIT-ul
-	nu are nicio aplicatie de pornit (atunci stratul JS lasa raspunsul pe seama lui adresa_dvb, ca inainte)."""
+	"""[[org, app], ...] of applications from AIT that createApplication("dvb://current.ait/<org>.<app>") can
+	start now (same rule as adresa_dvb), for JS layer (app.ait): a dvb address to an application missing from here
+	receives null immediately, like on TV, and the application moves itself to its http address (ARD bar on Das
+	Erste starts media library with "dvb://current.ait/13.14?...", application not in the channel's AIT). None when
+	AIT has no application to start (then JS layer leaves the response to adresa_dvb, as before)."""
 	lista = []
 	for a in aplicatii or ():
 		org, app = a.get("org"), a.get("id")
@@ -715,7 +716,7 @@ def de_pornit_prin_dvb(aplicatii, carusel=None):
 
 
 def semnalata(stare_ait, aplicatie):
-	"""Aplicatia (org, id) e in AIT-ul citit cu AUTOSTART sau PRESENT (cap. 6.2.2.2/6.2.2.3: numai org si app conteaza)."""
+	"""The application (org, id) is in the AIT read with AUTOSTART or PRESENT (ch. 6.2.2.2/6.2.2.3: only org and app matter)."""
 	if not aplicatie:
 		return False
 	return any(a.get("org") == aplicatie[0] and a.get("id") == aplicatie[1] and a.get("cod") in (0x01, 0x02)
@@ -723,7 +724,7 @@ def semnalata(stare_ait, aplicatie):
 
 
 def cauta_in_lista(lista, onid, tsid, sid):
-	"""Referinta canalului cu onid/sid (si tsid, daca e dat, >= 0) din lista [(referinta, nume)], sau None."""
+	"""Channel reference with onid/sid (and tsid, if provided, >= 0) from the list [(reference, name)], or None."""
 	for ref, _nume in lista or ():
 		r = parte_ref(ref)
 		if r and r["onid"] == onid and r["sid"] == sid and (tsid < 0 or r["tsid"] == tsid):
@@ -731,12 +732,12 @@ def cauta_in_lista(lista, onid, tsid, sid):
 	return None
 
 
-# ---------------------------------------------------------------- fereastra video (curat, fara enigma2)
+# ---------------------------------------------------------------- video window (clean, without enigma2)
 
 def fereastra_valida(argumente):
-	"""Argumentele comenzii paginii "fereastra x y l i" -> (x, y, l, i) numere intregi (puncte CSS ale paginii de
-	1280x720), sau None daca nu sunt exact 4 numere intregi in limite (x, y intre -1 si 2 ecrane, l, i intre 0 si 2
-	ecrane). Nimic altceva din pagina nu ajunge la decodor."""
+	"""Page command arguments "window x y w h" -> (x, y, w, h) integers (1280x720 page CSS points), or None if
+	there are not exactly 4 integers within limits (x, y between -1 and 2 screens, w, h between 0 and 2 screens).
+	Nothing else from the page reaches the decoder."""
 	if not argumente or len(argumente) != 4:
 		return None
 	v = []
@@ -752,10 +753,10 @@ def fereastra_valida(argumente):
 
 
 def fereastra_vmpeg(fereastra):
-	"""(x, y, l, i) in puncte CSS 1280x720 -> (left, top, width, height) in 720x576 pentru /proc/stb/vmpeg/0/dst_*, cu
-	rotunjirea din lib/gui/evideo.cpp (marginile la punctul cel mai apropiat), taiat la ecran. None = imaginea pe tot
-	ecranul: fara fereastra, partea de pe ecran mai mica de VIDEO_MINIM_CSS, sau cat tot ecranul. Latimea si inaltimea nu
-	ies niciodata 0 (pentru driver, 0 inseamna ecran intreg)."""
+	"""(x, y, w, h) in 1280x720 CSS points -> (left, top, width, height) in 720x576 for /proc/stb/vmpeg/0/dst_*,
+	with rounding from lib/gui/evideo.cpp (margins to the nearest point), cropped to screen. None = full-screen
+	image: no window, part on screen smaller than VIDEO_MINIM_CSS, or as large as the whole screen. Width and height
+	never result in 0 (for the driver, 0 means full screen)."""
 	if not fereastra:
 		return None
 	x, y, l, i = fereastra
@@ -770,17 +771,17 @@ def fereastra_vmpeg(fereastra):
 	return left, top, max(1, right - left), max(1, bottom - top)
 
 
-# YTV0412A (AS435, Vu+ Solo4K 0.8.0, YouTube pentru televizor): ecranul intreg ca dreptunghi plin in coordonatele 720x576,
-# nu 0/0/0/0. Pe Broadcom 4K filmul paginii (dvbvideosink, 1280x720) statea cu 0/0/0/0 la marimea lui, sus-stanga; cu
-# 0/0/2d0/240 a umplut ecranul (confirmat de om). Pe HiSilicon (dst_apply -> showiframe, dreptunghiul scalat la ecranul
-# virtual) si pe MIPS (driverul aplica la scriere) 0/0/720/576 e tot ecranul, ca orice fereastra Pig plina din evideo.cpp.
+# YTV0412A (AS435, Vu+ Solo4K 0.8.0, YouTube for TV): full screen as a solid rectangle in 720x576 coordinates, not 0/0/0/0.
+# On Broadcom 4K, the page movie (dvbvideosink, 1280x720) stayed at 0/0/0/0 at its size, top-left; with 0/0/2d0/240
+# it filled the screen (confirmed by user). On HiSilicon (dst_apply -> showiframe, rectangle scaled to virtual screen)
+# and on MIPS (driver applies on write) 0/0/720/576 is the whole screen, like any full Pig window from evideo.cpp.
 ECRAN_INTREG = (0, 0, 720, 576)
 
 
 def scrie_fereastra_video(f, cale=VMPEG):
-	"""(left, top, width, height) in 720x576, sau None = ecran intreg (ECRAN_INTREG, 0 0 720 576), in
-	cale/dst_left|top|width|height (hex, "%08x", ca lib/gui/evideo.cpp), apoi cale/dst_apply. False fara noduri (emulatorul)
-	sau cand scrierea cade."""
+	"""(left, top, width, height) in 720x576, or None = full screen (ECRAN_INTREG, 0 0 720 576), in
+	path/dst_left|top|width|height (hex, "%08x", like lib/gui/evideo.cpp), then path/dst_apply. False without nodes (emulator)
+	or when write fails."""
 	if not os.path.isdir(cale):
 		return False
 	try:
@@ -796,8 +797,8 @@ def scrie_fereastra_video(f, cale=VMPEG):
 
 
 def decodor_cu_imagine(cale=VMPEG):
-	"""AS136: decodorul video are deja cadre (xres/yres citite de nucleu, hex ca in /proc/stb/vmpeg/0/xres)? True/False,
-	sau None cand nodul lipseste ori nu se poate citi (emulatorul, alte driver-e): atunci anuntul nu se opreste pe imagine."""
+	"""AS136: does the video decoder already have frames (xres/yres read by kernel, hex as in /proc/stb/vmpeg/0/xres)? True/False,
+	or None when the node is missing or cannot be read (emulator, other drivers): then the notification does not stop on the image."""
 	try:
 		valori = []
 		for nume in ("xres", "yres"):
@@ -809,9 +810,9 @@ def decodor_cu_imagine(cale=VMPEG):
 
 
 def video_intreg_la_pornire(cale=VMPEG):
-	"""La pornirea enigma2: o fereastra video lasata mica (o aplicatie HbbTV deschisa la o cadere a interfetei; driverul
-	o tine si peste repornirea enigma2) se pune pe tot ecranul. True daca a fost nevoie. 0/0 (scris de evideo.cpp) si
-	720x576 (ECRAN_INTREG, scris de noi) sunt deja ecran intreg."""
+	"""At enigma2 boot: a video window left small (an HbbTV application open during an interface crash; the driver keeps
+	it even after enigma2 restart) is set to full screen. True if it was necessary. 0/0 (written by evideo.cpp) and
+	720x576 (ECRAN_INTREG, written by us) are already full screen."""
 	try:
 		marimi = []
 		for nume in ("width", "height"):
@@ -825,40 +826,40 @@ def video_intreg_la_pornire(cale=VMPEG):
 	return scrie_fereastra_video(None, cale)
 
 
-# ---------------------------------------------------------------- filmele aplicatiilor (curat, fara enigma2)
+# ---------------------------------------------------------------- application movies (clean, without enigma2)
 
 _AV_ADRESA = re.compile(r"^https?://[^\s/?#@]+(?:[/?#]\S*)?$", re.I)
 
 
 def av_adresa_buna(url):
-	"""Adresa unui film cerut de pagina: http sau https, cel mult AV_ADRESA_MAXIM semne, fara spatii, semne de control
-	sau nume si parola in gazda."""
+	"""Address of a movie requested by the page: http or https, at most AV_ADRESA_MAXIM characters, no spaces, control characters, or
+	username and password in the host."""
 	if not url or len(url) > AV_ADRESA_MAXIM or not _AV_ADRESA.match(url):
 		return False
 	return not any(ord(c) < 0x21 or ord(c) == 0x7F for c in url)
 
 
 def av_tip(tip):
-	"""Tipul filmului (atributul type al obiectului A/V), daca playerul il reda; altfel None."""
+	"""Movie type (A/V object type attribute), if the player plays it; otherwise None."""
 	t = (tip or "").strip().lower()
 	return t if t in AV_TIPURI else None
 
 
-# HBL1: felurile motivului playerului (HdsFilmRedare.desparte, sUser+15) care inseamna un format pe care receptorul nu il
-# reda; "fisier" la un flux = serverul nu da fluxul (404, legatura taiata); altfel (fara motiv, termenul) nicio imagine
+# HBL1: types of player reason (HdsFilmRedare.desparte, sUser+15) that mean a format the receiver does not play;
+# "file" for a stream = server does not provide the stream (404, broken link); otherwise (no reason, term) no image.
 FELURI_FORMAT = frozenset(["lipsa", "componenta", "video", "sunet", "negociere", "format", "nimic"])
-ANUNT_FILM_MS = 2500     # cat se asteapta dupa caderea filmului, ca o reclama sau o reluare a aplicatiei sa-l anuleze
-ANUNT_PAGINA_MS = 8000   # cat sta anuntul in pagina
-# AS136 (Giallo, SF8008, TODO 23.11 09:48): filmul HbbTV poate sta pana la 30 s fara imagine (omul a iesit cu EXIT la 31 s).
-# Cat decodorul e imprumutat navigatorului si nu are inca imagine, pagina primeste un anunt scurt (se incarca filmul).
-FILM_INCARCA_MS = 4000       # cat se asteapta dupa imprumutul decodorului, inainte de primul anunt
-FILM_INCARCA_PAS_MS = 7000   # intre anunturi (anuntul sta ANUNT_FILM_INCARCA_MS in pagina, mai putin decat pasul)
+ANUNT_FILM_MS = 2500     # how long to wait after movie crash, so an ad or an application resume can cancel it.
+ANUNT_PAGINA_MS = 8000   # how long the notification stays
+# on the AS136 page (Giallo, SF8008, TODO 23.11 09:48): HbbTV movie can stay up to 30 s without image (user exited with EXIT at 31 s). While
+# the decoder is borrowed to the browser and does not yet have an image, the page receives a short notification (movie loading).
+FILM_INCARCA_MS = 4000       # how long to wait after borrowing the decoder, before the first notification.
+FILM_INCARCA_PAS_MS = 7000   # between notifications (the notification stays ANUNT_FILM_INCARCA_MS in the page, less than the step).
 ANUNT_FILM_INCARCA_MS = 6500
-FILM_INCARCA_MAXIM = 5       # cate anunturi cel mult (~32 s), apoi numai jurnalul
+FILM_INCARCA_MAXIM = 5       # maximum number of notifications (~32 s), then only the log.
 
 
 def av_cheie_anunt(eroare, fel_player):
-	"""Cheia din TEXTE pentru filmul aplicatiei cazut inainte de prima imagine (HBL1)."""
+	"""Key from TEXTE for the application movie that crashed before the first image (HBL1)."""
 	if eroare == AV_E_FORMAT or fel_player in FELURI_FORMAT:
 		return "film-format"
 	if fel_player == "fisier":
@@ -867,8 +868,8 @@ def av_cheie_anunt(eroare, fel_player):
 
 
 def av_eroare(cod_player, pornit):
-	"""Codul error al obiectului A/V dupa eroarea playerului (evUser+10/+11: codec refuzat, +12: element lipsa, +16:
-	orice alta eroare) si dupa cum filmul incepuse sau nu."""
+	"""Error code of the A/V object after player error (evUser+10/+11: codec refused, +12: missing element, +16: any other
+	error) and depending on whether the movie had started or not."""
 	if cod_player in (10, 11, 12):
 		return AV_E_FORMAT
 	return AV_E_NESTIUTA if pornit else AV_E_LEGATURA
@@ -878,8 +879,8 @@ _AV_DESCRIERE_AD = re.compile(r"audiodes|audio ?descr|deskription|\bAD\b|\bqad\b
 
 
 def av_piste_pagina(piste):
-	"""Pistele de sunet ale filmului pentru pagina (AVAudioComponent): [{index, limba, ad, canale, cod, activa}]; limba
-	ca in pista (de obicei codul ISO 639-2), descrierea audio dupa limba "qad" sau dupa descriere."""
+	"""Movie audio tracks for the page (AVAudioComponent): [{index, language, ad, channels, codec, active}]; language
+	as in track (usually ISO 639-2 code), audio description after "qad" language or description."""
 	rez = []
 	for p in (piste or [])[:AV_PISTE_MAXIM]:
 		try:
@@ -896,8 +897,8 @@ def av_piste_pagina(piste):
 
 
 def av_comanda(a):
-	"""Argumentele comenzii paginii "av <sub> ..." -> (sub, argumente curate) sau None. sub: porneste <id> <base64>
-	<tip>, viteza <0|1>, cauta <ms>, opreste, fereastra <x> <y> <l> <i>, ecran-intreg <0|1>, pista <index>."""
+	"""Page command arguments "av <sub> ..." -> (sub, clean arguments) or None. sub: start <id> <base64>
+	<type>, speed <0|1>, seek <ms>, stop, window <x> <y> <w> <h>, full-screen <0|1>, track <index>."""
 	if not a:
 		return None
 	sub = a[0]
@@ -922,11 +923,11 @@ def av_comanda(a):
 
 
 def semn_ecran(fb, geometrie, pas=SEMN_PAS):
-	"""Ce arata ecranul, pe scurt, pentru ROSU-ul urmarit: (puncte opace, crc32, puncte) pe pagina afisata a
-	framebufferului, un rand din `pas` si pe fiecare rand un punct din `pas` (alfa > 0); crc32 peste randurile citite
-	intregi, deci se schimba la orice schimbare din ele. `geometrie` = (latime, inaltime, stride, biti, y_pagina), ca
-	osd_strat.geometrieDinSys; `fb.rand(y, stride, octeti)` ca osd_strat.Framebuffer. None fara geometrie, la alt format
-	decat 32 de biti (BGRA) sau la un rand citit pe jumatate."""
+	"""What the screen shows, briefly, for the tracked RED: (opaque points, crc32, points) on the displayed
+	page of the framebuffer, a row from `pas` and on each row a point from `pas` (alpha > 0); crc32 over the rows
+	read entirely, so it changes at any change in them. `geometrie` = (width, height, stride, bits, y_pagina), like
+	osd_strat.geometrieDinSys; `fb.row(y, stride, bytes)` like osd_strat.Framebuffer. None without geometry, at a format
+	other than 32 bits (BGRA) or at a row read halfway."""
 	if not geometrie or pas < 1:
 		return None
 	latime, inaltime, stride, biti, y_pagina = geometrie
@@ -944,21 +945,21 @@ def semn_ecran(fb, geometrie, pas=SEMN_PAS):
 	return (opaci, crc, puncte)
 
 
-# ce urmeaza dupa un pas al ROSU-lui urmarit
+# what follows after a step of the tracked RED.
 ASTEAPTA, REACTIE, REPETA, RENUNTA = "asteapta", "reactie", "repeta", "renunta"
-# cererile paginii care arata ca aplicatia a primit VK_RED (alta vizibilitate, inchiderea, alta aplicatie, alt canal);
-# masca de taste numai cand isi schimba valoarea. Nu: leaga, elibereaza, opreste, fereastra, ecran-intreg, tradu (vin si
-# singure, cat aplicatia se pregateste).
+# page requests showing the application received VK_RED (different visibility, closing, different application, different
+# channel); key mask only when its value changes. No: bind, release, stop, window, full-screen, translate (they come on their
+# own, while the application is preparing).
 REACTII_ROSU = ("arata", "ascunde", "distruge", "aplicatie", "canal", "urmator", "anterior")
-# cererile paginii dupa care filmul aplicatiei se opreste (canalul sau alta aplicatie iau decodorul)
+# page requests after which the application movie stops (channel or another application takes the decoder).
 AV_OPRIT_DE = ("leaga", "canal", "urmator", "anterior", "aplicatie")
 
 
 def urmare_rosu(gol, semn0, semn, vazut, trecut_ms, lent=False):
-	"""Un pas al ROSU-lui urmarit (vezi ROSU-UL URMARIT): (fapta, vazut). gol: ecranul nu avea nimic la trimitere; semn0,
-	semn: semn_ecran atunci si acum; vazut: de cate ori la rand s-a vazut deja semnul aplicatiei (pe ecranul gol);
-	trecut_ms: de la trimitere; lent: receptorul lent (procesor_lent). Fapta: ASTEAPTA, REACTIE (aplicatia a primit tasta),
-	REPETA (inca un VK_RED) sau RENUNTA. Pagina noua, masca si cererile paginii le vede controlorul, nu aceasta functie."""
+	"""A step of the tracked RED (see TRACKED RED): (fact, seen). empty: screen had nothing at sending; semn0, sign:
+	semn_ecran then and now; seen: how many times in a row the application sign was already seen (on empty screen);
+	trecut_ms: from sending; slow: slow receiver (procesor_lent). Fact: WAIT, REACTION (application received key), REPEAT
+	(another VK_RED) or GIVE UP. New page, mask and page requests are seen by the controller, not this function."""
 	if semn is None or semn0 is None:
 		return RENUNTA, vazut
 	if not gol:
@@ -972,8 +973,8 @@ def urmare_rosu(gol, semn0, semn, vazut, trecut_ms, lent=False):
 		return REACTIE, 0
 	vazut = vazut + 1 if opaci >= ROSU_DESEN_MINIM else 0
 	if lent:
-		# pe receptorul lent semnul mic poate fi chiar raspunsul, desenat pe jumatate, iar bara poate veni si la 13 s:
-		# alt VK_RED ar inchide-o. Nu se mai trimite nimic; dupa ROSU_SEMN_MAXIM_LENT_MS urmarirea se lasa (omul are ROSU)
+		# on a slow receiver the small sign can be the response itself, half-drawn, and the bar can come even at 13 s: another
+		# VK_RED would close it. Nothing else is sent; after ROSU_SEMN_MAXIM_LENT_MS tracking is abandoned (user has RED).
 		return (RENUNTA if trecut_ms >= ROSU_SEMN_MAXIM_LENT_MS else ASTEAPTA), vazut
 	if vazut >= 2:
 		return REPETA, vazut
@@ -986,9 +987,9 @@ _procesor_fara_neon = {}
 
 
 def procesor_lent(cpuinfo=CPUINFO, fisier_jit=FISIER_JIT_CADERI):
-	"""True cand JavaScript-ul navigatorului merge pe interpretor: ARM fara NEON (ZGEMMA H8.2H Plus: hds-navigator porneste
-	atunci cu JSC_useJIT=0) sau interpretorul de rezerva (prima cifra 2 in FISIER_JIT_CADERI, vezi hds-navigator.c).
-	Procesorul se citeste o data; fisierul de rezerva la fiecare cerere (o cifra, se schimba dupa caderi)."""
+	"""True when the browser's JavaScript runs on the interpreter: ARM without NEON (ZGEMMA H8.2H Plus: hds-navigator
+	starts then with JSC_useJIT=0) or the fallback interpreter (first digit 2 in FISIER_JIT_CADERI, see
+	hds-navigator.c). Processor is read once; fallback file at each request (a digit, changes after crashes)."""
 	if cpuinfo not in _procesor_fara_neon:
 		fara = False
 		try:
@@ -1053,15 +1054,15 @@ def _cereStergereaCache(cale=None):
 
 
 def curata_cache(dosar=DOSAR_CACHE, maxim_kb=CACHE_MAXIM_KB, sterge=True):
-	"""Cache-ul aplicatiilor HbbTV peste maxim_kb (fisierele socotite cu lstat, fara a urma legaturi) se goleste de tot;
-	dosarul ramane, cu proprietarul lui. Se cheama numai cand niciun navigator nu ruleaza (Controlor._porneste, dupa
-	verificarea lui activ()). Legaturile simbolice se sterg ca legaturi. -> kB socotiti pana la depasire (cel putin
-	maxim_kb), sau 0 daca nu a fost nevoie."""
+	"""Application cache HbbTV over maxim_kb (files counted with lstat, without following links) is cleared
+	completely; folder remains, with its owner. Called only when no browser is running (Controller._starts,
+	after checking active()). Symbolic links are deleted as links. -> kB counted until overflow (at
+	least maxim_kb), or 0 if not needed."""
 	try:
 		intrari = os.listdir(dosar)
 	except OSError:
 		return 0
-	# numaratoarea se opreste la prima depasire (firul enigma2, la ROSU: nu tot cache-ul de fiecare data)
+	# counting stops at the first overflow (enigma2 thread, at RED: not the whole cache every time).
 	total, prag = 0, maxim_kb * 1024
 	for radacina, _dosare, fisiere in os.walk(dosar):
 		for nume in fisiere:
@@ -1091,8 +1092,8 @@ def curata_cache(dosar=DOSAR_CACHE, maxim_kb=CACHE_MAXIM_KB, sterge=True):
 
 
 def plafonDate(liber_kb, maxim_kb=None, minim_kb=None):
-	"""plafonul datelor aplicatiilor, in kB: DATE_MAXIM_KB, dar nu peste a DATE_PARTE_DIN_LIBER-a parte din locul liber
-	al partitiei (flash mic) si nu sub DATE_MINIM_KB; locul liber necunoscut -> DATE_MAXIM_KB"""
+	"""application data ceiling, in kB: DATE_MAXIM_KB, but not over the DATE_PARTE_DIN_LIBER-th part of the partition's
+	free space (small flash) and not below DATE_MINIM_KB; free space unknown -> DATE_MAXIM_KB."""
 	maxim_kb = DATE_MAXIM_KB if maxim_kb is None else maxim_kb
 	minim_kb = DATE_MINIM_KB if minim_kb is None else minim_kb
 	if liber_kb is None:
@@ -1101,7 +1102,7 @@ def plafonDate(liber_kb, maxim_kb=None, minim_kb=None):
 
 
 def locLiberKb(cale):
-	"""locul liber (kB) al partitiei pe care sta `cale` (sau primul ei parinte care exista), None daca nu se stie"""
+	"""free space (kB) of the partition on which `cale` sits (or its first parent that exists), None if unknown"""
 	while cale and not os.path.exists(cale) and os.path.dirname(cale) != cale:
 		cale = os.path.dirname(cale)
 	try:
@@ -1112,10 +1113,10 @@ def locLiberKb(cale):
 
 
 def marimiDate(dosar, limita=None, copii=False):
-	"""{intrarea de sus a dosarului: octeti}, socotiti cu lstat (o legatura simbolica e cat legatura, nu cat tinta ei,
-	si nu se intra in ea), cel mult `limita` fisiere (peste, restul nu se mai socoteste). copii=True: intrarile
-	dosarelor de sus apar fiecare, ca "dosar/intrare" (de pilda originile din storage), ca sa se desprinda numai cele
-	mari, nu toata stocarea. Pe lucrator."""
+	"""{top folder entry: bytes}, counted with lstat (a symbolic link is the size of the link, not its target, and
+	it is not entered), at most `limita` files (over, the rest is not counted). children=True: top folder
+	entries appear each, as "folder/entry" (e.g., origins from storage), so that only large ones are detached,
+	not the whole storage. On worker."""
 	limita = DATE_NUMAR_MAXIM if limita is None else limita
 	if copii:
 		rez = {}
@@ -1160,16 +1161,16 @@ def marimiDate(dosar, limita=None, copii=False):
 	return rez
 
 
-# procesele motorului WPE care tin bazele deschise, fara `--date` in linia lor (procesul de retea scrie cookie-urile si
-# stocarea locala): cat traieste vreunul, datele nu se ating
+# WPE engine processes that keep databases open, without `--data` in their line (network process writes cookies and
+# local storage): as long as one lives, data is not touched.
 PROCESE_MOTOR = (b"WPENetworkProcess", b"WPEWebProcess", b"WPEGPUProcess")
 
 
 def posesorViu(dosar, proc="/proc"):
-	"""True cand un proces are in linia de comanda `--date <dosar>` (sau `--date=<dosar>`, cu sau fara / la coada):
-	navigatorul care tine bazele SQLite deschise, si cel care inca se inchide; sau cand traieste un proces al motorului
-	WPE (PROCESE_MOTOR), care tine bazele fara sa aiba dosarul in linie. Fara /proc nu se poate sti: True, deci nimic nu
-	se atinge."""
+	"""True when a process has `--data <folder>` in the command line (or `--data=<folder>`, with or without trailing
+	/): browser that keeps SQLite databases open, and the one still closing; or when a WPE engine process lives (PROCESE_MOTOR),
+	which keeps databases without having the folder in the line. Without /proc it cannot be known: True, so nothing is
+	touched."""
 	dosar = dosar.rstrip("/") or "/"
 	tinte = [b"\0--date\0" + d.encode("utf-8") + b"\0" for d in (dosar, dosar + "/")]
 	tinte += [b"\0--date=" + d.encode("utf-8") + b"\0" for d in (dosar, dosar + "/")]
@@ -1192,9 +1193,9 @@ def posesorViu(dosar, proc="/proc"):
 
 
 def treceWal(dosar, posesor=None, maxim_kb=None):
-	"""WAL-urile mai mari de `maxim_kb` din dosar trecute in bazele lor (PRAGMA wal_checkpoint(TRUNCATE)): datele raman,
-	WAL-ul se goleste. Numai cu posesorul oprit (verificat inainte de fiecare baza); fara legaturi simbolice. Pe lucrator,
-	niciodata pe UI. -> cate baze s-au trecut"""
+	"""WALs larger than `maxim_kb` in the folder moved into their databases (PRAGMA wal_checkpoint(TRUNCATE)): data
+	remains, WAL is emptied. Only with owner stopped (checked before each database); no symbolic links. On worker, never
+	on UI. -> how many databases were moved."""
 	posesor = posesorViu if posesor is None else posesor
 	maxim_kb = WAL_MAXIM_KB if maxim_kb is None else maxim_kb
 	try:
@@ -1218,7 +1219,7 @@ def treceWal(dosar, posesor=None, maxim_kb=None):
 			try:
 				c = sqlite3.connect(baza, timeout=1.0, isolation_level=None)
 				try:
-					# (busy, pagini in WAL, pagini trecute): busy != 0 = alta conexiune o tine, nu s-a trecut
+					# (busy, pages in WAL, pages moved): busy != 0 = another connection holds it, not moved.
 					rand = c.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
 				finally:
 					c.close()
@@ -1232,10 +1233,10 @@ def treceWal(dosar, posesor=None, maxim_kb=None):
 
 
 def pregatesteDate(dosar=None, posesor=None, liber_kb=None):
-	"""Pe lucrator, inaintea pornirii unei aplicatii: (kB acum, plafon kB, [intrari de desprins]). Cu posesorul viu nu se
-	face nimic. WAL-urile mari se trec in baze; peste plafon se aleg intrarile cele mai mari (fisierele de sus si intrarile
-	dosarelor de sus, de pilda cate o origine din stocare; niciodata DATE_PASTRATE), pana sub plafon. Desprinderea o face
-	desprindeDate, pe UI, dupa reverificarea navigatorului."""
+	"""On worker, before starting an application: (kB now, kB ceiling, [entries to detach]). With active owner nothing
+	is done. Large WALs are moved to databases; over ceiling the largest entries are chosen (top files and top folder
+	entries, e.g., one origin from storage; never DATE_PASTRATE), until below ceiling. Detachment is done by
+	desprindeDate, on UI, after re-verifying the browser."""
 	dosar = DOSAR_DATE if dosar is None else dosar
 	posesor = posesorViu if posesor is None else posesor
 	marimi = marimiDate(dosar, copii=True)
@@ -1257,10 +1258,10 @@ def pregatesteDate(dosar=None, posesor=None, liber_kb=None):
 
 
 def desprindeDate(dosar, nume, acasa=None):
-	"""Pe UI, cu navigatorul verificat oprit: intrarile `nume` din dosar ("x" sau "dosar/x") se muta (redenumire
-	atomica) intr-un dosar ascuns langa dosarul real (aceeasi partitie, si cand dosarul e o legatura spre alt suport),
-	sters in fundal ca si cache-ul vechi (legaturile ca legaturi, fara a le urma). Numai nume simple, cel mult o treapta;
-	DATE_PASTRATE niciodata. -> cate s-au mutat"""
+	"""On UI, with verified browser stopped: `nume` entries from folder ("x" or "folder/x") are moved (atomic rename)
+	into a hidden folder next to the real folder (same partition, even when the folder is a link to another medium),
+	deleted in background like old cache (links as links, without following them). Only simple names, at most one level;
+	DATE_PASTRATE never. -> how many were moved"""
 	def bun(n):
 		parti = n.split("/") if n else []
 		return (0 < len(parti) <= 2 and all(p and p not in (".", "..") for p in parti) and
@@ -1284,14 +1285,14 @@ def desprindeDate(dosar, nume, acasa=None):
 
 
 def _textCeas(cod, rez):
-	"""Motivul "ceas": textul ajutorului comun (Components/HdsCeasHttps), deja tradus, din cercetare; altfel None."""
+	"""Reason "clock": common help text (Components/HdsCeasHttps), already translated, from research; otherwise None."""
 	return (rez or {}).get("ceas") if cod == "ceas" else None
 
 
 def _aplicatii():
 	try:
 		from Components import HdsHbbtvAplicatii as A
-	except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+	except ImportError:  # on PC, in tests, Components is actually the module folder.
 		import HdsHbbtvAplicatii as A
 	return A
 
@@ -1299,17 +1300,17 @@ def _aplicatii():
 def _hbbtv():
 	try:
 		from Components import HdsHbbtv as H
-	except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+	except ImportError:  # on PC, in tests, Components is actually the module folder.
 		import HdsHbbtv as H
 	return H
 
 
 class Mediu(object):
-	"""Legatura cu enigma2 (sesiunea, serviciul, ecranele); la probele de pe PC se inlocuieste."""
+	"""Link with enigma2 (session, service, screens); on PC tests it is replaced."""
 
 	def __init__(self, session):
 		self.session = session
-		# Numai cheile native, fara a tine playerii in viata prin proxy-uri SWIG.
+		# Only native keys, without keeping players alive through SWIG proxies.
 		self._inregistrari = None
 		self._inregistrari_necunoscute = True
 		self._inregistrari_sesiune = None
@@ -1325,7 +1326,7 @@ class Mediu(object):
 		return lansator
 
 	def setari_navigator(self):
-		"""Desenul ales in setarile navigatorului (placa video sau numai procesorul) si setarea "HbbTV clar"."""
+		"""Drawing chosen in browser settings (video card or only processor) and "Clear HbbTV" setting."""
 		try:
 			from Plugins.Extensions.HdsNavigator import setari as S
 			c = S.initConfig()
@@ -1335,13 +1336,13 @@ class Mediu(object):
 			return {}
 
 	def rezumat_canal(self):
-		"""(rezumatul AIT al canalului redat, referinta lui ca text)."""
+		"""(AIT summary of the played channel, its reference as text)."""
 		H = _hbbtv()
 		ref = self.session.nav.getCurrentlyPlayingServiceReference()
 		return H.rezumat(self.stare_ait()), (ref.toString() if ref is not None else "")
 
 	def stare_ait(self):
-		"""Starea AIT a canalului redat (HdsHbbtv.din_info): pid, versiune, aplicatii."""
+		"""AIT status of the played channel (HdsHbbtv.din_info): pid, version, applications."""
 		from enigma import iServiceInformation
 		service = self.session.nav.getCurrentService()
 		return _hbbtv().din_info(service.info() if service is not None else None, iServiceInformation)
@@ -1376,7 +1377,7 @@ class Mediu(object):
 			return False
 
 	def bara_libera(self):
-		"""Bara e fereastra de sus (nicio alta fereastra deschisa intre timp peste ea)."""
+		"""Bar is the top window (no other window opened in the meantime over it)."""
 		try:
 			cadru = getattr(self, "_cadru_extern", None)
 			fereastra = cadru() if cadru is not None else None
@@ -1410,22 +1411,22 @@ class Mediu(object):
 		return _aplicatii().citeste_date()
 
 	def tasta_pornire(self, url):
-		"""HdsHbbtvAplicatii.TASTA_ROSU sau TASTA_ALBASTRU: tasta trimisa aplicatiei de la url la ROSU-ul omului."""
+		"""HdsHbbtvAplicatii.TASTA_ROSU or TASTA_ALBASTRU: key sent to the application from the url to the user's RED."""
 		A = _aplicatii()
 		return A.tasta_pornire(url, A.citeste_date())
 
 	def agent_pentru(self, url):
-		"""(partea HbbTV a User-Agent-ului, profilul sau None) pentru aplicatia de la url."""
+		"""(HbbTV part of the User-Agent, profile or None) for the application from the url."""
 		A = _aplicatii()
 		return A.alege_agent(url, self.agent(), A.citeste_date())
 
 	def cercetare(self, url, agent):
-		"""Cercetarea motivului, pe firul ei (Components/HdsHbbtvAplicatii.Cercetare), cu agentul intreg al navigatorului."""
+		"""Reason research, on its thread (Components/HdsHbbtvAplicatii.Cercetare), with the browser's full agent."""
 		A = _aplicatii()
 		return A.Cercetare(url, A.PREFIX_WEBKIT + " " + agent)
 
 	def canal_criptat(self):
-		"""Canalul redat e criptat si nu se vede (verdictul ecranului negru, Components/HdsEcranNegru.py)."""
+		"""The played channel is encrypted and not visible (black screen verdict, Components/HdsEcranNegru.py)."""
 		try:
 			from Components import HdsEcranNegru as E
 			v = (E.ultima_stare() or {}).get("verdict") or {}
@@ -1434,7 +1435,7 @@ class Mediu(object):
 			return False
 
 	def jurnal_motiv(self, rand):
-		"""Un rand in jurnalul erorilor navigatorului (/home/root/logs/hds-navigator.log)."""
+		"""A line in the browser error log (/home/root/logs/hds-navigator.log)."""
 		try:
 			return self.lansator().Mediu().jurnal_erori(rand + "\n")
 		except Exception as e:
@@ -1456,7 +1457,7 @@ class Mediu(object):
 		return tuple(x for x in (getattr(iPlayableService, n, None) for n in ("evStart", "evEnd")) if x is not None)
 
 	def evenimente_info(self):
-		"""(evenimentele dupa care se reciteste AIT-ul, evenimentele EIT acum/urmeaza)."""
+		"""(events after which AIT is re-read, EIT events now/next)."""
 		from enigma import iPlayableService
 		ait = tuple(x for x in (getattr(iPlayableService, n, None) for n in ("evUpdatedInfo", "evHBBTVInfo"))
 			if x is not None)
@@ -1474,26 +1475,26 @@ class Mediu(object):
 		return self.lansator().Mediu().memorie_libera_kb()
 
 	def memorie_cu_swap_kb(self):
-		"""NAV10: MemAvailable + SwapFree (kB), None fara MemAvailable."""
+		"""NAV10: MemAvailable + SwapFree (kB), None without MemAvailable."""
 		return self.lansator().Mediu().memorie_cu_swap_kb()
 
 	def anunta_memorie_putina(self):
-		"""NAV10: anuntul pentru stick, o data pe pornirea interfetei (lansator.anuntaMemoriePutina)."""
+		"""NAV10: announcement for stick, once per interface start (launcher.anuntaMemoriePutina)."""
 		self.lansator().anuntaMemoriePutina()
 
-	# ------------------------------------------------ etapele H4 si H6
+	# ------------------------------------------------ H4 and H6 stages
 
 	def fereastra_video(self, f):
-		"""Fereastra video a decodorului 0 ((left, top, width, height) in 720x576; None: ecran intreg)."""
+		"""Video window of decoder 0 ((left, top, width, height) in 720x576; None: full screen)."""
 		return scrie_fereastra_video(f)
 
 	def asteapta_ms(self, ms):
-		"""O asteptare scurta pe firul enigma2 (inchiderea cu fereastra video, INCHIDERE_ASTEAPTA_MS)."""
+		"""A short wait on the enigma2 thread (closing with video window, INCHIDERE_ASTEAPTA_MS)."""
 		time.sleep(ms / 1000.0)
 
 	def semn_ecran(self):
-		"""Ecranul pe scurt pentru ROSU-ul urmarit (semn_ecran), din /dev/fb0 cu cititorul stratului web (osd_strat: numai
-		citire, marimea si pagina afisata din /sys); None fara framebuffer (emulatorul)."""
+		"""Screen briefly for tracked RED (semn_ecran), from /dev/fb0 with web layer reader (osd_strat: read-only,
+		size and page displayed from /sys); None without framebuffer (emulator)."""
 		from Plugins.Extensions.HdsWebControl import osd_strat as O
 		fb = O.Framebuffer()
 		try:
@@ -1502,7 +1503,7 @@ class Mediu(object):
 			fb.inchide()
 
 	def cere_semn_ecran(self, gata):
-		"""Citirea cadrului pe un singur lucrator; dupa termen renuntam la repetarea automata."""
+		"""Frame reading on a single worker; after term we give up on automatic repetition."""
 		vechi = getattr(self, "_semnCerere", None)
 		if vechi is not None and not vechi["gata"]:
 			return False
@@ -1533,14 +1534,14 @@ class Mediu(object):
 		job["ceas"].start(30, True)
 		return True
 
-	# ------------------------------------------------ filmele aplicatiilor (obiectul A/V)
+	# ------------------------------------------------ application movies (A/V object)
 
 	def _serviciu(self):
 		return self.session.nav.getCurrentService()
 
 	def av_reda(self, url):
-		"""Filmul de la url pe playerul receptorului (serviciul 4097, GStreamer: MP4, TS, DASH, HLS), in locul canalului,
-		pe acelasi decodor si in aceeasi fereastra video. -> referinta lui ca text ("" daca nu a pornit)."""
+		"""Movie from url on the receiver player (service 4097, GStreamer: MP4, TS, DASH, HLS), instead of the channel, on
+		the same decoder and in the same video window. -> its reference as text ("" if it didn't start)."""
 		from enigma import eServiceReference
 		self.av_text_stop()
 		previous = getattr(self, "_hbb_hls_public", None)
@@ -1558,16 +1559,16 @@ class Mediu(object):
 					self._hbb_hls_public = None
 				_jurnal("public HLS unavailable: %s" % type(error).__name__)
 		r = eServiceReference(AV_TIP_SERVICIU, 0, url)
-		r.setData(7, AV_PLAYER_NATIV)          # HBB0612A: playerul receptorului si cand ServiceApp il inlocuieste
+		r.setData(7, AV_PLAYER_NATIV)          # HBB0612A: receiver player and when ServiceApp replaces it.
 		r.setName("HbbTV")
 		self.session.nav.playService(r, checkParentalControl=False)
 		cur = self.session.nav.getCurrentlyPlayingServiceReference()
 		if cur is not None and cur.type == AV_TIP_SERVICIU:
 			return cur.toString()
-		# HBT2 (0.8.0): cu un plugin care asculta schimbarea canalului (WHERE_CHANNEL_ZAP: StreamlinkWrapper, YTDLPWrapper)
-		# playService numai cere pornirea, iar playerul porneste cand pluginurile au raspuns (pe alt fir, Navigation.
-		# _pluginuriChannelZap). Cererea in asteptare e chiar filmul: e pornit, nu cazut (inainte: "film cazut (3)" si
-		# canalul pornit la loc peste film, la orice aplicatie, pe orice receptor cu un astfel de plugin)
+		# HBT2 (0.8.0): with a plugin that listens for channel change (WHERE_CHANNEL_ZAP: StreamlinkWrapper, YTDLPWrapper) playService
+		# only requests start, and the player starts when plugins have responded (on another thread, Navigation._pluginuriChannelZap).
+		# The pending request is the movie itself: it is started, not crashed (before: "movie crashed (3)" and
+		# channel started back over the movie, on any application, on any receiver with such a plugin).
 		if getattr(self.session.nav, "_hdsChannelZapCerere", None) == r:
 			return r.toString()
 		return ""
@@ -1649,8 +1650,8 @@ class Mediu(object):
 		return (info.getInfo(I.sVideoWidth), info.getInfo(I.sVideoHeight)) if info is not None else (0, 0)
 
 	def av_in_asteptare(self, ref):
-		"""HBT2: filmul cu referinta data e cerut si inca nepornit (pluginurile care asculta schimbarea canalului nu au
-		raspuns inca; vezi av_reda)."""
+		"""HBT2: video with given reference is requested and not yet started (plugins listening for channel change have not
+		responded yet; see av_reda)."""
 		c = getattr(self.session.nav, "_hdsChannelZapCerere", None)
 		return bool(ref) and c is not None and c.toString() == ref
 
@@ -1673,7 +1674,7 @@ class Mediu(object):
 		return HdsSoftwareVideo.propose(self.session, ref, info, verdict, on_choice=ales)
 
 	def av_pozitie(self):
-		"""(pozitia, lungimea) filmului redat, in ms (lungimea 0 cand nu se stie, de pilda un flux viu), sau None."""
+		"""(position, length) of the played movie, in ms (length 0 when unknown, e.g., a live stream), or None."""
 		s = self._serviciu()
 		seek = s.seek() if s is not None else None
 		if seek is None:
@@ -1699,7 +1700,7 @@ class Mediu(object):
 		return seek.seekTo(int(ms) * 90) == 0
 
 	def av_bufer(self):
-		"""Cat la suta din tampon e plin (evBuffering), sau None."""
+		"""Percentage of buffer full (evBuffering), or None."""
 		s = self._serviciu()
 		st = s.streamed() if s is not None else None
 		try:
@@ -1708,7 +1709,7 @@ class Mediu(object):
 			return None
 
 	def av_piste(self):
-		"""Pistele de sunet ale filmului: [{index, limba, descriere, activa}]."""
+		"""Movie audio tracks: [{index, language, description, active}]."""
 		s = self._serviciu()
 		a = s.audioTracks() if s is not None else None
 		if a is None:
@@ -1789,7 +1790,7 @@ class Mediu(object):
 		return rez if rez else None
 
 	def av_evenimente(self):
-		"""Evenimentele playerului: {"eof", "bufer", "info", "erori": {eveniment: cod}} (erorile: evUser+10/11/12/16)."""
+		"""Player events: {"eof", "buffer", "info", "errors": {event: code}} (errors: evUser+10/11/12/16)."""
 		from enigma import iPlayableService as E
 		u = getattr(E, "evUser", None)
 		erori = dict((u + c, c) for c in (10, 11, 12, 16)) if u is not None else {}
@@ -1797,8 +1798,8 @@ class Mediu(object):
 			"info": getattr(E, "evUpdatedInfo", None), "erori": erori}
 
 	def av_motiv(self):
-		"""Felul motivului dat de player pentru filmul de acum (sUser+15, HdsFilmRedare.desparte: "fisier", "format"...),
-		sau "" (HBL1: motivul filmului aplicatiei cazut inainte de prima imagine)."""
+		"""Type of reason given by the player for the current movie (sUser+15, HdsFilmRedare.desparte: "file", "format"...),
+		or "" (HBL1: reason for application movie crashed before first image)."""
 		try:
 			from enigma import iServiceInformation
 			from Components import HdsFilmRedare
@@ -1812,11 +1813,11 @@ class Mediu(object):
 			return ""
 
 	def hbbtv_pornit(self):
-		"""Setarea principala „HbbTV” (config.plugins.hdsnavigator.hbbtv; HdsHbbtv.hbbtv_pornit)."""
+		"""Main setting "HbbTV" (config.plugins.hdsnavigator.hbbtv; HdsHbbtv.hbbtv_pornit)."""
 		return _hbbtv().hbbtv_pornit()
 
 	def autostart_pornit(self):
-		"""Setarea „Pornirea automată a aplicațiilor HbbTV” (config.plugins.hdsnavigator.hbbtv_autostart)."""
+		"""Setting "Automatic HbbTV application start" (config.plugins.hdsnavigator.hbbtv_autostart)."""
 		try:
 			from Plugins.Extensions.HdsNavigator import setari as S
 			return bool(S.initConfig().hbbtv_autostart.value)
@@ -1829,7 +1830,7 @@ class Mediu(object):
 		return self._inregistrari_necunoscute or bool(self._inregistrari)
 
 	def _leagaInregistrari(self):
-		# Sesiunea noua nu mosteneste starea si callback-urile celei vechi.
+		# New session does not inherit the state and callbacks of the old one.
 		generatie = object()
 		self._inregistrari_generatie = generatie
 		if self._inregistrari_ceas is not None:
@@ -1859,7 +1860,7 @@ class Mediu(object):
 		self._citesteInregistrari()
 
 	def _citesteInregistrari(self):
-		# Evenimentele reentrante se aplica DUPA instantaneul nativ, fara recitire.
+		# Reentrant events apply AFTER the native snapshot, without re-reading.
 		if self._inregistrari_nav is None or self._inregistrari_delta is not None:
 			return
 		generatie = self._inregistrari_generatie
@@ -1892,7 +1893,7 @@ class Mediu(object):
 			self._inregistrari_ceas = None
 
 	def _reiaInregistrari(self):
-		# Numai dupa eroare: o recitire rara pe firul interfetei, nu la fiecare tic HbbTV.
+		# Only after error: a rare re-read on the interface thread, not at every HbbTV tick.
 		if self._inregistrari_ceas is None:
 			generatie = self._inregistrari_generatie
 			sesiune, nav = self._inregistrari_sesiune, self._inregistrari_nav
@@ -1907,8 +1908,8 @@ class Mediu(object):
 		self._inregistrari_ceas.start(5000, True)
 
 	def _laInregistrare(self, serviciu, eveniment):
-		# Navigation trimite numai serviciile reale. evEnd vine dupa scoaterea din lista;
-		# celelalte evenimente vin cat serviciul inca ocupa tunerul, inclusiv dupa stop().
+		# Navigation sends only real services. evEnd comes after removal from the list; other
+		# events come while the service still occupies the tuner, including after stop().
 		if self._inregistrari is None:
 			return
 		try:
@@ -1931,7 +1932,7 @@ class Mediu(object):
 				self._reiaInregistrari()
 
 	def utilizator(self):
-		"""(nume, uid, gid) al utilizatorului fara root, sau None daca imaginea nu il are."""
+		"""(name, uid, gid) of the non-root user, or None if the image does not have it."""
 		try:
 			import pwd
 			p = pwd.getpwnam(UTILIZATOR)
@@ -1940,9 +1941,9 @@ class Mediu(object):
 		return (UTILIZATOR, p.pw_uid, p.pw_gid) if p.pw_uid != 0 else None
 
 	def dosare(self, utilizator=None, curata=True):
-		"""Dosarul de date (cookie-urile si datele aplicatiilor, pe disc) si cache-ul (in memorie), facute la nevoie si
-		date utilizatorului fara root, daca e. Cache-ul peste CACHE_MAXIM_KB se goleste (niciun navigator nu ruleaza
-		acum: Controlor._porneste a verificat)."""
+		"""Data folder (cookies and application data, on disk) and cache (in memory), created as needed and
+		given to the non-root user, if any. Cache over CACHE_MAXIM_KB is cleared (no browser is running
+		now: Controller._start checked)."""
 		if curata:
 			curata_cache(DOSAR_CACHE)
 		for d in (DOSAR_ACASA, DOSAR_DATE, DOSAR_CACHE):
@@ -1956,8 +1957,8 @@ class Mediu(object):
 		return DOSAR_DATE, DOSAR_CACHE
 
 	def datePornire(self):
-		"""Numai citiri de sistem pe lucrator; cache-ul activ nu se sterge aici. HBQ0312A: tot aici se masoara datele
-		aplicatiilor si, cu navigatorul oprit, WAL-urile mari se trec in baze; ce trebuie desprins asteapta UI-ul."""
+		"""System reads only on worker; active cache is not cleared here. HBQ0312A: application data is measured here too,
+		and with the browser stopped, large WALs are moved to databases; what needs to be detached waits for the UI."""
 		self._dateWalGeneratie = None
 		try:
 			self._datePeste = pregatesteDate(DOSAR_DATE)
@@ -1967,7 +1968,7 @@ class Mediu(object):
 		return self.utilizator(), curata_cache(DOSAR_CACHE, CACHE_MAXIM_KB, sterge=False)
 
 	def dateOprire(self):
-		"""Trece WAL-urile ramase dupa iesire, inclusiv cea fortata, fara lucru SQLite pe interfata."""
+		"""Moves remaining WALs after exit, including the forced one, without SQLite work on the interface."""
 		from Tools.HdsFirScurt import FirScurt
 		generatie = self._dateWalGeneratie = object()
 		dosar = DOSAR_DATE
@@ -1988,7 +1989,7 @@ class Mediu(object):
 			_jurnal("WAL HbbTV lucrator: %s" % type(e).__name__)
 
 	def dosarePornire(self, utilizator, marime):
-		"""Pe UI, dupa reverificarea navigatorului: desprinde cache-ul vechi atomic."""
+		"""On UI, after browser re-verification: detach old cache atomically."""
 		_cereStergereaCache()
 		if marime > CACHE_MAXIM_KB and os.path.isdir(DOSAR_CACHE):
 			with _cacheLacat:
@@ -2004,7 +2005,7 @@ class Mediu(object):
 					os.rmdir(vechi)
 				raise
 			_cereStergereaCache(vechi)
-		# HBQ0312A: datele peste plafon, alese pe lucrator; aici navigatorul tocmai a fost reverificat oprit
+		# HBQ0312A: data over limit, selected on worker; here the browser has just been re-verified as stopped.
 		peste, self._datePeste = getattr(self, "_datePeste", None), None
 		if peste and peste[2]:
 			try:
@@ -2013,10 +2014,10 @@ class Mediu(object):
 				_jurnal("datele aplicatiilor HbbTV: %s" % type(e).__name__)
 		return self.dosare(utilizator, curata=False)
 
-	# ------------------------------------------------ starea pentru stratul H3
+	# ------------------------------------------------ state for H3 layer
 
 	def canal_curent(self):
-		"""(referinta canalului redat ca text, numele lui) sau ("", "")."""
+		"""(reference of the played channel as text, its name) or ("", "")."""
 		ref = self.session.nav.getCurrentlyPlayingServiceReference()
 		if ref is None:
 			return "", ""
@@ -2030,7 +2031,7 @@ class Mediu(object):
 		return ref.toString(), (nume or "").replace("\x86", "").replace("\x87", "")
 
 	def lista_canale(self, limita=LISTA_MAXIM):
-		"""Canalele buchetului de acum din lista de canale ([(referinta, nume)]), fara dosare si marcaje."""
+		"""Channels of the current bouquet from the channel list ([(reference, name)]), without folders and markers."""
 		rez = []
 		try:
 			from enigma import eServiceCenter
@@ -2048,7 +2049,7 @@ class Mediu(object):
 		return rez
 
 	def programe_canal(self):
-		"""EIT acum si urmeaza pentru canalul redat."""
+		"""EIT now and next for the played channel."""
 		rez = []
 		try:
 			service = self.session.nav.getCurrentService()
@@ -2099,7 +2100,7 @@ class Mediu(object):
 		return config_hbbtv(limba, audio, sub, model, versiune, self.memorie_libera_kb(), livrare)
 
 	def zap_la(self, ref):
-		"""Canalul cerut de aplicatie, prin lista de canale (ca ultimul canal si istoria sa ramana la zi) cand e in ea."""
+		"""Channel requested by the application, via the channel list (so the last channel and its history remain up to date) when it is in it."""
 		from enigma import eServiceReference
 		r = eServiceReference(ref)
 		try:
@@ -2117,7 +2118,7 @@ class Mediu(object):
 		return True
 
 	def zap_urmator(self, inainte=True):
-		"""nextChannel/prevChannel: ca P+/P- in bara (canalul urmator/anterior din buchet)."""
+		"""nextChannel/prevChannel: like P+/P- in the bar (next/previous channel in the bouquet)."""
 		from Screens.InfoBar import InfoBar
 		if InfoBar.instance is None:
 			return False
@@ -2127,7 +2128,7 @@ class Mediu(object):
 			InfoBar.instance.zapUp()
 		return True
 
-	# ------------------------------------------------ <video> HTML5: imprumutul decodorului (Components/HdsDecodorWeb.py)
+	# ------------------------------------------------ <video> HTML5: decoder loan (Components/HdsDecodorWeb.py)
 
 	def _notificator(self, fd, functie):
 		from enigma import eSocketNotifier
@@ -2136,15 +2137,15 @@ class Mediu(object):
 		return n
 
 	def decodor_porneste(self, asculta):
-		"""Serverul imprumutului -> calea socketului, sau None (imaginea fara hdsnav sau serverul nu porneste)."""
+		"""Loan server -> socket path, or None (image without hdsnav or server not starting)."""
 		self.decodor_opreste()
 		u = self.utilizator()
 		if u is None:
 			return None
 		from Components import HdsDecodorWeb as D
 		if D.webkit_cu_video(numai_stiut=True) is False:
-			return None                  # WebKit-ul fara video (sau fara /usr/bin/env): navigatorul porneste ca pana acum
-		# None (cautarea de la pornire inca merge): serverul porneste; pe un WebKit fara video nu-l cere nimeni
+			return None                  # WebKit without video (or without /usr/bin/env): browser starts as before
+		# None (startup search still works): server starts; on a WebKit without video no one requests it.
 		s = D.Server(asculta, self._notificator, u[1], u[2])
 		cale = s.porneste()
 		self._decodor = s if cale else None
@@ -2160,7 +2161,7 @@ class Mediu(object):
 		return server.cere_oprire() if server is not None else False
 
 	def decodor_opreste(self):
-		"""Serverul oprit, dispozitivele inapoi la root, procesele hdsnav ramase cu ele deschise oprite."""
+		"""Server stopped, devices back to root, hdsnav processes left with them open are stopped."""
 		s, self._decodor = getattr(self, "_decodor", None), None
 		if s is not None:
 			s.opreste()
@@ -2179,22 +2180,22 @@ class Mediu(object):
 		return True
 
 	def decodor_memorie_ok(self):
-		"""Pe placile HiSilicon cu showiframe (lib/dvb/hdspazavideo.h): False numai cand vmallocinfo arata ca lipseste
-		maparea memoriei ES (prima scriere in video0/audio0 ar fi un Oops). Pe celelalte placi: True."""
-		if not os.path.isdir("/proc/hisi/msp"):        # HdsEcranNegru.HISI_DIR: nu e HiSilicon
+		"""On HiSilicon boards with showiframe (lib/dvb/hdspazavideo.h): False only when vmallocinfo shows ES memory
+		mapping is missing (first write to video0/audio0 would be an Oops). On other boards: True."""
+		if not os.path.isdir("/proc/hisi/msp"):        # HdsEcranNegru.HISI_DIR: not HiSilicon.
 			return True
 		from Components import HdsPlatforma, HdsMemorieDriver
 		if not HdsPlatforma.cuMemorieEs() or HdsPlatforma.familiaLibreader():
-			return True               # familia libreader (SF8008 si celelalte) n-are maparea lui showiframe Dinobot
+			return True               # libreader family (SF8008 and others) does not have Dinobot's showiframe mapping.
 		return HdsMemorieDriver.mapareEs() != 0
 
 	def decodor_cu_imagine(self):
-		"""AS136: decodorul are cadre? True/False sau None (nod necitibil); vezi decodor_cu_imagine de mai sus."""
+		"""AS136: does the decoder have frames? True/False or None (unreadable node); see decodor_cu_imagine above."""
 		return decodor_cu_imagine()
 
 	def decodor_la_pornire(self):
-		"""La pornirea enigma2 (dupa o cadere a interfetei): video0/audio0 inapoi la root; WebKit-ul cu video se cauta pe
-		un fir separat (~0,9 s), ca la prima aplicatie raspunsul sa fie gata."""
+		"""At enigma2 startup (after an interface crash): video0/audio0 back to root; WebKit with video is searched on a separate
+		thread (~0.9 s), so that for the first application the response is ready."""
 		from Components import HdsDecodorWeb as D
 		u = self.utilizator()
 		D.recupereazaLaPornire(u[1] if u else None)
@@ -2204,7 +2205,7 @@ class Mediu(object):
 		return D.recuperareGata()
 
 	def opreste_serviciu(self):
-		"""video/broadcast stop(), setChannel(null), o aplicatie independenta de canal: canalul se opreste. -> referinta."""
+		"""video/broadcast stop(), setChannel(null), an application independent of the channel: the channel stops. -> reference."""
 		ref = self.ref_curent()
 		if ref:
 			self.session.nav.stopService()
@@ -2227,8 +2228,8 @@ class Mediu(object):
 				_jurnal("queued HbbTV message: %s" % pending.__class__.__name__)
 
 	def arata_incarcare(self, da, text=None):
-		"""Fereastra mica "se porneste aplicatia" (nemodala: bara si tastele ei raman active); text: altul
-		(caruselul care se incarca), None = cel obisnuit."""
+		"""Small "application starting" window (non-modal: bar and its keys remain active); text:
+		other (loading carousel), None = the usual one."""
 		if da:
 			if getattr(self, "_incarcare", None) is None:
 				self._incarcare = self.session.instantiateDialog(_ecrane()[0])
@@ -2244,12 +2245,12 @@ class Mediu(object):
 			self.session.deleteDialog(d)
 
 	def text_incarcare(self, text):
-		"""Fereastra mica cu textul dat (caruselul care se incarca)."""
+		"""Small window with the given text (loading carousel)."""
 		self.arata_incarcare(True, text)
 
 	def carusel(self, aplicatie, ref):
-		"""Sesiunea caruselului aplicatiei pe canalul redat (Components/HdsCaruselServer.SesiuneCarusel, nepornita):
-		demux-ul si PID-ul PMT ale serviciului redat (HdsAnalizaFlux.parametri), onid/tsid/sid din referinta."""
+		"""Application carousel session on the played channel (Components/HdsCaruselServer.SesiuneCarusel, not started):
+		demux and PMT PID of the played service (HdsAnalizaFlux.parametri), onid/tsid/sid from reference."""
 		from Components import HdsAnalizaFlux as AF
 		r = parte_ref(ref)
 		if r is None:
@@ -2258,9 +2259,9 @@ class Mediu(object):
 		return _server().SesiuneCarusel(p.get("demux"), p.get("pmt_pid"), r["onid"], r["tsid"], r["sid"], aplicatie)
 
 	def redeseneaza(self):
-		"""Dupa ce enigma2 a luat inapoi fb0: o fereastra transparenta pe tot ecranul, aratata si ascunsa dupa CURAT_MS
-		(doua desenari, deci amandoua paginile ecranului), ca nimic din pagina sa nu ramana pe ecran. O fereastra de
-		la o redesenare de dinainte, inca aratata, se ascunde intai."""
+		"""After enigma2 took back fb0: a transparent window over the whole screen, shown and hidden after
+		CURAT_MS (two drawings, so both screen pages), so that nothing from the page remains on screen. A window
+		from a previous redraw, still shown, is hidden first."""
 		if getattr(self, "_curat", (None, None))[0] is not None:
 			self._curat[1].stop()
 			self._dupaCurat()
@@ -2270,7 +2271,7 @@ class Mediu(object):
 		except Exception as e:
 			_jurnal("redesenare: %s" % e)
 			return
-		# ceasul si fereastra raman tinute aici pana la ascundere (un eTimer fara referinta s-ar sterge inainte)
+		# clock and window remain held here until hidden (an eTimer without reference would be deleted before).
 		self._curat = (d, self.ceas(self._dupaCurat))
 		self._curat[1].start(CURAT_MS, True)
 
@@ -2289,8 +2290,8 @@ _ECRANE = []
 
 
 def _ecrane():
-	"""Ferestrele (facute o data, la prima folosire): HdsHbbtvIncarcare (mica, sus in dreapta) si HdsHbbtvCurat
-	(transparenta, pe tot ecranul). Skinul le poate da; altfel cele de aici, dupa marimea ecranului."""
+	"""Windows (made once, at first use): HdsHbbtvIncarcare (small, top right) and HdsHbbtvCurat (transparent,
+	full screen). The skin can provide them; otherwise those from here, based on screen size."""
 	if _ECRANE:
 		return _ECRANE
 	from enigma import getDesktop
@@ -2327,7 +2328,7 @@ def _intreg(text, implicit=None):
 
 
 class Controlor(object):
-	"""Aplicatia HbbTV pornita la ROSU (una singura). Este si ascultatorul navigatorului (lansator.Ascultator)."""
+	"""HbbTV application started on RED (only one). It is also the browser listener (launcher.Listener)."""
 
 	def __init__(self, mediu):
 		self.m = mediu
@@ -2341,11 +2342,11 @@ class Controlor(object):
 		self._recuperareCeruta = None
 		self._ceas_recuperare = mediu.ceas(self._verificaRecuperare)
 		self._ceas_rosu = mediu.ceas(self._trimiteRosu)
-		self._ceas_rosu_urma = mediu.ceas(self._urmaresteRosu)   # ROSU-ul urmarit, la ROSU_PAS_MS
+		self._ceas_rosu_urma = mediu.ceas(self._urmaresteRosu)   # Tracked RED, at ROSU_PAS_MS
 		self._ceas_arata = mediu.ceas(self._termenArata)
 		self._ceas_automat = mediu.ceas(self._verificaAutomat)
-		# ROSU apasat inainte de AIT-ul canalului (ait_in_asteptare): {"ref", "la", "bara"} cat se asteapta; canalele pe care
-		# AIT-ul n-a venit in ROSU_ASTEAPTA_AIT_MS (acolo tasta nu se mai tine pana cand AIT-ul lor e citit o data)
+		# RED pressed before channel AIT (ait_in_asteptare): {"ref", "at", "bar"} while waiting; channels on which AIT
+		# did not arrive in ROSU_ASTEAPTA_AIT_MS (there the key is not held until their AIT is read once)
 		self._rosu_ait = None
 		self._ait_lipsa = set()
 		self._ceas_rosu_ait = mediu.ceas(self._verificaRosuAit)
@@ -2353,76 +2354,76 @@ class Controlor(object):
 		self._ceas_rosu_oprire = mediu.ceas(self._verificaRosuDupaOprire)
 		self._ev_canal = mediu.evenimente()
 		self._ev_ait, self._ev_eit = self._din_mediu("evenimente_info", ((), ()))
-		self._video_pus = None            # fereastra video scrisa de noi (720x576); None = ecran intreg
-		self._automat_refuzat = None      # canalul pe care pornirea automata nu se mai incearca (pana la urmatorul zap)
+		self._video_pus = None            # video window written by us (720x576); None = full screen.
+		self._automat_refuzat = None      # channel on which autostart is no longer attempted (until next zap).
 		self._ascultare_automata = False
-		self._desen_procesor = False      # GL a cazut o data: urmatoarele aplicatii pornesc direct pe procesor
-		# motivul: cercetarea pe firul ei, mesajul care o asteapta, ultimul motiv (web)
+		self._desen_procesor = False      # GL crashed once: subsequent applications start directly on the processor
+		# reason: research on its thread, message waiting for it, last reason (web).
 		self._diag = None
 		self._motiv_asteapta = None
 		self._ceas_motiv = mediu.ceas(self._verificaMotiv)
 		self._ultima = None
-		# caruselul (aplicatia numai prin DSM-CC): sesiunea tine cat se incarca si cat ruleaza aplicatia (nu e in _gol)
+		# carousel (application only via DSM-CC): session lasts as long as it loads and runs (not in _void).
 		self._car = None
-		self._car_asteapta = None      # {"rez", "ref", "inceput"} cat se asteapta fisierul de pornire
+		self._car_asteapta = None      # {"res", "ref", "start"} while waiting for the startup file.
 		self._pregatirePornire = None
 		self._car_text = None
 		self._ceas_carusel = mediu.ceas(self._verificaCarusel)
-		# filmele aplicatiilor (obiectul A/V): ceasul pozitiei si evenimentele playerului
+		# application movies (A/V object): position clock and player events.
 		self._ceas_av = mediu.ceas(self._avPas)
 		self._av_ev = self._din_mediu("av_evenimente", {}) or {}
-		self._ceas_anunt = mediu.ceas(self._anuntFilm)   # HBL1: motivul filmului cazut, in pagina, dupa ANUNT_FILM_MS
-		self._ceas_incarca = mediu.ceas(self._filmSeIncarca)   # AS136: se incarca filmul, cat decodorul n-are imagine
+		self._ceas_anunt = mediu.ceas(self._anuntFilm)   # HBL1: reason for crashed video, in page, after ANUNT_FILM_MS
+		self._ceas_incarca = mediu.ceas(self._filmSeIncarca)   # AS136: movie is loading, while decoder has no image.
 		self._film_anunturi = 0
 		self._gol()
 
 	def _gol(self):
-		"""Starea stratului H3 (aplicatia, masca, canalul oprit de ea, zap-ul cerut de ea)."""
-		self.strat = False             # stratul JS e in pagina ("HBBTV strat 1")
+		"""State of H3 layer (application, mask, channel stopped by it, zap requested by it)."""
+		self.strat = False             # JS layer is in the page ("HBBTV layer 1")
 		self._bc_stare = None
-		self.masca = None              # masca Keyset (None: fara strat, tastele ca in H2)
-		self.pornita = False           # prima pagina a venit
-		self._refuz_decodor_spus = None  # HBW1: ultimul refuz al decodorului scris in jurnal (_refuzDecodor)
-		self._asteapta_arata = False   # prima pagina a venit ascunsa, se asteapta show()
-		self._arata_cerut = False      # show() venit inainte de prima pagina sau cat bara nu era libera
+		self.masca = None              # Keyset mask (None: no layer, keys as in H2).
+		self.pornita = False           # first page arrived
+		self._refuz_decodor_spus = None  # HBW1: last decoder refusal written in log (_refuzDecodor).
+		self._asteapta_arata = False   # first page arrived hidden, waiting for show()
+		self._arata_cerut = False      # show() arrived before first page or while bar was not free.
 		self._rosu_in_asteptare = False
-		self._rosu_de_trimis = False    # AUTOSTART: VK_RED inca de trimis (o data)
-		self._aratata_vreodata = False  # a chemat show() macar o data (altfel, ascunsa, primeste numai culorile)
-		self.aplicatie = None          # (org, id) din AIT; None la o aplicatie independenta pornita din http
-		self.legata = True             # legata de canal (broadcast-related)
-		self.serviciu_oprit = None     # referinta canalului oprit de aplicatie
-		self._zap = None               # zap cerut de aplicatie, in asteptarea AIT-ului canalului nou
+		self._rosu_de_trimis = False    # AUTOSTART: VK_RED still to be sent (once).
+		self._aratata_vreodata = False  # called show() at least once (otherwise, hidden, receives only colors).
+		self.aplicatie = None          # (org, id) from AIT; None for an independent application started from http.
+		self.legata = True             # broadcast-related
+		self.serviciu_oprit = None     # reference of the channel stopped by the application
+		self._zap = None               # zap requested by application, waiting for new channel AIT.
 		self._ignora_pana = 0
-		self.fereastra = None          # pozitia si marimea video/broadcast (puncte CSS 1280x720)
+		self.fereastra = None          # position and size of video/broadcast (1280x720 CSS points).
 		self.ecran_intreg = False
-		self._inchidere = False        # inchide() cerut: imaginea pe tot ecranul, inainte de golirea stratului
-		self.video_legat = False       # video/broadcast legat de canal (bindToCurrentChannel / setChannel), fara release
-		self.fundal = False            # pornita automat, inca nevazuta (fara taste, fara ecran, show() tinut minte)
-		self._zap_om = None            # zap facut de om cu aplicatia pastrata, in asteptarea AIT-ului canalului nou
+		self._inchidere = False        # close() requested: full screen image, before clearing the layer.
+		self.video_legat = False       # video/broadcast bound to channel (bindToCurrentChannel / setChannel), without release.
+		self.fundal = False            # started automatically, not yet seen (no keys, no screen, show() remembered).
+		self._zap_om = None            # zap done by human with application kept, waiting for new channel AIT.
 		self._programe = None
 		self._ccid = {}
-		self._url = ""                 # adresa de pornire (pentru incarcarea din nou fara VK_RED)
-		self._tasta_pornire, self._masca_tasta = KEY_RED, MASCA_RED   # tasta de pornire trimisa de receptor (tasta_pornire)
-		self._rosu_trimis_la = None    # cand a plecat VK_RED trimis de receptor (nu de om)
-		self._aplicatie_noua_la = None # cand a pornit createApplication() o aplicatie noua, pana la documentul ei
-		self._reluata = False         # incarcata din nou fara VK_RED (o singura data)
-		self._rosu_urmarit = None      # VK_RED trimis de receptor, urmarit pe ecran: {gol, semn, pasi, vazut}
-		self._agent = ""               # partea HbbTV a User-Agent-ului aplicatiei de acum
-		self._profil = None            # profilul (HdsHbbtvAplicatii.alege_agent), sau None
-		self._cheie_trad = None        # cheia pornirii pentru traducerea textelor (traducere_hbbtv_web.py)
-		self._av = None                # filmul pornit de aplicatie (obiectul A/V), vezi _avPorneste
-		self._av_fereastra = None      # pozitia si marimea obiectului A/V (puncte CSS 1280x720)
+		self._url = ""                 # startup address (for reloading without VK_RED).
+		self._tasta_pornire, self._masca_tasta = KEY_RED, MASCA_RED   # start key sent by receiver (tasta_pornire)
+		self._rosu_trimis_la = None    # when VK_RED sent by receiver left (not by human).
+		self._aplicatie_noua_la = None # when createApplication() started a new application, until its document.
+		self._reluata = False         # reloaded without VK_RED (only once).
+		self._rosu_urmarit = None      # VK_RED sent by receiver, tracked on screen: {void, sign, steps, seen}.
+		self._agent = ""               # HbbTV part of the current application's User-Agent.
+		self._profil = None            # profile (HdsHbbtvAplicatii.alege_agent), or None.
+		self._cheie_trad = None        # startup key for text translation (traducere_hbbtv_web.py).
+		self._av = None                # movie started by the application (A/V object), see _avPorneste
+		self._av_fereastra = None      # position and size of A/V object (1280x720 CSS points).
 		self._av_ecran_intreg = False
-		self._av_piste = None          # ultimele piste de sunet trimise paginii
-		# <video> HTML5 (HVA-075): decodorul dat cu imprumut lui WebKit, vezi laDecodorCere
+		self._av_piste = None          # last audio tracks sent to page
+		# <video> HTML5 (HVA-075): decoder lent to WebKit, see laDecodorCere
 		self._decodor_imprumutat = False
-		self._dec_fereastra = None     # dreptunghiul elementului <video> (puncte CSS 1280x720)
-		self._canal_dupa_decodor = False  # release() venit cat <video> tinea decodorul: canalul porneste la "gata"
-		self._anunt_film = None        # HBL1: {"cheie", "url"} motivul filmului cazut inainte de prima imagine, de anuntat
-		self._anuntate = set()         # adresele filmelor al caror motiv s-a anuntat (o data pe adresa, cat tine aplicatia)
+		self._dec_fereastra = None     # rectangle of the <video> element (1280x720 CSS points)
+		self._canal_dupa_decodor = False  # release() arrived while <video> held the decoder: channel starts at "ready".
+		self._anunt_film = None        # HBL1: {"key", "url"} reason for movie crash before first image, to be announced.
+		self._anuntate = set()         # addresses of movies whose reason has been announced (once per address, as long as the application lasts).
 
 	def _din_mediu(self, nume, implicit, *argumente):
-		"""O metoda a Mediului care poate lipsi (Mediile de proba din H2 nu au partea H3)."""
+		"""A method of the Environment that might be missing (Test environments in H2 do not have the H3 part)."""
 		f = getattr(self.m, nume, None)
 		if f is None:
 			return implicit
@@ -2436,14 +2437,14 @@ class Controlor(object):
 		return self._din_mediu("timp", time.time())
 
 	def _agentPentru(self, url):
-		"""(partea HbbTV a User-Agent-ului, profilul sau None); Mediile de proba vechi: agentul receptorului."""
+		"""(HbbTV part of User-Agent, profile or None); Old test environments: receiver agent."""
 		r = self._din_mediu("agent_pentru", None, url)
 		if isinstance(r, tuple) and len(r) == 2 and r[0]:
 			return r[0], r[1]
 		return self.m.agent(), None
 
 	def _config(self):
-		"""Configuration/LocalSystem pentru pagina (cu valorile profilului, daca e)."""
+		"""Configuration/LocalSystem for the page (with profile values, if any)."""
 		c = self._din_mediu("config_hbbtv", {})
 		c = _aplicatii().config_cu_profil(c, self._profil) if self._profil else c
 		info = self._infoCarusel()
@@ -2451,20 +2452,20 @@ class Controlor(object):
 		return dict(c, carusel=info) if info else c
 
 	def _configPagina(self):
-		"""_config, cu "traducere" ({port, cheie}) cand "Tradu HbbTV" e pornita; numai pentru stdin (_trimite)"""
+		"""_config, with "translation" ({port, key}) when "Translate HbbTV" is on; only for stdin (_send)."""
 		c = self._config()
 		t = traducere_pagina(self._cheie_trad)
 		return dict(c, traducere=t) if t else c
 
 	def _laTraducere(self, element=None):
-		"""o setare a traducerii s-a schimbat (Components/HdsTraducereTexte.ascultaSchimbarile): config din nou"""
+		"""a translation setting has changed (Components/HdsTraducereTexte.ascultaSchimbarile): config again."""
 		if self.nav is not None and self.strat:
 			self._trimite("config")
 
-	# ------------------------------------------------ ROSU
+	# ------------------------------------------------ RED
 
 	def pornesteAdresa(self, adresa, ecran):
-		"""Aplicatie ceruta de un plugin prin URL, pe acelasi motor HbbTV al imaginii."""
+		"""Application requested by a plugin via URL, on the same HbbTV engine of the image."""
 		from urllib.parse import urlsplit
 		import weakref
 		if not isinstance(adresa, str) or not adresa or len(adresa) > 8192 or any(ord(c) < 32 for c in adresa):
@@ -2483,7 +2484,8 @@ class Controlor(object):
 			return None
 		if self._din_mediu("in_standby", False):
 			return None
-		if self.nav is not None or self._car_asteapta is not None or self._rosu_ait is not None or self.m.lansator().activ() is not None:
+		if (self.nav is not None or self.inPregatire() or self._car_asteapta is not None or self._rosu_ait is not None or
+				self.m.lansator().activ() is not None):
 			self.m.mesaj(_("Navigatorul web e deschis. Închide-l, apoi deschide din nou aplicația."))
 			return None
 		if self.m.in_timeshift():
@@ -2505,16 +2507,16 @@ class Controlor(object):
 		return self.nav
 
 	def rosu(self, bara=None):
-		"""Tasta ROSIE pe televizorul live: 1 daca a facut ceva (porneste, arata aplicatia pornita automat sau spune de ce
-		nu), 0 altfel. Cu HbbTV oprit din setari: 0 (tasta merge mai departe, nimic nu porneste)."""
+		"""RED key on live TV: 1 if it did something (starts, shows the autostarted application or says why
+		not), 0 otherwise. With HbbTV off in settings: 0 (key continues, nothing starts)."""
 		if not self._din_mediu("hbbtv_pornit", True):
 			return 0
 		if self._pregatirePornire is not None:
 			return 1
 		if self._car_asteapta is not None:
-			return 1                               # aplicatia se incarca deja din carusel
+			return 1                               # application is already loading from carousel.
 		if self._rosu_ait is not None:
-			return 1                               # ROSU tinut minte pana vine AIT-ul canalului
+			return 1                               # RED remembered until channel AIT arrives.
 		if self.nav is not None:
 			if self._inchidere:
 				if self._rosu_dupa_oprire is None:
@@ -2526,7 +2528,7 @@ class Controlor(object):
 			elif self.fundal:
 				self._dezvaluie()
 			elif self.strat and self.pornita and not self.aratat and not self._asteapta_arata:
-				# aplicatia ascunsa (nu s-a aratat sau a chemat hide()) cu masca fara ROSU: ROSU-ul omului tot la ea
+				# application hidden (has not shown or called hide()) with mask without RED: human's RED still to it.
 				self._rosu_trimis_la = None
 				self.nav.tasta(KEY_RED, 1)
 				self.nav.tasta(KEY_RED, 0)
@@ -2546,7 +2548,7 @@ class Controlor(object):
 		if fel == CARUSEL:
 			fel = self._pornesteCarusel(rez, ref)
 			if fel is None:
-				return 1                           # caruselul se incarca; navigatorul porneste din _verificaCarusel
+				return 1                           # carousel is loading; browser starts from _verifyCarousel.
 		if fel != PORNESTE:
 			_jurnal("ROSU: %s" % fel)
 			self.m.mesaj(text_mesaj(fel, _))
@@ -2557,11 +2559,11 @@ class Controlor(object):
 		return 1
 
 	def _asteaptaAit(self, rez, ref, bara):
-		"""ROSU apasat cat AIT-ul canalului redat nu e citit inca (ait_in_asteptare): tasta e tinuta minte si
-		_verificaRosuAit porneste aplicatia cand vine AIT-ul. False (ca inainte) in timeshift si pe canalul pe care AIT-ul
-		nu a venit data trecuta in ROSU_ASTEAPTA_AIT_MS (pana il citeste o data)."""
+		"""RED pressed while played channel AIT is not read yet (ait_in_asteptare): key is remembered and
+		_checkRosuAit starts the application when AIT arrives. False (as before) in timeshift and on the channel where AIT
+		did not arrive last time in ROSU_ASTEAPTA_AIT_MS (until it reads it once)."""
 		if not ait_in_asteptare(rez):
-			self._ait_lipsa.discard(ref)           # AIT-ul a venit pana la urma: data viitoare tasta se tine din nou
+			self._ait_lipsa.discard(ref)           # AIT arrived eventually: next time key is held again.
 			return False
 		if not ref or ref in self._ait_lipsa or self.m.in_timeshift(bara):
 			return False
@@ -2571,10 +2573,10 @@ class Controlor(object):
 		return True
 
 	def _verificaRosuAit(self):
-		"""La ROSU_AIT_PAS_MS cat ROSU e tinut minte: AIT-ul citit -> rosu() din nou (porneste aplicatia, sau o arata pe
-		cea pornita automat); alt canal, standby, HbbTV oprit sau alta fereastra deschisa peste bara (omul a apasat intre
-		timp MENU, OK...) -> renunta; ROSU_ASTEAPTA_AIT_MS trecut fara AIT -> renunta, iar pe acest canal tasta nu se mai
-		tine pana cand AIT-ul lui e citit o data."""
+		"""At ROSU_AIT_PAS_MS while RED is remembered: AIT read -> rosu() again (starts application, or shows the one started
+		automatically); other channel, standby, HbbTV stopped or another window opened over the bar (user pressed MENU,
+		OK... in the meantime) -> give up; ROSU_ASTEAPTA_AIT_MS passed without AIT -> give up, and on this channel the key
+		is not held until its AIT is read once."""
 		w = self._rosu_ait
 		if w is None:
 			self._ceas_rosu_ait.stop()
@@ -2606,7 +2608,7 @@ class Controlor(object):
 		if motiv is not None:
 			_jurnal("ROSU tinut minte: renuntat (%s)" % motiv)
 			if w["ref"] in self._ait_lipsa and motiv.startswith("AIT-ul"):
-				# HBL1: PMT-ul (citit, deci semnalul vine) anunta aplicatia, dar AIT-ul nu vine; omul afla de ce
+				# HBL1: PMT (read, so signal is coming) announces application, but AIT does not arrive; human finds out why.
 				self.m.mesaj(text_mesaj("ait-lipsa", _))
 				self._noteazaUltima("ait-lipsa", TEXTE["ait-lipsa"])
 			return
@@ -2618,7 +2620,7 @@ class Controlor(object):
 		self._rosu_dupa_oprire = None
 
 	def _verificaRosuDupaOprire(self):
-		"""O singura apasare, cel mult patru secunde; porneste numai dupa eliberarea navigatorului vechi."""
+		"""A single press, at most four seconds; starts only after releasing the old browser."""
 		w = self._rosu_dupa_oprire
 		if w is None:
 			self._ceas_rosu_oprire.stop()
@@ -2643,15 +2645,15 @@ class Controlor(object):
 		self.rosu(w["bara"])
 
 	def _pazaRosu(self):
-		"""ROSU apasat de om: inregistrarea care ruleaza sau memoria prea putina opresc pornirea cu un mesaj
-		limpede (timeshift-ul il spune hotarare_rosu). None: se poate porni."""
+		"""RED pressed by user: running recording or too little memory stop start with a clear
+		message (timeshift is told by hotarare_rosu). None: can start."""
 		if OPRESTE_LA_INREGISTRARE and self._din_mediu("inregistrare_pornita", False):
 			return "inregistrare"
 		self._memoriePutina()
 		return None
 
 	def _memoriePutina(self):
-		"""NAV10: sub MEMORIE_ROSU_KB (cu swap) aplicatia porneste oricum; numai anuntul pentru stick."""
+		"""NAV10: below MEMORIE_ROSU_KB (with swap) application starts anyway; only announcement for stick."""
 		if pePC():
 			return
 		mem = self._din_mediu("memorie_cu_swap_kb", None)
@@ -2661,10 +2663,10 @@ class Controlor(object):
 			_jurnal("memorie %d kB (cu swap), sub pragul de pornire: porneste oricum" % mem)
 			self._din_mediu("anunta_memorie_putina", None)
 
-	# ------------------------------------------------ caruselul DSM-CC
+	# ------------------------------------------------ DSM-CC carousel
 
 	def _infoCarusel(self):
-		""""carusel" pentru configurarea paginii (HdsCaruselServer.SesiuneCarusel.info), sau None."""
+		""""carousel" for page configuration (HdsCaruselServer.SesiuneCarusel.info), or None."""
 		car = getattr(self, "_car", None)
 		if car is None:
 			return None
@@ -2675,9 +2677,9 @@ class Controlor(object):
 			return None
 
 	def _pornesteCarusel(self, rez, ref):
-		"""ROSU pe o aplicatie numai prin carusel: sesiunea caruselului porneste (cititorul si serverul), fereastra mica
-		spune ca se incarca, EXIT si zap-ul renunta; _verificaCarusel porneste navigatorul. -> None cand a pornit, altfel
-		cheia mesajului (CARUSEL: caruselul e pe alt serviciu sau aplicatia nu are transport prin carusel)."""
+		"""RED on an application only via carousel: carousel session starts (reader and server), small window says
+		it's loading, EXIT and zap give up; _verifyCarousel starts browser. -> None when started, otherwise message
+		key (CAROUSEL: carousel is on another service or application has no transport via carousel)."""
 		if self.m.lansator().activ() is not None:
 			return "ocupat"
 		a = rez.get("aleasa") or {}
@@ -2709,8 +2711,8 @@ class Controlor(object):
 			self._din_mediu("text_incarcare", None, text)
 
 	def _verificaCarusel(self):
-		"""La CARUSEL_PAS_MS cat se incarca aplicatia din carusel (firul enigma2): textul cu partile venite; fisierul de
-		pornire gata -> navigatorul; altfel, la ce nu merge, un mesaj si caruselul se opreste."""
+		"""At CARUSEL_PAS_MS while application loads from carousel (thread enigma2): text with parts arrived; start
+		file ready -> browser; otherwise, at what doesn't work, a message and carousel stops."""
 		w = self._car_asteapta
 		if w is None or self._car is None:
 			self._ceas_carusel.stop()
@@ -2734,7 +2736,7 @@ class Controlor(object):
 		self._porneste(self._car.adresa(), w["rez"], w["ref"])
 
 	def _pasCarusel(self, w):
-		"""Un pas al asteptarii: None (se asteapta), PORNESTE, sau (cheia mesajului sau None, motivul din jurnal)."""
+		"""A step of waiting: None (waiting), STARTS, or (message key or None, reason from log)."""
 		if self._din_mediu("ref_curent", w["ref"]) != w["ref"]:
 			return None, "canalul schimbat"
 		if self._din_mediu("in_standby", False) or self._din_mediu("in_timeshift", False):
@@ -2764,8 +2766,8 @@ class Controlor(object):
 		return None
 
 	def _anuleazaCarusel(self, mesaj=None, motiv=""):
-		"""Incarcarea din carusel se opreste inainte de navigator: sesiunea (cititorul, serverul, dosarul), tastele,
-		ascultarea canalului, fereastra mica; mesajul (cheie din TEXTE) se arata si ramane pentru web."""
+		"""Loading from carousel stops before browser: session (reader, server, folder), keys, channel
+		listening, small window; message (key from TEXTS) is shown and remains for web."""
 		self._ceas_carusel.stop()
 		self._car_asteapta = None
 		self._opresteCarusel()
@@ -2786,6 +2788,10 @@ class Controlor(object):
 				car.opreste()
 			except Exception as e:
 				_jurnal("oprirea caruselului: %s" % e)
+
+	def inPregatire(self):
+		"""An application was asked for and its browser has not started yet."""
+		return self._pregatirePornire is not None or self._recuperareCeruta is not None
 
 	def _anuleazaPregatirea(self):
 		stare, self._pregatirePornire = self._pregatirePornire, None
@@ -2861,7 +2867,7 @@ class Controlor(object):
 			utilizator, date, cache = pregatite
 		self._gol()
 		if self._motiv_asteapta is not None:
-			self._motiv_asteapta["arata"] = False   # mesajul aplicatiei de dinainte nu mai apare peste cea noua
+			self._motiv_asteapta["arata"] = False   # previous application message no longer appears over the new one.
 		self.fundal = bool(automat)
 		self.ref = ref
 		self._url = url
@@ -2878,26 +2884,26 @@ class Controlor(object):
 		self._nume = a.get("nume") or ""
 		setari = dict(self.m.setari_navigator() or {})
 		if self._desen_procesor:
-			setari["desen"] = "procesor"   # GL a cazut la o aplicatie de dinainte (P1c h4-h6): direct pe procesor
+			setari["desen"] = "procesor"   # GL crashed at a previous application (P1c h4-h6): directly on processor.
 		hbbtv = {"agent": self._agent, "utilizator": utilizator[0] if utilizator else ""}
 		if setari.pop("hbbtv_clar", False):
-			# "HbbTV clar": WebKit deseneaza la marimea intreaga, fara marirea la copiere; oprita, nimic nu se schimba
-			# (lansatorul ramane la HBBTV_MARIRE_LA_COPIERE)
+			# "HbbTV clear": WebKit draws at full size, without scaling on copy; stopped, nothing changes
+			# (launcher remains at HBBTV_MARIRE_LA_COPIERE)
 			hbbtv["marire_copiere"] = False
 		cale_decodor = self._decodorPorneste()
 		if cale_decodor:
-			hbbtv["decodor"] = cale_decodor   # <video> pe placa (HVA-075): calea serverului, in mediul navigatorului
+			hbbtv["decodor"] = cale_decodor   # <video> on board (HVA-075): server path, in browser environment.
 		self.nav = L.Navigator(self, L.MOD_HBBTV, url, setari=setari, dosar_date=date,
 			dosar_cache=cache, hbbtv=hbbtv, stare_hbbtv=self._parti(lista=False))
 		_jurnal("pornire (%s%s, prioritatea %s)" % ("AUTOSTART" if self.autostart else "PRESENT",
 			", automata, ascunsa" if automat else "", a.get("prioritate", "-")))
 		if not automat:
-			self._legaTaste(True)   # pornita automat: telecomanda ramane toata a enigma2 pana la ROSU
+			self._legaTaste(True)   # started automatically: remote control remains entirely with enigma2 until RED.
 		self.m.asculta_nav(self._evenimentCanal, True)
 		self._ceas.start(VERIFICARE_MS, False)
 		nav = self.nav
 		if not nav.porneste() and self.nav is nav:
-			# porneste() a refuzat fara laOprit (de exemplu alt navigator deschis intre timp)
+			# starts() refused without laOprit (e.g., other browser opened in the meantime).
 			self.laOprit("pornire")
 
 	def _verificaRecuperare(self):
@@ -2925,19 +2931,19 @@ class Controlor(object):
 			return
 		self._porneste(url, rez, ref, automat)
 
-	# ------------------------------------------------ pornirea automata
+	# ------------------------------------------------ automatic startup
 
 	def porneste_ascultarea(self):
-		"""O singura data, la pornirea enigma2 (porneste): evenimentele canalului redat pentru pornirea automata."""
+		"""Once, at enigma2 startup (starts): played channel events for autostart."""
 		if not self._ascultare_automata:
 			self._ascultare_automata = True
 			self.m.asculta_nav(self._evenimentAutomat, True)
 
 	def _evenimentAutomat(self, ev):
-		# chemat din Navigation.dispatchEvent: nicio exceptie nu iese
+		# called from Navigation.dispatchEvent: no exception exits.
 		try:
 			if ev in self._ev_canal:
-				self._automat_refuzat = None   # canal nou: pornirea automata se incearca din nou
+				self._automat_refuzat = None   # new channel: autostart is attempted again.
 				self._ceas_automat.stop()
 			elif ev in self._ev_ait:
 				self._ceas_automat.start(AUTOMAT_DUPA_MS, True)
@@ -2945,9 +2951,11 @@ class Controlor(object):
 			_jurnal("pornirea automata: %s" % e)
 
 	def laSetareaHbbtv(self, pornita):
-		"""Setarea principala „HbbTV” schimbata: oprita -> orice aplicatie HbbTV se inchide pe loc; pornita -> pornirea
-		automata (daca e pornita si ea) se verifica pe canalul de acum."""
+		"""Main "HbbTV" setting changed: off -> any HbbTV application closes immediately; on -> autostart
+		(if it is also on) is checked on current channel."""
 		if not pornita:
+			self._ceas_rosu_ait.stop()
+			self._rosu_ait = None
 			self._anuleazaPregatirea()
 			self._ceas_automat.stop()
 			if self._car_asteapta is not None:
@@ -2959,8 +2967,8 @@ class Controlor(object):
 			self._ceas_automat.start(AUTOMAT_DUPA_MS, True)
 
 	def laSetareaAutomata(self, pornita):
-		"""Setarea schimbata (pe televizor sau din web): pornita -> verificarea pe canalul de acum; oprita -> aplicatia
-		pornita automat si inca nevazuta se inchide."""
+		"""Setting changed (on TV or from web): on -> check on current channel; off -> autostarted
+		application still unseen closes."""
 		if pornita:
 			self._automat_refuzat = None
 			self._ceas_automat.start(AUTOMAT_DUPA_MS, True)
@@ -2968,8 +2976,8 @@ class Controlor(object):
 			self.inchide(motiv="pornirea automata oprita din setari")
 
 	def _paza(self):
-		"""De ce nu poate porni (sau ramane) o aplicatie nevazuta: "standby", "timeshift", "inregistrare", "memorie", sau
-		None. Pragul memoriei: MEMORIE_AUTOSTART_KB la pornire, MEMORIE_FUNDAL_KB cat ruleaza nevazuta."""
+		"""Why an invisible application cannot start (or remain): "standby", "timeshift", "recording", "memory", or None.
+		Memory threshold: MEMORIE_AUTOSTART_KB at startup, MEMORIE_FUNDAL_KB while running invisible."""
 		if self._din_mediu("in_standby", False):
 			return "standby"
 		if self._din_mediu("in_timeshift", False):
@@ -2983,7 +2991,7 @@ class Controlor(object):
 		return None
 
 	def _verificaAutomat(self):
-		"""Canalul redat are in AIT o aplicatie AUTOSTART cu adresa HTTP si setarea e pornita: porneste ascunsa."""
+		"""Played channel has in AIT an AUTOSTART application with HTTP address and setting is on: starts hidden."""
 		try:
 			if self._pregatirePornire is not None:
 				return
@@ -2993,7 +3001,7 @@ class Controlor(object):
 			if not self._din_mediu("hbbtv_pornit", True):
 				return
 			if self.m.lansator().activ() is not None:
-				return                          # navigatorul obisnuit sau interfata camului e deschisa
+				return                          # usual browser or CAM interface is open.
 			rez, ref = self.m.rezumat_canal()
 			if not ref or ref == self._automat_refuzat or not (rez or {}).get("autostart"):
 				return
@@ -3016,32 +3024,32 @@ class Controlor(object):
 			f(da)
 
 	def _dezvaluie(self):
-		"""ROSU pe o aplicatie pornita automat: se arata pe loc (daca a chemat show()) si primeste VK_RED; de aici e ca o
-		aplicatie pornita de om (tastele, termenul de show(), inchiderea)."""
+		"""RED on an autostarted application: shows immediately (if it called show()) and receives VK_RED; from here it is
+		like an application started by human (keys, show() term, closing)."""
 		self.fundal = False
 		self._automat_refuzat = None
 		self._legaTaste(True)
 		self._vizibil(True)
 		_jurnal("ROSU: aplicatia pornita automat se arata")
 		if not self.pornita:
-			# inca se incarca: ca la o pornire facuta de om, laPrimaPaginaAscunsa face restul (si ROSU dupa 1 s)
+			# still loading: like a manual startup, laPrimaPaginaAscunsa does the rest (and RED after 1 s)
 			self.autostart = True
 			self.m.arata_incarcare(True)
 			return
 		self._rosu_de_trimis = True
 		if self._arata_cerut:
-			self._cereArata()                  # VK_RED la ROSU_DUPA_ARATA_MS dupa aratare
+			self._cereArata()                  # VK_RED to ROSU_DUPA_ARATA_MS after showing
 		else:
-			self._asteapta_arata = True        # aplicatia se arata singura la ROSU (show()), altfel se inchide cu mesaj
+			self._asteapta_arata = True        # application shows itself at RED (show()), otherwise closes with message.
 			self._ceas_arata.start(TERMEN_ARATA_MS, True)
 			self._trimiteRosu()
 
 	def _treciInFundal(self):
-		"""Zap facut de om cu pornirea automata pornita: aplicatia se ascunde (enigma2 ia ecranul si telecomanda inapoi,
-		imaginea pe tot ecranul) si ramane pornita, nevazuta, pana la AIT-ul canalului nou."""
+		"""Zap done by human with autostart on: application hides (enigma2 takes screen and remote back,
+		full screen image) and remains started, unseen, until new channel AIT."""
 		if self.aratat:
 			self.aratat = False
-			self._arata_cerut = True           # la ROSU se arata din nou cum era
+			self._arata_cerut = True           # at RED it shows again as it was.
 			self.nav.ascunde()
 			self._trimite("app")
 			self._ev({"ev": "vizibil", "v": False})
@@ -3058,12 +3066,12 @@ class Controlor(object):
 		self._aplicaFereastra()
 
 	def _pastreazaLaZap(self):
-		"""Zap facut de om: True daca aplicatia ramane pornita pana la AIT-ul canalului nou (pornirea automata pornita,
-		aplicatie legata de canal, din AIT, deja incarcata)."""
+		"""Zap done by human: True if application remains started until new channel AIT (autostart on, application
+		bound to channel, from AIT, already loaded)."""
 		if not (self.legata and self.aplicatie and self.pornita and not self.serviciu_oprit):
 			return False
 		if self._car is not None:
-			return False                       # caruselul e al canalului de dinainte
+			return False                       # carousel is from the previous channel.
 		if not self._din_mediu("autostart_pornit", False):
 			return False
 		if self._zap_om is None:
@@ -3094,8 +3102,8 @@ class Controlor(object):
 			self.inchide(motiv="fara AIT in canalul nou")
 
 	def _verificaAitAcum(self):
-		"""Un AIT nou pe acelasi canal (alta versiune): aplicatia legata de canal care nu mai e semnalata (KILL, scoasa)
-		se inchide (ETSI TS 102 796 cap. 6.2.2.3)."""
+		"""A new AIT on the same channel (other version): application bound to channel that is no longer signaled (KILL,
+		removed) closes (ETSI TS 102 796 ch. 6.2.2.3)."""
 		if self.nav is None or not self.legata or not self.aplicatie or self.serviciu_oprit:
 			return
 		st = self._din_mediu("stare_ait", {}) or {}
@@ -3103,12 +3111,12 @@ class Controlor(object):
 			self.inchide(motiv="oprita de AIT (nu mai e semnalata)")
 
 	def cedeaza(self):
-		"""Navigatorul obisnuit, interfata camului sau „Șterge datele HbbTV” vor locul (lansator.cedeaza): aplicatia
-		pornita automat si inca nevazuta se opreste pe loc. True daca locul e liber."""
+		"""Usual browser, CAM interface or "Clear HbbTV data" want the place (launcher.yields): autostarted
+		application still unseen stops immediately. True if place is free."""
 		if self.nav is None or not self.fundal:
 			return self.nav is None
 		f = getattr(self.nav, "opresteAcum", None)
-		self._automat_refuzat = self.ref       # nu porneste din nou pe acelasi canal pana la urmatorul zap
+		self._automat_refuzat = self.ref       # does not start again on the same channel until next zap.
 		self._motiv = "loc pentru alt navigator"
 		if f is None:
 			self.nav.opreste()
@@ -3116,22 +3124,22 @@ class Controlor(object):
 		f()
 		return self.nav is None
 
-	# ------------------------------------------------ filmele aplicatiilor (obiectul A/V)
+	# ------------------------------------------------ application movies (A/V object)
 	#
-	# Pagina cere filmul prin obiectul A/V (hds-hbbtv.js, numai cu un lansator care lasa comanda "av"): "av porneste <id>
-	# <base64 adresa> <tip>". Filmul merge pe playerul receptorului (Mediu.av_reda: serviciul 4097, GStreamer), pe
-	# acelasi decodor ca si canalul: canalul se opreste ca la video/broadcast stop() (serviciu_oprit) si porneste din nou la
-	# bindToCurrentChannel, release, la zap-ul cerut de aplicatie sau la iesirea ei. Pozitia si starea se citesc la
-	# AV_PAS_MS si pleaca spre pagina ca eveniment {"ev": "av", "id", "joc", "poz", "lung", "viteza", "eroare"?};
-	# pistele de sunet ca {"ev": "av-piste", "id", "piste"}. Evenimentele serviciului cat merge filmul (inceputul,
-	# sfarsitul, tamponul, erorile, AIT-ul care lipseste) sunt ale filmului, nu un zap; un alt serviciu pornit peste el
-	# (zap facut de om) inchide aplicatia ca pana acum, fara sa mai porneasca vechiul canal.
+	# The page requests the movie via the A/V object (hds-hbbtv.js, only with a launcher that allows the "av" command): "av
+	# starts <id> <base64 address> <type>". The movie runs on the receiver's player (Mediu.av_reda: 4097 service,
+	# GStreamer), on the same decoder as the channel: the channel stops as in video/broadcast stop() (serviciu_oprit) and starts
+	# again at bindToCurrentChannel, release, at the zap requested by the application or at its exit. Position and
+	# status are read at AV_PAS_MS and sent to the page as event {"ev": "av", "id", "joc", "poz", "lung", "viteza",
+	# "eroare"?}; audio tracks as {"ev": "av-piste", "id", "piste"}. Service events while the movie is running
+	# (start, end, buffer, errors, missing AIT) belong to the movie, not a zap; another service started over it (zap
+	# made by the user) closes the application as before, without restarting the old channel.
 
 	def _avActiv(self):
 		return self._av is not None and self._av["joc"] in AV_ACTIV
 
 	def _avStare(self, **k):
-		"""Starea filmului spre pagina, cu id-ul cererii ei (pagina nu amesteca filmele vechi cu cel de acum)."""
+		"""Movie state to page, with its request id (page does not mix old movies with current one)."""
 		a = self._av
 		if a is None:
 			return
@@ -3163,7 +3171,7 @@ class Controlor(object):
 		elif sub == "text":
 			self._avText(v[0], v[1])
 		elif sub == "fereastra":
-			# fereastra vine de la obiectul activ si tine seama de setFullScreen lui (pe tot ecranul: 0 0 1280 720)
+			# window comes from active object and takes into account its setFullScreen (full screen: 0 0 1280 720).
 			if v[0] != self._av_fereastra or self._av_ecran_intreg:
 				self._av_fereastra, self._av_ecran_intreg = v[0], False
 				self._aplicaFereastra()
@@ -3173,7 +3181,7 @@ class Controlor(object):
 
 	def _avPorneste(self, ident, url, tip):
 		if self._decodor_imprumutat:
-			# ETSI TS 102 796 A.2.1: decodorul e al elementului <video>, deci obiectul A/V primeste playState 6, error 3
+			# ETSI TS 102 796 A.2.1: decoder belongs to <video> element, so A/V object receives playState 6, error 3.
 			_jurnal("film cerut prin obiectul A/V cat <video> tine decodorul: refuzat")
 			self._ev({"ev": "av", "id": ident, "joc": AV_EROARE, "eroare": AV_E_RESURSE, "poz": 0, "lung": 0, "viteza": 0})
 			return
@@ -3185,19 +3193,19 @@ class Controlor(object):
 			self._ev({"ev": "av", "id": ident, "joc": AV_EROARE, "eroare": AV_E_FORMAT, "poz": 0, "lung": 0, "viteza": 0})
 			return
 		oprit_acum = not self.serviciu_oprit
-		self._opresteServiciu()                # un singur decodor: canalul se opreste, ca la video/broadcast stop()
+		self._opresteServiciu()                # single decoder: channel stops, like at video/broadcast stop().
 		self._av = {"id": ident, "tip": t, "joc": AV_CONECTARE, "eroare": None, "poz": 0, "lung": 0, "viteza": 1,
 			"ref": "", "inceput": self._timp(), "pornit": False, "trimis_poz": 0, "trimis_la": 0, "url": url}
-		self._anunt_film = None                # un film nou cerut: motivul celui de dinainte nu se mai anunta
+		self._anunt_film = None                # new movie requested: reason for previous one is no longer announced.
 		self._av_piste = None
 		self._ignora_pana = self._timp() + IGNORA_ZAP_S
 		ref = self._din_mediu("av_reda", "", url)
 		if self._av is None:
-			return                             # oprit intre timp (un eveniment al serviciului)
+			return                             # stopped in the meantime (a service event).
 		if not ref:
 			self._avGata(AV_EROARE, AV_E_RESURSE)
 			if oprit_acum:
-				self._pornesteServiciu()       # playerul nu a pornit deloc: canalul oprit acum porneste la loc
+				self._pornesteServiciu()       # player did not start at all: channel stopped now starts back.
 			return
 		self._av["ref"] = ref
 		if t == "application/dash+xml":
@@ -3208,8 +3216,8 @@ class Controlor(object):
 		self._aplicaFereastra()
 
 	def _avGata(self, joc, eroare=None, anunta=True):
-		"""Filmul s-a terminat (AV_GATA), a cazut (AV_EROARE) sau a fost oprit (AV_OPRIT): playerul se opreste (decodorul
-		e liber), pagina afla starea; canalul porneste din nou abia la bindToCurrentChannel, release sau la iesire."""
+		"""Movie finished (AV_GATA), crashed (AV_EROARE) or stopped (AV_OPRIT): player stops (decoder is free),
+		page learns the status; channel starts again only at bindToCurrentChannel, release or exit."""
 		a = self._av
 		if a is None:
 			return
@@ -3218,9 +3226,9 @@ class Controlor(object):
 			a["dash"].close()
 		self._din_mediu("av_text_stop", None)
 		if joc == AV_EROARE and not a["pornit"]:
-			# HBL1: motivul se citeste inainte de oprirea playerului (dupa ea, informatia serviciului s-a dus)
+			# HBL1: reason is read before player stop (after it, service information is gone).
 			self._pregatesteAnunt(a, eroare)
-		# HBT2: si filmul a carui pornire inca asteapta (av_in_asteptare) se opreste; altfel ar porni dupa ce a fost oprit
+		# HBT2: The movie whose start is pending (av_in_asteptare) also stops; otherwise, it would start after being paused.
 		if a["ref"] and (self._din_mediu("ref_curent", "") == a["ref"] or self._din_mediu("av_in_asteptare", False, a["ref"])):
 			self._ignora_pana = self._timp() + IGNORA_ZAP_S
 			self._din_mediu("av_opreste", None)
@@ -3237,17 +3245,17 @@ class Controlor(object):
 		if self._av is not None:
 			self._avGata(AV_OPRIT, anunta=anunta)
 
-	# HBL1 (0.8.0; Lanus, Video Regione HD): filmul cerut de aplicatie cade inainte de prima imagine (fluxul lipsea la sursa:
-	# lista principala venea, variantele dadeau 404), aplicatia se intoarce la canal si omul nu afla de ce. Motivul se
-	# anunta in pagina (ev "anunt", hds-hbbtv.js anuntPagina; o fereastra enigma2 peste navigator l-ar ascunde si i-ar lua
-	# tastele), dupa ANUNT_FILM_MS, numai daca intre timp aplicatia n-a cerut alt film (reclama, reluare), o data pe adresa.
+	# HBL1 (0.8.0; Lanus, Video Regione HD): The movie requested by the application crashes before the first frame (stream missing at source:
+	# main list arrived, variants returned 404), the application returns to the channel, and the user is not informed why. The reason
+	# is announced on the page (ev "anunt", hds-hbbtv.js anuntPagina; an enigma2 window over the browser would hide it and intercept
+	# keys), after ANUNT_FILM_MS, only if the application hasn't requested another movie in the meantime (ad, resume), once per address.
 
 	def _pregatesteAnunt(self, a, eroare):
 		url = a.get("url") or ""
 		if not url or url in self._anuntate or self.nav is None or not self.strat or self.fundal:
 			return
 		if eroare == AV_E_RESURSE:
-			return                                 # playerul nu a pornit deloc (av_reda ""): nu e despre fluxul postului
+			return                                 # The player did not start at all (av_reda ""): this is not related to the channel stream.
 		cheie = av_cheie_anunt(eroare, self._din_mediu("av_motiv", ""))
 		self._anunt_film = {"cheie": cheie, "url": url}
 		self._ceas_anunt.start(ANUNT_FILM_MS, True)
@@ -3273,8 +3281,8 @@ class Controlor(object):
 			a["joc"] = AV_PAUZA if v == 0 else AV_REDA if a["pornit"] else AV_CONECTARE
 			if v and not a["pornit"]:
 				a["inceput"] = self._timp()
-			# HBB9: la reluare ceasul blocarii porneste de la capat; altfel, dupa o pauza mai lunga de AV_BLOCAT_S, pasul
-			# urmator (pozitia inca pe loc) l-ar pune pe loc in asteptare (2 -> 1 -> 4 spre pagina), ca la tamponul plin
+			# HBB9: On resume, the blocking timer restarts; otherwise, after a pause longer than AV_BLOCAT_S, the next
+			# step (position still stuck) would put it in pending (2 -> 1 -> 4 towards the page), like a full buffer.
 			a["poz_miscat"] = self._timp()
 		if accepted and a.get("quality_restore"):
 			a["quality_restore"]["paused"] = False
@@ -3285,13 +3293,13 @@ class Controlor(object):
 		a = self._av
 		if self._inchidere or not self._avActiv():
 			return
-		a.pop("cauta_amanat", None)          # ultima cerere o inlocuieste pe cea veche, inclusiv currentTime = 0
+		a.pop("cauta_amanat", None)          # The latest request replaces the old one, including currentTime = 0.
 		ok = bool(self._din_mediu("av_cauta", False, ms))
 		if self._av is not a:
 			return
 		if not ok and ms > 0:
-			# AS555: nici prima pozitie citita nu garanteaza ca serviciul primeste deja salturi.
-			# Acelasi mecanism acopera obiectul A/V si <video>, fara un al doilea salt dupa succes.
+			# AS555: Even the first read position does not guarantee that the service is already receiving
+			# jumps. The same mechanism covers the A/V object and <video>, without a second jump after success.
 			a["cauta_amanat"] = {"ms": ms, "pana": self._timp() + AV_TERMEN_CONECTARE_S}
 			_jurnal("cautare amanata pana cand playerul e gata")
 			return
@@ -3361,7 +3369,7 @@ class Controlor(object):
 		if not ref:
 			self._avGata(AV_EROARE, AV_E_RESURSE)
 			return
-		a.pop("cauta_amanat", None)            # HBB0612A: tinta veche nu mai cere salturi dupa schimbarea calitatii
+		a.pop("cauta_amanat", None)            # HBB0612A: The old target no longer requests jumps after a quality change.
 		a.update(ref=ref, quality=index, quality_restore=restore, pornit=False,
 			joc=AV_CONECTARE, inceput=self._timp(), poz=0, trimis_poz=0, viteza=1)
 		self._av_piste = None
@@ -3453,7 +3461,7 @@ class Controlor(object):
 			self._ev({"ev": "av-piste", "id": self._av["id"], "piste": p})
 
 	def _avPas(self):
-		"""La AV_PAS_MS cat merge filmul: pozitia, inceputul (prima pozitie peste 0), termenul de legare."""
+		"""At AV_PAS_MS while the movie is playing: position, start (first position above 0), binding term."""
 		a = self._av
 		if a is None or self.nav is None or a["joc"] not in AV_ACTIV:
 			self._ceas_av.stop()
@@ -3470,7 +3478,7 @@ class Controlor(object):
 			if p is not None:
 				self._avQualityRestore(a, p[0])
 				if a["pornit"] and a["joc"] in (AV_REDA, AV_ASTEAPTA):
-					# AS191: asteptarea (4) numai cand pozitia sta pe loc cel putin AV_BLOCAT_S; inapoi la 1 cand merge
+					# AS191: Pending (4) only when the position is stuck for at least AV_BLOCAT_S; back to 1 when it moves.
 					if p[0] != a["poz"]:
 						a["poz_miscat"] = acum
 						if a["joc"] == AV_ASTEAPTA:
@@ -3500,7 +3508,7 @@ class Controlor(object):
 				self._avStare()
 		except Exception as e:
 			_jurnal("film: %s" % e.__class__.__name__)
-			# Nici un callback de metadate sau pozitie cazut nu prelungeste legarea la nesfarsit.
+			# No metadata callback or failed position extends the binding indefinitely.
 			if self._av is a and not a["pornit"] and a["viteza"] != 0 and self._timp() - a["inceput"] > AV_TERMEN_CONECTARE_S:
 				self._avGata(AV_EROARE, AV_E_LEGATURA)
 
@@ -3538,7 +3546,7 @@ class Controlor(object):
 		return True
 
 	def _avCautaAmanata(self, a, acum, p):
-		"""Ultima tinta refuzata temporar; dupa primul succes se uita, chiar daca pozitia citita e inca veche."""
+		"""Last target temporarily refused; after the first success, it is ignored, even if the read position is still old."""
 		c = a.get("cauta_amanat")
 		if c is None:
 			return False
@@ -3586,9 +3594,9 @@ class Controlor(object):
 		return False
 
 	def _avEveniment(self, ev):
-		"""Un eveniment al serviciului cat merge un film al aplicatiei. True: e al filmului (nu un zap). Un alt serviciu
-		pornit peste film (zap facut de om, temporizator): filmul s-a dus, canalul oprit de aplicatie nu mai porneste (omul
-		a ales altul); False, ca paza obisnuita sa inchida aplicatia."""
+		"""A service event while an application movie is playing. True: it belongs to the movie (not a zap). Another service started over
+		the movie (zap performed by user, timer): the movie is gone, the channel stopped by the application does not restart (the user chose
+		another one); False, as a standard guard to close the application."""
 		a, e = self._av, self._av_ev
 		if a.get("switching"):
 			return True
@@ -3619,32 +3627,32 @@ class Controlor(object):
 				return True
 			self._avGata(AV_EROARE, error)
 		elif ev is not None and ev == e.get("bufer") and a["joc"] == AV_ASTEAPTA:
-			# AS191: tamponul plin scoate filmul din asteptare; golirea lui singura NU il pune in asteptare (GStreamer
-			# trimite evBuffering sub 100% si cand filmul merge, iar aplicatiile ca Persidera jump pornesc filmul din nou
-			# la orice stare diferita de 1 dupa ce au vazut 1): starea 4 vine din _avPas, cand pozitia sta pe loc
+			# AS191: A full buffer takes the movie out of pending; emptying it alone DOES NOT put it in pending (GStreamer
+			# sends evBuffering below 100% even when the movie is playing, and applications like Persidera jump start the movie
+			# again at any state other than 1 after seeing 1): state 4 comes from _avPas, when the position is stuck.
 			b = self._din_mediu("av_bufer", None)
 			if b is not None and b >= AV_BUFER_GATA:
 				a["joc"] = AV_REDA
-				# VOL9: ceasul blocarii porneste de la capat; altfel pasul urmator, cu pozitia inca pe loc (playerul abia
-				# porneste dupa tampon), vede blocarea de dinainte si il pune iar in asteptare (4 -> 1 -> 4 spre pagina)
+				# VOL9: The blocking timer restarts; otherwise, the next step, with the position still stuck (the player is just
+				# starting after the buffer), sees the previous block and puts it in pending again (4 -> 1 -> 4 towards the page).
 				a["poz_miscat"] = self._timp()
 				self._avStare()
 		elif ev is not None and ev == e.get("info") and a["pornit"]:
 			self._avPisteTrimise()
-		return True                            # AIT-ul si EIT-ul serviciului filmului nu sunt ale aplicatiei
+		return True                            # The AIT and EIT of the movie service do not belong to the application.
 
-	# ------------------------------------------------ <video> HTML5: decodorul dat cu imprumut lui WebKit (HVA-075)
+	# ------------------------------------------------ <video> HTML5: decoder lent to WebKit (HVA-075)
 	#
-	# Components/HdsDecodorWeb.py: serverul imprumutului porneste odata cu aplicatia (calea lui merge in mediul navigatorului,
-	# lansator.py) si se opreste la iesirea ei. La "cere" (WebKit creeaza primul sink al placii): filmul obiectului A/V se
-	# opreste, canalul se opreste (ca la obiectul A/V), dreptul pe video0/audio0 se da, "ok". Cat tine imprumutul (ETSI TS 102
-	# 796 A.2.1): bindToCurrentChannel, setChannel si zap-ul cerut de aplicatie primesc onChannelChangeError 11, obiectul A/V
-	# playState 6 cu error 3. La "gata" (sau legatura inchisa): dreptul inapoi; canalul NU porneste singur (hotararea
-	# video HTML5), ci la un release() venit intre timp, la bindToCurrentChannel sau la iesire. Abatere stiuta: A.2.1 nu
-	# lasa <video> sa ia decodorul cat ruleaza canalul; aici il ia si opreste canalul, ca obiectul A/V si ca televizoarele.
+	# Components/HdsDecodorWeb.py: the loan server starts with the application (its path goes into the browser environment, lansator.py)
+	# and stops at its exit. At "request" (WebKit creates the board's first sink): the A/V object movie stops, the channel stops
+	# (as with the A/V object), the right to video0/audio0 is granted, "ok". As long as the loan lasts (ETSI TS 102 796 A.2.1):
+	# bindToCurrentChannel, setChannel and the zap requested by the application receive onChannelChangeError 11, A/V object playState
+	# 6 with error 3. At "ready" (or closed connection): right back; the channel does NOT start by itself (video decision
+	# HTML5), but at a release() received in the meantime, at bindToCurrentChannel or at exit. Known deviation: A.2.1 does not let
+	# <video> take the decoder while the channel is running; here it takes it and stops the channel, like the A/V object and TVs.
 
 	def _decodorPorneste(self):
-		"""Serverul imprumutului pentru aplicatia de acum -> calea socketului (pentru mediul navigatorului) sau None."""
+		"""Loan server for the current application -> socket path (for the browser environment) or None."""
 		self._decodorOpreste()
 		return self._din_mediu("decodor_porneste", None, self)
 
@@ -3656,7 +3664,7 @@ class Controlor(object):
 		self._canal_dupa_decodor = False
 
 	def _decodorLaCanal(self):
-		"""Canalul cerut de aplicatie cat <video> tine decodorul: onChannelChangeError 11 (A.2.1). True = refuzat."""
+		"""Channel requested by the application while <video> holds the decoder: onChannelChangeError 11 (A.2.1). True = refused."""
 		if not self._decodor_imprumutat:
 			return False
 		_jurnal("canal cerut de aplicatie cat <video> tine decodorul: refuzat (11)")
@@ -3664,16 +3672,16 @@ class Controlor(object):
 		return True
 
 	def _refuzDecodor(self, motiv, text):
-		"""HBW1 (AS244, Lanus): refuzul decodorului pentru <video> se scrie in jurnal, o data pe motiv schimbat (o pagina
-		care cere in bucla nu umple jurnalul). Inainte nu lasa niciun rand si nu se vedea de ce dash.js primea
-		MEDIA_ERR_DECODE ("The receiver decoder is not available"). -> motivul."""
+		"""HBW1 (AS244, Lanus): Decoder refusal for <video> is written to the log, once per changed reason (a page requesting
+		in a loop does not fill the log). Previously, it left no line, and it wasn't clear why dash.js received
+		MEDIA_ERR_DECODE ("The receiver decoder is not available"). -> the reason."""
 		if getattr(self, "_refuz_decodor_spus", None) != motiv:
 			self._refuz_decodor_spus = motiv
 			_jurnal("<video>: decodorul refuzat (%s): %s" % (motiv, text))
 		return motiv
 
 	def laDecodorCere(self):
-		"""HdsDecodorWeb.Ascultator: True (decodorul e al navigatorului) sau motivul refuzului (un cuvant)."""
+		"""HdsDecodorWeb.Ascultator: True (decoder belongs to the browser) or the refusal reason (one word)."""
 		if self._inchidere:
 			return self._refuzDecodor("aplicatie", "navigatorul se inchide")
 		if self.nav is None or not self.pornita:
@@ -3718,9 +3726,9 @@ class Controlor(object):
 		self._ceas_incarca.start(FILM_INCARCA_MS, True)
 
 	def _filmSeIncarca(self):
-		"""AS136: decodorul e al navigatorului de FILM_INCARCA_MS si inca n-are imagine: un anunt scurt in pagina (se incarca filmul), repetat din
-		FILM_INCARCA_PAS_MS in FILM_INCARCA_PAS_MS (anuntul dispare singur) pana vine imaginea, se inchide filmul sau se
-		ajunge la FILM_INCARCA_MAXIM anunturi. Fara anunt cand pagina n-are strat sau aplicatia e in fundal."""
+		"""AS136: The decoder belongs to the browser for FILM_INCARCA_MS and still has no image: a short announcement on the page (movie loading), repeated from FILM_INCARCA_PAS_MS
+		to FILM_INCARCA_PAS_MS (the announcement disappears on its own) until the image arrives, the movie is closed, or FILM_INCARCA_MAXIM
+		announcements are reached. No announcement when the page has no layer or the application is in the background."""
 		if not self._decodor_imprumutat or self.nav is None:
 			return
 		if self._din_mediu("decodor_cu_imagine", None) is True:
@@ -3764,11 +3772,11 @@ class Controlor(object):
 			self._pornesteServiciu()
 		self._aplicaFereastra()
 
-	# ------------------------------------------------ fereastra video
+	# ------------------------------------------------ video window
 
 	def _fereastraDorita(self):
-		"""Fereastra video de acum (720x576) sau None = tot ecranul: numai cu aplicatia pe ecran, video/broadcast legat,
-		fara setFullScreen si fara canal oprit de aplicatie. Cat merge un film al aplicatiei: fereastra obiectului A/V."""
+		"""Current video window (720x576) or None = full screen: only with the application on screen, video/broadcast bound, without
+		setFullScreen and without channel stopped by the application. While an application movie is playing: A/V object window."""
 		if self.nav is None or self._inchidere or not self.aratat or self.fundal:
 			return None
 		if self._decodor_imprumutat:
@@ -3793,7 +3801,7 @@ class Controlor(object):
 		else:
 			_jurnal("imaginea canalului in fereastra %d,%d %dx%d (720x576)" % f)
 
-	# ------------------------------------------------ starea pentru pagina (stratul H3)
+	# ------------------------------------------------ state for page (H3 layer)
 
 	def _canal(self):
 		ref, nume = self._din_mediu("canal_curent", ("", ""))
@@ -3882,10 +3890,10 @@ class Controlor(object):
 		if self.nav is not None and self.strat:
 			self.nav.hbbtvEv(ev)
 
-	# ------------------------------------------------ cererile paginii (lansator.Ascultator.laHbbtv)
+	# ------------------------------------------------ page requests (launcher.Listener.laHbbtv)
 
 	def laHbbtv(self, comanda, argumente):
-		# Transportul poate livra comenzi ramase in coada dupa EXIT, pana iese procesul web.
+		# The transport can deliver commands remaining in the queue after EXIT, until the web process exits.
 		if self.nav is None or self._inchidere:
 			return
 		try:
@@ -3897,15 +3905,15 @@ class Controlor(object):
 		if comanda == "strat":
 			self.strat = bool(a) and a[0] == "1"
 			self._drm_anuntat = False
-			self._aplicatie_noua_la = None     # de aici, destroyApplication vine de la aplicatia noua
-			self._avOpreste()                  # documentul nou nu mai are obiectul A/V care l-a pornit
+			self._aplicatie_noua_la = None     # from here, destroyApplication comes from the new application
+			self._avOpreste()                  # the new document no longer has the A/V object that started it
 			if self.strat:
 				if self.masca is None:
 					self.masca = MASCA_MAXIM
-				# la pornire si dupa o repornire a lansatorului (pe procesor): toata starea, si lista canalelor
+				# at startup and after a launcher restart (on processor): full state, including channel list
 				self._trimite("app", "canal", "config", "programe", "taste", "lista")
 				if self.fundal and self.pornita:
-					self._vizibil(False)       # lansatorul repornit e iar vizibil pentru WebKit
+					self._vizibil(False)       # restarted launcher is visible to WebKit again
 			return
 		if comanda == "eroare-incarcare":
 			_jurnal("aplicatia pornita din alta nu s-a incarcat")
@@ -3924,8 +3932,8 @@ class Controlor(object):
 			return
 		if comanda == "distruge" and self._aplicatie_noua_la is not None and \
 				self._timp() - self._aplicatie_noua_la < DISTRUGE_DUPA_APLICATIE_S:
-			# "if (app.createApplication(url, false)) app.destroyApplication()": aplicatia de dinainte se inchide pe
-			# ea, nu navigatorul, altfel aplicatia noua (mediateca ARD, clipurile RTL) nu mai apuca sa porneasca
+			# "if (app.createApplication(url, false)) app.destroyApplication()": the previous application closes itself,
+			# not the browser, otherwise the new application (ARD media library, RTL clips) won't manage to start
 			_jurnal("destroyApplication al aplicatiei de dinainte, dupa pornirea celei noi: lasat")
 			return
 		if comanda in REACTII_ROSU:
@@ -3934,7 +3942,7 @@ class Controlor(object):
 			self._laAv(a)
 			return
 		if comanda in AV_OPRIT_DE and not (comanda == "canal" and a == ["-"]):
-			# un singur decodor: canalul cerut din nou (sau alta aplicatie) ia locul filmului; setChannel(null) nu
+			# single decoder: the channel requested again (or another application) takes the place of the movie; setChannel(null) does not
 			self._avOpreste(anunta=True)
 		if comanda == "arata":
 			self._cereArata()
@@ -3946,8 +3954,8 @@ class Controlor(object):
 				if (v & MASCA_MAXIM) != self.masca:
 					u = self._rosu_urmarit
 					if u is not None and u["gol"]:
-						# pe ecranul gol masca noua poate fi numai pregatirea aplicatiei (o aplicatie isi pune tastele la
-						# ~2 s dupa VK_RED si tot nu deseneaza nimic): tinuta minte, vezi _urmaresteRosu
+						# on the empty screen, the new mask can only be the application preparation (an application sets its
+						# keys ~2s after VK_RED and still draws nothing): kept in memory, see _urmaresteRosu
 						u["masca"] = True
 					else:
 						self._reactieRosu("masca")
@@ -3971,18 +3979,18 @@ class Controlor(object):
 		elif comanda == "elibereaza":
 			self.video_legat = False
 			if self._avActiv():
-				return                         # release() pe video/broadcast nu opreste filmul (canalul porneste dupa el)
+				return                         # release() on video/broadcast does not stop the movie (the channel starts after it)
 			if self._decodor_imprumutat:
-				self._canal_dupa_decodor = True   # canalul porneste cand <video> da decodorul inapoi
+				self._canal_dupa_decodor = True   # the channel starts when <video> returns the decoder
 				return
 			self._pornesteServiciu()
 			self._aplicaFereastra()
 		elif comanda == "opreste":
-			if not self._avActiv():            # canalul e deja oprit cat merge filmul
+			if not self._avActiv():            # the channel is already stopped while the movie is playing
 				self._opresteServiciu()
 		elif comanda == "canal":
 			if a and a[0] != "-" or len(a) > 1:
-				self.video_legat = True        # setChannel(canal) leaga obiectul (DAE 7.13.1)
+				self.video_legat = True        # setChannel(channel) binds the object (DAE 7.13.1)
 			self._cereCanal(a)
 			self._aplicaFereastra()
 		elif comanda in ("urmator", "anterior"):
@@ -4000,17 +4008,17 @@ class Controlor(object):
 				_jurnal("fereastra video ceruta gresit, nefolosita")
 			elif v != self.fereastra or self.ecran_intreg:
 				self.fereastra = v
-				self.video_legat = True        # pagina trimite fereastra numai pentru obiectul legat
-				# fereastra vine de la obiectul activ si tine deja seama de setFullScreen lui (pe tot ecranul trimite
-				# 0 0 1280 720); un "ecran-intreg 1" ramas de la alt obiect (ProSieben face un al doilea video/broadcast
-				# pentru meniu, masurat pe receptor) nu o mai acopera
+				self.video_legat = True        # the page sends the window only for the bound object; the
+				# window comes from the active object and already accounts for its setFullScreen (for full screen it sends 0
+				# 0 1280 720); a "full-screen 1" left over from another object (ProSieben makes a second video/broadcast for the
+				# menu, measured on the receiver) no longer covers it
 				self.ecran_intreg = False
 				_jurnal("fereastra video ceruta %d,%d %dx%d (puncte CSS)" % v)
 				self._aplicaFereastra()
 
 	def _tradu(self, a):
-		"""cererea de traducere a paginii prin punte ("tradu <id> <base64 al {t: [texte]}>"): raspunsul pleaca inapoi ca
-		eveniment "traducere" cu acelasi id"""
+		"""page translation request via bridge ("translate <id> <base64 of {t: [texts]}>"): the response goes back as a
+		"translation" event with the same id"""
 		if len(a) != 2 or not TRADU_ID.match(a[0] or ""):
 			return
 		try:
@@ -4025,17 +4033,17 @@ class Controlor(object):
 		if self.nav is None or self.aratat:
 			return
 		if self.fundal:
-			self._arata_cerut = True           # pornita automat: se arata abia la ROSU (_dezvaluie)
+			self._arata_cerut = True           # started automatically: shown only at RED (_dezvaluie)
 			return
 		if not self.pornita:
-			self._arata_cerut = True       # show() inainte de prima pagina: se face la prima pagina
+			self._arata_cerut = True       # show() before the first page: done at the first page
 			return
 		if not self.m.bara_libera():
 			if self._asteapta_arata:
-				# ca in H2: alta fereastra a enigma2 peste bara, aplicatia nu se arata
+				# like in H2: another enigma2 window over the bar, the application is not shown
 				self.inchide(motiv="alta fereastra peste bara")
 				return
-			self._arata_cerut = True       # se arata cand bara e din nou libera (_verifica)
+			self._arata_cerut = True       # shown when the bar is free again (_verifica)
 			self._ev({"ev": "vizibil", "v": False})
 			return
 		self._arata_cerut = False
@@ -4050,7 +4058,7 @@ class Controlor(object):
 		self._ev({"ev": "vizibil", "v": True})
 		self._aplicaFereastra()
 		if self._rosu_de_trimis:
-			self._ceas_rosu.start(ROSU_DUPA_ARATA_MS, True)   # aplicatia e gata: acum primeste ROSU-ul omului
+			self._ceas_rosu.start(ROSU_DUPA_ARATA_MS, True)   # application is ready: now it receives the user's RED
 
 	def _cereAscunde(self):
 		self._arata_cerut = False
@@ -4060,11 +4068,11 @@ class Controlor(object):
 		self.nav.ascunde()
 		self._trimite("app")
 		self._ev({"ev": "vizibil", "v": False})
-		self._aplicaFereastra()                # aplicatia ascunsa: imaginea canalului pe tot ecranul
+		self._aplicaFereastra()                # application hidden: channel image on full screen
 
 	def _termenArata(self):
-		"""Aplicatia nu s-a aratat in TERMEN_ARATA_MS: un mesaj scurt, dar ramane pornita, ascunsa (ETSI TS 102 796 cap.
-		6.2.2.4: o aplicatie legata de canal poate sta ascunsa); urmatorul ROSU ajunge la ea, zap-ul sau EXIT o inchid."""
+		"""The application did not show within TERMEN_ARATA_MS: a short message, but it remains running, hidden (ETSI TS
+		102 796 ch. 6.2.2.4: a channel-bound application can stay hidden); the next RED reaches it, zap or EXIT close it."""
 		if self.nav is not None and self._asteapta_arata:
 			_jurnal("aplicatia nu a chemat show() in %d s; ramane pornita, ascunsa" % (TERMEN_ARATA_MS // 1000))
 			self._asteapta_arata = False
@@ -4072,15 +4080,15 @@ class Controlor(object):
 			if not self._spuneMotivul("nu-s-a-aratat", self._url, self._agent, nav=self.nav):
 				self.m.mesaj(text_mesaj("nu-s-a-aratat", _))
 
-	# ------------------------------------------------ motivul
+	# ------------------------------------------------ reason
 
 	def _spuneMotivul(self, fel, url, agent, baza="", nav=None):
-		"""Mesajul cu motivul adevarat (HdsHbbtvAplicatii.motiv): cercetarea porneste pe firul ei, iar mesajul il arata
-		_verificaMotiv cand ea s-a terminat sau dupa MOTIV_ASTEPTARE_S. False cand Mediul nu stie (probele vechi): atunci
-		cel care cheama arata mesajul de pana acum."""
+		"""Message with the real reason (HdsHbbtvAplicatii.motiv): research starts on its thread, and _verificaMotiv
+		shows the message when it finishes or after MOTIV_ASTEPTARE_S. False when the Environment doesn't know (old tests):
+		then the caller shows the message so far."""
 		date = self._din_mediu("date_aplicatii", None)
 		if date is None or not url or url.startswith(ADRESA_LOCALA):
-			return False                       # aplicatia din carusel: nimic de cercetat pe internet
+			return False                       # carousel application: nothing to research on the internet
 		if self._motiv_asteapta is not None:
 			self._inchideMotivul()
 		self._diag = self._din_mediu("cercetare", None, url, agent)
@@ -4103,7 +4111,7 @@ class Controlor(object):
 			return
 		inchide = gata or acum >= a["capat"]
 		if not a["arata"] and not inchide:
-			return                                 # mesajul s-a aratat; se asteapta numai sfarsitul cercetarii
+			return                                 # message shown; waiting only for the end of the research
 		rez = c.rezultat() if c is not None and gata else None
 		cod = _aplicatii().motiv(a["fel"], a["url"], rez, a["date"], bool(self._din_mediu("canal_criptat", False)))
 		if a["arata"]:
@@ -4113,8 +4121,8 @@ class Controlor(object):
 			self._inchideMotivul(cod)
 
 	def _arataMotivul(self, a, cod, rez=None):
-		"""Mesajul pe televizor, numai daca nu s-a schimbat nimic intre timp: aceeasi aplicatie (sau niciuna), acelasi
-		canal, iar aplicatia care nu se aratase tot nu s-a aratat."""
+		"""Message on TV, only if nothing changed in the meantime: same application (or none), same channel, and
+		the application that didn't show still hasn't shown."""
 		if self.nav is not None and self.nav is not a["nav"]:
 			return
 		if a["fel"] == "nu-s-a-aratat" and (self.aratat or self.nav is None):
@@ -4124,7 +4132,7 @@ class Controlor(object):
 		self.m.mesaj(text_motiv(a["fel"], cod, a["baza"], _, text=_textCeas(cod, rez)))
 
 	def _inchideMotivul(self, cod=None):
-		"""Cercetarea s-a terminat (sau a trecut prea mult): motivul ramane pentru web si intra in jurnalul erorilor."""
+		"""Research finished (or took too long): the reason remains for the web and enters the error log."""
 		a, self._motiv_asteapta = self._motiv_asteapta, None
 		self._ceas_motiv.stop()
 		c, self._diag = self._diag, None
@@ -4141,10 +4149,10 @@ class Controlor(object):
 		self._ultima = {"motiv": motiv, "text": text, "ora": time.strftime("%H:%M")}
 
 	def _reiaFaraRosu(self):
-		"""Aplicatia cere sa se inchida (destroyApplication, window.close) la cel mult INCHISA_DUPA_ROSU_S dupa VK_RED
-		trimis de receptor: ROSU-ul nostru a inchis-o (vezi REIA_FARA_ROSU). Se ascunde si se incarca din nou de la
-		adresa de pornire, o singura data, fara VK_RED; daca nu se arata, termenul si mesajul obisnuit. True daca s-a
-		facut (atunci aplicatia nu se inchide)."""
+		"""Application requests to close (destroyApplication, window.close) at most INCHISA_DUPA_ROSU_S after
+		VK_RED sent by the receiver: our RED closed it (see REIA_FARA_ROSU). It hides and reloads from the
+		start address, once, without VK_RED; if it doesn't show, the usual term and message. True if done (then
+		the application does not close)."""
 		la = self._rosu_trimis_la
 		if not REIA_FARA_ROSU or la is None or self._reluata or not self._url or self.nav is None:
 			return False
@@ -4160,7 +4168,7 @@ class Controlor(object):
 		self._arata_cerut = False
 		self.masca = MASCA_MAXIM
 		self.video_legat, self.fereastra, self.ecran_intreg = False, None, False
-		self._refuz_decodor_spus = None  # HBW1: refuzul decodorului se scrie iar la aplicatia urmatoare
+		self._refuz_decodor_spus = None  # HBW1: decoder refusal is written again for the next application
 		self._aplicaFereastra()
 		self._trimite("app", "taste")
 		self._asteapta_arata = True
@@ -4190,8 +4198,8 @@ class Controlor(object):
 		if not a:
 			return
 		if a[0] == "-" and len(a) == 1:
-			# setChannel(null): aplicatia devine independenta de canal (cap. 6.2.2.6); cat merge un film, canalul e deja
-			# oprit
+			# setChannel(null): the application becomes channel-independent (ch. 6.2.2.6); while a movie is playing, the channel is already
+			# stopped
 			self.legata = False
 			if not self._avActiv():
 				self._opresteServiciu()
@@ -4208,7 +4216,7 @@ class Controlor(object):
 		self._zapAplicatie(lambda: self._din_mediu("zap_la", False, ref))
 
 	def _zapAplicatie(self, functie):
-		"""Zap cerut de aplicatie: nu o inchide; ramane numai daca e semnalata in canalul nou (_verificaZap)."""
+		"""Zap requested by the application: does not close it; remains only if signaled in the new channel (_verificaZap)."""
 		if self.nav is None:
 			return
 		if self._decodorLaCanal():
@@ -4227,7 +4235,7 @@ class Controlor(object):
 			return
 		self.ref = self._din_mediu("ref_curent", self.ref)
 		if self._car is not None:
-			# pistele caruselului sunt ale canalului de dinainte: aplicatia din carusel se inchide dupa zap
+			# carousel tracks belong to the previous channel: carousel application closes after zap
 			self._zap = None
 			self.inchide(motiv="zap cerut de aplicatia din carusel")
 			return
@@ -4265,30 +4273,30 @@ class Controlor(object):
 				self.aplicatie, self._nume = (a.get("org"), a.get("id")), a.get("nume") or ""
 			self.legata = True
 			if self.aratat:
-				self._cereAscunde()       # aplicatia noua, legata de canal, porneste ascunsa (cap. 6.2.2.4)
+				self._cereAscunde()       # new application, bound to the channel, starts hidden (ch. 6.2.2.4)
 			self._asteapta_arata = True
 			self._ceas_arata.start(TERMEN_ARATA_MS, True)
 		elif low.startswith(("http://", "https://")) and len(url) <= 2048 and not any(c in url for c in "\r\n "):
 			adresa = url
 			self.aplicatie, self.legata, self._nume = None, False, ""
-			self._opresteServiciu()        # independenta de canal: canalul nu mai e ales (cap. 6.2.2.6)
+			self._opresteServiciu()        # channel independence: the channel is no longer selected (ch. 6.2.2.6)
 		else:
 			self._ev({"ev": "aplicatie-eroare"})
 			return
 		_jurnal("aplicatie noua din cea de acum (%s)" % ("din AIT" if self.legata else "independenta de canal"))
-		self._rosu_trimis_la = None        # o inchidere a aplicatiei noi nu tine de VK_RED trimis celei de dinainte
+		self._rosu_trimis_la = None        # closing the new application is not related to the VK_RED sent to the previous one
 		self.masca = MASCA_MAXIM
-		# documentul nou incepe cu video/broadcast nelegat: imaginea pe tot ecranul pana cere altceva
+		# new document starts with unbound video/broadcast: image on full screen until it requests something else
 		self.video_legat, self.fereastra, self.ecran_intreg = False, None, False
-		self._refuz_decodor_spus = None  # HBW1: refuzul decodorului se scrie iar la aplicatia urmatoare
+		self._refuz_decodor_spus = None  # HBW1: decoder refusal is written again for the next application
 		self._aplicaFereastra()
 		self._trimite("app", "canal", "programe", "taste")
 		self.nav.url(adresa)
 		self._aplicatie_noua_la = self._timp()
 		if not self.legata and not self.aratat:
-			self._cereArata()              # aplicatiile independente se vad fara show() (cap. 6.2.2.4)
+			self._cereArata()              # independent applications are visible without show() (ch. 6.2.2.4)
 
-	# ------------------------------------------------ tastele
+	# ------------------------------------------------ keys
 
 	def _legaTaste(self, da):
 		if da == self._taste:
@@ -4313,6 +4321,11 @@ class Controlor(object):
 				self._inapoiApasat = None
 				apasare = None
 			if flag not in (0, 1) and (self.aratat or apasare is not None):
+				# The way out of an application that no longer answers Back (frozen, black screen): one press stays Back.
+				if (apasare is not None and apasare[0] == KEY_EXIT and self.nav is apasare[2] and self.nav is not None
+						and self._timp() - apasare[3] >= EXIT_TINUT_S):
+					self._inapoiApasat = None
+					self.inchide(motiv="EXIT tinut")
 				return 1
 			if flag == 1 and apasare is not None and apasare[0] == cod:
 				self._inapoiApasat = None
@@ -4320,7 +4333,7 @@ class Controlor(object):
 					self.nav.tasta(KEY_BACK, 0)
 				return 1
 		if cod == KEY_BACK and not self.aratat and not self.fundal and not self._ascunsa():
-			cod = KEY_EXIT  # aceeasi renuntare la pornirea in curs
+			cod = KEY_EXIT  # same cancellation of the ongoing startup
 		if self.nav is None:
 			if self._recuperareCeruta is not None:
 				if cod == KEY_EXIT and flag == 0:
@@ -4334,7 +4347,7 @@ class Controlor(object):
 				if cod == KEY_EXIT:
 					if flag == 0:
 						self._anuleazaCarusel(motiv="EXIT")
-					return 1                       # caruselul se incarca: EXIT renunta
+					return 1                       # carousel is loading: EXIT cancels
 				if tasta_la_incarcare(cod) == NIMIC:
 					return 1
 			return 0
@@ -4345,9 +4358,9 @@ class Controlor(object):
 			from Components.HdsAplicatii import exitInapoi
 			original = cod
 			cod = cod_inapoi(cod, True, self.masca if self.strat else None, exitInapoi())
-			self._inapoiApasat = (original, cod, self.nav)
+			self._inapoiApasat = (original, cod, self.nav, self._timp())
 		if not self.aratat and not ascunsa and not self.fundal:
-			# se incarca (pana la show() sau TERMEN_ARATA_MS): culorile nu deschid ecrane enigma2 peste aplicatie
+			# loading (until show() or TERMEN_ARATA_MS): colors do not open enigma2 screens over the application
 			fel = tasta_la_incarcare(cod, self.masca if self.strat else None, self.pornita, self._tasta_pornire)
 			if fel == APLICATIE:
 				v = VALOARE_TASTA.get(flag)
@@ -4369,12 +4382,12 @@ class Controlor(object):
 			if ascunsa and not self.m.bara_libera():
 				return 0
 			if ascunsa and not self._aratata_vreodata and cod not in (KEY_RED, KEY_GREEN, KEY_YELLOW, KEY_BLUE):
-				return 0                       # nevazuta inca: OK, sagetile si cifrele raman ale enigma2
+				return 0                       # not yet seen: OK, arrows, and digits remain enigma2's
 			v = VALOARE_TASTA.get(flag)
 			if v is not None:
 				if cod == KEY_RED:
-					self._rosu_trimis_la = None   # ROSU-ul omului: o inchidere dupa el e voita
-				self._reactieRosu("tasta omului")    # omul are telecomanda: fara VK_RED repetat de receptor
+					self._rosu_trimis_la = None   # user's RED: a closing after it is intentional
+				self._reactieRosu("tasta omului")    # user has the remote control: no VK_RED repeated by the receiver
 				self.nav.tasta(cod, v)
 		return 1
 
@@ -4395,11 +4408,11 @@ class Controlor(object):
 			if not self.pornita or not self._rosu_de_trimis:
 				return
 			if not (self.masca or 0) & self._masca_tasta:
-				self._rosu_in_asteptare = True   # trimis cand aplicatia isi pune tasta in masca
+				self._rosu_in_asteptare = True   # sent when the application puts its key in the mask
 				return
 		elif not self.aratat:
 			return
-		# AS281: aplicatia a pornit deja filmul; ROSU sintetic ar schimba pagina sau ar deschide VOD.
+		# AS281: the application has already started the movie; synthetic RED would change the page or open VOD.
 		if self.strat and self.aratat and self._avActiv():
 			self._rosu_in_asteptare = False
 			self._opresteUrmarirea()
@@ -4427,7 +4440,7 @@ class Controlor(object):
 		self.nav.tasta(self._tasta_pornire, 1)
 		self.nav.tasta(self._tasta_pornire, 0)
 		if semn is not None:
-			# ROSU-ul urmarit: o aplicatie care inca nu era gata il primeste din nou (o data), vezi urmare_rosu
+			# tracked RED: an application that wasn't ready yet receives it again (once), see urmare_rosu
 			gol = semn[0] < ROSU_DESEN_MINIM
 			lent = procesor_lent()
 			self._rosu_urmarit = {"gol": gol, "semn": semn, "pasi": 0, "vazut": 0, "lent": lent}
@@ -4441,7 +4454,7 @@ class Controlor(object):
 		self._ceas_rosu_urma.stop()
 
 	def _reactieRosu(self, motiv):
-		"""Aplicatia a facut ceva care arata ca a primit VK_RED (sau omul a luat telecomanda): fara repetare."""
+		"""The application did something showing it received VK_RED (or the user took the remote): no repetition."""
 		self._rosuCerereSemn = None
 		if self._rosu_urmarit is not None:
 			_jurnal("VK_RED primit de aplicatie (%s)" % motiv)
@@ -4488,7 +4501,7 @@ class Controlor(object):
 		if fapta == REACTIE:
 			_jurnal("VK_RED primit de aplicatie (ecranul)")
 		elif fapta == REPETA and u["gol"] and not nimic and u.get("masca"):
-			# masca noua, apoi semnul ei mic: aplicatia a primit tasta si a raspuns (o bara mica), fara alta tasta
+			# new mask, then its small sign: the application received the key and responded (a small bar), without another key
 			_jurnal("VK_RED primit de aplicatie (masca, apoi semnul ei)")
 		elif fapta == REPETA:
 			u["repetari"] = u.get("repetari", 0) + 1
@@ -4499,22 +4512,22 @@ class Controlor(object):
 			self.nav.tasta(self._tasta_pornire, 1)
 			self.nav.tasta(self._tasta_pornire, 0)
 			if nimic and u["repetari"] < ROSU_GOL_REPETARI:
-				# tot nimic pe ecran: aplicatia inca nu-si asculta tastele (uneori 4-9 s dupa show()); se urmareste
-				# mai departe si tasta pleaca din nou peste ROSU_SEMN_MAXIM_MS, pana la desen, tasta omului sau capat
+				# still nothing on screen: the application is not yet listening for keys (sometimes 4-9s after show());
+				# tracking continues and the key goes out again over ROSU_SEMN_MAXIM_MS, until drawing, user key, or end
 				u["pasi"], u["vazut"] = 0, 0
 				self._rosu_urmarit = u
 				self._ceas_rosu_urma.start(ROSU_PAS_MS, False)
 
 	def laIncarcare(self):
-		"""Lansatorul incepe o pagina noua (INCARCARE): dupa VK_RED, aplicatia l-a primit si merge mai departe. Filmul
-		pornit de pagina de dinainte se opreste (obiectul A/V pleaca odata cu ea)."""
+		"""Launcher starts a new page (INCARCARE): after VK_RED, the application received it and continues. The
+		movie started by the previous page stops (the A/V object leaves with it)."""
 		self._reactieRosu("pagina noua")
 		self._avOpreste()
 
-	# ------------------------------------------------ paza
+	# ------------------------------------------------ guard
 
 	def _evenimentCanal(self, ev):
-		# chemat din Navigation.dispatchEvent: nicio exceptie nu iese
+		# called from Navigation.dispatchEvent: no exception exits.
 		try:
 			if self.nav is None:
 				if self._pregatirePornire is not None and ev in self._ev_canal:
@@ -4527,11 +4540,11 @@ class Controlor(object):
 				return
 			if ev in self._ev_canal:
 				if self._zap is not None or self._timp() < self._ignora_pana:
-					return                     # schimbarea ceruta de aplicatie (setChannel, stop, release)
+					return                     # change requested by the application (setChannel, stop, release)
 				if self._pastreazaLaZap():
-					return                     # ramane (ascunsa) daca e semnalata si in canalul nou
+					return                     # remains (hidden) if signaled in the new channel as well
 				if self.serviciu_oprit and self._din_mediu("ref_curent", "") not in ("", self.serviciu_oprit):
-					self.serviciu_oprit = None     # omul a ales alt canal: cel oprit de aplicatie nu mai porneste
+					self.serviciu_oprit = None     # user chose another channel: the one stopped by the application does not restart
 				self.inchide(motiv="canalul schimbat")
 			elif ev in self._ev_ait:
 				if self._zap is not None:
@@ -4540,7 +4553,7 @@ class Controlor(object):
 					self._verificaZapOm()
 				else:
 					self._verificaAitAcum()
-					self._trimite("app")           # app.ait (de pornit prin dvb://current.ait) dupa AIT-ul nou
+					self._trimite("app")           # app.ait (to be started via dvb://current.ait) after the new AIT
 			elif ev in self._ev_eit and self.strat and self.legata and self._zap is None and self._zap_om is None:
 				p = self._programe_acum()
 				if p != self._programe:
@@ -4560,7 +4573,7 @@ class Controlor(object):
 				self.inchide(motiv="standby sau timeshift")
 				return
 			if OPRESTE_LA_INREGISTRARE and self._din_mediu("inregistrare_pornita", False):
-				# inregistrarea are intaietate (nevazuta: fara mesaj)
+				# recording has priority (unseen: no message)
 				self.inchide(None if self.fundal else "inregistrare-oprire", motiv="inregistrare")
 				return
 			if self.fundal and not self._din_mediu("autostart_pornit", False):
@@ -4582,7 +4595,7 @@ class Controlor(object):
 				return
 			if self._arata_cerut and self.pornita and not self._asteapta_arata and not self.fundal and self.m.bara_libera():
 				self._cereArata()
-			# NAV10: aplicatia vazuta cu swap-ul socotit; cea nevazuta pe memoria reala
+			# NAV10: application seen with swap calculated; the unseen one on real memory
 			mem = self.m.memorie_libera_kb() if self.fundal else self._din_mediu(
 				"memorie_cu_swap_kb", None) or self.m.memorie_libera_kb()
 			prag = MEMORIE_FUNDAL_KB if self.fundal else MEMORIE_OPRIRE_KB
@@ -4610,9 +4623,9 @@ class Controlor(object):
 			self._mesaj = mesaj
 		if motiv and not getattr(self, "_motiv", None):
 			self._motiv = motiv
-		# imaginea canalului pe tot ecranul INAINTE ca navigatorul sa-si goleasca stratul: altfel, intre golire si
-		# laOprit (oprirea WebKit, iesirea procesului), se vede o clipa imaginea mica din fereastra aplicatiei (masurat pe
-		# receptor: 200 ms)
+		# channel image on full screen BEFORE the browser clears its layer: otherwise, between clearing and laOprit
+		# (WebKit stop, process exit), the small image from the application window is seen for a moment (measured on
+		# receiver: 200 ms)
 		mica = self._video_pus is not None
 		self._inchidere = True
 		if self._av is not None:
@@ -4629,8 +4642,8 @@ class Controlor(object):
 			self.m.arata_incarcare(True)
 
 	def poateArata(self):
-		"""Fara strat (H2): prima pagina se arata pe loc, daca bara e libera. O aplicatie pornita automat nu se poate
-		tine ascunsa fara strat: se opreste (si nu se mai incearca pe acest canal)."""
+		"""No layer (H2): the first page is shown immediately, if the bar is free. An automatically started application cannot be
+		kept hidden without a layer: it stops (and is no longer attempted on this channel)."""
 		self.m.arata_incarcare(False)
 		if self.fundal:
 			_jurnal("pornirea automata cere stratul HbbTV; aplicatia se opreste")
@@ -4643,8 +4656,8 @@ class Controlor(object):
 		return True
 
 	def laPrimaPaginaAscunsa(self):
-		"""Cu strat: prima pagina a venit, aplicatia ramane ascunsa pana la show() (fereastra mica ramane). Pornita automat
-		: ramane nevazuta (fara cadre) pana la ROSU, fara termen si fara VK_RED."""
+		"""With layer: the first page arrived, the application remains hidden until show() (small window remains). Automatically
+		started: remains unseen (no frames) until RED, without term and without VK_RED."""
 		if self.nav is None:
 			return
 		self.pornita = True
@@ -4657,7 +4670,7 @@ class Controlor(object):
 		self._ceas_arata.start(TERMEN_ARATA_MS, True)
 		if self.autostart:
 			self._rosu_de_trimis = True
-			self._ceas_rosu.start(ROSU_FARA_ARATA_MS, True)   # rezerva: aplicatia care se arata abia la ROSU
+			self._ceas_rosu.start(ROSU_FARA_ARATA_MS, True)   # reserve: application that shows only at RED
 		if self._arata_cerut:
 			self._cereArata()
 
@@ -4679,8 +4692,8 @@ class Controlor(object):
 		pass
 
 	def _verificaDesenul(self):
-		"""GL a cazut in procesul web (randul "REZERVA procesor proces-web-cazut": Skia nu merge pe Mali-450):
-		aplicatiile urmatoare pornesc direct pe procesor, fara pornirea pierduta (pana la repornirea enigma2)."""
+		"""GL crashed in the web process (line "RESERVA procesor proces-web-cazut": Skia doesn't work on Mali-450):
+		subsequent applications start directly on the processor, without the lost startup (until enigma2 restart)."""
 		rezerva = str(getattr(self.nav, "rezerva", "") or "")
 		if "proces-web-cazut" in rezerva and not self._desen_procesor:
 			self._desen_procesor = True
@@ -4697,21 +4710,21 @@ class Controlor(object):
 		self._ceas_incarca.stop()
 		self.m.asculta_nav(self._evenimentCanal, False)
 		self.m.arata_incarcare(False)
-		# caruselul aplicatiei (daca a venit din el): cititorul, serverul si dosarul pleaca la orice inchidere
+		# application carousel (if it came from it): reader, server, and folder leave at any closing
 		self._ceas_carusel.stop()
 		self._car_asteapta = None
 		self._opresteCarusel()
 		nav, self.nav = self.nav, None
-		# inainte de _gol(): aplicatia pornise (prima pagina venise) sau se vazuse pe ecran macar o data
+		# before _gol(): the application had started (first page arrived) or had been seen on screen at least once
 		pornita, vazuta = self.pornita, self.aratat or self._aratata_vreodata
 		self.aratat = False
 		nevazuta, ref = self.fundal, self.ref
 		mesaj, self._mesaj = self._mesaj, None
 		motiv_jurnal, self._motiv = getattr(self, "_motiv", None), None
 		url, agent = self._url, self._agent
-		self._avOpreste()                      # filmul aplicatiei se opreste odata cu ea
-		self._decodorOpreste()                 # <video>: dreptul pe decodor inapoi, procesele ramase cu el oprite
-		self._aplicaFereastra()                # imaginea canalului pe tot ecranul la orice inchidere (si la cadere)
+		self._avOpreste()                      # application movie stops with it
+		self._decodorOpreste()                 # <video>: decoder rights returned, remaining processes with it stopped
+		self._aplicaFereastra()                # channel image on full screen at any closing (and on crash)
 		self._pornesteServiciu()
 		self._gol()
 		if nav is not None:
@@ -4720,28 +4733,28 @@ class Controlor(object):
 				curata()
 		_jurnal("inchisa (%s%s)" % (motiv or mesaj or motiv_jurnal or "de om", ", era nevazuta" if nevazuta else ""))
 		if nevazuta:
-			# pornita automat si nevazuta: niciun mesaj; se reporneste numai dupa o inchidere data de canal (zap); orice
-			# alta (destroyApplication, eroare, paza, cadere, locul cedat) o opreste pe acest canal pana la urmatorul zap
+			# automatically started and unseen: no message; restarts only after a closing given by the channel (zap); any
+			# other (destroyApplication, error, guard, crash, ceded place) stops it on this channel until the next zap
 			if motiv is not None or mesaj or motiv_jurnal not in INCHIDERI_DE_CANAL:
 				self._automat_refuzat = ref
 		elif mesaj:
 			self.m.mesaj(text_mesaj(mesaj, _))
 		elif motiv is not None and nav is not None:
-			# "nu a pornit" numai cand chiar nu a pornit; o aplicatie care a pornit (SAT.1 Gold: pe ecran 7 s, apoi
-			# caderea navigatorului) "s-a inchis"
+			# "did not start" only when it really didn't start; an application that started (SAT.1 Gold: on screen
+			# 7s, then browser crash) "closed"
 			L = self.m.lansator()
 			eroare = L.textEroare(motiv, _)
-			# fara prima pagina: motivul adevarat, daca se afla (adresa inexistenta, pagina mutata, fara internet ...);
-			# NAV10: navigatorul care lipseste sau se instaleaza acum are motivul stiut, fara cercetare pe internet
+			# without first page: real reason, if found (non-existent address, moved page, no internet...); NAV10:
+			# browser that is missing or installing now has the known reason, without internet research
 			if pornita or motiv in MOTIVE_NAVIGATOR_LIPSA or not self._spuneMotivul("nu-a-pornit", url, agent, baza=eroare):
 				self.m.mesaj(text_mesaj("s-a-inchis" if pornita else "nu-a-pornit", _) + "\n\n" + eroare)
 		elif motiv_jurnal == "destroyApplication" and not vazuta and nav is not None:
-			# aplicatia s-a inchis singura inainte sa se arate: altfel omul vede numai fereastra "se porneste" disparand
+			# application closed itself before showing: otherwise the user only sees the "starting" window disappearing
 			if not self._spuneMotivul("s-a-inchis-singura", url, agent):
 				self.m.mesaj(text_mesaj("s-a-inchis-singura", _))
 		if self._ascultare_automata:
-			# ETSI TS 102 796 cap. 6.2.2.3: dupa iesirea aplicatiei porneste din nou cea AUTOSTART (aici ascunsa); dupa un
-			# zap, cea a canalului nou
+			# ETSI TS 102 796 ch. 6.2.2.3: after application exit, the AUTOSTART one starts again (here hidden); after a zap,
+			# the new channel's one
 			self._ceas_automat.start(AUTOMAT_DUPA_MS, True)
 
 
@@ -4749,7 +4762,7 @@ _CONTROLOR = []
 
 
 def stareAsistenta():
-	"""Fotografia de acum, pe firul enigma2; citirea nu porneste aplicatia sau controlorul."""
+	"""Current snapshot, on the enigma2 thread; reading does not start the application or the controller."""
 	if not _CONTROLOR:
 		return {"controlor": False, "navigator": False}
 	c = _CONTROLOR[0]
@@ -4765,9 +4778,9 @@ _ASCULTA_TRADUCEREA = []
 
 
 def traducere_pagina(cheie):
-	""""traducere" pentru config-ul paginii: {port, cheie} cand "Tradu HbbTV" e pornita (port 0 cand interfata web nu
-	asculta: atunci scriptul paginii traduce numai prin puntea lansatorului 0.7.0), altfel None (fara cheie sau fara
-	modulul traducerii: nimic)"""
+	""""translation" for page config: {port, key} when "Tradu HbbTV" is on (port 0 when web interface is not
+	listening: then the page script translates only via the 0.7.0 launcher bridge), otherwise None (no key or no
+	translation module: nothing)"""
 	if not cheie:
 		return None
 	try:
@@ -4785,14 +4798,14 @@ def traducere_pagina(cheie):
 
 
 TRADU_ID = re.compile(r"^[0-9a-z]{1,16}$")
-TRADU_MAX_TEXTE = 60          # ca la HdsWebControl/traducere_hbbtv_web.py
+TRADU_MAX_TEXTE = 60          # like in HdsWebControl/traducere_hbbtv_web.py
 TRADU_MAX_TEXT = 1500
 
 
 def raspuns_traducere(cerere, X=None):
-	"""cererea paginii ({"t": [texte]}) -> raspunsul, ca la interfata web: {"result": True, "t": [traducerea | 0 | None]}
-	(0 = ramane originalul, None = inca se traduce: pagina cere din nou mai tarziu), {"result": False, "oprit": True}
-	cand setarea e oprita sau niciun serviciu nu e gata, {"result": False} pentru o cerere gresita. Nu arunca."""
+	"""page request ({"t": [texts]}) -> response, like the web interface: {"result": True, "t": [translation | 0 | None]}
+	(0 = original remains, None = still translating: page requests again later), {"result": False, "oprit": True}
+	when setting is off or no service is ready, {"result": False} for a wrong request. Does not throw."""
 	texte = cerere.get("t") if isinstance(cerere, dict) else None
 	if not isinstance(texte, list) or len(texte) > TRADU_MAX_TEXTE or not all(isinstance(t, str) and len(t) <= TRADU_MAX_TEXT
 			for t in texte):
@@ -4820,7 +4833,7 @@ def raspuns_traducere(cerere, X=None):
 
 
 def _asculta_traducerea(c):
-	"""o singura data: controlorul afla cand se schimba setarile traducerii (config trimis din nou)"""
+	"""once: the controller finds out when translation settings change (config sent again)"""
 	if _ASCULTA_TRADUCEREA:
 		return
 	try:
@@ -4832,8 +4845,8 @@ def _asculta_traducerea(c):
 
 
 def cheieTraducere():
-	"""cheia aplicatiei HbbTV de acum pentru traducerea textelor (HdsWebControl/traducere_hbbtv_web.py), sau None
-	cand nu ruleaza nicio aplicatie"""
+	"""current HbbTV application key for text translation (HdsWebControl/traducere_hbbtv_web.py), or None
+	when no application is running"""
 	if not _CONTROLOR or _CONTROLOR[0].nav is None:
 		return None
 	return _CONTROLOR[0]._cheie_trad
@@ -4861,18 +4874,18 @@ def controlor(session):
 
 
 def porneste(session):
-	"""O singura data, la pornirea enigma2 (mytest.py): fereastra video lasata mica de o aplicatie HbbTV inainte de o
-	cadere a interfetei se pune pe tot ecranul, dosarul caruselului ramas se sterge, iar controlorul asculta canalul redat pentru pornirea automata
-	(nu face nimic cat setarea e oprita)."""
+	"""Once, at enigma2 startup (mytest.py): video window left small by an HbbTV application before an interface
+	crash is set to full screen, remaining carousel folder is deleted, and the controller listens to the played channel for automatic startup
+	(does nothing while setting is off)."""
 	video_intreg_la_pornire()
 	try:
-		Mediu(session).decodor_la_pornire()   # <video> (HVA-075): dupa o cadere, video0/audio0 inapoi la root
+		Mediu(session).decodor_la_pornire()   # <video> (HVA-075): after a crash, video0/audio0 back to root
 	except Exception as e:
 		_jurnal("decodorul la pornire: %s" % e)
 	try:
-		# caruselul ramas de la o cadere a interfetei. Modulul serverului (http.server, socketserver, demux-ul
-		# caruselului) se importa numai cand chiar a ramas ceva: importul tinea firul interfetei 5-7 s la fiecare
-		# pornire (randul paznicului get_data <- porneste, 0.7.5), ca sa nu gaseasca de obicei nimic de sters
+		# carousel left from an interface crash. Server module (http.server, socketserver, carousel demux)
+		# is imported only when something actually remained: the import held the interface thread 5-7s at
+		# every startup (guard line get_data <- starts, 0.7.5), so it usually finds nothing to delete
 		if os.path.lexists(DOSAR_CARUSEL_RAMAS):
 			_server().curata(DOSAR_CARUSEL_RAMAS)
 	except Exception as e:
@@ -4883,10 +4896,23 @@ def porneste(session):
 
 
 def setari_salvate():
-	"""Dupa salvarea setarilor navigatorului (televizorul: ecrane.HdsNavigatorSetari.salveaza; web:
-	navigator_web.seteaza): HbbTV oprit -> orice aplicatie HbbTV se inchide pe loc; pornirea automata oprita -> cea
-	nevazuta se inchide, pornita -> se verifica pe canalul de acum. Notificarile config nu ajung aici la salvare
-	(changedFinal vine din onDeselect, iar din web deloc), de aceea chemarea e directa."""
+	"""After saving navigator settings (TV: ecrane.HdsNavigatorSetari.salveaza; web:
+	navigator_web.seteaza): HbbTV off -> any HbbTV application closes immediately; auto-start off -> unseen
+	application closes, on -> checks current channel. Config notifications do not reach here on save
+	(changedFinal comes from onDeselect, and from web not at all), hence the direct call."""
+	# Live DVB can already be reading the AIT before any application is opened.
+	h = _hbbtv()
+	enabled = h.hbbtv_pornit()
+	try:
+		from enigma import hdsSetAITReading
+	except ImportError:
+		pass  # Older bindings and standalone PC tests.
+	else:
+		hdsSetAITReading(enabled)
+	if not enabled:
+		watcher = h.urmaritor()
+		if watcher is not None:
+			watcher.clearAIT()
 	if not _CONTROLOR:
 		return
 	c = _CONTROLOR[0]
@@ -4897,7 +4923,7 @@ def setari_salvate():
 
 
 def apasaRosu(bara):
-	"""Din Screens/InfoBar.py: 1 cand ROSU a facut ceva, 0 cand tasta trebuie sa mearga mai departe."""
+	"""From Screens/InfoBar.py: 1 when RED did something, 0 when the key must proceed."""
 	try:
 		return controlor(bara.session).rosu(bara)
 	except Exception as e:
@@ -4906,14 +4932,14 @@ def apasaRosu(bara):
 
 
 def deschisa():
-	"""Aplicatia HbbTV e deschisa (sau porneste) acum, pornita de om sau aratata cu ROSU (nu cea pornita automat si inca
-	nevazuta)."""
+	"""HbbTV application is now open (or starting), launched by user or shown with RED (not the one started automatically and still
+	unseen)."""
 	return bool(_CONTROLOR and _CONTROLOR[0].nav is not None and not _CONTROLOR[0].fundal)
 
 
 def ultima():
-	"""Pentru web (/api/browser): motivul ultimei aplicatii HbbTV care nu a pornit, s-a inchis singura sau nu s-a
-	aratat: {"motiv", "text" (netradus, cheia din TEXTE), "ora"}, sau None. Fara adrese."""
+	"""For web (/api/browser): reason for the last HbbTV application that failed to start, closed itself, or did not
+	show: {"reason", "text" (untranslated, key from TEXTE), "time"}, or None. No addresses."""
 	if not _CONTROLOR or not _CONTROLOR[0]._ultima:
 		return None
 	return dict(_CONTROLOR[0]._ultima)

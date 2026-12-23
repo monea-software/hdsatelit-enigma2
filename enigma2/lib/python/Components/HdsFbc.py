@@ -2,7 +2,7 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 
-"""Topologia FBC si rutarea intrarilor fizice cerute deja prin configurarea tunerelor."""
+"""FBC topology and physical input routing already requested via tuner settings."""
 
 import re
 
@@ -27,9 +27,9 @@ def _numar(text):
 
 
 def _radacini(text):
-	"""Intrarile fizice din fbc_connect_choices. Doua forme: „0 1” si, la driverele Vu+ 4K (Duo4K cu 45308X FBC),
-	„0=A, 1=B”; fara forma a doua niciun demodulator nu era radacina, rutarea se oprea si toate ramaneau pe intrarea A
-	(sety, Vu+ Duo4K, 10.11.2026: cablul in A mergea numai cu tunerul B configurat)."""
+	"""Physical inputs from fbc_connect_choices. Two forms: "0 1" and, for Vu+ 4K drivers (Duo4K with 45308X
+	FBC), "0=A, 1=B"; without the second form no demodulator was a root, routing stopped and all remained on input A
+	(sety, Vu+ Duo4K, 10.11.2026: cable in A worked only with tuner B configured)."""
 	if not text:
 		return None
 	text = text.strip()
@@ -43,7 +43,7 @@ def _radacini(text):
 
 
 def descopera(tunere):
-	"""Intoarce {frontend: (rol, set_id)}. Numele singur nu dovedeste o legatura intre tunere."""
+	"""Returns {frontend: (role, set_id)}. The name alone does not prove a link between tuners."""
 	rezultat, grupe, fara_proc = {}, {}, {}
 	for tuner in tunere:
 		frontend = tuner.frontend_id
@@ -61,7 +61,7 @@ def descopera(tunere):
 
 	for set_id, frontends in grupe.items():
 		frontends.sort()
-		# Pentru acest API setul are opt demodulatoare. Cu o grupa incompleta nu ghicim indexul local.
+		# For this API the set has eight demodulators. With an incomplete group we do not guess the local index.
 		if len(frontends) != 8 or frontends[-1] - frontends[0] != 7:
 			continue
 		alegeri = []
@@ -76,8 +76,8 @@ def descopera(tunere):
 
 	for frontends in fara_proc.values():
 		frontends.sort()
-		# Rezerva pentru driverele Vu+ vechi: numai opt intrari consecutive, cu acelasi nume explicit FBC.
-		# set_id ramane necunoscut; aceasta recunoastere nu autorizeaza optimizari ale comenzilor SEC.
+		# Reserve for old Vu+ drivers: only eight consecutive inputs, with the same explicit FBC name.
+		# set_id remains unknown; this recognition does not authorize SEC command optimizations.
 		if len(frontends) == 8 and frontends[-1] - frontends[0] == 7:
 			for index, frontend in enumerate(frontends):
 				rezultat[frontend] = (RADACINA if index < 2 else LEGAT, None)
@@ -95,7 +95,7 @@ CHEI = ("fbc_connect", "fbc_link")
 
 
 def _grupa(tunere, set_id):
-	"""Cele opt demodulatoare ale setului `set_id`, in ordinea frontendurilor, sau None cand setul nu e confirmat."""
+	"""The eight demodulators of the `set_id` set, in frontend order, or None when the set is not confirmed."""
 	grupa = sorted((t for t in tunere if t.fbc_set_id == set_id), key=lambda t: t.frontend_id)
 	if len(grupa) != 8 or any(
 			t.fbc_role not in (RADACINA, LEGAT) or t.type not in ("DVB-S", "DVB-S2") for t in grupa):
@@ -107,12 +107,12 @@ def _grupa(tunere, set_id):
 
 
 def _scriePereche(frontend, dorit):
-	"""Scrie fbc_connect si fbc_link, in ordinea asta, MEREU, si cand /proc arata deja valoarea dorita: asa face
-	OE-Alliance enigma2 (fbc.cpp SetProcFBCID, GPL-2.0; cod nou). Pana la 0.7.5 se scria numai ce era altfel decat
-	valoarea citita, iar driverul GigaBlue (Quad 4K Pro, 45308X FBC) pare sa nu aplice o valoare care nu i-a fost
-	scrisa: /proc arata tunerul A pe 0 si B pe 1, dar B pierdea semnalul in aceeasi secunda in care A schimba tensiunea
-	sau trimitea comanda de motor, iar mufa motorului ramanea fara curent (asistenta 457322,
-	15.11.2026). Intoarce (reusit, valorile vechi); la o greseala pune la loc valorile vechi."""
+	"""Writes fbc_connect and fbc_link, in that order, ALWAYS, even when /proc already shows the desired value:
+	this is how OE-Alliance enigma2 does it (fbc.cpp SetProcFBCID, GPL-2.0; new code). Until 0.7.5 only what was
+	different from the read value was written, and the GigaBlue driver (Quad 4K Pro, 45308X FBC) seems not to
+	apply a value that was not written to it: /proc shows tuner A on 0 and B on 1, but B lost signal the same second A
+	changed voltage or sent a motor command, and the motor jack remained without power
+	(support 457322, 15.11.2026). Returns (success, old values); on error restores old values."""
 	vechi = tuple(_numar(_citeste(frontend, cheie)) for cheie in CHEI)
 	if vechi[0] is None or vechi[0] >= 8 or vechi[1] not in (0, 1):
 		print("[HdsFbc] rutare refuzata pentru frontend %d: proc lipsa sau nevalid" % frontend)
@@ -120,7 +120,7 @@ def _scriePereche(frontend, dorit):
 	incercate = []
 	try:
 		for cheie, anterior, valoare in zip(CHEI, vechi, dorit):
-			# Si scrierea care arunca exceptia poate sa fi ajuns partial la driver.
+			# Even the write that throws the exception may have partially reached the driver.
 			incercate.append((cheie, anterior))
 			_scrie(frontend, cheie, valoare)
 		if tuple(_numar(_citeste(frontend, cheie)) for cheie in CHEI) != tuple(dorit):
@@ -139,12 +139,12 @@ def _scriePereche(frontend, dorit):
 
 
 def ruteaza(tunere, sursa_slot, radacina_slot, legat=True):
-	"""Pune demodulatorul `sursa_slot` pe mufa radacinii `radacina_slot`, in acelasi set FBC confirmat: fbc_connect =
-	locul radacinii in set, fbc_link 1. Sursa poate fi o radacina (B legat de A) sau un demodulator legat (C..H), ca
-	setTunerLinked -> UpdateFBCID si AddLink in OE-Alliance enigma2 (fbc.cpp, GPL-2.0; cod nou). Pana in 0.7.7
-	demodulatoarele legate erau sarite: C pus "loopthrough to B" primea comenzile prin B, dar ramanea pe mufa A, deci
-	fara semnal cu cablul in B. Un demodulator legat nu are mufa lui, deci numai legat. Scrierea pleaca si cand valoarea
-	citita e deja cea dorita (_scriePereche)."""
+	"""Put demodulator `sursa_slot` on root jack `radacina_slot`, in the same confirmed FBC set: fbc_connect = root
+	location in set, fbc_link 1. Source can be a root (B linked to A) or a linked demodulator (C..H), like setTunerLinked
+	-> UpdateFBCID and AddLink in OE-Alliance enigma2 (fbc.cpp, GPL-2.0; new code). Until 0.7.7, linked demodulators
+	were skipped: C set to "loopthrough to B" received commands via B, but remained on jack A, so no signal with the
+	cable in B. A linked demodulator has no jack of its own, so only linked. Writing also starts when the read value is
+	already the desired one (_scriePereche)."""
 	pe_slot = dict((t.slot, t) for t in tunere)
 	sursa, radacina = pe_slot.get(sursa_slot), pe_slot.get(radacina_slot)
 	if sursa is None or radacina is None:
@@ -174,14 +174,14 @@ LEGATURI_FARA_CABLU = ("equal", "satposdepends")
 
 
 def capulLantului(tunere, slot, mod, legatDe, legatUnicable):
-	"""Radacina FBC a carei mufa o foloseste tunerul `slot` cand e legat de alt tuner, sau None.
+	"""FBC root whose jack the `slot` tuner uses when linked to another tuner, or None.
 
-	Se merge din tunerul de care e legat `slot` pe legaturile fara cablu propriu: "loopthrough to" si Unicable legat, la
-	orice tuner FBC, plus "equal to" si "second cable of motorized LNB" la demodulatoarele legate (C..H), care n-au mufa
-	lor. Primul tuner cu cablu propriu e capul: o radacina simpla sau avansata, sau o radacina "equal to" / "second cable"
-	(al doilea cablu are mufa lui; getRoot din NimManager trecea si de ea, spre mufa altui cablu). None cand lantul iese
-	din set, ajunge la un demodulator legat de sine statator sau la un tuner fara setari, ori se inchide in cerc.
-	`mod(s)`, `legatDe(s)` si `legatUnicable(s)` citesc configMode, connectedTo si tunerul Unicable legat (None daca nu)."""
+	Moving from the tuner to which `slot` is linked on links without their own cable: "loopthrough to" and Unicable linked, to
+	any FBC tuner, plus "equal to" and "second cable of motorized LNB" to linked demodulators (C..H), which have no jack of their
+	own. The first tuner with its own cable is the head: a simple or advanced root, or an "equal to" / "second cable" root (the
+	second cable has its own jack; getRoot from NimManager also passed through it, towards another cable's jack). None when the
+	chain exits the set, reaches a self-standing linked demodulator or a tuner without settings, or closes in a circle.
+	`mod(s)`, `legatDe(s)` and `legatUnicable(s)` read configMode, connectedTo and the linked Unicable tuner (None if not)."""
 	pe_slot = dict((t.slot, t) for t in tunere)
 	sursa = pe_slot.get(slot)
 	if sursa is None or sursa.fbc_set_id is None or sursa.fbc_set_id < 0:
@@ -207,11 +207,11 @@ def capulLantului(tunere, slot, mod, legatDe, legatUnicable):
 
 
 def legatInNucleu(tuner, mod):
-	"""True pentru un demodulator FBC legat (C..H) pus "equal to" sau "second cable of motorized LNB": in nucleu se
-	leaga de capul lantului ca un "loopthrough", ca toate comenzile (tensiune, ton, DiSEqC, motor) sa plece din radacina
-	care tine LNB-ul. Pana in 0.7.7 era tuner de sine statator: le trimitea din demodulatorul lui, care nu tine LNB-ul,
-	iar motorul nu se misca; in OE-Alliance un demodulator legat nu poate fi pus asa (numai "FBC automatic" sau SCR) si
-	DiSEqC 1.2 de pe el devine "none". Setarea omului ramane cum e scrisa."""
+	"""True for a linked FBC demodulator (C..H) set to "equal to" or "second cable of motorized LNB": in the kernel it links
+	to the head of the chain like a "loopthrough", so that all commands (voltage, tone, DiSEqC, motor) originate from the root
+	holding the LNB. Until 0.7.7 it was a self-standing tuner: it sent them from its own demodulator, which does not hold the
+	LNB, and the motor did not move; in OE-Alliance a linked demodulator cannot be set like that (only "FBC automatic" or SCR)
+	and DiSEqC 1.2 on it becomes "none". The human's setting remains as written."""
 	return getattr(tuner, "fbc_role", None) == LEGAT and mod in LEGATURI_FARA_CABLU
 
 
@@ -229,15 +229,15 @@ def _unicableLegat(tuner):
 
 
 def ruteazaIndependente(tunere):
-	"""La fiecare SecConfigure.update (si deci la pornire, din SecConfigure.__init__), inaintea legaturilor: fiecare
-	demodulator FBC care nu primeste mai jos o legatura primeste valorile implicite, scrise MEREU, ca OE-Alliance enigma2
-	(GPL-2.0, cod nou: la pornire eFBCTunerManager, apoi la fiecare reconfigurare sec.cpp clear() -> fbc.cpp
-	SetDefaultFBCID): o radacina pe mufa ei (fbc_connect = locul ei in set, fbc_link 0), iar un demodulator legat
-	nefolosit (nimic conectat) pe 0 si 0. Asa o intrare redevenita independenta nu ramane pe cablul vecinului, iar
-	driverul primeste valoarea si cand /proc o arata deja (_scriePereche, asistenta 457322).
-	Fara resetarea intermediara din clear(): o radacina care se leaga mai jos (loopthrough, Unicable legat) si un
-	demodulator legat folosit raman pentru linkNIMs -> ruteaza, deci fiecare primeste o singura pereche de scrieri, cu
-	valoarea finala. Intoarce cate demodulatoare au primit scrierea."""
+	"""At each SecConfigure.update (and thus at boot, from SecConfigure.__init__), before links: each FBC demodulator
+	that does not receive a link below receives default values, written ALWAYS, like OE-Alliance enigma2 (GPL-2.0, new code:
+	at boot eFBCTunerManager, then at each reconfiguration sec.cpp clear() -> fbc.cpp SetDefaultFBCID): a root
+	on its jack (fbc_connect = its location in set, fbc_link 0), and an unused linked demodulator (nothing connected)
+	on 0 and 0. This way an input that has become independent again does not remain on the neighbor's cable, and
+	the driver receives the value even when /proc already shows it (_writePair, support
+	457322). Without the intermediate reset from clear(): a root that links below (loopthrough, linked Unicable)
+	and a used linked demodulator remain for linkNIMs -> routes, so each receives a single pair of writes, with the
+	final value. Returns how many demodulators received the write."""
 	seturi = sorted(set(t.fbc_set_id for t in tunere if t.fbc_set_id is not None and t.fbc_set_id >= 0))
 	scrise = 0
 	for set_id in seturi:
@@ -251,12 +251,12 @@ def ruteazaIndependente(tunere):
 				continue
 			if tuner.fbc_role == RADACINA:
 				if mod == "loopthrough" or (mod == "advanced" and _unicableLegat(tuner)):
-					continue  # linkNIMs aplica mai jos legatura explicita, fara o resetare intermediara.
+					continue  # linkNIMs applies the explicit link below, without an intermediate reset.
 				dorit = (index, 0)
 			elif mod == "nothing":
 				dorit = (0, 0)
 			else:
-				continue  # demodulator legat folosit: neatins, ca pana acum
+				continue  # used linked demodulator: untouched, as before
 			reusit, vechi = _scriePereche(tuner.frontend_id, dorit)
 			if reusit:
 				scrise += 1

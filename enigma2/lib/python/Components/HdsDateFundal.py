@@ -1,22 +1,22 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Citire fara widgeturi pe un lucrator, rezultat publicat numai de ceasul interfetei.
+"""Read without widgets on a worker, result published only by the interface clock.
 
-PRF0312A (03.12.2026): si poarta pornirii. Masurat pe ZGEMMA H8.2H Plus .129: socketul web asculta de la ~28 s, dar API-ul
-raspundea abia la 78-104 s, fiindca dupa RunReactor firele de fundal (DVB-I, semnele bazei, ordinea modulelor, citirea
-modulelor, verificarea ECM, importuri) luau lacatul Python si firul principal ramanea cu 11-20 % din procesor; si InfoBar-ul
-se facea mai incet din acelasi motiv. Pornirile care nu trebuie la primul ecran asteapta poarta
-(dupaPornire, pe firul interfetei, in ordinea cererii, cate una la
-PAS_COADA_MS) sau o asteapta pe firul lor (asteaptaPornirea). Poarta se deschide cand bara canalului exista, un canal e
-pregatit (evUpdatedInfo, nu doar referinta ceruta la zap, sau receptorul e in standby) si ceasul vine la timp de LA_RAND
-ori la rand (aceeasi regula ca paza DVB-I a lui PRF0212A), dar cel tarziu la PORNIRE_MAX_S (asistentul primei porniri,
-receptor fara canale). Fara bucla (unelte, probe)
-poarta e deschisa: nimic nu asteapta."""
+PRF0312A (03.12.2026): and the startup gate. Measured on ZGEMMA H8.2H Plus. 129: web socket listens from ~28 s, but API responded
+only at 78-104 s, because after RunReactor background threads (DVB-I, base signs, module order, module reading, ECM check,
+imports) held the Python lock and the main thread remained with 11-20 % of the CPU; and the InfoBar was done slower for the same
+reason. Startups that are not required for the first screen wait for the gate (dupaPornire, on the
+interface thread, in request order, one at a time at PAS_COADA_MS)
+or wait for it on their own thread (asteaptaPornirea). The gate opens when the channel bar exists, a channel is ready
+(evUpdatedInfo, not just the reference requested at zap, or the receiver is in standby) and the clock arrives in time LA_RAND
+times in a row (same rule as PRF0212A's DVB-I guard), but at the latest at PORNIRE_MAX_S (first startup assistant,
+receiver without channels). Without loop (tools,
+probes) the gate is open: nothing waits."""
 import _thread
 import threading
 import time
 
-# Activat de aplicatie, dupa initializarea interfetei. Uneltele fara bucla raman sincrone.
+# Activated by application, after interface initialization. Tools without loop remain synchronous.
 interfataPornita = False
 
 PAS_S = 2
@@ -24,12 +24,12 @@ INTARZIERE_MAX_S = 0.5
 LA_RAND = 5
 PORNIRE_MAX_S = 300
 PAS_COADA_MS = 1500
-# VDU1412A (15.12.2026): dupa etapa „Pregatim interfata” (Components/HdsEtapaPornire.py) firul interfetei e liber imediat,
-# deci cele LA_RAND batai la timp veneau la ~25 s dupa aparitia interfetei (in 0.8.0 la ~53 s, fiindca InfoBar isi facea
-# munca dupa aratare): pornirile amanate si firele care asteapta poarta cadeau peste primele taste ale omului (Zgemma H8.2H
-# Plus .133: lista jos/sus 2,2-2,9 s la 13-17 s dupa poarta, la fel ca in 0.8.0 la 41-45 s dupa ea). Numai cand etapa a
-# rulat, poarta asteapta si LINISTE_DUPA_ETAPA_S de la prima bataie cu interfata gata (canalul pregatit); fara etapa
-# (asistent, mod sigur, unelte, probe) ca inainte. Termenul PORNIRE_MAX_S ramane.
+# VDU1412A (15.12.2026): after the "Preparing interface" stage (Components/HdsEtapaPornire.py) the interface thread is free
+# immediately, so the LA_RAND time beats came at ~25 s after the interface appeared (in 0.8.0 at ~53 s, because InfoBar did
+# its work after showing): deferred starts and waiting threads fell over the user's first keys (Zgemma H8.2H Plus .133: list
+# down/up 2,2-2,9 s at 13-17 s after the gate, same as in 0.8.0 at 41-45 s after it). Only when the stage has run, the
+# gate waits and LINISTE_DUPA_ETAPA_S from the first beat with the interface ready (channel prepared); without the stage
+# (wizard, safe mode, tools, probes) as before. The PORNIRE_MAX_S term remains.
 LINISTE_DUPA_ETAPA_S = 45
 
 _poarta = threading.Event()
@@ -38,19 +38,19 @@ _stare = {"paza": None, "coada": None, "deschisa_la": None, "motiv": None, "porn
 
 
 def pornireGata():
-	"""Adevarat dupa poarta (sau cand nu s-a pornit paza: unelte, probe, pluginuri incarcate fara interfata)."""
+	"""True after the gate (or when guard did not start: tools, probes, plugins loaded without interface)."""
 	return _poarta.is_set() or not _stare["pornita"]
 
 
 def asteaptaPornirea(secunde=PORNIRE_MAX_S):
-	"""Pe un fir de fundal, inaintea muncii grele: asteapta poarta (cel mult `secunde`). Fara paza pornita nu asteapta."""
+	"""On a background thread, before heavy work: wait for the gate (at most `secunde`). Without guard enabled, it does not wait."""
 	if not _stare["pornita"]:
 		return True
 	return _poarta.wait(secunde)
 
 
 class PornirePregatita:
-	"""Pregatire explicita fara obiecte GUI; aplicarea ramane pe firul interfetei."""
+	"""Explicit preparation without GUI objects; application remains on the interface thread."""
 	def __init__(self, pregateste, aplica):
 		self.pregateste, self.aplica = pregateste, aplica
 		self.pornita = self.gata = False
@@ -58,7 +58,7 @@ class PornirePregatita:
 
 	def _lucru(self):
 		try:
-			# Numai firul acesta, niciodata prioritatea procesului/interfetei.
+			# Only this thread, never process/interface priority.
 			import os
 			if hasattr(os, "setpriority"):
 				try:
@@ -81,7 +81,7 @@ class PornirePregatita:
 
 	def __call__(self):
 		if not self.pornita:
-			# Unelte fara bucla/paza: pastram executia directa, fara asteptare pe fir.
+			# Tools without loop/guard: we keep direct execution, without waiting on thread.
 			return self.aplica(self.pregateste())
 		if not self.gata:
 			raise RuntimeError("Pregatirea nu s-a terminat")
@@ -102,8 +102,8 @@ def _armeazaCoada(ms=PAS_COADA_MS, timer=None):
 
 
 def dupaPornire(functie, nume=None):
-	"""Pe firul interfetei. Fara paza pornita sau cu poarta deschisa si coada goala: functie() acum, ca inainte. Altfel la
-	rand dupa poarta, cate una la PAS_COADA_MS; o eroare ramane in jurnal si nu opreste coada."""
+	"""On the interface thread. Without guard enabled or with the gate open and queue empty: function() now, as before. Otherwise in line
+	after the gate, one at a time at PAS_COADA_MS; an error remains in the log and does not stop the queue."""
 	if _stare["oprita"]:
 		return False
 	if pornireGata() and not _coada and (not _stare["pornita"] or not isinstance(functie, PornirePregatita)):
@@ -145,7 +145,7 @@ def _pasCoada():
 
 
 def deschidePoarta(motiv="", timer=None):
-	"""O singura data: deschide poarta (firele care asteapta pornesc) si porneste coada, cate una la PAS_COADA_MS."""
+	"""Once: open the gate (waiting threads start) and start the queue, one at a time at PAS_COADA_MS."""
 	if _stare["oprita"] or _poarta.is_set():
 		return False
 	_stare["deschisa_la"] = time.monotonic()
@@ -158,8 +158,8 @@ def deschidePoarta(motiv="", timer=None):
 
 
 class PazaPornirii(object):
-	"""Pe firul interfetei, la PAS_S: poarta se deschide dupa LA_RAND batai la rand venite la timp (nici tarziu, nici in
-	rafala dupa un blocaj) cu bara canalului facuta si programul canalului pregatit sau standby; cel tarziu la PORNIRE_MAX_S."""
+	"""On the interface thread, at PAS_S: the gate opens after LA_RAND consecutive timely beats (neither late, nor in a
+	burst after a freeze) with the channel bar made and channel program ready or standby; at the latest at PORNIRE_MAX_S."""
 
 	def __init__(self, session, ceas=None, gata=None, timer=None, timerCoada=None):
 		self.session = session
@@ -180,12 +180,12 @@ class PazaPornirii(object):
 		self.timer.callback.append(self.tic)
 
 	def porneste(self):
-		# Referinta curenta exista deja la cererea zap-ului. Numai programul primit
-		# confirma ca prima acordare a trecut de SEC si ca decodorul poate porni.
+		# Current reference already exists at zap request. Only the received program
+		# confirms that the first tuning passed SEC and the decoder can start.
 		if self.session is not None:
 			self.evenimente = self.session.nav.event
-			# Inaintea pluginurilor: daca unul schimba canalul chiar in evUpdatedInfo,
-			# evStart al canalului nou trebuie sa ramana ultimul semn vazut aici.
+			# Before plugins: if one changes the channel even in evUpdatedInfo,
+			# evStart of the new channel must remain the last sign seen here.
 			self.evenimente.insert(0, self.eveniment)
 		_stare["pornita"] = True
 		_stare["paza"] = self
@@ -200,8 +200,8 @@ class PazaPornirii(object):
 			self.serviciuEsuat = False
 			self.la_rand = 0
 		elif ev == P.evTuneFailed or ev == getattr(P, "evUser", -256) + 16:
-			# Esueaza si playerul IPTV (de exemplu HTTP403), fara evUpdatedInfo.
-			# Canalul ramane esuat; numai asteptarea muncii amanate se incheie.
+			# IPTV player also fails (e.g., HTTP403), without evUpdatedInfo.
+			# Channel remains failed; only the wait for deferred work ends.
 			self.serviciuGata = False
 			self.serviciuEsuat = True
 			self.la_rand = 0
@@ -237,7 +237,7 @@ class PazaPornirii(object):
 			return False
 
 	def _linisteGata(self, acum):
-		"""Dupa etapa pornirii: cel putin LINISTE_DUPA_ETAPA_S de la prima bataie cu interfata gata; altfel adevarat."""
+		"""After the startup stage: at least LINISTE_DUPA_ETAPA_S from the first beat with the interface ready; otherwise true."""
 		if not _etapaFacuta():
 			return True
 		return self.gata_la is not None and acum - self.gata_la >= LINISTE_DUPA_ETAPA_S
@@ -268,7 +268,7 @@ class PazaPornirii(object):
 
 
 def _etapaFacuta():
-	"""Adevarat cand etapa „Pregatim interfata” a rulat inaintea aratarii InfoBar (VDU1412A)."""
+	"""True when "Preparing interface" stage ran before InfoBar showing (VDU1412A)."""
 	try:
 		import sys
 		E = sys.modules.get("Components.HdsEtapaPornire")
@@ -278,7 +278,7 @@ def _etapaFacuta():
 
 
 def oprestePorniri():
-	"""Shutdown GUI: niciun rezultat intarziat nu mai porneste servicii sau timere."""
+	"""Shutdown GUI: no delayed result starts services or timers anymore."""
 	_stare["oprita"] = True
 	if _stare["paza"] is not None:
 		_stare["paza"].opreste()
@@ -288,7 +288,7 @@ def oprestePorniri():
 
 
 def pornestePaza(session):
-	"""Din mytest.py, dupa Session si inaintea pornirilor amanate. Orice eroare deschide poarta (nimic nu ramane oprit)."""
+	"""From mytest.py, after Session and before deferred boots. Any error opens the gate (nothing remains stopped)."""
 	try:
 		if _stare["oprire"] is None:
 			from twisted.internet import reactor
@@ -358,5 +358,5 @@ class Citire:
 		self.inchis = True
 		self.ultima = None
 		self.timer.stop()
-		# Rezultatul unui I/O deja pornit este abandonat; firul nu este asteptat.
+		# Result of an already started I/O is abandoned; thread is not waited for.
 		self.publica = lambda date, eroare: None

@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Jurnal cu argumente: admitere marginita, un scriitor, fara I/O pe apelant.
+"""Log with arguments: bounded admission, one writer, no I/O on caller.
 
-La presiune refuzam randul nou, cu contor si avertizare; nu blocam si nu
-suprascriem randuri acceptate. O scriere incerta nu se repeta: ar dubla date.
-Oprirea dreneaza randurile acceptate, fara join pe interfata. Nu garanteaza
-persistenta la oprirea fortata a procesului sau la defectarea discului.
+On pressure we refuse the new row, with counter and warning; we do not block
+and do not overwrite accepted rows. An uncertain write is not repeated: it would
+duplicate data. Shutdown drains accepted rows, without join on interface. Does
+not guarantee persistence on forced process shutdown or disk failure.
 """
 import builtins
 import hashlib
@@ -18,7 +18,7 @@ import types
 from collections import deque
 
 MODUL = 'Plugins.Extensions.vavoo.vUtils'
-# Original local verificat; amprentele codului incarcat nu cer citirea discului.
+# Local original verified; loaded code fingerprints do not require disk reading.
 SHA_ORIGINAL = '2819a9919ff8c59131c67c41e9b20eeeee8cd880d73df5196c53ca200f6a7566'
 AMPRENTE = frozenset((
 	('4f91cc2a41b49300a6c3fc71466db3b83e00d14e2257324319aec87845250b89',
@@ -67,9 +67,9 @@ class JurnalFundal:
 		_thread.start_new_thread(tinta, ())
 
 	def _eroare(self, fel, detaliu):
-		# CPython 3.12/3.14 cu GIL: operatia pe dict/str/int exacte nu contine
-		# apel Python, salt inapoi sau eliberare GIL. Nu asteapta alt lacat.
-		# Varianta fara GIL este refuzata la activare.
+		# CPython 3.12/3.14 with GIL: operation on exact dict/str/int contains no
+		# Python call, back jump or GIL release. Does not wait for another lock.
+		# Non-GIL variant is refused at activation.
 		self._numere[fel] += 1
 		self.ultima_eroare = (fel, detaliu)
 
@@ -105,8 +105,8 @@ class JurnalFundal:
 			oprit=self._oprit, fir=self._fir, ultima_eroare=self.ultima_eroare)
 
 	def opreste(self):
-		# Nu elibereaza/demonteaza adaptorul: nicio scriere sincrona nu poate
-		# depasi coada in curs de drenare. Apelurile ulterioare sunt raportate.
+		# Does not release/unmount adapter: no synchronous write can
+		# overtake the queue being drained. Subsequent calls are reported.
 		self._oprit = True
 
 	def pas(self, acum=None):
@@ -186,14 +186,14 @@ class JurnalFundal:
 					with self._lacat:
 						self._inExecutie = 0
 		finally:
-			# Nici exceptiile interne nu lasa un fir fictiv care opreste revenirea.
+			# Internal exceptions do not leave a dummy thread that stops return.
 			with self._lacat:
 				self._fir = False
 				if not self._coada:
 					self.terminate.set()
 
 	def avertizare(self):
-		"""Citire pe UI, fara continutul liniilor sau cai in mesaj."""
+		"""Read on UI, without line content or paths in message."""
 		contoare = self._contoare()
 		c = tuple(contoare[n] for n in ('refuzate', 'erori', 'refuz_fir'))
 		acum = time.monotonic()
@@ -226,7 +226,7 @@ def adapteaza(modul, fa_ceas, anunta):
 			try:
 				anunta(avertizare)
 			except Exception:
-				# Refacem semnalizarea la urmatorul tic, fara pierdere tacuta.
+				# We redo signaling at the next tick, without silent loss.
 				j._avertizate = (-1, -1, -1)
 				j._avertizare_la = time.monotonic() + 1.
 		ceas.start(1000, True)

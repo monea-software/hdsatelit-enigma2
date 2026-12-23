@@ -2,43 +2,43 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsFbcFaraSincron.py - tunere FBC care, de la pornirea receptorului, vad semnalul antenei dar nu se sincronizeaza pe
-# niciun transponder: receptorul spune omului, o singura data, ca ajuta o repornire completa si i-o ofera.
+# HdsFbcFaraSincron.py - FBC tuners that, from receiver boot, see the antenna signal but do not lock on any
+# transponder: the receiver tells the user, only once, that a full reboot helps and offers it.
 #
-# De ce (UFB8, 22.11.2026; asistenta 046836, Vu+ Uno 4K, 8 x 45308X FBC, imaginea 0.7.7 pornita prima data de pe disc, prin pornire multipla):
-# de la prima acordare de dupa instalare, toate acordarile pe tunerul A au dat purtatoare si viterbi, dar fara
-# sincronizare (hds-tuner.log: „purtatoare=1 viterbi=1 sincronizare=0”, nivel 51-59 %), pe opt transpondere, la orice
-# configurare. Legaturile FBC (fbc_connect/fbc_link, Components/HdsFbc.py) erau scrise la fiecare configurare, cu
-# aceleasi valori ca dupa repornire; repornirea interfetei NU a ajutat, repornirea completa a receptorului da, cu exact
-# aceleasi setari. Deci starea stricata e in driver/platforma, sub enigma2; cauza ei nu se vede in jurnale (dmesg-ul
-# primei porniri s-a pierdut). Aceasta e o OCOLIRE: omul nu mai cauta o ora prin setari.
+# Why (UFB8, 22.11.2026; 046836 assistant, Vu+ Uno 4K, 8 x 45308X FBC, 0.7.7 image booted for the first time from disk, via multiboot): from
+# the first tuning after installation, all tunings on tuner A gave carrier and viterbi, but without lock
+# (hds-tuner.log: "carrier=1 viterbi=1 lock=0", level 51-59 %), on eight transponders, at any configuration. FBC links
+# (fbc_connect/fbc_link, Components/HdsFbc.py) were written at every configuration, with the same values as after
+# reboot; interface reboot DID NOT help, full receiver reboot does, with exactly the same settings. So the broken
+# state is in the driver/platform, under enigma2; its cause is not visible in logs (the first boot dmesg was lost).
+# This is a WORKAROUND: the user no longer searches for an hour through settings.
 #
-# Cand se arata (toate deodata, citite numai din hds-tuner.log al pornirii de acum a receptorului):
-#  - inceputul pornirii: randul „[jurnal] pornit” al primei porniri a interfetei de dupa pornirea receptorului, tinut
-#    in /tmp (tmpfs: se sterge la repornirea receptorului, ramane la repornirea interfetei); fara el, de la ultimul
-#    rand „pornit”; nicio comparatie de timpi;
-#  - de atunci niciun tuner n-a prins nimic (orice rand [acordare] cu „semnal in”, de orice fel de receptie);
-#  - macar ACORDARI_MIN acordari cazute pe tunere FBC (numele din randurile [configurare] are „FBC”) cu purtatoare=1,
-#    viterbi=1, sincronizare=0 si nivel >= NIVEL_MIN %, pe macar TRANSPONDERE_MIN transpondere diferite. ATENTIE: pe
-#    driverul 45308X FBC si un tuner FARA cablu da purtatoare=1 viterbi=1 sincronizare=0 (AS107, tunerul B, nivel
-#    24-25 %), deci bitii singuri nu deosebesc nimic; nivelul il desparte de mufa goala (A cu antena: 51-59 %). Un
-#    DiSEqC sau un LNB gresit, cu antena in mufa, poate trece de prag: de aceea textul spune „daca setarile sunt cele
-#    bune”, iar raspunsul implicit e Nu;
-#  - Components/HdsFbcMutare.py nu mai are nicio pereche de judecat (cablul in mufa cealalta il rezolva ea, intai);
-#  - semnul config.misc.hds_fbc_fara_sincron e gol: oferta se face o singura data (Da sau Nu, nu se mai intreaba).
-# Fara FBC, dupa un singur semnal prins, sub prag sau fara purtatoare nu se arata nimic. Nu reporneste singur:
-# Da = repornire completa, Nu (implicit) = nimic.
+# When shown (all at once, read only from the current receiver boot's hds-tuner.log):
+#  - start of boot: the "[log] started" line of the first interface boot after receiver boot, kept in
+#    /tmp (tmpfs: cleared on receiver reboot, remains on interface reboot); without it, from the last
+#    "started" line; no time comparison;
+#  - since then no tuner has caught anything (any [tuning] line with "signal in", of any reception type);
+#  - at least ACORDARI_MIN failed tunings on FBC tuners (names in [configuration] rows have "FBC") with carrier=1, viterbi=1,
+#    sync=0 and level >= NIVEL_MIN %, on at least TRANSPONDERE_MIN different transponders. WARNING: on the 45308X FBC driver
+#    and a tuner WITHOUT a cable, it gives carrier=1 viterbi=1 sync=0 (AS107, tuner B, level 24-25 %), so the bits
+#    alone distinguish nothing; the level separates it from an empty jack (A with antenna: 51-59 %). A DiSEqC or a wrong
+#    LNB, with the antenna in the jack, can pass the threshold: that's why the text says "if the settings are the right
+#    ones", and the default answer is No;
+#  - Components/HdsFbcMutare.py has no more pairs to judge (the cable in the other jack is handled by it, first);
+#  - the config.misc.hds_fbc_fara_sincron flag is empty: the offer is made only once (Yes or No, no more asking). Without
+# FBC, after a single signal caught, below threshold or without carrier, nothing is shown. It does not reboot by
+# itself: Yes = full reboot, No (default) = nothing.
 #
-# Logica e in functii fara enigma (probe pe PC: teste/test_ufb8_fbc_fara_sincron.py).
+# The logic is in functions without enigma (PC tests: tests/test_ufb8_fbc_fara_sincron.py).
 
 import re
 
-PRIMA_S = 60                  # dupa pornirea interfetei: macar cateva acordari
-PAS_S = 30                    # citirea jurnalului, pana la hotarare
-CITIRI_MAX = 40               # ~20 de minute; apoi abia la pornirea urmatoare
+PRIMA_S = 60                  # after interface boot: at least a few tunings
+PAS_S = 30                    # log reading, until decision
+CITIRI_MAX = 40               # ~20 minutes; then only at the next boot
 ACORDARI_MIN = 3
 TRANSPONDERE_MIN = 2
-NIVEL_MIN = 40                # % (AS107: mufa fara cablu 24-25 %, mufa cu antena 51-59 %)
+NIVEL_MIN = 40                # % (AS107: jack without cable 24-25 %, jack with antenna 51-59 %)
 SEMN_PORNIRE = "/tmp/hds-fbc-fara-sincron.pornire"
 
 OFERTA, PRINS, ASTEAPTA = "oferta", "prins", "asteapta"
@@ -62,7 +62,7 @@ def _jurnal(text):
 
 
 def ultimul_pornit(randuri):
-	"""Ultimul rand „[jurnal] pornit” (pornirea interfetei de acum), sau ""."""
+	"""Last "[log] started" line (current interface boot), or ""."""
 	for rand in reversed(randuri):
 		if _RAND_PORNIT.search(rand):
 			return rand
@@ -70,8 +70,8 @@ def ultimul_pornit(randuri):
 
 
 def pornirea_de_acum(randuri, inceput=""):
-	"""Randurile de la randul `inceput` (prima pornire a interfetei de dupa pornirea receptorului, din SEMN_PORNIRE);
-	fara el sau negasit (jurnal rotit): de la ultimul rand „pornit”; fara niciun rand „pornit”: toate."""
+	"""Rows from row `inceput` (first interface startup after receiver boot, from SEMN_PORNIRE); without it
+	or not found (rotated log): from the last "started" row; without any "started" row: all."""
 	if inceput:
 		for i in range(len(randuri) - 1, -1, -1):
 			if randuri[i] == inceput:
@@ -83,7 +83,7 @@ def pornirea_de_acum(randuri, inceput=""):
 
 
 def judeca(randuri, inceput=""):
-	"""OFERTA, PRINS (un tuner a prins de la pornire: gata pe pornirea asta) sau ASTEAPTA."""
+	"""OFFER, CAUGHT (a tuner caught from boot: done for this boot) or WAIT."""
 	fbc, acordari, transpondere = set(), 0, set()
 	for rand in pornirea_de_acum(randuri, inceput):
 		m = _RAND_CONFIG.search(rand)
@@ -108,12 +108,12 @@ def judeca(randuri, inceput=""):
 	return ASTEAPTA
 
 
-_oferta_acum = False         # intrebarea de pe televizor asteapta raspunsul omului (se arata si in web)
+_oferta_acum = False         # the question on the TV waits for the human's answer (also shown on web)
 
 
 def oferta_web():
-	"""Perechea din interfata web a intrebarii de pe televizor (TDN2211, TODO 22.11 19:17 UFB8): textul ofertei cat intrebarea
-	asteapta raspuns, ca omul sa vada acelasi lucru si din browser; altfel None."""
+	"""The pair from the web interface of the question on the TV (TDN2211, TODO 22.11 19:17 UFB8): offer text while the question waits
+	for an answer, so the human sees the same thing from the browser; otherwise None."""
 	if not _oferta_acum:
 		return None
 	return {"text": text_oferta(), "buton": _("Repornește receptorul"), "web": "/power"}
@@ -143,8 +143,8 @@ def _citeste_jurnal():
 
 
 def _inceputul():
-	"""Randul „pornit” al primei porniri a interfetei de dupa pornirea receptorului (SEMN_PORNIRE), scris acum daca
-	lipseste (deci aceasta e prima pornire a interfetei de la pornirea receptorului)."""
+	""""Started" row of the first interface startup after receiver boot (SEMN_PORNIRE), written now if
+	missing (so this is the first interface startup since receiver boot)."""
 	try:
 		with open(SEMN_PORNIRE, "r") as f:
 			return f.read().strip()
@@ -160,7 +160,7 @@ def _inceputul():
 
 
 def _mutare_ocupata():
-	"""HdsFbcMutare inca are o pereche de judecat (cablul in cealalta mufa): ea intai."""
+	"""HdsFbcMutare still has a pair to judge (cable in the other jack): it first."""
 	try:
 		from Components import HdsFbcMutare
 		return getattr(HdsFbcMutare, "_proba", None) is not None or bool(HdsFbcMutare.de_judecat(scrie=False))
@@ -256,7 +256,7 @@ def _bataie():
 
 
 def porneste(session):
-	"""Din mytest.py. Cu semnul pus (oferta facuta o data) nu face nimic."""
+	"""From mytest.py. With the flag set (offer made once) it does nothing."""
 	global _sesiune, _ceas, _citiri, _inceput, _generatie
 	_sesiune = session
 	_citiri = 0

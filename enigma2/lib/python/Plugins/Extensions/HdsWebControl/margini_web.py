@@ -2,20 +2,20 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# margini_web.py: "Marginile ecranului" (overscan) in interfata web (HdsWebControl).
+# margini_web.py: "Screen margins" (overscan) in the web interface (HdsWebControl).
 #
-# Pe televizor: Meniu > Interfata si aspect > Marginile ecranului (Screens/OSDCalibration.py). Aici: aceleasi patru
-# margini, aceleasi limite (0 - 5% din latura), aceeasi scriere in driver, din aceeasi logica (Components/HdsMargini.py);
-# un desen al ecranului cu marginile alese si butonul care deschide cadrul de proba pe televizor (/api/menu-tv,
+# On the receiver: Menu > Interface and appearance > Screen margins (Screens/OSDCalibration.py). Here: the same four
+# margins, same limits (0 - 5% of the side), same writing to driver, from the same logic (Components/HdsMargini.py); a drawing
+# of the screen with chosen margins and the button that opens the test frame on the receiver (/api/menu-tv,
 # meniu_web.py).
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/screen-margins                                       marginile, limitele, daca receptorul are driverul
-#   POST /api/screen-margins-set?sus=&dreapta=&jos=&stanga=     salveaza si aplica (o latura lipsa ramane cum e)
-#   GET  /screen-margins                                           pagina
+# Routes (common gateway of HdsJsonResource; anything that changes something requires, with
+#   cookie, POST, same origin and CSRF header): GET /api/screen-margins margins, limits, if
+#   receiver has the driver POST /api/screen-margins-set?sus=&dreapta=&jos=&stanga= save and
+#   apply (missing side remains as is) GET /screen-margins page
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2 (setari si cinci fisiere mici din /proc). Modulul nu importa
-# nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (M) si setarile lor (config).
+# THREAD: render_GET / render_POST runs on the enigma2 thread (settings and five small files from /proc). The module imports
+# nothing from enigma2 upon loading: PC tests provide their module (M) and settings (config).
 
 
 def _m(M=None):
@@ -32,25 +32,101 @@ def _t(text):
 		return text
 
 
+def _sesiune():
+	try:
+		from .meniu_comun_web import sesiune
+	except ImportError:
+		return None
+	return sesiune()
+
+
+def _ecran():
+	dlg = getattr(_sesiune(), "current_dialog", None)
+	if dlg is not None:
+		from Screens.OSDCalibration import OSDCalibration
+		if isinstance(dlg, OSDCalibration):
+			return dlg
+	return None
+
+
 def stare(M=None, config=None, latime=None, inaltime=None, cale=None):
 	"""GET /api/screen-margins."""
 	M = _m(M)
 	rez = M.stare(config, latime, inaltime, cale or M.CALE_FB, traducere=_t)
 	rez["result"] = True
+	dlg = _ecran()
+	if dlg is not None and dlg.proba:
+		rez.update(proba=dlg.proba.id, faza=dlg.proba.faza, preview=dlg.margini,
+			ajutor=M.ajutorPotrivire(dlg.proba.faza, _t))
 	return rez
+
+
+def _ocupat(session):
+	from .meniu_comun_web import ocupat
+	return ocupat(session)
+
+
+def _comanda(args, rez):
+	# The receiver owns the timer even when the browser goes away.
+	op = args.get("operatie")
+	dlg = _ecran()
+	if op == "start" and rez["driver"] and not rez.get("proba"):
+		if dlg is None:
+			from Screens.OSDCalibration import OSDCalibration
+			session = _sesiune()
+			if session is None:
+				return False
+			refuz = _ocupat(session)
+			if refuz:
+				rez["message"] = refuz
+				return False
+			dlg = session.open(OSDCalibration)
+			if not isinstance(dlg, OSDCalibration):
+				return False
+			dlg.dinWeb = True
+		dlg.potriveste()
+		if not dlg.proba:
+			rez["message"] = _m().ajutorPotrivire("error", _t)
+			return False
+		return True
+	if dlg is None or not dlg.proba or args.get("proba") != dlg.proba.id:
+		return False
+	if op == "stop" and dlg.proba.faza != "confirm":
+		dlg.alegeLatura()
+	elif op == "save" and dlg.proba.faza == "confirm":
+		dlg.salveaza()
+	elif op == "cancel":
+		dlg.renunta()
+	else:
+		return False
+	return True
 
 
 def seteaza(argumente, M=None, config=None, latime=None, inaltime=None, cale=None, configfile=None):
 	"""POST /api/screen-margins-set."""
 	M = _m(M)
-	if not any(argumente.get(l) not in (None, "") for l in M.LATURI):
+	rez = stare(M, config, latime, inaltime, cale)
+	if "operatie" in argumente or rez.get("proba"):
+		if not _comanda(argumente, rez):
+			rez["result"] = False
+			rez.setdefault("message", _t("Verifică pe receptor dacă potrivirea este activă."))
+			return rez
 		rez = stare(M, config, latime, inaltime, cale)
+		if argumente["operatie"] == "save":
+			rez["message"] = "Salvat: %s." % rez["text"]
+		return rez
+	if not any(argumente.get(l) not in (None, "") for l in M.LATURI):
 		rez.update({"result": False,
 			"message": _t("Se dă cel puțin una dintre sus, dreapta, jos, stanga (în pixeli).")})
 		return rez
 	bun, rezultat = M.seteaza(argumente, config, latime, inaltime, cale or M.CALE_FB, configfile)
 	rez = stare(M, config, latime, inaltime, cale)
 	if bun:
+		dlg = _ecran()
+		if dlg is not None:
+			dlg.inainte = dict(rez["margini"])
+			dlg.margini = dict(dlg.inainte)
+			dlg.arata()
 		rez.update({"result": True, "message": "Salvat: %s." % rez["text"]})
 	else:
 		rez.update({"result": False, "message": _t(rezultat)})
@@ -62,7 +138,7 @@ def argumente(request):
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
 			cheie = cheie.decode("utf-8", "replace")
-		if cheie not in ("sus", "dreapta", "jos", "stanga"):
+		if cheie not in ("sus", "dreapta", "jos", "stanga", "operatie", "proba"):
 			continue
 		v = (valori or [b""])[0]
 		if isinstance(v, bytes):
@@ -72,7 +148,7 @@ def argumente(request):
 
 
 def rute(baza, resource, M=None):
-	"""({nume: resursa de sub /api}, {nume: resursa paginii}). `baza` e HdsJsonResource din plugin.py."""
+	"""({name: resource under /api}, {name: page resource}). `baza` is HdsJsonResource from plugin.py."""
 
 	class StareResource(baza):
 		def render_GET(self, request):
@@ -91,7 +167,7 @@ def rute(baza, resource, M=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class PaginaResource(resource.Resource):
 		isLeaf = True
@@ -104,7 +180,7 @@ def rute(baza, resource, M=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /watchdog: numai din casa, cu browserul asociat sau ?token=."""
+	"""Same gateway as /watchdog: only from home, with the associated browser or ?token=."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -171,12 +247,21 @@ PAGINA = """<!DOCTYPE html>
 <div id="continut" class="ascuns">
   <section class="card">
     <div class="desen" aria-hidden="true"><div class="zona"></div><div class="cadru" id="cadru"></div><div class="eticheta" id="eticheta"></div></div>
+    <div id="manual">
     <div class="laturi" id="laturi"></div>
     <div class="butoane">
       <button type="button" class="principal" id="salveaza">Salvează</button>
       <button type="button" id="implicite">Înapoi la implicite</button>
       <button type="button" id="televizor">Arată cadrul pe televizor</button>
     </div>
+    </div>
+    <div class="butoane">
+      <button type="button" id="potrivire">Potrivire asistată</button>
+      <button type="button" class="ascuns" id="opreste">OK</button>
+      <button type="button" class="ascuns principal" id="confirma">Salvează</button>
+      <button type="button" class="ascuns" id="renunta">Renunță</button>
+    </div>
+    <p class="nota" id="ajutor" role="status"></p>
     <p class="mesaj" id="mesaj"></p>
   </section>
   <p class="nota" id="nota"></p>
@@ -208,7 +293,7 @@ function mesaj(text, eroare){ var m = $("mesaj"); m.textContent = text || ""; m.
 function valori(){ var v = {}; LATURI.forEach(function(l){ v[l[0]] = parseInt($("m_" + l[0]).value, 10) || 0; }); return v; }
 function desen(){
   if(!STARE){ return; }
-  var v = valori(), W = STARE.latime, H = STARE.inaltime, c = $("cadru");
+  var v = STARE.preview || valori(), W = STARE.latime, H = STARE.inaltime, c = $("cadru");
   c.style.left = (v.stanga * 100 / W) + "%"; c.style.top = (v.sus * 100 / H) + "%";
   c.style.width = ((W - v.stanga - v.dreapta) * 100 / W) + "%"; c.style.height = ((H - v.sus - v.jos) * 100 / H) + "%";
   // numele laturilor din LATURI (traduse), in aceeasi ordine: sus, dreapta, jos, stanga
@@ -232,7 +317,17 @@ function construieste(){
     d.appendChild(e); d.appendChild(minus); d.appendChild(i); d.appendChild(plus); c.appendChild(d);
   });
 }
+var control = 0, verificare;
 function arata(d){
+  clearTimeout(verificare);
+  var activ = !!d.proba, oprit = d.faza === "confirm";
+  $("manual").classList.toggle("ascuns", activ);
+  $("potrivire").classList.toggle("ascuns", activ || !d.driver);
+  $("opreste").classList.toggle("ascuns", !activ || oprit);
+  $("confirma").classList.toggle("ascuns", !activ || !oprit);
+  $("renunta").classList.toggle("ascuns", !activ);
+  if($("ajutor").textContent !== (d.ajutor || "")){ $("ajutor").textContent = d.ajutor || ""; }
+  if(activ){ verificare = setTimeout(citeste, 1000); }
   var prima = !STARE; STARE = d;
   if(prima){ construieste(); }
   LATURI.forEach(function(l){ var i = $("m_" + l[0]); i.max = d.maxim[l[0]]; i.value = d.margini[l[0]]; });
@@ -241,11 +336,22 @@ function arata(d){
   desen();
 }
 function citeste(){
+  var id = ++control;
   return cerere("/api/screen-margins").then(function(d){
+    if(id !== control){ return; }
+    if(!d.result && STARE){ throw new Error(d.message); }
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi marginile."; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
+    if(STARE && STARE.proba){ mesaj(""); }
     arata(d);
-  }).catch(function(){ $("incarcare").textContent = "Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."; });
+  }).catch(function(){
+    if(id !== control){ return; }
+    if(STARE){
+      mesaj("Receptorul nu răspunde.", true);
+      if(STARE.proba){ verificare = setTimeout(citeste, 3000); }
+      return;
+    }
+    $("incarcare").textContent = "Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."; });
 }
 function trimite(v){
   var q = new URLSearchParams(); Object.keys(v).forEach(function(k){ q.set(k, v[k]); });
@@ -253,6 +359,23 @@ function trimite(v){
   cerere("/api/screen-margins-set", "POST", q).then(function(d){ if(d.margini){ arata(d); } mesaj(d.message, !d.result); })
     .catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 }
+function potriveste(op){
+  var q = new URLSearchParams(), id = ++control;
+  clearTimeout(verificare);
+  q.set("operatie", op);
+  if(STARE.proba){ q.set("proba", STARE.proba); }
+  cerere("/api/screen-margins-set", "POST", q).then(function(d){
+    if(id !== control){ return; }
+    if(d.margini){ arata(d); } else if(STARE.proba){ verificare = setTimeout(citeste, 1000); }
+    mesaj(d.message, !d.result);
+  }).catch(function(){
+    if(id === control){ mesaj("Receptorul nu răspunde.", true); citeste(); }
+  });
+}
+$("potrivire").addEventListener("click", function(){ potriveste("start"); });
+$("opreste").addEventListener("click", function(){ potriveste("stop"); });
+$("confirma").addEventListener("click", function(){ potriveste("save"); });
+$("renunta").addEventListener("click", function(){ potriveste("cancel"); });
 $("salveaza").addEventListener("click", function(){ trimite(valori()); });
 $("implicite").addEventListener("click", function(){ trimite({sus: 0, dreapta: 0, jos: 0, stanga: 0}); });
 $("televizor").addEventListener("click", function(){
@@ -266,11 +389,11 @@ citeste();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -281,6 +404,8 @@ TEXTE_PAGINA = {
 		N_("Salvează"),
 		N_("Înapoi la implicite"),
 		N_("Arată cadrul pe televizor"),
+		N_("Potrivire asistată"),
+		N_("Renunță"),
 		N_("Cadrul galben e marginea imaginii, linia albastră e zona în care stau ferestrele meniului. "
 			"Mărește o margine până când, pe televizor, cadrul se vede întreg. Același reglaj e pe "
 			"televizor, în __DRUM_MENIU__."),
@@ -303,10 +428,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

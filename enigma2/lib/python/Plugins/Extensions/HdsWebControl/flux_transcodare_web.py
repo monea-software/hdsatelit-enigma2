@@ -1,49 +1,49 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""/web/stream?StreamService=<referinta>: canalul pentru transtreamproxy (transcodarea spre telefon, Vu+ cu codor).
+"""/web/stream?StreamService=<reference>: channel for transtreamproxy (transcoding to phone, Vu+ with encoder).
 
-transtreamproxy (GPL-3, github.com/oe-mirrors/filestreamproxy, ramura transtreamproxy; pus in imagine de
-vuplus-transtreamproxy.bbappend din stratul imaginii, pornit pe portul 8002 de serviciul hds-transcodare) primeste
-cererea telefonului si cere canalul de la interfata web a receptorului: GET /web/stream?StreamService=<referinta> pe
-127.0.0.1:80, HTTP/1.0, fara Host. Raspunsul pe care il citeste (Demuxer.cpp, parse_webif_response; protocolul vechi
-de streaming al interfetelor web Enigma2): randuri "+<demux>:<pid hex>:<tip>,<pid hex>:<tip>,..." (pat, pmt, video,
-audio, subtitle, pcr, text), ultimul rand care incepe cu "+" fiind cel bun; legatura ramane deschisa cat
-transcodeaza, iar cand o inchide, acordul se opreste aici. "-SERVICE ERROR:-<motiv>" = canalul nu porneste
-(transtreamproxy reincearca de cateva ori, apoi spune telefonului 503). transtreamproxy asteapta raspunsul cam 3 s
-pe o legatura; cand acordul dureaza mai mult cere din nou pe o legatura noua si o lasa deschisa pe cea veche: cererea
-noua pentru acelasi canal preia acordul sesiunii care n-a dat inca PID-uri (_Sesiune.preia).
+transtreamproxy (GPL-3, github.com/oe-mirrors/filestreamproxy, transtreamproxy branch; added to image by
+vuplus-transtreamproxy.bbappend from the image layer, started on port 8002 by the hds-transcodare service) receives
+the phone request and requests the channel from the receiver's web interface: GET /web/stream?StreamService=<reference>
+on 127.0.0.1:80, HTTP/1.0, without Host. The response it reads (Demuxer.cpp, parse_webif_response; old Enigma2 web
+interface streaming protocol): lines "+<demux>:<pid hex>:<type>,<pid hex>:<type>,..." (pat, pmt, video, audio, subtitle,
+pcr, text), the last line starting with "+" being the valid one; the connection remains open while transcoding,
+and when it closes, the tune stops here. "-SERVICE ERROR:-<reason>" = channel does not start (transtreamproxy
+retries a few times, then tells the phone 503). transtreamproxy waits for the response about 3s on a connection;
+when the tune takes longer, it requests again on a new connection and leaves the old one open: the new request for
+the same channel takes over the session tune that hasn't provided PIDs yet (_Sesiune.preia).
 
-Tunerul il ia o inregistrare enigma2 de flux: eServiceCenter.record + prepareStreaming + start tin acordul si tabelele
-PMT, fara fisier si fara cititor de demux (eDVBServiceRecord::doRecord nu face recorder la streaming);
-transtreamproxy deschide singur /dev/dvb/adapter0/demuxN si codorul /dev/bcm_enc0. Ca serverul 8001
-(Hds/DabT2/server8001.py), inregistrarea nu apare in lista inregistrarilor.
+The tuner is taken by an enigma2 stream recording: eServiceCenter.record + prepareStreaming + start hold the tune and PMT
+tables, without a file and without a demux reader (eDVBServiceRecord::doRecord does not record for streaming);
+transtreamproxy opens /dev/dvb/adapter0/demuxN and the encoder /dev/bcm_enc0 itself. Like server 8001
+(Hds/DabT2/server8001.py), the recording does not appear in the recordings list.
 
-PRIORITATEA: televizorul si inregistrarile castiga, ca la celelalte fluxuri spre retea (Components/HdsTransmisie.py,
-lib/dvb/hdscedare.h): inregistrarea e marcata ca una care cedeaza la zap (setYieldsToZap, lista de canale nu face gri
-canalele din cauza ei), iar cat exista sesiuni, Navigation.playServiceExtensions si recordServiceExtensions opresc pe
-loc sesiunile de pe alt transponder inainte de zap sau de o inregistrare adevarata. Pe acelasi transponder (tunerul e
-impartit) nu se opreste nimic. La un grup de alternative fara nicio alternativa libera, Navigation.grupFaraTuner (_laGrup)
-opreste sesiunile care nu sunt pe transponderul vreunei alternative, numai cat trebuie.
+PRIORITY: TV and recordings win, as with other network streams (Components/HdsTransmisie.py, lib/dvb/hdscedare.h):
+the recording is marked as one that yields to zap (setYieldsToZap, the channel list does not gray out channels
+because of it), and as long as sessions exist, Navigation.playServiceExtensions and recordServiceExtensions
+immediately stop sessions on another transponder before a zap or a real recording. On the same transponder (tuner
+is shared) nothing stops. For a group of alternatives with no free alternative, Navigation.grupFaraTuner (_laGrup) stops
+sessions that are not on the transponder of any alternative, only as much as needed.
 
-POARTA: numai de la receptorul insusi (127.0.0.1, ::1; treceFaraParola, chemata din aplicatii_web._poarta): fara
-parola cand omul n-a pus parola pentru interfata in casa; cu parola pusa, transtreamproxy trimite antetul
-Authorization al telefonului, iar poarta obisnuita il verifica. Legaturile din afara casei le opreste inainte
-hds-transcodare-poarta (portul 8002).
+GATE: only from the receiver itself (127.0.0.1, ::1; treceFaraParola, called from aplicatii_web._poarta): no password
+when the user hasn't set a password for the interface at home; with a password set, transtreamproxy sends the
+phone's Authorization header, and the usual gate verifies it. Connections from outside the home are stopped beforehand
+by hds-transcodare-poarta (port 8002).
 
-FIRUL: totul pe firul enigma2 (render_GET, eTimer, notifyFinish). Fisierul nu importa nimic din enigma2 la
-incarcare: probele de pe PC dau FABRICA lor.
+THREAD: everything on the enigma2 thread (render_GET, eTimer, notifyFinish). The file imports nothing from enigma2
+at load: PC tests provide their own FACTORY.
 """
 import re
 
-SONDAJ_MS = 500            # cat de des se citesc PID-urile (se trimit numai cand se schimba)
-PORNIRE_MAX_MS = 20000     # fara PID-uri in atat timp de la pornire: canalul nu porneste (fara semnal, tuner ocupat)
-SESIUNI_MAX = 2            # codoarele placilor Vu+ au una sau doua iesiri
+SONDAJ_MS = 500            # how often PIDs are read (sent only when they change).
+PORNIRE_MAX_MS = 20000     # no PIDs in this much time from startup: channel does not start (no signal, tuner busy).
+SESIUNI_MAX = 2            # Vu+ board encoders have one or two outputs.
 
 REF_BUNA = re.compile(r"^1:0:[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}:"
 	r"[0-9A-Fa-f]{1,8}:0:0:0:$")
 
-_SESIUNI = []              # sesiunile vii (firul enigma2)
+_SESIUNI = []              # live sessions (enigma2 thread)
 _EXTENSII = [False]
 
 
@@ -52,7 +52,7 @@ def _jurnal(text):
 
 
 def esteCererea(request):
-	"""Calea cererii (fara ?...) e /web/stream."""
+	"""Request path (without ?...) is /web/stream."""
 	cale = getattr(request, "path", b"") or b""
 	if not isinstance(cale, bytes):
 		cale = str(cale).encode("latin-1", "replace")
@@ -60,8 +60,8 @@ def esteCererea(request):
 
 
 def treceFaraParola(request, L, adresa, esteReceptorul):
-	"""True pentru transtreamproxy de pe receptor (127.0.0.1 sau ::1), pe /web/stream, cand omul n-a pus parola pentru
-	interfata in casa."""
+	"""True for transtreamproxy on the receiver (127.0.0.1 or ::1), on /web/stream, when the user hasn't set a password for the
+	interface at home."""
 	try:
 		return bool(esteCererea(request) and esteReceptorul(adresa) and not L.codAcasa())
 	except Exception as e:
@@ -70,16 +70,16 @@ def treceFaraParola(request, L, adresa, esteReceptorul):
 
 
 def refCurata(text):
-	"""Referinta de serviciu DVB din StreamService (cu %3A sau :), sau None."""
+	"""DVB service reference from StreamService (with %3A or :), or None."""
 	ref = (text or "").strip().replace("%3A", ":").replace("%3a", ":")
 	if len(ref.split(":")) == 10:
-		ref += ":"                           # fara ultimele doua puncte, ca in unele aplicatii
+		ref += ":"                           # without the last two colons, as in some applications.
 	return ref if REF_BUNA.match(ref) else None
 
 
 def randul(date):
-	"""getStreamingData() (dict cu demux si pids = [(pid, tip), ...]) -> "+<demux>:<pid>:<tip>,...\\n", sau None cand
-	acordul nu e gata (None, fara demux, fara PID-uri)."""
+	"""getStreamingData() (dict with demux and pids = [(pid, type), ...]) -> "+<demux>:<pid>:<type>,...\\n", or None
+	when the tune is not ready (None, no demux, no PIDs)."""
 	if not isinstance(date, dict):
 		return None
 	demux = date.get("demux")
@@ -88,7 +88,7 @@ def randul(date):
 		demux = int(demux)
 	except (TypeError, ValueError):
 		return None
-	if not 0 <= demux <= 9:      # transtreamproxy citeste o singura cifra
+	if not 0 <= demux <= 9:      # transtreamproxy reads a single digit.
 		return None
 	parti = []
 	for x in pids:
@@ -104,7 +104,7 @@ def randul(date):
 
 
 def _transponder(ref):
-	"""(tsid, onid, namespace) din referinta, pentru intrebarea "acelasi tuner?"."""
+	"""(tsid, onid, namespace) from the reference, for the "same tuner?" question."""
 	parti = (ref or "").split(":")
 	if len(parti) < 7:
 		return None
@@ -122,7 +122,7 @@ def _refText(ref):
 
 
 class _Fabrica(object):
-	"""Ce ia modulul din enigma2 (pe receptor). Probele dau alta."""
+	"""What the module takes from enigma2 (on the receiver). Tests provide another."""
 
 	def record(self, ref):
 		from enigma import eServiceCenter, eServiceReference
@@ -163,7 +163,7 @@ def _laInregistrare(nav, ref, *rest):
 
 
 def _cedeaza(ref, motiv):
-	"""Opreste sesiunile de pe alt transponder decat ref (televizorul sau o inregistrare adevarata au nevoie de tuner)."""
+	"""Stops sessions on a transponder other than ref (TV or a real recording needs the tuner)."""
 	tinta = _transponder(ref)
 	for ses in list(_SESIUNI):
 		if tinta is None or _transponder(ses.ref) != tinta:
@@ -172,9 +172,9 @@ def _cedeaza(ref, motiv):
 
 
 def _laGrup(nav, grup, liber, inregistrare=False, *rest):
-	"""Navigation.grupFaraTuner (0.7.7): niciuna dintre alternativele unui grup n-are tuner, deci zap-ul si inregistrarea
-	nu ajung la _laZap / _laInregistrare. Ca acolo, pe alternativele DVB ale grupului: _cedeazaGrup. Fara sesiuni,
-	alternativele nici nu se citesc. Nicio eroare nu opreste zap-ul sau inregistrarea."""
+	"""Navigation.grupFaraTuner (0.7.7): none of the alternatives in a group has a tuner, so zap and recording do not
+	reach _laZap / _laInregistrare. As there, on the DVB alternatives of the group: _cedeazaGrup. Without
+	sessions, alternatives are not even read. No error stops the zap or recording."""
 	if not _SESIUNI:
 		return
 	try:
@@ -190,9 +190,9 @@ def _laGrup(nav, grup, liber, inregistrare=False, *rest):
 
 
 def _cedeazaGrup(alternative, liber, motiv, tv=None):
-	"""Sesiunile care nu sunt pe transponderul vreunei alternative se opresc, cea mai noua intai, pana cand liber() spune
-	ca o alternativa are tuner; la o inregistrare raman si cele de pe transponderul televizorului `tv` (impart tunerul cu
-	el). Fara alternative DVB nu se opreste nimic. -> cate s-au oprit."""
+	"""Sessions not on the transponder of any alternative are stopped, the newest first, until liber() says an
+	alternative has a tuner; for a recording, those on the `tv` transponder remain (they share the tuner with it).
+	Without DVB alternatives, nothing stops. -> how many were stopped."""
 	tinte = set(t for t in (_transponder(a) for a in alternative or () if str(a).split(":")[0] == "1") if t is not None)
 	if not tinte:
 		return 0
@@ -216,8 +216,8 @@ def _listeNavigatie():
 	nav = FABRICA.navigatie()
 	if nav is None:
 		return ()
-	# (lista, functia, la inceput): la zap si la inregistrare la inceput; la grupurile de alternative la coada, dupa
-	# releele DAB+ / DVB-T2 si fluxurile 8001 (ordinea din Navigation.grupFaraTuner)
+	# (list, function, at the beginning): at zap and at recording at the beginning; for alternative groups at the end,
+	# after DAB+ / DVB-T2 relays and 8001 streams (order from Navigation.grupFaraTuner)
 	return ((getattr(nav, "playServiceExtensions", None), _laZap, True),
 		(getattr(nav, "recordServiceExtensions", None), _laInregistrare, True),
 		(getattr(nav, "grupFaraTuner", None), _laGrup, False))
@@ -300,12 +300,12 @@ class _Sesiune(object):
 		return True
 
 	def preia(self, vechi):
-		"""Ia acordul unei sesiuni pentru acelasi canal care n-a dat inca PID-uri. transtreamproxy asteapta cam 3 s
-		raspunsul pe o legatura; daca acordul dureaza mai mult, cere din nou pe o legatura noua si o lasa deschisa pe
-		cea veche (nu o mai citeste). Acordul continua aici, fara o a doua inregistrare pe acelasi canal."""
+		"""Takes the tune of a session for the same channel that hasn't provided PIDs yet. transtreamproxy waits about 3s for
+		the response on a connection; if the tune takes longer, it requests again on a new connection and leaves the old one
+		open (it no longer reads it). The tune continues here, without a second recording on the same channel."""
 		self.rec, vechi.rec = vechi.rec, None
 		self.asteptat = vechi.asteptat
-		self._ruleaza("sesiune preluata")    # intra in lista inainte ca cea veche sa iasa (extensiile raman)
+		self._ruleaza("sesiune preluata")    # enters the list before the old one exits (extensions remain).
 		vechi.opreste()
 		return True
 
@@ -390,7 +390,7 @@ class _Sesiune(object):
 
 
 def h_stream(c):
-	"""Ruta /web/stream (RUTE_WEB din aplicatii_web)."""
+	"""Route /web/stream (RUTE_WEB from aplicatii_web)."""
 	request = c.r
 	ref = refCurata(c.arg("StreamService", "", 200))
 	request.setResponseCode(200)
@@ -406,5 +406,5 @@ def h_stream(c):
 		return c.NOT_DONE_YET
 	if len(_SESIUNI) >= SESIUNI_MAX:
 		return b"-SERVICE ERROR:-prea multe transcodari deodata\n"
-	_Sesiune(request, ref).porneste()     # o eroare la pornire e scrisa si cererea e inchisa
+	_Sesiune(request, ref).porneste()     # a startup error is written and the request is closed.
 	return c.NOT_DONE_YET

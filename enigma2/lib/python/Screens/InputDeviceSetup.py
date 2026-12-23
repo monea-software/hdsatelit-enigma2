@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .Screen import Screen
 from Screens.HelpMenu import HelpableScreen
 from Screens.MessageBox import MessageBox
@@ -112,8 +112,8 @@ class InputDeviceSelection(Screen,HelpableScreen):
 				devicepng = LoadPixmap(resolveFilename(SCOPE_CURRENT_SKIN, "skin_default/icons/input_mouse.png"))
 		else:
 			devicepng = LoadPixmap(resolveFilename(SCOPE_CURRENT_SKIN, "skin_default/icons/input_rcnew.png"))
-		# skinul HDSatelit arata randul cu StringList, care ia primul element al tuplului; celelalte skinuri, cu sablonul de
-		# sus, iau elementul 1: numele sta pe amandoua, iar dispozitivul la coada
+		# skin HDSatelit shows the row with StringList, which takes the first element of the tuple; other skins, with the top
+		# template, take the 1 element: name stays on both, and device at the end
 		return((description, description, devicepng, divpng, device))
 
 	def updateList(self):
@@ -194,8 +194,8 @@ class InputDeviceSetup(Screen, ConfigListScreen):
 
 	def createSetup(self):
 		self.list = [ ]
-		# HDSatelit: aceleasi texte ca in pagina web /input-devices (traduse in 13 limbi). Inainte erau in englezeste,
-		# in siruri date lui exec, deci xgettext nu le vedea si ecranul le arata netraduse, in orice limba.
+		# HDSatelit: same texts as on the /input-devices web page (translated in 13 languages). Before they were in English, in
+		# strings given to exec, so xgettext didn't see them and the screen showed them untranslated, in any language.
 		s = getattr(config.inputDevices, self.inputDevice)
 		self.enableEntry = getConfigListEntry(_("Schimbi intervalul și întârzierea repetării?"), s.enabled)
 		self.repeatEntry = getConfigListEntry(_("Intervalul dintre taste la repetare"), s.repeat)
@@ -257,7 +257,7 @@ class InputDeviceSetup(Screen, ConfigListScreen):
 			timeout=20, default=True, timeout_default=False)
 
 	def _revino(self):
-		# Mai intai enabled: notificatorul lui poate reface repetarea implicita. Refacem apoi si campurile ascunse.
+		# First enabled: its notifier can redo the default repetition. Then we also redo the hidden fields.
 		self._valoriIntrare[0][0].setValue(self._valoriIntrare[0][1])
 		self.createSetup()
 		for element, valoare in self._valoriIntrare[1:]:

@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Bara de taste colorate si actiuni, impartita in regiuni fara suprapunere."""
+"""Colored key bar and actions, divided into non-overlapping regions."""
 from Components.Addons.ColorButtonsSequence import ColorButtonsSequence, _text
 from Components.Addons.GUIAddon import OR_HORIZONTAL, OR_VERTICAL, OR_GRID
 from enigma import eListbox

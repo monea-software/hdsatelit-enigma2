@@ -2,44 +2,44 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsFunctii - lista UNICA a functiilor principale ale receptorului si contactul HD Satelit.
+# HdsFunctii - UNIQUE list of the receiver's main functions and HD contact Satelit.
 #
-# Pagina 2 a asistentului de pornire: 20-30 de functii principale, grupate, scurte si adevarate, fara reparatiile de
-# erori; aceeasi lista in "Despre imagine" si pe web. La Despre, si adresa contact@hdsatelit.com pentru intrebari si
-# pentru alte modele de receptoare.
+# 2 page of the startup wizard: 20-30 of main functions, grouped, short and true, without error fixes; same
+# list in "About image" and on the web. At About, also the contact@hdsatelit.com address for questions
+# and for other receiver models.
 #
-# O singura lista, folosita de:
-#   - Screens/HdsStartWizard.py, pagina 2 (titlul() in FeatureTitle, text() in FeatureText);
-#   - Screens/Information.py, HdsAbout ("Despre imagine"), cu randuriContact();
-#   - interfata web, /information/about: HdsWebControl/informatii_web.py ia textul chiar din HdsAbout.populate, deci
-#     aceeasi lista si acelasi contact, fara cod separat.
+# A single list, used by:
+#   - Screens/HdsStartWizard.py, page 2 (titlul() in FeatureTitle, text() in FeatureText);
+#   - Screens/Information.py, HdsAbout ("About image"), with randuriContact();
+#   - web interface, /information/about: HdsWebControl/informatii_web.py takes the text right from HdsAbout.populate, so the
+#     same list and the same contact, without separate code.
 #
-# Fiecare functie are dovada:
-#   - cod=      fisierele sau dosarele din depozitul imaginii care o fac (trebuie sa existe);
-#   - versiune= si cuvant=: intrarea din "Ce e nou" (data/jurnal-versiuni.json) a versiunii, in romana, care contine
-#     cuvantul; proba teste/test_asistent_despre_028.py le verifica pe toate.
+# Each function has proof:
+#   - code= files or folders in the image repository that make it (must exist);
+#   - version= and word=: the entry from "What's new" (data/jurnal-versiuni.json) of the version, in Romanian, which contains
+#     the word; test tests/test_asistent_despre_028.py verifies them all.
 #
-# Starea pe receptor sta intr-un singur loc, ca la meniu (Components/HdsStareMeniu.py): atributul stare= al intrarii din
-# data/menu.xml. O functie cu meniu= ia starea cea mai rea dintre intrarile ei, la fiecare afisare:
-#   "netestat"  functia apare ca oricare alta: semnul nu se mai arata (Components/HdsStareMeniu.py, STARI_ARATATE);
-#   "in-lucru"  functia nu apare deloc (pe pagina nu se promite nimic).
-# O functie fara intrare de meniu are starea in probat= (True numai cu proba scrisa pe receptor), folosita de probe si
-# de lista functiilor de pe site.
+# The state on the receiver stays in one place, like the menu (Components/HdsStareMeniu.py): the state= attribute of the entry in
+# data/menu.xml. A function with menu= takes the worst state among its entries, at each display: "untested"
+#   the function appears like any other: the sign is no longer shown (Components/HdsStareMeniu.py, STARI_ARATATE); "in-progress"
+#   the function does not appear at all (nothing is promised on the page). A
+# function without a menu entry has the state in tested= (True only with the test written on the receiver), used by tests and
+# the list of functions on the site.
 #
-# Nimic din enigma2 la incarcare: modulul se foloseste si din probele de pe PC. Textele se traduc la afisare (_ pus de
-# Components/Language.py), deci asistentul le arata in limba aleasa chiar atunci.
+# Nothing from enigma2 on load: the module is also used from PC tests. Texts are translated at display (_ placed by
+# Components/Language.py), so the wizard shows them in the language chosen right then.
 
 import os as _os
 import xml.etree.ElementTree as _ET
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la afisare."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon display."""
 	return text
 
 
 def _(text):
-	"""Traducerea receptorului (builtins._ pus de Components/Language.py); pe PC, textul asa cum e."""
+	"""Receiver translation (builtins._ added by Components/Language.py); on PC, text as is."""
 	try:
 		import builtins
 		f = builtins.__dict__.get("_")
@@ -68,8 +68,8 @@ class Functie(object):
 		self.probat = probat
 
 
-# (titlul grupei, functiile ei). Textele: romana simpla, "tu", fiecare cate un rand scurt; "receptorul", nu "imaginea".
-# probat= conteaza numai fara meniu=; fiecare functie are o proba scrisa pe receptor.
+# (group title, its functions). Texts: simple Romanian, "you", each a short line; "receiver", not "image". probat=
+# matters only without menu=; each function has a test written on the receiver.
 GRUPE = (
 	(N_("Canale și recepție"), (
 		Functie(N_("Radiourile DAB+ din satelit: le cauți și le asculți ca pe orice post de radio."),
@@ -111,8 +111,8 @@ GRUPE = (
 			cuvant="Aspectul subtitrărilor"),
 	)),
 	(N_("Navigator web și HbbTV"), (
-		# HbbTV pornit din fabrica din nou din 09.11.2026 (Eduard; intre 08.10 si 09.11 era oprit): randul spune ca se
-		# deschide cu ROSU si unde se opreste (randul "HbbTV (aplicatiile canalelor)" din Setari navigator web)
+		# HbbTV enabled by default again from 09.11.2026 (Eduard; between 08.10 and 09.11 it was disabled): row says
+		# it opens with RED and where it is disabled ("HbbTV (channel apps)" row in Web browser settings)
 		Functie(N_("HbbTV, aplicațiile canalelor la tasta ROȘIE. Îl poți opri din Setări navigator web."),
 			cod=("lib/python/Components/HdsHbbtv.py", "lib/python/Components/HdsHbbtvPornire.py",
 			"lib/python/Plugins/Extensions/HdsNavigator/setari.py"), versiune="0.2.6",
@@ -151,7 +151,7 @@ GRUPE = (
 		Functie(N_("Copia setărilor pe stick, pusă singură la loc după o actualizare."),
 			meniu=("hds_copie_setari",), cod=("lib/python/Components/HdsCopieSetari.py",
 			"lib/python/Screens/HdsCopieSetari.py"), versiune="0.2.2", cuvant="pune singură copia la loc"),
-		Functie(N_("Mod sigur: după opriri neașteptate repetate, receptorul pornește fără extensii."),
+		Functie(N_("Mod sigur: după opriri neașteptate repetate, poți vedea ce s-a întâmplat și alege cum continui."),
 			meniu=("hds_mod_sigur",), cod=("lib/python/Screens/HdsModSigur.py", "lib/python/Components/HdsModSigur.py"),
 			versiune="0.1.6", cuvant="pornește în mod sigur"),
 		Functie(N_("Telecomenzi: proba tastelor pe telecomanda desenată și o telecomandă USB asociată."),
@@ -163,7 +163,7 @@ GRUPE = (
 	)),
 )
 
-# contactul de la Despre: intrebarile si alte modele de receptoare, cu conditiile; fara nume
+# contact at About: questions and other receiver models, with conditions; no name
 CONTACT_TITLU = N_("Contact")
 CONTACT_INTREBARI = N_("Pentru întrebări: %s")
 CONTACT_SIT = N_("Site-ul: %s")
@@ -171,9 +171,9 @@ CONTACT_ALTE_RECEPTOARE = N_("Vrei HD Satelit și pe alt model de receptor? Scri
 	"dat gratuit și definitiv, și de driverele și tot ce mai trebuie de la producător.")
 
 
-# ------------------------------------------------------------------ starea din menu.xml
+# ------------------------------------------------------------------ status from menu.xml
 
-CALE_MENIU = None          # probele pun aici un menu.xml; pe receptor resolveFilename(SCOPE_SKIN, "menu.xml")
+CALE_MENIU = None          # probes put a menu.xml here; on receiver resolveFilename(SCOPE_SKIN, "menu.xml")
 _CACHE = {}
 _GRAD = {None: 0, "netestat": 1, "in-lucru": 2}
 
@@ -189,8 +189,8 @@ def caleMeniu():
 
 
 def stariMeniu(cale=None):
-	"""{entryID: stare} pentru toate intrarile din menu.xml (stare None = fara semn), sau None daca fisierul nu se
-	poate citi. Citit o data si din nou numai cand se schimba fisierul."""
+	"""{entryID: status} for all entries in menu.xml (status None = no mark), or None if file cannot
+	be read. Read once and again only when file changes."""
 	from Components import HdsStareMeniu
 	cale = cale or caleMeniu()
 	try:
@@ -215,8 +215,8 @@ def stariMeniu(cale=None):
 
 
 def stareFunctie(f, stari):
-	"""None (gata, probata pe receptor), "netestat" sau "in-lucru". Cu meniu=: starea cea mai rea dintre intrari; o
-	intrare care lipseste din meniu sau un meniu care nu se poate citi dau "netestat" (nu se afirma ce nu se vede)."""
+	"""None (done, tested on receiver), "tested" or "in-progress". With menu=: worst status among entries;
+	an entry missing from menu or unreadable menu gives "tested" (what is not seen is not claimed)."""
 	if not f.meniu:
 		return None if f.probat else "netestat"
 	rea = None
@@ -230,7 +230,7 @@ def stareFunctie(f, stari):
 	return rea
 
 
-# ------------------------------------------------------------------ textele
+# ------------------------------------------------------------------ texts
 
 def _limba():
 	try:
@@ -241,7 +241,7 @@ def _limba():
 
 
 def majuscule(text, limba=None):
-	"""Titlu cu majuscule; in turca "i" devine "İ", nu "I"."""
+	"""Uppercase title; in Turkish "i" becomes "İ", not "I"."""
 	if limba is None:
 		limba = _limba()
 	if limba.startswith("tr"):
@@ -250,8 +250,8 @@ def majuscule(text, limba=None):
 
 
 def grupe(traducere=None, stari=None, cale_meniu=None):
-	"""[(titlul grupei tradus, [functia tradusa, cu semnul starii, ...]), ...]; functiile "in-lucru" lipsesc, iar o
-	grupa ramasa goala nu apare."""
+	"""[(translated group title, [translated function, with status mark, ...]), ...]; "in-progress" functions are missing, and
+	an empty group does not appear."""
 	from Components import HdsStareMeniu
 	tr = traducere or _
 	if stari is None:
@@ -274,8 +274,8 @@ def titlu(traducere=None):
 
 
 def text(rand="  - ", titluri_mari=True, intre="\n", traducere=None, stari=None, cale_meniu=None, limba=None):
-	"""Lista ca text, grupa cu grupa: titlul grupei (cu majuscule pe televizor), apoi cate un rand pe functie cu
-	prefixul `rand`; grupele despartite de `intre` (un rand gol). Fara acolade: textul nu trece prin .format()."""
+	"""List as text, group by group: group title (uppercase on TV), then one line per function with `rand`
+	prefix; groups separated by `intre` (empty line). No braces: text does not pass through .format()."""
 	bucati = []
 	for t, randuri in grupe(traducere, stari, cale_meniu):
 		cap = majuscule(t, limba) if titluri_mari else t
@@ -284,7 +284,7 @@ def text(rand="  - ", titluri_mari=True, intre="\n", traducere=None, stari=None,
 
 
 def randuriContact(traducere=None):
-	"""Randurile contactului, traduse: intrebarile, situl, alte modele de receptoare."""
+	"""Contact rows, translated: questions, site, other receiver models."""
 	tr = traducere or _
 	return [
 		tr(CONTACT_INTREBARI) % CONTACT,
@@ -294,7 +294,7 @@ def randuriContact(traducere=None):
 
 
 def toateTextele():
-	"""Toate textele de tradus ale modulului (pentru probe si pentru scriptul traducerilor)."""
+	"""All translatable texts of the module (for tests and translation script)."""
 	texte = [TITLU]
 	for t, functii in GRUPE:
 		texte.append(t)

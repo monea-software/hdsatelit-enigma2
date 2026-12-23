@@ -2,25 +2,25 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# meniu_comun_web.py: ajutoarele comune ale paginilor web facute pentru intrarile de meniu care se deschideau numai pe
-# televizor (lista in meniu_pagini_web.MODULE). Nu e o pagina.
+# meniu_comun_web.py: common helpers for web pages created for menu entries that previously opened only on
+# the TV (list in meniu_pagini_web.MODULE). Not a page.
 #
-# - pagina(request, sablon): poarta paginilor (reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un
-#   browser neconectat primeste pagina de asociere), ca paznic_web.pagina; `sablon(stil, config)` da textul paginii.
-# - numaiBrowser(request): refuzul pentru actiunile periculoase cerute cu ?token= (o cheie in adresa nu e un om in fata
-#   unei pagini); actiunile periculoase merg numai din browserul conectat, cu POST si antetul CSRF (poarta comuna).
-# - Confirmarile (cere / verifica): o actiune periculoasa (oprire, repornire, resetare, formatare, stergere) se face in
-#   doi pasi. Pasul 1 (POST ...?pas=intreaba) intoarce intrebarea si un cod de unica folosinta, valabil DURATA_COD_S
-#   secunde, legat de actiune si de tinta ei; pasul 2 (POST ...?cod=<cod>) face actiunea numai cu acel cod. Un cod
-#   folosit, expirat sau al altei actiuni nu face nimic. Pagina arata intrebarea si butoanele "Da, ..." / "Renunță".
-# - argumente(request, chei, lung): argumentele cererii ca text scurt, numai cheile stiute, fara token.
-# - drumHtml(entryID): drumul de pe televizor spre ecran (meniu_web.drumHtml), pentru nota "Aceleași setări sunt pe
-#   televizor, în ...".
-# - sesiune(), ocupat(sesiune): sesiunea enigma2 tinuta de plugin.py si refuzul cand televizorul e ocupat
+# - page(request, template): page gate (local network, then ?token= or associated browser cookie; an unconnected
+#   browser receives the association page), like paznic_web.page; `template(style, config)` gives the page text.
+# - numaiBrowser(request): refusal for dangerous actions requested with ?token= (a key in the URL is not a human in front
+#   of a page); dangerous actions work only from the connected browser, with POST and CSRF header (common gate).
+# - Confirmations (request/verify): a dangerous action (stop, restart, reset, format, delete) is performed in two
+#   steps. Step 1 (POST ...?pas=ask) returns the question and a one-time code, valid for DURATA_COD_S seconds,
+#   linked to the action and its target; step 2 (POST ...?cod=<cod>) executes the action only with that code. A
+#   used, expired, or incorrect code does nothing. The page shows the question and "Yes, ..." / "Cancel" buttons.
+# - arguments(request, keys, length): request arguments as a short text, only known keys, excluding token.
+# - drumHtml(entryID): the path from the receiver to the screen (meniu_web.drumHtml), for the note "The same settings are on the
+#   receiver, in ...".
+# - session(), busy(session): the enigma2 session held by plugin.py and the refusal when the receiver is busy
 #   (scanare_web._ocupat).
-# - salveazaSetari(): configfile.save(), ca la inchiderea unui meniu cu flushConfigOnClose.
+# - salveazaSetari(): configfile.save(), like closing a menu with flushConfigOnClose.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il incarca fara receptor.
+# The file imports nothing from enigma2 on load: PC tests load it without a receiver.
 
 import os
 import time
@@ -32,7 +32,7 @@ _CODURI = {}
 
 
 def _t(text):
-	"""Traducerea enigma2; un text gol ramane gol (gettext ar da antetul fisierului .po)."""
+	"""Translation enigma2; an empty text remains empty (gettext would give the .po file header)."""
 	if not text:
 		return text or ""
 	try:
@@ -42,7 +42,7 @@ def _t(text):
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -63,7 +63,7 @@ def _curata(acum):
 
 
 def cere(actiune, tinta=""):
-	"""Pasul 1: un cod nou pentru (actiune, tinta); unul cerut inainte pentru aceeasi pereche nu mai e bun."""
+	"""Step 1: a new code for (action, target); one requested previously for the same pair is no longer valid."""
 	import binascii
 	acum = _acum()
 	_curata(acum)
@@ -73,7 +73,7 @@ def cere(actiune, tinta=""):
 
 
 def verifica(actiune, tinta, cod):
-	"""Pasul 2: True numai pentru codul cerut pentru aceeasi (actiune, tinta), inca valabil; codul se foloseste o data."""
+	"""Step 2: True only for the code requested for the same (action, target), still valid; the code is used once."""
 	import hmac
 	acum = _acum()
 	_curata(acum)
@@ -89,12 +89,12 @@ def verifica(actiune, tinta, cod):
 
 
 def uita(actiune, tinta=""):
-	""""Renunță": codul cerut nu mai e bun."""
+	""""Cancel": the requested code is no longer valid."""
 	_CODURI.pop((actiune, tinta or ""), None)
 
 
 def raspunsIntrebare(actiune, tinta, intrebare, buton, detalii=None):
-	"""Corpul raspunsului la pasul 1: {"result": True, "confirmare": {...}} cu codul nou."""
+	"""Step 1 response body: {"result": True, "confirmare": {...}} with the new code."""
 	return {"result": True, "confirmare": {"actiune": actiune, "tinta": tinta or "", "intrebare": intrebare,
 		"buton": buton, "cod": cere(actiune, tinta), "valabil_s": DURATA_COD_S, "detalii": detalii or []}}
 
@@ -104,8 +104,8 @@ def codGresit():
 
 
 def argumente(request, chei, lung=200, limita=24):
-	"""{cheie: text} pentru cheile din `chei` (fara token). REGULA 0 (pana dupa 1.0):
-	lung si limita nu mai taie nimic, raman pentru chemarile vechi."""
+	"""{key: text} for keys in `chei` (no token). RULE 0 (until after 1.0): long
+	and limit no longer cut anything, they remain for old calls."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -120,18 +120,18 @@ def argumente(request, chei, lung=200, limita=24):
 
 
 def numaiBrowser(request):
-	"""Textul refuzului cand o actiune periculoasa vine cu ?token=, altfel None."""
+	"""The refusal text when a dangerous action comes with ?token=, otherwise None."""
 	try:
 		from . import plugin as P
 		jeton = P.PARAM_JETON
 	except Exception:
 		jeton = b"token"
-	# REGULA 0, WEB8: si cu ?token=; numele ramane pentru modulele care il cheama
+	# RULE 0, WEB8: also with ?token=; the name remains for modules calling it.
 	return None
 
 
 def drumHtml(id_intrare):
-	"""Drumul de pe televizor spre ecran; fara meniu (probele de pe PC care incarca modulul singur) ramane "Meniu"."""
+	"""The path from the receiver to the screen; without a menu (PC tests loading the module alone) it remains "Menu"."""
 	try:
 		from .meniu_web import drumHtml as d
 	except ImportError:
@@ -159,7 +159,7 @@ def ocupat(s):
 
 
 def salveazaSetari(config_fisier=None):
-	"""configfile.save(), ca la inchiderea unui meniu cu flushConfigOnClose."""
+	"""configfile.save(), like closing a menu with flushConfigOnClose."""
 	try:
 		if config_fisier is None:
 			from Components.config import configfile as config_fisier
@@ -171,15 +171,15 @@ def salveazaSetari(config_fisier=None):
 
 
 def peFir(request, lucru, steag, timeout_s, fabrica_ceas=None):
-	"""`lucru` pe un fir separat, raspunsul pe firul enigma2 (ecran_pornire_web.porneste_pe_fir); intoarce
-	NOT_DONE_YET. `steag` = [bool], o singura lucrare de felul ei odata."""
+	"""`lucru` on a separate thread, response on thread enigma2 (ecran_pornire_web.porneste_pe_fir); returns
+	NOT_DONE_YET. `steag` = [bool], only one job of its kind at a time."""
 	from .ecran_pornire_web import porneste_pe_fir
 	return porneste_pe_fir(request, lucru, steag, timeout_s, fabrica_ceas)
 
 
 def pagina(request, sablon, cu_csrf=True):
-	"""Poarta paginilor, ca paznic_web.pagina. `sablon(stil, config_pagina)` -> textul paginii. `cu_csrf`=False la
-	paginile numai de citire (fara tokenul CSRF in pagina)."""
+	"""Page gate, like paznic_web.page. `template(style, config_pagina)` -> page text. `cu_csrf`=False
+	for read-only pages (no CSRF token in page)."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -206,7 +206,7 @@ def _cuMesajActualizare(text):
 
 
 def _cuBandaAsistenta(text):
-	"""Cat Asistenta de la distanta e activa, banda ei sus pe pagina (asistenta_web.bandaWeb); altfel textul ca atare."""
+	"""While Remote Assistance is active, its banner is at the top of the page (asistenta_web.bandaWeb); otherwise, the text as is."""
 	try:
 		from .asistenta_web import bandaWeb
 		banda = bandaWeb()
@@ -217,8 +217,8 @@ def _cuBandaAsistenta(text):
 	return text.replace("<body>", "<body>" + banda, 1)
 
 
-# Scriptul comun al paginilor (cererile, mesajul, confirmarea in doi pasi), lipit in fiecare pagina in locul lui
-# __SCRIPT_COMUN__. Pagina are un element #mesaj si, pentru confirmari, un <div id="confirmare" class="card ascuns">.
+# Common page script (requests, message, two-step confirmation), injected into each page in place of
+# __SCRIPT_COMUN__. The page has a #mesaj element and, for confirmations, a <div id="confirmare" class="card ascuns">.
 SCRIPT_COMUN = r"""
 var CFG = __CONFIG__;
 function $(id){ return document.getElementById(id); }
@@ -275,8 +275,8 @@ function arataConfirmarea(cale, date, c, dupa){
 }
 """
 
-# Stilul comun al paginilor (geometria; culorile si aspectul le pun temele din cadru_web.py), lipit in locul lui
-# __STIL_PAGINI__ dupa __STIL_COMUN__. Tintele de atins au cel putin 44 px.
+# Common page style (geometry; colors and appearance are set by themes in cadru_web.py), injected in place of
+# __STIL_PAGINI__ after __STIL_COMUN__. Clickable targets are at least 44 px.
 STIL_PAGINI = """
   main{max-width:880px;margin:0 auto;}
   h1{font-size:1.25rem;margin:0 0 14px;}
@@ -309,8 +309,8 @@ STIL_PAGINI = """
 
 
 def sablon(text, stil, config_pagina, inlocuiri=None):
-	"""Textul unei pagini: __STIL_COMUN__, __STIL_PAGINI__, __SCRIPT_COMUN__ (cu __CONFIG__ in el) si inlocuirile
-	paginii ({"__DRUM_MENIU__": ...})."""
+	"""Page text: __STIL_COMUN__, __STIL_PAGINI__, __SCRIPT_COMUN__ (with __CONFIG__ inside) and page replacements
+	({"__DRUM_MENIU__": ...})."""
 	rez = text.replace("__STIL_COMUN__", stil).replace("__STIL_PAGINI__", STIL_PAGINI)
 	rez = rez.replace("__SCRIPT_COMUN__", _traducePagina(SCRIPT_COMUN, "js").replace("__CONFIG__", config_pagina))
 	for cheie, valoare in (inlocuiri or {}).items():
@@ -319,9 +319,9 @@ def sablon(text, stil, config_pagina, inlocuiri=None):
 	return adauga(rez)
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 TEXTE_PAGINA = {
 	"html": (
 	),
@@ -338,10 +338,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

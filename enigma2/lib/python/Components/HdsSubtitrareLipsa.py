@@ -2,34 +2,38 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsSubtitrareLipsa.py: semnul „canalul nu trimite acum subtitrari pe pagina aleasa”, pentru subtitrarile teletext.
+# HdsSubtitrareLipsa.py: the "channel is not currently sending subtitles on the chosen page" sign, for teletext subtitles.
 #
-# Un canal poate declara in PMT pagini de subtitrare teletext (de exemplu 777 si 778) fara sa le trimita: fluxul
-# teletextului are atunci numai antete de umplere (pagina FF). Omul alege subtitrarea si nu se intampla nimic, fara
-# nicio explicatie. Teletextul il culege nucleul pentru tot canalul (lib/dvb/hdsteletext.cpp, eHdsTeletext): orice
-# antet al unei pagini o pune in memorie, deci versiune(pagina) > 0 inseamna ca pagina vine (si cand e goala, intre
-# replici). Aici:
-#  - hotarare(): vine / nu vine / nu se stie inca, din starea nucleului (fara enigma2, pentru probe);
-#  - verifica(): aceeasi hotarare pentru o subtitrare (tuplul din subtitle().getSubtitleList()), cu nucleul de acum;
-#  - Paza: dupa alegerea unei subtitrari teletext (Screens/InfoBarGenerics.py, InfoBarSubtitleSupport), la ~20 s,
-#    un mesaj scurt care se inchide singur, o singura data pe canal si pagina cat ruleaza interfata. Subtitrarea
-#    ramane aleasa: cand paginile incep sa vina, se vad singure.
-# Pagina web „Sunet și subtitrări” (Plugins/Extensions/HdsWebControl/piste.py) arata acelasi text langa subtitrare.
-# Subtitrarile DVB nu au un asemenea semn: intre replici fluxul lor poate tacea minute intregi, iar „nu vine” nu se
-# poate deosebi de „nu se vorbeste”; pentru ele nu se spune nimic.
+# A channel can declare teletext subtitle pages in the PMT (e.g., 777 and 778) without sending them: the teletext
+# stream then only has filler headers (page FF). The user chooses the subtitle and nothing happens, without any
+# explanation. The teletext is collected by the core for the whole channel (lib/dvb/hdsteletext.cpp, eHdsTeletext):
+# any header of a page puts it in memory, so version(page) > 0 means the page is coming (even when empty, between
+# lines). Here:
+#  - decide(): arriving / not arriving / unknown yet, from kernel state (without enigma2, for probes);
+#  - verify(): same decision for a subtitle (tuple from subtitle().getSubtitleList()), with current kernel;
+#  - Guard: after choosing a teletext subtitle (Screens/InfoBarGenerics.py, InfoBarSubtitleSupport), at ~20 s, a short
+#    message that closes itself, once per channel and page while the interface is running. The subtitle remains chosen:
+#    when the pages start coming, they are seen automatically. The
+# "Sound and subtitles" web page (Plugins/Extensions/HdsWebControl/piste.py) shows the same text next to the subtitle.
+# DVB subtitles do not have such a sign: between lines their stream can be silent for minutes, and "not coming" cannot
+# be distinguished from "not speaking"; for them, nothing is said.
 #
-# Fisierul nu cere enigma2 la incarcare: probele de pe PC dau nucleul, ceasul si temporizatorul lor.
+# The file does not request enigma2 on load: PC tests provide their own core, clock, and timer.
 import time
 
-ASTEPTARE_S = 20        # cat teletext trebuie sa fi venit pe canal inainte de „nu vine”
-VERIFICARE_S = 5        # cat se asteapta intre doua verificari, cand inca nu se stie
-RENUNTA_S = 90          # dupa atat, paza se opreste chiar daca tot nu se stie (canal fara teletext care vine)
+ASTEPTARE_S = 20        # How much teletext must have arrived on the channel before "not arriving".
+VERIFICARE_S = 5        # How long to wait between two checks, when still unknown.
+RENUNTA_S = 90          # After this much, watchdog stops even if still unknown (channel without arriving teletext).
 ID_MESAJ = "HdsSubtitrareLipsa"
 SECUNDE_MESAJ = 8
+# SUB1912A: the same channel and page are told again only after this long. Before, once while the interface ran: Eduard
+# chose phoenix HD 777 twice, 3 minutes apart (18.12 17:55 and 17:58), the second time got no word and no subtitle,
+# and the page looked broken (the channel did not send it; the same at 20:00 on 19.12).
+REPETA_S = 120
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textul se traduce cand se arata."""
+	"""Marker for xgettext (--keyword=N_), no effect: text is translated when shown."""
 	return text
 
 
@@ -38,19 +42,19 @@ TEXT_NU_VINE = N_("Canalul nu trimite acum subtitrări pe pagina %s.")
 
 def _t(text):
 	try:
-		return _(text)  # noqa: F821 (pus de enigma2 in builtins)
+		return _(text)  # noqa: F821 (set by enigma2 in builtins)
 	except NameError:
 		return text
 
 
 def text_nu_vine(pagina):
-	"""Mesajul pentru om, tradus: „Canalul nu trimite acum subtitrări pe pagina 777.”"""
+	"""Message for the user, translated: "The channel is not currently sending subtitles on page 777.\""""
 	return _t(TEXT_NU_VINE) % pagina
 
 
 def pagina_zecimala(pagina, magazin):
-	"""Pagina din tuplul subtitrarii (pagina ca octet hexazecimal, magazinul 0..7; 0 = 8) -> 100..899, sau None
-	(pagini cu cifre A-F nu au numar zecimal)."""
+	"""Page from subtitle tuple (page as hex byte, magazine 0..7; 0 = 8) -> 100..899, or None (pages
+	with digits A-F have no decimal number)."""
 	try:
 		p = int(pagina)
 		m = int(magazin)
@@ -63,11 +67,11 @@ def pagina_zecimala(pagina, magazin):
 
 
 def hotarare(fel, pid, pagina, stare_nucleu, versiune, secunde, pachete_noi, asteptare=ASTEPTARE_S):
-	"""True = pagina vine, False = nu vine (teletextul canalului vine de `asteptare` s, pagina nu), None = nu se stie.
+	"""True = page arrives, False = does not arrive (channel teletext arrives at `asteptare` s, page does not), None = unknown.
 
-	fel: 1 = teletext (altfel None); pid: PID-ul teletextului subtitrarii; pagina: 100..899 sau None;
-	stare_nucleu: eHdsTeletext.stare() = (pid, pagini, subpagini, octeti, versiune, bune, rele) sau None;
-	versiune: eHdsTeletext.versiune(pagina); secunde, pachete_noi: de cand si cate pachete bune au venit pe PID."""
+	type: 1 = teletext (otherwise None); pid: subtitle teletext PID; page: 100..899 or None; stare_nucleu:
+	eHdsTeletext.status() = (pid, pages, subpages, bytes, version, good, bad) or None; version:
+	eHdsTeletext.version(page); seconds, pachete_noi: since when and how many good packets arrived on the PID."""
 	if fel != 1 or pagina is None or not stare_nucleu:
 		return None
 	try:
@@ -84,9 +88,9 @@ def hotarare(fel, pid, pagina, stare_nucleu, versiune, secunde, pachete_noi, ast
 
 
 class Observator(object):
-	"""De cand vine teletextul PID-ului de acum, pe canalul de acum, si cate pachete bune au venit de atunci (contorul
-	nucleului creste cat merge canalul si o ia de la zero la alt serviciu). Canalul conteaza: mai multe canale ale
-	aceluiasi furnizor au acelasi PID de teletext."""
+	"""Since when teletext for current PID has been arriving, on current channel, and how many good packets arrived since then
+	(kernel counter grows while channel runs and resets to zero on another service). Channel matters: multiple channels
+	from the same provider have the same teletext PID."""
 
 	def __init__(self, ceas=None):
 		self.ceas = ceas or time.monotonic
@@ -96,7 +100,7 @@ class Observator(object):
 		self._t0 = 0.0
 
 	def vede(self, pid, bune, cheie=""):
-		"""-> (secunde, pachete_noi) de la prima vedere a acestui PID pe acest canal."""
+		"""-> (seconds, pachete_noi) since first sighting of this PID on this channel."""
 		acum = self.ceas()
 		if pid != self._pid or cheie != self._cheie or bune < self._bune0:
 			self._pid = pid
@@ -137,8 +141,8 @@ def _nucleu():
 
 
 def verifica(tuplu, nucleu_dat=None, observator=None, cheie=""):
-	"""Pentru o subtitrare (fel, pid, pagina, magazin, ...) a canalului `cheie` (referinta serviciului):
-	(True/False/None, pagina 100..899 sau None)."""
+	"""For a subtitle (type, pid, page, store, ...) of channel `cheie` (service reference):
+	(True/False/None, page 100..899 or None)."""
 	try:
 		fel, pid, pag, mag = int(tuplu[0]), int(tuplu[1]), tuplu[2], tuplu[3]
 	except (TypeError, ValueError, IndexError):
@@ -163,7 +167,7 @@ def verifica(tuplu, nucleu_dat=None, observator=None, cheie=""):
 
 
 def text_pentru_web(tuplu, cheie="", nucleu_dat=None, observator=None):
-	"""Textul de aratat langa subtitrare in pagina web, sau "" cand pagina vine sau nu se stie."""
+	"""Text to show next to subtitle on web page, or "" when page is arriving or unknown."""
 	if not _mesajPornit():
 		return ""
 	vine, pagina = verifica(tuplu, nucleu_dat, observator, cheie)
@@ -183,7 +187,7 @@ def _arataMesaj(text):
 
 
 def _nuMaiArata():
-	"""Galbenul salveaza aceeasi alegere ca meniul subtitrarilor si pagina web."""
+	"""Yellow saves the same choice as the subtitle menu and web page."""
 	from Components import HdsPisteLimbi
 	from Components.config import configfile
 	element = HdsPisteLimbi.initConfig().mesaj_lipsa
@@ -193,7 +197,7 @@ def _nuMaiArata():
 
 
 def _mesajPornit():
-	"""The setting "Anunță când canalul nu trimite subtitrări" (config.hds_piste.mesaj_lipsa,
+	"""The setting "Announce when channel does not send subtitles" (config.hds_piste.mesaj_lipsa,
 	Components/HdsPisteLimbi.py); on when it cannot be read, as before the setting existed."""
 	try:
 		from Components import HdsPisteLimbi
@@ -210,8 +214,8 @@ def _temporizator(functie):
 
 
 class Paza(object):
-	"""O subtitrare teletext aleasa: verificata la ASTEPTARE_S, apoi la VERIFICARE_S cat nu se stie, pana la
-	RENUNTA_S. Mesajul o singura data pe (canal, pagina) cat ruleaza interfata."""
+	"""A chosen teletext subtitle: checked at ASTEPTARE_S, then at VERIFICARE_S while unknown, up to
+	RENUNTA_S. Message once per (channel, page) within REPETA_S (a choice made again later is told again)."""
 
 	def __init__(self, arata=None, temporizator=None, nucleu_dat=None, ceas=None, pornit=None):
 		self.arata = arata or _arataMesaj
@@ -223,7 +227,7 @@ class Paza(object):
 		self._tuplu = None
 		self._cheie = ""
 		self._pornit = 0.0
-		self.aratate = set()
+		self.aratate = {}			# (channel, page) -> when it was told
 
 	def porneste(self, tuplu, cheie=""):
 		self.opreste()
@@ -235,7 +239,7 @@ class Paza(object):
 		self._tuplu = tuple(tuplu)
 		self._cheie = cheie or ""
 		self._pornit = self.ceas()
-		verifica(self._tuplu, self.nucleu_dat, self.observator, self._cheie)  # incepe numaratoarea pe PID si canal
+		verifica(self._tuplu, self.nucleu_dat, self.observator, self._cheie)  # Start counting on PID and channel.
 		self._timer.start(ASTEPTARE_S * 1000, True)
 		return True
 
@@ -267,9 +271,10 @@ class Paza(object):
 				except Exception as e:
 					print("[HdsSubtitrareLipsa] alegerea urmatoare: %s" % e)
 			semn = (cheie, pagina)
-			if semn in self.aratate:
+			acum = self.ceas()
+			if semn in self.aratate and acum - self.aratate[semn] < REPETA_S:
 				return
-			self.aratate.add(semn)
+			self.aratate[semn] = acum
 			print("[HdsSubtitrareLipsa] pagina %s aleasa, dar canalul nu o trimite" % pagina)
 			if self.pornit():
 				self.arata(text_nu_vine(pagina))
@@ -279,7 +284,7 @@ _PAZA = None
 
 
 def setareSchimbata(pornit):
-	"""La Nu retrage mesajele in asteptare; Da permite din nou anuntul pe canalele vazute."""
+	"""At No, do not withdraw waiting messages; Yes allows announcement again on seen channels."""
 	if pornit:
 		if _PAZA is not None:
 			_PAZA.aratate.clear()
@@ -292,7 +297,7 @@ def setareSchimbata(pornit):
 
 
 def pazeste(tuplu, cheie=""):
-	"""Din InfoBarSubtitleSupport, la alegerea unei subtitrari (orice fel; numai teletextul e pazit)."""
+	"""From InfoBarSubtitleSupport, upon choosing a subtitle (any type; only teletext is watched)."""
 	global _PAZA
 	if _PAZA is None:
 		_PAZA = Paza()
@@ -300,6 +305,6 @@ def pazeste(tuplu, cheie=""):
 
 
 def opreste():
-	"""Din InfoBarSubtitleSupport, la subtitrarea oprita sau la serviciul oprit."""
+	"""From InfoBarSubtitleSupport, upon subtitle stopped or service stopped."""
 	if _PAZA is not None:
 		_PAZA.opreste()

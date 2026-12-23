@@ -1,17 +1,20 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Termen de rezerva pentru conexiunile fara termen ale extensiilor observate pe interfata."""
+"""Reserve term for connections without term of extensions observed on interface."""
 import socket
 import sys
 import threading
 import time
 
 TERMEN_S = 3.0
+# An extension keeps the timeout it asked for, up to here; TERMEN_S stays for the skin and for the names asked by the image.
+TERMEN_EXTENSIE_S = 30.0
+_COMPONENTE_LENTE = ('Components.Renderer.LukaPosterX',)
 _MODULE_LENTE = ('Plugins.Extensions.ZDFMediathek', 'Plugins.Extensions.XKlass',
-	'Plugins.Extensions.XStreamity', 'Plugins.Extensions.CiefpSettingsDownloader',
-	'Components.Renderer.LukaPosterX')
+	'Plugins.Extensions.XStreamity', 'Plugins.Extensions.CiefpSettingsDownloader') + _COMPONENTE_LENTE
 _MODULE_LENTE += ('Plugins.Extensions.Live2Bouquet', 'Plugins.Extensions.EPGTranslatorNG',
+	'Plugins.Extensions.EPGTranslator',
 	'Plugins.Extensions.mmPicons', 'Plugins.Extensions.ChocholousekPicons',
 	'Plugins.Extensions.PomBiss', 'Plugins.Extensions.CiefpOscamEditor',
 	'Plugins.Extensions.AJPan', 'Plugins.Extensions.BouquetMakerXtream', 'Plugins.Extensions.NGsetting')
@@ -21,7 +24,7 @@ _termenOriginal = getattr(socket.socket.settimeout, '_hdsOriginal', socket.socke
 _dnsOriginal = getattr(socket.getaddrinfo, '_hdsOriginal', socket.getaddrinfo)
 _defaultOriginal = getattr(socket.setdefaulttimeout, '_hdsOriginal', socket.setdefaulttimeout)
 RESTITUIRE_S = 30.0
-TERMEN_RESTITUIT_S = 10.0      # revine aici cand dinainte nu era niciun termen implicit: conexiunile fara termen ale pluginului nu raman fara limita
+TERMEN_RESTITUIT_S = 10.0      # returns here when before there was no default term: plugin connections without term do not remain without limit
 _defaultLacat = threading.Lock()
 _defaultStare = {}
 _principal = threading.main_thread().ident
@@ -32,7 +35,7 @@ MAX_DNS = 8
 MAX_CACHE_DNS = 32
 VALABIL_DNS_S = 30.0
 _dnsErori = {}
-EROARE_DNS_S = 10.0            # RCZ1412A: o rezolvare esuata ceruta de pe interfata raspunde la fel, pe loc, atat timp
+EROARE_DNS_S = 10.0            # RCZ1412A: a failed resolution requested from interface responds the same, immediately, that long
 
 
 def _extensie(module=None):
@@ -52,7 +55,7 @@ def _extensie(module=None):
 
 
 def _lucratorParalelExtern():
-	"""Numai lucrari ale extensiilor rulate de ThreadPoolExecutor standard."""
+	"""Only works of extensions run by standard ThreadPoolExecutor."""
 	if threading.get_ident() == _principal:
 		return False
 	cadru = sys._getframe(1)
@@ -76,24 +79,25 @@ def _lucratorParalelExtern():
 
 def _cuTermen(self, family=-1, type=-1, proto=-1, fileno=None):
 	_initializare(self, family, type, proto, fileno)
-	# Descriptori imprumutati, socluri locale, UDP si celelalte fire raman cum sunt.
+	# Borrowed descriptors, local sockets, UDP and other threads remain as they are.
 	if (fileno is None
 		and self.family in (socket.AF_INET, socket.AF_INET6)
 		and self.type == socket.SOCK_STREAM and self.gettimeout() is None
 		and ((threading.get_ident() == _principal and _extensie()) or _lucratorParalelExtern())):
-		self.settimeout(TERMEN_S)
+		self.settimeout(TERMEN_EXTENSIE_S)
 
 
 def _seteazaTermen(self, valoare):
 	if (self.family in (socket.AF_INET, socket.AF_INET6)
 		and self.type == socket.SOCK_STREAM and (valoare is None or valoare > TERMEN_S)
 		and ((threading.get_ident() == _principal and _extensie(_MODULE_LENTE)) or _lucratorParalelExtern())):
-		valoare = TERMEN_S
+		limita = TERMEN_S if threading.get_ident() == _principal and _extensie(_COMPONENTE_LENTE) else TERMEN_EXTENSIE_S
+		valoare = limita if valoare is None else min(valoare, limita)
 	return _termenOriginal(self, valoare)
 
 
 def _numeric(args, kwargs):
-	"""Adresa e deja numerica (sau lipseste): getaddrinfo nu intreaba serverul DNS, raspunde pe loc."""
+	"""Address is already numeric (or missing): getaddrinfo does not ask DNS server, responds immediately."""
 	gazda = args[0] if args else kwargs.get('host')
 	flags = args[5] if len(args) > 5 else kwargs.get('flags', 0)
 	if gazda is None or (isinstance(flags, int) and flags & getattr(socket, 'AI_NUMERICHOST', 0)):
@@ -117,7 +121,7 @@ def _numeric(args, kwargs):
 
 
 def _eroareRecenta(cheie, acum):
-	"""RCZ1412A: rezolvarea ceruta de pe firul interfetei a esuat acum cel mult EROARE_DNS_S secunde: aceeasi eroare, pe loc."""
+	"""RCZ1412A: the requested resolution from the interface thread failed at most EROARE_DNS_S seconds ago: same error, immediately."""
 	veche = _dnsErori.get(cheie)
 	if veche is None:
 		return None
@@ -128,11 +132,11 @@ def _eroareRecenta(cheie, acum):
 
 
 def _dnsCuTermen(*args, **kwargs):
-	# RCZ1412A (14.12.2026, rapoartele receptoarelor 0.8.0: firul principal ocupat 6-10 s in socket.getaddrinfo <-
-	# _dnsCuTermen, 14 receptoare, fir principal in poll, procesor 8%): pe firul interfetei termenul era numai pentru
-	# pluginurile din _MODULE_LENTE; restul (codul imaginii, urllib/requests chemate din ecrane si actiuni) astepta
-	# rezolvatorul sistemului pana la 10 s cand DNS-ul nu raspunde. Acum orice nume cerut de pe firul interfetei se
-	# rezolva pe un fir, cu termen; raspunsul intarziat ramane tinut minte, deci a doua incercare il gaseste.
+	# RCZ1412A (14.12.2026, receiver reports 0.8.0: main thread busy 6-10 s in socket.getaddrinfo <- _dnsCuTermen,
+	# 14 receivers, main thread in poll, CPU 8%): on the interface thread, the timeout was only for plugins in
+	# _MODULE_LENTE; the rest (image code, urllib/requests called from screens and actions) waited for the system
+	# resolver up to 10 s when DNS does not respond. Now any name requested from the interface thread is resolved
+	# on a thread, with a timeout; the delayed response remains cached, so the second attempt finds it.
 	interfata = threading.get_ident() == _principal
 	if not ((interfata and not _numeric(args, kwargs)) or _lucratorParalelExtern()):
 		return _dnsOriginal(*args, **kwargs)
@@ -152,15 +156,16 @@ def _dnsCuTermen(*args, **kwargs):
 				raise eroare
 		cerere = _dnsCereri.get(cheie)
 		if cerere is not None and interfata and cerere.get("depasit"):
-			# aceeasi rezolvare a depasit deja o data termenul si inca asteapta serverul: interfata nu mai asteapta inca o data;
-			# raspunsul de data trecuta, daca exista (un DNS lent nu face dintr-un nume care mergea unul care nu merge)
+			# the same resolution has already timed out once and is still waiting for the server: the interface no longer waits again;
+			# the previous response, if it exists (a slow DNS does not turn a name that worked into one that does not)
 			if vechi is not None:
 				return list(vechi[1])
 			raise socket.gaierror(socket.EAI_AGAIN, 'Rezolvarea numelui a depasit termenul')
 		if cerere is None:
-			if len(_dnsCereri) >= MAX_DNS:
+			# the workers of an extension are as many as it wants (XStreamity: 20 lists at once); only the interface is counted
+			if interfata and sum(1 for c in _dnsCereri.values() if c["interfata"]) >= MAX_DNS:
 				raise socket.gaierror(socket.EAI_AGAIN, 'Rezolvarea numelui este ocupata')
-			cerere = {"gata": threading.Event()}
+			cerere = {"gata": threading.Event(), "interfata": interfata}
 			_dnsCereri[cheie] = cerere
 			def citeste():
 				try:
@@ -186,7 +191,7 @@ def _dnsCuTermen(*args, **kwargs):
 			except Exception:
 				_dnsCereri.pop(cheie, None)
 				raise socket.gaierror(socket.EAI_AGAIN, 'Rezolvarea numelui nu a pornit')
-	if not cerere["gata"].wait(TERMEN_S):
+	if not cerere["gata"].wait(TERMEN_S if interfata else TERMEN_EXTENSIE_S):
 		if interfata:
 			cerere["depasit"] = True
 			if vechi is not None:
@@ -198,7 +203,7 @@ def _dnsCuTermen(*args, **kwargs):
 
 
 def _pluginStrain(cadru):
-	"""numele pluginului (Extensions/Nume) cand cadrul e al unui plugin al altora, altfel None; pluginurile imaginii sunt in
+	"""the plugin name (Extensions/Name) when the frame belongs to a third-party plugin, otherwise None; image plugins are in
 	HdsPluginExtern.PLUGINURI_IMAGINE"""
 	nume = cadru.f_globals.get('__name__', '') if cadru is not None else ''
 	if not isinstance(nume, str) or not nume.startswith(('Plugins.Extensions.', 'Plugins.SystemPlugins.')):
@@ -227,11 +232,11 @@ def _restituieTermenImplicit():
 
 
 def _defaultCuPlugin(valoare):
-	"""TODO 17.11 04:00 (AST): AutoSetting (Vhannibal) pune socket.setdefaulttimeout(0.5) pentru toata interfata: descarcarile,
-	IPTV-ul si asistenta fara termen propriu ar cadea la jumatate de secunda. Un plugin al altora care pune un termen implicit
-	mai scurt decat TERMEN_S il are cat lucreaza, apoi valoarea de dinainte revine singura (dupa RESTITUIRE_S secunde, daca
-	nimeni n-a mai schimbat-o; daca dinainte nu era niciun termen, revine la TERMEN_RESTITUIT_S, nu la fara limita: un apel al
-	pluginului care se bazeaza pe termenul scurt nu poate ramane agatat pe firul interfetei); orice alta valoare, a oricui, trece neschimbata."""
+	"""TODO 17.11 04:00 (AST): AutoSetting (Vhannibal) sets socket.setdefaulttimeout(0.5) for the entire interface: downloads,
+	IPTV, and support without their own timeout would drop at half a second. A third-party plugin that sets a default timeout
+	shorter than TERMEN_S has it while it works, then the previous value returns automatically (after RESTITUIRE_S seconds,
+	if no one else changed it; if there was no timeout before, it returns to TERMEN_RESTITUIT_S, not to no limit: a plugin
+	call relying on the short timeout cannot remain hung on the interface thread); any other value, from anyone, passes unchanged."""
 	plugin = None
 	try:
 		if valoare is not None and 0 < valoare < TERMEN_S:
@@ -266,7 +271,7 @@ def pazeste():
 		_defaultCuPlugin._hdsTermenInterfata = True
 		_defaultCuPlugin._hdsOriginal = _defaultOriginal
 		socket.setdefaulttimeout = _defaultCuPlugin
-	# Metoda aceleiasi clase: raman valabile aliasurile importate de SSL sau de extensii inainte de instalare.
+	# Method of the same class: aliases imported by SSL or extensions before installation remain valid.
 	if not getattr(socket.socket.__init__, '_hdsTermenInterfata', False):
 		_cuTermen._hdsTermenInterfata = True
 		_cuTermen._hdsOriginal = _initializare
@@ -282,7 +287,7 @@ def pazeste():
 
 
 def _copieDate(date, adancime=0):
-	"""Fotografie numai din date; obiectele native nu ajung la lucrator."""
+	"""Photo only from data; native objects do not reach the worker."""
 	if adancime > 8:
 		raise ValueError('date prea adanci')
 	if type(date) in (str, bytes, int, float, bool, type(None)):
@@ -295,8 +300,8 @@ def _copieDate(date, adancime=0):
 
 
 def adapteazaMizou(modul, fir=None, interfata=None):
-	"""Verificarea versiunii: helperul de retea pe lucrator, metoda originala de afisare pe interfata.
-	Nu schimba fisierele extensiei si nu inlocuieste rezultatul primit de la server.
+	"""Version check: network helper on the worker, original display method on the interface. Does not
+	change extension files and does not replace the result received from the server.
 	"""
 	import types
 	helper = getattr(modul, 'fetch_live_plugin_version', None)

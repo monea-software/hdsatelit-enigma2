@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 # A Job consists of many "Tasks".
 # A task is the run of an external tool, with proper methods for failure handling
 
@@ -275,10 +275,10 @@ class JobManager:
 		self.in_background = False
 		self.active_job = None
 
-	# onSuccess(job) si onFail(job, task, problems): pluginurile scrise pentru alte imagini (managerul de fisiere
-	# FileCommander, la copiere, mutare, stergere si scripturile din fundal) isi arata singure rezultatul. onFail intoarce
-	# True cand a cerut el reluarea (atunci errorCB vine din raspunsul omului); altfel lucrarea trece la cele cazute.
-	# Fara ele, ca pana acum.
+	# onSuccess(job) and onFail(job, task, problems): plugins written for other images (FileCommander file manager,
+	# during copy, move, delete, and background scripts) show their result themselves. onFail returns True when it
+	# requested a retry (then errorCB comes from the user's response); otherwise, the job moves to the failed ones.
+	# Without them, as before.
 	def AddJob(self, job, onSuccess = None, onFail = None):
 		job.onSuccess = onSuccess
 		job.onFail = onFail

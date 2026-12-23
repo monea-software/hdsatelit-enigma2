@@ -15,7 +15,8 @@
    "pachet": "dinobot-libs-${MACHINE}",
    "masini": [
     "u57",
-    "u571"
+    "u571",
+    "u55"
    ],
    "fisier": "/usr/lib/avdec",
    "cai": [
@@ -69,7 +70,8 @@
    "pachet": "dinobot-libs-${MACHINE}",
    "masini": [
     "u57",
-    "u571"
+    "u571",
+    "u55"
    ],
    "fisier": "/usr/lib/libpng1.6.26.so",
    "cai": [
@@ -98,7 +100,8 @@
    "pachet": "dinobot-libs-${MACHINE}",
    "masini": [
     "u57",
-    "u571"
+    "u571",
+    "u55"
    ],
    "fisier": "/usr/lib/libjpeg9b.so",
    "cai": [
@@ -127,7 +130,8 @@
    "pachet": "dinobot-libs-${MACHINE}",
    "masini": [
     "u57",
-    "u571"
+    "u571",
+    "u55"
    ],
    "fisier": "/usr/lib/libHA.AUDIO.VORBIS.codec.so",
    "cai": [
@@ -156,7 +160,8 @@
    "pachet": "dinobot-libs-${MACHINE}",
    "masini": [
     "u57",
-    "u571"
+    "u571",
+    "u55"
    ],
    "fisier": "/usr/lib/libHA.AUDIO.OPUS.codec.so",
    "cai": [
@@ -208,7 +213,8 @@
    "pachet": "dinobot-dvb-modules-${MACHINE}",
    "masini": [
     "u57",
-    "u571"
+    "u571",
+    "u55"
    ],
    "fisier": "/lib/modules/4.4.35/extra/hi_*.ko, mali.ko, ddr.ko",
    "cai": [
@@ -237,7 +243,8 @@
    "pachet": "dinobot-dvb-modules-${MACHINE}",
    "masini": [
     "u57",
-    "u571"
+    "u571",
+    "u55"
    ],
    "fisier": "/lib/modules/4.4.35/extra/dvbmodule, /usr/bin/komession",
    "cai": [
@@ -266,7 +273,8 @@
    "pachet": "dinobot-dvb-modules-${MACHINE}",
    "masini": [
     "u57",
-    "u571"
+    "u571",
+    "u55"
    ],
    "fisier": "/lib/modules/4.4.35/extra/rtl8188eu.ko",
    "cai": [
@@ -295,7 +303,8 @@
    "pachet": "dinobot-dvb-modules-${MACHINE}",
    "masini": [
     "u57",
-    "u571"
+    "u571",
+    "u55"
    ],
    "fisier": "/lib/modules/4.4.35/extra/tntfs.ko",
    "cai": [
@@ -324,7 +333,8 @@
    "pachet": "dinobot-libs-${MACHINE}",
    "masini": [
     "u57",
-    "u571"
+    "u571",
+    "u55"
    ],
    "fisier": "/usr/lib/libhi_msp.so, libhi_common.so, libhiaccel.so, libHA.AUDIO.*",
    "cai": [
@@ -378,7 +388,8 @@
    "pachet": "dinobot-showiframe-${MACHINE}",
    "masini": [
     "u57",
-    "u571"
+    "u571",
+    "u55"
    ],
    "fisier": "/usr/bin/showiframe",
    "cai": [
@@ -407,7 +418,8 @@
    "pachet": "dinobot-hihalt-${MACHINE}",
    "masini": [
     "u57",
-    "u571"
+    "u571",
+    "u55"
    ],
    "fisier": "/usr/bin/hihalt, /usr/bin/hipmoc",
    "cai": [
@@ -1220,7 +1232,7 @@
   },
   {
    "nume": "HiSilicon: hi_*.ko, mali.ko, ddr.ko",
-   "pachet": "gigablue-dvb-modules-gbtrio4k",
+   "pachet": "gigablue-dvb-modules-${MACHINEBUILD}",
    "masini": [
     "gbmv200"
    ],
@@ -1305,7 +1317,7 @@
   },
   {
    "nume": "DVB: hi-dvb, vtunerc, mcu",
-   "pachet": "gigablue-dvb-modules-gbtrio4k",
+   "pachet": "gigablue-dvb-modules-${MACHINEBUILD}",
    "masini": [
     "gbmv200"
    ],
@@ -1645,7 +1657,7 @@
   },
   {
    "nume": "libreader",
-   "pachet": "gigablue-reader-gbtrio4k",
+   "pachet": "gigablue-reader-${MACHINEBUILD}",
    "masini": [
     "gbmv200"
    ],
@@ -1900,7 +1912,7 @@
   },
   {
    "nume": "apploader.bin, fastboot.bin, bootargs.bin",
-   "pachet": "gigablue-partitions-gbtrio4k",
+   "pachet": "gigablue-partitions-${MACHINEBUILD}",
    "masini": [
     "gbmv200"
    ],

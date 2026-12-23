@@ -9,6 +9,7 @@
 KCFLAGS:append:u57 = " -mlong-calls"
 KCFLAGS:append:u571 = " -mlong-calls"
 KCFLAGS:append:u53 = " -mlong-calls"
+KCFLAGS:append:u55 = " -mlong-calls"
 
 # ZER1: fara depanare in driverul Wi-Fi livrat.
 PR:append = ".hdszer1"
@@ -38,3 +39,6 @@ python populate_packages:append() {
         if package in ("kernel-module-8821cu", "kernel-module-8821cu-" + d.getVar("KERNEL_VERSION")):
             d.appendVar("RDEPENDS:" + package, " hdsatelit-wifi-8821cu")
 }
+
+
+require recipes-local/hds-mv200/abi.inc

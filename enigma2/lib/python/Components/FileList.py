@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from re import compile as re_compile
 from os import path as os_path, listdir, access as os_access, R_OK, X_OK, lstat as os_lstat
 from unicodedata import normalize, combining
@@ -47,10 +47,10 @@ EXTENSIONS = {
 	}
 
 class _Extensii(dict):
-	"""EXTENSIONS cu cheile cu punct (".mp3": "music"), cum le parcurg pluginurile scrise pentru alte imagini: managerul de
-	fisiere FileCommander face din ele filtrele `\\.mp3` si multimea fisierelor media (splitext da ".mp3"); cu cheile
-	vechi, fara punct, filtrul iesea `\\mp3` si re.compile cadea la alegerea lui. Cautarea (in, [], get) primeste si forma
-	fara punct, ceruta de ecranele noastre (fileEntryIcon, HdsNavigator.fileKind) si de pluginurile vechi."""
+	"""EXTENSIONS with keys with dots (".mp3": "music"), as traversed by plugins written for other images: the FileCommander
+	file manager turns them into `\\.mp3` filters and the set of media files (splitext gives ".mp3"); with old keys,
+	without dots, the filter resulted in `\\mp3` and re.compile failed at its selection. The search (in, [], get) also receives
+	the form without dots, requested by our screens (fileEntryIcon, HdsNavigator.fileKind) and old plugins."""
 	@staticmethod
 	def _cheie(k):
 		return "." + k if isinstance(k, str) and k and not k.startswith(".") else k
@@ -215,7 +215,7 @@ def FileEntryComponent(name, absolute = None, isDir = False, kind = None):
 
 	return res
 
-# pluginurile scrise pentru alte imagini: ce se alege (setAllSelections(type)) si randurile speciale (FILE_DIR_ICON)
+# plugins written for other images: what is selected (setAllSelections(type)) and special rows (FILE_DIR_ICON).
 SELECT_DIRECTORIES = 0
 SELECT_FILES = 1
 SELECT_ALL = 2
@@ -224,7 +224,7 @@ ICON_PARENT = 1
 ICON_CURRENT = 2
 
 class FileList(MenuList):
-	# API1 (0.8.0): numele din alte imagini (FileCommander 8.0.1, raportul JRN1) pentru showMountpoints, acelasi atribut
+	# API1 (0.8.0): names from other images (FileCommander 8.0.1, JRN1 report) for showMountpoints, same attribute.
 	@property
 	def showMountPoints(self):
 		return self.showMountpoints
@@ -234,9 +234,9 @@ class FileList(MenuList):
 		self.showMountpoints = valoare
 
 	def __init__(self, directory, showDirectories = True, showFiles = True, showMountpoints = True, matchingPattern = None, useServiceRef = False, inhibitDirs = False, inhibitMounts = False, isTop = False, enableWrapAround = False, additionalExtensions = None, sortDirs = None, sortFiles = None, firstDirs = None, showCurrentDirectory = None, showMountPoints = None):
-		if showMountPoints is not None:  # API1: numele din alte imagini
+		if showMountPoints is not None:  # API1: names from other images.
 			showMountpoints = showMountPoints
-		# modul nou (vezi _schimbaDosarNou): numai cand apelantul da unul din argumentele noi
+		# new module (see _changeNewFolder): only when the caller provides one of the new arguments.
 		self.hdsModNou = not (sortDirs is None and sortFiles is None and firstDirs is None and showCurrentDirectory is None)
 		self.sortDirectories = sortDirs or "0.0"
 		self.sortFiles = sortFiles or "0.0"
@@ -255,7 +255,7 @@ class FileList(MenuList):
 		self.showFiles = showFiles
 		self.isTop = isTop
 		# example: matching .nfi and .ts files: "^.*\.(nfi|ts)"
-		# compilat, cum il citesc pluginurile (self.matchingPattern.search); re_compile accepta si un tipar deja compilat
+		# compiled, as plugins read it (self.matchingPattern.search); re_compile also accepts an already compiled pattern.
 		self.matchingPattern = re_compile(matchingPattern) if isinstance(matchingPattern, str) else matchingPattern
 		self.inhibitDirs = inhibitDirs or []
 		self.inhibitMounts = inhibitMounts or []
@@ -529,7 +529,7 @@ class FileList(MenuList):
 		harddiskmanager.on_partition_list_change.remove(self.partitionListChanged)
 
 	def refresh(self, path = None):
-		# path: randul de ales dupa reimprospatare (pluginurile altor imagini, dupa o copiere sau un dosar nou)
+		# path: row to select after refresh (other images' plugins, after a copy or new folder).
 		self.changeDir(self.current_directory, self.getFilename() if path is None else path)
 
 	def partitionListChanged(self, action, device):
@@ -537,13 +537,13 @@ class FileList(MenuList):
 		if self.current_directory is None:
 			self.refresh()
 
-	# ---------------------------------------------------------------- modul nou (pluginurile scrise pentru alte imagini)
-	# Un apelant care da unul din argumentele sortDirs, sortFiles, firstDirs, showCurrentDirectory (managerul de fisiere
-	# FileCommander, de pilda) primeste lista asa cum o folosesc acele pluginuri: in rand[0] calea intreaga si pentru fisiere
-	# (FILE_PATH), FILE_IS_LINK, FILE_SELECTED (None, iar cu alegerile multiple pornite True/False), FILE_NAME si
-	# FILE_DIR_ICON (ICON_STORAGE, ICON_PARENT, ICON_CURRENT la randurile speciale); dosarul primit si fara / la coada;
-	# ordinea dupa sortDirs/sortFiles ("0.x" nume, "1.x" data, "2.x" marime, numai la fisiere; x = 1 invers) si dosarele
-	# inaintea fisierelor sau dupa ele (firstDirs). Fara aceste argumente lista ramane cea de pana acum (ecranele noastre).
+	# ---------------------------------------------------------------- new module (plugins written for other images) A
+	# caller providing one of the arguments sortDirs, sortFiles, firstDirs, showCurrentDirectory (file manager
+	# FileCommander, for example) receives the list as those plugins use it: in row[0] the full path and for files (FILE_PATH),
+	# FILE_IS_LINK, FILE_SELECTED (None, and with multiple choices on True/False), FILE_NAME and FILE_DIR_ICON
+	# (ICON_STORAGE, ICON_PARENT, ICON_CURRENT for special rows); the folder received even without / at the end;
+	# order by sortDirs/sortFiles ("0.x" name, "1.x" date, "2.x" size, only for files; x = 1 reverse) and folders
+	# before or after files (firstDirs). Without these arguments the list remains the one until now (our screens).
 
 	def _schimbaDosarNou(self, directory, select = None):
 		if directory:
@@ -565,7 +565,7 @@ class FileList(MenuList):
 						dispozitive.append((STORAGE_ORDER.get(deviceKind(path, p.device, table), 9), len(dispozitive), deviceName(path, p.description, p.device, table = table), path))
 				dispozitive.sort(key = lambda d: d[:2])
 		elif not directory:
-			pass   # FileList("", ...): nimic de listat pana la primul changeDir
+			pass   # FileList("", ...): nothing to list until the first changeDir.
 		elif self.useServiceRef:
 			root = eServiceReference("2:0:1:0:0:0:0:0:0:0:" + directory.replace("%", "%25").replace(":", "%3a"))
 			if self.additional_extensions:
@@ -627,7 +627,7 @@ class FileList(MenuList):
 			f()
 
 	def _sorteaza(self, randuri, cum):
-		"""(nume, cale) in ordinea ceruta: "0.0" nume, "1.0" data, "2.0" marime; .1 = invers"""
+		"""(name, path) in the requested order: "0.0" name, "1.0" date, "2.0" size; .1 = reverse."""
 		try:
 			fel, invers = (int(x) for x in str(cum).split("."))
 		except ValueError:
@@ -659,8 +659,8 @@ class FileList(MenuList):
 		return res
 
 	def getPath(self):
-		"""calea intreaga a randului ales (a fisierului si in lista veche, unde randul tine numai numele); None la randurile
-		fara cale"""
+		"""Full path of the selected row (of the file, and in the old list where the row only held the name); None for rows without
+		a path."""
 		sel = self.getSelection()
 		if sel is None:
 			return None
@@ -688,7 +688,7 @@ class FileList(MenuList):
 		return sel[3] if sel and self.hdsModNou else None
 
 	def getIsSpecialFolder(self, selection = None):
-		"""randul parintelui, al dosarului curent sau al listei de dispozitive"""
+		"""The parent row, current folder row, or device list row."""
 		sel = selection or self.getSelection()
 		if not sel:
 			return False
@@ -698,7 +698,7 @@ class FileList(MenuList):
 		return bool(sel[1]) and isinstance(nume, str) and nume.startswith("<")
 
 	def setSortBy(self, sortBy):
-		""""dosare,fisiere", de pilda "0.0,1.1" (vezi _sorteaza)"""
+		""""folders,files", e.g., "0.0,1.1" (see _sorteaza)."""
 		self.sortDirectories, self.sortFiles = sortBy.split(",")
 
 	def getSortBy(self):
@@ -719,7 +719,7 @@ class FileList(MenuList):
 		self.refresh()
 
 	def _alege(self, rand, tip, ales):
-		"""randul cu alegerea schimbata (tip: SELECT_ALL, SELECT_DIRECTORIES, SELECT_FILES); randurile speciale nu se aleg"""
+		"""The row with the changed selection (type: SELECT_ALL, SELECT_DIRECTORIES, SELECT_FILES); special rows cannot be selected."""
 		cale, esteDosar = rand[0][0], rand[0][1]
 		if (esteDosar is False and tip == SELECT_DIRECTORIES) or (esteDosar is True and tip == SELECT_FILES):
 			return rand
@@ -961,7 +961,7 @@ class MultiFileSelectList(FileList):
 					self.moveToIndex(i)
 				i += 1
 
-# numele cerute de pluginuri: FileEntryComponent da randul in ordinea asta
+# Names required by plugins: FileEntryComponent provides the row in this order.
 FILE_PATH = 0
 FILE_IS_DIR = 1
 FILE_IS_LINK = 2
@@ -975,7 +975,7 @@ MOVIE_EXTENSIONS = frozenset((".ts", ".stream", ".mp4", ".mkv", ".mpg", ".mpeg",
 RECORDING_EXTENSIONS = frozenset((".ap", ".cuts", ".eit", ".meta", ".sc"))
 KNOWN_EXTENSIONS = MOVIE_EXTENSIONS | AUDIO_EXTENSIONS | DVD_EXTENSIONS | IMAGE_EXTENSIONS
 
-# HDSatelit: numele din alte imagini ale acelorasi lucruri (pluginurile scrise pentru ele le importa de aici)
+# HDSatelit: names from other images for the same items (plugins written for them import from here).
 PLAYLIST_EXTENSIONS = frozenset((".m3u", ".m3u8", ".e2pls", ".pls"))
 FileListBase = FileList
 FileListMultiSelect = MultiFileSelectList

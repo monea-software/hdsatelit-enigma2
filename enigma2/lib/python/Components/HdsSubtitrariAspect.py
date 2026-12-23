@@ -2,50 +2,50 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsSubtitrariAspect - cum arata subtitrarile TEXT (teletext, subtitrarile din fisiere si
-# textul citit din pozele subtitrarilor DVB): fontul, grosimea, marimea si culoarea literelor, conturul si culoarea
-# lui, umbra (culoarea, directia, distanta, moale sau tare), fundalul din spatele randurilor (pe fiecare rand sau o
-# cutie, culoarea, opacitatea), inaltimea fata de marginea de jos si distanta dintre randuri; si cateva stiluri gata
-# facute. Plus marirea subtitrarilor DVB (vezi mai jos).
+# HdsSubtitrariAspect - how TEXT subtitles look (teletext, subtitles from
+# files, and text read from DVB subtitle images): font, weight, size and color of letters, outline
+# and its color, shadow (color, direction, distance, soft or hard), background behind lines (per
+# line or a box, color, opacity), height from the bottom edge and line spacing; and some ready-made
+# styles. Plus DVB subtitle scaling (see below).
 #
-# Subtitrarile teletext sunt litere, deci se pot desena frumos, cu umbra; la fel cele facute litere prin OCR: umbra,
-# grosimea literelor, marimea, fontul, fundalul, conturul, directia umbrei, culoarea literei si a conturului.
+# Teletext subtitles are letters, so they can be drawn nicely, with shadow; same for those made into letters via
+# OCR: shadow, letter weight, size, font, background, outline, shadow direction, letter and outline color.
 #
-# Desenul e in C++ (lib/gui/esubtitle.cpp, eSubtitleWidget::setStyle): aici sunt numai setarile
-# (config.subtitles.hds_*), trecerea lor in numere si punerea lor in eSubtitleWidget, la pornire (din
-# Screens/SubtitleDisplay.py, inainte de prima subtitrare) si la fiecare schimbare (notificari), deci si din ecranul
-# „Aspectul subtitrărilor" in timp ce omul alege, si la anulare. Cand se schimba multe deodata (un stil gata facut,
-# valorile de la inceput, anularea, pagina web), notificarile tac si stilul se pune o singura data (altfel textul de
-# pe ecran s-ar reface de zeci de ori).
+# The drawing is in C++ (lib/gui/esubtitle.cpp, eSubtitleWidget::setStyle): here are only the settings
+# (config.subtitles.hds_*), converting them to numbers and putting them in eSubtitleWidget, at startup (from
+# Screens/SubtitleDisplay.py, before the first subtitle) and at every change (notifications), therefore also from the "Subtitle
+# appearance" screen while the user is choosing, and on cancel. When many things change at once (a ready-made style, initial
+# values, cancel, web page), notifications are silent and the style is applied only once (otherwise the text on the screen
+# would be redrawn dozens of times).
 #
-# Fonturile: al imaginii (skinul: HdsBold la teletext, HdsRegular la fisiere), al imaginii ingust (HdsCond), Tiresias
-# Infofont si PCfont (GPL-3.0-or-later cu exceptia de font; fisiere separate, nemodificate, in /usr/share/fonts/tiresias,
-# din pachetul hdsatelit-fonturi-tiresias, cu licenta langa ele; date lui addFont aici, dupa verificaFisierFont, pentru
-# ca addFont opreste enigma2 pe un fisier care nu e font; fara pachet, alegerile Tiresias lipsesc si o setare salvata
-# Tiresias cade pe fontul imaginii) si fonturile descarcate de pe Google (Components/HdsFonturiGoogle.py le
-# inregistreaza la pornire). Tiresias are numai Latin-1 (fara ă, ș, ț): eticheta o spune, iar C++ lasa pe fontul
-# imaginii textul pe care fontul ales nu-l poate scrie intreg (eTextPara::missingGlyphs).
+# Fonts: image font (skin: HdsBold for teletext, HdsRegular for files), narrow image font (HdsCond), Tiresias Infofont
+# and PCfont (GPL-3.0-or-later with font exception; separate, unmodified files in /usr/share/fonts/tiresias, from the
+# hdsatelit-fonturi-tiresias package, with license next to them; given to addFont here, after verificaFisierFont, because
+# addFont stops enigma2 on a file that is not a font; without the package, Tiresias choices are missing and a saved
+# Tiresias setting falls back to the image font) and fonts downloaded from Google (Components/HdsFonturiGoogle.py
+# registers them at startup). Tiresias has only Latin-1 (no ă, ș, ț): the label says so, and C++ leaves the text
+# that the chosen font cannot write entirely to the image font (eTextPara::missingGlyphs).
 #
-# Culorile se tin ca text „#rrggbb": pe televizor se alege din paleta, in web orice culoare; o culoare din afara
-# paletei apare pe televizor ca „Altă culoare (#RRGGBB)".
+# Colors are kept as "#rrggbb" text: on the TV, one chooses from the palette, in the web interface any color; a color outside
+# the palette appears on the TV as "Other color (#RRGGBB)".
 #
-# Pentru interfata web (Plugins/Extensions/HdsWebControl/subtitrari_web.py, pagina /subtitles): stare() da valorile
-# ca text, seteaza() le verifica si le salveaza, aplicaStil() pune un stil gata facut; aceeasi sursa ca ecranul.
+# For the web interface (Plugins/Extensions/HdsWebControl/subtitrari_web.py, /subtitles page): stare() returns the values
+# as text, seteaza() verifies and saves them, aplicaStil() applies a ready-made style; same source as the screen.
 #
-# „Mărirea subtitrărilor DVB" (config.subtitles.hds_marire_dvb): cum se
-# mareste poza unei subtitrari DVB (720x576) pe ecran: fara netezire (pixelii mariti), clara (amestecul cu marginea
-# stransa din lib/gdi/gpixmap.cpp, blit_scaled_sharp_8, 3e1e1db8: ce face imaginea acum), OCR (literele recunoscute
-# si desenate cu stilul de mai sus) si GPU (placa video Mali). OCR e legat: lib/gui/esubtitle.cpp
-# (setOcrHandler) + Components/HdsOcrSubtitrari.py, care urmareste singur setarea (legaNucleul); fara serviciul hds-ocr
-# sau fara modele ramane poza, marita „clar". Probat pe receptor pe canale, deci fara eticheta „(netestat)"; implicit
-# ramane „clara". Aceeasi alegere se aplica si pozelor din filme (VobSub, PGS), prin aceeasi cale (setPage).
-# Se ofera NUMAI ce merge (meniul si web-ul arata doar variantele
-# disponibile): „clara" si OCR, iar OCR numai cand exista /usr/bin/hds-ocr si cel putin un model (ocrDisponibil);
-# fara el ramane o singura alegere si randul nu se arata deloc (seAlegeMarireaDvb), nici pe
-# televizor, nici in web. „fara" si „gpu" sunt moduri ale lui gPixmap (lib/gdi/gpixmap.cpp, setSubtitleScaleMode;
-# GPU in lib/gdi/hdsgpu.cpp, cu rezerva pe procesor), dar nimic din Python nu le trimite inca: pana atunci nu apar nici pe televizor, nici in web, iar o valoare salvata „fara"/„gpu" se citeste
-# „clara". numarMarireDvb() da numarul pentru gPixmap (0 fara, 1 clara, 2 OCR = poza tot clara, 3 GPU); ordinea din
-# MARIRI_DVB nu se schimba.
+# "DVB subtitle scaling" (config.subtitles.hds_marire_dvb): how the DVB
+# subtitle image (720x576) is scaled on the screen: without smoothing (scaled pixels), clear (the blend with the tight edge
+# from lib/gdi/gpixmap.cpp, blit_scaled_sharp_8, 3e1e1db8: what the image does now), OCR (letters recognized and drawn with
+# the style above), and GPU (Mali video card). OCR is linked: lib/gui/esubtitle.cpp (setOcrHandler) +
+# Components/HdsOcrSubtitrari.py, which tracks the setting itself (legaNucleul); without the hds-ocr service or without models,
+# it remains an image, scaled "clear". Tested on the receiver on channels, so without the "(untested)" label; by default it
+# remains "clear". The same choice applies to movie images (VobSub, PGS), through the same path (setPage). ONLY what
+# works is offered (the menu and web interface show only available
+# variants): "clear" and OCR, and OCR only when /usr/bin/hds-ocr exists and at least one model (ocrDisponibil); without
+# it, only one choice remains and the row is not shown at all (seAlegeMarireaDvb), neither on the
+# TV nor in the web interface. "none" and "gpu" are modes of gPixmap (lib/gdi/gpixmap.cpp, setSubtitleScaleMode; GPU in
+# lib/gdi/hdsgpu.cpp, with processor fallback), but nothing in Python sends them yet: until then they do not appear on the TV or in the web interface, and a saved "none"/"gpu" value is read as "clear".
+# numarMarireDvb() returns the number for gPixmap (0 none, 1 clear, 2 OCR = image still clear, 3 GPU); the order in
+# MARIRI_DVB does not change.
 
 from __future__ import absolute_import
 
@@ -55,35 +55,35 @@ from contextlib import contextmanager
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: etichetele din tabelele de mai jos se
-	traduc la folosire, cu _t()."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: labels in the tables below are
+	translated at usage with _t()."""
 	return text
 
 
-# procente fata de litera din skin (<subtitles> in skin.xml: 50 px la HDSatelit)
+# percentage relative to the font in the skin (<subtitles> in skin.xml: 50 px at HDSatelit)
 MARIMI = tuple(range(60, 201, 10))
-# procente din inaltimea ecranului, de la marginea de jos pana sub ultimul rand
+# percentage of screen height, from the bottom edge to below the last line
 INALTIMI = tuple(range(2, 26))
-# ordinea da numarul trimis in C++ (eSubtitleWidget::setStyle)
+# the order provides the number sent to C++ (eSubtitleWidget::setStyle)
 GROSIMI = ("automata", "normala", "ingrosata", "foarte_ingrosata")
 CONTURURI = ("fara", "subtire", "normal", "gros", "foarte_gros")
 DIRECTII = ("sus", "sus_dreapta", "dreapta", "jos_dreapta", "jos", "jos_stanga", "stanga", "sus_stanga")
 UMBRE = ("tare", "moale", "foarte_moale")
 FUNDALURI = ("niciunul", "rand", "cutie")
-# procente fata de distanta obisnuita a umbrei, opacitatea fundalului, distanta dintre randuri
+# percentage relative to the usual shadow distance, background opacity, line spacing
 DISTANTE = (50, 100, 150, 200, 300)
 OPACITATI = tuple(range(10, 101, 10))
 SPATIERI = (80, 90, 100, 110, 125, 150)
-# marirea subtitrarilor DVB (poze): ordinea da numarul pentru C++ (numarMarireDvb, gPixmap::setSubtitleScaleMode);
-# se ofera numai MARIRI_DVB_OFERITE (vezi sus); MARIRI_DVB_NETESTATE (acum niciuna) nu mai pune nicio eticheta
+# DVB subtitle scaling (pictures): order gives the number for C++ (numarMarireDvb, gPixmap::setSubtitleScaleMode);
+# only MARIRI_DVB_OFERITE is offered (see above); MARIRI_DVB_NETESTATE (none now) no longer adds any label
 MARIRI_DVB = ("fara", "clara", "ocr", "gpu")
 MARIRI_DVB_OFERITE = ("clara", "ocr")
 MARIRI_DVB_NETESTATE = ()
-# OCR se ofera numai cand exista serviciul si macar un model (meniul si web-ul arata doar ce exista). Aceleasi cai ca BINAR si TESSDATA din Components/HdsOcrSubtitrari.py.
+# OCR is offered only when the service and at least one model exist (menu and web show only what exists). Same paths as BINARY and TESSDATA in Components/HdsOcrSubtitrari.py.
 OCR_BINAR = "/usr/bin/hds-ocr"
 OCR_MODELE = "/usr/share/hds-ocr/tessdata"
 
-# paleta, fara culori de firme; pe televizor se alege din ea, in web orice culoare
+# palette, no brand colors; on TV you choose from it, on web any color
 PALETA = (
 	("#ffffff", N_("Alb")), ("#ffff00", N_("Galben")), ("#fff3b0", N_("Crem")), ("#ffa500", N_("Portocaliu")),
 	("#ff3030", N_("Roșu")), ("#ff80c0", N_("Roz")), ("#ff00ff", N_("Magenta")), ("#a060ff", N_("Mov")),
@@ -94,8 +94,8 @@ PALETA = (
 EMISIUNE = "emisiune"
 CULOARE_TEXT = re.compile("^#[0-9a-fA-F]{6}$")
 
-# Tiresias: fisierele din reteta hdsatelit-fonturi-tiresias (stratul meta-local);
-# aliasul lui addFont = numele fisierului fara .ttf. Un fisier lipsa sau stricat e sarit.
+# Tiresias: files from the hdsatelit-fonturi-tiresias recipe (meta-local
+# layer); addFont alias = filename without .ttf. A missing or broken file is skipped.
 DOSAR_TIRESIAS = "/usr/share/fonts/tiresias"
 TIRESIAS = (
 	("tiresias_info", "Tiresias Infofont", "TiresiasInfofont", "TiresiasInfofontBold"),
@@ -124,17 +124,17 @@ IMPLICITE = {
 	"web_text": False,
 }
 
-# ordinea din ecran si din pagina web: intai cele 16 ale stilului literelor (trimise lui eSubtitleWidget.setStyle),
-# apoi marirea subtitrarilor DVB (nu merge la setStyle: OCR o urmareste singur, vezi sus)
+# order on screen and web page: first the 16 font style settings (sent to eSubtitleWidget.setStyle), then DVB
+# subtitle scaling (does not work with setStyle: OCR tracks it itself, see above)
 CHEI_STIL = ("stil_font", "grosime", "marime", "culoare", "contur", "culoare_contur", "umbra", "culoare_umbra",
 	"directie_umbra", "distanta_umbra", "umbra_moale", "fundal", "culoare_fundal", "opacitate_fundal", "jos", "spatiere")
 CHEI = CHEI_STIL + ("marire_dvb", "modele_auto", "web_text")
 CULORI = ("culoare", "culoare_contur", "culoare_umbra", "culoare_fundal")
-# Reglajele uzuale, comune ecranului si paginii web. Restul valorilor se pastreaza.
+# Standard settings, common to screen and web page. Remaining values are preserved.
 CHEI_SCURTE = ("stil_font", "marime", "culoare", "jos", "marire_dvb")
 
-# Stilurile gata facute: toate setarile stilului afara de font si de inaltimea fata de marginea de jos (acelea tin de om
-# si de televizorul lui, nu de stil); marirea DVB nu tine de stil. Fara nume de firme.
+# Presets: all style settings except font and height from the bottom edge (those depend on the user and their
+# TV, not the style); DVB scaling is not part of the style. No brand names.
 def _stil(**schimbari):
 	v = dict((k, IMPLICITE[k]) for k in CHEI_STIL if k not in ("stil_font", "jos"))
 	v.update(schimbari)
@@ -161,11 +161,11 @@ PERSONALIZAT = "personalizat"
 def _t(text):
 	try:
 		return _(text)
-	except NameError:	# fara traduceri instalate (probe pe PC)
+	except NameError:	# no translations installed (PC tests)
 		return text
 
 
-# ---------------------------------------------------------------- textele alegerilor
+# ---------------------------------------------------------------- selection texts
 
 def textPaleta():
 	return [(v, _t(t)) for v, t in PALETA]
@@ -213,8 +213,8 @@ def textStiluri():
 
 
 def ocrDisponibil():
-	"""True numai daca serviciul hds-ocr se poate porni (executabil) si are cel putin un model (.traineddata). Altfel
-	alegerea OCR nu se arata, nici pe televizor, nici in web, iar o valoare „ocr” salvata se citeste „clara”."""
+	"""True only if the hds-ocr service can be started (executable) and has at least one model (.traineddata).
+	Otherwise, the OCR choice is not shown on TV or web, and a saved "ocr" value reads as "clear"."""
 	if not os.access(OCR_BINAR, os.X_OK):
 		return False
 	try:
@@ -224,14 +224,14 @@ def ocrDisponibil():
 
 
 def maririDvbOferite():
-	"""MARIRI_DVB_OFERITE fara ce lipseste acum pe receptor (OCR fara serviciu sau fara modele)."""
+	"""MARIRI_DVB_OFERITE without what is currently missing on the receiver (OCR without service or without models)."""
 	return tuple(c for c in MARIRI_DVB_OFERITE if c != "ocr" or ocrDisponibil())
 
 
 def textMaririDvb():
-	"""Alegerile oferite (maririDvbOferite(), in ordinea din MARIRI_DVB), fara semne de stare (MARIRI_DVB_NETESTATE
-	ramane numai pentru probe; Components/HdsStareMeniu.py: starea nu se arata). Textele
-	lui „fara" si „gpu" raman aici (si in traduceri) pentru mai tarziu, desi deocamdata nu se ofera."""
+	"""Offered selections (maririDvbOferite(), in order from MARIRI_DVB), without status signs (MARIRI_DVB_NETESTATE
+	remains only for tests; Components/HdsStareMeniu.py: status is not shown). The "without"
+	and "gpu" texts remain here (and in translations) for later, although they are not currently offered."""
 	texte = {"fara": _t("Fără netezire"), "clara": _t("Clară (margini netede)"),
 		"ocr": _t("Recunoașterea textului (OCR)"), "gpu": _t("Cu placa video (GPU)")}
 	oferite = maririDvbOferite()
@@ -239,8 +239,8 @@ def textMaririDvb():
 
 
 def dupaOcrInstalat(s=None):
-	"""hds-ocr tocmai s-a instalat din feed (Components/HdsOcrSubtitrari.dupaInstalare): alegerea OCR apare in "Mărirea
-	subtitrărilor DVB", fara repornire, iar o valoare "ocr" salvata (copia setarilor pusa pe o imagine fara OCR) revine."""
+	"""hds-ocr just installed from feed (Components/HdsOcrSubtitrari.dupaInstalare): OCR selection appears in "DVB
+	subtitle scaling", without reboot, and a saved "ocr" value (settings copy put on an image without OCR) returns."""
 	s = s if s is not None else initConfig()
 	el = s.hds_marire_dvb
 	el.setChoices(textMaririDvb(), default=IMPLICITE["marire_dvb"])
@@ -250,31 +250,31 @@ def dupaOcrInstalat(s=None):
 
 
 def seAlegeMarireaDvb(s=None):
-	"""Randul „Mărirea subtitrărilor DVB” se arata (pe televizor si in web) numai cand are ce alege: fara OCR ramane o
-	singura alegere, „clara”, deci randul si nota lui nu se arata."""
+	"""The "DVB subtitle scaling" row is shown (on TV and web) only when there is a choice: without OCR, only one
+	choice remains, "clear", so the row and its note are not shown."""
 	return len(element("marire_dvb", s).choices.choices) > 1
 
 
 def textNotaMarireDvb():
-	"""Ce face acum alegerea „Mărirea subtitrărilor DVB" (ecranul o arata sub lista, pagina web sub rand); se aplica si
-	pozelor din filme (VobSub, PGS), deci nota le numeste."""
+	"""What the "DVB subtitle scaling" choice currently does (screen shows it under the list, web page under the row); also applies
+	to movie subtitles (VobSub, PGS), so the note names them."""
 	return _t("Subtitrările DVB și cele DVD sau Blu-ray din filme sunt imagini. Recunoașterea textului citește literele "
 		"și le desenează cu aspectul de mai sus; când textul nu e sigur, rămâne imaginea, mărită clar.")
 
 
 def textProba():
-	"""Fraza de proba din previzualizare: doua randuri, ca o subtitrare obisnuita."""
+	"""Preview sample phrase: two lines, like a standard subtitle."""
 	return u"%s\n%s" % (_t("Așa vor arăta subtitrările text."), _t("Literele se citesc și pe o imagine deschisă."))
 
 
-# ---------------------------------------------------------------- fonturile
+# ---------------------------------------------------------------- fonts
 
-_tiresias = {}	# alias -> verificarea fisierului (numai cele date lui addFont)
+_tiresias = {}	# alias -> file verification (only those given to addFont)
 _tiresias_cautat = [False]
 
 
 def _verifica(cale):
-	"""verificaFisierFont din HdsFonturiGoogle (semnatura, tabelele, numele, diacriticele); None daca nu se poate."""
+	"""verificaFisierFont from HdsFonturiGoogle (signature, tables, names, diacritics); None if not possible."""
 	try:
 		from Components.HdsFonturiGoogle import verificaFisierFont
 	except Exception as e:
@@ -284,8 +284,8 @@ def _verifica(cale):
 
 
 def inregistreazaTiresias(dosar=None):
-	"""Da fonturile Tiresias lui addFont, o singura data, numai dupa verificare (addFont opreste enigma2 pe un fisier
-	care nu e font). Un fisier lipsa sau stricat e sarit: alegerea nu apare. Nu arunca."""
+	"""Provides Tiresias fonts to addFont, once, only after verification (addFont stops enigma2 on a non-font file).
+	A missing or broken file is skipped: the choice does not appear. Does not throw."""
 	if _tiresias_cautat[0]:
 		return dict(_tiresias)
 	_tiresias_cautat[0] = True
@@ -330,9 +330,9 @@ def _faraDiacritice(verificare):
 
 
 def fonturi(cu_diacritice=False):
-	"""Fonturile care se pot alege acum: [(cheie, text, alias, alias_gros)], in ordinea din ecran. „skin" = fonturile
-	skinului (alias gol). cu_diacritice: la fonturile descarcate se citeste fisierul, ca eticheta sa spuna daca are
-	ă, ș, ț (la Tiresias se stie din verificarea de la inregistrare)."""
+	"""Currently selectable fonts: [(key, text, alias, alias_gros)], in screen order. "skin" = skin fonts (empty
+	alias). cu_diacritice: for downloaded fonts, the file is read so the label indicates if it has ă, ș,
+	ț (for Tiresias it is known from the registration check)."""
 	inregistreazaTiresias()
 	lista = [("skin", _t("Fontul imaginii"), "", ""), ("ingust", _t("Fontul imaginii, îngust"), "HdsCond", "")]
 	for cheie, nume, obisnuit, gros in TIRESIAS:
@@ -359,15 +359,15 @@ def fonturi(cu_diacritice=False):
 	return lista
 
 
-# ---------------------------------------------------------------- setarile
+# ---------------------------------------------------------------- settings
 
 _tacere = [0]
 
 
 @contextmanager
 def oSinguraAplicare(pune=True):
-	"""Cat tine blocul, schimbarile nu pun stilul pe rand; la sfarsit se pune o data (pune=False: deloc, cand s-a
-	schimbat numai marirea DVB, care nu tine de stil)."""
+	"""While the block lasts, changes do not apply the style to the row; at the end, it is applied once (apply=False: not at all, when
+	only DVB scaling changed, which is not part of the style)."""
 	_tacere[0] += 1
 	try:
 		yield
@@ -384,14 +384,14 @@ def _alegeriCuloare(cu_emisiune, curenta):
 	return alegeri
 
 
-# valorile vechi (6 setari): culoarea dupa nume, fundalul „semitransparent" (atunci 160 din
-# 255, cam 63%; acum „pe fiecare rand" cu opacitatea implicita de 60%, adica 153 din 255)
+# old values (6 settings): color by name, "semitransparent" background (then 160 out
+# of 255, about 63%; now "per line" with default 60% opacity, i.e., 153 out of 255)
 _CULORI_VECHI = {"alb": "#ffffff", "galben": "#ffff00", "cyan": "#00ffff", "verde": "#00ff00"}
 _FUNDAL_VECHI = {"semitransparent": "rand"}
 
 
 def initConfig():
-	"""config.subtitles.hds_*; se poate chema de oricate ori (a doua oara intoarce ce exista)."""
+	"""config.subtitles.hds_*; can be called multiple times (returns existing if called a second time)."""
 	from Components.config import config, ConfigSubsection, ConfigSelection, ConfigYesNo
 	if "subtitles" not in config.content.items:
 		config.subtitles = ConfigSubsection()
@@ -429,19 +429,19 @@ def initConfig():
 	s.hds_spatiere = ConfigSelection(choices=textProcente(SPATIERI), default=IMPLICITE["spatiere"])
 	s.hds_modele_auto = ConfigYesNo(default=IMPLICITE["modele_auto"])
 	s.hds_marire_dvb = ConfigSelection(choices=textMaririDvb(), default=IMPLICITE["marire_dvb"])
-	# valorile vechi, puse si ca salvate: Anularea le intoarce pe cele noi, nu la implicit
+	# old values, also set as saved: Cancel reverts to new ones, not to default
 	for cheie, valoare in migrate.items():
 		element = getattr(s, cheie)
 		element.value = valoare
 		element.saved_value = valoare
-	# numai stilul literelor ajunge in setStyle; marirea DVB o urmareste Components/HdsOcrSubtitrari.py (legaNucleul)
+	# only letter style reaches setStyle; DVB scaling follows it Components/HdsOcrSubtitrari.py (legaNucleul)
 	for element in elemente(s, CHEI_STIL):
 		element.addNotifier(_laSchimbare, initial_call=False)
 	return s
 
 
 def elemente(s=None, chei=CHEI):
-	"""Setarile, in ordinea CHEI (toate 17: cele 16 ale stilului si marirea DVB) sau in ordinea `chei`."""
+	"""Settings, in KEY order (all 17: style 16 ones and DVB scaling) or in `chei` order."""
 	s = s if s is not None else initConfig()
 	return [getattr(s, "hds_" + cheie) for cheie in chei]
 
@@ -452,7 +452,7 @@ def element(cheie, s=None):
 
 
 def numarReglajeAscunse(s=None):
-	"""Cate reglaje din afara vederii scurte difera de valorile implicite, inclusiv cele fara efect acum."""
+	"""How many settings outside the short view differ from default values, including those currently without effect."""
 	s = s if s is not None else initConfig()
 	vizibile = CHEI_SCURTE if seAlegeMarireaDvb(s) else tuple(c for c in CHEI_SCURTE if c != "marire_dvb")
 	return sum(1 for cheie in CHEI if cheie not in vizibile and element(cheie, s).value != IMPLICITE[cheie])
@@ -463,13 +463,13 @@ def textReglajeAscunse(s=None):
 
 
 def reimprospateazaFonturi():
-	"""Alegerile de font din nou (un font descarcat intre timp, eticheta cu ă, ș, ț); valoarea ramane daca mai
-	exista."""
+	"""Font choices again (a font downloaded in the meantime, label with ă, ș, ț); value remains if it still
+	exists."""
 	s = initConfig()
 	e = s.hds_stil_font
 	alegeri = [(c, t) for c, t, o, g in fonturi(cu_diacritice=True)]
 	valoare = e.value
-	# stilul se pune din nou numai daca fontul ales a disparut (pagina web cheama asta la fiecare citire)
+	# style is applied again only if the chosen font has disappeared (web page calls this on every read)
 	_tacere[0] += 1
 	try:
 		e.setChoices(alegeri, default=IMPLICITE["stil_font"])
@@ -501,9 +501,9 @@ def _culoare(valoare, implicit):
 
 
 def valoriStil():
-	"""Argumentele pentru eSubtitleWidget.setStyle, toate in limitele de acolo: (font, font_gros, grosime, marime,
-	culoare, contur, culoare_contur, umbra, culoare_umbra, directie, distanta, moale, fundal, culoare_fundal,
-	opacitate, jos, spatiere); culorile ca 0xRRGGBB, culoarea literelor -1 = a emisiunii."""
+	"""Arguments for eSubtitleWidget.setStyle, all within limits there: (font, font_gros, weight, size, color,
+	outline, culoare_contur, shadow, culoare_umbra, direction, distance, soft, background, culoare_fundal,
+	opacity, bottom, spacing); colors as 0xRRGGBB, letter color -1 = broadcast color."""
 	s = initConfig()
 	font, gros = "", ""
 	for cheie, text, obisnuit, varianta in fonturi():
@@ -531,14 +531,14 @@ def valoriStil():
 
 
 def numarMarireDvb():
-	"""Marirea subtitrarilor DVB ca numar, in ordinea MARIRI_DVB (0 fara netezire, 1 clara, 2 OCR, 3 GPU), pentru
-	enigma.setSubtitleScaleMode (gpixmap.h). Deocamdata nu o cheama nimeni (vezi sus)."""
+	"""DVB subtitle scaling as a number, in MARIRI_DVB order (0 no smoothing, 1 clear, 2 OCR, 3 GPU), for
+	enigma.setSubtitleScaleMode (gpixmap.h). Currently not called by anyone (see above)."""
 	return _index(initConfig().hds_marire_dvb.value, MARIRI_DVB, IMPLICITE["marire_dvb"])
 
 
 def aplica(*argumente):
-	"""Pune setarile in eSubtitleWidget (si textul de pe ecran se reface). Intoarce True daca s-au pus.
-	Nu arunca: la pornire, o greseala aici nu trebuie sa opreasca subtitrarile."""
+	"""Applies settings to eSubtitleWidget (and screen text is redrawn). Returns True if applied.
+	Does not throw: at startup, an error here must not stop subtitles."""
 	try:
 		valori = valoriStil()
 	except Exception as e:
@@ -567,15 +567,15 @@ def _laSchimbare(element):
 
 
 def pornire():
-	"""La pornire (Screens/SubtitleDisplay.py): fonturile Tiresias inregistrate, setarile citite si puse."""
+	"""At startup (Screens/SubtitleDisplay.py): Tiresias fonts registered, settings read and applied."""
 	initConfig()
 	return aplica()
 
 
-# ---------------------------------------------------------------- stilurile gata facute
+# ---------------------------------------------------------------- ready-made styles
 
 def stilCurent():
-	"""Cheia stilului gata facut care se potriveste cu setarile de acum, altfel PERSONALIZAT."""
+	"""Key of the preset style that matches current settings, otherwise CUSTOM."""
 	v = stare()
 	for cheie, text, valori in STILURI:
 		if all(v[k] == valori[k] for k in valori):
@@ -584,7 +584,7 @@ def stilCurent():
 
 
 def aplicaStil(cheie, salveaza=False):
-	"""Pune un stil gata facut (fara font si inaltime); True daca stilul exista."""
+	"""Applies a preset style (without font and height); True if style exists."""
 	for c, text, valori in STILURI:
 		if c == cheie:
 			s = initConfig()
@@ -597,10 +597,10 @@ def aplicaStil(cheie, salveaza=False):
 	return False
 
 
-# ---------------------------------------------------------------- pentru interfata web
+# ---------------------------------------------------------------- for web interface
 
 def stare():
-	"""Valorile ca text: {"stil_font": "skin", "marime": "100", ..., "umbra": True}."""
+	"""Values as text: {"stil_font": "skin", "marime": "100", ..., "umbra": True}."""
 	s = initConfig()
 	rez = {}
 	for cheie in CHEI:
@@ -610,7 +610,7 @@ def stare():
 
 
 def alegeri():
-	"""Alegerile fiecarei setari, [valoare, text], ca in ecran (culorile: paleta si culoarea curenta daca e alta)."""
+	"""Choices for each setting, [value, text], as on screen (colors: palette and current color if different)."""
 	s = initConfig()
 	rez = {}
 	for cheie in CHEI:
@@ -634,7 +634,7 @@ def _valoareBuna(cheie, valoare):
 	if cheie == "stil_font":
 		return valoare in [c for c, t, o, g in fonturi()]
 	if cheie == "marire_dvb":
-		# ce arata acum setarea (ca pe televizor): OCR numai cand serviciul si modelele erau la pornire
+		# what the setting currently shows (as on TV): OCR only when service and models were present at startup
 		return valoare in [str(v) for v, t in element(cheie).choices.choices]
 	permise = {"grosime": GROSIMI, "contur": CONTURURI, "directie_umbra": DIRECTII, "umbra_moale": UMBRE,
 		"fundal": FUNDALURI, "marime": MARIMI, "jos": INALTIMI, "distanta_umbra": DISTANTE,
@@ -657,8 +657,8 @@ def _salveaza(s):
 
 
 def seteaza(valori, salveaza=True):
-	"""Pune valorile date (dictionar cu o parte din CHEI) si le salveaza. Intoarce lista cheilor respinse;
-	daca e vreuna respinsa, nu se schimba nimic. Stilul se pune o singura data, la sfarsit."""
+	"""Applies given values (dictionary with some KEYS) and saves them. Returns list of rejected
+	keys; if any rejected, nothing changes. Style is applied once, at the end."""
 	s = initConfig()
 	respinse = [cheie for cheie in valori if cheie not in CHEI or not _valoareBuna(cheie, valori[cheie])]
 	if respinse:
@@ -681,7 +681,7 @@ def seteaza(valori, salveaza=True):
 
 
 def implicite():
-	"""Toate setarile inapoi la valorile de la inceput (fara salvare: ecranul salveaza la Verde)."""
+	"""All settings back to initial values (no save: screen saves on Green)."""
 	s = initConfig()
 	with oSinguraAplicare():
 		for cheie in CHEI:
@@ -697,7 +697,7 @@ def _myTranslatorElement():
 
 
 def myTranslatorStare():
-	"""Numai configuratia incarcata de plugin; nu importa si nu modifica pluginul binar."""
+	"""Only plugin-loaded configuration; does not import or modify the binary plugin."""
 	e = _myTranslatorElement()
 	valoare = str(e.value) if e is not None else ""
 	try:
@@ -710,7 +710,7 @@ def myTranslatorStare():
 
 
 def myTranslatorAplica(asteptata):
-	"""Aceeasi schimbare explicita din TV/web; o alegere intervenita intre timp castiga."""
+	"""Same explicit change from TV/web; an intervening choice wins."""
 	s = myTranslatorStare()
 	if not s["propune"] or s["valoare"] != asteptata:
 		return False
@@ -725,7 +725,7 @@ def myTranslatorAplica(asteptata):
 
 
 def myTranslatorPropune(ecran):
-	"""O propunere la prima deschidere, cu raspuns explicit si fara schimbare la anulare."""
+	"""A proposal on first opening, with explicit response and no change on cancel."""
 	s = myTranslatorStare()
 	if not s["propune"]:
 		return

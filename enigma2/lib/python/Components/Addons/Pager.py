@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Paginare din cursorul si geometria reale, fara cronometru sau lista substituita."""
+"""Pagination from actual cursor and geometry, without timer or substituted list."""
 from Components.Addons.GUIAddon import GUIAddon, OR_HORIZONTAL, OR_VERTICAL, OR_GRID
 from Components.Addons.ColorButtonsSequence import ColorButtonsSequence
 from Components.MultiContent import MultiContentEntryText, MultiContentEntryPixmapAlphaBlend

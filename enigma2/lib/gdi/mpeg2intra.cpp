@@ -2,11 +2,11 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  */
-/* Codorul MPEG-2 de cadru intra, scris de noi dupa ISO/IEC 13818-2 (ITU-T H.262), Anexa B.
-   Tabelele de coduri sunt date din standard, scrise de mana si dovedite inainte pe pixeli:
-   un cititor propriu a desfacut sase cadre I facute cu ffmpeg pana la pixeli si a folosit
-   toate cele 111 intrari ale Tabelului B-14.
-   Nu se compileaza nimic din enigma2 aici: fisierul merge si singur, pe PC. */
+/* Intra-frame MPEG-2 encoder, written by us according to ISO/IEC 13818-2 (ITU-T H.262),
+   Annex B. Code tables are given from the standard, hand-written and proven on pixels
+   beforehand: a custom reader unpacked six I-frames made with ffmpeg down to pixels and
+   used all 111 entries of Table B-14. Nothing
+   from enigma2 is compiled here: the file works standalone, on PC. */
 
 #include <lib/gdi/mpeg2intra.h>
 
@@ -15,8 +15,8 @@
 
 namespace
 {
-	/* Tabelul 7-3: matricea de cuantizare intra implicita. Pentru ca in antet scriem
-	   load_intra_quantiser_matrix = 0, matricea asta NU se scrie in fisier: decodorul o stie. */
+	/* Table 7-3: default intra quantization matrix. Because we write load_intra_quantiser_matrix
+	   = 0 in the header, this matrix is NOT written to the file: the decoder knows it. */
 	const int MATRICE_INTRA[64] = {
 		 8, 16, 19, 22, 26, 27, 29, 34,
 		16, 16, 22, 24, 27, 29, 34, 37,
@@ -28,8 +28,8 @@ namespace
 		27, 29, 35, 38, 46, 56, 69, 83
 	};
 
-	/* Figura 7-2: parcurgerea zigzag obisnuita (alternate_scan = 0).
-	   ZIGZAG[i] = locul in bloc (rand*8 + coloana) al pasului i. */
+	/* Figure 7-2: standard zigzag scan (alternate_scan = 0).
+	   ZIGZAG[i] = location in block (row*8 + column) of step i. */
 	const int ZIGZAG[64] = {
 		 0,  1,  8, 16,  9,  2,  3, 10, 17, 24, 32, 25, 18, 11,  4,  5,
 		12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13,  6,  7, 14, 21, 28,
@@ -43,23 +43,23 @@ namespace
 		unsigned char lungime;
 	};
 
-	/* Tabelul B-12: dct_dc_size_luminance. Indexat dupa marimea diferentei de DC (0..11). */
+	/* Table B-12: dct_dc_size_luminance. Indexed by DC difference size (0..11). */
 	const CodFix DC_LUMA[12] = {
 		{ 0x004, 3 }, { 0x000, 2 }, { 0x001, 2 }, { 0x005, 3 },
 		{ 0x006, 3 }, { 0x00e, 4 }, { 0x01e, 5 }, { 0x03e, 6 },
 		{ 0x07e, 7 }, { 0x0fe, 8 }, { 0x1fe, 9 }, { 0x3fe, 10 }
 	};
 
-	/* Tabelul B-13: dct_dc_size_chrominance. */
+	/* Table B-13: dct_dc_size_chrominance. */
 	const CodFix DC_CROMA[12] = {
 		{ 0x000, 2 }, { 0x001, 2 }, { 0x002, 2 }, { 0x006, 3 },
 		{ 0x00e, 4 }, { 0x01e, 5 }, { 0x03e, 6 }, { 0x07e, 7 },
 		{ 0x0fe, 8 }, { 0x1fe, 9 }, { 0x3fe, 10 }, { 0x7fe, 11 }
 	};
 
-	/* Tabelul B-14: dct_coefficients_table_zero (intra_vlc_format = 0).
-	   Perechea (cate zerouri sari, ce valoare); bitul de semn se scrie dupa cod.
-	   Codul "10" e End of Block, iar "000001" e escape; ele nu stau in tablou. */
+	/* Table B-14: dct_coefficients_table_zero (intra_vlc_format
+	   = 0). Pair (run, level); sign bit is written after the code. "10"
+	   is End of Block, "000001" is escape; they are not in the table. */
 	struct CodAC
 	{
 		unsigned char sarit;
@@ -68,7 +68,7 @@ namespace
 		unsigned char lungime;
 	};
 
-	// 111 intrari, scoase din tabele.py de genereaza-tabel-b14.py
+	// 111 entries, extracted from tabele.py by genereaza-tabel-b14.py
 	static const CodAC TABEL_B14[] = {
 		{  0,  1, 0x0003,  2 },  // "11"
 		{  0,  2, 0x0004,  4 },  // "0100"
@@ -186,8 +186,8 @@ namespace
 
 	const int CATE_B14 = (int)(sizeof(TABEL_B14) / sizeof(TABEL_B14[0]));
 
-	/* Cautare rapida in B-14: din (sarit, nivel) drept in intrarea din tablou.
-	   -1 inseamna ca perechea nu are cod propriu si se scrie cu escape. */
+	/* Fast lookup in B-14: from (run, level) directly to table entry. -1
+	   means the pair has no specific code and is written using escape. */
 	struct CautareAC
 	{
 		short unde[32][41];
@@ -200,7 +200,7 @@ namespace
 		}
 	};
 
-	/* Scrie biti unul dupa altul, cel mai greu primul, si ii scoate pe octeti intregi. */
+	/* Writes bits sequentially, most significant first, and outputs them as whole bytes. */
 	class ScriitorBiti
 	{
 	public:
@@ -217,7 +217,7 @@ namespace
 			}
 		}
 
-		/* Umplutura de zerouri pana la marginea de octet: fiecare startcod incepe pe octet. */
+		/* Zero padding to byte boundary: every start code begins on a byte. */
 		void aliniaza()
 		{
 			if (biti)
@@ -244,30 +244,30 @@ namespace
 	public:
 		Codor(std::vector<unsigned char> &iesire) : b(iesire)
 		{
-			/* baza DCT: cos8[u][x] = 1/2 x C(u) x cos((2x+1) u pi / 16), cu C(0) = 1/radical(2) */
+			/* DCT base: cos8[u][x] = 1/2 x C(u) x cos((2x+1) u pi / 16), with C(0) = 1/sqrt(2) */
 			for (int u = 0; u < 8; ++u)
 				for (int x = 0; x < 8; ++x)
 					cos8[u][x] = 0.5 * (u ? 1.0 : M_SQRT1_2)
 						* cos((2.0 * x + 1.0) * u * M_PI / 16.0);
 		}
 
-		/* Cei 47 de octeti de antet. Sunt scrisi camp cu camp, dar ies octet cu octet
-		   aceiasi ca in ecranele care merg azi pe receptor (dovedit cu cmp -n 47). */
+		/* The 47 header bytes. Written field by field, but output byte by byte identical
+		   to screens currently working on the receiver (verified with cmp -n 47). */
 		void antet()
 		{
-			b.startcod(0xb3);                   /* antet de secventa */
+			b.startcod(0xb3);                   /* sequence header */
 			b.pune(mpeg2intra::LATIME, 12);     /* horizontal_size_value */
 			b.pune(mpeg2intra::INALTIME, 12);   /* vertical_size_value */
 			b.pune(3, 4);                       /* aspect_ratio_information = 16:9 */
-			b.pune(3, 4);                       /* frame_rate_code = 25 cadre pe secunda */
+			b.pune(3, 4);                       /* frame_rate_code = 25 frames per second */
 			b.pune(0x3ffff, 18);                /* bit_rate_value: toti 1, adica nelimitat */
 			b.pune(1, 1);                       /* marker_bit */
-			b.pune(3, 10);                      /* vbv_buffer_size_value: 3 x 16384 octeti */
+			b.pune(3, 10);                      /* vbv_buffer_size_value: 3 x 16384 bytes */
 			b.pune(0, 1);                       /* constrained_parameters_flag */
-			b.pune(0, 1);                       /* load_intra_quantiser_matrix: nu, cea implicita */
+			b.pune(0, 1);                       /* load_intra_quantiser_matrix: no, use the default one */
 			b.pune(0, 1);                       /* load_non_intra_quantiser_matrix */
 
-			b.startcod(0xb5);                   /* extensie de secventa */
+			b.startcod(0xb5);                   /* sequence extension */
 			b.pune(1, 4);                       /* extension_start_code_identifier */
 			b.pune(0x44, 8);                    /* profil Main, nivel High */
 			b.pune(1, 1);                       /* progressive_sequence */
@@ -281,38 +281,38 @@ namespace
 			b.pune(0, 2);                       /* frame_rate_extension_n */
 			b.pune(0, 5);                       /* frame_rate_extension_d */
 
-			b.startcod(0xb8);                   /* antet de grup de imagini */
+			b.startcod(0xb8);                   /* Group of Pictures (GOP) header */
 			b.pune(0, 1);                       /* drop_frame_flag */
 			b.pune(0, 5);                       /* ore */
 			b.pune(0, 6);                       /* minute */
 			b.pune(1, 1);                       /* marker_bit */
-			b.pune(0, 6);                       /* secunde */
+			b.pune(0, 6);                       /* seconds */
 			b.pune(0, 6);                       /* imagini */
 			b.pune(1, 1);                       /* closed_gop */
 			b.pune(0, 1);                       /* broken_link */
 			b.aliniaza();
 
-			b.startcod(0x00);                   /* antet de imagine */
+			b.startcod(0x00);                   /* picture header */
 			b.pune(0, 10);                      /* temporal_reference */
 			b.pune(1, 3);                       /* picture_coding_type = I */
 			b.pune(0xffff, 16);                 /* vbv_delay nedefinit */
-			b.pune(0, 1);                       /* extra_bit_picture = 0 (6.2.3): scris, nu lasat umpluturii */
+			b.pune(0, 1);                       /* extra_bit_picture = 0 (6.2.3): written, not left to padding */
 			b.aliniaza();
 
-			b.startcod(0xb5);                   /* extensie de codare a imaginii */
+			b.startcod(0xb5);                   /* picture coding extension */
 			b.pune(8, 4);                       /* extension_start_code_identifier */
-			b.pune(15, 4);                      /* f_code[0][0], nefolosit la imagini I */
+			b.pune(15, 4);                      /* f_code[0][0], unused for I pictures */
 			b.pune(15, 4);                      /* f_code[0][1] */
 			b.pune(15, 4);                      /* f_code[1][0] */
 			b.pune(15, 4);                      /* f_code[1][1] */
-			b.pune(0, 2);                       /* intra_dc_precision = 8 biti */
-			b.pune(3, 2);                       /* picture_structure = cadru intreg */
+			b.pune(0, 2);                       /* intra_dc_precision = 8 bits */
+			b.pune(3, 2);                       /* picture_structure = full frame */
 			b.pune(0, 1);                       /* top_field_first */
-			b.pune(1, 1);                       /* frame_pred_frame_dct: nu se scrie dct_type */
+			b.pune(1, 1);                       /* frame_pred_frame_dct: dct_type is not written */
 			b.pune(0, 1);                       /* concealment_motion_vectors */
 			b.pune(0, 1);                       /* q_scale_type = scara liniara */
-			b.pune(0, 1);                       /* intra_vlc_format = 0, adica Tabelul B-14 */
-			b.pune(0, 1);                       /* alternate_scan = 0, zigzagul obisnuit */
+			b.pune(0, 1);                       /* intra_vlc_format = 0, i.e., Table B-14 */
+			b.pune(0, 1);                       /* alternate_scan = 0, standard zigzag */
 			b.pune(0, 1);                       /* repeat_first_field */
 			b.pune(1, 1);                       /* chroma_420_type */
 			b.pune(1, 1);                       /* progressive_frame */
@@ -320,13 +320,13 @@ namespace
 			b.aliniaza();
 		}
 
-		/* Cele 68 de felii, cate una pe fiecare rand de macroblocuri. */
+		/* The 68 slices, one for each macroblock row. */
 		void felii(const unsigned char *planY, const unsigned char *planCb,
 			const unsigned char *planCr, int cod_cuantizare)
 		{
 			const int randuri = mpeg2intra::INALTIME_CODATA / 16;
 			const int coloane = mpeg2intra::LATIME / 16;
-			/* q_scale_type = 0, deci quantiser_scale = 2 x cod */
+			/* q_scale_type = 0, so quantiser_scale = 2 x code */
 			const int cuantizare = 2 * cod_cuantizare;
 
 			for (int rand = 0; rand < randuri; ++rand)
@@ -335,15 +335,15 @@ namespace
 				b.pune((unsigned int)cod_cuantizare, 5);    /* quantiser_scale_code */
 				b.pune(0, 1);                               /* extra_bit_slice */
 
-				/* predictorii de DC se reseteaza la 128 la fiecare felie, separat Y, Cb, Cr */
+				/* DC predictors reset to 128 at each slice, separately for Y, Cb, Cr */
 				int pred[3] = { 128, 128, 128 };
 
 				for (int col = 0; col < coloane; ++col)
 				{
-					b.pune(1, 1);   /* macroblock_address_increment = 1 (Tabelul B-1) */
-					b.pune(1, 1);   /* macroblock_type: intra, fara schimbare de cuantizare (B-2) */
+					b.pune(1, 1);   /* macroblock_address_increment = 1 (Table B-1) */
+					b.pune(1, 1);   /* macroblock_type: intra, no quantization change (B-2) */
 
-					/* cele sase blocuri, in ordinea Y0, Y1, Y2, Y3, Cb, Cr */
+					/* the six blocks, in order Y0, Y1, Y2, Y3, Cb, Cr */
 					for (int nr = 0; nr < 4; ++nr)
 					{
 						const unsigned char *p = planY
@@ -360,10 +360,10 @@ namespace
 		}
 
 	private:
-		/* DCT 8x8 directa, separabila: intai randurile, apoi coloanele.
-		   Esantioanele intra asa cum sunt (0..255), FARA scaderea lui 128: la MPEG-2
-		   predictorul de DC porneste de la 128 si face acelasi lucru.
-		   Pentru un bloc plat de valoare v iese F[0] = 8v. */
+		/* Direct, separable 8x8 DCT: rows first, then columns.
+		   Samples enter as is (0..255), WITHOUT subtracting 128: in MPEG-2, the
+		   DC predictor starts at 128 and performs the same operation.
+		   For a flat block of value v, F[0] = 8v. */
 		void dct(const unsigned char *sursa, int pas, double *F) const
 		{
 			double mijloc[64];
@@ -385,7 +385,7 @@ namespace
 				}
 		}
 
-		/* O pereche (cate zerouri sari, ce valoare) din Tabelul B-14. */
+		/* A (run, level) pair from Table B-14. */
 		void coeficient(int sarit, int nivel)
 		{
 			const int marime = nivel < 0 ? -nivel : nivel;
@@ -394,25 +394,25 @@ namespace
 			if (unde >= 0)
 			{
 				b.pune(TABEL_B14[unde].cod, TABEL_B14[unde].lungime);
-				b.pune(nivel < 0 ? 1 : 0, 1);   /* ultimul bit al codului e semnul */
+				b.pune(nivel < 0 ? 1 : 0, 1);   /* last bit of the code is the sign */
 			}
 			else
 			{
-				/* escape: 000001, apoi 6 biti de sarit si 12 biti de valoare cu semn */
+				/* escape: 000001, then 6 bits for run and 12 bits for signed level */
 				b.pune(1, 6);
 				b.pune((unsigned int)sarit, 6);
 				b.pune((unsigned int)(nivel & 0xfff), 12);
 			}
 		}
 
-		/* Un bloc 8x8 intra: DC cu diferenta fata de blocul dinainte de acelasi fel,
-		   apoi coeficientii AC in ordinea zigzag, la urma End of Block. */
+		/* An 8x8 intra block: DC with difference from the previous block of the same type,
+		   then AC coefficients in zigzag order, followed by End of Block. */
 		void bloc(const unsigned char *sursa, int pas, bool e_luma, int &predictor, int cuantizare)
 		{
 			double F[64];
 			dct(sursa, pas, F);
 
-			/* DC: se imparte fix la 8 (intra_dc_mult, cu intra_dc_precision = 0), nu cu matricea */
+			/* DC: divided fixed by 8 (intra_dc_mult, with intra_dc_precision = 0), not using the matrix */
 			int dc = (int)(F[0] / 8.0 + 0.5);
 			if (dc < 0)
 				dc = 0;
@@ -428,7 +428,7 @@ namespace
 			b.pune(tabel[marime].cod, tabel[marime].lungime);
 			if (marime)
 			{
-				/* diferenta negativa se scrie ca valoare + (1 << marime) - 1 */
+				/* negative difference is written as value + (1 << size) - 1 */
 				const int valoare = diferenta > 0 ? diferenta : diferenta + (1 << marime) - 1;
 				b.pune((unsigned int)valoare, marime);
 			}
@@ -437,8 +437,8 @@ namespace
 			for (int i = 1; i < 64; ++i)
 			{
 				const int poz = ZIGZAG[i];
-				/* cuantizare intra: QF = 16 F / (W x quantiser_scale), rotunjit la cel mai apropiat.
-				   Decodorul face inapoi F'' = (2 QF W quantiser_scale) / 32. */
+				/* intra quantization: QF = 16 F / (W x quantiser_scale), rounded to nearest.
+				   Decoder reverses it: F'' = (2 QF W quantiser_scale) / 32. */
 				const double q = F[poz] * 16.0 / (MATRICE_INTRA[poz] * (double)cuantizare);
 				int nivel = (int)(q >= 0.0 ? q + 0.5 : q - 0.5);
 				if (nivel > 2047)
@@ -461,9 +461,9 @@ namespace
 		double cos8[8][8];
 	};
 
-	/* Esantioanele raman in 1..254. Regula e din ITU-R BT.601 (interfata digitala tine 0 si 255 pentru
-	   semnalele de sincronizare), nu din MPEG-2: decodorul MPEG-2 primeste si 0, si 255. Pe drumul din
-	   enigma2 limitarea nu se atinge niciodata, fiindca BT.601 cu domeniu limitat da oricum 16..235. */
+	/* Samples remain in 1..254. The rule is from ITU-R BT.601 (digital interface keeps 0 and
+	   255 for sync signals), not MPEG-2: the MPEG-2 decoder receives both 0 and 255. In the
+	   enigma2 path, the limit is never reached, as limited-range BT.601 yields 16..235 anyway. */
 	inline int limiteaza(int v)
 	{
 		if (v < 1)
@@ -480,11 +480,11 @@ namespace mpeg2intra
 void dinBGRA(const unsigned char *bgra, int pas,
 	unsigned char *planY, unsigned char *planCb, unsigned char *planCr)
 {
-	/* BT.601 cu domeniu limitat (alb 235, negru 16). Coeficientii sunt 65,481 / 128,553 / 24,966
-	   si perechile lor, inmultiti cu 65536/255 si rotunjiti, ca sa se lucreze pe numere intregi. */
+	/* Limited-range BT.601 (white 235, black 16). Coefficients are 65.481 / 128.553 /
+	   24.966 and their pairs, multiplied by 65536/255 and rounded for integer arithmetic. */
 	for (int y = 0; y < INALTIME_CODATA; ++y)
 	{
-		/* randurile 1080..1087 copiaza randul 1079: nu se vad, dar trebuie sa existe */
+		/* rows 1080..1087 copy row 1079: not visible, but must exist */
 		const int sy = y < INALTIME ? y : INALTIME - 1;
 		const unsigned char *s = bgra + (long)sy * pas;
 		unsigned char *d = planY + (long)y * LATIME;
@@ -527,17 +527,17 @@ int codeaza(const unsigned char *planY, const unsigned char *planCb, const unsig
 		return -2;
 
 	iesire.clear();
-	/* 4 MB cerute o singura data: cel mai mare fisier masurat are 3,6 MB (zgomot la cuantizarea 1), iar la
-	   cuantizarea de pornire din enigma2 (4) o poza foarte incarcata ajunge la 1,7 MB. Cu 1 MB vectorul s-ar
-	   fi marit de doua-trei ori, iar enigma2 e compilat cu -fno-exceptions: o marire cazuta nu se poate
-	   prinde, opreste receptorul. */
+	/* 4 MB requested once: the largest measured file is 3.6 MB (noise at quantization 1), and at the default
+	   enigma2 quantization (4) a very busy image reaches 1.7 MB. With 1 MB, the vector would have resized
+	   two-three times, and enigma2 is compiled with -fno-exceptions: a failed resize cannot be caught,
+	   it stops the receiver. */
 	iesire.reserve(4 << 20);
 
 	Codor c(iesire);
 	c.antet();
 	c.felii(planY, planCb, planCr, cod_cuantizare);
 
-	/* fara cod de sfarsit de secventa (B7): asa arata si fisierele care merg azi pe receptor */
+	/* no sequence end code (B7): this is how files currently working on the receiver look */
 	return 0;
 }
 

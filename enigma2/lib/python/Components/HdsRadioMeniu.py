@@ -1,11 +1,16 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Panoul radio online din meniul Pro: aceleasi date si acelasi analizor ca ecranul radio si pagina /radio.
-Fara retea, decodor sau analizor separat; ceasul merge numai cat meniul care are panoul este in fata.
+"""Online radio panel from the Pro menu: same data and same analyzer as the radio screen and /radio page. No
+network, decoder, or separate analyzer; clock runs only while the menu containing the panel is in front.
 """
 import time
 import sys
+
+# ZAP1812A (18.12.2026): the clock ticks fast (bars of an online station) only while an online station plays; on a TV
+# or satellite channel the panel only looks once a second whether a station started
+PAS_ONLINE_MS = 100
+PAS_ASTEPTARE_MS = 1000
 
 
 def origine_redare_radio(nav):
@@ -40,7 +45,7 @@ def origine_redare_radio(nav):
 
 
 def bara_radio_proprietara(infobar):
-	"""Disponibilitatea afisarii; un dialog deschis nu dovedeste cine a pornit redarea."""
+	"""Display availability; an open dialog does not prove who started playback."""
 	from Components.ServiceEventTracker import ServiceEventTracker
 	stiva = ServiceEventTracker.InfoBarStack
 	if stiva:
@@ -59,7 +64,7 @@ def bara_radio_proprietara(infobar):
 
 
 class LegaturaRadioLenesa(object):
-	"""Tine proprietarul serviciului fara importuri radio, ferestre sau IO la pornire."""
+	"""Holds service owner without radio imports, windows, or IO at startup."""
 	def __init__(self, infobar, prio=-1):
 		from Components.ActionMap import ActionMap
 		self.infobar = infobar
@@ -144,7 +149,7 @@ class LegaturaRadioLenesa(object):
 			return False
 
 	def refRadioCurenta(self):
-		"""Clasificarea barei, fara importarea modulelor ecranului radio."""
+		"""Bar classification, without importing radio screen modules."""
 		try:
 			from enigma import iServiceInformation
 			nav = self.infobar.session.nav
@@ -252,7 +257,7 @@ def _t(text):
 
 
 def date_panou(d, RD=None):
-	"""Date de afisat, pure si comune cu HdsWebControl. Nu se expune adresa fluxului."""
+	"""Data to display, pure and common with HdsWebControl. Stream address is not exposed."""
 	if RD is None:
 		from Components import HdsRadioDate as RD
 	online = bool(d.get("radio") and d.get("adresa") and str(d.get("ref") or "").startswith("4097:"))
@@ -263,8 +268,53 @@ def date_panou(d, RD=None):
 		"sunet": RD.text_sunet(d) if online else ""}
 
 
+ETICHETE_PANOU = ("titlu", "debit", "sunet", "mesaj")
+_TEMA_ARE = {}
+
+
+def etichetePanou(ecran):
+	"""The radio panel labels drawn by the skin screen this menu will use (FAH1612P, AS1034: only the Pro "Menu" screen,
+	panel HdsMenuBase, has them; tiles, columns, Clasic and foreign themes do not, and every menu printed
+	"skin is missing element radio_meniu_*"). On any doubt (lookup error) all labels, as before."""
+	try:
+		import skin
+		nume = ecran.skinName
+		nume = list(nume) if isinstance(nume, (list, tuple)) else [nume]
+		cheie = (tuple(nume), tuple(id(r) for _p, r in skin.dom_skins), bool(getattr(skin, "dosareSkinStraine", None)))
+		if cheie in _TEMA_ARE:
+			return _TEMA_ARE[cheie]
+		el = cale = gasit = None
+		if getattr(skin, "dosareSkinStraine", None):
+			gasit, el, cale = skin.ecranulTemei(ecran, nume, 0)
+		if el is None:
+			for n in nume:
+				el, cale = skin.lookupScreen(n, 0)
+				if el is not None:
+					gasit = n
+					break
+		widgeturi = set()
+		if el is not None:
+			for copil, _p in skin.expandPanels(el, cale, 0, gasit):
+				if copil.tag == "widget":
+					widgeturi.add(copil.attrib.get("name"))
+		rez = tuple(n for n in ETICHETE_PANOU if "radio_meniu_" + n in widgeturi)
+	except Exception:
+		return ETICHETE_PANOU
+	if len(_TEMA_ARE) > 64:
+		_TEMA_ARE.clear()
+	_TEMA_ARE[cheie] = rez
+	return rez
+
+
 class PanouRadioMeniu(object):
 	def __init__(self, ecran):
+		self.ecran = None
+		self.activ = False
+		self.canvas = None
+		self.etichete = etichetePanou(ecran)
+		if not self.etichete:
+			# the skin has no radio panel here: no labels, no sources, no timer
+			return
 		from enigma import eTimer
 		from Components.Label import Label
 		from Components.Sources.Boolean import Boolean
@@ -277,8 +327,10 @@ class PanouRadioMeniu(object):
 		self.citit_la = 0
 		self.canvas = None
 		self.activ = False
+		self.ritm = None
+		self.vizibil = None
 		ecran["radio_meniu_online"] = Boolean(False)
-		for nume in ("titlu", "debit", "sunet", "mesaj"):
+		for nume in self.etichete:
 			ecran["radio_meniu_" + nume] = Label("")
 		ecran["radio_meniu_bare"] = CanvasSource()
 		self.ceas = eTimer()
@@ -303,19 +355,32 @@ class PanouRadioMeniu(object):
 			fond = 0x10162A
 		self.panza = DES.Panza(marime.width(), marime.height(), fel="bare", fundal=fond)
 		DES.aplica(e["radio_meniu_bare"], self.panza.goleste())
-		self._arata()
+		# ZAP1812A: only a menu already on screen starts here (shown before its layout finished). A menu built in
+		# advance and not shown (the submenus prepared in the boot stage, Screens/Menu.pregatesteSubmeniuri) starts at
+		# its onShow: before, every prepared submenu ran this clock every 100 ms for ever, never shown, never hidden.
+		if getattr(e, "shown", True) and getattr(e, "already_shown", True):
+			self._arata()
 
 	def _arata(self):
 		if self.canvas is None:
 			return
 		self.activ = True
 		self.citit_la = 0
+		self.ritm = None
 		self._pas()
 		if self.activ:
-			self.ceas.start(100)
+			self._ritm()
+
+	def _ritm(self):
+		"""The clock: PAS_ONLINE_MS while an online station shows its bars, PAS_ASTEPTARE_MS otherwise."""
+		dorit = PAS_ONLINE_MS if self.ecran is not None and self.ecran["radio_meniu_online"].boolean else PAS_ASTEPTARE_MS
+		if dorit != self.ritm:
+			self.ritm = dorit
+			self.ceas.start(dorit)
 
 	def _ascunde(self):
 		self.activ = False
+		self.ritm = None
 		self.ceas.stop()
 
 	def _inchide(self):
@@ -327,12 +392,18 @@ class PanouRadioMeniu(object):
 		e = self.ecran
 		if e["radio_meniu_online"].boolean != online:
 			e["radio_meniu_online"].boolean = online
-		for nume in ("titlu", "debit", "sunet", "mesaj"):
+		elif getattr(self, "vizibil", None) is online:
+			# ZAP1812A: already shown / hidden by this panel (the check runs once a second)
+			return
+		self.vizibil = online
+		for nume in self.etichete:
 			(e["radio_meniu_" + nume].show if online else e["radio_meniu_" + nume].hide)()
 		if self.canvas is not None:
 			self.canvas.visible = online
 
 	def _text(self, nume, text):
+		if nume not in self.etichete:
+			return
 		eticheta = self.ecran["radio_meniu_" + nume]
 		if eticheta.getText() != text:
 			eticheta.setText(text)
@@ -342,8 +413,10 @@ class PanouRadioMeniu(object):
 			return
 		try:
 			self._actualizeaza()
+			if self.activ and self.ritm is not None:
+				self._ritm()
 		except Exception:
-			# Nicio eroare a panoului radio nu trebuie sa strice navigarea in meniu.
+			# No radio panel error should break menu navigation.
 			self._vizibil(False)
 			self._ascunde()
 			print("[HdsRadioMeniu] panoul nu se poate actualiza")
@@ -355,10 +428,11 @@ class PanouRadioMeniu(object):
 		# The menu must not load the player just to look for an existing analyser.
 		modul = sys.modules.get("Screens.HdsEcranRadio")
 		leg = modul.legatura() if modul is not None else None
-		if acum - self.citit_la >= 1:
+		# 0.95: with the 1 s clock (PAS_ASTEPTARE_MS) a tick a few ms early must still read
+		if acum - self.citit_la >= 0.95:
 			ref = RD.ref_curenta(e.session)[1]
 			if not (ref.startswith("4097:") and RD.adresa_publica(ref)):
-				# La un canal TV sau la radio din satelit meniul nu plateste citirea datelor postului.
+				# For a TV or satellite radio channel, the menu does not pay for reading station data.
 				self.citit_la = acum
 				self.date = self.ref = None
 				if e["radio_meniu_online"].boolean or self.randat:

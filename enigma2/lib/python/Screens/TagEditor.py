@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# Pluginul extinde TagEditor si furnizeaza etichetele prin loadTags.
-# Ecranul alege etichetele si le intoarce apelantului, fara scriere pe disc.
+# The plugin extends TagEditor and provides labels via loadTags. The screen
+# chooses the labels and returns them to the caller, without writing to disk.
 from Screens.Screen import Screen
 from Components.ActionMap import ActionMap
 from Components.SelectionList import SelectionList
@@ -43,11 +43,11 @@ class TagEditor(Screen):
 		}, -1)
 
 	def loadTags(self):
-		# Nu este dovedit un catalog local sau un format de fisier pentru etichete.
+		# No local catalog or file format for labels is proven.
 		return self.tags[:]
 
 	def saveTags(self):
-		# Apelantul primeste selectia; nu se presupune o cale de persistenta.
+		# The caller receives the selection; no persistence path is assumed.
 		return None
 
 	def toggleSelection(self):

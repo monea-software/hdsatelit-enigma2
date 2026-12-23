@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Sigla ceruta de tema, cu rezerva proprie si incadrare nativa fara deformare."""
+"""Logo requested by theme, with own margin and native framing without distortion."""
 import os
 from Components.Renderer.Renderer import Renderer
 from Tools.Directories import resolveFilename, SCOPE_CURRENT_SKIN, SCOPE_SKIN
@@ -56,7 +56,7 @@ def setLogo(px, logoType, width, height, halign='center', logoVersion=''):
     pixmap = detectAndFitPix(getLogoPath(logoType,logoVersion),width,height,halign)
     if pixmap is None:
         pixmap = getDefaultLogo(logoType,width,height,halign)
-    # Fanioanele ePixmap sunt ale nucleului propriu, diferite de cele pentru MultiContent.
+    # ePixmap flags are those of the kernel itself, different from those for MultiContent.
     scale = 2 | 64 | (32 if halign=='right' else 0 if halign=='left' else 16)
     px.setAlphatest(2)
     px.setScale(scale)

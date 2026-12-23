@@ -4,7 +4,7 @@ from xml.etree.ElementTree import parse
 
 
 def readUnicableProducts(filename):
-	# Produsele vechi fara format raman EN50494, cu cel mult opt benzi.
+	# Old products without format remain EN50494, with at most eight bands.
 	root = parse(filename).getroot()
 
 	def readSection(sectionName):
@@ -20,7 +20,7 @@ def readUnicableProducts(filename):
 					raise ValueError("Format Unicable necunoscut: %s" % standard)
 				bands = 32 if standard == "EN50607" else 8
 				frequencies = [int(product.get("scr%d" % band, "0")) for band in range(1, bands + 1)]
-				# Pastram benzile goale din interior pentru a nu schimba numarul UB.
+				# We keep the empty bands inside to avoid changing the UB number.
 				while frequencies and frequencies[-1] == 0:
 					frequencies.pop()
 				products[product.get("name")] = {

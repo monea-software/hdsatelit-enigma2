@@ -2,89 +2,89 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# acces_conditionat_web.py: „Acces condiționat” in interfata web (HdsWebControl), perechea ecranelor „Module de acces
-# condiționat” (Screens/CamSetup.py) si „Informații despre decriptare” (Screens/CamInfo.py) din meniul Acces condiționat.
+# acces_conditionat_web.py: "Conditional Access" in the web interface (HdsWebControl), the pair of the "Conditional Access
+# Modules" (Screens/CamSetup.py) and "Decryption Information" (Screens/CamInfo.py) screens from the Conditional Access menu.
 #
-# Modulele instalate (scripturile /etc/init.d/<fel>.<x>: intai modulele obisnuite, apoi serverele de carduri), care e
-# ales la pornirea receptorului, care ruleaza, procesul care lucreaza si memoria lui; alegerea, pornirea, oprirea si
-# repornirea. O SINGURA LOGICA: citirea si comenzile sunt Components/HdsModuleAcces.py (Operatie: pas cu pas, o
-# singura comanda deodata pentru televizor si web, numai scripturile modulelor, fara interpretor de comenzi); procesul
-# aratat si textele rezultatelor sunt cele ale ecranului (CamSetup.pid_de_aratat, text_rezultat, text_pas).
-# Randurile din /tmp/ecm.info nu ajung in pagina (pot avea numele si adresele cititoarelor): pagina spune numai daca
-# receptorul decripteaza acum si deschide pe televizor ecranul cu toate detaliile. Pagina nu trece spre modul (fara
-# proxy): interfetele web ale modulelor sunt pe /interfaces-cam.
-# 0.2.8 (perechea butonului Albastru din ecranul de pe televizor): „Deschide pe televizor” pe
-# cardul „Pagina web a modulului” deschide interfata web a modulului care ruleaza PE TELEVIZOR, in navigatorul imaginii,
-# prin ruta navigatorului (POST /api/browser-cam, navigator_web.py, aceeasi poarta si acelasi CSRF). Pentru butonul
-# din randul unui modul activ se primesc numai portul si protocolul configurate; gazda este cea din browser.
-# Utilizatorul si parola interfetei nu se citesc aici. Textele noi ale cardului se traduc (TEXTE_CAM, 13 limbi);
-# restul paginii e scris in romana, ca pana acum.
+# Installed modules (/etc/init.d/<type>.<x> scripts: first the regular modules, then card servers), which is chosen
+# at receiver boot, which is running, the process working and its memory; choosing, starting, stopping and
+# restarting. SINGLE LOGIC: reading and commands are Components/HdsModuleAcces.py (Operation: step by step,
+# one command at a time for TV and web, only module scripts, no command interpreter); the process shown and result
+# texts are those of the screen (CamSetup.pid_de_aratat, text_rezultat, text_pas). Rows from /tmp/ecm.info
+# do not reach the page (they may have reader names and addresses): the page only says if the receiver is currently
+# decrypting and opens the screen with all details on the TV. The page does not pass through to the module (no
+# proxy): module web interfaces are on /interfaces-cam. 0.2.8
+# (pair of the Blue button from the TV screen): "Open on TV" on the "Module web page" card
+# opens the web interface of the module running ON THE TV, in the image browser, via the browser route (POST
+# /api/browser-cam, navigator_web.py, same gate and same CSRF). For the button in an active module row, only
+# the configured port and protocol are received; the host is the one from the browser. The interface
+# user and password are not read here. New card texts are translated (TEXTE_CAM, 13 languages); the rest of
+# the page is written in Romanian, as before.
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/conditional-access            modulele pe feluri, cine e ales, cine ruleaza, comanda in curs / ultima
-#   GET  /api/conditional-access-interfaces  portul si protocolul configurate ale modulelor active, citite pe un fir
-#                                          0.8.0 OSC0: si fara_panou [{fel, sufix, eticheta, cale}] = modulele care ruleaza
-#                                          fara panou web pentru ca configurarea lor nu il are, si port_panou
-#   POST /api/conditional-access-panel?fel=<fel>&sufix=<x>   0.8.0 OSC0: [webif] adaugat in configurarea modulului
-#                                          (HdsModuleAcces.porneste_panou_web, pe un fir); pagina il reporneste apoi cu
-#                                          acces-conditionat-comanda (cerere=reporneste)
-#   GET  /api/conditional-access-folders     dosarele de setari ale tuturor modulelor, citite pe un fir
-#   POST /api/conditional-access-command?cerere=alege|porneste|opreste|reporneste&fel=<fel>[&sufix=<x>]
-#                                          porneste comanda si raspunde pe loc; rezultatul vine apoi prin GET; <fel> e
-#                                          numele felului asa cum il da GET (campul "fel"), citit de pe receptor
-#   GET  /conditional-access                pagina
-# „Deschide pe televizor” foloseste ruta meniului: POST /api/menu-tv?id=cam_setup|cam_info (meniu_web.py).
-# Rutele nu s-au schimbat la trecerea pe nume neutre; numai valoarea lui fel vine acum de pe receptor (aceeasi ca
-# inainte pe acelasi receptor), deci paginile si aplicatiile care o iau din GET merg mai departe fara redirectare.
+# Routes (common gateway of HdsJsonResource: local network, then ?token= or associated browser cookie; what
+# changes something requires, with cookie, POST, same origin and panel
+#   CSRF header): GET /api/conditional-access module types, who is chosen, who is running, command in progress
+#   / last GET /api/conditional-access-interfaces configured port and protocol of active modules, read on a 0.8.0
+#                                          thread OSC0: and fara_panou [{type, suffix, label, path}] = modules running
+#                                          without web panel because their configuration lacks it, and
+#   port_panou POST /api/conditional-access-panel?type=<type>&suffix=<x> 0.8.0 OSC0: [webif] added in module
+#                                          configuration (HdsModuleAcces.porneste_panou_web, on a thread); page then
+#                                          restarts it with conditional-access-command
+#   (request=restart) GET /api/conditional-access-folders settings folders of all modules, read on
+#   a thread POST /api/conditional-access-command?request=choose|start|stop|restart&type=<type>[&suffix=<x>]
+#                                          starts command and responds on the spot; result comes later via GET;
+#                                          <type> is the type name as given by GET ("type" field), read from
+#   receiver GET /conditional-access page "Open
+# on TV" uses menu route: POST /api/menu-tv?id=cam_setup|cam_info (meniu_web.py). Routes did not
+# change upon switching to neutral names; only the type value now comes from the receiver (same as
+# before on the same receiver), so pages and applications that take it from GET continue without redirection.
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2. Citirea e cea a ecranului (cateva fisiere mici din
-# /etc/init.d si /proc, HdsModuleAcces.citeste); configurarile pentru linkuri se citesc separat pe un fir;
-# scripturile ruleaza in eConsoleAppContainer, fara sa fie asteptate.
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul H (Components.HdsModuleAcces) si
-# ecranul E (Screens.CamSetup).
-# 0.7.1: cardul „Stream Relay” (GET da si stream_relay, din Components/HdsStreamRelay.stare): cate canale are lista,
-# de unde se adauga (lista de canale de pe televizor, pagina Canale), daca releul raspunde si de ce nu (modulul ales
-# oprit, niciun modul, modulul fara releu), cu legaturile spre pagina Canale si spre setarile Stream Relay.
-# 0.7.4 (11.11.2026): GET da si icam, randul din ecranul modulelor (Components/HdsSoftCsa.randModul) cand un modul
-# ruleaza si SoftCSA nu e gata cu el (OSCam-smod nu descifreaza ICAM): sta in cardul „Acum”; "" altfel.
-# 0.7.7 (16.11.2026; LinuxSat 164183 #970691 si #970816): la un modul care nu ruleaza, GET da si "nepornit" {motiv, text, buton}:
-# de ce nu poate porni (Components/HdsModulNepornit.diagnosticPeEcran, aceeasi fraza ca pe televizor) si butonul
-# „Pune <modul> din feedul HD Satelit”; "inlocuire" = mersul acelei lucrari (HdsModulNepornit.stareWeb).
-#   POST /api/conditional-access-replace?fel=<fel>&sufix=<x>   pachetul nostru al modulului, instalat, ales si pornit
-#                                          (HdsModulNepornit.porneste, pe un fir; raspunde pe loc, mersul vine prin GET;
-#                                          0.7.7, MG4: verificarea si starea din raspuns vin din citirea modulelor de pe fir)
-# 0.7.7: GET da si "din_feed": modulele din feedurile HD Satelit care nu sunt instalate (HdsModulNepornit.dinFeed), cu
-# {pachet, fel, nume, versiune, descriere, buton}; in pagina, cate un rand sub modulele instalate ale felului, cu butonul
-# "Pune <modul> din feedul HD Satelit", ca pe televizor.
-#   POST /api/conditional-access-replace?fel=<fel>&pachet=<pachet>   modulul din feed (numai un pachet din "din_feed"),
-#                                          instalat, ales si pornit (HdsModulNepornit.porneste cu pachetul)
-# 0.7.7 (MGR/PLAN-078 punctul 3): cardul cu cititoarele, clientii si jurnalul modulului care ruleaza, aceleasi randuri ca pe
-# televizor in Informatii despre decriptare (Components/HdsJurnalModul.py, din interfata web a modulului, pe receptor).
-# Spre deosebire de ecm.info (de mai sus), randurile acestea au numele cititoarelor si jurnalul modulului (fara adresele
-# cititoarelor), deci le primesc NUMAI cererile din reteaua de acasa, ca pagina modulului insusi, oricum ar intra cererea.
-#   GET  /api/conditional-access-log     {result, modul, linii}: linii = textele ecranului (titlurile fara spatii in fata,
-#                                          randurile cu doua spatii in fata), pe un fir; o citire odata
+# THREAD: render_GET / render_POST runs on the enigma2 thread. Reading is that of the screen (a few small files
+# from /etc/init.d and /proc, HdsModuleAcces.read); link configurations are read separately on a thread; scripts
+# run in eConsoleAppContainer, without being awaited. The file imports
+# nothing from enigma2 at load: PC tests provide module H (Components.HdsModuleAcces) and screen E (Screens.CamSetup).
+# 0.7.1: "Stream Relay" card (GET
+# also gives stream_relay, from Components/HdsStreamRelay.state): how many channels the list has, where it is added from
+# (channel list from TV, Channels page), if the relay responds and why not (chosen module stopped, no module, module
+# without relay), with links to the Channels page and Stream Relay settings. 0.7.4 (11.11.2026): GET also gives
+# icam, the row from the module screen (Components/HdsSoftCsa.randModul) when a module is running and SoftCSA is not
+# ready with it (OSCam-smod does not decrypt ICAM): stays in the "Now" card; "" otherwise. 0.7.7 (16.11.2026;
+# LinuxSat 164183 #970691 and #970816): for a module that is not running, GET also gives "not started" {reason, text, button}: why
+# it cannot start (Components/HdsModulNepornit.diagnosticPeEcran, same phrase as on TV) and the "Put <module> from
+# HD feed Satelit" button; "replacement" = progress of that job (HdsModulNepornit.stareWeb). POST
+#   /api/conditional-access-replace?type=<type>&suffix=<x> our module package, installed, chosen and started (HdsModulNepornit.start,
+#                                          on a thread; responds immediately, progress comes via GET; 0.7.7, MG4:
+#                                          verification and state from the response come from reading modules on the thread)
+# 0.7.7: GET also gives "din_feed": modules from HD Satelit feeds that are not installed (HdsModulNepornit.dinFeed),
+# with {package, type, name, version, description, button}; on the page, one row under the installed modules of the type,
+# with the "Put <module> from HD feed Satelit" button,
+#   like on the TV. POST /api/conditional-access-replace?type=<type>&package=<package> module from feed (only one
+#                                          package from "din_feed"), installed, chosen and started
+# (HdsModulNepornit.start with the package) 0.7.7 (MGR/PLAN-078 point 3): card with readers, clients and log of the running
+# module, same rows as on the TV in Decryption Information (Components/HdsJurnalModul.py, from the module web interface,
+# on the receiver). Unlike ecm.info (above), these rows have reader names and module log (without reader addresses),
+# so they are received ONLY by requests from the home network, like the module's own page, however the request enters.
+#   GET /api/conditional-access-log {result, module, lines}: lines = screen texts (titles without spaces in front, rows
+#                                          with two spaces in front), on a thread; one read at a time
 import re
 import time
 
-ARGUMENTE = ("cerere", "fel", "sufix", "pachet", "tip")
+ARGUMENTE = ("cerere", "fel", "sufix", "pachet", "tip", "semn")
 MAX_VALOARE = 64
-# acelasi tipar ca HdsModuleAcces._SUFIX_BUN (Operatie il verifica din nou pe lista citita chiar atunci)
+# same pattern as HdsModuleAcces._SUFIX_BUN (Operatie verifies it again against the list read right then)
 _SUFIX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$")
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele din tabel se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: table texts are translated upon use."""
 	return text
 
 
-# numele felurilor, ca in meniul de pe televizor: primul fel aratat (al modulelor obisnuite, acelasi msgid ca titlul
-# ecranului) si celelalte (serverele de carduri)
+# kind names, as in the TV menu: first kind shown (of regular modules, same msgid as screen
+# title) and the others (card servers)
 ETICHETA_PRINCIPAL = N_("Module de acces condiționat")
 ETICHETA_ALTE = N_("Servere de carduri")
 
-# comanda pornita din web: pasul de acum si ultimul rezultat (al oricarei comenzi pornite de aici)
+# command started from web: current step and last result (of any command started from here)
 _STARE = {"pas": None, "ultima": None}
 _STEAG_WEB = [False]
 # 0.8.0: the person's own program (Components/HdsModulPropriu.py), one search or copy at a time, on a thread
@@ -94,10 +94,14 @@ _STEAG_PROPRIU = [False]
 CALE_MAXIM = 512
 _STEAG_DOSARE = [False]
 _STEAG_PANOU = [False]
+_STEAG_LINIE = [False]
+_FISIER_LINII = "/etc/CCcam.cfg"
+_MAX_LINIE = 1024
+_MAX_LISTA = 1048576  # READER_MAX in the startup importer
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -125,8 +129,8 @@ def _jurnal(text):
 
 
 def _memorie(H, sistem, pid, randuri=None):
-	"""{"kb": VmRSS, "fire": Threads} din /proc/<pid>/status (HdsModuleAcces.memorie), fara valorile care lipsesc; cu
-	`randuri` (0.7.7: citite pe fir, Screens/CamSetup.citesteEcranul), din ele, fara alta citire"""
+	"""{"kb": VmRSS, "fire": Threads} from /proc/<pid>/status (HdsModuleAcces.memorie), without missing values; with
+	`randuri` (0.7.7: read on thread, Screens/CamSetup.citesteEcranul), from them, without another read"""
 	rez = {}
 	for r in (H.memorie(sistem, pid) if randuri is None else randuri):
 		parti = r.split()
@@ -139,7 +143,7 @@ def _memorie(H, sistem, pid, randuri=None):
 
 
 def _nepornit(N=None):
-	"""Components.HdsModulNepornit (probele dau unul); None cand nu se poate incarca."""
+	"""Components.HdsModulNepornit (probes give one); None when it cannot be loaded."""
 	if N is not None:
 		return N
 	try:
@@ -151,8 +155,8 @@ def _nepornit(N=None):
 
 
 def _modul(H, E, sistem, e, N=None, citita=None):
-	"""Randul unui modul; cu `citita` (0.7.7: Screens/CamSetup.citesteEcranul, facuta pe un fir) procesul aratat, memoria si
-	diagnosticul vin din ea, fara alte citiri pe firul enigma2."""
+	"""Module row; with `citita` (0.7.7: Screens/CamSetup.citesteEcranul, done on a thread) the shown process, memory and diagnostics
+	come from it, without other reads on the enigma2 thread."""
 	m = {"sufix": e.sufix, "descriere": e.descriere or "", "ales": bool(e.ales), "ruleaza": bool(e.pids),
 		"versiune": getattr(e, "versiune", "") or ""}
 	cheie = (getattr(e, "fel", ""), e.sufix)
@@ -170,7 +174,7 @@ def _modul(H, E, sistem, e, N=None, citita=None):
 		m["pid"] = pid
 		m["procese"] = len(e.pids)
 	else:
-		# 0.7.7: de ce nu poate porni si butonul din feedul nostru (aceleasi texte ca pe televizor)
+		# 0.7.7: why it cannot start and the button from our feed (same texts as on the TV)
 		N = _nepornit(N)
 		try:
 			if citita is not None and cheie in citita.get("nepornit", {}):
@@ -198,9 +202,9 @@ def _cititoare_copie():
 
 
 def stare(H=None, E=None, SR=None, SC=None, N=None, citita=None):
-	"""Pentru GET /api/conditional-access. `SR` e Components.HdsStreamRelay, `SC` Components.HdsSoftCsa, `N`
-	Components.HdsModulNepornit (probele dau unele false). `citita` (0.7.7): citirea modulelor facuta pe un fir
-	(Screens/CamSetup.citesteEcranul, vezi _stareDinFir); fara ea, citirea se face aici."""
+	"""For GET /api/conditional-access. `SR` is Components.HdsStreamRelay, `SC` Components.HdsSoftCsa, `N`
+	Components.HdsModulNepornit (probes give some false ones). `citita` (0.7.7): module reading done on a thread
+	(Screens/CamSetup.citesteEcranul, see _stareDinFir); without it, reading is done here."""
 	H = _h(H)
 	E = _ecran(E)
 	N = _nepornit(N)
@@ -210,18 +214,26 @@ def stare(H=None, E=None, SR=None, SC=None, N=None, citita=None):
 	ruleaza = False
 	stari = citita["stari"] if citita is not None else H.feluri_de_aratat(sistem)
 	for i, st in enumerate(stari):
+		extern = {}
+		if i == 0 and hasattr(E, "text_pornire_externa") and hasattr(H, "pornire_externa"):
+			extern = citita.get("pornire_externa", {}) if citita is not None else H.pornire_externa(sistem, st)
+		module = [_modul(H, E, sistem, e, N, citita) for e in st.emulatoare]
+		if extern:
+			for m in module:
+				m["ales"] = m["sufix"] == extern["sufix"]
 		feluri.append({
 			"fel": st.fel,
 			"eticheta": _t(ETICHETA_PRINCIPAL if i == 0 else ETICHETA_ALTE),
-			"niciunul_ales": st.ales_emulator() is None,
+			"niciunul_ales": st.ales_emulator() is None and not extern,
+			"pornire_externa": E.text_pornire_externa(extern) if extern else "",
 			"legatura": st.legatura,
-			"module": [_modul(H, E, sistem, e, N, citita) for e in st.emulatoare],
+			"module": module,
 			"fara_script": list(st.fara_script),
 		})
 		decripteaza = decripteaza or bool(st.ecm)
 		ruleaza = ruleaza or any(e.pids for e in st.emulatoare)
 	if citita is not None and hasattr(H, "ModuleCitite"):
-		# 0.7.7: motivul releului ia modulele din citirea de pe fir (HdsModuleAcces.ModuleCitite), fara alta citire
+		# 0.7.7: relay reason takes modules from the thread read (HdsModuleAcces.ModuleCitite), without another read
 		SR = _ReleuCuModule(SR, H.ModuleCitite(stari))
 	rez = {"result": True, "feluri": feluri, "sufix_gol": H.SUFIX_GOL, "decripteaza_acum": decripteaza,
 		"comanda": _comanda(H), "stream_relay": _streamRelay(H, SR), "icam": _icam(ruleaza, SC)}
@@ -237,7 +249,7 @@ def stare(H=None, E=None, SR=None, SC=None, N=None, citita=None):
 
 
 def _dinFeed(N, feluri):
-	"""0.7.7: modulele din feed care nu sunt instalate, numai ale felurilor aratate, cu textul butonului; [] fara ele"""
+	"""0.7.7: modules from the feed that are not installed, only of the kinds shown, with button text; [] without them"""
 	f = getattr(N, "dinFeed", None) if N is not None else None
 	if f is None:
 		return []
@@ -249,12 +261,12 @@ def _dinFeed(N, feluri):
 
 
 def inlocuieste(argumente, H=None, E=None, N=None, cu_stare=True, citita=None):
-	"""POST /api/conditional-access-replace: „Pune <modul> din feedul HD Satelit” pentru un modul instalat care nu ruleaza
-	(Components/HdsModulNepornit.porneste, pe un fir), sau, cu `pachet`, pentru un modul din feed care nu e instalat (numai un
-	pachet din lista "din_feed" de acum). Raspunde pe loc; mersul vine prin GET ("inlocuire").
-	0.7.7 (MG4): `citita` = citirea modulelor facuta pe un fir (Screens/CamSetup.citesteEcranul, prin _stareDinFir): felurile si
-	modulul (daca e instalat, daca ruleaza) se iau din ea, fara alta citire pe firul enigma2; fara ea se citesc acum, ca pana
-	acum. `cu_stare`=False da numai result si message (starea o pune _stareDinFir din aceeasi citire)."""
+	"""POST /api/conditional-access-replace: "Install <module> from HD Satelit feed" for an installed module that is not running
+	(Components/HdsModulNepornit.porneste, on a thread), or, with `pachet`, for a module from the feed that is not installed (only one
+	package from the current "din_feed" list). Responds immediately; progress comes via GET ("inlocuire").
+	0.7.7 (MG4): `citita` = module reading done on a thread (Screens/CamSetup.citesteEcranul, via _stareDinFir): kinds and module (if
+	installed, if running) are taken from it, without another read on the enigma2 thread; without it they are read now, as before.
+	`cu_stare`=False gives only result and message (status is set by _stareDinFir from the same read)."""
 	H = _h(H)
 	E = _ecran(E)
 	N = _nepornit(N)
@@ -288,7 +300,7 @@ def inlocuieste(argumente, H=None, E=None, N=None, cu_stare=True, citita=None):
 
 
 def _emulatorCitit(H, sistem, fel, sufix, citita=None):
-	"""0.7.7 (MG4): modulul <fel>.<sufix> din citirea de pe fir (`citita`, citesteEcranul), altfel citit acum; None cand nu e"""
+	"""0.7.7 (MG4): module <fel>.<sufix> from the thread read (`citita`, citesteEcranul), otherwise read now; None when it is not"""
 	if citita is None:
 		return H.citeste(sistem, fel).emulator(sufix)
 	for s in citita["stari"]:
@@ -298,9 +310,9 @@ def _emulatorCitit(H, sistem, fel, sufix, citita=None):
 
 
 def _inAfaraListei(H, E, sistem, stari, alte=None):
-	"""MDA (darog69, forum 479 #2447): ce ruleaza in afara listei, cu textele ecranului (Screens/CamSetup.text_alt,
-	detalii_alt, text_ci): modulele pornite de alt program si modulul CI din fiecare slot. Numai citire. `alte` (0.7.7):
-	modulele pornite de alt program, citite deja pe un fir."""
+	"""MDA (darog69, forum 479 #2447): what is running outside the list, with screen texts (Screens/CamSetup.text_alt,
+	detalii_alt, text_ci): modules started by another program and the CI module in each slot. Read only. `alte` (0.7.7): modules
+	started by another program, already read on a thread."""
 	rez = {"alte": [], "ci": []}
 	try:
 		for a in (H.pornite_de_alt_program(sistem, stari) if alte is None else alte):
@@ -313,8 +325,8 @@ def _inAfaraListei(H, E, sistem, stari, alte=None):
 
 
 def _icam(ruleaza, SC=None):
-	"""Randul ICAM (Components/HdsSoftCsa.randModul): modulul care ruleaza nu descifreaza canalele ICAM, sau "".
-	`SC` e Components.HdsSoftCsa (probele dau unul fals)."""
+	"""ICAM row (Components/HdsSoftCsa.randModul): the running module does not decrypt ICAM channels, or "". `SC`
+	is Components.HdsSoftCsa (probes give a false one)."""
 	if not ruleaza:
 		return ""
 	try:
@@ -327,8 +339,8 @@ def _icam(ruleaza, SC=None):
 
 
 def _streamRelay(H, SR=None):
-	"""Cardul Stream Relay: cate canale are lista, de unde se adauga, daca releul raspunde si de ce nu (aceleasi randuri
-	ca ecranul setarilor Stream Relay, HdsStreamRelay.stare), sau None cand nu se pot citi."""
+	"""Stream Relay card: how many channels the list has, where it is added from, if the relay responds and why not (same rows
+	as Stream Relay settings screen, HdsStreamRelay.stare), or None when they cannot be read."""
 	try:
 		if SR is None:
 			from Components import HdsStreamRelay as SR
@@ -344,7 +356,7 @@ def _streamRelay(H, SR=None):
 
 
 class _ReleuCuModule(object):
-	"""0.7.7: Components/HdsStreamRelay (sau `SR`, la probe) cu modulele deja citite (HdsModuleAcces.ModuleCitite) ca H."""
+	"""0.7.7: Components/HdsStreamRelay (or `SR`, at probes) with modules already read (HdsModuleAcces.ModuleCitite) as H."""
 
 	def __init__(self, SR, H):
 		self.SR = SR
@@ -364,12 +376,12 @@ def _cuMesaj(rez, reusit, mesaj):
 
 
 def comanda(argumente, H=None, E=None, ceas=None, cu_stare=True, feluri_citite=None):
-	"""POST /api/conditional-access-command. Verifica cererea, porneste HdsModuleAcces.Operatie si raspunde pe loc;
-	pasii si rezultatul (text_pas, text_rezultat) se tin aici pentru GET. Refuza cand ruleaza deja o comanda (de pe
-	televizor sau din web). Felul trebuie sa fie unul de pe receptor (HdsModuleAcces.feluri); fara fel, primul.
-	0.7.7 (IPE): `cu_stare`=False da numai result si message, fara starea modulelor: ComandaResource o adauga din citirea
-	de pe fir (_stareDinFir), ca Verde si Rosu din pagina sa nu citeasca toate modulele pe firul enigma2. Cand comanda a
-	pornit, atunci se intoarce o functie: result si message se socotesc la plecarea raspunsului (_cuAdaos)."""
+	"""POST /api/conditional-access-command. Verifies the request, starts HdsModuleAcces.Operatie and responds immediately;
+	steps and result (text_pas, text_rezultat) are kept here for GET. Refuses when a command is already running (from
+	TV or web). Kind must be one from the receiver (HdsModuleAcces.feluri); without kind, the first one. 0.7.7
+	(IPE): `cu_stare`=False gives only result and message, without module status: ComandaResource adds it from the thread read
+	(_stareDinFir), so that Green and Red on its page do not read all modules on the enigma2 thread. When the command has
+	started, then a function is returned: result and message are calculated at response departure (_cuAdaos)."""
 	H = _h(H)
 	E = _ecran(E)
 	ceas = ceas or time.time
@@ -406,13 +418,13 @@ def comanda(argumente, H=None, E=None, ceas=None, cu_stare=True, feluri_citite=N
 	operatie[0] = o
 	_STARE["pas"] = None
 	if not o.porneste() or gata:
-		# terminata pe loc (nimic de facut, necunoscut, ocupat) sau fara niciun script de asteptat
+		# finished immediately (nothing to do, unknown, busy) or without any script to wait for
 		r = gata[0] if gata else (o.rezultat or {})
 		return _cuMesaj(st(H, E), bool(r.get("ok")), E.text_rezultat(r) if r else _t("Comanda nu a pornit."))
 
 	def raspuns():
-		# 0.7.7 (IPE): pe receptor planul se citeste pe fir, deci un refuz (nimic pornit, ruleaza deja) sau primul pas vin dupa
-		# porneste(); fara stare (cu_stare=False) raspunsul se socoteste abia cand pleaca, cu ce s-a intamplat pana atunci
+		# 0.7.7 (IPE): on the receiver the plan is read on a thread, so a refusal (nothing started, already running) or the first step come
+		# after porneste(); without status (cu_stare=False) the response is calculated only when it leaves, with what happened until then
 		if gata:
 			r = gata[0]
 			return _cuMesaj(st(H, E), bool(r.get("ok")), E.text_rezultat(r))
@@ -433,7 +445,7 @@ def porneste_releu(argumente, citita=None, H=None, E=None):
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, numai cheile stiute, fara token."""
+	"""Request arguments as text: {key: text}, only known keys, without token."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -447,14 +459,14 @@ def argumente(request):
 	return rez
 
 
-# ---------------------------------------------------------------- cheile publice (0.7.7)
-# Cardul "Cheile publice (SoftCam.Key)", perechea randului din ecranul modulelor: aceeasi lucrare si aceleasi texte, traduse pe
-# receptor (Components/HdsCheiPublice.py). Nimic nu se aduce singur, numai la butonul omului.
-#   GET  /api/conditional-access-keys          {in_lucru, ok, mesaj, adresa, adresa_fabrica, ultima, fisiere, texte}, din memorie
-#   POST /api/conditional-access-keys-request?cerere=adu|adresa[&adresa=<adresa>]
-#                                          adu: descarca acum, pe un fir (raspunde pe loc; mersul vine prin GET);
-#                                          adresa: adresa noua a omului (gol = cea din fabrica)
-# Adresa nu trece prin argumente(), care taie la MAX_VALOARE: se citeste aici, cel mult HdsCheiPublice.ADRESA_MAXIM.
+# ---------------------------------------------------------------- public keys (0.7.7)
+# "Public keys (SoftCam.Key)" card, pair of the row from module screen: same work and same texts, translated on receiver
+# (Components/HdsCheiPublice.py). Nothing is brought automatically, only at user button. GET
+#   /api/conditional-access-keys {in_lucru, ok, message, address, adresa_fabrica, last, files, texts}, from memory POST
+#   /api/conditional-access-keys-request?request=fetch|address[&address=<address>] fetch:
+#                                          download now, on a thread (responds on the spot; progress comes via GET);
+#                                          address: user's new address (empty = factory default)
+# Address does not pass through arguments(), which cuts at MAX_VALOARE: it is read here, at most HdsCheiPublice.ADRESA_MAXIM.
 def _chei(K=None):
 	if K is not None:
 		return K
@@ -467,8 +479,8 @@ def stare_chei(K=None):
 
 
 def argument_lung(request, nume, maxim):
-	"""Un argument al cererii (si din corpul unui POST de formular), intreg (REGULA 0, WEB8:
-	`maxim` nu mai taie); "" cand lipseste."""
+	"""A request argument (also from a form POST body), integer (RULE 0, WEB8: `maxim`
+	no longer cuts); "" when missing."""
 	args = getattr(request, "args", None) or {}
 	valori = args.get(nume.encode("ascii")) or args.get(nume) or []
 	v = valori[0] if valori else b""
@@ -509,33 +521,151 @@ def propriu_web(cale="", MP=None):
 	return {"result": bool(r.get("ok")), "message": MP.textRezultat(r), "fel": r.get("fel", ""), "sufix": r.get("sufix", "")}
 
 
+def _stari_o_data(M):
+	"""(sistem, stari) read ONCE, without preparing the scripts (OSW2012A), or (None, None) when M has no such reader
+	(PC fakes). Before, interfete_web, fara_dvbapi and fara_panou_web each called feluri_de_aratat(pregateste=True):
+	three HdsPazaScripturi.sincronizeaza runs per request, each spawning a Python process; on a loaded 334 MB
+	receiver (H8.2H Plus, load 8) that took more than 10 s, the request timed out and the module button vanished.
+	Scripts are prepared by the enigma2 thread (pregateste_la_schimbare, the screen), never by thread reads."""
+	citeste, Sistem = getattr(M, "feluri_de_aratat", None), getattr(M, "SistemAcces", None)
+	if citeste is None or Sistem is None:
+		return None, None
+	sistem = Sistem()
+	return sistem, citeste(sistem, pregateste=False)
+
+
 def interfete_web(H=None):
-	"""Date publice limitate la modul, port si protocol; fara sondarea paginii modulului."""
+	"""Public data limited to module, port and protocol; without probing the module page."""
 	try:
 		M = _h(H)
-		lista = M.interfete_web()
+		sistem, stari = _stari_o_data(M)
+		lista = M.interfete_web() if stari is None else M.interfete_web(sistem, stari)
 	except Exception:
 		return {"result": False, "interfete": [], "message": _t("Adresele interfețelor web nu s-au putut citi.")}
 	rez = {"result": True, "interfete": lista}
 	try:
-		rez["fara_dvbapi"] = M.fara_dvbapi()
+		from Components import HdsAccesLocal
+		rez["recuperari"] = HdsAccesLocal.recuperari(M, _t, stari)
+	except Exception:
+		rez["recuperari"] = []
+	try:
+		rez["fara_dvbapi"] = M.fara_dvbapi() if stari is None else M.fara_dvbapi(sistem, stari)
 	except Exception:
 		rez["fara_dvbapi"] = []
-	# 0.8.0 OSC0: modulele care ruleaza fara panou web in configurare (o eroare aici nu strica adresele)
+	# 0.8.0 OSC0: modules running without web panel in configuration (an error here does not break addresses)
 	try:
-		rez["fara_panou"] = M.fara_panou_web(interfete=lista)
-		# OSP0412A: portul pe care il va pune butonul (nu cel tinut de OpenWebif)
+		rez["fara_panou"] = M.fara_panou_web(interfete=lista) if stari is None else \
+			M.fara_panou_web(sistem, stari, interfete=lista)
+		# OSP0412A: port that the button will set (not the one held by OpenWebif)
 		rez["port_panou"] = (rez["fara_panou"][0].get("port") if rez["fara_panou"] else None) or M.PANOU_PORT
 	except Exception:
 		rez["fara_panou"] = []
 	return rez
 
 
+# OSW2012A: last good answer of GET /api/conditional-access-interfaces, kept in the process with its time and the
+# module generation (HdsModuleAcces.generatie, bumped by every start/stop/choose). While a read runs, or when the
+# answer is older than INTERFETE_PROASPAT_S, the request gets this answer at once (din_memorie, vechime_s) and a
+# new read starts in the background, so a slow receiver never hides the module button. A failed read is never kept.
+INTERFETE_PROASPAT_S = 15
+_ULTIMA_INTERFETE = {"rez": None, "ora": 0.0, "generatie": None}
+
+
+def _generatie_module(M):
+	try:
+		return M.generatie()
+	except Exception:
+		return None
+
+
+def memoreaza_interfete(rez, M, acum=None, generatie=False):
+	"""Keeps `rez` as the last good answer (only result true). `generatie` = the module generation taken BEFORE the
+	read (a read that straddles a start/stop stays tagged with the old one, so it is not served as current).
+	Returns `rez`."""
+	if isinstance(rez, dict) and rez.get("result"):
+		_ULTIMA_INTERFETE.update(rez=dict(rez), ora=time.time() if acum is None else acum,
+			generatie=_generatie_module(M) if generatie is False else generatie)
+	return rez
+
+
+def uita_interfete():
+	"""Drops the remembered answer (after a change made from the page: panel added, DVB API, readers recovered)."""
+	_ULTIMA_INTERFETE.update(rez=None, ora=0.0, generatie=None)
+
+
+def ultima_interfete(M, acum=None):
+	"""Last good answer with din_memorie and vechime_s, or None (none yet, or the modules changed since)."""
+	rez = _ULTIMA_INTERFETE["rez"]
+	if rez is None or _ULTIMA_INTERFETE["generatie"] != _generatie_module(M):
+		return None
+	vechime = max(0, int((time.time() if acum is None else acum) - _ULTIMA_INTERFETE["ora"]))
+	return dict(rez, din_memorie=True, vechime_s=vechime)
+
+
+def interfete_web_memorat(H=None):
+	"""interfete_web, remembered when good (runs on a thread)."""
+	M = _h(H)
+	inainte = _generatie_module(M)
+	return memoreaza_interfete(interfete_web(M), M, generatie=inainte)
+
+
+def reimprospateaza_interfete(H=None, steag=None, fabrica_fir=None):
+	"""Starts one background read of the interfaces (no request waits for it). False when one already runs or the
+	thread cannot start (the flag is put back, so later requests are not refused forever)."""
+	steag = _STEAG_WEB if steag is None else steag
+	if steag[0]:
+		return False
+	if fabrica_fir is None:
+		import threading
+		fabrica_fir = threading.Thread
+
+	def fir():
+		try:
+			interfete_web_memorat(H)
+		except Exception as eroare:
+			_jurnal("interfetele web: %s" % eroare)
+		finally:
+			steag[0] = False
+
+	steag[0] = True
+	try:
+		t = fabrica_fir(target=fir, name="HdsWebInterfeteCam")
+		t.daemon = True
+		t.start()
+	except Exception as eroare:
+		steag[0] = False
+		_jurnal("interfetele web: firul nu a pornit: %s" % eroare)
+		return False
+	return True
+
+
+def raspuns_interfete(H=None, steag=None, acum=None, fabrica_fir=None):
+	"""Immediate answer of GET /api/conditional-access-interfaces, or None when the request has to wait for the first
+	read (nothing remembered yet and no read running)."""
+	steag = _STEAG_WEB if steag is None else steag
+	M = _h(H)
+	vechi = ultima_interfete(M, acum)
+	if steag[0]:
+		if vechi is not None:
+			vechi["in_curs"] = True
+			return vechi
+		return {"result": False, "interfete": [], "in_curs": True}
+	if vechi is None:
+		return None
+	if vechi["vechime_s"] >= INTERFETE_PROASPAT_S:
+		vechi["in_curs"] = reimprospateaza_interfete(H, steag, fabrica_fir)
+	return vechi
+
+
 def panou_web(a, H=None):
-	"""POST /api/conditional-access-panel (0.8.0 OSC0): panoul web adaugat in configurarea modulului (fel, sufix) care
-	ruleaza fara el. Pe un fir (citeste /proc si configurarea)."""
+	"""POST /api/conditional-access-panel (0.8.0 OSC0): web panel added to the configuration of the module (kind, suffix)
+	running without it. On a thread (reads /proc and configuration)."""
 	M = _h(H)
 	fel, sufix = a.get("fel") or "", a.get("sufix") or ""
+	if a.get("tip") == "recuperare":
+		from Components import HdsAccesLocal
+		ok = HdsAccesLocal.recupereaza(M, a)
+		return {"result": ok, "message": HdsAccesLocal.rezultat_recuperare(ok, _t)}
 	if a.get("tip") == "dvbapi":
 		for x in M.fara_dvbapi():
 			if (x.get("fel"), x.get("sufix")) == (fel, sufix):
@@ -553,30 +683,40 @@ def panou_web(a, H=None):
 	port = M.porneste_panou_web(x["cale"])
 	if not port:
 		return {"result": False, "message": _t("Panoul web nu a putut fi pornit în %s.") % x["cale"]}
-	# OSP0412A: portul pus in fisier (porneste_panou_web il intoarce)
+	# OSP0412A: port set in file (porneste_panou_web returns it)
 	port = port if type(port) is int else (x.get("port") or M.PANOU_PORT)
 	return {"result": True, "fel": fel, "sufix": sufix, "port": port,
 		"message": _t("Panoul web e pornit pe portul %d; modulul repornește.") % port}
 
 
 def dosare_configurare(H=None):
-	"""Numai caile si existenta dosarelor; fara continutul fisierelor de setari."""
+	"""Expose editable paths and format only, without configuration contents."""
 	try:
-		return {"result": True, "dosare": _h(H).dosare_configurare()}
+		M = _h(H)
+		sistem, stari = _stari_o_data(M)    # OSW2012A: no script preparation on this thread
+		surse = () if stari is None else (sistem, stari)
+		if hasattr(M, "configurare_plugin"):
+			dosare = M.dosare_configurare(*surse, pentru_pluginuri=True)
+			for d in dosare:
+				if d.get("plugin"):
+					d["plugin"]["text"] = M.text_configurare_plugin(d["plugin"])
+		else:
+			dosare = M.dosare_configurare(*surse)
+		return {"result": True, "dosare": dosare}
 	except Exception:
 		return {"result": False, "dosare": []}
 
 
-# 0.7.7: GET /api/conditional-access citeste modulele pe un fir (Screens/CamSetup.citesteEcranul,
-# Components/HdsModuleAcces.CitirePeFir) si raspunde de pe firul enigma2. Pagina intreaba la 5 s, iar citirea facuta pe firul
-# enigma2 il tinea 0,3-0,4 s, si 4,8-7,4 s cat calcula alt fir Python (masurat pe receptorul de probe; HdsModuleAcces, citirea pe un fir).
-# Cererile venite cat merge o citire primesc aceeasi citire.
+# 0.7.7: GET /api/conditional-access reads modules on a thread (Screens/CamSetup.citesteEcranul,
+# Components/HdsModuleAcces.CitirePeFir) and responds from the enigma2 thread. The page asks every 5 s, and the reading done on the enigma2
+# thread held it for 0.3-0.4 s, and 4.8-7.4 s while another Python thread calculated (measured on the probe receiver; HdsModuleAcces, reading on a thread).
+# Requests arriving while a read is running receive the same read.
 _CITIRE_WEB = {"cititor": None, "cereri": []}
 
 
 def _cuAdaos(rez, adaos):
 	if callable(adaos):
-		adaos = adaos()      # comanda pornita: result si message de acum (comanda(cu_stare=False))
+		adaos = adaos()      # command started: current result and message (command(cu_stare=False))
 	if adaos:
 		rez = dict(rez)
 		rez.update(adaos)
@@ -584,26 +724,26 @@ def _cuAdaos(rez, adaos):
 
 
 def _pentruCerere(H, E, citita, adaos=None, inainte=None):
-	"""Raspunsul unei cereri din citirea `citita` (None: starea se citeste acum): intai inainte(citita) (0.7.7, MG4: comanda
-	hotarata si pornita din aceeasi citire, pe firul enigma2), apoi starea, apoi campurile ei (adaos)."""
+	"""Response of a request from the `citita` read (None: status is read now): first before(citita) (0.7.7, MG4: command decided
+	and started from the same read, on the enigma2 thread), then status, then its fields (addition)."""
 	if inainte is not None:
 		adaos = inainte(citita)
 	return _cuAdaos(stare(H, E, citita=citita), adaos)
 
 
 def _stareDinFir(resursa, request, H=None, E=None, adaos=None, inainte=None):
-	"""Raspunsul GET cu citirea pe un fir; intoarce NOT_DONE_YET. Pe un sistem de proba (HdsModuleAcces.citire_pe_fir: o
-	radacina intr-un dosar) raspunsul se da pe loc, ca inainte. O citire pornita inainte de sfarsitul unei comenzi
-	(HdsModuleAcces.generatie) e veche: atunci starea se citeste din nou, pe loc. `adaos` (0.7.7, IPE): campurile puse peste
-	stare in raspunsul acestei cereri (result si message ale unei comenzi, POST). `inainte(citita)` (0.7.7, MG4): pe firul
-	enigma2, dupa citire si inainte de stare, da campurile acestei cereri (POST Pune <modul> din feed: verificarea si pornirea
-	din aceeasi citire, ca starea din raspuns sa arate deja lucrarea pornita); o eroare a ei da 500 numai cererii ei."""
+	"""GET response with thread read; returns NOT_DONE_YET. On a test system (HdsModuleAcces.citire_pe_fir: a root in a
+	folder) the response is given immediately, as before. A read started before the end of a command (HdsModuleAcces.generatie)
+	is old: then status is read again, immediately. `adaos` (0.7.7, IPE): fields placed over status in this request's response
+	(result and message of a command, POST). `inainte(citita)` (0.7.7, MG4): on the enigma2 thread, after reading and before
+	status, gives this request's fields (POST Install <module> from feed: verification and starting from the same read, so
+	that the status in the response already shows the work started); an error of it gives 500 only to its request."""
 	Hm = _h(H)
 	sistem = Hm.SistemAcces()
 	if not hasattr(Hm, "CitirePeFir") or not Hm.citire_pe_fir(sistem):
 		return resursa._raspunde(request, _pentruCerere(H, E, None, adaos, inainte))
 	Em = _ecran(E)
-	Hm.pregateste_la_schimbare(sistem)    # pe firul enigma2, numai cand s-a schimbat ceva (citirea de pe fir nu pregateste)
+	Hm.pregateste_la_schimbare(sistem)    # on the enigma2 thread, only when something has changed (thread read does not prepare)
 	cerere = (request, adaos, inainte)
 	_CITIRE_WEB["cereri"].append(cerere)
 	c = _CITIRE_WEB["cititor"]
@@ -647,9 +787,9 @@ def _stareDinFir(resursa, request, H=None, E=None, adaos=None, inainte=None):
 	return NOT_DONE_YET
 
 
-# ---------------------------------------------------------------- cititoarele, clientii si jurnalul modulului (0.7.7)
+# ---------------------------------------------------------------- readers, clients and module log (0.7.7)
 _STEAG_JURNAL = [False]
-# portul interfetei modulului aratat (tinut JURNAL_INTERFATA_S) si pauza de dupa o parola care nu merge (failban)
+# port of the shown module interface (held JURNAL_INTERFATA_S) and pause after a password that does not work (failban)
 _JURNAL = {"cheie": None, "interfata": None, "cand": 0.0, "oprit_pana": 0.0}
 JURNAL_INTERFATA_S = 60.0
 JURNAL_PAROLA_S = 600.0
@@ -663,8 +803,8 @@ def _jurnalModul(J=None):
 
 
 def modul_aratat(H, E):
-	"""(nume, pid, eticheta) al modulului ca in Informatii despre decriptare: intai cel ales care ruleaza, apoi primul
-	pornit (felurile in ordinea lor), apoi unul pornit de alt program; (None, None, "") cand nu ruleaza niciunul"""
+	"""(name, pid, label) of the module as in Decryption Information: first the chosen one that is running, then the first
+	started (kinds in their order), then one started by another program; (None, None, "") when none is running"""
 	sistem = H.SistemAcces()
 	stari = H.feluri_de_aratat(sistem)
 	for st in stari:
@@ -681,9 +821,9 @@ def modul_aratat(H, E):
 
 
 def jurnal_modul(H=None, E=None, J=None, ceas=None):
-	"""GET /api/conditional-access-log, pe un fir: randurile cititoarelor, clientilor si jurnalului modulului care
-	ruleaza (HdsJurnalModul.randuri_text, aceleasi ca pe televizor); linii [] cand nu ruleaza niciun modul sau modulul
-	nu are interfata web din familia lui. O eroare (un proces disparut in timpul citirii) da {"result": False}."""
+	"""GET /api/conditional-access-log, on a thread: reader, client and running module log rows
+	(HdsJurnalModul.randuri_text, same as on TV); linii [] when no module is running or the module does not have a
+	web interface of its family. An error (a process disappeared during reading) gives {"result": False}."""
 	try:
 		return _jurnal_modul(H, E, J, ceas)
 	except Exception as eroare:
@@ -701,21 +841,29 @@ def _jurnal_modul(H, E, J, ceas):
 	if _JURNAL["cheie"] != cheie:
 		_JURNAL.update(cheie=cheie, interfata=None, cand=0.0, oprit_pana=0.0)
 	if not _JURNAL["cand"] or acum - _JURNAL["cand"] > JURNAL_INTERFATA_S:
-		_JURNAL.update(interfata=J.interfata_pentru(nume, pid, H), cand=acum)
+		i = J.interfata_pentru(nume, pid, H)
+		if nume.lower().startswith("oscam_"):
+			i = J.sursa_adaptor(i, nume, pid, H)
+		_JURNAL.update(interfata=i, cand=acum)
 	i = _JURNAL["interfata"]
 	if not i:
 		return {"result": True, "modul": eticheta, "linii": []}
 	if acum < _JURNAL["oprit_pana"]:
 		rez = {"ok": False, "eroare": J.PAROLA}
 	else:
-		rez = J.citeste(i["port"], i.get("protocol") or "http", nume)
+		rez = J.citeste_adaptor(i, nume) if i.get("adaptor") else J.citeste(i["port"], i.get("protocol") or "http", nume)
 		if rez.get("eroare") == J.PAROLA:
 			_JURNAL["oprit_pana"] = acum + JURNAL_PAROLA_S
-	return {"result": True, "modul": eticheta, "linii": J.randuri_text(rez, _t)}
+	if rez.get("eroare") == J.PAROLA and hasattr(J, "completeaza_401"):
+		J.completeaza_401(rez, nume, pid)
+	data = {"result": True, "modul": eticheta, "linii": J.randuri_text(rez, _t)}
+	if "servere" in rez:
+		data.update(servere=J.randuri_servere(rez, _t), servere_direct=J.servere_direct())
+	return data
 
 
 def din_casa(request, P=None):
-	"""True numai pentru o cerere din reteaua de acasa (aceeasi verificare ca pagina)"""
+	"""True only for a request from the home network (same verification as page)"""
 	try:
 		if P is None:
 			from . import plugin as P
@@ -724,11 +872,107 @@ def din_casa(request, P=None):
 		return False
 
 
+def _campuri_linie(text):
+	"""Match one entry accepted by the image's existing startup importer."""
+	if not text or not text.isprintable() or text[:2].upper() not in ("C:", "N:"):
+		return None
+	campuri = text[2:].split()
+	if len(campuri) < 4 or any(c.startswith("#") for c in campuri):
+		return None
+	gazda, port, user, parola = campuri[:4]
+	if not re.fullmatch(r"[a-zA-Z0-9_.:%\[\]-]+", gazda):
+		return None
+	if not re.fullmatch(r"[0-9]{1,5}", port) or not 1 <= int(port) <= 65535:
+		return None
+	tip = text[0].upper()
+	extra = campuri[4:]
+	if tip == "C" and extra:
+		if not re.fullmatch(r"(?:yes |no )?\{ *0:0:(?:[0-9]|10) *\}|yes|no", " ".join(extra), re.I):
+			return None
+	if tip == "N" and extra:
+		cheie = extra[:-1] if extra[-1] in ("0", "1") else extra
+		if not (len(cheie) == 1 and re.fullmatch(r"[0-9a-fA-F]{28}", cheie[0]) or
+				len(cheie) == 14 and all(re.fullmatch(r"[0-9a-fA-F]{2}", x) for x in cheie)):
+			return None
+	return (tip, gazda.lower(), int(port), user), parola, extra
+
+
+def _adauga_linie(date, importa):
+	"""Keep the original bytes intact. Never include submitted data in errors or command history."""
+	import os
+	import stat
+	import tempfile
+	invalid = {"result": False, "message": _t("Lipește o singură linie C: sau N: completă.")}
+	if len(date) > _MAX_LINIE:
+		return invalid
+	try:
+		text = date.decode("utf-8").strip(" \t\r\n").replace("\t", " ")
+	except UnicodeError:
+		return invalid
+	nou = _campuri_linie(text)
+	if not nou:
+		return invalid
+	cale = _FISIER_LINII
+	eroare = {"result": False, "message": _t("Linia nu a putut fi salvată pe receptor.")}
+	def salvat(mesaj):
+		if not importa:
+			mesaj = _t("Linia este salvată. Pentru import, activează „Serverele din toate locurile”.")
+		return {"result": True, "message": mesaj}
+
+	tmp = None
+	try:
+		try:
+			st = os.lstat(cale)
+		except FileNotFoundError:
+			st = None
+		if st and (not stat.S_ISREG(st.st_mode) or st.st_nlink != 1):
+			return eroare
+		plin = {"result": False, "message": _t("Lista ar depăși limita de 1 MiB a modulului.")}
+		if st and st.st_size > _MAX_LISTA:
+			return plin
+		with tempfile.NamedTemporaryFile(dir=os.path.dirname(cale), delete=False) as iesire:
+			tmp = iesire.name
+			if st:
+				rand = b""
+				with open(cale, "rb") as sursa:
+					for rand in sursa:
+						vechi = _campuri_linie(rand.decode("utf-8", "replace").strip().replace("\t", " ").split(" #", 1)[0])
+						if vechi and vechi[0] == nou[0]:
+							if vechi == nou:
+								return salvat(_t("Linia este deja salvată."))
+							return {"result": False, "message": _t("Contul există deja cu alte date. Verifică fișierul CCcam.cfg.")}
+						iesire.write(rand)
+				if rand and not rand.endswith(b"\n"):
+					iesire.write(b"\n")
+			iesire.write(text.encode("utf-8") + b"\n")
+			if iesire.tell() > _MAX_LISTA:
+				return plin
+			iesire.flush()
+			os.fsync(iesire.fileno())
+		if st:
+			acum = os.lstat(cale)
+			if (st.st_ino, st.st_size, st.st_mtime_ns) != (acum.st_ino, acum.st_size, acum.st_mtime_ns):
+				return eroare
+		elif os.path.lexists(cale):
+			return eroare
+		os.replace(tmp, cale)
+		tmp = None
+	except OSError:
+		return eroare
+	finally:
+		if tmp:
+			try:
+				os.unlink(tmp)
+			except OSError:
+				pass
+	return salvat(_t("Linia a fost salvată. Repornește modulul ca să o citească."))
+
+
 def rute(baza, resource, H=None, E=None, pe_fir=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	class StareResource(baza):
-		"""GET /api/conditional-access: numai citire (0.7.7: pe un fir, _stareDinFir)."""
+		"""GET /api/conditional-access: read only (0.7.7: on a thread, _stareDinFir)."""
 
 		def render_GET(self, request):
 			try:
@@ -739,10 +983,32 @@ def rute(baza, resource, H=None, E=None, pe_fir=None):
 	class ComandaResource(baza):
 		schimbaCeva = True
 
+		def _linie(self, request):
+			if request.method != b"POST" or not din_casa(request):
+				return self._raspunde(request, {"result": False}, 403)
+			if request.getHeader("content-type") != "application/octet-stream":
+				return self._raspunde(request, {"result": False}, 415)
+			if _STEAG_LINIE[0]:
+				return self._raspunde(request, {"result": False, "message": _t("Așteaptă să se termine comanda de acum.")})
+			lucru = pe_fir
+			if lucru is None:
+				from .meniu_comun_web import peFir
+				lucru = peFir
+			# Only read the body, never an argument from the URL.
+			date = request.content.read(_MAX_LINIE + 1)
+			try:
+				from Components.config import config
+				importa = config.misc.hds_acces_cititoare_toate.value
+			except (ImportError, AttributeError):
+				importa = True
+			return lucru(request, lambda: _adauga_linie(date, importa), _STEAG_LINIE, 10)
+
 		def render_POST(self, request):
 			try:
-				# 0.7.7 (IPE): comanda porneste pe loc, starea modulelor din raspuns vine din citirea de pe fir
 				a = argumente(request)
+				if a.get("cerere") == "adauga_linie":
+					return self._linie(request)
+				# Start immediately, then read the module state on a worker.
 				if a.get("cerere") == "porneste_releu":
 					return _stareDinFir(self, request, H, E,
 						inainte=lambda citita: porneste_releu(a, citita, H, E))
@@ -751,14 +1017,14 @@ def rute(baza, resource, H=None, E=None, pe_fir=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class InlocuiesteResource(baza):
 		schimbaCeva = True
 
 		def render_POST(self, request):
 			try:
-				# 0.7.7 (MG4): verificarea, pornirea si starea din raspuns din aceeasi citire de pe fir, nu de pe firul enigma2
+				# 0.7.7 (MG4): verification, starting and status in response from the same thread read, not from the enigma2 thread
 				a = argumente(request)
 				return _stareDinFir(self, request, H, E,
 					inainte=lambda citita: inlocuieste(a, H, E, cu_stare=False, citita=citita))
@@ -766,10 +1032,10 @@ def rute(baza, resource, H=None, E=None, pe_fir=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class CheiResource(baza):
-		"""GET /api/conditional-access-keys: starea cheilor publice, din memorie."""
+		"""GET /api/conditional-access-keys: public key status, from memory."""
 
 		def render_GET(self, request):
 			try:
@@ -788,17 +1054,19 @@ def rute(baza, resource, H=None, E=None, pe_fir=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class InterfeteWebResource(baza):
 		def render_GET(self, request):
-			if _STEAG_WEB[0]:
-				return self._raspunde(request, {"result": False, "interfete": []})
+			# OSW2012A: last good list at once while a read runs or when it is old; only the first read waits
+			imediat = raspuns_interfete(H)
+			if imediat is not None:
+				return self._raspunde(request, imediat)
 			lucru = pe_fir
 			if lucru is None:
 				from .meniu_comun_web import peFir
 				lucru = peFir
-			return lucru(request, lambda: interfete_web(H), _STEAG_WEB, 10)
+			return lucru(request, lambda: interfete_web_memorat(H), _STEAG_WEB, 10)
 
 	class PanouResource(baza):
 		"""POST /api/conditional-access-panel (0.8.0 OSC0)."""
@@ -812,10 +1080,15 @@ def rute(baza, resource, H=None, E=None, pe_fir=None):
 			if lucru is None:
 				from .meniu_comun_web import peFir
 				lucru = peFir
-			return lucru(request, lambda: panou_web(a, H), _STEAG_PANOU, 10)
+			def schimba():
+				rez = panou_web(a, H)
+				if isinstance(rez, dict) and rez.get("result"):
+					uita_interfete()     # OSW2012A: the offer just accepted must not come back from memory
+				return rez
+			return lucru(request, schimba, _STEAG_PANOU, 10)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class PropriuResource(baza):
 		"""GET / POST /api/conditional-access-custom (0.8.0): the person's own OSCam or NCam program."""
@@ -843,7 +1116,7 @@ def rute(baza, resource, H=None, E=None, pe_fir=None):
 			return self._lucreaza(request, cale)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class DosareResource(baza):
 		def render_GET(self, request):
@@ -856,7 +1129,7 @@ def rute(baza, resource, H=None, E=None, pe_fir=None):
 			return lucru(request, lambda: dosare_configurare(H), _STEAG_DOSARE, 10)
 
 	class JurnalResource(baza):
-		"""GET /api/conditional-access-log (0.7.7): numai din reteaua de acasa, pe un fir, o citire odata."""
+		"""GET /api/conditional-access-log (0.7.7): only from home network, on a thread, one read at a time."""
 
 		def render_GET(self, request):
 			if not din_casa(request):
@@ -870,7 +1143,7 @@ def rute(baza, resource, H=None, E=None, pe_fir=None):
 			return lucru(request, lambda: jurnal_modul(H, E), _STEAG_JURNAL, 15)
 
 	class PaginaResource(resource.Resource):
-		"""GET /conditional-access: pagina „Acces condiționat”."""
+		"""GET /conditional-access: "Conditional Access" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -893,7 +1166,7 @@ def rute(baza, resource, H=None, E=None, pe_fir=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /clock, /languages, /video si /audio."""
+	"""Same gate as /clock, /languages, /video and /audio."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -911,8 +1184,8 @@ def pagina(request):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); modulul incarcat singur, fara pachet (probele de pe
-	PC), nu are meniul, deci ramane „Meniu”."""
+	"""Path from TV to screen (meniu_web.drumHtml); module loaded alone, without package (tests from PC),
+	has no menu, so it remains "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -920,8 +1193,9 @@ def _drumMeniu(id_intrare):
 	return drumHtml(id_intrare)
 
 
-# textele cardului „Pagina web a modulului” (0.2.8), traduse la afisare
+# "Module web page" card texts (0.2.8), translated on display
 TEXTE_CAM = {
+	"__T_CICLU__": N_("Verifică cheile (CW Cycle Check)"),
 	"__T_CCCAM__": N_("NCam și OSCam pot citi CCcam.cfg din dosarul lor de configurare."),
 	"__T_CAM_NOTA__": N_("Pagina web a modulului care rulează se deschide pe televizor, neschimbată, cu toate comenzile ei. Dacă cere utilizator și parolă, receptorul le dă singur, din setările modulului; dacă nu le găsește, le scrii cu telecomanda."),
 	"__T_CAM_TV__": N_("Deschide pe televizor"),
@@ -981,6 +1255,18 @@ PAGINA = """<!DOCTYPE html>
 <body>
 <main>
 <h1>Acces condiționat</h1>
+<details class="card" id="linie">
+  <summary>Adaugă o linie pentru NCam sau OSCam</summary>
+  <div class="adresa-chei">
+    <label for="linieText">Lipește linia C: sau N:</label>
+    <input id="linieText" type="password" dir="ltr" spellcheck="false" autocomplete="off" autocapitalize="off">
+    <button type="button" class="verde" id="linieSalveaza">Salvează</button>
+    <button type="button" id="linieAnuleaza">Anulează</button>
+  </div>
+  <p class="mesaj" id="linieMesaj" role="status"></p>
+  <p class="nota">Linia se salvează în /etc/CCcam.cfg. Modulul o citește la pornire dacă este activată opțiunea de mai jos.</p>
+  <a id="linieSetari" href="/settings?id=hds_acces_ordine">Serverele din toate locurile</a>
+</details>
 <p class="mesaj" id="incarcare">Se citesc modulele de pe receptor...</p>
 <div id="continut" class="ascuns">
   <section class="card">
@@ -988,6 +1274,7 @@ PAGINA = """<!DOCTYPE html>
     <p class="acum" id="decriptare"></p>
     <p class="nota" id="comanda"></p>
     <p class="nota ascuns" id="icam"></p>
+    <div class="legaturi"><a id="csaSetari" href="/settings?id=hds_softcsa">Descifrare CSA-ALT</a></div>
     <div id="inafara"></div>
   </section>
   <div id="feluri"></div>
@@ -1016,6 +1303,10 @@ PAGINA = """<!DOCTYPE html>
   <section class="card ascuns" id="jurnalCard">
     <h2>Starea serverelor</h2>
     <h2 id="jurnalTitlu"></h2>
+    <div class="butoane" id="fileJurnal">
+      <button type="button" id="filaJurnal" aria-controls="jurnalLinii">Detalii</button>
+      <button type="button" id="filaServere" aria-controls="jurnalLinii">Servere</button>
+    </div>
     <div id="jurnalLinii"></div>
   </section>
   <section class="card">
@@ -1024,6 +1315,7 @@ PAGINA = """<!DOCTYPE html>
       <button type="button" data-televizor="cam_setup">Deschide pe televizor: Module de acces condiționat</button>
       <button type="button" data-televizor="cam_info">Starea serverelor</button>
     </div>
+    <div class="legaturi"><a id="ciclu" href="/settings?id=hds_acces_ordine&amp;setare=config.misc.hds_acces_ciclu_0b00">__T_CICLU__</a></div>
     <p class="nota">Ce decriptează acum modulul (canalul, timpul de răspuns) se vede pe televizor, în Informații despre decriptare.</p>
   </section>
   <section class="card">
@@ -1046,6 +1338,7 @@ var D = null;
 var INTERFETE = [];
 var FARA_PANOU = [];   // 0.8.0 OSC0: modulele care ruleaza fara panou web in configurare
 var FARA_DVBAPI = [];
+var RECUPERARI = [], refuzate = new Set();
 var PORT_PANOU = 8888;
 var interfeteInLucru = false;
 var DOSARE = null;
@@ -1072,14 +1365,49 @@ function adresa(cale){
   if(!CFG.jeton){ return cale; }
   return cale + (cale.indexOf("?") === -1 ? "?" : "&") + "token=" + encodeURIComponent(CFG.jeton);
 }
+$("ciclu").href = adresa("/settings?id=hds_acces_ordine&setare=config.misc.hds_acces_ciclu_0b00");
 $("interfete").href = adresa("/interfaces-cam");
 $("releuCanale").href = adresa("/channels");
 $("releuSetari").href = adresa("/settings?id=hds_stream_relay");
+$("csaSetari").href = adresa("/settings?id=hds_softcsa");
+$("linieSetari").href = adresa("/settings?id=hds_acces_ordine");
+if(location.hash === "#linie"){ $("linie").open = true; }
+function inchideLinie(){
+  $("linieText").value = "";
+  $("linieMesaj").textContent = "";
+  $("linie").open = false;
+}
+window.addEventListener("pagehide", inchideLinie);
+$("linieAnuleaza").addEventListener("click", inchideLinie);
+$("linie").addEventListener("toggle", function(){ if(!this.open){ inchideLinie(); } });
+$("linieText").addEventListener("keydown", function(e){
+  if(e.key === "Escape"){ inchideLinie(); }
+  if(e.key === "Enter"){ $("linieSalveaza").click(); }
+});
+$("linieText").addEventListener("paste", function(e){
+  // Single-line inputs silently join multiple pasted lines.
+  if(e.clipboardData && /[\\r\\n]/.test(e.clipboardData.getData("text/plain").trim())){
+    e.preventDefault();
+    this.value = "";
+    $("linieMesaj").textContent = "Lipește o singură linie C: sau N: completă.";
+  }
+});
+$("linieSalveaza").addEventListener("click", function(){
+  var input = $("linieText"), status = $("linieMesaj"), button = this;
+  if(!input.value.trim()){ input.focus(); return; }
+  button.disabled = input.disabled = $("linieAnuleaza").disabled = true;
+  status.textContent = "Se trimite...";
+  cerere("/api/conditional-access-command?cerere=adauga_linie", "POST", input.value).then(function(d){
+    if(d.result){ input.value = ""; }
+    status.textContent = d.message || "Receptorul nu răspunde.";
+  }).catch(function(){ status.textContent = "Receptorul nu răspunde."; })
+    .then(function(){ button.disabled = input.disabled = $("linieAnuleaza").disabled = false; });
+});
 function cerere(cale, metoda, date){
   var optiuni = {method: metoda || "GET", cache: "no-store", credentials: "same-origin", headers: {}};
   if(CFG.csrf){ optiuni.headers["X-HDS-CSRF"] = CFG.csrf; }
   if(date){
-    optiuni.headers["Content-Type"] = "application/x-www-form-urlencoded";
+    optiuni.headers["Content-Type"] = typeof date === "string" ? "application/octet-stream" : "application/x-www-form-urlencoded";
     optiuni.body = date.toString();
   }
   return fetch(adresa(cale), optiuni).then(function(r){
@@ -1131,12 +1459,16 @@ function detaliuDosar(f, m){
     // Exploratorul merge din browser, fara jetonul panoului; din casa fara autentificare.
     if(d.exista){ cale.href = "/files?cale=" + encodeURIComponent(d.dosar); }
     loc.appendChild(cale);
+    if(m.ruleaza && d.plugin){ loc.appendChild(el("div", "detaliu", d.plugin.text)); }
     if(!d.exista){ loc.appendChild(el("div", "hds-derulant", "Dosarul nu există încă.")); }
   } else {
     loc.appendChild(el("div", "hds-derulant", DOSARE === null && !dosareEroare
       ? "Se citește dosarul de setări..." : "Dosarul de setări nu a putut fi determinat."));
   }
   return loc;
+}
+function textProces(f, m){
+  return detaliiProces(m) + (m.ales ? " " + (f.pornire_externa || "Pornește la fiecare pornire a receptorului.") : "");
 }
 function randModul(f, m){
   var rand = el("div", "modul");
@@ -1148,7 +1480,7 @@ function randModul(f, m){
   stanga.appendChild(nume);
   if(m.descriere){ stanga.appendChild(el("div", "detaliu", m.descriere)); }
   if(m.acces_local){ stanga.appendChild(el("div", "detaliu", m.acces_local)); }
-  var proces = el("div", "detaliu", detaliiProces(m) + (m.ales ? " Pornește la fiecare pornire a receptorului." : ""));
+  var proces = el("div", "detaliu", textProces(f, m));
   stanga.appendChild(proces);
   randuriProcese.push({fel: f.fel, sufix: m.sufix, element: proces});
   // 0.7.7: de ce nu poate porni (textul vine tradus de pe receptor)
@@ -1169,6 +1501,25 @@ function randModul(f, m){
   } else if(!m.ruleaza){
     b.appendChild(buton("Pornește", "verde", f.fel, "porneste", m.sufix));
   }
+  RECUPERARI.forEach(function(x){
+    if(x.fel !== f.fel || x.sufix !== m.sufix || refuzate.has(x.semn)){ return; }
+    var grup = el("div", "detaliu", x.text);
+    [false, true].forEach(function(da){
+      var raspuns = el("button", "", da ? x.da : x.nu);
+      raspuns.type = "button";
+      raspuns.addEventListener("click", function(){
+        grup.remove();
+        if(!da){ refuzate.add(x.semn); return; }
+        var q = new URLSearchParams({tip:"recuperare", fel:x.fel, sufix:x.sufix, semn:x.semn});
+        cerere("/api/conditional-access-panel", "POST", q).then(function(d){
+          mesaj(d.message, !d.result);
+          citesteInterfete();
+        }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
+      });
+      grup.appendChild(raspuns);
+    });
+    stanga.appendChild(grup);
+  });
   if(m.ruleaza){
     FARA_DVBAPI.forEach(function(x){
       if(x.fel !== f.fel || x.sufix !== m.sufix){ return; }
@@ -1225,9 +1576,9 @@ function randNiciunul(f){
   var nume = el("div", "nume", "Niciunul");
   if(f.niciunul_ales){ nume.appendChild(el("span", "semn ales", "ales")); }
   stanga.appendChild(nume);
-  stanga.appendChild(el("div", "detaliu", "La pornirea receptorului nu pornește niciun modul."));
+  stanga.appendChild(el("div", "detaliu", f.pornire_externa || "La pornirea receptorului nu pornește niciun modul."));
   rand.appendChild(stanga);
-  if(!f.niciunul_ales){
+  if(!f.niciunul_ales && !f.pornire_externa){
     var b = el("div", "butoane");
     b.appendChild(buton("Alege", "", f.fel, "alege", D.sufix_gol,
       "La pornirea receptorului nu va mai porni niciun modul, iar cel de acum se oprește. Continui?"));
@@ -1314,7 +1665,7 @@ function arata(d){
       var f = (d.feluri || []).find(function(f){ return f.fel === r.fel; });
       var m = f && (f.module || []).find(function(m){ return m.sufix === r.sufix; });
       if(m){
-        var text = detaliiProces(m) + (m.ales ? " Pornește la fiecare pornire a receptorului." : "");
+        var text = textProces(f, m);
         if(r.element.textContent !== text){ r.element.textContent = text; }
       }
     });
@@ -1349,26 +1700,43 @@ $("camTv").addEventListener("click", function(){
     .catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 });
 var jurnalInLucru = false, jurnalCitit = 0;
+var jurnalDate = {}, doarServere = null;
+function arataJurnal(d){
+  jurnalDate = d;
+  if(doarServere === null && d.servere){ doarServere = !!d.servere_direct; }
+  var servere = !!(doarServere && d.servere);
+  var linii = d.result ? (servere ? d.servere : d.linii || []) : [];
+  $("jurnalCard").classList.toggle("ascuns", !linii.length);
+  $("jurnalTitlu").textContent = d.modul || "";
+  $("fileJurnal").classList.toggle("ascuns", !d.servere);
+  $("filaServere").setAttribute("aria-pressed", String(servere));
+  $("filaJurnal").setAttribute("aria-pressed", String(!servere));
+  $("filaServere").classList.toggle("verde", servere);
+  $("filaJurnal").classList.toggle("verde", !servere);
+  var loc = $("jurnalLinii");
+  loc.textContent = "";
+  linii.forEach(function(t, i){
+    var rand = servere ? i > 0 : t.indexOf("  ") === 0;
+    loc.appendChild(el("p", rand ? "nota rand-jurnal" : "acum", rand && !servere ? t.slice(2) : t));
+  });
+}
+$("filaServere").addEventListener("click", function(){ doarServere = true; arataJurnal(jurnalDate); });
+$("filaJurnal").addEventListener("click", function(){ doarServere = false; arataJurnal(jurnalDate); });
 function citesteJurnal(){
-  // cititoarele, clientii si jurnalul modulului care ruleaza (aceleasi randuri ca pe televizor, deja traduse); cel mult
-  // o data la 10 s (receptorul cauta modulul in /proc la fiecare cerere)
+  // Reuse a single translated snapshot for both tabs, at most once every 10 seconds.
   if(paginaInchisa || jurnalInLucru || Date.now() - jurnalCitit < 10000){ return; }
   var generatie = paginaGeneratie;
   jurnalInLucru = true;
   jurnalCitit = Date.now();
-  cerere("/api/conditional-access-log").then(function(d){
+  // A lost reply invalidates the previous reader counts just like a failed status response.
+  cerere("/api/conditional-access-log").catch(function(){ return {result:false}; }).then(function(d){
     if(paginaInchisa || generatie !== paginaGeneratie){ return; }
+    if(!d){ d = {result:false}; }
     if(d.ocupat){ return; }
-    var linii = d.result ? (d.linii || []) : [];
-    $("jurnalCard").classList.toggle("ascuns", !linii.length);
-    $("jurnalTitlu").textContent = d.modul || "";
-    var loc = $("jurnalLinii");
-    loc.textContent = "";
-    linii.forEach(function(t){
-      var rand = t.indexOf("  ") === 0;
-      loc.appendChild(el("p", rand ? "nota rand-jurnal" : "acum", rand ? t.slice(2) : t));
-    });
-  }).catch(function(){}).then(function(){ jurnalInLucru = false; });
+    arataJurnal(d);
+  }).catch(function(){
+    if(!paginaInchisa && generatie === paginaGeneratie){ arataJurnal({}); }
+  }).then(function(){ jurnalInLucru = false; });
 }
 function citeste(){
   if(paginaInchisa){ return Promise.resolve(); }
@@ -1397,6 +1765,7 @@ function citesteInterfete(){
       INTERFETE = d.interfete || [];
       FARA_PANOU = d.fara_panou || [];
       FARA_DVBAPI = d.fara_dvbapi || [];
+      RECUPERARI = d.recuperari || [];
       if(d.port_panou){ PORT_PANOU = d.port_panou; }
       if(D){ arata(D); }
     }
@@ -1567,18 +1936,25 @@ $("propriuCauta").addEventListener("click", function(){
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 TEXTE_PAGINA = {
 	"html": (
+		N_("Adaugă o linie pentru NCam sau OSCam"),
+		N_("Lipește linia C: sau N:"),
+		N_("Salvează"),
+		N_("Anulează"),
+		N_("Linia se salvează în /etc/CCcam.cfg. Modulul o citește la pornire dacă este activată opțiunea de mai jos."),
+		N_("Serverele din toate locurile"),
 		N_("Acces condiționat"),
 		N_("Starea serverelor"),
+		N_("Detalii"),
+		N_("Servere"),
 		N_("Se citesc modulele de pe receptor..."),
 		N_("Acum"),
 		N_("Pe televizor"),
 		N_("Deschide pe televizor: Module de acces condiționat"),
-		N_("Deschide pe televizor: Informații despre decriptare"),
 		N_("Ce decriptează acum modulul (canalul, timpul de răspuns) se vede pe televizor, în Informații "
 			"despre decriptare."),
 		N_("Pagina web a modulului"),
@@ -1588,6 +1964,7 @@ TEXTE_PAGINA = {
 		N_("Stream Relay"),
 		N_("Lista de canale"),
 		N_("Setările Stream Relay"),
+		N_("Descifrare CSA-ALT"),
 		N_("Adaugă programul tău (OSCam sau NCam)"),
 		N_("Pune fișierul programului (oscam sau ncam, făcut pentru procesorul acestui receptor) pe stick, pe disc, în /tmp "
 			"sau în /usr/softcam. OK îl caută, îl copiază în lista modulelor și îi face scriptul de pornire. Configurarea ta "
@@ -1595,7 +1972,13 @@ TEXTE_PAGINA = {
 		N_("Caută"),
 	),
 	"js": (
+		N_("Lipește o singură linie C: sau N: completă."),
 		N_("Enable DVB API"),
+		N_("Panoul web e oprit în configurarea modulului ("),
+		N_("), de aceea adresa lui nu se deschide."),
+		N_("Pornește panoul web (portul"),
+		N_("Panoul web e pornit pe portul"),
+		N_(". Apasă Repornește ca modulul să-l citească."),
 		N_("browser deconectat"),
 		N_("Receptorul a răspuns neașteptat (HTTP"),
 		N_("Nu rulează."),
@@ -1642,10 +2025,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

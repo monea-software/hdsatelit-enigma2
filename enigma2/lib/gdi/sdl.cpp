@@ -1,6 +1,6 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 /*
- * Rescris pentru SDL2.
+ * Rewritten for SDL2.
  */
 #include <lib/gdi/sdl.h>
 #include <lib/actions/action.h>
@@ -19,11 +19,11 @@
 #include <sys/mman.h>
 
 /*
- * Mouse in emulator: clic dreapta = EXIT (Inapoi, tasta folosita cel mai des), clic pe
- * rotita (mijloc) = MENU, rotita = sus/jos. Aceleasi gesturi are
- * mouse-ul din interfata web a receptorului (Components/HdsMouseEcran.py).
- * Clicul stanga se scrie in /tmp/e2mouse ("click x y clicuri"), unde il citeste pluginul
- * de emulator care stie ce lista sau buton e sub mouse. Fara cititor, scrierea nu face nimic.
+ * Mouse in emulator: right click = EXIT (Back, the most used key), middle click (wheel)
+ * = MENU, wheel = up/down. The receiver's web interface mouse
+ * uses the same gestures (Components/HdsMouseEcran.py). Left click is
+ * written to /tmp/e2mouse ("click x y clicks"), where the emulator plugin reads it to
+ * determine which list or button is under the mouse. Without a reader, the write does nothing.
  */
 static void sdlSendRcKey(int code)
 {
@@ -35,7 +35,7 @@ static void sdlSendRcKey(int code)
 	input->keyPressed(eRCKey(device, code, eRCKey::flagBreak));
 }
 
-/* PCX1112A: o tasta cu starea ei (apasata/eliberata), pentru controlere: cat timp butonul e tinut, tasta e tinuta */
+/* PCX1112A: a key with its state (pressed/released), for controllers: as long as the button is held, the key is held */
 static void sdlRcKeyFlag(int code, int flags)
 {
 	eRCInput *input = eRCInput::getInstance();
@@ -45,7 +45,7 @@ static void sdlRcKeyFlag(int code, int flags)
 	input->keyPressed(eRCKey(device, code, flags));
 }
 
-/* controlerele (SDL GameController): deschise la conectare, inchise la scoatere; potrivirea cu tastele: lib/driver/hdsentrari.h */
+/* controllers (SDL GameController): opened on connection, closed on removal; key mapping: lib/driver/hdsentrari.h */
 static SDL_GameController *s_controlere[16];
 static hdsentrari::StareAxe s_axe;
 
@@ -97,12 +97,12 @@ static void sdlWriteFifo(const char *linie)
 	}
 }
 
-/* tras cu butonul stang pe bara de derulare (scrollbar) a listelor -- inainte
- * doar SDL_MOUSEBUTTONDOWN ajungea aici, SDL_MOUSEMOTION/SDL_MOUSEBUTTONUP nu erau nici
- * macar trimise mai departe de thread()/pumpEvent(). Cat butonul stang e tinut apasat,
- * fiecare miscare trimite "drag x y" pe acelasi FIFO /tmp/e2mouse; la ridicare, "dragend".
- * Pluginul EmulatorMouse (Python) decide daca miscarea cade pe o lista/scrollbar si muta
- * selectia proportional -- partea C++ doar transmite pozitiile, nu stie nimic despre ecrane. */
+/* drag with left button on list scrollbars -- previously only SDL_MOUSEBUTTONDOWN
+ * reached here, SDL_MOUSEMOTION/SDL_MOUSEBUTTONUP were not even passed by
+ * thread()/pumpEvent(). While the left button is held, every movement sends "drag x
+ * y" to the same /tmp/e2mouse FIFO; on release, "dragend". The EmulatorMouse plugin
+ * (Python) decides if the movement falls on a list/scrollbar and moves the selection
+ * proportionally -- the C++ part only transmits positions, it knows nothing about screens. */
 static bool s_mouseLeftDown = false;
 
 static void sdlMouseEvent(const SDL_Event &event)
@@ -111,7 +111,7 @@ static void sdlMouseEvent(const SDL_Event &event)
 		int y = event.wheel.y;
 		if (event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED)
 			y = -y;
-		/* PCX1112A: cu Ctrl apasat rotita da volumul (pe imagine, cand nu e nimic de derulat, tot cu Ctrl) */
+		/* PCX1112A: with Ctrl held, the wheel controls volume (on the image, when there is nothing to scroll, also with Ctrl) */
 		if (SDL_GetModState() & KMOD_CTRL) {
 			if (y > 0)
 				sdlSendRcKey(KEY_VOLUMEUP);
@@ -163,9 +163,9 @@ static void sdlMouseEvent(const SDL_Event &event)
 }
 
 /*
- * Meniurile cu alfa pentru fereastra emulatorului (imaginea canalelor sub meniuri): cand exista HDS_OSD_SHM (de ex.
- * /dev/shm/hds-osd), la fiecare desen suprafata meniurilor (ARGB, cu alfa adevarat) se copiaza intr-o memorie partajata.
- * punte.py o citeste si o trimite ferestrei, care pune imaginea canalului dedesubt.
+ * Menus with alpha for the emulator window (channel image under menus): when HDS_OSD_SHM exists (e.g.,
+ * /dev/shm/hds-osd), on every draw the menu surface (ARGB, with true alpha) is copied to shared memory. punte.py
+ * reads it and sends it to the window, which places the channel image underneath.
  */
 static void sdlOsdShm(SDL_Surface *osd)
 {
@@ -227,7 +227,7 @@ gSDLDC::gSDLDC() : m_window(0), m_renderer(0), m_texture(0), m_screen(0), m_old_
 		return;
 	}
 
-	/* PCX1112A: controlerele (SDL GameController); lipsa subsistemului nu opreste nimic */
+	/* PCX1112A: controllers (SDL GameController); lack of subsystem stops nothing */
 	if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) < 0)
 		eWarning("[gSDLDC] fara controlere: %s", SDL_GetError());
 	CONNECT(m_pump.recv_msg, gSDLDC::pumpEvent);
@@ -374,10 +374,10 @@ void gSDLDC::destroyVideo()
 	m_old_screen = 0;
 }
 
-/* PCX1112B (cerinta 4K, Eduard 16:46): cat din ecranul fizic poate lua fereastra. Cadrul interfetei ramane xres x yres (de ex. 3840x2160, skinul
-   desenat NATIV la 4K, ScaraEcran din skin.py); fereastra se potriveste pe ecran (aceleasi proportii), iar SDL_RenderSetLogicalSize scaleaza cadrul in
-   ea, deci 4K pe un monitor 1080p se vede micsorat, nu taiat. Cu HDS_ECRAN_INTREG=1 (imaginea HD Satelit OS, fara fereastra de birou) fereastra e pe
-   ecran intreg la rezolutia lui (KMS/DRM sau fereastra fara chenar). */
+/* PCX1112B (requirement 4K, Eduard 16:46): how much of the physical screen the window can take. The interface frame remains xres x yres (e.g.,
+   3840x2160, skin drawn NATIVE at 4K, ScaraEcran from skin.py); the window fits the screen (same proportions), and SDL_RenderSetLogicalSize scales the
+   frame within it, so 4K on a 1080p monitor is seen shrunk, not cropped. With HDS_ECRAN_INTREG=1 (HD image Satelit OS, without desktop window) the window
+   is full screen at its resolution (KMS/DRM or borderless window). */
 static void hdsPotrivesteFereastra(int xres, int yres, int &w, int &h, Uint32 &flags)
 {
 	w = xres;
@@ -389,7 +389,7 @@ static void hdsPotrivesteFereastra(int xres, int yres, int &w, int &h, Uint32 &f
 		flags = SDL_WINDOW_FULLSCREEN_DESKTOP;
 		return;
 	}
-	/* ecranul fizic, pentru Automata de pe PC (Components/HdsRezolutieTv.autoPC): 4K nativ cand ecranul e 4K */
+	/* physical screen, for Automata on PC (Components/HdsRezolutieTv.autoPC): native 4K when the screen is 4K */
 	SDL_DisplayMode dm;
 	if (SDL_GetDesktopDisplayMode(0, &dm) == 0 && dm.w > 0 && dm.h > 0)
 	{
@@ -403,7 +403,7 @@ static void hdsPotrivesteFereastra(int xres, int yres, int &w, int &h, Uint32 &f
 	SDL_Rect r;
 	if (SDL_GetDisplayUsableBounds(0, &r) == 0 && r.w > 0 && r.h > 0 && (xres > r.w || yres > r.h))
 	{
-		/* cea mai mica scara care incape; 95% ca sa ramana loc pentru chenar si bara */
+		/* smallest scale that fits; 95% to leave room for border and bar */
 		double sx = r.w * 0.95 / xres, sy = r.h * 0.95 / yres;
 		double sc = sx < sy ? sx : sy;
 		w = (int)(xres * sc);
@@ -450,7 +450,7 @@ void gSDLDC::evSetVideoMode(int xres, int yres)
 		eFatal("Could not create SDL texture: %s", SDL_GetError());
 		return;
 	}
-	/* zonele transparente ale meniului (alfa 0) se vad pe negru, ca un ecran fara imagine video */
+	/* transparent menu areas (alpha 0) appear black, like a screen without video */
 	SDL_SetTextureBlendMode(m_texture, SDL_BLENDMODE_BLEND);
 	m_texture_w = xres;
 	m_texture_h = yres;
@@ -458,7 +458,7 @@ void gSDLDC::evSetVideoMode(int xres, int yres)
 
 void gSDLDC::evFlip()
 {
-	m_flip_cerut = false; /* inainte de orice iesire: urmatorul cadru video poate cere alt EV_FLIP */
+	m_flip_cerut = false; /* before any output: the next video frame may request a different EV_FLIP */
 	std::lock_guard<std::mutex> lock(m_lock);
 
 	/* between a resolution change and its EV_SET_VIDEO_MODE the sizes differ: skip that frame */
@@ -467,8 +467,8 @@ void gSDLDC::evFlip()
 	SDL_UpdateTexture(m_texture, NULL, m_screen->pixels, m_screen->pitch);
 	SDL_SetRenderDrawColor(m_renderer, 0, 0, 0, 255);
 	SDL_RenderClear(m_renderer);
-	/* PCX1112A: video sub meniu, pastrand proportiile (bare negre); meniul (alfa) se amesteca peste el. Cadrul se ia sub un lacat
-	   propriu, scurt: firul decodorului nu asteapta niciodata desenarea (pe un desenator software una dureaza zeci de ms) */
+	/* PCX1112A: video under menu, maintaining proportions (black bars); menu (alpha) is blended over it. The frame is taken under
+	   its own lock, briefly: the decoder thread never waits for drawing (on a software renderer, one takes tens of ms) */
 	std::vector<uint8_t> cadru;
 	int vw = 0, vh = 0;
 	bool cadru_nou = false;
@@ -502,7 +502,7 @@ void gSDLDC::evFlip()
 			}
 			int lw = m_texture_w, lh = m_texture_h;
 			SDL_Rect r = { 0, 0, lw, lh };
-			if ((long)vw * lh > (long)vh * lw) { /* mai lat decat ecranul: bare sus si jos */
+			if ((long)vw * lh > (long)vh * lw) { /* wider than the screen: bars top and bottom */
 				r.h = (int)((long)vh * lw / vw);
 				r.y = (lh - r.h) / 2;
 			} else {

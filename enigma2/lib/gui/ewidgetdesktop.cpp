@@ -4,6 +4,7 @@
 #include <lib/base/ebase.h>
 #include <lib/gdi/grc.h>
 #include <lib/gdi/hdsanimatie.h>
+#include <lib/gdi/fb.h>
 #include <string.h>
 #include <algorithm>
 #include <time.h>
@@ -419,13 +420,18 @@ bool eWidgetDesktop::hiddenBuffer(ePtr<gPixmap> &pm, ePtr<gDC> &dc)
 	   manual blit, so fb->blit() does nothing): a dirty region is first filled with the window background (fully
 	   transparent in a window over the picture), then the widgets over it are drawn one by one, and those half drawn
 	   states are seen. A label that scrolls (lib/gui/elabel.cpp, a step every 40 ms) or any small change that repeats
-	   then flickers like a strobe. A small dirty region (its rectangles together at most a quarter of the screen; 0.8.0, SCR1:
-	   before an eighth: the four long rows of the screensaver Urmeaza (Screens/HdsScreensaver.py) that scroll on the same
-	   tick, 1540x90 + 3 x 1320x64 on 1920x1080, went over it and were drawn straight on the screen, as above) is
-	   therefore composed in a hidden 32 bpp buffer in RAM (the windows and the background exactly as paint() does), and
-	   at the end the region is copied to the screen once, every pixel getting its final value directly. The drawing
-	   itself goes to cached RAM instead of the video memory, so the extra copy costs about what the blending on the
-	   video memory saved. A larger region (a whole menu, a big subtitle page) is drawn as before, with no extra copy.
+	   then flickers like a strobe. Every dirty region is therefore composed in a hidden 32 bpp buffer in RAM (the windows
+	   and the background exactly as paint() does), and at the end the region is copied to the screen once, every pixel
+	   getting its final value directly.
+	   CSC1912A (Eduard 18-19.12.2026: the Cascade theme and "Subtitle selection" were seen drawing from top to bottom):
+	   until 0.8.1 only a region of at most a quarter of the screen came here; a whole menu, the channel list or a big
+	   dialog was drawn straight on the shown page, widget after widget, so the user watched it being built. Measured on a
+	   Zgemma H8.2H Plus (hi3716mv430) from userspace (R/CSC1912A/viteza_fb.py): a whole 1920x1080 frame written into
+	   the video memory 4.4 ms, READ back 199 ms (uncached, ~25 ms per MB; Viper 4K V20: 3.1 / 180 ms). Every blended
+	   pixel (antialiased rounded corners, colours with alpha, transparent labels) reads the pixel under it, so on the
+	   shown page the blending pays that read; in the RAM buffer it does not (estimate: not measured inside enigma2), and
+	   the final copy is one write of the region. So on receivers that refuse the manual blit any size is composed here;
+	   where the manual blit works the old quarter limit stays (see below).
 	   Only a 32 bpp screen; otherwise, or without memory for the buffer, false = paint() as before. */
 bool eWidgetDesktop::paintOffscreen()
 {
@@ -438,12 +444,18 @@ bool eWidgetDesktop::paintOffscreen()
 	m_screen.m_dc->getPixmap(screen);
 	if (!screen || !screen->surface || (screen->surface->bpp != 32) || !screen->surface->data)
 		return false;
-	eSize size = screen->size();
-	long long area = 0;
-	for (unsigned int i = 0; i < dirty.rects.size(); ++i)
-		area += (long long)dirty.rects[i].width() * dirty.rects[i].height();
-	if ((area <= 0) || (area * 4 > (long long)size.width() * size.height()))
-		return false;
+		/* where the driver takes the manual blit nothing is seen before the flush, so a big region is drawn on the
+		   screen page as before (no extra copy); only a small one is composed here, as until 0.8.1 */
+	fbClass *fb = fbClass::getInstance();
+	if (fb && fb->manualBlit())
+	{
+		eSize size = screen->size();
+		long long area = 0;
+		for (unsigned int i = 0; i < dirty.rects.size(); ++i)
+			area += (long long)dirty.rects[i].width() * dirty.rects[i].height();
+		if ((area <= 0) || (area * 4 > (long long)size.width() * size.height()))
+			return false;
+	}
 	if (!hiddenBuffer(m_offscreen, m_offscreen_dc))
 		return false;
 		/* nothing is read back from the screen: as in paint(), every pixel of the dirty region is drawn again, by the

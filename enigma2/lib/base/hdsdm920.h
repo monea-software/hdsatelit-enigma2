@@ -15,6 +15,15 @@
  * locked transponder, 131-137 on the second tuner fed through the internal switch. Divided by 65535 the level bar stood
  * at 0 %; the level is (255 - raw) on the byte scale. Only the level, and only the measured tuner name ("Si2166D"): the
  * quality of this board stays the one given by the tuner name (lib/dvb/hdscalitate.h).
+ *
+ * Dreambox One and Two (meson64, /proc/stb/info/model "one" and "two"; LVD1712B, forum promise
+ * P1712-MAUMIXIO-LIVELLO-DREAMTWO: level 0 % with 14.2 dB quality on Rai 1): the "Si2166D" tuners are driven by the
+ * same si2183 driver code as on the DM820 (si2183_read_signal_strength disassembled in the meson64 modules of
+ * OE-Alliance 4.9-20230404 and of Dreambox OS 20220224: DD_EXT_AGC_SAT, one byte, AGC 1 level), and the board wires
+ * that AGC the same way (Si2183_L2_SAT_AGC with AGC 1 inverted, as in every DM820 configuration). Dreambox OS and
+ * OpenPLi show the raw byte (0 %); OpenATV drops it and estimates the level from the quality. Here the level is the
+ * DM820 one, (255 - raw), for the satellite tuner name only; the cable/terrestrial names (DD_EXT_AGC_TER) and the
+ * quality stay as they were. Study: runda-0013/STUDIU-LVD1712B.md.
  */
 #ifndef __lib_base_hdsdm920_h
 #define __lib_base_hdsdm920_h
@@ -50,6 +59,22 @@ namespace hdsdm920
 			bool valid = fscanf(f, "%31s", model) == 1;
 			fclose(f);
 			return valid && !strcmp(model, "dm820");
+		}();
+		return da;
+	}
+
+	/* Dreambox One/Two: the driver writes "one" / "two" in /proc/stb/info/model (receiver reports); the long names too */
+	inline bool esteDreamMeson()
+	{
+		static const bool da = []() {
+			char model[32] = {0};
+			FILE *f = fopen("/proc/stb/info/model", "r");
+			if (!f)
+				return false;
+			bool valid = fscanf(f, "%31s", model) == 1;
+			fclose(f);
+			return valid && (!strcmp(model, "one") || !strcmp(model, "two") ||
+				!strcmp(model, "dreamone") || !strcmp(model, "dreamtwo"));
 		}();
 		return da;
 	}
@@ -126,6 +151,9 @@ namespace hdsdm920
 	inline int nivel(const char *name, int raw)
 	{
 		if (esteDm820() && name && !strcmp(name, "Si2166D") && raw >= 0 && raw <= 255)
+			return nivelDinCastig(raw);
+		// Dreambox One/Two: same si2183 AGC byte as the DM820 (see the header)
+		if (esteDreamMeson() && name && !strncmp(name, "Si2166D", 7) && raw >= 0 && raw <= 255)
 			return nivelDinCastig(raw);
 		// These drivers return one AGC byte through the uint16 DVB ioctl.
 		return esteModel() && tunerSilicon(name) && raw >= 0 && raw <= 255 ? raw * 257 : raw;

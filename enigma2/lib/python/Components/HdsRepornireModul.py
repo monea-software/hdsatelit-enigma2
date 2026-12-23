@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Comanda comuna de repornire din ecranele de informatii ale modulelor."""
+"""Common restart command from module info screens."""
 
 
 def pornite(M):
@@ -83,7 +83,7 @@ def deschide(ecran):
 
 
 def instaleaza(ecran):
-	"""Extensia externa ramane intacta; comenzile existente isi pastreaza tastele."""
+	"""External extension remains intact; existing commands keep their keys."""
 	cls = type(ecran)
 	if cls.__name__ != "CCcamInfoMain" or not cls.__module__.startswith("Plugins.Extensions.CCcamInfo"):
 		return

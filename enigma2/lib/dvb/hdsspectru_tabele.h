@@ -2,10 +2,10 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsspectru_tabele.h: tabelele standardelor pentru lib/dvb/hdsspectru.cpp. Fisier facut de un script, nu se
- * scrie de mana. Valorile sunt cele din ISO/IEC 14496-3 (AAC), ETSI TS 102 114 (DTS) si ATSC A/52 (AC-3);
- * fiecare carte de coduri e un cod prefix complet (verificat la scriere si din nou cand se construiesc tabelele
- * de decodare).
+ * hdsspectru_tabele.h: standard tables for lib/dvb/hdsspectru.cpp. File made by a script, not
+ * hand-written. Values are those from ISO/IEC 14496-3 (AAC), ETSI TS 102 114 (DTS), and ATSC A/52
+ * (AC-3); each codebook is a complete prefix code (verified upon writing and again when the decoding tables
+ * are built).
  */
 
 #ifndef __lib_dvb_hdsspectru_tabele_h
@@ -13,8 +13,8 @@
 
 #include <stdint.h>
 
-/* Cartile de coduri Huffman ale datelor spectrale AAC, 1-11 (ISO/IEC 14496-3, tabelele 4.A.2-4.A.12):
- * codul si lungimea lui pentru fiecare indice. Indicele da valorile: cvadruple (1-4) si perechi (5-11). */
+/* AAC spectral data Huffman codebooks, 1-11 (ISO/IEC 14496-3, tables 4.A.2-4.A.12): the code
+ * and its length for each index. The index yields values: quadruples (1-4) and pairs (5-11). */
 
 static const uint16_t hdsAacCod1[81] = {
 	0x7f8, 0x1f1, 0x7fd, 0x3f5, 0x68, 0x3f0, 0x7f7, 0x1ec, 0x7f5, 0x3f1,
@@ -297,7 +297,7 @@ static const uint8_t *const hdsAacLungimi[11] = {
 static const uint16_t hdsAacMarimi[11] = { 81, 81, 81, 81, 81, 81, 64, 64, 169, 169, 289 };
 
 
-/* Cartea de coduri a factorilor de scala (tabelul 4.A.1): 121 de diferente, -60..+60. */
+/* Scale factor codebook (table 4.A.1): 121 differences, -60..+60. */
 
 static const uint32_t hdsAacCodSf[121] = {
 	0x3ffe8, 0x3ffe6, 0x3ffe7, 0x3ffe5, 0x7fff5, 0x7fff1, 0x7ffed, 0x7fff6, 0x7ffee, 0x7ffef,
@@ -326,8 +326,8 @@ static const uint8_t hdsAacLungSf[121] = {
 };
 
 
-/* Inceputurile benzilor de factori de scala (ISO/IEC 14496-3, 4.5.4), pe indicele esantionarii 0-12, pentru
- * ferestrele de 1024 / 128 si de 960 / 120 de linii (ultimul numar = lungimea ferestrei). */
+/* Scale factor band starts (ISO/IEC 14496-3, 4.5.4), per sample rate index 0-12, for
+ * 1024 / 128 and 960 / 120 line windows (last number = window length). */
 
 static const uint16_t hds_swb_offset_1024_96[42] = {
 	0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 64,
@@ -495,8 +495,8 @@ static const uint8_t hdsAacNrBenzi120[13] = {
 };
 
 
-/* SBR (ISO/IEC 14496-3, anexa 4.A, cartile Huffman SBR): anvelopa si zgomotul, in timp (t) si in frecventa
- * (f), la 1,5 si 3 dB, cu varianta de balans (bal) a perechii cuplate; indicele = valoarea + deplasarea din
+/* SBR (ISO/IEC 14496-3, annex 4.A, SBR Huffman books): envelope and noise, in time (t) and frequency
+ * (f), at 1.5 and 3 dB, with coupled pair balance variant (bal); index = value + offset from
  * hdsSbrDeplasare. */
 
 static const uint32_t hdsSbrCod0[121] = {
@@ -680,8 +680,8 @@ static const int8_t hdsSbrDeplasare[10] = {
 };
 
 
-/* Nucleul DTS (ETSI TS 102 114): cartile alocarii bitilor (12 valori, 1..12), ale modului de tranzitie (4)
- * si ale diferentelor factorilor de scala (129, -64..+64); indicele = valoarea din carte. */
+/* DTS core (ETSI TS 102 114): bit allocation books (12 values, 1..12), transition mode books
+ * (4), and scale factor difference books (129, -64..+64); index = book value. */
 
 static const uint32_t hdsDtsCodAlocare[5][12] = {
 	{
@@ -885,7 +885,7 @@ static const uint8_t hdsDtsLungScala[5][129] = {
 	},
 };
 
-/* Valorile factorilor de scala DTS, 64 si 128 de trepte (0 la coada = indice nefolosit). */
+/* DTS scale factor values, 64 and 128 steps (0 at tail = unused index). */
 
 static const uint32_t hdsDtsScala6[64] = {
 	1, 2, 2, 3, 3, 4, 6, 7, 10, 12,
@@ -914,9 +914,9 @@ static const uint32_t hdsDtsScala7[128] = {
 };
 
 
-/* Alocarea bitilor AC-3 / E-AC-3 (ATSC A/52, sectiunea 7.2): inceputul benzilor critice, banda fiecarei
- * linii, adunarea logaritmica, pragul auzului (pe banda si fscod), treapta de alocare dupa adresa, parametrii
- * codati si bitii mantisei pe treapta (numarul de niveluri la treptele simetrice 1-5). */
+/* AC-3 / E-AC-3 bit allocation (ATSC A/52, section 7.2): critical band starts, band of each line,
+ * logarithmic addition, hearing threshold (per band and fscod), allocation step by address, coded
+ * parameters and mantissa bits per step (number of levels for symmetric steps 1-5). */
 
 static const uint8_t hdsAc3InceputBanda[51] = {
 	0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,

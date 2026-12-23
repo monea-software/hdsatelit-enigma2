@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Acul numeric al temelor, pe canvasul propriu comun."""
+"""Numeric needle of themes, on common own canvas."""
 import math
 from enigma import eRect
 from Components.Renderer.EGclock import EGclock

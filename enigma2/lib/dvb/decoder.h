@@ -1,9 +1,10 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #ifndef __decoder_h
 #define __decoder_h
 
 #include <lib/base/object.h>
 #include <lib/dvb/demux.h>
+#include <lib/dvb/hdspozitiepauza.h>
 
 class eSocketNotifier;
 #if HAVE_HDS_PCDEC
@@ -21,7 +22,7 @@ private:
 	int m_fd, m_fd_demux, m_dev, m_is_freezed;
 	bool m_hds_start_failed = false;
 public:
-	enum { aMPEG, aAC3, aDTS, aAAC, aAACHE, aLPCM, aDTSHD, aDDP }; /* egala cu audioStream din pmt.h */
+	enum { aMPEG, aAC3, aDTS, aAAC, aAACHE, aLPCM, aDTSHD, aDDP }; /* equal to audioStream from pmt.h */
 	eDVBAudio(eDVBDemux *demux, int dev);
 	enum { aMonoLeft, aStereo, aMonoRight };
 	void setChannel(int channel);
@@ -31,14 +32,19 @@ public:
 	int startPid();
 	int start();
 	int stopPid();
-	int setAVSync(int val);
 #else
 	int startPid(int pid, int type);
+#endif
+#if HAVE_DVB_API_VERSION < 3 || HAVE_HISILICON
+	int setAVSync(int val);
 #endif
 	void flush();
 	void freeze();
 	void unfreeze();
 	bool startFailed() const { return m_hds_start_failed; }
+#if HAVE_HISILICON
+	static bool reapplyCiAc3();
+#endif
 	int getPTS(pts_t &now);
 	virtual ~eDVBAudio();
 };
@@ -46,6 +52,7 @@ public:
 class eDVBVideo: public iObject, public sigc::trackable
 {
 	bool m_fcc_video = false;
+	bool m_stopped = false;
 	DECLARE_REF(eDVBVideo);
 private:
 	ePtr<eDVBDemux> m_demux;
@@ -76,8 +83,8 @@ private:
 	eHdsAmlogicVideo *m_hds_amlogic;
 #endif
 public:
-	/* numerotarea driverului (VIDEO_SET_STREAMTYPE), egala cu videoStream din pmt.h si cu valorile VIDEO_STREAMTYPE_* din decoder.cpp;
-	   singura exceptie: H265_HEVC ajunge la driverul Dreambox ca 22 (decoder.cpp, HAVE_DREAMBOX_AV) */
+	/* driver numbering (VIDEO_SET_STREAMTYPE), equal to videoStream from pmt.h and to the VIDEO_STREAMTYPE_* values from decoder.cpp;
+	   only exception: H265_HEVC reaches the Dreambox driver as 22 (decoder.cpp, HAVE_DREAMBOX_AV) */
 	enum { MPEG2, MPEG4_H264, VC1 = 3, MPEG4_Part2, VC1_SM, MPEG1, H265_HEVC, CAVS = 16 };
 	eDVBVideo(eDVBDemux *demux, int dev);
 	void setFCCVideo(bool enabled) { m_fcc_video = enabled; }
@@ -99,6 +106,7 @@ public:
 	void hdsMesonReiaDupaDerulare();
 #endif
 	int getPTS(pts_t &now);
+	long long getVideoFrameCount();
 	virtual ~eDVBVideo();
 	RESULT connectEvent(const sigc::slot<void(struct iTSMPEGDecoder::videoEvent)> &event, ePtr<eConnection> &conn);
 	int getWidth();
@@ -166,12 +174,14 @@ private:
 	int m_changed, m_decoder;
 	int m_state;
 #if HAVE_HDS_PCDEC
-	eHdsPcSession *m_hds_pc = nullptr; /* PCX1112A: decodorul software al calculatorului */
+	eHdsPcSession *m_hds_pc = nullptr; /* PCX1112A: computer software decoder */
 #endif
 #ifdef HAVE_DREAMBOX_MESON
 	int m_hds_meson_state = -1;
 #endif
 	int m_ff_sm_ratio;
+	hdsPozitiePauza m_hds_pauza_video, m_hds_pauza_audio;
+	template<class T> RESULT hdsCeas(T &decodor, const char *comanda, int pid, int tip, hdsPozitiePauza &pauza, pts_t &pts);
 	int setState();
 	ePtr<eConnection> m_demux_event_conn;
 	ePtr<eConnection> m_video_event_conn;
@@ -188,7 +198,12 @@ public:
 	virtual ~eTSMPEGDecoder();
 	RESULT setVideoPID(int vpid, int type);
 	void setFCCVideo(bool enabled) override { m_fcc_video = enabled; }
+	int hdsReapplyPid(bool audio) override;
+	int hdsResumeAfterRaw(int vpid);
 	RESULT setAudioPID(int apid, int type);
+#if HAVE_HISILICON
+	RESULT restartCiAudio(int pid) override;
+#endif
 	RESULT setAudioChannel(int channel);
 	int getAudioChannel();
 	RESULT setPCMDelay(int delay);
@@ -246,6 +261,7 @@ public:
 #endif
 		/* what 0=auto, 1=video, 2=audio. */
 	RESULT getPTS(int what, pts_t &pts);
+	long long getVideoFrameCount() override;
 	RESULT connectVideoEvent(const sigc::slot<void(struct videoEvent)> &event, ePtr<eConnection> &connection);
 	int getVideoWidth();
 	int getVideoHeight();

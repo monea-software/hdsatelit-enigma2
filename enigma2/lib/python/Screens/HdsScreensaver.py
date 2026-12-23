@@ -2,20 +2,20 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsScreensaver.py: screensaverele (protectia ecranului) si ecranul de alegere „Screensaver”.
-# Lista, textele si datele vin din Components/HdsScreensavere.py; designul din Stitch (paralel-1111b/SSV/stitch, tema Pro).
+# HdsScreensaver.py: screensavers (screen protection) and "Screensaver" selection screen. List,
+# texts, and data come from Components/HdsScreensavere.py; design from Stitch (parallel-1111b/SSV/stitch, Pro theme).
 #
-# Cum se folosesc:
-# - mecanismul (Screens/ScreenSaver.py, InfoBarScreenSaver) ia clasa cu ecranAles() si o deschide ca dialog
-#   (session.instantiateDialog, show/hide); ceasurile merg numai cat ecranul se vede (onShow/onHide), deci ascuns nu
-#   consuma nimic. Tastele le prinde mecanismul.
-# - proba din ecranul de alegere sau din pagina web: deschide(session, ident) deschide screensaverul ca ecran obisnuit;
-#   prima tasta il inchide (si nu trece mai departe).
+# How to use:
+# - mechanism (Screens/ScreenSaver.py, InfoBarScreenSaver) takes class with ecranAles() and opens it as dialog
+#   (session.instantiateDialog, show/hide); clocks run only while screen is visible (onShow/onHide), so hidden it
+#   consumes nothing. Keys are caught by mechanism.
+# - test from the selection screen or web page: open(session, ident) opens the screensaver as a regular screen; the first
+#   key closes it (and does not proceed further).
 #
-# Regulile tuturor: blocul intreg se muta incet (pozitieDrift la 30 s; sigla canalului cu ricoseu la 2 s), litere mari,
-# o singura schimbare la cateva secunde. Skinul fiecaruia e scris pentru 1920x1080 si scalat la desktop (scaledSkin),
-# deci la 1280x720 e aceeasi asezare. Screensaverele sunt la fel in amandoua temele (sunt poze pe tot ecranul, fara
-# ferestre); ecranul de alegere are intrarea lui in skin.xml (Clasic) si skin_pro.xml (Pro), aici ramane rezerva.
+# Rules for all: the entire block moves slowly (pozitieDrift at 30 s; channel logo with bounce at 2 s), large letters, a
+# single change every few seconds. Each skin is written for 1920x1080 and scaled to desktop (scaledSkin), so at 1280x720
+# the layout is the same. Screensavers are the same in both themes (they are full-screen images, without windows);
+# the selection screen has its entry in skin.xml (Classic) and skin_pro.xml (Pro), here remains the reserve.
 
 from __future__ import absolute_import
 
@@ -49,16 +49,16 @@ def _skin(sablon):
 	return _fonturiSigure(scaledSkin(sablon, 1920))
 
 
-# SSV1 (0.8.0): literele foarte mari nu se deseneaza deloc. Memoria de glife a enigma2 (lib/gdi/font.cpp,
-# FTC_SBit_Cache_Lookup) tine marginea de sus, latimea si avansul unei litere intr-un octet cu semn, deci o litera mai
-# inalta sau mai lata de 127 px lipseste. Masurat pe HdsRegular.ttf: cifrele, ":", "-", "°", "C" si "F" incap pana la
-# 175 px (la 176 cifra 0 are 128 px deasupra liniei), orice litera (cu diacritice, "M", "%") pana la 134 px. Asa se vedea
-# "Ceas" (220 px: numai ":", cifrele aveau 160 px) si "Ceas, vremea si canalul" cu textul la 120 % (170 -> 204 px).
-# Plafonul e marimea finala trimisa la FreeType: dupa scaledSkin (la 3840 de puncte totul se dubleaza) si dupa Marimea
-# textului din skin.py (config.osd.fontscale), cu fata fontului la scara 100 (cea mai mare din teme).
-PLAFON_CIFRE = 170  # probat pe SF8008 (AS234); 175 e limita masurata
-PLAFON_TEXT = 128  # 134 e limita masurata pentru litere
-ETICHETE_CIFRE = ("ora", "secunde", "temperatura")  # numai cifre, ":", "-", "°C"/"°F"
+# SSV1 (0.8.0): very large letters are not drawn at all. Glyph memory of enigma2 (lib/gdi/font.cpp,
+# FTC_SBit_Cache_Lookup) holds top margin, width and advance of a letter in a signed byte, so a letter taller or
+# wider than 127 px is missing. Measured on HdsRegular.ttf: digits, ":", "-", "°", "C" and "F" fit up to 175 px
+# (at 176 digit 0 has 128 px above line), any letter (with diacritics, "M", "%") up to 134 px. That's how "Clock"
+# looked (220 px: only ":", digits had 160 px) and "Clock, weather and channel" with text at 120 % (170 -> 204
+# px). Ceiling is final size sent to FreeType: after scaledSkin (at 3840 points everything doubles) and after Text
+# size from skin.py (config.osd.fontscale), with font face at scale 100 (largest in themes).
+PLAFON_CIFRE = 170  # tested on SF8008 (AS234); 175 is measured limit
+PLAFON_TEXT = 128  # 134 is measured limit for letters
+ETICHETE_CIFRE = ("ora", "secunde", "temperatura")  # digits only, ":", "-", "°C"/"°F"
 _FONT_ETICHETA = re.compile(r'(<widget name="(\w+)"[^>]*? font=")([^";]+);(\d+)"')
 
 
@@ -71,15 +71,15 @@ def _procentText():
 
 
 def marimeFinala(nume, marime, p=100):
-	"""Marimea la care se deseneaza fontul unei etichete: Marimea textului (p) il poate micsora, dar nu il mareste peste
-	marimea scrisa (casetele sunt facute pentru 100 %, iar literele sunt deja mari), si nu trece de plafon."""
+	"""Size at which label font is drawn: Text size (p) can shrink it, but does not enlarge it beyond written
+	size (boxes are made for 100 %, and letters are already large), and does not exceed ceiling."""
 	plafon = PLAFON_CIFRE if nume in ETICHETE_CIFRE else PLAFON_TEXT
 	return max(1, min(marime, marime * p // 100, plafon))
 
 
 def _fonturiSigure(skin, p=None):
-	"""Fonturile skinului (deja scalat la ecran) scrise asa incat skin.py (_hds_scaleaza: marime * p // 100) sa ajunga la
-	marimeFinala: cea mai mare valoare v cu v * p // 100 <= tinta."""
+	"""Skin fonts (already scaled to screen) written so that skin.py (_hds_scale: size * p // 100) reaches
+	marimeFinala: largest value v with v * p // 100 <= target."""
 	p = _procentText() if p is None else max(1, int(p))
 
 	def inlocuieste(m):
@@ -104,14 +104,14 @@ def _culoare(text):
 
 
 def _ecranul(continut, fundal=FUNDAL):
-	# fara sigla fixa in colt: orice lucru care sta pe loc ore intregi se arde pe ecranele OLED/plasma
+	# no fixed logo in corner: anything that stays in place for hours burns into OLED/plasma screens
 	return """<screen name="%%s" position="0,0" size="1920,1080" backgroundColor="%s" flags="wfNoBorder">%s
 </screen>""" % (fundal, continut)
 
 
 class HdsSsvBaza(Screen):
-	"""Baza: blocul (widgeturile din BLOC) se muta impreuna cu pozitieDrift; ceasul secundei (REIMPROSPATARE) cheama
-	actualizeaza(). Subclasele dau NUME, SKIN, BLOC, MARIME_BLOC (in 1920x1080) si actualizeaza()."""
+	"""Base: block (widgets from BLOCK) moves together with pozitieDrift; second clock (REFRESH) calls
+	update(). Subclasses provide NAME, SKIN, BLOCK, MARIME_BLOC (in 1920x1080) and update()."""
 	ALLOW_SUSPEND = True
 	NUME = "HdsSsvBaza"
 	SKIN = _ecranul("")
@@ -142,7 +142,7 @@ class HdsSsvBaza(Screen):
 		self.onHide.append(self._oprit)
 		self.onClose.append(self._inchis)
 
-	# ---- asezarea si mutarea
+	# ---- layout and movement
 	def _asezat(self):
 		self._locuri = []
 		for nume in self.BLOC:
@@ -169,7 +169,7 @@ class HdsSsvBaza(Screen):
 		for inst, px, py in self._locuri:
 			inst.move(ePoint(x + px - x0, y + py - y0))
 
-	# ---- ceasurile merg numai cat se vede
+	# ---- clocks run only while visible
 	def _pornit(self):
 		self._bate()
 		self._ceas.start(self.REIMPROSPATARE, False)
@@ -189,20 +189,20 @@ class HdsSsvBaza(Screen):
 			self._legat = False
 
 	def _tasta(self, tasta, apasare):
-		if apasare == 0:  # apasarea, nu eliberarea
+		if apasare == 0:  # press, not release
 			self.close()
-		return 1  # tasta nu trece mai departe
+		return 1  # key does not pass further
 
 	def _bate(self):
 		try:
 			self.actualizeaza()
-		except Exception as eroare:  # un screensaver nu are voie sa cada interfata
+		except Exception as eroare:  # a screensaver must not crash the interface
 			print("[HdsScreensaver] %s: %s" % (self.NUME, eroare))
 
 	def actualizeaza(self):
 		pass
 
-	# ---- unelte mici pentru subclase
+	# ---- small tools for subclasses
 	def text(self, nume, valoare):
 		if self[nume].getText() != valoare:
 			self[nume].setText(valoare)
@@ -246,7 +246,7 @@ class HdsSsvCeas(HdsSsvBaza):
 		self.text("data", S.textData(t))
 
 
-# ------------------------------------------------------------------ 2. Vremea
+# ------------------------------------------------------------------ 2. Weather
 
 class HdsSsvVremea(HdsSsvBaza):
 	NUME = "HdsSsvVremea"
@@ -326,7 +326,7 @@ class HdsSsvVremea(HdsSsvBaza):
 		self.text("actualizat", (_("Actualizat la %s") % S.textOra(cand)) if cand else "")
 
 
-# ------------------------------------------------------------------ 3. Ce urmeaza pe canal
+# ------------------------------------------------------------------ 3. What's next on channel
 
 class HdsSsvUrmeaza(HdsSsvBaza):
 	NUME = "HdsSsvUrmeaza"
@@ -403,7 +403,7 @@ class HdsSsvUrmeaza(HdsSsvBaza):
 				self.text("titlu%d" % i, "")
 
 
-# ------------------------------------------------------------------ 4. Galeria de poze
+# ------------------------------------------------------------------ 4. Photo gallery
 
 class HdsSsvGalerie(HdsSsvBaza):
 	NUME = "HdsSsvGalerie"
@@ -443,7 +443,7 @@ class HdsSsvGalerie(HdsSsvBaza):
 		self._incarcator.setPara((lat, inalt, 1, 1, False, 1, "#00000000"))
 
 	def _muta(self):
-		pass  # poza se schimba la 20 s; ora sare intre stanga si dreapta la fiecare poza (_gata)
+		pass  # picture changes at 20 s; time jumps between left and right at each picture (_done)
 
 	def _ora(self):
 		self.text("ora", S.textOra())
@@ -475,8 +475,8 @@ class HdsSsvGalerie(HdsSsvBaza):
 		self.text("fara", "")
 		eticheta = _("Pozele tale") if self._ale_omului else _("Imaginile HD Satelit")
 		self.text("cate", _("%(ce)s · %(i)d din %(n)d") % dict(ce=eticheta, i=self._i + 1, n=len(self._poze)))
-		# banda cu ora se muta cu fiecare poza: jos si sus pe rand, ora stanga si dreapta, cativa pixeli in plus
-		# (marginea benzii nu ramane in acelasi loc ore intregi)
+		# time strip moves with each picture: down and up in turn, time left and right, a few pixels extra
+		# (strip edge does not stay in same place for hours)
 		k = self._dimensiuni()[0] / 1920.0
 		dx = 0 if (self._i // 2) % 2 == 0 else int(700 * k)
 		dy = int(((self._i * 7) % 5) * 6 * k)
@@ -534,7 +534,7 @@ class HdsSsvStiri(HdsSsvBaza):
 		self.text("cate", "%d / %d" % (self._i + 1, len(titluri)))
 
 
-# ------------------------------------------------------------------ 6. Sigla canalului
+# ------------------------------------------------------------------ 6. Channel logo
 
 class HdsSsvSigla(HdsSsvBaza):
 	NUME = "HdsSsvSigla"
@@ -595,7 +595,7 @@ class HdsSsvSigla(HdsSsvBaza):
 			self.text("nume", ServiceReference(ref).getServiceName() if ref is not None else "HD Satelit")
 
 
-# ------------------------------------------------------------------ 7. Calendarul
+# ------------------------------------------------------------------ 7. Calendar
 
 def _calendarSkin():
 	celule = []
@@ -676,11 +676,11 @@ class HdsSsvCalendar(HdsSsvBaza):
 
 	def _muta(self):
 		HdsSsvBaza._muta(self)
-		self._zi = None  # dupa mutare, patratul zilei de azi se pune din nou peste zi
+		self._zi = None  # after move, today's square is placed again over day
 		self.actualizeaza()
 
 
-# ------------------------------------------------------------------ 8. Receptorul
+# ------------------------------------------------------------------ 8. Receiver
 
 class HdsSsvReceptor(HdsSsvBaza):
 	NUME = "HdsSsvReceptor"
@@ -773,7 +773,7 @@ class HdsSsvReceptor(HdsSsvBaza):
 		return _("Următoarea înregistrare: %(nume)s, %(cand)s la %(ora)s") % dict(nume=t.name, cand=cand, ora=S.textOra(t.begin))
 
 
-# ------------------------------------------------------------------ 9. Cer de noapte
+# ------------------------------------------------------------------ 9. Night sky
 
 NUMAR_STELE = 48
 
@@ -811,7 +811,7 @@ class HdsSsvCer(HdsSsvBaza):
 		ora = int(time.time() // 3600)
 		if ora == self._ora_stelelor:
 			return
-		self._ora_stelelor = ora  # o data pe ora stelele si luna se muta in alte locuri
+		self._ora_stelelor = ora  # once an hour stars and moon move to other places
 		k = self._dimensiuni()[0] / 1920.0
 		lat, inalt = self._dimensiuni()
 		r = random.Random(ora)
@@ -828,7 +828,7 @@ class HdsSsvCer(HdsSsvBaza):
 
 	def actualizeaza(self):
 		self._aseazaStelele()
-		for _i in range(4):  # cateva stele isi schimba lumina la fiecare 3 s
+		for _i in range(4):  # a few stars change their light every 3 s
 			inst = self["s%d" % random.randrange(NUMAR_STELE)].instance
 			if inst is not None:
 				inst.setBackgroundColor(_culoare(random.choice(self.CULORI)))
@@ -848,10 +848,10 @@ class HdsSsvCer(HdsSsvBaza):
 		self.text("faza", "%s · %d%%" % (_(nume), int(round(luminata * 100))))
 
 
-# ------------------------------------------------------------------ 10. Ceas, vremea si canalul (mozaicul)
+# ------------------------------------------------------------------ 10. Clock, weather and channel (mosaic)
 
 def _vremeaAcum():
-	"""(datele vremii, unitatea) din Components/HdsVremea.py; ({}, "C") fara ele."""
+	"""(weather data, unit) from Components/HdsVremea.py; ({}, "C") without them."""
 	try:
 		from Components import HdsVremea as V
 		d = V.date() or {}
@@ -861,7 +861,7 @@ def _vremeaAcum():
 
 
 def _emisiuni(session, cate=4):
-	"""(numele canalului, referinta, [(inceput, durata, titlu)]) pentru canalul care merge."""
+	"""(channel name, reference, [(start, duration, title)]) for the running channel."""
 	from enigma import eEPGCache
 	from ServiceReference import ServiceReference
 	ref = session.nav.getCurrentlyPlayingServiceOrGroup()
@@ -936,7 +936,7 @@ class HdsSsvMozaic(HdsSsvBaza):
 		self.text("urmeaza", (_("Urmează: %s") % " · ".join("%s %s" % (S.textOra(e[0]), e[2]) for e in ev[1:])) if len(ev) > 1 else "")
 
 
-# ------------------------------------------------------------------ lista si alegerea
+# ------------------------------------------------------------------ list and selection
 
 CLASE = {
 	"ceas": HdsSsvCeas,
@@ -954,8 +954,8 @@ _pe_rand = [None]
 
 
 def ecranAles(ident=None):
-	"""Clasa screensaverului ales de om (sau a celui dat). „Automat”: ziua mozaicul, noaptea cerul (S.automat).
-	„Pe rand”: la fiecare pornire urmatorul din lista."""
+	"""Class of screensaver chosen by user (or given one). "Automatic": mosaic by day, sky by night
+	(S.automatic). "In turn": next in list at each boot."""
 	ident = ident or S.ales()
 	if ident == "automat":
 		ident = S.automat()
@@ -966,7 +966,7 @@ def ecranAles(ident=None):
 
 
 def deschide(session, ident=None):
-	"""Proba: screensaverul ca ecran obisnuit; prima tasta il inchide."""
+	"""Test: screensaver as normal screen; first key closes it."""
 	return session.open(ecranAles(ident), cu_taste=True)
 
 
@@ -991,7 +991,7 @@ SKIN_ALEGERE = """
 
 
 def _configTimp():
-	"""Setarea timpului de pornire a mecanismului (Screens/ScreenSaver.py, agentul RSS), daca exista."""
+	"""Setting of mechanism start time (Screens/ScreenSaver.py, RSS agent), if it exists."""
 	try:
 		from Components.config import config
 	except ImportError:
@@ -1026,8 +1026,8 @@ def _pregatesteMiniatura(ident, rect, procent):
 
 
 class HdsScreensaverAlegere(Screen):
-	"""Lista cu previzualizare; OK (sau verde) il alege pe loc, galben il probeaza pe tot ecranul,
-	stanga/dreapta schimba „Porneste dupa”. Fara „Salveaza”: ce alegi ramane."""
+	"""List with preview; OK (or green) selects it on the spot, yellow tests it full-screen,
+	left/right changes "Start after". No "Save": what you choose remains."""
 
 	def __init__(self, session):
 		Screen.__init__(self, session)

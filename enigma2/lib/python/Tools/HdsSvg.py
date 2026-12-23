@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""SVG local -> pixmap nativ, prin API-urile publice librsvg si Cairo."""
+"""Local SVG -> native pixmap, via public librsvg and Cairo APIs."""
 import ctypes as C
 import math
 import os
@@ -55,7 +55,7 @@ def _api():
 
 
 def _marime(r, obiect, width, height):
-	# get_dimensions este disponibil si pe receptoarele cu librsvg anterior lui 2.52.
+	# get_dimensions is available even on receivers with librsvg prior to 2.52.
 	d = _Dimensiuni()
 	r.rsvg_handle_get_dimensions(obiect, C.byref(d))
 	iw, ih = max(1, d.width), max(1, d.height)
@@ -75,7 +75,7 @@ def _marime(r, obiect, width, height):
 
 
 def rasterizeaza(cale, destinatie, width=0, height=0, halign="center"):
-	"""Scrie PNG cu alpha; intoarce dimensiunile. Niciun widget sau cod al temei."""
+	"""Writes PNG with alpha; returns dimensions. No widgets or theme code."""
 	if os.stat(cale).st_size > FISIER_MAXIM:
 		raise ValueError("fisier SVG prea mare")
 	r, c, g, l = _api()
@@ -119,7 +119,7 @@ def rasterizeaza(cale, destinatie, width=0, height=0, halign="center"):
 
 
 def loadSVG(filename, width=0, height=0, cached=True, halign="center"):
-	"""Acelasi tip gPixmap ca loadPNG; cache limitat si invalidat la schimbarea SVG."""
+	"""Same gPixmap type as loadPNG; cache limited and invalidated on SVG change."""
 	global _pixeli
 	try:
 		filename = os.fspath(filename)
@@ -145,7 +145,7 @@ def loadSVG(filename, width=0, height=0, cached=True, halign="center"):
 		if motiv not in _anuntate and len(_anuntate) < 12:
 			_anuntate.add(motiv)
 			print("[HdsSvg] %s: %s" % (filename, motiv))
-		# Coada existenta accepta numai biblioteci cunoscute din feedurile imaginii.
+		# The existing queue accepts only known libraries from image feeds.
 		if isinstance(e, OSError) and "cannot open shared object file" in motiv:
 			try:
 				from Components.HdsModuleLipsa import cereBiblioteca

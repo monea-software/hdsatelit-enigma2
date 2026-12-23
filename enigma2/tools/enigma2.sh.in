@@ -3,22 +3,42 @@
 
 # HDS_TMP_BEGIN
 hds_reface_tmp() {
-	hds_tmp_rad=${1:-}
+	mkdir -p "$hds_tmp_rad/var/volatile/tmp" || return 1
+	chmod 1777 "$hds_tmp_rad/var/volatile/tmp" || return 1
+	[ -L "$hds_tmp_rad/tmp" ] || ln -sT var/volatile/tmp "$hds_tmp_rad/tmp" || return 1
+	[ -d "$hds_tmp_rad/tmp" ]
+}
+hds_verifica_tmp() {
+	hds_tmp_rad=${HDS_TMP_RADACINA:-}
 	[ -d "$hds_tmp_rad/tmp" ] && return 0
 	if [ -L "$hds_tmp_rad/tmp" ]; then
 		case $(readlink "$hds_tmp_rad/tmp") in
-			var/volatile/tmp|/var/volatile/tmp) ;;
+			var/volatile/tmp|/var/volatile/tmp) hds_tmp_motiv='tinta lipsa' ;;
 			*) return 1 ;;
 		esac
 	elif [ -e "$hds_tmp_rad/tmp" ]; then
 		return 1
+	else
+		hds_tmp_motiv='legatura lipsa'
 	fi
-	mkdir -p "$hds_tmp_rad/var/volatile/tmp" || return 1
-	chmod 1777 "$hds_tmp_rad/var/volatile/tmp" || return 1
-	[ -L "$hds_tmp_rad/tmp" ] || ln -s var/volatile/tmp "$hds_tmp_rad/tmp" || return 1
-	[ -d "$hds_tmp_rad/tmp" ]
+	# Record only anomalies. Keep the repair independent of log availability.
+	if hds_reface_tmp; then
+		hds_tmp_rezultat=refacut
+	else
+		# Retry before the GUI, without repeating a persistent failure in the log.
+		[ "$hds_tmp_rezultat" != esuat ] || return 1
+		hds_tmp_rezultat=esuat
+	fi
+	hds_tmp_jurnal=${HDS_CADERI_JURNAL:-$hds_tmp_rad/home/root/logs/hds-caderi.log}
+	read -r hds_tmp_up hds_tmp_rest 2>/dev/null < /proc/uptime || hds_tmp_up=?
+	mkdir -p "${hds_tmp_jurnal%/*}" 2>/dev/null &&
+		printf '%s [hds-tmp] /tmp -> /var/volatile/tmp: %s, %s pas=%s pid=%s up=%s\n' \
+			"$(date '+%Y-%m-%d %H:%M:%S')" "$hds_tmp_motiv" "$hds_tmp_rezultat" "$1" "$$" "$hds_tmp_up" \
+			2>/dev/null >> "$hds_tmp_jurnal" || :
+	[ "$hds_tmp_rezultat" = refacut ]
 }
-hds_reface_tmp "${HDS_TMP_RADACINA:-}" || echo '[hds-pornire] /tmp nu se poate reface' >&2
+hds_tmp_rezultat=
+hds_verifica_tmp inceput || echo '[hds-pornire] /tmp nu se poate reface' >&2
 # HDS_TMP_END
 
 # HDS_RUNLEVEL_BEGIN
@@ -29,6 +49,30 @@ HDS_GUI_NIVEL=${HDS_GUI_NIVEL:-/run/hds-gui-nivel}
 HDS_GUI_NIVEL_TERMEN=${HDS_GUI_NIVEL_TERMEN:-75}
 case $HDS_GUI_NIVEL_TERMEN in ''|*[!0-9]*) HDS_GUI_NIVEL_TERMEN=75 ;; esac
 [ "$HDS_GUI_NIVEL_TERMEN" -le 75 ] || HDS_GUI_NIVEL_TERMEN=75
+# NCI1812A: rc starts the chosen access module (S50softcam, S95cardserver) before enigma2. Here, before rc 3 runs, every
+# S link that still points exactly at its own init link (../init.d/softcam, ../init.d/cardserver) is moved onto the image
+# transition helper (tools/hds-cam-tranzitie.c), which finds the script again from the link name: the boot start of any
+# module, ours or foreign, gets the same lock and the same IPv4 resolver library as a start from the interface. Only S
+# links, never K links; nothing when the helper is missing; the temporary link starts with a dot, so rc never runs it,
+# and the move is one rename. No wait, and the exit code of --nivel3 stays the one of the pause file below.
+HDS_CAM_TRANZITIE=${HDS_CAM_TRANZITIE:-@bindir@/hds-cam-tranzitie}
+HDS_CAM_RC=${HDS_CAM_RC:-/etc}
+hds_cam_rc() {
+	[ -x "$HDS_CAM_TRANZITIE" ] || return 0
+	for hds_cr_l in "$HDS_CAM_RC"/rc[S2345].d/S[0-9][0-9]softcam "$HDS_CAM_RC"/rc[S2345].d/S[0-9][0-9]cardserver; do
+		[ -L "$hds_cr_l" ] || continue
+		hds_cr_n=${hds_cr_l##*/}
+		hds_cr_n=${hds_cr_n#S[0-9][0-9]}
+		case $(readlink "$hds_cr_l") in
+			"../init.d/$hds_cr_n"|"/etc/init.d/$hds_cr_n") ;;
+			*) continue ;;
+		esac
+		hds_cr_t=${hds_cr_l%/*}/.hds-${hds_cr_l##*/}
+		rm -f "$hds_cr_t"
+		ln -s "$HDS_CAM_TRANZITIE" "$hds_cr_t" 2>/dev/null && mv -f "$hds_cr_t" "$hds_cr_l" 2>/dev/null || rm -f "$hds_cr_t"
+	done
+	return 0
+}
 case ${1:-} in
 	--nivel4)
 		mkdir -p "$HDS_GUI_NIVEL" || exit 1
@@ -46,6 +90,7 @@ case ${1:-} in
 		exit 0
 		;;
 	--nivel3)
+		hds_cam_rc
 		rm -f "$HDS_GUI_NIVEL/pauza"
 		exit $?
 		;;
@@ -56,6 +101,9 @@ hds_nivel_asteapta() {
 mkdir -p "$HDS_GUI_NIVEL" || exit 1
 hds_nivel_asteapta
 rm -f "$HDS_GUI_NIVEL/stop" || exit 1
+# NCI1812A: a receiver updated by packages may still run an inittab without the hg3 line; the same idempotent move here
+# (a few readlink calls) covers it from the next boot.
+hds_cam_rc
 # HDS_RUNLEVEL_END
 
 prefix=@prefix@
@@ -264,15 +312,15 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 				# Known startup values, mirrored in HdsPazaModel. Unknown values only warn.
 				n = split("H9Combo H9Twin h9combo h9twin H9TwinSE H9ComboSE h9combose h9twinse " \
 					"H9.2H.SE H9S.SE H9.S.SE H9.2S.SE H9SE H9SSE h9.2h.se h9s.se h9.s.se h9.2s.se h9se h9sse zgemmah92hse zgemmah9sse H9.2H H9.2S H9.S H9.T H9.SPLUS H9.S.PLUS H9 h9.2h h9.2s h9.s h9.t h9.splus h9.s.plus h9 zgemmah92h zgemmah92s zgemmah9s zgemmah9splus zgemmah9t " \
-					"zgemmah9twinse zgemmah9combose dm7020hd dm8000 dm800se dm900 dm920 dreamone dreamtwo et11000 ET11000 duo2 duo4k duo4kse gbmv200 " \
-					"gigablue h7 H7 zgemmah7 sf4008 SF4008 h8 h8se h17 H17 h17combo H17Combo H17COMBO zgemmah17combo hd51 multiboxpro novaler4kpro " \
+					"zgemmah9twinse zgemmah9combose dm7020hd dm8000 dm800se dm900 dm920 dreamone dreamtwo et11000 ET11000 duo2 duo4k duo4kse gbmv200 gbtrio4kpro " \
+					"gigablue h7 H7 zgemmah7 sf4008 SF4008 h8 h8se h17 H17 h17combo H17Combo H17COMBO zgemmah17combo hd51 multiboxpro novaler4kpro h17twin H17TWIN H17Twin zgemmah17twin formuler1 FORMULER1 F1 ini-1000sv INI-1000SV mbmini " \
 					"multiboxse novaler4kse osmini4k osmio4k osmio4kplus pulse4k pulse4kmini PULSe4KMINI PULSE4KMINI Pulse4KMini dual dagsmv200 sf8008 sf8008m sh1 lc h3 zgemmass zgemmas2s zgemmash1 zgemmash2 zgemmaslc zgemmahs zgemmah2s zgemmah2h zgemmah2splus zgemmah3ac zgemmah32tc " \
-					"gtcombo gtxcombo solo2 solo4k solose sx88v2 sx988 u57 u571 ultimo4k uno4kse ustym4kpro viper4k vuplus zero zero4k", X, " ")
+					"gtcombo gtxcombo hk1box mecoolk5 twin4000 p281 rboxr1 og2s4k solo2 solo4k solose sx88v2 sx988 u57 u571 ultimo4k uno4kse ustym4kpro ustym4ks2ottx viper4k vuplus zero zero4k", X, " ")
 				for (j = 1; j <= n; j++) TIPURI[X[j]] = 1
-				n = split("sm1 7241 7251s 7252s 72604 7278 7356 7376 7424 7444s hi3716mv430 hi3796mv200 hi3798mv200 hi3798mv300 hi3798cv200", X, " ")
+				n = split("sm1 gxl rk3318 7241 7251s 7252s 72604 7278 7356 7376 7424 7444s hi3716mv430 hi3796mv200 hi3798mv200 hi3798mv300 hi3798cv200", X, " ")
 				for (j = 1; j <= n; j++) CIPURI[X[j]] = 1
-				NM = split("dm900 dm920 dreamone dreamtwo duo4k duo4klite duo4kse gtcombo gtxcombo gbmv200 gbquad4k gbquad4kpro gbtrio4k gbue4k gbx34k h8 h8se protek4k sf8008 sf8008m " \
-					"solo4k ultimo4k uno4k uno4kse ustym4kpro viper4k viper4kv20 viper4kv30 viper4kv40 zero4k", LM, " ")
+				NM = split("dm900 dm920 dreamone dreamtwo duo4k duo4klite duo4kse gtcombo gtxcombo hk1box mecoolk5 gbmv200 gbquad4k gbquad4kpro gbtrio4k gbtrio4kpro gbue4k gbx34k h8 h8se protek4k sf8008 sf8008m " \
+					"solo4k twin4000 ultimo4k uno4k uno4kse ustym4kpro viper4k viper4kv20 viper4kv30 viper4kv40 zero4k", LM, " ")
 				for (j = 1; j <= NM; j++) MODELE[LM[j]] = 1
 			}
 			# numele scurt al unui model: litere mici, fara "vu" in fata, quad4kpro = gbquad4kpro (HdsPazaModel.numeScurt)
@@ -281,10 +329,18 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 			function modele(s,   n, j, x, X, G, r) {
 				# mi a trecut deja prin tr: punctele denumirii SE pot fi spatii.
 				s = tolower(s); gsub(/h8[. ]+2h[. ]+se/, "h8se", s); gsub(/gtmedia[ ,]+gt[ -]+combo/, "gtcombo", s); gsub(/gtmedia[ ,]+gtx[ -]+combo/, "gtxcombo", s)
+				# STARNET Twin 4000 (TWF1712A): the DT model and our compatible starnet,twin4000 name one board
+				gsub(/starnet[ ,]+twin[ -]*4000/, "twin4000", s)
 				n = split(s, X, /[^a-z0-9]+/)
 				for (j = 1; j <= n; j++) { x = scurt(X[j]); if (x in MODELE) G[x] = 1 }
 				r = ""
 				for (j = 1; j <= NM; j++) if (LM[j] in G) r = r (r == "" ? "" : ",") LM[j]
+				return r
+			}
+			# SM1 board (HdsPazaModel.amprenta): the STARNET Twin 4000 name wins over the generic GT Combo compatible
+			function sm1board(s,   r) {
+				r = modele(s)
+				if (index("," r ",", ",twin4000,")) r = "twin4000"
 				return r
 			}
 			# regulile fara model_id= (HdsPazaModel.modelDtDiferit): opreste numai un model cunoscut numit de arborele
@@ -368,12 +424,30 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 				sm1 = (R["familie"] == "amlogic-sm1")
                 fam = (R["familie"] == "broadcom" || R["familie"] == "meson64")
                 if (sm1) {
-                    native = modele(dt)
-                    bt = (native == "gtcombo" || native == "gtxcombo") ? native : ""
+                    native = sm1board(dt)
+                    bt = (native == "gtcombo" || native == "gtxcombo" || native == "hk1box" || native == "mecoolk5" || native == "twin4000") ? native : ""
                     native_dt = tolower(dt); gsub(/amlogic, g12a/, "amlogic,g12a", native_dt)
                     cip = (bt != "" && index(native_dt, "amlogic,g12a")) ? "sm1" : ""
                     hw = et = parti = ""
                 }
+				# CTV1912A: amlogic-gx TV boxes (X96 mini) on the mainline kernel: board and chip only from the device
+				# tree (HdsPazaModel.placaGx): the P281 compatible, chip gxl from the "Meson GXL" model name
+				gx = (R["familie"] == "amlogic-gx")
+				if (gx) {
+					native_dt = tolower(dt)
+					bt = index(native_dt, "amlogic,p281") ? "p281" : ""
+					cip = (bt != "" && index(native_dt, "meson gxl")) ? "gxl" : ""
+					hw = et = parti = ""
+				}
+				# RBX2012A: rockchip TV boxes (HK1 RBOX R1) on our mainline kernel: board and chip only from the device tree
+				# (HdsPazaModel.placaRk): the "hk1,rbox-r1" compatible, chip from "rockchip,rk3318"; checked like amlogic-gx
+				if (R["familie"] == "rockchip") {
+					gx = 1
+					native_dt = tolower(dt)
+					bt = index(native_dt, "hk1,rbox-r1") ? "rboxr1" : ""
+					cip = (bt != "" && index(native_dt, "rockchip,rk3318")) ? "rk3318" : ""
+					hw = et = parti = ""
+				}
 				if (fam) {
 					# the box type: boxtype, else vumodel (Vu+), else model (Dreambox: the only node its drivers give), the
 					# last one only on eMMC: on NAND boards (Zgemma H9) model is not proof of the box type
@@ -395,22 +469,33 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 				nc = split("model machinebuild chip boxtype hw partitions kernel_part rootfs_part", C, " ")
 				for (j = 1; j <= nc; j++) if (R[C[j]] == "") bune = 0
 				if (nb) bune = 0
-				if (R["familie"] != "" && !fam && !sm1 && !(R["familie"] == "hisilicon" && (R["model_id"] == "h8" || R["model_id"] == "h8se"))) bune = 0
-				if (((R["machinebuild"] == "gtcombo" || R["machinebuild"] == "gtxcombo") ? 1 : 0) != sm1) bune = 0
-				if (sm1 && (R["model_id"] != R["machinebuild"] || R["boxtype"] != R["machinebuild"] || R["chip"] != "sm1")) bune = 0
+				if (R["familie"] != "" && !fam && !sm1 && !gx && !(R["familie"] == "hisilicon" && (R["model_id"] == "h8" || R["model_id"] == "h8se"))) bune = 0
+				# hk1box (HK1 BOX S905X3, AML1312A) si mecoolk5 (Mecool K5, MCK1312A): cutii TV pe nucleul GT Combo, numai de pe card/stick
+				if (((R["machinebuild"] == "gtcombo" || R["machinebuild"] == "gtxcombo" || R["machinebuild"] == "xcyber" || R["machinebuild"] == "hk1box" || R["machinebuild"] == "mecoolk5" || R["machinebuild"] == "starnet-twin4000") ? 1 : 0) != sm1) bune = 0
+				# xcyber (XCONN X-CYBER, AML1312A): placa GTX Combo, model_id si boxtype gtxcombo
+				# starnet-twin4000 (STARNET Twin 4000, TWF1712A): model_id and boxtype twin4000 (HdsPazaModel.PLACA_SM1)
+				pl = (R["machinebuild"] == "xcyber") ? "gtxcombo" : ((R["machinebuild"] == "starnet-twin4000") ? "twin4000" : R["machinebuild"])
+				if (sm1 && (R["model_id"] != pl || R["boxtype"] != pl || R["chip"] != "sm1")) bune = 0
+				# x96mini (X96 mini S905W, CTV1912A): familie amlogic-gx, model_id and boxtype p281, chip gxl (HdsPazaModel.PLACA_GX)
+				rkb = (R["familie"] == "rockchip")
+				if (((R["machinebuild"] == "x96mini") ? 1 : 0) != (gx && !rkb)) bune = 0
+				if (gx && !rkb && (R["model_id"] != "p281" || R["boxtype"] != "p281" || R["chip"] != "gxl")) bune = 0
+				# hk1rboxr1 (HK1 RBOX R1, RBX2012A): familie rockchip, model_id and boxtype rboxr1, chip rk3318 (HdsPazaModel.PLACA_RK)
+				if (((R["machinebuild"] == "hk1rboxr1") ? 1 : 0) != rkb) bune = 0
+				if (rkb && (R["model_id"] != "rboxr1" || R["boxtype"] != "rboxr1" || R["chip"] != "rk3318")) bune = 0
 				if (R["stocare"] != "" && R["stocare"] != "nand") bune = 0
 				# model_id= poate fi numai una din placile cu pagina (HdsPazaModel.MODELE_PLACI, reguliValide)
 				if ("model_id" in R && (R["model_id"] !~ /^[a-z0-9]+$/ ||
-					index(" dreamone dreamtwo gbx34k gbquad4k gbue4k gbquad4kpro duo4kse duo4k duo4klite uno4kse solo4k h8 h8se gtcombo gtxcombo ", " " R["model_id"] " ") == 0)) bune = 0
-				ids = sm1 ? modele(dt) : modele(mi)
-				ne = ((fam || sm1) && R["partitions"] == "-") ? 0 : split(R["partitions"], E, ",")
+					index(" dreamone dreamtwo gbx34k gbquad4k gbue4k gbquad4kpro gbtrio4kpro duo4kse duo4k duo4klite uno4kse solo4k h8 h8se gtcombo gtxcombo hk1box mecoolk5 twin4000 p281 rboxr1 ", " " R["model_id"] " ") == 0)) bune = 0
+				ids = sm1 ? sm1board(dt) : (gx ? bt : modele(mi))
+				ne = ((fam || sm1 || gx) && R["partitions"] == "-") ? 0 : split(R["partitions"], E, ",")
 				for (j = 1; j <= ne; j++) {
 					c = index(E[j], ":")
 					EN[j] = c ? substr(E[j], 1, c - 1) : E[j]
 					EK[j] = c ? kib(substr(E[j], c + 1)) : ""
 					if (EN[j] !~ /^[A-Za-z0-9_]+$/ || EK[j] == -1) bune = 0
 				}
-				if (ne < 1 && !fam && !sm1) bune = 0
+				if (ne < 1 && !fam && !sm1 && !gx) bune = 0
 				# boxtype= may be a list (u57,u571); a single value compares as before
 				nt = split(R["boxtype"], T, ",")
 				for (j = 1; j <= nt; j++) { gsub(/^[ \t]+|[ \t]+$/, "", T[j]); if (T[j] != "") TT[T[j]] = 1 }
@@ -433,12 +518,12 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 					# Broadcom, or hw=- (a board without a factory header): the board is not read, nothing to compare
 					hwr = !fam && R["hw"] != "-" && (hw == "" || hw != R["hw"])
 					# Broadcom on eMMC: no table to compare; NAND (Broadcom too): the table from /proc/mtd is compared
-					ok = ((fam || sm1) && !nand) || (ng >= ne)
+					ok = ((fam || sm1 || gx) && !nand) || (ng >= ne)
 					for (j = 1; ok && j <= ne; j++)
 						if (GN[j] != EN[j] || (EK[j] != "" && EK[j] != GK[j])) ok = 0
 					loc = (kp == R["kernel_part"] && rp == R["rootfs_part"] && kk "" != "" && rk "" != "")
-					if (sm1) loc = 1
-					kr = !sm1 && (!loc || kk "" != R["kernel_kib"])
+					if (sm1 || gx) loc = 1
+					kr = !sm1 && !gx && (!loc || kk "" != R["kernel_kib"])
 					if (t2) {
 						if (hwr) w = w " hw"
 						if (!ok) w = w " partitii"
@@ -956,7 +1041,22 @@ esac
 # The H8 early service owns its decoder until the handoff just before the GUI.
 hds_sigla_timpurie=@sysconfdir@/init.d/hds-sigla-timpurie
 hds_sigla_video_vie=0
-if [ -d /run/hds-sigla-animata ]; then
+# The TVHub handover runs inside the pre-start hook below. The DVB still
+# player forks and selects MEMORY. The launcher can interrupt its child
+# before it restores DEMUX. Leave video0 to the next owner on this restart.
+hds_tvhub_predare=0
+if [ "$hds_paza" = potrivit ] && [ -f /tmp/tvhub.handover ] && [ -x /usr/lib/tvhub/tvhub.sh ] &&
+	[ -x "@bindir@/enigma2_pre_start.sh" ] &&
+	grep -Eq '^[^#]*/tvhub[.]sh[[:space:]]+--e2-handover([[:space:];&|]|$)' "@bindir@/enigma2_pre_start.sh" 2>/dev/null; then
+	hds_tvhub_predare=1
+	if [ -d /run/hds-sigla-animata ]; then
+		@bindir@/python3 @libdir@/enigma2/python/Components/HdsSiglaAnimata.py opreste ||
+			echo "[hds-tvhub] animated logo release pending" >&2
+	fi
+	if [ -x "$hds_sigla_timpurie" ]; then
+		"$hds_sigla_timpurie" stop || echo "[hds-tvhub] early logo release pending" >&2
+	fi
+elif [ -d /run/hds-sigla-animata ]; then
 	hds_sigla_video_vie=1
 	# A late background start must not open video after the static fallback.
 	if ! @bindir@/python3 @libdir@/enigma2/python/Components/HdsSiglaAnimata.py vie; then
@@ -966,7 +1066,7 @@ if [ -d /run/hds-sigla-animata ]; then
 	fi
 fi
 if [ "$hds_paza" != nepotrivit ] && [ -x @bindir@/showiframe -a -f @datadir@/backdrop.mvi ] && [ -z "$hds_sf_viu" ]; then
-	[ "${hds_sigla_video_vie:-0}" = 0 ] && {
+	[ "${hds_tvhub_predare:-0}" = 0 ] && [ "${hds_sigla_video_vie:-0}" = 0 ] && {
 	[ ! -x "$hds_sigla_timpurie" ] || "$hds_sigla_timpurie" refresh
 	[ -x "$hds_sigla_timpurie" ] || (
 		unset http_proxy HTTP_PROXY https_proxy HTTPS_PROXY all_proxy ALL_PROXY no_proxy NO_PROXY
@@ -983,7 +1083,8 @@ fi
 # (VDEC_DRV_FreeAll, NULL at 0xc74; the board watchdog then reboots; Viper 4K V20, 13.11.2026, 4 times out of 4). In a
 # session of its own the daemon outlives that change as it outlives Restart Interface. The subshell is not a group
 # leader, so setsid does not fork: this script still waits for showiframe as before.
-if [ -n "$hds_sf_viu" ] && [ "$hds_paza" != nepotrivit ] && [ -f @datadir@/backdrop.mvi ] && [ "${hds_sigla_video_vie:-0}" = 0 ]; then
+if [ -n "$hds_sf_viu" ] && [ "$hds_paza" != nepotrivit ] && [ -f @datadir@/backdrop.mvi ] &&
+	[ "${hds_tvhub_predare:-0}" = 0 ] && [ "${hds_sigla_video_vie:-0}" = 0 ]; then
 	echo "[hds-showiframe] daemon $hds_sf_viu already up: backdrop.mvi handed to it, no second copy"
 	printf '%s' @datadir@/backdrop.mvi > "$HDS_SF_CERERE" 2>/dev/null
 fi
@@ -1045,6 +1146,12 @@ fi
 if [ -n "$hds_act" ] && [ "$hds_paza" = potrivit ] && [ -f "$HDS_ACT_PROGRAM" ] && command -v python3 > /dev/null 2>&1; then
 	echo "[hds-actualizare] an update may have been cut ($hds_act): $HDS_ACT_PROGRAM pornire"
 	python3 -I -S -B "$HDS_ACT_PROGRAM" pornire > /dev/null 2>&1
+fi
+# PUB2112A (22.12.2026): during the update from 0.8.0 the package hdsatelit-watchdog puts this line in opkg.conf, for the program above of the OLD
+# interface; the packages take it out at the end. Here in case they could not: the program of this version does not need it.
+HDS_OPKG_CONF=${HDS_OPKG_CONF:-/etc/opkg/opkg.conf}
+if grep -q '^option force_overwrite 1$' "$HDS_OPKG_CONF" 2>/dev/null; then
+	sed -i '/^option force_overwrite 1$/d' "$HDS_OPKG_CONF"
 fi
 
 # The network guard (Components/HdsPazaWifi.py run by itself, 0.8.0): a process of its own, outside enigma2, that brings
@@ -1134,13 +1241,23 @@ fi
 # They are legitimate writers; replay must finish before they replace journaled bytes.
 # This separate process owns all recovery IO; no interface thread is waiting on it.
 # A failed replay leaves the journal intact and prevents stale settings being saved.
+# RCA2212A A7: a replay that is refused is refused at every start as well (after a power cut the disks can come in another order), and
+# the receiver stayed without an interface. After three refusals the files saved by the exchange go back to one side of it, the disks
+# stay as the system mounted them, the journal is kept beside (.nerecuperat) and the interface starts.
 HDS_HDD_JURNAL=${HDS_HDD_JURNAL:-/etc/enigma2/hds-hdd-transactie.json}
 HDS_HDD_MODUL=${HDS_HDD_MODUL:-@libdir@/enigma2/python/Components/HdsMontareDiscuri.py}
 if [ "$hds_paza" = potrivit ] && [ -e "$HDS_HDD_JURNAL" ]; then
-	if ! python3 -E -s -B "$HDS_HDD_MODUL" recupereaza-hdd "$HDS_HDD_JURNAL"; then
-		echo '[hds-hdd] recovery pending; Enigma2 settings remain unopened'
-		exit 1
-	fi
+	hds_hdd_n=1
+	until python3 -E -s -B "$HDS_HDD_MODUL" recupereaza-hdd "$HDS_HDD_JURNAL"; do
+		echo "[hds-hdd] recovery refused ($hds_hdd_n of 3)"
+		if [ "$hds_hdd_n" -ge 3 ]; then
+			python3 -E -s -B "$HDS_HDD_MODUL" renunta-hdd "$HDS_HDD_JURNAL"
+			mv -f "$HDS_HDD_JURNAL" "$HDS_HDD_JURNAL.nerecuperat" || rm -f "$HDS_HDD_JURNAL"
+			break
+		fi
+		hds_hdd_n=$((hds_hdd_n + 1))
+		sleep "${HDS_HDD_PAUZA:-2}"
+	done
 fi
 
 # Settings put back while enigma2 was running (Components/HdsSetariDinCopie.py) wait in settings.din-copie, one
@@ -1272,7 +1389,9 @@ fi
 
 # Safe mode (Components/HdsModSigur.py, Screens/HdsModSigur.py). From the 5th unclean end of enigma2 in 10 minutes
 # (block after the exit) the mark hds-mod-sigur is written in RAM; while it is there, enigma2 starts with
-# HDS_MOD_SIGUR=1: the plugin loader skips the plugins that did not come with the image (they stay installed),
+# HDS_MOD_SIGUR=1: the loader skips the external plugins named by the crash (fatal Python traceback, native stack) and,
+# when safe mode itself ends uncleanly without naming another one, all the external plugins ("plugin=*" in the mark;
+# on a Dream One/Two started from MOH Boot all but MOHBoot the first time, "pastrat=");
 # skin.py skips skin_user.xml, the downloaded fonts are not registered and the safe mode screen opens first.
 # A choice made on that screen or in the web interface (/mod-sigur) only writes a request in RAM
 # (hds-mod-sigur.cerere) and asks for a restart of the interface; the request is done here, at the next start, and
@@ -1286,7 +1405,7 @@ fi
 # enigma2 writes its settings from memory at its clean end, so they are put back here, before enigma2 reads settings.
 # settings.bune is the copy that enigma2 made after 10 minutes without an unclean end (from the snapshot taken after
 # the hook below, at each start). The replacement is whole (a key added since then can be the cause), except the web
-# control token and menu language, which stay those of today. The settings replaced are kept as
+# control token, menu language and OSD margins, which stay those of today. The settings replaced are kept as
 # settings.inainte-de-mod-sigur. The window of the crash guard for settings from a copy is closed (mark and snapshot
 # deleted), so it cannot swap the settings put back for older ones. Nothing is replaced unless the new file holds
 # every line awk printed. A restart of the receiver clears the RAM: mark, count and request go away with it.
@@ -1300,7 +1419,8 @@ HDS_MOD_SIGUR_PRAG2=${HDS_MOD_SIGUR_PRAG2:-3}
 HDS_SETARI_PORNIRE=${HDS_SETARI_PORNIRE:-$hds_ms_ram/hds-setari-la-pornire}
 HDS_SETARI_BUNE=${HDS_SETARI_BUNE:-$HDS_SETARI.bune}
 HDS_SETARI_DINAINTE=${HDS_SETARI_DINAINTE:-$HDS_SETARI.inainte-de-mod-sigur}
-if [ -f "$HDS_MOD_SIGUR_CERERE" ]; then
+hds_ms_aplica() {
+	[ -f "$HDS_MOD_SIGUR_CERERE" ] || return 0
 	hds_ms_cerere=$(head -n 1 "$HDS_MOD_SIGUR_CERERE" 2>/dev/null)
 	rm -f "$HDS_MOD_SIGUR_CERERE"
 	mkdir -p "${hds_jurnal%/*}" 2>/dev/null
@@ -1319,6 +1439,21 @@ if [ -f "$HDS_MOD_SIGUR_CERERE" ]; then
 			# Only when settings itself is missing do we use the language of the copy. Count every output line.
 			hds_linii=$(awk -v j="config.plugins.hdswebcontrol.token=" -v l="config.osd.language=" -v a="$hds_ms_acum" '
 				{ sub(/\r$/, "") }
+				# Calibration is one rectangle. Defaults are omitted, so never mix two snapshots.
+				# Keep the backup only if the current file has no settings at all.
+				FILENAME == ARGV[2] && !current && /^config\.[^=]+=/ {
+					for (k in cal) delete cal[k]
+					current = 1
+				}
+				/^config\.osd\.cal_(left|top|width|height)=/ {
+					k = substr($0, 1, index($0, "=") - 1)
+					v = substr($0, length(k) + 2)
+					# Match HdsMargini.initConfig, including legacy negative offsets.
+					if (v ~ /^-?[0-9]+$/ && length(v) <= 4 &&
+					    (k ~ /_(left|top)$/ ? v + 0 >= -60 && v + 0 <= 200 : v + 0 >= -400 && v + 0 <= 0))
+						cal[k] = $0
+					next
+				}
 				FILENAME == ARGV[1] {
 					if (index($0, l) == 1) bl = $0
 					else if (index($0, j) != 1) { print; c++ }
@@ -1328,6 +1463,7 @@ if [ -f "$HDS_MOD_SIGUR_CERERE" ]; then
 				index($0, j) == 1 && !t { print; c++; t = 1 }
 				index($0, l) == 1 { lang = $0 }
 				END {
+					for (k in cal) { print cal[k]; c++ }
 					if (!t && b != "") { print b; c++ }
 					if (a == "/dev/null") lang = bl
 					if (length(lang) <= 64 && lang ~ /^config\.osd\.language=[A-Za-z][A-Za-z]([_-][A-Za-z0-9-]+)?$/) {
@@ -1398,11 +1534,12 @@ if [ -f "$HDS_MOD_SIGUR_CERERE" ]; then
 		[ -f "$HDS_MOD_SIGUR_SEMN" ] && echo "automat=$hds_ms_pus $(date +%s)" >> "$HDS_MOD_SIGUR_SEMN" 2>/dev/null
 		;;
 	esac
-fi
+}
+hds_ms_aplica
 if [ -f "$HDS_MOD_SIGUR_SEMN" ]; then
 	HDS_MOD_SIGUR=1
 	export HDS_MOD_SIGUR
-	echo "[hds-mod-sigur] enigma2 starts in safe mode: only the plugins of the image, the skin without skin_user.xml"
+	echo "[hds-mod-sigur] enigma2 starts in safe mode: check crash markers, use the skin without skin_user.xml"
 else
 	unset HDS_MOD_SIGUR
 fi
@@ -1551,17 +1688,18 @@ hds_arhiveaza_cauza() {
 						if [ -f "$hds_ca_j" ] && [ ! -L "$hds_ca_j" ]; then
 							awk '/<hdsatelitimage|<enigma2>/ { xml = 1 }
 								/<crashdate>|<rev>|<version>/ && !b { print }
-								!b && /<enigma2crashlog>/ { b = 1; sub(/^.*<enigma2crashlog>/, "") }
+								xml && !b && /<image>|<software>|<checksums>/ { exit }
+								!b && /<enigma2(crashlog|stiva)>/ { b = 1; cdata = 0; sub(/^.*<enigma2(crashlog|stiva)>/, "") }
 								b {
 									if (!cdata) {
 										if ((i = index($0, "<![CDATA[")) != 0) { $0 = substr($0, i + 9); cdata = 1 }
-										else { if (/<\/enigma2crashlog>/) exit; if ($0 !~ /^[[:space:]]*$/) print; next }
+										else { if (/<\/enigma2(crashlog|stiva)>/) b = 0; else if ($0 !~ /^[[:space:]]*$/) print; next }
 									}
 									linie = $0; text = ""
 									while ((i = index(linie, "]]>")) != 0) {
 										text = text substr(linie, 1, i - 1); rest = substr(linie, i + 3)
 										if (substr(rest, 1, 9) == "<![CDATA[") linie = substr(rest, 10)
-										else { print text; exit }
+										else { if (text != "") print text; b = 0; next }
 									}
 									print text linie; next }
 								!xml { print }' "$hds_ca_j" || exit 1
@@ -1696,6 +1834,21 @@ if [ -f "$hds_bara" ] && [ ! -e /etc/enigma2/hds-bara-pornire.oprita ] && mkdir 
 	fi
 	flock -w 1 "$hds_bara_d/lock" true < /dev/null > /dev/null 2>&1
 fi
+# HDS_TMP_RECHECK_BEGIN
+# Package operations and pre-start hooks can remove a previously working link.
+hds_verifica_tmp enigma2 || echo '[hds-pornire] /tmp nu se poate reface' >&2
+# HDS_TMP_RECHECK_END
+# HDS_ALSA_BEGIN
+# ALSA resolves the driver at open time, including when USB is card zero.
+# Keep the board's default mixer and any explicit configuration path.
+hds_pcm=/usr/share/enigma2/hds-hisi-s16.conf
+if [ -z "${ALSA_CONFIG_PATH:-}" ] && [ -r "$hds_pcm" ] && [ -r /usr/share/alsa/alsa.conf ] &&
+	IFS= read -r hds_release 2>/dev/null < /proc/sys/kernel/osrelease; then
+	case "$hds_release" in
+		4.4.35|4.4.35-*|4.4.35+*) export ALSA_CONFIG_PATH="/usr/share/alsa/alsa.conf:$hds_pcm" ;;
+	esac
+fi
+# HDS_ALSA_END
 hds_e2_up=$(cut -d' ' -f1 /proc/uptime 2>/dev/null)
 # HDS_GUI_ASTEAPTA_BEGIN
 # A stop during startup must not start a decoder in level 4. A stop request is
@@ -1762,6 +1915,15 @@ trap - TERM
 rm -f "$HDS_GUI_NIVEL/activ" "$HDS_GUI_NIVEL/stop"
 # HDS_GUI_ASTEAPTA_END
 
+# HDS_JURNAL_COADA_BEGIN
+# FLH2112A: the last rows of the interface log are kept in RAM (lib/python/Tools/HdsJurnalInterfata.py, CALE_COADA). A normal
+# exit has already put them in the file; after a crash or a kill they are added here, before anything reads the log.
+hds_coada=${HDS_JURNAL_COADA:-/tmp/hds-interfata.coada}
+if [ -s "$hds_coada" ]; then
+	cat "$hds_coada" >> "${HDS_JURNAL_INTERFATA:-/home/root/logs/hds-interfata.log}" 2>/dev/null && rm -f "$hds_coada"
+fi
+# HDS_JURNAL_COADA_END
+
 # enigma2 exit codes:
 #
 # 0 - restart enigma
@@ -1803,39 +1965,54 @@ esac
 # AS533 (06.12.2026, assistance 235054, Novaler 4K PRO): players started by plugins from enigma2 (ffmpeg -f alsa for an
 # internet radio track, gst-launch, aplay, mpg123, the image's own exteplayer3 / gstplayer) stay alive when enigma2 ends
 # (crash or restart), are adopted by init and keep playing over the sound of the channel: no plugin can stop them after the
-# interface starts again (two ffmpeg played for 8 h and 1 h over the channel, "audio mixed"). After every end of enigma2 the
-# orphans are stopped here: parent init (PPid 1), a player name from the list, and an open playback device (/dev/snd/pcm*
-# or /dev/dvb/adapter*/audio*); SIGTERM, then SIGKILL after 1 s for the ones still alive (one of the two ignored SIGTERM).
+# interface starts again (two ffmpeg played for 8 h and 1 h over the channel, "audio mixed").
+# Only stop players adopted by init (PPid 1) with an open output. ALSA capture nodes end in c, playback nodes in p.
+# Send SIGTERM first, then SIGKILL after 1 s if the same player still holds an audio output.
 # One line each in the small crash log. In a subshell, without touching $ret; HDS_PLAYERE_PROC only for the tests on the PC.
 (
 	hds_po_proc=${HDS_PLAYERE_PROC:-/proc}
 	hds_po_jurnal=${HDS_CADERI_JURNAL:-/home/root/logs/hds-caderi.log}
 	hds_po_oprite=""
-	for hds_po_d in "$hds_po_proc"/[0-9]*; do
-		[ -d "$hds_po_d" ] || continue
-		hds_po_pid=${hds_po_d##*/}
-		case $hds_po_pid in ''|*[!0-9]*|1) continue ;; esac
-		hds_po_pp=$(sed -n 's/^PPid:[[:space:]]*//p' "$hds_po_d/status" 2>/dev/null)
-		[ "$hds_po_pp" = 1 ] || continue
-		hds_po_nume=$(cat "$hds_po_d/comm" 2>/dev/null)
-		case $hds_po_nume in ffmpeg|ffplay|gst-launch-1.0|aplay|mpg123|exteplayer3|gstplayer) ;; *) continue ;; esac
-		hds_po_dev=""
+	# Read comm, parent and start time in one snapshot. Field 22 distinguishes reused PIDs.
+	hds_po_identitate() {
+		IFS= read -r hds_po_stat < "$hds_po_d/stat" || return 1
+		hds_po_nume=${hds_po_stat%)*}
+		hds_po_nume=${hds_po_nume#*(}
+		case $hds_po_nume in ffmpeg|ffplay|gst-launch-1.0|aplay|mpg123|exteplayer3|gstplayer) ;; *) return 1 ;; esac
+		set -- ${hds_po_stat##*) }
+		[ "$#" -ge 20 ] && [ "$1" != Z ] && [ "$2" = 1 ] || return 1
+		shift 19
+		case $1 in ''|*[!0-9]*) return 1 ;; esac
+		hds_po_id="$hds_po_pid:$hds_po_nume:$1"
+	}
+	hds_po_reda() {
 		for hds_po_fd in "$hds_po_d"/fd/*; do
-			hds_po_t=$(readlink "$hds_po_fd" 2>/dev/null) || continue
-			case $hds_po_t in /dev/snd/pcm*|/dev/dvb/adapter*/audio*) hds_po_dev=$hds_po_t; break ;; esac
+			hds_po_dev=$(readlink "$hds_po_fd" 2>/dev/null) || continue
+			case $hds_po_dev in
+				/dev/snd/pcmC[0-9]*D[0-9]*p|/dev/dvb/adapter[0-9]*/audio[0-9]*)
+					# The process may also have exited during the descriptor scan.
+					hds_po_identitate && [ "$hds_po_id" = "$1" ]
+					return $?
+					;;
+			esac
 		done
-		[ -n "$hds_po_dev" ] || continue
+		return 1
+	}
+	for hds_po_d in "$hds_po_proc"/[0-9]*; do
+		hds_po_pid=${hds_po_d##*/}
+		case $hds_po_pid in ''|*[!0-9]*|0*|1) continue ;; esac
+		hds_po_identitate && hds_po_reda "$hds_po_id" || continue
 		kill -TERM "$hds_po_pid" 2>/dev/null || continue
-		hds_po_oprite="$hds_po_oprite $hds_po_pid"
+		hds_po_oprite="$hds_po_oprite $hds_po_id"
 		mkdir -p "${hds_po_jurnal%/*}" 2>/dev/null
 		echo "$(date '+%Y-%m-%d %H:%M:%S') player ramas fara interfata, oprit (iesirea $ret): $hds_po_nume pid $hds_po_pid, tinea $hds_po_dev" >> "$hds_po_jurnal" 2>/dev/null
 	done
 	if [ -n "$hds_po_oprite" ]; then
 		sleep 1
-		for hds_po_pid in $hds_po_oprite; do
-			if [ -d "$hds_po_proc/$hds_po_pid" ]; then
-				kill -KILL "$hds_po_pid" 2>/dev/null
-			fi
+		for hds_po_vechi in $hds_po_oprite; do
+			hds_po_pid=${hds_po_vechi%%:*}
+			hds_po_d="$hds_po_proc/$hds_po_pid"
+			hds_po_reda "$hds_po_vechi" && kill -KILL "$hds_po_pid" 2>/dev/null
 		done
 	fi
 	exit 0
@@ -1923,6 +2100,7 @@ hds_ceruta_semn() {
 	fi
 	return 1
 }
+hds_ms_plugin=""
 if [ "$ret" -gt 128 ] || [ "$ret" -eq 5 ]; then
 	acum=$(cut -d. -f1 /proc/uptime 2>/dev/null)
 	[ -n "$acum" ] || acum=$(date +%s)
@@ -2039,6 +2217,15 @@ if [ "$ret" -gt 128 ] || [ "$ret" -eq 5 ]; then
 			*hiaccel*) dovada=1 ;;
 		esac
 		[ "$motiv_tde" = 1 ] && dovada=1 && cauza="$cauza, in timpul unui apel al placii 2D"
+		# LOT2212J: a native crash names a plugin too: its library holds the address, the caller, or the nearest frame of
+		# the native stack in the report ("[bsod] stiva #2 /usr/lib/.../Plugins/Extensions/X/plugin.so+0x13fd4 (...)").
+		hds_ms_plugin=$({ printf '%s\n%s\n' "$motiv_pc" "$motiv_lr"
+			[ -f "$motiv_jurnal" ] && sed -n 's/^.*\[bsod\] stiva #[0-9]* \([^ ]*\).*$/\1/p' "$motiv_jurnal"; } 2>/dev/null | awk '
+			split($0, path, "/Plugins/") == 2 && path[2] ~ /^(Extensions|SystemPlugins)\/[A-Za-z0-9_][A-Za-z0-9_.+-]*\/./ {
+				split(path[2], parts, "/")
+				print parts[1] "/" parts[2]
+				exit
+			}')
 	elif [ "$motiv_fel" = "python" ] || [ "$ret" -eq 5 ]; then
 		cauza="python"
 		# The last traceback: one UTF-8 line with the file, line, type and message.
@@ -2055,6 +2242,19 @@ if [ "$ret" -gt 128 ] || [ "$ret" -eq 5 ]; then
 				END { if (l != "") print l (e != "" ? " " e : "") }' "$motiv_proba" 2>/dev/null |
 				tr -d '\000-\010\013-\037\177')
 			[ -n "$loc" ] && cauza="python: $loc"
+			# Only a frame in this fatal traceback is evidence for safe mode.
+			# Keep exact names, independent of the package accounting below.
+			hds_ms_plugin=$(awk '
+				/Traceback \(most recent call last\):/ { trace = 1; plugin = ""; next }
+				trace && /^[[:space:]]*(<[^>]*>[[:space:]]*)?File "[^"]+", line [0-9]+/ {
+					split($0, frame, "\"")
+					if (split(frame[2], path, "/Plugins/") == 2 &&
+						path[2] ~ /^(Extensions|SystemPlugins)\/[A-Za-z0-9_][A-Za-z0-9_.+-]*\/./) {
+						split(path[2], parts, "/")
+						plugin = parts[1] "/" parts[2]
+					}
+				}
+				END { print plugin }' "$motiv_proba" 2>/dev/null)
 			# the plugins the last traceback went through; without the list of the image nothing can be said
 			if [ -f "$HDS_OPKG_INFO/enigma2-hdsatelit.list" ]; then
 				for hds_pl in $(awk '/Traceback \(most recent call last\)/ { s = "" }
@@ -2191,8 +2391,26 @@ fi
 if { [ "$ret" -gt 128 ] || [ "$ret" -eq 5 ]; } && [ "${recente:-0}" -ge "$HDS_MOD_SIGUR_PRAG" ] &&
 	[ "${cauza:-}" != "oprire" ] && [ ! -f "$HDS_MOD_SIGUR_SEMN" ]; then
 	printf 'pornit=%s\ncaderi=%s\ncod=%s\nora=%s\n' "$acum" "$recente" "$ret" "$(date +%s)" > "$HDS_MOD_SIGUR_SEMN" 2>/dev/null
-	echo "$(date '+%Y-%m-%d %H:%M:%S') modul sigur: $recente opriri neasteptate in 10 minute, la pornirea urmatoare numai extensiile imaginii" >> "$HDS_CADERI_JURNAL"
+	echo "$(date '+%Y-%m-%d %H:%M:%S') modul sigur: $recente opriri neasteptate in 10 minute, la pornirea urmatoare se verifica extensiile din stiva erorii" >> "$HDS_CADERI_JURNAL"
 fi
+
+# Keep prior failures if another plugin crashes during recovery. A normal
+# restart clears this marker together with the crash count.
+hds_ms_nou=""
+if [ -n "$hds_ms_plugin" ] && [ -f "$HDS_MOD_SIGUR_SEMN" ] &&
+	! grep -Fqx "plugin=$hds_ms_plugin" "$HDS_MOD_SIGUR_SEMN"; then
+	printf 'plugin=%s\n' "$hds_ms_plugin" >> "$HDS_MOD_SIGUR_SEMN"
+	hds_ms_nou=1
+fi
+
+# LOT2212J: Dream One/Two started from MOH Boot as a guest of another image (the signs of Components/HdsPlatforma.dreamOaspete)
+hds_oaspete_dream() {
+	grep -Eq '^machinebuild=dream(one|two)[[:space:]]*$' "$HDS_PAZA_REGULI" 2>/dev/null || return 1
+	grep -Eq '(^| )moh_image=[^ ]' "$HDS_PAZA_RADACINA/proc/cmdline" 2>/dev/null && return 0
+	awk '$2 == "/oldroot" { g = 1 } END { exit !g }' "$HDS_PAZA_RADACINA/proc/mounts" 2>/dev/null && return 0
+	grep -qx 'verdict=oaspete' "$HDS_PAZA_RADACINA/tmp/hds-nucleu-dream.stare" 2>/dev/null &&
+		grep -qx 'module_legate=True' "$HDS_PAZA_RADACINA/tmp/hds-nucleu-dream.stare"
+}
 
 # Second stage: this enigma2 ran in safe mode (HDS_MOD_SIGUR=1, exported above for this run) and ended uncleanly too.
 # Each such end adds a line oprire= to the mark; at HDS_MOD_SIGUR_PRAG2 (3) of them, unless the settings were already
@@ -2202,6 +2420,28 @@ fi
 if { [ "$ret" -gt 128 ] || [ "$ret" -eq 5 ]; } && [ "${HDS_MOD_SIGUR:-}" = 1 ] && [ -f "$HDS_MOD_SIGUR_SEMN" ] &&
 	[ "${cauza:-}" != "oprire" ] && [ "$((HDS_MOD_SIGUR_PRAG2 + 0))" -gt 0 ]; then
 	echo "oprire=$acum" >> "$HDS_MOD_SIGUR_SEMN" 2>/dev/null
+	# LOT2212J: safe mode did not hold and this end names no other plugin to leave out (a plugin can bring the interface
+	# down without a frame of its own: a thread, memory, a value left in the image). The next start of this safe mode then
+	# loads only the plugins of the image ("plugin=*"), before the settings are touched below.
+	# On a Dream One/Two started from MOH Boot, MOHBoot (its way back to the other images) stays for that start
+	# ("pastrat="); only when this one ends uncleanly too is it left out like the others.
+	hds_ms_spus=""
+	if [ -n "$hds_ms_nou" ]; then
+		:
+	elif ! grep -Fqx 'plugin=*' "$HDS_MOD_SIGUR_SEMN" 2>/dev/null; then
+		echo 'plugin=*' >> "$HDS_MOD_SIGUR_SEMN" 2>/dev/null
+		hds_ms_spus="numai extensiile imaginii"
+		if ! grep -Fqx 'plugin=Extensions/MOHBoot' "$HDS_MOD_SIGUR_SEMN" 2>/dev/null && hds_oaspete_dream; then
+			echo 'pastrat=Extensions/MOHBoot' >> "$HDS_MOD_SIGUR_SEMN" 2>/dev/null
+			hds_ms_spus="numai extensiile imaginii si MOHBoot"
+		fi
+	elif grep -Fqx 'pastrat=Extensions/MOHBoot' "$HDS_MOD_SIGUR_SEMN" 2>/dev/null &&
+		! grep -Fqx 'plugin=Extensions/MOHBoot' "$HDS_MOD_SIGUR_SEMN" 2>/dev/null; then
+		echo 'plugin=Extensions/MOHBoot' >> "$HDS_MOD_SIGUR_SEMN" 2>/dev/null
+		hds_ms_spus="numai extensiile imaginii, fara MOHBoot"
+	fi
+	[ -z "$hds_ms_spus" ] ||
+		echo "$(date '+%Y-%m-%d %H:%M:%S') modul sigur: inca o oprire, la pornirea urmatoare $hds_ms_spus" >> "$HDS_CADERI_JURNAL"
 	hds_ms_n=$(grep -c '^oprire=' "$HDS_MOD_SIGUR_SEMN" 2>/dev/null)
 	if [ "$((hds_ms_n + 0))" -ge "$HDS_MOD_SIGUR_PRAG2" ] && ! grep -q '^automat=' "$HDS_MOD_SIGUR_SEMN" 2>/dev/null &&
 		[ ! -f "$HDS_MOD_SIGUR_CERERE" ]; then
@@ -2290,11 +2530,22 @@ fi
 # and before a reboot or an update of the front panel (codes 2 and 4); never at halt (code 1). Nor for Kodi (code 15,
 # block at the end): the Kodi of these receivers needs the daemon to keep HDMI up (its wrapper only asks it to let go
 # of the video decoder).
+# VPR1912A (0.8.1): a SIGTERM restart that was asked for (143 with the cause "oprire": killall enigma2 from a plugin or a
+# package, the assistance, a trial, kill -TERM) ended enigma2 cleanly, like 0 and 3, so the daemon stays up then too. It
+# was killed there with SIGKILL, and a daemon killed in the middle of a sound call leaves the HiSilicon sound driver
+# broken ("AO_DRV_Release: lock g_AoMutex failed" in dmesg): the next enigma2 hung in himedia_open or oopsed in
+# dvb_audio_ioctl, and hds-watchdog rebooted the board (Viper 4K V20, twice in ~10 restarts). An end the watchdog asked
+# for (its mark for the enigma2 of this script) still stops the daemon, as for libreader below.
 if [ "$ret" -ne "1" ] && [ "$ret" -ne "0" ] && [ "$ret" -ne "3" ] && [ "$ret" -ne "15" ] &&
 	[ -e /proc/stb/info/boxtype ]; then
 	case $(cut -c1-2 /proc/stb/info/boxtype) in
 		u5|u4)
-			killall -9 showiframe 2>/dev/null; sleep 5
+			if [ "$ret" -eq 143 ] && [ "${cauza:-}" = oprire ] && [ -z "${paznic:-}" ] &&
+				[ -z "${paznic_semn_propriu:-}" ]; then
+				echo "[hds-showiframe] daemon kept across the restart asked for (code 143)"
+			else
+				killall -9 showiframe 2>/dev/null; sleep 5
+			fi
 			;;
 	esac
 fi
@@ -2409,6 +2660,13 @@ case $ret in
 		/sbin/halt
 		;;
 	2)
+		# Apply the guest's pending restore after the final settings save, before
+		# reboot clears RAM. Keep safe mode active if the restore fails.
+		if [ -f "$HDS_MOD_SIGUR_CERERE" ] && grep -qx setari "$HDS_MOD_SIGUR_CERERE" &&
+			grep -Eq '^machinebuild=dream(one|two)[[:space:]]*$' "$HDS_PAZA_REGULI" 2>/dev/null; then
+			hds_ms_aplica
+			[ "$hds_ms_pus" = da ] || exit 0
+		fi
 		/sbin/reboot
 		;;
 	4)

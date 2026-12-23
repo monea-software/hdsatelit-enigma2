@@ -401,6 +401,19 @@ void eListbox::recalcFlex()
 		m_content->setSize(eSize(iw, ih));
 }
 
+int eListbox::getIndexAt(int x, int y) const
+{
+	if (!m_content || x < 0 || y < 0 || x >= size().width() || y >= size().height())
+		return -1;
+	const int count = std::min(m_items_per_page, m_content->size() - m_top);
+	for (int k = 0; k < count; ++k) {
+		eRect r = itemRect(k);
+		if (x >= r.left() && x < r.right() && y >= r.top() && y < r.bottom())
+			return m_top + k;
+	}
+	return -1;
+}
+
 eRect eListbox::itemRect(int k) const
 {
 	if (!flexLayout())

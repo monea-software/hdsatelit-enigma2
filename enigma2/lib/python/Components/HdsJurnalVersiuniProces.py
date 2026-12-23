@@ -34,7 +34,7 @@ def cheie_build(build):
 
 
 def catalog(cale):
-	"""Citirea, parsarea, validarea si sortarea raman exclusiv in acest proces."""
+	"""Reading, parsing, validation, and sorting remain exclusively in this process."""
 	try:
 		with open(cale, 'rb') as f:
 			if os.fstat(f.fileno()).st_size > FISIER_MAX:
@@ -75,7 +75,7 @@ def scrie(iesire, mesaj):
 
 
 def camp(iesire, cheie, valoare):
-	# Inclusiv cheile necunoscute ale intrarilor sunt pastrate fara mesaje mari.
+	# Even unknown entry keys are kept without large messages.
 	if len(cheie) <= FRAGMENT and len(valoare) <= FRAGMENT:
 		scrie(iesire, ['valoare', cheie, valoare])
 		return
@@ -127,7 +127,7 @@ def main():
 	except (AttributeError, OSError):
 		pass
 	if os.name == 'nt':
-		# Windows: procesul este lansat deja cu BELOW_NORMAL_PRIORITY_CLASS.
+		# Windows: the process is already launched with BELOW_NORMAL_PRIORITY_CLASS.
 		import msvcrt
 		msvcrt.setmode(sys.stdin.fileno(), os.O_BINARY)
 		msvcrt.setmode(sys.stdout.fileno(), os.O_BINARY)

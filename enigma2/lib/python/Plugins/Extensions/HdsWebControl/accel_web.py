@@ -2,33 +2,33 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# accel_web.py: „Accelerare 2D pe placa video” in interfata web (HdsWebControl).
+# accel_web.py: "2D acceleration on video card" in the web interface (HdsWebControl).
 #
-# Pereche web a setarii de pe televizor: Meniu > Setari > Interfata si aspect > Setari generale
-# (setup.xml „usage”, config.usage.hds_accel_2d). Aici: aceeasi setare, plus ce a hotarat interfata la pornire (starea
-# reala scrisa de lib/gdi/accel.cpp in /tmp/hds-accel.stare) si repornirea interfetei, ca schimbarea sa se vada.
-# Pagina web e si drumul de scapare cand accelerarea strica imaginea de pe televizor: se opreste de aici, fara
-# meniurile de pe ecran.
+# Web pair of the TV setting: Menu > Settings > Interface and appearance > General settings
+# (setup.xml "usage", config.usage.hds_accel_2d). Here: the same setting, plus what the interface decided at boot (the
+# actual state written by lib/gdi/accel.cpp in /tmp/hds-accel.stare) and the interface restart, so the change is
+# visible. The web page is also the escape route when acceleration breaks the TV image: it is stopped from here,
+# without on-screen menus.
 #
-# O SINGURA LOGICA: Components/HdsAccel2D.py (fisierul de oprire /etc/enigma2/hds-fara-accel, starea, textele). Ca pe
-# televizor: implicit pornita; pe un receptor fara accelerarea 2D (disponibila() fals) setarea nu se poate schimba,
-# pagina spune ca nu exista, iar legatura spre /acceleration nu apare in panou si in /screens (faraLegaturaDacaLipseste,
-# chemata din plugin.py).
+# SINGLE LOGIC: Components/HdsAccel2D.py (stop file /etc/enigma2/hds-fara-accel, state, texts). Like on the TV: enabled
+# by default; on a receiver without 2D acceleration (available() false) the setting cannot be changed, the page says
+# it does not exist, and the link to /acceleration does not appear in the panel and in /screens (faraLegaturaDacaLipseste,
+# called from plugin.py).
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/acceleration                         setarea (pentru urmatoarea pornire) si starea reala de acum
-#   POST /api/acceleration-set?pornita=0|1     schimba si salveaza setarea (se aplica la urmatoarea pornire a
-# interfetei)
-#   POST /api/acceleration-restart              reporneste interfata (enigma2), ca la Meniu > Standby si repornire
-#   GET  /acceleration                             pagina
+# Routes (common gate of HdsJsonResource: local network, then ?token= or the associated browser
+# cookie; what changes something requires, with cookie, POST, same
+#   origin and panel CSRF header): GET /api/acceleration setting (for the next boot) and current
+#   actual state POST /api/acceleration-set?enabled=0|1 changes and saves the setting (applies
+# at the next
+#   interface boot) POST /api/acceleration-restart restarts the interface (enigma2), like Menu >
+#   Standby and restart GET /acceleration page
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2; apelurile sunt scurte. Fisierul nu importa nimic din
-# enigma2 la incarcare: probele de pe PC dau modulul lor (M).
+# THREAD: render_GET / render_POST runs on the enigma2 thread; calls are short. The file imports nothing
+# from enigma2 at load: PC tests provide their module (M).
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (probele de pe PC)."""
+	"""Translation enigma2 (_ function from builtins), or the text itself if it doesn't exist (PC probes)."""
 	if not text:
 		return text or ""
 	try:
@@ -45,7 +45,7 @@ def _m(M=None):
 
 
 def stare(M=None):
-	"""Pentru GET /api/acceleration."""
+	"""For GET /api/acceleration."""
 	M = _m(M)
 	return {
 		"result": True,
@@ -56,7 +56,7 @@ def stare(M=None):
 
 
 def seteaza(argumente, M=None):
-	"""POST /api/acceleration-set?pornita=0|1: pune setarea din enigma2 (daca exista) si fisierul, salvate."""
+	"""POST /api/acceleration-set?enabled=0|1: sets the setting from enigma2 (if it exists) and the file, saved."""
 	M = _m(M)
 	valoare = argumente.get("pornita")
 	if valoare not in ("0", "1"):
@@ -64,7 +64,7 @@ def seteaza(argumente, M=None):
 		rez.update({"result": False, "message": _t("Se alege cu pornita=1 sau pornita=0.")})
 		return rez
 	if not M.disponibila():
-		# ca pe televizor, unde randul nu se arata: nimic de schimbat pe un receptor fara accelerarea 2D
+		# like on TV, where the row is not shown: nothing to change on a receiver without 2D acceleration
 		rez = stare(M)
 		rez.update({"result": False, "message": _t("Accelerarea 2D nu există pe acest receptor.")})
 		return rez
@@ -76,7 +76,7 @@ def seteaza(argumente, M=None):
 	except Exception:
 		element = None
 	if element is not None:
-		# notificarea setarii pune sau scoate fisierul; salvarea o face si pe disc
+		# setting notification adds or removes the file; saving also does it to disk
 		element.value = pornita
 		element.save()
 		try:
@@ -97,22 +97,22 @@ LEGATURA = '<a href="/acceleration">Accelerare 2D pe placa video</a>'
 
 
 def faraLegaturaDacaLipseste(pagina, M=None):
-	"""Panoul si /screens: legatura spre /acceleration ramane numai pe un receptor cu accelerarea 2D (regula:
-	meniul si web-ul arata doar ce exista); aceeasi hotarare ca randul din setup.xml (requires)."""
+	"""Panel and /screens: link to /acceleration remains only on a receiver with 2D acceleration (rule:
+	menu and web show only what exists); same decision as the row in setup.xml (requires)."""
 	try:
 		if _m(M).disponibila():
 			return pagina
 	except Exception as eroare:
 		print("[accel_web] disponibila: %s" % eroare)
-	# dupa adresa, nu dupa text: pagina e tradusa in limba receptorului
+	# by address, not by text: page is translated into the receiver's language
 	import re
 	legatura = r'<a href="%s">[^<]*</a>' % re.escape(re.search(r'href="([^"]+)"', LEGATURA).group(1))
 	return re.sub(legatura, "", re.sub("  " + legatura + "\n", "", pagina))
 
 
 def reporneste(sesiune):
-	"""POST /api/acceleration-restart: TryQuitMainloop(3), ca din meniul de oprire (pe televizor poate intreba ceva
-	daca o inregistrare e in curs)."""
+	"""POST /api/acceleration-restart: TryQuitMainloop(3), like from the shutdown menu (on TV it may ask something
+	if a recording is in progress)."""
 	if sesiune is None:
 		return {"result": False, "message": _t("Interfața nu este gata pentru repornire.")}
 	from Screens.Standby import TryQuitMainloop
@@ -121,7 +121,7 @@ def reporneste(sesiune):
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token."""
+	"""Request arguments as text: {key: text}, without token."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -136,11 +136,11 @@ def argumente(request):
 
 
 def rute(baza, resource, M=None, sesiune=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py;
-	`sesiune` e o functie care intoarce sesiunea enigma2 (plugin._sesiune se pune abia la pornirea sesiunii)."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py;
+	`sesiune` is a function that returns the enigma2 session (plugin._session is set only at session startup)."""
 
 	class StareResource(baza):
-		"""GET /api/acceleration: numai citire."""
+		"""GET /api/acceleration: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -161,7 +161,7 @@ def rute(baza, resource, M=None, sesiune=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class SeteazaResource(_Schimba):
 		def fa(self, a):
@@ -172,7 +172,7 @@ def rute(baza, resource, M=None, sesiune=None):
 			return reporneste(sesiune() if sesiune else None)
 
 	class PaginaResource(resource.Resource):
-		"""GET /acceleration: pagina „Accelerare 2D pe placa video”."""
+		"""GET /acceleration: "2D acceleration on video card" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -187,8 +187,8 @@ def rute(baza, resource, M=None, sesiune=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /subtitles: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser
-	neconectat primeste pagina de asociere. Pagina schimba ceva pe receptor, deci cu cookie primeste tokenul CSRF."""
+	"""Same gate as /subtitles: local network, then ?token= or associated browser cookie; an unconnected browser
+	receives the association page. The page changes something on the receiver, so with cookie it receives the CSRF token."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -209,8 +209,8 @@ TITLU = "Accelerare 2D pe placa video"
 
 
 def cuSemn(text, cale_setup):
-	"""titlul paginii poarta semnul randului din setup.xml (stare=, „(netestat)” pana la proba
-	pe receptor), ca pe televizor (Screens/Setup.py si Components/HdsStareMeniu.py)."""
+	"""page title carries the sign of the row from setup.xml (state=, "(untested)" until tested
+	on receiver), as on TV (Screens/Setup.py and Components/HdsStareMeniu.py)."""
 	try:
 		from Components import HdsStareMeniu
 		s = HdsStareMeniu.stareSetare(cale_setup, "config.usage.hds_accel_2d")
@@ -219,7 +219,7 @@ def cuSemn(text, cale_setup):
 		return text
 	if not s:
 		return text
-	# pagina e deja tradusa (TITLU e unul din TEXTE_PAGINA): titlul si semnul in limba ei
+	# page is already translated (TITLE is one of TEXTE_PAGINA): title and sign in its language
 	titlu = _t(TITLU)
 	semn = HdsStareMeniu.cuSemn(titlu, s, _t)
 	return text.replace("<h1>%s</h1>" % titlu, "<h1>%s</h1>" % semn).replace("<title>%s</title>" % titlu,
@@ -227,8 +227,8 @@ def cuSemn(text, cale_setup):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); modulul incarcat singur, fara pachet (probele de pe
-	PC), nu are meniul, deci ramane „Meniu”."""
+	"""Path from TV to screen (meniu_web.drumHtml); module loaded alone, without package (tests from PC),
+	has no menu, so it remains "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -342,11 +342,11 @@ citeste();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -378,10 +378,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Intrarile unui plugin in enigma2 (Pluginuri, Extensii, pornirea sesiunii). Facut de hdsatelit.com.
+"""Plugin entries in enigma2 (Plugins, Extensions, session start). Made by hdsatelit.com.
 
-Ca plugin pe alte imagini, plugin.py din HdsDab si HdsT2mi e doar: `Plugins = lambda **k:
-intrare.descriptori(PROFIL, CALE)`. In imaginea HDSatelit nu exista descriptori: pornirea o face imagine.py.
-La incarcarea enigma2 nu se importa nimic greu: ecranele se importa la deschidere, controlorul la sesiune.
+As a plugin on other images, plugin.py in HdsDab and HdsT2mi is just: `Plugins = lambda **k:
+intrare.descriptori(PROFIL, CALE)`. In the HDSatelit image, there are no descriptors: startup is handled by
+imagine.py. Nothing heavy is imported at enigma2 load: screens are imported on open, controller on session.
 """
 from . import coordonator, jurnal
 from .limba import _
@@ -14,8 +14,8 @@ _controlori = {}
 
 
 def arata_notita(mesaj, t=None):
-    """Ecranul „HdsRecoveryNotice" (skinul HDSatelit il are; altfel aspectul nostru), pus in coada de notificari a
-    enigma2: apare cand InfoBar-ul e gata, se inchide cu OK/EXIT sau singur dupa 15 s. Rezerva: MessageBox."""
+    """The "HdsRecoveryNotice" screen (HDSatelit skin has it; otherwise our layout), placed in the enigma2 notification
+    queue: appears when InfoBar is ready, closes with OK/EXIT or automatically after 15 s. Fallback: MessageBox."""
     import time
     ora = time.strftime('%H:%M', time.localtime(t if isinstance(t, (int, float)) and t > 0 else time.time()))
     try:
@@ -54,10 +54,10 @@ def descriptori(profil, cale):
             sesiune = kwargs['session']
             controlor(profil, cale).instaleaza(sesiune)
             if coord.ia_captura(profil.nume):
-                # o singura data pe proces: descarcarea zilnica a listelor (numai daca setarea e pornita)
+                # Once per process: daily list download (only if the setting is enabled).
                 from . import liste
                 liste.zilnic().porneste()
-                # lucrurile unice pe proces: captura, tasta, bataia pentru paznic, mesajul paznicului
+                # Unique things per process: capture, key, watchdog heartbeat, watchdog message.
                 from . import bataie, captura
                 cap = captura.obtine(coord)
                 cap.sesiune = sesiune
@@ -74,8 +74,8 @@ def descriptori(profil, cale):
     def la_pornire(reason, **kwargs):
         try:
             if reason == 1:
-                # iesirea curata a enigma2: marcajele protectiei la pornire (ambele feluri) se sterg primele, inaintea
-                # opririlor lente (imagine.sterge_marcajele face la fel in imagine)
+                # Clean enigma2 exit: startup protection marks (both types) are deleted first, before slow
+                # shutdowns (imagine.sterge_marcajele does the same in imagine).
                 from . import marcaj, profil as _p
                 for p in (_p.DAB, _p.T2):
                     marcaj.sterge(p.director)

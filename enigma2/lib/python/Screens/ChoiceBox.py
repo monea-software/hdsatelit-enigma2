@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from Screens.Screen import Screen
 from Components.ActionMap import NumberActionMap
 from Components.Label import Label
@@ -7,16 +7,16 @@ from Components.Sources.StaticText import StaticText
 
 DIGIT_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
 
-# Pluginurile scrise pentru alte imagini tin ordinea unor liste in config.misc.pluginlist.<nume> (textul unei liste Python cu
-# textele randurilor): ChoiceBox(..., reorderConfig="fcBookmarksOrder") la semnele de carte ale managerului de fisiere
-# FileCommander, care si scrie singur valoarea (si o citeste cu eval). Setarile se fac aici, la incarcarea modulului, ca
-# in acele imagini; valoarea implicita e lista goala.
+# Plugins written for other images keep the order of some lists in config.misc.pluginlist.<name> (the text of a Python
+# list with row texts): ChoiceBox(..., reorderConfig="fcBookmarksOrder") at the file manager bookmarks FileCommander,
+# which also writes the value itself (and reads it with eval). Settings are made here, at module load, as in
+# those images; the default value is an empty list.
 ORDINI_LISTE = ("eventinfoOrder", "extensionOrder", "fcBookmarksOrder")
 
 def _setariOrdine():
 	try:
 		from Components.config import config, ConfigSubsection, ConfigText
-		# ConfigSubsection da KeyError (nu AttributeError) pentru un nume lipsa, deci se intreaba direct continutul
+		# ConfigSubsection gives KeyError (not AttributeError) for a missing name, so it asks for the content directly
 		if "pluginlist" not in config.misc.content.items:
 			config.misc.pluginlist = ConfigSubsection()
 		for nume in ORDINI_LISTE:
@@ -28,8 +28,8 @@ def _setariOrdine():
 _setariOrdine()
 
 def ordoneazaDupaSetare(lista, nume):
-	"""randurile (text, ...) in ordinea din config.misc.pluginlist.<nume>; cele care nu sunt acolo raman dupa ele, in
-	ordinea lor. Cu o setare lipsa sau stricata lista ramane cum e."""
+	"""rows (text, ...) in the order from config.misc.pluginlist.<name>; those not there remain after them, in their
+	order. With a missing or broken setting the list remains as is."""
 	try:
 		from ast import literal_eval
 		from Components.config import config
@@ -48,10 +48,10 @@ class ChoiceBox(Screen):
 	def __init__(self, session, title = "", list = [], keys = None, selection = 0, skin_name = [], reorderConfig = "",
 			text = None, choiceList = None, buttonList = None, skinName = None, windowTitle = None, titlebartext = None,
 			allowCancel = None, allow_cancel = None, enableWrapAround = False, **altele):
-		# HDSatelit: numele din alte imagini ale acelorasi argumente (pluginurile scrise pentru ele): text = textul de sus,
-		# choiceList = list, buttonList = keys, skinName = skin_name, windowTitle/titlebartext = titlul ferestrei,
-		# allowCancel/allow_cancel=False = IESIRE nu inchide. Ordinea pozitionala ramane a noastra (title, list, keys...),
-		# aceeasi cu a clasei ChoiceBox de acolo.
+		# HDSatelit: names from other images of the same arguments (plugins written for them): text = top text, choiceList
+		# = list, buttonList = keys, skinName = skin_name, windowTitle/titlebartext = window title,
+		# allowCancel/allow_cancel=False = EXIT does not close. The positional order remains ours (title, list, keys...),
+		# same as the ChoiceBox class there.
 		if altele:
 			print("[ChoiceBox] argumente necunoscute, ignorate: %s" % ", ".join(sorted(altele)))
 		if choiceList is not None and not list:
@@ -82,11 +82,11 @@ class ChoiceBox(Screen):
 		self.skinName = skin_name + ["ChoiceBox"] 
 
 		self["text"] = Label(title)
-		# titlul ferestrei: cel pus de apelant cu setTitle dupa deschidere, altfel unul general (bara de sus nu ramane goala)
+		# window title: the one set by the caller with setTitle after opening, otherwise a general one (top bar does not remain empty)
 		self.setTitle(_("Alege"))
 		if self.hdsTitluFereastra:
 			self.setTitle(self.hdsTitluFereastra)
-		# temele din alte imagini cer „windowtitle” (titlul, cand nu folosesc Title) si „description”; numai sub o tema straina
+		# themes from other images request "windowtitle" (title, when they don't use Title) and "description"; only under a foreign theme
 		try:
 			from Components.HdsNumeStandard import adauga
 			from Components.Sources.StaticText import StaticText as _St
@@ -145,13 +145,13 @@ class ChoiceBox(Screen):
 			"up": self.up,
 			"down": self.down
 		}, -1)
-		# cu textul marit randurile cresc (Components/ChoiceList.py) si lista se strange la randuri intregi; fereastra
-		# creste ea, ca sa se vada cate randuri se vad la 100 % (hdsRanduriMarite)
+		# with enlarged text the rows grow (Components/ChoiceList.py) and the list shrinks to whole rows; the window grows itself,
+		# so that it can be seen how many rows are visible at 100 % (hdsRanduriMarite)
 		self.onLayoutFinish.append(self.hdsRanduriMarite)
 		self.onLayoutFinish.append(self.hdsTextIntreg)
 
 	def hdsTextIntreg(self):
-		"""Masoara intrebarea cu fontul aplicat; lista si subsolul coboara impreuna."""
+		"""Measures the question with the applied font; the list and footer go down together."""
 		try:
 			from enigma import eSize, ePoint, getDesktop
 			text, lista = self["text"].instance, self["list"].instance
@@ -192,9 +192,9 @@ class ChoiceBox(Screen):
 			print("[ChoiceBox] textul intreg:", e)
 
 	def hdsRanduriMarite(self):
-		"""Textul marit (Marimea textului peste 100 %): lista arata cate randuri arata caseta ei din skin (toate, cand la
-		100 % incap toate). Lista creste cu diferenta, ce e sub ea coboara, iar fereastra creste pe acelasi centru, cat
-		incape pe ecran. La 100 % nimic nu se schimba."""
+		"""Enlarged text (Text size over 100 %): the list shows how many rows its box from the skin shows (all, when at 100 % all
+		fit). The list grows by the difference, what is below it goes down, and the window grows on the same center, as much
+		as fits on the screen. At 100 % nothing changes."""
 		try:
 			from Components.HdsMarireText import procent
 			from enigma import eSize, ePoint, getDesktop
@@ -216,7 +216,7 @@ class ChoiceBox(Screen):
 				return
 			fereastra, pozitie = self.instance.size(), self.instance.position()
 			ecran = getDesktop(0).size().height()
-			# cat incape pe ecran: randuri intregi
+			# how much fits on the screen: whole rows
 			loc = ecran - fereastra.height()
 			if d > loc:
 				d = max(0, (ml.height() + loc) // rand * rand - ml.height())
@@ -238,11 +238,11 @@ class ChoiceBox(Screen):
 			print("[ChoiceBox] randurile la textul marit:", e)
 
 	def autoResize(self):
-		"""HDSatelit 0.8.0 (GLS2): temele facute pentru imaginile OE-Alliance cheama din codul lor de skin (applet
-		onLayoutFinish) self.autoResize(), ca fereastra sa se stranga la randurile listei (FullHDGlass: ChoiceBox de
-		1200x780 si pentru doua randuri). Fara metoda, codul temei cadea in jurnal si fereastra ramanea mare. Lista se
-		strange la randurile ei (itemHeight din skin), ce e sub ea urca, iar fereastra se strange pe acelasi centru. Temele
-		noastre nu il cheama; cu textul marit (hdsRanduriMarite) nu se strange nimic. Nu arunca."""
+		"""HDSatelit 0.8.0 (GLS2): OE-Alliance image skins call self.autoResize() from their skin code (onLayoutFinish
+		applet) to shrink the window to the list rows (FullHDGlass: ChoiceBox of 1200x780 and for two rows).
+		Without this method, the skin code would log an error and the window would remain large. The list shrinks
+		to its rows (itemHeight from skin), items below it move up, and the window shrinks centered. Our skins do not
+		call it; with enlarged text (hdsRanduriMarite) nothing shrinks. Do not discard."""
 		try:
 			from enigma import eSize, ePoint
 			try:
@@ -313,6 +313,7 @@ class ChoiceBox(Screen):
 
 	# runs a specific entry
 	def goEntry(self, entry):
+		self._logChoice(entry)
 		if len(entry) > 2 and isinstance(entry[1], str) and entry[1] == "CALLFUNC":
 			# CALLFUNC wants to have the current selection as argument
 			arg = self["list"].l.getCurrentSelection()[0]
@@ -360,7 +361,18 @@ class ChoiceBox(Screen):
 			pos += 1
 		self["summary_list"].setText(summarytext)
 
+	def _logChoice(self, entry):
+		try:
+			from Tools.HdsJurnalInterfata import logDialog
+			question = self["text"].getText() or self.getTitle()
+			logDialog("ChoiceBox", "select" if entry is not None else "exit", question,
+				entry[0] if entry is not None else "cancel")
+		except Exception:
+			# Logging must never prevent selection or cancellation.
+			pass
+
 	def cancel(self):
 		if not getattr(self, "hdsPoateIesi", True):
 			return
+		self._logChoice(None)
 		self.close(None)

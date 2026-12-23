@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Numarul si ceasul afisajului frontal, cu faze determinate de timp."""
+"""Front display number and clock, with time-determined phases."""
 import time
 from Components.Converter.Converter import Converter
 from Components.Converter.HdsAccesTema import _BATAI

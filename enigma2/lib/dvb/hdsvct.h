@@ -2,28 +2,28 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsvct.h: tabelul ATSC cu numele canalelor (Virtual Channel Table, ATSC A/65): TVCT (table_id 0xC8) si CVCT (0xC9), pe
- * PID-ul de baza PSIP 0x1FFB, langa MGT (0xC7). In America multe transpondere (cablul QAM, unele transpondere de satelit)
- * n-au SDT DVB: fara VCT canalele lor ies cu numele facut din frecventa ("3925V SID 0x01"). Numai functii pure si std, fara
- * enigma2 si fara libdvbsi++ (care n-are VCT), ca sa se probeze singur, pe PC. Folosit de scan.cpp.
+ * hdsvct.h: ATSC table with channel names (Virtual Channel Table, ATSC A/65): TVCT (table_id 0xC8) and CVCT (0xC9), on PSIP
+ * base PID 0x1FFB, next to MGT (0xC7). In America many transponders (cable QAM, some satellite transponders) lack DVB SDT:
+ * without VCT their channels come out with name made from frequency ("3925V SID 0x01"). Only pure and std functions, without
+ * enigma2 and without libdvbsi++ (which lacks VCT), so it tests itself, on PC. Used by scan.cpp.
  *
- * Forma sectiunii VCT: antetul lung (8 octeti: table_id, section_length, transport_stream_id, versiunea,
- * section_number, last_section_number), protocol_version (0), num_channels_in_section, apoi fiecare canal: short_name
- * 7 x UTF-16 (14 octeti), 4 biti rezervati + major 10 + minor 10 + modulation_mode 8 (4 octeti), carrier_frequency (4),
- * channel_TSID (2), program_number (2), ETM_location 2 / access_controlled 1 / hidden 1 / 2 biti (la CVCT path_select,
- * out_of_band) / hide_guide 1 / 3 rezervati / service_type 6 (2 octeti), source_id (2), 6 rezervati + descriptors_length
- * 10 (2), descriptorii; dupa canale 6 rezervati + additional_descriptors_length 10 si descriptorii; CRC32.
- * Numele lung: extended_channel_name_descriptor (0xA0) cu un multiple_string_structure: number_strings, fiecare sir cu
- * limba (3 octeti) si number_segments, fiecare segment cu compression_type, mode, number_bytes si octetii. Se citesc numai
- * segmentele necomprimate (compression_type 0) in modurile Unicode definite din 0x00-0x33 (octetul e partea de jos a codului Unicode, mode partea
- * de sus) si 0x3F (UTF-16); orice altceva (Huffman, SCSU, Taiwan) lasa numele scurt.
+ * VCT section format: long header (8 bytes: table_id, section_length, transport_stream_id, version,
+ * section_number, last_section_number), protocol_version (0), num_channels_in_section, then each channel: short_name
+ * 7 x UTF-16 (14 bytes), 4 reserved bits + major 10 + minor 10 + modulation_mode 8 (4 bytes), carrier_frequency (4),
+ * channel_TSID (2), program_number (2), ETM_location 2 / access_controlled 1 / hidden 1 / 2 bits (in CVCT path_select,
+ * out_of_band) / hide_guide 1 / 3 reserved / service_type 6 (2 bytes), source_id (2), 6 reserved + descriptors_length 10
+ * (2), descriptors; after channels 6 reserved + additional_descriptors_length 10 and descriptors; CRC32.
+ * Long name: extended_channel_name_descriptor (0xA0) with a multiple_string_structure: number_strings, each string
+ * with language (3 bytes) and number_segments, each segment with compression_type, mode, number_bytes and bytes. Only
+ * uncompressed segments (compression_type 0) are read in Unicode modes defined from 0x00-0x33 (byte is lower part of Unicode code, mode is upper
+ * part) and 0x3F (UTF-16); anything else (Huffman, SCSU, Taiwan) leaves short name.
  *
- * Asteptarea (scan.cpp): citirea incepe odata cu PAT. Daca VCT lipseste cand celelalte tabele si PMT-urile sunt gata,
- * se acorda RAGAZ_MS de atunci numai daca a venit o sectiune MGT/STT/VCT valida. Fara dovada ATSC nu se asteapta deloc.
- * Un VCT intreg primit intre timp incheie asteptarea imediat.
- * VCT nu defineste un nume de furnizor: source_id identifica sursa programului, nu operatorul din SDT.
+ * Waiting (scan.cpp): reading starts together with PAT. If VCT is missing when other tables and PMTs are ready,
+ * RAGAZ_MS is waited from then only if a valid MGT/STT/VCT section arrived. Without ATSC proof there is no waiting at
+ * all. A whole VCT received in the meantime ends waiting
+ * immediately. VCT does not define a provider name: source_id identifies program source, not SDT operator.
  *
- * Scris de la zero pentru imaginea HD Satelit.
+ * Written from scratch for the HD Satelit image.
  */
 
 #ifndef __lib_dvb_hdsvct_h
@@ -46,14 +46,14 @@ enum
 	TID_STT = 0xCD,
 	TAG_NUME_LUNG = 0xA0,
 	RAGAZ_MS = 750,
-	MAX_SECTIUNE = 4096,        /* tamponul cititorului de sectiuni; section_length are 12 biti */
+	MAX_SECTIUNE = 4096,        /* section reader buffer; section_length has 12 bits */
 	MAX_CANALE = 2048,
-	MAX_NUME = 255,             /* octeti UTF-8 */
+	MAX_NUME = 255,             /* UTF-8 bytes */
 	PROGRAM_ANALOGIC = 0xFFFF
 };
 
-/* CRC-ul MPEG-2 (polinomul 0x04C11DB7, pornit de la 0xFFFFFFFF, fara inversare): peste o sectiune intreaga, cu CRC-ul ei
-   la coada, da 0 */
+/* MPEG-2 CRC (polynomial 0x04C11DB7, started from 0xFFFFFFFF, without inversion): over an entire section, with its CRC at the
+   tail, gives 0 */
 inline uint32_t crc32Mpeg(const uint8_t *d, size_t n)
 {
 	uint32_t crc = 0xFFFFFFFFu;
@@ -66,8 +66,8 @@ inline uint32_t crc32Mpeg(const uint8_t *d, size_t n)
 	return crc;
 }
 
-/* lungimea unei sectiuni lungi (antet, corp si CRC) cand forma si CRC-ul sunt bune, altfel 0; max = cati octeti are
-   tamponul */
+/* length of a long section (header, body and CRC) when format and CRC are good, otherwise 0; max = how many bytes the
+   buffer has */
 inline size_t lungimeBuna(const uint8_t *d, size_t max)
 {
 	if (!d || max < 3)
@@ -82,7 +82,7 @@ inline size_t lungimeBuna(const uint8_t *d, size_t max)
 	return n;
 }
 
-/* un cod Unicode la coada textului UTF-8; caracterele de control, surogatele singure si codurile fara sens nu intra */
+/* a Unicode code at the tail of UTF-8 text; control characters, single surrogates and nonsensical codes do not enter */
 inline void punUtf8(std::string &s, uint32_t c)
 {
 	if (c < 0x20 || (c >= 0x7F && c < 0xA0) || (c >= 0xD800 && c <= 0xDFFF) || c == 0xFEFF || c == 0xFFFE ||
@@ -110,7 +110,7 @@ inline void punUtf8(std::string &s, uint32_t c)
 	}
 }
 
-/* fara spatiile de la margini si cel mult MAX_NUME octeti, taiat la marginea unui caracter */
+/* without edge spaces and at most MAX_NUME bytes, cut at character boundary */
 inline std::string curata(const std::string &s)
 {
 	size_t a = 0, b = s.size();
@@ -131,7 +131,7 @@ inline std::string curata(const std::string &s)
 	return r;
 }
 
-/* unitati UTF-16 (octetul de sus intai) la coada textului; la_zero: 0x0000 incheie textul (numele scurt se umple cu el) */
+/* UTF-16 units (high byte first) at text tail; la_zero: 0x0000 ends text (short name is padded with it) */
 inline void adaugaUtf16(std::string &s, const uint8_t *p, size_t unitati, bool la_zero)
 {
 	for (size_t i = 0; i < unitati; ++i)
@@ -152,7 +152,7 @@ inline void adaugaUtf16(std::string &s, const uint8_t *p, size_t unitati, bool l
 	}
 }
 
-/* numele scurt: 7 unitati UTF-16 */
+/* short name: 7 UTF-16 units */
 inline std::string numeScurt(const uint8_t *p)
 {
 	std::string s;
@@ -160,8 +160,8 @@ inline std::string numeScurt(const uint8_t *p)
 	return curata(s);
 }
 
-/* multiple_string_structure (n octeti): primul sir care se citeste intreg (toate segmentele necomprimate, intr-un mode
-   stiut) si nu iese gol; "" daca niciunul sau daca structura iese din cei n octeti */
+/* multiple_string_structure (n bytes): first string read entirely (all uncompressed segments, in a known mode) and
+   not coming out empty; "" if none or if structure goes outside the n bytes */
 inline std::string dinSiruri(const uint8_t *p, size_t n)
 {
 	if (!p || n < 1)
@@ -173,7 +173,7 @@ inline std::string dinSiruri(const uint8_t *p, size_t n)
 	{
 		if (poz + 4 > n)
 			return std::string();
-		int segmente = p[poz + 3];          /* dupa limba (3 octeti) */
+		int segmente = p[poz + 3];          /* after language (3 bytes) */
 		poz += 4;
 		std::string text;
 		bool bun = true;
@@ -187,7 +187,7 @@ inline std::string dinSiruri(const uint8_t *p, size_t n)
 			if (poz + lung > n)
 				return std::string();
 			const uint8_t *o = p + poz;
-			if (!lung)              /* mode si compression_type nu au sens pentru un segment gol */
+			if (!lung)              /* mode and compression_type do not make sense for an empty segment */
 				;
 			else if (compresie != 0)
 				bun = false;
@@ -213,7 +213,7 @@ inline std::string dinSiruri(const uint8_t *p, size_t n)
 	return poz == n ? primul : std::string();
 }
 
-/* O bucla de descriptori trebuie sa se termine exact la lungimea declarata, inclusiv cei pe care nu-i interpretam. */
+/* A descriptor loop must end exactly at declared length, including those we do not interpret. */
 inline bool descriptoriBuni(const uint8_t *p, size_t n)
 {
 	size_t poz = 0;
@@ -226,7 +226,7 @@ inline bool descriptoriBuni(const uint8_t *p, size_t n)
 	return true;
 }
 
-/* numele lung din descriptorii unui canal (extended_channel_name_descriptor), "" daca nu e */
+/* long name from a channel's descriptors (extended_channel_name_descriptor), "" if not present */
 inline std::string numeLung(const uint8_t *p, size_t n)
 {
 	size_t poz = 0;
@@ -250,12 +250,12 @@ inline std::string numeLung(const uint8_t *p, size_t n)
 struct Canal
 {
 	int major, minor;
-	int tsid;                   /* channel_TSID: fluxul in care e canalul */
+	int tsid;                   /* channel_TSID: stream where channel is */
 	int program;                /* program_number = service_id; 0xFFFF canal analogic, 0 neatribuit */
-	int source_id;              /* identificatorul sursei pentru EIT/ETT, distinct de SID */
+	int source_id;              /* source identifier for EIT/ETT, distinct from SID */
 	int tip;                    /* service_type: 1 analogic, 2 televiziune, 3 radio, 4 date */
 	bool ascuns;                /* hidden */
-	bool in_afara_benzii;       /* CVCT out_of_band: nu apartine fluxului acordat */
+	bool in_afara_benzii;       /* CVCT out_of_band: does not belong to tuned stream */
 	std::string scurt, lung;
 };
 
@@ -265,8 +265,8 @@ struct Sectiune
 	std::vector<Canal> canale;
 };
 
-/* o sectiune TVCT sau CVCT intreaga si buna (CRC, current_next_indicator 1, protocol_version 0, toate lungimile in
-   sectiune); altfel false */
+/* an entire and good TVCT or CVCT section (CRC, current_next_indicator 1, protocol_version 0, all lengths in
+   section); otherwise false */
 inline bool citesteVct(const uint8_t *d, size_t max, Sectiune &s)
 {
 	size_t n = lungimeBuna(d, max);
@@ -274,7 +274,7 @@ inline bool citesteVct(const uint8_t *d, size_t max, Sectiune &s)
 		return false;
 	if (!(d[5] & 0x01) || d[8] != 0 || d[6] > d[7])
 		return false;
-	size_t sfarsit = n - 4;     /* fara CRC */
+	size_t sfarsit = n - 4;     /* without CRC */
 	if (sfarsit < 12)
 		return false;
 	s.tabel = d[0];
@@ -316,7 +316,7 @@ inline bool citesteVct(const uint8_t *d, size_t max, Sectiune &s)
 	return poz + 2 + adaugati == sfarsit && descriptoriBuni(d + poz + 2, adaugati);
 }
 
-/* o sectiune MGT intreaga si buna (aceleasi verificari, tabelele anuntate si descriptorii in sectiune) */
+/* an entire and good MGT section (same checks, advertised tables and descriptors in section) */
 inline bool mgtBun(const uint8_t *d, size_t max)
 {
 	size_t n = lungimeBuna(d, max);
@@ -329,7 +329,7 @@ inline bool mgtBun(const uint8_t *d, size_t max)
 	size_t poz = 11;
 	for (int i = 0; i < tabele; ++i)
 	{
-		/* table_type 2, PID 2, versiunea 1, number_bytes 4, table_type_descriptors_length 2 */
+		/* table_type 2, PID 2, version 1, number_bytes 4, table_type_descriptors_length 2 */
 		if (poz + 11 > sfarsit)
 			return false;
 		size_t descriptori = ((size_t)(d[poz + 9] & 0x0F) << 8) | d[poz + 10];
@@ -343,7 +343,7 @@ inline bool mgtBun(const uint8_t *d, size_t max)
 	return poz + 2 + descriptori <= sfarsit;
 }
 
-/* STT A/65: antet fix, protocol_version, system_time, GPS_UTC_offset, daylight_saving, descriptori si CRC. */
+/* STT A/65: fixed header, protocol_version, system_time, GPS_UTC_offset, daylight_saving, descriptors and CRC. */
 inline bool sttBun(const uint8_t *d, size_t max)
 {
 	size_t n = lungimeBuna(d, max);
@@ -353,17 +353,17 @@ inline bool sttBun(const uint8_t *d, size_t max)
 	return descriptoriBuni(d + 16, n - 20);
 }
 
-/* numele de pus pe canal: cel lung (descriptorul 0xA0) daca e, altfel cel scurt */
+/* name to put on channel: long one (descriptor 0xA0) if present, otherwise short one */
 inline std::string numeCanal(const Canal &c)
 {
 	return !c.lung.empty() ? c.lung : c.scurt;
 }
 
-/* VCT castiga pentru servicii numai din PAT/PMT, SDT gol sau etichete tehnice generice. Numele bun din SDT ramane. */
+/* VCT wins for services only from PAT/PMT, empty SDT or generic technical labels. Good SDT name remains. */
 inline bool vctCastiga(bool din_sdt, const std::string &nume_acum, int sid = -1);
 
-/* numele facut de scanare din frecventa pentru un serviciu gasit numai in PAT (scan.cpp: "%d%c SID 0x%02x" pe satelit,
-   cu H sau V, "%d SID 0x%02x" pe cablu si terestru) */
+/* name made by scanner from frequency for a service found only in PAT (scan.cpp: "%d%c SID 0x%02x" on satellite, with H
+   or V, "%d SID 0x%02x" on cable and terrestrial) */
 inline bool numeDinFrecventa(const std::string &n)
 {
 	size_t i = 0, cifre = 0;
@@ -383,8 +383,8 @@ inline bool numeDinFrecventa(const std::string &n)
 	return hexa > 0 && i == n.size();
 }
 
-/* Etichete tehnice, nu nume de post. Cand SID-ul este cunoscut, eticheta numerica trebuie sa-l reprezinte.
-   "Channel 4" si alte nume comerciale numerice raman nume bune. */
+/* Technical labels, not station names. When SID is known, numeric label must represent it. "Channel
+   4" and other numeric commercial names remain good names. */
 inline bool numeGeneric(const std::string &nume, int sid = -1)
 {
 	std::string n = curata(nume);
@@ -427,18 +427,18 @@ inline bool vctCastiga(bool din_sdt, const std::string &nume_acum, int sid)
 	return !din_sdt || numeGeneric(nume_acum, sid);
 }
 
-/* In lista de canale (insertInto): numele din VCT al unui serviciu deja stiut inlocuieste numele de acum numai cand acesta
-   e gol sau facut din frecventa; un nume bun (de pilda din SDT-ul unei cautari de dinainte) ramane. Pe un transponder fara
-   SDT la aceasta cautare (cablul american, transponderele numai ATSC) numele din lista poate veni numai din VCT sau din
-   frecventa: acolo inlocuieste orice nume, ca o redenumire facuta de post in VCT sa ajunga in lista. */
+/* In channel list (insertInto): VCT name of a service already known replaces current name only when it is empty
+   or made from frequency; a good name (for example from SDT of a previous search) remains. On a transponder
+   without SDT at this search (American cable, ATSC-only transponders) list name can come only from VCT or
+   frequency: there it replaces any name, so a rename made by station in VCT reaches the list. */
 inline bool vctInlocuiesteInLista(const std::string &nume_lista, bool transponder_fara_sdt)
 {
 	return transponder_fara_sdt || numeGeneric(nume_lista);
 }
 
-/* canalul VCT al serviciului sid din acest flux: program_number = sid si channel_TSID = TSID-ul fluxului (cel din antetul
-   VCT sau cel din PAT, < 0 = necunoscut). Un canal din alt flux (VCT-ul poate anunta si canalele altor frecvente) sau unul
-   analogic nu se ia. */
+/* sid service's VCT channel in this stream: program_number = sid and channel_TSID = stream's TSID (the one from VCT header or the
+   one from PAT, < 0 = unknown). A channel from another stream (VCT can announce channels of other frequencies too) or an analog
+   one is not taken. */
 inline const Canal *canalPentru(const std::vector<Canal> &canale, int sid, int tsid_vct, int tsid_pat)
 {
 	if (sid <= 0 || sid >= PROGRAM_ANALOGIC)
@@ -453,7 +453,7 @@ inline const Canal *canalPentru(const std::vector<Canal> &canale, int sid, int t
 	return 0;
 }
 
-/* VCT-ul transponderului de acum: sectiunile venite pe PID-ul PSIP, in ordinea sosirii, cu ora lor (ms de la acordare) */
+/* current transponder's VCT: sections arrived on PSIP PID, in order of arrival, with their time (ms from tuning) */
 class Colector
 {
 	struct Tabel
@@ -465,7 +465,7 @@ class Colector
 	Tabel m_tabel[2];           /* 0 TVCT, 1 CVCT */
 	bool m_armat;
 	long m_armat_ms;
-	int m_complet;              /* -1, sau tabelul intreg (0 TVCT, 1 CVCT): primul intreg ramane */
+	int m_complet;              /* -1, or entire table (0 TVCT, 1 CVCT): first integer remains */
 	std::vector<Canal> m_canale;
 
 	static void golesteTabel(Tabel &t)
@@ -476,7 +476,7 @@ class Colector
 		t.canale.clear();
 	}
 public:
-	/* ce a facut o sectiune (biti): a pornit asteptarea, a incheiat VCT-ul */
+	/* what a section did (bits): started waiting, finished VCT */
 	enum { NIMIC = 0, ARMAT = 1, COMPLET = 2 };
 
 	Colector()
@@ -494,7 +494,7 @@ public:
 		m_canale.clear();
 	}
 
-	/* o sectiune de pe PID-ul PSIP; numai MGT/STT/VCT valide anunta ATSC, nu sectiunile stricate sau alte tabele */
+	/* a section from PSIP PID; only valid MGT/STT/VCT announce ATSC, not broken sections or other tables */
 	int adauga(const uint8_t *d, size_t max, long acum_ms)
 	{
 		int r = NIMIC;
@@ -516,7 +516,7 @@ public:
 		Tabel &t = m_tabel[i];
 		if (t.versiune != s.versiune || t.ultima != s.ultima || t.tsid != s.tsid)
 		{
-			/* alta versiune (sau alt tabel pe acelasi PID): se strange de la capat */
+			/* different version (or different table on same PID): collection starts from scratch */
 			golesteTabel(t);
 			t.versiune = s.versiune;
 			t.ultima = s.ultima;
@@ -549,7 +549,7 @@ public:
 	int tsid() const { return m_complet < 0 ? -1 : m_tabel[m_complet].tsid; }
 	const std::vector<Canal> &canale() const { return m_canale; }
 
-	/* termenul trecut: asteptarea pornita, VCT-ul inca neintreg, ragaz_ms trecute de la prima sectiune buna */
+	/* term passed: waiting started, VCT still not whole, ragaz_ms passed since first good section */
 	bool expirat(long acum_ms, long ragaz_ms) const
 	{
 		return m_armat && m_complet < 0 && acum_ms - m_armat_ms >= ragaz_ms;

@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Taste colorate din textul real, randate cu primitivele native ale imaginii."""
+"""Colored keys from actual text, rendered with native image primitives."""
 from math import sqrt
 from Components.Addons.ButtonSequence import ButtonSequence
 from Components.MultiContent import MultiContentEntryText, MultiContentEntryPixmapAlphaBlend

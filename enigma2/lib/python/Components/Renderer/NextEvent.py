@@ -2,15 +2,15 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# NextEvent.py: randatorul cu emisiunea care urmeaza pe canalul ales, cu numele pe care il cer temele scrise pentru
-# OE-Alliance (render="NextEvent", de obicei cu source="ServiceEvent", in lista de canale, sub descrierea emisiunii).
-# Scris de HD Satelit de la zero pe 24.11.2026 (TODO 24.11 17:35), in locul fisierului adus pe 12.11, care avea o licenta
-# necomerciala (vezi doc/REMOVED-FILES). Tema vede aceeasi purtare: o eticheta (eLabel) cu atributele obisnuite si textul
-#   Urmează: 21:30  45 min
-#   Titlul emisiunii
-# iar cand ghidul nu are emisiunea urmatoare, textul e gol. Fara exceptii: o sursa fara serviciu, un serviciu fara ghid,
-# radioul, fluxurile si o sursa nepotrivita dau text gol. In plus: merge si cu serviciul care ruleaza
-# (source="session.CurrentService"). Grupurile de alternative din favorite le rezolva ghidul (handleGroup din epgcache.cpp).
+# NextEvent.py: renderer for the upcoming program on the selected channel, with the name required by OE-Alliance themes
+# (render="NextEvent", usually with source="ServiceEvent", in the channel list, below the program description). Written from
+# scratch by HD Satelit on 24.11.2026 (TODO 24.11 17:35), replacing the file brought on 12.11, which had a non-commercial license
+# (see doc/REMOVED-FILES). The theme sees the same behavior: an eLabel with standard attributes and the text Next: 21:30 45 min
+#   Program title, and when
+#   the guide lacks
+# the next program, the text is empty. No exceptions: a source without a service, a service without a guide, radio, streams,
+# and an unsuitable source return empty text. Additionally: it also works with the currently running service
+# (source="session.CurrentService"). Alternative groups in favorites are resolved by the guide (handleGroup from epgcache.cpp).
 import time
 
 from enigma import eEPGCache, eLabel, iServiceInformation
@@ -18,24 +18,24 @@ from enigma import eEPGCache, eLabel, iServiceInformation
 from Components.Renderer.Renderer import Renderer
 from Components.VariableText import VariableText
 
-# lookupEvent: tipul 1 = prima emisiune care incepe dupa momentul dat (deci cea de dupa emisiunea de acum, sau cea care vine
-# dupa o pauza din ghid); momentul -1 = acum
+# lookupEvent: type 1 = first program starting after the given moment (i.e., the one after the current program, or the one coming
+# after a gap in the guide); moment -1 = now.
 _URMATOAREA = 1
 _ACUM = -1
 
 
 def referintaSursei(sursa):
-	"""Referinta serviciului din sursa, ca sir, sau "" cand sursa nu are un serviciu bun pentru ghid."""
+	"""Service reference from source, as string, or "" when source does not have a valid service for the guide."""
 	try:
 		serviciu = getattr(sursa, "service", None)
 		if not serviciu:
 			return ""
 		if hasattr(serviciu, "toString"):
-			# referinta (ServiceEvent, lista de canale); la ServiceEvent info None = serviciu necunoscut
+			# reference (ServiceEvent, channel list); at ServiceEvent info None = unknown service.
 			if hasattr(sursa, "info") and getattr(sursa, "info") is None:
 				return ""
 			return serviciu.toString() or ""
-		# serviciul care ruleaza (session.CurrentService): referinta se cere informatiei lui
+		# running service (session.CurrentService): reference is requested from its info.
 		info = serviciu.info() if callable(getattr(serviciu, "info", None)) else None
 		if info is None:
 			return ""
@@ -45,7 +45,7 @@ def referintaSursei(sursa):
 
 
 def textUrmatoare(inceput, durata, titlu):
-	"""Cele doua randuri pentru emisiunea urmatoare sau "" cand lipseste ceva (titlul, ora sau durata)."""
+	"""The two rows for the next program or "" when something is missing (title, time, or duration)."""
 	titlu = (titlu or "").strip()
 	if not titlu or inceput is None or durata is None:
 		return ""
@@ -58,7 +58,7 @@ def textUrmatoare(inceput, durata, titlu):
 
 
 def urmatoareaDinGhid(ref):
-	"""(inceput, durata, titlu) pentru emisiunea de dupa cea de acum, sau None."""
+	"""(start, duration, title) for the program after the current one, or None."""
 	if not ref:
 		return None
 	try:

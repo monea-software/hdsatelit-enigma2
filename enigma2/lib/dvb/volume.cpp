@@ -5,6 +5,115 @@
 #include <sys/ioctl.h>
 #include <unistd.h>
 
+#ifdef HAVE_HISILICON
+#include <sound/asound.h>
+#include <string.h>
+
+/* In the combined driver, ALL Playback Switch allows PCM playback. In separate
+   module hi_aiao the same value is passed directly to the mute function. */
+bool eDVBVolumecontrol::mixerHisiMultibox()
+{
+	return !access("/sys/module/multibox_4", F_OK) || !access("/sys/module/multiboxse_4", F_OK)
+		|| !access("/sys/module/multiboxpro_4", F_OK);
+}
+
+int eDVBVolumecontrol::iesiriHisiMute()
+{
+	FILE *f = fopen("/proc/msp/sound0", "r");
+	if (!f)
+		return -1;
+	int mut = -1;
+	char rand[512];
+	while (fgets(rand, sizeof(rand), f))
+	{
+		/* Track(0) can remain muted while the equalizer plays. */
+		if (strncmp(rand, "HDMI0:", 6) && strncmp(rand, "SPDIF0:", 7) && strncmp(rand, "DAC0:", 5))
+			continue;
+		if (strstr(rand, "Mute(off)"))
+		{
+			mut = 0;
+			break;
+		}
+		if (strstr(rand, "Mute(on)"))
+			mut = 1;
+	}
+	fclose(f);
+	return mut;
+}
+
+static void verificaHisi(int fd, const char *etapa)
+{
+	/* numid depends on driver and on the order of control registration. */
+	snd_ctl_elem_info info = {};
+	info.id.iface = SNDRV_CTL_ELEM_IFACE_MIXER;
+	strcpy((char *)info.id.name, "ALL Playback Switch");
+	if (ioctl(fd, SNDRV_CTL_IOCTL_ELEM_INFO, &info) < 0 ||
+		info.type != SNDRV_CTL_ELEM_TYPE_BOOLEAN || info.count != 1)
+		return;
+	snd_ctl_elem_value v = {};
+	v.id = info.id;
+	if (ioctl(fd, SNDRV_CTL_IOCTL_ELEM_READ, &v) < 0)
+		return;
+	const bool vechi = v.value.integer.value[0] != 0;
+	if (etapa)
+	{
+		eDebug("[eDVBVolumecontrol] HISI-AIAO ALL %s: %d", etapa, vechi);
+		return;
+	}
+	const int mut = eDVBVolumecontrol::iesiriHisiMute();
+	eDebug("[eDVBVolumecontrol] HISI-AIAO ALL dupa unmute: %d, mut iesiri %d", vechi, mut);
+	bool redare;
+	if (eDVBVolumecontrol::mixerHisiMultibox())
+		redare = true;
+	else if (!access("/sys/module/hi_aiao", F_OK))
+		redare = false;
+	else if (mut == 1)
+		redare = !vechi;  /* another driver variant, all outputs are muted */
+	else
+		return;
+	if (vechi == redare && mut != 1)
+		return;
+	v.value.integer.value[0] = redare;
+	if (ioctl(fd, SNDRV_CTL_IOCTL_ELEM_WRITE, &v) < 0)
+	{
+		eDebug("[eDVBVolumecontrol] HISI-AIAO ALL: scriere esuata (%m)");
+		return;
+	}
+	int dupa = eDVBVolumecontrol::iesiriHisiMute();
+	eDebug("[eDVBVolumecontrol] HISI-AIAO ALL %d -> %d, mut iesiri %d -> %d", vechi, redare, mut, dupa);
+	/* At boot the previous state may remain visible until the first
+	   stream. We return only if an active output was stopped by write. */
+	if (mut == 0 && dupa == 1 && vechi != redare)
+	{
+		v.value.integer.value[0] = vechi;
+		if (ioctl(fd, SNDRV_CTL_IOCTL_ELEM_WRITE, &v) < 0)
+			eDebug("[eDVBVolumecontrol] HISI-AIAO ALL: revenire esuata (%m)");
+	}
+}
+
+/* With the specified stage we read only for diagnostics. Only after unmute do we write. */
+static void mixerHisi(const char *etapa)
+{
+	/* The USB card can be first. We don't touch Master or volume levels. */
+	for (int i = 0; i < 32; ++i)
+	{
+		char cale[32];
+		snprintf(cale, sizeof(cale), "/dev/snd/controlC%d", i);
+		int fd = open(cale, O_RDWR | O_CLOEXEC | O_NONBLOCK);
+		if (fd < 0)
+			continue;
+		snd_ctl_card_info card = {};
+		bool hisi = ioctl(fd, SNDRV_CTL_IOCTL_CARD_INFO, &card) >= 0 &&
+			(!strcmp((char *)card.id, "HISIAIAO") || !strcmp((char *)card.name, "HISI-AIAO"));
+		if (hisi)
+			verificaHisi(fd, etapa);
+		close(fd);
+		if (hisi)
+			break;
+	}
+}
+#endif
+
 #if HAVE_DVB_API_VERSION < 3
 #define VIDEO_DEV "/dev/dvb/card0/video0"
 #define AUDIO_DEV "/dev/dvb/card0/audio0"
@@ -22,14 +131,14 @@
 #include <string.h>
 #include <lib/dvb/hdsdreammeson.h>
 
-/* Dreambox One si Two (configure.ac: HAVE_DREAMBOX_MESON): sunetul il scrie serviciul dreamaudiod in ALSA si il
-   inmulteste cu controlul softvol "Master" al placii 0 (0 = liniste, 255 = 0 dB, 0,2 dB pe pas); audio0 si
-   AUDIO_SET_MIXER nu ajung la el. Volumul si mutul se pun deci in "Master", pe curba amplitudinii
-   (hdsdreammeson::sutimiDb). Controlul il face pluginul softvol la prima deschidere a PCM-ului "dreamhdmi" (asound.conf
-   din alsa-state, meson64): cand lipseste, PCM-ul se deschide si se inchide o data, inainte ca dreamaudiod sa ia placa.
-   libasound vine cu dlopen, ca la egalizator: nicio dependinta noua la constructie; fara ea ramane calea veche. Un
-   volum care n-a ajuns (placa ocupata, controlul inca lipsa) se pune din nou la pornirea sunetului (reaplicaAlsa,
-   din lib/dvb/decoder.cpp). */
+/* Dreambox One and Two (configure.ac: HAVE_DREAMBOX_MESON): audio is written by the dreamaudiod service to ALSA and
+   multiplied by the "Master" softvol control of card 0 (0 = silence, 255 = 0 dB, 0.2 dB per step); audio0 and
+   AUDIO_SET_MIXER do not reach it. Volume and mute are therefore set in "Master", on the amplitude
+   curve (hdsdreammeson::sutimiDb). Control is handled by the softvol plugin at the first opening of the "dreamhdmi" PCM
+   (asound.conf from alsa-state, meson64): when missing, the PCM is opened and closed once, before dreamaudiod takes the
+   card. libasound is loaded via dlopen, like the equalizer: no new build dependencies; without it, the old path remains.
+   A volume that failed to set (card busy, control still missing) is set again when audio starts (reaplicaAlsa,
+   from lib/dvb/decoder.cpp). */
 namespace
 {
 class AlsaVolum
@@ -102,7 +211,7 @@ class AlsaVolum
 		return true;
 	}
 
-	/* 1 pus, 0 controlul lipseste, -1 eroare */
+	/* 1 set, 0 control missing, -1 error */
 	int puneAcum(int nivel, bool mut)
 	{
 		void *mixer = 0;
@@ -120,7 +229,7 @@ class AlsaVolum
 				int tinta = mut ? 0 : nivel;
 				long mic = 0, mare = 0;
 				bool bun = false;
-				/* 0 si mutul: valoarea cea mai mica (0 = liniste in dreamaudiod); altfel pe decibeli, cand se poate */
+				/* 0 and mute: the lowest value (0 = silence in dreamaudiod); otherwise in decibels, when possible */
 				if (tinta > 0 && m_domeniu_db && m_pune_db && m_domeniu_db(e, &mic, &mare) == 0 && mare > mic)
 					bun = m_pune_db(e, hdsdreammeson::sutimiDb(tinta, mic, mare), 0) >= 0;
 				else if (m_domeniu(e, &mic, &mare) >= 0 && mare > mic)
@@ -140,7 +249,7 @@ public:
 		m_urmatorul(0), m_nume(0), m_are_volum(0), m_are_comutator(0), m_domeniu(0), m_domeniu_db(0), m_pune(0),
 		m_pune_db(0), m_comutator(0), m_pcm_open(0), m_pcm_close(0) {}
 
-	/* nivelul 0..100 si mutul in "Master"; true cand au ajuns */
+	/* level 0..100 and mute in "Master"; true when they have arrived */
 	bool pune(int nivel, bool mut)
 	{
 		if (!incarca())
@@ -148,7 +257,7 @@ public:
 		int rez = puneAcum(nivel, mut);
 		if (rez == 0 && m_pcm_open && m_pcm_close)
 		{
-			/* controlul il face softvol la deschiderea PCM-ului lui: o data, fara sa scrie nimic */
+			/* control is handled by softvol at its PCM opening: once, without writing anything */
 			void *pcm = 0;
 			if (m_pcm_open(&pcm, "dreamhdmi", 0 /* SND_PCM_STREAM_PLAYBACK */, 1 /* SND_PCM_NONBLOCK */) >= 0 && pcm)
 				m_pcm_close(pcm);
@@ -180,7 +289,13 @@ eDVBVolumecontrol::eDVBVolumecontrol() : muted(false), pistaPlaciiTacuta(false)
 	leftVol = rightVol = 100;
 	alsaInAsteptare = true;
 #endif
+#ifdef HAVE_HISILICON
+	/* pregatesteSunet applies the saved level and unmutes before
+	   Navigation, only if the user didn't save mute or zero volume. */
+	volumeMute();
+#else
 	volumeUnMute();
+#endif
 #if defined(__sh__)
 	leftVol = rightVol = 100;
 #else
@@ -217,6 +332,17 @@ int eDVBVolumecontrol::checkVolume(int vol)
 	return vol;
 }
 
+// Keep the remote control and saved level independent of the temporary attenuation.
+void eDVBVolumecontrol::setMoviePercent(int percent)
+{
+	percent = checkVolume(percent);
+	if (moviePercent != percent)
+	{
+		moviePercent = percent;
+		setVolume(leftVol, rightVol);
+	}
+}
+
 void eDVBVolumecontrol::setVolume(int left, int right)
 {
 		/* left, right is 0..100 */
@@ -224,8 +350,8 @@ void eDVBVolumecontrol::setVolume(int left, int right)
 	rightVol = checkVolume(right);
 	
 		/* convert to -1dB steps */
-	left = 63 - leftVol * 63 / 100;
-	right = 63 - rightVol * 63 / 100;
+	left = 63 - leftVol * moviePercent * 63 / 10000;
+	right = 63 - rightVol * moviePercent * 63 / 10000;
 		/* now range is 63..0, where 0 is loudest */
 
 #if HAVE_DVB_API_VERSION < 3
@@ -249,7 +375,7 @@ void eDVBVolumecontrol::setVolume(int left, int right)
 	eDebug("Setvolume: %d %d (lin)", mixer.volume_left, mixer.volume_right);
 #endif
 #ifdef HAVE_DREAMBOX_MESON
-	alsaInAsteptare = !alsaVolum.pune(leftVol, muted);
+	alsaInAsteptare = !alsaVolum.pune(leftVol * moviePercent / 100, muted);
 #endif
 
 	int fd = openMixer();
@@ -285,8 +411,26 @@ bool eDVBVolumecontrol::isMuted()
 }
 
 
+static void mutIesiri(bool mut)
+{
+	FILE *f = fopen("/proc/stb/audio/j1_mute", "wb");
+	if (!f)
+		eDebug("cannot open /proc/stb/audio/j1_mute(%m)");
+	else
+	{
+		fprintf(f, "%d", mut ? 1 : 0);
+		fclose(f);
+	}
+#ifdef HAVE_HISILICON
+	mixerHisi(mut ? "dupa mut" : nullptr);
+#endif
+}
+
 void eDVBVolumecontrol::volumeMute()
 {
+#ifdef HAVE_HISILICON
+	mixerHisi("inainte de mut");
+#endif
 	int fd = openMixer();
 #ifdef HAVE_DVB_API_VERSION	
 	ioctl(fd, AUDIO_SET_MUTE, true);
@@ -294,51 +438,36 @@ void eDVBVolumecontrol::volumeMute()
 	closeMixer(fd);
 	muted = true;
 #ifdef HAVE_DREAMBOX_MESON
-	alsaInAsteptare = !alsaVolum.pune(leftVol, true);
+	alsaInAsteptare = !alsaVolum.pune(leftVol * moviePercent / 100, true);
 #endif
 
-	//HACK?
-	FILE *f;
-	if((f = fopen("/proc/stb/audio/j1_mute", "wb")) == NULL) {
-		eDebug("cannot open /proc/stb/audio/j1_mute(%m)");
-		return;
-	}
-	
-	fprintf(f, "%d", 1);
-
-	fclose(f);
+	mutIesiri(true);
 }
 
 void eDVBVolumecontrol::volumeUnMute()
 {
+#ifdef HAVE_HISILICON
+	mixerHisi("inainte de unmute");
+#endif
 	int fd = openMixer();
 #ifdef HAVE_DVB_API_VERSION
-	ioctl(fd, AUDIO_SET_MUTE, pistaPlaciiTacuta ? 1 : 0);   /* pista placii tacuta de egalizator ramane tacuta */
+	ioctl(fd, AUDIO_SET_MUTE, pistaPlaciiTacuta ? 1 : 0);   /* the card track silenced by the equalizer remains silent */
 #endif
 	closeMixer(fd);
 	muted = false;
 #ifdef HAVE_DREAMBOX_MESON
-	alsaInAsteptare = !alsaVolum.pune(leftVol, false);
+	alsaInAsteptare = !alsaVolum.pune(leftVol * moviePercent / 100, false);
 #endif
 
-	//HACK?
-	FILE *f;
-	if((f = fopen("/proc/stb/audio/j1_mute", "wb")) == NULL) {
-		eDebug("cannot open /proc/stb/audio/j1_mute(%m)");
-		return;
-	}
-	
-	fprintf(f, "%d", 0);
-
-	fclose(f);
+	mutIesiri(false);
 }
 
-/* Egalizatorul la canalele TV pe HiSilicon (lib/service/servicedvb.cpp, selectAudioStream): imaginea si sunetul au acelasi
-   player, iar AUDIO_STOP / AUDIO_PLAY pe decodorul de sunet in mijlocul imaginii o opresc 0,3-1,2 s (masurat pe SF8008,
-   16.11.2026, unelte/stb/masoara_inghetare_egalizator.py). AUDIO_SET_MUTE taie acolo numai pista decodorului placii
-   (/proc/msp/sound0: Track(0) master), nu iesirile, si nu opreste imaginea; sunetul egalizatorului e alta pista (ALSA).
-   /proc/stb/audio/j1_mute taie iesirile, deci nu se atinge aici. Tacerea pistei ramane peste zap-uri si peste schimbarea
-   pistei de sunet (masurat), deci se trimite numai la schimbare. */
+/* Equalizer for TV channels on HiSilicon (lib/service/servicedvb.cpp, selectAudioStream): video and audio share the same
+   player, and AUDIO_STOP / AUDIO_PLAY on the audio decoder in the middle of video stops it for 0.3-1.2 s (measured on
+   SF8008, 16.11.2026, tools/stb/masoara_inghetare_egalizator.py). AUDIO_SET_MUTE cuts only the card decoder track there
+   (/proc/msp/sound0: Track(0) master), not the outputs, and does not stop the video; the equalizer audio is a different
+   track (ALSA). /proc/stb/audio/j1_mute cuts the outputs, so it is not touched here. Track silence persists across zaps and
+   audio track changes (measured), so it is sent only on change. */
 void eDVBVolumecontrol::setPistaPlaciiTacuta(bool tacuta)
 {
 	if (tacuta == pistaPlaciiTacuta)
@@ -363,11 +492,11 @@ void eDVBVolumecontrol::volumeToggleMute()
 }
 
 #ifdef HAVE_DREAMBOX_MESON
-/* lib/dvb/decoder.cpp, dupa pornirea sunetului pe Dreambox One/Two: volumul care n-a ajuns in "Master" (la pornirea
-   receptorului controlul inca nu exista) se pune acum, o data */
+/* lib/dvb/decoder.cpp, after audio start on Dreambox One/Two: the volume that did not reach "Master" (at receiver
+   boot the control does not exist yet) is set now, once */
 void eDVBVolumecontrol::reaplicaAlsa()
 {
 	if (alsaInAsteptare)
-		alsaInAsteptare = !alsaVolum.pune(leftVol, muted);
+		alsaInAsteptare = !alsaVolum.pune(leftVol * moviePercent / 100, muted);
 }
 #endif

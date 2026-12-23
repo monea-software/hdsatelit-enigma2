@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #include <lib/dvb/idvb.h>
 #include <dvbsi++/descriptor_tag.h>
 #include <dvbsi++/service_descriptor.h>
@@ -15,6 +15,7 @@
 #include <lib/dvb/scan.h>
 #include <lib/dvb/frontend.h>
 #include <lib/dvb/hdsgrad.h>
+#include <lib/dvb/hdslistetext.h>
 #include <lib/dvb/hdsmultistream.h>
 #include <lib/dvb/hdst2mi.h>
 #include <lib/dvb/hdsscanreguli.h>
@@ -30,7 +31,7 @@
 #include <algorithm>
 #include <errno.h>
 
-/* HDSatelit: steagurile NIT din lib/dvb/hdsretea.h au aceleasi valori ca ale scanarii */
+/* HDSatelit: NIT flags in lib/dvb/hdsretea.h have the same values as the scan. */
 static_assert((int)eDVBScan::scanNetworkSearch == (int)hdsretea::STEAG_CAUTARE_IN_RETEA, "steagul cautarii in retea");
 static_assert((int)eDVBScan::hdsNitInformativ == (int)hdsretea::STEAG_NIT_INFORMATIV, "steagul NIT informativ");
 
@@ -39,8 +40,9 @@ static_assert((int)eDVBScan::hdsNitInformativ == (int)hdsretea::STEAG_NIT_INFORM
 
 DEFINE_REF(eDVBScan);
 
-/* Dovada absentei este mai stricta decat rezultatul pozitiv al scanarii. Cititorul obisnuit poate
-   reuni sectiuni din versiuni diferite; aici o asemenea fotografie ramane necunoscuta. */
+/* Proof of absence is stricter than a positive scan result. The ordinary reader can merge
+   sections from different versions; here such a snapshot remains unknown. Used to mark missing services
+   (hdsMarcareLipsuri) and to clean the bouquets after an emptying (scanRemoveServices). */
 template <class Section> class HdsTabelVerificat: public eTable<Section>
 {
 	bool &m_complet;
@@ -104,17 +106,17 @@ public:
 		m_coerent(true), m_tid(-1), m_ext(-1), m_versiune(-1), m_ultim(-1), m_onid(-1)
 	{ m_complet = false; }
 };
-/* PMT0412A: PID-ul PMT din PAT ramane in cache-ul serviciului gasit (cPMTPID, lamedb c:19): cand PAT-ul transponderului
-   pierde mai tarziu SID-ul (sau vine gol), lib/dvb/pmt.cpp citeste PMT-ul de pe el. Un cache cu numai cPMTPID nu porneste
-   decodorul dintr-un program gol (pmt.cpp, arePidTinute si getProgramInfo). */
+/* PMT0412A: PMT PID from PAT remains in the found service cache (cPMTPID, lamedb c:19): when the transponder PAT later
+   loses the SID (or comes empty), lib/dvb/pmt.cpp reads the PMT from it. A cache with only cPMTPID does not start the
+   decoder from an empty program (pmt.cpp, arePidTinute and getProgramInfo). */
 static void hdsTinePidPmt(eDVBService *s, int pid)
 {
 	if (s && pid >= 0x10 && pid <= 0x1FFE)
 		s->setCacheEntry(eDVBService::cPMTPID, pid);
 }
 
-/* HDSatelit (0.8.0): rata de simboluri a unui transponder de satelit (simboluri/s), 0 la cablu, terestru sau necunoscuta;
-   pentru plafonul tabelelor (lib/dvb/hdsscanreguli.h, timpTabel) */
+/* HDSatelit (0.8.0): symbol rate of a satellite transponder (symbols/s), 0 for cable, terrestrial or unknown;
+   for table ceiling (lib/dvb/hdsscanreguli.h, timpTabel). */
 static long hdsRataSatelit(iDVBFrontendParameters *p)
 {
 	int tip;
@@ -124,10 +126,10 @@ static long hdsRataSatelit(iDVBFrontendParameters *p)
 	return (long)sat.symbol_rate;
 }
 
-/* HDSatelit (SC2, 15.11.2026): NIT-ul scanarii spune jurnalului cand vine prima sectiune, cu network_id (table_id_extension,
-   octetii 3-4), version_number (octetul 5) si cate sectiuni are tabela (last_section_number + 1). Tabela se strange la fel
-   ca inainte (eTable): numai ceasul din hds-scanare.log afla ceva in plus. Din randul de jurnal se vede cat asteapta
-   scanarea dupa restul sectiunilor unei retele deja citite pe alt transponder (cantarirea din STADIU-SC2). */
+/* HDSatelit (SC2, 15.11.2026): Scan NIT tells the log when the first section arrives, with network_id (table_id_extension, bytes
+   3-4), version_number (byte 5) and how many sections the table has (last_section_number + 1). The table is gathered as before
+   (eTable): only the clock in hds-scanare.log finds out anything extra. From the log row, one can see how long the scan waits
+   for the rest of the sections of a network already read on another transponder (weighting from STADIU-SC2). */
 class hdsTabelNit: public eTable<NetworkInformationSection>
 {
 	hdsjscan::Stare &m_jurnal;
@@ -149,14 +151,14 @@ eDVBScan::eDVBScan(iDVBChannel *channel, bool usePAT, bool debug)
 	,m_pmt_running(false), m_abort_current_pmt(false), m_flags(0), m_num_new_services(-1)
 	,m_usePAT(usePAT), m_scan_debug(debug), m_show_add_tsid_onid_check_failed_msg(true)
 {
-	m_hds_cautare = false;  /* pornita de start(); actualizarea din fundal de la zap (pmt.cpp) nu citeste VCT-ul */
+	m_hds_cautare = false;  /* Started by start(); background update from zap (pmt.cpp) does not read VCT. */
 	m_hds_psip_t0 = 0;
 	m_hds_tp_cu_sdt = false;
 	m_hds_namespace_epuizat = false;
 	m_hds_operator_stare = ePyObject();
 	if (m_channel->getDemux(m_demux))
 		SCAN_eDebug("scan: failed to allocate demux!");
-	m_channel->connectStateChange(sigc::mem_fun(*this, &eDVBScan::stateChange), m_stateChanged_connection);
+	m_channel->connectStateChange(sigc::mem_fun(*this, &eDVBScan::hdsStareTuner), m_stateChanged_connection);
 	std::string filename = eEnv::resolve("${sysconfdir}/scan_tp_valid_check.py");
 	FILE *f = fopen(filename.c_str(), "r");
 	if (f)
@@ -186,6 +188,7 @@ void eDVBScan::releaseResources()
 	hdsOpresteVct();
 	hdsOpresteNitAlt();
 	m_SDT = 0; m_PAT = 0; m_BAT = 0; m_NIT = 0; m_PMT = 0;
+	m_hds_previous_sdt = 0;
 	m_stateChanged_connection = 0;
 	m_demux = 0;
 	m_channel = 0;
@@ -288,6 +291,13 @@ eDVBNamespace eDVBScan::buildNamespace(eOriginalNetworkID onid, eTransportStream
 	return eDVBNamespace(hash);
 }
 
+void eDVBScan::hdsStareTuner(iDVBChannel *ch)
+{
+	// After closing filters, the old signal can no longer tune the same TP again.
+	if (!m_hds_in_pauza)
+		stateChange(ch);
+}
+
 void eDVBScan::stateChange(iDVBChannel *ch)
 {
 	int state;
@@ -298,7 +308,7 @@ void eDVBScan::stateChange(iDVBChannel *ch)
 	
 	if (state == iDVBChannel::state_ok)
 	{
-		hdsjscan::semnalPrins(m_hds_jurnal);  /* ceasul tabelelor porneste de aici (SC2) */
+		hdsjscan::semnalPrins(m_hds_jurnal);  /* Table clock starts from here (SC2). */
 		startFilter();
 		m_channel_state = state;
 	} else if (state == iDVBChannel::state_failed)
@@ -308,8 +318,8 @@ void eDVBScan::stateChange(iDVBChannel *ch)
 		const bool hds_refuzat = hds_are_frontend &&
 			!static_cast<eDVBFrontend*>(fe.operator->())->hdsComandaAcceptata();
 		hdsjscan::faraSemnal(m_hds_jurnal, hds_refuzat);
-		/* O singura reluare a transponderului. O prindere temporar pierduta nu trebuie sa scoata canalele din cautare.
-		   Parametrii refuzati de driver nu se repeta; acordul repetat nu trimite o noua comanda de motor. */
+		/* A single transponder retry. A temporarily lost lock should not remove channels from the search. Parameters
+		   rejected by the driver are not repeated; repeated tuning does not send a new motor command. */
 		if (m_hds_cautare && m_ch_current && !m_hds_reincercat && hds_are_frontend)
 		{
 			eDVBFrontend *tuner = static_cast<eDVBFrontend*>(fe.operator->());
@@ -330,12 +340,22 @@ void eDVBScan::stateChange(iDVBChannel *ch)
 			/* unavailable will timeout, anyway. */
 }
 
-/* ATS0312A: un transponder ATSC n-are SDT, NIT si BAT (ATSC A/65: numele vin din VCT, citit oricum, lib/dvb/hdsvct.h).
-   Fara asta cautarea astepta SDT-ul 60 s (cu TSID-ul din PAT) si inca 10 s fara el pe fiecare transponder prins. */
+/* ATS0312A: an ATSC transponder has no SDT, NIT and BAT (ATSC A/65: names come from VCT, read anyway, lib/dvb/hdsvct.h). Without
+   this, the search waited 60s for the SDT (with the TSID from PAT) and another 10s without it on each locked transponder. */
 static bool hdsFaraSdt(const iDVBFrontendParameters *p)
 {
 	int tip;
 	return p && !p->getSystem(tip) && tip == iDVBFrontend::feATSC;
+}
+
+void eDVBScan::hdsPauza(bool da)
+{
+	m_hds_pauza_ceruta = da;
+	if (!da && m_hds_in_pauza)
+	{
+		m_hds_in_pauza = m_hds_fara_tuner = false;
+		nextChannel();
+	}
 }
 
 RESULT eDVBScan::nextChannel()
@@ -345,21 +365,23 @@ RESULT eDVBScan::nextChannel()
 	m_hds_operator_timeout = false;
 
 	m_SDT = 0; m_PAT = 0; m_BAT = 0; m_NIT = 0, m_PMT = 0;
+	m_hds_previous_sdt = 0;
+	m_hds_sdt_retry = false;
 
 	m_ready = 0;
 	m_hds_pat_complet = m_hds_sdt_complet = false;
 
-	/* HDSatelit (0.8.0): VCT-ul transponderului de dinainte (cititorul, plafonul, sectiunile), inainte de orice iesire */
+	/* HDSatelit (0.8.0): VCT of the previous transponder (reader, ceiling, sections), before any exit. */
 	hdsOpresteVct();
 	m_hds_vct.goleste();
 	m_hds_tp_cu_sdt = false;
 	hdsOpresteNitAlt();
 	m_hds_nit_alt_sectiuni.clear();
 
-	/* HDSatelit (0.8.0): PMT-urile ramase de la transponderul de dinainte (pierdut in timpul tabelelor: semnalul cazut si
-	   reacordarea esuata) nu se mai citesc pe cel nou. Pana acum ramaneau in lista, cu m_pmt_running pornit: pe
-	   transponderul urmator se cautau PMT-urile vechi pe PID-urile lor (cate un plafon fiecare), iar cele noi de dinaintea
-	   iteratorului vechi erau sarite, deci canale amestecate sau lipsa. */
+	/* HDSatelit (0.8.0): PMTs remaining from the previous transponder (lost during tables: signal dropped and retuning
+	   failed) are no longer read on the new one. Until now they remained in the list, with m_pmt_running
+	   enabled: on the next transponder, old PMTs were searched on their PIDs (one ceiling each), and new ones before
+	   the old iterator were skipped, hence mixed or missing channels. */
 	m_pmts_to_read.clear();
 	m_hds_pid_pmt.clear();
 	m_pmt_in_progress = m_pmts_to_read.end();
@@ -377,7 +399,7 @@ RESULT eDVBScan::nextChannel()
 		/* check what we need */
 	m_ready_all = readySDT;
 
-	/* HDSatelit: la cautarea in retea si, numai pentru informatie, la cablu pe o frecventa (lib/dvb/hdsretea.h) */
+	/* HDSatelit: during network search and, for information only, on cable on a frequency (lib/dvb/hdsretea.h). */
 	if (hdsretea::asteaptaNit(m_flags))
 		m_ready_all |= readyNIT;
 	
@@ -387,12 +409,12 @@ RESULT eDVBScan::nextChannel()
 	if (m_usePAT)
 		m_ready_all |= readyPAT;
 
-	/* AMRZ (24.11.2026, masurat pe ZGEMMA H8.2H Plus, 13E): ce a adus NIT other (hdsSatelitDinNit) intra in coada abia acum, dupa
-	   lista si NIT-ul actual. Pusa pe loc (in fata cozii) intrarea NIT other schimba ordinea intregii cautari: pe tunerele care
-	   isi aleg singure sistemul varianta ei prindea prima si lista pierdea parametrii buni (12673 V DVB-S2 8PSK 30000 a ajuns
-	   DVB-S QPSK 29900 in lamedb), iar actualizarile din NIT-ul actual (rolloff, FEC, frecventa) cadeau pe alte intrari (7
-	   transpondere pe 13E). addChannelToScan sare acum ce s-a prins, ce n-a avut semnal cu aceiasi parametri si variantele
-	   purtatorilor prinse; restul (purtatoare noi, ca 11470 V 33000 16APSK) se incearca la sfarsit. */
+	/* AMRZ (24.11.2026, measured on ZGEMMA H8.2H Plus, 13E): what NIT other brought (hdsSatelitDinNit) enters the queue only now, after
+	   the list and the current NIT. Placed in place (at the front of the queue), the NIT other entry changes the order of the entire
+	   search: on tuners that choose the system themselves, its variant locked first and the list lost good parameters (12673 V DVB-S2
+	   8PSK 30000 became DVB-S QPSK 29900 in lamedb), and updates from the current NIT (rolloff, FEC, frequency) fell on other entries
+	   (7 transponders on 13E). addChannelToScan now skips what was locked, what had no signal with the same parameters, and the
+	   locked carrier variants; the rest (new carriers, like 11470 V 33000 16APSK) are tried at the end. */
 	if (m_ch_toScan.empty() && !m_hds_nit_alt_amanate.empty())
 	{
 		std::list<std::pair<eDVBChannelID, ePtr<iDVBFrontendParameters> > > amanate;
@@ -402,6 +424,15 @@ RESULT eDVBScan::nextChannel()
 			addChannelToScan(a->first, a->second);
 		SCAN_eDebug("[eDVBScan] NIT other la sfarsit: %d intrari tinute, %d de cautat", (int)amanate.size(),
 			(int)m_ch_toScan.size());
+	}
+
+	// Do not consume queue head and do not save partially, even
+	// if last TP ends while user decides. Also retain NIT results.
+	if (m_hds_pauza_ceruta)
+	{
+		m_hds_in_pauza = true;
+		m_event(evtUpdate);
+		return 0;
 	}
 
 	if (m_ch_toScan.empty())
@@ -419,14 +450,17 @@ RESULT eDVBScan::nextChannel()
 	
 	m_ch_current = m_ch_toScan.front();
 	m_hds_reincercat = false;
-	/* ATSC: numai PAT si PMT-urile; SDT-ul se socoteste citit fara date (startFilter), NIT si BAT nu se asteapta */
+	/* ATSC: only PAT and PMTs; SDT is considered read without data (startFilter), NIT and BAT are not expected. */
 	if (hdsFaraSdt(m_ch_current))
 		m_ready_all = readySDT | readyPAT;
 	
 	m_ch_toScan.pop_front();
 	
-	if (m_channel->getFrontend(fe))
+	if (m_channel->getFrontend(fe) || !fe)
 	{
+		// TP not attempted. On resume, tuner is requested again.
+		m_ch_toScan.push_front(m_ch_current);
+		m_hds_in_pauza = m_hds_fara_tuner = true;
 		m_event(evtFail);
 		return -ENOTSUP;
 	}
@@ -437,7 +471,7 @@ RESULT eDVBScan::nextChannel()
 	hdsjscan::transponder(m_hds_jurnal, m_ch_current, m_new_services.size());
 
 	{
-		/* HDSatelit (urma motorului): motivul acestei acordari */
+		/* HDSatelit (motor trace): reason for this tuning */
 		hdsurma::Motiv hds_motiv("scanare");
 		if (fe->tune(*m_ch_current))
 			return nextChannel();
@@ -467,17 +501,20 @@ RESULT eDVBScan::startFilter()
 			m_flags |= scanOnlyFree;
 	}
 
+	// A lock recovery may restart the filters without calling nextChannel.
+	m_hds_previous_sdt = 0;
+	m_hds_sdt_retry = false;
 	m_SDT = 0;
 	if (startSDT && (m_ready_all & readySDT))
 	{
-		/* ATS0312A: fara SDT pe ATSC, socotit citit inainte de PMT-uri (PMTready poate termina pe loc) */
+		/* ATS0312A: no SDT on ATSC, considered read before PMTs (PMTready can finish immediately). */
 		bool hds_fara_sdt = hdsFaraSdt(m_ch_current);
-		/* PAT-ul bun e tinut minte acum: PMTready(-2) de mai jos poate chema channelDone, care goleste m_ready */
+		/* Good PAT is remembered now: PMTready(-2) below can call channelDone, which clears m_ready. */
 		bool hds_pat_bun = (m_ready & validPAT) != 0;
 		if (hds_fara_sdt)
 			m_ready |= readySDT;
 		else
-			m_SDT = (m_flags & hdsMarcareLipsuri) ?
+			m_SDT = (m_flags & (hdsMarcareLipsuri | scanRemoveServices)) ?
 				new HdsTabelVerificat<ServiceDescriptionSection>(m_scan_debug, m_hds_sdt_complet) :
 				new eTable<ServiceDescriptionSection>(m_scan_debug);
 		int tsid=-1;
@@ -529,10 +566,10 @@ RESULT eDVBScan::startFilter()
 			CONNECT(m_SDT->tableReady, eDVBScan::SDTready);
 		else if (hds_fara_sdt)
 		{
-			/* ATSC: fara PAT bun niciun PMT nu porneste, deci nimeni altcineva n-ar chema channelDone. Iesirea e mereu pe loc:
-			   PAT-ul e deja citit (filtrele de mai jos au pornit la prima chemare), iar channelDone (aici sau din PMTready(-2),
-			   la un PAT fara programe) poate fi trecut deja la transponderul urmator (m_ready golit), caruia filtrele de mai
-			   jos nu-i apartin inca */
+			/* ATSC: without a good PAT no PMT starts, so no one else would call channelDone. Exit is always immediate: PAT is
+			   already read (filters below started at the first call), and channelDone (here or from PMTready(-2), at a PAT
+			   without programs) can already be passed to the next transponder (m_ready cleared), to which the filters below
+			   do not belong yet. */
 			if (!hds_pat_bun)
 				channelDone();
 			return 0;
@@ -544,10 +581,10 @@ RESULT eDVBScan::startFilter()
 		m_PAT = 0;
 		if (m_ready_all & readyPAT)
 		{
-			m_PAT = (m_flags & hdsMarcareLipsuri) ?
+			m_PAT = (m_flags & (hdsMarcareLipsuri | scanRemoveServices)) ?
 				new HdsTabelVerificat<ProgramAssociationSection>(m_scan_debug, m_hds_pat_complet) :
 				new eTable<ProgramAssociationSection>(m_scan_debug);
-			/* plafonul PAT-ului creste la ratele mici (lib/dvb/hdsscanreguli.h, timpTabel) */
+			/* PAT ceiling increases at low rates (lib/dvb/hdsscanreguli.h, timpTabel) */
 			if (m_PAT->start(m_demux, eDVBPATSpec(hdsscanreguli::timpTabel(4000, hdsRataSatelit(m_ch_current)))))
 				return -1;
 			CONNECT(m_PAT->tableReady, eDVBScan::PATready);
@@ -571,19 +608,19 @@ RESULT eDVBScan::startFilter()
 			CONNECT(m_BAT->tableReady, eDVBScan::BATready);
 		}
 
-		/* VCT-ul ATSC citit in paralel cu PAT-ul; ragazul se armeaza la sfarsitul celorlalte tabele */
+		/* ATSC VCT read in parallel with PAT; timeout is armed at the end of the other tables. */
 		hdsPornesteOperatorBat();
 		hdsPornestePsip();
-		/* HDSatelit (0.8.0): NIT-ul altor retele, la cautarea in retea pe satelit; nu intra in m_ready_all */
+		/* HDSatelit (0.8.0): NIT of other networks, during satellite network search; does not enter m_ready_all. */
 		hdsPornesteNitAlt();
 	}
 	return 0;
 }
 
-/* HDSatelit (0.8.0): VCT-ul ATSC cu numele canalelor americane (lib/dvb/hdsvct.h). Cititorul brut pe PID-ul PSIP (0x1FFB,
-   tabelele 0xC0-0xCF) porneste odata cu PAT-ul, numai la cautarea pornita cu start(), pe satelit, cablu si terestru.
-   Numai o sectiune MGT/STT/VCT valida anunta ATSC si permite ragazul dupa celelalte tabele. Fara ea cautarea se termina
-   ca inainte, fara asteptare suplimentara. Un cititor care nu porneste (filtre epuizate) lasa cautarea ca inainte. */
+/* HDSatelit (0.8.0): ATSC VCT with American channel names (lib/dvb/hdsvct.h). The raw reader on the PSIP PID (0x1FFB, tables
+   0xC0-0xCF) starts with the PAT, only during the search started with start(), on satellite, cable and terrestrial. Only
+   a valid MGT/STT/VCT section announces ATSC and allows the timeout after the other tables. Without it, the search ends as
+   before, without additional waiting. A reader that does not start (filters exhausted) leaves the search as before. */
 void eDVBScan::hdsPornestePsip()
 {
 	if (!m_hds_cautare || m_hds_psip || !m_demux)
@@ -607,7 +644,7 @@ void eDVBScan::hdsPornestePsip()
 	m_hds_psip_t0 = hdsjurnal::monotonMs();
 }
 
-/* cititorul si plafonul VCT oprite (sectiunile stranse raman, pentru nume, pana la transponderul urmator) */
+/* VCT reader and ceiling stopped (gathered sections remain, for names, until the next transponder). */
 void eDVBScan::hdsOpresteVct()
 {
 	if (m_hds_psip)
@@ -620,13 +657,13 @@ void eDVBScan::hdsOpresteVct()
 
 void eDVBScan::hdsSectiunePsip(const __u8 *data)
 {
-	/* tamponul cititorului are hdsvct::MAX_SECTIUNE octeti; lungimea si CRC-ul le verifica hdsvct */
+	/* Reader buffer has hdsvct::MAX_SECTIUNE bytes; length and CRC are verified by hdsvct. */
 	int r = m_hds_vct.adauga(data, hdsvct::MAX_SECTIUNE, (long)(hdsjurnal::monotonMs() - m_hds_psip_t0));
 	if (r & hdsvct::Colector::COMPLET)
 	{
 		SCAN_eDebug("[eDVBScan] VCT %02x intreg: TSID %04x, %d canale", m_hds_vct.tabel(), m_hds_vct.tsid(),
 			(int)m_hds_vct.canale().size());
-		/* intai cititorul oprit, apoi transponderul poate trece mai departe; dupa channelDone nimic */
+		/* First reader stopped, then transponder can move on; after channelDone nothing. */
 		hdsOpresteVct();
 		hdsjscan::tabel(m_hds_jurnal, hdsjscan::TABEL_VCT, 0);
 		m_ready_all |= readyVCT;
@@ -636,8 +673,8 @@ void eDVBScan::hdsSectiunePsip(const __u8 *data)
 	}
 }
 
-/* Apelata numai dupa PAT/SDT/NIT/BAT si PMT, inainte de salvarea transponderului. Repetarea unei sectiuni sau a unui
-   callback nu reporneste plafonul. Fara dovada ATSC in paralel sau cu VCT deja intreg nu se mai asteapta. */
+/* Called only after PAT/SDT/NIT/BAT and PMT, before saving the transponder. Repeating a section or callback does not
+   restart the ceiling. Without ATSC proof in parallel or with VCT already full, no further waiting occurs. */
 bool eDVBScan::hdsAsteaptaVct()
 {
 	if (!m_hds_psip || !m_hds_vct.armat() || (m_ready & readyVCT))
@@ -652,7 +689,7 @@ bool eDVBScan::hdsAsteaptaVct()
 	return true;
 }
 
-/* VCT-ul n-a venit intreg in plafon: transponderul se termina fara el */
+/* VCT did not arrive full in the ceiling: transponder ends without it. */
 void eDVBScan::hdsVctPlafon()
 {
 	SCAN_eDebug("[eDVBScan] VCT lipsa sau neintreg dupa ragazul de %d ms", hdsvct::RAGAZ_MS);
@@ -662,7 +699,7 @@ void eDVBScan::hdsVctPlafon()
 	channelDone();
 }
 
-/* canalul din VCT-ul intreg al serviciului sid din acest flux (hdsvct::canalPentru), NULL daca nu e */
+/* Channel from the full VCT of the sid service in this stream (hdsvct::canalPentru), NULL if it is not. */
 const hdsvct::Canal *eDVBScan::hdsCanalVct(int sid)
 {
 	if (!m_hds_vct.complet())
@@ -670,10 +707,10 @@ const hdsvct::Canal *eDVBScan::hdsCanalVct(int sid)
 	return hdsvct::canalPentru(m_hds_vct.canale(), sid, m_hds_vct.tsid(), m_pat_tsid.get());
 }
 
-/* La sfarsitul transponderului, serviciile lui fara nume din SDT (gasite numai in PAT/PMT, cu numele facut din frecventa,
-   sau cu numele din SDT gol) iau numele din VCT (hdsvct::vctCastiga); un nume adevarat din SDT ramane. Numarul canalului
-   (major.minor) este pastrat separat pentru buchetul ATSC; numele global al serviciului ramane neschimbat, iar
-   numele stiut de om. */
+/* At the end of the transponder, its services without names from SDT (found only in PAT/PMT, with the name made from frequency,
+   or with an empty SDT name) take the name from VCT (hdsvct::vctCastiga); a real name from SDT remains. The channel number
+   (major.minor) is kept separately for the ATSC bouquet; the global service name remains unchanged, and the name
+   known to the user. */
 void eDVBScan::hdsNumeleDinVct()
 {
 	if (!m_hds_vct.complet() || !m_chid_current)
@@ -690,7 +727,7 @@ void eDVBScan::hdsNumeleDinVct()
 			continue;
 		if (!c->ascuns && c->major > 0 && c->minor > 0)
 			m_hds_numere_vct[s->first] = std::make_pair(c->major, c->minor);
-		std::string nume = hdsvct::numeCanal(*c);
+		std::string nume = hdslistetext::faraRanduri(hdsvct::numeCanal(*c));
 		SCAN_eDebug("[eDVBScan] VCT: SID %04x sursa %04x canalul %d.%d '%s'%s", sid, c->source_id, c->major, c->minor, nume.c_str(),
 			c->ascuns ? " (ascuns)" : "");
 		if (nume.empty() || !hdsvct::vctCastiga(m_sdt_services.count(s->first) > 0, s->second->m_service_name, sid))
@@ -704,27 +741,89 @@ void eDVBScan::hdsNumeleDinVct()
 void eDVBScan::SDTready(int err)
 {
 	SCAN_eDebug("got sdt %d", err);
-	if (err && m_SDT)
+	// A complete section set can still omit programs advertised by the PAT.
+	// Keep the first usable table until the extra read proves more informative.
+	auto services = [](eTable<ServiceDescriptionSection> *table, bool checkNames) {
+		std::map<unsigned short, bool> result;
+		for (auto section : table->getSections())
+			for (auto service : *section->getDescriptions())
+			{
+				bool &named = result[service->getServiceId()];
+				if (!checkNames)
+					continue;
+				for (auto descriptor : *service->getDescriptors())
+					if (descriptor->getTag() == SERVICE_DESCRIPTOR &&
+						!static_cast<ServiceDescriptor*>(descriptor)->getServiceName().empty())
+						named = true;
+			}
+		return result;
+	};
+	if (m_hds_sdt_retry && !err)
+	{
+		const auto &sections = m_SDT->getSections();
+		if (sections.empty())
+			err = -1;
+		for (auto s : sections)
+			if (!s->getCurrentNextIndicator() || s->getTransportStreamId() != sections.front()->getTransportStreamId() ||
+				s->getOriginalNetworkId() != sections.front()->getOriginalNetworkId() ||
+				s->getVersionNumber() != sections.front()->getVersionNumber())
+				err = -1;
+		if (!err && m_hds_previous_sdt)
+		{
+			auto old = m_hds_previous_sdt->getSections().front();
+			if (old->getTransportStreamId() != sections.front()->getTransportStreamId() ||
+				old->getOriginalNetworkId() != sections.front()->getOriginalNetworkId())
+				err = -1;
+			const auto found = services(m_SDT, true);
+			for (auto entry : services(m_hds_previous_sdt, true))
+			{
+				auto it = found.find(entry.first);
+				if (it == found.end() || (entry.second && !it->second))
+					err = -1;
+			}
+		}
+	}
+	if (!m_hds_sdt_retry && m_SDT)
 	{
 		eDVBTableSpec previous;
-		if (!m_SDT->getSpec(previous)
-			&& (previous.flags & eDVBTableSpec::tfHaveTIDExt))
+		const bool relax = err && !m_SDT->getSpec(previous) && (previous.flags & eDVBTableSpec::tfHaveTIDExt);
+		bool retry = false;
+		if (!relax && m_hds_cautare && (m_ready & validPAT) && !m_pmts_to_read.empty())
 		{
-			// PAT si SDT pot avea TSID diferit. Reluam doar SDT actual.
-			// Fara filtrul TSID, o a doua eroare nu mai reia citirea.
+			const auto found = err ? std::map<unsigned short, bool>() : services(m_SDT, false);
+			for (const auto &pmt : m_pmts_to_read)
+				if (pmt.first && !found.count(pmt.first))
+				{
+					retry = true;
+					break;
+				}
+		}
+		if (relax || retry)
+		{
+			// Preserve the existing TSID workaround. Only a requested scan with
+			// pending programs gets one further chance on the current SDT PID.
+			m_hds_sdt_retry = retry;
+			if (!err)
+				m_hds_previous_sdt = m_SDT;
 			eDVBTableSpec fallback = eDVBSDTSpec();
-			fallback.timeout = hdsscanreguli::timpTabel(10000, hdsRataSatelit(m_ch_current));
-			SCAN_eDebug("SDT pentru TSID %04x lipseste, reluam fara TSID",
-				previous.tidext);
-			m_SDT = (m_flags & hdsMarcareLipsuri) ?
+			fallback.timeout = hdsscanreguli::timpTabel(relax ? 10000 : 2500, hdsRataSatelit(m_ch_current));
+			SCAN_eDebug("retry current SDT, timeout %d ms", fallback.timeout);
+			m_SDT = (m_flags & (hdsMarcareLipsuri | scanRemoveServices)) ?
 				new HdsTabelVerificat<ServiceDescriptionSection>(m_scan_debug, m_hds_sdt_complet) :
 				new eTable<ServiceDescriptionSection>(m_scan_debug);
 			CONNECT(m_SDT->tableReady, eDVBScan::SDTready);
 			if (!m_SDT->start(m_demux, fallback))
 				return;
-			SCAN_eDebug("reluarea SDT actual nu a putut porni");
+			err = -1;
 		}
 	}
+	if (err && m_hds_previous_sdt)
+	{
+		m_SDT = m_hds_previous_sdt;
+		m_hds_sdt_complet = false; // A failed refresh cannot prove absence.
+		err = 0;
+	}
+	m_hds_previous_sdt = 0;
 	hdsjscan::tabel(m_hds_jurnal, hdsjscan::TABEL_SDT, err);
 	if (m_hds_operator_activ && err) m_hds_operator_acoperire_lipsa = true;
 	m_ready |= readySDT;
@@ -795,10 +894,10 @@ void eDVBScan::PMTready(int err)
 				case 0x10: // MPEG 4 Part 2
 				case 0x01: // MPEG 1 video
 				case 0x02: // MPEG 2 video
-				case 0x42: // AVS / AVS+ (decodorul placii)
-				case 0x33: // H.266 VVC (fara decodor)
-				case 0xD2: // AVS2 (fara decodor)
-				case 0xD4: // AVS3 (fara decodor); canalul ramane TV, cu mesajul cu numele formatului, nu radio
+				case 0x42: // AVS / AVS+ (board decoder)
+				case 0x33: // H.266 VVC (no decoder)
+				case 0xD2: // AVS2 (no decoder)
+				case 0xD4: // AVS3 (no decoder); channel remains TV, with the format name message, not radio
 					isvideo = 1;
 					forced_video = 1;
 					//break; fall through !!!
@@ -811,7 +910,7 @@ void eDVBScan::PMTready(int err)
 						forced_audio = 1;
 						isaudio = 1;
 					}
-				case 0x81: // AC3 (ATSC/SCTE, America de Nord): audio si fara descriptorul AC3, ca in OE-Alliance (TC308)
+				case 0x81: // AC3 (ATSC/SCTE, North America): audio even without the AC3 descriptor, as in OE-Alliance (TC308)
 				case 0x87: // E-AC3 (ATSC)
 					if (!isvideo && !forced_audio)
 						isaudio = 1;
@@ -819,8 +918,8 @@ void eDVBScan::PMTready(int err)
 				case 0x06: // PES Private
 				case 0xEA: // TS_PSI_ST_SMPTE_VC1
 				{
-					/* HDSatelit (0.7.5, TC308): descriptorii ATSC AC-3 (0x81) si E-AC-3 (0xCC) pe fluxuri 0x06/0x81/0x87, numai
-					   fara private_data_specifier (0x5F) pe pista, ca in lib/dvb/pmt.cpp: canalul cu un asemenea sunet nu iese "date" */
+					/* HDSatelit (0.7.5, TC308): ATSC AC-3 (0x81) and E-AC-3 (0xCC) descriptors on 0x06/0x81/0x87 streams, only without
+					   private_data_specifier (0x5F) on the track, as in lib/dvb/pmt.cpp: the channel with such audio does not come out as "data" */
 					int hds_tip = (*es)->getType();
 					bool hds_atsc = (hds_tip == 0x06 || hds_tip == 0x81 || hds_tip == 0x87);
 					for (DescriptorConstIterator desc = (*es)->getDescriptors()->begin();
@@ -866,7 +965,7 @@ void eDVBScan::PMTready(int err)
 									isaudio = 1;
 									break;
 								case 0x56432d31: // == 'VC-1'
-								case 0x41563031: // == 'AV01' (AV1 fara decodor: canalul ramane TV, cu mesajul)
+								case 0x41563031: // == 'AV01' (AV1 no decoder: channel remains TV, with message)
 									isvideo = 1;
 									break;
 								default:
@@ -911,7 +1010,7 @@ void eDVBScan::PMTready(int err)
 	}
 	if (err == -1) // timeout or removed by sdt
 	{
-		hdsjscan::pmtLipsa(m_hds_jurnal);  /* PMT-ul care n-a venit in plafonul lui (4 s, mai mult la ratele mici) sau scos de SDT */
+		hdsjscan::pmtLipsa(m_hds_jurnal);  /* PMT that did not arrive within its timeout (4 s, longer at low rates) or removed by SDT */
 		m_pmts_to_read.erase(m_pmt_in_progress++);
 	}
 	else if (m_pmt_running)
@@ -942,7 +1041,7 @@ void eDVBScan::addKnownGoodChannel(const eDVBChannelID &chid, iDVBFrontendParame
 		m_new_channels.insert(std::pair<eDVBChannelID,ePtr<iDVBFrontendParameters> >(chid, feparm));
 }
 
-/* mai jos, langa hdsCelalaltSistem */
+/* below, next to hdsCelalaltSistem */
 static bool hdsAltaVarianta(iDVBFrontendParameters *prins, iDVBFrontendParameters *alt);
 
 /* A terrestrial entry without a frequency is not a carrier to tune, from a list or from NIT. */
@@ -953,7 +1052,7 @@ static bool hdsFrecventaScanare(const iDVBFrontendParameters *feparm, const char
 		return false;
 	if (type == iDVBFrontend::feATSC)
 	{
-		/* ATS0312A: la fel o intrare ATSC fara frecventa (atsc.xml stricat) */
+		/* ATS0312A: likewise an ATSC entry without frequency (corrupted atsc.xml) */
 		eDVBFrontendParametersATSC atsc;
 		if (!feparm->getATSC(atsc) && atsc.frequency)
 			return true;
@@ -967,6 +1066,19 @@ static bool hdsFrecventaScanare(const iDVBFrontendParameters *feparm, const char
 		return true;
 	hdsjurnal::scrief("scanare", hdsjurnal::INFO, "parametri", "intrare terestra fara frecventa din %s omisa; nu trimit acordare la 0 Hz", origine);
 	return false;
+}
+
+/* On the Vu+ BCM45308X auto goes out as QPSK, which does not lock an APSK carrier: with the NIT parameters in place of
+   the 16APSK ones it would no longer be found, or its channels would not start after the search. */
+bool eDVBScan::hdsTineApsk(const eDVBFrontendParametersSatellite &stiut, eDVBFrontendParametersSatellite &nit) const
+{
+	ePtr<iDVBFrontend> fe;
+	if (!hdsscanreguli::pastreazaApsk(stiut.system == eDVBFrontendParametersSatellite::System_DVB_S2, stiut.modulation,
+			nit.system == eDVBFrontendParametersSatellite::System_DVB_S2, nit.modulation) ||
+		!m_channel || m_channel->getFrontend(fe) || !fe || !static_cast<eDVBFrontend*>(fe.operator->())->hdsApskCuS2x())
+		return false;
+	nit.modulation = stiut.modulation;
+	return true;
 }
 
 void eDVBScan::addChannelToScan(const eDVBChannelID &chid, iDVBFrontendParameters *feparm)
@@ -1023,6 +1135,9 @@ void eDVBScan::addChannelToScan(const eDVBChannelID &chid, iDVBFrontendParameter
 		{
 			if (!found_count)
 			{
+				eDVBFrontendParametersSatellite stiut, nit;
+				if (type == iDVBFrontend::feSatellite && !(*i)->getDVBS(stiut) && !feparm->getDVBS(nit) && hdsTineApsk(stiut, nit))
+					((eDVBFrontendParameters*)feparm)->setDVBS(nit);
 				*i = feparm;  // update
 				hdsNoteFromNIT(chid, feparm);
 				SCAN_eDebug("update");
@@ -1053,7 +1168,7 @@ void eDVBScan::addChannelToScan(const eDVBChannelID &chid, iDVBFrontendParameter
 		}
 		else if (hdsAltaVarianta(*i, feparm))
 		{
-			/* NIT-ul anunta alta varianta (rata, sistem, FEC) a unei purtatori deja prinse: nu se adauga (hdsAltaVarianta) */
+			/* NIT announces another variant (rate, system, FEC) of an already caught carrier: not added (hdsAltaVarianta) */
 			SCAN_eDebug("other variant of a scanned carrier");
 			return;
 		}
@@ -1092,8 +1207,8 @@ void eDVBScan::hdsNoteFromNIT(const eDVBChannelID &chid, iDVBFrontendParameters 
 
 static void hdsS2DinNit(const TransportStreamInfo &tsinfo, bool &s2_gasit, int &s2_isi, int &s2_gold);
 
-/* NIT actual pentru raport; la scanarea informativa se retin si parametrii de satelit,
-   pentru salvarea acordarii corecte, fara a extinde lista frecventelor de cautat. */
+/* Current NIT for report; during informative scan, satellite parameters are also retained
+   to save the correct tuning, without extending the list of frequencies to search. */
 void eDVBScan::hdsNoteNIT()
 {
 	if (!m_NIT || !m_ch_current)
@@ -1105,7 +1220,7 @@ void eDVBScan::hdsNoteNIT()
 		int tip;
 		if (hdsretea::adaugaFrecventeleDinNit(m_flags) || m_ch_current->getSystem(tip) || tip != iDVBFrontend::feSatellite)
 			continue;
-		/* NIT informativ: citim parametrii proprii si pentru cautarea oarba, fara alte acordari. */
+		/* Informative NIT: we read our own parameters for blind search as well, without other tunings. */
 		const TransportStreamInfoList &lista = *(*i)->getTsInfo();
 		for (TransportStreamInfoConstIterator ts(lista.begin()); ts != lista.end(); ++ts)
 		{
@@ -1125,10 +1240,10 @@ int eDVBScan::sameChannel(iDVBFrontendParameters *ch1, iDVBFrontendParameters *c
 	int diff;
 	if (ch1->calculateDifference(ch2, diff, exact))
 		return 0;
-	/* HDSatelit (0.8.0): pe satelit frecventele trebuie sa fie in fereastra ratei mai mici (lib/dvb/hdsscanreguli.h,
-	   fereastraUnireKhz): doua purtatoare inguste la 1 MHz una de alta nu mai sunt unite; de la 6 MS/s fereastra e 4 MHz,
-	   ca inainte. NIT9: frecventa si rata se judeca separat (aceeasiIntrare), nu prin suma lor sub 4000: 29900 fata de
-	   30000 kS/s pe aceeasi frecventa e aceeasi intrare */
+	/* HDSatelit (0.8.0): on satellite, frequencies must be within the lower rate window (lib/dvb/hdsscanreguli.h,
+	   fereastraUnireKhz): two narrow carriers at 1 MHz from each other are no longer merged; from 6 MS/s the window is 4 MHz,
+	   as before. NIT9: frequency and rate are judged separately (aceeasiIntrare), not by their sum under 4000: 29900 vs
+	   30000 kS/s on the same frequency is the same entry */
 	int a, b;
 	eDVBFrontendParametersSatellite p, q;
 	if (!ch1->getSystem(a) && !ch2->getSystem(b) && a == iDVBFrontend::feSatellite && b == iDVBFrontend::feSatellite &&
@@ -1140,8 +1255,8 @@ int eDVBScan::sameChannel(iDVBFrontendParameters *ch1, iDVBFrontendParameters *c
 	return 1;
 }
 
-/* Un multiplex terestru prins pe o frecventa: aceeasi frecventa cu celalalt sistem nu se mai incearca (cautarea fara
-   sistem stiut le pune pe amandoua, DVB-T2 si DVB-T), afara de un PLP ales diferit, care e alt multiplex. */
+/* A terrestrial multiplex locked on a frequency: the same frequency with the other system is no longer attempted (search without
+   known system puts both, DVB-T2 and DVB-T), except for a differently chosen PLP, which is a different multiplex. */
 static bool hdsCelalaltSistem(iDVBFrontendParameters *prins, iDVBFrontendParameters *alt)
 {
 	int a, b;
@@ -1156,15 +1271,15 @@ static bool hdsCelalaltSistem(iDVBFrontendParameters *prins, iDVBFrontendParamet
 		&& hdster::aceeasiFrecventa(p.frequency, q.frequency) && hdster::acelasiPlp(p.plp_id, q.plp_id);
 }
 
-/* HDSatelit (SCV, 15.11.2026): aceeasi purtatoare de satelit cu alti parametri. Listele vechi (satellites.xml, lamedb) si
-   NIT-urile altor retele pastreaza pe aceeasi frecventa si polarizare rata, sistemul sau FEC-ul de dinainte (Hotbird 13E:
-   11938 H 27500 langa 11938 H 30000, 12207 H 29900 langa 12207 H 27500). sameChannel nu le uneste (diferenta lui aduna kHz
-   si simboli/s, deci 2500000 la 27500 fata de 30000), iar varianta veche se incerca si se dadea fara semnal dupa 3 s
-   (pe receptorul de probe, Hotbird: 7 din cele 43 fara semnal erau asa, 5 dupa ce varianta buna fusese deja prinsa).
-   Pe aceeasi pozitie, polarizare, flux (ISI, cod Gold) si PLP T2-MI, la cel mult HDS_VARIANTA_KHZ de o purtatoare PRINSA
-   cu rata de macar HDS_VARIANTA_SR_MIN nu poate fi alta purtatoare: banda celei prinse (peste 13 MHz) o acopera.
-   Se sare numai fata de una prinsa (m_ch_scanned), niciodata fata de una fara semnal: o varianta veche moarta nu opreste
-   varianta noua. Fluxurile multistream si PLP-urile T2-MI diferite raman (alt flux pe aceeasi purtatoare = alte canale). */
+/* HDSatelit (SCV, 15.11.2026): same satellite carrier with different parameters. Old lists (satellites.xml, lamedb) and other
+   network NITs keep the previous rate, system, or FEC on the same frequency and polarization (Hotbird 13E: 11938 H 27500 next to
+   11938 H 30000, 12207 H 29900 next to 12207 H 27500). sameChannel does not merge them (its difference adds kHz and symbols/s, so
+   2500000 at 27500 vs 30000), and the old variant was attempted and reported as no signal after 3 s (on the test receiver,
+   Hotbird: 7 of the 43 without signal were like this, 5 after the good variant had already been locked). On the same position,
+   polarization, stream (ISI, Gold code) and T2-MI PLP, at most HDS_VARIANTA_KHZ from a LOCKED carrier with a rate of at least
+   HDS_VARIANTA_SR_MIN, it cannot be another carrier: the bandwidth of the locked one (over 13 MHz) covers it. It is
+   skipped only relative to a locked one (m_ch_scanned), never relative to one without signal: a dead old variant does not stop the
+   new variant. Multistream streams and different T2-MI PLPs remain (different stream on the same carrier = different channels). */
 enum { HDS_VARIANTA_KHZ = 4000, HDS_VARIANTA_SR_MIN = 10000000 };
 
 static bool hdsAltaVarianta(iDVBFrontendParameters *prins, iDVBFrontendParameters *alt)
@@ -1184,7 +1299,7 @@ static bool hdsAltaVarianta(iDVBFrontendParameters *prins, iDVBFrontendParameter
 		&& hdst2mi::aceeasiSelectie(p.t2mi_plp_id, p.t2mi_pid, q.t2mi_plp_id, q.t2mi_pid);
 }
 
-/* HDSatelit (0.8.0): ce stie scanarea si lista de canale despre un transponder de satelit (lib/dvb/hdsscanreguli.h) */
+/* HDSatelit (0.8.0): what the scan and channel list know about a satellite transponder (lib/dvb/hdsscanreguli.h) */
 static hdsscanreguli::Vazut hdsVazut(iDVBFrontendParameters *p)
 {
 	int tip;
@@ -1202,8 +1317,8 @@ static hdsscanreguli::Vazut hdsVazutInLista(iDVBChannelList *db, const eDVBChann
 	return hdsVazut(p);
 }
 
-/* HDSatelit (0.8.0): continutul SDT-ului de acum (fiecare serviciu cu SID-ul, tipul si numele, in ordinea SID), ca doua
-   prinderi cu acelasi TSID si ONID sa se poata deosebi: acelasi continut e acelasi flux */
+/* HDSatelit (0.8.0): current SDT content (each service with SID, type, and name, in SID order), so that two locks
+   with the same TSID and ONID can be distinguished: same content is same stream */
 std::string eDVBScan::hdsContinutSdt()
 {
 	std::map<unsigned short, std::string> servicii;
@@ -1237,15 +1352,15 @@ std::string eDVBScan::hdsContinutSdt()
 	return continut;
 }
 
-/* HDSatelit (0.8.0): acelasi TSID si ONID pe mai multe transpondere ale aceluiasi satelit (de pilda 55.6W in banda C:
-   3925 V, 4015 V, 4050 V). Cu ONID-ul valid namespace-ul nu are frecventa, deci al doilea transponder il suprascria pe
-   primul in lista (canalele unuia disparute sau pornite pe celalalt). Acum transponderul prins primul ramane pe namespace-ul
-   de pana acum, iar al doilea primeste namespace-ul cu frecventa (ca transponderele cu ONID invalid), numai la coliziune
-   adevarata (hdsscanreguli::namespaceCuFrecventa). Fara coliziune totul ramane exact ca inainte (Europa: aceleasi
-   referinte). La sfarsit hdsColiziuniLaSfarsit da namespace-ul de pana acum transponderului pe care lista il avea deja. */
-/* Numai la coliziune: cauta intai referinta aceleiasi purtatoare deja salvata, apoi un loc liber. Partea de frecventa
-   a hash-ului este in MHz, deci doua purtatoare inguste pot avea acelasi hash. Nicio cheie ocupata de alta purtatoare
-   nu se suprascrie. Orbitalul, TSID-ul si ONID-ul raman; getHash si referintele fara coliziuni nu se schimba. */
+/* HDSatelit (0.8.0): same TSID and ONID on multiple transponders of the same satellite (e.g., 55.6W in C-band: 3925 V,
+   4015 V, 4050 V). With valid ONID, the namespace does not have frequency, so the second transponder overwrote the first
+   in the list (channels of one disappeared or started on the other). Now the first caught transponder remains on the previous
+   namespace, and the second receives the namespace with frequency (like transponders with invalid ONID), only on true collision
+   (hdsscanreguli::namespaceCuFrecventa). Without collision, everything remains exactly as before (Europe: same
+   references). At the end, hdsColiziuniLaSfarsit gives the previous namespace to the transponder that the list already had. */
+/* Only in case of collision: search first for the reference of the same already saved carrier, then a free spot. The
+   frequency part of the hash is in MHz, so two narrow carriers can have the same hash. No key occupied by another carrier
+   is overwritten. Orbital, TSID, and ONID remain; getHash and references without collisions do not change. */
 bool eDVBScan::hdsNamespaceFrecventa(const eDVBChannelID &orb, iDVBFrontendParameters *parametri, unsigned long hash,
 	iDVBChannelList *db, eDVBNamespace &ales, bool &in_lista, const eDVBChannelID *elibereaza) const
 {
@@ -1257,7 +1372,7 @@ bool eDVBScan::hdsNamespaceFrecventa(const eDVBChannelID &orb, iDVBFrontendParam
 	for (unsigned int pas = 0; pas < 0x10000; ++pas)
 	{
 		unsigned int jos = ((unsigned int)hash + pas) & 0xFFFF;
-		if (!jos)  /* namespace-ul orbital este rezervat pastratorului din lista */
+		if (!jos)  /* orbital namespace is reserved for the keeper in the list */
 			continue;
 		eDVBNamespace ns((int)(((unsigned int)orb.dvbnamespace.get() & 0xFFFF0000u) | jos));
 		eDVBChannelID candidat(ns, orb.transport_stream_id, orb.original_network_id);
@@ -1287,7 +1402,7 @@ bool eDVBScan::hdsNamespaceFrecventa(const eDVBChannelID &orb, iDVBFrontendParam
 			primul_liber = ns;
 			liber = true;
 		}
-		/* Cazul obisnuit: cheia naturala exista deja pentru aceasta purtatoare. */
+		/* Common case: natural key already exists for this carrier. */
 		if (!pas && in_lista)
 			break;
 	}
@@ -1300,7 +1415,7 @@ bool eDVBScan::hdsNamespaceFrecventa(const eDVBChannelID &orb, iDVBFrontendParam
 bool eDVBScan::hdsNamespaceLaColiziune(eDVBNamespace &ns, eOriginalNetworkID onid, eTransportStreamID tsid,
 	unsigned long hash)
 {
-	/* numai namespace-ul fara frecventa (ONID valid) poate avea coliziuni; cel cu frecventa e deja unic */
+	/* only the namespace without frequency (valid ONID) can have collisions; the one with frequency is already unique */
 	if (!(hash & 0xFFFF) || (unsigned int)ns.get() != (unsigned int)(hash & ~0xFFFFUL))
 		return true;
 	hdsscanreguli::Vazut acum = hdsVazut(m_ch_current);
@@ -1342,7 +1457,7 @@ bool eDVBScan::hdsNamespaceLaColiziune(eDVBNamespace &ns, eOriginalNetworkID oni
 	return true;
 }
 
-/* muta transponderul si serviciile lui gasite in aceasta cautare de pe un (namespace, TSID, ONID) pe altul */
+/* moves the transponder and its services found in this search from one (namespace, TSID, ONID) to another */
 void eDVBScan::hdsMutaCanal(const eDVBChannelID &din, const eDVBChannelID &spre)
 {
 	std::map<eDVBChannelID, HdsTransportVerificat>::iterator verificat = m_hds_verificate.find(din);
@@ -1404,9 +1519,9 @@ void eDVBScan::hdsMutaCanal(const eDVBChannelID &din, const eDVBChannelID &spre)
 	m_last_service = m_new_services.end();
 }
 
-/* HDSatelit (0.8.0): la sfarsitul cautarii, in fiecare grup de coliziune, namespace-ul de pana acum (ns_orb) il pastreaza
-   transponderul pe care lista il avea deja sub el (hdsscanreguli::pastratorNamespace), oricare ar fi fost ordinea
-   cautarii: bucheturile si temporizatoarele omului arata tot ce aratau. Fara intrare in lista: ramane cel prins primul. */
+/* HDSatelit (0.8.0): at the end of the search, in each collision group, the previous namespace (ns_orb) is kept by the
+   transponder that the list already had under it (hdsscanreguli::pastratorNamespace), regardless of the search
+   order: user bouquets and timers show everything they showed. Without entry in the list: the first one caught remains. */
 void eDVBScan::hdsColiziuniLaSfarsit(iDVBChannelList *db)
 {
 	for (std::map<eDVBChannelID, std::list<eDVBChannelID> >::iterator g = m_hds_coliziuni.begin(); g != m_hds_coliziuni.end(); ++g)
@@ -1428,14 +1543,14 @@ void eDVBScan::hdsColiziuniLaSfarsit(iDVBChannelList *db)
 		int i = hdsscanreguli::pastratorNamespace(&grup[0], (int)grup.size(), hdsVazutInLista(db, orb));
 		if (i <= 0)
 			continue;
-		/* primul trece pe namespace-ul cu frecventa lui, iar cel din lista inapoi pe ns_orb */
+		/* the first switches to the namespace with its frequency, and the one in the list back to ns_orb */
 		unsigned long hash = 0;
 		primul->second->getHash(hash);
 		eDVBNamespace ns_primul;
 		bool in_lista = false;
 		if (!hdsNamespaceFrecventa(orb, primul->second, hash, db, ns_primul, in_lista, &chiduri[i]))
 		{
-			/* O lista stricata poate ocupa toate cele 65535 de locuri. Nu scriem primul transponder peste cel din lista. */
+			/* A corrupted list can occupy all 65535 spots. We do not write the first transponder over the one in the list. */
 			eWarning("[eDVBScan] TSID %04x ONID %04x: namespace-uri epuizate, cautarea nu se salveaza",
 				orb.transport_stream_id.get(), orb.original_network_id.get());
 			m_hds_namespace_epuizat = true;
@@ -1453,8 +1568,8 @@ void eDVBScan::hdsColiziuniLaSfarsit(iDVBChannelList *db)
 	m_hds_coliziuni.clear();
 }
 
-/* HDSatelit (0.8.0): o intrare de satelit fara flux (fara descriptorul 0x79) pe purtatoarea multistream a unei intrari stiute
-   cu flux (aceeasi pozitie si polarizare, sub 4 MHz): e aceeasi purtatoare, numai ca fara flux ales */
+/* HDSatelit (0.8.0): a satellite entry without stream (without 0x79 descriptor) on the multistream carrier of a known entry with stream
+   (same position and polarization, under 4 MHz): it is the same carrier, just without a chosen stream */
 static bool hdsFaraFluxPeMultistream(iDVBFrontendParameters *stiut, iDVBFrontendParameters *nou)
 {
 	int a, b;
@@ -1468,10 +1583,10 @@ static bool hdsFaraFluxPeMultistream(iDVBFrontendParameters *stiut, iDVBFrontend
 		p.polarisation == q.polarisation && abs((int)p.frequency - (int)q.frequency) < 4000;
 }
 
-/* HDSatelit (0.8.0): NIT-ul altor retele numai adauga transpondere noi. O intrare deja de cautat ramane cum e (din lista
-   omului sau din NIT-ul actual: campuri pe care un NIT nu le poarta, de pilda PLP-ul T2-MI, nu se pierd; addChannelToScan
-   ar fi suprascris-o), iar o intrare fara flux pe o purtatoare multistream stiuta cu flux (de cautat, cautata sau acordata
-   acum) nu se mai pune. Restul (cautat, fara semnal, acordat acum) il hotaraste addChannelToScan, ca la NIT-ul actual. */
+/* HDSatelit (0.8.0): other network NIT only adds new transponders. An entry already to be scanned remains as is (from the user
+   list or current NIT: fields that a NIT does not carry, e.g., T2-MI PLP, are not lost; addChannelToScan would have overwritten
+   it), and an entry without stream on a known multistream carrier with stream (to be scanned, scanned, or currently tuned) is
+   no longer added. The rest (scanned, no signal, currently tuned) is decided by addChannelToScan, as with the current NIT. */
 bool eDVBScan::hdsStiutPentruNitAlt(iDVBFrontendParameters *feparm)
 {
 	for (std::list<ePtr<iDVBFrontendParameters> >::const_iterator t(m_ch_toScan.begin()); t != m_ch_toScan.end(); ++t)
@@ -1483,8 +1598,8 @@ bool eDVBScan::hdsStiutPentruNitAlt(iDVBFrontendParameters *feparm)
 	return hdsFaraFluxPeMultistream(m_ch_current, feparm);
 }
 
-/* HDSatelit (0.8.0): descriptorul S2 (0x79) al unei intrari din NIT: fluxul (ISI) si indexul secventei Gold ale
-   transponderului din descriptorul de satelit (0x43) al aceleiasi intrari; la NIT-ul actual si la cel al altor retele */
+/* HDSatelit (0.8.0): S2 descriptor (0x79) of an entry from NIT: the stream (ISI) and Gold sequence index of
+   the transponder from the satellite descriptor (0x43) of the same entry; for current NIT and other network NIT */
 static void hdsS2DinNit(const TransportStreamInfo &tsinfo, bool &s2_gasit, int &s2_isi, int &s2_gold)
 {
 	for (DescriptorConstIterator desc = tsinfo.getDescriptors()->begin();
@@ -1501,10 +1616,10 @@ static void hdsS2DinNit(const TransportStreamInfo &tsinfo, bool &s2_gasit, int &
 	}
 }
 
-/* HDSatelit (0.8.0): transponderul anuntat de descriptorul de satelit (0x43) al unei intrari din NIT intra in cautare numai
-   daca e pe satelitul acordat (hdsscanreguli::pozitieDinNit: sub 0,5 grade; la NIT-ul actual si cu steagul est/vest gresit,
-   la NIT-ul altor retele, alta_retea, nu); altfel se arunca. Acelasi drum pentru NIT-ul actual (0x40) si cel al altor
-   retele (0x41). */
+/* HDSatelit (0.8.0): the transponder announced by the satellite descriptor (0x43) of a NIT entry enters the search only if it
+   is on the tuned satellite (hdsscanreguli::pozitieDinNit: under 0,5 degrees; for current NIT and with wrong east/west flag,
+   for other networks' NIT, alta_retea, no); otherwise it is discarded. Same path for current NIT (0x40) and other networks'
+   NIT (0x41). */
 void eDVBScan::hdsSatelitDinNit(SatelliteDeliverySystemDescriptor &d, eOriginalNetworkID onid, eTransportStreamID tsid,
 	bool s2_gasit, int s2_isi, int s2_gold, bool alta_retea)
 {
@@ -1536,8 +1651,8 @@ void eDVBScan::hdsSatelitDinNit(SatelliteDeliverySystemDescriptor &d, eOriginalN
 		&& sat.polarisation == p.polarisation
 		&& abs((int)sat.frequency - (int)p.frequency) < 4000)
 	{
-		// acelasi purtator multistream, fara 0x79: se tine fluxul acordat, altfel transponderul ar intra
-		// in lamedb peste cel acordat, fara flux, si canalele lui n-ar mai porni
+		// same multistream carrier, without 0x79: the tuned stream is kept, otherwise the transponder would enter
+		// lamedb over the tuned one, without stream, and its channels would not start
 		sat.is_id = p.is_id;
 		sat.pls_mode = p.pls_mode;
 		sat.pls_code = p.pls_code;
@@ -1548,8 +1663,8 @@ void eDVBScan::hdsSatelitDinNit(SatelliteDeliverySystemDescriptor &d, eOriginalN
 
 	if (!alta_retea && p.orbital_position == sat.orbital_position)
 	{
-		/* NIT9: descriptorul propriu al transponderului din NIT-ul actual (reteaua lui), pentru intrarile prinse care au
-		   venit numai din NIT other (hdsParametriNitAlt) */
+		/* NIT9: own transponder descriptor from current NIT (its network), for caught entries that came
+		   only from NIT other (hdsParametriNitAlt) */
 		m_hds_nit_propriu[std::make_pair(((unsigned int)onid.get() << 16) | (unsigned int)tsid.get(),
 			sat.orbital_position)] = sat;
 	}
@@ -1566,7 +1681,7 @@ void eDVBScan::hdsSatelitDinNit(SatelliteDeliverySystemDescriptor &d, eOriginalN
 		eDVBChannelID chid(buildNamespace(onid, tsid, hash), tsid, onid);
 		if (alta_retea)
 		{
-			m_hds_nit_alt_amanate.push_back(std::make_pair(chid, ePtr<iDVBFrontendParameters>(feparm)));  /* nextChannel, la sfarsit */
+			m_hds_nit_alt_amanate.push_back(std::make_pair(chid, ePtr<iDVBFrontendParameters>(feparm)));  /* nextChannel, at the end */
 			m_hds_din_nit_alt.push_back(ePtr<iDVBFrontendParameters>(feparm));
 		}
 		else
@@ -1574,11 +1689,11 @@ void eDVBScan::hdsSatelitDinNit(SatelliteDeliverySystemDescriptor &d, eOriginalN
 	}
 }
 
-/* HDSatelit (0.8.0): NIT-ul altor retele (0x41, acelasi PID cu NIT-ul actual), numai la cautarea in retea pe satelit pornita
-   cu start(). Se culege ce vine cat transponderul isi citeste celelalte tabele: nu intra in m_ready_all, deci nu lungeste
-   cautarea. La sfarsitul transponderului (hdsNitAltaRetea) fiecare intrare trece prin hdsSatelitDinNit, cu regula
-   pozitiei fara indreptarea est/vest: transponderele altui satelit se arunca. Ce n-a venit pe un transponder vine pe altul
-   al aceleiasi retele (NIT-ul altor retele se repeta pe fiecare). */
+/* HDSatelit (0.8.0): other networks' NIT (0x41, same PID as current NIT), only during network search on satellite started with start().
+   It collects what comes while the transponder reads its other tables: it does not enter m_ready_all, so it does not lengthen the
+   search. At the end of the transponder (hdsNitAltaRetea) each entry goes through hdsSatelitDinNit, with the position
+   rule without east/west correction: other satellite transponders are discarded. What didn't come on one transponder comes on
+   another of the same network (other networks' NIT repeats on each). */
 enum { HDS_NIT_ALT_MAX_SECTIUNI = 256, HDS_NIT_ALT_MAX_OCTETI = 1024 };
 
 void eDVBScan::hdsPornesteNitAlt()
@@ -1613,8 +1728,8 @@ void eDVBScan::hdsOpresteNitAlt()
 	m_hds_nit_alt_conn = 0;
 }
 
-/* o sectiune NIT other: numai tinuta minte (ultima venita pe fiecare retea si numar de sectiune), cu plafon; nimic
-   altceva nu se schimba aici */
+/* a NIT other section: only kept in memory (last arrived on each network and section number), with timeout;
+   nothing else changes here */
 void eDVBScan::hdsSectiuneNitAlt(const __u8 *data)
 {
 	size_t n = hdsvct::lungimeBuna(data, hdsvct::MAX_SECTIUNE);
@@ -1626,8 +1741,8 @@ void eDVBScan::hdsSectiuneNitAlt(const __u8 *data)
 	m_hds_nit_alt_sectiuni[cheie].assign(data, data + n);
 }
 
-/* la sfarsitul transponderului: transponderele anuntate de NIT-ul altor retele pe satelitul acordat intra in cautare, ca
-   cele din NIT-ul actual; numai cand frecventele din NIT intra in cautare si nu cat lista se mai poate inlocui cu primul
+/* at the end of the transponder: transponders announced by other network NIT on the tuned satellite enter the scan, like those
+   from the current NIT; only when frequencies from NIT enter the scan and not while the list can still be replaced with the first
    NIT (clearToScanOnFirstNIT) */
 void eDVBScan::hdsNitAltaRetea()
 {
@@ -1684,14 +1799,14 @@ void eDVBScan::channelDone()
 			nextChannel();
 			return;
 		}
-		/* ca m_new_channels: ramane continutul transponderului prins primul sub acest chid */
+		/* like m_new_channels: the content of the first locked transponder remains under this chid */
 		m_hds_continut.insert(std::make_pair(eDVBChannelID(dvbnamespace,
 			(**m_SDT->getSections().begin()).getTransportStreamId(),
 			(**m_SDT->getSections().begin()).getOriginalNetworkId()), hdsContinutSdt()));
 		
 		hdsRetineLipsuri(dvbnamespace);
 		SCAN_eDebug("SDT: ");
-		m_hds_tp_cu_sdt = true;  /* numele din VCT de pe acest transponder nu inlocuiesc nume bune in lista */
+		m_hds_tp_cu_sdt = true;  /* names from VCT on this transponder do not replace good names in the list */
 		std::vector<ServiceDescriptionSection*>::const_iterator i;
 		for (i = m_SDT->getSections().begin(); i != m_SDT->getSections().end(); ++i)
 			processSDT(dvbnamespace, **i);
@@ -1705,8 +1820,8 @@ void eDVBScan::channelDone()
 		m_ch_current->getSystem(system);
 		SCAN_eDebug("dumping NIT");
 		hdsNoteNIT();
-		/* HDSatelit: la NIT-ul numai pentru informatie reteaua ramane in colector, dar frecventele anuntate nu intra
-		   in scanare: se scaneaza tot numai ce s-a ales */
+		/* HDSatelit: for NIT only for information, the network remains in the collector, but the announced frequencies do not
+		   enter the scan: only what was chosen is scanned */
 		bool hds_adauga = hdsretea::adaugaFrecventeleDinNit(m_flags);
 		if (hds_adauga && (m_flags & clearToScanOnFirstNIT))
 		{
@@ -1727,7 +1842,7 @@ void eDVBScan::channelDone()
 				eOriginalNetworkID onid = (*tsinfo)->getOriginalNetworkId();
 				eTransportStreamID tsid = (*tsinfo)->getTransportStreamId();
 
-				// descriptorul S2 (0x79) poarta fluxul (ISI) si indexul secventei Gold ale transponderului din 0x43
+				// S2 descriptor (0x79) carries the stream (ISI) and Gold sequence index of the transponder from 0x43
 				bool s2_gasit = false;
 				int s2_isi = hdsms::ISI_FARA_FILTRU, s2_gold = 0;
 				hdsS2DinNit(**tsinfo, s2_gasit, s2_isi, s2_gold);
@@ -1777,8 +1892,8 @@ void eDVBScan::channelDone()
 					}
 					case EXTENSION_DESCRIPTOR:
 					{
-						// retelele DVB-T2 isi anunta multiplexurile in descriptorul T2 (extensia 0x04): PLP-ul si, in
-						// forma lunga, frecventele fiecarei celule (in unitati de 10 Hz); forma scurta n-are frecvente
+						// DVB-T2 networks announce their multiplexes in the T2 descriptor (extension 0x04): PLP and,
+						// in long form, the frequencies of each cell (in 10 Hz units); short form has no frequencies
 						if (system != iDVBFrontend::feTerrestrial)
 							break;
 						if (((ExtensionDescriptor&)**desc).getExtensionTag() != hdster::T2_DESCRIPTOR)
@@ -1865,8 +1980,8 @@ void eDVBScan::channelDone()
 		return;
 
 	SCAN_eDebug("channel done!");
-	/* Un LOCK fara PAT si SDT nu confirma un TS. Pentru purtatoarea SIS cunoscuta se incearca o data forma
-	   Root nativa, prin aceeasi acordare si aceiasi cititori de sectiuni. nextChannel opreste cititorii vechi. */
+	/* A LOCK without PAT and SDT does not confirm a TS. For the known SIS carrier, the native Root form
+	   is attempted once, through the same tuning and same section readers. nextChannel stops old readers. */
 	if (m_hds_cautare && m_usePAT && !m_hds_tp_cu_sdt && !(m_ready & validPAT) && m_ch_current)
 	{
 		eDVBFrontendParametersSatellite sat;
@@ -1892,7 +2007,7 @@ void eDVBScan::channelDone()
 		}
 	}
 
-	/* HDSatelit (0.8.0): transponderele anuntate de NIT-ul altor retele, culese pe acest transponder */
+	/* HDSatelit (0.8.0): transponders announced by other network NIT, collected on this transponder */
 	hdsNitAltaRetea();
 	
 		/* if we had services on this channel, we declare
@@ -1962,7 +2077,7 @@ void eDVBScan::channelDone()
 							parm.frequency/1000,
 							parm.polarisation ? 'V' : 'H',
 							m_pmt_in_progress->first);
-					/* furnizorul e deja UTF-8 (gradul C2 B0): nu mai trece prin convertDVBUTF8 (lib/dvb/hdsgrad.h) */
+					/* provider is already UTF-8 (degree C2 B0): it no longer goes through convertDVBUTF8 (lib/dvb/hdsgrad.h) */
 					pname = hdsgrad::furnizorScanare(parm.system, parm.modulation, parm.frequency,
 						parm.polarisation, parm.orbital_position);
 					break;
@@ -1987,8 +2102,8 @@ void eDVBScan::channelDone()
 				}
 				case iDVBFrontend::feATSC:
 				{
-					/* ATS0312A: forma terestrului (kHz si numarul programului), pe care hdsvct::numeDinFrecventa o recunoaste,
-					   deci numele din VCT il inlocuieste si la o cautare din nou */
+					/* ATS0312A: terrestrial format (kHz and program number), which hdsvct::numeDinFrecventa recognizes,
+					   so the name from VCT replaces it even on a re-scan */
 					eDVBFrontendParametersATSC parm;
 					m_ch_current->getATSC(parm);
 					snprintf(sname, 255, "%d SID 0x%02x",
@@ -1998,18 +2113,18 @@ void eDVBScan::channelDone()
 				}
 			}
 			SCAN_eDebug("name '%s', provider_name '%s'", sname, pname.c_str());
-			service->m_service_name = convertDVBUTF8(sname);
+			service->m_service_name = hdslistetext::faraRanduri(convertDVBUTF8(sname));
 			service->genSortName();
 			service->m_provider_name = pname;
 		}
 
-		/* HDSatelit (0.8.0): numele din VCT-ul ATSC in locul celui facut din frecventa (UTF-8 gata facut, fara convertDVBUTF8),
-		   deja la gasire, ca ecranul cautarii sa-l arate */
+		/* HDSatelit (0.8.0): name from ATSC VCT instead of the one made from frequency (UTF-8 already made, without convertDVBUTF8),
+		   already at finding, so the scan screen shows it */
 		const hdsvct::Canal *hds_canal = hdsCanalVct(m_pmt_in_progress->first);
 		bool hds_vct = hds_canal && !hdsvct::numeCanal(*hds_canal).empty();
 		if (hds_vct)
 		{
-			service->m_service_name = hdsvct::numeCanal(*hds_canal);
+			service->m_service_name = hdslistetext::faraRanduri(hdsvct::numeCanal(*hds_canal));
 			service->genSortName();
 		}
 
@@ -2034,7 +2149,7 @@ void eDVBScan::channelDone()
 		m_pmts_to_read.erase(m_pmt_in_progress++);
 	}
 
-	/* HDSatelit (0.8.0): serviciile din SDT cu numele gol iau si ele numele din VCT; numarul canalului in jurnal */
+	/* HDSatelit (0.8.0): services from SDT with empty name also take the name from VCT; channel number in log */
 	hdsNumeleDinVct();
 
 	if (!m_chid_current)
@@ -2070,8 +2185,8 @@ void eDVBScan::channelDone()
 	}
 
 	{
-		/* SNR-ul si nivelul in randul transponderului, numai la scanarea cu jurnal, o data pe transponder si dupa tabele: atunci
-		   scanarea nu asteapta nimic de la tuner. Cat dureaza citirea se scrie in rand; o citire lenta le opreste pe urmatoarele */
+		/* SNR and level in the transponder row, only during scan with log, once per transponder and after tables: then the scan does not
+		   wait for anything from the tuner. How long the reading takes is written in the row; a slow reading stops the following ones */
 		int hds_snr = -1, hds_nivel = -1;
 		long hds_citire_ms = -1;
 		ePtr<iDVBFrontend> hds_fe;
@@ -2090,7 +2205,7 @@ void eDVBScan::channelDone()
 	{
 		if (hdsAltaVarianta(m_ch_current, *i))
 		{
-			/* alta varianta a purtatorii abia prinse: nu se mai incearca (hdsAltaVarianta) */
+			/* another variant of the just locked carrier: no longer attempted (hdsAltaVarianta) */
 			hdsjscan::variantaSarita(m_hds_jurnal, *i, m_ch_current);
 			m_ch_toScan.erase(i++);
 			continue;
@@ -2107,9 +2222,9 @@ void eDVBScan::channelDone()
 	nextChannel();
 }
 
-/* Punte limitata la start(): eComponentScan deja transmite flags fara schimbare.
-   Cererea Python este efemera; instanta detine criteriul si starea ei pana la distrugere.
-   Nu se citesc setari/disc si nu se schimba ABI-ul componentei sau SWIG. */
+/* Bridge limited at start(): eComponentScan already transmits flags without change.
+   Python request is ephemeral; instance holds its criteria and state until destruction.
+   Settings/disk are not read and component ABI or SWIG are not changed. */
 bool eDVBScan::hdsPreiaOperator()
 {
 	Py_XDECREF(m_hds_operator_stare);
@@ -2124,7 +2239,7 @@ bool eDVBScan::hdsPreiaOperator()
 	hdsOperatorStare("preluata", true);
 	ePyObject c = PyDict_GetItemString(m_hds_operator_stare, "criteriu");
 	if (!c || !PyDict_Check(c)) return false;
-	/* Lambdele primesc pointerul simplu: copia unui ePyObject prinsa prin valoare e const, iar conversia lui nu e. */
+	/* Lambdas receive the simple pointer: the copy of an ePyObject caught by value is const, and its conversion is not. */
 	PyObject *criteriu = c;
 	auto numar = [criteriu](const char *key, int maxim) -> int {
 		ePyObject v = PyDict_GetItemString(criteriu, key);
@@ -2281,7 +2396,7 @@ void eDVBScan::start(const eSmartPtrList<iDVBFrontendParameters> &known_transpon
 	m_hds_operator_acoperire_lipsa = false;
 	if (m_hds_operator_activ)
 	{
-		// Niciodata golire pe transponder/satelit la o lista filtrata.
+		// Never clear on transponder/satellite for a filtered list.
 		m_flags &= ~(scanRemoveServices | scanDontRemoveFeeds | scanDontRemoveUnscanned);
 		if (!hdsPreiaOperator()) { m_event(evtFail); return; }
 	}
@@ -2294,7 +2409,7 @@ void eDVBScan::start(const eSmartPtrList<iDVBFrontendParameters> &known_transpon
 	m_sdt_services.clear();
 	m_hds_nume_vct.clear();
 	m_hds_numere_vct.clear();
-	m_hds_cautare = true;   /* cautarea ceruta citeste si VCT-ul ATSC (hdsPornestePsip) */
+	m_hds_cautare = true;   /* requested search also reads ATSC VCT (hdsPornestePsip) */
 	m_hds_coliziuni.clear();
 	m_hds_continut.clear();
 	m_hds_nit_alt_amanate.clear();
@@ -2341,7 +2456,7 @@ static void hdsBuchetUltimaScanare(iDVBChannelList *db,
 	std::string valoare;
 	bool pornit = ePythonConfigQuery::getConfigValue("config.usage.hds_ultima_scanare", valoare) != 0
 		|| valoare != "False";
-	for (int tip = 1; tip <= 2; ++tip)   /* tipul buchetului: 1 TV (bouquets.tv), 2 radio (bouquets.radio) */
+	for (int tip = 1; tip <= 2; ++tip)   /* bouquet type: 1 TV (bouquets.tv), 2 radio (bouquets.radio) */
 	{
 		bool radio = tip == 2;
 		std::string ext = radio ? "radio" : "tv";
@@ -2376,7 +2491,7 @@ static void hdsBuchetUltimaScanare(iDVBChannelList *db,
 		eBouquet *buchet = NULL;
 		if (db->getBouquet(ref, buchet) || !buchet)
 		{
-			/* incarcarea il trece si in baza de date, chiar daca fisierul nu exista inca */
+			/* loading also moves it to the database, even if the file does not exist yet */
 			eDVBDB *baza = eDVBDB::getInstance();
 			if (baza)
 				baza->loadBouquet(nume.c_str());
@@ -2393,7 +2508,7 @@ static void hdsBuchetUltimaScanare(iDVBChannelList *db,
 		for (std::map<eServiceReferenceDVB, ePtr<eDVBService> >::const_iterator s(gasite.begin()); s != gasite.end(); ++s)
 		{
 			int t = s->first.getServiceType();
-			/* radio: 2 si 0x0A (radio AVC / HE-AAC), ca dRadio si dRadioAvc in OE-Alliance */
+			/* radio: 2 and 0x0A (radio AVC / HE-AAC), as dRadio and dRadioAvc in OE-Alliance */
 			bool post_radio = t == 2 || t == 10;
 			if (post_radio == radio)
 				buchet->m_services.push_back(s->first);
@@ -2402,7 +2517,7 @@ static void hdsBuchetUltimaScanare(iDVBChannelList *db,
 	}
 }
 
-/* Buchetul rezultatului ATSC foloseste numarul virtual, fara a schimba numele din lista generala. */
+/* ATSC result bouquet uses the virtual number, without changing the name in the general list. */
 static void hdsBuchetAtsc(iDVBChannelList *db,
 	const std::map<eServiceReferenceDVB, ePtr<eDVBService> > &gasite,
 	const std::map<eServiceReferenceDVB, std::pair<int, int> > &numere)
@@ -2463,12 +2578,12 @@ static void hdsBuchetAtsc(iDVBChannelList *db,
 	}
 }
 
-/* NIT9 (24.11.2026, ZGEMMA H8.2H Plus, 13E): un transponder prins care a venit numai din NIT-ul altei retele nu-si scrie in
-   lista parametrii din NIT other (pe 12673 V: DVB-S QPSK 29900 in locul lui DVB-S2 8PSK 30000, pe tunerele care isi aleg
-   singure sistemul prinde cu oricare). Ia descriptorul propriu din NIT-ul actual citit pe el, altfel pastreaza ce avea
-   lista (lib/dvb/hdsscanreguli.h, parametriPentruNitAlt); un transponder nou ramane cu parametrii NIT other. Inainte de
-   scanRemoveServices, cat lista mai are transponderul. Descriptorul propriu corecteaza si acordurile initiale/orbe
-   care au pornit ca DVB-S Auto, indiferent daca au venit sau nu din NIT other. */
+/* NIT9 (24.11.2026, ZGEMMA H8.2H Plus, 13E): a caught transponder that came only from another network's NIT does not write its
+   parameters from NIT other to the list (on 12673 V: DVB-S QPSK 29900 instead of DVB-S2 8PSK 30000, on tuners that choose the
+   system themselves it catches with either). It takes its own descriptor from the current NIT read on it, otherwise it keeps
+   what the list had (lib/dvb/hdsscanreguli.h, parametriPentruNitAlt); a new transponder remains with NIT other parameters. Before
+   scanRemoveServices, while the list still has the transponder. The own descriptor also corrects initial/blind tunes that
+   started as DVB-S Auto, regardless of whether they came from NIT other or not. */
 void eDVBScan::hdsParametriNitAlt(iDVBChannelList *db)
 {
 	for (std::map<eDVBChannelID, ePtr<iDVBFrontendParameters> >::iterator ch(m_new_channels.begin());
@@ -2498,27 +2613,28 @@ void eDVBScan::hdsParametriNitAlt(iDVBChannelList *db)
 			lista.orbital_position == acum.orbital_position && lista.polarisation == acum.polarisation &&
 			hdsscanreguli::abatere((long)lista.frequency, (long)acum.frequency) <
 				hdsscanreguli::fereastraUnireKhz((long)lista.symbol_rate, (long)acum.symbol_rate);
-		/* Un acord orb DVB-S Auto poate prinde S2 pe tunerul care detecteaza singur sistemul.
-		   Descriptorul propriu identificat prin ONID/TSID si purtatoare corecteaza si aceste intrari.
-		   Parametrii vechi din lista sunt o rezerva numai pentru NIT other. */
+		/* A DVB-S Auto blind tuning can lock S2 on the tuner that detects the system itself.
+		   Own descriptor identified by ONID/TSID and correct carrier also corrects these entries.
+		   Old parameters from the list are a reserve only for NIT other. */
 		int alegere = hdsscanreguli::parametriPentruScanare(din_nit_alt,
 			propriu != m_hds_nit_propriu.end(), potrivit, in_lista);
 		if (alegere == hdsscanreguli::PARAMETRI_DIN_NIT_ALT)
 			continue;
 		eDVBFrontendParametersSatellite nou = alegere == hdsscanreguli::PARAMETRI_DIN_NIT_PROPRIU ? propriu->second : lista;
-		/* fluxul si PLP-ul T2-MI cu care s-a prins raman (NIT-ul nu poarta PLP-ul, iar fluxul acordat e cel bun) */
+		/* the stream and T2-MI PLP with which it was locked remain (NIT does not carry the PLP, and the tuned stream is the good one) */
 		nou.orbital_position = acum.orbital_position;
 		nou.is_id = acum.is_id;
 		nou.pls_mode = acum.pls_mode;
 		nou.pls_code = acum.pls_code;
 		nou.t2mi_plp_id = acum.t2mi_plp_id;
 		nou.t2mi_pid = acum.t2mi_pid;
+		hdsTineApsk(acum, nou);
 		eDebug("[eDVBScan] parametri salvati: %d %c %d prins, in lista cu %s: %d %d (in loc de %d %d la acordare)",
 			acum.frequency / 1000, acum.polarisation ? 'V' : 'H', acum.symbol_rate / 1000,
 			alegere == hdsscanreguli::PARAMETRI_DIN_NIT_PROPRIU ? "descriptorul propriu din NIT-ul actual" : "parametrii din lista",
 			nou.frequency, nou.symbol_rate, acum.frequency, acum.symbol_rate);
-		/* acelasi obiect (ca ramura terestra din insertInto): legatura cu m_ch_scanned ramane pentru /api/scanare-ultima
-		   (getScannedTransponders, dupa adresa), iar scanRemoveServices sterge cu parametrii buni */
+		/* same object (as terrestrial branch from insertInto): link with m_ch_scanned remains for /api/scanare-ultima
+		   (getScannedTransponders, by address), and scanRemoveServices deletes with good parameters */
 		((eDVBFrontendParameters*)&*ch->second)->setDVBS(nou);
 	}
 }
@@ -2526,7 +2642,7 @@ void eDVBScan::hdsParametriNitAlt(iDVBChannelList *db)
 void eDVBScan::hdsRetineLipsuri(eDVBNamespace ns)
 {
 	eDVBFrontendParametersSatellite sat;
-	if (!(m_flags & hdsMarcareLipsuri) || m_hds_operator_activ || !m_hds_cautare || !m_usePAT ||
+	if (!(m_flags & (hdsMarcareLipsuri | scanRemoveServices)) || m_hds_operator_activ || !m_hds_cautare || !m_usePAT ||
 		!m_hds_pat_complet || !m_hds_sdt_complet || !m_PAT || !m_SDT || !m_ch_current ||
 		m_ch_current->getDVBS(sat) || sat.orbital_position >= 3600 ||
 		m_PAT->getSections().empty() || m_SDT->getSections().empty()) return;
@@ -2540,7 +2656,7 @@ void eDVBScan::hdsRetineLipsuri(eDVBNamespace ns)
 		copie->setDVBS(sat, true);
 		v.parametri = copie;
 	}
-	/* Uniunea protejeaza serviciile anuntate doar in una dintre tabele si cele filtrate FTA. */
+	/* The union protects services announced only in one of the tables and those filtered FTA. */
 	for (std::vector<ProgramAssociationSection*>::const_iterator p = m_PAT->getSections().begin();
 		p != m_PAT->getSections().end(); ++p)
 		for (ProgramAssociationConstIterator s = (*p)->getPrograms()->begin(); s != (*p)->getPrograms()->end(); ++s)
@@ -2562,10 +2678,56 @@ void eDVBScan::hdsAplicaLipsuri(iDVBChannelList *db, bool fundal)
 		lista->hdsMarcheazaLipsuri(v->first, v->second.parametri, v->second.prezente, m_hds_servicii_vechi);
 }
 
+// Without SDT the scan used ONID zero, the full tuning hash and a PMT-derived
+// type. Keep those references usable in existing bouquets after a good scan.
+void eDVBScan::hdsRestoreScanNames(iDVBChannelList *db)
+{
+	for (const auto &entry : m_new_services)
+	{
+		const auto &ref = entry.first;
+		const auto &name = entry.second->m_service_name;
+		if (!m_sdt_services.count(ref) || m_hds_nume_vct.count(ref) || name.empty() || hdsvct::numeDinFrecventa(name))
+			continue;
+		eDVBChannelID channel;
+		ref.getChannelID(channel);
+		auto tuned = m_new_channels.find(channel);
+		unsigned long hash;
+		if (tuned == m_new_channels.end() || tuned->second->getHash(hash))
+			continue;
+		eDVBChannelID fallback(eDVBNamespace((int)hash), channel.transport_stream_id, eOriginalNetworkID(0));
+		// If only this SID was missing, the ONID was known but the type could still change.
+		auto restore = [&](const eDVBChannelID &id) {
+			ePtr<iDVBFrontendParameters> saved;
+			unsigned long oldHash;
+			if (db->getChannelFrontendData(id, saved) || !saved || saved->getHash(oldHash) ||
+				oldHash != hash || !sameChannel(tuned->second, saved))
+				return;
+			eServiceReferenceDVB old = ref;
+			old.set(id);
+			for (int type : {1, 2, 100})
+			{
+				old.setServiceType(type);
+				ePtr<eDVBService> service;
+				if (old == ref || db->getService(old, service) ||
+					(service->m_flags & (eDVBService::dxNoSDT | eDVBService::dxHoldName)) ||
+					!hdsvct::numeDinFrecventa(service->m_service_name))
+					continue;
+				service->m_service_name = name;
+				service->m_service_name_sort = entry.second->m_service_name_sort;
+				if (!entry.second->m_provider_name.empty())
+					service->m_provider_name = entry.second->m_provider_name;
+			}
+		};
+		restore(fallback);
+		if (!(fallback == channel))
+			restore(channel);
+	}
+}
+
 void eDVBScan::insertInto(iDVBChannelList *db, bool dontRemoveOldFlags)
 {
 	if (m_hds_operator_activ && (!m_hds_operator_final || !m_ch_toScan.empty()))
-		return;  // anularea nu aplica un rezultat partial sau nefiltrat
+		return;  // cancellation does not apply a partial or unfiltered result
 	if (m_hds_operator_activ && m_new_services.empty()) return;
 	/* HDSatelit: how many of the found services were not in the channel list before this scan
 	   (summary on the scan screen). Counted before scanRemoveServices clears the scanned positions,
@@ -2577,9 +2739,11 @@ void eDVBScan::insertInto(iDVBChannelList *db, bool dontRemoveOldFlags)
 		m_event(evtFail);
 		return;
 	}
-	/* Inainte de rescrierea parametrilor vechi: acelasi chid pe alt purtator nu este dovada absentei. */
+	/* Before rewriting old parameters: same chid on another carrier is not proof of absence. */
 	hdsAplicaLipsuri(db, dontRemoveOldFlags);
 	hdsParametriNitAlt(db);
+	if (m_hds_cautare && !dontRemoveOldFlags && !m_hds_operator_activ)
+		hdsRestoreScanNames(db);
 	m_num_new_services = 0;
 	for (std::map<eServiceReferenceDVB, ePtr<eDVBService> >::const_iterator
 		service(m_new_services.begin()); service != m_new_services.end(); ++service)
@@ -2588,6 +2752,10 @@ void eDVBScan::insertInto(iDVBChannelList *db, bool dontRemoveOldFlags)
 		if (db->getService(service->first, dvb_service))
 			++m_num_new_services;
 	}
+
+	eDVBDB::hdsServicii hds_before; /* names of the emptied services, for the bouquet entries of those that moved */
+	if ((m_flags & scanRemoveServices) && eDVBDB::getInstance())
+		eDVBDB::getInstance()->hdsFotografieServicii(hds_before);
 
 	if (m_flags & scanRemoveServices)
 	{
@@ -2683,7 +2851,7 @@ void eDVBScan::insertInto(iDVBChannelList *db, bool dontRemoveOldFlags)
 		}
 		if (clearATSC)
 		{
-			/* semnul "toate canalele ATSC" (lib/dvb/hdsatsc.h); terestrul si cablul nu sunt atinse */
+			/* sign "all ATSC channels" (lib/dvb/hdsatsc.h); terrestrial and cable are not touched */
 			eDVBChannelID chid;
 			chid.dvbnamespace = (int)hdsatsc::HDS_ATSC_TOATE;
 			db->removeServices(chid);
@@ -2709,8 +2877,8 @@ void eDVBScan::insertInto(iDVBChannelList *db, bool dontRemoveOldFlags)
 		{
 			case iDVBFrontend::feTerrestrial:
 			{
-				// frecventa (numai cand e posibila: hdster::frecventaSalvata), sistemul (DVB-T / DVB-T2) si PLP-ul spuse de
-				// tuner dupa prindere (getTransponderData)
+				// frequency (only when possible: hdster::frecventaSalvata), system (DVB-T / DVB-T2) and PLP reported by
+				// tuner after locking (getTransponderData)
 				if (it == m_tuner_data.end())
 					break;
 				eDVBFrontendParameters *p = (eDVBFrontendParameters*)&(*ch->second);
@@ -2726,7 +2894,7 @@ void eDVBScan::insertInto(iDVBChannelList *db, bool dontRemoveOldFlags)
 				if (val && PyLong_Check(val))
 				{
 					int plp = hdster::plpNormalizat(parm.system, PyLong_AsLong(val));
-					// un PLP ales la acordare ramane cand driverul nu-l spune
+					// a PLP chosen at tuning remains when the driver does not tell it
 					if (plp >= 0 || parm.plp_id < 0)
 						parm.plp_id = plp;
 				}
@@ -2734,7 +2902,7 @@ void eDVBScan::insertInto(iDVBChannelList *db, bool dontRemoveOldFlags)
 				p->setDVBT(parm);
 				break;
 			}
-			case iDVBFrontend::feATSC:  // ATSC: ramane ce s-a acordat (sistemul si modulatia din lista)
+			case iDVBFrontend::feATSC:  // ATSC: what was tuned remains (system and modulation from the list)
 			case iDVBFrontend::feSatellite: // no update of any transponder parameter yet
 			case iDVBFrontend::feCable:
 				break;
@@ -2755,16 +2923,16 @@ void eDVBScan::insertInto(iDVBChannelList *db, bool dontRemoveOldFlags)
 		ePtr<eDVBService> dvb_service;
 		if (!db->getService(service->first, dvb_service))
 		{
-			/* Un rezultat pozitiv ridica marcajul inclusiv la actualizarea din fundal. Numele tinut ramane. */
+			/* A positive result raises the flag including during background update. The kept name remains. */
 			dvb_service->m_flags &= ~eDVBDB::hdsServiciuLipsa;
 			if (dvb_service->m_flags & eDVBService::dxNoSDT)
 				continue;
-			/* HDSatelit (0.8.0): un nume gol din SDT (o recautare cu semnal slab, un descriptor cu numele gol) sau numele
-			   facut din frecventa al unui serviciu gasit numai in PAT nu sterge numele bun din lista; un nume adevarat din
-			   SDT il inlocuieste ca inainte. La fel furnizorul gol. */
+			/* HDSatelit (0.8.0): an empty name from SDT (a re-scan with weak signal, a descriptor with empty name) or the name
+			   made from frequency of a service found only in PAT does not erase the good name from the list; a real name from
+			   SDT replaces it as before. Same for empty provider. */
 			bool hds_din_sdt = m_sdt_services.count(service->first) > 0;
-			/* HDSatelit (0.8.0): numele din VCT-ul ATSC inlocuieste numai un nume gol sau facut din frecventa, iar pe un
-			   transponder fara SDT orice nume (hdsvct::vctInlocuiesteInLista); un nume bun din lista ramane */
+			/* HDSatelit (0.8.0): name from ATSC VCT replaces only an empty name or one made from frequency, and on a
+			   transponder without SDT any name (hdsvct::vctInlocuiesteInLista); a good name from the list remains */
 			std::map<eServiceReferenceDVB, bool>::const_iterator hds_vct = m_hds_nume_vct.find(service->first);
 			bool hds_nume_bun = hds_vct != m_hds_nume_vct.end() ?
 				hdsvct::vctInlocuiesteInLista(dvb_service->m_service_name, hds_vct->second) : hds_din_sdt;
@@ -2778,7 +2946,7 @@ void eDVBScan::insertInto(iDVBChannelList *db, bool dontRemoveOldFlags)
 				dvb_service->m_provider_name = service->second->m_provider_name;
 			if (service->second->m_ca.size())
 				dvb_service->m_ca = service->second->m_ca;
-			/* PMT0412A: PID-ul PMT gasit acum in PAT trece si pe serviciul din lista (celelalte PID-uri tinute minte raman) */
+			/* PMT0412A: the PMT PID found now in PAT also passes to the service in the list (other remembered PIDs remain) */
 			int hds_pid_pmt = service->second->getCacheEntry(eDVBService::cPMTPID);
 			if (hds_pid_pmt != -1 && dvb_service->getCacheEntry(eDVBService::cPMTPID) != hds_pid_pmt)
 				dvb_service->setCacheEntry(eDVBService::cPMTPID, hds_pid_pmt);
@@ -2805,18 +2973,19 @@ void eDVBScan::insertInto(iDVBChannelList *db, bool dontRemoveOldFlags)
 			eDVBFrontendParametersSatellite sat;
 			if (!(*t)->getDVBS(sat)) pozitii.insert(sat.orbital_position);
 		}
-		for (std::list<ePtr<iDVBFrontendParameters> >::const_iterator t = m_ch_unavailable.begin(); t != m_ch_unavailable.end(); ++t)
-		{
-			eDVBFrontendParametersSatellite sat;
-			if (!(*t)->getDVBS(sat)) pozitii.insert(sat.orbital_position);
-		}
+		/* The proof that a service is gone: PAT and SDT of its transponder, both complete (hdsRetineLipsuri). They also hold
+		   the services this search does not save (encrypted ones, with "only free"). No proof, no change in the bouquets. */
+		std::map<eDVBChannelID, std::set<int> > citite;
+		for (std::map<eDVBChannelID, HdsTransportVerificat>::const_iterator v = m_hds_verificate.begin(); v != m_hds_verificate.end(); ++v)
+			citite[v->first] = v->second.prezente;
 		if (lista)
 			for (std::set<unsigned int>::const_iterator p = pozitii.begin(); p != pozitii.end(); ++p)
-				lista->hdsCurataCanaleCautate(*p, m_flags & scanDontRemoveFeeds);
+				lista->hdsCurataCanaleCautate(*p, m_flags & scanDontRemoveFeeds, hds_before, m_new_services,
+					m_flags & scanDontRemoveUnscanned, citite);
 	}
 
-	/* HDSatelit (0.7.5): "Last Scanned" numai dupa o scanare ceruta, nu la actualizarea listei din fundal (pmt.cpp,
-	   dontRemoveOldFlags = true), ca in OE-Alliance (!backgroundscanresult) */
+	/* HDSatelit (0.7.5): "Last Scanned" only after a requested scan, not during background list update (pmt.cpp,
+	   dontRemoveOldFlags = true), as in OE-Alliance (!backgroundscanresult) */
 	if (!dontRemoveOldFlags && !m_hds_operator_activ)
 	{
 		hdsBuchetUltimaScanare(db, m_new_services);
@@ -2875,10 +3044,11 @@ RESULT eDVBScan::processSDT(eDVBNamespace dvbnamespace, const ServiceDescription
 				{
 					ServiceDescriptor &d = (ServiceDescriptor&)**desc;
 					ref.setServiceType(d.getServiceType());
-					service->m_service_name = convertDVBUTF8(d.getServiceName());
+					/* names on one row: some SDTs carry CR/LF in the name (AS1028, Viasat History HD) */
+					service->m_service_name = hdslistetext::faraRanduri(convertDVBUTF8(d.getServiceName()));
 					service->genSortName();
 
-					service->m_provider_name = convertDVBUTF8(d.getServiceProviderName());
+					service->m_provider_name = hdslistetext::faraRanduri(convertDVBUTF8(d.getServiceProviderName()));
 					SCAN_eDebug("name '%s', provider_name '%s'", service->m_service_name.c_str(), service->m_provider_name.c_str());
 					break;
 				}
@@ -2901,7 +3071,7 @@ RESULT eDVBScan::processSDT(eDVBNamespace dvbnamespace, const ServiceDescription
 				}
 			}
 
-			/* PMT0412A: PID-ul PMT din PAT-ul acestui transponder */
+			/* PMT0412A: the PMT PID from the PAT of this transponder */
 			std::map<unsigned short, unsigned short>::const_iterator hds_pid = m_hds_pid_pmt.find(service_id);
 			if (hds_pid != m_hds_pid_pmt.end())
 				hdsTinePidPmt(service, hds_pid->second);

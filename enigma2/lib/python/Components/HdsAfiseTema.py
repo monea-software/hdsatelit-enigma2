@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Afise din serviciul propriu Despre film, fara cereri de retea pe firul GUI."""
+"""Posters from the own Movie Info service, without network requests on the GUI thread."""
 from collections import OrderedDict
 import os
 import queue
@@ -23,7 +23,7 @@ _ultima = 0.0
 
 
 def descriere(sursa, index=0):
-	"""Instantaneu de text pe firul principal; niciun obiect enigma2 nu pleaca pe lucrator."""
+	"""Text snapshot on the main thread; no enigma2 object leaves for the worker."""
 	try:
 		from Components import HdsDespreFilm as D
 		if index == 0:

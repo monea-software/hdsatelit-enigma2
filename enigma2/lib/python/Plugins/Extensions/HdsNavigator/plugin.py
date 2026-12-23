@@ -2,20 +2,20 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsNavigator: navigatorul web pe televizor (WPE WebKit, pachetul hds-navigator, care vine cu imaginea).
+# HdsNavigator: web browser on TV (WPE WebKit, hds-navigator package, which comes with the image).
 #
-# Fisierul acesta se importa la pornirea receptorului, ca toate pluginurile, deci tine numai setarile
-# (config.plugins.hdsnavigator, fara nimic pe disc) si functiile de deschidere. Ecranele si pornirea
-# navigatorului (ecrane.py, lansator.py) se importa abia la prima chemare; procesul navigatorului nu exista pana
-# atunci si se opreste de tot la inchidere.
+# This file is imported at receiver boot, like all plugins, so it only holds settings
+# (config.plugins.hdsnavigator, nothing on disk) and opening functions. Screens and browser startup
+# (ecrane.py, lansator.py) are imported only at the first call; the browser process does not exist until
+# then and stops completely at shutdown.
 #
-# Navigatorul e o functie a imaginii: se deschide numai din meniu si din interfata web, nu din lista de extensii.
-# Cine deschide:
-#   - meniul: Media > „Navigator web” si Setari > Surse Internet > „Setări navigator web” (data/menu.xml, prin
+# The browser is an image function: it opens only from the menu and web interface, not from the extensions list.
+# Who opens:
+#   - menu: Media > "Web navigator" and Settings > Internet Sources > "Web navigator settings" (data/menu.xml, via
 #     Screens/HdsNavigatorWeb.py): deschideNavigator, deschideSetari;
-#   - butonul din ecranul camului (Albastru): deschideInterfataCam;
-#   - interfata web (HdsWebControl/navigator_web.py, /browser): „Deschide pe televizor”;
-#   - meniul „Aplicații” (Screens/HdsAplicatii.py) si pagina web /tv-apps: deschideAplicatie (0.7.5).
+#   - button in the cam screen (Blue): deschideInterfataCam;
+#   - web interface (HdsWebControl/navigator_web.py, /browser): "Open on TV";
+#   - "Applications" menu (Screens/HdsAplicatii.py) and web page /tv-apps: deschideAplicatie (0.7.5).
 
 from . import setari as S
 
@@ -23,23 +23,23 @@ S.initConfig()
 
 
 def deschideNavigator(session, adresa=None, **kwargs):
-	"""Navigatorul obisnuit: `adresa`, altfel pagina de pornire din setari."""
+	"""Standard navigator: `adresa`, otherwise the homepage from settings."""
 	from .ecrane import HdsNavigatorEcran
 	from . import lansator as L
 	return session.open(HdsNavigatorEcran, L.MOD_OBISNUIT, adresa)
 
 
 def deschideInterfataCam(session, port=None, **kwargs):
-	"""Interfata web a camului care ruleaza, gasita la rulare (fara nume, porturi sau parole scrise in imagine);
-	`port` alege una dintre interfete cand sunt mai multe (butonul de pe cardul ei din interfata web)."""
+	"""Web interface of the running CAM, found at runtime (no names, ports or passwords written in the image); `port`
+	chooses one of the interfaces when there are several (button on its card in the web interface)."""
 	from .ecrane import HdsNavigatorEcran
 	from . import lansator as L
 	return session.open(HdsNavigatorEcran, L.MOD_CAM, None, port)
 
 
 def deschideAplicatie(session, aplicatie, **kwargs):
-	"""O aplicatie din meniul „Aplicații” (scurtatura din Components/HdsAplicatii), pe tot ecranul; EXIT intoarce
-	ecranul de unde a fost deschisa."""
+	"""An application from the "Applications" menu (shortcut in Components/HdsAplicatii), full screen; EXIT returns the
+	screen from where it was opened."""
 	from .ecrane import HdsNavigatorEcran
 	from . import lansator as L
 	return session.open(HdsNavigatorEcran, L.MOD_APLICATIE, aplicatie["url"], None, aplicatie)
@@ -51,6 +51,6 @@ def deschideSetari(session, **kwargs):
 
 
 def Plugins(**kwargs):
-	"""Fara descriptori: navigatorul nu apare in lista de extensii si nici la tasta albastra. Fisierul se incarca tot la
-	pornire (setarile de mai sus), ca interfata web si Caută setări sa le gaseasca."""
+	"""No descriptors: the browser does not appear in the extensions list nor at the blue key. The file is loaded at
+	startup (settings above), so the web interface and Search settings can find them."""
 	return []

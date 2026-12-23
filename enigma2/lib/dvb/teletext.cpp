@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #include <lib/base/eerror.h>
 #include <lib/dvb/teletext.h>
 #include <lib/dvb/hdsteletext.h>
@@ -291,7 +291,7 @@ void eDVBTeletextParser::processPESPacket(__u8 *pkt, int len)
 
 		int M = magazine_and_packet_address & 7,
 			Y = magazine_and_packet_address >> 3;
-		/* HDSatelit (teletext-1): pachetul intreg (adresa si datele) si memoriei paginilor (lib/dvb/hdsteletext.h) */
+		/* HDSatelit (teletext-1): the entire packet (address and data) and page memory (lib/dvb/hdsteletext.h) */
 		eHdsTeletext::getInstance()->adauga(this, data - 2);
 //			eDebug("line %d, framing code: %02x, M=%02x, Y=%02x", line_offset, framing_code, m_M, m_Y);
 

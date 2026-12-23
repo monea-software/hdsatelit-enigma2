@@ -21,8 +21,19 @@ LICENSE = "GPL-2.0-only"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-2.0-only;md5=801f80980d171dd6425610833a22dbe6"
 COMPATIBLE_MACHINE = "^(spark)$"
 PACKAGE_ARCH = "${MACHINE_ARCH}"
-PR = "r7"
-SRC_URI = "file://modules-load-spark.conf file://modprobe-spark.conf file://devinit file://spark-placa \
+PR = "r8"
+# MDE1912B (19.12.2026): the module list and parameters are per board (Open Vision 7.7 r435 images of spark7162 and
+# atevio7500, R/STUDIU-MDE1912B.md); on spark the names below expand to the same files as before. They are always installed
+# as _spark.conf, the name the image checks look for.
+HDS_PLACA_MODULE = "spark"
+# A resident kernel owns the board-specific pinout and reserved memory.
+HDS_PLACA_MODULE:skylink7111 = "skylink7111"
+HDS_PLACA_MODULE:spark7162 = "spark7162"
+HDS_PLACA_MODULE:atevio7500 = "atevio7500"
+HDS_SPARK_KV = "2.6.32.81_stm24_0217"
+HDS_SPARK_KV:spark7162 = "2.6.32.81_stm24_0218"
+HDS_SPARK_KV:atevio7500 = "2.6.32.81_stm24_0218"
+SRC_URI = "file://modules-load-${HDS_PLACA_MODULE}.conf file://modprobe-${HDS_PLACA_MODULE}.conf file://devinit file://spark-placa \
     file://devinit-start.c file://hds-salut-static.c"
 S = "${UNPACKDIR}"
 inherit update-rc.d deploy
@@ -48,17 +59,27 @@ do_deploy() {
 addtask deploy after do_compile before do_build
 do_install() {
 	install -d ${D}${sysconfdir}/modules-load.d ${D}${sysconfdir}/modprobe.d ${D}/bin ${D}${sysconfdir}/init.d
-	install -m 0644 ${UNPACKDIR}/modules-load-spark.conf ${D}${sysconfdir}/modules-load.d/_spark.conf
-	install -m 0644 ${UNPACKDIR}/modprobe-spark.conf ${D}${sysconfdir}/modprobe.d/_spark.conf
+	install -m 0644 ${UNPACKDIR}/modules-load-${HDS_PLACA_MODULE}.conf ${D}${sysconfdir}/modules-load.d/_spark.conf
+	install -m 0644 ${UNPACKDIR}/modprobe-${HDS_PLACA_MODULE}.conf ${D}${sysconfdir}/modprobe.d/_spark.conf
 	install -m 0755 ${B}/devinit-start ${D}/bin/devinit
 	install -m 0755 ${UNPACKDIR}/devinit ${D}/bin/devinit.sh
 	install -m 0755 ${B}/hds-salut-static ${D}/bin/hds-salut-static
 	install -m 0755 ${UNPACKDIR}/spark-placa ${D}${sysconfdir}/init.d/spark-placa
 }
 FILES:${PN} = "${sysconfdir}/modules-load.d ${sysconfdir}/modprobe.d /bin/devinit /bin/devinit.sh /bin/hds-salut-static ${sysconfdir}/init.d"
+# MDE1912B (19.12.2026): on the Fortis HS8200 (atevio7500, started from a USB stick) the ST231 firmware is also loaded from rcS
+# when the loader does not give init=/bin/devinit (files/spark-firmware-rezerva, S03: after sysfs.sh S02 mounts /proc, before modutils.sh S06); a direct rcS.d
+# link, so the update-rc.d of spark-placa and the other machines stay as they are
+SRC_URI:append:atevio7500 = " file://spark-firmware-rezerva"
+do_install:append:atevio7500() {
+	install -m 0755 ${UNPACKDIR}/spark-firmware-rezerva ${D}${sysconfdir}/init.d/spark-firmware-rezerva
+	install -d ${D}${sysconfdir}/rcS.d
+	ln -sf ../init.d/spark-firmware-rezerva ${D}${sysconfdir}/rcS.d/S03spark-firmware-rezerva
+}
+FILES:${PN}:append:atevio7500 = " ${sysconfdir}/rcS.d"
 # ustslave (recipes-spark/duckbox, Duckbox-Developers/apps) incarca firmware-ul ST231 din /bin/devinit; modutils.sh
 # (modutils-initscripts, S06) incarca lista din modules-load.d; mkswap/swapon/mknod/ip vin din busybox
 RDEPENDS:${PN} = "spark-bin-drivere spark-bin-firmware ustslave modutils-initscripts"
 pkg_postinst_ontarget:${PN}() {
-	depmod -a 2.6.32.81_stm24_0217 || true
+	depmod -a ${HDS_SPARK_KV} || true
 }

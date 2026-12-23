@@ -2,24 +2,24 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# setari_copie_web.py: starea setarilor puse la loc din copie in interfata web (HdsWebControl).
+# setari_copie_web.py: status of settings restored from backup in the web interface (HdsWebControl).
 #
-# Orice ecran sau setare de pe receptor are pereche in interfata web. Pe televizor: ecranul „Import Canale si Setari”
-# (Plugins/Extensions/HdsImportSetari) arata in descriere setarile care asteapta repornirea interfetei, proba lor si
-# setarile scoase de garda de caderi. Aici: aceeasi stare, din aceeasi logica (Components/HdsSetariDinCopie.py), si
-# repornirea interfetei, dupa care tools/enigma2.sh le uneste peste settings.
+# Every screen or setting on the receiver has a counterpart in the web interface. On TV: "Import Channels and Settings"
+# screen (Plugins/Extensions/HdsImportSetari) shows in the description the settings awaiting interface restart, their test,
+# and settings removed by the crash guard. Here: same status, from the same logic (Components/HdsSetariDinCopie.py), and
+# interface restart, after which tools/enigma2.sh merges them over settings.
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/settings-from-backup              starea (numere si texte; niciodata cheile sau valorile)
-#   POST /api/settings-from-backup-restart   reporneste interfata (TryQuitMainloop 3, ca din meniu)
-#   GET  /settings-from-backup                  pagina
+# Routes (common gateway of HdsJsonResource; anything that changes something requires cookie, POST, same origin,
+#   and CSRF header): GET /api/settings-from-backup status (numbers and texts; never keys or values)
+#   POST /api/settings-from-backup-restart restarts the interface (TryQuitMainloop 3, like
+#   from the menu) GET /settings-from-backup page
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2; citirea e scurta (un fisier mic si doua stat). Fisierul nu
-# importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (M).
+# THREAD: render_GET / render_POST runs on the enigma2 thread; reading is short (one small file and two stats). The file
+# imports nothing from enigma2 on load: PC tests provide their own module (M).
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (probele de pe PC)."""
+	"""Translation enigma2 (_ function from builtins), or the text itself if it doesn't exist (PC probes)."""
 	if not text:
 		return text or ""
 	try:
@@ -36,7 +36,7 @@ def _m(M=None):
 
 
 def stare(M=None):
-	"""Pentru GET /api/settings-from-backup."""
+	"""For GET /api/settings-from-backup."""
 	M = _m(M)
 	st = M.stare()
 	return {
@@ -49,17 +49,17 @@ def stare(M=None):
 
 
 def reporneste(sesiune):
-	"""POST /api/settings-from-backup-restart: aceeasi repornire ca /api/acceleration-restart."""
+	"""POST /api/settings-from-backup-restart: same reboot as /api/acceleration-restart."""
 	from .accel_web import reporneste as _reporneste
 	return _reporneste(sesiune)
 
 
 def rute(baza, resource, M=None, sesiune=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py;
-	`sesiune` e o functie care intoarce sesiunea enigma2 (plugin._sesiune se pune abia la pornirea sesiunii)."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py;
+	`sesiune` is a function that returns the enigma2 session (plugin._session is set only at session startup)."""
 
 	class StareResource(baza):
-		"""GET /api/settings-from-backup: numai citire."""
+		"""GET /api/settings-from-backup: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -77,10 +77,10 @@ def rute(baza, resource, M=None, sesiune=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class PaginaResource(resource.Resource):
-		"""GET /settings-from-backup: pagina „Setările importate”."""
+		"""GET /settings-from-backup: "Imported settings" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -94,7 +94,7 @@ def rute(baza, resource, M=None, sesiune=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /watchdog si /acceleration."""
+	"""Same gate as /watchdog and /acceleration."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -198,11 +198,11 @@ setInterval(citeste, 10000);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -233,10 +233,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

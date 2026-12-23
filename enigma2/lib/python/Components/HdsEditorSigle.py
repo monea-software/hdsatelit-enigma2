@@ -2,38 +2,38 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsEditorSigle.py: siglele canalelor (piconurile) in editorul de canale: sigla pusa pe un canal (un fisier PNG ales
-# sau sigla altui canal), sigla scoasa, siglele redenumite dupa referinta sau dupa nume si siglele care nu mai sunt ale
-# niciunui canal din lista.
+# HdsEditorSigle.py: channel logos (picons) in the channel editor: logo set on a channel (a chosen PNG file or
+# another channel's logo), logo removed, logos renamed by reference or by name, and logos that no longer belong to
+# any channel in the list.
 #
-# CUM CAUTA IMAGINEA (Tools/PiconResolver.py, cauta_sigla): intai dupa referinta. Numele fisierului e facut din
-# primele zece campuri ale referintei unite cu "_" (<nume>.png); daca lipseste, cu tipul serviciului 1 (canalele HD 0x19
-# au adesea sigla sub 1_0_1_...), iar la fluxuri si cu partea DVB.
-# Se incearca si namespace-ul fara subretea. Dosarele sunt cele comune
-# din Tools/PiconResolver.py, de pe toate discurile montate. Lista se reface la hotplug,
-# la deschiderea listei de canale sau dupa un minut. Pentru fiecare nume
-# se incearca toate dosarele. Referinta vine din toString (tipul si
-# steagurile in zecimal, celelalte campuri in hex mare, fara zerouri in fata), deci numele de aici se fac la fel, oricum
-# ar fi scrisa referinta primita. picon_default*.png din aceleasi dosare e sigla lipsei: nu se atinge niciodata.
+# HOW IT SEARCHES FOR THE IMAGE (Tools/PiconResolver.py, cauta_sigla): first by reference. The filename is made from
+# the first ten fields of the reference joined with "_" (<name>.png); if missing, with the service type 1 (HD channels 0x19 often
+# have the logo under 1_0_1_...), and for streams also with the DVB
+# part. It also tries the namespace without subnet. Folders are the common
+# ones from Tools/PiconResolver.py, from all mounted disks. The list is rebuilt at hotplug,
+# when opening the channel list, or after one minute. For each name, it tries
+# all folders. The reference comes from toString (type and flags in
+# decimal, other fields in uppercase hex, without leading zeros), so the names here are made the same way, regardless of how the
+# received reference is written. picon_default*.png from the same folders is the missing logo: it is never touched.
 #
-# DUPA NUME se cauta numai daca lipsesc toate variantele referintei: NFKD, ASCII, "&" -> "and", "+" -> "plus",
-# "*" -> "star", litere mici si numai a-z0-9; apoi fara HD/FHD/UHD/SD/4K.
-# La redenumire se scrie forma ASCII, cand exista, apoi forma UTF-8.
-# Siglele cu oricare dintre aceste nume ale unui
-# canal din lista nu se socotesc nefolosite.
+# BY NAME it searches only if all reference variants are missing: NFKD, ASCII, "&" -> "and", "+" -> "plus", "*"
+# -> "star", lowercase and only a-z0-9; then without HD/FHD/UHD/SD/4K. Upon
+# renaming, the ASCII form is written when it exists, then the UTF-8
+# form. Logos with any of these names of a channel
+# in the list are not considered unused.
 #
-# SCRIEREA: <cale>.nou, fsync, os.replace (o sigla pe jumatate nu se vede niciodata). Sigla inlocuita sau scoasa ramane
-# o data langa ea ca <nume>.png.vechi (prima; nu se scrie peste ea). O legatura simbolica (pachetele de sigle leaga multe
-# referinte de un singur fisier) se inlocuieste ca legatura: fisierul comun ramane neatins. O referinta fara numerele
-# DVB (SID, TSID, ONID si namespace 0, de pilda un flux fara ele) da acelasi nume pentru toate canalele de felul ei:
-# pe ea nu se pune si nu se scoate nicio sigla.
+# WRITING: <path>.new, fsync, os.replace (a half-written logo is never seen). The replaced or removed logo remains
+# once next to it as <name>.png.old (the first one; it is not overwritten). A symbolic link (logo packages link many
+# references to a single file) is replaced as a link: the common file remains untouched. A reference without DVB
+# numbers (SID, TSID, ONID and namespace 0, for example a stream without them) gives the same name for all channels
+# of its kind: no logo is set or removed on it.
 #
-# DUPA O SCHIMBARE: uita_memoria() (chemata de fiecare functie care schimba ceva pe disc) goleste siglele tinute minte
-# de pagina /channels si de editorul web (canale_web._MEMORIE: lista gasita, ora ei, octetii cititi) si lista dosarelor din
-# Tools/PiconResolver.py (tinuta un minut), ca sigla noua sa se vada la urmatoarea cerere.
+# AFTER A CHANGE: uita_memoria() (called by every function that changes something on disk) clears the logos cached by the
+# /channels page and the web editor (canale_web._MEMORY: found list, its time, read bytes) and the list of folders from
+# Tools/PiconResolver.py (kept for one minute), so the new logo is seen at the next request.
 #
-# Functiile lucreaza pe disc (un stick sau un disc adormit raspunde in cateva secunde): se cheama de pe un fir de lucru,
-# nu de pe firul enigma2. Nimic din enigma2 la incarcare. Probele de pe PC pun DOSARE (dosare temporare).
+# Functions work on disk (a stick or a sleeping disk responds in a few seconds): they are called from a worker thread,
+# not from the enigma2 thread. Nothing from enigma2 on load. Tests on PC use FOLDERS (temporary folders).
 
 import os
 import re
@@ -46,30 +46,30 @@ import zlib
 
 try:
 	from Components import HdsEditorCanale as _E
-except ImportError:  # pe PC, in probe
+except ImportError:  # on PC, in tests
 	try:
 		import HdsEditorCanale as _E
 	except Exception:
 		_E = None
 
-# dosarele de sigle in ordinea cautarii; None = ale imaginii (Tools/PiconResolver.dosare_sigle)
+# logo folders in search order; None = image defaults (Tools/PiconResolver.dosare_sigle)
 DOSARE = None
 DOSAR = "picon"
-# ca PiconResolver.CAI_SIGLE, cand modulul comun nu se poate incarca (${datadir} = /usr/share)
+# like PiconResolver.CAI_SIGLE, when the common module cannot be loaded (${datadir} = /usr/share)
 CAI_IMAGINE = ("/usr/share/enigma2/%s/", "/media/hdd/%s/", "/media/usb/%s/", "/media/mmc/%s/", "/media/cf/%s/", "/%s/")
-# radacinile discurilor, cand Tools/PiconResolver.py nu se poate incarca; se pot inlocui in probe
+# disk roots, when Tools/PiconResolver.py cannot be loaded; they can be replaced in tests
 RADACINI_MEDIA = ("/media", "/run/media")
-# ca PiconResolver.TIPURI_FLUX: tipurile de referinta ale fluxurilor care poarta si partea DVB
+# like PiconResolver.TIPURI_FLUX: reference types of streams that also carry the DVB part
 TIPURI_FLUX = ("4097", "5001", "5002", "5003", "8193", "8739")
 
-# marimea: aceeasi limita ca la citirea siglelor in interfata web (canale_web.MAX_SIGLA, aplicatii_web.MAX_SIGLA) si la
-# importul lor (HdsImportExtra.MAX_PICON_OCTETI): o sigla mai mare nu s-ar vedea in pagina
+# size: same limit as reading logos in the web interface (canale_web.MAX_SIGLA, aplicatii_web.MAX_SIGLA) and importing
+# them (HdsImportExtra.MAX_PICON_OCTETI): a larger logo would not be seen on the page
 MAX_OCTETI = 256 * 1024
 MAX_LATURA = 1000
-REZERVA_INTERNA = 32 * 1024 * 1024   # locul lasat liber in memoria interna (ca HdsImportExtra.REZERVA_PICON)
-REZERVA = 1024 * 1024                # pe disc, stick, card
-MAX_NUME = 100                       # litere in numele dupa nume
-MAX_NUME_OCTETI = 200                # si octeti (UTF-8): numele fisierului are cel mult 255
+REZERVA_INTERNA = 32 * 1024 * 1024   # space left free in internal memory (as HdsImportExtra.REZERVA_PICON)
+REZERVA = 1024 * 1024                # on disk, stick, card
+MAX_NUME = 100                       # letters in the name by name
+MAX_NUME_OCTETI = 200                # and bytes (UTF-8): the filename has at most 255
 MAX_LEGATURI = 16
 
 REFERINTA = "referinta"
@@ -83,7 +83,7 @@ _MARCAJ = 64       # eServiceReference.isMarker
 _ZEC = re.compile(r"^[0-9]{1,5}$")
 _HEX = re.compile(r"^[0-9A-Fa-f]{0,8}$")
 _INLOCUIRI = (("&", "and"), ("+", "plus"), ("*", "star"))
-# modulele interfetei web care tin minte siglele (_MEMORIE)
+# web interface modules that remember logos (_MEMORY)
 MODULE_WEB = ("Plugins.Extensions.HdsWebControl.canale_web",)
 MODUL_PICON = "Tools.PiconResolver"
 
@@ -117,19 +117,19 @@ else:
 
 
 class Eroare(_Baza):
-	"""O schimbare de sigla care nu se poate face; mesaj() e textul pentru om (tradus). Aceeasi baza ca
-	Components/HdsEditorCanale.Eroare, deci paginile editorului o arata ca pe celelalte erori."""
+	"""A logo change that cannot be performed; message() is the text for the human (translated). Same
+	base as Components/HdsEditorCanale.Error, so editor pages show it like other errors."""
 
 
 def _eroare_disc(dosar):
 	return Eroare(_t("Nu s-a putut lucra cu siglele din %s.") % dosar)
 
 
-# ---------------------------------------------------------------- numele
+# ---------------------------------------------------------------- names
 
 def _campuri(ref):
-	"""Primele zece campuri ale referintei asa cum le scrie toString, sau None: mai putin de zece campuri, un camp care
-	nu e numar, tipul 0, un dosar sau un marcaj."""
+	"""The first ten fields of the reference as written by toString, or None: fewer than ten fields, a field that is
+	not a number, type 0, a folder, or a marker."""
 	if isinstance(ref, bytes):
 		ref = ref.decode("utf-8", "replace")
 	if not isinstance(ref, str):
@@ -147,19 +147,23 @@ def _campuri(ref):
 
 
 def _fara_dvb(campuri):
-	"""SID, TSID, ONID si namespace 0: acelasi nume de sigla pentru toate referintele de felul acesta."""
+	"""SID, TSID, ONID and namespace 0: same logo name for all references of this kind."""
 	return all(x == "0" for x in campuri[3:7])
 
 
 def nume_incercate(ref):
-	"""Numele de fisier (fara .png) pe care le incearca imaginea pentru referinta, in ordine (Picon.nume_sigle): exact,
-	cu tipul serviciului 1, la fluxuri cu tipul referintei 1. Lista goala pentru ce nu e canal."""
+	"""Filename (without .png) that the image tries for the reference, in order (Picon.nume_sigle): exact, with
+	service type 1, for streams with reference type 1. Empty list for what is not a channel."""
 	baza = _campuri(ref)
 	if baza is None:
 		return []
 	p = _picon()
 	if callable(getattr(p, "nume_sigle", None)):
-		return p.nume_sigle(":".join(baza) + ":")
+		# Keep the relay URL for lookup, but use canonical outer fields for writes.
+		if isinstance(ref, bytes):
+			ref = ref.decode("utf-8", "replace")
+		cale = ref.split(":", 11)
+		return p.nume_sigle(":".join(baza) + ":" + (cale[10] if len(cale) > 10 else ""))
 	nume = []
 
 	def adauga(c):
@@ -195,15 +199,15 @@ def nume_incercate(ref):
 
 
 def nume_dupa_referinta(ref):
-	"""Numele fisierului (fara .png) dupa referinta, primul pe care il cauta imaginea; "" pentru ce nu e canal."""
+	"""The filename (without .png) by reference, the first one the image searches for; "" for what is not a channel."""
 	n = nume_incercate(ref)
 	return n[0] if n else ""
 
 
 def nume_dupa_nume(nume, utf8=True):
-	"""Numele fisierului (fara .png) dupa numele canalului: litere si cifre mici, "&" -> "and", "+" -> "plus",
-	"*" -> "star", restul scos. utf8=False: forma ASCII (diacriticele scoase; "" daca numele are litere fara forma
-	ASCII). "" pentru un nume fara litere si cifre. Forma folosita la scriere si redenumire (vezi antetul)."""
+	"""The filename (without .png) by channel name: lowercase letters and digits, "&" -> "and", "+" -> "plus",
+	"*" -> "star", the rest removed. utf8=False: ASCII form (diacritics removed; "" if the name has letters without
+	ASCII form). "" for a name without letters and digits. Form used for writing and renaming (see header)."""
 	if isinstance(nume, bytes):
 		nume = nume.decode("utf-8", "replace")
 	if not nume or not isinstance(nume, str):
@@ -235,7 +239,7 @@ def _nume_posibile(nume):
 
 
 def _picon():
-	"""Modulul imaginii, incarcat numai cand este nevoie; pe PC poate lipsi enigma2."""
+	"""Image module, loaded only when needed; on PC, enigma2 may be missing."""
 	try:
 		return __import__(MODUL_PICON, fromlist=["dosare_sigle"])
 	except Exception:
@@ -243,7 +247,7 @@ def _picon():
 
 
 def _nume_cautate(nume):
-	"""Numele de citire comune; nu schimba numele folosite la scriere."""
+	"""Common read names; do not change the names used for writing."""
 	p = _picon()
 	try:
 		return p.nume_cautate_canal(nume)
@@ -261,7 +265,7 @@ def _nume_cautate(nume):
 
 
 def _nume_canal(ref):
-	"""Numele serviciului, fara enigma2 la incarcare; la un flux se poate afla si dupa URL."""
+	"""Service name, without enigma2 at load; for a stream, it can also be found by URL."""
 	p = _picon()
 	try:
 		return p.nume_canal(ref)
@@ -284,7 +288,7 @@ def _nume_canal(ref):
 
 
 def _nume_de_scris(ref):
-	"""Numele exact pentru o sigla pusa sau scoasa; Eroare pentru ce nu e canal sau pentru o referinta fara DVB."""
+	"""The exact name for an assigned or removed logo; Error for what is not a channel or for a reference without DVB."""
 	c = _campuri(ref)
 	if c is None:
 		raise Eroare(_t("Rândul ales nu e un canal, deci nu poate avea siglă."))
@@ -293,10 +297,10 @@ def _nume_de_scris(ref):
 	return nume_incercate(ref)[0]
 
 
-# ---------------------------------------------------------------- dosarele
+# ---------------------------------------------------------------- folders
 
 def dosare():
-	"""Toate dosarele de sigle (si cele care nu exista), in ordinea cautarii imaginii, fiecare cu bara la capat."""
+	"""All logo folders (even those that do not exist), in the order of image search, each with a slash at the end."""
 	if DOSARE is not None:
 		return [os.path.join(d, "") for d in DOSARE]
 	p = _picon()
@@ -316,13 +320,13 @@ def _cheie(cale):
 
 
 def _cheie_fisier(cale):
-	"""Fisierul (sau legatura) din dosarul lui adevarat, fara sa urmeze legatura insasi."""
+	"""The file (or link) from its true folder, without following the link itself."""
 	cale = os.path.normpath(cale)
 	return os.path.normcase(os.path.join(os.path.realpath(os.path.dirname(cale)), os.path.basename(cale)))
 
 
 def _dosare_rezerva(cai):
-	"""Aceeasi descoperire ca in Picon, cand modulul imaginii nu este disponibil."""
+	"""Same discovery as in Picon, when the image module is not available."""
 	acum = time.time()
 	cheie = (DOSAR, tuple(cai), tuple(RADACINI_MEDIA))
 	mem = _MEMORIE_DOSARE.get(cheie)
@@ -355,8 +359,8 @@ def _dosare_cautarii(p, cai):
 
 
 def dosare_existente():
-	"""Dosarele de sigle care exista acum, in ordinea imaginii; un dosar care e legatura spre altul din lista apare o
-	singura data."""
+	"""Logo folders that exist now, in image order; a folder that is a link to another in the list appears
+	only once."""
 	if DOSARE is None:
 		p = _picon()
 		return _dosare_cautarii(p, getattr(p, "CAI_SIGLE", None) or CAI_IMAGINE)
@@ -371,8 +375,8 @@ def dosare_existente():
 
 
 def dosar_de_scris():
-	"""Primul dosar de sigle care exista si se poate scrie, in ordinea imaginii; daca dosarul memoriei interne (primul)
-	nu exista, se face. Eroare cand nu e niciunul."""
+	"""The first logo folder that exists and is writable, in image order; if the internal memory folder (the first one) does
+	not exist, it is created. Error when none exist."""
 	toate = dosare()
 	for d in toate:
 		if os.path.isdir(d) and os.access(d, os.W_OK):
@@ -396,8 +400,8 @@ def _gaseste(cai, nume, exista=os.path.lexists):
 
 
 def sigla(ref, nume=""):
-	"""Sigla PNG locala a canalului, sau None: intai toate referintele, apoi numele normalizat si fara hd final.
-	Fara `nume`, numele serviciului se afla ca in Picon, numai daca nu s-a gasit o sigla dupa referinta."""
+	"""Local PNG logo of the channel, or None: first all references, then the normalized name without final hd.
+	Without `nume`, the service name is found as in Picon, only if a logo was not found by reference."""
 	cai = dosare_existente()
 	cale = _gaseste(cai, nume_incercate(ref), os.path.isfile)
 	if cale is None:
@@ -408,8 +412,8 @@ def sigla(ref, nume=""):
 # ---------------------------------------------------------------- PNG
 
 def _antet_png(octeti):
-	"""(latime, inaltime) din bucatile PNG: IHDR primul (13 octeti), fiecare bucata cu CRC bun, macar un IDAT, IEND la
-	capat. None daca forma nu e a unui PNG intreg."""
+	"""(width, height) from PNG chunks: IHDR first (13 bytes), each chunk with good CRC, at least one IDAT, IEND at the end.
+	None if the format is not that of a complete PNG."""
 	n = len(octeti)
 	poz = len(SEMNATURA_PNG)
 	latime = inaltime = None
@@ -439,8 +443,8 @@ def _antet_png(octeti):
 
 
 def verifica_png(octeti):
-	"""(latime, inaltime) pentru o sigla buna; Eroare cu textul pentru om: nu e PNG sau e stricat, are peste MAX_OCTETI,
-	are o latura peste MAX_LATURA pixeli."""
+	"""(width, height) for a good logo; Error with text for the user: not a PNG or broken, over MAX_OCTETI,
+	has a side over MAX_LATURA pixels."""
 	if isinstance(octeti, (bytearray, memoryview)):
 		octeti = bytes(octeti)
 	if not isinstance(octeti, bytes) or not octeti.startswith(SEMNATURA_PNG):
@@ -458,7 +462,7 @@ def verifica_png(octeti):
 	return latime, inaltime
 
 
-# ---------------------------------------------------------------- scrierea
+# ---------------------------------------------------------------- writing
 
 def _scrie_sigur(cale, date):
 	nou = cale + NOU
@@ -493,7 +497,7 @@ def _verifica_locul(dosar, marime):
 
 
 def _pastreaza_vechi(cale):
-	"""Sigla de la `cale` ramane langa ea ca <cale>.vechi, numai daca nu e deja una (prima se pastreaza)."""
+	"""Logo from `cale` remains next to it as <path>.old, only if there isn't one already (the first is kept)."""
 	vechi = cale + VECHI
 	if os.path.lexists(vechi):
 		return
@@ -515,8 +519,8 @@ def _pastreaza_vechi(cale):
 
 
 def _tinta(nume):
-	"""Unde se scrie sigla `nume`: peste cea existenta daca dosarul ei se poate scrie, altfel in dosar_de_scris(). Eroare
-	daca o sigla cu acelasi nume dintr-un dosar care nu se poate scrie ar fi gasita de imagine inaintea celei noi."""
+	"""Where `nume` logo is written: over the existing one if its folder is writable, otherwise in dosar_de_scris().
+	Error if a logo with the same name from a non-writable folder would be found by the image before the new one."""
 	cai = dosare_existente()
 	existenta = None
 	for i, d in enumerate(cai):
@@ -536,9 +540,9 @@ def _tinta(nume):
 
 
 def pune(ref, octeti_png, nume=""):
-	"""Sigla `octeti_png` (PNG) pe canalul `ref`, sub numele dupa referinta. Sigla de dinainte cu acelasi nume ramane
-	ca .vechi (o singura data). `nume`: numele canalului; nu schimba scrierea dupa referinta.
-	-> calea scrisa. Eroare cu textul pentru om."""
+	"""`octeti_png` logo (PNG) on `ref` channel, under the name after reference. Previous logo with the same name
+	remains as .old (only once). `nume`: channel name; does not change writing by reference. ->
+	written path. Error with text for the user."""
 	n = _nume_de_scris(ref)
 	if isinstance(octeti_png, (bytearray, memoryview)):
 		octeti_png = bytes(octeti_png)
@@ -559,8 +563,8 @@ def pune(ref, octeti_png, nume=""):
 
 
 def copiaza(ref_din, ref_la, nume_la="", nume_din=""):
-	"""Sigla pe care o arata imaginea pentru `ref_din` (cu `nume_din`, si cea dupa numele lui) pusa si pe `ref_la`, ca
-	pune(). -> calea siglei lui `ref_la`."""
+	"""Logo that the image shows for `ref_din` (with `nume_din`, and the one after its name) also put on `ref_la`, as
+	it does put(). -> `ref_la` logo path."""
 	n_la = _nume_de_scris(ref_la)
 	sursa = sigla(ref_din, nume_din)
 	if sursa is None:
@@ -577,8 +581,8 @@ def copiaza(ref_din, ref_la, nume_la="", nume_din=""):
 
 
 def sterge(ref):
-	"""Scoate sigla dupa referinta a canalului din toate dosarele (ramane .vechi, daca nu e deja una). O sigla comuna
-	gasita prin numele cu tipul 1 (vezi antetul) ramane: e si a altor canale. -> cate s-au scos."""
+	"""Removes the logo by reference of the channel from all folders (remains .old, if there isn't one already). A common logo found through
+	the name with type 1 (see header) remains: it also belongs to other channels. -> how many were removed."""
 	n = _nume_de_scris(ref)
 	scoase, eroare = 0, None
 	with _ZAVOR:
@@ -602,7 +606,7 @@ def sterge(ref):
 	return scoase
 
 
-# ---------------------------------------------------------------- siglele nefolosite
+# ---------------------------------------------------------------- unused logos
 
 def _baza_buna(nume):
 	return (nume.endswith(".png") and len(nume) > 4 and not nume.startswith(".")
@@ -611,7 +615,7 @@ def _baza_buna(nume):
 
 
 def _lant(cale):
-	"""Cheile fisierelor la care duce legatura `cale` (si ale legaturilor de pe drum)."""
+	"""Keys of the files the `cale` link leads to (and of the links along the way)."""
 	rez = set()
 	cur = cale
 	for _i in range(MAX_LEGATURI):
@@ -619,7 +623,7 @@ def _lant(cale):
 			urm = os.readlink(cur)
 		except (OSError, AttributeError, NotImplementedError):
 			break
-		if urm.startswith("\\\\?\\"):  # probele pe Windows: caile lungi
+		if urm.startswith("\\\\?\\"):  # tests on Windows: long paths
 			urm = urm[4:]
 		cur = os.path.join(os.path.dirname(cur), urm)
 		rez.add(_cheie_fisier(cur))
@@ -629,11 +633,11 @@ def _lant(cale):
 
 
 def nefolosite(refs_existente, nume_existente=()):
-	"""Siglele (.png) din dosarele de sigle care nu sunt ale niciunui serviciu din lista: nici dupa referinta (toate
-	numele pe care le incearca imaginea, deci si sigla 1_0_1_... a unui canal HD; litere mari sau mici), nici dupa nume
-	(forma de citire, inclusiv fara hd final, sau formele de scriere UTF-8 si ASCII). Raman si picon_default*.png si
-	fisierele la care duce legatura unei sigle folosite. -> [cale], in
-	ordinea dosarelor si a numelor."""
+	"""Logos (.png) from logo folders that do not belong to any service in the list: neither by reference (all
+	names the image tries, so also the 1_0_1_... logo of an HD channel; uppercase or lowercase), nor by name
+	(reading form, including without final hd, or UTF-8 and ASCII writing forms). picon_default*.png and files
+	to which a used logo link leads also remain. -> [path], in the
+	order of folders and names."""
 	folosite = set()
 	for r in refs_existente or ():
 		for n in nume_incercate(r):
@@ -669,8 +673,8 @@ def nefolosite(refs_existente, nume_existente=()):
 
 
 def _cale_sigla(cale, chei_dosare, bune):
-	"""Calea unei sigle din dosarele de sigle (fisier sau legatura .png direct in dosar, fara ".."), altfel None.
-	`bune`: dosarul -> e sau nu dosar de sigle (o singura cautare a caii adevarate pe dosar)."""
+	"""Path of a logo from the logo folders (file or .png link directly in the folder, no ".."), otherwise None. `bune`:
+	folder -> is it a logo folder or not (a single search for the true path on the folder)."""
 	if not isinstance(cale, str) or not cale or "\x00" in cale:
 		return None
 	if ".." in re.split(r"[\\/]", cale):
@@ -690,8 +694,8 @@ def _cale_sigla(cale, chei_dosare, bune):
 
 
 def sterge_nefolosite(cai):
-	"""Sterge siglele `cai` (de obicei cele din nefolosite()): numai fisiere sau legaturi .png aflate direct intr-un
-	dosar de sigle; orice alta cale se lasa. -> cate s-au sters."""
+	"""Delete `cai` logos (usually unused ones()): only .png files or links located directly in a logo folder;
+	any other path is left alone. -> how many were deleted."""
 	chei = set(_cheie(d) for d in dosare_existente())
 	bune = {}
 	sterse, eroare = 0, None
@@ -714,19 +718,19 @@ def sterge_nefolosite(cai):
 	return sterse
 
 
-# ---------------------------------------------------------------- redenumirea
+# ---------------------------------------------------------------- renaming
 
 def avertisment_nume():
-	"""Textul de aratat inainte de redenumirea dupa nume."""
+	"""Text to show before renaming by name."""
 	return _t("Siglele se caută și după numele canalului. "
 		"Canalele cu același nume pot folosi aceeași siglă.")
 
 
 def redenumeste(fel, perechi):
-	"""fel REFERINTA: siglele dupa nume capata numele dupa referinta (televizorul le arata); fel NUME: invers.
-	`perechi`: (ref, nume) ale canalelor. Numai unde tinta nu exista (in niciun dosar de sigle); sigla ramane in dosarul
-	ei. Mai multe canale cu acelasi nume primesc fiecare sigla (copii; ultimul primeste fisierul insusi). -> cate s-au
-	facut."""
+	"""REFERENCE type: logos by name take the name from the reference (the TV shows them); NAME type: vice versa. `perechi`:
+	(ref, name) of the channels. Only where the target does not exist (in any logo folder); the logo remains in its folder. Multiple
+	channels with the same name each receive a logo (copies; the last one receives the file itself). -> how many were
+	processed."""
 	if fel not in (REFERINTA, NUME):
 		raise Eroare(_t("Redenumirea se face după referință sau după nume."))
 	facute, eroare = 0, None
@@ -789,19 +793,19 @@ def redenumeste(fel, perechi):
 	return facute
 
 
-# ---------------------------------------------------------------- memoria altor module
+# ---------------------------------------------------------------- memory of other modules
 
 def uita_memoria():
-	"""Uita siglele tinute minte in afara: lista gasita de pagina /channels (si de editorul web, care o foloseste),
-	octetii cititi si listele dosarelor din Tools/PiconResolver.py si din rezerva locala. Numai modulele deja incarcate."""
+	"""Forget logos remembered outside: list found by the /channels page (and the web editor, which uses it),
+	bytes read, and folder lists from Tools/PiconResolver.py and the local reserve. Only modules already loaded."""
 	_MEMORIE_DOSARE.clear()
 	for nume in MODULE_WEB:
 		try:
 			m = sys.modules.get(nume)
 			mem = getattr(m, "_MEMORIE", None) if m is not None else None
 			if isinstance(mem, dict):
-				# sigle_in_curs: o cautare pornita inainte de schimbare nu mai tine locul; urmatoarea cerere porneste
-				# una noua, care vine (pe acelasi fir, in coada) dupa ea
+				# sigle_in_curs: a search started before the change no longer holds the place; the next request starts a new one,
+				# which comes (on the same thread, in the queue) after it.
 				mem.update({"sigle": None, "sigle_ora": 0.0, "sigle_octeti": {}, "sigle_in_curs": False})
 		except Exception as e:
 			_jurnal("memoria %s: %r" % (nume, e))
@@ -812,7 +816,7 @@ def uita_memoria():
 			if reset is not None:
 				reset()
 			else:
-				# Compatibilitate cu modulele mici folosite de probe si extensii.
+				# Compatibility with small modules used by tests and extensions.
 				getattr(p, "_dosare", {}).clear()
 	except Exception as e:
 		_jurnal("memoria dosarelor: %r" % (e,))

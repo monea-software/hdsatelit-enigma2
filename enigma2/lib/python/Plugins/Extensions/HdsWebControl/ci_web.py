@@ -1,15 +1,15 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Sloturile si setarile din Screens.Ci.CiSelection, prin poarta web comuna.
+"""Slots and settings from Screens.Ci.CiSelection, through the common web gate.
 
-Se citesc stari deja pastrate in memorie. Nu se asteapta raspunsul modulului.
-MMI are un singur consumator: getMMIScreen sterge semnul mmiScreenReady.
-O citire web ar putea lua mesajul inaintea dialogului de pe televizor.
+States already kept in memory are read. The module's response is not awaited.
+MMI has a single consumer: getMMIScreen clears the mmiScreenReady
+flag. A web read could take the message before the dialog on the TV.
 
-12.11.2026 (ca in enigma2 OE-Alliance, perechea ecranului de pe televizor): CI pornit/oprit pe slot (butonul
-„Oprește slotul” / „Pornește slotul” schimba config.ci[n].enabled; nucleul inchide /dev/ciN), intarzierea DVB CI si
-intarzierea pornirii CI (setari comune), codul PIN pastrat, mesajele CI, Relevant PIDs Routing, debitul extra_high.
+12.11.2026 (as in enigma2 OE-Alliance, mirroring the TV screen): CI on/off on slot ("Stop slot"
+/ "Start slot" button changes config.ci[n].enabled; kernel closes /dev/ciN), DVB CI delay and CI start
+delay (common settings), saved PIN code, CI messages, Relevant PIDs Routing, extra_high bitrate.
 
 12.11.2026, CI+ (din sursele GPL enigma2 (OE-Alliance), commitul 29d951a6ec2e019680741efdad5ca7e7902b20e4, ca pe televizor):
 starea CI+ pe slot, „Dezactivează profilurile operatorului”, „Opțiunile de decriptare”, „Ajutorul CI+” (numai cu
@@ -23,7 +23,7 @@ import json
 import os
 
 MAX_SLOTURI = 4
-# setarile slotului din formular: numele din config.ci[n] -> textul randului de pe televizor
+# slot settings from the form: name from config.ci[n] -> text of the row on the TV
 SETARI = {
 	"use_static_pin": "Păstrează codul PIN",
 	"show_ci_messages": "Arată mesajele CI",
@@ -31,7 +31,7 @@ SETARI = {
 	"canHandleHighBitrates": "High bitrate support",
 	"relevantPidsRouting": "Relevant PIDs Routing",
 }
-# setarile CI+ ale slotului: numai cand certificatele aparatului sunt puse (fara ele n-ar schimba nimic), ca pe televizor
+# CI+ settings of the slot: only when device certificates are placed (without them it would change nothing), like on the TV
 SETARI_CIPLUS = {
 	"disable_operator_profile": "Dezactivează profilurile operatorului",
 	"alternative_ca_handling": "Opțiunile de decriptare",
@@ -43,8 +43,8 @@ COMUNE = {
 }
 COMUNE_HELPER = {"cihelperenabled": "Ajutorul CI+ (cere repornirea receptorului)"}
 
-# CI+: fisierele aparatului (lib/dvb_ci/dvbci_ccmgr_helper.cpp: param are 592 de octeti, parametrii DH si cheile;
-# device.pem tine certificatul si cheia privata a aparatului)
+# CI+: device files (lib/dvb_ci/dvbci_ccmgr_helper.cpp: param has 592 bytes, DH parameters and keys;
+# device.pem holds the device certificate and private key)
 CIPLUS_DOSAR = "/etc/ciplus"
 CIPLUS_FISIERE = ("param", "root.pem", "customer.pem", "device.pem")
 CIPLUS_PARAM_OCTETI = 592
@@ -57,7 +57,7 @@ def ciplus_lipsa(dosar=None):
 
 
 def verifica_fisier_ciplus(nume, continut):
-	"""Textul greselii, sau None cand fisierul are forma ceruta. Nu se verifica lantul (il verifica nucleul)."""
+	"""Error text, or None when the file has the required format. The chain is not verified (the kernel verifies it)."""
 	if nume not in CIPLUS_FISIERE:
 		return _t("Fișierul %s nu e unul dintre cele patru ale CI+ (param, root.pem, customer.pem, device.pem).") % nume
 	if nume == "param":
@@ -72,7 +72,7 @@ def verifica_fisier_ciplus(nume, continut):
 
 
 def scrie_fisier_ciplus(nume, continut, dosar=None):
-	"""Scrie fisierul in /etc/ciplus: dosarul 0700, fisierul 0600, intai alaturi, apoi mutat peste cel vechi."""
+	"""Writes the file to /etc/ciplus: folder 0700, file 0600, first alongside, then moved over the old one."""
 	dosar = dosar or CIPLUS_DOSAR
 	os.makedirs(dosar, mode=0o700, exist_ok=True)
 	os.chmod(dosar, 0o700)
@@ -89,7 +89,7 @@ def scrie_fisier_ciplus(nume, continut, dosar=None):
 
 
 def sterge_fisiere_ciplus(dosar=None):
-	"""Sterge certificatele si autentificarile tinute minte (ci_auth_slot_N.bin); modulul ramane CI simplu."""
+	"""Deletes remembered certificates and authentications (ci_auth_slot_N.bin); the module remains simple CI."""
 	dosar = dosar or CIPLUS_DOSAR
 	sterse = 0
 	try:
@@ -107,7 +107,7 @@ def sterge_fisiere_ciplus(dosar=None):
 
 
 def _ciplus_ecran():
-	"""Screens.Ci (textele si repornirea modulului, aceleasi ca pe televizor), sau None."""
+	"""Screens.Ci (texts and module restart, same as on the TV), or None."""
 	try:
 		from Screens import Ci
 		return Ci
@@ -130,8 +130,8 @@ def _ciplus_reset(motiv):
 
 
 def _ciplus_gasit(lipsa):
-	"""Certificatele lipsa gasite de receptor in alta imagine sau pe stick (cautarea din Screens.Ci, pe fir separat):
-	{"loc", "intrebare"} sau {}. Cand nu s-a cautat inca, porneste cautarea; pagina o vede la citirea urmatoare."""
+	"""Missing certificates found by the receiver in another image or on a stick (search from Screens.Ci, on a separate
+	thread): {"location", "prompt"} or {}. When not searched yet, starts the search; the page sees it on the next read."""
 	ecran = _ciplus_ecran()
 	if not lipsa or ecran is None or not hasattr(ecran, "ciplusGasit"):
 		return {}
@@ -152,14 +152,14 @@ def _ciplus_slot(ui, slot, lipsa):
 		cod = ui.getCIPlusState(slot)
 	except Exception:
 		cod = 0
-	# 3 (HD Satelit 0.7.5): cheia CI+ a modulului refuzata de driver pe toate dispozitivele potrivite, ca pe televizor
+	# 3 (HD Satelit 0.7.5): module CI+ key refused by driver on all suitable devices, like on the TV
 	return {3: _t("CI+: receptorul nu primește cheia CI+ a modulului (imaginea se oprește)"),
 		2: _t("CI+: autentificat; redarea canalului se verifică separat"), 1: _t("CI+: autentificare în curs")}.get(
 		cod, _t("CI+: certificatele sunt puse; modulul lucrează ca CI simplu"))
 
 
 def _helper_pornit(config, sysinfo):
-	"""Ca pe televizor: cu ajutorul CI+ extern pornit, Reset si Init sunt ale lui."""
+	"""Like on the TV: with the external CI+ enabled, Reset and Init are its own."""
 	if not sysinfo.get("CIPlusHelper"):
 		return False
 	element = getattr(getattr(config, "cimisc", None), "cihelperenabled", None)
@@ -183,7 +183,7 @@ def _alocari():
 
 
 def _slot_alocare(date, ui):
-	"""Alocarile tin de slot, nu de modul: orice slot care exista (si cu modulul in initializare sau scos)."""
+	"""Allocations belong to the slot, not the module: any existing slot (even with the module initializing or removed)."""
 	text = date.get("slot", "")
 	if text not in tuple(str(n) for n in range(MAX_SLOTURI)) or ui.getState(int(text)) == -1:
 		raise ValueError("slot")
@@ -191,7 +191,7 @@ def _slot_alocare(date, ui):
 
 
 def _oprit(config, slot):
-	"""Slotul oprit = „CI pornit: Nu” (config.ci[n].enabled), ca pe televizor."""
+	"""Slot off = "CI enabled: No" (config.ci[n].enabled), like on the TV."""
 	try:
 		return not bool(config.ci[slot].enabled.value)
 	except Exception as eroare:
@@ -263,6 +263,8 @@ def _formular(sursa, nume_texte, debit=True):
 		if element is None or (nume == "canHandleHighBitrates" and not debit):
 			continue
 		rezultat[nume] = {"text": _t(text), "valoare": _valoare(element), "alegeri": _alegeri(element)}
+		if nume == "relevantPidsRouting":
+			rezultat[nume]["ajutor"] = _t("Dacă pe canalele modulului CI dispare imaginea, alege Nu pentru fluxul complet.")
 	return rezultat
 
 
@@ -313,7 +315,7 @@ def stare():
 			"ocupanti": owners,
 			"stare": cod, "text": text.get(cod, _t("Stare CI necunoscută.")),
 			"modul": ui.getAppName(slot) if cod == 2 else "",
-			# alocarile tin de slot: si cu modulul in initializare (CI+ neautentificat) sau scos
+			# Allocations belong to the slot: even with the module initializing (CI+ unauthenticated) or removed.
 			"alocare": cod != 3 and (alocari_meniu is None or alocari_meniu.value),
 			"oprit": oprit,
 			"oprit_text": _t("Slot %d oprit: modulul nu primește niciun canal.") % (slot + 1) if oprit else "",
@@ -323,7 +325,7 @@ def stare():
 			"setari": _setari(config, slot, debit, not lipsa) if cod != 3 else {}})
 	return {"result": True, "sloturi": sloturi,
 		"comune": _comune(config, bool(sysinfo.get("CIPlusHelper"))) if sloturi else {},
-		# CI+: ce fisiere lipsesc (numai numele, niciodata continutul)
+		# CI+: which files are missing (only the names, never the content).
 		"ciplus": {"lipsa": lipsa, "gata": not lipsa, "text": _ciplus_text_lipsa(lipsa) if lipsa else
 			_t("Certificatele aparatului sunt în /etc/ciplus. Un modul CI+ se autentifică singur după pornire."),
 			"gasit": _ciplus_gasit(lipsa)} if sloturi else {},
@@ -333,8 +335,8 @@ def stare():
 
 
 def _salveaza(formular, sursa, date):
-	"""Formularul trimite numai ce s-a schimbat, cu valorile citite (initiale): ce s-a schimbat intre timp din alt ecran
-	nu se scrie peste. Toate valorile se verifica inainte de prima schimbare si de notificarile ei."""
+	"""The form sends only what has changed, with the read (initial) values: what has changed in the meantime from another
+	screen is not overwritten. All values are verified before the first change and its notifications."""
 	chei = set(date) - {"actiune", "slot", "token", "initiale"}
 	if not chei or any(k not in formular or date[k] not in [a[0] for a in formular[k]["alegeri"]] for k in chei):
 		return {"result": False, "message": _t("Setare CI nevalidă.")}
@@ -355,11 +357,11 @@ def _salveaza(formular, sursa, date):
 
 
 def comanda_ciplus(date, dosar=None):
-	"""Incarcarea unui fisier CI+ (base64 din pagina) sau stergerea tuturor. Raspunsul nu contine niciodata continutul."""
+	"""Uploading a CI+ file (base64 from the page) or deleting all. The response never contains the content."""
 	actiune = date.get("actiune")
 	if actiune == "ciplus-gasit":
-		# raspunsul Da la intrebarea certificatelor gasite, acelasi ca pe receptor (Screens.Ci): copierea merge pe un fir
-		# separat (locul poate fi un disc oprit), pagina vede rezultatul la citirea urmatoare
+		# The Yes response to the certificates found prompt, same as on the receiver (Screens.Ci): copying runs on a separate
+		# thread (the location can be an unmounted disk), the page sees the result on the next read.
 		ecran = _ciplus_ecran()
 		if ecran is not None and (getattr(ecran, "_ciplusGasit", None) or {}).get("copiaza") is not None:
 			return {"result": True, "message": _t("Pun certificatele CI+. Modulul repornește și se autentifică singur.")}
@@ -409,6 +411,10 @@ def comanda(date):
 		eroare = _salveaza(_comune(config, bool(_sysinfo().get("CIPlusHelper"))), config.cimisc, date)
 		if eroare:
 			return eroare
+		if "numai_ci" in date:
+			# Submit the validated snapshot without waiting for the periodic flush.
+			from Components.config import configfile
+			configfile.saveInBackground(pastreazaCanal=True)
 		return {"result": True, "message": _t("Comanda CI a fost trimisă.")}
 	text_slot = date.get("slot", "")
 	if text_slot not in tuple(str(n) for n in range(MAX_SLOTURI)):
@@ -440,8 +446,8 @@ def comanda(date):
 	elif actiune == "init":
 		ui.setInit(slot)
 	elif actiune in ("opreste", "porneste"):
-		# ca randul „CI pornit” de pe televizor (Screens/Ci.py): o apasare, fara intrebare; nucleul inchide sau
-		# deschide /dev/ciN (notificatorul setarii cheama eDVBCI_UI.setEnabled)
+		# Like the "CI enabled" row on the TV (Screens/Ci.py): one press, no prompt; the kernel closes or
+		# opens /dev/ciN (the setting notifier calls eDVBCI_UI.setEnabled).
 		if set(date) - {"actiune", "slot", "token"}:
 			return {"result": False, "message": _t("Comandă CI necunoscută.")}
 		element = config.ci[slot].enabled
@@ -770,6 +776,7 @@ function formularSetari(cheie, setari, actiune){
       var opt = el("option", a[1]); opt.value = a[0]; select.appendChild(opt);
     });
     select.value = setare.valoare; label.appendChild(select); formular.appendChild(label);
+    if(setare.ajutor){ formular.appendChild(el("p", setare.ajutor)); }
     select.addEventListener("change", function(){ modificate[cheie] = (modificate[cheie] || 0) + 1; });
   });
   var salveaza = el("button", "Salvează"); salveaza.type = "submit";
@@ -930,7 +937,7 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:

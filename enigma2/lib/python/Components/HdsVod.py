@@ -1,23 +1,23 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Filme si seriale (VOD) din televiziunea prin internet: stratul de sursa.
+"""Movies and series (VOD) from internet television: source layer.
 
-Ecranele (Screens/HdsFilmeSeriale.py) si pagina web (HdsWebControl/filme_seriale_web.py) vorbesc NUMAI cu functiile de aici,
-asa ca o alta sursa (portal Stalker, o biblioteca media de acasa cu API asemanator) intra cu o clasa noua, fara ecrane noi.
-Nicio adresa de flux, niciun utilizator si nicio parola nu ies din strat: titlurile poarta numai id-ul, numele, nota, anul si
-adresa posterului (care merge la HdsVodPoze, nu la pagina web).
+Screens (Screens/HdsFilmeSeriale.py) and web page (HdsWebControl/filme_seriale_web.py) talk ONLY to functions here,
+so another source (Stalker portal, home media library with similar API) enters with a new class, without new screens.
+No stream address, no user, and no password leave the layer: titles carry only id, name, rating, year, and poster
+address (which goes to HdsVodPoze, not to the web page).
 
-Masurat pe 13.11.2026 cu un cont Xtream real (145.656 de filme, 44.127 de seriale): lista intreaga a filmelor cere 44 s, o
-categorie 0,5 s, pagina unui film 0,3 s. Deci randurile se cer pe categorie, la nevoie; lista intreaga se citeste numai pentru
-„Adăugate recent” (o data pe zi, in fundal, se tin minte primele 60) si pentru cautare (din mers, primele 100 gasite).
+Measured on 13.11.2026 with a real Xtream account (145.656 for movies, 44.127 for series): the entire movie list requires 44
+s, a category 0,5 s, a movie page 0,3 s. So rows are requested by category, as needed; the entire list is read only for "Recently
+added" (once a day, in the background, the first 60 are remembered) and for search (on the fly, the first 100 found).
 
-„Adăugate recent” nu mai trece fiecare titlu prin json: pe un receptor ARMv7 cu 2 nuclee lista de 146.075 de filme (49,8 MB) cerea
-~207 s de procesor (0,34 ms json + 1,08 ms _titlu pe titlu), trecea de termenul citirii si nu se scria niciodata, iar fiecare
-deschidere a ecranului o lua de la capat cu un nucleu plin. Acum data adaugarii se cauta cu o expresie pe octeti (C) si numai
-cele cateva zeci de titluri din frunte se citesc cu json, la sfarsit (_fruntea): pe acelasi receptor lista intreaga vine in 32-43 s
-(reteaua) cu ~13 s de procesor pe firul ei, iar o tasta apasata intre timp raspunde in 0,1-1,4 s. Lista din disc se arata pe loc
-(0,7 s), iar improspatarea merge pe coada ei, fara sa intarzie cautarea sau randurile categoriilor.
+"Recently added" no longer passes every title through json: on a ARMv7 receiver with 2 cores, a list of 146.075 movies (49,8 MB)
+required ~207 s of CPU (0,34 ms json + 1,08 ms _title per title), exceeded the read timeout and was never written, and every
+screen opening started it over with a full core. Now the addition date is searched with a byte expression (C) and only the
+few dozen titles at the top are read with json, at the end (_top): on the same receiver the entire list comes in 32-43 s (network)
+with ~13 s of CPU on its thread, and a key pressed in the meantime responds in 0,1-1,4 s. The list from disk is shown instantly
+(0,7 s), and the refresh runs on its queue, without delaying the search or category rows.
 """
 import hashlib
 import heapq
@@ -31,6 +31,7 @@ from collections import OrderedDict
 
 from Components import HdsIptvSurse as I
 from Components import HdsIptvClient as C
+from Components import HdsVodBiblioteca as B
 
 
 def N_(text):
@@ -40,13 +41,13 @@ def N_(text):
 def _tradus(text):
 	try:
 		return _(text)
-	except NameError:  # probele de pe PC
+	except NameError:  # PC tests
 		return text
 
 
 def descriereTradusa(text, cine=None):
-	"""Aceeasi optiune Tradu EPG si aceeasi limba tinta pentru detaliile VOD.
-	Originalul ramane in model; rezultatul intarziat redeseneaza numai pagina vie.
+	"""Same 'Translate EPG' option and target language for VOD details. The
+	original remains in the model; the delayed result redraws only the live page.
 	"""
 	from Components import HdsTraducereEpg as E
 	return E.traducere("lunga", text, cine=cine)
@@ -56,7 +57,7 @@ FILME, SERIALE = "filme", "seriale"
 
 
 def _memorieMica():
-	"""Receptoarele cu mai putin de 600 MB (ZGEMMA H8.2H: 334 MB vazuti de sistem) tin mai putine randuri in memorie."""
+	"""Receivers with less than 600 MB (ZGEMMA H8.2H: 334 MB system-visible) keep fewer rows in memory."""
 	try:
 		with open("/proc/meminfo") as f:
 			for rand in f:
@@ -67,14 +68,15 @@ def _memorieMica():
 	return False
 
 
-MAX_RAND = 3000                 # titluri tinute dintr-o categorie (cea mai mare la furnizorul probat: 2.408)
-MAX_RANDURI = 6 if _memorieMica() else 16   # categorii tinute in memorie (o categorie de 3.000 de titluri: ~1,6 MB pe PC)
+RAND_ACASA = 30                 # titles of a row on the home page; the last tile opens all of them in the grid
+MAX_RAND = 3000                 # titles kept from a category (the largest at the tested provider: 2.408)
+MAX_RANDURI = 6 if _memorieMica() else 16   # categories kept in memory (a category of 3.000 titles: ~1,6 MB on PC)
 PASTREAZA_S = 3600
 MAX_RECENTE = 60
 RECENTE_S = 24 * 3600
-RECENTE_PAUZA_S = 3600          # dupa o citire cazuta, urmatoarea incercare peste o ora, nu la fiecare deschidere a ecranului
-MAX_LISTA_INTREAGA = 512 * 1024 * 1024   # lista intreaga trece prin memorie numai pe bucati: plafonul e numai pentru un server stricat
-TERMEN_LISTA_S = 20 * 60        # lista intreaga pe o legatura lenta (50 MB la 1 Mbit/s = ~7 min); o cerere care tace cade dupa C.TERMEN_S
+RECENTE_PAUZA_S = 3600          # after a failed read, next attempt in one hour, not on every screen opening
+MAX_LISTA_INTREAGA = 512 * 1024 * 1024   # the full list passes through memory only in chunks: the limit is only for a broken server
+TERMEN_LISTA_S = 20 * 60        # full list on a slow link (50 MB at 1 Mbit/s = ~7 min); a silent request drops after C.TERMEN_S
 MAX_CAUTARE = 100
 TERMEN_CAUTARE_S = 90
 MAX_EPISOADE = 3000
@@ -148,7 +150,7 @@ _PREFIX_TITLU = re.compile(r"^\s*[|\[(]\s*[A-Za-z]{2,5}\s*[|\])]\s*[-:]?\s*")
 
 
 def numeCurat(nume):
-	"""Numele de afisat al unui titlu, fara prefixul de tara al furnizorului („|DE| Der Pate (1972)” -> „Der Pate (1972)”)."""
+	"""A title's display name, without the provider's country prefix ("|DE| Der Pate (1972)" -> "Der Pate (1972)")."""
 	n = I.numeCurat(nume)
 	return _PREFIX_TITLU.sub("", n).strip() or n
 
@@ -158,7 +160,7 @@ def _numeFaraAn(nume):
 
 
 def textDurata(secunde):
-	"""1 h 52 min / 48 min; gol la 0."""
+	"""1 h 52 min / 48 min; empty at 0."""
 	if not secunde:
 		return ""
 	m = (int(secunde) + 30) // 60
@@ -170,8 +172,8 @@ def prefixLimba(nume):
 	return m.group(1).upper() if m else ""
 
 
-# Prefixele de tara/limba pe care furnizorii le pun in numele categoriilor („|DE| KINO”, „AT | SPORT”), dupa limba interfetei:
-# o limba vorbita in mai multe tari aduce toate tarile ei (germana: DE, AT, CH). Tara din limba aleasa (de_AT) vine prima.
+# Country/language prefixes that providers put in category names ("|DE| KINO", "AT | SPORT"), based on interface language: a language spoken
+# in multiple countries brings all its countries (German: DE, AT, CH). The country from the chosen language (de_AT) comes first.
 PREFIXE_LIMBA = {
 	"ro": ("RO", "MD"), "de": ("DE", "GER", "AT", "CH"), "en": ("EN", "ENG", "UK", "GB", "US", "IE", "CA", "AU"),
 	"fr": ("FR", "BE", "CH", "CA"), "it": ("IT", "ITA", "CH"), "es": ("ES", "SPA", "LAT", "MX", "AR"), "pt": ("PT", "BR"),
@@ -185,7 +187,7 @@ PREFIXE_LIMBA = {
 
 
 def prefixeTara(limba):
-	"""„de_AT” -> ("AT", "DE", "GER", "CH"); „ro_RO” -> ("RO", "MD"); o limba necunoscuta -> codul ei."""
+	""""de_AT" -> ("AT", "DE", "GER", "CH"); "ro_RO" -> ("RO", "MD"); unknown language -> its code."""
 	limba = (limba or "").replace("-", "_")
 	cod, _s, tara = limba.partition("_")
 	cod, tara = cod.lower()[:3], tara.upper()[:3]
@@ -196,8 +198,8 @@ def prefixeTara(limba):
 
 
 def ordoneazaCategorii(categorii, limba):
-	"""Categoriile tarii (dupa limba interfetei) intai, apoi cele pentru toate limbile, apoi engleza, apoi restul, in ordinea
-	furnizorului. Cu „Categoriile țării mele primele” = Nu, ordinea furnizorului neatinsa."""
+	"""Country categories (by interface language) first, then those for all languages, then English, then the rest, in
+	provider order. With 'My country categories first' = No, provider order is untouched."""
 	if not activ("tara"):
 		return list(categorii)
 	tari = prefixeTara(limba)
@@ -215,7 +217,7 @@ def ordoneazaCategorii(categorii, limba):
 
 
 def activ(functie):
-	"""Setarile Da/Nu din „Funcțiile televiziunii prin internet”: poze, continua, recente, tara (Da cand nu exista config, pe PC)."""
+	"""Yes/No settings in 'Internet TV functions': pictures, continue, recent, country (Yes when no config exists, on PC)."""
 	try:
 		from Components.config import config
 		return bool(getattr(config.usage, "hds_vod_" + functie).value)
@@ -232,7 +234,7 @@ def _limbaReceptor():
 
 
 def _pista(d, fel):
-	"""Pista audio sau video din raspunsul furnizorului (un dict ffprobe) -> text scurt."""
+	"""Audio or video track from provider response (an ffprobe dict) -> short text."""
 	if not isinstance(d, dict):
 		return ""
 	codec = _text(d.get("codec_name"), 20).upper().replace("EAC3", "E-AC-3").replace("AC3", "AC-3")
@@ -268,16 +270,27 @@ def _pista(d, fel):
 	return " ".join(parti)
 
 
-# Randul de sus al ecranului: felurile de surse, in ordine (Components/HdsVodDisc, Components/HdsVodServere).
+# Top row of the screen: source types, in order (Components/HdsVodDisc, Components/HdsVodServere).
 GRUPE = (("iptv", N_("Furnizor IPTV")), ("disc", N_("Pe disc")), ("emby", N_("Emby")), ("jellyfin", N_("Jellyfin")))
 
 
+T_CONT_IPTV = N_("contul IPTV (%s)")
+
+
+def numeSursa(src):
+	"""The source as said to the person, with its own name: "Emby (Living room)", "contul IPTV (My account)"."""
+	grupa = _tradus(dict(GRUPE).get(src.grupa, ""))
+	if src.grupa == "iptv":
+		return _tradus(T_CONT_IPTV) % src.nume
+	return "%s (%s)" % (grupa, src.nume) if src.nume and src.nume != grupa else grupa
+
+
 class Sursa(object):
-	"""Forma comuna a unei surse de filme si seriale. Toate functiile ruleaza pe firul de lucru (au retea)."""
+	"""Common form of a movie and series source. All functions run on the worker thread (they have network)."""
 	fel = ""
 	grupa = "iptv"
-	continuaPeServer = False     # randul 'Continuă' vine de la server (pozitia tinuta acolo), nu din fisierul local
-	cu_recente_locale = False    # recente(tip) da singura 'Adăugate recent' (fara lista intreaga scrisa pe flash)
+	continuaPeServer = False     # 'Continue' row comes from the server (position kept there), not from the local file
+	cu_recente_locale = False    # recent(type) provides the only 'Recently added' (without the full list written to flash)
 
 	def __init__(self, s):
 		self.s = s
@@ -291,36 +304,95 @@ class Sursa(object):
 		raise NotImplementedError
 
 	def toate(self, tip):
-		"""Toate titlurile, din mers (generator); numai pentru recente si cautare."""
+		"""All titles, on the fly (generator); only for recent and search."""
 		raise NotImplementedError
 
 	def detalii(self, tip, titlu_id):
 		raise NotImplementedError
 
 	def referinta(self, cheie):
-		"""Referinta de redare (prin releul local, fara date de acces in ea)."""
+		"""Playback reference (via local relay, without access data in it)."""
 		return I.refCanal(self.id, cheie) if I.cheieBuna(cheie) else None
 
+	# ---- the whole library, page by page (Components/HdsVodBiblioteca.py)
+
+	def file(self):
+		"""[(tab, request)] of the library, after "Home": here the categories of the provider, as tiles; each opens its titles."""
+		return [(tip, B.cerere(fel="categorii", tip=tip)) for tip in (FILME, SERIALE)]
+
+	def listaGrila(self, c):
+		"""All titles of a request, for a source whose list is on the receiver."""
+		if c.get("fel") == "categorii":
+			return [{"id": a, "nume": b, "dosar": B.cerere(fel="titluri", tip=c.get("tip"), **{"in": a})} for a, b in
+				categoriiTinute(self, c.get("tip") or FILME)]
+		return randTinut(self, c.get("tip") or FILME, c.get("in") or "") if c.get("in") and self.idBun(c["in"]) else []
+
+	def _ordonata(self, c):
+		"""The list of a request in its order; kept for the next pieces of the same grid."""
+		text, acum = B.scrie(c), time.monotonic()
+		tinuta = getattr(self, "_grilaTinuta", None)
+		if tinuta is None or tinuta[0] != text or acum - tinuta[1] > 120:
+			lista = self.listaGrila(c)
+			if c.get("fel") != "categorii":          # the provider's order of the categories stays
+				from Components import HdsVodPozitii as Z
+
+				def k(t):
+					return Z.cheie(self.id, t.get("cheie") or "s" + str(t.get("id") or ""))
+				lista = B.ordoneaza(lista, c, lambda t: Z.progres(k(t)) >= 1, lambda t: Z.favorit(k(t)))
+			tinuta = self._grilaTinuta = (text, acum, lista)
+		return tinuta[2]
+
+	def uitaGrila(self):
+		self._grilaTinuta = None
+
+	def pagina(self, c, de_la, cate):
+		"""-> (total, titles de_la..de_la+cate) of a request."""
+		lista = self._ordonata(c)
+		return len(lista), [dict(t, tip=t.get("tip") or c.get("tip") or FILME) for t in lista[de_la:de_la + cate]]
+
+	def litera(self, c, litera):
+		"""Where the titles with this first letter start, in the order by name (HdsVodBiblioteca.loculLiterei)."""
+		lista = self._ordonata(c)
+		if c.get("fel") == "categorii":          # in the order of the provider: the first one with this letter, else -1 (no move)
+			nume = [B.numeSortat(re.sub(r"^(\W*\w{2,5}\s*[|:\]])?\W*", "", t["nume"])) for t in lista]
+			return {"dosare": 0, "loc_dosare": 0, "loc": next((i for i, x in enumerate(nume) if x.startswith(litera.casefold())), -1)}
+		return B.loculLiterei(lista, litera, bool(c.get("invers")))
+
+	def optiuni(self, c):
+		"""What the order and filters button offers: {"sortari": [...], "genuri": [(id, name)], "ani": [...]}"""
+		lista = self.listaGrila(c)
+		return {"sortari": [s for s in B.SORTARI if s != "nota" or any(t.get("nota") for t in lista)], "genuri": [],
+			"ani": sorted(set(str(t.get("an")) for t in lista if t.get("an")), reverse=True)}
+
+	def randAcasa(self, tip, categorie):
+		"""A row of the home page: -> (first titles, how many there are)."""
+		lista = randTinut(self, tip, categorie)
+		return lista[:RAND_ACASA], len(lista)
+
 	def idBun(self, x):
-		"""Un id de categorie sau de titlu al acestei surse (Xtream: numere)."""
+		"""A category or title ID of this source (Xtream: numbers)."""
 		return bool(_numar(x))
 
 	def recente(self, tip):
 		return []
 
+	def cate(self, tip):
+		"""How many movies or series the source has; 0 = it does not know without reading everything."""
+		return 0
+
 	def cautaServer(self, tip, text):
-		"""Cautarea facuta de server (None = cautarea noastra prin toate titlurile)."""
+		"""Search performed by server (None = our search through all titles)."""
 		return None
 
 	def pozitieServer(self, cheie):
-		"""Pozitia tinuta pe server (secunde) sau None."""
+		"""Position kept on server (seconds) or None."""
 		return None
 
 	def inRedare(self, cheie, pozitie, durata):
-		"""Playerul, la 30 s (pe firul principal: fara retea aici)."""
+		"""Player, at 30s (on main thread: no network here)."""
 
 	def progres(self, cheie, pozitie, durata, fel):
-		"""Playerul: fel = "start" | "progres" | "oprit" (serverele media tin pozitia; trimis pe un fir)."""
+		"""Player: type = "start" | "progress" | "stopped" (media servers keep position; sent on a thread)."""
 
 
 class SursaXtream(Sursa):
@@ -387,7 +459,7 @@ class SursaXtream(Sursa):
 				inchide()
 
 	def recenteNoi(self, tip, maxim=MAX_RECENTE):
-		"""Primele `maxim` titluri dupa data adaugarii, din lista intreaga citita ca octeti (_fruntea)."""
+		"""First `maximum` titles by added date, from the full list read as bytes (_fruntea)."""
 		with C.fluxXtream(self.s, self._ACTIUNI[tip][1]) as r:
 			return _fruntea(_bucati(r), tip, maxim, lambda o: self._titlu(tip, o))
 
@@ -442,9 +514,9 @@ class SursaXtream(Sursa):
 
 
 class SursaM3U(Sursa):
-	"""0.7.7 (FLM2, Eduard 16.11 11:01): filmele unui playlist M3U, din fisierul lor (HdsIptvSurse.filmeSursa, scris la citirea
-	listei; nu mai sunt in lista de canale). Categoriile sunt grupele listei (id = numarul grupei), titlul e cheia filmului;
-	fara retea, fara seriale (un playlist nu le deosebeste de filme), fara 'Adăugate recent' (lista nu are date)."""
+	"""0.7.7 (FLM2, Eduard 16.11 11:01): movies from an M3U playlist, from their file (HdsIptvSurse.filmeSursa, written when reading
+	the list; no longer in the channel list). Categories are playlist groups (id = group number), title is the movie key; no
+	network, no series (a playlist doesn't distinguish them from movies), no 'Recently added' (list has no dates)."""
 	fel = "m3u"
 	cu_recente_locale = True
 	fara_recente = True
@@ -490,10 +562,10 @@ class SursaM3U(Sursa):
 		return []
 
 
-# Alte surse: filmele de pe disc (Components/HdsVodDisc) si serverele Emby / Jellyfin (Components/HdsVodServere) se adauga in
-# surse(). Cheile sunt I.FELURI_CATALOG: felurile ale caror filme nu stau in lista de canale. Portalul Stalker (VOD0112A, dupa
-# asistenta AS346 din 01.12.2026) vine din Components/HdsVodStalker, care importa modulul acesta: se pune singur in _CLASE cand se
-# incarca (de la coada acestui fisier sau importat primul), iar _clasa il cere la nevoie daca inca lipseste.
+# Other sources: movies from disk (Components/HdsVodDisc) and Emby / Jellyfin servers (Components/HdsVodServere) are added
+# to sources(). Keys are I.FELURI_CATALOG: types whose movies don't stay in the channel list. Stalker portal (VOD0112A, per
+# AS346 support from 01.12.2026) comes from Components/HdsVodStalker, which imports this module: it adds itself to _CLASE when
+# loaded (from the end of this file or imported first), and _class requests it when needed if still missing.
 _CLASE = {"xtream": SursaXtream, "m3u": SursaM3U}
 
 
@@ -503,27 +575,27 @@ def _clasa(fel):
 			from Components import HdsVodStalker
 			_CLASE[fel] = HdsVodStalker.SursaStalker
 		except Exception as e:
-			# un modul lipsa sau stricat lasa numai portalul fara filme; Xtream si playlisturile merg mai departe
+			# a missing or broken module leaves only the portal without movies; Xtream and playlists continue
 			print("[HdsVod] Stalker: %s" % type(e).__name__)
 			return None
 	return _CLASE.get(fel)
 
 
 def idStalker(portal_id):
-	"""Id-ul filmelor unui portal Stalker in 'Filme si seriale': altul decat al portalului (releul, HdsIptvAdrese.antete, ia
-	ALTE_SURSE inaintea canalelor vii), acelasi la orice pornire (pozitiile si favoritele il folosesc)."""
+	"""ID of a Stalker portal's movies in 'Movies and series': different from the portal's (the relay, HdsIptvAdrese.antete,
+	takes ALTE_SURSE before live channels), same on every boot (positions and favorites use it)."""
 	return hashlib.sha1(("vod-stalker:" + (portal_id or "")).encode("utf-8")).hexdigest()[:8]
 
 
 def idSursaVod(p):
-	"""Id-ul din 'Filme si seriale' al unei surse IPTV (randul ei din surse.json sau cel public): la portalul Stalker idStalker, la
-	celelalte acelasi id. Il folosesc aplicatia IPTV (Screens/IptvSetup.IptvCont) si pagina web /iptv."""
+	"""ID in 'Movies and series' of an IPTV source (its row from surse.json or the public one): for Stalker portal idStalker, for
+	others the same ID. Used by the IPTV application (Screens/IptvSetup.IptvCont) and the /iptv web page."""
 	p = p or {}
 	return idStalker(p.get("id")) if p.get("fel") == "stalker" and p.get("id") else (p.get("id") or "")
 
 
 def surse():
-	"""Sursele care au filme si seriale, in ordinea din IPTV (un playlist numai cand are filme)."""
+	"""Sources that have movies and series, in the order from IPTV (a playlist only when it has movies)."""
 	rez = []
 	for s in I.citesteSurse():
 		cls = _clasa(s.get("fel"))
@@ -556,14 +628,14 @@ def sursa(sursa_id):
 
 
 def publicSurse():
-	return [dict({"id": x.id, "nume": x.nume, "fel": x.fel, "grupa": x.grupa}, **{k: getattr(x, "s", {}).get(k, "") for k in ("adresa", "utilizator", "parola", "jeton")}) for x in surse()]
+	return [dict({"id": x.id, "nume": x.nume, "fel": x.fel, "grupa": x.grupa, "afisat": numeSursa(x)}, **{k: getattr(x, "s", {}).get(k, "") for k in ("adresa", "utilizator", "parola", "jeton")}) for x in surse()]
 
 
-# ------------------------------------------------------------------ memoria (randuri, categorii, recente)
+# ------------------------------------------------------------------ memory (rows, categories, recent)
 
 _lacatDate = threading.Lock()
-_randuri = OrderedDict()        # (sid, tip, categorie) -> (ora, [titluri])
-_categorii = {}                 # (sid, tip) -> (ora, [(id, nume)])
+_randuri = OrderedDict()        # (sid, type, category) -> (time, [titles])
+_categorii = {}                 # (sid, type) -> (time, [(id, name)])
 
 
 def _dinMemorie(depozit, cheie, maxim=None):
@@ -585,6 +657,16 @@ def _inMemorie(depozit, cheie, valoare, maxim=None):
 	return valoare
 
 
+def categoriiTinute(src, tip):
+	v = _dinMemorie(_categorii, (src.id, tip))
+	return v if v is not None else _inMemorie(_categorii, (src.id, tip), ordoneazaCategorii(src.categorii(tip), _limbaReceptor()))
+
+
+def randTinut(src, tip, categorie):
+	v = _dinMemorie(_randuri, (src.id, tip, categorie))
+	return v if v is not None else _inMemorie(_randuri, (src.id, tip, categorie), src.rand(tip, categorie), MAX_RANDURI)
+
+
 def golesteMemoria():
 	with _lacatDate:
 		_randuri.clear()
@@ -596,7 +678,7 @@ def _caleRecente(sid, tip):
 
 
 def recenteDinDisc(sid, tip):
-	"""(ora, titluri) din ultima citire a listei intregi, sau (0, [])."""
+	"""(time, titles) from the last full list read, or (0, [])."""
 	try:
 		with open(_caleRecente(sid, tip), encoding="utf-8") as f:
 			d = json.load(f)
@@ -607,16 +689,16 @@ def recenteDinDisc(sid, tip):
 	return 0, []
 
 
-# Campul cu data adaugarii in lista intreaga (get_vod_streams / get_series). In JSON valid ghilimelele dintr-un nume sunt scrise
-# \", deci expresia nu poate prinde un text din interiorul unui nume, numai cheia.
+# Added date field in the full list (get_vod_streams / get_series). In valid JSON, quotes inside a name are written
+# \", so the expression cannot catch text inside a name, only the key.
 _CAMP_DATA = {FILME: "added", SERIALE: "last_modified"}
 _DATA = dict((tip, re.compile(b'"' + camp.encode("ascii") + b'"\\s*:\\s*"?([0-9]{1,12})')) for tip, camp in _CAMP_DATA.items())
-_FRUNTE_INAPOI = 16384          # cat se tine din urma: un titlu intreg (~360 de octeti la filme, cativa KB la seriale) incape oricum
-_FRUNTE_POTRIVIRE = 48          # cel mai lung camp de data cu valoarea lui ("last_modified" : "123456789012")
+_FRUNTE_INAPOI = 16384          # how much is kept from behind: a whole title (~360 bytes for movies, a few KB for series) fits anyway
+_FRUNTE_POTRIVIRE = 48          # the longest date field with its value ("last_modified" : "123456789012")
 
 
 def _bucati(raspuns, maxim=None, termen=None):
-	"""Octetii unui raspuns, pe bucati de 64 KB, cu plafon de marime si de timp (fiecare citire are si termenul ei, C.TERMEN_S)."""
+	"""Bytes of a response, in 64 KB chunks, with size and time limits (each read also has its own timeout, C.TERMEN_S)."""
 	maxim = MAX_LISTA_INTREAGA if maxim is None else maxim
 	sfarsit = time.monotonic() + (TERMEN_LISTA_S if termen is None else termen)
 	citire = getattr(raspuns, "read1", raspuns.read)
@@ -632,9 +714,9 @@ def _bucati(raspuns, maxim=None, termen=None):
 
 
 def _titluLa(tampon, p, camp, valoare, dec, titlu):
-	"""Titlul (obiectul JSON din lista) care tine campul de data gasit la octetul p, prin `titlu` (_titlu), sau None. Inceputul e
-	una din acoladele de dinainte: prima de la care se citeste un obiect care trece de p, cu aceeasi data si cu un id bun (o
-	acolada dintr-un nume nu da JSON valid; un obiect dinauntru n-are id, deci se cauta mai departe)."""
+	"""The title (JSON object in the list) that holds the date field found at byte p, via `title` (_titlu), or None. The beginning is
+	one of the preceding braces: the first one from which an object is read that passes p, with the same date and a good ID (a
+	brace inside a name doesn't yield valid JSON; an inner object has no ID, so it searches further)."""
 	capat = p
 	jos = max(0, p - _FRUNTE_INAPOI)
 	for _incercare in range(16):
@@ -648,7 +730,7 @@ def _titluLa(tampon, p, camp, valoare, dec, titlu):
 				obj, gata = dec.raw_decode(text)
 			except ValueError as e:
 				if getattr(e, "pos", 0) >= len(text) - 2 and lung < 2 * _FRUNTE_INAPOI:
-					continue            # taiat de felie: inca o data, cu felia mare
+					continue            # cut by slice: once more, with the large slice
 				break
 			if not isinstance(obj, dict) or s + len(text[:gata].encode("utf-8")) <= p:
 				break
@@ -661,14 +743,14 @@ def _titluLa(tampon, p, camp, valoare, dec, titlu):
 
 
 def _fruntea(bucati, tip, maxim, titlu):
-	"""Din octetii listei intregi (bucati: un iterator), titlurile cu cea mai mare data de adaugare, cele mai noi intai; la date
-	egale, ordinea din lista (ca heapq.nlargest). Data fiecarui titlu se cauta cu o expresie (C), fara json; o fereastra in care
-	nicio data nu bate fruntea de acum se sare cu totul. Pentru cele care intra in frunte se tine numai locul (tamponul de atunci si
-	pozitia, fara copie), iar json se face la sfarsit, numai pentru cele `maxim` ramase. Memoria: tamponul (~100 KB) si cel mult
-	`maxim` tampoane vechi tinute de frunte."""
+	"""From the bytes of the full list (chunks: an iterator), titles with the highest added date, newest first; for equal
+	dates, list order (like heapq.nlargest). Each title's date is searched with an expression (C), without JSON; a window
+	where no date beats the current top is skipped entirely. For those that enter the top, only the location is kept (buffer and
+	position, no copy), and JSON is done at the end, only for the remaining `maximum`. Memory: buffer (~100 KB) and at most
+	`maximum` old buffers kept by the top."""
 	expr, camp = _DATA[tip], _CAMP_DATA[tip]
 	cheie = b'"' + camp.encode("ascii") + b'"'
-	gramada = []                # (data, -al catelea, tamponul, pozitia)
+	gramada = []                # (date, which one, buffer, position)
 	tampon, baza, de_la, n = b"", 0, 0, 0
 	inceput = False
 	bucati = iter(bucati)
@@ -687,8 +769,8 @@ def _fruntea(bucati, tip, maxim, titlu):
 		poz = max(0, de_la - baza)
 		if limita > poz:
 			if b is not None:
-				# un camp taiat de capatul ferestrei (cheia sau numai valoarea) ramane intreg pentru fereastra urmatoare: ultima cheie
-				# care incepe inainte de capat, daca n-are loc toata pana la el, muta capatul la inceputul ei
+				# a field cut by the window end (key or just value) remains whole for the next window: the last key that starts
+				# before the end, if it doesn't fit entirely until it, moves the end to its beginning
 				ultim = tampon.rfind(cheie, poz, limita + len(cheie) - 1)
 				if ultim >= 0 and ultim + _FRUNTE_POTRIVIRE > limita:
 					limita = ultim
@@ -718,11 +800,11 @@ def _fruntea(bucati, tip, maxim, titlu):
 	return rez
 
 
-_esecRecente = {}               # (sid, tip) -> ora (monoton) ultimei citiri cazute
+_esecRecente = {}               # (sid, type) -> time (monotonic) of the last failed read
 
 
 def _ascii(text):
-	"""Textul unei erori fara diacritice, pentru jurnalul interfetei."""
+	"""Text of an error without diacritics, for the interface log."""
 	import unicodedata
 	return unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode("ascii")
 
@@ -732,8 +814,8 @@ def recenteInPauza(sid, tip):
 
 
 def _recenteNoi(src, tip):
-	"""Citeste lista intreaga si scrie primele MAX_RECENTE pe disc. -> titlurile, sau None daca citirea a cazut (se incearca din
-	nou abia dupa RECENTE_PAUZA_S; lista veche de pe disc ramane)."""
+	"""Reads the full list and writes the first MAX_RECENTE to disk. -> titles, or None if read failed (retried
+	only after RECENTE_PAUZA_S; old list on disk remains)."""
 	cheie = (src.id, tip)
 	if recenteInPauza(src.id, tip):
 		return None
@@ -748,7 +830,7 @@ def _recenteNoi(src, tip):
 		print("[HdsVod] recente %s: %s (cod %s), dupa %d s" % (tip, _ascii(e.mesaj), e.cod or "-", time.monotonic() - inceput))
 		return None
 	except Exception as e:
-		# exceptiile HTTP pot avea adresa cu parola in ele: numai felul lor ajunge in jurnal
+		# HTTP exceptions can have the address with password in them: only their type reaches the log
 		_esecRecente[cheie] = time.monotonic()
 		print("[HdsVod] recente %s: %s, dupa %d s" % (tip, type(e).__name__, time.monotonic() - inceput))
 		return None
@@ -768,8 +850,8 @@ def recenteDeAdus(sid, tip):
 
 
 def cauta(src, tip, text, gasite=None):
-	"""Titlurile al caror nume contine textul (fara diferenta de litere mari), primele MAX_CAUTARE. gasite: lista in care se pun
-	pe masura ce se gasesc (ecranul le arata din mers)."""
+	"""Titles whose name contains the text (case-insensitive), first MAX_CAUTARE found: list where they are put as
+	they are found (screen shows them on the fly)."""
 	text = (text or "").casefold().strip()
 	rez = gasite if gasite is not None else []
 	if not text:
@@ -786,10 +868,10 @@ def cauta(src, tip, text, gasite=None):
 	return rez
 
 
-# ------------------------------------------------------------------ lucrarile (pe doua fire: scurte si lungi)
+# ------------------------------------------------------------------ jobs (on two threads: short and long)
 
 def lucreaza(fel, sid, tip="", arg="", gasite=None):
-	"""Un raspuns public (fara adrese de flux sau date de acces). Ruleaza pe firul de lucru."""
+	"""A public response (no stream addresses or access data). Runs on the worker thread."""
 	src = sursa(sid)
 	if src is None:
 		return {"result": False, "message": E_FARA_SURSA}
@@ -797,28 +879,40 @@ def lucreaza(fel, sid, tip="", arg="", gasite=None):
 		return {"result": False, "message": E_LIPSA}
 	try:
 		if fel == "categorii":
-			v = _dinMemorie(_categorii, (sid, tip))
-			if v is None:
-				v = _inMemorie(_categorii, (sid, tip), ordoneazaCategorii(src.categorii(tip), _limbaReceptor()))
-			return {"result": True, "categorii": [{"id": a, "nume": b} for a, b in v]}
+			return {"result": True, "categorii": [{"id": a, "nume": b} for a, b in categoriiTinute(src, tip)]}
 		if fel == "rand":
 			if not src.idBun(arg):
 				return {"result": False, "message": E_LIPSA}
-			v = _dinMemorie(_randuri, (sid, tip, arg))
-			if v is None:
-				v = _inMemorie(_randuri, (sid, tip, arg), src.rand(tip, arg), MAX_RANDURI)
-			return {"result": True, "titluri": v}
+			return {"result": True, "titluri": randTinut(src, tip, arg)}
+		if fel == "randacasa":
+			if not src.idBun(arg):
+				return {"result": False, "message": E_LIPSA}
+			v, total = src.randAcasa(tip, arg)
+			return {"result": True, "titluri": v, "total": total}
+		if fel == "file":
+			return {"result": True, "file": [{"id": a, "cerere": b} for a, b in src.file()]}
+		if fel in ("pagina", "litera", "optiuni"):
+			de_la, _s, text = arg.partition("|") if fel != "optiuni" else ("", "", arg)
+			c = B.citeste(text)
+			if not c.get("fel"):
+				return {"result": False, "message": E_LIPSA}
+			if fel == "pagina":
+				total, v = src.pagina(c, max(0, int(de_la or 0)), B.BUCATA)
+				return {"result": True, "titluri": v, "total": total}
+			if fel == "litera":
+				return dict(src.litera(c, de_la[:1] or "#"), result=True)
+			return dict(src.optiuni(c), result=True)
 		if fel == "recente":
 			if not activ("recente") or getattr(src, "fara_recente", False):
 				return {"result": True, "titluri": [], "oprit": True}
 			if src.cu_recente_locale:
-				return {"result": True, "titluri": src.recente(tip)}
+				return {"result": True, "titluri": src.recente(tip), "total": src.cate(tip)}
 			if arg == "aduce":
-				# coada ei („recente”): lista intreaga, apoi fisierul; o citire cazuta lasa lista veche
+				# its queue ('recent'): full list, then file; a failed read leaves the old list
 				nou = _recenteNoi(src, tip)
 				return {"result": True, "titluri": nou if nou is not None else recenteDinDisc(sid, tip)[1]}
-			# coada scurta: numai fisierul, pe loc; cand e vechi sau lipseste, improspatarea porneste pe coada ei, iar cine
-			# vrea lista noua (ecranul, cand n-are niciuna) asteapta lucrarea din „aduce”
+			# short queue: only the file, instantly; when old or missing, refresh starts on its queue, and whoever
+			# wants the new list (screen, when it has none) waits for the 'fetch' job
 			ora, v = recenteDinDisc(sid, tip)
 			rez = {"result": True, "titluri": v}
 			if not (0 <= time.time() - ora < RECENTE_S) and not recenteInPauza(sid, tip):
@@ -836,18 +930,18 @@ def lucreaza(fel, sid, tip="", arg="", gasite=None):
 				return {"result": True, "titluri": gasit}
 			return {"result": True, "titluri": cauta(src, tip, arg, gasite)}
 	except C.EroareIptv as e:
-		return {"result": False, "message": e.mesaj}
+		return {"result": False, "message": e.mesaj, "trecator": getattr(e, "trecator", e.mesaj in (C.E_NU_RASPUNDE, C.E_NUME_SERVER))}
 	except Exception as e:
-		# exceptiile HTTP pot avea adresa cu parola in ele: nu ies nici in pagina, nici in jurnal
+		# HTTP exceptions can have the address with password in them: they don't exit to the page or the log
 		print("[HdsVod] %s: %s" % (fel, type(e).__name__))
-		return {"result": False, "message": E_NU_RASPUNDE}
+		return {"result": False, "message": E_NU_RASPUNDE, "trecator": True}
 	return {"result": False, "message": E_LIPSA}
 
 
 _lacat = threading.Lock()
 _lucrari = OrderedDict()
-# scurt: categoriile, randurile, pagina titlului si „Adăugate recent” din fisier; lung: cautarea; recente: lista intreaga pentru
-# „Adăugate recent” (zeci de secunde pe un receptor slab), pe firul ei, ca sa nu intarzie nici randurile, nici cautarea
+# short: categories, rows, title page and 'Recently added' from file; long: search; recent: full list for
+# 'Recently added' (tens of seconds on a weak receiver), on its thread, so it doesn't delay rows or search
 _cozi = {"scurt": [], "lung": [], "recente": []}
 _fire = {}
 LUNGI = ("cauta",)
@@ -865,7 +959,7 @@ def _bucla(coada):
 			if not _cozi[coada]:
 				_fire.pop(coada, None)
 				return
-			cheie = _cozi[coada].pop()        # cea mai noua intai: omul a mers mai departe
+			cheie = _cozi[coada].pop()        # newest first: the user moved on
 			lucrare = _lucrari.get(cheie)
 		if lucrare is None:
 			continue
@@ -883,13 +977,14 @@ def _curata():
 
 
 def cere(fel, sid, tip="", arg=""):
-	"""Cheia lucrarii, imediat (rezultatul il citeste ecranul cu rezultat(cheie)); gol = prea multe lucrari."""
-	argumente = (fel, sid, tip, _text(arg, 80))
+	"""Job key, immediately (result is read by screen with result(key)); empty = too many jobs."""
+	argumente = (fel, sid, tip, _text(arg, 1200 if fel in ("pagina", "litera", "optiuni") else 80))
 	coada = _coada(fel, argumente[3])
 	with _lacat:
 		_curata()
 		for cheie, l in _lucrari.items():
-			if l["argumente"] == argumente and not (l.get("gata") and fel == "recente" and arg == "aduce"):
+			if l["argumente"] == argumente and not (l.get("gata") and (fel == "recente" and arg == "aduce" or
+					not l["rezultat"].get("result"))):          # a failed answer is asked again, not given for 5 minutes
 				if not l.get("gata") and cheie in _cozi[coada]:
 					_cozi[coada].remove(cheie)
 					_cozi[coada].append(cheie)
@@ -910,6 +1005,17 @@ def cere(fel, sid, tip="", arg=""):
 	return cheie
 
 
+def uitaPagini(sid):
+	"""A movie was played or the list changed: the answers kept for a while (what is seen, how many there are) are asked again."""
+	src = sursa(sid)
+	if src is not None:
+		src.uitaGrila()
+	with _lacat:
+		for cheie, l in list(_lucrari.items()):
+			if l.get("gata") and l["argumente"][1] == sid and l["argumente"][0] in ("pagina", "randacasa", "litera"):
+				del _lucrari[cheie]
+
+
 def rezultat(cheie):
 	with _lacat:
 		l = _lucrari.get(cheie)
@@ -921,15 +1027,15 @@ def rezultat(cheie):
 
 
 def renunta(cheie):
-	"""Ecranul nu mai vrea rezultatul: o lucrare care n-a inceput iese din coada."""
+	"""Screen no longer wants the result: a job that hasn't started exits the queue."""
 	with _lacat:
 		for coada in _cozi.values():
 			if cheie in coada:
 				coada.remove(cheie)
 				_lucrari.pop(cheie, None)
 
-# VOD0112A: clasa portalului Stalker in _CLASE de la incarcare (aceleasi chei ca I.FELURI_CATALOG); un modul lipsa sau stricat lasa
-# numai portalul fara filme. Cand HdsVodStalker e importat primul, el se pune singur la sfarsitul lui.
+# VOD0112A: Stalker portal class in _CLASE from loading (same keys as I.FELURI_CATALOG); a missing or broken module leaves
+# only the portal without movies. When HdsVodStalker is imported first, it puts itself at the end.
 try:
 	from Components import HdsVodStalker as _HdsVodStalker
 	if hasattr(_HdsVodStalker, "SursaStalker"):

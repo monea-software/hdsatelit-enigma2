@@ -78,6 +78,14 @@
    "sha256": "02b6069236d7f45d25ad390036b92633d2a46cddde49e1574b5337a4cf0b9bb4",
    "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-recovery/recovery_1.4.bb",
    "srcrev": "SRCREV fixat in reteta"
+  },
+  {
+   "package": "libv3ddriver",
+   "kind": "dl",
+   "name": "libv3ddriver_20130918r3_mips32el.tar.xz",
+   "sha256": "3daa50dd2750770f727bf8599703ea3ff0f19f23f6623453051fc29d9a6ca5eb",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-graphics/libv3ddriver/libv3ddriver_20130918r3.bb",
+   "sum_name": "mips32el"
   }
  ],
  "packages": {
@@ -171,6 +179,11 @@
     }
    ],
    "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "libv3ddriver": {
+   "version": "20130918r3-r0",
+   "source_sha256": "3daa50dd2750770f727bf8599703ea3ff0f19f23f6623453051fc29d9a6ca5eb",
+   "version_source": "PV/PR din reteta fixata, neconstruit; --acoperire obligatoriu"
   }
  },
  "files": [
@@ -495,6 +508,13 @@
    "source": "tpmd_1.7_mips32el.tar.xz:tpmd_1.7_mips32el/usr/bin/tpmd",
    "algorithm": "sha256",
    "hash": "d0cecb0a523853994a7e447acdbf6981a99d7129006d0803262fdb5749450a62"
+  },
+  {
+   "path": "/usr/lib/libv3ddriver.so",
+   "package": "libv3ddriver",
+   "source": "libv3ddriver_20130918r3_mips32el.tar.xz:libv3ddriver_20130918r3_mips32el/usr/lib/libv3ddriver.so",
+   "algorithm": "sha256",
+   "hash": "a247ca0b6fb1ef8cef0c357b6562271e4ac094a73c677563f299f76e940d64c6"
   }
  ],
  "compiled": [

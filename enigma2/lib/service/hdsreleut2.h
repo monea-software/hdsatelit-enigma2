@@ -2,11 +2,11 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsreleut2.h: recunoaste calea unui canal pus prin releul T2-MI local al imaginii (Hds/DabT2, portul 8889,
- * „http://127.0.0.1:8889/t2/<flux>/<plp>”, vezi buchete.py). Jurnalul schimbarii de canal (hdsjurnalzap) e pornit
- * numai pentru canalele de pe tuner; fluxurile de internet raman afara (ar umple hds-zap.log), dar comutarile pe
- * releul T2 trebuie sa se vada, cu timpii si esecurile (proba pe Octagon SF8008 Supreme, 06.11.2026: niciun rand).
- * Numai <string>, ca sa se probeze singur pe PC (teste/test_supreme_defecte_071.py).
+ * hdsreleut2.h: recognizes the path of a channel placed through the local image T2-MI relay (Hds/DabT2,
+ * port 8889, "http://127.0.0.1:8889/t2/<stream>/<plp>", see buchete.py). Channel change log (hdsjurnalzap) is
+ * started only for tuner channels; internet streams remain out (they would fill hds-zap.log), but switches on
+ * the T2 relay must be visible, with times and failures (test on Octagon SF8008 Supreme, 06.11.2026: no row).
+ * Only <string>, so it can test itself on PC (tests/test_supreme_defecte_071.py).
  */
 #ifndef __lib_service_hdsreleut2_h
 #define __lib_service_hdsreleut2_h
@@ -15,7 +15,7 @@
 
 static inline bool hdsEsteReleuT2(const std::string &cale)
 {
-	/* calea vine decodata („http://127.0.0.1:8889/t2/...”); se primeste si forma cu „%3a”, cum sta in bucheturi */
+	/* path comes decoded ("http://127.0.0.1:8889/t2/..."); the form with "%3a" is also received, as it stands in bouquets */
 	static const char *const forme[] = {
 		"http://127.0.0.1:8889/t2/", "http://localhost:8889/t2/",
 		"http%3a//127.0.0.1%3a8889/t2/", "http%3a//localhost%3a8889/t2/",
@@ -34,10 +34,10 @@ static inline bool hdsEsteReleuT2(const std::string &cale)
 }
 
 /*
- * MI7 (15.11.2026): campul tp= din randul de esec al jurnalului de zap (hdsjurnalzap.cpp, textCanal) la canalul pus prin
- * releu. Lista de canale nu stie transponderul unui flux, deci randul scria "tp=?"; acum scrie feed-ul si PLP-ul din cale:
- * "http://127.0.0.1:8889/t2/<feed>/<plp>" -> "t2/<feed>/<plp>". Fara spatii (tp= ramane un singur cuvant): se opreste la
- * spatiu, ghilimele, ':', '?', '#' si dupa al doilea '/'. Gol cand calea nu e a releului; "t2/?" cand lipseste feed-ul.
+ * MI7 (15.11.2026): tp= field from the zap log failure row (hdsjurnalzap.cpp, textCanal) for the channel placed through relay.
+ * Channel list does not know the transponder of a stream, so the row wrote "tp=?"; now it writes the feed and PLP from the
+ * path: "http://127.0.0.1:8889/t2/<feed>/<plp>" -> "t2/<feed>/<plp>". Without spaces (tp= remains a single word): it stops
+ * at space, quotes, ':', '?', '#' and after the second '/'. Empty when path is not relay's; "t2/?" when feed is missing.
  */
 static inline std::string hdsReleuT2Tp(const std::string &cale)
 {
@@ -68,6 +68,22 @@ static inline std::string hdsReleuT2Tp(const std::string &cale)
 	if (tp[tp.size() - 1] == '/')
 		tp.erase(tp.size() - 1);
 	return tp;
+}
+
+/* Recording also accepts an installed local decapsulator. Keep the zap
+   identifier above specific to our relay, which has a known feed layout. */
+static inline bool hdsT2Recordable(const std::string &path)
+{
+	if (hdsEsteReleuT2(path))
+		return true;
+	std::string prefix(path.substr(0, 24));
+	for (char &c : prefix)
+		if (c >= 'A' && c <= 'Z')
+			c += 'a' - 'A';
+	return prefix.find("http://localhost:9999/") == 0 ||
+		prefix.find("http://127.0.0.1:9999/") == 0 ||
+		prefix.find("http://127.0.0.2:9999/") == 0 ||
+		prefix.find("http://0.0.0.0:9999/") == 0;
 }
 
 #endif

@@ -2,26 +2,26 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsGardaWebkit.py: garda "element GStreamer fara fabrica" pusa singura, la pornire, in biblioteca WebKit deja instalata,
-# cand biblioteca e exact cea cunoscuta fara garda.
+# HdsGardaWebkit.py: "GStreamer element without factory" guard placed by itself, at boot, in the already installed WebKit library, when
+# the library is exactly the one known without the guard.
 #
-# DE CE (NVR0612A, din AS536 05.12.2026 Novaler 4K PRO 7b5adcf6; inainte AS406 Vu+ Solo4K, AS470/AS483): YouTube din Aplicatii
-# (navigatorul WPE cu video pe placa) cadea la pornirea filmului, 4 din 4, in procesul web (JIT-CADERE, cod 3): in
-# isBoardSink (peticul 0009 al WebKit-ului) un element GStreamer fara fabrica (NULL) era comparat cu fabrica placii. Reparatia
-# din sursa e peticul 0040 (GNF0312A, ramura webkit-r10), care vine numai cu seria WebKit rara (WebKit se compileaza ore pe
-# fiecare model), deci receptoarele cu biblioteca de acum o primeau numai pusa de mana in asistenta, iar o reinstalare o
-# stergea. Biblioteca ARM libwpewebkit 2.54.0 (.bara1) e aceeasi pe toate placile ARM (sha256 b0da338e... pe Solo4K si pe
-# Novaler), deci aceeasi garda se poate pune singura: peticul binar al AS406 (46 de probe, din as406-petic.json, R/AS536)
-# schimba 3 locuri de aceeasi lungime (saltul spre o pestera de cod si antetul segmentului care o cuprinde).
+# WHY (NVR0612A, from AS536 05.12.2026 Novaler 4K PRO 7b5adcf6; before AS406 Vu+ Solo4K, AS470/AS483): YouTube from Applications (WPE
+# browser with video on board) crashed at movie start, 4 from 4, in the web process (JIT-CRASH, code 3): in isBoardSink
+# (the 0009 patch of the WebKit) a GStreamer element without a factory (NULL) was compared with the board's factory. The source repair
+# is the 0040 patch (GNF0312A, webkit-r10 branch), which comes only with the rare WebKit series (WebKit compiles for hours on
+# each model), so receivers with the current library received it only manually placed in support, and a reinstallation deleted
+# it. The ARM libwpewebkit 2.54.0 (.bara1) library is the same on all ARM boards (sha256 b0da338e... on Solo4K and on Novaler),
+# so the same guard can be placed by itself: the binary patch of the AS406 (46 of tests, from as406-petic.json, R/AS536)
+# changes 3 places of the same length (the jump to a code cave and the header of the segment containing it).
 #
-# CUM: o data pe pornire, pe un fir separat (Components/HdsActualizari.porneste): se citesc numai cele cateva zeci de octeti
-# de la locurile peticului. Deja puse -> nimic. Exact cele vechi -> o singura trecere prin fisier care face si suma
-# originalului si copia peticita (fisier nou langa biblioteca), apoi, numai daca ambele sume sunt cele asteptate, copia ia
-# locul bibliotecii cu os.replace (atomic: un navigator pornit isi pastreaza biblioteca veche pana iese). Orice alta
-# biblioteca (alta constructie, cea cu peticul 0040 din sursa, o actualizare WebKit) -> nimic. Loc liber prea putin (marimea
-# bibliotecii + REZERVA_OCTETI) -> nimic, se incearca la pornirea urmatoare. Purtarea navigatorului e neschimbata in rest.
+# HOW: once per boot, on a separate thread (Components/HdsActualizari.start): only the few dozen bytes from the patch locations
+# are read. Already placed -> nothing. Exactly the old ones -> a single pass through the file that also calculates
+# the original's sum and the patched copy (new file next to the library), then, only if both sums are the expected ones, the
+# copy takes the library's place with os.replace (atomic: a running browser keeps its old library until it exits). Any
+# other library (another build, the one with the 0040 patch from source, a WebKit update) -> nothing. Too little free space
+# (library size + REZERVA_OCTETI) -> nothing, it tries at the next boot. The browser's behavior is otherwise unchanged.
 #
-# Fisierul nu importa enigma: probele de pe PC (teste/test_nvr0612a_garda_webkit_080.py) il folosesc direct.
+# The file does not import enigma: PC probes (tests/test_nvr0612a_garda_webkit_080.py) use it directly.
 
 import hashlib
 import os
@@ -30,7 +30,7 @@ BIBLIOTECA = "/usr/lib/libWPEWebKit-2.0.so.1"
 REZERVA_OCTETI = 16 * 1024 * 1024
 BUCATA = 1 << 20
 
-# GNF0312A / AS406: garda factory NULL pe libWPEWebKit-2.0.so.1.11.3, constructia ARM .bara1 (manifestul as406-petic.json)
+# GNF0312A / AS406: NULL factory guard on libWPEWebKit-2.0.so.1.11.3, ARM .bara1 build (as406-petic.json manifest)
 PETICE = (
 	{
 		"nume": "GNF0312A factory NULL (AS406)",
@@ -63,8 +63,8 @@ def _citesteLa(f, off, n):
 
 
 def stare(cale, petic):
-	"""DEJA (toate locurile au octetii noi), ALTA (nici vechi, nici noi peste tot) sau "vechi" (toate locurile au octetii
-	vechi: candidat; suma intreaga se verifica la punere)."""
+	"""ALREADY (all places have the new bytes), OTHER (neither old nor new everywhere) or "old" (all places have the old
+	bytes: candidate; full sum is verified upon placement)."""
 	sch = _schimbari(petic)
 	with open(cale, "rb") as f:
 		gasite = [_citesteLa(f, off, len(v)) for off, v, _n in sch]
@@ -76,7 +76,7 @@ def stare(cale, petic):
 
 
 def _copiePeticita(cale, tinta, petic):
-	"""O trecere: (suma originalului, suma copiei) si copia scrisa in tinta, cu schimbarile puse."""
+	"""One pass: (original sum, copy sum) and the copy written to the target, with the changes applied."""
 	sch = sorted(_schimbari(petic))
 	h_vechi, h_nou = hashlib.sha256(), hashlib.sha256()
 	poz = 0
@@ -104,11 +104,11 @@ def _copiePeticita(cale, tinta, petic):
 
 
 def pune(cale=BIBLIOTECA, petice=PETICE, liber=None):
-	"""Garda pe biblioteca de la cale (legatura simbolica urmata). -> (DEJA | PUSA | ALTA | FARA_LOC | EROARE | LIPSA,
-	numele peticului sau motivul). liber(dosar) -> octeti liberi (probele)."""
+	"""Guard on the library at path (symbolic link followed). -> (ALREADY | SET | OTHER | FARA_LOC | ERROR |
+	MISSING, patch name or motive). free(folder) -> free bytes (probes)."""
 	try:
 		reala = os.path.realpath(cale)
-		# o copie ramasa de la o pornire oprita la jumatate (curent taiat in timpul copierii): ~68 MB in /usr/lib, stearsa
+		# a copy left from a half-stopped startup (power cut during copy): ~68 MB in /usr/lib, deleted
 		try:
 			os.remove(reala + ".hds-garda-nou")
 			_log("copia ramasa %s.hds-garda-nou stearsa" % reala)
@@ -163,7 +163,7 @@ _pornita = []
 
 
 def porneste():
-	"""Din Components/HdsActualizari.porneste (mytest.py): pune() pe un fir separat, o data pe pornirea interfetei."""
+	"""From Components/HdsActualizari.porneste (mytest.py): pune() on a separate thread, once per interface startup."""
 	if _pornita:
 		return
 	try:

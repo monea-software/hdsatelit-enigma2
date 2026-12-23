@@ -1,16 +1,16 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""„Scaneaza transponderul curent": detectorul ruleaza in proces separat (nice 10) pe transponderul pe care e
-acordat serviciul care ruleaza, iar pluginul doar citeste JSON-ul iesit. Facut de hdsatelit.com.
+""""Scan current transponder": detector runs in a separate process (nice 10) on the transponder where the
+running service is tuned, and the plugin only reads the resulting JSON. Made by hdsatelit.com.
 
-Nu se foloseste eComponentScan: el scrie in lamedb servicii DVB, iar noi nu avem nevoie de lamedb (serviciile
-noastre sunt referinte cu URL). Detectorul citeste doar filtre de sectiuni si pachete pe demux, deci merge cu
-serviciul pornit, fara sa ia tunerul.
+eComponentScan is not used: it writes DVB services to lamedb, and we do not need lamedb (our services are
+references with URL). The detector only reads section filters and packets on the demux, so it works with the service
+running, without taking the tuner.
 
-Ce gaseste detectorul ramane pe receptor prin salveaza_rezultatul (fir de fundal): feed-urile in scanate.json,
-posturile citite din FIC in servicii.json, iar buchetul se reface cu ele. Fara posturi un feed nu intra in buchet
-(buchete.intrari_noi), deci o scanare care n-ar citi posturile ar lasa buchetul gol.
+What the detector finds remains on the receiver via salveaza_rezultatul (background thread): feeds in scanate.json, channels
+read from FIC in servicii.json, and the bouquet is rebuilt with them. Without channels a feed does not enter the bouquet
+(bouquets.intrari_noi), so a scan that wouldn't read the channels would leave the bouquet empty.
 """
 import json
 import os
@@ -18,21 +18,21 @@ import os
 from . import compat, jurnal, tuner
 from .limba import _
 
-# detectorul citeste un PID cu EDI pana are lista posturilor fiecarui ansamblu (cel mult 9 s pe PID, vezi
-# detector.TIMP_PID_MPE_S); termenul acopera si pornirea interpretorului pe receptor
+# the detector reads a PID with EDI until it has the station list of each ensemble (at most 9 s per PID, see
+# detector.TIMP_PID_MPE_S); the timeout also covers the interpreter startup on the receiver
 TIMP_DETECTOR_S = 25
 TERMEN_S = 60
 IESIRE_MAX = 1024 * 1024
 PROGRES = b'HDS-GASIT '
 ERORI_MAX = 4096
-ERORI_RANDURI = 12           # ultimele randuri de pe stderr (fara progres), pentru textul brut si jurnal
-RAND_MAX = 300               # ... fiecare taiat la atatea caractere
-NECITIT_MAX = 2000           # inceputul iesirii care nu s-a putut citi, pentru textul brut
+ERORI_RANDURI = 12           # last lines from stderr (without progress), for raw text and log
+RAND_MAX = 300               # ... each truncated to this many characters
+NECITIT_MAX = 2000           # beginning of the output that could not be read, for raw text
 
 
 def mesaj_esec():
-    """Fraza de pe ecran cand detectorul nu da raspuns (iesire necitita, termen depasit, eroare): ce s-a intamplat si
-    ce sa faci. Detaliul tehnic (codul de iesire, termenul) sta separat, in Scanare.detaliu."""
+    """Phrase on screen when the detector gives no response (unread output, timeout, error): what happened and
+    what to do. Technical detail (exit code, timeout) stays separate, in Scanare.detaliu."""
     return _('Scanarea s-a oprit inainte de sfarsit si nu a salvat nimic. Incearca din nou.')
 
 POL = {0: 'H', 1: 'V', 2: 'L', 3: 'R'}
@@ -43,7 +43,7 @@ FEC = {0: 'auto', 1: '1/2', 2: '2/3', 3: '3/4', 4: '5/6', 5: '7/8', 6: '8/9', 7:
 
 
 def transponder_curent(sesiune):
-    """Transponderul serviciului care ruleaza, in formatul listei. None daca nu e un serviciu de satelit."""
+    """Transponder of the running service, in list format. None if it is not a satellite service."""
     try:
         s = sesiune.nav.getCurrentService()
         fi = s and s.frontendInfo()
@@ -80,12 +80,12 @@ def transponder_din_enigma(d):
 
 
 def citeste_raspuns(text):
-    """Obiectul JSON al detectorului din tot ce a venit pe iesire. -> dict sau None.
+    """Detector's JSON object from everything that came on output. -> dict or None.
 
-    Pe stdoutAvail vine numai JSON-ul. Pe dataAvail (rezerva) vin si bucatile de stderr: randurile de progres
-    („HDS-GASIT {...}") si, rar, avertismentele interpretorului. Un rand de progres se scoate oriunde ar fi, nu numai
-    la inceput de rand: enigma2 citeste stdout cate 2048 de octeti, deci o bucata de stderr poate cadea intre doua
-    bucati ale aceluiasi JSON. Obiectul se citeste de la primul rand care incepe cu „{"; ce vine dupa el se ignora."""
+    Only JSON comes on stdoutAvail. On dataAvail (reserve) come also stderr chunks: progress lines ("HDS-GASIT
+    {...}") and, rarely, interpreter warnings. A progress line is extracted wherever it is, not just at the beginning
+    of a line: enigma2 reads stdout in 2048-byte chunks, so an stderr chunk can fall between two chunks of
+    the same JSON. The object is read from the first line starting with "{"; what comes after it is ignored."""
     if not text:
         return None
     marcaj = PROGRES.decode('ascii')
@@ -116,11 +116,11 @@ def citeste_raspuns(text):
 
 
 class Scanare(object):
-    """Porneste detectorul si intoarce feed-urile de tipul pluginului. la_gata(ok, feeduri_sau_mesaj).
-    la_progres(dict), optional: fiecare ansamblu gasit, cat detectorul inca lucreaza (randurile HDS-GASIT de pe
-    stderr). Dupa sfarsit `raspuns` tine tot raspunsul detectorului (candidatii, programele), pentru textul brut.
-    Fara raspuns: `cod` (codul de iesire), `detaliu` (textul tehnic scurt, de aratat sub fraza simpla), `erori_detector`
-    (ultimele randuri de pe stderr, fara progres) si `necitit` (inceputul iesirii care nu s-a putut citi)."""
+    """Starts the detector and returns the plugin-type feeds. la_gata(ok, feeduri_sau_mesaj).
+    la_progres(dict), optional: each assembly found, while the detector is still working (HDS-FOUND rows from
+    stderr). After finish `raspuns` holds the entire detector response (candidates, programs), for raw text. Without
+    response: `cod` (exit code), `detaliu` (short technical text, to show under the simple phrase), `erori_detector`
+    (last rows from stderr, without progress) and `necitit` (beginning of output that could not be read)."""
 
     def __init__(self, profil, cale_plugin):
         self.profil = profil
@@ -132,7 +132,7 @@ class Scanare(object):
         self._la_progres = None
         self._erori = b''
         self._timer = None
-        self._conexiuni = []          # manierele legaturilor containerului si ale timerului (semnale-obiect: tinute aici)
+        self._conexiuni = []          # container and timer link manners (object-signals: kept here)
         self.raspuns = None
         self.cod = None
         self.detaliu = ''
@@ -143,8 +143,8 @@ class Scanare(object):
         return self._container is not None
 
     def cale_detector(self):
-        """detector.py sta langa acest modul (codul comun, in imagine sau in pachetul pentru alte imagini). Rezerva:
-        asezarile vechi, cu codul comun copiat in plugin (<plugin>/comun, <plugin>/motor)."""
+        """detector.py stays next to this module (common code, in the image or in the package for other images). Reserve:
+        old layouts, with common code copied into the plugin (<plugin>/common, <plugin>/motor)."""
         candidati = [os.path.join(os.path.dirname(os.path.abspath(__file__)), 'detector.py')]
         if self.cale_plugin:
             candidati += [os.path.join(self.cale_plugin, 'comun', 'detector.py'),
@@ -166,20 +166,20 @@ class Scanare(object):
         try:
             from enigma import eConsoleAppContainer, eTimer
             c = eConsoleAppContainer()
-            # JSON-ul vine numai pe stdout. dataAvail primeste in Enigma2 si fiecare bucata de stderr
-            # (eConsoleAppContainer::readyErrRead), deci progresul de pe stderr s-ar amesteca in JSON; stdoutAvail
-            # are numai stdout. Unde lipseste (imagini vechi), dataAvail, iar citeste_raspuns scoate progresul.
+            # JSON comes only on stdout. dataAvail receives in Enigma2 and every piece of stderr
+            # (eConsoleAppContainer::readyErrRead), so progress from stderr would mix into JSON; stdoutAvail
+            # has only stdout. Where missing (old images), dataAvail, and citeste_raspuns removes progress.
             iesire = getattr(c, 'stdoutAvail', None)
             self._conexiuni.append(compat.conecteaza(c.dataAvail if iesire is None else iesire, self._date))
             self._conexiuni.append(compat.conecteaza(c.appClosed, self._inchis))
             try:
-                # teava de erori golita mereu (altfel detectorul se opreste cand e plina); randurile de progres se
-                # dau mai departe
+                # error pipe always emptied (otherwise the detector stops when full); progress lines
+                # are passed on
                 self._conexiuni.append(compat.conecteaza(c.stderrAvail, self._erori_venite))
             except Exception:
                 pass
             self._container = c
-            # fara `2>/dev/null`: o teava inchisa poate face enigma2 sa astepte blocant procesul (releu_http.muta_erorile)
+            # without `2>/dev/null`: a closed pipe can make enigma2 blockingly wait for the process (releu_http.muta_erorile)
             comanda = 'exec nice -n 10 %s %s %d %s' % (compat.interpretor_python(), script, TIMP_DETECTOR_S,
                                                        self.profil.tip)
             if c.execute(comanda):
@@ -204,8 +204,8 @@ class Scanare(object):
             pass
 
     def _erori_venite(self, date):
-        """stderr-ul detectorului: randurile „HDS-GASIT {json}" merg la la_progres; celelalte (avertismente, un
-        Traceback) raman, ultimele ERORI_RANDURI, pentru textul brut si jurnal cand raspunsul lipseste."""
+        """detector stderr: "HDS-FOUND {json}" rows go to la_progres; the others (warnings, a
+        Traceback) remain, last ERORI_RANDURI, for raw text and log when response is missing."""
         try:
             if not isinstance(date, bytes):
                 date = str(date).encode('utf-8', 'replace')
@@ -229,12 +229,12 @@ class Scanare(object):
             return
         text = linie.decode('utf-8', 'replace').rstrip()
         if text.strip():
-            # forma nativa (octeti UTF-8 pe 2.7): randul ajunge si in jurnal, langa texte native
+            # native form (UTF-8 bytes on 2.7): the line also reaches the log, next to native texts
             self.erori_detector.append(compat.text_nativ(text[:RAND_MAX]))
             del self.erori_detector[:-ERORI_RANDURI]
 
     def _ultimul_rand_eroare(self):
-        """Randul de stderr ramas fara sfarsit de rand cand procesul s-a oprit."""
+        """Stderr line left without newline when the process stopped."""
         rest, self._erori = self._erori, b''
         if rest:
             try:
@@ -308,7 +308,7 @@ class Scanare(object):
             raspunde(True, feeduri)
         except Exception:
             jurnal.eroare(self.profil.eticheta, 'rezultatul detectorului')
-            # fara raspuns ecranul scanarii ar ramane pe „Caut..."
+            # without response the scan screen would remain on "Searching..."
             if not chemat[0]:
                 try:
                     self.detaliu = self.detaliu or _('Raspunsul detectorului nu s-a putut prelucra (detalii in jurnal).')
@@ -321,14 +321,14 @@ def text_transponder(tp):
     return tuner.text_transponder(tp)
 
 
-# ---------------------------------------------------------------- ce ramane dupa scanare
-FELURI_PRIN_8001 = ('t2mi', 'abertis', 'ts2na', 'ts2na12', 'tsniv2ni')     # T2-MI, TS in PID si ETI: pe HiSilicon numai prin portul 8001
+# ---------------------------------------------------------------- what remains after scanning
+FELURI_PRIN_8001 = ('t2mi', 'abertis', 'ts2na', 'ts2na12', 'tsniv2ni')     # T2-MI, TS in PID and ETI: on HiSilicon only via port 8001
 
 
 def cauta_in_lista(lista, tp, feed):
-    """Feed-ul detectorului in lista unita (liste.incarca): transponderul dupa pozitie, frecventa (+-2 MHz),
-    polarizare si flux, feed-ul dupa cheie (PID + IP/port la EDI, PID + PLP la T2). -> (feed, transponder) sau
-    (None, None). Id-ul poate diferi de al detectorului: manual.json are prioritate fata de scanate.json."""
+    """Detector feed in the unified list (liste.incarca): transponder by position, frequency (+-2 MHz),
+    polarization and stream, feed by key (PID + IP/port for EDI, PID + PLP for T2). -> (feed, transponder)
+    or (None, None). ID may differ from detector's: manual.json has priority over scanate.json."""
     from . import liste
     try:
         cheie = liste._cheie_feed(feed)
@@ -347,10 +347,10 @@ def cauta_in_lista(lista, tp, feed):
 
 
 def feed_candidat_t2(candidat, tp):
-    """Un PID cu T2MI_descriptor pe care detectorul nu l-a putut confirma (pe receptor T2-MI vine numai prin 8001):
-    feed de incercat prin releu, cu PLP 0 (cel folosit de toate multiplexurile din lista). Un PID TS in PID (felul
-    abertis, stream_type 0x90 intr-un program fara imagine si sunet): feed abertis, cu purtatorul lui (SID-ul
-    programului, tsid-ul din PAT)."""
+    """A PID with T2MI_descriptor that the detector could not confirm (on receiver T2-MI comes only via 8001):
+    feed to try via relay, with PLP 0 (the one used by all multiplexes in the list). A TS PID in PID (abertis
+    type, stream_type 0x90 in a program without video and audio): abertis feed, with its carrier
+    (program SID, tsid from PAT)."""
     pid = candidat.get('pid')
     if not isinstance(pid, int) or not 0 < pid < 8191:
         return None
@@ -372,10 +372,10 @@ def feed_candidat_t2(candidat, tp):
 
 
 def stergeri_plp0_vechi(profil, lista, tp):
-    """T2P9 (0.8.0): o cautare de dinainte punea in scanate.json, pentru fiecare PID din tabele, un feed cu PLP 0
-    (det_t2_...), si cand lista avea deja PID-ul cu PLP-ul lui adevarat (53E 10909: 5 dubluri, care luau toate locurile
-    la invatare, in fata lui Krasnodar si Sochi). Pe transponderul cautat, dublura cu PLP 0 a unui PID pe care lista il
-    are si cu alt PLP, dintr-un feed care nu e det_, se scoate din scanate.json. -> cate s-au scos"""
+    """T2P9 (0.8.0): a previous search put in scanate.json, for each PID from tables, a feed with PLP 0 (det_t2_...),
+    and when the list already had the PID with its true PLP (53E 10909: 5 duplicates, which took all spots during learning,
+    ahead of Krasnodar and Sochi). On the searched transponder, the PLP 0 duplicate of a PID that the list also has with
+    another PLP, from a feed that is not det_, is removed from scanate.json. -> how many were removed"""
     from . import liste
     scoase = 0
     for t in (lista or {}).get('transpondere', []):
@@ -394,18 +394,18 @@ def stergeri_plp0_vechi(profil, lista, tp):
 
 def salveaza_rezultatul(profil, tp, feeduri, candidati=None, director_enigma2=None, incorporat=None,
                         cu_nedecodabile=False, invatari_max=4):
-    """Blocant: se cheama din fir de fundal, sub zavorul scrierilor (pornire._sub_zavor). Ce a gasit detectorul
-    ramane pe receptor si dupa repornire: feed-urile in scanate.json, posturile citite din FIC in servicii.json (sub
-    id-ul din lista unita), apoi buchetul („DAB+ din satelit" / „DVB-T2 din satelit") si indexul lui. Reincarcarea
-    buchetelor in enigma2 ramane pentru firul principal.
+    """Blocking: called from background thread, under the write lock (pornire._sub_zavor). What the detector found
+    remains on the receiver even after reboot: feeds in scanate.json, stations read from FIC in servicii.json (under the
+    ID from the unified list), then the bouquet ("DAB+ from satellite" / "DVB-T2 from satellite") and its index. Reloading
+    bouquets in enigma2 remains for the main thread.
 
-    Feed-urile care se asculta numai prin portul 8001 (T2-MI, ETI) si cele gasite fara posturi nu au inca o lista de
-    posturi: intra in `de_invatat`, pe care apelantul le trece pe rand prin releu (Controlor.invata), afara de cele
-    pe care servicii.json le stie deja (invatate la o scanare de dinainte sau cand au cantat): acelea intra direct
-    in `gasite`, fara inca un drum prin releu. PID-urile noi cu T2MI_descriptor se incearca si pe transpondere deja
-    cunoscute (`adaugat`: se scot daca invatarea nu merge). Purtatorul BISS se invata din tabele, fara date de acces.
-    -> {'gasite': [(feed, tp, posturi)], 'de_invatat': [(feed, tp, adaugat)], 'noi': feed-uri noi in scanate.json,
-        'buchet': buchete.reface(...)}"""
+    Feeds listened to only via port 8001 (T2-MI, ETI) and those found without channels do not yet have a channel
+    list: enter `de_invatat`, which the caller relays one by one (Controller.learn), except for those already
+    known by servicii.json (learned during a previous scan or when they were active): those go directly to
+    `gasite`, without another relay pass. New PIDs with T2MI_descriptor are also tried on already known transponders
+    (`adaugat`: removed if learning fails). BISS carrier is learned from tables, without access data. -> {'found':
+    [(feed, tp, channels)], 'de_invatat': [(feed, tp, added)], 'new': new feeds in scanate.json, 'bouquet':
+        bouquets.rebuild(...)}"""
     from . import buchete, liste
     feeduri = [f for f in feeduri or [] if isinstance(f, dict) and f.get('tip') == profil.tip]
     lista = liste.incarca(profil.tip, profil.director, incorporat)
@@ -440,9 +440,9 @@ def salveaza_rezultatul(profil, tp, feeduri, candidati=None, director_enigma2=No
                     # Keep the stable id, names and previously learned programmes.
                     f = dict(cunoscut, purtator=f['purtator'], acces='BISS', confirmat=True)
                 elif f.get('fel') == 't2mi' and f['pid'] in din_lista:
-                    # T2P9 (0.8.0): PID-ul e deja in lista cu PLP-urile lui (53E 10909: Krasnodar PLP 1 si Sochi PLP 2
-                    # pe PID 4105); un feed nou cu PLP 0 ar fi o dublura si ar lua locul unei invatari. Feed-urile
-                    # listei vin mai jos, fiecare cu PLP-ul lui.
+                    # T2P9 (0.8.0): the PID is already in the list with its PLPs (53E 10909: Krasnodar PLP 1 and Sochi PLP
+                    # 2 on PID 4105); a new feed with PLP 0 would be a duplicate and would take the place of a learning.
+                    # List feeds come below, each with its PLP.
                     continue
                 vazute.add(f['pid'])
                 noi.append(f)
@@ -455,11 +455,11 @@ def salveaza_rezultatul(profil, tp, feeduri, candidati=None, director_enigma2=No
     memorate = buchete.citeste_servicii(profil)
 
     def stiute(feed):
-        # programele scrise in lista (felul abertis) se iau ca invatate: transponderul tocmai s-a prins, iar un flux
-        # criptat nu se poate citi prin releu fara modulul de acces al omului; o copie a lor de la o scanare de
-        # dinainte (buchete.copie_din_lista) se scrie din nou, din lista de acum
-        # numai felul abertis: la T2-MI programele din lista intra in buchet dupa o scanare obisnuita
-        # (buchete.servicii_feed), iar aici fluxul se invata din nou prin releu, ca lista lui sa fie cea de acum
+        # programs written in the list (abertis type) are taken as learned: the transponder has just been caught, and an
+        # encrypted stream cannot be read through the relay without the user's access module; a copy of them from a
+        # previous scan (buchete.copie_din_lista) is written again, from the current list
+        # only abertis type: for T2-MI, programs from the list enter the bouquet after a regular scan
+        # (buchete.servicii_feed), and here the stream is learned again through the relay, so that its list is the current one
         x = (memorate.get(buchete._curata_id(feed.get('id'))) or {}).get('servicii') or []
         if feed.get('programe') and buchete.e_abertis(feed) and (not x or buchete.copie_din_lista(feed, x)):
             fid = buchete._curata_id(feed.get('id'))
@@ -482,7 +482,7 @@ def salveaza_rezultatul(profil, tp, feeduri, candidati=None, director_enigma2=No
             gasite.append((feed_u, tp_u, stiute(feed_u)))
         else:
             de_invatat.append((feed_u, tp_u, f in noi and f.get('pid') not in din_lista))
-    # feed-urile listei de pe acest transponder care vin numai prin 8001: detectorul nu le poate vedea pe receptor
+    # list feeds on this transponder that come only via 8001: the detector cannot see them on the receiver
     for t in lista.get('transpondere', []):
         if not liste._acelasi_transponder(t, tp):
             continue
@@ -496,20 +496,20 @@ def salveaza_rezultatul(profil, tp, feeduri, candidati=None, director_enigma2=No
                 gasite.append((f, t, stiute(f)))
             else:
                 de_invatat.append((f, t, False))
-    # T2P9 (0.8.0): feed-urile din lista ale transponderului cautat se invata toate (53E 10909 are 6: limita de 4 le
-    # taia pe ultimele doua, Krasnodar si Sochi); limita ramane pentru PID-urile noi si multiplexurile surori de mai jos
+    # T2P9 (0.8.0): list feeds of the searched transponder are all learned (53E 10909 has 6: the limit of
+    # 4 cut the last two, Krasnodar and Sochi); the limit remains for new PIDs and sister multiplexes below
     proprii = len(de_invatat)
-    # multiplexurile surori (cererea unui tester, Cipru 39E): acelasi operator are si alte transpondere pe aceeasi
-    # pozitie (Hellas Sat DTT mux 1 pe 11760 H, mux 2 pe 11778,5 H). Cautarea pornita de pe unul il invata si pe celalalt:
-    # aceeasi pozitie, aceeasi tara, verificat pe receptor („merge”), ascultat prin 8001. Pana acum al doilea mux se
-    # gasea numai din „Fluxuri și setări”, feed cu feed. Releul invatarii acordeaza singur transponderul lui.
-    # (cheia feed-ului, liste._cheie_feed, nu tine de transponder: aici se compara id-urile)
+    # sister multiplexes (a tester's request, Cyprus 39E): the same operator also has other transponders on the same
+    # position (Hellas Sat DTT mux 1 on 11760 H, mux 2 on 11778.5 H). The search started from one learns the other as well:
+    # same position, same country, verified on the receiver ("works"), listened via 8001. Until now the second mux was
+    # found only from "Streams and settings", feed by feed. The learning relay tunes its transponder by itself.
+    # (feed key, liste._cheie_feed, does not depend on transponder: here IDs are compared)
     tari, pozitii, ids = set(), set(), set(f.get('id') for f, _t, _x in gasite + de_invatat)
     for f, t, _x in gasite + de_invatat:
         if f.get('tara'):
             tari.add(f.get('tara'))
             pozitii.add(t.get('pozitie'))
-    for t in lista.get('transpondere', []) if tari and profil.tip == 't2' else []:   # numai DVB-T2 (probat pe receptor)
+    for t in lista.get('transpondere', []) if tari and profil.tip == 't2' else []:   # DVB-T2 only (tested on receiver)
         if t.get('pozitie') not in pozitii or liste._acelasi_transponder(t, tp):
             continue
         for f in t.get('feeduri', []):
@@ -522,8 +522,8 @@ def salveaza_rezultatul(profil, tp, feeduri, candidati=None, director_enigma2=No
                 gasite.append((f, t, stiute(f)))
             else:
                 de_invatat.append((f, t, False))
-    # un buchet gol nu se face la o scanare fara rezultat (ar aparea in lista de canale ca un dosar gol); unul care
-    # exista se reface oricum (intrarile feed-urilor disparute ies)
+    # an empty bouquet is not created at a scan without result (it would appear in the channel list as an empty folder);
+    # one that exists is rebuilt anyway (missing feed entries exit)
     rez_b = {'schimbat': False, 'intrari': 0, 'feeduri': 0}
     if gasite or os.path.exists(os.path.join(director_enigma2 or buchete.DIRECTOR_ENIGMA2, profil.buchet)):
         pentru_buchet = lista if cu_nedecodabile else liste.fara_nedecodabile(lista)

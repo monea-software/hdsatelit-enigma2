@@ -45,11 +45,19 @@ class Bridge:
         self.session = session
         self.results = queue.Queue(maxsize=1)
         self.generation = 0
+        self.declined_key = None
         self.pending = None
         self.worker = None
         self.timer = eTimer()
         self.timer.callback.append(self._poll)
         session.nav.event.append(self._event)
+
+    def decline(self, key):
+        # A player can still report the old service while its screens close.
+        # Leave any running worker to be drained by the next generation.
+        self.declined_key = key
+        self.pending = None
+        self.timer.stop()
 
     def _event(self, event):
         from enigma import iPlayableService
@@ -60,6 +68,7 @@ class Bridge:
         self.timer.stop()
         if event != iPlayableService.evStart:
             return
+        self.declined_key = None
         from Components.HdsIptvReconectare import redaServiceApp
         ref = self.session.nav.getCurrentlyPlayingServiceReference()
         if ref is None or ref.getData(7) or not redaServiceApp(ref.type):
@@ -109,5 +118,11 @@ class Bridge:
         def work():
             self.results.put((generation, inspect(source)))
         self.worker = threading.Thread(target=work, name='hds-codec-probe', daemon=True)
-        self.worker.start()
+        try:
+            self.worker.start()
+        except (RuntimeError, MemoryError) as e:
+            # LOT2212A: without a thread the codec of this channel is not looked for; the playback goes on.
+            self.worker = self.pending = None
+            print('[HdsCodecBridge] %r' % (e,))
+            return
         self.timer.start(100, True)

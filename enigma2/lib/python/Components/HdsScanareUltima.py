@@ -2,48 +2,48 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsScanareUltima.py - rezultatul ultimei scanari de servicii: ce transpondere s-au incercat (cu semnal sau fara) si
-# TOATE serviciile citite din SDT pe ele, vechi si noi. Il da ruta GET /api/scan-latest a interfetei web
+# HdsScanareUltima.py - result of the last service scan: which transponders were attempted (with or without signal) and ALL
+# services read from SDT on them, old and new. It is provided by the web interface GET /api/scan-latest route
 # (Plugins/Extensions/HdsWebControl/scanare_web.py).
 #
-# De ce: lamedb pastreaza si serviciile care nu mai sunt transmise, deci din el nu se vede ce a gasit o scanare. Nucleul
-# (eDVBScan, prin eComponentScan.getFoundServices si getScannedTransponders) tine lista completa a scanarii de acum;
-# Components/ServiceScan.py o copiaza aici la sfarsitul fiecarei treceri si la oprire. Lista de canale si lamedb nu se
-# ating de aici.
+# Why: lamedb also keeps services that are no longer broadcast, so one cannot see what a scan found from it. The kernel
+# (eDVBScan, via eComponentScan.getFoundServices and getScannedTransponders) keeps the complete list of the current scan;
+# Components/ServiceScan.py copies it here at the end of each pass and at shutdown. The channel list and lamedb are not
+# touched here.
 #
-# Cine trece pe aici: orice scanare deschisa in Screens/ServiceScan.py (dupa satelit, manuala, dupa operator, mai multi
-# sateliti, cablu, terestru, din telecomanda sau din web prin /api/scan-start). Scanarea detaliata (canal cu
-# canal, Components/HdsCulegereTotala.py) si scanarea DAB+ / DVB-T2 prin satelit nu citesc SDT-ul prin nucleu, deci nu
-# schimba rezultatul de aici.
+# Who passes through here: any scan opened in Screens/ServiceScan.py (by satellite, manual, by operator, multi-satellite,
+# cable, terrestrial, from remote control or from web via /api/scan-start). Detailed scan (channel by channel,
+# Components/HdsCulegereTotala.py) and DAB+ / DVB-T2 satellite scan do not read the SDT through the kernel, so they do
+# not change the result here.
 #
-# Felul inregistrarii:
-#   - o scanare noua inlocuieste inregistrarea de dinainte chiar de la pornire ("stare": "in_curs"); dupa fiecare
-#     trecere terminata se adauga transponderele si serviciile ei; la sfarsit "stare": "terminata" (sau "oprita",
-#     daca s-a inchis inainte de capat, cu ce se citise pana atunci);
-#   - "fel" vine din lista de scanare ("hds_fel", pus de ecranele HD Satelit si de web: "satelit/automat"); fara el,
-#     felul receptiei ("satelit", "cablu", "terestru");
-#   - orele sunt locale, ISO, fara fus ("2026-01-31T21:05:09"), dupa ceasul receptorului.
+# Recording format:
+#   - a new scan replaces the previous recording even from boot ("status": "in_curs"); after each finished
+#     pass its transponders and services are added; at the end "status": "finished" (or "stopped", if it
+#     closed before the end, with what had been read until then);
+#   - "type" comes from the scan list ("hds_fel", put by HD Satelit screens and web: "satellite/automatic"); without it,
+#     reception type ("satellite", "cable", "terrestrial");
+#   - times are local, ISO, without timezone ("2026-01-31T21:05:09"), according to the receiver clock.
 #
-# Reteaua (din tabela NIT, numai la scanarile cu cautare in retea: cablu dupa operator, automat si toata banda;
-# satelit si terestru cu cautarea in retea pornita): cheile de mai jos apar NUMAI cand au valoare, deci cheile vechi
-# si raspunsul unui nucleu fara NIT raman exact ca inainte.
-#   - in "transpondere": "tsid", "onid" (din SDT, ca in "tp"; la transponderele fara semnal, din NIT), "nid" (ID-ul
-#     retelei din NIT-ul citit pe acel transponder), "mod" la cablu ("QAM64", "QAM256", "auto"...);
-#   - in "servicii": "lcn" si "lcn_vizibil" (numarul logic al canalului din NIT, dupa sid, tsid si onid);
-#     "lcn_vizibil" lipseste cand descriptorul ales nu are semn de vizibilitate (0x86 sub PDS 0x1A0);
-#   - "retele": [{"nid", "nume", "pds": [private_data_specifier], "multiplexuri": [{"tsid", "onid", "sistem",
-#     "f_khz", ...}], "lcn": [{"tsid", "onid", "sid", "lcn", "vizibil", "tag", "pds"}], "privati": [{"tag", "pds",
-#     "hex"}]}]: tot ce a anuntat reteaua, si frecventele neacordate (lib/dvb/hdsretea.h). In "lcn", "vizibil"
-#     lipseste la fel, la randurile din 0x86; un 0x86 citit ca numere nu mai apare in "privati".
+# Network (from NIT table, only for scans with network search: cable by operator, automatic and full band; satellite
+# and terrestrial with network search enabled): the keys below appear ONLY when they have a value, so old keys and the
+# response of a kernel without NIT remain exactly as before.
+#   - in "transponders": "tsid", "onid" (from SDT, as in "tp"; for transponders without signal, from NIT), "nid"
+#     (network ID from NIT read on that transponder), "mod" for cable ("QAM64", "QAM256", "auto"...);
+#   - in "services": "lcn" and "lcn_vizibil" (logical channel number from NIT, after sid, tsid and onid);
+#     "lcn_vizibil" is missing when the chosen descriptor has no visibility sign (0x86 under PDS 0x1A0);
+#   - "networks": [{"nid", "name", "pds": [private_data_specifier], "multiplexes": [{"tsid", "onid", "system",
+#     "f_khz", ...}], "lcn": [{"tsid", "onid", "sid", "lcn", "visible", "tag", "pds"}], "private": [{"tag", "pds", "hex"}]}]:
+#     everything the network announced, including untuned frequencies (lib/dvb/hdsretea.h). In "lcn", "visible" is
+#     missing likewise, for rows in 0x86; a 0x86 read as numbers no longer appears in "private".
 #
-# "pozitii_fara_tv" (cheia apare numai la o scanare cu mai multe pozitii, cand una n-a dat niciun canal TV): [{"poz",
-# "radio", "prinse", "incercate"}], aceleasi pozitii ca randul de la sfarsitul scanarii de pe ecran.
+# "pozitii_fara_tv" (key appears only for a multi-position scan, when one yielded no TV channels): [{"pos", "radio",
+# "caught", "attempted"}], same positions as the row at the end of the scan on the screen.
 #
-# Pastrare: in memorie si in /tmp/hds-scanare-ultima.json (RAM): ramane dupa o repornire a interfetei (paznicul o
-# reporneste uneori noaptea, intre o scanare si citirea ei), dispare la repornirea receptorului si nu scrie in memoria
-# flash (dupa o scanare a unui satelit intreg fisierul are sute de KB). Se tine raspunsul gata facut (octeti), ca ruta
-# sa nu refaca JSON-ul la fiecare cerere pe firul enigma2. Scris in .nou si apoi os.replace.
-# La import nu se atinge nimic din enigma.
+# Storage: in memory and in /tmp/hds-scanare-ultima.json (RAM): remains after an interface restart (the watchdog restarts
+# it sometimes at night, between a scan and its reading), disappears on receiver reboot and does not write to flash memory
+# (after a full satellite scan the file has hundreds of KB). The ready-made response (bytes) is kept, so the route does not
+# rebuild the JSON for every request on the enigma2 thread. Written to .nou and then os.replace.
+# On import, nothing from enigma is touched.
 import json
 import os
 import time
@@ -54,17 +54,17 @@ SERVICII_MEMORATE = 12000
 SISTEM_SATELIT, SISTEM_CABLU, SISTEM_TERESTRU = 0, 1, 2      # iDVBFrontend.feSatellite / feCable / feTerrestrial
 POLARIZARI = {0: "H", 1: "V", 2: "L", 3: "R"}                 # eDVBFrontendParametersSatellite.Polarisation_*
 SCAN_ONLY_FREE = 64                                            # eComponentScan.scanOnlyFree
-SISTEM_ATSC = 3                                              # iDVBFrontend.feATSC (ATS0312A, tunerele ATSC pe USB)
+SISTEM_ATSC = 3                                              # iDVBFrontend.feATSC (ATS0312A, USB ATSC tuners)
 SISTEME = {SISTEM_SATELIT: "satelit", SISTEM_CABLU: "cablu", SISTEM_TERESTRU: "terestru", SISTEM_ATSC: "atsc"}
-# modulatia cablului in nucleu (eDVBFrontendParametersCable.Modulation_*); in descriptorul NIT 0 = nedefinit
+# cable modulation in kernel (eDVBFrontendParametersCable.Modulation_*); in NIT descriptor 0 = undefined
 MOD_CABLU = {0: "auto", 1: "QAM16", 2: "QAM32", 3: "QAM64", 4: "QAM128", 5: "QAM256"}
-MOD_SATELIT = {0: "auto", 1: "QPSK", 2: "8PSK", 3: "16QAM"}  # modulation_type din descriptorul 0x43
-# FEC_inner din descriptorii de livrare (EN 300 468, tabelele 35 si 39); 15 = fara codare convolutionala
+MOD_SATELIT = {0: "auto", 1: "QPSK", 2: "8PSK", 3: "16QAM"}  # modulation_type from descriptor 0x43
+# FEC_inner from delivery descriptors (EN 300 468, tables 35 and 39); 15 = no convolutional coding
 FEC = {1: "1/2", 2: "2/3", 3: "3/4", 4: "5/6", 5: "7/8", 6: "8/9", 7: "3/5", 8: "4/5", 9: "9/10", 15: "fara"}
-# cand acelasi serviciu are mai multe numere: HD simulcast (0x88), NorDig v2 (0x87), 0x83, apoi 0x86 (PDS 0x1A0)
+# when same service has multiple numbers: HD simulcast (0x88), NorDig v2 (0x87), 0x83, then 0x86 (PDS 0x1A0)
 PRIORITATE_LCN = {0x88: 0, 0x87: 1, 0x83: 2, 0x86: 3}
-TIPURI_TV = frozenset((1, 17, 22, 25, 31, 32, 134, 195))       # ca service_types_tv din Screens/ChannelSelection.py
-TIPURI_RADIO = frozenset((2, 10))                              # ca service_types_radio
+TIPURI_TV = frozenset((1, 17, 22, 25, 31, 32, 134, 195))       # as service_types_tv from Screens/ChannelSelection.py
+TIPURI_RADIO = frozenset((2, 10))                              # as service_types_radio
 
 _STARE = {"octeti": None, "citit_fisier": False}
 
@@ -74,7 +74,7 @@ def _jurnal(text):
 
 
 def ora(secunde=None):
-	"""Ora locala ISO, la secunda, fara fus: 2026-01-31T21:05:09."""
+	"""Local ISO time, to the second, no timezone: 2026-01-31T21:05:09."""
 	return time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(time.time() if secunde is None else secunde))
 
 
@@ -86,12 +86,12 @@ def _int(v, implicit=0):
 
 
 def transponder(t):
-	"""Un rand din getScannedTransponders (nucleul) -> forma rutei:
-	{"tp": "ns:tsid:onid" | None, "poz": pozitia orbitala | None, "f_khz", "pol": "H"/"V"/"L"/"R" | None,
-	"sr": mii de simboluri pe secunda | None, "semnal": acordat sau nu}. Frecventa: satelitul si cablul vin in kHz,
-	terestrul in Hz. "tp" lipseste (None) cand transponderul n-a dat tabele (fara semnal sau fara PAT/SDT).
-	Nucleul cu NIT da inca patru campuri (tsid si onid din NIT, nid, modulatia cablului): din ele "tsid", "onid",
-	"nid" si "mod", numai cand se stiu."""
+	"""A row from getScannedTransponders (kernel) -> route format:
+	{"tp": "ns:tsid:onid" | None, "pos": orbital position | None, "f_khz", "pol": "H"/"V"/"L"/"R" | None,
+	"sr": thousand symbols per second | None, "signal": tuned or not}. Frequency: satellite and cable come in kHz,
+	terrestrial in Hz. "tp" missing (None) when transponder yielded no tables (no signal or no PAT/SDT).
+	Kernel with NIT gives four more fields (tsid and onid from NIT, nid, cable modulation): of them "tsid", "onid",
+	"nid" and "mod", only when known."""
 	t = tuple(t)
 	sistem, poz, frecventa, pol, sr, acordat, are_id, ns, tsid, onid = t[:10]
 	sistem = _int(sistem, -1)
@@ -105,7 +105,7 @@ def transponder(t):
 	elif sistem == SISTEM_CABLU:
 		rez["sr"] = _int(sr) // 1000
 	elif sistem in (SISTEM_TERESTRU, SISTEM_ATSC):
-		# terestrul si ATSC vin in Hz
+		# terrestrial and ATSC come in Hz
 		rez["f_khz"] = frecventa // 1000
 	if len(t) >= 14:
 		nit_tsid, nit_onid, nid, mod = (_int(x, -1) for x in t[10:14])
@@ -121,9 +121,9 @@ def transponder(t):
 
 
 def serviciu(s):
-	"""Un rand din getFoundServices (nucleul) -> (din SDT?, forma rutei: {"cheie": "sid:ns:tsid:onid", "tip": tipul
-	din SDT, "nume", "furnizor", "caid": [CAID-urile din descriptorul CA identifier al SDT-ului, fara dubluri, in
-	ordine crescatoare]})."""
+	"""A row from getFoundServices (kernel) -> (from SDT?, route format: {"key": "sid:ns:tsid:onid", "type":
+	type from SDT, "name", "provider", "caid": [CAIDs from SDT CA identifier descriptor, no duplicates,
+	ascending order]})."""
 	sid, ns, tsid, onid, tip, nume, furnizor, caid, din_sdt = tuple(s)[:9]
 	caiduri = sorted(set(_int(c) for c in (caid or [])))
 	return bool(din_sdt), {"cheie": "%x:%x:%x:%x" % (_int(sid), _int(ns) & 0xFFFFFFFF, _int(tsid), _int(onid)),
@@ -132,9 +132,9 @@ def serviciu(s):
 
 
 def _mux(m):
-	"""Un multiplex anuntat in NIT (nucleul: tsid, onid, sistem, kHz, mii de simboluri, modulatia, fec, pozitia,
-	polarizarea, S2) -> {"tsid", "onid", "sistem": "cablu" | "satelit" | "terestru", "f_khz", si dupa sistem: "sr",
-	"mod", "fec", la satelit si "poz", "pol", "s2"}."""
+	"""A multiplex announced in NIT (kernel: tsid, onid, system, kHz, thousand symbols, modulation, fec, position,
+	polarization, S2) -> {"tsid", "onid", "system": "cable" | "satellite" | "terrestrial", "f_khz", and by system: "sr",
+	"mod", "fec", for satellite and "pos", "pol", "s2"}."""
 	tsid, onid, sistem, f_khz, sr, mod, fec, poz, pol, s2 = (_int(x, -1) for x in tuple(m)[:10])
 	rez = {"tsid": tsid, "onid": onid, "sistem": SISTEME.get(sistem, "necunoscut"), "f_khz": f_khz}
 	if sistem == SISTEM_CABLU:
@@ -151,9 +151,9 @@ def _mux(m):
 
 
 def _lcn(n):
-	"""Un numar logic din NIT (tsid, onid, sid, numarul, vizibil, tag, pds, lista) -> dictionar; "lista" (0x87) numai
-	cand exista. vizibil: 1 / 0 (sau True / False), -1 cand descriptorul nu are semnul (0x86): atunci "vizibil"
-	lipseste, nu se pune o valoare inventata."""
+	"""A logical number from NIT (tsid, onid, sid, number, visible, tag, pds, list) -> dictionary; "list" (0x87)
+	only when it exists. visible: 1 / 0 (or True / False), -1 when descriptor has no flag (0x86): then "visible"
+	is missing, no invented value is set."""
 	t = tuple(n)
 	tsid, onid, sid, numar = (_int(x) for x in t[:4])
 	vizibil = _int(t[4], -1)
@@ -167,8 +167,8 @@ def _lcn(n):
 
 
 def _privat(b):
-	"""Un descriptor privat pastrat brut (tsid, onid, tag, pds, octeti) -> {"tag", "pds", "hex"}, cu "tsid" si "onid"
-	cand e din bucla unui multiplex (fara ele: din bucla retelei)."""
+	"""A private descriptor kept raw (tsid, onid, tag, pds, bytes) -> {"tag", "pds", "hex"}, with "tsid" and "onid"
+	when from multiplex loop (without them: from network loop)."""
 	tsid, onid, tag, pds, octeti = tuple(b)[:5]
 	if isinstance(octeti, str):
 		octeti = octeti.encode("latin-1", "replace")
@@ -179,8 +179,8 @@ def _privat(b):
 
 
 def retea(r):
-	"""O retea din getNetworks (nucleul) -> {"nid", "nume", "pds", "multiplexuri", "lcn", "privati"} (+ "trunchiat":
-	true cand nucleul a lasat ceva peste plafon)."""
+	"""A network from getNetworks (kernel) -> {"nid", "name", "pds", "multiplexes", "lcn", "private"} (+ "truncated": true
+	when kernel left something over the limit)."""
 	nid, nume, pds, muxuri, numere, privati, trunchiat = tuple(r)[:7]
 	rez = {"nid": _int(nid), "nume": nume if isinstance(nume, str) else str(nume or ""),
 		"pds": sorted(set(_int(x) for x in (pds or []))), "multiplexuri": [], "lcn": [], "privati": []}
@@ -196,7 +196,7 @@ def retea(r):
 
 
 def _unesteRetele(liste):
-	"""Retelele tuturor trecerilor, unite dupa nid (doua tunere pot citi aceeasi retea), fara randuri dublate."""
+	"""Networks of all passes, merged by nid (two tuners can read the same network), no duplicate rows."""
 	rez, dupa_nid = [], {}
 	for lista in liste:
 		for r in lista:
@@ -223,8 +223,8 @@ def _unesteRetele(liste):
 
 
 def _numere(retele):
-	"""(sid, tsid, onid) -> (numarul, vizibil sau None): numarul ales dupa PRIORITATE_LCN, la egalitate primul citit;
-	None cand descriptorul ales nu are semn de vizibilitate."""
+	"""(sid, tsid, onid) -> (number, visible or None): number chosen after PRIORITATE_LCN, in case of a tie the first one
+	read; None when the chosen descriptor has no visibility sign."""
 	ales = {}
 	for r in retele:
 		for n in r["lcn"]:
@@ -236,7 +236,7 @@ def _numere(retele):
 
 
 def _pozitii(lista_scanare, rulate):
-	"""Pozitiile orbitale ale trecerilor pornite, in ordinea lor; "cablu" si "terestru" pentru celelalte."""
+	"""Orbital positions of started passes, in their order; "cable" and "terrestrial" for the others."""
 	pozitii = []
 	for trecere in (lista_scanare or [])[:max(1, rulate)]:
 		for tp in trecere.get("transponders") or []:
@@ -257,9 +257,9 @@ def _pozitii(lista_scanare, rulate):
 
 
 def pozitii_fara_tv(corp):
-	"""Din corp(): [(pozitia, posturi radio, transpondere prinse, transpondere incercate)] pentru pozitiile cercetate fara
-	niciun canal TV, in ordinea cercetarii; [] la o scanare de o singura pozitie (rezumatul o spune deja). O pozitie fara
-	TV nu apare in lista TV a omului (lista arata o pozitie numai cu un serviciu care trece filtrul ei)."""
+	"""From body(): [(position, radio stations, transponders caught, transponders attempted)] for positions searched without
+	any TV channel, in order of search; [] for a single-position scan (summary already says it). A position without TV
+	does not appear in user's TV list (list shows a position only with a service passing its filter)."""
 	incercate, prinse, tv, radio = {}, {}, set(), {}
 	for t in corp.get("transpondere", []):
 		poz = t.get("poz")
@@ -280,7 +280,7 @@ def pozitii_fara_tv(corp):
 
 
 def _felDin(lista_scanare):
-	"""Felul scanarii: "hds_fel" din lista (ecranele si web-ul il pun), altfel felul receptiei."""
+	"""Scan type: "hds_fel" from the list (screens and web put it), otherwise reception type."""
 	for trecere in lista_scanare or []:
 		fel = trecere.get("hds_fel")
 		if fel:
@@ -294,20 +294,20 @@ def _felDin(lista_scanare):
 
 
 class Scanare(object):
-	"""Inregistrarea unei scanari (o fereastra ServiceScan), cu toate trecerile ei."""
+	"""Recording of a scan (a ServiceScan window), with all its passes."""
 
 	def __init__(self, lista_scanare, acum=None):
 		self.lista = list(lista_scanare or [])
 		self.inceput = ora(acum)
 		self.sfarsit = None
 		self.stare = "in_curs"
-		self.treceri = {}            # numarul trecerii -> (transpondere, servicii, eroare, retele)
+		self.treceri = {}            # pass number -> (transponders, services, error, networks)
 		self.rulate = 1
 		self._serviciiPregatite = {}
 
 	def trecere(self, numar, transpondere, servicii, eroare=None, retele=None):
-		"""Ce a citit trecerea `numar` (randurile nucleului). O trecere reluata (fereastra ascunsa si aratata din nou)
-		isi inlocuieste randurile, nu le dubleaza. `retele`: getNetworks, None la un nucleu fara el."""
+		"""What the `numar` pass read (kernel rows). A resumed pass (window hidden and shown again) replaces
+		its rows, does not duplicate them. `retele`: getNetworks, None at a kernel without it."""
 		self.treceri[numar] = (list(transpondere or []), list(servicii or []), eroare, list(retele or []))
 		self._serviciiPregatite.pop(numar, None)
 		self.rulate = max(self.rulate, numar + 1)
@@ -336,7 +336,7 @@ class Scanare(object):
 						pregatite.append(serviciu(s))
 					except Exception as e:
 						_jurnal("serviciu sarit: %r" % (e,))
-				# Limita este pe intreaga scanare, nu pe fiecare pozitie.
+				# Limit is on the entire scan, not on each position.
 				if len(pregatite) + sum(len(v[1]) for v in self._serviciiPregatite.values()) <= SERVICII_MEMORATE:
 					self._serviciiPregatite[numar] = (svs, pregatite)
 			else:
@@ -374,14 +374,14 @@ class Scanare(object):
 		return rez
 
 	def publica(self, stare=None, acum=None):
-		"""Inlocuieste ultima scanare cu aceasta (memorie si /tmp). `stare` "terminata" sau "oprita" o incheie."""
+		"""Replaces the last scan with this one (memory and /tmp). `stare` "finished" or "stopped" ends it."""
 		if stare is not None and stare != "in_curs":
 			self.stare = stare
 			self.sfarsit = ora(acum)
 		corp = self.corp()
 		octeti = json.dumps(corp, ensure_ascii=False, separators=(",", ":")).encode("utf-8", "replace")
 		_STARE["octeti"] = octeti
-		_STARE["citit_fisier"] = True        # memoria e mai noua decat orice fisier ramas
+		_STARE["citit_fisier"] = True        # memory is newer than any remaining file
 		_scrie(octeti)
 		return corp
 
@@ -397,15 +397,15 @@ def _scrie(octeti):
 
 
 def incepe(lista_scanare, acum=None):
-	"""Scanarea noua: inregistrarea ei ia locul celei de dinainte de la pornire."""
+	"""New scan: its record takes the place of the previous one from the start."""
 	s = Scanare(lista_scanare, acum)
 	s.publica()
 	return s
 
 
 def raspuns():
-	"""Octetii JSON pentru ruta, sau None cand nu e nicio scanare de la pornirea receptorului. Dupa o repornire a
-	interfetei, ultima scanare se citeste o data din /tmp."""
+	"""JSON bytes for route, or None when no scan since receiver boot. After interface
+	restart, last scan is read once from /tmp."""
 	if _STARE["octeti"] is None and not _STARE["citit_fisier"]:
 		_STARE["citit_fisier"] = True
 		try:
@@ -420,6 +420,6 @@ def raspuns():
 
 
 def ultima():
-	"""Ultima scanare ca dictionar (pentru probe si pentru alte module), sau None."""
+	"""Last scan as dictionary (for tests and other modules), or None."""
 	octeti = raspuns()
 	return json.loads(octeti.decode("utf-8")) if octeti else None

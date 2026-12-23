@@ -2,30 +2,30 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsListaSetari.py (0.7.5, LCS): setarile aspectului listei de canale, adunate intr-un singur ecran, Setări listă de
-# canale (data/setup.xml, cheia hds_lista_canale), deschis din meniul listei (MENU in lista de canale > Setări), din
-# Meniu > Setări > Interfață și aspect si din web (/settings?id=hds_lista_canale). Cererile: Ozgur (Vu+ Solo SE, e-mailul
-# 6323: totul despre aspectul listei la vedere, marimea siglelor, sistemul de acces, tipul serviciului, fonturile separate,
-# bara, coloanele), tfrc (LinuxSat 164126: numerele ascunse, procentul in loc de bara, sigla pentru canalele fara sigla),
-# orion_bilo (peretele LinuxSat 7480: canalul de pornire).
+# HdsListaSetari.py (0.7.5, LCS): channel list layout settings, gathered in a single screen, Channel list settings
+# (date/setup.xml, key hds_lista_canale), opened from the list menu (MENU in channel list > Settings), from
+# Menu > Settings > Interface and layout, and from the web (/settings?id=hds_lista_canale). Requests: Ozgur (Vu+
+# Solo SE, e-mail 6323: everything about list layout visibility, logo size, access system, service type, separate fonts,
+# bar, columns), tfrc (LinuxSat 164126: hidden numbers, percentage instead of bar, logo for channels without one),
+# orion_bilo (wall LinuxSat 7480: startup channel).
 #
-# Setarile de pana acum (siglele, semnele, randurile pe pagina, marimea textului, bara de progres si pozitia ei, aspectul
-# listei) raman in config.usage si in ecranul OSD Preferences; ecranul nou le arata si pe ele (aceleasi elemente).
-# Aici sunt numai cele noi, puse pe config.usage la importul modulului (Components/ServiceList.py il importa, deci
-# exista inainte de orice ecran de setari si de pagina web):
-#   hds_lista_numere          numerele canalelor (Da din fabrica); Nu: coloana numarului dispare si numele incepe la margine
-#   hds_lista_marime_nume     marimea numelui canalului, separat (Ca textul listei = Mărimea textului în lista de canale)
-#   hds_lista_marime_info     marimea descrierii (emisiunea si semnele)
-#   hds_lista_marime_bara     marimea barei de progres (latimea si inaltimea)
-#   hds_lista_progres_forma   bara sau procentul emisiunii (nucleul: setProgressPercent; fara el ramane bara)
-#   hds_lista_sigla_implicita sigla pentru canalele fara sigla, ca numele sa stea in rand cu celelalte
-#   hds_lista_marime_sigle    marimea siglelor din lista (nucleul: setPiconScale)
-#   hds_lista_criptare        $ sau sistemul de acces al canalului codat (Viaccess, Nagravision...; nucleul: markCaSystem)
-#   hds_lista_tip             tipul serviciului in dreapta randului: SD, HD, UHD, Radio, Date (nucleul: markServiceType)
-#   hds_lista_coloane         emisiunea pe o coloana a ei, la aceeasi distanta pe toate randurile (nucleul: setInfoColumn)
-#   hds_pornire_canal         canalul ales pentru pornire (config.usage.hds_pornire = "canal"; InfoBarGenerics)
-# Ce cere nucleul nou (lib/service/listboxservice.cpp) se cere cu hasattr: pe un nucleu vechi setarea nu face nimic, nu cade.
-# Fisierul se poate incarca si pe PC (probele): enigma se importa numai in functii.
+# Previous settings (logos, signs, rows per page, text size, progress bar and its position, list layout) remain
+# in config.usage and the OSD Preferences screen; the new screen shows them as well (same elements). Here
+# are only the new ones, added to config.usage upon module import (Components/ServiceList.py imports it,
+# so it exists before any settings screen or web page):
+#   hds_lista_numere channel numbers (Yes by default); No: the number column disappears and the name starts at the
+#   edge hds_lista_marime_nume channel name size, separate (Like list text = Text size in channel list)
+#   hds_lista_marime_info description size (program and signs)
+#   hds_lista_marime_bara progress bar size (width and height)
+#   hds_lista_progres_forma program bar or percentage (core: setProgressPercent; without it, it remains
+#   a bar) hds_lista_sigla_implicita logo for channels without one, so the name aligns with others
+#   hds_lista_marime_sigle logo size in list (core: setPiconScale) hds_lista_criptare
+#   $ or access system of the encrypted channel (Viaccess, Nagravision...; core: markCaSystem) hds_lista_tip service
+#   type on the right of the row: SD, HD, UHD, Radio, Data (core: markServiceType) hds_lista_coloane program on
+#   its own column, at the same distance on all rows (core: setInfoColumn) hds_pornire_canal channel chosen for
+#   startup (config.usage.hds_pornire = "channel"; InfoBarGenerics) What the new core
+# (lib/service/listboxservice.cpp) requires is checked with hasattr: on an old core, the setting does nothing, it does not crash.
+# The file can also be loaded on a PC (tests): enigma is imported only in functions.
 
 import re
 import sys
@@ -36,7 +36,7 @@ from Components.config import config, ConfigSelection, ConfigYesNo, ConfigText
 
 
 def N_(text):
-	"""Marcaj pentru xgettext; ConfigSelection traduce alegerile la afisare."""
+	"""Marker for xgettext; ConfigSelection translates choices for display."""
 	return text
 
 
@@ -45,7 +45,7 @@ _ecraneSigle = {}
 
 
 def setariSigle():
-	"""Valorile lipsa mostenesc comanda veche. Fara scriere pe disc la import."""
+	"""Missing values inherit the old command. No disk write on import."""
 	u = config.usage
 	veche = getattr(u, "hds_piconuri", None)
 	implicit = bool(veche.value) if veche is not None else True
@@ -57,7 +57,7 @@ def setariSigle():
 		if not hasattr(u, nume):
 			setattr(u, nume, ConfigYesNo(default=implicit))
 			el = getattr(u, nume)
-			# Si valoarea egala cu implicitul trebuie sa supravietuiasca migrarii.
+			# Even a value equal to the default must survive migration.
 			el.save_forced = True
 			el.addNotifier(_sigleListaSchimbate, initial_call=False)
 		rez.append(getattr(u, nume))
@@ -74,7 +74,7 @@ def sigleContext(context):
 
 
 def salveazaSigle(context, da):
-	"""TV si web salveaza aceleasi elemente. Oprirea unei zone pastreaza resolverul."""
+	"""TV and web save the same elements. Stopping a zone keeps the resolver."""
 	from Components.config import configfile
 	if context not in ("bara", "lista", "general"):
 		raise ValueError("context sigle")
@@ -98,7 +98,7 @@ def inregistreazaListaSigle(lista):
 
 def inregistreazaEcranSigle(ecran):
 	setariSigle()
-	# Screen mosteneste dict, deci nu poate intra intr-un WeakSet.
+	# Screen inherits dict, so it cannot enter a WeakSet.
 	cheie = id(ecran)
 	_ecraneSigle[cheie] = weakref.ref(ecran, lambda ref: _ecraneSigle.pop(cheie, None))
 
@@ -118,29 +118,29 @@ def _sigleListaSchimbate(el):
 			lista.hdsColoanaInfo()
 
 
-# marimea fata de textul listei: "text" = ca Mărimea textului în lista de canale, altfel pasi de 10% (-3 = 70%, +5 = 150%)
-# +6 and +7 (170%) since 0.8.0 (tamiciav7, LinuxSat 232449 #501427)
+# size relative to list text: "text" = like Text size in channel list, otherwise 10% steps (-3 = 70%, +5 = 150%) +6
+# and +7 (170%) since 0.8.0 (tamiciav7, LinuxSat 232449 #501427)
 _PASI = (-3, -2, -1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
 PROCENT_MINIM, PROCENT_MAXIM = 70, 200
 ALEGERI_MARIME = [("text", N_("Ca textul listei"))] + [(str(n), "%+d" % n) for n in _PASI]
-# marimea siglelor, procent din locul lor de acum (inaltimea randului, cel mult 96 de puncte latime)
+# picon size, percentage of their current space (row height, at most 96 points wide)
 MARIMI_SIGLE = (("mica", N_("Mică"), 70), ("tema", N_("După temă"), 100), ("mare", N_("Mare"), 130),
 	("foarte_mare", N_("Foarte mare"), 160))
 PROCENT_SIGLE = dict((k, p) for k, _t, p in MARIMI_SIGLE)
-# coloana emisiunii: unde incepe, procent din latimea randului dupa numar
+# program column: where it starts, percentage of row width after the number
 COLOANA_PROCENT = 45
-# LAN0112A (Lanus, sf8008 0.8.0, AS343 01.12.2026): cu 'Program pe coloana separata' = Da si textul marit (+2), emisiunea
-# pornea fix la 45% si ramaneau ~22 de semne din ea, desi numele canalelor erau scurte. Acum coloana sta imediat dupa cel
-# mai lung nume din lista deschisa, masurat cu fontul numelui (deci se muta si cu marimea textului); 45% ramane cel mai
-# departe, ca pana acum: un nume nu se taie mai devreme decat inainte. Se masoara numai cele mai lungi nume (dupa numarul
-# de semne), nu toata lista, pe firul interfetei.
+# LAN0112A (Lanus, sf8008 0.8.0, AS343 01.12.2026): with 'Program on separate column' = Yes and text enlarged (+2), the program
+# started exactly at 45% and ~22 characters of it remained, even though channel names were short. Now the column stays
+# immediately after the longest name in the open list, measured with the name font (so it moves with text size); 45% remains
+# the furthest, as before: a name is not cut earlier than before. Only the longest names are measured (by number of characters),
+# not the whole list, on the interface thread.
 COLOANA_NUME_MASURATE = 40
 
 
 def coloanaProgram(inceput_nume, maxim, nume, masoara, rezerva):
-	"""x-ul coloanei emisiunii: inceput_nume + cel mai lat nume + rezerva, cel mult maxim (coloana de pana acum).
-	nume: numele randurilor (fara dosare si marcaje); masoara(text) -> latimea in pixeli, sau None cand nu se poate
-	masura (atunci maxim)."""
+	"""Broadcast column x: inceput_nume + widest name + padding, at most maximum (column so far). name: row
+	names (without folders and markers); measure(text) -> width in pixels, or None when it cannot be measured
+	(then maximum)."""
 	if not nume:
 		return maxim
 	lungi = sorted(set(n for n in nume if n), key=len, reverse=True)[:COLOANA_NUME_MASURATE]
@@ -170,7 +170,7 @@ def salveazaPictogrameSursa(da):
 
 
 def _sursaSchimbata(el):
-	# Numai semnele, fara golirea memoriei siglelor sau refacerea geometriei lor.
+	# Only markers, without clearing picon memory or rebuilding their geometry.
 	for lista in list(_listeSigle):
 		lista.hdsSemne()
 	_sigleListaSchimbate(el)
@@ -186,6 +186,8 @@ if not hasattr(c, "hds_lista_actiuni_directe"):
 	c.hds_lista_actiuni_directe = ConfigYesNo(default=False)
 if not hasattr(c, "hds_lista_rand_tehnic"):
 	c.hds_lista_rand_tehnic = ConfigYesNo(default=True)
+if not hasattr(c, "hds_lista_frecventa_pro"):
+	c.hds_lista_frecventa_pro = ConfigYesNo(default=False)
 if not hasattr(c, "hds_lista_panou_stanga"):
 	c.hds_lista_panou_stanga = ConfigYesNo(default=False)
 if not hasattr(c, "hds_lista_descriere_extinsa"):
@@ -204,41 +206,41 @@ if not hasattr(c, "hds_lista_numere"):
 	c.hds_lista_tip = ConfigYesNo(default=False)
 	c.hds_lista_coloane = ConfigYesNo(default=False)
 	c.hds_pornire_canal = ConfigText(default="")
-# 0.7.7 (LST, tamiciav7, LinuxSat 164182 #970755): randul „Current Transponder” (Transponder curent), primul in lista
-# buchetelor si in „Sateliți” (Screens/ChannelSelection.hdsArataTransponderul); Nu: randul nu se mai arata, tasta rapida
-# „Current Transponder” merge mai departe. Separat de blocul de mai sus, ca sa fie pus si cand blocul exista deja.
+# 0.7.7 (LST, tamiciav7, LinuxSat 164182 #970755): "Current Transponder" row, first in the bouquet list and in
+# "Satellites" (Screens/ChannelSelection.hdsArataTransponderul); No: the row is no longer shown, "Current Transponder"
+# hotkey continues to work. Separate from the block above, so it can be added even when the block already exists.
 if not hasattr(c, "hds_lista_transponder"):
 	c.hds_lista_transponder = ConfigYesNo(default=True)
-# 0.7.7 (OBU): "Afișează IPTV și alte liste în Buchete". Da (din fabrica, ca in 0.7.4): lista buchetelor (FAV) are si
-# dosarul IPTV, dosarele locurilor adaugate de extensii (amandoua sunt si in "Sateliți") si randurile Toate canalele, După
-# satelit, După furnizor (si pe pastilele capului listei si pe tastele colorate). Nu: numai buchetele, cum a cerut un tester
-# (forumul 768 #2186). Citita de Screens/ChannelSelection.hdsArataDosareleInBuchete si de pagina web /channels (canale_web).
+# 0.7.7 (OBU): "Show IPTV and other lists in Bouquets". Yes (by default, as in 0.7.4): the bouquet list (FAV) also
+# has the IPTV folder, folders of locations added by extensions (both are also in "Satellites") and rows All channels,
+# By satellite, By provider (both on the list header tabs and on color keys). No: only bouquets, as requested by a tester
+# (forum 768 #2186). Read by Screens/ChannelSelection.hdsArataDosareleInBuchete and web page /channels (canale_web).
 if not hasattr(c, "hds_lista_dosare_buchete"):
 	c.hds_lista_dosare_buchete = ConfigYesNo(default=True)
-# 0.7.8 (NUM1, tamiciav7, LinuxSat 232449 #501006, Octagon SF8008 0.7.7): "Cifrele duc la numarul canalului". Nu (din
-# fabrica, ca pana acum): in lista de canale cifrele sar la prima litera a tastei, ca tastatura unui telefon. Da: cifrele
-# duc cursorul la canalul cu acel numar (2, apoi 3 = 23), in buchetul lui (Screens/ChannelSelection.hdsCifraCanal).
-# Lista unei retele de cablu duce mereu la numarul operatorului. In web: /settings?id=hds_lista_canale.
+# 0.7.8 (NUM1, tamiciav7, LinuxSat 232449 #501006, Octagon SF8008 0.7.7): "Digits lead to channel number". No (by default,
+# as before): in the channel list digits jump to the first letter of the key, like a phone keypad. Yes: digits move the
+# cursor to the channel with that number (2, then 3 = 23), in its bouquet (Screens/ChannelSelection.hdsCifraCanal).
+# A cable network list always leads to the operator's number. In web: /settings?id=hds_lista_canale.
 if not hasattr(c, "hds_lista_cifre_numar"):
 	c.hds_lista_cifre_numar = ConfigYesNo(default=False)
 
 
 def _varianteSchimbate(el):
-	# Numai lantul DVB: rezerva DVB-I isi pastreaza proba si revenirea.
+	# DVB chain only: DVB-I reserve keeps its test and return.
 	m = sys.modules.get("Components.HdsDvbIRezerva")
 	if m is not None:
 		if not el.value:
 			m.opresteVariantele()
 		m.actualizeazaCeas()
-	# ordinea variantelor din liste tine seama de notele rezervei numai cu Da (HdsVarianteCanal._noteRezerva)
+	# order of variants in lists considers reserve notes only with Yes (HdsVarianteCanal._noteRezerva)
 	v = sys.modules.get("Components.HdsVarianteCanal")
 	if v is not None:
 		v.setareSchimbata()
 
 
-# Variantele DVB: Nu fara valoare salvata.
-# True salvat explicit ramane Da. Variantele manuale raman disponibile.
-# Acelasi rand setup.xml este folosit si in web.
+# DVB variants: No without saved value.
+# Explicitly saved True remains Yes. Manual variants remain available.
+# The same setup.xml row is used in web too.
 if not hasattr(c, "hds_variante_singure"):
 	c.hds_variante_singure = ConfigYesNo(default=False)
 	c.hds_variante_singure.addNotifier(_varianteSchimbate, initial_call=False)
@@ -251,7 +253,7 @@ if not hasattr(c, "hds_lista_toate_variantele"):
 
 
 class ConfigRezervaDvbI(ConfigYesNo):
-	"""Aceeasi alegere ca in DVB-I, fara o a doua copie in settings."""
+	"""Same choice as in DVB-I, without a second copy in settings."""
 
 	def __init__(self):
 		self._alegere = None
@@ -300,8 +302,8 @@ class ConfigRezervaDvbI(ConfigYesNo):
 		return self._alegere != S.valoareRezerva()
 
 	def save(self):
-		# La fel ca ConfigElement: numai pregatire in memorie.
-		# HdsSalvareLista confirma dupa scrierea si recitirea din fundal.
+		# Same as ConfigElement: preparation in memory only.
+		# HdsSalvareLista confirms after writing and reading back from background.
 		self.saved_value = None
 		if not self.isChanged():
 			self._alegere = None
@@ -310,22 +312,22 @@ class ConfigRezervaDvbI(ConfigYesNo):
 
 if not hasattr(c, "hds_dvbi_rezerva"):
 	c.hds_dvbi_rezerva = ConfigRezervaDvbI()
-# 0.7.7 (SRF, tfrc LinuxSat 164118 #970941): "Calitatea semnalului in bara canalului": dB (din fabrica, ca de la LCF
-# incoace) sau procente (ca inainte). O citesc bara intai (Components/Converter/HdsSignal QualityDb / SnrDb) si pagina de
-# start din web (HdsCommon.snr_db_serviciu), prin HdsCommon.semnal_in_db, la fiecare tic. In setup.xml in Setări listă de
-# canale si in OSD Preferences (langa randul ECM din bara canalului), deci si in web la /settings.
+# 0.7.7 (SRF, tfrc LinuxSat 164118 #970941): "Signal quality in channel bar": dB (by default, as since LCF) or
+# percentage (as before). Read by the bar first (Components/Converter/HdsSignal QualityDb / SnrDb) and web home page
+# (HdsCommon.snr_db_serviciu), via HdsCommon.semnal_in_db, at every tick. In setup.xml in Channel list settings and in
+# OSD Preferences (next to the ECM row in the channel bar), therefore also in web at /settings.
 if not hasattr(c, "hds_semnal_unitate"):
 	c.hds_semnal_unitate = ConfigSelection(default="db", choices=[("db", N_("dB")), ("procent", N_("Procente (%)"))])
-# FCS0412A (04.12.2026, AS444): „Schimbare rapidă a canalului (FCC)”, Nu din fabrica. Randul are requires="FastChannelChange"
-# (numai receptoarele cu /dev/fccN); pornirea, oprirea si canalele pregatite sunt in Components/HdsFcc.py (notificatorul
-# il pune HdsFcc.porneste, din mytest.py). In web: /settings?id=hds_lista_canale.
+# FCS0412A (04.12.2026, AS444): "Fast Channel Change (FCC)", No by default. The row has requires="FastChannelChange" (only
+# receivers with /dev/fccN); startup, shutdown and prepared channels are in Components/HdsFcc.py (notifier is set
+# by HdsFcc.porneste, from mytest.py). In web: /settings?id=hds_lista_canale.
 if not hasattr(c, "hds_fcc"):
 	c.hds_fcc = ConfigYesNo(default=False)
 del c
 
 
 def nucleu_nou():
-	"""Nucleul listei din 0.7.5 (setProgressPercent, setPiconScale, setInfoColumn, setServiceTypeLabels)."""
+	"""List core from 0.7.5 (setProgressPercent, setPiconScale, setInfoColumn, setServiceTypeLabels)."""
 	try:
 		from enigma import eListboxServiceContent
 		return all(hasattr(eListboxServiceContent, n) for n in ("setProgressPercent", "setPiconScale", "setInfoColumn",
@@ -334,7 +336,7 @@ def nucleu_nou():
 		return False
 
 
-# randurile ecranului care cer nucleul nou (requires="HdsListaNucleu" in data/setup.xml) se arata numai cu el
+# screen rows that require the new core (requires="HdsListaNucleu" in data/setup.xml) are shown only with it
 try:
 	from Components.SystemInfo import SystemInfo
 	SystemInfo["HdsListaNucleu"] = nucleu_nou()
@@ -343,7 +345,7 @@ except ImportError:
 
 
 def procent_marime(valoare, procent_text):
-	"""Procentul unei marimi separate: "text" -> cel al textului listei, altfel 100 + 10 * pas (70..170)."""
+	"""Percentage of a separate size: "text" -> that of list text, otherwise 100 + 10 * step (70..170)."""
 	if valoare in (None, "", "text"):
 		return procent_text
 	try:
@@ -353,7 +355,7 @@ def procent_marime(valoare, procent_text):
 
 
 def lista_deschisa():
-	"""Componenta listei de canale a barei (Components/ServiceList), None cand nu e facuta inca."""
+	"""Bar channel list component (Components/ServiceList), None when not yet created."""
 	try:
 		from Screens.InfoBar import InfoBar
 		ecran = InfoBar.instance and InfoBar.instance.servicelist
@@ -366,7 +368,7 @@ def lista_deschisa():
 
 
 def reface(configElement=None):
-	"""Lista deschisa o data (ecranul ramane in memorie) se potriveste pe loc: marimile, numerele, semnele, siglele."""
+	"""List opened once (screen remains in memory) fits on the spot: sizes, numbers, markers, picons."""
 	lista = lista_deschisa()
 	if lista is None:
 		return
@@ -389,8 +391,8 @@ for _nume in ("hds_lista_numere", "hds_lista_marime_nume", "hds_lista_marime_inf
 
 
 def reface_transponderul(configElement=None):
-	"""0.7.7 (LST): „Afișează Transponder curent” schimbata pe TV sau in web: randul apare sau dispare pe loc in lista
-	deschisa (Screens/ChannelSelection.hdsRefaRandulTransponderului), nu abia la urmatoarea umplere."""
+	"""0.7.7 (LST): "Show Current Transponder" changed on TV or in web: row appears or disappears on the spot in the
+	open list (Screens/ChannelSelection.hdsRefaRandulTransponderului), not just at the next fill."""
 	try:
 		from Screens.InfoBar import InfoBar
 		ecran = InfoBar.instance and InfoBar.instance.servicelist
@@ -402,18 +404,18 @@ def reface_transponderul(configElement=None):
 
 
 config.usage.hds_lista_transponder.addNotifier(reface_transponderul, initial_call=False)
-# 0.7.7 (OBU): aceeasi refacere pe loc a listei buchetelor deschise cand se schimba dosarele din ea
+# 0.7.7 (OBU): same on-the-spot refresh of the open bouquet list when folders in it change
 config.usage.hds_lista_dosare_buchete.addNotifier(reface_transponderul, initial_call=False)
 
 
-# ---------------------------------------------------------------- sigla pentru canalele fara sigla
+# ---------------------------------------------------------------- logo for channels without one
 
 TIPURI_RADIO = ("2", "a", "A")
 _implicite = {}
 
 
 def _fisier_sigla(fel):
-	"""Sigla lipsei pentru lista: intai cea a temei (picon_lista_<fel>.png), apoi cea a imaginii (skin_default)."""
+	"""Missing picon for list: first the theme one (picon_lista_<type>.png), then the image one (skin_default)."""
 	if fel in _implicite:
 		return _implicite[fel]
 	cale = ""
@@ -432,7 +434,7 @@ def _fisier_sigla(fel):
 
 
 def sigla_implicita(sref):
-	"""Calea siglei lipsei pentru randul `sref` (text), "" cand setarea e oprita."""
+	"""Path of the missing picon for the `sref` row (text), "" when setting is off."""
 	try:
 		if not config.usage.hds_lista_sigla_implicita.value:
 			return ""
@@ -443,16 +445,16 @@ def sigla_implicita(sref):
 	return _fisier_sigla(fel)
 
 
-# ---------------------------------------------------------------- canalul de pornire
+# ---------------------------------------------------------------- startup channel
 
 def fara_nume(ref_text):
-	"""Referinta fara numele pus la coada (toString() da :Nume cand canalul din buchet are #DESCRIPTION): primele 11
-	campuri, ca acelasi canal sa fie acelasi din orice lista, pe televizor si in web."""
+	"""Reference without the name appended (toString() gives :Name when the channel in the bouquet has #DESCRIPTION):
+	first 11 fields, so the same channel is the same from any list, on TV and in web."""
 	return ":".join((ref_text or "").split(":")[:11])
 
 
 def canal_pornire():
-	"""Referinta (text) a canalului ales pentru pornire, "" cand pornirea nu e pe un canal ales."""
+	"""Reference (text) of the channel chosen for startup, "" when startup is not on a chosen channel."""
 	try:
 		if config.usage.hds_pornire.value != "canal":
 			return ""
@@ -466,11 +468,11 @@ def e_canal_pornire(ref_text):
 
 
 def alege_canal_pornire(ref_text):
-	"""Receptorul porneste de acum pe canalul `ref_text`; "" = inapoi la ultimul canal urmarit. -> True cand s-a schimbat
-	canalul. 0.7.6 (LPN, TODO 15.11 08:58 (MLW)): un canal cu adresa (internet) se tine intreg, cu numele din lista de la
-	coada (nu are alt nume: servicemp3 da gol pentru o adresa); un canal DVB tot fara nume, fiindca nucleul da numele din
-	referinta si pentru un canal sters (eStaticServiceDVBInformation::getName), iar pornirea si randul de stare il recunosc
-	ca disparut numai fara nume. Canalul se compara tot fara nume (fara_nume)."""
+	"""Receiver now starts on the `ref_text` channel; "" = back to the last watched channel. -> True when channel changed. 0.7.6
+	(LPN, TODO 15.11 08:58 (MLW)): a channel with address (internet) is kept whole, with the name from the list at the end (it has
+	no other name: servicemp3 gives empty for an address); a DVB channel still without name, because the core gives the name from
+	the reference even for a deleted channel (eStaticServiceDVBInformation::getName), and startup and status row recognize it as gone
+	only without a name. The channel is compared without name (fara_nume) as well."""
 	ref_text = ref_text or ""
 	if not _cale(ref_text):
 		ref_text = fara_nume(ref_text)
@@ -479,7 +481,7 @@ def alege_canal_pornire(ref_text):
 		u = config.usage
 		if ref_text:
 			if u.hds_pornire.value == "canal" and fara_nume(u.hds_pornire_canal.value) == fara_nume(ref_text):
-				# acelasi canal: se pune numai numele din lista, cand il are (canalul de pornire ramane acelasi)
+				# same channel: only the name from the list is put, when it has one (startup channel remains the same)
 				if u.hds_pornire_canal.value != ref_text and nume_din_referinta(ref_text):
 					u.hds_pornire_canal.value = ref_text
 					u.hds_pornire_canal.save()
@@ -501,12 +503,12 @@ def alege_canal_pornire(ref_text):
 		return False
 
 
-# ---------------------------------------------------------------- numele canalului de pornire (MLW)
-# MLW (0.7.5, TODO 15.11 05:05 de la LCS): randul What to show at startup arata si numele canalului ales cand pornirea e
-# pe Un canal ales: starea setarii (atributul hdsStare al lui config.usage.hds_pornire, pus de Screens/InfoBarGenerics.py
-# langa setare), pe care Screens/Setup.py o scrie deasupra ajutorului si o reciteste cat ecranul e deschis, iar web-ul
-# (setari_web, /settings?id=usage si ?id=hds_lista_canale) o arata deasupra randurilor. Alegerea ramane Un canal ales
-# (tradusa ca pana acum); numele vine din lista receptorului, deci nu se tine in setari.
+# ---------------------------------------------------------------- startup channel name (MLW) MLW (0.7.5,
+# TODO 15.11 05:05 from LCS): the "What to show at startup" row also shows the name of the chosen channel when startup is set to
+# "A chosen channel": the setting state (hdsStare attribute of config.usage.hds_pornire, set by Screens/InfoBarGenerics.py next
+# to the setting), which Screens/Setup.py writes above the help and re-reads while the screen is open, and the web interface
+# (setari_web, /settings?id=usage and ?id=hds_lista_canale) shows above the rows. The choice remains "A chosen channel"
+# (translated as before); the name comes from the receiver list, so it is not stored in settings.
 
 def _tr(text):
 	try:
@@ -516,25 +518,25 @@ def _tr(text):
 
 
 def _decodeaza(text):
-	"""O parte din referinta scrisa de eServiceReference::toString (encode: ':', '%' si semnele sub 32 ca %xx), inapoi."""
+	"""Part of the reference written by eServiceReference::toString (encode: ':', '%' and signs below 32 as %xx), back."""
 	return re.sub(r"%([0-9a-fA-F]{2})", lambda m: chr(int(m.group(1), 16)), text or "")
 
 
 def _cale(ref_text):
-	"""Adresa (al 11-lea camp) din referinta, "" la un canal DVB."""
+	"""Address (11th field) from reference, "" for a DVB channel."""
 	return ((ref_text or "").split(":") + [""] * 11)[10]
 
 
 def nume_din_referinta(ref_text):
-	"""Numele pus la coada referintei (campul de dupa adresa: lista il pune din #DESCRIPTION), "" cand nu are."""
+	"""Name appended to the reference (field after address: list puts it from #DESCRIPTION), "" when it has none."""
 	parti = (ref_text or "").split(":")
 	return _decodeaza(":".join(parti[11:])).strip() if len(parti) > 11 else ""
 
 
-# LPN (0.7.6, TODO 15.11 08:58 de la MLW): un canal de internet (4097, 5001, 5002: adresa in referinta) nu are nume in afara
-# buchetului: eStaticServiceMP3Info::getName da gol pentru o adresa "://" (sau capatul caii). Numele se cauta in buchetele
-# omului dupa referinta fara nume, cum il arata lista. Tinut minte NUME_BUCHETE_S secunde: Screens/Setup.py reciteste starea
-# la 3 s, iar un buchet de internet are zeci de mii de randuri. Cheia: referinta fara nume -> (ora, numele).
+# LPN (0.7.6, TODO 15.11 08:58 from MLW): an internet channel (4097, 5001, 5002: address in reference) has no name outside
+# the bouquet: eStaticServiceMP3Info::getName gives empty for a "://" address (or path end). Name is searched in user bouquets
+# by reference without name, as the list shows it. Remembered for NUME_BUCHETE_S seconds: Screens/Setup.py reads state at
+# 3s, and an internet bouquet has tens of thousands of rows. Key: reference without name -> (time, name).
 _NUME_BUCHETE = {}
 NUME_BUCHETE_S = 60
 RADACINI_BUCHETE = ('1:7:1:0:0:0:0:0:0:0:FROM BOUQUET "bouquets.tv" ORDER BY bouquet',
@@ -545,13 +547,13 @@ _FISIER_BUCHET = re.compile(r'FROM BOUQUET "([^"/]+)"')
 
 
 def _e_lenes(fisier):
-	"""Grupele de internet ale surselor noastre pe care nucleul le citeste abia la deschidere (lib/dvb/db.cpp isLazyBouquet):
-	o lista ceruta aici le-ar tine in memorie pe toate; ele se cauta direct in fisier."""
+	"""Internet groups of our sources that the core reads only at opening (lib/dvb/db.cpp isLazyBouquet): a list requested
+	here would keep them all in memory; they are searched directly in the file."""
 	return fisier.startswith("subbouquet.hdsiptv_") or fisier == "userbouquet.hdsiptv.tv"
 
 
 def _cheie_text(ref_text):
-	"""Referinta fara nume, ca sa se potriveasca si cu un fisier scris de alta unealta (hex mare, %3A in loc de %3a)."""
+	"""Reference without name, to match a file written by another tool (large hex, %3A instead of %3a)."""
 	parti = (ref_text or "").split(":")[:11]
 	if len(parti) < 11:
 		return ""
@@ -559,8 +561,8 @@ def _cheie_text(ref_text):
 
 
 def _nume_din_fisier(fisier, cheie):
-	"""Numele canalului `cheie` (_cheie_text) dintr-un fisier de buchet: #DESCRIPTION de dupa #SERVICE, altfel numele din
-	referinta. -> (numele, referintele sub-buchetelor din fisier, de cautat dupa el)."""
+	"""Channel name `key` (_cheie_text) from a bouquet file: #DESCRIPTION after #SERVICE, otherwise name from
+	reference. -> (name, sub-bouquet references from file, to search by it)."""
 	try:
 		with open("%s/%s" % (DOSAR_BUCHETE, fisier), "rb") as f:
 			continut = f.read().decode("utf-8", "replace")
@@ -589,7 +591,7 @@ def _nume_din_fisier(fisier, cheie):
 
 
 def cere_nume_din_buchete(ref_text, dupa):
-	"""Numai fisiere locale pe lucrator; numele si rezultatul se livreaza pe UI."""
+	"""Local files only on worker; name and result are delivered to UI."""
 	cheie = _cheie_text(fara_nume(ref_text))
 	def cauta():
 		de_vazut = list(RADACINI_BUCHETE)
@@ -610,7 +612,7 @@ def cere_nume_din_buchete(ref_text, dupa):
 
 
 def cere_cale_din_buchete(ref_text, radio, dupa):
-	"""Primul buchet al canalului, in ordinea listei; numai fisiere locale pe lucrator."""
+	"""First bouquet of the channel, in list order; local files only on worker."""
 	import os
 	cheie = _cheie_text(ref_text)
 	def cauta():
@@ -648,7 +650,7 @@ def cere_cale_din_buchete(ref_text, radio, dupa):
 
 
 def _primul_internet_tv():
-	"""Primul flux TV in ordinea buchetelor, fara incarcarea listelor in nucleu."""
+	"""First TV stream in bouquet order, without loading lists into core."""
 	vazute = set()
 	def citeste(fisier):
 		if fisier in vazute or len(vazute) >= BUCHETE_MAX:
@@ -689,9 +691,9 @@ def cere_primul_internet_tv(dupa):
 
 
 def nume_din_buchete(ref_text, acum=None):
-	"""Numele canalului `ref_text` din buchetele omului (primul buchet care il are cu nume), "" cand nu e in niciunul.
-	O singura lista din C++ pe buchet (getContent "S": referintele ca text, cu numele la coada), apoi sub-buchetele; grupele
-	citite la deschidere (_e_lenes) direct din fisier."""
+	"""Channel name `ref_text` from user bouquets (first bouquet that has it with a name), "" when not in any. A
+	single list from C++ per bouquet (getContent "S": references as text, with name at the end), then sub-bouquets; groups
+	read at opening (_e_lenes) directly from file."""
 	cheie = fara_nume(ref_text)
 	if not cheie:
 		return ""
@@ -728,7 +730,7 @@ def nume_din_buchete(ref_text, acum=None):
 					steaguri = int(parti[1])
 				except ValueError:
 					steaguri = 0
-				if steaguri & 1:            # dosar (buchet, sub-buchet): se cauta si in el, dupa cel de acum
+				if steaguri & 1:            # folder (bouquet, sub-bouquet): searched in it too, after the current one
 					de_vazut.append(eServiceReference(t))
 				elif ":".join(parti[:11]) == cheie or (parti[0] == tip and _cheie_text(t) == cheie_t):
 					nume = nume_din_referinta(t)
@@ -742,9 +744,9 @@ def nume_din_buchete(ref_text, acum=None):
 
 
 def nume_canal(ref_text):
-	"""Numele canalului cu referinta `ref_text` din lista receptorului, "" cand nu se gaseste. 0.7.6 (LPN): la un canal cu
-	adresa (internet) intai numele tinut in referinta (pus din lista la alegere), apoi numele din buchetele omului; apoi (si
-	la un canal DVB, numai din lista receptorului: gol pentru un canal sters) numele dat de nucleu."""
+	"""Channel name with reference `ref_text` from receiver list, "" when not found. 0.7.6 (LPN): for a channel with address
+	(internet) first the name kept in reference (set from list at choice), then the name from user bouquets; then (and for a
+	DVB channel, only from receiver list: empty for a deleted channel) the name given by the core."""
 	if not ref_text:
 		return ""
 	nume = ""
@@ -761,12 +763,12 @@ def nume_canal(ref_text):
 		except Exception as e:
 			print("[HdsListaSetari] numele canalului de pornire: %s" % e)
 			nume = ""
-	# semnele de evidentiere din numele canalelor (0x86 / 0x87) nu se arata
+	# highlight markers in channel names (0x86 / 0x87) are not shown
 	return (nume or "").replace("\x86", "").replace("\x87", "").strip()
 
 
 def stare_pornire():
-	"""Randurile de stare ale setarii What to show at startup: canalul ales, cand pornirea e pe Un canal ales; altfel []."""
+	"""Status rows of What to show at startup setting: chosen channel, when startup is on A chosen channel; otherwise []."""
 	try:
 		u = config.usage
 		if u.hds_pornire.value != "canal":

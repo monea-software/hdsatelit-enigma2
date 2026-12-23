@@ -2,46 +2,46 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# jurnale_sistem_web.py: "Jurnalele sistemului" si "Jurnalele de cadere" in interfata web (HdsWebControl).
+# jurnale_sistem_web.py: "System logs" and "Crash logs" in web interface (HdsWebControl).
 #
-# Orice ecran sau setare de pe receptor are pereche in interfata web.
-# Pe televizor:
-#   - Meniu > Setari > Sistem & Dispozitive > System Log Viewer (entryID hds_log_manager, Screens/LogManager.py,
-#     HdsLogManager): lista jurnalelor din /home/root/logs, OK deschide unul (cel mult 512 KB de la sfarsit), Verde
-#     porneste sau opreste "Jurnal detaliat",
-#     Galben il sterge dupa o intrebare, Albastru arata "Informatii" (dosarul, cate fisiere, spatiul, cate jurnale de
-#     depanare se pastreaza si dupa cate zile se sterg; config.logmanager nu se schimba din niciun ecran);
-#   - ... > Crash Log Viewer (entryID hds_crashlog_autosubmit, Screens/HdsCrashlogAutoSubmit.py): jurnalele
-#     enigma2_crash_*.log din /home/root/logs, /tmp si dosarele de sub /media, /run/media, /home/root; deschiderea,
-#     stergerea dupa o intrebare si, la Albastru, cele doua setari citite de main/bsod.cpp
-#     (config.plugins.crashlogautosubmit.sendAnonCrashlog si addNetwork).
-# Aici, aceleasi liste, aceeasi citire, aceeasi stergere (cu confirmare in doi pasi) si aceleasi setari. Textul unui
-# jurnal se arata fara randurile cu jetonul web, cu parole sau chei (aceeasi regula ca textul brut din /safe-mode,
-# Components/HdsModSigur._faraSecrete): pagina pleaca prin retea. Pagina /safe-mode (mod_sigur_web.py) arata deja
-# opririle interfetei, pe scurt: aici numai o legatura spre ea.
+# Any screen or setting on the receiver has a pair in the web
+# interface. On TV:
+#   - Menu > Setup > System & Devices > System Log Viewer (entryID hds_log_manager, Screens/LogManager.py,
+#     HdsLogManager): list of logs from /home/root/logs, OK opens one (max 512 KB from end), Green
+#     starts/stops "Detailed log", Yellow
+#     deletes it after prompt, Blue shows "Information" (folder, file count, space, how many debug logs kept
+#     and after how many days they are deleted; config.logmanager not changed from any screen);
+#   - ... > Crash Log Viewer (entryID hds_crashlog_autosubmit, Screens/HdsCrashlogAutoSubmit.py):
+#     enigma2_crash_*.log logs from /home/root/logs, /tmp and folders under /media, /run/media, /home/root;
+#     opening, deletion after a question and, at Blue, the two settings read by
+#     main/bsod.cpp (config.plugins.crashlogautosubmit.sendAnonCrashlog
+# and addNetwork). Here, same lists, same reading, same deletion (with two-step confirmation) and same settings.
+# Text of a log is shown without lines with web token, passwords or keys (same rule as raw text from /safe-mode,
+# Components/HdsModSigur._noSecrets): page leaves via network. Page /safe-mode (mod_sigur_web.py) already
+# shows interface stops, in short: here only a link to it.
 #
-# O SINGURA LOGICA: lista, citirea, stergerea, caile si setarile sunt in Components/HdsJurnale.py (folosit si de cele
-# doua ecrane). Un fisier se alege numai din lista de acum (numele, respectiv calea din lista), niciodata o cale
-# oarecare din cerere; legaturile simbolice nu se deschid si nu se sterg.
+# SINGLE LOGIC: list, reading, deletion, paths and settings are in Components/HdsJurnale.py (also used by the two
+# screens). A file is chosen only from the current list (name, respectively path from list), never an arbitrary
+# path from the request; symbolic links are not opened and not deleted.
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/system-logs                       lista, informatiile si setarile config.logmanager (numai citire)
-#   GET  /api/system-logs-read?nume=<fisier>  textul jurnalului (pe un fir)
-#   POST /api/system-logs-delete?nume=<fisier>&pas=intreaba | &cod=<cod> | &pas=renunta   stergerea, in doi pasi
-#   GET  /api/crash-logs                       jurnalele de cadere (pe un fir), dosarele cautate si setarile
-#   GET  /api/crash-logs-read?cale=<cale>   textul unui jurnal de cadere (pe un fir)
-#   POST /api/crash-logs-delete?cale=<cale>&pas=intreaba | &cod=<cod> | &pas=renunta   stergerea, in doi pasi
-#   POST /api/crash-logs-set?anonim=0|1&retea=0|1   setarile citite de bsod.cpp (oricare dintre ele)
-#   POST /api/system-logs-detailed?pornit=0|1    "Jurnal detaliat" (config.crash.enabledebug, VERDE in Manager
-#                                                   jurnale): scris pe loc in /etc/enigma2/settings, porneste dupa
-#                                                   repornirea interfetei (pagina o cere prin /api/power-execute)
-#   GET  /system-logs, /crash-logs          paginile
-# Stergerile nu se fac cu ?token= (numai din browserul conectat).
+# Routes (common gateway of HdsJsonResource; anything that changes something requires cookie, POST, same
+#   origin and CSRF header): GET /api/system-logs list, information and config.logmanager settings (read-only)
+#   GET /api/system-logs-read?name=<file> log text (on a thread) POST
+#   /api/system-logs-delete?name=<file>&step=ask | &code=<code> | &step=cancel deletion, in two steps GET
+#   /api/crash-logs crash logs (on a thread), searched folders and settings GET /api/crash-logs-read?path=<path>
+#   text of a crash log (on a thread) POST /api/crash-logs-delete?path=<path>&step=ask
+#   | &code=<code> | &step=cancel deletion, in two steps POST /api/crash-logs-set?anonymous=0|1&network=0|1
+#   settings read by bsod.cpp (any of them) POST /api/system-logs-detailed?started=0|1
+#   "Detailed log" (config.crash.enabledebug, GREEN in Log manager): written on the spot in
+#                                                   /etc/enigma2/settings, starts after interface restart
+#                                                   (page requests it via /api/power-execute) GET /system-logs,
+#   /crash-logs pages Deletions are not done
+# with ?token= (only from the connected browser).
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2. Lista din /home/root/logs (memoria interna) se citeste pe
-# loc; cautarea jurnalelor de cadere (dosarele de sub /media pot fi partajari de retea) si citirea unui jurnal (pana la
-# 512 KB) merg pe un fir (meniu_comun_web.peFir), iar raspunsul pleaca dupa (NOT_DONE_YET). Fisierul nu importa nimic
-# din enigma2 la incarcare: probele de pe PC dau modulul lor (J), setarile lor si firul lor.
+# THREAD: render_GET / render_POST runs on thread enigma2. List from /home/root/logs (internal memory) is read
+# on the spot; crash log search (folders under /media can be network shares) and reading a log (up to 512 KB) run
+# on a thread (meniu_comun_web.peFir), and the response leaves after (NOT_DONE_YET). The file imports nothing
+# from enigma2 on load: PC tests give their module (J), their settings and their thread.
 
 import os
 
@@ -79,10 +79,10 @@ def _kb(marime):
 	return "%.0f KB" % (marime / 1024.0)
 
 
-# ------------------------------------------------------------------ jurnalele sistemului
+# ------------------------------------------------------------------ system logs
 
 def stareSistem(J=None, config=None):
-	"""Pentru GET /api/system-logs."""
+	"""For GET /api/system-logs."""
 	J = _j(J)
 	jurnale = J.listaJurnale()
 	dosar, numar, total_mb, pastrate, zile = J.informatii(jurnale, _config(J, config))
@@ -97,7 +97,7 @@ def stareSistem(J=None, config=None):
 
 
 def stareDetaliat(J=None, config=None):
-	""""Jurnal detaliat": setarea (pentru pornirea urmatoare), daca interfata de acum il scrie, alegerile Da/Nu."""
+	""""Detailed log": setting (for next boot), if current interface writes it, Yes/No choices."""
 	J = _j(J)
 	element = J.initConfigDetaliat(_config(J, config))
 	return {"pornit": bool(element.value), "activ": bool(J.detaliatActiv()), "alegeri": _alegeriDaNu(element),
@@ -105,7 +105,7 @@ def stareDetaliat(J=None, config=None):
 
 
 def seteazaDetaliat(argumente, J=None, config=None, configfile=None):
-	"""POST /api/system-logs-detailed: pornit=0|1, ca VERDE pe televizor (Screens/LogManager.HdsLogManager)."""
+	"""POST /api/system-logs-detailed: pornit=0|1, like GREEN on TV (Screens/LogManager.HdsLogManager)."""
 	J = _j(J)
 	config = _config(J, config)
 	valoare = argumente.get("pornit")
@@ -125,7 +125,7 @@ def seteazaDetaliat(argumente, J=None, config=None, configfile=None):
 
 
 def _randuriInPlus(J):
-	"""jurnalul sistemului si serviciile de sistem (aceleasi randuri ca "Informatii jurnale" pe televizor)"""
+	"""System log and system services (same rows as "Log information" on TV)."""
 	try:
 		return J.randuriInformatii()
 	except Exception:
@@ -133,13 +133,13 @@ def _randuriInPlus(J):
 
 
 def _text(J, text):
-	"""Textul intreg (REGULA 0, ASI7) si cate randuri s-au scos (0)."""
+	"""Full text (RULE 0, ASI7) and how many lines were removed (0)."""
 	curat = J.faraSecrete(text)
 	return curat, max(0, text.count("\n") - curat.count("\n"))
 
 
 def citesteSistem(argumente, J=None):
-	"""GET /api/system-logs-read?nume=...: numai un jurnal din lista de acum."""
+	"""GET /api/system-logs-read?nume=...: only a log from the current list."""
 	J = _j(J)
 	nume = argumente.get("nume", "")
 	cale = J.caleJurnal(nume)
@@ -150,7 +150,7 @@ def citesteSistem(argumente, J=None):
 
 
 def stergeSistem(argumente, J=None, config=None):
-	"""POST /api/system-logs-delete: pas=intreaba -> intrebarea si codul; cod=... -> stergerea; pas=renunta."""
+	"""POST /api/system-logs-delete: pas=intreaba -> prompt and code; cod=... -> deletion; pas=renunta."""
 	J = _j(J)
 	C = _c()
 	nume = argumente.get("nume", "")
@@ -179,7 +179,7 @@ def stergeSistem(argumente, J=None, config=None):
 	return rez
 
 
-# ------------------------------------------------------------------ jurnalele de cadere
+# ------------------------------------------------------------------ crash logs
 
 def _alegeriDaNu(element):
 	d = getattr(element, "descriptions", None) or {False: "no", True: "yes"}
@@ -198,8 +198,8 @@ def setariCadere(J=None, config=None):
 
 
 def stareCadere(J=None, config=None):
-	"""Pentru GET /api/crash-logs (pe un fir: dosarele de sub /media pot fi partajari de retea). Face dosarul
-	principal daca lipseste, ca ecranul la deschidere."""
+	"""For GET /api/crash-logs (on a thread: folders under /media can be network shares). Creates
+	main folder if missing, like screen on open."""
 	J = _j(J)
 	J.asiguraDirectorPrincipal()
 	gasite = J.cautaJurnaleCadere()
@@ -214,7 +214,7 @@ def stareCadere(J=None, config=None):
 
 
 def citesteCadere(argumente, J=None):
-	"""GET /api/crash-logs-read?cale=...: numai un jurnal din lista de acum."""
+	"""GET /api/crash-logs-read?cale=...: only a log from the current list."""
 	J = _j(J)
 	cale = J.caleCadere(argumente.get("cale", ""))
 	if cale is None:
@@ -224,7 +224,7 @@ def citesteCadere(argumente, J=None):
 
 
 def stergeCadere(argumente, J=None, config=None):
-	"""POST /api/crash-logs-delete: in doi pasi, ca stergeSistem."""
+	"""POST /api/crash-logs-delete: in two steps, like stergeSistem."""
 	J = _j(J)
 	C = _c()
 	cale_ceruta = argumente.get("cale", "")
@@ -255,8 +255,8 @@ def stergeCadere(argumente, J=None, config=None):
 
 
 def seteazaCadere(argumente, J=None, config=None, configfile=None):
-	"""POST /api/crash-logs-set: anonim=0|1, retea=0|1. O valoare straina nu schimba nimic. Ca la Verde pe
-	televizor (save()), apoi configfile.save(): bsod.cpp citeste direct /etc/enigma2/settings."""
+	"""POST /api/crash-logs-set: anonim=0|1, retea=0|1. Invalid value changes nothing. Like Green on
+	TV (save()), then configfile.save(): bsod.cpp reads /etc/enigma2/settings directly."""
 	J = _j(J)
 	config = _config(J, config)
 	c = config.plugins.crashlogautosubmit
@@ -286,10 +286,10 @@ def seteazaCadere(argumente, J=None, config=None, configfile=None):
 	return rez
 
 
-# ------------------------------------------------------------------ cererile
+# ------------------------------------------------------------------ requests
 
 def argumente(request):
-	"""Argumentele cererii ca text, numai cheile stiute, fara token."""
+	"""Request arguments as text, only known keys, without token."""
 	rez = _c().argumente(request, ("nume", "pas", "cod"), MAX_NUME)
 	rez.update(_c().argumente(request, ("cale",), MAX_CALE))
 	rez.update(_c().argumente(request, ("anonim", "retea", "pornit"), 4))
@@ -306,8 +306,8 @@ def _peFirImplicit(request, lucru, steag):
 
 
 def rute(baza, resource, J=None, config=None, configfile=None, fir=None):
-	"""({nume: resursa de sub /api}, {nume: resursa pagina}). `baza` e HdsJsonResource din plugin.py; `fir(request,
-	lucru, steag)` porneste lucru() pe un fir si intoarce NOT_DONE_YET (probele dau unul care raspunde pe loc)."""
+	"""({name: resource under /api}, {name: page resource}). `baza` is HdsJsonResource from plugin.py; `thread(request,
+	work, flag)` starts work() on a thread and returns NOT_DONE_YET (tests provide one that responds on the spot)."""
 	pe_fir = fir or _peFirImplicit
 
 	def _ocupat(obiect, request):
@@ -315,7 +315,7 @@ def rute(baza, resource, J=None, config=None, configfile=None, fir=None):
 			503)
 
 	class StareSistem(baza):
-		"""GET /api/system-logs: numai citire."""
+		"""GET /api/system-logs: read only."""
 
 		def render_GET(self, request):
 			try:
@@ -324,7 +324,7 @@ def rute(baza, resource, J=None, config=None, configfile=None, fir=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class CitesteSistem(baza):
-		"""GET /api/system-logs-read: numai citire, pe un fir."""
+		"""GET /api/system-logs-read: read only, on a thread."""
 
 		def render_GET(self, request):
 			if _Steaguri.citire[0]:
@@ -345,10 +345,10 @@ def rute(baza, resource, J=None, config=None, configfile=None, fir=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token=, deci refuzat
+			return self.render_POST(request)   # only with ?token=, so refused
 
 	class StareCadere(baza):
-		"""GET /api/crash-logs: numai citire, pe un fir."""
+		"""GET /api/crash-logs: read only, on a thread."""
 
 		def render_GET(self, request):
 			if _Steaguri.cadere[0]:
@@ -356,7 +356,7 @@ def rute(baza, resource, J=None, config=None, configfile=None, fir=None):
 			return pe_fir(request, lambda: stareCadere(J, config), _Steaguri.cadere)
 
 	class CitesteCadere(baza):
-		"""GET /api/crash-logs-read: numai citire, pe un fir."""
+		"""GET /api/crash-logs-read: read only, on a thread."""
 
 		def render_GET(self, request):
 			if _Steaguri.citire[0]:
@@ -377,7 +377,7 @@ def rute(baza, resource, J=None, config=None, configfile=None, fir=None):
 			return pe_fir(request, lambda: stergeCadere(arg, J, config), _Steaguri.cadere)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token=, deci refuzat
+			return self.render_POST(request)   # only with ?token=, so refused
 
 	class SeteazaCadere(baza):
 		schimbaCeva = True
@@ -389,7 +389,7 @@ def rute(baza, resource, J=None, config=None, configfile=None, fir=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class SeteazaDetaliat(baza):
 		schimbaCeva = True
@@ -401,7 +401,7 @@ def rute(baza, resource, J=None, config=None, configfile=None, fir=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class PaginaSistem(resource.Resource):
 		"""GET /system-logs."""
@@ -434,7 +434,7 @@ def rute(baza, resource, J=None, config=None, configfile=None, fir=None):
 	return api, pagini
 
 
-# ------------------------------------------------------------------ paginile
+# ------------------------------------------------------------------ pages
 
 def pagina_sistem(stil, config_pagina):
 	C = _c()
@@ -450,7 +450,7 @@ def pagina_cadere(stil, config_pagina):
 		"__SCRIPT_VIZUALIZARE__": _traducePagina(SCRIPT_VIZUALIZARE, "js")})
 
 
-# stilul propriu al celor doua pagini: tabelul jurnalelor se asaza pe randuri pe telefon
+# Custom style of both pages: log table arranged in rows on phone.
 STIL_JURNALE = """
   .tabel th{overflow-wrap:normal;word-break:normal;white-space:nowrap;}
   .tabel td.actiuni{white-space:nowrap;text-align:right;}
@@ -467,7 +467,7 @@ STIL_JURNALE = """
   }
 """
 
-# scriptul comun al celor doua pagini: deschiderea unui jurnal in cartea "Jurnalul deschis", legaturile cu ?token=
+# Common script of both pages: opening a log in "Open log" book, links with ?token=.
 SCRIPT_VIZUALIZARE = r"""
 function legaturi(){
   Array.prototype.forEach.call(document.querySelectorAll("a[data-cale]"), function(a){ a.href = adresa(a.getAttribute("data-cale")); });
@@ -734,11 +734,11 @@ setInterval(function(){ if(document.visibilityState === "visible"){ citeste(); }
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -811,10 +811,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

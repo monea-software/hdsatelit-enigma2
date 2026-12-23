@@ -53,3 +53,16 @@ hds_pulse_fara_formatare() {
     sed -i '/Setup userdata partitions/d; s|^ *mkfs.ext4 -F /dev/block/by-name/userdata$|    echo "userdata: filesystem not changed at startup"|' "$f"
     ! grep -q 'mkfs' "$f" || bbfatal "PULSe: formatare ramasa in script"
 }
+
+# Axas E4HD Ultra 4K (MDA1912B, 19.12.2026; machine 8100s): the meta-ceryon resizerootfs script has the same mkfs.ext4 -F on
+# userdata as hd51, and on 8100s userdata (p8) also holds slots 2, 3 and 4 (linuxrootfs2..4, ceryonemmc_image_multiboot), so
+# the same change: no formatting at start, the resize stays. The build stops if the script lines are not found exactly once.
+PR:append:8100s = ".hds1"
+do_install:append:8100s() {
+    f="${D}${sysconfdir}/init.d/resizerootfs"
+    [ "$(grep -c '^ *mkfs.ext4 -F /dev/block/by-name/userdata$' "$f")" = 1 ] || bbfatal "8100s: resizerootfs no longer has exactly one mkfs.ext4 on userdata"
+    [ "$(grep -c 'Setup userdata partitions' "$f")" = 1 ] || bbfatal "8100s: resizerootfs no longer has the Setup userdata partitions line"
+    sed -i '/Setup userdata partitions/d; s|^\( *\)mkfs.ext4 -F /dev/block/by-name/userdata$|\1echo "userdata is not formatted at start: it holds the images of slots 2, 3 and 4"|' "$f"
+    ! grep -q 'mkfs' "$f" || bbfatal "8100s: resizerootfs still formats something"
+    grep -q 'resize2fs /dev/block/by-name/userdata' "$f" || bbfatal "8100s: resizerootfs lost the userdata resize"
+}

@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #include <lib/service/event.h>
 #include <lib/base/estring.h>
 #include <lib/base/encoding.h>
@@ -97,10 +97,10 @@ bool eServiceEvent::loadLanguage(Event *evt, std::string lang, int tsidonid)
 					lang = cc;  // use first found language
 				if (!strncasecmp(lang.c_str(), cc.c_str(), 3))
 				{
-					// Randul nou si tab-ul devin spatii DUPA decodare: primul octet al numelui poate fi chiar selectia tabelului
-					// (0x09 = ISO-8859-13, 0x0A = ISO-8859-14, EN 300 468 anexa A), iar in UTF-16 octetii 0x09/0x0A stau in
-					// litere. Inlocuiti inainte, selectia se pierdea (TVP pe DVB-T in Polonia: titlurile fara literele
-					// poloneze, cu un spatiu in fata). In UTF-8 octetii 0x09/0x0A sunt numai tab si rand nou.
+					// New line and tab become spaces AFTER decoding: the first byte of the name can be the table selection itself
+					// (0x09 = ISO-8859-13, 0x0A = ISO-8859-14, EN 300 468 annex A), and in UTF-16 the 0x09/0x0A bytes are in
+					// letters. Replaced before, the selection was lost (TVP on DVB-T in Poland: titles without Polish
+					// letters, with a space in front). In UTF-8 the 0x09/0x0A bytes are only tab and new line.
 					m_event_name = replace_all(replace_all(convertDVBUTF8(sed->getEventName(), table, tsidonid), "\n", " "), "\t", " ");
 					m_short_description = convertDVBUTF8(sed->getText(), table, tsidonid);
 					retval=1;

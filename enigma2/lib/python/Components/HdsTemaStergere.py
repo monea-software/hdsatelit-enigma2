@@ -2,21 +2,21 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsTemaStergere.py: stergerea unei teme din lista de unde se alege (Aspectul ecranelor: Plugins/SystemPlugins/SkinSelector,
-# tasta rosie; pagina web /skin, butonul Sterge). Aceeasi hotarare pe televizor si in web: plan() / planuri().
+# HdsTemaStergere.py: deleting a skin from the selection list (Aspect of screens: Plugins/SystemPlugins/SkinSelector,
+# red key; web page /skin, Delete button). Same decision on TV and in web: plan() / plans().
 #
-# - Tema imaginii (HDSatelit, skin_default, orice dosar tinut de un pachet al imaginii sau de pachetele protejate) nu se
-#   sterge niciodata: e si tema pe care trece receptorul cand se sterge tema de pe ecran.
-# - Tema dintr-un pachet enigma2-plugin-skins-*: opkg remove, prin acelasi drum ca in Extensii
-#   (HdsExtensiiLucru.planStergere si Lucrare: confirmarea, progresul, fisierele imaginii puse la loc de HdsTemeSuprascrise).
-#   Daca alt pachet instalat depinde de ea, nu se sterge (se spune care).
-# - Tema copiata de mana (dosar cu skin.xml sub ${datadir}/enigma2, fara pachet): se sterge numai dosarul ei. O legatura
-#   simbolica se scoate ea singura, fara sa se intre in ce arata.
-# - Tema de pe ecran (sau aleasa pentru pornirea urmatoare): programeaza() alege tema HD Satelit (sau tema aleasa deja, daca
-#   e alta), tine minte tema in STARE, apoi interfata se reporneste; la pornire (laPornire, din extensia SkinSelector)
-#   tema se sterge si omul afla rezultatul. Incercarile se numara: dupa INCERCARI_MAX porniri intrerupte se renunta.
+# - The image theme (HDSatelit, skin_default, any folder held by an image package or protected packages) is never deleted:
+#   it is also the theme the receiver switches to when the on-screen theme is deleted.
+# - Theme from an enigma2-plugin-skins-* package: opkg remove, through the same path as in Extensions
+#   (HdsExtensiiLucru.planStergere and Work: confirmation, progress, image files restored by HdsTemeSuprascrise). If another
+#   installed package depends on it, it is not deleted (it says which one).
+# - Manually copied theme (folder with skin.xml under ${datadir}/enigma2, no package): only its folder is deleted. A symbolic
+#   link removes itself, without entering what it points to.
+# - On-screen theme (or chosen for next boot): program() chooses HD Satelit theme (or already chosen theme, if different), remembers
+#   the theme in STATUS, then the interface restarts; at boot (laPornire, from SkinSelector extension) the theme is
+#   deleted and the user finds out the result. Attempts are counted: after INCERCARI_MAX interrupted boots it gives up.
 #
-# Modulul nu importa nimic din enigma2 la incarcare (probele de pe PC dau radacina si config).
+# The module imports nothing from enigma2 at load (tests on PC give root and config).
 
 import os
 import shutil
@@ -25,28 +25,28 @@ import threading
 from contextlib import contextmanager
 
 _zavor_planuri = threading.RLock()
-_stergeri_rezervate = set()  # acces numai pe principal, inclusiv din TV si web
+_stergeri_rezervate = set()  # Access only on the main thread, including from TV and web.
 
 STARE = "/etc/enigma2/hds-tema-de-sters"
 INCERCARI_MAX = 2
-# pachetele care tin tema imaginii, si cand manifestul imaginii nu se poate citi (aceleasi pe care Ipkg nu le sterge)
+# Packages that hold the image theme, even when the image manifest cannot be read (the same ones that Ipkg does not delete).
 try:
 	from Components.Ipkg import PROTECTED_REMOVE as PROTEJATE
 except ImportError:
-	try:   # probele de pe PC: modulul din acelasi dosar
+	try:   # PC tests: module from the same folder.
 		from Ipkg import PROTECTED_REMOVE as PROTEJATE
-	except ImportError:   # Ipkg cere enigma: aceeasi lista
+	except ImportError:   # Ipkg asks enigma: same list.
 		PROTEJATE = frozenset(("hdsatelit-skin", "enigma2", "enigma2-hdsatelit"))
 FEL_PACHET = "pachet"
 FEL_DOSAR = "dosar"
 FEL_LEGATURA = "legatura"
-FEL_INCOMPLETA = "incompleta"   # dosarul ramas al unei teme sterse pe jumatate (fara skin.xml): incomplete()
+FEL_INCOMPLETA = "incompleta"   # Folder remaining from a half-deleted theme (without skin.xml): incomplete().
 
 
 def _vecin(nume):
 	try:
 		return __import__("Components." + nume, fromlist=[nume])
-	except ImportError:   # probele de pe PC: modulele din acelasi dosar
+	except ImportError:   # PC tests: modules from the same folder.
 		return __import__(nume)
 
 
@@ -74,13 +74,13 @@ def _verificaOpkg():
 
 @contextmanager
 def _lacatOpkg(radacina):
-	"""Lacatul POSIX deja existent, ca la curata_cache; nu creeaza un fals opkg activ.
-	Fara lacat existent, un opkg extern pornit ulterior ramane autoritatea propriei
-	operatii. Operatiile imaginii sunt verificate separat inainte/dupa inventar.
+	"""POSIX lock already existing, as in curata_cache; does not create a fake opkg active.
+	Without an existing lock, an external opkg started later remains the authority of its
+	own operation. Image operations are checked separately before/after inventory.
 	"""
 	try:
 		import fcntl
-	except ImportError:  # probe Windows; concurenta este verificata separat pe Linux
+	except ImportError:  # Windows tests; concurrency is checked separately on Linux.
 		yield
 		return
 	try:
@@ -124,7 +124,7 @@ def _jurnal(text):
 
 
 def _caleReceptor(cale, radacina):
-	"""calea de pe receptor (ca in listele opkg) a unei cai de sub `radacina` (probele de pe PC dau alta radacina)"""
+	"""path on the receiver (as in opkg lists) of a path under `radacina` (PC probes provide a different root)"""
 	if not radacina or radacina == "/":
 		return cale
 	rel = os.path.relpath(cale, radacina).replace("\\", "/")
@@ -132,7 +132,7 @@ def _caleReceptor(cale, radacina):
 
 
 def numeBun(nume):
-	"""numele unui dosar de tema chiar sub radacina: fara bare, fara .., fara inceput cu punct, nu skin_default"""
+	"""Name of a theme folder right under root: no slashes, no .., no starting with a dot, not skin_default."""
 	if not isinstance(nume, str) or not nume or "\0" in nume:
 		return False
 	if "/" in nume or "\\" in nume or nume in (".", "..") or nume.startswith(".") or nume.startswith("skin_default"):
@@ -150,8 +150,8 @@ def _pacheteImagine(radacina):
 
 
 def _dependenti(radacina):
-	"""{pachet: [pachetele instalate care il cer in Depends]} din starea opkg (Depends-ul instalat, nu cel din liste).
-	O alternativa (a | b) nu se numara: opkg o lasa sa treaca daca ramane cealalta."""
+	"""{package: [installed packages that require it in Depends]} from opkg state (installed Depends, not the one in lists).
+	An alternative (a | b) is not counted: opkg lets it pass if the other remains."""
 	P = _P()
 	try:
 		conf = P.citeste_configurarea(radacina)
@@ -177,7 +177,7 @@ def _dependenti(radacina):
 
 
 def _marimeDosar(dosar):
-	"""octetii fisierelor obisnuite din dosar, fara sa urmeze legaturi"""
+	"""Bytes of regular files in the folder, without following links."""
 	total = 0
 	for baza, dosare, fisiere in os.walk(dosar, followlinks=False):
 		for f in fisiere:
@@ -190,16 +190,30 @@ def _marimeDosar(dosar):
 	return total
 
 
-def _marimePachet(pachet, radacina):
+def _marimePachet(pachet, radacina, plan=None):
 	P = _P()
 	try:
 		dosar_info = P._cale(radacina, P.citeste_configurarea(radacina).info_dir)
 	except Exception:
 		dosar_info = P._cale(radacina, P.DOSAR_INFO)
 	total = 0
+	inventar = None
 	for r in P._randuri(os.path.join(dosar_info, pachet + ".list")):
+		cale = r.split("\t", 1)[0].strip()
 		try:
-			s = os.lstat(P._cale(radacina, r.split("\t", 1)[0].strip()))
+			s = os.lstat(P._cale(radacina, cale))
+		except FileNotFoundError:
+			# Reuse the inventory walk to spot missing assets even with skin.xml present.
+			if plan and cale.startswith('/usr/share/enigma2/'+plan['nume']+'/'):
+				if inventar is None:
+					try:
+						inventar = _S()._referintaTema(plan['nume'], radacina)['inventar']
+					except (OSError, ValueError):
+						inventar = {}
+				entry = inventar.get(cale.lstrip('/'))
+				if isinstance(entry, dict) and entry.get('fel') == 'fisier':
+					plan['restaurare'] = True
+			continue
 		except (OSError, ValueError):
 			continue
 		if stat.S_ISREG(s.st_mode):
@@ -207,19 +221,19 @@ def _marimePachet(pachet, radacina):
 	return total
 
 
-# ------------------------------------------------------------------ temele incomplete (HDSatelit 0.7.5, TMR)
-# O tema stearsa pe jumatate de mana (Satedu t=32518, JAKITAKI: golita prin FTP, care nu sterge dosarele) lasa sub
-# ${datadir}/enigma2 un dosar fara skin.xml: nu e in lista temelor (HdsSkinuri.lista cere skin.xml) si nu se putea sterge din
-# meniu. incomplete() o arata separat, cu semnul „incompletă”, numai pentru stergere (nu se poate alege). Un dosar e tema
-# incompleta numai daca: e chiar sub radacina, nu e legatura, nu are skin.xml, nu e nimic montat in el sau sub el, nu are
-# nume de sigle (picon), nu tine niciun pachet instalat nicio cale din el (dosarele imaginii si ale pluginurilor raman
-# neatinse), si arata a tema: gol (numai dosare goale si fisiere ascunse), prev.png, sau un .xml care incepe cu <skin.
+# ------------------------------------------------------------------ incomplete skins (HDSatelit 0.7.5, TMR) A
+# skin half-deleted manually (Satedu t=32518, JAKITAKI: emptied via FTP, which does not delete folders) leaves a folder
+# under ${datadir}/enigma2 without skin.xml: it is not in the skins list (HdsSkinuri.list requests skin.xml) and could not be deleted
+# from the menu. incomplete() shows it separately, with the "incomplete" sign, only for deletion (cannot be chosen). A folder
+# is an incomplete skin only if: it is right under the root, it is not a link, it has no skin.xml, nothing is mounted in or
+# under it, it has no logo names (picon), no installed package holds any path from it (image and plugin folders remain
+# untouched), and it looks like a skin: empty (only empty folders and hidden files), prev.png, or an .xml starting with <skin.
 SEMNE_INCEPUT = 4096
-CITITE_MAX = 3000   # intrari citite cel mult dintr-un dosar (sa nu se piarda timp intr-un dosar mare de date)
+CITITE_MAX = 3000   # Entries read at most from a folder (to not waste time in a large data folder).
 
 
 def _montariSub(dosar):
-	"""punctele de montare din dosar sau de sub el (din /proc/mounts); [] pe PC"""
+	"""Mount points in the folder or below it (from /proc/mounts); [] on PC."""
 	baza = os.path.realpath(dosar).rstrip("/") + "/"
 	rez = []
 	try:
@@ -236,7 +250,7 @@ def _montariSub(dosar):
 
 
 def _aratATema(dosar):
-	"""dosarul ramas arata a tema: gol (numai dosare si fisiere ascunse), prev.png sau un .xml de tema (<skin)"""
+	"""Remaining folder looks like a theme: empty (only hidden folders and files), prev.png or a theme .xml (<skin)."""
 	if os.path.isfile(os.path.join(dosar, "prev.png")):
 		return True
 	citite = 0
@@ -263,7 +277,7 @@ def _aratATema(dosar):
 
 
 def _cuPachet(nume_lista, root, radacina):
-	"""numele dosarelor din care un pachet instalat tine macar o cale (dosarul insusi sau ceva de sub el)"""
+	"""Names of folders from which an installed package holds at least one path (the folder itself or something below it)."""
 	baza = _caleReceptor(root, radacina).rstrip("/") + "/"
 	cautate = set(nume_lista)
 	rez = set()
@@ -287,7 +301,7 @@ def _cuPachet(nume_lista, root, radacina):
 
 
 def _candidata(nume, root):
-	"""verificarile de pe disc ale unei teme incomplete (fara listele opkg)"""
+	"""Disk checks of an incomplete theme (without opkg lists)."""
 	S = _S()
 	if not numeBun(nume) or nume in (S.DOSAR_IMAGINE, S.IMPLICIT) or "picon" in nume.casefold():
 		return False
@@ -302,7 +316,7 @@ def _candidata(nume, root):
 
 
 def incomplete(root=None, radacina="/"):
-	"""numele temelor incomplete de sub radacina (vezi mai sus), in ordinea alfabetica"""
+	"""Names of incomplete themes under root (see above), in alphabetical order."""
 	if root is None:
 		root = _S().radacina()
 	try:
@@ -310,10 +324,10 @@ def incomplete(root=None, radacina="/"):
 	except OSError:
 		return []
 	cand = [n for n in nume if _candidata(n, root)]
-	if not cand:
-		return []
-	tinute = _cuPachet(cand, root, radacina)
-	return sorted((n for n in cand if n not in tinute), key=lambda x: x.lower())
+	tinute = _cuPachet(cand, root, radacina) if cand else set()
+	# Include registered themes missing their entire directory for recovery only.
+	lipsa = _S().temeFaraXml(root, radacina)
+	return sorted((set(cand) - tinute) | set(lipsa), key=lambda x: x.lower())
 
 
 def esteIncompleta(nume, root=None, radacina="/"):
@@ -323,7 +337,7 @@ def esteIncompleta(nume, root=None, radacina="/"):
 
 
 def etichetaIncompleta(nume, traducere=None):
-	"""randul din lista temelor pentru o tema incompleta"""
+	"""Line in the theme list for an incomplete theme."""
 	return "%s (%s)" % (nume, _t("incompletă", traducere))
 
 
@@ -333,7 +347,7 @@ def titluTema(nume):
 
 
 def _semnPlan(root, radacina):
-	"""Numai pe lucrator: inclusiv liste in-place si tema schimbata in timpul citirii."""
+	"""Only on worker: including in-place lists and theme changed during reading."""
 	P = _P()
 	conf = P.citeste_configurarea(radacina)
 	info = P._cale(radacina, conf.info_dir)
@@ -352,13 +366,23 @@ def _semnPlan(root, radacina):
 		pass
 	def esec(eroare):
 		raise eroare
+	# AS1278 (18.12, nyakec, Ultimo 4K): the theme tree is signed by metadata only (dev, inode, size, mtime, ctime).
+	# Hashing the content of every theme file twice per scan cost ~30 s with 5 large themes (~39k files) before the
+	# theme list appeared; package indexes and opkg configuration keep the content signature.
+	teme = []
 	for baza, dosare, fisiere in os.walk(root, followlinks=False, onerror=esec):
-		cai += [os.path.join(baza, n) for n in dosare + fisiere]
-	return (P._generatie_strofe, tuple((c, P._semnatura_strofe(c)) if isinstance(c, str) else c for c in cai))
+		teme += [os.path.join(baza, n) for n in dosare + fisiere]
+	def metadate(cale):
+		try:
+			return P._metadate_strofe(os.lstat(cale))
+		except FileNotFoundError:
+			return None
+	return (P._generatie_strofe, tuple((c, P._semnatura_strofe(c)) if isinstance(c, str) else c for c in cai)
+		+ tuple((c, metadate(c)) for c in teme))
 
 
 def _proprietari(cai, radacina):
-	"""Aceeasi harta ca TemeSuprascrise, cu citiri stricte si cache-ul comun opkg."""
+	"""Same map as TemeSuprascrise, with strict reads and common opkg cache."""
 	P = _P()
 	info = P._cale(radacina, P.citeste_configurarea(radacina).info_dir)
 	rez = {}
@@ -376,7 +400,7 @@ def _proprietari(cai, radacina):
 
 
 def planuri(nume_lista, root=None, radacina="/", activa=None, aleasa=None, traducere=None):
-	"""Contract sincron pentru lucratorii inventarului TV/web; planurile nu se tin peste schimbari."""
+	"""Synchronous contract for TV/web inventory workers; plans are not kept across changes."""
 	root = root if root is not None else _S().radacina()
 	nume_lista = list(nume_lista)
 	with _zavor_planuri:
@@ -396,10 +420,10 @@ def planuri(nume_lista, root=None, radacina="/", activa=None, aleasa=None, tradu
 
 
 def _planuri(nume_lista, root=None, radacina="/", activa=None, aleasa=None, traducere=None):
-	"""{nume: plan} pentru temele din lista (o singura citire a listelor opkg si a starii). `activa`: dosarul temei de pe
-	ecran; `aleasa`: dosarul temei alese pentru pornirea urmatoare. Planul: poate, motiv (de ce nu), fel (pachet, dosar,
-	legatura), pachet, activa (pe ecran sau aleasa), pe_ecran, urmatoarea (tema pe care trece receptorul cand tema e pe ecran), elibereaza (octeti),
-	dependenti, intrebare, detalii."""
+	"""{name: plan} for skins in the list (a single read of opkg lists and state). `activa`: folder of the skin on
+	screen; `aleasa`: folder of the skin chosen for next boot. Plan: can, reason (why not), type (package, folder,
+	link), package, active (on screen or chosen), pe_ecran, next (skin the receiver switches to when the skin is on screen), free (bytes),
+	dependents, question, details."""
 	S = _S()
 	if root is None:
 		root = S.radacina()
@@ -411,7 +435,7 @@ def _planuri(nume_lista, root=None, radacina="/", activa=None, aleasa=None, trad
 	prop = _proprietari(cai.values(), radacina) if cai else {}
 	imagine = None
 	dependenti = None
-	# temele incomplete: verificarile de pe disc, apoi listele opkg citite o singura data pentru toate
+	# Incomplete themes: disk checks, then opkg lists read once for all.
 	incomplete_aici = set(n for n in nume_lista if n not in cai or not os.path.isfile(os.path.join(root, n, "skin.xml")))
 	incomplete_aici = set(n for n in incomplete_aici if _candidata(n, root))
 	if incomplete_aici:
@@ -451,17 +475,18 @@ def _planuri(nume_lista, root=None, radacina="/", activa=None, aleasa=None, trad
 			p["pachet"] = teme[0]
 			if dependenti is None:
 				dependenti = _dependenti(radacina)
+			marime = _marimePachet(teme[0], radacina, p)
 			dep = sorted(set(dependenti.get(teme[0], [])))
 			if dep:
 				p["dependenti"] = dep
 				p["motiv"] = _t("Tema %s nu se poate șterge: de ea depinde %s.", traducere) % (nume, ", ".join(dep[:3]))
 				continue
-			p["elibereaza"] = _marimePachet(teme[0], radacina)
+			p["elibereaza"] = marime
 		elif p["fel"] in (FEL_DOSAR, FEL_INCOMPLETA):
 			p["elibereaza"] = _marimeDosar(dosar)
 		p["poate"] = True
 		p["activa"] = nume in (activa, aleasa)
-		# pe ecran acum: se sterge numai dupa repornirea interfetei cu alta tema (programeaza, laPornire)
+		# on screen now: deleted only after interface restart with another skin (schedule, laPornire)
 		p["pe_ecran"] = nume == activa
 		if p["activa"]:
 			alta = aleasa if aleasa and aleasa != nume and S.caleSkin(root, aleasa) else S.DOSAR_IMAGINE
@@ -496,13 +521,13 @@ def plan(nume, root=None, radacina="/", activa=None, aleasa=None, traducere=None
 
 
 def planCurent(nume, config=None, root=None, traducere=None):
-	"""plan() cu tema de pe ecran si cea aleasa citite acum (firul enigma2)"""
+	"""plan() with on-screen theme and chosen theme read now (enigma2 thread)."""
 	S = _S()
 	return plan(nume, root, "/", S.numeDinValoare(S.skinPornit()) or S.DOSAR_IMAGINE, S.curent(config), traducere)
 
 
 def pregateste(nume, root=None, radacina='/', activa=None, aleasa=None, traducere=None, argumente=None):
-	"""Pe lucrator: planul temei si, numai daca trebuie, planul opkg complet."""
+	"""On worker: theme plan and, only if necessary, full opkg plan."""
 	with _zavor_planuri, _lacatOpkg(radacina):
 		return _pregateste(nume, root, radacina, activa, aleasa, traducere, argumente)
 
@@ -523,7 +548,7 @@ def _pregateste(nume, root=None, radacina='/', activa=None, aleasa=None, traduce
 
 
 def peFir(functie):
-	"""Executorul existent Twisted: rezultatul/eroarea se predau pe firul principal."""
+	"""Existing Twisted executor: result/error are handed over to the main thread."""
 	from twisted.internet.threads import deferToThread
 	try:
 		return deferToThread(functie)
@@ -554,7 +579,7 @@ def elibereazaStergerea(nume, root):
 
 
 def rezervaLucrare(lucrare, nume, root):
-	"""Pastreaza rezervarea si daca fereastra se inchide in timpul opkg."""
+	"""Keep reservation even if the window closes during opkg."""
 	if not rezervaStergere(nume, root):
 		return False
 	def gata(fel, *date):
@@ -567,10 +592,10 @@ def rezervaLucrare(lucrare, nume, root):
 	return True
 
 
-# ------------------------------------------------------------------ stergerea
+# ------------------------------------------------------------------ deletion
 
 def _lasaAlegerea(nume, config=None, urmatoarea=None):
-	"""tema de sters nu mai ramane aleasa: trece pe `urmatoarea` (HDSatelit implicit); refuzul tinut minte pentru ea se sterge"""
+	"""skin to be deleted is no longer chosen: switches to `urmatoarea` (HDSatelit default); refusal remembered for it is cleared"""
 	S = _S()
 	c = S._config(config)
 	if S.curent(c) == nume:
@@ -587,8 +612,8 @@ def _lasaAlegerea(nume, config=None, urmatoarea=None):
 
 
 def stergeDosar(nume, root=None, traducere=None, incompleta=False, radacina="/"):
-	"""(bun, mesaj): numai dosarul temei (sau numai legatura), dupa ce numele a trecut verificarea; nimic din afara lui.
-	`incompleta`: dosarul ramas fara skin.xml, numai daca e inca tema incompleta (esteIncompleta: fara pachet, fara montari)"""
+	"""(good, message): only the skin folder (or only the link), after the name passed verification; nothing outside it.
+	`incompleta`: folder left without skin.xml, only if it is still an incomplete skin (esteIncompleta: no package, no mounts)"""
 	S = _S()
 	if root is None:
 		root = S.radacina()
@@ -596,8 +621,8 @@ def stergeDosar(nume, root=None, traducere=None, incompleta=False, radacina="/")
 		return False, _t("Tema aceasta nu se poate șterge.", traducere)
 	dosar = os.path.join(root, nume)
 	try:
-		# Confirmarea poate fi mai veche decat o instalare. Niciun dosar al
-		# unui pachet nu se sterge direct, nici cand skin.xml a disparut.
+		# Confirmation can be older than an installation. No package folder
+		# is deleted directly, even when skin.xml has disappeared.
 		if _cuPachet([nume], root, radacina):
 			return False, _t(_PLAN_SCHIMBAT, traducere)
 		if os.path.islink(dosar):
@@ -611,7 +636,7 @@ def stergeDosar(nume, root=None, traducere=None, incompleta=False, radacina="/")
 			elif not incompleta or not esteIncompleta(nume, root, radacina):
 				return False, _t("Tema nu mai este pe receptor.", traducere)
 			if _montariSub(dosar):
-				# un disc montat in dosarul temei nu se sterge odata cu ea
+				# A disk mounted in the theme folder is not deleted with it.
 				return False, _t("Tema %s nu s-a șters: în dosarul ei e montat un disc.", traducere) % nume
 			shutil.rmtree(dosar)
 	except OSError as eroare:
@@ -623,11 +648,11 @@ def stergeDosar(nume, root=None, traducere=None, incompleta=False, radacina="/")
 
 
 def planPachet(p, catalog=None, argumente=None, traducere=None):
-	"""(planul Extensiilor pentru opkg remove, None) sau (None, (mesaj, culoare)); titlul spune ca e o tema"""
+	"""(Extensions plan for opkg remove, None) or (None, (message, color)); title says it is a theme."""
 	L = _L()
 	if catalog is None:
-		# Contractul sincron ramane pentru apelantii vechi. Calea interactiva
-		# pregateste() da explicit catalogul construit pe lucrator.
+		# Synchronous contract remains for old callers. Interactive path
+		# prepare() explicitly gives the catalog built on the worker.
 		catalog = L.catalogLaZi() or L.incarcaCatalog()
 	pachet = catalog._toate.get(p["pachet"])
 	if pachet is None or not pachet.se_poate_sterge:
@@ -637,10 +662,10 @@ def planPachet(p, catalog=None, argumente=None, traducere=None):
 		return None, eroare
 	rez["titlu"] = _t("Ștergi tema %s?", traducere) % p["nume"]
 	rez["nume"] = p["nume"]
-	# tema care nu e pe ecran nu cere repornirea interfetei
+	# Theme that is not on screen does not require interface restart.
 	rez["repornire"] = False
 	if p.get("activa"):
-		# aleasa pentru pornirea urmatoare: confirmarea Extensiilor spune si ce tema ramane
+		# Chosen for next startup: Extensions confirmation also says which theme remains.
 		rez["nota"] = (_t("E aleasă pentru pornirea următoare; în locul ei rămâne tema %s.", traducere) %
 			titluTema(p.get("urmatoarea") or _S().DOSAR_IMAGINE) + " " + (rez.get("nota") or "")).strip()
 	rez["tema"] = p["nume"]
@@ -649,8 +674,8 @@ def planPachet(p, catalog=None, argumente=None, traducere=None):
 
 
 def stergeDosarAles(p, config=None, root=None, traducere=None, radacina="/"):
-	"""Tema copiata de mana (sau legatura), care nu e pe ecran: daca e aleasa pentru pornirea urmatoare, alegerea trece
-	intai pe tema urmatoare, apoi se sterge dosarul. (bun, mesaj)"""
+	"""Manually copied theme (or link), which is not on screen: if it is chosen for next startup, the choice switches first
+	to the next theme, then the folder is deleted. (good, message)"""
 	bun, mesaj = stergePregatit(p, root, radacina, traducere)
 	if bun and p.get("activa"):
 		_lasaAlegerea(p["nume"], config, p.get("urmatoarea"))
@@ -658,8 +683,8 @@ def stergeDosarAles(p, config=None, root=None, traducere=None, radacina="/"):
 
 
 def stergePregatit(p, root=None, radacina='/', traducere=None):
-	"""Pe lucrator: reverifica dupa confirmare, apoi sterge numai datele temei.
-	Alegerea din config se schimba separat, pe principal, dupa succes.
+	"""On worker: recheck after confirmation, then delete only theme data.
+	Choice in config is changed separately, on main, after success.
 	"""
 	try:
 		with _zavor_planuri, _lacatOpkg(radacina):
@@ -675,8 +700,8 @@ def stergePregatit(p, root=None, radacina='/', traducere=None):
 
 
 def maiEste(nume, root, fel=None):
-	"""tema e inca in lista: legatura ei sau skin.xml din dosar (opkg poate lasa dosarul cu fisierele facute de tema);
-	tema incompleta: dosarul ei"""
+	"""Theme is still in the list: its link or skin.xml from the folder (opkg can leave the folder with files made by the theme);
+	incomplete theme: its folder."""
 	dosar = os.path.join(root, nume)
 	if fel == FEL_INCOMPLETA:
 		return os.path.islink(dosar) or os.path.isdir(dosar)
@@ -684,7 +709,7 @@ def maiEste(nume, root, fel=None):
 
 
 def dupaPachet(nume, config=None, root=None):
-	"""Dupa lucrarea opkg a unei teme: daca dosarul ei nu mai e, alegerea nu mai ramane pe ea. True daca s-a sters."""
+	"""After opkg work of a theme: if its folder is gone, the choice no longer remains on it. True if deleted."""
 	S = _S()
 	if root is None:
 		root = S.radacina()
@@ -695,8 +720,8 @@ def dupaPachet(nume, config=None, root=None):
 
 
 def programeaza(p, config=None, cale=None):
-	"""Tema de pe ecran: alegerea trece pe tema urmatoare, apoi tema se tine minte pentru pornire (in ordinea asta: o
-	oprire intre cele doua lasa tema nestearsa, nu receptorul pe o tema care lipseste). True daca s-a scris."""
+	"""On-screen theme: choice switches to the next theme, then the theme is remembered for startup (in this order: a
+	shutdown between the two leaves the theme undeleted, not the receiver on a missing theme). True if written."""
 	_lasaAlegerea(p["nume"], config, p.get("urmatoarea"))
 	S = _S()
 	ok = S._scrieJson(cale or STARE, {"nume": p["nume"], "fel": p["fel"], "pachet": p.get("pachet", ""), "incercari": 0})
@@ -721,9 +746,9 @@ def anuntaPeTv(text, eroare=False):
 
 
 def laPornire(anunta=None, root=None, radacina="/", cale=None, pornit=None, traducere=None, porneste=None):
-	"""Extensia SkinSelector, la pornirea sesiunii: tema tinuta minte se sterge acum, cu tema imaginii pe ecran.
-	`pornit`: dosarul temei de pe ecran (implicit skin.py); `porneste(plan, gata)`: lucrarea opkg (implicit Lucrare).
-	Intoarce ce s-a facut: None, "anulat", "dosar", "pachet", "renuntat", "ocupat"."""
+	"""Extension SkinSelector, at session start: remembered skin is deleted now, with the image skin on screen.
+	`pornit`: folder of the skin on screen (default skin.py); `start(plan, done)`: opkg work (default Work). Returns
+	what was done: None, "canceled", "folder", "package", "given up", "busy"."""
 	S = _S()
 	cale = cale or STARE
 	d = deSters(cale)
@@ -736,7 +761,7 @@ def laPornire(anunta=None, root=None, radacina="/", cale=None, pornit=None, trad
 	if pornit is None:
 		pornit = S.numeDinValoare(S.skinPornit()) or S.DOSAR_IMAGINE
 	if pornit == nume:
-		# tema a fost aleasa din nou inainte de repornire: stergerea nu mai e ceruta
+		# Theme was chosen again before restart: deletion is no longer requested.
 		_jurnal("tema %s e iar pe ecran: nu se mai sterge" % nume)
 		_uita(cale)
 		return "anulat"
@@ -786,7 +811,7 @@ def laPornire(anunta=None, root=None, radacina="/", cale=None, pornit=None, trad
 
 
 def _pornesteLucrarea(pl, gata):
-	"""Lucrarea opkg a Extensiilor (se vede si in pagina web); `gata(rezultat)` la sfarsit"""
+	"""Opkg work of Extensions (also visible on the web page); `gata(rezultat)` at the end"""
 	L = _L()
 	try:
 		from Components.PluginComponent import plugins

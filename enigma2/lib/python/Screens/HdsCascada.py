@@ -17,10 +17,10 @@ def skinCascada():
 		xml.append('<%s position="%d,%d" size="%d,%d" backgroundColor="%s" cornerRadius="12" zPosition="1"' %
 			(tag, x, y, w, h, color))
 		xml.append('><convert type="ConditionalShowHide" /></widget>' if source else ' />')
-	def label(name, x, y, w, h, size=32, color="#f0f3ff", source=False):
+	def label(name, x, y, w, h, size=32, color="#f0f3ff", source=False, extra=""):
 		attr = 'source="%s" render="Label"' % name if source else 'name="%s"' % name
 		xml.append('<widget %s position="%d,%d" size="%d,%d" font="HdsRegular;%d" foregroundColor="%s" '
-			'transparent="1" valign="center" noWrap="1" zPosition="4" />' % (attr, x, y, w, h, size, color))
+			'transparent="1" valign="center" noWrap="1" zPosition="4"%s />' % (attr, x, y, w, h, size, color, extra))
 	box(60, 42, 1800, 84)
 	box(60, 954, 1800, 80)
 	for i, (name, x, w) in enumerate((("Tv", 90, 72), ("Radio", 170, 140), ("G0", 326, 202),
@@ -35,11 +35,13 @@ def skinCascada():
 	box(1510, 109, 310, 5, "#7edcff", "hdsCapFocusCauta")
 	for x, key in zip((60, 666, 1272), ("sources", "channels", "selected")):
 		box(x, 150, 588, 780)
-		label("columns_" + key, x + 24, 162, 540, 76, 36)
+		# a long source or channel name ("Canale de pe Ku-band Eutelsat 10B") gets smaller letters instead of being cut
+		label("columns_" + key, x + 24, 162, 540, 76, 36, extra=' fontScale="size;-12"')
 		box(x + 24, 238, 540, 2, "#33415e")
 	for i in range(6):
 		xml.append('<widget name="columns_focus%d" position="684,%d" size="552,108" backgroundColor="#374ea1" cornerRadius="12" zPosition="2" />' % (i, 258 + 108*i))
-		label("columns_side%d" % i, 90, 258 + 108*i, 528, 108)
+		# CSC1912A: "1,5°E Ku-band Belintersat 1 · 68 canale" was cut at the right edge; smaller letters instead
+		label("columns_side%d" % i, 90, 258 + 108*i, 528, 108, extra=' fontScale="size;-12"')
 		label("columns_next%d" % i, 696, 258 + 108*i, 528, 108)
 	xml.append('<widget name="list" position="684,258" size="552,648" serviceItemHeight="108" serviceNumberFont="HdsCond;28" '
 		'serviceNameFont="HdsRegular;34" serviceInfoFont="HdsRegular;27" foregroundColor="#e9efff" backgroundColor="#151c2d" '
@@ -66,6 +68,8 @@ class Cascada:
 		self.side = self.middle = ()
 		self.folder = None
 		self.timer = None
+		self.numbers = None
+		self.translation = None
 		screen.skinName = ["HdsCascada"]
 		screen.skin = skinCascada()
 		screen.servicelist.hdsCascada = True
@@ -84,6 +88,10 @@ class Cascada:
 		screen.onClose.append(self.closed)
 
 	def closed(self):
+		if self.translation is not None:
+			for element in (self.translation.epg, self.translation.epg_lista):
+				element.removeNotifier(self.hdsTraducereEpg)
+			self.translation = None
 		if self.timer is not None:
 			self.timer.stop()
 			self.timer.callback.remove(self.draw)
@@ -93,10 +101,27 @@ class Cascada:
 
 	def opened(self):
 		self.context = None
+		if self.translation is None:
+			try:
+				from Components.config import config
+				s = config.hds_traducere
+			except (ImportError, AttributeError, KeyError):
+				s = None
+			if getattr(s, "epg_lista", None) is not None:
+				self.translation = s
+				for element in (s.epg, s.epg_lista):
+					element.addNotifier(self.hdsTraducereEpg, initial_call=False)
 		if self.timer is None:
 			self.timer = eTimer()
 			self.timer.callback.append(self.draw)
-		self.changed()
+		# CSC1912A: onShown runs in execBegin, before the session shows the window, so the columns are filled now and the
+		# first frame is already complete (the 45 ms timer drew them ~250 ms after the empty frame on a Zgemma H8.2H Plus:
+		# two paints, the second one visible). Cursor moves keep the timer (changed).
+		if self.screen.execing:
+			self.timer.stop()
+			self.draw()
+		else:
+			self.changed()
 
 	def changed(self):
 		if self.timer is not None and self.screen.execing:
@@ -108,28 +133,92 @@ class Cascada:
 			item.setText(("›  " if selected == i else "") + (names[i] or "") if i < len(names) else "")
 
 	def children(self, ref):
+		s = self.screen
+		from Screens.ChannelSelection import hdsDosarCanaleLoc, hds_nume_de_umplutura
+		if s.hdsLocAntet(ref) is not None and hdsDosarCanaleLoc(ref):
+			# a satellite, cable or terrestrial header already read (hdsCanaleLoc, kept until lamedb changes): the same
+			# rows, in the same order, as after OK enters it (CSL1812A)
+			memo = getattr(s, "_hdsSatelitiMemo", None) or {}
+			cheie = ref.toCompareString() if hasattr(ref, "toCompareString") else ref.toString()
+			gata = memo.get("canale", {}).get(cheie)
+			if gata is not None:
+				return [(s.getServiceName(r), r) for r in gata[:6]]
 		# Never ask getContent for all the channels in a large folder.
 		from enigma import eServiceCenter
 		it = eServiceCenter.getInstance().list(ref)
 		items = []
 		if it is not None:
-			for i in range(12):
+			for i in range(64):
 				child = it.getNext()
 				if not child.valid():
 					break
-				if not child.flags & eServiceReference.isMarker:
-					items.append((self.screen.getServiceName(child), child))
-					if len(items) == 6:
-						break
+				if child.flags & eServiceReference.isMarker:
+					continue
+				name = s.getServiceName(child)
+				# rows without a usable name (".", ".1.", none) are not shown in lists made from lamedb either
+				if not child.flags & eServiceReference.isDirectory and hds_nume_de_umplutura(name):
+					continue
+				items.append((name, child))
+				if len(items) == 6:
+					break
 		return items
+
+	def title(self, ref, folder):
+		"""Middle column title: the source whose channels are shown (CSL1812A, Eduard 18.12.2026: "Canale de pe Hotbird",
+		"de pe cablu"). The highlighted folder while choosing, the entered folder inside it, plain "Canale" otherwise."""
+		s = self.screen
+		source = ref if folder else (s.servicePath[-1] if len(s.servicePath) > 1 else None)
+		if source is None or not source.valid() or not source.flags & eServiceReference.isDirectory:
+			return _("Canale")
+		from Screens.ChannelSelection import HDS_POZ_CABLU, HDS_POZ_TERESTRU, hdsDosarCanaleLoc
+		if hdsDosarCanaleLoc(source):
+			poz = source.getUnsignedData(4) >> 16
+			if poz == HDS_POZ_CABLU:
+				return _("Canale de pe cablu")
+			if poz == HDS_POZ_TERESTRU:
+				return _("Canale terestre")
+			return _("Canale de pe %s") % self.satelliteName(poz)
+		# header rows carry an open/closed sign and the channel count: only the name stays
+		name = (s.getServiceName(source) or "").lstrip("+-\u2212 ").split(" \u00b7 ")[0].strip()
+		if not name:
+			return _("Canale")
+		if "(provider ==" in source.getPath():
+			return _("Canale de la %s") % name
+		return _("Canale din %s") % name
+
+	@staticmethod
+	def satelliteName(poz):
+		"""Short satellite name for the title: 'Hotbird 13F/13G' from '13.0E Hotbird 13F/13G'; the position when the
+		tuner list has no name for it."""
+		from Components.HdsGrade import pozitieDinNume, pozitieOrbitala
+		try:
+			from Components.NimManager import nimmanager
+			desc = nimmanager.getSatDescription(poz)
+		except Exception:
+			desc = None
+		if desc:
+			try:
+				rest = pozitieDinNume(desc)[1]
+			except Exception:
+				rest = desc
+			if rest and rest.strip():
+				return rest.strip()
+		return pozitieOrbitala(poz) or str(poz)
 
 	def sources(self, root):
 		s = self.screen
+		self.numbers = None
 		action = "satellite"
 		if s.hdsPeRadacinaSateliti():
 			pos = s.hdsIndexCurent()
 			current = next((p for p, start, first, last in s.hdsBlocuri if start <= pos <= last), None)
 			items = [(r.getName().lstrip("+-− "), p) for p, r in s.hdsIntrariSateliti]
+		elif len(s.servicePath) == 2 and s.hdsIntrariSateliti and s.servicePath[0] == eServiceReference(s.hdsSatelitiRefStr()):
+			# inside a location of "Satellites" (CSL1812A): the left column keeps every location, the entered one marked;
+			# a click enters another one (action "parent": up to the locations, then OK on that header)
+			action = "parent"
+			current = root
+			items = [(self.locationName(p, r), r) for p, r in s.hdsIntrariSateliti]
 		elif len(s.servicePath) > 1:
 			action = "parent"
 			current = root
@@ -167,6 +256,23 @@ class Cascada:
 					names.append(name)
 					self.side.append(("group", group))
 		self.rows("side", names, selected=index - start)
+
+	def locationName(self, poz, ref):
+		"""Left column inside a location: the name and the channel count read now (the header rows keep the text of the
+		last fill of the satellite list, which may be from before the numbers were ready at boot or before a scan)."""
+		s = self.screen
+		from Screens.ChannelSelection import hdsDosarCanaleLoc
+		if not hdsDosarCanaleLoc(ref):
+			return ref.getName().lstrip("+-\u2212 ")
+		name = s.hdsNumeLoc(ref)
+		if self.numbers is None:
+			try:
+				self.numbers = s.hdsNumerePeLocuri() or {}
+			except Exception as e:
+				print("[HdsCascada] numerele locurilor: %s" % e)
+				self.numbers = {}
+		n = self.numbers.get(poz)
+		return u"%s \u00b7 %s" % (name, s.hdsTextNumar(n)) if n is not None else name
 
 	def satellite(self, ref):
 		# Use the native expanded block directly. Fall back to the real widget for
@@ -219,6 +325,10 @@ class Cascada:
 			elif action == "parent":
 				if len(s.servicePath) < 2 or not target.flags & eServiceReference.isDirectory:
 					return result
+				if target == s.getRoot():
+					# the source already shown in the middle
+					result["facut"] = "buton"
+					return result
 				s.keyGoUp()
 				if s.hdsPuneCursorul(target):
 					s.channelSelected()
@@ -228,6 +338,9 @@ class Cascada:
 				if action == "all":
 					target = target.getUnsignedData(4) >> 16
 					s.showSatellites()
+					if len(s.servicePath) > 1 and s.hdsPeSatelitDirect():
+						# GREEN reopened the remembered location: back to the locations, then into the chosen one
+						s.keyGoUp()
 				header = next((r for place, r in s.hdsIntrariSateliti if place == target), None)
 				if s.hdsPuneCursorul(header) and target not in s.hdsDeschise:
 					s.channelSelected()
@@ -251,6 +364,16 @@ class Cascada:
 					result["facut"] = "ok"
 		return result
 
+	def hdsTraducereEpg(self, element=None):
+		# A reply may belong to a previous selection. Resolve the visible channel again.
+		if self.translation is None or self.timer is None or not self.screen.execing:
+			return
+		if element is None and not (self.translation.epg.value and self.translation.epg_lista.value):
+			return
+		ref = self.screen.getCurrentSelection()
+		if ref is not None and ref.valid() and not ref.flags & (eServiceReference.isDirectory | eServiceReference.isMarker):
+			self.rows("event", self.schedule(ref), 4)
+
 	def schedule(self, ref):
 		from enigma import eEPGCache
 		cache = eEPGCache.getInstance()
@@ -260,7 +383,12 @@ class Cascada:
 		rows = []
 		while event is not None and len(rows) < 4:
 			begin = event.getBeginTime()
-			rows.append(time.strftime("%H:%M", time.localtime(begin)) + "   " + event.getEventName())
+			title = event.getEventName()
+			s = self.translation
+			if not rows and title and s is not None and s.epg_lista.value and s.epg.value and begin <= time.time() < begin + event.getDuration():
+				from Components import HdsTraducereEpg
+				title = HdsTraducereEpg.text("titlu", title, self)
+			rows.append(time.strftime("%H:%M", time.localtime(begin)) + "   " + title)
 			event = cache.lookupEventTime(ref, begin, 1)
 			if event is not None and event.getBeginTime() <= begin:
 				break
@@ -295,6 +423,7 @@ class Cascada:
 		w = s.instance.size().width()
 		s.servicelist.instance.move(ePoint(round((78 if folder else 684)*w/1920), round(258*w/1920)))
 		s["columns_selected"].setText(s.getServiceName(ref) if channel else _("Previzualizare"))
+		s["columns_channels"].setText(self.title(ref if valid else None, folder))
 		if folder:
 			self.context = None
 			self.side = ()

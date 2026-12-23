@@ -3,11 +3,15 @@ DESCRIPTION = "Baza OE-Alliance, driverele masinii, enigma2 HDSatelit si feedul 
 LICENSE = "MIT"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
 PV = "0.1.0"
-PR = "r3.opn1"
+PR = "r4.hsp1.ztt1"
 
 PACKAGE_ARCH = "${MACHINE_ARCH}"
 inherit packagegroup
 ALLOW_EMPTY:${PN} = "1"
+
+# O copie veche poate restabili executabilul fara libpcsclite.so.1, inainte sa existe retea.
+# Pe arhitecturile feedului extern includem doar biblioteca, fara pcscd si ccid.
+HDS_PCSC_LIB = "${@bb.utils.contains_any('TUNE_PKGARCH', 'cortexa15hf-neon-vfpv4 cortexa7hf-vfp mips32el aarch64', 'pcsc-lite-lib', '', d)}"
 
 # driverele masinii (dinobot-dvb-modules, dinobot-libs, dinobot-hihalt, partitii...) vin prin
 # MACHINE_ESSENTIAL_EXTRA_RDEPENDS din packagegroup-core-boot
@@ -242,6 +246,7 @@ RDEPENDS:${PN} = "\
     libdvdnav \
     libdreamdvd \
     libdvbcsa \
+    ${HDS_PCSC_LIB} \
     fuse-exfat \
     exfatprogs \
     ntfs-3g \
@@ -262,3 +267,29 @@ RDEPENDS:${PN} += "python3-sqlite3 python3-xmlrpc python3-zoneinfo python3-tmdbs
 # TD8B: prezent din fabrica, dar poate fi dezinstalat fara a scoate grupul imaginii.
 RRECOMMENDS:${PN} += "hds-navigator"
 RRECOMMENDS:${PN}:remove:hdsflashmic = "hds-navigator"
+
+# HSP1512A (15.12.2026, 0.8.2): reteaua Wi-Fi a receptorului (hostapd, dnsmasq, iw) in imagine din fabrica: omul fara
+# router Wi-Fi de obicei nu are nici internet pe receptor ca s-o aduca din feed. Pe NAND mica (hdsflashmic) numai din feed.
+RRECOMMENDS:${PN} += "hdsatelit-retea-wifi-receptor"
+RRECOMMENDS:${PN}:remove:hdsflashmic = "hdsatelit-retea-wifi-receptor"
+
+# ZTT2112A (21.12.2026, Eduard 21:13: „ZeroTier si Tailscale sa fie si astea in 0.8.2”): both private networks in the image, off until the
+# user turns them on. ZeroTier takes 0.7-1.5 MB, so it is in the image; only the 60 MiB NAND variant gets it on the stick.
+# Tailscale takes 4.5 MB (20 MB on MIPS, before the compression of UBIFS): on the receivers with little memory it comes by itself on
+# the stick (HDS_COMPLETARI_AUTOMATE_STICK). Neither is on SH4 (Go has no port, and ZeroTier was never built there) nor on hdspc: the
+# menu hides them there too (SystemInfo.py).
+RRECOMMENDS:${PN} += "${@'hdsatelit-zerotier' if d.getVar('TARGET_ARCH') in ('arm', 'aarch64', 'mipsel') else ''}"
+RRECOMMENDS:${PN}:remove:hdsnandmica = "hdsatelit-zerotier"
+RRECOMMENDS:${PN} += "${@'hdsatelit-tailscale' if d.getVar('TARGET_ARCH') in ('arm', 'aarch64', 'mipsel') else ''}"
+RRECOMMENDS:${PN}:remove:hdsflashmic = "hdsatelit-tailscale"
+
+# PUB2112A (22.12.2026): what enigma2-hdsatelit already brings, asked for here too. In the update 0.8.0 -> 0.8.2 it is installed before them
+# and this package is the last one. Internet lost in between: opkg follows the recommendations of a package only when it installs it, so
+# the update taken up again from the menu ended without YouTube, the file manager and the other parts split from the interface, and
+# without the native languages. A part the user removed behaves as before (enigma2-hdsatelit asks for the same ones at every update).
+# Keep the list equal to what is split from enigma2-hdsatelit (R/PUB2112A/trecere/intrerupt.sh, n:252 ... n:275).
+# Not enigma2-hdsatelit-oaweather-compat: a new image must not have it (the OAWeather plugin conflicts with it, a28bfded8f).
+RRECOMMENDS:${PN} += "enigma2-hdsatelit-youtube enigma2-plugin-extensions-hdsfisiere \
+    enigma2-plugin-extensions-hdscutlisteditor enigma2-plugin-extensions-mediascanner enigma2-plugin-systemplugins-diseqctester \
+    hds-reparatie-restaurare"
+RRECOMMENDS:${PN} += "${@'' if 'hdsflashmic' in (d.getVar('OVERRIDES') or '').split(':') else 'hdsatelit-limbi-mari'}"

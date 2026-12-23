@@ -381,13 +381,32 @@ SCOASE_DUPA_MANIFEST = ("run-postinsts",)
 
 
 SEMN_MASINA = "${MACHINE}"
+# Pachetele producatorului facute pe MACHINEBUILD, nu pe masina (GigaBlue gbmv200: aceeasi masina pentru
+# UHD TRIO 4K, UHD IP 4K si UHD TRIO 4K PRO, dar gigablue-dvb-modules-, gigablue-reader- si gigablue-partitions-<MACHINEBUILD>);
+# "${MACHINEBUILD}" se inlocuieste cu receptorul constructiei (argumentul masina din construieste), la fel de strict ca
+# "${MACHINE}": lipsa pachetului (sau receptorul nedat) e eroare.
+SEMN_MASINA_BUILD = "${MACHINEBUILD}"
 
 
-def pachet_pe_masina(c, masina_oe, erori, originale, instalate):
-	"""(pachet, sare): numele pachetului unei intrari din componente.json, cu "${MACHINE}" inlocuit de masina OE; sare =
-	True cand intrarea nu intra in lista (pachetul nu e in imagine). Un pachet cu "${MACHINE}" e al producatorului
-	masinii: lipsa lui (sau masina nedata) e eroare, nu se sare in tacere."""
+def pachet_pe_masina(c, masina_oe, erori, originale, instalate, masina_build=""):
+	"""(pachet, sare): numele pachetului unei intrari din componente.json, cu "${MACHINE}" inlocuit de masina OE si
+	"${MACHINEBUILD}" de receptorul constructiei; sare = True cand intrarea nu intra in lista (pachetul nu e in imagine).
+	Un pachet cu "${MACHINE}" sau "${MACHINEBUILD}" e al producatorului masinii: lipsa lui (sau masina nedata) e eroare,
+	nu se sare in tacere."""
 	pachet = c.get("pachet")
+	if pachet and SEMN_MASINA_BUILD in pachet:
+		if not masina_build:
+			erori.append("componenta %s: pachetul %s cere receptorul constructiei (MACHINEBUILD)" % (c.get("nume"), pachet))
+			return pachet, True
+		masini = c.get("masini")
+		if masini and masina_oe and masina_oe not in masini:
+			return pachet, True
+		pachet = pachet.replace(SEMN_MASINA_BUILD, masina_build)
+		if pachet not in originale and pachet not in instalate:
+			erori.append("componenta %s: pachetul producatorului %s nu e in imagine (receptorul %s)" % (c.get("nume"),
+				pachet, masina_build))
+			return pachet, True
+		return pachet, False
 	# "masini": intrarea e numai a acestor masini OE (de pilda pachetele producatorului Dinobot pe u57 si u571, cele
 	# Amiko pe viper4k, lotul imagine-060-v10); pe alta masina data nu intra in lista, fara eroare, iar pe una din ele
 	# pachetul e al masinii (lipsa lui e eroare), chiar fara "${MACHINE}" in nume
@@ -498,7 +517,7 @@ def construieste(license_manifest, licente_dir, arhitecturi, instalate, radacina
 						c = dict(c, **c["varianta_nand_mica"])
 				elif varianta != "complet":
 					erori.append("FFmpeg: marcajul variantei este necunoscut")
-		pachet, sare = pachet_pe_masina(c, masina_oe, erori, originale, instalate)
+		pachet, sare = pachet_pe_masina(c, masina_oe, erori, originale, instalate, masina)
 		if sare:
 			continue
 		if c.get("cai") and not _exista_in_radacina(radacina, c["cai"]):
@@ -539,7 +558,7 @@ def construieste(license_manifest, licente_dir, arhitecturi, instalate, radacina
 	# listele de canale (datele din pachete, cu sursa lor): ca o componenta, cu textul SPDX al licentei
 	liste = []
 	for c in date_comp.get("liste", []):
-		pachet, sare = pachet_pe_masina(c, masina_oe, erori, originale, instalate)
+		pachet, sare = pachet_pe_masina(c, masina_oe, erori, originale, instalate, masina)
 		if sare:
 			continue
 		if c.get("cai") and not _exista_in_radacina(radacina, c["cai"]):

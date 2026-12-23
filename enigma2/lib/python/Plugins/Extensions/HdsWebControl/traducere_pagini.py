@@ -2,23 +2,23 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# traducere_pagini.py: paginile interfetei web in limba receptorului (HdsWebControl).
+# traducere_pagini.py: web interface pages in the receiver's language (HdsWebControl).
 #
-# Sabloanele paginilor (constantele PAGINA ale modulelor, HTML cu <script>) sunt scrise in romana. Fiecare modul da textele lor in
-# TEXTE_PAGINA = {"html": (N_("..."), ...), "js": (N_("..."), ...)}, marcate pentru xgettext (po/Makefile.am), iar
-# traduce(sablon, texte) inlocuieste fiecare text gasit INTREG cu traducerea lui (functia _ a enigma2, limba aleasa
-# pe receptor):
-#   - html: textul dintre doua etichete (cu etichetele de formatare din el: b, i, a, code, br, span...) si valorile
-#     atributelor title, placeholder, aria-label si alt; spatiile dintre cuvinte se potrivesc oricum, deci un text
-#     scris pe mai multe randuri in sablon e un singur msgid, cu spatii simple;
-#   - js: sirurile dintre ghilimele ("..." sau '...') din <script>, intregi (spatiile de la capete raman pe loc);
-#   - <html lang="ro"> primeste limba receptorului.
-# O bucata dintr-un text mai lung nu se atinge, iar un text netradus ramane cum e: in romana pagina iese neschimbata,
-# octet cu octet. Rezultatul se tine minte pe (limba, sablon), deci o pagina se traduce o singura data pe limba.
-# Sablonul se traduce INAINTE de inlocuirile __CONFIG__, __STIL_COMUN__ si celelalte (textele cu __CHEI__ raman
-# intregi).
+# Page templates (module PAGE constants, HTML with <script>) are written in Romanian. Each module provides their texts in TEXTE_PAGINA
+# = {"html": (N_("..."), ...), "js": (N_("..."), ...)}, marked for xgettext (po/Makefile.am), and traduce(template,
+# texts) replaces each ENTIRE found text with its translation (_ function of enigma2, language chosen on
+# receiver):
+#   - html: text between two tags (with formatting tags inside: b, i, a, code, br, span...) and values of
+#     attributes title, placeholder, aria-label and alt; spaces between words match anyway, so a text written on
+#     multiple lines in the template is a single msgid, with simple spaces;
+#   - js: strings between quotes ("..." or '...') from <script>, whole (spaces at ends remain in place);
+#   - <html lang="ro"> receives the receiver's language.
+# A piece of a longer text is not touched, and an untranslated text remains as is: in Romanian the page comes out unchanged,
+# byte by byte. The result is remembered on (language, template), so a page is translated only once per language.
+# The template is translated BEFORE __CONFIG__, __COMMON_STYLE__ and other replacements (texts with __KEYS__ remain
+# whole).
 #
-# Fisierul nu importa nimic din enigma2 la incarcare (probele de pe PC dau limba si traducerea lor).
+# The file imports nothing from enigma2 on load (PC tests provide their language and translation).
 
 import html
 import re
@@ -39,7 +39,7 @@ def _gettext(text):
 
 
 def limba():
-	"""Codul limbii receptorului (de exemplu "de" din "de_DE"); "ro" fara limba citibila (probele de pe PC)."""
+	"""Receiver language code (e.g., "de" from "de_DE"); "ro" without readable language (PC probes)."""
 	try:
 		from Components.Language import language
 		cod = (language.getLanguage() or "").split("_")[0].lower()
@@ -51,18 +51,18 @@ def limba():
 
 
 def _model(text):
-	"""Expresia unui msgid: cuvintele lui, cu orice spatii intre ele."""
+	"""Expression of a msgid: its words, with any spaces between them."""
 	return r"\s+".join(re.escape(p) for p in text.split())
 
 
 def _sir_js(text):
-	"""Traducerea pusa intr-un sir JS intre "..." sau '...' (si in <script>: fara "</")."""
+	"""Translation placed in a JS string between "..." or '...' (and in <script>: without "</")."""
 	return (text.replace("\\", "\\\\").replace('"', '\\"').replace("'", "\\'").replace("\n", "\\n")
 		.replace("\r", "").replace("</", "<\\/"))
 
 
 def _text_html(msgid, tradus):
-	# un msgid cu etichete sau entitati are traducerea scrisa la fel (verificat la punerea in po); altfel se scapa
+	# a msgid with tags or entities has the translation written the same way (verified when placing in po); otherwise it is escaped
 	if "<" in msgid or "&" in msgid:
 		return tradus
 	return html.escape(tradus, quote=False)
@@ -75,7 +75,7 @@ def _atribut(msgid, tradus):
 
 
 def _harta(texte, traducere):
-	"""{msgid: traducere} numai pentru textele care se schimba."""
+	"""{msgid: translation} only for texts that change."""
 	rez = {}
 	for m in texte or ():
 		t = traducere(m)
@@ -88,19 +88,19 @@ def _alternative(harta, model):
 	return "|".join(model(m) for m in sorted(harta, key=len, reverse=True))
 
 
-# Potrivirea fara expresia uriasa (TJB, 15.11.2026). Inainte, fiecare pagina compila o alternare cu TOATE textele traduse
-# ale modulului (sute de msgid-uri; pe PC 0,3 s pentru panou, 96% compilarea expresiei), pe firul interfetei, la prima
-# deschidere a fiecarei pagini in fiecare limba in afara de romana: pe un receptor mips (Solo SE) 6,5 s si 60 s in
-# re._parse <- render_GET. Acum textul dintre etichete, valoarea atributului si sirul JS se cauta in harta (dictionar);
-# textele cu etichete in ele se potrivesc cuvant cu cuvant, dupa inceputul primului cuvant. Rezultatul e acelasi, octet cu octet
-# (proba test_tjb_traducere_pagini_075 compara cu potrivirea veche pe toate paginile, in mai multe limbi).
+# Matching without the huge expression (TJB, 15.11.2026). Previously, each page compiled an alternation with ALL translated
+# texts of the module (hundreds of msgids; on PC 0,3 s for panel, 96% expression compilation), on the interface thread,
+# at the first opening of each page in each language other than Romanian: on a mips receiver (Solo SE) 6,5 s and 60 s
+# in re._parse <- render_GET. Now the text between tags, attribute value, and JS string is searched in the map (dictionary);
+# texts with tags inside are matched word by word, after the beginning of the first word. The result is the same, byte by byte
+# (probe test_tjb_traducere_pagini_075 compares with the old matching on all pages, in multiple languages).
 _ATRIBUT_ORICE = re.compile(r'(\b(?:%s)=")([^"]*)(")' % _ATRIBUTE)
 _GHILIMELE = re.compile(r"[\"']")
 
 
 def _cu_etichete(harta):
-	"""Textele cu etichete in ele (singurele care trec peste un "<"), dupa inceputul primului cuvant (cel mult 8 semne):
-	{inceput: [(ordinea, cuvintele, msgid)]}; ordinea = locul in alternarea veche (cele lungi intai). None fara ele."""
+	"""Texts with tags inside (the only ones that cross a "<"), after the beginning of the first word (at most 8 characters):
+	{start: [(order, words, msgid)]}; order = place in the old alternation (long ones first). None without them."""
 	rez = {}
 	for ordinea, m in enumerate(sorted(harta, key=len, reverse=True)):
 		if "<" not in m:
@@ -112,7 +112,7 @@ def _cu_etichete(harta):
 
 
 def _potriveste_cuvinte(text, p, cuvinte):
-	"""Capatul potrivirii vechi de la p (spatii, cuvintele legate prin spatii, spatii, apoi "<"), sau -1."""
+	"""End of the old match from p (spaces, words linked by spaces, spaces, then "<"), or -1."""
 	n = len(text)
 	i = p
 	while i < n and text[i].isspace():
@@ -135,7 +135,7 @@ def _potriveste_cuvinte(text, p, cuvinte):
 
 
 def _cu_etichete_la(text, p, etichete):
-	"""(capatul, msgid) pentru primul text cu etichete (in ordinea alternarii vechi) care se potriveste de la p."""
+	"""(end, msgid) for the first text with tags (in the order of the old alternation) that matches from p."""
 	i = p
 	n = len(text)
 	while i < n and text[i].isspace():
@@ -151,9 +151,9 @@ def _cu_etichete_la(text, p, etichete):
 
 
 def _unitati(text, harta, etichete):
-	"""Textele intregi dintre ">" si "<" (spatiile dinauntru oricare) inlocuite cu traducerea, ca alternarea veche:
-	dupa fiecare ">" intai textele cu etichete, apoi textul pana la primul "<"; dupa o potrivire cautarea merge de la
-	capatul ei, altfel de la urmatorul ">" (si unul din mijlocul textului)."""
+	"""Whole texts between ">" and "<" (spaces inside are arbitrary) replaced with the translation, like the old alternation:
+	after each ">" first texts with tags, then the text until the first "<"; after a match the search continues from its
+	end, otherwise from the next ">" (and one in the middle of the text)."""
 	rez = []
 	copiat = 0
 	i = text.find(">")
@@ -199,7 +199,7 @@ def _html(text, harta):
 
 	def a(m):
 		valoare = m.group(2)
-		# ca alternarea veche: valoarea intreaga, fara spatii la capete (cuvintele msgid-ului legate prin \s+)
+		# like the old alternation: whole value, without spaces at ends (msgid words linked by \s+)
 		if not valoare or valoare[0].isspace() or valoare[-1].isspace():
 			return m.group(0)
 		cheie = " ".join(valoare.split())
@@ -208,14 +208,14 @@ def _html(text, harta):
 		return m.group(1) + _atribut(cheie, harta[cheie]) + m.group(3)
 
 	bucati = _STIL.split(text)
-	for i in range(0, len(bucati), 2):          # bucatile impare sunt <style>...</style>, raman cum sunt
+	for i in range(0, len(bucati), 2):          # odd pieces are <style>...</style>, remain as they are
 		bucati[i] = _ATRIBUT_ORICE.sub(a, _unitati(bucati[i], harta, etichete))
 	return "".join(bucati)
 
 
 def _js(text, harta):
-	"""Sirurile "..." si '...' care sunt un msgid intreg (cu spatii oricate la capete), ca alternarea veche: de la fiecare
-	ghilimea, pana la urmatoarea de acelasi fel; dupa o potrivire cautarea merge de dupa ea, altfel de la semnul urmator."""
+	"""Strings "..." and '...' that are a whole msgid (with any number of spaces at ends), like the old alternation: from each
+	quote, until the next of the same kind; after a match the search continues from after it, otherwise from the next sign."""
 	if not harta:
 		return text
 	dupa_miez = {}
@@ -234,7 +234,7 @@ def _js(text, harta):
 			miez = continut.strip()
 			inceput = continut[:len(continut) - len(continut.lstrip())]
 			sfarsit = continut[len(continut.rstrip()):]
-			# ca alternarea veche: (\s*) de la inceput cat mai lung, apoi msgid-urile in ordinea lor (cele lungi intai)
+			# like the old alternation: (\s*) from the beginning as long as possible, then msgids in their order (long ones first)
 			bune = []
 			for ordinea, m in (dupa_miez.get(miez, ()) if miez else ()):
 				a = m[:len(m) - len(m.lstrip())]
@@ -256,7 +256,7 @@ def _js(text, harta):
 
 
 def tradu(sablon, texte, fel="pagina", traducere=None, cod="ro"):
-	"""Sablonul tradus (fara tinere minte). `fel`: "pagina" (HTML cu <script>) sau "js" (numai cod JS)."""
+	"""Translated template (without remembering). `fel`: "page" (HTML with <script>) or "js" (JS code only)."""
 	traducere = traducere or _gettext
 	texte = texte or {}
 	harta_js = _harta(texte.get("js"), traducere)
@@ -271,14 +271,14 @@ def tradu(sablon, texte, fel="pagina", traducere=None, cod="ro"):
 		poz = m.end()
 	rez.append(_html(sablon[poz:], harta_html))
 	text = "".join(rez)
-	# lang se schimba numai cand pagina chiar are texte traduse (fara catalog ramane romaneasca)
+	# lang changes only when the page actually has translated texts (without catalog it remains Romanian)
 	if cod != "ro" and (harta_html or harta_js) and _LANG in text:
 		text = text.replace(_LANG, '<html lang="%s">' % cod, 1)
 	return text
 
 
 def traduce(sablon, texte, fel="pagina"):
-	"""Sablonul in limba receptorului, tinut minte pe (limba, sablon)."""
+	"""Template in receiver language, remembered on (language, template)."""
 	cod = limba()
 	cheie = (cod, fel, sablon)
 	rez = _CACHE.get(cheie)
@@ -286,7 +286,7 @@ def traduce(sablon, texte, fel="pagina"):
 		try:
 			rez = tradu(sablon, texte, fel, _gettext, cod)
 		except Exception as e:
-			# o pagina netradusa e mai buna decat una lipsa
+			# an untranslated page is better than a missing one
 			print("[HdsWebControl] traducerea paginii: %r" % (e,))
 			rez = sablon
 		if len(_CACHE) >= MAX_CACHE:

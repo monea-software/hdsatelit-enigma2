@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Scrierea cache-ului de import pe lucrator; codul modulului se executa pe apelant.
+"""Writing the import cache on the worker; module code executes on the caller.
 
-CPython valideaza in continuare continutul .pyc si face scrierea atomica.
-Numai cache-ul optional este amanat, nu salvarile aplicatiei sau py_compile.
+CPython continues to validate .pyc content and performs atomic writes.
+Only the optional cache is deferred, not application saves or py_compile.
 """
 import _thread
 
@@ -42,7 +42,7 @@ def _lucreaza():
 			if generatie == _generatie:
 				_original(loader, sursa, cale, date)
 		except Exception as e:
-			# Cache-ul poate lipsi fara sa schimbe rezultatul importului.
+			# The cache can be missing without changing the import result.
 			print("[HdsCachePython] scriere cache: %s" % type(e).__name__)
 
 

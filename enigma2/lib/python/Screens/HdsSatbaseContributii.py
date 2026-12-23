@@ -2,11 +2,11 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# "Contribuțiile mele la SatBase" (0.7.8): ce a trimis receptorul la SatBase si ce a intrat (transpondere noi, acceptate,
-# corectate, XP-ul contului legat, pe sateliti), cu bifa "Trimit ce găsesc la SatBase" la indemana (Verde) si SatBase in
-# navigator (Galben; fara navigator pe receptor, codul QR al adresei, pentru telefon). Se deschide din ecranul cautarii oarbe
-# (Scanare > Satelit > Căutare oarbă). Datele le aduce Components/HdsSatbaseContributii pe un fir (serverul testerilor ->
-# SatBase), tinute 10 minute. Perechea din web: pagina /oarba, cardul SatBase.
+# "My contributions to SatBase" (0.7.8): what the receiver sent to SatBase and what was accepted (new transponders,
+# accepted, corrected, XP of the linked account, on satellites), with "Send what I find to SatBase" checkbox at hand
+# (Green) and SatBase in browser (Yellow; no browser on receiver, QR code of the address, for phone). Opens from blind
+# scan screen (Scan > Satelit > Blind scan). Data brought by Components/HdsSatbaseContributii on a thread (tester server
+# -> SatBase), kept for 10 minutes. Web pair: /oarba page, SatBase card.
 
 from enigma import getDesktop, eTimer
 
@@ -61,7 +61,7 @@ class HdsSatbaseContributii(Screen):
 			"up": self["text"].pageUp, "down": self["text"].pageDown, "blue": self.lista,
 		}, -1)
 		self._qr = False
-		self._cu_qr = bool(qr)            # deschis din SatBase in navigator, pe un receptor fara navigator
+		self._cu_qr = bool(qr)            # opened from SatBase in browser, on a receiver without a browser
 		self._ceas = eTimer()
 		try:
 			self._ceas.callback.append(self._arata)

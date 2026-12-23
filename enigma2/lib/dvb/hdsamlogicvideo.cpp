@@ -1,6 +1,6 @@
 /* Copyright (C) 2026 moneasoftware.com & hdsatelit.com
  * SPDX-License-Identifier: GPL-2.0-only */
-/* configure.ac: HAVE_HDS_AMLOGIC (enigma2_config.h vine prin -include din lib/dvb/Makefile.am) */
+/* configure.ac: HAVE_HDS_AMLOGIC (enigma2_config.h included via -include in lib/dvb/Makefile.am) */
 #ifdef HAVE_HDS_AMLOGIC
 
 #include <errno.h>
@@ -18,7 +18,7 @@
 #include <lib/dvb/hdsamlogicvideo.h>
 #include <lib/dvb/hdsjurnaldecodor.h>
 
-/* cat se citeste o data din demux si cat tine demuxul in asteptare (cativa secunde la 20 Mbit/s) */
+/* demux read buffer size and demux poll timeout (a few seconds at 20 Mbit/s) */
 static const size_t CITIRE = 256 * 1024;
 static const unsigned long TAMPON_DEMUX = 4 * 1024 * 1024;
 
@@ -42,7 +42,7 @@ eHdsAmlogicVideo::~eHdsAmlogicVideo()
 	stop();
 }
 
-/* decodorul de cadre: formatul, descrierea fluxului, calea tunel si pornirea portului, in ordinea ceruta de nucleu */
+/* frame decoder: format, sysinfo, tunnel mode, and port enable, in kernel-required sequence */
 int eHdsAmlogicVideo::deschideDecodorul()
 {
 	hdsamlogic::Codec c;
@@ -202,7 +202,7 @@ int eHdsAmlogicVideo::getPTS(int64_t &acum)
 	return 0;
 }
 
-/* un cadru intreg: PTS-ul inainte (cand il are), apoi datele intr-o singura scriere; decodorul plin raspunde EAGAIN */
+/* full frame output: PTS first (when present), then data in a single write; full decoder buffer returns EAGAIN */
 bool eHdsAmlogicVideo::trimiteCadru(const uint8_t *date, size_t n, int64_t pts)
 {
 	if (!n)
@@ -248,7 +248,7 @@ void eHdsAmlogicVideo::thread()
 		ssize_t n = ::read(m_fd_demux, citit.data(), citit.size());
 		if (n < 0)
 		{
-			/* EOVERFLOW: demuxul a pierdut date (decodorul nu tine pasul); se reia de la urmatorul pachet */
+			/* EOVERFLOW: demux buffer overflow (decoder falling behind); resume from next packet */
 			if (errno == EOVERFLOW)
 			{
 				desfacator.goleste();

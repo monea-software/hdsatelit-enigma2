@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""BlueZ input pairing, shared by TV and web. No device addresses leave this module."""
+"""BlueZ input pairing for TV and web. Full addresses stay inside this module."""
 import builtins
 from contextlib import contextmanager
 import fnmatch
@@ -22,7 +22,7 @@ except ImportError:
 
 _ADDRESS = r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}"
 _PRIVATE_ADDRESS = re.compile(r"(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}")
-_DEVICE = re.compile(r"^Device (" + _ADDRESS + r") (.+)$", re.M)
+_DEVICE = re.compile(r"^Device (" + _ADDRESS + r")(?:[ \t]+([^\r\n]*))?\r?$", re.M)
 _ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 _PROMPT = r"(?:^|[\r\n])(?:\[[^\r\n]*\]#[ \t]*)?"
 _HID = ("00001124-", "00001812-")
@@ -30,7 +30,7 @@ OMISE = "/var/lib/hdsatelit/btreconnect-omise"
 
 
 def _omite(address, omis=True):
-	# Intentia de dezasociere se pastreaza separat de baza si cheile BlueZ.
+	# The disassociation intent is kept separate from the base and BlueZ keys.
 	path = os.path.join(OMISE, address.upper().replace(":", ""))
 	if omis:
 		os.makedirs(OMISE, mode=0o700, exist_ok=True)
@@ -45,7 +45,7 @@ def _omite(address, omis=True):
 
 @contextmanager
 def _radioMeniu(director="/run/hds-btreconnect", termen=6.0):
-	"""Meniul cere controlerul; helperul inchide clientul propriu inainte sa cedeze."""
+	"""The menu requests the controller; the helper closes its own client before yielding."""
 	import fcntl
 	os.makedirs(director, exist_ok=True)
 	cerere = radio = None
@@ -67,7 +67,7 @@ def _radioMeniu(director="/run/hds-btreconnect", termen=6.0):
 				time.sleep(0.05)
 		yield
 	finally:
-		# Inchiderea descriptorilor elibereaza lacatele si la erori/oprirea procesului.
+		# Closing descriptors releases locks even on errors/process shutdown.
 		if radio is not None:
 			os.close(radio)
 		if cerere is not None:
@@ -158,6 +158,65 @@ def _clean(text):
 
 def _input(info):
 	return any(uuid in info.lower() for uuid in _HID) or bool(re.search(r"Icon: input-", info))
+
+
+def _device_kind(fields, info):
+	# bluetoothctl prints hex values, sometimes followed by decimal in parentheses.
+	def number(key):
+		value = fields.get(key, "").split()
+		if value:
+			try:
+				return int(value[0], 0)
+			except ValueError:
+				pass
+		return 0
+
+	appearance = number("Appearance")
+	cod = number("Class")
+	# Peripheral minor class bits 5..2 describe the subtype independently
+	# of the keyboard and pointing flags in bits 7..6.
+	peripheral = (cod & 0x1f00) == 0x0500
+	subtype = cod & 0x3c if peripheral else 0
+	if appearance in (0x0180, 0x03ca) or subtype == 0x0c:
+		return _("telecomandă")
+	if appearance in (0x03c3, 0x03c4) or subtype in (0x04, 0x08):
+		return _("controler de jocuri")
+	icon = fields.get("Icon")
+	if appearance == 0x03c1:
+		return _("tastatură")
+	if appearance == 0x03c2:
+		return _("mouse")
+	# The pointing flag alone does not distinguish a mouse from a touchpad.
+	flags = cod & 0xc0 if peripheral else 0
+	if flags == 0xc0:
+		return _("tastatură cu dispozitiv de indicare")
+	if flags == 0x40 or icon == "input-keyboard":
+		return _("tastatură")
+	if icon == "input-mouse":
+		return _("mouse")
+	if flags == 0x80:
+		return _("dispozitiv de indicare")
+	if icon == "input-gaming":
+		return _("controler de jocuri")
+	if peripheral or appearance >> 6 == 0x0f or _input(info):
+		return "HID"
+	return ""
+
+
+def _device_label(address, name, info):
+	name = _clean(name)
+	if name:
+		return name, False
+	# A name may have arrived between 'devices' and 'info'.
+	fields = dict(re.findall(r"^[ \t]*(Alias|Name|Class|Appearance|Icon):[ \t]*([^\r\n]*)", info, re.M))
+	name = _clean(fields.get("Alias", "")) or _clean(fields.get("Name", ""))
+	if name:
+		return name, False
+	kind = _device_kind(fields, info)
+	label = _("Dispozitiv fără nume")
+	if kind:
+		label += " (%s)" % kind
+	return "%s %s" % (label, address[-5:].upper()), True
 
 
 def _pair(program, args, timeout, env, display=None):
@@ -327,9 +386,13 @@ class Manager:
 				continue
 			ident = old.get(address) or secrets.token_hex(12)
 			devices[ident] = address
-			rows.append({"id": ident, "nume": _clean(name) or _("Telecomandă Bluetooth"),
+			label, unnamed = _device_label(address, name, info)
+			row = {"id": ident, "nume": label,
 				"asociata": bool(re.search(r"Paired: yes", info)),
-				"conectata": bool(re.search(r"Connected: yes", info))})
+				"conectata": bool(re.search(r"Connected: yes", info))}
+			if unnamed:
+				row["fara_nume"] = True
+			rows.append(row)
 		with self.lock:
 			self.devices, self.rows = devices, rows
 			self.ready = True

@@ -1,18 +1,18 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# HDS-MARCA: skin HDSatelit, Monea Software pentru HD Satelit, 2026
-# Traducerile skinului HDSatelit: engleza si incarcatorul limbilor. Doar tabele si doua
-# functii mici care nu arunca. Nu e convertor: nu se pune in <convert type="...">.
-# Generat de limbi-staging/unelte/genereaza_module.py din limbi-staging/*.json.
-# Nu se editeaza de mana: se schimba JSON-ul si se genereaza din nou.
+# HDS-BRAND: skin HDSatelit, Monea Software for HD Satelit, 2026 Skin
+# translations HDSatelit: English and language loader. Only tables and two small functions
+# that do not throw. Not a converter: do not put in <convert type="...">. Generated
+# by languages-staging/tools/genereaza_module.py from languages-staging/*.json.
+# Do not edit by hand: change the JSON and generate again.
 #
-# Fiecare limba e in HdsLang_<cod>.py si se incarca doar cand e aleasa.
-# Cheile care incep cu "_" sunt reguli de format (separatoare), nu texte.
-# "{0}" se inlocuieste in cod (de exemplu cu "DAB+").
+# Each language is in HdsLang_<code>.py and loads only when chosen.
+# Keys starting with "_" are format rules (separators), not texts. "{0}"
+# is replaced in code (for example with "DAB+").
 import sys
 
-# engleza, completa
+# English, complete
 EN = {
 	"_dec": u".",
 	"_thou": u",",
@@ -383,7 +383,7 @@ EN = {
 	"set_advanced": u"Advanced",
 }
 
-# coduri ISO 639-2/B si 639-1 care se reduc la cheile lang_*
+# ISO 639-2/B and 639-1 codes that reduce to lang_* keys.
 LANG_ALIAS = {
 	"ar": "ara",
 	"bg": "bul",
@@ -419,18 +419,18 @@ LANG_ALIAS = {
 	"uz": "uzb",
 }
 
-# Limbile care au modul HdsLang_<cod>.py. Engleza e aici, completa, si tine loc
-# pentru orice cheie care lipseste dintr-o limba.
+# Languages that have an HdsLang_<code>.py module. English is here, complete, and serves
+# as a fallback for any key missing from a language.
 LANGS = ("en", "ar", "bg", "ca", "cs", "da", "de", "el", "es", "et", "fa", "fi", "fr", "fy", "gl", "he", "hr", "hu", "id", "is", "it", "ka", "ku", "lt", "lv", "mk", "nb", "nl", "nn", "pl", "pt", "pt_br", "ro", "ru", "sk", "sl", "sq", "sr", "sv", "th", "tr", "uk", "uz", "vi", "zh_cn", "zh_hk")
 
-# config.osd.language (dupa curatare) -> cod de modul
+# config.osd.language (after cleaning) -> module code.
 _ALIAS = {"hk": "zh_hk", "hk_hk": "zh_hk", "nb_no": "nb", "nn_no": "nn", "no": "nb", "pt_br": "pt_br", "zh": "zh_cn", "zh_cn": "zh_cn", "zh_hk": "zh_hk", "zh_mo": "zh_hk", "zh_sg": "zh_cn", "zh_tw": "zh_hk"}
 _CU_TARA = ("pt_br", "zh_cn", "zh_hk")
 _LITERE = "abcdefghijklmnopqrstuvwxyz_"
 
 
 def cod_limba(raw):
-	"""Valoarea din config.osd.language -> cod din LANGS ("en" daca nu il stim). Nu arunca."""
+	"""Value from config.osd.language -> code from LANGS ("en" if unknown). Does not throw."""
 	try:
 		s = str(raw).strip().replace("-", "_").lower()
 		s = "".join([c for c in s if c in _LITERE])[:12]
@@ -448,10 +448,10 @@ def cod_limba(raw):
 
 
 def incarca(cod):
-	"""Tabelul unei limbi (dict cheie -> text). {} pentru engleza sau la orice eroare.
+	"""Language table (dict key -> text). {} for English or on any error.
 
-	Modulul se scoate din sys.modules dupa citire: in memorie ramane doar tabelul
-	limbii active, iar la schimbarea limbii cel vechi se elibereaza.
+	Module is removed from sys.modules after reading: only the active language table
+	remains in memory, and upon language change, the old one is released.
 	"""
 	if cod == "en" or cod not in LANGS:
 		return {}

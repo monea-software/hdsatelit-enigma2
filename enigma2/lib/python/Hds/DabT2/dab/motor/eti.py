@@ -1,27 +1,27 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""ETI (ETS 300 799) din pachete TS de satelit -> cadre DAB de 24 ms. Facut de hdsatelit.com.
+"""ETI (ETS 300 799) from satellite TS packets -> 24 ms DAB frames. Made by hdsatelit.com.
 
-Iesirea are aceeasi forma ca dab_edi.cadre_eti: (fic: bytes, mst: {SCID: bytes}), un element la 24 ms,
-ca sa mearga Ansamblu si DABPlus neschimbate.
+The output has the same form as dab_edi.cadre_eti: (fic: bytes, mst: {SCID: bytes}), one element at 24 ms,
+so that Ensemble and DABPlus work unchanged.
 
-  cadre_din_ts2na(sarcini_ts, umplutura)   ETI(NA, G.704) = flux E1 de 2048 kbit/s pus in sarcina TS
-  cadre_din_tsniv2ni(sarcini_ts)           ETI(NI, V.11) sau ETI(NI, G.703) pus in sarcina TS; recunoaste singur si
-                                           forma ETI(LI) pe unitati PUSI (vezi cadre_din_ts_li)
-  cadre_din_ts_li(sarcini_ts)              ETI(LI) fara ERR/FSYNC, cate un cadru pe unitate TS (PUSI + pointer)
-  cadre_din_eti_ni(cadre_6144)             ETI(NI) brut (cadre de 6144 octeti sau bucati oarecare)
+  cadre_din_ts2na(sarcini_ts, padding) ETI(NA, G.704) = E1 stream of 2048 kbit/s put in TS
+  payload cadre_din_tsniv2ni(sarcini_ts) ETI(NI, V.11) or ETI(NI, G.703) put in TS payload; automatically
+                                           recognizes the ETI(LI) form on PUSI units (see
+  cadre_din_ts_li) cadre_din_ts_li(sarcini_ts) ETI(LI) without ERR/FSYNC, one frame per TS unit (PUSI +
+  pointer) cadre_din_eti_ni(cadre_6144) ETI(NI) raw (frames of 6144 bytes or arbitrary pieces)
 
-Toate primesc fie blocuri de pachete TS de 188 octeti (se recunosc dupa 0x47 la fiecare 188), fie sarcini deja scoase.
-Fiecare functie primeste optional `stare` (dict) in care pune contoare: cadre, erori CRC, RS, sincronizari.
+All receive either blocks of TS packets of 188 bytes (recognized by 0x47 every 188), or payloads already extracted. Each
+function optionally receives `stare` (dict) in which it puts counters: frames, CRC errors, RS, synchronizations.
 
-Drumul fierbinte nu are bucle pe biti: contorul de bloc se verifica cu bytes.translate pe o felie din 256 in 256,
-octetii LIDATA se scot cu operator.itemgetter pe indici calculati o data, CRC-ul se face cu binascii.crc_hqx (C),
-STC se citeste cu struct. Reed-Solomon ruleaza doar cand CRC-urile ETI nu ies bune.
-Detalii si surse: ETI-NOTE.md.
-Merge pe Python 3 si pe Python 2.7. Pe Python 3 aliasurile de mai jos sunt chiar functiile standard (drumul datelor
-neschimbat); pe 2.7 octetii se tin in bytearray, iar cele doua metode care folosesc memoryview cu pas au o varianta
-proprie la sfarsitul fisierului.
+The hot path has no bit loops: the block counter is verified with bytes.translate on a slice from 256 in 256, LIDATA
+bytes are extracted with operator.itemgetter on indices calculated once, CRC is done with binascii.crc_hqx (C),
+STC is read with struct. Reed-Solomon runs only when ETI CRCs do not come out good.
+Details and sources: ETI-NOTE.md.
+Works on Python 3 and on Python 2.7. On Python 3 the aliases below are the actual standard functions (data path
+unchanged); on 2.7 bytes are kept in bytearray, and the two methods that use memoryview with step have their own
+variant at the end of the file.
 """
 from __future__ import division
 
@@ -32,9 +32,9 @@ import sys
 
 if sys.version_info[0] < 3:                       # Python 2.7
     _PY2 = True
-    _B = bytearray                                # bytes(tuplu) pe 2.7 e textul tuplului, str[i] e un sir
-    _GOL = bytearray()                            # b''.join nu primeste bytearray pe 2.7
-    _G = b'\x47'                                  # bytearray.count(int) nu exista pe 2.7
+    _B = bytearray                                # bytes(tuple) on 2.7 is the tuple text, str[i] is a string
+    _GOL = bytearray()                            # b''.join does not accept bytearray on 2.7
+    _G = b'\x47'                                  # bytearray.count(int) does not exist on 2.7
     _INDEXABIL = (bytearray,)
 
     def _O(x=b''):
@@ -57,7 +57,7 @@ else:
 __all__ = ['cadre_din_ts2na', 'cadre_din_tsniv2ni', 'cadre_din_eti_ni', 'cadre_din_ts_li', 'UnitatiLI',
            'DeframerNA', 'DeframerNI', 'SarciniTS', 'citeste_li', 'RS']
 
-NI_LUNG = 6144                    # octeti ETI(NI, G.703) la 24 ms; tot atat are si multicadrul E1
+NI_LUNG = 6144                    # ETI(NI, G.703) bytes at 24 ms; the E1 multiframe has the same duration
 FSYNC0 = b'\x07\x3a\xb6'
 FSYNC1 = b'\xf8\xc5\x49'
 
@@ -75,7 +75,7 @@ else:
 
 
 def _crc_bun(mv, o, n):
-    """CRC ETI (anexa D) peste mv[o:o+n], comparat cu cei 2 octeti de dupa."""
+    """ETI CRC (Annex D) over mv[o:o+n], compared with the 2 bytes following."""
     return (_crc(mv[o:o + n], 0xFFFF) ^ 0xFFFF) == ((mv[o + n] << 8) | mv[o + n + 1])
 
 
@@ -90,8 +90,8 @@ def _stare_noua(stare):
 
 # ---------------------------------------------------------------- ETI(LI)
 def citeste_li(mv, o, cap, st):
-    """Citeste un cadru ETI(LI) care incepe cu FC la mv[o], avand cel mult `cap` octeti disponibili.
-    Intoarce (fic, mst, crc_mst_bun) sau None daca antetul e stricat / cadru nul."""
+    """Read an ETI(LI) frame that starts with FC at mv[o], having at most `cap` bytes available. Returns
+    (fic, mst, crc_mst_bun) or None if the header is corrupted / null frame."""
     if cap < 20:
         st['lungime_rea'] += 1
         return None
@@ -105,14 +105,14 @@ def citeste_li(mv, o, cap, st):
     if nst > 64 or (fl + 3) * 4 > cap or fl < nst + 1:
         st['lungime_rea'] += 1
         return None
-    if not _crc_bun(mv, o, h + 2):                    # CRCh peste FC, STC, MNSC
+    if not _crc_bun(mv, o, h + 2):                    # CRCh over FC, STC, MNSC
         st['crc_antet'] += 1
         return None
-    if mv[o] > 249:                                   # FCT in afara standardului: se accepta, se numara
+    if mv[o] > 249:                                   # FCT outside standard: accepted, counted
         st['fct_nestandard'] = st.get('fct_nestandard', 0) + 1
     mid = (fc2 >> 3) & 3
     ficl = ((128 if mid == 3 else 96) if fc1 & 0x80 else 0)
-    m = o + h + 4                                     # inceputul MST
+    m = o + h + 4                                     # start of MST
     n_mst = (fl - nst - 1) * 4
     s = _STC.get(nst)
     if s is None:
@@ -140,8 +140,8 @@ def citeste_li(mv, o, cap, st):
 
 # ---------------------------------------------------------------- Reed-Solomon ETI(NA): GF(2^8), 0x187, radacini alfa^120..
 class RS:
-    """Cod RS scurtat la 240 de octeti, R octeti de paritate (5 sau 14), ETS 300 799 8.6.
-    Conventie: primul octet al randului e coeficientul de grad maxim, paritatea la coada."""
+    """RS code shortened to 240 bytes, R parity bytes (5 or 14), ETS 300 799 8.6. Convention:
+    the first byte of the row is the highest degree coefficient, parity at the end."""
     EXP = [0] * 512
     LOG = [0] * 256
     _x = 1
@@ -174,7 +174,7 @@ class RS:
         return self.EXP[self.LOG[a] + self.LOG[b]] if a and b else 0
 
     def codeaza(self, date):
-        """Paritatea (r octeti) pentru date (240 - r octeti)."""
+        """Parity (r bytes) for data (240 - r bytes)."""
         e, l, g, r = self.EXP, self.LOG, self.gen, self.r
         reg = [0] * r
         for b in date:
@@ -188,7 +188,7 @@ class RS:
         return _O(reg)
 
     def sindroame_lent(self, cuv):
-        """Horner octet cu octet; folosit doar in probe, ca martor pentru sindroame()."""
+        """Horner byte by byte; used only in tests, as a witness for syndromes()."""
         e, l = self.EXP, self.LOG
         out = []
         for i in range(self.r):
@@ -200,8 +200,8 @@ class RS:
         return out
 
     def _masti(self, n):
-        """Sindromul e liniar peste GF(2): bitul b din S_k = paritatea (cuvant & masca[k][b]).
-        Mastile se fac o data (la prima eroare), apoi un sindrom costa 8 x R operatii pe intregi mari (cod C)."""
+        """The syndrome is linear over GF(2): bit b of S_k = parity (word & mask[k][b]). Masks
+        are created once (at the first error), then a syndrome costs 8 x R operations on large integers (C code)."""
         e, l = self.EXP, self.LOG
         masti = []
         for k in range(self.r):
@@ -209,7 +209,7 @@ class RS:
             for grad in range(n):
                 la = ((self.PRIMA + k) * grad) % 255
                 for t in range(8):
-                    v = e[t + la]                      # (1 << t) * a^(la), cu log(1 << t) = t (0x187: a = 2, t < 8)
+                    v = e[t + la]                      # (1 << t) * a^(la), with log(1 << t) = t (0x187: a = 2, t < 8)
                     for b in range(8):
                         if v >> b & 1:
                             biti[b] |= 1 << (grad * 8 + t)
@@ -232,7 +232,7 @@ class RS:
         return out
 
     def corecteaza(self, cuv):
-        """Intoarce (cuvant_corectat, numar_octeti_corectati) sau (None, -1) daca nu se poate."""
+        """Returns (cuvant_corectat, numar_octeti_corectati) or (None, -1) if not possible."""
         S = self.sindroame(cuv)
         if not any(S):
             return cuv, 0
@@ -264,7 +264,7 @@ class RS:
             lam.pop()
         if L != len(lam) - 1 or 2 * L > r:
             return None, -1
-        # Chien: pozitia j are gradul n-1-j, X = a^(n-1-j); radacina la X^-1
+        # Chien: position j has degree n-1-j, X = a^(n-1-j); root at X^-1
         poz = []
         for j in range(n):
             xinv = (255 - (n - 1 - j)) % 255
@@ -276,7 +276,7 @@ class RS:
                 poz.append(j)
         if len(poz) != L:
             return None, -1
-        # Forney: Omega = S(x) Lambda(x) mod x^r ; e = X^(1-PRIMA) Omega(X^-1) / Lambda'(X^-1)
+        # Forney: Omega = S(x) Lambda(x) mod x^r ; e = X^(1-PRIME) Omega(X^-1) / Lambda'(X^-1)
         om = [0] * r
         for i, si in enumerate(S):
             if si:
@@ -305,14 +305,14 @@ class RS:
         return _B(out), L
 
 
-# ---------------------------------------------------------------- harta ETI(NA, G.704)
+# ---------------------------------------------------------------- ETI map (NA, G.704)
 class _HartaNA:
-    """Indici in multicadrul de 6144 octeti, calculati o data (ETS 300 799 8.4.2 / 8.4.3)."""
+    """Indices in the 6144-byte multiframe, calculated once (ETS 300 799 8.4.2 / 8.4.3)."""
 
     def __init__(self, paritate):
-        d = 240 - paritate                           # coloane de date: 235 sau 226
-        pe_sb = 2 * (d - 8) + 6 * d                  # 1864 sau 1792 octeti LIDATA pe superbloc
-        self.capacitate = 3 * pe_sb                  # 5592 sau 5376
+        d = 240 - paritate                           # data columns: 235 or 226
+        pe_sb = 2 * (d - 8) + 6 * d                  # 1864 or 1792 LIDATA bytes per superblock
+        self.capacitate = 3 * pe_sb                  # 5592 or 5376
         b = [0] * self.capacitate
         randuri = []
         for i in range(24):
@@ -347,23 +347,23 @@ def harta_na(paritate):
     return h
 
 
-# contorul din M: bloc in bitii 7..5, superbloc in 4..3; valoarea asteptata la blocul k al multicadrului
+# counter from M: block in bits 7..5, superblock in 4..3; expected value at block k of the multiframe
 _M_MASCA = _B(v & 0xF8 for v in range(256))
 _M_ASTEPTAT = _B(((k % 8) << 5) | ((k // 8) << 3) for k in range(24))
 _M_INDEX = _B(((v >> 5) + 8 * ((v >> 3) & 3)) if ((v >> 3) & 3) < 3 else 0xFF for v in range(256))
-_M_URM = _B(((v + 1) % 24) if v < 24 else 0xFE for v in range(256))     # 0xFF (invalid) nu se potriveste niciodata
+_M_URM = _B(((v + 1) % 24) if v < 24 else 0xFE for v in range(256))     # 0xFF (invalid) never matches
 
 
-# ---------------------------------------------------------------- transformari de biti (doar daca fluxul nu e aliniat)
+# ---------------------------------------------------------------- bit transformations (only if the stream is not aligned)
 _INVERS = _B(int('{:08b}'.format(i)[::-1], 2) for i in range(256))
 _NEGAT = _B(255 - i for i in range(256))
 
 
 class _Transformator(object):
-    """Sare `bit_start` biti din flux, apoi regrupeaza in octeti; optional inverseaza ordinea bitilor in octet si/sau
-    neaga toti bitii (flux E1 cu polaritatea logica inversata: dovedit pe 9E 12091,9 H, PID-urile 1062/1063/1065,
-    unde golul liniei vine 0x00 in loc de 0xFF si FAS-ul G.704 apare ca 0x64).
-    Cost: o conversie int <-> bytes pe bucata (cod C), nu bucla pe biti."""
+    """Skips `bit_start` bits from the stream, then regroups into bytes; optionally reverses bit order in byte and/or
+    negates all bits (E1 stream with inverted logical polarity: proven on 9E 12091,9 H, PIDs 1062/1063/1065, where
+    line gap comes as 0x00 instead of 0xFF and G.704 FAS appears as 0x64).
+    Cost: one int <-> bytes conversion per chunk (C code), no bit loop."""
 
     def __init__(self, invers, bit_start, negat=False):
         self.inv = invers
@@ -407,8 +407,8 @@ _VARIANTE = [(False, 0, False), (True, 0, False), (False, 0, True), (True, 0, Tr
 
 
 class _Deframer(object):
-    """Partea comuna: fereastra de octeti, cautarea sincronizarii pe variante de aliniere, compactarea."""
-    MIN_CAUTARE = 2 * 64 * 192 + 8           # doua cadre V.11 de lungime maxima (N = 64)
+    """Common part: byte window, sync search on alignment variants, compaction."""
+    MIN_CAUTARE = 2 * 64 * 192 + 8           # two V.11 frames of maximum length (N = 64)
 
     def __init__(self, stare=None, variante=True):
         self.st = _stare_noua(stare)
@@ -438,9 +438,9 @@ class _Deframer(object):
         return iesire
 
     def pauza(self, n):
-        """Lipsesc n octeti din flux (pachete pierdute): se pun zerouri ca sa ramana faza cadrului."""
+        """n bytes missing from stream (lost packets): zeros are inserted to maintain frame phase."""
         if n > 0 and self.sinc:
-            self.adauga(_B(n))                   # n octeti zero (pe 2.7 bytes(n) ar fi textul numarului, tacut)
+            self.adauga(_B(n))                   # n zero bytes (on 2.7 bytes(n) would be the number's text, silent)
 
     def _pierde(self):
         self.sinc = False
@@ -481,7 +481,7 @@ class _Deframer(object):
                 self.rele = 0
                 self.st['sinc'] += 1
                 return True
-        # nimic: se pastreaza doar coada, cat sa prinda un cadru care incepe acum
+        # nothing: only the tail is kept, enough to catch a frame starting now
         pastrat = self.MIN_CAUTARE
         arunc = disp - pastrat
         if arunc > 0:
@@ -492,7 +492,7 @@ class _Deframer(object):
 
 # ---------------------------------------------------------------- ETI(NA, G.704)
 class DeframerNA(_Deframer):
-    """Flux E1 (6144 octeti la 24 ms) -> cadre ETI(LI). Sincronizare pe contorul de bloc din octetul M."""
+    """E1 stream (6144 bytes at 24 ms) -> ETI(LI) frames. Sync on block counter from byte M."""
     MIN_CAUTARE = 2 * NI_LUNG + 260
 
     def __init__(self, stare=None, variante=True, rs=True):
@@ -503,8 +503,8 @@ class DeframerNA(_Deframer):
 
     @staticmethod
     def _gaseste(w):
-        """Cauta 6 contoare de bloc consecutive corecte (30 de biti) la pasul de 256 octeti, pe toate cele 256 de faze.
-        Fara bucla pe pozitii: idx[t+1] == idx[t]+1 se verifica prin XOR intre doi intregi mari si find pe octeti nuli."""
+        """Searches for 6 consecutive correct block counters (30 bits) at 256-byte steps, on all 256 phases. No
+        position loop: idx[t+1] == idx[t]+1 is verified via XOR between two large integers and find on null bytes."""
         n = len(w)
         for o in range(1, 257):
             idx = w[o::256].translate(_M_INDEX)
@@ -566,7 +566,7 @@ class DeframerNA(_Deframer):
                     if r2 is not None:
                         st['varianta_na'] = h.capacitate
                         return r2[0], r2[1]
-            if r is not None:                      # antet bun, MST cu CRC gresit: se da mai departe
+            if r is not None:                      # good header, MST with bad CRC: passed forward
                 st['varianta_na'] = h.capacitate
                 return r[0], r[1]
         return None
@@ -583,7 +583,7 @@ class DeframerNA(_Deframer):
             if bun is None:
                 st['rs_randuri_esuate'] += 1
                 esuate += 1
-                if esuate >= 6:                      # multicadru pierdut (pachete lipsa, gunoi): nu se mai arde timp
+                if esuate >= 6:                      # multiframe lost (missing packets, garbage): no more time wasted
                     break
                 continue
             if oc is None:
@@ -598,9 +598,9 @@ class DeframerNA(_Deframer):
 
 # ---------------------------------------------------------------- ETI(NI)
 class DeframerNI(_Deframer):
-    """ETI(NI, G.703) sau ETI(NI, V.11): FSYNC alternant.
-    Lungimea cadrului se afla singura: fixa N x 192 (6144 intai) sau variabila, cand FRPD lipseste si cadrul are doar
-    SYNC + LIDATA = (FL + 3) x 4 + 4 octeti (atunci self.lung = 0 si lungimea se ia din FL-ul fiecarui cadru)."""
+    """ETI(NI, G.703) or ETI(NI, V.11): alternating FSYNC.
+    Frame length is self-determined: fixed N x 192 (6144 first) or variable, when FRPD is missing and frame has only
+    SYNC + LIDATA = (FL + 3) x 4 + 4 bytes (then self.len = 0 and length is taken from each frame's FL)."""
 
     def __init__(self, stare=None, variante=True, lungime=None):
         _Deframer.__init__(self, stare, variante)
@@ -611,7 +611,7 @@ class DeframerNI(_Deframer):
 
     @staticmethod
     def _lung_var(w, s):
-        """Lungimea cadrului fara FRPD care incepe la w[s] (SYNC), din FL."""
+        """Length of frame without FRPD starting at w[s] (SYNC), from FL."""
         return (((w[s + 6] & 7) << 8 | w[s + 7]) + 3) * 4 + 4
 
     def _gaseste(self, w):
@@ -622,7 +622,7 @@ class DeframerNI(_Deframer):
             cand = [NI_LUNG] + [k * 192 for k in range(1, 65) if k != 32] + [0]
         h0 = w.find(FSYNC0, 1)
         h1 = w.find(FSYNC1, 1)
-        while h0 != -1 or h1 != -1:                  # cel mai devreme dintre cele doua tipare
+        while h0 != -1 or h1 != -1:                  # the earlier of the two patterns
             if h1 == -1 or (h0 != -1 and h0 < h1):
                 h, pat, comp = h0, FSYNC0, FSYNC1
                 h0 = w.find(FSYNC0, h0 + 1)
@@ -637,7 +637,7 @@ class DeframerNI(_Deframer):
                     if s + 2 * L + 4 > n or w[h + L:h + L + 3] != comp or w[h + 2 * L:h + 2 * L + 3] != pat:
                         continue
                     lim = L - 4
-                else:                                # fara FRPD: cadrele se leaga prin FL
+                else:                                # without FRPD: frames are linked by FL
                     L1 = self._lung_var(w, s)
                     if s + L1 + 12 > n or w[h + L1:h + L1 + 3] != comp:
                         continue
@@ -668,7 +668,7 @@ class DeframerNI(_Deframer):
             self.rele = 0
         else:
             self.rele += 1
-            if self.rele >= 2 or self.lung == 0:     # la lungime variabila un FSYNC gresit inseamna FL de neincredere
+            if self.rele >= 2 or self.lung == 0:     # at variable length, a wrong FSYNC means unreliable FL
                 self._pierde()
                 self.poz = p + 1
                 if not self.fixa:
@@ -676,7 +676,7 @@ class DeframerNI(_Deframer):
                 return True
         r = citeste_li(f, 4, L - 4, self.st)
         if r is None and self.lung == 0:
-            self._pierde()                           # FL nu e garantat de CRCh: nu se sare pe o lungime gresita
+            self._pierde()                           # FL is not guaranteed by CRCh: do not jump on a wrong length
             self.poz = p + 1
             self.lung = None
             return True
@@ -689,20 +689,20 @@ class DeframerNI(_Deframer):
 
 
 # ---------------------------------------------------------------- TS -> sarcina
-_CC_MASCA = _B(v & 0x3F for v in range(256))             # afc + cc, fara bitii de criptare
+_CC_MASCA = _B(v & 0x3F for v in range(256))             # afc + cc, without encryption bits
 _CC_SIR = _B(0x10 | (i & 15) for i in range(16)) * 64
 
 
 class SarciniTS(object):
-    """Scoate sarcina unui PID din pachete TS de 188 octeti, sau lasa neatinse sarcinile deja scoase.
+    """Extracts a PID's payload from 188-byte TS packets, or leaves already extracted payloads untouched.
 
-    `umplutura`: octeti sariti dupa antetul de 4 octeti al fiecarui pachet: 12 la ts2na12, 0 la ts2na.
-    Valoare negativa: datele incep inainte de sfarsitul antetului (-3 = imediat dupa 0x47, fara antet TS real);
-    atunci nu se citesc PID si contor.
-    `pes`: 'auto' sare un antet PES (00 00 01) la pachetele cu PUSI; True il cere; False nu se uita.
+    `umplutura`: bytes skipped after the 4-byte header of each packet: 12 at ts2na12, 0 at ts2na. Negative
+    value: data starts before the end of the header (-3 = immediately after 0x47, without real TS header); then PID
+    and counter are not read. `pes`:
+    'auto' skips a PES header (00 00 01) at packets with PUSI; True requests it; False does not look.
 
-    adauga() intoarce o lista in ordine de bucati de date (memoryview/bytes) si numere intregi;
-    un intreg n inseamna „lipsesc n octeti aici" (pachete pierdute sau cu TEI)."""
+    add() returns a list in order of data chunks (memoryview/bytes) and integers; an
+    integer n means "n bytes missing here" (lost packets or with TEI)."""
 
     def __init__(self, umplutura=0, pid=None, stare=None, pes=False):
         self.u = umplutura
@@ -750,7 +750,7 @@ class SarciniTS(object):
         cnt = n // 188
         if u < 0:
             return [mv[i + 4 + u:i + 188] for i in range(0, n, 188)]
-        # drumul rapid: acelasi PID, fara TEI, fara camp de adaptare, contor continuu, fara PES de sarit
+        # fast path: same PID, no TEI, no adaptation field, continuous counter, no PES to skip
         if self.cc is not None:
             h1 = mv[1:n:188].tobytes()
             h2 = mv[2:n:188].tobytes()
@@ -764,12 +764,12 @@ class SarciniTS(object):
         return self._pachet_cu_pachet(d, mv, n)
 
     def _realiniaza(self, d):
-        """Octeti in plus sau lipsa in intrare: se cauta iar 0x47 la fiecare 188."""
+        """Extra or missing bytes in input: search for 0x47 every 188 again."""
         n = len(d)
         k = 0
         while k + 188 <= n and d[k] == 0x47:
             k += 188
-        out = self.adauga(d[:k]) if k else []        # partea inca aliniata
+        out = self.adauga(d[:k]) if k else []        # the still-aligned part
         for i in range(k + 1, n):
             if d[i] == 0x47 and (i + 188 >= n or d[i + 188] == 0x47) and (i + 376 >= n or d[i + 376] == 0x47):
                 self.st['octeti_aruncati'] += i - k
@@ -788,11 +788,11 @@ class SarciniTS(object):
             if pid == 0x1FFF or (self.pid is not None and pid != self.pid):
                 continue
             if self.pid is None:
-                self.pid = pid                        # primul PID vazut; un bloc de la surse are un singur PID
+                self.pid = pid                        # first PID seen; a block from sources has a single PID
             b3 = d[i + 3]
             afc = (b3 >> 4) & 3
             cc = b3 & 15
-            if b1 & 0x80:                             # TEI: pachet stricat, se socoteste lipsa
+            if b1 & 0x80:                             # TEI: corrupt packet, counted as missing
                 self.st['pachete_rele'] += 1
                 out.append(self.lung_sarcina)
                 if afc & 1:
@@ -801,7 +801,7 @@ class SarciniTS(object):
             if not afc & 1:
                 continue
             if self.cc is not None:
-                if cc == self.cc:                     # duplicat permis de ISO 13818-1
+                if cc == self.cc:                     # duplicate allowed by ISO 13818-1
                     continue
                 lipsa = (cc - self.cc - 1) & 15
                 if lipsa:
@@ -846,19 +846,19 @@ def _din_ts(sarcini_ts, deframer, umplutura, pid, pes=False):
                 yield c
 
 
-# ---------------------------------------------------------------- interfata din contract
+# ---------------------------------------------------------------- interface from contract
 def cadre_din_ts2na(sarcini_ts, umplutura, stare=None, pid=None, rs=True):
-    """ETI(NA, G.704) in TS -> (fic, mst). umplutura: 12 (ts2na12), 0 (ts2na), -3 (doar 0x47 in fata)."""
+    """ETI(NA, G.704) in TS -> (fic, mst). padding: 12 (ts2na12), 0 (ts2na), -3 (only 0x47 at front)."""
     d = DeframerNA(stare, rs=rs)
     return _din_ts(sarcini_ts, d, umplutura, pid)
 
 
 def cadre_din_tsniv2ni(sarcini_ts, stare=None, pid=None, umplutura=0, pes='auto'):
-    """ETI(NI, V.11) in TS -> (fic, mst). Lungimea cadrului (N x 192) se afla singura.
+    """ETI(NI, V.11) in TS -> (fic, mst). Frame length (N x 192) is self-determined.
 
-    Unele fluxuri trecute in liste ca „NI in TS" poarta de fapt cadre ETI(LI) fara ERR/FSYNC, cate unul pe unitate
-    PUSI (dovedit pe 39E 12241,5 H, PID 0x3F2). Primele pachete se incearca intai asa; daca ies cel putin 3 cadre
-    cu CRC-ul antetului bun, fluxul merge pe UnitatiLI, altfel pe deframerul NI, cu aceleasi pachete de la inceput."""
+    Some streams listed as "NI in TS" actually carry ETI(LI) frames without ERR/FSYNC, one per PUSI unit (proven
+    on 39E 12241,5 H, PID 0x3F2). First packets are tried this way; if at least 3 frames with good header
+    CRC come out, the stream runs on UnitatiLI, otherwise on the NI deframer, with the same initial packets."""
     st = _stare_noua(stare)
     it = iter(sarcini_ts)
     primele = []
@@ -899,15 +899,15 @@ def cadre_din_tsniv2ni(sarcini_ts, stare=None, pid=None, umplutura=0, pes='auto'
         yield c
 
 
-_PROBA_LI_OCTETI = 188 * 400                 # ~1,5 s la debitul ERT (16 pachete pe cadru: 25 de cadre posibile)
+_PROBA_LI_OCTETI = 188 * 400                 # ~1.5 s at ERT bitrate (16 packets per frame: 25 possible frames)
 
 
 class UnitatiLI(object):
-    """Pachete TS -> cadre ETI(LI) (ETS 300 799: FC, STC, EOH, MST, EOF, TIST, fara ERR si FSYNC), cate unul pe
-    unitate. Pachetul cu PUSI are pointer_field; cadrul incepe dupa el si tine pana la inceputul unitatii urmatoare,
-    iar ce e dupa lungimea din FL e umplutura (0xFF). FL e crezut doar cu CRC-ul antetului bun (citeste_li).
-    O unitate cu pachete lipsa (contor), TEI sau pointer imposibil se arunca intreaga. Fara bucle pe octeti:
-    o iteratie pe pachet si felii."""
+    """TS packets -> ETI(LI) frames (ETS 300 799: FC, STC, EOH, MST, EOF, TIST, without ERR and FSYNC), one per unit.
+    The packet with PUSI has pointer_field; the frame starts after it and lasts until the beginning of the next unit, and
+    what is after the length in FL is padding (0xFF). FL is trusted only with a good header CRC (citeste_li). A
+    unit with missing packets (counter), TEI or impossible pointer is discarded entirely. No bit loops: one
+    iteration per packet and slices."""
     MAX_UNITATE = 2 * NI_LUNG
 
     def __init__(self, pid=None, stare=None):
@@ -916,7 +916,7 @@ class UnitatiLI(object):
         self.buf = None
         self.cc = None
         self.rest = b''
-        self.mod = None                          # None, 'ts' sau 'sarcina' (intrarea nu e TS: forma nu se aplica)
+        self.mod = None                          # None, 'ts' or 'payload' (input is not TS: form does not apply)
 
     def adauga(self, d):
         out = []
@@ -962,7 +962,7 @@ class UnitatiLI(object):
                 i += 188
                 continue
             if self.pid is None:
-                if not b1 & 0x40:                # fara PID dat, se invata de pe primul pachet cu PUSI
+                if not b1 & 0x40:                # no PID given, learned from the first packet with PUSI
                     i += 188
                     continue
                 self.pid = pid
@@ -979,7 +979,7 @@ class UnitatiLI(object):
                 i += 188
                 continue
             if self.cc is not None:
-                if cc == self.cc:                # duplicat permis de ISO 13818-1
+                if cc == self.cc:                # duplicate allowed by ISO 13818-1
                     i += 188
                     continue
                 lipsa = (cc - self.cc - 1) & 15
@@ -1016,11 +1016,11 @@ class UnitatiLI(object):
         return out
 
     def _rapid(self, d, n, out):
-        """Blocul intreg dintr-o data, fara bucla pe pachete, cand e curat: toate sincronizarile la loc, iar pachetele
-        PID-ului au doar sarcina (fara camp de adaptare), fara TEI si cu contorul continuu. Pachetele altor PID-uri se
-        scot din bloc (ca in bucla, unde se sar fara efect), sarcinile se lipesc prin stergeri din 188 in 188 (in C),
-        iar pe pachet se lucreaza doar la inceputurile de unitate (PUSI). Orice altceva: False, fara nicio schimbare
-        de stare, si blocul merge pe bucla obisnuita. Rezultatul e acelasi cu al buclei."""
+        """The whole block at once, without a packet loop, when it is clean: all syncs back in place, and the PID's packets
+        have only payload (no adaptation field), without TEI and with a continuous counter. Packets of other PIDs are removed
+        from the block (as in the loop, where they are skipped without effect), payloads are joined by deletions from 188
+        in 188 (in C), and the packet is worked on only at unit starts (PUSI). Anything else: False, without any state
+        change, and the block goes to the usual loop. The result is the same as the loop's."""
         cnt = n // 188
         m = cnt * 188
         pid = self.pid
@@ -1104,7 +1104,7 @@ _TABELE_PID = {}
 
 
 def _tabel_pid_sus(sus):
-    """Octetul 1 al antetului: 1 daca bitii PID de sus sunt `sus` (TEI si PUSI nu conteaza aici), altfel 0."""
+    """Byte 1 of the header: 1 if the upper PID bits are `sus` (TEI and PUSI do not matter here), otherwise 0."""
     t = _TABELE_PID.get(('s', sus))
     if t is None:
         t = _TABELE_PID[('s', sus)] = _B(1 if (v & 0x1F) == sus else 0 for v in range(256))
@@ -1119,7 +1119,7 @@ def _tabel_egal(jos):
 
 
 def _sarcini_188(T, a, b):
-    """Sarcinile pachetelor a..b-1 (fara camp de adaptare) lipite: se sterg cei 4 octeti de antet din fiecare pachet."""
+    """Payloads of packets a..b-1 (no adaptation field) concatenated: the 4 header bytes are deleted from each packet."""
     s = bytearray(memoryview(T)[a * 188:b * 188])
     del s[0::188]
     del s[0::187]
@@ -1129,7 +1129,7 @@ def _sarcini_188(T, a, b):
 
 
 def _gaseste_188(d, de_la):
-    """Primul 0x47 urmat de 0x47 la +188 si +376 (cat se vede din bucata)."""
+    """First 0x47 followed by 0x47 at +188 and +376 (as much as is visible from the chunk)."""
     n = len(d)
     i = d.find(b'\x47', de_la)
     while i != -1 and i + 188 <= n:
@@ -1140,7 +1140,7 @@ def _gaseste_188(d, de_la):
 
 
 def cadre_din_ts_li(sarcini_ts, stare=None, pid=None):
-    """ETI(LI) pe unitati PUSI in TS -> (fic, mst). Forma gasita pe ERT DAB (39E 12241,5 H, PID 0x3F2)."""
+    """ETI(LI) on PUSI units in TS -> (fic, mst). Form found on ERT DAB (39E 12241,5 H, PID 0x3F2)."""
     u = UnitatiLI(pid, stare)
     for bloc in sarcini_ts:
         if bloc:
@@ -1149,7 +1149,7 @@ def cadre_din_ts_li(sarcini_ts, stare=None, pid=None):
 
 
 def cadre_din_eti_ni(cadre_6144, stare=None):
-    """ETI(NI) brut (bucati oarecare, de obicei cadre de 6144 octeti) -> (fic, mst)."""
+    """ETI(NI) raw (arbitrary chunks, usually 6144-byte frames) -> (fic, mst)."""
     d = DeframerNI(stare)
     for bloc in cadre_6144:
         if bloc:
@@ -1159,8 +1159,8 @@ def cadre_din_eti_ni(cadre_6144, stare=None):
 
 # ---------------------------------------------------------------- Python 2.7
 if _PY2:
-    # memoryview cu pas nu exista pe 2.7 (NotImplementedError) si bytearray.count(int) nici atat: cele doua metode de
-    # mai jos fac acelasi lucru ca pe Python 3, cu felii din bytearray (o copie pe antet, nu pe octet).
+    # memoryview with stride does not exist on 2.7 (NotImplementedError) and neither does bytearray.count(int): the two methods
+    # below do the same thing as on Python 3, with bytearray slices (a copy on the header, not on the byte).
     def _aliniat_2(d, n):
         return d[0:n:188].count(b'\x47') == n // 188
 

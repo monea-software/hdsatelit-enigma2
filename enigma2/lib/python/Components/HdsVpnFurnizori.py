@@ -2,54 +2,54 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsVpnFurnizori.py: "alege furnizorul, scrie contul, alege tara", fara fisiere, pentru furnizorii VPN care au o cale
-# OFICIALA si documentata. O singura logica pentru ecranul de pe televizor (Screens/HdsVpnFurnizor.py) si pentru pagina
-# web /vpn-furnizor (Plugins/Extensions/HdsWebControl/vpn_furnizori_web.py). Profilurile facute aici merg mai departe
-# prin functiile publice din Components/HdsVpn.py (importa, salveazaCont, schimba, pornesteVpn): aceeasi lista alba,
-# aceleasi fisiere 0600, aceeasi pornire. Fisierul nu schimba nimic in HdsVpn.py.
+# HdsVpnFurnizori.py: "choose provider, enter account, choose country", no files, for VPN providers that have
+# an OFFICIAL and documented path. Unified logic for the TV screen (Screens/HdsVpnFurnizor.py) and for the web
+# page /vpn-provider (Plugins/Extensions/HdsWebControl/vpn_furnizori_web.py). Profiles created here proceed
+# through public functions in Components/HdsVpn.py (import, salveazaCont, change, pornesteVpn): same whitelist,
+# same 0600 files, same startup. The file changes nothing in HdsVpn.py.
 #
-# Furnizorii cu cale oficiala (verificati pe 11.11.2026, sursele in lucru-sesiune/paralel-1111b/STADIU-V3-*):
-#   mullvad    WireGuard. Pagina lor "WireGuard on Linux terminal (advanced)" si scriptul lor mullvad-wg.sh: lista
-#              publica a serverelor (api.mullvad.net/public/relays/wireguard/v1/) si inregistrarea cheii publice cu
-#              numarul contului (POST api.mullvad.net/wg, in corpul cererii). Cheia privata se face PE receptor
-#              (X25519 de mai jos) si nu pleaca nicaieri; aceeasi cheie merge la toate serverele, deci se inregistreaza
-#              o singura data (contul are un numar limitat de aparate). Numarul contului nu se pastreaza.
-#   nordvpn    OpenVPN cu datele de serviciu (Service credentials, nu e-mailul). Nord nu are o lista de servere
-#              documentata; oficiale sunt arhiva ovpn.zip (ghidul lor de Linux, 68 MB) si adresa fisierului unui server
-#              (ghidul lor de OpenWrt). Se citeste numai CUPRINSUL arhivei (doua cereri HTTP Range, ~3,3 MB), de unde
-#              ies numele serverelor pe tara, apoi se descarca fisierele serverelor din tara aleasa (cate cere randul
-#              "Servere pe tara"; peste PRAG_ARHIVA din aceeasi arhiva, cu Range, pe bucati asezate la rand).
-#   pia        Private Internet Access, OpenVPN cu numele (p...) si parola din e-mailul de la cumparare. Arhiva oficiala
-#              din articolul lor "Linux - Set Up a Manual OpenVPN Connection Through Terminal" (166 de regiuni).
-#              Directiva disable-occ din fisierele lor nu e in lista alba din HdsVpn.py; se scoate inainte de import
-#              (opreste numai o verificare de potrivire a optiunilor, legatura merge si fara ea).
-#   surfshark  OpenVPN cu datele de serviciu (Manual setup > Credentials). Arhiva oficiala din articolul lor "How to
+# Providers with an official path (verified on 11.11.2026, sources in work-session/parallel-1111b/STAGE-V3-*):
+#   mullvad WireGuard. Their "WireGuard on Linux terminal (advanced)" page and their mullvad-wg.sh script: public
+#              server list (api.mullvad.net/public/relays/wireguard/v1/) and public key registration with account
+#              number (POST api.mullvad.net/wg, in request body). The private key is created ON the receiver
+#              (X25519 below) and goes nowhere; the same key works for all servers, so it is registered only once (the
+#              account has a limited number of devices). The account number is not kept. nordvpn OpenVPN
+#   with service credentials (not the email). Nord does not have a documented server list; official ones are the
+#              ovpn.zip archive (their Linux guide, 68 MB) and the address of a server file (their OpenWrt guide). Only
+#              the archive CONTENTS are read (two HTTP Range requests, ~3,3 MB), from which server names by country are
+#              extracted, then server files for the chosen country are downloaded (as many as the "Servers by country"
+#              row requests; over PRAG_ARHIVA from the same archive, with Range, in pieces placed in order).
+#   pia Private Internet Access, OpenVPN with the username (p...) and password from the purchase email. Official archive
+#              from their article "Linux - Set Up a Manual OpenVPN Connection Through Terminal" (166 of regions).
+#              The disable-occ directive in their files is not in the HdsVpn.py whitelist; it is removed before
+#              import (it only stops an option matching check, the link works without it). surfshark
+#   OpenVPN with service credentials (Manual setup > Credentials). Official archive from their article "How to
 #              set up manual OpenVPN connection using Linux Terminal".
-#   ipvanish   OpenVPN cu numele si parola contului IPVanish. Directorul PUBLIC configs.ipvanish.com/openvpn/v2.6.0-0/
-#              din ghidurile lor de Linux ("OpenVPN: Linux Command-Line", "OpenVPN setup in Ubuntu"; site-ul lor
-#              refuza uneltele noastre, ghidurile le-a citit coordonatorul in Chrome pe 11.11.2026): lista serverelor
-#              din pagina directorului, cateva servere din tara aleasa, ca.ipvanish.com.crt alaturi cand lipseste din
-#              fisier.
-# Calea cu jeton a PIA (WireGuard, addKey) nu se foloseste: jetonul tine 24 de ore si addKey il cere in adresa.
+#   ipvanish OpenVPN with IPVanish account username and password. PUBLIC directory configs.ipvanish.com/openvpn/v2.6.0-0/
+#              from their Linux guides ("OpenVPN: Linux Command-Line", "OpenVPN setup in Ubuntu"; their site refuses
+#              our tools, the coordinator read the guides in Chrome on 11.11.2026): server list from the directory
+#              page, some servers from the chosen country, ca.ipvanish.com.crt alongside when missing from the file.
+#              PIA's
+# token path (WireGuard, addKey) is not used: the token lasts 24 hours and addKey requests it in the address.
 #
-# Furnizorii fara cale oficiala pentru aparate terte (Proton VPN, ExpressVPN, CyberGhost, Windscribe, HMA) au numai
-# textul de ajutor (de unde iei fisierele si datele de serviciu, dupa pagina lor), iar fisierele se importa din ecranul
-# VPN. CyberGhost: configuratia se face in contul online (VPN, Configure Device, protocol, tara, grup, Save, View).
+# Providers without an official path for third-party devices (Proton VPN, ExpressVPN, CyberGhost, Windscribe, HMA) have
+# only help text (where to get files and service data, according to their page), and files are imported from the VPN screen.
+# CyberGhost: configuration is done in the online account (VPN, Configure Device, protocol, country, group, Save, View).
 #
-# Ce primeste omul: alege furnizorul, scrie contul (o singura data; cel salvat nu se mai cere), alege tara. Receptorul
-# descarca, importa cate un server pe oras (Nord si IPVanish: 3, 10 sau toate serverele tarii, dupa randul "Servere
-# pe tara", fara sa treaca de HdsVpn.MAX_PROFILURI si de locul liber al receptorului), alege primul, instaleaza
-# programele daca lipsesc si porneste VPN-ul (cu VPN-ul deja pornit pe alt server il reporneste).
+# What the user gets: choose provider, enter account (only once; the saved one is not requested again), choose country. The receiver
+# downloads, imports one server per city (Nord and IPVanish: 3, 10 or all servers in the country, according to the "Servers by
+# country" row, without exceeding HdsVpn.MAX_PROFILURI and the receiver's free space), chooses the first one, installs
+# programs if missing, and starts the VPN (if VPN is already running on another server, it restarts it).
 #
-# Datele omului (numele, parola, numarul contului, cheia privata) nu intra in jurnal (_jurnal le ascunde, apoi
-# HdsVpn.jurnal), nu intra in nicio adresa (Mullvad: in corpul cererii POST) si nu ajung in copia setarilor: totul sta
-# in HdsVpn.DOSAR (/etc/hdsatelit-vpn, 0700), fisierele 0600. Numai HTTPS, cu certificatul verificat
-# (ssl.create_default_context), fara proxy, redirectionarile numai spre https; raspunsurile au marime maxima.
+# User data (username, password, account number, private key) does not enter the log (_log hides it, then
+# HdsVpn.log), does not enter any address (Mullvad: in the POST request body), and does not end up in the settings backup:
+# everything stays in HdsVpn.FOLDER (/etc/hdsatelit-vpn, 0700), 0600 files. Only HTTPS, with verified
+# certificate (ssl.create_default_context), no proxy, redirects only to https; responses have maximum size.
 #
-# FIRUL: functiile cu retea merg numai prin HdsVpn.LUCRARI (un fir deodata, comun televizorului si paginii web);
-# ecranul si pagina citesc stare(), care nu face nicio cerere. Dupa o configurare reusita, _dupa() asteapta sfarsitul
-# lucrarii si aplica (schimba, instalarea programelor, pornirea VPN-ului) pe un fir mic al lui. Fisierul nu importa
-# nimic din enigma2 la incarcare: probele de pe PC dau V (modulul HdsVpn), DESCARCATOR si SINCRON.
+# THREAD: network functions run only through HdsVpn.JOBS (one thread at a time, shared by TV and web page); the
+# screen and page read status(), which makes no requests. After a successful configuration, _after() waits for the
+# job to finish and applies (change, program installation, VPN startup) on its own small thread. The file imports
+# nothing from enigma2 upon loading: PC tests provide V (HdsVpn module), DOWNLOADER, and SYNC.
 
 import base64
 import ipaddress
@@ -64,8 +64,8 @@ import zipfile
 import zlib
 import io
 
-# probele de pe PC: modulul HdsVpn, cine face cererile HTTPS (url, date, interval, maxim) -> (cod, octeti); LOC_LIBER:
-# functia care da octetii liberi de pe partitia lui HdsVpn.DOSAR (pe receptor os.statvfs)
+# PC tests: HdsVpn module, who makes HTTPS requests (url, data, interval, maximum) -> (code, bytes); LOC_LIBER:
+# function that returns free bytes on the HdsVpn.DOSAR partition (on receiver os.statvfs).
 V = None
 DESCARCATOR = None
 LOC_LIBER = None
@@ -74,25 +74,25 @@ MAX_DESCARCARE = 8 * 1024 * 1024
 MAX_JSON = 2 * 1024 * 1024
 MAX_FISIER = 65536
 MAX_ORASE = 60
-# "Servere pe tara" la NordVPN si IPVanish (tamiciav7, LinuxSat 164122 #970681: altul ii arata zeci de servere in Franta,
-# Italia, Elvetia). Pana in 0.7.6 erau numai 3, alegere de simplitate din prima versiune (V3, 11.11.2026), nu o limita
-# tehnica. Acum omul alege 3, 10 sau toate (0); implicit 10 (a doua parere, 15.11.2026). Numarul e tinta pentru tara:
-# cele puse deja se pastreaza si se adauga numai cate lipsesc. Masurat pe 15.11.2026: Nord are 7425 de servere UDP in
-# 156 de tari (us 2615, uk 832, de 360, fr 255, it 171, ch 154, ro 29), fisierul ~2,9 KB; IPVanish 3598 (us 1713).
+# "Servers per country" for NordVPN and IPVanish (tamiciav7, LinuxSat 164122 #970681: others show dozens of servers in France,
+# Italy, Switzerland). Until 0.7.6 there were only 3, a simplicity choice from the first version (V3, 11.11.2026), not a
+# technical limit. Now the user chooses 3, 10, or all (0); default 10 (second opinion, 15.11.2026). The number is the target
+# for the country: those already added are kept and only missing ones are added. Measured on 15.11.2026: Nord has 7425 UDP
+# servers in 156 countries (us 2615, uk 832, de 360, fr 255, it 171, ch 154, ro 29), file ~2.9 KB; IPVanish 3598 (us 1713).
 SERVERE_ALESE = 10
 ALEGERI_SERVERE = (3, 10, 0)
 CU_ALEGERE_SERVERE = ("nordvpn", "ipvanish")
-# "toate" nu umple receptorul: cel mult HdsVpn.MAX_PROFILURI servere in total si cel putin LOC_RAMAS liberi pe partitia
-# setarilor dupa ce se pun (MARIME_SERVER: fisierul, blocul lui pe disc si randul din index, socotite cu rezerva)
+# "all" does not fill the receiver: at most HdsVpn.MAX_PROFILURI servers in total and at least LOC_RAMAS free on the settings
+# partition after they are added (MARIME_SERVER: the file, its disk block, and index row, calculated with a buffer).
 LOC_RAMAS = 10 * 1024 * 1024
 MARIME_SERVER = 6 * 1024
-# Nord, peste PRAG_ARHIVA servere: fisierele din arhiva oficiala, cu cereri Range pe bucati asezate la rand (serverele
-# unei tari stau la rand in ovpn.zip: Elvetia, 154 de servere, = o cerere de ~660 KB in loc de 154). GOL_ARHIVA: cat de
-# departe poate fi urmatorul fisier ca sa intre in aceeasi cerere; REZERVA_ANTET: campul extra al antetului local.
+# Nord, over PRAG_ARHIVA servers: files from the official archive, with Range requests in pieces arranged sequentially
+# (a country's servers are sequential in ovpn.zip: Switzerland, 154 servers, = one ~660 KB request instead of 154).
+# GOL_ARHIVA: how far the next file can be to fit in the same request; REZERVA_ANTET: extra field of the local header.
 PRAG_ARHIVA = 10
 GOL_ARHIVA = 65536
 REZERVA_ANTET = 1024
-# fisier cu fisier (IPVanish, Nord pana la PRAG_ARHIVA): cate cereri deodata; serverele se pun pe receptor in loturi
+# file by file (IPVanish, Nord up to PRAG_ARHIVA): how many simultaneous requests; servers are added to the receiver in batches.
 FIRE_DESCARCARE = 4
 LOT_IMPORT = 250
 TIMP_S = 30
@@ -103,8 +103,8 @@ ASTEPTARE_LUCRARE_S = 1800
 LUCRARE_TARI = "furnizor-tari"
 LUCRARE_CONFIGURARE = "furnizor-configurare"
 
-CALE_FURNIZORI = "/furnizori.json"          # sub HdsVpn.DOSAR: al cui e contul salvat (fara secrete)
-CALE_MULLVAD = "/furnizor-mullvad.json"     # sub HdsVpn.DOSAR: cheia privata si adresa din tunel (0600)
+CALE_FURNIZORI = "/furnizori.json"          # under HdsVpn.DOSAR: whose account is saved (no secrets).
+CALE_MULLVAD = "/furnizor-mullvad.json"     # under HdsVpn.DOSAR: private key and tunnel address (0600).
 
 ADRESA_MULLVAD_SERVERE = "https://api.mullvad.net/public/relays/wireguard/v1/"
 ADRESA_MULLVAD_CHEIE = "https://api.mullvad.net/wg"
@@ -126,7 +126,7 @@ def _(text):
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textul se traduce la folosire."""
+	"""Marker for xgettext (--keyword=N_), no effect: text is translated upon use."""
 	return text
 
 
@@ -138,11 +138,11 @@ def _hv():
 	return V
 
 
-SINCRON = False   # probele: _dupa() aplica pe loc, fara fir
+SINCRON = False   # tests: _dupa() applies immediately, without a thread.
 
 
-# ---------------------------------------------------------------- tarile (codul ISO, numele englezesc din fisierele
-# PIA, numele in romana, tradus la afisare)
+# ---------------------------------------------------------------- countries (ISO code, English name from PIA files,
+# Romanian name, translated on display)
 
 TARI = (
 	("ad", "andorra", N_("Andorra")), ("ae", "united_arab_emirates", N_("Emiratele Arabe Unite")),
@@ -212,18 +212,18 @@ _COD = re.compile(r"^[a-z]{2}\Z")
 
 
 def codTara(cod):
-	"""Codul ISO din codul furnizorului (Nord si Surfshark scriu uk pentru Regatul Unit)."""
+	"""ISO code from the provider code (Nord and Surfshark write uk for United Kingdom)."""
 	cod = (cod or "").lower()
 	return "gb" if cod == "uk" else cod
 
 
 def numeTara(cod):
-	"""Numele tarii in limba receptorului; un cod necunoscut ramane cu majuscule."""
+	"""Country name in the receiver's language; an unknown code remains in uppercase."""
 	ro = _TARA.get(cod)
 	return _(ro) if ro else (cod or "?").upper()
 
 
-# ---------------------------------------------------------------- X25519 (RFC 7748), pentru cheia WireGuard
+# ---------------------------------------------------------------- X25519 (RFC 7748), for key WireGuard
 
 _P = 2 ** 255 - 19
 
@@ -267,7 +267,7 @@ def cheiePublica(privata_b64):
 
 
 def cheieNoua():
-	"""Cheia privata WireGuard, ca `wg genkey`: 32 de octeti din os.urandom, potriviti (clamped), in base64."""
+	"""WireGuard private key, like `wg genkey`: 32 bytes from os.urandom, clamped, in base64."""
 	k = bytearray(os.urandom(32))
 	k[0] &= 248
 	k[31] &= 127
@@ -275,7 +275,7 @@ def cheieNoua():
 	return base64.b64encode(bytes(k)).decode("ascii")
 
 
-# ---------------------------------------------------------------- jurnalul si fisierele noastre
+# ---------------------------------------------------------------- our log and files
 
 _SECRETE = set()
 
@@ -299,7 +299,7 @@ def _citesteJson(rel):
 
 
 def _scrieJson(rel, obiect):
-	"""Scris intreg sau deloc (fisier .nou, fsync, os.replace), 0600, in DOSAR (0700)."""
+	"""Written entirely or not at all (.nou file, fsync, os.replace), 0600, in DOSAR (0700)."""
 	v = _hv()
 	dosar = v.RADACINA + v.DOSAR
 	if not os.path.isdir(dosar):
@@ -326,8 +326,8 @@ def _sterge(rel):
 
 
 def _semnCont():
-	"""Semnul fisierului cu numele si parola din HdsVpn (marimea, momentul scrierii, inodul), fara continutul lui:
-	daca omul scrie alt cont din ecranul VPN, semnul se schimba si contul nu mai trece drept al furnizorului de aici."""
+	"""File signature with username and password from HdsVpn (size, write time, inode), without its content: if the user enters
+	another account from the VPN screen, the signature changes and the account is no longer treated as belonging to the provider here."""
 	v = _hv()
 	try:
 		st = os.stat(v.RADACINA + v.CALE_CONT)
@@ -337,8 +337,8 @@ def _semnCont():
 
 
 def contulEsteAl():
-	"""Furnizorul pentru care s-au scris numele si parola din ecranul acesta (numai daca HdsVpn le mai are,
-	neschimbate)."""
+	"""Provider for which the username and password from this screen were written (only if HdsVpn still has them,
+	unchanged)."""
 	date = _citesteJson(CALE_FURNIZORI) or {}
 	f = date.get("cont")
 	if not isinstance(f, str) or not _hv().areCont():
@@ -354,10 +354,10 @@ def _contAl(furnizor):
 	_scrieJson(CALE_FURNIZORI, date)
 
 
-# ---------------------------------------------------------------- "Servere pe tara" (NordVPN, IPVanish)
+# ---------------------------------------------------------------- "Servers by country" (NordVPN, IPVanish)
 
 def serverePeTara(fid):
-	"""Cate servere ale tarii pune furnizorul `fid`: 3, 10 sau 0 (toate); alegerea tinuta minte in furnizori.json."""
+	"""How many servers of the country the `fid` provider adds: 3, 10, or 0 (all); choice remembered in furnizori.json."""
 	date = _citesteJson(CALE_FURNIZORI) or {}
 	s = date.get("servere")
 	n = s.get(fid) if isinstance(s, dict) else None
@@ -365,7 +365,7 @@ def serverePeTara(fid):
 
 
 def seteazaServerePeTara(fid, numar):
-	"""Tine minte alegerea (aceeasi pe televizor si in web). False pentru un furnizor sau un numar strain."""
+	"""Remembers the choice (same on TV and web). False for a provider or an unknown number."""
 	if fid not in CU_ALEGERE_SERVERE or type(numar) is not int or numar not in ALEGERI_SERVERE:
 		return False
 	date = _citesteJson(CALE_FURNIZORI) or {}
@@ -383,7 +383,7 @@ def textServere(numar):
 
 
 def _locLiber():
-	"""Octetii liberi de pe partitia lui HdsVpn.DOSAR (sau a primului dosar parinte care exista); None daca nu se stie."""
+	"""Free bytes on the HdsVpn.DOSAR partition (or the first parent directory that exists); None if unknown."""
 	if LOC_LIBER is not None:
 		return LOC_LIBER()
 	v = _hv()
@@ -401,7 +401,7 @@ def _locLiber():
 
 
 def locServere():
-	"""(cate servere noi mai incap pe receptor, motivul limitei: "numar" = HdsVpn.MAX_PROFILURI, "loc" = memoria)."""
+	"""(how many new servers can still fit on the receiver, reason for limit: "number" = HdsVpn.MAX_PROFILURI, "space" = memory)."""
 	v = _hv()
 	n, motiv = max(0, v.MAX_PROFILURI - len(v.profiluri())), "numar"
 	liber = _locLiber()
@@ -416,7 +416,7 @@ def _progres(gata, total, faza="descarca"):
 	_STARE["progres"] = (faza, gata, total)
 
 
-# ---------------------------------------------------------------- cererile HTTPS
+# ---------------------------------------------------------------- HTTPS requests
 
 class EroareRetea(Exception):
 	pass
@@ -434,8 +434,8 @@ def _numaiHttps():
 
 
 def _descarca(url, date=None, interval=None, maxim=MAX_DESCARCARE):
-	"""(codul HTTP, octetii raspunsului). `date`: dict trimis in corpul unei cereri POST (niciodata in adresa);
-	`interval`: antetul Range ("-65557", "100-199"). Numai https, certificat verificat, fara proxy."""
+	"""(HTTP code, response bytes). `date`: dict sent in body of a POST request (never in address);
+	`interval`: Range header ("-65557", "100-199"). HTTPS only, verified certificate, no proxy."""
 	if not url.startswith("https://"):
 		raise EroareRetea("numai https")
 	if DESCARCATOR is not None:
@@ -487,9 +487,9 @@ def _cere(url, furnizor, coduri=(200,), **k):
 
 
 def _descarcaToate(furnizor, lista, fire=None):
-	"""{cheie: octeti} pentru [(cheie, adresa)]: cate FIRE_DESCARCARE cereri deodata (fiecare cu deschizatorul ei),
-	progresul in _STARE. Un fisier care nu vine (de pilda un server scos intre timp, HTTP 404) e lasat deoparte si scris
-	in jurnal; daca nu vine niciunul, prima greseala merge mai departe (fara legatura: dupa cateva greseli la rand)."""
+	"""{key: bytes} for [(key, address)]: how many FIRE_DESCARCARE simultaneous requests (each with its own opener),
+	progress in _STARE. A file that does not arrive (e.g., a server removed in the meantime, HTTP 404) is set aside and
+	written to the log; if none arrive, the first error proceeds (no connection: after several consecutive errors)."""
 	rez = {}
 	greseli = []
 	coada = list(lista)
@@ -535,18 +535,18 @@ _ORAS = re.compile(r"[^\w .'\-]", re.U)
 
 
 class Furnizor(object):
-	"""Ce cere omului, de unde ia lista tarilor si cum face fisierele pentru HdsVpn.importa."""
+	"""What it asks the user, where it gets the country list, and how it creates files for HdsVpn.importa."""
 	id = ""
 	titlu = ""
 	fel = "openvpn"
-	cont = "nume_parola"       # sau "numar"
+	cont = "nume_parola"       # or "number"
 
 	def tari(self):
-		"""{cod: [oras, ...]} (lucrare cu retea)"""
+		"""{code: [city, ...]} (network job)"""
 		raise NotImplementedError
 
 	def fisiere(self, cod, cont):
-		"""[(numele fisierului, octeti)] pentru tara `cod` (lucrare cu retea)"""
+		"""[(file name, bytes)] for country `code` (network job)"""
 		raise NotImplementedError
 
 	def numeFisier(self, cod, oras, extensie):
@@ -555,7 +555,7 @@ class Furnizor(object):
 
 
 class _ArhivaOvpn(Furnizor):
-	"""Furnizorii cu arhiva oficiala a fisierelor OpenVPN (un fisier pe loc): lista tarilor din numele fisierelor."""
+	"""Providers with official OpenVPN file archive (one file per location): list of countries from file names."""
 	adresa = ""
 	_cache = None
 
@@ -572,7 +572,7 @@ class _ArhivaOvpn(Furnizor):
 		return z
 
 	def loc(self, nume):
-		"""(cod, oras) din numele fisierului sau None"""
+		"""(code, city) from file name or None."""
 		raise NotImplementedError
 
 	def _locuri(self):
@@ -639,7 +639,7 @@ class Pia(_ArhivaOvpn):
 		return cod, " ".join(x.capitalize() for x in rest.split("_") if x)
 
 	def curata(self, text):
-		# disable-occ: nu e in lista alba din HdsVpn.py; opreste numai verificarea potrivirii optiunilor
+		# disable-occ: not in HdsVpn.py whitelist; only stops option matching check.
 		return "\n".join(r for r in text.split("\n") if r.strip().lower() != "disable-occ")
 
 
@@ -650,9 +650,9 @@ class Nordvpn(Furnizor):
 	_NUME = re.compile(r"^ovpn_udp/([a-z]{2})([0-9]{1,5})\.nordvpn\.com\.udp\.ovpn\Z")
 
 	def _servere(self):
-		"""{cod ISO: [numele serverelor]} din cuprinsul arhivei oficiale (fara s-o descarce intreaga). Langa lista se
-		tine minte, pentru fiecare server, locul fisierului lui in arhiva (inceputul antetului local, marimea comprimata,
-		CRC-ul, metoda, marimea), ca _dinArhiva sa-l poata cere cu Range."""
+		"""{ISO code: [server names]} from official archive contents (without downloading it entirely). Next to the
+		list, for each server, the file's location in the archive is remembered (start of local header, compressed size,
+		CRC, method, size), so _dinArhiva can request it with Range."""
 		c = type(self)._cache
 		if c and time.time() - c[0] < VALABIL_LISTA_S:
 			return c[1]
@@ -693,9 +693,9 @@ class Nordvpn(Furnizor):
 		return "ovpn_udp/%s.nordvpn.com.udp.ovpn" % server
 
 	def _dinArhiva(self, alese):
-		"""{server: octetii fisierului} luati din arhiva oficiala cu cereri Range, pe bucati de servere asezate la rand
-		(cel mult MAX_DESCARCARE pe cerere); fiecare fisier verificat (antetul local cu numele lui, CRC-ul, marimea).
-		None daca arhiva nu se mai potriveste cu cuprinsul tinut minte (Nord a pus alta intre timp)."""
+		"""{server: file bytes} taken from official archive with Range requests, in pieces of servers arranged sequentially
+		(at most MAX_DESCARCARE per request); each file verified (local header with its name, CRC, size). None if
+		the archive no longer matches the remembered contents (Nord replaced it in the meantime)."""
 		self._servere()
 		locuri = type(self)._cache[2]
 		lista = sorted((locuri[s][0], s) for s in alese if s in locuri)
@@ -723,7 +723,7 @@ class Nordvpn(Furnizor):
 		return rez
 
 	def _membru(self, date, i, server, loc):
-		"""Fisierul serverului din bucata `date` a arhivei (antetul local la `i`), verificat; altfel None."""
+		"""Server file from piece `date` of archive (local header at `i`), verified; otherwise None."""
 		_loc, comprimat, crc, metoda, marime = loc
 		if i < 0 or len(date) < i + 30 or date[i:i + 4] != b"PK\x03\x04":
 			return None
@@ -761,7 +761,7 @@ class Nordvpn(Furnizor):
 					break
 				if date is not None:
 					break
-				# cuprinsul tinut minte e vechi: citit din nou o data, apoi fisier cu fisier
+				# remembered contents are old: read again once, then file by file.
 				type(self)._cache = None
 		if date is None:
 			date = _descarcaToate(self.titlu, [(s, ADRESA_NORD_SERVER % s) for s in alese])
@@ -769,10 +769,10 @@ class Nordvpn(Furnizor):
 
 
 def _alegeServere(fid, servere, tipar, cheie, numar=None):
-	"""Serverele de pus pentru tara: tinta e serverePeTara(fid) (sau `numar`; 0 = toate serverele tarii). Intai cele ale
-	tarii puse deja (recunoscute in titluri cu `tipar`; `cheie(potrivire)` da numele serverului), ca a doua alegere a
-	tarii sa nu adune altele; apoi, cate lipsesc pana la tinta, altele la intamplare, numai cate mai incap pe receptor
-	(locServere). Cate s-ar fi vrut si motivul taierii raman in _STARE["alese"] pentru mesajul de la sfarsit."""
+	"""Servers to set for country: target is serverePeTara(fid) (or `numar`; 0 = all country servers). First those of the
+	country already set (recognized in titles with `tipar`; `cheie(potrivire)` gives server name), so the second country
+	choice does not add others; then, as many as missing until target, others at random, only as many as fit on the receiver
+	(locServere). How many were wanted and reason for cutting remain in _STARE["alese"] for the final message."""
 	n = serverePeTara(fid) if numar is None else numar
 	in_tara = set(servere)
 	puse = []
@@ -795,11 +795,11 @@ def _alegeServere(fid, servere, tipar, cheie, numar=None):
 
 
 class Ipvanish(Furnizor):
-	"""IPVanish: directorul PUBLIC al fisierelor OpenVPN (ghidurile lor de Linux de pe support.ipvanish.com, citite de
-	coordonator in Chrome pe 11.11.2026: "OpenVPN: Linux Command-Line" si "OpenVPN setup in Ubuntu"). Lista serverelor
-	vine din pagina directorului (un fisier pe server, ipvanish-<TARA>-<Oras>-<cod>-<nr>.ovpn), fara arhiva intreaga;
-	se descarca fisierele a cateva servere din tara aleasa; ca.ipvanish.com.crt se adauga numai daca un fisier nu are
-	certificatul in el. Contul: numele si parola contului IPVanish."""
+	"""IPVanish: PUBLIC directory of OpenVPN files (their Linux guides on support.ipvanish.com, read by coordinator in
+	Chrome on 11.11.2026: "OpenVPN: Linux Command-Line" and "OpenVPN setup in Ubuntu"). Server list comes from the directory
+	page (one file per server, ipvanish-<COUNTRY>-<City>-<code>-<nr>.ovpn), without the whole archive; files for a few
+	servers from the chosen country are downloaded; ca.ipvanish.com.crt is added only if a file does not have the certificate
+	inside it. Account: IPVanish account username and password."""
 	id = "ipvanish"
 	titlu = "IPVanish"
 	_cache = None
@@ -808,7 +808,7 @@ class Ipvanish(Furnizor):
 	_HREF = re.compile(r'href="(?:\./)?(ipvanish-[A-Za-z0-9.\-]{1,120}\.ovpn)"')
 
 	def _servere(self):
-		"""{cod ISO: [numele fisierelor]} din pagina directorului public."""
+		"""{ISO code: [file names]} from public directory page."""
 		c = type(self)._cache
 		if c and time.time() - c[0] < VALABIL_LISTA_S:
 			return c[1]
@@ -830,7 +830,7 @@ class Ipvanish(Furnizor):
 
 	@classmethod
 	def descriere(cls, nume):
-		"""(orasul, serverul) din numele fisierului: ipvanish-RO-Bucharest-otp-a01.ovpn -> ("Bucharest", "otp-a01")."""
+		"""(city, server) from file name: ipvanish-RO-Bucharest-otp-a01.ovpn -> ("Bucharest", "otp-a01")."""
 		m = cls._NUME.match(nume)
 		return re.sub(r"\s+", " ", m.group(2).replace("-", " ")).strip(), "%s-%s" % (m.group(3), m.group(4))
 
@@ -913,7 +913,7 @@ class Mullvad(Furnizor):
 		return n if re.match(r"^[0-9]{16}\Z", n) else ""
 
 	def cheia(self, numar):
-		"""(cheia privata, adresa din tunel): cea inregistrata deja, altfel una noua, inregistrata cu numarul contului."""
+		"""(private key, tunnel address): the one already registered, otherwise a new one, registered with the account number."""
 		date = _citesteJson(CALE_MULLVAD) or {}
 		if _CHEIE_WG.match(str(date.get("cheie") or "")) and adresaMullvadBuna(str(date.get("adresa") or "")):
 			_SECRETE.add(date["cheie"])
@@ -950,7 +950,7 @@ class Mullvad(Furnizor):
 
 
 def adresaMullvadBuna(text):
-	"""Adresa data de Mullvad la inregistrarea cheii: 1-2 retele (IPv4 si IPv6) cu prefix, despartite prin virgula."""
+	"""Address given by Mullvad upon key registration: 1-2 networks (IPv4 and IPv6) with prefix, separated by comma."""
 	if not text or len(text) > 120 or not re.match(r"^[0-9a-fA-F:/., ]+\Z", text):
 		return False
 	parti = [x.strip() for x in text.split(",") if x.strip()]
@@ -969,7 +969,7 @@ def adresaMullvadBuna(text):
 FURNIZORI = {"mullvad": Mullvad(), "nordvpn": Nordvpn(), "pia": Pia(), "surfshark": Surfshark(), "ipvanish": Ipvanish()}
 ORDINE = ("nordvpn", "surfshark", "pia", "ipvanish", "mullvad")
 
-# furnizorii fara cale oficiala pentru aparate terte: numai textul de ajutor (fisierele se importa din ecranul VPN)
+# providers without official path for third-party devices: help text only (files are imported from the VPN screen).
 CU_FISIERE = ("protonvpn", "expressvpn", "cyberghost", "windscribe", "hma")
 
 
@@ -981,27 +981,27 @@ def titlu(fid):
 
 
 def grupPentru(fid):
-	"""Grupul din HdsVpn in care intra serverele: furnizorul, cand HdsVpn il are in FURNIZORI, altfel felul lui."""
+	"""Group in HdsVpn that servers enter: the provider, when HdsVpn has it in FURNIZORI, otherwise its type."""
 	f = FURNIZORI[fid]
 	return fid if fid in _hv().FURNIZORI else f.fel
 
 
 def grupFisiere(fid):
-	"""Grupul din HdsVpn pentru importul de fisiere al unui furnizor fara cale oficiala."""
+	"""Group in HdsVpn for file import of a provider without an official path."""
 	return fid if fid in _hv().FURNIZORI else "openvpn"
 
 
 def indisponibil(fid):
-	"""Textul pentru un furnizor care nu merge pe acest receptor, altfel sirul gol."""
+	"""Text for a provider that does not run on this receiver, otherwise empty string."""
 	v = _hv()
 	if fid in FURNIZORI and FURNIZORI[fid].fel == "wireguard" and v.wireguardIndisponibil():
 		return _(v.TEXT_WG_INDISPONIBIL)
 	return ""
 
 
-# ---------------------------------------------------------------- starea (fara retea, fara secrete)
+# ---------------------------------------------------------------- status (no network, no secrets)
 
-# progres: (faza, gata, total) cat merge configurarea; alese: {"dorite", "motiv"} pus de _alegeServere
+# progress: (phase, done, total) how the configuration is going; chosen: {"desired", "reason"} set by _alegeServere
 _STARE = {"tari": {}, "eroare": {}, "gata": None, "aplica": "", "progres": None, "alese": None}
 _LACAT = threading.Lock()
 
@@ -1014,7 +1014,7 @@ def contSalvat(fid):
 
 
 def listaTarilor(fid):
-	"""[{"cod", "titlu", "orase"}] dupa numele tarii, sau None daca lista nu s-a citit inca."""
+	"""[{"code", "title", "cities"}] after the country name, or None if the list has not been read yet."""
 	with _LACAT:
 		t = _STARE["tari"].get(fid)
 	if not t:
@@ -1030,7 +1030,7 @@ def _fara_diacritice(text):
 
 
 def stare(fid=""):
-	"""Ce arata ecranul si pagina: furnizorii, iar pentru `fid` contul (salvat sau nu), tarile, lucrarea."""
+	"""What the screen and page show: providers, and for `fid` the account (saved or not), countries, task."""
 	v = _hv()
 	l = v.LUCRARI.stare()
 	rez = {
@@ -1047,7 +1047,7 @@ def stare(fid=""):
 			"eticheta_cont": textCont(fid), "nota_cont": textNotaCont(fid), "tari": listaTarilor(fid),
 			"eroare": _STARE["eroare"].get(fid, ""), "indisponibil": indisponibil(fid), "ajutor": textAjutor(fid)})
 		if fid in CU_ALEGERE_SERVERE:
-			# "Servere pe tara": alegerea, cele trei valori si cate servere noi mai incap pe receptor
+			# "Servers by country": the choice, the three values, and how many new servers can still fit on the receiver.
 			rez.update({"servere": serverePeTara(fid), "loc_servere": locServere()[0],
 				"alegeri_servere": [[n, textServere(n)] for n in ALEGERI_SERVERE]})
 	elif fid in CU_FISIERE:
@@ -1055,7 +1055,7 @@ def stare(fid=""):
 	return rez
 
 
-# ---------------------------------------------------------------- lucrarile (prin HdsVpn.LUCRARI)
+# ---------------------------------------------------------------- jobs (via HdsVpn.LUCRARI)
 
 def _jobTari(fid):
 	f = FURNIZORI[fid]
@@ -1077,7 +1077,7 @@ def _jobTari(fid):
 
 
 def pornesteTarile(fid, din_nou=False):
-	"""Numarul lucrarii care citeste lista tarilor, 0 daca lista e deja citita, None daca merge alta lucrare."""
+	"""The task number that reads the country list, 0 if the list is already read, None if another task is running."""
 	if fid not in FURNIZORI:
 		return None
 	with _LACAT:
@@ -1088,7 +1088,7 @@ def pornesteTarile(fid, din_nou=False):
 
 
 def verificaCont(fid, nume="", parola="", numar=""):
-	"""(bun, mesaj, contul de dat lucrarii): contul scris acum sau, daca nu s-a scris nimic, cel salvat."""
+	"""(good, message, account to give the task): the account written now or, if nothing was written, the saved one."""
 	f = FURNIZORI.get(fid)
 	if f is None:
 		return False, _("Alege întâi furnizorul."), None
@@ -1149,7 +1149,7 @@ def _jobConfigureaza(fid, cod, cont):
 	reusit, mesaj = _importaInLoturi(v, fisiere, grup)
 	if not reusit:
 		return False, mesaj
-	# serverele (fara certificatele de alaturi, de pilda ca.ipvanish.com.crt)
+	# the servers (without the accompanying certificates, e.g., ca.ipvanish.com.crt)
 	servere = [n for n, _d in fisiere if n.lower().endswith((".ovpn", ".conf"))]
 	titluri = [v.titluDinNume(n, "udp" if f.fel == "openvpn" else "") for n in servere]
 	acum = v.profiluriGrup(grup)
@@ -1175,8 +1175,8 @@ def _jobConfigureaza(fid, cod, cont):
 
 
 def _importaInLoturi(v, fisiere, grup):
-	"""HdsVpn.importa pe loturi de LOT_IMPORT servere (cu fisierele de alaturi in fiecare lot), cu progresul in _STARE:
-	pentru "toate" (pana la cateva mii de fisiere) memoria ramane mica si omul vede cat s-a pus. (reusit, mesaj)."""
+	"""HdsVpn.imports in batches of LOT_IMPORT servers (with the accompanying files in each batch), with progress in _STATE: for
+	"all" (up to several thousand files) the RAM remains low and the user sees how much has been added. (success, message)."""
 	servere = [(n, d) for n, d in fisiere if n.lower().endswith((".ovpn", ".conf"))]
 	alaturi = [(n, d) for n, d in fisiere if not n.lower().endswith((".ovpn", ".conf"))]
 	if len(servere) <= LOT_IMPORT:
@@ -1198,9 +1198,9 @@ def _importaInLoturi(v, fisiere, grup):
 
 
 def configureaza(fid, cod, cont, servere=None):
-	"""Porneste lucrarea care face profilurile pentru tara `cod` (contul din verificaCont). Numarul lucrarii sau None
-	daca merge alta. La reusita, _aplica() alege serverul si porneste VPN-ul. `servere`: "Servere pe tara" (3, 10 sau
-	0 = toate), tinut minte pentru furnizor inainte de pornire (pagina web il trimite odata cu tara)."""
+	"""Start job that makes profiles for country `cod` (account from verificaCont). Job number or None if
+	another is running. On success, _aplica() chooses server and starts VPN. `servere`: "Servers by country" (3,
+	10 or 0 = all), remembered for provider before startup (web page sends it with country)."""
 	v = _hv()
 	if fid not in FURNIZORI or not _COD.match(cod or ""):
 		return None
@@ -1214,7 +1214,7 @@ def configureaza(fid, cod, cont, servere=None):
 
 
 def _asteapta(numar=None, maxim=ASTEPTARE_LUCRARE_S):
-	"""Asteapta sfarsitul lucrarii `numar` (sau al oricarei lucrari); ultima lucrare (dict) sau None."""
+	"""Wait for end of job `numar` (or any job); last job (dict) or None."""
 	v = _hv()
 	pana = time.time() + maxim
 	while True:
@@ -1246,7 +1246,7 @@ def _dupa(numar, functie):
 
 
 def _aplica():
-	"""Dupa configurare: programele (instalate daca lipsesc), serverul ales in HdsVpn, VPN-ul pornit sau repornit."""
+	"""After configuration: the programs (installed if missing), the server chosen in HdsVpn, the VPN started or restarted."""
 	v = _hv()
 	g = _STARE["gata"]
 	if not g:
@@ -1259,7 +1259,7 @@ def _aplica():
 			_STARE["aplica"] = _("Oprește VPN-ul și alege apoi serverul din ecranul VPN.")
 			return
 		s = v.setari()
-	# programele felului acestui furnizor (nu ale furnizorului ales inainte in HdsVpn)
+	# the programs of this provider's type (not the provider chosen previously in HdsVpn)
 	if not v.programe().get(g["fel"], True):
 		numar = v.pornesteInstalarea(g["fel"])
 		u = _asteapta(numar) if numar is not None else None
@@ -1276,7 +1276,7 @@ def _aplica():
 
 
 def stergeDatele(fid):
-	"""Sterge de pe receptor contul acestui furnizor (cheia Mullvad, ori numele si parola salvate pentru el)."""
+	"""Deletes this provider's account from the receiver (Mullvad key, or the saved name and password for it)."""
 	v = _hv()
 	if fid == "mullvad":
 		_sterge(CALE_MULLVAD)
@@ -1292,7 +1292,7 @@ def stergeDatele(fid):
 	return False, _("Nu sunt date salvate pentru acest furnizor.")
 
 
-# ---------------------------------------------------------------- textele
+# ---------------------------------------------------------------- texts
 
 def textLucrare(nume):
 	if nume == LUCRARE_TARI:
@@ -1335,7 +1335,7 @@ def textNotaCont(fid):
 
 
 def textAjutor(fid):
-	"""Pe scurt, ce face receptorul (furnizorii cu cale oficiala) sau de unde iei fisierele (ceilalti)."""
+	"""In short, what the receiver does (providers with an official path) or where you get the files from (the others)."""
 	if fid == "mullvad":
 		return _("Mullvad: scrii numărul contului și alegi țara. Receptorul ia lista serverelor de la Mullvad și "
 			"folosește WireGuard.")

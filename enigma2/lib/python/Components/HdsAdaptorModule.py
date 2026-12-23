@@ -1,36 +1,36 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Modulele de acces puse ca scripturi in /usr/camscript apar in Acces conditionat ca orice modul (0.7.7). Doar in imaginea
-HDSatelit.
+"""Access modules placed as scripts in /usr/camscript appear in Conditional Access like any module (0.7.7). Only in HDSatelit
+image.
 
-Conventia aceea o folosesc managerele de module din Extensii si pachetele de module facute pentru ele: un script
-/usr/camscript/<id>.sh care stie cuvintele cam_up (pornire), cam_down (oprire) si cam_res (repornire), iar programul modulului
-sta in alt loc (de obicei /usr/bin). Lista din Acces conditionat (Components/HdsModuleAcces.py) citeste numai conventia OE-A,
-/etc/init.d/<fel>.<x> cu start, stop si restart, deci un astfel de modul nu aparea deloc, desi era instalat.
+That convention is used by module managers in Extensions and module packages made for them: a /usr/camscript/<id>.sh
+script that knows words cam_up (start), cam_down (stop) and cam_res (restart), while module program stays elsewhere (usually
+/usr/bin). List in Conditional Access (Components/HdsModuleAcces.py) reads only OE-A convention, /etc/init.d/<type>.<x>
+with start, stop and restart, so such a module didn't appear at all, even though it was installed.
 
-Aici imaginea scrie, pentru fiecare /usr/camscript/<id>.sh fara pereche, un script al ei, /etc/init.d/<fel>.<id> (fel = felul
-modulelor obisnuite, primul din HdsInterfeteCam.feluri), care trece start, stop si restart in cam_up, cam_down si cam_res. Restul
-merge ca la orice modul, fara nimic nou: lista si alegerea (legatura <fel>), pornirea la pornirea receptorului (rc), pagina web,
-diagnosticul modulului care nu porneste (Components/HdsModulNepornit.py).
+Here the image writes, for every /usr/camscript/<id>.sh without pair, its own script, /etc/init.d/<type>.<id> (type =
+type of usual modules, first from HdsInterfeteCam.types), which passes start, stop and restart to cam_up, cam_down and
+cam_res. Rest works like any module, nothing new: list and choice (link <type>), start at receiver boot (rc), web page,
+diagnostic of module that doesn't start (Components/HdsModulNepornit.py).
 
-Reguli:
-  - se citesc numai fisierele obisnuite (nu legaturi) aflate chiar in DOSAR, cu numele <id>.sh, id de forma buna si cuvintele
-    pornirii si opririi in ele (CERUTE); un fisier mai mare decat SCRIPT_MAXIM nu intra;
-  - scriptul nostru are SEMN pe al doilea rand; numai scripturile cu SEMN se scriu din nou sau se sterg. Un <fel>.<id> pus de
-    altcineva (de pilda chiar pachetul modulului, cu scriptul lui OE-A) nu se atinge niciodata;
-  - programele scrise in scriptul din DOSAR (caile absolute catre fisiere executabile, fara interpretorul lui si fara uneltele
-    sistemului) trec in scriptul nostru ca PROGRAM= (apoi P2_PROGRAM=...), ca lista sa vada procesul pornit
-    (HdsInterfeteCam._scriptul_porneste) si ca diagnosticul modulului care nu porneste sa gaseasca programul
-    (HdsModulNepornit.programe: variabilele ...PROGRAM);
-  - iesirea scriptului din DOSAR (si a programului pe care il lasa in fundal cu &) merge in /dev/null, nu in teava ecranului:
-    altfel teava ar ramane deschisa cat ruleaza modulul, iar ecranul ar astepta pana la termen; in JURNAL scriem numai un rand
-    pe comanda (ora, cuvantul, scriptul), ca jurnalul sa nu creasca cu iesirea modulului;
-  - cand scriptul din DOSAR dispare (pachetul lui scos), scriptul nostru se sterge; daca legatura felului arata spre el, trece pe
-    <fel>.None, ca la alegerea Niciunul;
-  - nimic nu se porneste si nu se opreste aici; configurarea modulului nu se citeste.
-Se cheama din HdsModuleAcces (inainte de lista aratata si dupa pornirea interfetei). Merge si pe PC (probele: `sistem` cu o
-radacina de proba). Nu arunca."""
+Rules:
+  - Only usual files (not links) located right in FOLDER are read, with name <id>.sh, id of good form and start/stop
+    words in them (REQUIRED); a file larger than SCRIPT_MAXIMUM does not enter;
+  - Our script has FLAG on second line; only scripts with FLAG are rewritten or deleted. A <type>.<id> placed by
+    someone else (e.g., the module package itself, with its OE-A script) is never touched;
+  - programs written in the script from FOLDER (absolute paths to executable files, without its interpreter and without system tools)
+    pass into our script as PROGRAM= (then P2_PROGRAM=...), so that the list sees the started process
+    (HdsInterfeteCam._scriptul_porneste) and so that the diagnostics of the module that fails to start finds the program
+    (HdsModulNepornit.programe: the ...PROGRAM variables);
+  - the output of the script from FOLDER (and of the program it leaves in the background with &) goes to /dev/null, not to the screen
+    pipe: otherwise the pipe would remain open while the module runs, and the screen would wait until timeout; in LOG we write only one line
+    per command (time, keyword, script), so that the log does not grow with the module output;
+  - when the script from FOLDER disappears (its package removed), our script deletes itself; if the kind link points to it, it switches
+    to <kind>.None, like choosing None;
+  - nothing starts or stops here; module configuration is not read. Called from
+HdsModuleAcces (before the displayed list and after interface boot). Works on PC too (tests: `sistem` with a
+test root). Does not raise."""
 import os
 import posixpath
 import re
@@ -39,24 +39,25 @@ import threading
 try:
 	from Components.HdsInterfeteCam import DOSAR_SCRIPTURI, SCRIPT_MAXIM, SUFIX_GOL, TIPAR_FEL_PRINCIPAL, Sistem, \
 		_CALE_ABSOLUTA, _desface, curata_nume, feluri, variabile_script
-except ImportError:  # probe pe PC: modulul incarcat din dosarul Components
+except ImportError:  # PC tests: module loaded from the Components folder
 	from HdsInterfeteCam import DOSAR_SCRIPTURI, SCRIPT_MAXIM, SUFIX_GOL, TIPAR_FEL_PRINCIPAL, Sistem, \
 		_CALE_ABSOLUTA, _desface, curata_nume, feluri, variabile_script
 
 DOSAR = '/usr/camscript'
+PORNIRE = '/etc/startcam.sh'
 EXTENSIE = '.sh'
 SEMN = '# hdsatelit-adaptor: '
 JURNAL = '/tmp/hds-module-adaptor.log'
 INTERPRETOR_IMPLICIT = '/bin/sh'
-# cuvintele conventiei: start, stop, restart (OE-A) -> cuvantul scriptului din DOSAR
+# convention keywords: start, stop, restart (OE-A) -> the script keyword from FOLDER
 CUVINTE = (('start', 'cam_up'), ('stop', 'cam_down'), ('restart|reload|force-reload', 'cam_res'))
 CERUTE = ('cam_up', 'cam_down')
 SCRIPTURI_MAXIM = 32
 PROGRAME_MAXIM = 4
 DESCRIERE_MAXIM = 60
-CAP_MAXIM = 256              # cat se citeste din scripturile felului ca sa se vada SEMN-ul
-_ID_BUN = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$')        # acelasi tipar ca sufixul din HdsModuleAcces
-_CALE_BUNA = re.compile(r'^/[A-Za-z0-9_.+/-]{1,200}$')              # fara spatii, $, ghilimele: se scrie in script asa cum e
+CAP_MAXIM = 256              # how much is read from the kind scripts to see the SIGN
+_ID_BUN = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$')        # same pattern as the suffix in HdsModuleAcces
+_CALE_BUNA = re.compile(r'^/[A-Za-z0-9_.+/-]{1,200}$')              # no spaces, $, quotes: written in the script as is
 _DESCRIERE = re.compile(r'''^[ \t]*OSD[ \t]*=[ \t]*["']?([^"'\n]*)''', re.M)
 _SEMNE_DESCRIERE = re.compile(r'[^A-Za-z0-9 ._+()-]')
 _lacat = threading.Lock()
@@ -64,6 +65,48 @@ _lacat = threading.Lock()
 
 def _jurnal(text):
 	print("[HdsAdaptorModule] %s" % text)
+
+
+def _comenzi_pornire(text, imparte):
+	# Only literal commands. Arguments to echo, comments and stop commands
+	# must never be treated as startup choices.
+	for linie in text.splitlines():
+		cmd = []
+		for c in imparte(linie) + [';']:
+			if c not in (';', '&', '&&', '||'):
+				cmd.append(c)
+				continue
+			if not cmd:
+				continue
+			if cmd[0] in ('exit', 'return'):
+				return
+			if cmd[0] == 'exec':
+				cmd.pop(0)
+			if cmd and cmd[0] in ('sh', INTERPRETOR_IMPLICIT):
+				cmd.pop(0)
+			if cmd and cmd[0].startswith('/'):
+				yield cmd[0], cmd[1] if len(cmd) > 1 else ''
+			cmd = []
+
+
+def pornire_externa(sistem, st, imparte):
+	"""Match a startup command to one running module without running the script."""
+	if not TIPAR_FEL_PRINCIPAL.search(st.fel) or not os.path.isfile(sistem.cale(PORNIRE)):
+		return None
+	text = sistem.citeste(PORNIRE, SCRIPT_MAXIM + 1)
+	if len(text) > SCRIPT_MAXIM:
+		return None
+	comenzi = set(_comenzi_pornire(text, imparte))
+	cai = {cale for cale, actiune in comenzi}
+	tinte = []
+	for e in st.pornite():
+		script = DOSAR + '/' + e.sufix + EXTENSIE
+		if any((script, actiune) in comenzi for actiune in ('cam_up', 'cam_startup', 'start')):
+			if sistem.citeste(e.cale, CAP_MAXIM).splitlines()[1:2] == [SEMN + script]:
+				tinte.append(e)
+		elif (e.cale, 'start') in comenzi or sistem.legatura('/proc/%d/exe' % e.pids[0]) in cai:
+			tinte.append(e)
+	return tinte[0] if len(tinte) == 1 else None
 
 
 def _fel_principal(sistem):
@@ -74,7 +117,7 @@ def _fel_principal(sistem):
 
 
 def _interpretor(sistem, text):
-	"""calea din #! a scriptului, daca e un program de pe receptor cu forma buna; altfel INTERPRETOR_IMPLICIT"""
+	"""path from #! of the script, if it is a program on the receiver with the correct form; otherwise INTERPRETOR_IMPLICIT"""
 	if text.startswith('#!'):
 		prima = text[2:].split('\n', 1)[0].split()
 		if prima and _CALE_BUNA.match(prima[0]) and sistem.executabil(prima[0]):
@@ -83,8 +126,8 @@ def _interpretor(sistem, text):
 
 
 def programe(sistem, text):
-	"""Caile absolute din script (cu variabilele simple desfacute) care sunt fisiere executabile pe receptor, fara
-	interpretorul scriptului, fara uneltele sistemului (aceeasi tinta ca interpretorul, adica busybox) si fara scripturi."""
+	"""Absolute paths from the script (with simple variables resolved) that are executable files on the receiver, without
+	the script interpreter, without system tools (the same target as the interpreter, i.e., busybox) and without scripts."""
 	interpretor = sistem.tinta(_interpretor(sistem, text))
 	rez = []
 	for m in _CALE_ABSOLUTA.finditer(_desface(text, variabile_script(text))):
@@ -105,15 +148,32 @@ def programe(sistem, text):
 
 
 def descriere(text, ident):
-	"""numele aratat: OSD="..." din script (conventia managerelor), curatat; altfel id-ul"""
+	"""displayed name: OSD="..." from the script (manager convention), cleaned up; otherwise the id"""
 	m = _DESCRIERE.search(text)
 	d = _SEMNE_DESCRIERE.sub('', curata_nume(m.group(1), DESCRIERE_MAXIM)).strip() if m else ''
 	return d or ident
 
 
-def text_adaptor(cale, descriere_, programe_, interpretor=INTERPRETOR_IMPLICIT):
-	"""Scriptul nostru /etc/init.d/<fel>.<id> pentru scriptul `cale` din DOSAR. Toate valorile scrise au forma verificata
-	(_CALE_BUNA, _SEMNE_DESCRIERE), deci nu pot schimba sensul scriptului."""
+def _dosar_jurnal(cale, text):
+	"""Only use the package default when the launcher has no directory override."""
+	if not posixpath.basename(cale).lower().startswith('oscam_'):
+		return None
+	if not re.search(r'(?:^|[\s"\'=])(?:-c|--config-dir)', text):
+		return '/etc/tuxbox/config'
+	try:
+		from Components.HdsModuleAcces import dosar_configurare_din_script
+	except ImportError:
+		from HdsModuleAcces import dosar_configurare_din_script
+	# Inline case arms and shell functions can put the launch on their first line.
+	text = re.sub(r'(?m)^[ \t]*(?:(?:cam_\w+\|)*cam_up\)|cam_up\s*\(\s*\)\s*\{)[ \t]*', '', text)
+	dosar = dosar_configurare_din_script(text)
+	if dosar and _CALE_BUNA.fullmatch(dosar):
+		return dosar
+
+
+def text_adaptor(cale, descriere_, programe_, interpretor=INTERPRETOR_IMPLICIT, text_script=''):
+	"""Our script /etc/init.d/<type>.<id> for script `cale` in FOLDER. All written values have the verified form (_GOOD_PATH,
+	_DESCRIPTION_SIGNS), so they cannot change the script's meaning."""
 	r = ['#!/bin/sh',
 		SEMN + cale,
 		'# Short-Description: ' + descriere_,
@@ -127,7 +187,13 @@ def text_adaptor(cale, descriere_, programe_, interpretor=INTERPRETOR_IMPLICIT):
 		r.append('\t%s) CUVANT=%s ;;' % (oe, cuvant))
 	r += ['\t*) echo "Usage: $0 {start|stop|restart}"; exit 1 ;;',
 		'esac',
-		'[ -f "$SCRIPT" ] || { echo "$SCRIPT: not found"; exit 1; }',
+		'[ -f "$SCRIPT" ] || { echo "$SCRIPT: not found"; exit 1; }']
+	dosar = _dosar_jurnal(cale, text_script)
+	if dosar:
+		# Both init and the UI use this wrapper. A log setup failure must never block start.
+		r.append('[ "$CUVANT" = cam_down ] || PYTHONPATH=/usr/lib/enigma2/python/Components '
+			'/usr/bin/python3 -P -m HdsAccesLocal --jurnal-adaptor %s > /dev/null 2>&1 || :' % dosar)
+	r += [
 		'echo "$(date \'+%Y-%m-%d %H:%M:%S\') $1: $SCRIPT $CUVANT" >> ' + JURNAL,
 		'exec %s "$SCRIPT" "$CUVANT" < /dev/null > /dev/null 2>&1' % interpretor,
 		'']
@@ -135,7 +201,7 @@ def text_adaptor(cale, descriere_, programe_, interpretor=INTERPRETOR_IMPLICIT):
 
 
 def scripturi_dosar(sistem):
-	"""{id: (cale, text)} pentru scripturile bune din DOSAR (vezi Regulile)"""
+	"""{id: (path, text)} for good scripts from FOLDER (see Rules)"""
 	try:
 		nume = sorted(sistem.listeaza(DOSAR))
 	except (OSError, IOError):
@@ -163,7 +229,7 @@ def scripturi_dosar(sistem):
 
 
 def ale_noastre(sistem, fel):
-	"""{id: text} pentru scripturile noastre <fel>.<id> din DOSAR_SCRIPTURI (cele cu SEMN pe al doilea rand)"""
+	"""{id: text} for our scripts <type>.<id> from DOSAR_SCRIPTURI (those with SIGN on the second line)"""
 	try:
 		nume = sorted(sistem.listeaza(DOSAR_SCRIPTURI))
 	except (OSError, IOError):
@@ -186,7 +252,7 @@ def ale_noastre(sistem, fel):
 
 
 def _scrie(sistem, p, text):
-	"""fisierul `p` (executabil) dintr-o bucata: fisier nou langa el, apoi os.replace"""
+	"""file `p` (executable) in one piece: new file next to it, then os.replace"""
 	c = sistem.cale(p)
 	dosar, nume = os.path.split(c)
 	nou = os.path.join(dosar, '.%s.hds-%d' % (nume, os.getpid()))
@@ -204,7 +270,7 @@ def _scrie(sistem, p, text):
 
 
 def _leaga(sistem, p, tinta):
-	"""legatura `p` spre `tinta` dintr-o bucata (ca SistemAcces.pune_legatura)"""
+	"""link `p` to `tinta` in one piece (like SistemAcces.pune_legatura)"""
 	pune = getattr(sistem, 'pune_legatura', None)
 	if pune is not None:
 		pune(p, tinta)
@@ -244,7 +310,7 @@ def _plan_local(sistem, generatie=0):
 	for ident in sorted(dorite):
 		cale, text = dorite[ident]
 		s.urmarite.clear()
-		dorit = text_adaptor(cale, descriere(text, ident), programe(s, text), _interpretor(s, text))
+		dorit = text_adaptor(cale, descriere(text, ident), programe(s, text), _interpretor(s, text), text)
 		dependente = tuple(sorted(s.urmarite | {cale}))
 		p = DOSAR_SCRIPTURI + '/' + fel + '.' + ident
 		if ident in noastre:
@@ -314,9 +380,9 @@ def _sincronizeaza(sistem):
 
 
 def sincronizeaza(sistem=None):
-	"""Scrie, rescrie sau sterge scripturile noastre dupa ce e in DOSAR. Intoarce [(fapta, nume)]: ('scris', <fel>.<id>),
-	('sters', <fel>.<id>), ('legatura', <fel>.None). Cand DOSAR lipseste (cazul obisnuit) citeste numai capetele scripturilor
-	felului (CAP_MAXIM), ca sa stearga scripturile noastre ramase. Nu arunca."""
+	"""Write, rewrite or delete our scripts after what is in FOLDER. Returns [(action, name)]: ('written', <type>.<id>),
+	('deleted', <type>.<id>), ('link', <type>.None). When FOLDER is missing (usual case) it only reads the headers of the type's
+	scripts (CAP_MAXIM), to delete our remaining scripts. Does not raise."""
 	try:
 		with _lacat:
 			facute = _sincronizeaza(sistem or Sistem())

@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 import NavigationInstance
 from time import localtime, mktime, gmtime
 from ServiceReference import ServiceReference

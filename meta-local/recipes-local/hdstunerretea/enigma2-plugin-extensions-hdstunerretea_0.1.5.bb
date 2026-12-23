@@ -21,7 +21,7 @@ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-2.0-only;md5=801f80980d171d
 PV = "0.1.5"
 # r1 (NEU1212A 15.12): 0.1.5 a TRD1212A + .pyc-urile PYC1412A (r2.pyc1512a pe 0.1.4).
 PR = "r1.pyc1512a.trd1212a"
-PR:append = ".dab1212a1"
+PR:append = ".dab1212a1.trp1312a1"
 
 SRC_URI = " \
     file://__init__.py file://clienti.py file://contor8001.py file://diseqc.py file://dvb.py \

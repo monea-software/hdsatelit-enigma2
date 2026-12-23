@@ -2,15 +2,15 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsIptvArhiva (0.7.5): „Emisiunile trecute” ale unui canal de internet care are arhiva la furnizor (Xtream, tv_archive). Se deschide
-# din lista de canale: MENU pe canal > „Emisiunile trecute”, randul apare numai la canalele cu arhiva. Un singur ecran: emisiunile din
-# arhiva, cea mai noua sus (si cea de acum, de la inceput), descrierea celei alese, OK sau VERDE o porneste. Inapoi la televizorul in
-# direct: canalul ales din nou in lista.
-# Lista se cere serverului NUMAI cand se deschide ecranul, pe un fir (Components/HdsIptvClient.programeArhiva); nimic in fundal.
-# Redarea trece prin releu (Components/HdsIptvAdrese.py) cu cheia a<id>-<AAAALLZZHHMM>-<minute>: parola nu intra in referinta.
-# Optional: config.usage.hds_iptv_arhiva (Da din fabrica; Meniu > Setari > Surse Internet > functii, web /settings?id=hds_iptv_functii).
-# Pereche web: /iptv, sectiunea „Emisiunile trecute” a canalului de pe televizor (HdsWebControl/internet_web.py, /api/iptv-archive).
-# Partea de sus (fara enigma2) se probeaza pe PC: depozitul de unelte, teste/test_iptv_ipi_075.py.
+# HdsIptvArhiva (0.7.5): "Past programs" of an internet channel that has an archive at the provider (Xtream, tv_archive). Opened from the
+# channel list: MENU on channel > "Past programs", the row appears only for channels with an archive. Single screen: programs from the archive,
+# newest at the top (and the current one, from the beginning), description of the selected one, OK or GREEN starts it. Back to live TV: the
+# chosen channel again in the list. The list
+# is requested from the server ONLY when the screen opens, on a thread (Components/HdsIptvClient.programeArhiva); nothing in the
+# background. Playback goes through the relay (Components/HdsIptvAdrese.py) with the key a<id>-<AAAALLZZHHMM>-<minutes>: the password
+# is not in the reference. Optional: config.usage.hds_iptv_arhiva (Yes by default; Menu > Settings > Internet Sources > functions, web
+# /settings?id=hds_iptv_functii). Web pair: /iptv, "Past programs" section of the channel on the TV (HdsWebControl/internet_web.py, /api/iptv-archive).
+# The top part (without enigma2) is tested on PC: tools repository, tests/test_iptv_ipi_075.py.
 
 import os
 import threading
@@ -29,13 +29,13 @@ T_FARA_ARHIVA = N_("Canalul nu are arhivă la furnizor.")
 
 _ZILE = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 _lacat = threading.Lock()
-_arhive = {}    # sursa -> (semnul fisierului, {cheie: zile}); numai canalele cu arhiva, deci putin
+_arhive = {}    # source -> (file sign, {key: days}); only channels with archive, so few
 
 
 def _t(text):
 	try:
 		return _(text)
-	except NameError:  # probele de pe PC
+	except NameError:  # PC tests
 		return text
 
 
@@ -48,8 +48,8 @@ def _semn(sid):
 
 
 def zileCanal(sid, cheie):
-	"""Zilele de arhiva ale canalului (campul „arhiva” pus la improspatarea listei), 0 fara arhiva. Lista sursei se citeste o data pe
-	fisier si se tin minte numai canalele cu arhiva."""
+	"""Archive days of the channel ("archive" field set at list refresh), 0 without archive. The source list is read once per file
+	and only channels with archive are remembered."""
 	semn = _semn(sid)
 	if semn is None:
 		return 0
@@ -79,8 +79,8 @@ def activ():
 
 
 def canalCuArhiva(ref_text):
-	"""(sursa, sid, cheie, zile) pentru un canal Xtream de aici cu arhiva, altfel None. O emisiune din arhiva care se reda (cheia a<id>-...)
-	da canalul ei (l<id>). Fara cereri in retea."""
+	"""(source, sid, key, days) for an Xtream channel from here with archive, otherwise None. A program from the archive that is playing (key a<id>-...)
+	gives its channel (l<id>). No network requests."""
 	if not ref_text or not activ():
 		return None
 	sid, cheie = I.desparteCale(ref_text)
@@ -96,7 +96,7 @@ def canalCuArhiva(ref_text):
 
 
 def textZi(ts, acum=None):
-	"""„Azi”, „Ieri” sau „Lun 10.11” (ora receptorului)."""
+	""""Today", "Yesterday" or "Mon 10.11" (receiver time)."""
 	acum = time.time() if acum is None else acum
 	zi = time.localtime(ts)
 	azi = time.localtime(acum)
@@ -111,7 +111,7 @@ def textZi(ts, acum=None):
 
 
 def randProgram(p, acum=None):
-	"""Un rand al listei: „Azi 19:00-20:00  Titlu” (si „acum, de la inceput” la emisiunea de acum)."""
+	"""A list row: "Today 19:00-20:00 Title" (and "now, from the beginning" for the current program)."""
 	a, b = time.localtime(p["inceput"]), time.localtime(p["sfarsit"])
 	rand = "%s %02d:%02d-%02d:%02d  %s" % (textZi(p["inceput"], acum), a.tm_hour, a.tm_min, b.tm_hour, b.tm_min, p.get("titlu") or "-")
 	if p.get("acum"):
@@ -120,27 +120,27 @@ def randProgram(p, acum=None):
 
 
 def numeArhiva(nume_canal, p, acum=None):
-	"""Numele aratat pe bara cat se reda emisiunea: „Canal · Titlu (Azi 19:00)”."""
+	"""Name shown on the bar while the program is playing: "Channel · Title (Today 19:00)"."""
 	a = time.localtime(p["inceput"])
-	# doua puncte in nume merg (numele e restul referintei, ca la „RO: PRO TV”)
+	# colons in names work (the name is the rest of the reference, like in "RO: PRO TV")
 	return "%s · %s (%s %02d:%02d)" % (nume_canal or "", p.get("titlu") or "-", textZi(p["inceput"], acum), a.tm_hour, a.tm_min)
 
 
 def numeCanal(ref_text, sid, cheie):
-	"""Numele canalului pentru titlu si web: din referinta (la o emisiune din arhiva, partea dinainte de „ · ”), altfel din grupele lui."""
+	"""Channel name for title and web: from the reference (for an archived program, the part before " · "), otherwise from its groups."""
 	parti = (ref_text or "").split(":", 10)
 	nume = ""
 	if len(parti) > 10 and ":" in parti[10]:
 		nume = parti[10].split(":", 1)[1].split(" · ", 1)[0].strip()
 	if not nume:
-		din_buchete = getattr(I, "numeDinBuchete", None)   # 0.7.5 (IPT); fara el, cheia
+		din_buchete = getattr(I, "numeDinBuchete", None)   # 0.7.5 (IPT); without it, the key
 		nume = din_buchete(I.caleCanal(sid, cheie)) if din_buchete is not None else ""
 	return nume or cheie
 
 
 def refArhiva(ref_canal_text, sid, cheie_arhiva, nume):
-	"""Referinta de redare a emisiunii: acelasi player ca al canalului (4097/5001/5002), numere proprii (bara nu arata ghidul canalului
-	in direct peste emisiunea veche), calea releului cu cheia emisiunii, numele la coada."""
+	"""Program playback reference: same player as the channel's (4097/5001/5002), own numbers (the bar does not show the live channel
+	guide over the old program), relay path with the program key, name at the end."""
 	tip = (ref_canal_text or "4097").split(":", 1)[0]
 	if not tip.isdigit():
 		tip = "4097"
@@ -149,7 +149,7 @@ def refArhiva(ref_canal_text, sid, cheie_arhiva, nume):
 
 
 class _Cerere(object):
-	"""Lista emisiunilor ceruta pe un fir; ecranul se uita la ea cu un ceas (fara apeluri din fir in enigma2)."""
+	"""Program list requested on a thread; the screen watches it with a clock (no calls from the thread in enigma2)."""
 
 	def __init__(self, s, cheie):
 		self.rez = None
@@ -166,16 +166,16 @@ class _Cerere(object):
 		except C.EroareIptv as e:
 			self.eroare = e.pentruOm()
 		except Exception as e:
-			# numai felul erorii: textul ar putea cuprinde adresa
+			# only the error type: the text might include the address
 			print("[HdsIptvArhiva] %s" % type(e).__name__)
 			self.eroare = C.E_NU_RASPUNDE
 		self.gata = True
 
 
 try:
-	import enigma  # noqa: F401 (pe PC lipseste: Screens.Screen nu se incarca acolo, iar partea de sus se probeaza fara el)
+	import enigma  # noqa: F401 (missing on PC: Screens.Screen does not load there, and the top part is tested without it)
 	from Screens.Screen import Screen
-except ImportError:  # probele de pe PC
+except ImportError:  # PC tests
 	Screen = object
 
 

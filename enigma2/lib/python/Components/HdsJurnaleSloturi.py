@@ -2,19 +2,19 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsJurnaleSloturi.py: „Jurnalele celorlalte sloturi”, fara ecran. Il folosesc ecranul de pe receptor
-# (Screens/HdsJurnaleSloturi.py) si pagina web /logs-slots (Plugins/Extensions/HdsWebControl/sloturi_web.py), deci
-# amandoua vad acelasi lucru si fac acelasi lucru.
+# HdsJurnaleSloturi.py: "Logs of other slots", without screen. Used by the receiver screen
+# (Screens/HdsJurnaleSloturi.py) and the /logs-slots web page (Plugins/Extensions/HdsWebControl/sloturi_web.py), so
+# both see the same thing and do the same thing.
 #
-# Cand o imagine dintr-un alt slot nu porneste, pasii pornirilor ei, rapoartele porniri ratate si jurnalele de cadere
-# raman in slotul ei. Aici: o singura lucrare odata, pe un fir, prin programul tools/hds-raport.sh (acelasi care scrie si
-# trimite raportul pornirii ratate, independent de enigma2):
-#   cauta()  sloturile gasite (hds-raport.sh sloturi cauta: dosarele multiboot linuxrootfsN, alte radacini pe discuri si pe
-#            memoria interna, montate numai pentru citire);
-#   pune()   un singur raport cu tot ce au lasat sloturile, pus pe stick si trimis (hds-raport.sh sloturi pune): o
-#            singura apasare, fara alegeri; fara retea raportul ramane in receptor si pleaca singur la pornirea urmatoare.
-# stare() spune ce se intampla si rezultatul, cu textele gata de aratat. Fisierul nu importa nimic din enigma2 la
-# incarcare: probele de pe PC dau programul lor (PROGRAM).
+# When an image from another slot does not start, its boot steps, failed boot reports and crash logs remain in its
+# slot. Here: one job at a time, on a thread, via the tools/hds-raport.sh program (the same one that writes and sends
+# the failed boot report, independent of enigma2): search()
+#   found slots (hds-raport.sh slots search: multiboot linuxrootfsN folders, other roots on disks and internal memory,
+#            mounted read-only); put() a single report
+#   with everything the slots left, put on the stick and sent (hds-raport.sh slots put): a single press, no
+#            choices; without network the report remains in the receiver and leaves by itself at the next boot. state()
+# says what is happening and the result, with texts ready to show. The file imports nothing from enigma2
+# on load: PC tests provide their program (PROGRAM).
 
 import os
 import subprocess
@@ -35,7 +35,7 @@ def _(text):
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_): textul se traduce la folosire."""
+	"""Marker for xgettext (--keyword=N_): text is translated at use."""
 	return text
 
 
@@ -58,16 +58,16 @@ ETICHETA_COD = N_("Codul raportului")
 
 
 class Lucrare(object):
-	"""O singura lucrare odata (cautare sau punere), pe un fir; starea se citeste oricand."""
+	"""Single job at a time (find or put), on a thread; status is read anytime."""
 
 	def __init__(self, program=None, ruleaza=None):
 		self.program = program or PROGRAM
 		self.ruleaza = ruleaza or self._ruleaza
 		self.zavor = threading.Lock()
-		self.fel = ""           # cauta / pune: lucrarea in curs sau ultima
+		self.fel = ""           # find / put: current or last job
 		self.merge = False
-		self.sloturi = None     # lista de dictionare, dupa ultima cautare
-		self.rezultat = None    # dictionarul ultimei puneri (fisier, stick, cod, motiv)
+		self.sloturi = None     # list of dictionaries, after last find
+		self.rezultat = None    # dictionary of last put (file, stick, code, reason)
 		self.cand = 0
 
 	def _ruleaza(self, argumente, termen):
@@ -76,7 +76,7 @@ class Lucrare(object):
 		return p.stdout.decode("utf-8", "replace")
 
 	def porneste(self, fel):
-		"""Porneste cautarea sau punerea; False daca alta lucrare merge acum."""
+		"""Starts find or put; False if another job is running now."""
 		with self.zavor:
 			if self.merge:
 				return False
@@ -100,7 +100,7 @@ class Lucrare(object):
 				self.sloturi = citesteSloturi(iesire)
 			else:
 				self.rezultat = citesteRezultat(iesire)
-				# dupa punere, lista ramane cea de dinainte (sloturile nu se schimba)
+				# after put, list remains the previous one (slots do not change)
 			self.cand = time.time()
 			self.merge = False
 
@@ -110,7 +110,7 @@ class Lucrare(object):
 
 
 def citesteSloturi(iesire):
-	"""Randurile „slot|nume|imagine|porniri|rapoarte|caderi” -> lista; None cand programul lipseste."""
+	"""Rows "slot|name|image|starts|reports|crashes" -> list; None if program is missing."""
 	if iesire is None:
 		return None
 	lista = []
@@ -129,7 +129,7 @@ def citesteSloturi(iesire):
 
 
 def citesteRezultat(iesire):
-	"""Randurile cheie=valoare ale lui „sloturi pune” -> dictionar; {"motiv": "program"} cand programul lipseste."""
+	"""Key=value rows of "slots put" -> dictionary; {"reason": "program"} if program is missing."""
 	if iesire is None:
 		return {"motiv": "program"}
 	d = {}
@@ -141,7 +141,7 @@ def citesteRezultat(iesire):
 
 
 def textSloturi(sloturi):
-	"""Textul listei, gata de aratat."""
+	"""List text, ready to show."""
 	if sloturi is None:
 		return _(LIPSA_PROGRAM)
 	if not sloturi:
@@ -150,7 +150,7 @@ def textSloturi(sloturi):
 
 
 def textRezultat(r):
-	"""Textul rezultatului punerii: unde e raportul si daca a plecat."""
+	"""Result text of put operation: where the report is and if it was sent."""
 	if not r:
 		return ""
 	motiv = r.get("motiv", "")
@@ -167,7 +167,7 @@ def textRezultat(r):
 
 
 def codRezultat(r):
-	"""Codul raportului trimis (6 cifre), sau "" cand nu a plecat."""
+	"""Sent report code (6 digits), or "" if not sent."""
 	cod = (r or {}).get("cod", "")
 	return cod if cod.isdigit() else ""
 

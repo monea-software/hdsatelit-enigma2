@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Pregateste octetii modulelor folosite tarziu, fara sa execute codul lor.
+"""Prepares bytes of modules used late, without executing their code.
 
-Incarcatorul obisnuit valideaza si executa modulul pe firul apelantului.
-Cache-ul inlocuieste numai citirea unui fisier local neschimbat.
+The regular loader validates and executes the module on the caller's thread.
+The cache replaces only the reading of an unchanged local file.
 """
 import os
 import sys
@@ -48,21 +48,23 @@ MODULE = (
 	'Cryptodome.Cipher.__init__', 'Crypto.Cipher.__init__',
 	'Cryptodome.Util._raw_api', 'Crypto.Util._raw_api',
 	'Plugins.Extensions.XStreamity.liveplayer',
-	# JRZ0112C, 0.8.0: importuri tarzii pe firul interfetei, cu disc lent (get_data in stiva paznicului): skin._Tema
-	# (4ab77a83, 7.2 s), Converter numarCanal (0db9869d, 4.7 s), InfoBarGenerics._hdsAjutorSageata (f48363a8),
-	# Ipkg._golesteCacheOpkg (2fee246b, iowait 37%), HdsModuleAcces.semn_scripturi (0aff1d91, 12.5 s, iowait 56%)
+	# JRZ0112C, 0.8.0: late imports on the interface thread, with slow disk (get_data in guard stack): skin._Theme
+	# (4ab77a83, 7.2 s), Converter numarCanal (0db9869d, 4.7 s), InfoBarGenerics._hdsArrowHelp (f48363a8),
+	# Ipkg._clearOpkgCache (2fee246b, iowait 37%), HdsModuleAcces.semn_scripturi (0aff1d91, 12.5 s, iowait 56%)
 	'Components.HdsTemaExterna', 'Components.Converter.HdsInfo', 'Components.HdsSageti',
 	'Components.HdsCuratenie', 'Components.HdsAdaptorModule',
 )
-# bytecode-ul se scrie aici, pe firul de pregatire, nu la primul import pe firul interfetei: pachetul GT IPTV Player Pro
-# vine fara .pyc, iar primul import al modulelor lui scria __pycache__ pe firul principal (3-4 s pe SF8008,
-# grupurile 36f1f6e9 si 105a7cc7 din 29.11; TODO 15.11 11:33 FRY)
+# bytecode is written here, on the preparation thread, not at the first import on the interface thread: the GT IPTV Player Pro
+# package comes without .pyc, and the first import of its modules wrote __pycache__ on the main thread (3-4 s on
+# SF8008, groups 36f1f6e9 and 105a7cc7 from 29.11; TODO 15.11 11:33 FRY)
 _COMPILA = frozenset(('Plugins.Extensions.ElieSatPanel.assets.common.News',) +
 	tuple(n for n in MODULE if n.startswith('Plugins.Extensions.GTIPTVPlayerPro.')))
 _cache = {}
 _octeti = 0
 _original = None
 _originalFaraSursa = None
+_creeazaOriginal = None
+_codOriginal = None
 _pornit = False
 _pregatireAmanata = False
 _generatie = 0
@@ -101,7 +103,7 @@ def _pregatesteDirectoare(radacina):
 		if cale != radacina and not cale.startswith(radacina + os.sep):
 			continue
 		try:
-			# FileFinder doar cauta o specificatie; niciun modul nu este executat.
+			# FileFinder only searches for a specification; no module is executed.
 			finder.find_spec('__hds_pregatire_import__')
 		except OSError:
 			pass
@@ -129,13 +131,30 @@ def _citesteCuSemn(loader, path, original):
 			if len(r) > 2:
 				acelasi = r[2] is not None and _codPregatit is not None and _codPregatit._proaspat(r[2])
 			else:
-				# Compatibilitate cu intrarile vechi din aceeasi sesiune Python.
+				# Compatibility with old entries from the same Python session.
 				acelasi = _semn(path) == r[0]
 			if acelasi:
 				return r[1]
 		except OSError:
 			pass
 	return original(loader, path)
+
+
+def _codCuSursa(loader, fullname):
+	try:
+		return _codOriginal(loader, fullname)
+	except (ValueError, EOFError, ImportError) as exc:
+		# A valid header may hide a damaged marshal payload. Only retry
+		# decoding failures in the standard loader, never module execution.
+		from importlib import _bootstrap_external, machinery
+		tb = exc.__traceback__
+		while tb.tb_next:
+			tb = tb.tb_next
+		decode = getattr(_bootstrap_external, "_compile_bytecode", None)
+		if type(loader) is not machinery.SourceFileLoader or tb.tb_frame.f_code is not getattr(decode, "__code__", None):
+			raise
+		print("[HdsImportPregatit] %s: %s, .pyc -> .py" % (fullname, type(exc).__name__))
+	return loader.source_to_code(loader.get_data(loader.path), loader.path)
 
 
 def _citeste(loader, path):
@@ -146,6 +165,33 @@ def _citesteFaraSursa(loader, path):
 	return _citesteCu(loader, path, _originalFaraSursa)
 
 
+def _creeazaExtensia(loader, spec):
+	"""LOT2212J (RAJ1412C): a binary module for another processor never loads. A package had put a 64-bit
+	Components/VariableText.so beside our VariableText.py, Python prefers the .so, and on 32-bit receivers the interface
+	did not start at all. The Python module with the same name, in the same folder, is loaded in its place; the file
+	stays where it is. Only an import that failed pays for the check."""
+	try:
+		return _creeazaOriginal(loader, spec)
+	except ImportError:
+		from importlib import machinery
+		from Tools.Import import _antetELF
+		cale = spec.origin or ""
+		proces = _antetELF("/proc/self/exe")
+		if not cale.endswith(".so") or proces is None or _antetELF(cale) == proces:
+			raise
+		baza = os.path.join(os.path.dirname(cale), spec.name.rpartition(".")[2])
+		for sufixe, clasa in ((machinery.SOURCE_SUFFIXES, machinery.SourceFileLoader),
+				(machinery.BYTECODE_SUFFIXES, machinery.SourcelessFileLoader)):
+			for sufix in sufixe:
+				if os.path.isfile(baza + sufix):
+					print("[HdsImportPregatit] %s: %s is for another processor, using %s" % (
+						spec.name, os.path.basename(cale), os.path.basename(baza + sufix)))
+					# importlib reads the loader again after this step, so the rest is the import of that file
+					spec.loader, spec.origin, spec.cached = clasa(spec.name, baza + sufix), baza + sufix, None
+					return spec.loader.create_module(spec)
+		raise
+
+
 def _pregateste(radacina, generatie):
 	global _cache, _octeti, _codPregatit
 	from importlib.util import cache_from_source
@@ -154,7 +200,7 @@ def _pregateste(radacina, generatie):
 	except ModuleNotFoundError as exc:
 		if exc.name != 'py_compile':
 			raise
-		# Compilarea anticipata este optionala; sursele se pot pregati si fara ea.
+		# Pre-compilation is optional; sources can be prepared without it.
 		py_compile = None
 	try:
 		from Components import HdsCodPregatit
@@ -181,7 +227,7 @@ def _pregateste(radacina, generatie):
 					py_compile.compile(py, doraise=True)
 			except (OSError, ValueError, py_compile.PyCompileError):
 				pass
-		# Cu sursa prezenta, incarcatorul Python foloseste __pycache__, nu bytecode-ul legacy de langa ea.
+		# With source present, the Python loader uses __pycache__, not the legacy bytecode next to it.
 		cai = (cache_from_source(py), py) if os.path.isfile(py) else (py + "c",)
 		for path in cai:
 			if generatie != _generatie:
@@ -202,7 +248,7 @@ def _pregateste(radacina, generatie):
 				cache[path] = (semn, date, jeton)
 				module_fisiere[path] = modul
 				octeti += len(date)
-				# Bytecode-ul valid evita citirea sursei; o singura forma pregatita este suficienta.
+				# Valid bytecode avoids reading the source; a single prepared form is sufficient.
 				break
 			except (OSError, ValueError):
 				continue
@@ -216,7 +262,7 @@ def _pregateste(radacina, generatie):
 
 
 def _pregatesteCod(radacina, generatie):
-	"""Aceiasi octeti devin cod pe lucrator; obiectele modulului se fac la import."""
+	"""The same bytes become code on the worker; module objects are made at import."""
 	if generatie != _generatie:
 		return
 	try:
@@ -234,7 +280,7 @@ def _pregatesteCod(radacina, generatie):
 		if cai is None:
 			cai = (os.path.join(radacina, *pachet.split('.')),)
 		cereri.append((nume, tuple(cai)))
-	# O singura lucrare, in firul deja pornit, fara importarea modulelor tinta.
+	# A single job, in the already started thread, without importing target modules.
 	HdsCodPregatit.pregateste(cereri, peFir=False, verifica=True)
 
 
@@ -262,7 +308,7 @@ def pregateste(radacina=None):
 
 
 def instaleaza():
-	global _original, _originalFaraSursa, _invalidare, _pregatireAmanata
+	global _original, _originalFaraSursa, _codOriginal, _creeazaOriginal, _invalidare, _pregatireAmanata
 	from Tools import HdsCachePython
 	HdsCachePython.instaleaza()
 	with _lacatInstalare:
@@ -270,7 +316,11 @@ def instaleaza():
 			_invalidare = _Invalidare()
 			sys.meta_path.insert(0, _invalidare)
 		if _original is None:
-			from importlib.machinery import SourceFileLoader, SourcelessFileLoader
+			from importlib.machinery import ExtensionFileLoader, SourceFileLoader, SourcelessFileLoader
+			_creeazaOriginal = ExtensionFileLoader.create_module
+			ExtensionFileLoader.create_module = _creeazaExtensia
+			_codOriginal = SourceFileLoader.get_code
+			SourceFileLoader.get_code = _codCuSursa
 			_original = SourceFileLoader.get_data
 			SourceFileLoader.get_data = _citeste
 			_originalFaraSursa = SourcelessFileLoader.get_data

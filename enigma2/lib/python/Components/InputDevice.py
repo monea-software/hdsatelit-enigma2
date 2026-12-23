@@ -1,5 +1,5 @@
 # coding: utf-8
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .config import config, configfile, ConfigSlider, ConfigSubsection, ConfigYesNo, ConfigText
 
 import struct, sys, time, errno
@@ -38,8 +38,8 @@ EV_KEY, EV_REL = 1, 2
 KEY_SPACE, KEY_A, KEY_Z, BTN_LEFT, REL_X, REL_Y = 57, 30, 44, 0x110, 0, 1
 
 def felDupaTaste(fd):
-	""""mouse" (REL_X, REL_Y si BTN_LEFT), "keyboard" (A, Z si Spatiu) sau None, dupa ce trimite dispozitivul,
-	ca in lib/driver/rcinput.cpp (o tastatura cu touchpad e tastatura)."""
+	""""mouse" (REL_X, REL_Y and BTN_LEFT), "keyboard" (A, Z and Space) or None, depending on what the device sends,
+	as in lib/driver/rcinput.cpp (a keyboard with a touchpad is a keyboard)."""
 	def biti(ev):
 		try:
 			return ioctl(fd, EVIOCGBIT(ev, 96), bytes(96))
@@ -63,7 +63,7 @@ class inputDevices:
 		self.getInputDevices()
 	
 	def getInputDevices(self):
-		# fara /dev/input (PC, container, receptor fara dispozitive) lista ramane goala
+		# without /dev/input (PC, container, receiver without devices) the list remains empty
 		try:
 			devices = listdir("/dev/input/")
 		except OSError:
@@ -95,8 +95,8 @@ class inputDevices:
 					continue
 				gasite.append((evdev, self.name, fel, repetare))
 
-		# alegerea intre cele doua telecomenzi native (config.misc.rcused) are rost numai cand exista amandoua; pe
-		# receptoarele cu una singura (ex. numai „advanced”), ea ramane in lista, altfel ecranul ar fi gol
+		# choosing between the two native remotes (config.misc.rcused) makes sense only when both exist; on receivers
+		# with only one (e.g., only "advanced"), it remains in the list, otherwise the screen would be empty
 		nume = set(n for _e, n, _f, _r in gasite)
 		ambele = "dreambox advanced remote control (native)" in nume and "dreambox remote control (native)" in nume
 		for evdev, name, fel, repetare in gasite:
@@ -105,12 +105,21 @@ class inputDevices:
 			if ambele and name == "dreambox remote control (native)" and config.misc.rcused.value == 0:
 				continue
 			self.name = name
-			self.Devices[evdev] = {'name': name, 'type': self.getInputDeviceType(name, fel), 'enabled': False, 'configuredName': None, 'repeatSettings': repetare}
+			self.Devices[evdev] = {'name': name, 'type': self.getInputDeviceType(self.name, fel), 'enabled': False, 'configuredName': None, 'repeatSettings': repetare}
+			# EVIOCGREP may still hold a user's settings after a GUI restart.
+			# Match the onboard IR controller and board, never an external remote.
+			if name in ("meson-ir", "XC remote control") and ".meson-ir/rc/" in os_path.realpath("/sys/class/input/" + evdev):
+				try:
+					with open("/proc/device-tree/compatible", "rb") as dt:
+						if b"mecool,mecoolk5" in dt.read().split(b"\0"):
+							self.Devices[evdev]["repeatDefaults"] = (250, 50)
+				except OSError:
+					pass
 	
 
 	def getInputDeviceType(self,name, fel=None):
-		# intai numele, apoi ce trimite dispozitivul (felDupaTaste): "USB Receiver", "Optical Mouse" ...
-		if name.find("remote control") != -1:
+		# The native Meson IR device may keep its driver name.
+		if name == "meson-ir" or "remote control" in name:
 			return "remote"
 		elif name.find("keyboard") != -1:
 			return "keyboard"
@@ -171,7 +180,7 @@ class inputDevices:
 	#}; -> size = 16
 
 	def _setRepetition(self, device, delay=None, period=None):
-		"""Perechea Linux este [intarziere, perioada], indiferent de marimea timeval."""
+		"""The Linux pair is [delay, period], regardless of timeval size."""
 		fd = os_open("/dev/input/" + device, O_RDWR | O_NONBLOCK)
 		try:
 			try:
@@ -182,7 +191,7 @@ class inputDevices:
 			except OSError as err:
 				if err.errno not in (errno.ENOTTY, errno.EINVAL, errno.ENOSYS, errno.EOPNOTSUPP):
 					raise
-				# Unele drivere vechi accepta numai EV_REP. timeval are marimea ABI-ului curent.
+				# Some old drivers accept only EV_REP. timeval has the size of the current ABI.
 				for code, value in ((0, delay), (1, period)):
 					if value is not None:
 						event = struct.pack("@llHHi", 0, 0, 0x14, code, int(value))
@@ -191,7 +200,7 @@ class inputDevices:
 						except OSError as write_error:
 							if write_error.errno not in (errno.ENOTTY, errno.EINVAL, errno.ENOSYS, errno.EOPNOTSUPP):
 								raise
-							# Butoanele fara EV_REP raman utilizabile cu repetarea driverului.
+							# Buttons without EV_REP remain usable with driver repetition.
 							print("[iInputDevices] repetarea nu este reglabila:", device)
 							return
 						if written != len(event):
@@ -201,8 +210,12 @@ class inputDevices:
 		finally:
 			os_close(fd)
 
+	def repeatDefaults(self, device):
+		return self.getDeviceAttribute(device, "repeatDefaults") or (700, 100)
+
 	def setDefaults(self, device):
-		self._setRepetition(device, delay=700, period=100)
+		delay, period = self.repeatDefaults(device)
+		self._setRepetition(device, delay=delay, period=period)
 		self.setDeviceAttribute(device, 'configuredName', None)
 
 	def setRepeat(self, device, value):
@@ -270,14 +283,13 @@ class InitInputDevices:
 		exec (cmd)
 		cmd = "config.inputDevices." + device + ".name.addNotifier(self.inputDevicesNameChanged,config.inputDevices." + device + ".name)"
 		exec (cmd)
-		cmd = "config.inputDevices." + device + ".repeat = ConfigSlider(default=100, increment = 10, limits=(0, 500))"
-		exec (cmd)
-		cmd = "config.inputDevices." + device + ".repeat.addNotifier(self.inputDevicesRepeatChanged,config.inputDevices." + device + ".repeat)"
-		exec (cmd)
-		cmd = "config.inputDevices." + device + ".delay = ConfigSlider(default=700, increment = 100, limits=(0, 5000))"
-		exec (cmd)
-		cmd = "config.inputDevices." + device + ".delay.addNotifier(self.inputDevicesDelayChanged,config.inputDevices." + device + ".delay)"
-		exec (cmd)
+		settings = getattr(config.inputDevices, device)
+		delay, period = iInputDevices.repeatDefaults(device)
+		settings.repeat = ConfigSlider(default=period, increment=10, limits=(0, 500))
+		settings.repeat.addNotifier(self.inputDevicesRepeatChanged)
+		# Keep the factory delay selectable in both the menu and the web form.
+		settings.delay = ConfigSlider(default=delay, increment=50 if delay % 100 else 100, limits=(0, 5000))
+		settings.delay.addNotifier(self.inputDevicesDelayChanged)
 
 
 iInputDevices = inputDevices()

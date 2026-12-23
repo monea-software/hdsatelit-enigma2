@@ -1,19 +1,19 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Paza barei canalului (0.7.4, OEA1): omul nu ramane niciodata fara bara din cauza unui plugin.
+"""Channel bar guard (0.7.4, OEA1): the user never loses the bar due to a plugin.
 
-Unele pluginuri scrise pentru alte imagini schimba clasele barei la incarcare (InfoBarShowHide.__init__ inlocuit cu o functie a
-lor, care pune elementul lor pe bara). Daca functia lor cade (de pilda cheama ceva ce imaginea nu are), bara canalului nu se mai
-construieste deloc, iar dupa trei incercari interfata se reporneste fara folos.
+Some plugins written for other images change bar classes on load (InfoBarShowHide.__init__ replaced with their function, which
+puts their element on the bar). If their function crashes (e.g., calls something the image lacks), the channel bar fails to
+build entirely, and after three attempts the interface restarts uselessly.
 
-Ce face: inainte sa se incarce pluginurile (mytest.py), instantaneu() tine minte metodele claselor barei (Screens.InfoBar.InfoBar si
-toate clasele din care e facuta, plus clasele InfoBar* din Screens.InfoBarGenerics). Cand construirea barei cade cu un cadru de
-plugin in stiva, repara() pune la loc numai ce au schimbat pluginurile (functiile din modulele Plugins.*), scrie in jurnal pluginul
-vinovat si ce s-a pus la loc, si intoarce True: Session.open construieste bara inca o data, a noastra, fara elementul pluginului.
-O singura data pe pornire; pentru alte ecrane si pentru caderile fara plugin in stiva nu face nimic (merge ca pana acum)."""
+What it does: before plugins load (mytest.py), instant() remembers the methods of the bar classes (Screens.InfoBar.InfoBar
+and all classes it is made of, plus InfoBar* classes from Screens.InfoBarGenerics). When bar building crashes with a
+plugin frame in the stack, repair() restores only what plugins changed (functions in Plugins.* modules), logs the guilty
+plugin and what was restored, and returns True: Session.open builds the bar again, ours, without the plugin element.
+Once per boot; for other screens and crashes without a plugin in the stack it does nothing (works as before)."""
 
-_originale = {}		# clasa -> {nume: valoarea de dinainte de pluginuri}
+_originale = {}		# class -> {name: value before plugins}
 _reparat = []
 
 
@@ -32,7 +32,7 @@ def _clase():
 
 
 def instantaneu():
-	"""metodele claselor barei, inainte de pluginuri; o eroare aici lasa paza oprita (pornirea nu depinde de ea)"""
+	"""bar class methods, before plugins; an error here leaves the guard off (boot does not depend on it)"""
 	try:
 		for c in _clase():
 			_originale[c] = dict(vars(c))
@@ -46,7 +46,7 @@ def _dinPlugin(v):
 
 
 def schimbate():
-	"""[(clasa, nume, este_noua)] pentru ce au pus pluginurile peste clasele barei"""
+	"""[(class, name, este_noua)] for what plugins have put over the bar classes"""
 	rez = []
 	for c, vechi in _originale.items():
 		for nume, v in list(vars(c).items()):
@@ -58,7 +58,7 @@ def schimbate():
 
 
 def repara(screen, error):
-	"""True cand bara a cazut dintr-un plugin si s-au pus la loc metodele schimbate de pluginuri (bara se poate construi iar)"""
+	"""True when the bar crashed from a plugin and plugin-changed methods were restored (bar can be built again)"""
 	try:
 		import Screens.InfoBar
 		if screen is not Screens.InfoBar.InfoBar or _reparat or not _originale:

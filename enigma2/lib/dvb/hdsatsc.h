@@ -2,23 +2,23 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsatsc.h: tunerele ATSC (America de Nord, Coreea de Sud): 8VSB prin antena si QAM pe cablul american (anexa B), pe
- * stickurile USB (Hauppauge WinTV-HVR-950Q: au0828 + au8522 + XC5000; 955Q: cx231xx + LGDT3306A + Si2157 si altele).
- * Numai functii pure, fara enigma2, ca sa se probeze singure, pe PC (receptor/imagine-hdsatelit/teste/test_ats0312a_*).
+ * hdsatsc.h: ATSC tuners (North America, South Korea): over-the-air 8VSB and American cable QAM (Annex B) on USB dongles
+ * (Hauppauge WinTV-HVR-950Q: au0828 + au8522 + XC5000; 955Q: cx231xx + LGDT3306A + Si2157 and others). Pure functions
+ * only, no enigma2 dependencies, for standalone PC testing (receptor/imagine-hdsatelit/teste/test_ats0312a_*).
  *
- * Forma datelor e cea din listele OE-Alliance, ca listele aduse din alte receptoare si editoarele de canale sa mearga:
- *   modulatia   0 Auto, 1 16QAM, 2 32QAM, 3 64QAM, 4 128QAM, 5 256QAM, 6 8VSB, 7 16VSB (in eDVBFrontendParametersATSC,
- *               in lamedb si in atsc.xml; comentariul din capul atsc.xml, "7 = 8_VSB", e numerotarea nucleului, nu a listei:
- *               valorile listei sunt 6 = 8VSB si 5 = 256QAM);
- *   sistemul    0 ATSC (SYS_ATSC), 1 cablul american (SYS_DVBC_ANNEX_B); lipsa sau necunoscut: dupa modulatie (QAM =
- *               cablu, VSB sau Auto = ATSC), fiindca atsc.xml nu are atributul;
- *   inversarea  0 oprita, 1 pornita, 2 Auto;
- *   frecventa   in Hz (57000000 = canalul 2), ca la terestru;
- *   randul `a` din lamedb: frecventa:inversare:modulatie:steaguri:sistem;
- *   spatiul de nume: 0xEEEE0000 (ATSC) sau 0xFFFF0000 (anexa B), cu MHz-ii jos cand ONID-ul nu e bun (ATSC n-are ONID).
- * HDS_ATSC_TOATE (0xDDDD0000) nu e niciodata spatiul unui canal: e numai semnul "toate canalele ATSC" dat lui
- * eDVBDB::removeServices / removeFlags. 0xEEEE0000 si 0xFFFF0000 raman ale terestrului si cablului (o cautare DVB-T cu
- * stergere nu atinge canalele ATSC, chiar daca spatiul lor incepe la fel).
+ * The data format is the one from OE-Alliance lists, so channel editors and lists imported from other receivers will work:
+ *   modulation 0 Auto, 1 16QAM, 2 32QAM, 3 64QAM, 4 128QAM, 5 256QAM, 6 8VSB, 7 16VSB (in eDVBFrontendParametersATSC, in
+ *               lamedb and in atsc.xml; the comment at the beginning of atsc.xml, "7 = 8_VSB", is the kernel numbering, not the
+ *               list one: the list values are 6 = 8VSB and 5 =
+ *   256QAM); system 0 ATSC (SYS_ATSC), 1 US Cable (SYS_DVBC_ANNEX_B); missing or unknown: derived from modulation (QAM =
+ *               cable, VSB or Auto = ATSC), because atsc.xml lacks this attribute;
+ *   inversion 0 Off, 1 On, 2 Auto; frequency
+ *   in Hz (57000000 = channel 2), as on terrestrial; lamedb `a`
+ *   line: frequency:inversion:modulation:flags:system; namespace: 0xEEEE0000
+ *   (ATSC) or 0xFFFF0000 (Annex B), with MHz low when the ONID is invalid (ATSC has no ONID). HDS_ATSC_TOATE (0xDDDD0000)
+ * is never a channel namespace: it is merely the "all ATSC channels" marker passed to eDVBDB::removeServices /
+ * removeFlags. 0xEEEE0000 and 0xFFFF0000 remain assigned to terrestrial and cable (a DVB-T scan with erase will not touch
+ * ATSC channels, even if their namespace starts with the same prefix).
  */
 
 #ifndef __lib_dvb_hdsatsc_h
@@ -35,8 +35,8 @@ namespace hdsatsc
 		MOD_VSB8 = 6, MOD_VSB16 = 7,
 		SISTEM_ATSC = 0, SISTEM_ANEXA_B = 1,
 		INV_OFF = 0, INV_ON = 1, INV_AUTO = 2,
-		/* numerele din linux/dvb/frontend.h (fe_modulation, fe_delivery_system, fe_spectral_inversion), scrise aici ca
-		   functiile sa se probeze si fara antetele nucleului */
+		/* values from linux/dvb/frontend.h (fe_modulation, fe_delivery_system, fe_spectral_inversion), declared here so
+		   functions can also be tested without kernel headers */
 		NUCLEU_QAM16 = 1, NUCLEU_QAM32 = 2, NUCLEU_QAM64 = 3, NUCLEU_QAM128 = 4, NUCLEU_QAM256 = 5, NUCLEU_QAM_AUTO = 6,
 		NUCLEU_VSB8 = 7, NUCLEU_VSB16 = 8,
 		NUCLEU_SYS_ANEXA_B = 2, NUCLEU_SYS_ATSC = 11,
@@ -58,13 +58,13 @@ namespace hdsatsc
 		return m >= MOD_QAM16 && m <= MOD_QAM256;
 	}
 
-	/* sistemul dupa modulatie, cand lista nu-l spune */
+	/* determine system from modulation when not specified by the list */
 	inline int sistemDinModulatie(int m)
 	{
 		return esteQam(m) ? SISTEM_ANEXA_B : SISTEM_ATSC;
 	}
 
-	/* sistemul pastrat cand e unul stiut; altfel dupa modulatie */
+	/* system preserved when recognized; otherwise derived from modulation */
 	inline int sistemNormalizat(int sistem, int modulatie)
 	{
 		if (sistem == SISTEM_ATSC || sistem == SISTEM_ANEXA_B)
@@ -77,9 +77,9 @@ namespace hdsatsc
 		return (inv == INV_OFF || inv == INV_ON) ? inv : INV_AUTO;
 	}
 
-	/* DTV_MODULATION. Driverele stickurilor (au8522, LGDT3306A) primesc numai VSB_8, QAM_64 si QAM_256 si nu spun cand
-	   refuza altceva (acordarea pare reusita, dar nu prinde nimic): Auto devine modulatia obisnuita a sistemului, 8VSB
-	   prin antena si 256QAM pe cablul american; restul trece neschimbat (alte drivere le pot sti) */
+	/* DTV_MODULATION. USB stick drivers (au8522, LGDT3306A) only accept VSB_8, QAM_64, and QAM_256 and fail silently on other values
+	   (tuning appears to succeed, but locks nothing): Auto resolves to the system's default modulation, 8VSB for terrestrial and
+	   256QAM for US cable; remaining values pass through untouched (other drivers might support them) */
 	inline int modulatieNucleu(int m, int sistem)
 	{
 		switch (m)
@@ -95,7 +95,7 @@ namespace hdsatsc
 		}
 	}
 
-	/* modulatia spusa de driver (FE_GET_FRONTEND, u.vsb.modulation) inapoi in forma listei */
+	/* convert modulation reported by the driver (FE_GET_FRONTEND, u.vsb.modulation) back into list format */
 	inline int modulatieDinNucleu(int k)
 	{
 		switch (k)
@@ -128,15 +128,15 @@ namespace hdsatsc
 		}
 	}
 
-	/* hash-ul transponderului (eDVBFrontendParameters::getHash), din care se face spatiul de nume la cautare */
+	/* transponder hash (eDVBFrontendParameters::getHash), used to build the namespace during a scan */
 	inline unsigned long hash(int sistem, int modulatie, unsigned int frecventa_hz)
 	{
 		unsigned long h = sistemNormalizat(sistem, modulatie) == SISTEM_ANEXA_B ? SPATIU_ANEXA_B : SPATIU_ATSC;
 		return h | ((frecventa_hz / 1000000) & 0xFFFF);
 	}
 
-	/* diferenta dintre doua transpondere ATSC (calculateDifference): alt sistem sau, cu `exact`, alta modulatie stiuta
-	   la amandoua = foarte departe; altfel distanta in kHz (la terestru tot asa: Hz / 1000) */
+	/* difference between two ATSC transponders (calculateDifference): different delivery system or, with `exact`, different known
+	   modulation on both = very far; otherwise distance in kHz (same as terrestrial: Hz / 1000) */
 	inline int diferenta(int sistem_a, int mod_a, unsigned int f_a, int sistem_b, int mod_b, unsigned int f_b, bool exact)
 	{
 		if (sistemNormalizat(sistem_a, mod_a) != sistemNormalizat(sistem_b, mod_b))
@@ -156,8 +156,8 @@ namespace hdsatsc
 		int inversion, modulation, flags, system;
 	};
 
-	/* randul `a` din lamedb, fara "\ta ": frecventa:inversare:modulatie:steaguri:sistem; campurile care lipsesc iau
-	   valorile implicite (Auto, Auto, 0, dupa modulatie) */
+	/* lamedb `a` line, excluding "\ta ": frequency:inversion:modulation:flags:system; missing fields fall back to default
+	   values (Auto, Auto, 0, derived from modulation) */
 	inline void citesteLinieAtsc(const char *text, LinieAtsc &l)
 	{
 		int frecventa = 0, inversare = INV_AUTO, modulatie = MOD_AUTO, steaguri = 0, sistem = -1;
@@ -176,8 +176,8 @@ namespace hdsatsc
 			modulatieNormalizata(l.modulation), l.flags, sistemNormalizat(l.system, l.modulation));
 	}
 
-	/* canalele de emisie din America de Nord (6 MHz), frecventa centrala in Hz: 2-6 VHF jos (canalul 5 la 79 MHz, dupa
-	   golul de 72-76 MHz), 7-13 VHF sus, 14-69 UHF (FCC 47 CFR 73.603); 0 = nu e canal */
+	/* North American broadcast channels (6 MHz), center frequency in Hz: 2-6 low VHF (channel 5 at 79 MHz, after the 72-76
+	   MHz gap), 7-13 high VHF, 14-69 UHF (FCC 47 CFR 73.603); 0 = not a valid channel */
 	inline unsigned int frecventaCanal(int canal)
 	{
 		if (canal >= 2 && canal <= 4)
@@ -191,7 +191,7 @@ namespace hdsatsc
 		return 0;
 	}
 
-	/* canalul de emisie al unei frecvente (cel mai apropiat, la cel mult 1 MHz de centru); 0 = niciunul */
+	/* broadcast channel for a given frequency (closest match, within at most 1 MHz of center); 0 = none */
 	inline int canalDinFrecventa(unsigned int hz)
 	{
 		for (int c = 2; c <= 69; ++c)
@@ -204,10 +204,10 @@ namespace hdsatsc
 		return 0;
 	}
 
-	/* calitatea semnalului: au8522 si LGDT3306A dau FE_READ_SNR in zecimi de dB; enigma2 tine sutimi. Plafonul (100 %) e
-	   cel mai bun raport pe care il poate spune tabela driverului au8522 pentru modulatia acordata: 27 dB la 8VSB, 29 dB la
-	   64QAM, 40 dB la 256QAM; altfel 42 dB, ca la cablu. Auto se socoteste cu modulatia trimisa driverului (modulatieNucleu:
-	   8VSB prin antena, 256QAM pe cablu) */
+	/* signal quality: au8522 and LGDT3306A report FE_READ_SNR in tenths of a dB; enigma2 uses hundredths. The ceiling (100%)
+	   is the highest ratio the au8522 driver table can report for the tuned modulation: 27 dB for 8VSB, 29 dB for 64QAM, 40 dB
+	   for 256QAM; otherwise 42 dB, same as cable. Auto is computed using the modulation sent to the driver (modulatieNucleu: 8VSB
+	   for terrestrial, 256QAM for cable) */
 	inline int sutimiDinSnr(unsigned int snr_zecimi)
 	{
 		return (int)snr_zecimi * 10;

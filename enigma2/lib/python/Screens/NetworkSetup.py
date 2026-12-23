@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .Screen import Screen
 from Screens.MessageBox import MessageBox
 from Screens.InputBox import InputBox
@@ -32,7 +32,7 @@ class NetworkAdapterSelection(Screen,HelpableScreen):
 	def __init__(self, session):
 		Screen.__init__(self, session)
 		HelpableScreen.__init__(self)
-		# titlul din bara de sus: textul intrarii din meniu (skinul nu are titlu pentru ecran)
+		# title in the top bar: the text of the menu entry (the skin has no title for the screen)
 		self.setTitle(_("Network Connection Setup"))
 		
 		self.wlan_errortext = _("No working wireless network adapter found.\nPlease verify that you have attached a compatible WLAN device and your network is configured correctly.")
@@ -77,13 +77,13 @@ class NetworkAdapterSelection(Screen,HelpableScreen):
 		self["list"] = List(self.list)
 		self.updateList()
 
-		# starea placilor (cablul bagat sau scos, Wi-Fi legat, adresa, pe unde trece internetul) se vede pe loc: lista
-		# se reface cand se schimba ceva, citind numai fisierele nucleului
+		# the state of the cards (cable plugged in or out, Wi-Fi connected, address, where the internet passes) is seen on the spot:
+		# the list is rebuilt when something changes, reading only the kernel files
 		self.stareTimer = eTimer()
 		self.stareTimer.callback.append(self.refaStarea)
 		self.stareTimer.start(2000, False)
 
-		# Lista ramane deschisa si cu o placa, ca sa poata aparea stickul USB.
+		# The list remains open even with one card, so the USB stick can appear.
 		self.onFirstExecBegin.append(self.refaStarea)
 		self.onClose.append(self.cleanup)
 
@@ -101,7 +101,7 @@ class NetworkAdapterSelection(Screen,HelpableScreen):
 			if placi:
 				iNetwork.getInterfaces(self.adaptoareCitite)
 			else:
-				# Fara placi, getInterfaces nu are nicio comanda care sa raspunda.
+				# Without cards, getInterfaces has no command that responds.
 				self.adaptoareCitite(True)
 			return
 		if self.stari() != getattr(self, "stariVazute", None):
@@ -114,7 +114,7 @@ class NetworkAdapterSelection(Screen,HelpableScreen):
 		if data is not True:
 			self.placiCitite = None
 			return
-		# Nu afisam placile vechi ramase in memoria lui iNetwork.
+		# We do not show old cards left in the memory of iNetwork.
 		instalate = iNetwork.getInstalledAdapters()
 		self.adapters = [(iNetwork.getFriendlyAdapterName(x), x)
 			for x in self.placiCitite if x in instalate]
@@ -127,8 +127,8 @@ class NetworkAdapterSelection(Screen,HelpableScreen):
 		description = None
 		interfacepng = None
 
-		# pictograma si randul de sub nume arata starea adevarata a placii (HdsRetea.stareAdaptor): bifa verde = pornita,
-		# legata (cablu bagat / Wi-Fi legat) si cu adresa; X rosu = oprita; fara semn = pornita, dar fara legatura
+		# the icon and the row under the name show the true state of the card (HdsRetea.stareAdaptor): green check = on, connected
+		# (cable plugged in / Wi-Fi connected) and with address; red X = off; no sign = on, but without connection
 		st = HdsRetea.stareAdaptor(iface, iNetwork.getAdapterAttribute(iface, "ip"), wifi=iNetwork.isWirelessInterface(iface))
 		fel = HdsRetea.pictogramaStare(st)
 		baza = "network_wireless" if st["wifi"] else "network_wired"
@@ -180,7 +180,7 @@ class NetworkAdapterSelection(Screen,HelpableScreen):
 		
 		if os_path.exists(resolveFilename(SCOPE_PLUGINS, "SystemPlugins/NetworkWizard/networkwizard.xml")):
 			self["key_blue"].setText(_("NetworkWizard"))
-		# dupa setarile placii (OK) sau repornirea retelei cursorul ramane pe placa lui (cheia: numele placii)
+		# after card settings (OK) or network restart the cursor remains on its card (key: card name)
 		pune_randurile(self["list"], self.list, cheie=0)
 
 	def setDefaultInterface(self):
@@ -210,7 +210,7 @@ class NetworkAdapterSelection(Screen,HelpableScreen):
 			self.session.openWithCallback(self.AdapterSetupClosed, AdapterSetupConfiguration, selection[0])
 
 	def hdsOpenAdapter(self, iface):
-		# Detectia este cea comuna Wi-Fi, inclusiv pentru placile fara nume wlan.
+		# The detection is the common Wi-Fi one, including for cards without wlan names.
 		try:
 			from Components import WlanTools
 			if WlanTools.getWlanDriver(iface):
@@ -381,8 +381,8 @@ class AdapterSetup(Screen, ConfigListScreen, HelpableScreen):
 		self.list = []
 		ConfigListScreen.__init__(self, self.list,session = self.session)
 		self.createSetup()
-		# valorile de la deschidere, apoi cele salvate: intrebarea de la iesire apare numai cand ceva s-a schimbat si nu
-		# s-a salvat (randurile NoSave raman "schimbate" si dupa salvare, deci isChanged() nu ajunge)
+		# values at opening, then the saved ones: the exit prompt appears only when something has changed and has not
+		# been saved (NoSave rows remain "changed" even after saving, so isChanged() is not reached)
 		self.valoriSalvate = self.valori()
 		self.onLayoutFinish.append(self.layoutFinished)
 		self.onClose.append(self.cleanup)
@@ -485,9 +485,9 @@ class AdapterSetup(Screen, ConfigListScreen, HelpableScreen):
 
 		self.activateInterfaceEntry = NoSave(ConfigYesNo(default=iNetwork.getAdapterAttribute(self.iface, "up") or False))
 		self.dhcpConfigEntry = NoSave(ConfigYesNo(default=iNetwork.getAdapterAttribute(self.iface, "dhcp") or False))
-		# "or [0,0,0,0]" era in afara parantezei ConfigIP(...),
-		# deci se aplica pe obiectul NoSave(ConfigIP(...)) (mereu adevarat, un obiect), nu pe valoarea
-		# "ip" -- daca getAdapterAttribute intoarce None, ConfigIP(default=None) primea None direct.
+		# "or [0,0,0,0]" was outside the ConfigIP(...) parenthesis,
+		# so it applies to the NoSave(ConfigIP(...)) object (always true, an object), not to the "ip"
+		# value -- if getAdapterAttribute returns None, ConfigIP(default=None) received None directly.
 		self.ipConfigEntry = NoSave(ConfigIP(default=iNetwork.getAdapterAttribute(self.iface, "ip") or [0,0,0,0]))
 		self.netmaskConfigEntry = NoSave(ConfigIP(default=iNetwork.getAdapterAttribute(self.iface, "netmask") or [255,0,0,0]))
 		if iNetwork.getAdapterAttribute(self.iface, "gateway"):
@@ -566,7 +566,7 @@ class AdapterSetup(Screen, ConfigListScreen, HelpableScreen):
 		self.newConfig()
 	
 	def valori(self):
-		"""Randurile vazute acum (eticheta si valoarea): ce s-ar salva."""
+		"""Rows seen now (label and value): what would be saved."""
 		rez = []
 		for x in self.list:
 			try:
@@ -630,8 +630,8 @@ class AdapterSetup(Screen, ConfigListScreen, HelpableScreen):
 
 	def applyConfigfinishedCB(self,data):
 		if data is True:
-			# salvat: de acum nimic nu mai e "nesalvat"; semnul "Salvat" pe ecran, apoi ecranul se inchide oricum se
-			# raspunde la mesaj (OK, Iesire sau timpul trecut)
+			# saved: from now on nothing is "unsaved"; "Saved" sign on screen, then the screen closes however the
+			# message is answered (OK, Exit or time passed)
 			self.valoriSalvate = self.valori()
 			self["key_green"].setText(_("Salvat"))
 			text = _("Salvat. Setările rețelei sunt pornite acum.")

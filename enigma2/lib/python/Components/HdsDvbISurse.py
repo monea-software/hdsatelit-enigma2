@@ -2,21 +2,21 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsDvbISurse: listele DVB-I (sursele) care nu raspund, ca jurnalul sa nu se umple si omul sa nu astepte degeaba.
+# HdsDvbISurse: DVB-I lists (sources) that do not respond, so the log does not fill up and the user does not wait in vain.
 #
-# DVJ (15.11.2026, jurnalele testerilor 2090, 2093, 2102): o lista din registre (de pilda una germana care nu mai
-# raspunde deloc, nici din Germania) dadea "timed out" dupa 15 s la fiecare pornire si la fiecare reincarcare din ora
-# in ora, cu cate un rand in jurnal de fiecare data. Acum:
-#   - o adresa care nu raspunde, in timp ce alte liste raspund (deci vina e a ei, nu a internetului), se pune in pauza
-#     crescatoare: PAUZE_S dupa 1, 2, 3 ... caderi la rand, pana la o zi. Pauza se tine pe disc (CALE), deci o pornire
-#     a receptorului nu o mai incearca inainte de vreme. Reincarcarea ceruta de om (ecranul DVB-I, pagina web) le
-#     incearca pe toate;
-#   - jurnalul: un rand la prima cadere, apoi cel mult unul pe zi cat tot nu raspunde, si un rand cand raspunde iar;
-#   - cand nu raspunde NICIO lista incercata (receptorul pornit fara internet, routerul inca nepregatit, ceva din retea
-#     care raspunde in locul serverelor: pe un receptor toate adresele HTTPS, si cele din afara DVB-I, au cazut in
-#     acelasi minut cu "handshake failure"), sursele nu sunt de vina: pauzele lor nu cresc, iar reincarcarea se reia
-#     curand (REINCERCARI_RETEA_S), nu peste o ora; tot un singur rand in jurnal.
-# Fara enigma2: probele de pe PC il incarca direct (ceasul, jurnalul si calea se dau din afara).
+# DVJ (15.11.2026, tester logs 2090, 2093, 2102): a list from registries (e.g., a German one that no
+# longer responds at all, not even from Germany) gave "timed out" after 15 s at every boot and every hourly
+# reload, with one line in the log each time. Now:
+#   - An address that does not respond, while other lists do (so the fault is its own, not the internet's), is put on
+#     increasing pause: PAUZE_S after 1, 2, 3 ... consecutive failures, up to one day. The pause is kept on disk (PATH),
+#     so a receiver boot does not try it before time. The reload requested by the user (DVB-I screen, web page)
+#     tries them all;
+#   - Log: one line at the first failure, then at most one per day while it still doesn't respond, and one line when it responds again;
+#   - When NO tried list responds (receiver booted without internet, router not yet ready, something on the network
+#     responding instead of servers: on a receiver all HTTPS addresses, even those outside DVB-I, failed in the same
+#     minute with "handshake failure"), the sources are not to blame: their pauses do not increase, and the reload resumes
+#     soon (REINCERCARI_RETEA_S), not in an hour; still only one line in the log.
+# Without enigma2: PC tests load it directly (clock, log, and path are provided from outside).
 from __future__ import absolute_import, print_function, unicode_literals
 
 import json
@@ -24,10 +24,10 @@ import os
 import time
 
 CALE = "/etc/enigma2/hdsdvbi-surse.json"
-PAUZE_S = (3600, 3 * 3600, 6 * 3600, 12 * 3600, 24 * 3600)   # dupa 1, 2, 3, 4, 5+ caderi la rand
-REINCERCARI_RETEA_S = (60, 120, 300, 600)   # cand nu raspunde nicio lista: urmatoarele reincarcari, apoi intervalul
-JURNAL_S = 24 * 3600          # acelasi rand despre aceeasi adresa cel mult o data in atat
-CEAS_INAPOI_S = 300           # ceasul dat inapoi mai mult de atat (pornire cu ceasul vechi): pauza nu mai tine
+PAUZE_S = (3600, 3 * 3600, 6 * 3600, 12 * 3600, 24 * 3600)   # After 1, 2, 3, 4, 5+ consecutive failures.
+REINCERCARI_RETEA_S = (60, 120, 300, 600)   # When no list responds: subsequent reloads, then the interval.
+JURNAL_S = 24 * 3600          # The same line about the same address at most once in that time.
+CEAS_INAPOI_S = 300           # Clock set back more than that (boot with old clock): pause no longer holds.
 MAX_ADRESE = 200
 MAX_EROARE = 160
 
@@ -51,8 +51,8 @@ class Surse(object):
 		self.cale = cale
 		self.ceas = ceas or time.time
 		self.jurnal = jurnal or (lambda text: print("[HdsDvbI] %s" % text))
-		self.date = {}       # adresa -> {"caderi", "prima", "ultima", "urmatoarea", "eroare", "jurnal"}
-		self.retea = None    # {"de_la", "jurnal", "pas"} cat nu raspunde nicio lista (numai in memorie)
+		self.date = {}       # address -> {"caderi", "prima", "ultima", "urmatoarea", "error", "log"}
+		self.retea = None    # {"de_la", "log", "step"} while no list responds (only in memory)
 		self._citit = False
 
 	# ---- disc
@@ -96,20 +96,20 @@ class Surse(object):
 			except OSError:
 				pass
 
-	# ---- intrebari
+	# ---- questions
 	def inPauza(self, adresa, acum=None):
-		"""ora pana la care adresa nu se mai incearca (0 = se incearca acum)"""
+		"""Time until which the address is not retried (0 = retry now)."""
 		self._incarca()
 		v = self.date.get(adresa)
 		if not v:
 			return 0
 		acum = self.ceas() if acum is None else acum
 		if acum < v["ultima"] - CEAS_INAPOI_S:
-			return 0   # ceasul a fost dat inapoi: pauza socotita cu alt ceas nu mai tine
+			return 0   # Clock was set back: pause calculated with a different clock no longer holds.
 		return v["urmatoarea"] if acum < v["urmatoarea"] else 0
 
 	def deIncercat(self, adrese, forteaza=False, acum=None):
-		"""(de incercat, sarite: {adresa: pana la}); cu forteaza (reincarcarea ceruta de om) toate se incearca"""
+		"""(to try, skipped: {address: until}); with force (user-requested reload) all are tried."""
 		if forteaza:
 			return list(adrese), {}
 		acum = self.ceas() if acum is None else acum
@@ -128,18 +128,18 @@ class Surse(object):
 		return v["eroare"] if v else ""
 
 	def faraRaspuns(self, adresa):
-		"""DVK (15.11.2026): pentru ecranul DVB-I si pagina web, (de cand nu raspunde, urmatoarea incercare) sau None
-		daca adresa raspunde (sau n-a fost incercata); numai citire"""
+		"""DVK (15.11.2026): for the DVB-I screen and web page, (since it doesn't respond, next attempt) or None if
+		the address responds (or hasn't been tried); read-only."""
 		self._incarca()
 		v = self.date.get(adresa)
 		if not v:
 			return None
 		return v["prima"], v["urmatoarea"]
 
-	# ---- dupa o trecere
+	# ---- after a pass
 	def noteaza(self, rezultate, acum=None):
-		"""rezultate: [(adresa, ok, eroare)] pentru adresele incercate acum. -> secundele pana la reincarcarea
-		urmatoare cand nu a raspuns niciuna (reteaua, nu sursele), altfel None (intervalul obisnuit)"""
+		"""Results: [(address, ok, error)] for addresses tried now. -> seconds until the next reload
+		when none responded (network, not sources), otherwise None (usual interval)."""
 		self._incarca()
 		acum = self.ceas() if acum is None else acum
 		if not rezultate:
@@ -203,8 +203,8 @@ _SURSE = {}
 
 
 def surse(cale=None):
-	"""starea comuna a pluginului pentru fisierul `cale` (implicit CALE), citita de pe disc la prima folosire; pluginul
-	da fisierul de langa starea lui, deci probele care o muta intr-un dosar temporar il muta si pe acesta"""
+	"""Common plugin state for file `cale` (default PATH), read from disk on first use; the plugin provides
+	the file next to its state, so tests that move it to a temporary folder move this one too."""
 	cale = cale or CALE
 	s = _SURSE.get(cale)
 	if s is None:

@@ -1,17 +1,17 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .Source import Source
 from enigma import eTimer
 
 class FrontendStatus(Source):
-	"""Starea tunerului (nivel, calitate, BER, prins) pentru elementele temei legate de ea.
+	"""Tuner status (level, quality, BER, locked) for theme elements linked to it.
 
-	Pe serviciul redat (service_source, ca sursa globala din SessionGlobals) citeste numai cat se vede ceva legat de ea:
-	ceasul porneste la prima aratare (doSuspend(0)) si se opreste la ascunderea ultimului element (doSuspend(1)).
-	Inainte pornea din constructor; sursa din SessionGlobals, de care tema HD Satelit nu leaga nimic, nu primea niciodata
-	doSuspend(1) (Element incepe suspendat, doSuspend vine numai la schimbare) si cerea starea tunerului la fiecare
-	secunda, pentru nimeni (6 cereri pe secunda, pe I2C la Vu+). Cu un tuner dat (frontend_source: ecranele de acordare
-	ale pluginurilor, deschise la cerere, care pot citi .snr / .lock direct, fara element legat) ceasul porneste din
-	constructor, ca inainte."""
+	On the played service (service_source, as global source from SessionGlobals) it reads only as long as something related to
+	it is seen: the clock starts at the first display (doSuspend(0)) and stops at the hiding of the last element
+	(doSuspend(1)). Before, it started from the constructor; the source from SessionGlobals, to which the HD Satelit theme links
+	nothing, never received doSuspend(1) (Element starts suspended, doSuspend comes only on change) and requested tuner
+	status every second, for no one (6 requests per second, on I2C at Vu+). With a given tuner (frontend_source: plugin tuning
+	screens, opened on request, which can read .snr / .lock directly, without linked element) the clock starts from the
+	constructor, as before."""
 	def __init__(self, service_source = None, frontend_source = None, update_interval = 1000):
 		Source.__init__(self)
 		self.update_interval = update_interval
@@ -59,7 +59,7 @@ class FrontendStatus(Source):
 		if suspended:
 			self.poll_timer.stop()
 		else:
-			# Element pune starea noua abia dupa doSuspend: ceasul se porneste aici, nu in updateFrontendStatus
+			# Element sets the new status only after doSuspend: the clock is started here, not in updateFrontendStatus.
 			self.updateFrontendStatus()
 			self.poll_timer.start(self.update_interval, True)
 
@@ -70,7 +70,7 @@ class FrontendStatus(Source):
 
 
 def _feServiciu(service):
-	"""frontendInfo al serviciului redat; la Stream Relay, al tunerului care tine canalul (Hds.DabT2.server8001)."""
+	"""frontendInfo of the played service; at Stream Relay, of the tuner holding the channel (Hds.DabT2.server8001)."""
 	try:
 		from Hds.DabT2.server8001 import frontend_serviciu
 	except Exception:

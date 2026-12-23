@@ -2,27 +2,27 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsCititorUbi.py: desface pe receptor o imagine UBI cu UBIFS (rootfs.ubi, imaginea pentru memoria interna NAND din
-# arhivele altor echipe) intr-un dosar, de pilda <stick>/linuxrootfsN. Il foloseste Components/HdsPornireStick.py cand
-# arhiva nu are rootfs.tar.* (MB3, 27.11.2026; Eduard 22:15: „orice imagine, si a altor echipe, intr-un loc liber de pe
-# stick”). Scris de la zero dupa formatul de pe disc din nucleul Linux (drivers/mtd/ubi/ubi-media.h si
-# fs/ubifs/ubifs-media.h, GPL-2.0); nu foloseste cod din ubi_reader.
+# HdsCititorUbi.py: unpacks a UBI image with UBIFS (rootfs.ubi, the image for internal NAND memory from other teams' archives)
+# on the receiver into a folder, for example <stick>/linuxrootfsN. Components/HdsPornireStick.py uses it when the archive
+# does not have rootfs.tar.* (MB3, 27.11.2026; Eduard 22:15: "any image, even from other teams, in a free space on the stick").
+# Written from scratch after the disk format from the Linux kernel (drivers/mtd/ubi/ubi-media.h and
+# fs/ubifs/ubifs-media.h, GPL-2.0); it does not use code from ubi_reader.
 #
-# De ce in Python si nu nucleul (block2mtd + ubiattach + mount): receptorul nu are ubiattach (mtd-utils), un mtd facut
-# cu block2mtd nu se mai poate scoate pana la repornire, iar UBI scrie in imagine la atasare (volumul cu autoresize).
-# Aici nu se atinge nucleul si nici /dev/mtd*: se citeste numai fisierul .ubi si se scrie numai in dosarul tinta.
+# Why in Python and not the kernel (block2mtd + ubiattach + mount): the receiver does not have ubiattach (mtd-utils), an mtd
+# made with block2mtd cannot be removed until reboot, and UBI writes to the image upon attachment (volume with autoresize).
+# Here the kernel is not touched, nor is /dev/mtd*: only the .ubi file is read and only the target folder is written to.
 #
-# Memoria (receptorul are 334 MB): se citeste intai arborele index si se tin numai inodurile, intrarile de dosar si
-# locul fiecarui bloc de date (lnum, offs, len); datele se citesc si se scriu bloc cu bloc (4 KiB) la a doua trecere.
-# Pe imaginile de 110-235 MB varful e de ~20-40 MB.
+# Memory (receiver has 334 MB): the index tree is read first and only inodes, directory entries, and the location
+# of each data block (lnum, offs, len) are kept; data is read and written block by block (4 KiB) on the second
+# pass. On 110-235 MB images the peak is ~20-40 MB.
 #
-# Compresia blocurilor: fara, LZO (liblzo2 prin ctypes, apoi modulul lzo, apoi decodorul din fisier), zlib, zstd
-# (compression.zstd din Python 3.14, apoi libzstd prin ctypes, apoi modulul zstandard).
+# Block compression: none, LZO (liblzo2 via ctypes, then lzo module, then decoder from file), zlib, zstd
+# (compression.zstd from Python 3.14, then libzstd via ctypes, then zstandard module).
 #
-# Folosire: python3 HdsCititorUbi.py rootfs.ubi /dosar/tinta      (ca root: proprietarii, drepturile, legaturile)
-#           python3 HdsCititorUbi.py rootfs.ubi iesire.tar         (o arhiva tar, pentru probe pe PC)
-# Pe iesirea standard: "P <octeti scrisi> <octeti in total>" din cand in cand si la sfarsit "GATA <fisiere> <dosare>
-# <legaturi> <octeti>"; cod 0 cand a mers, 2 cand fisierul nu e o imagine UBI/UBIFS buna.
+# Usage: python3 HdsCititorUbi.py rootfs.ubi /dosar/tinta (as root: owners, permissions, links) python3
+#           HdsCititorUbi.py rootfs.ubi output.tar (a tar archive, for PC tests) On standard
+# output: "P <written bytes> <total bytes>" from time to time and at the end "DONE <files> <folders> <links>
+# <bytes>"; 0 code when it worked, 2 when the file is not a good UBI/UBIFS image.
 
 import os
 import stat
@@ -50,7 +50,7 @@ class ImagineRea(Exception):
 # ---- decompresia
 
 def lzo1x_decomprima(src, marime):
-	"""Decodorul LZO1X (ca lzo1x_decompress_safe), scris dupa formatul fluxului; folosit cand nu e liblzo2."""
+	"""LZO1X decoder (like lzo1x_decompress_safe), written following the stream format; used when liblzo2 is missing."""
 	dst = bytearray()
 	ip = 0
 
@@ -235,10 +235,10 @@ class Decompresie(object):
 		return f(date, marime)
 
 
-# ---- stratul UBI
+# ---- UBI layer
 
 class Ubi(object):
-	"""Volumul `nume` (implicit rootfs, altfel cel mai mare) dintr-un fisier .ubi: LEB -> locul in fisier."""
+	"""Volume `nume` (default rootfs, otherwise the largest) from a .ubi file: LEB -> location in file."""
 
 	def __init__(self, f, nume="rootfs"):
 		self.f = f
@@ -317,10 +317,10 @@ class Ubi(object):
 		return self.f.read(n)
 
 
-# ---- stratul UBIFS
+# ---- UBIFS layer
 
 class Ubifs(object):
-	"""Arborele index citit o singura data: inoduri, intrari de dosar si locul blocurilor de date."""
+	"""Index tree read only once: inodes, directory entries, and data block locations."""
 
 	def __init__(self, ubi):
 		self.ubi = ubi
@@ -347,7 +347,7 @@ class Ubifs(object):
 		m = mst[1]
 		self.radacina = struct.unpack_from("<III", m, 48)  # root_lnum, root_offs, root_len
 		self.inoduri = {}   # inum -> (mode, uid, gid, size, mtime, nlink, data)
-		self.intrari = {}   # inum parinte -> [(nume, inum)]
+		self.intrari = {}   # parent inum -> [(name, inum)]
 		self.blocuri = {}   # inum -> [(bloc, lnum, offs, len)]
 		self._index()
 
@@ -391,7 +391,7 @@ class Ubifs(object):
 						nlen = struct.unpack_from("<H", d, 50)[0]
 						nume = bytes(d[56:56 + nlen])
 						self.intrari.setdefault(k_inum, []).append((nume, inum))
-				# XENT (atribute extinse) si celelalte se sar
+				# XENT (extended attributes) and others are skipped
 
 	def _inod(self, d):
 		inum = struct.unpack_from("<I", d, 24)[0]
@@ -407,7 +407,7 @@ class Ubifs(object):
 		return sum(i[3] for i in self.inoduri.values() if stat.S_ISREG(i[0]))
 
 	def continut(self, inum, decomp):
-		"""Generator (pozitie, octeti) cu blocurile fisierului, in ordine; golurile raman zero."""
+		"""Generator (position, bytes) with file blocks, in order; gaps remain zero."""
 		for bloc, lnum, offs, n in sorted(self.blocuri.get(inum, ())):
 			nod = self._nod(lnum, offs, n)
 			if nod is None or nod[0] != DATA:
@@ -425,10 +425,10 @@ def _dispozitiv(date):
 	return (v >> 8) & 0xfff, (v & 0xff) | ((v >> 12) & 0xfff00)
 
 
-# ---- scrierea
+# ---- writing
 
 class ScriitorDosar(object):
-	"""Scrie in dosar ca root: proprietarii, drepturile, legaturile simbolice si tari, dispozitivele, ora."""
+	"""Writes to folder as root: owners, permissions, symbolic and hard links, devices, time."""
 
 	def __init__(self, dosar):
 		self.dosar = dosar
@@ -495,7 +495,7 @@ class ScriitorDosar(object):
 
 
 class ScriitorTar(object):
-	"""Acelasi continut intr-o arhiva tar (probele de pe PC; Windows nu are lchown si mknod)."""
+	"""Same content in a tar archive (PC tests; Windows lacks lchown and mknod)."""
 
 	def __init__(self, cale):
 		import tarfile
@@ -561,7 +561,7 @@ def _nume(b):
 
 
 def desface(cale_ubi, scriitor, progres=None):
-	"""Scrie tot sistemul de fisiere din `cale_ubi` prin `scriitor`. Intoarce (fisiere, dosare, legaturi, octeti)."""
+	"""Write the entire file system from `cale_ubi` via `scriitor`. Returns (files, folders, links, bytes)."""
 	decomp = Decompresie()
 	nr = {"fis": 0, "dos": 0, "leg": 0, "oct": 0}
 	with open(cale_ubi, "rb") as f:

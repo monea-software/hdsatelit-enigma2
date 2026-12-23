@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# Trashcan.py: dosarul .Trash de langa filme, numele cerute de pluginuri. Imaginea nu are cos pentru filme: dosarul numai se creeaza si se arata, nimic nu se sterge singur.
+# Trashcan.py: .Trash folder next to movies, names required by plugins. The image has no trash bin for movies: the folder is only created and shown, nothing is deleted automatically.
 import os
 
 

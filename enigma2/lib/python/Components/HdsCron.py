@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Editarea tabelului cron existent, comuna televizorului si paginii web."""
+"""Editing the existing cron table, common to TV and web page."""
 import builtins
 import hashlib
 import os
@@ -29,8 +29,8 @@ def citeste(cale=None):
 
 
 def _notifica(folder):
-	# Protocolul BusyBox, fara a executa o sarcina. Daca daemonul tocmai a
-	# consumat si sters inode-ul notificarii, scriem in cel nou.
+	# BusyBox protocol, without executing a task. If the daemon just consumed
+	# and deleted the notification inode, we write to the new one.
 	for incercare in range(5):
 		with open(os.path.join(folder, "cron.update"), "ab", buffering=0) as stream:
 			stream.write(b"root\n")

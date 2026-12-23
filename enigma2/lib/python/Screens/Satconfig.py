@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from enigma import eDVBDB
 from .Screen import Screen
 from Components.SystemInfo import SystemInfo
@@ -26,15 +26,20 @@ def hdsPorturiSimple(mod):
 
 
 def hdsDateAntenaSimpla(nim):
-	"""Aceeasi configuratie simpla pentru ecran si pagina web, fara conversie LNB."""
+	"""Same simple configuration for screen and web page, without LNB conversion."""
 	cfg = nim.config
 	if (not nim.isCompatible("DVB-S") or nim.isFBCLink() or cfg.configMode.value != "simple"
 			or not hdsPorturiSimple(cfg.diseqcMode.value)):
 		return None
-	return {"mod": cfg.diseqcMode.value,
-		"anterior": "|".join([cfg.diseqcMode.value] + [getattr(cfg, "diseqc" + p).value for p in "ABCD"]),
+	from Components.NimManager import hdsNeighbor
+	neighbors = {p: hdsNeighbor(cfg, p).value for p in "ABCD"}
+	previous = [cfg.diseqcMode.value] + [getattr(cfg, "diseqc" + p).value for p in "ABCD"]
+	if any(value != "3601" for value in neighbors.values()):
+		previous.extend(neighbors.values())
+	return {"mod": cfg.diseqcMode.value, "anterior": "|".join(previous),
+		"etichetaVecin": _("Satelit vecin pe portul %s"), "faraVecin": _("No"),
 		"alegeri": [{"valoare": v, "text": d} for v, d in cfg.diseqcMode.choices.choices if hdsPorturiSimple(v)],
-		"porturi": [{"port": p, "valoare": getattr(cfg, "diseqc" + p).value,
+		"porturi": [{"port": p, "vecin": neighbors[p], "valoare": getattr(cfg, "diseqc" + p).value,
 			"alegeri": [{"valoare": v, "text": d} for v, d in getattr(cfg, "diseqc" + p).choices.choices]}
 			for p in "ABCD"]}
 
@@ -56,10 +61,18 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 			if mode != "toneburst_a_b":
 				list.append(getConfigListEntry(_("Set Voltage and 22KHz"), nim.simpleDiSEqCSetVoltageTone))
 				list.append(getConfigListEntry(_("Send DiSEqC only on satellite change"), nim.simpleDiSEqCOnlyOnSatChange))
+		from Components.NimManager import hdsNeighbor
+		for port in hdsPorturiSimple(mode):
+			neighbor = hdsNeighbor(nim, port)
+			if neighbor not in self.hdsInitialNeighbors:
+				self.hdsInitialNeighbors.add(neighbor)
+				self.hdsAntenaInitiala.append((neighbor, neighbor.value))
+			if len(neighbor.choices) > 1:
+				list.append(getConfigListEntry(_("Satelit vecin pe portul %s") % port, neighbor))
 
 	def hdsRandLoc(self):
-		"""Randul „Locul antenei": locul unic al receptorului (Components/HdsLocul.py), in locul celor 4 randuri
-		Longitude/Latitude ale fiecarui tuner si LNB. Nu are nimic de salvat aici; OK deschide alegerea locului."""
+		"""„Dish location" row: the receiver's unique location (Components/HdsLocul.py), instead of the 4
+		Longitude/Latitude rows for each tuner and LNB. Nothing to save here; OK opens location selection."""
 		from Components import HdsLocul
 		el = NoSave(ConfigSelection([("loc", HdsLocul.textLoc())], "loc"))
 		el.hdsLoc = True
@@ -81,8 +94,8 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 				selection=self.nimConfig.diseqcMode.index)
 			return
 		if cur and getattr(cur[1], "hdsLoc", False):
-			# nucleul primeste locul la salvare (run) sau la iesirea fara salvare (hdsLocLaNucleu), nu acum: altfel ar
-			# primi si schimbarile nesalvate de pe ecran
+			# the kernel receives the location upon saving (run) or exiting without saving (hdsLocLaNucleu), not now: otherwise it
+			# would also receive unsaved changes from the screen
 			from Screens.HdsLocul import deschide
 			deschide(self.session, self.hdsLocAles, actualizeaza_sec=False)
 			return
@@ -96,7 +109,7 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 	def hdsRandMotor(self):
 		el = NoSave(ConfigSelection([("motor", _("OK"))], "motor"))
 		el.hdsMotor = True
-		return getConfigListEntry(_("Rotirea antenei"), el)
+		return getConfigListEntry(_("Rotirea antenei") + " (DiSEqC 1.2)", el)
 
 	def hdsLocAles(self, schimbat):
 		if schimbat:
@@ -140,9 +153,9 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 		if self.nim.isCompatible("DVB-S"):
 			from Components.NimManager import hdsAlegeriModTuner, hdsPastreazaAlegerea
 			choices = hdsAlegeriModTuner(nimmanager, self.slotid)
-			# implicitul ramane cel pus de NimManager (primul tuner de satelit: "simple"): cu "nothing" aici, alegerea
-			# "nothing" a omului ar fi fost egala cu implicitul, nu s-ar fi scris in settings si dupa repornire tunerul
-			# ar fi revenit pornit
+			# the default remains the one set by NimManager (first satellite tuner: "simple"): with "nothing" here, the user's "nothing"
+			# choice would have been equal to the default, it wouldn't have been written to settings and after reboot the tuner would
+			# have returned to enabled
 			if self.nim.isFBCLink():
 				hdsPastreazaAlegerea(self.nimConfig.configMode, choices)
 			else:
@@ -157,17 +170,17 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 		return normale(self.slotid)
 
 	def hdsCombinat(self):
-		"""Tunerul combinat DVB-T2/C (Components/NimManager.py: hds_fel)."""
+		"""Combined DVB-T2/C tuner (Components/NimManager.py: hds_fel)."""
 		return isinstance(getattr(self.nimConfig, "hds_fel", None), ConfigSelection)
 
 	def hdsCablu(self):
-		"""Setarile de cablu pe ecran: tunerul de cablu, sau cel combinat legat la cablu."""
+		"""Cable settings on screen: cable tuner, or the combined one connected to cable."""
 		if self.hdsCombinat():
 			return self.nimConfig.hds_fel.value == "cablu"
 		return self.nim.isCompatible("DVB-C")
 
 	def hdsAdaugaFel(self):
-		"""La tunerul combinat, pornit: randul "Legat la" (antena terestra sau cablu), sub "Configuration Mode"."""
+		"""For combined tuner, enabled: "Connected to" row (terrestrial or cable), under "Configuration Mode"."""
 		if self.hdsCombinat() and self.nimConfig.configMode.value == "enabled":
 			self.hdsFelEntry = getConfigListEntry(_("Legat la"), self.nimConfig.hds_fel)
 			self.list.append(self.hdsFelEntry)
@@ -212,9 +225,13 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 		self.advancedUnicablePin = None
 		
 		if self.nim.isMultiType():
+			from Components.NimManager import hdsAjutorTipTuner
 			multiType = self.nimConfig.multiType
 			self.multiType = getConfigListEntry(_("Tuner type"), multiType)
 			self.list.append(self.multiType)
+			ajutor = hdsAjutorTipTuner(nimmanager, self.nim)
+			if ajutor:
+				self.list.append(getConfigListEntry(ajutor, ConfigNothing()))
 
 		if self.nim.isCompatible("DVB-S"):
 			from Components.NimManager import hdsEroareFbc
@@ -228,9 +245,9 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 				self.diseqcModeEntry = getConfigListEntry(_("Conectarea antenei"), self.nimConfig.diseqcMode,
 					_("OK: alege un satelit, două porturi A/B, patru porturi A/B/C/D sau motor. VERDE salvează; EXIT renunță."))
 				self.list.append(self.diseqcModeEntry)
-				# HDSatelit (LOC, 14.11.2026, orion_bilo): in modul simplu nucleul foloseste MEREU LNB-ul universal
-				# (NimManager.py, SecConfigure: 9750/10600, prag 11700); randul il arata, doar citit, ca omul sa nu-l
-				# caute (alt tip: Configurare LNB sau modul avansat). In web: pagina scanarii, cartela tunerului.
+				# HDSatelit (LOC, 14.11.2026, orion_bilo): in simple mode the kernel ALWAYS uses the universal LNB
+				# (NimManager.py, SecConfigure: 9750/10600, threshold 11700); the row shows it, read-only, so the user
+				# doesn't look for it (other type: LNB configuration or advanced mode). In web: scan page, tuner card.
 				from Components import HdsLnb
 				self.list.append(getConfigListEntry(_("LNB"), NoSave(ConfigSelection(
 					[("universal", HdsLnb.textTip(HdsLnb.TIP_UNIVERSAL))], "universal"))))
@@ -334,8 +351,8 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 				self.list.append(getConfigListEntry(_("Terrestrial provider"), self.nimConfig.terrestrial))
 				self.list.append(getConfigListEntry(_("Enable 5V for active antenna"), self.nimConfig.terrestrial_5V))
 		elif self.nim.isCompatible("ATSC"):
-			# ATS0312A: tunerul ATSC (stick USB): pornit / nimic conectat; cautarea (si lista din atsc.xml) o face
-			# Scanare > ATSC, la fel si in web (/scan/atsc)
+			# ATS0312A: ATSC tuner (USB stick): enabled / nothing connected; scanning (and list in atsc.xml) is
+			# done by Scan > ATSC, same in web (/scan/atsc)
 			self.configMode = getConfigListEntry(_("Configuration Mode"), self.nimConfig.configMode)
 			self.list.append(self.configMode)
 			self.have_advanced = False
@@ -364,14 +381,26 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 			self.nim = nimmanager.nim_slots[self.slotid]
 			self.nimConfig = self.nim.config
 			
+		current = self["config"].getCurrent()
+		if current and hasattr(current[1], "hdsNeighbor"):
+			self.createSetup()
+			return
 		for x in checkList:
 			if self["config"].getCurrent() == x:
 				self.createSetup()
 				break
 
 	def run(self):
+		# Save the reset even if the new position has no neighbors and the row vanished.
+		if self.nim.isCompatible("DVB-S") and self.nimConfig.configMode.value == "simple":
+			for port in hdsPorturiSimple(self.nimConfig.diseqcMode.value):
+				getattr(self.nimConfig, "diseqcNeighbor" + port).save()
 		if self.have_advanced and self.nim.config_mode == "advanced":
+			# The list with every satellite replaces the rows of the screen; the others (tuner type) are saved too.
+			shown = self.list
 			self.fillAdvancedList()
+			known = set(id(x[1]) for x in self.list)
+			self.list.extend(x for x in shown if id(x[1]) not in known)
 		for x in self.list:
 			if x in (self.turnFastEpochBegin, self.turnFastEpochEnd):
 				# workaround for storing only hour*3600+min*60 value in configfile
@@ -383,6 +412,12 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 		self.hdsLocSchimbat = False
 		nimmanager.sec.update()
 		self.saveAll()
+		# Commit before any follow-up dialogs. Cancel also calls saveAll() to reset choices.
+		from Components.config import configfile
+		configfile.save()
+		if configfile._eroareScriere:
+			from Tools import Notifications
+			Notifications.AddPopupAcum(self.session, _("Unele setări nu s-au putut scrie. Verifică setările tunerului."), MessageBox.TYPE_ERROR, 10)
 
 	def fillListWithAdvancedSatEntrys(self, Sat):
 		lnbnum = int(Sat.lnb.value)
@@ -432,7 +467,10 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 				self.list.append(self.advancedDiseqcMode)
 			if currLnb.diseqcMode.value != "none":
 				self.list.append(getConfigListEntry(_("Toneburst"), currLnb.toneburst))
-				self.list.append(getConfigListEntry(_("Committed DiSEqC command"), currLnb.commitedDiseqcCommand))
+				helpText = _("Input fixează polarizarea (V/H) și banda (jos/sus) în comandă.")
+				if currLnb.diseqcMode.value == "1_2":
+					helpText = _("Dacă alegi alt port, motorul nu primește comanda. A = AA, B = AB, C = BA, D = BB.") + " " + helpText
+				self.list.append(getConfigListEntry(_("Committed DiSEqC command"), currLnb.commitedDiseqcCommand, helpText))
 				self.list.append(getConfigListEntry(_("Fast DiSEqC"), currLnb.fastDiseqc))
 				self.list.append(getConfigListEntry(_("Sequence repeat"), currLnb.sequenceRepeat))
 				if currLnb.diseqcMode.value == "1_0":
@@ -511,8 +549,8 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 			d.origine = d.valori()
 			self.hdsLocSchimbat = True
 			return True
-		# ANT0712A (cererea: fara intrebari): locul departe de tara, cu o varianta apropiata, nu mai intreaba;
-		# varianta se salveaza singura numai cand e dovedita (HdsLocul.locScris), iar ce s-a facut se spune intr-un rand
+		# ANT0712A (request: no questions): location far from the country, with a nearby variant, no longer
+		# asks; the variant saves itself only when proven (HdsLocul.locScris), and what was done is stated in a row
 		lat, lon, info = L.locScris(lat, lon)
 		if not scrie(lat, lon):
 			return False
@@ -524,7 +562,20 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 				print('[Satconfig] randul locului: %s' % type(e).__name__)
 		return True
 
-	def keySave(self):
+	@staticmethod
+	def hdsAvertizarePorturi(mod, valori):
+		"""Check only active switch inputs on this tuner, including Toneburst."""
+		vazute = {}
+		for p in hdsPorturiSimple(mod):
+			poz = valori[p]
+			if str(poz) == "3601":
+				continue
+			if poz in vazute:
+				return _("Ai ales același satelit pe porturile %s și %s. Salvezi oricum?") % (vazute[poz], p)
+			vazute[poz] = p
+		return ""
+
+	def keySave(self, porturiConfirmate=None):
 		from Components.NimManager import hdsFbcOcupat
 		if hdsFbcOcupat():
 			self.session.open(MessageBox, _('Oprește redarea și înregistrările FBC înainte de schimbarea tunerelor.'), MessageBox.TYPE_ERROR)
@@ -536,12 +587,32 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 		if motiv:
 			self.session.open(MessageBox, motiv, MessageBox.TYPE_ERROR)
 			return
+		if self.nim.isCompatible("DVB-S") and self.nimConfig.configMode.value == "advanced":
+			from Components import HdsLnb
+			avertismente = HdsLnb.avertismentePorturi(HdsLnb.citeste(self.slotid, nimmanager))
+			if avertismente and avertismente != porturiConfirmate:
+				# Recheck tuner availability and the current paths after the dialog.
+				def confirma(da):
+					if da:
+						self.keySave(avertismente)
+				self.session.openWithCallback(confirma, MessageBox,
+					"\n".join(avertismente + [_("Salvezi totuși setările?")]), MessageBox.TYPE_YESNO, default=False)
+				return
+		cfg = self.nimConfig
+		if (not porturiConfirmate and self.nim.isCompatible("DVB-S") and not self.nim.isFBCLink()
+				and cfg.configMode.value == "simple"):
+			mod = cfg.diseqcMode.value
+			mesaj = self.hdsAvertizarePorturi(mod, {p: getattr(cfg, "diseqc" + p).value for p in hdsPorturiSimple(mod)})
+			if mesaj:
+				self.session.openWithCallback(lambda da: self.keySave(True) if da else None,
+					MessageBox, mesaj, MessageBox.TYPE_YESNO, default=False)
+				return
 		if not self.hdsSalveazaLocClasic():
 			return
-		# HDSatelit: omul a salvat ceva pentru tuner, chiar „neconfigurat”: proba automata nu-l mai atinge
+		# HDSatelit: user saved something for the tuner, even "not configured": automatic test no longer touches it
 		_tunerB("ales_acum_de_om", self.slotid)
-		# HDSatelit: tipul ales (DVB-C / DVB-T2) al unui tuner fara fisierul mode se scrie la salvare, si cand e egal cu
-		# implicitul de acum (NimManager.hdsTipSalvatDeOm); renuntarea nu scrie nimic
+		# HDSatelit: chosen type (DVB-C / DVB-T2) of a tuner without a mode file is written upon saving, and when it equals
+		# the current default (NimManager.hdsTipSalvatDeOm); canceling writes nothing
 		from Components.NimManager import hdsTipSalvatDeOm
 		hdsTipSalvatDeOm(nimmanager, self.slotid)
 		old_configured_sats = nimmanager.getConfiguredSats()
@@ -559,8 +630,8 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 		self.unconfed_sats = old_configured_sats - new_configured_sats
 		self.satpos_to_remove = None
 		if self.hdsCereLocul():
-			# HDSatelit (asistenta 289712, kegnkiwi 13.11): motorul USALS salvat fara locul antenei nu se roteste deloc
-			# (NimManager nu da satelitii nucleului); alegerea locului se deschide singura, OK = alege
+			# HDSatelit (assistance 289712, kegnkiwi 13.11): USALS motor saved without dish location does not rotate at all
+			# (NimManager does not give satellites to the kernel); location selection opens by itself, OK = select
 			from Screens.HdsLocul import deschide
 			deschide(self.session, self.hdsLocDupaSalvare, mesaj=_("Motorul USALS are nevoie de locul antenei ca să "
 				"știe încotro să rotească antena. Alege țara și orașul sau scrie coordonatele."))
@@ -568,7 +639,7 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 		self.deleteConfirmed((None, "no"))
 
 	def hdsCereLocul(self):
-		"""True cand tunerul salvat roteste antena cu USALS (dupa loc) si locul antenei nu e stabilit."""
+		"""True when the saved tuner rotates the dish with USALS (by location) and the dish location is not set."""
 		try:
 			from Components import HdsLocul
 			return not HdsLocul.stabilit() and bool(HdsLocul.cereLoc(self.slotid))
@@ -577,11 +648,11 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 			return False
 
 	def hdsLocDupaSalvare(self, schimbat):
-		# locul ales a ajuns deja la nucleu (deschide cu actualizeaza_sec); se merge mai departe ca dupa salvare
+		# chosen location has already reached the kernel (opens with actualizeaza_sec); proceed as after saving
 		self.deleteConfirmed((None, "no"))
 
 	def deleteConfirmed(self, confirmed):
-		# HDSatelit: EXIT pe intrebare inchide fereastra fara raspuns (None): e ca „Nu” pentru acest satelit, nu o cadere
+		# EXIT keeps the services of the current satellite.
 		if confirmed is None:
 			confirmed = (None, "no")
 		if confirmed[1] == "yes" or confirmed[1] == "yestoall":
@@ -593,17 +664,21 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 		self.satpos_to_remove = None
 		for orbpos in self.unconfed_sats:
 			self.satpos_to_remove = orbpos
-			orbpos = self.satpos_to_remove
-			try:
-				# why we need this cast?
-				sat_name = str(nimmanager.getSatDescription(orbpos))
-			except:
-				# pozitia in limba meniului, ca in restul imaginii (Components/HdsGrade.py)
-				from Components.HdsGrade import pozitieOrbitala
-				sat_name = pozitieOrbitala(orbpos) or str(orbpos)
-				
 			if confirmed[1] == "yes" or confirmed[1] == "no":
-				self.session.openWithCallback(self.deleteConfirmed, ChoiceBox, _("Delete no more configured satellite\n%s?") %(sat_name), [(_("Yes"), "yes"), (_("No"), "no"), (_("Yes to all"), "yestoall"), (_("No to all"), "notoall")])
+				try:
+					from Components.HdsGrade import pozitieOrbitala
+					position = pozitieOrbitala(orbpos) or str(orbpos)
+				except ImportError:
+					position = str(nimmanager.getSatDescription(orbpos))
+				question = _("Ștergi din listă canalele de la %s?") % position
+				all_label = _("Yes to all")
+				count = getattr(eDVBDB.getInstance(), "hdsSatelliteServiceCounts", None)
+				if count:
+					counts = count()
+					question += "\n" + _("Canale afectate: %d") % counts.get(orbpos, 0)
+					all_label = _("Da pentru toți. Canale de șters: %d") % sum(counts.get(p, 0) for p in self.unconfed_sats)
+				self.session.openWithCallback(self.deleteConfirmed, ChoiceBox, question,
+					[(_("No"), "no"), (_("Yes"), "yes"), (_("No to all"), "notoall"), (all_label, "yestoall")])
 			if confirmed[1] == "yestoall" or confirmed[1] == "notoall":
 				self.deleteConfirmed(confirmed)
 			break
@@ -613,14 +688,14 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 	def __init__(self, session, slotid):
 		Screen.__init__(self, session)
 		self.setTitle(_("Tuner configuration"))
-		# HDSatelit: proba automata a tunerului B (Components/HdsTunerB.py) se opreste inainte de citirea setarilor:
-		# in timpul ei modul lui B e pus numai in memorie
+		# HDSatelit: automatic test of tuner B (Components/HdsTunerB.py) stops before reading settings:
+		# during it, B's mode is kept only in memory
 		_tunerB("opreste_proba")
 		self.list = [ ]
 		
 		ServiceStopScreen.__init__(self)
 		self.stopService()
-		# Reluarea apartine acestui ecran si nu inlocuieste o alegere facuta intre timp.
+		# Resumption belongs to this screen and does not replace a choice made in the meantime.
 		self.onClose.remove(self._ServiceStopScreen__onClose)
 		self.hdsNav = self.session.nav
 		self.hdsCanalSchimbat = False
@@ -639,9 +714,9 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 		self["key_red"] = StaticText(_("Cancel"))
 		self["key_green"] = StaticText(_("Save"))
 
-		# HDSatelit: OkCancelActions in loc de SetupActions. Abonata la SetupActions, harta (prioritatea -2)
-		# primea si stanga/dreapta/cifrele, pe care nu le are: „unknown action SetupActions/left” in jurnal la fiecare
-		# tasta; le trateaza ConfigListScreen (-1). Verde (fostul „save”) vine acum doar din ColorActions.
+		# HDSatelit: OkCancelActions instead of SetupActions. Subscribed to SetupActions, the map (priority
+		# -2) also received left/right/digits, which it doesn't have: "unknown action SetupActions/left" in log at every
+		# key; handles them ConfigListScreen (-1). Green (former "save") now comes only from ColorActions.
 		self["actions"] = ActionMap(["OkCancelActions", "ColorActions", "SatlistShortcutAction"],
 		{
 			"ok": self.keyOk,
@@ -654,13 +729,17 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 		self.slotid = slotid
 		self.nim = nimmanager.nim_slots[slotid]
 		self.nimConfig = self.nim.config
-		self.hdsAntenaInitiala = [(getattr(self.nimConfig, k), getattr(self.nimConfig, k).value)
-			for k in ("diseqcMode", "diseqcA", "diseqcB", "diseqcC", "diseqcD")] if self.nim.isCompatible("DVB-S") else []
+		self.hdsAntenaInitiala = []
+		self.hdsInitialNeighbors = set()
+		if self.nim.isCompatible("DVB-S"):
+			fields = self.nimConfig.dict()
+			for key in ("diseqcMode", "diseqcA", "diseqcB", "diseqcC", "diseqcD"):
+				self.hdsAntenaInitiala.append((fields[key], fields[key].value))
 		self.createConfigMode()
 		self.createSetup()
 
 	def hdsDescriereRand(self):
-		"""Descrierea existenta a randului, altfel numele si valoarea efectiv selectata."""
+		"""Existing row description, otherwise the name and the effectively selected value."""
 		if not self.hdsDescriereActiva:
 			return
 		rand = self["config"].getCurrent()
@@ -777,7 +856,7 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 			self.createSetup()
 		for x in self["config"].list:
 			x[1].cancel()
-		# Si porturile devenite invizibile dupa schimbarea A/B/C/D inapoi la A/B.
+		# And ports that became invisible after changing A/B/C/D back to A/B.
 		for element, valoare in getattr(self, "hdsAntenaInitiala", []):
 			element.value = valoare
 		if self.nim.isCompatible("DVB-S") and not isinstance(
@@ -795,9 +874,10 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 		if type(self["config"].getCurrent()[1]) is ConfigSatlist:
 			self["config"].getCurrent()[1].setValue("3601")
 			self["config"].invalidateCurrent()
+			self.newConfig()
 			
 def _tunerB(functie, *argumente):
-	"""Components/HdsTunerB.py: o eroare de acolo nu opreste ecranul tunerului."""
+	"""Components/HdsTunerB.py: an error there does not stop the tuner screen."""
 	try:
 		from Components import HdsTunerB
 		return getattr(HdsTunerB, functie)(*argumente)
@@ -806,10 +886,10 @@ def _tunerB(functie, *argumente):
 	return None
 
 def literaTunerLegat(nimConfig):
-	"""HDSatelit: litera tunerului de care e legat acest tuner (equal / loopthrough / satposdepends), pentru oricate
-	tunere, ca OE-Alliance (NIM.getSlotID: chr(ord("A") + slot)). Inainte lista fixa ["A", "B", "C", "D"] cadea cu
-	IndexError la o legatura spre E, F, G, H (Vu+ Ultimo 4K cu FBC, marci70, 14.11.2026). O valoare veche sau goala
-	(tunerul nu mai exista) da "?", nu oprirea listei."""
+	"""HDSatelit: letter of the tuner to which this tuner is linked (equal / loopthrough / satposdepends), for any number
+	of tuners, like OE-Alliance (NIM.getSlotID: chr(ord("A") + slot)). Previously, the fixed list ["A", "B", "C", "D"]
+	crashed with IndexError on a link to E, F, G, H (Vu+ Ultimo 4K with FBC, marci70, 14.11.2026). An old or empty value
+	(tuner no longer exists) gives "?", not a list stop."""
 	try:
 		n = int(nimConfig.connectedTo.value)
 	except Exception:
@@ -823,8 +903,8 @@ def literaTunerLegat(nimConfig):
 
 
 def textNim(x):
-	"""HDSatelit: textul randului unui tuner in alegerea tunerului (felul legaturii, satelitii), scos din
-	NimSelection.updateList neschimbat, ca pagina web a probei DiSEqC sa arate aceleasi randuri ca televizorul."""
+	"""HDSatelit: text of a tuner row in tuner selection (link type, satellites), taken from
+	NimSelection.updateList unchanged, so the test web page DiSEqC shows the same rows as the TV."""
 	nimConfig = nimmanager.getNimConfig(x.slot)
 	text = nimConfig.configMode.value
 	if x.isCompatible("DVB-S"):
@@ -840,16 +920,11 @@ def textNim(x):
 				text = {"single": _("Single"), "toneburst_a_b": _("Toneburst A/B"), "diseqc_a_b": _("DiSEqC A/B"), "diseqc_a_b_c_d": _("DiSEqC A/B/C/D")}[nimConfig.diseqcMode.value] + "\n"
 				text += _("Sats") + ": " 
 				satnames = []
-				if nimConfig.diseqcA.orbital_position != 3601:
-					satnames.append(nimmanager.getSatName(int(nimConfig.diseqcA.value)))
-				if nimConfig.diseqcMode.value in ("toneburst_a_b", "diseqc_a_b", "diseqc_a_b_c_d"):
-					if nimConfig.diseqcB.orbital_position != 3601:
-						satnames.append(nimmanager.getSatName(int(nimConfig.diseqcB.value)))
-				if nimConfig.diseqcMode.value == "diseqc_a_b_c_d":
-					if nimConfig.diseqcC.orbital_position != 3601:
-						satnames.append(nimmanager.getSatName(int(nimConfig.diseqcC.value)))
-					if nimConfig.diseqcD.orbital_position != 3601:
-						satnames.append(nimmanager.getSatName(int(nimConfig.diseqcD.value)))
+				from Components.NimManager import hdsPortPositions
+				for port in hdsPorturiSimple(nimConfig.diseqcMode.value):
+					positions = hdsPortPositions(getattr(nimConfig, "diseqc" + port))
+					if positions[0] != 3601:
+						satnames.append(" + ".join(nimmanager.getSatName(p) for p in positions))
 				if len(satnames) <= 2:
 					text += ", ".join(satnames)
 				elif len(satnames) > 2:
@@ -871,7 +946,7 @@ def textNim(x):
 			text = _("nothing connected")
 		elif nimConfig.configMode.value == "enabled":
 			text = _("enabled")
-			# tunerul combinat: ce e legat la el
+			# combined tuner: what is linked to it
 			fel = getattr(nimConfig, "hds_fel", None)
 			if isinstance(fel, ConfigSelection):
 				text += ", " + fel.getText()
@@ -892,7 +967,7 @@ class NimSelection(Screen):
 		self["nimlist"] = List(self.list)
 		self.updateList()
 		if self.__class__ is NimSelection:
-			# randul tunerului B se schimba singur cand se termina proba lui
+			# tuner B row changes by itself when its test finishes
 			_tunerB("asculta", self.updateList)
 			self.onClose.append(lambda: _tunerB("nu_mai_asculta", self.updateList))
 		
@@ -919,11 +994,11 @@ class NimSelection(Screen):
 			self.session.openWithCallback(self.updateList, Setup, "hds_tuner_aspect")
 			return
 		if nim and nim[0] == "hds_tuner_b":
-			# randul probei automate a tunerului B: proba din nou sau configurarea lui de mana
+			# tuner B automatic test row: test again or configure it manually
 			_tunerB("ok_din_ecran", self.session, self.updateList)
 			return
 		if nim and nim[0] == "hds_tuner_rezerva":
-			# ultimul rand: tunerul de rezerva din retea (Components/HdsTunerRezerva.py), ecranul din setup.xml
+			# last row: network backup tuner (Components/HdsTunerRezerva.py), screen from setup.xml
 			from Screens.Setup import Setup
 			self.session.openWithCallback(self.updateList, Setup, "hds_tuner_rezerva")
 			return
@@ -941,11 +1016,11 @@ class NimSelection(Screen):
 			if self.showNim(x):
 				text = textNim(x)
 				self.list.append((slotid, x.friendly_full_description, text, x))
-				# HDSatelit: sub tunerul B, starea probei automate (Components/HdsTunerB.py), cand nu l-a ales omul
+				# HDSatelit: under tuner B, automatic test status (Components/HdsTunerB.py), when the user didn't choose it
 				b = _tunerB("stare") if self.__class__ is NimSelection else None
 				if b and b["slot"] == slotid:
 					self.list.append(("hds_tuner_b", _("Pornire automată"), b["text"], None))
-		# HDSatelit 0.7.7: ultimul rand, tunerul de rezerva din retea (Oprit sau receptorul ales); OK deschide alegerea
+		# HDSatelit 0.7.7: last row, network backup tuner (Off or chosen receiver); OK opens selection
 		if self.__class__ is NimSelection:
 			try:
 				from Components import HdsTunerRezerva
@@ -957,5 +1032,5 @@ class NimSelection(Screen):
 			help_text = (_("Yes: enter antenna coordinates manually. OK: details.") if HdsTunerAspect.clasic()
 				else _("No: choose the antenna location by country and town. OK: details."))
 			self.list.append(("hds_tuner_aspect", _("Classic tuner setup"), help_text, None))
-		# la intoarcerea din setarile unui tuner cursorul ramane pe tunerul lui (cheia: slotul), nu pe primul
+		# upon returning from a tuner's settings, the cursor remains on its tuner (key: slot), not on the first one
 		pune_randurile(self["nimlist"], self.list, cheie=0)

@@ -2,9 +2,9 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsretea.cpp: ce spune tabela retelei (NIT) citita la scanare, pentru /api/scanare-ultima (vezi hdsretea.h).
- * Unitatile sunt cele din lib/dvb/frontend.cpp (eDVBFrontendParameters*::set): cablul si satelitul in kHz, rata in mii
- * de simboluri pe secunda, pozitia orbitala ca in enigma2.
+ * hdsretea.cpp: what the network table (NIT) read during scan says, for /api/scanare-ultima (see hdsretea.h).
+ * Units are those from lib/dvb/frontend.cpp (eDVBFrontendParameters*::set): cable and satellite in kHz, rate in thousands
+ * of symbols per second, orbital position as in enigma2.
  */
 
 #include <lib/dvb/hdsretea.h>
@@ -22,7 +22,7 @@
 namespace hdsretea
 {
 
-/* cu_semn: bitul de sus al numarului e visible_service_flag (0x83, 0x88, 0x87); fara el (0x86) vizibil = -1 */
+/* cu_semn: the high bit of the number is visible_service_flag (0x83, 0x88, 0x87); without it (0x86) visible = -1 */
 static void citesteNumere(const uint8_t *p, size_t n, unsigned masca, bool cu_semn, unsigned tag, uint32_t pds,
 	int lista, unsigned tsid, unsigned onid, std::vector<Lcn> &iesire)
 {
@@ -48,17 +48,17 @@ bool citesteLcn(unsigned tag, uint32_t pds, const uint8_t *corp, size_t lungime,
 	{
 		if (lungime % 4)
 			return false;
-		/* NorDig versiunea 1: numarul are 14 biti (un singur bit rezervat) */
+		/* NorDig version 1: the number has 14 bits (a single reserved bit). */
 		unsigned masca = (tag == TAG_LCN && pds == PDS_NORDIG) ? 0x3FFF : 0x3FF;
 		citesteNumere(corp, lungime, masca, true, tag, pds, -1, tsid, onid, iesire);
 		return true;
 	}
 	if (tag == TAG_LCN_1A0)
 	{
-		/* sub alt PDS (sau fara niciunul), 0x86 inseamna altceva */
+		/* under another PDS (or without any), 0x86 means something else. */
 		if (pds != PDS_1A0 || lungime % 4)
 			return false;
-		/* numai forma citita pe receptor (cei 6 biti de sus ai numarului 0); altfel nu se ghiceste */
+		/* only the form read on the receiver (the top 6 bits of number 0); otherwise it cannot be guessed. */
 		for (size_t i = 0; i < lungime; i += 4)
 			if (corp[i + 2] & 0xFC)
 				return false;
@@ -79,7 +79,7 @@ bool citesteLcn(unsigned tag, uint32_t pds, const uint8_t *corp, size_t lungime,
 			int lista = corp[i];
 			size_t nume = corp[i + 1];
 			i += 2 + nume;
-			if (i + 4 > lungime)            /* country_code (3) si lungimea numerelor (1) */
+			if (i + 4 > lungime)            /* country_code (3) and number length (1). */
 				return false;
 			size_t numere = corp[i + 3];
 			i += 4;
@@ -192,8 +192,8 @@ static bool privat(unsigned tag)
 unsigned Colector::adaugaSectiune(const NetworkInformationSection &nit)
 {
 	unsigned nid = nit.getNetworkId();
-	/* aceeasi sectiune citita pe alt transponder al aceleiasi retele (cautarea in retea citeste NIT-ul pe fiecare):
-	   nimic nou de luat din ea */
+	/* the same section read on another transponder of the same network (network search reads the NIT on each): nothing
+	   new to take from it. */
 	uint64_t semn = ((uint64_t)nid << 45) | ((uint64_t)nit.getSectionNumber() << 37)
 		| ((uint64_t)nit.getVersionNumber() << 32) | nit.getCrc32();
 	if (!m_sectiuni.insert(semn).second)
@@ -282,7 +282,7 @@ unsigned Colector::adaugaSectiune(const NetworkInformationSection &nit)
 			{
 				const TerrestrialDeliverySystemDescriptor &t = *(const TerrestrialDeliverySystemDescriptor *)*d;
 				m.sistem = SISTEM_TERESTRU;
-				m.f_khz = t.getCentreFrequency() / 100;       /* in pasi de 10 Hz */
+				m.f_khz = t.getCentreFrequency() / 100;       /* in 10 Hz steps */
 				adaugaMux(*r, m);
 				break;
 			}

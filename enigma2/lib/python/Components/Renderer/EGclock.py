@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Acul ceasului 0..59, desenat de imagine pe canvasul nativ."""
+"""Clock hand 0..59, drawn by the image on the native canvas."""
 import math
 from enigma import eCanvas, eRect, eSize, gRGB
 from Components.Renderer.Renderer import Renderer
@@ -98,7 +98,7 @@ class EGclock(Renderer):
 		try:
 			self.instance.drawLine(cx, cy, x, y, float(self._grosime), self._culoare)
 		except AttributeError:
-			# Canvasul mai vechi: aceeasi dreapta, in cel mult 2049 de puncte.
+			# Older canvas: same straight line, in at most 2049 points.
 			pasi = max(1, math.ceil(max(abs(x - cx), abs(y - cy))))
 			for i in range(pasi + 1):
 				px, py = round(cx + (x - cx) * i / pasi), round(cy + (y - cy) * i / pasi)

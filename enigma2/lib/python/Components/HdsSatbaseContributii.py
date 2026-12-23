@@ -2,27 +2,27 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsSatbaseContributii.py: ce gaseste receptorul (cautarea oarba si scanarea pe satelit) ajunge in SatBase, lista comuna de
-# frecvente pentru toate receptoarele HD Satelit, iar ecranul "Contribuțiile mele la SatBase" arata ce a intrat (0.7.8).
+# HdsSatbaseContributii.py: what the receiver finds (blind search and satellite scan) ends up in SatBase, the common frequency
+# list for all HD Satelit receivers, and the "My contributions to SatBase" screen shows what was entered (0.7.8).
 #
-# BIFA: config.hds_satbase.trimite, "Trimit ce găsesc la SatBase", Nu din fabrica: bifa separata, pentru oricine, cu textul ei
-# pe acelasi ecran (cautarea oarba, pe televizor si in pagina web /oarba), fara pas in plus. Intra in copia setarilor ca orice
-# setare din config.
-# CE PLEACA: dupa o cautare oarba terminata sau oprita (Components/HdsCautareOarba, _dupa_schimbare) si dupa o scanare de
-# canale pe satelit (Components/HdsScanareUltima, la "terminata" / "oprita"): pentru fiecare pozitie, transponderele CU SEMNAL
-# (frecventa, rata, polarizarea; sistemul, modulatia si FEC-ul numai cand le da tunerul), ce s-a cautat (benzile), modelul,
-# versiunea imaginii, ora (UTC, la minut) si numele satelitului din lista receptorului. Cablul si terestrul nu pleaca. Nimic
-# despre om: identificatorul de contributii e un numar intamplator facut aici (config.hds_satbase.id), nu cel de beta tester.
-# Tara o pune serverul (din adresa de la Cloudflare, numai tara); adresa IP nu se pastreaza nicaieri.
-# NUMELE: numai beta testerul inscris (programul beta tester, cu numele lui public) care a vazut pe ecran randul despre nume
-# (config.hds_satbase.nume_vazut) trimite si id-ul lui de tester; atunci SatBase arata numele lui la ce a trimis primul sau a
-# corectat, iar daca receptorul e legat de un cont de pe hdsatelit.com, contul primeste 10 XP pe contributie acceptata.
-# Altfel contributia e anonima ("Trimis de anonim").
-# UNDE: POST https://stb.hdsatelit.com/api/testeri/satbase (serverul testerilor; el o trimite mai departe la SatBase), gzip,
-# certificatul verificat; coada pe disc (COADA), cel mult RAPOARTE_COADA, trimisa pe un fir, cel mult RAPOARTE_PE_CERERE odata;
-# ce nu pleaca (fara retea) ramane si pleaca la urmatoarea incercare.
+# CHECKBOX: config.hds_satbase.send, "Send what I find to SatBase", Not factory default: separate checkbox, for anyone, with its
+# text on the same screen (blind search, on TV and on /blind web page), without an extra step. It enters the settings copy like
+# any setting in config.
+# WHAT LEAVES: after a finished or stopped blind search (Components/HdsCautareOarba, _after_change) and after a satellite
+# channel scan (Components/HdsScanareUltima, at "finished" / "stopped"): for each position, the transponders WITH SIGNAL (frequency,
+# rate, polarization; system, modulation and FEC only when the tuner provides them), satellite SDT services (DVB identifiers, type, name, provider, CAIDs), searched bands, model, image
+# version, time (UTC, to the minute) and satellite name from the receiver list. Cable and terrestrial do not leave. Nothing about
+# the user: the contribution identifier is a random number created here (config.hds_satbase.id), not the beta tester one. The
+# country is set by the server (from the address at Cloudflare, country only); the IP address is not
+# kept anywhere. NAME: only the registered beta tester (beta tester program, with their public name) who saw the name row on
+# the screen (config.hds_satbase.nume_vazut) sends their tester ID; then SatBase shows their name on what they first sent or
+# corrected, and if the receiver is linked to a hdsatelit.com account, the account receives 10 XP per accepted contribution.
+# Otherwise the contribution is anonymous ("Sent by
+# anonymous"). WHERE: POST https://stb.hdsatelit.com/api/testers/satbase (tester server; it sends it further to SatBase), gzip,
+# verified certificate; disk queue (QUEUE), at most RAPOARTE_COADA, sent on a thread, at most RAPOARTE_PE_CERERE at once; what
+# does not leave (no network) remains and leaves on the next attempt.
 #
-# Nimic din enigma2 la incarcare: modulul se probeaza pe PC.
+# Nothing from enigma2 during loading: module is tested on PC.
 from __future__ import absolute_import, unicode_literals
 
 import gzip
@@ -63,7 +63,7 @@ def _t(text):
 		return text
 
 
-# ------------------------------------------------------------------ textele (televizor si web)
+# ------------------------------------------------------------------ texts (TV and web)
 TEXT_BIFA = N_("Trimit ce găsesc la SatBase")
 TEXT_EXPLICATIE = N_("Ajuți lista comună de frecvențe pentru toți. Pleacă numai frecvențele găsite și țara, fără date despre tine.")
 TEXT_NUME = N_("Dacă ești beta tester și ți-ai dat numele, el apare pe SatBase la ce trimiți primul sau corectezi; altfel "
@@ -78,9 +78,9 @@ TEXT_SE_INCARCA = N_("Se încarcă...")
 TEXT_FARA_RETEA = N_("SatBase nu răspunde acum. Încearcă mai târziu.")
 
 
-# ------------------------------------------------------------------ setarile
+# ------------------------------------------------------------------ settings
 def initConfig(config=None):
-	"""config.hds_satbase, facut la prima folosire."""
+	"""config.hds_satbase, created on first use."""
 	if config is None:
 		from Components.config import config
 	from Components.config import ConfigSubsection, ConfigYesNo, ConfigText
@@ -132,7 +132,7 @@ def id_valid(text):
 
 
 def id_contributii(s=None):
-	"""Identificatorul intamplator al contributiilor (32 de cifre hexa), facut si salvat la prima nevoie."""
+	"""Random contribution identifier (32 hex digits), made and saved at first need."""
 	s = _s(s)
 	if not id_valid(s.id.value):
 		s.id.value = "%032x" % random.SystemRandom().getrandbits(128)
@@ -142,7 +142,7 @@ def id_contributii(s=None):
 
 
 def nume_vazut(s=None):
-	"""Omul a vazut randul despre nume (ecranul cautarii oarbe, pagina web): de acum id-ul de tester poate pleca."""
+	"""User saw name row (blind search screen, web page): from now on tester ID can leave."""
 	s = _s(s)
 	if not s.nume_vazut.value:
 		s.nume_vazut.value = True
@@ -151,7 +151,7 @@ def nume_vazut(s=None):
 
 
 def tester_id(s=None, beta=None):
-	"""Id-ul de beta tester, numai daca omul e inscris si a vazut randul despre nume; altfel None (anonim)."""
+	"""Beta tester ID, only if user is registered and saw name row; otherwise None (anonymous)."""
 	if s is not None and hasattr(s, "tester_capturat"):
 		return s.tester_capturat
 	if not _s(s).nume_vazut.value:
@@ -177,7 +177,7 @@ def model_si_versiune():
 
 
 def _text_scurt(text):
-	"""Ca TEXT_SCURT din SatBase: litere, cifre, spatii si . _ + / ( ) -, cel mult 40; altfel None."""
+	"""Like TEXT_SCURT from SatBase: letters, digits, spaces and . _ + / ( ) -, at most 40; otherwise None."""
 	text = (text or "").strip()[:40]
 	return text if re.match(r"^[A-Za-z0-9][A-Za-z0-9 ._+/()-]{0,39}$", text) else None
 
@@ -195,20 +195,20 @@ def banda(f_khz):
 	return "c" if int(f_khz) < PRAG_BANDA_C_KHZ else "ku"
 
 
-# ------------------------------------------------------------------ rapoartele
+# ------------------------------------------------------------------ reports
 def _gasit(f_khz, sr_sym, pol, sistem=None, modulatie=None, fec=None, calitate=None):
 	g = {"f": int(f_khz), "sr": int(sr_sym), "pol": pol, "sys": SISTEME.get(sistem), "mod": MODULATII.get(modulatie),
 		"fec": FEC.get(fec), "calitate": None}
 	if calitate is not None:
 		g["calitate"] = max(0, min(100, int(calitate)))
-	# sistemul, modulatia si FEC-ul pleaca numai impreuna (SatBase le ia numai pe toate trei)
+	# system, modulation and FEC leave only together (SatBase takes them only all three)
 	if g["sys"] is None or g["mod"] is None or g["fec"] is None:
 		g["sys"] = g["mod"] = g["fec"] = None
 	return g
 
 
 def _benzi_din(gasite):
-	"""Ce s-a cautat la o scanare obisnuita: pe fiecare polarizare, de la cea mai mica la cea mai mare frecventa incercata."""
+	"""What was searched at regular scan: on each polarization, from lowest to highest frequency attempted."""
 	pe_pol = {}
 	for g in gasite:
 		a, b = pe_pol.get(g["pol"], (g["f"], g["f"]))
@@ -218,7 +218,7 @@ def _benzi_din(gasite):
 
 
 def raport_din_cautare(c, model=None, versiune=None, acum=None):
-	"""Raportul unei cautari oarbe terminate (GATA) sau oprite (OPRIT) cu transpondere gasite; None altfel."""
+	"""Report of a finished (DONE) or stopped (STOPPED) blind search with found transponders; None otherwise."""
 	from Components import HdsCautareOarba as O
 	if c.faza not in (O.GATA, O.OPRIT) or not c.gasite or c.orbpos is None:
 		return None
@@ -239,11 +239,12 @@ def raport_din_cautare(c, model=None, versiune=None, acum=None):
 
 
 def rapoarte_din_scanare(corp, model=None, versiune=None, acum=None, nume_sateliti=None):
-	"""Rapoartele unei scanari de canale (Components/HdsScanareUltima, corpul): o pozitie de satelit si o banda = un raport,
-	numai transponderele cu semnal. Fara negasite: o scanare obisnuita incearca lista receptorului, nu cauta banda."""
+	"""Reports of a channel scan (Components/HdsScanareUltima, body): one satellite position and one band = one report,
+	only transponders with signal. No unfound: regular scan attempts receiver list, does not search band."""
 	if not corp or corp.get("stare") not in ("terminata", "oprita"):
 		return []
 	pe = {}
+	mux = {}
 	for t in corp.get("transpondere") or []:
 		if not t.get("semnal") or t.get("poz") is None or t.get("pol") not in POLARIZARI or not t.get("sr"):
 			continue
@@ -254,16 +255,29 @@ def rapoarte_din_scanare(corp, model=None, versiune=None, acum=None, nume_sateli
 		pe.setdefault((int(t["poz"]), banda(f)), [])
 		if not any(x["f"] == g["f"] and x["pol"] == g["pol"] for x in pe[(int(t["poz"]), banda(f))]):
 			pe[(int(t["poz"]), banda(f))].append(g)
+			if t.get("tp"):
+				mux[t["tp"]] = (g, t.get("sistem_sat"))
+	# Only SDT rows from the same locked satellite mux. Never send local lists or favourites.
+	for service in corp.get("servicii") or []:
+		key = service.get("cheie", "")
+		entry = mux.get(key.partition(":")[2])
+		if entry:
+			g, system = entry
+			g["sistem_sat"] = system
+			g.setdefault("sdt", []).append([key, service.get("tip"), service.get("nume"),
+				service.get("furnizor"), service.get("caid") or []])
 	rez = []
 	for (poz, b), gasite in sorted(pe.items()):
 		gasite = sorted(gasite, key=lambda g: (g["f"], g["pol"]))[:GASITE_MAXIM]
 		rez.append({"pozitie": poz, "banda": b, "potrivite": None, "cautat": _benzi_din(gasite), "trepte": 1, "stare": "oprita",
 			"durata_s": None, "model": model, "versiune": versiune, "tuner": None, "cand": ora_utc(acum), "gasite": gasite,
 			"satelit": _nume_satelit((nume_sateliti or {}).get(poz)), "fel": "scanare"})
+		if any("sdt" in g for g in gasite):
+			rez[-1]["completa"] = corp["stare"] == "terminata" and not corp.get("eroare") and not corp.get("doar_libere")
 	return rez
 
 
-# ------------------------------------------------------------------ coada si trimiterea
+# ------------------------------------------------------------------ queue and sending
 _LACAT = threading.Lock()
 _STARE = {"fir": None, "ultima": None, "contributii": None, "contributii_la": 0, "contributii_fir": None}
 
@@ -290,7 +304,7 @@ def scrie_coada(lista, cale=COADA):
 
 
 def pune_in_coada(rapoarte, s=None, cale=COADA):
-	"""Rapoartele intra in coada numai cu bifa pornita; coada pastreaza cele mai noi RAPOARTE_COADA."""
+	"""Reports enter the queue only with the checkbox enabled; the queue keeps the newest RAPOARTE_COADA."""
 	if not rapoarte or not trimite_pornit(s):
 		return 0
 	with _LACAT:
@@ -301,7 +315,7 @@ def pune_in_coada(rapoarte, s=None, cale=COADA):
 
 
 def _posteaza(url, corp, timp=TIMP_CERERE_S):
-	"""POST JSON comprimat; certificatul se verifica (contextul implicit). -> (cod HTTP, dictionarul raspunsului)."""
+	"""Compressed JSON POST; certificate is verified (default context). -> (HTTP code, response dictionary)."""
 	from urllib.request import Request, urlopen
 	from urllib.error import HTTPError
 	gz = gzip.compress(json.dumps(corp, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
@@ -323,16 +337,19 @@ def _posteaza(url, corp, timp=TIMP_CERERE_S):
 
 
 def trimite_acum(s=None, cale=COADA, posteaza=None):
-	"""Trimite coada (cel mult RAPOARTE_PE_CERERE pe cerere). Ce a primit serverul (200) si ce a refuzat (400, 413) iese din
-	coada; fara retea sau 5xx/429/503 ramane. Intoarce cate au plecat."""
+	"""Send queue (at most RAPOARTE_PE_CERERE per request). What the server received (200) and what it refused (400, 413) leaves the
+	queue; without network or 5xx/429/503 it remains. Returns how many left."""
 	posteaza = posteaza or _posteaza
 	plecate = 0
-	for _lot in range((RAPOARTE_COADA + RAPOARTE_PE_CERERE - 1) // RAPOARTE_PE_CERERE):
+	for _lot in range(RAPOARTE_COADA):
 		with _LACAT:
 			coada = citeste_coada(cale)
 		if not coada or not trimite_pornit(s):
 			return plecate
 		lot = coada[:RAPOARTE_PE_CERERE]
+		# Keep large multi-position scans below the receiver API request limit.
+		if any("completa" in r for r in lot):
+			lot = lot[:1]
 		corp = {"v": 1, "contributie": id_contributii(s), "rapoarte": lot}
 		tester = tester_id(s)
 		if tester:
@@ -355,7 +372,7 @@ def trimite_acum(s=None, cale=COADA, posteaza=None):
 			print("[HdsSatbaseContributii] lot refuzat HTTP %d: %d rapoarte" % (cod, len(lot)))
 		if cod == 200:
 			plecate += len(lot)
-			_STARE["contributii_la"] = 0          # ecranul "Contribuțiile mele" se reimprospateaza
+			_STARE["contributii_la"] = 0          # "My contributions" screen refreshes.
 		if not rest:
 			return plecate
 	return plecate
@@ -369,7 +386,7 @@ def instantaneu(s=None):
 
 
 def trimite_pe_fir(s=None):
-	"""Trimiterea pe un fir, ca interfata sa nu astepte reteaua; un singur fir odata."""
+	"""Sending on a thread, so the interface does not wait for the network; one thread at a time."""
 	f = _STARE.get("fir")
 	if f is not None and f.is_alive():
 		return
@@ -382,9 +399,9 @@ def trimite_pe_fir(s=None):
 	t.start()
 
 
-# ------------------------------------------------------------------ legaturile din imagine
+# ------------------------------------------------------------------ links from the image
 def dupa_cautarea_oarba(c):
-	"""Chemat la sfarsitul unei cautari oarbe (HdsCautareOarba._dupa_schimbare). Nu ridica exceptii."""
+	"""Called at the end of a blind scan (HdsCautareOarba._dupa_schimbare). Does not raise exceptions."""
 	try:
 		if not trimite_pornit():
 			return
@@ -397,7 +414,7 @@ def dupa_cautarea_oarba(c):
 
 
 def nume_sateliti():
-	"""{pozitie: numele din lista receptorului} (NimManager), {} cand nu se poate."""
+	"""{position: name from receiver list} (NimManager), {} when not possible."""
 	try:
 		from Components.NimManager import nimmanager
 		return dict((int(p), n) for p, n, _f in nimmanager.satList)
@@ -406,9 +423,9 @@ def nume_sateliti():
 
 
 def dupa_scanare(corp, s=None):
-	"""Chemat cand o scanare de canale s-a incheiat (Components/ServiceScan, "terminata" / "oprita"). Bifa e pe ecranul
-	cautarii oarbe (si in /oarba, in "Contribuțiile mele"), nu pe ecranele scanarii: de la scanarea obisnuita pleaca numai dupa
-	ce omul a vazut acolo bifa si randul despre nume (nume_vazut). Nu ridica exceptii."""
+	"""Called when a channel scan has finished (Components/ServiceScan, "finished" / "stopped"). The checkbox is on the blind scan
+	screen (and in /blind, in "My contributions"), not on the scan screens: from the regular scan it leaves only after the user has seen
+	the checkbox and the row about the name (nume_vazut) there. Does not raise exceptions."""
 	try:
 		if not trimite_pornit(s) or not _s(s).nume_vazut.value:
 			return
@@ -420,9 +437,9 @@ def dupa_scanare(corp, s=None):
 		print("[HdsSatbaseContributii] dupa scanare: %s" % e)
 
 
-# ------------------------------------------------------------------ "Contribuțiile mele"
+# ------------------------------------------------------------------ "My contributions"
 def cere_contributii(s=None, posteaza=None):
-	"""Contributiile acestui receptor (serverul testerilor -> SatBase). -> dictionarul raspunsului sau None (fara retea)."""
+	"""Contributions of this receiver (tester server -> SatBase). -> response dictionary or None (no network)."""
 	posteaza = posteaza or _posteaza
 	corp = {"contributie": id_contributii(s)}
 	tester = tester_id(s)
@@ -437,8 +454,8 @@ def cere_contributii(s=None, posteaza=None):
 
 
 def contributii(s=None, posteaza=None, acum=None):
-	"""Ultimele contributii stiute (din cache); daca sunt mai vechi de CACHE_CONTRIBUTII_S, le cere din nou pe un fir.
-	-> (dictionarul sau None, se_incarca)."""
+	"""Last known contributions (from cache); if they are older than CACHE_CONTRIBUTII_S, it requests them again on a thread.
+	-> (dictionary or None, se_incarca)."""
 	s = _s(s)
 	if not trimite_pornit(s) and not id_valid(s.id.value):
 		return {"ok": True, "tester": False, "cont": False, "trimise_aici": 0, "satbase": None}, False
@@ -460,11 +477,11 @@ def contributii(s=None, posteaza=None, acum=None):
 
 
 def randuri_contributii(d, s=None, in_coada=None):
-	"""Textul ecranului "Contribuțiile mele la SatBase" (televizor si web): lista de randuri."""
+	"""Text for the "My contributions to SatBase" screen (TV and web): list of rows."""
 	rez = []
 	in_coada = len(citeste_coada()) if in_coada is None else in_coada
 	sb = (d or {}).get("satbase") or {}
-	# ce a primit serverul testerilor (si cand SatBase nu raspunde) sau ce a intrat in SatBase, plus ce asteapta pe receptor
+	# What the tester server received (and when SatBase does not respond) or what entered SatBase, plus what is pending on the receiver.
 	trimise = max(int(sb.get("rapoarte") or 0), int((d or {}).get("trimise_aici") or 0))
 	if not trimise:
 		rez.append(_t(TEXT_NIMIC) % _t(TEXT_BIFA))
@@ -490,8 +507,8 @@ def randuri_contributii(d, s=None, in_coada=None):
 	return rez
 
 
-# ------------------------------------------------------------------ sursa listei de sateliti (Despre, actualizari)
-# lista imaginii intai (copia pusa de tuxbox-common, pe care n-o atinge nicio lista de canale), apoi lista folosita
+# ------------------------------------------------------------------ satellite list source (About, updates)
+# image list first (the copy put by tuxbox-common, which no channel list touches), then the used list
 LISTE = (CACHE_LISTA, "/usr/share/tuxbox/satbase.xml", "/usr/share/hdsatelit/satellites-imagine.xml", "/etc/tuxbox/satellites.xml")
 TEXT_LISTA = N_("Lista de sateliți")
 TITLU_ACTUALIZARE = N_("Lista de sateliți (SatBase)")
@@ -511,7 +528,7 @@ def versiune_satbase(version):
 
 
 def data_listei_satbase(cale):
-	"""Data listei SatBase (AAAA-LL-ZZ) din capul fisierului (randul 3), sau None cand fisierul nu e o lista SatBase."""
+	"""SatBase list date (YYYY-MM-DD) from the file header (line 3), or None when the file is not a SatBase list."""
 	try:
 		with open(cale, "rb") as f:
 			cap = f.read(1024).decode("utf-8", "replace").splitlines()
@@ -522,8 +539,8 @@ def data_listei_satbase(cale):
 
 
 def sursa_listei(liste=LISTE):
-	"""Textul "SatBase (satbase.hdsatelit.com), AAAA-LL-ZZ" cand lista de sateliti a imaginii e o lista SatBase; None altfel
-	(atunci Despre spune sursa de dinainte: SatBase se scrie numai cand e adevarat)."""
+	"""Text "SatBase (satbase.hdsatelit.com), YYYY-MM-DD" when the image satellite list is a SatBase list; None otherwise
+	(then About shows the previous source: SatBase is written only when true)."""
 	for cale in liste:
 		if os.path.exists(cale):
 			data = data_listei_satbase(cale)
@@ -534,15 +551,15 @@ def sursa_listei(liste=LISTE):
 
 
 def deschide_navigator(session):
-	"""SatBase in navigatorul receptorului (aplicatia SatBase din HdsAplicatii); fara navigator: None si omul primeste codul QR
-	cu adresa (Screens/HdsSatbaseContributii). -> None daca a pornit, altfel textul pentru om."""
+	"""SatBase in the receiver browser (SatBase application from HdsAplicatii); without browser: None and the user gets the QR code with the
+	address (Screens/HdsSatbaseContributii). -> None if it started, otherwise the text for the user."""
 	try:
 		from Components import HdsAplicatii as A
 		a = next((x for x in A.toate() if x.get("id") == "satbase"), None)
 		if a is None:
 			return _t(TEXT_FARA_RETEA)
 		if A.stareMagazin(a) != A.INSTALAT:
-			return "qr"             # fara navigator pe receptor (de pilda MIPS): adresa ca cod QR, pentru telefon
+			return "qr"             # No browser on the receiver (e.g., MIPS): address as QR code, for phone.
 		return A.porneste(session, a)
 	except Exception as e:
 		print("[HdsSatbaseContributii] navigatorul: %s" % e)
@@ -550,7 +567,7 @@ def deschide_navigator(session):
 
 
 def porneste():
-	"""Reia coada persistenta la cinci minute, fara acces la retea pe firul interfetei."""
+	"""Resumes persistent queue every five minutes, without network access on the interface thread."""
 	if _STARE.get("ceas") is not None:
 		return
 	from enigma import eTimer
@@ -584,7 +601,7 @@ def opreste():
 		ceas.stop()
 
 
-# ------------------------------------------------------------------ lista publica, independent de contributii
+# ------------------------------------------------------------------ public list, independent of contributions
 LISTA_PUBLICA = ADRESA_SATBASE + "satellites.xml"
 MAX_LISTA = 8 * 1024 * 1024
 TERMEN_LISTA = 30
@@ -597,7 +614,7 @@ _LISTA = None
 
 
 def valideaza_lista(octeti):
-	"""XML strict UTF-8 fara DTD/entitati; aceleasi limite de date ca editorul."""
+	"""Strict UTF-8 XML without DTD/entities; same data limits as the editor."""
 	import xml.etree.ElementTree as ET
 	from Components import HdsEditorSateliti as S
 	if not octeti or len(octeti) > MAX_LISTA:
@@ -611,7 +628,7 @@ def valideaza_lista(octeti):
 			raise ValueError("sigiliu lista")
 	if re.search(r"<!\s*(?:DOCTYPE|ENTITY)", text, re.I) or "\x00" in text:
 		raise ValueError("declaratie XML interzisa")
-	# Respinge adancimea/nodurile in timpul parsarii, inaintea construirii unui arbore mare.
+	# Rejects depth/nodes during parsing, before building a large tree.
 	import io
 	depth = nodes = 0
 	for event, node in ET.iterparse(io.StringIO(text), events=("start", "end")):
@@ -662,8 +679,8 @@ def valideaza_lista(octeti):
 
 
 def descarca_lista(url=None):
-	"""GET public, TLS verificat, fara redirect, corp si termen marginite.
-	Apelantul margineste inclusiv DNS-ul cu termenul lucrarii pe fir separat.
+	"""Public GET, verified TLS, no redirect, bounded body and timeout. The
+	caller bounds even the DNS with the task timeout on a separate thread.
 	"""
 	from urllib.request import build_opener, HTTPRedirectHandler, Request
 	class FaraRedirect(HTTPRedirectHandler):
@@ -696,8 +713,8 @@ def descarca_lista(url=None):
 
 
 class ActualizatorLista(object):
-	"""Un singur lucrator si o singura cerere inclusiv dupa timeout/stop/restart.
-	GUI-ul citeste numai starea din memorie; discul, parsarea si unirea sunt pe fir.
+	"""A single worker and a single request even after timeout/stop/restart. The GUI
+	reads only the state from memory; disk, parsing, and merging are on the thread.
 	"""
 	def __init__(self, cache=CACHE_LISTA, descarca=None, uneste=None):
 		import queue
@@ -738,7 +755,7 @@ class ActualizatorLista(object):
 		return self.pornit and generatie == self.generatie
 
 	def proceseaza(self):
-		"""Numai pe GUI: publicare scurta, fara parsare Python, transfer sau copii."""
+		"""GUI only: short publication, no Python parsing, transfer, or copies."""
 		import queue
 		try:
 			publish = self.publicari.get_nowait()
@@ -747,7 +764,7 @@ class ActualizatorLista(object):
 		publish()
 
 	def _publica(self, model, cale, g):
-		"""Pregateste pe fir; compara si inlocuieste pe GUI, serial cu editorul."""
+		"""Prepares on thread; compares and replaces on GUI, serial with the editor."""
 		import stat
 		import tempfile
 		from Components import HdsEditorSateliti as S
@@ -763,7 +780,7 @@ class ActualizatorLista(object):
 		os.close(fd)
 		os.unlink(temporary)
 		try:
-			# API-ul editorului valideaza/reciteste si face fsync pe fisierul pregatit.
+			# Editor API validates/rereads and performs fsync on the prepared file.
 			try:
 				S.scrie(model, temporary)
 			finally:
@@ -785,7 +802,7 @@ class ActualizatorLista(object):
 						return
 					if semn() != before:
 						raise RuntimeError("lista schimbata inaintea publicarii")
-					# Niciun editor TV/web nu poate interveni intre aceste doua apeluri pe GUI.
+					# No TV/web editor can intervene between these two calls on the GUI.
 					os.replace(temporary, cale)
 					self.reincarcat = S.reincarca()
 					result["ok"] = True
@@ -830,7 +847,7 @@ class ActualizatorLista(object):
 			wall = time.time()
 			last = float(meta.get("verificat", 0))
 			wait = min(period, int(meta.get("pauza", period)))
-			# Ceasul gresit/inapoi nu amana pentru ani; o incercare, apoi timp monoton.
+			# Wrong/past clock does not postpone for years; one attempt, then monotonic time.
 			if not fortat and 1577836800 <= last <= wall and wall - last < wait:
 				self.urmatoarea = time.monotonic() + wait - (wall - last)
 				return
@@ -941,6 +958,6 @@ def pune_lista(da, perioada, s=None):
 	worker.generatie += 1
 	worker.urmatoarea = 0
 	worker.stare = {"in_curs": False, "mesaj": _t("Următoarea verificare a listei este programată.")}
-	# Configuratia este capturata pe GUI, nu se citeste config pe firul de lucru.
+	# Configuration is captured on the GUI, config is not read on the worker thread.
 	if da:
 		actualizeaza_lista(s=s)

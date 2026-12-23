@@ -2,16 +2,16 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsUnelteRetea.py: utilitarele de retea de pe televizor (din 0.4.4), Meniu > Setari > Retea si Internet:
-#   - HdsWifiCanaleScreen: "Cat de aglomerat e Wi-Fi-ul" (Components/HdsWifiCanale.py): graficul canalelor 1-13, canalul
-#     recomandat pentru router si de ce, retelele cele mai tari; Galben: toate retelele gasite;
-#   - HdsAparateReteaScreen: "Ce aparate sunt in retea" (Components/HdsAparateRetea.py): numele, adresa, producatorul si
-#     adresa fizica a fiecarui aparat; Galben: ordinea dupa adresa sau dupa nume; OK: pagina web a aparatului in
-#     navigatorul receptorului (http://adresa/, sau https:// cand numai acolo raspunde; HdsAparateRetea.adresa_web).
-# Aceleasi date in interfata web: HdsWebControl/unelte_retea_web.py (/wifi-channels, /network-devices).
-# Designul: ecranul Stitch "Ce aparate sunt in retea" (proiectul HD Satelit, sistemul HD Satelit Control) si culorile
-# aceluiasi sistem pentru grafic. Skinul e in cod, cu resolution="1920,1080" (merge in orice skin). Cardurile (eLabel)
-# se fac dupa widgeturile cu nume, deci widgeturile au zPosition="1", ca sa nu fie acoperite.
+# HdsUnelteRetea.py: network utilities on the receiver (from 0.4.4), Menu > Settings > Network and Internet:
+#   - HdsWifiCanaleScreen: "How crowded is the Wi-Fi" (Components/HdsWifiCanale.py): chart of 1-13 channels, recommended
+#     channel for the router and why, strongest networks; Yellow: all networks found;
+#   - HdsAparateReteaScreen: "What devices are on the network" (Components/HdsAparateRetea.py): name, address, manufacturer
+#     and physical address of each device; Yellow: order by address or by name; OK: web page of the device in the
+#     receiver's browser (http://address/, or https:// when it only responds there; HdsAparateRetea.adresa_web). Same
+# data in the web interface: HdsWebControl/unelte_retea_web.py (/wifi-channels, /network-devices). Design:
+# Stitch screen "What devices are on the network" (HD Satelit project, HD Satelit Control system) and the colors of the
+# same system for the chart. The skin is in the code, with resolution="1920,1080" (works in any skin). Cards (eLabel)
+# are made after the named widgets, so widgets have zPosition="1", so they are not covered.
 
 import threading
 
@@ -41,7 +41,7 @@ def _factor():
 
 
 def _fontHds(nume):
-	"""fontul HD Satelit cu rolul `nume` sub un skin strain (skin.fontHds); cu HDSatelit ales, `nume`"""
+	"""HD font Satelit with role `nume` under a foreign skin (skin.fontHds); with HDSatelit chosen, `nume`"""
 	try:
 		import skin
 		return skin.fontHds(nume)
@@ -49,10 +49,10 @@ def _fontHds(nume):
 		return nume
 
 
-# Inaltimile de mai jos sunt pentru marimea textului 130% (config.osd.fontscale; skin.py inmulteste
-# fontul, nu si caseta): un rand HdsRegular are ~1,36 x marimea, deci tastele (28 -> 36) cer 50 px, titlul (44 -> 57) 78,
-# cifrele canalelor (34 -> 44) 61, numarul retelelor (24 -> 31) 44. Inainte, la 130%, se taiau titlul, cifrele, etichetele
-# "recomandat" (ru "рекомендуется" are 171 px la 23) si ultima retea de jos.
+# The heights below are for text size 130% (config.osd.fontscale; skin.py multiplies the font, not
+# the box): one HdsRegular row has ~1,36 x size, so keys (28 -> 36) require 50 px, title (44 -> 57) 78, channel digits
+# (34 -> 44) 61, number of networks (24 -> 31) 44. Before, at 130%, the title, digits, "recommended" labels (ru "рекомендуется"
+# has 171 px at 23) and the last network at the bottom were cut off.
 _TASTE = """
 		<widget zPosition="1" source="key_red" render="Label" position="80,998" size="300,54" font="Regular;28" halign="center" valign="center" foregroundColor="#00FFFFFF" backgroundColor="#00B3261E" />
 		<widget zPosition="1" source="key_green" render="Label" position="400,998" size="300,54" font="Regular;28" halign="center" valign="center" foregroundColor="#00FFFFFF" backgroundColor="#00137A44" />
@@ -75,9 +75,9 @@ def _bare():
 
 
 class HdsWifiCanaleScreen(Screen):
-	# Recomandarea: caseta din dreapta tine toata inaltimea (160-984), iar textul e un ScrollLabel de
-	# 640 px (pagini cu Sus / Jos, bara numai cand nu incape): cele 4 fraze au ~470 px la marimea textului 100% si 560-640 la
-	# 115% (cat avea caseta veche, 430 px, deci se taiau), la 130% pana la ~870 in germana. Retelele de jos stau sub grafic.
+	# Recommendation: the right box holds the full height (160-984), and the text is a ScrollLabel of 640
+	# px (pages with Up / Down, bar only when it doesn't fit): the 4 phrases have ~470 px at text size 100% and 560-640 at 115% (what
+	# the old box had, 430 px, so they were cut), at 130% up to ~870 in German. The networks at the bottom stay under the chart.
 	skin = """
 	<screen name="HdsWifiCanaleScreen" resolution="1920,1080" position="0,0" size="1920,1080" flags="wfNoBorder" backgroundColor="#000E1323" title="Cât de aglomerat e Wi-Fi-ul">
 		<widget zPosition="1" name="titlu" position="80,20" size="1760,80" font="Regular;44" valign="center" noWrap="1" foregroundColor="#00F2F4F8" backgroundColor="#000E1323" transparent="1" />
@@ -116,7 +116,7 @@ class HdsWifiCanaleScreen(Screen):
 		self["key_red"] = StaticText(_("Închide"))
 		self["key_green"] = StaticText(_("Caută din nou"))
 		self["key_yellow"] = StaticText(_("Toate rețelele"))
-		# sagetile dau pagina textului vazut: lista tuturor retelelor (Galben) sau recomandarea (graficul)
+		# arrows page the viewed text: list of all networks (Yellow) or the recommendation (chart)
 		self["actions"] = ActionMap(["OkCancelActions", "ColorActions", "DirectionActions"], {
 			"ok": self.close,
 			"cancel": self.close,
@@ -131,7 +131,7 @@ class HdsWifiCanaleScreen(Screen):
 			"downRepeated": self.paginaJos,
 			"leftRepeated": self.paginaSus,
 			"rightRepeated": self.paginaJos,
-			# eliberarea sagetii: fara efect, ca jurnalul sa nu scrie "unknown action" la fiecare apasare
+			# releasing the arrow: no effect, so the log doesn't write "unknown action" at every press
 			"upUp": self._nimic,
 			"downUp": self._nimic,
 			"leftUp": self._nimic,
@@ -143,8 +143,8 @@ class HdsWifiCanaleScreen(Screen):
 	def pornit(self):
 		self.setTitle(_("Cât de aglomerat e Wi-Fi-ul"))
 		self["lista"].hide()
-		# graficul (barele, cifrele, recomandarea) ascuns pana la primul rezultat: fara placa Wi-Fi sau cand cautarea
-		# cade, barele nu au valori si s-ar vedea la intamplare sub mesaj
+		# chart (bars, digits, recommendation) hidden until the first result: without a Wi-Fi card or when the search fails,
+		# the bars have no values and would be seen randomly under the message
 		for i in range(1, 14):
 			self["bara%d" % i].setValue(0)
 		self._grafic(False)
@@ -203,7 +203,7 @@ class HdsWifiCanaleScreen(Screen):
 				pass
 			self["numar%d" % i].setText(str(c["retele"]))
 			try:
-				# canalul recomandat cu cifra verde, celelalte albe
+				# recommended channel with green digit, the others white
 				self["canal%d" % i].instance.setForegroundColor(gRGB(0x4FD18B if c["recomandat"] else 0xF2F4F8))
 			except Exception:
 				pass
@@ -248,10 +248,10 @@ class HdsWifiCanaleScreen(Screen):
 		self._textVazut().pageDown()
 
 	def comuta(self):
-		# lista tuturor retelelor (ScrollLabel) se strange la randuri intregi, deci sub ea ramane o fasie: retelele de jos si
-		# recomandarea se ascund cat se vede lista, altfel un rand al lor se vedea sub ea. La fel graficul: eticheta
-		# canalului 1 ("recomandat", "routerul tau") incepe la x=30, inaintea listei (x=80), iar capatul ei ramanea
-		# descoperit langa lista (cu textul marit se vedea "re")
+		# list of all networks (ScrollLabel) shrinks to full rows, so a strip remains under it: the bottom networks and the recommendation
+		# are hidden while the list is visible, otherwise a row of them would be seen under it. Same for the chart: the 1
+		# channel label ("recommended", "your router") starts at x=30, before the list (x=80), and its end remained uncovered
+		# next to the list (with enlarged text "re" was visible)
 		self.toate = not self.toate
 		grafic = ["retele", "rec_text"] + ["%s%d" % (n, i) for i in range(1, 14) for n in ("tag", "bara", "canal", "numar")]
 		if self.toate:
@@ -325,8 +325,8 @@ class HdsAparateReteaScreen(Screen):
 		f = _factor()
 		self.f = f
 		l = self["lista"].l
-		# fonturile randurilor sunt puse din cod: urmeaza Marimea textului (Components/HdsMarireText), iar cu textul marit
-		# randul si casetele lui cresc odata cu ele (_y; la 100 % aceleasi numere)
+		# row fonts are set from code: Text Size follows (Components/HdsMarireText), and with enlarged text the
+		# row and its boxes grow with them (_y; at 100 % the same numbers)
 		l.setFont(0, MT.fontCod(_fontHds("Regular"), int(30 * f)))
 		l.setFont(1, MT.fontCod(_fontHds("Regular"), int(22 * f)))
 		l.setItemHeight(self._y(78))
@@ -335,14 +335,14 @@ class HdsAparateReteaScreen(Screen):
 		self.cauta()
 
 	def _y(self, v):
-		"""o inaltime a randului listei (scrisa pe 1920), pe ecranul de acum si crescuta cu textul marit"""
+		"""a list row height (written on 1920), on the current screen and increased with enlarged text"""
 		return MT.inaltimeCod(int(v * self.f))
 
 	def _textMarit(self):
-		"""Textul marit (Marimea textului peste 100 %, Components/HdsMarireText): titlul urca si creste cat randul fontului
-		(cozile literelor se taiau de la 110 %), subtitlul la fel sub el; caseta "Cum se afla" creste in jos cat ii cere
-		textul (de la 125 % se pierdea ultimul rand), cu panoul ei, iar detaliile de dedesubt coboara si se scurteaza.
-		La 100 % nu se schimba nimic."""
+		"""Enlarged text (Text size over 100 %, Components/HdsMarireText): title goes up and grows as much as the font row
+		(letter tails were cut from 110 %), subtitle the same below it; "How it's found" box grows downwards as much as
+		the text requires (from 125 % the last row was lost), with its panel, and the details below go down and shorten.
+		At 100 % nothing changes."""
 		try:
 			from Components import HdsMarireText as MT
 			if not MT.marit():
@@ -414,7 +414,7 @@ class HdsAparateReteaScreen(Screen):
 					flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER, text=eticheta, color=0xB7C4FF),
 				MultiContentEntryText(pos=(int(440 * f), 0), size=(int(240 * f), h), font=0,
 					flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER, text=a["ip"]),
-				# in lista, adresa aleatoare pe scurt (textul intreg e in detaliile din dreapta)
+				# in the list, short random address (full text is in the details on the right)
 				MultiContentEntryText(pos=(int(690 * f), 0), size=(w - int(700 * f), y(44)), font=0,
 					flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER, text=_("Adresă aleatoare") if A.mac_aleatoare(a["mac"]) and
 					a["producator"] == A.text_producator(a["mac"], None) else a["producator"]),
@@ -439,8 +439,8 @@ class HdsAparateReteaScreen(Screen):
 		self["detalii"].setText("\n".join(linii))
 
 	def deschide(self):
-		"""OK pe un aparat: pagina lui web in navigatorul receptorului. Porturile 80 / 443 se incearca pe un fir (cel mult
-		doua conectari cu termen), raspunsul se citeste pe firul enigma2 (ceasWeb)."""
+		"""OK on a device: its web page in the receiver's browser. Ports 80 / 443 are tried on a thread (at most two connections
+		with timeout), the response is read on the enigma2 thread (ceasWeb)."""
 		c = self["lista"].getCurrent()
 		if not c or self.cautWeb:
 			return

@@ -2,45 +2,44 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# scanare_import_web.py: „Import canale și setări” în interfața web (HdsWebControl).
+# scanare_import_web.py: "Import channels and settings" in the web interface (HdsWebControl).
 #
-# Orice ecran de pe receptor are pereche în interfața web. Pe televizor: Meniu > Scanare > Import canale și setări
-# (Plugins/Extensions/HdsImportSetari/plugin.py). Aici: aceleași surse (stick-urile întâi), aceleași alegeri,
-# același import, din același modul (Components/HdsImportSurse.py): căutarea, dezarhivarea, copia de siguranță și
-# scrierea fișierelor pe firul importului, reîncărcarea listei de canale pe firul enigma2, un singur import odată
-# pentru televizor și web. Setările merg în settings.din-copie și intră la următoarea pornire a interfeței (pagina
-# /settings-from-backup arată starea lor și o repornește).
+# Every screen on the receiver has a counterpart in the web interface. On TV: Menu > Scan > Import channels and
+# settings (Plugins/Extensions/HdsImportSetari/plugin.py). Here: same sources (USB sticks first), same choices,
+# same import, from the same module (Components/HdsImportSurse.py): searching, unzipping, backing up, and writing
+# files on the import thread, reloading the channel list on the enigma2 thread, one import at a time for TV
+# and web. Settings go into settings.din-copie and take effect at the next interface restart (the /settings-from-backup
+# page shows their status and restarts it).
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/import-sources[?cauta=1]      sursele găsite (fără căutare nouă, afară de prima cerere și de cauta=1),
-#                                          starea căutării și a importului, rezultatul ultimului import
-#   POST /api/import?sursa=<id>&canale=1&tunere=1&temporizatoare=0&retea=0&picon=1&generale=1&acces=1&pachete=1
-#                                          pornește importul (modulele de acces: fișierele copiate ca atare și
-#                                          pachetele instalate din nou, ca pe televizor; pluginurile: numai oferta,
-#                                          instalate apoi prin /api/extensions-install, ca la Extensii)
-#   POST /api/import-other-image?raspuns=da|nu|ascunde   răspunsul la întrebarea primei porniri (copia altei imagini,
-#                                          Components/HdsImportAltaImagine.py) sau ascunderea rezumatului ei
-#   POST /api/import-load?nume=<fisier>  arhiva de copie trimisa din calculator, octeti bruti in corp
-#                                          (application/octet-stream, cel mult 32 MB, plugin.py CALE_IMPORT_INCARCA): scrisa in
-#                                          /tmp (HdsImportSurse.salveaza_din_calculator, pe un fir separat), verificata, apoi
-#                                          apare in lista surselor, pe televizor si aici (Bogdanici13, forum 795; TODO 09.11 16:54)
-#   GET  /import                           pagina
+# Routes (common gateway of HdsJsonResource: local network, then ?token= or associated browser cookie; anything
+# that changes something requires cookie, POST, same origin, and panel
+#   CSRF header): GET /api/import-sources[?cauta=1] found sources (no new search, except for the first request
+#                                          and cauta=1), search and import status, result of the last
+#   import POST /api/import?sursa=<id>&canale=1&tunere=1&temporizatoare=0&retea=0&picon=1&generale=1&acces=1&pachete=1
+#                                          starts the import (access modules: files copied as-is and
+#                                          packages reinstalled, like on TV; plugins: offer only, then installed
+#                                          via /api/extensions-install, like in Extensions) POST
+#   POST /api/import-other-image?raspuns=da|nu|antena-N|ascunde   first boot answer or summary dismissal
+#   POST /api/import-load?nume=<file> backup archive sent from computer, raw bytes in body
+#                                          (application/octet-stream, max 32 MB, plugin.py CALE_IMPORT_INCARCA): written
+#                                          to /tmp (HdsImportSurse.salveaza_din_calculator, on a separate thread),
+#                                          verified, then appears in the source list, on TV and here (Bogdanici13, forum
+#   795; TODO 09.11 16:54) GET /import page
 #
-# Întrebarea primei porniri (Components/HdsImportAltaImagine.py): pe televizor e o casetă Da/Nu; aici aceeași
-# întrebare, cu sursa, în cartea de sus a paginii, cât timp e deschisă, apoi rezumatul (ce s-a adus și ce nu) și
-# repornirea interfeței (/api/settings-from-backup-restart) când setările antenei o așteaptă. Starea vine în
-# /api/import-sources ("alta_imagine"); răspunsul dat într-o parte închide întrebarea din cealaltă.
+# First-boot question (Components/HdsImportAltaImagine.py): on TV it is a Yes/No box; here the same question, with
+# the source, in the top card of the page, as long as it is open, then the summary (what was brought and what was not)
+# and interface restart (/api/settings-from-backup-restart) when antenna settings await it. Status comes in
+# /api/import-sources ("alta_imagine"); the answer given on one side closes the question on the other.
 #
-# FIRUL: render_GET / render_POST rulează pe firul enigma2; răspund pe loc (căutarea și dezarhivarea merg pe firul
-# lor, iar pagina întreabă din nou). Fișierul nu importă nimic din enigma2 la încărcare: probele de pe PC dau
-# modulul lor (M).
+# THREAD: render_GET / render_POST runs on the enigma2 thread; they respond immediately (searching and unzipping run on
+# their own thread, and the page asks again). The file imports nothing from enigma2 on load: PC tests provide their
+# own module (M).
 
-_LUCRARI = []    # lucrările în curs (eTimer-ul unei Lucrări neținute în viață e cules și rezultatul nu mai vine)
+_LUCRARI = []    # ongoing tasks (the eTimer of a Task not kept alive is collected and the result no longer arrives)
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	try:
 		return _(text)  # noqa: F821
 	except NameError:
@@ -70,8 +69,8 @@ def _texte_setari():
 
 
 def banda_panou(A=None):
-	"""Textul benzii de pe prima pagină a interfeței (plugin.py, /api/statusinfo) cât timp întrebarea primei porniri e
-	deschisă, altfel "". Nu aruncă."""
+	"""Banner text on the first page of the interface (plugin.py, /api/statusinfo) while the first boot question is open,
+	otherwise "". Does not throw."""
 	try:
 		return _a(A).banda_panou()
 	except Exception:
@@ -79,7 +78,7 @@ def banda_panou(A=None):
 
 
 def stare_alta_imagine(A=None):
-	"""Starea întrebării primei porniri pentru pagină; {} când nu se poate citi."""
+	"""State of the first boot question for the page; {} when it cannot be read."""
 	try:
 		return _a(A).stare_publica()
 	except Exception:
@@ -87,21 +86,23 @@ def stare_alta_imagine(A=None):
 
 
 def alta_imagine(a, A=None):
-	"""POST /api/import-other-image?raspuns=da|nu|ascunde: răspunsul la întrebarea primei porniri (același ca pe
-	televizor) sau ascunderea rezumatului din pagină."""
+	"""Only the receiver resolves an antenna index to a slot."""
 	A = _a(A)
 	raspuns = a.get("raspuns", "")
 	if raspuns == "ascunde":
 		A.ascunde_rezumatul_web()
 		return {"result": True, "message": "", "alta_imagine": A.stare_publica()}
-	if raspuns not in ("da", "nu"):
+	if isinstance(raspuns, str) and raspuns.startswith("antena-"):
+		ok, mesaj = A.raspunde(raspuns, "web")
+	elif raspuns in ("da", "nu"):
+		ok, mesaj = A.raspunde(raspuns == "da", "web")
+	else:
 		return {"result": False, "message": _t("Răspuns necunoscut.")}
-	ok, mesaj = A.raspunde(raspuns == "da", "web")
 	return {"result": bool(ok), "message": mesaj, "alta_imagine": A.stare_publica()}
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token."""
+	"""Request arguments as text: {key: text}, without token."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -116,7 +117,7 @@ def argumente(request):
 
 
 def sursa_publica(M, s):
-	"""Ce vede pagina dintr-o sursă (fără cheile interne)."""
+	"""What the page sees from a source (without internal keys)."""
 	return {
 		"id": s["id"],
 		"text": M.text_sursa(s),
@@ -136,7 +137,7 @@ def sursa_publica(M, s):
 
 
 def surse(a, M=None, texte_setari=None, A=None):
-	"""GET /api/import-sources: prima cerere (sau cauta=1) pornește căutarea; celelalte citesc starea comună."""
+	"""GET /api/import-sources: first request (or search=1) starts the search; others read the common state."""
 	M = _m(M)
 	st = M.stare()
 	if a.get("cauta") == "1" or (st["surse"] is None and not st["cauta"]):
@@ -152,7 +153,7 @@ def surse(a, M=None, texte_setari=None, A=None):
 		"cautat": bool(st["cand"]),
 		"surse": lista,
 		"fara": M.text_fara_surse() if not lista and not st["cauta"] else "",
-		# arhivele de copie sărite (nu se pot citi), aceleași rânduri ca pe televizor
+		# skipped backup archives (cannot be read), same rows as on TV
 		"necitite": M.text_necitite(st.get("necitite")) if hasattr(M, "text_necitite") and not st["cauta"] else [],
 		"alegeri": [c for c, _camp in M.ALEGERI],
 		"campuri": dict(M.ALEGERI),
@@ -167,8 +168,8 @@ def surse(a, M=None, texte_setari=None, A=None):
 
 
 def porneste(a, M=None):
-	"""POST /api/import: pregătirea sursei, copia de siguranță și importul pe firul lor (M.porneste_importul), apoi
-	reîncărcarea listei de canale pe firul enigma2; răspunde pe loc."""
+	"""POST /api/import: source preparation, backup and import on their thread (M.porneste_importul), then
+	channel list reload on the enigma2 thread; responds immediately."""
 	M = _m(M)
 	s = M.sursa_dupa_id(a.get("sursa", ""))
 	if s is None:
@@ -198,12 +199,12 @@ def porneste(a, M=None):
 
 
 class _Incarcare(object):
-	scrie = [False]      # o singura arhiva scrisa odata
+	scrie = [False]      # only one archive written at a time
 
 
 def incarca(a, octeti, M=None):
-	"""Lucrul rutei POST /api/import-load (pe un fir separat): arhiva scrisa si verificata; id-ul sursei ei, ca pagina
-	sa o aleaga singura dupa cautarea noua."""
+	"""POST /api/import-load route work (on a separate thread): archive written and verified; its source ID, so the page can
+	select it itself after the new search."""
 	import time
 	M = _m(M)
 	if M.ocupat():
@@ -219,10 +220,10 @@ def incarca(a, octeti, M=None):
 
 
 def rute(baza, resource, M=None, A=None, fabrica_ceas=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	class SurseResource(baza):
-		"""GET /api/import-sources: numai citire (căutarea citește discurile, nu scrie nimic)."""
+		"""GET /api/import-sources: read-only (search reads disks, writes nothing)."""
 
 		def render_GET(self, request):
 			try:
@@ -240,7 +241,7 @@ def rute(baza, resource, M=None, A=None, fabrica_ceas=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class ImportResource(baza):
 		schimbaCeva = True
@@ -252,10 +253,10 @@ def rute(baza, resource, M=None, A=None, fabrica_ceas=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class IncarcaResource(baza):
-		"""POST /api/import-load: arhiva din calculator, octeti bruti in corp."""
+		"""POST /api/import-load: archive from PC, raw bytes in body."""
 		schimbaCeva = True
 
 		def render_GET(self, request):
@@ -278,7 +279,7 @@ def rute(baza, resource, M=None, A=None, fabrica_ceas=None):
 			return porneste_pe_fir(request, lambda: incarca(a, octeti, MM), _Incarcare.scrie, 120, fabrica_ceas)
 
 	class PaginaResource(resource.Resource):
-		"""GET /import: pagina „Import canale și setări”."""
+		"""GET /import: "Import channels and settings" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -294,8 +295,8 @@ def rute(baza, resource, M=None, A=None, fabrica_ceas=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /settings-from-backup: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser
-	neconectat primeste pagina de asociere. Pagina schimba ceva pe receptor, deci cu cookie primeste tokenul CSRF."""
+	"""Same gate as /settings-from-backup: local network, then ?token= or associated browser cookie; an unconnected browser
+	receives the association page. The page changes something on the receiver, so with cookie it receives the CSRF token."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -342,6 +343,7 @@ PAGINA = """<!DOCTYPE html>
   .eroare{color:#ffb4a8;}
   .ascuns{display:none;}
   .butoane{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;}
+  #alta-antene:empty{display:none;}
   button{min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--bordura);background:#2a3140;color:#fff;font:inherit;cursor:pointer;}
   button.verde{background:#1f771f;}
   button:disabled{opacity:.5;cursor:default;}
@@ -355,12 +357,13 @@ PAGINA = """<!DOCTYPE html>
 <main>
 <h1>Import canale și setări</h1>
 <section class="card alta ascuns" id="card-alta" aria-live="polite">
-  <h2>Canalele din altă imagine</h2>
+  <h2 id="alta-titlu">Canalele din altă imagine</h2>
   <div id="alta-intrebare-bloc">
     <p class="intrebare" id="alta-intrebare"></p>
     <p class="desc" id="alta-sursa"></p>
     <p class="nota" id="alta-ce"></p>
     <div class="butoane"><button type="button" class="verde" id="alta-da">Da, adu-le</button><button type="button" id="alta-nu">Nu</button></div>
+    <div class="butoane" id="alta-antene"></div>
   </div>
   <p class="mesaj ascuns" id="alta-lucreaza">Se aduc canalele și setările...</p>
   <div class="ascuns" id="alta-rezumat">
@@ -480,6 +483,7 @@ function lista(ul, texte){
 }
 function mesajAlta(text, eroare){ var m = $("alta-mesaj"); m.textContent = text || ""; m.classList.toggle("eroare", !!eroare); }
 // intrebarea primei porniri (copia altei imagini): aceeasi stare ca pe televizor
+var titluAlta = $("alta-titlu").textContent, progresAlta = $("alta-lucreaza").textContent;
 function desenAlta(a){
   a = a || {};
   var deschisa = a.stare === "intrebare", lucreaza = a.stare === "da", rez = a.stare === "gata" && a.rezumat;
@@ -487,8 +491,21 @@ function desenAlta(a){
   $("alta-intrebare-bloc").classList.toggle("ascuns", !deschisa);
   $("alta-lucreaza").classList.toggle("ascuns", !lucreaza);
   $("alta-rezumat").classList.toggle("ascuns", !rez);
+  $("alta-titlu").textContent = a.titlu || titluAlta;
+  $("alta-lucreaza").textContent = a.progres || progresAlta;
   if(deschisa){
     var s = a.sursa || {};
+    $("alta-da").classList.toggle("ascuns", !!a.numai_antena);
+    $("alta-sursa").classList.toggle("ascuns", !!a.numai_antena);
+    var grup = $("alta-antene"), n = (a.antene || []).length;
+    while(grup.children.length > n){ grup.removeChild(grup.lastChild); }
+    (a.antene || []).forEach(function(text, i){
+      if(grup.children[i]){ grup.children[i].textContent = text; return; }
+      var b = document.createElement("button");
+      b.type = "button"; b.textContent = text;
+      b.onclick = function(){ raspundeAlta("antena-" + i); };
+      grup.appendChild(b);
+    });
     $("alta-intrebare").textContent = a.intrebare || "";
     $("alta-sursa").textContent = (s.mediu_nume ? s.mediu_nume + ": " : "") + (s.text || "");
     $("alta-ce").textContent = a.ce_se_aduce || "";
@@ -535,13 +552,14 @@ function instaleazaPlugin(nume, b){
   }).catch(function(){ mesajPluginuri("Receptorul nu răspunde.", true); b.disabled = false; });
 }
 function raspundeAlta(r){
-  $("alta-da").disabled = true; $("alta-nu").disabled = true;
+  var butoane = $("alta-intrebare-bloc").querySelectorAll("button");
+  butoane.forEach(function(b){ b.disabled = true; });
   cerere("/api/import-other-image?raspuns=" + r, "POST").then(function(d){
     mesajAlta(d.message, !d.result);
     if(d.alta_imagine){ desenAlta(d.alta_imagine); }
     programeaza(800);
   }).catch(function(){ mesajAlta("Receptorul nu răspunde.", true); }).then(function(){
-    $("alta-da").disabled = false; $("alta-nu").disabled = false;
+    butoane.forEach(function(b){ b.disabled = false; });
   });
 }
 function citeste(cauta){
@@ -614,11 +632,11 @@ citeste(false);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -673,10 +691,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

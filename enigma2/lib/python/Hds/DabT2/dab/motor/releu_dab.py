@@ -1,29 +1,29 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Releul DAB+ din satelit, pe 127.0.0.1:8898 (Hds/DabT2/profil.py, DAB.port). Facut de hdsatelit.com.
-Ruleaza ca proces separat (nice 10), pornit de plugin; niciodata in enigma2.
+"""DAB+ relay from satellite, on 127.0.0.1:8898 (Hds/DabT2/profil.py, DAB.port). Made by hdsatelit.com.
+Runs as a separate process (nice 10), started by plugin; never in enigma2.
 
   python3 releu_dab.py /tmp/hdsdab-feed.json [--port 8898] [--inactiv 10] [--iesi-fara-clienti]
 
-  GET /stare                 JSON: sursa, debit, erori, procesor, memorie
-  GET /audio/<setare>        decodarea sunetului DAB+ al fluxurilor .ts: automat | placa | software (setarea schimbata
-                             in ecranul DAB, pe televizor sau in pagina web); se aplica pe loc, cu PMT nou in TS
-  GET /dab/<feed>/lista      JSON: posturile (raspunde cand FIC e complet sau dupa cel mult 6 s)
-  GET /dab/<feed>/<SID>      audio: LOAS (DAB+) sau MP2 (DAB); SID zecimal (asa scrie buchetul) sau 0x... / hex
-  GET /dab/<feed>/<SID>.ts   acelasi sunet intr-un TS cu un singur program (PAT/PMT, PES cu PTS, PCR), pentru redarea
-                             prin placa (referinta tip 1 cu cale http): LATM/LOAS pe stream_type 0x11, MP2 pe 0x03;
-                             dat in ritmul PCR-ului (RitmPcr, --ritm), nu in rafalele sursei. Pe placile care nu stiu
-                             AAC-ul DAB+ (cadre de 960; Broadcom/Vu+) DAB+ se decodeaza aici si pleaca tot ca MP2 (0x03):
-                             Hds/DabT2/sunet_software.py; setarea „sunet” din feed sau --sunet automat|placa|software
+  GET /stare JSON: source, bitrate, errors, CPU, memory GET /audio/<setting>
+  DAB+ audio decoding for .ts streams: automatic | hardware | software (setting changed in DAB screen, on TV
+                             or web page; applied instantly with new PMT in TS) GET /dab/<feed>/lista JSON:
+  stations (responds when FIC is complete or after max 6 s) GET /dab/<feed>/<SID> audio:
+  LOAS (DAB+) or MP2 (DAB); SID decimal (as written in the bouquet) or 0x... / hex GET /dab/<feed>/<SID>.ts
+  same audio in a single-program TS (PAT/PMT, PES with PTS, PCR), for hardware playback (type 1 reference
+                             with http path): LATM/LOAS on stream_type 0x11, MP2 on 0x03; paced at PCR rate
+                             (RitmPcr, --ritm), not in source bursts. On tuners that don't support DAB+ AAC
+                             (960 frames; Broadcom/Vu+) DAB+ is decoded here and output as MP2 (0x03):
+                             Hds/DabT2/sunet_software.py; "audio" setting in feed or --sunet automatic|hardware|software
 
-Memorie: vezi REGULILE din comun/surse.py (demux cel mult 1 MB, nimic mare in /tmp). Releul nu scrie fisiere.
-Sursa porneste la primul client si se opreste dupa --inactiv secunde fara clienti; cu --iesi-fara-clienti
-procesul iese apoi. Un fir de date (sursa -> EDI/ETI -> FIC -> DAB+) si un fir pentru toti clientii HTTP.
-Feed-ul (JSON): id, fel (edi|ts2na|ts2na12|tsniv2ni), pid, ip, port, adapter, demux; optional drum_sectiuni
-(filtru|tap), drum_ts (http8001|tap|dvr|fifo), ref_8001 sau purtator {sid, tsid, onid, ns}, port_8001, fifo.
-EDI merge pe sectiuni (dovedit). ETI in TS merge implicit pe 8001 cand exista referinta purtatorului, altfel TAP.
-Merge pe Python 3 si pe Python 2.7 (imagini vechi, fara al doilea Python): ajutoarele din comun/compat.py."""
+Memory: see RULES in common/surse.py (demux at most 1 MB, nothing large in /tmp). The relay does not write files.
+The source starts at the first client and stops after --inactive seconds without clients; with --exit-without-clients
+the process exits then. One data thread (source -> EDI/ETI -> FIC -> DAB+) and one thread for all HTTP clients.
+Feed (JSON): id, type (edi|ts2na|ts2na12|tsniv2ni), pid, ip, port, adapter, demux; optional drum_sectiuni
+(filter|tap), drum_ts (http8001|tap|dvr|fifo), ref_8001 or carrier {sid, tsid, onid, ns}, port_8001, fifo. EDI
+works on sections (proven). ETI in TS works implicitly on 8001 when the carrier reference exists, otherwise TAP.
+Works on Python 3 and on Python 2.7 (old images, without the second Python): helpers in common/compat.py."""
 from __future__ import division
 
 import json
@@ -34,10 +34,10 @@ import threading
 import time
 
 AICI = os.path.dirname(os.path.abspath(__file__))
-# Codul comun (surse.py, releu_http.py, compat.py) se cauta in ordine: in imaginea HDSatelit doua niveluri mai sus
-# (Hds/DabT2/dab/motor -> Hds/DabT2); ca plugin in Plugins/SystemPlugins/HdsComun (langa Extensions, apoi calea
-# fixa), inaintea directoarelor comun/ de dinainte (un rest ramas de la o instalare veche nu are voie sa fie luat in
-# locul lui); in surse (S) comunul e S/comun, gasit prin ultima cale. Un dosar intra numai daca are surse.py.
+# Common code (surse.py, releu_http.py, compat.py) is searched in order: in HDSatelit image two levels up
+# (Hds/DabT2/dab/motor -> Hds/DabT2); as plugin in Plugins/SystemPlugins/HdsComun (next to Extensions, then fixed
+# path), before previous comun/ directories (a remnant from an old installation must not be picked up instead); in
+# sources (S) the common is S/comun, found via the last path. A folder is entered only if it has surse.py.
 for _d in (AICI, os.path.dirname(AICI)):
     if os.path.isdir(_d) and _d not in sys.path:
         sys.path.append(_d)
@@ -52,33 +52,33 @@ for _d in (os.path.normpath(os.path.join(AICI, '..', '..')),
 import dab_edi                     # noqa: E402
 import releu_http as H             # noqa: E402
 import surse                       # noqa: E402
-try:                               # 0.8.0: textul (DLS) si imaginile (MOT SlideShow) posturilor; fara el, numai sunetul
+try:                               # 0.8.0: station text (DLS) and images (MOT SlideShow); without it, only audio
     import pad as _pad             # noqa: E402
 except Exception:                  # pragma: no cover
     _pad = None
 
-if sys.version_info[0] < 3:        # Python 2.7: aceleasi nume ca pe Python 3
+if sys.version_info[0] < 3:        # Python 2.7: same names as on Python 3
     from compat import (monoton as _monoton, ceas_procesor as _ceas_procesor, citeste_fd as _citeste_fd,  # noqa: E402
                         BlockingIOError)
-    OSError = EnvironmentError     # noqa: A001  (pe 2.7 IOError si socket.error nu sunt OSError)
+    OSError = EnvironmentError     # noqa: A001  (on 2.7 IOError and socket.error are not OSError)
 else:
     _monoton = time.monotonic
     _ceas_procesor = time.process_time
     _citeste_fd = os.read
 
-# portul cand feed-ul nu are http_port (pornit de mana): acelasi cu profil.DAB.port; releul ruleaza ca proces
-# separat, fara pachetul Hds, deci valoarea sta si aici
+# port when feed has no http_port (started manually): same as profile.DAB.port; relay runs as separate process,
+# without Hds package, so the value stays here too
 PORT_IMPLICIT = 8898
 CHEIE_SURSA = 'sursa'
 ASTEPTARE_LISTA_S = 6.0
-CAP_CLIENT = 256 * 1024            # ~20 s de audio la 96 kbit/s; peste atat clientul e prea lent
+CAP_CLIENT = 256 * 1024            # ~20 s of audio at 96 kbit/s; beyond that the client is too slow
 FELURI = ('edi', 'ts2na', 'ts2na12', 'tsniv2ni')
 
 
 class Jurnal(object):
-    """Pe stderr (plugin il duce in /tmp/hdsdab-releu.err), cu acelasi mesaj cel mult o data la 10 s."""
+    """On stderr (plugin redirects it to /tmp/hdsdab-releu.err), with the same message at most once every 10 s."""
 
-    PLAFON = 64 * 1024              # REGULA 2: stderr ajunge intr-un fisier din /tmp (RAM); peste plafon se tace
+    PLAFON = 64 * 1024              # RULE 2: stderr ends up in a file in /tmp (RAM); above limit it stays silent
 
     def __init__(self):
         self._ultim = {}
@@ -104,8 +104,8 @@ class Jurnal(object):
 
 
 class DemuxFisier(object):
-    """Sursa falsa pentru probe: sectiuni dintr-un fisier (lungime pe 4 octeti + sectiune), in bucla, la debitul
-    dat. Aceeasi interfata ca surse.Demux. Nu tine fisierul in memorie."""
+    """Fake source for testing: sections from a file (4-byte length + section), in loop, at given bitrate.
+    Same interface as surse.Demux. Does not keep file in memory."""
     cale = None
     kbit = 1178.0
 
@@ -148,25 +148,25 @@ class DemuxFisier(object):
             f.close()
 
 
-GRUPARE_S = 0.1                    # pauza intre rafalele de citiri (vezi CitireGrupata)
-PRAG_FLUX = 32 * 1024              # flux (8001, fifo): o citire mai mica decat atat inseamna ca s-a golit soclul
+GRUPARE_S = 0.1                    # pause between read bursts (see CitireGrupata)
+PRAG_FLUX = 32 * 1024              # stream (8001, fifo): a read smaller than this means the socket is empty
 
 
 class CitireGrupata(object):
-    """Dispozitiv (demux) citit in rafale: se citeste fara asteptare cat timp sunt date, iar cand e gol firul doarme
-    GRUPARE_S in loc sa se trezeasca la fiecare sectiune. Un flux EDI de 1,2 Mbit/s vine in ~200 de sectiuni pe
-    secunda: citit una cate una inseamna ~200 de treziri, fiecare cu read ratat, exceptie, select si read; in rafale
-    raman ~10 treziri pe secunda (masurat pe PC cu Linux, releul ca proces, EDI 1212 kbit/s si un client:
-    ~1,2% -> ~0,36% dintr-un nucleu, impreuna cu decodarea mai rapida). Octetii si ordinea lor raman aceiasi. Daca nu
-    vine nimic de doua ori la rand, se asteapta in select (fara treziri dese cand fluxul e oprit). Demux-ul tine in
-    tampon 1 MB, adica ~7 s de flux la 1,2 Mbit/s."""
+    """Device (demux) read in bursts: read without waiting as long as there is data, and when empty the thread sleeps
+    GRUPARE_S instead of waking up at every section. A 1.2 Mbit/s EDI stream arrives in ~200 sections per
+    second: reading one by one means ~200 wakeups, each with failed read, exception, select and read; in bursts ~10
+    wakeups per second remain (measured on PC with Linux, relay as process, EDI 1212 kbit/s and one
+    client: ~1.2% -> ~0.36% of a core, along with faster decoding). Bytes and their order remain the same. If nothing
+    arrives twice in a row, it waits in select (no frequent wakeups when stream is stopped). Demux keeps 1 MB in
+    buffer, i.e., ~7 s of stream at 1.2 Mbit/s."""
 
     def __init__(self, dev, pauza=GRUPARE_S):
         self.dev = dev
         self.pauza = pauza
         self.goale = 0
-        # demux-ul adevarat (fd neblocant): read direct, fara inca un apel Python pe fiecare sectiune; o eroare de
-        # citire (EOVERFLOW etc.) urca la fel ca din Demux.citeste
+        # real demux (non-blocking fd): direct read, without another Python call on every section; a read error
+        # (EOVERFLOW etc.) bubbles up just like from Demux.citeste
         self._fd = dev.fd if type(dev) is surse.Demux or getattr(dev, 'citire_directa', False) else -1
 
     def __getattr__(self, nume):                  # buffer, filtru_sectiuni, filtru_pes, fd
@@ -204,9 +204,9 @@ def _fabrica_grupata(Clasa, pauza):
 
 
 def _flux_grupat(blocuri, pauza, prag=PRAG_FLUX):
-    """Pentru fluxuri fara granite (soclul 8001, fifo): dupa o citire mica firul doarme `pauza`, ca urmatorul recv sa
-    ia deodata tot ce s-a strans (in loc de zeci de bucati mici pe secunda). Peste prag nu se doarme: firul tine pasul
-    si la debite mari."""
+    """For streams without boundaries (8001 socket, fifo): after a small read the thread sleeps `pauza`, so the next recv takes everything
+    accumulated at once (instead of dozens of small pieces per second). Above threshold it does not sleep: the thread keeps up even
+    at high bitrates."""
     dormi = time.sleep
     for b in blocuri:
         yield b
@@ -215,48 +215,48 @@ def _flux_grupat(blocuri, pauza, prag=PRAG_FLUX):
 
 
 def _generator(sursa):
-    """surse._Sursa tine generatorul in _gen; iterarea lui direct scuteste un apel Python pe fiecare citire."""
+    """surse._Sursa keeps the generator in _gen; iterating it directly saves a Python call on every read."""
     g = getattr(sursa, '_gen', None)
     return g if g is not None and (hasattr(g, '__next__') or hasattr(g, 'next')) else sursa     # next: Python 2.7
 
 
-# ritmul TS-ului (0.7.4, forumul 801 #1562: DAB+ din satelit pe Vu+ Uno4K SE, volum care urca si coboara). Sursa vine in
-# rafale (citirea grupata, superframe-ul de 120 ms: masurat pe receptorul de probe SF8008 ~190 ms de plaja); fiecare PES pleaca deci cand
-# ceasul monoton ajunge la el. Atentie: enigma2 NU da decodorului PID-ul PCR pentru fluxurile releului (servicedvb.cpp,
-# setSyncPCR(-1) cand m_is_pvr), deci decodorul nu se potriveste dupa PCR; ritmul conteaza numai prin cat de lin vin
-# datele si cat raman in rezerva playerului (eHdsFluxHttp, 400 ms de ceas). Masurat pe receptorul de probe SF8008 (aceeasi sursa):
-# plaja sosire-PTS 424 ms in 0.7.3, 192 ms numai cu trezirea reparata, 20 ms cu ritmul; pe receptorul de proba (HiSilicon) nicio
-# golire la niciunul (lucru-sesiune/paralel-1111b/STADIU-F-DAB-SATELIT.md: acolo si proba care hotaraste daca rezerva
-# de pornire ajunge la decodor sau se pierde inainte de filtrul sunetului).
-RITM_REZERVA_S = 0.4               # cat sta un PES in releu dupa sosire (absoarbe rafalele); cat rezerva playerului
-RITM_FEREASTRA_S = 10.0            # rezerva cea mai mica se urmareste pe ferestre de atat
-RITM_PRAG_S = 0.1                  # rezerva cea mai mica din fereastra peste atat: ancora coboara incet
-RITM_COBORARE = 5e-5               # cu cel mult 50 ppm (0,5 ms la 10 s): decodorul nu vede salt de ceas
-RITM_REANCORARE_S = 1.0            # peste atat (pauza a sursei, apoi totul deodata): ancora coboara la rezerva deodata
-RITM_SALT_90K = 10 * 90000         # PTS mutat cu mai mult de 10 s: alt flux, se ancoreaza din nou
-# decodarea software a DAB+ (sunet_software): peste atatea AU, daca faad2 strica mai mult de jumatate, postul trece pe
-# decodorul placii (AudioSpecificConfig gresit sau flux pe care faad2 nu-l stie)
+# TS rhythm (0.7.4, forum 801 #1562: DAB+ from satellite on Vu+ Uno4K SE, volume fluctuating). Source arrives in
+# bursts (grouped read, 120 ms superframe: measured on test receiver SF8008 ~190 ms range); each PES leaves therefore when the monotonic
+# clock reaches it. Note: enigma2 DOES NOT give the decoder the PCR PID for relay streams (servicedvb.cpp, setSyncPCR(-1)
+# when m_is_pvr), so the decoder does not sync by PCR; rhythm only matters through how smoothly data arrives
+# and how much remains in the player reserve (eHdsFluxHttp, 400 ms clock). Measured on test receiver SF8008 (same source):
+# arrival-PTS range 424 ms in 0.7.3, 192 ms only with fixed wakeup, 20 ms with rhythm; on test receiver (HiSilicon) no
+# emptying on any (work-session/parallel-1111b/STADIU-F-DAB-SATELIT.md: there also the test that decides if
+# startup reserve reaches the decoder or is lost before the audio filter).
+RITM_REZERVA_S = 0.4               # how long a PES stays in the relay after arrival (absorbs bursts); how much player reserve
+RITM_FEREASTRA_S = 10.0            # minimum reserve is tracked over windows of this size
+RITM_PRAG_S = 0.1                  # minimum reserve in window above this: anchor descends slowly
+RITM_COBORARE = 5e-5               # with at most 50 ppm (0.5 ms at 10 s): decoder sees no clock jump
+RITM_REANCORARE_S = 1.0            # above this (source pause, then everything at once): anchor descends to `reserve` at once
+RITM_SALT_90K = 10 * 90000         # PTS moved by more than 10 s: different stream, re-anchor DAB+
+# software decoding (sunet_software): over this many AUs, if faad2 corrupts more than half, the station switches to
+# hardware decoder (wrong AudioSpecificConfig or stream faad2 doesn't know)
 RENUNTA_DUPA_AU = 50
-# 0.8.0, PAD (pad.py): textul si imaginea fiecarui post cerut ajung in pad.RADACINA/<feed>-<SID>/, de unde le citesc
-# ecranul radio si pagina web. Setarea „Imaginile posturilor DAB” pe Nu pune fisierul de mai jos (Components/HdsRadioSetari);
-# atunci imaginile nu se mai strang deloc, iar textul ramane. Releul se uita la el la fiecare atatea cadre (~6 s).
+# 0.8.0, PAD (pad.py): text and image of each requested station arrive in pad.ROOT/<feed>-<SID>/, from where
+# radio screen and web page read them. "DAB station images" setting to No puts the file below (Components/HdsRadioSetari);
+# then images are no longer collected, and text remains. Relay checks it every this many frames (~6 s).
 FARA_IMAGINI = '/tmp/hds-dab-fara-imagini'
 PAD_VERIFICA_CADRE = 250
 
 
 class RitmPcr(object):
-    """Momentul (ceasul monoton) la care pleaca fiecare PES al unui TS, dupa PTS-ul lui (PCR = PTS - 0,5 s, deci
-    acelasi ritm): moment = ancora + PTS / 90 kHz. Logica pura, fara fire; ceasul se poate da (probe).
+    """The moment (monotonic clock) at which each PES of a TS leaves, after its PTS (PCR = PTS - 0.5 s, so same
+    rhythm): moment = anchor + PTS / 90 kHz. Pure logic, no threads; clock can be set (testing).
 
-    - Primul PES pleaca pe loc: porneste ceasul rezervei din player (hdsfluxhttp.cpp, implicit 400 ms). Ancora se pune
-      cu `rezerva` dupa sosirea lui, deci urmatoarele PES pleaca la rezerva + distanta lor in timp; cand rezerva
-      playerului e cel putin cat a releului, decodorul vede PCR-urile la distante egale chiar de la primul.
-    - Un PES venit dupa momentul lui (sursa a intarziat, un superframe pierdut, ceasul sursei mai lent): ancora urca
-      cat sa fie la timp si PES-ul pleaca pe loc. Nimic nu se arunca.
-    - Ca intarzierea sa nu creasca (ceasul sursei mai rapid, rezerva ramasa mare dupa o pauza a sursei): la fiecare
-      fereastra, daca cea mai mica rezerva vazuta e peste RITM_PRAG_S, ancora coboara cu cel mult RITM_COBORARE pe
-      secunda; daca e peste RITM_REANCORARE_S, coboara deodata pana la `rezerva`.
-    - Pe aceeasi cheie momentele nu scad (ordinea pachetelor TS)."""
+    - The first PES leaves immediately: starts the player's buffer clock (hdsfluxhttp.cpp, default 400 ms). The anchor is set
+      with `rezerva` after its arrival, so the following PES leave at buffer + their time distance; when the player's buffer
+      is at least as much as the relay's, the decoder sees the PCRs at equal distances from the very first one.
+    - A PES arriving after its moment (source delayed, superframe lost, source clock slower): anchor rises to
+      be on time and PES leaves instantly. Nothing is discarded.
+    - So that the delay does not increase (source clock faster, buffer remaining large after a source pause): at
+      each window, if the smallest buffer seen is over RITM_PRAG_S, the anchor drops by at most RITM_COBORARE per
+      second; if it is over RITM_REANCORARE_S, it drops at once to `rezerva`.
+    - On the same key moments do not decrease (TS packet order)."""
 
     __slots__ = ('rezerva', 'ceas', 'ancora', '_pts', '_desf', '_ultim', '_capat', '_min',
                  'pes', 'urcari', 'coborari', 'reancorari', 'rezerva_min')
@@ -265,13 +265,13 @@ class RitmPcr(object):
         self.rezerva = float(rezerva)
         self.ceas = ceas or _monoton
         self.ancora = None
-        self._pts = None                 # ultimul PTS (33 de biti)
-        self._desf = 0                   # PTS desfasurat (fara intoarcerea la 0 dupa 2^33), fata de primul
-        self._ultim = None               # ultimul moment dat
-        self._capat = 0.0                # sfarsitul ferestrei
-        self._min = None                 # cea mai mica rezerva din fereastra
+        self._pts = None                 # last PTS (33 bits)
+        self._desf = 0                   # Unwrapped PTS (no return to 0 after 2^33), relative to the first
+        self._ultim = None               # last timestamp
+        self._capat = 0.0                # end of window
+        self._min = None                 # smallest reserve in window
         self.pes = self.urcari = self.coborari = self.reancorari = 0
-        self.rezerva_min = None          # cea mai mica rezerva din ultima fereastra incheiata (pentru /stare)
+        self.rezerva_min = None          # smallest reserve in last finished window (for /stare)
 
     def moment(self, pts):
         acum = self.ceas()
@@ -294,7 +294,7 @@ class RitmPcr(object):
             self._ultim = t
             return t
         m = self._desf / 90000.0
-        sosire = acum - m                # ancora la care PES-ul asta ar pleca exact cand a venit
+        sosire = acum - m                # anchor at which this PES would leave exactly when it arrived
         if sosire > self.ancora:
             self.ancora = sosire
             self.urcari += 1
@@ -325,7 +325,7 @@ class RitmPcr(object):
 
 
 def curata_id(feed_id):
-    """La fel ca buchete._curata_id: asa se construieste URL-ul in plugin."""
+    """Same as buchete._curata_id: this is how the URL is built in the plugin."""
     return ''.join(ch for ch in str(feed_id or '') if ch.isalnum() or ch in '_-.')[:64]
 
 
@@ -355,7 +355,7 @@ class ReleuDab(object):
         self.server = None
         self.ans = dab_edi.Ansamblu()
         self.lungimi = {}
-        self.abonamente = ()             # ((sid, cheie), ...) citit de firul de date
+        self.abonamente = ()             # ((sid, key), ...) read by data thread
         self.chei_active = set()
         self.viata = {}
         self._fir = None
@@ -369,27 +369,27 @@ class ReleuDab(object):
         self.cadre = 0
         self.porniri = 0
         self.opriri = 0
-        self.ultima_oprire_sursa = None                  # defect 8: cand si de ce s-a inchis sesiunea 8001
+        self.ultima_oprire_sursa = None                  # defect 8: when and why 8001 session closed
         self.erori = 0
         self.ultima_eroare = ''
         self._debit = (_monoton(), 0, 0.0)
         self.cap_client = int(arg.cap_client * 1024)
-        self.ritm_s = max(0.0, float(getattr(arg, 'ritm', RITM_REZERVA_S) or 0))     # 0 = TS-ul pleaca pe loc
-        self.ritmuri = {}                                # cheie dabts:<sid> -> RitmPcr (pentru /stare)
-        # decodarea sunetului DAB+ (0.7.4): setarea omului, apoi modul hotarat o data pe proces (_mod_sunet)
+        self.ritm_s = max(0.0, float(getattr(arg, 'ritm', RITM_REZERVA_S) or 0))     # 0 = TS leaves instantly
+        self.ritmuri = {}                                # key dabts:<sid> -> RitmPcr (for /stare)
+        # DAB+ audio decoding (0.7.4): user setting, then mode decided once per process (_mod_sunet)
         self.sunet_setare = str(getattr(arg, 'sunet', None) or feed.get('sunet') or 'automat')
-        self.sunet_mod = None                            # 'placa' / 'software', dupa primul post cerut ca .ts
+        self.sunet_mod = None                            # 'hardware' / 'software', after the first station requested as .ts
         self.sunet_motiv = ''
-        self.transcodoare = {}                           # cheie dabts:<sid> -> sunet_software.Transcodor
-        self._sunet_nou = False                          # setarea schimbata prin /audio/<setare>
-        self.paduri = {}                                 # sid -> pad.DecodorPad (textul si imaginile postului cerut)
-        self.pad_radacina = None                         # pad.RADACINA, schimbata numai in probe
+        self.transcodoare = {}                           # key dabts:<sid> -> sunet_software.Transcoder
+        self._sunet_nou = False                          # setting changed via /audio/<setting>
+        self.paduri = {}                                 # sid -> pad.DecodorPad (text and images of requested station)
+        self.pad_radacina = None                         # pad.ROOT, changed only in tests
         self.Dispozitiv = DemuxFisier if arg.sursa_falsa else None
         if arg.sursa_falsa:
             DemuxFisier.cale = arg.sursa_falsa
             DemuxFisier.kbit = arg.debit_fals
 
-    # ------------------------------------------------------------ HTTP (firul clientilor)
+    # ------------------------------------------------------------ HTTP (client thread)
     def handler(self, server, client, cale):
         parti = [p for p in cale.split('/') if p]
         if parti == ['stare']:
@@ -399,7 +399,7 @@ class ReleuDab(object):
                 return H.Raspuns(404, 'setare necunoscuta')
             if parti[1] != self.sunet_setare:
                 self.sunet_setare = parti[1]
-                self._sunet_nou = True                   # firul de date hotaraste din nou la urmatorul cadru
+                self._sunet_nou = True                   # data thread decides again at next frame
             return H.json_raspuns(self.stare()['sunet'])
         if len(parti) != 3 or parti[0] != 'dab':
             return H.Raspuns(404, 'cale necunoscuta')
@@ -441,7 +441,7 @@ class ReleuDab(object):
                 continue
             posturi.append({'sid': sid, 'sid_hex': '%04X' % sid, 'nume': p['nume'],
                             'fel': 'DAB+' if p['ascty'] == 63 else 'DAB', 'subcanal': p['subch'],
-                            'kbit': int(round(self.lungimi.get(p['subch'], 0) * 8 / 24))})     # round da float pe 2.7
+                            'kbit': int(round(self.lungimi.get(p['subch'], 0) * 8 / 24))})     # round gives float on 2.7
         return {'feed': self.feed_id, 'ansamblu': self.ans.nume, 'eid': '%04X' % self.ans.eid if self.ans.eid is not None else None,
                 'complet': bool(self.ans.complet()), 'posturi': posturi}
 
@@ -476,15 +476,15 @@ class ReleuDab(object):
             return 'fel necunoscut: %s' % self.fel
         if self.fel != 'edi' and self._eti is None and self._lipsa is None:
             try:
-                import eti                               # lenes: doar pentru ETI in TS
+                import eti                               # lazy: only for ETI in TS
                 self._eti = eti
             except Exception as e:
                 self._lipsa = 'eti.py lipseste sau nu se incarca: %s' % e
         return self._lipsa if self.fel != 'edi' else None
 
     def _mod_sunet(self):
-        """Cine decodeaza AAC-ul DAB+ al fluxurilor .ts: 'placa' sau 'software' (o data pe proces). Software numai daca
-        bibliotecile se incarca si proba de pornire iese; altfel placa, cu motivul in /stare si in jurnal."""
+        """Who decodes DAB+ AAC of .ts streams: 'hardware' or 'software' (once per process). Software only if
+        libraries load and startup test passes; otherwise hardware, with reason in /stare and log."""
         if self.sunet_mod is None:
             try:
                 import sunet_software as ss
@@ -494,7 +494,7 @@ class ReleuDab(object):
                     if not ok:
                         mod, motiv = ss.MOD_PLACA, '%s; software nu se poate: %s' % (motiv, de_ce)
                         self.jurnal('sunet: raman pe placa, %s' % de_ce)
-            except Exception as e:                       # modulul lipsa sau stricat: niciodata fara sunet
+            except Exception as e:                       # missing or broken module: never without audio
                 mod, motiv = 'placa', 'sunet_software: %s: %s' % (type(e).__name__, e)
                 self.jurnal(motiv)
             self.sunet_mod, self.sunet_motiv = mod, motiv
@@ -505,7 +505,7 @@ class ReleuDab(object):
         i = d.info
         asc = ss.asc_dab(i['rata_baza'], i['canale_baza'])
         t = ss.Transcodor(lambda: ss.DecodorAac(asc))
-        t.info_sursa = i                                 # DABPlus face alt dict cand postul se reconfigureaza
+        t.info_sursa = i                                 # DABPlus makes another dict when station reconfigures
         return t
 
     def la_tic(self, acum):
@@ -527,7 +527,7 @@ class ReleuDab(object):
 
     def _opreste_cheie(self, k):
         if not (self.chei_active - {k}) and self._fir is not None:
-            # defect 8: urma in /stare si in jurnal, ca o redeschidere a sesiunii 8001 sa se poata explica
+            # defect 8: trace in /stare and log, so that a 8001 session reopening can be explained
             s = self.server
             self.ultima_oprire_sursa = {'ora': time.strftime('%H:%M:%S'), 'cheie': k, 'inactiv_s': self.arg.inactiv,
                                         'abonati': sum(len(v) for v in s.abonati.values()) if s else 0,
@@ -537,7 +537,7 @@ class ReleuDab(object):
         if not (self.chei_active - {k}):
             self._opreste_sursa()
 
-    # ------------------------------------------------------------ sursa (firul de date)
+    # ------------------------------------------------------------ source (data thread)
     def _porneste_sursa(self):
         vechi = getattr(self, '_fir_vechi', None)
         if vechi is not None and vechi.is_alive():
@@ -545,7 +545,7 @@ class ReleuDab(object):
         self._oprire = threading.Event()
         self.porniri += 1
         self._fir = threading.Thread(target=self._fir_date, args=(self._oprire,), name='date-dab')
-        self._fir.daemon = True                          # pe 2.7 Thread nu primeste daemon in constructor
+        self._fir.daemon = True                          # on 2.7 Thread does not receive daemon in constructor
         self._fir.start()
 
     def _opreste_sursa(self):
@@ -568,8 +568,8 @@ class ReleuDab(object):
         if self.fel == 'edi':
             sct = surse.sectiuni(self.pid, ad, dm, cale=f.get('drum_sectiuni') or 'filtru', oprire=oprire, stare=st,
                                  Dispozitiv=Dispozitiv)
-            # generatorul din spatele sursei direct (next() in C, fara metoda __next__ in Python pe fiecare sectiune);
-            # sursa ramane pentru close()
+            # generator behind source directly (next() in C, without __next__ method in Python on every section);
+            # source remains for close()
             udp = surse.udp_din_mpe(_generator(sct), f.get('ip') or '', int(f.get('port') or 0), stare=st)
             self.dec_edi = dab_edi.DecodorEdi()
             return dab_edi.cadre_eti(udp, self.dec_edi), sct
@@ -577,7 +577,7 @@ class ReleuDab(object):
         drum = self.drum_ts()
         ref = surse.ref_purtator(f) if drum == 'http8001' else f.get('ref')
         st['ref'] = ref
-        flux = drum in ('http8001', 'fifo')              # fara granite: se grupeaza la consumator, nu la dispozitiv
+        flux = drum in ('http8001', 'fifo')              # no boundaries: grouped at consumer, not at device
         ts = surse.pachete_ts(self.pid, drum, ad, dm, ref=ref, fifo=f.get('fifo'),
                               oprire=oprire, stare=st, Dispozitiv=self.Dispozitiv if flux else Dispozitiv,
                               impacheteaza=False,
@@ -592,8 +592,8 @@ class ReleuDab(object):
         return eti.cadre_din_ts2na(blocuri, 12 if self.fel == 'ts2na12' else 0, stare=self.stare_eti, pid=self.pid), ts
 
     def drum_ts(self):
-        """ETI in TS (ts2na, tsniv2ni): drum_ts din feed daca e dat; altfel portul 8001 pe serviciul purtator cand
-        feed-ul are referinta (TS intreg, fara pierderi, ca la T2-MI), iar ca rezerva TAP."""
+        """ETI in TS (ts2na, tsniv2ni): drum_ts from feed if given; otherwise port 8001 on the carrier service when
+        the feed has a reference (whole TS, without losses, as at T2-MI), and as backup TAP."""
         if self.feed.get('drum_ts'):
             return str(self.feed['drum_ts'])
         if self.Dispozitiv is None and surse.ref_purtator(self.feed):
@@ -622,12 +622,12 @@ class ReleuDab(object):
                     except Exception:
                         pass
                 if oprire.is_set():
-                    for sid in list(self.paduri):        # sursa oprita: textul si imaginea pleaca odata cu ea
+                    for sid in list(self.paduri):        # source stopped: text and image leave with it
                         self._pad_uita(sid)
 
-    # ------------------------------------------------------------ PAD (textul si imaginile postului)
+    # ------------------------------------------------------------ PAD (channel text and images)
     def _pad_post(self, sid):
-        """Decodorul PAD al postului `sid` (facut la prima cerere), sau None fara pad.py."""
+        """PAD decoder of station `sid` (made at first request), or None without pad.py."""
         p = self.paduri.get(sid)
         if p is None and _pad is not None:
             p = self.paduri[sid] = _pad.DecodorPad(_pad.dosar_post(self.feed_id, sid, self.pad_radacina),
@@ -640,8 +640,8 @@ class ReleuDab(object):
             _pad.sterge_dosar(p.dosar)
 
     def _pad_curata(self):
-        """La pornirea sursei: textele si imaginile ramase de la un releu de dinainte al aceluiasi feed (oprit sau cazut)
-        nu au voie sa apara peste alt post. Dosarele altui feed (al doilea tuner) raman."""
+        """At source startup: texts and images left from a previous relay of the same feed (stopped or crashed) must not
+        appear over another station. Folders of another feed (second tuner) remain."""
         self.paduri = {}
         if _pad is None:
             return
@@ -662,15 +662,15 @@ class ReleuDab(object):
         server = self.server
         publica = server.publica
         self.decodoare = decodoare = {}
-        muxere = {}                                      # cheie dabts:<sid> -> TsAudio
-        self.ritmuri = ritmuri = {}                      # cheie dabts:<sid> -> RitmPcr, cat traieste TsAudio-ul ei
+        muxere = {}                                      # key dabts:<sid> -> TsAudio
+        self.ritmuri = ritmuri = {}                      # key dabts:<sid> -> RitmPcr, for the lifetime of its TsAudio
         for t in list(self.transcodoare.values()):
             t.inchide()
-        self.transcodoare = transcodoare = {}            # cheie dabts:<sid> -> Transcodor (DAB+ decodat aici)
-        sw = None                                        # DAB+ decodat aici? se hotaraste la primul post cerut ca .ts
-        # ritmul cere un server care stie sa dea la un moment dat (releu_http.Server.amana); altfel TS-ul pleaca pe loc
+        self.transcodoare = transcodoare = {}            # key dabts:<sid> -> Transcoder (DAB+ decoded here)
+        sw = None                                        # DAB+ decoded here? decided at first station requested as .ts rhythm
+        # requires a server that knows how to give at a certain moment (releu_http.Server.amana); otherwise TS leaves instantly
         ritm_s = self.ritm_s if getattr(server, 'amana', False) else 0
-        pe_post = ()                                     # ((sid, [chei]), ...) din abonamente
+        pe_post = ()                                     # ((sid, [keys]), ...) from subscriptions
         ab_vechi = None
         schimbari = -1
         n = 0
@@ -678,8 +678,8 @@ class ReleuDab(object):
             if oprire.is_set():
                 return
             if self._sunet_nou:
-                # setarea s-a schimbat din ecran: modul se hotaraste din nou; fluxurile .ts trec pe noul fel de sunet
-                # la cadrul urmator (TsAudio nou, PMT in versiunea urmatoare)
+                # setting changed from screen: mode decided again; .ts streams switch to new audio type
+                # at next frame (new TsAudio, PMT in next version)
                 self._sunet_nou = False
                 self.sunet_mod = None
                 sw = (self._mod_sunet() == 'software') if any(c.startswith('dabts:') for _, c in ab_vechi or ()) else None
@@ -692,7 +692,7 @@ class ReleuDab(object):
                 ans.fic(fic)
                 if ans.schimbari != schimbari:
                     schimbari = ans.schimbari
-                    server.trezeste()                    # /lista si fluxurile care asteapta afla imediat
+                    server.trezeste()                    # /lista and streams that wait find out immediately
             n += 1
             self.cadre += 1
             if n % 42 == 1:
@@ -707,7 +707,7 @@ class ReleuDab(object):
                     decodoare.clear()
                 if paduri:
                     for sid in list(paduri):
-                        self._pad_uita(sid)              # nimeni nu mai asculta: textul si imaginea nu raman vechi
+                        self._pad_uita(sid)              # no one listening anymore: text and image do not remain old
                 continue
             if ab is not ab_vechi:
                 ab_vechi = ab
@@ -715,7 +715,7 @@ class ReleuDab(object):
                 for sid in [s for s in decodoare if s not in vii]:
                     del decodoare[sid]
                 for sid in [s for s in paduri if s not in vii]:
-                    self._pad_uita(sid)                  # alt post: textul si imaginea celui vechi pleaca
+                    self._pad_uita(sid)                  # other station: text and image of the old one leave
                 for k in [k for k in muxere if k not in set(c for _, c in ab)]:
                     del muxere[k]
                     ritmuri.pop(k, None)
@@ -728,10 +728,10 @@ class ReleuDab(object):
                 pe_post = tuple(sorted(grupe.items()))
                 if sw is None and any(c.startswith('dabts:') for _, c in ab):
                     sw = self._mod_sunet() == 'software'
-                    for d in decodoare.values():          # un post deschis inainte ca LOAS: de acum si AU brute
+                    for d in decodoare.values():          # a station opened before as LOAS: from now on also raw AUs
                         d.cu_brute = sw
-            # un post cerut si ca LOAS si ca TS trece o singura data prin decodorul DAB+ (superframe-ul se cauta cadru
-            # cu cadru, deci acelasi cadru dat de doua ori l-ar strica)
+            # a station requested both as LOAS and as TS passes only once through DAB+ decoder (superframe is searched
+            # frame by frame, so same frame given twice would corrupt it)
             for sid, chei in pe_post:
                 p = ans.posturi.get(sid)
                 if p is None or p['subch'] is None:
@@ -744,8 +744,8 @@ class ReleuDab(object):
                     d = decodoare.get(sid)
                     if d is None:
                         d = decodoare[sid] = dab_edi.DABPlus()
-                        d.cu_brute = bool(sw)                    # AU brute pentru faad2 (numai in modul software)
-                        d.pad = self._pad_post(sid)              # PAD-ul din DSE-ul fiecarui AU bun
+                        d.cu_brute = bool(sw)                    # raw AUs for faad2 (only in software mode)
+                        d.pad = self._pad_post(sid)              # PAD from DSE of each good AU
                     iesire = d.adauga(v)
                     if not iesire:
                         continue
@@ -755,18 +755,18 @@ class ReleuDab(object):
                     pd = paduri.get(sid) or self._pad_post(sid)
                     if pd is not None:
                         try:
-                            pd.din_mp2(v)                        # PAD-ul de la coada cadrului MP2
-                        except Exception:                        # PAD stricat: sunetul merge mai departe
+                            pd.din_mp2(v)                        # PAD from tail of MP2 frame
+                        except Exception:                        # PAD corrupted: audio continues
                             pass
                 for cheie in chei:
                     if not cheie.startswith('dabts:'):
                         publica(cheie, brut)
                         continue
-                    soft = aac and d.cu_brute                    # DAB+ decodat aici, placa primeste MP2
+                    soft = aac and d.cu_brute                    # DAB+ decoded here, hardware receives MP2
                     m = muxere.get(cheie)
                     if m is None or m.tip != (0x11 if aac and not soft else 0x03):
-                        # TS nou: PTS-ul reincepe de la PTS_START, deci si ritmul lui. Pe aceeasi cheie (alt fel de
-                        # sunet): PMT cu versiunea urmatoare si contorii de continuitate dusi mai departe
+                        # New TS: PTS restarts from PTS_START, so its rhythm too. On same key (different audio
+                        # type): PMT with next version and continuity counters carried forward
                         vechi = m
                         m = muxere[cheie] = dab_edi.TsAudio(sid, aac and not soft,
                                                             versiune=vechi.versiune + 1 if vechi is not None else 0)
@@ -774,14 +774,14 @@ class ReleuDab(object):
                             m.cc = dict(vechi.cc)
                         if ritm_s > 0 and not (vechi is not None and aac and cheie in ritmuri):
                             ritmuri[cheie] = RitmPcr(ritm_s)
-                        # DAB+ trecut intre placa si software: PTS-ul merge mai departe (din AU-uri), deci ritmul ramane;
-                        # unul nou ar da primul PES pe loc, inaintea celor vechi inca programate (pachete amestecate)
+                        # DAB+ switched between hardware and software: PTS continues (from AUs), so rhythm remains; a
+                        # new one would give first PES instantly, before old ones still scheduled (mixed packets)
                     r = ritmuri.get(cheie)
                     if soft:
-                        # faad2 -> MP2: un PES pe cadru MP2, fiecare la momentul lui (PTS-ul vine din cel al AU-urilor)
+                        # faad2 -> MP2: one PES per MP2 frame, each at its moment (PTS comes from that of AUs)
                         try:
                             t = transcodoare.get(cheie)
-                            if t is None or t.info_sursa is not d.info:  # post nou sau reconfigurat: alt ASC
+                            if t is None or t.info_sursa is not d.info:  # new or reconfigured station: different ASC
                                 if t is not None:
                                     t.inchide()
                                 t = transcodoare[cheie] = self._transcodor(d)
@@ -795,8 +795,8 @@ class ReleuDab(object):
                             if t.au >= RENUNTA_DUPA_AU and t.au_rele * 2 > t.au:
                                 raise ValueError('faad2: %d AU rele din %d (%s)' % (t.au_rele, t.au, t.ultima_eroare))
                         except Exception as e:
-                            # plasa: decodarea software nu merge pe postul asta -> placa (niciodata fara sunet); TS-ul
-                            # trece pe LOAS de la cadrul urmator, cu PMT nou
+                            # fallback: software decoding doesn't work on this station -> hardware (never without audio); TS
+                            # switches to LOAS from next frame, with new PMT
                             motiv = '%s: %s' % (type(e).__name__, e)
                             self.jurnal('sunet: trec pe placa, %s' % motiv)
                             self.sunet_mod, self.sunet_motiv = 'placa', 'software oprit: %s' % motiv
@@ -808,7 +808,7 @@ class ReleuDab(object):
                     elif r is None:
                         publica(cheie, m.pachete(dab_edi.cadre_cu_pts(d, iesire)) if aac else m.cif(v))
                     elif aac:
-                        for cadru, pts in dab_edi.cadre_cu_pts(d, iesire):       # un PES pe AU, fiecare la momentul lui
+                        for cadru, pts in dab_edi.cadre_cu_pts(d, iesire):       # one PES per AU, each at its moment
                             publica(cheie, m.pachete(((cadru, pts),)), r.moment(pts))
                     else:
                         b = m.cif(v)

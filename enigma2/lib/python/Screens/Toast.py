@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# Pluginurile scrise pentru alte imagini (managerul de fisiere, la sfarsitul unei copieri; un ghid TV, cand are o versiune noua) arata un
-# mesaj scurt, care pleaca singur: Toast.instance.showToast(text, tip, timeout); la fel session.showInfo/showWarning/showError (mytest.py),
-# ca in OE-Alliance. Mesajul e fereastra de mesaj a imaginii, aratata PE LOC peste ecranul deschis (FastScan il da din meniul de cautare,
-# PiconBrowser din ecranul lui), fara sa intre in sirul ecranelor: nu ia tastele, ecranul de dedesubt merge mai departe si se poate inchide
-# oricand; pleaca singur dupa timeout. Un mesaj nou il inlocuieste pe cel de dinainte. Cand nu se poate arata asa (inainte de bara
-# canalului, la pornire), merge prin coada notificarilor (Notifications.AddPopup), ca inainte.
+# Plugins written for other images (file manager, at the end of a copy; a TV guide, when it has a new version) show a short message that
+# disappears on its own: Toast.instance.showToast(text, type, timeout); same for session.showInfo/showWarning/showError (mytest.py), as in
+# OE-Alliance. The message is the image's message window, shown ON THE SPOT over the open screen (FastScan gives it from the search menu, PiconBrowser
+# from its screen), without entering the screen stack: it does not take the keys, the screen underneath continues and can be closed at any time;
+# it disappears on its own after timeout. A new message replaces the previous one. When it cannot be shown like this (before the channel
+# bar, at boot), it goes through the notification queue (Notifications.AddPopup), as before.
 
 
 class _Toast:
@@ -16,7 +16,7 @@ class _Toast:
 	TYPE_SUCCESS = 3
 
 	def __init__(self):
-		self._mesaj = None  # (sesiunea, fereastra) aratata acum
+		self._mesaj = None  # (session, window) shown now
 		self._ceas = None
 
 	def showToast(self, text, toastType=TYPE_INFO, timeout=5, *args, **kwargs):
@@ -32,9 +32,9 @@ class _Toast:
 			print("[Toast] %r" % (e,))
 
 	def _arataPeLoc(self, text, fel, durata):
-		"""Fereastra de mesaj instantiata (nu deschisa cu session.open: nu intra in sirul ecranelor, deci un plugin care isi
-		inchide ecranul imediat dupa mesaj nu da peste alt ecran curent), aratata si stearsa de ceasul ei. -> False cand nu e
-		inca o sesiune (bara canalului neconstruita)."""
+		"""Message window instantiated (not opened with session.open: it does not enter the screen stack, so a plugin that closes its
+		screen immediately after the message does not overwrite another current screen), shown and deleted by its timer. -> False when
+		there is no session yet (channel bar not built)."""
 		try:
 			from Screens.InfoBar import InfoBar
 			sesiune = getattr(InfoBar.instance, "session", None)
@@ -45,9 +45,9 @@ class _Toast:
 		from Screens.MessageBox import MessageBox
 		from enigma import eTimer
 		self._ascunde()
-		# timeout=-1: ceasul ferestrei ar inchide-o prin session.close (ar cere sa fie ecranul curent); aici o inchide ceasul nostru.
-		# zPosition peste ecrane (temele le pun intre 0 si 10): altfel fereastra ar sta sub ecranul deschis (emulator, 12.11.2026)
-		# enable_input=False: fara banda „OK Închide” (tastele merg la ecranul de dedesubt, mesajul pleaca singur)
+		# timeout=-1: the window timer would close it via session.close (it would require it to be the current screen); here our timer closes it.
+		# zPosition over screens (themes put them between 0 and 10): otherwise the window would stay under the open screen (emulator, 12.11.2026)
+		# enable_input=False: without "OK Close" bar (keys go to the screen underneath, message disappears on its own)
 		fereastra = sesiune.instantiateDialog(MessageBox, text, fel, timeout=-1, close_on_any_key=False, enable_input=False, zPosition=100)
 		fereastra.show()
 		self._mesaj = (sesiune, fereastra)

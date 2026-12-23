@@ -20,10 +20,10 @@ from Tools.BoundFunction import boundFunction
 from Tools.NumericalTextInput import NumericalTextInput
 
 TITLU = 'Caută în meniu'
-# cifrele ca la telefon: 0 scrie intai un spatiu (cuvintele se cauta fiecare), apoi cifra; 1 scrie cifra
+# phone keypad digits: 0 enters space first (words searched individually), then digit; 1 enters digit
 LITERE_SMS = (' 0', '1', 'abc2', 'def3', 'ghi4', 'jkl5', 'mno6', 'pqrs7', 'tuv8', 'wxyz9')
 
-# culorile din skinul HDSatelit si rezerva pentru un alt skin (0xRRGGBB)
+# colors from HDSatelit skin and fallback for another skin (0xRRGGBB)
 CULORI = {
 	'text': ('hdsText', 0xF2F4F8),
 	'drum': ('hdsLabel', 0xAEB9CC),
@@ -32,7 +32,7 @@ CULORI = {
 	'alb2': ('hdsText2', 0xC9D2E3),
 }
 
-_memorie = {'text': ''}    # ultimul text cautat, cat merge interfata
+_memorie = {'text': ''}    # last searched text, as long as interface runs
 
 
 def _jurnal(text):
@@ -60,9 +60,9 @@ def _factor():
 
 
 def _font(alias, nume, marime, inaltime):
-	"""(gFont, inaltimea randului) din aliasul skinului (<alias name="HdsCautaSetari..."/>), altfel rezerva scalata dupa
-	latimea ecranului. Marimea textului (config.osd.fontscale, skin._hds_scaleaza) se aplica si randului, ca la
-	skin.getListFont: cu fontul marit si randul de 88 px, titlul si drumul din meniu se taiau jos de la 115 %."""
+	"""(gFont, row height) from skin alias (<alias name="HdsCautaSetari..."/>), otherwise fallback scaled by
+	screen width. Text size (config.osd.fontscale, skin._hds_scaleaza) applies to row too, like
+	skin.getListFont: with font enlarged and row of 88 px, title and menu path were cut off at bottom by 115 %."""
 	try:
 		import skin
 		scaleaza = getattr(skin, "_hds_scaleaza", int)
@@ -142,14 +142,14 @@ class HdsCautaSetari(Screen, HelpableScreen):
 		self.cursor = None
 		self.index = None
 		self.text = (_memorie['text'] if text is None else text)[:C.MAX_TEXT]
-		# textul cautarii de data trecuta se vede, cu rezultatele lui, dar prima litera scrisa incepe o cautare noua
-		# (nu se adauga la el); Galben sau tastatura de pe ecran il pastreaza, ca sa poata fi schimbat
+		# search text from last time is visible, with its results, but first letter typed starts a new
+		# search (not added to it); Yellow or on-screen keyboard keeps it, so it can be changed
 		self.vechi = text is None and bool(self.text)
-		self.inAsteptare = ''      # litera SMS inca neconfirmata (se mai poate schimba cu aceeasi tasta)
+		self.inAsteptare = ''      # SMS letter not yet confirmed (can still be changed with same key)
 		self.rezultate = []
-		self.cautat = None         # textul pentru care sunt rezultatele de pe ecran
+		self.cautat = None         # text for which results on screen are
 		self.inchis = False
-		self.deschis = False       # a trecut prima pornire (onExecBegin); dupa ea, intoarcerea dintr-un ecran
+		self.deschis = False       # first boot passed (onExecBegin); after it, return from a screen
 		self.modTastatura = None
 		self.sms = NumericalTextInput(nextFunc=self._literaConfirmata)
 		self.sms.mapping = list(LITERE_SMS)
@@ -157,7 +157,7 @@ class HdsCautaSetari(Screen, HelpableScreen):
 		self.latime = int(1712 * _factor())
 		self.inaltime = int(88 * _factor())
 
-		# randul de cautare: cand textul nu mai incape, se vede coada lui, ce scrii acum (Components/HdsCampText.py)
+		# search row: when text no longer fits, its tail is seen, what you type now (Components/HdsCampText.py)
 		self['cautare'] = CampText('')
 		self['indiciu'] = Label('')
 		if hasattr(VirtualKeyBoard, 'buildVirtualKeyBoard'):
@@ -174,7 +174,7 @@ class HdsCautaSetari(Screen, HelpableScreen):
 		self['key_yellow'] = Button(_('Șterge litera'))
 		self['key_blue'] = Button(_('Limba tastaturii'))
 
-		# textele de ajutor (tasta HELP) sunt scurte: lista de ajutor a imaginii taie randurile lungi
+		# help texts (HELP key) are short: image help list cuts long rows
 		self['actiuni'] = HelpableActionMap(self, 'OkCancelActions', {
 			'ok': (self.keyOk, _('Deschide setarea aleasă')),
 			'cancel': (self.keyCancel, _('Înapoi')),
@@ -188,7 +188,7 @@ class HdsCautaSetari(Screen, HelpableScreen):
 			'downRepeated': self.keyDown,
 			'leftRepeated': self.keyLeft,
 			'rightRepeated': self.keyRight,
-			# ridicarea tastei: nimic de facut, dar legata, ca jurnalul sa nu scrie „unknown action"
+			# key release: nothing to do, but bound, so log doesn't write "unknown action"
 			'upUp': self._nimic,
 			'downUp': self._nimic,
 			'leftUp': self._nimic,
@@ -207,7 +207,7 @@ class HdsCautaSetari(Screen, HelpableScreen):
 			'cautare': (self.keyTastatura, _('Tastatura de pe ecran')),
 		}, -1)
 		self['ascii'] = ActionMap(['InputAsciiActions'], {'gotAsciiCode': self.keyAscii}, -1)
-		# Backspace de pe o tastatura USB sterge ultima litera (data/keymap.xml; consola nu trimite caracterul lui)
+		# Backspace from a USB keyboard deletes last letter (data/keymap.xml; console doesn't send its character)
 		self['sterge'] = ActionMap(['HdsTastaturaStergeActions'], {'deleteBackward': self.keyStergeLitera}, -1)
 		self['meniu'] = HelpableActionMap(self, 'MenuActions', {
 			'menu': (self.keyMeniu, _('Închide și meniul')),
@@ -217,7 +217,7 @@ class HdsCautaSetari(Screen, HelpableScreen):
 		self.onExecBegin.append(self._laIntoarcere)
 		self.onClose.append(self._laInchidere)
 
-	# ------------------------------------------------------------ indexul si lista
+	# ------------------------------------------------------------ index and list
 
 	def _pregateste(self):
 		fontTitlu, self.inaltime = _font('HdsCautaSetariTitlu', 'Regular', 32, 88)
@@ -229,7 +229,7 @@ class HdsCautaSetari(Screen, HelpableScreen):
 		try:
 			import skin
 			if skin.getFontScalePercent() > 100 and r.instance is not None:
-				# cu randul marit, lista din skin se scurteaza la randuri intregi (ultimul se vedea taiat pe jumatate)
+				# with enlarged row, list from skin is shortened to full rows (last one was seen half-cut)
 				from Components.HdsMarireText import randuriIntregi
 				randuriIntregi(r.instance, self.inaltime)
 		except Exception as e:
@@ -281,7 +281,7 @@ class HdsCautaSetari(Screen, HelpableScreen):
 		self._indexAnuleaza = C.pregatesteIndex(self._indexPregatit)
 
 	def _afiseazaRezultate(self):
-		"""Rezultatele pentru textul de acum; lista se reface numai cand s-au schimbat."""
+		"""Results for the current text; the list is rebuilt only when changes occur."""
 		if self.index is None or self.inchis:
 			return
 		text = self._textCautat()
@@ -325,7 +325,7 @@ class HdsCautaSetari(Screen, HelpableScreen):
 		self['cautare'].setText('  ' + (text if self.vechi else text[:pos] + '_' + text[pos:]))
 
 	def _incepeNou(self):
-		"""Prima litera scrisa peste textul de data trecuta: textul vechi pleaca."""
+		"""First letter written over the previous text: old text is cleared."""
 		if self.vechi:
 			self.vechi = False
 			self.text, self.inAsteptare = '', ''
@@ -345,7 +345,7 @@ class HdsCautaSetari(Screen, HelpableScreen):
 		w, h = self.latime, self.inaltime
 		f = w / 1712.0
 		x = int(16 * f)
-		dreapta = w - int(56 * f)          # la dreapta ramane loc pentru bara de derulare
+		dreapta = w - int(56 * f)          # space left on the right for the scrollbar
 		sus = int(h * 0.55)
 		val = C.valoare(intrare)
 		latVal = int(520 * f) if val else 0
@@ -359,7 +359,7 @@ class HdsCautaSetari(Screen, HelpableScreen):
 				flags=RT_HALIGN_RIGHT | RT_VALIGN_CENTER, text=val, color=c['valoare'], color_sel=c['alb']))
 		return e
 
-	# ------------------------------------------------------------ deschiderea
+	# ------------------------------------------------------------ opening
 
 	def keyOk(self):
 		if self._comanda is not None:
@@ -385,14 +385,14 @@ class HdsCautaSetari(Screen, HelpableScreen):
 			_jurnal('deschiderea %s: %s' % (intrare.cheie, e))
 
 	def _dupaEcran(self, *rezultat):
-		"""Ecranul deschis de aici s-a inchis: cu MENU (rezultat True) se inchide si cautarea, ca un meniu."""
+		"""The screen opened from here has closed: MENU (result True) also closes the search, like a menu."""
 		if rezultat and rezultat[0]:
 			self.close(True)
 
 	def _laIntoarcere(self):
 		self._modAscii()
 		if not self.deschis:
-			self.deschis = True        # prima pornire: lista e abia facuta (_pregateste)
+			self.deschis = True        # first boot: list is just created (_prepare)
 			return
 		curenta = self._curenta()
 		self._pastreazaCheie = curenta.cheie if curenta is not None else None
@@ -423,7 +423,7 @@ class HdsCautaSetari(Screen, HelpableScreen):
 		except Exception:
 			pass
 
-	# ------------------------------------------------------------ taste
+	# ------------------------------------------------------------ keys
 
 	def _nimic(self):
 		pass
@@ -503,11 +503,11 @@ class HdsCautaSetari(Screen, HelpableScreen):
 		self._incepeNou()
 		if len(self.text) >= C.MAX_TEXT:
 			return
-		litera = self.sms.getKey(n)       # alta tasta decat inainte: litera veche se confirma (_literaConfirmata)
+		litera = self.sms.getKey(n)       # different key than before: old letter is confirmed (_letterConfirmed)
 		if litera is None:
 			return
 		self.inAsteptare = litera
-		if len(LITERE_SMS[n]) == 1:       # 1: o singura valoare, se confirma pe loc
+		if len(LITERE_SMS[n]) == 1:       # 1: a single value, confirmed on the spot
 			self.sms.nextChar()
 		self._actualizeaza()
 
@@ -518,8 +518,8 @@ class HdsCautaSetari(Screen, HelpableScreen):
 			self._arataText()
 
 	def keyAscii(self):
-		"""O tastatura USB (sau tastatura PC-ului in emulator). Ce nu e litera sau semn (Enter, Esc) nu se consuma (0),
-		ca OK si EXIT sa ajunga la harta lor."""
+		"""A USB keyboard (or PC keyboard in emulator). Anything that is not a letter or sign (Enter, Esc) is not consumed
+		(0), so OK and EXIT reach their map."""
 		try:
 			cod = getPrevAsciiCode()
 		except Exception:

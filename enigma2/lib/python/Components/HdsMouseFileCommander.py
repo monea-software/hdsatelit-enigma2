@@ -1,30 +1,30 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Mouse-ul in File Commander (navigatorul cu doua panouri de pe televizor), fara sa schimbam pluginul.
+"""Mouse in File Commander (the two-panel navigator on the TV), without changing the plugin.
 
-DE CE (Eduard, 14.11.2026 18:56): cu mouse-ul pus in receptor, in File Commander mergeau deja clicul, dublu clicul,
-rotita si butoanele colorate (Components/HdsMouseEcran.py), dar:
-- clicul in celalalt panou muta numai selectia acolo; panoul activ al pluginului (SOURCELIST / TARGETLIST) ramanea cel
-  vechi pana la tasta stanga / dreapta, deci tasta galbena copia tot din panoul vechi;
-- tragerea dintre panouri nu copia (MouseEcran.tras stie numai bara de derulare).
-Ca in pagina web /files: tragerea simpla copiaza, Shift + tragere muta, iar intrebarea e cea a tastelor pluginului.
+WHY (Eduard, 14.11.2026 18:56): with the mouse connected to the receiver, in File Commander, click, double-click, wheel, and
+colored buttons were already working (Components/HdsMouseEcran.py), but:
+- clicking in the other panel only moved the selection there; the plugin's active panel (SOURCELIST / TARGETLIST) remained the
+  old one until left / right key, so the yellow key copied everything from the old panel;
+- dragging between panels did not copy (MouseEcran.tras only knows the scrollbar).
+As in the /files web page: simple drag copies, Shift + drag moves, and the question is that of the plugin keys.
 
-CUM: MouseEcran.gest da gestul intai ecranului care are hdsGestMouse; pentru ecranele pluginului (FileCommanderScreen
-si FileCommanderScreenFileSelect) adaptorul de aici tine locul acelei metode. Foloseste numai ce are pluginul in
-sursa lui publica (OE-Alliance, oe-alliance-plugins/FileCommander, src/FileCommander/ui.py): componentele
-list_left / list_right, atributul SOURCELIST, metodele listLeft() / listRight() (schimba panoul activ, ca tastele
-stanga / dreapta) si goYellow() / goGreen() (copiaza / muta elementul ales din panoul activ in celalalt, cu intrebarea
-lor). Daca o versiune a pluginului n-are ceva din acestea, adaptorul intoarce None si gestul merge ca inainte.
-- clic (un clic) pe un rand din panoul inactiv: panoul devine activ si randul se alege (nu se deschide); al doilea clic
-  sau dublu clicul il deschid, prin MouseEcran, ca in orice lista;
-- tras din randul unui panou si lasat in celalalt panou: panoul de unde a plecat devine activ, randul tras se alege si
-  se apasa galbenul (copiaza) sau, cu Shift tinut, verdele (muta). Lasat in acelasi panou sau in afara: nimic;
-- tras pornit pe bara de derulare: merge ca inainte (MouseEcran).
-Shift: din pagina web vine cu gestul (mod); de la mouse-ul USB se citeste din nucleu de pe tastatura pusa in receptor
-(acelasi cititor ca editorul de canale, Screens.HdsEditorCanale.TastaturiNucleu).
-In ecranul de selectie multipla (FileCommanderScreenFileSelect) goYellow / goGreen ale pluginului lucreaza cu elementele
-bifate (selectedFiles), nu cu randul tras: tragerea copiaza / muta ce e bifat, ca in pagina web.
+HOW: MouseEcran.gest gives the gesture first to the screen that has hdsGestMouse; for plugin screens (FileCommanderScreen
+and FileCommanderScreenFileSelect) the adapter here takes the place of that method. It uses only what the plugin has
+in its public source (OE-Alliance, oe-alliance-plugins/FileCommander, src/FileCommander/ui.py): list_left /
+list_right components, SOURCELIST attribute, listLeft() / listRight() methods (changes active panel, like left /
+right keys) and goYellow() / goGreen() (copies / moves the chosen element from the active panel to the other, with their
+question). If a plugin version lacks any of these, the adapter returns None and the gesture proceeds as before.
+- click (single click) on a row in the inactive panel: panel becomes active and the row is selected (not opened); second
+  click or double-click opens it, via MouseEcran, as in any list;
+- drag from a row of one panel and dropped in the other panel: the panel from which it left becomes active, the dragged row is
+  selected and yellow is pressed (copy) or, with Shift held, green (move). Dropped in the same panel or outside: nothing;
+- drag started on the scrollbar: works as before (MouseEcran). Shift:
+comes from the web page with the gesture (mod); from the USB mouse it is read from the kernel from the keyboard connected
+to the receiver (same reader as channel editor, Screens.HdsEditorCanale.TastaturiNucleu).
+In the multi-select screen (FileCommanderScreenFileSelect) the plugin's goYellow / goGreen work with checked elements
+(selectedFiles), not with the dragged row: dragging copies / moves what is checked, as in the web page.
 """
 
 ECRANE = ("FileCommanderScreen", "FileCommanderScreenFileSelect")
@@ -37,7 +37,7 @@ def _jurnal(text):
 
 
 def _cititorShiftNucleu():
-	"""Codurile tastelor Shift / Ctrl apasate acum pe tastaturile receptorului, sau None."""
+	"""Codes of Shift / Ctrl keys currently pressed on the receiver keyboards, or None."""
 	try:
 		from Screens.HdsEditorCanale import TastaturiNucleu
 	except Exception:
@@ -46,7 +46,7 @@ def _cititorShiftNucleu():
 
 
 class AdaptorFileCommander(object):
-	"""Gesturile mouse-ului pe ecranele pluginului. Tine minte numai trasul inceput intr-un rand."""
+	"""Mouse gestures on plugin screens. Remembers only the drag started in a row."""
 
 	def __init__(self, citeste_taste=None):
 		self._citeste = citeste_taste
@@ -63,7 +63,7 @@ class AdaptorFileCommander(object):
 		return all(_componenta(ecran, n) is not None for n in LISTE)
 
 	def pentru(self, ecran):
-		"""Functia de forma hdsGestMouse pentru ecran, sau None daca ecranul nu e al pluginului."""
+		"""Function of the hdsGestMouse form for the screen, or None if the screen is not the plugin's."""
 		if not self.potrivit(ecran):
 			return None
 
@@ -71,12 +71,12 @@ class AdaptorFileCommander(object):
 			return self.gest(ecran, fel, x, y, clicuri, x0, y0, nou, mod)
 		return gest
 
-	# ------------------------------------------------------------------ gesturile
+	# ------------------------------------------------------------------ gestures
 	def gest(self, ecran, fel, x, y, clicuri=1, x0=None, y0=None, nou=False, mod=None):
 		if fel == "clic" and clicuri < 2:
 			return self._clic(ecran, x, y)
 		if fel in ("clic", "dublu"):
-			# dublu clic direct in panoul inactiv: intai panoul activ, apoi OK prin MouseEcran (deschide in panoul bun)
+			# double-click directly in the inactive panel: first active panel, then OK via MouseEcran (opens in the correct panel)
 			gasit = _listaSub(ecran, x, y)
 			if gasit is not None and not gasit[1].peBara(x):
 				_activeaza(ecran, gasit[0])
@@ -97,7 +97,7 @@ class AdaptorFileCommander(object):
 		rand = lista.randSub(y)
 		_activeaza(ecran, nume)
 		if _componenta(ecran, nume) is not getattr(ecran, "SOURCELIST", None):
-			return None   # pluginul n-a schimbat panoul (lucreaza inca): clicul merge ca inainte
+			return None   # the plugin has not changed the panel (still working): click works as before
 		if rand < lista.total():
 			lista.inst.moveSelectionTo(rand)
 		return {"facut": "selectie", "ecran": type(ecran).__name__, "lista": nume, "rand": lista.inst.getCurrentIndex(),
@@ -108,7 +108,7 @@ class AdaptorFileCommander(object):
 			self._tras = None
 			gasit = _listaSub(ecran, x0, y0)
 			if gasit is None or gasit[1].peBara(x0):
-				return None   # tras pe bara sau in afara listelor: MouseEcran
+				return None   # drag on the bar or outside lists: MouseEcran
 			nume, lista = gasit
 			rand = lista.randSub(y0)
 			self._tras = (id(ecran), nume, rand if rand < lista.total() else None)
@@ -117,7 +117,7 @@ class AdaptorFileCommander(object):
 	def _lasare(self, ecran, x, y, mod):
 		tras, self._tras = self._tras, None
 		if tras is None or tras[0] != id(ecran):
-			return None   # trasul nu era al nostru (bara de derulare): MouseEcran
+			return None   # the drag was not ours (scrollbar): MouseEcran
 		rez = {"facut": "nimic", "ecran": type(ecran).__name__}
 		sursa, rand = tras[1], tras[2]
 		gasit = _listaSub(ecran, x, y)
@@ -152,7 +152,7 @@ class AdaptorFileCommander(object):
 		finally:
 			inchide = getattr(self._citeste, "inchide", None)
 			if callable(inchide):
-				inchide()   # dispozitivele se deschid din nou la urmatoarea lasare (nu tinem fd-uri cat merge enigma2)
+				inchide()   # devices are reopened at the next release (we do not hold fds while enigma2 runs)
 		return bool(apasate and set(apasate) & SHIFT)
 
 
@@ -165,7 +165,7 @@ def _componenta(ecran, nume):
 
 
 def _listaSub(ecran, x, y):
-	"""(numele listei, Lista din HdsMouseEcran) pentru list_left / list_right de sub (x, y), sau None."""
+	"""(list name, List from HdsMouseEcran) for list_left / list_right under (x, y), or None."""
 	if x is None or y is None:
 		return None
 	from Components.HdsMouseEcran import Lista, _dreptunghi
@@ -185,7 +185,7 @@ def _listaSub(ecran, x, y):
 
 
 def _activeaza(ecran, nume):
-	"""Panoul `nume` devine activ, ca la tasta stanga / dreapta a pluginului."""
+	"""The `nume` panel becomes active, like the left/right key of the plugin."""
 	if _componenta(ecran, nume) is getattr(ecran, "SOURCELIST", None):
 		return
 	try:

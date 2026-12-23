@@ -2,33 +2,33 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsContReceptor.py: „Contul meu” pe receptor (CNT1112A, 11.12.2026): omul vede si pe receptor, ca pe site
-# (https://www.hdsatelit.com/cont/beta-tester/), receptoarele contului lui, mesajele lui cu raspunsurile echipei si
-# istoricul cererilor de asistenta la distanta. Ecranul (Screens/HdsBetaCont.py) si pagina web (HdsWebControl,
-# betatester_web.py) folosesc aceleasi functii de aici.
+# HdsContReceptor.py: "My account" on receiver (CNT1112A, 11.12.2026): the user sees on the receiver, as on
+# the site (https://www.hdsatelit.com/account/beta-tester/), their account's receivers, their messages with team
+# replies and remote support request history. The screen (Screens/HdsBetaCont.py) and web page (HdsWebControl,
+# betatester_web.py) use the same functions from here.
 #
-# - porneste(): cererea `cont-receptor` spre serverul testerilor, pe un fir (Components/HdsBetaTester.Cerere), cu
-#   identificatorul si cheia profilului receptorului, ca forum-jeton. Serverul da datele contului legat de profilul
-#   acestui receptor; legarea o face numai omul („E al meu” sau identificatorul pe site, codul QR); un receptor doar
-#   propus unui cont, sau fara cont, nu primeste nimic din cont.
-# - citeste(cerere): (ok, mesaj, date) dupa ce cererea s-a terminat.
-# - starea(date): "legat" sau "fara_cont" (omul e trimis sa lege receptorul de contul lui din site).
-# - textReceptoare / randuriMesaje / randuriAsistente: textele pentru om, pe receptor si in web.
+# - start(): `cont-receptor` request to tester server, on a thread (Components/HdsBetaTester.Cerere), with receiver
+#   profile identifier and key, as forum-token. Server provides account data bound to this receiver profile; binding
+#   is done only by user ("It's mine" or identifier on site, QR code); a receiver only proposed to an account,
+#   or without an account, receives nothing from the account.
+# - read(request): (ok, message, data) after request finished.
+# - state(data): "linked" or "fara_cont" (user is sent to link the receiver to their account from the site).
+# - textReceptoare / randuriMesaje / randuriAsistente: texts for the user, on the receiver and on the web.
 #
-# Datele sunt ale omului; identificatorul intreg nu vine niciodata de la server (numai primele 8 cifre).
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc direct.
+# The data belongs to the user; the integer identifier never comes from the server (only the first 8
+# digits). The file imports nothing from enigma2 upon loading: PC tests use it directly.
 
 RUTA = "cont-receptor"
 SCURT_RAND = 56
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la afisare."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon display."""
 	return text
 
 
 def _t(text):
-	"""Traducerea enigma2, sau textul insusi (probele de pe PC)."""
+	"""Translation enigma2, or the text itself (PC tests)."""
 	if not text:
 		return text or ""
 	try:
@@ -59,12 +59,12 @@ FELURI = {
 
 
 def porneste(b=None):
-	"""Porneste cererea pe un fir si o intoarce (ecranul asteapta .gata); None daca receptorul nu e inscris."""
+	"""Starts the request on a thread and returns it (screen waits for .ready); None if the receiver is not registered."""
 	return _beta().cerereProfil(RUTA, b)
 
 
 def citeste(cerere):
-	"""(ok, mesaj, date) pentru o cerere terminata: la ok, date e dictionarul serverului; la nereusita, mesajul pentru om."""
+	"""(ok, message, data) for a finished request: on ok, data is the server dictionary; on failure, the human-readable message."""
 	if cerere is None:
 		return False, _t(TEXT_NU_E_INSCRIS), {}
 	ok, mesaj = _beta().mesajRaspunsProfil(cerere)
@@ -125,7 +125,7 @@ def _stareAsistenta(a):
 
 
 def verificari(a):
-	"""Cate verificari si actiuni a facut echipa (fara mesajele si intrebarile)."""
+	"""Number of checks and actions performed by the team (excluding messages and questions)."""
 	op = a.get("operatii")
 	total = 0
 	if isinstance(op, dict):
@@ -167,7 +167,7 @@ def textReceptoare(date):
 
 
 def randuriMesaje(date):
-	"""[(randul din lista, textul intreg)] cele mai noi primele."""
+	"""[(list row, full text)] newest first."""
 	rez = []
 	for m in _lista(date, "mesaje"):
 		rasp = [x for x in (m.get("raspunsuri") or []) if isinstance(x, dict)]
@@ -186,7 +186,7 @@ def randuriMesaje(date):
 
 
 def randuriAsistente(date):
-	"""[(randul din lista, textul intreg)]: data, durata, ce s-a scris pe ecran."""
+	"""[(list row, full text)]: date, duration, what was written on the screen."""
 	rez = []
 	for a in _lista(date, "asistente"):
 		rand = "%s   ·   %s" % (_ora(a.get("cand")), _stareAsistenta(a))
@@ -210,7 +210,7 @@ def randuriAsistente(date):
 
 
 def pentruWeb(date):
-	"""Dictionarul pentru pagina web (fara HTML; pagina il pune cu textContent)."""
+	"""Dictionary for the web page (no HTML; the page sets it via textContent)."""
 	stare = starea(date)
 	rez = {"stare": stare, "titlu": titluCont(date) if stare == "legat" else ""}
 	if stare != "legat":

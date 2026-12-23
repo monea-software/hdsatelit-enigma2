@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Completeaza legatura swresample omisa de un modul media, numai cu ABI verificat."""
+"""Completes the swresample link omitted by a media module, only with verified ABI."""
 import glob
 import os
 import re
@@ -32,7 +32,7 @@ def _biblioteca(nume, masina, dosare):
 
 
 def candidat(cale, dosare=None):
-	"""Un singur swresample instalat, cu acelasi avutil cerut de codec/format. Nu incarca nimic."""
+	"""A single swresample installed, with the same avutil required by the codec/format. Loads nothing."""
 	d = _elf(cale)
 	if not d:
 		return None
@@ -62,7 +62,7 @@ def candidat(cale, dosare=None):
 
 
 def necesara(cale, eroare):
-	"""SONAME lipsa pentru eroarea swr_convert cunoscuta, numai dupa verificarea ELF/ABI."""
+	"""Missing SONAME for the known swr_convert error, only after ELF/ABI verification."""
 	try:
 		p = str(cale or "").replace("\\", "/").rstrip("/")
 		if not p.endswith("/Plugins/Extensions/IPaudioPro") or not re.search(
@@ -90,7 +90,7 @@ def necesara(cale, eroare):
 
 
 def completeaza(cale, eroare):
-	"""True numai cand biblioteca potrivita exporta simbolul lipsa. Nu schimba fisiere sau SONAME."""
+	"""True only when the appropriate library exports the missing symbol. Does not change files or SONAME."""
 	try:
 		p = str(cale or "").replace("\\", "/")
 		if "/Plugins/Extensions/IPaudioPro/" not in p or os.path.basename(p) != "_eIPaudioPro.so":

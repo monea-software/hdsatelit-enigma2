@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Ferestrele pluginurilor HdsDab si HdsT2mi. Facut de hdsatelit.com.
+"""HdsDab and HdsT2mi plugin windows. Made by hdsatelit.com.
 
-Se importa doar cand utilizatorul deschide pluginul (sau cand trebuie aratat un mesaj), niciodata la pornirea
-enigma2. Fiecare actiune din ferestre e imbracata in try/except: o eroare scrie in jurnal si arata un mesaj.
+Imported only when the user opens the plugin (or when a message needs to be shown), never at enigma2
+boot. Each action in windows is wrapped in try/except: an error writes to the log and shows a message.
 """
 import os
 
@@ -17,14 +17,14 @@ from Screens.Screen import Screen
 
 from . import aspect, buchete, captura, compat, fundal, jurnal, tuner
 from . import profil as profil_mod
-from .limba import IN_IMAGINE, _, ngettext
-from .nume import nume_feed     # numele multiplexului in limba receptorului (tara tradusa)
-from .versiune import VERSIUNE   # versiunea codului comun, aceeasi cu a pachetelor pentru alte imagini
+from .limba import IN_IMAGINE, _, ngettext, text_lamedb
+from .nume import nume_feed     # multiplex name in the receiver's language (translated country)
+from .versiune import VERSIUNE   # common code version, same as packages for other images
 
 
 def fascicul_departe(tp):
-    """Numele fasciculului cand lista spune ca nu ajunge in Romania (campurile 'fascicul' si 'fascicul_fara_romania' ale
-    transponderului, din harta fasciculului), altfel ''."""
+    """The beam name when the list says it does not reach Romania (the 'beam' and 'fascicul_fara_romania' fields of
+    the transponder, from the beam map), otherwise ''."""
     tp = tp or {}
     nume = tp.get('fascicul')
     if tp.get('fascicul_fara_romania') is True and compat.e_text(nume) and nume.strip():
@@ -33,9 +33,9 @@ def fascicul_departe(tp):
 
 
 def text_stare(feed, scurt=False, tp=None):
-    """Starea verificarii pe receptorul de probe ('' daca feed-ul nu are verificare). scurt=True: pentru randul din
-    lista (textul intreg se arata jos, pentru randul ales). tp: transponderul feed-ului; cand fasciculul lui nu ajunge
-    in Romania, lipsa semnalului la proba se spune ca "numai in zona lui" (altfel numai faptul masurat)."""
+    """Verification status on the test receiver ('' if the feed has no verification). short=True: for the list
+    row (full text shown below, for the selected row). tp: feed transponder; when its beam does not reach Romania,
+    lack of signal during test is stated as "only in its area" (otherwise only the measured fact)."""
     stare = (feed or {}).get('stare_verificare')
     if stare == 'merge':
         return _('Verificat: merge')
@@ -57,51 +57,51 @@ def text_stare(feed, scurt=False, tp=None):
 
 
 def text_verificare(feed, tp=None, n=0):
-    """text_stare (textul intreg) pentru randul unui feed cu `n` programe/posturi invatate pe receptor. T2P9 (0.8.0):
-    cu n > 0 receptorul omului prinde fluxul, deci lipsa semnalului la proba din Romania („merge numai in zona lui”,
-    „fara semnal la proba”) nu se mai spune. Acelasi text pe ecran (stari_rand) si in pagina web (dabt2_web)."""
+    """text_stare (the entire text) for a feed row with `n` programs/channels learned on the receiver. T2P9 (0.8.0): with n >
+    0 the user's receiver catches the stream, so the lack of signal during the test in Romania ("only works in its area",
+    "no signal during test") is no longer stated. Same text on screen (stari_rand) and on the web page (dabt2_web)."""
     if n and (feed or {}).get('stare_verificare') == 'fara_semnal_in_zona_testata':
         return ''
     return text_stare(feed, tp=tp)
 
 
 def text_numar(profil, n):
-    """„1 post”, „5 posturi”, „20 de posturi” (DAB) sau programe (DVB-T2)."""
+    """"1 station", "5 stations", "20 stations" (DAB) or programs (DVB-T2)."""
     if profil.tip == 'dab':
         return ngettext('%d post', '%d posturi', n) % n
     return ngettext('%d program', '%d programe', n) % n
 
 
 def text_cauta(profil):
-    """Fapta care porneste fluxul o data si afla ce are (Controlor.invata): pe ecran, in web si in mesaje."""
+    """Action that starts the stream once and finds what it has (Controller.learn): on screen, in web and in messages."""
     if profil.tip == 'dab':
         return _('Cauta posturile din flux')
     return _('Cauta programele din flux')
 
 
 def text_ajutor_cauta(profil):
-    """Randul de ajutor de langa fapta: ce face, in cuvinte simple."""
+    """Help row next to the action: what it does, in simple words."""
     if profil.tip == 'dab':
         return _('Citeste din flux numele posturilor si le pune in lista de canale.')
     return _('Citeste din flux numele programelor si le pune in lista de canale.')
 
 
 def text_necautat(profil):
-    """Feed fara posturi aflate inca, pe randul ales jos (pe televizor, cu tasta)."""
+    """Feed without stations found yet, on the row selected below (on TV, with key)."""
     if profil.tip == 'dab':
         return _('Posturile nu sunt cautate inca: apasa OK, apoi Cauta posturile din flux.')
     return _('Programele nu sunt cautate inca: apasa OK, apoi Cauta programele din flux.')
 
 
 def text_caut(profil, nume):
-    """Mesajul cat se cauta, cu numele feed-ului."""
+    """Message while searching, with the feed name."""
     if profil.tip == 'dab':
         return _('Caut posturile din %s...') % nume
     return _('Caut programele din %s...') % nume
 
 
 def text_gasite(profil, n):
-    """Rezultatul cautarii: „Găsite: 14 posturi.”."""
+    """Search result: "Found: 14 stations."."""
     return _('Gasite: %s.') % text_numar(profil, n)
 
 
@@ -111,12 +111,12 @@ def text_cautare_oprita(profil):
     return _('Cautarea programelor s-a oprit.')
 
 
-# numele unui feed pe randul listei: cat incape langa pozitie si numar; intregul se vede jos, pe randul ales
+# feed name on the list row: as much as fits next to position and number; the full name is seen below, on the selected row
 NUME_RAND_MAX = 30
 
 
 def nume_scurt(nume, maxim=NUME_RAND_MAX):
-    """Numele taiat cu „…” (numarat pe caractere, nu pe octeti; pe 2.7 intra si iese in forma nativa)."""
+    """Name truncated with "…" (counted by characters, not bytes; on 2.7 it enters and exits in native form)."""
     text = nume.decode('utf-8', 'replace') if isinstance(nume, bytes) else nume
     if len(text) > maxim:
         text = text[:maxim - 1].rstrip() + u'\u2026'
@@ -124,7 +124,7 @@ def nume_scurt(nume, maxim=NUME_RAND_MAX):
 
 
 def stari_rand(profil, tp, feed, n):
-    """(text scurt pe rand, text lung jos) pentru un feed. Functie pura, probata pe PC."""
+    """(short text on row, long text below) for a feed. Pure function, tested on PC."""
     if tuner.multistream_neprins(tp):
         return 'Multistream', tuner.text_multistream()
     verif = text_verificare(feed, tp, n)
@@ -149,7 +149,7 @@ def _pazit(functie):
     return invelis
 
 
-# ---------------------------------------------------------------- ferestre fara taste
+# ---------------------------------------------------------------- windows without keys
 class EcranMesaj(Screen):
     def __init__(self, session):
         self.skin = aspect.mesaj()
@@ -164,8 +164,8 @@ class EcranMesaj(Screen):
 
 
 class EcranNotita(Screen):
-    """„HdsRecoveryNotice": mesajul paznicului / al protectiei la pornire. Skinul HDSatelit are ecranul (sus dreapta,
-    Label titlu / mesaj / ora); pe alt skin se foloseste aspectul nostru. OK sau EXIT il inchid; singur dupa 15 s."""
+    """"HdsRecoveryNotice": watchdog / boot protection message. HDSatelit skin has the screen (top right, Label
+    title / message / time); on other skins our layout is used. OK or EXIT close it; closes itself after 15 s."""
     AFISARE_MS = 15000
 
     def __init__(self, session, titlu='', mesaj='', ora=''):
@@ -242,7 +242,7 @@ class EcranOsd(Screen):
             jurnal.eroare('ecran', 'osd bare')
 
 
-# ---------------------------------------------------------------- fereastra principala
+# ---------------------------------------------------------------- main window
 class EcranPrincipal(Screen):
 
     def __init__(self, session, controlor):
@@ -293,10 +293,10 @@ class EcranPrincipal(Screen):
             (_('Despre'), 'despre'),
         ]
         if IN_IMAGINE:
-            # paznicul pluginului nu e in imagine (imaginea are paznicul ei): fara jurnalul lui
+            # plugin watchdog is not in the image (image has its own watchdog): no log for it
             actiuni = [a for a in actiuni if a[1] != 'jurnal_paznic']
         memorate = buchete.citeste_servicii(self.profil)
-        # posturile publicate pe stb.hdsatelit.com se socotesc ca in buchet: numai pe transponderele prinse
+        # stations published on stb.hdsatelit.com are counted as in the bouquet: only on caught transponders
         stb = buchete.citeste_servicii_stb(self.profil)
         prinse = buchete.transpondere_prinse(self.profil) if stb else None
         feeduri = []
@@ -306,14 +306,14 @@ class EcranPrincipal(Screen):
                     continue
                 n = len(buchete.servicii_feed(self.profil, f, memorate, stb, tp, prinse))
                 scurt, lung = stari_rand(self.profil, tp, f, n)
-                # numele din JSON (unicode pe 2.7) langa textul tradus (octeti UTF-8 pe 2.7): aceeasi forma
+                # name from JSON (unicode on 2.7) next to translated text (UTF-8 bytes on 2.7): same form
                 nume = compat.text_nativ(nume_feed(f))
-                # numele intreg: randul ales deruleaza cand nu incape (lib/gui/elabel.h)
+                # full name: selected row scrolls when it doesn't fit (lib/gui/elabel.h)
                 text = '   %s   %s' % (tuner.text_transponder(tp), nume)
                 if scurt:
                     text = '%s   %s' % (text, scurt)
                 feeduri.append((text, ('feed', f.get('id'))))
-                # jos, pe randul ales: numele intreg si starea lunga
+                # below, on the selected row: full name and long status
                 self._stari_feed[f.get('id')] = ('%s. %s' % (nume, lung)) if lung else nume
         intrari = actiuni + [(_('Feed-uri in lista: %d') % len(feeduri), None)] + feeduri
         self['lista'].setList(intrari)
@@ -327,8 +327,8 @@ class EcranPrincipal(Screen):
                 pass
 
     def _selectie(self):
-        """Starea intreaga a verificarii (pe rand e cea scurta) se arata jos, pentru feed-ul ales. Pe randurile de
-        actiuni textul de jos ramane (mesajul ultimei actiuni)."""
+        """Full verification status (on row is the short one) is shown below, for the selected feed. On action rows
+        the text below remains (message of the last action)."""
         try:
             cur = self['lista'].getCurrent()
             if cur and isinstance(cur[1], tuple):
@@ -340,8 +340,11 @@ class EcranPrincipal(Screen):
 
     def _stare_curenta(self):
         c = self.ctrl
+        if c.stare == 'oprit' and getattr(c, 'eroare_lamedb', ''):
+            self['stare'].setText(c.eroare_lamedb)
+            return
         if getattr(c, 'rotire', False) and c.stare in ('pregatire', 'canta') and c.feed:
-            self['stare'].setText(_('Se roteste antena'))     # postul asteapta antena cu motor (pornire.py)
+            self['stare'].setText(_('Se roteste antena'))     # the channel is waiting for the motorized antenna (pornire.py)
         elif c.stare == 'canta' and c.feed:
             self['stare'].setText(_('Canta acum: %s pe %s') % (compat.text_nativ(nume_feed(c.feed)),
                                                             tuner.text_transponder(c.tp)))
@@ -395,7 +398,8 @@ class EcranPrincipal(Screen):
         if getattr(self, '_inchis', False):
             return
         if ok:
-            self['stare'].setText(_('Lista actualizata. Intrari in buchet: %d.') % r.get('intrari', 0))
+            mesaj = _('Lista actualizata. Intrari in buchet: %d.') % r.get('intrari', 0)
+            self['stare'].setText(text_lamedb(r.get('lamedb'), mesaj))
         else:
             self['stare'].setText(text_actualizare_esuata())
         self.umple()
@@ -436,7 +440,7 @@ class EcranPrincipal(Screen):
         if not rez:
             self['stare'].setText(_('Pe %s nu am gasit nimic.') % tuner.text_transponder(self._tp_scanat))
             return
-        # scanate.json, posturile citite din FIC (servicii.json) si buchetul: in fundal, sub zavorul scrierilor
+        # scanate.json, stations read from FIC (servicii.json) and the bouquet: in background, under write lock
         from . import pornire, scanare
         incorporat = os.path.join(self.ctrl.cale_plugin, 'date', 'frecvente.json')
         self.fundal.lanseaza(lambda *a: pornire._sub_zavor(scanare.salveaza_rezultatul, *a),
@@ -478,10 +482,10 @@ class EcranPrincipal(Screen):
             if not ok or not r or r.get('eroare'):
                 self['stare'].setText(_('Buchetul nu s-a putut scrie. Detalii in jurnal.'))
             else:
-                self['stare'].setText((_('Buchet refacut. Intrari: %d, fluxuri: %d.') if r['schimbat'] else
-                                       _('Buchetul era la zi. Intrari: %d, fluxuri: %d.'))
-                                      % (r['intrari'], r['feeduri']))
-        # RPA0612A: cerut de om, deci un buchet scos din lista se pune iar
+                mesaj = (_('Buchet refacut. Intrari: %d, fluxuri: %d.') if r['schimbat'] else
+                         _('Buchetul era la zi. Intrari: %d, fluxuri: %d.')) % (r['intrari'], r['feeduri'])
+                self['stare'].setText(text_lamedb(r.get('lamedb'), mesaj))
+        # RPA0612A: requested by user, so a bouquet removed from the list is added again
         if self.ctrl.reface_in_fundal(gata, readuce=True) is False:
             gata(False, None)
 
@@ -504,7 +508,7 @@ class EcranPrincipal(Screen):
         except Exception:
             jurnal.eroare('ecran', 'setari')
         try:
-            # setarea feed-urilor care nu se decodeaza schimba lista si buchetul
+            # setting feeds that are not decoded changes the list and bouquet
             inainte = self.ctrl._lista_semn
             self.ctrl.lista()
             if self.ctrl._lista_semn != inainte:
@@ -522,7 +526,7 @@ class EcranPrincipal(Screen):
         from . import bataie
         self.session.open(EcranText, _('Jurnalul paznicului'), bataie.citeste_jurnal_disc())
 
-    # ---- un feed
+    # ---- a feed
     @_pazit
     def feed(self, feed_id):
         f, tp = self.ctrl.cauta_feed(buchete._curata_id(feed_id))
@@ -536,14 +540,14 @@ class EcranPrincipal(Screen):
         variante = [(text_cauta(self.profil), 'invata')]
         if f.get('sursa') == 'manual':
             variante.append((_('Sterge feed-ul'), 'sterge'))
-        # textul de sus spune ce face cautarea (doua randuri incap in fereastra de alegere); numele fluxului sta in bara
-        # de titlu a ferestrei, in locul lui „Alege”
+        # top text says what the search is doing (two rows fit in the selection window); stream name stays in the
+        # window title bar, instead of "Choose"
         dlg = self.session.openWithCallback(self._feed_ales_cb, ChoiceBox, title=text_ajutor_cauta(self.profil),
                                             list=variante)
         try:
             dlg.setTitle(compat.text_nativ(nume_feed(f)))
         except Exception:
-            pass                          # alte imagini: titlul general al ferestrei ramane
+            pass                          # other images: general window title remains
 
     @_pazit
     def _feed_ales_cb(self, alegere):
@@ -563,8 +567,8 @@ class EcranPrincipal(Screen):
 
     @_pazit
     def _invatat(self, ok, rez):
-        # raspunsul invatarii poate veni dupa ce omul a inchis ecranul: controlorul invata mai departe, iar Screen.doClose
-        # ii sterge componentele (KeyError 'stare'); rezultatul ramane in lista, ecranul nu mai are ce arata
+        # learning response can come after the user closed the screen: controller continues learning, and Screen.doClose
+        # deletes its components (KeyError 'status'); result remains in list, screen has nothing left to show
         if getattr(self, '_inchis', False):
             return
         try:
@@ -572,16 +576,17 @@ class EcranPrincipal(Screen):
         except KeyError:
             return
         if ok:
-            stare.setText(text_gasite(self.profil, rez))
+            mesaj = text_gasite(self.profil, rez)
+            stare.setText((mesaj + ' ' + getattr(self.ctrl, 'reparatie_invatare', '')).rstrip())
         else:
             stare.setText(str(rez))
         self.umple()
 
 
-# ---------------------------------------------------------------- setari si adaugare manuala
+# ---------------------------------------------------------------- settings and manual addition
 try:
     from Components.ConfigList import ConfigListScreen
-except Exception:     # imagini foarte vechi
+except Exception:     # very old images
     ConfigListScreen = object
 
 
@@ -609,7 +614,7 @@ class EcranSetari(Screen, ConfigListScreen):
             (_('Rezerva la pornirea postului'), cfg.rezerva),
             (_('Decodarea sunetului DAB+'), cfg.sunet),
         ]
-        # textul de jos urmeaza randul ales (capturile au textul lor comun)
+        # text below follows the selected row (captures have their common text)
         self._ajutor = {
             id(cfg.nedecodabile): _('Feed-urile verificate ca nedecodabile apar si ele in lista si in buchet.'),
             id(cfg.liste_zilnic): _('O data pe zi, in fundal, receptorul ia de pe stb.hdsatelit.com frecventele si '
@@ -620,10 +625,10 @@ class EcranSetari(Screen, ConfigListScreen):
                              'placa. Alege altceva numai daca sunetul unui post DAB+ se aude sacadat.'),
         }
         if IN_IMAGINE:
-            lista = lista[1:]     # paznicul pluginului nu e in imagine
+            lista = lista[1:]     # plugin watchdog is not in the image
         else:
-            # rezerva de pornire o citeste numai nucleul imaginii (eHdsFluxHttp), iar posturile DAB+ ajung la placa
-            # numai in imagine (profil.sunet_ts): pe alte imagini cele doua nu fac nimic
+            # the boot reserve is only read by the image kernel (eHdsFluxHttp), and DAB+ channels reach the board
+            # only in the image (profil.sunet_ts): on other images the two do nothing
             lista = [x for x in lista if x[1] is not cfg.rezerva and x[1] is not cfg.sunet]
         ConfigListScreen.__init__(self, lista, session=session)
         try:
@@ -655,8 +660,8 @@ class EcranSetari(Screen, ConfigListScreen):
         except Exception:
             jurnal.eroare('ecran', 'salvare setari')
         if sunet is not None:
-            # releul DAB care canta acum trece pe loc pe noua decodare; controlorul DAB, si cand Setarile sunt deschise
-            # din fereastra DVB-T2 (setarile sunt comune); fara controlor DAB nu ruleaza niciun releu DAB
+            # DAB relay currently playing switches immediately to the new decoding; DAB controller, even when Settings are
+            # opened from the DVB-T2 window (settings are common); without DAB controller no DAB relay runs
             try:
                 from . import intrare
                 c = intrare._controlori.get(profil_mod.DAB.nume)
@@ -735,7 +740,7 @@ class EcranManual(Screen, ConfigListScreen):
         self['actiuni_hds'] = ActionMap(['SetupActions', 'ColorActions'], {
             'save': self.salveaza, 'green': self.salveaza, 'cancel': self.renunta, 'red': self.renunta,
         }, -2)
-        # la deschidere pe „Pozitie orbitala”: pe „Nume” ajutorul tastaturii numerice ar iesi peste marginea ferestrei
+        # on opening on "Orbital position": on "Name" the numeric keypad help would go off the window edge
         self.onLayoutFinish.append(self._primul_rand)
 
     def _primul_rand(self):
@@ -760,7 +765,7 @@ class EcranManual(Screen, ConfigListScreen):
 
 
 def feed_manual(profil, v):
-    """Valorile din fereastra -> (transponder, feed) in formatul listei. Functie pura."""
+    """Values from window -> (transponder, feed) in list format. Pure function."""
     ms = v.get('multistream') == 'da'
     poz = int(v['pozitie'])
     fid = 'manual_%d_%d%s_%d' % (poz, int(v['frecventa']), str(v['pol']).lower(), int(v['pid']))
@@ -784,8 +789,8 @@ def feed_manual(profil, v):
 
 
 def text_actualizare_esuata():
-    """Textul unei actualizari cazute, pe televizor si in web (dabt2_web il cheama tot pe acesta). Din 0.2.5: cand
-    certificatul a cazut din cauza ceasului receptorului, textul comun „ceasul e în urmă” (liste.ultima_eroare_ceas)."""
+    """The text of a failed update, on TV and web (dabt2_web calls this one too). From 0.2.5: when the
+    certificate failed due to the receiver clock, the common text "clock is behind" (liste.ultima_eroare_ceas)."""
     try:
         from . import liste
         ceas = liste.ultima_eroare_ceas()
@@ -797,7 +802,7 @@ def text_actualizare_esuata():
 
 
 def adauga_manual(profil, tp, feed, director=None):
-    """Pune feed-ul in manual.json (unire, fara dubluri). -> (ok, mesaj)."""
+    """Put feed in manual.json (merge, no duplicates). -> (ok, message)."""
     from . import liste
     director = director or profil.director
     cale = os.path.join(director, liste.FISIER['manual'])
@@ -837,15 +842,15 @@ class EcranDespre(Screen):
         Screen.__init__(self, session)
         self.skinName = 'HdsDespre'
         self.setTitle(_('Despre'))
-        self['text'] = Label(_(profil_mod.DESPRE))   # citit la deschidere: pluginul pentru alte imagini il schimba
-        # in imagine versiunea e a imaginii (Informatii); versiunea codului comun are sens numai la plugin
+        self['text'] = Label(_(profil_mod.DESPRE))   # read at opening: plugin for other images changes it in the
+        # image version is the image's (Information); common code version makes sense only for the plugin
         self['versiune'] = Label(_(profil.titlu) if IN_IMAGINE else
                                  _('%s, versiunea %s') % (_(profil.titlu), VERSIUNE))
         self['actiuni'] = ActionMap(['OkCancelActions'], {'ok': self.close, 'cancel': self.close}, -1)
 
 
 class EcranText(Screen):
-    """Text lung, doar citit (jurnalul paznicului). Sus/jos deruleaza."""
+    """Long text, read-only (watchdog log). Up/down scrolls."""
     def __init__(self, session, titlu, text):
         self.skin = aspect.text()
         Screen.__init__(self, session)

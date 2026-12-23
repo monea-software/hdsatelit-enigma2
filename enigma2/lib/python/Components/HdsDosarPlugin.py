@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""O selectie disparuta din managerul de fisiere revine intr-un director real."""
+"""A selection missing from the file manager returns to a real directory."""
 import errno
 import os
 import stat
@@ -100,7 +100,7 @@ def adapteaza(modul):
 		try:
 			return original(self, *args, **kwargs)
 		except OSError as exc:
-			# O disparitie intre verificare si apelul original: reface numai lista, nu repeta actiunea.
+			# A disappearance between check and original call: rebuilds only the list, does not repeat the action.
 			if exc.errno in (errno.ENOENT, errno.ENOTDIR) and _eroareDirecta(exc, original) and isinstance(exc.filename, (str, bytes)) and \
 					_normal(exc.filename) == _normal(cale) and _reface(self, lista, curent, cale):
 				return None

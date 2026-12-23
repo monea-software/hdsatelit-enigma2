@@ -2,27 +2,27 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsEditorCanaleDate.py: datele editorului de canale (ecranele de pe televizor si pagina web /channel-editor): lista de
-# servicii (lamedb), buchetele, controlul parental (blacklist, whitelist) si numele pozitiilor din satellites.xml.
+# HdsEditorCanaleDate.py: channel editor data (TV screens and /channel-editor web page): service list
+# (lamedb), bouquets, parental control (blacklist, whitelist) and position names from satellites.xml.
 #
-# Citirea si scrierea urmeaza lib/dvb/db.cpp al imaginii:
-# - lamedb: se citeste orice versiune dupa antet (3, 4 si 5, aceasta din urma numai la import: parserul imaginii e cel
-#   de 4), se scrie numai formatul 4. Un transponder are blocul lui (cheie, randurile de parametri, „/”), un serviciu trei
-#   randuri (cheia sid:ns:tsid:onid:tip:numar, numele, datele p:,c:,C:,f:). Ce nu s-a schimbat se scrie octet cu octet
-#   din randurile citite; ce s-a schimbat se scrie in forma lui saveServicelist (hex mic, %04x / %08x);
-# - textul introdus explicit de om se scurteaza sub LUNGIME_MAXIMA, pe granita UTF8;
-#   randurile existente se pastreaza intregi, inclusiv dupa o schimbare de steaguri;
-#   cititorul C++ al imaginii aduna randul complet din fragmente, fara vechea limita de 256 de octeti;
-# - buchetele: „#NAME”, apoi „#SERVICE <referinta>” cu „#DESCRIPTION <text>” numai imediat dupa el; citirea se opreste la
-#   primul rand gol, deci nu se scrie niciun rand gol; enigma2 scrie CRLF (eBouquet::flushChanges), la fel aici. Un
-#   buchet se incarca recursiv din oricare referinta cu FROM BOUQUET (sub-buchete, alternative). Fisierele
-#   userbouquet.* care nu sunt legate in nicio lista nu se incarca singure in aceasta imagine („nelegate”);
-# - referinta: tip:steaguri:8 campuri hex:cale[:nume], cu „:” din cale si din nume scrise %3a.
+# Reading and writing follow the image's lib/dvb/db.cpp:
+# - lamedb: reads any version after header (3, 4, and 5, the latter only on import: image parser is version 4),
+#   writes only format 4. A transponder has its block (key, parameter lines, "/"), a service has three lines
+#   (sid:ns:tsid:onid:type:number key, name, p:,c:,C:,f: data). What has not changed is written byte-by-byte from
+#   the read lines; what has changed is written in saveServicelist format (small hex, %04x / %08x);
+# - text entered explicitly by the user is shortened under LUNGIME_MAXIMA, on the
+#   UTF8 boundary; existing rows are kept intact, including after a flag change;
+#   the image's C++ reader assembles the full row from fragments, without the old 256 byte limit;
+# - bouquets: "#NAME", then "#SERVICE <reference>" with "#DESCRIPTION <text>" only immediately after it; reading stops
+#   at the first empty line, so no empty lines are written; enigma2 writes CRLF (eBouquet::flushChanges), same here.
+#   A bouquet is loaded recursively from any reference with FROM BOUQUET (sub-bouquets, alternatives).
+#   userbouquet.* files not linked in any list are not loaded automatically in this image ("unlinked");
+# - reference: type:flags:8 hex fields:path[:name], with ":" in path and name written %3a.
 #
-# Obiectele sunt nemodificabile dupa facere (Serviciu, Transponder, Intrare): o schimbare face un obiect nou, iar
-# anularea (Components/HdsEditorCanale.py) tine obiectul vechi. Buchetul e o lista de intrari, fiecare cu un id stabil.
+# Objects are immutable after creation (Service, Transponder, Entry): a change makes a new object, and undoing
+# (Components/HdsEditorCanale.py) keeps the old object. The bouquet is a list of entries, each with a stable id.
 #
-# Nimic din enigma2 la incarcare: modulul se probeaza pe PC.
+# Nothing from enigma2 during loading: module is tested on PC.
 
 import errno
 import os
@@ -36,27 +36,27 @@ except ImportError:
 
 ANTET4 = "eDVB services /4/"
 SFARSIT = "Have a lot of bugs!"
-LUNGIME_MAXIMA = 250          # octeti pentru textul introdus explicit in editor
+LUNGIME_MAXIMA = 250          # bytes for text explicitly entered in the editor
 DIRECTOR = "/etc/enigma2"
-SATELITI = "/etc/tuxbox/satellites.xml"           # locul obisnuit (numele vechi; ce citeste nucleul da cale_sateliti())
-SATELITI_ENIGMA2 = "/etc/enigma2/satellites.xml"   # lista pusa de om aici are intaietate, ca in OE-Alliance
-# Ordinea nucleului (lib/dvb/db.cpp, eDVBDB::readSatellites). /usr/share/tuxbox/satellites.xml (de obicei legatura spre
-# /etc/tuxbox) ramane numai a treia sursa a numelor afisate de convertoare (Converter/HdsCommon.py): nucleul nu-l citeste,
-# iar editorul nu scrie acolo. Candidatii se iau din SATELITI_ENIGMA2 si SATELITI la fiecare alegere (nu la import).
+SATELITI = "/etc/tuxbox/satellites.xml"           # usual location (old name; what the kernel reads gives cale_sateliti())
+SATELITI_ENIGMA2 = "/etc/enigma2/satellites.xml"   # list placed by the user here has priority, as in OE-Alliance
+# Kernel order (lib/dvb/db.cpp, eDVBDB::readSatellites). /usr/share/tuxbox/satellites.xml (usually a link to /etc/tuxbox)
+# remains only the third source of names displayed by converters (Converter/HdsCommon.py): the kernel does not read it, and the
+# editor does not write there. Candidates are taken from SATELITI_ENIGMA2 and SATELLITES at each selection (not at import).
 
-# Starea unui satellites.xml, aceeasi la toti cititorii
-BUN = "bun"                   # se poate citi si e XML bine format (si cand nu are niciun <sat>: lista goala)
+# State of a satellites.xml, same for all readers
+BUN = "bun"                   # can also read well-formed XML (even when it has no <sat>: empty list)
 LIPSA = "lipsa"
-NECITIBIL = "necitibil"       # exista, dar nu se poate citi (drepturi, dosar)
-STRICAT = "stricat"           # se citeste, dar nu e XML bine format (stricat sau trunchiat): nucleul nu-l poate folosi
+NECITIBIL = "necitibil"       # exists, but cannot be read (permissions, folder)
+STRICAT = "stricat"           # reads, but is not well-formed XML (corrupt or truncated): core cannot use it
 
-_STARI_SATELITI = {}          # cale -> (semnatura, stare, [(pozitie, nume)])
+_STARI_SATELITI = {}          # path -> (signature, state, [(position, name)])
 _ALEGERE_JURNAL = [None]
 
 
 def semnatura_sateliti(cale):
-	"""Ce se schimba cand fisierul se schimba: inode, marime, mtime, ctime si dreptul de citire. Cheia cache-ului:
-	orice schimbare a fisierului (sau a dreptului) il face citit din nou, deci o lista reparata e folosita imediat."""
+	"""What changes when the file changes: inode, size, mtime, ctime, and read permission. Cache key: any
+	file change (or permission change) causes it to be read again, so a repaired list is used immediately."""
 	try:
 		st = os.stat(cale)
 	except OSError as e:
@@ -65,8 +65,8 @@ def semnatura_sateliti(cale):
 
 
 def _pozitie_nucleu(text):
-	"""Pozitia unui <sat> exact ca in readSatellites: strtol in baza 10 care trebuie sa foloseasca tot textul (spatii
-	numai in fata, semn optional; textul gol da 0, ca acolo); negativ -> +3600. None cand nucleul il sare."""
+	"""Position of a <sat> exactly as in readSatellites: strtol in base 10 that must use all text (spaces only at the
+	front, optional sign; empty text gives 0, as there); negative -> +3600. None when the core skips it."""
 	if text == "":
 		return 0
 	m = re.match(r"[ \t\n\v\f\r]*([+-]?[0-9]+)\Z", text)
@@ -77,9 +77,9 @@ def _pozitie_nucleu(text):
 
 
 def sateliti_din_octeti(date):
-	"""[(pozitie, nume)] in ordinea din fisier, ca readSatellites: copiii radacinii care au name si position. None cand
-	octetii nu sunt XML bine format (libxml2 fara recover, in nucleu, nu citeste atunci nimic). Parserul e expat, pe
-	octeti, deci declaratia XML hotaraste codarea; un <sat> gasit in text nu face documentul bun."""
+	"""[(position, name)] in file order, like readSatellites: root children that have name and position. None when bytes
+	are not well-formed XML (libxml2 without recover, in core, reads nothing then). Parser is expat, on bytes, so
+	XML declaration decides encoding; a <sat> found in text does not make the document good."""
 	from xml.parsers import expat
 	lista = []
 	adancime = [0]
@@ -105,7 +105,7 @@ def sateliti_din_octeti(date):
 
 
 def stare_sateliti(cale):
-	"""(stare, [(pozitie, nume)] sau None) pentru un satellites.xml; tinute pana se schimba semnatura_sateliti(cale)."""
+	"""(state, [(position, name)] or None) for a satellites.xml; kept until semnatura_sateliti(path) changes."""
 	semn = semnatura_sateliti(cale)
 	vechi = _STARI_SATELITI.get(cale)
 	if vechi is not None and vechi[0] == semn:
@@ -118,7 +118,7 @@ def stare_sateliti(cale):
 	else:
 		date = _citeste_fisier(cale)
 		if date is None:
-			return NECITIBIL, None        # eroare de citire cu dreptul dat: poate fi trecatoare, nu se tine minte
+			return NECITIBIL, None        # read error with given permission: might be transient, not remembered
 		lista = sateliti_din_octeti(date)
 		stare = STRICAT if lista is None else BUN
 	if len(_STARI_SATELITI) > 32:
@@ -128,10 +128,10 @@ def stare_sateliti(cale):
 
 
 def alege_sateliti():
-	"""(cale, [(cale, stare)]): fisierul satellites.xml citit de nucleu, cu aceeasi regula ca lib/dvb/db.cpp: primul din
-	(SATELITI_ENIGMA2, SATELITI) care se poate citi si e XML bine format; cand niciunul nu e bun, SATELITI (locul istoric; nucleul
-	nu incarca atunci niciun satelit, iar editorul scrie tot acolo). Un fisier stricat sau trunchiat se trece in jurnal,
-	altfel decat unul care lipseste."""
+	"""(path, [(path, state)]): satellites.xml file read by the kernel, with the same rule as lib/dvb/db.cpp: the first from
+	(SATELITI_ENIGMA2, SATELLITES) that can be read and is well-formed XML; when none are good, SATELLITES (historical location; the
+	kernel does not load any satellite then, and the editor writes everything there). A broken or truncated file is logged,
+	unlike one that is missing."""
 	stari = []
 	ales = SATELITI
 	for cale in (SATELITI_ENIGMA2, SATELITI):
@@ -150,30 +150,30 @@ def alege_sateliti():
 
 
 def cale_sateliti():
-	"""Fisierul satellites.xml citit de nucleu (alege_sateliti). Se intreaba la fiecare folosire (nu la import), ca
-	editorul sa scrie fisierul pe care il citeste nucleul; fisierul se reciteste numai cand se schimba."""
+	"""satellites.xml file read by the kernel (alege_sateliti). It is queried at each use (not at import), so
+	the editor writes the file that the kernel reads; the file is re-read only when it changes."""
 	return alege_sateliti()[0]
 
-# steagurile referintei (eServiceReference)
+# reference flags (eServiceReference)
 DOSAR = 1                     # isDirectory
 COBORARE = 7                  # isDirectory | mustDescent | canDescent
 MARCAJ = 64                   # isMarker
 GRUP = 128                    # isGroup (alternative)
 NUMEROTAT = 256               # marcaj numerotat
-INVIZIBIL = 512               # marcaj ascuns (rand gol)
+INVIZIBIL = 512               # hidden marker (empty line)
 
-# steagurile serviciului (f: in lamedb, idvb.h)
+# service flags (f: in lamedb, idvb.h)
 DX_NOSDT = 1
 DX_ASCUNS = 2                 # dxDontshow
 DX_NODVB = 4
-DX_PASTREAZA_NUMELE = 8       # dxHoldName: scanarea nu mai schimba numele
+DX_PASTREAZA_NUMELE = 8       # dxHoldName: scanning no longer changes the name
 DX_NOU = 64                   # dxNewFound
 
 TIPURI_RADIO = (2, 10)
 TIPURI_TV = (1, 4, 5, 6, 11, 16, 17, 22, 25, 27, 31, 134, 195)
 TIPURI_UHD = (31,)
 TIPURI_HD = (17, 22, 25, 27, 134)
-# c: din lamedb (idvb.h, cacheID): 0 video, 1 MPEG, 4 AC3, 12..17 celelalte formate de sunet
+# c: from lamedb (idvb.h, cacheID): 0 video, 1 MPEG, 4 AC3, 12..17 other sound formats
 CACHE_VIDEO = (0,)
 CACHE_SUNET = (1, 4, 12, 13, 14, 15, 16, 17)
 
@@ -183,19 +183,19 @@ POZ_TERESTRU = "terestru"
 FELURI = ("canal", "marcaj", "spatiu", "subbuchet", "alternative", "flux", "altul")
 
 _FROM = re.compile(r'FROM BOUQUET "([^"]{1,250})"')
-# 0.7.7 (UTF): numele fisierului unui buchet (userbouquet, subbouquet, alternatives, bouquets.tv) se judeca dupa ce nu
-# are voie sa aiba, ca la import (Components/HdsImportSurse.TIPAR_BUCHET): / si \ (cai), ghilimelele (incheie numele
-# in randul FROM BOUQUET), : si % (nucleul le codeaza in referinta), caracterele de control (si C1), LS si PS,
-# octetii care nu sunt UTF-8 (surogatele), punctul la inceput (., .., fisierele ascunse); cel mult MAX_OCTETI_NUME
-# octeti UTF-8. Tiparul vechi, numai ASCII, lasa pe dinafara buchetele cu diacritice, spatiu sau & in nume (Türksat 42E
-# dupa import): pe televizor se vedeau, in editor si in web nu.
+# 0.7.7 (UTF): the filename of a bouquet (userbouquet, subbouquet, alternatives, bouquets.tv) is judged by what it is not
+# allowed to contain, as at import (Components/HdsImportSurse.TIPAR_BUCHET): / and \ (paths), quotes (end the name in
+# the FROM BOUQUET row), : and % (the kernel encodes them in the reference), control characters (and C1), LS and
+# PS, bytes that are not UTF-8 (surrogates), dot at the beginning (., .., hidden files); at most MAX_OCTETI_NUME UTF-8
+# bytes. The old pattern, ASCII only, left out bouquets with diacritics, spaces or & in the name (Türksat 42E after import):
+# they were visible on the TV, but not in the editor or web.
 MAX_OCTETI_NUME = 250
 _TIPAR_NUME_FISIER = re.compile('^[^.\\x00-\\x1f\\x7f-\\x9f/\\\\":%\\u2028\\u2029\\ud800-\\udfff]'
 	'[^\\x00-\\x1f\\x7f-\\x9f/\\\\":%\\u2028\\u2029\\ud800-\\udfff]*\\Z')
 
 
 class _NumeFisier(object):
-	"""_NUME_FISIER: match(nume) ca la un tipar re (None sau potrivirea), cu lungimea numarata in octeti UTF-8."""
+	"""_FILE_NAME: match(name) like a re pattern (None or match), with length counted in UTF-8 bytes."""
 
 	def match(self, nume):
 		if not isinstance(nume, str):
@@ -211,13 +211,13 @@ _POLARIZARE = {0: "H", 1: "V", 2: "L", 3: "R"}
 
 
 class Stricat(ValueError):
-	"""Un fisier care nu are structura citita de enigma2."""
+	"""A file that does not have the structure read by enigma2."""
 
 
-# ---------------------------------------------------------------- texte
+# ---------------------------------------------------------------- texts
 
 def taie_octeti(text, maxim):
-	"""Textul scurtat (pe granita unui caracter) ca UTF-8 sa aiba cel mult `maxim` octeti."""
+	"""Text shortened (on a character boundary) so that UTF-8 has at most `maximum` bytes."""
 	b = text.encode("utf-8", "surrogateescape")
 	if len(b) <= maxim:
 		return text
@@ -230,7 +230,7 @@ def taie_octeti(text, maxim):
 
 
 def curat_nume(text, maxim=LUNGIME_MAXIMA - 10):
-	"""Un nume scris de om: fara sfarsituri de rand si caractere de control, fara spatii la capete, scurtat."""
+	"""A name written by the user: no line endings and control characters, no spaces at ends, shortened."""
 	text = "".join(" " if (c in "\r\n\t" or unicodedata.category(c) == "Cc") else c for c in (text or ""))
 	return taie_octeti(text.strip(), maxim)
 
@@ -246,23 +246,23 @@ _NUME_SCANARE = re.compile(r"^\d+[HV]? SID 0X[0-9A-F]+$")
 
 
 def cheie_sortare(nume):
-	"""Ordinea dupa nume, aceeasi cu a indexului cautarii (HdsIndexCanale.Index): fara diacritice, fara majuscule si
-	fara semne („Pro TV” langa „ProSieben”); numele fara nicio litera sau cifra („.”, „-”, „/////”, gol) spre sfarsit,
-	iar numele facute la scanare cand lipseste SDT („12271H SID 0x200”) la coada."""
+	"""Order by name, same as search index (HdsIndexCanale.Index): no diacritics, no uppercase, and no signs ("Pro
+	TV" next to "ProSieben"); names without any letter or digit (".", "-", "/////", empty) towards the end, and
+	names made at scan when SDT is missing ("12271H SID 0x200") at the tail."""
 	t = fara_diacritice(nume or "").upper().strip()
 	litere = _SEMNE.sub("", t)
 	return (1 if _NUME_SCANARE.match(t) else 0, 0 if litere else 1, litere, t)
 
 
 def decodeaza(text):
-	"""%xx din cale si din numele unei referinte (eServiceReference::decode)."""
+	"""%xx from path and name of a reference (eServiceReference::decode)."""
 	if "%" not in text:
 		return text
 	return re.sub(r"%([0-9A-Fa-f]{2})", lambda m: chr(int(m.group(1), 16)), text)
 
 
 def codeaza(text):
-	"""Inversul lui decodeaza pentru caracterele care strica referinta (eServiceReference::encode)."""
+	"""Inverse of decode for characters that break the reference (eServiceReference::encode)."""
 	rez = []
 	for c in text:
 		if c == ":" or c == "%" or ord(c) < 32:
@@ -272,10 +272,10 @@ def codeaza(text):
 	return "".join(rez)
 
 
-# ---------------------------------------------------------------- referinte
+# ---------------------------------------------------------------- references
 
 class Referinta(object):
-	"""Campurile unei referinte de buchet (textul ramane cel din fisier)."""
+	"""Fields of a bouquet reference (text remains the one from the file)."""
 	__slots__ = ("text", "tip", "steaguri", "date", "cale", "nume")
 
 	def __init__(self, text):
@@ -311,7 +311,7 @@ class Referinta(object):
 		if st & MARCAJ:
 			return "spatiu" if st & INVIZIBIL else "marcaj"
 		if (st & (DOSAR | 4)) and self.fisier():
-			# canDescent (4): alternativele au 134 (grup, fara bitul de dosar), buchetele 7
+			# canDescent (4): alternatives have 134 (group, without folder bit), bouquets 7
 			return "alternative" if st & GRUP else "subbuchet"
 		if self.cale:
 			c = decodeaza(self.cale)
@@ -323,14 +323,14 @@ class Referinta(object):
 		return "altul"
 
 	def cheie(self):
-		"""sid:ns:tsid:onid (hex mic), aceeasi cu HdsIndexCanale.cheie_din_ref; None pentru ce nu e canal DVB."""
+		"""sid:ns:tsid:onid (lowercase hex), same as HdsIndexCanale.cheie_din_ref; None for what is not a DVB channel."""
 		if self.tip != 1 or self.cale or (self.steaguri & (COBORARE | MARCAJ | GRUP)):
 			return None
 		d = self.date
 		return "%x:%x:%x:%x" % (d[1], d[4], d[2], d[3])
 
 	def k5(self):
-		"""Identitatea serviciului DVB, inclusiv tipul din referinta."""
+		"""DVB service identity, including type from reference."""
 		if self.cheie() is None:
 			return None
 		d = self.date
@@ -338,7 +338,7 @@ class Referinta(object):
 
 
 def ref_serviciu(sid, ns, tsid, onid, tip):
-	"""Referinta de buchet a unui serviciu DVB, ca toString (hex mare)."""
+	"""Bouquet reference of a DVB service, as toString (large hex)."""
 	return "1:0:%X:%X:%X:%X:%X:0:0:0:" % (tip, sid, tsid, onid, ns)
 
 
@@ -349,7 +349,7 @@ def ref_buchet(fisier, alternative=False):
 
 
 def ref_marcaj(nume, numar, numerotat=False):
-	"""Ca ChannelSelection.addMarker: numarul marcajului (unic in buchet) in primul camp de date."""
+	"""Like ChannelSelection.addMarker: marker number (unique in bouquet) in the first data field."""
 	return "1:%d:%X:0:0:0:0:0:0:0::%s" % (MARCAJ | (NUMEROTAT if numerotat else 0), numar, codeaza(nume))
 
 
@@ -366,7 +366,7 @@ def k5_din_ref(text):
 
 
 def identitate_din_ref(text):
-	"""Canalele DVB se compara cu tipul lor; celelalte randuri, dupa referinta."""
+	"""DVB channels are compared by their type; other lines, by reference."""
 	return k5_din_ref(text) or text
 
 
@@ -377,8 +377,8 @@ class Transponder(object):
 
 	def __init__(self, ns, tsid, onid, randuri, brut=None):
 		self.ns, self.tsid, self.onid = ns, tsid, onid
-		self.randuri = tuple(randuri)       # randurile de parametri, fara cheie si fara „/” (de obicei unul: "\ts ...")
-		self.brut = brut                     # randul cheii asa cum a fost citit (None: scris din campuri)
+		self.randuri = tuple(randuri)       # parameter lines, without key and without "/" (usually one: "\ts ...")
+		self.brut = brut                     # key line as read (None: written from fields)
 
 	@property
 	def cheie(self):
@@ -420,7 +420,7 @@ class Transponder(object):
 
 	@property
 	def frecv(self):
-		"""Frecventa in MHz (satelit: kHz in lamedb; cablu: kHz; terestru: Hz)."""
+		"""Frequency in MHz (satellite: kHz in lamedb; cable: kHz; terrestrial: Hz)."""
 		f = self._int(0)
 		if f is None:
 			return None
@@ -442,8 +442,8 @@ class Transponder(object):
 		return None if v is None else v // 1000
 
 	def text(self):
-		"""„11538 H 22000” / „346 MHz” (rata de simbol rotunjita la 500 cand e la cel mult 5 kS/s de ea: 27497 ->
-		27500, cum o scrie toata lumea)."""
+		""""11538 H 22000" / "346 MHz" (symbol rate rounded to 500 when within 5 kS/s: 27497 -> 27500,
+		as everyone writes it)."""
 		f = self.frecv
 		if f is None:
 			return ""
@@ -456,12 +456,12 @@ class Transponder(object):
 			return ("%d %s %s" % (f, self.pol, sr or "")).strip()
 		return "%d MHz" % f
 
-	# campurile randului „s” din lamedb, in ordine (frecventa kHz, rata de simbol simboluri/s, ...)
+	# fields of "s" line in lamedb, in order (frequency kHz, symbol rate symbols/s, ...)
 	CAMPURI_S = ("frecventa", "sr", "pol", "fec", "pozitie", "inversiune", "steaguri", "sistem", "modulatie", "rolloff",
 		"pilot", "is_id", "pls_cod", "pls_mod", "t2mi_plp", "t2mi_pid")
 
 	def campuri(self):
-		"""{nume: int} al randului de parametri (numai satelit; altfel {})."""
+		"""{name: int} of parameter line (satellite only; otherwise {})."""
 		fel, valori = self._parametri()
 		if fel != "s":
 			return {}
@@ -474,7 +474,7 @@ class Transponder(object):
 		return rez
 
 	def cu_campuri(self, valori):
-		"""Un transponder nou (aceeasi cheie) cu parametrii de satelit schimbati; randurile in plus raman."""
+		"""A new transponder (same key) with changed satellite parameters; extra lines remain."""
 		vechi = self._parametri()[1] if self.fel == "s" else []
 		v = list(vechi) + [""] * (len(self.CAMPURI_S) - len(vechi))
 		for i, nume in enumerate(self.CAMPURI_S):
@@ -488,16 +488,16 @@ class Transponder(object):
 
 
 class Serviciu(object):
-	"""Un serviciu din lamedb. `cheie_rand` = randul cheii asa cum a fost citit (None cand s-a schimbat)."""
+	"""A service from lamedb. `cheie_rand` = key row as it was read (None when it changed)."""
 	__slots__ = ("sid", "ns", "tsid", "onid", "tip", "rest", "nume", "date", "brut", "_d", "_nume_brut")
 
 	def __init__(self, sid, ns, tsid, onid, tip, nume, date, rest="0", brut=None):
 		self.sid, self.ns, self.tsid, self.onid, self.tip = sid, ns, tsid, onid, tip
-		self.rest = rest                    # campurile cheii de dupa tip (numarul si ce mai urmeaza), ca text
+		self.rest = rest                    # key fields after type (number and what follows), as text
 		self._nume_brut = nume
 		self.nume = text_lista(nume)
-		self.date = date                    # randul 3, intreg
-		self.brut = brut                    # (cheie, nume, date) citite; None: se scrie din campuri
+		self.date = date                    # line 3, integer
+		self.brut = brut                    # (key, name, data) read; None: written from fields
 		self._d = None
 
 	@property
@@ -517,7 +517,7 @@ class Serviciu(object):
 		return (self.ns, self.tsid, self.onid)
 
 	def _desparte(self):
-		"""(furnizor, steaguri, caid-uri, {cache: valoare}, alte campuri)."""
+		"""(provider, flags, caids, {cache: value}, other fields)."""
 		if self._d is not None:
 			return self._d
 		furnizor, steaguri, caids, cache, alte = "", 0, [], {}, []
@@ -607,7 +607,7 @@ class Serviciu(object):
 		return any(k in c for k in CACHE_SUNET)
 
 	def cu(self, nume=None, steaguri=None, furnizor=None):
-		"""Un serviciu nou, cu numele, steagurile sau furnizorul schimbate (restul datelor raman)."""
+		"""A new service, with name, flags, or provider changed (rest of data remains)."""
 		f, st, caids, cache, alte = self._desparte()
 		if nume is not None:
 			nume = curat_nume(nume)
@@ -630,7 +630,7 @@ class Serviciu(object):
 
 
 def scrie_date(furnizor, cache, caids, steaguri, alte=()):
-	"""Randul 3 in forma lui saveServicelist: p:, c:%02d%04x, C:%04x, f:%x."""
+	"""Line 3 in saveServicelist format: p:, c:%02d%04x, C:%04x, f:%x."""
 	parti = ["p:" + furnizor]
 	for k in sorted(cache):
 		parti.append("c:%02d%04x" % (k, cache[k]))
@@ -643,13 +643,13 @@ def scrie_date(furnizor, cache, caids, steaguri, alte=()):
 
 
 class Lamedb(object):
-	"""Transponderele si serviciile, in ordinea din fisier (cele noi la coada)."""
+	"""Transponders and services, in file order (new ones at the tail)."""
 
 	def __init__(self):
 		self.versiune = 4
 		self.transpondere = {}      # (ns, tsid, onid) -> Transponder
-		self.servicii = {}          # (sid, ns, tsid, onid, tip) -> Serviciu
-		self.versiune_date = 0      # creste la fiecare schimbare (memoriile editorului)
+		self.servicii = {}          # (sid, ns, tsid, onid, type) -> Service
+		self.versiune_date = 0      # increases with every change (editor memories)
 		self._pe_cheie = None
 
 	def copie(self):
@@ -660,7 +660,7 @@ class Lamedb(object):
 		return n
 
 	def pe_cheie(self):
-		"""{cheie sid:ns:tsid:onid: [k5]} (de obicei un singur serviciu pe cheie)."""
+		"""{key sid:ns:tsid:onid: [k5]} (usually a single service per key)."""
 		if self._pe_cheie is None:
 			d = {}
 			for k5, s in self.servicii.items():
@@ -688,7 +688,7 @@ class Lamedb(object):
 		return [self.servicii[k] for k in self.pe_cheie().get(cheie, ()) if k in self.servicii]
 
 	def text(self):
-		"""Fisierul in formatul 4."""
+		"""File in format 4."""
 		r = [ANTET4, "transponders"]
 		for t in self.transpondere.values():
 			r.append(t.brut if t.brut is not None else t.cheie_text())
@@ -707,8 +707,28 @@ def _int16(text):
 	return int(text, 16)
 
 
+def _nume_rupt4(randuri, i, n):
+	"""Service at row i whose name was split by CR/LF (from the SDT, AS1028: "Viasat History HD\\r\\n" gave the rows
+	name, empty, p:...) -> (name, p: row, next row) or None. In lamedb 4 the third row always starts with "p:"; the
+	rows before it are the name, as long as none is "end" or a service key. Same healing as Hds/DabT2/lamedb.py, the
+	name joined with one space where the CR/LF was."""
+	for j in range(i + 2, min(n, i + 7)):
+		r = randuri[j]
+		if r.startswith("p:"):
+			nume = ""
+			for bucata in randuri[i + 1:j]:
+				if bucata:
+					if nume and not nume.endswith(" ") and not bucata.startswith(" "):
+						nume += " "
+					nume += bucata
+			return nume, r, j + 1
+		if r == "end" or len(r.split(":")) >= 6:
+			return None
+	return None
+
+
 def citeste_lamedb(text):
-	"""Textul unui lamedb (3, 4 sau 5) -> Lamedb. Ridica Stricat cand nu se intelege."""
+	"""Text of a lamedb (3, 4, or 5) -> Lamedb. Raises Corrupt when not understood."""
 	if isinstance(text, bytes):
 		text = text.decode("utf-8", "surrogateescape")
 	text = text.replace("\r", "")
@@ -756,6 +776,10 @@ def citeste_lamedb(text):
 			raise Stricat("serviciu neterminat")
 		cheie, nume, date = randuri[i], randuri[i + 1], randuri[i + 2]
 		i += 3
+		if versiune == 4 and not date.startswith("p:"):
+			vindecat = _nume_rupt4(randuri, i - 3, n)
+			if vindecat is not None:
+				nume, date, i = vindecat
 		parti = cheie.split(":")
 		try:
 			sid, ns, tsid, onid = _int16(parti[0]), _int16(parti[1]), _int16(parti[2]), _int16(parti[3])
@@ -763,9 +787,9 @@ def citeste_lamedb(text):
 			rest = ":".join(parti[5:]) or "0"
 			int(parti[5])
 		except (ValueError, IndexError):
-			continue      # db.cpp sare cheia fara numar (si decaleaza; aici blocul se sare intreg)
+			continue      # db.cpp skips key without number (and shifts; here the block is skipped entirely)
 		s = Serviciu(sid, ns, tsid, onid, tip, nume, date, rest, (cheie, nume, date) if versiune == 4 else None)
-		if s.k5 not in db.servicii:      # addService: primul castiga
+		if s.k5 not in db.servicii:      # addService: first one wins
 			db.servicii[s.k5] = s
 	if i >= n:
 		raise Stricat("services neterminat")
@@ -773,7 +797,7 @@ def citeste_lamedb(text):
 
 
 def _s3_in_4(rand):
-	"""Randul de satelit din formatul 3 (fara steaguri) in formatul 4: steagurile 0 dupa inversiune."""
+	"""Satellite line from format 3 (without flags) to format 4: flags 0 after inversion."""
 	r = rand.strip()
 	if not r.startswith("s "):
 		return rand
@@ -784,7 +808,7 @@ def _s3_in_4(rand):
 
 
 def _camp_date5_valid(camp):
-	"""O coada5 se accepta intreaga; un numar stricat nu devine parte din nume."""
+	"""A coada5 is accepted in full; a broken number does not become part of the name."""
 	if len(camp) < 2 or camp[1] != ":" or not camp[0].isascii() or not camp[0].isalpha():
 		return False
 	lit, val = camp[0], camp[2:]
@@ -792,17 +816,17 @@ def _camp_date5_valid(camp):
 		return re.fullmatch(r"[0-9]{2}[0-9a-fA-F]+", val) is not None
 	if lit in ("C", "f"):
 		return re.fullmatch(r"[0-9a-fA-F]+", val) is not None
-	return True       # p: este brut; extensiile necunoscute se pastreaza
+	return True       # p: is raw; unknown extensions are kept
 
 
 def _nume_date5(rand, inceput):
-	"""Nume brut si coada, numai cand delimitarea este unica (fara escapare CSV/JSON)."""
+	"""Raw name and queue, only when delimiter is unique (no CSV/JSON escaping)."""
 	sfarsit, limita, coada_valida = None, len(rand), True
-	# De la dreapta se valideaza fiecare camp o singura data, inclusiv la nume lungi cu multe ghilimele.
+	# From the right, each field is validated once, including long names with many quotes.
 	for camp in reversed(rand[inceput:].split(",")):
 		if camp.endswith('"') and coada_valida:
 			if sfarsit is not None:
-				return None       # doua interpretari valide: nu mutam fragmente intre nume si provider
+				return None       # two valid interpretations: we do not move fragments between name and provider
 			sfarsit = limita - 1
 		coada_valida = coada_valida and _camp_date5_valid(camp)
 		limita -= len(camp) + 1
@@ -812,7 +836,7 @@ def _nume_date5(rand, inceput):
 
 
 def _citeste5(randuri):
-	"""lamedb /5/: t:ns:tsid:onid,<fel>:<parametri>[,MIS/PLS:...][,T2MI:...] si s:sid:ns:tsid:onid:tip:nr[:sursa],"nume",..."""
+	"""lamedb /5/: t:ns:tsid:onid,<type>:<params>[,MIS/PLS:...][,T2MI:...] and s:sid:ns:tsid:onid:type:nr[:source],"name",..."""
 	db = Lamedb()
 	db.versiune = 5
 	for rand in randuri[1:]:
@@ -833,7 +857,7 @@ def _citeste5(randuri):
 				elif b.startswith("T2MI:"):
 					t2mi = b[5:].split(":")
 			if fel == "s" and (mis or t2mi):
-				# multistream si T2-MI numai in DVB-S2: sistemul, modulatia, rolloff-ul si pilotul implicite
+				# multistream and T2-MI only in DVB-S2: default system, modulation, rolloff, and pilot
 				valori = (valori + ["0"] * 7)[:7] if len(valori) < 11 else valori[:11]
 				if len(valori) == 7:
 					valori += ["1", "1", "0", "2"]
@@ -883,10 +907,10 @@ def _citeste5(randuri):
 	return db
 
 
-# ---------------------------------------------------------------- buchetele
+# ---------------------------------------------------------------- bouquets
 
 class Intrare(object):
-	"""Un rand de buchet. id = numarul stabil din sesiune; ref = textul referintei; descriere = #DESCRIPTION sau None."""
+	"""A bouquet line. id = stable number in session; ref = reference text; description = #DESCRIPTION or None."""
 	__slots__ = ("id", "ref", "descriere", "_r", "_ref_brut", "_descriere_bruta")
 
 	def __init__(self, id_, ref, descriere=None):
@@ -916,7 +940,7 @@ class Intrare(object):
 		return self.r.fisier()
 
 	def cu(self, ref=None, descriere=False):
-		"""O intrare noua cu acelasi id (descriere=False: ramane cea de acum)."""
+		"""A new entry with the same id (description=False: current one remains)."""
 		if descriere is not False and descriere is not None:
 			descriere = curat_nume(descriere, LUNGIME_MAXIMA - 13)
 		return Intrare(self.id, self._ref_brut if ref is None else ref,
@@ -930,7 +954,7 @@ class Intrare(object):
 
 
 class Buchet(object):
-	"""Un fisier de buchet: nume (#NAME intreg, cu „ (TV)” cand il are), intrari (tuplu de Intrare)."""
+	"""A bouquet file: name (#NAME full, with " (TV)" when it has it), entries (Entry tuple)."""
 	__slots__ = ("id", "nume", "intrari", "crlf", "_nume_brut")
 
 	def __init__(self, id_, nume, intrari, crlf=True):
@@ -959,7 +983,7 @@ class Buchet(object):
 
 
 def citeste_buchet(fisier, text, numar_id):
-	"""Textul unui buchet -> Buchet. numar_id() da id-urile intrarilor. Citirea se opreste la primul rand gol."""
+	"""Text of a bouquet -> Bouquet. numar_id() returns the entry IDs. Reading stops at the first empty line."""
 	if isinstance(text, bytes):
 		text = text.decode("utf-8", "surrogateescape")
 	crlf = "\r\n" in text
@@ -1004,7 +1028,7 @@ def cu_mod(nume, radio):
 
 
 def id_buchet_nou(nume, radio, existente, prefix="userbouquet"):
-	"""Numele fisierului unui buchet nou: userbouquet.<nume curat>.tv, unic."""
+	"""Filename of a new bouquet: userbouquet.<clean_name>.tv, unique."""
 	baza = re.sub(r"[^a-z0-9]+", "_", fara_diacritice(nume).lower()).strip("_")[:40] or "buchet"
 	coada = "radio" if radio else "tv"
 	cand = "%s.%s.%s" % (prefix, baza, coada)
@@ -1015,19 +1039,19 @@ def id_buchet_nou(nume, radio, existente, prefix="userbouquet"):
 	return cand
 
 
-# ---------------------------------------------------------------- dosarul /etc/enigma2 intreg
+# ---------------------------------------------------------------- entire /etc/enigma2 folder
 
 class Date(object):
-	"""Tot ce citeste editorul: lamedb, buchetele (cele legate si cele nelegate), listele parentale, satelitii."""
+	"""Everything the editor reads: lamedb, bouquets (linked and unlinked), parental lists, satellites."""
 
 	def __init__(self):
 		self.lamedb = Lamedb()
-		self.buchete = {}           # id fisier -> Buchet
-		self.originale = {}         # id fisier -> textul de pe disc (None pentru buchetele facute acum)
-		self.blacklist = ()         # randurile fisierului, in ordine
+		self.buchete = {}           # file id -> Bouquet
+		self.originale = {}         # file id -> text on disk (None for newly created bouquets)
+		self.blacklist = ()         # file lines, in order
 		self.whitelist = ()
-		self.sateliti = {}          # pozitie 0..3599 -> nume
-		self.lamedb5 = False        # exista /etc/enigma2/lamedb5 (nu se scrie; intra numai in copia de siguranta)
+		self.sateliti = {}          # position 0..3599 -> name
+		self.lamedb5 = False        # exists /etc/enigma2/lamedb5 (not written; only included in backup)
 		self._id = [0]
 
 	def id_nou(self):
@@ -1044,8 +1068,8 @@ def _citeste_fisier(cale):
 
 
 def citeste_dosar(director=DIRECTOR, lamedb_memorie=None, sateliti=None, date=None):
-	"""Dosarul -> Date. lamedb_memorie = octetii listei din memoria enigma2 (saveServicelist), folositi in locul celor
-	de pe disc cand se inteleg (au PID-urile invatate de la ultima scriere)."""
+	"""Folder -> Date. lamedb_memorie = bytes of the list from enigma2 memory (saveServicelist), used instead of those
+	on disk when they match (they have PIDs learned from the last write)."""
 	d = date or Date()
 	db = None
 	if lamedb_memorie:
@@ -1110,9 +1134,9 @@ def _citeste_lista(cale):
 
 
 def citeste_sateliti(cale=None):
-	"""{pozitie 0..3599: nume} din satellites.xml (numai satelitii, fara transpondere); implicit cel citit de nucleu.
-	Aceleasi pozitii ca nucleul (stare_sateliti): {} cand fisierul lipseste, nu se poate citi sau nu e XML bine format;
-	la aceeasi pozitie de doua ori ramane ultimul nume, ca in dictionarul facut de readSatellites."""
+	"""{position 0..3599: name} from satellites.xml (satellites only, no transponders); default is what the kernel reads.
+	Same positions as the kernel (stare_sateliti): {} when the file is missing, cannot be read, or is not well-formed XML;
+	at the same position twice, the last name remains, as in the dictionary made by readSatellites."""
 	rez = {}
 	for p, nume in stare_sateliti(cale or cale_sateliti())[1] or ():
 		rez[p] = nume
@@ -1120,7 +1144,7 @@ def citeste_sateliti(cale=None):
 
 
 def _t(text):
-	"""Traducerea enigma2 (_ din builtins); pe PC textul asa cum e."""
+	"""Translation of enigma2 (_ from builtins); on PC text as is."""
 	try:
 		return _(text)  # noqa: F821
 	except NameError:
@@ -1152,7 +1176,7 @@ def poz_din_ns(ns):
 
 
 def ordine_pozitie(poz):
-	"""Cablul, terestrul, apoi de la vest la est."""
+	"""Cable, terrestrial, then from west to east."""
 	if poz == POZ_CABLU:
 		return (0, 0)
 	if poz == POZ_TERESTRU:

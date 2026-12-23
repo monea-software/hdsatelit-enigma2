@@ -1,17 +1,11 @@
-# Vu+ Solo varianta B (VSO0512A, 05.12.2026): ce ramane in NAND (mtd0 116 MiB, 924 LEB, ~111,9 MiB volum UBI, ~102,7 MiB in df).
-# Citit de files/hds-nand-mica.py (scoate, importuri, fara-py), la fel in reteta (recipes-vusolo/images/hdsatelit-image.bbappend)
-# si in proba de pe PC (teste/test_vso0512a_vusolo_080.py). Masurat pe sistemul Solo SE 0.8.0 A5 cu driverele vusolo
-# (R/STADIU-VSO0512A.md): imaginea memoriei mici intreaga are 149,5 MiB UBI; cu toate taierile de mai jos si capetele .py
-# (sursa enigma2 inlocuita cu capul care ruleaza .pyc-ul) 89,9 MiB, deci ~12,8 MiB liberi in df. Ce iese se ia din feed la
-# cerere, cat incape (filmele/IPTV singure au ~22 MiB: nu mai incap in NAND; pe Vu+ Solo ele merg pe varianta A, de pe stick).
-# Ramane imaginea memoriei mici (hdsflashmic) asa cum o instaleaza OE: radacinile imaginii (@imagine = IMAGE_INSTALL), cu Depends,
-# Pre-Depends si Recommends, MINUS ce e scris la „scot” (cu tot ce numai ele aduceau). Nume cu * si ?.
+# Vu+ Solo NAND. Preserve the boot graph and wired networking. Install excluded
+# package roots automatically on an external drive using the signed feed.
 recomandari da
 
 radacina @imagine
 # placa: driverele Vu+ (catalogul vendor vusolo.json); semnatura actualizarilor (Components/HdsSemnatura.py); programul de
 # scriere a imaginilor (ofgwrite: calea Vu+ de a scrie o imagine noua din meniu; verifica-model-nand-070.py il cere)
-radacina vuplus-dvb-modules-vusolo python3-cryptography python3-pyopenssl ofgwrite
+radacina *oscam*? *ncam*? pcsc-*? vuplus-dvb-modules-vusolo python3-cryptography python3-pyopenssl ofgwrite
 
 # 1. pluginurile recomandate de enigma2-hdsatelit (din feed, din Aplicatii)
 scot enigma2-hdsatelit-oaweather-compat enigma2-hdsatelit-youtube enigma2-plugin-extensions-* hdsatelit-opensubtitles
@@ -20,7 +14,7 @@ scot enigma2-plugin-systemplugins-diseqctester
 scot shared-mime-info hdsatelit-partea-doua hdsatelit-fonturi-emoji
 # 3. uneltele de discuri si sistemele de fisiere in plus (NTFS, exFAT), VPN-urile, compatibilitatea OpenSSL 3
 scot sg3-utils sdparm parted gptfdisk util-linux-sfdisk exfatprogs fuse-exfat ntfs-3g mtools
-scot openvpn wireguard-tools openresolv openssl3-compat
+scot openvpn wireguard-tools openssl3-compat
 # 4. bibliotecile Python mari, neincarcate la pornirea enigma2 (paza `importuri` o verifica la fiecare constructie)
 scot python3-pillow python3-future python3-trio python3-treq python3-requests python3-pexpect python3-pyusb
 scot python3-puremagic python3-netifaces python3-twisted python3-twisted-conch python3-twisted-mail
@@ -32,6 +26,13 @@ scot libdvdnav4 libdvdread8 libdreamdvd0 libfaad2 libtwolame0 twolame
 # 6. Bluetooth, Wi-Fi si tunerele USB (Vu+ Solo are USB, dar nu mai incap; driverele lor raman in feed)
 scot hdsatelit-bluetooth-usb bluez5 hdsatelit-wifi-usb wpa-supplicant wireless-tools usb-modeswitch rtl8821au
 scot hdsatelit-tunere-usb util-linux-eject
+# 7. GIS2012 (20.12.2026): 0.8.1 brought Edge TTS (hds-edge-tts with the aiohttp chain and certifi, DUB1612A, required by
+#    enigma2-hdsatelit) and PyGObject/pycairo (FAM1612F, hdsatelit-base on every receiver, with cairo and libgirepository).
+#    The Solo B root was 94.12 MiB of 94 on 17.12 (fails above 95); the same packages grew the Dreambox nand-mica root by
+#    1.41 MiB even in xz squashfs (GIS2012/masoara-nand-mica.sh), so they cannot fit here. They stay in the stick variant and
+#    come back automatically on the USB stick at the first start (hds-nand-mica.py --stick). enigma2 imports
+#    edge_tts only inside the Edge voice function and nothing in enigma2 imports gi, so `importuri` stays green.
+scot hdsatelit-skin-2k hds-edge-tts python3-pygobject python3-pycairo
 
 # pachetele care pot ramane cu dependinte taiate mai sus (paza din `scoate` opreste constructia la oricare altul):
 # meta-pachetele imaginii si enigma2-hdsatelit (bibliotecile lui Python le pazeste `importuri` la fiecare constructie)

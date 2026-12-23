@@ -6,7 +6,8 @@
 # feedului seteaza HDS_FFMPEG_COMPLET=1 explicit; r14 inlocuieste r13.mic prin
 # mecanismul obisnuit de actualizare, fara suprascriere manuala de biblioteci.
 HDS_FFMPEG_COMPLET ?= "${@'0' if 'hdsflashmic' in (d.getVar('OVERRIDES') or '').split(':') else '1'}"
-PR:append = "${@'.hds14.2' if d.getVar('HDS_FFMPEG_COMPLET') == '1' else '.hds13.mic'}"
+# .hds14.3 (RPC1812A, 18.12.2026): the muxers s16le and hls, so receivers with .hds14.2 take the fix from the feed.
+PR:append = "${@'.hds14.3' if d.getVar('HDS_FFMPEG_COMPLET') == '1' else '.hds13.mic'}"
 LICENSE_FLAGS = ""
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 SRC_URI:append = "${@' file://0002-mpegh-stereo-implicit.patch file://0003-video-frame-cache.patch file://hdsframecache.h file://0004-mpegh-pts-numarat.patch' if d.getVar('HDS_FFMPEG_COMPLET') == '1' else ''}"
@@ -38,12 +39,31 @@ LICENSE:libswresample = "${HDS_FFMPEG_LICENTA}"
 LICENSE:libswscale = "${HDS_FFMPEG_LICENTA}"
 # Stratului comun ii lipsesc codoarele folosite de recodarea proprie.
 EXTRA_FFCONF:append = "${@' --enable-version3 --enable-nonfree --enable-encoder=ac3_fixed --enable-encoder=mpeg2video' if d.getVar('HDS_FFMPEG_COMPLET') == '1' else ''}"
+# The image's own ffmpeg command lines (RPC1812A, 18.12.2026). The OE-Alliance bbappend builds with --disable-muxers and
+# --disable-encoders and keeps only its list, which has neither the raw s16le muxer nor hls; the voice dubbing and the
+# screen reader then failed on every receiver with exit code 234 (Requested output format 's16le' is not known):
+#   Components/HdsDublajAudio.pcm: pipe:0 with MP3 (edge, azure, google, openai, elevenlabs), WAV (piper, casa) or
+#     -f s16le (gemini), -af atempo, -t 18 -ar 48000 -ac 1 -f s16le pipe:1 (aplay plays it);
+#   Components/HdsVorbire.converteste: -f aac/loas/ac3/eac3/mp3 pipe:0, -t, -ac 1 -ar 16000 -f s16le pipe:1;
+#   Tools/HdsFluxProxy.py: http(s)/hls input, -c copy -f hls with mpegts segments in files, -progress pipe:2.
+# In configure the raw muxer is named pcm_s16le (format name s16le); hls also selects the mov, mpegts and webvtt muxers.
+# pcm_s16le is in the OE-Alliance encoder list already; it is named here too so the dubbing does not depend on that list.
+EXTRA_FFCONF:append = "${@' --enable-muxer=pcm_s16le --enable-encoder=pcm_s16le --enable-muxer=hls' if d.getVar('HDS_FFMPEG_COMPLET') == '1' else ''}"
 # The ffmpeg program is installed with the base package group.
 
 do_configure:append() {
     if [ "${HDS_FFMPEG_COMPLET}" = 1 ]; then
         for c in AC4 LIBUAVS3D LIBMPEGHDEC VVC LIBDAV1D; do
             grep -q "^#define CONFIG_${c}_DECODER 1$" ${B}/config_components.h || bbfatal "ffmpeg: missing decoder $c"
+        done
+        # Every component of the image's own command lines above (RPC1812A); abuffer and abuffersink are always built.
+        for c in PIPE_PROTOCOL FILE_PROTOCOL HTTP_PROTOCOL HTTPS_PROTOCOL \
+                MP3_DEMUXER WAV_DEMUXER PCM_S16LE_DEMUXER AAC_DEMUXER LOAS_DEMUXER AC3_DEMUXER EAC3_DEMUXER HLS_DEMUXER \
+                MP2_DECODER MP2FLOAT_DECODER MP3_DECODER MP3FLOAT_DECODER PCM_S16LE_DECODER AAC_DECODER AAC_LATM_DECODER \
+                AC3_DECODER EAC3_DECODER MPEGAUDIO_PARSER AAC_PARSER AAC_LATM_PARSER AC3_PARSER \
+                ATEMPO_FILTER ARESAMPLE_FILTER AFORMAT_FILTER ATRIM_FILTER ANULL_FILTER \
+                PCM_S16LE_ENCODER PCM_S16LE_MUXER HLS_MUXER MPEGTS_MUXER; do
+            grep -q "^#define CONFIG_${c} 1$" ${B}/config_components.h || bbfatal "ffmpeg: missing $c (image command lines)"
         done
     fi
 }

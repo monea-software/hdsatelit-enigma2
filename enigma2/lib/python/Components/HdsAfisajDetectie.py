@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Geometria afisajului frontal, fara motorul de desen sau obiecte ale interfetei."""
+"""Front display geometry, excluding the drawing engine or interface objects."""
 import os
 import re
 
@@ -29,7 +29,7 @@ def _model():
 
 
 def detecteaza(radacina="/proc/stb/lcd", model=None, _citire=None):
-	"""Datele driverului au intaietate; modelul e rezerva cand lipsesc."""
+	"""Driver data takes precedence; model is backup when missing."""
 	citeste = _citeste if _citire is None else _citire
 	model = (_model() if model is None else model).lower().replace(" ", "")
 	texte = [citeste(os.path.join(radacina, n)) for n in ("xres", "yres", "bpp")]
@@ -52,18 +52,18 @@ def detecteaza(radacina="/proc/stb/lcd", model=None, _citire=None):
 
 
 def pregateste():
-	"""Fotografie imuabila completa pentru publicarea ulterioara pe GUI.
+	"""Complete immutable snapshot for subsequent GUI publishing.
 
-	Se apeleaza numai de lucrator. None este absenta confirmata de detector,
-	nu semnul unei citiri inca neterminate.
+	Called only by the worker. None is the absence confirmed by the detector,
+	not a sign of an unfinished read.
 	"""
 	info = detecteaza()
 	return tuple(info[n] for n in ("latime", "inaltime", "bpp")) if info is not None else None
 
 
 def diagnostic(radacina="/"):
-	"""Inventar numai din metadate: un framebuffer nu dovedeste un panou frontal.
-	Nu deschide dispozitive, magistrale sau fisiere de identificare personala.
+	"""Inventory from metadata only: a framebuffer does not prove a front
+	panel. Does not open devices, buses, or personal identification files.
 	"""
 	def cale(rel):
 		return os.path.join(radacina, rel)
@@ -87,7 +87,7 @@ def diagnostic(radacina="/"):
 		frames.append(item)
 	return {"nodes": noduri, "framebuffers": frames, "panel_abi_confirmed": False}
 
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+# Startup durations separate CPU waiting, without private texts or arguments.
 try:
 	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
 except ImportError:

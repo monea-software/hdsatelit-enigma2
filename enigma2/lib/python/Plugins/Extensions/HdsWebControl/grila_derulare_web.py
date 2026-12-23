@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Aceeasi piesa pentru toate grilele de aplicatii si extensii din web."""
+"""Same piece for all web application and extension grids."""
 
 STIL = """<style>
 .hds-grila-fereastra{position:relative;padding-right:24px;min-width:0;}

@@ -1,12 +1,15 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #include <lib/base/eerror.h>
 #include <lib/base/object.h>
+#include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <string>
 #include <cstdlib>
 #include <cstring>
 #include <lib/service/servicedvb.h>
 #include <lib/dvb/hdsvorbirets.h>
+#include <lib/dvb/hdscoadasubtitrari.h>
 #include <lib/service/servicefcc.h>
 #include <lib/service/hdsreleut2.h>
 #include <lib/service/hdsfluxhttp.h>
@@ -22,6 +25,7 @@
 #include <lib/dvb/hdsurmamotor.h>
 #if HAVE_HISILICON
 #include <lib/base/eenv.h>
+#include <sys/inotify.h>
 #endif
 
 #include <lib/components/file_eraser.h>
@@ -285,13 +289,13 @@ int eStaticServiceDVBBouquetInformation::isPlayable(const eServiceReference &ref
 			int tmp=res->canAllocateChannel(chid, chid_ignore, simulate);
 			if (tmp > 0 && tmp < 30000)
 			{
-				// DMV6: scorul nu mai spune singur tipul (lib/dvb/hdstipales.h da +1 tunerului ales pentru el),
-				// deci tipul se ia din canal; fara date despre canal ramane citirea veche, dupa scor
+				// DMV6: score no longer says the type by itself (lib/dvb/hdstipales.h gives +1 to the tuner chosen for it),
+				// so the type is taken from the channel; without channel data the old reading remains, by score
 				ePtr<iDVBFrontendParameters> fp;
 				int sys = -1;
 				if (!db->getChannelFrontendData(chid, fp) && fp && !fp->getSystem(sys))
 				{
-					// ATSC: prin antena ca terestrul, cablul american (anexa B) ca DVB-C
+					// ATSC: via antenna like terrestrial, American cable (annex B) like DVB-C
 					eDVBFrontendParametersATSC a;
 					if (sys == iDVBFrontend::feATSC && !fp->getATSC(a))
 						sys = a.system == eDVBFrontendParametersATSC::System_DVB_C_ANNEX_B ? (int)iDVBFrontend::feCable :
@@ -337,7 +341,7 @@ int eStaticServiceDVBBouquetInformation::getLength(const eServiceReference &ref)
 
 RESULT eStaticServiceDVBBouquetInformation::getEvent(const eServiceReference &ref, ePtr<eServiceEvent> &ptr, time_t start_time)
 {
-	/* dupa ~eEPGCache (iesirea) getInstance() da 0 */
+	/* after ~eEPGCache (exit) getInstance() gives 0 */
 	eEPGCache *epg = eEPGCache::getInstance();
 	return epg ? epg->lookupEventTime(ref, start_time, ptr) : -1;
 }
@@ -478,7 +482,7 @@ RESULT eStaticServiceDVBPVRInformation::getEvent(const eServiceReference &ref, e
 		fara_cale.type = eServiceFactoryDVB::id;
 		fara_cale.path.clear();
 		fara_cale.name.clear();
-		eEPGCache *epg = eEPGCache::getInstance();	/* citit o singura data: iesirea il face 0 */
+		eEPGCache *epg = eEPGCache::getInstance();	/* read only once: exit makes it 0 */
 		return epg ? epg->lookupEventTime(fara_cale, start_time, evt) : -1;
 	}
 	if (!ref.path.empty())
@@ -563,7 +567,7 @@ RESULT eDVBPVRServiceOfflineOperations::getListOfFilenames(std::list<std::string
 	res.push_back(m_ref.path + ".ap");
 	res.push_back(m_ref.path + ".sc");
 	res.push_back(m_ref.path + ".cuts");
-	/* fisierul alaturat al unei inregistrari "decodeaza mai tarziu" (servicedvbrecord.cpp, scrieDecodare) */
+	/* sidecar file of a "decode later" recording (servicedvbrecord.cpp, scrieDecodare) */
 	res.push_back(m_ref.path + ".hdsdecodare");
 	std::string tmp = m_ref.path;
 	tmp.erase(m_ref.path.length()-3);
@@ -837,16 +841,16 @@ PyObject *eDVBServiceList::getContent(const char* format, bool sorted)
 	return ret ? (PyObject*)ret : (PyObject*)PyList_New(0);
 }
 
-/* Numaratoarea din Python (getContent "C" si "S", apoi parcurgerea) fara sirurile Python: aceleasi intrari, in
-   aceeasi ordine (aceeasi interogare, nesortata); dupa primele limit intrari nu se mai numara; dosarele si marcajele
-   (flags isDirectory/isMarker) nu se numara, afara de semnele numerotate (isNumberedMarker, ca in OE-Alliance); prima potrivire numarata da raspunsul. Egalitatea sirurilor "C" e
-   operator==: toCompareString scrie tipul, cele 8 campuri si calea (fara flags si fara nume) intr-un fel din care se
-   pot citi inapoi, iar PyUnicode_FromString (lib/python/python.h, "surrogateescape") pastreaza orice octet, deci doua
-   siruri sunt egale numai cand referintele sunt egale. */
+/* Python counting (getContent "C" and "S", then traversal) without Python strings: same entries, in the same
+   order (same query, unsorted); after the first limit entries it is no longer counted; folders and markers (flags
+   isDirectory/isMarker) are not counted, except for numbered signs (isNumberedMarker, as in OE-Alliance); first matching count gives the answer. String equality "C" is operator==:
+   toCompareString writes the type, those 8 fields and the path (without flags and without name) in a way from which
+   they can be read back, and PyUnicode_FromString (lib/python/python.h, "surrogateescape") keeps any byte, so two
+   strings are equal only when references are equal. */
 int eDVBServiceList::hdsChannelNumber(const eServiceReference &ref, int limit)
 {
 	if (!m_query)
-		return 0; /* getContent da lista goala */
+		return 0; /* getContent gives empty list */
 	eServiceReferenceDVB r;
 	int i = 0, n = 0;
 	while (!m_query->getNextResult(r))
@@ -966,7 +970,7 @@ RESULT eServiceFactoryDVB::play(const eServiceReference &ref, ePtr<iPlayableServ
 
 RESULT eServiceFactoryDVB::record(const eServiceReference &ref, ePtr<iRecordableService> &ptr)
 {
-	if (ref.path.empty())
+	if (ref.path.empty() || hdsT2Recordable(ref.path))
 	{
 		ptr = new eDVBServiceRecord((eServiceReferenceDVB&)ref);
 		return 0;
@@ -1069,6 +1073,22 @@ RESULT eServiceFactoryDVB::lookupService(ePtr<eDVBService> &service, const eServ
 	return 0;
 }
 
+/* Settings are saved on the main loop, including saves from the web UI.
+   The signal tracks service lifetimes without retaining a channel after a zap. */
+static sigc::signal<void(bool)> hdsAITChanged;
+
+void hdsSetAITReading(bool enabled)
+{
+	hdsAITChanged(enabled && !hdshbbtvpermis::modSigur(getenv("HDS_MOD_SIGUR")));
+}
+
+void eDVBServicePlay::hdsAITChangedOnService(bool enabled)
+{
+	/* A prepared FCC service can become primary without a new tune. */
+	m_service_handler.setAITReading(enabled && m_is_primary && !m_is_pvr);
+	m_service_handler.refreshAITReading();
+}
+
 eDVBServicePlay::eDVBServicePlay(const eServiceReference &ref, eDVBService *service):
 	m_reference(ref), m_dvb_service(service), m_have_video_pid(0), m_is_paused(0)
 {
@@ -1089,11 +1109,23 @@ eDVBServicePlay::eDVBServicePlay(const eServiceReference &ref, eDVBService *serv
 	/* SoftCSA: a softcam connecting after this service started (at every start of the interface the channel starts first)
 	   gets the service a session then, without a zap */
 	if (eDVBCAHandler::getInstance())
+	{
 		m_softcam_connected = eDVBCAHandler::getInstance()->softcamConnected.connect(
 			sigc::mem_fun(*this, &eDVBServicePlay::softCsaProgram));
+		m_standard_ready = eDVBCAHandler::getInstance()->standardReady.connect(
+			sigc::mem_fun(*this, &eDVBServicePlay::standardCsaReady));
+	}
 	
 	CONNECT(m_service_handler.serviceEvent, eDVBServicePlay::serviceEvent);
 	CONNECT(m_service_handler.infoLiveReady, eDVBServicePlay::hdsInfoLiveReady);
+	if (!m_is_pvr && m_dvb_service)
+	{
+		/* Another scan on this multiplex may update the shared entry before ours finishes. */
+		m_dvb_service->getName(m_reference, m_nameBeforeSDT);
+		CONNECT(m_service_handler.sdtApplied, eDVBServicePlay::sdtApplied);
+	}
+	if (!m_is_pvr)
+		CONNECT(hdsAITChanged, eDVBServicePlay::hdsAITChangedOnService);
 	CONNECT(m_service_handler.etapaZap, eDVBServicePlay::hdsEtapaZap);
 	CONNECT(m_service_handler_timeshift.serviceEvent, eDVBServicePlay::serviceEventTimeshift);
 	CONNECT(m_event_handler.m_eit_changed, eDVBServicePlay::gotNewEvent);
@@ -1120,9 +1152,7 @@ eDVBServicePlay::eDVBServicePlay(const eServiceReference &ref, eDVBService *serv
 	m_hds_negru_timer = eTimer::create(eApp);
 	CONNECT(m_hds_negru_timer->timeout, eDVBServicePlay::hdsEcranNegru);
 #endif
-	/* jurnalul zap-ului: PTS-ul video al decodorului, citit de doua ori dupa evenimentul video (sau la FARA_IMAGINE_MS
-	   fara eveniment): numai un PTS care se misca inseamna imagine (11.11.2026: pe un canal nedescifrat evenimentul vine
-	   fara nicio imagine). Fara /proc/stb/video/zapmode (pe HiSilicon poate da Oops in nucleu). */
+	/* Video timestamps are diagnostic only. Read the active decoder's own frame count. */
 	m_hds_zap.verificare([](void *p, long long &pts) -> bool {
 		eDVBServicePlay *s = static_cast<eDVBServicePlay *>(p);
 		pts_t v = 0;
@@ -1130,7 +1160,10 @@ eDVBServicePlay::eDVBServicePlay(const eServiceReference &ref, eDVBService *serv
 			return false;
 		pts = v;
 		return true;
-	}, this);
+	}, this, [](void *p) -> long long {
+		eDVBServicePlay *s = static_cast<eDVBServicePlay *>(p);
+		return s->m_decoder ? s->m_decoder->getVideoFrameCount() : -1;
+	});
 
 	m_subtitle_sync_timer = eTimer::create(eApp);
 
@@ -1149,6 +1182,10 @@ eDVBServicePlay::eDVBServicePlay(const eServiceReference &ref, eDVBService *serv
 
 eDVBServicePlay::~eDVBServicePlay()
 {
+	releaseTap(true);
+	eraseTimeshiftFile();
+	if (m_hds_raw_timer)
+		m_hds_raw_timer->stop();
 	if (m_hds_ca_start_timer)
 		m_hds_ca_start_timer->stop();
 	m_hds_radio_eliberare->stop();
@@ -1160,8 +1197,8 @@ eDVBServicePlay::~eDVBServicePlay()
 	if (m_is_primary && eHdsEgalizator::existent())
 		eHdsEgalizator::existent()->serviciuOprit(this);
 #if HAVE_HISILICON
-	/* numai serviciul care a taiat pista (m_hds_sunet_procesor, sters de stop()): un serviciu vechi distrus dupa ce
-	   altul a preluat sunetul nu reda pista placii peste egalizatorul celui nou (vezi selectAudioStream) */
+	/* only the service that cut the track (m_hds_sunet_procesor, deleted by stop()): an old service destroyed after another
+	   took over the audio does not play the board track over the new one's equalizer (see selectAudioStream) */
 	if (m_is_primary && m_hds_sunet_procesor)
 		eDVBVolumecontrol::getInstance()->setPistaPlaciiTacuta(false);
 #endif
@@ -1211,7 +1248,7 @@ void eDVBServicePlay::serviceEvent(int event)
 {
 	if (event == eDVBServicePMTHandler::eventHBBTVInfo)
 	{
-		/* AIT-ul HbbTV: nu e o stare a acordarii, deci sDVBState ramane a PMT-ului */
+		/* AIT HbbTV: not a tuning state, so sDVBState remains the PMT's */
 		m_event((iPlayableService*)this, evHBBTVInfo);
 		return;
 	}
@@ -1222,10 +1259,17 @@ void eDVBServicePlay::serviceEvent(int event)
 		eUsePtr<iDVBChannel> channel;
 		ePtr<iDVBFrontend> fe;
 		if (!m_service_handler.getChannel(channel) && channel && !channel->getFrontend(fe) && fe)
-			m_hds_zap.acordare(static_cast<eDVBFrontend*>(fe.operator->())->hdsTimpiZap());
+		{
+			eDVBFrontend *frontend = static_cast<eDVBFrontend*>(fe.operator->());
+			m_hds_zap.acordare(frontend->hdsTimpiZap());
+			if (event == eDVBServicePMTHandler::eventTuned && frontend->m_hds_raw_until &&
+				frontend->hdsTakeRawRelease(hdsjurnal::monotonMs()))
+				m_hds_after_raw = true;
+		}
 	}
 	m_hds_zap.eveniment(event, event == eDVBServicePMTHandler::eventTuned ?
 		getFrontendInfo(iDVBFrontend_ENUMS::frontendNumber) :
+		event == eDVBServicePMTHandler::eventNoPATEntry && m_service_handler.hdsSidInSdt() ? 1 :
 		event == eDVBServicePMTHandler::eventMisconfiguration ? m_service_handler.hdsAlocare() : -1);
 
 	switch (event)
@@ -1245,8 +1289,8 @@ void eDVBServicePlay::serviceEvent(int event)
 			else
 				m_event_handler.start(m_demux, sid);
 		}
-		/* Programul din cache poate porni fara Python. Ascultatorii acordarii vin dupa decodor si CA PMT,
-		   inaintea celorlalte notificari live; fara program, acordarea se anunta imediat. */
+		/* Program from cache can start without Python. Tuning listeners come after decoder and CA PMT, before
+		   other live notifications; without program, tuning is announced immediately. */
 		m_hds_tuned_amana = false;
 		if (m_demux && m_is_primary && !m_is_pvr && !m_is_stream && !m_timeshift_enabled && !m_timeshift_active &&
 			eDVBFrontend::hdsZapRapid())
@@ -1326,6 +1370,19 @@ void eDVBServicePlay::serviceEvent(int event)
 	}
 }
 
+void eDVBServicePlay::sdtApplied()
+{
+	/* Compare the displayed names, including any bouquet alias. A rename is not a tune event. */
+	std::string name;
+	m_dvb_service->getName(m_reference, name);
+	if (name != m_nameBeforeSDT)
+	{
+		m_nameBeforeSDT.swap(name);
+		ePtr<eDVBServicePlay> keep(this);
+		m_event(this, evServiceNameChanged);
+	}
+}
+
 void eDVBServicePlay::hdsInfoLiveReady()
 {
 	ePtr<eDVBServicePlay> keep(this);
@@ -1336,7 +1393,7 @@ void eDVBServicePlay::hdsInfoLiveReady()
 		{
 			m_hds_tuned_amana = false;
 			m_event((iPlayableService*)this, evTunedIn);
-			/* Un ascultator al acordarii poate opri canalul sau cere altul. */
+			/* A tuning listener can stop the channel or request another. */
 			eUsePtr<iDVBChannel> channel;
 			if (m_service_handler.getChannel(channel) || !channel)
 				return;
@@ -1345,7 +1402,7 @@ void eDVBServicePlay::hdsInfoLiveReady()
 		{
 			m_hds_seekable_amana = false;
 			m_event((iPlayableService*)this, evSeekableStatusChanged);
-			/* Un ascultator poate opri serviciul sau poate cere alt zap. */
+			/* A listener can stop the service or request another zap. */
 			eUsePtr<iDVBChannel> channel;
 			if (m_service_handler.getChannel(channel) || !channel)
 				return;
@@ -1432,6 +1489,17 @@ void eDVBServicePlay::serviceEventTimeshift(int event)
 		{
 			if (m_timeshift_file_next.empty())
 			{
+				/* In stream mode the reader retries at EOF. Keep it attached while
+				   either plugin setting requests delayed playback. */
+				auto keepDelay = [](const char *key) {
+					std::string value;
+					return ePythonConfigQuery::getConfigValue(key, value) == 0 &&
+						(value == "True" || value == "true" || value == "1");
+				};
+				if (m_timeshift_enabled && (keepDelay("config.timeshift.skipReturnToLive") ||
+					keepDelay("config.usage.timeshift_skipreturntolive")))
+					break;
+
 				eDebug("timeshift EOF, so let's go live");
 				switchToLive();
 			}
@@ -1460,12 +1528,25 @@ void eDVBServicePlay::serviceEventTimeshift(int event)
 
 RESULT eDVBServicePlay::start()
 {
+	{
+		eSingleLocker lock(m_tapLock);
+		m_tapClosed = false;
+	}
+#if HAVE_HISILICON
+	hdsWatchAudio();
+#endif
 	m_hds_speech_started = true;
 	hdsSpeechChanged();
 	if (m_hds_ca_start_timer)
 		m_hds_ca_start_timer->stop();
 	m_hds_ca_start_armed = m_hds_ca_start_checked = m_hds_ca_start_done = false;
 	m_hds_ca_start_pts = 0;
+#if HAVE_HISILICON
+	m_hds_ci_audio_pid = -1;
+	m_hds_ci_audio_pts = 0;
+	m_hds_ci_checks = 0;
+#endif
+	m_hds_relay_ticks = -1;
 	eServiceReferenceDVB service = (eServiceReferenceDVB&)m_reference;
 
 		/* in pvr mode, we only want to use one demux. in tv mode, we're using 
@@ -1486,15 +1567,15 @@ RESULT eDVBServicePlay::start()
 
 	m_first_program_info = 1;
 	m_soft_cw_after_ms = hdsjurnal::monotonMs();
-		/* jurnalul zap: canalele de pe tuner si, dintre fluxuri, numai releul T2-MI local (hdsreleut2.h); fluxurile de
-		   internet raman afara */
+		/* zap log: channels on the tuner and, among streams, only local T2-MI relay (hdsreleut2.h); internet
+		   streams remain out */
 	m_hds_zap.pornire(service, !m_is_pvr && m_is_primary && (!m_is_stream || hdsEsteReleuT2(service.path)));
 	ePtr<iTsSource> source = createTsSource(service);
-		/* AIT-ul HbbTV numai pe canalul viu din fereastra principala (nu la fisiere, fluxuri, PiP) si numai cu HbbTV
-		   pornit din setari (0.2.8, setarea principala "HbbTV", config.plugins.hdsnavigator.hbbtv, PORNITA din fabrica din 09.11.2026):
-		   oprita, niciun filtru de sectiuni pentru AIT; o cheie lipsa sau necitita lasa HbbTV pornit, ca din fabrica */
-	/* HBC1112A: regula e in lib/dvb/hdshbbtvpermis.h (modul sigur = niciodata; cheia lipsa din interfata = alegerea din
-	   fisierul settings; inainte cheia lipsa sau scrisa altfel decat "False" lasa AIT-ul citit si cu HbbTV oprit) */
+		/* AIT HbbTV only on the live channel in the main window (not for files, streams, PiP) and only with HbbTV
+		   started from settings (0.2.8, main setting "HbbTV", config.plugins.hdsnavigator.hbbtv, STARTED from factory from
+		   09.11.2026): stopped, no section filter for AIT; a missing or unread key leaves HbbTV on, as from factory */
+	/* HBC1112A: rule is in lib/dvb/hdshbbtvpermis.h (safe mode = never; missing key from interface = choice from
+	   settings file; before, missing key or written otherwise than "False" left AIT read and with HbbTV off) */
 	bool cu_hbbtv = false;
 	if (!m_is_pvr && m_is_primary)
 	{
@@ -1504,11 +1585,11 @@ RESULT eDVBServicePlay::start()
 			(citita && !hbbtv_setare.empty()) ? std::string() : hdshbbtvpermis::citesteSettings(), getenv("HDS_MOD_SIGUR"));
 	}
 	m_service_handler.setAITReading(cu_hbbtv);
-		/* CA PMT-ul din memorie la zap (lib/dvb/pmt.h, m_ca_din_memorie): numai canalul viu din fereastra principala;
-		   inregistrarile, PiP-ul si fisierele raman pe drumul obisnuit (dupa PAT si PMT) */
+		/* CA PMT from memory at zap (lib/dvb/pmt.h, m_ca_din_memorie): only live channel in the main window;
+		   recordings, PiP and files remain on the usual path (after PAT and PMT) */
 	m_service_handler.setCaDinMemorie(!m_is_pvr && m_is_primary);
 	{
-		/* HDSatelit (urma motorului): cine a cerut acordarea si pentru ce canal */
+		/* HDSatelit (engine trace): who requested the tuning and for which channel */
 		std::string hds_ref = m_reference.toString();
 		hdsurma::Motiv hds_motiv(m_is_primary ? "televizor" : "a doua fereastra", hds_ref.c_str());
 		m_service_handler.tuneExt(service, m_is_pvr, source, service.path.c_str(), m_cue, false, m_dvb_service);
@@ -1534,6 +1615,15 @@ RESULT eDVBServicePlay::start()
 
 RESULT eDVBServicePlay::stop()
 {
+	m_hds_ca_stall.disconnect();
+	releaseTap(true);
+#if HAVE_HISILICON
+	m_hds_audio_watch.disconnect();
+#endif
+	m_hds_after_raw = false;
+	m_hds_raw_pid = -1;
+	if (m_hds_raw_timer)
+		m_hds_raw_timer->stop();
 	hdsStopSpeechPES();
 	m_hds_speech_started = false;
 	hdsSpeechChanged();
@@ -1543,11 +1633,11 @@ RESULT eDVBServicePlay::stop()
 	m_hds_http = 0;
 	/* the bitrate counters give their demux filters back (and their threads end) before the handlers go */
 	releaseLiveBitrate();
-	/* egalizatorul din procesor lasa demultiplexorul si placa de sunet inaintea serviciului */
+	/* processor equalizer leaves demuxer and sound card before the service */
 	if (m_is_primary && eHdsEgalizator::existent())
 		eHdsEgalizator::existent()->serviciuOprit(this);
 #if HAVE_HISILICON
-	/* pista placii redata: urmatorul serviciu (canal, film, radio pe flux) foloseste acelasi decodor de sunet */
+	/* played board track: next service (channel, movie, stream radio) uses the same audio decoder */
 	if (m_is_primary && m_hds_sunet_procesor)
 		eDVBVolumecontrol::getInstance()->setPistaPlaciiTacuta(false);
 #endif
@@ -1591,10 +1681,12 @@ RESULT eDVBServicePlay::stop()
 		}
 	}
 
-	stopTimeshift(); /* in case timeshift was enabled, remove buffer etc. */
+	/* in case timeshift was enabled, remove buffer etc. IAT2112A: without going back to live first: the live decoder was made
+	   again only to be closed at once below (up to 1.1 s more for a zap away from a buffer, ZGEMMA H8.2H SE) */
+	stopTimeshift(false);
 
-	/* Un plugin poate pastra serviciul oprit. Eliberam acum decodorul,
-	   fara comenzi audio intarziate peste canalul urmator. */
+	/* A plugin can keep the service stopped. We release the decoder now,
+	   without audio commands delayed over the next channel. */
 	m_subtitle_sync_timer->stop();
 	m_external_timer->stop();
 	m_external_active = -1;
@@ -1608,6 +1700,7 @@ RESULT eDVBServicePlay::stop()
 
 	m_service_handler_timeshift.free();
 	m_service_handler.free();
+	eraseTimeshiftFile();
 	
 	if (m_is_pvr && !m_is_stream && m_cuesheet_changed)
 	{
@@ -1790,7 +1883,7 @@ RESULT eDVBServicePlay::pause()
 		m_is_paused = 1;
 		/* the subtitles wait in their queue while paused (checkSubtitleTiming, hdssubtitraresincron.h) */
 		m_subtitle_sync_timer->stop();
-		/* sunetul trecut prin egalizatorul din procesor se opreste odata cu decodorul placii */
+		/* audio passed through processor equalizer stops with the board decoder */
 		if (m_is_primary && eHdsEgalizator::existent() && (m_hds_sunet_procesor ||
 			eHdsEgalizator::existent()->vreaCeasImagine(this)))
 			eHdsEgalizator::existent()->pauza(this, true);
@@ -1814,7 +1907,7 @@ RESULT eDVBServicePlay::unpause()
 			m_soft_decoder->setPaused(false);
 		playbackPaused(false);
 		RESULT r = m_decoder->play();
-		/* dupa pauza, egalizatorul alege din nou pista (sunetul prin procesor, daca e cazul) */
+		/* after pause, equalizer chooses the track again (audio through processor, if applicable) */
 		if (m_is_primary && eHdsEgalizator::existent())
 			eHdsEgalizator::existent()->pauza(this, false);
 		/* the subtitles that waited go on, after a short quiet time (a timeshift decoder paused before its first
@@ -1955,11 +2048,9 @@ RESULT eDVBServicePlay::subServices(ePtr<iSubserviceList> &ptr)
 RESULT eDVBServicePlay::timeshift(ePtr<iTimeshiftService> &ptr)
 {
 	ptr = 0;
-	if (m_have_video_pid &&  // HACK !!! FIXMEE !! temporary no timeshift on radio services !!
-		(m_timeshift_enabled || !m_is_pvr))
+	// A live HTTP transport stream has a path too. Storage is checked on start.
+	if (m_have_video_pid && (m_timeshift_enabled || !m_is_pvr || m_is_stream))
 	{
-		// Citirea starii nu cere disc; stocarea se verifica numai la pornirea pauzei.
-
 		ptr = this;
 		return 0;
 	}
@@ -2025,7 +2116,7 @@ RESULT eDVBServicePlay::getEvent(ePtr<eServiceEvent> &evt, int nownext)
 	RESULT r = m_event_handler.getEvent(evt, nownext);
 	/* a type 1 channel over HTTP seldom carries its own EIT: the bar shows the programme of the satellite channel whose
 	   ids the reference holds, from the EPG cache (nownext 0 = now, 1 = the next one) */
-	eEPGCache *epg = eEPGCache::getInstance();	/* citit o singura data: iesirea il face 0 */
+	eEPGCache *epg = eEPGCache::getInstance();	/* read only once: exit makes it 0 */
 	if (r && m_is_stream && epg)
 	{
 		eServiceReference fara_cale(m_reference);
@@ -2039,19 +2130,43 @@ RESULT eDVBServicePlay::getEvent(ePtr<eServiceEvent> &evt, int nownext)
 
 int eDVBServicePlay::getInfo(int w)
 {
+	/* sUser + N: one meaning for each number; taken here 40-47, in servicemp3.cpp 12-22.
+	   Live picture watchdog verdict, without polling the decoder again. */
+	if (w == sUser + 44)
+		return m_hds_zap.ptsNeconfirmat();
+	if (w == sHdsPatTsid)
+		return m_tune_state == eDVBServicePMTHandler::eventNoPATEntry ? m_service_handler.hdsPatTsid() : -1;
 	if (w == sHdsServiceAudio)
 		return m_hds_sunet_cedat ? 0 : 1;
+	if (w == sHdsSubtitlesAhead)
+		return m_timeshift_active && hdsTamponIntarziat(m_timeshift_file) ? 1 : 0;
+	/* The live data demux exists even when the requested SID is missing
+	   from the PAT. Do not fabricate a program in getStreamingData(). */
+	if (w == sUser + 46)
+	{
+		ePtr<iDVBDemux> data;
+		uint8_t id;
+		if (m_is_pvr || m_timeshift_active || m_service_handler.getDataDemux(data) || !data || data->getCADemuxID(id))
+			return -1;
+		int adapter = static_cast<eDVBDemux*>(data.operator->())->getAdapterNumber();
+		return adapter < 0 ? -1 : (adapter << 8) | id;
+	}
 	/* Capability marker: unknown fields in older players also return -1. */
 	if (w == sUser + 43)
 		return 0x484453;
 	/* A non-blocking snapshot of the live source, shared with TV and web. */
 	if (w == sUser + 42)
 		return m_hds_http ? m_hds_http->status() : -3;
-	/* HD Satelit (0.7.7): getInfo(sUser + 40) = the video PTS of the decoder (its low 31 bits), -1 when the decoder gives
-	   no PTS (the read fails or gives 0), -2 without a decoder. Components/HdsEcranNegru.py learns from two reads with
-	   different PTS that new pictures come: on Vu+ the video event comes only when the picture size changes and, with the
-	   zap mode "hold", the picture height stays the one of the channel before. A key above sUser (like sUser+17 of
-	   servicemp3), so the enum of iservice.h does not change. */
+	/* Only the active live TV decoder can report displayed frames here.
+	   Keep zero distinct from a missing or unsupported counter. */
+	if (w == sUser + 47)
+	{
+		if (!m_is_primary || m_is_pvr || m_is_stream || m_timeshift_active || !m_decoder || !m_have_video_pid)
+			return -1;
+		const long long frames = m_decoder->getVideoFrameCount();
+		return frames < 0 ? -1 : static_cast<int>(frames & 0x7fffffff);
+	}
+	/* Video PTS (low 31 bits) is a fallback clock, not proof of decoded frames. */
 	if (w == sUser + 40)
 	{
 		pts_t v = 0;
@@ -2206,6 +2321,7 @@ int eDVBServicePlay::getInfo(int w)
 	case sServiceref: return resIsString;
 	case sPisteNecunoscute: return resIsString;
 	case sDVBState: return m_tune_state;
+	case sHdsSidInSdt: return m_tune_state == eDVBServicePMTHandler::eventNoPATEntry && m_service_handler.hdsSidInSdt();
 	default:
 		break;
 	}
@@ -2223,7 +2339,7 @@ std::string eDVBServicePlay::getInfoString(int w)
 		return m_reference.toString();
 	case sPisteNecunoscute:
 	{
-		/* "pid:stream_type:inregistrare" (hex) pentru fiecare pista necunoscuta din PMT, despartite prin virgula */
+		/* "pid:stream_type:recording" (hex) for each unknown track from PMT, separated by comma */
 		eDVBServicePMTHandler::program program;
 		eDVBServicePMTHandler &h = m_timeshift_active ? m_service_handler_timeshift : m_service_handler;
 		if (h.getProgramInfo(program))
@@ -2281,6 +2397,38 @@ template <typename T> static int hdsSpeechAdapter(T *, long) { return -1; }
 
 PyObject *eDVBServicePlay::getInfoObject(int w)
 {
+	if (w == sHdsZapDemux)
+	{
+		/* The data demux already carries the PAT. getStreamingData requires
+		   program info, which may be unavailable precisely on this error. */
+		ePtr<iDVBDemux> demux;
+		uint8_t id;
+		if (!m_is_primary || m_is_pvr || m_is_stream || m_timeshift_active ||
+			m_tune_state != eDVBServicePMTHandler::eventNoPATEntry ||
+			m_service_handler.getDataDemux(demux) || demux->getCADemuxID(id))
+			Py_RETURN_NONE;
+		return Py_BuildValue("(ii)", static_cast<eDVBDemux*>(demux.operator->())->getAdapterNumber(), (int)id);
+	}
+	if (w == sUser + 45)
+	{
+		auto handler = eDVBCAHandler::getInstance();
+		if (!handler || !m_is_primary || m_is_pvr || m_is_stream || m_timeshift_active || m_is_paused)
+			Py_RETURN_NONE;
+		return handler->accessTiming(static_cast<const eServiceReferenceDVB&>(m_reference),
+			m_soft_active ? static_cast<eDVBCSASession*>(m_csa_session) : nullptr);
+	}
+#if HAVE_HISILICON
+	if (w == sHdsReapplyVideo || w == sHdsReapplyAudio)
+	{
+		if (!m_is_primary || m_is_pvr || m_is_stream || m_timeshift_enabled || m_soft_active ||
+			m_hds_sunet_cedat || !m_decoder || getInfo(sIsCrypted) != 0)
+			Py_RETURN_NONE;
+		const int result = m_decoder->hdsReapplyPid(w == sHdsReapplyAudio);
+		if (result < 0)
+			Py_RETURN_NONE;
+		return PyBool_FromLong(result == 0);
+	}
+#endif
 	if (w == sHdsHttpReception)
 	{
 		if (!m_hds_http) Py_RETURN_NONE;
@@ -2341,7 +2489,7 @@ PyObject *eDVBServicePlay::getInfoObject(int w)
   {
    eUsePtr<iDVBChannel> channel;
    if (m_service_handler.getChannel(channel)) Py_RETURN_NONE;
-   auto live = static_cast<eDVBChannel*>((iDVBChannel*)channel); // -fno-rtti: eDVBChannel e singura implementare
+   auto live = static_cast<eDVBChannel*>((iDVBChannel*)channel); // -fno-rtti: eDVBChannel is the only implementation
    ePtr<eDVBResourceManager> manager;
    if (!live || eDVBResourceManager::getInstance(manager) || !manager ||
        live->getSpeechDemux(decoder, m_hds_speech_demux)) Py_RETURN_NONE;
@@ -2351,7 +2499,6 @@ PyObject *eDVBServicePlay::getInfoObject(int w)
    {
     hdsStopSpeechPES(); Py_RETURN_NONE;
    }
-   m_hds_speech_reader->setBufferSize(65536);
    m_hds_speech_reader->connectRead(sigc::mem_fun(*this, &eDVBServicePlay::hdsSpeechPESData), m_hds_speech_read_conn);
    if (m_hds_speech_reader->start(pid)) { hdsStopSpeechPES(); Py_RETURN_NONE; }
    m_hds_speech_pid = pid;
@@ -2390,8 +2537,8 @@ PyObject *eDVBServicePlay::getInfoObject(int w)
 		uint8_t id;
 		if (adapter < 0 || m_decode_demux->getCADemuxID(id))
 			Py_RETURN_NONE;
-		return Py_BuildValue("{s:i,s:i,s:I,s:i}", "adapter", adapter, "demux", (int)id,
-			"salt", m_hds_speech_epoch, "ts", ts ? 1 : 0);
+		return Py_BuildValue("{s:i,s:i,s:I,s:i,s:i}", "adapter", adapter, "demux", (int)id,
+			"salt", m_hds_speech_epoch, "ts", ts ? 1 : 0, "pid", m_current_audio_pid);
 	}
 	switch (w)
 	{
@@ -2502,11 +2649,16 @@ int eDVBServicePlay::selectAudioStream(int i)
 	eDVBServicePMTHandler &h = m_timeshift_active ? m_service_handler_timeshift : m_service_handler;
 	pts_t position = -1;
 
+	int selectionError = 0;
 	if (h.getProgramInfo(program))
-		return -1;
+		selectionError = -1;
+	else if (i != -1 && (unsigned int)i >= program.audioStreams.size())
+		selectionError = -2;
 
-	if ((i != -1) && ((unsigned int)i >= program.audioStreams.size()))
-		return -2;
+	/* getCurrentTrack() falls back to zero during a PMT gap. A live handoff
+	   must still release both audio paths, even without a selectable track. */
+	if (selectionError && !(m_hds_sunet_cedat && i == 0 && m_is_primary && !m_is_pvr && !m_timeshift_active))
+		return selectionError;
 
 	if (!m_decoder)
 		return -3;
@@ -2517,7 +2669,9 @@ int eDVBServicePlay::selectAudioStream(int i)
 
 	int apid = -1, apidtype = -1;
 
-	if (((unsigned int)stream) < program.audioStreams.size())
+	if (selectionError)
+		apid = m_current_audio_pid;
+	else if (((unsigned int)stream) < program.audioStreams.size())
 	{
 		apid = program.audioStreams[stream].pid;
 		apidtype = program.audioStreams[stream].type;
@@ -2534,9 +2688,9 @@ int eDVBServicePlay::selectAudioStream(int i)
 		hdsSpeechChanged();
 	m_current_audio_pid = apid;
 
-	/* egalizatorul din procesor: numai serviciul principal, in direct (demux -1 la inregistrari si timeshift). Cand
-	   sunetul trece prin procesor, decodorul placii primeste PID-ul -1; RDS si memoria PID-ului raman pe `apid`.
-	   HiSilicon, canal TV: decodorul placii ramane pe `apid` si numai pista lui tace (hds_tacuta, mai jos). */
+	/* processor equalizer: main service only, direct (demux -1 for recordings and timeshift). When audio passes
+	   through processor, board decoder receives PID -1; RDS and PID memory remain on `apid`. HiSilicon,
+	   TV channel: board decoder remains on `apid` and only its track is silent (hds_tacuta, below). */
 	int hds_apid = apid;
 #if HAVE_HISILICON
 	bool hds_tacuta = false;
@@ -2554,26 +2708,26 @@ int eDVBServicePlay::selectAudioStream(int i)
 		uint8_t hds_id;
 		if (!m_is_pvr && !m_timeshift_active && !h.getDataDemux(hds_date) && !hds_date->getCADemuxID(hds_id))
 			hds_demux = hds_id;
-		/* sunetul dat altui program: PID-ul -1 opreste si drumul din procesor (motivul „fara-sunet”), ALSA ramane libera */
+		/* audio given to another program: PID -1 also stops the path from processor ("no-audio" reason), ALSA remains free */
 		m_hds_sunet_procesor = eHdsEgalizator::getInstance()->preiaSunetul(this, hds_demux, m_hds_sunet_cedat ? -1 : apid, apidtype,
 			program.videoStreams.empty(), sigc::mem_fun(*this, &eDVBServicePlay::hdsReaplicaSunetul));
 		if (m_hds_sunet_procesor)
 		{
 #if HAVE_HISILICON
-			/* HiSilicon: imaginea si sunetul au acelasi player. PID-ul -1 la preluare (AUDIO_STOP) si PID-ul adevarat la
-			   intoarcerea pe placa (AUDIO_PLAY) opreau imaginea 0,3-1,2 s la fiecare trecere, in mijlocul ei (SF8008, LinuxSat
-			   164155 #970749/#970821; masurat 16.11.2026 cu unelte/stb/masoara_inghetare_egalizator.py: 7 preluari din 10
-			   zap-uri, 7 opriri de 270-612 ms, apoi 6 de 670-1167 ms la intoarcerea pe placa), iar oprirea strica si sincronul
-			   egalizatorului (tv-nepotrivit). La un canal TV decodorul ramane pe PID si i se taie numai pista (lib/dvb/volume.cpp,
-			   setPistaPlaciiTacuta): nicio oprire a decodorului dupa zap. La radio (fara imagine) ramane PID-ul -1. */
+			/* HiSilicon: image and audio have the same player. PID -1 at takeover (AUDIO_STOP) and true PID at return
+			   to board (AUDIO_PLAY) stopped image 0,3-1,2 s at every pass, in the middle of it (SF8008, LinuxSat 164155
+			   #970749/#970821; measured 16.11.2026 with tools/stb/masoara_inghetare_egalizator.py: 7 takeovers from
+			   10 zaps, 7 stops of 270-612 ms, then 6 of 670-1167 ms at return to board), and stopping also breaks equalizer
+			   sync (tv-unsuitable). On a TV channel the decoder remains on PID and only the track is cut (lib/dvb/volume.cpp,
+			   setPistaPlaciiTacuta): no decoder stop after zap. On radio (no image) PID -1 remains. */
 			if (!program.videoStreams.empty())
 				hds_tacuta = true;
 			else
 #endif
 				hds_apid = -1;
 		}
-		/* canal TV cu sunetul prin procesor: motorul tine sunetul dupa PTS-ul imaginii, si cat placa mai canta sunetul,
-		   inainte ca drumul din procesor sa-l preia (lib/service/hdsegalizator.h, pornirea la canalele TV) */
+		/* TV channel with audio through processor: engine holds audio after image PTS, and while the board still plays audio,
+		   before the path from processor takes it over (lib/service/hdsegalizator.h, startup on TV channels) */
 		if ((m_hds_sunet_procesor || eHdsEgalizator::getInstance()->vreaCeasImagine(this)) && !program.videoStreams.empty())
 		{
 			m_hds_ceas_erori = 0;
@@ -2583,9 +2737,9 @@ int eDVBServicePlay::selectAudioStream(int i)
 			m_hds_ceas_imagine->stop();
 	}
 
-	/* sunetul dat altui program (setQpipMode, hdsCedeazaSunetul): decodorul placii fara PID, deci eDVBAudio se distruge si
-	   audio0 se inchide, ca un program de sunet extern sa-l poata deschide; RDS, pista tinuta minte si m_current_audio_pid
-	   raman pe `apid`, ca la intoarcere sa vina pista de dinainte. Pe HiSilicon imaginea se poate opri o data, scurt. */
+	/* audio given to another program (setQpipMode, hdsCedeazaSunetul): board decoder without PID, so eDVBAudio is
+	   destroyed and audio0 closes, so an external audio program can open it; RDS, remembered track and m_current_audio_pid
+	   remain on `apid`, so at return the previous track comes. On HiSilicon image can stop once, briefly. */
 	if (m_hds_sunet_cedat)
 	{
 		hds_apid = -1;
@@ -2602,8 +2756,11 @@ int eDVBServicePlay::selectAudioStream(int i)
 		eDebug("set audio pid failed");
 		return -4;
 	}
-	/* Ceasul redarii fara sunet trebuie pastrat si dupa schimbarea pistei,
-	   nu numai dupa urmatorul PMT. Bucla live isi pastreaza politica PCR. */
+	/* Keep the selected PID, RDS and service cache intact until the PMT returns. */
+	if (selectionError)
+		return selectionError;
+	/* Playback clock without audio must be kept even after track
+	   change, not only after next PMT. Live loop keeps its PCR policy. */
 #if HAVE_HISILICON
 	if (m_is_primary && ((m_is_pvr && !m_is_stream) || m_timeshift_active))
 	{
@@ -2642,8 +2799,8 @@ int eDVBServicePlay::selectAudioStream(int i)
 				    anything in the best case, or destroy the default setting in
 				    case the real default is not yet available.)
 			*/
-		/* pista aleasa se tine minte in intrarea formatului ei (MPEG, AC3, DD+, HE-AAC, AAC, DTS; lib/dvb/db.cpp,
-		   setCachedAudio), ca la urmatorul zap sunetul sa porneasca odata cu imaginea, fara sa astepte PMT-ul */
+		/* chosen track is remembered in its format entry (MPEG, AC3, DD+, HE-AAC, AAC, DTS; lib/dvb/db.cpp,
+		   setCachedAudio), so at next zap audio starts with image, without waiting for PMT */
 	if (m_dvb_service && ((i != -1) || m_dvb_service->cacheAudioEmpty()))
 		m_dvb_service->setCachedAudio(apid, apidtype);
 
@@ -2670,7 +2827,7 @@ bool eDVBServicePlay::hdsAmanaDupaRadio(bool decoder, bool seekable)
 	}
 	else if (acum - m_hds_radio_de_la >= HDS_RADIO_ELIBERARE_MS)
 	{
-		/* un driver sau o retea care nu se mai intorc nu lasa canalul fara imagine si fara sunet pana la repornire */
+		/* a driver or network that does not return does not leave the channel without image and without audio until reboot */
 		eWarning("[eDVBServicePlay] the online radio did not release the sound in %d ms, the decoder starts anyway", HDS_RADIO_ELIBERARE_MS);
 		m_hds_radio_renunta = true;
 		return false;
@@ -2696,16 +2853,98 @@ void eDVBServicePlay::hdsRadioEliberat()
 		hdsReaplicaSunetul();
 }
 
+#if HAVE_HISILICON
+/* A rename leaves the playing decoder's fd open. Observe the directory once
+   across zaps and let each primary service release its own DVB audio PID. */
+class HdsAudioDeviceWatch: public sigc::trackable
+{
+	ePtr<eSocketNotifier> notifier;
+
+	void ready(int)
+	{
+		/* Read a batch and check the final names, even after queue overflow. */
+		char events[4096];
+		if (::read(notifier->getFD(), events, sizeof(events)) > 0)
+			changed();
+	}
+
+public:
+	sigc::signal<void()> changed;
+
+	bool watch()
+	{
+		/* Re-adding the same directory reuses the watch, and also handles
+		   adapter0 being recreated between services. */
+		int fd = notifier ? notifier->getFD() : inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+		if (fd < 0)
+		{
+			eWarning("[DVB audio] inotify_init1: %m");
+			return false;
+		}
+		if (inotify_add_watch(fd, "/dev/dvb/adapter0", IN_MOVED_FROM | IN_MOVED_TO | IN_CREATE | IN_DELETE) < 0)
+		{
+			eWarning("[DVB audio] cannot watch adapter0: %m");
+			if (!notifier)
+				::close(fd);
+			return false;
+		}
+		if (notifier)
+			return true;
+		notifier = eSocketNotifier::create(eApp, fd, eSocketNotifier::Read);
+		notifier->activated.connect(sigc::mem_fun(*this, &HdsAudioDeviceWatch::ready));
+		return true;
+	}
+
+	~HdsAudioDeviceWatch()
+	{
+		if (notifier)
+		{
+			notifier->stop();
+			::close(notifier->getFD());
+		}
+	}
+};
+
+static eAutoInitP0<HdsAudioDeviceWatch> hdsAudioDevices(eAutoInitNumbers::service, "DVB audio device watch");
+
+void eDVBServicePlay::hdsWatchAudio()
+{
+	if (!m_is_primary || m_hds_audio_watch.connected() || !hdsAudioDevices->watch())
+		return;
+	m_hds_audio_watch = hdsAudioDevices->changed.connect(sigc::mem_fun(*this, &eDVBServicePlay::hdsAudioChanged));
+	/* Subscribe before sampling: the previous service may already have handed off. */
+	hdsAudioChanged();
+}
+
+void eDVBServicePlay::hdsAudioChanged()
+{
+	hdsCedeazaSunetul(m_hds_audio_explicit);
+}
+#endif
+
 void eDVBServicePlay::hdsCedeazaSunetul(bool cedat)
 {
-	/* setQpipMode(value, audio) al pluginurilor de sunet extern (IPAudio, Alkuds), prin HdsEnigmaCompat.py: audio=False
-	   da sunetul altui program, audio=True il ia inapoi. Fara decodor (canalul inca se acordeaza) semnul se aplica la
-	   pornirea lui, in updateDecoder. Un zap face un serviciu nou, cu sunetul lui. */
+#if HAVE_HISILICON
+	/* A request via setQpipMode and a legacy plugin's rename are independent.
+	   Restoring either one must not override the other. */
+	m_hds_audio_explicit = cedat;
+	if (m_hds_audio_watch.connected())
+	{
+		if (!cedat && ::access("/dev/dvb/adapter0/audio0", F_OK) < 0 && errno == ENOENT)
+		{
+			/* Do not reopen during a multi-step restore with both names absent. */
+			cedat = m_hds_sunet_cedat || ::access("/dev/dvb/adapter0/audio10", F_OK) == 0;
+		}
+		if (cedat == m_hds_sunet_cedat)
+			return;
+	}
+#endif
+	/* During tuning, updateDecoder will apply the request once the decoder exists. */
 	if (m_hds_sunet_cedat != cedat)
-		eDebug("[eDVBServicePlay] the sound of the service is %s (setQpipMode)", cedat ? "given to another program" : "back on the decoder");
-	/* inregistrare sau timeshift: cat sunetul a fost cedat, fisierul s-a impins inainte fara pista de sunet, iar la
-	   intoarcerea ei decodorul sarea la sunetul de acolo (proba SF8008: imaginea a sarit 90 s, pana la capatul fisierului).
-	   Ca la schimbarea pistei in selectAudioStream: pozitia de acum, apoi seekTo pe ea, dupa ce pista e pusa la loc. */
+		eDebug("[eDVBServicePlay] the sound of the service is %s", cedat ? "given to another program" : "back on the decoder");
+	/* recording or timeshift: while audio was ceded, file pushed forward without audio track, and at its
+	   return decoder jumped to the audio there (test SF8008: image jumped 90 s, until end of file). Like at
+	   track change in selectAudioStream: current position, then seekTo on it, after track is put back. */
 	pts_t pozitie = -1;
 	if (m_hds_sunet_cedat && !cedat && m_decoder && ((m_is_pvr && !m_is_stream) || m_timeshift_active))
 	{
@@ -2722,7 +2961,7 @@ void eDVBServicePlay::hdsCedeazaSunetul(bool cedat)
 
 void eDVBServicePlay::hdsReaplicaSunetul()
 {
-	/* egalizatorul s-a pornit, s-a oprit sau a cazut: pista de acum, aleasa din nou, trece pe drumul potrivit */
+	/* equalizer started, stopped or crashed: current track, chosen again, goes on the right path */
 	if (!m_decoder)
 		return;
 	selectAudioStream(getCurrentTrack());
@@ -2746,7 +2985,7 @@ void eDVBServicePlay::hdsCeasImagine()
 	}
 	else if (++m_hds_ceas_erori >= 30)
 	{
-		/* decodorul nu da PTS-ul imaginii: fara ceas, motorul intoarce singur sunetul pe placa */
+		/* decoder does not give image PTS: without clock, engine returns audio to board by itself */
 		eDebug("[eDVBServicePlay] egalizatorul la TV: decodorul nu da PTS-ul imaginii, ceasul se opreste");
 		m_hds_ceas_imagine->stop();
 	}
@@ -2768,7 +3007,7 @@ void eDVBServicePlay::hdsPozaRadio(int vpid)
 /* What the screen shows when the new channel starts no decoder (measured on the Octagon SF8008 with grab -v captures). With the zap mode "hold" (the default of the image, Components/VideoOutput.py ZAP_DEFAULT) the
    HiSilicon driver keeps the last picture until a new one is decoded, and neither VIDEO_STOP with blank (eDVBVideo::stop)
    nor VIDEO_CLEAR_BUFFER (dvbvideosink at its stop) removes it. A channel that does not tune (no signal, no free tuner,
-   no PAT/PMT) makes no decoder at all, so under "Fără semnal" the last picture of the channel before stayed, from the
+   no PAT/PMT) makes no decoder at all, so under "No signal" the last picture of the channel before stayed, from the
    internet or from DVB alike. As the OE-Alliance enigma2 does (eDVBVideo::clearLastFrame: services without decodable video must not show
    the picture of the channel before), the channel gets a still picture: black (black.mvi), on a radio channel the radio
    picture, through the guarded path of the still pictures (eTSMPEGDecoder::showSinglePic: the memory of the driver is
@@ -3007,6 +3246,10 @@ RESULT eDVBServicePlay::getSubservice(eServiceReference &sub, unsigned int n)
 	return -1;
 }
 
+/* LOT2212C (AS1431): a timeshift that filled the stick to its last byte held the interface until the watchdog stopped it.
+   The buffer starts with 1 GB free at least and ends by itself with this much left. */
+#define HDS_TIMESHIFT_KEEP_FREE (256LL * 1024 * 1024)
+
 RESULT eDVBServicePlay::startTimeshift()
 {
 	ePtr<iDVBDemux> demux;
@@ -3014,7 +3257,7 @@ RESULT eDVBServicePlay::startTimeshift()
 	eDebug("Start timeshift!");
 	
 	if (m_timeshift_enabled)
-		return -1;
+		return 0;
 	
 	std::string tspath;
 	if (ePythonConfigQuery::getConfigValue("config.usage.timeshift_path", tspath) == -1 || tspath.empty())
@@ -3044,6 +3287,7 @@ RESULT eDVBServicePlay::startTimeshift()
 	if (!m_record)
 		return -3;
 
+	eraseTimeshiftFile(); /* the one before, stopped while it played (stopTimeshift(false)) */
 	tspath.append("timeshift.XXXXXX");
 	char* templ;
 	templ = new char[tspath.length() + 1];
@@ -3063,6 +3307,8 @@ RESULT eDVBServicePlay::startTimeshift()
 	}
 		
 	m_record->setTargetFD(m_timeshift_fd);
+	m_record->setScratchTarget(HDS_TIMESHIFT_KEEP_FREE);
+	m_record->connectEvent(sigc::mem_fun(*this, &eDVBServicePlay::timeshiftRecordEvent), m_timeshift_record_connection);
 
 	/* SoftCSA: the buffer gets the stream descrambled, by a session of its own (two threads never share an engine) */
 	if (m_soft_active && m_csa_session)
@@ -3071,17 +3317,32 @@ RESULT eDVBServicePlay::startTimeshift()
 		if (m_timeshift_csa_session->init() &&
 			m_record->setDescrambler(ePtr<iServiceScrambled>((iServiceScrambled*)m_timeshift_csa_session)) == 0)
 		{
-			m_timeshift_csa_session->forceActivate();
-			eDebug("[eDVBServicePlay] SoftCSA: timeshift recorder descrambles");
+			if (m_csa_session->standard())
+			{
+				auto ca = eDVBCAHandler::getInstance();
+				if (!ca || !m_timeshift_csa_session->activateStandard(ca->standardId((eServiceReferenceDVB&)m_reference)))
+				{
+					m_record->setDescrambler(0);
+					m_timeshift_csa_session = 0;
+				}
+			}
+			else
+				m_timeshift_csa_session->forceActivate();
+			if (m_timeshift_csa_session)
+				eDebug("[eDVBServicePlay] SoftCSA: timeshift recorder descrambles");
 		}
 		else
 			m_timeshift_csa_session = 0;
 	}
 
 	m_timeshift_enabled = 1;
-
+	m_pids_active.clear();
 	updateTimeshiftPids();
-	m_record->start();
+	if (m_record->start())
+	{
+		stopTimeshift(false);
+		return -3;
+	}
 
 	return 0;
 }
@@ -3096,16 +3357,44 @@ RESULT eDVBServicePlay::stopTimeshift(bool swToLive)
 	
 	m_timeshift_enabled = 0;
 
+	m_timeshift_record_connection = 0;
 	m_record->stop();
 	m_record->setDescrambler(0);
 	m_record = 0;
 	m_timeshift_csa_session = 0;
 
-	close(m_timeshift_fd);
-	eDebug("remove timeshift file");
-	eBackgroundFileEraser::getInstance()->erase(m_timeshift_file.c_str());
+	/* while the buffer plays (stopTimeshift(false)) the file waits for stop() or switchToLive() to close the playback */
+	if (!m_timeshift_active)
+		eraseTimeshiftFile();
 	
 	return 0;
+}
+
+void eDVBServicePlay::eraseTimeshiftFile()
+{
+	/* Closing and removing gigabytes on a busy stick takes seconds: not on the main loop. The eraser gets the last descriptor:
+	   removed while the playback still had the file open, it was the close of the playback, here, that waited for the pages
+	   still being written (2.7 s and 7.2 s of 9 zaps, ZGEMMA H8.2H SE, CAN2212A). */
+	if (m_timeshift_fd < 0)
+		return;
+	eDebug("remove timeshift file");
+	eBackgroundFileEraser::getInstance()->eraseOpen(m_timeshift_file.c_str(), m_timeshift_fd);
+	m_timeshift_fd = -1;
+}
+
+void eDVBServicePlay::timeshiftRecordEvent(int event)
+{
+	/* the thread of the recorder has ended; the buffer stays, so what it holds can be played to its end */
+	if (event != iDVBTSRecorder::eventTargetFull && event != iDVBTSRecorder::eventWriteError)
+		return;
+	eWarning("[timeshift] the buffer %s is not written any more (%s)", m_timeshift_file.c_str(),
+		event == iDVBTSRecorder::eventTargetFull ? "storage almost full" : "write error");
+	m_event((iPlayableService*)this, evHdsTimeshiftEnded);
+}
+
+bool eDVBServicePlay::isTimeshiftEnabled() const
+{
+	return m_timeshift_enabled;
 }
 
 int eDVBServicePlay::isTimeshiftActive()
@@ -3204,9 +3493,8 @@ void eDVBServicePlay::updateTimeshiftPids()
 		return;
 	
 	eDVBServicePMTHandler::program program;
-	eDVBServicePMTHandler &h = m_timeshift_active ? m_service_handler_timeshift : m_service_handler;
-
-	if (h.getProgramInfo(program))
+	// Even during playback of the buffer, the recorder follows the live PMT.
+	if (m_service_handler.getProgramInfo(program))
 		return;
 	else
 	{
@@ -3214,6 +3502,9 @@ void eDVBServicePlay::updateTimeshiftPids()
 		pids_to_record.insert(0); // PAT
 		if (program.pmtPid != -1)
 			pids_to_record.insert(program.pmtPid); // PMT
+
+		if (program.pcrPid > 0 && program.pcrPid < 0x1fff)
+			pids_to_record.insert(program.pcrPid);
 
 		if (program.textPid != -1)
 			pids_to_record.insert(program.textPid); // Videotext
@@ -3242,7 +3533,7 @@ void eDVBServicePlay::updateTimeshiftPids()
 		std::set_difference(
 				m_pids_active.begin(), m_pids_active.end(),
 				pids_to_record.begin(), pids_to_record.end(), 
-				std::inserter(new_pids, new_pids.begin())
+				std::inserter(obsolete_pids, obsolete_pids.begin())
 				);
 
 		for (std::set<int>::iterator i(new_pids.begin()); i != new_pids.end(); ++i)
@@ -3250,6 +3541,7 @@ void eDVBServicePlay::updateTimeshiftPids()
 
 		for (std::set<int>::iterator i(obsolete_pids.begin()); i != obsolete_pids.end(); ++i)
 			m_record->removePID(*i);
+		m_pids_active.swap(pids_to_record);
 	}
 }
 
@@ -3272,6 +3564,8 @@ void eDVBServicePlay::switchToLive()
 
 	/* free the timeshift service handler, we need the resources */
 	m_service_handler_timeshift.free();
+	if (!m_timeshift_enabled)
+		eraseTimeshiftFile();
 
 	/* SoftCSA: the loop was stopped while the buffer played */
 	if (m_soft_active && m_soft_decoder && !m_soft_decoder->isRunning() && m_soft_decoder->start() != 0)
@@ -3288,6 +3582,7 @@ void eDVBServicePlay::switchToLive()
 
 void eDVBServicePlay::resetTimeshift(int start)
 {
+	m_hds_zap.pregatesteVideo(false, true, -1);
 	hdsSpeechChanged();
 	m_cue = 0;
 	m_decode_demux = 0;
@@ -3324,6 +3619,16 @@ ePtr<iTsSource> eDVBServicePlay::createTsSource(eServiceReferenceDVB &ref)
 		eHdsFluxHttp *s = new eHdsFluxHttp();
 		m_hds_http = s;
 		s->open(ref.path);
+		if (m_is_primary && ref.getUnsignedData(1))
+		{
+			// HdsStreamRelay.textReleu increments the namespace and puts the original
+			// DVB reference in the URL. Match both, including a custom local port.
+			eServiceReference channel = ref;
+			channel.setUnsignedData(4, ref.getUnsignedData(4) - 1);
+			channel.name.clear();
+			channel.path.clear();
+			s->setDvbRelay(channel.toString());
+		}
 		/* the start reserve (the local relays of DVB-T2 and DAB+ from satellite, and the type 1 channels with an
 		   http:// address, which need it more), from the setting of the relays' window; 400 ms when it is not there */
 		std::string reserve;
@@ -3359,6 +3664,7 @@ void eDVBServicePlay::switchToTimeshift()
 	m_cue->seekTo(0, -1000);
 
 	ePtr<iTsSource> source = createTsSource(r);
+	source->setTimeshiftRecording();
 	m_service_handler_timeshift.tuneExt(r, 1, source, m_timeshift_file.c_str(), m_cue, 0, m_dvb_service); /* use the decoder demux for everything */
 
 	eDebug("eDVBServicePlay::switchToTimeshift, in pause mode now.");
@@ -3634,19 +3940,237 @@ int eDVBServicePlay::getLiveBitrate(bool audio)
 	return kbps;
 }
 
+// Stream playback has no direct CA startup check. The service type is fixed
+// for the player's lifetime, so the two paths can share the one-shot timer.
+void eDVBServicePlay::hdsArmRelayStartup(int vpid)
+{
+	if (m_hds_relay_pid != vpid)
+	{
+		m_hds_relay_pid = vpid;
+		m_hds_relay_still = 0;
+	}
+	if (m_hds_relay_ticks >= 0 || !m_is_primary || !m_hds_http || !m_hds_http->isDvbRelay() ||
+		!m_have_video_pid || !m_decoder || m_is_paused || m_timeshift_enabled || m_timeshift_active)
+		return;
+	m_hds_relay_ticks = m_hds_relay_still = 0;
+	if (!m_hds_ca_start_timer)
+	{
+		m_hds_ca_start_timer = eTimer::create(eApp);
+		CONNECT(m_hds_ca_start_timer->timeout, eDVBServicePlay::hdsRelayStartup);
+	}
+	m_hds_ca_start_timer->start(3000, true);
+}
+
+void eDVBServicePlay::hdsRelayStartup()
+{
+	if (m_hds_ca_start_done || !m_is_primary || !m_hds_http || !m_hds_http->isDvbRelay() ||
+		!m_have_video_pid || !m_decoder || m_is_paused || m_timeshift_enabled || m_timeshift_active)
+		return;
+
+	const auto rx = m_hds_http->reception();
+	const long long now = hdsjurnal::monotonMs();
+	pts_t pts = 0;
+	const int status = m_hds_http->status();
+	// A missing PTS or a gap in UI sampling is not evidence of a frozen decoder.
+	if ((status != 200 && status != 206) || !rx.served || m_decoder->getPTS(1, pts) || pts <= 0)
+		m_hds_relay_still = 0;
+	else
+	{
+		if (!m_hds_relay_still || rx.epoch != m_hds_relay_epoch || rx.served <= m_hds_relay_served ||
+			pts != m_hds_ca_start_pts || now - m_hds_relay_last < 900 || now - m_hds_relay_last > 1500)
+			m_hds_relay_still = 0;
+		if (++m_hds_relay_still >= 6)
+		{
+			m_hds_ca_start_done = true;
+			eDebug("[eDVBServicePlay] stationary relay PTS=%lld epoch=%lu served=%llu, requesting one retry",
+				(long long)pts, rx.epoch, (unsigned long long)rx.served);
+			m_hds_http->requestRelayRetry(rx.epoch);
+			return;
+		}
+		m_hds_ca_start_pts = pts;
+		m_hds_relay_epoch = rx.epoch;
+		m_hds_relay_served = rx.served;
+		m_hds_relay_last = now;
+	}
+	// Sample only the first 30 seconds, including a late first picture.
+	if (++m_hds_relay_ticks < 28)
+		m_hds_ca_start_timer->start(1000, true);
+	else
+		m_hds_ca_start_done = true;
+}
+
+void eDVBServicePlay::hdsArmRawResume(const eDVBServicePMTHandler::program &program)
+{
+	// A cached service may start before its PMT. Wait for the actual transport.
+	if (!m_hds_after_raw || program.pmtPid < 0)
+		return;
+	m_hds_after_raw = false;
+	if (!m_is_primary || m_is_pvr || m_is_stream || !m_decoder || !m_have_video_pid ||
+		program.videoStreams.empty() || !program.caids.empty())
+		return;
+	m_hds_raw_pid = program.videoStreams.front().pid;
+	m_hds_raw_checked = false;
+	if (!m_hds_raw_timer)
+	{
+		m_hds_raw_timer = eTimer::create(eApp);
+		CONNECT(m_hds_raw_timer->timeout, eDVBServicePlay::hdsRawResume);
+	}
+	m_hds_raw_timer->start(4000, true);
+}
+
+void eDVBServicePlay::hdsRawResume()
+{
+	const int pid = m_hds_raw_pid;
+	m_hds_raw_pid = -1;
+	if (pid <= 0 || !m_is_primary || m_is_pvr || m_is_stream || m_is_paused ||
+		m_timeshift_enabled || m_timeshift_active || m_soft_active || m_hds_sunet_cedat ||
+		m_hds_sunet_procesor || !m_decoder || !m_have_video_pid ||
+		getFrontendInfo(iDVBFrontend_ENUMS::locked) <= 0)
+		return;
+	eDVBServicePMTHandler::program program;
+	if (m_service_handler.getProgramInfo(program) || program.pmtPid < 0 || program.isCrypted() ||
+		program.videoStreams.empty() || program.videoStreams.front().pid != pid)
+		return;
+	// Only the fully silent startup case. Never disturb an already running audio or video path.
+	pts_t video = 0, audio = 0;
+	if ((!m_decoder->getPTS(1, video) && video > 0) || (!m_decoder->getPTS(2, audio) && audio > 0) ||
+		(m_decoder->getVideoWidth() > 0 && m_decoder->getVideoHeight() > 0))
+		return;
+	if (!m_hds_raw_checked)
+	{
+		m_hds_raw_checked = true;
+		m_hds_raw_pid = pid;
+		m_hds_raw_timer->start(750, true);
+		return;
+	}
+	const int result = m_decoder->hdsResumeAfterRaw(pid);
+	eDebug("[eDVBServicePlay] no PTS after raw tuner use, live PES reapply vpid=%d result=%d", pid, result);
+}
+
+#if HAVE_HISILICON
+void eDVBServicePlay::hdsCiAc3Startup()
+{
+	// Keep the regular first PTS sample and the existing CA retry path.
+	if (m_hds_ca_start_done || !m_hds_ca_start_checked || !m_is_primary ||
+		m_is_pvr || m_is_stream || m_is_paused || m_timeshift_enabled || m_timeshift_active ||
+		!m_decoder || !m_have_video_pid || m_soft_active || m_hds_sunet_cedat || m_hds_sunet_procesor ||
+		m_ci_ac3_pid <= 0 || m_ci_ac3_pid >= 0x1fff || m_current_audio_pid != m_ci_ac3_pid)
+		return hdsCaStartup();
+
+	auto *ci = eDVBCIInterfaces::getInstance();
+	if (!ci || !ci->isHandlerAssigned(&m_service_handler))
+		return hdsCaStartup();
+	eDVBServicePMTHandler::program program;
+	if (m_service_handler.getProgramInfo(program) || !program.isCrypted())
+		return hdsCaStartup();
+	using Track = eDVBServicePMTHandler::audioStream;
+	bool ac3 = false;
+	for (const auto &track : program.audioStreams)
+		if (track.pid == m_ci_ac3_pid && (track.type == Track::atAC3 || track.type == Track::atDDP))
+			ac3 = true;
+	if (!ac3)
+		return hdsCaStartup();
+
+	const auto state = ci->ciPlusAudioState(&m_service_handler, m_ci_ac3_pid);
+	if (state == eDVBCIInterfaces::NoCiPlus)
+		return hdsCaStartup();
+	pts_t video = 0;
+	if (m_decoder->getPTS(1, video) || video < 0)
+		video = 0;
+	if (state == eDVBCIInterfaces::CiReady && video && m_hds_ca_start_pts && video != m_hds_ca_start_pts)
+	{
+		m_hds_ca_start_done = true;
+		const bool ok = eDVBAudio::reapplyCiAc3();
+		eDebug("[eDVBServicePlay] CI AC3 pid=%04x output reapplied=%d", m_ci_ac3_pid, (int)ok);
+		return;
+	}
+	// A slow CAM can start later than the second sample. Stop at 15 s.
+	if (++m_ci_ac3_checks >= 24)
+		return hdsCaStartup();
+	m_hds_ca_start_pts = video;
+	m_hds_ca_start_timer->start(500, true);
+}
+#endif
+
 void eDVBServicePlay::hdsArmCaStartup(bool crypted)
 {
 	if (m_hds_ca_start_armed || !crypted || !m_is_primary || m_is_pvr || m_is_stream ||
 		m_is_paused || m_timeshift_enabled || m_timeshift_active || !m_decoder || !m_have_video_pid)
 		return;
 	m_hds_ca_start_armed = true;
+#if HAVE_HISILICON
+	m_ci_ac3_pid = m_current_audio_pid;
+	m_ci_ac3_checks = 0;
+#endif
 	if (!m_hds_ca_start_timer)
 	{
 		m_hds_ca_start_timer = eTimer::create(eApp);
+#if HAVE_HISILICON
+		CONNECT(m_hds_ca_start_timer->timeout, eDVBServicePlay::hdsCiAc3Startup);
+#else
 		CONNECT(m_hds_ca_start_timer->timeout, eDVBServicePlay::hdsCaStartup);
+#endif
 	}
 	m_hds_ca_start_timer->start(3000, true);
 }
+
+#if HAVE_HISILICON
+bool eDVBServicePlay::hdsWaitCiAudio(const eDVBServicePMTHandler::program &program, pts_t video)
+{
+	// A CAM may deliver usable MPEG audio only after AUDIO_PLAY. A moving
+	// picture alone does not establish that the selected track has started.
+	if (m_soft_active || m_hds_sunet_cedat || m_hds_sunet_procesor ||
+		m_current_audio_pid <= 0 || m_current_audio_pid >= 0x1fff ||
+		(m_hds_ca_start_checked && m_hds_ci_audio_pid != m_current_audio_pid))
+		return false;
+	auto *ci = eDVBCIInterfaces::getInstance();
+	if (!ci || !ci->isHandlerAssigned(&m_service_handler))
+		return false;
+	const auto track = std::find_if(program.audioStreams.begin(), program.audioStreams.end(),
+		[this](const eDVBServicePMTHandler::audioStream &a) { return a.pid == m_current_audio_pid; });
+	if (track == program.audioStreams.end() || track->type != eDVBServicePMTHandler::audioStream::atMPEG)
+		return false;
+
+	pts_t audio = 0;
+	const int status = m_decoder->getPTS(2, audio);
+	// A driver without AUDIO_GET_PTS gives no evidence of a stalled track.
+	if (status == -ENOTTY || status == -EOPNOTSUPP)
+		return false;
+	if (status || audio < 0)
+		audio = 0;
+	if (!video || !m_hds_ca_start_pts || video == m_hds_ca_start_pts)
+	{
+		m_hds_ci_audio_pid = track->pid;
+		m_hds_ci_audio_pts = audio;
+		// The first two samples are already scheduled at 3 and 3.5 s.
+		// Reuse the same timer through 10 s if the CAM starts late.
+		if (!m_hds_ca_start_checked || ++m_hds_ci_checks > 13)
+			return false;
+		m_hds_ca_start_pts = video;
+		m_hds_ca_start_timer->start(500, true);
+		return true;
+	}
+
+	// Compare modulo the 33-bit PTS clock. Allow for intentional PCM delay
+	// and require an offset beyond 750 ms on both reads, or a stuck clock.
+	const long long delay = m_decoder->getPCMDelay();
+	const long long limit = (750 + (delay < 0 ? -delay : delay)) * 90;
+	auto outOfSync = [limit](pts_t a, pts_t v) {
+		const long long wrap = 1LL << 33;
+		const long long delta = (a - v) & (wrap - 1);
+		return a > 0 && delta > limit && delta < wrap - limit;
+	};
+	if (audio == m_hds_ci_audio_pts ||
+		(outOfSync(audio, video) && outOfSync(m_hds_ci_audio_pts, m_hds_ca_start_pts)))
+	{
+		const int result = m_decoder->restartCiAudio(track->pid);
+		eDebug("[eDVBServicePlay] CI MPEG pid=%04x audio=%lld/%lld video=%lld/%lld restart=%d",
+			track->pid, (long long)m_hds_ci_audio_pts, (long long)audio,
+			(long long)m_hds_ca_start_pts, (long long)video, result);
+	}
+	return false;
+}
+#endif
 
 void eDVBServicePlay::hdsCaStartup()
 {
@@ -3666,6 +4190,10 @@ void eDVBServicePlay::hdsCaStartup()
 	pts_t pts = 0;
 	const int pts_result = m_decoder->getPTS(1, pts);
 	bool valid = !pts_result && pts > 0;
+#if HAVE_HISILICON
+	if (hdsWaitCiAudio(program, valid ? pts : 0))
+		return;
+#endif
 	if (!m_hds_ca_start_checked)
 	{
 		m_hds_ca_start_pts = valid ? pts : 0;
@@ -3673,14 +4201,22 @@ void eDVBServicePlay::hdsCaStartup()
 		m_hds_ca_start_timer->start(500, true);
 		return;
 	}
+	// The first timestamp may arrive between the two probes. Give it one
+	// interval to advance before interrupting a newly acquired picture.
+	if (valid && !m_hds_ca_start_pts)
+	{
+		m_hds_ca_start_pts = pts;
+		m_hds_ca_start_timer->start(500, true);
+		return;
+	}
 	m_hds_ca_start_done = true;
-	if (valid && m_hds_ca_start_pts > 0 && pts != m_hds_ca_start_pts)
+	if (valid && pts != m_hds_ca_start_pts)
 		return;
 	// No moving picture after two spaced reads: retry the local CA request
 	// once, keeping the service, tuner, decoder and softcam process running.
 	const bool retried = m_service_handler.retryCaStartup();
-	/* Date ale canalului curent, nu rezolutia ramasa in driver de la canalul anterior.
-	   Refuzul reluarii poate insemna CI, serviciu partajat sau client CA nepregatit. */
+	/* Current channel data, not resolution left in driver from previous channel.
+	   Refusal to replay can mean CI, shared service or unprepared CA client. */
 	eDebug("[eDVBServicePlay] pornire criptata fara cadre: ref=%s vpid=%d tip=%d pcr=%d "
 		"pts_initial=%lld pts_final=%lld pts_rezultat=%d soft_csa=%d ci=%d reluare_ca=%d",
 		m_reference.toString().c_str(), program.videoStreams.empty() ? -1 : program.videoStreams[0].pid,
@@ -3690,6 +4226,24 @@ void eDVBServicePlay::hdsCaStartup()
 		(int)retried);
 	if (retried)
 		eDebug("[eDVBServicePlay] encrypted startup without moving video PTS: CA subscription retried once");
+}
+
+void eDVBServicePlay::hdsCaStall(const std::string &ref, int expected)
+{
+	// Recheck the live player at the point of use. The PMT handler also
+	// rejects CI, shared subscriptions and ambiguous protocol clients.
+	if (!m_hds_ca_start_done || !m_hds_ca_start_armed || !m_is_primary || m_is_pvr || m_is_stream ||
+		m_is_paused || m_timeshift_enabled || m_timeshift_active || m_soft_active || !m_decoder ||
+		!m_have_video_pid || m_reference.toString() != ref || expected <= 0)
+		return;
+	eDVBServicePMTHandler::program program;
+	pts_t pts = 0;
+	if (m_service_handler.getProgramInfo(program) || !program.isCrypted() ||
+		m_decoder->getPTS(1, pts) || pts <= 0 || (pts & 0x7fffffff) != expected)
+		return;
+	const bool retried = m_service_handler.retryCaStartup();
+	eDebug("[eDVBServicePlay] live video stalled ref=%s pts=%lld ca_retry=%d",
+		ref.c_str(), (long long)pts, (int)retried);
 }
 
 void eDVBServicePlay::updateDecoder(bool sendSeekableStateChanged)
@@ -3752,9 +4306,9 @@ void eDVBServicePlay::updateDecoder(bool sendSeekableStateChanged)
 		pcrpid = program.pcrPid;
 		eDebug(", and the text pid is %04x", program.textPid);
 		tpid = program.textPid;
-		/* HDSatelit (0.7.5, TC308): pistele din PMT pe care nucleul nu le cunoaste, cu etichetele descriptorilor lor
-		   ("pid:stream_type:inregistrare[etichete]"), in jurnalul interfetei la fiecare zap: un canal fara sunet sau fara
-		   imagine se lamureste din jurnal (asistenta, op citeste), fara taste pe ecranul omului */
+		/* HDSatelit (0.7.5, TC308): tracks from PMT that the kernel does not know, with their descriptor labels
+		   ("pid:stream_type:recording[labels]"), in interface log at every zap: a channel without audio or without
+		   image is clarified from log (support, op reads), without keys on human screen */
 		if (!program.pisteNecunoscute.empty())
 		{
 			std::string hds_piste;
@@ -3802,9 +4356,13 @@ void eDVBServicePlay::updateDecoder(bool sendSeekableStateChanged)
 				m_soft_decoder->setDecoder(m_decoder);
 			if (m_is_primary)
 			{
-				m_teletext_parser = new eDVBTeletextParser(m_decode_demux);
+				/* IAT2112A: the picture plays behind, waiting for its translation: the subtitles come from the live end */
+				ePtr<iDVBDemux> subtitles = m_decode_demux;
+				if (m_timeshift_active && m_record && hdsTamponIntarziat(m_timeshift_file))
+					subtitles = new eHdsCoadaDemux(m_record);
+				m_teletext_parser = new eDVBTeletextParser(subtitles);
 				m_teletext_parser->connectNewPage(sigc::mem_fun(*this, &eDVBServicePlay::newSubtitlePage), m_new_subtitle_page_connection);
-				m_subtitle_parser = new eDVBSubtitleParser(m_decode_demux);
+				m_subtitle_parser = new eDVBSubtitleParser(subtitles);
 				m_subtitle_parser->connectNewPage(sigc::mem_fun(*this, &eDVBServicePlay::newDVBSubtitlePage), m_new_dvb_subtitle_page_connection);
 				if (m_timeshift_changed)
 				{
@@ -3874,6 +4432,8 @@ void eDVBServicePlay::updateDecoder(bool sendSeekableStateChanged)
 		setPCMDelay(pcm_delay == -1 ? 0 : pcm_delay);
 
 		m_decoder->setVideoPID(vpid, vpidtype);
+		if (m_hds_http && !m_timeshift_active)
+			m_hds_http->setRelayVideoPid(vpid);
 		selectAudioStream();
 
 		/* the loop of SoftCSA is a playback for the decoder: an explicit PCR PID breaks the picture on HiSilicon */
@@ -3901,7 +4461,10 @@ void eDVBServicePlay::updateDecoder(bool sendSeekableStateChanged)
 				m_decoder->setRadioPic(radio_pic);
 		}
 
+		m_hds_zap.pregatesteVideo(m_soft_active && !m_timeshift_active, mustPlay, vpid);
 		int decoder_result = mustPlay ? m_decoder->play() : m_decoder->set();
+		if (decoder_result)
+			m_hds_zap.pregatesteVideo(false, true, -1);
 		/* a new decoder on a recording or on the timeshift buffer: its PTS can be the one of the stream before for a
 		   moment, while the demux already brings pages tens of seconds ahead (hdssubtitraresincron.h) */
 		if (mustPlay)
@@ -3932,7 +4495,14 @@ void eDVBServicePlay::updateDecoder(bool sendSeekableStateChanged)
 			sendSeekableStateChanged = true;
 	}
 	m_have_video_pid = (vpid > 0 && vpid < 0x2000);
+	if (m_is_stream)
+		hdsArmRelayStartup(vpid);
+	if (m_hds_after_raw && m_have_video_pid)
+		hdsArmRawResume(program);
 	hdsArmCaStartup(program.isCrypted());
+	if (m_hds_ca_start_armed && !m_hds_ca_stall.connected())
+		m_hds_ca_stall = eHdsAccesEvents::getInstance()->liveStall.connect(
+			sigc::mem_fun(*this, &eDVBServicePlay::hdsCaStall));
 
 	if (sendSeekableStateChanged)
 	{
@@ -3941,6 +4511,25 @@ void eDVBServicePlay::updateDecoder(bool sendSeekableStateChanged)
 		else
 			m_event((iPlayableService*)this, evSeekableStatusChanged);
 	}
+}
+
+void eDVBServicePlay::standardCsaReady(const eServiceReferenceDVB &ref)
+{
+	if (m_reference != ref || m_is_pvr || m_is_stream || !m_is_primary ||
+		m_timeshift_active || m_soft_active || m_soft_proba)
+		return;
+	eUsePtr<iDVBChannel> channel;
+	if (m_service_handler.getChannel(channel) || !channel) return;
+	auto ca = eDVBCAHandler::getInstance();
+	uint32_t id = ca ? ca->standardId(ref) : 0;
+	if (!id) return;
+	auto ci = eDVBCIInterfaces::getInstance();
+	if (ci && ci->isHandlerAssigned(&m_service_handler)) return;
+	ePtr<eDVBCSASession> session = new eDVBCSASession(ref, m_soft_cw_after_ms);
+	if (!session->init() || !session->activateStandard(id)) return;
+	m_csa_session = session;
+	softCsaSwitch(true);
+	if (!m_soft_active) m_csa_session = 0;
 }
 
 void eDVBServicePlay::softCsaProgram()
@@ -3967,6 +4556,8 @@ void eDVBServicePlay::softCsaProgram()
 	}
 	if (m_soft_proba)
 		return;
+	standardCsaReady((eServiceReferenceDVB&)m_reference);
+	if (m_csa_session && m_csa_session->standard()) return;
 	eDVBServicePMTHandler::program program;
 	if (m_service_handler.getProgramInfo(program))
 		return;
@@ -4043,9 +4634,9 @@ void eDVBServicePlay::softCsaProgram()
 		eDVBCIInterfaces *ci = eDVBCIInterfaces::getInstance();
 		p.ci = ci && ci->isHandlerAssigned(&m_service_handler);
 	}
-	/* SCS0612A (06.12.2026, AS559, Vu+ Solo2): pornirea devreme numai pe HiSilicon; pe Broadcom driverul Vu+ cadea la
-	   fiecare trezire din standby pe un canal stiut CSA-ALT (Oops in NEXUS_Playpump_ClosePidChannel la 0,27 s dupa
-	   pornirea decodorului, dedusa ca pornire devreme), iar drumul obisnuit merge (lib/service/hdssoftcsapornire.h) */
+	/* SCS0612A (06.12.2026, AS559, Vu+ Solo2): early start only on HiSilicon; on Broadcom the Vu+ driver crashed
+	   at every wake from standby on a known CSA-ALT channel (Oops in NEXUS_Playpump_ClosePidChannel at 0,27 s
+	   after decoder start, deduced as early start), and the usual path works (lib/service/hdssoftcsapornire.h) */
 #if HAVE_HISILICON
 	p.placa = true;
 #else
@@ -4117,6 +4708,7 @@ void eDVBServicePlay::softCsaActivated(bool active)
 
 void eDVBServicePlay::softCsaReleaseDecoder()
 {
+	m_hds_zap.pregatesteVideo(false, true, -1);
 	hdsSpeechChanged();
 	/* like resetTimeshift: the decoder, its demux and the parsers on it go; the subtitles chosen come back on the next
 	   decoder (m_timeshift_changed, getCachedSubtitle in updateDecoder) */
@@ -4145,11 +4737,11 @@ void eDVBServicePlay::softCsaSwitch(bool soft)
 	if (soft)
 	{
 #if !HAVE_HISILICON
-		/* SCS0612A (06.12.2026, AS559, Vu+ Solo2): in afara HiSilicon decodorul buclei nu e niciodata primul decodor al
-		   serviciului. Activarea din memorie (eDVBCSASession::startECMMonitor, canal stiut CSA-ALT cand PMT-ul vine inaintea
-		   decodorului) ajunge aici sincron, inaintea lui updateDecoder: fara asta decodorul s-ar face direct pe bucla, ca la
-		   pornirea devreme oprita in softCsaProgram (hdssoftcsapornire.h). Intai decodorul pe demuxul viu, oprit apoi cu
-		   VIDEO_STOP si AUDIO_STOP de softCsaReleaseDecoder (destructorul lui), ca pe drumul care merge pe Vu+. */
+		/* SCS0612A (06.12.2026, AS559, Vu+ Solo2): except for HiSilicon, the decoder is never the first service decoder.
+		   Memory activation (eDVBCSASession::startECMMonitor, known channel CSA-ALT when PMT arrives before the decoder)
+		   arrives here synchronously, before updateDecoder: without this, the decoder would run directly on the loop, like at
+		   early boot stopped in softCsaProgram (hdssoftcsapornire.h). First the decoder on the live demux, then stopped
+		   with VIDEO_STOP and AUDIO_STOP by softCsaReleaseDecoder (its destructor), as on the path used by Vu+. */
 		if (!m_decoder)
 		{
 			eDebug("[eDVBServicePlay] SoftCSA: no decoder yet, the decoder starts on the live demux before the loop");
@@ -4190,6 +4782,7 @@ void eDVBServicePlay::softCsaSwitch(bool soft)
 void eDVBServicePlay::softCsaStop()
 {
 	m_softcam_connected.disconnect();
+	m_standard_ready.disconnect();
 	if (m_soft_decoder)
 	{
 		if (m_csa_session)
@@ -5248,10 +5841,10 @@ void eDVBServicePlay::setPCMDelay(int delay)
 
 void eDVBServicePlay::video_event(struct iTSMPEGDecoder::videoEvent event)
 {
-	/* pasiv: marimea vine numai din eveniment (nicio cerere in plus la decodor cat porneste imaginea) */
+	/* passive: size comes only from the event (no extra request to the decoder while the image starts) */
 	m_hds_zap.imagine(event.type == iTSMPEGDecoder::videoEvent::eventSizeChanged ? event.width : -1,
 		event.type == iTSMPEGDecoder::videoEvent::eventSizeChanged ? event.height : -1);
-	/* RPA0612A (AS568): pe DM900/DM920 placa pune la loc fereastra mica la primul cadru; ecranul intreg din nou */
+	/* RPA0612A (AS568): on DM900/DM920 the board resets the small window at the first frame; full screen again */
 	if (m_is_primary && event.type != iTSMPEGDecoder::videoEvent::eventGammaChanged)
 		eVideoWidget::hdsDupaCadru(0);
 	switch(event.type) {
@@ -5292,12 +5885,182 @@ PyObject *eDVBServicePlay::getStreamingData()
 	{
 		uint8_t demux_id;
 		if (!demux->getCADemuxID(demux_id))
+		{
 			PutToDict(r, "demux", demux_id);
+			const int adapter = eDVBResourceManager::adapterForDemux(demux);
+			if (adapter >= 0)
+				PutToDict(r, "adapter", adapter);
+		}
 	}
 
 	return r;
 }
 
+
+RESULT eDVBServicePlay::tap(ePtr<iTapService> &ptr)
+{
+	eSingleLocker lock(m_tapLock);
+	if (m_tapClosed || m_is_pvr || m_is_stream)
+	{
+		ptr = 0;
+		return -1;
+	}
+	ptr = this;
+	return 0;
+}
+
+bool eDVBServicePlay::startTapToFD(int fd, const std::vector<int> &pids, int packetSize)
+{
+	eSingleLocker lock(m_tapLock);
+	if (m_tapClosed || m_tapRecorder || m_is_pvr || m_is_stream || packetSize != 188 || pids.empty())
+		return false;
+	const int flags = fcntl(fd, F_GETFL);
+	if (flags < 0 || (flags & O_ACCMODE) == O_RDONLY)
+		return false;
+
+	/* PAT is PID zero. PCR, audio and video may share a PID. */
+	std::set<int> filters(pids.begin(), pids.end());
+	if (*filters.begin() < 0 || *filters.rbegin() >= 0x1fff)
+		return false;
+	ePtr<iDVBDemux> demux;
+	ePtr<iDVBTSRecorder> recorder;
+	if (m_service_handler.getDataDemux(demux) || !demux || demux->createTSRecorder(recorder) || !recorder)
+		return false;
+	for (int pid : filters)
+		if (recorder->addPID(pid))
+			return false;
+
+	/* As for timeshift, the capture thread needs its own processing session. */
+	if (m_soft_active && m_csa_session)
+	{
+		ePtr<eDVBCSASession> session = new eDVBCSASession((const eServiceReferenceDVB&)m_reference);
+		if (!session->init() || recorder->setDescrambler(ePtr<iServiceScrambled>(session)))
+			return false;
+		session->forceActivate();
+	}
+
+	const int output = fcntl(fd, F_DUPFD_CLOEXEC, 0);
+	if (output < 0)
+		return false;
+	if (recorder->setTargetFD(output) || recorder->start())
+	{
+		::close(output);
+		return false;
+	}
+	m_tapRecorder = recorder;
+	m_tapFd = output;
+	return true;
+}
+
+void eDVBServicePlay::releaseTap(bool closing)
+{
+	eSingleLocker lock(m_tapLock);
+	if (closing)
+		m_tapClosed = true;
+	if (m_tapRecorder)
+	{
+		m_tapRecorder->stop();
+		m_tapRecorder = 0;
+		::close(m_tapFd);
+		m_tapFd = -1;
+	}
+}
+
+void eDVBServicePlay::stopTapToFD()
+{
+	releaseTap(false);
+}
+
+/* A native audio client asks for a snapshot of the live program before
+ * opening its pipe. Keep the PID query order stable for binary callers.
+ * The Python stream dictionary remains independent of this view. */
+class eHdsTapProgram: public iObject
+{
+	DECLARE_REF(eHdsTapProgram);
+public:
+	eDVBServicePMTHandler::program program;
+	int service = -1, adapter = -1, demux = -1;
+
+	virtual RESULT getAllPids(std::vector<int> &out) const
+	{
+		out.push_back(0);
+		if (program.pmtPid >= 0)
+			out.push_back(program.pmtPid);
+		getVideoPids(out);
+		getAudioPids(out);
+		getSubtitlePids(out);
+		if (program.pcrPid >= 0)
+			out.push_back(program.pcrPid);
+		if (program.textPid >= 0)
+			out.push_back(program.textPid);
+		return 0;
+	}
+	virtual RESULT getVideoPids(std::vector<int> &out) const
+	{
+		for (const auto &track : program.videoStreams)
+			out.push_back(track.pid);
+		return 0;
+	}
+	virtual RESULT getAudioPids(std::vector<int> &out) const
+	{
+		for (const auto &track : program.audioStreams)
+			out.push_back(track.pid);
+		return 0;
+	}
+	virtual RESULT getSubtitlePids(std::vector<int> &out) const
+	{
+		for (const auto &track : program.subtitleStreams)
+			out.push_back(track.pid);
+		return 0;
+	}
+	virtual RESULT getPmtPid(int &out) const { out = program.pmtPid; return 0; }
+	virtual RESULT getPatPid(int &out) const { out = 0; return 0; }
+	virtual RESULT getPcrPid(int &out) const { out = program.pcrPid; return 0; }
+	virtual RESULT getTxtPid(int &out) const { out = program.textPid; return 0; }
+	virtual RESULT getServiceId(int &out) const { out = service; return 0; }
+	virtual RESULT getAdapterId(int &out) const { out = adapter; return 0; }
+	virtual RESULT getDemuxId(int &out) const { out = demux; return 0; }
+	virtual RESULT getCaIds(std::vector<int> &ids, std::vector<int> &pids, std::vector<std::string> &data) const
+	{
+		for (const auto &entry : program.caids)
+		{
+			ids.push_back(entry.caid);
+			pids.push_back(entry.capid);
+			data.emplace_back();
+		}
+		return 0;
+	}
+	virtual RESULT getDefaultAudioPid(int &out) const
+	{
+		const size_t index = program.defaultAudioStream;
+		out = index < program.audioStreams.size() ? program.audioStreams[index].pid : -1;
+		return 0;
+	}
+};
+DEFINE_REF(eHdsTapProgram)
+
+ePtr<eHdsTapProgram> iStreamableService::nativeStreamData()
+{
+	return 0;
+}
+
+ePtr<eHdsTapProgram> eDVBServicePlay::nativeStreamData()
+{
+	eSingleLocker lock(m_tapLock);
+	ePtr<eHdsTapProgram> snapshot = new eHdsTapProgram;
+	if (m_tapClosed || m_service_handler.getProgramInfo(snapshot->program))
+		return 0;
+	snapshot->service = ((const eServiceReferenceDVB&)m_reference).getServiceID().get();
+	ePtr<iDVBDemux> demux;
+	if (!m_service_handler.getDataDemux(demux) && demux)
+	{
+		uint8_t id;
+		if (!demux->getCADemuxID(id))
+			snapshot->demux = id;
+		snapshot->adapter = static_cast<eDVBDemux*>(demux.operator->())->getAdapterNumber();
+	}
+	return snapshot;
+}
 
 DEFINE_REF(eDVBServicePlay)
 

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Lucru fara confirmarea pornirii asteptata de bucla interfetei."""
+"""Work without start confirmation expected by the interface loop."""
 import _thread
 import threading
 

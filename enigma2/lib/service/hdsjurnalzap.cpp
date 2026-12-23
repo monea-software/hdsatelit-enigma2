@@ -2,9 +2,9 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsjurnalzap.cpp: jurnalul schimbarii de canal (vezi hdsjurnalzap.h). Scris de la zero. Pe firul principal; scrierea
- * pe disc o face firul din lib/base/hdsjurnal.cpp. Datele canalului (numele, transponderul) se cauta in lista de canale
- * numai cand se scrie un esec.
+ * hdsjurnalzap.cpp: channel change log (see hdsjurnalzap.h). Written from scratch. On the main thread; disk writing is
+ * done by the thread in lib/base/hdsjurnal.cpp. Channel data (name, transponder) is looked up in the channel list only
+ * when a failure is written.
  */
 
 #include <lib/service/hdsjurnalzap.h>
@@ -17,10 +17,18 @@
 #include <lib/dvb/sec.h>
 #include <libsig_comp.h>
 
+#if HAVE_HISILICON
+#include <atomic>
+#include <pthread.h>
+#endif
+#include <ctype.h>
 #include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 namespace hdsjzap
 {
@@ -54,6 +62,83 @@ static char litera(int slot)
 	return (slot >= 0 && slot < 26) ? (char)('A' + slot) : '?';
 }
 
+void Zap::Afisaj::inchide()
+{
+	if (fd >= 0)
+	{
+		::close(fd);
+		fd = -1;
+	}
+}
+
+void Zap::Afisaj::incepe(bool video)
+{
+	inchide();
+	crestere = 0;
+	if (!video)
+		return;
+	fd = ::open("/dev/kmsg", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+	if (fd >= 0 && ::lseek(fd, 0, SEEK_END) < 0)
+		inchide();
+	if (fd >= 0)
+		termen = hdsjurnal::monotonMs() + 2500;
+}
+
+static bool contorAfisaj(char *record, unsigned long long &value)
+{
+	// Kernel facility only. Ignore userspace messages and continuation metadata.
+	if (record[0] < '0' || record[0] > '7' || record[1] != ',')
+		return false;
+	char *text = strchr(record, ';');
+	if (!text)
+		return false;
+	text[strcspn(text, "\n")] = 0;
+	static const char key[] = "numDisplayErrors";
+	const char *p = strstr(text, key);
+	if (!p || isalnum((unsigned char)p[-1]) || p[-1] == '_')
+		return false;
+	p += sizeof(key) - 1;
+	size_t sep = strspn(p, " \t:=[(");
+	p += sep;
+	if (!sep || *p < '0' || *p > '9')
+		return false;
+	char *end;
+	errno = 0;
+	value = strtoull(p, &end, 10);
+	return !errno && (!*end || strchr(" \t\r,;)]", *end));
+}
+
+void Zap::Afisaj::citeste()
+{
+	if (fd < 0)
+		return;
+	// Never scan the whole ring on the main thread. A reset or lost records
+	// break the pair. Even a very high first value can belong to the previous zap.
+	unsigned long long anterior = 0;
+	bool baza = false;
+	char buf[8192];
+	for (int i = 0; i < 256; ++i)
+	{
+		ssize_t n = ::read(fd, buf, sizeof(buf) - 1);
+		if (n < 0 && errno == EPIPE)
+		{
+			baza = false;
+			continue;
+		}
+		if (n <= 0)
+			break;
+		buf[n] = 0;
+		unsigned long long acum;
+		if (!contorAfisaj(buf, acum))
+			continue;
+		if (baza && acum > anterior)
+			crestere += acum - anterior;
+		anterior = acum;
+		baza = true;
+	}
+	inchide();
+}
+
 int Zap::s_fara_eveniment = 0;
 
 Zap::Zap()
@@ -73,28 +158,121 @@ Zap::Zap()
 	m_descifrate0 = -1;
 }
 
-void Zap::pornire(const eServiceReferenceDVB &ref, bool masurat)
+Zap::~Zap()
 {
+	inchideSonda();
+}
+
+void Zap::inchideSonda()
+{
+	if (m_kmsg >= 0)
+	{
+		::close(m_kmsg);
+		m_kmsg = -1;
+	}
+}
+
+void Zap::pregatesteVideo(bool bucla, bool nou, int vpid)
+{
+	if (!m_activ || m_t_imagine || (!nou && bucla == m_bucla && vpid == m_vpid))
+		return;
+	resetCadre();
+	if (!bucla && !m_bucla)
+		return;
+	inchideSonda();
+	m_bucla = bucla;
 	m_ceas->stop();
 	m_ceas_pts->stop();
+	m_din_pts = false;
+	pornesteCitiri(m_avert ? hdsjurnal::monotonMs() + FARA_IMAGINE_MS : m_t0 + FARA_IMAGINE_MS);
+	if (!m_citeste_pts || vpid <= 0 || vpid >= 0x2000)
+		return;
+
+	/* On some drivers VIDEO_GET_PTS stays zero in the loop. Only for main zap,
+	   own position after old decoder's last message, before VIDEO_PLAY. VMPEG
+	   clock may advance even without frames. */
+	if (bucla)
+	{
+		m_kmsg = ::open("/dev/kmsg", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+		if (m_kmsg >= 0 && ::lseek(m_kmsg, 0, SEEK_END) < 0)
+			inchideSonda();
+	}
+	m_din_pts = true;
+	m_ceas_pts->start(PAS_PTS_MS, true);
+}
+
+bool Zap::primulPtsVideo()
+{
+	if (m_kmsg < 0)
+		return false;
+	/* One recording per read. We don't wait or endlessly track a noisy core. */
+	char buf[8192];
+	for (int i = 0; i < 64; ++i)
+	{
+		ssize_t n = ::read(m_kmsg, buf, sizeof(buf) - 1);
+		if (n < 0 && (errno == EPIPE || errno == EINTR))
+			continue;
+		if (n <= 0)
+		{
+			if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK)
+				inchideSonda();
+			break;
+		}
+		buf[n] = 0;
+		/* Only LOG_KERN (priority 0..7), first line, main decoder. */
+		if (buf[0] < '0' || buf[0] > '7' || buf[1] != ',')
+			continue;
+		buf[strcspn(buf, "\r\n")] = 0;
+		const char *text = strchr(buf, ';');
+		if (!text)
+			continue;
+		++text;
+		static const char semn[] = "VIDEO0: first pts";
+		text += strspn(text, " \t");
+		/* Some drivers place the module name in square brackets. */
+		while (*text == '[')
+		{
+			const char *sfarsit = strchr(text, ']');
+			if (!sfarsit)
+				break;
+			text = sfarsit + 1;
+			text += strspn(text, " \t");
+		}
+		if (strncmp(text, semn, sizeof(semn) - 1))
+			continue;
+		const char *p = text + sizeof(semn) - 1;
+		if (*p && !strchr(" \t:=", *p))
+			continue;
+		p += strspn(p, " \t:=");
+		if (!*p || (*p >= '0' && *p <= '9'))
+			return true;
+	}
+	return false;
+}
+
+void Zap::pornire(const eServiceReferenceDVB &ref, bool masurat)
+{
+	inchideSonda();
+	m_bucla = false;
+	m_ceas->stop();
+	m_ceas_pts->stop();
+	m_afisaj.incepe(false);
 	m_activ = masurat;
+	resetCadre();
 	m_esec = m_avert = false;
+	m_pts_neconfirmat = false;
 	m_program_pmt = m_sunet_asteptat = false;
 	m_t0 = hdsjurnal::monotonMs();
 	m_t_acordat = m_t_program = m_t_imagine = 0;
-	m_t_eveniment = m_pts = m_t_cadre = m_termen_pts = 0;
-	m_latime = m_inaltime = -1;
-	m_citiri = m_bune = 0;
-	m_pts_bun = false;
+	m_pts = m_t_cadre = m_termen_pts = 0;
 	m_din_pts = false;
-	m_t_miscare = 0;
 	memset(m_marcaje, 0, sizeof(m_marcaje));
 	m_t_comanda = m_t_blocare = m_t_acordare_ceruta = 0;
 	m_sec_ms = -1;
 	m_slot = m_vpid = m_vtip = m_apid = m_atip = m_criptat = -1;
 	m_descifrate0 = -1;
 	m_sid = 0;
-	/* releul T2-MI local: canal fara tunerul si fara acordarea lui (randul spune "releu T2-MI") */
+	/* local T2-MI relay: channel without tuner and without tuning it (row says "relay T2-MI") */
 	m_releu = masurat && hdsEsteReleuT2(ref.path);
 	if (masurat)
 		m_ref = ref;
@@ -115,7 +293,7 @@ void Zap::textCine(char *buf, size_t n) const
 
 void Zap::textAcordare(char *buf, size_t n) const
 {
-	/* la releu tunerul e al releului: nici eventTuned, nici timpii frontend-ului nu tin de acest canal */
+	/* at relay, the tuner is the relay's: neither eventTuned nor frontend timings belong to this channel */
 	if (m_releu)
 		buf[0] = 0;
 	else
@@ -130,7 +308,7 @@ void Zap::marcaj(int etapa, long long t)
 
 void Zap::acordare(const eDVBFrontend::TimpiZap &t)
 {
-	/* Un transponder reutilizat pastreaza marcajele acordarii vechi. */
+	/* A reused transponder keeps old tuning marks. */
 	if (!m_activ || t.pornire_ms < m_t0 || t.comanda_ms < m_t0)
 		return;
 	m_t_comanda = t.comanda_ms;
@@ -170,7 +348,7 @@ std::string Zap::numeCanal()
 
 void Zap::textCanalScurt(char *buf, size_t n)
 {
-	/* randurile reusite: numai numele si referinta (o cautare in lista de canale, ca la esec) */
+	/* successful rows: only name and reference (a lookup in the channel list, like on failure) */
 	snprintf(buf, n, " | canal: nume=\"%s\" ref=%s", numeCanal().c_str(), m_ref.toString().c_str());
 }
 
@@ -189,7 +367,7 @@ void Zap::textCanal(char *buf, size_t n)
 		m_ref.getChannelID(chid);
 		ePtr<iDVBFrontendParameters> fp;
 		int tip = -1;
-		/* la releul T2-MI tp= vine din cale (hdsReleuT2Tp, mai jos), nu din lista de canale */
+		/* at T2-MI relay, tp= comes from path (hdsReleuT2Tp, below), not from channel list */
 		if (!m_releu && !db->getChannelFrontendData(chid, fp) && fp && !fp->getSystem(tip))
 		{
 			if (tip == iDVBFrontend::feSatellite)
@@ -218,7 +396,7 @@ void Zap::textCanal(char *buf, size_t n)
 			}
 		}
 	}
-	/* MI7 (15.11.2026): fluxul releului nu are transponder in lista; randul arata feed-ul si PLP-ul din cale, nu "tp=?" */
+	/* MI7 (15.11.2026): relay stream has no transponder in list; row shows feed and PLP from path, not "tp=?" */
 	if (m_releu)
 	{
 		std::string t2 = hdsReleuT2Tp(m_ref.path);
@@ -238,6 +416,14 @@ void Zap::textCanal(char *buf, size_t n)
 
 void Zap::scrieEsec(const char *nivel, const char *motiv)
 {
+	m_afisaj.citeste();
+	char detalii[560];
+	if (!m_t_imagine && m_afisaj.crestere)
+	{
+		snprintf(detalii, sizeof(detalii), "%s (numDisplayErrors +%llu)", motiv, m_afisaj.crestere);
+		motiv = detalii;
+		nivel = hdsjurnal::AVERT;
+	}
 	char canal[600];
 	char marcaje[340];
 	textMarcaje(marcaje, sizeof(marcaje));
@@ -250,12 +436,12 @@ void Zap::scrieEsec(const char *nivel, const char *motiv)
 		motiv, (long)(acum - m_t0), acordare, dupa(m_t0, m_t_program), marcaje, canal);
 }
 
-/* VSZ1412A (14.12.2026, Vu+ Solo2 0.8.0): la eventMisconfiguration (allocateChannel -7, errNoSourceFound) pe un canal de
-   satelit a carui pozitie nu e la niciun LNB din nucleu (sec.cpp, isOrbitalPositionConfigured): satelitul nu e setat pe
-   niciun tuner sau, cu motor USALS, locul antenei nu e stabilit ori satelitul e sub orizont. E configurarea tunerelor, nu
-   o greseala a imaginii: randul devine INFO cu motivul spus (pe ecran HdsEcranNegru o spune deja). Culegatorul rapoartelor
-   (unelte/jurnale_zilnice) ia numai EROARE si AVERT, deci nu mai face din el o cauza de reparat. Daca niciun LNB nu are
-   vreun satelit (configurarea tunerelor lipseste de tot, poate stearsa), randul ramane EROARE, ca sa se vada. */
+/* VSZ1412A (14.12.2026, Vu+ Solo2 0.8.0): at eventMisconfiguration (allocateChannel -7, errNoSourceFound) on a satellite
+   channel whose position is not at any LNB in the kernel (sec.cpp, isOrbitalPositionConfigured): satellite is not set on
+   any tuner or, with USALS motor, antenna location is not set or satellite is below horizon. It is tuner configuration,
+   not an image error: row becomes INFO with the stated reason (on screen HdsEcranNegru already says it). The report collector
+   (tools/jurnale_zilnice) takes only ERROR and WARN, so it no longer makes it a cause to fix. If no LNB has any satellite
+   (tuner configuration is missing entirely, maybe deleted), the row remains ERROR, so it can be seen. */
 static bool satelitNesetat(const eServiceReferenceDVB &ref, bool releu)
 {
 	if (releu || !ref.path.empty())
@@ -267,9 +453,9 @@ static bool satelitNesetat(const eServiceReferenceDVB &ref, bool releu)
 	return sec && sec->hdsVreunSatelitSetat() && !sec->isOrbitalPositionConfigured((int)orbital);
 }
 
-/* TUR1212I (jurnale-zilnic 07.12, novaler4kpro, pachetele 19484/19733): eventMisconfiguration vine din allocateChannel,
-   inainte de orice comanda catre tuner (0-1 ms). Cauza din codul alocarii (eDVBResourceManager), ca randul sa nu fie
-   pus pe seama antenei sau a semnalului cand lipseste transponderul din lista. */
+/* TUR1212I (daily logs 07.12, novaler4kpro, packets 19484/19733): eventMisconfiguration comes from allocateChannel,
+   before any command to tuner (0-1 ms). Cause from allocation code (eDVBResourceManager), so the row is not
+   blamed on antenna or signal when transponder is missing from list. */
 static const char *motivAlocare(int cod)
 {
 	switch (cod)
@@ -299,7 +485,9 @@ void Zap::eveniment(int ev, int slot)
 		return;
 	case eDVBServicePMTHandler::eventNoResources: motiv = "fara resurse (tuner sau demux ocupat)"; break;
 	case eDVBServicePMTHandler::eventNoPAT: motiv = "fara PAT"; break;
-	case eDVBServicePMTHandler::eventNoPATEntry: motiv = "serviciul lipseste din PAT"; break;
+	case eDVBServicePMTHandler::eventNoPATEntry:
+		motiv = slot == 1 ? "canalul nu emite acum (SID prezent in SDT, absent din PAT)" : "serviciul lipseste din PAT";
+		break;
 	case eDVBServicePMTHandler::eventNoPMT: motiv = "fara PMT"; break;
 	case eDVBServicePMTHandler::eventTuneFailed: motiv = "acordare esuata (fara semnal)"; break;
 	case eDVBServicePMTHandler::eventMisconfiguration:
@@ -311,7 +499,7 @@ void Zap::eveniment(int ev, int slot)
 		else
 		{
 			motiv = "configurare gresita a tunerului";
-			/* TUR1212I: cauza din codul alocarii (slot), cand vine */
+			/* TUR1212I: cause from allocation code (slot), when it comes */
 			if (slot != -1)
 				motiv = motivAlocare(slot);
 		}
@@ -321,7 +509,9 @@ void Zap::eveniment(int ev, int slot)
 	}
 	if (m_esec)
 		return;
+	m_afisaj.incepe(false);
 	m_esec = true;
+	inchideSonda();
 	m_sunet_asteptat = false;
 	m_activ = false;
 	m_ceas->stop();
@@ -333,13 +523,13 @@ void Zap::program(const eDVBServicePMTHandler::program &p, int vpid, int vtip)
 {
 	if (!m_activ)
 		return;
-	/* Primul program vine de obicei din memoria listei de canale, la cateva ms dupa acordare, adesea fara sunet. PMT-ul adevarat cheama din
-	   nou: timpul ramane al primului, datele randului final sunt ale ultimului. */
+	/* The first program usually comes from channel list memory, a few ms after tuning, often without audio. The real PMT calls
+	   again: time remains the first one's, final row data is the last one's. */
 	if (!m_t_program)
 		m_t_program = hdsjurnal::monotonMs();
 	m_criptat = p.caids.empty() ? 0 : 1;
 	if (m_criptat == 1 && m_descifrate0 < 0)
-		m_descifrate0 = citesteDescifrate(dosarStat); /* SCB0112A: cat descifrase SoftCSA inainte de canalul acesta */
+		m_descifrate0 = citesteDescifrate(dosarStat); /* SCB0112A: how much SoftCSA had decrypted before this channel */
 	if (!p.audioStreams.empty())
 	{
 		size_t i = (p.defaultAudioStream >= 0 && (size_t)p.defaultAudioStream < p.audioStreams.size()) ?
@@ -349,9 +539,13 @@ void Zap::program(const eDVBServicePMTHandler::program &p, int vpid, int vtip)
 	}
 	else
 		m_apid = m_atip = -1;
+	if (m_vpid != vpid || m_vtip != vtip)
+		resetCadre();
+	if (!m_t_imagine && (m_vpid != vpid || m_vtip != vtip))
+		m_afisaj.incepe(vpid > 0 && vpid < 0x1fff);
 	m_vpid = vpid;
 	m_vtip = vtip;
-	/* getProgramInfo da pmtPid=-1 pentru cache; marcajul PMT singur nu confirma aceasta lista audio. */
+	/* getProgramInfo gives pmtPid=-1 for cache; PMT mark alone does not confirm this audio list. */
 	m_program_pmt = p.pmtPid > 0 && p.pmtPid < 0x1fff;
 	if (m_sunet_asteptat && (m_t_imagine || vpid <= 0 || vpid >= 0x2000))
 	{
@@ -359,21 +553,23 @@ void Zap::program(const eDVBServicePMTHandler::program &p, int vpid, int vtip)
 			return;
 		m_sunet_asteptat = false;
 		m_activ = false;
+		if (m_t_imagine && m_afisaj.fd >= 0)
+			return;  // The pending video report will include the updated audio.
 		char sunet[48];
 		textSunet(sunet, sizeof(sunet));
-		/* Aceeasi cerere, fara repetarea numelui sau a referintei canalului. */
+		/* Same request, without repeating channel name or reference. */
 		hdsjurnal::scrief(COMPONENTA, hdsjurnal::INFO, "zap", "sunet actualizat dupa %ld ms | sunet %s | zap_t0 %lld ms",
 			(long)(hdsjurnal::monotonMs() - m_t0), sunet, m_t0);
 		return;
 	}
-	/* Un program fara video din cache putea parea radio; programul TV real isi pastreaza masurarea imaginii. */
+	/* A program without video from cache could look like radio; real TV program keeps its image measurement. */
 	m_sunet_asteptat = false;
 	if (vpid > 0 && vpid < 0x2000 && !m_avert && !m_t_eveniment && !m_ceas->isActive() && !m_ceas_pts->isActive())
 	{
 		if (m_citeste_pts && s_fara_eveniment >= INVATAT_DUPA)
 		{
-			/* placa fara eveniment video (Vu+ Solo SE): PTS-ul se citeste de acum, decodorul are PID-ul; termenul
-			   avertismentului ramane FARA_IMAGINE_MS de la cerere */
+			/* tuner without video event (Vu+ Solo SE): PTS is read from now, decoder has PID; warning
+			   term remains FARA_IMAGINE_MS from request */
 			m_din_pts = true;
 			m_t_miscare = 0;
 			pornesteCitiri(m_t0 + FARA_IMAGINE_MS);
@@ -391,7 +587,7 @@ void Zap::textSunet(char *buf, size_t n) const
 	if (m_apid > 0)
 		snprintf(buf, n, "%s", codecSunet(m_atip));
 	else
-		/* Lista goala din cache nu dovedeste lipsa pistei. */
+		/* Empty list from cache does not prove lack of track. */
 		snprintf(buf, n, "%s", m_program_pmt ? "fara" : "nestiut (PMT nesosit)");
 }
 
@@ -399,7 +595,8 @@ void Zap::programGata()
 {
 	if (!m_activ || m_sunet_asteptat || !m_t_program || (m_vpid > 0 && m_vpid < 0x2000))
 		return;
-	/* Radio: randul final asteapta si CA PMT. */
+	/* Radio: final row also waits for CA PMT. */
+	inchideSonda();
 	m_ceas->stop();
 	m_ceas_pts->stop();
 	m_sunet_asteptat = m_apid <= 0 && !m_program_pmt;
@@ -420,24 +617,17 @@ void Zap::programGata()
 
 void Zap::imagine(int latime, int inaltime)
 {
-	/* placa trimite evenimente video: zap-urile la rand fara eveniment se numara de la capat (si dupa randul final).
-	   O placa deja invatata ramane invatata (0.7.7, asistenta 888733): driverul Vu+ 4K trimite evenimentul numai cand se
-	   schimba marimea imaginii, deci un eveniment nu spune ca il trimite la fiecare zap */
+	/* tuner sends video events: zaps in a row without event are counted from the beginning (and after the final
+	   row). An already learned tuner remains learned (0.7.7, assistance 888733): Vu+ 4K driver sends event only
+	   when image size changes, so an event does not say it sends it at every zap */
 	if (s_fara_eveniment < INVATAT_DUPA)
 		s_fara_eveniment = 0;
 	if (!m_activ || m_sunet_asteptat || m_t_eveniment || m_t_imagine || !m_t_program)
 		return;
 	m_t_eveniment = hdsjurnal::monotonMs();
-	m_marcaje[EVENIMENT_VIDEO] = m_t_eveniment;
 	m_latime = latime;
 	m_inaltime = inaltime;
-	if (!m_citeste_pts)
-	{
-		scrieImagine(m_t_eveniment, false);
-		return;
-	}
-	/* evenimentul nu spune ca se vad cadre (canal nedescifrat: vine si fara imagine); in el nu se intreaba decodorul,
-	   PTS-ul se citeste din ceas. Dupa avertisment (imagine tarzie) citirile merg FARA_IMAGINE_MS de la eveniment. */
+	/* A size or rate notification alone says nothing about decoded output. */
 	m_ceas->stop();
 	pornesteCitiri(m_avert ? m_t_eveniment + FARA_IMAGINE_MS : m_t0 + FARA_IMAGINE_MS);
 	m_ceas_pts->start(PAS_PTS_MS, true);
@@ -445,95 +635,240 @@ void Zap::imagine(int latime, int inaltime)
 
 void Zap::pornesteCitiri(long long termen)
 {
-	m_citiri = m_bune = 0;
+	m_citiri = m_bune = m_zero = 0;
 	m_pts_bun = false;
 	m_termen_pts = termen;
+	m_pts_miscat = false;
+#if HAVE_HISILICON
+	resetVdec();
+#endif
+}
+
+#if HAVE_HISILICON
+// One outstanding read across all services. A driver may block on player
+// shutdown, so the reader must never own a Zap pointer or delay the UI.
+static std::atomic<bool> vdecBusy{false};
+// Only the main loop changes request IDs. Publishing the idle flag
+// releases the completed sample to the next tick on that same loop.
+static unsigned vdecRequest;
+static long long vdecResult;
+
+static long long readFrames()
+{
+	FILE *file = fopen("/proc/hisi/msp/vdec00", "re");
+	if (!file)
+		file = fopen("/proc/msp/vdec00", "re");
+	if (!file)
+		return -1;
+	char line[256];
+	bool running = false, output = false;
+	long long frames = -1;
+	for (int i = 0; i < 128 && fgets(line, sizeof(line), file); ++i)
+	{
+		char state[16];
+		if (sscanf(line, " Work State : %15s", state) == 1)
+			running = !strcmp(state, "RUN");
+		if (strstr(line, "->"))
+			output = strstr(line, "VFMW->VPSS") != nullptr;
+		if (running && output && strstr(line, "AcquireFrame"))
+		{
+			long long tries, ok;
+			char extra;
+			if (sscanf(line, " AcquireFrame(Try/OK) : %lld / %lld %c", &tries, &ok, &extra) == 2 &&
+				ok >= 0 && ok <= tries && tries <= 0xffffffffLL)
+				frames = ok;
+			break;
+		}
+	}
+	fclose(file);
+	return frames;
+}
+
+static void *readVdec(void *)
+{
+	vdecResult = readFrames();
+	vdecBusy.store(false, std::memory_order_release);
+	return nullptr;
+}
+
+bool Zap::cadreNoi()
+{
+	// Consume only the previous tick's own sample. A missed tick, a reset
+	// or an unchanged count breaks the sequence, including across zaps.
+	if (vdecBusy.load(std::memory_order_acquire))
+	{
+		resetVdec();
+		return false;
+	}
+	const long long frames = m_vdecRequest && m_vdecRequest == vdecRequest ? vdecResult : -1;
+	if (m_vdecFrames >= 0 && frames >= m_vdecFrames)
+		m_vdecPair = true;
+	const bool advanced = m_vdecFrames >= 0 && frames > m_vdecFrames;
+	if (advanced && m_vdecAdvanced)
+		return true;
+	m_vdecFrames = frames;
+	m_vdecAdvanced = advanced;
+
+	if (++vdecRequest == 0)
+		++vdecRequest;
+	m_vdecRequest = vdecRequest;
+	pthread_t thread;
+	vdecBusy.store(true);
+	if (pthread_create(&thread, nullptr, readVdec, nullptr) == 0)
+		pthread_detach(thread);
+	else
+	{
+		resetVdec();
+		vdecBusy.store(false, std::memory_order_release);
+	}
+	return false;
+}
+#endif
+
+void Zap::resetCadre()
+{
+	m_primul_pts = false;
+	m_cadre = -1;
+	m_citiri = m_bune = 0;
+	m_zero = 0;
+	m_t_miscare = 0;
+	m_pereche_cadre = m_pts_miscat = m_pts_bun = false;
+	m_t_eveniment = m_marcaje[EVENIMENT_VIDEO] = 0;
+	m_latime = m_inaltime = -1;
+#if HAVE_HISILICON
+	resetVdec();
+#endif
+}
+
+/* Use the same evidence at stop as in a timer tick. Never bridge a
+   failed read, a reset or a decoder change with the previous sample. */
+bool Zap::verificaVideo(long long acum, bool oprire)
+{
+	const long long cadre = m_citeste_cadre ? m_citeste_cadre(m_ctx) : -1;
+	const bool avans = m_cadre >= 0 && cadre > m_cadre;
+	m_pereche_cadre = m_cadre >= 0 && cadre >= m_cadre;
+	m_cadre = cadre;
+	if (avans && m_t_miscare)
+	{
+		scrieImagine(acum, "VIDEO_GET_FRAME_COUNT");
+		return true;
+	}
+	m_t_miscare = avans ? acum : 0;
+#if HAVE_HISILICON
+	if (!oprire && cadreNoi())
+	{
+		scrieImagine(acum, "VFMW->VPSS");
+		return true;
+	}
+#endif
+	return false;
 }
 
 void Zap::citestePts()
 {
-	if (!m_activ || m_sunet_asteptat || m_esec || m_t_imagine || !m_citeste_pts)
+	if (!m_activ || m_sunet_asteptat || m_esec || m_t_imagine || m_vpid <= 0 || m_vpid >= 0x2000)
+		return;
+	const long long acum = hdsjurnal::monotonMs();
+	if (verificaVideo(acum, false))
 		return;
 	long long pts = 0;
-	bool bun = m_citeste_pts(m_ctx, pts) && pts > 0;
-	bool pereche = bun && m_pts_bun;
-	long long acum = hdsjurnal::monotonMs();
-	if (bun && m_pts_bun && pts != m_pts)
+	const bool citit = m_citeste_pts && m_citeste_pts(m_ctx, pts);
+	if (citit && pts == 0)
+		++m_zero;
+	if (primulPtsVideo())
 	{
-		if (m_din_pts && !m_t_eveniment)
-		{
-			/* placa fara eveniment: prima miscare poate fi PTS-ul canalului dinainte inlocuit de cel nou, deci imaginea
-			   e a primei din doua citiri la rand cu PTS-ul miscat */
-			if (!m_t_miscare)
-			{
-				m_t_miscare = acum;
-				m_pts = pts;
-				++m_bune;
-				++m_citiri;
-				m_ceas_pts->start(PAS_PTS_MS, true);
-				return;
-			}
-			m_t_cadre = acum;
-			scrieImagine(m_t_miscare, DIN_PTS);
-			return;
-		}
-		/* cadre noi: timpul imaginii e al evenimentului cand merg de la prima pereche de citiri */
-		m_t_cadre = acum;
-		scrieImagine(m_t_eveniment && m_citiri == 1 ? m_t_eveniment : acum, m_t_eveniment ? CU_EVENIMENT : FARA_EVENIMENT);
-		return;
+		m_primul_pts = true;
+		inchideSonda();
 	}
-	if (bun && m_pts_bun)
-		m_t_miscare = 0;  /* PTS-ul pe loc: miscarea de dinainte nu se mai numara */
+	const bool bun = citit && pts > 0;
+	const bool pereche = bun && m_pts_bun;
+	if (pereche)
+		m_pts_neconfirmat = false;
 	if (bun)
 	{
+		if (m_pts_bun && pts != m_pts)
+			m_pts_miscat = true;
 		m_pts = pts;
-		m_pts_bun = true;
 		++m_bune;
 	}
-	else
-	{
-		/* A failed reading breaks the pair, including the two movements required without a video event. */
-		m_pts_bun = false;
-		m_t_miscare = 0;
-	}
+	m_pts_bun = bun;
 	++m_citiri;
-	/* pana la termen, si macar doua citiri bune (o citire cazuta nu face din una singura un verdict) */
-	if (acum < m_termen_pts || (m_bune < 2 && m_citiri < MAX_CITIRI_RATATE))
+	bool masurat = m_pereche_cadre;
+	bool continua = acum < m_termen_pts || m_citiri < 3 || m_t_miscare;
+#if HAVE_HISILICON
+	continua = continua || m_vdecAdvanced;
+	masurat = masurat || m_vdecPair;
+#endif
+	if (!m_pereche_cadre && m_citiri < MAX_CITIRI_RATATE)
+		continua = true;
+	if (continua)
 	{
 		m_ceas_pts->start(PAS_PTS_MS, true);
 		return;
 	}
 	if (m_avert)
-		return;  /* nici dupa avertisment n-au venit cadre: avertismentul ramane randul final */
+	{
+		inchideSonda();
+		return;
+	}
 	m_avert = true;
+	m_pts_neconfirmat = !pereche;
 	char cr[200] = "";
-	if (m_criptat == 1)
+	if (masurat && m_criptat == 1)
 		motivCriptat(cr, sizeof(cr));
-	char motiv[400];
-	if (!pereche)
-		snprintf(motiv, sizeof(motiv), "fara imagine confirmata: PTS video neconfirmat (citiri valide %d din %d, "
-			"ultima %s)", m_bune, m_citiri, bun ? "valida" : "indisponibila");
-	else if (m_t_eveniment)
-		snprintf(motiv, sizeof(motiv), "fara imagine: eveniment video la %ld ms, dar decodorul nu arata cadre noi "
-			"(PTS-ul video sta pe loc)%s%s", dupa(m_t0, m_t_eveniment), *cr ? "; criptat: " : "", cr);
-	else
-		snprintf(motiv, sizeof(motiv), "fara imagine%s%s%s", *cr ? " (criptat: " : "", cr, *cr ? ")" : "");
-	scrieEsec(hdsjurnal::AVERT, motiv);
-	/* cheia poate veni mai tarziu: citirile mai merg FARA_IMAGINE_MS, iar cadrele de atunci dau „imagine tarzie” */
+	char motiv[460];
+	const char *stare = masurat ? "contor fara progres sustinut" : "masurare video indisponibila";
+#if HAVE_HISILICON
+	if (m_vdecPair)
+		stare = "VFMW->VPSS fara progres sustinut";
+#endif
+	snprintf(motiv, sizeof(motiv), "imagine neconfirmata: %s, %s (citiri valide %d din %d, zero %d, indisponibile %d), "
+		"notificare_video %ld ms%s%s%s", stare,
+		m_pts_miscat ? "PTS video in miscare" : "PTS video neconfirmat", m_bune, m_citiri,
+		m_zero, m_citiri - m_zero - m_bune,
+		dupa(m_t0, m_t_eveniment), m_primul_pts ? " (SoftCSA VIDEO0: first pts)" : "", *cr ? "; criptat: " : "", cr);
+	scrieEsec(masurat ? hdsjurnal::AVERT : hdsjurnal::INFO, motiv);
 	m_termen_pts = acum + FARA_IMAGINE_MS;
 	m_ceas_pts->start(PAS_PTS_MS, true);
 }
 
-void Zap::scrieImagine(long long t, int cum)
+void Zap::scrieImagine(long long t, const char *sursa)
 {
-	m_t_imagine = t ? t : hdsjurnal::monotonMs();
+	inchideSonda();
+	m_t_imagine = m_t_cadre = t;
+	m_marcaje[EVENIMENT_VIDEO] = m_t_eveniment;
 	m_ceas->stop();
 	m_ceas_pts->stop();
 	m_sunet_asteptat = m_apid <= 0 && !m_program_pmt;
 	m_activ = m_sunet_asteptat;
-	/* imagine fara eveniment video: inca un zap la rand care spune ca placa nu trimite evenimentul */
-	if (cum != CU_EVENIMENT && s_fara_eveniment < INVATAT_DUPA)
+	if (!m_t_eveniment && s_fara_eveniment < INVATAT_DUPA)
 		++s_fara_eveniment;
+	// Only the log waits for the driver. Keep the original frame timestamp
+	// and reuse the now idle picture timeout, including on a quick stop.
+	m_sursa_imagine = sursa;
+	if (m_afisaj.fd >= 0)
+	{
+		long rest = (long)(m_afisaj.termen - hdsjurnal::monotonMs());
+		if (rest > 0)
+		{
+			m_ceas->start(rest, true);
+			return;
+		}
+	}
+	raportImagine();
+}
+
+void Zap::raportImagine()
+{
+	m_afisaj.citeste();
+	if (m_afisaj.crestere)
+	{
+		char motiv[128];
+		snprintf(motiv, sizeof(motiv), "imagine cu erori (numDisplayErrors +%llu)", m_afisaj.crestere);
+		scrieEsec(hdsjurnal::AVERT, motiv);
+		return;
+	}
+	const char *sursa = m_sursa_imagine;
 	char sunet[48];
 	textSunet(sunet, sizeof(sunet));
 	char marcaje[340];
@@ -543,51 +878,34 @@ void Zap::scrieImagine(long long t, int cum)
 	textAcordare(acordare, sizeof(acordare));
 	char canal[400];
 	textCanalScurt(canal, sizeof(canal));
-	if (cum == FARA_EVENIMENT)
-	{
-		/* Dupa avertisment este o revenire; confirmarea nu a avut loc la pragul de 6 s. */
-		hdsjurnal::scrief(COMPONENTA, hdsjurnal::INFO, "zap", "%s %s: %sprogram %ld ms, imagine fara "
-			"eveniment de la decodor (merge la %d ms) | video %s | sunet %s | criptat %s%s%s", cine,
-			m_avert ? "imagine tarzie" : "reusit", acordare, dupa(m_t0, m_t_program),
-			m_avert ? (int)dupa(m_t0, m_t_cadre) : (int)FARA_IMAGINE_MS, codecVideo(m_vtip), sunet,
-			m_criptat ? "da" : "nu", marcaje, canal);
-		return;
-	}
-	char marime[32] = "";  /* numai cand primul eveniment e chiar marimea imaginii */
+	char marime[32] = "";
 	if (m_latime > 0 && m_inaltime > 0)
 		snprintf(marime, sizeof(marime), " %dx%d", m_latime, m_inaltime);
-	hdsjurnal::scrief(COMPONENTA, hdsjurnal::INFO, "zap", "%s %s: %sprogram %ld ms, imagine %ld ms%s | video %s"
+	hdsjurnal::scrief(COMPONENTA, hdsjurnal::INFO, "zap", "%s %s: %sprogram %ld ms, imagine %ld ms (%s%s) | video %s"
 		"%s | sunet %s | criptat %s%s%s", cine, m_avert ? "imagine tarzie" : "reusit", acordare,
-		dupa(m_t0, m_t_program), dupa(m_t0, m_t_imagine), cum == DIN_PTS ? " (din PTS, fara eveniment video)" : "",
+		dupa(m_t0, m_t_program), dupa(m_t0, m_t_imagine), sursa, m_t_eveniment ? "" : ", fara eveniment video",
 		codecVideo(m_vtip), marime, sunet, m_criptat ? "da" : "nu", marcaje, canal);
 }
 
 void Zap::faraImagine()
 {
-	if (!m_activ || m_sunet_asteptat || m_t_imagine || m_t_eveniment || m_avert || m_esec)
-		return;
-	if (m_din_pts || m_ceas_pts->isActive())
-		return;  /* citirile de la program() au termenul lor si scriu singure avertismentul */
-	if (m_citeste_pts)
+	if (m_t_imagine && m_afisaj.fd >= 0)
 	{
-		/* fara eveniment de la decodor: doua citiri ale PTS-ului spun daca imaginea merge */
-		pornesteCitiri(0);
-		citestePts();
+		raportImagine();
 		return;
 	}
-	m_avert = true;
-	char cr[200] = "";
-	if (m_criptat == 1)
-		motivCriptat(cr, sizeof(cr));
-	char motiv[260];
-	snprintf(motiv, sizeof(motiv), "fara imagine%s%s%s", *cr ? " (criptat: " : "", cr, *cr ? ")" : "");
-	scrieEsec(hdsjurnal::AVERT, motiv);
+	if (!m_activ || m_sunet_asteptat || m_t_imagine || m_avert || m_esec)
+		return;
+	if (m_din_pts || m_ceas_pts->isActive())
+		return;
+	pornesteCitiri(0);
+	citestePts();
 }
 
-/* ---- SoftCSA: bucla si descifrarea din .stat-urile lor (SCB0112A) ---- */
+/* ---- SoftCSA: loop and decryption from their .stats (SCB0112A) ---- */
 const char *dosarStat = "/tmp";
 
-/* valoarea cheii dintr-un text „cheie=valoare\n”; false cand lipseste */
+/* key value from a "key=value\n" text; false when missing */
 static bool valoareStat(const char *text, const char *cheie, double &v)
 {
 	size_t lc = strlen(cheie);
@@ -639,8 +957,8 @@ bool citesteBucla(const char *dosar, double varsta_max_s, StatBucla &b)
 			continue;
 		valoareStat(text, "loop_full", plin);
 		if (gasita && secunde >= b.secunde)
-			continue; /* cea mai noua bucla e a zap-ului de acum */
-		/* pe drumul obisnuit writes sunt scrierile luate; pe HiSilicon writes numara si incercarile refuzate */
+			continue; /* newest loop is the current zap's */
+		/* on the usual path writes are the taken writes; on HiSilicon writes also count refused attempts */
 		bool generic = strstr(text, "path=generic\n") != 0;
 		b.citiri = (unsigned long)citiri;
 		b.refuzate = (unsigned long)plin;
@@ -670,7 +988,7 @@ void textMotivCriptat(char *buf, size_t n, bool bucla, const StatBucla &b, bool 
 	else
 		snprintf(buf, n, "fara acces sau raspuns lent al modulului");
 }
-/* ---- sfarsitul .stat-urilor SoftCSA ---- */
+/* ---- end of .stats SoftCSA ---- */
 
 void Zap::motivCriptat(char *buf, size_t n)
 {
@@ -683,39 +1001,27 @@ void Zap::motivCriptat(char *buf, size_t n)
 
 void Zap::oprire()
 {
+	if (m_t_imagine && m_afisaj.fd >= 0)
+		raportImagine();
+	else
+		m_afisaj.citeste();
 	m_ceas->stop();
 	m_ceas_pts->stop();
-	/* oprit intre eveniment si a doua citire (zap repede), sau inainte de a doua miscare pe o placa fara eveniment: o
-	   ultima citire, decodorul e inca pornit */
-	if (m_activ && (m_t_eveniment || m_din_pts) && !m_t_imagine && !m_esec && m_pts_bun && m_citeste_pts)
+	inchideSonda();
+	if (m_activ && !m_t_imagine && !m_esec && m_vpid > 0 && m_vpid < 0x2000)
 	{
-		long long pts = 0;
-		bool bun = m_citeste_pts(m_ctx, pts) && pts > 0;
-		if (bun && pts != m_pts)
+		const long long acum = hdsjurnal::monotonMs();
+		if (!verificaVideo(acum, true) && !m_avert && acum - m_t0 >= PRAG_OPRIRE_MS)
 		{
-			long long acum = hdsjurnal::monotonMs();
-			m_t_cadre = acum;
-			if (m_t_eveniment)
-				scrieImagine(m_citiri == 1 ? m_t_eveniment : acum, CU_EVENIMENT);
-			else
-				scrieImagine(m_t_miscare ? m_t_miscare : acum, DIN_PTS);
-			m_sunet_asteptat = false;
-			m_activ = false;
-			return;
+			char cr[200] = "";
+			if (m_pereche_cadre && !m_t_miscare && m_criptat == 1)
+				motivCriptat(cr, sizeof(cr));
+			char motiv[300];
+			snprintf(motiv, sizeof(motiv), "oprit inainte de confirmarea imaginii%s%s",
+				*cr ? "; criptat: " : "", cr);
+			scrieEsec(m_pereche_cadre && !m_t_miscare ? hdsjurnal::AVERT : hdsjurnal::INFO, motiv);
 		}
-		/* Si ultima citire apartine verificarii: o valoare egala confirma perechea, un refuz o rupe. */
-		++m_citiri;
-		if (bun)
-			++m_bune;
-		else
-			m_pts_bun = false;
 	}
-	if (m_activ && !m_t_imagine && !m_avert && !m_esec && m_vpid > 0 && m_vpid < 0x2000 &&
-		hdsjurnal::monotonMs() - m_t0 >= PRAG_OPRIRE_MS)
-		/* Fara o pereche valida, oprirea ceruta nu dovedeste ca pe ecran n-a fost imagine. */
-		scrieEsec(hdsjurnal::AVERT, m_citiri < 2 || !m_pts_bun ? "oprit inainte de confirmarea imaginii" :
-			m_t_eveniment ? "oprit fara imagine (eveniment video fara cadre noi)" :
-			"oprit fara imagine");
 	m_activ = false;
 	m_sunet_asteptat = false;
 }

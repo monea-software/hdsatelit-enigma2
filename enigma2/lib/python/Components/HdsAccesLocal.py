@@ -1,36 +1,36 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Potrivirea contului local, inclusiv inainte de Enigma2. Numai biblioteca standard.
+"""Local account matching, including before Enigma2. Standard library only.
 
-Nu publica nume de conturi, cititoare, adrese sau continutul fisierelor. Schimba
-numai legatura locala DVB API, grupurile ei, asteptarea cititoarelor absente,
-pastrarea integrala a cuvintelor ICAM si, numai la cerere, verificarea ciclului
-cheii din sectiunea [cache].
+Do not publish account names, readers, addresses, or file contents. Change
+only the local DVB API link, its groups, waiting for absent readers, full
+preservation of ICAM words, and, only on request, checking the key cycle
+in the [cache] section.
 
-Verificarea ciclului cheii (config.misc.hds_acces_ciclu_cheii, Nu din fabrica):
-pe Da, in [cache] din <modul>.conf se pun cheile lipsa cwcycle_check_enable = 1,
-cwcycle_check_caid = <CAID-urile alese> si cwcycle_onbad = 1 (numele din cache_opts,
-ncam-config-global.c si oscam-config-global.c). Modulul citeste comentariu numai
-randul care incepe cu „#”, deci ce a pus imaginea nu se insemneaza in fisier, ci
-in .hds-ciclu-<modul>.json alaturat: cheile adaugate cu valoarea lor si CAID-urile
-adaugate la lista utilizatorului (numai numere si nume de chei). La fiecare pornire
-se scoate intai numai ce a pus imaginea si a ramas cum l-a pus (cheie si valoare,
-deci si dupa o rescriere din interfata web a modulului), apoi, pe Da, se pune iar
-ce lipseste. Cheile scrise de utilizator raman: nu se dubleaza si nu se sterg; o
-cwcycle_check_enable a lui care nu e pornita opreste orice adaugare.
-La NCam (pachetul r8, peticul cwcycle-lg-alta-linie) se pune si cwcycle_onbad_lg = 1:
-o cheie marcata lg (facuta de card) cu ciclul rupt e aruncata si ea cand alta linie
-raspunde la aceeasi cerere. Numai cand aruncarea e pornita (cwcycle_onbad pus de
-imagine sau al utilizatorului diferit de 0); un NCam mai vechi doar scrie in jurnal
-ca nu cunoaste cheia. OSCam nu o primeste.
+Key cycle check (config.misc.hds_acces_ciclu_cheii, No by default): on Yes, in
+[cache] from <module>.conf, missing keys are added: cwcycle_check_enable = 1,
+cwcycle_check_caid = <chosen CAIDs>, and cwcycle_onbad = 1 (names from cache_opts,
+ncam-config-global.c and oscam-config-global.c). The module reads as a comment
+only the line starting with "#", so what the image put is not marked in the file,
+but in an adjacent .hds-ciclu-<module>.json: keys added with their value and CAIDs
+added to the user list (only numbers and key names). At each boot, first remove only
+what the image put and remained as it was (key and value, so even after a web
+interface rewrite of the module), then, on Yes, add what is missing again. Keys
+written by the user remain: they are not duplicated or deleted; a user's
+cwcycle_check_enable that is not enabled stops any addition. For NCam
+(r8 package, cwcycle-lg-other-line patch), cwcycle_onbad_lg = 1 is also added: a key
+marked lg (made by card) with a broken cycle is also discarded when another line
+responds to the same request. Only when discarding is enabled (cwcycle_onbad set by
+image or user different from 0); an older NCam only writes to the log that it does not
+know the key. OSCam does not receive it.
 
-Panoul web pe un port liber (OSP0412A, config.misc.hds_acces_panou_port_liber, Da din
-fabrica): httpport din [webif] care cade pe un port al receptorului sau al unei extensii
-pornite (OpenWebif) trece pe primul port liber de la PANOU_PORT. Cititorul intern
-(config.misc.hds_acces_cititor_intern, Da din fabrica): un [reader] protocol = internal
-pentru fiecare /dev/sciN fara cititor, o singura data. Amandoua merg si cu potrivirea
-automata oprita; amanuntele la _panou_si_cititor.
+Web panel on a free port (OSP0412A, config.misc.hds_acces_panou_port_liber, Yes by
+default): httpport from [webif] that falls on a port of the receiver or a running extension
+(OpenWebif) switches to the first free port from PANOU_PORT. Internal reader
+(config.misc.hds_acces_cititor_intern, Yes by default): one [reader] protocol = internal
+for each /dev/sciN without a reader, once only. Both work even with automatic
+matching turned off; details at _panou_si_cititor.
 """
 import contextlib
 import hashlib
@@ -50,8 +50,10 @@ _LOCALE = frozenset(('internal', 'mouse', 'serial', 'smartreader', 'smargo',
     'pcsc', 'sc8in1', 'db2com', 'mp35', 'scam', 'stapi', 'stapi5'))
 _RETEA = frozenset(('cccam', 'cccam_ext', 'cccam_mcs', 'newcamd', 'camd35', 'cs357x', 'cs378x',
     'radegast', 'gbox', 'constcw', 'emu', 'biss', 'drecas', 'pandora'))
+_RETEA_EXEMPLE = (_RETEA - {'constcw', 'emu', 'biss'}) | {'mgcamd'}
 _CRC_ICAM = b'disablecrccws_only_for'
 SETARE_CICLU = 'config.misc.hds_acces_ciclu_cheii'
+SETARE_CICLU_0B00 = 'config.misc.hds_acces_ciclu_0b00'
 SETARE_CICLU_CAID = 'config.misc.hds_acces_ciclu_caid'
 CICLU_FABRICA = (0x183E,)
 STARE_CICLU = '.hds-ciclu-%s.json'
@@ -59,12 +61,12 @@ _CICLU_ACTIVA = b'cwcycle_check_enable'
 _CICLU_CAID = b'cwcycle_check_caid'
 _CICLU_RAU = b'cwcycle_onbad'
 _CICLU_RAU_LG = b'cwcycle_onbad_lg'
-# OSP0412A (AS425, 04.12.2026): panoul web al modulului si cititorul intern (_panou_si_cititor)
+# OSP0412A (AS425, 04.12.2026): module web panel and internal reader (_panou_si_cititor).
 SETARE_PORT_PANOU = 'config.misc.hds_acces_panou_port_liber'
 SETARE_CITITOR = 'config.misc.hds_acces_cititor_intern'
 PANOU_PORT = 8888
-# porturile receptorului, aceleasi ca HdsPorturi.PORTURI_FIXE (FTP, SSH, Telnet, fluxul canalelor, releele DVB-T2 si
-# DAB+); fisierul ruleaza si inainte de Enigma2, deci nu importa paznicul porturilor (proba test_osp0412a le tine la fel)
+# Receiver ports, same as HdsPorturi.PORTURI_FIXE (FTP, SSH, Telnet, channel stream, DVB-T2 and DAB+ relays);
+# file runs even before Enigma2, so it does not import the port guard (test_osp0412a test keeps them the same).
 PORTURI_IMAGINE = (21, 22, 23, 8001, 8889, 8890, 8898)
 SETARE_INTERFATA_ACTIVA = 'config.plugins.hdswebcontrol.activ'
 SETARE_INTERFATA_PORT = 'config.plugins.hdswebcontrol.port'
@@ -79,6 +81,7 @@ _HTTPPORT = re.compile(rb'(\+?)([0-9]{1,5})')
 DISPOZITIVE_CARD = ('/dev/sci0', '/dev/sci1')
 STARE_CITITOR = '.hds-cititor-intern-%s.json'
 _DISPOZITIV_CARD = re.compile(r'^/dev/sci[0-9]$')
+_PAUZA_SCI = b'# hds-missing-sci:'
 
 
 def activata(radacina='', setare=SETARE):
@@ -98,7 +101,7 @@ def activata(radacina='', setare=SETARE):
 
 
 def _valori_setari(radacina, setari):
-    """Ultimele valori ale setarilor cerute. Fara fisier = {} (toate din fabrica); None cand nu se poate citi."""
+    """Last values of requested settings. No file = {} (all factory defaults); None when it cannot be read."""
     try:
         with open(radacina + '/etc/enigma2/settings', 'rb') as f:
             continut = f.read(LIMITA + 1)
@@ -120,11 +123,20 @@ def _valori_setari(radacina, setari):
 def _softcsa_setare(radacina):
     cheie = 'config.misc.hds_softcsa'
     valori = _valori_setari(radacina, (cheie,))
-    return None if valori is None else valori.get(cheie, b'true').lower() != b'false'
+    if valori is None:
+        return None
+    mod = valori.get(cheie, b'true').lower()
+    if mod == b'dmxcsa':
+        try:
+            from Components.HdsSoftCsa import stareDmxCsa
+        except ImportError:
+            from HdsSoftCsa import stareDmxCsa  # script called directly at module startup
+        return 'dmxcsa' if stareDmxCsa(radacina) else True
+    return mod in (b'true', b'1', b'yes')
 
 
 def caid_ciclu(text):
-    """CAID-urile din textul setarii ("183E", "183E,183D", "0x183E 183D"); gol sau fara niciun cod bun = 183E."""
+    """CAIDs from the setting text ("183E", "183E,183D", "0x183E 183D"); empty or without any valid code = 183E."""
     if isinstance(text, bytes):
         text = text.decode('utf-8', 'ignore')
     rez = []
@@ -138,19 +150,22 @@ def caid_ciclu(text):
 
 
 def ciclu_cerut(radacina=''):
-    """Verificarea ciclului cheii: None = setarile nu se pot citi (nu se schimba nimic), () = Nu (si lipsa
-    randului, fiindca Nu e valoarea din fabrica), altfel CAID-urile alese."""
-    valori = _valori_setari(radacina, (SETARE_CICLU, SETARE_CICLU_CAID))
+    """Keep the original user list independent of the optional 0B00 shortcut."""
+    valori = _valori_setari(radacina, (SETARE_CICLU, SETARE_CICLU_CAID, SETARE_CICLU_0B00))
     if valori is None:
         return None
-    # ConfigYesNo scrie „true”; ConfigBoolean.fromstring primeste si „1” si „yes”.
-    if valori.get(SETARE_CICLU, b'').lower() not in (b'true', b'1', b'yes'):
-        return ()
-    return caid_ciclu(valori.get(SETARE_CICLU_CAID, b''))
+    da = (b'true', b'1', b'yes')
+    caids = ()
+    if valori.get(SETARE_CICLU, b'').lower() in da:
+        caids = caid_ciclu(valori.get(SETARE_CICLU_CAID, b''))
+    # The rollback marker supports at most 32 entries.
+    if valori.get(SETARE_CICLU_0B00, b'').lower() in da and 0x0B00 not in caids and len(caids) < 32:
+        caids += (0x0B00,)
+    return caids
 
 
 def _sectiuni_modul(randuri):
-    """[nume, inceput, sfarsit] ca in init_config al modulului: antet = randul intreg „[...]”, numele exact."""
+    """[name, start, end] as in the module's init_config: header = the entire "[...]" row, the exact name."""
     rez = []
     for i, rand in enumerate(randuri):
         t = rand.strip()
@@ -162,7 +177,7 @@ def _sectiuni_modul(randuri):
 
 
 def _rand_modul(rand):
-    """(cheie, valoare) ca in init_config: comentariu e numai randul care incepe cu „#”."""
+    """(key, value) as in init_config: comment is only the line starting with "#"."""
     t = rand.strip()
     if len(t) < 3 or t.startswith(b'#') or b'=' not in t or (t.startswith(b'[') and t.endswith(b']')):
         return None
@@ -171,7 +186,7 @@ def _rand_modul(rand):
 
 
 def _cheile_cache(randuri):
-    """Randurile cheilor verificarii din sectiunile [cache]: {cheie: [(rand, valoare)]}, in ordinea fisierului."""
+    """Rows of check keys from [cache] sections: {key: [(row, value)]}, in file order."""
     rez = {}
     for nume, a, b in _sectiuni_modul(randuri):
         if nume != b'cache':
@@ -193,7 +208,7 @@ def _bucati_caid(valoare):
 
 
 def _caid_acopera(valoare, caid):
-    """Ca chk_ctab_ex: o intrare CAID[&masca][:cmap] acopera sistemul cand (caid & masca) == CAID."""
+    """Like chk_ctab_ex: a CAID[&mask][:cmap] entry covers the system when (caid & mask) == CAID."""
     for intrare in valoare.split(b','):
         parti = intrare.split(b':', 1)[0].split(b'&', 1)
         try:
@@ -207,13 +222,13 @@ def _caid_acopera(valoare, caid):
 
 
 def _valoare_rand(rand):
-    """(inceput pana dupa „=”, valoarea, spatiul si capatul de rand) ale unui rand cheie = valoare."""
+    """(start until after "=", value, space, and end of line) of a key = value row."""
     return re.match(rb'([^=]*=[ \t]*)(.*?)([ \t]*(?:\r\n|\n|\r)?)\Z', rand, re.S)
 
 
 def _ciclu_scoate(continut, marcaj):
-    """Scoate numai ce a pus imaginea (marcaj) si a ramas cum l-a pus: cheia cu aceeasi valoare, CAID-urile
-    adaugate la lista utilizatorului, sectiunea [cache] facuta de imagine daca a ramas fara nicio cheie."""
+    """Remove only what the image put (mark) and remained as it was: the key with the same value, CAIDs
+    added to the user list, [cache] section made by the image if it remained without any key."""
     if not marcaj:
         return continut
     randuri = continut.splitlines(keepends=True)
@@ -245,21 +260,21 @@ def _ciclu_scoate(continut, marcaj):
             del randuri[inceput:b]
             break
     if marcaj['nl_final'] and la_capat and randuri:
-        # Capatul de rand pus de imagine ultimului rand, cand fisierul nu avea unul.
+        # End of line added by the image to the last row, when the file did not have one.
         ultimul = randuri[-1]
         randuri[-1] = ultimul[:-2] if ultimul.endswith(b'\r\n') else ultimul[:-1] if ultimul.endswith(b'\n') else ultimul
     return b''.join(randuri)
 
 
 def _ciclu_pune(continut, caids, lg=False):
-    """Pune in [cache] numai ce lipseste (lg: si cwcycle_onbad_lg, numai la NCam). Intoarce (continut, marcaj sau
+    """Put in [cache] only what is missing (lg: and cwcycle_onbad_lg, only for NCam). Return (content, mark or
     None, al_utilizatorului)."""
     randuri = continut.splitlines(keepends=True)
     nl = b'\r\n' if b'\r\n' in continut else b'\n'
     gasite = dict((k, v[-1]) for k, v in _cheile_cache(randuri).items())
     activa = gasite.get(_CICLU_ACTIVA)
     if activa is not None and not _numar(activa[1]):
-        # Utilizatorul a oprit-o el, in fisierul lui: nimic adaugat.
+        # User turned it off themselves, in their file: nothing added.
         return continut, None, True
     marcaj = {'chei': {}, 'caid': [], 'sectiune': False, 'nl_final': False}
     noi = []
@@ -270,7 +285,7 @@ def _ciclu_pune(continut, caids, lg=False):
     if caid is None:
         noi.append((_CICLU_CAID, b','.join(texte)))
     else:
-        # O lista goala nu verifica nimic (chk_ctab_ex), deci adaugarea unui sistem doar il pune la verificare.
+        # An empty list checks nothing (chk_ctab_ex), so adding a system only puts it up for checking.
         lipsa = [t for c, t in zip(caids, texte) if not _caid_acopera(caid[1], c)]
         if lipsa:
             m = _valoare_rand(randuri[caid[0]])
@@ -279,8 +294,8 @@ def _ciclu_pune(continut, caids, lg=False):
     rau = gasite.get(_CICLU_RAU)
     if rau is None:
         noi.append((_CICLU_RAU, b'1'))
-    # NCam: si cheia lg cu ciclul rupt e aruncata cand alta linie raspunde; numai cand aruncarea e pornita (un
-    # cwcycle_onbad = 0 al utilizatorului inseamna numai jurnal, deci randul n-ar schimba nimic).
+    # NCam: also the lg key with a broken cycle is discarded when another line responds; only when discarding is
+    # enabled (a user's cwcycle_onbad = 0 means log only, so the row wouldn't change anything).
     if lg and _CICLU_RAU_LG not in gasite and (rau is None or _numar(rau[1])):
         noi.append((_CICLU_RAU_LG, b'1'))
     if noi:
@@ -305,8 +320,8 @@ def _ciclu_pune(continut, caids, lg=False):
 
 
 def _ciclu(continut, marcaj, ciclu, nume=''):
-    """(continut, marcaj, al_utilizatorului) pentru setarea de acum; ciclu None = setari necitite, nimic schimbat.
-    nume: modulul (la „ncam” se pune si cwcycle_onbad_lg)."""
+    """(content, mark, al_utilizatorului) for the current setting; None cycle = unread settings, nothing changed.
+    name: the module (for "ncam" add cwcycle_onbad_lg too)."""
     if ciclu is None:
         return continut, marcaj, False
     curat = _ciclu_scoate(continut, marcaj)
@@ -316,7 +331,7 @@ def _ciclu(continut, marcaj, ciclu, nume=''):
 
 
 def _citeste_marcaj(cale):
-    """Ce a pus imaginea; un fisier stricat sau strain inseamna „nimic al imaginii” (nu se scoate nimic)."""
+    """What the image put; a corrupted or foreign file means "nothing from the image" (nothing is removed)."""
     continut = _citeste(cale, lipsa=True)
     if not continut:
         return None
@@ -353,7 +368,7 @@ def _scrie_marcaj(cale, marcaj):
 
 
 def ciclu_de_schimbat(dosar, nume, radacina=''):
-    """Fara scriere: True cand pornirea modulului ar schimba randurile verificarii ciclului (pentru repornire)."""
+    """No write: True when module startup would change the cycle check rows (for restart)."""
     try:
         ciclu = ciclu_cerut(radacina)
         if ciclu is None or nume not in ('oscam', 'ncam'):
@@ -367,13 +382,15 @@ def ciclu_de_schimbat(dosar, nume, radacina=''):
 
 
 def softcsa_de_schimbat(dosar, nume, radacina=''):
-    """Numai profilul local al modulului ales, fara cititoare sau conturi."""
+    """Only the local profile of the chosen module, without readers or accounts."""
     if nume not in ('oscam', 'ncam'):
         return False
     try:
         original = _citeste(os.path.join(dosar, nume + '.conf'))
-        nou, _rez = _profil_dvbapi(original, radacina)
-        return nou != original
+        nou, rez = _profil_dvbapi(original, radacina)
+        # After restart, profile may already be written, but /run is empty.
+        return nou != original or (rez['softcsa'] and _boxtype_local(radacina) == b'pc'
+                                   and not os.path.isfile(_cale_semn_pc(radacina)))
     except (OSError, ValueError):
         return False
 
@@ -395,12 +412,12 @@ def _citeste(cale, lipsa=False):
 
 
 def _sectiuni(continut):
-    """Pozitii si ultimele valori, fara rescrierea randurilor neatinse."""
+    """Positions and last values, without rewriting untouched rows."""
     randuri = continut.splitlines(keepends=True)
     sectiuni, curenta = [], None
     for i, rand in enumerate(randuri):
         r = rand.split(b'#', 1)[0].strip()
-        # In aceasta tabela, punctul si virgula separa filtre, nu un comentariu.
+        # In this table, semicolon separates filters, not a comment.
         cheie = r.split(b'=', 1)[0].strip().lower() if b'=' in r else b''
         if cheie != _CRC_ICAM:
             r = r.split(b';', 1)[0].strip()
@@ -412,8 +429,121 @@ def _sectiuni(continut):
             sectiuni.append(curenta)
         elif curenta is not None and b'=' in r:
             k, v = r.split(b'=', 1)
-            curenta['valori'][k.strip().lower()] = v.strip()
+            k = k.strip().lower()
+            curenta['valori'][k] = v.strip()
+            if curenta['nume'] == b'reader' and k == b'enable':
+                # Only the last enable key counts, including for the missing-device diagnostic.
+                curenta['index_enable'] = i
+                curenta['pauza_sci'] = (rand.rstrip(b'\r\n') == b'enable = 0' and
+                    i + 1 < len(randuri) and randuri[i + 1].startswith(_PAUZA_SCI))
     return randuri, sectiuni
+
+
+def _cititoare_lipsa(actual, copie):
+    """Keep the live list authoritative, including intentionally disabled readers."""
+    etichete, dispozitive = set(), set()
+    lipsa = []
+    for continut, din_copie in ((actual, False), (copie, True)):
+        randuri, sectiuni = _sectiuni(continut)
+        for sectiune in sectiuni:
+            if sectiune['nume'] != b'reader':
+                continue
+            v = sectiune['valori']
+            nume = v.get(b'label', b'').lower()
+            protocol = v.get(b'protocol', b'').lower()
+            device = tuple(x.strip().lower() for x in v.get(b'device', b'').split(b','))
+            identitate = (protocol, device, v.get(b'user', b''))
+            if din_copie:
+                if not nume or not protocol or v.get(b'enable', b'1') != b'1':
+                    continue
+                if nume in etichete or identitate in dispozitive:
+                    continue
+                lipsa.append(b''.join(randuri[sectiune['inceput']:sectiune['sfarsit']]))
+            etichete.add(nume)
+            if device[0] or v.get(b'user') or protocol in (b'emu', b'emulator'):
+                dispozitive.add(identitate)
+    return lipsa
+
+
+def _servere(M, stari=None):
+    """Resolve the editable list, never the temporary merged runtime."""
+    sistem = M.SistemAcces()
+    if stari is None:
+        stari = M.feluri_de_aratat(sistem, pregateste=False)
+    active = {(st.fel, e.sufix): e for st in stari for e in st.emulatoare
+              if (e.ales or e.pids) and 'oscam' in e.sufix.lower()}
+    if not active:
+        return
+    for loc in M.dosare_configurare(sistem, stari):
+        cheie = loc['fel'], loc['sufix']
+        if cheie not in active:
+            continue
+        dosar = loc['dosar']
+        if '.hds-import' in dosar.split('/'):
+            try:
+                text = sistem.citeste(active[cheie].cale, M.SCRIPT_CONFIG_MAXIM)
+                dosar = M.dosar_ales_ultima_data(sistem, text) or M.dosar_configurare_din_script(text)
+            except (OSError, ValueError):
+                continue
+        if dosar and '.hds-import' not in dosar.split('/'):
+            yield loc['fel'], loc['sufix'], sistem.cale(dosar.rstrip('/') + '/oscam.server')
+
+
+def _plan_recuperare(cale):
+    for fisier in (cale + 'Orig', cale):
+        if not stat.S_ISREG(os.lstat(fisier).st_mode):
+            return None
+    copie = _citeste(cale + 'Orig')
+    actual = _citeste(cale)
+    blocuri = _cititoare_lipsa(actual, copie)
+    if not blocuri:
+        return None
+    semn = hashlib.sha256(os.fsencode(cale) + hashlib.sha256(actual).digest() + hashlib.sha256(copie).digest()).hexdigest()
+    return semn, actual, copie, blocuri
+
+
+def recuperari(M, _, stari=None):
+    """Only the question and its generation leave the worker."""
+    oferte = []
+    for fel, sufix, cale in _servere(M, stari):
+        try:
+            plan = _plan_recuperare(cale)
+        except (OSError, ValueError):
+            continue
+        if plan:
+            text = _("Cititoare active care lipsesc din lista %s: %d. Le adaug din copia anterioară?") % (sufix, len(plan[3]))
+            oferte.append(dict(fel=fel, sufix=sufix, semn=plan[0], text=text, da=_("Da"), nu=_("Nu")))
+    return oferte
+
+
+def recupereaza(M, oferta):
+    """Revalidate both files and module selection after explicit confirmation."""
+    def tinta():
+        return next((cale for fel, sufix, cale in _servere(M)
+                     if (fel, sufix) == (oferta.get('fel'), oferta.get('sufix'))), None)
+
+    try:
+        cale = tinta()
+        if not cale:
+            return False
+        with _lacat(os.path.dirname(cale)):
+            plan = _plan_recuperare(cale)
+            if not plan or plan[0] != oferta.get('semn'):
+                return False
+            _, actual, copie, blocuri = plan
+            eol = b'\r\n' if b'\r\n' in actual else b'\n'
+            separator = (eol if actual.endswith(b'\n') else eol * 2) if actual else b''
+            nou = actual + separator + b''.join(blocuri)
+            return len(nou) <= LIMITA and _scrie(cale, actual, nou,
+                lambda: tinta() == cale and _citeste(cale + 'Orig') == copie)
+    except (OSError, ValueError):
+        return False
+
+
+def rezultat_recuperare(ok, _):
+    if ok:
+        return _("Am adăugat cititoarele lipsă. Repornește modulul pentru a folosi lista completată.")
+    return _("Nu am putut adăuga cititoarele. Verifică lista și copia anterioară.")
 
 
 def _grupuri(valoare):
@@ -432,7 +562,12 @@ def _pune(continut, sectiune, cheie, valoare):
         if m:
             vechi = m.group(2)
             spatiu = vechi[len(vechi.rstrip(b' \t')):]
-            randuri[i] = m.group(1) + valoare + spatiu + m.group(3)
+            if cheie == b'boxtype' and valoare == b'pc' and m.group(3).startswith((b'#', b';')):
+                # Module reads comment from same line as part of type.
+                comentariu = m.group(3).rstrip(b'\r\n')
+                randuri[i] = b'#' + comentariu[1:] + nl + m.group(1) + valoare + nl
+            else:
+                randuri[i] = m.group(1) + valoare + spatiu + m.group(3)
             gasit = True
     if not gasit:
         i = sectiune['sfarsit']
@@ -462,7 +597,7 @@ def _crc_acopera(tabela, caid):
 
 
 def _crc_icam(continut):
-    """Nu lasa corectia CRC de 48 biti sa rescrie cuvintele ICAM de 64 biti."""
+    """Do not let 48-bit CRC correction overwrite 64-bit ICAM words."""
     original = continut
     globale = [s for s in _sectiuni(continut)[1] if s['nume'] == b'global']
     if not globale:
@@ -482,16 +617,16 @@ def _crc_icam(continut):
     return continut, continut != original
 
 
-# CAM0612A (AS537, Novaler 4K PRO, pluginul producatorului rescrie singur configurarea modulului): fiecare stare noua a unui
-# fisier rescris de altcineva lasa langa el o copie <fisier>.hds-acces-local-<16 hexa> inainte ca imaginea sa-l potriveasca.
-# Un plugin care rescrie des fisierele ar aduna copii la nesfarsit in dosarul lui; raman COPII_PASTRATE: cea mai veche (starea
-# de dinaintea primei potriviri a imaginii, cea care conteaza pentru revino) si cele mai noi.
+# CAM0612A (AS537, Novaler 4K PRO, manufacturer plugin rewrites module configuration itself): each new state of a file
+# rewritten by someone else leaves a copy <file>.hds-acces-local-<16 hexa> next to it before the image matches it. A plugin
+# that frequently rewrites files would accumulate copies endlessly in its folder; COPII_PASTRATE remain: the oldest (state
+# before the first image match, the one that counts for revert) and the newest ones.
 COPII_PASTRATE = 3
 _COPIE = re.compile(r'\.hds-acces-local-[0-9a-f]{16}$')
 
 
 def _curata_copii(cale, pastrate=COPII_PASTRATE):
-    """Sterge copiile lui `cale` peste `pastrate`: raman cea mai veche si cele mai noi `pastrate` - 1 (dupa ora). Nu arunca."""
+    """Delete copies of `cale` over `pastrate`: the oldest and the newest `pastrate` - 1 remain (by time). Do not discard."""
     try:
         dosar, nume = os.path.split(cale)
         copii = []
@@ -509,7 +644,7 @@ def _curata_copii(cale, pastrate=COPII_PASTRATE):
         pass
 
 
-def _scrie(cale, vechi, nou, valideaza=None):
+def _scrie(cale, vechi, nou, valideaza=None, temporar=False):
     if vechi == nou:
         return False
     exista = os.path.lexists(cale)
@@ -517,7 +652,7 @@ def _scrie(cale, vechi, nou, valideaza=None):
         raise ValueError('fisier schimbat intre timp')
     s = os.stat(cale, follow_symlinks=False) if exista else None
     mod = stat.S_IMODE(s.st_mode) if s else 0o600
-    if exista:
+    if exista and not temporar:
         copie = cale + '.hds-acces-local-' + hashlib.sha256(vechi).hexdigest()[:16]
         fd, temporar_copie = tempfile.mkstemp(prefix='.hds-acces-copie-', dir=os.path.dirname(cale))
         try:
@@ -526,7 +661,7 @@ def _scrie(cale, vechi, nou, valideaza=None):
                 f.flush()
                 os.fsync(f.fileno())
                 os.chmod(temporar_copie, mod)
-            # Numele copiei devine vizibil numai dupa scrierea ei completa.
+            # Copy name becomes visible only after its complete write.
             if os.path.lexists(copie):
                 if _citeste(copie) != vechi:
                     raise ValueError('copia nu corespunde')
@@ -566,7 +701,7 @@ def _lacat(dosar):
         try:
             try:
                 import fcntl
-            except ImportError:  # probele Windows
+            except ImportError:  # Windows tests
                 pass
             else:
                 fcntl.flock(fd, fcntl.LOCK_EX)
@@ -575,14 +710,14 @@ def _lacat(dosar):
             os.close(fd)
 
 
-# ---------------------------------------------------------------- OSP0412A: panoul web si cititorul intern
-# AS425 (04.12.2026, Amiko Viper 4K, 0.8.0): config.OpenWebif.port=8888, adus din copia setarilor, si httpport = 8888 in
-# oscam.conf: panoul modulului nu pornea deloc („couldn't bind on port 8888”); iar cardul din receptor nu era citit,
-# fiindca oscam.server nu avea niciun cititor intern. Amandoua se fac aici, inainte ca modulul sa-si deschida fisierele
-# (la pornirea receptorului, din scriptul modulului, si din ecranul modulelor).
+# ---------------------------------------------------------------- OSP0412A: the web panel and the internal
+# reader AS425 (04.12.2026, Amiko Viper 4K, 0.8.0): config.OpenWebif.port=8888, brought from the settings copy, and httpport
+# = 8888 in oscam.conf: the module panel would not start at all ("couldn't bind on port 8888"); and the card in the
+# receiver was not read, because oscam.server had no internal reader. Both are done here, before the module opens its
+# files (at receiver boot, from the module script, and from the modules screen).
 
 def _toate_setarile(radacina):
-    """{cheie: valoare} din settings (ultima valoare a fiecarei chei); {} fara fisier; None cand nu se poate citi."""
+    """{key: value} from settings (last value of each key); {} without file; None when it cannot be read."""
     try:
         with open(radacina + '/etc/enigma2/settings', 'rb') as f:
             continut = f.read(LIMITA + 1)
@@ -623,10 +758,10 @@ def _citeste_mic(cale):
 
 
 def porturi_ocupate(radacina='', setari=None):
-    """Porturile pe care nu poate sta panoul unui modul, ca la paznicul porturilor (HdsPorturi.porturi_imagine si
-    servicii_extensii): ale receptorului (PORTURI_IMAGINE, interfata web cu 8080, Stream Relay) si ale extensiilor
-    instalate si pornite (config.<Extensie>.port si, cu https_enabled, https_port). OpenWebif fara port in settings:
-    portul ales la instalarea lui (FISIER_PORT_OPENWEBIF), altfel 80. None cand settings nu se poate citi."""
+    """Ports that a module panel cannot use, similar to a port guard (HdsPorturi.porturi_imagine and servicii_extensii):
+    receiver ports (PORTURI_IMAGINE, web interface 8080, Stream Relay) and installed/active extension ports
+    (config.<Extension>.port and, if https_enabled, https_port). OpenWebif without a port in settings: the port
+    chosen during installation (FISIER_PORT_OPENWEBIF), otherwise 80. None if settings cannot be read."""
     if setari is None:
         setari = _toate_setarile(radacina)
     if setari is None:
@@ -663,7 +798,7 @@ def porturi_ocupate(radacina='', setari=None):
 
 
 def port_liber(ocupate, de_la=PANOU_PORT):
-    """Primul port de la `de_la` in sus care nu e in `ocupate` (dupa 65535, de la 1025); None daca nu e niciunul."""
+    """The first port from `de_la` upwards that is not in `ocupate` (after 65535, starting from 1025); None if none are available."""
     for p in itertools.chain(range(de_la, 65536), range(1025, de_la)):
         if p not in ocupate:
             return p
@@ -671,9 +806,9 @@ def port_liber(ocupate, de_la=PANOU_PORT):
 
 
 def _port_panou(c, ocupate):
-    """(configurarea, portul vechi, portul nou): httpport din [webif] care e in `ocupate` trece pe port_liber; numai
-    cifrele, „+” (HTTPS), spatiile si comentariul randului raman. Panoul oprit (0) sau un port ales de om care nu se
-    bate cu nimic raman. Fara schimbare: (c, None, None)."""
+    """(configuration, old port, new port): httpport from [webif] that is in `ocupate` moves to port_liber; only digits,
+    "+" (HTTPS), spaces, and the row comment remain. A disabled panel (0) or a user-chosen port that does not conflict
+    with anything remains. No change: (c, None, None)."""
     vechi = nou = None
     for _ in range(8):
         for s in _sectiuni(c)[1]:
@@ -690,8 +825,21 @@ def _port_panou(c, ocupate):
     return c, vechi, nou
 
 
+def pereche_cititoare(fel, sufix):
+    """Return compatible native file names and fallback directories for a one-time reader copy."""
+    if fel != 'softcam':
+        return None
+    if sufix.lower().startswith('oscam'):
+        return dict(tinta='oscam', destinatie='OSCam' + sufix[5:], sursa='ncam', nume='NCam',
+                    variante=('ncam',))
+    if sufix.lower().startswith('ncam'):
+        return dict(tinta='ncam', destinatie='NCam' + sufix[4:], sursa='oscam', nume='OSCam',
+                    variante=('oscam', 'oscam-emu', 'oscam-smod', 'oscam-modern'))
+    return None
+
+
 def _citeste_cititor(cale):
-    """Dispozitivele pe care imaginea le-a pus deja o data (lista); un fisier stricat sau lipsa = []."""
+    """Devices already added once by the image (list); a corrupted or missing file = []."""
     try:
         m = json.loads(_citeste(cale, lipsa=True).decode('ascii') or '{}')
         pus = m.get('pus', []) if isinstance(m, dict) else []
@@ -714,7 +862,7 @@ def _scrie_cititor(cale, pus):
 
 
 def _grup_local(c, u):
-    """Cel mai mic grup al contului local (user din [dvbapi], altfel dvbapi), sau 1."""
+    """The lowest group of the local account (user from [dvbapi], otherwise dvbapi), or 1."""
     dvb = [s for s in _sectiuni(c)[1] if s['nume'] == b'dvbapi']
     local = (dvb[-1]['valori'].get(b'user') if dvb else None) or b'dvbapi'
     for s in reversed(_sectiuni(u)[1]):
@@ -725,11 +873,121 @@ def _grup_local(c, u):
     return 1
 
 
+def _cititori_absenti(r, radacina, activ):
+    """Pause only missing internal SCI devices. Keep the original enable line for exact recovery."""
+    if b'/dev/sci' not in r or (not activ and _PAUZA_SCI not in r):
+        return r
+    randuri, sectiuni = _sectiuni(r)
+    for s in sectiuni:
+        v = s['valori']
+        if s['nume'] != b'reader' or v.get(b'protocol', b'').lower() != b'internal':
+            continue
+        device = os.fsdecode(v.get(b'device', b''))
+        if not _DISPOZITIV_CARD.fullmatch(device):
+            continue
+        absent = False
+        if activ:
+            try:
+                os.stat(radacina + device)
+            except FileNotFoundError:
+                absent = True
+            except OSError:
+                continue
+        start, stop = s['inceput'] + 1, s['sfarsit']
+        i = s.get('index_enable')
+        if absent and v.get(b'enable', b'1') == b'1':
+            nl = b'\r\n' if randuri[start - 1].endswith(b'\r\n') else b'\n'
+            if i is None:
+                randuri[start - 1] += b'enable = 0' + nl + _PAUZA_SCI + nl
+            else:
+                # An explicit re-enable supersedes a previous automatic pause.
+                if i + 1 < stop and randuri[i + 1].startswith(_PAUZA_SCI):
+                    randuri[i + 1] = b''
+                randuri[i] = b'enable = 0' + nl + _PAUZA_SCI + randuri[i]
+        elif not absent and s.get('pauza_sci'):
+            original = randuri[i + 1][len(_PAUZA_SCI):]
+            if not original.strip() or re.fullmatch(rb'(?i)\s*enable\s*=\s*1\s*([#;].*)?\s*', original):
+                randuri[i] = original if original.strip() else b''
+                randuri[i + 1] = b''
+    return b''.join(randuri)
+
+
+def _card_sci(cale):
+    """Query presence only. An unsupported or busy device is not an empty slot."""
+    try:
+        import fcntl
+        import sys
+        # Linux SCI GET_IS_CARD_PRESENT: _IOW('s', 8, uint32_t).
+        machine = os.uname().machine.lower()
+        write = 0x80000000 if machine.startswith(('mips', 'ppc', 'powerpc', 'sparc')) else 0x40000000
+        fd = os.open(cale, os.O_RDONLY | os.O_NONBLOCK | os.O_NOCTTY)
+        try:
+            if not stat.S_ISCHR(os.fstat(fd).st_mode):
+                return None
+            data = bytearray(b'\xff' * 4)
+            if fcntl.ioctl(fd, write | 0x47308, data) == 0:
+                status = int.from_bytes(data, sys.byteorder)
+                if status in (0, 1):
+                    return bool(status)
+        finally:
+            os.close(fd)
+    except (ImportError, OSError, AttributeError, OverflowError):
+        pass
+    return None
+
+
+_SLOT_GOL = b'# hds-empty-sci '
+
+
+def _sloturi_generate(lines, sections, pus):
+    """Recognize only generated readers. Keep manual settings and explicit stops intact."""
+    for section in sections:
+        v = section['valori']
+        device = os.fsdecode(v.get(b'device', b''))
+        if section['nume'] != b'reader' or device not in DISPOZITIVE_CARD or v.get(b'protocol') != b'internal':
+            continue
+        i = section['inceput']
+        nl = b'\r\n' if lines[i].endswith(b'\r\n') else b'\n'
+        marker = _SLOT_GOL + device.encode('ascii') + nl + b'enable = 0' + nl
+        paused = b''.join(lines[i + 1:i + 3]) == marker
+        label = b'card-' + os.path.basename(device).encode('ascii')
+        generated = device in pus and re.fullmatch(label + rb'(?:-hds)*', v.get(b'label', b'')) and v.get(b'detect') == b'cd'
+        if paused:
+            generated = generated and not any(re.match(rb'(?i)\s*enable\s*=', line)
+                for line in lines[i + 3:section['sfarsit']])
+        elif b'enable' in v:
+            continue
+        if paused or generated:
+            yield i, device, marker, paused, generated
+
+
+def _sloturi_ncam(r, pus, radacina, activ):
+    """Pause an empty slot at launch, restoring the original reader on any uncertain result."""
+    if b'/dev/sci' not in r or (not pus and _SLOT_GOL not in r):
+        return r
+    lines, sections = _sectiuni(r)
+    for i, device, marker, paused, generated in _sloturi_generate(lines, sections, pus):
+        empty = activ and generated and _card_sci(radacina + device) is False
+        if paused and not empty:
+            lines[i + 1] = lines[i + 2] = b''
+        elif empty and not paused:
+            lines[i] += marker
+    return b''.join(lines)
+
+
+def sloturi_in_asteptare(dosar, radacina):
+    """Called by the existing module monitor only for the selected, running NCam."""
+    pus = _citeste_cititor(os.path.join(dosar, STARE_CITITOR % 'ncam'))
+    if pus and activata(radacina, SETARE_CITITOR):
+        r = _citeste(os.path.join(dosar, 'ncam.server'), lipsa=True)
+        if _SLOT_GOL in r:
+            lines, sections = _sectiuni(r)
+            return [d for _, d, _, paused, generated in _sloturi_generate(lines, sections, pus) if paused and generated]
+    return []
+
+
 def _cititor_intern(r, c, u, pus, radacina):
-    """(oscam.server nou, dispozitivele puse acum): un [reader] protocol = internal la coada pentru fiecare
-    DISPOZITIVE_CARD care exista pe receptor, nu e in `pus` (pus o data de imagine: sters de om, nu revine) si nu are
-    niciun cititor in fisier (al omului, chiar oprit, cu orice protocol). detect = cd: modulul vede singur cardul pus
-    mai tarziu; fara card cititorul trece in „fara card” si pornirea nu-l asteapta. Cititorii omului raman neatinsi."""
+    """Add each detected slot once. Even a disabled reader reserves its device."""
     folosite, etichete = set(), set()
     for s in _sectiuni(r)[1]:
         if s['nume'] == b'reader':
@@ -747,14 +1005,14 @@ def _cititor_intern(r, c, u, pus, radacina):
             eticheta += b'-hds'
         etichete.add(eticheta.lower())
         if r:
-            r += (b'' if r.endswith(b'\n') else nl) + nl     # un rand gol intre cititorul omului si al nostru
+            r += (b'' if r.endswith(b'\n') else nl) + nl     # an empty line between the user's reader and ours
         r += nl.join((b'[reader]', b'label = ' + eticheta, b'protocol = internal', b'device = ' + d.encode('ascii'),
             b'detect = cd', b'group = ' + grup, b''))
     return r, noi
 
 
 def _pereche_panou(continut, radacina):
-    """Numele fara parola opreste HTTP. Nu elimina nicio parola sau alegere de acces."""
+    """The name without a password stops HTTP. Does not remove any password or access choice."""
     randuri = continut.splitlines(keepends=True)
     nume, parole = [], []
     for sectiune, a, b in _sectiuni_modul(randuri):
@@ -774,7 +1032,7 @@ def _pereche_panou(continut, radacina):
             raise ValueError('alegere incompleta')
         protejat = alegere['pusa'] and 'module' in alegere['unde']
     except FileNotFoundError:
-        protejat = False  # alegerea implicita existenta: fara parola in reteaua de acasa
+        protejat = False  # existing default choice: no password on the home network
     except (OSError, ValueError):
         protejat = True
     if protejat:
@@ -786,10 +1044,10 @@ def _pereche_panou(continut, radacina):
 
 
 def _panou_si_cititor(dosar, nume, radacina, port_da, cititor_da, verifica=False):
-    """Sub lacat, inaintea potrivirii contului: portul panoului (port_da) si cititorul intern (cititor_da). Intoarce
-    numai numere si cai de dispozitive. O eroare nu opreste pornirea: modulul porneste cu fisierele de pana atunci.
-    verifica=True: nimic scris, numai True cand ar fi ceva de schimbat (fara lacat; cu potrivirea automata oprita nu
-    se scrie nici lacatul, nici starea, cand nu e nimic de facut)."""
+    """Under lock, before account matching: panel port (port_da) and internal reader (cititor_da). Returns only numbers
+    and device paths. An error does not stop startup: the module starts with the files as they were. verifica=True:
+    nothing written, only True if there is something to change (no lock; with automatic matching disabled, neither the
+    lock nor the state is written when there is nothing to do)."""
     rez = {}
     conf = os.path.join(dosar, nume + '.conf')
     try:
@@ -801,7 +1059,7 @@ def _panou_si_cititor(dosar, nume, radacina, port_da, cititor_da, verifica=False
             rez.update(pereche)
     except (OSError, ValueError):
         rez['panou_cititor_eroare'] = True
-    # cele doua parti au fiecare incercarea ei: o configurare lipsa sau stricata nu opreste cititorul, si invers
+    # the two parts each have their own attempt: a missing or corrupted configuration does not stop the reader, and vice versa
     try:
         if port_da:
             ocupate = porturi_ocupate(radacina)
@@ -814,18 +1072,24 @@ def _panou_si_cititor(dosar, nume, radacina, port_da, cititor_da, verifica=False
     except (OSError, ValueError):
         rez['panou_cititor_eroare'] = True
     try:
-        if cititor_da:
-            server = os.path.join(dosar, nume + '.server')
+        server = os.path.join(dosar, nume + '.server')
+        r = _citeste(server, lipsa=True)
+        nou, noi = _cititori_absenti(r, radacina, cititor_da), []
+        if cititor_da or nume == 'ncam':
             marcaj = os.path.join(dosar, STARE_CITITOR % nume)
             pus = _citeste_cititor(marcaj)
-            r = _citeste(server, lipsa=True)
-            nou, noi = _cititor_intern(r, _citeste(conf, lipsa=True),
-                _citeste(os.path.join(dosar, nume + '.user'), lipsa=True), pus, radacina)
-            if verifica:
-                return bool(noi)
+            if cititor_da:
+                nou, noi = _cititor_intern(nou, _citeste(conf, lipsa=True),
+                    _citeste(os.path.join(dosar, nume + '.user'), lipsa=True), pus, radacina)
+            if nume == 'ncam':
+                nou = _sloturi_ncam(nou, pus + noi, radacina, cititor_da)
+        if verifica:
+            return nou != r
+        if nou != r:
+            exista = os.path.lexists(server)
+            _scrie(server, r, nou, valideaza=lambda: activata(radacina, SETARE_CITITOR) == cititor_da and
+                _cititori_absenti(nou, radacina, cititor_da) == nou)
             if noi:
-                exista = os.path.lexists(server)
-                _scrie(server, r, nou)
                 try:
                     _scrie_cititor(marcaj, pus + noi)
                 except (OSError, ValueError):
@@ -841,29 +1105,86 @@ def _panou_si_cititor(dosar, nume, radacina, port_da, cititor_da, verifica=False
             return False
         rez['panou_cititor_eroare'] = True
     return False if verifica else rez
+
+
+def _cale_semn_pc(radacina):
+    return os.path.join(radacina or '/', 'run', 'hds-csa-pc')
+
+
+def _semn_pc(radacina, rezultat):
+    # Only CA PMT address format, no module data. Read once at connect,
+    # does not change format of an already started connection.
+    cale = _cale_semn_pc(radacina)
+    if rezultat.get('softcsa') and _boxtype_local(radacina) == b'pc':
+        os.makedirs(os.path.dirname(cale), exist_ok=True)
+        _scrie_stare(cale, True)
+        rezultat['softcsa_pc'] = True
+    elif os.path.isfile(cale):
+        os.unlink(cale)
+
+
+def _port_explicit(randuri, dvb):
+    return any(kv and kv[0] == b'listen_port' and kv[1] not in (b'', b'0')
+               for s in dvb for kv in (_rand_modul(r.split(b'#', 1)[0].split(b';', 1)[0])
+                                      for r in randuri[s['inceput'] + 1:s['sfarsit']]))
+
+
 def _boxtype_local(radacina):
     if os.name == 'nt' and os.path.isfile(radacina + '/usr/share/hdsatelit/acces-windows'):
         return b'pc-nodmx'
-    from Components.HdsPlatforma import masinaDinReguli
-    if masinaDinReguli(radacina) == 'hdspc' or (radacina == '/' and os.environ.get('HDS_PC') == '1'):
+    try:
+        from Components.HdsPlatforma import masinaDinReguli, tipPlaca
+    except ImportError:
+        # UNR1712D: FAC1612A import fallback kept together with the FAI1612A board check.
+        from HdsPlatforma import masinaDinReguli, tipPlaca
+    masina = masinaDinReguli(radacina) or tipPlaca(radacina)
+    # These cards use same demux SM1. Filters remain on receiver,
+    # but module also delivers regular CSA on local protocol link 3.
+    if masina in ('xcyber', 'gtcombo', 'gtxcombo') and _softcsa_setare(radacina) != 'dmxcsa':
+        return b'pc'
+    # RBX2012A: the HK1 RBOX R1 has no hardware demux either (kernel software demux of the USB tuners), like the PC
+    if masina in ('hdspc', 'hk1rboxr1') or (radacina == '/' and os.environ.get('HDS_PC') == '1'):
         return b'pc-nodmx'
     return b'dreambox'
 
 
+def _separa_note_dvbapi(continut):
+    """OSCam can read # and note as part of value. Keep note on separate line."""
+    if b'#' not in continut or b'\x00' in continut:
+        return continut
+    randuri, sectiuni = _sectiuni(continut)
+    for sectiune in sectiuni:
+        if sectiune['nume'] != b'dvbapi':
+            continue
+        for i in range(sectiune['inceput'] + 1, sectiune['sfarsit']):
+            rand = randuri[i]
+            valoare, semn, nota = rand.partition(b'#')
+            if not semn or not re.fullmatch(
+                    rb'[ \t]*(?:enabled|pmt_mode|extended_cw_api|boxtype)[ \t]*=[ \t]*[\w-]+[ \t]*',
+                    valoare, re.I):
+                continue
+            text = nota.rstrip(b'\r\n')
+            final = nota[len(text):]
+            randuri[i] = semn + text + (final or b'\n') + valoare.rstrip(b' \t') + final
+    return b''.join(randuri)
+
+
 def _profil_dvbapi(continut, radacina, nativ=True):
-    """Numai cheile tehnice. Nu deduce cititorii dintr-un format de acces necunoscut."""
+    """Technical keys only. Do not deduce readers from an unknown access format."""
     rez = {'softcsa': False, 'legatura_potrivita': []}
     alegere = _softcsa_setare(radacina)
     if alegere is None:
         return continut, rez
     oprita = nativ and alegere is False
+    dmx = alegere == 'dmxcsa'
     if not oprita and (not nativ or not activata(radacina) or not activata(radacina, 'config.misc.hds_acces_softcsa_om') or
-            not os.path.isfile(radacina + '/usr/share/hdsatelit/softcsa')):
+            (not dmx and not os.path.isfile(radacina + '/usr/share/hdsatelit/softcsa'))):
         return continut, rez
-    # O pagina de eroare, un format binar sau un antet ambiguu nu este INI.
+    # An error page, binary format, or ambiguous header is not INI.
     if b'\x00' in continut or any(x < 32 and x not in (9, 10, 13) or x > 126 for x in continut):
-        # Comentariile UTF-8 sunt permise; numai liniile active trebuie sa fie ASCII.
-        active = b'\n'.join(r for r in continut.splitlines() if not r.lstrip().startswith((b'#', b';')))
+        # UTF-8 comments are allowed; only active lines must be ASCII.
+        active = b'\n'.join(r for r in _separa_note_dvbapi(continut).splitlines()
+                            if not r.lstrip().startswith((b'#', b';')))
         if any(x < 32 and x not in (9, 10, 13) or x > 126 for x in active):
             return continut, rez
     randuri, sectiuni = _sectiuni(continut)
@@ -881,41 +1202,66 @@ def _profil_dvbapi(continut, radacina, nativ=True):
     if not dvb or dvb[-1]['valori'].get(b'enabled', b'0') != b'1':
         return continut, rez
     if oprita:
-        # Oprirea explicita are efect si cu potrivirea automata oprita.
+        # Explicit disabling is effective even with automatic matching disabled.
         for sectiune in reversed([s for s in _sectiuni(continut)[1] if s['nume'] == b'dvbapi']):
+            if (sectiune['valori'].get(b'boxtype') == b'pc' and _boxtype_local(radacina) == b'pc'
+                    and not _port_explicit(randuri, dvb)):
+                continut = _pune(continut, sectiune, b'boxtype', b'dreambox')
+                rez['legatura_potrivita'].append('boxtype')
             for cheie, valoare in ((b'pmt_mode', b'6'), (b'extended_cw_api', b'1')):
-                # Recitim sectiunea dupa fiecare editare: pozitiile randurilor se pot schimba.
+                # We re-read the section after each edit: row positions may change.
                 actuala = next(s for s in _sectiuni(continut)[1] if s['inceput'] == sectiune['inceput'])
                 if actuala['valori'].get(cheie) == valoare:
                     continut = _pune(continut, actuala, cheie, b'0')
                     rez['legatura_potrivita'].append(cheie.decode('ascii'))
         return continut, rez
-    # Nicio sectiune duplicata nu poate ascunde un port cerut explicit.
-    if any(kv and kv[0] == b'listen_port' and kv[1] not in (b'', b'0')
-           for s in dvb for kv in (_rand_modul(r.split(b'#', 1)[0].split(b';', 1)[0])
-                                  for r in randuri[s['inceput'] + 1:s['sfarsit']])):
+    # No duplicate section can hide an explicitly requested port.
+    if _port_explicit(randuri, dvb):
         rez['port_pastrat'] = True
         return continut, rez
-    nou = continut
+    nou = _separa_note_dvbapi(continut)
     chei = []
-    for k, v in ((b'pmt_mode', b'6'), (b'extended_cw_api', b'1'), (b'boxtype', _boxtype_local(radacina))):
+    for k, v in ((b'pmt_mode', b'0' if dmx else b'6'), (b'extended_cw_api', b'1'), (b'boxtype', _boxtype_local(radacina))):
         for s in reversed([s for s in _sectiuni(nou)[1] if s['nume'] == b'dvbapi']):
-            # Toate aparitiile cheii, inclusiv duplicate in aceeasi sectiune.
+            # All occurrences of the key, including duplicates in the same section.
             schimbat = _pune(nou, s, k, v)
             if schimbat != nou:
                 chei.append(k.decode('ascii'))
                 nou = schimbat
-    rez.update(softcsa=True, legatura_potrivita=sorted(set(chei)))
+    rez.update(softcsa=not dmx, legatura_potrivita=sorted(set(chei)))
+    if dmx:
+        rez['dmxcsa'] = True
     return nou, rez
 
 
-def potriveste_profil(dosar, nume, radacina='', nativ=True, valideaza=None):
-    """Revalidare la actualizare/start. Nu deschide .user/.server si nu schimba conturi.
+def in_dosar_programe(dosar, radacina=''):
+    """Configuration not written next to executables, not even via an alias."""
+    baza = os.path.join(radacina or os.sep, 'usr', 'softcams')
+    for normal in (os.path.abspath, os.path.realpath):
+        cale = os.path.normcase(normal(dosar))
+        programe = os.path.normcase(normal(baza))
+        if cale == programe or cale.startswith(programe + os.sep):
+            return True
+    return False
 
-    Apelantul confirma alegerea chiar inaintea scrierii. Copia si inlocuirea sunt
-    atomice; _scrie reciteste originalul si temporarul inainte de os.replace.
+
+def potriveste_profil(dosar, nume, radacina='', nativ=True, valideaza=None):
+    rez = _potriveste_profil(dosar, nume, radacina, nativ, valideaza)
+    if 'softcsa' in rez:
+        try:
+            _semn_pc(radacina, rez)
+        except (OSError, ValueError):
+            return {'eroare': True}
+    return rez
+
+
+def _potriveste_profil(dosar, nume, radacina='', nativ=True, valideaza=None):
+    """Revalidation at update/start. Do not open .user/.server and do not change accounts.
+
+    The caller confirms the choice just before writing. Copy and replace are
+    atomic; _scrie re-reads the original and temporary files before os.replace.
     """
-    if nume not in ('oscam', 'ncam') or not os.path.isabs(dosar):
+    if nume not in ('oscam', 'ncam') or not os.path.isabs(dosar) or in_dosar_programe(dosar, radacina):
         return {}
     try:
         with _lacat(dosar):
@@ -925,6 +1271,8 @@ def potriveste_profil(dosar, nume, radacina='', nativ=True, valideaza=None):
             original = _citeste(cale)
             pornita = _softcsa_setare(radacina)
             nou, rez = _profil_dvbapi(original, radacina, nativ)
+            if rez.get('softcsa') and _boxtype_local(radacina) == b'pc':
+                rez['softcsa_pc'] = True
             if valideaza is not None and not valideaza():
                 return {'anulat': True}
             def inca_admis():
@@ -932,29 +1280,176 @@ def potriveste_profil(dosar, nume, radacina='', nativ=True, valideaza=None):
                     pornita is not None and _softcsa_setare(radacina) == pornita and \
                     (not pornita or (activata(radacina) and
                     activata(radacina, 'config.misc.hds_acces_softcsa_om') and
-                    os.path.isfile(radacina + '/usr/share/hdsatelit/softcsa')))
-            _scrie(cale, original, nou, valideaza=inca_admis)
+                    (pornita == 'dmxcsa' or os.path.isfile(radacina + '/usr/share/hdsatelit/softcsa'))))
+            if _scrie(cale, original, nou, valideaza=inca_admis):
+                # Web page and screen read same report, including
+                # after a profile-only restart. Keep results independent.
+                stare = citeste_stare(dosar, radacina)
+                for cheie in ('eroare', 'fara_local', 'port_pastrat'):
+                    stare.pop(cheie, None)
+                stare.update(rez)
+                try:
+                    _scrie_stare(os.path.join(dosar, STARE), stare)
+                except OSError:
+                    # Configuration already saved. Report must not
+                    # prevent module from reloading profile.
+                    pass
             return rez
     except (OSError, ValueError):
         return {'eroare': True}
 
 
+def _cititoare_directe(continut):
+    """Versioned launchers read the selected file directly, without the private import step."""
+    randuri, sectiuni = _sectiuni(continut)
+    parti, cursor = [], 0
+    for sectiune in sectiuni:
+        v = sectiune['valori']
+        if (sectiune['nume'] != b'reader' or v.get(b'enable', b'1') != b'1'
+                or v.get(b'protocol', b'').lower() not in (b'cccam', b'cccam_ext', b'cccam_mcs')
+                or v.get(b'inactivitytimeout') != b'1'):
+            continue
+        # Edit each block in isolation. Keep all other line indices and bytes intact.
+        start, end = sectiune['inceput'], sectiune['sfarsit']
+        bloc = b''.join(randuri[start:end])
+        local = {'inceput': 0, 'sfarsit': end - start}
+        bloc = _pune(bloc, local, b'inactivitytimeout', b'0')
+        bloc = _pune(bloc, local, b'ccckeepalive', b'1')
+        parti.extend(randuri[cursor:start])
+        parti.append(bloc)
+        cursor = end
+    parti.extend(randuri[cursor:])
+    return b''.join(parti)
+
+
+def potriveste_cititoare_directe(dosar, radacina, valideaza=None):
+    def admis():
+        return (valideaza is None or valideaza()) and activata(radacina)
+
+    if os.path.isabs(dosar) and admis():
+        with _lacat(dosar):
+            server = os.path.join(dosar, 'oscam.server')
+            vechi = _citeste(server, lipsa=True)
+            _scrie(server, vechi, _cititoare_directe(vechi), valideaza=admis)
+
+
+# OSW2012A: oscam.conf / ncam.conf with a section written twice ([global], [dvbapi], [webif], [streamrelay] ... each
+# once more lower in the file, e.g. a whole starting configuration pasted under an older one). Every section of these
+# files is single; the module reads the file top to bottom, so for a key repeated in a later copy of a section the
+# LAST value counts (seen on the H8.2H Plus: logfile of the second [global] in use), except the "+" (HTTPS) of
+# httpport, which stays once set (the same receiver serves HTTPS on "+8888" then "8888"). Before each module start
+# the copies are folded into the first one, with the values the module really uses; the old file stays next to it
+# (<file>.hds-acces-local-<hash>). The .server / .user files (where [reader] / [account] repeat) are never touched.
+_SECTIUNI_REPETABILE = frozenset((b'reader', b'account'))
+
+
+def _rand_cheie(rand):
+    """Lower-case key of a 'key = value' line, or None (comment, empty line, header)."""
+    r = rand.strip()
+    if not r or r.startswith((b'#', b';', b'[')) or b'=' not in r:
+        return None
+    return r.split(b'=', 1)[0].strip().lower() or None
+
+
+def _valoare_neta(rand):
+    return rand.split(b'=', 1)[1].split(b'#', 1)[0].strip()
+
+
+def uneste_sectiuni_dublate(continut):
+    """(new content, [section names folded]) for a configuration whose single sections appear more than once;
+    (content, []) when nothing repeats. Only key lines and headers of the later copies go away; comments stay."""
+    randuri, sectiuni = _sectiuni(continut)
+    pe_nume = {}
+    for s in sectiuni:
+        if s['nume'] not in _SECTIUNI_REPETABILE:
+            pe_nume.setdefault(s['nume'], []).append(s)
+    dublate = {n: l for n, l in pe_nume.items() if len(l) > 1}
+    if not dublate:
+        return continut, []
+    nl = b'\r\n' if b'\r\n' in continut else b'\n'
+    sterse, inlocuite, adaugate = set(), {}, {}
+    for nume, lista in dublate.items():
+        castig, ordine, ssl = {}, [], False
+        for s in lista:
+            for i in range(s['inceput'] + 1, s['sfarsit']):
+                k = _rand_cheie(randuri[i])
+                if k is None:
+                    continue
+                if k not in castig:
+                    ordine.append(k)
+                castig[k] = randuri[i].rstrip(b'\r\n')
+                if nume == b'webif' and k == b'httpport' and _valoare_neta(randuri[i]).startswith(b'+'):
+                    ssl = True
+        if ssl and b'httpport' in castig:
+            v = _valoare_neta(castig[b'httpport'])
+            if v and v != b'0' and not v.startswith(b'+'):
+                castig[b'httpport'] = re.sub(rb'=([ \t]*)', lambda m: b'=' + m.group(1) + b'+',
+                    castig[b'httpport'], count=1)
+        prima = lista[0]
+        in_prima = set()
+        ultima_cheie = prima['inceput']
+        for i in range(prima['inceput'] + 1, prima['sfarsit']):
+            k = _rand_cheie(randuri[i])
+            if k is None:
+                continue
+            ultima_cheie = i
+            in_prima.add(k)
+            if randuri[i].rstrip(b'\r\n') != castig[k]:
+                inlocuite[i] = castig[k] + nl
+        adaugate[ultima_cheie] = [castig[k] + nl for k in ordine if k not in in_prima]
+        for s in lista[1:]:
+            sterse.add(s['inceput'])
+            for i in range(s['inceput'] + 1, s['sfarsit']):
+                if _rand_cheie(randuri[i]) is not None:
+                    sterse.add(i)
+    iesire = []
+    for i, rand in enumerate(randuri):
+        if i not in sterse:
+            rand = inlocuite.get(i, rand)
+            if i in adaugate and adaugate[i] and not rand.endswith((b'\n', b'\r')):
+                rand += nl
+            iesire.append(rand)
+        iesire.extend(adaugate.get(i, ()))
+    return b''.join(iesire), sorted(n.decode('ascii', 'replace') for n in dublate)
+
+
+def _uneste_dublate(dosar, nume, verifica=False):
+    """Folds the repeated sections of <dosar>/<nume>.conf in place (with the side copy). With verifica=True only says
+    whether there is anything to fold. Returns the folded section names."""
+    cale = os.path.join(dosar, nume + '.conf')
+    if not os.path.isfile(cale) or os.path.islink(cale):
+        return []
+    try:
+        vechi = _citeste(cale)
+    except (OSError, ValueError):
+        if verifica:
+            return []
+        raise
+    nou, unite = uneste_sectiuni_dublate(vechi)
+    if unite and not verifica:
+        _scrie(cale, vechi, nou)
+    return unite
+
+
 def potriveste(dosar, nume, radacina='', nativ=True):
-    """OSCam/NCam; apelat numai la pornire, sub lacat, fara date private in rezultat."""
-    if nume not in ('oscam', 'ncam') or not os.path.isabs(dosar):
+    """OSCam/NCam; called only at startup, under lock, no private data in result."""
+    if nume not in ('oscam', 'ncam') or not os.path.isabs(dosar) or in_dosar_programe(dosar, radacina):
         return {}
     automat = activata(radacina)
     ciclu = ciclu_cerut(radacina)
     port_da = activata(radacina, SETARE_PORT_PANOU)
     cititor_da = activata(radacina, SETARE_CITITOR)
     oprita = nativ and _softcsa_setare(radacina) is False
-    # Verificarea ciclului, portul panoului si cititorul intern sunt alegeri aparte ale utilizatorului: merg si cu
-    # potrivirea automata oprita. Atunci, cand nu e nimic de facut, nu se scrie nimic (nici lacatul, nici starea).
+    # Cycle check, panel port, and internal reader are separate user choices: they work even with automatic matching
+    # disabled. In that case, when there is nothing to do, nothing is written (neither the lock nor the state).
     if not oprita and not automat and not ciclu and not os.path.lexists(os.path.join(dosar, STARE_CICLU % nume)) and \
-            not _panou_si_cititor(dosar, nume, radacina, port_da, cititor_da, verifica=True):
+            not _panou_si_cititor(dosar, nume, radacina, port_da, cititor_da, verifica=True) and \
+            not _uneste_dublate(dosar, nume, verifica=True):
         return {'oprit': True}
     try:
         with _lacat(dosar):
+            # OSW2012A: repeated sections folded first, so every later step sees one section of each
+            unite = _uneste_dublate(dosar, nume)
             if oprita:
                 cale_conf = os.path.join(dosar, nume + '.conf')
                 original = _citeste(cale_conf)
@@ -964,11 +1459,14 @@ def potriveste(dosar, nume, radacina='', nativ=True):
             extra = _panou_si_cititor(dosar, nume, radacina, port_da, cititor_da)
             rezultat = _potriveste(dosar, nume, radacina, nativ, automat, ciclu)
             rezultat.update(extra)
+            if unite:
+                rezultat['sectiuni_unite'] = unite
+            _semn_pc(radacina, rezultat)
             cale = os.path.join(dosar, STARE)
             _scrie_stare(cale, rezultat)
             return rezultat
     except (OSError, ValueError):
-        # Nici exceptia nu se afiseaza: poate contine un rand al configurarii.
+        # The exception is not displayed either: it may contain a configuration line.
         try:
             _scrie_stare(os.path.join(dosar, STARE), {'eroare': True})
         except (OSError, ValueError):
@@ -977,7 +1475,7 @@ def potriveste(dosar, nume, radacina='', nativ=True):
 
 
 def _info_ciclu(ciclu, al_tau, inainte, dupa):
-    """Numai numere si stari: sistemele verificate, cheia oprita de utilizator, schimbarea facuta acum."""
+    """Numbers and states only: checked systems, key disabled by user, change made now."""
     rez = {}
     if ciclu and not al_tau:
         rez['ciclu'] = ['%04X' % c for c in ciclu]
@@ -989,7 +1487,7 @@ def _info_ciclu(ciclu, al_tau, inainte, dupa):
 
 
 def _scrie_conf(conf, original, nou, cale_ciclu, marcaj, marcaj_nou):
-    """Configurarea, apoi ce a pus imaginea; daca acesta nu se poate scrie, configurarea revine."""
+    """Configuration, then what the image added; if the latter cannot be written, the configuration reverts."""
     scris = _scrie(conf, original, nou)
     if marcaj_nou != marcaj:
         try:
@@ -1002,11 +1500,54 @@ def _scrie_conf(conf, original, nou, cale_ciclu, marcaj, marcaj_nou):
 
 
 def _numai_ciclu(conf, original_conf, cale_ciclu, marcaj, ciclu, rezultat, nume=''):
-    """Potrivirea automata oprita sau fara DVB API: numai verificarea ciclului."""
+    """Automatic matching disabled or no DVB API: cycle check only."""
     c, marcaj_nou, al_tau = _ciclu(original_conf, marcaj, ciclu, nume)
     _scrie_conf(conf, original_conf, c, cale_ciclu, marcaj, marcaj_nou)
     rezultat.update(_info_ciclu(ciclu, al_tau, original_conf, c))
     return rezultat
+
+
+def _cititoare_pentru_acces(server, nume):
+    """Return usable sections and the number of disabled NCam network templates."""
+    original = _citeste(server, lipsa=True)
+    randuri, sectiuni = _sectiuni(original)
+    if nume != 'ncam':
+        return sectiuni, 0
+    pastrate = []
+    exemple_oprite = 0
+    schimbat = False
+    for s in sectiuni:
+        v = s['valori']
+        if s['nume'] != b'reader' or not re.fullmatch(rb'host[ \t]*,[ \t]*port', v.get(b'device', b''), re.I):
+            pastrate.append(s)
+            continue
+        protocol = v.get(b'protocol', b'').lower().decode('ascii', 'replace')
+        if protocol not in _RETEA_EXEMPLE:
+            pastrate.append(s)
+            continue
+        # Both the menu and the launch script may prepare the same file.
+        # Report the resulting state even when the second pass changes nothing.
+        activ = v.get(b'enable', b'1')
+        if activ == b'0':
+            exemple_oprite += 1
+            continue
+        if activ != b'1':
+            continue
+        # Keep line indexes stable across sections, including repeated labels.
+        start = s['inceput']
+        if b'enable' in v:
+            for i in range(s['sfarsit'] - 1, start, -1):
+                if re.match(rb'[ \t]*enable[ \t]*=', randuri[i], re.I):
+                    randuri[i] = randuri[i].replace(b'1', b'0', 1)
+                    break
+        else:
+            nl = b'\r\n' if randuri[start].endswith(b'\r\n') else b'\n'
+            randuri[start] += b'enable = 0' + nl
+        exemple_oprite += 1
+        schimbat = True
+    if schimbat:
+        _scrie(server, original, b''.join(randuri))
+    return pastrate, exemple_oprite
 
 
 def _potriveste(dosar, nume, radacina, nativ=True, automat=True, ciclu=()):
@@ -1020,34 +1561,44 @@ def _potriveste(dosar, nume, radacina, nativ=True, automat=True, ciclu=()):
         return _numai_ciclu(conf, original_conf, cale_ciclu, marcaj, ciclu, {'oprit': True}, nume)
     user_exista = os.path.lexists(user)
     u = original_user = _citeste(user, lipsa=True)
-    r = _citeste(server, lipsa=True)
+    cititoare, exemple_oprite = _cititoare_pentru_acces(server, nume)
+    raport = {'exemple_oprite': exemple_oprite} if exemple_oprite else {}
     _, sectiuni = _sectiuni(c)
     dvb = [s for s in sectiuni if s['nume'] == b'dvbapi']
-    # O configurare fara DVB API este tratata de ecranul dedicat activarii lui.
+    # A configuration without DVB API is handled by the screen dedicated to its activation.
     if not dvb or dvb[-1]['valori'].get(b'enabled', b'0') != b'1':
-        return _numai_ciclu(conf, original_conf, cale_ciclu, marcaj, ciclu, {'fara_local': True}, nume)
-    softcsa = nativ and _softcsa_setare(radacina) is True and os.path.isfile(radacina + '/usr/share/hdsatelit/softcsa') and \
+        raport['fara_local'] = True
+        return _numai_ciclu(conf, original_conf, cale_ciclu, marcaj, ciclu, raport, nume)
+    alegere = _softcsa_setare(radacina) if nativ else None
+    softcsa = alegere is True and os.path.isfile(radacina + '/usr/share/hdsatelit/softcsa') and \
         activata(radacina, 'config.misc.hds_acces_softcsa_om')
-    # Un port de ascultare este o legatura externa ceruta explicit. Nu il taiem.
-    port = dvb[-1]['valori'].get(b'listen_port', b'0')
-    softcsa = softcsa and port in (b'', b'0')
+    # A listening port is an explicitly requested external link. We do not cut it.
+    port_explicit = _port_explicit(c.splitlines(keepends=True), dvb)
+    softcsa = softcsa and not port_explicit
     chei = []
+    if alegere == 'dmxcsa':
+        c, profil = _profil_dvbapi(c, radacina, nativ)
+        chei = profil['legatura_potrivita']
     if softcsa:
+        c = _separa_note_dvbapi(c)
         for k, v in ((b'pmt_mode', b'6'), (b'extended_cw_api', b'1'),
                      (b'boxtype', _boxtype_local(radacina))):
             for s in reversed([s for s in _sectiuni(c)[1] if s['nume'] == b'dvbapi']):
-                if s['valori'].get(k) != v:
-                    c = _pune(c, s, k, v)
+                nou = _pune(c, s, k, v)
+                if nou != c:
+                    c = nou
                     chei.append(k.decode('ascii'))
         dvb = [s for s in _sectiuni(c)[1] if s['nume'] == b'dvbapi']
     local = dvb[-1]['valori'].get(b'user', b'dvbapi') or b'dvbapi'
     grupuri, absente, locale, necunoscute = set(), 0, 0, 0
-    for s in _sectiuni(r)[1]:
+    for s in cititoare:
         v = s['valori']
         if s['nume'] != b'reader':
             continue
         grupuri.update(_grupuri(v.get(b'group', b'')))
         if v.get(b'enable', b'1') == b'0':
+            if s.get('pauza_sci') and v.get(b'protocol', b'').lower() == b'internal':
+                absente += 1
             continue
         protocol = v.get(b'protocol', b'').decode('ascii', 'ignore').lower()
         if protocol in _LOCALE:
@@ -1058,7 +1609,7 @@ def _potriveste(dosar, nume, radacina, nativ=True, automat=True, ciclu=()):
         elif protocol not in _RETEA:
             necunoscute += 1
     if softcsa and not grupuri:
-        # Un cont local este necesar si cand accesurile vor fi importate mai tarziu.
+        # A local account is necessary even when accesses will be imported later.
         grupuri = {1}
     adaugate, schimbat, cont_creat = set(), False, False
     if grupuri:
@@ -1099,8 +1650,8 @@ def _potriveste(dosar, nume, radacina, nativ=True, automat=True, ciclu=()):
         c, crc_schimbat = _crc_icam(c)
     inainte_ciclu = c
     c, marcaj_nou, al_tau = _ciclu(c, marcaj, ciclu, nume)
-    # Contul este pregatit inaintea legaturii. La eroare revenim numai peste
-    # octetii scrisi de noi, niciodata peste un import facut intre timp.
+    # The account is prepared before the link. On error, we revert only over
+    # the bytes written by us, never over an import made in the meantime.
     schimbat = _scrie(user, original_user, u)
     try:
         _scrie_conf(conf, original_conf, c, cale_ciclu, marcaj, marcaj_nou)
@@ -1115,14 +1666,15 @@ def _potriveste(dosar, nume, radacina, nativ=True, automat=True, ciclu=()):
         'cont_schimbat': schimbat, 'fara_asteptare': asteptare,
         'asteptare_schimbata': wait_schimbat, 'cititoare_absente': absente,
         'softcsa': softcsa, 'legatura_potrivita': sorted(set(chei)),
-        'cont_creat': cont_creat, 'port_pastrat': bool(port not in (b'', b'0')),
+        'cont_creat': cont_creat, 'port_pastrat': port_explicit,
         'icam_crc_schimbat': crc_schimbat}
+    rezultat.update(raport)
     rezultat.update(_info_ciclu(ciclu, al_tau, inainte_ciclu, c))
     return rezultat
 
 
 def revino(cale, copie):
-    """Revenire explicita dintr-o copie alaturata, verificata, cu salvarea starii de acum."""
+    """Explicit revert from a verified side-by-side copy, saving the current state."""
     prefix = cale + '.hds-acces-local-'
     if not copie.startswith(prefix) or not re.fullmatch(r'[0-9a-f]{16}', copie[len(prefix):]):
         return False
@@ -1138,7 +1690,7 @@ def revino(cale, copie):
 
 
 def _scrie_stare(cale, rezultat):
-    # Raportul contine numai numere si stari. Nu se fac copii ale raportului.
+    # The report contains only numbers and states. No copies of the report are made.
     try:
         if json.loads(_citeste(cale)) == rezultat:
             return
@@ -1155,7 +1707,7 @@ def _scrie_stare(cale, rezultat):
 
 
 def _stare_ciclu(rezultat):
-    """Numai cheile verificarii ciclului, verificate: CAID-uri de patru cifre hexa si o stare da/nu."""
+    """Cycle check keys only, verified: four-digit hex CAIDs and a yes/no state."""
     rez = {}
     ciclu = rezultat.get('ciclu')
     if isinstance(ciclu, list) and 0 < len(ciclu) <= 32 and \
@@ -1188,7 +1740,7 @@ def citeste_stare(dosar, radacina=''):
 
 
 def _stare_extra(rezultat):
-    """Numai cheile OSP0412A, verificate: porturi intre 1 si 65535 si cai /dev/sciN."""
+    """OSP0412A keys only, verified: ports between 1 and 65535 and /dev/sciN paths."""
     rez = {}
     for cheie in ('panou_pereche_refacuta', 'panou_pereche_incompleta'):
         if rezultat.get(cheie) is True:
@@ -1206,6 +1758,9 @@ def _stare_extra(rezultat):
 def _text_extra(stare, traduce):
     extra, rez = _stare_extra(stare), []
     _ = traduce
+    exemple = stare.get('exemple_oprite')
+    if type(exemple) is int and exemple > 0:
+        rez.append(_('Cititoare oprite: %d. Adresa și portul au rămas necompletate.') % exemple)
     if extra.get('panou_pereche_refacuta'):
         rez.append(_('Panoul web avea un nume fără parolă. Configurarea a fost refăcută pentru accesul local fără parolă.'))
     if extra.get('panou_pereche_incompleta'):
@@ -1238,7 +1793,9 @@ def text(stare, traduce=lambda x: x):
     if stare.get('fara_local'):
         return ' '.join(_text_ciclu(stare, traduce) + _text_extra(stare, traduce))
     parti = []
-    if stare.get('softcsa'):
+    if stare.get('softcsa') and stare.get('softcsa_pc') is True:
+        parti.append(traduce('SoftCSA') + ' (PMT 6, extended_cw_api = 1, boxtype = pc).')
+    elif stare.get('softcsa'):
         parti.append(traduce('Legătura locală potrivită pentru SoftCSA: PMT 6, cuvinte extinse 1, protocol receptor.'))
     if stare.get('cont_creat'):
         parti.append(traduce('Contul local lipsă a fost creat.'))
@@ -1252,9 +1809,37 @@ def text(stare, traduce=lambda x: x):
     return ' '.join(parti + _text_ciclu(stare, traduce) + _text_extra(stare, traduce))
 
 
+def jurnal_adaptor(dosar):
+    """Replace the adapter's terminal-only default once, keeping user log destinations."""
+    cale = os.path.join(dosar, 'oscam.conf')
+    if not os.path.isfile(cale) or os.path.islink(cale):
+        return
+    with _lacat(dosar):
+        vechi = _citeste(cale)
+        randuri, sectiuni = _sectiuni(vechi)
+        globale = [s for s in sectiuni if s['nume'] == b'global']
+        if len(globale) != 1:
+            return
+        s = globale[0]
+        # A semicolon can separate multiple log destinations. Check the full value.
+        for rand in randuri[s['inceput'] + 1:s['sfarsit']]:
+            pereche = _rand_modul(rand)
+            if pereche and pereche[0] == b'logfile' and pereche[1] not in (b'', b'/dev/tty'):
+                return
+        nou = _pune(vechi, s, b'logfile', b'/tmp/oscam.log')
+        if s['valori'].get(b'disablelog', b'0') != b'0':
+            nou = _pune(nou, s, b'disablelog', b'0')
+        limita = s['valori'].get(b'maxlogsize', b'')
+        if not limita.isdigit() or not limita.strip(b'0'):
+            nou = _pune(nou, s, b'maxlogsize', b'1000')
+        _scrie(cale, vechi, nou)
+
+
 if __name__ == '__main__':
     import sys
-    if len(sys.argv) in (3, 4):
+    if len(sys.argv) == 3 and sys.argv[1] == '--jurnal-adaptor':
+        jurnal_adaptor(sys.argv[2])
+    elif len(sys.argv) in (3, 4):
         rezultat = potriveste(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) == 4 else '')
         if rezultat:
             print('[HdsAccesLocal] ' + text(rezultat))

@@ -1,25 +1,25 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""PAD-ul posturilor DAB / DAB+: textul postului (DLS) si imaginile lui (MOT SlideShow). Facut de hdsatelit.com, scris de la zero.
+"""DAB / DAB+ station PAD: station text (DLS) and its images (MOT SlideShow). Made by hdsatelit.com, written from scratch.
 
-Surse: ETSI EN 300 401 (7.4: PAD, F-PAD, X-PAD, lista CI, DLS), ETSI TS 102 563 (PAD in elementul DSE al AU-ului AAC),
-ETSI EN 301 234 (MOT: grupuri de date, antet, corp, segmente), ETSI TS 101 499 (SlideShow), ETSI TS 101 756 (seturile de
-caractere: EBU Latin, tabelul 1).
+Sources: ETSI EN 300 401 (7.4: PAD, F-PAD, X-PAD, CI list, DLS), ETSI TS 102 563 (PAD in AAC AU DSE element),
+ETSI EN 301 234 (MOT: data groups, header, body, segments), ETSI TS 101 499 (SlideShow), ETSI TS 101 756 (character
+sets: EBU Latin, table 1).
 
-Unde sta PAD-ul:
-  DAB (MP2)  la coada cadrului: F-PAD = ultimii 2 octeti; inaintea lui ScF-CRC (2 sau 4 octeti); inaintea lui X-PAD-ul,
-             cu octetii in ordine inversa (primul octet logic e cel lipit de ScF-CRC). Lungimea X-PAD-ului nu e scrisa:
-             o da lista CI.
-  DAB+       in elementul DSE cu care incepe AU-ul (id 4): count (si esc_count la 255), apoi octetii PAD-ului, tot cu
-             F-PAD-ul la coada si X-PAD-ul inversat, de lungime exacta.
+Where PAD resides:
+  DAB (MP2) at the end of the frame: F-PAD = last 2 bytes; before it ScF-CRC (2 or 4 bytes); before it the X-PAD, with
+             bytes in reverse order (the first logical byte is the one glued to ScF-CRC). X-PAD length is not written:
+             given by the CI
+  list. DAB+ in the DSE element that starts the AU (id 4): count (and esc_count at 255), then PAD bytes, also with
+             F-PAD at the end and reversed X-PAD, of exact length.
 
-Iesirea (pentru ecranul radio si pagina web): un dosar pe post, RADACINA/<feed>-<SID hex>/, cu `text` (UTF-8) si
-`imagine.jpg` sau `imagine.png`, scrise numai cand se schimba, printr-un fisier .tmp si os.rename (cine citeste vede
-mereu fisierul vechi intreg sau pe cel nou intreg). Pe receptoarele slabe: o singura trecere pe cadru, felii mici
-(X-PAD-ul are cel mult 196 de octeti), nicio copie a cadrului de sunet; imaginea se lipeste o data, la sfarsit.
+Output (for the radio screen and web page): one folder per channel, ROOT/<feed>-<SID hex>/, with `text` (UTF-8)
+and `imagine.jpg` or `imagine.png`, written only when changed, through a .tmp file and os.rename (whoever reads
+always sees the old complete file or the new complete file). On weak receivers: a single pass per frame, small
+slices (X-PAD has at most 196 bytes), no copy of the sound frame; the image is joined once, at the end.
 
-Merge pe Python 3 si pe Python 2.7 (octetii se citesc din bytearray, ca indexul sa dea numere)."""
+Works on Python 3 and Python 2.7 (bytes are read from bytearray, so index returns numbers)."""
 from __future__ import division
 
 import binascii
@@ -27,19 +27,19 @@ import os
 import zlib
 
 RADACINA = "/tmp/hds-dab"
-# pus de setarea „Imaginile posturilor DAB” pe Nu (Components/HdsRadioSetari.py); releul nu mai strange atunci imaginile
+# set by the "DAB station images" setting to No (Components/HdsRadioSetari.py); the relay then stops collecting images
 FARA_IMAGINI = "/tmp/hds-dab-fara-imagini"
 
-LUNG_CI = (4, 6, 8, 12, 16, 24, 32, 48)        # indexul de 3 biti al unui CI din X-PAD-ul variabil
-X_PAD_MAX = 196                                 # cel mai lung X-PAD posibil: 4 CI + 4 x 48
+LUNG_CI = (4, 6, 8, 12, 16, 24, 32, 48)        # 3-bit index of a CI from the variable X-PAD
+X_PAD_MAX = 196                                 # longest possible X-PAD: 4 CI + 4 x 48
 APP_DGLI, APP_DLS, APP_DLS_CONT, APP_MOT, APP_MOT_CONT = 1, 2, 3, 12, 13
 _CONTINUARE = {APP_DGLI: APP_DGLI, APP_DLS: APP_DLS_CONT, APP_DLS_CONT: APP_DLS_CONT,
                APP_MOT: APP_MOT_CONT, APP_MOT_CONT: APP_MOT_CONT}
-GRUP_MAX = 16 * 1024                            # un grup de date MOT din X-PAD (segmentul are cel mult 8191 de octeti)
-IMAGINE_MAX = 256 * 1024                        # SlideShow cere cel mult 50 KB; peste plafon obiectul se arunca
-OBIECTE_MAX = 2                                 # obiecte MOT in lucru deodata (in mod obisnuit unul)
+GRUP_MAX = 16 * 1024                            # a MOT data group from X-PAD (segment has at most 8191 bytes)
+IMAGINE_MAX = 256 * 1024                        # SlideShow requires at most 50 KB; above the limit the object is discarded
+OBIECTE_MAX = 2                                 # MOT objects in progress simultaneously (usually one)
 
-# MP2: kbit/s dupa indexul din antet (Layer II), MPEG-1 la 48 kHz si MPEG-2 la 24 kHz
+# MP2: kbit/s from header index (Layer II), MPEG-1 at 48 kHz and MPEG-2 at 24 kHz
 _KBIT_MPEG1 = (0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384, 0)
 _KBIT_MPEG2 = (0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0)
 
@@ -47,7 +47,7 @@ try:
     _crc = binascii.crc_hqx
 
     def _crc_bun(d):
-        """CRC-CCITT (pornire FFFF, complementat, la coada): peste date + CRC iese mereu 0x1D0F."""
+        """CRC-CCITT (start FFFF, complemented, at the end): over data + CRC always outputs 0x1D0F."""
         return len(d) > 2 and _crc(bytes(d), 0xFFFF) == 0x1D0F
 except AttributeError:                          # pragma: no cover (binascii fara crc_hqx)
     def _crc_bun(d):
@@ -60,9 +60,9 @@ except AttributeError:                          # pragma: no cover (binascii far
         return len(d) > 2 and c == ((d[-2] << 8) | d[-1])
 
 
-# ---------------------------------------------------------------- seturile de caractere
-# EBU Latin (TS 101 756, tabelul 1): codurile care nu sunt ASCII. 0x0A (sfarsit de rand preferat) si 0x0B (sfarsitul
-# titlului) devin spatiu; 0x00 si 0x1F (despartire in silabe) dispar.
+# ---------------------------------------------------------------- EBU Latin character
+# sets (TS 101 756, table 1): codes that are not ASCII. 0x0A (preferred line break) and 0x0B (end of title)
+# become space; 0x00 and 0x1F (syllable hyphenation) disappear.
 _EBU_DIFERIT = {
     0x00: u"", 0x01: u"Ę", 0x02: u"Į", 0x03: u"Ų", 0x04: u"Ă", 0x05: u"Ė", 0x06: u"Ď",
     0x07: u"Ș", 0x08: u"Ț", 0x09: u"Ċ", 0x0A: u" ", 0x0B: u" ", 0x0C: u"Ġ", 0x0D: u"Ĺ",
@@ -85,7 +85,7 @@ EBU_LATIN = dict(_EBU_DIFERIT)
 for _i, _c in enumerate(_EBU_80):
     EBU_LATIN[0x80 + _i] = _c
 del _i, _c
-# latin-1 da chr(x) pentru fiecare octet, apoi un singur translate pune literele EBU (in C)
+# latin-1 gives chr(x) for each byte, then a single translate puts EBU letters (in C)
 _EBU_TABEL = dict((k, v) for k, v in EBU_LATIN.items())
 _CONTROL = {0x00: None, 0x0A: u" ", 0x0B: u" ", 0x1F: None, 0x0D: u" ", 0x09: u" "}
 
@@ -93,7 +93,7 @@ SET_EBU, SET_LATIN1, SET_UCS2, SET_UTF8 = 0, 4, 6, 15
 
 
 def decodeaza_text(octeti, setul):
-    """Octetii unei etichete DAB -> text unicode pe un singur rand."""
+    """Bytes of a DAB label -> unicode text on a single line."""
     b = bytes(bytearray(octeti))
     if setul == SET_EBU:
         t = b.decode("latin-1").translate(_EBU_TABEL)
@@ -103,7 +103,7 @@ def decodeaza_text(octeti, setul):
         t = b[:len(b) // 2 * 2].decode("utf-16-be", "replace")
     elif setul == SET_LATIN1:
         t = b.decode("latin-1")
-    else:                                       # set nestandard: UTF-8 daca se potriveste, altfel Latin-1
+    else:                                       # non-standard set: UTF-8 if it fits, otherwise Latin-1
         try:
             t = b.decode("utf-8")
         except UnicodeDecodeError:
@@ -111,9 +111,9 @@ def decodeaza_text(octeti, setul):
     return u" ".join(t.translate(_CONTROL).split())
 
 
-# ---------------------------------------------------------------- unde se scrie
+# ---------------------------------------------------------------- where it is written
 def curata_id(feed_id):
-    """La fel ca releu_dab.curata_id (si buchete._curata_id)."""
+    """Same as releu_dab.curata_id (and bouquets._clean_id)."""
     return "".join(ch for ch in str(feed_id or "") if ch.isalnum() or ch in "_-.")[:64]
 
 
@@ -122,7 +122,7 @@ def dosar_post(feed_id, sid, radacina=None):
 
 
 def sid_din_text(text):
-    """SID-ul din calea releului, ca releu_dab.sid_din_cale: zecimal (asa scrie buchetul), 0x... sau hex."""
+    """SID from the relay path, as releu_dab.sid_din_cale: decimal (that's how the bouquet writes it), 0x... or hex."""
     t = str(text).split(".", 1)[0].strip()
     if not t:
         raise ValueError("SID gol")
@@ -138,8 +138,8 @@ def sid_din_text(text):
 
 
 def dosar_din_cale(cale, radacina=None):
-    """Calea unei referinte de post DAB al releului din satelit (http://127.0.0.1:<port>/dab/<feed>/<SID>[.ts], cu
-    sau fara %3a) -> dosarul postului, sau None pentru orice altceva (/dab/<feed>/lista, T2, stickul USB, alt flux)."""
+    """Path of a relay DAB station reference from satellite (http://127.0.0.1:<port>/dab/<feed>/<SID>[.ts], with
+    or without %3a) -> station folder, or None for anything else (/dab/<feed>/list, T2, USB stick, other stream)."""
     try:
         text = cale.decode("utf-8", "replace") if isinstance(cale, bytes) else u"%s" % cale
     except Exception:
@@ -162,7 +162,7 @@ def dosar_din_cale(cale, radacina=None):
 
 
 def imagine_din_dosar(dosar):
-    """Calea imaginii postului (cea mai noua dintre imagine.jpg si imagine.png), sau "" cand nu e niciuna."""
+    """Path of the station image (the newest between imagine.jpg and imagine.png), or "" when none exists."""
     if not dosar:
         return ""
     alese = ("", -1.0)
@@ -186,7 +186,7 @@ def text_din_dosar(dosar):
 
 
 def sterge_dosar(dosar):
-    """Textul si imaginile unui post (sau ale tuturor, cu dosarul radacina), fara sa cada daca lipsesc."""
+    """Text and images of a station (or all, with root folder), without crashing if missing."""
     if not dosar:
         return
     try:
@@ -221,9 +221,9 @@ def scrie_atomic(cale, date):
     _inlocuieste(tmp, cale)
 
 
-# ---------------------------------------------------------------- MP2: unde e PAD-ul in cadru
+# ---------------------------------------------------------------- MP2: where the PAD is in the frame
 def lungime_mp2(antet):
-    """Antetul MPEG audio Layer II (4 octeti, bytearray) -> (lungimea cadrului, lungimea ScF-CRC), sau None."""
+    """MPEG audio Layer II header (4 bytes, bytearray) -> (frame length, ScF-CRC length), or None."""
     if antet[0] != 0xFF or (antet[1] & 0xE6) != 0xE4:          # sincronizare, Layer II
         return None
     mpeg1 = antet[1] & 0x08
@@ -239,10 +239,10 @@ def lungime_mp2(antet):
     return lung, scf
 
 
-# ---------------------------------------------------------------- decodorul
+# ---------------------------------------------------------------- decoder
 class DecodorPad(object):
-    """Un post: cadre MP2 (din_mp2) sau AU-uri DAB+ (din_au) -> text si imagine in `dosar`.
-    imagini=False: MOT nu se mai reasambleaza deloc (setarea „Imaginile posturilor DAB” pe Nu); textul ramane."""
+    """A channel: MP2 frames (din_mp2) or DAB+ AUs (din_au) -> text and image in `dosar`.
+    images=False: MOT is no longer reassembled at all (setting "DAB channel images" to No); text remains."""
 
     def __init__(self, dosar=None, imagini=True):
         self.dosar = dosar
@@ -251,21 +251,21 @@ class DecodorPad(object):
         self.text_scris = None
         self.imagine_crc = None
         self.contoare = {"pad": 0, "dls": 0, "dls_rele": 0, "mot_grupuri": 0, "mot_rele": 0, "imagini": 0}
-        self._cont = None                      # (aplicatia de continuare, lungimea) din X-PAD-ul de dinainte
-        self._dls = None                       # grupul DLS in lucru (bytearray)
+        self._cont = None                      # (continuation application, length) from the previous X-PAD
+        self._dls = None                       # DLS group in progress (bytearray)
         self._dls_toggle = None
-        self._dls_seg = {}                     # numar -> (octeti, ultimul)
+        self._dls_seg = {}                     # number -> (bytes, last)
         self._dls_set = SET_EBU
-        self._mot = None                       # grupul MOT in lucru
+        self._mot = None                       # MOT group in progress
         self._mot_lung = 0
         self._dgli = 0
-        self._obiecte = {}                     # ID de transport -> obiect MOT in lucru
-        self._refuzate = []                    # ID-uri de transport ale obiectelor care nu sunt imagini
-        self._mp2 = None                       # cadru MP2 de 48 ms (24 kHz), strans din doua CIF-uri
+        self._obiecte = {}                     # Transport ID -> MOT object in progress
+        self._refuzate = []                    # Transport IDs of objects that are not images
+        self._mp2 = None                       # 48 ms MP2 frame (24 kHz), compressed from two CIFs
 
-    # ------------------------------------------------------------ intrarile
+    # ------------------------------------------------------------ inputs
     def din_mp2(self, cif):
-        """Un CIF al subcanalului MP2 (24 ms). La 48 kHz e chiar un cadru; la 24 kHz cadrul tine doua CIF-uri."""
+        """One CIF of the MP2 subchannel (24 ms). At 48 kHz it is exactly one frame; at 24 kHz the frame holds two CIFs."""
         n = len(cif)
         if n < 8:
             return
@@ -293,7 +293,7 @@ class DecodorPad(object):
     def _cadru_mp2(self, c, n, scf):
         f = bytearray(c[n - 2:n])
         if f[0] >> 6 or not (f[0] >> 4) & 3:
-            self._cont = None                  # fara X-PAD: continuarea se pierde
+            self._cont = None                  # without X-PAD: continuation is lost
             return
         capat = n - 2 - scf
         inceput = max(4, capat - X_PAD_MAX)
@@ -304,7 +304,7 @@ class DecodorPad(object):
         self._x_pad(x, False, f[0], f[1])
 
     def din_au(self, au):
-        """Un AU DAB+ bun (fara cei 2 octeti de CRC). PAD-ul e in elementul DSE cu care incepe AU-ul, cand exista."""
+        """A good DAB+ AU (without the 2 CRC bytes). PAD is in the DSE element that starts the AU, when it exists."""
         if len(au) < 4:
             return
         b0 = au[0]
@@ -335,7 +335,7 @@ class DecodorPad(object):
         fel = (f0 >> 4) & 3
         ci = f1 & 0x02
         sub = []
-        if fel == 1:                                         # X-PAD scurt: 4 octeti
+        if fel == 1:                                         # Short X-PAD: 4 bytes
             if len(x) < 4:
                 return
             if ci:
@@ -399,7 +399,7 @@ class DecodorPad(object):
         if len(g) < 2:
             return
         b0, b1 = g[0], g[1]
-        if b0 & 0x10:                                        # comanda
+        if b0 & 0x10:                                        # command
             cmd = b0 & 0x0F
             nevoie = 2 + ((b1 & 0x0F) + 1 if cmd == 2 else 0) + 2
         else:
@@ -417,10 +417,10 @@ class DecodorPad(object):
             self._dls_toggle = toggle
             self._dls_seg = {}
         if b0 & 0x10:
-            if b0 & 0x0F == 1:                               # sterge eticheta
+            if b0 & 0x0F == 1:                               # delete label
                 self._dls_seg = {}
                 self._pune_text(u"")
-            return                                           # 2 = DL Plus: numai etichetele piesei, nu se arata
+            return                                           # 2 = DL Plus: only track labels, not shown
         if b0 & 0x40:
             nr = 0
             self._dls_set = b1 >> 4
@@ -518,8 +518,8 @@ class DecodorPad(object):
         tip = (h[5] >> 1) & 0x3F
         subtip = ((h[5] & 1) << 8) | h[6]
         if tip != 2 or subtip not in (1, 3) or corp_marime > IMAGINE_MAX:
-            del self._obiecte[tid]                           # nu e imagine JPEG / PNG (sau e prea mare): segmentele
-            self._refuzate.append(tid)                       # lui care se repeta in carusel nu se mai strang
+            del self._obiecte[tid]                           # not a JPEG / PNG image (or too large): the segments
+            self._refuzate.append(tid)                       # that repeat in the carousel are no longer collected
             del self._refuzate[:-8]
             return
         corp = _lipit(ob[4], ob["ultim4"])
@@ -559,7 +559,7 @@ class DecodorPad(object):
 
 
 def _lipit(parti, ultimul):
-    """Segmentele 0..ultimul lipite, sau None cand lipseste vreunul (ori nu s-a vazut inca ultimul)."""
+    """Segments 0..last concatenated, or None when any is missing (or the last one hasn't been seen yet)."""
     if ultimul is None or len(parti) < ultimul + 1:
         return None
     try:
@@ -569,7 +569,7 @@ def _lipit(parti, ultimul):
 
 
 def _lungime_grup(g):
-    """Lungimea unui grup de date MOT din antetele lui (cand n-a venit indicatorul de lungime, AppTy 1), sau 0."""
+    """Length of a MOT data group from its headers (when length indicator hasn't arrived, AppTy 1), or 0."""
     if len(g) < 2:
         return 0
     b0 = g[0]

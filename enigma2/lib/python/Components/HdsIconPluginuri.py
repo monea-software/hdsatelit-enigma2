@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Fotografii ale cailor copertilor externe, fara asteptarea discului sau lacatului pe UI."""
+"""Snapshots of external cover paths, without waiting for disk or UI lock."""
 import hashlib
 import sys
 import threading

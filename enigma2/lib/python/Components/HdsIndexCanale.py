@@ -1,33 +1,33 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Indexul canalelor pentru cautarea din lista de canale (Screens/HdsCautareCanale.py).
+"""Channel index for searching the channel list (Screens/HdsCautareCanale.py).
 
-Ce se citeste, ca text (enigma2 din 2011 nu da din Python CAID-urile si cache-ul unui serviciu):
-  - lamedb (/etc/enigma2/lamedb, formatul 3 sau 4 scris de eDVBDB::saveServicelist): tipul serviciului, numele,
-    furnizorul, CAID-urile (C:xxxx, din descriptorul CA_identifier al SDT la scanare), cache-ul (c:TTvvvv; 00 = PID
-    video, 05 = tipul video) si steagurile (f:2 = ascuns, f:400 = codat la cautare); transponderul da pozitia
-    orbitala sau cablu / terestru;
-  - buchetele cu fluxuri: DVB-T2 din satelit (HdsT2mi, http://127.0.0.1:8889/t2/...), DAB+ din satelit (HdsDab,
-    http://127.0.0.1:8898/dab/..., referintele vechi pe 8888) si orice alt flux (internet, inclusiv HdsDvbI);
-  - masuratorile facute cand un canal a rulat: rezolutia exacta si codecul, din grupa vd a bazei unice
-    (Components/HdsBazaCanale.py), prin masuratori() mai jos; clasa Masuratori citeste fisierul de dinainte (migrarea);
-  - pistele fiecarui canal (limbile, formatul si canalele sunetului, subtitrarile, teletextul, HbbTV) din baza lui
-    Components/HdsPisteCanale.py (randurile „Are”, „Format sunet”, „Sunet”, „Piste sunet”, „Limbă sunet”,
-    „Subtitrare”), date ca trasaturi prin Index.aplica_piste; pentru formatul sunetului, la un canal fara piste stiute,
-    si PID-ul de sunet tinut in lamedb (c:01 MPEG, c:04 AC3).
+What is read, as text (enigma2 from 2011 does not provide CAIDs and cache of a service from Python):
+  - lamedb (/etc/enigma2/lamedb, format 3 or 4 written by eDVBDB::saveServicelist): service type, name, provider,
+    CAIDs (C:xxxx, from the CA_identifier descriptor of SDT during scan), cache (c:TTvvvv; 00 = video PID, 05 =
+    video type) and flags (f:2 = hidden, f:400 = encrypted during search); transponder gives orbital
+    position or cable / terrestrial;
+  - bouquets with streams: DVB-T2 from satellite (HdsT2mi, http://127.0.0.1:8889/t2/...), DAB+ from satellite (HdsDab,
+    http://127.0.0.1:8898/dab/..., old references on 8888) and any other stream (internet, including HdsDvbI);
+  - measurements taken when a channel was running: exact resolution and codec, from the vd group of the unique
+    database (Components/HdsBazaCanale.py), via masuratori() below; the Masuratori class reads the previous file (migration);
+  - tracks of each channel (languages, format and audio channels, subtitles, teletext, HbbTV) from its
+    Components/HdsPisteCanale.py database (rows "Are", "Audio format", "Audio", "Audio tracks", "Audio
+    language", "Subtitle"), given as traits via Index.aplica_piste; for audio format, on a channel without known tracks,
+    also the audio PID kept in lamedb (c:01 MPEG, c:04 AC3).
 
-Regulile filtrelor: un grup fara nicio optiune aleasa nu filtreaza; in acelasi grup optiunile
-sunt alternative (SAU); intre grupuri conditiile se aduna (SI). Accesul (FTA / criptat) si sistemul de criptare sunt
-doua grupuri, ca „criptat + Nagravision" sa dea doar canalele Nagravision (in acelasi grup ar fi dat SAU).
-Randurile pistelor: un canal fara piste stiute nu intra la niciun filtru de piste (in afara de teletextul
-dovedit de c:02 din lamedb si de formatul sunetului din lamedb); daca in „Are” e ales numai felul subtitrarii (DVB
-si/sau teletext) si e aleasa si o limba in „Subtitrare”, limba se cauta doar in felul ales („Subtitrari DVB + Romana” =
-subtitrare DVB in romana).
-Serviciile fara nume in SDT (numele facut la scanare, „12271H SID 0x200”, lib/dvb/scan.cpp) stau la coada listei si se
-arata cu furnizorul transponderului, cand un alt canal de pe acelasi transponder il are (Canal.nume_afisat).
+Filter rules: a group without any chosen option does not filter; within the same group, options are
+alternative (OR); between groups, conditions are additive (AND). Access (FTA / encrypted) and encryption system are two
+groups, so that "encrypted + Nagravision" yields only Nagravision channels (in the same group it would have yielded
+OR). Track rows: a channel without known tracks does not enter any track filter (except for teletext proven by
+c:02 from lamedb and audio format from lamedb); if only the subtitle type (DVB and/or teletext) is chosen in "Are" and a
+language is also chosen in "Subtitrare", the language is searched only in the chosen type ("DVB Subtitles + Romanian" = DVB
+subtitle in Romanian). Services
+without names in SDT (name created during scan, "12271H SID 0x200", lib/dvb/scan.cpp) stay at the end of the list and are
+shown with the transponder provider, when another channel on the same transponder has it (Canal.nume_afisat).
 
-Nimic din enigma nu se importa aici: modulul se incarca si pe PC, in teste
+Nothing from enigma is imported here: the module also loads on PC, in tests
 (test_cautare_canale.py).
 """
 import json
@@ -51,12 +51,12 @@ except ImportError:
 
 try:
 	from Components import HdsFisierSigur as _S
-except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+except ImportError:  # on PC, in tests, Components is actually the module folder.
 	import HdsFisierSigur as _S
 
 
 def _(text):
-	"""Traducerea imaginii (builtins._ pus de Components/Language.py); pe PC, in teste, textul asa cum e."""
+	"""Image translation (builtins._ set by Components/Language.py); on PC, in tests, text as is."""
 	try:
 		import builtins
 		f = builtins.__dict__.get('_')
@@ -67,17 +67,17 @@ def _(text):
 	return f(text)
 
 
-# ---------------------------------------------------------------- grupurile si optiunile
+# ---------------------------------------------------------------- groups and options
 
 GRUPURI = ('tip', 'rez', 'acces', 'sistem', 'cod', 'poz', 'are', 'fsunet', 'msunet', 'psunet', 'lsunet', 'lsub')
-# cate canale trec intre doua opriri ale lucrului in bucati (Index.aplica_treptat): pe PC sub 1 ms, pe receptor 5-15 ms
+# how many channels pass between two stops of the work in chunks (Index.aplica_treptat): on PC under 1 ms, on receiver 5-15 ms
 PAS_TREPTAT = 250
 # A waiting step lets asynchronous callers return to their event loop.
 ASTEPTARE_INDEX = object()
 _GENERATIE_INDEX = 0
 
 
-# Pauzele raman obligatorii si cand un ecran asteapta indexul.
+# Pauses remain mandatory even when a screen is waiting for the index.
 PAS_LUCRU_S = 0.002
 PAUZA_RAPORT = 0.5
 PAUZA_MAX_S = 0.006
@@ -86,7 +86,7 @@ FELIE_CAPTURA_S = 0.002
 
 
 class Ritm(object):
-	"""Lucru scurt pe fir, urmat de cedarea lacatului Python catre interfata."""
+	"""Short work on the thread, followed by yielding the Python lock to the interface."""
 	def __init__(self, cu_pauze=None, dormi=None, ceas=None):
 		self.cu_pauze = cu_pauze
 		self.dormi = dormi or time.sleep
@@ -121,7 +121,7 @@ class Ritm(object):
 
 
 class _FelieCaptura:
-	"""Margine temporala intre doua yield-uri, inclusiv pentru cititori lenti."""
+	"""Time margin between two yields, including for slow readers."""
 	def __init__(self, pas):
 		self.pas = pas
 		self.n = 0
@@ -139,7 +139,7 @@ class _FelieCaptura:
 
 
 def _cu_ritm(elemente, ritm):
-	"""Elementele, cu ritm() chemat la fiecare; fara ritm, elementele asa cum sunt."""
+	"""Elements, with ritm() called for each; without ritm, elements as they are."""
 	if ritm is None:
 		return elemente
 	return _cu_ritm_gen(elemente, ritm)
@@ -149,28 +149,28 @@ def _cu_ritm_gen(elemente, ritm):
 	for x in elemente:
 		ritm()
 		yield x
-# randurile pistelor (HdsPisteCanale): se arata de la o singura optiune (un canal fara piste stiute nu intra, deci si o
-# optiune singura filtreaza); celelalte randuri cer cel putin doua
+# track rows (HdsPisteCanale): shown from a single option (a channel without known tracks does not enter, so even
+# a single option filters); the other rows require at least two
 GRUPURI_PISTE = ('are', 'fsunet', 'msunet', 'psunet', 'lsunet', 'lsub')
-# randurile sunetului (formatul, mono / stereo / multicanal, numarul pistelor); cele ale imaginii, ascunse cand se cauta
-# numai posturi de radio (vezi numai_radio)
+# audio rows (format, mono / stereo / multichannel, number of tracks); image rows, hidden when searching only
+# for radio stations (see numai_radio)
 GRUPURI_SUNET = ('fsunet', 'msunet', 'psunet')
 GRUPURI_IMAGINE = ('rez', 'cod')
 TIPURI_NUMAI_RADIO = frozenset(('radio', 'dab'))
-# filtrele pe doua coloane (ecranul de cautare si pagina /search): in stanga grupurile cu optiuni putine si scurte, in
-# dreapta cele cu multe optiuni; un grup care nu e aici merge in dreapta
+# filters in two columns (search screen and /search page): on the left, groups with few and short options, on the
+# right those with many options; a group not here goes to the right
 COLOANA_STANGA = ('tip', 'rez', 'acces', 'cod', 'msunet', 'psunet')
 COLOANA_DREAPTA = ('sistem', 'poz', 'are', 'fsunet', 'lsunet', 'lsub')
-# cautarea dupa piste (randurile de mai sus si "Actualizeaza pistele"): "netestat" punea semnul "(netestat)" pe
-# televizor (indiciul randurilor pistelor, titlul alegerii de la MENU) si in web (/search). Probata pe receptor:
-# "Actualizeaza pistele" (2 transpondere, 3 canale citite) si filtrele pistelor (formatul sunetului, limba sunetului,
-# limba subtitrarii: fiecare canal gasit are pista ceruta, pistele stiute la 8017 canale din 8836), deci fara semn.
-# Un singur loc.
+# search by tracks (rows above and "Actualizeaza pistele"): "netestat" placed the "(netestat)" sign on the
+# TV (hint of track rows, choice title from MENU) and on web (/search). Tested on receiver: "Actualizeaza
+# pistele" (2 transponders, 3 channels read) and track filters (audio format, audio language, subtitle language:
+# each found channel has the requested track, tracks known for 8017 channels out of 8836), so no sign. A
+# single place.
 STARE_PISTE = None
 
 
 def semnPiste(text):
-	"""Textul cu semnul starii cautarii dupa piste (Components/HdsStareMeniu.py), sau textul asa cum e."""
+	"""Text with the track search status sign (Components/HdsStareMeniu.py), or text as is."""
 	if not STARE_PISTE:
 		return text
 	try:
@@ -203,20 +203,20 @@ OPTIUNI_FIXE = {
 	'acces': (('fta', 'FTA'), ('criptat', _('Criptat'))),
 	'cod': (('mpeg2', 'MPEG-2'), ('h264', 'H.264'), ('h265', 'H.265')),
 	'are': (('ttx', _('Teletext')), ('subdvb', _('Subtitrări DVB')), ('subttx', _('Subtitrări teletext')), ('hbbtv', 'HbbTV')),
-	# numele formatelor ca pe restul ecranelor imaginii (AC3+ pentru E-AC3, fara marci)
+	# format names as on the rest of the image screens (AC3+ for E-AC3, no brands)
 	'fsunet': (('mpeg', 'MPEG'), ('aac', 'AAC'), ('ac3', 'AC3'), ('eac3', 'AC3+'), ('dts', 'DTS'),
 		('alt', _('Alt format'))),
-	# „multi” = mai mult de doua canale (5.1 si altele): PMT-ul spune adesea numai „multicanal”, fara numarul exact
+	# "multi" = more than two channels (5.1 and others): the PMT often says only "multichannel", without the exact number
 	'msunet': (('mono', _('Mono')), ('stereo', _('Stereo')), ('multi', _('5.1 (multicanal)'))),
 	'psunet': (('1', '1'), ('2', '2'), ('3', _('3 sau mai multe'))),
 }
-# in titlul ecranului, o optiune aleasa se scrie cu randul ei („sunet Engleză”, „subtitrare Română”)
+# in the screen title, a chosen option is written with its row ("audio English", "subtitle Romanian")
 PREFIX_TITLU = {'lsunet': _('sunet %s'), 'lsub': _('subtitrare %s'), 'msunet': _('sunet %s'),
 	'psunet': _('piste de sunet: %s')}
-# textele cu _() de mai sus se traduc la incarcarea modulului, cand
-# limba receptorului poate sa nu fie inca pusa (in emulator /search scria „Has” in loc de „Are”, pe un receptor in
-# romana). De aceea se traduc din nou la folosire, prin titlu(), eticheta optiunilor si eticheta_titlu(); _() din
-# dictionarele de sus ramane, ca textele sa fie gasite la extragerea traducerilor.
+# the texts with _() above are translated when the module loads, when
+# the receiver's language might not be set yet (in emulator /search it wrote "Has" instead of "Are", on a receiver in
+# Romanian). That is why they are translated again upon use, via titlu(), option label and eticheta_titlu(); _() from
+# the dictionaries above remains, so that texts are found when extracting translations.
 _MSGID_TITLU = {'tip': 'Tip', 'rez': 'Rezoluție', 'acces': 'Acces', 'sistem': 'Sistem', 'cod': 'Codare',
 	'poz': 'Poziție', 'are': 'Are', 'fsunet': 'Format sunet', 'msunet': 'Sunet', 'psunet': 'Piste sunet',
 	'lsunet': 'Limbă sunet', 'lsub': 'Subtitrare'}
@@ -237,14 +237,14 @@ _ETICHETA_FORMAT = dict(OPTIUNI_FIXE['fsunet'])
 
 
 def eticheta_format_sunet(canal):
-	"""Formatele sunetului unui canal, pentru o coloana ingusta: „MPEG”, „MPEG/AC3”; „” cand nu se stiu."""
+	"""Audio formats of a channel, for a narrow column: "MPEG", "MPEG/AC3"; "" when unknown."""
 	fs = getattr(canal, 'fs', ())
 	return '/'.join(_ETICHETA_FORMAT[v] if v != 'alt' else _('Alt format') for v, _e in OPTIUNI_FIXE['fsunet']
 		if v in fs)
 
 
 def eticheta_mod_sunet(canal):
-	"""Cel mai bogat fel de sunet stiut al canalului: „multicanal”, „stereo”, „mono”, sau „”."""
+	"""The richest known audio type of the channel: "multichannel", "stereo", "mono", or ""."""
 	ms = getattr(canal, 'ms', ())
 	for v, msgid in (('multi', 'multicanal'), ('stereo', 'stereo'), ('mono', 'mono')):
 		if v in ms:
@@ -253,19 +253,19 @@ def eticheta_mod_sunet(canal):
 
 
 def numai_radio(selectie):
-	"""Se cauta numai posturi de radio: in randul „Tip” sunt alese numai Radio si / sau DAB+. Atunci randurile imaginii
-	(rezolutia, codarea video) nu au ce arata si se ascund."""
+	"""Searching only for radio stations: in the "Tip" row only Radio and / or DAB+ are chosen. Then the image rows (resolution,
+	video encoding) have nothing to show and are hidden."""
 	tipuri = set((selectie or {}).get('tip') or ())
 	return bool(tipuri) and tipuri <= TIPURI_NUMAI_RADIO
 
 
 def titlu(g):
-	"""Titlul randului `g`, tradus acum (in limba de acum a receptorului)."""
+	"""Title of row `g`, translated now (in the receiver's current language)."""
 	m = _MSGID_TITLU.get(g)
 	return _(m) if m else TITLURI[g]
 
-# sistemele de criptare, in ordinea de pe ecran; intervalele sunt cele din registrul DVB, aceleasi ca in
-# Components/Converter/HdsCommon.py (CAID_TABLE), unde bara de informatii da numele complet
+# encryption systems, in the order on the screen; intervals are those from the DVB register, same as in
+# Components/Converter/HdsCommon.py (CAID_TABLE), where the info bar gives the full name
 SISTEME = (
 	('irdeto', 'Irdeto', ((0x0600, 0x06FF),)),
 	('nagra', 'Nagravision', ((0x1800, 0x18FF),)),
@@ -282,28 +282,28 @@ SISTEM_ALT = ('alt', _('Alt sistem'))
 _NUME_SISTEM = dict((s[0], s[1]) for s in SISTEME)
 _NUME_SISTEM[SISTEM_ALT[0]] = SISTEM_ALT[1]
 
-# tipurile de serviciu (EN 300 468, tabelul 87) cunoscute de lista de canale; restul (date, NVOD, mozaic) nu se arata
+# service types (EN 300 468, table 87) known to the channel list; the rest (data, NVOD, mosaic) are not shown
 TIPURI_TV = frozenset((0x01, 0x11, 0x16, 0x19, 0x1F, 0x20, 0x86, 0xC3))
 TIPURI_RADIO = frozenset((0x02, 0x0A))
-# rezerva pentru un canal inca neprivit: rezolutiile posibile dupa tipul declarat. HD (0x11, 0x19) nu spune 720p sau
-# 1080, deci intra la amandoua. Tipul 0x1F inseamna DOAR codare noua (H.265), nu rezolutie: cele mai multe canale
-# declarate asa sunt 1080, deci 0x1F ramane HD (altfel multe canale H.265 ar aparea ca 4K fara sa fie). 4K ramane
-# pentru tipul 0x20, pentru numele care o spun singure (vezi
-# rez_din_tip_si_nume) si pentru inaltimea masurata la vizionare (categorie_rezolutie). 0x86 si 0xC3 nu spun nimic.
+# reserve for a channel not yet watched: possible resolutions by declared type. HD (0x11, 0x19) does not say 720p or
+# 1080, so it enters both. Type 0x1F means ONLY new encoding (H.265), not resolution: most channels declared as
+# such are 1080, so 0x1F remains HD (otherwise many H.265 channels would appear as 4K without being so). 4K remains
+# for type 0x20, for names that say it themselves (see
+# rez_din_tip_si_nume) and for the height measured during viewing (categorie_rezolutie). 0x86 and 0xC3 say nothing.
 REZ_DIN_TIP = {0x01: ('sd',), 0x16: ('sd',), 0x11: ('720', '1080'), 0x19: ('720', '1080'),
 	0x1F: ('1080',), 0x20: ('4k',)}
 ETICHETA_REZ_DIN_TIP = {0x01: 'SD', 0x16: 'SD', 0x11: 'HD', 0x19: 'HD', 0x1F: 'HD', 0x20: '4K'}
-# numele care spun singure ca e ultra: „UHD" sau „4K" ca si cuvant intreg (nu prinde „H4K1" sau „uhdtv24")
+# names that say themselves it is ultra: "UHD" or "4K" as a whole word (does not catch "H4K1" or "uhdtv24")
 _NUME_ULTRA = re.compile(r'(?<![0-9a-z])(4k|uhd)(?![0-9a-z])', re.I)
 COD_DIN_TIP = {0x01: 'mpeg2', 0x11: 'mpeg2', 0x16: 'h264', 0x19: 'h264', 0x1F: 'h265', 0x20: 'h265'}
-# c:05 (cVTYPE) din lamedb: numerotarea din lib/dvb/decoder.h, aceeasi in lamedb-urile importate de pe alte receptoare:
-# 1 H.264, 3 VC-1, 4 MPEG-4 p2, 5 VC-1 SM, 6 MPEG-1, 7 H.265; MPEG-2 nu se scrie (-1). Un lamedb scris de o versiune
-# mai veche a nucleului avea 2 MPEG-1, 3 MPEG-4 p2, 4 VC-1: toate „alt" oricum.
-# PID-ul pistei de sunet alese, in intrarea formatului ei (lib/dvb/db.cpp, setCachedAudio): c:01 MPEG, c:04 AC3,
-# c:12 HE-AAC, c:13 DD+ (AC3+), c:14 DTS, c:15 AAC, c:16 LPCM (alt format), c:17 DTS-HD (cu DTS)
+# c:05 (cVTYPE) from lamedb: numbering from lib/dvb/decoder.h, same in lamedbs imported from other receivers: 1 H.264,
+# 3 VC-1, 4 MPEG-4 p2, 5 VC-1 SM, 6 MPEG-1, 7 H.265; MPEG-2 is not written (-1). A lamedb written by an older
+# kernel version had 2 MPEG-1, 3 MPEG-4 p2, 4 VC-1: all "alt" anyway. PID of
+# the chosen audio track, in its format entry (lib/dvb/db.cpp, setCachedAudio): c:01 MPEG, c:04 AC3, c:12
+# HE-AAC, c:13 DD+ (AC3+), c:14 DTS, c:15 AAC, c:16 LPCM (other format), c:17 DTS-HD (with DTS)
 FORMAT_DIN_CACHE = {1: 'mpeg', 4: 'ac3', 12: 'aac', 13: 'eac3', 14: 'dts', 15: 'aac', 16: 'alt', 17: 'dts'}
 COD_DIN_VTYPE = {1: 'h264', 7: 'h265'}
-# iServiceInformation.sVideoType (tipul fluxului video din PMT), aceeasi numerotare: 0 MPEG-2, 1 H.264, 7 H.265
+# iServiceInformation.sVideoType (video stream type from PMT), same numbering: 0 MPEG-2, 1 H.264, 7 H.265
 COD_DIN_SVIDEOTYPE = {0: 'mpeg2', 1: 'h264', 7: 'h265'}
 ETICHETA_COD = {'mpeg2': 'MPEG-2', 'h264': 'H.264', 'h265': 'H.265'}
 
@@ -312,13 +312,13 @@ _MSGID_TIP = {'radio': 'Radio', 'internet': 'Internet'}
 
 
 def eticheta_tip(tip):
-	"""Felul canalului in coloana rezultatelor („Radio”, „DAB+”, „DVB-T2”, „Internet”; nimic la TV), tradus acum."""
+	"""Channel type in the results column ("Radio", "DAB+", "DVB-T2", "Internet"; nothing for TV), translated now."""
 	e = ETICHETA_TIP.get(tip, '')
 	return _(_MSGID_TIP[tip]) if tip in _MSGID_TIP else e
 
-FURNIZORI_PURTATORI = ('HDSatelit T2-MI', 'HDSatelit ETI')   # serviciile purtatoare ale HdsT2mi / HdsDab
+FURNIZORI_PURTATORI = ('HDSatelit T2-MI', 'HDSatelit ETI')   # carrier services of HdsT2mi / HdsDab
 DX_DONTSHOW = 2
-# codat dupa cautare (free_CA_mode din SDT, lib/dvb/scan.cpp; aceeasi valoare ca in celelalte imagini)
+# encrypted after search (free_CA_mode from SDT, lib/dvb/scan.cpp; same value as in other images)
 DX_CODAT = 1024
 
 POZ_CABLU = 'cablu'
@@ -328,11 +328,11 @@ DIRECTOR = '/etc/enigma2'
 CALE_MASURATORI = '/etc/enigma2/hds_masuratori_canale.json'
 
 
-# ---------------------------------------------------------------- texte
+# ---------------------------------------------------------------- texts
 
 def _forma_ro(unu, multe, n):
-	"""Fara Components/HdsPlural (modulul incarcat singur): pluralul din catalogul instalat de enigma2, daca e; altfel
-	forma romaneasca (msgid-urile sunt in romana): unu pentru n == 1, altfel multe, fara "de" ("20 canale")."""
+	"""Without Components/HdsPlural (module loaded alone): plural from the catalog installed by enigma2, if any; otherwise
+	the Romanian form (msgids are in Romanian): one for n == 1, otherwise many, without "de" ("20 channels")."""
 	try:
 		import builtins
 		f = getattr(getattr(builtins.__dict__.get("_"), "__self__", None), "ngettext", None)
@@ -344,9 +344,9 @@ def _forma_ro(unu, multe, n):
 
 
 def ngettext(unu, multe, n):
-	"""Pluralul tradus (Components/HdsPlural.ngettext: formele din Plural-Forms ale limbii, intors ca Forma, al carei %
-	merge si cand forma pentru 1 n-are numarul, ca "un canal" din ro.po). Fara pachetul Components (probele de pe PC),
-	forma romaneasca de mai sus. Numele e cel stiut de xgettext."""
+	"""Translated plural (Components/HdsPlural.ngettext: forms from the language's Plural-Forms, returned as Form, whose % works
+	even when the form for 1 does not have the number, like "un canal" from ro.po). Without the Components package (PC tests),
+	the Romanian form above. The name is the one known by xgettext."""
 	try:
 		from Components.HdsPlural import ngettext as plural
 	except ImportError:
@@ -355,7 +355,7 @@ def ngettext(unu, multe, n):
 
 
 def text_numar(n):
-	"""Niciun canal, un canal, 5 canale, 128 canale (in ro.po singularul cu litere si pluralul fara "de")."""
+	"""No channel, one channel, 5 channels, 128 channels (in ro.po singular with letters and plural without "de")."""
 	if n <= 0:
 		return _('Niciun canal')
 	return ngettext('%d canal', '%d canale', n) % n
@@ -368,16 +368,16 @@ def text_pozitie(poz):
 		return _('Terestru')
 	if not isinstance(poz, int):
 		return ''
-	# ca in bara de informatii si in scaner: literele si separatorul zecimal ale limbii meniului (Components/HdsGrade.py)
+	# as in the info bar and scanner: letters and decimal separator of the menu language (Components/HdsGrade.py)
 	try:
 		from Components.HdsGrade import pozitieOrbitala
-	except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+	except ImportError:  # on PC, in tests, Components is actually the module folder.
 		from HdsGrade import pozitieOrbitala
 	return pozitieOrbitala(poz)
 
 
 def _cheie_ordine_poz(poz):
-	"""Sateliti de la est la vest, apoi cablu, apoi terestru."""
+	"""Satellites from east to west, then cable, then terrestrial."""
 	if poz == POZ_CABLU:
 		return (1, 0)
 	if poz == POZ_TERESTRU:
@@ -386,7 +386,7 @@ def _cheie_ordine_poz(poz):
 	return (0, -semn)
 
 
-# ---------------------------------------------------------------- nume fara diacritice
+# ---------------------------------------------------------------- names without diacritics
 
 _TABEL = {}
 for _litere, _inlocuire in (
@@ -404,10 +404,10 @@ _NU_LITERA = re.compile(r'[\W_]+', re.UNICODE)
 
 
 class _TabelSimplu(dict):
-	"""Tabelul lui str.translate pentru _simplu, completat la prima vedere a fiecarei litere: semnele combinate (categoria
-	M*) se scot, literele din _TABEL se inlocuiesc, restul raman (codul literei). Acelasi rezultat ca filtrul semnelor urmat
-	de translate(_TABEL) (cheile lui _TABEL sunt litere, nu semne, iar inlocuirile sunt ASCII), fara un apel Python pentru
-	fiecare litera a fiecarui nume (0.7.7, EPG3: pe receptor ~11% din firul indexului la o lista IPTV mare)."""
+	"""str.translate table for _simplu, completed at the first sight of each letter: combined marks (category M*) are
+	removed, letters from _TABEL are replaced, the rest remain (letter code). Same result as sign filter followed by
+	translate(_TABEL) (keys of _TABEL are letters, not signs, and replacements are ASCII), without a Python call for
+	each letter of each name (0.7.7, EPG3: on receiver ~11% of the index thread on a large IPTV list)."""
 	MAX = 20000
 
 	def __missing__(self, cod):
@@ -425,8 +425,8 @@ _TABEL_SIMPLU = _TabelSimplu()
 
 def _simplu(text):
 	t = (text or '').lower()
-	# un nume numai cu litere ASCII (cele mai multe) nu are ce inlocui: translate e partea cea mai scumpa la citirea
-	# lamedb-ului (o data pe fiecare canal)
+	# a name only with ASCII letters (most) has nothing to replace: translate is the most expensive part when
+	# reading lamedb (once per channel)
 	if _ascii(t):
 		return t
 	# Compatibility forms and vowel marks must not split Arabic words.
@@ -437,12 +437,12 @@ def _simplu(text):
 def _ascii(t):
 	try:
 		return t.isascii()
-	except AttributeError:          # Python fara str.isascii
+	except AttributeError:          # Python without str.isascii
 		return False
 
 
 def normalizeaza(text):
-	"""Numele pentru comparare: litere mici, fara diacritice, doar litere si cifre („Pro TV" -> „protv")."""
+	"""Name for comparison: lowercase, no diacritics, only letters and digits ("Pro TV" -> "protv")."""
 	return _NU_LITERA.sub('', _simplu(text))
 
 
@@ -450,7 +450,7 @@ def cuvinte(text):
 	return [c for c in _NU_LITERA.split(_simplu(text)) if c]
 
 
-# ---------------------------------------------------------------- CAID-uri si referinte
+# ---------------------------------------------------------------- CAIDs and references
 
 def sistem_caid(caid):
 	for cheie, _nume, intervale in SISTEME:
@@ -461,8 +461,8 @@ def sistem_caid(caid):
 
 
 def cheie_din_ref(ref):
-	"""Cheia unui serviciu, aceeasi din lamedb, din buchet si din referinta care ruleaza.
-	DVB fara cale: „sid:ns:tsid:onid" (hex, litere mici, fara tipul serviciului); flux: primele 11 campuri."""
+	"""Key of a service, same from lamedb, from bouquet and from the running reference.
+	DVB without path: "sid:ns:tsid:onid" (hex, lowercase, without service type); stream: first 11 fields."""
 	if not ref:
 		return None
 	parti = ref.split(':')
@@ -480,13 +480,13 @@ def cheie_din_ref(ref):
 	return '%d:%d:%x:%x:%x:%x:%x:%x:%x:%x:' % tuple(campuri) + cale.lower().replace('%3A', '%3a').replace(':', '%3a')
 
 
-# prefixele marcajelor ansamblurilor din buchetele DAB+ / DVB-T2 din satelit (Hds/DabT2/buchete.PREFIX_MARCAJ)
+# prefixes of ensemble markers from DAB+ / DVB-T2 bouquets from satellite (Hds/DabT2/buchete.PREFIX_MARCAJ)
 PREFIXE_MARCAJ = ('MUX DAB+: ', 'MUX DVB-T2: ')
 
 
 def ansamblu_din_marcaj(text):
-	"""„MUX DAB+: DR Deutschland” -> „DR Deutschland” (numele ansamblului, pentru cautare si semnele randului); un
-	marcaj fara prefix ramane intreg."""
+	""""MUX DAB+: DR Deutschland" -> "DR Deutschland" (ensemble name, for search and row signs); a marker
+	without prefix remains whole."""
 	text = (text or '').strip()
 	for prefix in PREFIXE_MARCAJ:
 		if text.startswith(prefix):
@@ -503,26 +503,26 @@ def _feed_din_url(cale, marcaj):
 	return rest.split('/', 1)[0] or None
 
 
-# ---------------------------------------------------------------- canalul
+# ---------------------------------------------------------------- channel
 
 _GOL = frozenset()
 _ARE_TTX = frozenset(('ttx',))
 
-# cuvintele dupa care se gasesc si fluxurile noastre (normalizate: „DAB+” -> „dab”, „DVB-T2” -> „dvbt2”), pe langa
-# numele postului si numele ansamblului (marcajul buchetului); vezi cuvinte_flux si Canal.rang
+# words after which our streams are also found (normalized: "DAB+" -> "dab", "DVB-T2" -> "dvbt2"), besides
+# the station name and ensemble name (bouquet marker); see cuvinte_flux and Canal.rang
 CUVINTE_FEL = {'dab': ('dab', 'dabplus'), 't2': ('dvbt2', 't2'), 'iptv': ('iptv',)}
 
 
-# 0.7.7 (EPG3): ansamblul unui canal IPTV e grupa lui (#NAME din subbouquet.hdsiptv_*), aceeasi pentru sute de canale, iar
-# cuvinte_flux o normaliza din nou la fiecare (pe receptor ~18% din firul indexului cu 30.627 de canale IPTV in 751 de
-# grupe). Rezultatul (un tuplu, deci nu se poate schimba) se tine minte, cel mult MAX_CUVINTE_FLUX perechi.
+# 0.7.7 (EPG3): an IPTV channel assembly is its group (#NAME from subbouquet.hdsiptv_*), the same for hundreds of channels,
+# and cuvinte_flux normalized it again for each (on receiver ~18% of the index thread with 30.627 IPTV channels in 751
+# groups). The result (a tuple, so it cannot be changed) is remembered, at most MAX_CUVINTE_FLUX pairs.
 _CUVINTE_FLUX = {}
 MAX_CUVINTE_FLUX = 4096
 
 
 def cuvinte_flux(tip, ansamblu=''):
-	"""Textele in plus in care se cauta un post DAB/T2: felul, apoi ansamblul intreg si de la fiecare cuvant al lui
-	(„DR Deutschland” se gaseste si cu „deutsch”). Normalizate ca numele. () pentru restul canalelor."""
+	"""Additional text searched for a DAB/T2 station: type, then the full ensemble, and each word of it ("DR
+	Deutschland" is also found with "deutsch"). Normalized like the name. () for the rest of the channels."""
 	if not ansamblu or not isinstance(ansamblu, str):
 		return _cuvinte_flux(tip, ansamblu)
 	cheie = (tip, ansamblu)
@@ -555,21 +555,21 @@ class Canal(object):
 			cod='', cod_sigur=False, buchet=None, radio=False, ttx_lamedb=False, furnizor='', fara_nume=False,
 			fs_lamedb=(), ansamblu='', tp=''):
 		self.nume = nume
-		self.ansamblu = ansamblu            # DAB/T2: numele ansamblului (marcajul din buchet), altfel ''
-		# felul si ansamblul, normalizate (Canal.rang); fara apel pentru canalele din lamedb (cate unul pe fiecare)
+		self.ansamblu = ansamblu            # DAB/T2: ensemble name (bouquet marker), otherwise ''
+		# type and ensemble, normalized (Channel.rank); no call for channels in lamedb (one for each)
 		self.alte = cuvinte_flux(tip, ansamblu) if tip in CUVINTE_FEL else ()
 		self.furnizor = furnizor
-		self.tp = tp                        # transponderul pentru om ("11538 H"), din lamedb
-		self.fara_nume = fara_nume          # numele facut la scanare („12271H SID 0x200”), vezi nume_afisat
-		self.cheie = normalizeaza(furnizor + ' ' + nume if fara_nume and furnizor else nume)   # ca text_cautat()
-		self.sufixe = None                  # se calculeaza la prima ordonare dupa text (rang)
+		self.tp = tp                        # transponder for human ("11538 H"), from lamedb
+		self.fara_nume = fara_nume          # name made at scan ("12271H SID 0x200"), see nume_afisat
+		self.cheie = normalizeaza(furnizor + ' ' + nume if fara_nume and furnizor else nume)   # as text_cautat()
+		self.sufixe = None                  # calculated at the first sorting by text (rank)
 		self.ref = ref
 		self.cheie_mas = cheie_mas
 		self.tip = tip
 		self.stype = stype
 		self.poz = poz
 		self.sisteme = tuple(sisteme)
-		self.acces = acces                  # 'fta', 'criptat' sau None (nu se stie)
+		self.acces = acces                  # 'fta', 'encrypted' or None (unknown)
 		self.rez_baza = tuple(rez)
 		self.rez_eticheta_baza = rez_eticheta
 		self.cod_baza = cod
@@ -579,26 +579,26 @@ class Canal(object):
 		self.cod = cod
 		self.cod_sigur = cod_sigur
 		self.masti = None
-		self.buchet = buchet                # buchetul din care vine un flux (pentru pozitionarea listei la pornire)
+		self.buchet = buchet                # bouquet from which a stream originates (for list positioning at startup)
 		self.radio = radio
 		self.ttx_lamedb = ttx_lamedb        # c:02 (cTPID) in lamedb: canalul are teletext (servicedvb.cpp 2580)
-		self.fs_lamedb = frozenset(fs_lamedb) if fs_lamedb else _GOL   # formatul sunetului din lamedb (FORMAT_DIN_CACHE)
+		self.fs_lamedb = frozenset(fs_lamedb) if fs_lamedb else _GOL   # audio format from lamedb (FORMAT_DIN_CACHE)
 		self.m_lsd = self.m_lst = 0
-		# ce face aplica_piste(None), fara apelul de metoda (o data pe fiecare canal din lamedb)
+		# what aplica_piste(None) does, without method call (once for each channel in lamedb)
 		self.stiut = False
 		self.fs, self.ms, self.np = self.fs_lamedb, _GOL, None
 		self.are = _ARE_TTX if ttx_lamedb else _GOL
 		self.ls = self.lsd = self.lst = ()
 
 	def text_cautat(self):
-		"""Textul in care se cauta numele: numele; la un serviciu fara nume, si furnizorul („ert” il gaseste)."""
+		"""Text in which the name is searched: the name; for a service without a name, also the provider ("ert" finds it)."""
 		if self.fara_nume and self.furnizor:
 			return self.furnizor + ' ' + self.nume
 		return self.nume
 
 	def nume_afisat(self):
-		"""Numele de aratat: numele; la un serviciu fara nume „Fără nume · ERT · 12271H SID 0x200” (furnizorul numai
-		cand se stie), ca sa nu para un nume adevarat."""
+		"""Display name: the name; for a service without a name "Unnamed · ERT · 12271H SID 0x200" (provider only when
+		known), so it doesn't look like a real name."""
 		if not self.fara_nume:
 			return self.nume
 		parti = [_('Fără nume')]
@@ -608,8 +608,8 @@ class Canal(object):
 		return u' · '.join(parti)
 
 	def rang(self, q):
-		"""0: numele incepe cu textul, 1: un cuvant incepe cu textul (sau felul / ansamblul unui post DAB-T2), 2: textul
-		e in mijlocul numelui, 3: textul e numai in mijlocul felului sau al ansamblului. None: nu se potriveste deloc."""
+		"""0: name starts with text, 1: a word starts with text (or type / ensemble of a DAB-T2 station), 2: text is
+		in the middle of the name, 3: text is only in the middle of the type or ensemble. None: no match at all."""
 		if self.cheie.startswith(q):
 			return 0
 		in_nume = q in self.cheie
@@ -631,7 +631,7 @@ class Canal(object):
 		return None
 
 	def se_potriveste(self, q):
-		"""Textul cautat (normalizat) e in nume, in felul sau in ansamblul postului."""
+		"""The searched text (normalized) is in the name, type, or ensemble of the station."""
 		if q in self.cheie:
 			return True
 		for a in self.alte:
@@ -665,7 +665,7 @@ class Canal(object):
 		return text_pozitie(self.poz)
 
 	def aplica_masurare(self, masurare):
-		"""masurare = [inaltime, progresiv (1/0/-1), cod] sau None (inapoi la ce spune lamedb)."""
+		"""measurement = [height, progressive (1/0/-1), code] or None (back to what lamedb says)."""
 		self.rez, self.rez_eticheta = self.rez_baza, self.rez_eticheta_baza
 		self.cod, self.cod_sigur = self.cod_baza, self.cod_sigur_baza
 		if not masurare:
@@ -682,11 +682,11 @@ class Canal(object):
 			self.cod, self.cod_sigur = cod, True
 
 	def aplica_piste(self, trasaturi):
-		"""trasaturi = HdsPisteCanale.trasaturi(inregistrare): (optiunile „Are”, teletextul e stiut, limbile sunetului,
-		limbile subtitrarilor DVB, limbile paginilor de subtitrare teletext[, (formatele sunetului, mono / stereo /
-		multi, numarul pistelor de sunet sau None)]); None = canal fara piste stiute. Formatul sunetului: din piste,
-		altfel din lamedb (fs_lamedb)."""
-		self.stiut = bool(trasaturi)       # canalul are o inregistrare in baza pistelor
+		"""features = HdsPisteCanale.features(record): ("Has" options, teletext is known, audio languages, DVB
+		subtitle languages, teletext subtitle page languages[, (audio formats, mono / stereo / multi, number
+		of audio tracks or None)]); None = channel without known tracks. Audio format: from tracks, otherwise
+		from lamedb (fs_lamedb)."""
+		self.stiut = bool(trasaturi)       # the channel has a record in the tracks database
 		self.fs, self.ms, self.np = self.fs_lamedb, _GOL, None
 		if not trasaturi:
 			self.are = _ARE_TTX if self.ttx_lamedb else _GOL
@@ -707,9 +707,9 @@ class Canal(object):
 
 
 def rez_din_tip_si_nume(stype, nume):
-	"""Rezolutiile posibile si eticheta pentru un canal inca neprivit.
-	Un canal cu tipul 0x1F al carui nume spune UHD sau 4K intra si la 4K, fiindca unii emitatori trimit ultra pe
-	tipul de HD; restul canalelor 0x1F raman HD pana cand inaltimea se masoara la vizionare."""
+	"""Possible resolutions and label for an unwatched channel. A channel
+	with type 0x1F whose name says UHD or 4K also falls under 4K, because some broadcasters send ultra on the HD
+	type; the rest of the 0x1F channels remain HD until the height is measured upon viewing."""
 	rez, et = REZ_DIN_TIP.get(stype, ()), ETICHETA_REZ_DIN_TIP.get(stype, '')
 	if stype == 0x1F and nume and _NUME_ULTRA.search(nume):
 		return ('1080', '4k'), 'HD/4K'
@@ -717,7 +717,7 @@ def rez_din_tip_si_nume(stype, nume):
 
 
 def categorie_rezolutie(inaltime):
-	"""Inaltimea masurata -> (categoria filtrului, liniile de afisat)."""
+	"""Measured height -> (filter category, lines to display)."""
 	if inaltime >= 1500:
 		return '4k', 2160
 	if inaltime >= 900:
@@ -729,13 +729,13 @@ def categorie_rezolutie(inaltime):
 
 # ---------------------------------------------------------------- lamedb
 
-# polarizarea din randul transponderului de satelit (lamedb: 0 orizontala, 1 verticala, 2 circulara stanga, 3 dreapta)
+# polarization from the satellite transponder row (lamedb: 0 horizontal, 1 vertical, 2 left circular, 3 right)
 _POLARIZARE = {0: 'H', 1: 'V', 2: 'L', 3: 'R'}
 
 
 def text_transponder(date):
-	"""Randul transponderului din lamedb -> transponderul pentru om: "11538 H" (satelit: frecventa in MHz si
-	polarizarea), "346 MHz" (cablu: frecventa in kHz in lamedb; terestru: in Hz); "" cand randul nu se intelege."""
+	"""Transponder row from lamedb -> transponder for human: "11538 H" (satellite: frequency in MHz and
+	polarization), "346 MHz" (cable: frequency in kHz in lamedb; terrestrial: in Hz); "" when the row is not understood."""
 	try:
 		if date.startswith('s '):
 			c = date[2:].split(':')
@@ -750,7 +750,7 @@ def text_transponder(date):
 
 
 def citeste_lamedb(text, ritm=None):
-	"""Contractul public: text lamedb -> lista de Canal, inclusiv furnizorii dedusi."""
+	"""Public contract: lamedb text -> list of Channel, including inferred providers."""
 	import io
 	text = _text_lista_repede(text)
 	def linii():
@@ -762,7 +762,19 @@ def citeste_lamedb(text, ritm=None):
 	return canale
 
 
-def _lamedb_randuri(linii, fabrica, ritm=None):
+def canal_dvb(director, cheie):
+	"""Read one visible service by normalized SID, namespace, TSID and ONID."""
+	# Match only service headers. Names and provider data can also look like keys.
+	campuri = ['0*%x' % int(p, 16) for p in cheie.split(':')]
+	potrivire = re.compile(':'.join(campuri) + ':', re.I).match
+	linii = _linii_index(os.path.join(director, 'lamedb'))
+	try:
+		return next(_lamedb_randuri(linii, Canal, potrivire=potrivire), None)
+	finally:
+		linii.close()
+
+
+def _lamedb_randuri(linii, fabrica, ritm=None, potrivire=None):
 	linii = iter(linii)
 	if not next(linii, '').startswith('eDVB services /') or next(linii, '').strip() != 'transponders':
 		return
@@ -802,6 +814,8 @@ def _lamedb_randuri(linii, fabrica, ritm=None):
 		nume, date = next(linii, None), next(linii, None)
 		if nume is None or date is None:
 			break
+		if potrivire is not None and not potrivire(linie.strip()):
+			continue
 		if ritm is not None:
 			ritm()
 		c = _canal_lamedb(linie.strip(), nume.rstrip('\r\n'), date.rstrip('\r\n'),
@@ -833,7 +847,7 @@ def _canal_lamedb(cheie, nume, date, transpondere, frecvente=None, fabrica=Canal
 		tip = 'tv'
 	else:
 		return None
-	if not nume.strip():
+	if nume_de_umplutura(nume):
 		return None
 	furnizor, caids, steaguri, vpid, vtype, tpid = '', [], 0, None, None, None
 	formate = set()
@@ -891,8 +905,8 @@ def _canal_lamedb(cheie, nume, date, transpondere, frecvente=None, fabrica=Canal
 		elif vpid is not None and declarat not in ('h264', 'h265'):
 			cod, sigur = 'mpeg2', True
 		else:
-			# PID video fara tip pe un serviciu declarat H.264/H.265: nu e dovada de MPEG-2 (un program care nu
-			# stie HEVC scrie PID-ul si lasa tipul gol, vazut in lamedb-ul emulatorului la tipul 0x1F)
+			# Video PID without type on a service declared H.264/H.265: not proof of MPEG-2 (a program that doesn't
+			# know HEVC writes the PID and leaves the type empty, seen in the emulator's lamedb at type 0x1F)
 			cod, sigur = declarat, False
 	ref = '1:0:%X:%X:%X:%X:%X:0:0:0:' % (stype, sid, tsid, onid, ns)
 	nume = nume.strip()
@@ -905,15 +919,49 @@ def _canal_lamedb(cheie, nume, date, transpondere, frecvente=None, fabrica=Canal
 		tp=(frecvente or {}).get((ns, tsid, onid), ''))
 
 
-# numele si furnizorul facute la scanare pentru un serviciu gasit numai in PAT, fara SDT (lib/dvb/scan.cpp):
-# „12271H SID 0x200” (satelit), „474000 SID 0x1” (cablu, terestru); furnizorul „DVB-S2 8PSK 12271H 39.0°E” sau gol
+# name and provider created at scan for a service found only in PAT, without SDT (lib/dvb/scan.cpp): "12271H
+# SID 0x200" (satellite), "474000 SID 0x1" (cable, terrestrial); provider "DVB-S2 8PSK 12271H 39.0°E" or empty
 _NUME_SCANARE = re.compile(r'^\d+[HV]? SID 0x[0-9a-fA-F]+$')
 _FURNIZOR_SCANARE = re.compile(r'^DVB-[SCT]2? ')
+# CSL1812A (Eduard, 18.12.2026, Astra 19.2E): placeholder names that broadcasters give to empty services (".", ".1.",
+# ".2." ... on Sky Deutschland transponders). They sort first in every list ordered by name.
+_NUME_UMPLUTURA = re.compile(r'^\.[0-9.]*$')
+
+
+def nume_de_umplutura(nume):
+	"""True for a service the user cannot recognise by name: no name in lamedb (empty; the kernel shows "(...)", or
+	"<n/a>" in getContent) or a dot placeholder (".", ".1."). Lists made from lamedb (Satellites, All, providers, web,
+	search, header numbers) skip them the same way; bouquets keep what the user put there."""
+	nume = (nume or '').strip()
+	return not nume or nume in ('(...)', '<n/a>') or _NUME_UMPLUTURA.match(nume) is not None
+
+
+_UMPLUTURA = [None, frozenset()]
+
+
+def texte_de_umplutura(citeste, cale='/etc/enigma2/lamedb'):
+	"""Reference texts of the services without a usable name (nume_de_umplutura), read once per lamedb version (date and
+	size of the file): citeste() -> [(reference text, name)] of every TV and radio service. Lists then read only their
+	references, as before, and drop these; without lamedb (PC) it is read every time."""
+	try:
+		st = os.stat(cale)
+		sem = (st.st_mtime, st.st_size)
+	except OSError:
+		sem = None
+	if sem is not None and _UMPLUTURA[0] == sem:
+		return _UMPLUTURA[1]
+	try:
+		rez = frozenset(r[0] for r in (citeste() or ()) if isinstance(r, tuple) and len(r) == 2 and nume_de_umplutura(r[1]))
+	except Exception:
+		rez = frozenset()
+	if sem is not None:
+		_UMPLUTURA[:] = [sem, rez]
+	return rez
 
 
 def furnizori_pe_transponder(canale):
-	"""Serviciile fara nume, fara furnizor adevarat, primesc furnizorul cel mai des intalnit la canalele cu nume de pe
-	acelasi transponder (aceeasi cheie ns:tsid:onid). Schimba canalele pe loc."""
+	"""Services without a name, without a real provider, receive the most common provider from channels with names on
+	the same transponder (same ns:tsid:onid key). Changes channels on the fly."""
 	fara = [c for c in canale if c.fara_nume and not c.furnizor and c.cheie_mas]
 	if not fara:
 		return
@@ -931,10 +979,10 @@ def furnizori_pe_transponder(canale):
 			c.sufixe = None
 
 
-# ---------------------------------------------------------------- randurile care arata la fel
+# ---------------------------------------------------------------- rows that look the same
 
 def _transponder_canal(c):
-	"""Transponderul unui canal DVB (spatiul de nume, TSID si ONID din cheia lui); la un flux, referinta lui."""
+	"""Transponder of a DVB channel (namespace, TSID and ONID from its key); for a stream, its reference."""
 	k = c.cheie_mas
 	return k[k.find(':') + 1:] if k else c.ref
 
@@ -949,7 +997,7 @@ def _sid_canal(c):
 
 
 def _imparte(lista, cheie):
-	"""Lista impartita dupa cheie, in ordinea primei aparitii a fiecarei chei."""
+	"""List split by key, in the order of the first appearance of each key."""
 	grupe, ordine = {}, []
 	for x in lista:
 		k = cheie(x)
@@ -961,9 +1009,9 @@ def _imparte(lista, cheie):
 
 
 def _texte_deosebire(canale):
-	"""Canale diferite care arata la fel -> {id(canal): [bucatile care il deosebesc]}: pozitia, cand difera; intre cele
-	de pe aceeasi pozitie, transponderul (frecventa si polarizarea), cand difera; intre cele de pe acelasi transponder,
-	furnizorul, cand fiecare il are pe al lui, altfel SID-ul (acelasi pe toate listele si pe siturile cu sateliti)."""
+	"""Different channels that look the same -> {id(channel): [parts that distinguish it]}: position, when they differ;
+	among those at the same position, transponder (frequency and polarization), when they differ; among those on the
+	same transponder, provider, when each has its own, otherwise SID (the same on all lists and satellite sites)."""
 	rez = dict((id(c), []) for c in canale)
 	pe_poz = _imparte(canale, lambda c: c.poz)
 	for l1 in pe_poz:
@@ -995,12 +1043,12 @@ def _texte_deosebire(canale):
 
 
 def deosebiri_treptat(elemente, nume=None, vizibil=None, canal=None, pas=None):
-	"""Ce deosebeste randurile care altfel arata la fel (acelasi nume, aceleasi semne), ca omul sa stie care e care.
-	elemente: randurile, in ordinea de pe ecran; nume(e): cheia ieftina a numelui (implicit Canal.cheie); vizibil(e): tot
-	ce arata randul, ca tuplu (cerut numai pentru numele care apar de cel putin doua ori; implicit numele afisat si
-	pozitia); canal(e): Canal-ul randului, sau None pentru un rand fara canal (implicit chiar e). Acelasi canal de doua
-	ori in lista nu are ce deosebi. Generator: un yield la fiecare `pas` randuri. -> {id(e): text}, numai pentru randurile
-	dintr-un grup de cel putin doua canale diferite (bucatile din _texte_deosebire, cu " · " intre ele)."""
+	"""What distinguishes rows that otherwise look the same (same name, same signs), so the user knows which is
+	which. elements: rows, in screen order; name(s): cheap name key (default Channel.key); visible(s): everything the
+	row shows, as a tuple (requested only for names appearing at least twice; default displayed name and position);
+	channel(s): row's Channel, or None for a row without a channel (default is actually it). The same channel twice
+	in the list has nothing to distinguish it. Generator: a yield every `pas` rows. -> {id(s): text}, only for rows in
+	a group of at least two different channels (chunks from _diff_texts, with " · " between them)."""
 	nume = nume or (lambda c: c.cheie)
 	vizibil = vizibil or (lambda c: (c.nume_afisat(), c.poz))
 	canal = canal or (lambda c: c)
@@ -1038,7 +1086,7 @@ def deosebiri_treptat(elemente, nume=None, vizibil=None, canal=None, pas=None):
 
 
 def deosebiri(elemente, nume=None, vizibil=None, canal=None):
-	"""deosebiri_treptat dintr-o bucata."""
+	"""deosebiri_treptat in one piece."""
 	gen = deosebiri_treptat(elemente, nume, vizibil, canal)
 	while True:
 		try:
@@ -1047,17 +1095,17 @@ def deosebiri(elemente, nume=None, vizibil=None, canal=None):
 			return gata.value
 
 
-# ---------------------------------------------------------------- buchetele
+# ---------------------------------------------------------------- bouquets
 
-# releul DAB+ asculta pe 8898 (Hds/DabT2/profil.py, DAB.port); referintele scrise inainte pe 8888 (porturi_vechi)
-# raman posturi DAB+ pana cand buchetul se reface
+# DAB+ relay listens on 8898 (Hds/DabT2/profil.py, DAB.port); references written before on 8888 (porturi_vechi)
+# remain DAB+ stations until the bouquet is rebuilt
 MARCAJ_DAB = '127.0.0.1:8898/dab/'
 MARCAJE_DAB = (MARCAJ_DAB, '127.0.0.1:8888/dab/')
 MARCAJ_T2 = '127.0.0.1:8889/t2/'
 
 
 def _marcaj_dab(cale_simpla):
-	"""Marcajul DAB+ gasit in cale (portul de acum sau cel vechi), altfel None."""
+	"""DAB+ marker found in path (current or old port), otherwise None."""
 	for m in MARCAJE_DAB:
 		if m in cale_simpla:
 			return m
@@ -1065,7 +1113,7 @@ def _marcaj_dab(cale_simpla):
 
 
 def fisiere_buchete(director):
-	"""Buchetele din bouquets.tv / bouquets.radio (FROM BOUQUET "..."), in ordine, fara dubluri."""
+	"""Bouquets from bouquets.tv / bouquets.radio (FROM BOUQUET "..."), in order, without duplicates."""
 	rez = []
 	for index in ('bouquets.tv', 'bouquets.radio'):
 		text = _citeste_text(os.path.join(director, index))
@@ -1081,10 +1129,10 @@ def fisiere_buchete(director):
 			'userbouquet.hdsdvbi.tv', 'userbouquet.hdsdvbi.radio'):
 		if nume not in rez and os.path.isfile(os.path.join(director, nume)):
 			rez.append(nume)
-	# grupele furnizorului stau sub un singur rand din bouquets.tv (Components/HdsIptvSurse.py): se urmeaza un nivel in plus
+	# provider groups stay under a single row in bouquets.tv (Components/HdsIptvSurse.py): one extra level is followed
 	if BUCHET_IPTV in rez:
 		rez.extend(n for n in _grupe_iptv(director) if n not in rez)
-	# grupele locurilor adaugate de extensii (Components/HdsLocuriLista.py): numai cele umplute deja au fisier
+	# location groups added by extensions (Components/HdsLocuriLista.py): only those already filled have a file
 	for prefix in _prefixe_locuri():
 		try:
 			rez.extend(n for n in sorted(os.listdir(director)) if n.startswith(prefix) and n not in rez)
@@ -1126,7 +1174,7 @@ def _grupe_iptv(director):
 
 
 def citeste_buchet(text, nume_fisier, pozitii_feed=None, ritm=None):
-	"""Contractul public: fluxurile unui buchet -> lista de Canal."""
+	"""Public contract: streams of a bouquet -> list of Channel."""
 	text = text_lista(text or '')
 	return list(_buchet_randuri(lambda: text.splitlines(), nume_fisier, pozitii_feed, Canal, ritm))
 
@@ -1154,14 +1202,14 @@ def _buchet_randuri(linii, nume_fisier, pozitii_feed, fabrica, ritm=None):
 				grupa = linie[6:].strip()
 	radio_buchet = nume_fisier.endswith('.radio')
 	marcaje_locuri = _marcaje_locuri()
-	# marcajul de deasupra: in buchetele DAB+ / DVB-T2 din satelit fiecare ansamblu (feed) are un marcaj cu numele lui
-	# (Hds/DabT2/buchete.py, intrari_noi), urmat de posturile lui
+	# top marker: in DAB+ / DVB-T2 satellite bouquets each assembly (feed) has a marker with its name
+	# (Hds/DabT2/buchete.py, intrari_noi), followed by its stations
 	marcaj = ''
 	for ref, descriere in _cu_ritm(_intrari_buchet(linii()), ritm):
 		parti = ref.split(':')
 		if len(parti) > 1 and parti[1] == '64':
-			# numai marcajele noastre (1:64:4844xxxx, Hds/DabT2/buchete.ref_marcaj) sunt ansambluri; un marcaj pus de om
-			# (de pilda „Preferatele mele” in Favorite) nu e numele ansamblului posturilor de sub el
+			# only our markers (1:64:4844xxxx, Hds/DabT2/bouquets.ref_marcaj) are assemblies; a marker set by a human
+			# (e.g., "My favorites" in Favorites) is not the name of the station assembly below it
 			nostru = len(parti) > 2 and parti[2].upper().startswith('4844') and len(parti[2]) == 8
 			marcaj = ansamblu_din_marcaj(descriere or ':'.join(parti[11:])) if nostru else ''
 			continue
@@ -1171,7 +1219,7 @@ def _buchet_randuri(linii, nume_fisier, pozitii_feed, fabrica, ritm=None):
 			fel, steaguri, stype = int(parti[0]), int(parti[1]), int(parti[2] or '0', 16)
 		except ValueError:
 			continue
-		if steaguri & 64 or (steaguri & 7) == 7:     # marcaj sau director
+		if steaguri & 64 or (steaguri & 7) == 7:     # marker or directory
 			continue
 		cale = parti[10]
 		nume = descriere or ':'.join(parti[11:]).strip()
@@ -1185,11 +1233,11 @@ def _buchet_randuri(linii, nume_fisier, pozitii_feed, fabrica, ritm=None):
 			c = fabrica(nume, ref, cheie_mas, 'dab', stype, pozitii_feed.get(('dab', feed)), (), 'fta', (), '', '',
 				False, buchet=nume_fisier, radio=True, ansamblu=marcaj)
 		elif MARCAJ_IPTV in simpla or (nume_fisier.startswith(_PREFIX_GRUPA_IPTV) or nume_fisier == BUCHET_IPTV) and '://' in simpla:
-			# un canal de la furnizorul omului, si cand e pus de om in alt buchet; grupa furnizorului (#NAME) se cauta si ea
+			# a channel from the human's provider, even when placed by the human in another bouquet; the provider group (#NAME) is also searched
 			c = fabrica(nume, ref, cheie_mas, 'iptv', stype, None, (), None, (), '', '', False, buchet=nume_fisier, radio=False,
 				ansamblu=grupa)
 		elif any(m in simpla for m in marcaje_locuri):
-			# un post al unui loc adaugat de o extensie, si cand e pus de om in alt buchet
+			# a station of a location added by an extension, even when placed by the human in another bouquet
 			c = fabrica(nume, ref, cheie_mas, 'online', stype, None, (), None, (), '', '', False, buchet=nume_fisier,
 				radio=radio_buchet or stype in TIPURI_RADIO)
 		elif MARCAJ_T2 in simpla:
@@ -1215,17 +1263,17 @@ def _citeste_text(cale):
 		return None
 
 
-# 0.7.7 (UIF): text_lista (Components/HdsListeText) trece expresia surogatelor peste tot textul dintr-o bucata, in C, cu
-# lacatul Python tinut: pe lamedb-ul de 2,2 MB al unei liste de 23.920 de servicii 0,3-0,5 s pe ARM, de doua ori (la
-# citire si in citeste_lamedb), iar firul enigma2 statea 0,4-0,9 s cat firul indexului citea lamedb-ul (masurat pe un
-# SF8008). Acelasi rezultat, fara bucata lunga: un text UTF-8 valid (bytes) sau fara surogate (str) n-are ce schimba;
-# altfel (liste vechi, cu octeti CP1252) text_lista pe bucati de ~BUCATA_TEXT, fiecare taiata dupa un sfarsit de rand
-# (expresia nu trece de un rand, iar octetul 0x0A nu face parte din nicio secventa UTF-8, deci decodarea e aceeasi).
+# 0.7.7 (UIF): text_lista (Components/HdsListeText) passes the surrogate expression over the entire text in one piece, in
+# C, with the Python lock held: on the lamedb of 2,2 MB of a list of 23.920 services 0,3-0,5 s on ARM, twice (at read
+# and in citeste_lamedb), and the enigma2 thread stayed 0,4-0,9 s while the index thread read the lamedb (measured on a
+# SF8008). Same result, without the long chunk: a valid UTF-8 text (bytes) or without surrogates (str) has nothing to
+# change; otherwise (old lists, with CP1252 bytes) text_lista in chunks of ~BUCATA_TEXT, each cut after a line end (the
+# expression does not cross a line, and the 0x0A byte is not part of any UTF-8 sequence, so the decoding is the same).
 BUCATA_TEXT = 65536
 
 
 def _text_lista_repede(text):
-	"""text_lista(text), cu acelasi rezultat, fara sa tina lacatul Python mult pe un text mare (vezi mai sus)."""
+	"""text_lista(text), with the same result, without holding the Python lock for long on a large text (see above)."""
 	if not isinstance(text, (bytes, str)):
 		return text_lista(text)
 	if isinstance(text, bytes):
@@ -1251,14 +1299,14 @@ def _text_lista_repede(text):
 	return ''.join(parti)
 
 
-# ---------------------------------------------------------------- buchetele DAB+ / DVB-T2 din satelit in lista de canale
-# Posturile nu sunt in lamedb (sunt fluxuri de la releele locale), deci nu apar in „Toate”, „Sateliți” sau „Furnizori”,
-# iar cu „mai multe buchete” oprit (implicit) nici buchetul lor nu se vede. Lista de canale le pune un dosar in
-# „Sateliți” si pagina /channels le pune in lista de buchete (Screens/ChannelSelection.py, canale_web.py).
-# In plus: buchetul "Canale de pe internet (DVB-I)" (Plugins/SystemPlugins/HdsDvbI), mereu in lista, fara nicio
-# scanare: cu "mai multe buchete" oprit sta tot ca dosar in "Sateliti". Fluxurile de distributie de pe 30W (felul
-# abertis din Hds/DabT2) au buchetul lor, "Abertis 30°W" (Hds/DabT2/buchete.BUCHET_ABERTIS), facut numai cand are
-# programe.
+# ---------------------------------------------------------------- DAB+ / DVB-T2 satellite bouquets in the channel list Stations
+# are not in lamedb (they are streams from local relays), so they do not appear in "All", "Satellites" or "Providers", and with
+# "more bouquets" off (default) their bouquet is not visible either. The channel list puts them in a folder in "Satellites"
+# and the /channels page puts them in the bouquet list (Screens/ChannelSelection.py, canale_web.py). In addition:
+# the "Internet channels (DVB-I)" bouquet (Plugins/SystemPlugins/HdsDvbI), always in the list, without any scan:
+# with "more bouquets" off it also stays as a folder in "Satellites". Distribution streams from 30W (abertis type in
+# Hds/DabT2) have their own bouquet, "Abertis 30°W" (Hds/DabT2/bouquets.BUCHET_ABERTIS), created only when it has
+# programs.
 BUCHETE_FLUXURI = (('dab', 'radio', 'userbouquet.hds_dab.radio'), ('t2', 'tv', 'userbouquet.hds_t2.tv'),
 	('abertis', 'tv', 'userbouquet.hds_abertis.tv'),
 	('dvbi', 'tv', 'userbouquet.hdsdvbi.tv'), ('dvbi', 'radio', 'userbouquet.hdsdvbi.radio'))
@@ -1266,7 +1314,7 @@ _buchete_fluxuri = {}
 
 
 def fel_flux(ref_sau_cale):
-	"""'dab' sau 't2' pentru referinta (sau calea) unui post DAB+ / DVB-T2 din satelit, altfel None."""
+	"""'dab' or 't2' for the reference (or path) of a DAB+ / DVB-T2 station from satellite, otherwise None."""
 	c = (ref_sau_cale or '').replace('%3a', ':').replace('%3A', ':')
 	if _marcaj_dab(c):
 		return 'dab'
@@ -1276,12 +1324,12 @@ def fel_flux(ref_sau_cale):
 
 
 def ref_buchet_flux(fisier):
-	"""Referinta dosarului unui buchet, aceeasi ca randul din bouquets.tv / bouquets.radio."""
+	"""Folder reference of a bouquet, same as the row from bouquets.tv / bouquets.radio."""
 	return '1:7:%d:0:0:0:0:0:0:0:FROM BOUQUET "%s" ORDER BY bouquet' % (2 if fisier.endswith('.radio') else 1, fisier)
 
 
 def fel_buchet_flux(ref_sau_cale):
-	"""'dab' / 't2' pentru dosarul (referinta sau calea lui) unui buchet DAB+ / DVB-T2 din satelit, altfel None."""
+	"""'dab' / 't2' for the folder (its reference or path) of a DAB+ / DVB-T2 bouquet from satellite, otherwise None."""
 	c = ref_sau_cale or ''
 	for fel, _lista, fisier in BUCHETE_FLUXURI:
 		if ('FROM BOUQUET "%s"' % fisier) in c:
@@ -1290,9 +1338,9 @@ def fel_buchet_flux(ref_sau_cale):
 
 
 def buchete_fluxuri(lista, director=None):
-	"""[(fel, fisier)] ale listei 'tv' sau 'radio' care se pot deschide: fisierul exista si e trecut in
-	bouquets.<lista> (eDVBDB incarca un userbouquet numai prin index; un buchet scos de om din lista ramane scos).
-	Se tine minte dupa data si marimea fisierelor: la umplerea listei „Sateliți” costa cateva os.stat."""
+	"""[(type, file)] of the 'tv' or 'radio' list that can be opened: the file exists and is listed in
+	bouquets.<list> (eDVBDB loads a userbouquet only by index; a bouquet removed by the human from the list remains
+	removed). Remembered by date and file size: filling the "Satellites" list costs a few os.stat."""
 	director = director or DIRECTOR
 	index = os.path.join(director, 'bouquets.%s' % lista)
 	ale_listei = [(fel, f) for fel, l, f in BUCHETE_FLUXURI if l == lista]
@@ -1308,7 +1356,7 @@ def buchete_fluxuri(lista, director=None):
 
 
 def nume_buchet_flux(fel):
-	"""Numele buchetului, tradus acum (in fisier #NAME e scris in romana, la scanare)."""
+	"""Bouquet name, translated now (in the file #NAME is written in Romanian, at scan)."""
 	if fel == 'dvbi':
 		return _('Canale de pe internet (DVB-I)')
 	if fel == 'abertis':
@@ -1317,7 +1365,7 @@ def nume_buchet_flux(fel):
 
 
 def fel_dosar_text(fel):
-	"""Felul dosarului, sub numele lui in panoul din dreapta al listei."""
+	"""Folder type, under its name in the right panel of the list."""
 	if fel == 'dvbi':
 		return _('Canale primite prin internet, din listele DVB-I ale țării alese')
 	if fel == 'abertis':
@@ -1326,12 +1374,12 @@ def fel_dosar_text(fel):
 
 
 def text_buchet_gol(fel, cuOk=True):
-	"""Ce vede omul intr-un buchet DAB+ / DVB-T2 gol: ce e si cum se umple. cuOk: in lista buchetului, unde OK porneste
-	cautarea (numai sagetile si OK); fara: in pagina web."""
+	"""What the user sees in an empty DAB+ / DVB-T2 bouquet: what it is and how it is filled. cuOk: in the bouquet list, where OK starts
+	the search (arrows and OK only); without: on the web page."""
 	ce, unde = _texte_gol(fel)
 	if cuOk:
 		if fel == 'dvbi':
-			# fara liste pentru tara: OK alege alta tara; altfel OK cauta acum cele mai noi liste (ChannelSelection)
+			# no lists for country: OK chooses another country; otherwise OK searches now for the newest lists (ChannelSelection)
 			ok = _('Apasă OK ca să alegi altă țară.') if dvbi_fara_liste()[0] else _(
 				'Caut acum cele mai noi liste DVB-I și le adaug? Apasă OK.')
 		else:
@@ -1341,7 +1389,7 @@ def text_buchet_gol(fel, cuOk=True):
 
 
 def dvbi_fara_liste():
-	"""(True, tara) cand tara DVB-I de acum n-are liste in registre (Components/HdsDvbISetari.faraListe); altfel (False, "")."""
+	"""(True, country) when the current DVB-I country has no lists in registries (Components/HdsDvbISetari.faraListe); otherwise (False, "")."""
 	try:
 		try:
 			from Components.HdsDvbISetari import faraListe
@@ -1383,8 +1431,8 @@ def _texte_gol(fel):
 
 
 def texte_dosar(fel, n):
-	"""(sus, jos) pentru randul dosarului in panoul din dreapta al listei, deasupra si dedesubtul barii emisiunii:
-	gol = ce e si unde e cautarea; cu posturi = cate are si cum se completeaza."""
+	"""(up, down) for the folder row in the right panel of the list, above and below the broadcast bar: empty = what it is
+	and where the search is; with stations = how many it has and how it is completed."""
 	if not n:
 		return _texte_gol(fel)
 	if fel == 'dvbi':
@@ -1408,16 +1456,16 @@ def _semnatura(cai):
 	return tuple(rez)
 
 
-# ---------------------------------------------------------------- indexul
+# ---------------------------------------------------------------- index
 
 
-# Blocurile limiteaza atat tabelele temporare de coduri, cat si memoria retinuta de un rezultat vechi.
+# Blocks limit both temporary code tables and memory retained by an old result.
 PAS_COMPACT = 512
 _CALDE = frozenset(('cheie', 'sufixe', 'masti', 'fara_nume', 'alte'))
 
 
 class _TamponDuplicat(Canal):
-	"""Un singur tampon reutilizat pentru intrarile care nu ajung in index."""
+	"""A single buffer reused for entries that do not reach the index."""
 	__slots__ = ()
 
 
@@ -1459,7 +1507,7 @@ class _ValoriCompacte:
 			vechi = self.ia(i)
 			if vechi is valoare or (type(vechi) is type(valoare) and vechi == valoare):
 				return
-			# Actualizarile repetate nu pastreaza fara limita valorile iesite din folosinta.
+			# Repeated updates do not keep values that are out of use indefinitely.
 			if len(self.valori) > 2 * len(self.coduri) + 256:
 				from array import array
 				valori, coduri = self.valori, self.coduri
@@ -1536,7 +1584,7 @@ for _a, _f in Canal.__dict__.items():
 
 
 class ColoaneCanale:
-	"""Secventa cu identitati stabile; constructorul si fotografia adauga direct in blocul curent."""
+	"""Sequence with stable identities; the constructor and photo add directly to the current block."""
 	__slots__ = ('randuri', '_bloc')
 
 	def __init__(self):
@@ -1604,10 +1652,10 @@ class ColoaneCanale:
 	def index(self, *args):
 		return self.randuri.index(*args)
 
-# 0.7.7 (UIF): pe firul indexului, list.sort pe cele ~23.500 de canale ale unei liste mari compara cheile in C cu lacatul
-# Python tinut, ~0,35 s pe ARM, cat firul enigma2 nu poate lucra. Index(complet=False) le sorteaza pe bucati de
-# BUCATA_SORTARE (fiecare scurta) unite cu heapq.merge (in Python, deci lacatul se da mai departe): aceeasi ordine, fiindca
-# bucatile sunt felii la rand din lista, sortarea lor e stabila, iar merge ia la chei egale intai din bucata dinainte.
+# 0.7.7 (UIF): on the index thread, list.sort on the ~23.500 channels of a large list compares keys in C with the Python
+# lock held, ~0,35 s on ARM, while the enigma2 thread cannot work. Index(complete=False) sorts them in chunks of
+# BUCATA_SORTARE (each short) joined with heapq.merge (in Python, so the lock is passed on): same order, because the chunks
+# are slices in order from the list, their sorting is stable, and merge takes from the previous chunk for equal keys.
 BUCATA_SORTARE = 1000
 
 
@@ -1616,8 +1664,8 @@ def _cheie_ordine(c):
 
 
 def _sorteaza_pe_bucati(canale, cheie, bucata=None, ritm=None):
-	"""canale.sort(key=cheie), pe loc si cu aceeasi ordine, fara o sortare in C mai lunga decat o bucata. ritm: Ritm,
-	chemat la fiecare canal (pauzele firului indexului)."""
+	"""channels.sort(key=key), in place and with the same order, without a sort in C longer than a chunk. rhythm:
+	Rhythm, called at each channel (index thread pauses)."""
 	bucata = bucata or BUCATA_SORTARE
 	if len(canale) <= bucata:
 		canale.sort(key=cheie)
@@ -1683,17 +1731,17 @@ def _numere_optiuni(numar, ritm=None):
 
 class Index(object):
 	def __init__(self, canale, complet=True, ritm=None):
-		"""complet=False: numai ordinea si bitii (fara limbi, masti si numarare), pentru un index facut pe un fir si
-		terminat pe firul enigma2 cu aplica_treptat (Screens/HdsCautareCanale.py, pregatirea in fundal). ritm: Ritm al
-		firului indexului (numai cu complet=False, la sortare)."""
-		# ordinea de baza: dupa nume (fara diacritice); numele fara nicio litera sau cifra (de ex. „.") spre sfarsit, iar
-		# serviciile fara nume (numele facut la scanare) la coada; filtrarea pastreaza ordinea
+		"""complete=False: only order and bits (no languages, masks and numbering), for an index made on one thread and
+		finished on the enigma2 thread with aplica_treptat (Screens/HdsCautareCanale.py, background preparation). rhythm: Rhythm
+		of the index thread (only with complete=False, at sorting)."""
+		# base order: by name (without diacritics); names without any letter or number (e.g., ".") towards the end, and
+		# services without a name (name created at scan) at the tail; filtering preserves the order
 		if complet:
 			canale.sort(key=_cheie_ordine)
 		else:
 			_sorteaza_pe_bucati(canale, _cheie_ordine, ritm=ritm)
 		self.canale = canale
-		self.grupe_online = ()  # (fisier, identitate locala, nume, grupa), citite odata cu buchetele
+		self.grupe_online = ()  # (file, local identity, name, group), read along with the bouquets
 		self.grupe_online_canale = {}
 		self.numar_radacina_online = 0
 		self.biti = {}
@@ -1704,7 +1752,7 @@ class Index(object):
 		self.pozitii = pozitii
 		self.biti['poz'] = dict((p, 1 << k) for k, p in enumerate(pozitii))
 		self.masurari_aplicate = {}
-		# privirea aplicata ultima data si versiunea ei (obiectul tinut, nu id-ul lui, care se poate refolosi)
+		# view applied last time and its version (the object held, not its id, which can be reused)
 		self.masurari_marcaj = (None, None)
 		self.piste_aplicate = None
 		self.limba_receptor = None
@@ -1712,7 +1760,7 @@ class Index(object):
 		self.limbi = {'lsunet': [], 'lsub': []}
 		self.optiuni = {}
 		self.cu_optiuni = dict((g, 0) for g in GRUPURI)
-		# cheile canalelor deja calculate pentru baza unica (HdsBazaCanale.tabel_chei), facute de construieste
+		# channel keys already calculated for the unique database (HdsBazaCanale.tabel_chei), made by build
 		self.chei_baza = None
 		if complet:
 			self._limbi()
@@ -1725,8 +1773,8 @@ class Index(object):
 			pass
 
 	def _limbi_treptat(self, pas=None):
-		"""Limbile care exista in piste: intai limba receptorului, apoi dupa numarul de canale, apoi dupa nume. Bitii
-		randurilor „Sunet” si „Subtitrare” se dau in aceasta ordine. Generator: un yield la fiecare `pas` canale."""
+		"""Languages existing in tracks: first the receiver language, then by number of channels, then by name.
+		"Sound" and "Subtitle" row bits are given in this order. Generator: a yield every `pas` channels."""
 		pas = pas or PAS_TREPTAT
 		numere = {'lsunet': {}, 'lsub': {}}
 		for i, c in enumerate(self.canale):
@@ -1773,7 +1821,7 @@ class Index(object):
 		for l in c.lst:
 			mlt |= b['lsub'].get(l, 0)
 		c.m_lsd, c.m_lst = mld, mlt
-		# in ordinea din GRUPURI
+		# in the order from GROUPS
 		c.masti = (mt, mr, ma, ms, mc, mp, mare, mfs, mms, mps, mls, mld | mlt)
 
 	def _numara(self):
@@ -1781,9 +1829,9 @@ class Index(object):
 			pass
 
 	def _numara_treptat(self, pas=None, numai_numere=False):
-		"""Optiunile de aratat: doar cele cu cel putin un canal, in ordinea fixa. cu_optiuni: cate canale au cel putin
-		o optiune in fiecare grup (de ex. la cate canale se stie sunetul mono / stereo / multicanal). Generator: un yield
-		la fiecare `pas` canale; optiunile se schimba o singura data, la sfarsit."""
+		"""Display options: only those with at least one channel, in fixed order. cu_optiuni: how many channels have at
+		least one option in each group (e.g., for how many channels is mono / stereo / multichannel sound known). Generator:
+		a yield every `pas` channels; options change only once, at the end."""
 		pas = pas or PAS_TREPTAT
 		numar = dict((g, {}) for g in GRUPURI)
 		cu_piste = 0
@@ -1827,20 +1875,20 @@ class Index(object):
 		self.optiuni = optiuni
 
 	def grupuri_vizibile(self, fara_imagine=False):
-		"""Grupurile cu cel putin doua optiuni folosite (unul cu o singura optiune nu are ce alege); randurile pistelor
-		de la o optiune (vezi GRUPURI_PISTE). fara_imagine: fara rezolutie si codare video (se cauta numai radio, vezi
+		"""Groups with at least two used options (one with a single option has nothing to choose); track rows from an
+		option (see GRUPURI_PISTE). fara_imagine: without video resolution and encoding (only radio is searched, see
 		numai_radio)."""
 		return [g for g in GRUPURI if len(self.optiuni.get(g, ())) >= (1 if g in GRUPURI_PISTE else 2) and
 			not (fara_imagine and g in GRUPURI_IMAGINE)]
 
 	def eticheta_titlu(self, g, eticheta):
-		"""Cum se scrie o optiune aleasa in titlul ecranului („sunet Engleză”)."""
+		"""How a chosen option is written in the screen title ("English audio")."""
 		prefix = _(_MSGID_PREFIX[g]) if g in _MSGID_PREFIX else PREFIX_TITLU.get(g)
 		return prefix % eticheta if prefix else eticheta
 
 	def parti_titlu(self, selectie):
-		"""Filtrele alese, cate o bucata pe rand, in ordinea randurilor: optiunile aceluiasi rand despartite cu „ / ”,
-		sub prefixul randului o singura data („sunet Mono / Stereo”, „piste de sunet: 1 / 2”, „MPEG-2 / H.264”)."""
+		"""Chosen filters, one chunk per row, in row order: options of the same row separated with " / ",
+		under the row prefix only once ("Mono / Stereo audio", "audio tracks: 1 / 2", "MPEG-2 / H.264")."""
 		parti = []
 		for g in GRUPURI:
 			alese = selectie.get(g) or ()
@@ -1852,15 +1900,15 @@ class Index(object):
 		return parti
 
 	def canale_cu_piste(self):
-		"""Cate canale au o inregistrare in baza pistelor (teletextul din lamedb singur nu ajunge)."""
+		"""How many channels have a record in the tracks database (teletext from lamedb alone is not enough)."""
 		if hasattr(self, '_disc_piste'):
 			return self._disc_piste
 		return sum(1 for c in self.canale if c.stiut)
 
 	def aplica_masurari(self, masurari):
-		"""masurari: {cheie: [inaltime, progresiv, cod]}. Se reface doar ce s-a schimbat. O privire peste baza unica
-		(HdsIndexCanale.masuratori().toate(), cu `versiune`) aceeasi si cu aceeasi versiune ca data trecuta = nimic de
-		facut; altfel se citeste o singura data, rand cu rand."""
+		"""measurements: {key: [height, progressive, code]}. Only what has changed is redone. A look over the unique
+		database (HdsIndexCanale.measurements().all(), with `versiune`) same and with the same version as last time =
+		nothing to do; otherwise it is read once, row by row."""
 		if masurari is None:
 			masurari = {}
 		self._chei_in_folosinta()
@@ -1897,15 +1945,15 @@ class Index(object):
 		return schimbat
 
 	def _chei_in_folosinta(self):
-		"""Cheile acestui index, deja calculate (construieste), trec in HdsBazaCanale.cheie inaintea trecerii peste baza:
-		o atribuire, pe firul enigma2. Fara tabel (index facut altfel), cheie() calculeaza ca inainte."""
+		"""Keys of this index, already calculated (build), go into HdsBazaCanale.key before passing over the database: an
+		assignment, on the enigma2 thread. Without table (index made differently), key() calculates as before."""
 		if self.chei_baza is not None:
 			B = _modul_baza()
 			if B is not None:
 				B.tine_minte_chei(self.chei_baza)
 
 	def la_zi(self, masurari, versiune_piste, limba_receptor=None):
-		"""Indexul are deja masuratorile si pistele de acum (aceleasi priviri, aceleasi versiuni): nimic de refacut."""
+		"""The index already has the current measurements and tracks (same views, same versions): nothing to redo."""
 		v = getattr(masurari, 'versiune', None)
 		if v is None or self.masurari_marcaj != (masurari, v):
 			return False
@@ -2017,7 +2065,7 @@ class Index(object):
 
 		def calculeaza():
 			threading.current_thread().name = 'HdsIndexAplicare'
-			# Acelasi checkpoint, inclusiv pauza dupa tasta; fara lacate detinute.
+			# Same checkpoint, including pause after key; no locks held.
 			ritm = Ritm(cu_pauze=lambda: not oprit.is_set())
 			try:
 				chei = B.tabel_chei(c.cheie_mas for c in canale) if B else {}
@@ -2095,7 +2143,7 @@ class Index(object):
 					functie = nume_limba or self.nume_limba
 					nume.update((l, functie(l)) for l in rez['limbi'])
 					nume_gata.set()
-				# UI revine in bucla; numai consumatorii sincroni asteapta aici.
+				# UI returns to loop; only synchronous consumers wait here.
 				_index_gata(gata)
 				yield ASTEPTARE_INDEX
 			verifica()
@@ -2115,8 +2163,8 @@ class Index(object):
 			oprit.set()
 
 	def aplica_piste(self, trasaturi, versiune=None, limba_receptor=None, nume_limba=None):
-		"""trasaturi: {cheie: HdsPisteCanale.trasaturi(inregistrare)} (HdsPisteCanale.Baza.trasaturi()). versiune: a
-		bazei; aceeasi versiune de doua ori = nimic de facut. -> True daca s-a schimbat ceva."""
+		"""features: {key: HdsPisteCanale.features(record)} (HdsPisteCanale.Database.features()). version: of
+		the database; same version twice = nothing to do. -> True if something changed."""
 		marcaj = (versiune, id(trasaturi) if versiune is None else None, limba_receptor)
 		if versiune is not None and marcaj == self.piste_aplicate:
 			return False
@@ -2135,9 +2183,9 @@ class Index(object):
 		return True
 
 	def conditii(self, selectie):
-		"""Grupurile alese ale selectiei: [(indicele grupului in GRUPURI, masca optiunilor alese, fel)], SAU in grup
-		(masca), SI intre grupuri. fel: None, sau (dvb, ttx) pentru limba subtitrarii cuplata cu „Subtitrari DVB” si/sau
-		„Teletext” alese la „Are”: limba se cauta numai in felul ales."""
+		"""Chosen groups of the selection: [(group index in GROUPS, mask of chosen options, type)], OR in group (mask),
+		AND between groups. type: None, or (dvb, ttx) for subtitle language coupled with "DVB Subtitles" and/or "Teletext"
+		chosen at "Has": language is searched only in the chosen type."""
 		selectie = selectie or {}
 		fel_sub = set(selectie.get('are') or ())
 		cuplat = bool(selectie.get('lsub')) and bool(fel_sub) and fel_sub <= set(('subdvb', 'subttx'))
@@ -2146,7 +2194,7 @@ class Index(object):
 		for i, g in enumerate(GRUPURI):
 			valori = selectie.get(g)
 			if not valori:
-				continue          # grup fara optiuni alese: nu filtreaza
+				continue          # group without chosen options: does not filter
 			m = 0
 			for v in valori:
 				m |= self.biti[g].get(v, 0)
@@ -2156,19 +2204,19 @@ class Index(object):
 
 	@staticmethod
 	def masca(c, i, fel):
-		"""Masca canalului in grupul i, ca in conditii(): la limba subtitrarii cuplata, numai felul ales."""
+		"""Channel mask in group i, as in conditions(): for coupled subtitle language, only the chosen type."""
 		if fel is None:
 			return c.masti[i]
 		dvb, ttx = fel
 		return (c.m_lsd if dvb else 0) | (c.m_lst if ttx else 0)
 
 	def numara_fatetat_treptat(self, canale, selectie, pas=None):
-		"""Numarul fiecarei optiuni cu selectia data (numaratoarea „fatetata”): optiunea X din grupul G = cate canale din
-		`canale` au X si trec de TOATE celelalte grupuri alese (in G insusi optiunile se aduna cu SAU, deci bifarea lui X
-		nu e oprita de ce e deja bifat in G); fara nimic ales, numerele de pe toata lista. O singura trecere: fiecare canal
-		numara cate grupuri alese nu trece; 0 = intra la optiunile tuturor grupurilor, exact 1 (grupul G) = numai la
-		optiunile lui G. Generator: un yield la fiecare `pas` canale; la sfarsit intoarce {grup: {valoare: n}} (cu 0
-		pentru optiunile fara niciun canal)."""
+		"""Number of each option with the given selection ("faceted" count): option X from group G = how many channels
+		from `canale` have X and pass ALL other chosen groups (in G itself options are added with OR, so checking X is
+		not stopped by what is already checked in G); with nothing chosen, numbers from the whole list. A single pass: each
+		channel counts how many chosen groups it does not pass; 0 = enters all group options, exactly 1 (group G)
+		= only G's options. Generator: a yield every `pas` channels; at the end returns {group: {value: n}} (with
+		0 for options without any channel)."""
 		pas = pas or PAS_TREPTAT
 		cond = self.conditii(selectie)
 		felie = _FelieCaptura(pas)
@@ -2220,8 +2268,8 @@ class Index(object):
 			rez[g] = valori
 		i_are = GRUPURI.index('are')
 		if any(fel is not None for _i, _m, fel in cond) and i_are in fel_i:
-			# limba subtitrarii cuplata cu „Are”: ce ar ramane cu o optiune X din „Are” depinde de X (limba se cauta in
-			# felul lui X), deci randul „Are” se numara separat, cate o trecere pe optiune (numai in acest caz rar)
+			# subtitle language coupled with "Has": what would remain with an option X from "Has" depends on X (language is
+			# searched in X's type), so the "Has" row is counted separately, one pass per option (only in this rare case)
 			alte = [(i, m, fel) for i, m, fel in cond if i != i_are]
 			for v, bit in self.biti['are'].items():
 				fel_v = ((v == 'subdvb', v == 'subttx') if v in ('subdvb', 'subttx') else None)
@@ -2236,7 +2284,7 @@ class Index(object):
 		return rez
 
 	def numara_fatetat(self, canale, selectie):
-		"""numara_fatetat_treptat dintr-o bucata."""
+		"""numara_fatetat_treptat in one piece."""
 		gen = self.numara_fatetat_treptat(canale, selectie)
 		while True:
 			try:
@@ -2245,19 +2293,19 @@ class Index(object):
 				return gata.value
 
 	def canale_pentru_text(self, text=''):
-		"""Canalele care se potrivesc cu textul (numele; la posturile DAB / T2 si felul si ansamblul, ca filtreaza), in
-		ordinea indexului, fara filtre: baza numerelor de langa optiuni cand se cauta un text. Fara text: tot indexul
-		(lista insasi, necopiata)."""
+		"""Channels matching the text (name; for DAB/T2 stations also the type and ensemble, as it filters), in index order,
+		without filters: base of the numbers next to options when searching for text. Without text: the entire index (the
+		list itself, not copied)."""
 		q = normalizeaza(text)
 		if not q:
 			return self.canale
 		return [c for c in self.canale if q in c.cheie or (c.alte and c.se_potriveste(q))]
 
 	def cauta_treptat(self, text='', selectie=None, pas=25):
-		"""Aceeasi cautare si aceleasi numere, cu cedare temporala intre canale.
+		"""Same search and same numbers, with temporal yield between channels.
 
-		Rangul are patru valori; cosurile stabile pastreaza exact ordinea sortarii
-		fara o sortare mare pe firul interfetei. Randurile native sunt pregatite tot in felii.
+		The rank has four values; stable buckets keep the exact sort order without
+		a heavy sort on the interface thread. Native rows are also prepared in slices.
 		"""
 		q = normalizeaza(text)
 		selectie = {g: set(v) for g, v in (selectie or {}).items()}
@@ -2294,12 +2342,12 @@ class Index(object):
 		return rezultate, fatete, randuri, pozitii
 
 	def filtreaza(self, text='', selectie=None):
-		"""-> lista de Canal. Textul se cauta in nume (fara diacritice, spatii, semne); selectie = {grup: set(valori)}."""
+		"""-> Channel list. The text is searched in the name (without diacritics, spaces, signs); selection = {group: set(values)}."""
 		q = normalizeaza(text)
 		conditii = self.conditii(selectie)
 		canale = self.canale
 		if q:
-			# numele, apoi (numai la posturile DAB / T2) felul si ansamblul: „DAB+”, „DVB-T2”, „DR Deutschland”
+			# the name, then (only for DAB/T2 stations) the type and ensemble: "DAB+", "DVB-T2", "DR Deutschland"
 			canale = [c for c in canale if q in c.cheie or (c.alte and c.se_potriveste(q))]
 		for i, m, fel in conditii:
 			if fel is not None:
@@ -2308,7 +2356,7 @@ class Index(object):
 			else:
 				canale = [c for c in canale if c.masti[i] & m]
 		if q:
-			# serviciile fara nume raman la coada si cand textul se potriveste mai bine cu ele (furnizorul, „SID”)
+			# unnamed services remain at the end even when the text matches them better (provider, "SID")
 			canale = sorted(canale, key=lambda c: (c.fara_nume, c.rang(q)))
 		elif canale is self.canale:
 			canale = list(canale)
@@ -2320,11 +2368,11 @@ def _nume_limba_implicit(cod):
 
 
 def titlu_cautare(titlu, text, parti, maxim=None, incape=None):
-	"""Titlul cautarii: „<titlu>: „<text>”, <filtrele randurilor>”. maxim: cate caractere incap in titlul de pe ecran;
-	incape: in locul lui maxim, o functie (text) -> True cand textul incape in titlul de pe ecran (latimea masurata cu
-	fontul titlului din skin, Screens/HdsCautareCanale.py: literele late, ca „Â”, nu mai trec de capatul lui). Bucatile
-	care nu mai incap se inlocuiesc cu „… (+N)” (N = cate bucati nu se mai vad), nu se taie la mijlocul unui cuvant; o
-	singura bucata prea lunga se taie la litera, cu „…”."""
+	"""Search title: "<title>: "<text>", <row filters>". maximum: how many characters fit in the on-screen title; fits:
+	instead of its maximum, a function (text) -> True when the text fits in the on-screen title (width measured with the skin
+	title font, Screens/HdsCautareCanale.py: wide letters, like "Â", no longer exceed its end). Pieces that no longer fit
+	are replaced with "... (+N)" (N = how many pieces are no longer visible), not cut in the middle of a word; a single piece
+	that is too long is cut at the letter, with "..."."""
 	bucati = (['„%s”' % text] if text else []) + list(parti)
 	if not bucati:
 		return titlu
@@ -2345,7 +2393,7 @@ def titlu_cautare(titlu, text, parti, maxim=None, incape=None):
 	prima = titlu + ': ' + bucati[0]
 	if not dupa_latime:
 		return prima[:max(len(titlu) + 3, maxim - len(coada) - 1)].rstrip() + '…' + coada
-	# dupa latime: cel mai lung inceput care incape cu „…” (cel putin titlul si „: „”), cautat prin injumatatire
+	# by width: the longest beginning that fits with "..." (at least the title and ": "), searched by bisection
 	jos, sus = len(titlu) + 3, len(prima)
 	while jos < sus:
 		n = (jos + sus + 1) // 2
@@ -2356,13 +2404,13 @@ def titlu_cautare(titlu, text, parti, maxim=None, incape=None):
 	return prima[:jos].rstrip() + '…' + coada
 
 
-# ---------------------------------------------------------------- incarcarea, cu memorie
+# ---------------------------------------------------------------- loading, with memory
 
 _memorie = {'semnatura': None, 'index': None}
 
 
 class _SchimbariListe:
-	"""Notificari locale pentru lamedb/buchete, fara inventar de fisiere pe fiecare zap."""
+	"""Local notifications for lamedb/bouquets, without file inventory on every zap."""
 	def __init__(self, director):
 		self.director, self.fd, self.generatie = director, None, 0
 		self._citire = None
@@ -2409,7 +2457,7 @@ class _SchimbariListe:
 					self.generatie += 1
 				if self.fd is not None:
 					return self.generatie
-		# Fara inotify, inventarul ramane pe lucrator. Citirea GUI nu asteapta discul.
+		# Without inotify, the inventory remains on the worker. GUI reading does not wait for the disk.
 		if self._citire is not None and self._citire.get('gata'):
 			cerere, self._citire = self._citire, None
 			if 'semn' in cerere and cerere['semn'] != self._semn:
@@ -2435,7 +2483,7 @@ _schimbari_liste = {}
 
 
 def semnatura_liste_rapida(director=DIRECTOR):
-	"""Generatia surselor listei; nicio citire a buchetelor pe firul apelant."""
+	"""List source generation; no reading of bouquets on the calling thread."""
 	observator = _schimbari_liste.get(director)
 	if observator is None:
 		observator = _schimbari_liste[director] = _SchimbariListe(director)
@@ -2443,12 +2491,12 @@ def semnatura_liste_rapida(director=DIRECTOR):
 
 
 def semnatura(director=DIRECTOR, pozitii_feed=None):
-	"""Ce trebuie sa ramana la fel ca indexul din memorie sa fie bun: lamedb si buchetele (data, marimea) si pozitiile
-	fluxurilor. Cateva os.stat."""
+	"""What must remain the same as the memory index to be valid: lamedb and bouquets (date, size) and stream
+	positions. A few os.stat."""
 	buchete = fisiere_buchete(director)
 	cai = [os.path.join(director, 'lamedb')] + [os.path.join(director, b) for b in buchete]
-	# Conturile isi pot innoi starea fara sa schimbe lista. Numai structura deja
-	# publica a grupelor influenteaza indexul, nu data fisierului conturilor.
+	# Accounts can renew their state without changing the list. Only the already public
+	# structure of the groups influences the index, not the account file date.
 	import hashlib
 	grupe = tuple(_grupe_online(director, []))
 	structura = hashlib.sha256(json.dumps(grupe, ensure_ascii=True, separators=(',', ':')).encode('utf-8')).hexdigest()
@@ -2461,7 +2509,7 @@ def _linii_index(cale, buchet=False):
 		f = open(cale, 'r', encoding='utf-8', errors='surrogateescape', newline=None if buchet else '\n')
 	except (IOError, OSError):
 		return
-	# O eroare dupa deschidere anuleaza constructia, fara a declara completa o lista citita partial.
+	# An error after opening cancels the construction, without declaring a partially read list as complete.
 	with f:
 		ultima = ''
 		for linie in f:
@@ -2476,7 +2524,7 @@ def _linii_index(cale, buchet=False):
 
 
 def construieste(director=DIRECTOR, pozitii_feed=None, complet=True, ritm=None):
-	"""Index privat construit direct pe coloane, numai din fisiere, fara apeluri enigma."""
+	"""Private index built directly on columns, only from files, without enigma calls."""
 	sem = semnatura(director, pozitii_feed)
 	buchete = fisiere_buchete(director)
 	grupe_online = _grupe_online(director, buchete)
@@ -2493,7 +2541,7 @@ def construieste(director=DIRECTOR, pozitii_feed=None, complet=True, ritm=None):
 		return unice.creeaza(*args, **kwargs)
 
 	def surse():
-		# Furnizorii se deduc numai din lamedb, inaintea adaugarii fluxurilor.
+		# Providers are deduced only from lamedb, before adding the streams.
 		furnizori = {}
 		for c in _lamedb_randuri(_linii_index(os.path.join(director, 'lamedb')), fabrica, ritm):
 			if c.furnizor and not c.fara_nume and c.cheie_mas:
@@ -2545,11 +2593,11 @@ def construieste(director=DIRECTOR, pozitii_feed=None, complet=True, ritm=None):
 
 
 def _modul_baza():
-	"""Components/HdsBazaCanale, sau None daca nu se incarca (tabelul cheilor e numai o scurtatura)."""
+	"""Components/HdsBazaCanale, or None if it does not load (the key table is just a shortcut)."""
 	try:
 		try:
 			from Components import HdsBazaCanale as B
-		except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+		except ImportError:  # on PC, in tests, Components is actually the module folder.
 			import HdsBazaCanale as B
 	except Exception:
 		return None
@@ -2557,10 +2605,10 @@ def _modul_baza():
 
 
 def _tabel_chei(canale, ritm=None):
-	"""Cheile canalelor deja calculate pentru baza unica (HdsBazaCanale.tabel_chei): pe firul care face indexul, o
-	singura data, ca trecerea indexului peste baza, pe firul enigma2, sa nu le mai calculeze la fiecare cautare. Date
-	noi, numai ale indexului; le pune in folosinta Index._chei_in_folosinta. None daca baza nu se incarca. ritm: Ritm,
-	chemat la fiecare cheie data bazei (pauzele firului indexului)."""
+	"""Channel keys already calculated for the unique base (HdsBazaCanale.tabel_chei): on the thread that creates the
+	index, once, so that the index pass over the base, on the enigma2 thread, does not recalculate them at every search.
+	New data, only of the index; puts them into use Index._chei_in_folosinta. None if the base does not load. rhythm: Rhythm,
+	called at every key given to the base (index thread pauses)."""
 	B = _modul_baza()
 	if B is None:
 		return None
@@ -2571,7 +2619,7 @@ def _tabel_chei(canale, ritm=None):
 
 
 def _grupe_online(director, buchete):
-	"""Structura existenta a listei receptorului, citita pe fir; niciun cont sau URL nu intra in index."""
+	"""Existing structure of the receiver list, read on thread; no account or URL enters the index."""
 	rez = []
 	try:
 		from Components import HdsIptvSurse as I
@@ -2594,10 +2642,10 @@ def _grupe_online(director, buchete):
 
 
 
-# Indexul de pe disc contine numai obiecte proprii si valori Python, in blocuri mici.
-# Construcia, filtrele si verificarile surselor se fac intr-un interpretor separat.
+# The disk index contains only own objects and Python values, in small blocks.
+# Construction, filters, and source checks are done in a separate interpreter.
 _DISC_FORMAT = 1
-_DISC_CONTINUT = 2  # creste numai cand se schimba datele sau regulile indexului, nu temporizarea GUI
+_DISC_CONTINUT = 2  # increases only when index data or rules change, not GUI timing
 _DISC_MAX_RECORD = 4 * 1024 * 1024
 _DISC_RELUARI = 3
 _DISC_ATRIBUTE = frozenset(('grupe_online', 'grupe_online_canale', 'numar_radacina_online',
@@ -2607,15 +2655,15 @@ _DISC_OBLIGATORII = _DISC_ATRIBUTE - frozenset(('_disc_piste', '_disc_bloc_max_m
 
 
 class _IndexExpirat(ValueError):
-	"""Cache reutilizabil numai pentru alta fotografie; nu este o eroare de cod."""
+	"""Cache reusable only for another snapshot; it is not a code error."""
 
 
 class _IndexCorupt(ValueError):
-	"""Cache incomplet sau cu un contract invalid, diagnosticat la refacere."""
+	"""Cache incomplete or with an invalid contract, diagnosed upon rebuild."""
 
 
 class _IndexAnulat(RuntimeError):
-	"""Pregatirea nu mai apartine generatiei curente."""
+	"""Preparation no longer belongs to the current generation."""
 
 
 def _amprenta_index(sem):
@@ -2660,7 +2708,7 @@ def _scrie_index_disc(cale, sem, index, verifica=None, temporar=None):
 						pune(('valori', nume, bucata))
 				else:
 					pune(('atribut', nume, valoare))
-			# Regruparea urmeaza ordinea sortata, fara un singur pickle cu tot indexul.
+			# Regrouping follows the sorted order, without a single pickle with the entire index.
 			bloc = ColoaneCanale()
 			for c in index.canale:
 				bloc.fotografie(c)
@@ -2770,7 +2818,7 @@ def _citeste_index_disc(cale, sem=None, cedeaza=None):
 
 
 def _date_fotografie_index(raw, P):
-	"""Aceeasi identitate a campurilor folosite, din memorie sau din baza de pe disc."""
+	"""Same identity of used fields, from memory or from the disk base."""
 	import hashlib
 	masurari, piste = {}, {}
 	digest = hashlib.sha256()
@@ -2806,7 +2854,7 @@ def _incearca_index_disc(cale, sem, diagnostic=None):
 
 
 def _pregateste_index_proces(cerere, diagnostic=None):
-	"""Intrare pentru interpretorul separat. Nu importa enigma si nu modifica bazele."""
+	"""Entry for the separate interpreter. Does not import enigma and does not modify bases."""
 	import fcntl
 	from Components import HdsBazaCanale as B, HdsPisteCanale as P
 	with open(cerere, encoding='utf-8') as f:
@@ -2820,7 +2868,7 @@ def _pregateste_index_proces(cerere, diagnostic=None):
 		sem = semnatura(director, pozitii)
 		verifica = lambda: _verifica_surse_index(director, pozitii, sem)
 		sem_baza = (_DISC_CONTINUT, sem)
-		# Snapshotul viu are prioritate fata de disc; niciun acces la obiectele GUI.
+		# Live snapshot has priority over disk; no access to GUI objects.
 		if q.get('fotografie'):
 			with open(q['fotografie'], encoding='utf-8') as f:
 				raw = {}
@@ -2828,7 +2876,7 @@ def _pregateste_index_proces(cerere, diagnostic=None):
 					r = json.loads(linie)
 					raw[r['k']] = linie
 		else:
-			# Instanta privata, numai citire. Nu migreaza/salveaza in procesul interfetei.
+			# Private instance, read-only. Does not migrate/save in the interface process.
 			b = B.BazaCanale(cale=os.path.join(director, 'hds_baza_canale.jsonl'))
 			b._asigura()
 			raw = b._c
@@ -2878,7 +2926,7 @@ def _urmareste_parinte(pid):
 
 
 def _executa_index_proces(cerere):
-	"""Raspuns mic legat de cerere; un cache expirat nu produce traceback in copil."""
+	"""Small response linked to request; an expired cache does not produce traceback in child."""
 	parent = os.environ.get('HDS_INDEX_PARENT')
 	if parent:
 		_urmareste_parinte(int(parent))
@@ -2889,15 +2937,65 @@ def _executa_index_proces(cerere):
 	except _IndexExpirat:
 		rezultat = dict(stare='expirat')
 	except Exception as e:
-		# Granita procesului: eroarea ramane explicita, fara stive sau datele surselor.
+		# Process boundary: error remains explicit, without stacks or source data.
 		rezultat = dict(stare='eroare', tip=type(e).__name__, errno=getattr(e, 'errno', None))
 	rezultat['diagnostic'] = diagnostic[:2]
 	with open(cerere + '.rezultat', 'w', encoding='utf-8') as f:
 		json.dump(rezultat, f)
 
 
+# FLH2112A: what one preparation needs only while it runs (the request, its answer and the 2.5 MB snapshot of the database)
+# stays in RAM. It used to be in the settings folder, on flash, and a preparation stopped with the interface (its thread
+# does not reach its cleanup) left the files there forever: ~150 MB on a ZGEMMA, also carried by settings copies.
+DOSAR_CERERI = '/tmp'
+_CERERE_REZERVA = 8 * 1024 * 1024
+_CERERI_VII = set()
+_TIPAR_RESTURI = re.compile(r'\.hds-index-(?:(?:cerere|date)-)?([a-z0-9_]{8})(?:\.(?:rezultat|scriere))?\Z')
+
+
+def _dosar_cereri(director, octeti):
+	"""RAM when the snapshot fits there with room to spare, otherwise the settings folder, as before."""
+	try:
+		v = os.statvfs(DOSAR_CERERI)
+		if v.f_bavail * v.f_frsize >= 2 * octeti + _CERERE_REZERVA:
+			return DOSAR_CERERI
+	except (OSError, AttributeError):
+		pass
+	return director
+
+
+def curata_resturi(director=None):
+	"""Files left by preparations that did not finish (another interface run, an older version, a restored copy). Only our
+	names; the ones of this run in progress are kept. -> number of files removed."""
+	n = 0
+	for dosar in {director or DIRECTOR, DOSAR_CERERI}:
+		try:
+			nume = os.listdir(dosar)
+		except OSError:
+			continue
+		for x in nume:
+			m = _TIPAR_RESTURI.match(x)
+			if m is None or m.group(1) in _CERERI_VII:
+				continue
+			try:
+				os.unlink(os.path.join(dosar, x))
+				n += 1
+			except OSError:
+				pass
+	if n:
+		_jurnal_masuratori('%d fisiere ramase de la pregatiri neterminate, sterse' % n)
+	return n
+
+
+def curata_resturi_pe_fir():
+	"""After the interface start, once (mytest.py)."""
+	fir = threading.Thread(target=curata_resturi, name='HdsIndexResturi')
+	fir.daemon = True
+	fir.start()
+
+
 def index_din_proces(director, pozitii, limba, fotografie=None, locale=None):
-	"""Pe fir numai I/O si desfacere pe blocuri, cu cedare dupa fiecare bloc."""
+	"""On thread only I/O and block unpacking, with yield after each block."""
 	import subprocess
 	import shutil
 	import tempfile
@@ -2912,20 +3010,31 @@ def index_din_proces(director, pozitii, limba, fotografie=None, locale=None):
 		if generatie != _GENERATIE_INDEX:
 			raise _IndexAnulat('pregatirea indexului a fost anulata')
 		time.sleep(.002)
-	fd, cerere = tempfile.mkstemp(prefix='.hds-index-cerere-', dir=director)
+	octeti = 0
+	if fotografie is not None:
+		for i, item in enumerate(fotografie.items()):
+			octeti += len(item[1]) + 1
+			if i % 256 == 0:
+				cedeaza()
+	dosar = _dosar_cereri(director, octeti)
+	fd, cerere = tempfile.mkstemp(prefix='.hds-index-cerere-', dir=dosar)
 	os.close(fd)
+	semn = cerere[-8:]
+	_CERERI_VII.add(semn)
+	# next to the caches it replaces (os.replace needs the same file system)
+	scriere = os.path.join(director, os.path.basename(cerere) + '.scriere')
 	foto = None
 	try:
 		if fotografie is not None:
-			fdf, foto = tempfile.mkstemp(prefix='.hds-index-date-', dir=director)
-			with os.fdopen(fdf, 'w', encoding='utf-8') as f:
+			foto = os.path.join(dosar, '.hds-index-date-' + semn)
+			with open(foto, 'x', encoding='utf-8') as f:
 				for i, item in enumerate(fotografie.items()):
 					f.write(item[1].rstrip('\n') + '\n')
 					if i % 8 == 0:
 						cedeaza()
 		q = dict(director=director, pozitii=list((pozitii or {}).items()), limba=limba,
 			baza_cache=cache + '.baza', gata_cache=cache + '.gata', fotografie=foto, locale=locale,
-			temporar=cerere + '.scriere')
+			temporar=scriere)
 		with open(cerere, 'w', encoding='utf-8') as f:
 			json.dump(q, f)
 		cod = 'from Components import HdsIndexCanale as X; import sys; X._executa_index_proces(sys.argv[1])'
@@ -2972,9 +3081,10 @@ def index_din_proces(director, pozitii, limba, fotografie=None, locale=None):
 				continue
 		raise _IndexExpirat('sursele indexului se schimba continuu; reluari epuizate')
 	finally:
-		for cale in (cerere, foto, cerere + '.rezultat', cerere + '.scriere'):
+		for cale in (cerere, foto, cerere + '.rezultat', scriere):
 			if cale is not None and os.path.exists(cale):
 				os.unlink(cale)
+		_CERERI_VII.discard(semn)
 
 
 _ultima_utilizare = 0
@@ -3018,9 +3128,9 @@ def pune_in_memorie(sem, index):
 
 def incarca(director=DIRECTOR, pozitii_feed=None, masurari=None, fortat=False, piste=None, versiune_piste=None,
 		limba_receptor=None, nume_limba=None):
-	"""Indexul pentru directorul de setari, pe loc. Se reface doar cand lamedb sau un buchet s-a schimbat (data,
-	marimea). pozitii_feed: {('dab'|'t2', feed): pozitie} din listele HdsDab / HdsT2mi (optional).
-	piste: {cheie: trasaturi} din HdsPisteCanale (Baza.trasaturi()), cu versiunea bazei (optional)."""
+	"""Index for the settings directory, on the spot. Redone only when lamedb or a bouquet has changed (date,
+	size). pozitii_feed: {('dab'|'t2', feed): position} from HdsDab / HdsT2mi lists (optional). tracks:
+	{key: features} from HdsPisteCanale (Database.features()), with database version (optional)."""
 	sem = semnatura(director, pozitii_feed)
 	index = None if fortat else din_memorie(sem)
 	if index is None:
@@ -3048,20 +3158,20 @@ def _jurnal_masuratori(text):
 
 
 def _completeaza_masuratoarea(vechi, nou):
-	"""[inaltime, progresiv, cod] din `nou`, cu ce nu se stie in el (inaltimea 0, codul '') luat din `vechi` (sau None);
-	progresivul merge cu inaltimea. Aceeasi regula la notare si la unirea memoriei peste fisier."""
+	"""[height, progressive, code] from `nou`, with what is unknown in it (height 0, code '') taken from `vechi` (or
+	None); progressive goes with height. Same rule for notation and merging memory over file."""
 	if not vechi:
 		return [nou[0] or 0, nou[1] if nou[0] else -1, nou[2] or '']
 	return [nou[0] or vechi[0], nou[1] if nou[0] else vechi[1], nou[2] or vechi[2]]
 
 
 class Masuratori(object):
-	"""Rezolutia si codecul vazute cand un canal a rulat. {cheie: [inaltime, progresiv, cod]}.
-	Fisierul se scrie atomic (temporar + os.replace), doar daca s-a schimbat ceva; cine foloseste clasa hotaraste
-	cand (in imagine: cel mult o data la 30 s, ca memoria flash sa nu se toceasca). Un fisier care nu s-a putut citi
-	nu e scris peste (Components/HdsFisierSigur.py): eroare de citire = numai citire pana la o citire buna, JSON
-	stricat = pus deoparte ca .stricat-AAAALLZZ inaintea primei scrieri, v mai mare sau peste MAX_OCTETI = numai
-	citire."""
+	"""Resolution and codec seen when a channel was running. {key: [height, progressive, code]}.
+	The file is written atomically (temporary + os.replace), only if something has changed; whoever uses the
+	class decides when (in image: at most once every 30 s, so the flash memory does not wear out). A file that could
+	not be read is not overwritten (Components/HdsFisierSigur.py): read error = read-only until a good read,
+	broken JSON = set aside as .broken-AAAALLZZ before the first write, v greater or over MAX_OCTETI =
+	read-only."""
 	VERSIUNE = 1
 	MAXIM = 20000
 	MAX_OCTETI = 4 * 1024 * 1024
@@ -3081,7 +3191,7 @@ class Masuratori(object):
 		return self.date
 
 	def _citeste(self):
-		"""-> {cheie: [inaltime, progresiv, cod]}; gol si la o citire nereusita (starea ei ramane in self.fisier)."""
+		"""-> {key: [height, progressive, code]}; empty even on a failed read (its state remains in self.fisier)."""
 		j = self.fisier.citeste()
 		if j is None:
 			return {}
@@ -3095,14 +3205,14 @@ class Masuratori(object):
 		return rez
 
 	def _reciteste(self):
-		"""O citire noua; numai daca reuseste, masuratorile din memorie se unesc peste fisier, pe campuri: ce nu s-a aflat
-		in memorie (inaltimea 0, codul '') ramane de pe disc."""
+		"""A new read; only if it succeeds, measurements from memory are merged over the file, on fields: what was not
+		found in memory (height 0, code '') remains from disk."""
 		disc = self._citeste()
 		if self.fisier.stare == _S.CITIT:
 			self.date = _S.uneste_peste(disc, self.date or {}, self.MAXIM, _completeaza_masuratoarea)
 
 	def noteaza(self, cheie, inaltime, progresiv, cod):
-		"""-> True daca s-a schimbat ceva."""
+		"""-> True if something changed."""
 		if not cheie:
 			return False
 		try:
@@ -3121,7 +3231,7 @@ class Masuratori(object):
 		if vechi == nou:
 			return False
 		if vechi is not None:
-			del date[cheie]          # la sfarsit: cele vazute de curand raman cand lista se taie
+			del date[cheie]          # at the end: those seen recently remain when the list is cut
 		date[cheie] = nou
 		while len(date) > self.MAXIM:
 			del date[next(iter(date))]
@@ -3158,8 +3268,8 @@ class Masuratori(object):
 
 
 def masurare_din_rand(rec):
-	"""Grupa vd a unui rand din baza unica -> [inaltime, progresiv, cod] ca in Masuratori (inaltimea necunoscuta 0),
-	sau None daca nu se stie nici inaltimea, nici codecul."""
+	"""The vd group of a row from the unique base -> [height, progressive, code] as in Measurements (unknown height
+	0), or None if neither height nor codec is known."""
 	vd = rec.get('vd') if rec else None
 	if not isinstance(vd, list) or len(vd) < 7:
 		return None
@@ -3172,9 +3282,9 @@ def masurare_din_rand(rec):
 
 
 class MasuratoriBaza(object):
-	"""Adaptorul masuratorilor peste baza unica (Components/HdsBazaCanale.py, grupa vd), cu aceleasi metode ca
-	Masuratori: toate() e o privire care desface randul cerut (fara toata baza in memorie), noteaza() scrie grupa vd,
-	salveaza() lasa baza sa scrie la prag."""
+	"""Measurements adapter over the unique base (Components/HdsBazaCanale.py, vd group), with the same methods as
+	Measurements: all() is a view that unpacks the requested row (without the whole base in memory), note() writes the vd group,
+	save() lets the base write at threshold."""
 
 	def __init__(self, B, b=None):
 		self._B = B
@@ -3192,7 +3302,7 @@ class MasuratoriBaza(object):
 		return self._vedere
 
 	def noteaza(self, cheie, inaltime, progresiv, cod):
-		"""-> True daca baza s-a schimbat."""
+		"""-> True if the base changed."""
 		if not cheie:
 			return False
 		try:
@@ -3216,13 +3326,13 @@ _MASURATORI = []
 
 
 def masuratori():
-	"""Masuratorile procesului: adaptorul peste baza unica; clasa Masuratori (fisierul de dinainte) numai daca baza
-	unica nu se incarca."""
+	"""Process measurements: adapter over the unique base; Measurements class (previous file) only if the unique
+	base does not load."""
 	if not _MASURATORI:
 		try:
 			try:
 				from Components import HdsBazaCanale as B
-			except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+			except ImportError:  # on PC, in tests, Components is actually the module folder.
 				import HdsBazaCanale as B
 			_MASURATORI.append(MasuratoriBaza(B))
 		except Exception as e:

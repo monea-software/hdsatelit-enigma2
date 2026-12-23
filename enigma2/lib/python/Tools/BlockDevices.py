@@ -30,7 +30,7 @@ def runtimePartitionLayout(root=None, rules=None, cmdline=""):
 	if not os.path.isdir(os.path.join(root or "/", "sys/class/block")):
 		return {"error": "sysfs-unavailable"}
 	parts = []
-	# DAT1412A: si intrarile numite dupa eticheta (nucleul Dreambox One/Two), cu numele <disc>pN dupa major:minor
+	# DAT1412A: and entries named by label (kernel Dreambox One/Two), with the name <disc>pN after major:minor.
 	for entry in diskPartitions(disk, root):
 		name = entry["sysfs"]
 		if len(parts) >= 64:
@@ -139,10 +139,10 @@ def diskOfPartition(name):
 SYS_CLASS_BLOCK = "/sys/class/block"
 SYS_BLOCK = "/sys/block"
 
-# 0.8.0 (MNT1, 28.11.2026, Vu+ Duo2 cu nucleul 3.13): pe sysfs-ul vechi (CONFIG_SYSFS_DEPRECATED) /sys/class/block nu
-# exista; discul e un dosar adevarat in /sys/block/<disc>, partitia sta sub el (/sys/block/sda/sda1), iar locul pe magistrala
-# (usb, ata) se afla numai din legatura /sys/block/<disc>/device. Functiile de mai jos dau aceleasi forme de cai pe ambele.
-# Functiile de fisiere (exists, listdir, realpath) se pot da din afara: probele de pe PC folosesc un sistem de fisiere fals.
+# 0.8.0 (MNT1, 28.11.2026, Vu+ Duo2 with kernel 3.13): on the old sysfs (CONFIG_SYSFS_DEPRECATED) /sys/class/block does
+# not exist; the disk is a real folder in /sys/block/<disc>, the partition stays under it (/sys/block/sda/sda1), and the location
+# on the bus (usb, ata) is found only from the /sys/block/<disc>/device link. The functions below give the same path formats
+# for both. File functions (exists, listdir, realpath) can be provided from outside: tests on PC use a fake file system.
 
 def _oldSysfs(exists, class_dir, block_dir):
 	return not exists(class_dir) and exists(block_dir)
@@ -177,11 +177,11 @@ def sysBlockNames(listdir=None, exists=None, class_dir=SYS_CLASS_BLOCK, block_di
 			pass
 	return names
 
-# DAT1412A (14.12.2026): nucleul Dreambox One/Two (AS1102, sesiunea juandon, MOH Boot) numeste partitiile eMMC in sysfs
-# dupa eticheta GPT (boot, dreambox-data, dreambox-rootfs, ...), nu mmcblk0pN; /proc/partitions si /dev pastreaza mmcblk0pN
-# cu acelasi major:minor (179:N). Nucleul nostru le numeste mmcblk0pN si in sysfs. Cautarile dupa <disc>pN in sysfs nu gaseau
-# nimic sub nucleul Dream; diskPartitions le da pe amandoua, cu numele mmcblk0pN legat dupa major:minor
-# (MediuImagine.partitiiGptPeDisc, runtimePartitionLayout; Harddisk.dreamDataIdentity face la fel cu functiile lui).
+# DAT1412A (14.12.2026): kernel Dreambox One/Two (AS1102, juandon session, MOH Boot) names partitions eMMC in sysfs by
+# GPT label (boot, dreambox-data, dreambox-rootfs, ...), not mmcblk0pN; /proc/partitions and /dev keep mmcblk0pN with the
+# same major:minor (179:N). Our kernel names them mmcblk0pN in sysfs as well. Searches for <disc>pN in sysfs found nothing under
+# the Dream kernel; diskPartitions gives both, with the name mmcblk0pN linked after major:minor
+# (MediuImagine.partitiiGptPeDisc, runtimePartitionLayout; Harddisk.dreamDataIdentity does the same with its functions).
 
 def _readSmall(p):
 	try:
@@ -191,11 +191,11 @@ def _readSmall(p):
 		return ""
 
 def diskPartitions(disk, root=None, listdir=None, exists=None, read=None, class_dir=None, block_dir=None, proc_partitions=None):
-	"""[{"sysfs": numele intrarii din /sys/class/block, "device": <disc>pN, "devno": "major:minor"}] pentru partitiile discului,
-	in ordinea intrarilor. Intrarile <disc>pN raman ca inainte. O intrare cu alt nume (eticheta, nucleul Dream) e partitie a
-	discului cand major:minor-ul ei e al unei <disc>pN din /proc/partitions, de unde vine si numele; fara pereche se lasa
-	deoparte. [] cand sysfs nu se citeste. Functiile de fisiere (listdir, exists, read: textul unui fisier, IOError/OSError
-	daca lipseste) si caile se pot da din afara, ca la sysBlockNames (Harddisk si probele lui); altfel sub `root`."""
+	"""[{"sysfs": entry name in /sys/class/block, "device": <disc>pN, "devno": "major:minor"}] for disk partitions, in the order
+	of entries. <disc>pN entries remain as before. An entry with a different name (label, Dream kernel) is a disk partition when
+	its major:minor is that of a <disc>pN in /proc/partitions, from where the name also comes; without a pair, it is left
+	aside. [] when sysfs is not read. File functions (listdir, exists, read: text of a file, IOError/OSError if missing) and
+	paths can be provided from outside, like for sysBlockNames (Harddisk and its tests); otherwise under `root`."""
 	rad = root or "/"
 	class_dir = class_dir or os.path.join(rad, "sys/class/block")
 	block_dir = block_dir or os.path.join(rad, "sys/block")

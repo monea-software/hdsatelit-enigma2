@@ -1,8 +1,9 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# Legaturile gi cerute de pluginurile audio ale acestui model.
-RDEPENDS:${PN}:append:multiboxse = " python3-pygobject"
-PR:append:multiboxse = ".gi1"
+# Audio plugins use gi.repository.Gst on every receiver. Some builds of
+# PyGObject omit Cairo support, so request the Python modules explicitly.
+RDEPENDS:${PN}:append = " python3-pygobject python3-pycairo python3-pkgutil"
+PR:append = ".gi2"
 RDEPENDS:${PN}:append = "${HDS_XBOX_IN_IMAGINE}"
 #
 # TRP1112A (11.12.2026, Eduard 21:36): pluginul tunerului din retea (HdsTunerRetea 0.1.4) in imaginea si in feedul TUTUROR masinilor:
@@ -50,6 +51,10 @@ RDEPENDS:${PN}:append:sf8008m = " ${HDS_WIFI_OCTAGON} firmware-rtk8822cbtusb"
 # MACHINE_EXTRA_RRECOMMENDS): il cerem aici, altfel Wi-Fi-ul intern nu porneste.
 RDEPENDS:${PN}:append:sx88v2 = " ${HDS_WIFI_OCTAGON} firmware-uwe5621"
 RDEPENDS:${PN}:append:sx988 = " ${HDS_WIFI_OCTAGON}"
+# Qviart OG 2S 4K (OGS1712A, 17.12.2026; kernel linux-qviart 4.4.176, defconfig = sx88v2: CONFIG_TUN=m, so kernel-module-tun
+# of hdsatelit-base.bb stays). USB Wi-Fi as on the Octagon family; the board package has no internal Wi-Fi driver (no
+# uwe5621 modules in og2s4k-hiko-20230804), so no firmware-uwe5621 is asked for here.
+RDEPENDS:${PN}:append:og2s4k = " ${HDS_WIFI_OCTAGON}"
 #
 # Uclan Ustym 4K PRO (ustym4kpro, geamanul lui SF8008): nucleul linux-uclan are CONFIG_TUN=m (defconfig ustym4kpro), deci
 # kernel-module-tun din hdsatelit-base.bb ramane (ca pe V20). Wi-Fi USB ca pe SF8008 MINI: imaginile facute pentru
@@ -62,9 +67,14 @@ RDEPENDS:${PN}:append:ustym4kpro = " ${HDS_WIFI_OCTAGON} firmware-rtk8822cbtusb"
 # rtl8192eu (packagegroup-oea-wifi.bb, MACHINE_BRAND GigaBlue); celelalte se pun ca pe familia Octagon, ca un stick
 # Wi-Fi obisnuit sa mearga la fel pe toata familia libreader.
 RDEPENDS:${PN}:append:gbtrio4k = " ${HDS_WIFI_OCTAGON} firmware-rtk8822cbtusb"
+# GigaBlue UHD TRIO 4K PRO (gbtrio4kpro, aceeasi masina gbmv200, GBT0112A): exact aceleasi liste ca Trio pe fiecare rand
+# de mai jos, ca pachetul hdsatelit-base_gbmv200 sa fie acelasi la amandoua (feedul e comun pe arhitectura). Wi-Fi-ul si
+# Bluetooth-ul intern al lui Pro (firmware-uwe5621 si celelalte) intra prin reteta imaginii, nu aici.
+RDEPENDS:${PN}:append:gbtrio4kpro = " ${HDS_WIFI_OCTAGON} firmware-rtk8822cbtusb"
 # Stickurile Wi-Fi Ralink (RT3070, RT2870, RT5370; cerute de un tester pe forum, 08.11.2026): nucleul gbmv200 are
 # CONFIG_RT2800USB=m (cu RT33XX, RT35XX, RT53XX), deci modulul rt2800usb si firmware-ul rt*.bin din linux-firmware-ralink.
 RDEPENDS:${PN}:append:gbtrio4k = " kernel-module-rt2800usb linux-firmware-ralink"
+RDEPENDS:${PN}:append:gbtrio4kpro = " kernel-module-rt2800usb linux-firmware-ralink"
 # Receptoarele cu memorie interna mica (suprascrierea hdsflashmic, conf/distro/hdsatelit.conf; Vu+ Solo SE, lotul
 # mips-solose, 06.11.2026): imaginea trebuie sa incapa instalata in NAND-ul de 256 MB (hotararea lui Eduard, 06.11.2026),
 # deci pachetele mari care nu tin de televizor stau in feedul imaginii si se instaleaza la cerere: navigatorul
@@ -101,6 +111,12 @@ RDEPENDS:${PN}:remove:vusolo2 = "rt8188fu firmware-rt8188fu ${@' '.join(p for p 
 RDEPENDS:${PN}:append:vusolo2 = " hdsatelit-radacina-usb"
 # Vu+ Duo2 (V22, 14.11.2026): aceleasi limite MIPS (nucleul 3.13.5); FARA radacina-usb si partea a doua (nu e memorie mica)
 RDEPENDS:${PN}:remove:vuduo2 = "rt8188fu firmware-rt8188fu ${@' '.join(p for p in d.getVar('HDS_FUNCTII_MIPS_IN_ASTEPTARE').split() if p not in (d.getVar('HDS_FUNCTII_MIPS_PREGATITE') or '').split())}"
+# Formuler F1 (MDC1912B, 19.12.2026): the same MIPS limits as Duo2 (OCR waits for the MIPS gate); the kernel is 4.10.6, so
+# rt8188fu stays (it needs a 4.x kernel)
+RDEPENDS:${PN}:remove:formuler1 = "${@' '.join(p for p in d.getVar('HDS_FUNCTII_MIPS_IN_ASTEPTARE').split() if p not in (d.getVar('HDS_FUNCTII_MIPS_PREGATITE') or '').split())}"
+# Miraclebox Premium Mini (MDC1912B; inihde, MIPS, linux-ini-hde 3.12.1): the MIPS limits (OCR waits for the MIPS gate) and
+# rt8188fu out (it needs a 4.x kernel), like the Solo SE
+RDEPENDS:${PN}:remove:inihde = "rt8188fu firmware-rt8188fu ${@' '.join(p for p in d.getVar('HDS_FUNCTII_MIPS_IN_ASTEPTARE').split() if p not in (d.getVar('HDS_FUNCTII_MIPS_PREGATITE') or '').split())}"
 # Vu+ Zero (MVZ, 12.11.2026): aceeasi imagine mica, aceleasi limite (nucleul 3.13.5, MIPS)
 RDEPENDS:${PN}:remove:vuzero = "rt8188fu firmware-rt8188fu ${@' '.join(p for p in d.getVar('HDS_FUNCTII_MIPS_IN_ASTEPTARE').split() if p not in (d.getVar('HDS_FUNCTII_MIPS_PREGATITE') or '').split())}"
 RDEPENDS:${PN}:append:vuzero = " hdsatelit-radacina-usb"
@@ -178,6 +194,8 @@ RDEPENDS:${PN}:append:sf8008 = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
 RDEPENDS:${PN}:append:sf8008m = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
 RDEPENDS:${PN}:append:ustym4kpro = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
 RDEPENDS:${PN}:append:gbtrio4k = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
+# Qviart OG 2S 4K (OGS1712A): every module of both lists is =m in the og2s4k defconfig (checked one by one)
+RDEPENDS:${PN}:append:og2s4k = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
 # Amiko Viper 4K (V10): nucleul face si mt7601u (CONFIG_MT7601U=m), ca familia Octagon
 RDEPENDS:${PN}:append:viper4k = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-module-mt7601u firmware-mt7601u"
 # Viper 4K V20, V30, Protek 4K X2 (u57) si V40 (u571): asix, cdc-ether, cdc-ncm si dm9601 sunt in nucleu, iar rndis-host,
@@ -185,6 +203,7 @@ RDEPENDS:${PN}:append:viper4k = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-module
 RDEPENDS:${PN}:append:u57 = " ${HDS_WIFI_USB} kernel-module-r8152"
 RDEPENDS:${PN}:append:u571 = " ${HDS_WIFI_USB} kernel-module-r8152"
 RDEPENDS:${PN}:append:u53 = " ${HDS_WIFI_USB} kernel-module-r8152"
+RDEPENDS:${PN}:append:u55 = " ${HDS_WIFI_USB} kernel-module-r8152"
 # Vu+ 4K (nucleele Vu+ n-au MT7601U)
 RDEPENDS:${PN}:append:vusolo4k = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
 RDEPENDS:${PN}:append:vuuno4k = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
@@ -236,6 +255,13 @@ RDEPENDS:${PN}:append:h9se = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-module-mt
 # =m in linux-gfutures-4.10.12/hd51/defconfig (OE-Alliance 6.0), plus CONFIG_MT7601U=m, deci mt7601u din nucleu, ca pe
 # viper4k. CONFIG_MTD_NAND_NANDSIM lipseste din defconfig: fara kernel-module-nandsim (ar opri constructia).
 RDEPENDS:${PN}:append:ax51 = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-module-mt7601u firmware-mt7601u"
+RDEPENDS:${PN}:append:bre2ze4k = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-module-mt7601u firmware-mt7601u"
+# Axas E4HD Ultra 4K (MDA1912B, 19.12.2026; machine 8100s, linux-ceryon 4.10.12): the internal Wi-Fi is a Ralink RT2800 on
+# USB and the 8100s defconfig has CONFIG_RT2800USB=m (RT33XX, RT35XX, RT3573, RT53XX, RT55XX), so the module and the rt*.bin
+# firmware from linux-firmware-ralink go into the image (promise P1912-ATEF-WIFI: the tester has no working Ethernet port).
+# The chip is only what the tester said (no lsusb yet), and MT7601U sticks also use the Ralink USB vendor id 148f with
+# another driver: CONFIG_MT7601U=m in the same defconfig, so mt7601u and its firmware go in too, like on ax51.
+RDEPENDS:${PN}:append:e4hdultra = " kernel-module-rt2800usb linux-firmware-ralink kernel-module-mt7601u firmware-mt7601u"
 # Edision OS mio 4K+, OS mini 4K, OS mio 4K (MED, 13.11.2026; linux-edision 5.15): toate modulele din cele doua liste
 # sunt =m in defconfig-ul 5.15 (acelasi pe toate trei), plus MT7601U=m (in imagine, ca pe ax51). Firmware-ul
 # demodulatoarelor availink (avl62x1, avl68x2) e numai RRECOMMENDS in edision-dvb-modules-<masina>: il cerem
@@ -251,6 +277,7 @@ RDEPENDS:${PN}:append:osmio4k = " enigma2-plugin-drivers-network-usb-qca6174 wla
 # module HID/serial; toate modulele din cele doua liste sunt =m, plus CONFIG_MT7601U=m (si imaginea publica a masinii are
 # mt7601u), fara CONFIG_MTD_NAND_NANDSIM
 RDEPENDS:${PN}:append:zgemmah17combo = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-module-mt7601u firmware-mt7601u"
+RDEPENDS:${PN}:append:zgemmah17twin = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-module-mt7601u firmware-mt7601u"
 # Dreambox DM900 si DM920 (MDM dm900 wifi, 12.11.2026; linux-dreambox-3.14/dm900/defconfig si dm920/defconfig, OE-Alliance
 # 6.0, la fel in afara de numele masinii): r8152 = CONFIG_USB_RTL8152, asix = CONFIG_USB_NET_AX8817X.
 # The DM920 kernel append enables ath9k-htc; DM900 still excludes it.
@@ -268,6 +295,7 @@ PR:append:sf8008 = ".1"
 PR:append:sf8008m = ".1"
 PR:append:ustym4kpro = ".1"
 PR:append:gbtrio4k = ".1"
+PR:append:gbtrio4kpro = ".1"
 PR:append:gbquad4kpro = ".1"
 PR:append:gbx34k = ".1"
 PR:append:h9combo = ".1"
@@ -278,6 +306,7 @@ PR:append:pulse4k = ".1"
 PR:append:pulse4kmini = ".1"
 PR:append:h9combose = ".1"
 PR:append:ax51 = ".1"
+PR:append:bre2ze4k = ".1"
 PR:append:osmio4kplus = ".1"
 PR:append:osmini4k = ".1"
 PR:append:osmio4k = ".1"
@@ -286,6 +315,7 @@ PR:append:viper4k = ".1"
 PR:append:u57 = ".1"
 PR:append:u571 = ".1"
 PR:append:u53 = ".1"
+PR:append:u55 = ".1"
 PR:append:vusolo4k = ".1"
 PR:append:vuuno4k = ".1"
 PR:append:vuultimo4k = ".1"
@@ -331,11 +361,13 @@ RDEPENDS:${PN}:append:gbquad4kpro = " libfaad2 twolame"
 RDEPENDS:${PN}:append:gbx34k = " libfaad2 twolame"
 # AX HD51 (MHD): tot Broadcom (bcm7251s, Nexus), aceeasi cale de sunet ca Vu+ 4K
 RDEPENDS:${PN}:append:ax51 = " libfaad2 twolame"
+RDEPENDS:${PN}:append:bre2ze4k = " libfaad2 twolame"
 RDEPENDS:${PN}:append:osmio4kplus = " libfaad2 twolame"
 RDEPENDS:${PN}:append:osmini4k = " libfaad2 twolame"
 RDEPENDS:${PN}:append:osmio4k = " libfaad2 twolame"
 # Zgemma H17 COMBO (MH7): tot Broadcom (bcm7251s), aceeasi cale de sunet ca AX HD51
 RDEPENDS:${PN}:append:zgemmah17combo = " libfaad2 twolame"
+RDEPENDS:${PN}:append:zgemmah17twin = " libfaad2 twolame"
 # Dreambox DM900 si DM920 (MDM dm900 sunet): tot Broadcom (bcm7252s), aceeasi cale de sunet DAB+ ca Vu+ 4K
 RDEPENDS:${PN}:append:dm900 = " libfaad2 twolame"
 RDEPENDS:${PN}:append:dm920 = " libfaad2 twolame"
@@ -349,6 +381,8 @@ RDEPENDS:${PN}:append:vusolose = " libfaad2 twolame"
 RDEPENDS:${PN}:append:hdszss = " libfaad2 twolame"
 RDEPENDS:${PN}:append:vusolo2 = " libfaad2 twolame"
 RDEPENDS:${PN}:append:vuduo2 = " libfaad2 twolame"
+RDEPENDS:${PN}:append:formuler1 = " libfaad2 twolame"
+RDEPENDS:${PN}:append:inihde = " libfaad2 twolame"
 RDEPENDS:${PN}:append:vuzero = " libfaad2 twolame"
 
 # 0.7.4 (agentul WD, 11.11.2026): r8188eu e in imagine, dar fara firmware-ul lui stickurile RTL8188EUS (foarte raspandite) nu porneau;
@@ -376,11 +410,16 @@ HDS_WIFI_VANDUTE = "rtl8821au rtl88x2bu rtl88xxau usb-modeswitch usb-modeswitch-
 RDEPENDS:${PN}:append:sf8008 = " ${HDS_WIFI_VANDUTE}"
 RDEPENDS:${PN}:append:sf8008m = " ${HDS_WIFI_VANDUTE}"
 RDEPENDS:${PN}:append:ustym4kpro = " ${HDS_WIFI_VANDUTE}"
+# Qviart OG 2S 4K (OGS1712A): the public image of the machine (OE-Alliance 6.0, 16.12.2026) has rtl8821au and rtl88xxau
+# built for 4.4.176; the root ext4 is 1 GiB (IMAGE_ROOTFS_SIZE rule for 624288)
+RDEPENDS:${PN}:append:og2s4k = " ${HDS_WIFI_VANDUTE}"
 RDEPENDS:${PN}:append:gbtrio4k = " ${HDS_WIFI_VANDUTE}"
+RDEPENDS:${PN}:append:gbtrio4kpro = " ${HDS_WIFI_VANDUTE}"
 RDEPENDS:${PN}:append:viper4k = " ${HDS_WIFI_VANDUTE} rt8821cu"
 RDEPENDS:${PN}:append:u57 = " ${HDS_WIFI_VANDUTE} rt8821cu"
 RDEPENDS:${PN}:append:u571 = " ${HDS_WIFI_VANDUTE} rt8821cu"
 RDEPENDS:${PN}:append:u53 = " ${HDS_WIFI_VANDUTE} rt8821cu"
+RDEPENDS:${PN}:append:u55 = " ${HDS_WIFI_VANDUTE} rt8821cu"
 RDEPENDS:${PN}:append:vusolo4k = " ${HDS_WIFI_VANDUTE} rt8821cu"
 RDEPENDS:${PN}:append:vuuno4k = " ${HDS_WIFI_VANDUTE} rt8821cu"
 RDEPENDS:${PN}:append:vuultimo4k = " ${HDS_WIFI_VANDUTE} rt8821cu"
@@ -402,6 +441,7 @@ RDEPENDS:${PN}:append:h9se = " ${HDS_WIFI_VANDUTE} rt8821cu"
 # AX HD51 (MHD): rtl8821au, rtl88x2bu si rtl88xxau se construiesc pe 4.10.12 (imaginea publica OE-Alliance 6.0 pentru ax51
 # are 8812au, 8821au si 8822bu din aceleasi retete, comparatia din STADIU-MHD.md); rt8821cu de probat la constructie
 RDEPENDS:${PN}:append:ax51 = " ${HDS_WIFI_VANDUTE} rt8821cu"
+RDEPENDS:${PN}:append:bre2ze4k = " ${HDS_WIFI_VANDUTE} rt8821cu"
 # Edision (MED): driverele din afara nucleului pe 5.15 (imaginea publica OE-Alliance 6.0 pentru osmio4kplus are deja
 # 8812au si 8821au construite pe 5.15.0); rtl88x2bu si rt8821cu NEINCERCATE pe 5.15 la noi: de urmarit la constructie
 RDEPENDS:${PN}:append:osmio4kplus = " ${HDS_WIFI_VANDUTE} rt8821cu"
@@ -410,6 +450,7 @@ RDEPENDS:${PN}:append:osmio4k = " ${HDS_WIFI_VANDUTE} rt8821cu"
 # Zgemma H17 COMBO (MH7): acelasi nucleu 4.10.12 ca AX HD51 (imaginea publica OE-Alliance 6.0 a masinii are si
 # rtl8192fu, 8812au, 8821au si 8822bu); rt8821cu de probat la constructie
 RDEPENDS:${PN}:append:zgemmah17combo = " ${HDS_WIFI_VANDUTE} rt8821cu"
+RDEPENDS:${PN}:append:zgemmah17twin = " ${HDS_WIFI_VANDUTE} rt8821cu"
 # Dreambox DM900 si DM920 (DM9, 16.11.2026; linux-dreambox 3.14-1.17): aceleasi retete se construiesc pe 3.14 si pentru
 # Vu+ Solo4K si Ultimo4K (linux-vuplus 3.14.28); probate la constructia de proba dm920 (runda-0013/STADIU-DM9.md)
 RDEPENDS:${PN}:append:dm900 = " ${HDS_WIFI_VANDUTE} rt8821cu"
@@ -447,11 +488,13 @@ RDEPENDS:${PN}:append:sf8008 = " ${HDS_SERIAL_USB}"
 RDEPENDS:${PN}:append:sf8008m = " ${HDS_SERIAL_USB}"
 RDEPENDS:${PN}:append:ustym4kpro = " ${HDS_SERIAL_USB}"
 RDEPENDS:${PN}:append:gbtrio4k = " ${HDS_SERIAL_USB}"
+RDEPENDS:${PN}:append:gbtrio4kpro = " ${HDS_SERIAL_USB}"
 RDEPENDS:${PN}:append:viper4k = " ${HDS_SERIAL_USB}"
 # Viper 4K V20, V30, Protek 4K X2 (u57) si V40 (u571): verificat pe toate patru
 RDEPENDS:${PN}:append:u57 = " ${HDS_SERIAL_USB}"
 RDEPENDS:${PN}:append:u571 = " ${HDS_SERIAL_USB}"
 RDEPENDS:${PN}:append:u53 = " ${HDS_SERIAL_USB}"
+RDEPENDS:${PN}:append:u55 = " ${HDS_SERIAL_USB}"
 RDEPENDS:${PN}:append:vusolo4k = " ${HDS_SERIAL_USB}"
 RDEPENDS:${PN}:append:vuuno4k = " ${HDS_SERIAL_USB}"
 RDEPENDS:${PN}:append:vuultimo4k = " ${HDS_SERIAL_USB}"
@@ -462,6 +505,7 @@ RDEPENDS:${PN}:append:vuzero4k = " ${HDS_SERIAL_USB}"
 RDEPENDS:${PN}:append:vuduo4klite = " ${HDS_SERIAL_USB}"
 RDEPENDS:${PN}:append:gbquad4kpro = " ${HDS_SERIAL_USB}"
 RDEPENDS:${PN}:append:ax51 = " ${HDS_SERIAL_USB}"
+RDEPENDS:${PN}:append:bre2ze4k = " ${HDS_SERIAL_USB}"
 # Vu+ Solo SE (3.13.5, NAND): ~0,2 MB din ~9 MiB ramasi sub limita de 150 MiB (root_cfe_auto.bin 0.7.5: 141 MiB)
 RDEPENDS:${PN}:append:vusolose = " ${HDS_SERIAL_USB}"
 # Dreambox DM900 si DM920 (DM9, 16.11.2026): USB_SERIAL, FTDI_SIO, PL2303, CP210X, CH341 si USB_ACM sunt =m in
@@ -493,10 +537,12 @@ RDEPENDS:${PN}:append:vuduo4klite = " gstreamer1.0-plugins-bad-faad"
 RDEPENDS:${PN}:append:gbquad4kpro = " gstreamer1.0-plugins-bad-faad"
 RDEPENDS:${PN}:append:gbx34k = " gstreamer1.0-plugins-bad-faad"
 RDEPENDS:${PN}:append:ax51 = " gstreamer1.0-plugins-bad-faad"
+RDEPENDS:${PN}:append:bre2ze4k = " gstreamer1.0-plugins-bad-faad"
 RDEPENDS:${PN}:append:osmio4kplus = " gstreamer1.0-plugins-bad-faad"
 RDEPENDS:${PN}:append:osmini4k = " gstreamer1.0-plugins-bad-faad"
 RDEPENDS:${PN}:append:osmio4k = " gstreamer1.0-plugins-bad-faad"
 RDEPENDS:${PN}:append:zgemmah17combo = " gstreamer1.0-plugins-bad-faad"
+RDEPENDS:${PN}:append:zgemmah17twin = " gstreamer1.0-plugins-bad-faad"
 RDEPENDS:${PN}:append:dm900 = " gstreamer1.0-plugins-bad-faad"
 RDEPENDS:${PN}:append:dm920 = " gstreamer1.0-plugins-bad-faad"
 RDEPENDS:${PN}:append:vuduo4k = " gstreamer1.0-plugins-bad-faad"
@@ -518,6 +564,8 @@ RDEPENDS:${PN}:append:et1x000 = " ${HDS_WIFI_USB} kernel-module-asix kernel-modu
     kernel-module-rndis-host kernel-module-smsc95xx kernel-module-dm9601 kernel-module-sr9700 kernel-module-nandsim \
     libfaad2 twolame ${HDS_WIFI_VANDUTE} rt8821cu gstreamer1.0-plugins-bad-faad ${HDS_SERIAL_USB}"
 RDEPENDS:${PN}:append:vuduo2 = " gstreamer1.0-plugins-bad-faad"
+RDEPENDS:${PN}:append:formuler1 = " gstreamer1.0-plugins-bad-faad"
+RDEPENDS:${PN}:append:inihde = " gstreamer1.0-plugins-bad-faad"
 RDEPENDS:${PN}:append:vuzero = " gstreamer1.0-plugins-bad-faad"
 # Revizia urca peste ".1" de la SER, ca receptoarele de mai sus sa ia pluginul prin actualizarea din meniu.
 PR:append = ".1"

@@ -1,29 +1,29 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Ce lasa opkg remove in urma unui pachet cu fisiere .py (TODO 13.11 21:30).
+"""What opkg remove leaves behind for a package with .py files (TODO 13.11 21:30).
 
-opkg sterge numai fisierele din lista pachetului (info_dir/<pachet>.list). Fisierele compilate scrise la rulare nu sunt in
-lista: <nume>.pyc / <nume>.pyo langa sursa (pe receptor stau langa .py), __pycache__/<nume>.cpython-*.pyc si originalele
-.py2 ale traducatorului Python 2 (Components/HdsPython2Traducere.py). Raman ele si dosarul lor; pentru un plugin din
-Plugins/Extensions, un plugin.pyc ramas face din dosarul gol un plugin care apare in lista (cu codul vechi) fara pachet.
+opkg deletes only files in the package list (info_dir/<package>.list). Compiled files written at runtime are not in the list: <name>.pyc
+/ <name>.pyo next to the source (on the receiver they stay next to the .py), __pycache__/<name>.cpython-*.pyc and the original
+.py2 of the Python 2 translator (Components/HdsPython2Traducere.py). They and their folder remain; for a plugin in
+Plugins/Extensions, a remaining plugin.pyc makes the empty folder a plugin that appears in the list (with old code) without a package.
 
-O singura masura, in Components/Ipkg.py (IpkgComponent: Extensii, interfata web /api/extensions-delete, temele, orice
-opkg remove pornit din interfata):
-  instantaneu(argumente)  inainte de opkg: fisierele .py ale pachetelor cerute (si, la --autoremove, ale pachetelor
-                          instalate ca dependinte, Auto-Installed: yes), din listele lor, cat inca exista;
-  curata(instantaneu)     dupa opkg, inainte de EVENT_DONE (deci inainte ca Extensiile sa reciteasca pluginurile):
-                          pentru fiecare pachet care nu mai e instalat (lista lui a disparut) sterge compilatele
-                          fisierelor lui .py si dosarele lor ramase goale.
-Se ating numai fisierele care poarta numele unui .py al pachetului sters si numai dosarele in care pachetul avea .py
-(niciodata dosarul parinte comun, de pilda Plugins/Extensions); un dosar se sterge numai gol (os.rmdir).
-Pachetele sterse din consola (opkg remove fara interfata) le acopera clasa hds-pyc-curat din stratul imaginii.
+A single measure, in Components/Ipkg.py (IpkgComponent: Extensions, web interface /api/extensions-delete, skins, any
+opkg remove started from the interface):
+  snapshot(arguments) before opkg: .py files of requested packages (and, at --autoremove, of packages installed as
+                          dependencies, Auto-Installed: yes), from their lists, while they still exist;
+  clean(snapshot) after opkg, before EVENT_DONE (so before Extensions re-reads plugins): for each package no longer
+                          installed (its list has disappeared) delete the compiled versions of its .py files and
+                          their remaining empty folders. Only files bearing
+the name of a .py of the deleted package are touched, and only folders where the package had .py (never the common
+parent folder, e.g., Plugins/Extensions); a folder is deleted only if empty (os.rmdir). Packages deleted
+from the console (opkg remove without interface) are covered by the hds-pyc-curat class in the image layer.
 """
 import os
 
-# langa sursa: compilatele vechi si originalul pastrat de traducatorul Python 2
+# next to source: old compiled files and the original kept by the Python 2 translator
 EXT_LANGA = ('.pyc', '.pyo', '.py2')
 DOSAR_CACHE = '__pycache__'
-# cate pachete dependinte (--autoremove) se citesc cel mult; restul nu se curata (opkg le sterge oricum)
+# how many dependency packages (--autoremove) are read at most; the rest are not cleaned (opkg deletes them anyway)
 MAX_PACHETE = 400
 
 
@@ -38,7 +38,7 @@ def _cale(radacina, p):
 
 
 def _dosare_opkg(radacina='/'):
-	"""(info_dir, status_file) din configurarea opkg, cu caile obisnuite cand nu se poate citi"""
+	"""(info_dir, status_file) from opkg configuration, with usual paths when unreadable"""
 	info, status = '/var/lib/opkg/info', '/var/lib/opkg/status'
 	try:
 		from Components import HdsPachete as P
@@ -50,7 +50,7 @@ def _dosare_opkg(radacina='/'):
 
 
 def pachete_sterse(argumente):
-	"""(pachetele, autoremove) pentru argumentele unui opkg remove (lista din Ipkg.opkgArguments), altfel None"""
+	"""(packages, autoremove) for arguments of an opkg remove (list from Ipkg.opkgArguments), otherwise None"""
 	if not isinstance(argumente, (list, tuple)):
 		return None
 	optiuni = [a for a in argumente if isinstance(a, str) and a.startswith('-')]
@@ -61,7 +61,7 @@ def pachete_sterse(argumente):
 
 
 def _dependinte_automate(status):
-	"""numele pachetelor instalate ca dependinte (Auto-Installed: yes): --autoremove le poate sterge si pe ele"""
+	"""names of packages installed as dependencies (Auto-Installed: yes): --autoremove can delete them too"""
 	try:
 		from Components import HdsPachete as P
 		strofe = P.citeste_strofe(status)
@@ -77,7 +77,7 @@ def _dependinte_automate(status):
 
 
 def fisiere_py(lista):
-	"""caile fisierelor .py din lista unui pachet (randurile pot avea dupa tab tinta unei legaturi)"""
+	"""paths of .py files in a package list (rows may have a link target after a tab)"""
 	rez = []
 	try:
 		with open(lista, 'r', encoding='utf-8', errors='replace') as fh:
@@ -91,7 +91,7 @@ def fisiere_py(lista):
 
 
 def instantaneu(argumente, radacina='/'):
-	"""{pachet: [fisierele .py]} inainte de un opkg remove; None pentru orice alta comanda sau fara fisiere .py"""
+	"""{package: [.py files]} before an opkg remove; None for any other command or without .py files"""
 	cerute = pachete_sterse(argumente)
 	if cerute is None:
 		return None
@@ -103,7 +103,7 @@ def instantaneu(argumente, radacina='/'):
 	rez = {}
 	for n in nume:
 		if '/' in n or n.startswith('.'):
-			continue  # un fisier .ipk sau un nume care nu e de pachet
+			continue  # an .ipk file or a name that is not a package
 		py = fisiere_py(os.path.join(info, n + '.list'))
 		if py:
 			rez[n] = py
@@ -122,15 +122,15 @@ def _sterge(cale):
 
 def _rmdir(cale):
 	try:
-		os.rmdir(cale)  # numai gol
+		os.rmdir(cale)  # only empty
 		return True
 	except OSError:
 		return False
 
 
 def curata_fisiere(py, radacina='/'):
-	"""sterge compilatele ramase ale fisierelor .py date (care nu mai exista) si dosarele lor ramase goale;
-	intoarce (fisiere sterse, dosare sterse)"""
+	"""deletes remaining compiled versions of given .py files (which no longer exist) and their remaining empty folders;
+	returns (deleted files, deleted folders)"""
 	fisiere = 0
 	dosare = set()
 	from Components.HdsComponenteTema import referinte, folosita
@@ -140,7 +140,7 @@ def curata_fisiere(py, radacina='/'):
 			continue
 		sursa = _cale(radacina, p)
 		if os.path.exists(sursa):
-			continue  # fisierul e inca acolo (al altui pachet sau readus): compilatele lui raman
+			continue  # the file is still there (of another package or brought back): its compiled versions remain
 		dosar, nume = os.path.split(os.path.normpath(sursa))
 		baza = nume[:-3]
 		dosare.add(dosar)
@@ -158,7 +158,7 @@ def curata_fisiere(py, radacina='/'):
 				if _sterge(os.path.join(cache, f)):
 					fisiere += 1
 	sterse = 0
-	# cele mai adanci intai: un subdosar gol lasa parintele gol
+	# deepest first: an empty subfolder leaves the parent empty
 	for dosar in sorted(dosare, key=lambda d: d.count(os.sep), reverse=True):
 		if _rmdir(os.path.join(dosar, DOSAR_CACHE)):
 			sterse += 1
@@ -168,14 +168,14 @@ def curata_fisiere(py, radacina='/'):
 
 
 def curata(stare, radacina='/'):
-	"""dupa opkg: pentru pachetele din instantaneu care nu mai sunt instalate, compilatele ramase si dosarele goale"""
+	"""after opkg: for packages in the snapshot that are no longer installed, remaining compiled files and empty folders"""
 	if not stare:
 		return 0, 0
 	info, _status = _dosare_opkg(radacina)
 	fisiere = dosare = 0
 	for n, py in stare.items():
 		if os.path.exists(os.path.join(info, n + '.list')):
-			continue  # inca instalat (opkg nu l-a sters)
+			continue  # still installed (opkg did not delete it)
 		f, d = curata_fisiere(py, radacina)
 		fisiere += f
 		dosare += d

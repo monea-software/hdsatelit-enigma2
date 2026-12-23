@@ -2,27 +2,27 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# dab_usb_web.py: „Radio DAB+ prin USB” in interfata web (HdsWebControl), perechea ecranului de pe televizor (Screens/HdsDabUsb.py si
-# ecranul pluginului DabTerestru). Pagina exista si fara plugin: arata starea stickului si instaleaza programul de receptie din acelasi loc.
-# Cu pluginul instalat, totul trece prin motorul lui (DabTerestru/motor.py), acelasi cu al telecomenzii: aceeasi cautare, aceleasi
-# verificari, un singur stick. Nicio a doua logica aici.
+# dab_usb_web.py: "DAB+ radio via USB" in web interface (HdsWebControl), the pair of the TV screen (Screens/HdsDabUsb.py and plugin
+# screen DabTerestru). The page exists even without the plugin: it shows stick status and installs the receiver software from the same place.
+# With the plugin installed, everything goes through its engine (DabTerestru/motor.py), the same as the remote control: same search,
+# same checks, one single stick. No second logic here.
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba ceva cere, cu cookie,
-# POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/dab-terrestrial                 {result, instalat, stick, pregatire, cautare, redare, posturi, setari, ajutor}
-#   POST /api/dab-terrestrial-execute?actiune=pregateste|cauta|opreste|asculta|opreste_radio|favorit|seteaza[&id=][&cheie=&valoare=]
-#   GET  /api/dab-terrestrial-image         imaginea trimisa acum de post (MOT), cand exista
-#   GET  /dab-terrestrial                     pagina (starea se citeste din nou la 2 secunde)
+# Routes (common gate of HdsJsonResource: local network, then ?token= or associated browser cookie; anything that changes
+# requires cookie, POST, same origin and panel
+#   CSRF header): GET /api/dab-terrestrial {result, installed, stick, preparation, search, playback, stations,
+#   settings, help} POST /api/dab-terrestrial-execute?action=prepare|search|stop|listen|opreste_radio|favorite|set[&id=][&key=&value=]
+#   GET /api/dab-terrestrial-image image currently sent by station (MOT),
+#   when available GET /dab-terrestrial page (status is re-read at 2 seconds)
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2. O cerere citeste numai memoria motorului si sysfs. Nu se expune nimic din
-# fluxul IQ sau din program catre retea. Numele posturilor vin din aer: ajung in pagina numai prin textContent.
-# Fara enigma2 la incarcare: probele de pe PC dau modulele lor (D, M).
+# THREAD: render_GET / render_POST runs on thread enigma2. A request only reads the engine memory and sysfs. Nothing from the IQ stream or
+# the software is exposed to the network. Station names come from the air: they reach the page only through
+# textContent. No enigma2 on load: PC tests provide their own modules (D, M).
 import json
 import os
 
 try:
 	from html import escape as _escape
-except ImportError:  # Python 2 (probele vechi)
+except ImportError:  # Python 2 (old tests).
 	from cgi import escape as _escape
 
 ACTIUNI = ("pregateste", "cauta", "opreste", "asculta", "opreste_radio", "favorit", "seteaza")
@@ -30,7 +30,7 @@ MAX_IMAGINE = 1024 * 1024
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -47,7 +47,7 @@ def _d(D=None):
 
 
 def _m(M=None, sesiune=None, D=None):
-	"""Motorul pluginului, sau None cand pluginul lipseste ori nu se incarca."""
+	"""Plugin engine, or None when the plugin is missing or does not load."""
 	if M is not None:
 		return M
 	if not _d(D).plugin_instalat():
@@ -72,7 +72,7 @@ def _text_ajutor():
 
 
 def stare(D=None, M=None, sesiune=None, ajutor=_text_ajutor):
-	"""Fotografia pentru pagina, aceleasi texte ca pe televizor."""
+	"""Photo for the page, same texts as on the TV."""
 	D = _d(D)
 	m = _m(M, sesiune, D)
 	if m is None:
@@ -89,7 +89,7 @@ def stare(D=None, M=None, sesiune=None, ajutor=_text_ajutor):
 
 
 def fa(arg, D=None, M=None, sesiune=None):
-	"""Comanda din pagina. Aceleasi verificari ca telecomanda: le face motorul."""
+	"""Command from the page. Same checks as the remote control: the engine performs them."""
 	actiune = arg.get("actiune") or ""
 	if actiune not in ACTIUNI:
 		return {"result": False, "message": _t("Comanda nu este cunoscută.")}
@@ -110,7 +110,7 @@ def fa(arg, D=None, M=None, sesiune=None):
 
 
 def _favorit(m, id_):
-	"""Pune sau scoate postul din Favorite, cu aceleasi functii ca lista de canale (Components/HdsFavorite.py)."""
+	"""Adds or removes the station from Favorites, with the same functions as the channel list (Components/HdsFavorite.py)."""
 	p = m.date.post(id_)
 	if p is None:
 		return {"result": False, "message": _t("Nu am găsit postul.")}
@@ -121,7 +121,7 @@ def _favorit(m, id_):
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token."""
+	"""Request arguments as text: {key: text}, without token."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -136,7 +136,7 @@ def argumente(request):
 
 
 def rute(baza, resource, D=None, M=None, sesiune=None):
-	"""({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	def _ses():
 		try:
@@ -161,10 +161,10 @@ def rute(baza, resource, D=None, M=None, sesiune=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class ImagineResource(baza):
-		"""Imaginea trimisa de post; numai din dosarul programului de receptie, cu numele dat de el."""
+		"""Image sent by the station; only from the reception program folder, with the name given by it."""
 
 		def render_GET(self, request):
 			m = _m(M, _ses())
@@ -188,7 +188,7 @@ def rute(baza, resource, D=None, M=None, sesiune=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /safe-mode si /acceleration."""
+	"""Same gateway as /safe-mode and /acceleration."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -220,7 +220,7 @@ def _e(text):
 
 
 def texteScript():
-	"""Textele scriptului paginii, traduse, ca JSON."""
+	"""Page script texts, translated, as JSON."""
 	return json.dumps({
 		"nuRaspunde": _t("Receptorul nu răspunde. Verifică dacă este pornit și în aceeași rețea."),
 		"neasteptat": _t("Receptorul a răspuns neașteptat."),

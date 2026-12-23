@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Clipul decorativ optional nu impiedica meniul unui plugin sa porneasca."""
+"""The optional decorative clip does not prevent a plugin menu from starting."""
 import builtins
 import errno
 import os
@@ -58,8 +58,8 @@ class _IntroLocal:
 			selectie = self.cfg.introvideoselection.value
 			if selectie != self.selectie:
 				self.selectie, self.posibil = selectie, _clipExistent(selectie, self.video)
-		# Dupa pornirea clipului, stergerea fisierului nu anuleaza ramura care revine la canal.
-		# O alta selectie sau un nou import al meniului verifica din nou disponibilitatea.
+		# After the clip starts, deleting the file does not cancel the branch returning to
+		# the channel. Another selection or a new menu import checks availability again.
 		if cerut and not self.posibil and not self.notificat:
 			print("[HdsIntroPlugin] XKlass: clip indisponibil; meniul ramane activ, setarea este pastrata.")
 		self.notificat = cerut and not self.posibil

@@ -2,45 +2,45 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsAsistentaSemn.py: semnul de pe ecran cat Asistenta de la distanta e activa si legatura cu receptorul (partea care
-# are nevoie de enigma2). Logica e in Components/HdsAsistenta.py (fara enigma); aici sunt:
-#   - banda mica de sus, mereu deasupra (fereastra nemodala, ca mesajul de retea), pe un singur rand: pana cand e
-#     pornita si calea spre Oprire (Meniu > Setari > Asistenta de la distanta), fara codul sesiunii (intern); se
-#     vede si peste imaginea pe tot ecranul si peste meniuri, deasupra randului cu titlul ferestrelor (nu il acopera);
-#     cat ecranul asistentei e deschis (el arata starea si timpul), banda se ascunde;
-#   - Controler: un observator care arata, improspateaza (o data pe secunda) si ascunde banda; tot el culege, pe firul
-#     enigma2, ce cere operatorul pe ecran, fiindca brokerul ruleaza pe alt fir si nu are voie sa atinga interfata:
-#     mesajele (op "mesaj"), nemodale, cu HdsAnuntRetea, peste orice ecran, la rand (unul nu il inlocuieste pe altul
-#     mai devreme de MESAJ_S secunde); fiecare sta pana la prima tasta apasata dupa MESAJ_TASTA_MS (tasta merge mai
-#     departe, nu e luata), cel mult MESAJ_MAX_S, si ramane intreg in jurnalul asistentei (televizor si web); si
-#     concluziile echipei (op "concluzii"), in fereastra modala HdsAsistentaConcluzii, care sta pana la OK, deschisa
-#     indata peste orice ecran (nu in coada notificarilor, care o arata abia la imaginea canalului, uneori peste o sesiune
-#     noua), o data cand sosesc si inca o data la sfarsitul sesiunii, cu multumirile; si intrebarile echipei
-#     (op "intrebare", 0.7.7): o fereastra Da/Nu (MessageBox) cu variantele, peste orice ecran, inchisa inainte ca
-#     raspunsul sa plece la echipa (_intrebare), cu fereastra mesajului ascunsa cat sta; din 0.7.8 si raspunsul scris
-#     ("*" in variante): randul "Scrie răspunsul" deschide tastatura de pe ecran (VirtualKeyBoard), care devine fereastra
-#     intrebarii; EXIT sau un text gol intorc la intrebare;
-#   - ctxReceptor(session): settings de acum pentru copia facuta cand intra echipa („Pune înapoi cum era”, setari_acum,
-#     pe firul enigma2) si uneltele date brokerului care au nevoie de receptor: captura video cu OSD, JPEG mic, aceeasi
-#     cu ce e pe televizor (fara ecrane ascunse si fara steluțe).
-#     Punerea unui mesaj si a concluziilor, si controlul (nivelul B): textul ecranului (op
-#     "ecran"), tastele telecomenzii (op "taste", una pe tic de eTimer) si textul intr-un camp (op "text"), toate pe firul
-#     enigma2 (Control.PeFir: reactor.callFromThread, iar ceasul controlerului goleste coada ca plasa); cat ruleaza un
-#     op de control, banda de sus spune "HD Satelit lucrează acum pe receptorul tău";
-#   - porneste(...) si reia(session): pornirea unei sesiuni cu ctx-ul potrivit (de pe receptor sau din web) si reluarea
-#     dupa repornirea interfetei (chemata din mytest.py);
-#   - puneInapoi(session): Albastru "Pune înapoi cum era" de pe ecranele asistentei (intrebarea, cererea, repornirea).
-#   - PesteNavigator (0.7.8, ASV4): intrebarile, mesajele, concluziile si anunturile se vad si primesc tastele si cat
-#     navigatorul (HbbTV sau web) tine ecranul: navigatorul se ascunde inainte si revine o data dupa ultima fereastra.
-# Nu se importa la incarcarea mytest.py nimic greu; functiile se cheama la nevoie.
+# HdsAsistentaSemn.py: the sign on the screen while Remote support is active and the connection with the receiver (the
+# part that needs enigma2). Logic is in Components/HdsAsistenta.py (no enigma); here are:
+#   - small top bar, always on top (non-modal window, like the network message), on a single row: until it is
+#     turned on and the path to Stop (Menu > Settings > Remote support), without the session code (internal);
+#     it is visible over the full-screen image and over menus, above the window title row (it does not cover it);
+#     while the support screen is open (it shows status and time), the bar hides;
+#   - Controller: an observer that shows, refreshes (once per second) and hides the bar; it also collects, on thread enigma2,
+#     what the operator requests on the screen, because the broker runs on another thread and is not allowed to touch
+#     the interface: messages (op "message"), non-modal, with HdsAnuntRetea, over any screen, in a queue (one does not
+#     replace another sooner than MESAJ_S seconds); each stays until the first key pressed after MESAJ_TASTA_MS (the
+#     key goes through, it is not consumed), at most MESAJ_MAX_S, and remains intact in the support log (TV and web);
+#     and team conclusions (op "conclusions"), in modal window HdsAsistentaConcluzii, which stays until OK, opened
+#     immediately over any screen (not in the notification queue, which shows it only at the channel image, sometimes over a
+#     new session), once when they arrive and once more at the end of the session, with the thanks; and team
+#     questions (op "question", 0.7.7): a Yes/No window (MessageBox) with options, over any screen, closed before the
+#     answer leaves for the team (_question), with the message window hidden while it stays; from 0.7.8 and the written
+#     answer ("*" in options): the "Write answer" row opens the on-screen keyboard (VirtualKeyBoard), which becomes the question
+#     window; EXIT or empty text return to the question;
+#   - ctxReceptor(session): current settings for the copy made when the team enters ("Put back as it was", setari_acum,
+#     on thread enigma2) and tools given to the broker that need the receiver: video capture with OSD, small JPEG, same
+#     as what is on the TV (without hidden screens and without
+#     asterisks). Placing a message and conclusions, and control (level B): screen text (op
+#     "screen"), remote control keys (op "keys", one per tick of eTimer) and text in a field (op "text"), all on thread enigma2
+#     (Control.PeFir: reactor.callFromThread, and the controller clock empties the queue like a net); while a control
+#     op is running, the top bar says "HD Satelit is working on your receiver now";
+#   - start(...) and resume(session): starting a session with the appropriate ctx (from the receiver or web) and resuming
+#     after interface restart (called from mytest.py);
+#   - puneInapoi(session): Blue "Put back as it was" from the support screens (question, request, restart).
+#   - PesteNavigator (0.7.8, ASV4): questions, messages, conclusions and announcements are seen and receive keys even while
+#     the navigator (HbbTV or web) holds the screen: the navigator hides before and returns once after the last window.
+# Nothing heavy is imported when loading mytest.py; functions are called when needed.
 
 import subprocess
 import time
 import sys
 import threading
 
-# Un prim import dintr-un lucrator nu are voie sa execute module GUI. Un import
-# concurent, dupa cel de pe firul principal, foloseste modulul deja publicat de Python.
+# A first import from a worker is not allowed to execute GUI modules. A concurrent
+# import, after the one on the main thread, uses the module already published by Python.
 if threading.current_thread() is not threading.main_thread():
 	raise ImportError("semnul asistentei se incarca pe firul principal")
 
@@ -48,28 +48,28 @@ from enigma import eTimer
 from Screens.Screen import Screen
 from Components import HdsAsistentaControl as Control
 
-# Instalat inaintea ferestrelor pluginurilor; registre slabe, fara valori de acces.
+# Installed before plugin windows; weak registers, no access values.
 import enigma as _enigmaCaptura
 _observatorCaptura = vars(_enigmaCaptura).get("_hdsObservatorCaptura") or Control.ObservatorCaptura()
 _observatorCaptura.instaleaza(_enigmaCaptura, Screen)
 
-# Observarea precede si importurile care pot crea ferestre sau aplica tema.
+# Observation precedes imports that may create windows or apply the theme.
 from Components.Sources.StaticText import StaticText
 from Components import HdsAsistenta as A
 
 GRAB = "/usr/bin/grab"
-# grab ruleaza pe firul sesiunii asistentei, niciodata pe firul enigma2: pe receptorul nostru de probe (HiSilicon, ca Trio 4K
-# si SF8008) grab dura 1,2 s din ssh, dar pornit pe firul enigma2, cu bucla oprita cat asteapta, trecea de termen (8 s), deci
-# nicio captura prin asistenta n-a mers din 09.11 pana in 0.7.5 (2) (TRI, TODO 09.11 07:10, FAA7MED). Interfata web il
-# rula deja in fir separat. Pe firul enigma2 raman numai stiva ecranelor (inainte si dupa) si curatarea copiei.
+# grab runs on the support session thread, never on thread enigma2: on our test receiver (HiSilicon, like Trio 4K and SF8008)
+# grab took 1,2 s from ssh, but started on thread enigma2, with the loop stopped while waiting, it exceeded the deadline (8 s),
+# so no capture via support worked from 09.11 to 0.7.5 (2) (TRI, TODO 09.11 07:10, FAA7MED). The web interface already ran
+# it in a separate thread. On thread enigma2 only the screen stack (before and after) and copy cleanup remain.
 CAPTURA_TERMEN_S = 8
-# Cu navigatorul deschis (HbbTV sau web, WebKit desenat pe procesor, de pilda pe Solo4K) grab-ul poate dura mai mult:
-# pana la CAPTURA_TERMEN_NAVIGATOR_S, pe firul sesiunii asistentei, nu pe firul enigma2 (interfata si tastele
-# navigatorului nu stau dupa el). Hotararea coordonatorului (12.11.2026), dupa „captura nu s-a putut face acum” la olo.
+# With the navigator open (HbbTV or web, WebKit drawn on the processor, for example on Solo4K) grab can take longer:
+# up to CAPTURA_TERMEN_NAVIGATOR_S, on the support session thread, not on thread enigma2 (the navigator interface
+# and keys do not wait for it). Coordinator's decision (12.11.2026), after "capture could not be done now" at olo.
 CAPTURA_TERMEN_NAVIGATOR_S = 15
-# Limita asteptarii dupa oprire, comuna cu toate celelalte cai de captura.
+# Wait limit after stop, common to all other capture paths.
 CAPTURA_OPRIRE_S = 2
-# captura: JPEG mic pentru a ramane sub plafonul brokerului
+# capture: small JPEG to stay under the broker's ceiling
 CAPTURA_LATIME = 960
 CAPTURA_CALITATE = 70
 
@@ -79,7 +79,7 @@ def _jurnal(text):
 
 
 def _asteaptaTasteleIntrebarii(dlg):
-	"""Tastele ramase din meniul anterior se consuma fara raspuns, 1,5 s dupa desenarea ferestrei."""
+	"""Keys remaining from the previous menu are consumed without response, 1,5 s after drawing the window."""
 	dlg.hdsTasteDupa = None
 	for nume, functie in list(dlg["actions"].actions.items()):
 		def laTasta(*args, _functie=functie, **kwargs):
@@ -98,8 +98,8 @@ def _asteaptaTasteleIntrebarii(dlg):
 
 
 def _inStandby():
-	"""Receptorul e in standby (Screens.Standby.inStandby); False la orice greseala. Se citeste si de pe firul sesiunii
-	(o simpla citire a variabilei modulului)."""
+	"""The receiver is in standby (Screens.Standby.inStandby); False at any error. It is also read from the session thread
+	(a simple read of the module variable)."""
 	try:
 		from Screens import Standby
 		return Standby.inStandby is not None
@@ -113,7 +113,7 @@ def _hms(secunde):
 
 
 def _prelungesteScrisulLaTaste(dlg, nr):
-	"""Numai tastatura intrebarii: fiecare actiune pastreaza timpul pentru scris."""
+	"""Question keyboard only: each action keeps the time for writing."""
 	try:
 		actiuni = dlg["actions"].actions
 	except (AttributeError, KeyError, TypeError):
@@ -139,7 +139,7 @@ def _prelungesteScrisulLaTaste(dlg, nr):
 		except (AttributeError, KeyError, TypeError):
 			pass
 
-	# close prinde si iesirea directa, fara ActionMap (oprire, inchiderea dialogului).
+	# close also catches direct exit, without ActionMap (stop, closing the dialog).
 	if callable(getattr(dlg, "close", None)):
 		inchide = dlg.close
 		def laInchidere(*args, **kwargs):
@@ -152,62 +152,62 @@ def _prelungesteScrisulLaTaste(dlg, nr):
 			actiuni[nume] = inveleste(functie)
 
 
-# ---------------------------------------------------------------- banda de semn (fereastra nemodala)
+# ---------------------------------------------------------------- sign bar (non-modal window)
 
-# Banda (si in skinul HDSatelit, HDSatelit/skin.xml, forma HdsAjutorDistantaSemn): un rand de 40 px la y 14, deasupra
-# titlului ferestrelor mari (cadrul lor are titlul la y 58); textul si calea pe acelasi rand.
+# Bar (and in skin HDSatelit, HDSatelit/skin.xml, shape HdsAjutorDistantaSemn): a row of 40 px at y 14, above the
+# large window title (their frame has the title at y 58); text and path on the same row.
 SKIN_BANDA = """
 	<screen name="HdsAsistentaSemn" resolution="1920,1080" position="290,14" size="1340,40" flags="wfNoBorder" backgroundColor="#00101828" zPosition="20">
 		<eLabel position="0,0" size="6,40" backgroundColor="#00c0392b" zPosition="1" />
 		<widget source="text" render="Label" position="22,0" size="1300,40" font="Regular;24" halign="center" valign="center" foregroundColor="#00ffffff" backgroundColor="#00101828" transparent="1" noWrap="1" zPosition="2" />
 	</screen>"""
 
-# ecranele care arata ele starea asistentei: cat sunt deasupra, banda nu se arata (le-ar acoperi titlul)
+# screens that show the support status themselves: while they are on top, the bar is not shown (the title would cover them)
 ECRANE_FARA_BANDA = ("HdsAsistenta", "HdsAsistentaAlege", "HdsAsistentaTermeni", "HdsAsistentaConcluzii")
-# mesajele echipei (op "mesaj"): urmatorul il inlocuieste pe cel de pe ecran abia dupa MESAJ_S secunde; fiecare sta pana
-# la prima tasta apasata dupa MESAJ_TASTA_MS (o tasta apasata chiar atunci nu-l sterge necitit; tasta merge mai departe la
-# ecranul de dedesubt), cel mult MESAJ_MAX_S; textul ramane in jurnalul asistentei
+# team messages (op "message"): the next one replaces the one on the screen only after MESAJ_S seconds; each stays until
+# the first key pressed after MESAJ_TASTA_MS (a key pressed right then does not delete it unread; the key goes further to
+# the screen underneath), at most MESAJ_MAX_S; text remains in the support log
 MESAJ_S = 8
 MESAJ_TASTA_MS = 5000
 MESAJ_MAX_S = 8
-# raspunsul lui cereMesaj cand receptorul e in standby: mesajul asteapta in coada iesirea din standby (op "mesaj" spune
-# echipei ca nu s-a vazut)
+# cereMesaj's response when the receiver is in standby: the message waits in the queue for standby exit (op "message" tells
+# the team it was not seen)
 MESAJ_IN_STANDBY = "standby"
-# raspunsurile ferestrei intrebarii (op "intrebare") care nu sunt ale omului: timpul ferestrei s-a terminat, sau am inchis-o
-# noi (raspuns din web, timpul intrebarii, oprirea asistentei)
+# question window responses (op "question") that are not the user's: window time ended, or we closed it
+# (response from web, question time, support stop)
 INTREBARE_TERMEN = "termen"
 INTREBARE_INCHISA = "inchisa"
-# MSG1412A (14.12.2026, asistenta AS1031, Lanus, Vu+ Duo 4K Lite: explicatia de 215 semne a fost refuzata si omul a vazut
-# numai intrebarea Da/Nu). Din 0.8.2 mesajul si intrebarea echipei au pana la 2000 de semne, cu randuri. Textele care nu
-# incap DERULEAZA, nu se taie:
-# - mesajul care incape pe banda (un rand, cel mult MESAJ_BANDA_SEMNE) ramane pe banda nemodala, ca pana acum; unul mai
-#   lung sau cu randuri se deschide in fereastra mesajelor imaginii (MessageBox de informare, din tema: pe pagini, Sus/Jos
-#   si CH+/CH-, cu „pagina 1 din 3”), care sta pana la OK sau EXIT; o intrebare venita intre timp asteapta inchiderea ei
-#   (timpul de raspuns nu incepe);
-# - intrebarea lunga ramane fereastra Da/Nu a imaginii (HdsIntrebareEchipa), cu variantele mereu sub text: Jos (si OK)
-#   da pagina urmatoare cat mai e text, apoi Jos merge intre variante; Sus pe prima varianta da pagina dinainte. OK nu
-#   alege nimic pana la ultima pagina, iar la ultima pagina tastele asteapta iar INTREBARE_ULTIMA_PAGINA_S (un OK tinut
-#   apasat nu alege in locul omului). Focusul nu sare singur pe variante; prima varianta ramane cea aleasa la deschidere.
+# MSG1412A (14.12.2026, support AS1031, Lanus, Vu+ Duo 4K Lite: the 215 signs explanation was refused and the user saw only
+# the Yes/No question). From 0.8.2 the team message and question have up to 2000 of signs, with rows. Texts that do not
+# fit SCROLL, they are not cut:
+# - the message that fits on the bar (one row, at most MESAJ_BANDA_SEMNE) remains on the non-modal bar, as before; one
+#   longer or with rows opens in the image message window (MessageBox for information, from the theme: on pages, Up/Down and
+#   CH+/CH-, with "page 1 of 3"), which stays until OK or EXIT; a question that comes in the meantime waits for its closing
+#   (response time does not start);
+# - the long question remains the image Yes/No window (HdsIntrebareEchipa), with options always under the text: Down (and OK) gives
+#   the next page as long as there is text, then Down moves between options; Up on the first option gives the previous page. OK
+#   does not choose anything until the last page, and at the last page the keys wait again INTREBARE_ULTIMA_PAGINA_S (a held OK does
+#   not choose instead of the user). Focus does not jump by itself to options; the first option remains the one chosen at opening.
 MESAJ_BANDA_SEMNE = 200
 INTREBARE_RANDURI = 12
 INTREBARE_ULTIMA_PAGINA_S = 1.5
 
 
 def mesajLung(text):
-	"""MSG1412A: mesajul nu incape pe banda (are randuri sau peste MESAJ_BANDA_SEMNE): fereastra derulata, pana la OK."""
+	"""MSG1412A: the message does not fit on the bar (it has rows or over MESAJ_BANDA_SEMNE): scrolled window, until OK."""
 	return isinstance(text, str) and ("\n" in text.strip() or len(text) > MESAJ_BANDA_SEMNE)
 
 
 def titluMesaj():
-	"""Titlul ferestrei mesajului lung: textul deja tradus al benzii, fara doua puncte."""
+	"""Long message window title: the already translated text of the bar, without colons."""
 	return _("Mesaj de la HD Satelit:").rstrip(" :：")
 
 
 def _deschideMesajLung(session, dupa, text):
-	"""MSG1412A: fereastra mesajului lung: aceeasi clasa ca intrebarea (OK da pagina urmatoare pana la capat, abia la
-	ultima pagina inchide), fara variante si fara termen; tastele ramase de pe ecranul de dedesubt (un OK apasat chiar
-	atunci, sau o tasta a echipei) nu o inchid necitita: asteapta 1,5 s dupa desenare, ca la intrebare. -> fereastra,
-	sau True cand Session n-a intors-o (ca pana acum: se stie ca e deschisa)."""
+	"""MSG1412A: long message window: same class as the question (OK gives the next page until the end, only at the last
+	page it closes), without options and without deadline; keys remaining from the screen underneath (an OK pressed right
+	then, or a team key) do not close it unread: they wait 1,5 s after drawing, like for the question. -> window, or True
+	when Session did not return it (as before: it is known that it is open)."""
 	from Screens.MessageBox import MessageBox
 	dlg = session.openWithCallback(dupa, clasaIntrebare(), text, MessageBox.TYPE_INFO, timeout=-1, title=titluMesaj())
 	if dlg is None or dlg is True:
@@ -223,24 +223,24 @@ _clasaIntrebare = [None]
 
 
 def clasaIntrebare():
-	"""MSG1412A: fereastra intrebarii echipei, MessageBox-ul imaginii (aceeasi tema, acelasi loc pentru variante si taste)
-	cu derularea textului lung inaintea variantelor. Facuta la prima intrebare (la incarcarea modulului nu se importa
-	ecrane). O intrebare care incape intr-o pagina se poarta exact ca MessageBox."""
+	"""MSG1412A: team question window, image MessageBox (same theme, same place for options and keys) with scrolling
+	of the long text before the options. Made at the first question (screens are not imported at module loading).
+	A question that fits in one page behaves exactly like MessageBox."""
 	if _clasaIntrebare[0] is not None:
 		return _clasaIntrebare[0]
 	from Screens.MessageBox import MessageBox
 
 	class HdsIntrebareEchipa(MessageBox):
 		def _semnPagina(self, pagina, pagini):
-			# Sus/Jos dau si ele pagina (in MessageBox, cu variante, numai CH+ si CH-)
+			# Up/Down also give the page (in MessageBox, with options, only CH+ and CH-)
 			return _("Sus, Jos, CH+ și CH-: altă pagină (%s)") % (_("page %d of %d") % (pagina, pagini))
 
 		def maiEText(self):
-			"""Mai e text dupa pagina de acum."""
+			"""There is more text after the current page."""
 			return len(self.paginiText) > 1 and self.paginaText < len(self.paginiText) - 1
 
 		def _schimbaPagina(self, pas):
-			# ca in MessageBox, dar fara stopTimer: termenul e al intrebarii (A.Intrebare), ceasul ferestrei il arata
+			# like in MessageBox, but without stopTimer: the deadline is the question's (A.Question), the window clock shows it
 			if len(self.paginiText) < 2:
 				return
 			p = max(0, min(len(self.paginiText) - 1, self.paginaText + pas))
@@ -249,7 +249,7 @@ def clasaIntrebare():
 			self.paginaText = p
 			self._arataPagina()
 			if p == len(self.paginiText) - 1 and getattr(self, "hdsTasteDupa", None) is not None:
-				# ultima pagina: OK-ul apasat de mai multe ori ca sa citeasca nu alege si el varianta
+				# last page: OK pressed multiple times to read does not choose the option either
 				self.hdsTasteDupa = max(self.hdsTasteDupa, A._acum() + INTREBARE_ULTIMA_PAGINA_S)
 
 		def _sageataPeText(self, pas):
@@ -274,32 +274,32 @@ def clasaIntrebare():
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_): textul se traduce la folosire."""
+	"""Marker for xgettext (--keyword=N_): text is translated at use."""
 	return text
 
 
-# de unde se opreste, pe banda de sus (oricand, si la "permanent")
+# from where it stops, on the top bar (anytime, even at "permanent")
 TEXT_OPRESTI = N_("Oprești oricând din %s")
-# anuntul de pe ecran cand echipa aproba cererea (ecranul asistentei ii spunea omului "Te anunțăm când intrăm")
+# the announcement on the screen when the team approves the request (the support screen told the user "We will notify you when we enter")
 TEXT_CONECTAT = N_("Echipa HD Satelit s-a conectat. Poți folosi receptorul ca de obicei.")
 
 
-# ---------------------------------------------------------------- peste navigator (HbbTV sau web)
+# ---------------------------------------------------------------- over the browser (HbbTV or web)
 #
-# 0.7.8 (ASV4): navigatorul (Plugins/Extensions/HdsNavigator/lansator.py) e un proces separat
-# care, cat e pe ecran, tine stratul grafic (fbClass.lock: enigma2 nu mai deseneaza) si telecomanda (bindAction cu
-# prioritatea -0x7FFFFFFF; in modul HbbTV o leaga Components/HdsHbbtvPornire.Controlor). O fereastra a asistentei
-# deschisa atunci (intrebarea, mesajul, concluziile) era nevazuta, iar tastele mergeau la aplicatie; EXIT inchidea si
-# aplicatia HbbTV (Controlor._tasta -> inchide). Ca la pluginul HbbTV din OE-Alliance (fereastra enigma2 numai cu fb si
-# rc deblocate, apoi blocate la loc), inainte de fereastra navigatorul se ascunde prin contractul lui (ascunde/reia,
-# aceleasi ca la ferestrele cerute de pagina) si tastele Controlorului se dezleaga; dupa ultima fereastra totul se pune
-# la loc o singura data. Pagina nu afla nimic (fara evenimentul "vizibil"), aplicatia nu se inchide, canalul nu se
-# schimba. Fara navigator nimic nu se schimba fata de 0.7.7. Numai citiri de atribute in memorie (sys.modules), fara
-# importuri, disc sau asteptari pe firul enigma2.
+# 0.7.8 (ASV4): the browser (Plugins/Extensions/HdsNavigator/lansator.py) is a separate process
+# that, while on screen, holds the graphic layer (fbClass.lock: enigma2 no longer draws) and the remote control
+# (bindAction with priority -0x7FFFFFFF; in HbbTV mode it is linked by Components/HdsHbbtvPornire.Controller). An
+# assistance window opened then (question, message, conclusions) was invisible, and keys went to the application; EXIT
+# closed the application HbbTV as well (Controller._key -> close). Like the OE-Alliance HbbTV plugin (enigma2 window only
+# with fb and rc unlocked, then locked back), before the window, the browser hides via its contract (hide/resume, same
+# as for pages requested by the window) and the Controller keys are unlocked; after the last window, everything is
+# restored once. The page learns nothing (no "visible" event), the application does not close, the channel does not
+# change. Without the browser, nothing changes compared to 0.7.7. Only attribute reads in memory (sys.modules), no
+# imports, disk, or waits on the enigma2 thread.
 
 def _navigatorSiControlor():
-	"""(modulul lansator sau None, navigatorul deschis sau None, controlorul HbbTV sau None), numai din ce e deja incarcat:
-	un modul neincarcat inseamna ca nu s-a deschis nimic de la pornire."""
+	"""(launcher module or None, navigator open or None, controller HbbTV or None), only from what is already loaded:
+	an unloaded module means nothing has opened since startup."""
 	L = sys.modules.get("Plugins.Extensions.HdsNavigator.lansator")
 	nav = None
 	if L is not None:
@@ -316,10 +316,10 @@ def _navigatorSiControlor():
 
 
 class PesteNavigator(object):
-	"""Contractul ferestrelor asistentei peste navigator: gata() inainte de fiecare fereastra, reda() dupa ultima. Jetonul
-	tine minte ce am facut noi (navigatorul ascuns, tastele Controlorului dezlegate) si pe cine; reda() pune la loc numai
-	atat, o singura data, si numai daca e acelasi navigator si mai are nevoie (pagina ascunsa intre timp de aplicatie
-	ramane ascunsa, o pagina inchisa nu mai are ce relua)."""
+	"""Assistant window contract over the browser: ready() before each window, restore() after the last one. The token
+	remembers what we did (browser hidden, controller keys unlinked) and to whom; restore() puts back only that much,
+	once, and only if it is the same browser and it still needs it (a page hidden in the meantime by the application
+	remains hidden, a closed page has nothing to resume)."""
 
 	def __init__(self, gaseste=None):
 		self._gaseste = gaseste or _navigatorSiControlor
@@ -330,18 +330,18 @@ class PesteNavigator(object):
 		return getattr(L, nume, nume.lower())
 
 	def _lucreaza(self, L, nav, c):
-		"""Navigatorul tine ecranul (pe ecran sau ascunderea inca in curs) sau Controlorul HbbTV tine tastele."""
+		"""The browser holds the screen (on screen or hiding still in progress) or the HbbTV controller holds the keys."""
 		if nav is not None and (nav.stare == self._const(L, "ARATAT") or getattr(nav, "_fb_blocat", False)):
 			return True
 		return c is not None and c.nav is not None and bool(getattr(c, "_taste", False))
 
 	def tine(self):
-		"""O fereastra a asistentei deschisa acum ar fi sub navigator sau i-ar lua aplicatia tastele (sau am suspendat noi
-		navigatorul pentru o fereastra)."""
+		"""An assistant window opened now would be under the browser or the application would take its keys (or we suspended
+		the browser for a window)."""
 		try:
 			L, nav, c = self._gaseste()
 			if self._jeton is not None and self._jeton["nav"] is not nav:
-				self.reda()      # navigatorul suspendat s-a inchis: nimic de pus la loc pe altul
+				self.reda()      # The suspended browser has closed: nothing to restore on another one.
 			return self._jeton is not None or self._lucreaza(L, nav, c)
 		except Exception as e:
 			_jurnal("navigatorul: %r" % (e,))
@@ -361,25 +361,25 @@ class PesteNavigator(object):
 			return False
 
 	def gata(self, trezeste=None, sigur=False):
-		"""Inainte de o fereastra a asistentei: True cand se poate deschide acum (ecranul si tastele sunt ale enigma2);
-		False cand se asteapta (ascunderea navigatorului e in curs, trezeste() vine cand e gata, sau o aplicatie HbbTV
-		se incarca: o fereastra peste bara ar inchide-o) si se incearca la tic-ul urmator."""
+		"""Before an assistant window: True when it can open now (the screen and keys belong to enigma2); False
+		when waiting (browser hiding is in progress, wake() comes when ready, or a HbbTV application is
+		loading: a window over the bar would close it) and it tries at the next tick."""
 		try:
 			L, nav, c = self._gaseste()
 			j = self._jeton
 			if j is not None and j["nav"] is not nav:
-				# navigatorul de la suspendare s-a inchis (sau altul i-a luat locul): nu atingem altul
+				# The browser from suspension has closed (or another one took its place): we do not touch another one.
 				self._jeton = j = None
 			hbbtv = c is not None and c.nav is not None and c.nav is nav
 			if nav is not None and nav.stare in (self._const(L, "PORNIRE"), self._const(L, "INCARCARE")) and \
 					not (hbbtv and c.fundal):
-				# se incarca: la prima pagina ar lua ecranul peste fereastra (o aplicatie pornita automat ramane ascunsa)
+				# Loading: at the first page it would take the screen over the window (an auto-started application remains hidden).
 				return False
 			if j is None and not self._lucreaza(L, nav, c):
 				return True
 			if hbbtv and not c.fundal and not c.aratat and (not c.pornita or getattr(c, "_asteapta_arata", False)):
-				# prima pagina sau show() inca asteptate: Controlor._cereArata ar inchide aplicatia ("alta fereastra peste
-				# bara"); TERMEN_ARATA_MS (10 s) o lasa ascunsa, apoi fereastra se deschide
+				# First page or show() still expected: Controller._askShow would close the application ("another window over
+				# the bar"); TERMEN_ARATA_MS (10 s) leaves it hidden, then the window opens.
 				return False
 			if j is None:
 				j = self._jeton = {"nav": nav, "controlor": c if hbbtv or (c is not None and c.nav is not None) else None,
@@ -400,8 +400,8 @@ class PesteNavigator(object):
 			return not sigur
 
 	def reda(self):
-		"""Dupa ultima fereastra: tastele Controlorului legate la loc si pagina reluata, numai ce am luat noi, o data.
-		-> True cand era ceva suspendat."""
+		"""After the last window: controller keys linked back and page resumed, only what we took, once. -> True
+		when something was suspended."""
 		j, self._jeton = self._jeton, None
 		if j is None:
 			return False
@@ -413,7 +413,7 @@ class PesteNavigator(object):
 				c._legaTaste(True)
 			if j["ascuns"] and nav is not None and nav is j["nav"] and nav.stare == self._const(L, "ASCUNS"):
 				if c is not None and c.nav is nav:
-					# HbbTV: numai daca aplicatia mai vrea sa fie vazuta (un hide() al ei intre timp ramane)
+					# HbbTV: only if the application still wants to be seen (a hide() of its own in the meantime remains).
 					if c.aratat and not c.fundal:
 						nav.reia()
 				else:
@@ -436,7 +436,7 @@ class HdsAsistentaSemn(Screen):
 		self["text"].setText("%s  ·  %s" % (text, cale) if cale else text)
 
 
-# ---------------------------------------------------------------- controlerul (observator + ceas + mesaje)
+# ---------------------------------------------------------------- the controller (observer + clock + messages)
 
 class Controler(object):
 	def __init__(self, session):
@@ -446,30 +446,30 @@ class Controler(object):
 		self.ceas = eTimer()
 		self.ceas.callback.append(self._tic)
 		self._mesaje = []
-		# MESAJELE IN STANDBY (la _tic): sesiunea care a pus mesajele din coada (id-ul ei), ca o sesiune noua sa nu vada
-		# mesajele celei vechi (ca la concluzii, A.fereastraVeche)
+		# MESSAGES IN STANDBY (at _tick): the session that put the messages in the queue (its ID), so a new session does not see the
+		# old one's messages (like for conclusions, A.fereastraVeche).
 		self._mesaje_ses = None
 		self._mesaj_liber_la = 0.0
 		self._mesaj_aratat = None
-		# MSG1412A: fereastra mesajului lung deschisa acum (sta pana la OK; urmatorul mesaj si intrebarea o asteapta)
+		# MSG1412A: long message window open now (stays until OK; the next message and the question wait for it).
 		self._dlgMesaj = None
 		self._concluzii = []
 		self._stare_vazuta = None
-		# sesiunea vazuta activa (id-ul ei): la sfarsitul ei, daca echipa a trimis concluzii, fereastra inca o data
+		# the session seen as active (its ID): at its end, if the team sent conclusions, the window once more.
 		self._id_activ = None
-		# intrebarile echipei (op "intrebare", A.Intrebare) de deschis pe televizor si (nr, fereastra) celei deschise
+		# the team's questions (op "question", A.Question) to open on the TV and (nr, window) of the one opened.
 		self._intrebari = []
 		self.fereastraIntrebare = None
 		self._afisareIntrebare = None
-		# intrebarile (nr) la care omul a ales "Scrie răspunsul": la deschidere din coada vine tastatura, nu fereastra
+		# the questions (nr) for which the user chose "Write answer": upon opening from the queue, the keyboard comes, not the window.
 		self._deScris = set()
-		# peste navigator (0.7.8, ASV4): contractul, ferestrele de aratat cat navigatorul tine ecranul ((fel, date):
-		# "concluzii" (intrare, la_sfarsit) si "anunt" text; mesajele echipei raman in _mesaje) si fereastra deschisa
+		# over the browser (0.7.8, ASV4): the contract, the windows to show while the browser holds the screen ((type, data):
+		# "conclusions" (entry, la_sfarsit) and "announcement" text; team messages remain in _messages) and the open window.
 		self.navigator = PesteNavigator()
 		self._coadaNav = []
 		self._dlgNav = None
-		# ferestrele concluziilor (si cea de sfarsit) care asteapta sa se poata deschide acum ((intrare, la_sfarsit)): la
-		# fiecare tic, peste orice ecran; cele ale unei sesiuni vechi nu se mai deschid (A.fereastraVeche)
+		# the conclusion windows (and the end one) that are waiting to be able to open now ((entry, la_sfarsit)):
+		# at every tick, over any screen; those of an old session no longer open (A.fereastraVeche).
 		self._amanate = []
 
 	def instaleaza(self):
@@ -477,24 +477,24 @@ class Controler(object):
 		self._schimbare()
 
 	def cereMesaj(self, text):
-		"""Chemata de pe firul sesiunii (brokerul): pune un mesaj in coada; _tic il arata pe firul enigma2. -> STANDBY
-		cand receptorul e in standby (mesajul ramane in coada, nevazut, pana iese din standby: MESAJELE IN STANDBY,
-		la _tic), altfel None (aratat ca pana acum)."""
+		"""Called from the session thread (broker): puts a message in the queue; _tick shows it on the enigma2 thread. -> STANDBY
+		when the receiver is in standby (the message remains in the queue, unseen, until it exits standby: MESSAGES IN STANDBY,
+		at _tick), otherwise None (shown as before)."""
 		ses = A.sesiune()
 		id_ = getattr(ses, "id", None)
 		if self._mesaje and id_ != self._mesaje_ses:
-			# mesajele ramase ale altei sesiuni (pastrate in standby) nu mai au rost langa cele noi
+			# the remaining messages of another session (kept in standby) no longer make sense next to the new ones.
 			del self._mesaje[:]
 		self._mesaje_ses = id_
-		# MSG1412A: randurile pastrate (pana la 2000 de semne), fara semne de control, ca la concluzii
+		# MSG1412A: the lines kept (up to 2000 of signs), without control signs, like for conclusions.
 		self._mesaje.append(A.curataConcluzii(text) or text)
 		if _inStandby():
 			return MESAJ_IN_STANDBY
 		return None
 
 	def cereConcluzii(self, text):
-		"""Chemata de pe firul sesiunii (op "concluzii"): pastreaza concluziile pe receptor (se recitesc din ecranul
-		asistentei si din web) si le pune in coada; _tic deschide fereastra pe firul enigma2. -> numarul de semne."""
+		"""Called from the session thread (op "conclusions"): keeps the conclusions on the receiver (they are reread from the assistant
+		screen and from the web) and puts them in the queue; _tick opens the window on the enigma2 thread. -> number of signs."""
 		ses = A.sesiune()
 		intrare = A.salveazaConcluzii(text, ses.id if ses is not None else None)
 		if not intrare:
@@ -518,8 +518,8 @@ class Controler(object):
 					self.banda.hide()
 				except Exception:
 					pass
-			# sfarsitul sesiunii (fereastra concluziilor, mesajele ramase) il face _tic la urmatoarea secunda, nu aici:
-			# oprirea poate veni de pe un ecran care se inchide imediat dupa (Rosu pe ecranul asistentei)
+			# the end of the session (conclusion window, remaining messages) is handled by _tick at the next second, not here:
+			# the stop can come from a screen that closes immediately after (Red on the assistant screen).
 			if self._id_activ is not None or self._mesaje or self._concluzii or self._coadaNav or self._amanate or \
 					self.navigator.suspendat():
 				self.ceas.start(1000, False)
@@ -528,7 +528,7 @@ class Controler(object):
 
 	def _tic(self):
 		import time
-		# plasa: lucrul cerut de firul sesiunii pe firul enigma2, daca trezirea prin reactor n-a ajuns
+		# net: the work requested by the session thread on the enigma2 thread, if the wake-up via reactor did not arrive.
 		try:
 			_peFir.goleste()
 		except Exception as e:
@@ -543,16 +543,16 @@ class Controler(object):
 				A._inchideLaTermen(q)
 				self.inchideIntrebare(q.id)
 			else:
-				# Si dupa predarea tarzie a navigatorului, daca onShow a trecut deja.
+				# And after the late handover of the browser, if onShow has already passed.
 				callback()
 		if self._intrebari:
 			self._deschideIntrebarea(activa)
-		# mesajele: la rand, fiecare cel putin MESAJ_S secunde (si dupa oprire, cele ramase in coada); nu cat e deschisa o
-		# intrebare a echipei: fereastra mesajului, nemodala si deasupra, ar acoperi-o (vazut pe receptor peste Da/Nu).
-		# Cat navigatorul tine ecranul, mesajele, concluziile si anunturile vin peste el, modale (_pesteNavigator).
-		# MESAJELE IN STANDBY (asistenta AS351, 02.12.2026: in standby mesajul se "arata" pe un ecran stins si pleca din
-		# coada dupa MESAJ_MAX_S, nevazut): cat receptorul e in standby mesajele raman in coada si se arata la iesire, ca
-		# concluziile: si dupa sfarsitul sesiunii care le-a trimis, afara de cazul cand merge acum alta sesiune
+		# messages: in order, each at least MESAJ_S seconds (and after stopping, those remaining in the queue); not while a team
+		# question is open: the message window, non-modal and on top, would cover it (seen on the receiver over Yes/No). While
+		# the browser holds the screen, messages, conclusions, and announcements come over it, modal (_overBrowser).
+		# MESSAGES IN STANDBY (assistant AS351, 02.12.2026: in standby the message "shows" on a dark screen and leaves the
+		# queue after MESAJ_MAX_S, unseen): while the receiver is in standby, messages remain in the queue and show upon exit,
+		# like conclusions: even after the end of the session that sent them, unless another session is running now.
 		if self._mesaje and activa and self._mesaje_ses is not None and getattr(ses, "id", None) != self._mesaje_ses:
 			_jurnal("%d mesaje ale sesiunii %s nu se mai arata: merge alta sesiune" % (len(self._mesaje), self._mesaje_ses))
 			del self._mesaje[:]
@@ -564,7 +564,7 @@ class Controler(object):
 		elif self._mesaje and self._dlgMesaj is None and time.time() >= self._mesaj_liber_la and \
 				self.fereastraIntrebare is None and not self._deScris:
 			if mesajLung(self._mesaje[0]):
-				# MSG1412A: fereastra derulata, pana la OK; cand nu se poate deschide acum, la tic-ul urmator
+				# MSG1412A: scrolled window, until OK; when it cannot open now, at the next tick.
 				if self._arataMesajLung(self._mesaje[0]):
 					self._mesaje.pop(0)
 			else:
@@ -573,12 +573,12 @@ class Controler(object):
 				self._mesaj_liber_la = time.time() + MESAJ_S
 		while self._concluzii:
 			self._arataConcluzii(self._concluzii.pop(0))
-		# ferestrele concluziilor care n-au putut fi deschise la tic-ul de dinainte (o inchidere in curs, standby)
+		# the conclusion windows that could not be opened at the previous tick (a closing in progress, standby).
 		self._deschideAmanate()
 		if activa:
 			self._id_activ = getattr(ses, "id", None) or self._id_activ
 		elif self._id_activ is not None:
-			# sesiunea s-a terminat (omul, termenul, serverul): concluziile ei inca o data, cu multumirile
+			# the session has ended (user, deadline, server): its conclusions once more, with thanks.
 			id_ = self._id_activ
 			self._id_activ = None
 			c = A.ultimeleConcluzii()
@@ -586,10 +586,10 @@ class Controler(object):
 			if c and c.get("id") == id_:
 				self._arataConcluzii(dict(c, de_om=True) if de_om else c, la_sfarsit=True)
 			elif de_om:
-				# CR4 (0.7.8, Eduard 18.11 17:25): oprita de om fara concluzii: tot fereastra, cu confirmarea si multumirea
+				# CR4 (0.7.8, Eduard 18.11 17:25): stopped by the user without conclusions: still the window, with confirmation and thanks.
 				self._arataConcluzii({"text": "", "ora": 0, "id": id_, "de_om": True}, la_sfarsit=True)
-			# si un anunt scurt, nemodal, cand s-a oprit fara om (echipa a inchis-o, a trecut timpul): omul afla ca
-			# s-a terminat si cand fereastra concluziilor e deja deschisa sau a fost inchisa (orion_bilo, 14.11.2026)
+			# and a short, non-modal announcement when it stopped without the user (team closed it, time passed): the user
+			# finds out it ended even when the conclusion window is already open or has been closed (orion_bilo, 14.11.2026).
 			self._anuntaSfarsit(id_)
 		self._redaDacaLiber()
 		if not activa:
@@ -598,23 +598,23 @@ class Controler(object):
 			if not self._mesaje and not self._coadaNav and not self._amanate and not self.navigator.suspendat():
 				self.ceas.stop()
 			return
-		# cererea a fost aprobata (asteapta -> conectat): omul afla, oriunde ar fi pe receptor (pe ecranul asistentei
-		# scrie deja "Conectat."); dupa o reluare a interfetei starea de dinainte nu se stie, deci nu se anunta
+		# the request was approved (waiting -> connected): the user finds out, wherever they are on the receiver (on the assistant screen
+		# it already says "Connected."); after an interface restart, the previous state is unknown, so it is not announced.
 		if self._stare_vazuta == A.ASTEAPTA and ses.stare == A.CONECTAT and not self._ecranAsistenta():
 			self._anunta(_(TEXT_CONECTAT), "anuntul conectarii")
 		self._stare_vazuta = ses.stare
 		if self.banda is not None:
 			q = A.intrebareDeschisa()
 			if q is not None and q["asteapta_afisarea"] and q["dialog_asteptat"] == "HdsAsistentaConcluzii":
-				# Banda nemodala lasa concluziile si tastele utilizatorului intacte.
+				# The non-modal banner leaves the conclusions and user keys intact.
 				self.banda.pune(q["motiv_asteptare"])
 				self.banda.show()
 				return
 			if self._ecranAsistenta():
 				self.banda.hide()
 				return
-			# mereu de unde se opreste; in stanga ce face echipa ("lucrează acum" dupa orice cerere, "a terminat..." dupa
-			# concluzii), altfel ca e pornita si pana cand ("până la ZZ.LL, HH:MM" / "fără sfârșit")
+			# always from where it stops; on the left what the team is doing ("working now" after any request, "finished..." after
+			# conclusions), otherwise that it is started and until when ("until DD.MM, HH:MM" / "without end").
 			activitate = _activitate(ses)
 			self.banda.pune(activitate or A.textPana(ses, banda=True), _(TEXT_OPRESTI) % A.drumMeniu(scurt=True))
 			self.banda.show()
@@ -629,7 +629,7 @@ class Controler(object):
 			self._anunta(text, "anuntul de sfarsit")
 
 	def _anunta(self, text, ce):
-		"""Anuntul scurt, nemodal (HdsAnuntRetea), ca pana acum; cat navigatorul tine ecranul vine peste el, modal."""
+		"""The short, non-modal announcement (HdsAnuntRetea), as before; while the browser holds the screen it comes over it, modal."""
 		if self.navigator.tine():
 			self._coadaNav.append(("anunt", text))
 			return
@@ -640,7 +640,7 @@ class Controler(object):
 			_jurnal("%s: %r" % (ce, e))
 
 	def _ecranAsistenta(self):
-		"""Ecranul asistentei e deasupra (arata el starea si timpul): banda nu se arata peste el."""
+		"""The assistant screen is on top (it shows the status and time): the banner does not show over it."""
 		try:
 			dlg = self.session.current_dialog
 			return type(dlg).__name__ in ECRANE_FARA_BANDA
@@ -648,9 +648,9 @@ class Controler(object):
 			return False
 
 	def _arataMesaj(self, text):
-		# fereastra proprie (nu cea a anunturilor de retea, care s-ar putea pune peste ea), nemodala, deasupra oricarui
-		# ecran: nu ia tastele nimanui; sta pana la prima tasta apasata dupa MESAJ_TASTA_MS (tasta merge mai departe),
-		# cel mult MESAJ_MAX_S
+		# own window (not the network announcement one, which could be placed over it), non-modal, on top of any screen:
+		# it does not take anyone's keys; stays until the first key pressed after MESAJ_TASTA_MS (the key goes further),
+		# at most MESAJ_MAX_S.
 		try:
 			from Screens import HdsAnuntRetea
 			if self.fereastraMesaj is None:
@@ -661,16 +661,16 @@ class Controler(object):
 			_jurnal("mesaj: %r" % (e,))
 
 	def _arataMesajLung(self, text):
-		"""MSG1412A: mesajul care nu incape pe banda, in fereastra de informare a imaginii (MessageBox: pe pagini, Sus/Jos
-		si CH+/CH-, cu „pagina 1 din 3”), modala, pana la OK sau EXIT, peste orice ecran. -> True cand s-a deschis; False
-		cand nu se poate acum (o inchidere in curs, intrebarea deschisa): ramane in coada pentru tic-ul urmator. O intrebare
-		care asteapta in coada nu-l opreste (ea il asteapta pe el: _deschideIntrebarea)."""
+		"""MSG1412A: the message that does not fit on the banner, in the image information window (MessageBox: on pages,
+		Up/Down and CH+/CH-, with "page 1 of 3"), modal, until OK or EXIT, over any screen. -> True when it opened;
+		False when it cannot now (a closing in progress, question open): it remains in the queue for the next tick. A
+		question waiting in the queue does not stop it (it waits for it: _openQuestion)."""
 		if self.fereastraIntrebare is not None or self._deScris or not self._poateDeschide() or _inStandby():
 			return False
 		try:
 			from Screens.MessageBox import MessageBox
 			if self.fereastraMesaj is not None:
-				# un mesaj scurt inca pe banda ar sta peste fereastra
+				# a short message still on the banner would stay over the window.
 				self.fereastraMesaj.ascunde()
 			self._mesaj_aratat = None
 			self._dlgMesaj = _deschideMesajLung(self.session, self._dupaMesajLung, text)
@@ -680,21 +680,21 @@ class Controler(object):
 		return True
 
 	def _dupaMesajLung(self, *rez):
-		"""Fereastra mesajului lung s-a inchis (OK sau EXIT): urmatorul mesaj sau intrebarea care astepta, indata."""
+		"""The long message window closed (OK or EXIT): the next message or the question that was waiting, immediately."""
 		self._dlgMesaj = None
 		self._mesaj_liber_la = 0.0
 		self._redaDacaLiber()
 		self._trezesteTic()
 
 	def _arataConcluzii(self, intrare, la_sfarsit=False, verifica_navigatorul=True):
-		"""Fereastra concluziilor (modala, pana la OK), deschisa indata peste orice ecran (meniu, plugin, film, imaginea
-		canalului, ecranul asistentei); cand Session.open nu poate deschide acum (o inchidere in curs, standby), la
-		tic-ul urmator (_deschideAmanate). La sfarsitul sesiunii nu se deschide a doua oara daca e inca deschisa.
-		0.7.6 (ASF, asistenta 222923): pe ecranul asistentei indata. 0.7.8 (ASV4): cat navigatorul tine ecranul, fereastra
-		vine peste el (_pesteNavigator), nu nevazuta sub el. Inainte, peste alt ecran decat al asistentei,
-		fereastra mergea in coada notificarilor si se deschidea abia la imaginea canalului: omul care oprise asistenta si o
-		pornise din nou din meniu a vazut „Asistența s-a oprit la cererea ta” al sesiunii vechi peste cea noua, 8 minute
-		mai tarziu. Acum se deschide indata, iar una a altei sesiuni decat cea care merge nu se mai deschide."""
+		"""Conclusion window (modal, until OK), opened immediately over any screen (menu, plugin, movie, channel image,
+		assistant screen); when Session.open cannot open now (a closing in progress, standby), at the next tick
+		(_openDeferred). At the end of the session, it does not open a second time if it is still open. 0.7.6 (ASF,
+		assistant 222923): on the assistant screen immediately. 0.7.8 (ASV4): while the browser holds the screen, the window
+		comes over it (_overBrowser), not unseen under it. Before, over a screen other than the assistant's,
+		the window went into the notification queue and opened only at the channel image: a user who had stopped the assistant
+		and started it again from the menu saw "Assistant stopped at your request" of the old session over the new one, 8
+		minutes later. Now it opens immediately, and one from a session other than the one running no longer opens."""
 		if verifica_navigatorul and self.navigator.tine():
 			self._coadaNav.append(("concluzii", (intrare, la_sfarsit)))
 			return
@@ -702,9 +702,9 @@ class Controler(object):
 		self._deschideAmanate()
 
 	def _deschideAmanate(self):
-		"""Prima fereastra a concluziilor care asteapta, daca se poate deschide acum; cele ale unei sesiuni vechi (alta
-		sesiune merge acum) si cea de sfarsit cand fereastra concluziilor e deja deschisa se lasa. Ceasul controlerului
-		ramane pornit cat asteapta una."""
+		"""The first conclusion window that is waiting, if it can open now; those of an old session (another session is
+		running now) and the end one when the conclusion window is already open are left. The controller clock remains
+		running while waiting for one."""
 		while self._amanate:
 			intrare, la_sfarsit = self._amanate[0]
 			try:
@@ -729,12 +729,12 @@ class Controler(object):
 				self.session.open(HdsAsistentaConcluzii, continut)
 			except Exception as e:
 				_jurnal("concluzii: %r" % (e,))
-			# una pe tic: dupa o deschidere Session.open asteapta pana ruleaza fereastra noua
+			# one per tick: after an opening, Session.open waits until the new window runs.
 			return
 
 	def _poateDeschideFereastra(self):
-		"""O fereastra a asistentei se poate deschide acum peste ecranul de sus: Session.open poate, receptorul nu e in
-		standby si intrebarea echipei (sau tastatura ei) nu e deschisa."""
+		"""An assistant window can open now over the top screen: Session.open can, the receiver is not in standby,
+		and the team's question (or its keyboard) is not open."""
 		if self.fereastraIntrebare is not None or self._intrebari or self._deScris or not self._poateDeschide():
 			return False
 		try:
@@ -744,11 +744,11 @@ class Controler(object):
 			return True
 
 	def _poateDeschidePesteAsistenta(self):
-		"""Ecranul asistentei e sus, in executie, si nicio inchidere nu asteapta (altfel Session.open ar cadea)."""
+		"""The assistant screen is up, running, and no closing is waiting (otherwise Session.open would fail)."""
 		return self._ecranAsistenta() and self._poateDeschide()
 
 	def _poateDeschide(self):
-		"""Ecranul de sus e in executie si nicio inchidere nu asteapta: Session.open poate deschide o fereastra acum."""
+		"""The top screen is running and no closing is waiting: Session.open can open a window now."""
 		s = self.session
 		if not getattr(s, "in_exec", False):
 			return False
@@ -757,22 +757,22 @@ class Controler(object):
 		except Exception:
 			return False
 
-	# ---- peste navigator (0.7.8, ASV4)
+	# ---- over the browser (0.7.8, ASV4)
 
 	def _ocupatDeNoi(self):
-		"""O fereastra a asistentei e deschisa sau urmeaza indata (intrebarea, tastatura, mesajul sau concluziile)."""
+		"""An assistant window is open or coming immediately (question, keyboard, message, or conclusions)."""
 		return self.fereastraIntrebare is not None or bool(self._deScris) or self._dlgNav is not None or \
 			bool(self._intrebari) or self._dlgMesaj is not None
 
 	def _pesteNavigator(self):
-		"""Ferestrele din _coadaNav si mesajele echipei cat navigatorul tine ecranul: una cate una, modale (OK sau EXIT le
-		inchide, mesajul si singur dupa MESAJ_S), dupa ce navigatorul s-a ascuns. -> True cand s-au ocupat de ele aici
-		(aratate sau in asteptare); False: mesajele merg pe calea obisnuita, nemodala."""
+		"""The windows from _queueNav and the team messages while the browser holds the screen: one by one, modal (OK or EXIT
+		closes them, the message also by itself after MESAJ_S), after the browser has hidden. -> True when they were
+		handled here (shown or waiting); False: messages go on the usual, non-modal path."""
 		mesaj_nav = bool(self._mesaje) and self.navigator.tine()
 		if not self._coadaNav and not mesaj_nav:
 			return False
 		if not self.navigator.tine():
-			# navigatorul s-a inchis intre timp: ferestrele asteptate se arata ca fara navigator
+			# the browser closed in the meantime: the expected windows show as if without a browser.
 			coada, self._coadaNav = self._coadaNav, []
 			for fel, date in coada:
 				if fel == "concluzii":
@@ -783,7 +783,7 @@ class Controler(object):
 		lung = mesaj_nav and not self._coadaNav and mesajLung(self._mesaje[0])
 		ocupat = self._ocupatDeNoi()
 		if lung:
-			# MSG1412A: intrebarea din coada asteapta mesajul lung (_deschideIntrebarea), deci nu-l opreste
+			# MSG1412A: the question in the queue waits for the long message (_openQuestion), so it does not stop it.
 			ocupat = self.fereastraIntrebare is not None or bool(self._deScris) or self._dlgNav is not None or \
 				self._dlgMesaj is not None
 		if ocupat or not self._poateDeschide():
@@ -817,7 +817,7 @@ class Controler(object):
 			text = self._mesaje.pop(0)
 			self._mesaj_aratat = None
 			if mesajLung(text):
-				# MSG1412A: mesajul lung, derulat, pana la OK (nu 8 s)
+				# MSG1412A: the long message, scrolled, until OK (not 8 s).
 				self._dlgNav = self._dlgMesaj = _deschideMesajLung(self.session, self._dupaFereastraNav, text)
 			else:
 				self._dlgNav = self.session.openWithCallback(self._dupaFereastraNav, MessageBox, "%s %s" % (
@@ -828,8 +828,8 @@ class Controler(object):
 		return True
 
 	def _dupaFereastraNav(self, *rez):
-		"""Mesajul, anuntul sau concluziile de peste navigator s-au inchis (OK, EXIT, timpul): urmatoarea, sau pagina
-		inapoi."""
+		"""The message, announcement, or conclusions from over the browser closed (OK, EXIT, time): the next one, or page
+		back."""
 		self._dlgNav = None
 		self._dlgMesaj = None
 		self._redaDacaLiber()
@@ -837,28 +837,30 @@ class Controler(object):
 			self._trezesteTic()
 
 	def _redaDacaLiber(self):
-		"""Navigatorul suspendat de noi primeste ecranul si tastele inapoi cand nicio fereastra a asistentei nu mai e
-		deschisa si niciuna nu asteapta sa vina peste el (doua intrebari la rand: o singura reluare)."""
+		"""The browser suspended by us receives the screen and keys back when no assistant window is open
+		anymore and none is waiting to come over it (two questions in a row: a single resume)."""
 		if not self.navigator.suspendat() or self._ocupatDeNoi() or self._coadaNav or self._mesaje or self._concluzii:
 			return
 		if self._id_activ is not None:
 			ses = A.sesiune()
 			if ses is None or not ses.activa():
-				# _tic adauga intai ferestrele de sfarsit; pagina nu revine intre ele si intrebare.
+				# _tick adds the end windows first; the page does not return between them and the question.
 				return
 		self.navigator.reda()
 
-	# ---- intrebarea echipei (op "intrebare", 0.7.7)
+	# ---- the team's question (op "question", 0.7.7)
 
 	def cereIntrebare(self, q):
-		"""Chemata de pe firul sesiunii (_intrebare): pune intrebarea in coada; _tic o deschide pe firul enigma2."""
+		"""Called from the session thread (_question): puts the question in the queue; _tick opens it on the enigma2 thread."""
 		if A.asteaptaAfisarea(q):
 			self._intrebari.append(q)
 
 	def _deschideIntrebarea(self, activa):
-		"""Prima intrebare din coada, pe televizor: o fereastra Da/Nu (MessageBox) cu variantele intrebarii, prima aleasa
-		(fara variante: Nu), cu timpul ramas al intrebarii, peste orice ecran, cand Session.open poate deschide acum
-		(altfel la tic-ul urmator). In standby nu se arata: echipa afla pe loc. Fereastra mesajului se ascunde cat sta."""
+		"""First question from queue, on TV: a Yes/No window (MessageBox) with question options, first selected (no
+		options: No), with question time remaining, over any screen, when Session.open can open now (otherwise at
+		next tick). In standby not shown: team finds out on the spot. Message window hides while it stands. FAJ1612L
+		(AS1032): the start question ("Cu ce te ajut?") is not closed in standby; it stays open, so the web page
+		shows it, and it opens on the TV at the first tic after the receiver wakes up."""
 		q = self._intrebari[0]
 		if not activa or A.sesiune() is not q.sesiune:
 			A.inchideIntrebarea(q.id, "oprita")
@@ -870,6 +872,9 @@ class Controler(object):
 		try:
 			from Screens import Standby
 			if Standby.inStandby:
+				if getattr(q, "inceput", False):
+					A.amanaAfisarea(q, "standby")
+					return
 				self._intrebari.pop(0)
 				self._deScris.discard(q.id)
 				A.inchideIntrebarea(q.id, "standby")
@@ -880,23 +885,23 @@ class Controler(object):
 			A.amanaAfisarea(q, "interfata")
 			return
 		if self.fereastraIntrebare is not None:
-			# o intrebare veche ramasa pe ecran (inlocuita de aceasta) se inchide intai, ca omul sa vada numai intrebarea de
-			# acum; cea noua se deschide la tic-ul urmator (dupa o inchidere Session.open trebuie sa astepte)
+			# an old question remaining on the screen (replaced by this one) closes first, so the user sees only the current
+			# question; the new one opens at the next tick (after a closing, Session.open must wait).
 			self._inchideFereastraIntrebarii()
 			return
-		# Concluziile deja deschise raman ale utilizatorului; intrebarea asteapta inchiderea lor.
+		# Already open conclusions remain the user's; the question waits for their closing.
 		modul = sys.modules.get("Screens.HdsAsistenta")
 		concluzii = getattr(modul, "HdsAsistentaConcluzii", None)
 		if getattr(concluzii, "deschise", 0):
 			A.amanaAfisarea(q, "concluzii", "HdsAsistentaConcluzii")
 			return
 		if self._dlgMesaj is not None or (self._mesaje and mesajLung(self._mesaje[0]) and not _inStandby()):
-			# MSG1412A: mesajul lung (explicatia de dinaintea intrebarii, de obicei) se citeste intai, pana la OK; si cand
-			# a venit in coada inaintea ei, dar nu s-a deschis inca
+			# MSG1412A: the long message (the explanation before the question, usually) is read first, until OK; and when it
+			# came in the queue before it, but has not opened yet.
 			A.amanaAfisarea(q, "mesaj", "MessageBox")
 			return
 		if not self.navigator.gata(self._trezesteTic, sigur=True):
-			# 0.7.8 (ASV4): navigatorul se ascunde intai (sau aplicatia HbbTV inca se incarca); la tic-ul urmator
+			# 0.7.8 (ASV4): the browser hides first (or the HbbTV application is still loading); at the next tick.
 			A.amanaAfisarea(q, "navigator")
 			return
 		A.amanaAfisarea(q, "deschidere", "MessageBox")
@@ -907,11 +912,11 @@ class Controler(object):
 		try:
 			from Screens.MessageBox import MessageBox
 			if self.fereastraMesaj is not None:
-				# mesajul inca pe ecran (omul n-a apasat nicio tasta de cand a venit) vine iar dupa intrebare (echipa trimite
-				# des mesaj, apoi intrebare); unul inchis de om ramane numai in jurnal
+				# the message still on the screen (the user hasn't pressed any key since it came) comes again after the question (the team sends a
+				# message often, then a question); one closed by the user remains only in the log.
 				pe_ecran = getattr(self.fereastraMesaj, "shown", None)
 				if pe_ecran is None:
-					# o fereastra fara starea ei (alta decat HdsAnuntRetea): ca inainte, in primele MESAJ_S secunde
+					# a window without its state (other than HdsAnuntRetea): as before, in the first MESAJ_S seconds.
 					import time
 					pe_ecran = time.time() < self._mesaj_liber_la
 				self.fereastraMesaj.ascunde()
@@ -921,8 +926,8 @@ class Controler(object):
 				self._mesaj_liber_la = 0.0
 			lista = [(eticheta, str(i)) for i, eticheta in enumerate(q.etichete)]
 			if getattr(q, "scris", False):
-				# raspunsul scris (0.7.8): ultimul rand; la "*" singur e singurul, deci deja ales
-				# AST8: intrebarea de inceput are eticheta ei ("Altceva, scriu eu")
+				# the written answer (0.7.8): the last line; at "*" alone it is the only one, so already chosen
+				# AST8: the initial question has its label ("Something else, I'll write").
 				lista.append((getattr(q, "eticheta_scris", None) or _(A.TEXT_INTREBARE_SCRIE), A.INTREBARE_SCRIS))
 			inchisa = [False]
 
@@ -937,14 +942,14 @@ class Controler(object):
 			if inchisa[0]:
 				return
 			if dlg is None:
-				# Session poate refuza/amana deschiderea. Bugetul tehnic ramane cel initial.
+				# Session can refuse/postpone the opening. The technical budget remains the initial one.
 				if not q.gata.is_set():
 					self._intrebari.insert(0, q)
 				return
 			_asteaptaTasteleIntrebarii(dlg)
 			self.fereastraIntrebare = (q.id, dlg)
 			if q.gata.is_set():
-				# Web/oprire in timpul construirii: si acest dialog trebuie retras.
+				# Web/stop during construction: this dialog must also be withdrawn.
 				self._inchideFereastraIntrebarii()
 				return
 
@@ -956,38 +961,42 @@ class Controler(object):
 					if confirmata[0] and self._afisareIntrebare is not None and self._afisareIntrebare[0] is q:
 						self._afisareIntrebare = None
 
-			# onShown este in execBegin, inainte de show(). Cerem si desenul si executia.
+			# onShown is in execBegin, before show(). We request both the drawing and the execution.
 			dlg.onShown.append(afisata)
 			dlg.onShow.append(afisata)
 			self._afisareIntrebare = (q, dlg, afisata)
-			afisata()  # deschiderea sincrona a trecut deja prin ambele callbackuri
+			afisata()  # the synchronous opening has already passed through both callbacks.
 		except Exception as e:
 			_jurnal("intrebarea: %r" % (e,))
 			A.inchideIntrebarea(q.id, "nearatata: %s" % type(e).__name__)
 
 	def _confirmaAfisarea(self, q, dlg):
-		"""Identitatea ferestrei si a intrebarii, executia si desenul confirma inceputul raspunsului."""
+		"""The identity of the window and the question, the execution and the drawing confirm the start of the answer."""
 		f = self.fereastraIntrebare
 		if f is None or f[0] != q.id or f[1] is not dlg or q.gata.is_set():
 			return False
 		if _inStandby():
-			A.inchideIntrebarea(q.id, "standby")
+			if getattr(q, "inceput", False):
+				# FAJ1612L: wait for the wake-up; the web page keeps showing the start question
+				A.amanaAfisarea(q, "standby")
+			else:
+				A.inchideIntrebarea(q.id, "standby")
 			return False
 		if self.session.current_dialog is not dlg or not self._poateDeschide() or \
 				not getattr(dlg, "execing", False) or not getattr(dlg, "shown", False):
 			return False
 		if not self.navigator.gata(self._trezesteTic, sigur=True) or not A.confirmaAfisarea(q):
 			return False
-		# Callbackul devine inert; nu mutam lista pe care Screen o parcurge acum.
-		# MessageBox scade prima secunda in initTimeout daca e deja in executie.
-		# Ceasul lui porneste abia acum, cu acelasi buget ca obiectul TV/web.
+		# The callback becomes inert; we do not move the list that Screen is traversing now.
+		# MessageBox decreases the first second in initTimeout if it is already in execution.
+		# Its clock starts only now, with the same budget as the TV/web object.
 		dlg.initTimeout(max(1, q.ramasS()) + 1)
 		dlg.startTimer()
 		return True
 
 	def _dupaIntrebare(self, nr, rez):
-		"""Raspunsul ferestrei: OK pe o varianta ("0", "1" ...) e raspunsul omului; EXIT (False) inchide fara raspuns;
-		timpul ferestrei (INTREBARE_TERMEN) si inchiderea de catre noi (INTREBARE_INCHISA) nu mai schimba nimic."""
+		"""Window answer: OK on a variant ("0", "1" ...) is the user's answer; EXIT (False) closes without an answer;
+		the window time (INTREBARE_TERMEN) and the closing by us (INTREBARE_INCHISA) no longer change anything."""
 		if self.fereastraIntrebare is not None and self.fereastraIntrebare[0] == nr:
 			self.fereastraIntrebare = None
 		if self._afisareIntrebare is not None and self._afisareIntrebare[0].id == nr:
@@ -995,30 +1004,28 @@ class Controler(object):
 		if isinstance(rez, str) and rez.isdigit():
 			A.raspundeIntrebare(nr, int(rez), "televizor")
 		elif rez == getattr(A, "INTREBARE_SCRIS", None):
-			# "Scrie răspunsul" (0.7.8): aceeasi intrebare se deschide din coada ca tastatura, pe firul enigma2, la tic
+			# "Write answer" (0.7.8): the same question opens from the queue as a keyboard, on the enigma2 thread, at tick.
 			q = A.intrebareCuNr(nr)
 			if q is not None and q.scris:
 				self._deScris.add(nr)
 				self._intrebari.insert(0, q)
 				self._trezesteTic()
 		elif rez is False or rez is None or rez is True:
-			# True: Verde (alwaysOK al ferestrei Da/Nu) nu e o varianta; ca EXIT, ca echipa sa nu astepte degeaba tot timpul
+			# True: Green (alwaysOK of the Yes/No window) is not a variant; like EXIT, so the team doesn't wait in vain for the whole time.
 			A.inchideIntrebarea(nr, "exit")
-		# 0.7.8 (ASV4): pagina navigatorului inapoi, daca nu mai vine nicio fereastra a asistentei (o data)
+		# 0.7.8 (ASV4): browser page back, if no more assistant window comes (once).
 		self._redaDacaLiber()
 
 	def _trezesteTic(self):
-		"""_tic indata (dupa inchiderea ferestrei de acum), nu la urmatoarea secunda a ceasului; ceasul ramane plasa."""
+		"""_tick immediately (after closing the current window), not at the next second of the clock; the clock remains the net."""
 		try:
 			_trezeste(self._tic)
 		except Exception as e:
 			_jurnal("trezirea intrebarii: %r" % (e,))
 
 	def _deschideTastatura(self, q):
-		"""Tastatura de pe ecran pentru raspunsul scris (0.7.8): antetul e intrebarea (vazuta intreaga in fereastra de
-		dinainte), titlul "Întrebare de la HD Satelit"; Verde (Confirm) sau OK pe tasta OK trimite. Ea e acum fereastra
-		intrebarii: o inchidem noi la raspunsul din web si la oprire (inchideIntrebare).
-		Cronometrul sta oprit cat tastatura este deschisa (A.incepeScrisul)."""
+		"""Open the TV keyboard. Green or OK submits the reply. The opening question
+		can also time out while idle. Web replies and session stop close the keyboard."""
 		self._deScris.discard(q.id)
 		try:
 			from Screens.VirtualKeyBoard import VirtualKeyBoard
@@ -1036,18 +1043,18 @@ class Controler(object):
 		except Exception as e:
 			_jurnal("tastatura raspunsului: %r" % (e,))
 			A.gataScrisul(q.id)
-			# fara tastatura omul alege tot din fereastra intrebarii (variantele, sau EXIT)
+			# without a keyboard, the user chooses everything from the question window (the variants, or EXIT).
 			if A.intrebareCuNr(q.id) is not None:
 				self._intrebari.insert(0, q)
 
 	def _dupaTastatura(self, nr, text=None):
-		"""Tastatura raspunsului s-a inchis. Un text (curatat, negol) e raspunsul omului; daca intrebarea s-a inchis intre
-		timp, omul afla pe ecran (nu pierde in tacere ce a scris). EXIT sau un text gol: inapoi la fereastra intrebarii, prin
-		coada (tic). O inchidere facuta de noi (close(None), dupa ce fereastraIntrebare a fost scoasa) nu face nimic."""
+		"""The answer keyboard closed. A text (cleaned, non-empty) is the user's answer; if the question closed in the meantime,
+		the user finds out on the screen (they don't lose in silence what they wrote). EXIT or an empty text: back to the question
+		window, via the queue (tick). A closing done by us (close(None), after fereastraIntrebare was removed) does nothing."""
 		try:
 			self._dupaTastaturaIntrebarii(nr, text)
 		finally:
-			# 0.7.8 (ASV4): pagina navigatorului inapoi, daca nu mai vine nicio fereastra a asistentei (o data)
+			# 0.7.8 (ASV4): browser page back, if no more assistant window comes (once).
 			self._redaDacaLiber()
 
 	def _dupaTastaturaIntrebarii(self, nr, text):
@@ -1071,9 +1078,9 @@ class Controler(object):
 			self._trezesteTic()
 
 	def inchideIntrebare(self, nr):
-		"""Pe firul enigma2, dupa ce firul sesiunii a primit raspunsul (sau timpul a trecut, sau s-a raspuns din web):
-		intrebarea nr iese din coada, iar fereastra ei se inchide inainte ca echipa sa primeasca raspunsul, ca o tasta OK
-		trimisa apoi de echipa sa n-o poata alege in locul omului. -> True."""
+		"""On the enigma2 thread, after the session thread received the answer (or time passed, or it was answered from the
+		web): question no. leaves the queue, and its window closes before the team receives the answer, so that an OK key
+		sent later by the team cannot choose it instead of the user. -> True."""
 		self._intrebari = [q for q in self._intrebari if q.id != nr]
 		self._deScris.discard(nr)
 		if self._afisareIntrebare is not None and self._afisareIntrebare[0].id == nr:
@@ -1083,15 +1090,15 @@ class Controler(object):
 		return True
 
 	def _inchideFereastraIntrebarii(self):
-		"""Inchide numai dialogul nostru. Daca e acoperit, Screen.close il retrage la urmatoarea executie,
-		fara sa inchida ecranul de deasupra si fara sa lase un dialog nevazut cu timeout zero."""
+		"""Closes only our dialog. If it is covered, Screen.close withdraws it at the next execution, without
+		closing the screen on top and without leaving an unseen dialog with zero timeout."""
 		f = self.fereastraIntrebare
 		self.fereastraIntrebare = None
 		if f is None:
 			return
 		try:
 			if self.session.current_dialog is f[1] or not getattr(f[1], "execing", False):
-				# tastatura raspunsului (0.7.8) da textul la inchidere: None, ca nimic sa nu para scris de om
+				# the answer keyboard (0.7.8) gives the text upon closing: None, so nothing seems written by the user.
 				f[1].close(None if getattr(f[1], "hdsRaspunsScris", False) else INTREBARE_INCHISA)
 		except Exception as e:
 			_jurnal("inchiderea intrebarii: %r" % (e,))
@@ -1100,16 +1107,22 @@ class Controler(object):
 _controler = [None]
 
 
+def dialogPrioritar(session):
+	"""Keep background popups out of the entire question/keyboard exchange."""
+	c = _controler[0]
+	return c is not None and c.session is session and c._ocupatDeNoi()
+
+
 def instaleaza(session):
-	"""Chemata o data din mytest.py: pregateste controlerul semnului si reia o sesiune ramasa (dupa o repornire a
-	interfetei)."""
+	"""Called once from mytest.py: prepares the sign controller and resumes a remaining session (after an interface
+	restart)."""
 	if _controler[0] is None:
 		_controler[0] = Controler(session)
 		_controler[0].instaleaza()
 	reia(session)
 
 
-# ---------------------------------------------------------------- uneltele receptorului date brokerului
+# ---------------------------------------------------------------- the receiver tools given to the broker
 
 def _lucreazaAcum():
 	try:
@@ -1119,7 +1132,7 @@ def _lucreazaAcum():
 
 
 def _activitate(ses):
-	"""Textul benzii despre ce face echipa (A.textActivitate), sau "" la orice greseala."""
+	"""The banner text about what the team is doing (A.textActivitate), or "" at any error."""
 	try:
 		return A.textActivitate(ses)
 	except Exception:
@@ -1127,7 +1140,7 @@ def _activitate(ses):
 
 
 def _fereastraVeche(intrare):
-	"""Fereastra concluziilor e a altei sesiuni decat cea care merge acum (A.fereastraVeche); False la orice greseala."""
+	"""The conclusion window belongs to a session other than the one running now (A.fereastraVeche); False at any error."""
 	try:
 		return bool(A.fereastraVeche(intrare))
 	except Exception:
@@ -1135,16 +1148,16 @@ def _fereastraVeche(intrare):
 
 
 def _trezeste(functie):
-	"""Pune functia pe firul enigma2 (e2reactor: callFromThread trezeste bucla)."""
+	"""Puts the function on the enigma2 thread (e2reactor: callFromThread wakes the loop)."""
 	from twisted.internet import reactor
 	reactor.callFromThread(functie)
 
 
-# lucrul pe firul enigma2 cerut de firul sesiunii (textul ecranului, tastele, textul)
+# the work on the enigma2 thread requested by the session thread (screen text, keys, text)
 _peFir = Control.PeFir(trezeste=_trezeste)
-# cat asteapta firul sesiunii un raspuns de pe firul enigma2
+# while the session thread waits for an answer from the enigma2 thread
 TERMEN_FIR_S = 15
-# ceasurile sirurilor de taste in lucru
+# clocks for key sequences in progress
 _vii = set()
 
 
@@ -1159,7 +1172,7 @@ def _stivaAcum():
 
 
 def _navigatorDeschis():
-	"""Randul navigatorului deschis peste ecran (HbbTV sau web), sau "": e un proces separat, stiva nu il vede."""
+	"""Navigator row opened over the screen (HbbTV or web), or "": it is a separate process, the stack does not see it."""
 	try:
 		from Plugins.Extensions.HdsNavigator import lansator
 		return lansator.textAsistenta()
@@ -1169,13 +1182,13 @@ def _navigatorDeschis():
 
 
 def _hbbtvStare():
-	"""Op hbbtv: fotografia controlorului se citeste numai pe firul enigma2."""
+	"""Hbbtv op: controller snapshot is read only on the enigma2 thread."""
 	def lucru(gata):
 		from Components.HdsHbbtvPornire import stareAsistenta
 		gata(stareAsistenta())
 	return _peFir.cere(lucru, TERMEN_FIR_S)
 def _semnNavigatorCaptura():
-	"""Identitate scalara (id, stare, pid), fara text sau durata."""
+	"""Scalar identity (id, state, pid), without text or duration."""
 	try:
 		from Plugins.Extensions.HdsNavigator import lansator
 	except ImportError:
@@ -1184,8 +1197,16 @@ def _semnNavigatorCaptura():
 	return (id(navigator), navigator.stare, navigator._pid) if navigator is not None else None
 
 
+def _semnVideoYouTube():
+	"""The decoder loan belongs to the GUI thread. Do not load an idle browser."""
+	module = sys.modules.get("Plugins.Extensions.HdsNavigator.lansator")
+	read = getattr(module, "semnVideoYouTube", None)
+	if read and module.activ() is not None:
+		return _peFir.cere(lambda done: done(read()), TERMEN_FIR_S)
+
+
 def _ecranText():
-	"""Textul ecranului (op "ecran"), citit pe firul enigma2; cu navigatorul deschis, intai randul lui."""
+	"""Screen text (op "screen"), read on the enigma2 thread; with the navigator open, its row first."""
 	def lucru(gata):
 		text = Control.textEcran(_stivaAcum(), Control.modAscii())
 		nav = _navigatorDeschis()
@@ -1194,49 +1215,52 @@ def _ecranText():
 
 
 def _taste(lista):
-	"""Tastele (op "taste"): una pe tic de eTimer, pe firul enigma2; apoi, dupa LINISTE_MS, textul ecranului.
-	-> (cod, text) sau None dupa termen."""
+	"""Acknowledge dispatch after the last required GUI step, including the EXIT fallback."""
 	def lucru(gata):
 		sir = Control.SirTaste(lista, _stivaAcum)
 		ceas = eTimer()
-		stare = {"liniste": False}
+		activa = getattr(gata, "activa", None)
+
+		def opreste():
+			ceas.stop()
+			_vii.discard(ceas)
+			ceas.callback[:] = []
 
 		def tic():
-			if stare.get("terminat"):
-				ceas.stop()
+			if ceas not in _vii:
 				return
-			if stare["liniste"]:
-				ceas.stop()
-				stare["terminat"] = True
-				_vii.discard(ceas)
-				ecran = Control.textEcran(_stivaAcum(), Control.modAscii())
-				cap = "taste trimise: %s" % (" ".join(sir.trimise) or "(niciuna)")
-				if sir.oprit:
-					cap += "\n" + sir.oprit
-				gata((1 if sir.oprit else 0, cap + "\n\n" + ecran))
+			if activa is not None and not activa():
+				opreste()
+				gata(None)
 				return
 			try:
 				mai_sunt = sir.pas()
-				# EXIT poate lasa ascunderea panoului pentru tic-ul urmator.
+				# EXIT may need one more tick to dismiss the assistance panel.
 				mai_sunt = mai_sunt or (getattr(sir, "_dupa_exit", False) and not sir.oprit)
 			except Exception as e:
 				_jurnal("tasta: %r" % (e,))
 				sir.oprit = "eroare: %s" % type(e).__name__
 				mai_sunt = False
-			if not mai_sunt:
-				stare["liniste"] = True
-				ceas.start(Control.LINISTE_MS, False)
+			if mai_sunt:
+				return
+			opreste()
+			cap = "taste trimise: %s" % (" ".join(sir.trimise) or "(niciuna)")
+			if sir.oprit:
+				cap += "\n" + sir.oprit
+			# PeFir acknowledges keys only. Direct synchronous callers still expect the screen.
+			ecran = Control._textDupaTaste() if activa is not None else Control.textEcran(_stivaAcum(), Control.modAscii())
+			gata((1 if sir.oprit else 0, cap + "\n\n" + ecran))
+
 		ceas.callback.append(tic)
-		# tinut viu cat merge (altfel ciclul ceas <-> tic poate fi strans de gunoier)
 		_vii.add(ceas)
 		tic()
-		if not stare["liniste"]:
+		if ceas in _vii:
 			ceas.start(Control.PAUZA_MS, False)
 	return _peFir.cere(lucru, Control.asteptareTaste(len(lista)))
 
 
 def _text(text):
-	"""Textul in campul deschis (op "text"), pe firul enigma2. -> (cod, mesaj) sau None dupa termen."""
+	"""Text in the open field (op "text"), on the enigma2 thread. -> (code, message) or None after the term."""
 	def lucru(gata):
 		from Components import HdsMouseEcran
 		s = _session()
@@ -1272,8 +1296,8 @@ def _grab(termen_s, navigator="", cu_imagine=True, numai_video=False):
 
 
 def _refuzText():
-	"""Textul pentru echipa cand curatarea a refuzat captura (motivul din Control.motivCaptura), sau False cand nu se
-	stie motivul (raspunsul ramane "captura nu s-a putut face acum"). 0.7.5 JRN, TODO 12.11 20:36 (EventView pe Trio)."""
+	"""Text for the team when cleanup refused the capture (reason from Control.motivCaptura), or False when the reason
+	is unknown (the response remains "capture could not be done now"). 0.7.5 JRN, TODO 12.11 20:36 (EventView on Trio)."""
 	motiv = Control.motivCaptura()
 	return "(captura oprita: %s)" % motiv if motiv else False
 
@@ -1296,10 +1320,47 @@ def _captura(cu_imagine=True, numai_video=False):
 		_lacatCapturaEchipa.release()
 
 
+def _ptsCaptura():
+	"""Read service information on the GUI thread, never the IPTV device."""
+	try:
+		import NavigationInstance
+		from enigma import iServiceInformation as I
+		nav = NavigationInstance.instance
+		service = nav.getCurrentService()
+		info = service.info() if service is not None else None
+		if info is None:
+			return None, False
+		try:
+			pts = info.getInfo(I.sUser + 40)
+		except Exception:
+			pts = None
+		if type(pts) is int and 0 <= pts <= 0x7fffffff:
+			return pts, False
+		# External players may expose dimensions but not the DVB PTS extension.
+		ref = nav.getCurrentlyPlayingServiceReference()
+		if (ref is not None and ref.type in (4097, 5001, 5002)
+				and info.getInfo(I.sVideoWidth) > 0 and info.getInfo(I.sVideoHeight) > 0):
+			return None, True
+	except Exception:
+		pass
+	return None, False
+
+
+def _ptsDecodorCaptura():
+	"""Sample video0 on the capture worker, using the same low bits as DVB."""
+	try:
+		from Components.HdsIptvRedare import _ptsVideo
+		pts = _ptsVideo()
+		if type(pts) is int and 0 <= pts < (1 << 33):
+			return pts & 0x7fffffff
+	except Exception:
+		pass
+	return None
+
+
 def _capturaPeLucrator(cu_imagine=True, numai_video=False):
-	"""Geometrie pe GUI, grab si raster pe lucrator. Numai aceeasi generatie pleaca.
-	Un callback expirat culege cel mult un plan, nu atinge componentele ecranului.
-	"""
+	"""Read geometry and service metadata on the GUI thread. Only release a sanitized image
+	if the screen generation stays unchanged across the worker's grab."""
 	navigator = _navigatorDeschis()
 	if navigator and not numai_video:
 		return _textRefuzCaptura()
@@ -1307,21 +1368,31 @@ def _capturaPeLucrator(cu_imagine=True, numai_video=False):
 	cu = " (navigatorul deschis)" if navigator else ""
 	if _session() is None:
 		return "(captura: interfata nu e gata)"
-	def plan(gata, redeseneaza=False):
+	# Keep decoder observations outside the geometry compared by the privacy guard.
+	from Components.HdsCapturi import _origineCaptura
+	origine = _origineCaptura()
+	pts = []
+	def plan(gata, redeseneaza=False, generatie=None):
 		from enigma import getDesktop
 		desktop = getDesktop(0)
 		termen = time.monotonic() + 2.0
 		ceas = eTimer()
+		activa = getattr(gata, "activa", None)
 		def verifica():
 			try:
-				if _inStandby():
+				# Discard stale frames before walking the new screen. Stable frames still need both plans.
+				if ((activa is not None and not activa()) or _inStandby()
+						or (generatie is not None and _observatorCaptura.generatie != generatie)):
 					ceas.stop()
 					ceas.callback[:] = []
 					gata(False)
 				elif numai_video or desktop.captureReady():
 					ceas.stop()
 					ceas.callback[:] = []
-					gata(Control.planCapturaEchipa(_session(), _observatorCaptura))
+					geometry = Control.planCapturaEchipa(_session(), _observatorCaptura)
+					if cu_imagine or numai_video:
+						pts.append(_ptsCaptura())
+					gata(geometry)
 				elif time.monotonic() >= termen:
 					ceas.stop()
 					ceas.callback[:] = []
@@ -1343,21 +1414,41 @@ def _capturaPeLucrator(cu_imagine=True, numai_video=False):
 		return None
 	if not inainte:
 		return _textRefuzCaptura()
+	# Select one clock for both samples, even if the service starts reporting
+	# its own PTS during grab. Neither sample proves what reached HDMI.
+	primul, rezerva = pts[0] if pts else (None, False)
+	nativ = rezerva and not navigator and _origineCaptura() == origine
+	if nativ:
+		primul = _ptsDecodorCaptura()
+	# Grab returns no frame PTS. Timestamp acquisition, never delivery or a retry.
+	start_ms = time.time_ns() // 1000000
+	start = time.monotonic_ns()
 	if numai_video:
-		# OSD-ul navigatorului nu intra in -v. Planul si filtrarea PRL1 raman
-		# cele existente, inclusiv refuzul la schimbarea generatiei GUI.
+		# Video excludes the browser OSD but still requires the same privacy checks.
 		brut = _grab(termen_s=CAPTURA_TERMEN_NAVIGATOR_S if navigator else CAPTURA_TERMEN_S,
 			navigator=navigator, numai_video=True)
 	else:
 		brut = _grab(CAPTURA_TERMEN_S, navigator, cu_imagine=cu_imagine)
+	elapsed_ms = (time.monotonic_ns() - start) // 1000000
 	if not brut:
 		return None
 
-	dupa = _peFir.cere(plan, TERMEN_FIR_S)
+	if nativ:
+		ultimul = _ptsDecodorCaptura() if _origineCaptura() == origine else None
+	dupa = _peFir.cere(lambda gata: plan(gata, generatie=inainte[0]), TERMEN_FIR_S)
 	if dupa != inainte or (numai_video and _semnNavigatorCaptura() != semn_navigator):
 		return _textRefuzCaptura()
 	try:
-		return Control.sanitizaCapturaEchipa(brut, inainte, CAPTURA_LATIME)
+		clean = Control.sanitizaCapturaEchipa(brut, inainte, CAPTURA_LATIME)
+		clean.cadru = dict(captura_unix_ms=start_ms, durata_ms=elapsed_ms,
+			mod="video" if numai_video else "mixt" if cu_imagine else "osd")
+		if len(pts) == 2:
+			if _origineCaptura() != origine:
+				primul = ultimul = None
+			elif not nativ:
+				ultimul = pts[1][0]
+			clean.cadru.update(pts_inainte=primul, pts_dupa=ultimul)
+		return clean
 	except Exception:
 		return _textRefuzCaptura()
 
@@ -1367,10 +1458,10 @@ def _textRefuzCaptura():
 
 
 def _pisteCanal():
-	"""Randurile cu pistele canalului deschis, pentru op "canal" (0.7.5, TC308, canalele fara sunet de pe 101W): pistele de
-	sunet asa cum le-a inteles nucleul (PID, descriere, limba) si pistele din PMT pe care nucleul nu le cunoaste
-	(iServiceInformation.sPisteNecunoscute, "pid:stream_type:inregistrare" in hex). Asa se vede din prima de ce un canal
-	n-are sunet, fara taste pe ecranul omului. Numai citire; la orice lipsa, randul spune ce lipseste."""
+	"""Rows with the open channel tracks, for op "channel" (0.7.5, TC308, channels without sound from 101W): audio tracks as the
+	kernel understood them (PID, description, language) and tracks from the PMT that the kernel does not know
+	(iServiceInformation.sPisteNecunoscute, "pid:stream_type:recording" in hex). This is how one sees immediately why a channel has
+	no sound, without keys on the user's screen. Read-only; for any missing item, the row states what is missing."""
 	randuri = ["[piste]"]
 	try:
 		import NavigationInstance
@@ -1382,7 +1473,8 @@ def _pisteCanal():
 			randuri.append("  (fara canal deschis)")
 			return randuri
 		sunete = []
-		piste = serviciu.audioTracks()
+		from Components.HdsPisteLimbi import audioTracks
+		piste = audioTracks(serviciu)
 		n = piste.getNumberOfTracks() if piste else 0
 		for i in range(n):
 			t = piste.getTrackInfo(i)
@@ -1397,7 +1489,7 @@ def _pisteCanal():
 
 
 def _tunerBrut():
-	"""Dictionarul complet al tunerului canalului curent, citit numai pe firul interfetei."""
+	"""Complete dictionary of the current channel's tuner, read only on the interface thread."""
 	import NavigationInstance
 	try:
 		nav = NavigationInstance.instance
@@ -1414,7 +1506,7 @@ def _tunerBrut():
 
 
 def _canal():
-	"""Canalul deschis (op "canal"), ca Informatii despre canal (paginile din canal_info_web), pe firul enigma2."""
+	"""Collect the channel pages and a short video PTS trace in one UI request."""
 	def lucru(gata):
 		from Plugins.Extensions.HdsWebControl import canal_info_web
 		d = canal_info_web.stare()
@@ -1426,13 +1518,58 @@ def _canal():
 					randuri.append("  %s = %s" % (r[0], r[1]))
 		randuri.extend(_pisteCanal())
 		randuri.extend(_tunerBrut())
+
+		def terminat(rez):
+			# Never attach partial samples from a cancelled session or a zap.
+			if rez[0] == 0:
+				randuri.extend(("[video_pts]", rez[1]))
+			gata("\n".join(randuri))
+
+		if d.get("are_canal") and not d.get("standby"):
+			try:
+				import NavigationInstance
+				from enigma import iServiceInformation
+				serviciu = NavigationInstance.instance.getCurrentService()
+				info = serviciu.info() if serviciu is not None else None
+				if info is not None and 0 < info.getInfo(iServiceInformation.sVideoPID) < 0x1fff:
+					return _imagineVie(secunde=1, gata_ui=terminat)
+			except Exception:
+				# Keep the static report even if the driver or timer is unavailable.
+				pass
 		gata("\n".join(randuri))
 	return _peFir.cere(lucru, TERMEN_FIR_S)
 
 
+def _canalEcm():
+	def lucru(gata):
+		from Components import HdsOrdineAcces as O, HdsDiagnosticAcces as D
+		s = _session()
+		if not s or s.nav.getRecordings() or getattr(s, "pipshown", False) or O._fluxuri():
+			gata(None)
+		else:
+			x = O._info()
+			gata(x + (getattr(D._controler, "generatie", None),) if x else None)
+	return _peFir.cere(lucru, TERMEN_FIR_S)
+
+
+def _repornesteEcm(sufix, revenire):
+	"""Only the selected module. Restore must work even after request cancellation."""
+	def lucru(gata):
+		from Components import HdsModuleAcces as H, HdsDiagnosticAcces as D
+		def terminat(r):
+			ok = r.get("ok") and r.get("motiv") == "repornit"
+			if ok and D._controler is not None:
+				# File change was already applied, not a new import.
+				D._controler.reia_semne.add(("softcam", sufix))
+			gata(ok)
+		H.Operatie("reporneste", fel="softcam", sufix=sufix, la_final=terminat,
+			dupa_configurare=True, proba_jurnal="revenire" if revenire else "inceput", limita=15).porneste()
+	return _peFir.cere(lucru, 60)
+
+
 def _flux():
-	"""Op "flux": de pe firul enigma2 numai referinta canalului deschis si demuxul lui (HdsAnalizaFlux.parametri, numere
-	simple); filtrele de sectiune le citeste apoi broker-ul, pe firul sesiunii (Components/HdsAsistentaFlux)."""
+	"""Op "stream": from the enigma2 thread only the reference of the open channel and its demux (HdsAnalizaFlux.parameters,
+	simple numbers); section filters are then read by the broker, on the session thread (Components/HdsAsistentaFlux)."""
 	def lucru(gata):
 		import NavigationInstance
 		from Components.HdsAnalizaFlux import parametri
@@ -1449,13 +1586,13 @@ def _flux():
 			canal = (info.getName() if info else "") or ""
 		except Exception:
 			pass
-		# la televiziunea prin internet (4097, 5001, 5002...) referinta are adresa: nu pleaca, iar demuxul nu exista
+		# for internet television (4097, 5001, 5002...) the reference has an address: it does not leave, and the demux does not exist
 		if not sref.startswith("1:"):
 			gata({"ref": "iptv", "demux": None})
 			return
 		p = parametri(serviciu, sref, canal)
 		try:
-			# o inregistrare sau un flux TS din retea (1:...:cale): demuxul e al redarii, nu al antenei
+			# a recording or a network TS stream (1:...:path): the demux belongs to the playback, not the tuner
 			p["din_cale"] = bool(ref.getPath())
 		except Exception:
 			pass
@@ -1463,14 +1600,14 @@ def _flux():
 	return _peFir.cere(lucru, TERMEN_FIR_S)
 
 
-# Op "flux" pe un transponder ales (TODO 15.11 01:55): canalul brut al tunerului liber, tinut numai cat il citeste
-# broker-ul. Referinta se lasa NUMAI pe firul enigma2 (atunci tunerul se elibereaza), dupa citire sau, daca sesiunea
-# se rupe la mijloc, singura dupa HdsAsistentaFlux.PAZA_S.
+# Op "stream" on a chosen transponder (TODO 15.11 01:55): raw channel of the free tuner, kept only as long as the broker
+# reads it. The reference is released ONLY on the enigma2 thread (then the tuner is freed), after reading or, if the session
+# breaks in the middle, only after HdsAsistentaFlux.PAZA_S.
 _fluxTp = {"canal": None, "paza": None}
 
 
 def _lasaTunerulFlux():
-	"""Pe firul enigma2: elibereaza tunerul luat de op-ul flux (referinta canalului brut lasata) si opreste paza."""
+	"""On the enigma2 thread: release the tuner taken by the stream op (raw channel reference released) and stop the guard."""
 	_fluxTp["canal"] = None
 	paza = _fluxTp["paza"]
 	_fluxTp["paza"] = None
@@ -1482,7 +1619,7 @@ def _lasaTunerulFlux():
 
 
 def _pozitieMotor(slot):
-	"""Unde e antena tunerului cu motor, dupa nucleu (hdsKnownRotorPosition; -1 = nestiut), sau None."""
+	"""Where the motorized tuner's antenna is, according to the kernel (hdsKnownRotorPosition; -1 = unknown), or None."""
 	try:
 		from enigma import eDVBSatelliteEquipmentControl
 		return int(eDVBSatelliteEquipmentControl.getInstance().hdsKnownRotorPosition(slot))
@@ -1491,9 +1628,9 @@ def _pozitieMotor(slot):
 
 
 def _fluxTransponder(cerut):
-	"""Op "flux" cu transponder: pe firul enigma2 un tuner liber setat pentru pozitie, acordat pe transponderul cerut, cu
-	demuxul luat (Components/HdsAsistentaFlux.ia_tuner_liber); canalul omului nu se schimba. Filtrele le citeste apoi
-	broker-ul, pe firul sesiunii, si cheama _elibereazaFluxTp. -> dict (cu "eroare" cand nu se poate) sau None."""
+	"""Op "stream" with transponder: on the enigma2 thread a free tuner set for position, tuned to the requested transponder, with
+	the demux taken (Components/HdsAsistentaFlux.ia_tuner_liber); the user's channel does not change. Filters are then read by
+	the broker, on the session thread, and calls _releaseStreamTp. -> dict (with "error" when not possible) or None."""
 	def lucru(gata):
 		import time
 		from enigma import eDVBResourceManager
@@ -1519,7 +1656,7 @@ def _fluxTransponder(cerut):
 
 
 def _elibereazaFluxTp():
-	"""Din firul sesiunii, dupa citirea op-ului flux: tunerul liber se elibereaza pe firul enigma2."""
+	"""From the session thread, after reading the stream op: the free tuner is released on the enigma2 thread."""
 	def lucru(gata):
 		_lasaTunerulFlux()
 		gata(True)
@@ -1527,7 +1664,7 @@ def _elibereazaFluxTp():
 
 
 def _zap(referinta):
-	"""Porneste canalul (op "zap"), ca din lista de canale, pe firul enigma2. -> (cod, text)."""
+	"""Start channel (op "zap"), as from the channel list, on the enigma2 thread. -> (code, text)."""
 	def lucru(gata):
 		import NavigationInstance
 		from enigma import eServiceReference
@@ -1545,6 +1682,8 @@ def _zap(referinta):
 			tine_minte(ref)
 		except Exception:
 			pass
+		from Components.HdsLaCanal import arata
+		arata(ref)
 		gata((0, "pornit: %s" % referinta))
 	return _peFir.cere(lucru, TERMEN_FIR_S)
 
@@ -1555,15 +1694,23 @@ REPORNIRE_DUPA_MS = 6000
 
 
 def _reporneste(ce):
-	"""Repornirea (op "reporneste"): anuntul pe ecran, apoi, dupa REPORNIRE_DUPA_MS (raspunsul pleaca intre timp si
-	starea sesiunii e scrisa), interfata (quitMainloop 3) sau receptorul (quitMainloop 2). Sesiunea se reia singura dupa
-	repornire (A.reia, din fisierul de stare). -> (cod, text)."""
+	"""Restart (op "restart"): announcement on screen, then, after REPORNIRE_DUPA_MS (the response leaves in the meantime
+	and the session state is written), interface (quitMainloop 3) or receiver (quitMainloop 2). The session resumes itself after
+	restart (A.resume, from the state file). -> (code, text)."""
 	def lucru(gata):
 		s = _session()
 		if s is None:
 			gata((1, "(fara sesiunea enigma2)"))
 			return
-		cod = 3 if ce == "interfata" else 2
+		target = ce
+		if ce == "interfata":
+			try:
+				from Components.HdsPlatforma import dreamOaspete
+				if dreamOaspete():
+					target = "receptor"
+			except ImportError:
+				pass
+		cod = 3 if target == "interfata" else 2
 		try:
 			from Screens import HdsAnuntRetea
 			HdsAnuntRetea.arata(s, _(TEXT_REPORNESTE_INTERFATA if cod == 3 else TEXT_REPORNESTE_RECEPTOR), "info")
@@ -1590,9 +1737,9 @@ def _reporneste(ce):
 		ceas.start(REPORNIRE_DUPA_MS, True)
 		from Components import HdsPaznic
 		if HdsPaznic.memoriePutina() and HdsPaznic.pornireInCurs():
-			gata((0, "repornirea %s este programata dupa terminarea pornirii; asistenta continua" % ce))
+			gata((0, "repornirea %s este programata dupa terminarea pornirii; asistenta continua" % target))
 		else:
-			gata((0, "repornesc %s in %d s; asistenta continua dupa repornire" % (ce, REPORNIRE_DUPA_MS // 1000)))
+			gata((0, "repornesc %s in %d s; asistenta continua dupa repornire" % (target, REPORNIRE_DUPA_MS // 1000)))
 	return _peFir.cere(lucru, TERMEN_FIR_S)
 
 
@@ -1602,10 +1749,10 @@ TEXT_REPARA_PORNITA = ("pornit: cautarea in feedul HD Satelit, apoi instalarea (
 
 
 def _reparaActualizarea():
-	"""Op "repara-actualizarea" (0.7.5, JAK, TODO 13.11 11:20): actualizarea rapida din meniu (HdsActualizari.actualizeazaRapid:
-	cautarea semnata, planul cu pachetele imaginii ramase la jumatate, instalarea si repornirea interfetei), pornita pe
-	firul enigma2, ca "Da" la o versiune din feed (HdsImagineOnline.porneste_feed). Omul nu tasteaza nimic, iar echipa nu
-	da nicio comanda opkg: numai pachete din feedul semnat. -> (cod, text) imediat; restul il spune jurnalul."""
+	"""Op "repair-update" (0.7.5, JAK, TODO 13.11 11:20): quick update from the menu (HdsActualizari.actualizeazaRapid: signed
+	search, plan with image packages left halfway, installation and interface restart), started on the enigma2 thread,
+	as "Yes" to a version from the feed (HdsImagineOnline.porneste_feed). The user types nothing, and the team gives no opkg
+	command: only packages from the signed feed. -> (code, text) immediately; the rest is told by the log."""
 	def lucru(gata):
 		from Components import HdsActualizari as Act
 		a = Act.actualizari
@@ -1617,8 +1764,8 @@ def _reparaActualizarea():
 		except ImportError as e:
 			gata((1, "(repornirea dupa actualizare lipseste: %s)" % e))
 			return
-		# 0.7.8 (RPR8): „Repară imaginea” cu actualizarea (tot=True: si actualizarea gasita, ca inainte, plus fisierele sterse
-		# ale imaginii puse la loc); un modul mai vechi in memorie: actualizarea rapida, ca inainte
+		# 0.7.8 (RPR8): "Repair image" with update (all=True: also the update found, as before, plus deleted
+		# image files put back); an older module in memory: quick update, as before
 		if hasattr(a, "reparaImaginea"):
 			pornit = a.reparaImaginea(reporneste_rapid(_session), tot=True)
 		else:
@@ -1631,7 +1778,7 @@ def _reparaActualizarea():
 
 
 def _reparaBuchetele():
-	"""Porneste pe firul interfetei; asteapta numai firul brokerului."""
+	"""Starts on the interface thread; waits only for the broker thread."""
 	def lucru(gata):
 		from Components import HdsReparaBuchete as R
 		def terminat(rez):
@@ -1645,10 +1792,21 @@ def _reparaBuchetele():
 
 
 def _setare(cheie, valoare):
-	"""O setare scrisa direct (op "setare-scrie"), pe firul enigma2, cu efectele ei; la tunere, actualizarea lor ca din
-	meniu. -> (cod, text)."""
+	"""A setting written directly (op "setting-write"), on the enigma2 thread, with its effects; for tuners, updating them as from the
+	menu. -> (code, text)."""
 	def lucru(gata):
 		from Components.config import config, configfile
+
+		parti = cheie.split(".")
+		if len(parti) == 4 and parti[:2] == ["config", "Nims"] and parti[2].isdigit() and parti[3] == "multiType":
+			# On simple dynamic tuners, assignment leaves old type in
+			# slot. Configuration rebuild updates SEC too, once only.
+			def aplicaTip(nou):
+				from Components.NimManager import hdsAplicaTipTuner, hdsTipSalvatDeOm, nimmanager
+				slot = int(parti[2])
+				hdsAplicaTipTuner(nimmanager, slot, nou)
+				hdsTipSalvatDeOm(nimmanager, slot)
+			return gata(Control.scrieSetare(config, cheie, valoare, salveaza=configfile.save, aplica=aplicaTip))
 
 		def dupa(c):
 			if c.startswith("config.Nims."):
@@ -1659,15 +1817,15 @@ def _setare(cheie, valoare):
 
 
 def _intrebare(text, variante="", secunde="", stop=None):
-	"""Op "intrebare" (brokerul, pe firul sesiunii): intrebarea noua (A.puneIntrebare) merge la controler (fereastra de pe
-	televizor; pagina web o vede in A.stare()), firul asteapta raspunsul (A.asteaptaRaspuns: raspunsul omului, timpul,
-	EXIT, oprirea asistentei), apoi fereastra se inchide pe firul enigma2 si abia dupa aceea pleaca raspunsul cererii.
-	-> (cod, text) pentru echipa."""
+	"""Op "question" (the broker, on the session thread): the new question (A.puneIntrebare) goes to the controller (window on
+	the TV; web page sees it in A.state()), the thread waits for the response (A.asteaptaRaspuns: user's response, time,
+	EXIT, stopping assistance), then the window closes on the enigma2 thread and only after that the request response leaves.
+	-> (code, text) for the team."""
 	c = _controler[0]
 	if c is None:
 		return 1, "(intrebarea nu se poate arata: interfata nu e gata)"
-	# ASP7 (REGULA 0, 22.11.2026): raspunsul scris se cere la orice intrebare, si despre parole, chei sau conturi
-	# MSG1412A: randurile intrebarii lungi pastrate, fara semne de control, ca la concluzii
+	# ASP7 (RULE 0, 22.11.2026): written response is requested for any question, including about passwords, keys or
+	# MSG1412A accounts: long question rows kept, without control signs, as in conclusions
 	text = A.curataConcluzii(text) or text
 	q = A.puneIntrebare(text, variante, secunde, asteapta_afisarea=True)
 	if q is None:
@@ -1675,26 +1833,28 @@ def _intrebare(text, variante="", secunde="", stop=None):
 			A.INTREBARE_VARIANTE_MAX, A.INTREBARE_VARIANTA_SEMNE)
 	c.cereIntrebare(q)
 	try:
-		# fereastra indata, nu la urmatoarea secunda a ceasului controlerului
+		# window immediately, not at the next second of the controller clock
 		_trezeste(c._tic)
 	except Exception as e:
 		_jurnal("trezirea intrebarii: %r" % (e,))
-	A.asteaptaRaspuns(q, stop)
-	_peFir.cere(lambda gata: gata(c.inchideIntrebare(q.id)), TERMEN_FIR_S)
+	def inchide():
+		_peFir.cere(lambda gata: gata(c.inchideIntrebare(q.id)), TERMEN_FIR_S)
+
+	A.asteaptaRaspuns(q, stop, inchide=inchide)
 	return A.textRaspunsIntrebare(q)
 
 
 def _setariAcum():
-	"""settings de acum pentru copia de dinaintea asistentei (A.Sesiune._copia_inainte, „Pune înapoi cum era”):
-	HdsCopieSetari.text_setari_acum (SETARI_FIXE puse, apoi config.pickle()), pe firul enigma2, ca la „Copia setărilor”.
-	-> text sau None (dupa termen sau fara arborele config: copia ia atunci fisierul de pe disc)."""
+	"""current settings for the copy from before the assistance (A.Session._copy_before, "Put back as it was"):
+	HdsCopieSetari.text_setari_acum (SETARI_FIXE set, then config.pickle()), on the enigma2 thread, as for "Copy settings". ->
+	text or None (after the term or without the config tree: the copy then takes the file from disk)."""
 	def lucru(gata):
 		from Components import HdsCopieSetari
 		gata(HdsCopieSetari.text_setari_acum())
 	return _peFir.cere(lucru, TERMEN_FIR_S)
 
 
-def _imagineVie(secunde=5, dupa=0):
+def _imagineVie(secunde=5, dupa=0, gata_ui=None):
 	def lucru(gata):
 		import NavigationInstance
 		from enigma import iServiceInformation
@@ -1705,43 +1865,82 @@ def _imagineVie(secunde=5, dupa=0):
 		identitate = ref.toString() if ref else None
 		if identitate is None:
 			return gata((1, _('No service is playing.')))
+		# A restart or A-B-A zap can keep the same reference between two ticks.
+		generatie = getattr(nav, "hdsGeneratieZap", None)
 
 		def valida():
 			acum = nav.getCurrentlyPlayingServiceReference()
 			return (A.sesiune() is ses and ses is not None and ses.activa()
+				and getattr(nav, "hdsGeneratieZap", None) == generatie
 				and acum is not None and acum.toString() == identitate)
 
 		def citeste():
 			serviciu = nav.getCurrentService()
-			info = serviciu.info() if serviciu else None
-			return info.getInfo(iServiceInformation.sUser + 40) if info else None
+			info = serviciu.info() if serviciu is not None else None
+			return info.getInfo(iServiceInformation.sUser + 40) if info is not None else None
 
 		def terminat(rez):
 			_vii.discard(proba)
 			gata(rez)
 
+		def acces():
+			import sys
+			info = nav.getCurrentService().info()
+			if info.getInfoString(iServiceInformation.sServiceref) != identitate:
+				return None
+			# Only use the latest result. The legacy field can favour another CAID.
+			monitor = sys.modules.get('Components.HdsDiagnosticAcces')
+			return monitor.stare(identitate).get('corelare_video', {}) if monitor else {}
+
+		def timpi():
+			info = nav.getCurrentService().info()
+			if info.getInfoString(iServiceInformation.sServiceref) != identitate:
+				return False
+			return info.getInfoObject(iServiceInformation.sUser + 45)
+
 		proba = Proba(citeste, terminat, eTimer, valida, secunde, dupa)
+		if getattr(ref, 'type', None) == 1 and not ref.getPath():
+			proba.acces = acces
+		if getattr(ref, 'type', None) == 1 and not ref.getPath():
+			from Components.HdsDiagnosticAcces import CronologieAcces
+			proba.cronologie = CronologieAcces(timpi)
 		_vii.add(proba)
+	# The channel report already runs on the UI thread. Never queue a wait there.
+	if gata_ui is not None:
+		return lucru(gata_ui)
 	return _peFir.cere(lucru, int(secunde) + int(dupa) + TERMEN_FIR_S)
+
+
+def _reincarcaPluginuri():
+	"""Run plugin imports on the GUI thread, as in Extensions."""
+	def lucru(gata):
+		from Components import HdsExtensiiLucru as L
+		L.catalogVechi()
+		gata(L.reincarcaPluginuri())
+	return _peFir.cere(lucru, TERMEN_FIR_S)
 
 
 def ctxReceptor(session):
 	ctx = {}
 	ctx["captura"] = _captura
-	# settings de acum, pentru copia facuta cand intra echipa; numai ctx-ul receptorului il are (si deci face copia)
+	ctx["video_youtube"] = _semnVideoYouTube
+	# current settings, for the copy made when the team enters; only the receiver's ctx has it (and thus makes the copy)
 	ctx["setari_acum"] = _setariAcum
-	# AST8: cu raspunsul la intrebarea de inceput deasupra (_ecranCuInceput)
+	# AST8: with the response to the initial question above (_screenWithStart)
 	ctx["ecran"] = _ecranCuInceput
 	ctx["hbbtv"] = _hbbtvStare
 	ctx["taste"] = _taste
 	ctx["text"] = _text
 	ctx["canal"] = _canal
+	ctx["canal_ecm"] = _canalEcm
+	ctx["reporneste_ecm"] = _repornesteEcm
 	ctx["flux"] = _flux
 	ctx["flux_tp"] = _fluxTransponder
 	ctx["flux_tp_elibereaza"] = _elibereazaFluxTp
 	ctx["zap"] = _zap
 	ctx["imagine_vie"] = _imagineVie
 	ctx["reporneste"] = _reporneste
+	ctx["reincarca_pluginuri"] = _reincarcaPluginuri
 	ctx["setare"] = _setare
 	ctx["repara_actualizarea"] = _reparaActualizarea
 	ctx["repara_buchetele"] = _reparaBuchetele
@@ -1756,13 +1955,13 @@ def ctxReceptor(session):
 
 
 def _concluziiFaraControler(text):
-	# fara controler (nu se intampla dupa pornirea interfetei): concluziile raman macar pentru recitire
+	# without controller (does not happen after interface startup): conclusions remain at least for re-reading
 	ses = A.sesiune()
 	intrare = A.salveazaConcluzii(text, ses.id if ses is not None else None)
 	return len(intrare["text"]) if intrare else 0
 
 
-# ---------------------------------------------------------------- pornirea si reluarea
+# ---------------------------------------------------------------- startup and resumption
 
 def porneste(session, nivel=None, durata_min=None, de_la="televizor", versiune_text=None, nevoie="", detalii=""):
 	if versiune_text is None:
@@ -1775,29 +1974,56 @@ def porneste(session, nivel=None, durata_min=None, de_la="televizor", versiune_t
 	rez = A.porneste(nivel=nivel, durata_min=durata_min, limba=limba, de_la=de_la,
 		versiune_text=versiune_text, ctx=ctxReceptor(session), nevoie=nevoie, detalii=detalii)
 	if rez[0]:
-		# AST8: "Cu ce te ajut?" indata, fara sa astepte echipa (pornesteInceput, la sfarsitul fisierului)
+		# Only retire summaries already open at Start. Yellow can still reopen history later.
+		concluzii = getattr(sys.modules.get("Screens.HdsAsistenta"), "HdsAsistentaConcluzii", None)
+		if getattr(concluzii, "deschise", 0):
+			for dialog in [session.current_dialog] + [d for d, _shown in session.dialog_stack]:
+				if isinstance(dialog, concluzii):
+					dialog.inchideLaPornire()
 		pornesteInceput()
 	return rez
 
 
 def reia(session):
-	try:
-		ctx = ctxReceptor(session)
-		from Components.HdsPaznic import memoriePutina
-		if memoriePutina():
-			threading.Thread(target=A.reia, kwargs={"ctx": ctx}, daemon=True).start()
-		else:
-			A.reia(ctx=ctx)
-	except Exception as e:
-		_jurnal("reluare: %r" % (e,))
+	import os
+	controller = _controler[0]
+	if getattr(controller, "_resume", None) is not None or A.sesiune() is not None or not os.path.isfile(A.STARE_FISIER):
+		return
+	from Components.HdsDateFundal import Citire
+	ctx = ctxReceptor(session)
+	started = False
+
+	def restore():
+		nonlocal started
+		started = True
+		A.reia(ctx=ctx)
+
+	def ready(result, error):
+		controller._resume.inchide()
+		controller._resume = None
+		if error:
+			_jurnal("reluare: %s" % error)
+			if not started:
+				try:
+					restore()
+				except Exception as e:
+					_jurnal("reluare: %r" % (e,))
+				return
+		# Worker notifications are ignored. Start GUI observers on the main loop.
+		if A.sesiune() is not None:
+			A._anunta()
+
+	# Keep reading, parsing and syncing the saved session on the same worker.
+	controller._resume = Citire(restore, ready)
+	controller._resume.cere()
 
 
 def puneInapoi(session):
-	"""Albastru "Pune înapoi cum era" (Screens/HdsAsistenta.py: ecranul asistentei si pagina de pornire): o singura
-	intrebare, cu "Nu" ales (aceeasi ca la „Copia setărilor”: HdsCopieSetari.text_intrebare_punere), apoi cererea
-	(A.cerePunereaInapoi) si repornirea interfetei, ca in Screens/HdsCopieSetari.py; copia o pune la loc enigma2.sh,
-	inaintea interfetei. Sesiunea de asistenta nu se opreste (se reia singura dupa repornire). Aici, nu in
-	Screens/HdsAsistenta.py: acolo Start porneste fara nicio intrebare (regula 0.6.13)."""
+	"""Blue "Put back as it was" (Screens/HdsAsistenta.py: assistance screen and home page): a single question, with
+	"No" chosen (same as for "Copy settings": HdsCopieSetari.text_intrebare_punere), then the request
+	(A.cerePunereaInapoi) and interface restart, as in Screens/HdsCopieSetari.py; the copy is put back by enigma2.sh,
+	before the interface. The assistance session does not stop (it resumes itself after restart). Here, not
+	in Screens/HdsAsistenta.py: there Start starts without any question (rule 0.6.13)."""
 	copie = A.stareCopie()
 	if not copie:
 		return
@@ -1815,37 +2041,42 @@ def puneInapoi(session):
 	session.openWithCallback(dupa, MessageBox, copie["intrebare"], MessageBox.TYPE_YESNO, default=False)
 
 
-# Rosu "Oprește" pe ecranul asistentei, dupa Start (RCF, 15-16.11.2026)
+# Red "Stop" on the assistance screen, after Start (RCF, 15-16.11.2026)
 TEXT_OPRESTI_ASISTENTA = N_("Oprești asistența?")
-# o intrebare uitata deschisa (omul a plecat de la televizor) s-ar pune in calea tastelor trimise de echipa: dupa atatea
-# secunde se inchide singura cu "Nu", iar asistenta ramane pornita
+# a question left open (user left the TV) would get in the way of keys sent by the team: after so many seconds it
+# closes itself with "No", and the assistance remains running
 OPRIRE_INTREBARE_S = 30
 
 
 def intreabaOprirea(session, dupa):
-	"""Rosu "Oprește" pe ecranul asistentei (Screens/HdsAsistenta.py), cat asistenta merge: o intrebare scurta, cu "Nu"
-	ales. Pe pagina de pornire Rosu e "Înapoi", iar dupa Start, pe acelasi ecran si in acelasi loc, opreste; pe 15.11.2026
-	trei sesiuni s-au oprit asa, din greseala, la 35 s - 2 minute dupa salut (STADIU-ASX.md). dupa(da) primeste True
-	numai la "Da"; "Nu", EXIT si timpul trecut dau False. Aici, nu in Screens/HdsAsistenta.py: acolo Start porneste fara
-	nicio intrebare (regula 0.6.13). Tot ea si la Rosu din fereastra concluziilor: numai Rosu + „Da” opresc
-	asistenta. Verde (alwaysOK in MsgBoxActions) ar fi inchis fereastra cu True, adica „Da” fara randul ales, iar pe
-	ecranul asistentei Verde e „Schimbă durata”: aici Verde face ce face OK pe randul ales („Nu”, ales la deschidere)."""
+	"""Red "Stop" on the assistance screen (Screens/HdsAsistenta.py), while assistance is running: a short question, with "No"
+	chosen. On the home page Red is "Back", and after Start, on the same screen and in the same place, it stops; on 15.11.2026 three
+	sessions stopped like this, by mistake, at 35 s - 2 minutes after greeting (STADIU-ASX.md). after(yes) receives True
+	only at "Yes"; "No", EXIT and elapsed time give False. Here, not in Screens/HdsAsistenta.py: there Start starts without any
+	question (rule 0.6.13). Same for Red from the conclusions window: only Red + "Yes" stop the assistance. Green
+	(alwaysOK in MsgBoxActions) would have closed the window with True, meaning "Yes" without the chosen row, and on the
+	assistance screen Green is "Change duration": here Green does what OK does on the chosen row ("No", chosen at opening)."""
 	from Screens.MessageBox import MessageBox
 	dlg = session.openWithCallback(lambda da=False: dupa(da is True), MessageBox, _(TEXT_OPRESTI_ASISTENTA),
 		MessageBox.TYPE_YESNO, default=False, timeout=OPRIRE_INTREBARE_S, timeout_default=False)
 	try:
 		if dlg is not None:
-			dlg["actions"].actions["alwaysOK"] = dlg.ok
+			def confirma():
+				# Check the key source now, before the deferred close callback.
+				if not Control.tastaDeLaEchipa():
+					dlg.ok()
+
+			dlg["actions"].actions.update(ok=confirma, alwaysOK=confirma)
 	except Exception as e:
 		_jurnal("intrebarea opririi (Verde): %r" % (e,))
 	return dlg
 
 
 def alegeDurata(session, dupa):
-	"""Verde "Schimbă durata" pe ecranul asistentei pornite (Screens/HdsAsistenta.py): lista celor cinci durate
-	(A.alegeriDurata), cu cea de acum aleasa; OK o schimba pe loc, socotita de acum (A.schimbaDurata), fara alta intrebare.
-	EXIT lasa durata cum era. dupa(reusit) dupa alegere (False la EXIT). Aici, ca intreabaOprirea: ecranul asistentei nu
-	deschide el ferestre de alegere."""
+	"""Green "Change duration" on the started assistance screen (Screens/HdsAsistenta.py): list of the five durations
+	(A.alegeriDurata), with the current one chosen; OK changes it on the spot, calculated from now (A.schimbaDurata), without another question.
+	EXIT leaves the duration as it was. after(success) after choice (False at EXIT). Here, like intreabaOprirea: the assistance screen
+	does not open choice windows itself."""
 	from Screens.ChoiceBox import ChoiceBox
 	alegeri = A.alegeriDurata()
 	ses = A.sesiune()
@@ -1867,7 +2098,7 @@ TEXT_WEB_NU_POT = N_("Nu pot deschide Asistența de la distanță pe receptor ac
 
 
 def _durataAleasa(durata_min):
-	"""Durata venita din web (minute, ca text sau numar): una din A.DURATE_PRIMITE, altfel cea implicita (2 ore)."""
+	"""Duration from web (minutes, as text or number): one from A.DURATE_PRIMITE, otherwise the default (2 hours)."""
 	try:
 		durata_min = int(durata_min)
 	except (TypeError, ValueError):
@@ -1876,8 +2107,8 @@ def _durataAleasa(durata_min):
 
 
 def pornesteWeb(session, nivel=None, durata_min=None):
-	"""Start din web, dupa poarta locala: porneste direct si anunta pe receptor.
-	Asistenta completa, cu durata aleasa in pagina (lipsa: 2 ore), fara intrebari. -> (reusit, mesaj)."""
+	"""Start from web, after local gate: starts directly and announces on the receiver.
+	Full assistance, with duration chosen on the page (missing: 2 hours), without questions. -> (success, message)."""
 	ses = A.sesiune()
 	if ses is not None and ses.activa():
 		return False, _("Asistența merge deja.")
@@ -1897,9 +2128,9 @@ def pornesteWeb(session, nivel=None, durata_min=None):
 
 
 def cerereWeb(session, nivel="A", durata_min=None, nevoie="", detalii=""):
-	"""Rezerva pentru apelurile fara incredere: deschide pagina de pornire pe receptor, cu durata aleasa in pagina web
-	pusa pe randul "Cât timp". Porneste numai la Start apasat acolo. Ceilalti parametri raman pentru apelurile vechi.
-	Ruta web locala foloseste pornesteWeb. -> (reusit, mesaj) despre deschiderea paginii."""
+	"""Reserve for untrusted calls: opens the home page on the receiver, with the duration chosen on the web
+	page put on the "How long" row. Starts only at Start pressed there. Other parameters remain for old calls.
+	Local web route uses pornesteWeb. -> (success, message) about opening the page."""
 	if session is None:
 		return False, _(TEXT_WEB_NU_POT)
 	ses = A.sesiune()
@@ -1923,39 +2154,39 @@ def _limba():
 		return "ro"
 
 
-# ---------------------------------------------------------------- intrebarea de inceput, iesirea, motivul opririi (AST8)
+# ---------------------------------------------------------------- initial question, exit, reason for shutdown (AST8)
 #
-# 22.11.2026 (AS115, AS118, AS116): un om a pornit si a oprit asistenta de cinci ori in 19-111 s, fara sa spuna ce vrea, iar
-# altul a oprit-o dupa cinci intrebari la rand. Deci:
-# - indata ce sesiunea a pornit (porneste, inainte de inregistrare si de echipa), pe televizor si in pagina web intrebarea
-#   "Cu ce te ajut?" cu problemele de canale (INCEPUT_CANALE), celelalte categorii si randul "Altceva, scriu eu" (tastatura de pe
-#   ecran, raspunsul scris); pe 0.7.7 "Altceva" e o varianta obisnuita. E aceeasi intrebare ca la op "intrebare" (A.Intrebare,
-#   un singur loc), asteptata de un fir al ei (_asteaptaInceput), nu de o cerere: firul sesiunii nu sta dupa ea. Raspunsul
-#   ajunge la echipa ca primul rand al op "ecran" (_ecranCuInceput: "intrebarea de inceput ...: raspuns: ..."; "inca
-#   deschisa" cat omul n-a ales), deci fara camp nou pe server si fara op nou in catalog;
-# - EXIT pe ecranul asistentei lasa asistenta pornita (ca pana acum) si spune asta intr-un anunt scurt (anuntaIesirea);
-# - Rosu "Oprește" + Da: o singura intrebare optionala, "De ce oprești?" (intreabaMotivul); EXIT sau timpul o sar. Motivul
-#   pleaca la server in campul "motiv" de la inchidere (tiparul lui: ASCII, cel mult 60 de semne): "de om (ecran): terminat".
-# Textele: N_ (traducerile din .po, cand vin) si, pana atunci, INCEPUT_LIMBI pentru limbile in care ne cer oamenii ajutor
-# (un pachet de proba pe 0.7.7 nu aduce .po).
+# 22.11.2026 (AS115, AS118, AS116): a person started and stopped assistance five times in 19-111 s without saying what they wanted, and
+# another stopped it after five questions in a row. Therefore:
+# - as soon as the session has started (starts, before recording and the team), on the TV and web page the question "How can I help
+#   you?" with channel problems (INCEPUT_CANALE), other categories and the row "Something else, I'll write" (on-screen keyboard, written
+#   response); on 0.7.7 "Something else" is a common variant. It is the same question as for op "question" (A.Question, a single place),
+#   waited for by its own thread (_waitStart), not by a request: the session thread does not wait for it. The response reaches the
+#   team as the first row of op "screen" (_screenWithStart: "initial question ...: response: ..."; "still open" while the user
+#   hasn't chosen), so without a new field on the server and without a new op in the catalog;
+# - EXIT on the assistance screen leaves the assistance running (as before) and says so in a short announcement (anuntaIesirea);
+# - Red "Stop" + Yes: a single optional question, "Why are you stopping?" (intreabaMotivul); EXIT or time skip it. The reason
+#   goes to the server in the "reason" field at closing (its pattern: ASCII, at most 60 signs): "by user (screen): finished". Texts:
+# N_ (translations from .po, when they come) and, until then, INCEPUT_LIMBI for languages in which people ask us for help (a
+# test package on 0.7.7 does not bring .po).
 
 INCEPUT_TEXT = N_("Cu ce te ajut?")
-# (cheia pentru echipa, ASCII; eticheta pentru om)
+# (key for the team, ASCII; label for the user)
 INCEPUT_VARIANTE = (
 	("Canale si receptie", N_("Canale și recepție")),
 	("Internet si IPTV", N_("Internet și IPTV")),
 	("Imagine si sunet", N_("Imagine și sunet")),
 	("Extensii si actualizari", N_("Extensii și actualizări")),
 )
-# Problema canalelor se alege direct, in aceeasi intrebare (AS194).
-# Cheia pastreaza categoria pentru echipa si adauga raspunsul concret.
+# Channel problem is chosen directly, in the same question (AS194).
+# The key keeps the category for the team and adds the concrete response.
 INCEPUT_CANALE = (
 	("Canale si receptie / lipsa", N_("Canale lipsă sau scanare")),
 	("Canale si receptie / fara imagine", N_("Canal fără imagine")),
 	("Canale si receptie / ordine", N_("Ordinea canalelor")),
 	("Canale si receptie / sacadari", N_("Sacadări sau înghețări")),
 )
-# Traduceri de rezerva, ca la categoriile initiale: si pachetul de proba fara .po.
+# Backup translations, as for initial categories: also the test package without .po.
 INCEPUT_CANALE_LIMBI = {
 	"ar": ('قنوات مفقودة أو مسح', 'قناة بدون صورة', 'ترتيب القنوات', 'تقطيع أو تجميد'),
 	"bg": ('Липсващи канали или сканиране', 'Канал без картина', 'Подредба на каналите', 'Накъсване или замразяване'),
@@ -1996,22 +2227,34 @@ INCEPUT_ALTCEVA = ("Altceva", N_("Altceva"))
 INCEPUT_SCRIU = N_("Altceva, scriu eu")
 INCEPUT_CIORNA = N_("Folosesc cererea păstrată")
 INCEPUT_SCHIMB = N_("Schimb cererea păstrată")
-INCEPUT_CIORNA_TEXT = N_("Cererea păstrată: %s\nConfirm-o sau schimb-o pentru această sesiune.")
+INCEPUT_CIORNA_TEXT = N_("Cererea anterioară: %s\nDacă alegi o categorie, echipa vede și cererea anterioară.")
+_CIORNA_LIMBI = {
+	"ar": {
+		INCEPUT_CIORNA_TEXT: "الطلب السابق: %s\nإذا اخترت فئة، سيرى الفريق أيضًا الطلب السابق.",
+		INCEPUT_CIORNA: "استخدم الطلب المحفوظ",
+		INCEPUT_SCHIMB: "غيّر الطلب المحفوظ",
+	},
+	"en": {
+		INCEPUT_CIORNA_TEXT: "Previous request: %s\nIf you choose a category, the team also sees the previous request.",
+		INCEPUT_CIORNA: "Use previous request",
+		INCEPUT_SCHIMB: "Change previous request",
+	},
+}
 MOTIV_NESPUS = N_("Fără motiv")
-# cat sta deschisa (cat intrebarea cea mai lunga a echipei); omul o inchide oricand cu EXIT
+# how long it stays open (as long as the team's longest question); the user closes it anytime with EXIT
 INCEPUT_S = 600
 TEXT_FUNDAL = N_("Asistența lucrează. Poți privi televizorul; te anunț pe ecran când am ceva.")
 TEXT_DE_CE_OPRESTI = N_("De ce oprești?")
-# (codul pentru motivul de pe server, ASCII scurt; eticheta pentru om)
+# (code for the reason on the server, short ASCII; label for the user)
 MOTIVE_OM = (
 	("terminat", N_("Am terminat")),
 	("dura-mult", N_("Durează prea mult")),
 	("nu-stiu", N_("Nu știam ce să fac")),
 	("altceva", N_("Altceva")),
 )
-# cat sta "De ce oprești?" (pe receptorul de proba, incarcat, 20 s nu ajungeau: tastele omului au mers apoi in meniu)
+# how long "Why are you stopping?" stays (on the test receiver, loaded, 20 s were not enough: user's keys went then into the menu)
 MOTIV_S = 30
-# anuntul de la EXIT: cat sta (nu dispare la tasta: EXIT-ul insusi, la ridicare, l-ar ascunde indata)
+# announcement at EXIT: how long it stays (does not disappear at key: EXIT itself, on release, would hide it immediately)
 ANUNT_IESIRE_MS = 8000
 INCEPUT_RAND = "intrebarea de inceput (Cu ce te ajut?)"
 
@@ -2057,21 +2300,23 @@ INCEPUT_LIMBI = {
 		"A segítség tovább dolgozik. Nézheted a tévét; szólok a képernyőn, ha van valami.",
 		"Miért állítod le?", "Végeztem", "Túl sokáig tart", "Nem tudtam, mit tegyek"),
 }
-# ordinea textelor din INCEPUT_LIMBI (textele romanesti de mai sus)
+# order of texts from INCEPUT_LIMBI (Romanian texts above)
 _INCEPUT_ORDINE = (INCEPUT_TEXT,) + tuple(e for _c, e in INCEPUT_VARIANTE) + (INCEPUT_ALTCEVA[1], INCEPUT_SCRIU,
 	TEXT_FUNDAL, TEXT_DE_CE_OPRESTI) + tuple(e for _c, e in MOTIVE_OM[:3])
 
-# (sesiunea, intrebarea) pentru sesiunea pornita acum
+# (session, question) for the session started now
 _inceput = [None]
 
 
 def trInceput(text):
-	"""Textul tradus: din .po cand exista; altfel, in limbile din INCEPUT_LIMBI, de acolo; altfel romana."""
+	"""Translated text: from .po when it exists; otherwise, in languages from INCEPUT_LIMBI, from there; otherwise Romanian."""
 	try:
 		tradus = _(text)
 	except Exception:
 		tradus = text
 	limba = _limba()
+	if tradus == text and limba == "ar" and text == INCEPUT_VARIANTE[1][1]:
+		return "الإنترنت و IPTV"
 	if tradus == text and limba in INCEPUT_CANALE_LIMBI and text in _CANALE_ORDINE:
 		return INCEPUT_CANALE_LIMBI[limba][_CANALE_ORDINE.index(text)]
 	if tradus != text or limba == "ro" or limba not in INCEPUT_LIMBI or text not in _INCEPUT_ORDINE:
@@ -2083,11 +2328,16 @@ def textIesire():
 	return trInceput(TEXT_FUNDAL)
 
 
+def _trCiorna(text):
+	translated = _(text)
+	return translated if translated != text else _CIORNA_LIMBI.get(_limba(), {}).get(text, text)
+
+
 def puneInceput():
-	"""Intrebarea de inceput, cea deschisa de acum (A.Intrebare cu problemele de canale direct si celelalte categorii; cand imaginea stie
-	raspunsul scris, randul "Altceva, scriu eu"; altfel varianta "Altceva"). -> intrebarea."""
+	"""Initial question, the one opened now (A.Question with channel problems directly and other categories; when the image knows the written
+	response, row "Something else, I'll write"; otherwise variant "Something else"). -> question."""
 	scris = hasattr(A, "INTREBARE_SCRIS")
-	# Internet/IPTV este la vedere (ASI1212A); problema canalelor se alege direct (AST1212J AS194).
+	# Internet/IPTV is visible (ASI1212A); channel problem is chosen directly (AST1212J AS194).
 	variante = (INCEPUT_VARIANTE[1],) + INCEPUT_CANALE + INCEPUT_VARIANTE[2:]
 	chei = [c for c, _e in variante] + ([] if scris else [INCEPUT_ALTCEVA[0]])
 	etichete = [trInceput(e) for _c, e in variante] + ([] if scris else [trInceput(INCEPUT_ALTCEVA[1])])
@@ -2095,9 +2345,9 @@ def puneInceput():
 	ciorna = A.ciornaInceput(identitate) if scris else ""
 	text = trInceput(INCEPUT_TEXT)
 	if ciorna:
-		text += "\n\n" + _(INCEPUT_CIORNA_TEXT) % ciorna
+		text += "\n\n" + _trCiorna(INCEPUT_CIORNA_TEXT) % ciorna
 		chei.append("ciorna-inceput")
-		etichete.append(_(INCEPUT_CIORNA))
+		etichete.append(_trCiorna(INCEPUT_CIORNA))
 	with A._lacatIntrebare:
 		vechi = A._intrebare[0]
 		if vechi is not None and not vechi.gata.is_set():
@@ -2106,8 +2356,8 @@ def puneInceput():
 		A._intrebareNr[0] += 1
 		if scris:
 			q = A.Intrebare(A._intrebareNr[0], text, chei, etichete, INCEPUT_S, scris=True)
-			# eticheta randului scris, pe televizor (Controler._deschideIntrebarea) si in pagina web (public)
-			q.eticheta_scris = _(INCEPUT_SCHIMB) if ciorna else trInceput(INCEPUT_SCRIU)
+			# Both the TV keyboard and the web input use this label.
+			q.eticheta_scris = _trCiorna(INCEPUT_SCHIMB) if ciorna else trInceput(INCEPUT_SCRIU)
 		else:
 			q = A.Intrebare(A._intrebareNr[0], trInceput(INCEPUT_TEXT), chei, etichete, INCEPUT_S)
 		q.inceput = True
@@ -2120,8 +2370,8 @@ def puneInceput():
 
 
 def pornesteInceput():
-	"""Dupa Start (porneste): intrebarea de inceput pe televizor si in web, fara sa astepte echipa; firul ei o inchide la
-	raspuns, la timp sau la oprirea asistentei, ca op "intrebare". Nu arunca."""
+	"""After Start (starts): initial question on TV and web, without waiting for the team; its thread closes it at response,
+	at time or at assistance stop, like op "question". Does not throw."""
 	try:
 		c = _controler[0]
 		ses = A.sesiune()
@@ -2154,8 +2404,8 @@ def _asteaptaInceput(c, q):
 
 
 def randInceput():
-	"""Randul pentru echipa (primul rand al op "ecran"): raspunsul la intrebarea de inceput a sesiunii de acum, "inca
-	deschisa" cat omul n-a ales, sau "" cand sesiunea n-are intrebare de inceput (reluata dupa o repornire)."""
+	"""Row for the team (first row of op "screen"): response to the current session's initial question, "still open"
+	while the user hasn't chosen, or "" when the session has no initial question (resumed after a restart)."""
 	o = _inceput[0]
 	if o is None or o[0] is not A.sesiune():
 		r = A.cerereInceputReluata()
@@ -2165,16 +2415,25 @@ def randInceput():
 			parti.append(neterminat)
 		return "; ".join(parti)
 	q = o[1]
+	if not q.gata.is_set() and q.ramasS() > 0 and q.asteapta_afisarea and q.motiv_afisare == "standby":
+		# FAJ1612L: the dispatcher relies on the "inca deschisa" prefix
+		text = "%s: inca deschisa numai in pagina web de %d s: receptorul e in standby (pe televizor apare cand omul il " \
+			"aprinde; raspunsul vine la un op ecran urmator)" % (INCEPUT_RAND, max(0, int(A._acum() - q.pornita)))
+		neterminat = A.textInceputNeterminat(o[0])
+		return text + ("; " + neterminat if neterminat else "")
 	if not q.gata.is_set() and q.ramasS() > 0:
 		text = "%s: inca deschisa pe televizor de %d s (raspunsul vine la un op ecran urmator)" % (
 			INCEPUT_RAND, max(0, int(A._acum() - q.pornita)))
 		neterminat = A.textInceputNeterminat(o[0])
 		return text + ("; " + neterminat if neterminat else "")
-	return "%s: %s" % (INCEPUT_RAND, A.textRaspunsIntrebare(q)[1])
+	text = A.textRaspunsIntrebare(q)[1]
+	if q.raspuns is not None and q.ciorna_inceput:
+		text += A.contextCerereInceput(getattr(o[0], "cerere_inceput", None))
+	return "%s: %s" % (INCEPUT_RAND, text)
 
 
 def _ecranCuInceput():
-	"""Op "ecran": textul ecranului, cu randul intrebarii de inceput deasupra (cand e)."""
+	"""Op "screen": screen text, with the initial question row above (when it is)."""
 	text = _ecranText()
 	rand = "\n".join(r for r in (randInceput(), A.randStareIntrebare()) if r)
 	if not rand:
@@ -2182,14 +2441,14 @@ def _ecranCuInceput():
 	return rand + "\n\n" + (text if text is not None else "(ecranul nu a raspuns la timp)")
 
 
-# ceasul anuntului de la EXIT (tinut, ca eTimer-ul sa nu dispara inainte de vreme)
+# announcement clock at EXIT (kept, so eTimer does not disappear prematurely)
 _ceasIesire = [None]
 
 
 def anuntaIesirea(session, dupa_ms=400):
-	"""EXIT pe ecranul asistentei, cat merge: asistenta ramane pornita; un anunt scurt, nemodal, spune asta. Vine dupa
-	dupa_ms, cand ecranul de dedesubt (meniul sau imaginea canalului) s-a aratat: pus inainte de inchidere, ecranul
-	aratat dupa il acoperea (vazut pe receptorul de proba, 22.11.2026)."""
+	"""EXIT on the assistance screen, while running: assistance remains running; a short, non-modal announcement says so.
+	Comes after dupa_ms, when the screen underneath (menu or channel image) has shown: put before closing, the screen
+	shown after would cover it (seen on the test receiver, 22.11.2026)."""
 	try:
 		t = eTimer()
 		t.callback.append(lambda: _arataIesirea(session))
@@ -2203,8 +2462,8 @@ def anuntaIesirea(session, dupa_ms=400):
 def _arataIesirea(session):
 	try:
 		from Screens import HdsAnuntRetea as AR
-		# fereastra anunturilor (aceeasi ca AR.arata), dar fara ascunderea la tasta: ridicarea lui EXIT ar ascunde-o
-		# indata (vazut pe receptorul de proba, 22.11.2026)
+		# announcement window (same as AR.show), but without hiding at key: lifting EXIT would hide it immediately
+		# (seen on the test receiver, 22.11.2026)
 		if AR._fereastra[0] is None:
 			AR._fereastra[0] = session.instantiateDialog(AR.HdsAnuntRetea)
 		AR._fereastra[0].anunta(textIesire(), "info", durata_ms=ANUNT_IESIRE_MS, ascunde_la_tasta=False)
@@ -2213,8 +2472,8 @@ def _arataIesirea(session):
 
 
 def intreabaMotivul(session, dupa):
-	"""Dupa Rosu + Da: "De ce oprești?", o singura intrebare, optionala. dupa(cod) primeste codul (MOTIVE_OM) sau "" la
-	EXIT, la timp sau cand fereastra nu se poate deschide; oprirea se face oricum (nu e o a doua confirmare)."""
+	"""After Red + Yes: "Why are you stopping?", a single, optional question. after(code) receives the code (MOTIVE_OM) or
+	"" at EXIT, at time or when the window cannot be opened; stopping is done anyway (not a second confirmation)."""
 	coduri = [c for c, _e in MOTIVE_OM]
 	try:
 		from Screens.MessageBox import MessageBox
@@ -2230,5 +2489,5 @@ def intreabaMotivul(session, dupa):
 
 
 def motivOprire(cod):
-	"""Motivul pentru server si jurnal: "de om (ecran)" sau "de om (ecran): terminat"."""
+	"""Reason for server and log: "by user (screen)" or "by user (screen): finished"."""
 	return "de om (ecran): %s" % cod if cod else "de om (ecran)"

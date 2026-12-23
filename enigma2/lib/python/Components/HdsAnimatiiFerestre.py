@@ -2,27 +2,27 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsAnimatiiFerestre.py: animatia ferestrelor (HDSatelit 0.7.4): setarea si alegerea ecranelor care o primesc.
+# HdsAnimatiiFerestre.py: window animation (HDSatelit 0.7.4): setting and choosing the screens that receive it.
 #
-# Desenul: pe receptoarele a caror placa video stie animatii (/proc/stb/fb/animation_*: unele Vu+ si Gigablue) le face placa,
-# ca in OE-Alliance; pe celelalte (SF8008, Viper 4K si restul) le deseneaza enigma2 (lib/gdi/hdsanimatie.h,
-# lib/gui/ewidgetdesktop.cpp). Ambele drumuri trec prin aceleasi doua functii, setAnimation_current si setAnimation_speed
-# (main/enigma.cpp), pe care le cheama si pluginul AnimationSetup din OE-Alliance; de aceea setarea foloseste chiar cheile
-# lui: config.misc.window_animation_default (0 oprita, 1 aparitie treptata, 7 alunecare scurta, 2 marire usoara: numerele
-# placii, simplefade, slidedrop, simplezoom) si config.misc.window_animation_speed (viteza AnimationSetup: 27 rapida ~150 ms,
-# 20 normala 200 ms, 16 lenta 250 ms). Randurile: Setari > Interfata > OSD Preferences (data/setup.xml, „usage”); in web,
-# aceeasi pagina /settings?id=usage.
+# Drawing: on receivers whose video card supports animations (/proc/stb/fb/animation_*: some Vu+ and Gigablue) the card
+# does it, like in OE-Alliance; on others (SF8008, Viper 4K and the rest) enigma2 draws it (lib/gdi/hdsanimatie.h,
+# lib/gui/ewidgetdesktop.cpp). Both paths pass through the same two functions, setAnimation_current and setAnimation_speed
+# (main/enigma.cpp), which the AnimationSetup plugin from OE-Alliance also calls; that is why the setting uses its
+# very keys: config.misc.window_animation_default (0 off, 1 fade in, 7 slide drop, 2 simple zoom: card numbers,
+# simplefade, slidedrop, simplezoom) and config.misc.window_animation_speed (AnimationSetup speed: 27 fast ~150 ms, 20
+# normal 200 ms, 16 slow 250 ms). Rows: Settings > Interface > OSD Preferences (data/setup.xml, "usage"); in web,
+# the same page /settings?id=usage.
 #
-# Ce ecrane: numai cele deschise modal din alt ecran (Session.open, mytest.py), deci meniurile, setarile, listele, mesajele
-# cu intrebare. NU: primul ecran si ecranele de dinainte de bara canalului (pornirea, asistentul), bara canalului si
-# playerul (la zap nicio intarziere), lista de canale si ghidul (se deschid si se inchid la fiecare schimbare de canal),
-# ecranele cu imagine video in ele (PiP, previzualizarea), ecranele care cer singure fara animatie (tema: animationMode="off",
-# animationPaused="1"; pluginurile: setAnimationMode(0); clasa: hdsFaraAnimatie = True). Ferestrele aratate fara
-# Session.open (volumul, mesajele scurte, subtitrarile, bara la zap) nu au animatie niciodata. O tasta apasata in timpul
-# animatiei o termina imediat (main/enigma.cpp).
+# Which screens: only those opened modally from another screen (Session.open, mytest.py), so menus, settings, lists,
+# question messages. NOT: the first screen and screens before the channel bar (boot, assistant), channel bar
+# and player (no delay on zap), channel list and guide (they open and close on every channel change), screens
+# with video in them (PiP, preview), screens that request themselves without animation (theme: animationMode="off",
+# animationPaused="1"; plugins: setAnimationMode(0); class: hdsFaraAnimatie = True). Windows shown without
+# Session.open (volume, short messages, subtitles, zap bar) never have animation. A key pressed during animation
+# ends it immediately (main/enigma.cpp).
 #
-# Din fabrica: OPRITA pe toate receptoarele (Eduard, 19.11.2026: "default sa fie dezactivate, si sa se poata activa din meniu");
-# pana la 0.7.7 era pornita (aparitie treptata) pe ARM. Cine a ales de mana un fel il pastreaza. Masurarile: STADIU-AN-ANIMATII-FERESTRE.md (uneltele noastre).
+# Factory default: OFF on all receivers (Eduard, 19.11.2026: "default should be disabled, and be able to be activated from
+# the menu"); until 0.7.7 it was on (fade) on ARM. Whoever chose a type manually keeps it. Measurements: STADIU-AN-ANIMATII-FERESTRE.md (our tools).
 
 import os
 import random
@@ -31,16 +31,16 @@ from Components.config import ConfigSelection, config
 
 try:
 	from enigma import setAnimation_current, setAnimation_speed, getDesktop, eVideoWidget
-except ImportError:		# probele de pe PC fara enigma
+except ImportError:		# probes on PC without enigma
 	setAnimation_current = setAnimation_speed = getDesktop = None
 	eVideoWidget = None
 
-# numele claselor (si ale celor mostenite) care nu primesc animatie
+# names of classes (and inherited ones) that do not receive animation
 FARA_ANIMATIE = frozenset((
-	"InfoBar", "MoviePlayer", "InfoBarShowHide",		# bara canalului si playerul: nicio intarziere la zap
-	"ChannelSelectionBase", "EPGSelection", "GraphMultiEPG", "NumberZap",	# se deschid la fiecare schimbare de canal
-	"Standby", "StandbyScreen", "TryQuitMainloop",		# ecranul se stinge sau interfata reporneste
-	"Wizard", "WizardLanguage",				# pornirea
+	"InfoBar", "MoviePlayer", "InfoBarShowHide",		# channel bar and player: no delay on zap
+	"ChannelSelectionBase", "EPGSelection", "GraphMultiEPG", "NumberZap",	# they open on every channel change
+	"Standby", "StandbyScreen", "TryQuitMainloop",		# screen turns off or interface restarts
+	"Wizard", "WizardLanguage",				# boot
 	"PictureInPicture", "PiPSetup", "SubtitleDisplay", "Volume", "Toast",
 ))
 
@@ -121,7 +121,7 @@ def initConfig():
 
 
 def dupaInchidere():
-	"""Session.processDelay, la sfarsit (ecranul de dedesubt e aratat, callback-ul a rulat): desenul merge mai departe"""
+	"""Session.processDelay, at the end (screen underneath is shown, callback has run): drawing continues"""
 	if getDesktop is not None:
 		try:
 			getDesktop(0).hdsAnimatieElibereaza()
@@ -144,7 +144,7 @@ def _areVideo(ecran):
 	if eVideoWidget is None:
 		return False
 	try:
-		elemente = list(ecran.values()) + list(getattr(ecran, "renderer", None) or [])
+		elemente = list(dict.values(ecran) if isinstance(ecran, dict) else ecran.values()) + list(getattr(ecran, "renderer", None) or [])
 	except Exception:
 		return False
 	for e in elemente:
@@ -154,9 +154,9 @@ def _areVideo(ecran):
 
 
 def potrivit(session, ecran):
-	"""True = ecranul deschis acum cu Session.open poate avea animatie (vezi lista din capul fisierului)"""
+	"""True = screen opened now with Session.open can have animation (see list at top of file)"""
 	if not session.dialog_stack:
-		return False		# primul ecran (bara canalului) sau ecranele pornirii, deschise inainte de ea
+		return False		# first screen (channel bar) or startup screens, opened before it
 	try:
 		from Screens.InfoBar import InfoBar
 		if InfoBar.instance is None:
@@ -180,13 +180,13 @@ def _faraPas():
 
 
 def laDeschidere(session, ecran):
-	"""Session.open si execDialog, dupa ce ecranul a fost facut si inainte sa fie aratat: animatia lui (0x11) sau nimic (0;
-	atunci nici ecranul de dedesubt nu porneste animatia, cand se ascunde)"""
+	"""Session.open and execDialog, after the screen was created and before it is shown: its animation (0x11) or nothing (0;
+	then the screen underneath also doesn't start animation when hidden)"""
 	instanta = getattr(ecran, "instance", None)
 	if instanta is None or not hasattr(instanta, "setAnimationMode"):
 		return
 	try:
-		ales = instanta.getAnimationMode()		# -1 = nici tema, nici pluginul n-au ales
+		ales = instanta.getAnimationMode()		# -1 = neither theme nor plugin chose
 		if not potrivit(session, ecran):
 			instanta.setAnimationMode(0)
 			ales = 0
@@ -204,8 +204,8 @@ def laDeschidere(session, ecran):
 
 
 def laInchidere(session, ecran):
-	"""Session.close, inainte ca ecranul sa fie ascuns: schimbarea care urmeaza e o inchidere; desenul asteapta pana ce
-	processDelay arata ecranul de dedesubt (dupaInchidere), ca inchiderea sa fie un singur pas"""
+	"""Session.close, before the screen is hidden: the following change is a close; the drawing waits until processDelay
+	shows the screen underneath (dupaInchidere), so that the closing is a single step"""
 	instanta = getattr(ecran, "instance", None)
 	if instanta is None or getDesktop is None or not hasattr(instanta, "getAnimationMode"):
 		return
@@ -215,9 +215,9 @@ def laInchidere(session, ecran):
 			if config.misc.window_animation_default.value == "199":
 				fel = getattr(ecran, "_hdsAnimationEffect", "1")
 				setAnimation_current(int(fel if fel in dict(alegeri()) else "1"))
-			getDesktop(0).hdsAnimatieTine()		# numai la o inchidere cu animatie: lista, ghidul se sting pe loc
+			getDesktop(0).hdsAnimatieTine()		# only on closing with animation: list, guide turn off immediately
 			getDesktop(0).hdsAnimatieInchidere()
 		else:
-			_faraPas()		# ecranul inchis n-are animatie: nici cel de dedesubt, cand reapare
+			_faraPas()		# closed screen has no animation: neither does the one underneath, when it reappears
 	except Exception as eroare:
 		print("[HdsAnimatiiFerestre] %r" % eroare)

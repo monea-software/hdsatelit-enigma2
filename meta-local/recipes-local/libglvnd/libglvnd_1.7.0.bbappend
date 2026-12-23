@@ -25,3 +25,9 @@ REQUIRED_DISTRO_FEATURES:remove:hdszss = "opengl glvnd"
 PACKAGECONFIG:hdszss = "egl gles2"
 RRECOMMENDS:${PN}:remove:hdszss = "virtual-libegl-icd"
 RPROVIDES:${PN}:append:hdszss = " virtual-egl virtual-libgles2"
+
+# MOD2212A (22.12.2026): Miraclebox Premium Mini (inihde), as on the Zgemma Star family above.
+REQUIRED_DISTRO_FEATURES:remove:inihde = "opengl glvnd"
+PACKAGECONFIG:inihde = "egl gles2"
+RRECOMMENDS:${PN}:remove:inihde = "virtual-libegl-icd"
+RPROVIDES:${PN}:append:inihde = " virtual-egl virtual-libgles2"

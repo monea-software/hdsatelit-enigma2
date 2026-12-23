@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Curatarea zilnica, aleasa separat de golirea manuala a cache-urilor."""
+"""Daily cleanup, chosen separately from manual cache emptying."""
 import os
 import math
 import re
@@ -43,7 +43,7 @@ def alege(da):
 
 
 def curataProgramari(timer, acum=None):
-	"""Numai lista incheiata; pastreaza repetitiile, cele dezactivate si istoricul recent."""
+	"""Only the finished list; keeps repetitions, disabled ones, and recent history."""
 	limita = (time.time() if acum is None else acum) - ZILE * 86400
 	vechi = list(timer.processed_timers)
 	def pastreaza(t):
@@ -65,7 +65,7 @@ def curataProgramari(timer, acum=None):
 
 
 def fisiereDeschise(proc="/proc"):
-	"""Numai inode-urile, fara nume de fisiere sau continut."""
+	"""Only inodes, no filenames or content."""
 	rez = set()
 	for pid in os.listdir(proc):
 		if not pid.isdigit():
@@ -84,7 +84,7 @@ def fisiereDeschise(proc="/proc"):
 
 
 def curataJurnale(foldere, deschise, acum=None, rotite=False):
-	"""Fisiere de cadere proprii, regulate, inchise, fara urmarirea legaturilor."""
+	"""Own crash files, regular, closed, without following links."""
 	limita = (time.time() if acum is None else acum) - ZILE * 86400
 	nr = 0
 	for folder in set(foldere):

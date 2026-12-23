@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #ifndef __lib_python_connections_h
 #define __lib_python_connections_h
 
@@ -18,7 +18,7 @@ public:
 	void callPython(SWIG_PYOBJECT(ePyObject) tuple);
 #ifndef SWIG
 	PyObject *getSteal(bool clear=false);
-	/* HDSatelit: are macar o functie Python legata (eRCMapper nu opreste tastele fara ascultator) */
+	/* HDSatelit: has at least one Python function bound (eRCMapper does not stop keys without a listener) */
 	bool hasPython() { return m_list && PyList_Size(m_list) > 0; }
 #endif
 	PyObject *get();
@@ -31,8 +31,8 @@ inline PyObject *PyFrom(int v)
 
 inline PyObject *PyFrom(const char *c)
 {
-	/* HDSatelit: un sir care nu e UTF-8 bun (de exemplu numele unui dispozitiv taiat la jumatatea
-	   unui caracter) dadea NULL in tuplu; acum caracterele stricate se inlocuiesc, iar NULL nu mai iese */
+	/* HDSatelit: a string that is not good UTF-8 (e.g., a device name cut in the middle of a
+	   character) gave NULL in the tuple; now broken characters are replaced, and NULL no longer comes out */
 	PyObject *r = c ? PyUnicode_DecodeUTF8(c, (Py_ssize_t)strlen(c), "replace") : NULL;
 	if (!r)
 	{
@@ -58,7 +58,7 @@ inline PyObject *PyFrom(const std::pair<const char*, int> &p)
 	return r;
 }
 
-/* Ia referintele valorilor. Un esec nu ajunge ca NULL in callback. */
+/* Take value references. A failure does not arrive as NULL in the callback. */
 inline PyObject *signalArgs(std::initializer_list<PyObject *> values)
 {
 	PyObject *args = PyTuple_New(values.size());
@@ -86,28 +86,38 @@ inline PyObject *signalArgs(std::initializer_list<PyObject *> values)
 }
 
 /*
- * PSIGNAL_DUPA_PYTHON (HDSatelit, FXC1, 28.11.2026; JRN1 A2, sf8008 0.7.9, semnal 11 la enigma2+0x12e0b4): o functie Python
- * chemata de semnal poate elibera chiar obiectul care tine semnalul. ePicLoad.PictureData: functia pozei sterge sau
- * inlocuieste obiectul ePicLoad (in jurnal "[Picload] decode thread ... got quit msg", "thread joined" chiar inainte de
- * cadere), iar dupa intoarcere emiterea sigc de mai jos citea semnalul din memoria eliberata. Cand semnalul nu are si
- * functii C++ legate (aflat INAINTE de Python), nu mai e nimic de chemat dupa Python, deci nu se mai atinge obiectul.
- * Cu functii C++ legate purtarea ramane cea de pana acum.
+ * PSIGNAL_DUPA_PYTHON (HDSatelit, FXC1, 28.11.2026; JRN1 A2, sf8008 0.7.9, signal 11 at enigma2+0x12e0b4): a Python function called
+ * by the signal can free the very object holding the signal. ePicLoad.PictureData: the picture function deletes or replaces
+ * the ePicLoad object (in the log "[Picload] decode thread ... got quit msg", "thread joined" right before the crash), and
+ * after returning the sigc emission below read the signal from the freed memory. When the signal does not also have C++
+ * functions bound (found BEFORE Python), there is nothing left to call after Python, so the object is no longer touched.
+ * With C++ functions bound, the behavior remains as before.
  */
+/* Native emitters can enter with a detached Python thread state. Acquire
+ * before converting arguments and release after the last Python reference,
+ * even on allocation failure. Native slots keep the caller's original state.
+ * Never attach a detached thread once CPython starts finalizing. */
 template <class R>
 class PSignal0: public PSignal, public sigc::signal<R()>
 {
 public:
 	R operator()()
 	{
-		if (m_list)
+		if (m_list && Py_IsInitialized()
+#if PY_VERSION_HEX >= 0x030D0000
+			&& !Py_IsFinalizing()
+#endif
+		)
 		{
-			const bool cpp = !this->empty(); /* FXC1: citit inaintea functiilor Python (vezi PSIGNAL_DUPA_PYTHON) */
+			const bool cpp = !this->empty(); /* FXC1: read before Python functions (see PSIGNAL_DUPA_PYTHON) */
+			const PyGILState_STATE gil = PyGILState_Ensure();
 			PyObject *pArgs = signalArgs({});
 			if (pArgs)
 			{
 				callPython(pArgs);
 				Org_Py_DECREF(pArgs);
 			}
+			PyGILState_Release(gil);
 			if (!cpp)
 				return R();
 		}
@@ -121,15 +131,21 @@ class PSignal1: public PSignal, public sigc::signal<R(V0)>
 public:
 	R operator()(V0 a0)
 	{
-		if (m_list)
+		if (m_list && Py_IsInitialized()
+#if PY_VERSION_HEX >= 0x030D0000
+			&& !Py_IsFinalizing()
+#endif
+		)
 		{
-			const bool cpp = !this->empty(); /* FXC1: citit inaintea functiilor Python (vezi PSIGNAL_DUPA_PYTHON) */
+			const bool cpp = !this->empty(); /* FXC1: read before Python functions (see PSIGNAL_DUPA_PYTHON) */
+			const PyGILState_STATE gil = PyGILState_Ensure();
 			PyObject *pArgs = signalArgs({PyFrom(a0)});
 			if (pArgs)
 			{
 				callPython(pArgs);
 				Org_Py_DECREF(pArgs);
 			}
+			PyGILState_Release(gil);
 			if (!cpp)
 				return R();
 		}
@@ -143,15 +159,21 @@ class PSignal2: public PSignal, public sigc::signal<R(V0, V1)>
 public:
 	R operator()(V0 a0, V1 a1)
 	{
-		if (m_list)
+		if (m_list && Py_IsInitialized()
+#if PY_VERSION_HEX >= 0x030D0000
+			&& !Py_IsFinalizing()
+#endif
+		)
 		{
-			const bool cpp = !this->empty(); /* FXC1: citit inaintea functiilor Python (vezi PSIGNAL_DUPA_PYTHON) */
+			const bool cpp = !this->empty(); /* FXC1: read before Python functions (see PSIGNAL_DUPA_PYTHON) */
+			const PyGILState_STATE gil = PyGILState_Ensure();
 			PyObject *pArgs = signalArgs({PyFrom(a0), PyFrom(a1)});
 			if (pArgs)
 			{
 				callPython(pArgs);
 				Org_Py_DECREF(pArgs);
 			}
+			PyGILState_Release(gil);
 			if (!cpp)
 				return R();
 		}
@@ -165,15 +187,21 @@ class PSignal3: public PSignal, public sigc::signal<R(V0, V1, V2)>
 public:
 	R operator()(V0 a0, V1 a1, V2 a2)
 	{
-		if (m_list)
+		if (m_list && Py_IsInitialized()
+#if PY_VERSION_HEX >= 0x030D0000
+			&& !Py_IsFinalizing()
+#endif
+		)
 		{
-			const bool cpp = !this->empty(); /* FXC1: citit inaintea functiilor Python (vezi PSIGNAL_DUPA_PYTHON) */
+			const bool cpp = !this->empty(); /* FXC1: read before Python functions (see PSIGNAL_DUPA_PYTHON) */
+			const PyGILState_STATE gil = PyGILState_Ensure();
 			PyObject *pArgs = signalArgs({PyFrom(a0), PyFrom(a1), PyFrom(a2)});
 			if (pArgs)
 			{
 				callPython(pArgs);
 				Org_Py_DECREF(pArgs);
 			}
+			PyGILState_Release(gil);
 			if (!cpp)
 				return R();
 		}

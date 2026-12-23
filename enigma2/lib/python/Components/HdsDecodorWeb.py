@@ -1,35 +1,35 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""HdsDecodorWeb: decodorul placii dat cu imprumut navigatorului HbbTV, pentru <video> si <audio> HTML5 (video HTML5).
+"""HdsDecodorWeb: board decoder lent to the browser navigator HbbTV, for <video> and <audio> HTML5 (video HTML5).
 
-DE CE: filmele aplicatiilor HbbTV 2.0 vin prin elementul <video>. WebKit-ul cu video (stratul oe-build/meta-video, quirk-ul
-"hdsdvb" din peticul 0009) le reda prin dvbvideosink si dvbaudiosink, adica pe acelasi decodor ca si canalul. Procesul web
-ruleaza ca hdsnav (fara root) si nu poate deschide /dev/dvb/adapter0/video0 si audio0 (root:root 0660); enigma2 ii da dreptul
-numai cat tine imprumutul si numai dupa ce a oprit canalul.
+WHY: HbbTV 2.0 application movies come through the <video> element. WebKit with video (oe-build/meta-video layer, "hdsdvb" quirk
+from patch 0009) plays them through dvbvideosink and dvbaudiosink, i.e., on the same decoder as the channel. Web process runs
+as hdsnav (no root) and cannot open /dev/dvb/adapter0/video0 and audio0 (root:root 0660); enigma2 gives it the right only as
+long as the loan lasts and only after it stopped the channel.
 
-PROTOCOLUL (socket UNIX, randuri ASCII de cel mult RAND_MAXIM octeti, terminate cu "\\n"; capatul WebKit: GStreamerHdsDvbDecoder):
-  WebKit -> enigma2: "cere"                 decodorul, la crearea primului sink;
-                     "fereastra X Y L I"    dreptunghiul elementului, in puncte CSS ale paginii de 1280x720;
-                     "gata"                 sink-urile s-au inchis (dispozitivele sunt inchise), imprumutul s-a terminat.
-  enigma2 -> WebKit: "ok" (decodorul e al lui) sau "nu <motiv>" (atunci WebKit da MEDIA_ERR_DECODE, fara sa atinga placa).
-Un singur client odata; uid-ul lui (SO_PEERCRED) trebuie sa fie cel al lui hdsnav. Legatura inchisa = "gata".
+PROTOCOL (UNIX socket, ASCII lines of at most RAND_MAXIM bytes, terminated with "\\n"; WebKit end: GStreamerHdsDvbDecoder):
+  WebKit -> enigma2: "ask" decoder, at the creation of the first sink;
+                     "window X Y W H" rectangle of the element, in CSS points of the 1280x720
+                     page; "ready" sinks closed (devices are closed), loan finished. enigma2 -> WebKit: "ok"
+  (decoder is his) or "no <reason>" (then WebKit gives MEDIA_ERR_DECODE, without touching the board). One
+client at a time; his uid (SO_PEERCRED) must be that of hdsnav. Connection closed = "ready".
 
-DREPTUL: chgrp hdsnav pe video0 si audio0 cat tine imprumutul (modul ramane 0660), inapoi root la sfarsit. Un descriptor
-deja deschis nu se poate lua inapoi, deci la sfarsit (si la iesirea aplicatiei) procesele lui hdsnav care mai tin
-dispozitivele deschise primesc SIGKILL (ia_inapoi), dar numai dupa ce au avut TERMEN_ELIBERARE_S sa le inchida singure.
+RIGHT: chgrp hdsnav on video0 and audio0 for the duration of the loan (mode remains 0660), back to root at the end. An
+already open descriptor cannot be taken back, so at the end (and on application exit) hdsnav processes that still
+hold devices open receive SIGKILL (ia_inapoi), but only after they had TERMEN_ELIBERARE_S to close them themselves.
 
-NAV11 (0.8.0, AS262, Vu+ Solo SE): un proces web omorat cat filmul lui e pe decodor nu mai face VIDEO_STOP si nici nu da
-sursa inapoi demuxului (cum face enigma2 in eTSMPEGDecoder::finishShowSinglePic); pe Broadcom MIPS canalul pornit dupa el
-a dus la un Oops in driver (NEXUS_Playpump_ClosePidChannel) si la repornirea receptorului. De aceea: ia_inapoi asteapta
-intai eliberarea curata, iar dupa o oprire fortata cu filmul pe decodor canalul porneste abia cand nu mai tine nimeni
-altul decat enigma2 dispozitivele (tinute_de_altii, HdsNavigator/ecrane.py).
+NAV11 (0.8.0, AS262, Vu+ Solo SE): a web process killed while its movie is on the decoder no longer does VIDEO_STOP and does
+not give the source back to the demux (as enigma2 does in eTSMPEGDecoder::finishShowSinglePic); on Broadcom MIPS the channel
+started after it led to an Oops in the driver (NEXUS_Playpump_ClosePidChannel) and receiver reboot. Therefore: ia_inapoi
+waits first for clean release, and after a forced stop with the movie on the decoder the channel starts only when no
+one but enigma2 holds the devices (tinute_de_altii, HdsNavigator/ecrane.py).
 
-MEMORIA ES (numai HiSilicon cu showiframe, lib/dvb/hdspazavideo.h): fara maparea de 34611200 octeti prima scriere in video0
-sau audio0 e un Oops al nucleului; atunci raspunsul e "nu memorie" (verificarea o face Components/HdsHbbtvPornire.Mediu cu
+ES MEMORY (only HiSilicon with showiframe, lib/dvb/hdspazavideo.h): without 34611200 bytes mapping, the first write to video0
+or audio0 is a kernel Oops; then the response is "no memory" (check is done by Components/HdsHbbtvPornire.Mediu with
 HdsMemorieDriver.mapareEs()).
 
-Partea de sus nu importa enigma: se probeaza pe PC (teste/test_hbbtv_video_a_075.py)."""
+Top part does not import enigma: tested on PC (tests/test_hbbtv_video_a_075.py)."""
 
 from __future__ import absolute_import
 
@@ -48,32 +48,32 @@ ACK_DEADLINE_S = 5.0  # Same deadline as the WebKit decoder loan peer; a late su
 TAMPON_MAXIM = 4 * RAND_MAXIM
 CERE, FEREASTRA, GATA, INCHIS = "cere", "fereastra", "gata", "inchis"
 OPRIRE_DISPONIBILA = "oprire-disponibila"
-# NAV11: cat asteapta ia_inapoi ca procesele ramase cu dispozitivele sa le inchida singure (fara niciun semnal: procesul
-# web n-are tratare de SIGTERM, deci orice semnal e la fel de necurat ca SIGKILL), si pasul verificarii. Fara procese
-# ramase nu se asteapta deloc (cazul obisnuit: "gata" vine dupa inchiderea dispozitivelor).
+# NAV11: how long ia_inapoi waits for processes left with devices to close them themselves (without any signal: web
+# process has no SIGTERM handling, so any signal is as unclean as SIGKILL), and the check step. Without remaining
+# processes, it does not wait at all (usual case: "ready" comes after closing devices).
 TERMEN_ELIBERARE_S = 2.0
 PAS_ELIBERARE_S = 0.1
-# mediul navigatorului cu decodor (lansator.py, modul HbbTV): quirk-ul, gaura, limita decodarii, filmele fara cache pe disc si
-# plafonul tampoanelor Media Source Extensions (receptorul are ~400 MB liberi; WebKit le tine in memorie)
+# browser environment with decoder (lansator.py, HbbTV module): quirk, hole, decoding limit, movies without disk cache
+# and Media Source Extensions buffer ceiling (receiver has ~400 MB free; WebKit keeps them in memory)
 MEDIU_NAVIGATOR = (("WEBKIT_GST_QUIRKS", "hdsdvb"), ("WEBKIT_GST_HOLE_PUNCH_QUIRK", "hdsdvb"),
 	("WEBKIT_GST_VIDEO_DECODING_LIMIT", "1920x1080@60"), ("WPE_SHELL_DISABLE_MEDIA_DISK_CACHE", "1"),
 	("MSE_MAX_BUFFER_SIZE", "video:30M,audio:4M,text:1M"))
-# numai in modul HbbTV, langa cele de sus: filmele DASH date direct in <video src=".mpd">, ca la televizoarele HbbTV 2.0
-# (mediatecile HbbTV 2.0: src = manifestul .mpd). WebKit 2.54 le stie numai cu aceasta variabila (GStreamerRegistryScanner, altfel
-# MEDIA_ERR_SRC_NOT_SUPPORTED); demuxerul (dashdemux2) e in imagine. HLS (WEBKIT_GST_ENABLE_HLS_SUPPORT) NU: cu segmente
-# MPEG-TS filmul se opreste dupa primele cadre pe placa (probat pe Octagon), iar fara el aplicatiile aleg alt drum.
+# HbbTV mode only, next to the top ones: DASH movies fed directly into <video src=".mpd">, like HbbTV 2.0 TVs (HbbTV 2.0 media
+# libraries: src = .mpd manifest). WebKit 2.54 only recognizes them with this variable (GStreamerRegistryScanner, otherwise MEDIA_ERR_SRC_NOT_SUPPORTED);
+# the demuxer (dashdemux2) is in the image. HLS (WEBKIT_GST_ENABLE_HLS_SUPPORT) NO: with MPEG-TS segments, the movie stops
+# after the first frames on the board (tested on Octagon), and without it, applications choose a different path.
 MEDIU_HBBTV_FLUXURI = (("WEBKIT_GST_ENABLE_DASH_SUPPORT", "1"),)
 
 
-# navigatorul fara imprumut (modul obisnuit, al modulului de acces, HbbTV fara serverul imprumutului), cu WebKit-ul cu
-# video: sink-urile placii scoase din registrul GStreamer al procesului (rangul NONE: autoaudiosink si playbin nu le mai
-# aleg), ca un sunet sau o imagine decodate pe procesor sa nu ajunga in audio0/video0 fara imprumut (pe HiSilicon, fara
-# maparea memoriei ES, prima scriere e un Oops al nucleului)
+# Browser without borrowing (normal mode, access module, HbbTV without the borrowing server), with the WebKit with video:
+# board sinks removed from the process's GStreamer registry (NONE rank: autoaudiosink and playbin no longer select them),
+# so that audio or video decoded on the processor does not reach audio0/video0 without borrowing (on HiSilicon, without
+# ES memory mapping, the first write is a kernel Oops).
 MEDIU_FARA_PLACA = (("GST_PLUGIN_FEATURE_RANK", "dvbaudiosink:NONE,dvbvideosink:NONE"),)
 
 
 BIBLIOTECA_WEBKIT = "/usr/lib/libWPEWebKit-2.0.so.1"
-SEMN_QUIRK = b"HDS_DECODOR"          # numele variabilei citite de quirk-ul hdsdvb (peticul 0009 al WebKit-ului)
+SEMN_QUIRK = b"HDS_DECODOR"          # Name of the variable read by the hdsdvb quirk (WebKit patch 0009).
 CALE_ENV = "/usr/bin/env"
 _cache_video = {}
 _in_cautare = set()
@@ -81,7 +81,7 @@ _recuperare = None
 
 
 def recupereazaLaPornire(uid):
-	"""Curatarea proceselor ramase si biblioteca mare, pe un singur lucrator."""
+	"""Cleaning up remaining processes and the large library, on a single worker."""
 	global _recuperare
 	if _recuperare is not None:
 		return
@@ -100,7 +100,7 @@ def recupereazaLaPornire(uid):
 		import _thread
 		_thread.start_new_thread(lucru, ())
 	except Exception as eroare:
-		# Nu lansam navigatorul peste o recuperare care nu a putut porni.
+		# Do not launch the browser over a recovery that failed to start.
 		cerere.update(gata=True, eroare=type(eroare).__name__)
 		_jurnal("recuperarea la pornire: %s" % cerere["eroare"])
 
@@ -114,14 +114,14 @@ def _jurnal(text):
 
 
 def webkit_cu_video(cale=BIBLIOTECA_WEBKIT, env=CALE_ENV, numai_stiut=False):
-	"""True numai cand WebKit-ul instalat are quirk-ul hdsdvb (video HTML5 pe placa) si /usr/bin/env exista. Fara ele
-	imprumutul nu porneste deloc, deci imaginile cu WebKit-ul fara video pornesc navigatorul HbbTV ca pana acum. Cautarea
-	in biblioteca (~60 MB, citita pe bucati; ~0,9 s pe Viper 4K V20) se face o data pentru fiecare fisier (dispozitiv, inod, marime,
-	data), pe un fir separat la pornirea enigma2 (cauta_in_fundal). numai_stiut=True (firul enigma2): fara cautare; cat
-	raspunsul nu e stiut inca (cautarea de la pornire nu s-a terminat, sau biblioteca s-a schimbat de atunci) intoarce None,
-	NU False: cine porneste navigatorul il trateaza ca pe True (serverul imprumutului si mediul quirk-ului, sau sink-urile
-	placii scoase), fiindca pe un WebKit fara video ele nu schimba nimic, iar pe unul cu video lipsa lor ar lasa filmul sa
-	scrie in video0/audio0 fara imprumut (navigatorul aplicatiilor e root)."""
+	"""True only when the installed WebKit has the hdsdvb quirk (HTML5 video on board) and /usr/bin/env exists. Without
+	them, the borrowing does not start at all, so images with WebKit without video start the HbbTV browser as before. The
+	library search (~60 MB, read in chunks; ~0.9 s on Viper 4K V20) is performed once for each file (device, inode, size, date), on
+	a separate thread at enigma2 startup (cauta_in_fundal). numai_stiut=True (enigma2 thread): no search; as long as
+	the answer is not known yet (startup search has not finished, or the library has changed since then) it returns None,
+	NOT False: whoever starts the browser treats it as True (borrowing server and quirk environment, or board sinks removed),
+	because on a WebKit without video they change nothing, and on one with video their absence would let the movie write
+	to video0/audio0 without borrowing (application browser is root)."""
 	try:
 		if not os.path.exists(env):
 			return False
@@ -134,8 +134,8 @@ def webkit_cu_video(cale=BIBLIOTECA_WEBKIT, env=CALE_ENV, numai_stiut=False):
 				_cache_video.clear()
 				_cache_video[cheie] = stiut
 		if cheie not in _cache_video and numai_stiut:
-			# cautarea de la pornire inca merge, sau alt fisier decat cel cautat atunci (actualizare, montare peste el):
-			# cautarea pleaca pe firul ei (o singura data pe fisier), urmatoarea aplicatie are raspunsul
+			# Startup search still running, or a different file than the one searched then (update, mount over it):
+			# search starts on its thread (once per file), the next application has the answer.
 			if cheie not in _in_cautare:
 				cauta_in_fundal(cale, env)
 			return None
@@ -150,18 +150,18 @@ def webkit_cu_video(cale=BIBLIOTECA_WEBKIT, env=CALE_ENV, numai_stiut=False):
 		return False
 
 
-# PRF0312B (03.12.2026): cautarea se facea cu mmap.find, care tine lacatul global Python pe toata biblioteca (~60 MB, cu
-# citirea paginilor de pe disc): pe ZGEMMA H8.2H Plus firul interfetei a stat ~2,6 s in pornirea modulelor (24 de mostre
-# ale firului principal, toate la intrarea intr-o functie, asteptand lacatul). Acum fisierul se citeste pe bucati: read lasa
-# lacatul cat asteapta discul, find pe o bucata il tine cateva milisecunde. Raspunsul se tine minte si in RAM (/tmp, pierdut
-# la repornirea receptorului), pentru acelasi fisier (cale, dispozitiv, inod, marime, data), deci o repornire a interfetei
-# nu mai citeste biblioteca deloc. Rezultatul e acelasi ca inainte.
+# PRF0312B (03.12.2026): search was done with mmap.find, which holds the global Python lock over the entire library (~60
+# MB, with reading pages from disk): on ZGEMMA H8.2H Plus the interface thread spent ~2.6 s in module startup (24 samples
+# of the main thread, all at the entry to a function, waiting for the lock). Now the file is read in chunks: read releases
+# the lock while waiting for the disk, find on a chunk holds it for a few milliseconds. The answer is also cached in RAM
+# (/tmp, lost on receiver reboot), for the same file (path, device, inode, size, date), so an interface restart no longer
+# reads the library at all. The result is the same as before.
 CACHE_VIDEO_TMP = "/tmp/hds-webkit-video"
 BUCATA_CAUTARE = 1 << 20
 
 
 def _cautaInFisier(cale, semn, bucata=BUCATA_CAUTARE):
-	"""True cand semn apare in fisier (si peste granita dintre doua bucati)."""
+	"""True when sign appears in the file (and across the boundary between two chunks)."""
 	n = len(semn)
 	coada = b""
 	with open(cale, "rb") as f:
@@ -179,7 +179,7 @@ def _cheieText(cheie):
 
 
 def _raspunsTmp(cheie, cale=None):
-	"""Raspunsul tinut minte in /tmp pentru acelasi fisier, sau None (si pentru un fisier stricat: atunci se cauta iar)."""
+	"""Answer cached in /tmp for the same file, or None (also for a corrupted file: then it searches again)."""
 	try:
 		with open(cale or CACHE_VIDEO_TMP, "rb") as f:
 			rand = f.read(4096).decode("utf-8", "surrogateescape").split("\n")
@@ -204,8 +204,8 @@ def _tineMinteTmp(cheie, gasit, cale=None):
 
 
 def cauta_in_fundal(cale=BIBLIOTECA_WEBKIT, env=CALE_ENV):
-	"""webkit_cu_video() pe un fir separat (la pornirea enigma2), ca firul enigma2 sa gaseasca raspunsul gata. Cat merge,
-	fisierul e in _in_cautare (webkit_cu_video(numai_stiut=True) nu mai porneste alt fir pentru el)."""
+	"""webkit_cu_video() on a separate thread (at enigma2 startup), so the enigma2 thread finds the answer ready. While running,
+	the file is in _in_cautare (webkit_cu_video(numai_stiut=True) no longer starts another thread for it)."""
 	import threading
 	try:
 		reala = os.path.realpath(cale)
@@ -228,8 +228,8 @@ def cauta_in_fundal(cale=BIBLIOTECA_WEBKIT, env=CALE_ENV):
 
 
 def citeste_rand(rand):
-	"""Un rand de la WebKit -> (comanda, argumente) sau None (rand gresit: se ignora). argumente: () sau, la fereastra, cele
-	4 texte (le verifica HdsHbbtvPornire.fereastra_valida)."""
+	"""A line from WebKit -> (command, arguments) or None (bad line: ignored). arguments: () or, for the window, the 4
+	texts (verified by HdsHbbtvPornire.fereastra_valida)."""
 	if isinstance(rand, bytes):
 		if len(rand) > RAND_MAXIM:
 			return None
@@ -247,24 +247,29 @@ def citeste_rand(rand):
 	return None
 
 
-def mediu_navigator(cale_socket, hbbtv=False):
-	"""Prefixul "/usr/bin/env VAR=..." al navigatorului cu decodor, sau [] cand calea nu e buna. hbbtv=True (modul HbbTV)
-	adauga MEDIU_HBBTV_FLUXURI (DASH in <video src>)."""
-	if not isinstance(cale_socket, str) or not cale_socket.startswith("/tmp/") or len(cale_socket) > 100 or \
-			any(c in cale_socket for c in " \t\r\n=\"'\\"):
+def socket_valid(cale):
+	return (isinstance(cale, str) and cale.startswith("/tmp/") and len(cale) <= 100
+		and not any(c in cale for c in " \t\r\n=\"'\\"))
+
+
+def mediu_navigator(cale_socket, hbbtv=False, youtube_uhd=False):
+	"""Build the decoder environment for one process. HbbTV keeps its own DASH and resolution policy."""
+	if not socket_valid(cale_socket):
 		return []
 	mediu = MEDIU_NAVIGATOR + (MEDIU_HBBTV_FLUXURI if hbbtv else ())
+	if youtube_uhd and not hbbtv:
+		mediu = tuple((k, "3840x2160@60" if k == "WEBKIT_GST_VIDEO_DECODING_LIMIT" else v) for k, v in mediu)
 	return ["/usr/bin/env", "HDS_DECODOR=" + cale_socket] + ["%s=%s" % kv for kv in mediu]
 
 
 def mediu_fara_placa():
-	"""Prefixul "/usr/bin/env GST_PLUGIN_FEATURE_RANK=..." al navigatorului cu WebKit-ul cu video, dar fara imprumut."""
+	"""Prefix "/usr/bin/env GST_PLUGIN_FEATURE_RANK=..." of the browser with WebKit with video, but without borrowing."""
 	return [CALE_ENV] + ["%s=%s" % kv for kv in MEDIU_FARA_PLACA]
 
 
 def da_drept(da, gid, dispozitive=DISPOZITIVE, chown=None):
-	"""da=True: grupul dispozitivelor devine gid (hdsnav); False: inapoi root. -> True daca toate s-au schimbat. La un
-	esec cand se da, cele schimbate se pun inapoi (nimic pe jumatate)."""
+	"""da=True: device group becomes gid (hdsnav); False: back to root. -> True if all changed. On failure
+	when giving, the changed ones are reverted (nothing halfway)."""
 	chown = chown or os.chown
 	facute = []
 	for d in dispozitive:
@@ -288,8 +293,8 @@ ORICE_UID = object()
 
 def procese_cu_dispozitive(uid, dispozitive=DISPOZITIVE, proc="/proc", listdir=None, readlink=None, uid_proces=None,
 		exclus=()):
-	"""PID-urile proceselor cu uid-ul dat (ORICE_UID: oricare) care tin deschis unul din dispozitive (/proc/<pid>/fd/*),
-	fara cele din exclus."""
+	"""PIDs of processes with the given uid (ORICE_UID: any) that hold one of the devices open (/proc/<pid>/fd/*), excluding
+	those in exclus."""
 	listdir = listdir or os.listdir
 	readlink = readlink or os.readlink
 	uid_proces = uid_proces or (lambda cale: os.stat(cale).st_uid)
@@ -317,15 +322,15 @@ def procese_cu_dispozitive(uid, dispozitive=DISPOZITIVE, proc="/proc", listdir=N
 
 
 def tinute_de_altii(dispozitive=DISPOZITIVE, exclus=None, **cautare):
-	"""NAV11: PID-urile proceselor (orice utilizator) care tin deschis video0/audio0, fara enigma2 (exclus, implicit
-	procesul de acum). Lista goala = decodorul e liber pentru canal."""
+	"""NAV11: PIDs of processes (any user) that hold video0/audio0 open, excluding enigma2 (excluded, default
+	current process). Empty list = decoder is free for the channel."""
 	if exclus is None:
 		exclus = (os.getpid(),)
 	return procese_cu_dispozitive(ORICE_UID, dispozitive, exclus=tuple(exclus), **cautare)
 
 
 def nume_procese(pids, proc="/proc"):
-	"""NAV11: "pid(nume),..." pentru jurnal (numele din /proc/<pid>/comm), ca sa se vada cine tine decodorul."""
+	"""NAV11: "pid(name),..." for the log (names from /proc/<pid>/comm), to see who holds the decoder."""
 	rez = []
 	for p in pids:
 		try:
@@ -337,10 +342,10 @@ def nume_procese(pids, proc="/proc"):
 
 
 def ia_inapoi(uid, dispozitive=DISPOZITIVE, chown=None, omoara=None, termen_s=None, dormi=None, ceas=None, **cautare):
-	"""Sfarsitul imprumutului (si iesirea aplicatiei): grupul inapoi root; procesele lui uid care mai tin dispozitivele
-	deschise au intai termen_s (TERMEN_ELIBERARE_S) sa le inchida singure (NAV11: fara niciun semnal, ca sink-ul sa
-	apuce VIDEO_STOP), iar cele care tot le tin primesc SIGKILL. Fara procese ramase nu se asteapta deloc.
-	-> PID-urile oprite cu SIGKILL."""
+	"""End of loan (and application exit): group back to root; uid processes that still hold devices open first have
+	termen_s (TERMEN_ELIBERARE_S) to close them themselves (NAV11: without any signal, so the sink can catch VIDEO_STOP),
+	and those that still hold them receive SIGKILL. Without remaining processes, it does not wait at all.
+	-> PIDs stopped with SIGKILL."""
 	omoara = omoara or os.kill
 	dormi = dormi or time.sleep
 	ceas = ceas or getattr(time, "monotonic", time.time)
@@ -368,7 +373,7 @@ def ia_inapoi(uid, dispozitive=DISPOZITIVE, chown=None, omoara=None, termen_s=No
 
 
 def uid_client(conexiune):
-	"""uid-ul procesului de la celalalt capat (SO_PEERCRED: struct ucred = pid, uid, gid), sau None."""
+	"""uid of the process at the other end (SO_PEERCRED: struct ucred = pid, uid, gid), or None."""
 	try:
 		date = conexiune.getsockopt(socket.SOL_SOCKET, getattr(socket, "SO_PEERCRED", 17), struct.calcsize("3i"))
 		return struct.unpack("3i", date)[1]
@@ -377,22 +382,22 @@ def uid_client(conexiune):
 
 
 class Ascultator(object):
-	"""Ce afla enigma2 (Components/HdsHbbtvPornire.Controlor). Metodele sunt chemate pe firul enigma2."""
+	"""What enigma2 learns (Components/HdsHbbtvPornire.Controlor). Methods are called on the enigma2 thread."""
 
 	def laDecodorCere(self):
-		"""-> True (decodorul e dat: canalul oprit, dreptul dat) sau motivul refuzului (un cuvant)."""
+		"""-> True (decoder is given: channel stopped, right granted) or the reason for refusal (one word)."""
 		return "nefacut"
 
 	def laDecodorFereastra(self, argumente):
-		"""Dreptunghiul elementului (cele 4 texte, inca neverificate)."""
+		"""Element rectangle (the 4 texts, not yet verified)."""
 
 	def laDecodorGata(self):
-		"""Imprumutul s-a terminat (gata sau legatura inchisa)."""
+		"""Borrowing ended (done or connection closed)."""
 
 
 class Server(object):
-	"""Serverul imprumutului. notificator(fd, functie) -> obiect cu stop() (in enigma2 eSocketNotifier, vezi Mediu);
-	uid_permis: uid-ul lui hdsnav; gid_dosar: grupul dosarului si al socketului (hdsnav)."""
+	"""Borrowing server. notifier(fd, function) -> object with stop() (in enigma2 it is eSocketNotifier, see
+	Mediu); uid_permis: hdsnav's uid; gid_dosar: folder and socket group (hdsnav)."""
 
 	def __init__(self, asculta, notificator, uid_permis, gid_dosar=None, cale=CALE_SOCKET, fabrica=None, uid_peer=None,
 			chown=None):
@@ -403,22 +408,22 @@ class Server(object):
 		self.cale = cale
 		self.fabrica = fabrica or (lambda: socket.socket(socket.AF_UNIX, socket.SOCK_STREAM))
 		self.uid_peer = uid_peer or uid_client
-		self.chown = chown              # None: os.chown, luat la chemare (pe PC os.chown nu exista)
+		self.chown = chown              # None: os.chown, taken at call (on PC os.chown does not exist).
 		self._s = self._ns = None
 		self._c = self._nc = None
 		self._buf = b""
 		self.imprumutat = False
 		self.poate_opri = False
-		self._refuz_spus = None         # HBW1: ultimul refuz scris in jurnal (o data pe motiv schimbat)
+		self._refuz_spus = None         # HBW1: last refusal written to the log (once per changed reason).
 
 	def _refuz(self, motiv, text):
-		"""HBW1 (AS244, Lanus): refuzurile serverului ("nu ocupat") lasa un rand in jurnal, o data pe motiv schimbat."""
+		"""HBW1 (AS244, Lanus): server refusals ("not busy") leave a line in the log, once per changed reason."""
 		if getattr(self, "_refuz_spus", None) != motiv:
 			self._refuz_spus = motiv
 			_jurnal("cerere refuzata (%s): %s" % (motiv, text))
 
 	def porneste(self):
-		"""Dosarul (root:hdsnav 0750), socketul (0660) si ascultarea. -> calea socketului sau None."""
+		"""Folder (root:hdsnav 0750), socket (0660) and listening. -> socket path or None."""
 		try:
 			d = os.path.dirname(self.cale)
 			if not os.path.isdir(d):
@@ -482,10 +487,10 @@ class Server(object):
 			c.close()
 			return
 		if self._c is not None:
-			# YTF0612A: la trecerea de la un film la altul (reclama -> film: alt pipeline, deci "gata" pe legatura veche si
-			# imediat o legatura noua cu "cere") ambele pot fi gata in acelasi poll al enigma2, iar notificatoarele se cheama
-			# in ordinea descriptorilor (eMainloop: std::map), deci intai socketul de ascultare: legatura noua era refuzata cu
-			# "nu ocupat" (filmul primea eroare de decodare) desi cea veche se terminase. Intai se citeste ce a ramas pe ea.
+			# YTF0612A: when switching from one movie to another (ad -> movie: different pipeline, so "done" on the old connection
+			# and immediately a new connection with "request") both can be done in the same enigma2 poll, and notifiers are called
+			# in the order of descriptors (eMainloop: std::map), so first the listening socket: new connection was refused with
+			# "not busy" (movie received decoding error) even though the old one had finished. First, read what remains on it.
 			self.citeste_ramase()
 		if self._c is not None:
 			self._refuz("ocupat", "alt proces web tine legatura")
@@ -497,7 +502,7 @@ class Server(object):
 		self._nc = self.notificator(c.fileno(), self._laDate)
 
 	def _laDate(self, *_):
-		"""-> True cand s-a citit ceva (date sau sfarsitul legaturii), False cand nu era nimic de citit."""
+		"""-> True when something was read (data or end of connection), False when there was nothing to read."""
 		c = self._c
 		if c is None:
 			return False
@@ -520,9 +525,9 @@ class Server(object):
 		return True
 
 	def citeste_ramase(self, maxim=16):
-		"""NAV11: citeste pe loc ce a trimis WebKit si n-a ajuns inca la notificator ("gata", legatura inchisa), ca
-		enigma2 sa stie sigur daca filmul mai tine decodorul inainte sa trimita vreun semnal sau sa porneasca canalul.
-		-> self.imprumutat dupa citire."""
+		"""NAV11: read on the spot what WebKit sent and hasn't reached the notifier yet ("done", connection closed), so
+		enigma2 knows for sure if the movie still holds the decoder before sending any signal or starting the channel. ->
+		self.imprumutat after reading."""
 		for _i in range(maxim):
 			if self._c is None or not self._laDate():
 				break

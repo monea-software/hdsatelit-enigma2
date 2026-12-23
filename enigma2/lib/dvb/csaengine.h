@@ -1,6 +1,6 @@
 /* SoftCSA (software descrambling of CSA-ALT with libdvbcsa). GPL-2.0-only.
  * Authors: WXbet, Betacentauri, 2026.
- * Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+ * Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #ifndef __dvbcsaengine_h
 #define __dvbcsaengine_h
 
@@ -101,6 +101,8 @@ struct eDVBStreamHealth
 	uint64_t input_bytes = 0, engine = 0;
 	int64_t input_ms = 0, wait_start_ms = 0, wait_end_ms = 0, wait_total_ms = 0;
 	bool waiting = false, decoder_wait = false;
+	// Input before software processing: +PID for repeated usable starts, -PID for repeated broken clear starts.
+	int video_input = 0;
 };
 
 class eDVBStreamObservation
@@ -108,6 +110,7 @@ class eDVBStreamObservation
 public:
 	void input(int len);
 	void engine(uint64_t identity);
+	void videoStart(int pid, bool usable);
 	void wait(bool active, bool decoder = false);
 	bool snapshot(eDVBStreamHealth &health) const;
 private:
@@ -115,6 +118,8 @@ private:
 	std::atomic<int64_t> m_input_ms{0}, m_wait_start{0}, m_wait_end{0}, m_wait_total{0};
 	std::atomic<unsigned> m_sequence{0};
 	std::atomic<bool> m_waiting{false}, m_decoder_wait{false};
+	std::atomic<int> m_video_input{0};
+	int m_video_pid = 0, m_bad_starts = 0, m_good_starts = 0; // recorder thread only
 };
 
 /* Scoped on the recorder thread, including waits inside descramble(). Restoring
@@ -149,7 +154,8 @@ public:
 	bool init();
 
 	// Static helpers
-	static bool isAvailable() { csa_load_library(); return g_csa_api.available; }
+	static std::atomic<bool> dmxCsa;
+	static bool isAvailable() { return !dmxCsa.load() && csa_load_library(); }
 	static int getBatchSize();
 	static std::string getLibraryName();
 	static std::string getLibraryPath();

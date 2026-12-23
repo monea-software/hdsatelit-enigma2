@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Functiile imaginii, deschise din meniul potrivit si din web.
+"""Image functions, opened from appropriate menu and web.
 
-Ecranul, lista de setari si salvarea raman ale pachetului original.
-Nu importam pluginul la simpla citire a meniului.
+Screen, settings list and saving remain of original package. We
+do not import the plugin on simple menu read.
 """
 
 import importlib
@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 
 
 def _(text):
-    """Traducere la folosire, inclusiv dupa schimbarea limbii meniului."""
+    """Translation upon use, including after changing the menu language."""
     try:
         from builtins import _ as translate
     except ImportError:
@@ -23,7 +23,7 @@ def _(text):
 
 
 def N_(text):
-    """Marcaj de catalog pentru textele traduse abia la afisare."""
+    """Catalog marker for texts translated only at display time."""
     return text
 
 FUNCTII = {
@@ -38,7 +38,7 @@ _deschise = {}
 
 
 def disponibil(cheie, radacina=""):
-	"""Numai cu pachetul din manifest si cu ecranul instalat pe model."""
+	"""Only with package from manifest and screen installed on model."""
 	from Components.HdsPluginuriImagine import pluginImagine
 	date = FUNCTII.get(cheie)
 	if date is None or not pluginImagine(date[0], radacina):
@@ -53,7 +53,7 @@ def disponibil(cheie, radacina=""):
 
 
 def deschide(session, cheie):
-	"""Deschide ecranul original, inclusiv confirmarile si revenirea lui."""
+	"""Opens original screen, including its confirmations and return."""
 	if not disponibil(cheie):
 		raise ValueError(_("Funcția nu este disponibilă pe acest receptor."))
 	if cheie == "marcaje":
@@ -82,7 +82,7 @@ def deschide(session, cheie):
 
 
 def ecranCurent(session, cheie):
-	"""Webul poate modifica numai ecranul sau, cat timp este in fata."""
+	"""Web can modify only its screen, as long as it is in front."""
 	ecran = _deschise.get(cheie)
 	if ecran is not None and getattr(session, "current_dialog", None) is ecran:
 		return ecran
@@ -90,7 +90,7 @@ def ecranCurent(session, cheie):
 
 
 def ecranDeschis(session, cheie):
-	"""Ecranul detinut de acest adaptor, inclusiv sub confirmarea lui."""
+	"""Screen owned by this adapter, including under its confirmation."""
 	ecran = _deschise.get(cheie)
 	if ecran is None:
 		return None
@@ -118,7 +118,7 @@ def incheie(session, cheie, salveaza):
 
 
 def schimba(session, cheie, nr, semn, text, S):
-	"""Aceeasi setare ConfigElement, cu notificatorii ecranului original."""
+	"""Same ConfigElement setting, with original screen notificators."""
 	ecran = ecranCurent(session, cheie)
 	lista = randuri(ecran)
 	if ecran is None or nr < 0 or nr >= len(lista) or len(lista[nr]) < 2:
@@ -165,7 +165,7 @@ def _editorMarcaje(session):
 
 
 def marcaje(session):
-	"""Lista reala a editorului, fara recitire care ar muta selectia de pe televizor."""
+	"""Actual editor list, without re-read that would move selection on TV."""
 	ecran = _editorMarcaje(session)
 	modul = importlib.import_module("Plugins.Extensions.HdsCutListEditor.plugin")
 	nume = modul._numeTip()
@@ -176,7 +176,7 @@ def marcaje(session):
 
 
 def actiuneMarcaje(session, operatie, pts=None, tip=None):
-	"""Metodele editorului original pastreaza scrierea si confirmarile lui."""
+	"""Original editor methods keep its writing and confirmations."""
 	ecran = _editorMarcaje(session)
 	if operatie == "adauga-marcaj":
 		ecran._adaugaMarcaj()

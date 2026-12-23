@@ -2,16 +2,16 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# TempFanControl.py: ecranul „Ventilatorul”: temperatura placii, turatia si purtarea ventilatorului. Cod propriu, scris de
-# la zero (0.8.0, RW1).
+# TempFanControl.py: "Fan" screen: board temperature, speed, and fan behavior. Custom code, written from
+# scratch (0.8.0, RW1).
 #
 # Shared state comes from Components/HdsVentilator.py. Default keeps the current driver values;
-# pe modelele care au de unde, si „Turație maximă” sau „Pornit mereu”, salvate si scrise la VERDE. Valorile se citesc din
-# nou la 3 secunde cat e deschis ecranul. Components/FanControl.py (nucleul) nu se mai importa de aici.
+# on supported models, "Max speed" or "Always on" are also saved and written on GREEN. Values are re-read every 3
+# seconds while the screen is open. Components/FanControl.py (kernel) is no longer imported from here.
 #
-# Numele „TempFanControl” are panoul gata in skin-ul HDSatelit (HDSatelit/skin.xml): lista „config” in stanga, randurile
-# SensorFanText0-9 si SensorTempText0-5 in dreapta, fiecare ascuns cand nu e folosit (conditional=).
-# In web: /fan (Plugins/Extensions/HdsWebControl/ventilator_web.py), cu aceleasi alegeri.
+# The "TempFanControl" name has the panel ready in the HDSatelit skin (HDSatelit/skin.xml): "config" list on the left,
+# SensorFanText0-9 and SensorTempText0-5 rows on the right, each hidden when not in use (conditional=).
+# In web: /fan (Plugins/Extensions/HdsWebControl/ventilator_web.py), with the same choices.
 
 from .Screen import Screen
 from Components.ActionMap import ActionMap
@@ -26,7 +26,7 @@ REIMPROSPATARE_MS = 3000
 
 
 def randuriVentilator(s):
-	"""Textele din dreapta, sus: ce face ventilatorul acum (din stare(), fara scrieri)."""
+	"""Texts on the right, top: what the fan is doing now (from state(), without writes)."""
 	if s.get("eroare"):
 		return [_("Eroare la citirea ventilatorului:"), s["eroare"]]
 	if s.get("incarcare"):

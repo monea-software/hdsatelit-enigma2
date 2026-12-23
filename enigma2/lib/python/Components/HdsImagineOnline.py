@@ -2,51 +2,56 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsImagineOnline.py: imaginea completa a receptorului, luata de pe internet direct pe stick, cu o singura apasare.
-# Fereastra e Screens/HdsImagineOnline.py, pagina web HdsWebControl/imagine_online_web.py; amandoua citesc si pornesc
-# totul de aici (o singura stare, o singura lucrare odata). Acelasi fisier merge si in pachetul-punte de pe imaginile
-# vechi (0.6.x), unde sta intr-un plugin, langa MediuImagine.py si HdsReinstalare.py (de aceea _modul si _mediu).
+# HdsImagineOnline.py: complete receiver image, taken from the internet directly to the stick, with a single press.
+# The window is Screens/HdsImagineOnline.py, web page HdsWebControl/imagine_online_web.py; both read and start
+# everything from here (one state, one job at a time). The same file works in the bridge package on old images
+# (0.6.x), where it stays in a plugin, next to MediuImagine.py and HdsReinstalare.py (hence _module and _mediu).
 #
-# Drumul, numai dupa „Da” (sau singur in standby):
-#   1. lista imaginilor: <server>/feed/<canal>/imagini.json, primita numai cu imagini.json.sig de langa ea, verificata pe
-#      octetii primiti cu cheile feedului (Components/HdsSemnatura.py, scopul imagini.json). Modelul e machinebuild= din
-#      /etc/hdsatelit-model; versiunea aleasa e cea mai mare, numai mai noua decat cea de acum;
-#   2. locul: tinta_scriere citeste /proc/cmdline. Se scrie numai locul din care ruleaza imaginea, dat explicit programului
-#      de scriere. Din 0.7.7 si locul de pe stick al pornirii multiple si locurile kexec, ca „Imagine nouă de pe stick”
-#      (HdsSoftwareUpdate.tintaScrierii). De pe un disc fara pornire multipla sau dintr-o asezare necunoscuta nu se scrie;
-#   3. descarcarea pe stick (hdsatelit/imagine-noua/<fisier>.partial), cu reluare (Range). Fara stick (MIG0312A, 03.12.2026)
-#      numai in locul intern sigur (Tools/MediuImagine, LOCUL INTERN: partitia userdata intreaga, in afara locului scris),
-#      numai la „Da” (niciodata din standby) si numai pentru o imagine care stie sa ia copia de acolo la prima pornire
-#      („loc_intern”: true in lista semnata). Fara niciunul sau cu loc putin nu porneste;
-#   4. fisierul se citeste inapoi de pe stick (cache-ul golit), mai mare sau cu alta suma = sters si oprire; apoi cele patru
-#      fisiere ale pachetului in dosarul curat, marcajul de model si sumele din el (Components/HdsPazaModel.py);
-#   5. copia completa pe stick (Components/HdsCopieSetari.fa_copia), recitita; o copie cazuta opreste tot. La prima
-#      pornire o pune la loc HdsCopieSetari.pornire din enigma2.sh, fara intrebari;
-#   6. simularea, cu aceleasi argumente; rezultatul trebuie sa numeasca exact fisierele si locul. Chiar inainte de
-#      scriere: inregistrarile, mediul, marcajul, fisierele neschimbate, locul;
-#   7. scrierea, intr-o sesiune noua: init 4 opreste tot grupul de procese al lui enigma2.sh. Programul reporneste singur.
-#   8. la pornirea urmatoare se compara versiunea si locul cu cele scrise pe stick inainte (scriere.json); din MIG0312A si
-#      baza scrisa (version= din /etc/hdsatelit-model) cu versiunea imaginii scrise, ca o scriere cazuta pe o punte (unde
-#      enigma2 arata deja 0.8.0) sa nu treaca drept buna. Acolo ramane si identitatea copiei facute la pasul 5, ca prima
-#      pornire sa o aleaga exact.
-# Orice nepotrivire inseamna oprire fara scriere, cu un mesaj simplu; descarcarea ramasa se reia de unde a ramas.
+# The path, only after "Yes" (or alone in standby):
+#   1. image list: <server>/feed/<channel>/imagini.json, received only with imagini.json.sig next to it, verified on
+#      received bytes with feed keys (Components/HdsSemnatura.py, purpose of imagini.json). Model is machinebuild=
+#      from /etc/hdsatelit-model; chosen version is the highest, only newer than current;
+#   2. location: tinta_scriere reads /proc/cmdline. Only the location from which the image runs is written, explicitly given
+#      to the writing program. From 0.7.7 and the multi-boot stick location and kexec locations, as "New image from stick"
+#      (HdsSoftwareUpdate.tintaScrierii). From a disk without multi-boot or from an unknown layout it is not written;
+#   3. download to stick (hdsatelit/imagine-noua/<file>.partial), with resume (Range). Without stick (MIG0312A, 03.12.2026) only in
+#      safe internal location (Tools/MediuImagine, INTERNAL LOCATION: entire userdata partition, outside written location), only
+#      at "Yes" (never from standby) and only for an image that knows how to take the copy from there at first boot
+#      ("loc_intern": true in signed list). Without either or with little space it does not start;
+#   4. file is read back from stick (cache cleared), larger or with different sum = deleted and stop; then the
+#      four package files in the clean folder, model mark and sums in it (Components/HdsPazaModel.py);
+#   5. complete copy to stick (Components/HdsCopieSetari.fa_copia), re-read; a failed copy stops everything. At first
+#      boot HdsCopieSetari.pornire puts it back from enigma2.sh, without questions;
+#   6. simulation, with same arguments; result must name exactly the files and location. Just before
+#      writing: recordings, environment, mark, unchanged files, location;
+#   7. writing, in a new session: init 4 stops the entire enigma2.sh process group. Program restarts itself.
+#   8. at the next startup, the version and location are compared with those written on the stick before (scriere.json); from MIG0312A
+#      and the written base (version= from /etc/hdsatelit-model) with the version of the written image, so a write failed on a bridge
+#      (where enigma2 already shows 0.8.0) does not pass as good. The identity of the copy made at step 5 also remains there, so the
+#      first startup chooses it exactly.
+# Any mismatch means stop without writing, with a simple message; the remaining download resumes from where it left off.
 #
-# TREAPTA (MIG0312A, 03.12.2026): baza noua e treapta obligatorie. Imaginea se alege fata de BAZA SCRISA, nu
-# fata de versiunea care ruleaza (pe punti enigma2 e deja 0.8.0 peste o baza 0.7.x): o imagine de pe o linie x.y mai noua
-# decat baza scrisa e treapta, se alege linia urmatoare (cea mai mica mai noua), iar in ea cea mai noua versiune; treapta
-# bate oferta din feed (pachetele nu schimba baza) si se pune numai la „Da”, niciodata singura din standby. Pe receptoarele cu
-# memorie NAND (meniul nu scrie arhivele lor) refuzul vine inainte de descarcare (motiv_forma), cu calea de pe site; Vu+ 4K
-# ramane ca inainte (arhiva se descarca pe stick si ramane acolo, cu mesaj). Unde imaginea nu se poate pune din meniu
-# (treapta_fara_meniu), fereastra singura nu propune treapta, ci versiunea din feed, ca inainte.
+# STEP (MIG0312A, 03.12.2026): the new base is a mandatory step. The image is chosen against the WRITTEN BASE, not
+# against the running version (on bridges enigma2 is already 0.8.0 over a 0.7.x base): an image from an x.y line newer than the written
+# base is a step, the next line is chosen (the smallest newer one), and in it the newest version; the step beats the feed offer
+# (packages do not change the base) and is applied only at "Yes", never alone from standby. On receivers with NAND memory (the menu does
+# not write their archives) the refusal comes before the download (motiv_forma), with the path from the site; Vu+ 4K remains as before
+# (archive is downloaded to the stick and stays there, with a message). Where the image cannot be installed from the menu
+# (treapta_fara_meniu), the window alone does not propose the step, but the version from the feed, as before.
 #
-# Marcajul si sumele raman si dupa lista semnata: lista spune ce a publicat serverul, marcajul spune ca pachetul e al
-# acestui receptor. Fisierul nu importa nimic din enigma la incarcare (probele de pe PC: teste/test_imagine_online_*.py).
+# KERNEL STEP (PUB2112A, 22.12.2026): packages do not change the kernel or the board driver. Where the whole image has newer ones (4 ZGEMMA
+# builds: 4.4.35 -> 4.4.176), its entry in the signed list says "nucleu"; a receiver that already runs this version from packages, over
+# another kernel, gets the image as a step of the same kind: the written base is brought up to date, only at "Yes". With NAND memory the
+# window says so and shows the way by stick.
 #
-# Imaginile altor echipe: aici nu sta niciun nume si nicio adresa. Un plugin le da cu inregistreaza_imagini (vezi acolo) si
-# le scoate cu scoate_imagini. Se arata numai cand omul intra in fereastra din meniu sau in pagina web, intr-o sectiune a lor,
-# cu starea „Neverificată”; nu apar singure si nu se pun niciodata din standby. Dupa OK vine avertismentul, cu „Nu” ales.
-# De la paza raman: numai pe stick, locul care ruleaza, copia completa, simularea stricta. Ce nu se poate cere de la ele:
-# marcajul de model si sumele din el; o suma data de plugin se verifica, iar un marcaj gasit in arhiva se respecta.
+# The mark and sums remain even after the signed list: the list says what the server published, the mark says the package
+# belongs to this receiver. The file imports nothing from enigma at load (PC tests: tests/test_imagine_online_*.py).
+#
+# Other teams' images: no name or address stays here. A plugin gives them with inregistreaza_imagini (see there) and removes them with
+# scoate_imagini. They are shown only when the user enters the menu window or the web page, in a section of theirs, with the "Unverified"
+# status; they do not appear alone and are never installed from standby. After OK comes the warning, with "No" chosen. From the guard
+# remain: only on the stick, the running location, the complete copy, the strict simulation. What cannot be requested from them:
+# the model mark and the sums in it; a sum given by the plugin is verified, and a mark found in the archive is respected.
 
 import errno
 import hashlib
@@ -68,19 +73,19 @@ try:
 	from urllib.parse import urlsplit
 	from urllib.error import HTTPError, URLError
 	from http.client import HTTPException
-except ImportError:  # Python 2 (probe vechi)
+except ImportError:  # Python 2 (old tests)
 	from urllib2 import Request, urlopen, HTTPError, URLError, build_opener, HTTPRedirectHandler
 	from urlparse import urlsplit
 	from httplib import HTTPException
 
 
 def N_(text):
-	"""Marcheaza un text pentru xgettext (--keyword=N_) fara sa-l traduca acum."""
+	"""Mark a text for xgettext (--keyword=N_) without translating it now."""
 	return text
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi pe PC."""
+	"""Translation enigma2 (_ function from builtins), or the text itself on PC."""
 	try:
 		return _(text)  # noqa: F821
 	except NameError:
@@ -104,12 +109,12 @@ FOLDER_CURAT = ".hds-actualizare-extrasa"
 SUBCALE_UPDATE = ("e2", "update")
 NUME_MARCAJ = "hdsatelit-model"
 NUME_PACHET = ("kernel.bin", "rootfs.tar.bz2", "imageversion", NUME_MARCAJ)
-# Arhivele Vu+ 4K: kernel_auto.bin este normalizat dupa poarta de model si loc.
+# Vu+ 4K archives: kernel_auto.bin is normalized by model gate and location.
 NUME_NUCLEU_VUPLUS = "kernel_auto.bin"
-# arhivele familiei Zgemma H9 (h9se/, h9combo/, h9combose/) au nucleul in uImage; primite numai cu marcajul nostru in
-# acelasi dosar, sub cheia kernel.bin (PUB0512C, 05.12.2026)
+# Zgemma H9 family archives (h9se/, h9combo/, h9combose/) have kernel in uImage; received only with our mark in
+# same folder, under kernel.bin key (PUB0512C, 05.12.2026)
 NUME_NUCLEU_UIMAGE = "uImage"
-# arhivele receptoarelor cu memorie NAND de pe site (MIG0312A): meniul nu le scrie, raman pe stick (_nume_din_zip)
+# archives of receivers with NAND memory from site (MIG0312A): menu does not write them, they remain on stick (_nume_din_zip)
 NUME_FARA_MENIU = ("kernel_cfe_auto.bin", "root_cfe_auto.bin", "rootfs.ubi")
 CALE_PROGRAM = "/usr/bin/ofgwrite"
 NUME_JURNAL_STICK = "hds-actualizare-jurnal.txt"
@@ -149,14 +154,14 @@ _RX_URL = re.compile(r"^https?://[A-Za-z0-9.-]+(?::[0-9]{1,5})?/[^\s?#]*\.zip(?:
 LUNI = (N_("ianuarie"), N_("februarie"), N_("martie"), N_("aprilie"), N_("mai"), N_("iunie"), N_("iulie"), N_("august"),
 	N_("septembrie"), N_("octombrie"), N_("noiembrie"), N_("decembrie"))
 
-# ce se poate spune omului; un singur rand de fiecare, fara cuvinte tehnice
+# what can be told to user; one line each, no technical words
 T_DA = N_("Da, actualizează")
 T_NU = N_("Nu acum")
 T_IMAGINE = N_("Există o imagine nouă pentru receptorul tău: %s. Acum ai %s. O instalez acum? Canalele și setările tale rămân.")
 T_VERSIUNE = N_("Există o versiune nouă pentru receptorul tău: %s. Acum ai %s. O instalez acum? Canalele și setările tale rămân.")
-# IMN0512A (05.12.2026): treapta pe o punte. Meniurile (pachetele) arata deja versiunea oferita, iar „Acum ai 0.7.1” singur parea o
-# imagine mai veche (asa a crezut si agentul nostru de asistenta). Fraza de sus spune ce scrie imaginea noua; dedesubt, de ce
-# meniurile arata altceva. Pe pagina web cele doua stau una dupa alta.
+# IMN0512A (05.12.2026): step on a bridge. Menus (packages) already show offered version, and "Now you have 0.7.1" alone seemed
+# an older image (that's what our support agent also thought). Top phrase says what new image writes; below, why menus
+# show something else. On web page the two stand one after another.
 T_IMAGINE_PUNTE = N_("Imagine nouă pentru receptorul tău: %(noua)s. Ea aduce la zi imaginea de bază, care e încă %(baza)s. O instalez acum? Canalele și setările tale rămân.")
 T_PUNTE_EXPLICA = N_("Meniurile sunt deja %(meniu)s, venite prin actualizări; numai imaginea de bază scrisă pe receptor a rămas %(baza)s.")
 T_FARA_STICK = N_("Pune un stick USB și apasă din nou.")
@@ -170,7 +175,7 @@ T_NESEMNATA = N_("Lista imaginilor nu e semnată de HD Satelit. Nu s-a instalat 
 T_FARA_FISIER = N_("Imaginea nouă nu se găsește pe server. Încearcă mai târziu.")
 T_NEPOTRIVIT = N_("Imaginea descărcată nu se potrivește. Nu s-a instalat nimic. Apasă din nou ca s-o descarc iar.")
 T_ALT_RECEPTOR = N_("Imaginea nu este pentru acest receptor. Nu s-a instalat nimic.")
-# Arhiva Vu+ refuzata de poarta ramane pe stick, iar omul afla ce trebuie verificat.
+# Vu+ archive refused by gate remains on stick, and user finds out what must be checked.
 T_VUPLUS_PE_STICK = N_("Imaginea nouă este pe stick, în dosarul %s. Nu s-a instalat nimic.")
 T_VUPLUS = N_("Modelul sau locul de instalare nu a putut fi confirmat. Pornește imaginea din locul pe care vrei să îl "
 	"înlocuiești și verifică din nou. Pentru o copie completă veche, fă o copie nouă din Copia completă a imaginii.")
@@ -179,9 +184,9 @@ T_FARA_COPIE = N_("Copia setărilor nu s-a putut face pe stick. Nu s-a instalat 
 T_SIMULARE = N_("Verificarea de dinainte de instalare n-a ieșit bine. Nu s-a instalat nimic.")
 T_OPRIT = N_("Oprit. Nu s-a instalat nimic. Dacă apeși din nou, descărcarea continuă de unde a rămas.")
 T_NESCRIS = N_("Imaginea nouă nu s-a instalat. Receptorul a rămas pe %s.")
-# IMN0512A (06.12.2026): pe o punte meniurile (Despre) arata deja versiunea noua, deci „a rămas pe 0.7.7” singur le contrazice
+# IMN0512A (06.12.2026): on a bridge menus (About) already show new version, so "remained on 0.7.7" alone contradicts them
 T_NESCRIS_PUNTE = N_("Imaginea nouă nu s-a instalat și nu s-a schimbat nimic: imaginea de bază a rămas %(baza)s, iar meniurile tot %(meniu)s.")
-# MIG0312A: fara stick, in locul intern sigur (memoria receptorului, in afara locului scris)
+# MIG0312A: without stick, in safe internal location (receiver memory, outside written location)
 T_FARA_LOC_INTERN = N_("În memoria receptorului nu e destul loc pentru imaginea nouă: trebuie %d MB liberi. Pune un stick USB "
 	"și apasă din nou.")
 T_INTERN_STRICAT = N_("Memoria receptorului nu s-a putut folosi pentru imaginea nouă. Nu s-a instalat nimic. Pune un stick USB "
@@ -207,8 +212,8 @@ T_FEED_PORNIT = N_("Instalez actualizarea. Canalele, setările și pluginurile r
 T_FEED_OCUPAT = N_("Așteaptă să se termine operația de acum.")
 T_COPIE_CERUTA = N_("Setările din copia făcută înainte de instalare se pun la loc acum. Interfața repornește o dată, când receptorul e liber.")
 T_COPIE_LIPSA = N_("Introdu stickul folosit la instalare. Setările se vor pune singure la loc.")
-# identitatea copiei asteptate, cand dupa o scriere buna copia nu era pe niciun stick (in dosarul restaurarii, ca sa ramana si
-# dupa repornire); se cauta la fiecare VERIFICARE_COPIE_MS, pana apare stickul
+# ID of the expected copy, when after a successful write the copy was not on any USB stick (in the restore folder, to persist
+# after reboot); searched at every VERIFICARE_COPIE_MS until the stick appears.
 FIS_COPIE_ASTEPTATA = "copie-asteptata.json"
 VERIFICARE_COPIE_MS = 30000
 T_STANDBY = N_("Actualizare singură în standby")
@@ -224,17 +229,17 @@ T_STRAINA_DA = N_("Da, continuă")
 VALORI_STANDBY = (("amandoua", N_("imaginea și pachetele")), ("majore", N_("numai imaginea")), ("minore", N_("numai pachetele")),
 	("oprita", N_("oprită")))
 
-# rezultatele cautarii
+# search results
 NECAUTAT, LA_ZI, OFERTA, LOC_STRAIN, FARA_RETEA, FARA_RASPUNS, NESEMNATA, EROARE = (
 	"necautat", "la-zi", "oferta", "loc-strain", "fara-retea", "fara-raspuns", "nesemnata", "eroare")
 
-# radacina receptorului (probele dau un receptor fals) si adresa serverului
+# Receiver root (probes return a fake receiver) and server address.
 RADACINA = None
-# fereastra (in punte o pune pluginul, altfel Screens/HdsImagineOnline.py)
+# Window (the plugin places it in the bridge, otherwise Screens/HdsImagineOnline.py).
 ECRAN = None
 PAZA_PROPRIE = False
-# imaginea are feedul ei (porneste(session, cu_feed=True)): cautarea citeste si stare.json al feedului si alege intre
-# imaginea completa si actualizarea din feed (alege_oferta); in puntea de pe 0.6.x ramane False
+# The image has its own feed (starts(session, cu_feed=True)): the search reads the feed's stare.json and chooses
+# between the full image and the feed update (alege_oferta); remains False in the 0.6.x bridge.
 CU_FEED = False
 
 
@@ -243,7 +248,7 @@ def _rad():
 
 
 def _langa(nume):
-	"""Modulul `nume`, din fisierul de langa acesta (puntea) sau din dosarul Tools vecin (probele de pe PC)."""
+	"""Module `nume`, from the file next to this one (bridge) or from the neighboring Tools folder (PC tests)."""
 	import importlib.util
 	import sys
 	aici = os.path.dirname(os.path.abspath(__file__))
@@ -262,7 +267,7 @@ def _langa(nume):
 
 
 def _modul(nume):
-	"""Components/<nume>; pe PC, modulul din acelasi dosar."""
+	"""Components/<name>; on PC, the module from the same folder."""
 	try:
 		return __import__("Components." + nume, fromlist=[nume])
 	except ImportError:
@@ -270,13 +275,13 @@ def _modul(nume):
 
 
 def _paza():
-	"""Components/HdsPazaModel; in punte, copia adusa de ea: marcajele imaginilor noi au campuri pe care paza veche nu le
-	stie, iar o paza veche ar refuza fara folos."""
+	"""Components/HdsPazaModel; in the bridge, the copy brought by it: new image markers have fields that the old guard doesn't recognize,
+	and an old guard would refuse them uselessly."""
 	return _langa("HdsPazaModel") if PAZA_PROPRIE else _modul("HdsPazaModel")
 
 
 def _mediu():
-	"""Tools/MediuImagine; pe imaginile fara paza numelui de stick (puntea), copia de langa acest fisier."""
+	"""Tools/MediuImagine; on images without stick name guard (the bridge), the copy next to this file."""
 	if PAZA_PROPRIE:
 		return _langa("MediuImagine")
 	try:
@@ -289,7 +294,7 @@ def _mediu():
 
 
 def _jurnal(rand):
-	"""Un rand in jurnalul din dosarul jurnalelor de pe memoria interna (numai text scurt, nu imagini). Nu arunca."""
+	"""A line in the log from the internal memory logs folder (short text only, no images). Do not discard."""
 	print("[HdsImagineOnline] %s" % rand)
 	text = "%s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), rand)
 	cale = os.path.join(_rad(), JURNAL.lstrip("/"))
@@ -305,14 +310,14 @@ def _jurnal(rand):
 		pass
 
 
-# ---------------------------------------------------------------- versiunile si datele
+# ---------------------------------------------------------------- versions and dates
 
 def compara(a, b):
 	return _modul("HdsPachete").compara_versiuni(a, b)
 
 
 def text_data(data):
-	"""„2026-11-04” sau „04.11.2026” -> „4 noiembrie 2026”, cu luna in limba receptorului; "" cand nu are forma."""
+	"""“2026-11-04” or “04.11.2026” -> “4 November 2026”, with the month in the receiver's language; "" when it has no format."""
 	m = _RX_DATA_ISO.match(data or "")
 	if m:
 		an, luna, zi = int(m.group(1)), int(m.group(2)), int(m.group(3))
@@ -332,8 +337,8 @@ def versiune_cu_data(versiune, data):
 
 
 def _zi(data):
-	"""(an, luna, zi) dintr-o data „2026-11-27”, „27.11.2026” sau „20261205” (imagebuild=), ca sa se poata compara; None cand
-	nu are forma."""
+	"""(year, month, day) from a date like “2026-11-27”, “27.11.2026” or “20261205” (imagebuild=), for comparison; None when it
+	has no format."""
 	data = (data or "").strip()
 	m = _RX_DATA_ISO.match(data)
 	if m:
@@ -349,8 +354,8 @@ def _zi(data):
 
 
 def constructia_acum(rad=None):
-	"""Data constructiei pachetelor care ruleaza: imagebuild= din /etc/image-version (fisierul pachetului enigma2-hdsatelit,
-	deci al versiunii care ruleaza, NU al bazei scrise), ca „2026-12-05”; "" cand nu se stie."""
+	"""Build date of the running packages: imagebuild= from /etc/image-version (the enigma2-hdsatelit package file, therefore
+	of the running version, NOT the written base), as “2026-12-05”; "" when unknown."""
 	try:
 		with open(os.path.join(rad or _rad(), "etc/image-version"), "r", encoding="utf-8", errors="replace") as f:
 			for rand in f:
@@ -363,17 +368,17 @@ def constructia_acum(rad=None):
 
 
 def garda_imagine(imagine, baza, acum, constructie_acum="", canal="public"):
-	"""IMN0512A (05.12.2026): "" cand imaginea aleasa se poate oferi, altfel motivul (pentru jurnal). Ultima verificare dupa
-	alege_imaginea, pe versiune si, unde se poate, pe data constructiei:
-	- niciodata o imagine care nu e mai noua decat imaginea de baza scrisa (version= din /etc/hdsatelit-model);
-	- in afara treptei, niciodata una care nu e mai noua decat versiunea care ruleaza (pachetul enigma2-hdsatelit);
-	- aceeasi versiune o lasa numai „forteaza” pe canalul de proba, si atunci niciodata o arhiva construita inainte de
-	  pachetele care ruleaza (data arhivei din lista fata de imagebuild= din /etc/image-version).
-	Baza scrisa nu are pe receptor o data de constructie (hdsatelit-model are numai version=; date_versiuni e data publicarii,
-	iar arhivele se fac cu o zi inainte: sf8008 0.8.0 din 27.11, versiunea din 28.11), deci fata de baza decide numai
-	versiunea. La o versiune mai noua data nu opreste nimic: doua versiuni ies adesea in aceeasi zi (0.7.1 si 0.7.2, 08.11).
-	Treapta de pe punte (pachetele arata deja versiunea oferita peste o baza veche) ramane: ea scrie baza la zi, deci se compara
-	numai cu baza scrisa (hotararea coordonatorului, 05.12.2026 23:06)."""
+	"""IMN0512A (05.12.2026): "" when the chosen image can be offered, otherwise the reason (for the log). Last check after
+	alege_imaginea, by version and, where possible, by build date:
+	- never an image that is not newer than the written base image (version= from /etc/hdsatelit-model);
+	- outside the step, never one that is not newer than the running version (enigma2-hdsatelit package);
+	- the same version is only allowed if "forced" on the test channel, and even then, never an archive built before the
+	  running packages (archive date from the list vs imagebuild= from /etc/image-version). The written
+	base has no build date on the receiver (hdsatelit-model only has version=; date_versiuni is the publication date, and archives
+	are made a day before: sf8008 0.8.0 from 27.11, version from 28.11), so only the version decides against the base.
+	For a newer version, the date stops nothing: two versions often come out on the same day (0.7.1 and 0.7.2, 08.11). The bridge
+	step (packages already show the version offered over an old base) remains: it writes the base up to date, so it compares only
+	with the written base (coordinator's decision, 05.12.2026 23:06)."""
 	if not imagine:
 		return "fara imagine"
 	v = u"%s" % (imagine.get("versiune") or "")
@@ -394,7 +399,7 @@ def garda_imagine(imagine, baza, acum, constructie_acum="", canal="public"):
 
 
 def data_din_jurnal(versiune, rad=None):
-	"""Data versiunii din jurnalul imaginii (/usr/share/enigma2/jurnal-versiuni.json); "" cand nu e acolo."""
+	"""Version date from the image log (/usr/share/enigma2/jurnal-versiuni.json); "" when not there."""
 	try:
 		with open(os.path.join(rad or _rad(), "usr/share/enigma2/jurnal-versiuni.json"), "r", encoding="utf-8") as f:
 			for v in json.load(f).get("versiuni") or []:
@@ -406,14 +411,14 @@ def data_din_jurnal(versiune, rad=None):
 
 
 def versiunea_acum(rad=None):
-	"""Versiunea care ruleaza acum (a pachetului enigma2-hdsatelit), altfel imaginea scrisa."""
+	"""The currently running version (of the enigma2-hdsatelit package), otherwise the written image."""
 	i = _modul("HdsActualizari").imaginea(rad or _rad())
 	return i.get("versiune") or i.get("baza") or ""
 
 
 def _baza_scrisa(rad=None):
-	"""Baza scrisa (version= din /etc/hdsatelit-model, HdsActualizari.imaginea), "" cand nu se stie (puntea pe 0.6.x fara
-	ea: atunci alegerea ramane ca inainte, fata de versiunea care ruleaza)."""
+	"""Written base (version= from /etc/hdsatelit-model, HdsActualizari.imaginea), "" when unknown (bridge on 0.6.x without
+	it: then the choice remains as before, against the running version)."""
 	try:
 		return _modul("HdsActualizari").imaginea(rad or _rad()).get("baza") or ""
 	except Exception:
@@ -421,20 +426,20 @@ def _baza_scrisa(rad=None):
 
 
 def masina_acum(rad=None):
-	"""machinebuild= din regulile modelului: singura sursa buna (/etc/hostname si SystemInfo cad pe nume vechi)."""
+	"""machinebuild= from model rules: the only good source (/etc/hostname and SystemInfo fall back to old names)."""
 	reguli = _paza().citesteReguli(rad or _rad()) or {}
 	m = reguli.get("machinebuild") or ""
 	return m if _RX_MASINA.match(m) else ""
 
 
-# ---------------------------------------------------------------- lista semnata
+# ---------------------------------------------------------------- signed list
 
 def adresa_lista(canal):
 	return "%s/feed/%s/%s" % (SERVER, canal if canal in ("proba", "public") else "public", NUME_LISTA)
 
 
 def valideaza_lista(d):
-	"""Lista greselilor unei liste semnate (goala = buna); aceleasi reguli ca unelte/stb/fa_lista_imagini.py."""
+	"""List of errors of a signed list (empty = good); same rules as unelte/stb/fa_lista_imagini.py."""
 	if not isinstance(d, dict):
 		return ["nu e obiect"]
 	g = []
@@ -477,7 +482,7 @@ def _deschide(cerere, timeout, oficial=True):
 
 
 def _cere(adresa, credentiale, maxim, deschide=None, timp=TIMP_LISTA):
-	"""(corp, None) sau (None, cod): cod = FARA_RASPUNS sau EROARE. Numai GET; fara parole in mesaje."""
+	"""(body, None) or (None, code): code = FARA_RASPUNS or EROARE. GET only; no passwords in messages."""
 	import base64
 	antete = {"User-Agent": UA, "Accept": "*/*", "Cache-Control": "no-cache"}
 	if credentiale:
@@ -498,8 +503,8 @@ def _cere(adresa, credentiale, maxim, deschide=None, timp=TIMP_LISTA):
 
 
 def citeste_lista(canal="public", credentiale=None, deschide=None):
-	"""(lista, None) sau (None, cod). Lista trece numai cu semnatura buna, verificata pe octetii primiti. O semnatura care
-	nu se potriveste se cere inca o data, impreuna cu lista: publicarea se poate schimba intre cele doua cereri."""
+	"""(list, None) or (None, code). The list passes only with a good signature, verified on the received bytes. A signature
+	that does not match is requested again, along with the list: publication can change between the two requests."""
 	S = _modul("HdsSemnatura")
 	adresa = adresa_lista(canal)
 	for _incercare in range(2):
@@ -529,9 +534,9 @@ def citeste_lista(canal="public", credentiale=None, deschide=None):
 
 
 def oferta_din_feed(stare, img, canal, rad=None, baza_feed=None):
-	"""Oferta "versiune noua" din stare.json al feedului, sau None: numai o versiune care se instaleaza din meniu (fara
-	imagine_noua, pe baza receptorului, pe canalul lui) si mai noua decat cea care ruleaza. baza_feed: baza din adresele
-	feedului (0.7.9, UNF9: alta decat a receptorului numai pe un feed unic, HdsActualizari.motiv_baza)."""
+	""""New version" offer from the feed's stare.json, or None: only a version that installs from the menu (without
+	imagine_noua, on the receiver base, on its channel) and is newer than the running one. baza_feed: base from feed addresses
+	(0.7.9, UNF9: different from the receiver's only on a unique feed, HdsActualizari.motiv_baza)."""
 	if not isinstance(stare, dict) or not isinstance(img, dict) or not img.get("versiune"):
 		return None
 	if stare.get("imagine_noua") or \
@@ -540,7 +545,7 @@ def oferta_din_feed(stare, img, canal, rad=None, baza_feed=None):
 	if stare.get("canal") and stare.get("canal") != canal:
 		return None
 	A = _modul("HdsActualizari")
-	# ZGO9 (0.8.0): versiunea pentru arhitectura receptorului (un model lasat pe dinafara nu primeste oferta)
+	# ZGO9 (0.8.0): version for the receiver architecture (a model left out does not receive the offer).
 	pe_model = getattr(A, "versiunea_receptorului", None)
 	v = pe_model(stare, img.get("arhitecturi")) if pe_model else A.versiunea_starii(stare)
 	if not v or compara(v, img["versiune"]) <= 0:
@@ -550,38 +555,47 @@ def oferta_din_feed(stare, img, canal, rad=None, baza_feed=None):
 
 
 def _baza(versiune):
-	"""Baza unei versiuni: primele doua parti ("0.7.2" -> "0.7"), ca HdsCopieSetari.baza_versiunii; "" cand nu are forma."""
+	"""Base of a version: first two parts ("0.7.2" -> "0.7"), like HdsCopieSetari.baza_versiunii; "" when it has no format."""
 	parti = u"%s" % (versiune or "")
 	parti = parti.split(".")
 	return ".".join(parti[:2]) if len(parti) >= 3 and all(p.isdigit() for p in parti[:3]) else ""
 
 
 def _linie(versiune):
-	"""(x, y) al unei versiuni x.y.z (sau x.y.z.w), ca numere; None cand nu are forma."""
+	"""(x, y) of a version x.y.z (or x.y.z.w), as numbers; None when it has no format."""
 	m = re.match(r"^([0-9]{1,3})\.([0-9]{1,3})\.[0-9]{1,3}(?:\.[0-9]{1,3})?\Z", u"%s" % (versiune or ""))
 	return (int(m.group(1)), int(m.group(2))) if m else None
 
 
+def nucleu_acum(rad=None):
+	"""Version of the running kernel ("4.4.35"), "" when unknown."""
+	try:
+		with open(os.path.join(rad or _rad(), "proc/sys/kernel/osrelease"), "r", encoding="ascii", errors="replace") as f:
+			return f.read(128).strip()
+	except (IOError, OSError):
+		return ""
+
+
 def alege_oferta(imagine, feed):
-	"""Intre imaginea completa si actualizarea din feed. Feedul cand aduce cel putin aceeasi versiune: pune numai
-	pachetele, fara stick si fara instalare de la zero, deci setarile si pluginurile raman pe loc. Imaginea completa
-	numai cand e mai noua decat ce da feedul (o baza noua) sau cand feedul nu are nimic. (09.11.2026, darog69: 0.7.2
-	era si in feed, dar fereastra a pus imaginea de la zero si setarile s-au pierdut.) Treapta (o baza noua fata de baza
-	scrisa, MIG0312A) bate feedul oricum: pachetele nu schimba baza scrisa."""
-	if imagine and imagine.get("treapta"):
+	"""Between the full image and the feed update. The feed, when it brings at least the same version: puts only the
+	packages, without a stick and without a clean install, so settings and plugins remain in place. Full image only when it
+	is newer than what the feed provides (a new base) or when the feed has nothing. (09.11.2026, darog69: 0.7.2 was also in
+	the feed, but the window performed a clean install and settings were lost.) The step (a new base compared to the written base,
+	MIG0312A) beats the feed anyway: packages do not change the written base. The kernel step ("nucleu" in the offer) waits for the feed."""
+	if imagine and imagine.get("treapta") and not (imagine.get("nucleu") and feed):
 		return imagine
 	if feed and (not imagine or compara(feed["versiune"], imagine["versiune"]) >= 0):
 		return feed
 	return imagine
 
 
-def alege_imaginea(lista, masina, acum, canal="public", baza=""):
-	"""Cea mai noua imagine a modelului `masina`, numai mai noua decat `acum`; None cand nu e. „forteaza” (o proba pe
-	canalul de proba) lasa si aceeasi versiune; pe canalul public nu inseamna nimic.
-	TREAPTA (MIG0312A): `baza` e baza scrisa (version= din /etc/hdsatelit-model). Cand lista are imagini ale modelului pe o
-	linie x.y mai noua decat baza scrisa, se alege linia urmatoare (cea mai mica mai noua), iar in ea cea mai noua
-	versiune, oricare ar fi versiunea care ruleaza (pe punti enigma2 arata deja linia noua); intoarce o copie a intrarii,
-	cu "treapta": True. Asa nu se sare peste baza intermediara cand vor fi doua baze noi in lista."""
+def alege_imaginea(lista, masina, acum, canal="public", baza="", nucleu=""):
+	"""Newest image of model `masina`, only newer than `acum`; None when there isn't one. "force" (a test on the test
+	channel) also allows the same version; on the public channel it means nothing. STEP
+	(MIG0312A): `baza` is the written base (version= from /etc/hdsatelit-model). When the list has images of the model on an x.y
+	line newer than the written base, the next line is chosen (the smallest newer one), and in it the newest version,
+	whatever the running version is (on bridges enigma2 already shows the new line); returns a copy of the entry, with "step":
+	True. This way the intermediate base is not skipped when there will be two new bases in the list."""
 	imagini = [x for x in (lista or {}).get("imagini") or [] if x.get("masina") == masina]
 	linie_baza = _linie(baza)
 	if linie_baza is not None:
@@ -593,7 +607,7 @@ def alege_imaginea(lista, masina, acum, canal="public", baza=""):
 				if _linie(x["versiune"]) != urmatoarea:
 					continue
 				c = 1 if alese is None else compara(x["versiune"], alese["versiune"])
-				# la aceeasi versiune, intrarea care stie locul intern („loc_intern”: imaginea refacuta) bate pe cea veche
+				# at the same version, the entry that knows the internal location ("loc_intern": rebuilt image) beats the old one.
 				if c > 0 or (c == 0 and x.get("loc_intern") is True and alese.get("loc_intern") is not True):
 					alese = x
 			return dict(alese, treapta=True)
@@ -605,18 +619,23 @@ def alege_imaginea(lista, masina, acum, canal="public", baza=""):
 			continue
 		if alese is None or compara(x["versiune"], alese["versiune"]) > 0:
 			alese = x
+	if alese is None and acum and nucleu:
+		for x in imagini:
+			# written whole, the image already has its kernel: then the base is this version (garda_imagine refuses it anyway)
+			if x.get("nucleu") and x["nucleu"] != nucleu and compara(x["versiune"], acum) == 0 and baza and compara(x["versiune"], baza) > 0:
+				return dict(x, treapta="nucleu")
 	return alese
 
 
-# ---------------------------------------------------------------- imaginile altor echipe (date de un plugin)
+# ---------------------------------------------------------------- other teams' images (provided by a plugin)
 
 _STRAINE = {}
 
 
 def motiv_forma(rad=None):
-	"""Textul pentru om, inainte de descarcare, cand arhivele acestui receptor nu se scriu din meniu: memoria NAND (Vu+ Solo
-	SE si Duo2: kernel_cfe_auto.bin si root_cfe_auto.bin; ZGEMMA H8.2H Plus si H8 SE: rootfs.ubi). "" altfel (si Vu+ 4K:
-	acolo arhiva se descarca pe stick si ramane, ca inainte, MIG0312A)."""
+	"""Human-readable text, before download, when this receiver's archives are not written from the menu: NAND memory (Vu+ Solo SE and
+	Duo2: kernel_cfe_auto.bin and root_cfe_auto.bin; ZGEMMA H8.2H Plus and H8 SE: rootfs.ubi). "" otherwise (and Vu+ 4K: there the
+	archive is downloaded to the stick and remains, as before, MIG0312A)."""
 	try:
 		if (_paza().citesteReguli(rad or _rad()) or {}).get("stocare") == "nand":
 			return _t(T_NAND)
@@ -625,13 +644,18 @@ def motiv_forma(rad=None):
 	return ""
 
 
+def motiv_fara_buton(oferta, rad=None):
+	"""The kernel step on a receiver whose archive the menu does not write: what the user can do, instead of the question."""
+	return motiv_forma(rad) if (oferta or {}).get("nucleu") else ""
+
+
 def treapta_fara_meniu(oferta, rad=None):
-	"""True cand treapta nu are un plan verificabil pe receptor: NAND, model sau loc necunoscut. Atunci fereastra singura nu
-	o propune (ar ramane la „Pune un stick” sau la un refuz), ci versiunea din feed, ca inainte; din meniu oferta ramane."""
+	"""True when the step does not have a verifiable plan on the receiver: NAND, model, or unknown location. Then the window alone does not
+	propose it (it would remain at "Insert a stick" or a refusal), but the version from the feed, as before; from the menu the offer remains."""
 	if not (oferta or {}).get("treapta"):
 		return False
 	if motiv_forma(rad):
-		return True
+		return not oferta.get("nucleu")			# the kernel step is shown there too, with the way by stick
 	try:
 		H = _paza()
 		reguli = H.citesteReguli(rad or _rad()) or {}
@@ -652,17 +676,17 @@ def _curat(text, maxim=MAX_NUME_STRAIN):
 
 
 def inregistreaza_imagini(sectiune, imagini):
-	"""Pentru pluginuri: lista imaginilor unei sectiuni, inlocuieste ce avea sectiunea. Se cheama oricand, de pe firul enigma2;
-	lista ramane pana la scoate_imagini sau pana la repornirea interfetei, deci pluginul o da la fiecare pornire.
-	`sectiune`: titlul sectiunii, deja tradus de plugin (de pilda cel pe care il arata el).
-	`imagini`: lista de dict-uri:
-		nume     textul aratat, de pilda numele echipei si al imaginii; obligatoriu
-		versiune textul versiunii; obligatoriu
-		adresa   adresa http:// sau https:// a arhivei .zip (cu kernel.bin si rootfs.tar.bz2 in acelasi dosar); obligatorie
-		model    machinebuild, text sau lista (viper4kv20, sf8008); se arata numai pe modelul acesta; obligatoriu
-		sha256   suma arhivei, 64 de semne hex; daca e data, se verifica pe stick; fara ea, nu se verifica nimic
-		marime   marimea arhivei in octeti; fara ea se cere de la server
-	Intoarce cate intrari a primit; una rea se lasa deoparte si se scrie in jurnal. Lista goala scoate sectiunea."""
+	"""For plugins: list of images of a section, replaces what the section had. Called anytime, from the enigma2 thread;
+	list remains until scoate_imagini or until interface restart, so the plugin provides it at every startup.
+	`sectiune`: section title, already translated by the plugin (e.g., the one it shows).
+	`imagini`: list of dicts: name
+		the shown text, e.g., team and image name; mandatory version version text;
+		mandatory address http:// or https://
+		address of the .zip archive (with kernel.bin and rootfs.tar.bz2 in the same folder); mandatory model machinebuild,
+		text or list (viper4kv20, sf8008); shown only on this model; mandatory sha256 archive checksum, 64
+		hex digits; if provided, verified on stick; without it, nothing is verified size archive size in
+		bytes; without it requested from server Returns how many
+	entries it received; a bad one is set aside and written to the log. Empty list removes the section."""
 	bune = []
 	for x in imagini or []:
 		try:
@@ -695,7 +719,7 @@ def inregistreaza_imagini(sectiune, imagini):
 
 
 def scoate_imagini(sectiune=None):
-	"""Pentru pluginuri: scoate o sectiune (omul a oprit-o); fara sectiune, toate."""
+	"""For plugins: removes a section (user stopped it); without section, all."""
 	if sectiune is None:
 		_STRAINE.clear()
 	else:
@@ -703,7 +727,7 @@ def scoate_imagini(sectiune=None):
 
 
 def imagini_straine(masina=None):
-	"""Intrarile date de pluginuri pentru modelul acesta, in ordinea sectiunilor."""
+	"""Entries provided by plugins for this model, in the order of the sections."""
 	masina = masina_acum() if masina is None else masina
 	return [x for s in sorted(_STRAINE) for x in _STRAINE[s] if masina in x["modele"]]
 
@@ -713,13 +737,13 @@ def numele_strainei(x):
 
 
 def text_avertisment_strain(x):
-	"""Intrebarea de la OK, cu „Nu” ales: aceleasi fraze ca la imaginea altora de pe stick. Fraza copiei sta dupa un rand gol:
-	acolo fereastra intrebarilor are randurile ei mai mici, iar intrebarea ramane la vedere si in limbile cu fraze lungi."""
+	"""The question at OK, with "No" chosen: same phrases as for others' images on the stick. The copy phrase stays after an empty line:
+	there the question window has its own smaller lines, and the question remains visible even in languages with long phrases."""
 	return "\n".join((_t(T_STRAINA) % numele_strainei(x), _t(T_STRAINA_MODEL), _t(T_STRAINA_INTREBARE))) + "\n\n" + _t(T_STRAINA_COPIE)
 
 
 def marime_de_pe_server(adresa, deschide=None):
-	"""Marimea arhivei spusa de server (HEAD), None cand nu o spune."""
+	"""Archive size reported by the server (HEAD), None when it doesn't report it."""
 	try:
 		cerere = Request(adresa, headers={"User-Agent": UA})
 		cerere.get_method = lambda: "HEAD"
@@ -733,7 +757,7 @@ def marime_de_pe_server(adresa, deschide=None):
 	return n if n > 0 else None
 
 
-# ---------------------------------------------------------------- locul in care se scrie
+# ---------------------------------------------------------------- write location
 
 def _camp(cmdline, cheie):
 	for cuvant in (cmdline or "").split():
@@ -750,11 +774,11 @@ FELURI_PORNIRE_MULTIPLA = ("usb", "kexec", "kexec_usb")
 
 
 def _loc_pornire_multipla(cmdline):
-	"""Locul de pe stick al pornirii multiple (STARTUP_5/6 pe Ustym 4K PRO si SF8008: root=/dev/sda2 kernel=/dev/sda1) sau
-	un loc kexec (Vu+ 4K, din memorie sau de pe USB): aceleasi forme, aceleasi argumente si aceleasi refuzuri ca la
-	„Imagine nouă de pe stick” (Screens/HdsSoftwareUpdate.tintaScrierii, din 0.7.7; USI, 16.11.2026, space71 pe SatFan).
-	Nucleul locului kexec e fisierul <loc>/zImage, asa cum il anunta programul de scriere. Puntea de pe 0.6.x si probele
-	fara ecran nu au functia: atunci refuz, ca inainte."""
+	"""Multi-boot location on the stick (STARTUP_5/6 on Ustym 4K PRO and SF8008: root=/dev/sda2 kernel=/dev/sda1) or a kexec
+	location (Vu+ 4K, from memory or USB): same forms, same arguments, and same refusals as for "New image from stick"
+	(Screens/HdsSoftwareUpdate.tintaScrierii, from 0.7.7; USI, 16.11.2026, space71 on SatFan). The kernel of the kexec
+	location is the <location>/zImage file, as announced by the writing program. The 0.6.x bridge and probes without a screen
+	do not have the function: then refusal, as before."""
 	try:
 		from Screens.HdsSoftwareUpdate import tintaScrierii
 	except Exception as e:
@@ -764,7 +788,7 @@ def _loc_pornire_multipla(cmdline):
 		t = tintaScrierii(cmdline)
 	except ValueError as e:
 		r = _refuz_loc("stick sau kexec: %s" % e)
-		# garda pornirii: la nucleul unui loc pornit cu sistemul altuia omul afla ce s-a intamplat (text) si locul bun (ajutor)
+		# boot guard: at the kernel of a location booted with another's system, the user learns what happened (text) and the good location (help).
 		d = getattr(e, "diagnostic", None) or {}
 		if d.get("amestec"):
 			r["text"], r["ajutor"] = d.get("motiv") or str(e), d.get("ajutor", "")
@@ -776,8 +800,8 @@ def _loc_pornire_multipla(cmdline):
 
 
 def text_loc(tinta=None):
-	"""Textul pentru om cand locul de scriere nu e bun: al garzii pornirii (nucleul unui loc pornit cu sistemul altuia, apoi
-	locul bun), altfel T_LOC_STRAIN, ca pana acum. Fara `tinta` se citeste locul de acum."""
+	"""Text for the human when the writing location is not good: of the startup guard (kernel of a location started with another's system, then
+	the good location), otherwise T_LOC_STRAIN, as before. Without `tinta` the current location is read."""
 	t = citeste_tinta() if tinta is None else tinta
 	text = " ".join(x for x in (t.get("text"), t.get("ajutor")) if x) or _t(T_LOC_STRAIN)
 	if not t.get("bun") and t.get("motiv"):
@@ -786,10 +810,10 @@ def text_loc(tinta=None):
 
 
 def pe_tinta(tinta, dispozitiv, intern=False):
-	"""True cand `dispozitiv` (partitia stickului cu pachetul) e chiar o partitie in care se scrie: nucleul locului de pe
-	stick (sda1 la STARTUP_5). Radacina locului o refuza deja Tools/MediuImagine (acelasi dispozitiv cu /). intern
-	(MIG0312A): pachetul sta in locul intern sigur; pe partitia userdata a unui loc din memorie cu subdosar se scrie numai
-	dosarul locului (-m<N>), iar MediuImagine a verificat ca pachetul e in afara lui."""
+	"""True when `dispozitiv` (stick partition with package) is actually a partition being written to: kernel of the location on
+	the stick (sda1 to STARTUP_5). Location root already refuses Tools/MediuImagine (same device as /). internal (MIG0312A):
+	package stays in the safe internal location; on the userdata partition of a location in memory with subfolder only the location
+	folder is written (-m<N>), and MediuImagine verified that the package is outside it."""
 	def real(d):
 		try:
 			return os.path.normpath(os.path.realpath(d))
@@ -797,24 +821,24 @@ def pe_tinta(tinta, dispozitiv, intern=False):
 			return d
 	tinte = set(real(d) for d in (tinta.get("kernel"), tinta.get("radacina")) if d and d.startswith("/dev/"))
 	if tinta.get("fel") == "kexec_usb" and tinta.get("subdosar"):
-		# ASF0312A: locul kexec de pe stick scrie numai dosarul locului; pachetul din afara lui, pe aceeasi partitie, il
-		# lasa Tools/MediuImagine (LOCUL KEXEC DE PE STICK), iar cel din el il refuza
+		# ASF0312A: the kexec location on the stick writes only the location folder; the package outside it, on the same partition, is
+		# allowed by Tools/MediuImagine (KEXEC LOCATION ON STICK), and the one inside it is refused.
 		tinte.discard(real(tinta.get("radacina") or ""))
 	if intern and tinta.get("subdosar") and not tinta.get("fel") and tinta.get("loc"):
 		tinte.discard(real(tinta.get("radacina") or ""))
 	return bool(dispozitiv) and real(dispozitiv) in tinte
 
 
-# LOCUL FARA SUBDOSAR (MBW0912A, 09.12.2026; AS819, Amiko Viper 4K V40: pe 08.12 instalarea a sters imaginile din celelalte
-# locuri). Pe pornirea multipla chkroot (Viper 4K V20/V30/V40, Protek 4K X2, DM900/DM920, ET11000) /proc/cmdline nu are
-# rootsubdir; initramfs-ul monteaza sistemul din <partitie>/linuxrootfsN, iar locul se vede numai in /proc/self/mountinfo.
-# Fara -m programul de scriere sterge toata partitia sistemelor. Aici, ca la „Imagine nouă de pe stick”
-# (Screens/HdsSoftwareUpdate, LOCUL FARA rootsubdir), dar fara nimic importat (fisierul merge si in pachetul-punte):
-#   - / din /linuxrootfsN al partitiei din root=: numai acel loc, -r<partitie> -c<N> -m<N>; nucleul comun (-k) numai cand
-#     al imaginii noi e altul (tinta_de_scris, dupa descarcare) si niciodata singur din standby;
-#   - / la radacina partitiei cu alte locuri alaturi, sau locul neclar: refuz (nimic scris singur peste toata partitia;
-#     alegerea „toata partitia” se face numai din Actualizare software, cu intrebarea ei);
-#   - / la radacina fara alte locuri, sau fara mountinfo (probele de pe PC): ca pana acum.
+# LOCATION WITHOUT SUBFOLDER (MBW0912A, 09.12.2026; AS819, Amiko Viper 4K V40: on 08.12 the installation deleted images from other
+# locations). On multi-boot chkroot (Viper 4K V20/V30/V40, Protek 4K X2, DM900/DM920, ET11000) /proc/cmdline has no rootsubdir;
+# the initramfs mounts the system from <partition>/linuxrootfsN, and the location is seen only in /proc/self/mountinfo. Without -m,
+# the writing program deletes the entire system partition. Here, as for "New image from stick"
+# (Screens/HdsSoftwareUpdate, LOCATION WITHOUT rootsubdir), but without anything imported (the file also works in the bridge package):
+#   - / from /linuxrootfsN of the partition in root=: only that location, -r<partition> -c<N> -m<N>; common kernel (-k) only when
+#     the new image's is different (tinta_de_scris, after download) and never alone from standby;
+#   - / at the root of the partition with other locations alongside, or unclear location: refusal (nothing written alone over the entire
+#     partition; the "entire partition" choice is made only from Software Update, with its question);
+#   - / at the root without other locations, or without mountinfo (PC probes): as before.
 T_LOCURI_ALATURI = N_("Imaginea pornită acum stă la rădăcina memoriei, lângă imaginile din alte locuri, iar instalarea le-ar "
 	"șterge. Nu pun singur imaginea nouă; o poți instala din Actualizare software, unde alegi tu.")
 T_LOC_NECLAR = N_("Nu pot stabili sigur din ce loc rulează imaginea pornită acum, deci nu pun singur imaginea nouă, ca să nu "
@@ -831,8 +855,8 @@ _NUCLEU_MAXIM = 64 * 1024 * 1024
 
 
 def _montare_radacina(rad=None):
-	"""(dispozitivul, campul root) al montarii lui / din <rad>/proc/self/mountinfo (ultima, fara „rootfs”: dupa switch_root
-	radacina initiala ramane sub cea reala); ("", "") cand nu se intelege; None cand fisierul nu exista (nu e un receptor)."""
+	"""(device, root field) of its / mount from <root>/proc/self/mountinfo (last one, without "rootfs": after switch_root the
+	initial root remains under the real one); ("", "") when not understood; None when the file does not exist (not a receiver)."""
 	cale = os.path.join(rad or "/", "proc/self/mountinfo")
 	if not os.path.exists(cale):
 		return None
@@ -853,7 +877,7 @@ def _montare_radacina(rad=None):
 
 
 def _locuri_alaturi(rad=None):
-	"""Numerele locurilor cu imagine (linuxrootfsN cu etc) langa imaginea pornita la radacina partitiei; None la eroare."""
+	"""Numbers of locations with an image (linuxrootfsN with etc) next to the image booted at the partition root; None on error."""
 	dosar = rad or "/"
 	try:
 		nume = os.listdir(dosar)
@@ -869,7 +893,7 @@ def _locuri_alaturi(rad=None):
 
 
 def _nucleu_comun(cmdline, kernel, rad=None):
-	"""Partitia nucleului comun: kernel= (partitie interna), „kernel” din blkdevparts sau partitia GPT „kernel"; "" altfel."""
+	"""Common kernel partition: kernel= (internal partition), "kernel" from blkdevparts or GPT partition "kernel"; "" otherwise."""
 	if _RX_MMC.match(kernel or ""):
 		return kernel
 	try:
@@ -892,14 +916,14 @@ def _refuz_text(motiv, text):
 
 
 def _loc_fara_subdosar(cmdline, radacina, kernel, rad=None):
-	"""Linia de comanda fara rootsubdir (LOCUL FARA SUBDOSAR): None = ca pana acum; altfel tinta chkroot sau refuzul."""
+	"""Command line without rootsubdir (LOCATION WITHOUT SUBFOLDER): None = as before; otherwise chkroot target or refusal."""
 	montare = _montare_radacina(rad)
 	if montare is None:
 		return None
 	dev, sub = montare
 	if dev and dev not in (radacina, "/dev/root") and dev.startswith(("/dev/sd", "/dev/mmcblk1", "/dev/nvme")):
-		# imaginea pornita sta pe un disc extern (rapoartele DM900/DM920: /dev/sda2 sau /dev/mmcblk1p1 montat peste /): ca
-		# orice pornire de pe stick, fara scriere singura (textul T_LOC_STRAIN)
+		# the booted image sits on an external disk (DM900/DM920 reports: /dev/sda2 or /dev/mmcblk1p1 mounted over /):
+		# like any boot from stick, without single write (text T_LOC_STRAIN).
 		return _refuz_loc("stick: radacina pornita pe %s %s" % (dev, sub))
 	if sub == "/" and dev not in (radacina, "/dev/root"):
 		return _refuz_text("radacina pornita pe alta partitie (%s)" % dev, T_LOC_NECLAR)
@@ -922,8 +946,8 @@ def _loc_fara_subdosar(cmdline, radacina, kernel, rad=None):
 
 
 def _nucleu_la_fel(fisier, dispozitiv, rad=None):
-	"""True cand partitia incepe exact cu octetii nucleului imaginii noi, False cand difera, None cand nu se pot citi.
-	Numai citire, pe bucati de 1 MiB."""
+	"""True when the partition starts exactly with the bytes of the new image kernel, False when it differs, None when they cannot
+	be read. Read-only, in 1 MiB chunks."""
 	if not _RX_MMC.match(dispozitiv or ""):
 		return None
 	try:
@@ -946,8 +970,8 @@ def _nucleu_la_fel(fisier, dispozitiv, rad=None):
 
 
 def tinta_de_scris(tinta, dosar, din_standby=False, rad=None):
-	"""Tinta cu care se simuleaza si se scrie imaginea din `dosar` -> (tinta, textul refuzului). La locul chkroot nucleul
-	comun (-k) se adauga numai cand al imaginii noi e altul, si niciodata singur din standby; altfel tinta neschimbata."""
+	"""Target with which the image from `dosar` is simulated and written -> (target, refusal text). At the chkroot location the
+	common kernel (-k) is added only when the new image's is different, and never alone from standby; otherwise target unchanged."""
 	if tinta.get("fel") != "chkroot":
 		return tinta, ""
 	la_fel = _nucleu_la_fel(os.path.join(dosar, "kernel.bin"), tinta.get("kernel"), rad or RADACINA)
@@ -961,13 +985,17 @@ def tinta_de_scris(tinta, dosar, din_standby=False, rad=None):
 
 
 def tinta_scriere(cmdline, reguli=None, rad=None):
-	"""Locul din care ruleaza imaginea, din /proc/cmdline si partitiile date de bootloader:
-	{"bun": True, "kernel", "radacina", "subdosar", "loc", "argumente"} sau {"bun": False, "motiv"}. Se scrie numai aici:
-	nucleul si radacina se dau explicit programului de scriere, cu -m<N> numai cand sistemul sta in subdosarul
-	linuxrootfs<N> (fara el programul refuza dispozitivul dat). Numai pe partitii cu numele asteptate; cu UUID sau cu alt
-	nume de subdosar nu se scrie. Locul de pe stick al pornirii multiple si locurile kexec: _loc_pornire_multipla (si
-	„fel”); de pe un disc USB fara pornire multipla nu se scrie."""
+	"""Location from which the image runs, from /proc/cmdline and partitions given by the bootloader:
+	{"good": True, "kernel", "root", "subdir", "location", "arguments"} or {"good": False, "reason"}. Written only here: kernel
+	and root are given explicitly to the writing program, with -m<N> only when the system sits in the linuxrootfs<N>
+	subfolder (without it the program refuses the given device). Only on partitions with expected names; with UUID or another
+	subfolder name it is not written. Multi-boot location on the stick and kexec locations: _loc_pornire_multipla (and
+	"type"); from a USB disk without multi-boot it is not written."""
 	H = _paza()
+	# XCB1712A: on the X-CYBER, a guest in the XC chain, the kernel and the slots are shared by every image: nothing is written
+	if getattr(H, "oaspeteXC", None) and H.oaspeteXC(rad):
+		_jurnal("oaspete in lantul XC (X-CYBER): scrierea imaginii oprita")
+		return dict(_refuz_loc("oaspete XC"), text=H.textOaspeteXC())
 	reguli = reguli or {}
 	if reguli.get("machinebuild") in getattr(H, "MODELE_SCRIERE_VUPLUS", ()):
 		try:
@@ -998,7 +1026,7 @@ def tinta_scriere(cmdline, reguli=None, rad=None):
 	if not _RX_MMC.match(radacina):
 		return _refuz_loc("radacina necunoscuta")
 	if not subdosar:
-		# MBW0912A: pornirea multipla chkroot (LOCUL FARA SUBDOSAR)
+		# MBW0912A: multi-boot chkroot (LOCATION WITHOUT SUBFOLDER).
 		loc_chk = _loc_fara_subdosar(cmdline, radacina, kernel, rad)
 		if loc_chk is not None:
 			return loc_chk
@@ -1013,8 +1041,8 @@ def tinta_scriere(cmdline, reguli=None, rad=None):
 	partitii = H.partitiiDinCmdline(cmdline) or []
 	nume = dict((i + 1, p[0]) for i, p in enumerate(partitii))
 	if reguli.get("familie") == "broadcom" and not partitii and not subdosar and not _camp(cmdline, "blkdevparts"):
-		# DM900/920 si HD51 locul 1 fara subdosar: GPT, aceleasi nume reale ca la pornire.
-		# Numerele din regulile modelului se verifica mai jos, dupa confirmarea numelor.
+		# DM900/920 and HD51 location 1 without subfolder: GPT, same real names as at
+		# boot. Numbers from model rules are checked below, after confirming the names.
 		gpt = _mediu().partitiiGptPeDisc("mmcblk0", os.path.join(rad or "/", "sys/class/block"))
 		nume = dict((int(n.rsplit("p", 1)[1]), v) for n, v in gpt.items() if v)
 		if len(set(nume.values())) != len(nume):
@@ -1063,7 +1091,7 @@ def tinta_scriere(cmdline, reguli=None, rad=None):
 
 
 def radacina_e_aceea(tinta, stat=os.stat):
-	"""True numai daca sistemul care ruleaza sta chiar pe dispozitivul din /proc/cmdline. O eroare inseamna nu."""
+	"""True only if the running system sits exactly on the device from /proc/cmdline. An error means no."""
 	try:
 		return stat("/").st_dev == stat(tinta["radacina"]).st_rdev
 	except (OSError, KeyError):
@@ -1071,7 +1099,7 @@ def radacina_e_aceea(tinta, stat=os.stat):
 
 
 def citeste_tinta(rad=None, verifica_radacina=True):
-	"""Locul de acum, pentru acest receptor."""
+	"""Current location, for this receiver."""
 	rad = rad or _rad()
 	try:
 		with open(os.path.join(rad, "proc/cmdline")) as f:
@@ -1091,7 +1119,7 @@ def citeste_tinta(rad=None, verifica_radacina=True):
 
 _STAT = os.stat
 
-# Numai prezentarea poate folosi o citire retinuta. Scrierea reciteste tinta pe lucrator.
+# Only the presentation can use a cached read. Writing re-reads the target on the worker.
 _tinta_afisare = {"rad": None, "tinta": None, "cand": 0, "lucrare": None}
 
 
@@ -1121,8 +1149,8 @@ PREFIX_MONTARE_PROGRAM = "Found mountpoint for rootfs file:"
 
 
 def montarea_programului(iesire):
-	"""Punctul de montare al pachetului ales de programul de scriere, din iesirea simularii („Found mountpoint for rootfs
-	file: X”, ultimul rand de felul acesta); "" cand nu apare."""
+	"""Mount point of the package chosen by the writing program, from the simulation output ("Found mountpoint for rootfs
+	file: X", last line of this type); "" when it doesn't appear."""
 	montari = [r.strip()[len(PREFIX_MONTARE_PROGRAM):].strip() for r in (iesire or "").splitlines()
 		if r.strip().startswith(PREFIX_MONTARE_PROGRAM)]
 	return posixpath.normpath(montari[-1]) if montari and montari[-1] else ""
@@ -1134,14 +1162,14 @@ def _sub(cale, punct):
 
 
 def cale_sub_montarea_programului(iesire, dosar, text_montari=None, stat=os.stat, realpath=os.path.realpath):
-	"""IMN0512A (de0095, Octagon SF8008 Supreme, 05.12.2026): calea pachetului asa cum o vede programul de scriere dupa ce
-	isi muta radacina. Programul ia ca montare a pachetului ULTIMA montare din /proc/mounts a aceluiasi dispozitiv si muta
-	in radacina noua numai /media si montarea aceea. Din 0.7.5 managerul de discuri monteaza stickul de doua ori
-	(/run/media/<eticheta>-sdX1 si un bind pe /media/usb), iar lista mediilor (HdsImportSurse.medii) pastreaza prima
-	montare: cu pachetul dat pe /run/media/..., dupa mutare programul nu-l mai vede, se opreste inainte de stergere
-	(peticul oprire-fara-arhiva) si reporneste receptorul fara sa scrie nimic.
-	Intoarce: `dosar` cand e deja sub montarea gasita de program (sau simularea n-o spune); calea sub montarea aceea cand
-	e acelasi dosar (acelasi dispozitiv si inod; un bind al altui dosar al partitiei nu trece); None cand nu se poate."""
+	"""IMN0512A (de0095, Octagon SF8008 Supreme, 05.12.2026): package path as seen by the writing program after it moves its
+	root. The program takes as package mount the LAST mount from /proc/mounts of the same device and moves to the new root
+	only /media and that mount. From 0.7.5 the disk manager mounts the stick twice (/run/media/<label>-sdX1 and a
+	bind on /media/usb), and the media list (HdsImportSurse.media) keeps the first mount: with the package given on
+	/run/media/..., after moving the program no longer sees it, stops before deletion (stop-without-archive patch) and
+	restarts the receiver without writing anything. Returns: `dosar` when it is
+	already under the mount found by the program (or the simulation doesn't say so); path under that mount when it is the
+	same folder (same device and inode; a bind of another folder of the partition does not pass); None when not possible."""
 	punct = montarea_programului(iesire)
 	if not punct:
 		return dosar
@@ -1167,7 +1195,7 @@ def cale_sub_montarea_programului(iesire, dosar, text_montari=None, stat=os.stat
 
 
 def montarile_dispozitivului(dosar, text_montari=None, stat=os.stat):
-	"""Toate punctele de montare ale dispozitivului pe care sta `dosar`, in ordinea din /proc/mounts (pentru jurnal)."""
+	"""All mount points of the device on which `dosar` resides, in the order from /proc/mounts (for log)."""
 	try:
 		dev = stat(dosar).st_dev
 		rez = []
@@ -1183,11 +1211,11 @@ def montarile_dispozitivului(dosar, text_montari=None, stat=os.stat):
 
 
 def simulare_buna(iesire, tinta, dosar, punct_intern=None):
-	"""Verificarea proprie a simularii, din text (programul scrie „Successfully flashed” si cand nu scrie nimic): exact un
-	nucleu si un sistem, cele din `dosar`, numai dispozitivele locului, subdosarul locului, nicio eroare si niciun semn ca ar
-	scrie altundeva. Orice alta forma inseamna nu. punct_intern (MIG0312A, pachetul in locul intern sigur): programul
-	trebuie sa fi gasit montarea pachetului chiar in acel punct (o ia pe ultima a dispozitivului) si sa nu scrie fara
-	verificarea subdosarului (atunci ar sterge toata partitia)."""
+	"""Simulation's own verification, from text (program writes "Successfully flashed" even when it writes nothing): exactly
+	one kernel and one system, those from `dosar`, only location devices, location subfolder, no error and no sign that it would
+	write elsewhere. Any other form means no. punct_intern (MIG0312A, package in safe internal location): program must
+	have found the package mount right at that point (it takes the last one of the device) and not write without subfolder
+	verification (then it would erase the whole partition)."""
 	randuri = [r.strip() for r in (iesire or "").splitlines()]
 	if tinta.get("vuplus"):
 		t = dict(tinta, nucleu=tinta["kernel"], loc=str(tinta["loc"] or ""),
@@ -1206,7 +1234,7 @@ def simulare_buna(iesire, tinta, dosar, punct_intern=None):
 		return False
 	punct_program = montarea_programului(iesire)
 	if punct_program and not punct_intern:
-		# IMN0512A: altfel, dupa mutarea radacinii, programul nu mai vede pachetul si reporneste fara sa scrie
+		# IMN0512A: otherwise, after moving the root, the program no longer sees the package and reboots without writing.
 		try:
 			reala_dosar = os.path.realpath(dosar)
 		except (OSError, ValueError):
@@ -1236,7 +1264,7 @@ def simulare_buna(iesire, tinta, dosar, punct_intern=None):
 	if not kernele or not radacini or set(kernele) != set([tinta["kernel"]]) or set(radacini) != set([tinta["radacina"]]):
 		return False
 	if tinta.get("fel") in FELURI_PORNIRE_MULTIPLA:
-		# ca la „Imagine nouă de pe stick” (HdsSoftwareUpdate._simulareLocPornireMultipla): se scrie chiar locul pornit
+		# as in "New image from stick" (HdsSoftwareUpdate._simulareLocPornireMultipla): it writes to the actual booted location.
 		if ("Current rootfs is: %s" % tinta["radacina"]) not in randuri:
 			return False
 		if tinta["fel"] == "usb" and ("Flashing without rootSubDir check" not in randuri or
@@ -1246,7 +1274,7 @@ def simulare_buna(iesire, tinta, dosar, punct_intern=None):
 			return False
 	if tinta.get("fel") == "chkroot" and ("Chkroot mode is: 1" not in randuri or "Force E2 stop: ENABLED" not in randuri or
 			("Detected slot number from currentslotcode: %d" % tinta["loc"]) not in randuri):
-		# MBW0912A: modul chkroot, cu locul de acum chiar locul scris (programul sterge numai linuxrootfsN)
+		# MBW0912A: chkroot mode, with the current location being the actual written location (the program only erases linuxrootfsN).
 		return False
 	subdosare = [r[len("Current root sub dir is:"):].strip() for r in randuri if r.startswith("Current root sub dir is:")]
 	if tinta["subdosar"]:
@@ -1255,10 +1283,10 @@ def simulare_buna(iesire, tinta, dosar, punct_intern=None):
 	return not any(subdosare)
 
 
-# ---------------------------------------------------------------- stickul
+# ---------------------------------------------------------------- stick
 
 def _montari():
-	"""Textul lui /proc/mounts; probele dau MONTARI."""
+	"""The text of /proc/mounts; the probes yield MOUNTS."""
 	if MONTARI is not None:
 		return MONTARI
 	with open("/proc/mounts", encoding="utf-8", errors="surrogateescape") as f:
@@ -1269,13 +1297,13 @@ MONTARI = None
 
 
 def e_pe_stick(cale):
-	"""True numai daca `cale` sta pe un stick USB: nici memoria interna, nici RAM-ul, nici ceva necunoscut."""
+	"""True only if `cale` is on a USB stick: neither internal memory, nor RAM, nor something unknown."""
 	M = _mediu()
 	permis, motiv, _dispozitiv, _punct = M.verificaMediuScriere(cale, textMontari=_montari(), stat=_STAT)
 	return bool(permis) and motiv == M.PERMIS_USB
 
 
-# ---------------------------------------------------------------- locul intern (fara stick, MIG0312A)
+# ---------------------------------------------------------------- internal location (no stick, MIG0312A)
 
 def _cmdline_aici():
 	try:
@@ -1290,8 +1318,8 @@ def _sys_block():
 
 
 def loc_intern():
-	"""Locul intern sigur al receptorului (Tools/MediuImagine.locIntern), sau None. Puntea de pe imaginile vechi fara
-	functie: None (fara stick nu se scrie, ca inainte)."""
+	"""The receiver's safe internal location (Tools/MediuImagine.locIntern), or None. Bridge on old images without function:
+	None (without a stick it does not write, as before)."""
 	M = _mediu()
 	if not hasattr(M, "locIntern"):
 		return None
@@ -1304,13 +1332,13 @@ def punct_intern():
 
 
 def e_intern(punct):
-	"""True cand `punct` e punctul locului intern (montat de aici)."""
+	"""True when `punct` is the internal location point (mounted from here)."""
 	p = punct_intern()
 	return bool(p) and bool(punct) and posixpath.normpath(punct) == posixpath.normpath(p)
 
 
 def monteaza_intern(ruleaza=None):
-	"""(punct, None) sau (None, motiv): partitia locului intern montata intreaga in punctul ei."""
+	"""(point, None) or (None, reason): internal location partition mounted entirely at its point."""
 	li = loc_intern()
 	if not li:
 		return None, "fara loc intern"
@@ -1322,7 +1350,7 @@ def monteaza_intern(ruleaza=None):
 
 
 def demonteaza_intern(ruleaza=None):
-	"""Scoate montarea locului intern (numai a noastra). Nu arunca."""
+	"""Unmounts the internal location (only ours). Do not throw."""
 	try:
 		M = _mediu()
 		if not hasattr(M, "demonteazaLocIntern"):
@@ -1337,7 +1365,7 @@ def demonteaza_intern(ruleaza=None):
 
 
 def e_loc_bun(cale):
-	"""True cand `cale` sta pe un stick USB sau in locul intern sigur (MediuImagine, cuLocIntern)."""
+	"""True when `cale` is on a USB stick or in the safe internal location (MediuImagine, cuLocIntern)."""
 	if e_pe_stick(cale):
 		return True
 	M = _mediu()
@@ -1345,7 +1373,7 @@ def e_loc_bun(cale):
 		permis, motiv, _d, _p = M.verificaMediuScriere(cale, textMontari=_montari(), stat=_STAT, cmdline=_cmdline_aici(),
 			sysBlock=_sys_block(), cuLocIntern=True)
 	except TypeError:
-		# MediuImagine vechi (puntea): fara locul intern
+		# Old MediuImagine (bridge): without the internal location.
 		return False
 	return bool(permis) and motiv == getattr(M, "PERMIS_INTERN", None)
 
@@ -1359,18 +1387,18 @@ def loc_liber(dosar):
 
 
 def loc_necesar(imagine):
-	"""Arhiva, pachetul scos din ea (cat arhiva: fisierele sunt deja comprimate) si copia, cu rezerva."""
+	"""Archive, the package extracted from it (like the archive: files are already compressed) and the copy, with backup."""
 	return 2 * imagine["marime"] + REZERVA_LOC
 
 
 def stickuri(rad=None):
-	"""Mediile montate pentru imagine: stick sau HDD, cu aceeasi paza fata de sistemul care se rescrie."""
+	"""Media mounted for the image: stick or HDD, with the same protection against the system being overwritten."""
 	C = _modul("HdsCopieSetari")
 	rez = []
 	for m in C.medii(rad or _rad()):
 		if m.get("fel") in ("stick", "disc") and e_pe_stick(m["punct"]):
 			rez.append((m["punct"], loc_liber(m["punct"])))
-	# Montarile facute manual nu apar neaparat in lista gestionarului de discuri.
+	# Manually created mounts do not necessarily appear in the disk manager list.
 	if not os.environ.get("HDS_COPIE_MEDII") and "HDS_COPIE_MEDII" not in os.environ:
 		for _dispozitiv, punct, _tip in _mediu().citesteMontari(_montari()):
 			if punct not in [p for p, _liber in rez] and e_pe_stick(punct):
@@ -1379,7 +1407,7 @@ def stickuri(rad=None):
 
 
 def arhiva_locala(imagine, punct):
-	"""Arhiva deja luata pe mediul ales, inclusiv din meniul vechi. Suma se cere oricum inainte de extragere."""
+	"""Archive already retrieved on the chosen medium, including from the old menu. The checksum is requested anyway before extraction."""
 	for dosar in (DOSAR_PE_STICK, "", "images", "downloaded_images", "imagebackups"):
 		cale = os.path.join(punct, dosar, imagine["fisier"])
 		if os.path.isfile(cale) and os.path.getsize(cale) == imagine["marime"]:
@@ -1388,7 +1416,7 @@ def arhiva_locala(imagine, punct):
 
 
 def arhiva_montata(imagine):
-	"""Cauta aceeasi arhiva pe celelalte medii montate, inclusiv un loc din retea. Se copiaza pe mediul sigur."""
+	"""Searches for the same archive on other mounted media, including a network location. It is copied to the safe medium."""
 	for _dispozitiv, punct, tip in _mediu().citesteMontari(_montari()):
 		if punct in ("/", "/boot") or tip in ("proc", "sysfs", "devtmpfs", "tmpfs", "cgroup", "cgroup2"):
 			continue
@@ -1403,7 +1431,7 @@ def dosar_imagine(punct):
 
 
 def curata_imaginile_vechi(punct, pastreaza=None):
-	"""Scoate de pe stick arhivele luate de aici pentru alte versiuni si dosarul curat; lasa arhiva in lucru."""
+	"""Removes archives retrieved from here for other versions and the clean folder from the stick; leaves the working archive."""
 	dosar = dosar_imagine(punct)
 	try:
 		for nume in os.listdir(dosar):
@@ -1416,13 +1444,13 @@ def curata_imaginile_vechi(punct, pastreaza=None):
 	shutil.rmtree(os.path.join(punct, FOLDER_CURAT), ignore_errors=True)
 
 
-# pe aceeasi partitie (forma „aceeasi”) sistemul nou se desface langa arhiva, pachetul scos si copie: rootfs-ul desfacut e
-# socotit de cel mult atatea ori arhiva (bz2 pe sistemele imaginii: ~3x), fara locul eliberat de sistemul vechi
+# on the same partition ("same" form) the new system is unpacked next to the archive, the extracted package and copy: the unpacked rootfs
+# is counted as at most that many times the archive (bz2 on image systems: ~3x), without the space freed by the old system.
 DESFACUT_ORI_ARHIVA = 4
 
 
 def loc_necesar_intern(imagine, li=None):
-	"""Locul cerut in memoria receptorului: ca pe stick, plus sistemul nou desfacut cand e chiar partitia scrisa."""
+	"""Space required in the receiver's memory: like on the stick, plus the new system unpacked when it is the actual written partition."""
 	n = loc_necesar(imagine)
 	if (li or {}).get("fel") == "aceeasi":
 		n += DESFACUT_ORI_ARHIVA * imagine["marime"]
@@ -1430,9 +1458,9 @@ def loc_necesar_intern(imagine, li=None):
 
 
 def _alege_intern(imagine, text_fara):
-	"""Locul intern sigur, cand nu e niciun stick bun (MIG0312A): (punct, None) sau (None, textul pentru om). Numai pentru o
-	imagine din lista semnata care stie sa ia copia de acolo la prima pornire („loc_intern”: true): imaginea scrisa e cea
-	care cauta copia si scriere.json; una mai veche le-ar lasa nefolosite si setarile s-ar pierde."""
+	"""Safe internal location, when there is no good stick (MIG0312A): (point, None) or (None, human-readable text). Only for an image from
+	the signed list that knows how to take the copy from there at the first boot ("loc_intern": true): the written image is the one that
+	searches for the copy and scriere.json; an older one would leave them unused and settings would be lost."""
 	li = loc_intern() if not imagine.get("straina") and imagine.get("loc_intern") is True else None
 	if not li:
 		return None, text_fara
@@ -1460,8 +1488,8 @@ def _alege_intern(imagine, text_fara):
 
 
 def alege_stick(imagine, rad=None, intern_voie=True):
-	"""(punct, None) sau (None, textul pentru om): stickul cu cel mai mult loc; arhiva inceputa de pe el conteaza ca loc.
-	Fara un stick bun, locul intern sigur (_alege_intern), numai cand intern_voie (la „Da”, nu din standby)."""
+	"""(point, None) or (None, human-readable text): the stick with the most space; the archive started from it counts as space.
+	Without a good stick, the safe internal location (_alege_intern), only when intern_voie (at "Yes", not from standby)."""
 	lista = stickuri(rad)
 	if not lista:
 		return _alege_intern(imagine, _t(T_FARA_STICK)) if intern_voie else (None, _t(T_FARA_STICK))
@@ -1495,7 +1523,7 @@ def alege_stick(imagine, rad=None, intern_voie=True):
 
 
 def motiv_nume_stick(cale, muta=True):
-	"""(motiv, cale): muta montarea nesigura si pastreaza o cale buna, inclusiv cand lista mediilor da calea fizica."""
+	"""(reason, path): moves the unsafe mount and keeps a good path, including when the media list provides the physical path."""
 	M = _mediu()
 	motiv, punct = M.verificaNumeStick(cale, textMontari=_montari())
 	if muta and motiv in (M.REFUZ_SPATII, M.REFUZ_SEMNE) and punct:
@@ -1511,7 +1539,7 @@ def motiv_nume_stick(cale, muta=True):
 	return motiv, cale
 
 
-# ---------------------------------------------------------------- descarcarea, cu reluare
+# ---------------------------------------------------------------- download, with resume
 
 def _sterge(cale):
 	try:
@@ -1528,16 +1556,16 @@ def _intreg(valoare, implicit=-1):
 
 
 def _start_range(antet):
-	"""(inceput, total) din „bytes 100-199/1000”; (None, None) cand nu are forma."""
+	"""(start, total) from "bytes 100-199/1000"; (None, None) when it does not have the form."""
 	m = re.match(r"^bytes ([0-9]+)-[0-9]+/([0-9]+)$", (antet or "").strip())
 	return (int(m.group(1)), int(m.group(2))) if m else (None, None)
 
 
 def descarca(imagine, dosar, credentiale=None, progres=None, oprit=None, deschide=None, timp=TIMP_DESCARCARE,
 		pauza=PAUZA_INCERCARE_S, dormi=time.sleep):
-	"""Descarca arhiva in <dosar>/<fisier>.partial, reluand de unde a ramas. Intoarce (cale, None), cu fisierul gata, inca
-	nerecitit, sau (None, cod): cod = retea (legatura cazuta de prea multe ori, .partial ramane), lipsa (404), loc,
-	stick, marime sau oprit. La 200 pe o cerere cu Range se ia de la zero; la 416 fisierul inceput se sterge."""
+	"""Downloads the archive to <folder>/<file>.partial, resuming from where it left off. Returns (path, None), with the file ready,
+	not yet re-read, or (None, code): code = network (connection dropped too many times, .partial remains), missing (404),
+	location, stick, size or stopped. At 200 on a Range request it starts from zero; at 416 the started file is deleted."""
 	import base64
 	marime = imagine["marime"]
 	cale = os.path.join(dosar, imagine["fisier"])
@@ -1593,7 +1621,7 @@ def descarca(imagine, dosar, credentiale=None, progres=None, oprit=None, deschid
 					while n < marime:
 						if oprit is not None and oprit():
 							return None, "oprit"
-						# socket.timeout si caderile de retea se prind mai jos; o scriere cazuta inseamna stickul
+						# socket.timeout and network drops are caught below; a failed write means the stick.
 						bucata = r.read(min(BLOC, marime - n))
 						if not bucata:
 							break
@@ -1643,7 +1671,7 @@ def descarca(imagine, dosar, credentiale=None, progres=None, oprit=None, deschid
 
 
 def goleste_cache(cale):
-	"""Fisierul se scoate din memoria sistemului, ca urmatoarea citire sa vina chiar de pe stick."""
+	"""The file is removed from system memory so that the next read comes directly from the stick."""
 	fd = os.open(cale, os.O_RDONLY)
 	try:
 		os.fsync(fd)
@@ -1681,9 +1709,9 @@ with open(sys.argv[1], 'rb') as f:
 
 
 def suma_de_pe_stick(cale, oprit=None, progres=None, copie=None):
-	"""Citire din mediu, cu progres si termen de inactivitate inclusiv pentru fsync/open/read blocate in nucleu.
-	Procesul separat poate fi oprit fara sa tina ocupat lucratorul interfetei. Nu scrie pe receptor sau in arhiva."""
-	# Enigma2 incorporeaza Python; sys.executable nu este neaparat interpretul Python.
+	"""Read from medium, with progress and timeout including for fsync/open/read blocked in the kernel. The separate
+	process can be stopped without keeping the interface worker busy. Does not write to the receiver or the archive."""
+	# Enigma2 incorporates Python; sys.executable is not necessarily the Python interpreter.
 	argumente = [PYTHON_CITIRE, "-u", "-c", _CITESTE_ARHIVA, cale] + ([copie] if copie else [])
 	p = subprocess.Popen(argumente, stdout=subprocess.PIPE,
 		stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
@@ -1725,11 +1753,11 @@ def suma_de_pe_stick(cale, oprit=None, progres=None, copie=None):
 
 
 def _nume_din_zip(z, cu_marcaj=True, masina=None):
-	"""{nume din NUME_PACHET: numele adevarat din arhiva}: dosarul care are si nucleul, si sistemul, si marcajul. Arhivele
-	publice il tin in dosarul pe care il cauta Maintenance Mode (amiko/viper4kv20, octagon/sf8008) sau in e2/update; cu mai
-	multe dosare se ia primul, iar marcajul si sumele hotarasc oricum daca e cel bun. Imaginile altora n-au marcaj: acolo
-	ajung nucleul si sistemul, cu e2/update intai. Arhivele Vu+ 4K (vuplus/<model>/kernel_auto.bin, fara kernel.bin in
-	acelasi dosar): nucleul e kernel_auto.bin, dat sub cheia kernel.bin, iar cheia vuplus spune asta (scoate_pachetul)."""
+	"""{name from NUME_PACHET: real name from archive}: folder that has both the kernel, and the system, and the marker. Public archives
+	keep it in the folder that Maintenance Mode looks for (amiko/viper4kv20, octagon/sf8008) or in e2/update; with multiple folders
+	the first one is taken, and the marker and checksums decide anyway if it is the right one. Others' images have no marker: kernel
+	and system end up there, with e2/update first. Vu+ 4K archives (vuplus/<model>/kernel_auto.bin, without kernel.bin in the
+	same folder): kernel is kernel_auto.bin, given under the kernel.bin key, and the vuplus key says this (scoate_pachetul)."""
 	dosare = {}
 	ordine = []
 	for n in z.namelist():
@@ -1749,12 +1777,12 @@ def _nume_din_zip(z, cu_marcaj=True, masina=None):
 	cerute = ("kernel.bin", "rootfs.tar.bz2") + ((NUME_MARCAJ,) if cu_marcaj else ())
 	bune = [d for d in ordine if all(x in dosare[d] for x in cerute)]
 	if not bune and cu_marcaj and any(n.replace("\\", "/").rpartition("/")[2] in NUME_FARA_MENIU for n in z.namelist()):
-		# MIG0312A: arhiva unui receptor cu memorie NAND (Vu+ Solo SE si Duo2: kernel_cfe_auto.bin si root_cfe_auto.bin;
-		# ZGEMMA H8.2H Plus si H8 SE: rootfs.ubi), pe care meniul nu o scrie: ramane pe stick, ca arhivele Vu+ 4K
+		# MIG0312A: archive of a receiver with NAND memory (Vu+ Solo SE and Duo2: kernel_cfe_auto.bin and root_cfe_auto.bin; ZGEMMA
+		# H8.2H Plus and H8 SE: rootfs.ubi), which the menu does not write: it remains on the stick, like Vu+ 4K archives.
 		return {"fara_meniu": True}
 	if masina and re.fullmatch(r"vu[a-z0-9]+", masina):
-		# Arhivele pentru doua modele pot contine aceleasi nume de fisiere, inclusiv fara marcaj.
-		# Forma Vu+ foloseste vuplus/<machinebuild fara prefixul vu>, ca exportul copiei proprii.
+		# Archives for two models can contain the same file names, including without a marker. The
+		# Vu+ form uses vuplus/<machinebuild without vu prefix>, like the export of its own copy.
 		bune = [d for d in bune if not dosare[d].get("vuplus") or
 			[dpart for dpart in d.split("/") if dpart][-2:] == ["vuplus", masina[2:]]]
 	if not cu_marcaj:
@@ -1763,8 +1791,8 @@ def _nume_din_zip(z, cu_marcaj=True, masina=None):
 
 
 class ArhivaVuplus(ValueError):
-	"""Arhiva Vu+ cu model sau loc neconfirmat: nu se scoate si nu se sterge.
-	nand=True (MIG0312A): arhiva unui receptor cu memorie NAND, pe care meniul n-o scrie deloc; la fel, ramane pe stick."""
+	"""Vu+ archive with unconfirmed model or location: it is not extracted and not deleted.
+	nand=True (MIG0312A): archive of a receiver with NAND memory, which the menu does not write at all; likewise, it remains on the stick."""
 
 	def __init__(self, text, nand=False):
 		ValueError.__init__(self, text)
@@ -1776,7 +1804,7 @@ def dosar_curat(punct):
 
 
 def scoate_pachetul(cale_zip, punct, oprit=None, cu_marcaj=True, masina=None):
-	"""Numai cele patru fisiere ale pachetului in dosarul curat de pe stick (golit intai). Intoarce dosarul."""
+	"""Only the four package files in the clean folder on the stick (emptied first). Returns the folder."""
 	tinta = dosar_curat(punct)
 	shutil.rmtree(tinta, ignore_errors=True)
 	os.makedirs(tinta, exist_ok=True)
@@ -1820,16 +1848,16 @@ def citeste_marcaj(dosar):
 
 
 def _verifica_marcajul(H, text_marcaj, rad):
-	"""Marcajul fata de receptor pentru locul care ruleaza (HdsPazaModel.verificaPachetLoc: pe Broadcom pornit din alt loc
-	de multiboot, AX HD51 sau Duo 4K Lite, nucleul si radacina sunt ale locului pornit). O paza mai veche, fara ea (puntea),
-	verifica strict."""
+	"""Marker relative to the receiver for the running location (HdsPazaModel.verificaPachetLoc: on Broadcom booted from another multiboot
+	location, AX HD51 or Duo 4K Lite, the kernel and root are those of the booted location). An older protection, without it (bridge),
+	checks strictly."""
 	verifica = getattr(H, "verificaPachetLoc", None) or H.verificaPachet
 	return verifica(text_marcaj, radacina=rad)
 
 
 def verifica_pachetul(dosar, imagine, rad=None, oprit=None):
-	"""(semnul fisierelor, None) sau (None, textul pentru om): marcajul pentru acest receptor, versiunea si modelul cele din
-	lista semnata, sumele din marcaj, citite de pe stick."""
+	"""(file signature, None) or (None, human-readable text): the marker for this receiver, the version and model are those from the signed
+	list, the checksums from the marker, read from the stick."""
 	H = _paza()
 	text_marcaj = citeste_marcaj(dosar)
 	straina = imagine.get("straina")
@@ -1852,10 +1880,10 @@ def verifica_pachetul(dosar, imagine, rad=None, oprit=None):
 	return semn, None
 
 
-# ---------------------------------------------------------------- copia completa
+# ---------------------------------------------------------------- complete copy
 
 def pluginuri_de_om(rad=None):
-	"""Numele pluginurilor puse de om (ca Components/HdsReinstalare.pluginuri_puse_de_om, si pe imaginile vechi)."""
+	"""Names of plugins added by the user (like Components/HdsReinstalare.pluginuri_puse_de_om, and on old images)."""
 	try:
 		R = _modul("HdsReinstalare")
 		if not hasattr(R, "pluginuri_puse_de_om"):
@@ -1866,7 +1894,7 @@ def pluginuri_de_om(rad=None):
 
 
 def completeaza_pluginurile(dosar_copie, rad=None):
-	"""O copie facuta de o imagine veche nu are randul pluginuri=: il primeste aici, ca imaginea noua sa le puna la loc."""
+	"""A copy made by an old image does not have the pluginuri= row: it receives it here, so the new image can restore them."""
 	C = _modul("HdsCopieSetari")
 	cale = os.path.join(dosar_copie, C.DESCRIERE)
 	with open(cale, "rb") as f:
@@ -1881,13 +1909,13 @@ def completeaza_pluginurile(dosar_copie, rad=None):
 
 
 def fa_copia_verificata(punct, text_setari, rad=None):
-	"""(dosarul copiei, None) sau (None, motiv): copia completa pe stick, apoi recitita de acolo fisier cu fisier."""
+	"""(copy folder, None) or (None, reason): complete copy on the stick, then re-read from there file by file."""
 	C = _modul("HdsCopieSetari")
 	kw = {"fel": "automata"}
 	if rad:
 		kw["rad"] = rad
-	# 0.7.4: pluginurile puse din fisiere, care nu sunt in feeduri, intra in copie cu pachetul lor refacut (dupa imaginea
-	# noua se instaleaza din copie). Modulul copiei de pe imaginile vechi (puntea) nu stie parametrul.
+	# 0.7.4: plugins added from files, which are not in feeds, enter the copy with their package rebuilt (after the new image
+	# is installed from the copy). The copy module from old images (bridge) does not know the parameter.
 	if getattr(C, "FA_COPIA_REFACE_PACHETE", False):
 		kw["reface_pachete"] = True
 	rez = C.fa_copia(punct, text_setari, **kw)
@@ -1898,7 +1926,7 @@ def fa_copia_verificata(punct, text_setari, rad=None):
 	completeaza_pluginurile(dosar, rad)
 	for nume in os.listdir(dosar):
 		goleste_cache(os.path.join(dosar, nume))
-	# cu regulile punerii la loc, nu numai md5: o copie pe care prima pornire ar refuza-o opreste scrierea acum
+	# with restoration rules, not just md5: a copy that the first boot would refuse stops the write now.
 	verifica = getattr(C, "verifica_punerea", None) or C.verifica_copia
 	motiv = verifica(dosar)
 	if motiv:
@@ -1909,20 +1937,20 @@ def fa_copia_verificata(punct, text_setari, rad=None):
 
 
 class MotivCopie(str):
-	"""Motivul unei copii cazute care se arata omului (mesajele copiei, deja traduse)."""
+	"""The reason for a failed copy shown to the user (copy messages, already translated)."""
 
 
 def text_motiv_copie(motiv):
-	"""Randul de sub T_FARA_COPIE: motivul, cand e un text pentru om (mesajele copiei sau o nota tradusa a verificarii,
-	de pilda „setari.tar.gz e prea mare”); altfel nimic. AS556: Lanus a incercat de 5 ori fara sa stie de ce."""
+	"""The row under T_FARA_COPIE: the reason, when it is human-readable text (copy messages or a translated verification
+	note, e.g., "setari.tar.gz is too large"); otherwise nothing. AS556: Lanus tried 5 times without knowing why."""
 	if isinstance(motiv, MotivCopie) or getattr(motiv, "forma", None) is not None:
 		return "\n" + str(motiv)
 	return ""
 
 
 def sterge_copia_cazuta(punct, dosar, motiv):
-	"""Copia facuta, dar refuzata de verificare, nu ramane pe stick (AS556: la Lanus ramasesera 5 copii de 272 MB). Numai un
-	dosar din hdsatelit/copii-setari al mediului ales, niciodata altceva."""
+	"""The copy made, but refused by verification, does not remain on the stick (AS556: at Lanus 5 copies of 272 MB remained). Only a
+	folder from hdsatelit/copii-setari of the chosen medium, never anything else."""
 	try:
 		C = _modul("HdsCopieSetari")
 		copii = os.path.realpath(os.path.join(punct, *getattr(C, "DOSAR_PE_MEDIU", "hdsatelit/copii-setari").split("/")))
@@ -1939,7 +1967,7 @@ def sterge_copia_cazuta(punct, dosar, motiv):
 
 
 def jurnal_dosare_mari(rad=None):
-	"""In jurnal, cele mai mari trei dosare sau fisiere din /etc/enigma2, ca sa se vada ce a umplut copia."""
+	"""In the log, the three largest folders or files from /etc/enigma2, to see what filled the copy."""
 	try:
 		e2 = os.path.join(rad or _rad(), "etc", "enigma2")
 		marimi = []
@@ -1964,16 +1992,16 @@ def jurnal_dosare_mari(rad=None):
 		_jurnal("copia: marimile din /etc/enigma2 nu s-au putut citi: %s" % e)
 
 
-# ---------------------------------------------------------------- scrierea
+# ---------------------------------------------------------------- writing
 
 def comanda_simulare(tinta, dosar):
 	return [CALE_PROGRAM, "-n"] + tinta["argumente"] + [dosar]
 
 
 def mediu_simulare():
-	"""Mediul simularii cu textele ferestrei programului in limba omului (greseala 1201: si -n isi arata fereastra peste
-	interfata, "Check only, nothing is written"). None cand textele nu se pot pregati (puntea fara modul, catalog lipsa):
-	atunci simularea porneste ca inainte, in engleza."""
+	"""Simulation environment with the program window texts in the human language (error 1201: -n also shows its window over the
+	interface, "Check only, nothing is written"). None when texts cannot be prepared (bridge without module, missing catalog):
+	then the simulation starts as before, in English."""
 	try:
 		mediu = _modul("HdsTexteOfgwrite").scrieTexteOfgwrite()
 	except Exception as e:
@@ -1983,8 +2011,8 @@ def mediu_simulare():
 
 
 def simuleaza(tinta, dosar, ruleaza=None):
-	"""Iesirea simularii (-n: nu scrie nimic), cu aceleasi argumente ca scrierea. Textele ferestrei vin prin mediu, numai
-	cand exista (iesirea pe consola ramane in engleza: simulare_buna o citeste)."""
+	"""Simulation output (-n: writes nothing), with the same arguments as the write. Window texts come through the environment,
+	only when they exist (console output remains in English: simulare_buna reads it)."""
 	kw = {}
 	mediu = mediu_simulare()
 	if mediu:
@@ -1996,30 +2024,30 @@ def simuleaza(tinta, dosar, ruleaza=None):
 
 
 def comanda_scriere(tinta, dosar):
-	"""Comanda shell a scrierii. init 4 opreste enigma2; daca programul se intoarce (n-a scris, n-a repornit), interfata
-	revine singura, ca receptorul sa nu ramana cu ecranul negru."""
+	"""Write shell command. init 4 stops enigma2; if the program returns (did not write, did not reboot), the interface returns
+	by itself, so the receiver does not remain with a black screen."""
 	return ("sync; echo '[hds] init 4'; init 4; sleep 3; echo '[hds] pornesc scrierea'; %s; cod=$?; "
 		"echo \"[hds] programul s-a intors, cod: $cod\"; sync; sleep 5; init 3") % " ".join(
 		[shlex.quote(CALE_PROGRAM)] + [shlex.quote(a) for a in tinta["argumente"]] + [shlex.quote(dosar)])
 
 
 def lanseaza(comanda, cale_jurnal, env_ofgwrite=None):
-	"""Comanda, detasata de acest proces, intr-o sesiune noua: init opreste la schimbarea nivelului tot grupul de procese al
-	lui enigma2.sh, iar o comanda pornita simplu cu „&” moare odata cu enigma2 (receptorul ramane cu ecranul negru)."""
+	"""Command, detached from this process, in a new session: init stops the entire process group of enigma2.sh when changing the
+	level, and a command started simply with "&" dies along with enigma2 (the receiver remains with a black screen)."""
 	with open(cale_jurnal, "wb") as jurnal:
 		subprocess.Popen(["/bin/sh", "-c", comanda], stdin=subprocess.DEVNULL, stdout=jurnal, stderr=subprocess.STDOUT,
 			close_fds=True, start_new_session=True, env=env_ofgwrite)
 
 
 def scrie_semnul_scrierii(punct, imagine, tinta, din_standby=False, copie=None):
-	"""Ce trebuie sa se vada la pornirea urmatoare; pe stick, fiindca radacina se rescrie."""
+	"""What must be seen at the next boot; on the stick, because the root is being overwritten."""
 	identitate = None
 	if copie:
 		C = _modul("HdsCopieSetari")
 		d = C.citeste_descriere(copie)
 		if d is None:
 			raise IOError("copie fara descriere")
-		# Merge si cu modulul copiei de pe imaginile vechi, folosit de punte.
+		# Also works with the copy module from old images, used by the bridge.
 		identitate = {"nume": os.path.basename(copie.rstrip("/\\")), "descriere": C._md5(os.path.join(copie, C.DESCRIERE)),
 			"amprenta": d["amprenta"], "model": d["model"]}
 	cale = os.path.join(dosar_imagine(punct), FIS_SCRIERE)
@@ -2030,12 +2058,12 @@ def scrie_semnul_scrierii(punct, imagine, tinta, din_standby=False, copie=None):
 		arhiva = arhiva_locala(imagine, punct)
 		asteptata = os.path.join(dosar_imagine(punct), semn["fisier"])
 		if arhiva and os.path.normpath(arhiva) == os.path.normpath(asteptata):
-			# numele si marimea: ora fisierului se schimba pe stickurile FAT la remontare (pas de 2 s, fusul orar la pornire)
+			# name and size: file time changes on FAT sticks upon remounting (2s step, time zone at boot).
 			semn["arhiva_marime"] = os.stat(arhiva).st_size
 	except (OSError, KeyError, TypeError):
 		pass
 	if not imagine.get("straina"):
-		# MIG0312A: baza scrisa asteptata dupa scriere (marcajul imaginii are version = versiunea din lista, verifica_pachetul)
+		# MIG0312A: expected written base after write (image marker has version = version from list, verifica_pachetul).
 		semn["baza"] = imagine["versiune"]
 	with open(cale + ".nou", "w", encoding="utf-8") as f:
 		json.dump(semn, f, sort_keys=True)
@@ -2060,32 +2088,37 @@ def scrieri_esuate(punct):
 		return []
 
 
-MAX_JURNAL_SCRIERE = 4096
-RX_COD_PROGRAM = re.compile(r"\[hds\] programul s-a intors, cod: (-?[0-9]+)")
+MAX_JURNAL_SCRIERE = 16 * 1024
+RX_COD_PROGRAM = re.compile(rb"\[hds\] programul s-a intors, cod: (-?[0-9]{1,3})(?![0-9])")
 
 
 def jurnalul_scrierii(punct, maxim=MAX_JURNAL_SCRIERE):
-	"""IMN0512A: (codul programului de scriere sau None cand nu s-a intors, coada iesirii lui) din jurnalul de pe stick
-	(<stick>/hds-actualizare-jurnal.txt, scris de comanda scrierii); (None, "") cand fisierul lipseste. Programul isi tine
-	iesirea in memorie cand o scrie intr-un fisier, deci la o repornire ceruta de el coada poate lipsi: atunci raman randurile
-	„[hds]” ale comenzii si cele scrise inainte in hds-imagine-online.log."""
+	"""Return the launcher status and bounded writer output, including mount selection and final errors."""
 	try:
 		with open(os.path.join(punct, NUME_JURNAL_STICK), "rb") as f:
-			f.seek(0, 2)
-			marime = f.tell()
-			f.seek(max(0, marime - maxim))
-			text = f.read().decode("utf-8", "replace")
+			# The parent can exit before pivot_root. Its status precedes the child's output.
+			marime = f.seek(0, 2)
+			f.seek(0)
+			date = f.read(min(marime, 64 * 1024))
+			if marime > len(date) + maxim:
+				f.seek(marime - maxim)
+				date += b"\n" + f.read(maxim)
+			elif marime > len(date):
+				date += f.read(maxim)
 	except (IOError, OSError):
 		return None, ""
-	coduri = RX_COD_PROGRAM.findall(text)
+	coduri = RX_COD_PROGRAM.findall(date)
+	if len(date) > maxim:
+		date = date[:maxim // 2] + b"\n[...]\n" + date[len(date) - maxim // 2:]
+	text = date.decode("utf-8", "replace")
 	text = "".join(c for c in text if c >= " " or c in "\n\t")
 	return (int(coduri[-1]) if coduri else None), text.strip()
 
 
 def verifica_dupa_scriere(punct, rad=None):
-	"""Dupa pornire: None cand pe stick nu e nicio scriere de verificat; altfel {"bun", "scris", "din_standby", "acum"}.
-	Bun = versiunea e cel putin cea scrisa si receptorul ruleaza din acelasi loc. Numai arhiva acestei scrieri confirmate
-	se elimina; arhivele altor scrieri si cele necesare unei reluari raman pe mediu."""
+	"""After boot: None when there is no write to verify on the stick; otherwise {"bun", "scris", "din_standby", "acum"}. Bun =
+	version is at least the written one and the receiver runs from the same location. Only the archive of this confirmed write is
+	removed; archives of other writes and those necessary for a resume remain on the medium."""
 	cale = os.path.join(dosar_imagine(punct), FIS_SCRIERE)
 	try:
 		with open(cale, "r", encoding="utf-8") as f:
@@ -2093,7 +2126,7 @@ def verifica_dupa_scriere(punct, rad=None):
 	except (IOError, OSError, ValueError):
 		return None
 	if d.get("straina") and abs(time.time() - _intreg(d.get("cand"), 0)) > SEMN_STRAINA_VALABIL_S:
-		# imaginea altora a pornit si acest cod n-a mai rulat de atunci: semnul e vechi, nu spune nimic despre imaginea de acum
+		# others' image started and this code has not run since then: the sign is old, it says nothing about the current image.
 		_sterge(cale)
 		return None
 	acum = versiunea_acum(rad)
@@ -2101,37 +2134,34 @@ def verifica_dupa_scriere(punct, rad=None):
 	aceeasi = bool(tinta.get("bun")) and all(tinta.get(c) == d.get(c) for c in ("kernel", "radacina", "subdosar"))
 	if not aceeasi and tinta.get("bun") and tinta.get("fel") == "chkroot" and not d.get("subdosar") and \
 			tinta.get("subdosar") == "linuxrootfs1" and all(tinta.get(c) == d.get(c) for c in ("kernel", "radacina")):
-		# MBW0912A: dupa scrierea partitiei intregi (imaginea singura la radacina), initramfs-ul chkroot muta la prima pornire
-		# imaginea in linuxrootfs1 (STARTUP cu rootsubdir, fara linuxrootfs1): acelasi loc, alta asezare
+		# MBW0912A: after writing the entire partition (image alone at root), the chkroot initramfs moves the image to linuxrootfs1
+		# at the first boot (STARTUP with rootsubdir, without linuxrootfs1): same location, different layout.
 		aceeasi = True
-	# dupa imaginea altora acest cod nu mai ruleaza: daca ruleaza, n-a scris
+	# after others' image this code no longer runs: if it runs, it did not write.
 	bun = not d.get("straina") and aceeasi and bool(acum) and compara(acum, u"%s" % d.get("versiune")) >= 0
-	# IMN0512A: ce i se spune omului ca a ramas; pe o punte e baza scrisa (meniurile arata deja versiunea noua)
-	ramas = acum
-	if bun and re.match(r"^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\Z", u"%s" % (d.get("baza") or "")):
-		# MIG0312A: pe o punte enigma2 arata deja versiunea noua, deci numai baza scrisa (version= din /etc/hdsatelit-model)
-		# spune ca imaginea s-a scris; un scriere.json fara camp (imagine mai veche) ramane la regula de mai sus
+	# Report the running base even when a different slot booted or the packages are older.
+	baza = ""
+	if re.match(r"^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\Z", u"%s" % (d.get("baza") or "")):
 		baza = _baza_scrisa(rad)
 		if baza != u"%s" % d.get("baza"):
 			_jurnal("dupa scriere: baza scrisa %s, asteptata %s" % (baza or "?", d.get("baza")))
 			bun = False
-			ramas = baza or acum
-	cod = None
+	cod, iesire = jurnalul_scrierii(punct)
+	if iesire:
+		_jurnal("dupa scriere: ofgwrite %s; jurnalul de pe stick:\n%s" % (
+			"s-a intors cu codul %d (proces initial)" % cod if cod is not None else
+			"fara cod (nu s-a intors sau jurnal incomplet)", iesire))
+	elif not bun:
+		_jurnal("dupa scriere: jurnalul programului de scriere lipseste de pe stick")
 	if not bun:
-		cod, coada = jurnalul_scrierii(punct)
-		if coada or cod is not None:
-			_jurnal("dupa scriere: programul de scriere %s; jurnalul de pe stick (coada):\n%s" % (
-				"s-a intors cu codul %d" % cod if cod is not None else "nu s-a intors (receptorul a repornit in timpul lui)",
-				coada))
-		else:
-			_jurnal("dupa scriere: jurnalul programului de scriere lipseste de pe stick")
 		esecuri = scrieri_esuate(punct)
 		cheie = cheia_scrierii(d, d)
 		if cheie not in esecuri:
 			esecuri.append(cheie)
 			_modul("HdsCopieSetari")._scrie_atomic(os.path.join(dosar_imagine(punct), FIS_ESEC),
 				json.dumps(esecuri).encode("utf-8"))
-	_jurnal("dupa scriere: scris %s, acum %s, acelasi loc: %s" % (d.get("versiune"), acum, aceeasi))
+	_jurnal("dupa scriere: %s, tinta %s, baza %s, meniuri %s, acelasi loc: %s" % (
+		"confirmata" if bun else "neconfirmata", d.get("versiune"), baza or "?", acum, aceeasi))
 	_sterge(cale)
 	shutil.rmtree(os.path.join(punct, FOLDER_CURAT), ignore_errors=True)
 	if bun:
@@ -2145,19 +2175,19 @@ def verifica_dupa_scriere(punct, rad=None):
 			except OSError:
 				pass
 	if bun and e_intern(punct):
-		# MIG0312A: in memoria receptorului arhiva nu ramane pana la urmatoarea actualizare (pe stick da); copia setarilor
-		# ramane, e mica
+		# MIG0312A: the archive does not remain in the receiver's memory until the next update (on the stick it does); the settings copy remains,
+		# it is small.
 		curata_imaginile_vechi(punct)
 	copie = d.get("copie") if isinstance(d.get("copie"), dict) else None
 	return {"bun": bun, "scris": d.get("versiune"), "din_standby": bool(d.get("din_standby")), "acum": acum, "copie": copie,
-		"ramas": ramas, "cod": cod}
+		"ramas": baza or acum, "cod": cod}
 
 
 def copie_gresita_la_pornire(rez, copie):
-	"""True cand punerea la loc automata de la prima pornire (rezultat.json, motivul "automat") a luat alta copie decat cea
-	facuta chiar inainte de scriere (identitatea din scriere.json): de pilda o copie mai veche de pe un disc montat inaintea
-	stickului. Atunci copia buna se cere si ea (restaurare_ramasa). Rezultatul unei cereri din meniu nu se atinge, nici
-	unul fara numele copiei (nu se stie ce s-a pus)."""
+	"""True when the automatic restoration at the first boot (rezultat.json, "automat" reason) took a different copy than the
+	one made just before the write (identity from scriere.json): e.g., an older copy from a disk mounted before the stick. Then
+	the good copy is also requested (restaurare_ramasa). The result of a menu request is not touched, nor one without the
+	copy name (it is not known what was restored)."""
 	if not isinstance(rez, dict) or not isinstance(copie, dict) or rez.get("motiv") != "automat":
 		return False
 	pusa = rez.get("copie") if isinstance(rez.get("copie"), dict) else {}
@@ -2166,13 +2196,13 @@ def copie_gresita_la_pornire(rez, copie):
 
 
 def restaurare_ramasa(copie, rad=None):
-	"""Dupa o scriere buna, la pornirea sesiunii: copia facuta chiar inainte de scriere (identitatea din scriere.json) trebuia
-	pusa la loc de HdsCopieSetari.pornire, din enigma2.sh, inainte de interfata. Daca acolo nu s-a pus nimic (stickul s-a
-	montat abia dupa cele 20 de secunde de asteptare, de pilda), nu exista rezultat.json, nici semnul "gata": copia se cere
-	acum (cererea o pune enigma2.sh la urmatoarea pornire a interfetei). La fel cand prima pornire a pus alta copie
-	(copie_gresita_la_pornire: una mai veche, de pe un mediu montat inaintea stickului). ("ceruta", cale), ("lipsa", None)
-	cand copia nu e pe niciun mediu, sau ("", None) cand nu e nimic de facut (copia buna a rulat, cu sau fara succes, sau
-	asteapta deja)."""
+	"""After a good write, at session start: the copy made just before the write (identity from scriere.json) should have been restored
+	by HdsCopieSetari.pornire, from enigma2.sh, before the interface. If nothing was restored there (the stick was mounted only
+	after the 20-second wait, for example), there is no rezultat.json, nor the "gata" sign: the copy is requested now (the request
+	is placed by enigma2.sh at the next interface start). Likewise when the first boot restored another copy
+	(copie_gresita_la_pornire: an older one, from a medium mounted before the stick). ("ceruta", path), ("lipsa", None) when the
+	copy is not on any medium, or ("", None) when there is nothing to do (the good copy ran, with or without success, or is
+	already waiting)."""
 	if not isinstance(copie, dict):
 		return "", None
 	C = _modul("HdsCopieSetari")
@@ -2213,7 +2243,7 @@ def restaurare_ramasa(copie, rad=None):
 
 
 def copie_asteptata(rad=None):
-	"""Identitatea copiei asteptate (restaurare_ramasa a gasit-o lipsa), sau None."""
+	"""Identity of the expected copy (restaurare_ramasa found it missing), or None."""
 	try:
 		C = _modul("HdsCopieSetari")
 		with open(os.path.join(C.dosar_restaurare(rad or _rad()), FIS_COPIE_ASTEPTATA), "r", encoding="utf-8") as f:
@@ -2224,9 +2254,9 @@ def copie_asteptata(rad=None):
 
 
 class _AsteptareCopie(object):
-	"""Copia lipsa dupa o scriere buna: la fiecare VERIFICARE_COPIE_MS se cauta din nou pe stickurile montate. Cand apare
-	stickul, copia se cere si interfata se reporneste singura cand receptorul e liber (nu sub o inregistrare, o lucrare sau
-	o intrebare deschisa). Omul doar baga stickul."""
+	"""Missing copy after a good write: at each VERIFICARE_COPIE_MS it is searched for again on the mounted sticks. When the stick
+	appears, the copy is requested and the interface reboots itself when the receiver is free (not during a recording, a task, or an
+	open question). The user just inserts the stick."""
 
 	def __init__(self):
 		from enigma import eTimer
@@ -2253,7 +2283,7 @@ class _AsteptareCopie(object):
 			return self.ceas.start(VERIFICARE_COPIE_MS, True)
 		if fel == "lipsa":
 			return self.ceas.start(VERIFICARE_COPIE_MS, True)
-		# punerea la loc a rulat altfel (din meniu): nu mai e nimic de asteptat
+		# restoration ran differently (from menu): there is nothing left to wait for.
 		try:
 			_sterge(os.path.join(_modul("HdsCopieSetari").dosar_restaurare(_rad()), FIS_COPIE_ASTEPTATA))
 		except Exception:
@@ -2280,15 +2310,16 @@ def _asteapta_copia(repornesc=False):
 
 
 def _reporneste_cand_e_liber():
-	"""Repornirea interfetei pentru copia ceruta, ca la actualizarea rapida: numai cand TryQuitMainloop n-ar intreba nimic
-	(fara inregistrare acum sau in 6 minute, fara lucrare in fundal, fara alta intrebare de repornire). True cand a pornit
-	sau nu se mai poate face nimic de aici; False = se incearca din nou."""
+	"""Interface reboot for the requested copy, like for fast update: only when TryQuitMainloop would not ask
+	anything (no recording now or in 6 minutes, no background task, no other reboot question). True when it started
+	or nothing more can be done from here; False = try again."""
 	session = imagine_online.session
 	if session is None:
 		return True
 	try:
 		from Plugins.Extensions.HdsWebControl.actualizari_web import reporneste_rapid
-		rez = reporneste_rapid(lambda: session)(lambda *a: None)
+		from Components.HdsRepornireHotarata import elibereaza
+		rez = reporneste_rapid(lambda: session)(lambda *a: elibereaza())
 	except Exception as e:
 		_jurnal("repornirea pentru copie: %s" % e)
 		from Screens.Standby import TryQuitMainloop
@@ -2297,11 +2328,11 @@ def _reporneste_cand_e_liber():
 	return rez not in ("inregistrare", "lucrare", "intrebare")
 
 
-# ---------------------------------------------------------------- setarea
+# ---------------------------------------------------------------- setting
 
 def config_imagine():
-	"""config.hds_imagine_online.standby: ce se pune singur in standby (imaginea completa, pachetele din feed, amandoua sau
-	nimic); implicit amandoua."""
+	"""config.hds_imagine_online.standby: what puts itself in standby (full image, feed packages, both or
+	nothing); default both."""
 	from Components.config import config, ConfigSubsection, ConfigSelection, ConfigText
 	if "hds_imagine_online" not in config.content.items:
 		config.hds_imagine_online = ConfigSubsection()
@@ -2313,13 +2344,18 @@ def config_imagine():
 	return s
 
 
+def _cheie_amanare(oferta):
+	"""A No to the image of a version is not a No to its kernel step, seen only after the packages of that version."""
+	return oferta["versiune"] + ("+nucleu" if oferta.get("nucleu") else "")
+
+
 def oferta_amanata(oferta):
-	"""Numai fereastra automata a imaginii, pe versiunile refuzate explicit."""
-	if not oferta or oferta.get("fel") != "imagine":
+	"""Only the automatic image window, on explicitly refused versions."""
+	if not oferta or oferta.get("fel") != "imagine" or not oferta.get("versiune"):
 		return False
 	try:
 		versiuni = json.loads(config_imagine().amanate.value)
-		return isinstance(versiuni, list) and oferta.get("versiune") in versiuni
+		return isinstance(versiuni, list) and _cheie_amanare(oferta) in versiuni
 	except (ValueError, TypeError):
 		return False
 
@@ -2336,8 +2372,8 @@ def amana_oferta(oferta):
 		if not isinstance(versiuni, list):
 			versiuni = []
 		versiuni = [v for v in versiuni if isinstance(v, str)]
-		if oferta["versiune"] not in versiuni:
-			versiuni.append(oferta["versiune"])
+		if _cheie_amanare(oferta) not in versiuni:
+			versiuni.append(_cheie_amanare(oferta))
 		s.value = json.dumps(versiuni)
 		s.save()
 		from Components.config import configfile
@@ -2347,7 +2383,7 @@ def amana_oferta(oferta):
 
 
 def standby_voie(fel):
-	"""fel: "imagine" sau "feed". Fara setare (o eroare): nu."""
+	"""type: "imagine" or "feed". Without setting (an error): no."""
 	try:
 		v = config_imagine().standby.value
 	except Exception:
@@ -2369,11 +2405,11 @@ def seteaza_standby(valoare):
 	return True
 
 
-# ---------------------------------------------------------------- inregistrarile
+# ---------------------------------------------------------------- recordings
 
 def inregistrare_in_fereastra(session, secunde):
-	"""True cand ceva se inregistreaza acum sau incepe in urmatoarele `secunde`. O eroare inseamna da: o scriere nu trebuie
-	sa rupa o inregistrare."""
+	"""True when something is recording now or starts in the next `secunde`. An error means yes: a write must not
+	break a recording."""
 	try:
 		nav = session.nav
 		if nav.getRecordings():
@@ -2393,17 +2429,18 @@ def in_standby():
 		return False
 
 
-# ---------------------------------------------------------------- lucrarea (o singura data, pentru ecran si web)
+# ---------------------------------------------------------------- task (once, for screen and web)
 
 class ImagineOnline(object):
-	"""Starea comuna a ferestrei si a paginii web. Metodele ruleaza pe firul enigma2; reteaua si stickul pe fire separate,
-	care scriu numai pas si progres (fereastra si pagina le citesc la rand)."""
+	"""Common state of the window and the web page. Methods run on the enigma2 thread; network and stick on separate threads,
+	which write only step and progress (window and page read them in turn)."""
 
 	def __init__(self):
 		self.faza = "liber"     # liber | caut | lucrez | astept | scriu
 		self.pas = ""
 		self.progres = (0, 0)
 		self.mesaj = ""
+		self._mesaj_scriere = ""
 		self.rezultat = NECAUTAT
 		self.oferta = None
 		self.din_standby = False
@@ -2414,7 +2451,7 @@ class ImagineOnline(object):
 		self._opreste = False
 		self._semn = None
 		self._dosar = None
-		# IMN0512A: calea pachetului sub montarea aleasa de programul de scriere (cale_sub_montarea_programului)
+		# IMN0512A: package path under the mount chosen by the write program (cale_sub_montarea_programului).
 		self._dosar_program = None
 		self._copie = None
 		self._refa_copia = False
@@ -2424,10 +2461,10 @@ class ImagineOnline(object):
 		self._imagine = None
 		self._ceas = None
 		self._legatura = None
-		# ultima cautare a citit stare.json al feedului si acolo nu era nimic mai nou (fara imagine_noua)
+		# the last search read the feed's stare.json and there was nothing newer there (no imagine_noua).
 		self.feed_la_zi = False
 
-	# ---- firele
+	# ---- wires
 	def _lucreaza(self, functie, gata):
 		fabrica = self.fabrica_lucrare
 		if fabrica is None:
@@ -2443,11 +2480,11 @@ class ImagineOnline(object):
 	def _credentiale(self, canal, rad):
 		return _modul("HdsActualizari").citeste_netrc(rad) if canal == "proba" else None
 
-	# ---- cautarea
+	# ---- search
 	def cauta(self, la_sfarsit=None):
-		"""Citeste lista semnata si alege imaginea; pe imaginile cu feedul lor (CU_FEED) citeste si stare.json al feedului,
-		iar cand feedul aduce aceeasi versiune oferta e actualizarea din feed (alege_oferta). la_sfarsit() dupa aceea, pe
-		firul enigma2. False cand e alta lucrare."""
+		"""Reads the signed list and chooses the image; on images with their own feed (CU_FEED) it also reads the feed's stare.json, and
+		when the feed brings the same version the offer is the update from the feed (alege_oferta). la_sfarsit() afterwards, on the
+		enigma2 thread. False when it is another task."""
 		if self.ocupat():
 			return False
 		rad = _rad()
@@ -2482,7 +2519,7 @@ class ImagineOnline(object):
 			else:
 				(lista, cod), fara, feed, self.feed_la_zi = rez
 				if cod and feed:
-					# lista imaginilor nu s-a citit, dar feedul are o versiune noua: ea e oferta
+					# the image list was not read, but the feed has a new version: that is the offer.
 					self.oferta, self.rezultat = feed, OFERTA
 				elif cod == FARA_RASPUNS and fara:
 					self.rezultat = FARA_RETEA
@@ -2502,7 +2539,7 @@ class ImagineOnline(object):
 		acum = versiunea_acum(rad)
 		baza = _baza_scrisa(rad)
 		versiunea_noua = acum
-		imagine = alege_imaginea(lista, masina, acum, canal, baza) if masina else None
+		imagine = alege_imaginea(lista, masina, acum, canal, baza, nucleu_acum(rad)) if masina else None
 		oferta_imagine = None
 		date = lista.get("date_versiuni") or {}
 		if imagine is not None:
@@ -2512,18 +2549,20 @@ class ImagineOnline(object):
 				imagine = None
 		if imagine is not None:
 			if imagine.get("treapta") and acum and baza and compara(acum, imagine["versiune"]) >= 0:
-				# treapta pe o punte: omul vede baza scrisa („Acum ai 0.7.4”), nu versiunea pachetelor (tot 0.8.0)
+				# step on a bridge: the user sees the written base ("Now you have 0.7.4"), not the package version (still 0.8.0).
 				acum = baza
 			oferta_imagine = {"fel": "imagine", "imagine": imagine, "canal": canal, "versiune": imagine["versiune"],
 				"data": imagine.get("data") or "", "acum": acum, "data_acum": date.get(acum) or data_din_jurnal(acum, rad)}
 			if imagine.get("treapta"):
 				oferta_imagine["treapta"] = True
+				if imagine["treapta"] == "nucleu":
+					oferta_imagine["nucleu"] = imagine["nucleu"]
 				if not versiunea_noua or compara(versiunea_noua, imagine["versiune"]) >= 0:
-					# o punte (enigma2 arata deja versiunea oferita peste o baza veche) sau versiunea care ruleaza nu se
-					# stie: atunci treapta nu se pune singura in standby (_incearca_standby)
+					# a bridge (enigma2 already shows the offered version over an old base) or the running version is
+					# unknown: then the step does not put itself in standby (_incearca_standby).
 					oferta_imagine["punte"] = True
 					if versiunea_noua and baza and acum == baza and versiunea_noua != baza:
-						# IMN0512A: ce arata meniurile (pachetele), ca fereastra sa spuna de ce „baza” difera de Despre
+						# IMN0512A: what the menus show (packages), so the window can say why the "base" differs from About.
 						oferta_imagine["meniu"] = versiunea_noua
 		oferta = alege_oferta(oferta_imagine, feed)
 		if oferta is None:
@@ -2538,15 +2577,15 @@ class ImagineOnline(object):
 
 	@staticmethod
 	def _valori_punte(o):
-		"""Versiunile pentru textele treptei de pe punte (IMN0512A), sau None cand oferta nu e treapta pe o punte cu meniurile
-		stiute: acolo meniurile arata deja versiunea oferita si „Acum ai” singur ar parea o imagine mai veche."""
+		"""Versions for the step texts on the bridge (IMN0512A), or None when the offer is not a step on a bridge with known menus:
+		there the menus already show the offered version and "Now you have" alone would seem like an older image."""
 		if not o or o.get("fel") != "imagine" or not (o.get("treapta") and o.get("punte") and o.get("meniu")):
 			return None
 		return {"noua": versiune_cu_data(o["versiune"], o.get("data")), "baza": versiune_cu_data(o["acum"], o.get("data_acum")),
 			"meniu": o["meniu"]}
 
 	def text_oferta(self, oferta=None):
-		"""Fraza ferestrei, cu versiunile si datele lor."""
+		"""Window phrase, with their versions and dates."""
 		o = oferta or self.oferta
 		if not o:
 			return ""
@@ -2557,19 +2596,19 @@ class ImagineOnline(object):
 		return _t(T_IMAGINE if o["fel"] == "imagine" else T_VERSIUNE) % (noua, acum)
 
 	def explicatie_oferta(self, oferta=None):
-		"""Randul de sub fraza ferestrei: numai pe punte, de ce meniurile arata deja versiunea oferita; "" altfel."""
+		"""The line below the window phrase: only on bridge, why menus already show the offered version; "" otherwise."""
 		valori = self._valori_punte(oferta or self.oferta)
 		return _t(T_PUNTE_EXPLICA) % valori if valori else ""
 
-	# ---- „Da, actualizeaza”
+	# ---- "Yes, update"
 	def poate_porni(self, oferta=None, din_standby=False, _pregatire=False):
-		"""("", punctul stickului) sau (textul de ce nu, None); pregateste montarea stickului cand numele o cere. Fara stick,
-		locul intern sigur (MIG0312A), numai cand nu e din standby: acolo scrierea fara stick nu porneste singura."""
+		"""("", stick point) or (reason text, None); prepares stick mounting when the name requires it. Without a stick, the safe
+		internal location (MIG0312A), only when not in standby: writing without a stick does not start automatically there."""
 		if self.ocupat() and not _pregatire:
 			return _t(P_CAUT) if self.faza == "caut" else (self.pas or self.mesaj), None
 		o = oferta or self.oferta
 		if o and o.get("fel") == "feed":
-			# actualizarea din feed: fara stick si fara loc de scriere; o opreste numai alta lucrare a actualizarilor
+			# feed update: without a stick and without a write location; only another update task stops it.
 			return _modul("HdsActualizari").actualizari.poate_porni(), None
 		if not o or o.get("fel") != "imagine":
 			return _t(T_LA_ZI), None
@@ -2587,8 +2626,8 @@ class ImagineOnline(object):
 		return "", punct
 
 	def porneste(self, din_standby=False, versiune=None, oferta=None):
-		"""Un singur „Da”: tot drumul, pana la scriere. `versiune` si `oferta`: ce a vazut omul inainte de Da. False, cu
-		mesajul de ce, cand nu porneste; nu s-a schimbat nimic."""
+		"""A single "Yes": the whole way, until writing. `versiune` and `oferta`: what the human saw before Yes. False, with
+		the message why, when it doesn't start; nothing changed."""
 		if (versiune is not None and (not self.oferta or self.oferta.get("versiune") != versiune)) or \
 				(oferta is not None and oferta != semn_oferta(self.oferta)):
 			self.mesaj = _t(T_LA_ZI)
@@ -2601,8 +2640,8 @@ class ImagineOnline(object):
 			if motiv:
 				self.mesaj = motiv
 				return False
-			# "Da" la o versiune din feed (fereastra, meniul sau pagina web): actualizarea obisnuita, care cauta, instaleaza
-			# si reporneste interfata cand receptorul e liber
+			# "Yes" to a version from the feed (window, menu, or web page): the usual update, which searches, installs, and
+			# restarts the interface when the receiver is idle.
 			if not porneste_feed(self.session):
 				self.mesaj = _modul("HdsActualizari").actualizari.mesaj or _t(T_FEED_OCUPAT)
 				return False
@@ -2616,8 +2655,8 @@ class ImagineOnline(object):
 		return self._pregateste_pornirea(dict(self.oferta), din_standby)
 
 	def porneste_straina(self, ident, confirmat=False):
-		"""Imaginea altora (inregistreaza_imagini), numai dupa avertisment: `confirmat` spune ca omul a ales Da la el. Niciodata
-		din standby. False, cu mesajul de ce, cand nu porneste; nu s-a schimbat nimic."""
+		"""Others' image (inregistreaza_imagini), only after warning: `confirmat` says the human chose Yes to it. Never from
+		standby. False, with the message why, when it doesn't start; nothing changed."""
 		x = [i for i in imagini_straine() if i["id"] == ident]
 		if not x or not confirmat:
 			self.mesaj = _t(T_FARA_FISIER) if not x else _t(T_OPRIT)
@@ -2629,8 +2668,9 @@ class ImagineOnline(object):
 		return self._pregateste_pornirea({"fel": "imagine", "imagine": imagine}, False, straina=True)
 
 	def _pregateste_pornirea(self, oferta, din_standby, straina=False):
-		"""Accepta un singur Da; discul, GPT si montarea se verifica pe lucrator."""
+		"""Accepts a single Yes; disk, GPT, and mounting are checked on the worker."""
 		imagine = dict(oferta["imagine"])
+		self._mesaj_scriere = ""
 		self._punct, self._imagine = None, imagine
 		self._opreste, self.din_standby = False, bool(din_standby)
 		self.faza, self.pas, self.progres, self.mesaj = "lucrez", _t(P_INAINTE), (0, 0), ""
@@ -2686,14 +2726,14 @@ class ImagineOnline(object):
 		self._lucreaza(lambda: self._drum_stick(imagine, punct, credentiale), self._dupa_stick)
 
 	def text_lucrare(self, oferta=None):
-		"""Fraza de sus cat merge lucrarea: imaginea altora spune ce este, altfel fraza ofertei."""
+		"""Top phrase while the task is running: others' image says what it is, otherwise the offer phrase."""
 		i = self._imagine or {}
 		if i.get("straina") and self.faza in ("lucrez", "astept", "scriu"):
 			return _t(T_STRAINA) % numele_strainei(i)
 		return self.text_oferta(oferta)
 
 	def opreste(self):
-		"""Rosu in fereastra, sau pagina web: se opreste la urmatoarea bucata; fisierul inceput ramane."""
+		"""Red in the window, or web page: stops at the next chunk; the started file remains."""
 		if self.faza in ("lucrez", "astept"):
 			self._opreste = True
 			if self.faza == "astept":
@@ -2702,7 +2742,7 @@ class ImagineOnline(object):
 		return False
 
 	def _t_loc(self, text_stick, text_intern):
-		"""Textul pasului pentru locul ales: pe stick, sau in memoria receptorului (locul intern, MIG0312A)."""
+		"""Step text for the chosen location: on stick, or in receiver memory (internal location, MIG0312A)."""
 		return _t(text_intern if e_intern(self._punct) else text_stick)
 
 	def _progres(self, n, total):
@@ -2711,7 +2751,7 @@ class ImagineOnline(object):
 			total // (1024 * 1024))
 
 	def _drum_stick(self, imagine, punct, credentiale):
-		"""Pe firul separat: descarcarea, citirea de pe stick, pachetul, marcajul si sumele. Intoarce (dosar, semn, text)."""
+		"""On a separate thread: downloading, reading from stick, package, marker, and sums. Returns (folder, mark, text)."""
 		straina = imagine.get("straina")
 		if straina and not imagine["marime"]:
 			imagine["marime"] = marime_de_pe_server(imagine["url"]) or 0
@@ -2775,7 +2815,7 @@ class ImagineOnline(object):
 			return None, None, self._t_loc(T_FARA_LOC, T_FARA_LOC_INTERN) % (loc_necesar(imagine) // (1024 * 1024) + 1) \
 				if e.errno == errno.ENOSPC else self._t_loc(T_STICK_STRICAT, T_INTERN_STRICAT)
 		except ArhivaVuplus as e:
-			# arhiva e buna si ramane pe stick (nu se descarca din nou), dar nu se instaleaza din meniu
+			# archive is good and remains on the stick (not downloaded again), but does not install from the menu.
 			_jurnal("arhiva: %s" % e)
 			return None, None, (_t(T_VUPLUS_PE_STICK) % DOSAR_PE_STICK) + " " + _t(T_NAND if e.nand else T_VUPLUS)
 		except (ValueError, KeyError, zipfile.BadZipFile, RuntimeError) as e:
@@ -2801,7 +2841,7 @@ class ImagineOnline(object):
 			return self._gata(_t(T_OPRIT))
 		self._dosar, self._semn = dosar, semn
 		self._dosar_program = None
-		# copia chiar inainte de scriere, cu setarile de acum (config.pickle numai pe firul enigma2)
+		# copy just before writing, with current settings (config.pickle only on enigma2 thread).
 		self.pas, self.progres = self._t_loc(P_COPIE, P_COPIE_INTERN), (0, 0)
 		try:
 			text_setari = _modul("HdsCopieSetari").text_setari_acum()
@@ -2819,7 +2859,7 @@ class ImagineOnline(object):
 		din_standby = self.din_standby
 
 		def copia_si_simularea():
-			# MBW0912A: la locul chkroot nucleul comun numai cand al imaginii noi e altul (LOCUL FARA SUBDOSAR)
+			# MBW0912A: at chkroot location, common kernel only when the new image's is different (LOCATION WITHOUT SUBFOLDER).
 			tinta_scris, refuz = tinta_de_scris(tinta, dosar, din_standby)
 			if refuz:
 				return refuz, ""
@@ -2882,7 +2922,7 @@ class ImagineOnline(object):
 		self._ceas.start(int(ms), True)
 
 	def _poarta(self, _verificat=False):
-		"""Ultima poarta, pe firul enigma2, chiar inainte de scriere."""
+		"""Last gate, on the enigma2 thread, just before writing."""
 		if self.faza not in ("lucrez", "astept") or self._opreste:
 			return self._gata(_t(T_OPRIT))
 		if self.din_standby and not in_standby():
@@ -2915,7 +2955,7 @@ class ImagineOnline(object):
 		self._lucrare = None
 		if eroare or refuz:
 			return self._gata(refuz or self._t_loc(T_STICK_STRICAT, T_INTERN_STRICAT))
-		# O inregistrare sau iesirea din standby poate aparea cat lucratorul citeste discul.
+		# A recording or exiting standby may occur while the worker reads the disk.
 		self._poarta(_verificat=True)
 
 	def _refuz_inainte_de_scriere(self):
@@ -2924,7 +2964,7 @@ class ImagineOnline(object):
 		M = _mediu()
 		intern = e_intern(self._punct)
 		if intern:
-			# MIG0312A: locul intern sigur, verificat din nou chiar inainte de scriere (dosarul locului dupa inod)
+			# MIG0312A: safe internal location, re-verified just before writing (location folder after inod).
 			try:
 				permis, motiv, _d, _p = M.verificaMediuScriere(dosar, textMontari=_montari(), stat=_STAT,
 					cmdline=_cmdline_aici(), sysBlock=_sys_block(), cuLocIntern=True)
@@ -2986,7 +3026,7 @@ class ImagineOnline(object):
 				_semn_fara_stick(True)
 			dosar_program = self._dosar_program or self._dosar
 			comanda = comanda_scriere(self._tinta_scris or self._tinta, dosar_program)
-			# IMN0512A: radacina nu se sterge cand programul se opreste devreme, deci randul ramane si dupa repornire
+			# IMN0512A: root is not deleted when the program stops early, so the line remains even after reboot.
 			_jurnal("scrierea: montarile pachetului: %s" % (", ".join(montarile_dispozitivului(dosar_program)) or "?"))
 			_jurnal("scrierea: %s" % comanda)
 			lanseaza(comanda, os.path.join(self._punct, NUME_JURNAL_STICK), env_ofgwrite=env_ofgwrite)
@@ -2999,7 +3039,7 @@ class ImagineOnline(object):
 			return self._gata(self._t_loc(T_STICK_STRICAT, T_INTERN_STRICAT))
 		self.faza, self.pas, self.progres, self.mesaj = "scriu", _t(P_SCRIU), (0, 0), ""
 		if (self._tinta_scris or {}).get("nucleu_scris"):
-			# MBW0912A: nucleul comun tuturor locurilor se scrie si el; se spune pe ecran
+			# MBW0912A: the kernel common to all locations is also written; stated on screen.
 			self.pas = "%s %s" % (self.pas, _t(P_NUCLEU_COMUN))
 
 	def _gata(self, text):
@@ -3010,7 +3050,7 @@ class ImagineOnline(object):
 		if text:
 			_jurnal("oprit: %s" % text)
 		if e_intern(self._punct):
-			# MIG0312A: fara scriere, locul intern nu ramane montat (descarcarea inceputa ramane acolo, se reia la urmatorul Da)
+			# MIG0312A: without writing, the internal location does not remain mounted (the started download remains there, resumes at the next Yes).
 			self.faza, self.pas, self.progres = "lucrez", _t(P_INAINTE), (0, 0)
 			def gata_curatare(_rez, _eroare):
 				self._lucrare, self._punct = None, None
@@ -3023,14 +3063,15 @@ class ImagineOnline(object):
 				return gata_curatare(None, str(e))
 		self.faza, self.pas, self.progres = "liber", "", (0, 0)
 
-	# ---- pentru fereastra si web
+	# ---- for window and web
 	def stare_publica(self):
 		o = self.oferta or {}
 		text = self.text_lucrare() if o or self._imagine else ""
 		if text and self.faza == "liber" and o:
-			# IMN0512A: pe punte pagina web pune explicatia dupa fraza ofertei, ca fereastra sub ea
+			# IMN0512A: on bridge, the web page puts the explanation after the offer phrase, like the window below it.
 			text = " ".join(x for x in (text, self.explicatie_oferta()) if x)
-		return {"faza": self.faza, "pas": self.pas, "progres": list(self.progres), "mesaj": self.mesaj,
+		# The web page searches on load, clearing the transient operation message.
+		return {"faza": self.faza, "pas": self.pas, "progres": list(self.progres), "mesaj": self.mesaj or self._mesaj_scriere,
 			"oferta": semn_oferta(self.oferta),
 			"rezultat": self.rezultat, "text": text, "versiune": o.get("versiune") or "",
 			"fel": o.get("fel") or "", "acum": versiunea_acum_sigur(), "standby": _standby_valoare(),
@@ -3038,7 +3079,7 @@ class ImagineOnline(object):
 
 
 def _straine_publice():
-	"""Imaginile altora pentru pagina web: fara adrese, cu starea si avertismentul."""
+	"""Others' images for the web page: without addresses, with status and warning."""
 	try:
 		return [{"id": x["id"], "sectiune": x["sectiune"], "nume": numele_strainei(x), "stare": _t(T_NEVERIFICATA),
 			"avertisment": text_avertisment_strain(x)} for x in imagini_straine()]
@@ -3047,8 +3088,8 @@ def _straine_publice():
 		return []
 
 
-# versiunea de acum, tinuta minte dupa data si marimea status-ului opkg (12.11.2026): pagina web o cere la 2 s, iar fiecare
-# cerere citea si desfacea intreg /var/lib/opkg/status pe firul principal (sute de KB); se schimba numai cand opkg instaleaza
+# current version, remembered by date and size of opkg status (12.11.2026): the web page requests it every 2s, and each
+# request read and parsed the entire /var/lib/opkg/status on the main thread (hundreds of KB); changes only when opkg installs.
 _versiune_tinuta = {"semn": None, "valoare": ""}
 
 
@@ -3083,10 +3124,10 @@ def _standby_valoare():
 imagine_online = ImagineOnline()
 
 
-# ---------------------------------------------------------------- verificarea (fereastra singura, standby)
+# ---------------------------------------------------------------- verification (standalone window, standby)
 
 def descrie_oferta(o):
-	"""Oferta intr-un rand scurt de jurnal: felul, versiunea si data, ce are acum, treapta, puntea (meniurile peste baza)."""
+	"""Offer in a short log line: type, version and date, what it has now, step, bridge (menus over base)."""
 	if not o:
 		return "fara oferta"
 	rand = "%s %s (%s), acum %s (%s)" % (o.get("fel") or "?", o.get("versiune") or "?", o.get("data") or "-",
@@ -3099,7 +3140,7 @@ def descrie_oferta(o):
 
 
 def jurnal_fereastra(o, ce):
-	"""IMN0512A: un rand in hds-imagine-online.log pentru fereastra (pusa in coada, deschisa, raspunsul omului). Nu arunca."""
+	"""IMN0512A: a line in hds-imagine-online.log for the window (queued, opened, user response). Do not discard."""
 	try:
 		_jurnal("fereastra: %s: %s" % (ce, descrie_oferta(o)))
 	except Exception:
@@ -3107,7 +3148,7 @@ def jurnal_fereastra(o, ce):
 
 
 def _dateFereastraFeed(rad):
-	"""Configurarea si inventarul opkg, citite numai de lucratorul ferestrei."""
+	"""Opkg configuration and inventory, read only by the window worker."""
 	A = _modul('HdsActualizari')
 	canal, _surse, baza = A.canalul(rad)
 	img = A.imaginea(rad)
@@ -3117,10 +3158,10 @@ def _dateFereastraFeed(rad):
 
 
 class Verificare(object):
-	"""La 5 minute dupa pornire si apoi o data pe zi: lista semnata (si, pe imaginile cu feedul lor, starea feedului). O
-	versiune noua da fereastra pe ecranul obisnuit; „Nu acum” tine minte versiunea intre porniri.
-	In standby porneste singura, daca setarea o lasa si conditiile sunt bune. Nu arata nimic cat merge alta
-	lucrare."""
+	"""5 minutes after boot and then once a day: signed list (and, on images with their own feed, feed status). A new version
+	puts the window on the normal screen; "Not now" remembers the version between boots. In standby it
+	starts automatically, if the setting allows and conditions are good. Shows nothing while another task is
+	running."""
 
 	def __init__(self, session, io=None, cu_feed=True):
 		from enigma import eTimer
@@ -3144,7 +3185,7 @@ class Verificare(object):
 			self.ceas_pornire.callback.append(self._dupa_pornire)
 
 	def porneste(self, intarziere=PRIMA_VERIFICARE):
-		"""O singura data, de la pornire. Stickul se cauta dupa ce s-a montat."""
+		"""Once, from boot. The stick is searched for after it has been mounted."""
 		self.programeaza(intarziere)
 		self.ceas_pornire.start(ASTEPTARE_STICK_MS, True)
 		try:
@@ -3229,7 +3270,7 @@ class Verificare(object):
 	def _listaPregatita(self):
 		self._treapta_ascunsa = False
 		if self.io.rezultat == OFERTA and self.cu_feed and treapta_fara_meniu(self.io.oferta):
-			# MIG0312A: treapta nu se poate pune din meniu aici: fereastra singura arata versiunea din feed, ca inainte
+			# MIG0312A: step cannot be set from the menu here: the window alone shows the version from the feed, as before.
 			_jurnal("fereastra: treapta %s nu se pune din meniu pe acest receptor; arat feedul" % self.io.oferta.get("versiune"))
 			self._treapta_ascunsa = True
 			self.oferta_feed = None
@@ -3237,16 +3278,17 @@ class Verificare(object):
 		if self.io.rezultat == OFERTA:
 			self.oferta_feed = None
 			if self.cu_feed and (self.io.oferta or {}).get("fel") == "imagine" and not self._versiune_stiuta():
-				# pe o imagine cu feed versiunea vine din status-ul opkg: fara ea (o instalare neterminata, un status
-				# stricat) "acum" ar fi baza, iar fereastra ar propune singura imaginea de la zero (09.11.2026, darog69)
+				# on an image with a feed, the version comes from the opkg status: without it (an unfinished installation, a
+				# broken status) "now" would be the base, and the window would propose the image from scratch (09.11.2026, darog69).
 				_jurnal("fereastra: versiunea de acum nu se stie din status-ul opkg; imaginea completa nu se propune singura")
 				return self.programeaza(ZI)
 			if self.cu_feed and (self.io.oferta or {}).get("fel") == "imagine" and self.io.feed_la_zi and \
-					_baza(self.io.oferta.get("versiune")) and _baza(self.io.oferta.get("versiune")) == _baza(self._baza_acum()):
-				# imaginea completa pe aceeasi baza (0.7.x peste 0.7.y), dar feedul bazei spune ca nu e nimic nou: un feed
-				# ramas in urma (cache) sau o publicare numai ca imagine. Fereastra singura nu propune instalarea de la zero
-				# (09.11.2026, darog69, a doua ipoteza: feed vechi din cache dupa prima actualizare); din meniu ramane.
-				# Pretul: o versiune publicata numai ca imagine, pe aceeasi baza, nu mai apare singura.
+					not self.io.oferta.get("nucleu") and _baza(self.io.oferta.get("versiune")) and \
+					_baza(self.io.oferta.get("versiune")) == _baza(self._baza_acum()):
+				# full image on the same base (0.7.x over 0.7.y), but the base feed says there is nothing new: a lagging feed
+				# (cache) or a release only as an image. The window alone does not propose installation from scratch (09.11.2026,
+				# darog69, second hypothesis: old feed from cache after the first update); from the menu it remains. The price:
+				# a version released only as an image, on the same base, no longer appears automatically.
 				_jurnal("fereastra: imaginea %s e pe aceeasi baza, iar feedul nu are nimic nou; nu o propun singura"
 					% self.io.oferta.get("versiune"))
 				return self.programeaza(ZI)
@@ -3273,7 +3315,7 @@ class Verificare(object):
 			return False
 
 	def _citeste_feedul(self):
-		"""Feedul imaginii: o versiune noua (si cand vin numai pachete) are aceeasi fereastra; Da = actualizarea obisnuita."""
+		"""Image feed: a new version (and when only packages arrive) has the same window; Yes = usual update."""
 		A = _modul("HdsActualizari")
 		rad = _rad()
 		date = getattr(self, '_dateFeed', None)
@@ -3308,20 +3350,20 @@ class Verificare(object):
 			return self._incearca_standby(o)
 		if oferta_amanata(o):
 			return
-		# 0.8.0 (AUT1): cu Actualizari automate pornite o versiune din feed nu mai intreaba treaz: se instaleaza singura in
-		# standby sau noaptea (HdsActualizari.VerificareZilnica); fereastra pentru o imagine noua ramane
+		# 0.8.0 (AUT1): with Automatic updates on, a version from the feed no longer asks while awake: it installs itself
+		# in standby or at night (HdsActualizari.VerificareZilnica); the window for a new image remains
 		if o["fel"] == "feed" and getattr(_modul("HdsActualizari"), "fereastra_feed_ascunsa", lambda: False)():
 			return
 		cheie = (o["fel"], o["versiune"])
 		if self.aratata != cheie:
 			self.aratata = cheie
-			# IMN0512A: un rand cand fereastra intra in coada (se deschide cand ecranul principal e in fata, deci poate
-			# aparea mult mai tarziu, de pilda la iesirea dintr-un meniu); fara el nu se stia de unde a venit
+			# IMN0512A: a line when the window enters the queue (opens when the main screen is in front, so it may appear
+			# much later, e.g., upon exiting a menu); without it, it wouldn't be known where it came from.
 			jurnal_fereastra(o, "pusa in coada (se deschide pe ecranul principal)")
 			self._arata(o)
 
 	def _arata(self, o):
-		"""Pe ecranul obisnuit: notificarea o deschide cand ecranul principal e in fata."""
+		"""On the normal screen: the notification opens it when the main screen is in front."""
 		try:
 			from Tools import Notifications
 			Notifications.AddNotification(ecranul(), o)
@@ -3329,7 +3371,7 @@ class Verificare(object):
 			_jurnal("fereastra: %s" % e)
 
 	def _la_standby(self, _element=None):
-		"""La intrarea in standby: dupa doua minute se incearca singur; la iesire, fereastra."""
+		"""Upon entering standby: after two minutes it tries itself; upon exit, the window."""
 		self.ceas_standby.stop()
 		self.ceas_standby.start(120000, True)
 		try:
@@ -3347,7 +3389,7 @@ class Verificare(object):
 		self.ceas_standby.start(60000, True)
 
 	def _incearca_standby(self, o):
-		"""Numai cu setarea pornita, cu stick cu loc (pentru imagine), fara inregistrare acum sau in ora urmatoare."""
+		"""Only with the setting on, with a stick with a location (for image), without recording now or in the next hour."""
 		if not standby_voie(o["fel"]):
 			return
 		if inregistrare_in_fereastra(self.session, FEREASTRA_STANDBY_S):
@@ -3355,14 +3397,14 @@ class Verificare(object):
 		if o["fel"] == "imagine":
 			if o.get("treapta") and (o.get("punte") or not versiunea_acum_sigur() or
 					compara(versiunea_acum_sigur(), o["versiune"]) >= 0):
-				# MIG0312A: treapta de pe o punte (enigma2 arata deja versiunea oferita peste o baza veche) se pune numai la
-				# „Da”, nu singura in standby, pe toate puntile deodata; o baza noua obisnuita (enigma2 mai vechi decat
-				# imaginea) ramane ca inainte, dupa setarea „Actualizare singură în standby”
+				# MIG0312A: the step from a bridge (enigma2 already shows the offered version over an old base) is set only at
+				# "Yes", not automatically in standby, on all bridges at once; a normal new base (enigma2 older than the
+				# image) remains as before, after the "Automatic update in standby" setting.
 				return _jurnal("in standby nu pun singur treapta de pe punte %s" % o.get("versiune"))
-			# MIG0312A: din standby numai cu stick; fara stick (locul intern) scrierea porneste numai la „Da”
+			# MIG0312A: from standby only with a stick; without a stick (internal location) writing starts only at "Yes".
 			self.io.porneste(din_standby=True)
 		elif getattr(_modul("HdsActualizari"), "automat_pornit", lambda: True)():
-			# 0.8.0 (AUT1): pachetele din feed se pun singure numai cu Actualizari automate pornite
+			# 0.8.0 (AUT1): packages from the feed are installed automatically only with Automatic updates on.
 			self._feed_in_standby()
 
 	def _feed_in_standby(self):
@@ -3376,7 +3418,7 @@ class Verificare(object):
 
 
 def porneste_feed(session):
-	"""„Da” la o versiune din feed: actualizarea obisnuita (cauta, instaleaza, reporneste interfata), fara stick."""
+	""""Yes" to a version from the feed: usual update (searches, installs, restarts interface), without a stick."""
 	A = _modul("HdsActualizari")
 	if A.actualizari.ocupat():
 		return False
@@ -3398,12 +3440,12 @@ _verificare = []
 
 
 def dupa_pornire():
-	"""Ce a ramas de la o scriere facuta de aici (pe stick) si intoarcerea in standby dupa o actualizare pornita de acolo."""
+	"""What remained from a write done from here (on stick) and returning to standby after an update started from there."""
 	return _publica_dupa_pornire(_pregateste_dupa_pornire())
 
 
 def _pregateste_dupa_pornire():
-	"""Citirile, verificarile si cererile pe disc, fara notificari sau ceasuri."""
+	"""Reads, checks, and requests on disk, without notifications or clocks."""
 	pune_standby = False
 	r = None
 	fel = ""
@@ -3420,26 +3462,26 @@ def _pregateste_dupa_pornire():
 		if r["bun"] and r.get("copie"):
 			fel, _cale_copie = restaurare_ramasa(r["copie"])
 			if fel:
-				# setarile intai: fara standby pana nu revin; repornirea (ceruta) sau cautarea stickului (lipsa) o face
-				# _AsteptareCopie
+				# settings first: no standby until I return; reboot (requested) or stick search (missing) is handled
+				# by _WaitCopy.
 				pune_standby = False
 		break
 	else:
-		# o copie asteptata de la o pornire de dinainte (stickul inca nebagat)
+		# a copy expected from a previous boot (stick not yet inserted).
 		if copie_asteptata() is not None:
 			asteapta = True
-	# MIG0312A: dupa verificare locul intern nu ramane montat (afara de o lucrare care il foloseste chiar acum); o copie ceruta
-	# de acolo o monteaza iar HdsCopieSetari.pornire
+	# MIG0312A: after verification the internal location does not remain mounted (except for a task that is using it right now); a copy requested
+	# from there mounts it again HdsCopieSetari.startup
 	if not (imagine_online.ocupat() and e_intern(imagine_online._punct)):
 		demonteaza_intern()
-		# semnul scrierii fara stick se sterge numai dupa verificare (o cadere a interfetei inainte o lasa pentru data viitoare)
+		# the write mark without a stick is deleted only after verification (an interface crash before leaves it for next time).
 		_semn_fara_stick(False)
 	return pune_standby, r, fel, asteapta
 
 
 def text_nescris(r):
-	"""Mesajul de dupa o scriere cazuta: pe o punte (baza ramasa alta decat versiunea pachetelor) spune si ce arata meniurile,
-	ca sa nu contrazica Despre; altfel textul de pana acum."""
+	"""Message after a failed write: on a bridge (base remained different from the package version) it also says what the menus show, so
+	as not to contradict About; otherwise the text from before."""
 	ramas, acum = r.get("ramas") or "", r.get("acum") or ""
 	if ramas and acum and ramas != acum:
 		return _t(T_NESCRIS_PUNTE) % {"baza": ramas, "meniu": acum}
@@ -3448,11 +3490,14 @@ def text_nescris(r):
 
 def _publica_dupa_pornire(rezultat):
 	pune_standby, r, fel, asteapta = rezultat
-	if r is not None and not r["bun"]:
+	if r is not None and r["bun"]:
+		imagine_online._mesaj_scriere = ""
+	elif r is not None:
 		try:
+			imagine_online._mesaj_scriere = text_nescris(r)
 			from Tools import Notifications
 			from Screens.MessageBox import MessageBox
-			Notifications.AddPopup(text_nescris(r), MessageBox.TYPE_INFO, 30, "HdsImagineOnline")
+			Notifications.AddPopup(imagine_online._mesaj_scriere, MessageBox.TYPE_INFO, 30, "HdsImagineOnline")
 		except Exception as e:
 			_jurnal("mesajul: %s" % e)
 	if fel:
@@ -3471,13 +3516,16 @@ def _publica_dupa_pornire(rezultat):
 
 
 def _arata_restaurarea(fel):
-	""""ceruta": un mesaj scurt; repornirea o da apoi _AsteptareCopie, cand receptorul e liber (enigma2.sh pune copia la loc
-	inainte de interfata). "lipsa": un mesaj care cere stickul; copia se cauta singura cand apare."""
+	""""requested": a short message; reboot is then given by _WaitCopy, when the receiver is idle (enigma2.sh puts the copy back before
+	the interface). "missing": a message requesting the stick; the copy searches for itself when it appears."""
 	try:
 		from Tools import Notifications
 		from Screens.MessageBox import MessageBox
-		# textul se alege inainte de _t: in argumentul lui _t, xgettext ar lua cheia "ceruta" drept text de tradus
+		# text is chosen before _t: in its _t argument, xgettext would take the key "requested" as text to be translated.
 		text = T_COPIE_CERUTA if fel == "ceruta" else T_COPIE_LIPSA
+		if fel == "ceruta":
+			from Components import HdsRepornireHotarata
+			HdsRepornireHotarata.tine("copia de pe stick se pune la repornire")
 		Notifications.AddPopup(_t(text), MessageBox.TYPE_INFO, 10 if fel == "ceruta" else 30, "HdsImagineOnlineCopie")
 	except Exception as e:
 		_jurnal("mesajul restaurarii: %s" % e)
@@ -3495,8 +3543,8 @@ FIS_SEMN_FARA_STICK = "home/root/hds-restaurare/scriere-fara-stick"
 
 
 def _semn_fara_stick(pune):
-	"""Semnul din radacina de acum: o scriere fara stick a pornit de aici. Daca scrierea reuseste, radacina noua nu-l are
-	(prima pornire monteaza oricum locul, HdsCopieSetari.pornire); daca scrierea cade, el spune sa se verifice locul."""
+	"""Marker from the current root: a write without a stick started from here. If the write succeeds, the new root does not have
+	it (first startup mounts the location anyway, HdsCopieSetari.startup); if the write fails, it says to check the location."""
 	cale = os.path.join(_rad(), FIS_SEMN_FARA_STICK)
 	try:
 		if pune:
@@ -3512,15 +3560,15 @@ def _semn_fara_stick(pune):
 
 
 def _intern_cu_scriere():
-	"""[(punctul locului intern, None)] cand acolo e un scriere.json de verificat (scrierea fara stick, MIG0312A); locul
-	ramane montat pana dupa verificare (_pregateste_dupa_pornire il demonteaza). Altfel [] si locul nu ramane montat."""
+	"""[(internal location point, None)] when there is a scriere.json to verify (write without stick, MIG0312A); the location remains
+	mounted until after verification (_prepare_after_boot unmounts it). Otherwise [] and the location does not remain mounted."""
 	try:
 		if not loc_intern() or (imagine_online.ocupat() and e_intern(imagine_online._punct)):
 			return []
 		semn = os.path.exists(os.path.join(_rad(), FIS_SEMN_FARA_STICK))
 		montat = punct_intern() in [posixpath.normpath(p) for _d, p, _t in _mediu().citesteMontari(_montari())]
 		if not semn and not montat:
-			# nicio scriere fara stick pornita de aici si locul nemontat de prima pornire: nimic de verificat
+			# no write without a stick started from here and the location not mounted by the first boot: nothing to verify.
 			return []
 		punct, motiv = monteaza_intern()
 		if not punct:
@@ -3535,7 +3583,7 @@ def _intern_cu_scriere():
 
 
 def porneste(session, cu_feed=True):
-	"""Din mytest.py (sau din pluginul-punte), dupa ce s-a facut sesiunea. Pornirea nu depinde de el."""
+	"""From mytest.py (or from the bridge-plugin), after the session has been made. Boot does not depend on it."""
 	global CU_FEED
 	config_imagine()
 	imagine_online.session = session

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from Components.Converter.Converter import Converter
 from enigma import iServiceInformation, iPlayableService, iPlayableServicePtr
 from Components.Element import cached
@@ -43,11 +43,11 @@ class ServiceName(Converter, object):
 			if name is None:
 				name = info.getName()
 			name = name.replace('\xc2\x86', '').replace('\xc2\x87', '')
-			# Tema LCD cere numai numele, fara numar sau program; '_' este un spatiu.
+			# The LCD skin requests only the name, without number or program; '_' is a space.
 			return name.replace('_', ' ') if self.type == self.NAME_ONLY else name
 		elif self.type == self.PROVIDER:
 			v = self.getServiceInfoValue(info, iServiceInformation.sProvider, ref)
-			# HDSatelit: furnizorul facut de scanare din transponder ("DVB-S2 8PSK 11222H 330.0°E") scris pentru om
+			# HDSatelit: provider created by scanning from the transponder ("DVB-S2 8PSK 11222H 330.0°E") written for humans.
 			try:
 				from Components.HdsFurnizori import aratat_in_informatii
 				return aratat_in_informatii(v) if v else v
@@ -55,15 +55,15 @@ class ServiceName(Converter, object):
 				return v
 		elif self.type == self.REFERENCE:
 			v = self.getServiceInfoValue(info, iServiceInformation.sServiceref, ref)
-			# o referinta din lista de canale sau din ghid: informatia statica a unui canal DVB nu da sServiceref ("N/A"),
-			# deci se da referinta insasi, ca sigla canalului (Renderer/Picon.py) sa se gaseasca si acolo
+			# A reference from the channel list or guide: static DVB channel info does not provide sServiceref ("N/A"), so the
+			# reference itself is provided, so the channel logo (Renderer/Picon.py) can be found there too.
 			if v == "N/A" and ref is not None:
 				try:
 					return ref.toString()
 				except Exception:
 					pass
-			# un flux pornit (servicemp3) nu-si da referinta prin informatii: o stie navigarea, ca sigla lui sa se gaseasca pe bara si pe
-			# ecranul radio
+			# A started stream (servicemp3) does not provide its reference via info: navigation knows it, so its logo can be found on the bar and
+			# radio screen.
 			if (not v or v == "N/A") and ref is None and self.source.__class__.__name__ == "CurrentService":
 				try:
 					import NavigationInstance
@@ -77,5 +77,11 @@ class ServiceName(Converter, object):
 	text = property(getText)
 
 	def changed(self, what):
-		if what[0] != self.CHANGED_SPECIFIC or what[1] in (iPlayableService.evStart,):
+		if what[0] != self.CHANGED_SPECIFIC or what[1] == iPlayableService.evStart:
 			Converter.changed(self, what)
+		elif self.type in (self.NAME, self.NAME_ONLY):
+			# Navigation still exposes the old player during evEnd.
+			if what[1] == iPlayableService.evEnd:
+				Converter.changed(self, (self.CHANGED_CLEAR,))
+			elif what[1] in (iPlayableService.evUpdatedInfo, getattr(iPlayableService, "evServiceNameChanged", None)):
+				Converter.changed(self, what)

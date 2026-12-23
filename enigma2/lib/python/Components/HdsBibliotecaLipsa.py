@@ -2,50 +2,50 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsBibliotecaLipsa.py: un program al altora (de obicei un modul de acces pus de mana, adus de pe stick sau din copia altei imagini)
-# care nu porneste fiindca ii lipseste o biblioteca veche pe care feedul nostru o are (OpenSSL 1.0, 1.1, 3, libcrypt.so.1,
-# incarcatorul ARM /lib/ld-linux.so.3) primeste pachetul singur, fara intrebare (Eduard, 11.11.2026 21:55: „omul nu face nimic”).
+# HdsBibliotecaLipsa.py: a third-party program (usually a manually installed access module, brought from a stick or from another image
+# copy) that does not start because it lacks an old library that our feed has (OpenSSL 1.0, 1.1, 3, libcrypt.so.1, ARM
+# loader /lib/ld-linux.so.3) receives the package alone, without asking (Eduard, 11.11.2026 21:55: "the human does nothing").
 #
-# Ce face: citeste antetul ELF al programului (interpretorul PT_INTERP si bibliotecile DT_NEEDED), le cauta in /lib si /usr/lib si,
-# pentru cele lipsa care sunt in harta bibliotecilor (Components/HdsModuleLipsa.BIBLIOTECI), pune pachetul in coada lui HdsModuleLipsa
-# (aceeasi lucrare opkg, acelasi mesaj mic pe ecran, numai din feedurile HD Satelit). Dupa instalare modulul porneste din nou singur.
-# Cand:
-#   - un modul de acces care nu a pornit (Components/HdsModuleAcces._dupa_operatie, motivul nu_a_pornit): ecranul modulelor, pagina
-#     web, importul din alta imagine (HdsImportSurse alege modulul prin aceeasi Operatie);
-#   - la pornirea interfetei, pentru modulul ales al fiecarui fel (verificaAlese, din HdsModuleLipsa.porneste): un modul ales care
-#     cade la pornirea receptorului, inainte ca omul sa deschida ceva;
-#   - 0.7.8: un plugin al carui modul .so nu porneste fiindca ii lipseste o biblioteca (lipsaPlugin, din
-#     HdsModuleLipsa.cereBibliotecilePluginului): toate bibliotecile lipsa ale modulelor lui, nu numai prima spusa de dlopen.
-# Un program pentru alt procesor (alt e_machine) nu cere nimic: nicio biblioteca nu l-ar porni. Nu importa enigma la incarcare
-# (probele de pe PC); RADACINA pune un dosar in fata cailor, numai la probe. Nu arunca.
+# What it does: reads the program's ELF header (interpreter PT_INTERP and libraries DT_NEEDED), searches for them in /lib and /usr/lib
+# and, for missing ones that are in the library map (Components/HdsModuleLipsa.LIBRARIES), puts the package in its HdsModuleLipsa queue
+# (same opkg work, same small message on screen, only from HD Satelit feeds). After installation, the module starts again by itself.
+# When:
+#   - an access module that failed to start (Components/HdsModuleAcces._dupa_operatie, reason nu_a_pornit): module screen, web page,
+#     import from another image (HdsImportSurse chooses the module via the same Operation);
+#   - at interface boot, for the chosen module of each type (verificaAlese, from HdsModuleLipsa.porneste): a chosen module
+#     that crashes at receiver boot, before the user opens anything;
+#   - 0.7.8: a plugin whose .so module does not start because it lacks a library (lipsaPlugin, from
+#     HdsModuleLipsa.cereBibliotecilePluginului): all missing libraries of its modules, not just the first one reported by dlopen.
+# A program for a different processor (different e_machine) requests nothing: no library would start it. Does not import enigma on
+# load (PC tests); ROOT puts a folder in front of paths, only for tests. Does not throw.
 #
-# Legaturile straine: preinst-ul unor pachete de module ale altora (ncam, oscam) face, cand gaseste libssl3,
-# `ln -s libssl.so.3 /usr/lib/libssl.so.1.0.0` si `ln -s /usr/lib/libssl.so.3 /lib/libssl.so.1.0.0` (la fel .1.1 si libcrypto).
-# Programul se incarca prin legatura, dar functiile scoase dupa OpenSSL 1.0 (EVP_MD_CTX_create) nu sunt acolo. O legatura care nu
-# e a niciunui pachet opkg (nu e in /var/lib/opkg/info/*.list) si duce la o biblioteca cu alt nume si alt SONAME e straina. Biblioteca
-# e lipsa cand toate caile ei din /lib si /usr/lib sunt legaturi straine; pachetul nostru cerut le sterge (preinst-ul lui).
-# AS571 (06.12.2026, Novaler 4K PRO f638dfdb, 0.8.0; la fel Vu+ Duo 4K, forum 789 #6424): cand fisierul adevarat exista langa o
-# legatura straina, incarcatorul NU il ia mereu pe el. Pluginul NovacamPro al producatorului pune libssl.so.1.0.0 si
-# libcrypto.so.1.0.0 adevarate in /usr/lib (postinst, mv + ldconfig -X), dar /etc/ld.so.cache nu le avea (ldconfig -p: numai
-# 1.0.2, 3 si 4), deci incarcatorul cauta in /lib intai si lua /lib/libssl.so.1.0.0 -> libssl.so.3 (LD_TRACE_LOADED_OBJECTS pe
-# ncam-emu, citit pe receptor); modulul novacampro cadea. Legatura straina dintr-un dosar cautat INAINTEA unei copii adevarate
-# (legaturiUmbrite) se sterge acum, apoi ldconfig (scoateUmbre): la un modul care nu a pornit (dupaCadereModul) si la pornirea
-# interfetei pentru modulul ales, pornit sau nu (verificaAlese); modulul porneste din nou. Butonul „Fix Me” al pluginului face
-# acelasi lucru, mai larg (toate legaturile libssl/libcrypto) si cu repornirea receptorului.
-# AS599 (06.12.2026, Novaler Multibox 4K SE 6a56425d, 0.8.0): /usr/bin/novacampro (adus de activarea Novacam Pro) e impachetat:
-# antetul citit aici nu are nici interpretor, nici DT_NEEDED (citesteElf = (40, "", [])), iar dupa despachetare incarcatorul cere
-# libcrypto.so.1.0.0 si lua /lib/libcrypto.so.1.0.0 -> libcrypto.so.3 („undefined symbol: EVP_CIPHER_block_size”, cod 127). La un
-# program fara interpretor si fara biblioteci in antet (impachetat sau static) umbrePentru ia toate legaturile straine din familia
-# OpenSSL (libssl.so.N, libcrypto.so.N) care umbresc o copie adevarata: un program static nu le foloseste, iar o legatura care umbreste
-# copia adevarata nu ajuta niciun program.
+# Foreign links: preinst of some third-party module packages (ncam, oscam) does, when it finds libssl3, `ln
+# -s libssl.so.3 /usr/lib/libssl.so.1.0.0` and `ln -s /usr/lib/libssl.so.3 /lib/libssl.so.1.0.0` (same for .1.1 and libcrypto).
+# The program loads via the link, but functions removed after OpenSSL 1.0 (EVP_MD_CTX_create) are not there. A link that belongs
+# to no opkg package (not in /var/lib/opkg/info/*.list) and leads to a library with a different name and different SONAME is foreign.
+# The library is missing when all its paths in /lib and /usr/lib are foreign links; our requested package deletes them (its
+# preinst). AS571 (06.12.2026, Novaler 4K PRO f638dfdb, 0.8.0; same for Vu+ Duo 4K, forum 789 #6424): when the real file exists
+# next to a foreign link, the loader does NOT always take it. The manufacturer's NovacamPro plugin puts real libssl.so.1.0.0
+# and libcrypto.so.1.0.0 in /usr/lib (postinst, mv + ldconfig -X), but /etc/ld.so.cache did not have them (ldconfig -p: only
+# 1.0.2, 3 and 4), so the loader searched in /lib first and took /lib/libssl.so.1.0.0 -> libssl.so.3 (LD_TRACE_LOADED_OBJECTS
+# on ncam-emu, read on receiver); the novacampro module crashed. A foreign link in a folder searched BEFORE a real copy
+# (legaturiUmbrite) is now deleted, then ldconfig (scoateUmbre): for a module that did not start (dupaCadereModul) and at
+# interface startup for the chosen module, started or not (verificaAlese); the module starts again. The plugin's "Fix Me" button
+# does the same, more broadly (all libssl/libcrypto links) and with receiver reboot. AS599
+# (06.12.2026, Novaler Multibox 4K SE 6a56425d, 0.8.0): /usr/bin/novacampro (brought by Novacam Pro activation) is packed: the
+# header read here has neither interpreter nor DT_NEEDED (citesteElf = (40, "", [])), and after unpacking the loader requests
+# libcrypto.so.1.0.0 and took /lib/libcrypto.so.1.0.0 -> libcrypto.so.3 ("undefined symbol: EVP_CIPHER_block_size", code 127). To a
+# program without interpreter and without libraries in the header (packed or static) umbrePentru takes all foreign links from
+# the OpenSSL family (libssl.so.N, libcrypto.so.N) that shadow a real copy: a static program does not use them, and a link that
+# shadows the real copy helps no program.
 #
-# Instalarea unui .ipk din fisier (Extensii, pe televizor si in web, 0.7.8): pachetele de module ale altora sunt de obicei un singur
-# .ipk "all" cu programele pentru toate procesoarele (ARM, MIPS, AARCH64, SH4 in dosare separate), iar preinst-ul unora iese cu 1 cand
-# nu gaseste OpenSSL 1.x pe receptor, inainte sa existe vreun program de pornit. pentruIpk() citeste din data.tar numai programele ELF
-# ale procesorului receptorului (antetul intai, fara sa ruleze ceva) si spune ce biblioteci din harta le lipsesc; pachetePentruIpk()
-# le pastreaza numai pe cele pe care listele opkg le au din feedul nostru. Components/HdsExtensiiLucru.Lucrare le pune intr-o rulare
-# opkg separata, inaintea fisierului: intr-o singura comanda opkg ruleaza preinst-urile tuturor pachetelor inainte sa despacheteze
-# ceva, iar un preinst cazut opreste tot (probat pe Octagon 0.7.7, opkg 0.10.0, in ambele ordini).
+# Installing an .ipk from file (Extensions, on TV and in web, 0.7.8): third-party module packages are usually a single "all" .ipk
+# with programs for all processors (ARM, MIPS, AARCH64, SH4 in separate folders), and some preinsts exit with 1 when they don't
+# find OpenSSL 1.x on the receiver, before any program exists to be started. pentruIpk() reads from data.tar only the ELF programs
+# of the receiver's processor (header first, without running anything) and says which libraries from the map are missing;
+# pachetePentruIpk() keeps only those that opkg lists have from our feed. Components/HdsExtensiiLucru.Work puts them in a separate
+# opkg run, before the file: in a single opkg command it runs the preinsts of all packages before unpacking anything, and
+# a failed preinst stops everything (tested on Octagon 0.7.7, opkg 0.10.0, in both orders).
 import io
 import json
 import os
@@ -65,11 +65,11 @@ _zavorUmbre = threading.Lock()
 ELF_MAXIM = 64 * 1024 * 1024
 ANTET_MAXIM = 1024 * 1024
 NUME_MAXIM = 255
-# limitele citirii unui .ipk (pe firul lucrarii din Extensii); la orice limita nu se cere nimic, fisierul se instaleaza ca pana acum
-IPK_MAXIM = 64 * 1024 * 1024        # cel mai mare fisier .ipk citit
-DATE_MAXIM = 160 * 1024 * 1024      # cat se dezarhiveaza cel mult din data.tar
+# limits of reading an .ipk (on the Extensions job thread); at any limit nothing is requested, the file installs as before
+IPK_MAXIM = 64 * 1024 * 1024        # largest .ipk file read
+DATE_MAXIM = 160 * 1024 * 1024      # how much is unpacked at most from data.tar
 MEMBRI_MAXIM = 20000
-PROGRAM_MAXIM = 32 * 1024 * 1024    # un program mai mare nu se citeste in memorie
+PROGRAM_MAXIM = 32 * 1024 * 1024    # a larger program is not read into memory
 TIMP_IPK_S = 20.0
 _ERORI_IPK = (tarfile.TarError, OSError, IOError, EOFError, ValueError, zlib.error, struct.error, MemoryError)
 try:
@@ -78,7 +78,7 @@ try:
 except ImportError:
 	pass
 
-# e_machine al procesorului receptorului, dupa os.uname().machine
+# e_machine of the receiver processor, after os.uname().machine
 _MASINI = {"arm": 40, "aarch64": 183, "mips": 8, "sh4": 42, "x86_64": 62, "i686": 3, "i386": 3}
 
 
@@ -91,7 +91,7 @@ def _c(cale):
 
 
 def masinaNoastra():
-	"""e_machine asteptat pe receptor, sau None cand nu se stie"""
+	"""e_machine expected on the receiver, or None when unknown"""
 	try:
 		m = os.uname()[4].lower()
 	except (AttributeError, OSError):
@@ -103,14 +103,14 @@ def masinaNoastra():
 
 
 def citesteElf(cale):
-	"""(masina, interpretor, [biblioteci DT_NEEDED]) dintr-un ELF dinamic, sau None (nu e ELF, e stricat, nu se poate citi)."""
+	"""(machine, interpreter, [DT_NEEDED libraries]) from a dynamic ELF, or None (not ELF, corrupted, cannot be read)."""
 	r = _citesteElf(cale)
 	return r[:3] if r else None
 
 
 def _citesteElf(cale):
-	"""(masina, interpretor, [biblioteci DT_NEEDED], SONAME sau "") dintr-un ELF dinamic, sau None. `cale`: calea fisierului sau un
-	fisier deschis, cu seek (un program citit in memorie din .ipk, pentruIpk)."""
+	"""(machine, interpreter, [DT_NEEDED libraries], SONAME or "") from a dynamic ELF, or None. `cale`: file path or an open
+	file, with seek (a program read into memory from .ipk, pentruIpk)."""
 	try:
 		if isinstance(cale, str):
 			cale = _c(cale)
@@ -202,7 +202,7 @@ def _citesteElf(cale):
 
 
 def _exista(nume):
-	"""Biblioteca `nume` se gaseste in /lib sau /usr/lib: un fisier sau o legatura care nu e straina (legaturiStraine)."""
+	"""`nume` library is found in /lib or /usr/lib: a file or a link that is not foreign (legaturiStraine)."""
 	cai = [d + "/" + nume for d in DOSARE if os.path.exists(_c(d + "/" + nume))]
 	if not cai:
 		return False
@@ -211,7 +211,7 @@ def _exista(nume):
 
 
 def _tinta(cale):
-	"""Calea (fara RADACINA) a fisierului la care duce legatura `cale`, urmarita pas cu pas, sau None (lipsa, bucla)."""
+	"""Path (without ROOT) of the file to which the `cale` link leads, followed step by step, or None (missing, loop)."""
 	for _i in range(8):
 		p = _c(cale)
 		if not os.path.islink(p):
@@ -223,7 +223,7 @@ def _tinta(cale):
 
 
 def _aleUnuiPachet(cai):
-	"""Din `cai` (fara RADACINA), cele scrise in lista unui pachet opkg instalat (/var/lib/opkg/info/*.list, randuri cale TAB mod)."""
+	"""From `cai` (without ROOT), those written in the list of an installed opkg package (/var/lib/opkg/info/*.list, path TAB mode rows)."""
 	cai = set(cai)
 	gasite = set()
 	try:
@@ -247,8 +247,8 @@ def _aleUnuiPachet(cai):
 
 
 def legaturiStraine(nume):
-	"""Legaturile cu numele `nume` din /lib si /usr/lib puse de altii (nu sunt in lista niciunui pachet opkg) care duc la o biblioteca
-	cu alt nume si alt SONAME (de pilda libssl.so.1.0.0 -> libssl.so.3) sau nicaieri: [cai fara RADACINA]."""
+	"""Links named `nume` in /lib and /usr/lib placed by others (not in any opkg package list) that lead to a library with another
+	name and another SONAME (for example libssl.so.1.0.0 -> libssl.so.3) or nowhere: [paths without ROOT]."""
 	candidati = []
 	for d in DOSARE:
 		cale = d + "/" + nume
@@ -269,8 +269,8 @@ def legaturiStraine(nume):
 
 
 def legaturiUmbrite(nume):
-	"""Legaturile straine ale lui `nume` (legaturiStraine) aflate intr-un dosar cautat de incarcator INAINTEA unei copii adevarate
-	a lui `nume` (fisier sau legatura care nu e straina) dintr-un dosar cautat mai tarziu: [cai fara RADACINA]. AS571, sus."""
+	"""Foreign links of `nume` (legaturiStraine) found in a folder searched by the loader BEFORE a true copy of `nume`
+	(file or link that is not foreign) from a folder searched later: [paths without ROOT]. AS571, above."""
 	straine = legaturiStraine(nume)
 	if not straine:
 		return []
@@ -288,9 +288,9 @@ def legaturiUmbrite(nume):
 
 
 def umbrePentru(cai):
-	"""Legaturile straine care umbresc o copie adevarata (legaturiUmbrite) ale bibliotecilor cerute de programele `cai` (numai
-	antetele ELF, nimic rulat): [cai fara RADACINA], fara dubluri, in ordinea gasirii. Un program impachetat (AS599, sus: antetul
-	fara interpretor si fara DT_NEEDED) adauga legaturile umbrite din familia OpenSSL (numeOpenssl)."""
+	"""Foreign links shadowing a true copy (legaturiUmbrite) of libraries required by `cai` programs (ELF headers only,
+	nothing run): [paths without ROOT], no duplicates, in order of discovery. A packed program (AS599, above: header without
+	interpreter and without DT_NEEDED) adds the shadowed links from the OpenSSL family (numeOpenssl)."""
 	rez = []
 	impachetat = False
 	noi = masinaNoastra()
@@ -304,7 +304,7 @@ def umbrePentru(cai):
 		if not elf or noi is None or elf[0] != noi:
 			continue
 		if not elf[1] and not elf[2]:
-			# Un ELF static nu cere OpenSSL. Semnul impachetarii este separat de e_machine.
+			# A static ELF does not request OpenSSL. The packing sign is separate from e_machine.
 			try:
 				with open(_c(cale), "rb") as f:
 					impachetat = impachetat or b"UPX!" in f.read(ANTET_MAXIM)
@@ -334,8 +334,8 @@ def umbrePentru(cai):
 
 
 def numeOpenssl():
-	"""Numele legaturilor din /lib si /usr/lib din familia OpenSSL cu versiune (libssl.so.1.0.0, libcrypto.so.1.1, ...; nu
-	libssl.so fara versiune), fara dubluri, in ordinea dosarelor. Numai legaturile: un fisier adevarat nu poate umbri nimic."""
+	"""Names of links in /lib and /usr/lib from the OpenSSL family with version (libssl.so.1.0.0, libcrypto.so.1.1, ...;
+	not libssl.so without version), no duplicates, in order of folders. Links only: a real file cannot shadow anything."""
 	rez = []
 	for d in DOSARE:
 		try:
@@ -352,8 +352,8 @@ def numeOpenssl():
 
 
 def scoateUmbre(legaturi):
-	"""Sterge legaturile date (din umbrePentru; numai cele care sunt inca legaturi), apoi ldconfig o data, ca incarcatorul sa ia
-	copia adevarata. -> [cai sterse]. Pe PC (RADACINA pusa) nu ruleaza ldconfig."""
+	"""Delete given links (from umbrePentru; only those that are still links), then ldconfig once, so the loader takes the
+	real copy. -> [deleted paths]. On PC (ROOT set) it does not run ldconfig."""
 	sterse = []
 	for leg in legaturi or []:
 		p = _c(leg)
@@ -366,8 +366,8 @@ def scoateUmbre(legaturi):
 			_jurnal("legatura straina %s -> %s stearsa: umbrea biblioteca adevarata cu acelasi nume" % (leg, tinta))
 		except OSError as e:
 			_jurnal("legatura %s: %r" % (leg, e))
-	# ldconfig poate fi lasat un alias catre numele strain. Stergem numai aliasurile
-	# neimpachetate devenite goale din cauza stergerii de acum, inclusiv un lant de aliasuri.
+	# ldconfig can be left as an alias to the foreign name. We delete only un-packed
+	# aliases that became empty due to the deletion now, including a chain of aliases.
 	ramase = set(sterse)
 	while ramase:
 		urmatoare = set()
@@ -404,7 +404,7 @@ def scoateUmbre(legaturi):
 
 
 def _reparaUmbreModul(fel, sufix, cai):
-	"""O corectie automata pe modul si zi, persistenta intre repornirile interfetei."""
+	"""An automatic correction on module and day, persistent between interface reboots."""
 	with _zavorUmbre:
 		legaturi = umbrePentru(cai)
 		if not legaturi:
@@ -440,9 +440,83 @@ def _reparaUmbreModul(fel, sufix, cai):
 		return scoateUmbre(legaturi)
 
 
+# The extension itself does not need these. Activation installs a separate ARM
+# executable, sometimes packed with no visible interpreter or DT_NEEDED entries.
+_NOVA_SHA256 = {
+	"libcrypto.so.1.0.0": "fe6b2beb18fe1f6c02f372a69fdbb8a0eb1a6f1b385eba90cb5efea119d02ef9",
+	"libssl.so.1.0.0": "e4766c383471758e430a497c8b3e6d778622f894c068c8290310b87a7a49f09f",
+}
+# The published filenames end in 1.0.0, but both SONAMEs and the dependency
+# from libssl to libcrypto end in 1.0.2.
+_NOVA_LINKS = {name.replace("1.0.0", "1.0.2"): name for name in _NOVA_SHA256}
+_NOVA_NAMES = _NOVA_SHA256.keys() | _NOVA_LINKS.keys()
+_nova_lock = threading.Lock()
+
+
+def _bibliotecaNova(sistem, dosar, nume, digest):
+	import hashlib
+	limita = 2 * 1024 * 1024
+	dest = os.path.join(dosar, nume)
+	for baza in (dosar, sistem.cale("/usr/lib/novacampro-as1180"), sistem.cale("/usr/lib")):
+		cale = os.path.join(baza, nume)
+		if os.path.islink(cale) or not os.path.isfile(cale):
+			continue
+		with open(cale, "rb") as f:
+			date = f.read(limita)
+		if hashlib.sha256(date).hexdigest() == digest:
+			if cale == dest:
+				return
+			break
+	else:
+		from urllib.request import urlopen
+		with urlopen("https://raw.githubusercontent.com/novaler4k/cdn/main/" + nume, timeout=10) as f:
+			date = f.read(limita)
+		if hashlib.sha256(date).hexdigest() != digest:
+			raise ValueError("SHA256 " + nume)
+	# Never truncate a library mapped by the process being restarted.
+	tmp = None
+	try:
+		with tempfile.NamedTemporaryFile(dir=os.path.dirname(dosar), delete=False) as f:
+			tmp = f.name
+			f.write(date)
+		os.replace(tmp, dest)
+	finally:
+		if tmp and os.path.exists(tmp):
+			os.unlink(tmp)
+
+
+def biblioteciNova(sistem):
+	"""Prepare the private pair on the launch worker. Never change the parent environment."""
+	try:
+		with open(sistem.cale("/usr/bin/novacampro"), "rb") as f:
+			elf = citesteElf(f)
+		if not elf or elf[0] != 40:
+			return None
+		if (elf[1] or elf[2]) and _NOVA_NAMES.isdisjoint(elf[2]):
+			return None
+		dosar = sistem.cale("/usr/lib/hdsatelit/novacampro")
+		with _nova_lock:
+			os.makedirs(dosar, mode=0o700, exist_ok=True)
+			if os.path.islink(dosar) or set(os.listdir(dosar)) - _NOVA_NAMES:
+				raise ValueError("unexpected private library directory")
+			for nume, digest in _NOVA_SHA256.items():
+				_bibliotecaNova(sistem, dosar, nume, digest)
+			for nume, tinta in _NOVA_LINKS.items():
+				cale = os.path.join(dosar, nume)
+				if os.path.islink(cale) and os.readlink(cale) == tinta:
+					continue
+				if os.path.lexists(cale):
+					os.unlink(cale)
+				os.symlink(tinta, cale)
+		return dosar
+	except Exception as e:
+		_jurnal("novacampro: %s" % type(e).__name__)
+		return None
+
+
 def lipsa(cale, harta=None):
-	"""Bibliotecile (si interpretorul) programului de la `cale` care lipsesc si pe care feedul nostru le are: [(nume, pachet)].
-	O biblioteca data numai de legaturi straine (legaturiStraine) e lipsa. `harta`: {nume: pachet}, implicit HdsModuleLipsa.BIBLIOTECI."""
+	"""Libraries (and interpreter) of the program at `cale` that are missing and that our feed has: [(name, package)]. A
+	library provided only by foreign links (legaturiStraine) is missing. `harta`: {name: package}, default HdsModuleLipsa.LIBRARIES."""
 	if harta is None:
 		try:
 			from Components.HdsModuleLipsa import BIBLIOTECI as harta
@@ -461,6 +535,8 @@ def lipsa(cale, harta=None):
 		if nume in harta:
 			rez.append((nume, harta[nume]))
 	for b in biblioteci:
+		if masina == 40 and cale == "/usr/bin/novacampro" and b in _NOVA_NAMES:
+			continue  # Supplied privately at launch, never request a global package.
 		if "/" in b or b in [r[0] for r in rez]:
 			continue
 		if b in harta and not _exista(b):
@@ -469,9 +545,9 @@ def lipsa(cale, harta=None):
 
 
 def lipsaPlugin(dosar, harta, maxim=64):
-	"""0.7.8 (CM1): bibliotecile din `harta` ({nume: pachet}) care lipsesc modulelor native (.so) ale pluginului din `dosar`:
-	[(nume, pachet)], fara dubluri. dlopen spune numai prima biblioteca lipsa; asa se cer toate deodata. Se citesc numai antetele
-	ELF (lipsa()), cel mult `maxim` fisiere, cel mult trei niveluri de dosare; nimic rulat."""
+	"""0.7.8 (CM1): libraries from `harta` ({name: package}) missing from the native modules (.so) of the plugin at `dosar`: [(name,
+	package)], no duplicates. dlopen reports only the first missing library; this is how they are all requested at once. Only ELF headers
+	are read (missing()), at most `maxim` files, at most three folder levels; nothing run."""
 	rez = []
 	try:
 		baza = _c(dosar)
@@ -500,7 +576,7 @@ def lipsaPlugin(dosar, harta, maxim=64):
 
 
 def cerePentru(cai, nume, dupa=None):
-	"""Pachetele puse in coada pentru programele `cai` (un modul de acces `nume`); `dupa()` se cheama dupa o instalare reusita."""
+	"""Packets queued for `cai` programs (a `nume` access module); `dupa()` is called after a successful installation."""
 	try:
 		try:
 			from Components import HdsModuleLipsa
@@ -518,10 +594,10 @@ def cerePentru(cai, nume, dupa=None):
 		return []
 
 
-# ---------------------------------------------------------------- un .ipk instalat din fisier
+# ---------------------------------------------------------------- an .ipk installed from file
 
 class _Felie(object):
-	"""membrul data.tar.* din arhiva ar a unui .ipk deschis, citit in flux, pana la `marime` octeti"""
+	"""The data.tar.* member from the ar archive of an opened .ipk, read as a stream, up to `marime` bytes."""
 
 	def __init__(self, fh, marime):
 		self.fh = fh
@@ -538,11 +614,11 @@ class _Felie(object):
 
 
 class _Oprit(Exception):
-	"""citirea .ipk-ului s-a oprit inainte de sfarsit (o limita, arhiva necunoscuta): nu se stie tot ce cere pachetul"""
+	"""reading the .ipk stopped before the end (a limit, unknown archive): not everything the package requests is known"""
 
 
 def _dateIpk(fh):
-	"""fluxul lui data.tar.* dintr-un .ipk deschis: ar ca la Debian, sau tar ca la opkg-build vechi"""
+	"""stream of data.tar.* from an open .ipk: ar like Debian, or tar like old opkg-build"""
 	if fh.read(8) == b"!<arch>\n":
 		for _k in range(16):
 			antet = fh.read(60)
@@ -566,8 +642,8 @@ def _dateIpk(fh):
 
 
 def _programeIpk(cale, masina, timp_maxim):
-	"""([(interpretor, [biblioteci DT_NEEDED])] ale programelor ELF pentru `masina` din data.tar al .ipk-ului `cale`, {numele
-	fisierelor si legaturilor din pachet}). Un singur program odata in memorie. _Oprit la o limita."""
+	"""([(interpreter, [DT_NEEDED libraries])] of ELF programs for `masina` from the .ipk `cale` data.tar, {names of
+	files and links in the package}). Only one program in memory at a time. _Stopped at a limit."""
 	inceput = time.time()
 	programe, nume = [], set()
 	with open(cale, "rb") as fh:
@@ -598,11 +674,11 @@ def _programeIpk(cale, masina, timp_maxim):
 
 
 def pentruIpk(cale, harta=None, masina=None, timp_maxim=TIMP_IPK_S):
-	"""Bibliotecile din harta (implicit HdsModuleLipsa.BIBLIOTECI) cerute de programele din .ipk-ul `cale` care lipsesc pe receptor
-	(ca la lipsa(): si cele date numai de legaturi straine): [(nume, pachet)], in ordinea gasirii, fara dubluri. Se citesc numai
-	programele ELF pentru procesorul receptorului (`masina`, implicit masinaNoastra()); o biblioteca pe care pachetul o aduce el
-	insusi (un fisier sau o legatura cu acelasi nume oriunde in data.tar) nu se cere. Nimic despachetat pe disc, nimic rulat. []
-	cand nu se poate citi tot (arhiva necunoscuta, o limita, procesorul necunoscut)."""
+	"""Libraries from the map (default HdsModuleLipsa.LIBRARIES) required by programs in the .ipk `cale` that are missing on the
+	receiver (as in missing(): also those provided only by foreign links): [(name, package)], in order of discovery, no duplicates.
+	Only ELF programs for the receiver's processor are read (`masina`, default masinaNoastra()); a library that the package provides
+	itself (a file or link with the same name anywhere in data.tar) is not requested. Nothing unpacked to disk, nothing run. []
+	when not everything can be read (unknown archive, a limit, unknown processor)."""
 	if harta is None:
 		try:
 			from Components.HdsModuleLipsa import BIBLIOTECI as harta
@@ -636,9 +712,9 @@ def pentruIpk(cale, harta=None, masina=None, timp_maxim=TIMP_IPK_S):
 
 
 def pachetePentruIpk(cale, harta=None, masina=None, timp_maxim=TIMP_IPK_S):
-	"""Ce se pune din feed INAINTEA .ipk-ului `cale`: {"biblioteci": [(nume, pachet)] din pentruIpk, "pachete": [pachetele
-	neinstalate pe care listele opkg le au, cea mai noua versiune din feedul nostru], "negasite": [cele pe care listele nu le au
-	deloc]}. Un pachet a carui versiune cea mai noua vine dintr-o sursa straina nu se pune. {} la orice eroare."""
+	"""What is taken from the feed BEFORE the .ipk `cale`: {"libraries": [(name, package)] from pentruIpk, "packages":
+	[packages not installed that opkg lists have, the newest version from our feed], "not_found": [those that the lists do not
+	have at all]}. A package whose newest version comes from a foreign source is not taken. {} on any error."""
 	try:
 		try:
 			from Components import HdsModuleLipsa as ML
@@ -677,13 +753,13 @@ _ceasuri = []
 
 
 def _pornesteDinNou(fel, sufix, incercari=2):
-	"""Modulul pornit din nou (Operatie „porneste”); daca alta operatie a modulelor ruleaza chiar atunci („ocupat”), inca o
-	incercare peste 10 s."""
+	"""Module restarted (Operation "start"); if another module operation is running right then ("busy"), another
+	attempt in 10 s."""
 	_operatieDinNou("porneste", fel, sufix, incercari)
 
 
 def _operatieDinNou(cerere, fel, sufix, incercari):
-	"""Rezultatul Operatie vine prin callback inclusiv la refuzul asincron al cititorului."""
+	"""The operation result is returned via callback, including for asynchronous reader rejection."""
 	try:
 		from Components import HdsModuleAcces as M
 		terminata = [False]
@@ -712,13 +788,13 @@ def _operatieDinNou(cerere, fel, sufix, incercari):
 
 
 def _alegereRepornire(M, fel, sufix):
-	"""Terminarea altei operatii schimba generatia, fara sa schimbe alegerea omului."""
+	"""The completion of another operation changes the generation without altering the user's selection."""
 	if hasattr(M, "_semn_alegere_profil") and hasattr(M, "_ales_pentru_profil"):
 		sistem = M.SistemAcces(RADACINA or "/")
 		semn = M._semn_alegere_profil(sistem, fel)
 		admis = M._ales_pentru_profil(sistem, fel, sufix)
 		return lambda: admis and semn == M._semn_alegere_profil(sistem, fel) and M._ales_pentru_profil(sistem, fel, sufix)
-	# Medii de proba fara legaturile /etc/init.d.
+	# Test environments without /etc/init.d links.
 	g = getattr(M, "generatie", lambda: None)
 	semn = g()
 	return lambda: g() == semn
@@ -728,9 +804,9 @@ _citiriCaderi = {}
 
 
 def dupaCadereModul(fel, sufix, cititor=None):
-	"""Un modul de acces care nu a pornit (HdsModuleAcces._dupa_operatie): legaturile straine care umbresc o biblioteca adevarata
-	sterse (AS571), bibliotecile lipsa din feed, apoi pornit din nou (dupa instalare; fara pachet de instalat, imediat ce s-a sters
-	o legatura)."""
+	"""An access module that failed to start (HdsModuleAcces._dupa_operatie): foreign links shadowing a real library were deleted (AS571),
+	missing libraries from the feed were added, then restarted (after installation; no package to install, immediately after a link
+	was deleted)."""
 	try:
 		if not fel or not sufix:
 			return []
@@ -788,24 +864,24 @@ def dupaCadereModul(fel, sufix, cititor=None):
 		return []
 
 
-# OPT1 (0.8.0, Eduard 28.11.2026 08:58, „din jurnale facem si optimizarea”): verificaAlese tinea firul interfetei la fiecare pornire,
-# masurat in jurnalele trimise de receptoare: 215 receptoare, mediana 6 s, pana la 53 s (cadrul de jos al tuturor randurilor
-# „firul principal ocupat” cu HdsInterfeteCam/HdsModuleAcces: HdsModuleLipsa.porneste -> verificaAlese). Citea pe firul enigma2
-# /etc/init.d, scripturile modulelor (de doua ori), tot /proc (pornite), antetele ELF si toate info/*.list (legaturiStraine), cat
-# lucreaza celelalte fire ale pornirii (fiecare apel de sistem asteapta lacatul Python). Acum citirile merg pe un fir
-# (HdsModuleAcces.CitirePeFir); punerea in coada (HdsModuleLipsa.cereBiblioteca, care schimba coada si porneste un eTimer) ramane
-# pe firul enigma2, in apelul inapoi. Acelasi rezultat: aceleasi pachete, in aceeasi ordine, cu aceeasi pornire din nou dupa
-# instalare; coada pornea si inainte la PAS_URMATOR_MS dupa cerere (_stare["pornit"] e pus inainte de verificaAlese). Cu RADACINA
-# pusa (probele de pe PC) citirea ramane pe loc, ca rezultatul sa se vada imediat.
-_citiriAlese = []   # CitirePeFir in curs, tinute pana la apelul inapoi (ceasul lor nu are alt stapan)
+# OPT1 (0.8.0, Eduard 28.11.2026 08:58, "we also optimize from logs"): verificaAlese held the interface thread at every boot,
+# measured in logs sent by receivers: 215 receivers, median 6 s, up to 53 s (bottom frame of all "main thread busy"
+# rows with HdsInterfeteCam/HdsModuleAcces: HdsModuleLipsa.boot -> verificaAlese). It read on thread enigma2 /etc/init.d,
+# module scripts (twice), all /proc (started), ELF headers and all info/*.list (legaturiStraine), while other boot threads
+# worked (each system call waits for the Python lock). Now reads run on a thread (HdsModuleAcces.CitirePeFir);
+# queuing (HdsModuleLipsa.cereBiblioteca, which changes the queue and starts a eTimer) remains on the enigma2 thread,
+# in the callback. Same result: same packages, in the same order, with the same reboot after installation; the
+# queue also started before at PAS_URMATOR_MS after request (_state["booted"] is set before verificaAlese). With ROOT
+# set (PC tests) the read stays in place, so the result is seen immediately.
+_citiriAlese = []   # CitirePeFir in progress, held until the callback (their clock has no other owner).
 
 
 def _aleseFaraBiblioteci():
-	"""Merge pe un fir: [(fel, sufix, [(calea programului, [(biblioteca, pachet)])], reporneste)] pentru modulul ales al fiecarui
-	fel care nu ruleaza, cu bibliotecile din harta care ii lipsesc (lipsa()), si pentru modulul ales care ruleaza, dar caruia i s-a
-	sters o legatura straina care ii umbrea o biblioteca (AS571: softcam.NovaCam-OScam porneste doua programe; unul ruleaza, celalalt
-	cade pe biblioteca). Singura scriere: scoateUmbre. `reporneste`: modulul porneste din nou (ruleaza) sau porneste (oprit) in
-	_cereAlese. Arunca la o eroare (o prinde chematorul)."""
+	"""Runs on a thread: [(type, suffix, [(program path, [(library, package)])], restart)] for the selected module of each
+	type that is not running, with missing libraries from the map (lipsa()), and for the selected module that is running but had
+	a foreign link deleted that was shadowing a library (AS571: softcam.NovaCam-OScam starts two programs; one runs, the other
+	crashes on the library). Only write: scoateUmbre. `reporneste`: the module restarts (running) or starts (stopped) in
+	_cereAlese. Throws on error (caught by the caller)."""
 	try:
 		from Components.HdsModuleAcces import SistemAcces, citeste, feluri
 	except ImportError:
@@ -831,8 +907,8 @@ def _aleseFaraBiblioteci():
 
 
 def _cereAlese(alese):
-	"""Pe firul enigma2: pachetele puse in coada pentru `alese` (din _aleseFaraBiblioteci), ca dupaCadereModul: dupa o
-	instalare reusita modulul porneste din nou. -> [pachete puse]"""
+	"""On thread enigma2: packages queued for `alese` (from _chosenWithoutLibraries), as dupaCadereModul: after a successful
+	installation the module starts again. -> [queued packages]"""
 	try:
 		try:
 			from Components import HdsModuleLipsa
@@ -865,18 +941,18 @@ def _cereAlese(alese):
 
 
 def _reporneste(fel, sufix, incercari=4):
-	"""AS571: dupa stergerea unei legaturi straine, modulul ales porneste din nou (Operatie „reporneste”; un modul oprit porneste).
-	HTN0712A: cu pornirea rapida (hds_acces_pornire_rapida, din fabrica) HdsModuleAcces.dupa_pornirea_interfetei porneste modulul ales
-	in acelasi timp cu citirea de aici; daca operatia aceea ruleaza chiar acum („ocupat”), poate ca a pornit programul cu legatura
-	veche si cade, iar dupaCadereModul nu mai gaseste nimic de sters. Deci inca o incercare peste 10 s, de cel mult `incercari` ori
-	(o pornire tine scriptul plus VERIFICARI = 6 s), ca la _pornesteDinNou."""
+	"""AS571: after deleting a foreign link, the chosen module starts again ("restart" operation; a stopped module starts).
+	HTN0712A: with fast boot (hds_acces_pornire_rapida, factory) HdsModuleAcces.dupa_pornirea_interfetei starts the chosen module
+	at the same time as the read here; if that operation is running right now ("busy"), maybe it started the program with the
+	old link and it crashes, and dupaCadereModul finds nothing to delete. So another attempt after 10 s, at most `incercari`
+	times (a start takes the script plus CHECKS = 6 s), as in _startAgain."""
 	_operatieDinNou("reporneste", fel, sufix, incercari)
 
 
 def verificaAlese(cititor=None):
-	"""La pornirea interfetei: modulul ales al fiecarui fel, daca nu ruleaza si ii lipseste o biblioteca din feed. Pe receptor
-	citirea merge pe un fir (OPT1, sus) si intoarce [] pe loc; pachetele intra in coada cand se termina citirea. Cu RADACINA
-	(probe) sau fara enigma: pe loc, intoarce pachetele puse. `cititor`: o clasa CitirePeFir de proba."""
+	"""At interface boot: the selected module of each type, if it is not running and is missing a library from the feed. On the receiver,
+	the read runs on a thread (OPT1, above) and returns [] immediately; packages enter the queue when the read finishes. With RADACINA
+	(tests) or without enigma: immediately, returns the queued packages. `cititor`: a test CitirePeFir class."""
 	try:
 		try:
 			from Components import HdsModuleAcces as M
@@ -900,7 +976,7 @@ def verificaAlese(cititor=None):
 		try:
 			c.porneste(_aleseFaraBiblioteci, gata)
 		except Exception as e:
-			# fara eTimer (de pilda o proba fara enigma): pe loc, ca inainte
+			# without eTimer (e.g., a test without enigma): immediately, as before.
 			if c in _citiriAlese:
 				_citiriAlese.remove(c)
 			_jurnal("verificaAlese pe fir: %r" % (e,))

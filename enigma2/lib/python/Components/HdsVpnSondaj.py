@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Starea VPN pentru teme: un singur lucrator, fara comenzi pe firul interfetei.
+"""VPN status for themes: a single worker, without commands on the interface thread.
 
-Se citesc numai numele interfetelor si existenta procesului, niciodata chei sau
-profiluri. Rezultatul necunoscut ori expirat nu afirma ca VPN-ul este pornit.
+Only interface names and process existence are read, never keys or
+profiles. An unknown or expired result does not state that the VPN is on.
 """
 import subprocess
 import threading
@@ -28,7 +28,7 @@ def _comanda(argv):
 
 
 def _citeste():
-	# Orice interfata WireGuard, inclusiv cele cu nume ales de utilizator.
+	# Any WireGuard interface, including those with a user-chosen name.
 	cod, text = _comanda(["wg", "show", "interfaces"])
 	wg = cod == 0 and bool(text.strip())
 	cod, text = _comanda(["pgrep", "-x", "openvpn"])
@@ -48,7 +48,7 @@ def _lucreaza():
 
 
 def stare(fel="vpn"):
-	"""Intoarce imediat ultima stare si cere, la nevoie, o singura recitire."""
+	"""Returns the last status immediately and requests a single re-read if needed."""
 	global _ocupat
 	acum = time.monotonic()
 	with _lacat:

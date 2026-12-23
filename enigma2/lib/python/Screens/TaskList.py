@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# Pluginul cere TaskListScreen; lista citeste lucrarile managerului existent.
+# The plugin requests TaskListScreen; the list reads the existing manager's jobs.
 from Screens.Screen import Screen
 from Components.Task import job_manager
 
@@ -39,7 +39,7 @@ class HdsTaskListScreen(Screen):
 		self.onShow.append(self.porneste)
 		self.onHide.append(self.opreste)
 		self.onClose.append(self.elibereaza)
-		# Argumentul vechi este o fotografie a aceleiasi liste; managerul ramane sursa vie.
+		# The old argument is a snapshot of the same list; the manager remains the live source.
 		self.actualizeaza()
 
 	def porneste(self):

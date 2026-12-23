@@ -1,20 +1,20 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Sesiunile deschise de pluginuri pe portul 8001 si memoria vmalloc a driverului. Facut de hdsatelit.com.
+"""Sessions opened by plugins on port 8001 and driver vmalloc memory. Made by hdsatelit.com.
 
-DOVEDIT pe Amiko Viper 4K V20 (HiSilicon): fiecare sesiune pe portul 8001 lasa in driver o zona
-vmalloc de 4 MB (in /proc/vmallocinfo, marimea 4194304; 4198400 = 4 MB + pagina de garda pe alte nuclee) care nu se mai elibereaza. Dupa ~45 de
-sesiuni decodorul video si inregistrarea nu mai pornesc pana la repornirea completa a receptorului.
+PROVEN on Amiko Viper 4K V20 (HiSilicon): each session on port 8001 leaves a 4 MB vmalloc
+zone in the driver (in /proc/vmallocinfo, size 4194304; 4198400 = 4 MB + guard page on other kernels) which is never released. After ~45
+sessions the video decoder and recording do not start until the receiver is fully rebooted.
 
-Contorul (fisier text in /tmp, deci se goleste la repornirea receptorului):
-    /tmp/hds-8001-sesiuni   un rand pe sesiune: "<uptime_s> <epoch_s> <cine>\\n", adaugat cu O_APPEND
-Il scriu releul DAB (ETI prin 8001, din Python) si t2mi_decap (C, optiunea -c), in acelasi format. Un rand cu uptime mai
-mare decat uptime-ul de acum e de dinainte de o repornire si nu se numara.
-    /tmp/hds-8001-baza      numarul de zone de 4 MB vazut inainte de prima sesiune a pluginurilor (JSON)
+Counter (text file in /tmp, so it clears on receiver reboot):
+    /tmp/hds-8001-sesiuni one line per session: "<uptime_s> <epoch_s> <who>\\n", added with O_APPEND
+Written by DAB relay (ETI via 8001, from Python) and t2mi_decap (C, -c option), in the same format. A line with
+uptime greater than current uptime is from before a reboot and is not
+    counted. /tmp/hds-8001-baza number of 4 MB zones seen before the first plugin session (JSON)
 
-Cititorul vmalloc numara intrarile cu una din marimile MARIMI_ZONA (pe Viper 4K V20 zonele pierdute au 4194304 octeti, masurat 24 -> 29 dupa 5 sesiuni; 4198400 numara doar o zona fixa, care nu creste); daca /proc/vmallocinfo nu se poate citi ramane doar contorul.
-Doar biblioteca standard; merge cu Python 2.7 si 3.x. Nu arunca exceptii."""
+Vmalloc reader counts entries with one of the MARIMI_ZONA sizes (on Viper 4K V20 lost zones have 4194304 bytes, measured 24 -> 29 after 5 sessions; 4198400 counts only a fixed zone, which does not grow); if /proc/vmallocinfo cannot be read only the counter remains. Standard
+library only; works with Python 2.7 and 3.x. Does not raise exceptions."""
 import json
 import os
 import time
@@ -24,23 +24,23 @@ BAZA = '/tmp/hds-8001-baza'
 VMALLOCINFO = '/proc/vmallocinfo'
 MEMINFO = '/proc/meminfo'
 UPTIME = '/proc/uptime'
-MARIME_ZONA = 4194304             # 4 MB, zona pierduta la fiecare sesiune (masurat pe receptor)
-MARIMI_ZONA = (MARIME_ZONA, MARIME_ZONA + 4096)   # si varianta cu pagina de garda, pe alte nuclee
-CONTOR_MAX = 256 * 1024           # contorul nu creste la nesfarsit (256 KB = mii de sesiuni)
+MARIME_ZONA = 4194304             # 4 MB, zone leaked per session (measured on receiver).
+MARIMI_ZONA = (MARIME_ZONA, MARIME_ZONA + 4096)   # and the variant with guard page, on other kernels.
+CONTOR_MAX = 256 * 1024           # the counter does not grow indefinitely (256 KB = thousands of sessions).
 TOLERANTA_UPTIME_S = 5
 
-PRAG_SESIUNI = 30                 # zone scurse (sau sesiuni numarate) de la care receptorul trebuie repornit
-PRAG_LIBER_KB = 64 * 1024         # vmalloc liber sub atat: decodorul video cere ~17 MB dintr-o bucata
-# Pragul vmalloc liber e masurat NUMAI pe HiSilicon, unde decodorul video isi ia memoria din vmalloc. Pe Broadcom si pe
-# Dreambox (DM900/DM920) decodorul are memoria lui, iar vmalloc e aproape plin din pornire de zonele mapate ale placii
-# (VmallocTotal 761856 KB, folosit ~696700 KB la odihna, deci ~65100 KB liberi): acolo pragul refuza mereu, si dupa
-# repornire, fara sa lipseasca ceva. Numaratoarea zonelor de 4 MB pierdute ramane pe toate placile.
+PRAG_SESIUNI = 30                 # leaked zones (or counted sessions) from which the receiver must be rebooted.
+PRAG_LIBER_KB = 64 * 1024         # vmalloc free below this: video decoder requests ~17 MB in one chunk.
+# The vmalloc free threshold is measured ONLY on HiSilicon, where the video decoder takes its memory from vmalloc. On Broadcom
+# and Dreambox (DM900/DM920) the decoder has its own memory, and vmalloc is almost full from startup by the board's mapped
+# zones (VmallocTotal 761856 KB, used ~696700 KB at rest, so ~65100 KB free): there the threshold always refuses,
+# even after reboot, without anything missing. The count of 4 MB leaked zones remains on all boards.
 SEMNE_HISILICON = ('proc/hisi', 'proc/msp', 'usr/bin/hihalt', 'usr/lib/hisilicon')
 
 
 def hisilicon(rad='/'):
-    """True pe placile HiSilicon (semnele din SystemInfo["HiSilicon"] care se vad in fisiere, plus /proc/msp); rad: o
-    radacina de proba."""
+    """True on HiSilicon boards (signs in SystemInfo["HiSilicon"] visible in files, plus /proc/msp);
+    rad: a test root."""
     for c in SEMNE_HISILICON:
         if os.path.exists(os.path.join(rad, c)):
             return True
@@ -56,7 +56,7 @@ def uptime(cale=UPTIME):
 
 
 def noteaza(cine, cale=CONTOR, cale_uptime=UPTIME, acum=None):
-    """O sesiune noua pe 8001 (raspuns 200 fara eroare in corp). -> True daca s-a scris."""
+    """A new session on 8001 (200 response with no error in body). -> True if written."""
     try:
         u = uptime(cale_uptime)
         if u is None:
@@ -66,7 +66,7 @@ def noteaza(cine, cale=CONTOR, cale_uptime=UPTIME, acum=None):
                 return False
         except OSError:
             pass
-        # un contor de dinainte de o repornire (uptime mai mic acum) se inlocuieste
+        # a counter from before a reboot (lower uptime now) is replaced
         ultim = _ultimul_uptime(cale)
         if ultim is not None and ultim > u + TOLERANTA_UPTIME_S:
             try:
@@ -106,7 +106,7 @@ def _ultimul_uptime(cale):
 
 
 def numar(cale=CONTOR, cale_uptime=UPTIME):
-    """Sesiunile 8001 deschise de pluginuri de la pornirea receptorului."""
+    """8001 sessions opened by plugins since receiver boot."""
     u = uptime(cale_uptime)
     try:
         with open(cale, 'rb') as f:
@@ -125,8 +125,8 @@ def numar(cale=CONTOR, cale_uptime=UPTIME):
 
 
 def citeste_vmalloc(cale=VMALLOCINFO, cale_meminfo=MEMINFO, marime=MARIMI_ZONA):
-    """-> dict {'zone': n, 'folosit_kb', 'total_kb', 'liber_kb', 'gol_max_kb'} sau None daca nu se poate citi.
-    zone = intrarile cu exact `marime` octeti (un numar sau o lista de marimi). gol_max_kb = cel mai mare spatiu intre zone (estimare)."""
+    """-> dict {'zone': n, 'folosit_kb', 'total_kb', 'liber_kb', 'gol_max_kb'} or None if it cannot be read.
+    zone = entries with exactly `marime` bytes (a number or a list of sizes). gol_max_kb = largest space between zones (estimate)."""
     try:
         with open(cale, 'rb') as f:
             date = f.read(4 * 1024 * 1024)
@@ -171,8 +171,8 @@ def citeste_vmalloc(cale=VMALLOCINFO, cale_meminfo=MEMINFO, marime=MARIMI_ZONA):
 
 
 def baza(zone, sesiuni, cale=BAZA):
-    """Zonele de 4 MB de dinaintea pluginurilor. Prima citire o fixeaza: daca pluginurile deschisesera deja sesiuni,
-    se scad din zonele vazute."""
+    """The 4 MB zones from before the plugins. The first read fixes it: if plugins had already opened sessions, they are subtracted
+    from the visible zones."""
     try:
         with open(cale, 'rb') as f:
             d = json.loads(f.read(4096).decode('utf-8'))
@@ -197,9 +197,9 @@ STARE_ASCULTA = '0A'
 
 
 def conexiuni_8001(cai=PROC_TCP, port_hex=PORT_8001_HEX):
-    """Socketurile deschise ale serverului de stream enigma2 (port local 8001), in afara celui care asculta: cele
-    stabilite si cele pe care enigma2 inca nu le-a inchis (CLOSE_WAIT). -> numar, sau None daca nu se poate citi.
-    Folosit la plecarea de pe un canal 8001 (fisier mic, fara asteptare; 0.1.4)."""
+    """Open sockets of the enigma2 stream server (local port 8001), excluding the listener: established
+    ones and those enigma2 has not yet closed (CLOSE_WAIT). -> number, or None if unreadable.
+    Used when leaving an 8001 channel (small file, no wait; 0.1.4)."""
     n = 0
     citit = False
     for cale in cai:
@@ -225,8 +225,8 @@ def conexiuni_8001(cai=PROC_TCP, port_hex=PORT_8001_HEX):
 
 def stare(cale=CONTOR, cale_vmalloc=VMALLOCINFO, cale_meminfo=MEMINFO, cale_baza=BAZA, cale_uptime=UPTIME,
           prag_sesiuni=PRAG_SESIUNI, prag_liber_kb=PRAG_LIBER_KB, hisi=None):
-    """Tot ce trebuie paznicului. -> dict cu 'sesiuni', 'vmalloc' (sau None), 'scurse', 'trebuie_repornit', 'motiv',
-    'paza_liber' (pragul vmalloc liber se aplica: numai HiSilicon). hisi: None = aflat de pe placa."""
+    """Everything the watchdog needs. -> dict with 'sessions', 'vmalloc' (or None), 'elapsed', 'trebuie_repornit', 'reason',
+    'paza_liber' (free vmalloc threshold applies: only HiSilicon). hisi: None = found from board."""
     s = numar(cale, cale_uptime)
     v = citeste_vmalloc(cale_vmalloc, cale_meminfo)
     if hisi is None:

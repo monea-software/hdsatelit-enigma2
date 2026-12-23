@@ -1,38 +1,38 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Traducatorul pluginurilor scrise in Python 2 (0.7.4, Eduard 12.11.2026 04:51): un plugin extern care nu se incarca numai
-fiindca e scris in Python 2 (print fara paranteze, except X, e, 0777, ur'', <>, `x`, has_key, iteritems, xrange, unicode,
-urllib2, cPickle, StringIO, importuri relative implicite, taburi amestecate cu spatii ...) se traduce in Python 3 la incarcare,
-o singura data, apoi se incarca din nou, fara repornirea interfetei.
+"""Translator of plugins written in Python 2 (0.7.4, Eduard 12.11.2026 04:51): an external plugin that does not load only
+because it is written in Python 2 (print without parentheses, except X, e, 0777, ur'', <>, `x`, has_key, iteritems, xrange,
+unicode, urllib2, cPickle, StringIO, implicit relative imports, tabs mixed with spaces ...) is translated to Python 3 at load
+time, once, then loaded again, without restarting the interface.
 
-Cand: Components/PluginComponent.py, la importul unui plugin cazut (incearca()). Semnele (semnPython2): o eroare de sintaxa intr-un
-fisier al pluginului, un import al unui modul vecin din acelasi plugin fara punct (importul relativ implicit), un import al unui
-modul care exista numai in Python 2 (HdsPython2.MODULE_PY2), un nume vechi negasit (unicode, xrange ...). Pluginurile imaginii nu se
-ating niciodata (HdsPluginExtern.PLUGINURI_IMAGINE).
+When: Components/PluginComponent.py, at the import of a crashed plugin (try()). Signs (semnPython2): a syntax error in a
+plugin file, an import of a neighbor module from the same plugin without a dot (implicit relative import), an import of a
+module that exists only in Python 2 (HdsPython2.MODULE_PY2), an old name not found (unicode, xrange ...). Image plugins are
+never touched (HdsPluginExtern.PLUGINURI_IMAGINE).
 
-Cum:
-  - motorul: fissix (continuarea lui lib2to3, scos din Python 3.13; licenta PSF), cu fixerele obisnuite ale lui 2to3, fara cele
-    optionale (idioms, buffer, set_literal, ws_comma), plus doua ale noastre: impartirea lui Python 2 (a / b intre numere intregi
-    = impartire intreaga; hds_py2_div, numai fara `from __future__ import division`) si `from .__init__ import` -> `from . import`.
-    Motorul nu e in imagine (imaginea mica): e pachetul python3-fissix din feedul nostru; cand lipseste, importul cade cu
-    ModuleNotFoundError('fissix'), iar Components/HdsModuleLipsa.py il aduce singur si reciteste lista (planul obisnuit);
-  - inainte de motor: taburile amestecate cu spatii la inceputul randurilor scrise numai cu spatii dupa regula lui Python 2 (un
-    tab duce la urmatorul multiplu de 8), in afara sirurilor pe mai multe randuri (acelasi inteles; Python 3 refuza amestecul);
-  - un fisier care se compileaza deja in Python 3 se traduce cu gramatica fara instructiunea print (print(a, b) ramane apel);
-  - numele pe care traducerea nu le repara (cmp, file, coerce, impartirea) vin din Components/HdsPython2Compat.py, printr-un singur
-    rand pus numai in fisierele traduse care le folosesc; Python-ul celorlalte pluginuri ramane neatins;
-  - totul sau nimic: daca un fisier nu se poate traduce sau nu se compileaza dupa traducere, nu se scrie nimic; un fisier
-    care nu se poate importa ca modul (plugin~.py, copia unui editor) si nu se traduce ramane cum e (CM3, importabil);
-  - originalul ramane langa traducere (<nume>.py2); traducerea se tine minte dupa suma SHA-256 a fisierelor (STARE): un fisier
-    deja tradus nu se traduce a doua oara; o actualizare a pluginului (opkg scrie din nou originalul) se traduce din nou;
-  - in jurnal: "tradus din Python 2: <plugin>"; daca pluginul tot cade dupa traducere, raportul obisnuit al pluginurilor externe
-    (Components/HdsPluginExtern.py), iar lista pluginurilor care nu se deschid spune "Tradus din Python 2; ...".
-Ce nu se traduce (mesajul pentru om, fara cadere): plugin numai cu fisiere compilate (.pyo/.pyc de Python 2, fara sursa), module
-native facute pentru Python 2 (le opreste deja Components/HdsAltPython.py), sursa care nu se poate citi nici ca Python 2. Un
-modul nativ (.so) gasit, dar care nu se incarca (alt Python, un nume lipsa la dlopen) nu e semn de Python 2 (nativNeincarcat).
+How:
+  - engine: fissix (continuation of lib2to3, removed from Python 3.13; PSF license), with the usual 2to3 fixers, without the
+    optional ones (idioms, buffer, set_literal, ws_comma), plus two of our own: Python 2 division (a / b between integers = integer
+    division; hds_py2_div, only without `from __future__ import division`) and `from .__init__ import` -> `from . import`. The engine
+    is not in the image (small image): it is the python3-fissix package from our feed; when missing, the import fails with
+    ModuleNotFoundError('fissix'), and Components/HdsModuleLipsa.py brings it itself and re-reads the list (usual plan);
+  - before the engine: tabs mixed with spaces at the beginning of lines written only with spaces according to the Python
+    2 rule (a tab leads to the next multiple of 8), outside multiline strings (same meaning; Python 3 refuses the mix);
+  - a file that already compiles in Python 3 is translated with grammar without the print statement (print(a, b) remains a call);
+  - names that the translation does not fix (cmp, file, coerce, division) come from Components/HdsPython2Compat.py, through a single
+    line put only in translated files that use them; the Python of other plugins remains untouched;
+  - all or nothing: if a file cannot be translated or does not compile after translation, nothing is written; a file that
+    cannot be imported as a module (plugin~.py, editor copy) and is not translated remains as is (CM3, importable);
+  - the original remains next to the translation (<name>.py2); the translation is remembered by the SHA-256 sum of the files (STATE): an
+    already translated file is not translated a second time; a plugin update (opkg writes the original again) is translated again;
+  - in log: "translated from Python 2: <plugin>"; if the plugin still crashes after translation, the usual report of external plugins
+    (Components/HdsPluginExtern.py), and the list of plugins that don't open says "Translated from Python 2; ...".
+What is not translated (human message, no crash): plugin only with compiled files (.pyo/.pyc of Python 2, no source), native modules
+made for Python 2 (already stopped by Components/HdsAltPython.py), source that cannot be read even as Python 2. A native
+module (.so) found, but which doesn't load (other Python, missing name at dlopen) is not a sign of Python 2 (nativNeincarcat).
 
-Nu importa nimic din enigma (probele de pe PC). RADACINA pune un dosar in fata caii STARE, numai la probe. Nu arunca din incearca()."""
+Does not import anything from enigma (tests on PC). ROOT puts a folder in front of the STATE path, only for tests. Does not throw from try()."""
 import ast
 import hashlib
 import io
@@ -49,38 +49,38 @@ try:
 except ImportError:  # pragma: no cover
 	import thread as _fire_joase
 
-# se mareste cand se schimba traducerea. Un plugin tradus cu o versiune mai veche care cade la import se traduce din nou din
-# originale (incearca, traduceDosar). 2 (0.7.5, raportul 781623, pluginul Styles): un dosar fara __init__ nu mai e modul vecin
-# (`from skin import loadSkin` ramane importul interfetei); plugin.py, __init__.py si fisierele `#!` importate de vecini sunt module
-# 3: tokenizare pe copie expandata, fara pierderea taburilor din siruri multilinie.
+# increases when translation changes. A plugin translated with an older version that crashes at import is translated again from
+# originals (try, traduceDosar). 2 (0.7.5, report 781623, Styles plugin): a folder without __init__ is no longer a neighbor module
+# (`from skin import loadSkin` remains the interface import); plugin.py, __init__.py and `#!` files imported by neighbors are 3
+# modules: tokenization on expanded copy, without losing tabs from multiline strings.
 VERSIUNE = 3
 RADACINA = ""
 STARE = "/var/lib/hds-python2/traduse.json"
 MOTOR = "fissix"
 SUFIX_ORIGINAL = ".py2"
 PRELUDIU = "from Components.HdsPython2Compat import *  # HDSatelit: tradus din Python 2"
-MAX_FISIERE = 400                 # un plugin cu mai multe fisiere .py nu se traduce (timpul pe receptor)
-MAX_OCTETI = 2 * 1024 * 1024      # un fisier .py mai mare nu se traduce
-TIMP_MAXIM = 240.0                # secunde pentru un plugin (paza interfetei are 5 minute pe plugin, Components/HdsPaznic.py)
+MAX_FISIERE = 400                 # a plugin with multiple .py files is not translated (time on receiver)
+MAX_OCTETI = 2 * 1024 * 1024      # a larger .py file is not translated
+TIMP_MAXIM = 240.0                # seconds for a plugin (interface watchdog has 5 minutes per plugin, Components/HdsPaznic.py)
 
-# fixerele optionale ale lui 2to3 (schimba stilul, nu sensul, sau pot gresi): nu se folosesc
+# optional 2to3 fixers (change style, not meaning, or can be wrong): not used
 _FARA = frozenset(("fix_idioms", "fix_buffer", "fix_set_literal", "ws_comma", "fix_ws_comma"))
-# numele din Components/HdsPython2Compat.py: fisierul tradus care foloseste unul primeste PRELUDIU
+# names from Components/HdsPython2Compat.py: the translated file that uses one receives PRELUDE
 NUME_COMPAT = frozenset(("cmp", "file", "coerce", "unicode", "basestring", "long", "xrange", "unichr", "raw_input", "reduce",
 	"execfile", "reload", "intern", "apply", "buffer", "hds_py2_div", "hds_py2_idiv"))
-# numele vechi care, negasite la import (NameError), arata cod de Python 2
+# old names that, when not found at import (NameError), indicate Python 2 code
 _NUME_PY2 = NUME_COMPAT - frozenset(("hds_py2_div", "hds_py2_idiv"))
 _ATRIBUTE_PY2 = re.compile(r"has no attribute '(has_key|iteritems|itervalues|iterkeys|letters|lowercase|uppercase|maxint|"
 	r"getcwdu|izip|imap|ifilter|izip_longest|im_func|im_self|func_name|func_code|next)'")
 _COOKIE = re.compile(br"^[ \t\f]*#.*?coding[:=][ \t]*([-\w.]+)")
 
-# rezultatul unei traduceri (Rezultat.stare)
-TRADUS = "tradus"                 # fisierele scrise, pluginul se incarca din nou
-DEJA = "deja"                     # era deja tradus (nimic de facut)
-NIMIC = "nimic"                   # nimic de schimbat (nu e cod de Python 2 pe care il stim traduce)
-FARA_MOTOR = "fara_motor"         # pachetul python3-fissix lipseste
-NETRADUS = "netradus"             # un fisier nu se poate traduce sigur (motiv: fisierul si randul)
-COMPILAT = "compilat"             # numai fisiere compilate de Python 2, fara sursa
+# result of a translation (Result.state)
+TRADUS = "tradus"                 # files written, plugin loads again
+DEJA = "deja"                     # was already translated (nothing to do)
+NIMIC = "nimic"                   # nothing to change (not Python 2 code that we know how to translate)
+FARA_MOTOR = "fara_motor"         # python3-fissix package missing
+NETRADUS = "netradus"             # a file cannot be translated safely (reason: file and line)
+COMPILAT = "compilat"             # only files compiled by Python 2, no source
 PREA_MARE = "prea_mare"
 
 
@@ -104,8 +104,8 @@ class Rezultat(object):
 
 	def __init__(self, stare, fisiere=0, motiv="", secunde=0.0, detalii=None):
 		self.stare = stare
-		self.fisiere = fisiere            # cate fisiere s-au scris (traduse)
-		self.motiv = motiv                # textul tehnic (fisierul, randul, mesajul)
+		self.fisiere = fisiere            # how many files were written (translated)
+		self.motiv = motiv                # technical text (file, line, message)
 		self.secunde = secunde
 		self.detalii = detalii or []
 
@@ -113,7 +113,7 @@ class Rezultat(object):
 		return "Rezultat(%r, fisiere=%r, motiv=%r, secunde=%.2f)" % (self.stare, self.fisiere, self.motiv, self.secunde)
 
 
-# ---------------------------------------------------------------- starea (ce s-a tradus)
+# ---------------------------------------------------------------- state (what was translated)
 
 def _citesteStare():
 	try:
@@ -128,19 +128,19 @@ def _citesteStare():
 	return {"format": 1, "pluginuri": {}, "verificate": {}}
 
 
-# HDSatelit 0.7.6 (FRZ): STARE se scrie si de pe firul verificarii din sursa (_lucreaza); scrierile trec prin lacat si fiecare fir are
-# fisierul lui temporar (doua scrieri in acelasi .tmp ar fi lasat un JSON amestecat, iar toata starea s-ar fi pierdut)
-# PLG 0.7.7: doua lacate. _lacatStare tine citirea, schimbarea si scrierea lui STARE (cu fsync pe memoria interna, sute de ms cand
-# discul e ocupat); _lacat tine numai memoria procesului (coada firului, semnaturile, ce s-a tradus) si nu se tine niciodata in
-# timpul unei citiri sau scrieri pe disc. Inainte un singur lacat: pompa (la 2 s pe firul interfetei), dupaImport si
-# _cereVerificarea asteptau dupa fsync-ul progresului scris de firul de verificare la 5 s.
+# HDSatelit 0.7.6 (FRZ): STATE is written also from the source verification thread (_working); writes pass through the lock and each thread
+# has its own temporary file (two writes in the same .tmp would have left a mixed JSON, and all state would have been lost)
+# PLG 0.7.7: two locks. _stateLock holds the reading, changing and writing of STATE (with fsync on internal memory, hundreds of ms
+# when the disk is busy); _lock holds only the process memory (thread queue, signatures, what was translated) and is never held
+# during a disk read or write. Previously a single lock: pump (at 2 s on the interface thread), dupaImport and
+# _requestVerification were waiting for the progress fsync written by the verification thread at 5 s.
 _lacat = threading.RLock()
 _lacatStare = threading.RLock()
 _surseRecuperate = threading.local()
 
 
 def _actualizeaza(schimba):
-	"""citire, schimbare si scriere a STARE intr-un singur pas sub lacatul ei: schimba(stare) -> True cand e ceva de scris"""
+	"""reading, changing, and writing STATUS in a single step under its lock: change(status) -> True when there is something to write"""
 	with _lacatStare:
 		stare = _citesteStare()
 		if schimba(stare):
@@ -178,12 +178,12 @@ def _punePlugin(cheie, intrare_noua):
 
 
 def intrare(cale):
-	"""ce stie STARE despre pluginul din dosarul cale (dict) sau None"""
+	"""what STATUS knows about the plugin in the path folder (dict) or None"""
 	return _citesteStare()["pluginuri"].get(_cheie(cale))
 
 
 def eTradus(cale):
-	"""True daca pluginul din cale a fost tradus din Python 2 (pentru textul din lista pluginurilor care nu se deschid)"""
+	"""True if the plugin in the path was translated from Python 2 (for text in the list of plugins that do not open)"""
 	e = intrare(cale)
 	return bool(e and e.get("stare") == TRADUS)
 
@@ -192,7 +192,7 @@ def _suma(date):
 	return hashlib.sha256(date).hexdigest()
 
 
-# ---------------------------------------------------------------- semnele
+# ---------------------------------------------------------------- signs
 
 def _lant(exc):
 	vazute = []
@@ -202,12 +202,12 @@ def _lant(exc):
 	return vazute
 
 
-# PY2 0.7.7 (asistenta 751207, GigaBlue UHD Trio 4K 0.7.6, pluginul extern Wireguard 14.8 numai cu plugin.so): un modul nativ GASIT,
-# dar neincarcat (dlopen: "plugin.so: undefined symbol: _PyUnicode_Ready"; Components/HdsAltPython.py: "built for Python 3.13") da
-# un ImportError cu path = fisierul .so si name = numele scurt al modulului ("plugin"). Numele e al unui fisier din dosarul
-# pluginului, dar nu e un import relativ implicit: modulul s-a gasit si e facut pentru alt Python, iar traducerea surselor nu il
-# repara. Inainte: semn de Python 2, python3-fissix adus din feed degeaba si "traducerea" pluginului (13,4 s pe firul care citeste
-# lista, dupa opkg firul interfetei), apoi aceeasi eroare. Un modul NEGASIT (fara path) ramane semn.
+# PY2 0.7.7 (support 751207, GigaBlue UHD Trio 4K 0.7.6, external plugin Wireguard 14.8 only with plugin.so): a native module FOUND, but not
+# loaded (dlopen: "plugin.so: undefined symbol: _PyUnicode_Ready"; Components/HdsAltPython.py: "built for Python 3.13") gives an ImportError
+# with path = .so file and name = short module name ("plugin"). The name is of a file in the plugin folder, but it is not an
+# implicit relative import: the module was found and is made for a different Python, and translating the sources does not fix it. Before:
+# Python 2 sign, python3-fissix brought from feed for nothing and "translation" of the plugin (13.4s on the thread that reads the list,
+# after opkg the interface thread), then the same error. A NOT FOUND module (no path) remains a sign.
 _NATIV_TEXT = re.compile(r"^(\S+?\.(?:so(?:\.[0-9.]+)?|pyd)): ")
 
 
@@ -217,8 +217,8 @@ def _fisierNativ(cale):
 
 
 def nativNeincarcat(e):
-	"""True cand e e ImportError-ul unui modul nativ (.so) gasit, dar neincarcat: facut pentru alt Python (hdsAltPython), un nume
-	lipsa la dlopen, un fisier stricat. Calea din path sau, cand pluginul a dat mai departe numai textul, de la inceputul textului."""
+	"""True when it is the ImportError of a native module (.so) found but not loaded: made for another Python (hdsAltPython), a
+	missing name at dlopen, a corrupted file. The path from path or, when the plugin passed only text, from the beginning of the text."""
 	if not isinstance(e, ImportError) or isinstance(e, ModuleNotFoundError):
 		return False
 	if getattr(e, "hdsAltPython", None):
@@ -239,7 +239,7 @@ def _subDosar(fisier, cale):
 
 
 def _moduleVecine(cale, maxim=MAX_FISIERE):
-	"""numele modulelor din dosarul pluginului (fisierele .py si dosarele cu __init__.py), oricat de adanc"""
+	"""names of modules in the plugin folder (.py files and folders with __init__.py), no matter how deep"""
 	nume = set()
 	n = 0
 	for radacina, dosare, fisiere in os.walk(cale):
@@ -249,7 +249,7 @@ def _moduleVecine(cale, maxim=MAX_FISIERE):
 				nume.add(f.rsplit(".", 1)[0])
 				n += 1
 			elif f.endswith(".so"):
-				# modul nativ vecin (nume.so, nume.cpython-27-arm.so): importul lui fara punct e tot relativ implicit
+				# neighboring native module (nume.so, name.cpython-27-arm.so): its import without a dot is still an implicit relative one
 				nume.add(f.split(".", 1)[0])
 			elif f == "__init__.py":
 				nume.add(os.path.basename(radacina))
@@ -259,7 +259,7 @@ def _moduleVecine(cale, maxim=MAX_FISIERE):
 
 
 def _clasaLocalaNeimportata(eroare, cale):
-	"""Clasa dintr-un import local cu stea prins de plugin, pierduta dupa importul ca modul global."""
+	"""Class from a local star import caught by the plugin, lost after import as a global module."""
 	nume = getattr(eroare, "name", None)
 	if not isinstance(nume, str) or not re.fullmatch(r"[A-Za-z_]\w{0,79}", nume):
 		return False
@@ -311,7 +311,7 @@ def _clasaLocalaNeimportata(eroare, cale):
 
 
 def semnPython2(exc, cale):
-	"""True cand exceptia importului pluginului din cale arata cod de Python 2 (vezi antetul)"""
+	"""True when the plugin import exception from the path shows Python 2 code (see header)"""
 	try:
 		from Components.HdsPython2 import MODULE_PY2
 	except Exception:
@@ -324,7 +324,7 @@ def semnPython2(exc, cale):
 				return True
 		elif isinstance(e, ImportError):
 			if nativNeincarcat(e):
-				# PY2 0.7.7: modul nativ gasit, facut pentru alt Python; nu e semn (celelalte exceptii din lant raman)
+				# PY2 0.7.7: native module found, made for another Python; not a sign (other exceptions in the chain remain)
 				continue
 			nume = getattr(e, "name", None) or ""
 			if not nume and "No module named" in str(e):
@@ -353,11 +353,11 @@ def semnPython2(exc, cale):
 	return False
 
 
-# ---------------------------------------------------------------- citirea si scrierea surselor
+# ---------------------------------------------------------------- reading and writing sources
 
 def _decodeaza(date):
-	"""(text, codare pentru scriere, cookie_pastrat). Python 2 citea octeti; un fisier fara declaratie, care nu e UTF-8,
-	se citeste ca latin-1 (fiecare octet ramane acelasi caracter) si se scrie inapoi ca UTF-8."""
+	"""(text, encoding for writing, cookie_pastrat). Python 2 was reading bytes; a file without declaration, which is not
+	UTF-8, is read as latin-1 (each byte remains the same character) and written back as UTF-8."""
 	if date.startswith(b"\xef\xbb\xbf"):
 		return date[3:].decode("utf-8", "strict"), "utf-8", True
 	codare = None
@@ -380,7 +380,7 @@ def _decodeaza(date):
 
 
 def _faraCookieStrain(text, codare_scriere, cookie_pastrat):
-	"""daca fisierul declara o codare pe care n-am pastrat-o (am citit latin-1 si scriem UTF-8), declaratia se scrie utf-8"""
+	"""if the file declares an encoding that I did not keep (I read latin-1 and we write UTF-8), the declaration is written as utf-8"""
 	if cookie_pastrat:
 		return text
 	randuri = text.split("\n", 2)
@@ -391,9 +391,9 @@ def _faraCookieStrain(text, codare_scriere, cookie_pastrat):
 
 
 def repara_taburi(text, tokenize_mod):
-	"""inceputul randurilor cu taburi si spatii amestecate, numai cu spatii, dupa regula lui Python 2 (tab = urmatorul
-	multiplu de 8); randurile din interiorul unui sir pe mai multe randuri raman neatinse. Intoarce textul (acelasi obiect daca
-	nu era nimic de schimbat)."""
+	"""beginning of lines with mixed tabs and spaces, only with spaces, according to Python 2 rule (tab = next
+	multiple of 8); lines inside a multi-line string remain untouched. Returns the text (the same object if there
+	was nothing to change)."""
 	randuri = text.split("\n")
 	indentari = [r[:len(r) - len(r.lstrip(" \t"))] for r in randuri]
 	are_tab = any("\t" in i for i in indentari)
@@ -402,13 +402,13 @@ def repara_taburi(text, tokenize_mod):
 		return text
 	in_sir = set()
 	try:
-		# Tokenizatorul C modern refuza deja indentarea mixta. Copia pentru
-		# tokenizare are taburile expandate; pastram doar NUMERELE randurilor,
-		# apoi rescriem indentarea textului original, niciodata continutul sirurilor.
+		# The modern C tokenizer already refuses mixed indentation. The copy for
+		# tokenization has tabs expanded; we keep only the line NUMBERS, then
+		# rewrite the indentation of the original text, never the content of the strings.
 		for tok in tokenize_mod.generate_tokens(io.StringIO(text.expandtabs(8)).readline):
 			(r1, _c1), (r2, _c2) = tok[2], tok[3]
 			if r2 > r1:
-				in_sir.update(range(r1 + 1, r2 + 1))   # randurile de dupa primul, numerotate de la 1
+				in_sir.update(range(r1 + 1, r2 + 1))   # lines after the first, numbered from 1
 	except Exception:
 		return text
 	noi = []
@@ -428,7 +428,7 @@ def _parseaza(text, cale):
 
 
 def _compileaza(text, cale):
-	"""None daca textul se compileaza in Python-ul de acum; altfel (randul, mesajul)"""
+	"""None if the text compiles in the current Python; otherwise (line, message)"""
 	import warnings
 	try:
 		with warnings.catch_warnings():
@@ -442,7 +442,7 @@ def _compileaza(text, cale):
 
 
 def _globaleInCorp(corp):
-	"""instructiunile global din corpul unei functii (si din if/for/while/try/with din el), fara functiile si clasele din ea"""
+	"""global statements in a function body (and from if/for/while/try/with inside it), excluding functions and classes within it"""
 	rez = []
 	for nod in corp:
 		if isinstance(nod, ast.Global):
@@ -458,24 +458,24 @@ def _globaleInCorp(corp):
 
 
 def _singurPeRand(r, nod):
-	"""instructiunea nod e singura pe randul r: inainte numai spatii, dupa numai spatii sau un comentariu. CM3 (0.7.8, pachetul
-	public IPTVupdater 1.5, raportul 977353): `global HD ## Warning: Unused global`, cum lasa un verificator de cod in pluginurile
-	vechi; inainte comentariul oprea mutarea, iar fisierul nu se traducea. Coloanele din ast sunt in octeti UTF-8."""
+	"""the node statement is the only one on line r: before only spaces, after only spaces or a comment. CM3 (0.7.8, public
+	package IPTVupdater 1.5, report 977353): `global HD ## Warning: Unused global`, as a code checker leaves in old plugins;
+	previously the comment stopped the move, and the file was not translated. Columns in ast are in UTF-8 bytes."""
 	b = r.encode("utf-8", "surrogateescape")
 	inainte, dupa = b[:nod.col_offset], b[nod.end_col_offset:].strip()
 	return not inainte.strip() and (not dupa or dupa.startswith(b"#"))
 
 
 def ridicaGlobal(text, cale):
-	"""Python 2 primea `global x` si dupa ce x era folosit in functie (cu un avertisment): declaratia tine pentru toata functia.
-	Python 3 o refuza. Declaratiile mutate la inceputul corpului functiei au acelasi inteles. Numai cand fiecare global e singur
-	pe randul lui; altfel textul ramane neschimbat."""
+	"""Python 2 accepted `global x` even after x was used in the function (with a warning): the declaration holds for the entire function.
+	Python 3 refuses it. Declarations moved to the beginning of the function body have the same meaning. Only when each global is alone
+	on its line; otherwise the text remains unchanged."""
 	try:
 		arbore = _parseaza(text, cale)
 	except SyntaxError:
 		return text
 	randuri = text.split("\n")
-	mutari = []      # (randul primei instructiuni din corp, indentarea, numele, [randurile de sters])
+	mutari = []      # (line of the first statement in the body, indentation, name, [lines to delete])
 	for nod in ast.walk(arbore):
 		if not isinstance(nod, (ast.FunctionDef, ast.AsyncFunctionDef)) or not nod.body:
 			continue
@@ -500,7 +500,7 @@ def ridicaGlobal(text, cale):
 					nume.append(n)
 		r0 = randuri[prim.lineno - 1]
 		mutari.append((prim.lineno - 1, r0[:len(r0) - len(r0.lstrip())], nume, de_sters))
-	# la nivelul modulului global nu face nimic (in Python 2 nici repetat dupa o atribuire); devine pass
+	# at the global module level it does nothing (in Python 2 not even repeated after an assignment); it becomes pass
 	for g in _globaleInCorp(arbore.body):
 		r = randuri[g.lineno - 1]
 		if g.end_lineno != g.lineno or not _singurPeRand(r, g):
@@ -515,7 +515,7 @@ def ridicaGlobal(text, cale):
 		if i in inserate:
 			noi.append(inserate[i])
 		if i in sterse:
-			# randul ramane (gol, cu indentarea), ca numerele randurilor sa nu se schimbe si un bloc sa nu ramana gol
+			# the line remains (empty, with indentation), so that line numbers do not change and a block does not remain empty
 			noi.append(r[:len(r) - len(r.lstrip())] + "pass")
 			continue
 		noi.append(r)
@@ -552,42 +552,42 @@ class _NumeFolosite(ast.NodeVisitor):
 			self.definite.add(a.asname or a.name)
 
 
-# HDSatelit 0.7.6 (NB2, raportul plugin 266302, NeoBoot v10 pe Vu+ Solo 4K 0.7.5): files/devices.py are la nivelul modulului
-# `if not fileExists('/usr/lib/python2.7'): open = file`. Sintaxa e de Python 3, fara importuri vechi, iar fisierul se importa abia
-# la eticheta discului (goSetDiskLabel, din callback-ul unui ecran): nici citirea listei, nici verificarea din sursa nu-l vedeau,
-# deci interfata cadea cu NameError "name 'file' is not defined". Acum un nume vechi citit si nedefinit nicaieri in fisier e semn
-# de Python 2 (semneStatice, _ePython2), iar traducerea pune in fisier randul PRELUDIU (numele din HdsPython2Compat).
-# Filtrul ieftin de dinaintea analizei: numele intreg, nu atribut (.file), nu sir ('file'), urmat de ( ) , : ] } sau sfarsitul
-# randului (fara `file=` din print(..., file=...), fara `file.` si fara cuvantul din fraze).
+# HDSatelit 0.7.6 (NB2, plugin report 266302, NeoBoot v10 on Vu+ Solo 4K 0.7.5): files/devices.py has at the module level
+# `if not fileExists('/usr/lib/python2.7'): open = file`. Syntax is Python 3, no old imports, and the file is imported only at the
+# disk label (goSetDiskLabel, from a screen callback): neither the list reading nor the source verification saw it, so the interface
+# crashed with NameError "name 'file' is not defined". Now an old name read and undefined anywhere in the file is a sign of
+# Python 2 (semneStatice, _ePython2), and the translation puts the PRELUDE line (name from HdsPython2Compat) in the
+# file. Cheap filter before analysis: whole name, not attribute (.file), not string ('file'), followed by ( ) , : ] } or
+# end of line (no `file=` from print(..., file=...), no `file.` and no word from phrases).
 _NUME_CANDIDAT = re.compile(br"(?<![\w.'\"])(?:" + b"|".join(n.encode("ascii") for n in sorted(_NUME_PY2)) +
 	br")\b(?=[ \t]*(?:[(),:\]}]|\r?$))", re.M)
-# un `from X import *` din aceste pachete poate aduce chiar numele vechi (six.moves.xrange, past.builtins.unicode), la fel PRELUDIU;
-# `from Components.config import *` si celelalte module ale interfetei nu aduc nume vechi
+# a `from X import *` from these packages can bring even the old name (six.moves.xrange, past.builtins.unicode), same for PRELUDE;
+# `from Components.config import *` and other interface modules do not bring old names
 _STEA_COMPAT = frozenset(("six", "past", "future", "builtins", "__builtin__"))
 _MODUL_COMPAT = "Components.HdsPython2Compat"
 
 
-# PLG 0.7.7 (GT IPTV Player Pro 1.9.4 din feedul nostru extern): youtube_vendor/compat.py are, ca youtube-dl,
-# `if version_info[0] == 2:` cu unicode, basestring, long si unichr, iar ramura `else:` pentru Python 3. Cu regula NB2 de mai sus
-# semneStatice il dadea "nume Python 2 basestring" si un plugin Python 3 care merge se traducea in fundal (compat.py rescris, minute
-# de analiza pe receptor cu lacatul Python tinut, apoi lista citita din nou si pluginul importat din nou pe firul interfetei). Acum:
-# ramura unui test pe versiunea lui Python care in Python 3 nu ruleaza niciodata nu se cerceteaza (nici numele citite, nici cele
-# definite acolo), iar un nume citit pe loc in corpul unui try care prinde NameError nu da NameError. Un test care nu e pe versiune
-# (NeoBoot: `if not fileExists('/usr/lib/python2.7'):`) se cerceteaza in ambele ramuri, ca pana acum.
+# PLG 0.7.7 (GT IPTV Player Pro 1.9.4 from our external feed): youtube_vendor/compat.py has, like youtube-dl, `if
+# version_info[0] == 2:` with unicode, basestring, long and unichr, and the `else:` branch for Python 3. With the NB2 rule above
+# semneStatice it gave "Python 2 name basestring" and a Python 3 plugin that works was translated in the background (compat.py rewritten,
+# minutes of analysis on the receiver with the Python lock held, then list read again and plugin imported again on the interface thread).
+# Now: a branch of a test on its Python version that in Python 3 never runs is not researched (neither names read, nor those defined
+# there), and a name read on the spot in the body of a try that catches NameError does not give NameError. A test that is not on version
+# (NeoBoot: `if not fileExists('/usr/lib/python2.7'):`) is researched in both branches, as before.
 _NUME_TEST = {"PY2": False, "PY3": True, "IS_PY2": False, "IS_PY3": True, "PY3K": True, "IS_PY3K": True, "PYTHON2": False,
 	"PYTHON3": True, "PYTHON_2": False, "PYTHON_3": True, "isPY2": False, "isPY3": True}
-# ACZ1512A (15.12.2026): ArchivCZSK scrie testul cu litere mici (py3compat.py: is_py3 = True; contentprovider.py:
-# `if is_py3: importlib.reload(m) else: reload(m)`). Numele nu era in tabel, ramura `else:` se cerceta, „reload” iesea semn de
-# Python 2, iar imaginea traducea in fundal un plugin Python 3 care mergea (15 fisiere, cu suplimentele lui) si il importa din
-# nou cu el pornit: a doua clasa ArchivCZSK, goala („Missing dependency: tools.archivczsk” la orice supliment) si verificarea de
-# integritate a suplimentelor cazuta („Integrity check ... failed”, reinstalare cu repornirea interfetei). Acum numele se
-# cauta si fara deosebire intre litere mari si mici (is_py3, py3, isPy3, IS_PY3...).
+# ACZ1512A (15.12.2026): ArchivCZSK writes the test in lowercase (py3compat.py: is_py3 = True; contentprovider.py:
+# `if is_py3: importlib.reload(m) else: reload(m)`). The name was not in the table, the `else:` branch was investigated,
+# "reload" came out as a Python 2 sign, and the image translated in the background a working Python 3 plugin (15 files, with
+# its add-ons) and imported it again with it running: second ArchivCZSK class, empty ("Missing dependency: tools.archivczsk"
+# at any add-on) and add-on integrity check failed ("Integrity check ... failed", reinstall with interface restart). Now
+# the name is searched without case sensitivity (is_py3, py3, isPy3, IS_PY3...).
 _NUME_TEST_MIC = dict((k.lower(), v) for k, v in _NUME_TEST.items())
 _NUME_TEST_MIC.update({"is_python2": False, "is_python3": True, "py_2": False, "py_3": True})
 
 
 def _testNume(nume):
-	"""True / False pentru un nume de test pe versiune (PY3, is_py3, IS_PY2...), None pentru orice alt nume"""
+	"""True / False for a version test name (PY3, is_py3, IS_PY2...), None for any other name"""
 	if nume in _NUME_TEST:
 		return _NUME_TEST[nume]
 	return _NUME_TEST_MIC.get(nume.lower())
@@ -597,7 +597,7 @@ _COMPARATII = {ast.Eq: lambda a, b: a == b, ast.NotEq: lambda a, b: a != b, ast.
 
 
 def _valoareVersiune(nod):
-	"""sys.version_info / version_info (tuplul), [0], [:2], .major, .minor in Python-ul de acum; altfel None"""
+	"""sys.version_info / version_info (tuple), [0], [:2], .major, .minor in the current Python; otherwise None"""
 	if isinstance(nod, ast.Name) and nod.id == "version_info":
 		return _VERSIUNE_ACUM
 	if isinstance(nod, ast.Attribute):
@@ -622,7 +622,7 @@ def _valoareVersiune(nod):
 
 
 def _constantaVersiune(nod):
-	"""un intreg sau un tuplu de intregi scris in sursa, altfel None"""
+	"""an integer or a tuple of integers written in the source, otherwise None"""
 	if isinstance(nod, ast.Constant) and type(nod.value) is int:
 		return nod.value
 	if isinstance(nod, ast.Tuple) and nod.elts and all(isinstance(e, ast.Constant) and type(e.value) is int for e in nod.elts):
@@ -631,8 +631,8 @@ def _constantaVersiune(nod):
 
 
 def testVersiune(nod):
-	"""True / False: cat face in Python-ul de acum un test pe versiune (sys.version_info[0] == 2, version_info >= (3, 4),
-	sys.version_info.major < 3, PY2, six.PY3, str is bytes, not, and, or); None cand testul nu e (numai) pe versiune"""
+	"""True / False: how much a version test evaluates to in the current Python (sys.version_info[0] == 2, version_info >= (3,
+	4), sys.version_info.major < 3, PY2, six.PY3, str is bytes, not, and, or); None when the test is not (only) on version"""
 	if isinstance(nod, ast.UnaryOp) and isinstance(nod.op, ast.Not):
 		v = testVersiune(nod.operand)
 		return None if v is None else not v
@@ -652,7 +652,7 @@ def testVersiune(nod):
 	if isinstance(nod, ast.Compare) and len(nod.ops) == 1:
 		stanga, dreapta, op = nod.left, nod.comparators[0], nod.ops[0]
 		if isinstance(stanga, ast.Name) and isinstance(dreapta, ast.Name) and set((stanga.id, dreapta.id)) == set(("str", "bytes")):
-			# `str is bytes` / `bytes == str`: adevarat numai in Python 2
+			# `str is bytes` / `bytes == str`: true only in Python 2
 			if isinstance(op, (ast.Is, ast.Eq)):
 				return False
 			if isinstance(op, (ast.IsNot, ast.NotEq)):
@@ -671,23 +671,23 @@ def testVersiune(nod):
 
 
 def _prindeNameError(tip):
-	"""True cand clauza except numeste chiar NameError (singur sau in tuplu): rezerva scrisa pentru Python 3. `except:` si
-	`except Exception:` nu: codul de Python 2 inchis intr-un try care prinde tot nu mai cade, dar nici nu merge (NB2)."""
+	"""True when the except clause names NameError itself (alone or in a tuple): reserve written for Python 3. `except:` and `except
+	Exception:` do not: Python 2 code enclosed in a try that catches everything no longer crashes, but it doesn't work either (NB2)."""
 	if isinstance(tip, ast.Tuple):
 		return any(_prindeNameError(e) for e in tip.elts)
 	return isinstance(tip, ast.Name) and tip.id == "NameError"
 
 
 class _NumeVechi(_NumeFolosite):
-	"""ca _NumeFolosite, plus ce mai leaga un nume: parametrii functiilor si ai lambda, `except ... as e`, `global`/`nonlocal`,
-	tiparele din match; peste tot in fisier, in orice ramura al carei test nu e pe versiune (la NeoBoot testul e pe un fisier si in
-	Python 3 chiar ruleaza ramura cu numele vechi; PRELUDIU numai defineste numele vechi, nu schimba nimic altceva). PLG 0.7.7: fara
-	ramurile pe care testul pe versiune le opreste in Python 3 si fara numele citite pe loc intr-un try care prinde NameError."""
+	"""like _UsedNames, plus what else binds a name: function and lambda parameters, `except ... as e`, `global`/`nonlocal`,
+	match patterns; everywhere in the file, in any branch whose test is not on version (at NeoBoot the test is on a file and in Python
+	3 the branch with the old name actually runs; PRELUDE only defines the old name, it changes nothing else). PLG 0.7.7: without
+	the branches that the version test stops in Python 3 and without names read on the spot in a try that catches NameError."""
 
 	def __init__(self):
 		_NumeFolosite.__init__(self)
 		self.stea = False
-		self._prins = 0         # cate try-uri care prind NameError cuprind codul cercetat acum (care ruleaza pe loc)
+		self._prins = 0         # how many tries that catch NameError encompass the code currently being investigated (which runs on the spot)
 
 	def visit_Name(self, nod):
 		if self._prins and isinstance(nod.ctx, ast.Load) and nod.id in _NUME_PY2:
@@ -726,7 +726,7 @@ class _NumeVechi(_NumeFolosite):
 	visit_TryStar = visit_Try
 
 	def _faraTry(self, nod, vizita):
-		# corpul unei functii sau al unui lambda ruleaza mai tarziu, nu sub try-ul in care e definit
+		# the body of a function or lambda runs later, not under the try in which it is defined
 		prins, self._prins = self._prins, 0
 		try:
 			vizita(self, nod)
@@ -772,16 +772,16 @@ class _NumeVechi(_NumeFolosite):
 	def visit_ImportFrom(self, nod):
 		_NumeFolosite.visit_ImportFrom(self, nod)
 		modul = nod.module or ""
-		# ACZ1512A: si modulul de compatibilitate al pluginului insusi (ArchivCZSK: `from ..py3compat import *`, care in Python 3
-		# pune long = int, unicode = str...; la fel compat.py, pycompat.py): numele vechi citite dupa el sunt definite de el
+		# ACZ1512A: and the compatibility module of the plugin itself (ArchivCZSK: `from ..py3compat import *`, which in Python
+		# 3 sets long = int, unicode = str...; same for compat.py, pycompat.py): old names read after it are defined by it
 		if any(a.name == "*" for a in nod.names) and (modul == _MODUL_COMPAT or modul.split(".", 1)[0] in _STEA_COMPAT or
 				"compat" in modul.rsplit(".", 1)[-1].lower()):
 			self.stea = True
 
 
 def numePython2(arbore):
-	"""primul nume vechi din Python 2 (_NUME_PY2: file, unicode, xrange, cmp ...) citit in arborele unui fisier si nedefinit
-	nicaieri in el (in Python 3 da NameError cand ajunge acolo), altfel None"""
+	"""first old name from Python 2 (_NUME_PY2: file, unicode, xrange, cmp ...) read in a file's tree and undefined anywhere in
+	it (in Python 3 it gives NameError when it reaches there), otherwise None"""
 	v = _NumeVechi()
 	v.visit(arbore)
 	if v.stea:
@@ -791,8 +791,8 @@ def numePython2(arbore):
 
 
 def _cuPreludiu(text, cale):
-	"""textul tradus, cu PRELUDIU dupa docstringul modulului (sau inaintea primei instructiuni) cand foloseste un nume din
-	Components/HdsPython2Compat.py pe care nu il defineste el insusi"""
+	"""the translated text, with PRELUDE after the module docstring (or before the first statement) when it uses a name from
+	Components/HdsPython2Compat.py that it does not define itself"""
 	try:
 		arbore = _parseaza(text, cale)
 	except SyntaxError:
@@ -807,7 +807,7 @@ def _cuPreludiu(text, cale):
 		return text
 	if isinstance(corp[0], ast.Expr) and isinstance(getattr(corp[0], "value", None), ast.Constant) and \
 			isinstance(corp[0].value.value, str):
-		# dupa docstring si dupa importurile din __future__ (trebuie sa ramana primele)
+		# after the docstring and after the imports from __future__ (they must remain first)
 		poz = corp[0].end_lineno
 		for nod in corp[1:]:
 			if isinstance(nod, ast.ImportFrom) and nod.module == "__future__":
@@ -828,7 +828,7 @@ def _cuPreludiu(text, cale):
 	return "\n".join(randuri)
 
 
-# ---------------------------------------------------------------- motorul
+# ---------------------------------------------------------------- engine
 
 _motor = {}
 
@@ -842,7 +842,7 @@ def motorDisponibil():
 
 
 def _fixerImpartire(fixer_base, fixer_util, token, syms):
-	"""a / b -> hds_py2_div(a, b) si a /= b -> a = hds_py2_idiv(a, b), ca in Python 2 (fara `from __future__ import division`)"""
+	"""a / b -> hds_py2_div(a, b) and a /= b -> a = hds_py2_idiv(a, b), as in Python 2 (without `from __future__ import division`)"""
 	from fissix.pytree import Leaf, Node
 
 	def _float(nod):
@@ -913,14 +913,14 @@ _INIT_PACHET = ("__init__.py", "__init__.pyc", "__init__.pyo", "__init__" + SUFI
 
 
 def ePachet(dosar):
-	"""True cand dosarul e pachet pentru Python 2 (are __init__.py, .pyc, .pyo sau originalul nostru __init__.py2)"""
+	"""True when the folder is a package for Python 2 (has __init__.py, .pyc, .pyo or our original __init__.py2)"""
 	return any(os.path.exists(os.path.join(dosar, n)) for n in _INIT_PACHET)
 
 
 def _fixerImport():
-	"""fix_import din fissix, cu modulul vecin ca in Python 2: un dosar e modul vecin numai cand e pachet (are __init__). fissix
-	socoteste orice dosar cu acelasi nume (raportul 781623: Styles/skin/, cu xml si imagini, facea din `from skin import loadSkin`
-	un `from .skin import`, iar in Python 3 dosarul devenea pachet gol: "unknown location")."""
+	"""fix_import from fissix, with the neighboring module as in Python 2: a folder is a neighboring module only when it is a package (has
+	__init__). fissix counts any folder with the same name (report 781623: Styles/skin/, with xml and images, turned `from skin import loadSkin`
+	into `from .skin import`, and in Python 3 the folder became an empty package: "unknown location")."""
 	from fissix.fixes.fix_import import FixImport
 
 	class FixHdsImport(FixImport):
@@ -942,7 +942,7 @@ def _fixerImport():
 
 
 def _unelte():
-	"""(unealta cu gramatica lui Python 2, unealta fara instructiunea print), facute o data"""
+	"""(tool with Python 2 grammar, tool without print statement), done once"""
 	if "unelte" in _motor:
 		return _motor["unelte"]
 	import logging
@@ -970,11 +970,11 @@ def _unelte():
 	from fissix.pgen2 import tokenize as tok
 	_motor["tokenize"] = tok
 	_motor["unelte"] = (Unealta(fixere, {"print_function": False}), Unealta(fixere, {"print_function": True}))
-	# pentru scripturi (rulate cu `python fisier.py`): fara importurile relative (acolo `import vecin` e corect si in Python 3)
+	# for scripts (run with `python fisier.py`): no relative imports (there `import neighbor` is correct even in Python 3)
 	fara_import = [f for f in fixere if not f.endswith(".fix_import")]
 	_motor["scripturi"] = (Unealta(fara_import, {"print_function": False}), Unealta(fara_import, {"print_function": True}))
-	# „numai importurile”: un fisier care se compileaza in Python 3 si are numai importuri vechi (importul relativ implicit, module
-	# de Python 2) intr-un plugin Python 3: se repara numai importurile; impartirea si restul codului lui raman cum sunt
+	# „imports only”: a file that compiles in Python 3 and has only old imports (implicit relative import, Python 2 modules)
+	# in a Python 3 plugin: only the imports are fixed; the division and the rest of its code remain as they are
 
 	class NumaiImporturi(RefactoringTool):
 		def get_fixers(self):
@@ -993,16 +993,16 @@ _IMPORTURI = frozenset(("fix_import", "fix_imports", "fix_imports2", "fix_urllib
 
 
 def eScript(text):
-	"""True pentru un fisier care se ruleaza ca program (#! pe primul rand, ca NeoBoot ex_init.py rulat cu `python ex_init.py`):
-	acolo dosarul lui e in sys.path, deci un import fara punct al unui vecin merge si in Python 3 si nu e semn de Python 2. Un bloc
-	`if __name__ == "__main__"` singur nu face dintr-un fisier un program: multe module il au pentru probe si se importa ca module
+	"""True for a file that runs as a program (#! on the first line, like NeoBoot ex_init.py run with `python ex_init.py`): there
+	its folder is in sys.path, so an import without a dot of a neighbor works even in Python 3 and is not a Python 2 sign. A block
+	`if __name__ == "__main__"` alone does not make a file a program: many modules have it for testing and are imported as modules
 	(SimpleRSS GoogleReader.py, VideoColorSpace plugin.py)."""
 	if isinstance(text, bytes):
 		return text.startswith(b"#!")
 	return text.startswith("#!")
 
 
-_MODULE_MEREU = ("plugin.py", "__init__.py")   # le importa interfata, oricat ar avea `#!` pe primul rand
+_MODULE_MEREU = ("plugin.py", "__init__.py")   # the interface imports them, regardless of whether they have `#!` on the first line
 
 
 def _importDe(nume):
@@ -1012,13 +1012,13 @@ def _importDe(nume):
 
 
 def eScriptFisier(text, cale, memo=None):
-	"""eScript, dupa fisier: plugin.py, __init__.py si un fisier `#!` importat de un modul din acelasi dosar sunt module, nu
-	programe (vezi _moduleDosar). Multe pluginuri vechi au `#!/usr/bin/python` pe plugin.py si pe modulele lor (raportul 781623,
-	Styles: plugin.py, Styles.py, PicLoader.py); fara repararea importurilor ramaneau `from __init__ import _` si
-	`from PicLoader import ...`, care in Python 3 nu gasesc nimic. Un program adevarat (NeoBoot ex_init.py, rulat cu
-	`python ex_init.py`) nu e importat de niciun modul (extract.py e importat numai de ex_init.py, tot program).
-	DAB0712A: si fara `#!`, un fisier pornit ca program de un vecin, cu tot ce importa el din dosar (_programeDosar).
-	memo: un dict pe o trecere (o verificare, o traducere), ca dosarul sa nu se citeasca din nou pentru fiecare fisier."""
+	"""eScript, after file: plugin.py, __init__.py and a `#!` file imported by a module from the same folder are modules, not
+	programs (see _folderModules). Many old plugins have `#!/usr/bin/python` on plugin.py and their modules (report 781623, Styles:
+	plugin.py, Styles.py, PicLoader.py); without fixing the imports, `from __init__ import _` and `from PicLoader
+	import ...` remained, which in Python 3 find nothing. A real program (NeoBoot ex_init.py, run with `python
+	ex_init.py`) is not imported by any module (extract.py is imported only by ex_init.py, also a program).
+	DAB0712A: and without `#!`, a file started as a program by a neighbor, with everything it imports from the folder
+	(_folderPrograms). memo: a dict on one pass (a check, a translation), so the folder is not read again for each file."""
 	if not cale:
 		return eScript(text)
 	baza = os.path.basename(cale)
@@ -1033,31 +1033,31 @@ def eScriptFisier(text, cale, memo=None):
 
 _module_dosar = {}
 
-# DAB0712A (asistenta AS663, 07.12.2026; aceeasi greseala la PantaSatNIP flute_receiver.py, AS601): un plugin Python 3 care isi
-# porneste fisierele ca programe (PantaSatDAB plugin.py: subprocess.Popen([PYTHON, "-u", os.path.join(QUI, "dab_service.py")]),
-# fara `#!`) le importa vecinii fara punct, corect in Python 3 (dosarul programului e sys.path[0]). Verificarea vedea acolo
-# importul relativ implicit, iar traducerea punea `from . import dab_engine`: motorul cadea cu "attempted relative import with no
-# known parent package" ("Engine stopped (code 1)"). Numele pornit se cauta ca text, numai in dosarul cu plugin.py: intre
-# ghilimele, dupa "/" sau "\", ori dupa "python[3] [-u]" (nu "x.pyc", "x.py2"), pe un rand de cod (nu in comentariu), cu un semn de
-# pornire pe acelasi rand sau pe cele 3 dinainte (_SEMN_PORNIRE), si nu in fisierul insusi (docstringul "python3 x.py" al lui x).
-# Recenzia: un sir de jurnal ("dab_engine.py"), o lista de fisiere de verificat sau un comentariu cu adresa sursei nu sunt porniri.
+# DAB0712A (support AS663, 07.12.2026; same mistake at PantaSatNIP flute_receiver.py, AS601): a Python 3 plugin that starts its
+# files as programs (PantaSatDAB plugin.py: subprocess.Popen([PYTHON, "-u", os.path.join(QUI, "dab_service.py")]), without `#!`)
+# has its neighbors import it without a dot, correct in Python 3 (program folder is sys.path[0]). The check saw the implicit
+# relative import there, and the translation put `from . import dab_engine`: the engine crashed with "attempted relative import
+# with no known parent package" ("Engine stopped (code 1)"). The started name is searched as text, only in the folder with
+# plugin.py: between quotes, after "/" or "\", or after "python[3] [-u]" (not "x.pyc", "x.py2"), on a line of code (not in a
+# comment), with a start sign on the same line or the 3 before it (_START_SIGN), and not in the file itself (docstring "python3
+# x.py" of x). Review: a log string ("dab_engine.py"), a list of files to check or a comment with the source address are not starts.
 _LANSAT = re.compile(br"(?:[\"'/\\]|\bpython[\d.]*(?:[ \t]+-\w+)*[ \t]+)([A-Za-z_]\w*)\.py(?![\w.])")
-# "python" numai ca nume de comanda (PYTHON, "/usr/bin/python3", "python3 -u"), nu ca parte a caii de instalare
-# (/usr/lib/enigma2/python/Plugins/...: o verificare fileExists sau o lista de fisiere nu e pornire)
+# "python" only as a command name (PYTHON, "/usr/bin/python3", "python3 -u"), not as part of the installation
+# path (/usr/lib/enigma2/python/Plugins/...: a fileExists check or a file list is not a start)
 _SEMN_PORNIRE = re.compile(br"(?<![a-z])python[\d.]*(?![\w./])|sys\.executable|popen|subprocess|os\.system|spawn|\bexec[lv]|"
 	br"econsoleappcontainer|\.execute\(", re.I)
-# importurile unui vecin, cu aceleasi forme ca _importDe (si `from . import X` din fisierele traduse deja): grupul 1 = numele de
-# dupa `from` (fara punctul relativ), grupul 2 = ce se importa dintr-un `from .` (si intre paranteze, pe mai multe randuri),
-# grupul 3 = lista unui `import`
+# imports of a neighbor, with the same forms as _importFrom (and `from . import X` from already translated files): group 1 = name after
+# `from` (without the relative dot), group 2 = what is imported from a `from .` (and between parentheses, on multiple lines),
+# group 3 = list of an `import`
 _IMPORT_VECIN = re.compile(br"^[ \t]*(?:from[ \t]+\.?([A-Za-z_]\w*)(?:\.\w+)*[ \t]+import\b|"
 	br"from[ \t]+\.[ \t]+import[ \t]+(\([^)]*\)|[^\n#;]+)|import[ \t]+([^\n#;]+))", re.M)
 _NUME = re.compile(br"[A-Za-z_]\w*")
-# un rand cu "import" (si parantezele lui deschise, pe mai multe randuri)
+# a line with "import" (and its open parentheses, on multiple lines)
 _RAND_CU_IMPORT = re.compile(br"^[^\n]*import(?:[^\n(]|\([^)]*\))*", re.M)
 
 
 def _faraComentariu(rand):
-	"""randul (octeti) fara comentariul de la coada: `#` in afara ghilimelelor"""
+	"""the line (bytes) without the comment at the end: `#` outside quotes"""
 	if b"#" not in rand:
 		return rand
 	ghilimea = None
@@ -1079,7 +1079,7 @@ def _faraComentariu(rand):
 
 
 def _lansateDin(date, propriu, nume):
-	"""numele din `nume` pe care textul date (fisierul `propriu`) le porneste ca programe (vezi _LANSAT)"""
+	"""names from `nume` that the data text (file `propriu`) starts as programs (see _LAUNCHED)"""
 	gasite = set()
 	for m in _LANSAT.finditer(date):
 		n = m.group(1).decode("ascii", "replace")
@@ -1090,7 +1090,7 @@ def _lansateDin(date, propriu, nume):
 		if sfarsit < 0:
 			sfarsit = len(date)
 		if m.end() - inceput > len(_faraComentariu(date[inceput:sfarsit])):
-			continue                    # numele e in comentariu
+			continue                    # the name is in a comment
 		a = inceput
 		for _i in range(3):
 			if a == 0:
@@ -1102,13 +1102,13 @@ def _lansateDin(date, propriu, nume):
 
 
 def _importateDe(date, nume):
-	"""numele din `nume` (fisierele .py ale dosarului) pe care textul date le importa ca module, ca _importDe"""
+	"""names from `nume` (folder's .py files) that the data text imports as modules, as _importFrom"""
 	gasite = set()
 	for m in _IMPORT_VECIN.finditer(date):
 		if m.group(1) is not None:
 			lista = [m.group(1)]
 		else:
-			# "a.b as c, d" -> a, d (primul nume al fiecarei parti)
+			# "a.b as c, d" -> a, d (the first name of each part)
 			lista = [_NUME.match(p.strip(b"() \t\r\n\\")) for p in (m.group(2) or m.group(3)).split(b",")]
 			lista = [x.group(0) for x in lista if x is not None]
 		for n in lista:
@@ -1119,8 +1119,8 @@ def _importateDe(date, nume):
 
 
 def _pomeniteLaImport(date, nume):
-	"""numele din `nume` aflate pe orice rand cu "import" (import, from, __import__, importlib.import_module), oricum ar fi
-	scrise: larg, ca un modul incarcat de interfata sa nu fie niciodata luat drept program"""
+	"""names from `nume` found on any line with "import" (import, from, __import__, importlib.import_module), however
+	written: broad, so a module loaded by the interface is never taken for a program"""
 	gasite = set()
 	for rand in _RAND_CU_IMPORT.findall(date):
 		for n in _NUME.findall(rand):
@@ -1131,24 +1131,24 @@ def _pomeniteLaImport(date, nume):
 
 
 def _moduleDosar(dosar):
-	"""numele fisierelor .py din dosar care sunt module: cele fara `#!`, plugin.py, __init__.py, apoi, pana nu mai apare nimic nou,
-	orice fisier `#!` importat de un modul (plugin.py -> A.py `#!` -> B.py `#!`: amandoua module). Tinut minte dupa marimile si
-	timpii fisierelor."""
+	"""names of .py files in the folder that are modules: those without `#!`, plugin.py, __init__.py, then, until nothing new
+	appears, any file `#!` imported by a module (plugin.py -> A.py `#!` -> B.py `#!`: both are modules). Tracked by file size
+	and timestamp."""
 	return _dosarPlugin(dosar)[0]
 
 
 def _programeDosar(dosar):
-	"""DAB0712A: numele fisierelor .py din dosar rulate ca programe, oricum ar incepe: cele pornite de un fisier din acelasi dosar
-	(_LANSAT, _lansateDin) si, pana nu mai apare nimic nou, ce importa ele din dosar. Numai in dosarul cu plugin.py: un subdosar
-	(pachet) n-are de unde sti ce incarca interfata din el, deci acolo nimic nu e program (ca inainte). Nu intra niciodata ce
-	incarca interfata: plugin.py, __init__.py si tot ce pomenesc ele (si ce pomenesc acelea) pe un rand cu "import"
-	(_pomeniteLaImport); un fisier si importat de interfata si pornit ramane modul, ca inainte."""
+	"""DAB0712A: names of .py files in the folder run as programs, regardless of how they start: those launched by a file in the same folder
+	(_LANSAT, _lansateDin) and, until nothing new appears, what they import from the folder. Only in the folder with plugin.py: a subfolder
+	(package) cannot know what the interface loads from it, so nothing there is a program (as before). Never includes what the interface
+	loads: plugin.py, __init__.py and everything they mention (and what those mention) on a line with "import"
+	(_pomeniteLaImport); a file both imported by the interface and launched remains a module, as before."""
 	return _dosarPlugin(dosar)[1]
 
 
 def _dosarPlugin(dosar, memo=None):
-	"""(module, programe) ale dosarului (_moduleDosar, _programeDosar), tinute minte dupa marimile si timpii fisierelor; memo (un dict
-	pe o trecere) tine rezultatul fara listarea dosarului la fiecare fisier"""
+	"""(modules, programs) of the folder (_moduleDosar, _programeDosar), tracked by file size and timestamp; memo (a dict per
+	pass) holds the result without listing the folder for every file"""
 	if memo is not None and dosar in memo:
 		return memo[dosar]
 	try:
@@ -1172,24 +1172,24 @@ def _dosarPlugin(dosar, memo=None):
 	return rez
 
 
-# DAB0712A: pe receptoarele unde traducerea de dinainte a pus deja `from . import` intr-un program, pluginul se incarca (numai
-# programul cade), deci nimic nu cerea traducerea din nou. refaProgrameleTraduse (pe firul de verificare, o data dupa actualizarea
-# imaginii, prin VERSIUNE_SEMNE) face invers numai ce a facut fix_import: `from . import X` -> `import X`, `from .X import` ->
-# `from X import`, pe fisierele care sunt inca traducerea noastra (suma din STARE), au originalul langa ele (.py2) fara niciun import
-# relativ si sunt programe dupa regula de acum. Restul traducerii fisierului ramane neatins.
+# DAB0712A: on receivers where the previous translation already put `from . import` in a program, the plugin loads (only
+# the program crashes), so nothing required re-translation. refaProgrameleTraduse (on the check thread, once after image
+# update, via VERSIUNE_SEMNE) reverses only what fix_import did: `from . import X` -> `import X`, `from .X import` -> `from
+# X import`, on files that are still our translation, have the original next to them (.py2) without any relative import, and
+# are programs by the current rule. The rest of the file translation remains untouched.
 _RELATIV = re.compile(br"^[ \t]*from[ \t]+\.(?:[ \t]|[A-Za-z_])", re.M)
 _FROM_PUNCT_IMPORT = re.compile(br"^([ \t]*)from[ \t]+\.[ \t]+import[ \t]+", re.M)
 _FROM_PUNCT_MODUL = re.compile(br"^([ \t]*)from[ \t]+\.(?=[A-Za-z_])", re.M)
 
 
 def faraImportRelativ(date):
-	"""inversul lui fix_import pe text (octeti), pe acelasi rand: `from . import X` -> `import X`, `from .X import` -> `from X import`"""
+	"""the inverse of fix_import on text (bytes), on the same line: `from . import X` -> `import X`, `from .X import` -> `from X import`"""
 	return _FROM_PUNCT_MODUL.sub(br"\1from ", _FROM_PUNCT_IMPORT.sub(br"\1import ", date))
 
 
 def programeTraduseVechi(cale, memo=None):
-	"""[(rel, date, original)]: fisierele pluginului traduse de noi cu importuri relative care dupa regula de acum sunt programe
-	(vezi mai sus); numai citire"""
+	"""[(rel, date, original)]: plugin files translated by us with relative imports that are now programs by the current
+	rule (see above); read-only"""
 	e = intrare(cale)
 	if not e or e.get("stare") != TRADUS:
 		return []
@@ -1206,7 +1206,7 @@ def programeTraduseVechi(cale, memo=None):
 		except OSError:
 			continue
 		if _suma(date) != d.get("tradus") or _suma(original) != d.get("original"):
-			continue    # schimbat de altcineva (o actualizare, o reparatie de mana): nu e treaba noastra
+			continue    # changed by someone else (an update, a manual fix): not our business
 		if _RELATIV.search(date) is None or _RELATIV.search(original) is not None:
 			continue
 		if eScriptFisier(original, f, memo):
@@ -1215,8 +1215,8 @@ def programeTraduseVechi(cale, memo=None):
 
 
 def refaProgrameleTraduse(cale):
-	"""pune importurile absolute la loc in programele traduse cu importuri relative (programeTraduseVechi). Intoarce lista
-	fisierelor reparate. Nu arunca."""
+	"""restores absolute imports in programs translated with relative imports (programeTraduseVechi). Returns the list of
+	repaired files. Do not discard."""
 	reparate = []
 	try:
 		memo = {}
@@ -1225,8 +1225,8 @@ def refaProgrameleTraduse(cale):
 			nou = faraImportRelativ(date)
 			if nou == date:
 				continue
-			# recenzia: fiecare rand intors trebuie sa fie chiar un rand al originalului (`from __init__ import _` a ajuns la noi
-			# `from . import _`, iar inversul ar fi `import _`, gresit); altfel fisierul ramane cum e
+			# review: each returned line must be an actual line from the original (`from __init__ import _` reached us as `from . import
+			# _`, and the inverse would be `import _`, which is wrong); otherwise, the file remains as is
 			randuri_originale = set(r.rstrip(b"\r") for r in original.split(b"\n"))
 			if any(r.rstrip(b"\r") not in randuri_originale for r, v in zip(nou.split(b"\n"), date.split(b"\n")) if r != v):
 				_jurnal("%s: %s ramane cum e (randurile intoarse nu sunt ale originalului)" % (_cheie(cale), rel))
@@ -1280,7 +1280,7 @@ def _calculeazaDosar(dosar, nume, virtuale):
 			if n not in module and _importDe(n).search(m):
 				module.add(n)
 				de_cautat.append(n)
-	# DAB0712A: programele pornite de vecini si ce importa ele, fara ce incarca interfata
+	# DAB0712A: programs launched by neighbors and what they import, excluding what the interface loads
 	lansate = set()
 	if "plugin" in texte:
 		for propriu, d in texte.items():
@@ -1305,7 +1305,7 @@ def _calculeazaDosar(dosar, nume, virtuale):
 
 
 def vecineDosar(dosar):
-	"""numele modulelor din acelasi dosar (importul relativ implicit al lui Python 2 cauta numai in pachetul fisierului)"""
+	"""names of modules in the same folder (Python 2's implicit relative import searches only in the file's package)"""
 	if True:
 		nume = set()
 		try:
@@ -1324,7 +1324,7 @@ def vecineDosar(dosar):
 
 
 _INIT_RELATIV = re.compile(r"^(\s*from\s+)\.__init__(\s+import\b)", re.M)
-# numele scoase din Python dupa Python 2 (3.3-3.12), cu acelasi inteles sub numele nou: se schimba numai in fisierele traduse
+# names removed from Python after Python 2 (3.3-3.12), with the same meaning under the new name: changed only in translated files
 _ABC = ("Mapping", "MutableMapping", "Sequence", "MutableSequence", "Set", "MutableSet", "Iterable", "Iterator", "Callable",
 	"Hashable", "Sized", "Container", "KeysView", "ItemsView", "ValuesView", "MappingView", "Generator", "Awaitable", "Coroutine")
 _COLLECTIONS_ABC = re.compile(r"\bcollections\.(%s)\b" % "|".join(_ABC))
@@ -1339,7 +1339,7 @@ _FROM_STRING = re.compile(r"^([ \t]*)from[ \t]+string[ \t]+import[ \t]+([\w \t,]
 
 def numeScoase(text):
 	"""base64.encodestring/decodestring -> encodebytes/decodebytes, collections.Mapping & co. -> collections.abc,
-	Thread.isAlive() -> is_alive() (cand fisierul nu are el insusi o metoda isAlive), time.clock() -> time.perf_counter()"""
+	Thread.isAlive() -> is_alive() (when the file itself does not have an isAlive method), time.clock() -> time.perf_counter()"""
 	nou = _BASE64.sub(lambda m: "base64." + ("encodebytes" if m.group(1) == "encodestring" else "decodebytes"), text)
 	nou = _TIME_CLOCK.sub("time.perf_counter()", nou)
 	nou = _MAKETRANS.sub("str.maketrans(", nou)
@@ -1357,7 +1357,7 @@ def numeScoase(text):
 		if "maketrans" not in nume:
 			return m.group(0)
 		rest = [n for n in nume if n != "maketrans"]
-		# pe acelasi rand (numerele randurilor raman aceleasi)
+		# on the same line (line numbers remain the same)
 		text = m.group(1) + "maketrans = str.maketrans"
 		return text + ("; from string import %s" % ", ".join(rest) if rest else "")
 	nou = _FROM_STRING.sub(din_string, nou)
@@ -1370,20 +1370,20 @@ def numeScoase(text):
 		if not abc:
 			return m.group(0)
 		rest = [n for n in nume if n not in abc]
-		# pe acelasi rand (numerele randurilor raman aceleasi)
+		# on the same line (line numbers remain the same)
 		text = "%sfrom collections.abc import %s" % (m.group(1), ", ".join(abc))
 		return text + ("; from collections import %s" % ", ".join(rest) if rest else "")
 	nou = _FROM_COLLECTIONS.sub(din_collections, nou)
 	if _COLLECTIONS_ABC.search(nou):
 		nou = _COLLECTIONS_ABC.sub(r"collections.abc.\1", nou)
-		# collections.abc nu vine singur cu `import collections`; randul pus langa `import collections`
+		# collections.abc does not come alone with `import collections`; line placed next to `import collections`
 		nou = re.sub(r"^(\s*)import collections\s*$", r"\1import collections, collections.abc", nou, count=0, flags=re.M)
 	return nou
 
 
 def traduceText(text, cale, numai_importuri=False, memo=None):
-	"""(textul tradus, None) sau (None, (randul, mesajul)). cale e calea adevarata a fisierului (importurile relative
-	implicite se recunosc dupa fisierele vecine). numai_importuri: numai importurile vechi (vezi _unelte). memo: eScriptFisier."""
+	"""(translated text, None) or (None, (line, message)). path is the true file path (implicit relative
+	imports are recognized by neighbor files). numai_importuri: only old imports (see _unelte). memo: eScriptFisier."""
 	py2, py3 = _unelte()
 	script = eScriptFisier(text, cale, memo)
 	if script:
@@ -1422,10 +1422,10 @@ def traduceText(text, cale, numai_importuri=False, memo=None):
 def _fisierePy(cale):
 	rez = []
 	for radacina, dosare, fisiere in os.walk(cale):
-		# ACZ1512A: un dosar cu addon.xml in el (sub radacina pluginului) e un supliment sau un depozit de suplimente pe care il
-		# aduce si il tine la zi pluginul insusi (ArchivCZSK: resources/repositories/addons, verificate dupa amprenta la fiecare
-		# deschidere). Imaginea nu-l rescrie: o traducere i-ar strica verificarea de integritate si ar fi pierduta la actualizarea
-		# lui; codul lui il incarca pluginul, nu enigma2.
+		# ACZ1512A: a folder with addon.xml in it (under the plugin root) is an add-on or an add-on repository that the plugin
+		# itself fetches and keeps up to date (ArchivCZSK: resources/repositories/addons, verified by fingerprint at each opening).
+		# The image does not overwrite it: a translation would break its integrity check and would be lost upon its update;
+		# its code is loaded by the plugin, not enigma2.
 		dosare[:] = sorted(d for d in dosare if d != "__pycache__" and
 			not os.path.isfile(os.path.join(radacina, d, "addon.xml")))
 		for f in sorted(fisiere):
@@ -1447,7 +1447,7 @@ def _citesteOptional(cale, maxim=MAX_OCTETI):
 
 
 def _surseLipsa(cale, stare):
-	"""Numai pe lucrator/copil: o lipsa nu transforma orice .py2 in original autentic."""
+	"""Only on worker/child: a missing file does not turn any .py2 into an authentic original."""
 	e = stare.get("pluginuri", {}).get(_cheie(cale))
 	if not isinstance(e, dict) or e.get("stare") != TRADUS:
 		return {}
@@ -1458,7 +1458,7 @@ def _surseLipsa(cale, stare):
 		return {}
 	lipsa = {}
 	try:
-		# Cazul obisnuit nu citeste continutul niciunui fisier deja tradus.
+		# The usual case does not read the content of any already translated file.
 		if not any(isinstance(rel, str) and importabil(rel) and not os.path.lexists(os.path.join(cale, rel))
 			for rel in fisiere):
 			return {}
@@ -1489,7 +1489,7 @@ def _surseLipsa(cale, stare):
 
 
 def _numaiCompilate(cale):
-	"""True cand pluginul are plugin.pyo / plugin.pyc de Python 2 si niciun plugin.py"""
+	"""True when the plugin has Python 2 plugin.pyo / plugin.pyc and no plugin.py"""
 	if os.path.exists(os.path.join(cale, "plugin.py")):
 		return False
 	for n in ("plugin.pyo", "plugin.pyc"):
@@ -1511,7 +1511,7 @@ _scriereAsteptata = threading.local()
 
 
 def _scrieVerificat(cale, date, asteptat):
-	"""Leaga scrierea de continutul din plan, inclusiv la revenirea dupa eroare."""
+	"""Links writing to the content in the plan, including upon return after an error."""
 	vechi = getattr(_scriereAsteptata, "intrare", None)
 	_scriereAsteptata.intrare = (cale, asteptat)
 	try:
@@ -1522,7 +1522,7 @@ def _scrieVerificat(cale, date, asteptat):
 
 def _scrie(cale, date):
 	import tempfile
-	# BPY2: verifica destinatia dupa pregatirea si fsync-ul temporarului.
+	# BPY2: verifies the destination after preparation and fsync of the temporary file.
 	# Include identitatea, ca o inlocuire cu acelasi continut sa nu fie pierduta.
 	def citeste():
 		try:
@@ -1550,7 +1550,7 @@ def _scrie(cale, date):
 		if citeste() != asteptat:
 			raise OSError("destinatie schimbata in timpul scrierii")
 		if plan is not None and plan[0] == cale and plan[1] is None:
-			# Crearea este exclusiva inclusiv daca apare o sursa dupa ultima verificare.
+			# Creation is exclusive even if a source appears after the last check.
 			os.link(tmp, cale)
 		else:
 			os.replace(tmp, cale)
@@ -1562,8 +1562,8 @@ def _scrie(cale, date):
 
 
 def sintaxaPython2(f, date=None):
-	"""True cand fisierul are sintaxa lui Python 2 (nu se compileaza in Python-ul de acum sau dupa gramatica 3.13): numai atunci
-	se traduce tot codul lui, cu impartirea lui Python 2"""
+	"""True when the file has Python 2 syntax (does not compile in the current Python or under 3.13 grammar): only then is
+	all its code translated, with Python 2 splitting"""
 	try:
 		if date is None:
 			with open(f, "rb") as fh:
@@ -1582,9 +1582,9 @@ def sintaxaPython2(f, date=None):
 
 
 def _ePython2(f, vecine, date=None, memo=None):
-	"""True cand fisierul .py e de Python 2: nu se compileaza in Python-ul de acum sau dupa gramatica 3.13, importa module de
-	Python 2, citeste un nume vechi nedefinit (numePython2) ori importa fara punct un modul vecin (care nu exista ca import
-	absolut)"""
+	"""True when the .py file is Python 2: it does not compile in the current Python or under 3.13 grammar, imports Python 2 modules,
+	reads an undefined old name (numePython2), or imports a neighbor module without a dot (which does not exist as an absolute
+	import)"""
 	try:
 		if date is None:
 			with open(f, "rb") as fh:
@@ -1603,8 +1603,8 @@ def _ePython2(f, vecine, date=None, memo=None):
 			return False
 		if eScriptFisier(date, f, memo):
 			return False
-		# NB2 (0.7.6): un nume vechi citit si nedefinit (NeoBoot files/devices.py `open = file`): traducerea numai la importuri,
-		# care pune PRELUDIU in fisier
+		# NB2 (0.7.6): an old name read and undefined (NeoBoot files/devices.py `open = file`): translation only for imports, which
+		# puts PRELUDIU in the file
 		if _NUME_CANDIDAT.search(date) is not None and numePython2(arbore):
 			return True
 		v = _ImporturiVecine(vecineDosar(os.path.dirname(f)))
@@ -1615,21 +1615,21 @@ def _ePython2(f, vecine, date=None, memo=None):
 
 
 def importabil(rel):
-	"""CM3 (0.7.8): fisierul .py (calea relativa la plugin) se poate importa ca modul: fiecare dosar si numele fisierului sunt
-	nume Python (nu plugin~.py, copia de rezerva a unui editor, nici "plugin (2).py" sau "x-vechi.py"). Traducerea e totul
-	sau nimic numai peste fisierele care se pot importa: pe IPTVupdater 1.5 (raportul 977353, pachetul public) copia
-	plugin~.py, pe care n-o importa nimeni, oprea traducerea intregului plugin la fiecare citire a listei."""
+	"""CM3 (0.7.8): the .py file (path relative to the plugin) can be imported as a module: every folder and file name
+	are Python names (not plugin~.py, an editor backup, nor "plugin (2).py" or "x-vechi.py"). Translation is
+	all-or-nothing only on files that can be imported: on IPTVupdater 1.5 (report 977353, public package) the
+	plugin~.py copy, which no one imports, stopped the translation of the entire plugin at each list read."""
 	parti = rel.replace("\\", "/")[:-3].split("/") if rel.endswith(".py") else [""]
 	return all(p.isidentifier() and not keyword.iskeyword(p) for p in parti)
 
 
 def _lasat(cale, rel, motiv):
-	"""un fisier care nu se poate importa ca modul (importabil) si nu se traduce ramane cum e; pluginul se traduce mai departe"""
+	"""a file that cannot be imported as a module (importable) and is not translated remains as is; the plugin continues to be translated"""
 	_jurnal("%s: %s ramane netradus (nu se importa ca modul): %s" % (_cheie(cale), rel, motiv))
 
 
 def traduceDosar(cale, timp_maxim=TIMP_MAXIM, tot=None, pauza=0.0, _plan=None):
-	"""Pastreaza modulele virtuale autentice numai cat copilul pregateste planul."""
+	"""Keeps authentic virtual modules only while the child prepares the plan."""
 	vechi = getattr(_surseRecuperate, "date", {})
 	try:
 		_surseRecuperate.date = _surseLipsa(cale, _citesteStare()) if _plan is not None else {}
@@ -1639,9 +1639,9 @@ def traduceDosar(cale, timp_maxim=TIMP_MAXIM, tot=None, pauza=0.0, _plan=None):
 
 
 def _traduceDosar(cale, timp_maxim=TIMP_MAXIM, tot=None, pauza=0.0, _plan=None):
-	"""traduce pluginul din dosarul cale (vezi antetul). Intoarce Rezultat. tot: True = tot pluginul (s-a vazut ca nu se incarca in
-	Python 3: e un plugin de Python 2), None = dupa sintaxa lui plugin.py (pluginul s-a incarcat, deci partea lui Python 3 nu se atinge).
-	pauza: secunde de asteptare inaintea fiecarui fisier dupa primul (pe firul de verificare, ca interfata sa ia lacatul Python)."""
+	"""translates the plugin from the path folder (see header). Returns Result. tot: True = entire plugin (it was seen that it does
+	not load in Python 3: it is a Python 2 plugin), None = by plugin.py syntax (the plugin loaded, so its Python 3 part is not touched).
+	pauza: seconds to wait before each file after the first (on the check thread, so the interface takes the Python lock)."""
 	inceput = time.monotonic()
 	if _numaiCompilate(cale):
 		return Rezultat(COMPILAT, motiv="plugin.pyo")
@@ -1651,22 +1651,22 @@ def _traduceDosar(cale, timp_maxim=TIMP_MAXIM, tot=None, pauza=0.0, _plan=None):
 	cheie = _cheie(cale)
 	vechi = stare["pluginuri"].get(cheie) or {}
 	stiute = (vechi.get("fisiere") or {}) if vechi.get("versiune") == VERSIUNE else {}
-	# traducerile unei versiuni mai vechi a traducatorului: fisierul care e inca acea traducere se traduce din nou din original (.py2),
-	# numai cand .py2 e chiar originalul tinut minte (dupa o actualizare prin opkg fisierul de acum e originalul)
+	# translations of an older version of the translator: the file that is still that translation is translated again from the original
+	# (.py2), only when .py2 is indeed the original tracked (after an opkg update the current file is the original)
 	traduse_vechi = (vechi.get("fisiere") or {}) if vechi and vechi.get("versiune") != VERSIUNE else {}
 	fisiere = _fisierePy(cale)
-	# Recuperarea se planifica numai in copilul izolat, niciodata pe calea sincrona a interfetei.
+	# Recovery is planned only in the isolated child, never on the interface's synchronous path.
 	lipsa = getattr(_surseRecuperate, "date", {}) if _plan is not None else {}
 	fisiere = sorted(set(fisiere).union(lipsa))
 	if len(fisiere) > MAX_FISIERE:
 		return Rezultat(PREA_MARE, motiv="%d fisiere .py" % len(fisiere))
-	de_scris = []       # (cale, original, tradus)
+	de_scris = []       # (path, original, translated)
 	pastrate = {}
 	vecine = _moduleVecine(cale)
-	memo = {}           # dosarul -> (module, programe), o data pe traducere (eScriptFisier)
-	# tot pluginul cand nu se incarca deloc in Python 3 (incearca) sau cand plugin.py are sintaxa lui Python 2; altfel (un plugin Python 3 cu cateva fisiere vechi, de pilda un modul
-	# incarcat numai la nevoie) numai fisierele vechi: cele cu sintaxa lui Python 2 de tot, cele care se compileaza in Python 3 si au
-	# numai importuri vechi numai la importuri (NeoBoot files/Harddisk.py: `import Task` pe o ramura, dar `/` e impartirea reala)
+	memo = {}           # folder -> (modules, programs), once per translation (eScriptFisier)
+	# the entire plugin when it does not load at all in Python 3 (it tries) or when plugin.py has Python 2 syntax; otherwise (a Python 3 plugin with a few old files, e.g., a
+	# module loaded only when needed) only the old files: those with full Python 2 syntax, those that compile in Python 3 and have
+	# only old imports only at imports (NeoBoot files/Harddisk.py: `import Task` on a branch, but `/` is the real division)
 	if tot is None:
 		intrare_plugin = os.path.join(cale, "plugin.py")
 		tot = sintaxaPython2(intrare_plugin, lipsa.get(intrare_plugin))
@@ -1690,7 +1690,7 @@ def _traduceDosar(cale, timp_maxim=TIMP_MAXIM, tot=None, pauza=0.0, _plan=None):
 		suma = _suma(date)
 		stiut = stiute.get(rel)
 		if f not in lipsa and stiut and suma == stiut.get("tradus"):
-			pastrate[rel] = stiut          # e traducerea noastra; nu se traduce a doua oara
+			pastrate[rel] = stiut          # is our translation; it is not translated a second time
 			continue
 		actual = None if f in lipsa else date
 		din_original = f in lipsa
@@ -1735,24 +1735,24 @@ def _traduceDosar(cale, timp_maxim=TIMP_MAXIM, tot=None, pauza=0.0, _plan=None):
 		if iesire is None or iesire == date:
 			if not din_original:
 				continue
-			iesire = date               # originalul nu mai are nimic de tradus: se pune inapoi
+			iesire = date               # the original has nothing left to translate: it is put back
 		if iesire == actual:
 			pastrate[rel] = {"original": _suma(date), "tradus": suma}
 			continue
 		de_scris.append((f, rel, date, iesire))
 	secunde = time.monotonic() - inceput
 	if _plan is not None:
-		# BPY1: copilul pregateste traducerea, fara scrieri in plugin sau STARE.
+		# BPY1: the child prepares the translation, without writes to the plugin or STARE.
 		_plan.update(de_scris=de_scris, pastrate=pastrate, vechi=bool(traduse_vechi), secunde=secunde)
 		return Rezultat(TRADUS if de_scris else (DEJA if pastrate else NIMIC),
 			fisiere=len(de_scris), secunde=secunde, detalii=[v[1] for v in de_scris])
 	if not de_scris:
 		if traduse_vechi and pastrate:
-			# traducerea veche era deja cea de acum: tinuta minte cu versiunea noua (nu se mai verifica la fiecare pornire)
+			# the old translation was already the current one: remembered with the new version (no longer checked at each startup)
 			_punePlugin(cheie, {"stare": TRADUS, "versiune": VERSIUNE, "cand": int(time.time()),
 				"secunde": round(secunde, 2), "fisiere": pastrate})
 		return Rezultat(DEJA if pastrate else NIMIC, secunde=secunde)
-	# totul s-a tradus si se compileaza: abia acum se scrie ceva
+	# everything has been translated and compiles: only now is something written
 	scrise = []
 	try:
 		for f, rel, original, iesire in de_scris:
@@ -1762,7 +1762,7 @@ def _traduceDosar(cale, timp_maxim=TIMP_MAXIM, tot=None, pauza=0.0, _plan=None):
 			scrise.append(rel)
 			pastrate[rel] = {"original": _suma(original), "tradus": _suma(iesire)}
 	except OSError as exc:
-		# puse la loc cele scrise deja: pluginul ramane cum era
+		# restored what was already written: the plugin remains as it was
 		for f, rel, original, _i in de_scris:
 			if rel in scrise:
 				try:
@@ -1778,8 +1778,8 @@ def _traduceDosar(cale, timp_maxim=TIMP_MAXIM, tot=None, pauza=0.0, _plan=None):
 
 
 def _stergeCompilate(f):
-	"""<nume>.pyc / <nume>.pyo de langa un fisier .py rescris: compilate din textul de dinainte (pe receptor stau langa sursa si
-	s-ar incarca mai departe in locul textului nou); Python le face din nou din textul de acum"""
+	"""<name>.pyc / <name>.pyo next to a rewritten .py file: compiled from the previous text (on the receiver they sit next to the source
+	and would continue to load in place of the new text); Python recreates them from the current text"""
 	for ext in (".pyc", ".pyo"):
 		try:
 			os.remove(f[:-3] + ext)
@@ -1788,7 +1788,7 @@ def _stergeCompilate(f):
 
 
 def puneOriginalele(cale, _cerere=None, _nativ=None):
-	"""Reface numai traducerile proprii neschimbate. Intoarce numarul fisierelor."""
+	"""Redoes only its own unchanged translations. Returns the number of files."""
 	cerere = _cerere or {"anulat": threading.Event(), "asteapta": anuleazaTraducerea(cale)}
 	for activa in cerere["asteapta"]:
 		if not activa["gata"].wait(2):
@@ -1868,13 +1868,13 @@ def _eroareNativa(date):
 	return exc
 
 
-# unde cauta incarcatorul o biblioteca numita fara cale ("libx.so.1: cannot open shared object file")
+# where the loader searches for a library named without a path ("libx.so.1: cannot open shared object file")
 _DOSARE_BIBLIOTECI = ("/lib", "/usr/lib")
 
 
 def _fisiereNative(cale, nativ):
-	"""Fisierele numite de eroarea nativa: path si cel de la inceputul textului (ca in nativNeincarcat).
-	Un nume fara cale se cauta in dosarul pluginului si in dosarele bibliotecilor, niciodata fata de dosarul curent."""
+	"""Files named by the native error: path and the one at the beginning of the text (as in nativNeincarcat).
+	A name without a path is searched in the plugin folder and in library folders, never relative to the current folder."""
 	if not nativ:
 		return []
 	m = _NATIV_TEXT.match(nativ.get("mesaj") or "")
@@ -1889,8 +1889,8 @@ def _fisiereNative(cale, nativ):
 
 
 def _semnVersiuneNativa(cale, nativ=None):
-	"""Versiunea surselor si binarelor, plus a modulului nativ cazut (si cand e in alt dosar);
-	se citeste numai pe firul de lucru."""
+	"""Version of sources and binaries, plus the crashed native module (and when it is in another
+	folder); read only on the worker thread."""
 	h = hashlib.sha256()
 	h.update(repr(tuple(sys.version_info[:2])).encode("ascii"))
 	for f in _fisiereNative(cale, nativ):
@@ -1913,7 +1913,7 @@ def _semnVersiuneNativa(cale, nativ=None):
 
 
 def _nativPastrat(cale):
-	"""Motivul nativ ramane valabil numai pentru versiunea restaurata."""
+	"""The native reason remains valid only for the restored version."""
 	e = intrare(cale) or {}
 	if e.get("nativ") and e.get("versiune_nativa") == _semnVersiuneNativa(cale, e["nativ"]):
 		return e["nativ"]
@@ -1921,7 +1921,7 @@ def _nativPastrat(cale):
 
 
 def _cereOriginalele(cale, exc):
-	"""La importul nativ cazut, pe interfata se pune numai cererea in memorie."""
+	"""Upon a crashed native import, only the request is placed in memory on the interface."""
 	cheie = _cheie(cale)
 	with _lacat:
 		if _inchideTraducerile or cheie in _restaurariOriginale:
@@ -1941,9 +1941,9 @@ def _cereOriginalele(cale, exc):
 
 
 def _cereOriginaleleCadere(cale):
-	"""TRD6: traducerea ceruta dupa o cadere a facut pluginul sa nu se mai incarce: originalele inapoi pe un fir de lucru, apoi
-	verdictul "fara semn" pentru fisierele refacute, ca verificarea din fundal sa nu-l traduca din nou in bucla. Pe interfata
-	numai cererea in memorie."""
+	"""TRD6: the translation requested after a crash caused the plugin to no longer load: originals back on a worker thread, then the
+	"no sign" verdict for the redone files, so the background check does not translate it again in a loop. On the interface, only
+	the request in memory."""
 	cheie = _cheie(cale)
 	with _lacat:
 		if _inchideTraducerile or cheie in _restaurariOriginale:
@@ -1963,7 +1963,7 @@ def _cereOriginaleleCadere(cale):
 
 
 def _refaceOriginalele(fir):
-	"""Refacerea pe fir de lucru; pompa publica rezultatul pe interfata."""
+	"""Redoing on the worker thread; the pump pushes the result to the interface."""
 	cale, cheie, cerere = fir.originale
 	try:
 		for activa in cerere["asteapta"]:
@@ -1986,7 +1986,7 @@ def _refaceOriginalele(fir):
 		fir.terminat()
 
 
-# ---------------------------------------------------------------- legatura cu incarcarea pluginurilor
+# ---------------------------------------------------------------- link with plugin loading
 
 def _pluginImagine(categorie, nume):
 	try:
@@ -2012,16 +2012,16 @@ def _scoateModulele(prefix, cale=None):
 
 
 class _ImporturiVecine(ast.NodeVisitor):
-	"""importurile fara punct ale modulelor vecine din plugin (importul relativ implicit al lui Python 2), in afara unui try sau a
-	unui if (acolo e de obicei rezerva pentru cealalta versiune)"""
+	"""imports without dots of neighbor modules in the plugin (Python 2's implicit relative import), outside a try or an if
+	(there it is usually the fallback for the other version)"""
 
 	def __init__(self, vecine):
 		self.vecine = vecine
 		self.gasite = []
 
 	def visit_Module(self, nod):
-		# Autorul a cerut explicit importuri absolute, inclusiv in Python 2.
-		# Importurile vechi si sintaxa Python 2 sunt verificate separat.
+		# The author explicitly requested absolute imports, including in Python
+		# 2. Old imports and Python 2 syntax are checked separately.
 		if any(isinstance(n, ast.ImportFrom) and n.module == "__future__" and
 			any(a.name == "absolute_import" for a in n.names) for n in nod.body):
 			return
@@ -2035,7 +2035,7 @@ class _ImporturiVecine(ast.NodeVisitor):
 		visit_TryStar = _nimic
 
 	def visit_If(self, nod):
-		# un if pe versiune (sys.version_info, PY2/PY3, six) e rezerva pentru cealalta versiune; orice alt if se cerceteaza
+		# an if on version (sys.version_info, PY2/PY3, six) is a fallback for the other version; any other if is investigated
 		test = ast.dump(nod.test)
 		if "version" in test or "PY2" in test or "PY3" in test or "six" in test:
 			return
@@ -2059,7 +2059,7 @@ _absolute = {}
 
 
 def _absolutLipsa(nume):
-	"""True cand `import nume` (absolut) nu gaseste nimic in Python 3: atunci un modul vecin cu acelasi nume e importul relativ implicit"""
+	"""True when `import name` (absolute) finds nothing in Python 3: then a neighbor module with the same name is the implicit relative import"""
 	if nume not in _absolute:
 		try:
 			import importlib.util
@@ -2071,18 +2071,18 @@ def _absolutLipsa(nume):
 	return _absolute[nume]
 
 
-# regulile verificarii din sursa (semneStatice): se mareste cand verificarea vede semne noi. 2 (0.7.6, NB2): numele vechi citite si
-# nedefinite (numePython2). Altfel decat VERSIUNE: nu traduce din nou nimic din originale, numai verifica din nou. 3 (DAB0712A): programele
-# pornite de un vecin si ce importa ele nu au import relativ implicit; verificarea o data din nou pune la loc si importurile absolute
-# ale programelor traduse inainte (refaProgrameleTraduse, PantaSatDAB, PantaSatNIP).
+# source check rules (semneStatice): increases when the check sees new signs. 2 (0.7.6, NB2): old names read and undefined
+# (numePython2). Other than VERSIUNE: does not translate anything from originals again, only re-checks. 3 (DAB0712A): programs launched by
+# a neighbor and what they import do not have implicit relative import; the one-time re-check also restores the absolute imports
+# of programs translated before (refaProgrameleTraduse, PantaSatDAB, PantaSatNIP).
 VERSIUNE_SEMNE = 3
 
 
 def semnatura(cale):
-	"""suma numelor, marimilor si timpilor fisierelor .py ale pluginului (fara sa le citeasca): se schimba la orice actualizare"""
+	"""sum of names, sizes, and timestamps of the plugin's .py files (without reading them): changes at any update"""
 	h = hashlib.sha256()
-	# NB2 (0.7.6): versiunea regulilor verificarii din sursa intra in semnatura: un plugin verificat curat cu regulile de dinainte
-	# ("verificate" in STARE) se verifica o data din nou dupa actualizarea imaginii (pe firul de verificare), cu regulile noi
+	# NB2 (0.7.6): the version of source check rules enters the signature: a plugin verified clean with the previous rules
+	# ("verified" in STARE) is checked again once after the image update (on the check thread), with the new rules
 	h.update(b"semne %d\n" % VERSIUNE_SEMNE)
 	for f in _fisierePy(cale)[:MAX_FISIERE + 1]:
 		try:
@@ -2093,21 +2093,21 @@ def semnatura(cale):
 	return h.hexdigest()
 
 
-# formele de text care pot fi de Python 2 (filtrul de dinaintea analizei; o potrivire nu e un semn, numai un motiv de analiza):
-# print fara paranteze, except X, e:, `x`, <>, 0777, ur'', exec fara paranteze, raise X, y, taburi amestecate cu spatii
+# text forms that can be Python 2 (filter before analysis; a match is not a sign, only a reason for analysis): print without
+# parentheses, except X, e:, `x`, <>, 0777, ur'', exec without parentheses, raise X, y, tabs mixed with spaces
 _CANDIDAT = re.compile(br"^[ \t]*print(?:[ \t]+[^\s(=.]|[ \t]*$)|except[ \t]+[^:\n#]+,[ \t]*\w+[ \t]*:|`|<>|"
 	br"(?<![\w.:\"'%-])0[0-7]{2,}(?![\w.:])|"
 	br"\b[uU][rR]['\"]|^[ \t]*exec[ \t]+[^\s(=]|^[ \t]*raise[ \t]+[\w.]+[ \t]*,|^(?: +\t|\t+ )", re.M)
 
-# Sirurile si comentariile nu sunt cod. Expresia include si sirurile Python 2
-# ur'', pe care tokenize din Python 3 le vede ca un nume ur urmat de STRING.
+# Strings and comments are not code. The expression also includes Python 2 ur''
+# strings, which Python 3's tokenize sees as a name ur followed by STRING.
 _TEXT_FARA_COD = re.compile(br"(?P<ur>\b[uU][rR])?(?P<format>\b(?:[fF][rR]?|[rR][fF]))?(?:\"\"\"(?:\\[\s\S]|(?!\"\"\")[^\\])*(?:\"\"\"|\Z)|"
 	br"'''(?:\\[\s\S]|(?!''')[^\\])*(?:'''|\Z)|"
 	br'"(?:\\[\s\S]|[^"\\\r\n])*"|\'(?:\\[\s\S]|[^\'\\\r\n])*\')|\#[^\r\n]*')
 
 
 def _numaiCod(date):
-	"""Mascheaza continutul sirurilor si comentariile, pastrand randurile si ur."""
+	"""Masks string content and comments, keeping lines and ur."""
 	def ascunde(m):
 		s = m.group()
 		if m.group("format"):
@@ -2115,7 +2115,7 @@ def _numaiCod(date):
 		nou = re.sub(br"[^\r\n]", b" ", s)
 		if m.group("ur"):
 			return s[:3] + nou[3:]
-		# Un operand sir trebuie sa ramana vizibil pentru print/exec fara paranteze.
+		# A string operand must remain visible for print/exec without parentheses.
 		if not s.startswith(b"#"):
 			return b"x" + nou[1:]
 		return nou
@@ -2123,10 +2123,10 @@ def _numaiCod(date):
 
 
 def _codSirFormatat(s):
-	"""In f-string numai expresiile sunt cod, nu textul afisat."""
+	"""In f-string only expressions are code, not the displayed text."""
 	import tokenize
 	if not hasattr(tokenize, "FSTRING_START"):
-		return s  # Python mai vechi: filtru conservator, fara semne pierdute.
+		return s  # Older Python: conservative filter, no missed signs.
 	text = s.decode("latin-1")
 	randuri = text.splitlines(True)
 	offset = [0]
@@ -2143,18 +2143,18 @@ def _codSirFormatat(s):
 	return bytes(nou)
 
 
-TIMP_DEPASIT = ("", "timpul")   # verificarea din sursa oprita de timp (nu terminata)
+TIMP_DEPASIT = ("", "timpul")   # source check stopped by time (not finished)
 
 
 def semneStatice(cale, timp_maxim=30.0, de_la=0, la_pas=None, pauza=0.0):
-	"""(fisierul, motivul) cand sursa pluginului arata cod de Python 2 care nu cade la import (in functii): sintaxa lui Python 2
-	dupa gramatica 3.13 (Python 3.14 primeste iar `except X, e:`, cu alt inteles), importuri de module scoase din Python 3,
-	importuri relative implicite, nume vechi citite si nedefinite (NB2: "nume Python 2 file"); altfel None; TIMP_DEPASIT cand s-a
-	oprit la timp_maxim. Numai citire si analiza, nimic rulat.
-	HDSatelit 0.7.6 (FRZ, raportul 2150): de_la = cate fisiere (in ordinea lui _fisierePy) sunt deja verificate fara semn, de la o
-	citire de dinainte oprita de timp: se sar; la_pas(n) se cheama dupa fiecare fisier verificat fara semn (n = cate sunt gata), ca
-	progresul sa se tina minte; pauza (secunde) dupa fiecare fisier analizat, cand ruleaza pe firul de verificare: lacatul Python
-	ajunge la firul interfetei intre doua fisiere."""
+	"""(file, reason) when the plugin source shows Python 2 code that does not crash on import (in functions): Python 2 syntax under
+	3.13 grammar (Python 3.14 gets `except X, e:` back, with a different meaning), imports of modules removed from Python 3,
+	implicit relative imports, old names read and undefined (NB2: "nume Python 2 file"); otherwise None; TIMP_DEPASIT when it stopped
+	at timp_maxim. Read and analysis only, nothing run. HDSatelit
+	0.7.6 (FRZ, report 2150): de_la = how many files (in the order of _fisierePy) are already verified without a sign, from a
+	previous read stopped by time: they are skipped; la_pas(n) is called after each file verified without a sign (n = how many are
+	done), so progress is remembered; pauza (seconds) after each analyzed file, when running on the check thread: the Python lock
+	reaches the interface thread between two files."""
 	try:
 		from Components.HdsPython2 import din_sursa_arbore
 	except Exception:
@@ -2164,8 +2164,8 @@ def semneStatice(cale, timp_maxim=30.0, de_la=0, la_pas=None, pauza=0.0):
 	if len(fisiere) > MAX_FISIERE:
 		return None
 	vecine = _moduleVecine(cale)
-	# filtrul ieftin (masurat pe receptorul de proba: analiza completa a 14 pluginuri dura 43 s pe ARM): un fisier se analizeaza numai cand textul
-	# lui are o forma care poate fi de Python 2 sau un import al unui modul vecin ori al unui modul de Python 2
+	# cheap filter (measured on the test receiver: full analysis of 14 plugins took 43 s on ARM): a file is analyzed only when its
+	# text has a form that can be Python 2 or an import of a neighbor module or a Python 2 module
 	try:
 		from Components.HdsPython2 import MODULE_PY2
 	except Exception:
@@ -2173,8 +2173,8 @@ def semneStatice(cale, timp_maxim=30.0, de_la=0, la_pas=None, pauza=0.0):
 	nume_imp = sorted(n for n in (set(vecine) | set(MODULE_PY2)) if re.match(r"^\w+$", n))
 	imp = re.compile(br"^[ \t]*(?:from|import)[ \t]+(?:" + b"|".join(re.escape(n.encode("ascii", "ignore")) for n in nume_imp) +
 		br")\b|\burllib\.(?:urlopen|urlencode|quote|unquote|urlretrieve)\b|^[ \t]*from[ \t]+urllib[ \t]+import", re.M) if nume_imp else None
-	vecine_dosar = {}       # dosarul -> vecineDosar(dosar), o data pe verificare (inainte: la fiecare fisier cu importuri)
-	memo = {}               # dosarul -> (module, programe), o data pe verificare (eScriptFisier)
+	vecine_dosar = {}       # folder -> vecineDosar(folder), once per check (before: at each file with imports)
+	memo = {}               # folder -> (modules, programs), once per check (eScriptFisier)
 	for i, f in enumerate(fisiere):
 		if i < de_la:
 			continue
@@ -2206,7 +2206,7 @@ def semneStatice(cale, timp_maxim=30.0, de_la=0, la_pas=None, pauza=0.0):
 		try:
 			if eScriptFisier(date, f, memo):
 				continue
-			# NB2 (0.7.6): nume vechi citit si nedefinit (NeoBoot files/devices.py `open = file`), din acelasi arbore
+			# NB2 (0.7.6): old name read and undefined (NeoBoot files/devices.py `open = file`), from the same tree
 			n = numePython2(arbore) if nume_vechi else None
 			if n:
 				return rel, "nume Python 2 %s" % n
@@ -2224,35 +2224,35 @@ def semneStatice(cale, timp_maxim=30.0, de_la=0, la_pas=None, pauza=0.0):
 	return None
 
 
-# cat poate lua verificarea din sursa intr-o citire a listei de pluginuri, cand ruleaza pe firul care citeste lista (FUNDAL False):
-# masurat pe receptorul de proba ~0,1 s pe fisier; ce nu incape se verifica la citirea urmatoare, de unde a ramas (STARE "progres")
+# how much the source check can take in one plugin list read, when running on the thread that reads the list (FUNDAL False): measured
+# on the test receiver ~0.1 s per file; what doesn't fit is checked at the next read, from where it left off (STARE "progres")
 BUGET_CITIRE_S = 20.0
 _buget = {"ramas": BUGET_CITIRE_S}
 
-# HDSatelit 0.7.6 (FRZ, rapoartele 2150 si 2136, Uno 4K SE si SF8008, 0.7.5): verificarea din sursa a tinut firul interfetei 20,2 s si
-# 22,1 s (ast.parse <- Ipkg.cmdFinished: dupa fiecare opkg din Extensii lista pluginurilor se citeste din nou) si 21,4 s la pornire
-# ("TiviMateE2 (import)"): tot bugetul de 20 s, la FIECARE citire, fiindca un plugin mare nu se termina in buget, semnatura nu se scria
-# si verificarea o lua de la primul fisier. Acum: pe receptor (FUNDAL) verificarea merge pe un fir de lucru, dupa citire; progresul se
-# tine minte in STARE ("progres", pe semnatura); semnul gasit se tine minte ("semne") si lista se citeste din nou pe firul interfetei,
-# unde traducerea si importul din nou merg ca pana acum. FUNDAL False (probele vechi de pe PC): verificarea pe loc, cu bugetul.
+# HDSatelit 0.7.6 (FRZ, reports 2150 and 2136, Uno 4K SE and SF8008, 0.7.5): the source check held the interface thread for 20.2 s and
+# 22.1 s (ast.parse <- Ipkg.cmdFinished: after each opkg from Extensions the plugin list is read again) and 21.4 s at startup ("TiviMateE2
+# (import)"): the entire 20 s budget, at EACH read, because a large plugin doesn't finish within the budget, the signature wasn't written
+# and the check started from the first file. Now: on the receiver (FUNDAL) the check runs on a worker thread, after reading; progress
+# is remembered in STARE ("progres", on signature); the found sign is remembered ("semne") and the list is read again on the interface
+# thread, where translation and re-import work as before. FUNDAL False (old tests on PC): check on the spot, with the budget.
 FUNDAL = True
-INTARZIERE_FUNDAL_S = 60.0        # firul asteapta atat inainte de primul plugin (pornirea interfetei tine 40-50 s pe ARM)
-PAUZA_FUNDAL_S = 0.1              # dupa fiecare fisier analizat (~0,1 s): lacatul Python e jumatate din timp al interfetei
-TIMP_FUNDAL_S = 600.0             # un plugin pe firul de lucru; ce ramane se reia de unde a ramas, la citirea urmatoare
-# FRZ 0.7.7 (pachetul de testeri 2445, Vu+ Uno 4K SE 0.7.6: 18,2 s in ast.parse <- HdsPython2.din_sursa_arbore <- pompa): dupa un
-# semn gasit in fundal, dupaImport traducea pluginul (o analiza si fissix pe fiecare fisier, ~400 la IPTVplayer) PE FIRUL INTERFETEI,
-# in citirea ceruta de pompa. Acum traducerea se face tot pe firul de verificare, cu pauza intre fisiere si timpul ei (ceasul merge
-# si in pauze si cat firul asteapta lacatul, deci mai lung decat TIMP_MAXIM); pe firul interfetei raman scoaterea modulelor si
-# importul din nou al pluginului tradus (acelasi cost ca importul lui la pornire).
+INTARZIERE_FUNDAL_S = 60.0        # the thread waits this much before the first plugin (interface startup takes 40-50 s on ARM)
+PAUZA_FUNDAL_S = 0.1              # after each analyzed file (~0.1 s): the Python lock is half the time with the interface
+TIMP_FUNDAL_S = 600.0             # a plugin on the worker thread; what remains is resumed from where it left off, at the next
+# read FRZ 0.7.7 (tester package 2445, Vu+ Uno 4K SE 0.7.6: 18,2 s in ast.parse <- HdsPython2.din_sursa_arbore <- pump): after a sign found in
+# the background, dupaImport translated the plugin (an analysis and fissix on each file, ~400 at IPTVplayer) ON THE INTERFACE THREAD, in the read
+# requested by the pump. Now the translation is done on the verification thread as well, with a pause between files and its time (the clock
+# runs even in pauses and while the thread waits for the lock, so longer than TIMP_MAXIM); on the interface thread remain the removal of
+# modules and the re-import of the translated plugin (same cost as importing it at boot).
 TIMP_TRADUCERE_FUNDAL_S = 900.0
-PAS_PROGRES_S = 5.0               # progresul se scrie in STARE cel mult o data la atatea secunde
-PAS_POMPA_MS = 2000               # ceasul de pe firul interfetei care vede semnele gasite in fundal
+PAS_PROGRES_S = 5.0               # progress is written to STATE at most once every so many seconds
+PAS_POMPA_MS = 2000               # the clock on the interface thread that monitors signs found in the background
 NICE_FUNDAL = 10
 _fundal = {"fir": None, "acum": None, "coada": [], "gasite": [], "pompa": None, "traduse": {}}
-# FRD (pachetul 2206: 6,7 s in semnatura <- ActionMap.action): semnatura unui plugin (os.walk si cate un stat pe fiecare .py,
-# pana la 401) se face numai pe firul de verificare; aici ramane, in memoria procesului, cheie -> (semnul usor, semnatura).
-# Semnul usor e statul lui plugin.py (inode, marime, ora): opkg scrie din nou toate fisierele pachetului la orice instalare
-# sau actualizare, deci si plugin.py. Un fisier schimbat de mana fara plugin.py se vede la pornirea urmatoare a interfetei.
+# FRD (package 2206: 6.7 s in signature <- ActionMap.action): a plugin's signature (os.walk and one stat per .py, up
+# to 401) is done only on the verification thread; it remains here, in process memory, key -> (light sign, signature).
+# The light sign is the stat of plugin.py (inode, size, time): opkg overwrites all package files on any install
+# or update, so plugin.py too. A file changed manually without plugin.py is detected at the next interface boot.
 _semnaturi = {}
 _citireInitiala = True
 _firRecuperare = None
@@ -2265,29 +2265,61 @@ def _radacinaPluginuri():
 
 
 def _lucrareExtensiiActiva():
-	# Numai memoria unui gestionar deja incarcat; fara import sau lucru opkg aici.
+	# Only the memory of an already loaded manager; no import or opkg work here.
 	modul = sys.modules.get("Components.HdsExtensiiLucru")
 	lucrare = getattr(modul, "STARE", {}).get("lucrare")
 	return getattr(lucrare, "faza", None) == "lucru"
 
 
+def _recupereazaMizou(radacina, fir):
+	"""Only the package manifest can authenticate files outside translation history."""
+	cale = os.path.join(radacina, "Extensions", "Mizou1984Store")
+	if not os.path.isfile(os.path.join(cale, "plugin.py2")) or all(os.path.lexists(os.path.join(cale, n))
+			for n in ("plugin.py", "__init__.py", "plugin.png", "auto_updater.sh")):
+		return
+	cheie = _cheie(cale)
+
+	def oprit():
+		return (_inchideTraducerile or fir.oprit.is_set() or cheie in _anulateTraducere or
+			_lucrareExtensiiActiva())
+
+	try:
+		from Components import HdsExtensiiLucru as L
+		if cheie != _cheie(_c("/" + L.MIZOU_BAZA)) or oprit():
+			return
+		refacut = L.recupereazaMizouInstalat(RADACINA or "/", oprit)
+		if refacut is None:
+			return
+		if refacut:
+			with _lacat:
+				if not oprit() and cheie not in _fundal["gasite"]:
+					_fundal["gasite"].append(cheie)
+	except Exception as exc:
+		_jurnal("Mizou: recuperare incompleta (%s)" % type(exc).__name__)
+	# Do not let the generic translator publish just the entry point after a failure.
+	return cheie
+
+
 def _cautaSurseLipsa(fir):
-	"""Inventarul istoriei proprii, fara scanare sau citire STARE pe firul interfetei."""
+	"""Inventory of own history, without scanning or reading STATE on the interface thread."""
 	global _firRecuperare
 	try:
 		if INTARZIERE_FUNDAL_S:
-			# Event permite inchiderea fara a lasa un fir adormit un minut.
+			# Event allows closing without leaving a thread asleep for a minute.
 			if fir.oprit.wait(INTARZIERE_FUNDAL_S):
 				return
 		if _lucrareExtensiiActiva():
 			return
 		radacina = _radacinaPluginuri()
+		gestionat = _recupereazaMizou(radacina, fir)
+		if _lucrareExtensiiActiva() or fir.oprit.is_set():
+			return
 		stare = _citesteStare()
 		for cheie, e in list(stare["pluginuri"].items()):
 			with _lacat:
 				if _inchideTraducerile or fir.oprit.is_set():
 					return
-				if cheie in _anulateTraducere:
+				if cheie == gestionat or cheie in _anulateTraducere:
 					continue
 			if not isinstance(cheie, str) or not isinstance(e, dict):
 				continue
@@ -2299,7 +2331,7 @@ def _cautaSurseLipsa(fir):
 				continue
 			if not _surseLipsa(cale, stare):
 				continue
-			# Acelasi refuz nu provoaca o bucla de recitiri. Motorul sau sursa noua il invalideaza imediat.
+			# The same refusal does not trigger a loop of re-reads. The engine or a new source invalidates it immediately.
 			import importlib.util
 			motor = importlib.util.find_spec(MOTOR)
 			amprenta = (_amprentaTraducere(cale), e, bool(motor), PYTHON3)
@@ -2324,9 +2356,9 @@ def _semnUsor(st):
 
 
 def incepeCitirea():
-	"""Din Components/PluginComponent.py, la inceputul fiecarei citiri a listei de pluginuri: bugetul verificarii din sursa"""
+	"""From Components/PluginComponent.py, at the start of each plugin list read: the verification budget from the source"""
 	global _citireInitiala, _firRecuperare
-	# Pastreaza faza citirii: firstRun devine False inainte sa termine copilul.
+	# Keep the read phase: firstRun becomes False before the child finishes.
 	componenta = sys.modules.get("Components.PluginComponent")
 	_citireInitiala = bool(getattr(getattr(componenta, "plugins", None), "firstRun", False))
 	_buget["ramas"] = BUGET_CITIRE_S
@@ -2350,7 +2382,7 @@ def incepeCitirea():
 
 
 def _progres(stare, cheie, sem):
-	"""cate fisiere ale pluginului sunt deja verificate fara semn (pentru aceeasi semnatura), altfel 0"""
+	"""how many plugin files are already verified without a sign (for the same signature), otherwise 0"""
 	p = (stare.get("progres") or {}).get(cheie) or {}
 	try:
 		return int(p.get("fisiere", 0)) if p.get("sem") == sem else 0
@@ -2366,7 +2398,7 @@ def _tineMinteProgres(cheie, sem, n):
 
 
 def _tineMinteVerdict(cheie, sem, semn):
-	"""semn None: pluginul e curat (verificate); altfel semnul gasit, pana la traducere (semne). Progresul se uita."""
+	"""None sign: plugin is clean (verified); otherwise the found sign, until translation (signs). Progress is ignored."""
 	def schimba(stare):
 		stare.setdefault("progres", {}).pop(cheie, None)
 		if semn is None:
@@ -2379,7 +2411,7 @@ def _tineMinteVerdict(cheie, sem, semn):
 
 
 def _semnPastrat(stare, cheie, sem):
-	"""semnul gasit de firul de verificare pentru aceeasi semnatura, ca tuplu, altfel None"""
+	"""the sign found by the verification thread for the same signature, as a tuple, otherwise None"""
 	g = (stare.get("semne") or {}).get(cheie) or {}
 	if g.get("sem") != sem:
 		return None
@@ -2388,9 +2420,9 @@ def _semnPastrat(stare, cheie, sem):
 
 
 def _verificaPeLoc(categorie, nume, cale, cheie, sem, stare):
-	"""verificarea pe firul care citeste lista (FUNDAL False), in bugetul citirii, reluata de unde a ramas"""
+	"""verification on the thread reading the list (BACKGROUND False), within the read budget, resumed from where it left off"""
 	if _buget["ramas"] <= 0:
-		# bugetul acestei citiri s-a dus (prima pornire dupa actualizare, multe pluginuri): pluginul se verifica la citirea urmatoare
+		# this read's budget is exhausted (first boot after update, many plugins): the plugin is verified at the next read
 		return TIMP_DEPASIT
 	gata = [_progres(stare, cheie, sem)]
 	t0 = time.monotonic()
@@ -2412,8 +2444,8 @@ NUME_FIR = "HdsPython2Verificare"
 
 
 class _FirVerificare(object):
-	"""Manerul firului de verificare (in locul lui threading.Thread): ruleaza pana la sfarsitul lui _lucreaza; join si is_alive
-	fara lacatul firului (MI8)."""
+	"""Verification thread handle (instead of threading.Thread): runs until the end of _work; join and is_alive without
+	the thread lock (MI8)."""
 	name = NUME_FIR
 
 	def __init__(self):
@@ -2430,15 +2462,15 @@ class _FirVerificare(object):
 
 
 def _pornesteFir(tinta, fir):
-	"""Firul nou fara asteptarea pornirii lui: threading.Thread.start asteapta ca firul nou sa primeasca lacatul Python, iar
-	cat il tine alt fir, interfata sta (FRD, ca HdsStareOsd.Cititor). Probele il pot inlocui."""
+	"""New thread without waiting for its start: threading.Thread.start waits for the new thread to receive the Python lock, and while
+	another thread holds it, the interface hangs (FRD, like HdsStareOsd.Reader). Probes can replace it."""
 	_fire_joase.start_new_thread(tinta, (fir,))
 
 
 def _cereVerificarea(categorie, nume, cale, cheie, sem, usor=None, reia=False):
-	"""pune pluginul la coada firului de verificare (o data) si porneste firul, daca nu ruleaza. sem None: semnatura o afla
-	firul (FRD), cu semnul usor `usor` pentru memoria _semnaturi. Firul porneste fara threading.Thread.start (MI8: start
-	astepta lacatul Python, o data pe citirea listei cand firul nu rula)."""
+	"""puts the plugin in the verification thread queue (once) and starts the thread, if it's not running. sem None: signature is found by the
+	thread (FRD), with the light sign `usor` for the _signatures memory. The thread starts without threading.Thread.start (MI8: start was
+	waiting for the Python lock, once per list read when the thread wasn't running)."""
 	fir_nou = None
 	with _lacat:
 		if _inchideTraducerile:
@@ -2466,7 +2498,7 @@ def _cereVerificarea(categorie, nume, cale, cheie, sem, usor=None, reia=False):
 
 
 def _lucreaza(fir=None):
-	"""firul de verificare: pluginurile din coada, unul cate unul; nimic din enigma (numai fisiere si STARE)"""
+	"""verification thread: plugins from the queue, one by one; nothing from enigma (only files and STATE)"""
 	try:
 		try:
 			threading.current_thread().name = NUME_FIR
@@ -2477,7 +2509,7 @@ def _lucreaza(fir=None):
 		except (AttributeError, OSError):
 			pass
 		if INTARZIERE_FUNDAL_S > 0 and not any(len(c) < 3 for c in list(_cereriCadere.values())):
-			# TRD6: dupa o cadere la rulare omul asteapta pluginul tradus; asteptarea e numai pentru pornirea interfetei
+			# TRD6: after a runtime crash the user waits for the translated plugin; the wait is only for the interface boot
 			time.sleep(INTARZIERE_FUNDAL_S)
 		while True:
 			with _lacat:
@@ -2507,11 +2539,11 @@ def _verificaInFundal(categorie, nume, cale, cheie, sem, usor=None):
 		cerere_import = _cereriImportTraducere.pop(cheie, None)
 		cerere_cadere = _cereriCadere.pop(cheie, None)
 	if cerere_cadere is not None and cerere_import is None:
-		# TRD6: cadere "python2" la rulare: tot pluginul, si fisierele care se compileaza in Python 3 (traduceDupaCadere)
+		# TRD6: crash "python2" at runtime: the whole plugin, and files that compile in Python 3 (traduceDupaCadere)
 		if not motorDisponibil():
-			# fara python3-fissix cererea ramane (si mesajul promis); prima data rezultatul FARA_MOTOR ajunge la dupaImport,
-			# care cere motorul (Components/HdsModuleLipsa.py); citirea listei de dupa instalare o ia de aici, fara alta cadere.
-			# Urmatoarele treceri fara motor nu mai publica nimic (fara citiri ale listei in bucla).
+			# without python3-fissix the request remains (and the promised message); first the FARA_MOTOR result reaches dupaImport,
+			# which requests the engine (Components/HdsModuleLipsa.py); the list reading after installation starts from here, without
+			# another crash. Subsequent passes without the engine publish nothing (no loop list readings).
 			with _lacat:
 				if not _inchideTraducerile and cheie in _cadereAnunt:
 					_cereriCadere[cheie] = cerere_cadere[:2] + ("motor",)
@@ -2519,7 +2551,7 @@ def _verificaInFundal(categorie, nume, cale, cheie, sem, usor=None):
 						_fundal["traduse"][cheie] = (Rezultat(FARA_MOTOR), cerere_cadere[:2])
 						_fundal["gasite"].append(cheie)
 			return
-		# pluginul s-a incarcat in Python 3: regula de acum (tot=None), deci fisierele lui de Python 3 raman neatinse
+		# the plugin loaded in Python 3: current rule (all=None), so its Python 3 files remain untouched
 		_jurnal("%s/%s: cadere Python 2 la rulare (%s): traduc partile vechi ale pluginului" % (categorie, nume, cerere_cadere[1]))
 		_traduceInFundal(categorie, nume, cale, cheie, cerere_cadere[:2])
 		return
@@ -2531,8 +2563,8 @@ def _verificaInFundal(categorie, nume, cale, cheie, sem, usor=None):
 				_fundal["traduse"][cheie] = (Rezultat("nativ_incompatibil", detalii=nativ), None)
 				_fundal["gasite"].append(cheie)
 		return
-	# Directorul cu numai plugin.py2 nu ajunge la import. Istoria coerenta este dovada,
-	# nu exceptia importului si nici simpla prezenta a unei copii cu sufixul .py2.
+	# A directory with only plugin.py2 does not reach import. Consistent history is the proof,
+	# not the import exception nor the simple presence of a copy with the .py2 suffix.
 	if PROCES and not _lucrareExtensiiActiva() and _surseLipsa(cale, _citesteStare()):
 		_jurnal("%s/%s: refac numai sursele generate lipsa; integritatea fisierelor auxiliare ramane neverificata" %
 			(categorie, nume))
@@ -2551,8 +2583,8 @@ def _verificaInFundal(categorie, nume, cale, cheie, sem, usor=None):
 		return
 	proaspata = semnatura(cale)
 	if proaspata != sem:
-		# FRD: semnatura se afla aici, nu pe firul care citeste lista (sem None: prima data; alta: pluginul s-a schimbat de la
-		# cerere, si un .py schimbat fara plugin.py); memoria se face din nou, apoi ce stie STARE pentru semnatura de acum
+		# FRD: signature is found here, not on the thread reading the list (None sign: first time; other: plugin changed since
+		# request, and a .py changed without plugin.py); memory is rebuilt, then what STATE knows for the current signature
 		sem = proaspata
 		with _lacat:
 			_semnaturi[cheie] = (usor, sem)
@@ -2561,8 +2593,8 @@ def _verificaInFundal(categorie, nume, cale, cheie, sem, usor=None):
 			return
 	else:
 		stare = _citesteStare()
-	# DAB0712A: programele traduse inainte cu `from . import` (pluginul se incarca, numai programul cadea): importurile absolute la
-	# loc; fisierele scrise schimba semnatura, iar verificarea merge mai departe cu semnatura noua
+	# DAB0712A: programs translated before with `from . import` (plugin loads, only the program crashed): absolute imports restored;
+	# written files change the signature, and verification proceeds with the new signature
 	if ((stare.get("pluginuri") or {}).get(cheie) or {}).get("stare") == TRADUS and refaProgrameleTraduse(cale):
 		sem = semnatura(cale)
 		with _lacat:
@@ -2570,7 +2602,7 @@ def _verificaInFundal(categorie, nume, cale, cheie, sem, usor=None):
 		stare = _citesteStare()
 	semn = _semnPastrat(stare, cheie, sem)
 	if semn is not None:
-		# semnul gasit inainte (alta citire, alta pornire a interfetei): traducerea tot aici (FRZ 0.7.7)
+		# sign found before (another read, another interface boot): translation still here (FRZ 0.7.7)
 		_traduceInFundal(categorie, nume, cale, cheie, semn)
 		return
 	gata = [_progres(stare, cheie, sem)]
@@ -2604,16 +2636,16 @@ def _verificaInFundal(categorie, nume, cale, cheie, sem, usor=None):
 		_traduceInFundal(categorie, nume, cale, cheie, semn)
 
 
-# PLG 0.7.7 (masurat pe Octagonul SF8008 de proba, cu GT IPTV Player Pro 1.9.4 instalat): ast.parse e un apel C care tine lacatul
-# Python cat analizeaza. Pe firul de verificare fisierele mari ale lui GTI (main.py 376 KB: 1,79 s pe ARM, inca 4 peste 1 s)
-# opreau firul interfetei de 8-9 ori cate 1-3 s in cele 45-60 s ale verificarii (o data dupa instalare, actualizare sau
-# actualizarea imaginii). Acum verificarea din sursa merge intr-un proces python3 separat (nice 10, alt interpretor, fara
-# lacatul lui enigma2; ~37 MB de memorie cat tine, masurat pe GTI): firul de verificare doar citeste ce scrie procesul (pasii,
-# pentru progres, si semnul). Fara python3, cand procesul nu porneste sau nu scrie semnul, verificarea merge pe fir, ca pana
-# acum. Traducerea (numai pluginurile chiar scrise in Python 2, rare) ramane pe firul de verificare.
-PYTHON3 = "/usr/bin/python3"      # niciodata sys.executable: in enigma2 nu e un interpretor
+# PLG 0.7.7 (measured on test Octagon SF8008, with GT IPTV Player Pro 1.9.4 installed): ast.parse is a C call that holds the Python
+# lock while analyzing. On the verification thread, GTI's large files (main.py 376 KB: 1.79 s on ARM, 4 more over 1 s) stopped
+# the interface thread 8-9 times for 1-3 s each during the 45-60 s of verification (once after install, update, or image
+# update). Now source verification runs in a separate python3 process (nice 10, different interpreter, without the enigma2
+# lock; ~37 MB memory while running, measured on GTI): the verification thread only reads what the process writes (steps, for progress,
+# and the sign). Without python3, when the process doesn't start or write the sign, verification runs on the thread, as before.
+# Translation (only plugins actually written in Python 2, rare) remains on the verification thread.
+PYTHON3 = "/usr/bin/python3"      # never sys.executable: in enigma2 it is not an interpreter
 PROCES = True
-TIMP_PROCES_IN_PLUS_S = 60.0      # procesul se opreste singur la TIMP_FUNDAL_S; dupa inca atat il opreste firul
+TIMP_PROCES_IN_PLUS_S = 60.0      # the process stops by itself at TIMP_FUNDAL_S; after that much more the thread stops it
 _COPIL = """import json, os, sys
 radacina, cale, de_la, timp, parinte = sys.argv[1], sys.argv[2], int(sys.argv[3]), float(sys.argv[4]), int(sys.argv[5])
 try:
@@ -2637,8 +2669,8 @@ sys.stdout.flush()
 
 
 def _semneInProces(cale, timp_maxim, de_la, la_pas):
-	"""semneStatice intr-un proces python3 separat: (True, semnul) sau (False, None) cand nu s-a putut (verificarea merge atunci
-	pe fir). la_pas(n) se cheama pe firul acesta, pe masura ce procesul scrie pasii."""
+	"""semneStatice in a separate python3 process: (True, sign) or (False, None) when it failed (the check then runs on the
+	thread). la_pas(n) is called on this thread as the process writes the steps."""
 	if not PROCES or not os.access(PYTHON3, os.X_OK):
 		return False, None
 	import subprocess
@@ -2710,9 +2742,9 @@ _publicariGata = {}
 _importuriDeActivat = set()
 _asteaptaActivarea = set()
 _cereriImportTraducere = {}
-# TRD6 (MI9): caderile cu cauza "python2" la rulare (Components/HdsPluginExtern.py). _cereriCadere: cheie -> semnul, pentru
-# firul de verificare (traducerea intregului plugin); _cadereCerute: cheile cerute in sesiunea interfetei (o data pe plugin);
-# _cadereAnunt: cheile care asteapta mesajul pentru om dupa traducere (dupaImport, pe firul interfetei)
+# TRD6 (MI9): crashes with cause "python2" at runtime (Components/HdsPluginExtern.py). _crashRequests: key -> sign, for the check
+# thread (translation of the entire plugin); _crashRequested: keys requested in the interface session (once per plugin); _crashAnnounce:
+# keys waiting for the message for the user after translation (dupaImport, on the interface thread)
 _cereriCadere = {}
 _cadereCerute = set()
 _cadereAnunt = {}
@@ -2723,7 +2755,7 @@ _REIMPORT = "reimport-verificat"
 
 
 class _SchimbariPlugin:
-	"""Notificari ale nucleului, fara citiri de disc la interogarea de pe interfata."""
+	"""Kernel notifications, without disk reads on interface query."""
 	def __init__(self, cale, recursiv=True):
 		import ctypes
 		self.maner = None
@@ -2791,7 +2823,7 @@ class _SchimbariPlugin:
 			import struct
 			try:
 				for _lot in range(4):
-					# Coada de evenimente a nucleului, nu fisierele pluginului.
+					# Kernel event queue, not plugin files.
 					date = os.read(self.maner, 65536)
 					if not date:
 						self.schimbare = True
@@ -2814,7 +2846,7 @@ class _SchimbariPlugin:
 		return self.schimbare
 
 	def inchide(self):
-		# Firul interfetei semnaleaza doar; eliberarea nativa poate astepta discul.
+		# Interface thread only signals; native release may wait for disk.
 		self.terminat.set()
 		if self.program is not None:
 			self.program.inchide()
@@ -2839,7 +2871,7 @@ class _SchimbariPlugin:
 
 
 def _pazesteImportul(notificari):
-	"""Numai in fundal: CM3 si notificari pana la consumul de pe principal."""
+	"""Only in background: CM3 and notifications until consumption on the main one."""
 	import importlib
 	HdsPluginExtern = importlib.import_module("Components.HdsPluginExtern")
 	if HdsPluginExtern.imagineSchimbataPeDisc():
@@ -2847,16 +2879,16 @@ def _pazesteImportul(notificari):
 	try:
 		cale = os.readlink(getattr(HdsPluginExtern, "EXECUTABIL_PORNIT", "/proc/self/exe"))
 	except (OSError, ValueError, NotImplementedError):
-		# Pe PC nu ruleaza enigma2; contractul CM3 ramane acelasi.
+		# On PC enigma2 does not run; the CM3 contract remains the same.
 		cale = ""
 	if os.path.basename(cale.removesuffix(" (deleted)")) == "enigma2":
 		notificari.program = _SchimbariPlugin(os.path.dirname(cale.removesuffix(" (deleted)")), recursiv=False)
-	# Acopera si inlocuirea programului dinaintea armarii notificarii.
+	# Also covers replacing the program before arming the notification.
 	return not HdsPluginExtern.imagineSchimbataPeDisc()
 
 
 def _amprentaTraducere(cale):
-	"""Metadate precise, inclusiv originale si module native; fara urmarit legaturi."""
+	"""Precise metadata, including originals and native modules; no link tracking."""
 	rez = []
 	if os.path.islink(cale) or not os.path.isdir(cale):
 		raise OSError("dosarul pluginului nu este sigur")
@@ -2880,7 +2912,7 @@ def _amprentaTraducere(cale):
 
 
 def anuleazaTraducerea(cale=None):
-	"""Anuleaza o cerere sau inchide traducerile; copilul este oprit si cules."""
+	"""Cancels a request or closes translations; the child is stopped and reaped."""
 	global _inchideTraducerile
 	cheie = _cheie(cale) if cale is not None else None
 	anulate = []
@@ -2944,18 +2976,18 @@ T._pregatesteTraducerea(sys.argv[3], float(sys.argv[4]), int(sys.argv[5]))
 
 
 def _dovadaImport(exc, cale):
-	"""Pe firul de lucru: numai sintaxa intrarii, fara presupuneri despre dependente."""
+	"""On the worker thread: only input syntax, no assumptions about dependencies."""
 	sintaxa = []
 	intrari = {os.path.abspath(os.path.join(cale, n)) for n in ("plugin.py", "__init__.py")}
 	for eroare in _lant(exc):
-		# Un modul conditionat poate sa nu mai fie importat dupa actualizare.
+		# A conditional module may no longer be imported after an update.
 		if isinstance(eroare, SyntaxError) and eroare.filename and os.path.abspath(eroare.filename) in intrari:
 			sintaxa.append(eroare.filename)
 	return {"sintaxa": sintaxa}
 
 
 def _importNeschimbat(cale, dovada):
-	"""Numai in copil: sintaxa actuala; stiva nu confirma modulele deja importate."""
+	"""Only in child: current syntax; stack does not confirm already imported modules."""
 	def citeste(f):
 		if not _subDosar(f, cale) or os.path.islink(f):
 			raise OSError("sursa importului nu este sigura")
@@ -2965,7 +2997,7 @@ def _importNeschimbat(cale, dovada):
 			raise OSError("sursa importului este prea mare")
 		return compile(date, f, "exec", dont_inherit=True)
 	try:
-		# O eroare de sintaxa veche nu este dovada despre versiunea de acum.
+		# An old syntax error is not proof of the current version.
 		for f in dovada["sintaxa"]:
 			try:
 				citeste(f)
@@ -2978,10 +3010,10 @@ def _importNeschimbat(cale, dovada):
 
 
 def _pregatesteTraducerea(dosar, timp, parinte):
-	"""Intrarea copilului izolat: resurse limitate, numai analiza sursei."""
+	"""Isolated child input: limited resources, only source analysis."""
 	import math
 	if sys.platform.startswith("linux"):
-		# Kernelul opreste copilul si daca parintele moare in timpul unui apel C.
+		# The kernel stops the child even if the parent dies during a C call.
 		import ctypes
 		import signal
 		if ctypes.CDLL(None, use_errno=True).prctl(1, signal.SIGKILL, 0, 0, 0) != 0:
@@ -2996,7 +3028,7 @@ def _pregatesteTraducerea(dosar, timp, parinte):
 		resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 		os.nice(max(0, NICE_FUNDAL - os.nice(0)))
 	except ImportError:
-		pass  # PC Windows: termenul este impus si de parinte.
+		pass  # Windows PC: the term is also imposed by the parent.
 	def paznic():
 		limita = time.monotonic() + timp
 		while time.monotonic() < limita and os.getppid() == parinte:
@@ -3015,7 +3047,7 @@ def _pregatesteTraducerea(dosar, timp, parinte):
 	tot = cerere["tot"]
 	dovada = cerere.get("import")
 	if dovada is not None:
-		# La o cerere depasita ramane numai analiza sursei actuale.
+		# For an outdated request only current source analysis remains.
 		tot = True if _importNeschimbat(cale, dovada) else None
 	if cerere.get("fara_traducere"):
 		r = Rezultat(NIMIC)
@@ -3045,7 +3077,7 @@ def _pregatesteTraducerea(dosar, timp, parinte):
 
 
 def _aplicaTraducerea(cale, dosar, date, amprenta, cerere):
-	"""Pe firul de lucru: verificare din nou, scrieri atomice, revenire la eroare."""
+	"""On the worker thread: re-verification, atomic writes, return to error."""
 	if cerere["anulat"].is_set() or _amprentaTraducere(cale) != amprenta:
 		return False
 	if "stare_recuperare" in cerere and (_lucrareExtensiiActiva() or intrare(cale) != cerere["stare_recuperare"]):
@@ -3080,7 +3112,7 @@ def _aplicaTraducerea(cale, dosar, date, amprenta, cerere):
 				raise OSError("traducere anulata")
 			if "stare_recuperare" in cerere and _lucrareExtensiiActiva():
 				raise OSError("recuperarea asteapta instalarea sau stergerea extensiilor")
-			# Actualizarea pluginului nu este suprascrisa nici intre doua scrieri.
+			# Plugin update is not overwritten even between two writes.
 			if _citesteOptional(f) != actual:
 				raise OSError("plugin schimbat")
 			scrise.append((f, actual, tradus, rezerva, original))
@@ -3096,7 +3128,7 @@ def _aplicaTraducerea(cale, dosar, date, amprenta, cerere):
 			raise OSError("traducere anulata")
 		if "stare_recuperare" in cerere and (_lucrareExtensiiActiva() or intrare(cale) != cerere["stare_recuperare"]):
 			raise OSError("starea recuperarii s-a schimbat")
-		# Nu publica o traducere daca alt fisier a fost actualizat la aplicare.
+		# Do not publish a translation if another file was updated upon application.
 		atinse = set(os.path.relpath(f, cale) for f, _a, _o, _t, _r in plan)
 		atinse.update(n + "2" for n in list(atinse))
 		atinse.update(n[:-3] + ext for n in list(atinse) if n.endswith(".py") for ext in (".pyc", ".pyo"))
@@ -3142,7 +3174,7 @@ def _aplicaTraducerea(cale, dosar, date, amprenta, cerere):
 
 
 def _traduceInProces(cale, timp, tot=None, echec=None, importa=None, verificat=None, forteaza=False):
-	"""Un copil per plugin; fara reluarea muncii grele pe fir la eroare."""
+	"""One child per plugin; no re-doing heavy work on the thread on error."""
 	import subprocess
 	import tempfile
 	import importlib.util
@@ -3167,8 +3199,8 @@ def _traduceInProces(cale, timp, tot=None, echec=None, importa=None, verificat=N
 			return None
 		dovada = _dovadaImport(echec, cale) if echec is not None and verificat is None else None
 		if dovada is not None and not dovada["sintaxa"]:
-			# Numai cache regenerabil; importul nou trebuie sa citeasca sursa actuala.
-			# Pregatirea nu necesita un copil si ramane pe firul de lucru.
+			# Only regenerable cache; new import must read current source. Preparation
+			# does not require a child and remains on the worker thread.
 			fisiere = _fisierePy(cale)
 			if len(fisiere) > MAX_FISIERE:
 				return None
@@ -3239,10 +3271,10 @@ def _traduceInProces(cale, timp, tot=None, echec=None, importa=None, verificat=N
 
 
 def _traduceInFundal(categorie, nume, cale, cheie, semn, tot=None, echec=None, importa=None, verificat=None, forteaza=False):
-	"""Pe firul de verificare (FRZ 0.7.7): traducerea pluginului cu semnul gasit. Rezultatul ramane in _fundal["traduse"] pana la
-	citirea listei ceruta de pompa, cand dupaImport (pe firul interfetei) face numai ce cere enigma: modulul tradus importat din
-	nou, ori cererea motorului (python3-fissix). Semnatura fisierelor traduse se tine minte aici, ca dupaImport sa nu mai ceara
-	nimic dupa aceea."""
+	"""On the check thread (FRZ 0.7.7): plugin translation with the found sign. The result remains in _background["translated"] until the list
+	reading requested by the pump, when dupaImport (on the interface thread) does only what enigma requires: the translated module imported again,
+	or the engine request (python3-fissix). The signature of the translated files is remembered here, so that dupaImport does not request anything
+	else afterwards."""
 	t0 = time.monotonic()
 	if PROCES:
 		gata = _traduceInProces(cale, TIMP_TRADUCERE_FUNDAL_S, tot=tot, echec=echec,
@@ -3255,7 +3287,7 @@ def _traduceInFundal(categorie, nume, cale, cheie, semn, tot=None, echec=None, i
 				if _proceseTraducere.get(cheie) is gata[4]:
 					_proceseTraducere.pop(cheie, None)
 		elif cheie in _cadereAnunt:
-			# TRD6: traducerea ceruta dupa o cadere nu s-a facut (procesul, timpul): omul afla, la citirea listei, ca nu s-a putut
+			# TRD6: translation requested after a crash did not happen (process, time): the user finds out, at list read, that it was not possible
 			with _lacat:
 				if not _inchideTraducerile and cheie not in _anulateTraducere:
 					_fundal["traduse"][cheie] = (Rezultat(NETRADUS, motiv="traducerea nu s-a terminat"), semn)
@@ -3267,7 +3299,7 @@ def _traduceInFundal(categorie, nume, cale, cheie, semn, tot=None, echec=None, i
 		_jurnal("%s/%s: traducerea din fundal a cazut: %r" % (categorie, nume, e))
 		return
 	if r.stare == FARA_MOTOR:
-		# ca inainte: verificarea se reia dupa ce vine python3-fissix (semnul se uita, pluginul ramane cum s-a incarcat)
+		# as before: verification resumes after python3-fissix arrives (sign is forgotten, plugin remains as loaded)
 		_tineMinteVerdict(cheie, semnatura(cale), None)
 		_uitaVerificarea(cale)
 		with _lacat:
@@ -3287,11 +3319,11 @@ def _traduceInFundal(categorie, nume, cale, cheie, semn, tot=None, echec=None, i
 	_jurnal("%s/%s: tradus in fundal: %s (%.1f s)" % (categorie, nume, r.stare, time.monotonic() - t0))
 	with _lacat:
 		_fundal["traduse"][cheie] = (r, semn)
-		_fundal["gasite"].append(cheie)     # pompa citeste lista din nou; dupaImport importa pluginul tradus
+		_fundal["gasite"].append(cheie)     # the pump reads the list again; dupaImport imports the translated plugin
 
 
 def _pornestePompa():
-	"""ceasul de pe firul interfetei (facut numai acolo) care, dupa un semn gasit in fundal, citeste din nou lista pluginurilor"""
+	"""the clock on the interface thread (created only there) which, after a sign found in the background, reads the plugin list again"""
 	if not _ePrincipal():
 		return
 	try:
@@ -3303,16 +3335,16 @@ def _pornestePompa():
 		if not _fundal["pompa"].isActive():
 			_fundal["pompa"].start(PAS_POMPA_MS, False)
 	except Exception as e:
-		# pe PC (fara enigma) probele cheama pompa() de mana
+		# on PC (without enigma) probes call pump() manually
 		_fundal["pompa"] = None
 		if not isinstance(e, ImportError):
 			_jurnal("ceasul verificarii: %r" % (e,))
 
 
 def _recitesteLista():
-	"""numai citirea listei (ca reincarcaPluginuri dupa opkg, dar fara curatarea locurilor orfane, care sterge fisiere).
-	0.7.7 (UPD): nu cand programul imaginii s-a schimbat pe disc sub interfata (pluginurile noi ar cadea in procesul vechi;
-	traducerea se face la pornirea urmatoare)"""
+	"""only list reading (like reincarcaPluginuri after opkg, but without cleaning orphaned locations, which deletes files).
+	0.7.7 (UPD): not when the image program has changed on disk under the interface (new plugins would crash in the old process;
+	translation happens at the next boot)"""
 	import importlib
 	from Components.HdsPluginExtern import imagineSchimbataPeDisc
 	if imagineSchimbataPeDisc():
@@ -3323,7 +3355,7 @@ def _recitesteLista():
 	from Components import HdsModuleLipsa
 	sesiune = HdsModuleLipsa._stare.get("sesiune")
 	if _asteaptaActivarea and sesiune is None:
-		# Importul de control nu pastreaza in cache o versiune pana la sesiune.
+		# Control import does not cache a version until the session.
 		for cale in list(_asteaptaActivarea):
 			prefix = "Plugins." + ".".join(cale.replace("\\", "/").split("/")[-2:])
 			_scoateModulele(prefix, cale)
@@ -3333,7 +3365,7 @@ def _recitesteLista():
 	importlib.invalidate_caches()
 	plugins.readPluginList(resolveFilename(SCOPE_PLUGINS))
 	if cai:
-		# needsRestart=False intra deja in lista; si el trebuie sa primeasca SESSIONSTART.
+		# needsRestart=False already enters the list; it too must receive SESSIONSTART.
 		for cale in cai:
 			noi = [p for p in plugins.pluginList if p.path == cale and p not in inainte]
 			amanati = plugins.amanateToate.setdefault(cale, [])
@@ -3344,7 +3376,7 @@ def _recitesteLista():
 
 
 def _valideazaPublicarea(fir):
-	"""Disc numai in fundal; pompa primeste doar rezultatul din memorie."""
+	"""Disk only in background; pump receives only the result from memory."""
 	cheie, publicare = fir.publicare
 	cale, semn, gata = publicare
 	r, intrare_noua, amprenta, sem, cerere = gata
@@ -3373,7 +3405,7 @@ def _valideazaPublicarea(fir):
 				_actualizeaza(confirma)
 			else:
 				_punePlugin(cheie, intrare_noua)
-			# Scrierea existenta jurnalizeaza erorile; recitirea confirma rezultatul.
+			# Existing writing logs errors; re-reading confirms the result.
 			if _citesteStare()["pluginuri"].get(cheie) != intrare_noua:
 				raise OSError("starea traducerii nu a fost salvata")
 		if r.stare == FARA_MOTOR:
@@ -3395,8 +3427,8 @@ def _valideazaPublicarea(fir):
 	finally:
 		if notificari is not None:
 			if publicat:
-				# Windows anuleaza notificarea cand firul care a creat-o se termina.
-				# Firul asteapta numai consumul pompei, cu un termen propriu.
+				# Windows cancels the notification when the thread that created it ends. The
+				# thread waits only for the pump's consumption, with its own term.
 				if not notificari.terminat.wait(60):
 					cerere["anulat"].set()
 			notificari.elibereaza()
@@ -3423,9 +3455,9 @@ def _valideazaPublicarea(fir):
 
 
 def pompa(reciteste=None):
-	"""Pe firul interfetei: dupa semnele gasite in fundal, lista pluginurilor se citeste din nou (PluginComponent.
-	readPluginList, ca dupa opkg): dupaImport gaseste semnul in STARE, traduce si importa din nou pe loc. Intoarce True cand a
-	cerut citirea. Ceasul se opreste cand firul s-a terminat si nu mai e nimic de facut."""
+	"""On the interface thread: after the signs found in the background, the plugin list is read again (PluginComponent.
+	readPluginList, like after opkg): dupaImport finds the sign in STATE, translates and imports again on the spot. Returns True when it requested
+	the reading. The clock stops when the thread has finished and there is nothing left to do."""
 	if PROCES and not _ePrincipal():
 		return False
 	with _lacat:
@@ -3458,15 +3490,15 @@ def pompa(reciteste=None):
 			notificari.inchide()
 			continue
 		if r.stare == _REIMPORT:
-			# Importul si obiectele Enigma2 raman numai pe firul principal.
-			# Modulele vechi din cache nu pot confirma noua versiune a dependentei.
+			# Import and Enigma2 objects remain only on the main thread. Old
+			# modules in cache cannot confirm the new version of the dependency.
 			try:
 				prefix = "Plugins." + ".".join(cheie.replace("\\", "/").split("/")[-2:])
 				_scoateModulele(prefix, cale)
 				fara_cache = sys.dont_write_bytecode
 				try:
 					sys.dont_write_bytecode = True
-					# Curatarea cache-ului poate lasa timp unei actualizari opkg.
+					# Cache cleaning can leave time for an opkg update.
 					if cerere["anulat"].is_set() or notificari.schimbat():
 						cerere["anulat"].set()
 						notificari.inchide()
@@ -3491,7 +3523,7 @@ def pompa(reciteste=None):
 				continue
 			r = Rezultat(NIMIC)
 		if r.stare == FARA_MOTOR and "stare_recuperare" in cerere:
-			# Fara plugin.py nu exista un import care sa ceara motorul lipsa.
+			# Without plugin.py there is no import to request the missing engine.
 			categorie, nume = cheie.replace("\\", "/").split("/")[-2:]
 			_dupaTraducere(categorie, nume, cale, None, lambda: None, r)
 		with _lacat:
@@ -3522,7 +3554,7 @@ def pompa(reciteste=None):
 	except Exception as e:
 		_jurnal("citirea listei dupa verificare: %r" % (e,))
 	finally:
-		# Rezultatele validate sunt valabile numai pentru aceasta citire a listei.
+		# Validated results are valid only for this list read.
 		with _lacat:
 			for cheie, _publicare in pregatite:
 				_fundal["traduse"].pop(cheie, None)
@@ -3531,7 +3563,7 @@ def pompa(reciteste=None):
 
 
 def _iaTraducerea(cale, cheie):
-	"""Consuma in memorie rezultatul verificat de firul de lucru pentru aceasta citire."""
+	"""Consumes in memory the result verified by the worker thread for this read."""
 	with _lacat:
 		gata = _fundal["traduse"].pop(cheie, None)
 	if gata is not None and len(gata) > 2 and gata[2].schimbat():
@@ -3540,11 +3572,11 @@ def _iaTraducerea(cale, cheie):
 
 
 def dupaImport(categorie, nume, cale, plugin, importa):
-	"""Din Components/PluginComponent.py, dupa un import reusit: un plugin extern al carui cod de Python 2 e numai in functii (cade
-	abia la deschidere) se recunoaste din sursa, o singura data pe versiunea fisierelor (semnatura in STARE), se traduce si se
-	importa din nou. Intoarce modulul de folosit; arunca exceptia celui de-al doilea import daca pluginul tradus cade la import.
-	Pe receptor (FUNDAL) recunoasterea merge pe firul de verificare: pluginul ramane cum s-a incarcat, iar semnul gasit acolo se
-	traduce la citirea urmatoare a listei (ceruta singura, vezi pompa)."""
+	"""From Components/PluginComponent.py, after a successful import: an external plugin whose Python 2 code is only in functions
+	(crashes only upon opening) is recognized from source, once per file version (signature in STATE), translated and re-imported.
+	Returns the module to use; throws the second import exception if the translated plugin crashes on import. On the receiver
+	(BACKGROUND) recognition runs on the verification thread: the plugin remains as loaded, and the sign found there is
+	translated at the next list read (requested by itself, see pump)."""
 	try:
 		if _pluginImagine(categorie, nume):
 			return plugin
@@ -3557,12 +3589,12 @@ def dupaImport(categorie, nume, cale, plugin, importa):
 	except Exception as e:
 		_jurnal("%s/%s: verificarea a cazut: %r" % (categorie, nume, e))
 		return plugin
-	# Eroarea reimportului apartine incarcatorului, inclusiv dependenta lipsa.
+	# Re-import error belongs to the loader, including missing dependency.
 	if gata is not None:
 		return _dupaTraducere(categorie, nume, cale, plugin, importa, gata[0])
 	try:
 		if FUNDAL and _cheie(cale) in _cereriCadere:
-			# TRD6: o cerere dupa cadere care asteapta motorul (python3-fissix) se reia la fiecare citire a listei
+			# TRD6: a request after a crash waiting for the engine (python3-fissix) resumes at every list read
 			_cereVerificarea(categorie, nume, cale, _cheie(cale), None)
 			return plugin
 		if FUNDAL and PROCES:
@@ -3571,7 +3603,7 @@ def dupaImport(categorie, nume, cale, plugin, importa):
 			return plugin
 		cheie = _cheie(cale)
 		if FUNDAL:
-			# FRD: pe firul care citeste lista numai statul lui plugin.py; semnatura vine din memoria facuta de firul de verificare
+			# FRD: on the thread reading the list only plugin.py stat; signature comes from memory made by the verification thread
 			usor = _semnUsor(st_plugin)
 			tinut = _semnaturi.get(cheie)
 			if tinut is None or tinut[0] != usor:
@@ -3580,20 +3612,20 @@ def dupaImport(categorie, nume, cale, plugin, importa):
 			sem = tinut[1]
 		else:
 			sem = semnatura(cale)
-		# PLG 0.7.7: STARE (JSON pe memoria interna) se citeste abia aici, nu pentru fiecare plugin strain la fiecare citire a listei:
-		# la pornirea interfetei memoria semnaturilor e goala, deci pe firul interfetei nu se mai citeste nimic din STARE
+		# PLG 0.7.7: STATE (JSON on internal memory) is read only here, not for every foreign plugin at every list read: at
+		# interface boot the signature memory is empty, so nothing is read from STATE on the interface thread
 		stare = _citesteStare()
 		if stare.setdefault("verificate", {}).get(cheie) == sem:
 			return plugin
 		semn = _semnPastrat(stare, cheie, sem)
 		if FUNDAL:
-			# fara semn: verificarea; cu semnul pastrat (gasit inainte): traducerea; amandoua pe firul de verificare (FRZ 0.7.7)
+			# no sign: verification; with sign kept (found before): translation; both on the verification thread (FRZ 0.7.7)
 			_cereVerificarea(categorie, nume, cale, cheie, sem, tinut[0])
 			return plugin
 		if semn is None:
 			semn = _verificaPeLoc(categorie, nume, cale, cheie, sem, stare)
 			if semn is TIMP_DEPASIT:
-				return plugin       # oprita de timp, nu terminata: se reia la citirea urmatoare, de unde a ramas
+				return plugin       # stopped by time, not finished: resumes at the next read, from where it left off
 			if semn is None:
 				_tineMinteVerdict(cheie, sem, None)
 				return plugin
@@ -3601,7 +3633,7 @@ def dupaImport(categorie, nume, cale, plugin, importa):
 		r = traduceDosar(cale)
 		_tineMinteVerdict(_cheie(cale), semnatura(cale), None)
 		with _lacat:
-			_semnaturi.pop(_cheie(cale), None)   # fisierele traduse au alta semnatura: firul o afla la citirea urmatoare
+			_semnaturi.pop(_cheie(cale), None)   # translated files have a different signature: the thread finds it at the next read
 	except Exception as e:
 		_jurnal("%s/%s: verificarea a cazut: %r" % (categorie, nume, e))
 		return plugin
@@ -3611,11 +3643,11 @@ def dupaImport(categorie, nume, cale, plugin, importa):
 
 
 def traduceDupaCadere(categorie, nume, cale, exc):
-	"""TRD6 (MI9): din Components/HdsPluginExtern.py, pe firul enigma2, la o eroare cu cauza "python2" la rulare intr-un plugin
-	extern care s-a incarcat (o parte scrisa in Python 2 pe care traducerea de la incarcare n-a prins-o). Numai cererea: tot
-	pluginul se traduce pe firul de verificare (traduceDosar cu regula de acum: partea de Python 3 neatinsa), pompa cere citirea listei, dupaImport importa pluginul
-	tradus si abia atunci omul primeste mesajul (HdsPluginExtern.anuntaTraducere). O data pe plugin in sesiunea interfetei.
-	Fara disc pe firul care cheama. True cand cererea e la coada (mesajul va veni), altfel False. Nu arunca."""
+	"""TRD6 (MI9): from Components/HdsPluginExtern.py, on the enigma2 thread, at an error with cause "python2" at runtime in an external
+	plugin that loaded (a part written in Python 2 that the load-time translation didn't catch). Request only: the whole plugin is
+	translated on the check thread (traduceDosar with the current rule: Python part 3 untouched), the pump requests the list reading, dupaImport imports the translated plugin and
+	only then does the user receive the message (HdsPluginExtern.anuntaTraducere). Once per plugin in the interface session. No disk
+	on the calling thread. True when the request is queued (the message will come), otherwise False. Do not throw."""
 	try:
 		if not FUNDAL or _pluginImagine(categorie, nume):
 			return False
@@ -3630,9 +3662,9 @@ def traduceDupaCadere(categorie, nume, cale, exc):
 		_cereVerificarea(categorie, nume, cale, cheie, None, reia=True)
 		with _lacat:
 			la_coada = _fundal["acum"] == cheie or any(c[3] == cheie for c in _fundal["coada"])
-			# luata deja de fir: nu mai e aceeasi cerere (scoasa sau pusa inapoi ca asteptare de motor)
+			# already taken by the thread: it is not the same request (removed or put back as engine wait)
 			if not la_coada and _cereriCadere.get(cheie) is cerere:
-				# alta lucrare pe acelasi plugin (traducere, validare): cererea nu intra; o cadere urmatoare o poate face
+				# other work on the same plugin (translation, validation): request does not enter; a subsequent crash may do it
 				_cereriCadere.pop(cheie, None)
 				_cadereAnunt.pop(cheie, None)
 				_cadereCerute.discard(cheie)
@@ -3644,7 +3676,7 @@ def traduceDupaCadere(categorie, nume, cale, exc):
 
 
 def _anuntaCadere(cale, tradus):
-	"""TRD6: mesajul pentru om dupa traducerea ceruta de o cadere (pe firul interfetei, din _dupaTraducere)"""
+	"""TRD6: message for the user after translation requested by a crash (on the interface thread, from _afterTranslation)"""
 	with _lacat:
 		nume = _cadereAnunt.pop(_cheie(cale), None)
 	if nume is None:
@@ -3665,10 +3697,10 @@ def _amanaCodTradus(categorie, nume, plugin):
 
 
 def _dupaTraducere(categorie, nume, cale, plugin, importa, r):
-	"""pe firul care citeste lista, dupa traducerea pluginului (pe loc sau pe firul de verificare): ce cere enigma"""
+	"""on the thread reading the list, after plugin translation (on the spot or on the verification thread): what enigma requests"""
 	if r.stare == FARA_MOTOR:
-		# TRD6: fara motor nu e un raspuns: cererea de dupa o cadere asteapta python3-fissix (_verificaInFundal), mesajul ramane
-		# fara motor: pluginul ramane cum e (s-a incarcat); verificarea se reia dupa ce vine python3-fissix
+		# TRD6: no engine is not a response: request after a crash waits for python3-fissix (_verifyInBackground), message remains
+		# without engine: plugin remains as is (it loaded); verification resumes after python3-fissix arrives
 		_jurnal("%s/%s: lipseste traducatorul (python3-fissix)" % (categorie, nume))
 		try:
 			from Components import HdsModuleLipsa
@@ -3694,8 +3726,8 @@ def _dupaTraducere(categorie, nume, cale, plugin, importa, r):
 		with _lacat:
 			dupa_cadere = _cheie(cale) in _cadereAnunt
 		if dupa_cadere:
-			# TRD6: pluginul se incarca inainte de traducere; tradus nu se mai incarca: originalele inapoi pe un fir (drumul
-			# existent, _refaceOriginalele), lista se citeste din nou si pluginul ramane cum era; mesajul "nu a putut" e adevarat
+			# TRD6: plugin loads before translation; translated it doesn't load: originals back on a thread (existing
+			# path, _restoreOriginals), list is read again and the plugin remains as it was; "could not" message is true
 			_cereOriginaleleCadere(cale)
 		_anuntaCadere(cale, False)
 		raise
@@ -3708,7 +3740,7 @@ def _uitaVerificarea(cale):
 
 
 class Python2Netradus(ImportError):
-	"""pluginul e scris in Python 2 si nu s-a putut traduce sigur; textul e pentru om (Components/PluginComponent.py)"""
+	"""the plugin is written in Python 2 and could not be safely translated; text is for the user (Components/PluginComponent.py)"""
 
 
 def textOm(rezultat):
@@ -3720,16 +3752,16 @@ def textOm(rezultat):
 
 
 def incearca(categorie, nume, cale, exc, importa):
-	"""Din Components/PluginComponent.py, cand importul pluginului a cazut cu exc. importa(): importul din nou.
-	Intoarce modulul pluginului (tradus si incarcat) sau None (nu e cod de Python 2 sau era deja tradus: eroarea ramane cea
-	initiala). Arunca exceptia celui de-al doilea import (pluginul tradus tot cade), ModuleNotFoundError('fissix') cand lipseste
-	motorul (Components/HdsModuleLipsa.py il aduce) sau Python2Netradus."""
+	"""From Components/PluginComponent.py, when the plugin import failed with exc. import(): import again. Returns the
+	plugin module (translated and loaded) or None (not Python 2 code or it was already translated: the error remains the initial
+	one). Throws the exception of the second import (the translated plugin still crashes), ModuleNotFoundError('fissix') when the engine
+	is missing (Components/HdsModuleLipsa.py brings it) or Python2Netradus."""
 	try:
 		if _pluginImagine(categorie, nume):
 			return None
-		# PY2 0.7.7: importul s-a oprit pe un modul nativ al pluginului facut pentru alt Python (.so cu un nume lipsa, "built for
-		# Python 3.13"): fara traducere si fara python3-fissix; lista pluginurilor spune ca e facut pentru alta versiune de Python
-		# (Components/PluginComponent.py, alt_python, din Components/HdsAltPython.py)
+		# PY2 0.7.7: import stopped on a native module of the plugin made for another Python (.so with a missing name, "built
+		# for Python 3.13"): no translation and no python3-fissix; plugin list says it is made for another Python version
+		# (Components/PluginComponent.py, alt_python, from Components/HdsAltPython.py)
 		if nativNeincarcat(exc):
 			if FUNDAL:
 				_cereOriginalele(cale, exc)
@@ -3752,7 +3784,7 @@ def incearca(categorie, nume, cale, exc, importa):
 				_cereVerificarea(categorie, nume, cale, cheie, None)
 				return None
 		else:
-			# Traducerea veche cazuta se reface din originale.
+			# Old crashed translation is rebuilt from originals.
 			nativ = _nativPastrat(cale)
 			if nativ is not None:
 				r = Rezultat("nativ_incompatibil", detalii=nativ)

@@ -1,30 +1,30 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""oscam.srvid2 facut din lista de canale a receptorului, pentru modulul de acces ales. Doar in imaginea HDSatelit.
+"""oscam.srvid2 made from the receiver's channel list, for the chosen access module. Only in the HDSatelit image.
 
-De ce (MGR/PLAN-078 punctul 5): modulele din familia OSCam (OSCam, OSCam-emu, -smod, Retuned; NCam cu ncam.srvid2) scriu numele
-canalului in jurnal, in interfata lor web si in ecranul Informatii despre decriptare numai daca au fisierul srvid2 (sau srvid);
-altfel arata unknown. Managerii de module ai altora il descarca de pe internet; aici il facem din lista de canale a receptorului
-(lamedb: SID, CAID-urile tinute la cautare, numele, furnizorul), fara nicio sursa din afara.
+Why (MGR/PLAN-078 point 5): OSCam family modules (OSCam, OSCam-emu, -smod, Retuned; NCam with ncam.srvid2) write the channel
+name to the log, web interface, and decryption info screen only if they have the srvid2 (or srvid) file; otherwise, they
+show unknown. Other module managers download it from the internet; here, we generate it from the receiver's channel list
+(lamedb: SID, CAIDs kept during scan, name, provider), without any external source.
 
-Reguli:
-  - numai in dosarul de configurare al modulului ALES al fiecarui fel (Components/HdsModuleAcces.dosare_configurare), numai la
-    modulele din familia OSCam: in dosar e <x>.conf si <x>.server sau <x>.user sau <x>.dvbapi; fisierul e <x>.srvid2;
-  - fisierul omului nu se atinge niciodata: un <x>.srvid2 cu randuri de canale fara semnul nostru (MARCA) sau un <x>.srvid cu
-    randuri de canale (srvid2 are intaietate fata de srvid, deci l-ar ascunde). Un <x>.srvid2 numai cu comentarii (cel gol pe
-    care il scrie modulul singur cand nu are niciunul) nu e al omului si se inlocuieste;
-  - al nostru (cu MARCA) se reface numai cand lista de canale sau buchetele s-au schimbat (AMPRENTA din capul lui) si numai
-    daca iese altfel; scrierea dintr-o bucata (fisier nou langa el, apoi os.replace);
-  - cel mult RANDURI_MAXIM randuri (modulul avertizeaza peste 2000: procesor si timpi de raspuns mai mari), intai canalele
-    din buchetele omului, in ordinea lor, apoi restul din lamedb; numai canalele cu CAID-uri (un rand fara CAID opreste
-    citirea fisierului in modul); o pereche SID + CAID-uri o singura data (prima castiga);
-  - campurile (nume, tip, pozitia, furnizor) fara | si fara caractere de control, scurtate pe granita unei litere, impreuna
-    sub 128 de octeti (bufferul din init_srvid al modulului);
-  - modulul citeste fisierul la pornire, deci numele apar de la urmatoarea pornire a modulului (nu-l repornim noi);
-  - se face pe un fir, la INTARZIERE secunde dupa pornirea interfetei (dupa lucrul greu de la pornire), cu pauze scurte in
-    citirea listei; in jurnalul enigma2 numai dosarul si cate randuri, niciun nume de canal.
-Modulul nu importa enigma: probele de pe PC il incarca singur, cu dosare de proba."""
+Rules:
+  - Only in the ALES module configuration folder of each type (Components/HdsModuleAcces.dosare_configurare), only for OSCam
+    family modules: the folder contains <x>.conf and <x>.server or <x>.user or <x>.dvbapi; the file is <x>.srvid2;
+  - The user's file is never touched: an <x>.srvid2 with channel rows without our MARK or an <x>.srvid with channel rows
+    (srvid2 takes precedence over srvid, so it would hide it). An <x>.srvid2 containing only comments (the empty one
+    the module writes itself when it has none) is not the user's and is replaced;
+  - Ours (with MARK) is regenerated only when the channel list or bouquets have changed (FINGERPRINT in its header) and
+    only if the output differs; atomic write (new file next to it, then os.replace);
+  - at most RANDURI_MAXIM rows (the module warns above 2000: higher processor and response times), first the channels
+    from the user's bouquets, in their order, then the rest from lamedb; only channels with CAIDs (a row without CAID
+    stops reading the file in mode); a SID + CAIDs pair only once (the first one wins);
+  - Fields (name, type, position, provider) without | and control characters, truncated at a letter boundary, totaling
+    under 128 bytes (the module's init_srvid buffer);
+  - The module reads the file at startup, so names appear from the next module startup (we do not restart it);
+  - Performed on a thread, at DELAY seconds after the interface starts (after heavy startup tasks), with short pauses during
+    list reading; in the enigma2 log, only the folder and row count, no channel names. The
+module does not import enigma: PC probes load it themselves, with test folders."""
 import codecs
 import contextlib
 import heapq
@@ -40,13 +40,13 @@ import threading
 import time
 
 DOSAR_ENIGMA = "/etc/enigma2"
-LAMEDB = ("lamedb", "lamedb5")          # in ordinea preferintei
+LAMEDB = ("lamedb", "lamedb5")          # in order of preference
 FISIERE_BUCHETE = ("bouquets.tv", "bouquets.radio")
 RANDURI_MAXIM = 2000
 NUME_OCTETI = 60
 FURNIZOR_OCTETI = 40
-INTARZIERE = 300.0                      # secunde dupa pornirea interfetei
-PAUZA_LA = 64                           # loturi mici, ca interfata sa primeasca des procesor
+INTARZIERE = 300.0                      # seconds after the interface starts
+PAUZA_LA = 64                           # small batches, so the interface frequently receives CPU time
 PAUZA = 0.001
 LAMEDB_MAXIM = 32 * 1024 * 1024
 BUCHET_MAXIM = 4 * 1024 * 1024
@@ -58,18 +58,27 @@ _AMPRENTA = re.compile(r"^# amprenta: ([0-9a-f]{16})$", re.M)
 _CONTROL = re.compile(u"[\u0000-\u001f\u007f-\u009f|]")
 _BUCHET = re.compile(r'FROM BOUQUET "([^"/]+)"')
 _SERVICIU = re.compile(r"^#SERVICE 1:0:([0-9a-fA-F]+):([0-9a-fA-F]+):([0-9a-fA-F]+):([0-9a-fA-F]+):([0-9a-fA-F]+):", re.M)
-_SCRIERE = threading.RLock()  # Numai apelantii de fundal, niciodata interfata.
+_SCRIERE = threading.RLock()  # Background callers only, never the interface.
 _PUBLICA = threading.RLock()
 _LOCAL = threading.local()
 _PORNIRE = threading.Lock()
 _fir = None
 BUCATA = 16384
 FELIE_S = .002
+# FAX1612O: a channel list change during the batch is not an error; the background run retries a few times.
+REINCERCARI = 3                         # extra full runs after a list change
+REINCERCARE_S = 60.0                    # pause before each retry (background thread only)
+
+
+class ListaSchimbata(ValueError):
+	"""The channel list or the bouquets changed while the batch ran. Subclass of ValueError, so the old callers and
+	the batch contract stay the same; asigura() logs it as postponed (not as a bare ValueError) and the background
+	run (asigura_cu_reincercari) starts a fresh batch."""
 
 
 def _pas(fortat=False):
-	"""Checkpoint intre unitati. Nu asteapta pe GUI sau sub lacatul publicarii.
-	Un apel nativ aflat deja in executie ramane indivizibil."""
+	"""Checkpoint between units. Does not wait on GUI or under the publishing lock.
+	A native call already in execution remains indivisible."""
 	if threading.current_thread() is threading.main_thread() or getattr(_LOCAL, "fara", False):
 		return
 	acum = time.monotonic()
@@ -78,15 +87,15 @@ def _pas(fortat=False):
 	if not fortat and n < PAUZA_LA and acum - getattr(_LOCAL, "inceput", 0.0) < FELIE_S:
 		return
 	_LOCAL.unitati = 0
-	# Alt apel sincron poate avansa cat lotul acesta cedeaza. Nu reluam parserul.
+	# Another synchronous call can advance as the batch yields. We do not resume the parser.
 	adancime = getattr(_LOCAL, "serial", 0)
 	for _ in range(adancime):
 		_SCRIERE.release()
 	try:
 		from Tools.HdsFereastraZap import cedeaza
 		cedeaza()
-		# Cedeaza GIL si intre unitatile rapide; evita cate 1ms pentru fiecare
-		# bucata mica de disc. Dupa consumarea bugetului facem pauza intreaga.
+		# Yields GIL even between fast units; avoids 1ms per small disk
+		# chunk. After the budget is consumed, we take a full pause.
 		pauza = PAUZA if acum - getattr(_LOCAL, "dormi_la", 0.0) >= FELIE_S else 0
 		time.sleep(pauza)
 		if pauza:
@@ -99,7 +108,7 @@ def _pas(fortat=False):
 
 @contextlib.contextmanager
 def _operatie(pauza):
-	# Contractul callbackului explicit ramane la 64 de servicii valide.
+	# The explicit callback contract remains at 64 valid services.
 	vechi = getattr(_LOCAL, "fara", False)
 	_LOCAL.fara = vechi or pauza is not None
 	fundal = threading.current_thread() is not threading.main_thread()
@@ -117,7 +126,7 @@ def _operatie(pauza):
 
 
 def _sortate(valori):
-	"""Sortari native limitate, apoi interclasare cooperanta, aceeasi ordine."""
+	"""Limited native sorts, then cooperative merge, same order."""
 	it = iter(valori)
 	loturi = []
 	while True:
@@ -132,7 +141,7 @@ def _sortate(valori):
 
 
 def _linii(text, simple=False, toate=False):
-	"""Fara split/replace native peste intreaga baza. Pastram si ultimul rand gol."""
+	"""No native split/replace over the entire database. We also keep the last empty row."""
 	if isinstance(text, bytes):
 		dec = codecs.getincrementaldecoder("utf-8")("replace")
 	else:
@@ -163,8 +172,8 @@ def _linii(text, simple=False, toate=False):
 
 
 def _potriviri(model, text):
-	# Numele din index pot contine si newline. Regex-ul lor ramane identic;
-	# o cautare nativa fara potrivire (cel mult BUCHET_MAXIM) e indivizibila.
+	# Names in the index can also contain newline. Their regex remains identical;
+	# a native search without match (at most BUCHET_MAXIM) is indivisible.
 	if model is _BUCHET:
 		it = model.finditer(text)
 		while True:
@@ -185,7 +194,7 @@ def _jurnal(text):
 
 
 def _taie(text, octeti):
-	"""text fara | si fara caractere de control, cel mult `octeti` octeti UTF-8, taiat pe granita unei litere"""
+	"""text without | and without control characters, at most `octeti` UTF-8 bytes, cut on a letter boundary"""
 	rez = ""
 	text = text or ""
 	for i in range(0, len(text), BUCATA):
@@ -203,7 +212,7 @@ def _taie(text, octeti):
 
 
 def pozitia(ns):
-	"""descrierea randului: pozitia satelitului din spatiul de nume (19.2E, 30.0W) sau DVB-T / DVB-C"""
+	"""row description: satellite position from namespace (19.2E, 30.0W) or DVB-T / DVB-C"""
 	p = (ns >> 16) & 0xFFFF
 	if p == 0xEEEE:
 		return "DVB-T"
@@ -232,14 +241,14 @@ def _caids(date):
 
 
 def servicii(text, pauza=None):
-	"""Parser sincron; callbackul explicit ramane la fiecare 64 de servicii valide."""
+	"""Synchronous parser; explicit callback remains every 64 valid services."""
 	with _operatie(pauza):
 		return _servicii(text, pauza)
 
 
 def _servicii(text, pauza=None):
-	"""Serviciile din textul unui lamedb (formatul 4 sau 5): [(sid, ns, tsid, onid, tip, nume, furnizor, [caid])], in ordinea
-	din fisier. Un rand stricat se sare. `pauza()` se cheama la fiecare PAUZA_LA servicii."""
+	"""Services from a lamedb text (4 or 5 format): [(sid, ns, tsid, onid, type, name, provider, [caid])], in the order from
+	the file. A corrupted row is skipped. `pauza()` is called every PAUZA_LA services."""
 	randuri = iter(_linii(text, simple=True))
 	m = re.match(r"^eDVB services /(\d+)/", next(randuri, ""))
 	if not m:
@@ -309,7 +318,7 @@ def _citeste(cale, maxim):
 
 
 def fisiere_buchete(dosar=DOSAR_ENIGMA):
-	"""Caile buchetelor omului, in ordinea din bouquets.tv si bouquets.radio (numai fisiere din dosar, fara cai)"""
+	"""User bouquet paths, in the order from bouquets.tv and bouquets.radio (files from the folder only, no paths)"""
 	rez = []
 	vazute = set()
 	for nume in FISIERE_BUCHETE:
@@ -326,7 +335,7 @@ def fisiere_buchete(dosar=DOSAR_ENIGMA):
 
 
 def din_buchete(dosar=DOSAR_ENIGMA):
-	"""(sid, tsid, onid) ale canalelor din buchetele omului, in ordinea lor, fiecare o data"""
+	"""(sid, tsid, onid) of channels in user bouquets, in their order, each once"""
 	rez, vazute = [], set()
 	for cale in fisiere_buchete(dosar):
 		try:
@@ -342,8 +351,8 @@ def din_buchete(dosar=DOSAR_ENIGMA):
 
 
 def randuri(lista, ordine=(), maxim=RANDURI_MAXIM):
-	"""Randurile fisierului (fara antet): intai canalele din `ordine` ((sid, tsid, onid) ale buchetelor), apoi restul, numai cu
-	CAID-uri, o pereche SID + CAID-uri o singura data, cel mult `maxim`."""
+	"""File rows (without header): first the channels from `ordine` ((sid, tsid, onid) of the bouquets), then the rest,
+	only with CAIDs, a SID + CAIDs pair only once, at most `maxim`."""
 	dupa_cheie = {}
 	for s in lista:
 		_pas()
@@ -375,8 +384,8 @@ _BUCHETE_TINUTE = {}
 
 
 def _numeBuchete(dosar):
-	"""Numele buchetelor din bouquets.tv si bouquets.radio (si cele care inca lipsesc), citite din nou numai cand se schimba
-	unul din cele doua fisiere (inod, marime, date): la zi, amprenta ramane numai pe metadate."""
+	"""Bouquet names from bouquets.tv and bouquets.radio (and those still missing), read again only when one of the two
+	files changes (inode, size, date): up to date, fingerprint remains on metadata only."""
 	semn = []
 	for n in FISIERE_BUCHETE:
 		try:
@@ -405,12 +414,12 @@ def _numeBuchete(dosar):
 
 
 def amprenta(dosar=DOSAR_ENIGMA, _produse=()):
-	"""Metadate precise, fara citirea listelor de canale, ale fisierelor din care se face continutul: lamedb, bouquets.tv,
-	bouquets.radio si buchetele numite in ele (din_buchete nu citeste altele), exceptand produsele acestui lot.
-	PRN0712A: inainte intrau toate fisierele dosarului, deci orice fisier de stare scris intre timp (settings, baza
-	canalelor, starea DVB-I) facea lista "schimbata": pe ZGEMMA H8.2H Plus .132 (lista mare) fisierul se refacea la fiecare
-	pornire a interfetei (scris 113, scris 114; firul hds-srvid2 4,7 s de procesor in 30 s) si o data lotul a cazut cu
-	ValueError dupa toata parsarea."""
+	"""Precise metadata, without reading channel lists, of the files from which the content is made: lamedb, bouquets.tv,
+	bouquets.radio and the bouquets named in them (din_buchete does not read others), except for the products of
+	this batch. PRN0712A: before, all folder files entered, so any status file written in the meantime (settings, channel
+	database, DVB-I status) made the list "changed": on ZGEMMA H8.2H Plus .132 (large list) the file was rebuilt at every
+	interface startup (written 113, written 114; hds-srvid2 thread 4,7 s of processor in 30 s) and once the batch crashed with
+	ValueError after all parsing."""
 	h = hashlib.sha1()
 	nume = set(LAMEDB + FISIERE_BUCHETE)
 	nume.update(_numeBuchete(dosar))
@@ -421,7 +430,7 @@ def amprenta(dosar=DOSAR_ENIGMA, _produse=()):
 		cale = posixpath.join(dosar, nume_fisier)
 		try:
 			st = os.stat(cale)
-		except OSError:
+		except (OSError, ValueError):  # ValueError: bouquet name with an embedded NUL
 			continue
 		if not stat.S_ISREG(st.st_mode):
 			continue
@@ -431,7 +440,7 @@ def amprenta(dosar=DOSAR_ENIGMA, _produse=()):
 
 
 def continut(dosar=DOSAR_ENIGMA, pauza=None):
-	"""(textul fisierului, cate randuri) din lista de canale a receptorului; (None, 0) fara lamedb"""
+	"""(file text, row count) from the receiver's channel list; (None, 0) without lamedb"""
 	with _operatie(pauza):
 		return _Lot(dosar, pauza).continut()
 
@@ -456,9 +465,9 @@ def _continut(dosar, pauza, semn):
 
 
 class _Lot:
-	"""O singura fotografie pentru o operatie; nimic pastrat intre apeluri.
-	La schimbare oprim restul lotului. Ce s-a publicat deja ramane coerent cu
-	amprenta lui, iar apelul urmator va regenera din lista noua."""
+	"""One snapshot per operation; nothing kept between calls. Upon change, we stop
+	the rest of the batch. What has already been published remains consistent with its
+	fingerprint, and the next call will regenerate from the new list."""
 	def __init__(self, dosar, pauza, destinatii=()):
 		self.dosar, self.pauza = dosar, pauza
 		self.produse = []
@@ -473,13 +482,13 @@ class _Lot:
 
 	def verifica(self):
 		if self.invalid:
-			raise ValueError("lista schimbata in timpul lotului srvid")
+			raise ListaSchimbata("lista schimbata in timpul lotului srvid")
 		semn = amprenta(self.dosar, self.produse)
 		if self.semn is None:
 			self.semn = semn
 		elif semn != self.semn:
 			self.invalid = True
-			raise ValueError("lista schimbata in timpul lotului srvid")
+			raise ListaSchimbata("lista schimbata in timpul lotului srvid")
 		return semn
 
 	def continut(self):
@@ -491,13 +500,19 @@ class _Lot:
 
 
 def _randuri_date(text):
-	return [r for r in _linii(text, toate=True) if r.strip() and not r.lstrip().startswith("#")]
+	# FAX1612O: a UTF-8 BOM before the first comment does not make a comment-only file "the user's file".
+	rez = []
+	for r in _linii(text, toate=True):
+		t = r.lstrip("\ufeff").strip()
+		if t and not t.startswith("#"):
+			rez.append(r)
+	return rez
 
 
 def prefix_familie(dosar, modul=None):
-	"""<x> pentru care dosarul are <x>.conf si unul din <x>.server / .user / .dvbapi (familia OSCam), sau None. Intr-un dosar
-	comun mai multor module (/etc/tuxbox/config cu oscam.conf si ncam.conf) se alege <x> cu care incepe numele modulului
-	(oscam-emu -> oscam, ncam -> ncam), cel mai lung; cand nu se poate hotari (mai multe si niciunul nu se potriveste), None."""
+	"""<x> for which the folder has <x>.conf and one of <x>.server / .user / .dvbapi (OSCam family), or None. In a folder shared
+	by multiple modules (/etc/tuxbox/config with oscam.conf and ncam.conf), the <x> that the module name starts with is
+	chosen (oscam-emu -> oscam, ncam -> ncam), the longest one; when it cannot be decided (multiple and none match), None."""
 	try:
 		nume = list(_sortate(os.listdir(dosar)))
 	except OSError:
@@ -516,7 +531,7 @@ def prefix_familie(dosar, modul=None):
 
 
 def al_omului(dosar, x):
-	"""motivul pentru care nu scriem (fisierul omului), sau None"""
+	"""reason why we do not write (user file), or None"""
 	for nume, al_nostru_permis in ((x + ".srvid2", True), (x + ".srvid", False)):
 		cale = posixpath.join(dosar, nume)
 		if not os.path.isfile(cale):
@@ -533,18 +548,18 @@ def al_omului(dosar, x):
 
 
 def scrie(dosar, dosar_enigma=DOSAR_ENIGMA, pauza=None, modul=None):
-	"""Pune <x>.srvid2 in `dosar` (al modulului cu sufixul `modul`) cand se cuvine. Intoarce ('scris', n), ('la_zi', 0),
-	('al_omului', fisier), ('alt_modul', '') sau ('fara_lista', 0)."""
+	"""Puts <x>.srvid2 in `dosar` (of the module with suffix `modul`) when appropriate. Returns ('written', n), ('la_zi',
+	0), ('al_omului', file), ('alt_modul', '') or ('fara_lista', 0)."""
 	with _operatie(pauza):
 		return _scrie(dosar, modul, _Lot(dosar_enigma, pauza, [(dosar, modul)]))
 
 
 def _ocroteste(dosar, x):
-	"""Fisierul personal are prioritate inclusiv daca apare in timpul generarii."""
+	"""Personal file has priority even if it appears during generation."""
 	cale = posixpath.join(dosar, x + ".srvid2")
 	motiv = al_omului(dosar, x)
 	if motiv:
-		# omul a pus intre timp <x>.srvid cu canale: al nostru (srvid2, cu intaietate in modul) l-ar ascunde, deci iese
+		# user added <x>.srvid with channels in the meantime: ours (srvid2, with priority in the module) would hide it, so it exits
 		if motiv == x + ".srvid" and os.path.isfile(cale):
 			try:
 				if _citeste(cale, len(MARCA) + 1).startswith(MARCA):
@@ -556,9 +571,9 @@ def _ocroteste(dosar, x):
 
 
 def _semneDestinatie(cale):
-	"""Detecteaza un alt scriitor cat lotul nostru a cedat la citire."""
+	"""Detects another writer while our batch yielded during reading."""
 	rez = []
-	for p in (cale, cale[:-1]):  # srvid2 si srvid, prioritatea fisierului personal
+	for p in (cale, cale[:-1]):  # srvid2 and srvid, personal file priority
 		try:
 			st = os.stat(p)
 			rez.append((st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns))
@@ -588,13 +603,13 @@ def _scrie(dosar, modul, lot):
 	try:
 		text, n = lot.continut()
 	except (IOError, OSError, ValueError):
-		# Chiar si o lista invalidata nu trebuie sa lase produsul vechi peste
-		# un srvid personal aparut intre timp, inclusiv in dosarul sursei.
+		# Even an invalidated list must not leave the old product over a personal
+		# srvid that appeared in the meantime, including in the source folder.
 		motiv = _ocroteste(dosar, x)
 		if motiv:
 			return "al_omului", motiv
 		raise
-	# Si iesirile fara scriere pot urma unei pauze in amprenta/generare.
+	# Even outputs without writing can follow a pause in fingerprint/generation.
 	motiv = _ocroteste(dosar, x)
 	if motiv:
 		return "al_omului", motiv
@@ -610,14 +625,14 @@ def _scrie(dosar, modul, lot):
 				_pas(True)
 				f.write(text[i:i + BUCATA])
 		os.chmod(nou, 0o644)
-		# Parsarea poate dura: fisierul personal aparut intre timp are prioritate.
+		# Parsing can take time: personal file appearing in the meantime has priority.
 		motiv = _ocroteste(dosar, x)
 		if motiv:
 			return "al_omului", motiv
 		lot.verifica()
 		while True:
 			_pas(True)
-			# Citirea si amprenta pot ceda; numai stat+replace raman sub lacat.
+			# Reading and fingerprint can yield; only stat+replace remain under lock.
 			inainte = _semneDestinatie(cale)
 			motiv = _ocroteste(dosar, x)
 			if motiv:
@@ -640,7 +655,7 @@ def _scrie(dosar, modul, lot):
 
 
 def dosare_alese(H=None, sistem=None):
-	"""[(dosar, sufixul modulului)] ale modulelor alese (cate unul pe fel), cu dosarul existent"""
+	"""[(folder, module suffix)] of chosen modules (one per type), with existing folder"""
 	if H is None:
 		from Components import HdsModuleAcces as H
 	sistem = sistem or H.SistemAcces()
@@ -660,7 +675,7 @@ def dosare_alese(H=None, sistem=None):
 
 
 def asigura(H=None, dosar_enigma=DOSAR_ENIGMA, pauza=None):
-	"""srvid2 in dosarul fiecarui modul ales; [(dosar, rezultat)]"""
+	"""srvid2 in the folder of each chosen module; [(folder, result)]"""
 	with _operatie(pauza):
 		return _asigura(H, dosar_enigma, pauza)
 
@@ -672,15 +687,55 @@ def _asigura(H, dosar_enigma, pauza):
 	for dosar, modul in destinatii:
 		try:
 			r = _scrie(dosar, modul, lot)
+		except ListaSchimbata:
+			# Still an "eroare" result for the batch contract; the second field and the log say what it means.
+			r = ("eroare", "ListaSchimbata")
+			rez.append((dosar, r))
+			_jurnal("%s: amanat, lista de canale s-a schimbat in timpul generarii" % dosar)
+			continue
 		except (IOError, OSError, ValueError) as e:
 			r = ("eroare", e.__class__.__name__)
+			rez.append((dosar, r))
+			_jurnal("%s: eroare %s: %s" % (dosar, e.__class__.__name__, e))
+			continue
 		rez.append((dosar, r))
 		_jurnal("%s: %s %s" % (dosar, r[0], r[1]))
 	return rez
 
 
+def schimbata(rez):
+	"""True when asigura() stopped on at least one destination because the list changed during the batch."""
+	return any(r == ("eroare", "ListaSchimbata") for _d, r in rez or ())
+
+
+def asigura_cu_reincercari(H=None, dosar_enigma=None, incercari=None, asteptare=None, dormi=None):
+	"""asigura(), then up to `incercari` new full batches (fresh snapshot) while the list keeps changing. Waits only on
+	a background thread; on the GUI thread it returns after the first run. Returns the last result.
+	Defaults are read at call time (module values), so the PC tests can shorten them."""
+	# Pass only what was given: asigura() keeps its own defaults (the tests replace it with plain callables).
+	kw = {}
+	if H is not None:
+		kw["H"] = H
+	if dosar_enigma is not None:
+		kw["dosar_enigma"] = dosar_enigma
+	incercari = REINCERCARI if incercari is None else incercari
+	asteptare = REINCERCARE_S if asteptare is None else asteptare
+	dormi = dormi or time.sleep
+	rez = asigura(**kw)
+	fundal = threading.current_thread() is not threading.main_thread()
+	n = 0
+	while fundal and n < incercari and schimbata(rez):
+		n += 1
+		dormi(asteptare)
+		rez = asigura(**kw)
+	if schimbata(rez) and n:
+		_jurnal("lista de canale s-a tot schimbat; refac la urmatoarea pornire")
+	return rez
+
+
 def porneste(intarziere=INTARZIERE):
-	"""Din pornirea interfetei (HdsModuleLipsa.porneste): asigura() pe un fir, dupa `intarziere` secunde. Nu arunca."""
+	"""From interface launch (HdsModuleLipsa.porneste): asigura_cu_reincercari() on a thread, after `intarziere` seconds. Do
+	not throw."""
 	global _fir
 	def lucreaza():
 		time.sleep(intarziere)
@@ -688,7 +743,7 @@ def porneste(intarziere=INTARZIERE):
 			from Components import HdsDateFundal
 			HdsDateFundal.asteaptaPornirea()
 			_pas(True)
-			asigura()
+			asigura_cu_reincercari()
 		except Exception as e:
 			_jurnal("eroare %s" % e.__class__.__name__)
 	try:

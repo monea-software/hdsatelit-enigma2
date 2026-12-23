@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Referinta reala a canalului sursei, afisata ca text."""
+"""The source's actual channel reference, displayed as text."""
 from Components.Renderer.Label import Label
 from Components.HdsGhidTema import referinta
 

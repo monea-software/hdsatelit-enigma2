@@ -1,10 +1,13 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #include <lib/service/servicedvbrecord.h>
+#include <lib/service/hdsfluxhttp.h>
 #include <lib/base/eerror.h>
 #include <lib/dvb/epgcache.h>
 #include <lib/dvb/metaparser.h>
 #include <lib/dvb/hdsurmamotor.h>
 #include <lib/dvb/cahandler.h>
+#include <lib/dvb_ci/dvbci.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -33,11 +36,25 @@ eDVBServiceRecord::eDVBServiceRecord(const eServiceReferenceDVB &ref): m_ref(ref
 	m_last_event_id = -1;
 	m_decodare_mai_tarziu = false;
 	m_decodare_pe_televizor = false;
+	if (auto ca = eDVBCAHandler::getInstance())
+	{
+		/* sigc::trackable: both are disconnected when this object goes away */
+		ca->standardReady.connect(sigc::mem_fun(*this, &eDVBServiceRecord::standardCsaReady));
+		ca->receivedCw.connect(sigc::mem_fun(*this, &eDVBServiceRecord::cwForRecord));
+	}
+	m_in_service_event = 0;
 }
 
 void eDVBServiceRecord::serviceEvent(int event)
 {
 	eDebug("RECORD service event %d", event);
+	++m_in_service_event;
+	serviceEventInner(event);
+	--m_in_service_event;
+}
+
+void eDVBServiceRecord::serviceEventInner(int event)
+{
 	switch (event)
 	{
 	case eDVBServicePMTHandler::eventTuned:
@@ -142,7 +159,7 @@ RESULT eDVBServiceRecord::prepare(const char *filename, time_t begTime, time_t e
 			if (tags)
 				meta.m_tags = tags;
 			ret = meta.updateMeta(filename) ? -255 : 0;
-			/* dupa ~eEPGCache (iesirea) getInstance() da 0: meta scris, fara .eit */
+			/* after ~eEPGCache (exit) getInstance() returns 0: meta written, without .eit */
 			eEPGCache *epg = eEPGCache::getInstance();
 			if (!ret && epg)
 			{
@@ -220,21 +237,34 @@ RESULT eDVBServiceRecord::stop()
 			m_record->setDescrambler(0);
 		}
 		m_csa_session = 0;
-		if (m_target_fd >= 0)
-		{
-			::close(m_target_fd);
-			m_target_fd = -1;
-		}
-		
-		saveCutlist();
-		
-		m_state = statePrepared;
 	} else if (!m_simulate)
 		eDebug("(was not recording)");
+	// The output can already be open while waiting for the first PMT.
+	if (m_target_fd >= 0)
+	{
+		::close(m_target_fd);
+		m_target_fd = -1;
+	}
+	if (m_state == stateRecording)
+	{
+		saveCutlist();
+		m_state = statePrepared;
+	}
 	if (m_state == statePrepared)
 	{
 		m_record = 0;
 		m_state = stateIdle;
+	}
+	/* FAN1612N (assistance 375683, novaler4kpro 0.8.0): a stopped recording gives its tuner back now, as
+	   eDVBServicePlay::stop does. Until now only the destructor freed the PMT handler, so a plugin which keeps the
+	   object of its stopped capture (timeshift / AAC capture of the TV channel) kept tuner A: with one tuner, the
+	   zap to another transponder got "allocate Channel: res -6". A later prepare()/start() tunes again (doPrepare
+	   from stateIdle), so m_tuned goes back to 0. Inside an event of the PMT handler the channel stays until the
+	   destructor, as before: the handler goes on using it after the event. */
+	if (m_in_service_event == 0 && m_state == stateIdle)
+	{
+		m_service_handler.free();
+		m_tuned = 0;
 	}
 	m_event((iRecordableService*)this, evRecordStopped);
 	return 0;
@@ -247,16 +277,33 @@ int eDVBServiceRecord::doPrepare()
 	{
 		m_pids_active.clear();
 		m_state = statePrepared;
-		/* HDSatelit (urma motorului): cine a cerut acordarea si pentru ce canal; o inregistrare intr-o teava a procesului
-		   e transmisia spre browser sau un flux local (Components/HdsTransmisie.py, Hds/DabT2/server8001.py) */
+		/* HDSatelit (engine trace): who requested tuning and for which channel; a record in a process pipe is the
+		   transmission to the browser or a local stream (Components/HdsTransmisie.py, Hds/DabT2/server8001.py) */
 		std::string hds_ref = m_ref.toString();
 		const bool hds_teava = m_filename.compare(0, 14, "/proc/self/fd/") == 0;
 		const char *hds_cine = m_streaming ? "flux (streamserver)"
 			: (hds_teava ? "inregistrare intr-o teava (transmisie)" : "inregistrare");
 		hdsurma::Motiv hds_motiv(hds_cine, hds_ref.c_str());
-		// Serverul8001 si transmisia folosesc inregistratorul intr-o teava, fara prepareStreaming.
-		// Rolul CA este flux; modul inregistratorului si descifrarea lui raman aceleasi.
+		// Serverul8001 and the transmission use the recorder in a pipe, without prepareStreaming.
+		// The CA role is stream; the recorder mode and its decryption remain the same.
 		m_service_handler.setAccessUsage((m_streaming || hds_teava) ? (1u << 7) : (1u << 1));
+		if (!m_ref.path.empty())
+		{
+			// The factory admits local T2 streams only. Use a separate DVR input
+			// so the selected SID keeps recording when the player goes away.
+			if (m_simulate)
+				return 0;
+			eHdsFluxHttp *http = new eHdsFluxHttp();
+			ePtr<iTsSource> source = http;
+			if (http->open(m_ref.path))
+				return -EINVAL;
+			int result = m_service_handler.tuneExt(m_ref, 0, source, nullptr, nullptr, false, nullptr);
+			// playSource signals state_ok synchronously. A failed demux allocation
+			// may otherwise look like a successful tune without any data.
+			if (!result && !m_tuned)
+				return -ENODEV;
+			return result;
+		}
 		return m_service_handler.tune(m_ref, 0, 0, m_simulate);
 	}
 	return 0;
@@ -320,6 +367,7 @@ int eDVBServiceRecord::doRecord()
 		if (m_service_handler.getDataDemux(demux))
 		{
 			eDebug("eDVBServiceRecord - NO DEMUX available!");
+			::close(fd);
 			m_error = errNoDemuxAvailable;
 			m_event((iRecordableService*)this, evRecordFailed);
 			return errNoDemuxAvailable;
@@ -328,6 +376,7 @@ int eDVBServiceRecord::doRecord()
 		if (!m_record)
 		{
 			eDebug("eDVBServiceRecord - no ts recorder available.");
+			::close(fd);
 			m_error = errNoTsRecorderAvailable;
 			m_event((iRecordableService*)this, evRecordFailed);
 			return errNoTsRecorderAvailable;
@@ -428,18 +477,18 @@ int eDVBServiceRecord::doRecord()
 			if (program.textPid != -1)
 				pids_to_record.insert(program.textPid); // Videotext
 
-			/* HDSatelit: un flux local intr-o teava a procesului (serverul 8001 al imaginii, Hds/DabT2/server8001.py)
-			   primeste si PID-urile tinute minte in lista serviciului (lamedb, randurile c:), ca streamserverul altor
-			   imagini. Asa ajunge si PID-ul de date al unui purtator de pe 30W (TS terestru intreg purtat in PID, cu
-			   stream_type 0x90 in PMT, pe care PMT-ul nu-l da ca imagine sau sunet), cu PMT-ul citit: CA PMT-ul
-			   serviciului adevarat pleaca spre modulul de acces, deci un flux criptat poate fi decriptat de modulul
-			   omului. Inregistrarile in fisier raman neschimbate. Fara cVTYPE, cACHANNEL, cAC3DELAY, cPCMDELAY (nu
-			   sunt PID-uri); din cSUBTITLE numai PID-ul (bitii 16-31). */
+			/* HDSatelit: a local stream in a process pipe (the image's 8001 server, Hds/DabT2/server8001.py) receives
+			   the PIDs remembered in the service list (lamedb, c: rows), like the streamserver of other images. This
+			   is how the data PID of a carrier on 30W arrives (entire terrestrial TS carried in PID, with stream_type
+			   0x90 in PMT, which the PMT does not provide as image or sound), with the PMT read: the real
+			   service's CA PMT goes to the access module, so an encrypted stream can be decrypted by the user's
+			   module. File recordings remain unchanged. Without cVTYPE, cACHANNEL, cAC3DELAY, cPCMDELAY (they are
+			   not PIDs); from cSUBTITLE only the PID (16-31 bits). */
 			if (m_filename.compare(0, 14, "/proc/self/fd/") == 0)
 				adaugaPidTinuteMinte(pids_to_record);
 
-			/* "decodeaza mai tarziu": PID-urile ECM ale programului si ale pistelor (din PMT-ul adevarat; din cache
-			   PID-ul ECM e -1), EIT si TDT pentru ora si emisiune; fara EMM */
+			/* "decode later": program and track ECM PIDs (from the real PMT; from cache the ECM PID is
+			   -1), EIT and TDT for time and program; without EMM */
 			if (m_decodare_mai_tarziu)
 			{
 				for (std::list<eDVBServicePMTHandler::program::capid_pair>::const_iterator i(program.caids.begin());
@@ -489,7 +538,12 @@ int eDVBServiceRecord::doRecord()
 
 			if (m_state != stateRecording)
 			{
-				m_record->start();
+				if (m_record->start())
+				{
+					m_error = errNoTsRecorderAvailable;
+					m_event((iRecordableService*)this, evRecordFailed);
+					return m_error;
+				}
 				m_state = stateRecording;
 			}
 		}
@@ -499,8 +553,41 @@ int eDVBServiceRecord::doRecord()
 	return 0;
 }
 
+void eDVBServiceRecord::standardCsaReady(const eServiceReferenceDVB &ref)
+{
+	if (ref != m_ref || !m_record || !m_want_record || m_decodare_mai_tarziu || m_simulate ||
+		(m_csa_session && m_csa_session->isActive()))
+		return;
+	auto ca = eDVBCAHandler::getInstance();
+	uint32_t id = ca ? ca->standardId(ref) : 0;
+	if (!id) return;
+	auto ci = eDVBCIInterfaces::getInstance();
+	if (ci && ci->isHandlerAssigned(&m_service_handler)) return;
+	ePtr<eDVBCSASession> session = new eDVBCSASession(ref);
+	if (!session->init() || !session->activateStandard(id)) return;
+	// Attach only after confirmation; until then the recorder is passthrough.
+	if (!m_record->setDescrambler(ePtr<iServiceScrambled>((iServiceScrambled*)session)))
+		m_csa_session = session;
+}
+
+/* RCB2212A: softCsaRecord is called at the PMT, when a recording started with the TV on a free channel (or from standby)
+   has no control word yet: cwProven() is false then and nobody tried again, so the whole file stayed scrambled (0.8.0
+   accepted any word since the softcam connected). The words of this service prove the softcam; the session of this
+   recording gets the word which came now from eDVBCWHandler (registerEngine), not from this signal. */
+void eDVBServiceRecord::cwForRecord(eServiceReferenceDVB ref, int, const char *, uint16_t, uint32_t)
+{
+	if (m_csa_session || m_state != stateRecording || !m_want_record || m_decodare_mai_tarziu || m_simulate ||
+		ref.getServiceID() != m_ref.getServiceID() || ref.getTransportStreamID() != m_ref.getTransportStreamID() ||
+		ref.getOriginalNetworkID() != m_ref.getOriginalNetworkID())
+		return;
+	eDVBServicePMTHandler::program program;
+	if (!m_service_handler.getProgramInfo(program))
+		softCsaRecord(program);
+}
+
 void eDVBServiceRecord::softCsaRecord(const eDVBServicePMTHandler::program &program)
 {
+	standardCsaReady(m_ref); // a stream can start after live reception
 	if (m_csa_session || !m_record || m_decodare_mai_tarziu || m_simulate || program.caids.empty())
 		return;
 	eDVBCAHandler *h = eDVBCAHandler::getInstance();
@@ -574,7 +661,12 @@ PyObject *eDVBServiceRecord::getStreamingData()
 	{
 		uint8_t demux_id;
 		if (!demux->getCADemuxID(demux_id))
+		{
 			PutToDict(r, "demux", demux_id);
+			const int adapter = eDVBResourceManager::adapterForDemux(demux);
+			if (adapter >= 0)
+				PutToDict(r, "adapter", adapter);
+		}
 	}
 
 	return r;
@@ -684,8 +776,8 @@ RESULT eDVBServiceRecord::setYieldsToZap(bool yields)
 
 RESULT eDVBServiceRecord::setDecodareMaiTarziu(bool on, bool pe_televizor)
 {
-	/* inscrierea la modulul de acces se hotaraste la acordare (doPrepare): dupa ea semnul nu se mai poate schimba,
-	   numai pe_televizor (care se afla abia la pornirea inregistrarii) */
+	/* registration to the access module is decided at tuning (doPrepare): after it, the flag can no longer be changed,
+	   only pe_televizor (which is only found at the start of recording) */
 	if (m_streaming)
 		return -1;
 	if (m_state != stateIdle && on != m_decodare_mai_tarziu)
@@ -699,8 +791,8 @@ RESULT eDVBServiceRecord::setDecodareMaiTarziu(bool on, bool pe_televizor)
 
 void eDVBServiceRecord::scrieDecodare(const eDVBServicePMTHandler::program &program, const std::set<int> &pids)
 {
-	/* <fisier>.hdsdecodare: randuri cheie=valoare, numai ASCII, citite de programul de decodare. "ecm_pid" are
-	   perechi PID:CAID (un PID poate servi mai multe sisteme), "caid" sistemele, fiecare o data */
+	/* <file>.hdsdecodare: key=value lines, ASCII only, read by the decoding program. "ecm_pid" has
+	   PID:CAID pairs (one PID can serve multiple systems), "caid" the systems, each once */
 	char tmp[64];
 	std::string text = "# HDSatelit: inregistrare de decodat mai tarziu\n";
 	text += "versiune=1\nstare=criptat\necm=pastrat\n";
@@ -742,7 +834,7 @@ void eDVBServiceRecord::scrieDecodare(const eDVBServicePMTHandler::program &prog
 	if (text == m_decodare_scris)
 		return;
 
-	/* scrierea sigura: fisierul nou alaturi, apoi pus in locul celui vechi dintr-o miscare */
+	/* safe write: new file alongside, then swapped with the old one in one move */
 	std::string cale = m_filename + ".hdsdecodare";
 	std::string nou = cale + ".nou";
 	FILE *f = fopen(nou.c_str(), "w");

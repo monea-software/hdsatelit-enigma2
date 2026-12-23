@@ -16,8 +16,8 @@ protected:
 	virtual ~gMainDC();
 public:
 	virtual void setResolution(int xres, int yres) = 0;
-	/* HD Satelit: marimea suprafetei de desen de acum; dupa setResolution poate fi alta decat cea ceruta, cand
-	   driverul placii refuza modul (hi_fb pe HiSilicon: cel mult 1920x1080). Citita de skin.py. */
+	/* HD Satelit: size of the current drawing surface; after setResolution it may differ from the requested one when
+	   the board driver refuses the mode (hi_fb on HiSilicon: at most 1920x1080). Read by skin.py. */
 	int resolutionX();
 	int resolutionY();
 #ifndef SWIG

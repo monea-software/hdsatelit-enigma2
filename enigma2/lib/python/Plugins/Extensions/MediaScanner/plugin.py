@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from Plugins.Plugin import PluginDescriptor
 from Components.Scanner import scanDevice
 from Screens.InfoBar import InfoBar
@@ -27,8 +27,8 @@ def mountpoint_choosen(option, hotplug = False):
 	if not list:
 		from Screens.MessageBox import MessageBox
 		if hotplug:
-			# 0.8.0: un stick abia pus, fara filme, muzica sau poze, nu mai e intampinat cu o eroare; anuntul discului
-			# (Components/HdsAnuntStocare) spune ce stick e si ce se poate face cu el
+			# 0.8.0: a newly inserted stick, without movies, music, or photos, is no longer greeted with an error; the disk announcement
+			# (Components/HdsAnuntStocare) says what stick it is and what can be done with it
 			print("no displayable files on", mountpoint)
 		elif access(mountpoint, F_OK|R_OK):
 			session.open(MessageBox, _("No displayable files on this medium found!"), MessageBox.TYPE_ERROR)
@@ -98,8 +98,8 @@ def autostart(reason, **kwargs):
 
 def Plugins(**kwargs):
 	return [
-		# 0.2.6: numai in fundal (fereastra cu fisierele unui stick pus cat merge bara);
-		# „Scan Files...” din lista de extensii ducea tot la playerul media si la poze, care sunt acum in meniu (Media)
+		# 0.2.6: only in the background (window with files of a stick inserted while the bar is
+		# running); "Scan Files..." from the extension list also led to the media player and photos, which are now in the menu (Media)
 		PluginDescriptor(where = PluginDescriptor.WHERE_SESSIONSTART, needsRestart = True, fnc = sessionstart),
 		PluginDescriptor(where = PluginDescriptor.WHERE_AUTOSTART, needsRestart = True, fnc = autostart)
 		]

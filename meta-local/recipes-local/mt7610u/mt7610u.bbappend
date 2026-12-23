@@ -9,6 +9,7 @@
 KCFLAGS:append:u57 = " -mlong-calls"
 KCFLAGS:append:u571 = " -mlong-calls"
 KCFLAGS:append:u53 = " -mlong-calls"
+KCFLAGS:append:u55 = " -mlong-calls"
 
 # ZER1: driverul furnizorului avea -DDBG (nivelul implicit este numai erori).
 # Se scoate numai optiunea exacta DBG, fara atingerea optiunilor BG_FT.
@@ -22,3 +23,6 @@ do_configure:append() {
         bbfatal "Depanarea driverului Wi-Fi a ramas activa"
     fi
 }
+
+
+require recipes-local/hds-mv200/abi.inc

@@ -2,27 +2,27 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsFonturiGoogle: creierul comun pentru descarcarea fonturilor Google direct
-# de pe receptor. Folosit si de ecranul de pe televizor (Screens/HdsFonturi.py)
-# si de interfata web (Plugins/Extensions/HdsWebControl/plugin.py). O singura
-# sursa de adevar, ca la HdsDvbI.
+# HdsFonturiGoogle: common brain for downloading Google fonts directly on
+# the receiver. Also used by the TV screen (Screens/HdsFonturi.py) and the
+# web interface (Plugins/Extensions/HdsWebControl/plugin.py). A single
+# source of truth, like HdsDvbI.
 #
-# DE CE EXISTA: omul sa aleaga din receptor
-# ce font vrea de pe Google Fonts, receptorul sa-l descarce singur, iar de atunci
-# fontul sa se poata folosi in skin.
+# WHY IT EXISTS: for the user to choose which font they
+# want from Google Fonts on the receiver, for the receiver to download it itself, and from then on,
+# for the font to be usable in the skin.
 #
-# ===================== PARTEA DE SIGURANTA, CEA MAI IMPORTANTA =====================
-# `addFont` (lib/gdi/font.cpp:239) cheama fontRenderClass::AddFont (font.cpp:121),
-# care pe un fisier care NU e font face:
-#       if ((error=FT_New_Face(library, filename.c_str(), 0, &face)))
-#               eFatal(" failed: %s", strerror(error));      <-- font.cpp:133
-# adica OPRESTE enigma2. O pagina de eroare HTML salvata cu extensia .ttf, un fisier
-# taiat la jumatate de o intrerupere de curent sau un font stricat de pe un mediu
-# extern ar stinge televizorul la fiecare pornire.
-# De aceea NICIUN fisier nu ajunge la addFont inainte sa treaca prin verificaFisierFont()
-# de mai jos: semnatura sfnt, directorul de tabele intreg in interiorul fisierului,
-# tabelele obligatorii prezente, numele familiei citit chiar din tabela `name`.
-# `ctypes` lipseste din imagine, deci verificarea e Python curat, fara nicio biblioteca.
+# ===================== SAFETY PART, THE MOST IMPORTANT =====================
+# `addFont` (lib/gdi/font.cpp:239) calls fontRenderClass::AddFont (font.cpp:121),
+# which on a file that is NOT a font
+#       does: if ((error=FT_New_Face(library, filename.c_str(), 0,
+#               &face))) eFatal(" failed: %s", strerror(error)); <--
+# font.cpp:133 meaning it STOPS enigma2. An HTML error page saved with the .ttf
+# extension, a file cut in half by a power outage, or a corrupted font from an
+# external medium would turn off the TV at every
+# boot. That is why NO file reaches addFont before passing through verificaFisierFont()
+# below: sfnt signature, the entire table directory inside the file, mandatory
+# tables present, family name read directly from the `name` table. `ctypes`
+# is missing from the image, so the check is pure Python, without any library.
 # ==================================================================================
 
 from __future__ import absolute_import, print_function
@@ -36,7 +36,7 @@ import time
 
 try:
     from urllib.error import URLError, HTTPError
-except ImportError:  # Python 2, numai ca sa nu cada importul in uneltele vechi
+except ImportError:  # Python 2, only so the import does not fail in old tools
     from urllib2 import Request, urlopen, URLError, HTTPError
     from urllib import quote
 
@@ -71,18 +71,18 @@ except NameError:
         return text
 
 
-# ---------------------------------------------------------------- adrese publice
+# ---------------------------------------------------------------- public addresses
 
-# Lista intreaga a fontatelor Google, publica, FARA cheie de acces (verificat:
-# HTTP 200, 2 702 081 octeti, 1946 de familii, JSON curat fara prefix XSSI).
+# Full list of Google fonts, public, WITHOUT access key (verified: HTTP
+# 200, 2,702,081 bytes, 1946 families, clean JSON without XSSI prefix).
 URL_LISTA = "https://fonts.google.com/metadata/fonts"
 
-# Foaia de stil care da adresa fisierului. Cu un User-Agent vechi (fara woff2)
-# Google raspunde cu TTF, exact ce stie FreeType-ul din enigma2 sa citeasca.
+# Stylesheet that gives the file address. With an old User-Agent (without woff2)
+# Google responds with TTF, exactly what the FreeType in enigma2 knows how to read.
 URL_CSS = "https://fonts.googleapis.com/css?family=%s&subset=%s"
 UA_VECHI = "Mozilla/4.0 (compatible; HDSatelit)"
 
-# Depozitul liber, de unde se ia licenta. Directorul ESTE licenta.
+# Free repository, from where the license is taken. The directory IS the license.
 URL_DEPOZIT = "https://raw.githubusercontent.com/google/fonts/main/%s/%s/%s"
 LICENTE = (
     ("ofl", "OFL.txt", "SIL Open Font License 1.1"),
@@ -90,41 +90,41 @@ LICENTE = (
     ("ufl", "UFL.txt", "Ubuntu Font Licence 1.0"),
 )
 
-# Subseturile care intereseaza o interfata de receptor. Cerand numai pe astea,
-# un font „chinezesc” de 17,7 MB ajunge 44 KB (masurat).
+# Subsets relevant to a receiver interface. By requesting only these, a
+# 17.7 MB "Chinese" font becomes 44 KB (measured).
 SUBSETURI_OSD = ("latin", "latin-ext", "cyrillic", "cyrillic-ext", "greek", "greek-ext", "vietnamese")
 
-TIMP_RETEA = 20          # secunde pentru o cerere
-BUCATA = 32768           # octeti pe pas la descarcare
+TIMP_RETEA = 20          # seconds for a request
+BUCATA = 32768           # bytes per step during download
 ZILE_CACHE = 7
 
-PRAG_AVERTISMENT = 4 * 1024 * 1024    # peste asta se cere confirmare
-PRAG_REFUZ = 12 * 1024 * 1024         # peste asta nu se descarca deloc
-REZERVA_DISC = 8 * 1024 * 1024        # cat spatiu liber ramane oricum
+PRAG_AVERTISMENT = 4 * 1024 * 1024    # confirmation is requested for this
+PRAG_REFUZ = 12 * 1024 * 1024         # above this it will not download at all
+REZERVA_DISC = 8 * 1024 * 1024        # how much free space remains anyway
 
 
-# ---------------------------------------------------------------- unde se tin fonturile
+# ---------------------------------------------------------------- where fonts are kept
 
-# ofgwrite rescrie radacina intreaga, iar copia de siguranta din HdsSoftwareUpdate.py ia numai
-# canalele, setarile si datele din /etc/enigma2 (hds_*, hdsatelit/), nu fonturile. Deci un font pus
-# pe radacina se pierde la actualizarea imaginii. Daca exista un mediu extern montat, acolo e locul lui.
+# ofgwrite overwrites the entire root, and the backup from HdsSoftwareUpdate.py only takes
+# channels, settings, and data from /etc/enigma2 (hds_*, hdsatelit/), not fonts. Thus, a font placed
+# on the root is lost during an image update. If an external medium is mounted, that is its place.
 DIR_RADACINA = "/usr/share/fonts/hdsatelit-google"
 NUME_DIR_EXTERN = "hdsatelit-fonturi"
 
 
 def _altaPartitie(punct):
-    """True numai daca punctul de montare e pe ALT dispozitiv decat radacina.
+    """True only if the mount point is on a device OTHER than the root.
 
-    Gasit la proba: `getMountedPartitions()` intoarce si legaturi care stau
-    tot pe radacina (in emulator, chiar directorul de jurnale montat in container), iar
-    ecranul ar fi spus omului „rezista la actualizarea imaginii” despre un loc care NU
-    rezista. Numai un dispozitiv diferit de cel al radacinii supravietuieste unui ofgwrite.
-    Gasit la proba pe receptorul de proba: pe Viper 4K V20 `/media` ESTE un
-    tmpfs de 64 KB (`tmpfs on /media type tmpfs (size=64k)`), deci `/media/hdd` are alt
-    st_dev decat radacina si trecea de verificarea de mai sus. Ecranul i-ar fi spus omului
-    „rezista la actualizarea imaginii” despre un RAM disc de 64 KB, care se pierde la prima
-    repornire, iar descarcarea ar fi cazut pe lipsa de spatiu. De aceea nu mai e destul ca
-    dispozitivul sa fie altul: locul trebuie sa fie pe un sistem de fisiere ADEVARAT.
+    Found during testing: `getMountedPartitions()` also returns links that
+    reside on the root (in an emulator, even the log directory mounted in a container),
+    and the screen would have told the user "survives image update" about a location
+    that DOES NOT survive. Only a device different from the root device survives an ofgwrite.
+    Found during testing on the test receiver: on Viper 4K V20 `/media` IS a
+    64 KB tmpfs (`tmpfs on /media type tmpfs (size=64k)`), so `/media/hdd` has a different
+    st_dev than the root and passed the check above. The screen would have told the user
+    "survives image update" about a 64 KB RAM disk, which is lost on the first reboot, and
+    the download would have failed due to lack of space. That is why it is no longer enough
+    for the device to be different: the location must be on a REAL file system.
     """
     try:
         if os.stat(punct).st_dev == os.stat("/").st_dev:
@@ -140,10 +140,10 @@ def _altaPartitie(punct):
         return False
 
 
-# Sub atat nu are rost sa numim ceva „mediu extern” (tmpfs-ul de /media are 64 KB).
+# Below this it makes no sense to call something an "external medium" (the /media tmpfs has 64 KB).
 MINIM_MEDIU_EXTERN = 64 * 1024 * 1024
 
-# Sistemele de fisiere care stau in RAM: nu supravietuiesc nici macar unei reporniri.
+# File systems residing in RAM: they do not survive even a reboot.
 FS_IN_MEMORIE = ("tmpfs", "ramfs", "devtmpfs", "overlay", "squashfs")
 
 
@@ -151,13 +151,13 @@ _OCTAL_MONTARE = re.compile(r"\\([0-7]{3})")
 
 
 def _decodeazaMontare(cale):
-    """Calea din /proc/mounts cu secventele \\ooo (spatiu, tab, rand nou, backslash) inlocuite, ca in
-    Components/Harddisk.unescapeMountPath; altfel un stick cu spatiu in eticheta nu se potriveste cu nicio montare."""
+    """The path from /proc/mounts with \\ooo sequences (space, tab, newline, backslash) replaced, as in
+    Components/Harddisk.unescapeMountPath; otherwise, a stick with a space in the label does not match any mount."""
     return _OCTAL_MONTARE.sub(lambda m: chr(int(m.group(1), 8)), cale)
 
 
 def _esteInMemorie(punct):
-    """True daca punctul de montare e servit de un sistem de fisiere care sta in RAM."""
+    """True if the mount point is served by a file system residing in RAM."""
     cale = os.path.realpath(punct)
     potrivit = None
     try:
@@ -176,7 +176,7 @@ def _esteInMemorie(punct):
 
 
 def _mediiExterne():
-    """Mediile montate pe care s-ar putea scrie, in ordinea in care le incercam."""
+    """Mounted media that can be written to, in the order we try them."""
     gasite = []
     try:
         from Components.Harddisk import harddiskmanager
@@ -186,8 +186,8 @@ def _mediiExterne():
                 gasite.append(punct)
     except Exception:
         pass
-    # Caile de rezerva, cand modulul e chemat fara enigma2 pornit. `/run/media/*` e locul
-    # in care alte imagini monteaza stickurile pe Viper 4K V20 (de exemplu /run/media/<eticheta>-sda1).
+    # Fallback paths, when the module is called without enigma2 running. `/run/media/*`
+    # is the place where other images mount sticks on Viper 4K V20 (e.g., /run/media/<label>-sda1).
     rezerve = ["/media/hdd", "/media/usb"]
     try:
         for nume in sorted(os.listdir("/run/media")):
@@ -201,14 +201,14 @@ def _mediiExterne():
 
 
 def directoareFonturi():
-    """Toate locurile in care pot sta fonturi descarcate, in ordinea de citire."""
+    """All locations where downloaded fonts can reside, in reading order."""
     locuri = [os.path.join(punct, NUME_DIR_EXTERN) for punct in _mediiExterne()]
     locuri.append(DIR_RADACINA)
     return locuri
 
 
 def directorScriere():
-    """Unde se scrie un font nou: mediu extern daca exista, altfel radacina."""
+    """Where a new font is written: external medium if it exists, otherwise root."""
     for punct in _mediiExterne():
         cale = os.path.join(punct, NUME_DIR_EXTERN)
         try:
@@ -228,7 +228,7 @@ def directorScriere():
 
 
 def peMediuExtern():
-    """True daca fonturile se scriu pe un mediu care supravietuieste actualizarii imaginii."""
+    """True if fonts are written to a medium that survives an image update."""
     return directorScriere() != DIR_RADACINA
 
 
@@ -240,12 +240,12 @@ def spatiuLiber(cale):
         return 0
 
 
-# ---------------------------------------------------------------- nume si aliasuri
+# ---------------------------------------------------------------- names and aliases
 
 def aliasFamilie(familie):
-    """Numele sub care fontul se cheama in skin: familia fara spatii si fara semne.
+    """The name under which the font is called in the skin: family without spaces and without signs.
 
-    „Noto Sans SC” -> „NotoSansSC”, deci in skin: font="NotoSansSC;24".
+    "Noto Sans SC" -> "NotoSansSC", so in the skin: font="NotoSansSC;24".
     """
     return re.sub(r"[^0-9A-Za-z]", "", familie or "")
 
@@ -255,11 +255,11 @@ def _numeFisier(familie):
 
 
 def _numeDepozit(familie):
-    """Numele directorului din github.com/google/fonts: familia mica, fara spatii."""
+    """The directory name from github.com/google/fonts: family lowercase, without spaces."""
     return re.sub(r"[^0-9a-z]", "", (familie or "").lower())
 
 
-# ---------------------------------------------------------------- retea
+# ---------------------------------------------------------------- network
 
 def _cere(url, metoda="GET", ua=None, timeout=TIMP_RETEA):
     cerere = Request(url)
@@ -284,7 +284,7 @@ def _citesteTot(url, ua=None, maxim=8 * 1024 * 1024, timeout=TIMP_RETEA):
 
 
 def _lungimeDeclarata(url):
-    """Content-Length prin HEAD, ca mararimea aratata omului sa fie cea adevarata."""
+    """Content-Length via HEAD, so the size shown to the user is the real one."""
     try:
         raspuns = _cere(url, "HEAD")
         try:
@@ -296,14 +296,14 @@ def _lungimeDeclarata(url):
         return 0
 
 
-# ---------------------------------------------------------------- lista de familii
+# ---------------------------------------------------------------- family list
 
 def _caleCache():
     return os.path.join(directorScriere(), "lista-google.json")
 
 
 def _subliniaza(familie):
-    """Ce pastram din metadate: destul pentru lista si filtre, nu 2,7 MB."""
+    """What we keep from metadata: enough for the list and filters, not 2.7 MB."""
     return {
         "familie": familie.get("family", ""),
         "categorie": familie.get("category", ""),
@@ -317,15 +317,15 @@ def _subliniaza(familie):
 
 
 def _potrivitPentruReceptor(familie):
-    """Ce NU intra in lista.
+    """What does NOT go into the list.
 
-    - fonturile in culori (COLRv1/OTSVG): FreeType din enigma2 nu le deseneaza colorat,
-      ar aparea ca niste pete negre; 21 de familii din 1946 (masurat);
-    - familiile care nu au nici macar subsetul `latin`: n-au ce arata intr-o interfata
-      in romana.
-    Nota: `isOpenSource` e `true` la toate cele 1946 de familii din lista publica, deci
-    nu exista in ea familii nelibere de scos. Licenta adevarata se confirma oricum
-    inainte de descarcare, din depozitul google/fonts (vezi gasesteLicenta()).
+    - color fonts (COLRv1/OTSVG): FreeType from enigma2 does not render them in color, they
+      would appear as black blobs; 21 families out of 1946 (measured);
+    - families that do not even have the `latin` subset: they have nothing to show in a
+      Romanian
+    interface. Note: `isOpenSource` is `true` for all 1946 families in the public list, so
+    there are no non-free families to remove in it. The true license is confirmed anyway
+    before download, from the google/fonts repository (see gasesteLicenta()).
     """
     if familie.get("colorCapabilities"):
         return False
@@ -334,9 +334,9 @@ def _potrivitPentruReceptor(familie):
 
 
 def listaFamilii(reincarca=False):
-    """Lista familiilor, din cache daca e proaspata, altfel de pe internet.
+    """List of families, from cache if fresh, otherwise from the internet.
 
-    Intoarce (lista, eroare_sau_None). Lista e sortata dupa popularitate.
+    Returns (list, eroare_sau_None). The list is sorted by popularity.
     """
     cale = _caleCache()
     if not reincarca and os.path.isfile(cale):
@@ -351,7 +351,7 @@ def listaFamilii(reincarca=False):
         brut = _citesteTot(URL_LISTA, maxim=16 * 1024 * 1024)
         date = json.loads(brut.decode("utf-8", "replace"))
     except (URLError, HTTPError, OSError, ValueError) as eroare:
-        if os.path.isfile(cale):      # internetul e cazut, dar avem o lista veche
+        if os.path.isfile(cale):      # the internet is down, but we have an old list
             try:
                 with open(cale, "r", encoding="utf-8") as f:
                     return json.load(f), None
@@ -371,14 +371,14 @@ def listaFamilii(reincarca=False):
 
 
 def cauta(lista, text):
-    """Cautare simpla dupa nume, fara diacritice si fara sa conteze literele mari."""
+    """Simple search by name, ignoring diacritics and case-insensitive."""
     text = (text or "").strip().lower()
     if not text:
         return lista
     return [f for f in lista if text in f["familie"].lower()]
 
 
-# ---------------------------------------------------------------- verificatorul de font
+# ---------------------------------------------------------------- font checker
 
 SEMNATURI = (b"\x00\x01\x00\x00", b"OTTO", b"true", b"typ1")
 
@@ -395,7 +395,7 @@ def _decodeazaNume(date, platforma, codare):
 
 
 def _numeDinTabela(date):
-    """Numele familiei din tabela `name`: nameID 16 (tipografic) daca exista, altfel 1."""
+    """Family name from the `name` table: nameID 16 (typographic) if it exists, otherwise 1."""
     if len(date) < 6:
         return ""
     formatul, numar, offset_siruri = struct.unpack(">HHH", date[:6])
@@ -419,7 +419,7 @@ def _numeDinTabela(date):
 
 
 def _coduriDinCmap(date, cautate):
-    """Care dintre codurile cerute exista in cmap. Formatele 4 si 12, destule pentru TTF-uri reale."""
+    """Which of the requested codes exist in cmap. Formats 4 and 12, enough for real TTFs."""
     gasite = set()
     if len(date) < 4 or not cautate:
         return gasite
@@ -434,7 +434,7 @@ def _coduriDinCmap(date, cautate):
         if (platforma == 3 and codare in (1, 10)) or platforma == 0:
             subtabele.append(offset)
     for offset in subtabele:
-        if len(gasite) == len(cautate):     # le-am gasit pe toate, nu mai citim degeaba
+        if len(gasite) == len(cautate):     # we found them all, no need to read further
             return gasite
         if offset + 4 > len(date):
             continue
@@ -464,7 +464,7 @@ def _coduriDinCmap(date, cautate):
                 if poz + 12 > len(date):
                     break
                 inceput, sfarsit, _glif = struct.unpack(">III", date[poz:poz + 12])
-                if inceput > cel_mai_mare:   # grupurile sunt sortate crescator
+                if inceput > cel_mai_mare:   # groups are sorted ascending
                     break
                 for cod in cautate:
                     if inceput <= cod <= sfarsit:
@@ -475,16 +475,16 @@ def _coduriDinCmap(date, cautate):
 
 
 def verificaFisierFont(cale, familie_asteptata=None):
-    """Spune daca fisierul e CHIAR un font si se poate da lui addFont fara sa cada enigma2.
+    """Tells if the file is REALLY a font and can be given to addFont without crashing enigma2.
 
-    Intoarce un dictionar: {"bun": bool, "motiv": str, "familie": str, "diacritice": [..],
-    "tabele": [..], "octeti": int}. Nu arunca niciodata.
+    Returns a dictionary: {"good": bool, "reason": str, "family": str, "diacritics":
+    [..], "tables": [..], "bytes": int}. Never raises.
 
-    Verifica, in ordine: fisierul exista si nu e gol; semnatura sfnt; numarul de tabele
-    e rezonabil; directorul de tabele incape in fisier; FIECARE tabela are offset+lungime
-    inauntrul fisierului (asta prinde fisierul taiat de o intrerupere, pe care FreeType
-    l-ar putea deschide si apoi crapa la desenare); tabelele obligatorii exista; numele
-    familiei citit din tabela `name` seamana cu ce s-a cerut.
+    Checks, in order: file exists and is not empty; sfnt signature; number of tables
+    is reasonable; table directory fits in the file; EACH table has offset+length inside
+    the file (this catches files truncated by an interruption, which FreeType might
+    open and then crash during rendering); mandatory tables exist; family name
+    read from the `name` table matches what was requested.
     """
     raspuns = {"bun": False, "motiv": "", "familie": "", "diacritice": [], "tabele": [], "octeti": 0}
     try:
@@ -583,11 +583,11 @@ gresit. Acum descarcarea poate spune care a fost eroarea adevarata.
 
 
 def gasesteLicenta(familie):
-    """Cauta familia in google/fonts. Directorul ESTE licenta: ofl, apache sau ufl.
+    """Search for the family in google/fonts. The directory IS the license: ofl, apache, or ufl.
 
-    Intoarce (cheie_director, nume_fisier_licenta, nume_licenta) sau (None, None, None)
-    daca familia nu e in depozitul liber -- caz in care NU se descarca nimic.
-    Daca a cazut reteaua, lasa eroarea in `ultimaEroareDeRetea`.
+    Returns (cheie_director, nume_fisier_licenta, nume_licenta) or (None, None, None) if the
+    family is not in the free repository -- in which case NOTHING is downloaded.
+    If the network failed, leave the error in `ultimaEroareDeRetea`.
     """
     global ultimaEroareDeRetea
     ultimaEroareDeRetea = None
@@ -603,24 +603,24 @@ def gasesteLicenta(familie):
             if cod == 200:
                 return cheie, fisier, nume
         except HTTPError:
-            continue      # 404 curat: familia chiar nu e in dosarul asta
+            continue      # Clean 404: the family is really not in this folder
         except (URLError, OSError) as eroare:
             ultimaEroareDeRetea = eroare
             continue
     return None, None, None
 
 
-# ---------------------------------------------------------------- adresa fisierului
+# ---------------------------------------------------------------- file address
 
 _RE_URL = re.compile(r"url\((https://[^)]+?\.ttf)\)")
 _RE_BUCATA = re.compile(r"@font-face\s*\{(.*?)\}", re.S)
 
 
 def adresaFisier(familie, subseturi=None):
-    """Adresa TTF-ului pentru varianta normala (400, fara cursiv) a familiei.
+    """Address of the TTF for the normal variant (400, no italics) of the family.
 
-    Intoarce (url, eroare_sau_None). Cere numai subseturile care intereseaza OSD-ul,
-    deci fisierul e mic (Roboto: 60 884 octeti pentru latin+latin-ext).
+    Returns (url, eroare_sau_None). Requests only the subsets that interest the OSD,
+    so the file is small (Roboto: 60 884 bytes for latin+latin-ext).
     """
     cerute = [s for s in SUBSETURI_OSD if not subseturi or s in subseturi]
     if not cerute:
@@ -649,25 +649,25 @@ def adresaFisier(familie, subseturi=None):
     return adresa, None
 
 
-# ---------------------------------------------------------------- descarcarea
+# ---------------------------------------------------------------- download
 
 class Oprit(Exception):
-    """Ridicata cand cel care a cerut descarcarea a apasat Anulează."""
+    """Raised when the requester of the download pressed Cancel."""
 
 
 def _explicaEroareaDeRetea(eroare):
-    """Traduce erorile de retea in ceva ce ii spune omului ce sa faca.
+    """Translates network errors into something that tells the user what to do.
 
-    Cea mai importanta: certificatul. Probat pe receptorul de proba, certificatul
-    lui fonts.gstatic.com e valabil din 10 septembrie 2026. Un receptor pornit dupa o pana
-    de curent are ceasul in 1970 pana il potriveste din fluxul DVB sau din NTP, iar pana
-    atunci `verify_mode` e CERT_REQUIRED (dovedit pe receptor cu badssl.com: certificatele
-    expirate, nesemnate si cu alt nume sunt respinse). Fara linia asta, omul ar fi vazut
-    doar „[SSL: CERTIFICATE_VERIFY_FAILED] certificate is not yet valid”, care nu-i spune
-    nimic si nu seamana deloc cu „potriveste ceasul”.
+    The most important one: the certificate. Tested on the test receiver, the certificate
+    for fonts.gstatic.com is valid from September 10, 2026. A receiver started after a power
+    outage has its clock in 1970 until it sets it from the DVB stream or NTP, and until then
+    `verify_mode` is CERT_REQUIRED (proven on the receiver with badssl.com: expired, unsigned,
+    and mismatched-name certificates are rejected). Without this line, the user would have
+    only seen "[SSL: CERTIFICATE_VERIFY_FAILED] certificate is not yet valid", which tells
+    them nothing and does not look like "set the clock".
 
-    Din 0.2.5 textul ceasului e cel comun tuturor descarcarilor (Components/HdsCeasHttps.py) si apare numai cand
-    ceasul chiar e de vina (ora vadit in urma sau inca nesigura); cu ceasul bun ramane mesajul certificatului.
+    Since 0.2.5 the clock text is the one common to all downloads (Components/HdsCeasHttps.py) and appears only when the clock
+    is actually to blame (time clearly behind or still uncertain); with a good clock, the certificate message remains.
     """
     ceas = _mesajCeas(eroare)
     if ceas:
@@ -679,8 +679,8 @@ def _explicaEroareaDeRetea(eroare):
 
 
 def _mesajCeas(eroare):
-    """Textul comun „ceasul e în urmă” (Components/HdsCeasHttps.py) cand certificatul cade din cauza ceasului
-    receptorului, altfel None. Verificarea certificatelor ramane pornita; aici se alege numai textul."""
+    """Common text "the clock is behind" (Components/HdsCeasHttps.py) when the certificate fails due to the
+    receiver's clock, otherwise None. Certificate verification remains on; only the text is chosen here."""
     try:
         from Components import HdsCeasHttps
         return HdsCeasHttps.mesaj(eroare)
@@ -689,14 +689,14 @@ def _mesajCeas(eroare):
 
 
 def descarca(familie, subseturi=None, progres=None, opreste=None, confirma_mare=False):
-    """Descarca familia, o verifica si o pune la locul ei. Se cheama pe un FIR, nu pe
-    firul enigma2 (blocheaza pana termina).
+    """Downloads the family, verifies it, and puts it in its place. Called on a THREAD, not
+    the enigma2 thread (blocks until finished).
 
-    progres(descarcat, total) se cheama la fiecare bucata; opreste() intoarce True ca sa
-    se renunte. Intoarce (True, mesaj, cale) sau (False, mesaj, None). Nu arunca.
+    progress(downloaded, total) is called for every chunk; stop() returns True to abort.
+    Returns (True, message, path) or (False, message, None). Never raises.
 
-    Fisierul se scrie in `<nume>.ttf.parte` si se redenumeste NUMAI dupa ce trece
-    verificarea, deci nu exista niciodata un font pe jumatate in folosinta.
+    The file is written to `<name>.ttf.part` and renamed ONLY after passing
+    verification, so a half-downloaded font never exists in use.
     """
     def _oprit():
         return bool(opreste and opreste())
@@ -708,8 +708,8 @@ def descarca(familie, subseturi=None, progres=None, opreste=None, confirma_mare=
     cheie, fisier_licenta, nume_licenta = gasesteLicenta(familie)
     if not cheie:
         if ultimaEroareDeRetea is not None:
-            # Nu „familia nu exista”, ci „n-am putut intreba”. Cu ceasul receptorului in 1970
-            # aici cade prima cerere HTTPS din tot lantul, deci aici trebuie spus adevarul.
+            # Not "family does not exist", but "could not query". With the receiver clock in 1970, the
+            # first HTTPS request in the whole chain fails here, so the truth must be told here.
             return False, _explicaEroareaDeRetea(ultimaEroareDeRetea), None
         return False, _("„%s” nu se găsește în depozitul liber google/fonts: licență neconfirmată, nu se descarcă.") % familie, None
 
@@ -765,13 +765,13 @@ def descarca(familie, subseturi=None, progres=None, opreste=None, confirma_mare=
         _sterge(cale_parte)
         return False, _("Fișierul descărcat nu e un font bun (%s). A fost șters, receptorul nu l-a atins.") % verificare["motiv"], None
 
-    # licenta si provenienta, langa font
+    # license and provenance, next to the font
     try:
         text = _citesteTot(URL_DEPOZIT % (cheie, _numeDepozit(familie), fisier_licenta), maxim=256 * 1024, timeout=15)
         with open(os.path.join(director, aliasFamilie(familie) + "-" + fisier_licenta), "wb") as f:
             f.write(text)
     except (URLError, HTTPError, OSError, IOError):
-        pass  # fontul e bun oricum; lipsa textului de licenta se vede in sursa.txt
+        pass  # the font is good anyway; the lack of license text is visible in sursa.txt
     try:
         with open(os.path.join(director, aliasFamilie(familie) + "-sursa.txt"), "w", encoding="utf-8") as f:
             f.write("Familia: %s\n" % familie)
@@ -787,16 +787,16 @@ def descarca(familie, subseturi=None, progres=None, opreste=None, confirma_mare=
 
     try:
         os.replace(cale_parte, cale_finala)
-        _sterge(cale_finala + SUFIX_STERS)   # o re-descarcare anuleaza o stergere neterminata
+        _sterge(cale_finala + SUFIX_STERS)   # a re-download cancels an unfinished deletion
     except OSError as eroare:
         _sterge(cale_parte)
         return False, _("Nu s-a putut pune fontul la loc: %s") % eroare, None
 
-    # ATENTIE: aici NU se cheama addFont. Functia asta ruleaza pe un fir separat, iar
-    # `fontRenderClass::getFaceID` (font.cpp:105) parcurge lista de fonturi FARA lacat,
-    # in timp ce `AddFont` i-ar adauga in cap un element nou. Inregistrarea o face cel
-    # care a cerut descarcarea, pe firul principal (ecranul in `_gataDescarcare`,
-    # interfata web in `_peFirulPrincipal`).
+    # WARNING: addFont is NOT called here. This function runs on a separate thread, and
+    # `fontRenderClass::getFaceID` (font.cpp:105) traverses the font list WITHOUT a lock,
+    # while `AddFont` would add a new element to its head. Registration is done by the one
+    # who requested the download, on the main thread (screen in `_gataDescarcare`,
+    # web interface in `_peFirulPrincipal`).
     return True, _("„%s” descărcat (%s), licență %s, folosibil în skin ca %s.") % (
         familie, marimeText(verificare["octeti"]), nume_licenta, aliasFamilie(familie)), cale_finala
 
@@ -817,12 +817,12 @@ def marimeText(octeti):
     return "%d B" % octeti
 
 
-# ---------------------------------------------------------------- fonturile de pe disc
+# ---------------------------------------------------------------- fonts on disk
 
-# Verificarea unui font ia pe procesorul receptorului 0,01-0,15 s (masurat pe receptor), iar
-# lista se reface la fiecare reimprospatare a ecranului si a paginii web, pe firul enigma2: cu cateva
-# fonturi mari ecranul ar ingheta peste o secunda. Rezultatul se tine minte pe (cale, marime, data
-# modificarii); un fisier inlocuit sau schimbat are alta marime sau alta data, deci se verifica din nou.
+# Verifying a font takes 0.01-0.15 s on the receiver's processor (measured on receiver),
+# and the list is rebuilt on every screen and web page refresh, on the enigma2 thread: with a few
+# large fonts, the screen would freeze for over a second. The result is cached on (path, size,
+# modification date); a replaced or changed file has a different size or date, so it is verified again.
 _verificari_tinute = {}
 
 
@@ -842,7 +842,7 @@ def _verificareTinuta(cale):
 
 
 def fonturiDescarcate():
-    """Fonturile deja descarcate, cu verificarea lor. Lista de dictionare."""
+    """Already downloaded fonts, with their verification. List of dictionaries."""
     gasite = []
     vazute = set()
     for director in directoareFonturi():
@@ -856,7 +856,7 @@ def fonturiDescarcate():
             if not nume.lower().endswith(".ttf") or nume in vazute:
                 continue
             cale = os.path.join(director, nume)
-            if _esteSters(cale):     # scos din folosinta, se sterge la urmatoarea pornire
+            if _esteSters(cale):     # removed from use, deleted at next boot
                 continue
             vazute.add(nume)
             verificare = _verificareTinuta(cale)
@@ -877,19 +877,19 @@ SUFIX_STERS = ".sters"
 
 
 def stergeFont(alias):
-    """Scoate fontul din folosinta. Intoarce (reusit, mesaj).
+    """Removes the font from use. Returns (success, message).
 
-    NU sterge fisierul acum, si iata de ce (gasit la verificare, inainte
-    sa apuce sa strice ceva): `addFont` nu are pereche care sa scoata un alias din
-    `fontRenderClass`, iar cache-ul de fete al FreeType tine numai 8 fete deodata
-    (`FTC_Manager_New(library, 8, 8, ...)`, font.cpp:169) -- skinul HDSatelit inregistreaza
-    deja 9 aliasuri. Cand o fata e aruncata din cache si un widget cere din nou acel alias,
-    `FTC_Face_Requester` face `FT_New_Face` pe FISIERUL DE PE DISC; daca fisierul nu mai e,
-    `eTextPara::renderString` face `eFatal("no current_face")` (font.cpp:505) si opreste
-    receptorul. Adica stergerea „pe loc” ar fi fost o bomba cu ceas.
-    In schimb se pune un semn `<alias>.ttf.sters` langa font: fontul dispare imediat din
-    liste si nu se mai inregistreaza, iar fisierul se sterge de-adevaratelea la urmatoarea
-    pornire (inregistreazaLaPornire), cand niciun alias nu mai trimite spre el.
+    DO NOT delete the file now, and here is why (found during verification,
+    before it could break anything): `addFont` has no pair to remove an alias from
+    `fontRenderClass`, and the FreeType face cache holds only 8 faces at once
+    (`FTC_Manager_New(library, 8, 8, ...)`, font.cpp:169) -- the HDSatelit skin already registers
+    9 aliases. When a face is dropped from the cache and a widget requests that alias again,
+    `FTC_Face_Requester` performs `FT_New_Face` on the FILE ON DISK; if the file is gone,
+    `eTextPara::renderString` performs `eFatal("no current_face")` (font.cpp:505) and stops
+    the receiver. Meaning "on-the-spot" deletion would have been a time
+    bomb. Instead, a `<alias>.ttf.deleted` mark is placed next to the font: the font disappears
+    immediately from lists and is no longer registered, and the file is truly deleted at
+    the next boot (inregistreazaLaPornire), when no alias points to it anymore.
     """
     gasit = False
     for director in directoareFonturi():
@@ -911,9 +911,9 @@ def _esteSters(cale_ttf):
 
 
 def _stergeDeAdevaratelea():
-    """La pornire, INAINTE de orice addFont: sterge fonturile insemnate la stergere.
+    """At boot, BEFORE any addFont: delete fonts marked for deletion.
 
-    Aici e sigur: niciun alias nu e inca inregistrat spre ele in acest proces.
+    It is safe here: no alias is registered to them yet in this process.
     """
     sterse = 0
     for director in directoareFonturi():
@@ -935,15 +935,15 @@ def _stergeDeAdevaratelea():
     return sterse
 
 
-# ---------------------------------------------------------------- inregistrarea in enigma2
+# ---------------------------------------------------------------- registration in enigma2
 
 _inregistrate = set()
 
 
 def inregistreazaUnFont(cale, familie=None):
-    """Da fontul lui enigma2, DAR numai dupa ce trece verificatorul.
+    """Give the font to enigma2, BUT only after it passes the verifier.
 
-    Nicio alta cale din imagine nu are voie sa cheme addFont pe un fisier descarcat.
+    No other path in the image is allowed to call addFont on a downloaded file.
     """
     verificare = verificaFisierFont(cale, familie)
     if not verificare["bun"]:
@@ -962,7 +962,7 @@ def inregistreazaUnFont(cale, familie=None):
 
 
 def curataPartiale():
-    """Sterge orice `*.parte` ramas dintr-o descarcare intrerupta."""
+    """Delete any `*.part` remaining from an interrupted download."""
     sterse = 0
     for director in directoareFonturi():
         if not os.path.isdir(director):
@@ -978,13 +978,13 @@ def curataPartiale():
 
 
 def inregistreazaLaPornire():
-    """Se cheama o data la pornire, din mytest.py, INAINTE de incarcarea skinului.
+    """Called once at boot, from mytest.py, BEFORE skin loading.
 
-    Curata resturile de descarcari intrerupte, apoi da lui enigma2 numai fonturile care
-    trec verificatorul. Un fisier stricat e sarit cu o linie in jurnal, NU oprit
-    receptorul. Nu arunca niciodata.
-    In modul sigur (HDS_MOD_SIGUR=1 de la enigma2.sh, Components/HdsModSigur.py) skinul e cel
-    al imaginii, fara skin_user.xml, deci fonturile descarcate nu se dau lui enigma2 deloc.
+    Cleans up remnants of interrupted downloads, then gives enigma2 only the fonts that
+    pass the verifier. A corrupted file is skipped with a line in the log, NOT stopping
+    the receiver. Never raises. In
+    safe mode (HDS_MOD_SIGUR=1 from enigma2.sh, Components/HdsModSigur.py) the skin is the image's
+    default, without skin_user.xml, so downloaded fonts are not given to enigma2 at all.
     """
     if os.environ.get("HDS_MOD_SIGUR") == "1":
         print("[HdsFonturiGoogle] modul sigur: fonturile descarcate nu se inregistreaza")
@@ -1012,7 +1012,7 @@ def inregistreazaLaPornire():
 def aliasuriInregistrate():
     return sorted(_inregistrate)
 
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+# Startup durations separate CPU waiting, without private texts or arguments.
 try:
 	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
 except ImportError:

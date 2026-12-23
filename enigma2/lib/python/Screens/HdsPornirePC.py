@@ -2,13 +2,13 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsPornirePC.py (PCX1112B, 11.12.2026): ecranele HD Satelit OS pentru PC x64 (logica e in Components/HdsPornirePC.py):
-#   HdsPornirePC            „Pornire”: alegi sistemul cu care porneste calculatorul (HD Satelit OS, Windows, alte sisteme) si „Reporneste in
-#                           Windows” (o singura pornire), plus cele doua sloturi A/B ale lui HD Satelit OS cu „Intoarce-te la slotul X”.
-#   HdsStickReceptorPC      „Pregateste un stick pentru receptor”: modelul, imaginea de pe site, stickul, scrierea cu verificarea sumei.
-#   HdsScrieOsPePc          „Scrie HD Satelit OS pe un stick”: imaginea hibrida (UEFI + BIOS) scrisa si verificata pe stick.
-#   HdsListaTaste           lista tastelor (tastatura, mouse, controler) care comanda HD Satelit OS.
-# Aceeasi piele ca „Repornește în altă imagine” (HdsPornireMultipla): aceleasi parti „lista” si „nota”.
+# HdsPornirePC.py (PCX1112B, 11.12.2026): HD Satelit OS screens for PC x64 (logic is in Components/HdsPornirePC.py):
+#   HdsPornirePC "Boot": choose the system the computer boots with (HD Satelit OS, Windows, other systems) and "Reboot into
+#                           Windows" (single boot), plus the two A/B slots of HD Satelit OS with "Return to slot X".
+#   HdsStickReceptorPC "Prepare a stick for the receiver": model, image from the site, stick, writing with checksum verification.
+#   HdsScrieOsPePc "Write HD Satelit OS to a stick": hybrid image (UEFI + BIOS) written and verified on stick.
+#   HdsListaTaste list of keys (keyboard, mouse, controller) that control HD Satelit OS.
+# Same skin as "Reboot into another image" (HdsPornireMultipla): same "list" and "note" parts.
 
 import threading
 import time
@@ -62,7 +62,7 @@ class _Baza_Ecran(Screen):
 		self.session.openWithCallback(apel, MessageBox, text, MessageBox.TYPE_YESNO, default=implicit)
 
 	def pe_fir(self, tinta, dupa):
-		"""Lucrul lung merge pe un fir (reteaua, scrierea pe stick), interfata ramane libera; `dupa(rezultat)` se cheama din interfata."""
+		"""Long tasks run on a thread (network, writing to stick), the interface remains free; `dupa(rezultat)` is called from the interface."""
 		self.rezultat = {"gata": False}
 		self.dupa = dupa
 
@@ -156,7 +156,7 @@ class HdsPornirePC(_Baza_Ecran):
 
 
 class _StickBaza(_Baza_Ecran):
-	"""Pasii comuni: lista de pe site (pe fir), alegerea, stickul, scrierea (pe fir)."""
+	"""Common steps: list from site (on thread), selection, stick, writing (on thread)."""
 
 	def __init__(self, session, titlu):
 		_Baza_Ecran.__init__(self, session, titlu)
@@ -290,7 +290,7 @@ class HdsScrieOsPePc(_StickBaza):
 
 
 class HdsListaTaste(_Baza_Ecran):
-	"""Setari > Intrari > Taste: ce tasta (tastatura, mouse, controler) face ce in HD Satelit OS."""
+	"""Settings > Inputs > Keys: which key (keyboard, mouse, controller) does what in HD Satelit OS."""
 
 	def __init__(self, session):
 		_Baza_Ecran.__init__(self, session, _("Tastele"))

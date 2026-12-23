@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
 import skin
 from enigma import eLabel, ePoint, eSize, eTimer, eWidget
@@ -7,7 +7,7 @@ from .Renderer import Renderer
 
 
 class RunningText(Renderer):
-	"""Text decupat, cu o singura miscare comandata de timer."""
+	"""Cropped text, with a single movement commanded by timer."""
 
 	GUI_WIDGET = eWidget
 	_DEFAULTS = {
@@ -62,7 +62,7 @@ class RunningText(Renderer):
 			number = int(value)
 		except (ValueError, TypeError, OverflowError):
 			return True
-		# Valorile gresite pastreaza implicitul, fara timer prea rapid.
+		# Wrong values keep the default, without too fast timer.
 		low, high = {
 			"step": (1, 10000), "steptime": (1, 60000),
 			"startdelay": (0, 3600000), "repeat": (0, 1000000),
@@ -113,7 +113,7 @@ class RunningText(Renderer):
 			text = str(text)
 		if not force and text == self._text:
 			return
-		# SWIG nu accepta caractere Unicode surogat.
+		# SWIG does not accept surrogate Unicode characters.
 		text = "".join(char for char in text if not 0xD800 <= ord(char) <= 0xDFFF)
 		if not force and text == self._text:
 			return
@@ -135,7 +135,7 @@ class RunningText(Renderer):
 		measured = self.label.calculateSize()
 		content_width = width if self._options["wrap"] else max(width, measured.width())
 		content_height = max(height, measured.height())
-		# Cutia copilului tine textul intreg. Parintele il decupeaza.
+		# Child box holds the entire text. Parent crops it.
 		self.label.resize(eSize(content_width, content_height))
 		self.direction = self._options["direction"]
 		self._horizontal = self.direction in ("left", "right")

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Afisaj de retea: acces numai la ecran, flux de evenimente si asociere QR."""
+"""Network display: access only to screen, event stream, and QR pairing."""
 import hmac
 import html
 import json
@@ -9,12 +9,12 @@ from urllib.parse import urlsplit
 
 COOKIE = b"hds_display"
 _icoana_png = None
-# AFC1512A: ecranul tabletei tinut aprins si pe http://<receptor>/display, unde navigatorul nu da Wake Lock (numai HTTPS
-# sau localhost): un film mut, in bucla, de 2 s, 64x64, culoarea fondului, cat timp afisajul e vizibil. Chrome tine ecranul
-# aprins pentru un film care ruleaza numai daca filmul e vazut si destul de mare (probat pe Redmi Pad 15.12: la 4x4 px nu,
-# cat tot ecranul da), deci filmul sta sub cadru, cat tot ecranul, de aceeasi culoare ca fondul paginii. Facut de noi:
-# ffmpeg -f lavfi -i color=c=0x0C1828:s=64x64:r=1:d=2 -c:v libvpx -b:v 8k -an (webm) si -c:v libx264 -profile:v baseline
-# -pix_fmt yuv420p -an -movflags +faststart (mp4), fara metadate.
+# AFC1512A: tablet screen kept on at http://<receiver>/display, where the browser does not provide Wake Lock (only HTTPS
+# or localhost): a silent, looped 2s, 64x64 movie, background color, while the display is visible. Chrome keeps the screen
+# on for a movie that runs only if the movie is visible and large enough (tested on Redmi Pad 15.12: at 4x4 px no, full
+# screen yes), so the movie sits under the frame, full screen, same color as the page background. Created by us: ffmpeg
+# -f lavfi -i color=c=0x0C1828:s=64x64:r=1:d=2 -c:v libvpx -b:v 8k -an (webm) and -c:v libx264 -profile:v baseline
+# -pix_fmt yuv420p -an -movflags +faststart (mp4), no metadata.
 VIDEO_TREAZ = (("video/webm", "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAH4EU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggEiTbuMU6uEHFO7a1OsggHi7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiECfQAAAAAAAFlSua9euAQAAAAAAAE7XgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhDuaygDgkLCBQLqBQJqBAlWwhFW5gQFV7oEA7AEAAAAAAAACAAASVMNn0HNzzWPAi2PFiAAAAAAAAAABZ8iYRaOHRU5DT0RFUkSHi0xhdmMgbGlidnB4Z8ihRaOIRFVSQVRJT05Eh5MwMDowMDowMi4wMDAwMDAwMDAAH0O2debngQCjtYEAAIAQAwCdASpAAEAAAMcIhYWImYSIBIICdPJbmYVVkQe7MXoA/v6UgHI7CG7Dl1xc2Q3go6qBA+gAcQIAAxAQABgHYBA2YuaZgCFDAFaoAP7/dHA+1MEkZS/9CjZRL5gcU7trkbuPs4EAt4r3gQHxggF38IED"),
 	("video/mp4", "AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMHbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAB9AAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAlZ0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAB9AAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAEAAAABAAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAfQAAAAAAABAAAAAAHObWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAgABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABeW1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAATlzdGJsAAAAuXN0c2QAAAAAAAAAAQAAAKlhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAEAAQABIAAAASAAAAAAAAAABDExhdmMgbGlieDI2NAAAAAAAAAAAAAAAAAAAAAAAAAAAGP//AAAAL2F2Y0MBQsAK/+EAF2dCwArZBCbARAAAAwAEAAADAAg8SJkgAQAFaMuDyyAAAAAQcGFzcAAAAAEAAAABAAAAFGJ0cnQAAAAAAAAKlAAAAAAAAAAYc3R0cwAAAAAAAAABAAAAAgAAQAAAAAAUc3RzcwAAAAAAAAABAAAAAQAAABxzdHNjAAAAAAAAAAEAAAABAAAAAgAAAAEAAAAcc3RzegAAAAAAAAAAAAAAAgAAApsAAAAKAAAAFHN0Y28AAAAAAAAAAQAAAzcAAAA9dWR0YQAAADVtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABtZGlyYXBwbAAAAAAAAAAAAAAAAAhpbHN0AAAACGZyZWUAAAKtbWRhdAAAAnAGBf//bNxF6b3m2Ui3lizYINkj7u94MjY0IC0gY29yZSAxNjUgcjMyMjMgMDQ4MGNiMCAtIEguMjY0L01QRUctNCBBVkMgY29kZWMgLSBDb3B5bGVmdCAyMDAzLTIwMjUgLSBodHRwOi8vd3d3LnZpZGVvbGFuLm9yZy94MjY0Lmh0bWwgLSBvcHRpb25zOiBjYWJhYz0wIHJlZj0zIGRlYmxvY2s9MTowOjAgYW5hbHlzZT0weDE6MHgxMTEgbWU9aGV4IHN1Ym1lPTcgcHN5PTEgcHN5X3JkPTEuMDA6MC4wMCBtaXhlZF9yZWY9MSBtZV9yYW5nZT0xNiBjaHJvbWFfbWU9MSB0cmVsbGlzPTEgOHg4ZGN0PTAgY3FtPTAgZGVhZHpvbmU9MjEsMTEgZmFzdF9wc2tpcD0xIGNocm9tYV9xcF9vZmZzZXQ9LTIgdGhyZWFkcz0yIGxvb2thaGVhZF90aHJlYWRzPTEgc2xpY2VkX3RocmVhZHM9MCBucj0wIGRlY2ltYXRlPTEgaW50ZXJsYWNlZD0wIGJsdXJheV9jb21wYXQ9MCBjb25zdHJhaW5lZF9pbnRyYT0wIGJmcmFtZXM9MCB3ZWlnaHRwPTAga2V5aW50PTI1MCBrZXlpbnRfbWluPTEgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD00MCByYz1jcmYgbWJ0cmVlPTEgY3JmPTIzLjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjAwAIAAAAAjZYiEBb///wRRQABQZ8cAAQuI4AAg2ycnJ1111111111114AAAAAGQZo4CvhG"))
 
@@ -48,6 +48,14 @@ def _acces(request):
 	from . import plugin as W
 	if not _local(request):
 		return False
+	# receiver's Wi-Fi network (HSP1512A): anyone connected to it knows its password, so they see the display without pairing
+	# (phone opens page automatically, without second QR code)
+	try:
+		from Components import HdsReteaWifiReceptor as R
+		if R.lucrator.dinRetea(W._adresaClient(request)):
+			return True
+	except Exception:
+		pass
 	cookie = _cookie(request)
 	if cookie:
 		return T.valid(cookie)
@@ -55,9 +63,9 @@ def _acces(request):
 
 
 def _jetonGata():
-	"""Jetonul tabletei se citeste pe un fir (HdsAfisajTableta.porneste, la pornirea interfetei). Pana e citit, o tableta
-	cu cookie primeste 503 (reia), nu 401 („legatura refacuta”): altfel, dupa orice repornire, tableta care intreba prea
-	devreme ramanea oprita (vazut pe .122, 15.12, AFC1512A)."""
+	"""Tablet token is read on a thread (HdsAfisajTableta.porneste, at interface startup). Until read, a tablet with
+	a cookie receives 503 (retry), not 401 ("link restored"): otherwise, after any restart, the tablet that asked too
+	early remained off (seen on .122, 15.12, AFC1512A)."""
 	from Components import HdsAfisajTableta as T
 	if T._jeton:
 		return True
@@ -78,7 +86,7 @@ def _eroare(request, cod=403):
 
 
 class Client:
-	"""Un singur cadru retinut. Un browser lent nu strange o coada de PNG-uri."""
+	"""A single frame retained. A slow browser does not build a queue of PNGs."""
 	def __init__(self, request, serviciu):
 		self.request, self.serviciu = request, serviciu
 		self.pauza, self.inchis = False, False
@@ -131,7 +139,7 @@ class Client:
 
 
 def raspunde(request):
-	"""None inseamna ruta veche. Accesul limitat nu ajunge niciodata la editor/API."""
+	"""None means old route. Limited access never reaches the editor/API."""
 	from Components import HdsAfisajTableta as T
 	ce = request.args.get(b"panou", [b""])[0]
 	if ce not in (b"ecran", b"flux", b"manifest", b"icoana", b"asociere", b"legatura", b"verifica"):
@@ -143,6 +151,13 @@ def raspunde(request):
 		return _icoana(request)
 	if ce == b"ecran":
 		request.hdsFaraCadru = True
+		try:
+			# with shared internet, the phone that accessed the page now receives "has internet" status (HSP1512A)
+			from Components import HdsReteaWifiReceptor as R
+			from . import plugin as W
+			R.lucrator.aVazutPagina(W._adresaClient(request))
+		except Exception:
+			pass
 		request.setHeader(b"content-type", b"text/html; charset=utf-8")
 		d = dict((k, _t(v)) for k, v in T.TEXTE.items())
 		from Components import HdsAfisaj as A
@@ -162,8 +177,8 @@ def raspunde(request):
 		start = "/display?panou=ecran"
 		cookie = _cookie(request)
 		if T.valid(cookie):
-			# Unele instalari folosesc alt spatiu de cookie-uri decat fila browserului.
-			# Fragmentul ramane local pe dispozitiv si se schimba iar in cookie la pornire.
+			# Some installations use a different cookie space than the browser tab. The
+			# fragment remains local on the device and changes back to the cookie at startup.
 			start += "#hds-display=" + cookie
 		return json.dumps(dict(name=_t(T.TEXTE["titlu"]), short_name="HD Satelit",
 			start_url=start, scope="/display", display="standalone",
@@ -186,8 +201,8 @@ def raspunde(request):
 	if not _acces(request):
 		return _eroare(request, 401)
 	if ce == b"verifica":
-		# AFC1512A: dupa o repornire a interfetei (sau a receptorului) navigatorul inchide fluxul de tot (EventSource
-		# nu reia dupa un raspuns gresit); pagina intreaba aici daca legatura e buna (204), refacuta (401) sau oprita (403)
+		# AFC1512A: after an interface (or receiver) restart, the browser closes the stream entirely (EventSource does
+		# not resume after a bad response); the page asks here if the link is good (204), restored (401), or stopped (403)
 		from Components import HdsAfisaj as A
 		from Components import HdsAfisajPagini as P
 		if P.setari(A._cfg())["panou_ecran_browser"] != "da":
@@ -206,7 +221,7 @@ def raspunde(request):
 	from twisted.web.server import NOT_DONE_YET
 	serviciu = T.porneste(getattr(W, "_sesiune", None))
 	client = Client(request, serviciu)
-	# Capacitatea se verifica inainte sa se deschida raspunsul SSE.
+	# Capacity is checked before the SSE response opens.
 	if len(serviciu.clienti) >= serviciu.MAX_CLIENTI or (dim not in serviciu.clienti.values() and len(set(serviciu.clienti.values())) >= serviciu.MAX_MARIMI):
 		return _eroare(request, 429)
 	request.setHeader(b"content-type", b"text/event-stream; charset=utf-8")
@@ -265,7 +280,7 @@ def _legatura(request):
 
 
 def _ecranCuCheieVeche(request, corp):
-	"""Favoritele vechi cu cheia generala primesc numai cookie-ul nou de afisaj."""
+	"""Old favorites with the general key receive only the new display cookie."""
 	from Components import HdsAfisajTableta as T
 	from twisted.internet import threads
 	from twisted.web.server import NOT_DONE_YET

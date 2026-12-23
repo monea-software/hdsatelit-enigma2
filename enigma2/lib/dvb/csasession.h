@@ -1,6 +1,6 @@
 /* SoftCSA (software descrambling of CSA-ALT with libdvbcsa). GPL-2.0-only.
  * Authors: WXbet, Betacentauri, 2026.
- * Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+ * Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #ifndef __dvbcsasession_h
 #define __dvbcsasession_h
 
@@ -46,6 +46,8 @@ public:
 
 	// Initialization - connects to eDVBCAHandler for CW reception
 	bool init();
+	bool activateStandard(uint32_t serviceId);
+	bool standard() const { return m_standard; }
 
 	// iServiceScrambled Interface
 	// Descrambles in-place when active and CW available, otherwise passthrough
@@ -53,6 +55,7 @@ public:
 
 	// Status
 	bool isActive() const { return m_active; }
+	const eDVBCSAEngine *timingEngine() const { return m_engine; }
 	bool hasKeys() const override;
 	const eServiceReferenceDVB& getServiceRef() const { return m_service_ref; }
 
@@ -126,7 +129,8 @@ private:
 	ePtr<eDVBCSAEngine> m_engine;
 
 	// Activation status
-	bool m_active;      // true when CSA-ALT detected from ECM
+	bool m_active;
+	bool m_standard = false;
 
 	// ECM monitoring for ecm_mode and CSA-ALT detection
 	ePtr<iDVBSectionReader> m_ecm_reader;

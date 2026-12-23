@@ -12,17 +12,27 @@
 eBackgroundFileEraser *eBackgroundFileEraser::instance;
 
 eBackgroundFileEraser::eBackgroundFileEraser()
-	:messages(this,1), stop_thread_timer(eTimer::create(this))
+	:messages(this,1), stop_thread_timer(eTimer::create(this)), m_close_timer(eTimer::create(this))
 {
 	if (!instance)
 		instance=this;
 	CONNECT(messages.recv_msg, eBackgroundFileEraser::gotMessage);
 	CONNECT(stop_thread_timer->timeout, eBackgroundFileEraser::idle);
+	CONNECT(m_close_timer->timeout, eBackgroundFileEraser::closeHeld);
 }
 
 void eBackgroundFileEraser::idle()
 {
-	quit(0);
+	if (m_held.empty())
+		quit(0);
+}
+
+void eBackgroundFileEraser::closeHeld()
+{
+	for (int fd : m_held)
+		::close(fd);
+	m_held.clear();
+	stop_thread_timer->start(1000, true);
 }
 
 eBackgroundFileEraser::~eBackgroundFileEraser()
@@ -66,11 +76,22 @@ void eBackgroundFileEraser::erase(const char *filename)
 	}
 }
 
+void eBackgroundFileEraser::eraseOpen(const char *filename, int fd)
+{
+	messages.send(Message(Message::erase, strdup(filename), fd));
+	run();
+}
+
 void eBackgroundFileEraser::gotMessage(const Message &msg )
 {
 	switch (msg.type)
 	{
 		case Message::erase:
+			if (msg.fd >= 0)
+			{
+				m_held.push_back(msg.fd);
+				m_close_timer->start(HOLD_MS, true);
+			}
 			if ( msg.filename )
 			{
 				if ( ::unlink(msg.filename) < 0 )

@@ -2,84 +2,84 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsImportAltaImagine.py: la prima pornire a imaginii, cand nu e nicio copie HD Satelit de pus la loc, canalele si
-# setarile din copia altei imagini Enigma2, numai dupa o intrebare.
+# HdsImportAltaImagine.py: at the first startup of the image, when there is no HD Satelit copy to restore, channels and
+# settings from another image's copy Enigma2, only after a question.
 #
-# Drumul:
-#   1. tools/enigma2.sh.in ruleaza Components/HdsCopieSetari.py pornire inainte de enigma2. La prima pornire a unei
-#      imagini proaspat scrise (fara settings si fara semnul "gata" al trusei), cand dupa asteptarea stick-ului nu e
-#      nicio copie HD Satelit a acestui model, pornire() scrie aici starea CAUTA (marcheaza_cautarea), fara alta
-#      cautare: pornirea receptorului nu se lungeste.
-#   2. Dupa pornirea sesiunii (HdsCopieSetari.porneste -> porneste): cautarea surselor a importului existent
-#      (HdsImportSurse.porneste_cautarea, pe firul ei; aceeasi stare ca ecranul "Import canale și setări" si pagina
-#      web /import). Se alege prima sursa buna (alege_sursa): pe un stick sau un disc, cu lista de canale, nu o copie
-#      HD Satelit (sub hdsatelit/: pe aceea o pune la loc pornire(), cand e a acestui model). Fara asa ceva: starea
-#      NIMIC, nimic pe ecran.
-#   3. Cu o sursa: starea INTREBARE si intrebarea pe televizor, prin coada de notificari (se deschide cand InfoBar e
-#      in fata, deci dupa asistentul de pornire si dupa meniul pe care il deschide), cu "Da" ales; aceeasi intrebare
-#      in web (pagina /import si banda de pe prima pagina). Raspunsul dat intr-o parte inchide intrebarea din cealalta.
-#      Nu (si EXIT, care la caseta de mesaj inseamna Nu) = starea NU: nu se mai intreaba, importul ramane in meniu.
-#      Fara raspuns (interfata repornita inainte), la urmatoarea pornire a interfetei se cauta si se intreaba din nou.
-#   4. Da = importul existent (HdsImportSurse.porneste_importul) cu alegerile primei porniri (ALEGERI_PRIMA):
-#      canalele si buchetele, setarile antenei, inregistrarile programate, piconurile si setarile generale sigure
-#      (Components/HdsImportExtra.CHEI_SIGURE; limba ramane cea din asistent), cele pe care copia le are; reteaua si
-#      Wi-Fi-ul numai cand receptorul nu are deja o retea care merge (retea_merge: reteaua din asistent nu se strica);
-#      modulele de acces (fisierele lor copiate ca atare, pachetele instalate din nou, modulul ales);
-#      pluginurile numai cu oferta. Skinul nu se aduce. Copia de siguranta, arhivele, limitele si lista alba sunt ale
-#      importului.
-#   5. La capat: starea GATA cu rezumatul (ce s-a adus, cu numere, si ce nu), aratat o data pe televizor si in web;
-#      apoi, pe televizor, oferta pluginurilor (cate unul, cu intrebarea de la Extensii) si, cand setarile
-#      asteapta repornirea interfetei, intrebarea daca o reporneste acum. In web oferta e in rezumat.
-#   6. 0.7.7: starea NIMIC nu mai e definitiva cat timp omul nu are canale (are_canale): un stick sau un disc montat mai
-#      tarziu (harddiskmanager, "add") si fiecare pornire a interfetei reiau aceeasi cautare (reia_cautarea), deci copia
-#      de pe stickul pus dupa prima pornire, sau cu receptorul oprit, aduce intrebarea; fara copie: NIMIC, fara mesaj.
-#      Cautarea vede si locurile altor imagini din memoria receptorului (HdsImportSurse.surse_memorie, mediul "memorie").
-# Starea sta in /home/root/hds-restaurare/alta-imagine.json (dosarul restaurarii HD Satelit, in afara /etc/enigma2:
-# o resetare la valorile din fabrica nu o aduce inapoi), scrisa atomic: starea, numere si calea copiei, fara valori din
-# settings. Variabila HDS_RADACINA e numai pentru probe, ca la HdsCopieSetari.
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc direct.
+# The path:
+#   1. tools/enigma2.sh.in runs Components/HdsCopieSetari.py startup before enigma2. At the first startup of a freshly
+#      written image (without settings and without the kit's "ready" marker), when after waiting for the stick there is
+#      no HD Satelit copy of this model, startup() writes here the SEARCH state (marcheaza_cautarea), without further
+#      searching: receiver startup does not lengthen.
+#   2. After session startup (HdsCopieSetari.startup -> startup): searching for sources of existing import
+#      (HdsImportSurse.porneste_cautarea, on its thread; same state as "Import channels and settings" screen and /import
+#      web page). The first good source is chosen (alege_sursa): on a stick or disk, with channel list, not an HD Satelit
+#      copy (under hdsatelit/: it puts that one back, startup(), when it is of this model). Without such: NOTHING state,
+#      nothing on screen.
+#   3. With a source: QUESTION state and question on TV, via notification queue (opens when InfoBar is in
+#      front, so after the setup wizard and after the menu it opens), with "Yes" chosen; same question in web
+#      (/import page and banner on the home page). Response given in one side closes the question in the other.
+#      No (and EXIT, which for message box means No) = NO state: no more asking, import remains in menu.
+#      Without response (interface restarted before), at the next interface boot it searches and asks again.
+#   4. Yes = existing import (HdsImportSurse.porneste_importul) with first startup choices (ALEGERI_PRIMA):
+#      channels and bouquets, antenna settings, scheduled recordings, picons and general safe settings
+#      (Components/HdsImportExtra.CHEI_SIGURE; language remains the one from the assistant), those that the copy has;
+#      network and Wi-Fi only when the receiver does not already have a working network (retea_merge: network from
+#      assistant is not broken); access modules (their files copied as is, packages installed again,
+#      chosen module); plugins only with offer. Skin is not brought. Backup, archives, limits and whitelist are those of
+#      the import.
+#   5. At the end: READY state with summary (what was brought, with numbers, and what not), shown once on TV and in
+#      web; then, on TV, plugin offer (one by one, with the question from Extensions) and, when settings
+#      await interface restart, the question if it restarts now. In web, the offer is in the summary.
+#   6. 0.7.7: the NOTHING state is not final as long as the user has no channels (are_canale): a stick or disk mounted
+#      later (harddiskmanager, "add") and every interface boot restarts the same search (reia_cautarea), so the copy from
+#      the stick inserted after the first boot, or with the receiver off, triggers the prompt; without a copy: NOTHING,
+#      no message. The search also sees locations of other images in the receiver memory (HdsImportSurse.surse_memorie,
+# "memory" medium). The state resides in /home/root/hds-restaurare/alta-imagine.json (HD restoration folder Satelit,
+# outside /etc/enigma2: a factory reset does not bring it back), written atomically: state, numbers and copy path,
+# without settings values. Variable HDS_RADACINA is for testing only, like
+# HdsCopieSetari. The file imports nothing from enigma2 on load: PC tests use it directly.
 
 import json
 import os
 import re
 import time
 
-# acelasi dosar ca HdsCopieSetari.DOSAR_RESTAURARE (un test le compara)
+# same folder as HdsCopieSetari.DOSAR_RESTAURARE (a test compares them)
 DOSAR_RESTAURARE = "home/root/hds-restaurare"
 FISIER_STARE = "alta-imagine.json"
 MAX_STARE = 64 * 1024
 CALE_ETC = "/etc/enigma2"
 
-CAUTA = "cauta"            # prima pornire fara copie HD Satelit: de cautat dupa pornirea sesiunii
-INTREBARE = "intrebare"    # sursa gasita, intrebarea deschisa pe televizor si in web
-DA = "da"                  # raspunsul a fost Da, importul lucreaza
-GATA = "gata"              # importul s-a terminat; rezumatul e in stare
-NU = "nu"                  # raspunsul a fost Nu: nu se mai intreaba
-NIMIC = "nimic"            # cautarea nu a gasit nicio copie a altei imagini
+CAUTA = "cauta"            # first boot without HD Satelit copy: to be searched after session boot.
+INTREBARE = "intrebare"    # source found, question opened on TV and in web.
+DA = "da"                  # response was Yes, import is working.
+GATA = "gata"              # import finished; summary is in status
+NU = "nu"                  # response was No: no more asking.
+NIMIC = "nimic"            # search found no copy of another image.
 STARI = (CAUTA, INTREBARE, DA, GATA, NU, NIMIC)
 DESCHISE = (CAUTA, INTREBARE)
 
-# "memorie": locul altei imagini din memoria receptorului (pornire multipla), gasit fara stick (HdsImportSurse)
+# "memory": location of another image in receiver memory (multiboot), found without a stick (HdsImportSurse)
 MEDII_BUNE = ("stick", "disc", "memorie")
-# copiile HD Satelit stau pe mediu sub HdsCopieSetari.DOSAR_PE_MEDIU ("hdsatelit/copii-setari")
+# HD copies Satelit reside on media under HdsCopieSetari.DOSAR_PE_MEDIU ("hdsatelit/copies-settings")
 PREFIX_COPII_HDS = "hdsatelit/"
-# rețeaua numai cand receptorul nu are deja una care merge (retea_merge); pluginurile numai cu oferta; modulele de
-# acces: fisierele copiate ca atare si pachetele instalate din nou (HdsImportExtra.importa_acces, regula din 31.10.2026)
+# network only when the receiver does not already have a working one (retea_merge); plugins only with offer;
+# access modules: files copied as-is and packages reinstalled (HdsImportExtra.importa_acces, rule from 31.10.2026)
 ALEGERI_PRIMA = {"canale": True, "tunere": True, "temporizatoare": True, "retea": True, "picon": True,
 	"generale": True, "acces": True, "pachete": True}
 MAX_TEXT_SURSA = 70
-# tipurile de serviciu radio din lamedb (al cincilea camp al randului serviciului): 2 = radio, 10 = radio AAC
+# radio service types from lamedb (fifth field of service row): 2 = radio, 10 = AAC radio.
 TIPURI_RADIO = (2, 10)
 TIPAR_BUCHET_INDEX = re.compile(r'^#SERVICE\s+1:7:\d+:.*FROM BOUQUET "', re.I)
 TIPAR_TIMER = re.compile(r"<timer[\s>/]")
-PREFIX_BUCHET_IMAGINE = "userbouquet.hds_"   # acelasi ca HdsImportSurse.PREFIX_BUCHET_IMAGINE (un test le compara)
-# Omul "are canale" (are_canale): servicii in lamedb puse de el (scanare, liste, import), nu de imagine. Imaginea scrie
-# singura numai purtatorii releului (Hds/DabT2/lamedb.py: FURNIZOR, FURNIZORI, FURNIZOR_ABERTIS) si buchetele ei
+PREFIX_BUCHET_IMAGINE = "userbouquet.hds_"   # same as HdsImportSurse.PREFIX_BUCHET_IMAGINE (a test compares them) The
+# user "has channels" (are_canale): services in lamedb added by him (scan, lists, import), not by the image. The image only
+# writes the relay carriers itself (Hds/DabT2/lamedb.py: PROVIDER, PROVIDERS, FURNIZOR_ABERTIS) and its bouquets
 # (userbouquet.hds*: DAB+, DVB-T2, IPTV, DVB-I).
 FURNIZORI_IMAGINE = ("HDSatelit T2-MI", "HDSatelit ETI", u"Abertis 30\u00b0W")
 PREFIX_BUCHETE_IMAGINE = "userbouquet.hds"
-TIPAR_SERVICIU_BUCHET = re.compile(r"^#SERVICE\s+(?!1:64:)(?!1:7:)\S")   # fara etichete si fara trimiteri la buchete
-LINISTE_DISC_MS = 5000   # dupa ultimul anunt de stick montat (un stick are mai multe partitii), apoi cautarea
+TIPAR_SERVICIU_BUCHET = re.compile(r"^#SERVICE\s+(?!1:64:)(?!1:7:)\S")   # without tags and without references to bouquets.
+LINISTE_DISC_MS = 5000   # after the last stick mounted announcement (a stick has multiple partitions), then search.
 
 
 def _(text):
@@ -94,7 +94,7 @@ def _jurnal(text):
 	print("[HdsImportAltaImagine] %s" % text)
 
 
-# ---------------------------------------------------------------- starea pe disc
+# ---------------------------------------------------------------- disk state
 
 def radacina(rad=None):
 	if rad:
@@ -107,7 +107,7 @@ def cale_stare(rad=None):
 
 
 def citeste_starea(rad=None):
-	"""Starea din fisier ({"stare", "cand", "sursa", "rezumat", ...}); {} cand lipseste sau nu se poate citi."""
+	"""State from file ({"state", "when", "source", "summary", ...}); {} when missing or unreadable."""
 	try:
 		with open(cale_stare(rad), "rb") as f:
 			date = f.read(MAX_STARE + 1)
@@ -125,7 +125,7 @@ def citeste_starea(rad=None):
 
 
 def scrie_starea(st, rad=None):
-	"""Scrie starea atomic (.nou, fsync, os.replace), drepturi 0600. True daca a mers."""
+	"""Writes state atomically (.new, fsync, os.replace), permissions 0600. True if it worked."""
 	cale = cale_stare(rad)
 	nou = cale + ".nou"
 	try:
@@ -156,23 +156,23 @@ def _schimba(rad=None, **campuri):
 
 
 def marcheaza_cautarea(rad=None):
-	"""Din HdsCopieSetari.pornire(), la prima pornire fara copie HD Satelit: starea CAUTA, numai daca nu s-a raspuns
-	inca (Nu, Da, sau o cautare fara rezultat nu se intorc). True daca s-a scris."""
+	"""From HdsCopieSetari.boot(), at first boot without HD copy Satelit: state SEARCHING, only if not yet answered
+	(No, Yes, or a search without result do not return). True if written."""
 	st = citeste_starea(rad)
 	if st and st.get("stare") not in DESCHISE:
 		return False
 	return scrie_starea({"stare": CAUTA, "cand": int(time.time())}, rad)
 
 
-# ---------------------------------------------------------------- alegerea sursei
+# ---------------------------------------------------------------- source selection
 
 def _rel(s):
 	return (s.get("rel") or "").replace("\\", "/").lstrip("/")
 
 
 def sursa_potrivita(s):
-	"""O sursa pentru intrebarea primei porniri: pe un stick, un disc sau in alt loc al memoriei (MEDII_BUNE), cu lista
-	de canale (lamedb4 sau lamedb5 convertibil la import), nu o copie HD Satelit."""
+	"""A source for the first boot prompt: on a stick, a disk or another memory location (MEDII_BUNE), with channel
+	list (lamedb4 or lamedb5 convertible on import), not an HD copy Satelit."""
 	if not isinstance(s, dict) or s.get("mediu") not in MEDII_BUNE or not s.get("canale"):
 		return False
 	if not s.get("lamedb", True) and not s.get("lamedb5"):
@@ -181,8 +181,8 @@ def sursa_potrivita(s):
 
 
 def sursa_exista(s):
-	"""Copia e inca acolo. Locul altei imagini din memorie (HdsImportSurse, "memorie") e montat numai cat tine cautarea
-	si importul, deci pentru el ajunge partitia; importul il monteaza din nou."""
+	"""The copy is still there. The location of another image in memory (HdsImportSurse, "memory") is mounted only for the duration of
+	the search and import, so the partition is enough for it; the import mounts it again."""
 	mem = s.get("memorie")
 	if isinstance(mem, dict):
 		return os.path.exists(mem.get("dispozitiv") or "")
@@ -190,25 +190,30 @@ def sursa_exista(s):
 
 
 def alege_sursa(surse):
-	"""Prima sursa potrivita, in ordinea importului (stick-urile intai, pe fiecare cele mai noi intai): aceeasi pe care
-	o alege si ecranul "Import canale și setări". None cand nu e niciuna."""
+	"""Keep the existing full import priority. Fall back to a slot with satellite settings."""
 	for s in surse or []:
 		if sursa_potrivita(s):
 			return s
-	return None
+	return next((s for s in surse or [] if isinstance(s, dict) and s.get("tunere_slot")), None)
 
 
-def alegeri_prima(sursa):
-	"""Alegerile importului la prima pornire, fara cele pe care sursa nu le poate da."""
+def _numai_antena(s):
+	return bool(isinstance(s, dict) and s.get("tunere_slot")) and not sursa_potrivita(s)
+
+
+def alegeri_prima(sursa, numai_antena=False):
+	"""The antenna offer never enables any other import category."""
 	from Components import HdsImportSurse
+	if numai_antena or _numai_antena(sursa):
+		return HdsImportSurse.alegeri_efective({"tunere": sursa["tunere_slot"]}, sursa)
 	return HdsImportSurse.alegeri_efective(ALEGERI_PRIMA, sursa)
 
 
-# ---------------------------------------------------------------- numerele rezumatului
+# ---------------------------------------------------------------- summary numbers
 
 def numara_canale(cale):
-	"""(canale TV, posturi de radio) din lamedb (formatul 4: dupa "services", cate trei randuri pe serviciu, al cincilea
-	camp al primului rand e tipul). (0, 0) cand fisierul lipseste sau nu e bun."""
+	"""(TV channels, radio stations) from lamedb (format 4: after "services", three rows per service, fifth field
+	of the first row is the type). (0, 0) when file is missing or bad."""
 	tv = radio = 0
 	try:
 		with open(cale, "r", encoding="utf-8", errors="replace") as f:
@@ -241,9 +246,9 @@ def numara_canale(cale):
 
 
 def numara_buchete(dosar, pastrate=()):
-	"""Listele de canale din bouquets.tv si bouquets.radio (randurile "FROM BOUQUET"), cum le vede omul, fara listele
-	imaginii (userbouquet.hds_*: DAB+ si DVB-T2 din satelit) si fara `pastrate` (rezultatul importului,
-	"buchete_pastrate": IPTV, Radio online, DVB-I, fluxurile omului), pe care importul le pastreaza, nu le aduce."""
+	"""Channel lists from bouquets.tv and bouquets.radio ("FROM BOUQUET" rows), as seen by the user, excluding
+	image lists (userbouquet.hds_*: DAB+ and DVB-T2 from satellite) and `preserved` (import result,
+	"buchete_pastrate": IPTV, online Radio, DVB-I, user streams), which the import keeps but does not fetch."""
 	fara = ['"%s"' % p for p in (pastrate if isinstance(pastrate, (list, tuple)) else ()) if isinstance(p, str)]
 	n = 0
 	for nume in ("bouquets.tv", "bouquets.radio"):
@@ -265,8 +270,8 @@ def numara_temporizatoare(cale):
 
 
 def are_canale(dosar_etc=None):
-	"""Omul are deja canale: in lamedb un serviciu care nu e al imaginii (furnizorul lui nu e in FURNIZORI_IMAGINE), sau
-	intr-un buchet al lui (nu userbouquet.hds*) un serviciu. Citirea se opreste la primul gasit (pe firul enigma2)."""
+	"""The user already has channels: a service in lamedb not belonging to the image (provider not in FURNIZORI_IMAGINE), or
+	a service in a custom bouquet (not userbouquet.hds*). Reading stops at the first match (on the enigma2 thread)."""
 	dosar_etc = dosar_etc or CALE_ETC
 	try:
 		with open(os.path.join(dosar_etc, "lamedb"), "r", encoding="utf-8", errors="replace") as f:
@@ -304,7 +309,7 @@ def are_canale(dosar_etc=None):
 
 
 def fa_rezumatul(rez, alegeri, sursa, dosar_etc=None):
-	"""Rezumatul pastrat in stare (numai numere si texte de jurnal), din rezultatul importului si din fisierele scrise."""
+	"""Summary kept in state (only numbers and log texts), from the import result and written files."""
 	dosar_etc = dosar_etc or CALE_ETC
 	rez = rez if isinstance(rez, dict) else {}
 	setari = int(rez.get("setari") or 0)
@@ -335,7 +340,7 @@ def fa_rezumatul(rez, alegeri, sursa, dosar_etc=None):
 		"copia_retea": bool(sursa and sursa.get("retea")),
 		"copia_picon": bool(sursa and sursa.get("picon")),
 		"copia_pachete": bool(sursa and sursa.get("pachete")),
-		# modulele de acces: numai numere si numele pachetelor (HdsImportExtra.importa_acces)
+		# Access modules: only numbers and package names (HdsImportExtra.importa_acces).
 		"acces_copiate": int(acces.get("copiate") or 0),
 		"acces_puse": _nume(acces.get("puse")),
 		"acces_deja": _nume(acces.get("deja")),
@@ -355,11 +360,11 @@ def fa_rezumatul(rez, alegeri, sursa, dosar_etc=None):
 	return r
 
 
-# ---------------------------------------------------------------- textele
+# ---------------------------------------------------------------- texts
 
 def text_sursa_scurt(s):
-	"""Mediul si calea copiei (de pilda: Stick USB "X": backup/enigma2settingsbackup.tar.gz), cu calea taiata la
-	stanga cand e prea lunga."""
+	"""Environment and copy path (e.g., USB Stick "X": backup/enigma2settingsbackup.tar.gz), with the path truncated
+	on the left if too long."""
 	from Components import HdsImportSurse
 	text = HdsImportSurse.text_sursa(s)
 	if len(text) > MAX_TEXT_SURSA:
@@ -367,12 +372,31 @@ def text_sursa_scurt(s):
 	return "%s: %s" % (s.get("mediu_nume", ""), text)
 
 
+def _intrebare(s):
+	if _numai_antena(s):
+		return _("Am găsit setările antenei în altă imagine. Le aduc?")
+	return _("Am găsit canalele și setările din altă imagine. Le aduc?")
+
+
 def text_intrebare(s):
-	return _("Am găsit canalele și setările din altă imagine. Le aduc?") + "\n" + text_sursa_scurt(s)
+	return _intrebare(s) + ("" if _numai_antena(s) else "\n" + text_sursa_scurt(s))
+
+
+def _etichete_antene(antene):
+	from Components import HdsImportSurse
+	rez = []
+	for s in antene:
+		loc = s["loc_antena"]
+		if HdsImportSurse.TIPAR_LOC_MEMORIE.fullmatch(loc):
+			loc = _("locul %s") % loc[len("linuxrootfs"):]
+		if s.get("imagine"):
+			loc += " (%s)" % s["imagine"]
+		rez.append(_("Doar setările antenei din %s") % loc)
+	return rez
 
 
 def parti_rezumat(r):
-	"""(ce s-a adus, ce nu): doua liste de texte scurte, aceleasi pe televizor si in web."""
+	"""(what was fetched, what was not): two lists of short texts, identical on the TV and in the web interface."""
 	adus = []
 	if r.get("tv"):
 		adus.append(_("canale TV: %d") % r["tv"])
@@ -385,6 +409,8 @@ def parti_rezumat(r):
 	antena = r.get("setari_antena", r.get("setari"))
 	if antena:
 		adus.append(_("setările antenei (intră după repornirea interfeței)"))
+	if r.get("numai_antena"):
+		return adus, [_("canalele și celelalte setări (rămân cele de acum)")]
 	if r.get("setari_generale"):
 		adus.append(_("setări generale: %d (intră după repornirea interfeței)") % r["setari_generale"])
 	if r.get("retea"):
@@ -407,7 +433,7 @@ def parti_rezumat(r):
 		elif r.get("retea_intoarsa"):
 			neadus.append(_("rețeaua și Wi-Fi (cu ele receptorul nu avea legătură; a rămas rețeaua de dinainte)"))
 		elif r.get("copia_retea"):
-			# reteaua e in copie, dar n-a fost aleasa (Retea si Wi-Fi: Nu): fara textul nu sunt in copie (integrare-0604)
+			# Network is in the copy, but was not selected (Network and Wi-Fi: No): without the "not in copy" text (integrare-0604).
 			neadus.append(_("rețeaua și Wi-Fi"))
 		else:
 			neadus.append(_("rețeaua și Wi-Fi (nu sunt în copie)"))
@@ -435,7 +461,7 @@ def parti_rezumat(r):
 
 
 def _scurt(nume):
-	"""Numele aratat al unui pachet: fara enigma2-plugin-<categorie>- (HdsImportExtra.nume_scurt)."""
+	"""Display name of a package: without enigma2-plugin-<category>- (HdsImportExtra.nume_scurt)."""
 	try:
 		from Components.HdsImportExtra import nume_scurt
 	except ImportError:
@@ -444,7 +470,7 @@ def _scurt(nume):
 
 
 def text_rezumat(r):
-	"""Textul de pe televizor dupa import."""
+	"""Text on the TV after import."""
 	if r.get("intrerupt"):
 		return _("Aducerea canalelor din altă imagine s-a oprit la o repornire a interfeței. Canalele se pot aduce "
 			"oricând din Meniu, Scanare, Import canale și setări.")
@@ -460,43 +486,46 @@ def text_rezumat(r):
 
 
 def fereastra_rezumat(r):
-	"""Ce primeste MessageBox pentru rezumatul de dupa import: ce s-a adus pe randuri, cu semn, iar ce nu s-a adus intr-o nota. Fraza de
-	deasupra listei vine din traducerea textului intreg, taiata la locul listei."""
+	"""What MessageBox receives for the post-import summary: what was fetched in rows, with a sign, and what was not fetched in a note. The sentence above
+	the list comes from the translation of the full text, truncated at the list's position."""
 	adus, neadus = parti_rezumat(r)
+	titlu = _("Setările antenei") if r.get("numai_antena") else _("Canalele din altă imagine")
 	if r.get("intrerupt") or not r.get("ok") or not adus:
-		return {"text": text_rezumat(r), "titlu": _("Canalele din altă imagine"), "fel": "avertisment"}
+		return {"text": text_rezumat(r), "titlu": titlu, "fel": "avertisment"}
 	semn = "\x01"
 	fraza = _("Am adus: %s.") % semn
 	sus = fraza.split(semn)[0].rstrip() or fraza.replace(semn, "").strip()
 	nota = "\n".join([_("Nu am adus: %s.") % ", ".join(neadus)] + (r.get("note_tunere") or []))
 	puncte = [t[:1].upper() + t[1:] for t in adus] + [("nota", nota)]
-	return {"text": sus, "titlu": _("Canalele din altă imagine"), "fel": "succes", "puncte": puncte}
+	return {"text": sus, "titlu": titlu, "fel": "succes", "puncte": puncte}
 
 
 def text_repornire():
-	"""textul vechi al intrebarii (pana la ANT0712A); nimic nu il mai pune"""
+	"""old question text (until ANT0712A); nothing sets it anymore."""
 	return _("Setările antenei intră după repornirea interfeței. Repornesc acum?")
 
 
 def text_repornire_acum():
-	"""ANT0712A (cererea, fara intrebari): omul a cerut importul setarilor, deci interfata reporneste singura;
-	randul acesta spune ce se intampla (acelasi text ca butonul din pagina web)"""
+	"""ANT0712A (request, without questions): the user requested settings import, so the interface restarts automatically;
+	this row states what is happening (same text as the button on the web page)."""
 	return _("Interfața repornește acum, ca să intre setările antenei.")
 
 
 def banda_panou(rad=None):
-	"""Textul benzii de pe prima pagina a interfetei web cat timp intrebarea e deschisa, altfel textul gol."""
+	"""Banner text on the web interface homepage while the question is open, otherwise empty text."""
 	try:
 		st = citeste_starea(rad)
 	except Exception:
 		return ""
 	if st.get("stare") != INTREBARE:
 		return ""
+	if _numai_antena(st.get("sursa")):
+		return _("Am găsit setările antenei în altă imagine. Alege pe pagina Import canale și setări dacă le aduc.")
 	return _("Am găsit canalele și setările din altă imagine. Alege pe pagina Import canale și setări dacă le aduc.")
 
 
 def stare_publica(rad=None):
-	"""Ce vede pagina web /import: starea, intrebarea si sursa (numai textele), rezumatul (texte)."""
+	"""What the /import web page sees: status, question and source (texts only), summary (texts)."""
 	st = citeste_starea(rad)
 	stare = st.get("stare") or ""
 	rez = {"stare": stare}
@@ -509,8 +538,13 @@ def stare_publica(rad=None):
 		except Exception:
 			rez["sursa"] = {"text": "", "mediu_nume": "", "descriere": ""}
 	if stare == INTREBARE:
-		rez["intrebare"] = _("Am găsit canalele și setările din altă imagine. Le aduc?")
-		rez["ce_se_aduce"] = text_ce_se_aduce()
+		rez["intrebare"] = _intrebare(s)
+		rez["antene"] = _etichete_antene(st.get("antene") or [])
+		rez["numai_antena"] = _numai_antena(s)
+		rez["ce_se_aduce"] = "" if rez["numai_antena"] else text_ce_se_aduce()
+	if st.get("numai_antena") or rez.get("numai_antena"):
+		rez["titlu"] = _("Setările antenei")
+		rez["progres"] = _("Se aduc setările antenei...")
 	if stare == GATA and isinstance(st.get("rezumat"), dict) and not st.get("vazut_web"):
 		r = st["rezumat"]
 		adus, neadus = parti_rezumat(r)
@@ -535,8 +569,8 @@ def text_oferta(r):
 
 
 def retea_merge(R=None):
-	"""Receptorul are acum o placă activă (legată și cu adresă) pe care trece ruta implicită: asistentul de pornire a
-	făcut deja o rețea care merge, iar prima pornire nu o schimbă. Numai fișierele nucleului, fără trafic."""
+	"""The receiver now has an active interface (linked and with an address) through which the default route passes: the startup
+	wizard has already created a working network, and the first boot does not change it. Kernel files only, no traffic."""
 	try:
 		from Components import HdsRetea
 		for placa in HdsRetea.adaptoare(R):
@@ -548,27 +582,35 @@ def retea_merge(R=None):
 	return False
 
 
-# ---------------------------------------------------------------- pe receptor (firul enigma2)
+# ---------------------------------------------------------------- on receiver (enigma2 thread)
 
-_SESIUNE = []    # sesiunea enigma2, pentru repornirea interfetei din raspunsul de pe televizor
-_VII = []        # ceasul cautarii si importul in curs, tinute in viata pana la capat
+_SESIUNE = []    # enigma2 session, for restarting the interface from the TV response.
+_VII = []        # search clock and import in progress, kept alive until the end.
 _CLASA = []
 
 
 def _clasa_intrebare():
-	"""Caseta intrebarii: MessageBox cu Da/Nu, "Da" ales, care se inchide singura (fara raspuns) cand intrebarea s-a
-	inchis din web. Clasa se face la prima folosire: la incarcarea fisierului nu se importa nimic din enigma2."""
+	"""Question box: MessageBox with Yes/No, "Yes" selected, which closes itself (without response) when the question is
+	closed from the web. The class is created at first use: nothing from enigma2 is imported when loading the file."""
 	if _CLASA:
 		return _CLASA[0]
 	from enigma import eTimer
 	from Screens.MessageBox import MessageBox
 
 	class IntrebareAltaImagine(MessageBox):
-		def __init__(self, session, sursa):
-			# textul se face la deschidere, nu la capatul cautarii: intre timp omul poate alege alta limba in asistent
-			MessageBox.__init__(self, session, text_intrebare(sursa), type=MessageBox.TYPE_YESNO, default=True)
+		def __init__(self, session, sursa, antene=()):
+			# Build the translated labels at display time, after the language wizard.
+			complet = not _numai_antena(sursa)
+			alegeri = None
+			if antene:
+				alegeri = [(_("Da, adu-le"), True)] if complet else [(_("Nu"), False)]
+				alegeri.extend((text, "antena-%d" % i) for i, text in enumerate(_etichete_antene(antene)))
+				if complet:
+					alegeri.append((_("Nu"), False))
+			# A custom list starts on its first row. Passing False would select the second.
+			MessageBox.__init__(self, session, text_intrebare(sursa), type=MessageBox.TYPE_YESNO, list=alegeri)
 			self.skinName = "MessageBox"
-			self.setTitle(_("Canalele din altă imagine"))
+			self.setTitle(_("Canalele din altă imagine") if complet else _("Setările antenei"))
 			self._ceas = eTimer()
 			try:
 				self._legatura = self._ceas.timeout.connect(self._verifica)
@@ -587,8 +629,8 @@ def _clasa_intrebare():
 
 
 def _scoate_din_coada():
-	"""Intrebarea pusa in coada de notificari si inca neaparuta nu mai apare (s-a raspuns din web). Cu _CLASA goala
-	nu e nimic de scos: punerea in coada (_pune_intrebarea) face intai clasa."""
+	"""Question placed in the notification queue and not yet appeared no longer appears (answered from the web). With an empty _CLASS there
+	is nothing to remove: placing in the queue (_pune_intrebarea) creates the class first."""
 	try:
 		from Tools import Notifications
 	except ImportError:
@@ -603,15 +645,15 @@ def _scoate_din_coada():
 				pass
 
 
-def _pune_intrebarea(sursa):
+def _pune_intrebarea(sursa, antene=()):
 	from Tools import Notifications
 	_scoate_din_coada()
-	Notifications.AddNotificationWithCallback(_raspuns_tv, _clasa_intrebare(), sursa)
+	Notifications.AddNotificationWithCallback(_raspuns_tv, _clasa_intrebare(), sursa, antene)
 
 
 def _raspuns_tv(da=None):
 	if da is None:
-		return    # inchisa din web sau la o noua cautare
+		return    # closed from the web or upon a new search.
 	ok, mesaj = raspunde(da, "televizor")
 	if not ok and mesaj:
 		from Tools import Notifications
@@ -620,15 +662,18 @@ def _raspuns_tv(da=None):
 
 
 def _dupa_cautare(rad=None):
-	"""Pe firul enigma2, la capatul cautarii surselor: alegerea si intrebarea, sau NIMIC fara mesaj."""
+	"""On the enigma2 thread, at the end of the source search: choice and question, or NOTHING without a message."""
 	from Components import HdsImportSurse
 	st = citeste_starea(rad)
 	if st.get("stare") not in DESCHISE:
 		return
-	# Intrebarea deschisa ramane a copiei alese, chiar daca termina alta cautare.
+	# The open question remains for the chosen copy, even if another search finishes.
 	sursa = st.get("sursa") if st.get("stare") == INTREBARE else None
 	if not isinstance(sursa, dict):
-		sursa = alege_sursa(HdsImportSurse.stare().get("surse") or [])
+		surse = HdsImportSurse.stare().get("surse") or []
+		sursa = alege_sursa(surse)
+		# Freeze the choices so a later manual scan cannot change what an answer selects.
+		st["antene"] = [s for s in surse if isinstance(s, dict) and s.get("tunere_slot")]
 	if sursa is None:
 		_schimba(rad, stare=NIMIC, sursa=None)
 		_jurnal("nicio copie a altei imagini pe stick-uri, discuri sau in alt loc al memoriei; nimic de intrebat")
@@ -637,12 +682,12 @@ def _dupa_cautare(rad=None):
 	if not scrie_starea(dict(st, stare=INTREBARE, sursa=sursa, cand=int(time.time())), rad):
 		return
 	_jurnal("copie a altei imagini gasita: %s (%s); intreb" % (_rel(sursa), sursa.get("mediu")))
-	_pune_intrebarea(sursa)
+	_pune_intrebarea(sursa, st.get("antene") or [])
 
 
 def _porneste_cautarea(rad=None):
-	"""Cautarea comuna a importului si un ceas care asteapta capatul ei (cautarea poate fi pornita si de pagina web
-	sau de ecranul importului: atunci rezultatul ei e folosit la fel)."""
+	"""Common import search and a clock waiting for its end (the search can also be started by the web page
+	or the import screen: then its result is used the same way)."""
 	from enigma import eTimer
 	from Components import HdsImportSurse
 	inceput = time.time()
@@ -671,14 +716,14 @@ def _porneste_cautarea(rad=None):
 	ceas.start(500, False)
 
 
-# ---------------------------------------------------------------- cautarea reluata (starea NIMIC, omul fara canale)
+# ---------------------------------------------------------------- resumed search (state NONE, user without channels)
 
 _DISC = {"legat": False, "ceas": None, "legatura": None, "rad": None}
 
 
 def reia_cautarea(rad=None, motiv=""):
-	"""In starea NIMIC, cat omul nu are canale (are_canale): aceeasi cautare ca la prima pornire, din nou (o sursa gasita =
-	intrebarea; altfel NIMIC, fara mesaj). marcheaza_cautarea nu redeschide NIMIC; aici da. True daca a pornit."""
+	"""In status NOTHING, as long as the user has no channels (are_canale): same search as at first boot, again (one source found =
+	question; otherwise NOTHING, no message). marcheaza_cautarea does not reopen NOTHING; here it does. True if it started."""
 	if citeste_starea(rad).get("stare") != NIMIC or are_canale():
 		return False
 	_schimba(rad, stare=CAUTA)
@@ -688,7 +733,7 @@ def reia_cautarea(rad=None, motiv=""):
 
 
 def _leaga_discurile(rad=None):
-	"""Starea NIMIC: un stick sau un disc montat mai tarziu reia cautarea (_la_disc). O singura legatura pe proces."""
+	"""Status NOTHING: a stick or disk mounted later resumes the search (_la_disc). One link per process."""
 	_DISC["rad"] = rad
 	if _DISC["legat"]:
 		return
@@ -701,8 +746,8 @@ def _leaga_discurile(rad=None):
 
 
 def _la_disc(actiune, partitie=None):
-	"""harddiskmanager.on_partition_list_change: la un stick sau disc montat ("add"), in starea NIMIC, cautarea porneste
-	dupa LINISTE_DISC_MS fara alt anunt (fiecare partitie a stickului are anuntul ei). Nu arunca."""
+	"""harddiskmanager.on_partition_list_change: on a stick or disk mounted ("add"), in status NOTHING, the search starts after
+	LINISTE_DISC_MS without other announcement (each stick partition has its own announcement). Do not discard."""
 	if actiune != "add":
 		return
 	try:
@@ -725,7 +770,7 @@ def _dupa_liniste():
 	try:
 		from Components import HdsImportSurse
 		if HdsImportSurse.stare().get("cauta"):
-			# o cautare pornita inainte de montarea stickului nu il vede: dupa capatul ei, inca una
+			# a search started before mounting the stick does not see it: after it ends, another one.
 			_DISC["ceas"].start(LINISTE_DISC_MS, True)
 			return
 		reia_cautarea(_DISC["rad"], "stick sau disc montat")
@@ -734,12 +779,17 @@ def _dupa_liniste():
 
 
 def raspunde(da, de_unde="web", rad=None):
-	"""Raspunsul la intrebare, de pe televizor sau din web, pe firul enigma2. (ok, mesaj)."""
-	if type(da) is not bool:
-		return False, _("Alege Da sau Nu pentru transferul setărilor.")
+	"""Resolve the answer against the saved offer on the main thread."""
 	st = citeste_starea(rad)
 	if st.get("stare") != INTREBARE:
 		return False, _("Întrebarea nu mai este deschisă.")
+	sursa = st.get("sursa")
+	numai_antena = _numai_antena(sursa)
+	if type(da) is not bool:
+		sursa = next((s for i, s in enumerate(st.get("antene") or []) if da == "antena-%d" % i), None)
+		if not sursa:
+			return False, _("Alege Da sau Nu pentru transferul setărilor.")
+		numai_antena = True
 	if not da:
 		if not scrie_starea(dict(st, stare=NU, cand=int(time.time())), rad):
 			return False, _("Răspunsul nu s-a putut salva. Încearcă din nou.")
@@ -747,7 +797,6 @@ def raspunde(da, de_unde="web", rad=None):
 		_jurnal("raspunsul: nu (%s)" % de_unde)
 		return True, _("Bine. Canalele se pot aduce oricând din Meniu, Scanare, Import canale și setări.")
 	from Components import HdsImportSurse
-	sursa = st.get("sursa")
 	if not isinstance(sursa, dict) or not sursa_exista(sursa):
 		r = {"ok": False, "mesaje": [_("Copia nu mai este pe stick sau pe disc.")]}
 		_schimba(rad, stare=GATA, rezumat=fa_rezumatul(r, {}, sursa if isinstance(sursa, dict) else {}))
@@ -756,7 +805,7 @@ def raspunde(da, de_unde="web", rad=None):
 		return False, _("Copia nu mai este pe stick sau pe disc.")
 	if HdsImportSurse.ocupat():
 		return False, _("Un import e deja în curs. Așteaptă să se termine.")
-	alegeri = alegeri_prima(sursa)
+	alegeri = alegeri_prima(sursa, numai_antena)
 	if alegeri.get("retea") and retea_merge():
 		alegeri["retea"] = False
 		alegeri["retea_lasata"] = True
@@ -767,25 +816,26 @@ def raspunde(da, de_unde="web", rad=None):
 		except Exception as eroare:
 			_jurnal("dupa import: %s" % eroare)
 
-	if not scrie_starea(dict(st, stare=DA, cand=int(time.time())), rad):
+	if not scrie_starea(dict(st, stare=DA, sursa=sursa, antene=[], numai_antena=numai_antena, cand=int(time.time())), rad):
 		return False, _("Răspunsul nu s-a putut salva. Încearcă din nou.")
 	try:
 		lucrare = HdsImportSurse.porneste_importul(sursa, alegeri, la_sfarsit)
 	except Exception as eroare:
 		_jurnal("pornirea importului: %s" % eroare.__class__.__name__)
-		_schimba(rad, stare=INTREBARE)
+		scrie_starea(st, rad)
 		return False, _("Transferul nu a pornit. Încearcă din nou.")
 	if lucrare is None:
-		_schimba(rad, stare=INTREBARE)
+		scrie_starea(st, rad)
 		return False, _("Un import e deja în curs. Așteaptă să se termine.")
 	_scoate_din_coada()
 	_jurnal("raspunsul: da (%s); importul a pornit, alegeri %s" % (de_unde,
 		",".join(sorted(k for k, v in alegeri.items() if v))))
-	return True, _("Se aduc canalele și setările...")
+	return True, _("Se aduc setările antenei...") if numai_antena else _("Se aduc canalele și setările...")
 
 
 def _dupa_import(rezultat, alegeri, sursa, rad=None, dosar_etc=None):
 	r = fa_rezumatul(rezultat, alegeri, sursa, dosar_etc or CALE_ETC)
+	r["numai_antena"] = isinstance(alegeri.get("tunere"), list)
 	_schimba(rad, stare=GATA, rezumat=r, vazut_tv=False, vazut_web=False)
 	_jurnal("importul s-a terminat: ok=%s tv=%d radio=%d buchete=%d temporizatoare=%d setari=%d" % (r["ok"], r["tv"],
 		r["radio"], r["buchete"], r["temporizatoare"], r["setari"]))
@@ -795,8 +845,8 @@ def _dupa_import(rezultat, alegeri, sursa, rad=None, dosar_etc=None):
 
 
 def porneste_lista_buchetelor():
-	"""Mai multe buchete aduse: tasta albastra (Buchete) deschide lista lor, Favorite primul,
-	chiar daca setarea "mai multe buchete" fusese oprita de mana. True daca setarea s-a schimbat acum."""
+	"""Multiple bouquets fetched: blue button (Bouquets) opens their list, Favorites first, even
+	if the "multiple bouquets" setting had been turned off manually. True if the setting changed now."""
 	try:
 		from Components.config import config, configfile
 		if config.usage.multibouquet.value:
@@ -812,7 +862,7 @@ def porneste_lista_buchetelor():
 
 
 def _arata_rezumatul(rad=None):
-	"""Rezumatul pe televizor, o singura data; apoi, cand setarile antenei asteapta, intrebarea repornirii."""
+	"""Summary on the TV, once; then, when antenna settings are waiting, the restart question."""
 	st = citeste_starea(rad)
 	r = st.get("rezumat")
 	if st.get("stare") != GATA or not isinstance(r, dict) or st.get("vazut_tv"):
@@ -822,10 +872,9 @@ def _arata_rezumatul(rad=None):
 	from Screens.MessageBox import MessageBox
 
 	def repornire(*_a):
-		# ANT0712A: fara intrebarea "Repornesc acum?": un rand de cateva secunde, apoi interfata reporneste singura
-		if r.get("repornire") and r.get("ok"):
-			Notifications.AddNotificationWithCallback(_reporneste_dupa_rand, MessageBox, text_repornire_acum(),
-				type=MessageBox.TYPE_INFO, timeout=5)
+		# ANT0712A: without the "Restart now?" question: a row for a few seconds, then the interface restarts itself.
+		if r.get("repornire") and r.get("ok") and _SESIUNE:
+			HdsRepornireHotarata.anunta(_SESIUNE[0], 3, {"text": text_repornire_acum()}, 5)
 
 	def dupa_oferta(da=False):
 		if da and _SESIUNE:
@@ -844,20 +893,11 @@ def _arata_rezumatul(rad=None):
 		else:
 			repornire()
 
+	from Components import HdsRepornireHotarata
+	if r.get("repornire") and r.get("ok"):
+		HdsRepornireHotarata.tine("antena din copia altei imagini intra la repornirea interfetei")
 	f = fereastra_rezumat(r)
 	Notifications.AddNotificationWithCallback(dupa, MessageBox, f.pop("text"), type=MessageBox.TYPE_INFO, **f)
-
-
-def _dupa_intrebarea_repornirii(da=False):
-	if not da or not _SESIUNE:
-		return
-	from Screens.Standby import TryQuitMainloop
-	_SESIUNE[0].open(TryQuitMainloop, 3)
-
-
-def _reporneste_dupa_rand(*_a):
-	"""dupa randul "Interfața repornește acum" (OK sau cele 5 s): repornirea interfetei, fara intrebare (ANT0712A)"""
-	_dupa_intrebarea_repornirii(True)
 
 
 def ascunde_rezumatul_web(rad=None):
@@ -868,7 +908,7 @@ def ascunde_rezumatul_web(rad=None):
 
 
 def porneste(session, rad=None):
-	"""Din HdsCopieSetari.porneste (dupa pornirea sesiunii, din mytest.py). Nu arunca."""
+	"""From HdsCopieSetari.porneste (after session start, from mytest.py). Do not discard."""
 	try:
 		del _SESIUNE[:]
 		_SESIUNE.append(session)
@@ -877,13 +917,13 @@ def porneste(session, rad=None):
 		if stare in DESCHISE:
 			_porneste_cautarea(rad)
 		elif stare == DA:
-			# interfata s-a oprit in timpul importului: fisierele scrise raman, copia de siguranta e in /etc/enigma2
+			# interface stopped during import: written files remain, backup is in /etc/enigma2.
 			_schimba(rad, stare=GATA, rezumat={"ok": False, "intrerupt": True}, vazut_tv=False, vazut_web=False)
 			_arata_rezumatul(rad)
 		elif stare == GATA:
 			_arata_rezumatul(rad)
 		elif stare == NIMIC and not are_canale():
-			# stickul cu copia pus cu receptorul oprit nu are anunt de montare: o cautare la pornirea interfetei
+			# stick with the copy inserted while the receiver is off has no mount announcement: a search at interface startup.
 			_leaga_discurile(rad)
 			reia_cautarea(rad, "pornirea interfetei")
 	except Exception as eroare:

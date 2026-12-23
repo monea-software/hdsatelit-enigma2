@@ -2,25 +2,25 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsvtunerflux.h: hotararile pompei puntii vtuner (lib/dvb/hdsvtuner.cpp, eDVBUsbAdapter::vtunerPump), numai C++
- * standard, fara apeluri de sistem, ca sa se compileze si sa se probeze singur pe PC
- * (receptor/imagine-hdsatelit/teste/test_ats0612a_vtuner_flux_083.py).
+ * hdsvtunerflux.h: vtuner bridge pump logic (lib/dvb/hdsvtuner.cpp, eDVBUsbAdapter::vtunerPump), standard
+ * C++ only, no system calls, to allow self-compilation and testing on PC
+ * (receiver/image-hdsatelit/tests/test_ats0612a_vtuner_flux_083.py).
  *
- * ATS0612A (06.12.2026; tester de0095, Octagon SF8008 cu stickul Hauppauge WinTV-HVR-950Q, ATSC, asistenta AS551):
- * cautarea ATSC gasea 76 de canale, dar la vizionare tunerul prindea (status 1f) si demuxul placii nu primea niciun
- * pachet (PAT „timeout 0000”, ecran negru). Ce face driverul vtunerc al placilor HiSilicon („vtuner driver, version
- * 1.4”, citit in modulul binar, nu copiat):
- *  - placa cere PID-urile printr-un tabel de 30 de locuri (mesajul MSG_PIDLIST). Un PID nou intra numai intr-un loc
- *    liber; cu tabelul plin mesajul pleaca fara el. La oprirea unui filtru PID-ul iese din tabel numai in unele cazuri,
- *    deci tabelul poate pastra PID-uri vechi. O pompa care pune pe stick numai PID-urile din tabel ramane fara PAT.
- *  - mesajul tine semaforul vtuner-ului pana il citeste pompa (VTUNER_GET_MESSAGE): o pompa care nu citeste blocheaza in
- *    nucleu urmatorul DMX_START/DMX_STOP de pe demuxul placii;
- *  - scrierea ia un tampon kmalloc de marimea ei (peste 16 KB poate cadea cu ENOMEM pe memoria faramitata), taie ce nu
- *    e multiplu de 188 si intoarce EINVAL sub 188 octeti;
- *  - fara demux al placii legat de vtuner („chan null” in dmesg) datele se arunca, dar scrierea spune ca a reusit;
- *  - /proc/vtuner<N> arata octetii primiti de demuxul legat („TS data”) si tabelul PID-urilor („PID tab”).
- * De aceea, pe acest driver pompa da placii tot fluxul stickului (PID 0x2000) cat timp placa cere ceva si enigma2 tine
- * tunerul USB deschis: demuxul placii isi alege singur PID-urile. Pe celelalte drivere (Vu+) ramane pompa pe PID-uri.
+ * ATS0612A (06.12.2026; tester de0095, Octagon SF8008 with Hauppauge WinTV-HVR-950Q stick, ATSC, AS551 support):
+ * ATSC scan found 76 channels, but upon viewing, the tuner locked (status 1f) and the board demux received no packets
+ * (PAT "timeout 0000", black screen). What the HiSilicon board vtunerc driver does ("vtuner driver, version 1.4",
+ * read from binary module, not copied):
+ *  - The board requests PIDs via a 30-slot table (MSG_PIDLIST message). A new PID enters only into a free slot; if
+ *    the table is full, the message leaves without it. When a filter is stopped, the PID leaves the table only in some
+ *    cases, so the table may retain old PIDs. A pump that only puts table PIDs onto the stick runs out of PAT.
+ *  - The message holds the vtuner semaphore until the pump reads it (VTUNER_GET_MESSAGE): a pump that does not read blocks the
+ *    next DMX_START/DMX_STOP on the board demux in the kernel;
+ *  - Writing takes a kmalloc buffer of its size (over 16 KB it may fail with ENOMEM on fragmented memory), cuts what is not
+ *    a multiple of 188, and returns EINVAL under 188 bytes;
+ *  - Without a board demux linked to the vtuner ("chan null" in dmesg), data is discarded, but the write reports success;
+ *  - /proc/vtuner<N> shows bytes received by the linked demux ("TS data") and the PID table ("PID tab"). Therefore,
+ * on this driver, the pump gives the board the entire stick stream (PID 0x2000) as long as the board requests something and
+ * enigma2 keeps the USB tuner open: the board demux selects its own PIDs. On other drivers (Vu+), the pump remains on PIDs.
  */
 #ifndef __lib_dvb_hdsvtunerflux_h
 #define __lib_dvb_hdsvtunerflux_h
@@ -34,16 +34,16 @@ namespace hdsvtuner
 {
 	enum
 	{
-		PACHET = 188,                 /* un pachet TS */
-		BUCATA_SCRIERE = 87 * 188,    /* 16356 octeti: tamponul kmalloc al vtunerc ramane sub 16 KB (ordinul 2) */
-		TABEL_PIDURI = 30,            /* locurile din MSG_PIDLIST */
-		FARA_DATE_MS = 3000,          /* fluxul intreg pornit si nimic de atata timp: stickul nu trimite */
-		PRIMA_STATISTICA_MS = 5000,   /* primul rand de statistica (si „placa primeste?”) dupa pornirea fluxului */
-		STATISTICA_MS = 60000         /* apoi un rand de jurnal cu cat a curs, cat timp curge */
+		PACHET = 188,                 /* a TS packet */
+		BUCATA_SCRIERE = 87 * 188,    /* 16356 bytes: vtunerc kmalloc buffer stays under 16 KB (order 2) */
+		TABEL_PIDURI = 30,            /* slots in MSG_PIDLIST */
+		FARA_DATE_MS = 3000,          /* full stream started and nothing for so long: stick is not sending */
+		PRIMA_STATISTICA_MS = 5000,   /* first statistics row (and "is board receiving?") after stream start */
+		STATISTICA_MS = 60000         /* then a log row with how much flowed, for how long it flows */
 	};
-	static const unsigned short PID_TOT_FLUXUL = 0x2000;   /* dvb-core: filtrul pe 0x2000 primeste toate pachetele */
+	static const unsigned short PID_TOT_FLUXUL = 0x2000;   /* dvb-core: the filter on 0x2000 receives all packets */
 
-	/* placa cere ceva: un PID adevarat (0..0x1fff) sau tot fluxul in tabelul primit */
+	/* board requests something: a real PID (0..0x1fff) or the whole stream in the received table */
 	inline bool areCereri(const unsigned short *lista, int n)
 	{
 		for (int i = 0; i < n; ++i)
@@ -52,7 +52,7 @@ namespace hdsvtuner
 		return false;
 	}
 
-	/* cate PID-uri adevarate sunt in tabel */
+	/* how many real PIDs are in the table */
 	inline int numarCereri(const unsigned short *lista, int n)
 	{
 		int c = 0;
@@ -62,7 +62,7 @@ namespace hdsvtuner
 		return c;
 	}
 
-	/* tabelul pentru jurnal: „3: 0000 0012 1ffb”, cel mult 12 PID-uri, apoi „...” */
+	/* table for log: "3: 0000 0012 1ffb", at most 12 PIDs, then "..." */
 	inline std::string textPiduri(const unsigned short *lista, int n)
 	{
 		char buf[16];
@@ -85,14 +85,14 @@ namespace hdsvtuner
 		return buf + rez;
 	}
 
-	/* cat se scrie acum in vtuner din n octeti: numai pachete intregi, cel mult BUCATA_SCRIERE; 0 = sub un pachet */
+	/* amount currently written to vtuner from n bytes: only full packets, at most BUCATA_SCRIERE; 0 = less than a packet */
 	inline size_t bucataScriere(size_t n)
 	{
 		size_t intregi = n - n % PACHET;
 		return intregi > (size_t)BUCATA_SCRIERE ? (size_t)BUCATA_SCRIERE : intregi;
 	}
 
-	/* „  TS data : 1234” din textul /proc/vtuner<N>; -1 cand lipseste */
+	/* " TS data : 1234" from /proc/vtuner<N> text; -1 when missing */
 	inline long long tsDataDinProc(const std::string &text)
 	{
 		size_t p = text.find("TS data");
@@ -112,8 +112,8 @@ namespace hdsvtuner
 		return v;
 	}
 
-	/* ce face pompa cu fluxul intreg: porneste cand placa cere ceva si tunerul USB e deschis in enigma2, opreste cand
-	   una din doua lipseste (PID-urile vechi ramase in tabelul driverului nu tin stickul pornit cu tunerul inchis) */
+	/* what the pump does with the full stream: starts when the board requests something and the USB tuner is open in enigma2, stops
+	   when one of the two is missing (old PIDs left in the driver table do not keep the stick running with the tuner closed) */
 	enum Actiune { NIMIC = 0, PORNESTE = 1, OPRESTE = 2 };
 	inline Actiune actiuneFluxIntreg(bool curge, bool cereri, bool tuner_deschis)
 	{
@@ -125,20 +125,20 @@ namespace hdsvtuner
 		return NIMIC;
 	}
 
-	/* starea fluxului intreg, pentru jurnal si pentru „stickul nu trimite nimic” (ceasul in ms, dat din afara) */
+	/* full stream status, for log and for "stick is not sending anything" (clock in ms, provided externally) */
 	struct Sanatate
 	{
 		bool curge;
-		long long pornit_ms;          /* cand a pornit fluxul */
-		long long ultimele_date_ms;   /* ultima citire cu date de pe stick (sau pornirea, sau repornirea) */
-		long long statistica_ms;      /* ultimul rand de statistica */
-		bool primele;                 /* au venit date de la pornire */
-		int reporniri;                /* reporniri facute de pompa de la pornirea fluxului */
-		bool avertizat;               /* „stickul nu trimite” scris o data de la pornire */
+		long long pornit_ms;          /* when the stream started */
+		long long ultimele_date_ms;   /* last read with data from the stick (or start, or restart) */
+		long long statistica_ms;      /* last statistics row */
+		bool primele;                 /* data arrived since start */
+		int reporniri;                /* restarts performed by the pump since stream start */
+		bool avertizat;               /* "stick is not sending" written once since start */
 		unsigned long long citit, scris, aruncat;
 		unsigned long erori_scriere;
-		unsigned long depasiri;       /* EOVERFLOW pe demuxul stickului: pompa n-a tinut pasul (placa primeste greu) */
-		long long proc_ts_data;       /* „TS data” din /proc la ultima statistica, -1 necitit */
+		unsigned long depasiri;       /* EOVERFLOW on stick demux: pump did not keep up (board receives slowly) */
+		long long proc_ts_data;       /* "TS data" from /proc at last statistics, -1 unread */
 		unsigned long long scris_la_proc;
 
 		Sanatate() { reset(); }
@@ -164,7 +164,7 @@ namespace hdsvtuner
 			avertizat = false;
 		}
 		void opreste() { curge = false; }
-		/* date citite de pe stick; intoarce true la primele date de dupa pornire (de scris in jurnal) */
+		/* data read from stick; returns true for the first data after start (to be written to log) */
 		bool date(long long acum, size_t n)
 		{
 			citit += n;
@@ -178,8 +178,8 @@ namespace hdsvtuner
 			}
 			return false;
 		}
-		/* fluxul curge si stickul n-a trimis nimic de FARA_DATE_MS (un 8VSB prins da mereu ~19 Mbit/s, si pachetele nule):
-		   o singura repornire a fluxului de la pornire (au0828 isi reia transportul la DMX_STOP/DMX_START) */
+		/* stream is flowing and stick sent nothing for FARA_DATE_MS (a caught 8VSB always sends ~19 Mbit/s, and null
+		   packets): a single stream restart from boot (au0828 resumes transport at DMX_STOP/DMX_START) */
 		bool cereRepornire(long long acum) const
 		{
 			return curge && reporniri < 1 && acum - ultimele_date_ms >= FARA_DATE_MS;
@@ -189,7 +189,7 @@ namespace hdsvtuner
 			++reporniri;
 			ultimele_date_ms = acum;
 		}
-		/* nici dupa repornire: un singur avertisment in jurnal (de obicei tunerul nu prinde: fara semnal nu vin date) */
+		/* not even after restart: a single warning in the log (usually the tuner does not lock: no signal, no data) */
 		bool cereAvertisment(long long acum)
 		{
 			if (!curge || avertizat || reporniri < 1 || acum - ultimele_date_ms < FARA_DATE_MS)
@@ -202,8 +202,8 @@ namespace hdsvtuner
 			long long dupa = statistica_ms == pornit_ms ? PRIMA_STATISTICA_MS : STATISTICA_MS;
 			return curge && acum - statistica_ms >= dupa;
 		}
-		/* placa a primit ce am scris de la statistica trecuta? 1 = da, 0 = nu (demux nelegat, „chan null”),
-		   -1 = nu se stie (fara /proc sau nimic scris) */
+		/* did the board receive what I wrote since the last statistic? 1 = yes, 0 = no (demux unlinked, "chan null"),
+		   -1 = unknown (no /proc or nothing written) */
 		int placaPrimeste(long long ts_data_acum)
 		{
 			int rez = -1;

@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Textul consolei externe se decodeaza incremental, separat pentru fiecare comanda."""
+"""External console text is decoded incrementally, separately for each command."""
 from codecs import getincrementaldecoder
 from functools import wraps
 from weakref import ref
 
 
 class _TextConsola(str):
-	"""Text deja unit, acceptat si de callbackurile care cer inca decode()."""
+	"""Text already joined, accepted also by callbacks requiring decode()."""
 
 	def decode(self, encoding="utf-8", errors="strict"):
 		return self.encode("utf-8").decode(encoding, errors)

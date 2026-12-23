@@ -2,22 +2,22 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsImportRetea.py: rețeaua din copia altei imagini, aplicată după import (Components/HdsImportSurse.incheie_importul),
-# pe firul enigma2, prin aceleași funcții ca ecranele de rețea ale imaginii: HdsRetea.aplicaPlaca și scrieDns pentru
-# cablu (atributele lui iNetwork, ifdown / ifup, /etc/network/interfaces, /etc/resolv.conf) și HdsWlan.ConectareWlan
-# pentru Wi-Fi (blocul rețelei în wpa_supplicant.conf, placa pornită din nou, așteptarea legăturii și a adresei).
-# Planul vine din HdsImportExtra.citeste_retea: felul conexiunii (DHCP sau adresă fixă) pe cablu și pe Wi-Fi și rețeaua
-# Wi-Fi. Placa de cablu a copiei merge pe prima placă de cablu a receptorului, cea Wi-Fi pe prima placă Wi-Fi.
+# HdsImportRetea.py: network from another image's copy, applied after import (Components/HdsImportSurse.incheie_importul),
+# on the wire enigma2, through the same functions as the image's network screens: HdsRetea.aplicaPlaca and scrieDns for
+# cable (iNetwork attributes, ifdown / ifup, /etc/network/interfaces, /etc/resolv.conf) and HdsWlan.ConectareWlan for
+# Wi-Fi (network block in wpa_supplicant.conf, board restarted, waiting for connection and address). The plan comes
+# from HdsImportExtra.citeste_retea: connection type (DHCP or fixed address) on cable and Wi-Fi and the Wi-Fi network.
+# The copy's cable board runs on the receiver's first cable board, the Wi-Fi one on the first Wi-Fi board.
 #
-# Pașii: proba legăturii de acum (iNetwork.checkNetworkState: 3 adrese din internet), fișierele rețelei ținute minte,
-# cablul, Wi-Fi-ul, apoi proba: o placă configurată trebuie să fie activă (legată și cu adresă) în TERMEN_ADRESA_S, iar
-# dacă înainte internetul mergea, trebuie să meargă și acum (HdsRetea.confirmat). Altfel fișierele de dinainte se pun la
-# loc și rețeaua repornește (iNetwork.restartNetwork): receptorul se întoarce singur la ce era. Pe televizor nu apare
-# nimic; rezultatul (fără parolă) merge în rezumatul importului și în web. Parola Wi-Fi nu se scrie în jurnal: trece
-# numai în ConectareWlan, care o uită după ce face blocul rețelei.
+# Steps: current connection test (iNetwork.checkNetworkState: 3 addresses from the internet), remembered network files,
+# cable, Wi-Fi, then test: a configured board must be active (connected and with an address) in TERMEN_ADRESA_S, and if the
+# internet worked before, it must work now (HdsRetea.confirmed). Otherwise, the previous files are restored and the network
+# restarts (iNetwork.restartNetwork): the receiver returns by itself to what it was. Nothing appears on the TV; the result
+# (without password) goes into the import summary and the web. The Wi-Fi password is not written in the log: it only passes
+# into ConectareWlan, which forgets it after making the network block.
 #
-# Modulul nu importă nimic din enigma2 la încărcare: probele de pe PC dau o rețea falsă (R), conectarea, ceasul și
-# starea plăcilor.
+# The module imports nothing from enigma2 at load: PC tests provide a fake network (R), connection, clock, and
+# board status.
 
 import os
 
@@ -47,8 +47,8 @@ def _citeste(cale):
 
 
 def aplica(plan, gata, **optiuni):
-	"""Pornește aplicarea planului; gata({"adus": bool, "intors": bool, "mesaje": [texte]}) vine o dată, pe firul
-	enigma2. Întoarce AplicareRetea (ținută în viață de ea însăși până la capăt)."""
+	"""Starts applying the plan; ready({"brought": bool, "returned": bool, "messages": [texts]}) comes once, on
+	thread enigma2. Returns AplicareRetea (kept alive by itself until the end)."""
 	a = AplicareRetea(plan, gata, **optiuni)
 	a.porneste()
 	return a
@@ -79,7 +79,7 @@ class AplicareRetea(object):
 		self.ceas = None
 		self.wlan = None
 
-	# ---- unelte
+	# ---- tools
 	def net(self):
 		if self.R is None:
 			from Components.Network import iNetwork
@@ -111,7 +111,7 @@ class AplicareRetea(object):
 		t.callback.append(functie)
 		return t
 
-	# ---- pașii
+	# ---- steps
 	def porneste(self):
 		_VII.append(self)
 		try:
@@ -189,7 +189,7 @@ class AplicareRetea(object):
 		self.wlan.begin()
 
 	def _uita(self):
-		"""Parola nu mai stă în plan după ce a ajuns la ConectareWlan."""
+		"""The password no longer stays in the plan after it has reached ConectareWlan."""
 		d = self.plan.get("wifi") or {}
 		retea = d.get("retea")
 		if retea is not None:
@@ -243,7 +243,7 @@ class AplicareRetea(object):
 			self._intoarce(_("Cu setările de rețea din copie receptorul nu mai ajungea la internet."))
 
 	def _intoarce(self, motiv):
-		"""Fișierele rețelei de dinainte la loc și rețeaua pornită din nou cu ele."""
+		"""Previous network files put back and network started again with them."""
 		self.mesaje.append(motiv)
 		if self.wlan is not None:
 			try:

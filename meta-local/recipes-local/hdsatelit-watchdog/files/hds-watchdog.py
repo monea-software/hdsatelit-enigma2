@@ -28,7 +28,8 @@ Mecanism (cinci nivele, independente unul de altul):
      citirea), driverul il tine in msleep(10) sau msleep(100) la fiecare scriere, deci in D aproape tot timpul, dar firul
      iese din driver de zeci de ori pe secunda. Un fir blocat cu adevarat nu se mai trezeste deloc. Pentru firul
      principal si cand schimbarile nu se pot citi ramane regula de mai sus (oricat s-ar trezi in driver, firul
-     principal tinut un minut in D inseamna o interfata inghetata).
+     principal tinut un minut in D inseamna o interfata inghetata), in afara de r36: the main thread whose own heartbeat
+     moved between two checks is not hung (a paused programme keeps it in short sleeps of the driver).
   3. Detectie de BLOCAJ MOALE (adaugat 21.09.2026, gol real gasit la investigarea fundatiei GStreamer):
      un tip DIFERIT de blocaj -- firele enigma2 raman toate in stare "S" (asteptare intreruptibila, NU
      "D"), deci nivelul 2 de mai sus NU-l vede NICIODATA (verificat cu dovada directa, vezi
@@ -217,7 +218,7 @@ LOG_MAX_BYTES = 262144       # 256 KB -- jurnalul se scurteaza singur peste aces
 # enigma2 opreste atunci CEC si merge mai departe. Un astfel de fir, care nu e firul principal, nu e un blocaj al
 # interfetei. Inainte de r9 paznicul il lua drept unul si repornea dur receptorul la ~1 minut dupa pornire, la fiecare
 # pornire (raportul 867222: SF8008 V3, 0.6.23, interfata pornita dupa 12 s, tid=5106 in hdmicec_write, sysrq la 62 s).
-# Firul principal in D ramane blocaj, oricare i-ar fi wchan-ul.
+# Firul principal in D ramane blocaj, oricare i-ar fi wchan-ul, cat timp bataia lui nu inainteaza (r36, check_health).
 # r11: iertarea tine numai cat firul principal e viu. Cand enigma2 iese (repornirea interfetei, SIGTERM-ul nivelului 3,
 # o cadere), un fir ramas in D nu poate muri, firul principal ramane „Z” (zombie) si procesul nu se termina, deci init nu
 # porneste alta interfata: atunci firul CEC ramas e chiar blocajul si se socoteste ca orice alt fir (repornirea dura e
@@ -240,6 +241,8 @@ STARE_PATH = os.environ.get("HDS_WATCHDOG_STARE", "/var/run/hds-paznic.stare")
 INTERFATA_IMPLICIT = True
 ASTEPTARE_IMPLICITA_S = 120
 ASTEPTARI_PERMISE_S = (60, 120, 300)
+PLUGIN_PREFIX = "plugin-extern:"
+PLUGIN_MAX_S = 10 * 60  # Components.HdsPaznic.TOTAL_PLUGIN_EXTERN_S
 OCUPAT_MAX_S = 3600          # un semn „ocupat” cu termen mai departe de atat de bataia lui nu se crede (fisier stricat)
 CONFIRM_HANG_CHECKS_OCUPAT = 20  # nivelul 2 cat tine semnul „ocupat”: ~5 min (un acord lung sau o cautare oarba pot
                                  # tine un fir in D mai mult de un minut); fara semn raman CONFIRM_HANG_CHECKS (~1 min)
@@ -619,6 +622,8 @@ CEAS_TOLERANTA_S = 300       # pornirea socotita pe ceas (acum - uptime) atat de
 
 # ioctl-uri standard <linux/watchdog.h> (stabile de zeci de ani, nu se schimba cu kernelul)
 WDIOC_GETSUPPORT = 0x80045700
+WDIOC_GETBOOTSTATUS = 0x80045702
+WDIOF_CARDRESET = 0x20
 WDIOC_GETTIMEOUT = 0x80045707
 WDIOC_KEEPALIVE = 0x80045705
 WDIOC_SETTIMEOUT = 0xC0045706
@@ -627,6 +632,7 @@ WDIOC_SETTIMEOUT = 0xC0045706
 TIMEOUT_OPRIRE_S = (3600, 1800, 1200, 900, 600, 420, 300, 240, 180, 120)
 
 _tracking = {}          # (pid, tid) -> (wchan, numaratoarea la rand, schimbarile de context sau None)
+_beats = {}             # r36: pid -> heartbeat of that enigma2 seen at the last check (written by its main thread)
 _running = True
 _io_oprire = None
 IO_OPRIRE_S = 30
@@ -781,10 +787,13 @@ def read_switches(pid, tid):
     return total if gasite == 2 else None
 
 
-def fir_care_lucreaza(pid, tid, inainte, acum):
-    """Un fir in D care s-a trezit intre doua verificari: numai pentru firele care nu sunt firul principal, si numai cu
-    ambele numaratori citite (None = nu se stie, deci regula veche)."""
-    return tid != pid and inainte is not None and acum is not None and acum != inainte
+def fir_care_lucreaza(pid, tid, inainte, acum, plugin_pid=None):
+    """Count wakeups on the main thread only during a verified external plugin wait."""
+    if inainte is None or acum is None:
+        return False
+    if tid == pid:
+        return pid == plugin_pid and acum > inainte
+    return acum != inainte
 
 
 def _nume_proces(baza, stat=None):
@@ -1328,7 +1337,7 @@ def scrie_stare_paznic(acum, fel, detaliu, interfata, asteptare, pid_enigma2, ba
         pass
 
 
-def check_health(prag=None, pids=None):
+def check_health(prag=None, pids=None, plugin_pid=None):
     """Intoarce (healthy, detaliu). healthy=False DOAR cand blocajul e CONFIRMAT (acelasi fir, acelasi
     wchan, de `prag` ori la rand; implicit CONFIRM_HANG_CHECKS) -- orice altceva (proces absent, D trecator, fire noi)
     conteaza drept sanatos pentru scopul hranirii watchdogului, ca sa nu declansam o repornire falsa pe un
@@ -1337,7 +1346,7 @@ def check_health(prag=None, pids=None):
     prag=CONFIRM_HANG_CHECKS_OCUPAT (~5 min): o cautare oarba sau un acord lung pot tine un fir in D peste un minut,
     iar o repornire dura in mijlocul scanarii nu are voie sa se intample. Un blocaj adevarat de
     nucleu tot se prinde, doar mai tarziu; watchdog-ul hardware ramane neschimbat."""
-    global _tracking
+    global _tracking, _beats
 
     if prag is None:
         prag = CONFIRM_HANG_CHECKS
@@ -1346,9 +1355,10 @@ def check_health(prag=None, pids=None):
     if not pids:
         # Procesul nu ruleaza -- nu e "blocat", e absent (init il reporneste singur, cf. inittab).
         _tracking = {}
+        _beats = {}
         return True, "proces %s absent (normal, respawn separat prin inittab)" % TARGET_PROCESS
 
-    d_state_now = {}   # (pid, tid) -> (wchan, schimbarile de context; None pentru firul principal sau necitite)
+    d_state_now = {}   # (pid, tid) -> (wchan, context switches if tracked and readable)
     lasate = 0         # fire CEC lasate deoparte (WCHAN_FIRE_LASATE_DEOPARTE), in D, neurmarite
     for pid in pids:
         # firul principal mort (zombie): procesul nu se mai poate termina, deci nimic nu se mai iarta (r11)
@@ -1359,18 +1369,29 @@ def check_health(prag=None, pids=None):
                 if principal_viu and tid != pid and (wchan or "").startswith(WCHAN_FIRE_LASATE_DEOPARTE):
                     lasate += 1
                     continue
-                d_state_now[(pid, tid)] = (wchan, read_switches(pid, tid) if tid != pid else None)
+                watched = tid != pid or pid == plugin_pid
+                d_state_now[(pid, tid)] = (wchan, read_switches(pid, tid) if watched else None)
         # r12, raportul 481062: un Oops opreste numai firul care l-a facut. Firul principal ramane Z, celelalte fire raman vii
         # si nu sunt in D, deci procesul nu se termina si init nu porneste alta interfata: ecran negru pentru totdeauna
         if not principal_viu and not any(cheie[0] == pid for cheie in d_state_now) and len(list_threads(pid)) > 1:
             d_state_now[(pid, pid)] = ("fir-principal-mort", None)
+
+    # r36 (Viper 4K V20, 0.8.2 canary, 22.12.2026 11:07): with the programme paused the main thread asks the driver for the position
+    # of the picture again and again, and the driver puts it to sleep in msleep each time: found in D/msleep at 4 checks in a row by
+    # chance (3.9% of the checks measured), the receiver was reset although the interface answered. The heartbeat is written by the
+    # main loop itself every 10 s: when it moved since the last check, the main thread came out of the driver and is not hung.
+    beat = citeste_bataie()
+    beats = {beat["pid"]: beat["bataie"]} if beat else {}
+    alive = set(pid for pid, value in beats.items() if pid in _beats and value > _beats[pid])
+    _beats = beats
 
     new_tracking = {}
     hang_detail = None
     lucreaza = 0
     for key, (wchan, schimbari) in d_state_now.items():
         prev = _tracking.get(key)
-        if prev and prev[0] == wchan and not fir_care_lucreaza(key[0], key[1], prev[2], schimbari):
+        beating = key[0] == key[1] and key[0] in alive and wchan != "fir-principal-mort"
+        if prev and prev[0] == wchan and not beating and not fir_care_lucreaza(key[0], key[1], prev[2], schimbari, plugin_pid):
             count = prev[1] + 1
         else:
             count = 1
@@ -1671,6 +1692,15 @@ def open_watchdog():
     except OSError as e:
         log("watchdog HW deschis, %s (nu am putut citi timeout-ul prin ioctl: %s -- "
             "continui cu presupunerea documentata, 60s, sp805_wdt.c DEFAULT_TIMEOUT)" % (DEVICE_PATH, e))
+    # Older kernels may expose the reset reason only through the open device.
+    # A zero result is inconclusive, especially on boards with an SP805.
+    try:
+        buf = fcntl.ioctl(fd, WDIOC_GETBOOTSTATUS, struct.pack("I", 0))
+        flags, = struct.unpack("i", buf)
+        if flags > 0 and flags & WDIOF_CARDRESET:  # -1 is WDIOF_UNKNOWN
+            log("watchdog HW: WDIOC_GETBOOTSTATUS=0x%x (WDIOF_CARDRESET)" % flags)
+    except (OSError, struct.error):
+        pass
     return fd
 
 
@@ -1709,8 +1739,9 @@ def nota_hranire(acum):
 def pet(fd):
     if fd is None:
         return
-    nota_hranire(time.monotonic())
+    # A slow-feed warning can itself block on flash. Service the device first.
     os.write(fd, b"\0")
+    nota_hranire(time.monotonic())
 
 
 def disarm_and_close(fd):
@@ -2519,6 +2550,7 @@ def force_hard_reboot(reason):
     # Asa o repornire dura a paznicului nu mai ramane fara urma in hds-caderi.log. Motivul intreg (firul, starea, wchan),
     # pe un rand, cel mult 400 de semne: e singura urma care ramane sigur pe disc.
     scrie_jurnal_caderi("paznicul reporneste dur receptorul (sysrq): %s" % (" ".join(str(reason).split())[:400] or "gol"))
+    _coada_inainte_de_repornire()
     try:
         with open("/proc/sys/kernel/sysrq", "w") as f:
             f.write("1")
@@ -3902,7 +3934,18 @@ URMA_MOSTRA_S = 30
 _urma = {"cheie": None, "mostra": None, "mostra_cheie": None}
 URMA_SISTEM_PATH = os.environ.get("HDS_WATCHDOG_URMA_SISTEM", "/home/root/logs/.hds-inainte-oprire")
 URMA_SISTEM_INTERVAL_S = 60
+# r35 (FLH2112A): the sample is still taken every URMA_SISTEM_INTERVAL_S, but written on flash (4-6 KB with fsync, 1440 times a
+# day before) only when it says something: the first one of a run, the interface silent for URMA_TACUTA_S or just gone, a
+# plugin episode, a temperature over URMA_CALD_MC that keeps growing, almost no free memory; otherwise every URMA_FLASH_S.
+URMA_FLASH_S = 900
+URMA_TACUTA_S = 25
+URMA_CALD_MC = 95000
+URMA_MEMORIE_KB = 8 * 1024
+_urma_flash = {"la": None, "temp": 0, "pid": None}
+# the last rows of the interface log, still in RAM (enigma2 lib/python/Tools/HdsJurnalInterfata.py, CALE_COADA)
+COADA_INTERFATA_PATH = os.environ.get("HDS_WATCHDOG_COADA", "/tmp/hds-interfata.coada")
 _urma_sistem_la = 0.0
+_urma_plugin = None
 _urma_sistem_lacat = _thread.allocate_lock()
 URMA_SYS_DIR = os.environ.get("HDS_WATCHDOG_SYS", "/sys")
 URMA_ZAP_PATH = os.environ.get("HDS_WATCHDOG_ZAP", "/home/root/logs/hds-zap.log")
@@ -3954,18 +3997,88 @@ def _ultimul_serviciu_urma():
     return "indisponibil"
 
 
-def _scrie_urma_sistem(acum, pid, bataie):
+def coada_interfetei_pe_disc():
+    """The rows of the interface log still in RAM are added to the file: the interface is silent (or the receiver is about to be
+    restarted), so it may never do it itself. The rename takes them away from its log thread, which starts a new tail."""
+    luata = COADA_INTERFATA_PATH + ".paznic"
+    try:
+        os.rename(COADA_INTERFATA_PATH, luata)
+    except OSError:
+        return False
+    try:
+        with open(luata, "rb") as f:
+            date = f.read()
+        with open(os.path.join(CRASH_LOG_DIR, "hds-interfata.log"), "ab") as f:
+            f.write(date)
+            f.flush()
+            os.fsync(f.fileno())
+        os.unlink(luata)
+        return True
+    except OSError:
+        try:
+            if not os.path.exists(COADA_INTERFATA_PATH):
+                os.rename(luata, COADA_INTERFATA_PATH)
+        except OSError:
+            pass
+        return False
+
+
+def _coada_inainte_de_repornire(termen=2.0):
+    """Same, before a hard restart: on its own thread, so a blocked flash cannot stop the restart."""
+    gata = _thread.allocate_lock()
+    gata.acquire()
+
+    def lucreaza():
+        try:
+            coada_interfetei_pe_disc()
+        finally:
+            gata.release()
+    try:
+        _thread.start_new_thread(lucreaza, ())
+        gata.acquire(True, termen)
+    except Exception:
+        pass
+
+
+def _urma_merita(acum, pid, bataie, senzori, memorie):
+    """Does this sample deserve a write on flash? (r35, above)"""
+    v = _urma_flash
+    temp, libera = 0, None
+    for x in (senzori[0].partition("=")[2] if senzori else "").split(","):
+        x = x.rpartition("=")[2]
+        if x.isdigit():
+            temp = max(temp, int(x))
+    for rand in (memorie or "").splitlines():
+        if rand.startswith("MemAvailable:") and rand.split()[1:2] and rand.split()[1].isdigit():
+            libera = int(rand.split()[1])
+    merita = (v["la"] is None or not 0 <= acum - v["la"] < URMA_FLASH_S or
+              (v["pid"] is not None and pid != v["pid"]) or
+              (bataie is not None and bataie.get("pid") == pid and acum - bataie["bataie"] >= URMA_TACUTA_S) or
+              (temp >= URMA_CALD_MC and temp >= v["temp"] + 3000) or
+              (libera is not None and libera < URMA_MEMORIE_KB))
+    if merita:
+        v.update(la=acum, temp=temp, pid=pid)
+    return merita
+
+
+def _scrie_urma_sistem(acum, pid, bataie, feed=None, timeout=0, sigur=False):
     """O singura scriere in fundal; niciun fir nou cat discul nu raspunde."""
     try:
         boot = _citeste_scurt(os.path.join(PROC_DIR, "sys/kernel/random/boot_id"), 64)
         nucleu, principal = fire_in_nucleu(pid, PROC_DIR) if pid else ("", "")
         parti = ["boot=%s\nuptime=%.1f\npid=%s" % (boot, acum, pid or "absent")]
-        parti.extend(_senzori_ultima_urma())
+        parti.append("watchdog_feed=%s\nwatchdog_timeout=%s" % (
+            "%.3f" % feed if feed is not None else "unknown", timeout or "unknown"))
+        senzori = _senzori_ultima_urma()
+        memorie = _citeste_scurt(os.path.join(PROC_DIR, "meminfo"), 4096)
+        if not _urma_merita(acum, pid, bataie, senzori, memorie) and not sigur:
+            return
+        parti.extend(senzori)
         parti.append("ultimul_serviciu_jurnal=" + _ultimul_serviciu_urma())
         if bataie and bataie.get("pid") == pid:
             parti.append("bataie_veche=%.1fs\nocupat=%s" % (max(0, acum - bataie["bataie"]), bataie.get("ocupat", [])))
         parti.append("firul principal: " + principal)
-        parti.append("== memorie\n" + _citeste_scurt(os.path.join(PROC_DIR, "meminfo"), 4096))
+        parti.append("== memorie\n" + memorie)
         parti.append("== presiunea I/O\n" + _citeste_scurt(os.path.join(PROC_DIR, "pressure/io"), 1024))
         parti.append("== fire\n" + nucleu)
         # Numai erorile nucleului, fara adresele fluxurilor sau liniile comenzilor.
@@ -3985,16 +4098,22 @@ def _scrie_urma_sistem(acum, pid, bataie):
         _urma_sistem_lacat.release()
 
 
-def pas_urma_sistem(acum, pid, bataie):
-    global _urma_sistem_la
-    if acum < _urma_sistem_la or not _urma_sistem_lacat.acquire(False):
+def pas_urma_sistem(acum, pid, bataie, plugin=False):
+    global _urma_sistem_la, _urma_plugin
+    # A reset can precede the next periodic sample. Capture the first plugin
+    # observation once per stalled heartbeat, using the existing single writer.
+    episode = (pid, bataie["bataie"]) if plugin else None
+    early = episode is not None and episode != _urma_plugin
+    if (acum < _urma_sistem_la and not early) or not _urma_sistem_lacat.acquire(False):
         return False
-    _urma_sistem_la = acum + URMA_SISTEM_INTERVAL_S
     try:
-        _thread.start_new_thread(_scrie_urma_sistem, (acum, pid, dict(bataie) if bataie else None))
+        _thread.start_new_thread(_scrie_urma_sistem, (acum, pid, dict(bataie) if bataie else None,
+                                                     _hranire_ultima, _placa_secunde, early))
     except Exception:
         _urma_sistem_lacat.release()
         return False
+    _urma_sistem_la = acum + URMA_SISTEM_INTERVAL_S
+    _urma_plugin = episode
     return True
 
 
@@ -4098,6 +4217,7 @@ def _scrie_urma(tacere, pid, veche, t_veche, acum, cpu_veche=None):
         _text, principal = fire_in_nucleu(pid, PROC_DIR)
         procese = text_procese(veche, cpu_procese(), acum - t_veche) if veche is not None else ""
         procesor = text_cpu_sistem(cpu_veche, cpu_sistem())
+        coada_interfetei_pe_disc()
         ultim = ultimul_rand(os.path.join(CRASH_LOG_DIR, "hds-interfata.log"))
         rand = rand_urma_tacere(tacere, pid, principal, procese, "", ultim)
         if procesor:
@@ -4174,7 +4294,15 @@ def un_pas(fd, confirmed, urmatoarea_netguard):
     # lung, ca la scanare (05.10.2026 12:52: un minut in driver la trecerea pe 36,0E a dat repornirea dura)
     lung = bool(motive) or culegere_de_noapte() or bool(opkg)
     # r30: after a dvb oops the same thread in D twice in a row is enough (prag_nivel2)
-    healthy, detail = check_health(prag_nivel2(acum, _oops_nucleu, lung), pids)
+    # HdsPaznic refreshes a short lease without moving the GUI heartbeat.
+    # Only the matching process may prove progress during that bounded wait.
+    plugin = bool(motive and 0 <= acum - proprie["bataie"] < PLUGIN_MAX_S and
+                  any(m.startswith(PLUGIN_PREFIX) and len(m) > len(PLUGIN_PREFIX) for m in motive))
+    prag = prag_nivel2(acum, _oops_nucleu, lung)
+    if plugin and not oops_dvb_proaspat(acum, _oops_nucleu):
+        healthy, detail = check_health(prag, pids, plugin_pid=pid_enigma2)
+    else:
+        healthy, detail = check_health(prag, pids)
     io_asteapta = recuperare_io(acum, healthy, pids, opkg=bool(opkg)) if not confirmed else False
     if io_asteapta:
         healthy, detail = True, "astept iesirea interfetei dupa intreruperea I/O, fara resetarea placii"
@@ -4186,7 +4314,7 @@ def un_pas(fd, confirmed, urmatoarea_netguard):
         # expira oricum) s-ar fi dezactivat tacit. Odata confirmat, NU mai hranim niciodata, orice
         # ar arata `check_health()` dupa -- exact ce zicea deja comentariul de mai jos, acum si in cod.
         pet(fd)
-        pas_urma_sistem(acum, pid_enigma2, proprie)
+        pas_urma_sistem(acum, pid_enigma2, proprie, plugin)
     elif not confirmed:
         confirmed = True
         log(detail)
@@ -4324,6 +4452,12 @@ def main():
     urmatoarea_netguard = 0.0  # prima verificare a rutei chiar la pornire (L3: daca rcS n-a pus-o)
     while _running:
         confirmed, urmatoarea_netguard = un_pas(fd, confirmed, urmatoarea_netguard)
+        # A long service or network check plus a full sleep can exceed the
+        # hardware timeout. Never extend a confirmed reboot or feed from an
+        # independent thread that would hide a stuck watchdog loop.
+        if (not confirmed and fd is not None and _hranire_ultima is not None
+                and time.monotonic() - _hranire_ultima >= PET_INTERVAL_S):
+            pet(fd)
         time.sleep(PET_INTERVAL_S)
 
 

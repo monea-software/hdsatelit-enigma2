@@ -52,7 +52,7 @@ hds_nand_mica_rootfs() {
 	L=${HDS_NAND_MICA_LISTA}
 	r=${IMAGE_ROOTFS}
 	[ -x "$P" ] || bbfatal "${MACHINE} nand-mica: lipseste python3-native ($P)"
-	$P $U scoate $r $L --raport ${T}/nand-mica-scoate.json || bbfatal "${MACHINE} nand-mica: scoaterea pachetelor a cazut"
+	$P $U scoate $r $L --stick --raport ${T}/nand-mica-scoate.json || bbfatal "${MACHINE} nand-mica: scoaterea pachetelor a cazut"
 	$P $U importuri $r $L --raport ${T}/nand-mica-importuri.json || bbfatal "${MACHINE} nand-mica: enigma2 nu ar porni (importuri lipsa, ${T}/nand-mica-importuri.json)"
 	$P -X no_debug_ranges $U pyc $r --raport ${T}/nand-mica-pyc.json || bbfatal "${MACHINE} nand-mica: .pyc-urile nu s-au refacut"
 	$P $U fara-py $r $L --raport ${T}/nand-mica-fara-py.json || bbfatal "${MACHINE} nand-mica: sursa .py nu s-a inlocuit cu capul"
@@ -120,6 +120,8 @@ IMAGE_CMD:hdsnfi () {
 		--init ${HDS_NAND_MICA_INIT} --mksquashfs mksquashfs --mkfs mkfs.jffs2 --blocuri-kib ${HDS_NAND_MICA_BLOCURI} \
 		--versiune "${DISTRO_NAME}-${DISTRO_VERSION}.${BUILD_VERSION}" --raport ${DEPLOY_DIR_IMAGE}/${IMAGE_NAME}.nand-mica.json \
 		|| bbfatal "${MACHINE} nand-mica: partitia root nu incape sau nu s-a facut (vezi jurnalul)"
+	# Independent of the original JFFS2 limit, reserve half of the 60 MiB root partition.
+	$P ${HDS_NAND_MICA_UNEALTA} poarta ${IMGDEPLOYDIR}/${IMAGE_NAME}.rootfs.jffs2 --limita-mib 30 || bbfatal "NAND capacity exceeded"
 	rm -rf $W/etapa
 	# 3. NFI: secondstage 84, boot, root (buildimage din BSP, ca image_types_nfi)
 	${DREAMBOX_BUILDIMAGE} \

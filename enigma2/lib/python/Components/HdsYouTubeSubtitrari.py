@@ -12,12 +12,12 @@ MAX_BODY = 1536 * 1024
 MAX_CUES = 20000
 
 
-def caption_url(value):
+def caption_url(value, fmt='vtt'):
     url = urlsplit(value)
     if url.scheme not in ('http', 'https') or not url.hostname:
         raise ValueError('Invalid caption URL')
     args = [field for field in url.query.split('&') if field and unquote(field.split('=',1)[0]) != 'fmt']
-    return urlunsplit((url.scheme, url.netloc, url.path, '&'.join(args + ['fmt=vtt']), ''))
+    return urlunsplit((url.scheme, url.netloc, url.path, '&'.join(args + ['fmt=' + fmt]), ''))
 
 
 def fetch(value):
@@ -60,6 +60,23 @@ def cues(data):
     return sorted(result, key=lambda e:e[0])[:MAX_CUES]
 
 
+def spoken(data):
+    if len(data) > MAX_BODY:
+        raise ValueError('Caption response is too large')
+    from Components.HdsRepliciAvans import RAMANE_S, dinCuvinte, dinJson3
+    try:
+        lines = dinCuvinte(dinJson3(data))
+    except (ValueError, TypeError, AttributeError):
+        return []
+    result = []
+    for i, (start, end, text) in enumerate(lines[:MAX_CUES]):
+        end += RAMANE_S
+        if i + 1 < len(lines):
+            end = min(end, max(start + 0.3, lines[i + 1][0] - 0.08))
+        result.append((int(start * 1000), int(end * 1000), text, False))
+    return result
+
+
 class Captions:
     def __init__(self, tracks, download=None):
         self.tracks = list(tracks)[:30]
@@ -74,9 +91,18 @@ class Captions:
         result = []
         self.pending = index, result
         url = self.tracks[index]['url']
+        automatic = bool(self.tracks[index].get('automate'))
         def work():
             try:
-                lines = cues(self.download(caption_url(url)))
+                # AVA2112A: automatic captions roll, each line shown twice and cut anywhere; with the time of every word they
+                # become whole lines, each at its own moment
+                lines = []
+                if automatic:
+                    try:
+                        lines = spoken(self.download(caption_url(url, 'json3')))
+                    except Exception as error:
+                        print('[HdsYouTube] captions word by word: %s' % type(error).__name__)
+                lines = lines or cues(self.download(caption_url(url)))
                 if not lines:
                     raise ValueError('No caption cues')
                 value = lines, None

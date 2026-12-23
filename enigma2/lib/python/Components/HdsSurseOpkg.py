@@ -23,7 +23,7 @@ What this module does:
   from the server response of the probe, wget -S; opkg says "wget returned 8" and Software update ends with an error
   at every update; seen with an old feed file put back from a settings backup) is skipped for this run the same way,
   with its own note. Only the final status counts (after redirects); 405 to the HEAD of --spider stays alive;
-- our sources (hdsatelit.com, moneasoftware.com) are never probed and never skipped. One of ours is probed only as a
+- our sources are never skipped. A public index transfer checks the route before opkg. One of ours also serves as a
   reference: when it does not answer either (no internet, DNS down), nothing is skipped and no note names a foreign
   source; without a default route nothing is probed;
 - results are kept PASTRARE_S seconds (Extensii and Software update one after the other probe once).
@@ -37,8 +37,10 @@ import time
 
 try:
 	from Components import HdsTransportRezerva as TransportRezerva
+	from Components import HdsFeedMigratie as Feed
 except ImportError:
 	import HdsTransportRezerva as TransportRezerva
+	import HdsFeedMigratie as Feed
 
 try:
 	from urllib.parse import urlsplit
@@ -69,7 +71,7 @@ ZAVOR_REINCERCARI = 5      # "Could not lock" right after the lock looked free (
 
 # tests replace these
 PROBA = None                # function([url, ...], termen) -> {url: True/False}
-OCUPAT = None               # function(radacina) -> bool
+OCUPAT = None               # function(root) -> bool
 RETEA = None                # function(radacina) -> bool (True = there is a default route)
 
 _cache = {}                 # url -> (time, alive)
@@ -274,9 +276,58 @@ def are_retea(radacina='/'):
 
 
 def de_probat(radacina='/'):
-	"""True when an update has a foreign http(s)/ftp source to probe (otherwise opkg starts at once, as before)"""
-	return any((_probata(a) and not a_noastra(a)) or TransportRezerva.adresa(a) != a
+	"""Use the worker for source migration, foreign probes and backup transport."""
+	return any(Feed.needs_check(a) or (_probata(a) and not a_noastra(a)) or TransportRezerva.adresa(a) != a or
+		(TransportRezerva.github(a) and _wget())
 		for _n, a, _g, _f in surse(radacina))
+
+
+def _index_intreg(program, url, termen):
+	"""HEAD can succeed while the body stops at 457 bytes. Bound the whole GET."""
+	import zlib
+	if termen <= 0:
+		return False
+	try:
+		p = subprocess.run([program, '-nv', '-S', '--tries=1', '--max-redirect=0', '-O', '-', url],
+			stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=termen)
+		if p.returncode == COD_EROARE_SERVER:
+			coduri = _RE_STARE_HTTP.findall((p.stderr or b'').decode('utf-8', 'replace'))
+			if coduri and not TransportRezerva.cod_cazut(int(coduri[-1])):
+				return None  # Do not mask an application error on the primary.
+		if p.returncode:
+			return False
+		if url.endswith('.gz'):
+			stream = zlib.decompressobj(16 + zlib.MAX_WBITS)
+			stream.decompress(p.stdout, 16 * 1024 * 1024)
+			return stream.eof
+		return True
+	except (OSError, subprocess.TimeoutExpired, zlib.error):
+		return False
+
+
+def _alege_transport(lista):
+	program = _wget()
+	if not program:
+		return
+	indexuri = [adresa_probei(a, g) for _n, a, g, _f in lista if TransportRezerva.github(a)]
+	if not indexuri:
+		return
+	# Prefer the common index, independent of the order of the .conf files.
+	ref = next((a for a in indexuri if '/all/Packages' in a), indexuri[0])
+	tinta = TransportRezerva.adresa(ref)
+	pe_github = tinta == TransportRezerva.github(ref)
+	if not pe_github:
+		stare = _index_intreg(program, tinta, TERMEN_PROBA_S)
+		if stare or (stare is None and tinta == ref):
+			return
+	# A partially staged mirror must not replace working sources for another model.
+	sfarsit = time.monotonic() + TERMEN_TOTAL_S
+	if all(_index_intreg(program, TransportRezerva.github(a), sfarsit - time.monotonic())
+			for a in dict.fromkeys(indexuri)):
+		if not pe_github:
+			TransportRezerva.activeaza_github()
+	elif pe_github:
+		TransportRezerva._rezervaCazuta(ref)
 
 
 def rezerva_activa(radacina='/'):
@@ -284,14 +335,14 @@ def rezerva_activa(radacina='/'):
 
 
 def prefix_rezerva(radacina='/'):
-	"""Acelasi context temporar pentru dependinte si instalarea locala finala."""
+	"""Same temporary context for dependencies and final local installation."""
 	cale = scrie_conf_temporar(radacina, set()) if rezerva_activa(radacina) else None
 	return ['-f', cale] if cale else []
 
 
 def revalideaza_prefix(prefix):
-	"""Chiar inainte de exec: zavorul poate depasi cele cinci minute ale rezervei.
-	Returneaza si gazda folosita efectiv, nu starea selectorului la terminare."""
+	"""Just before exec: lock may exceed five-minute reserve.
+	Return actual host used, not selector state at finish."""
 	if not prefix:
 		prefix = prefix_rezerva()
 	if not prefix:
@@ -332,7 +383,7 @@ def revalideaza_prefix(prefix):
 
 
 def status_http_hds(adresa):
-	"""Pentru wget exit8 ambiguu: GET mic, pe worker, cu termen total. Fara schimbari de stare."""
+	"""For ambiguous wget exit8: small GET, on worker, with total timeout. No state changes."""
 	if not TransportRezerva.serviciu(TransportRezerva.canonica(adresa)):
 		return None
 	program = _wget()
@@ -358,7 +409,7 @@ class Pregatire(object):
 
 
 def adresa_actuala(adresa):
-	"""Adresa publica mutata de editor; variantele personalizate raman identice."""
+	"""Public address moved by editor; custom variants remain identical."""
 	if adresa in ("http://j00zek.one.pl/opkg-j00zka-P3", "http://j00zek.one.pl/opkg-j00zka-P3/",
 			"https://j00zek.one.pl/opkg-j00zka-P3", "https://j00zek.one.pl/opkg-j00zka-P3/"):
 		return "https://j00zek.github.io/eeRepo"
@@ -366,7 +417,7 @@ def adresa_actuala(adresa):
 
 
 def actualizeaza_surse_mutate(radacina='/'):
-	"""Pastreaza o copie locala si muta numai adresa publica exacta anuntata de editor."""
+	"""Keep local copy and move only exact public address announced by editor."""
 	import stat
 	import tempfile
 	rez = []
@@ -480,6 +531,12 @@ def pregateste_update(radacina='/'):
 	normalizeaza_capete(radacina)
 	actualizeaza_surse_mutate(radacina)
 	lista = surse(radacina)
+	if any(Feed.needs_check(a) for _n, a, _g, _f in lista):
+		Feed.repair(radacina)
+		lista = surse(radacina)
+	retea = are_retea(radacina)
+	if retea:
+		_alege_transport(lista)
 	rezerva = any(TransportRezerva.adresa(a) != a for _n, a, _g, _f in lista)
 	def pregatire_rezerva():
 		cale = scrie_conf_temporar(radacina, set()) if rezerva else None
@@ -487,9 +544,9 @@ def pregateste_update(radacina='/'):
 	mutate = [(n, a) for n, a, _g, _f in lista if adresa_actuala(a) != a]
 	lista = [(n, adresa_actuala(a), g, f) for n, a, g, f in lista]
 	straine = [(n, a, g, f) for n, a, g, f in lista if _probata(a) and not a_noastra(a)]
-	if not straine or not are_retea(radacina):
+	if not straine or not retea:
 		return pregatire_rezerva()
-	referinta = [adresa_probei(a, g) for _n, a, g, _f in lista if a_noastra(a) and _probata(a)][:1]
+	referinta = [adresa_probei(TransportRezerva.adresa(a), g) for _n, a, g, _f in lista if a_noastra(a) and _probata(a)][:1]
 	adrese = [adresa_probei(a, g) for _n, a, g, _f in straine]
 	vii = _proba(adrese + referinta)
 	if referinta and not vii.get(referinta[0], True):
@@ -585,6 +642,10 @@ def zavor_ocupat(radacina='/'):
 		return bool(opkg_ocupat(radacina))
 	except Exception:
 		return False
+
+
+def text_rezerva():
+	return nota(_t('Descărcarea de pe serverul principal a eșuat. Încerc serverul de rezervă.'))
 
 
 def text_asteptare():

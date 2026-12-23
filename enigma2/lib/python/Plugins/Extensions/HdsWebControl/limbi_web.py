@@ -2,30 +2,30 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# limbi_web.py: „Limba sunetului și a subtitrărilor” in interfata web (HdsWebControl).
+# limbi_web.py: "Audio and subtitle language" in the web interface (HdsWebControl).
 #
-# Orice ecran sau setare de pe receptor are pereche in interfata web.
-# Pe televizor: Meniu > Setari > Audio & Sound Tracks > Limba sunetului si a subtitrarilor (Screens/HdsPisteLimbi.py).
-# Aici: aceleasi 9 setari (cate 3 preferinte pentru sunet si subtitrare, „Fără subtitrări niciodată”, „Tradu automat din
-# orice subtitrare disponibilă”, care conteaza cu traducerea subtitrarilor pornita, „Mesaj când canalul nu trimite
-# subtitrarea”), cu aceleasi
-# alegeri (luate chiar din setarile config.hds_piste, nu scrise a doua oara), randurile subtitrarii ascunse la
-# „niciodata” ca pe televizor, ce se tine minte pe canalul care merge, lista canalelor cu alegeri de mana si „Uită”.
-# Dupa salvare preferintele se aplica pe loc pe canalul care merge (reaplicaAcum), ca la Verde pe televizor.
+# Any screen or setting on the receiver has a pair in the web interface.
+# On the receiver: Menu > Settings > Audio & Sound Tracks > Audio and subtitle language (Screens/HdsPisteLimbi.py). Here:
+# the same 9 settings (how many 3 preferences for audio and subtitle, "Never disable subtitles", "Auto-translate from any
+# available subtitle", which counts with subtitle translation enabled, "Message when channel does not send subtitle"),
+# with the same choices (taken
+# directly from config.hds_piste settings, not written a second time), subtitle rows hidden at "never" as on
+# the receiver, what is remembered on the current channel, channel list with manual choices and "Forget". After saving,
+# preferences are applied immediately on the current channel (reaplicaAcum), like Green on the receiver.
 #
-# O SINGURA LOGICA: preferintele, memoria alegerilor si aplicarea lor sunt in Components/HdsPisteLimbi.py.
+# SINGLE LOGIC: preferences, choice memory, and their application are in Components/HdsPisteLimbi.py.
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/languages                                   setarile, alegerile, canalul care merge, canalele tinute minte
-#   POST /api/languages-set?audio1=..&sub1=..&fara_subtitrari=0|1&tradu_orice=0|1   schimba si salveaza (oricare)
-#   POST /api/languages-forget?cheie=<cheia canalului>      uita alegerile de mana ale unui canal din lista
-#   POST /api/languages-forget-all?confirmat=1            uita alegerile de pe toate canalele
-#   GET  /languages                                       pagina
+# Routes (common gateway of HdsJsonResource: local network, then ?token= or the associated browser
+# cookie; anything that changes something requires, with cookie,
+#   POST, same origin and the panel's CSRF header): GET /api/languages settings, choices, current channel,
+#   remembered channels POST /api/languages-set?audio1=..&sub1=..&fara_subtitrari=0|1&tradu_orice=0|1
+#   changes and saves (any) POST /api/languages-forget?cheie=<channel key> forget manual
+#   choices of a channel from the list POST /api/languages-forget-all?confirmat=1
+#   forget choices for all channels GET /languages page
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2; apelurile sunt scurte (fisierele alegerilor au cel mult
-# cativa MB si se citesc numai cand s-au schimbat). Fisierul nu importa nimic din enigma2 la incarcare: probele de pe
-# PC dau modulul lor (L), setarile lor si sesiunea lor.
+# THREAD: render_GET / render_POST runs on the enigma2 thread; calls are short (choice files are at most a
+# few MB and are read only when changed). The file imports nothing from enigma2 upon loading: PC tests provide
+# their own module (L), settings, and session.
 
 SETARI_AUDIO = ("audio1", "audio2", "audio3")
 SETARI_SUB = ("sub1", "sub2", "sub3")
@@ -34,11 +34,11 @@ SETARI = SETARI_AUDIO + ("fara_subtitrari",) + SETARI_SUB + ("tradu_orice", "mes
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele din tabel se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: table texts are translated upon use."""
 	return text
 
 
-# textele randurilor, aceleasi ca pe televizor (Screens/HdsPisteLimbi.py, _faLista)
+# Row texts, same as on TV (Screens/HdsPisteLimbi.py, _faLista).
 ETICHETE = {
 	"audio1": N_("Sunet, prima alegere"),
 	"audio2": N_("Sunet, a doua alegere"),
@@ -51,14 +51,14 @@ ETICHETE = {
 	"mesaj_lipsa": N_("Anunță când canalul nu trimite subtitrări"),
 }
 
-# tipurile de serviciu incercate pentru numele unui canal din cheie (cheia nu tine tipul): TV HD, TV SD, alte HD, radio
+# Service types tried for a channel name from the key (the key does not hold the type): TV HD, TV SD, other HD, radio.
 TIPURI_NUME = (0x19, 1, 0x16, 0x1f, 2)
 MAX_CANALE_LISTA = 300
 MAX_CHEIE = 200
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -81,7 +81,7 @@ def _salveazaFisierul(configfile=None):
 
 
 def _numeCanal(L, cheie):
-	"""Numele canalului pentru o cheie din fisierul alegerilor: din lista de canale a receptorului; la fluxuri, adresa."""
+	"""Channel name for a key from the choices file: from the receiver's channel list; for streams, the address."""
 	if cheie.startswith("url:"):
 		return cheie[4:]
 	try:
@@ -97,13 +97,13 @@ def _numeCanal(L, cheie):
 		except Exception:
 			nume = ""
 		if nume:
-			# semnele de evidentiere DVB (0x86, 0x87) din numele venite de la emitator nu se arata
+			# DVB highlight signs (0x86, 0x87) from names coming from the broadcaster are not shown
 			return nume.replace(u"\u0086", u"").replace(u"\u0087", u"")
 	return ""
 
 
 def _ceSeTineMinte(L, memorat, parte_de_mana):
-	"""Partile tinute minte pe un canal, cu textele ecranului de pe televizor (_arataMemoria)."""
+	"""Parts remembered on a channel, with the screen texts from TV (_arataMemoria)."""
 	parti = []
 	if "a" in memorat:
 		parti.append(_t("sunetul ales de mână"))
@@ -117,7 +117,7 @@ def _ceSeTineMinte(L, memorat, parte_de_mana):
 
 
 def _canalulDeAcum(L, sesiune):
-	"""Ce se tine minte pe canalul care merge acum, cu textele ecranului de pe televizor."""
+	"""What is remembered on the currently playing channel, with the screen texts from TV."""
 	if sesiune is None:
 		return {"cheie": None, "text": ""}
 	try:
@@ -137,7 +137,7 @@ def _canalulDeAcum(L, sesiune):
 
 
 def _canale(L):
-	"""Canalele cu alegeri de mana, cele mai noi intai (cel mult MAX_CANALE_LISTA)."""
+	"""Channels with manual choices, newest first (at most MAX_CANALE_LISTA)."""
 	try:
 		toate = L.canaleCuAlegeri()
 	except Exception as eroare:
@@ -156,7 +156,7 @@ def _canale(L):
 
 
 def _alegeri(element):
-	"""[[valoare, text tradus]] din alegerile setarii, in ordinea de pe televizor."""
+	"""[[value, translated text]] from setting choices, in the order from TV."""
 	rez = []
 	for x in element.choices.choices:
 		if isinstance(x, tuple):
@@ -167,7 +167,7 @@ def _alegeri(element):
 
 
 def stare(L=None, sesiune=None):
-	"""Pentru GET /api/languages."""
+	"""For GET /api/languages."""
 	L = _l(L)
 	c = L.initConfig()
 	setari = {}
@@ -212,7 +212,7 @@ def intarziereNativa(argumente, L=None, sesiune=None):
 
 
 def _valoareAleasa(element, text):
-	"""Valoarea din alegerile setarii care se scrie ca `text`, sau None daca nu e printre ele."""
+	"""Value from the setting choices that is written as `text`, or None if it is not among them."""
 	for x in element.choices.choices:
 		valoare = x[0] if isinstance(x, tuple) else x
 		if str(valoare) == text:
@@ -221,8 +221,8 @@ def _valoareAleasa(element, text):
 
 
 def seteaza(argumente, L=None, sesiune=None, configfile=None):
-	"""POST /api/languages-set: toate valorile primite trebuie sa fie printre alegeri, altfel nu se schimba nimic
-	(ConfigSelection ar pune in tacere valoarea implicita). Se salveaza si se aplica pe loc, ca Verde pe televizor."""
+	"""POST /api/languages-set: all received values must be among the choices, otherwise nothing changes
+	(ConfigSelection would silently set the default value). It is saved and applied on the spot, like Green on TV."""
 	if "ms" in argumente:
 		return intarziereNativa(argumente, L, sesiune)
 	L = _l(L)
@@ -252,7 +252,7 @@ def seteaza(argumente, L=None, sesiune=None, configfile=None):
 	for nume, valoare in noi.items():
 		element = getattr(c, nume)
 		element.value = valoare
-		element.save_forced = True    # ca Verde pe televizor: se scrie si cand e egala cu valoarea din fabrica
+		element.save_forced = True    # Like Green on TV: it is written even when it equals the factory value.
 		element.save()
 	_salveazaFisierul(configfile)
 	if sesiune is not None:
@@ -263,7 +263,7 @@ def seteaza(argumente, L=None, sesiune=None, configfile=None):
 
 
 def uita(argumente, L=None, sesiune=None):
-	"""POST /api/languages-forget?cheie=...: numai o cheie care e chiar in lista canalelor cu alegeri."""
+	"""POST /api/languages-forget?key=...: only a key that is actually in the list of channels with choices."""
 	L = _l(L)
 	cheie = argumente.get("cheie", "")
 	if not cheie or cheie not in L.canaleCuAlegeri():
@@ -283,7 +283,7 @@ def uita(argumente, L=None, sesiune=None):
 
 
 def uitaToate(argumente, L=None, sesiune=None):
-	"""POST /api/languages-forget-all?confirmat=1: ca Albastru pe televizor, cu intrebarea puse in pagina."""
+	"""POST /api/languages-forget-all?confirmed=1: like Blue on TV, with the question asked on the page."""
 	L = _l(L)
 	if argumente.get("confirmat") != "1":
 		rez = stare(L, sesiune)
@@ -303,7 +303,7 @@ def uitaToate(argumente, L=None, sesiune=None):
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token; numai cheile cunoscute."""
+	"""Request arguments as text: {key: text}, no token; only known keys."""
 	permise = set(SETARI) | set(("cheie", "confirmat", "ms"))
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
@@ -319,8 +319,8 @@ def argumente(request):
 
 
 def rute(baza, resource, sesiune=None, L=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py; `sesiune`
-	e o functie care da sesiunea enigma2 (reaplicarea pe canalul care merge)."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py; `sesiune` is a function
+	that provides the enigma2 session (re-application on the current channel)."""
 
 	def _ses():
 		try:
@@ -329,7 +329,7 @@ def rute(baza, resource, sesiune=None, L=None):
 			return None
 
 	class StareResource(baza):
-		"""GET /api/languages: numai citire."""
+		"""GET /api/languages: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -348,7 +348,7 @@ def rute(baza, resource, sesiune=None, L=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class SeteazaResource(_Schimba):
 		lucru = staticmethod(seteaza)
@@ -360,7 +360,7 @@ def rute(baza, resource, sesiune=None, L=None):
 		lucru = staticmethod(uitaToate)
 
 	class PaginaResource(resource.Resource):
-		"""GET /languages: pagina „Limba sunetului și a subtitrărilor”."""
+		"""GET /languages: "Audio and subtitle language" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -376,7 +376,7 @@ def rute(baza, resource, sesiune=None, L=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /watchdog si /clock."""
+	"""Same gate as /watchdog and /clock."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -394,8 +394,8 @@ def pagina(request):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); modulul incarcat singur, fara pachet (probele de pe
-	PC), nu are meniul, deci ramane „Meniu”."""
+	"""Path from TV to screen (meniu_web.drumHtml); module loaded alone, without package (tests from PC),
+	has no menu, so it remains "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -588,9 +588,9 @@ setInterval(function(){ citeste(false); }, 10000);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 TEXTE_PAGINA = {
 	"html": (
 		N_("Limba sunetului și a subtitrărilor"),
@@ -627,10 +627,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

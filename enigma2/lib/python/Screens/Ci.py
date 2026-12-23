@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 # Setarile CI ca in enigma2 OE-Alliance: slot pornit/oprit, intarzierea DVB CI, intarzierea pornirii CI, codul PIN pastrat,
 # mesajele CI, Relevant PIDs Routing, debitul extra_high. Din sursele GPL enigma2 (OE-Alliance), depozitul enigma2 al stratului,
 # commitul 29d951a6ec2e019680741efdad5ca7e7902b20e4, lib/python/Screens/Ci.py (InitCiConfig, CiMessageHandler, CiSelection),
@@ -25,42 +25,42 @@ from Components.SystemInfo import SystemInfo
 from enigma import eTimer, eDVBCI_UI, eDVBCIInterfaces
 
 MAX_NUM_CI = 4
-# un PIN pastrat trimis singur si cerut iar de modul in acest rastimp e probabil gresit: nu se mai trimite singur
-# (cardul se poate bloca dupa cateva coduri gresite), se cere omului
+# A saved PIN sent automatically and requested again by the module in this interval is likely wrong: it is no longer sent automatically
+# (the card may block after a few wrong codes), it is requested from the user.
 PIN_REPETAT_SECUNDE = 60
 _pinTrimisLa = {}
 
-# CI+: fisierele aparatului pe care le cere autentificarea (lib/dvb_ci/dvbci_ccmgr_helper.cpp,
-# ciplus_cert_param_files_exists); le emite CI Plus LLP producatorilor, deci imaginea nu le are
+# CI+: device files required for authentication (lib/dvb_ci/dvbci_ccmgr_helper.cpp, ciplus_cert_param_files_exists);
+# these are issued by CI Plus LLP to manufacturers, so the image does not contain them.
 CIPLUS_DOSAR = "/etc/ciplus"
 CIPLUS_FISIERE = ("param", "root.pem", "customer.pem", "device.pem")
 
 
 def ciplusFisiereLipsa(dosar=None):
-	"""Numele fisierelor CI+ care lipsesc (sau nu se pot citi) din /etc/ciplus; lista goala = CI+ poate porni."""
+	"""Names of CI+ files missing (or unreadable) from /etc/ciplus; empty list = CI+ can start."""
 	dosar = dosar or CIPLUS_DOSAR
 	return [nume for nume in CIPLUS_FISIERE if not os.access(os.path.join(dosar, nume), os.R_OK)]
 
 
-# getCIPlusState: 3 = cheia CI+ a modulului refuzata de driver pe toate dispozitivele potrivite (lib/dvb_ci/dvbci.cpp)
+# getCIPlusState: 3 = CI+ module key rejected by driver on all suitable devices (lib/dvb_ci/dvbci.cpp).
 CIPLUS_CHEIE_REFUZATA = 3
-# mesajul pe ecran cel mult o data in acest rastimp pe slot (cheia se reia la fiecare canal schimbat)
+# On-screen message at most once in this interval per slot (key is reset on every channel change).
 CIPLUS_ANUNT_SECUNDE = 600
 _anuntCheieLa = {}
 
 
 def ciplusTextCheieRefuzata():
-	"""Randul starii CI+ cand driverul refuza cheia (ecranul CI si pagina web)."""
+	"""CI+ status row when the driver rejects the key (CI screen and web page)."""
 	return _("CI+: receptorul nu primește cheia CI+ a modulului (imaginea se oprește)")
 
 
 def ciplusMesajCheieRefuzata(slot):
-	"""Mesajul de pe ecran in locul imaginii oprite fara explicatie."""
+	"""On-screen message instead of the image stopped without explanation."""
 	return _("Modulul CI+ din slotul %d funcționează, dar receptorul nu poate folosi cheia lui de protecție, așa că pe canalele protejate CI+ imaginea se oprește după câteva secunde. Receptorul a încercat singur toate căile de descifrare pe care le cunoaște. Este o greșeală a noastră și o reparăm într-o actualizare; nu trebuie să faci nimic.") % (slot + 1)
 
 
 def _arataMesaje(slot):
-	"""Setarea Arata mesajele CI a slotului (din fabrica Da)."""
+	"""Show CI messages setting for the slot (default Yes)."""
 	try:
 		return bool(config.ci[slot].show_ci_messages.value)
 	except Exception:
@@ -68,7 +68,7 @@ def _arataMesaje(slot):
 
 
 def anuntaCheieRefuzata(slot, acum=None, standby=None):
-	"""Mesajul pe ecran cand starea CI+ a slotului e „cheia refuzata”; True cand l-a aratat."""
+	"""On-screen message when the slot's CI+ status is "key rejected"; True when it has been shown."""
 	try:
 		if eDVBCI_UI.getInstance().getCIPlusState(slot) != CIPLUS_CHEIE_REFUZATA:
 			return False
@@ -76,8 +76,8 @@ def anuntaCheieRefuzata(slot, acum=None, standby=None):
 		return False
 	if (_inStandby() if standby is None else standby):
 		return False
-	# Arata mesajele CI oprit: nici mesajul cheii CI+ nu mai sare pe ecran (ca mesajele MMI ale modulului; cu Stream
-	# Relay modulul primeste canalul la fiecare zap si mesajul s-ar repeta); starea ramane in ecranul CI si in web
+	# Show CI messages off: even the CI+ key message no longer pops up (like module MMI messages; with Stream Relay the
+	# module receives the channel on every zap and the message would repeat); status remains in the CI screen and web.
 	if not _arataMesaje(slot):
 		return False
 	acum = time.time() if acum is None else acum
@@ -96,7 +96,7 @@ def anuntaCheieRefuzata(slot, acum=None, standby=None):
 
 
 def ciplusTextLipsa(lipsa=None):
-	"""Mesajul limpede pentru om cand lipsesc certificatele (ecranul CI si pagina web)."""
+	"""Clear message for the user when certificates are missing (CI screen and web page)."""
 	lipsa = ciplusFisiereLipsa() if lipsa is None else lipsa
 	return "%s\n%s %s\n%s" % (
 		_("Pentru CI+ sunt necesare certificatele aparatului în /etc/ciplus"),
@@ -105,8 +105,8 @@ def ciplusTextLipsa(lipsa=None):
 
 
 def resetModuleCiplus(motiv):
-	"""Certificatele CI+ se citesc la pornirea modulului: modulele prezente se repornesc singure (dupa ce omul a pus
-	sau a sters certificatele din web), ca sa nu fie nimic de repornit."""
+	"""CI+ certificates are read at module startup: present modules restart themselves (after the user has added or
+	deleted certificates from the web), so there is nothing to restart."""
 	for slot in range(MAX_NUM_CI):
 		try:
 			if eDVBCI_UI.getInstance().getState(slot) in (1, 2):
@@ -116,17 +116,34 @@ def resetModuleCiplus(motiv):
 			print("[Ci] repornirea modulului %d: %r" % (slot, e))
 
 
-# Certificatele CI+ lipsa, gasite singure (TODO 25.11 00:34, asistenta: dupa o imagine noua modulul CI+ nu mai era
-# recunoscut, iar certificatele erau inca in imaginea de dinainte, pe cardul SD): alte imagini din multiboot, stick, disc.
-# Cautarea merge pe un fir separat (Components.HdsImportSurse.Lucrare), niciodata pe firul interfetei; intrebarea Da/Nu
-# o data pe pornire, cand apare un modul in slot; nimic copiat fara Da.
+# Missing CI+ certificates, found automatically (TODO 25.11 00:34, support: after a new image the CI+ module was no
+# longer recognized, and certificates were still in the previous image, on the SD card): other images from multiboot, stick, disk.
+# Search runs on a separate thread (Components.HdsImportSurse.Work), never on the interface thread; Yes/No question once per
+# boot, when a module appears in the slot; nothing copied without Yes.
 CIPLUS_CAUTARE = ("/media/*/etc/ciplus", "/media/*/*/etc/ciplus")
 CIPLUS_MAX_FISIER = 64 * 1024
 _ciplusGasit = {"cautat": False, "lucru": None, "copiaza": None, "gasit": "", "intrebat": False}
 
 
+def _ciplusSlotBoot(dosar, tinta):
+	"""Check mounted slots without reading certificate contents before confirmation."""
+	import re
+	import stat
+	slot = os.path.basename(os.path.dirname(os.path.dirname(dosar)))
+	if not re.fullmatch(r"linuxrootfs[1-9][0-9]*", slot) or os.path.realpath(dosar) == tinta:
+		return False
+	try:
+		for nume in CIPLUS_FISIERE:
+			info = os.stat(os.path.join(dosar, nume))
+			if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= CIPLUS_MAX_FISIER:
+				return False
+	except OSError:
+		return False
+	return not ciplusFisiereLipsa(dosar)
+
+
 def ciplusCauta(tipare=None, dosar=None):
-	"""Dosarele cu toate cele patru fisiere CI+, altele decat /etc/ciplus (numai citire; pe firul apelantului)."""
+	"""Folders with all four CI+ files, other than /etc/ciplus (read-only; on the caller thread)."""
 	import glob
 	tinta = os.path.realpath(dosar or CIPLUS_DOSAR)
 	gasite = []
@@ -136,34 +153,43 @@ def ciplusCauta(tipare=None, dosar=None):
 				continue
 			if not ciplusFisiereLipsa(d):
 				gasite.append(d)
+	# Slots already visible under /boot need neither STARTUP metadata nor a temporary mount.
+	if not gasite and tipare is None:
+		for d in sorted(glob.glob("/boot/linuxrootfs[1-9]*/etc/ciplus")):
+			if _ciplusSlotBoot(d, tinta):
+				gasite.append(d)
 	return gasite
 
 
-# CIP0812A (Zgemma H7, forumul 850 #7161, 08.12.2026): pe placile cu pornire multipla din memorie (Zgemma H7, AX HD51:
-# fiecare loc pe partitia lui, mmcblk0p3/5/7/9; Vu+ 4K, HiSilicon: linuxrootfsN pe o partitie) celelalte imagini nu sunt
-# montate, deci tiparele de mai sus nu le vad: omul avea certificatele in Egami, din alt loc, si i s-a cerut FTP. Aici
-# partitia fiecarui loc se monteaza NUMAI pentru citit cat tine cautarea (Components.HdsImportSurse, aceeasi montare ca la
-# importul setarilor din alta imagine), iar cele patru fisiere gasite se copiaza in RAM (/tmp), ca intrebarea Da/Nu sa le
-# poata pune si dupa demontare. Nimic scris pe partitii.
+# CIP0812A (Zgemma H7, 850 forum #7161, 08.12.2026): on multi-boot boards (Zgemma H7, AX HD51: each slot on its partition,
+# mmcblk0p3/5/7/9; Vu+ 4K, HiSilicon: linuxrootfsN on a partition) other images are not mounted, so the patterns above do
+# not see them: the user had certificates in Egami, from another location, and was asked for FTP. Here, each slot's
+# partition is mounted ONLY for reading for the duration of the search (Components.HdsImportSurse, same mount as for importing
+# settings from another image), and the four found files are copied to RAM (/tmp), so the Yes/No question can ask them
+# even after unmounting. Nothing written to partitions.
 CIPLUS_GASITE_RAM = "/tmp/hds-ciplus-gasite"
 CIPLUS_MEMORIE_SECUNDE = 600
 _ciplusEtichete = {}
 _ciplusMemorie = {"la": None}
 
 
-def ciplusMemoriePoate(acum=None):
-	"""True (si tine minte ora) cand cautarea in locurile din memorie n-a mai rulat de CIPLUS_MEMORIE_SECUNDE: montarile
-	numai pentru citit nu se repeta la fiecare citire a paginii web."""
-	acum = time.time() if acum is None else acum
+def _ciplusMemorieRecenta(acum):
 	la = _ciplusMemorie["la"]
-	if la is not None and 0 <= acum - la < CIPLUS_MEMORIE_SECUNDE:
+	return la is not None and 0 <= acum - la < CIPLUS_MEMORIE_SECUNDE
+
+
+def ciplusMemoriePoate(acum=None):
+	"""True (and remembers the time) when the search in memory slots has not run for CIPLUS_MEMORIE_SECUNDE:
+	read-only mounts are not repeated on every web page read."""
+	acum = time.time() if acum is None else acum
+	if _ciplusMemorieRecenta(acum):
 		return False
 	_ciplusMemorie["la"] = acum
 	return True
 
 
 def _ciplusCitesteToate(sursa):
-	"""{nume: continut} pentru cele patru fisiere din `sursa`, sau None (lipsa, gol sau prea mare)."""
+	"""{name: content} for the four files in `sursa`, or None (missing, empty, or too large)."""
 	date = {}
 	for nume in CIPLUS_FISIERE:
 		try:
@@ -178,9 +204,9 @@ def _ciplusCitesteToate(sursa):
 
 
 def ciplusCautaInMemorie(tinta=None, locuri=None, monteaza=None, nume_imagine=None):
-	"""Certificatele CI+ din imaginile celorlalte locuri din memoria receptorului -> dosarele din RAM in care au fost puse
-	(pe firul apelantului). locuri / monteaza / nume_imagine: pentru probe (implicit HdsImportSurse.locuri_memorie,
-	HdsImportSurse._LocMontat si HdsPornireMultipla.numeImagine)."""
+	"""CI+ certificates from images in other receiver memory slots -> folders in RAM where they were placed (on the
+	caller thread). slots / mount / nume_imagine: for testing (default HdsImportSurse.locuri_memorie,
+	HdsImportSurse._MountedSlot and HdsPornireMultipla.numeImagine)."""
 	import re
 	tinta = tinta or CIPLUS_GASITE_RAM
 	try:
@@ -216,7 +242,7 @@ def ciplusCautaInMemorie(tinta=None, locuri=None, monteaza=None, nume_imagine=No
 				subdosare = sorted(set(loc.get("subdosare") or []) | set(in_baza))
 			for sub in subdosare:
 				if loc.get("acum") and sub == loc["acum"]:
-					continue  # imaginea pornita acum
+					continue  # currently booted image
 				sistem = os.path.join(baza, sub) if sub else baza
 				sursa = os.path.join(sistem, "etc", "ciplus")
 				if os.path.realpath(sursa) == proprii or not os.path.isdir(sursa):
@@ -249,7 +275,7 @@ def ciplusCautaInMemorie(tinta=None, locuri=None, monteaza=None, nume_imagine=No
 
 
 def ciplusLoc(dosar):
-	"""Locul aratat omului: imaginea sau stickul, fara /etc/ciplus de la coada."""
+	"""Location shown to the user: image or stick, without /etc/ciplus at the end."""
 	if dosar in _ciplusEtichete:
 		return _ciplusEtichete[dosar]
 	coada = "/etc/ciplus"
@@ -261,8 +287,8 @@ def ciplusIntrebare(dosar):
 
 
 def ciplusCopiaza(sursa, dosar=None):
-	"""Cele patru fisiere din `sursa` in /etc/ciplus (dosarul 0700, fisierele 0600, intai alaturi, apoi mutate);
-	autentificarile tinute minte (ci_auth_slot_N.bin) raman, le reface modulul. Intoarce numarul fisierelor puse."""
+	"""The four files from `sursa` in /etc/ciplus (0700 folder, 0600 files, first side-by-side, then moved); remembered
+	authentications (ci_auth_slot_N.bin) remain, the module remakes them. Returns the number of files placed."""
 	dosar = dosar or CIPLUS_DOSAR
 	date = {}
 	for nume in CIPLUS_FISIERE:
@@ -288,12 +314,12 @@ def ciplusCopiaza(sursa, dosar=None):
 
 
 def ciplusGasit():
-	"""Dosarul gasit de ultima cautare, cat certificatele inca lipsesc ("" altfel)."""
+	"""Folder found by the last search, as long as certificates are still missing ("" otherwise)."""
 	return _ciplusGasit["gasit"]
 
 
 def _modulInSlot():
-	"""Un modul in vreun slot (starea 1 sau 2), din starea tinuta de nucleu (nimic citit de pe disc)."""
+	"""A module in any slot (1 or 2 status), from the state held by the kernel (nothing read from disk)."""
 	try:
 		ui = eDVBCI_UI.getInstance()
 		return any(ui.getState(slot) in (1, 2) for slot in range(MAX_NUM_CI))
@@ -302,16 +328,21 @@ def _modulInSlot():
 
 
 def ciplusPornesteCautarea(la_sfarsit=None):
-	"""Cautarea pe un fir separat; la sfarsit, pe firul enigma2: intrebarea (o data pe pornire, cand e un modul in slot)
-	si la_sfarsit(gasit). False cand merge deja una."""
+	"""Search on a separate thread; at the end, on the enigma2 thread: the question (once per boot, when a module is in the slot) and
+	la_sfarsit(found). False when one is already running."""
 	if _ciplusGasit["lucru"] is not None:
 		return False
 
 	def lucru():
 		if not ciplusFisiereLipsa():
 			return None
-		# CIP0812A: stick, disc, card montate intai; altfel imaginile din celelalte locuri ale memoriei (montate numai
-		# pentru citit cat tine cautarea), cel mult o data in CIPLUS_MEMORIE_SECUNDE (pagina web intreaba la 5 s)
+		# Web page can locate target before module insertion.
+		# Between mounts, retain RAM offer only if still intact.
+		gasit = ciplusGasit()
+		if gasit in _ciplusEtichete and _ciplusMemorieRecenta(time.time()):
+			return ciplusCauta() or ([gasit] if _ciplusCitesteToate(gasit) else [])
+		# CIP0812A: stick, disk, card mounted first; otherwise images from other memory slots (mounted read-only
+		# for the duration of the search), at most once in CIPLUS_MEMORIE_SECUNDE (web page asks at 5 s).
 		return ciplusCauta() or (ciplusCautaInMemorie() if ciplusMemoriePoate() else [])
 
 	def gata(rez, eroare):
@@ -324,7 +355,7 @@ def ciplusPornesteCautarea(la_sfarsit=None):
 		_ciplusGasit["cautat"] = True
 		_ciplusGasit["gasit"] = rez[0] if rez else ""
 		print("[Ci] certificatele CI+ lipsesc; gasite in alt loc: %s" % (", ".join(rez) if rez else "nicaieri"))
-		# oricine a pornit cautarea (modulul, ecranul CI, pagina web): cu un modul in slot omul e intrebat pe receptor
+		# whoever started the search (module, CI screen, web page): with a module in the slot the user is asked on the receiver.
 		if _ciplusGasit["gasit"] and _modulInSlot():
 			_ciplusIntreaba(_ciplusGasit["gasit"])
 		if la_sfarsit is not None:
@@ -336,15 +367,15 @@ def ciplusPornesteCautarea(la_sfarsit=None):
 
 
 def ciplusFolosesteGasit(sursa=None, la_sfarsit=None):
-	"""Raspunsul Da (ecran sau web): certificatele copiate pe un fir separat (sursa poate fi un disc oprit sau un stick
-	scos), apoi modulele repornite; la_sfarsit(reusit, text) pe firul enigma2. Intoarce False cand nu e nimic de pus."""
+	"""Yes answer (screen or web): certificates copied on a separate thread (source can be a stopped disk or removed stick),
+	then modules restarted; la_sfarsit(success, text) on the enigma2 thread. Returns False when there is nothing to place."""
 	sursa = sursa or _ciplusGasit["gasit"]
 	_ciplusGasit["intrebat"] = True
 	if not sursa or _ciplusGasit["copiaza"] is not None:
 		return False
 
 	def lucru():
-		# pusa intre timp (alt raspuns Da, pagina web): nimic de copiat
+		# placed in the meantime (another Yes answer, web page): nothing to copy.
 		if not ciplusFisiereLipsa():
 			return 0
 		return ciplusCopiaza(sursa)
@@ -388,7 +419,7 @@ def _ciplusIntreaba(gasit):
 	if not gasit or _ciplusGasit["intrebat"]:
 		return False
 	if _inStandby():
-		# intrebarea vine la iesirea din standby
+		# question comes at standby exit
 		try:
 			import Screens.Standby
 			Screens.Standby.inStandby.onClose.append(lambda g=gasit: _ciplusIntreaba(g) if ciplusGasit() else None)
@@ -408,8 +439,8 @@ def _ciplusIntreaba(gasit):
 
 
 def ofertaCiplusLaModul(slot):
-	"""Un modul a aparut in slot (starea 1 sau 2): cand certificatele CI+ lipsesc, cautarea porneste pe fir si intreaba
-	o data pe pornire. Nimic citit de pe disc aici."""
+	"""A module appeared in the slot (1 or 2 status): when CI+ certificates are missing, the search starts on the thread and
+	asks once per boot. Nothing read from disk here."""
 	if _ciplusGasit["intrebat"] or _ciplusGasit["lucru"] is not None:
 		return False
 	try:
@@ -433,8 +464,8 @@ def _resetSlotCiplus(slot):
 
 
 def setCIPlusOption(configElement):
-	"""Profilurile operatorului si optiunile de decriptare: salvate pe disc (nucleul le citeste din settings), apoi
-	modulul slotului repornit, ca alegerea sa lucreze fara repornirea receptorului."""
+	"""Operator profiles and decryption options: saved to disk (kernel reads them from settings), then slot
+	module restarted, so the choice works without restarting the receiver."""
 	try:
 		configElement.save()
 		from Components.config import configfile
@@ -445,7 +476,7 @@ def setCIPlusOption(configElement):
 	slot = getattr(configElement, "slotid", None)
 	if slot is None or ciplusFisiereLipsa():
 		return
-	# o singura repornire a modulului dupa ultima apasare (stanga/dreapta prin alegeri nu-l reporneste la fiecare pas)
+	# a single module restart after the last press (left/right through choices does not restart it at every step).
 	if slot not in _ciplusTimere:
 		_ciplusTimere[slot] = eTimer()
 		_ciplusTimere[slot].callback.append(lambda s=slot: _resetSlotCiplus(s))
@@ -476,7 +507,7 @@ def setdvbCiDelay(configElement):
 	_scrieNod("/proc/stb/tsmux/rmx_delay", configElement.value)
 
 def _citesteNod(cale):
-	"""Valoarea unui nod /proc: "yes" / "no" (si forma cu paranteze patrate, [no] yes), sau None cand nu se poate citi."""
+	"""Value of a /proc node: "yes" / "no" (and the form with square brackets, [no] yes), or None when it cannot be read."""
 	try:
 		with open(cale) as fisier:
 			text = fisier.read().strip()
@@ -487,9 +518,9 @@ def _citesteNod(cale):
 			return parte[1:-1]
 	return text
 
-# RPR1 (MSG1, mesajul de tester 16): dupa repornire „Relevant PIDs Routing” se aprinde singur. La pornire driverul poate
-# sa nu fi creat inca nodul, sau modulul CI il readuce la valoarea lui; valoarea omului se scrie din nou, de cel mult
-# RPR_INCERCARI ori la RPR_PAUZA_MS, pana ramane, si fiecare corectie e scrisa in jurnal cu ceea ce s-a citit.
+# RPR1 (MSG1, 16 tester message): after restart "Relevant PIDs Routing" turns on by itself. At boot the driver may not
+# have created the node yet, or the CI module resets it to its value; the user's value is written again, at most
+# RPR_INCERCARI times at RPR_PAUZA_MS, until it stays, and each correction is logged with what was read.
 RPR_INCERCARI = 24
 RPR_PAUZA_MS = 5000
 _rprTimere = {}
@@ -520,34 +551,43 @@ def setRelevantPidsRouting(configElement):
 	_scrieNod(cale, dorit)
 	_rprVerifica(slot, cale, dorit, RPR_INCERCARI)
 
-def _debitAlegeri(slot):
-	alegeri = [("no", _("Normal")), ("yes", _("High"))]
+def _routeEcmPids(element):
+	# Older native builds only support the tsmux switch.
+	route = getattr(eDVBCIInterfaces.getInstance(), "setRelevantPidsRouting", None)
+	if route is not None:
+		route(element.slotid, element.value)
+
+def _configDebit(slot):
+	# Legacy drivers expose the clock without a list of supported rates.
 	try:
 		with open("/proc/stb/tsmux/ci%d_tsclk_choices" % slot) as fisier:
-			if "extra_high" in fisier.read():
-				alegeri.append(("extra_high", _("Extra High")))
-	except (IOError, OSError):
-		pass
-	return alegeri
+			rates = fisier.read().split()
+	except OSError:
+		rates = []
+	alegeri = [("no", _("Normal")), ("yes", _("High"))]
+	if "extra_high" in rates:
+		alegeri.append(("extra_high", _("Extra High")))
+	# Normal can drop packets on high-rate multiplexes. Saved choices take precedence.
+	return ConfigSelection(choices=alegeri, default="yes" if not rates or "high" in rates else "no")
 
 def InitCiConfig():
 	config.ci = ConfigSubList()
 	config.cimisc = ConfigSubsection()
-	# intarzierea pornirii CI o citeste nucleul din /etc/enigma2/settings la pornire (lib/dvb_ci/dvbci.cpp)
+	# CI startup delay is read by the kernel from /etc/enigma2/settings at boot (lib/dvb_ci/dvbci.cpp).
 	config.cimisc.bootDelay = ConfigSelection(default="5", choices=[(str(x), "%d s" % x) for x in range(16)])
-	# CI+ Helper (OE-Alliance): programul extern /usr/bin/ciplushelper il porneste scriptul lui, dupa aceasta setare
-	# (cere repornire); imaginea nu-l are, randul apare numai cand omul l-a pus
+	# CI+ Helper (OE-Alliance): external program /usr/bin/ciplushelper is started by its script, after this setting (requires
+	# restart); the image does not have it, the row appears only when the user has added it.
 	config.cimisc.cihelperenabled = ConfigYesNo(default=True)
-	# un canal pe o singura cale (lib/dvb_ci/hdscicale.h): Da = un canal luat de un modul CI nu mai merge si la
-	# modulul de acces; nucleul o citeste la fiecare PMT (se aplica de la urmatorul canal, fara repornire). Nu din
-	# fabrica (purtarea veche).
+	# a channel on a single path (lib/dvb_ci/hdscicale.h): Yes = a channel taken by a CI module no longer works
+	# on the access module; kernel reads it at every PMT (applies from the next channel, without restart). No by
+	# default (old behavior).
 	config.cimisc.numai_ci = ConfigYesNo(default=False)
 	if SystemInfo.get("CommonInterfaceCIDelay"):
 		config.cimisc.dvbCiDelay = ConfigSelection(default="256", choices=[(x, x) for x in ("16", "32", "64", "128", "256")])
 		config.cimisc.dvbCiDelay.addNotifier(setdvbCiDelay)
 	for slot in range(MAX_NUM_CI):
 		config.ci.append(ConfigSubsection())
-		# pornit/oprit: nucleul il citeste singur la pornire, deci aici numai schimbarile (initial_call=False)
+		# on/off: kernel reads it itself at boot, so here only changes (initial_call=False).
 		config.ci[slot].enabled = ConfigYesNo(default=True)
 		config.ci[slot].enabled.slotid = slot
 		config.ci[slot].enabled.addNotifier(setCIEnabled, initial_call=False)
@@ -555,28 +595,29 @@ def InitCiConfig():
 		config.ci[slot].use_static_pin = ConfigYesNo(default=True)
 		config.ci[slot].static_pin = ConfigText(default="", fixed_size=False)
 		config.ci[slot].show_ci_messages = ConfigYesNo(default=True)
-		# CI+ (OE-Alliance): nucleul le citeste din /etc/enigma2/settings la pornirea modulului
+		# CI+ (OE-Alliance): kernel reads them from /etc/enigma2/settings at module startup.
 		config.ci[slot].disable_operator_profile = ConfigYesNo(default=False)
 		config.ci[slot].disable_operator_profile.slotid = slot
 		config.ci[slot].disable_operator_profile.addNotifier(setCIPlusOption, initial_call=False)
-		# „Automat” (HD Satelit): receptorul alege singur dispozitivul CA care primeste cheia CI+; 0-3 ca in OE-Alliance
-		# (din 0.7.6, cand driverul refuza cheia pe dispozitivul ales de mana, se incearca singure si celelalte)
+		# "Automatic" (HD Satelit): the receiver chooses the CA device that receives the CI+ key itself; 0-3 as in OE-Alliance
+		# (from 0.7.6, when the driver rejects the key on the manually chosen device, it tries the others itself).
 		config.ci[slot].alternative_ca_handling = ConfigSelection(default="auto", choices=[
 			("auto", _("Automat")),
 			("0", _("Off")), ("1", _("Închide dispozitivul CA la sfârșitul programului")),
 			("2", _("Indexul dispozitivului CA decalat")), ("3", _("Decalat și închis la sfârșit"))])
 		config.ci[slot].alternative_ca_handling.slotid = slot
 		config.ci[slot].alternative_ca_handling.addNotifier(setCIPlusOption, initial_call=False)
-		if SystemInfo["CommonInterfaceSupportsHighBitrates"]:
-			config.ci[slot].canHandleHighBitrates = ConfigSelection(choices = _debitAlegeri(slot), default = "no")
+		if SystemInfo.get("CI%dSupportsHighBitrates" % slot):
+			config.ci[slot].canHandleHighBitrates = _configDebit(slot)
 			config.ci[slot].canHandleHighBitrates.slotid = slot
 			config.ci[slot].canHandleHighBitrates.addNotifier(setCIBitrate)
 		if SystemInfo.get("CI%dRelevantPidsRoutingSupport" % slot):
 			config.ci[slot].relevantPidsRouting = ConfigYesNo(default=False)
 			config.ci[slot].relevantPidsRouting.slotid = slot
 			config.ci[slot].relevantPidsRouting.addNotifier(setRelevantPidsRouting)
+			config.ci[slot].relevantPidsRouting.addNotifier(_routeEcmPids)
 	_mutaSlotOprit()
-	# alocarile salvate (/etc/enigma2/ci<slot>.xml) se dau modulelor la fiecare pornire
+	# saved assignments (/etc/enigma2/ci<slot>.xml) are given to modules at every boot.
 	try:
 		from Tools.CIHelper import cihelper
 		cihelper.load_ci_assignment()
@@ -584,7 +625,7 @@ def InitCiConfig():
 		print("[Ci] alocarile CI la pornire: %r" % (e,))
 
 def _mutaSlotOprit():
-	"""„Oprește slotul” vechi (regula goala, ci<slot>.oprit, 0.7.4 de proba) devine „CI pornit: Nu”, o singura data."""
+	"""Old "Stop slot" (empty rule, ci<slot>.stopped, 0.7.4 for testing) becomes "CI enabled: No", once."""
 	helper = _helper()
 	if helper is None:
 		return
@@ -599,7 +640,7 @@ def _mutaSlotOprit():
 			print("[Ci] slotul oprit vechi %d: %r" % (slot, e))
 
 def _helper():
-	"""Tools/CIHelper (alocarile), sau None cand nu se poate incarca."""
+	"""Tools/CIHelper (assignments), or None when it cannot be loaded."""
 	try:
 		from Tools import CIHelper
 		return CIHelper
@@ -608,8 +649,8 @@ def _helper():
 		return None
 
 def _pasiDecriptare(slot, screen):
-	"""Mesajul modulului ajunge si in pasii decriptarii (Components/HdsPasiDecriptare.py), numai cu setarea lor
-	pornita. enigma2 da ecranul MMI o singura data (getMMIScreen), deci il primesc de aici, nu il cer a doua oara."""
+	"""Module message also reaches decryption steps (Components/HdsPasiDecriptare.py), only with their setting turned
+	on. enigma2 gives the MMI screen only once (getMMIScreen), so I receive it from here, I don't ask for it a second time."""
 	try:
 		from Components import HdsPasiDecriptare
 		HdsPasiDecriptare.mesaj_ci(slot, screen)
@@ -625,7 +666,7 @@ def _pinPastrat(slot):
 		return ""
 
 def _pastreazaPin(slot, pin):
-	"""Cu „Păstrează codul PIN” pornit, PIN-ul scris omului la cererea modulului se tine minte fara intrebare."""
+	"""With "Keep PIN code" on, the PIN written to the user at the module's request is remembered without asking."""
 	try:
 		if config.ci[slot].use_static_pin.value and str(pin).isdigit():
 			config.ci[slot].static_pin.value = str(pin)
@@ -634,8 +675,8 @@ def _pastreazaPin(slot, pin):
 		print("[Ci] PIN-ul pastrat %d: %r" % (slot, e))
 
 class _StarePin(ConfigNothing):
-	"""Randul PIN-ului pastrat (CRF, forum 1286): in dreapta numai pus / nepus, niciodata cifrele (regula a5-local, 6b3a0cac8).
-	E un ConfigNothing: VERDE (keySave) nu-l salveaza, stanga/dreapta nu schimba nimic, OK deschide scrierea PIN-ului."""
+	"""Saved PIN row (CRF, 1286 forum): on the right only set / not set, never the digits (a5-local rule, 6b3a0cac8).
+	It's a ConfigNothing: GREEN (keySave) does not save it, left/right changes nothing, OK opens PIN entry."""
 
 	def __init__(self, pus):
 		ConfigNothing.__init__(self)
@@ -649,8 +690,8 @@ class _StarePin(ConfigNothing):
 
 
 def raspundeCuPinPastrat(slot, screen, handler):
-	"""Cererea de PIN a modulului primeste singura PIN-ul pastrat. Nu cand PIN-ul are alta lungime decat cere modulul si
-	nici cand modulul il cere iar la scurt timp dupa ce l-am trimis (probabil gresit): atunci se intreaba omul."""
+	"""Module PIN request receives the saved PIN automatically. Not when the PIN has a different length than the module requests
+	and not when the module asks for it again shortly after I sent it (probably wrong): then the user is asked."""
 	if not screen or screen[0][0] != "ENQ":
 		return False
 	cerere = [x for x in screen if x[0] == "PIN"]
@@ -726,7 +767,7 @@ class MMIDialog(Screen):
 			pinlength = entry[1]
 			if entry[3] == 1:
 				# masked pins:
-				x = ConfigPIN(0, len = pinlength)  # PIN-ul se vede cat il scrii
+				x = ConfigPIN(0, len = pinlength)  # PIN is visible while you type it.
 			else:
 				# unmasked pins:
 				x = ConfigPIN(0, len = pinlength)
@@ -824,8 +865,8 @@ class MMIDialog(Screen):
 	def showScreen(self):
 		dinHandler = self.screen_data is not None
 		if dinHandler:
-			# ecranul deja luat de CiMessageHandler (getMMIScreen il da o singura data); acolo s-a hotarat deja daca
-			# PIN-ul pastrat se trimite singur (cerut iar in 60 s = nu), deci aici nu se mai incearca
+			# screen already taken by CiMessageHandler (getMMIScreen gives it only once); it was already decided there if the saved
+			# PIN is sent automatically (requested again in 60 s = no), so it is not attempted here anymore.
 			screen, self.screen_data = self.screen_data, None
 		else:
 			screen = self.handler.getMMIScreen(self.slotid)
@@ -925,22 +966,18 @@ class CiMessageHandler:
 		self.dlgs = { }
 		eDVBCI_UI.getInstance().ciStateChanged.get().append(self.ciStateChanged)
 		SystemInfo["CommonInterface"] = eDVBCIInterfaces.getInstance().getNumOfSlots() > 0
-		try:
-			file = open("/proc/stb/tsmux/ci0_tsclk", "r")
-			file.close()
-			SystemInfo["CommonInterfaceSupportsHighBitrates"] = True
-		except:
-			SystemInfo["CommonInterfaceSupportsHighBitrates"] = False
+		SystemInfo["CommonInterfaceSupportsHighBitrates"] = any(
+			SystemInfo.get("CI%dSupportsHighBitrates" % slot) for slot in range(MAX_NUM_CI))
 
 	def setSession(self, session):
 		self.session = session
 
 	def ciStateChanged(self, slot):
 		anuntaSlotOcupat(slot)
-		# cheia CI+ refuzata de driver (starea 3): mesajul pe ecran, si cu ecranul CI deschis
+		# CI+ key rejected by driver (3 status): message on screen, even with CI screen open.
 		anuntaCheieRefuzata(slot)
-		# certificatele CI+ lipsa, gasite in alta imagine sau pe stick: o intrebare Da/Nu o data pe pornire; o greseala aici
-		# nu opreste mesajele modulului de mai jos
+		# missing CI+ certificates, found in another image or on stick: a Yes/No question once per boot; a mistake here
+		# does not stop the module messages below.
 		try:
 			ofertaCiplusLaModul(slot)
 		except Exception as e:
@@ -952,8 +989,8 @@ class CiMessageHandler:
 			if slot in self.dlgs:
 				self.dlgs[slot].ciStateChanged()
 			elif handler.availableMMI(slot) == 1 and self.session:
-				# ca in OE-Alliance: ecranul se ia o data; cererea de PIN primeste singura PIN-ul pastrat, iar cu
-				# „Arată mesajele CI” oprit mesajele modulului nu mai sar pe ecran (cererea de PIN fara PIN pastrat da)
+				# as in OE-Alliance: screen is taken once; PIN request receives the saved PIN automatically, and
+				# with "Show CI messages" off the module messages no longer pop up (PIN request without saved PIN does).
 				screen = handler.getMMIScreen(slot)
 				_pasiDecriptare(slot, screen)
 				if not screen or screen[0][0] == "CLOSE":
@@ -990,9 +1027,9 @@ class CiSelection(Screen):
 				"ok": self.okbuttonClick,
 				"cancel": self.cancel
 			},-1)
-		# tastele colorate ca la celelalte ecrane de setari (darog69, AX HD51, forumul 479 #2317: "Opțiunile de decriptare"
-		# fara ROSU / VERDE). Fiecare alegere se pastreaza deja cand se schimba (keyConfigEntry); VERDE le scrie pe disc si
-		# inchide, ROSU inchide ca EXIT. Tema HD Satelit le arata din HdsCadru1240 (key_red / key_green ca Label).
+		# colored keys as in other settings screens (darog69, AX HD51, 479 forum #2317: "Decryption options" without RED
+		# / GREEN). Each choice is already saved when changed (keyConfigEntry); GREEN writes them to disk and closes,
+		# RED closes like EXIT. HD Satelit skin shows them from HdsCadru1240 (key_red / key_green as Label).
 		self["key_red"] = Label(_("Închide"))
 		self["key_green"] = Label(_("Save"))
 		self["culori"] = ActionMap(["ColorActions"],
@@ -1029,6 +1066,9 @@ class CiSelection(Screen):
 				self["text"].setText(_("Setări comune"))
 			return
 		slot = cur[3]
+		if cur[1] is getattr(config.ci[slot], "relevantPidsRouting", None):
+			self["text"].setText(_("Dacă pe canalele modulului CI dispare imaginea, alege Nu pentru fluxul complet."))
+			return
 		ajutor = {
 			"pin": _("OK: scrii codul PIN al cardului; modulul îl primește singur când îl cere."),
 			"pinsterge": _("OK: modulul va cere iar codul PIN pe ecran."),
@@ -1048,7 +1088,11 @@ class CiSelection(Screen):
 			element.save()
 		except:
 			return
-		# „Păstrează codul PIN” adauga sau scoate randurile PIN-ului: lista se reface pe loc
+		if element is config.cimisc.numai_ci:
+			# PMT routing reads the live value before the menu closes.
+			from Components.config import configfile
+			configfile.saveInBackground(pastreazaCanal=True)
+		# "Keep PIN code" adds or removes PIN rows: list is remade on the spot.
 		if any(element is getattr(config.ci[s], "use_static_pin", None) for s in range(MAX_NUM_CI)):
 			self.updateState()
 
@@ -1059,7 +1103,7 @@ class CiSelection(Screen):
 		self.keyConfigEntry(KEY_RIGHT)
 
 	def appendCommon(self):
-		"""Setarile comune tuturor sloturilor, sus, o singura data (ca „Setări comune” din OE-Alliance)."""
+		"""Settings common to all slots, at the top, once (like "Common settings" from OE-Alliance)."""
 		if not any(eDVBCI_UI.getInstance().getState(slot) != -1 for slot in range(MAX_NUM_CI)):
 			return
 		if hasattr(config.cimisc, "dvbCiDelay"):
@@ -1077,7 +1121,7 @@ class CiSelection(Screen):
 		self.list.append((titlu, ConfigNothing(), "titlu", slot))
 		self.list.append((_("CI pornit"), config.ci[slot].enabled, None, slot))
 		if state == 3:
-			# slotul oprit: nucleul nu mai vorbeste cu modulul, deci restul randurilor n-ar face nimic
+			# slot stopped: kernel no longer talks to the module, so the rest of the rows would do nothing.
 			return
 		if state == 4:
 			self.list.append((_("Retry the CI slot"), ConfigNothing(), 1, slot))
@@ -1097,8 +1141,8 @@ class CiSelection(Screen):
 			#get appname
 			appname = eDVBCI_UI.getInstance().getAppName(slot)
 			self.list.append( (appname, ConfigNothing(), 2, slot) )
-		# alocarile tin de slot, nu de modul: se pot schimba si cu modulul in initializare (un CI+ care
-		# nu s-a autentificat ramane „init module”) sau scos; regulile se folosesc cand modulul e gata
+		# assignments belong to the slot, not the module: they can be changed even with the module initializing (a
+		# CI+ that hasn't authenticated remains "init module") or removed; rules are used when the module is ready.
 		if getattr(getattr(config, "usage", None), "hds_ci_alocari_meniu", None) is None or config.usage.hds_ci_alocari_meniu.value:
 			self.list.append((_("Alocă canale modulului"), ConfigNothing(), "alocare", slot))
 
@@ -1109,25 +1153,25 @@ class CiSelection(Screen):
 			if _pinPastrat(slot):
 				self.list.append((_("Șterge codul PIN păstrat"), ConfigNothing(), "pinsterge", slot))
 		self.list.append((_("Arată mesajele CI"), setari.show_ci_messages, None, slot))
-		# CI+: starea pe un rand; optiunile CI+ numai cand certificatele exista (fara ele n-ar schimba nimic)
+		# CI+: status on one row; CI+ options only when certificates exist (without them it wouldn't change anything).
 		self.list.append((self.textCiplus(slot), ConfigNothing(), "ciplus", slot))
 		if not ciplusFisiereLipsa():
 			self.list.append((_("Dezactivează profilurile operatorului"), setari.disable_operator_profile, None, slot))
 			self.list.append((_("Opțiunile de decriptare"), setari.alternative_ca_handling, None, slot))
 		self.list.append((_("Multiple service support"), setari.canDescrambleMultipleServices, None, slot))
-		if SystemInfo["CommonInterfaceSupportsHighBitrates"]:
+		if hasattr(setari, "canHandleHighBitrates"):
 			self.list.append((_("High bitrate support"), setari.canHandleHighBitrates, None, slot))
 		if hasattr(setari, "relevantPidsRouting"):
 			self.list.append((_("Relevant PIDs Routing"), setari.relevantPidsRouting, None, slot))
 
 	@staticmethod
 	def ciplushelper():
-		"""Ca in OE-Alliance: cu ajutorul CI+ extern pornit, Reset si Init sunt ale lui, nu ale omului."""
+		"""As in OE-Alliance: with external CI+ helper on, Reset and Init are its own, not the user's."""
 		pornit = getattr(getattr(config, "cimisc", None), "cihelperenabled", None)
 		return bool(SystemInfo.get("CIPlusHelper")) and (pornit is None or bool(pornit.value))
 
 	def textCiplus(self, slot):
-		"""Randul starii CI+ al slotului."""
+		"""Slot's CI+ status row."""
 		if ciplusFisiereLipsa():
 			return _("CI+: lipsesc certificatele aparatului")
 		try:
@@ -1178,7 +1222,7 @@ class CiSelection(Screen):
 			action = cur[2]
 			slot = cur[3]
 			if action is None:
-				# un rand cu alegeri (si setarile comune): OK schimba alegerea, ca dreapta
+				# a row with choices (and common settings): OK changes the choice, like right.
 				self.keyConfigEntry(KEY_RIGHT)
 			elif slot is None:
 				return
@@ -1186,7 +1230,7 @@ class CiSelection(Screen):
 				self._alegeOcupant(slot)
 			elif action == 0:		#reset
 				eDVBCI_UI.getInstance().setReset(slot)
-				# ca in OE-Alliance: autentificarea CI+ tinuta minte se sterge la Reset
+				# as in OE-Alliance: remembered CI+ authentication is deleted at Reset.
 				try:
 					os.remove("/etc/ciplus/ci_auth_slot_%d.bin" % slot)
 				except OSError:
@@ -1198,7 +1242,7 @@ class CiSelection(Screen):
 				lipsa = ciplusFisiereLipsa()
 				gasit = ciplusGasit() if lipsa else ""
 				if gasit:
-					# certificatele gasite in alta imagine sau pe stick: aceeasi intrebare Da/Nu ca la aparitia modulului
+					# certificates found in another image or on stick: same Yes/No question as when the module appears.
 					self.session.openWithCallback(lambda da, s=gasit: self.ciplusRaspuns(s, da), MessageBox,
 						ciplusTextLipsa(lipsa) + "\n" + ciplusIntrebare(gasit), MessageBox.TYPE_YESNO, default=True)
 					return
@@ -1230,7 +1274,7 @@ class CiSelection(Screen):
 			self["text"].setText(_("Pun certificatele CI+..."))
 
 	def ciplusPuse(self, reusit, text):
-		# ecranul poate fi deja inchis cand copierea se termina
+		# screen may already be closed when the copy finishes.
 		try:
 			self.updateState()
 			self["text"].setText(text)
@@ -1274,7 +1318,7 @@ class CiSelection(Screen):
 		self.session.openWithCallback(selected, ChoiceBox, title=_("Program using the CI slot"), list=choices)
 
 	def keySave(self):
-		"""VERDE: toate setarile din lista (comune si ale sloturilor) pastrate si scrise pe disc, apoi ecranul se inchide."""
+		"""GREEN: all settings in the list (common and slot-specific) saved and written to disk, then screen closes."""
 		for rand in self.list:
 			element = rand[1] if len(rand) > 1 else None
 			if element is not None and not isinstance(element, ConfigNothing):
@@ -1334,7 +1378,7 @@ class CiAssignment(Screen):
 			self.reguli = None
 			self["text"].setText(_("Alocările CI nu se pot citi. Fișierul existent a fost păstrat."))
 		if self.reguli is not None and not self.neaplicata and self.slotOprit():
-			# alocarile se pot pregati si cu slotul oprit; se folosesc dupa „Pornește slotul”
+			# assignments can be prepared even with the slot stopped; they are used after "Start slot".
 			self["text"].setText(_("Slot %d oprit: modulul nu primește niciun canal.") % (slot + 1))
 		self.refa()
 
@@ -1415,13 +1459,13 @@ class CiAssignment(Screen):
 
 	@staticmethod
 	def textCaid(c):
-		"""Randul unui CAID in lista de ales: numarul, sistemul si furnizorii, apoi de unde se stie."""
+		"""Row of a CAID in the selection list: number, system and providers, then where it is known from."""
 		text = "%04X - %s" % (c["caid"], c["name"]) if c.get("name") else "%04X" % c["caid"]
 		semne = [t for t, da in ((_("modulul CI"), c.get("modul")), (_("canalul pornit"), c.get("acum"))) if da]
 		return text + (" (%s)" % ", ".join(semne) if semne else "")
 
-	# EXIT in alegerea simpla inchide lista fara canal (SimpleChannelSelection: close() fara argument, ca in OE-Alliance):
-	# ref lipseste si nu se adauga nimic (inainte interfata cadea: canalAles() missing 'ref', darog69 10.11.2026)
+	# EXIT in simple selection closes the list without channel (SimpleChannelSelection: close() without argument, as in OE-Alliance): ref
+	# is missing and nothing is added (previously the interface would crash: canalAles() missing 'ref', darog69 10.11.2026).
 	def canalAles(self, ref=None):
 		if ref is None:
 			return
@@ -1437,7 +1481,7 @@ class CiAssignment(Screen):
 		from enigma import eServiceCenter, iServiceInformation
 		centru = eServiceCenter.getInstance()
 		if not (ref.flags & 1):  # eServiceReference.isDirectory
-			# OK pe un canal (dintr-un buchet sau din „Toate”): furnizorul acelui canal
+			# OK on a channel (from a bouquet or from "All"): provider of that channel.
 			info = centru.info(ref)
 			nume = info.getInfoString(ref, iServiceInformation.sProvider) if info is not None else ""
 			if not nume or ref.type != 1:
@@ -1473,8 +1517,8 @@ class CiAssignment(Screen):
 				self.eroare(_("Lista de alocări CI este plină sau conține date nevalide."))
 		else:
 			from Screens.InputBox import InputBox
-			# maxSize e da/nu in Input (lungime fixa, scrii peste): „0000” = patru pozitii; cifrele si A-F de pe tastele
-			# telecomenzii (2 = A B C, 3 = D E F). Cu text gol si maxSize ramanea o singura pozitie (darog69, Vu+ Duo4K, 10.11.2026).
+			# maxSize is yes/no in Input (fixed length, overwrite): "0000" = four positions; digits and A-F from remote
+			# keys (2 = A B C, 3 = D E F). With empty text and maxSize it remained a single position (darog69, Vu+ Duo4K, 10.11.2026).
 			self.session.openWithCallback(self.caidScris, InputBox, title=_("Scrie CAID (hexazecimal)"), text="0000",
 				maxSize=True, useableChars="0123456789ABCDEF")
 
@@ -1516,7 +1560,7 @@ class CiAssignment(Screen):
 	def salveaza(self):
 		if self.reguli is None:
 			return
-		# alocarile tin de slot: se salveaza si cu modulul in initializare sau scos (se folosesc cand modulul e gata)
+		# assignments belong to the slot: they are saved even with the module initializing or removed (they are used when the module is ready).
 		if eDVBCI_UI.getInstance().getState(self.slot) == -1:
 			self.eroare(_("Modulul CI nu mai este pregătit."))
 			return

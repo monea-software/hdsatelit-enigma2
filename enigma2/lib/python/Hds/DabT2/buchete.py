@@ -1,50 +1,50 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Buchetele „DAB+ din satelit" (radio) si „DVB-T2 din satelit" (TV). Facut de hdsatelit.com.
+""""DAB+ from satellite" (radio) and "DVB-T2 from satellite" (TV) bouquets. Made by hdsatelit.com.
 
-Liniile:
-  DAB+   imagine: #SERVICE 1:0:2:SID:0:0:0:0:0:0:http%3a//127.0.0.1%3a8898/dab/<feed>/<SID zecimal>.ts:<nume>
-         alte imagini: #SERVICE 4097:0:2:SID:0:0:0:0:0:0:http%3a//127.0.0.1%3a8898/dab/<feed>/<SID zecimal>:<nume>
-         (8888 pana la 0.1.8; 4097 si in imagine pana la 0.2.0)
-  DVB-T2 #SERVICE 1:0:<stype>:SID:TSID:ONID:NS:0:0:0:http%3a//127.0.0.1%3a8889/t2/<feed>/<plp>:<nume>
+Lines:
+  DAB+ image: #SERVICE 1:0:2:SID:0:0:0:0:0:0:http%3a//127.0.0.1%3a8898/dab/<feed>/<decimal SID>.ts:<name>
+         other images: #SERVICE 4097:0:2:SID:0:0:0:0:0:0:http%3a//127.0.0.1%3a8898/dab/<feed>/<decimal SID>:<name>
+         (8888 up to 0.1.8; 4097 also in image up to 0.2.0)
+  DVB-T2 #SERVICE 1:0:<stype>:SID:TSID:ONID:NS:0:0:0:http%3a//127.0.0.1%3a8889/t2/<feed>/<plp>:<name>
 
-Forma sunetului DAB (profil.sunet_ts, pus de imagine.py): in imagine releul da „<SID>.ts”, un TS cu un singur program
-(PAT/PMT, AAC-LATM cu stream_type 0x11 sau MP2 cu 0x03), redat de tipul 1 prin eHdsFluxHttp si decodorul placii.
-4097 (servicemp3) nu poate suna in imagine: gstreamer nu are acolo tsdemux si nici decodor AAC, iar dvbaudiosink
-refuza LOAS/LATM. Pluginul pentru alte imagini ramane pe 4097 cu LOAS. ref_curenta aduce orice referinta a unui post
-la forma de acum (portul; in imagine si tipul 4097 -> 1 cu „.ts”). Invers nu se rescrie nimic: tipul 1 cu „.ts” se
-reda in imagine oricare ar fi forma aleasa, deci o intoarcere a formei nu lasa referinte nefolositoare.
+DAB sound format (profil.sunet_ts, set by imagine.py): in the image the relay gives "<SID>.ts", a TS with a single program
+(PAT/PMT, AAC-LATM with stream_type 0x11 or MP2 with 0x03), played by type 1 via eHdsFluxHttp and the board decoder.
+4097 (servicemp3) cannot sound in the image: gstreamer lacks tsdemux and AAC decoder there, and dvbaudiosink refuses
+LOAS/LATM. The plugin for other images stays on 4097 with LOAS. ref_curenta brings any channel reference to the current
+format (port; in the image also type 4097 -> 1 with ".ts"). Nothing is rewritten backwards: type 1 with ".ts" plays
+in the image regardless of the chosen format, so reverting the format leaves no useless references.
 
-De ce aceste tipuri (citit in sursele enigma2):
-  - tipul 1 cu cale http:// -> eDVBServicePlay cu m_is_stream. In imagine createTsSource da eHdsFluxHttp
-    (lib/service/hdsfluxhttp.cpp: numai 127.0.0.1, conexiunea o face firul care citeste, cel de impingere spre dvr);
-    pe alte imagini, sursa http a bazei lor. Serviciul nu cere tuner propriu (tunerul il tine sesiunea 8001 a
-    releului). Demultiplexarea si decodarea sunt cele hardware, ca la un canal de satelit: teletext, subtitrari, piste
-    audio, EPG din flux. Programul se alege dupa SID-ul din referinta, deci SID-ul trebuie sa fie cel din PAT-ul
-    fluxului scos (niciodata 0: _servicii_curate sare peste el).
-  - 4097 = servicemp3 (gstreamer, souphttpsrc cu timeout 60 s), numai in pluginul pentru alte imagini: primeste
-    audio fara TS (LOAS pentru DAB+, MP2 pentru DAB). Campul 10 (0) = fara buffer.
-  - 5001/5002 (gstplayer / exteplayer3) vin din pluginul ServiceApp, care nu e in enigma2 de baza; nu ne bazam
-    pe el.
+Why these types (read in enigma2 sources):
+  - type 1 with http:// path -> eDVBServicePlay with m_is_stream. In the image createTsSource gives eHdsFluxHttp
+    (lib/service/hdsfluxhttp.cpp: 127.0.0.1 only, connection made by the reading thread, the one pushing to dvr); on
+    other images, their base http source. The service does not request its own tuner (the tuner is held by the
+    relay's 8001 session). Demuxing and decoding are hardware-based, like a satellite channel: teletext, subtitles, audio
+    tracks, EPG from the stream. The program is chosen by the SID in the reference, so the SID must be the one from
+    the output stream's PAT (never 0: _servicii_curate skips it).
+  - 4097 = servicemp3 (gstreamer, souphttpsrc with 60s timeout), only in the plugin for other images: receives
+    audio without TS (LOAS for DAB+, MP2 for DAB). Field 10 (0) = no buffer.
+  - 5001/5002 (gstplayer / exteplayer3) come from the ServiceApp plugin, which is not in base enigma2; we do not rely
+    on it.
 
-Referintele sunt stabile: aceleasi feed + SID dau exact aceeasi linie, deci preferintele utilizatorului legate
-de referinta (pista audio, favorite, ordinea) raman la refacere. Ordinea existenta din buchet se pastreaza;
-intrarile noi se pun dupa ultima intrare a aceluiasi feed; liniile adaugate de utilizator raman neatinse; un nume
-schimbat de utilizator (#DESCRIPTION diferit de numele nostru) ramane.
+References are stable: same feed + SID give exactly the same line, so user preferences linked to
+the reference (audio track, favorites, order) remain upon rebuild. Existing bouquet order is kept;
+new entries are placed after the last entry of the same feed; user-added lines remain untouched; a
+user-changed name (#DESCRIPTION different from ours) remains.
 
-Scrierea e atomica (fisier temporar in acelasi director, fsync, os.replace). Daca nimic nu s-a schimbat, nu se
-scrie nimic si nu se reincarca nimic. Nu se atinge lamedb: serviciile cu URL nu au nevoie de el, deci ajunge
-eDVBDB.reloadBouquets(), fara reloadServicelist.
+Writing is atomic (temporary file in the same directory, fsync, os.replace). If nothing changed, nothing is
+written and nothing is reloaded. lamedb is not touched: services with URL do not need it, so eDVBDB.reloadBouquets()
+is enough, without reloadServicelist.
 
-Fluxurile de distributie de pe 30W (felul abertis, un multiplex terestru purtat intr-un PID) stau intr-un buchet al lor,
-„Abertis 30°W” (BUCHET_ABERTIS), facut si tinut la zi la fel; „DVB-T2 din satelit” ramane al celorlalte. Programele
-scrise in lista (cheia `programe` a feed-ului) intra in buchet numai cand receptorul prinde transponderul, ca posturile
-publicate pe stb.
+Distribution streams from 30W (abertis type, a terrestrial multiplex carried in a PID) stay in their own bouquet, "Abertis
+30°W" (BUCHET_ABERTIS), made and kept up to date the same way; "DVB-T2 from satellite" remains for the others. Programs
+written in the list (feed's `programe` key) enter the bouquet only when the receiver catches the transponder, like channels
+published on stb.
 
-Dublurile: acelasi multiplex de pe doua pozitii (acelasi nume si aceleasi servicii) intra o singura data (cel de pe un
-transponder prins, altfel primul din lista), iar intr-un multiplex DVB-T2 serviciile cu acelasi nume si acelasi tip
-(MX-7: 12 SID-uri „DSNS Informed”) intra o singura data, cu primul SID. Ce iese asa dispare din buchet la refacere.
+Duplicates: same multiplex from two positions (same name and same services) enters only once (the one from a caught transponder,
+otherwise the first in the list), and in a DVB-T2 multiplex, services with the same name and type (MX-7: 12 SIDs "DSNS
+Informed") enter only once, with the first SID. What comes out this way disappears from the bouquet upon rebuild.
 """
 import json
 import os
@@ -54,24 +54,24 @@ import time
 from . import compat, jurnal
 from . import nume as _nume
 from . import profil as _profil
-from .limba import _ as _tr     # `_` e folosit aici si ca nume de variabila (compune)
+from .limba import _ as _tr     # `_` is used here also as a variable name (compune)
 
 GAZDA = '127.0.0.1'
 DIRECTOR_ENIGMA2 = '/etc/enigma2'
-TIP_MARCAJ = 0x48440000       # „HD" in hex: marcajele noastre au al treilea camp 4844xxxx
+TIP_MARCAJ = 0x48440000       # "HD" in hex: our markers have the third field 4844xxxx
 BUCHET_ABERTIS = 'userbouquet.hds_abertis.tv'
 NUME_BUCHET_ABERTIS = u'Abertis 30\u00b0W'
 
 
 def e_abertis(feed):
-    """Feed-ul e un flux de distributie de pe 30W (felul abertis): sta in buchetul BUCHET_ABERTIS."""
+    """The feed is a distribution stream from 30W (abertis type): stays in the BUCHET_ABERTIS bouquet."""
     return (feed or {}).get('tip') == 't2' and str((feed or {}).get('fel') or '') == 'abertis'
-NS_T2 = 0xEEEE0000            # spatiul de nume terestru, cu octetii de jos din feed
+NS_T2 = 0xEEEE0000            # terrestrial namespace, with the low bytes from the feed
 
 
 def _crc16(text):
     c = 0xFFFF
-    for b in bytearray(text.encode('utf-8')):       # bytearray: intregi si pe Python 2.7 (octetii str dau caractere)
+    for b in bytearray(text.encode('utf-8')):       # bytearray: integers also on Python 2.7 (str bytes give characters)
         c ^= b << 8
         for _ in range(8):
             c = ((c << 1) ^ 0x1021) & 0xFFFF if c & 0x8000 else (c << 1) & 0xFFFF
@@ -79,8 +79,8 @@ def _crc16(text):
 
 
 def _text(v):
-    """Nume pentru buchet ca text unicode si pe 2.7 (buchetul se citeste ca unicode si se scrie UTF-8 la sfarsit;
-    octeti UTF-8 amestecati cu unicode dau UnicodeDecodeError). Fara str(u'...'), care cade pe litere ne-ASCII."""
+    """Name for bouquet as unicode text also on 2.7 (the bouquet is read as unicode and written UTF-8 at the end;
+    UTF-8 bytes mixed with unicode give UnicodeDecodeError). No str(u'...'), which fails on non-ASCII letters."""
     if isinstance(v, bytes):
         return v.decode('utf-8', 'replace')
     if compat.e_text(v):
@@ -89,7 +89,7 @@ def _text(v):
 
 
 def _sir_ref(ref):
-    """Referinta (sir sau eServiceReference) ca sir nativ; pe 2.7 un unicode cu nume ne-ASCII devine octeti UTF-8."""
+    """Reference (string or eServiceReference) as native string; on 2.7 a unicode with non-ASCII name becomes UTF-8 bytes."""
     return compat.text_nativ(ref) if compat.e_text(ref) else str(ref)
 
 
@@ -104,7 +104,7 @@ def _curata_id(feed_id):
 
 def _int(v, implicit=0):
     try:
-        if compat.e_text(v) and v.lower().startswith('0x'):     # si unicode din JSON pe 2.7
+        if compat.e_text(v) and v.lower().startswith('0x'):     # and unicode from JSON on 2.7
             return int(v, 16)
         return int(v)
     except (TypeError, ValueError):
@@ -115,14 +115,14 @@ def url_codat(profil, cale):
     return ('http://%s:%d%s' % (GAZDA, profil.port, cale)).replace(':', '%3a')
 
 
-FORMA_TS = 'ts'          # TS cu un program, tipul 1 (imaginea)
-FORMA_LOAS = 'loas'      # LOAS / MP2 brut, tipul 4097 (pluginul pentru alte imagini)
+FORMA_TS = 'ts'          # TS with one program, type 1 (image)
+FORMA_LOAS = 'loas'      # LOAS / raw MP2, type 4097 (plugin for other images)
 TIP_FORMA = {FORMA_TS: '1', FORMA_LOAS: '4097'}
 SUFIX_TS = '.ts'
 
 
 def forma_dab(profil):
-    """Forma in care se cere sunetul unui post DAB: FORMA_TS in imagine (profil.sunet_ts), altfel FORMA_LOAS."""
+    """Format in which a DAB channel's sound is requested: FORMA_TS in the image (profil.sunet_ts), otherwise FORMA_LOAS."""
     return FORMA_TS if getattr(profil, 'sunet_ts', False) else FORMA_LOAS
 
 
@@ -150,16 +150,16 @@ def ref_marcaj(feed_id):
     return '1:64:%X:0:0:0:0:0:0:0::' % (TIP_MARCAJ | _crc16(_curata_id(feed_id)))
 
 
-# numele marcajului fiecarui ansamblu (multiplex) din buchet: „MUX DAB+: DR Deutschland”, „MUX DVB-T2: Zeonbud mux 1”.
-# Prefixul nu se traduce („MUX”, „DAB+” si „DVB-T2” sunt nume tehnice, aceleasi in orice limba, si Components/HdsIndexCanale.py
-# il cauta); numele de dupa el e in limba receptorului (nume.nume_feed: tara si numele cu cuvinte romanesti), scris
-# in buchet la refacere, iar la schimbarea limbii buchetul se reface (imagine.py, SEMN_LIMBA)
+# marker name for each assembly (multiplex) in the bouquet: "MUX DAB+: DR Deutschland", "MUX DVB-T2: Zeonbud mux 1". The prefix
+# is not translated ("MUX", "DAB+", and "DVB-T2" are technical names, identical in any language, and Components/HdsIndexCanale.py searches
+# for it); the name after it is in the receiver's language (nume.nume_feed: country and name with Romanian words), written in
+# the bouquet upon rebuild, and upon language change the bouquet is rebuilt (imagine.py, SEMN_LIMBA)
 PREFIX_MARCAJ = {'dab': u'MUX DAB+: ', 't2': u'MUX DVB-T2: '}
 
 
 def nume_marcaj(profil, nume_feed):
-    """Numele marcajului unui ansamblu: prefixul felului si numele lui (fara prefix dublu: un nume care il are deja,
-    citit dintr-un buchet, ramane la fel; _curata_nume scoate „:” din nume, deci prefixul se pune dupa)."""
+    """Assembly marker name: type prefix and its name (no double prefix: a name that already has it, read from a
+    bouquet, remains the same; _curata_nume removes ":" from the name, so the prefix is placed after)."""
     prefix = PREFIX_MARCAJ[profil.tip]
     text = _text(nume_feed or '').strip()
     if text.startswith(prefix):
@@ -168,7 +168,7 @@ def nume_marcaj(profil, nume_feed):
 
 
 def nume_ansamblu(text_marcaj):
-    """Numele ansamblului dintr-un marcaj al nostru (fara „MUX DAB+: ” / „MUX DVB-T2: ”); altfel textul intreg."""
+    """Assembly name from one of our markers (without "MUX DAB+: " / "MUX DVB-T2: "); otherwise the full text."""
     text = _text(text_marcaj or '').strip()
     for prefix in PREFIX_MARCAJ.values():
         if text.startswith(prefix):
@@ -177,13 +177,13 @@ def nume_ansamblu(text_marcaj):
 
 
 def _porturi(profil):
-    """Portul curent al profilului si porturile vechi (referintele scrise de versiuni mai vechi in buchet)."""
+    """Current profile port and old ports (references written by older versions in the bouquet)."""
     f = getattr(profil, 'porturi_ref', None)
     return f() if f else (profil.port,)
 
 
 def _port_in(s, porturi, prefix):
-    """Primul port din `porturi` cu care sirul contine 127.0.0.1:<port><prefix> (codat %3a sau nu), altfel None."""
+    """First port from `porturi` where the string contains 127.0.0.1:<port><prefix> (encoded %3a or not), otherwise None."""
     for port in porturi:
         if ('%s%%3a%d%s' % (GAZDA, port, prefix)) in s or ('%s:%d%s' % (GAZDA, port, prefix)) in s:
             return port
@@ -191,34 +191,34 @@ def _port_in(s, porturi, prefix):
 
 
 def al_nostru(profil, ref):
-    """True daca referinta (sir sau eServiceReference.toString()) e un serviciu al acestui plugin."""
+    """True if the reference (string or eServiceReference.toString()) is a service of this plugin."""
     if not ref:
         return False
     return _port_in(_sir_ref(ref), _porturi(profil), profil.prefix_url) is not None
 
 
 def al_hds(ref):
-    """True daca referinta e a oricarui plugin hdsatelit (DAB sau T2, cu porturile din profil.py), nu doar a unuia."""
+    """True if the reference belongs to any hdsatelit plugin (DAB or T2, with ports from profil.py), not just one."""
     s = _sir_ref(ref or '').replace('%3A', '%3a')
     return any(_port_in(s, _porturi(p), p.prefix_url) is not None for p in (_profil.DAB, _profil.T2))
 
 
 def cheie_ref(ref):
-    """Referinta fara nume (primele 11 campuri), ca sa se compare doua referinte ale aceluiasi serviciu."""
+    """Reference without name (first 11 fields), to compare two references of the same service."""
     return ':'.join(_sir_ref(ref or '').replace('%3A', '%3a').split(':')[:11])
 
 
-# schemele adreselor de flux care pot ajunge decodate in campul caii al unei referinte
+# stream address schemes that can end up decoded in a reference's path field
 SCHEME_FLUX = ('http', 'https', 'rtsp', 'rtmp', 'rtp', 'udp')
 
 
 def repara_cale_decodata(ref):
-    """O referinta cu adresa decodata o data in plus, de pilda un sRef cu „%3a” pus intr-o adresa web fara sa fie scris
-    „%253a” (serverul web il primeste cu „:”): „...:0:0:0:http://127.0.0.1:8889/t2/f/0:Nume”. Citita asa, enigma2 ia
-    calea „http” si numele „//127.0.0.1:8889/t2/f/0:Nume”, iar toString() o da ca „...:http://127.0.0.1%3a8889/t2/f/
-    0%3aNume”; redarea cade, fiindca sursa e „http”. -> referinta cu calea codata ca la toString() (fiecare „:” din
-    adresa scris „%3a”) si numele dupa ea, sau None daca referinta nu are aceasta forma. Adresa se termina la primul
-    „:” de dupa gazda si port (un nume dat de enigma2 nu are „:” in el, iar caile noastre nu au)."""
+    """An extra decoded address reference, e.g., a sRef with "%3a" placed in a web address without writing "%253a" (the web server
+    receives it with ":"): "...:0:0:0:http://127.0.0.1:8889/t2/f/0:Name". Read this way, enigma2 takes the "http" path and the
+    name "//127.0.0.1:8889/t2/f/0:Name", and toString() returns it as "...:http://127.0.0.1%3a8889/t2/f/ 0%3aNume"; playback
+    fails because the source is "http". -> reference with the path encoded as in toString() (every ":" in the address written
+    as "%3a") and the name after it, or None if the reference does not have this form. The address ends at the first ":"
+    after the host and port (a name given by enigma2 does not have a ":" in it, and our paths do not)."""
     parti = _sir_ref(ref or '').split(':')
     if len(parti) < 12 or parti[10].lower() not in SCHEME_FLUX:
         return None
@@ -236,7 +236,7 @@ def repara_cale_decodata(ref):
         while k < len(rest) and rest[k].isdigit():
             k += 1
         if k > j + 1:
-            j = k                               # portul face parte din adresa
+            j = k                               # the port is part of the address
     sfarsit = rest.find(':', j)
     adresa = rest if sfarsit < 0 else rest[:sfarsit]
     nume = '' if sfarsit < 0 else rest[sfarsit + 1:]
@@ -245,7 +245,7 @@ def repara_cale_decodata(ref):
 
 
 def desparte_ref(profil, ref):
-    """-> (feed_id, al_doilea) din URL: al doilea e SID-ul (dab) sau PLP-ul (t2). None daca nu e al nostru."""
+    """-> (feed_id, al_doilea) from URL: the second is the SID (dab) or PLP (t2). None if it is not ours."""
     if not al_nostru(profil, ref):
         return None
     s = _sir_ref(ref).replace('%3a', ':').replace('%3A', ':')
@@ -257,15 +257,15 @@ def desparte_ref(profil, ref):
     bucati = rest.split(':', 1)[0].split('/')
     if len(bucati) < 2:
         return None
-    # „<SID>.ts” (sunetul DAB in TS, redat prin placa) e acelasi post ca „<SID>”
+    # "<SID>.ts" (DAB sound in TS, played via board) is the same channel as "<SID>"
     return bucati[0], _int(bucati[1].split('.', 1)[0], -1)
 
 
 def _url_cu_portul_curent(profil, url):
-    """Campul URL al unei referinte (http%3a//127.0.0.1%3a<port><prefix>..., cu %3a sau %3A) scris cu un port vechi
-    al profilului -> acelasi URL cu portul curent; restul (calea, ce urmeaza dupa ea) ramane. Altfel None.
-    Numai forma scrisa de plugin (127.0.0.1, url_codat): localhost sau adresa receptorului pe acelasi port nu sunt
-    socotite ale noastre (pot fi un serviciu strain, de pilda un modul de acces pe 8888), deci nu se rescriu."""
+    """URL field of a reference (http%3a//127.0.0.1%3a<port><prefix>..., with %3a or %3A) written with an old profile
+    port -> same URL with the current port; the rest (path, what follows it) remains. Otherwise None. Only
+    the form written by the plugin (127.0.0.1, url_codat): localhost or receiver address on the same port are not
+    counted as ours (they could be a foreign service, e.g., an access module on 8888), so they are not rewritten."""
     mic = url.replace('%3A', '%3a')
     for port in _porturi(profil)[1:]:
         vechi = 'http%%3a//%s%%3a%d%s' % (GAZDA, port, profil.prefix_url)
@@ -275,10 +275,10 @@ def _url_cu_portul_curent(profil, url):
 
 
 def _forma_dupa_cale(profil, parti):
-    """In forma TS (imaginea): campurile unui post DAB al profilului scris pentru 4097 (portul deja cel curent) trec
-    pe tipul 1 cu „<SID>.ts”. Numai URL-ul http%3a//127.0.0.1%3a<port>/dab/<feed>/<SID>, fara nimic dupa SID. Invers
-    nu se rescrie nimic: tipul 1 cu „.ts” se reda oriunde exista o sursa TS prin http (imaginea, alte imagini),
-    deci in forma LOAS o referinta TS ramane cum e. -> True daca s-a schimbat ceva."""
+    """In TS form (image): fields of a profile DAB channel written for 4097 (port already the current one) switch to
+    type 1 with "<SID>.ts". Only the URL http%3a//127.0.0.1%3a<port>/dab/<feed>/<SID>, with nothing after SID. Nothing
+    is rewritten backwards: type 1 with ".ts" plays wherever a TS source exists via http (image, other images),
+    so in LOAS form a TS reference remains as is. -> True if something changed."""
     if profil.tip != 'dab' or forma_dab(profil) != FORMA_TS or parti[0] not in ('1', '4097'):
         return False
     url = parti[10]
@@ -301,10 +301,10 @@ def _forma_dupa_cale(profil, parti):
 
 
 def _parti_curente(profil, parti):
-    """Campurile (lista de cel putin 11 siruri) ale unui post al profilului aduse la forma de acum: portul curent in
-    locul unui port vechi si, la DAB, tipul si capatul URL-ului dupa forma sunetului. -> True daca s-a schimbat ceva.
-    Se uita numai la primul camp si la campul URL (al 11-lea), deci o adresa straina, alt port sau alta cale nu se
-    ating."""
+    """Fields (list of at least 11 strings) of a profile channel brought to the current form: current port instead of an
+    old port and, for DAB, the type and URL end according to the sound format. -> True if something changed. Looks only
+    at the first field and the URL field (11th), so a foreign address, different port, or different path are not
+    touched."""
     schimbat = False
     nou = _url_cu_portul_curent(profil, parti[10])
     if nou is not None:
@@ -316,9 +316,9 @@ def _parti_curente(profil, parti):
 
 
 def ref_curenta(profil, ref):
-    """Referinta unui post al profilului scrisa cu un port vechi (profil.porturi_vechi) sau, in imagine, un post DAB
-    scris pentru 4097 -> acelasi post in forma de acum; campurile din mijloc, SID-ul, feed-ul si numele raman. None
-    daca nu e a profilului sau e deja in forma de acum."""
+    """Reference of a profile channel written with an old port (profil.porturi_vechi) or, in the image, a DAB channel
+    written for 4097 -> same channel in the current form; middle fields, SID, feed, and name remain. None if it is
+    not the profile's or is already in the current form."""
     parti = _sir_ref(ref or '').split(':')
     if len(parti) < 11:
         return None
@@ -327,25 +327,25 @@ def ref_curenta(profil, ref):
     return ':'.join(parti)
 
 
-# numele de dinainte de forma sunetului (0.1.10 - 0.2.0): numai portul
+# name before the sound format (0.1.10 - 0.2.0): port only
 ref_cu_portul_curent = ref_curenta
 
 
 def are_referinte_de_rescris(profil):
-    """Profilul poate avea in buchete referinte in alta forma decat cea de acum: porturi vechi, sau posturi DAB scrise
-    pentru 4097 cand forma de acum e TS (imaginea)."""
+    """The profile may have references in bouquets in a different form than the current one: old ports, or DAB channels written
+    for 4097 when the current form is TS (image)."""
     return bool(tuple(getattr(profil, 'porturi_vechi', ()))) or (profil.tip == 'dab' and forma_dab(profil) == FORMA_TS)
 
 
 def rescrie_referinte_vechi(profil, director=None):
-    """In buchetele utilizatorului (userbouquet.*.tv / .radio din director) referintele posturilor profilului scrise
-    cu un port vechi primesc portul curent, iar la DAB tipul si capatul URL-ului dupa forma sunetului de acum
-    (ref_curenta). Se schimba numai primul camp si campul URL al acelor randuri #SERVICE; restul fisierului
-    (#DESCRIPTION, ordinea, randurile straine, alte adrese http, sfarsiturile de rand, numele in orice codare) ramane
-    octet cu octet. Scriere atomica, numai pentru fisierele schimbate. Blocant: din fir, sub zavorul scrierilor.
-    Un dosar care nu se poate lista, sau un buchet care nu se poate citi ori scrie, arunca eroarea (IOError /
-    OSError) dupa ce celelalte buchete au trecut; apelantul nu pune atunci semnul trecerii, deci rescrierea se reia la
-    pornirea urmatoare. -> numele fisierelor rescrise."""
+    """In user bouquets (userbouquet.*.tv / .radio in directory), profile channel references written with an old port
+    receive the current port, and for DAB, the URL type and suffix are updated to the current sound format
+    (ref_curenta). Only the first field and the URL field of those #SERVICE lines are changed; the rest of
+    the file (#DESCRIPTION, order, foreign lines, other http addresses, line endings, names in any encoding) remains
+    byte-for-byte. Atomic write, only for changed files. Blocking: from thread, under write lock. A directory
+    that cannot be listed, or a bouquet that cannot be read or written, throws an error (IOError / OSError)
+    after the other bouquets have been processed; the caller then does not set the completion flag, so rewriting resumes
+    at the next boot. -> names of rewritten files."""
     if not are_referinte_de_rescris(profil):
         return []
     director = director or DIRECTOR_ENIGMA2
@@ -368,7 +368,7 @@ def rescrie_referinte_vechi(profil, director=None):
         linii = date.split(b'\n')
         schimbat = False
         for i, linie in enumerate(linii):
-            # „#SERVICE: ” (editoare vechi) e citita de enigma2 ca „#SERVICE ” (lib/dvb/db.cpp); prefixul ramane
+            # “#SERVICE: ” (old editors) is read by enigma2 as “#SERVICE ” (lib/dvb/db.cpp); the prefix remains.
             prefix = b'#SERVICE: ' if linie.startswith(b'#SERVICE: ') else b'#SERVICE '
             if not linie.startswith(prefix) or cauta not in linie:
                 continue
@@ -383,7 +383,7 @@ def rescrie_referinte_vechi(profil, director=None):
             schimbat = True
         if schimbat:
             try:
-                # un buchet care e legatura simbolica (spre un disc) ramane legatura: se scrie tinta ei
+                # A bouquet that is a symbolic link (to a disk) remains a link: its target is written.
                 scrie_atomic(os.path.realpath(cale), b'\n'.join(linii))
             except (IOError, OSError) as e:
                 cazute.append((n, e))
@@ -399,18 +399,18 @@ def rescrie_referinte_vechi(profil, director=None):
     return rescrise
 
 
-# numele de dinainte de forma sunetului (0.1.10 - 0.2.0): numai portul
+# name before the sound format (0.1.10 - 0.2.0): port only
 rescrie_porturi_vechi = rescrie_referinte_vechi
 
 
 def redenumeste_marcajele(profil, director=None):
-    """Marcajele ansamblurilor din buchetul profilului scrise de versiunile vechi cu numele gol al ansamblului
-    („DR Deutschland”) primesc numele de acum („MUX DAB+: DR Deutschland”, nume_marcaj), pe loc: aceeasi referinta,
-    deci fara dubluri. #DESCRIPTION egal cu numele vechi se schimba si el; unul schimbat de om ramane. Numai
-    marcajele noastre (1:64:4844xxxx) din buchetul nostru; restul fisierului ramane octet cu octet. Un marcaj care are
-    deja prefixul nu se atinge, deci o trecere in plus nu schimba nimic. Scriere atomica. Blocant: din fir, sub
-    zavorul scrierilor. Un buchet care exista dar nu se poate citi sau scrie arunca eroarea (IOError / OSError).
-    -> True daca s-a scris ceva."""
+    """Group markers in the profile bouquet written by old versions with an empty group name (“DR Deutschland”)
+    receive the current name (“MUX DAB+: DR Deutschland”, nume_marcaj), in place: same reference, so no duplicates.
+    #DESCRIPTION equal to the old name is also changed; one changed by the user remains. Only our markers
+    (1:64:4844xxxx) from our bouquet; the rest of the file remains byte-for-byte. A marker that already has the
+    prefix is not touched, so an extra pass changes nothing. Atomic write. Blocking: from thread, under write
+    lock. A bouquet that exists but cannot be read or written throws an error (IOError / OSError). -> True
+    if something was written."""
     cale = os.path.join(director or DIRECTOR_ENIGMA2, profil.buchet)
     if not os.path.exists(cale):
         return False
@@ -445,7 +445,7 @@ def redenumeste_marcajele(profil, director=None):
     return True
 
 
-# ---------------------------------------------------------------- serviciile invatate
+# ---------------------------------------------------------------- learned services
 def cale_servicii(profil, director=None):
     return os.path.join(director or profil.director, 'servicii.json')
 
@@ -483,7 +483,7 @@ def _servicii_curate(profil, lista):
 
 
 def salveaza_servicii(profil, feed_id, lista, director=None):
-    """Tine minte posturile/serviciile unui feed. -> True daca s-a schimbat ceva."""
+    """Remember the stations/services of a feed. -> True if something changed."""
     toate = citeste_servicii(profil, director)
     noi = _servicii_curate(profil, lista)
     if not noi:
@@ -501,21 +501,25 @@ SUFIX_BISS = ' (BISS)'
 
 
 def copie_din_lista(feed, servicii):
-    """Serviciile tinute minte ale unui feed sunt o copie a programelor scrise in lista, nu posturi citite din flux?
-    Scanarea pune in servicii.json programele listei (scanare.stiute), cu numele din lista, care la fluxurile BISS se
-    termina in SUFIX_BISS; invatarea din flux (pornire._memoreaza_servicii) scrie numele din SDT, fara sufix. O copie
-    veche ramane in urma listei din imagine (programele noi ale unui flux, un canal mutat), deci lista de acum castiga."""
+    """Are the remembered services of a feed a copy of the programs written in the list, or stations read from the stream?
+    Scanning puts the list programs into servicii.json (scanare.stiute), with the name from the list, which for BISS streams
+    ends in SUFIX_BISS; learning from the stream (pornire._memoreaza_servicii) writes the name from the SDT, without the
+    suffix. An old copy lags behind the image list (new programs of a stream, a moved channel), so the current list wins."""
     if not feed.get('programe') or not servicii:
         return False
+    if feed.get('fel') == 'abertis' and feed.get('stare_verificare') == 'criptat':
+        from .liste import copie_fta_abertis
+        if copie_fta_abertis(feed, servicii):
+            return True
     nume = [s.get('nume') for s in servicii if isinstance(s, dict)]
     return bool(nume) and all(_text(n or '').endswith(SUFIX_BISS) for n in nume)
 
 
 def servicii_feed(profil, feed, memorate, stb=None, tp=None, prinse=None):
-    """Serviciile unui feed: cele invatate de receptor (servicii.json), altfel cele publicate pe stb.hdsatelit.com
-    (servicii-stb.json), altfel programele scrise in lista (`programe`), aceste doua numai cand receptorul prinde
-    transponderul feed-ului (`prinse`), altfel cele din lista (posturi / servicii). O copie a programelor listei tinuta
-    minte de la o scanare sau publicata pe stb (copie_din_lista) lasa locul programelor din lista de acum."""
+    """Services of a feed: those learned by the receiver (servicii.json), otherwise those published on stb.hdsatelit.com
+    (servicii-stb.json), otherwise the programs written in the list (`programe`), these two only when the receiver locks
+    the feed transponder (`prinse`), otherwise those from the list (stations / services). A copy of the list programs
+    remembered from a scan or published on stb (copie_din_lista) gives way to the programs from the current list."""
     din_cache = (memorate.get(_curata_id(feed.get('id'))) or {}).get('servicii')
     if din_cache:
         return _servicii_curate(profil, feed.get('programe') if copie_din_lista(feed, din_cache) else din_cache)
@@ -529,9 +533,9 @@ def servicii_feed(profil, feed, memorate, stb=None, tp=None, prinse=None):
     return _servicii_curate(profil, feed.get('posturi') or feed.get('servicii'))
 
 
-# ---------------------------------------------------------------- posturile publicate pe stb.hdsatelit.com
-# servicii.json de langa frecvente.json pe stb (liste.descarca_servicii) se tine separat de servicii.json al
-# receptorului: acela e ce a invatat receptorul insusi si castiga mereu
+# ---------------------------------------------------------------- channels published on stb.hdsatelit.com
+# servicii.json next to frecvente.json on the stb (liste.descarca_servicii) are kept separate from the receiver's
+# servicii.json: that is what the receiver itself learned and it always wins
 FISIER_SERVICII_STB = 'servicii-stb.json'
 
 
@@ -540,7 +544,7 @@ def cale_servicii_stb(profil, director=None):
 
 
 def citeste_servicii_stb(profil, director=None):
-    """{id feed: {'servicii': [...], 'cheie': {...}}} din servicii-stb.json; {} daca lipseste sau e stricat."""
+    """{feed id: {'servicii': [...], 'cheie': {...}}} from servicii-stb.json; {} if missing or corrupted."""
     try:
         with open(cale_servicii_stb(profil, director), 'rb') as f:
             date = json.loads(f.read(2 * 1024 * 1024).decode('utf-8'))
@@ -551,8 +555,8 @@ def citeste_servicii_stb(profil, director=None):
 
 
 def _cheie_potrivita(profil, cheie, feed, tp):
-    """Cheia publicata a unui feed (pozitie, frecventa, pol, is_id, pid, fel, ip/port la EDI, plp la T2) e a feed-ului
-    din lista, pe transponderul lui (toleranta de frecventa ca la unirea listelor)?"""
+    """Is the published key of a feed (position, frequency, pol, is_id, pid, type, ip/port for EDI, plp for T2) that of
+    the feed in the list, on its transponder (frequency tolerance as in list merging)?"""
     if not isinstance(cheie, dict):
         return False
     from . import liste
@@ -567,8 +571,8 @@ def _cheie_potrivita(profil, cheie, feed, tp):
 
 
 def servicii_stb_pentru(profil, feed, tp, stb):
-    """Posturile publicate pentru un feed: intai dupa id (id-ul publicat = cel din lista incorporata), apoi dupa cheie
-    (pe un receptor care a scanat, id-ul local al aceluiasi feed e altul, de pilda det_edi_...)."""
+    """Stations published for a feed: first by id (published id = the one in the embedded list), then by key (on a
+    receiver that has scanned, the local id of the same feed is different, e.g., det_edi_...)."""
     d = stb.get(_curata_id(feed.get('id')))
     if not (isinstance(d, dict) and d.get('servicii')):
         d = None
@@ -580,8 +584,8 @@ def servicii_stb_pentru(profil, feed, tp, stb):
 
 
 def prins(tp, prinse):
-    """Transponderul unui feed e prins de acest receptor? `prinse`: cheile din transpondere_prinse (None = nu se
-    stie, deci nu)."""
+    """Is the feed's transponder caught by this receiver? `prinse`: keys in transpondere_prinse (None =
+    unknown, so no)."""
     if not prinse:
         return False
     from . import tuner
@@ -593,9 +597,9 @@ def prins(tp, prinse):
 
 
 def transpondere_prinse(profil, director_date=None, cale_lamedb=None):
-    """Transponderele de satelit pe care acest receptor le-a prins el insusi: cele din lista lui de canale (lamedb, fara
-    purtatorii nostri) si cele ale feed-urilor gasite de scanarea lui (scanate.json). -> set de (pozitie, kHz, pol,
-    is_id). Un feed de pe alt transponder (alt fascicul, alt satelit) nu primeste posturi publicate in buchet."""
+    """Satellite transponders that this receiver has locked itself: those in its channel list (lamedb, without our carriers)
+    and those of the feeds found by its scan (scanate.json). -> set of (position, kHz, pol, is_id). A feed from another
+    transponder (different beam, different satellite) does not receive published stations in the bouquet."""
     from . import lamedb, liste, tuner
     rez = set(lamedb.transpondere_receptor(cale_lamedb))
     scanate = liste.citeste_json(os.path.join(director_date or profil.director, liste.FISIER['scanat']), profil.tip)
@@ -605,12 +609,12 @@ def transpondere_prinse(profil, director_date=None, cale_lamedb=None):
     return rez
 
 
-# ---------------------------------------------------------------- scriere
+# ---------------------------------------------------------------- write
 def scrie_atomic(cale, octeti):
     director = os.path.dirname(cale) or '.'
     if not os.path.isdir(director):
         os.makedirs(director)
-    # pid + fir: scrierile din firele de fundal nu isi calca fisierul temporar
+    # pid + thread: writes from background threads do not overwrite their temporary file.
     tmp = '%s.tmp%d_%d' % (cale, os.getpid(), threading.current_thread().ident or 0)
     try:
         with open(tmp, 'wb') as f:
@@ -639,13 +643,13 @@ def _citeste_text(cale):
 
 
 def _octeti_text(text):
-    """Buchetele vechi raman octet cu octet la adaugarea unui rand."""
+    """Old bouquets remain byte-for-byte when adding a line."""
     return compat.text_nativ(text) if compat.PY2 else text.encode('utf-8', 'surrogateescape')
 
 
 def _ref_din_linie(linie):
-    """Referinta dintr-un rand „#SERVICE <ref>” sau „#SERVICE: <ref>” (forma veche a unor editoare de pe PC, citita de
-    enigma2 la fel: lib/dvb/db.cpp)."""
+    """Reference from a “#SERVICE <ref>” or “#SERVICE: <ref>” line (old format of some PC editors, read by enigma2
+    the same way: lib/dvb/db.cpp)."""
     if linie.startswith('#SERVICE: '):
         return linie[len('#SERVICE: '):].strip()
     if linie.startswith('#SERVICE '):
@@ -654,7 +658,7 @@ def _ref_din_linie(linie):
 
 
 def _cheie(linie_service):
-    """Cheia unei intrari: referinta fara nume. Pentru URL-uri, pana la sfarsitul URL-ului."""
+    """Key of an entry: reference without name. For URLs, up to the end of the URL."""
     ref = _ref_din_linie(linie_service)
     parti = ref.split(':')
     if len(parti) > 11:
@@ -663,8 +667,8 @@ def _cheie(linie_service):
 
 
 def _nume_din(linie_service):
-    """Numele scris in randul SERVICE (dupa al 11-lea camp); la o adresa decodata o data in plus de un editor, numele
-    de dupa adresa (repara_cale_decodata), nu bucata de adresa."""
+    """Name written in the SERVICE line (after the 11th field); for an address decoded once more by an editor, the name
+    after the address (repara_cale_decodata), not the address part."""
     ref = _ref_din_linie(linie_service)
     ref = repara_cale_decodata(ref) or ref
     parti = ref.split(':')
@@ -672,7 +676,7 @@ def _nume_din(linie_service):
 
 
 def _text_descriere(descriere):
-    """Textul unui rand „#DESCRIPTION <text>” (sau „#DESCRIPTION: <text>”); None fara rand."""
+    """Text of a “#DESCRIPTION <text>” line (or “#DESCRIPTION: <text>”); None if no line."""
     if descriere is None:
         return None
     if descriere.startswith('#DESCRIPTION: '):
@@ -681,16 +685,16 @@ def _text_descriere(descriere):
 
 
 def _decodeaza_nume(text):
-    """Numele din randul SERVICE asa cum il arata enigma2: scris de ea (eServiceReference::encode, „:” ca %3a, „%” ca
-    %25) sau in clar de un editor de pe PC."""
+    """Name from the SERVICE line as shown by enigma2: written by it (eServiceReference::encode, “:” as %3a, “%” as
+    %25) or in plain text by a PC editor."""
     return _text(text or '').replace('%3A', ':').replace('%3a', ':').replace('%25', '%')
 
 
 def _cheie_normala(profil, linie):
-    """BEP0612A (07.12.2026): cheia unui rand de buchet in forma in care o scrie imaginea, oricum l-a scris un editor de
-    pe PC sau enigma2: „#SERVICE: ”, hex mic sau cu zerouri in fata, %3A, adresa decodata o data in plus
-    (repara_cale_decodata), port vechi sau alta forma a sunetului DAB (_cheie_curenta). Altfel un rand al nostru rescris
-    de editor nu se mai potrivea: iesea din buchet si intra iar la coada feed-ului, fara ordinea si numele date de om."""
+    """BEP0612A (07.12.2026): key of a bouquet line in the format written by the image, regardless of how it was written by a PC
+    editor or enigma2: “#SERVICE: ”, lowercase hex or with leading zeros, %3A, address decoded once more
+    (repara_cale_decodata), old port or other DAB sound format (_cheie_curenta). Otherwise, a line of ours rewritten by an editor would
+    no longer match: it would exit the bouquet and re-enter at the end of the feed, without the order and names given by the user."""
     ref = _ref_din_linie(linie)
     ref = repara_cale_decodata(ref) or ref
     parti = ref.split(':')
@@ -706,8 +710,8 @@ def _cheie_normala(profil, linie):
 
 
 def _intrari(text):
-    """Textul unui userbouquet -> (nume, [[linie_service, linie_description_sau_None], ...]). Si randurile
-    „#SERVICE: ” / „#DESCRIPTION: ” ale editoarelor vechi, pe care enigma2 le citeste la fel."""
+    """Text of a userbouquet -> (name, [[linie_service, linie_description_sau_None], ...]). And the
+    "#SERVICE: " / "#DESCRIPTION: " lines of old editors, which enigma2 reads the same way."""
     nume, intrari = None, []
     for linie in (text or '').splitlines():
         linie = linie.rstrip('\r')
@@ -721,8 +725,8 @@ def _intrari(text):
 
 
 def _cheie_curenta(profil, cheie):
-    """Cheia unei intrari scrise cu un port vechi sau, la DAB, in alta forma a sunetului -> cheia aceluiasi post in
-    forma de acum (ref_curenta); altfel neschimbata."""
+    """Key of an entry written with an old port or, for DAB, in another sound format -> key of the same station in the
+    current format (ref_curenta); otherwise unchanged."""
     nou = ref_curenta(profil, cheie.replace('%3A', '%3a'))
     return nou if nou is not None else cheie
 
@@ -734,9 +738,9 @@ def _e_marcaj_nostru(cheie):
 
 
 def nume_afisate(servicii):
-    """Numele de aratat ale serviciilor unui feed, in aceeasi ordine. Un nume purtat de mai multe servicii ale
-    aceluiasi feed (un multiplex poate da in SDT acelasi nume tuturor programelor) primeste SID-ul dupa el, ca
-    intrarile sa se poata deosebi in lista de canale."""
+    """Display names of a feed's services, in the same order. A name carried by multiple services of the same
+    feed (a multiplex may provide the same name for all programs in the SDT) receives the SID after it, so that
+    entries can be distinguished in the channel list."""
     numar = {}
     for s in servicii:
         numar[s['nume']] = numar.get(s['nume'], 0) + 1
@@ -744,8 +748,8 @@ def nume_afisate(servicii):
 
 
 def _fara_dubluri_in_feed(servicii):
-    """Serviciile unui multiplex DVB-T2 fara cele cu acelasi nume si acelasi tip ca unul de dinainte (MX-7 da 12 SID-uri
-    „DSNS Informed”, acelasi program): ramane primul. Acelasi nume pe tipuri diferite ramane (nume_afisate)."""
+    """Services of a DVB-T2 multiplex excluding those with the same name and type as a previous one (MX-7 gives 12 “DSNS
+    Informed” SIDs, same program): the first one remains. The same name on different types remains (nume_afisate)."""
     rez, vazute = [], set()
     for s in servicii:
         k = (s['nume'], s.get('tip'))
@@ -757,9 +761,9 @@ def _fara_dubluri_in_feed(servicii):
 
 
 def _feeduri_de_pus(profil, lista, memorate, stb, prinse, abertis):
-    """[(tp, feed, servicii)] ale buchetului, in ordinea listei, fara dublurile intre pozitii: acelasi nume de
-    multiplex cu aceleasi servicii pe alt transponder intra o singura data (cel de pe un transponder prins, altfel
-    primul). abertis: True = numai felul abertis (buchetul lor), False = fara el, None = toate."""
+    """[(tp, feed, services)] of the bouquet, in list order, without duplicates between positions: the same multiplex
+    name with the same services on another transponder enters only once (the one on a locked transponder, otherwise
+    the first). abertis: True = only abertis type (their bouquet), False = without it, None = all."""
     rez = []
     for tp in lista.get('transpondere', []):
         for feed in tp.get('feeduri', []):
@@ -785,8 +789,8 @@ def _feeduri_de_pus(profil, lista, memorate, stb, prinse, abertis):
 
 
 def intrari_noi(profil, lista, memorate, stb=None, prinse=None, abertis=None):
-    """Lista unita de feed-uri -> [(feed_id, cheie, linie_service, nume)] in ordinea listei. abertis: True = numai
-    fluxurile de pe 30W (buchetul lor); None = la DVB-T2 toate celelalte, la DAB toate."""
+    """Unified feed list -> [(feed_id, key, linie_service, name)] in list order. abertis: True = only
+    streams on 30W (their bouquet); None = at DVB-T2 all others, at DAB all."""
     if abertis is None and profil.tip == 't2':
         abertis = False
     rez = []
@@ -806,7 +810,7 @@ def intrari_noi(profil, lista, memorate, stb=None, prinse=None, abertis=None):
 
 
 def _e_marcaj(cheie):
-    """Orice marcaj (steagul isMarker in al doilea camp), al nostru sau pus de om ori de un editor."""
+    """Any marker (isMarker flag in the second field), ours or set by a human or an editor."""
     parti = cheie.split(':')
     try:
         return len(parti) > 2 and int(parti[1]) & 64 == 64
@@ -815,12 +819,12 @@ def _e_marcaj(cheie):
 
 
 def _nume_omului(linie, descriere, nume, scris, revendicat=False):
-    """BEP0612A: numele dat de om (din meniu sau dintr-un editor de pe PC) unei intrari a noastre, sau None cand ramane
-    numele imaginii. enigma2 arata #DESCRIPTION daca exista, altfel numele din randul SERVICE; un editor poate scrie
-    numele nou in amandoua. scris = numele pus de imagine data trecuta (buchete-scrise.json): un nume diferit si de el,
-    si de cel de acum, e al omului; asa trece si schimbarea limbii (numele vechi al imaginii se inlocuieste). Fara stare
-    (prima refacere dupa actualizare) ramane regula de dinainte: #DESCRIPTION diferit de numele din randul SERVICE si de
-    numele imaginii. Un marcaj recuperat (renumerotat de editor) cu alt nume decat al imaginii e redenumit de om."""
+    """BEP0612A: name given by a human (from menu or PC editor) to an entry of ours, or None when the image name remains.
+    enigma2 shows #DESCRIPTION if it exists, otherwise the name from the SERVICE line; an editor can write the new name
+    in both. written = name set by the image last time (buchete-scrise.json): a name different from both it and the current
+    one is the user's; this is how language changes pass through (the old image name is replaced). Without state (first
+    rebuild after update), the previous rule remains: #DESCRIPTION different from the name in the SERVICE line and the image
+    name. A recovered marker (renumbered by editor) with a name other than the image's is renamed by the user."""
     din_rand = _decodeaza_nume(_nume_din(linie)).strip()
     din_desc = _text_descriere(descriere)
     din_desc = None if din_desc is None else _text(din_desc)
@@ -837,12 +841,12 @@ def _nume_omului(linie, descriere, nume, scris, revendicat=False):
 
 
 def _revendica_marcaje(profil, vechi, chei_vechi, noi, dupa_cheie, scrise):
-    """BEP0612A: marcajele noastre renumerotate de un editor de pe PC (1:64:1, 1:64:2, ... cu numele in clar, ca in
-    buchetul lui willi21) -> {indicele randului vechi: cheia marcajului nostru}. Un marcaj strain e al nostru cand
-    marcajul feed-ului lipseste din buchet si (a) are numele lui (cel de acum sau cel scris data trecuta) sau (b) sta chiar
-    inaintea unui serviciu al feed-ului. Altfel refacerea il lasa ca rand al omului si mai punea o data marcajul nostru,
-    dupa serviciile feed-ului (dublura)."""
-    lipsa = {}           # cheia marcajului nostru lipsa din buchet -> feed
+    """BEP0612A: our markers renumbered by a PC editor (1:64:1, 1:64:2, ... with plain name, like in the willi21
+    bouquet) -> {old line index: our marker key}. A foreign marker is ours when the feed marker is missing
+    from the bouquet and (a) has its name (the current one or the one written last time) or (b) sits right before
+    a service of the feed. Otherwise, the rebuild leaves it as a user line and would add our marker again, after
+    the feed services (duplicate)."""
+    lipsa = {}           # key of our marker missing from the bouquet -> feed
     dupa_nume = {}
     for fid, cheie, _linie, nume in noi:
         if _e_marcaj_nostru(cheie) and cheie not in chei_vechi:
@@ -873,16 +877,16 @@ def _revendica_marcaje(profil, vechi, chei_vechi, noi, dupa_cheie, scrise):
 
 
 def compune(profil, text_vechi, noi, nume_buchet=None, scrise=None, stare=None):
-    """Textul nou al buchetului. Pastreaza ordinea si intrarile utilizatorului.
+    """New text of the bouquet. Preserves user order and entries.
 
-    BEP0612A (07.12.2026, AS568, willi21): scrise = {cheie: numele imaginii} cu intrarile scrise de refacerile de
-    dinainte (citeste_scrise), sau None (fara stare: tot ce lipseste se pune, ca pana acum). O intrare a noastra scrisa o
-    data si lipsa acum din buchet a fost scoasa de om (din meniu, din editorul imaginii, din DreamboxEdit sau
-    E-Channelizer): nu se mai pune; intrarile noi ale feed-urilor se pun ca inainte. stare (dict) primeste ce trebuie
-    tinut minte dupa refacere: intrarile din buchet si cele scoase de om, cu numele imaginii; o intrare care nu mai e in
-    feed iese si din stare (daca revine in feed, se pune iar). Randurile rescrise de un editor se recunosc dupa cheia
-    normalizata (_cheie_normala), marcajele renumerotate dupa nume sau loc (_revendica_marcaje), iar numele dat de om
-    (scris de editor in randul SERVICE si/sau in #DESCRIPTION) ramane in #DESCRIPTION (_nume_omului)."""
+    BEP0612A (07.12.2026, AS568, willi21): written = {key: image name} with entries written by previous rebuilds
+    (citeste_scrise), or None (no state: everything missing is added, as before). An entry of ours written once and now missing
+    from the bouquet was removed by the user (from menu, image editor, DreamboxEdit, or E-Channelizer): it is no
+    longer added; new feed entries are added as before. state (dict) receives what must be remembered after rebuild:
+    entries from the bouquet and those removed by the user, with the image name; an entry no longer in the feed also exits
+    the state (if it returns to the feed, it is added again). Lines rewritten by an editor are recognized by the normalized
+    key (_cheie_normala), markers renumbered by name or location (_revendica_marcaje), and the name given by the user
+    (written by editor in SERVICE line and/or #DESCRIPTION) remains in #DESCRIPTION (_nume_omului)."""
     _, vechi = _intrari(text_vechi)
     dupa_cheie = dict((cheie, (fid, linie, nume)) for fid, cheie, linie, nume in noi)
     if scrise is not None:
@@ -892,21 +896,21 @@ def compune(profil, text_vechi, noi, nume_buchet=None, scrise=None, stare=None):
     chei_vechi = [_cheie_normala(profil, linie) for linie, _d in vechi]
     revendicate = _revendica_marcaje(profil, vechi, set(chei_vechi), noi, dupa_cheie, scrise)
     folosite = set()
-    rez = []          # [(feed_id sau None, linie, descriere)]
+    rez = []          # [(feed_id or None, line, description)]
     for i, (linie, descriere) in enumerate(vechi):
-        cheie = revendicate.get(i, chei_vechi[i])  # port vechi, alta forma DAB, forma unui editor: locul si numele raman
+        cheie = revendicate.get(i, chei_vechi[i])  # old port, other DAB format, editor format: location and name remain
         nostru = i in revendicate or al_nostru(profil, cheie) or _e_marcaj_nostru(cheie)
         if not nostru:
             rez.append((None, linie, descriere))
             continue
         if cheie not in dupa_cheie or cheie in folosite:
-            continue   # feed-ul sau postul nu mai exista
+            continue   # feed or station no longer exists
         fid, linie_noua, nume = dupa_cheie[cheie]
         folosite.add(cheie)
         stare[cheie] = nume
         al_omului = _nume_omului(linie, descriere, nume, scrise.get(cheie) if scrise else None, i in revendicate)
         if al_omului:
-            # redenumit de om: ramane in #DESCRIPTION (enigma2 il arata pe el); randul SERVICE ramane in forma imaginii
+            # renamed by user: remains in #DESCRIPTION (enigma2 shows it); SERVICE line remains in image format
             desc = '#DESCRIPTION %s' % al_omului
         else:
             desc = '#DESCRIPTION %s' % nume
@@ -915,7 +919,7 @@ def compune(profil, text_vechi, noi, nume_buchet=None, scrise=None, stare=None):
         if cheie in folosite:
             continue
         if scrise is not None and cheie in scrise:
-            stare[cheie] = scrise[cheie]          # scos de om: nu revine, dar se tine minte
+            stare[cheie] = scrise[cheie]          # removed by user: does not return, but is remembered
             continue
         folosite.add(cheie)
         stare[cheie] = nume
@@ -926,14 +930,14 @@ def compune(profil, text_vechi, noi, nume_buchet=None, scrise=None, stare=None):
                 break
         rez.insert(loc, (fid, linie, '#DESCRIPTION %s' % nume))
     if scrise:
-        # scoase de om si lipsa o vreme si din feed (transponder neprins la o scanare, lista fara posturile publicate): raman
-        # tinute minte, altfel la refacerea urmatoare cu feed-ul intreg ar reveni. Ce era in buchet si a iesit din feed
-        # (l-a scos imaginea, nu omul) se uita, deci revine cand reapare.
+        # removed by user and missing for a while from the feed (transponder not locked at a scan, list without published stations): remain
+        # remembered, otherwise they would return at the next rebuild with the full feed. What was in the bouquet and exited the feed
+        # (removed by image, not user) is forgotten, so it returns when it reappears.
         in_buchet = set(chei_vechi) | set(revendicate.values())
         for cheie, nume_scris in scrise.items():
             if cheie not in stare and cheie not in in_buchet:
                 stare[cheie] = nume_scris
-    # numele buchetului in limba receptorului (la schimbarea limbii buchetul se reface: imagine.py, SEMN_LIMBA)
+    # bouquet name in the receiver's language (on language change the bouquet is rebuilt: imagine.py, SEMN_LIMBA)
     linii = ['#NAME %s' % (nume_buchet or _tr(profil.nume_buchet))]
     for _, linie, desc in rez:
         linii.append(linie)
@@ -948,7 +952,7 @@ def linie_index(profil, fisier=None):
 
 
 def asigura_index(profil, director, fisier=None):
-    """Adauga buchetul in bouquets.radio / bouquets.tv doar daca lipseste. -> True daca a scris."""
+    """Add bouquet to bouquets.radio / bouquets.tv only if missing. -> True if written."""
     cale = os.path.join(director, profil.index_buchete)
     text = _citeste_text(cale)
     if text is not None and ('"%s"' % (fisier or profil.buchet)) in text:
@@ -963,8 +967,8 @@ def asigura_index(profil, director, fisier=None):
 
 
 def scoate_din_index(profil, director, fisier):
-    """Scoate din indexul profilului (bouquets.radio / bouquets.tv) randurile care trimit la `fisier`; restul ramane
-    octet cu octet. -> True daca a scris."""
+    """Remove from the profile index (bouquets.radio / bouquets.tv) the lines that point to `fisier`; the rest remains
+    byte by byte. -> True if written."""
     cale = os.path.join(director, profil.index_buchete)
     text = _citeste_text(cale)
     semn = 'FROM BOUQUET "%s"' % fisier
@@ -978,9 +982,9 @@ def scoate_din_index(profil, director, fisier):
     return True
 
 
-# RPA0612A (AS568, willi21, DM920, 06.12.2026): semnul (in dosarul de date al profilului) ca buchetul a fost pus o data
-# in lista de canale; acelasi nume ca imagine.SEMN_BUCHET pentru buchetul principal, „buchet-pus.<fisier>" pentru
-# celelalte (Abertis)
+# RPA0612A (AS568, willi21, DM920, 06.12.2026): sign (in profile data folder) that the bouquet has been added
+# to the channel list once; same name as image.SEMN_BUCHET for main bouquet, “buchet-pus.<file>" for
+# others (Abertis)
 SEMN_PUS = 'buchet-pus'
 
 
@@ -990,16 +994,31 @@ def _semn_pus(profil, fisier, director_date=None):
 
 
 def scos_de_om(profil, director, fisier, director_date=None):
-    """True cand buchetul a fost pus o data in lista de canale (semnul) si acum lipseste din bouquets.tv / bouquets.radio:
-    omul l-a scos (din meniu, din editorul de canale al imaginii sau din DreamboxEdit / E-Channelizer). Atunci nici
-    scanarea (si cea a tuturor satelitilor), nici descarcarea zilnica a listei, nici pornirea nu-l mai scriu si nu-l mai
-    pun inapoi; il readuce numai omul, cu ALBASTRU „Refa buchetele" din ecranul DAB+ / DVB-T2 din satelit."""
+    """True when the bouquet has been added to the channel list once (the sign) and is now missing from bouquets.tv /
+    bouquets.radio: the user removed it (from menu, image channel editor, or DreamboxEdit / E-Channelizer). Then
+    neither the scan (nor the all-satellite scan), nor the daily list download, nor boot will write it or put it back;
+    only the user brings it back, with BLUE “Rebuild bouquets” from the DAB+ / DVB-T2 satellite screen."""
     if not os.path.exists(_semn_pus(profil, fisier, director_date)):
         return False
     text = _citeste_text(os.path.join(director, profil.index_buchete))
     if isinstance(text, bytes):
         text = text.decode('utf-8', 'replace')
     return not (text and ('"%s"' % fisier) in text)
+
+
+def marcheaza_inainte_de_stergere(director, fisier):
+    """Imported and older lists can contain a bouquet without its first-scan marker.
+
+    Record that it existed before unlinking it. The index still decides whether
+    it was removed, so a failed edit or a restore keeps the bouquet active.
+    """
+    if fisier == _profil.DAB.buchet:
+        profil = _profil.DAB
+    elif fisier in (_profil.T2.buchet, BUCHET_ABERTIS):
+        profil = _profil.T2
+    else:
+        return
+    _pune_semn(profil, fisier, os.path.join(director, os.path.basename(profil.director)))
 
 
 def _pune_semn(profil, fisier, director_date=None):
@@ -1014,9 +1033,9 @@ def _pune_semn(profil, fisier, director_date=None):
         jurnal.eroare(profil.eticheta, 'semnul buchetului %s' % fisier)
 
 
-# BEP0612A (07.12.2026): intrarile (canale si marcaje) scrise de imagine in fiecare buchet al profilului, cu numele pus
-# de imagine: {fisier: {cheie: nume}}, in dosarul de date al profilului. O intrare scrisa o data si scoasa de om nu mai
-# revine la refacere (compune); ALBASTRU „Refa buchetele" (readuce=True) incepe din nou.
+# BEP0612A (07.12.2026): entries (channels and markers) written by the image in each profile bouquet, with the name set
+# by the image: {file: {key: name}}, in the profile data folder. An entry written once and removed by the user does
+# not return on rebuild (compune); BLUE “Rebuild bouquets” (readuce=True) starts over.
 FISIER_SCRISE = 'buchete-scrise.json'
 
 
@@ -1034,14 +1053,14 @@ def _citeste_toate_scrise(profil, director_date=None):
 
 
 def citeste_scrise(profil, fisier, director_date=None):
-    """{cheie: nume} scrise de imagine in `fisier` la refacerile de dinainte, sau None daca nu se stie (fisier de stare
-    lipsa sau stricat, buchet niciodata scris cu aceasta versiune)."""
+    """{key: name} written by the image in `fisier` during previous rebuilds, or None if unknown (missing or
+    corrupted state file, bouquet never written with this version)."""
     d = _citeste_toate_scrise(profil, director_date).get(fisier)
     return d if isinstance(d, dict) else None
 
 
 def salveaza_scrise(profil, fisier, stare, director_date=None):
-    """Tine minte ce s-a scris in `fisier` (stare de la compune). -> True daca fisierul de stare s-a schimbat."""
+    """Remember what was written in `fisier` (state from compose). -> True if the state file changed."""
     toate = _citeste_toate_scrise(profil, director_date)
     if toate.get(fisier) == stare:
         return False
@@ -1052,11 +1071,11 @@ def salveaza_scrise(profil, fisier, stare, director_date=None):
 
 
 def reface(profil, lista, director=None, director_date=None, reincarca=True, index=True, readuce=False):
-    """Scrie buchetul si indexul. -> {'schimbat': bool, 'intrari': n, 'feeduri': n}. Nu arunca. index=False: numai
-    buchetele, fara randuri noi in bouquets.tv / bouquets.radio. Un buchet scos de om din lista (scos_de_om) nu se mai
-    scrie si nu revine in index (RPA0612A); readuce=True (ALBASTRU „Refa buchetele", cerut de om) il pune iar.
-    BEP0612A: un canal sau marcaj scos de om dintr-un buchet ramas in lista nu se mai pune (buchete-scrise.json);
-    readuce=True le pune iar pe toate."""
+    """Write bouquet and index. -> {'schimbat': bool, 'intrari': n, 'feeduri': n}. Do not throw. index=False: only bouquets,
+    no new lines in bouquets.tv / bouquets.radio. A bouquet removed by the user from the list (scos_de_om) is no longer written and
+    does not return to the index (RPA0612A); readuce=True (BLUE “Rebuild bouquets”, requested by user) puts it back.
+    BEP0612A: a channel or marker removed by the user from a bouquet remaining in the list is no longer added (buchete-scrise.json);
+    readuce=True puts them all back."""
     rez = {'schimbat': False, 'intrari': 0, 'feeduri': 0}
     director = director or DIRECTOR_ENIGMA2
     try:
@@ -1070,9 +1089,9 @@ def reface(profil, lista, director=None, director_date=None, reincarca=True, ind
         rez['intrari'] = len([1 for _, c, _, _ in noi + noi_ab if not _e_marcaj_nostru(c)])
         schimbat = False
         de_scris = [(profil.buchet, None, noi)]
-        # buchetul fluxurilor de pe 30W: facut la primul program al lor, refacut cat exista (unul golit ramane gol);
-        # e un buchet TV, deci numai al profilului T2. Profilul DAB nu il atinge: altfel ii scotea marcajele grupelor
-        # (nu sunt ale lui) si il lega si in bouquets.radio; randul ramas acolo de atunci il scoate.
+        # bouquet of 30W streams: made at their first program, rebuilt as long as it exists (an emptied one remains empty); it
+        # is a TV bouquet, so only for the T2 profile. The DAB profile does not touch it: otherwise it would remove its group
+        # markers (not its own) and link it in bouquets.radio; it removes the line left there since then.
         if profil.tip == 't2':
             if noi_ab or os.path.exists(os.path.join(director, BUCHET_ABERTIS)):
                 de_scris.append((BUCHET_ABERTIS, NUME_BUCHET_ABERTIS, noi_ab))
@@ -1080,12 +1099,12 @@ def reface(profil, lista, director=None, director_date=None, reincarca=True, ind
             schimbat = True
         for fisier, nume_b, intrari in de_scris:
             if not readuce and scos_de_om(profil, director, fisier, director_date):
-                # scos de om: fisierul nu se mai scrie (altfel ar ramane pe dinafara, cu intrari noi) si nu revine
+                # removed by user: file is no longer written (otherwise it would remain outside, with new entries) and does not return.
                 rez.setdefault('scoase', []).append(fisier)
                 continue
             cale = os.path.join(director, fisier)
             vechi = _citeste_text(cale)
-            # fara fisier (sau cerut de om) buchetul se face intreg, ca pana acum
+            # without file (or requested by user) the bouquet is made in full, as before.
             scrise = None if (readuce or vechi is None) else citeste_scrise(profil, fisier, director_date)
             stare = {}
             nou = compune(profil, vechi or '', intrari, nume_b, scrise=scrise, stare=stare)
@@ -1118,3 +1137,82 @@ def reincarca_buchete():
         eDVBDB.getInstance().reloadBouquets()
     except Exception:
         jurnal.eroare('buchete', 'reloadBouquets')
+
+
+# ---------------------------------------------------------------- FAL1612K: the satellite twin of a terrestrial channel
+#
+# A list for a terrestrial-tuner receiver (native DVB-T refs, namespace 0xEEEE0000, no stream path)
+# fails on a satellite-only receiver. The same programme often arrives via satellite through our T2
+# relay: the "DVB-T2 from satellite" bouquet (and Abertis 30W) carries it with SID/TSID/ONID from
+# PAT/SDT of decapsulated T2 mux (t2/motor/releu_t2.py, PSI.servicii), so terrestrial and our references
+# share the triple. ONID is 0 if relay saved list before SDT arrival. Black-screen message
+# (Components/HdsEcranNegru.py, verdict fara_tuner_tip) offers that twin. Read only on verdict fire; parsed
+# bouquets stored per file (path+mtime+size), so 2 watcher does stat, not read.
+
+BUCHETE_PERECHE = ('userbouquet.hds_t2.tv', BUCHET_ABERTIS)
+_PERECHI = {}       # path -> ((mtime, size), [(sid, tsid, onid, ref, name, file), ...])
+
+
+def _servicii_flux(cale):
+    """[(sid, tsid, onid, ref, name)] for the stream services (type 1, non-empty path) of a bouquet file."""
+    try:
+        st = os.stat(cale)
+    except OSError:
+        _PERECHI.pop(cale, None)
+        return []
+    semn = (st.st_mtime, st.st_size)
+    memorat = _PERECHI.get(cale)
+    if memorat is not None and memorat[0] == semn:
+        return memorat[1]
+    text = _citeste_text(cale) or ''
+    rez = []
+    linii = text.splitlines()
+    for i, linie in enumerate(linii):
+        if not (linie.startswith('#SERVICE ') or linie.startswith('#SERVICE: ')):
+            continue
+        ref = _ref_din_linie(linie)
+        parti = ref.split(':')
+        if len(parti) < 11 or parti[0] != '1' or not parti[10].strip():
+            continue
+        try:
+            sid, tsid, onid = int(parti[3], 16), int(parti[4], 16), int(parti[5], 16)
+        except ValueError:
+            continue
+        if not sid:
+            continue
+        nume = None
+        if i + 1 < len(linii) and linii[i + 1].startswith('#DESCRIPTION'):
+            nume = _text_descriere(linii[i + 1])
+        if not nume:
+            nume = _decodeaza_nume(_nume_din(linie))
+        rez.append((sid, tsid, onid, ref, _text(nume or '').strip(), os.path.basename(cale)))
+    _PERECHI[cale] = (semn, rez)
+    return rez
+
+
+def pereche_satelit(sid, tsid, onid, director=None):
+    """(ref, name, bouquet file) of the stream service in our satellite bouquets (BUCHETE_PERECHE) carrying the same
+    programme as a terrestrial reference, or None. In order, each tier only when exactly one service matches:
+    same SID/TSID/ONID; same SID/ONID (the TSID of a regional mux can differ from the one carried on satellite); same
+    SID and TSID on a service saved without ONID (0, list saved before the SDT). Ambiguous matches give None: offering
+    the wrong channel is worse than offering none."""
+    sid, tsid, onid = _int(sid), _int(tsid), _int(onid)
+    if not sid:
+        return None
+    director = director or DIRECTOR_ENIGMA2
+    toate = []
+    for fisier in BUCHETE_PERECHE:
+        toate.extend(_servicii_flux(os.path.join(director, fisier)))
+    cu_sid = [x for x in toate if x[0] == sid]
+    trepte = (
+        lambda t, o: t == tsid and o == onid,
+        lambda t, o: bool(onid) and o == onid,
+        lambda t, o: not o and bool(tsid) and t == tsid,
+    )
+    for potrivit in trepte:
+        gasite = dict(((x[3], (x[3], x[4], x[5])) for x in cu_sid if potrivit(x[1], x[2])))
+        if len(gasite) == 1:
+            return list(gasite.values())[0]
+        if gasite:
+            return None
+    return None

@@ -2,19 +2,19 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# punte_subssupport.py (SSP0912A, 0.8.0): cheile din Meniu > Setari > Sunet si subtitrari > Descarcare subtitrari ajung
-# si in pluginul SubsSupport (enigma2-plugin-extensions-subssupport 2.0.0), care isi citeste cheile din propriile
-# setari (config.plugins.subtitlesSupport.search.*), nu din contul imaginii.
+# punte_subssupport.py (SSP0912A, 0.8.0): keys from Menu > Settings > Sound and subtitles > Download subtitles also end up
+# in the SubsSupport plugin (enigma2-plugin-extensions-subssupport 2.0.0), which reads its keys from its own settings
+# (config.plugins.subtitlesSupport.search.*), not from the image account.
 #
-# Cand: dupa fiecare scriere a contului (conturi.Conturi.scrie, deci si din web) si la pornire, dupa incarcarea
-# pluginurilor (mytest.py), plus o repetare dupa 30 s (setarile pluginului pot aparea tarziu).
-# Cum: prin configul enigma2 din proces (nu prin fisierul settings, care se pierde la salvare), apoi save().
-# Regula: o setare a pluginului se completeaza numai daca e goala sau daca valoarea ei e tot cea pusa de noi data
-# trecuta (urma: numai amprente HMAC in subtitrari-punte.json, nu valorile). Ce a scris omul direct in plugin ramane.
-# 0.8.0 (reparat 09.12): la pornire sectiunile opensubtitles_com / subdl_com NU exista inca (SubsSupport le face abia la prima
-# cautare, cand construieste E2SubsSeeker). Atunci cheile se scriu in stored_values ale celei mai apropiate sectiuni care
-# exista (enigma2 le preia singur cand se creeaza setarea, Components/config.py), cu aceleasi reguli, apoi config.save().
-# Cheile nu se scriu in jurnal: numai numarul de setari puse.
+# When: after each account write (conturi.Conturi.scrie, so also from web) and at startup, after loading plugins
+# (mytest.py), plus a repeat after 30 s (plugin settings can appear late). How: through the
+# enigma2 config in process (not through the settings file, which is lost on save), then save(). Rule: a plugin
+# setting is filled only if it is empty or if its value is still the one we set last time (trace: only HMAC fingerprints
+# in subtitrari-punte.json, not the values). What the user wrote directly in the plugin remains. 0.8.0 (repaired 09.12):
+# at startup, opensubtitles_com / subdl_com sections do NOT exist yet (SubsSupport makes them only at the first search, when
+# it builds E2SubsSeeker). Then the keys are written in stored_values of the nearest section that exists (enigma2 takes
+# them itself when the setting is created, Components/config.py), with the same rules, then config.save(). Keys are not
+# written to the log: only the number of settings applied.
 
 import hashlib
 import hmac
@@ -23,7 +23,7 @@ import os
 
 CALE_URMA = "/etc/enigma2/hdsatelit/subtitrari-punte.json"
 
-# (campul din contul imaginii, drumul setarii in config.plugins.subtitlesSupport)
+# (field from the image account, path of the setting in config.plugins.subtitlesSupport)
 LEGATURI = (
 	("os_utilizator", ("search", "opensubtitles_com", "OpenSubtitles_username")),
 	("os_parola", ("search", "opensubtitles_com", "OpenSubtitles_password")),
@@ -60,7 +60,7 @@ def _scrieUrma(cale, urma):
 
 
 def _element(radacina, drum):
-	"""config.plugins.subtitlesSupport.<drum> sau None daca pluginul nu si-a facut setarile."""
+	"""config.plugins.subtitlesSupport.<path> or None if the plugin has not created its settings."""
 	try:
 		x = radacina.plugins.subtitlesSupport
 		for nume in drum:
@@ -74,8 +74,8 @@ PLUGIN = "/usr/lib/enigma2/python/Plugins/Extensions/SubsSupport"
 
 
 def _stocat(config, drum, instalat):
-	"""Sectiunea lipseste: (dict din stored_values, cheia) unde enigma2 va gasi valoarea cand se creeaza setarea, sau None.
-	Nu inventeaza setarile unui plugin care nu e instalat."""
+	"""Section missing: (dict from stored_values, key) where enigma2 will find the value when the setting is created, or None. Does
+	not invent settings for a plugin that is not installed."""
 	try:
 		x = config.plugins
 		d = None
@@ -101,8 +101,8 @@ def _stocat(config, drum, instalat):
 
 
 def sincronizeaza(date=None, config=None, cale_urma=CALE_URMA, conturi=None, identitate=None, instalat=None):
-	"""Pune cheile contului imaginii in setarile SubsSupport. -> numarul de setari puse (0 daca nu era nimic de facut).
-	Nu ridica niciodata o eroare: fara SubsSupport sau fara chei nu face nimic."""
+	"""Puts the image account keys into the SubsSupport settings. -> number of settings set (0 if there was nothing to do).
+	Never raises an error: without SubsSupport or without keys it does nothing."""
 	try:
 		if config is None:
 			from Components.config import config
@@ -135,7 +135,7 @@ def sincronizeaza(date=None, config=None, cale_urma=CALE_URMA, conturi=None, ide
 				urma[camp] = _amprenta(camp, nou, identitate)
 				continue
 			if acum and urma.get(camp) != _amprenta(camp, acum, identitate):
-				continue		# al omului, pus direct in plugin: nu se calca
+				continue		# the user's, put directly in the plugin: not overwritten
 			if el is None:
 				stocat[0][stocat[1]] = nou
 			else:

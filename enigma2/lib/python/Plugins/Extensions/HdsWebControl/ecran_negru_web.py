@@ -2,29 +2,29 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# ecran_negru_web.py: de ce e negru ecranul canalului, in interfata web (HdsWebControl), perechea mesajului de pe
-# mijlocul ecranului (Screens/HdsEcranNegru.py). Acelasi verdict si aceleasi texte, luate din
-# Components/HdsEcranNegru.py (ultima_stare, fapta_web), deci nicio a doua logica.
+# ecran_negru_web.py: why channel screen is black, in web interface (HdsWebControl), pair of message from
+# middle of screen (Screens/HdsEcranNegru.py). Same verdict and same texts, taken from
+# Components/HdsEcranNegru.py (ultima_stare, fapta_web), so no second logic.
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/screen-black                          {result, activ, vizibil, pornit, cod, canal, titlu, text,
-#                                                   etichete, semnal, calitate, detaliu, fapta: {id, text} | null}
-#   POST /api/screen-black-operation?fapta=<id>|ascunde  fapta mesajului de acum, pe televizor (cautarea din nou,
-#                                                   ecranul de cautare, inregistrarile, codul pentru parinti, setarile
-#                                                   tunerului), sau ascunderea mesajului (ca EXIT); „analiza” porneste
-#                                                   analiza fluxului fara sa deschida ecranul ei pe televizor
-#   GET  /api/screen-black-stream                     analiza fluxului serviciului din mesaj (Components/HdsAnalizaFlux):
-#                                                   {result, stare: nimic|citeste|gata|eroare|oprita, stare_text,
-#                                                   canal, sectiuni: [{titlu, randuri}]}, aceleasi texte ca ecranul ei
-# Panoul principal („Acum pe receptor”): in_panou(pagina) pune caseta sub randul „Standby”, stilul ei si citirea la
-# 3 secunde (la 1 secunda cat merge analiza); fara ancorele panoului pagina ramane neschimbata. Sectiunile analizei
-# fluxului stau intr-un card separat, pe toata latimea, la capatul grilei panoului (caseta ramane mica, iar telecomanda
-# ramane unde e); in caseta, un singur rand de stare. Tot aici se leaga randul „Acces” (acces_web.in_panou).
+# Routes (common gateway HdsJsonResource: local network, then ?token= or associated browser cookie; requests
+# that change something require cookie, POST, same origin, and panel
+#   CSRF header): GET /api/screen-black {result, active, visible, on, code, channel, title, text, tags,
+#                                                   signal, quality, detail, action: {id, text} | null} POST
+#   /api/screen-black-operation?action=<id>|hide message action, on TV (search again, search screen,
+#                                                   recordings, parental code, tuner settings), or hide message
+#                                                   (like EXIT); "analysis" starts stream analysis without opening
+#                                                   its screen on TV GET /api/screen-black-stream stream
+#   analysis of the service in the message (Components/HdsAnalizaFlux): {result, status: none|reading|ready|error|stopped,
+#                                                   stare_text, channel, sections: [{title, rows}]}, same
+#                                                   texts as its screen Main panel ("Now on receiver"): in_panou(page)
+# places box under "Standby" row, its style and reading at 3 seconds (at 1 second while analysis runs);
+# without panel anchors the page remains unchanged. Stream analysis sections sit in a separate card,
+# full width, at the end of the panel grid (box remains small, and remote control stays where it is);
+# in the box, a single status row. Also here is linked the "Access" row (acces_web.in_panou).
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2; o cerere face o singura fotografie a starii (cateva citiri
-# din serviciul redat si din placa, fara disc si fara retea); analiza fluxului ruleaza pe firul ei, aici se citeste
-# numai starea tinuta in memorie. Modulul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulele lor
+# THREAD: render_GET / render_POST runs on thread enigma2; a request takes a single snapshot of the state (a few readings from
+# the played service and from the board, without disk and without network); stream analysis runs on its own thread, here
+# only the state held in memory is read. The module imports nothing from enigma2 on load: PC tests provide their modules
 # (E, A).
 
 import re
@@ -32,13 +32,14 @@ import re
 MAX_TEXT = 600
 MAX_RAND = 400
 _CONTROL = re.compile(u"[\u0000-\u0008\u000b-\u001f\u007f-\u009f\ud800-\udfff]")
-FAPTE_WEB = ("cauta_tp", "cauta", "inregistrari", "cod", "tuner", "analiza", "loc", "module", "ascunde")
-# TRD1212A: raspunsurile la intrebarea „Am găsit tunerul receptorului ... Îl folosești?” (Components/HdsTunerCautaRetea.py)
+FAPTE_WEB = ("cauta_tp", "cauta", "inregistrari", "cod", "tuner", "analiza", "loc", "module", "canal_t2", "scoate_intrare", "satelit", "ascunde")
+# FAL1612K: "satelit" = the satellite twin of a terrestrial channel on a receiver without a terrestrial tuner
+# TRD1212A: the answers to the question "Found the receiver tuner ... Do you use it?" (Components/HdsTunerCautaRetea.py)
 FAPTE_RETEA = ("retea_da", "retea_nu", "retea_nu_mai")
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -55,7 +56,7 @@ def _e(E=None):
 
 
 def curat(text, n=MAX_TEXT):
-	"""Text pentru JSON: fara caractere de control (randurile noi raman), taiat; pagina il pune numai ca text."""
+	"""Text for JSON: no control characters (new lines remain), trimmed; page puts it only as text."""
 	try:
 		t = text if isinstance(text, str) else str(text)
 	except Exception:
@@ -99,7 +100,7 @@ def stare(E=None):
 
 
 def _intrebare_retea():
-	"""Intrebarea tunerului gasit in retea, cand e pe ecran: {"text", "raspunsuri": [{"id", "text"}]} sau None."""
+	"""Question of tuner found in network, when on screen: {"text", "responses": [{"id", "text"}]} or None."""
 	try:
 		from Components import HdsTunerCautaRetea
 		q = HdsTunerCautaRetea.intrebare_curenta()
@@ -118,7 +119,7 @@ def _a(A=None):
 
 
 def flux(E=None, A=None):
-	"""GET /api/screen-black-stream -> (cod, corp): analiza fluxului pentru serviciul mesajului de acum."""
+	"""GET /api/screen-black-stream -> (code, body): stream analysis for the current message service."""
 	E = _e(E)
 	A = _a(A)
 	v = E.ultima_stare().get("verdict") or {}
@@ -141,7 +142,7 @@ def flux(E=None, A=None):
 
 
 def fapta(argumente_, E=None):
-	"""POST /api/screen-black-operation -> (cod, corp). Fapta se face pe televizor numai daca e a mesajului de acum."""
+	"""POST /api/screen-black-operation -> (code, body). Action is performed on TV only if it is of the current message."""
 	E = _e(E)
 	f = argumente_.get("fapta") or ""
 	if f in FAPTE_RETEA:
@@ -159,7 +160,7 @@ def fapta(argumente_, E=None):
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token; numai cheile cunoscute."""
+	"""Request arguments as text: {key: text}, no token; only known keys."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -174,7 +175,7 @@ def argumente(request):
 
 
 def rute(baza, resource=None, E=None, A=None):
-	"""Resursele de sub /api: {nume: resursa}. `baza` e HdsJsonResource din plugin.py."""
+	"""Resources under /api: {name: resource}. `baza` is HdsJsonResource from plugin.py."""
 
 	class FluxResource(baza):
 		def render_GET(self, request):
@@ -206,14 +207,14 @@ def rute(baza, resource=None, E=None, A=None):
 				return self._eroare(request, _t("Eroare pe receptor."), 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	return {b"screen-black": StareResource(), b"screen-black-operation": FaptaResource(), b"screen-black-stream": FluxResource()}
 
 
-# ---------------------------------------------------------------- caseta din panoul principal
+# ---------------------------------------------------------------- box in the main panel
 
-# sfarsitul randului "Standby" al panoului, fara textul lui (panoul se traduce in limba receptorului)
+# end of "Standby" row of the panel, without its text (panel is translated into receiver's language)
 ANCORA_HTML = u'<span id="stStandby">-</span></div>'
 ANCORA_CSS = u"</style>"
 ANCORA_JS = u"</script>"
@@ -372,8 +373,8 @@ actualizeazaEcranNegru();
 
 
 def in_panou(pagina):
-	"""Panoul principal cu caseta ecranului negru: HTML-ul sub randul „Standby”, stilul inainte de primul </style>,
-	scriptul inainte de ultimul </script>. Fara oricare ancora (alta pagina, panou schimbat) pagina ramane cum e."""
+	"""Main panel with black screen box: HTML under "Standby" row, style before first </style>, script
+	before last </script>. Without any anchor (other page, changed panel) the page remains as is."""
 	try:
 		if ANCORA_HTML not in pagina or ANCORA_CSS not in pagina or ANCORA_JS not in pagina or "ecranNegru" in pagina:
 			return pagina
@@ -388,7 +389,7 @@ def in_panou(pagina):
 
 
 def _cu_acces(pagina):
-	"""Randul „Acces” (sistemul prin care se decripteaza acum) din acces_web.py, sub randul „Canal”."""
+	"""The "Access" row (the system through which it is currently decrypted) from acces_web.py, under the "Channel" row."""
 	try:
 		from . import acces_web
 	except Exception:
@@ -399,11 +400,11 @@ def _cu_acces(pagina):
 	return acces_web.in_panou(pagina)
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -427,10 +428,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

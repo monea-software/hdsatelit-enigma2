@@ -2,26 +2,26 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsDvbISetari: setarile DVB-I (listele de canale prin internet) si reincarcarea lor, intr-un singur loc pentru
-# ecranele de pe televizor (Screens/HdsDvbI.py: HdsDvbISetup si HdsDvbIReloadNow) si pentru pagina web /dvb-i
+# HdsDvbISetari: DVB-I settings (channel lists via internet) and their reloading, in one place for the
+# TV screens (Screens/HdsDvbI.py: HdsDvbISetup and HdsDvbIReloadNow) and for the /dvb-i web page
 # (HdsWebControl/internet_web.py).
 #
-# Setarile stau in /etc/enigma2/hdsdvbi.conf, in formatul pluginului (Plugins/SystemPlugins/HdsDvbI/plugin.py, care il
-# citeste la pornire): activ, interval_refresh, predefinite (cheile listelor bifate), url (cate un rand pentru fiecare
-# adresa proprie). Inainte, ecranul avea copia lui de citire si scriere, care pierdea interval_refresh (il scria mereu
-# 3600); aici se citeste si se scrie tot, iar scrierea merge printr-un fisier .nou si o redenumire.
+# Settings reside in /etc/enigma2/hdsdvbi.conf, in the plugin format (Plugins/SystemPlugins/HdsDvbI/plugin.py,
+# which reads it at boot): active, interval_refresh, predefined (checked list keys), url (one line for each custom
+# address). Previously, the screen had its own read/write copy, which lost interval_refresh (it always wrote
+# 3600); here everything is read and written, and writing goes through a .nou file and a rename.
 #
-# Reincarcarea: aceeasi ca pe televizor (reincarca_acum din plugin, pe firul lui), cu starea tinuta aici (in curs,
-# reusita, eroarea, ora), ca pagina web sa vada si o reincarcare pornita de pe televizor. Inainte de reincarcare,
-# managerul pluginului primeste setarile de acum din fisier: el le citea o singura data, la pornire, deci o lista bifata
-# sau o adresa adaugata intre timp nu se descarca pana la repornire.
+# Reloading: same as on the TV (reincarca_acum from the plugin, on its own thread), with the state kept here (in
+# progress, success, error, time), so the web page can see a reload started from the TV. Before reloading, the plugin
+# manager receives the current settings from the file: it used to read them only once, at boot, so a checked list or an
+# address added in the meantime would not download until a reboot.
 #
-# In plus: tara (tara = DEU, din registrele DVB-I: Components/HdsDvbIRegistru), regiunea (regiune =, din
-# listele descarcate), listele tarii scoase sau puse de mana (lista_oprita / lista_pusa, cate un rand) si trecerea
-# singura pe internet (rezerva = da / nu, Components/HdsDvbIRezerva); randurile ecranului si capul lui (randuriSetari,
-# rezumatEcran), aceleasi in pagina web. Adresele puse de mana (url) si listele predefinite raman, ca optiune avansata.
+# Additionally: country (country = DEU, from DVB-I registries: Components/HdsDvbIRegistru), region (region
+# =, from downloaded lists), manually added or removed country lists (lista_oprita / lista_pusa, one line each) and
+# automatic internet switch (reserve = yes / no, Components/HdsDvbIRezerva); screen rows and header (randuriSetari,
+# rezumatEcran), same in the web page. Manually added addresses (url) and predefined lists remain as an advanced option.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau pluginul lor.
+# The file imports nothing from enigma2 at load: PC tests provide their own plugin.
 
 import os
 import sys
@@ -31,16 +31,16 @@ CALE_CONFIG = "/etc/enigma2/hdsdvbi.conf"
 INTERVAL_IMPLICIT = "3600"
 MAX_URL = 1024
 MAX_URL_URI = 64
-MAX_REINCARCARE_S = 600   # listele se descarca cu 15 s pe lista; mai mult de atat inseamna un fir pierdut
+MAX_REINCARCARE_S = 600   # lists download with 15s per list; more than that means a lost thread
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect; textul se traduce la folosire cu _()"""
+	"""Marker for xgettext (--keyword=N_), no effect; text is translated at usage with _()"""
 	return text
 
 
-# fara_liste (0.6.2): reincarcarea s-a terminat fara nimic de descarcat (pluginul: _FARA_LISTE); ecranul si pagina web
-# spun atunci TEXT_FARA_LISTE, nu "terminată cu succes"
+# fara_liste (0.6.2): reload finished with nothing to download (plugin: _FARA_LISTE); the screen and web page then
+# say TEXT_FARA_LISTE, not "finished successfully"
 _REINCARCARE = {"in_curs": False, "gata": False, "succes": None, "eroare": "", "ora": 0, "fara_liste": False}
 TEXT_FARA_LISTE = N_("Nu e nicio listă DVB-I de descărcat: alege țara sau pune o adresă în Adrese puse de mână "
 	"(avansat).")
@@ -53,8 +53,30 @@ def _plugin(plugin=None):
 	return p
 
 
+# AS1128: the native player discovers the video track but shows no frames
+# on either transport. Match only verified public URLs, never channel names
+# or arbitrary manifests from the same server.
+_ANIXE_HLS = "https://wow.anixa.tv/live/anixehd2/playlist.m3u8"
+_TV_5002 = {
+	"https://wow.anixa.tv/live/anixehd2/manifest_mvnumber.mpd": _ANIXE_HLS,
+	_ANIXE_HLS: _ANIXE_HLS,
+}
+
+
+def fluxuriTv5002():
+	"""Source to playback URL for one refresh, including subsequent probe rewrites."""
+	if os.access("/usr/bin/exteplayer3", os.X_OK):
+		try:
+			from Components.HdsIptvSurse import serviceAppPornit
+			if serviceAppPornit():
+				return dict(_TV_5002)
+		except ImportError:
+			pass
+	return {}
+
+
 def listePredefinite(plugin=None):
-	"""[(cheie, descriere, adresa, tara)] din pluginul DVB-I (o singura lista, a lui); [] daca pluginul lipseste."""
+	"""[(key, description, address, country)] from the DVB-I plugin (only one list, its own); [] if the plugin is missing."""
 	try:
 		return [(cheie, descriere, adresa, tara) for cheie, adresa, descriere, tara in _plugin(plugin).LISTE_PREDEFINITE]
 	except Exception as eroare:
@@ -68,8 +90,8 @@ def implicit():
 
 
 def taraReceptorului():
-	"""Codul de 3 litere al tarii receptorului: din locul ales (Components/HdsLocul), altfel din limba meniului
-	(Components/HdsListeCabluTerestru.tara_alfa3); "" cand nu se stie."""
+	"""3-letter receiver country code: from the chosen location (Components/HdsLocul), otherwise from the menu language
+	(Components/HdsListeCabluTerestru.tara_alfa3); "" when unknown."""
 	try:
 		from Components import HdsListeCabluTerestru as L
 	except Exception:
@@ -91,8 +113,8 @@ def taraReceptorului():
 
 
 def _cuTaraReceptorului(config, tara=None):
-	"""Fara randul tara in fisier (tara nealeasa niciodata): tara receptorului, ca listele ei sa se ia singure;
-	"tara_automata" o arata. Un rand "tara =" gol (Nicio tara, aleasa de om) ramane gol."""
+	"""No country row in file (country never chosen): receiver country, so its lists are fetched automatically;
+	"tara_automata" shows it. An empty "tara =" row (No country, chosen by user) remains empty."""
 	tara = taraReceptorului() if tara is None else tara
 	config["tara"] = tara
 	config["tara_automata"] = bool(tara)
@@ -100,8 +122,8 @@ def _cuTaraReceptorului(config, tara=None):
 
 
 def citeste(cale=None, tara_receptorului=None):
-	"""Setarile din fisier (formatul pluginului); fara fisier, cele implicite. Fara randul tara, tara receptorului
-	(_cuTaraReceptorului; tara_receptorului e pentru probe)."""
+	"""Settings from file (plugin format); without file, defaults. Without country row, receiver country
+	(_cuTaraReceptorului; tara_receptorului is for tests)."""
 	config = implicit()
 	cale = cale or CALE_CONFIG
 	if not os.path.exists(cale):
@@ -165,7 +187,7 @@ def _memoreaza(config):
 
 
 def scrie(config, cale=None, plugin=None):
-	"""Nu suprapune salvarea paginii existente peste salvarea listei."""
+	"""Do not overwrite existing page save with list save."""
 	from Components import HdsSalvareLista as L
 	if (cale is None or cale == CALE_CONFIG) and L._OCUPAT[0]:
 		return False
@@ -178,7 +200,7 @@ def scrie(config, cale=None, plugin=None):
 
 
 def _scrie(config, cale=None, plugin=None):
-	"""Scrie setarile in formatul pluginului. -> True daca s-au scris."""
+	"""Write settings in plugin format. -> True if written."""
 	cale = cale or CALE_CONFIG
 	chei = ", ".join(c for c, _d, _a, _t in listePredefinite(plugin))
 	linii = [
@@ -248,22 +270,22 @@ def esteActiv(config):
 
 
 def numarListe(config, registru=None):
-	"""cate liste se descarca: ale tarii alese, cele predefinite bifate si adresele puse de mana (fara dubluri)"""
+	"""number of lists downloaded: those of the chosen country, checked predefined ones, and manually added addresses (no duplicates)"""
 	return len(adreseDeDescarcat(config, registru))
 
 
 def textStare(config, registru=None):
-	"""Randul de stare de pe televizor: "DVB-I: ACTIV | Liste: 2"."""
+	"""Status row on TV: "DVB-I: ACTIVE | Lists: 2"."""
 	return _("DVB-I: %s | Liste: %d") % (_("ACTIV") if esteActiv(config) else _("INACTIV"), numarListe(config, registru))
 
 
 def comutaActiv(config):
-	"""Galben pe televizor: activ <-> inactiv."""
+	"""Yellow on TV: active <-> inactive."""
 	config["activ"] = "nu" if esteActiv(config) else "da"
 
 
 def comutaPredefinita(config, cheie, plugin=None):
-	"""OK pe o lista predefinita: bifata <-> nebifata. -> False pentru o cheie necunoscuta (nimic schimbat)."""
+	"""OK on a predefined list: checked <-> unchecked. -> False for an unknown key (nothing changed)."""
 	if cheie not in [c for c, _d, _a, _t in listePredefinite(plugin)]:
 		return False
 	predefinite = set(config.get("predefinite", []))
@@ -276,7 +298,7 @@ def comutaPredefinita(config, cheie, plugin=None):
 
 
 def urlBun(url):
-	"""O adresa proprie: http:// sau https://, fara spatii si fara caractere de control (fisierul are un rand pe adresa)."""
+	"""A custom address: http:// or https://, no spaces and no control characters (file has one line per address)."""
 	if not url or len(url) > MAX_URL:
 		return False
 	if url in ("hds:italia-internet", "hds:rtl-italia", "hds:mediaset-locale"):
@@ -287,13 +309,13 @@ def urlBun(url):
 
 
 def adaugaUrl(config, url):
-	"""Albastru pe televizor (Adauga URL). -> (reusit, mesaj)."""
+	"""Blue on TV (Add URL). -> (success, message)."""
 	url = (url or "").strip()
-	# ADR0512A: „http//gazda/lista”, „htp://”, „gazda/lista” fara schema se corecteaza singure (Components/HdsAdresa.py)
+	# ADR0512A: "http//host/list", "htp://", "host/list" without schema correct themselves (Components/HdsAdresa.py)
 	from Components import HdsAdresa
 	url = HdsAdresa.pentruCamp(url, urlBun)
 	if not urlBun(url):
-		# 0.6.2: "adresa" (text deja tradus), ca pagina web; urlBun refuza si spatiile
+		# 0.6.2: "address" (already translated text), like the web page; urlBun also rejects spaces
 		return False, _("Adresa trebuie să înceapă cu http:// sau https:// și să nu aibă spații sau semne speciale.")
 	url_uri = config.setdefault("url_uri", [])
 	if len(url_uri) >= MAX_URL_URI:
@@ -303,18 +325,18 @@ def adaugaUrl(config, url):
 
 
 def stergeUrl(config, index):
-	"""OK pe o adresa proprie: o scoate din lista. -> adresa scoasa sau None."""
+	"""OK on a custom address: removes it from the list. -> removed address or None."""
 	url_uri = config.get("url_uri", [])
 	if 0 <= index < len(url_uri):
 		return url_uri.pop(index)
 	return None
 
 
-# ------------------------------------------------------------------ tara, regiunea, listele tarii
-# Tara se alege din tarile registrelor DVB-I (Components/HdsDvbIRegistru: raspunsul tinut minte pe disc). Listele tarii
-# care nu sunt de proba se iau singure; omul poate scoate una (lista_oprita) sau pune una de proba (lista_pusa).
-# Adresele puse de mana (url) si listele predefinite raman ca optiune avansata. Regiunea vine din listele descarcate
-# (RegionList), iar numerotarea foloseste tabelul LCN al ei.
+# ------------------------------------------------------------------ country, region, country lists
+# Country is chosen from DVB-I registry countries (Components/HdsDvbIRegistru: response remembered on disk). Country
+# lists that are not test ones are taken automatically; user can remove one (lista_oprita) or add a test one
+# (lista_pusa). Manually added addresses (url) and predefined lists remain as advanced option. Region comes from downloaded
+# lists (RegionList), and numbering uses its LCN table.
 MAX_REGIUNE = 128
 
 
@@ -338,20 +360,20 @@ def _R():
 	return HdsDvbIRegistru
 
 
-# Lista scoasa de om din lista de canale nu mai revine singura. Din fabrica buchetul "Canale de pe internet (DVB-I)" e
-# in lista si gol, cu explicatia (pluginul DVB-I, _asiguraBuchetul); cand omul il scoate din lista de canale
-# (Screens/ChannelSelection.removeBouquet), semnul de mai jos tine minte asta: pluginul nu-l mai scrie si nu-l mai
-# leaga, nici la pornire, nici la reincarcarea din ora in ora. Descarcarea listelor, starea si trecerea pe internet merg mai departe. Randul
-# "Arată lista în lista de canale" (ecranul DVB-I si pagina web) il pune la loc sau il scoate. Semnul e un fisier
-# separat de hdsdvbi.conf (scrierea setarilor ar fixa tara aleasa singura), cate un cuvant pe rand: tv, radio; in
-# /etc/enigma2, deci si in copia setarilor.
+# A list removed by the user from the channel list does not return automatically. By default, the "Internet Channels
+# (DVB-I)" bouquet is in the list and empty, with an explanation (DVB-I plugin, _asiguraBuchetul); when the
+# user removes it from the channel list (Screens/ChannelSelection.removeBouquet), the flag below remembers this:
+# the plugin no longer writes or links it, neither at boot nor at hourly reload. List downloading, status, and internet switching continue.
+# The "Show list in channel list" row (DVB-I screen and web page) puts it back or removes it. The flag is a file
+# separate from hdsdvbi.conf (writing settings would fix the chosen country), one word per line: tv, radio; in
+# /etc/enigma2, so also in the settings copy.
 CALE_SCOASA = "/etc/enigma2/hdsdvbi.scoasa"
 FELURI_BUCHET = {"userbouquet.hdsdvbi.tv": "tv", "userbouquet.hdsdvbi.radio": "radio"}
 R_IN_LISTA = "in_lista"
 
 
 def felBuchet(fisier):
-	"""'tv' / 'radio' pentru fisierul (sau calea, sau referinta cu FROM BOUQUET) unui buchet DVB-I, altfel None."""
+	"""'tv' / 'radio' for the file (or path, or reference with FROM BOUQUET) of a DVB-I bouquet, otherwise None."""
 	text = fisier or ""
 	if 'FROM BOUQUET "' in text:
 		text = text.split('FROM BOUQUET "', 1)[1].split('"', 1)[0]
@@ -359,7 +381,7 @@ def felBuchet(fisier):
 
 
 def listeScoase(cale=None):
-	"""Felurile scoase de om din lista de canale: set din 'tv', 'radio'."""
+	"""Types removed by the user from the channel list: set of 'tv', 'radio'."""
 	try:
 		with open(cale or CALE_SCOASA, "r", encoding="utf-8", errors="replace") as f:
 			return set(c for c in f.read().split() if c in ("tv", "radio"))
@@ -368,8 +390,8 @@ def listeScoase(cale=None):
 
 
 def tineMinteScoasa(feluri, scoasa=True, cale=None):
-	"""Semnul listei scoase pus (scoasa=True) sau ridicat pentru felurile date. Fara niciun fel ramas, fisierul se
-	sterge. -> True daca s-a schimbat ceva."""
+	"""Removed list flag set (scoasa=True) or cleared for given types. If no types remain, the file is
+	deleted. -> True if something changed."""
 	cale = cale or CALE_SCOASA
 	vechi = listeScoase(cale)
 	nou = (vechi | set(feluri)) if scoasa else (vechi - set(feluri))
@@ -392,9 +414,9 @@ def tineMinteScoasa(feluri, scoasa=True, cale=None):
 
 
 def _pazaStieDeOm():
-	"""Paza buchetelor imaginii (Components/HdsBucheteOrfane, ceasul de un minut) leaga la loc DVB-I TV si DVB-I Radio cand
-	lipsesc amandoua dintr-odata, ca dupa o lista de canale pusa de alt program; scoaterea de acum e a omului, ca la
-	editorul de canale: paza o tine minte si nu le mai pune la loc. Numai daca paza e incarcata (fara import aici)."""
+	"""Image bouquet guard (Components/HdsBucheteOrfane, one-minute clock) re-links DVB-I TV and DVB-I Radio when both are
+	missing at once, like after a channel list loaded by another program; current removal is by the user, like in the
+	channel editor: the guard remembers it and does not put them back. Only if the guard is loaded (no import here)."""
 	import sys
 	O = sys.modules.get("Components.HdsBucheteOrfane")
 	try:
@@ -405,14 +427,14 @@ def _pazaStieDeOm():
 
 
 def scoasaDeOm(fisier, cale=None):
-	"""Omul a scos din lista de canale buchetul `fisier` (numele, calea sau referinta): daca e al DVB-I, nu se mai pune
-	singur la loc. -> True daca s-a tinut minte acum."""
+	"""The user removed the `fisier` bouquet from the channel list (name, path, or reference): if it is DVB-I, it no longer
+	puts itself back. -> True if it was remembered now."""
 	fel = felBuchet(fisier)
 	return bool(fel) and tineMinteScoasa([fel], True, cale)
 
 
 def inListaDeCanale(cale_bouquets=None, cale=None):
-	"""Randul "Arată lista în lista de canale": da cand buchetul DVB-I TV e chiar in bouquets.tv si nu e scos de om."""
+	"""Row "Show list in channel list": yes when the DVB-I TV bouquet is actually in bouquets.tv and not removed by the user."""
 	if "tv" in listeScoase(cale):
 		return False
 	try:
@@ -423,14 +445,14 @@ def inListaDeCanale(cale_bouquets=None, cale=None):
 
 
 def comutaInLista(plugin=None, cale=None, cale_bouquets=None):
-	"""OK pe randul "Arată lista în lista de canale" (si Da/Nu din web): lista DVB-I (TV si radio) pusa la loc in lista
-	de canale, sau scoasa, pe loc. -> True daca acum e in lista."""
+	"""OK on "Show list in channel list" row (and Yes/No from web): DVB-I list (TV and radio) put back in channel
+	list, or removed, on the spot. -> True if currently in list."""
 	return puneInLista(not inListaDeCanale(cale_bouquets, cale), plugin, cale)
 
 
 def puneInLista(da, plugin=None, cale=None):
-	"""Lista DVB-I pusa in lista de canale (da) sau scoasa (nu): semnul, apoi legarea prin plugin (fara plugin numai
-	semnul). Cu da, listele se si descarca din nou, ca buchetul gol sa se umple. -> da."""
+	"""DVB-I list put in channel list (yes) or removed (no): flag, then linking via plugin (without plugin only the
+	flag). With yes, lists are also downloaded again so the empty bouquet fills up. -> yes."""
 	tineMinteScoasa(["tv", "radio"], not da, cale)
 	try:
 		p = _plugin(plugin)
@@ -454,20 +476,20 @@ def comutaRezerva(config):
 	config["rezerva"] = "nu" if rezervaPornita(config) else "da"
 
 
-# TODO 1883 (Eduard 29.10.2026 13:24): "Acolo intră listele din toate țările, per țări, indiferent că e din România sau
-# din alte țări. Ca o sursă suplimentară de canale care dacă merg în țara aia bine, dacă nu iar bine." Cu toate_tarile
-# (implicit da), dupa listele tarii alese vin listele adevarate (nu de proba) ale celorlalte tari si cele fara tara,
-# grupate pe tari (in buchet cu un marcaj pe tara: pluginul DVB-I, grupeAdrese). Nimic nu se scoate; alegerea tarii
-# ramane (listele ei primele, regiunea). Registrele dau tarile TINTA ale unei liste, nu daca e blocata in afara lor:
-# eticheta "merge doar în <țara>" se pune numai la canalele pe care incercarea din casa (HdsDvbIIncercare) le-a gasit
-# oprite pentru tara omului, cu tara listei lor (pluginul DVB-I, "tara" din starea canalului).
+# TODO 1883 (Eduard 29.10.2026 13:24): "That is where lists from all countries go, per country, regardless of whether it is from
+# Romania or other countries. As an additional source of channels that, if they work in that country, good, if not, also good." With
+# toate_tarile (default yes), after the chosen country's lists come the real lists (not test ones) of other countries and those
+# without a country, grouped by country (in a bouquet with a country tag: DVB-I plugin, grupeAdrese). Nothing is removed; the
+# country choice remains (its lists first, the region). Registries provide the TARGET countries of a list, not whether it is blocked
+# outside them: the "works only in <country>" label is applied only to channels that the local check (HdsDvbIIncercare) found
+# disabled for the user's country, using the list's country (DVB-I plugin, "country" from channel state).
 #
-# DVI2 (0.8.0, Eduard 26.11.2026 17:32, asistentele AS232/AS237: Lanus, SF8008 Italia, a comutat tara de 12 ori ca sa
-# vada canalele): "credeam ca DVB-I listele complete pot fi accesate si testate de oricine, indiferent din ce tara".
-# Acum: listele de proba ale registrelor (si ale celorlalte tari) intra si ele, din fabrica (liste_proba = da; un rand
-# Da/Nu pe ecran si in web le scoate pe toate deodata); orice lista a tarii alese se scoate sau se pune cu OK
-# (lista_oprita); bifele raman la schimbarea tarii (numai regiunea se uita). Tara aleasa da numai ordinea (listele ei
-# primele), regiunea si eticheta. "Nicio țară" ramane alegerea "numai adresele puse de mână" (ca in pagina web).
+# DVI2 (0.8.0, Eduard 26.11.2026 17:32, assistants AS232/AS237: Lanus, SF8008 Italy, switched country 12 times to see the
+# channels): "I thought DVB-I complete lists could be accessed and tested by anyone, regardless of the country". Now: registry
+# test lists (and those of other countries) are also included by default (liste_proba = yes; one Yes/No line on screen and in
+# web removes them all at once); any list of the chosen country is removed or added with OK (lista_oprita); checks
+# remain when changing country (only the region is checked). The chosen country provides only the order (its lists first),
+# the region, and the label. "No country" remains the "only manually added addresses" choice (as in the web page).
 
 def toateTarilePornit(config):
 	return str(config.get("toate_tarile", "da")).lower() in ("da", "yes", "1", "true")
@@ -478,7 +500,7 @@ def comutaToateTarile(config):
 
 
 def probaPornit(config):
-	"""DVI2: si listele de proba ale registrelor (din fabrica da)"""
+	"""DVI2: and registry test lists (default yes)"""
 	return str(config.get("liste_proba", "da")).lower() in ("da", "yes", "1", "true")
 
 
@@ -510,9 +532,9 @@ def comutaPublice(config):
 
 
 def listeleAltorTari(config, registru=None):
-	"""[{"adresa", "lista", "furnizor", "tara", "proba"}]: listele din registre care nu sunt ale tarii alese (si nici
-	scoase de om; DVI2: si cele de proba, cat liste_proba e pornit), cu tara grupei (prima tara tinta; "" = fara tara),
-	dupa numele tarii (cele fara tara la coada), apoi dupa nume; [] cu toate_tarile oprit"""
+	"""[{"address", "list", "provider", "country", "test"}]: lists from registries that are not of the chosen country (and not
+	removed by user; DVI2: and test ones, as long as liste_proba is on), with group country (first target country; "" = no country),
+	by country name (those without country at the end), then by name; [] with toate_tarile off"""
 	if not toateTarilePornit(config):
 		return []
 	tara = (config.get("tara") or "").upper()
@@ -535,8 +557,8 @@ def listeleAltorTari(config, registru=None):
 
 
 def grupeAdrese(config, registru=None):
-	"""{adresa: cod de tara} pentru marcajele buchetului (pluginul DVB-I): listele tarii alese -> tara ei, ale
-	celorlalte -> tara grupei lor ("" = fara tara); {} cu toate_tarile oprit (buchetul ca inainte, fara marcaje)"""
+	"""{address: country code} for bouquet markers (DVB-I plugin): chosen country's lists -> its country,
+	others -> their group country ("" = no country); {} with toate_tarile off (bouquet as before, no markers)"""
 	if not toateTarilePornit(config):
 		return {}
 	rez = {}
@@ -551,9 +573,9 @@ def grupeAdrese(config, registru=None):
 
 
 def tariDinRegistre(registru=None, config=None):
-	"""[(cod, cate liste, cate nu sunt de proba)] din raspunsul tinut minte al registrelor. REP0112A (G6): cu "Include
-	listele publice suplimentare DVB-I" pe Nu (din fabrica; si fara config) numai listele care nu sunt suplimentare, aceeasi
-	regula ca listeleTarii si adreseDeDescarcat: tarile si numerele sunt ale listelor folosite, ca in 0.8.0"""
+	"""[(code, how many lists, how many are not test)] from the remembered registry response. REP0112A (G6): with
+	"Include additional public DVB-I lists" on No (default; and without config) only lists that are not additional, same rule
+	as listeleTarii and adreseDeDescarcat: countries and numbers are those of the used lists, as in 0.8.0"""
 	liste = _registru(registru).get("liste", [])
 	if not publicePornit(config if config is not None else implicit()):
 		liste = [l for l in liste if not l.get("suplimentara")]
@@ -561,9 +583,9 @@ def tariDinRegistre(registru=None, config=None):
 
 
 def seteazaTara(config, tara):
-	"""tara noua (cod de 3 litere sau "" = nicio tara): regiunea tarii vechi se uita; DVI2: listele scoase sau puse de
-	om raman (inainte se stergeau, iar omul comuta tara ca sa vada canalele altor liste).
-	-> False pentru un cod rau (nimic schimbat)"""
+	"""new country (3-letter code or "" = no country): old country's region is forgotten; DVI2: lists removed or added by user
+	remain (previously they were deleted, and the user switched country to see other lists' channels).
+	-> False for a bad code (nothing changed)"""
 	tara = (tara or "").strip().upper()
 	if tara and not _codTara(tara):
 		return False
@@ -582,8 +604,8 @@ def seteazaRegiune(config, regiune):
 
 
 def listeleTarii(config, registru=None):
-	"""[{"adresa", "lista", "furnizor", "proba", "aleasa"}] pentru tara aleasa: intai cele adevarate, apoi cele de
-	proba; [] fara tara"""
+	"""[{"address", "list", "provider", "test", "chosen"}] for chosen country: first real ones, then test ones;
+	[] without country"""
 	R = _R()
 	liste = R.aleTarii(_registru(registru).get("liste", []), config.get("tara", ""))
 	oprite = set(config.get("liste_oprite", []))
@@ -594,8 +616,8 @@ def listeleTarii(config, registru=None):
 		if l.get("suplimentara") and not publicePornit(config):
 			continue
 		proba = bool(l.get("proba"))
-		# DVI2: cu liste_proba pornit (din fabrica) si cele de proba sunt alese pana le scoate omul; oprit, ca inainte:
-		# numai cele puse de mana (lista_pusa)
+		# DVI2: with liste_proba on (default) and test ones are chosen until the user removes them; off, as before:
+		# only manually added ones (lista_pusa)
 		aleasa = (l["adresa"] in puse) if (proba and not cu_proba) else (l["adresa"] not in oprite)
 		rez.append({"adresa": l["adresa"], "lista": l.get("lista", ""), "furnizor": l.get("furnizor", ""),
 			"proba": proba, "aleasa": aleasa})
@@ -604,7 +626,7 @@ def listeleTarii(config, registru=None):
 
 
 def comutaListaTarii(config, adresa, registru=None):
-	"""OK pe o lista a tarii: aleasa <-> scoasa. -> False pentru o adresa care nu e a tarii (nimic schimbat)"""
+	"""OK on a country list: chosen <-> removed. -> False for an address that is not of the country (nothing changed)"""
 	for l in listeleTarii(config, registru):
 		if l["adresa"] != adresa:
 			continue
@@ -621,9 +643,9 @@ def comutaListaTarii(config, adresa, registru=None):
 
 
 def adreseDeDescarcat(config, registru=None, plugin=None):
-	"""adresele de descarcat, in ordine si fara dubluri: listele alese ale tarii, listele celorlalte tari, apoi cele
-	predefinite bifate, apoi adresele puse de mana. Fara tara ("Nicio țară": numai adresele puse de mana), nimic din
-	registre."""
+	"""download addresses, in order and without duplicates: chosen country lists, other countries' lists, then checked predefined
+	ones, then manually added addresses. Without country ("No country": only manually added addresses), nothing from
+	registries."""
 	rez = []
 	if config.get("tara"):
 		try:
@@ -652,11 +674,11 @@ def adreseDeDescarcat(config, registru=None, plugin=None):
 	return unice
 
 
-# DVI2 (Eduard 26.11.2026 17:39): numele tarilor in limba omului, oricare ar fi tara (meniul in italiana: "Germania",
-# in turca: "Almanya"), si ordinea dupa numele tradus, ca la locul antenei si la YouTube (YTN3): tabelul comun al
-# imaginii, Components/HdsLocul (245 de tari, traduse in toate limbile meniului; numeTaraAfisat, cheieAfisare cu
-# alfabetul romanesc in romana). Registrele DVB-I dau coduri de 3 litere: perechile ISO 3166-1 alfa-3 + alfa-2 de mai
-# jos (date, nu texte; XKX = Kosovo, ca in GeoNames). Ce nu e acolo: tabelul scurt din HdsListeCabluTerestru, apoi codul.
+# DVI2 (Eduard 26.11.2026 17:39): country names in the user's language, whatever the country (menu in Italian: "Germania",
+# in Turkish: "Almanya"), and order by translated name, as in antenna location and YouTube (YTN3): common image
+# table, Components/HdsLocul (245 countries, translated in all menu languages; numeTaraAfisat, cheieAfisare with
+# Romanian alphabet in Romanian). DVB-I registries give 3-letter codes: ISO 3166-1 alpha-3 + alpha-2 pairs below
+# (data, not text; XKX = Kosovo, as in GeoNames). What is not there: short table from HdsListeCabluTerestru, then code.
 _ISO3 = ("ABWAW AFGAF AGOAO AIAAI ALAAX ALBAL ANDAD AREAE ARGAR ARMAM ASMAS ATAAQ ATFTF ATGAG AUSAU AUTAT AZEAZ BDIBI "
 	"BELBE BENBJ BESBQ BFABF BGDBD BGRBG BHRBH BHSBS BIHBA BLMBL BLRBY BLZBZ BMUBM BOLBO BRABR BRBBB BRNBN BTNBT "
 	"BVTBV BWABW CAFCF CANCA CCKCC CHECH CHLCL CHNCN CIVCI CMRCM CODCD COGCG COKCK COLCO COMKM CPVCV CRICR CUBCU "
@@ -683,8 +705,8 @@ def _locul():
 
 
 def numeTara(cod):
-	"""numele tarii in limba aleasa: tabelul comun al imaginii (Components/HdsLocul, DVI2), apoi tabelul scurt din
-	Components/HdsListeCabluTerestru; codul daca nu e in niciunul"""
+	"""country name in chosen language: common image table (Components/HdsLocul, DVI2), then short table
+	from Components/HdsListeCabluTerestru; code if in neither"""
 	if not cod:
 		return _("Nicio țară")
 	if not _ALFA2:
@@ -705,8 +727,8 @@ def numeTara(cod):
 
 
 def cheieNume(text):
-	"""DVI2: cheia de ordine a unui nume aratat, ca la locul antenei (HdsLocul.cheieAfisare: alfabetul romanesc in
-	romana, altfel literele fara semne); fara HdsLocul, literele fara semne si fara majuscule"""
+	"""DVI2: sort key of a displayed name, as in antenna location (HdsLocul.cheieAfisare: Romanian alphabet in Romanian,
+	otherwise letters without marks); without HdsLocul, letters without marks and without uppercase"""
 	L = _locul()
 	if L is not None:
 		try:
@@ -719,14 +741,14 @@ def cheieNume(text):
 
 
 def tariOrdonate(registru=None, config=None):
-	"""[(cod, nume, cate liste, cate nu sunt de proba)] in ordinea numelui (in limba aleasa); config ca la tariDinRegistre"""
+	"""[(code, name, how many lists, how many are not test)] in name order (in chosen language); config as in tariDinRegistre"""
 	rez = [(cod, numeTara(cod), n, reale) for cod, n, reale in tariDinRegistre(registru, config)]
 	rez.sort(key=lambda x: cheieNume(x[1]))
 	return rez
 
 
 def tariVecine(config, pas, registru=None):
-	"""tara de dinainte (pas -1) sau de dupa (pas +1) in ordinea numelor; dupa ultima vine "nicio tara" ("")"""
+	"""previous country (step -1) or next (step +1) in name order; after the last comes "no country" ("")"""
 	coduri = [""] + [c for c, _n, _a, _b in tariOrdonate(registru, config)]
 	tara = config.get("tara", "")
 	i = coduri.index(tara) if tara in coduri else 0
@@ -744,9 +766,9 @@ def _dateStare(stare=None):
 
 
 def faraListe(stare=None):
-	"""(True, tara) cand ultima reincarcare DVB-I a aflat ca tara de acum (cod de 3 litere) nu are liste in registre
-	(Plugins/SystemPlugins/HdsDvbI, starea "fara_liste"); altfel (False, ""). Folosit de lista de canale (OK si textul
-	buchetului DVB-I gol) si de pagina web a listei."""
+	"""(True, country) when the last DVB-I reload found that the current country (3-letter code) has no lists in
+	registries (Plugins/SystemPlugins/HdsDvbI, status "fara_liste"); otherwise (False, ""). Used by channel list (OK
+	and empty DVB-I bouquet text) and list web page."""
 	try:
 		st = _dateStare(stare) or {}
 		if st.get("fara_liste") and st.get("tara"):
@@ -757,8 +779,8 @@ def faraListe(stare=None):
 
 
 def regiuniTarii(config, stare=None, registru=None):
-	"""[(id, nume, nivel)] regiunile alese ale listelor tarii descarcate (fara grupurile neselectabile), fara dubluri;
-	[] cand listele nu au regiuni"""
+	"""[(id, name, level)] chosen regions of downloaded country lists (without non-selectable groups), no duplicates;
+	[] when lists have no regions"""
 	adrese = set(l["adresa"] for l in listeleTarii(config, registru) if l["aleasa"]) if config.get("tara") else set()
 	rez, vazute = [], set()
 	for l in _dateStare(stare).get("liste") or []:
@@ -789,7 +811,7 @@ def regiuneVecina(config, pas, stare=None, registru=None):
 
 
 def oraText(ora, acum=None):
-	"""'azi, 19:40' sau '16.10, 19:40'; '' fara ora"""
+	"""'today, 19:40' or '16.10, 19:40'; '' without time"""
 	if not ora:
 		return ""
 	t = time.localtime(ora)
@@ -800,8 +822,8 @@ def oraText(ora, acum=None):
 
 
 def rezumatEcran(config, registru=None, stare=None, reincarcare=None, acum=None):
-	"""(culoare, starea mare, detaliile) pentru capul ecranului si al paginii web: culoare "bun", "chihlimbar", "rau"
-	sau "slab". Numai ce s-a aflat: listele descarcate, canalele, ora; fara presupuneri."""
+	"""(color, major status, details) for screen and web page header: color "good", "amber", "bad" or "weak".
+	Only what was found: downloaded lists, channels, time; no assumptions."""
 	stare = _dateStare(stare)
 	reincarcare = reincarcare if reincarcare is not None else stareReincarcare()
 	tara = config.get("tara", "")
@@ -848,7 +870,7 @@ def rezumatEcran(config, registru=None, stare=None, reincarcare=None, acum=None)
 
 
 def textIncercari(rez, incercare=None):
-	"""randul cu canalele incercate din casa; rez = {stare: cate} (Components/HdsDvbIDate.rezumat)"""
+	"""row with channels tested from home; res = {status: count} (Components/HdsDvbIDate.rezumat)"""
 	if incercare and incercare.get("in_curs"):
 		return _("Se încearcă din casă canalele: %d din %d") % (incercare.get("facute", 0), incercare.get("total", 0))
 	total = sum(rez.values())
@@ -859,14 +881,14 @@ def textIncercari(rez, incercare=None):
 	text = _("Canalele încercate din casă: merg %d, oprite pentru țara ta %d, adrese moarte %d, fără răspuns %d") % (
 		rez.get("merge", 0), rez.get("oprit_tara", 0), rez.get("adresa_moarta", 0), rez.get("nu_raspunde", 0))
 	if rez.get("drm"):
-		# DRM1: criptate cu DRM (Components/HdsDvbIIncercare.DRM); raman in lista de canale cu eticheta lor (DVI2)
+		# DRM1: encrypted with DRM (Components/HdsDvbIIncercare.DRM); remain in channel list with their label (DVI2)
 		text += ". " + _("Protejate (DRM), pe care receptorul nu le poate decripta: %d") % rez["drm"]
 	return text
 
 
 def numarAscunse(stare=None):
-	"""EPG2: (cate canale sunt ascunse din buchet pana merg din nou, cate adrese s-au scos din liste: clipuri si imagini
-	de proba), din starea DVB-I"""
+	"""EPG2: (how many channels are hidden from bouquet until they work again, how many addresses were removed from lists: test clips
+	and images), from DVB-I status"""
 	stare = _dateStare(stare)
 	ascunse = sum(1 for c in stare.get("canale") or [] if c.get("ascuns"))
 	scoase = stare.get("scoase")
@@ -878,10 +900,10 @@ def numarAscunse(stare=None):
 
 
 def textAscunse(stare=None):
-	"""EPG2: fraza din explicatia randului incercarilor: canalele care nu merg din casa nu apar in lista de canale pana
-	merg din nou, clipurile si imaginile de proba nu intra deloc; cu numerele de acum. DVI2 (Eduard 26.11.2026 17:34-17:36,
-	"nu ascunzi nimic"): cele oprite pentru tara (se pornesc cu VPN-ul) si cele cu DRM raman in lista, cu eticheta lor.
-	DRL0412A: si de ce cele cu DRM nu se pot reda (TEXT_DRM_LICENTA, scurt; mesajul de la pornire are explicatia intreaga)"""
+	"""EPG2: phrase from the test row explanation: channels that don't work from home do not appear in the channel list
+	until they work again, test clips and images don't enter at all; with current numbers. DVI2 (Eduard 26.11.2026 17:34-17:36,
+	"don't hide anything"): those blocked for the country (started with VPN) and those with DRM remain in the list, with
+	their label. DRL0412A: and why DRM ones cannot be played (TEXT_DRM_LICENTA, short; startup message has full explanation)"""
 	ascunse, scoase = numarAscunse(stare)
 	text = _("Canalele blocate pentru țara ta și cele protejate (DRM) rămân în lista de canale, cu eticheta lor: pe cele "
 		"blocate le poți porni cu VPN-ul. Cele cu adresă moartă sau fără răspuns nu apar până merg din nou; clipurile și "
@@ -892,7 +914,7 @@ def textAscunse(stare=None):
 
 
 def textFaraRegistre(raspuns):
-	"""mesajul cand niciun registru n-a dat liste: ce s-a intrebat si ce a raspuns fiecare (numai ce s-a masurat)"""
+	"""message when no registry provided lists: what was asked and what each answered (only what was measured)"""
 	parti = []
 	for r in (raspuns or {}).get("registre", []):
 		adresa = r.get("adresa", "")
@@ -904,22 +926,22 @@ def textFaraRegistre(raspuns):
 
 
 def canaleLista(stare, adresa):
-	"""cate canale (TV si radio) a dat lista la ultima descarcare in buchet (EPG2: fara cele ascunse pana merg din nou),
-	sau None daca nu s-a descarcat"""
+	"""how many channels (TV and radio) the list provided at the last download in the bouquet (EPG2: without those hidden until they work
+	again), or None if not downloaded"""
 	for l in stare.get("liste") or []:
 		if l.get("adresa") == adresa and l.get("ok"):
 			return max(0, int(l.get("tv", 0)) + int(l.get("radio", 0)) - int(l.get("ascunse", 0) or 0))
 	return None
 
 
-# ------------------------------------------------------------------ listele care nu raspund (DVK, 15.11.2026)
-# O lista care nu raspunde sta in pauza crescatoare (Components/HdsDvbISurse, DVJ). Ecranul DVB-I, ecranul avansat si
-# pagina web spun la fiecare lista de cand nu raspunde si cand se incearca din nou. Datele vin din aceeasi stare ca a
-# pluginului (pluginul._surse()): o a doua citire a fisierului ar ramane in urma, pentru ca starea se citeste o data.
+# ------------------------------------------------------------------ lists that do not respond (DVK, 15.11.2026)
+# A list that does not respond stays in increasing pause (Components/HdsDvbISurse, DVJ). DVB-I screen, advanced
+# screen and web page say for each list how long it hasn't responded and when it will be tried again. Data comes from
+# the same status as the plugin (plugin._sources()): a second file read would lag, because status is read once.
 TEXT_SEMN_NU_RASPUNDE = N_("nu răspunde")
-# DRL0412A: de ce canalele protejate nu se pot reda, scurt, in explicatia randului
-# incercarilor (textAscunse) si in nota paginii web /dvb-i (HdsWebControl/internet_web.py); explicatia intreaga e in
-# mesajul de la pornirea canalului (Components/HdsFilmRedare.TXT_DRM_LICENTA)
+# DRL0412A: why protected channels cannot be played, short, in test row
+# explanation (textAscunse) and in /dvb-i web page note (HdsWebControl/internet_web.py); full explanation is in
+# the channel startup message (Components/HdsFilmRedare.TXT_DRM_LICENTA)
 TEXT_DRM_LICENTA = N_("Canalele protejate (DRM) nu se pot reda pe receptor: de obicei, licența lor PlayReady este contra cost și se dă numai producătorilor de receptoare.")
 
 
@@ -932,11 +954,11 @@ def _surse(plugin=None):
 
 
 def _deCand(secunde):
-	"""'Nu răspunde de 3 zile.' din secundele trecute de la prima cadere (zile peste o zi, ore sub o zi)"""
+	"""'Not responding for 3 days.' from seconds passed since first failure (days over a day, hours under a day)"""
 	ore = int(max(0, secunde)) // 3600
 	zile = ore // 24
 	if zile >= 2:
-		# romana: 20-99 (si 100, 200 ...) cer "de" inainte de substantiv
+		# Romanian: 20-99 (and 100, 200 ...) require "de" before the noun
 		if zile % 100 == 0 or zile % 100 >= 20:
 			return _("Nu răspunde de %d de zile.") % zile
 		return _("Nu răspunde de %d zile.") % zile
@@ -952,8 +974,8 @@ def _deCand(secunde):
 
 
 def textNuRaspunde(adresa, surse=None, acum=None, plugin=None):
-	"""'' daca lista raspunde (sau n-a fost incercata), altfel fraza intreaga: 'Nu răspunde de 3 zile. Următoarea
-	încercare: azi, 14:30.' Numai citire; nimic de ales sau de confirmat pentru om."""
+	"""'' if list responds (or wasn't tested), otherwise full phrase: 'Not responding for 3 days. Next
+	attempt: today, 14:30.' Read-only; nothing for the user to choose or confirm."""
 	su = surse if surse is not None else _surse(plugin)
 	if su is None or not adresa:
 		return ""
@@ -966,8 +988,8 @@ def textNuRaspunde(adresa, surse=None, acum=None, plugin=None):
 	prima, _urmatoarea = v
 	acum = time.time() if acum is None else acum
 	if acum < prima - 300:
-		# ceasul receptorului e in urma (pornire inainte de NTP): nici durata, nici ora pauzei nu sunt adevarate, iar
-		# pluginul o incearca oricum la trecerea urmatoare (HdsDvbISurse.inPauza, CEAS_INAPOI_S); nu spunem nimic
+		# receiver clock is behind (boot before NTP): neither duration nor pause time are true, and the
+		# plugin tries it anyway at the next pass (HdsDvbISurse.inPauza, CEAS_INAPOI_S); we say nothing
 		return ""
 	text = _deCand(acum - prima)
 	try:
@@ -980,7 +1002,7 @@ def textNuRaspunde(adresa, surse=None, acum=None, plugin=None):
 
 
 def stariAdrese(adrese, surse=None, acum=None, plugin=None):
-	"""{adresa: textNuRaspunde} numai pentru adresele care nu raspund (pagina web, ecranul avansat)"""
+	"""{address: textNuRaspunde} only for addresses that do not respond (web page, advanced screen)"""
 	su = surse if surse is not None else _surse(plugin)
 	rez = {}
 	if su is None:
@@ -992,7 +1014,7 @@ def stariAdrese(adrese, surse=None, acum=None, plugin=None):
 	return rez
 
 
-# actiunile randurilor ecranului de pe televizor (Screens/HdsDvbI.py HdsDvbISetup)
+# actions of TV screen rows (Screens/HdsDvbI.py HdsDvbISetup)
 R_TARA = "tara"
 R_REGIUNE = "regiune"
 R_LISTA = "lista"
@@ -1015,10 +1037,10 @@ R_INCHIDE = "inchide"
 
 
 def randuriSetari(config, registru=None, stare=None, rez=None, incercare=None, surse=None, acum=None, in_lista=None):
-	"""Randurile ecranului DVB-I: [(text, actiune, valoare, explicatie, bifa)], in ordinea din fisa Stitch (dvbi-048);
-	bifa = True / False la listele tarii (casuta desenata de ecran), None la celelalte. DVK: lista bifata care nu
-	raspunde are semnul scurt in rand si fraza intreaga (de cand, urmatoarea incercare) in explicatie. in_lista: randul
-	"Arată lista în lista de canale" (None = citit acum, inListaDeCanale)."""
+	"""DVB-I screen lines: [(text, action, value, explanation, checkmark)], in the order from the Stitch sheet (dvbi-048);
+	checkmark = True / False for country lists (box drawn by screen), None for others. DVK: checked list that does
+	not respond has the short sign in the line and the full phrase (since when, next attempt) in the explanation. in_lista:
+	line "Show list in channel list" (None = read now, inListaDeCanale)."""
 	stare = _dateStare(stare)
 	surse = surse if surse is not None else _surse()
 	r = [("%s %s" % (_("Țara:"), numeTara(config.get("tara", ""))), R_TARA, None,
@@ -1055,8 +1077,8 @@ def randuriSetari(config, registru=None, stare=None, rez=None, incercare=None, s
 		if toateTarilePornit(config) else _("nu"))
 	expl = _("OK pornește sau oprește. După listele țării tale vin cele ale celorlalte țări, grupate pe țări: canalele merg "
 		"dacă furnizorul le lasă și din țara ta.")
-	# DVI2: listele celorlalte tari n-au randuri; cele care nu raspund acum se vad aici (cate, care si cand se incearca
-	# din nou), nu stau in pauza fara niciun semn
+	# DVI2: other countries' lists have no rows; those not responding now are seen here (how many, which, and when they are tested
+	# again), they don't stay in pause without a sign
 	nu_alte = []
 	if surse is not None:
 		for l in alte:
@@ -1092,7 +1114,7 @@ def randuriSetari(config, registru=None, stare=None, rez=None, incercare=None, s
 	return r
 
 
-# ------------------------------------------------------------------ intrebarea registrelor (pe un fir)
+# ------------------------------------------------------------------ registry query (on a thread)
 _REGISTRE = {"in_curs": False, "ora": 0}
 
 
@@ -1101,8 +1123,8 @@ def stareRegistre():
 
 
 def intreabaRegistrele(la_gata=None, acum=None, intreaba=None, salveaza=None, fir=True):
-	"""intreaba toate registrele pe un fir si scrie raspunsul pe disc; la_gata(raspuns) pe firul enigma2 (sau pe loc,
-	fara reactor). -> False daca o intrebare e deja in curs. 'intreaba'/'salveaza'/'fir' sunt pentru probe."""
+	"""Query all registers on a thread and write the response to disk; la_gata(response) on thread enigma2 (or in-place,
+	without reactor). -> False if a query is already in progress. 'query'/'save'/'thread' are for testing."""
 	acum = time.time() if acum is None else acum
 	if _REGISTRE["in_curs"] and acum - _REGISTRE["ora"] < MAX_REINCARCARE_S:
 		return False
@@ -1135,11 +1157,11 @@ def intreabaRegistrele(la_gata=None, acum=None, intreaba=None, salveaza=None, fi
 	return True
 
 
-# ------------------------------------------------------------------ cautarea acum (lista de canale, pagina web)
+# ------------------------------------------------------------------ search now (channel list, web page)
 def cautaAcum(la_gata=None, plugin=None):
-	"""Cele mai noi liste DVB-I acum: registrele intrebate din nou, apoi reincarcarea cu setarile din fisier (tara
-	receptorului cand omul n-a ales alta); dupa ea reincarcarea din ora in ora merge singura. la_gata(succes, eroare)
-	pe firul enigma2. -> False daca o cautare sau o reincarcare e deja in curs."""
+	"""Latest DVB-I lists now: registers queried again, then reload with settings from file (receiver country
+	when the user hasn't chosen another); after that, hourly reload runs automatically. la_gata(success, error) on
+	thread enigma2. -> False if a search or reload is already in progress."""
 	if _REINCARCARE["in_curs"] and time.time() - _REINCARCARE["ora"] < MAX_REINCARCARE_S:
 		return False
 
@@ -1149,17 +1171,17 @@ def cautaAcum(la_gata=None, plugin=None):
 	return intreabaRegistrele(la_gata=_dupaRegistre)
 
 
-# ------------------------------------------------------------------ reincarcarea
+# ------------------------------------------------------------------ reloading
 def stareReincarcare():
 	return dict(_REINCARCARE)
 
 
 def reincarca(la_gata=None, plugin=None, acum=None):
-	"""Reincarcarea acum (ca DVB-I Reload Now pe televizor): managerul primeste setarile din fisier, apoi
-	plugin.reincarca_acum pe firul lui. `la_gata(succes, eroare)` vine pe firul enigma2. -> False daca o reincarcare e
-	deja in curs (nu porneste a doua)."""
+	"""Reload now (like DVB-I Reload Now on TV): manager receives settings from file, then plugin.reincarca_acum
+	on its thread. `la_gata(success, error)` comes on thread enigma2. -> False if a reload is already in progress
+	(does not start a second one)."""
 	acum = time.time() if acum is None else acum
-	# o reincarcare "in curs" de mai mult de MAX_REINCARCARE_S nu mai raspunde (firul ei n-a dat rezultatul): nu mai opreste
+	# A reload "in progress" for more than MAX_REINCARCARE_S no longer responds (its thread did not provide the result): it no longer stops.
 	if _REINCARCARE["in_curs"] and acum - _REINCARCARE["ora"] < MAX_REINCARCARE_S:
 		return False
 	p = _plugin(plugin)

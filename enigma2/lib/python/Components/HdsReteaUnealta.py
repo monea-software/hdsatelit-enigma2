@@ -2,21 +2,21 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsReteaUnealta.py: procesul copil al locurilor din retea (Components/HdsStocareRetea.py). Ruleaza separat de enigma2,
-# pornit numai la cererea omului, cu datele pe intrarea standard (JSON), niciodata pe linia de comanda: parola nu apare
-# in lista proceselor, in jurnal sau in /proc/mounts.
+# HdsReteaUnealta.py: child process for network locations (Components/HdsStocareRetea.py). Runs separately from enigma2,
+# started only on user request, with data on standard input (JSON), never on the command line: the password does not appear
+# in the process list, in the log, or in /proc/mounts..
 #
-#   monteaza     SMB (cifs) sau NFS prin mount(2), din ctypes: intai o legatura TCP scurta spre server (un server
-#                oprit da raspunsul in cateva secunde, nu dupa termenele nucleului), apoi dialectele pe rand (SMB 3.0,
-#                2.1, 2.0; NFS 3, apoi 4). Raspunsul: {"ok", "vers", "errno", "cod"}.
-#   demonteaza   umount2 cu MNT_DETACH (nu asteapta un server oprit), apoi dosarul gol sters.
-#   viteza       scrie si citeste un fisier de proba pe locul montat (cu fsync), il sterge: MB/s la scriere.
-#   punte        o punte HTTP numai pe 127.0.0.1 (port ales de sistem, scris pe primul rand al iesirii) spre un film de pe
-#                FTP, FTPS sau WebDAV: playerul cere http://127.0.0.1:<port>/<jeton>/<n>/<nume>, puntea face cererea la
-#                server cu parola, cu salturile (Range) traduse in REST (FTP) sau Range (WebDAV). Se opreste cand se inchide
-#                intrarea standard (enigma2 a oprit-o sau a cazut) sau dupa ce nu mai e cerut nimic MINUTE_INACTIV minute.
+#   mounts SMB (cifs) or NFS via mount(2), from ctypes: first a short TCP connection to the server (a stopped server
+#                responds in a few seconds, not after kernel timeouts), then the dialects one by one (SMB 3.0, 2.1, 2.0; NFS
+#                3, then 4). Response: {"ok", "vers", "errno", "code"}. unmounts umount2
+#   with MNT_DETACH (does not wait for a stopped server), then the empty folder is deleted. speed
+#   writes and reads a test file on the mounted location (with fsync), deletes it: MB/s on write. bridge an HTTP
+#   bridge only on 127.0.0.1 (port chosen by the system, written on the first line of output) to a movie on FTP, FTPS or WebDAV:
+#                the player requests http://127.0.0.1:<port>/<token>/<n>/<name>, the bridge makes the request to the server
+#                with the password, with jumps (Range) translated to REST (FTP) or Range (WebDAV). It stops when standard input
+#                is closed (enigma2 stopped it or it crashed) or after nothing is requested for MINUTE_INACTIV minutes.
 #
-# Procesul copil e pornit cu termen (HdsStocareRetea); un mount(2) blocat de un server care nu raspunde ramane aici, nu
+# The child process is started with a timeout (HdsStocareRetea); a mount(2) blocked by an unresponsive server stays here, not
 # in enigma2.
 
 import errno
@@ -28,7 +28,7 @@ import threading
 import time
 
 TERMEN_TCP_S = 4.0
-MINUTE_INACTIV = 360     # un film lasat pe pauza ore intregi; enigma2 o opreste oricum la iesirea din film
+MINUTE_INACTIV = 360     # a movie left on pause for hours; enigma2 stops it anyway upon exiting the movie
 BUCATA = 256 * 1024
 MARIME_PROBA = 24 * 1024 * 1024
 NUME_PROBA = ".hdsatelit-proba-viteza"
@@ -39,10 +39,10 @@ MS_NODEV = 4
 MS_NOEXEC = 8
 MNT_DETACH = 2
 
-# dialectele incercate, in ordine (nucleul 4.4 porneste altfel cu SMB1)
+# dialects attempted, in order (kernel 4.4 starts differently with SMB1)
 VERSIUNI_SMB = ("3.0", "2.1", "2.0")
 VERSIUNI_NFS = ("3", "4")
-# erori dupa care se incearca dialectul urmator (serverul nu il stie)
+# errors after which the next dialect is attempted (server does not know it)
 ERORI_DIALECT = (errno.EOPNOTSUPP, errno.EPROTONOSUPPORT, errno.EINVAL, errno.EIO, errno.ECONNRESET,
 	getattr(errno, "EPROTO", 71), getattr(errno, "ENOSYS", 38))
 ERORI_SERVER = (errno.EHOSTDOWN, errno.EHOSTUNREACH, errno.ECONNREFUSED, errno.ETIMEDOUT, errno.ENETUNREACH,
@@ -55,7 +55,7 @@ def scrieRaspuns(date):
 
 
 def codEroare(nr):
-	"""errno -> codul mesajului (HdsStocareRetea.textEroare)."""
+	"""errno -> message code (HdsStocareRetea.textEroare)."""
 	if nr in (errno.EACCES, errno.EPERM, getattr(errno, "EKEYREJECTED", 129), getattr(errno, "ENOKEY", 126)):
 		return "acces"
 	if nr in ERORI_SERVER:
@@ -75,15 +75,15 @@ def codEroare(nr):
 	return "alta"
 
 
-# ------------------------------------------------------------------ optiunile montarii (fara parola in nimic afisat)
+# ------------------------------------------------------------------ mount options (no password in anything displayed)
 
 def _virgule(text):
-	# in optiunile cifs o virgula din valoare se scrie de doua ori
+	# in cifs options a comma in the value is written twice
 	return (text or u"").replace(u",", u",,")
 
 
 def optiuniSmb(ip, utilizator, parola, domeniu, versiune, extra=u""):
-	"""Sirul de optiuni pentru mount(2) cifs. Fara utilizator: oaspete (user= gol, nucleul face o sesiune nula)."""
+	"""Options string for cifs mount(2). No user: guest (user= empty, kernel makes a null session)."""
 	o = [u"ip=" + ip, u"vers=" + versiune, u"iocharset=utf8", u"uid=0", u"gid=0", u"file_mode=0664",
 		u"dir_mode=0775", u"noserverino", u"nounix", u"soft", u"actimeo=1"]
 	if utilizator:
@@ -120,12 +120,12 @@ def sursaNfs(gazda, dosar):
 
 
 def ipGazda(gazda):
-	"""Adresa IPv4 a gazdei (nume sau adresa)."""
+	"""IPv4 address of the host (name or address)."""
 	return socket.getaddrinfo(gazda, None, socket.AF_INET, socket.SOCK_STREAM)[0][4][0]
 
 
 def ipSpre(ip):
-	"""Adresa receptorului pe drumul spre ip (NFSv4 o cere ca adresa de intoarcere)."""
+	"""Receiver address on the path to ip (NFSv4 requires it as return address)."""
 	s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 	try:
 		s.connect((ip, 9))
@@ -135,7 +135,7 @@ def ipSpre(ip):
 
 
 def ajunge(ip, port, termen=TERMEN_TCP_S):
-	"""None daca serverul raspunde pe port, altfel errno."""
+	"""None if the server responds on port, otherwise errno."""
 	s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 	s.settimeout(termen)
 	try:
@@ -169,8 +169,8 @@ def _monteaza(libc, sursa, punct, fel, steaguri, optiuni):
 
 
 def monteaza(cerere, libc=None, ajunge_fn=None, ip_fn=None):
-	"""cerere: {fel: smb|nfs, gazda, dosar, punct, utilizator, parola, domeniu, citire (bool), versiune ('' = pe rand),
-	extra}. -> {ok, vers, errno, cod}"""
+	"""request: {type: smb|nfs, host, folder, point, user, password, domain, read (bool), version ('' = one by one),
+	extra}. -> {ok, vers, errno, code}"""
 	fel = cerere.get("fel")
 	gazda = (cerere.get("gazda") or u"").strip()
 	punct = cerere.get("punct") or u""
@@ -211,7 +211,7 @@ def monteaza(cerere, libc=None, ajunge_fn=None, ip_fn=None):
 			client = ipSpre(ip)
 		except OSError:
 			client = u""
-		grait = None      # prima eroare care spune ceva (dosar, drepturi), nu doar "alta versiune"
+		grait = None      # first error that says something (folder, rights), not just "other version"
 		for v in versiuni:
 			nr = _monteaza(libc, sursa, punct, "nfs4" if v.startswith("4") else "nfs", steaguri,
 				optiuniNfs(ip, v, client, cerere.get("extra") or u""))
@@ -249,7 +249,7 @@ def demonteaza(cerere, libc=None):
 
 
 def viteza(cerere, marime=MARIME_PROBA):
-	"""Scrie `marime` octeti pe loc (cu fsync), ii citeste inapoi, sterge fisierul. -> {ok, scriere (MB/s), citire}."""
+	"""Writes `marime` bytes on the spot (with fsync), reads them back, deletes the file. -> {ok, write (MB/s), read}."""
 	punct = cerere.get("punct") or u""
 	if not punct.startswith("/media/net/"):
 		return {"ok": False, "cod": "cerere"}
@@ -283,10 +283,10 @@ def viteza(cerere, marime=MARIME_PROBA):
 	return {"ok": True, "scriere": round(mb / max(t1 - t0, 0.001), 1), "citire": round(mb / max(t2 - t1, 0.001), 1)}
 
 
-# ------------------------------------------------------------------ puntea HTTP (numai 127.0.0.1)
+# ------------------------------------------------------------------ HTTP bridge (only 127.0.0.1)
 
 def _interval(antet, marime):
-	"""Range: bytes=a-b -> (inceput, sfarsit inclusiv) sau None (fara Range sau de neinteles)."""
+	"""Range: bytes=a-b -> (start, end inclusive) or None (no Range or unintelligible)."""
 	if not antet or not antet.strip().lower().startswith("bytes="):
 		return None
 	prima = antet.strip()[6:].split(",")[0].strip()
@@ -307,7 +307,7 @@ def _interval(antet, marime):
 
 
 class SursaFtp(object):
-	"""Un fisier pe FTP sau FTPS (prot_p: datele tot criptate)."""
+	"""A file on FTP or FTPS (prot_p: data also encrypted)."""
 
 	def __init__(self, t):
 		self.t = t
@@ -325,7 +325,7 @@ class SursaFtp(object):
 			ftp = ftplib.FTP_TLS(timeout=20, context=ctx)
 		else:
 			ftp = ftplib.FTP(timeout=20)
-		# calea vine ca octetii serverului (text latin-1, Components/HdsStocareRetea._caleFtp)
+		# path comes as server bytes (latin-1 text, Components/HdsStocareRetea._caleFtp)
 		ftp.encoding = "latin-1"
 		ftp.connect(t["gazda"], int(t.get("port") or 21))
 		ftp.login(t.get("utilizator") or "anonymous", t.get("parola") or "")
@@ -371,7 +371,7 @@ class SursaFtp(object):
 
 
 class SursaHttp(object):
-	"""Un fisier pe WebDAV (http sau https), cu Basic sau Digest."""
+	"""A file on WebDAV (http or https), with Basic or Digest."""
 
 	def __init__(self, t):
 		self.t = t
@@ -438,7 +438,7 @@ class SursaHttp(object):
 			if r.status >= 400:
 				raise IOError("HTTP %d" % r.status)
 			if inceput and r.status != 206:
-				# serverul nu stie Range: se sare citind
+				# server does not know Range: skipping by reading
 				ramas = inceput
 				while ramas > 0:
 					b = r.read(min(BUCATA, ramas))
@@ -459,7 +459,7 @@ def sursaPentru(t):
 
 
 def puntea(cerere, intrare=None, iesire=None):
-	"""Porneste puntea pentru fisierele din cerere["tinte"] (lista), scrie portul si asteapta inchiderea intrarii."""
+	"""Starts bridge for files in request["targets"] (list), writes port and waits for input closure."""
 	import http.server
 	import socketserver
 	jeton = cerere.get("jeton") or ""
@@ -539,7 +539,7 @@ def puntea(cerere, intrare=None, iesire=None):
 	(iesire or sys.stdout).flush()
 
 	def paza():
-		# intrarea inchisa (enigma2 a oprit puntea sau a cazut) sau nimic cerut de mult: puntea se opreste
+		# input closed (enigma2 stopped bridge or crashed) or nothing requested for a long time: bridge stops
 		intr = intrare or sys.stdin
 		try:
 			while intr.readline():

@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Lucru pe fisiere in interpretor separat nice19, chemat numai de lucratori."""
+"""File work in separate interpreter nice19, called only by workers."""
 import json
 import os
 import shutil
@@ -8,8 +8,8 @@ import subprocess
 import threading
 import time
 
-# PRP1312A: HdsAdaptorModule si HdsPazaScripturi (CAS1112A) isi cer planul aici; lipsa lor dadea
-# "Proces de date necunoscut" la fiecare sincronizare pe 0.8.1.
+# PRP1312A: HdsAdaptorModule and HdsPazaScripturi (CAS1112A) request their plan here; their
+# absence caused "Unknown data process" at every sync on 0.8.1.
 MODULE = frozenset(('Components.HdsInterfeteCam', 'Components.HdsReparaBuchete', 'Components.HdsSemneBaza',
 	'Components.HdsAdaptorModule', 'Components.HdsPazaScripturi'))
 MAX_CERERE = 32768
@@ -18,7 +18,7 @@ MAX_BLOC = 32768
 
 
 def _lista_blocuri(comanda, cerere, env, timeout):
-	"""Lista mare intra cate128referinte, cu GIL cedat intre blocuri."""
+	"""Large list enters cate128referinte, with GIL yielded between blocks."""
 	import selectors
 	rezultat, ramas = [], b''
 	termen = time.monotonic() + timeout
@@ -58,7 +58,7 @@ def _lista_blocuri(comanda, cerere, env, timeout):
 			if copil.wait(timeout=max(.001, termen-time.monotonic())):
 				raise RuntimeError('Procesul de citire a esuat')
 		finally:
-			# Acest protocol este numai citire; scrierile nu trec pe aici.
+			# This protocol is read-only; writes do not pass through here.
 			if copil.poll() is None:
 				copil.kill()
 				copil.wait()

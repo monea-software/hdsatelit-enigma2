@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 
 notifications = [ ]
 
@@ -22,7 +22,7 @@ def AddNotificationWithID(id, screen, *args, **kwargs):
 	__AddNotification(None, screen, id, *args, **kwargs)
 
 def AddModalNotification(text, timeout=-1, default=True, typeIcon=None, windowTitle=None, callback=None, type=None, **kwargs):
-	"""HDSatelit: numele cerut de pluginurile altor imagini: o intrebare (MessageBox) in coada notificarilor, raspunsul la callback"""
+	"""HDSatelit: the name requested by plugins of other images: a question (MessageBox) in the notification queue, the response to the callback"""
 	from Screens.MessageBox import MessageBox
 	if type is None:
 		type = typeIcon if typeIcon is not None else MessageBox.TYPE_YESNO
@@ -47,7 +47,7 @@ def RemovePopup(id):
 
 from Screens.MessageBox import MessageBox
 
-# optiuni: ce mai primeste MessageBox (titlu, fel, puncte)
+# options: what else MessageBox receives (title, type, points)
 def AddPopup(text, type, timeout, id = None, **optiuni):
 	if id == "ZapError":
 		optiuni["hdsMeniu"] = True
@@ -58,9 +58,9 @@ def AddPopup(text, type, timeout, id = None, **optiuni):
 
 
 def AddPopupAcum(session, text, type, timeout, dupa_ms=300):
-	"""HDSatelit (ANT0712A): un rand de informatie peste ecranul de acum, oricare ar fi. AddPopup asteapta InfoBar-ul
-	(InfoBarNotifications), deci dintr-un meniu randul aparea abia la intoarcerea la program. Se deschide dupa dupa_ms,
-	ca ecranul care tocmai se inchide sa fi plecat; fara sesiune, sau daca deschiderea nu merge acum, ramane AddPopup."""
+	"""HDSatelit (ANT0712A): a line of information over the current screen, whatever it may be. AddPopup waits for the InfoBar
+	(InfoBarNotifications), so from a menu the line appeared only upon returning to the program. It opens after dupa_ms, so
+	that the screen that is just closing has left; without a session, or if opening does not work now, it remains AddPopup."""
 	if session is None:
 		AddPopup(text, type, timeout)
 		return
@@ -80,8 +80,8 @@ def AddPopupAcum(session, text, type, timeout, dupa_ms=300):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Numele cerute de pluginurile scrise pentru celelalte imagini Enigma2 (OEA4, 11.11.2026). Toate trec prin coada de mai sus;
-# nimic din ce exista nu se schimba.
+# Names requested by plugins written for other Enigma2 images (OEA4, 11.11.2026). All pass through the queue above;
+# nothing that exists changes.
 ICON_DEFAULT = 0
 
 
@@ -90,7 +90,7 @@ def AddNotificationWithIDCallback(fnc, id, screen, *args, **kwargs):
 
 
 def AddNotificationWithUniqueIDCallback(fnc, id, screen, *args, **kwargs):
-	"""Numai o notificare in asteptare cu acelasi id (a doua se pierde, cu apelul ei)."""
+	"""Only one pending notification with the same id (the second is lost, with its call)."""
 	for x in notifications:
 		if x[4] and x[4] == id:
 			return
@@ -124,8 +124,8 @@ def showError(text, timeout=5):
 
 
 class NotificationCenter:
-	"""Ce cheama pluginurile pe notificationCenter (mesaj de raspuns, informatie, avertisment, eroare); la noi totul
-	merge prin coada notificarilor de mai sus."""
+	"""What plugins call on notificationCenter (response message, information, warning, error); for us, everything
+	goes through the notification queue above."""
 	def __init__(self):
 		self.session = None
 
@@ -149,8 +149,8 @@ notificationCenter = NotificationCenter()
 
 
 class _CoadaNotificarilor:
-	"""notificationQueue: forma mai veche a cozii, pe care o folosesc EPGRefresh, EPGBackup, AutoTimer si Growlee
-	(registerDomain la pornire, queue/current/addedCB la citire). Domeniile se tin minte; notificarile merg in aceeasi coada."""
+	"""notificationQueue: the older form of the queue, used by EPGRefresh, EPGBackup, AutoTimer and Growlee
+	(registerDomain at boot, queue/current/addedCB at read). Domains are remembered; notifications go into the same queue."""
 	def __init__(self):
 		self.domains = {}
 

@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Temperatura si turatia masurate, pentru etichetele temelor."""
+"""Measured temperature and speed, for skin labels."""
 import glob
 import re
 from Components.Converter.Converter import Converter

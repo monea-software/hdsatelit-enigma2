@@ -38,6 +38,15 @@ scot openvpn wireguard-tools openresolv openssl3-compat
 # 6. altele: tipurile MIME (glib), scrierea imaginilor altor receptoare (ofgwrite nu stie .nfi),
 #    a doua parte (completarile pe disc), fonturile emoji; Vu+ numai pentru proba de pe PC pe sistemul Solo SE
 scot shared-mime-info ofgwrite hdsatelit-partea-doua hdsatelit-fonturi-emoji vuplus-*
+# 7. GIS2012 (20.12.2026): 0.8.1 brought Edge TTS (hds-edge-tts with the aiohttp chain and certifi, DUB1612A, required by
+#    enigma2-hdsatelit) and PyGObject/pycairo (FAM1612F, hdsatelit-base on every receiver, with libcairo2, fontconfig, pixman,
+#    libgirepository). They stay in the stick variant; on nand-mica they come back automatically on the external disk at the
+#    first start (HDS_COMPLETARI_AUTOMATE_STICK:hdsnandmica in conf/distro/hdsatelit.conf, Components/HdsCompletariAutomate.py).
+#    enigma2 imports edge_tts only inside the Edge voice function (Components/HdsDublajAudio.py) and nothing in enigma2 imports
+#    gi, so `importuri` stays green; the girepository typelibs were already cut above (`fisier`).
+#    The dm800se root was 51.20 MiB on 17.12 (before them); dm500hd grew by the same packages from 51.01 to 52.42 MiB and
+#    measured 50.78 MiB without them, so the same cut is expected to bring dm800se back to ~51 MiB (not measured on dm800se).
+scot hds-edge-tts python3-pygobject python3-pycairo
 
 # NFV1112A (11.12.2026): poarta de 52 MiB cadea la dm800se-nand de patru ori (54,04 MiB masurat, STADIU-DSE0612A: +2,04) si la
 # dm500hd-nand de doua ori (53,86). Masurat cu acelasi cod (hds-nand-mica.py root, blocul squashfs 1024 KiB) pe radacinile

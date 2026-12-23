@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from Screens.Satconfig import NimSelection
 from Screens.Screen import Screen
 from Screens.TextBox import TextBox
@@ -218,11 +218,11 @@ class DiseqcTester(Screen, TuneTest, ResultParser):
 		self.loopsfailed = loopsfailed
 		self.loopssuccessful = loopssuccessful
 		self.log = log
-		# HDSatelit: canalul oprit de TuneTest cand tunerul e ocupat (TuneTest il tine in oldref numai atunci); pus la
-		# loc la inchidere (_laInchidere)
+		# HDSatelit: channel stopped by TuneTest when the tuner is busy (TuneTest keeps it in oldref only then); put
+		# back on closing (_onClosing)
 		self.oldref = None
 		self.inchis = False
-		# TuneTest pune frontend numai cand canalul brut s-a luat; altfel Tuner(self.frontend) cadea la pornire
+		# TuneTest sets frontend only when the raw channel has been taken; otherwise Tuner(self.frontend) would crash on start
 		self.raw_channel = None
 		self.frontend = None
 		
@@ -255,7 +255,7 @@ class DiseqcTester(Screen, TuneTest, ResultParser):
 		
 		self.results = {}
 		self.resultsstatus = {}
-		# HDSatelit: tunerul nu s-a putut lua (il tine o inregistrare sau alt ecran): proba nu porneste, ecranul spune de ce
+		# HDSatelit: the tuner could not be taken (a recording or another screen holds it): the test does not start, the screen says why
 		self.faraTuner = self.frontend is None
 		
 		self.onLayoutFinish.append(self.go)
@@ -540,8 +540,8 @@ class DiseqcTester(Screen, TuneTest, ResultParser):
 			print("results:", self.results)
 			print("resultsstatus:", self.resultsstatus)
 			if self.log:
-				# HDSatelit: /media/hdd e in RAM pe Viper 4K V20 (tmpfs de 64 KB, poate lipsi):
-				# jurnalul merge langa celelalte jurnale, in /home/root/logs
+				# HDSatelit: /media/hdd is in RAM on Viper 4K V20 (tmpfs of 64 KB, may be
+				# missing): the log runs next to other logs, in /home/root/logs
 				cale_jurnal = "/home/root/logs/diseqctester.log"
 				try:
 					os.makedirs(os.path.dirname(cale_jurnal), exist_ok=True)
@@ -555,7 +555,7 @@ class DiseqcTester(Screen, TuneTest, ResultParser):
 
 	def go(self):
 		if self.faraTuner:
-			# HDSatelit: inainte timerul TuneTest cadea pe frontend None si proba ramanea agatata, fara niciun mesaj
+			# HDSatelit: previously the TuneTest timer would fall on frontend None and the test would hang without any message
 			self.running = False
 			self["CmdText"].setText(_("Tunerul nu se poate folosi acum: îl ține o înregistrare sau alt ecran."))
 			return
@@ -579,8 +579,8 @@ class DiseqcTester(Screen, TuneTest, ResultParser):
 		self.close()
 
 	def updateStatus(self):
-		# HDSatelit: dupa inchidere nu se mai acordeaza nimic (timerul sau raspunsul TSID/ONID puteau veni dupa close);
-		# Screen.doClose goleste __dict__, deci lipsa atributului inseamna tot inchis
+		# HDSatelit: after closing, nothing tunes anymore (the timer or TSID/ONID response could arrive after close);
+		# Screen.doClose clears __dict__, so the missing attribute also means closed
 		if getattr(self, "inchis", True) or not getattr(self, "running", False):
 			return
 		TuneTest.updateStatus(self)
@@ -591,9 +591,9 @@ class DiseqcTester(Screen, TuneTest, ResultParser):
 		TuneTest.gotTsidOnid(self, tsid, onid)
 
 	def _laInchidere(self):
-		"""HDSatelit: la inchidere (EXIT pe televizor sau Opreste din pagina web) proba se opreste de tot, canalul brut se
-		elibereaza si canalul oprit de TuneTest porneste din nou. Inainte timerul mai batea dupa inchidere, tunerul
-		ramanea tinut, iar canalul de dinainte nu mai pornea: ecranul ramanea negru pana la o schimbare de canal."""
+		"""HDSatelit: on close (EXIT on TV or Stop from web page) the test stops completely, the raw channel is released and
+		the channel stopped by TuneTest starts again. Previously, the timer would still trigger after closing, the tuner
+		remained held, and the previous channel would not start: the screen remained black until a channel change."""
 		self.inchis = True
 		self.running = False
 		try:
@@ -613,8 +613,8 @@ class DiseqcTester(Screen, TuneTest, ResultParser):
 				print("[DiseqcTester] canalul de dinainte nu a pornit: %s" % eroare)
 
 	def stareWeb(self):
-		"""HDSatelit: starea probei pentru pagina web /diseqc-test, din aceleasi date pe care le arata ecranul: lista
-		planurilor cu starea lor, contoarele, cele doua bare de progres; numai citire."""
+		"""HDSatelit: test status for the /diseqc-test web page, from the same data shown on the screen: list
+		of plans with their status, counters, the two progress bars; read-only."""
 		def bara(nume):
 			try:
 				return [int(self[nume].getValue() or 0), int(self[nume].getRange() or 0)]
@@ -650,15 +650,15 @@ class DiseqcTester(Screen, TuneTest, ResultParser):
 			"total": bara("overall_progress"), "plan": bara("sub_progress"), "text": self["CmdText"].getText()}
 
 	def textPlan(self, index):
-		"""HDSatelit: rezultatul unui plan, acelasi text pe care il arata ecranul la OK (TextBox), pentru pagina web"""
+		"""HDSatelit: result of a plan, the same text shown on the screen at OK (TextBox), for the web page"""
 		index = tuple(index)
 		if index not in self.results:
 			return ""
 		return self.getTextualResultForIndex(index)
 
 	def select(self):
-		# HDSatelit: lista e goala cand tunerul nu s-a putut lua (faraTuner) sau nu are niciun satelit; OK nu face nimic
-		# (getCurrent() da None, iar None[0] in actiunea tastei oprea enigma2)
+		# HDSatelit: list is empty when the tuner could not be acquired (faraTuner) or has no satellite; OK does nothing
+		# (getCurrent() returns None, and None[0] in the key action stopped enigma2)
 		cur = self["progress_list"].getCurrent()
 		if not cur:
 			return
@@ -777,31 +777,31 @@ class DiseqcTesterNimSelection(NimSelection):
 		return arataTuner(nim)
 
 
-# ---------------------------------------------------------------- HDSatelit: comune ecranelor si paginii web
-# Pagina /diseqc-test (Plugins/Extensions/HdsWebControl/diseqc_web.py) foloseste aceleasi alegeri, aceeasi lista de
-# tunere si acelasi ecran DiseqcTester, deschis pe televizor: proba merge la fel din telecomanda si din pagina.
+# ---------------------------------------------------------------- HDSatelit: common to screens and the web page.
+# The /diseqc-test page (Plugins/Extensions/HdsWebControl/diseqc_web.py) uses the same choices, the same tuner list, and
+# the same DiseqcTester screen opened on the TV: the test works the same from the remote control and the web page.
 
 OPRIRE_ESUATE = "3"
 OPRIRE_REUSITE = "1"
 
 
 def alegeriFel():
-	"""felurile probei, (valoare, text), in ordinea de pe ecranul setarilor"""
+	"""test types, (value, text), in the order from the settings screen"""
 	return [("quick", _("Quick")), ("random", _("Random")), ("complete", _("Complete"))]
 
 
 def alegeriOprire():
-	"""dupa cate transpondere esuate (sau reusite) se trece la planul urmator; -1 = toate cele cunoscute"""
+	"""after how many failed (or successful) transponders to move to the next plan; -1 = all known ones"""
 	return [("-1", "Every known")] + [(str(n), str(n)) for n in range(1, 9)]
 
 
 def jurnalPeDisc():
-	"""randul Log results to harddisk apare numai cu un disc"""
+	"""the Log results to harddisk row appears only with a disk"""
 	return harddiskmanager.HDDCount() > 0
 
 
 def arataTuner(nim):
-	"""tunerele din lista probei: DVB-S, fara cele legate de alt tuner sau neconfigurate"""
+	"""tuners in the test list: DVB-S, excluding those linked to another tuner or unconfigured"""
 	nimConfig = nimmanager.getNimConfig(nim.slot)
 	if nim.isCompatible("DVB-S"):
 		if nimConfig.configMode.value in ("loopthrough", "equal", "satposdepends", "nothing"):
@@ -814,8 +814,8 @@ def arataTuner(nim):
 
 
 def tuneriProba():
-	"""randurile alegerii tunerului (DiseqcTesterNimSelection): [{slot, nume, text, se_alege}], cu textul de pe ecran
-	(Screens/Satconfig.textNim); se_alege ca OK pe ecran (NimSelection.okbuttonClick): un tuner nevid si suportat"""
+	"""tuner choice rows (DiseqcTesterNimSelection): [{slot, name, text, se_alege}], with the text from the screen
+	(Screens/Satconfig.textNim); se_alege as OK on screen (NimSelection.okbuttonClick): a non-empty and supported tuner"""
 	from Screens.Satconfig import textNim
 	rez = []
 	for x in nimmanager.nim_slots:
@@ -831,7 +831,7 @@ def tipProba(valoare):
 
 
 def deschideProba(session, feid, fel, esuate, reusite, jurnal):
-	"""ecranul probei pe televizor, ca OK in ecranul setarilor; intoarce fereastra deschisa"""
+	"""test screen on TV, as OK in the settings screen; returns the open window"""
 	return session.open(DiseqcTester, feid = feid, test_type = tipProba(fel), loopsfailed = int(esuate),
 		loopssuccessful = int(reusite), log = bool(jurnal))
 
@@ -843,6 +843,6 @@ def autostart(reason, **kwargs):
 	resourcemanager.addResource("DiseqcTester", DiseqcTesterMain)
 
 def Plugins(**kwargs):
-	# 0.2.6: proba se deschide numai din meniu, Orientarea și setarea antenei > Proba
-	# DiSEqC (data/menu.xml); nu mai apare in lista de extensii
+	# 0.2.6: test opens only from menu, Antenna orientation and settings > DiSEqC test
+	# (data/menu.xml); no longer appears in the extensions list
 	return [PluginDescriptor(where = PluginDescriptor.WHERE_AUTOSTART, needsRestart = False, fnc = autostart)]

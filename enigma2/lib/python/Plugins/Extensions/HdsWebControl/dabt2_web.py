@@ -2,31 +2,31 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# dabt2_web.py: fereastra „Fluxuri și setări” a DAB+ și DVB-T2 din satelit în interfața web (HdsWebControl).
+# dabt2_web.py: "Streams and settings" window of DAB+ and DVB-T2 from satellite in the web interface (HdsWebControl).
 #
-# Pe televizor: Meniu > Scanare > Satelit > DAB+ prin satelit (sau DVB-T2 prin satelit) > „Fluxuri și setări”
-# (Hds/DabT2/ecrane.EcranPrincipal). Aici: aceleasi fluxuri cu starea si numarul de posturi, aceleasi actiuni
-# (actualizeaza lista, reface buchetele, cauta posturile unui flux, sterge un flux adaugat de mana, adauga de mana),
-# aceleasi setari si acelasi „Despre”, din acelasi cod (Hds.DabT2: controlorul, buchete, liste, ecrane).
+# On TV: Menu > Scan > Satelit > DAB+ via satellite (or DVB-T2 via satellite) > "Streams and settings"
+# (Hds/DabT2/screens.EcranPrincipal). Here: same streams with status and number of stations, same actions
+# (update list, rebuild bouquets, search stations of a stream, delete a manually added stream, add manually), same
+# settings and same "About", from the same code (Hds.DabT2: controller, bouquets, lists, screens).
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/dabt2?fel=dab|t2                         fluxurile, starea, setarile, Despre, lucrul in curs si
-#                                                      repunerea canalului de dinainte dupa invatare (ca pe televizor)
-#   POST /api/dabt2-action?fel=&actiune=actualizeaza|buchete|invata|sterge[&flux=]
-#   POST /api/dabt2-set?cheie=tasta|dosar|latime|nedecodabile|liste_zilnic|rezerva|sunet&valoare=
-#   POST /api/dabt2-manual?fel=&nume=&grade=&emisfera=E|V&frecventa=&pol=&sr=&sistem=&modulatie=&fec=&pid=
-#                          [&fel_dab=&ip=&port=]  (DAB)   [&plp=]  (DVB-T2)
-#   POST /api/dabt2-tv?fel=                     deschide fereastra pe televizor
-#   GET  /dabt2                                        pagina (?fel=t2 pentru DVB-T2)
+# Routes (common gate of HdsJsonResource; anything that changes requires cookie, POST, same origin
+#   and CSRF header): GET /api/dabt2?type=dab|t2 streams, status, settings, About, work in progress
+#                                                      and restoring the previous channel after learning (like
+#   on TV) POST /api/dabt2-action?type=&action=update|bouquets|learn|delete[&stream=]
+#   POST /api/dabt2-set?key=key|folder|width|undecodable|liste_zilnic|reserve|sound&value=
+#   POST /api/dabt2-manual?type=&name=&degrees=&hemisphere=E|W&frequency=&pol=&sr=&system=&modulation=&fec=&pid=
+#                          [&fel_dab=&ip=&port=] (DAB)
+#   [&plp=] (DVB-T2) POST /api/dabt2-tv?type= opens
+#   window on TV GET /dabt2 page (?type=t2 for DVB-T2)
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2. Citirile sunt mici (listele sunt tinute in memorie de
-# controlor dupa semnatura fisierelor); descarcarea listei merge pe firul de fundal al pachetului (Hds/DabT2/fundal),
-# invatarea posturilor pe controlor, cu raspunsul in _LUCRU, citit de pagina cat lucrul e in curs. Fisierul nu importa
-# nimic din enigma2 la incarcare: probele de pe PC dau obiectul lor pentru Hds.DabT2 (D) si sesiunea lor.
+# THREAD: render_GET / render_POST runs on the enigma2 thread. Reads are small (lists are kept in memory by the
+# controller based on file signatures); list download runs on the package background thread (Hds/DabT2/fundal), channel
+# learning on the controller, with the response in _LUCRU, read by the page while work is in progress. The file imports
+# nothing from enigma2 on load: PC tests provide their object for Hds.DabT2 (D) and their session.
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (probele de pe PC)."""
+	"""Translation enigma2 (_ function from builtins), or the text itself if it doesn't exist (PC probes)."""
 	if not text:
 		return text or ""
 	try:
@@ -44,17 +44,17 @@ SISTEME = ("DVB-S", "DVB-S2")
 MODULATII = ("QPSK", "8PSK", "16APSK", "32APSK")
 FEC = ("auto", "1/2", "2/3", "3/4", "3/5", "4/5", "5/6", "7/8", "8/9", "9/10")
 FELURI_DAB = ("edi", "ts2na", "ts2na12", "tsniv2ni")
-REPUNERE_ARATATA_S = 600     # rezultatul repunerii canalului dupa invatare ramane in pagina atat
-REPUNERE_ASTEAPTA_MAX_S = 120  # o repunere care „asteapta” mai mult de atat nu mai are verificare (s-a oprit fara rezultat)
+REPUNERE_ARATATA_S = 600     # the result of channel restoration after learning remains on the page only
+REPUNERE_ASTEAPTA_MAX_S = 120  # a restoration that "waits" longer than that has no verification (stopped without result)
 
-# lucrul pornit din pagina (sau cel mai recent), pe fel: in_curs, mesaj, eroare
+# work started from the page (or most recent), by type: in_curs, message, error
 _LUCRU = {"dab": {"in_curs": False, "mesaj": "", "eroare": False},
 	"t2": {"in_curs": False, "mesaj": "", "eroare": False}}
 _FUNDAL = {}
 
 
 class _Dep(object):
-	"""Codul adevarat din Hds.DabT2, importat la prima folosire (probele de pe PC dau obiectul lor)."""
+	"""Actual code from Hds.DabT2, imported on first use (PC tests provide their object)."""
 
 	def __getattr__(self, nume):
 		if nume.startswith("__"):
@@ -94,7 +94,7 @@ def fel_din(valoare):
 
 
 def _numeFlux(f, D):
-	"""Numele multiplexului in limba receptorului (Hds/DabT2/nume.py: tara tradusa), ca pe ecran si in buchet."""
+	"""Multiplex name in the receiver's language (Hds/DabT2/nume.py: translated country), as on screen and in the bouquet."""
 	try:
 		return _text(D.nume.nume_feed(f))
 	except Exception:
@@ -102,10 +102,12 @@ def _numeFlux(f, D):
 
 
 def _acum(ctrl, D):
-	"""Ca randul de jos al ferestrei la deschidere (EcranPrincipal._stare_curenta)."""
+	"""Like the bottom row of the window on opening (EcranPrincipal._stare_curenta)."""
 	_ = D.limba._
+	if ctrl.stare == "oprit" and getattr(ctrl, "eroare_lamedb", ""):
+		return ctrl.eroare_lamedb
 	if getattr(ctrl, "rotire", False) and ctrl.stare in ("pregatire", "canta") and ctrl.feed:
-		# acelasi text ca pe televizor (Hds/DabT2/pornire.py): postul asteapta antena cu motor
+		# same text as on TV (Hds/DabT2/pornire.py): channel waiting for motorized dish
 		return _("Se roteste antena")
 	if ctrl.stare == "canta" and ctrl.feed:
 		return _("Canta acum: %s pe %s") % (_numeFlux(ctrl.feed, D),
@@ -118,11 +120,11 @@ def _acum(ctrl, D):
 
 
 def fluxuri(ctrl, D):
-	"""Randurile ferestrei: acelasi calcul ca EcranPrincipal.umple (ecrane.text_stare, ecrane.text_numar,
+	"""Window rows: same calculation as EcranPrincipal.umple (ecrane.text_stare, ecrane.text_numar,
 	tuner.multistream_neprins)."""
 	prof = ctrl.profil
 	memorate = D.buchete.citeste_servicii(prof)
-	# posturile publicate pe stb.hdsatelit.com se socotesc ca in buchet: numai pe transponderele prinse
+	# stations published on stb.hdsatelit.com are counted as in the bouquet: only on caught transponders
 	stb = D.buchete.citeste_servicii_stb(prof)
 	prinse = D.buchete.transpondere_prinse(prof) if stb else None
 	rez = []
@@ -132,8 +134,8 @@ def fluxuri(ctrl, D):
 				continue
 			n = len(D.buchete.servicii_feed(prof, f, memorate, stb, tp, prinse))
 			ms = bool(D.tuner.multistream_neprins(tp))
-			# ca jos in fereastra, fara indemnul pentru telecomanda („apasa OK”): pagina are butonul ei
-			# T2P9: cu programe invatate fara „numai in zona lui” (ecrane.text_verificare, ca pe ecran)
+			# like bottom of window, without remote control prompt ("press OK"): page has its own T2P9 button:
+			# with programs learned without "only in its area" (ecrane.text_verificare, as on screen)
 			parti = [_text(D.tuner.text_multistream())] if ms else [_text(D.ecrane.text_verificare(f, tp, n))]
 			if not ms and not n:
 				parti.append(_t("Posturile nu sunt căutate încă.") if prof.tip == "dab" else _t("Programele nu sunt "
@@ -165,14 +167,14 @@ def _setari(D):
 		"ultima_zilnica": ultima_zilnica(D),
 		"rezerva": _text(cfg.rezerva.value),
 		"rezerve": [[v, _text(t)] for v, t in D.captura.variante_rezerva()],
-		# decodarea sunetului DAB+ (0.7.4); fara ea (un modul Hds mai vechi) randul nu apare
+		# DAB+ audio decoding (0.7.4); without it (older Hds module) the row does not appear
 		"sunet": _text(cfg.sunet.value) if getattr(cfg, "sunet", None) is not None else "",
 		"sunete": [[v, _text(t)] for v, t in D.captura.variante_sunet()] if hasattr(D.captura, "variante_sunet") else [],
 	}
 
 
 def ultima_zilnica(D):
-	"""Ultima descarcare zilnica: „azi la 04:12: a mers” sau „... nu a mers (motiv)”; "" daca n-a fost niciuna."""
+	"""Last daily download: "today at 04:12: success" or "... failed (reason)"; "" if none."""
 	try:
 		import time
 		st = D.liste.citeste_stare_zilnic()
@@ -187,29 +189,29 @@ def ultima_zilnica(D):
 
 
 def repunere(ctrl):
-	"""Dupa „Caută posturile din flux”: canalul de dinainte porneste din nou, iar verificarea de la 9 s spune daca a mers
-	(Controlor.repunere: asteapta, pornit, fara_imagine, nepornit). Acelasi text ca fereastra de pe televizor; {} cand
-	nu e nimic de spus (fara invatare, alt canal ales intre timp, rezultat mai vechi de REPUNERE_ARATATA_S)."""
+	"""After "Search stations from stream": the previous channel starts again, and the check from 9 s says if it worked
+	(Controller.restore: waiting, started, fara_imagine, not started). Same text as the TV window; {} when there is
+	nothing to say (no learning, other channel chosen in the meantime, result older than REPUNERE_ARATATA_S)."""
 	import time
 	r = getattr(ctrl, "repunere", None)
 	if not isinstance(r, dict) or not r.get("stare") or not r.get("mesaj"):
 		return {}
 	la_mono = r.get("la_mono")
 	if isinstance(la_mono, (int, float)) and not isinstance(la_mono, bool):
-		# varsta pe ceasul monoton (acelasi ca Hds.DabT2.compat.monoton pe Python 3): nu sare cand ora se potriveste din retea
+		# age on monotonic clock (same as Hds.DabT2.compat.monoton on Python 3): does not jump when time is synced from network
 		trecut = time.monotonic() - la_mono
 	else:
 		trecut = time.time() - (r.get("la") or 0)
 	if trecut > (REPUNERE_ASTEAPTA_MAX_S if r.get("stare") == "asteapta" else REPUNERE_ARATATA_S):
-		# „asteapta” mai vechi decat cea mai lunga verificare (9 s + rotirea antenei, cel mult 60 s) inseamna o verificare
-		# oprita fara rezultat: pagina nu mai cere starea la 2 s fara sfarsit
+		# "waiting" older than the longest verification (9 s + dish rotation, max 60 s) means a verification stopped
+		# without result: page no longer requests status at 2 s without end
 		return {}
 	return {"stare": _text(r.get("stare")), "mesaj": _text(r.get("mesaj")),
 		"eroare": r.get("stare") in ("nepornit", "fara_imagine")}
 
 
 def stare(fel, D=None):
-	"""Pentru GET /api/dabt2."""
+	"""For GET /api/dabt2."""
 	D = _d(D)
 	fel = fel_din(fel)
 	ctrl = D.controlor(fel)
@@ -226,7 +228,7 @@ def stare(fel, D=None):
 		"despre": _text(_(D.profil.DESPRE)),
 		"lucru": dict(_LUCRU[fel]),
 		"poate_invata": getattr(ctrl, "sesiune", None) is not None,
-		# fapta „cauta” si randul ei de ajutor, aceleasi ca pe televizor (Hds/DabT2/ecrane)
+		# "scan" action and its help row, same as on TV (Hds/DabT2/ecrane)
 		"text_cauta": _text(D.ecrane.text_cauta(ctrl.profil)),
 		"ajutor_cauta": _text(D.ecrane.text_ajutor_cauta(ctrl.profil)),
 		"multistream_in_nucleu": bool(D.tuner.nucleu_multistream()),
@@ -240,7 +242,7 @@ def _cu_stare(fel, D, rezultat, mesaj):
 
 
 def _ocupat(sesiune):
-	"""Acelasi refuz ca la pornirea unei scanari: standby, o scanare deschisa pe televizor."""
+	"""Same refusal as starting a scan: standby, a scan open on TV."""
 	try:
 		from . import scanare_web
 	except ImportError:
@@ -273,9 +275,15 @@ def _actualizat(fel, D, ok, rez):
 
 def _lista_refacuta(fel, D, ok, r):
 	_ = D.limba._
-	_LUCRU[fel] = {"in_curs": False, "eroare": not ok,
-		"mesaj": _text(_("Lista actualizata. Intrari in buchet: %d.") % r.get("intrari", 0)) if ok else
-			_text(D.ecrane.text_actualizare_esuata())}
+	mesaj = _("Lista actualizata. Intrari in buchet: %d.") % r.get("intrari", 0) if ok else D.ecrane.text_actualizare_esuata()
+	_rezultat_lista(fel, D, ok, r, mesaj)
+
+
+def _rezultat_lista(fel, D, ok, r, mesaj):
+	if ok and r.get("lamedb"):
+		mesaj = D.limba.text_lamedb(r["lamedb"], mesaj)
+		ok = not r["lamedb"].get("eroare")
+	_LUCRU[fel] = {"in_curs": False, "eroare": not ok, "mesaj": _text(mesaj)}
 
 
 def _buchet_refacut(fel, D, ok, r):
@@ -285,13 +293,13 @@ def _buchet_refacut(fel, D, ok, r):
 	else:
 		mesaj = (_('Buchet refacut. Intrari: %d, fluxuri: %d.') if r.get('schimbat') else
 			_('Buchetul era la zi. Intrari: %d, fluxuri: %d.')) % (r.get('intrari', 0), r.get('feeduri', 0))
-	_LUCRU[fel] = {'in_curs': False, 'eroare': not ok, 'mesaj': _text(mesaj)}
+	_rezultat_lista(fel, D, ok, r, mesaj)
 
 
 def _invatat(fel, D, ok, rez):
 	ctrl = D.controlor(fel)
 	if ok:
-		mesaj = _text(D.ecrane.text_gasite(ctrl.profil, rez))
+		mesaj = (_text(D.ecrane.text_gasite(ctrl.profil, rez)) + " " + getattr(ctrl, "reparatie_invatare", "")).rstrip()
 	else:
 		mesaj = rez
 	_LUCRU[fel] = {"in_curs": False, "eroare": not ok, "mesaj": _text(mesaj)}
@@ -323,10 +331,10 @@ def actiune(fel, ce, flux="", D=None, sesiune=None):
 		if _LUCRU[fel]['in_curs']:
 			return _cu_stare(fel, D, False, _t('Lucrul de dinainte nu s-a terminat. Așteaptă puțin.'))
 		_LUCRU[fel] = {'in_curs': True, 'eroare': False, 'mesaj': _text(_('Se reface buchetul...'))}
-		# RPA0612A: ca ALBASTRU din ecran, cerut de om: un buchet scos din lista se pune iar
+		# RPA0612A: like BLUE on screen, requested by user: a bouquet removed from list is added back
 		try:
 			pornit = ctrl.reface_in_fundal(lambda ok, r: _buchet_refacut(fel, D, ok, r), readuce=True)
-		except TypeError:   # controlul de dinainte (fara readuce)
+		except TypeError:   # previous control (without restore)
 			pornit = ctrl.reface_in_fundal(lambda ok, r: _buchet_refacut(fel, D, ok, r))
 		if pornit is False:
 			_buchet_refacut(fel, D, False, None)
@@ -342,7 +350,7 @@ def actiune(fel, ce, flux="", D=None, sesiune=None):
 		mesaj = _t("Am șters fluxul „%s”.") % _numeFlux(f, D)
 		_LUCRU[fel] = {"in_curs": False, "eroare": False, "mesaj": mesaj}
 		return _cu_stare(fel, D, True, mesaj)
-	# invata
+	# learn
 	if D.tuner.multistream_neprins(tp):
 		return _cu_stare(fel, D, False, _text(D.tuner.text_multistream()))
 	if _LUCRU[fel]["in_curs"] or (getattr(ctrl, "mod", None) == "invata" and ctrl.stare != "oprit"):
@@ -361,7 +369,7 @@ def actiune(fel, ce, flux="", D=None, sesiune=None):
 
 
 def seteaza(argumente, D=None, configfile=None):
-	"""POST /api/dabt2-set: o cheie sau o valoare straina nu schimba nimic."""
+	"""POST /api/dabt2-set: an unknown key or value changes nothing."""
 	D = _d(D)
 	fel = fel_din(argumente.get("fel"))
 	cheie, valoare = argumente.get("cheie"), argumente.get("valoare", "")
@@ -401,13 +409,13 @@ def seteaza(argumente, D=None, configfile=None):
 		except Exception as eroare:
 			_jurnal("tasta capturii: %s" % eroare)
 	if cheie == "sunet":
-		# ca pe televizor: releul DAB care canta acum trece pe loc pe noua decodare
+		# as on TV: the DAB relay currently playing switches immediately to the new decoding
 		try:
 			D.controlor("dab").sunet_schimbat(nou)
 		except Exception as eroare:
 			_jurnal("decodarea sunetului: %s" % eroare)
 	if cheie == "nedecodabile":
-		# ca la inchiderea Setarilor pe televizor: lista si buchetul fiecarui fel, daca s-a schimbat ceva
+		# as on closing Settings on TV: list and bouquet for each type, if anything changed
 		for f in FELURI:
 			try:
 				ctrl = D.controlor(f)
@@ -421,9 +429,9 @@ def seteaza(argumente, D=None, configfile=None):
 
 
 def pozitie_din(grade, emisfera):
-	"""„19,2” + E -> 192; „0,8” + V -> 3592 (zecimi de grad, ca in listele DAB+ / DVB-T2). Emisfera: E si V ca pana
-	acum, plus W si literele limbii meniului (O = vest in franceza, Ny = vest in maghiara...); se salveaza tot zecimile
-	de mai sus. None daca nu e valida."""
+	""""19,2" + E -> 192; "0,8" + V -> 3592 (tenths of a degree, as in DAB+ / DVB-T2 lists). Hemisphere: E
+	and V as before, plus W and menu language letters (O = west in French, Ny = west in Hungarian...); saves the
+	tenths above. None if invalid."""
 	try:
 		g = float(str(grade).replace(",", ".").strip())
 	except (TypeError, ValueError):
@@ -438,7 +446,7 @@ def pozitie_din(grade, emisfera):
 
 
 def _emisfera(text):
-	"""„E” / „V” din ce trimite pagina (Components/HdsGrade.py, emisfera); fara modulul imaginii, numai E si V"""
+	""""E" / "V" from what the page sends (Components/HdsGrade.py, hemisphere); without image module, only E and V"""
 	if text in ("E", "V"):
 		return text
 	try:
@@ -449,7 +457,7 @@ def _emisfera(text):
 
 
 def _litere():
-	"""literele estului si vestului in limba meniului, pentru lista din pagina (valorile trimise raman E si V)"""
+	"""east and west letters in menu language, for the page list (sent values remain E and V)"""
 	try:
 		from Components.HdsGrade import litereEstVest
 		est, vest = litereEstVest()
@@ -468,8 +476,8 @@ def _intreg(argumente, cheie, minim, maxim):
 
 
 def manual(argumente, D=None):
-	"""POST /api/dabt2-manual: aceleasi campuri si aceleasi limite ca „Adauga manual” pe televizor; fluxul se scrie
-	cu ecrane.feed_manual si ecrane.adauga_manual (acelasi manual.json)."""
+	"""POST /api/dabt2-manual: same fields and limits as "Add manual" on TV; stream is written with
+	ecrane.feed_manual and ecrane.adauga_manual (same manual.json)."""
 	D = _d(D)
 	fel = fel_din(argumente.get("fel"))
 	ctrl = D.controlor(fel)
@@ -520,7 +528,7 @@ def manual(argumente, D=None):
 
 
 def televizor(fel, sesiune=None, D=None):
-	"""POST /api/dabt2-tv: fereastra „Fluxuri și setări” a felului, deschisa pe televizor."""
+	"""POST /api/dabt2-tv: "Streams and settings" window for the type, opened on TV."""
 	fel = fel_din(fel)
 	refuz = _ocupat(sesiune)
 	if refuz:
@@ -537,13 +545,13 @@ def televizor(fel, sesiune=None, D=None):
 	return {"result": True, "message": _t("S-a deschis pe televizor: Fluxuri și setări.")}
 
 
-# ---------------------------------------------------------------- cererile
+# ---------------------------------------------------------------- requests
 CHEI_CERERE = ("fel", "actiune", "flux", "cheie", "valoare", "nume", "grade", "emisfera", "frecventa", "pol", "sr",
 	"sistem", "modulatie", "fec", "pid", "fel_dab", "ip", "port", "plp")
 
 
 def argumente(request):
-	"""Argumentele cunoscute ale cererii ca text: {cheie: text}, fara token."""
+	"""Known request arguments as text: {key: text}, no token."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -558,8 +566,8 @@ def argumente(request):
 
 
 def rute(baza, resource, sesiune=None, D=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py; `sesiune`
-	intoarce sesiunea enigma2 tinuta de plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py; `sesiune`
+	returns the enigma2 session held by plugin.py."""
 
 	def _sesiune():
 		try:
@@ -568,7 +576,7 @@ def rute(baza, resource, sesiune=None, D=None):
 			return None
 
 	class StareResource(baza):
-		"""GET /api/dabt2: numai citire."""
+		"""GET /api/dabt2: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -588,7 +596,7 @@ def rute(baza, resource, sesiune=None, D=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class SeteazaResource(baza):
 		schimbaCeva = True
@@ -627,7 +635,7 @@ def rute(baza, resource, sesiune=None, D=None):
 			return self.render_POST(request)
 
 	class PaginaResource(resource.Resource):
-		"""GET /dabt2: pagina „Fluxuri și setări”."""
+		"""GET /dabt2: "Streams and settings" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -644,7 +652,7 @@ def rute(baza, resource, sesiune=None, D=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /watchdog si /clock."""
+	"""Same gate as /watchdog and /clock."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -662,8 +670,8 @@ def pagina(request):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); modulul incarcat singur, fara pachet (probele de pe
-	PC), nu are meniul, deci ramane „Meniu”."""
+	"""Path from TV to screen (meniu_web.drumHtml); module loaded alone, without package (tests from PC),
+	has no menu, so it remains "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -906,11 +914,11 @@ citeste();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -966,7 +974,7 @@ TEXTE_PAGINA = {
 			"vadă și să nu se audă. Postul pornește cu atât mai târziu. Aceeași rezervă la DAB+ și la DVB-T2."),
 		N_("Aceleași setări sunt pe televizor, în „Fluxuri și setări”, pe tasta MENU."),
 		N_("Despre"),
-		# 0.7.4 (lotul h2 al traducerilor): textele sablonului care lipseau din lista
+		# 0.7.4 (h2 batch of translations): template texts missing from the list
 		N_("Decodarea sunetului DAB+"),
 		N_("Automat: pe receptoarele Vu+ sunetul DAB+ se decodează în receptor, pe celelalte de placă. "
 			"Alege altceva numai dacă sunetul unui post DAB+ se aude sacadat. Se schimbă pe loc, și la "
@@ -993,10 +1001,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

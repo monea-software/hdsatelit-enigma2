@@ -2,50 +2,50 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsrotire.h: motorul antenei rotit pe 18 V pe tunerele care nu pot masura curentul motorului.
+ * hdsrotire.h: antenna motor rotated on 18 V on tuners that cannot measure motor current.
  *
- * DE CE: motorul (DiSEqC 1.2 / USALS) e alimentat din tensiunea LNB-ului. Ramura obisnuita din sec.cpp (fara masurarea
- * curentului) pornea motorul pe 13 V si trecea pe tensiunea transponderului tinta abia dupa ~3 s, deci spre o tinta pe
- * polarizarea verticala (13 V) motorul mergea tot drumul pe 13 V. Pe receptorul de proba (Viper 4K V20)
- * comanda spre 19,2E data pe un transponder vertical nu a adus semnalul de 4 ori la rand, iar aceeasi comanda data pe
- * unul orizontal (18 V dupa 3 s) l-a adus in 16 s: pe 13 V motorul e prea slab (vant, frecare) si se opreste pe drum.
+ * WHY: the motor (DiSEqC 1.2 / USALS) is powered by the LNB voltage. The usual branch from sec.cpp (without current measurement)
+ * started the motor on 13 V and switched to the target transponder voltage only after ~3 s, so towards a target on vertical
+ * polarization (13 V) the motor ran the whole way on 13 V. On the test receiver (Viper 4K V20), the command
+ * to 19.2E given on a vertical transponder did not bring the signal 4 times in a row, while the same command given on a
+ * horizontal one (18 V after 3 s) brought it in 16 s: on 13 V the motor is too weak (wind, friction) and stops on the way.
  *
- * CE FACE (numai pe ramura fara masurarea curentului si fara Unicable/JESS; ramura cu masurare ramane cum era):
- *   - 18 V inainte de comanda de motor (6E sau 6B); cu "DiSEqC pe 13 V" la satelit comanda pleaca pe 13 V si 18 V vine
- *     imediat dupa ea;
- *   - tinta pe 18 V (orizontala): tensiunea ramane, bucla de semnal porneste ca inainte, fara cele 2 s de asteptare;
- *   - tinta pe 13 V (verticala): 18 V se tine cat dureaza mutarea estimata, cu marja, apoi tensiunea si tonul tintei si
- *     bucla obisnuita de semnal (semnalul vertical nu se poate prinde pe 18 V);
- *   - o mutare de 0 grade nu trece deloc pe 18 V: secventa e exact cea de dinainte.
- * Durata: drumul in grade de motor (unghiul orar USALS din locul antenei, aceeasi formula ca sec.cpp la comanda 6E;
- * fara loc, diferenta orbitala) si viteza motorului invatata din mutarile lui (Components/HdsMotorViteza.py, modelul
- * T = t0 + grade / viteza, pus din Python prin hdsSetRotorModel; pana atunci presupunerea de acolo). t0 (pornirea si
- * confirmarea semnalului) nu e mers, deci nu intra in tinere: tinerea pe 18 V = MARJA * grade / viteza + REZERVA_MS,
- * cel mult timpul maxim al nucleului pentru mutarea asta (mrt).
- * Plecarea: pozitia crezuta de nucleu; daca nu se stie, dar mutarea de dinainte a fost intrerupta (zap in mers), antena
- * e undeva intre capetele ei (zona), deci drumul cel mai lung de acolo; altfel cel mai lung drum posibil: de la marginea
- * cea mai departata a arcului vizibil (pusa din Python prin hdsSetRotorArc), fara arc ARC_FIZIC_GRADE, tot cel mult mrt
- * (MOTOR_RUNNING_TIMEOUT, pus de Components/HdsMotorPlafon.py din acelasi model).
+ * WHAT IT DOES (only on the branch without current measurement and without Unicable/JESS; the branch with measurement remains as it was):
+ *   - 18 V before motor command (6E or 6B); with "DiSEqC on 13 V" at the satellite, the command leaves on 13 V and 18 V comes
+ *     immediately after it;
+ *   - target on 18 V (horizontal): voltage remains, signal loop starts as before, without the 2 s wait;
+ *   - target on 13 V (vertical): 18 V is held for the duration of the estimated move, with margin, then the target voltage and
+ *     tone and the usual signal loop (vertical signal cannot be captured on 18 V);
+ *   - a 0-degree move does not switch to 18 V at all: the sequence is exactly the one
+ * from before. Duration: path in motor degrees (USALS hour angle from the antenna location, same formula as sec.cpp for
+ * command 6E; without location, orbital difference) and motor speed learned from its moves (Components/HdsMotorViteza.py,
+ * model T = t0 + degrees / speed, set from Python via hdsSetRotorModel; until then, the assumption from there). t0 (start
+ * and signal confirmation) is not travel, so it does not enter the hold: hold on 18 V = MARGIN * degrees / speed +
+ * REZERVA_MS, at most the kernel's maximum time for this move (mrt).
+ * Departure: position believed by the kernel; if unknown, but the previous move was interrupted (zap while moving), the
+ * antenna is somewhere between its ends (zone), so the longest path from there; otherwise the longest possible path: from the
+ * farthest edge of the visible arc (set from Python via hdsSetRotorArc), without arc ARC_FIZIC_GRADE, still at most mrt
+ * (MOTOR_RUNNING_TIMEOUT, set by Components/HdsMotorPlafon.py from the same model).
  *
- * PROBA DE SEMNAL INAINTEA COMENZII (numai plecarea necunoscuta, cu tinta pe 13 V): antena se roteste cat mai rar, iar
- * dupa o pozitie uitata (flash, o miscare de mana, setarile motorului schimbate) ea sta de cele mai multe ori chiar pe
- * satelitul tintei. Fara proba, comanda pleca spre tinta cu drumul cel mai lung, deci 18 V tinut zeci de secunde si
- * "Antena se roteste" pe ecran tot atat, cu antena pe loc. Acum, inainte de SET_ROTOR_MOVING: tensiunea si tonul
- * tintei, acordarea si o bucla scurta de semnal (PROBA_PASI citiri la 250 ms; IF_TUNER_LOCKED_GOTO cere 5 citiri bune
- * la rand). Semnal prins: nicio comanda de motor, pozitia crezuta devine tinta (UPDATE_CURRENT_ROTORPARAMS de la
- * capatul secventei), afisajul nu porneste deloc. Fara semnal: tonul oprit (comanda DiSEqC pleaca fara ton),
- * tensiunea comenzii, apoi secventa de dinainte. Comanda HDS_PROBA_SEMNAL lasa randul "proba_semnal" in urma motorului.
- * Paza: o blocare pe acelasi transponder al ALTUI satelit ar lasa antena acolo, cu pozitia crezuta gresita (si cu
- * semnal, deci nimic din Python nu ar mai porni readucerea). In secventa nu se poate citi TSID/ONID (ar trebui demux),
- * de aceea proba se face numai cand transponderul tintei nu are geaman pe alt satelit al motorului: aceeasi tensiune
- * (polarizarea H/L sau V/R), frecventa la cel mult GEAMAN_KHZ, rata la 1 % (aceeasi regula ca referintele readucerii
- * din Components/HdsMotorPozitie.py). Lista transponderelor satelitilor motorului o pune Python
- * (Components/HdsMotorPlafon.py, hdsSetRotorTransponders); fara lista, fara proba.
+ * SIGNAL PROBE BEFORE COMMAND (only unknown departure, with target on 13 V): antenna rotates as rarely as possible, and
+ * after a forgotten position (flash, manual move, motor settings changed) it stays most of the time right on the target
+ * satellite. Without probe, the command left towards the target with the longest path, so 18 V held for tens of seconds
+ * and "Antenna rotating" on screen for just as long, with the antenna in place. Now, before SET_ROTOR_MOVING: target
+ * voltage and tone, tuning and a short signal loop (PROBA_PASI reads at 250 ms; IF_TUNER_LOCKED_GOTO requires 5 good reads
+ * in a row). Signal captured: no motor command, believed position becomes target (UPDATE_CURRENT_ROTORPARAMS at the
+ * end of the sequence), display does not start at all. No signal: tone off (DiSEqC command leaves without tone),
+ * command voltage, then the previous sequence. HDS_PROBA_SEMNAL command leaves the "proba_semnal" row behind the motor.
+ * Guard: a lock on the same transponder of ANOTHER satellite would leave the antenna there, with the wrong believed
+ * position (and with signal, so nothing from Python would start the return). In the sequence, TSID/ONID cannot be read
+ * (would need demux), that is why the probe is done only when the target transponder has no twin on another motor satellite:
+ * same voltage (H/L or V/R polarization), frequency at most GEAMAN_KHZ, rate at 1% (same rule as return references
+ * from Components/HdsMotorPozitie.py). The list of motor satellite transponders is set by Python
+ * (Components/HdsMotorPlafon.py, hdsSetRotorTransponders); without list, no probe.
  *
- * Fisierul nu scrie nimic si nu cheama enigma2 (in afara de rotor_calc): se compileaza si intr-o proba pe PC, impreuna
- * cu un interpretor al secventei.
+ * The file writes nothing and does not call enigma2 (except for rotor_calc): it also compiles in a test on PC, together
+ * with a sequence interpreter.
  *
- * Scris de la zero pentru imaginea HD Satelit.
+ * Written from scratch for the HD Satelit image.
  */
 #ifndef __lib_dvb_hdsrotire_h
 #define __lib_dvb_hdsrotire_h
@@ -58,106 +58,106 @@ class eDVBDiseqcCommand;
 namespace hdsrotire
 {
 
-/* presupunerea de dinainte de primul model pus din Python si marginile vitezei (Components/HdsMotorViteza.py) */
+/* the assumption before the first model set from Python and speed margins (Components/HdsMotorViteza.py) */
 constexpr double VITEZA_PRESUPUSA = 1.2;
 constexpr double VITEZA_MIN = 0.3;
 constexpr double VITEZA_MAX = 6.0;
-/* tinerea = MARJA * grade / viteza + REZERVA_MS. Viteza invatata vine pana acum mai ales din mutari pe 13 V (mai
-   incete decat pe 18 V), deci marja reala e mai mare; REZERVA_MS acopera si pornirea motorului (~0,3 s) */
+/* hold = MARGIN * degrees / speed + REZERVA_MS. Learned speed comes so far mostly from moves on 13 V (slower
+   than on 18 V), so the real margin is larger; REZERVA_MS also covers motor startup (~0.3 s) */
 constexpr double MARJA = 1.2;
 constexpr int REZERVA_MS = 1500;
-/* drumul cel mai lung al unui motor USALS (-80..+80 grade), cand nici plecarea, nici arcul vizibil nu se stiu */
+/* the longest path of a USALS motor (-80..+80 degrees), when neither departure nor visible arc is known */
 constexpr double ARC_FIZIC_GRADE = 160.0;
-/* sub atat (o zecime de grad rotunjita in jos) mutarea e de 0 grade */
+/* below this (a tenth of a degree rounded down) the move is 0 degrees */
 constexpr double PRAG_GRADE = 0.05;
-/* bucla de semnal de dupa tinere dureaza cel putin atat (secunde) */
+/* signal loop after hold lasts at least this long (seconds) */
 constexpr int BUCLA_MIN_S = 10;
-/* proba de semnal inaintea comenzii: citiri la 250 ms (4 s). Din ele, 5 citiri bune la rand confirma semnalul, deci
-   tunerul are cel mult ~2,7 s sa prinda transponderul */
+/* signal probe before command: reads at 250 ms (4 s). Of them, 5 good reads in a row confirm the signal, so the
+   tuner has at most ~2.7 s to capture the transponder */
 constexpr int PROBA_PASI = 16;
-/* bucla de semnal de dupa comanda: acordarea din nou dupa atatea citiri la 250 ms (3 s) fara blocare si cu starea 0
-   (fara semnal, fara purtatoare), cat bucla n-a vazut nicio blocare (HDS_REACORDARE_ROTOR, frontend.cpp). hi3716 (ZGEMMA
-   H8.2H Plus) cauta o singura data: acordat cat antena merge, nu mai prindea cand ea ajungea, ci abia la timpul maxim
-   (19,9 s in loc de ~4 s la 6,9 grade, 88 s la plecarea necunoscuta). 3 s: de doua ori cea mai lunga prindere masurata
-   fara motor pe SF8008 (1,53 s), care si el arata starea 0 pana la blocare */
+/* Retry after 12 consecutive unlocked samples at 250 ms and a fresh status
+   without signal or carrier, even after a transient lock. A one-shot hi3716
+   search started during travel otherwise waits for the final timeout.
+   The interval allows for slow acquisition (1.53 s measured on SF8008). */
 constexpr int REACORDARE_PASI = 12;
-/* geamanul unui transponder pe alt satelit: frecventa la cel mult atatia kHz (ca HdsMotorPozitie.VERIFICARE_GEAMAN_KHZ) */
+/* twin of a transponder on another satellite: frequency at most this many kHz (like HdsMotorPozitie.VERIFICARE_GEAMAN_KHZ) */
 constexpr int GEAMAN_KHZ = 3000;
 
 enum { PLECARE_STIUTA = 0, PLECARE_ZONA = 1, PLECARE_NECUNOSCUTA = 2 };
-/* valoarea comenzii HDS_PROBA_SEMNAL: inceputul probei, semnal prins, fara semnal in timpul probei */
+/* value of HDS_PROBA_SEMNAL command: start of probe, signal captured, no signal during probe */
 enum { PROBA_PORNITA = 0, PROBA_PRINSA = 1, PROBA_FARA_SEMNAL = 2 };
-/* de ce s-a facut sau nu proba (urma motorului, randul comenzii): 0 = nu se cere (plecarea se stie, tinta pe 18 V),
-   1 = facuta (si fara semnal, altfel comanda nu mai pleaca), 2 = sarita: transponderul are geaman, 3 = sarita: lista
-   transponderelor nu e pusa */
+/* why the probe was or was not done (motor trace, command row): 0 = not requested (departure known, target on 18
+   V), 1 = done (and no signal, otherwise command does not leave), 2 = skipped: transponder has twin, 3 = skipped:
+   transponder list not set */
 enum { PROBA_NECERUTA = 0, PROBA_FACUTA = 1, PROBA_GEAMAN = 2, PROBA_FARA_LISTA = 3 };
 
-/* modelul timpului unei mutari pe un tuner (cheia = slotul), pus din Python */
+/* model of a move's time on a tuner (key = slot), set from Python */
 struct Model
 {
-	int pus;             /* 0 = presupunerea */
-	double viteza_est;   /* grade de motor pe secunda, spre est */
+	int pus;             /* 0 = assumption */
+	double viteza_est;   /* motor degrees per second, towards east */
 	double viteza_vest;
-	int arc;             /* 1 = marginile arcului vizibil se stiu */
-	double arc_vest;     /* unghiul motorului la marginea de vest a arcului vizibil (grade, est pozitiv) */
+	int arc;             /* 1 = the edges of the visible arc are known */
+	double arc_vest;     /* motor angle at the west edge of the visible arc (degrees, east positive) */
 	double arc_est;
 	Model();
 	void puneViteze(int viteza_est_mgrade, int viteza_vest_mgrade);
-	void puneArc(int vest_zecimi, int est_zecimi);   /* vest >= est = arcul nu se stie */
+	void puneArc(int vest_zecimi, int est_zecimi);   /* west >= east = arc unknown */
 };
 
-/* unde poate fi antena cand nucleul nu-i stie pozitia: intre doua unghiuri (capetele unei mutari intrerupte) */
+/* where the antenna can be when the kernel does not know its position: between two angles (ends of an interrupted move) */
 struct Zona
 {
 	int stiuta;
-	int motor;           /* 1 = unghiuri de motor, 0 = unghiuri orbitale (fara loc) */
+	int motor;           /* 1 = motor angles, 0 = orbital angles (without location) */
 	double jos, sus;
 	Zona();
 };
 
-/* locul antenei, exact cum il foloseste sec.cpp la comanda 6E */
+/* antenna location, exactly as used by sec.cpp for command 6E */
 struct Loc
 {
 	double lat;          /* SiteLat: sud negativ */
 	double lon;          /* SiteLon: 0..360 (vest = 360 - longitudine) */
-	int are;             /* 0 = latitudinea si longitudinea sunt 0 (nepuse): se lucreaza cu diferenta orbitala */
+	int are;             /* 0 = latitude and longitude are 0 (not set): work with orbital difference */
 };
 
-/* hotararea pentru o mutare */
+/* decision for a move */
 struct Plan
 {
-	int pe18;            /* 1 = motorul se roteste pe 18 V */
+	int pe18;            /* 1 = motor rotates on 18 V */
 	int plecare;         /* PLECARE_* */
-	double grade;        /* drumul estimat (la plecare necunoscuta: cel mai lung posibil), grade de motor */
-	int est;             /* +1 spre est, -1 spre vest, 0 nu se stie */
-	int tinta18;         /* 1 = tensiunea tintei e 18 V (polarizarea orizontala) */
-	int tinere_ms;       /* cat ramane 18 V de la comanda; 0 = nu e nevoie (tinta pe 18 V sau mutare de 0 grade) */
+	double grade;        /* estimated path (at unknown departure: longest possible), motor degrees */
+	int est;             /* +1 towards east, -1 towards west, 0 unknown */
+	int tinta18;         /* 1 = target voltage is 18 V (horizontal polarization) */
+	int drum_ms;         /* Travel estimate including margin, independent of target polarization. */
+	int tinere_ms;       /* how long 18 V remains from command; 0 = not needed (target on 18 V or 0-degree move) */
 	Plan();
 };
 
 Loc loc(double latitudine, int sud, double longitudine, int vest);
-/* unghiul motorului (grade, est pozitiv) pentru pozitia orbitala `orbital` (zecimi, 0..3599 ca in sec.cpp); *ok = 0
-   cand nu se poate calcula (fara loc, satelit sub orizont) */
+/* motor angle (degrees, east positive) for orbital position `orbital` (tenths, 0..3599 as in sec.cpp); *ok = 0 when it
+   cannot be calculated (no location, satellite below horizon) */
 double unghiMotor(int orbital, const Loc &l, int *ok);
-/* unghiul orbital (grade, est pozitiv, -180..180), folosit fara loc */
+/* orbital angle (degrees, east positive, -180..180), used without location */
 double unghiOrbital(int orbital);
-/* hotararea: de_la = pozitia crezuta (-1 necunoscuta), la = tinta (zecimi) */
+/* decision: de_la = believed position (-1 unknown), at = target (tenths) */
 Plan planifica(int de_la, int la, int tinta18, const Loc &l, const Model &m, const Zona &z);
-/* tinerea cel mult mrt_s (timpul maxim al nucleului pentru mutarea asta) si cel putin 1 s */
+/* hold at most mrt_s (kernel's maximum time for this move) and at least 1 s */
 void plafoneaza(Plan &p, int mrt_s);
-/* zona antenei dupa ce pleaca mutarea de_la -> la (pentru urmatoarea acordare, daca asta se intrerupe) */
+/* antenna zone after move de_la -> la starts (for next tuning, if this one is interrupted) */
 Zona zonaDupa(int de_la, int la, const Loc &l, const Zona &z);
 
-/* un transponder al unui satelit al motorului (satellites.xml), cum il pune Python */
+/* a transponder of a motor satellite (satellites.xml), as set by Python */
 struct Transponder
 {
-	int orbital;         /* zecimi, 0..3599 ca in sec.cpp */
+	int orbital;         /* tenths, 0..3599 as in sec.cpp */
 	int polarizare;      /* 0 H, 1 V, 2 L, 3 R (eDVBFrontendParametersSatellite) */
 	int frecventa;       /* kHz */
-	int rata;            /* simboluri pe secunda */
+	int rata;            /* symbols per second */
 };
 
-/* transponderele satelitilor unui motor; pusa = 0: lista nu se stie (atunci nu se face proba) */
+/* transponders of a motor's satellites; pusa = 0: list unknown (then no probe is done) */
 struct Transpondere
 {
 	int pusa;
@@ -165,38 +165,42 @@ struct Transpondere
 	Transpondere();
 };
 
-/* lista din textul pus de Python: "orbital polarizare frecventa rata" despartite prin ';' (randurile stricate se
-   sar); intoarce cate s-au pus. O lista goala lasa pusa = 0. */
+/* list from text set by Python: "orbital polarization frequency rate" separated by ';' (broken rows are skipped);
+   returns how many were set. An empty list leaves pusa = 0. */
 int puneTranspondere(Transpondere &t, const char *text);
-/* 1 = pe alt satelit e un transponder pe aceeasi tensiune (H/L sau V/R), cu frecventa la cel mult GEAMAN_KHZ si rata
-   la 1 % (cel putin 1000): tunerul l-ar prinde si cu antena acolo; 0 = niciunul; -1 = lista nu e pusa */
+/* 1 = on another satellite there is a transponder on the same voltage (H/L or V/R), with frequency at most GEAMAN_KHZ and
+   rate at 1% (at least 1000): tuner would capture it even with antenna there; 0 = none; -1 = list not set */
 int areGeaman(const Transpondere &t, int orbital, int polarizare, int frecventa, int rata);
-/* 1 = mutarea e una pentru care proba are rost: plecarea necunoscuta, motorul pe 18 V, tinta pe 13 V cu tinere */
+/* 1 = the move is one for which the probe makes sense: unknown departure, motor on 18 V, target on 13 V with hold */
 int probaPosibila(const Plan &p);
 
-/* ce ii trebuie secventei ramurii fara masurare (sec.cpp) */
+/* what the non-measuring branch sequence needs (sec.cpp) */
 struct Secventa
 {
-	const eDVBDiseqcCommand *comanda;  /* 6E sau 6B */
-	int v13, v18;                      /* VOLTAGE(13) si VOLTAGE(18) din sec.cpp (cu tensiunea marita, 14/19 V) */
-	int tensiune, ton;                 /* ale transponderului tinta */
-	int diseqc13v;                     /* satelitul cere DiSEqC pe 13 V */
+	const eDVBDiseqcCommand *comanda;  /* 6E or 6B, null to tune during an existing move */
+	int v13, v18;                      /* VOLTAGE(13) and VOLTAGE(18) from sec.cpp (with increased voltage, 14/19 V) */
+	int tensiune, ton;                 /* of the target transponder */
+	int diseqc13v;                     /* satellite requires DiSEqC on 13 V */
 	int dupa_tensiune_ms;              /* DELAY_AFTER_VOLTAGE_CHANGE_BEFORE_MOTOR_CMD */
 	int dupa_diseqc_ms;                /* DELAY_AFTER_LAST_DISEQC_CMD */
 	int dupa_ton_ms;                   /* DELAY_AFTER_FINAL_CONT_TONE_CHANGE */
-	int mrt_s;                         /* timpul maxim al buclei de semnal, cum il calculeaza sec.cpp */
+	int mrt_s;                         /* maximum signal loop time, as calculated by sec.cpp */
 	unsigned int tunetimeout;
-	int proba;                         /* 1 = intai semnalul tintei cu antena pe loc (probaPosibila si fara geaman) */
-	int dupa_ton_oprit_ms;             /* DELAY_AFTER_CONT_TONE_DISABLE_BEFORE_DISEQC (tonul oprit dupa proba) */
+	int proba;                         /* 1 = first target signal with antenna in place (probaPosibila and no twin) */
+	int dupa_ton_oprit_ms;             /* DELAY_AFTER_CONT_TONE_DISABLE_BEFORE_DISEQC (tone off after probe) */
 	Secventa();
 };
 
-/* adauga la `seq` ramura fara masurarea curentului (proba de semnal daca s.proba, motorul, tinerea, tensiunea si tonul
-   tintei, bucla de semnal); intoarce timpul maxim total in secunde de la SET_ROTOR_MOVING (pentru hdsNoteRotorMovement;
-   proba de dinainte nu intra). Primele trei comenzi sunt mereu verificarea tensiunii, punerea ei si asteptarea, iar a
-   patra INVALIDATE_CURRENT_ROTORPARMS: sec.cpp sare peste primele trei (GOTO +9) cand tensiunea era oprita si a pus-o
-   el. Proba vine dupa INVALIDATE_CURRENT_ROTORPARMS. */
+/* adds to `seq` the branch without current measurement (signal probe if s.proba, motor, hold, target voltage and tone,
+   signal loop); returns total maximum time in seconds from SET_ROTOR_MOVING (for hdsNoteRotorMovement; previous probe
+   does not enter). The first three commands are always voltage check, setting it and waiting, and the fourth is
+   INVALIDATE_CURRENT_ROTORPARMS: sec.cpp skips the first three (GOTO +9) when voltage was off and it set it itself.
+   Probe comes after INVALIDATE_CURRENT_ROTORPARMS. */
 int secventaFaraMasurare(eSecCommandList &seq, const Secventa &s, const Plan &p);
+
+// Resume the physical move before applying the replacement transponder settings.
+void continuaRotirea(eSecCommandList &seq, Secventa s, int elapsed, int remaining, int hold);
+void continuaMasurarea(eSecCommandList &seq, int remaining, int delta);
 
 }
 

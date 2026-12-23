@@ -1,62 +1,80 @@
 #!/bin/sh
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-set -e
-state=/var/lib/tailscale
+# Tailscale: the state of the account ($state) and the choices ($conf: enabled=1, lan=<network/bits>) stay where the settings copy
+# keeps them, for this receiver only; everything else is in RAM ($run). Without enabled=1 the script ends at once.
+# The local network goes through the userspace stack of the daemon (TS_DEBUG_NETSTACK_SUBNETS): it needs neither iptables nor
+# ip_forward, which many receiver kernels do not have. Without /dev/net/tun the whole daemon runs in userspace.
+conf=/etc/enigma2/hdsatelit/tailscale.conf
+state=/etc/enigma2/hdsatelit/tailscale.state
+old=/var/lib/tailscale
 run=/run/tailscale
+daemon=/usr/sbin/tailscaled
+pidfile=$run/tailscaled.pid
+sock=$run/tailscaled.sock
+
+value() { sed -n "s/^$1=//p" "$conf" 2>/dev/null | head -n 1; }
+keep() ( # key value; an empty value removes the key
+    umask 077
+    mkdir -p "${conf%/*}"
+    { grep -v "^$1=" "$conf" 2>/dev/null; [ -z "$2" ] || echo "$1=$2"; } > "$conf.nou"
+    mv "$conf.nou" "$conf"
+    sync
+)
+move_old() { # the files of the 0.8.1 package
+    [ -d "$old" ] || return 0
+    [ -e "$state" ] || [ ! -s "$old/tailscaled.state" ] || { mkdir -p "${state%/*}"; cp -p "$old/tailscaled.state" "$state.nou" && mv "$state.nou" "$state"; }
+    if [ ! -e "$conf" ]; then
+        [ ! -s "$old/hds-retele" ] || keep lan "$(cat "$old/hds-retele")"
+        [ ! -e "$old/hds-enabled" ] || keep enabled 1
+    fi
+    rm -rf "$old"
+}
+running() {
+    pid=$(cat "$pidfile" 2>/dev/null)
+    [ -n "$pid" ] && grep -q tailscaled "/proc/$pid/cmdline" 2>/dev/null
+}
+start() {
+    move_old
+    [ "$(value enabled)" = 1 ] || return 0
+    running && return 0
+    [ -x "$daemon" ] || return 1
+    [ -e /dev/net/tun ] || modprobe tun 2>/dev/null
+    if [ ! -e /dev/net/tun ] && [ -e /sys/class/misc/tun ]; then
+        mkdir -p /dev/net && mknod /dev/net/tun c 10 200
+    fi
+    mode=
+    [ -e /dev/net/tun ] || mode="--tun=userspace-networking --socks5-server=127.0.0.1:1055"
+    mkdir -p "$run" "${state%/*}"
+    rm -f "$sock"
+    export TS_DEBUG_NETSTACK_SUBNETS=1
+    start-stop-daemon -S -b -m -p "$pidfile" -x "$daemon" -- --state="$state" --statedir="$run" --socket="$sock" $mode || return 1
+    # the packed binary needs a few seconds to unpack on a slow processor
+    i=0
+    while [ ! -S "$sock" ] && [ $i -lt 100 ]; do
+        sleep 0.2
+        i=$((i + 1))
+    done
+    [ -S "$sock" ]
+}
+stop() {
+    running || return 0
+    kill "$pid"
+    i=0
+    while kill -0 "$pid" 2>/dev/null && [ $i -lt 25 ]; do
+        sleep 0.2
+        i=$((i + 1))
+    done
+    kill -9 "$pid" 2>/dev/null
+    rm -f "$pidfile" "$sock"
+    return 0
+}
 case "$1" in
-enable)
-    mkdir -p "$state"
-    touch "$state/hds-enabled"
-    exec "$0" start
-    ;;
-start)
-    [ -f "$state/hds-enabled" ] || exit 0
-    mkdir -p "$run" "$state"
-    modprobe tun || true
-    if [ -s "$state/hds-retele" ]; then
-        [ -f "$state/hds-forward-vechi" ] || cat /proc/sys/net/ipv4/ip_forward > "$state/hds-forward-vechi"
-        echo 1 > /proc/sys/net/ipv4/ip_forward
-    fi
-    start-stop-daemon -S -o -b -m -p "$run/tailscaled.pid" -x /usr/sbin/tailscaled -- \
-        --state="$state/tailscaled.state" --socket="$run/tailscaled.sock"
-    i=0
-    while [ ! -S "$run/tailscaled.sock" ] && [ "$i" -lt 25 ]; do
-        sleep 0.2
-        i=$((i + 1))
-    done
-    [ -S "$run/tailscaled.sock" ]
-    ;;
-stop)
-    pid=$(cat "$run/tailscaled.pid" 2>/dev/null || true)
-    start-stop-daemon -K -o -p "$run/tailscaled.pid" -x /usr/sbin/tailscaled
-    i=0
-    while [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && [ "$i" -lt 25 ]; do
-        sleep 0.2
-        i=$((i + 1))
-    done
-    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
-        exit 1
-    fi
-    rm -f "$run/tailscaled.pid"
-    if [ -f "$state/hds-forward-vechi" ]; then
-        vechi=$(cat "$state/hds-forward-vechi")
-        case "$vechi" in
-        0|1)
-            [ "$(cat /proc/sys/net/ipv4/ip_forward)" != 1 ] || echo "$vechi" > /proc/sys/net/ipv4/ip_forward
-            rm -f "$state/hds-forward-vechi"
-            ;;
-        *) exit 1 ;;
-        esac
-    fi
-    ;;
-disable)
-    rm -f "$state/hds-enabled"
-    exec "$0" stop
-    ;;
-restart)
-    "$0" stop
-    exec "$0" start
-    ;;
-*) exit 1 ;;
+start) start ;;
+stop) stop ;;
+restart) stop; start ;;
+enable) keep enabled 1; start ;;
+disable) move_old; keep enabled ''; stop ;;
+status) running ;;
+*) echo "usage: $0 start|stop|restart|enable|disable|status"; exit 1 ;;
 esac

@@ -1,36 +1,39 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Interfata web si pe HTTPS, portul 443, cu certificatul facut de receptor.
+"""Web interface also on HTTPS, port 443, with certificate made by the receiver.
 
-DE CE: panoul calculatorului din /files (navigatorul cu doua panouri) foloseste alegerea dosarului din browser
-(showDirectoryPicker), care merge numai intr-o pagina sigura (https sau localhost). Pe http://hdsatelit.local nu
-exista. Proba din 14.11.2026 (Chrome 157, adresa din casa): pe https cu un certificat facut de noi, dupa
-"Avansate" si "Acceseaza", pagina e sigura si alegerea dosarului se deschide. Deci nu trebuie un certificat
-de la o firma, nici internet, nici server: receptorul isi face singur certificatul.
+WHY: the file manager panel in /files (two-panel browser) uses the browser's folder selection
+(showDirectoryPicker), which works only on a secure page (https or localhost). On http://hdsatelit.local it
+doesn't exist. Test from 14.11.2026 (Chrome 157, home address): on https with a self-made certificate,
+after "Advanced" and "Proceed", the page is secure and folder selection opens. So no company certificate,
+internet, or server needed: the receiver makes the certificate itself.
 
-CERTIFICATUL: EC P-256, semnat de el insusi, cu numele .local al receptorului (hdsatelit.local, hdsatelit2.local
-la al doilea receptor din casa), hdsatelit.local mereu, numele receptorului in retea (de pilda sf8008 si
-sf8008.local) si, ca rezerva, adresele IPv4 din momentul facerii. Cheia privata sta in DOSAR (0700, cheia 0600)
-si nu se arata niciodata in Fisiere (fisiere_core refuza dosarul).
-Se face din nou NUMAI cand lipseste din el un nume dorit (alt nume .local, alt nume al receptorului) sau cand
-expira (hotararea coordonatorului, 14.11.2026): o adresa IP noua de la router NU il reface, altfel avertismentul
-Chrome ar reveni la fiecare IP nou. Omul foloseste oricum hdsatelit.local. Un nume care lipseste o clipa (numele
-.local inca neconfirmat la pornire) nu il reface: conteaza numai numele noi.
+CERTIFICATE: EC P-256, self-signed, with the .local name of the receiver (hdsatelit.local, hdsatelit2.local for the
+second receiver in the house), hdsatelit.local always, the receiver name in the network (e.g., sf8008 and
+sf8008.local) and, as backup, IPv4 addresses at the time of creation. Private key stays in FOLDER (0700, key 0600)
+and is never shown in Files (fisiere_core refuses the folder). It
+is remade ONLY when a desired name is missing from it (other .local name, other receiver name) or when it expires
+(coordinator decision, 14.11.2026): a new IP address from the router does NOT remake it, otherwise the Chrome
+warning would return with every new IP. The user uses hdsatelit.local anyway. A name missing for a moment (.local
+name not yet confirmed at boot) does not remake it: only new names matter.
 
-PORTUL: 443. Daca e ocupat (alt program al omului), HTTPS nu porneste, iar pagina Fisiere spune motivul;
-nu trece pe alt port pe tacute. Aceleasi resurse si aceleasi porti ca pe HTTP (adresa din casa, browserul
-asociat, CSRF, accesul din afara casei), fiindca fabrica serverului e aceeasi (plugin._construiesteServer).
+PORT: 443. If occupied (other user program), HTTPS doesn't start, and the Files page states the reason; it
+doesn't silently switch to another port. Same resources and gateways as on HTTP (home address, associated
+browser, CSRF, access from outside the house), because the server factory is the same (plugin._construiesteServer).
 
-FIRUL: pornirea si verificarea periodica pregatesc numele si certificatul pe lucratorul reactorului;
-numai fotografia completa si actuala poate schimba portul pe firul enigma2.
+THREAD: boot and periodic verification prepare the name and certificate on the reactor worker; only
+the complete and current photo can change the port on the enigma2 thread.
 """
 
 import datetime
+import errno
 import ipaddress
 import json
 import os
+import re
 import socket
+import sys
 
 DOSAR = "/etc/enigma2/hds-https"
 CHEIE = DOSAR + "/cheie.pem"
@@ -67,9 +70,9 @@ def _jurnal(text):
 
 
 def numeLocal():
-	"""Numele .local publicat de receptor (hdsatelit.local, hdsatelit2.local) sau "" daca nu e publicat. UIF6: ultimul
-	nume citit (HdsComutareRetea.nume_local_stiut): pe firul interfetei (stare(), pagina Fisiere) fara citire de fisier;
-	pe lucratorul verificarii, citit din nou cand e vechi."""
+	""".local name published by the receiver (hdsatelit.local, hdsatelit2.local) or "" if not published. UIF6:
+	last read name (HdsComutareRetea.nume_local_stiut): on interface thread (status(), Files page) without file
+	reading; on verification worker, read again when old."""
 	try:
 		from Components.HdsComutareRetea import nume_local_stiut
 		return nume_local_stiut() or ""
@@ -78,7 +81,7 @@ def numeLocal():
 
 
 def adreseIpv4(fisier_rute="/proc/net/route", fisier_fib="/proc/net/fib_trie"):
-	"""Adresele IPv4 ale receptorului (fara 127.x), citite din tabela kernelului; fara comenzi externe."""
+	"""IPv4 addresses of the receiver (excluding 127.x), read from kernel table; no external commands."""
 	gasite = []
 	try:
 		with open(fisier_fib, encoding="ascii", errors="replace") as f:
@@ -101,12 +104,12 @@ def adreseIpv4(fisier_rute="/proc/net/route", fisier_fib="/proc/net/fib_trie"):
 
 
 def _etichetaBuna(text):
-	"""O eticheta DNS simpla (litere mici, cifre, liniuta), cum e numele receptorului in retea."""
+	"""A simple DNS label (lowercase letters, digits, hyphen), like the receiver name in the network."""
 	return bool(text) and len(text) <= 63 and all(c.isascii() and (c.isalnum() or c == "-") for c in text) 		and not text.startswith("-") and not text.endswith("-")
 
 
 def numeReceptor(gazda=None):
-	"""Numele receptorului in retea si varianta .local (["sf8008", "sf8008.local"]); [] daca nu e unul bun."""
+	"""Receiver name in the network and .local variant (["sf8008", "sf8008.local"]); [] if not a good one."""
 	try:
 		gazda = socket.gethostname() if gazda is None else gazda
 	except OSError:
@@ -118,7 +121,7 @@ def numeReceptor(gazda=None):
 
 
 def numeDorite(nume_local=None, adrese=None, gazda=None):
-	"""(nume DNS, adrese IP) pentru certificat, in ordine fixa (comparatia cu cel de pe disc)."""
+	"""(DNS name, IP addresses) for certificate, in fixed order (comparison with the one on disk)."""
 	nume = {"hdsatelit.local"}
 	local = numeLocal() if nume_local is None else nume_local
 	if local:
@@ -136,8 +139,8 @@ def _descriereDePeDisc(dosar=DOSAR):
 
 
 def trebuieRefacut(nume, adrese, dosar=DOSAR, acum=None):
-	"""True cand certificatul lipseste, ii lipseste un nume dorit ori expira in mai putin de ZILE_REFACERE zile.
-	`adrese` nu conteaza (ramane parametru pentru apelanti): un IP nou nu reface certificatul."""
+	"""True when the certificate is missing, is missing a desired name or expires in less than ZILE_REFACERE days. `adrese`
+	does not matter (remains a parameter for callers): a new IP does not remake the certificate."""
 	if not (os.path.exists(os.path.join(dosar, "cheie.pem")) and os.path.exists(os.path.join(dosar, "cert.pem"))):
 		return True
 	d = _descriereDePeDisc(dosar)
@@ -169,7 +172,7 @@ def _scrieAtomic(cale, date, mod):
 
 
 def facCertificat(nume, adrese, dosar=DOSAR):
-	"""Cheia si certificatul noi, scrise atomic. Intoarce (cert_pem, cheie_pem)."""
+	"""New key and certificate, written atomically. Returns (cert_pem, cheie_pem)."""
 	from cryptography import x509
 	from cryptography.hazmat.primitives import hashes, serialization
 	from cryptography.hazmat.primitives.asymmetric import ec
@@ -202,7 +205,7 @@ def facCertificat(nume, adrese, dosar=DOSAR):
 
 
 def asiguraCertificat(dosar=DOSAR, nume_adrese=None):
-	"""Certificatul de acum (facut din nou daca trebuie). Intoarce (cert_pem, cheie_pem, refacut)."""
+	"""Current certificate (remade if necessary). Returns (cert_pem, cheie_pem, remade)."""
 	nume, adrese = numeDorite() if nume_adrese is None else nume_adrese
 	if trebuieRefacut(nume, adrese, dosar):
 		cert_pem, cheie_pem = facCertificat(nume, adrese, dosar)
@@ -216,13 +219,13 @@ def asiguraCertificat(dosar=DOSAR, nume_adrese=None):
 
 
 def optiuniTls(cert_pem, cheie_pem):
-	"""Optiunile TLS ale portului 443: certificatul receptorului si negocierea ALPN cu un singur protocol, http/1.1.
-	De ce: toate browserele trimit ALPN (h2 si http/1.1). Fara o lista a serverului, Twisted 26.4 (cel din imagine)
-	raspundea cu alerta TLS internal_error, deci https://hdsatelit.local nu se deschidea in niciun browser
-	(ERR_SSL_PROTOCOL_ERROR, fara pagina de acceptare a certificatului), iar un browser care trece singur pe https
-	(Brave cu upgrade-ul HTTPS strict) nu putea ramane pe https. Lista sta in optiuni, nu in fabrica serverului: asa merge
-	si cu Twisted 25.5, unde fabrica cu negociere schimba contextul TLS dupa prima conexiune, iar pyOpenSSL nou refuza.
-	Numai http/1.1: canalul serverului (plugin._construiesteServer) nu vorbeste HTTP/2."""
+	"""TLS options for port 443: receiver certificate and ALPN negotiation with a single protocol, http/1.1. Why: all
+	browsers send ALPN (h2 and http/1.1). Without a server list, Twisted 26.4 (the one in the image) responded with
+	TLS internal_error alert, so https://hdsatelit.local didn't open in any browser (ERR_SSL_PROTOCOL_ERROR,
+	without certificate acceptance page), and a browser that switches to https by itself (Brave with strict HTTPS
+	upgrade) couldn't stay on https. The list is in options, not in the server factory: this way it works with Twisted 25.5
+	too, where the negotiation factory changes the TLS context after the first connection, and new pyOpenSSL refuses.
+	Only http/1.1: the server channel (plugin._construiesteServer) doesn't speak HTTP/2."""
 	from twisted.internet import ssl
 	certificat = ssl.PrivateCertificate.loadPEM(cert_pem + b"\n" + cheie_pem)
 	optiuni = ssl.CertificateOptions(privateKey=certificat.privateKey.original, certificate=certificat.original,
@@ -247,12 +250,18 @@ def _asculta(reactor, fotografie=None):
 
 
 def porneste(reactor, fabrica):
-	"""Porneste HTTPS cu `fabrica()` (aceeasi fabrica a serverului ca pe HTTP). Niciodata o exceptie in afara."""
+	"""Starts HTTPS with `fabrica()` (same server factory as on HTTP). Never an exception outside."""
 	global _fabrica, _ceas, _generatie, _inchis, _inchidere, _pregatita, _cerere
 	_generatie += 1
 	_inchis = False
 	_pregatita = _cerere = None
-	_fabrica = fabrica
+	def fabrica_tls():
+		site = fabrica()
+		if hasattr(site, "conexiune_tls"):
+			from .fisiere_web import SALTURI
+			site.conexiune_tls = SALTURI.conectat
+		return site
+	_fabrica = fabrica_tls
 	try:
 		if _inchidere is None:
 			_inchidere = reactor.addSystemEventTrigger("before", "shutdown", _inchide)
@@ -279,7 +288,7 @@ def _motiv(eroare):
 
 
 def verifica(reactor):
-	"""Cere o fotografie noua; un lucrator ocupat nu provoaca niciodata citiri pe interfata."""
+	"""Requests a new photo; a busy worker never causes interface reads."""
 	global _generatie, _cerere, _pregatita
 	if _inchis or _fabrica is None:
 		return
@@ -304,14 +313,14 @@ def _cereCitirea():
 
 
 def _citesteFotografia(g, reactor):
-	"""Nu modifica starea serverului; toate citirile si scrierile periodice sunt aici."""
+	"""Do not modify server state; all periodic reads and writes are here."""
 	fotografie = eroare = None
 	try:
 		nume, adrese = numeDorite()
 		cert, cheie, refacut = asiguraCertificat(nume_adrese=(nume, adrese))
 		if not refacut and _stare["pornit"] and _certificat == (cert, cheie):
-			# PRF0212C: nimic schimbat (acelasi certificat pe disc, portul pornit): _aplicaFotografia nu face nimic cu
-			# fotografia asta, deci optiunile TLS (PEM citit, contextul OpenSSL facut) nu se mai fac la fiecare minut
+			# PRF0212C: nothing changed (same certificate on disk, port open): _aplicaFotografia does nothing with
+			# this photo, so TLS options (PEM read, OpenSSL context created) are no longer performed every minute.
 			optiuni = None
 		else:
 			optiuni = optiuniTls(cert, cheie)
@@ -319,6 +328,14 @@ def _citesteFotografia(g, reactor):
 			fotografie = (nume, adrese, cert, cheie, refacut, optiuni)
 	except Exception as e:
 		eroare = e
+		if getattr(e, "errno", None) in (errno.EMFILE, errno.ENFILE):
+			# Reuse an active broker only. Importing it here would need more fds.
+			raporteaza = getattr(sys.modules.get("Components.HdsAsistentaBroker"), "_eroareFD", None)
+			if raporteaza is not None:
+				try:
+					raporteaza(e, "web-https")
+				except Exception:
+					pass
 	reactor.callFromThread(_citireaGata, g, reactor, fotografie, eroare)
 
 
@@ -354,7 +371,7 @@ def _aplicaFotografia():
 		_pregatita = None
 		return
 	if fotografie[5] is None:
-		# fotografia fara optiuni TLS (PRF0212C: nimic schimbat cand s-a citit), dar intre timp portul s-a oprit: alta citire
+		# Photo without TLS options (PRF0212C: nothing changed when read), but the port stopped in the meantime: another read.
 		_pregatita = None
 		verifica(reactor)
 		return
@@ -384,7 +401,7 @@ def _portOprit(rezultat):
 
 
 def _inchide():
-	"""Invalideaza inclusiv rezultatele deja trimise catre reactor la inchiderea lui."""
+	"""Invalidate even the results already sent to the reactor upon its closure."""
 	global _inchis, _generatie, _cerere, _pregatita, _fabrica, _ceas
 	_inchis = True
 	_generatie += 1
@@ -395,10 +412,95 @@ def _inchide():
 	_stare.update(pornit=False, port=None)
 
 
+# Shared by the panel link and direct visits. Never probe with the handoff token.
+SALT_JS = r"""
+function filesTarget(url){
+  var u=new URL(url,location.href);
+  u.protocol="https:";u.port="";u.searchParams.delete("s");
+  return u;
+}
+async function openFiles(url,csrf,replace){
+  var dest=filesTarget(url),controller=new AbortController();
+  async function post(data){
+    var r=await fetch("/api/files-salt",{method:"POST",mode:"same-origin",cache:"no-store",
+      headers:{"Content-Type":"application/json","X-HDS-CSRF":csrf||""},
+      body:JSON.stringify(data),signal:controller.signal});
+    if(!r.ok){throw new Error("HTTP "+r.status);}
+    return r.json();
+  }
+  var timer=setTimeout(function(){controller.abort();},3500);
+  try{
+    var d=await post({}),token=new URL(d.adresa).searchParams.get("s");
+    if(!token){return false;}
+    try{
+      await fetch(dest.origin+"/api/files-status",{method:"HEAD",mode:"no-cors",credentials:"omit",
+        cache:"no-store",signal:controller.signal});
+    }catch(e){
+      // Fetch hides certificate errors. Only navigate if this receiver saw the connection.
+      if(controller.signal.aborted||!(await post({verifica:token})).conexiune){return false;}
+      var first=true;
+      try{first=!localStorage.getItem("hds-files-cert");localStorage.setItem("hds-files-cert","1");}catch(ignore){}
+      if(first){
+        var note=document.createElement("div");
+        note.setAttribute("role","status");
+        note.style.cssText="position:fixed;top:15%;left:10%;width:80%;padding:20px;z-index:11000;background:var(--panou);color:var(--text);border:1px solid var(--accent)";
+        note.textContent=__CERT_NOTE__;
+        document.body.appendChild(note);
+        await new Promise(function(done){setTimeout(done,3200);});
+        note.remove();
+      }
+    }
+    dest.searchParams.set("s",token);
+    if(replace){location.replace(dest.href);}else{location.assign(dest.href);}
+    return true;
+  }catch(e){return false;}finally{clearTimeout(timer);}
+}
+"""
+
+
+def politica_salt(politica, gazda):
+	"""On a non-default HTTP port, 'self' does not cover the probe on port 443."""
+	m = re.fullmatch(r"([a-zA-Z0-9.-]+):([0-9]+)", gazda or "")
+	if not m or m.group(2) in ("80", "443"):
+		return politica
+	sursa = b" https://" + m.group(1).encode("ascii") + b"/api/files-status"
+	directiva = b"connect-src 'self'"
+	if directiva in politica:
+		return politica.replace(directiva, directiva + sursa, 1)
+	return politica + b"; " + directiva + sursa
+
+
+def script_salt():
+	text = _("Chrome poate afișa un avertisment pentru că receptorul își creează singur certificatul HTTPS.")
+	return SALT_JS.replace("__CERT_NOTE__", json.dumps(text).replace("<", "\\u003c"))
+
+
+def in_panou(pagina):
+	if not _stare["pornit"]:
+		return pagina
+	script = """<script>(function(){
+if(location.protocol!=="http:"){return;}
+""" + script_salt() + """
+document.querySelectorAll('a[href="/files"],a[href^="/files?"]').forEach(function(a){
+  var original=a.href;
+  a.href=filesTarget(original).href;
+  a.addEventListener("click",async function(e){
+    if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.defaultPrevented){return;}
+    e.preventDefault();
+    var header=document.getElementById("hdsAntet");
+    if(!await openFiles(original,header&&header.dataset.csrf,false)){
+      var fallback=new URL(original);fallback.searchParams.set("http","1");location.assign(fallback.href);
+    }
+  });
+});
+})();</script>"""
+	return pagina.replace("</body>", script + "</body>", 1)
+
+
 def stare(gazda_cerere=""):
-	"""Ce afla pagina Fisiere: daca HTTPS merge, adresa la care sa duca butonul si motivul cand nu merge.
-	Adresa foloseste numele .local publicat (regula: catre oameni hdsatelit.local, nu IP-ul); fara nume publicat,
-	adresa IP din antetul Host al cererii (si ea e in certificat)."""
+	"""What the Files page finds: if HTTPS works, the address the button should lead to, and the reason when it does not.
+	The address uses the published .local name (rule: for people hdsatelit.local, not the IP); without a published name, the IP
+	address from the request's Host header (which is also in the certificate)."""
 	gazda = numeLocal()
 	if not gazda:
 		gazda = (gazda_cerere or "").strip()

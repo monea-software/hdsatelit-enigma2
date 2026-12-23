@@ -2,33 +2,33 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsOcrLimbaGhicita.py: limba unei subtitrari DVB fara limba declarata, ghicita dupa canal, ca recunoasterea textului
-# (Components/HdsOcrSubtitrari.py) sa citeasca pozele cu modelul acelei limbi.
+# HdsOcrLimbaGhicita.py: language of a DVB subtitle without declared language, guessed by channel, so that text recognition
+# (Components/HdsOcrSubtitrari.py) can read pictures with that language's model.
 #
-# DE CE: o pista DVB fara limba (und, qaa, gol) se citea cu modelul romanesc. Pe paginile in alte limbi latine modelul
-# romanesc greseste 5,6 % din litere si scrie diacriticele gresit, iar modelul limbii adevarate 0,16 % (masurat pe
-# pagini reale). Modelul general al alfabetului latin ar fi ajutat, dar ia ~270 MB de memorie; de aceea: fara el,
-# limba ghicita dupa canal.
+# WHY: a DVB track without language (und, qaa, empty) was read with the Romanian model. On pages in other Latin languages, the
+# Romanian model makes 5,6 % errors in letters and writes diacritics incorrectly, while the true language model 0,16 % (measured
+# on real pages). The general Latin alphabet model would have helped, but it takes ~270 MB of memory; therefore: without it,
+# language guessed by channel.
 #
-# ORDINEA SURSELOR (prima care da o limba castiga):
-#   1. SURSA_GHID: ghidul TV (EIT, emisiunea de acum) are componente de subtitrare DVB (stream_content 3, tip 0x10-0x2F)
-#      cu limba scrisa; numai cand toate cele cu limba stiuta spun aceeasi limba (din Python componenta nu se poate lega
-#      de PID-ul pistei, deci doua limbi diferite nu spun nimic);
-#   2. SURSA_SUNET: pistele de sunet ale canalului, in ordinea din PMT: prima cu limba stiuta (o pista dubla
-#      "ces/slk" da prima limba); o pista cu descriere audio numai cand nu e alta (are oricum limba canalului);
-#   3. SURSA_GHID_SUNET: componentele de sunet din ghidul TV (stream_content 2, 4, 6, 7), aceeasi regula, cand PMT-ul
-#      nu spune limba sunetului;
-#   4. SURSA_TRANSPONDER: limba celorlalte canale de pe acelasi transponder (baza canalelor de pe receptor), cate un vot
-#      pe canal (prima limba a sunetului, altfel prima subtitrare DVB declarata); numai cu cel putin MIN_VOTURI voturi
-#      si cel putin PROPORTIE_VOTURI din ele pentru aceeasi limba. Pachetele de canale sunt facute pe tari, deci
-#      transponderul spune tara canalului mai bine decat furnizorul din lamedb ("M7", "SES": nicio limba).
-#   Nimic: (None, None). Subtitrarea ramane imaginea postului (Components/HdsOcrSubtitrari.IMPLICIT_FARA_LIMBA).
+# SOURCE ORDER (the first one that gives a language wins):
+#   1. SURSA_GHID: TV guide (EIT, current program) has DVB subtitle components (stream_content 3, type 0x10-0x2F) with written
+#      language; only when all those with known language say the same language (from Python the component cannot be linked
+#      to the track PID, so two different languages say nothing);
+#   2. SURSA_SUNET: channel audio tracks, in PMT order: first with known language (a dual "ces/slk" track gives the
+#      first language); an audio description track only when there is no other (it has the channel language anyway);
+#   3. SURSA_GHID_SUNET: audio components from the TV guide (stream_content 2, 4, 6, 7), same rule, when PMT does not
+#      state the audio language;
+#   4. SURSA_TRANSPONDER: language of other channels on the same transponder (base of channels on the receiver), one vote
+#      per channel (first audio language, otherwise first declared DVB subtitle); only with at least MIN_VOTURI votes and
+#      at least PROPORTIE_VOTURI of them for the same language. Channel packages are made by country, so the
+#      transponder tells the channel's country better than the provider in lamedb ("M7", "SES": no language).
+#   Nothing: (None, None). Subtitle remains the station's image (Components/HdsOcrSubtitrari.IMPLICIT_FARA_LIMBA).
 #
-# Limbile sunt codurile canonice ISO 639-2/T (ron, deu, fra, ces, spa ...), cum le da
-# Components/HdsPisteLimbi.limbiDinText; codul modelului OCR il alege apoi HdsOcrSubtitrari (LIMBA_MODEL, VARIANTE).
+# Languages are canonical ISO 639-2/T codes (ron, deu, fra, ces, spa ...), as given by
+# Components/HdsPisteLimbi.limbiDinText; the OCR model code is then chosen by HdsOcrSubtitrari (LIMBA_MODEL, VARIANTS).
 #
-# Modulul nu importa nimic din enigma2 la incarcare: probele de pe PC dau datele (teste/test_ocr_limba_ghicita.py).
-# Citirea canalului de acum (dateCanalDeAcum) e la sfarsit, cu importuri tarzii; numai memorie, fara disc si demux.
+# The module imports nothing from enigma2 on load: PC tests provide the data (tests/test_ocr_limba_ghicita.py).
+# Reading the current channel (dateCanalDeAcum) is at the end, with late imports; memory only, no disk and demux.
 
 from __future__ import absolute_import
 
@@ -38,16 +38,16 @@ SURSA_GHID_SUNET = "ghid_sunet"
 SURSA_TRANSPONDER = "transponder"
 SURSE = (SURSA_GHID, SURSA_SUNET, SURSA_GHID_SUNET, SURSA_TRANSPONDER)
 
-# component_descriptor (EN 300 468, tabelul 26): stream_content 3 = subtitrari; tipurile 0x10-0x1F subtitrari DVB,
-# 0x20-0x2F subtitrari DVB pentru surzi (teletextul are 0x01-0x03 si nu e poza)
+# component_descriptor (EN 300 468, table 26): stream_content 3 = subtitles; types 0x10-0x1F DVB subtitles, 0x20-0x2F DVB
+# subtitles for the hearing impaired (teletext uses 0x01-0x03 and is not an image)
 CONTINUT_SUBTITRARE = 0x03
 TIPURI_SUBTITRARE_DVB = frozenset(range(0x10, 0x30))
-# stream_content al sunetului: MPEG-1 Layer 2, AC-3, HE-AAC, DTS
+# audio stream_content: MPEG-1 Layer 2, AC-3, HE-AAC, DTS
 CONTINUT_SUNET = frozenset((0x02, 0x04, 0x06, 0x07))
 
 MIN_VOTURI = 3
 PROPORTIE_VOTURI = 2.0 / 3.0
-MAX_CANALE_TRANSPONDER = 80     # cate canale ale transponderului se citesc din baza (un transponder are 5-30)
+MAX_CANALE_TRANSPONDER = 80     # number of transponder channels read from the database (a transponder has 5-30)
 
 
 def _jurnal(text):
@@ -75,8 +75,8 @@ def _modulLimbi():
 
 
 def limbi(text):
-	"""Textul unei limbi ("deu", "ger", "ces/slk", "Deutsch", "und", "qaa") -> lista codurilor canonice, [] cand nu se
-	stie (Components/HdsPisteLimbi.limbiDinText)."""
+	"""Text of a language ("deu", "ger", "ces/slk", "Deutsch", "und", "qaa") -> list of canonical codes, [] when unknown
+	(Components/HdsPisteLimbi.limbiDinText)."""
 	L = _modulLimbi()
 	if L is not None:
 		try:
@@ -97,8 +97,8 @@ def _prima(text):
 
 
 def dinComponenteSubtitrare(componente):
-	"""Componentele EIT (tag, tip, stream_content, iso639, text) -> limba subtitrarilor DVB, numai cand toate cele cu
-	limba stiuta spun aceeasi; altfel None."""
+	"""EIT components (tag, type, stream_content, iso639, text) -> DVB subtitle language, only when all those with a
+	known language agree; otherwise None."""
 	gasite = []
 	for c in componente or ():
 		try:
@@ -124,8 +124,8 @@ def _descriereAudio(text):
 
 
 def dinSunet(audio):
-	"""Pistele de sunet ale canalului, in ordinea din PMT, ca in HdsPisteCanale.din_serviciu (["deu", "MPEG", 0], ...)
-	sau ca text ("deu", ...) -> prima limba stiuta; descrierea audio (al treilea camp 1) numai daca nu e alta."""
+	"""Channel audio tracks, in PMT order, as in HdsPisteCanale.din_serviciu (["deu", "MPEG", 0], ...) or as text
+	("deu", ...) -> first known language; audio description (third field 1) only if no other exists."""
 	rezerva = None
 	for p in audio or ():
 		if isinstance(p, (list, tuple)):
@@ -144,7 +144,7 @@ def dinSunet(audio):
 
 
 def dinComponenteSunet(componente):
-	"""Componentele de sunet din EIT -> prima limba stiuta (descrierea audio, dupa textul ei, numai daca nu e alta)."""
+	"""Audio components from EIT -> first known language (audio description, by its text, only if no other exists)."""
 	rezerva = None
 	for c in componente or ():
 		try:
@@ -164,8 +164,8 @@ def dinComponenteSunet(componente):
 
 
 def votCanal(rec):
-	"""Inregistrarea unui alt canal de pe transponder ({"a": [[limba, fel, descriere, ...]], "d": [[limba, ...]]}) ->
-	limba lui (prima limba a sunetului, altfel prima subtitrare DVB declarata), sau None."""
+	"""Recording of another channel on the transponder ({"a": [[language, type, description, ...]], "d": [[language, ...]]})
+	-> its language (first audio language, otherwise first declared DVB subtitle), or None."""
 	if not isinstance(rec, dict):
 		return None
 	l = dinSunet(rec.get("a"))
@@ -180,8 +180,8 @@ def votCanal(rec):
 
 
 def dinTransponder(canale, min_voturi=MIN_VOTURI, proportie=PROPORTIE_VOTURI):
-	"""Inregistrarile celorlalte canale de pe transponder -> limba celor mai multe, numai cu cel putin `min_voturi`
-	voturi si cel putin `proportie` din ele pentru aceeasi limba; altfel None."""
+	"""Recordings of other channels on the transponder -> language of the most, only with at least `min_voturi` votes
+	and at least `proportie` of them for the same language; otherwise None."""
 	voturi = {}
 	ordine = []
 	n = 0
@@ -201,10 +201,10 @@ def dinTransponder(canale, min_voturi=MIN_VOTURI, proportie=PROPORTIE_VOTURI):
 
 
 def ghiceste(componente=None, audio=None, transponder=None):
-	"""Limba ghicita a unei subtitrari DVB fara limba -> (cod canonic, sursa) sau (None, None).
-	componente: componentele EIT ale emisiunii de acum; audio: pistele de sunet ale canalului (ordinea din PMT);
-	transponder: inregistrarile celorlalte canale de pe transponder, sau o functie fara argumente care le da (se
-	cheama numai cand primele surse nu dau nimic)."""
+	"""Guessed language of a DVB subtitle without a language -> (canonical code, source) or (None,
+	None). components: EIT components of the current broadcast; audio: channel audio tracks (PMT order); transponder:
+	recordings of other channels on the transponder, or a parameterless function that provides them (called
+	only when the first sources yield nothing)."""
 	l = dinComponenteSubtitrare(componente)
 	if l:
 		return l, SURSA_GHID
@@ -226,10 +226,10 @@ def ghiceste(componente=None, audio=None, transponder=None):
 	return None, None
 
 
-# ------------------------------------------------------------------ canalul de acum, pe receptor (importuri tarzii)
+# ------------------------------------------------------------------ current channel, on receiver (late imports)
 
 def _cheieTp(k):
-	"""Cheia unui canal "sid:ns:tsid:onid" -> "ns:tsid:onid" (hex, fara zerouri in fata), sau None."""
+	"""Channel key "sid:ns:tsid:onid" -> "ns:tsid:onid" (hex, no leading zeros), or None."""
 	if not isinstance(k, str) or k.count(":") != 3:
 		return None
 	try:
@@ -240,8 +240,8 @@ def _cheieTp(k):
 
 
 def canaleDePeTransponder(cheie, b=None, maxim=MAX_CANALE_TRANSPONDER):
-	"""Inregistrarile ("a", "d") celorlalte canale de pe transponderul canalului `cheie`, din baza canalelor deja
-	incarcata (Components/HdsBazaCanale.baza_existenta: fara baza in memorie nu se citeste nimic de pe disc)."""
+	"""Recordings ("a", "d") of other channels on the transponder of channel `cheie`, from the already loaded channel
+	database (Components/HdsBazaCanale.baza_existenta: without database in memory nothing is read from disk)."""
 	tp = _cheieTp(cheie)
 	if tp is None:
 		return []
@@ -266,8 +266,8 @@ def canaleDePeTransponder(cheie, b=None, maxim=MAX_CANALE_TRANSPONDER):
 
 
 def dateCanalDeAcum():
-	"""Pe receptor: {"ref", "componente", "audio", "transponder"} pentru canalul care ruleaza (numai memorie: pistele
-	din nucleu, emisiunea de acum, baza canalelor deja incarcata). {} cand nu ruleaza un canal DVB."""
+	"""On receiver: {"ref", "components", "audio", "transponder"} for the running channel (memory only: kernel
+	tracks, current broadcast, already loaded channel database). {} when no DVB channel is running."""
 	try:
 		import NavigationInstance
 		from enigma import iServiceInformation

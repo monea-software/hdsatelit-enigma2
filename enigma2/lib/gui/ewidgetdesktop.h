@@ -129,8 +129,8 @@ private:
 	
 	int m_style_id;
 
-		/* HDSatelit: a small dirty region is composed in a hidden buffer, then copied to the screen once
-		   (ewidgetdesktop.cpp, paintOffscreen) */
+		/* HDSatelit: every dirty region (CSC1912A: of any size, before only a quarter of the screen) is composed in a
+		   hidden buffer, then copied to the screen once (ewidgetdesktop.cpp, paintOffscreen) */
 	bool paintOffscreen();
 	ePtr<gPixmap> m_offscreen;
 	ePtr<gDC> m_offscreen_dc;

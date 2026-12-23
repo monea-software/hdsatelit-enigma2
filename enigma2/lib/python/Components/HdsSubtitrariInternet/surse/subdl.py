@@ -2,13 +2,13 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# subdl.py: sursa SubDL, prin API-ul lor oficial (https://api.subdl.com/api/v1/subtitles; fisierele de pe
-# https://dl.subdl.com). Conditiile lor cer ca fiecare om sa-si aduca propria cheie (o cheie gratuita nu se imparte intre
-# oameni) si interzic cererea parolei contului SubDL: in setari se scrie numai cheia API din panoul contului. Cautarea
-# dupa titlu (si an, sezon, episod); la un film de pe un canal TV (tv.py) intai dupa imdb_id (cu "tt") sau tmdb_id
-# (parametrii din cercetare; documentatia lor nu s-a putut citi de pe PC, deci neprobat cu raspunsul lor adevarat);
-# fps-ul din campul fps (sau framerate, cand e numar). Descarcarea da o arhiva zip. Cheia merge in adresa cererii (asa
-# cere API-ul), deci adresa nu se scrie niciodata in jurnal.
+# subdl.py: SubDL source, via their official API (https://api.subdl.com/api/v1/subtitles; files from
+# https://dl.subdl.com). Their terms require each user to provide their own key (a free key is not shared between users) and prohibit
+# requesting the SubDL account password: only the API key from the account panel is entered in settings. Search by title (and
+# year, season, episode); for a movie on a TV channel (tv.py), first by imdb_id (with "tt") or tmdb_id (parameters from
+# research; their documentation could not be read from PC, so not tested with their actual response); fps from the fps field
+# (or framerate, when it is a number). The download provides a zip archive. The key goes into the request address (as required
+# by the API), so the address is never written to the log.
 
 from .. import retea
 from .. import limbi as LB
@@ -61,7 +61,7 @@ def cauta(film, limbi, conturi, amprenta=None):
 	imdb = imdbBun(film.get("imdb"))
 	tmdb = (u"%s" % (film.get("tmdb") or u"")).strip()
 	if film.get("serial") and imdb and film.get("sezon") is not None:
-		# episod de serial: ID-ul serialului cu sezonul si episodul; rezultatele poarta ID-ul serialului din raspuns
+		# series episode: series ID with season and episode; results carry the series ID from the response
 		d = _cere({"languages": _limbi(limbi), "subs_per_page": MAX_REZULTATE, "type": "tv", "imdb_id": imdb,
 			"season_number": film["sezon"], "episode_number": film.get("episod")}, conturi)
 		rez = _rezultate(d)
@@ -71,7 +71,7 @@ def cauta(film, limbi, conturi, amprenta=None):
 		if rez:
 			return rez
 	elif imdb or tmdb.isdigit():
-		# filmul de pe un canal TV: dupa ID (imdb_id cu "tt", tmdb_id numarul), apoi dupa titlu daca nu e nimic
+		# movie from a TV channel: by ID (imdb_id with "tt", tmdb_id number), then by title if there is nothing
 		parametri = {"languages": _limbi(limbi), "subs_per_page": MAX_REZULTATE, "type": "movie"}
 		if imdb:
 			parametri["imdb_id"] = imdb

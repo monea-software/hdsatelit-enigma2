@@ -2,47 +2,47 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsBaraPornire.py (0.8.x, BOOT1; Eduard 27.11.2026 16:35): bara de incarcare de pe ecranul de pornire. Pe poza de
-# pornire, jos, deasupra randului cu versiunea: „Tema s-a încărcat” (pasul gata), „Se încarcă lista de canale” (pasul
-# de acum), procentul si o bara orizontala care merge lin pana apare interfata, ca omul sa vada ca receptorul lucreaza
-# si cat mai are.
+# HdsBaraPornire.py (0.8.x, BOOT1; Eduard 27.11.2026 16:35): the loading bar on the startup screen. On the startup picture,
+# at the bottom, above the version row: "Theme loaded" (step ready), "Loading channel list" (current step), the percentage
+# and a horizontal bar that moves smoothly until the interface appears, so the user sees that the receiver is working and how
+# much is left.
 #
-# Cine deseneaza: un ajutor mic, acest fisier rulat ca program (python3 -I -S -B HdsBaraPornire.py porneste ...), cu
-# prioritate mica, scrie de-a dreptul in /dev/fb0 (OSD-ul, peste poza pusa de showiframe pe stratul video). Bucla
-# principala a interfetei nu merge in timpul pornirii (firul principal e ocupat cu importurile, uneori 9-12 s fara
-# niciun pas), deci bara nu poate fi miscata din enigma2; ajutorul o misca dupa ceas, de cateva ori pe secunda.
+# Who draws: a small helper, this file run as a program (python3 -I -S -B HdsBaraPornire.py starts ...), with low
+# priority, writes directly to /dev/fb0 (OSD, over the picture put by showiframe on the video layer). The main
+# loop of the interface does not run during startup (the main thread is busy with imports, sometimes 9-12 s without
+# any step), so the bar cannot be moved from enigma2; the helper moves it by clock, a few times per second.
 #
-# De unde vine procentul: din pornirea trecuta a aceluiasi receptor. Ajutorul tine minte cand a vazut fiecare pas
-# (scripturile de pornire din /etc/rc?.d, pornirea enigma2, apoi fiecare profile() din Tools/Profile.py) si le scrie
-# la sfarsit in /etc/enigma2/hds-bara-pornire.timpi. La pornirea urmatoare, pasul vazut acum spune unde suntem pe drumul
-# masurat data trecuta; intre doi pasi bara inainteaza dupa ceas, dar nu trece de pasul urmator pana nu vine el. La prima
-# pornire (fara fisier) se folosesc timpii masurati pe un ZGEMMA H8.2H Plus (TIMPI_IMPLICITI). Bara nu da inapoi.
+# Where the percentage comes from: from the previous startup of the same receiver. The helper remembers when it saw each
+# step (startup scripts from /etc/rc?.d, enigma2 startup, then each profile() from Tools/Profile.py) and writes them at the
+# end in /etc/enigma2/hds-bara-pornire.timpi.. At the next startup, the step seen now says where we are on the path measured
+# last time; between two steps the bar advances by clock, but does not pass the next step until it arrives. At the first startup
+# (without file), times measured on a ZGEMMA H8.2H Plus (TIMPI_IMPLICITI) are used. The bar does not go backward.
 #
-# Doua feluri de pornire:
-#   - „boot”: pornit din /etc/rcS.d (stratul, hds-bara-pornire), de la cateva secunde dupa nucleu; acopera montarile,
-#     reteaua, softcam-ul si interfata. Procentul e din tot drumul (randurile B din fisierul de timpi).
-#   - „interfata”: pornit din enigma2.sh cand nu ruleaza deja (repornirea interfetei); acopera numai enigma2 (randurile I).
+# Two types of startup:
+#   - "boot": started from /etc/rcS.d (layer, hds-bara-pornire), from a few seconds after the kernel; covers mounts,
+#     network, softcam and interface. Percentage is from the whole path (B rows in the time file).
+#   - "interface": started from enigma2.sh when it is not already running (interface restart); covers only enigma2 (I rows).
 #
-# Cum se impart OSD-ul ajutorul si enigma2 (nimic nu se scrie in OSD cand enigma2 il schimba):
-#   - fisierul pauza din /run/hds-bara-pornire: cat exista, ajutorul nu deseneaza; fiecare cadru se scrie tinand zavorul
-#     lock, iar pauza se verifica sub zavor. Cine pune pauza ia apoi zavorul o data: dupa asta, ajutorul nu mai scrie.
-#   - enigma2.sh pune pauza inainte de enigma2 (gFBDC schimba modul si sterge OSD-ul la pornire); Profile.py o scoate la
-#     PYTHON_START. mytest.py o pune in jurul lui skin.loadSkinData (alt mod al OSD-ului) si o scoate dupa.
-#   - la iesirea din pauza ajutorul redeschide /dev/fb0 si citeste din nou modul (alta latime, alt pas al randurilor).
-#   - inainte de runReactor, opreste() trimite SIGTERM si asteapta: ajutorul pune la loc locul barei pe toate paginile si
-#     iese; abia apoi bucla principala deseneaza primul ecran. Daca nu iese in 1 s, SIGKILL.
+# How OSD, helper, and enigma2 are divided (nothing is written to OSD when enigma2 changes it):
+#   - The pause file in /run/hds-bara-pornire: as long as it exists, the helper does not draw; each frame is written while holding the lock,
+#     and the pause is checked under the lock. Whoever sets the pause then takes the lock once: after this, the helper no longer writes.
+#   - enigma2.sh sets the pause before enigma2 (gFBDC changes the mode and clears the OSD at startup); Profile.py removes
+#     it at PYTHON_START. mytest.py sets it around skin.loadSkinData (another OSD mode) and removes it after.
+#   - Upon exiting the pause, the helper reopens /dev/fb0 and reads the mode again (different width, different stride).
+#   - before runReactor, stop() sends SIGTERM and waits: the helper puts the bar back on all pages and exits; only
+#     then does the main loop draw the first screen. If it does not exit in 1 s, SIGKILL.
 #
-# Textele: ajutorul nu importa PIL (2,3 s de procesor la pornire pe un ARM lent). Le deseneaza o data, dupa pornire,
-# un proces separat cu prioritate minima (pregateste), in limba receptorului (config.osd.language din setari, catalogul
-# gettext al imaginii, apoi engleza), cu HdsRegular, pentru trei moduri ale OSD-ului (1920x1080, 1280x720, 720x576);
-# le scrie comprimate in /etc/enigma2/hds-bara-pornire.texte. Pana atunci (prima pornire dupa scriere) se folosesc cele
-# din imagine (/usr/share/enigma2/hds-bara-pornire/<ro|en>.texte, facute la constructie cu acelasi cod).
+# Texts: the helper does not import PIL (2, 3 s of processor at startup on a slow ARM). It draws them once, after
+# startup, a separate process with minimum priority (prepares), in the receiver's language (config.osd.language from
+# settings, image gettext catalog, then English), with HdsRegular, for three OSD modes (1920x1080, 1280x720, 720x576);
+# writes them compressed in /etc/enigma2/hds-bara-pornire.texte.. Until then (first startup after writing), those from the
+# image are used (/usr/share/enigma2/hds-bara-pornire/<ro|en>.texts, made at build with the same code).
 #
-# Pe PC: HDS_BARA_FB (fisier obisnuit) + HDS_BARA_FB_MOD (ex. 1920x1080) deseneaza intr-un fisier in loc de /dev/fb0;
-# HDS_BARA_RUN, HDS_BARA_PROC, HDS_BARA_TIMPI, HDS_BARA_TEXTE, HDS_BARA_SETARI, HDS_BARA_FONT, HDS_BARA_PO schimba
-# caile. Vezi BOOT1/proba/proba_pc.py.
+# On PC: HDS_BARA_FB (regular file) + HDS_BARA_FB_MOD (e.g., 1920x1080) draws to a file instead of /dev/fb0;
+# HDS_BARA_RUN, HDS_BARA_PROC, HDS_BARA_TIMPI, HDS_BARA_TEXTE, HDS_BARA_SETARI, HDS_BARA_FONT, HDS_BARA_PO change
+# paths. See BOOT1/test/proba_pc.py.
 #
-# Ca modul in enigma2 (pas, pauza, continua, opreste) nu importa nimic greu si nu arunca.
+# As a module in enigma2 (step, pause, continue, stop) it imports nothing heavy and does not throw.
 
 import os
 import struct
@@ -51,30 +51,30 @@ import time
 
 DIR = os.environ.get("HDS_BARA_RUN", "/run/hds-bara-pornire")
 FB = os.environ.get("HDS_BARA_FB", "/dev/fb0")
-FB_MOD = os.environ.get("HDS_BARA_FB_MOD", "")          # numai pe PC: „1920x1080” (fisier in loc de /dev/fb0)
+FB_MOD = os.environ.get("HDS_BARA_FB_MOD", "")          # PC only: "1920x1080" (file instead of /dev/fb0)
 PROC = os.environ.get("HDS_BARA_PROC", "/proc")
 TIMPI = os.environ.get("HDS_BARA_TIMPI", "/etc/enigma2/hds-bara-pornire.timpi")
 TEXTE = os.environ.get("HDS_BARA_TEXTE", "/etc/enigma2/hds-bara-pornire.texte")
 TEXTE_IMAGINE = os.environ.get("HDS_BARA_TEXTE_IMAGINE", "/usr/share/enigma2/hds-bara-pornire")
 SETARI = os.environ.get("HDS_BARA_SETARI", "/etc/enigma2/settings")
 DOSAR_PO = os.environ.get("HDS_BARA_PO", "/usr/share/enigma2/po")
-OPRITA = "/etc/enigma2/hds-bara-pornire.oprita"         # daca exista, enigma2.sh si scriptul de pornire nu o pornesc
+OPRITA = "/etc/enigma2/hds-bara-pornire.oprita"         # if it exists, enigma2.sh and the boot script do not start it
 FONTURI = tuple(p for p in (os.environ.get("HDS_BARA_FONT", ""), "/usr/share/fonts/HdsRegular.ttf",
 	"/usr/share/enigma2/HDSatelit/fonts/HdsRegular.ttf") if p)
 
-# schimbat cand se schimba textele, marimile sau asezarea lor: fisierul de texte se face din nou
-VERSIUNE_TEXTE = 2  # VDU1412A 14.12.2026: pasul „optimizare”
+# changed when texts, sizes, or their layout change: the text file is recreated
+VERSIUNE_TEXTE = 2  # VDU1412A 14.12.2026: "optimization" step
 ANTET_TEXTE = b"HDSBARA1\n"
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textul se traduce in pregateste()."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: text is translated in pregateste()."""
 	return text
 
 
-# Pasii pe care ii vede omul: cheia, textul de acum, textul de dupa (romana = cheia gettext), apoi engleza (rezerva cand
-# limba nu are inca traducere). Ordinea nu conteaza: pasul il alege ce se vede pe receptor.
-# TRANSLATORS: textele barei de pe ecranul de pornire, pana apare interfata (scurte: incap pe un rand de ~40 de litere)
+# Steps seen by the user: key, current text, next text (Romanian = gettext key), then English (fallback when the language
+# does not yet have a translation). Order does not matter: the step is chosen by what is seen
+# on the receiver. TRANSLATORS: boot screen bar texts, until the interface appears (short: fit on a line of ~40 letters)
 PASI = (
 	("drivere", N_("Se încarcă driverele plăcii"), N_("Driverele s-au încărcat"), "Loading the board drivers", "Drivers loaded"),
 	("discuri", N_("Se pregătesc memoria și discurile"), N_("Memoria și discurile sunt gata"), "Preparing the memory and disks", "Memory and disks ready"),
@@ -96,13 +96,13 @@ PASI = (
 	("pluginuri", N_("Se pornesc pluginurile"), N_("Pluginurile au pornit"), "Starting the plugins", "Plugins started"),
 	("sesiune", N_("Se deschide ecranul principal"), N_("Ecranul principal este gata"), "Opening the main screen", "Main screen ready"),
 	("final", N_("Se pornesc funcțiile HD Satelit"), N_("Funcțiile HD Satelit au pornit"), "Starting the HD Satelit features", "HD Satelit features started"),
-	# VDU1412A 14.12.2026 (Eduard 20:32): etapa dintre incarcarea lui enigma2 si aratarea interfetei, in care se
-	# pregatesc meniul si a doua bara (Components/HdsEtapaPornire.py)
+	# VDU1412A 14.12.2026 (Eduard 20:32): stage between enigma2 loading and interface display, where the menu
+	# and the second bar are prepared (Components/HdsEtapaPornire.py)
 	("optimizare", N_("Enigma2 s-a încărcat, pregătim interfața"), N_("Interfața este pregătită"), "Enigma2 loaded, preparing the interface", "Interface prepared"),
 )
 CHEI_PASI = tuple(p[0] for p in PASI)
 
-# scripturile de pornire (/etc/rcS.d, /etc/rc3.d, /etc/rc5.d): o bucata din nume -> pasul
+# boot scripts (/etc/rcS.d, /etc/rc3.d, /etc/rc5.d): a piece of the name -> the step
 SCRIPTURI = (
 	("modutils", "drivere"), ("modload", "drivere"), ("udev", "drivere"), ("hotplug", "drivere"),
 	("alignment", "drivere"), ("sysfs", "drivere"), ("alsa", "drivere"),
@@ -114,7 +114,7 @@ SCRIPTURI = (
 )
 SCRIPT_ALTUL = "servicii"
 
-# profile() din enigma2 -> pasul (cele care nu sunt aici pastreaza pasul de dinainte)
+# profile() from enigma2 -> the step (those not here keep the previous step)
 PROFILE = {
 	"PYTHON_START": "limba", "LANGUAGE": "module",
 	"LOAD:InfoBar": "tema", "LOAD:GUISkin": "tema", "LOAD:ElementTree": "tema", "LOAD:enigma_skin": "tema",
@@ -125,12 +125,12 @@ PROFILE = {
 	"AVSwitch": "video", "RecordingConfig": "setari", "Network": "retea", "LCD": "dispozitive",
 	"readPluginList": "pluginuri", "Init:Session": "sesiune", "wizards": "final",
 	"HdsEtapa:lista": "optimizare", "HdsEtapa:sigle": "optimizare", "HdsEtapa:meniu": "optimizare", "HdsEtapa:bara": "optimizare",
-	"HdsEtapa:gata": "optimizare",
+	"HdsEtapa:submeniuri": "optimizare", "HdsEtapa:pornire": "optimizare", "HdsEtapa:gata": "optimizare",
 }
 CAPAT = "RunReactor"
 
-# masurat pe ZGEMMA H8.2H Plus (.129), 27.11.2026: pornirea placii 14:57 (scripturile) si repornirea interfetei 16:37
-# (/etc/enigma2/profile); secunde de la pornirea nucleului
+# measured on ZGEMMA H8.2H Plus (.129), 27.11.2026: board boot 14:57 (scripts) and interface restart 16:37
+# (/etc/enigma2/profile); seconds from kernel boot
 _PY = (("PYTHON_START", 0.0), ("LANGUAGE", 0.1), ("LOAD:InfoBar", 3.3), ("LoadSkin", 3.6), ("LoadSkinDefaultDone", 4.5),
 	("ChannelSelection.py 1", 5.2), ("ChannelSelection.py 2", 6.0), ("ChannelSelection.py 2.1", 7.9), ("Bouquets", 8.5),
 	("ParentalControl", 8.5), ("Twisted", 8.6), ("LOAD:Plugin", 12.6), ("Init:skin", 12.8), ("InputDevice", 13.1),
@@ -140,31 +140,31 @@ _PY = (("PYTHON_START", 0.0), ("LANGUAGE", 0.1), ("LOAD:InfoBar", 3.3), ("LoadSk
 TIMPI_IMPLICITI = {
 	"B": [(9.0, "start"), (10.0, "rc:discuri"), (17.0, "rc:servicii"), (19.5, "rc:retea"), (41.0, "rc:softcam"),
 		(44.0, "e2")] + [(44.7 + t, i) for i, t in _PY],
-	# repornirea interfetei: enigma2.sh porneste ajutorul la inceput („sh”); pana la enigma2 („e2”) trec ~10 s
-	# (oprirea celui vechi, sigla, paza modelului), masurat pe .129 la 17:09
+	# interface restart: enigma2.sh starts the helper at the beginning ("sh"); until enigma2 ("e2") ~10 s pass
+	# (stopping the old one, logo, model guard), measured on .129 at 17:09
 	"I": [(0.0, "sh"), (10.5, "e2")] + [(11.2 + t, i) for i, t in _PY],
 }
 
-# asezarea, pe 1920x1080 (se micsoreaza la modul OSD-ului: latimea cu xres/1920, inaltimea cu yres/1080); semnatura
-# (lib/gdi/ecranpornire.cpp) sta de la 984 la 1040, textul din colt tot acolo. Eduard 27.11 17:15: mai sus, nu lipit
-# de randul cu versiunea si de cutia din dreapta jos: panoul se termina la 888, cu 96 de pixeli liberi pana la ele
+# layout, on 1920x1080 (scales to OSD mode: width by xres/1920, height by yres/1080); signature
+# (lib/gdi/ecranpornire.cpp) stays from 984 to 1040, corner text also there. Eduard 27.11 17:15: higher, not
+# stuck to the version line and the bottom-right box: the panel ends at 888, with 96 free pixels to them
 PANOU = (500, 760, 920, 128)        # x, y, latime, inaltime
 PANOU_RAZA = 20
-PANOU_CULOARE = (10, 14, 26)        # ca semnatura
+PANOU_CULOARE = (10, 14, 26)        # as signature
 PANOU_OPAC = 176
 MARGINE = 40
 GATA_Y, GATA_FONT, GATA_H = 14, 22, 30
 ACUM_Y, ACUM_FONT, ACUM_H = 44, 28, 38
 BARA_Y, BARA_H = 96, 12
-LATIME_PROCENT = 110                # locul procentului, la dreapta randului de acum
+LATIME_PROCENT = 110                # percentage position, to the right of the current line
 TEXT_ACUM = (240, 246, 252)
 TEXT_GATA = (150, 196, 236)
 BARA_FOND = (60, 72, 96)
-BARA_PLIN = (80, 190, 255)          # albastru deschis, ca sigla
+BARA_PLIN = (80, 190, 255)          # light blue, like the logo
 MODURI_TEXTE = ((1920, 1080), (1280, 720), (720, 576))
 
-PERIOADA = 0.2                      # secunde intre doua cadre
-TERMEN = 300.0                      # dupa atatea secunde ajutorul pleaca singur
+PERIOADA = 0.2                      # seconds between two frames
+TERMEN = 300.0                      # after this many seconds the helper exits on its own
 
 
 def _jurnal(text):
@@ -172,7 +172,7 @@ def _jurnal(text):
 
 
 def ceas():
-	"""Secunde de la pornirea nucleului (ca /proc/uptime), la fel in ajutor, in enigma2 si in enigma2.sh."""
+	"""Seconds from kernel boot (like /proc/uptime), same in the helper, in enigma2, and in enigma2.sh."""
 	try:
 		return time.clock_gettime(time.CLOCK_BOOTTIME)
 	except (AttributeError, OSError):
@@ -198,7 +198,7 @@ def _sterge(nume):
 
 
 def _generatie():
-	"""Generatia OSD-ului: o scriu pauza() si enigma2.sh de fiecare data cand OSD-ul poate fi schimbat."""
+	"""OSD generation: written by pauza() and enigma2.sh every time the OSD can be changed."""
 	try:
 		with open(os.path.join(DIR, "gen")) as f:
 			return f.read()
@@ -216,8 +216,8 @@ def _pidAjutor():
 
 
 def pas(ident):
-	"""Din Tools/Profile.profile(): pasul ajunge la ajutor. La PYTHON_START enigma2 a terminat cu modul OSD-ului de
-	pornire, deci ajutorul poate desena din nou. Nu arunca; fara ajutor nu face nimic."""
+	"""From Tools/Profile.profile(): the step reaches the helper. At PYTHON_START enigma2 has finished with the boot OSD
+	mode, so the helper can draw again. Does not throw; without the helper it does nothing."""
 	try:
 		if not os.path.isdir(DIR):
 			return
@@ -229,7 +229,7 @@ def pas(ident):
 
 
 def _iaZavorul(termen=0.5):
-	"""Pauza e pusa; asteapta cadrul inceput (zavorul lock). True daca dupa asta ajutorul nu mai scrie."""
+	"""Pause is set; wait for the started frame (lock). True if after this the helper no longer writes."""
 	import fcntl
 	try:
 		fd = os.open(os.path.join(DIR, "lock"), os.O_CREAT | os.O_RDWR, 0o600)
@@ -251,7 +251,7 @@ def _iaZavorul(termen=0.5):
 
 
 def pauza():
-	"""Inainte de skin.loadSkinData (alt mod al OSD-ului): ajutorul nu mai scrie pana la continua(). Nu arunca."""
+	"""Before skin.loadSkinData (another OSD mode): the helper no longer writes until continua(). Does not throw."""
 	try:
 		if not _pidAjutor():
 			return
@@ -265,7 +265,7 @@ def pauza():
 
 
 def continua():
-	"""Dupa skin.loadSkinData: ajutorul redeschide OSD-ul, citeste modul nou si deseneaza din nou. Nu arunca."""
+	"""After skin.loadSkinData: the helper reopens the OSD, reads the new mode, and draws again. Does not throw."""
 	try:
 		_sterge("pauza")
 	except Exception:
@@ -283,13 +283,13 @@ def _omoara():
 
 
 def opreste(termen=1.0, capat=False):
-	"""Inaintea primului ecran: ajutorul pune la loc locul barei si iese, inainte ca bucla sa deseneze primul ecran.
-	Asteapta cel mult termen secunde, apoi SIGKILL. Nu arunca.
-	GAU1312A (Eduard 13.12 14:57, Supreme 0.8.1): din PIA1012A bucla merge inaintea pasilor pornirii si primul ecran se
-	deschide la jumatatea lor; oprit la capatul lor, ajutorul punea la loc OSD-ul gol de dinainte PESTE asistentul deja
-	desenat (dreptunghi stravezii in locul panoului). mytest.py il opreste acum chiar inainte de runNextScreen, cu
-	capat=True: pasul de capat (RunReactor) ajunge la ajutor inainte de SIGTERM, ca timpii si textele sa se scrie ca
-	inainte (ajutorul citeste pasii o data dupa ce inchide ecranul)."""
+	"""Before the first screen: the helper restores the bar's position and exits, before the loop draws the first screen.
+	Waits at most term seconds, then SIGKILL. Does not throw.
+	GAU1312A (Eduard 13.12 14:57, Supreme 0.8.1): from PIA1012A the loop runs before boot steps and the first screen opens
+	halfway through them; stopped at their end, the helper restored the empty OSD from before OVER the already drawn
+	assistant (translucent rectangles in place of the panel). mytest.py now stops it just before runNextScreen, with
+	capat=True: the end step (RunReactor) reaches the helper before SIGTERM, so times and texts are written as before
+	(the helper reads the steps once after closing the screen)."""
 	import signal
 	try:
 		pid = _pidAjutor()
@@ -315,17 +315,17 @@ def opreste(termen=1.0, capat=False):
 		_jurnal("oprire: %s" % eroare)
 
 
-# GAU1312A (Supreme 0.8.1 finala, 13.12 19:23): la prima pornire (enigma2 ~2 min pana la interfata) paznicul
-# tools/hds-rezerva.sh a desenat ecranul de rezerva (E305: fundal 16,20,28, litere DejaVuSansMono, randul tehnic
-# „enigma2: R 0”) PESTE OSD, cu enigma2 viu; enigma2 goleste la pornire numai pagina 0 si apoi deseneaza numai
-# ferestrele lui, deci resturile ramaneau in marginile asistentului. Inaintea primului ecran: semnul pentru paznic
-# (hds-rezerva-ecran.py nu mai scrie pe ecran cat traieste enigma2-ul din semn), oprirea unui desen in curs, apoi
-# tot OSD-ul (toate paginile) stravezii.
+# GAU1312A (Supreme 0.8.1 final, 13.12 19:23): at first boot (enigma2 ~2 min until interface) the guard
+# tools/hds-rezerva.sh drew the backup screen (E305: background 16,20,28, DejaVuSansMono letters, technical line
+# "enigma2: R 0") OVER the OSD, with enigma2 alive; enigma2 clears only page 0 at startup and then draws only its
+# windows, so remnants remained in the assistant's margins. Before the first screen: sign for the guard (hds-rezerva-ecran.py
+# no longer writes to the screen while the enigma2 from the sign lives), stopping an ongoing draw, then the
+# whole OSD (all pages) translucent.
 PRIMUL_ECRAN = os.environ.get("HDS_PRIMUL_ECRAN", "/var/run/hds-primul-ecran")
 
 
 def _geometrieOsd(fd):
-	"""(octeti pe rand, randuri) ale paginilor OSD-ului folosite de enigma2; (0, 0) daca nu se poate citi. Pe PC: FB_MOD."""
+	"""(bytes per row, rows) of OSD pages used by enigma2; (0, 0) if unreadable. On PC: FB_MOD."""
 	if FB_MOD:
 		mod = FB_MOD
 		if mod.startswith("@"):
@@ -343,13 +343,13 @@ def _geometrieOsd(fd):
 	pas_rand = struct.unpack_from("@I", fix, 44)[0]
 	if pas_rand <= 0 or v[1] <= 0:
 		return 0, 0
-	# numai paginile lui enigma2 (cel mult doua, gFBDC): dupa ele e memoria acceleratorului si a pixmap-urilor temei
-	# (pe Dreambox fb.cpp ridica yres_virtual la HDS_DREAM_Y*2), care nu se atinge
+	# only enigma2's pages (at most two, gFBDC): after them is the accelerator and theme pixmap memory (on
+	# Dreambox fb.cpp raises yres_virtual to HDS_DREAM_Y*2), which is not touched
 	return pas_rand, min(2 * v[1], max(v[1], v[3]), lungime // pas_rand)
 
 
 def golesteOsd():
-	"""OSD-ul stravezii (alfa 0) pe paginile lui enigma2 (cel mult doua). Numai inaintea primului ecran. Nu arunca."""
+	"""Translucent OSD (alpha 0) on enigma2's pages (at most two). Only before the first screen. Does not throw."""
 	import mmap
 	try:
 		fd = os.open(FB, os.O_RDWR)
@@ -376,8 +376,8 @@ def golesteOsd():
 
 
 def _opresteEcranulDeRezerva(termen=1.0):
-	"""Un hds-rezerva-ecran.py care deseneaza acum (pornit de paznic inaintea semnului) se opreste, si se asteapta
-	sa iasa, ca golirea OSD-ului sa vina dupa ultimul lui rand scris."""
+	"""A hds-rezerva-ecran.py currently drawing (started by the guard before the sign) stops, and we wait for it
+	to exit, so the OSD clearing comes after its last written row."""
 	import signal
 	pidi = []
 	try:
@@ -410,9 +410,9 @@ def _opresteEcranulDeRezerva(termen=1.0):
 
 
 def inainteaPrimuluiEcran():
-	"""mytest.py, dupa opreste(capat=True) si chiar inainte de runNextScreen: semnul pentru paznic, oprirea ecranului
-	de rezerva, OSD-ul gol pe toate paginile (nimic de la bara, de la ecranul de rezerva sau de la programul de dinainte
-	nu mai ramane in jurul primului ecran). Nu arunca."""
+	"""mytest.py, after opreste(capat=True) and just before runNextScreen: sign for the guard, stopping the
+	backup screen, empty OSD on all pages (nothing from the bar, backup screen, or previous program remains
+	around the first screen). Does not throw."""
 	try:
 		with open(PRIMUL_ECRAN + ".nou", "w") as f:
 			f.write("%d\n" % os.getpid())
@@ -429,7 +429,7 @@ def inainteaPrimuluiEcran():
 # ---------------------------------------------------------------- timpii
 
 def citesteTimpi(cale=TIMPI):
-	"""{"B": [(t, id)], "I": [(t, id)]} din fisierul de timpi; lipsa sau stricat: TIMPI_IMPLICITI."""
+	"""{"B": [(t, id)], "I": [(t, id)]} from the timing file; missing or corrupted: TIMPI_IMPLICITI."""
 	rez = {"B": [], "I": []}
 	try:
 		with open(cale) as f:
@@ -448,15 +448,15 @@ def citesteTimpi(cale=TIMPI):
 
 
 def scrieTimpi(vazute, fel, vechi, cale=TIMPI):
-	"""vazute: [(t, id)] din pornirea asta, in ordinea venirii (t = ceas()). Se scrie numai o pornire intreaga (cu
-	RunReactor). Felul boot scrie si randurile I (de la e2 incolo); felul interfata pastreaza randurile B vechi."""
+	"""seen: [(t, id)] from this boot, in order of arrival (t = clock()). Only a full boot is written
+	(with RunReactor). Boot type writes I lines (from e2 onwards); interface type keeps old B lines."""
 	ids = [i for _t, i in vazute]
 	if CAPAT not in ids or "e2" not in ids:
 		return False
 	prima = {}
 	for t, i in vazute:
 		prima.setdefault(i, t)
-	# randurile I de la inceputul lui enigma2.sh („sh”, scris si la pornirea placii), altfel de la „e2”
+	# I lines from the beginning of enigma2.sh ("sh", also written at board boot), otherwise from "e2"
 	t_e2 = prima["sh"] if "sh" in prima and prima["sh"] <= prima["e2"] else prima["e2"]
 	randuri_i = sorted((t - t_e2, i) for i, t in prima.items() if t >= t_e2)
 	if fel == "boot":
@@ -474,8 +474,8 @@ def scrieTimpi(vazute, fel, vechi, cale=TIMPI):
 
 
 def _taraie(trecut, interval):
-	"""Cat inainteaza bara intre doi pasi: dupa ceas pana la 97% din drumul masurat, apoi tot mai incet, fara sa
-	ajunga la pasul urmator."""
+	"""How much the bar advances between two steps: follows the clock up to 97% of the measured path, then slower and slower, without
+	reaching the next step."""
 	if interval <= 0:
 		return 0.0
 	prag = 0.97 * interval
@@ -486,10 +486,10 @@ def _taraie(trecut, interval):
 
 
 class Progres(object):
-	"""Unde suntem pe drumul masurat data trecuta (0..1) si ce pas vede omul."""
+	"""Where we are on the path measured last time (0..1) and what step the user sees."""
 
 	def __init__(self, referinta, inceput, ident_inceput):
-		self.ref = referinta                  # [(t, id)] sortat, ultimul = CAPAT
+		self.ref = referinta                  # [(t, id)] sorted, last = END
 		self.loc = dict((i, t) for t, i in referinta)
 		self.total = referinta[-1][0] or 1.0
 		self.ancora = (self.loc.get(ident_inceput, 0.0), inceput)
@@ -522,7 +522,7 @@ def pasulScriptului(nume):
 	return SCRIPT_ALTUL
 
 
-# ---------------------------------------------------------------- textele
+# ---------------------------------------------------------------- texts
 
 def limbaSetari(cale=SETARI):
 	try:
@@ -538,7 +538,7 @@ def limbaSetari(cale=SETARI):
 
 
 def textele(limba):
-	"""{cheie: (acum, gata)} in limba data: romana = textele din PASI; altfel catalogul gettext al limbii, apoi engleza."""
+	"""{key: (now, done)} in the given language: Romanian = texts from PASI; otherwise the language's gettext catalog, then English."""
 	if (limba or "ro_RO").split("_")[0].lower() == "ro":
 		return dict((p[0], (p[1], p[2])) for p in PASI)
 	import gettext
@@ -573,8 +573,8 @@ def _fontBun():
 
 
 def deseneazaTexte(limba, font, cale_iesire):
-	"""Cu PIL: fiecare text (acum si gata) si cifrele procentului, ca masti de alfa (un octet pe pixel), pentru fiecare
-	mod din MODURI_TEXTE. Textul prea lung se scrie cu litere mai mici pana incape."""
+	"""With PIL: each text (now and done) and percentage digits, as alpha masks (one byte per pixel), for each mode in
+	MODURI_TEXTE. Text that is too long is written with smaller letters until it fits."""
 	import json
 	import zlib
 	from PIL import Image, ImageDraw, ImageFont
@@ -589,7 +589,7 @@ def deseneazaTexte(limba, font, cale_iesire):
 		return cache_font[marime]
 
 	def masca(text, marime, inaltime, latime_max, sx, sy):
-		# se deseneaza la 1920x1080 si se micsoreaza la mod (pe 720x576 literele se strang pe orizontala ca OSD-ul)
+		# drawn at 1920x1080 and scaled to mode (on 720x576 letters shrink horizontally like the OSD)
 		m = marime
 		while True:
 			f = fnt(m)
@@ -633,7 +633,7 @@ def deseneazaTexte(limba, font, cale_iesire):
 
 
 def citesteTexte(cale):
-	"""(antet, date) din fisierul de texte, sau None."""
+	"""(header, data) from the text file, or None."""
 	import json
 	import zlib
 	try:
@@ -650,9 +650,9 @@ def citesteTexte(cale):
 
 
 def textePentruPornire(limba):
-	"""Fisierul facut pe receptor; altfel cel din imagine, in romana sau engleza.
-	VDU1412A 14.12.2026: cel de pe receptor numai cu VERSIUNE_TEXTE de acum (cheia „N|...”); dupa o actualizare cu pasi
-	noi (pasul „optimizare”) fisierul vechi nu are textele lor si randul ramanea gol pana la pornirea urmatoare."""
+	"""File made on the receiver; otherwise the one in the image, in Romanian or
+	English. VDU1412A 14.12.2026: the one on the receiver only with current VERSIUNE_TEXTE (key "N|..."); after an update with
+	new steps (step "optimization") the old file lacks their texts and the line remained empty until the next boot."""
 	t = citesteTexte(TEXTE)
 	if t and str(t[0].get("cheie", "")).split("|", 1)[0] == str(VERSIUNE_TEXTE):
 		return t
@@ -664,10 +664,10 @@ def textePentruPornire(limba):
 	return None
 
 
-# ---------------------------------------------------------------- desenul (in ajutor)
+# ---------------------------------------------------------------- drawing (in help)
 
 def _interclaseaza(masca, tb, tg, tr, ta):
-	"""Masca de alfa -> pixeli ARGB8888 (B, G, R, A in memorie) prin patru tabele de 256 de octeti."""
+	"""Alpha mask -> ARGB8888 pixels (B, G, R, A in memory) via four 256-byte tables."""
 	out = bytearray(4 * len(masca))
 	out[0::4] = masca.translate(tb)
 	out[1::4] = masca.translate(tg)
@@ -677,7 +677,7 @@ def _interclaseaza(masca, tb, tg, tr, ta):
 
 
 def _tabele(fond, fond_alfa, culoare, opac=255):
-	"""Tabelele pentru o culoare peste fondul panoului (amestec ne-premultiplicat, cum scrie si enigma2 in OSD)."""
+	"""Tables for a color over the panel background (non-premultiplied blending, as enigma2 writes in the OSD)."""
 	tb, tg, tr, ta = bytearray(256), bytearray(256), bytearray(256), bytearray(256)
 	for m in range(256):
 		at = m * opac / 255.0 / 255.0
@@ -693,7 +693,7 @@ def _tabele(fond, fond_alfa, culoare, opac=255):
 
 
 def _acoperire(x, y, w, h, r):
-	"""Cat din pixel cade in dreptunghiul rotunjit (0..1), ca acoperire_capsula din ecranpornire.cpp."""
+	"""How much of the pixel falls into the rounded rectangle (0..1), as acoperire_capsula from ecranpornire.cpp."""
 	cx = r if x < r else (w - r - 1 if x >= w - r else x)
 	cy = r if y < r else (h - r - 1 if y >= h - r else y)
 	if cx == x or cy == y:
@@ -704,7 +704,7 @@ def _acoperire(x, y, w, h, r):
 
 
 def _mascaRotunjita(w, h, r):
-	"""Masca de alfa 0..255 a unui dreptunghi rotunjit, rand cu rand (colturile calculate, mijlocul copiat)."""
+	"""Alpha mask 0..255 of a rounded rectangle, row by row (corners calculated, middle copied)."""
 	r = max(0, min(r, w // 2, h // 2))
 	plin = b"\xff" * w
 	out = bytearray()
@@ -719,7 +719,7 @@ def _mascaRotunjita(w, h, r):
 
 
 class Ecran(object):
-	"""/dev/fb0 deschis, cu modul citit; desenul panoului pe pagina vazuta. Pe PC: un fisier si HDS_BARA_FB_MOD."""
+	"""/dev/fb0 opened, with mode read; drawing the panel on the visible page. On PC: a file and HDS_BARA_FB_MOD."""
 
 	def __init__(self):
 		import mmap
@@ -731,7 +731,7 @@ class Ecran(object):
 		self.fd = os.open(FB, os.O_RDWR)
 		if FB_MOD:
 			mod = FB_MOD
-			if mod.startswith("@"):                                  # proba: modul se schimba din fisier
+			if mod.startswith("@"):                                  # test: mode is changed from file
 				with open(mod[1:]) as f:
 					mod = f.read().strip()
 			x, y = (int(v) for v in mod.split("x")[:2])
@@ -752,13 +752,13 @@ class Ecran(object):
 			fix = bytearray(80)
 			fcntl.ioctl(self.fd, 0x4602, fix, True)                  # FBIOGET_FSCREENINFO
 			lungime = struct.unpack_from("@LI", fix, 16)[1]
-			# FBIO_BLIT (0x22) NU se mai da: pe HiSilicon (hifb) 0x22 e alta comanda a driverului; data de ajutor la
-			# fiecare cadru, pe .129 sigla de pe stratul video a disparut (Eduard 27.11 17:15). Pe placile cu blit manual
-			# (Broadcom, Dreambox) bara se vede la urmatorul blit al lui enigma2; de probat acolo inainte de a-l porni
-			# pe numele driverului (fix.id).
+			# FBIO_BLIT (0x22) is NO LONGER issued: on HiSilicon (hifb) 0x22 is another driver command; issued by the
+			# helper at each frame, on .129 the logo on the video layer disappeared (Eduard 27.11 17:15). On boards with
+			# manual blit (Broadcom, Dreambox) the bar is seen at enigma2's next blit; to be tested there before enabling
+			# it on the driver name (fix.id).
 			self.blit_bun = False
 			self.pas_rand = struct.unpack_from("@I", fix, 44)[0]
-			# numai ARGB8888 (rosu 16, verde 8, albastru 0, alfa 24): asa scrie si enigma2; altfel nu desenam
+			# ARGB8888 only (red 16, green 8, blue 0, alpha 24): that's how enigma2 writes; otherwise we don't draw
 			if bpp != 32 or culori != (16, 8, 0, 8, 8, 0, 0, 8, 0, 24, 8, 0) or self.xres < 320 or self.yres < 240:
 				return
 			self.pagini = max(1, yv // self.yres)
@@ -807,12 +807,12 @@ class Ecran(object):
 		return [((pagina * self.yres + self.y + r) * self.pas_rand + self.x * 4) for r in range(self.h)]
 
 	def scrie(self, randuri):
-		"""randuri: bytearray w*h*4 pe pagina vazuta. False daca modul s-a schimbat (nu se scrie nimic)."""
+		"""rows: bytearray w*h*4 on the visible page. False if mode changed (nothing is written)."""
 		pagina = self._pagina_vazuta()
 		if pagina < 0 or pagina >= self.pagini:
 			return False
 		if self.salvat is None:
-			# ce era sub panou, pe toate paginile, ca sa se puna la loc la plecare
+			# what was under the panel, on all pages, to be restored upon exit
 			self.salvat = [[self.mm[o:o + self.w * 4] for o in self._locuri(p)] for p in range(self.pagini)]
 		lat = self.w * 4
 		for r, o in enumerate(self._locuri(pagina)):
@@ -820,7 +820,7 @@ class Ecran(object):
 		return True
 
 	def scrieParti(self, parti):
-		"""Numai bucatile date [(rand, x, octeti)] (bara si procentul) pe pagina vazuta. False daca modul s-a schimbat."""
+		"""Only given chunks [(row, x, bytes)] (bar and percentage) on the visible page. False if mode changed."""
 		pagina = self._pagina_vazuta()
 		if pagina < 0 or pagina >= self.pagini or self.salvat is None:
 			return False
@@ -833,16 +833,16 @@ class Ecran(object):
 		if self.e_device and self.blit_bun:
 			try:
 				import fcntl
-				fcntl.ioctl(self.fd, 0x22)                               # FBIO_BLIT, numai cand enigma2 a pornit
+				fcntl.ioctl(self.fd, 0x22)                               # FBIO_BLIT, only when enigma2 has started
 			except (OSError, IOError):
 				pass
 
 	def curata(self):
-		"""Tot OSD-ul stravezii (alfa 0), pe toate paginile, numai cand nu ruleaza niciun enigma2 (BOOT2, 27.11.2026).
-		La repornirea interfetei in OSD ramane fereastra opaca „Interfața repornește...” (Screens/Standby.py,
-		QuitMainloopScreen, #000a0e1a pe tot ecranul): bara desenata peste ea tinea stratul OSD aratat si plin, iar
-		sigla de pe stratul video nu se mai vedea („ecran inchis, doar bara”). La pornirea placii la fel, cu ce a lasat
-		incarcatorul in OSD. True daca a gasit ceva nestravezii in afara panoului (pentru jurnal)."""
+		"""Entire OSD translucent (alpha 0), on all pages, only when no enigma2 is running (BOOT2, 27.11.2026). Upon
+		interface restart, the opaque window "Interface restarting..." remains in the OSD (Screens/Standby.py,
+		QuitMainloopScreen, #000a0e1a on the whole screen): the bar drawn over it kept the OSD layer shown and full, and
+		the logo on the video layer was no longer visible ("screen closed, only bar"). Same at board boot, with what the
+		loader left in the OSD. True if it found anything non-translucent outside the panel (for log)."""
 		if not self.bun:
 			return False
 		lat = self.xres * 4
@@ -878,7 +878,7 @@ class Ecran(object):
 
 
 class Desen(object):
-	"""Panoul pregatit pentru un mod: fondul rotunjit, bara goala si plina, textele si cifrele aduse la pixeli."""
+	"""Panel prepared for a mode: rounded background, empty and full bar, texts and digits brought to pixels."""
 
 	def __init__(self, ecran, texte):
 		self.e = ecran
@@ -904,7 +904,7 @@ class Desen(object):
 		if texte:
 			antet, self.date = texte
 			seturi = antet.get("seturi", {})
-			# setul cu modul cel mai apropiat (la acelasi mod, masurile se potrivesc exact)
+			# set with the closest mode (at the same mode, measurements match exactly)
 			alese = sorted(seturi, key=lambda k: abs(int(k.split("x")[0]) - ecran.xres) + abs(int(k.split("x")[1]) - ecran.yres))
 			if alese:
 				self.set = seturi[alese[0]]
@@ -937,8 +937,8 @@ class Desen(object):
 			tinta[d:d + w2 * 4] = pixeli[r * w * 4:r * w * 4 + w2 * 4]
 
 	def baza(self, pas_acum, pas_gata):
-		"""Panoul cu textele, fara procent si cu bara goala (bytearray w*h*4). Se face din nou numai cand se schimba
-		pasul; intre doi pasi se scriu doar bucatile din parti()."""
+		"""Panel with texts, without percentage and with empty bar (bytearray w*h*4). Recreated only when the step changes;
+		between two steps only chunks from parti() are written."""
 		c = bytearray(self.fond)
 		self.lp = int(round(LATIME_PROCENT * self.e.sx))
 		if pas_gata:
@@ -953,11 +953,11 @@ class Desen(object):
 		return c
 
 	def parti(self, fractie):
-		"""[(rand, x, octeti)] in panou: randurile barei si locul procentului, peste baza()."""
+		"""[(row, x, bytes)] in panel: bar rows and percentage position, over baza()."""
 		c = self.c
 		W = self.w
 		rez = []
-		# procentul, aliniat la dreapta, in locul lui (fondul luat din baza)
+		# percentage, right-aligned, in its place (background taken from baza)
 		if self.set:
 			ah = max(1, int(round(ACUM_H * self.e.sy)))
 			x0 = self.w - self.mx - self.lp
@@ -980,7 +980,7 @@ class Desen(object):
 					loc[d:d + lat * 4] = pix[(r * tot + tot - lat) * 4:(r * tot + tot) * 4]
 			for r in range(ah):
 				rez.append((self.acum_y + r, x0, loc[r * self.lp * 4:(r + 1) * self.lp * 4]))
-		# bara
+		# bar
 		plin = int(round(self.bw * max(0.0, min(1.0, fractie))))
 		lat = self.bw * 4
 		for r in range(self.bh):
@@ -988,7 +988,7 @@ class Desen(object):
 		return rez
 
 	def cadru(self, fractie, pas_acum, pas_gata):
-		"""Panoul intreg (bytearray w*h*4), pentru probe."""
+		"""Entire panel (bytearray w*h*4), for tests."""
 		c = bytearray(self.baza(pas_acum, pas_gata))
 		for rand, x, b in self.parti(fractie):
 			d = (rand * self.w + x) * 4
@@ -997,13 +997,13 @@ class Desen(object):
 
 
 class Ajutor(object):
-	"""Bucla ajutorului: citeste pasii, deseneaza cadrele, iese la SIGTERM sau la termen."""
+	"""Helper loop: reads steps, draws frames, exits on SIGTERM or deadline."""
 
 	def __init__(self, fel):
 		self.fel = fel
 		self.inceput = ceas()
 		self.oprit = False
-		self.vazute = []                       # [(t, id)] in ordinea venirii
+		self.vazute = []                       # [(t, id)] in order of arrival
 		self.pid_vazute = set()
 		self.e2_pid = 0
 		self.e2_disparut = 0.0
@@ -1040,7 +1040,7 @@ class Ajutor(object):
 			cheie = "interfata"
 			self.e2_pornit = True
 			if ident == "e2":
-				self.blit_voie = True            # FBIO_BLIT numai dupa ce enigma2 ia OSD-ul
+				self.blit_voie = True            # FBIO_BLIT only after enigma2 takes the OSD
 		else:
 			cheie = PROFILE.get(ident)
 		if cheie and cheie != self.pas_acum:
@@ -1067,7 +1067,7 @@ class Ajutor(object):
 				pass
 
 	def _cautaProcese(self):
-		"""Procesele noi: scripturile de pornire (felul boot) si enigma2 (cand iese, ajutorul pleaca)."""
+		"""New processes: boot scripts (boot type) and enigma2 (when it exits, the helper leaves)."""
 		try:
 			nume = [n for n in os.listdir(PROC) if n.isdigit()]
 		except OSError:
@@ -1082,8 +1082,8 @@ class Ajutor(object):
 			except (OSError, IOError):
 				continue
 			if not self.e2_pornit:
-				# rc porneste fiecare script ca „/etc/rc3.d/S10networking start” (scripturile .sh le citeste in
-				# acelasi proces si nu se vad; pasul ramane cel de dinainte)
+				# rc starts each script as "/etc/rc3.d/S10networking start" (.sh scripts are read in the same
+				# process and are not seen; the step remains the previous one)
 				for parte in cmd.split()[:3]:
 					baza = parte.rsplit("/", 1)[-1]
 					if ("/etc/rc" in parte and ".d/S" in parte) or ("/etc/init.d/" in parte and baza not in ("rc", "rcS")):
@@ -1111,11 +1111,11 @@ class Ajutor(object):
 			self.ecran = None
 			return
 		if not self.ecran.bun:
-			self.ecran.inchide()             # mod nepotrivit (sau OSD inca neinceput): se incearca la cadrul urmator
+			self.ecran.inchide()             # inappropriate mode (or OSD not yet started): attempt at next frame
 			self.ecran = None
 			return
-		# inainte de enigma2 (pasul „e2” nevazut si niciun enigma2 viu): OSD-ul ramas de la cel vechi sau de la incarcator
-		# devine stravezii, ca sigla de pe stratul video sa se vada in spatele barei; dupa „e2” OSD-ul e al lui enigma2
+		# before enigma2 (step "e2" unseen and no enigma2 alive): OSD left from the old one or the loader becomes
+		# translucent, so the logo on the video layer is seen behind the bar; after "e2" the OSD belongs to enigma2
 		if "e2" not in [i for _t, i in self.vazute] and not _enigma2Viu():
 			try:
 				if self.ecran.curata():
@@ -1156,22 +1156,22 @@ class Ajutor(object):
 				ultima_cautare = acum
 				self._cautaProcese()
 			if self.fel == "interfata" and "e2" not in [i for _t, i in self.vazute] and acum - self.inceput > 60.0:
-				break                                    # enigma2.sh nu a ajuns la enigma2 (paza modelului, alt receptor)
+				break                                    # enigma2.sh has not reached enigma2 (model guard, other receiver)
 			if self.e2_disparut and acum - self.e2_disparut > 2.0:
-				break                                    # enigma2 a iesit; enigma2.sh porneste altul cu ajutorul lui
+				break                                    # enigma2 has exited; enigma2.sh starts another with its helper
 			fcntl.flock(zavor, fcntl.LOCK_EX)
 			try:
 				if os.path.exists(os.path.join(DIR, "pauza")):
 					if self.ecran is not None:
-						self._inchide(False)             # OSD-ul il schimba enigma2: nimic pus la loc, nimic scris
+						self._inchide(False)             # OSD is changed by enigma2: nothing restored, nothing written
 				else:
-					# o pauza scurta poate trece intre doua cadre fara sa o vedem: generatia spune ca OSD-ul s-a schimbat
+					# a short pause can pass between two frames without us seeing it: generation says the OSD has changed
 					if self.ecran is not None and _generatie() != self.gen_deschis:
 						self._inchide(False)
 					if self.ecran is None:
 						self._deschide()
 					if self.desen is not None:
-						# textele dupa primul cadru: bara apare intai, textele o clipa mai tarziu
+						# texts after the first frame: bar appears first, texts a moment later
 						if ultim_texte != self.texte_citite and self.texte_citite:
 							self.desen = Desen(self.ecran, self.texte)
 							self.ultim = None
@@ -1179,7 +1179,7 @@ class Ajutor(object):
 						fr = self.progres.fractie(acum)
 						semn = (int(fr * self.desen.bw), int(fr * 100 + 1e-6), self.pas_acum, self.pas_gata)
 						if semn != self.ultim:
-							# pas nou (sau OSD redeschis): tot panoul; altfel numai bara si procentul
+							# new step (or OSD reopened): whole panel; otherwise only bar and percentage
 							if self.ultim is None or self.ultim[2:] != semn[2:]:
 								bun = self.ecran.scrie(self.desen.baza(self.pas_acum, self.pas_gata))
 							else:
@@ -1189,7 +1189,7 @@ class Ajutor(object):
 								if self.blit_voie:
 									self.ecran.blit()
 							else:
-								self._inchide(False)     # alt mod decat cel citit: se redeschide la cadrul urmator
+								self._inchide(False)     # different mode than the one read: reopen at next frame
 			finally:
 				fcntl.flock(zavor, fcntl.LOCK_UN)
 			if not self.texte_citite and self.desen is not None:
@@ -1206,8 +1206,8 @@ class Ajutor(object):
 			self._pregatesteTextele()
 
 	def _pregatesteTextele(self):
-		"""Daca textele de pe receptor lipsesc sau sunt in alta limba, le face un proces separat, cu prioritate minima,
-		peste un minut (dupa ce s-a linistit pornirea)."""
+		"""If texts on the receiver are missing or in another language, a separate process makes them, with minimal
+		priority, after a minute (after boot settles)."""
 		font = _fontBun()
 		if not font:
 			return
@@ -1229,7 +1229,7 @@ class Ajutor(object):
 
 
 def _enigma2Viu():
-	"""True daca ruleaza un proces enigma2 (dupa /proc/<pid>/comm)."""
+	"""True if an enigma2 process is running (by /proc/<pid>/comm)."""
 	try:
 		nume = [n for n in os.listdir(PROC) if n.isdigit()]
 	except OSError:
@@ -1245,7 +1245,7 @@ def _enigma2Viu():
 
 
 def _unic():
-	"""Un singur ajutor: zavorul unic tinut toata viata. None daca altul ruleaza."""
+	"""A single helper: unique lock held for its whole life. None if another is running."""
 	import fcntl
 	try:
 		os.makedirs(DIR, 0o755, exist_ok=True)
@@ -1270,7 +1270,7 @@ def main(argv):
 		except OSError:
 			pass
 		if fel == "boot":
-			_scrie("pasi", "")                   # pornire noua: /run e gol oricum
+			_scrie("pasi", "")                   # new boot: /run is empty anyway
 		_scrie("pid", "%d\n" % os.getpid())
 		try:
 			Ajutor(fel).bucla()
@@ -1279,7 +1279,7 @@ def main(argv):
 		_sterge("pid")
 		return 0
 	if comanda == "pregateste":
-		# fisierul de texte in limba receptorului (dupa pornire, cu prioritate minima)
+		# text file in receiver's language (after boot, with minimal priority)
 		try:
 			os.nice(19)
 		except OSError:
@@ -1297,7 +1297,7 @@ def main(argv):
 		_jurnal("texte %s: %d octeti" % (limba or "ro_RO", marime))
 		return 0
 	if comanda == "texte":
-		# la constructie sau pe PC: texte <limba> <iesire>
+		# at build time or on PC: texts <language> <output>
 		font = _fontBun()
 		print(deseneazaTexte(argv[2], font, argv[3]))
 		return 0

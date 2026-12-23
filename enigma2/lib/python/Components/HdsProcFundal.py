@@ -2,21 +2,21 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsProcFundal.py: citirile din fisierele driverului HiSilicon (/proc/msp/..., /proc/hisi/...) facute pe firul
-# principal al interfetei trec printr-un fir de fundal, ca la Components/HdsSunet.py (avplay). Pe Octagon SF8008 o
-# citire din /proc/msp a ramas blocata in nucleu si a tinut interfata pe loc pana a oprit-o paznicul.
+# HdsProcFundal.py: reads from HiSilicon driver files (/proc/msp/..., /proc/hisi/...) made on the main interface
+# thread pass through a background thread, like in Components/HdsSunet.py (avplay). On Octagon SF8008 a read
+# from /proc/msp remained stuck in the kernel and held the interface until the watchdog stopped it.
 #
-# citeste(functie, cale, *argumente): functia de citire a modulului (aceeasi forma a rezultatului ca pana acum) se
-# ruleaza intr-un fir daemon, asteptat cel mult ASTEPTARE_S (o citire buna din /proc ia sub o milisecunda); altfel se
-# intoarce ce s-a citit ultima data pentru aceeasi cale si aceleasi argumente (None la inceput = nu se stie). O citire
-# care nu se termina in TIMP_S marcheaza driverul "blocat" cat timp firul ei e tot acolo: nu se mai porneste niciun fir
-# (altfel s-ar strange fire blocate) si se intoarce numai ce e citit deja. Cand citirea se termina, chiar tarziu, driverul
-# nu mai e blocat: o citire lenta o data (la schimbari repezi de canal) nu are voie sa tina pana la repornirea interfetei,
-# ca atunci lista imaginilor refuza tot ("receptorul nu se poate verifica"). Un singur fir de citire odata.
-# Citirile periodice din HdsEcranNegru trec prin lucrator si pentru celelalte cai. Nu extindem aceasta regula la
-# initializarile celorlalte module: ele nu reincearca un rezultat lipsa. Pentru acestea, fisierele obisnuite isi
-# pastreaza contractul direct. Pe alte fire citirea ramane sincrona. Paza nodurilor se face in lucrator.
-# Fisierul nu importa nimic din enigma2.
+# read(function, path, *arguments): the module's read function (same result format as before) runs in a daemon
+# thread, awaited at most ASTEPTARE_S (a good read from /proc takes under a millisecond); otherwise, it returns what
+# was last read for the same path and arguments (None at start = unknown). A read that does not finish in TIMP_S marks
+# the driver as "blocked" as long as its thread is still there: no other thread is started (otherwise blocked threads
+# would accumulate) and only what is already read is returned. When the read finishes, even late, the driver is no longer
+# blocked: a slow read once (during fast channel changes) is not allowed to hold until the interface restarts, because
+# then the image list refuses everything ("receiver cannot be verified"). Only one read thread at a time.
+# Periodic reads from HdsEcranNegru pass through the worker for other paths as well. We do not extend this rule
+# to other module initializations: they do not retry a missing result. For these, standard files keep their
+# direct contract. On other threads, the read remains synchronous. Node guarding is done in the worker.
+# The file imports nothing from enigma2.
 
 import os
 import _thread
@@ -27,14 +27,14 @@ import types
 
 ASTEPTARE_S = 0.2
 TIMP_S = 1.0
-# partile de cale ale fisierelor driverului (si sub o radacina de proba: <dosar>/proc/msp/...)
+# path parts of driver files (and under a test root: <folder>/proc/msp/...)
 DRIVER = ("/proc/msp/", "/proc/hisi/")
 
-# Fisierele din /proc/stb care nu se citesc, o singura lista pentru Python-ul imaginii (Components/HdsHdmiDate.py,
-# Components/HdsAsistentaBroker.py); tools/hds-raport.sh.in e in shell si tine aceeasi lista, iar proba le compara.
-# Pe HiSilicon functiile de citire din hi_dvb opresc nucleul pe unele placi SF8008 (proc_audio_*_read, proc_video_alpha_read,
-# proc_video_zapmode_read: un Oops nou la fiecare fisier). Listele *_choices se citesc: Components/AVSwitch.py le citeste la
-# fiecare pornire. Pe orice placa: *_apply (citirea poate declansa ceva) si *event* (citirea poate astepta).
+# Files in /proc/stb that are not read, a single list for the image's Python (Components/HdsHdmiDate.py,
+# Components/HdsAsistentaBroker.py); tools/hds-raport.sh.in is in shell and keeps the same list, and the test
+# compares them. On HiSilicon, read functions from hi_dvb stop the kernel on some SF8008 boards (proc_audio_*_read,
+# proc_video_alpha_read, proc_video_zapmode_read: a new Oops for each file). *_choices lists are read: Components/AVSwitch.py
+# reads them at every startup. On any board: *_apply (read can trigger something) and *event* (read can wait).
 VIDEO_OPRITE_HISILICON = ("alpha", "zapmode")
 
 _STARE = {"fir": None, "pornit_t": 0.0, "blocat": False, "cale": ""}
@@ -65,13 +65,13 @@ def eDriver(cale):
 
 
 def eHiSilicon(radacina=""):
-	"""True pe placile HiSilicon: au /proc/msp. radacina muta cautarea intr-un dosar de proba."""
+	"""True on HiSilicon boards: they have /proc/msp. root moves the search into a test folder."""
 	return os.path.isdir(os.path.join(radacina or "/", "proc", "msp"))
 
 
 def nodOprit(cale, hisilicon):
-	"""True pentru un fisier din /proc/stb care nu se citeste. cale: absoluta, sub o radacina de proba sau relativa la /proc/stb
-	("audio/ac3"); o cale absoluta din alta parte nu e un nod."""
+	"""True for a file in /proc/stb that is not read. path: absolute, under a test root, or relative to /proc/stb ("audio/ac3");
+	an absolute path from elsewhere is not a node."""
 	c = str(cale).replace("\\", "/")
 	i = c.find("proc/stb/")
 	if i >= 0:
@@ -90,7 +90,7 @@ def nodOprit(cale, hisilicon):
 
 
 def blocat():
-	"""True cat timp o citire a driverului nu raspunde de mai mult de TIMP_S."""
+	"""True as long as a driver read does not respond for more than TIMP_S."""
 	with _LACAT:
 		_verificaFirulSubLacat()
 		return _STARE["blocat"]
@@ -102,7 +102,7 @@ def _verificaFirul():
 
 
 def _verificaFirulSubLacat():
-	# Apelat numai cu lacatul luat; timpul monoton nu sare la potrivirea ceasului.
+	# Called only with the lock taken; monotonic time does not jump on clock matching.
 	fir = _STARE["fir"]
 	if fir is None or not fir.is_alive():
 		if _STARE["blocat"]:
@@ -123,7 +123,7 @@ def _peFirulPrincipal():
 
 
 def _citestePermis(functie, argumente):
-	# Numai nodurile /proc/stb cer paza; nu confundam un fisier obisnuit cu un nod relativ.
+	# Only /proc/stb nodes require guarding; we do not confuse a regular file with a relative node.
 	cale = str(argumente[0]).replace("\\", "/")
 	if "proc/stb/" in cale:
 		if nodOprit(cale, False) or (nodOprit(cale, True) and eHiSilicon()):
@@ -161,7 +161,7 @@ def _citesteInFir(cheie, functie, argumente, primita=None):
 
 
 class _CitireRapida:
-	"""O cerere a lucratorului unic, fara confirmarea Thread.start pe interfata."""
+	"""A request from the single worker, without Thread.start confirmation on the interface."""
 	def __init__(self, cheie, functie, argumente):
 		global _lucratorPornit, _cerereLucrator
 		self._gata = threading.Event()
@@ -189,7 +189,7 @@ class _CitireRapida:
 
 def _buclaCitiri():
 	global _cerereLucrator
-	# Un singur fir inregistrat in threading, pastrat cat traieste procesul.
+	# A single thread registered in threading, kept as long as the process lives.
 	threading.current_thread().name = "HdsProcFundal"
 	while True:
 		_TREZESTE.wait()
@@ -204,15 +204,15 @@ def _buclaCitiri():
 
 
 def citesteMemorat(functie, cale, *argumente):
-	"""Citiri repetate ale convertoarelor: ultimul rezultat, fara start/join asteptat.
-	Numai driverul are acest contract. Restul si apelantii de pe lucrator raman sincroni."""
+	"""Repeated converter reads: last result, without expected start/join. Only the
+	driver has this contract. The rest and callers from the worker remain synchronous."""
 	if not eDriver(cale) or not _peFirulPrincipal():
 		return citeste(functie, cale, *argumente)
 	return _memorat(functie, cale, argumente)
 
 
 def citestePeriodic(functie, cale, *argumente):
-	"""Apelantii care revin periodic primesc ultima fotografie, fara asteptare initiala."""
+	"""Callers returning periodically receive the last snapshot, without initial wait."""
 	if not _peFirulPrincipal():
 		return _citestePermis(functie, (cale,) + argumente)
 	modul = getattr(functie, '__module__', '')
@@ -220,7 +220,7 @@ def citestePeriodic(functie, cale, *argumente):
 
 
 def invalideazaPeriodic(modul):
-	"""Un zap nou nu poate primi rezultatul unei citiri incepute pe canalul vechi."""
+	"""A new zap cannot receive the result of a read started on the old channel."""
 	with _LACAT:
 		_generatiiPeriodice[modul] = _generatiiPeriodice.get(modul, 0) + 1
 		for tabela in (_CITITE, _CITITE_LA, _CERERI_MEMO):
@@ -230,8 +230,8 @@ def invalideazaPeriodic(modul):
 
 
 class _IdentitateCititor:
-	# Referintele tari impiedica refolosirea unui id cat timp cheia este in cache.
-	# Nu apelam __hash__/__eq__ ale unui callable furnizat de apelant.
+	# Strong references prevent reuse of an id while the key is in cache. We do
+	# not call __hash__/__eq__ of a callable provided by the caller.
 	def __init__(self, functie):
 		if type(functie) is types.MethodType:
 			self.obiect, self.functie = functie.__self__, functie.__func__
@@ -246,12 +246,12 @@ class _IdentitateCititor:
 
 
 def _fotografieArgumente(argumente):
-	"""Cheie si copie pentru valori simple, list/tuple/dict/bytearray exacte.
-	Ordinea dict si aliasurile containerelor sunt observabile de cititor, deci intra
-	in cheie. Tipurile arbitrare, ciclurile si cererile peste 4096 valori/32 niveluri
-	sau 64 KiB nu au un contract de copie sigur: TypeError intern, fara hookuri
-	__hash__, __deepcopy__ sau repr ale apelantului pe interfata. Contractul sincron
-	al celorlalte apeluri nu trece prin acest ajutor.
+	"""Key and copy for simple values, exact list/tuple/dict/bytearray. Dict
+	order and container aliases are observable by the reader, so they enter the key.
+	Arbitrary types, cycles, and requests over 4096 values/32 levels or 64 KiB do
+	not have a safe copy contract: internal TypeError, without caller's __hash__,
+	__deepcopy__ or repr hooks on the interface. The synchronous contract of
+	other calls does not pass through this helper.
 	"""
 	copiate, active = {}, set()
 	buget = [4096, 65536]
@@ -269,8 +269,8 @@ def _fotografieArgumente(argumente):
 			raise TypeError
 		if tip in (type(None), bool, int, str, bytes):
 			return (tip, valoare), valoare
-		# NaN nu are egalitate de valoare; identitatea unei chei NaN din dict
-		# schimba rezultatul cautarii. Folosim ruta fara memorare.
+		# NaN has no value equality; the identity of a NaN key in a dict changes
+		# the search result. We use the route without memoization.
 		if tip in (float, complex) and valoare != valoare:
 			raise TypeError
 		if tip is float:
@@ -303,7 +303,11 @@ def _fotografieArgumente(argumente):
 		copiate[ident] = (numar, copie)
 		return (tip, numar, continut), copie
 
-	return copiaza(argumente)
+	try:
+		return copiaza(argumente)
+	finally:
+		# Break the recursive closure's cycle immediately, including failed snapshots.
+		del copiaza
 
 
 def _pregatesteCererea(functie, cale, argumente):
@@ -311,10 +315,10 @@ def _pregatesteCererea(functie, cale, argumente):
 	try:
 		identitate, copie = _fotografieArgumente(toate)
 	except TypeError:
-		# Compatibilitate pentru obiectele fara contract de copie: imprumutul vechi,
-		# dar cerere unica, niciodata rezultat in cache sau deduplicare dupa cale.
-		# Numai citeste poate primi rezultatul propriei asteptari plafonate; apelantii
-		# periodici au nevoie de valori simple pentru o fotografie reutilizabila.
+		# Compatibility for objects without a copy contract: old loan, but
+		# single request, never result in cache or deduplication by
+		# path. Only read can receive the result of its own capped wait;
+		# periodic callers need simple values for a reusable snapshot.
 		identitate, copie = object(), toate
 	return (getattr(functie, '__module__', ''), _IdentitateCititor(functie), identitate), copie
 
@@ -342,8 +346,8 @@ def _memorat(functie, cale, argumente, generatie=None):
 
 
 def citeste(functie, cale, *argumente):
-	"""Driverul si citirile periodice HdsEcranNegru: fundal pe interfata, asteptat cel mult ASTEPTARE_S.
-	La ocupare, ultimul rezultat sau None. Restul pastreaza contractul sincron existent."""
+	"""Driver and periodic HdsEcranNegru reads: background on the interface, waited at most ASTEPTARE_S.
+	On busy, last result or None. The rest keep the existing synchronous contract."""
 	toate = (cale,) + tuple(argumente)
 	if not eDriver(cale) and getattr(functie, "__module__", "") != "Components.HdsEcranNegru":
 		return functie(*toate)
@@ -363,7 +367,7 @@ def citeste(functie, cale, *argumente):
 				except Exception:
 					_STARE.update({"fir": None, "pornit_t": 0.0, "blocat": False, "cale": ""})
 					nou = None
-	# Nici cititorul, nici asteptarea lui nu tin lacatul rezultatelor.
+	# Neither the reader nor its wait hold the result lock.
 	if nou is not None:
 		nou.join(ASTEPTARE_S)
 		_verificaFirul()

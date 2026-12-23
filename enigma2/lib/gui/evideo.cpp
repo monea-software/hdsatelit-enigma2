@@ -16,6 +16,7 @@
    deloc. Ecranul intreg (0 0 0 0 + dst_apply) se pune la loc pe decodorul care a fost micsorat. */
 static ePtr<eTimer> fullsizeTimer;
 static int pendingFullsize;
+static eVideoWidget *videoWindowOwners[4] = {nullptr, nullptr, nullptr, nullptr};
 static int fullsizeFailures[4] = {0, 0, 0, 0};
 static const int positionRetryLimit = 3;
 static const int positionRetryDelay = 100;
@@ -270,8 +271,23 @@ void eVideoWidget::setFBSize(eSize size)
 
 void eVideoWidget::retryPosition()
 {
-	if (isVisible())
+	if (isVisible() && videoWindowOwners[m_decoder] == this)
 		updatePosition(0);
+}
+
+bool eVideoWidget::isVideoWindowActive(int decoder)
+{
+	return decoder >= 0 && decoder < 4 && videoWindowOwners[decoder]
+		&& videoWindowOwners[decoder]->isVisible();
+}
+
+void eVideoWidget::refreshPosition()
+{
+	// A late service event must not reclaim a closed or superseded window.
+	if (!isVisible() || videoWindowOwners[m_decoder] != this)
+		return;
+	m_state &= ~(1 | 8);
+	updatePosition(0);
 }
 
 void eVideoWidget::updatePosition(int disable)
@@ -280,6 +296,13 @@ void eVideoWidget::updatePosition(int disable)
 	{
 		m_position_retry_timer->stop();
 		m_position_retry_count = 0;
+		if (videoWindowOwners[m_decoder] && videoWindowOwners[m_decoder] != this)
+		{
+			m_state &= ~(4 | 8);
+			return;
+		}
+		if (videoWindowOwners[m_decoder] == this)
+			videoWindowOwners[m_decoder] = nullptr;
 	}
 	if (!disable)
 		m_state |= 4;
@@ -324,6 +347,7 @@ void eVideoWidget::updatePosition(int disable)
 
 	if (!disable)
 	{
+		videoWindowOwners[m_decoder] = this;
 		/* HDSatelit: marginile se rotunjesc la cel mai apropiat punct din 720x576 (nu se taie),
 		   iar dreptunghiul NU se mai mareste cu 4% pe fiecare parte (truc de overscan din era SD): imaginea
 		   iesea din chenarul ferestrei si i se taiau marginile. */
@@ -373,5 +397,13 @@ void eVideoWidget::setDecoder(int decoder)
 {
 	if (decoder < 0 || decoder > 3)
 		return;
+	if (m_decoder == decoder)
+		return;
+	const bool transfer = videoWindowOwners[m_decoder] == this;
+	if (transfer)
+		updatePosition(1);
 	m_decoder = decoder;
+	m_state &= ~(1 | 8);
+	if (transfer && isVisible())
+		updatePosition(0);
 }

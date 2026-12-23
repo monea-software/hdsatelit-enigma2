@@ -1,22 +1,22 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Descarcarea sursei deschise a unui plugin din Extensii (0.6.6). Doar in imaginea
-HDSatelit; folosit de ecranul de pe televizor (Screens/HdsExtensii.py, tasta albastra "Descarcă sursa") si de pagina web
-/extensions (Plugins/Extensions/HdsWebControl/extensii_web.py, acelasi buton).
+"""Downloading the open source of a plugin from Extensions (0.6.6). Only in the
+HDSatelit image; used by the TV screen (Screens/HdsExtensii.py, blue button "Download source") and the web page
+/extensions (Plugins/Extensions/HdsWebControl/extensii_web.py, same button).
 
-- Butonul apare NUMAI la un pachet care are in descriere randul "Source archive: <fisier>" (HdsPachete.arhiva_sursa) si
-  vine dintr-o sursa cu adresa cunoscuta: arhiva sta langa pachet in feed, deci adresa ei e adresa sursei, plus dosarul
-  din Filename (cand are), plus numele arhivei. Asa sunt pachetele feedului pluginurilor externe (moneasoftware.com);
-  sursa nu se vede pe site, numai pe receptor.
-- Intai marimea (cererea HEAD, Content-Length) si locul: STICK-ul USB are intaietate (daca are loc destul), discul numai
-  fara stick sau cand stick-ul n-are loc; memoria interna a receptorului niciodata. Intrebarea arata marimea si locul.
-- Apoi descarcarea (GET) in <loc>/surse/<fisier>.partial, cu progres, mutata in <fisier> numai intreaga (cat a spus
-  serverul); la orice greseala (retea, loc, oprire) fisierul partial se sterge.
-- Cand arhiva nu raspunde pe server (404, 403, fara retea, alt raspuns): un mesaj pe intelesul omului, fara cadere.
-Toata reteaua si scrierea merg pe un fir separat; ecranul si pagina citesc starea (o singura descarcare odata in tot
-procesul: ce porneste pagina vede si televizorul). Textele nu numesc pluginul altfel decat titlul lui din lista.
-Modulul nu depinde de enigma, ca sa poata fi incercat si pe PC (radacina, mount-uri false, deschide)."""
+- The button appears ONLY for a package that has the line "Source archive: <file>" in its description (HdsPachete.arhiva_sursa) and comes
+  from a source with a known address: the archive sits next to the package in the feed, so its address is the source address, plus the folder
+  from Filename (when it has one), plus the archive name. This is how external plugin feed packages are (moneasoftware.com); the source
+  is not visible on the site, only on the receiver.
+- Priority: USB stick (if space permits), then disk (if no stick or stick
+  full); receiver internal memory never. The prompt shows size and location.
+- Then download (GET) to <loc>/surse/<file>.partial, with progress, moved to <file> only when complete (as server
+  said); on any error (network, loc, stop) the partial file is deleted.
+- On server archive error (404, 403, no network, etc.): human-readable message, no crash.
+Network and I/O run on a separate thread; screen and page read status (one download at
+a time: page and TV show the same). Texts refer to the plugin only by its list title.
+Module is enigma-independent for PC testing (root, fake mounts, open)."""
 import os
 import re
 import socket
@@ -24,16 +24,16 @@ import time
 try:
 	from urllib.request import Request, urlopen
 	from urllib.error import HTTPError, URLError
-except ImportError:  # Python 2 (doar pentru teste vechi)
+except ImportError:  # Python 2 (only for old tests)
 	from urllib2 import Request, urlopen, HTTPError, URLError
 try:
 	import _thread as _fire
-except ImportError:  # Python 2 (doar pentru teste vechi)
+except ImportError:  # Python 2 (only for old tests)
 	import thread as _fire
 
 try:
 	from Components import HdsPachete as P
-except ImportError:  # probe pe PC: modulul incarcat singur, din dosarul Components
+except ImportError:  # probes on PC: module loaded alone, from the Components folder
 	import HdsPachete as P
 try:
 	from Components import HdsNavigator as N
@@ -41,15 +41,15 @@ except ImportError:
 	import HdsNavigator as N
 
 UA = 'hdsatelit-receptor/1'
-DOSAR = 'surse'                    # <stick sau disc>/surse/<arhiva>
-REZERVA = 4 * 1024 * 1024          # loc lasat liber pe stick sau disc peste marimea arhivei
-REZERVA_FARA_MARIME = 256 * 1024 * 1024   # cand serverul nu spune marimea
+DOSAR = 'surse'                    # <stick or disk>/surse/<archive>
+REZERVA = 4 * 1024 * 1024          # Free space on stick or disk exceeding archive size.
+REZERVA_FARA_MARIME = 256 * 1024 * 1024   # When server does not report size.
 TIMP_HEAD = 20
 TIMP_CITIRE = 30
 BUCATA = 64 * 1024
-# locurile de stocare: montarile de sub /media si /run/media (stick, disc; imaginea monteaza stick-ul in
-# /run/media/<eticheta>-sda1 si pune /media/hdd ca legatura spre el, Components/Harddisk.py); fara retea, fara memorie
-# (tmpfs) si fara automontari. Numai puncte din /proc/mounts: un dosar /run/media ramas fara stick e pe memoria interna.
+# Storage locations: mounts under /media and /run/media (stick, disk; image mounts stick to
+# /run/media/<label>-sda1 and links /media/hdd to it, Components/Harddisk.py); no network, memory (tmpfs),
+# or automounts. Only /proc/mounts entries: a /run/media folder without a stick is internal memory.
 RADACINI_MONTARI = ('/media/', '/run/media/')
 RADACINA_LEGATURI = '/media'
 TIPURI_FARA = ('tmpfs', 'ramfs', 'devtmpfs', 'proc', 'sysfs', 'autofs', 'squashfs', 'overlay', 'iso9660', 'udf')
@@ -58,7 +58,7 @@ _DOSAR_FISIER = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._+~\-]{0,120}(?:/[A-Za-z0-9]
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textul se traduce la folosire."""
+	"""Marker for xgettext (--keyword=N_), no effect: text is translated upon use."""
 	return text
 
 
@@ -76,11 +76,11 @@ def _jurnal(text):
 TEXT_NEGASIT = N_('Sursa deschisă (open source) nu a fost găsită în acest feed pentru acest plugin.')
 
 
-# ---------------------------------------------------------------- adresa arhivei
+# ---------------------------------------------------------------- archive address
 
 def adresa_arhivei(catalog, p):
-	"""(adresa, fisier) ale arhivei sursei unui pachet, sau None (fara randul "Source archive:" sau fara sursa cu
-	adresa http/https); butonul se arata numai cand nu e None"""
+	"""(address, file) of a package source archive, or None (if "Source archive:" row or http/https
+	source is missing); button shown only if not None."""
 	if p is None or not getattr(p, 'arhiva', '') or not getattr(p, 'sursa', ''):
 		return None
 	baza = (catalog.configurare.adresa(p.sursa) or '').rstrip('/')
@@ -98,7 +98,7 @@ def adresa_arhivei(catalog, p):
 	return baza + '/' + p.arhiva, p.arhiva
 
 
-# ---------------------------------------------------------------- locul
+# ---------------------------------------------------------------- location
 
 def _liber(cale):
 	try:
@@ -109,8 +109,8 @@ def _liber(cale):
 
 
 def _legatura(punct, radacina=RADACINA_LEGATURI):
-	"""numele de sub /media care duce la punct (/media/hdd -> /run/media/HD SATELIT-sda1), ca sa se arate omului; punct
-	cand nu e niciunul"""
+	"""Name under /media pointing to mount (/media/hdd -> /run/media/HD SATELIT-sda1) for display;
+	dot if none."""
 	try:
 		real = os.path.realpath(punct)
 		for n in sorted(os.listdir(radacina)):
@@ -123,9 +123,9 @@ def _legatura(punct, radacina=RADACINA_LEGATURI):
 
 
 def locuri(montari=None, liber=None, amovibil=None, legatura=None):
-	"""[(punct, fel, liber_octeti)] ale stick-urilor si discurilor montate sub /media sau /run/media, stick-urile
-	primele: fel 'stick' (/sys/block/<disc>/removable = 1) sau 'disc'; punct e numele de sub /media cand imaginea a pus o
-	legatura spre montare. Fara montari de retea, de memorie sau numai de citire."""
+	"""[(point, type, liber_octeti)] of sticks and disks mounted under /media or /run/media, sticks
+	first: type 'stick' (/sys/block/<disk>/removable = 1) or 'disk'; point is the name under /media when the
+	image put a link to the mount. No network, memory or read-only mounts."""
 	montari = N.readMountTable() if montari is None else montari
 	liber = liber or _liber
 	amovibil = amovibil or N.removableDisk
@@ -147,8 +147,8 @@ def locuri(montari=None, liber=None, amovibil=None, legatura=None):
 
 
 def alege_loc(marime, montari=None, liber=None, amovibil=None, scriere=None, legatura=None):
-	"""(punct, fel) unde se salveaza arhiva de `marime` octeti (None = necunoscuta): primul stick cu loc destul, altfel
-	primul disc cu loc destul; (None, None) cand niciunul (memoria interna nu se foloseste niciodata)"""
+	"""(point, type) where the archive of `marime` bytes is saved (None = unknown): first stick with enough space,
+	otherwise first disk with enough space; (None, None) when neither (internal memory is never used)"""
 	nevoie = (marime + REZERVA) if marime else REZERVA_FARA_MARIME
 	scriere = scriere or (lambda cale: os.access(cale, os.W_OK))
 	for punct, fel, l in locuri(montari, liber, amovibil, legatura):
@@ -157,15 +157,15 @@ def alege_loc(marime, montari=None, liber=None, amovibil=None, scriere=None, leg
 	return None, None
 
 
-# avertismentul marimii in intrebare: de la 100 MB "mare", de la 1 GB "foarte mare" (sub 100 MB niciunul)
+# Size warning in prompt: "large" from 100 MB, "very large" from 1 GB (none below 100 MB).
 MARE = 100 * 1024 * 1024
 FOARTE_MARE = 1024 * 1024 * 1024
 _SUFIX_DISPOZITIV = re.compile(r'-(?:sd[a-z]+[0-9]*|mmcblk[0-9]+p[0-9]+|nvme[0-9]+n[0-9]+p[0-9]+)\Z')
 
 
 def eticheta_loc(punct):
-	"""eticheta stick-ului sau a discului ("HD SATELIT"), din numele montarii /run/media/<eticheta>-sda1 (Harddisk.py);
-	'' cand nu are"""
+	"""Stick or disk label ("HD SATELIT") from /run/media/<label>-sda1 mount name (Harddisk.py);
+	'' if none."""
 	try:
 		nume = os.path.basename(os.path.realpath(punct or '').rstrip('/'))
 	except (OSError, ValueError):
@@ -177,25 +177,25 @@ def eticheta_loc(punct):
 
 
 def text_loc(fel, eticheta=''):
-	"""stick-ul HD SATELIT, discul X; fara eticheta: stick-ul USB, discul"""
+	"""HD SATELIT stick, X disk; no label: USB stick, disk."""
 	if eticheta:
 		return (_t(N_('stick-ul %s')) if fel == 'stick' else _t(N_('discul %s'))) % eticheta
 	return _t(N_('stick-ul USB')) if fel == 'stick' else _t(N_('disc'))
 
 
-# ---------------------------------------------------------------- descarcarea
+# ---------------------------------------------------------------- download
 
 class Descarcare(object):
-	"""O descarcare a sursei unui pachet, de la cererea marimii pana la fisierul de pe stick. Fazele:
-	'marime' (HEAD pe fir) -> 'intrebare' (marimea si locul stiute) | 'negasit' (arhiva nu raspunde) | 'fara-loc';
-	'intrebare' -> porneste() -> 'lucru' -> 'gata' | 'eroare' | 'oprit'. Campurile le scrie firul; `faza` ultima."""
+	"""A package source download, from size request to file on stick. Phases: 'size' (HEAD on
+	wire) -> 'question' (size and location known) | 'not-found' (archive does not respond) | 'no-space';
+	'question' -> start() -> 'working' -> 'ready' | 'error' | 'stopped'. Fields written by thread; `faza` last."""
 
 	def __init__(self, adresa, fisier, titlu, feed, deschide=None, montari=None, liber=None, amovibil=None,
 			scriere=None):
 		self.adresa = adresa
 		self.fisier = fisier
-		self.titlu = titlu              # titlul pluginului, din lista
-		self.feed = feed                # numele feedului, ca in Extensii
+		self.titlu = titlu              # Plugin title from list.
+		self.feed = feed                # Feed name, as in Extensions.
 		self.deschide = deschide or urlopen
 		self._loc = (montari, liber, amovibil, scriere)
 		self.faza = 'marime'
@@ -205,12 +205,12 @@ class Descarcare(object):
 		self.fel = None
 		self.cale = ''
 		self.motiv = ''
-		self.cod = None                 # raspunsul serverului la HEAD (pentru jurnal)
-		self.eticheta = ''              # eticheta stick-ului sau a discului ("HD SATELIT"), cand are
+		self.cod = None                 # Server response to HEAD (for log).
+		self.eticheta = ''              # Stick or disk label ("HD SATELIT") if available.
 		self.pornit = time.time()
 		self._opreste = False
 
-	# -- 1. marimea si locul
+	# -- 1. Size and location
 
 	def afla(self, pe_fir=True):
 		if pe_fir:
@@ -263,7 +263,7 @@ class Descarcare(object):
 		self.motiv = detaliu
 		self.faza = 'negasit'
 
-	# -- 2. descarcarea
+	# -- 2. download
 
 	def porneste(self, pe_fir=True):
 		if self.faza != 'intrebare':
@@ -278,7 +278,7 @@ class Descarcare(object):
 		return True
 
 	def opreste(self):
-		"""cerere de oprire: firul se opreste la bucata urmatoare si sterge fisierul partial"""
+		"""Abort request: thread stops at next chunk and deletes partial file."""
 		if self.faza == 'lucru':
 			self._opreste = True
 			return True
@@ -346,7 +346,7 @@ class Descarcare(object):
 		self.loc_plin = getattr(e, 'errno', None) == 28
 		self.faza = 'eroare'
 
-	# -- textele, aceleasi pe televizor si in pagina
+	# -- Texts, identical on TV and page.
 
 	def procent(self):
 		if not self.marime:
@@ -367,18 +367,18 @@ class Descarcare(object):
 		return text_loc(self.fel, self.eticheta)
 
 	def intrebare(self):
-		"""Descarci sursa Alfa 2.26.09-11968 (1,2 MB) pe stick-ul HD SATELIT?"""
+		"""Download source Alfa 2.26.09-11968 (1.2 MB) to HD SATELIT stick?"""
 		if self.marime:
 			return _t('Descarci sursa %s (%s) pe %s?') % (self.titlu, self.text_marime(), self.loc_text())
 		return _t('Descarci sursa %s pe %s?') % (self.titlu, self.loc_text())
 
 	def randuri(self):
-		"""[(eticheta, valoare)] ale intrebarii: arhiva, marimea, locul (stick-ul sau discul si calea), feedul"""
+		"""[(label, value)] of prompt: archive, size, location (stick/disk and path), feed."""
 		return [(_t('Arhiva'), self.fisier), (_t('Mărimea'), self.text_marime()),
 			(_t('Locul'), '%s: %s' % (self.loc_text(), self.cale)), (_t('Feedul'), self.feed)]
 
 	def avertisment(self):
-		"""numai pentru fisierele mari: de la 100 MB "mare", de la 1 GB "foarte mare"; altfel ''"""
+		"""Only for large files: "large" from 100 MB, "very large" from 1 GB; else ''."""
 		if self.marime and self.marime >= FOARTE_MARE:
 			return _t('E un fișier foarte mare (%s); descărcarea poate dura mult.') % self.text_marime()
 		if self.marime and self.marime >= MARE:
@@ -386,7 +386,7 @@ class Descarcare(object):
 		return ''
 
 	def detalii(self):
-		"""randurile intrebarii in pagina web: aceleasi ca pe televizor, apoi avertismentul (numai la un fisier mare)"""
+		"""Prompt rows on web page: same as on TV, then warning (only for large file)."""
 		a = self.avertisment()
 		return ['%s: %s' % r for r in self.randuri()] + ([a] if a else [])
 
@@ -408,14 +408,14 @@ class Descarcare(object):
 			'fișier pe jumătate.')
 
 	def stare(self):
-		"""starea pentru pagina web (JSON)"""
+		"""Status for web page (JSON)."""
 		return {'faza': self.faza, 'titlu': self.titlu, 'feed': self.feed, 'fisier': self.fisier,
 			'marime': self.marime, 'citit': self.citit, 'procent': self.procent(), 'progres': self.text_progres(),
 			'cale': self.cale if self.faza == 'gata' else '', 'mesaj': self.text_sfarsit() if self.faza in
 			('gata', 'oprit', 'negasit', 'eroare') else (self.text_fara_loc() if self.faza == 'fara-loc' else '')}
 
 
-# descarcarea curenta a procesului (televizor si pagina web): cel mult una care lucreaza
+# Current process download (TV and web page): at most one active.
 _CURENTA = {'d': None}
 
 
@@ -429,7 +429,7 @@ def in_lucru():
 
 
 def noua(catalog, p, titlu, feed, **kw):
-	"""(Descarcare, None) pornita cu aflarea marimii, sau (None, motiv) cand alta lucreaza sau pachetul nu are sursa"""
+	"""(Download, None) started with size check, or (None, reason) if another is active or package has no source."""
 	if in_lucru():
 		return None, _t('Se descarcă deja o sursă. Așteaptă să se termine.')
 	a = adresa_arhivei(catalog, p)
@@ -443,14 +443,14 @@ def noua(catalog, p, titlu, feed, **kw):
 
 
 def uita(d):
-	"""o descarcare inca nepornita (marimea sau intrebarea), la care s-a raspuns Renunta sau s-a inchis fereastra, nu
-	mai e cea curenta (cardul din pagina web nu mai ramane pe ea); una pornita sau terminata ramane"""
+	"""A download not yet started (size or prompt) where user clicked Cancel or closed window;
+	no longer current (web page card removed); started or finished ones remain."""
 	if d is not None and _CURENTA['d'] is d and d.faza in ('marime', 'intrebare'):
 		_CURENTA['d'] = None
 
 
 def fisier_descarcat():
-	"""calea arhivei descarcate ultima (pentru pagina web: fisierul dat browserului), sau None"""
+	"""Path of last downloaded archive (for web page: file provided to browser), or None."""
 	d = _CURENTA['d']
 	if d is None or d.faza != 'gata' or not d.cale or not os.path.isfile(d.cale):
 		return None

@@ -24,6 +24,14 @@ hds_lib_service_serviceinclude_HEADERS = \
 	lib/service/servicefs.h lib/service/servicem2ts.h
 
 if HAVE_GSTREAMER
+# Private plugin directory shared by playbin and the external GStreamer player.
+hds_gstdir = $(libdir)/enigma2/gstreamer-1.0
+hds_gst_LTLIBRARIES = lib/service/libgsthdshevc.la
+lib_service_libgsthdshevc_la_SOURCES = lib/service/gsthdshevc.c
+lib_service_libgsthdshevc_la_CFLAGS = $(GSTREAMER_CFLAGS)
+lib_service_libgsthdshevc_la_LIBADD = $(GSTREAMER_LIBS)
+lib_service_libgsthdshevc_la_LDFLAGS = -module -avoid-version
+
 lib_service_libenigma_service_a_SOURCES += lib/service/hdssubimagini.cpp lib/service/servicemp3.cpp
 hds_lib_service_serviceinclude_HEADERS += \
 	lib/service/hdshttp.h lib/service/hdshttporigin.h lib/service/hdsnative.h lib/service/hdsradioonline.h lib/service/hdsfluxurma.h \

@@ -32,14 +32,14 @@ class TermenCitire(ValueError):
 
 
 class Limitat(object):
-	"""Buget total pentru timpul din read/read1, implicit 180 s, nu pentru consumator.
+	"""Total budget for the time in read/read1, default 180 s, not for the consumer.
 
-	Pauzele dintre apeluri (parsare, salvare, yield) nu sunt citire. Bugetul nu
-	se reinnoieste la primirea datelor: picaturile succesive raman marginite.
-	Inactivitatea unui apel blocat ramane limitata de timeout-ul fluxului
-	(20 s pentru HTTP in client); un flux general trebuie sa-l asigure singur.
-	Verificam si dupa apel, inclusiv EOF; secunde din TermenCitire masoara
-	totalul activ, iar octeti include tot ce a fost primit din flux.
+	Pauses between calls (parsing, saving, yield) are not reading. The budget does
+	not renew upon receiving data: successive drops remain bounded. The inactivity
+	of a blocked call remains limited by the stream timeout (20 s for HTTP
+	in the client); a general stream must ensure it itself. We also check after
+	the call, including EOF; seconds from TermenCitire measure the total active
+	time, and bytes includes everything received from the stream.
 	"""
 
 	def __init__(self, flux, maxim, secunde=180):
@@ -66,7 +66,7 @@ class Limitat(object):
 
 
 def randuri(flux, maxim=64 * 1024 * 1024, lungime=8192):
-	"""Citire limitata; un rand prea lung se consuma fara acumulare."""
+	"""Limited reading; a row that is too long is consumed without accumulation."""
 	f = Limitat(flux, maxim)
 	tampon = b""
 	sari = False
@@ -89,7 +89,7 @@ def randuri(flux, maxim=64 * 1024 * 1024, lungime=8192):
 
 
 def listaJson(flux, maxim=64 * 1024 * 1024):
-	"""Un singur obiect JSON in memorie, inclusiv la 100.000 de intrari."""
+	"""A single JSON object in memory, including at 100.000 entries."""
 	import codecs
 	f = Limitat(flux, maxim)
 	utf = codecs.getincrementaldecoder("utf-8-sig")("strict")

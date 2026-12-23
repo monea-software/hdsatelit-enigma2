@@ -2,59 +2,59 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# setari.py: setarile navigatorului web (config.plugins.hdsnavigator), favoritele si dosarele profilului.
+# setari.py: web browser settings (config.plugins.hdsnavigator), favorites, and profile folders.
 #
-# O singura logica pentru televizor (ecrane.HdsNavigatorSetari) si pentru interfata web (navigator_web.py): alegerile
-# setarilor, citirea si scrierea favoritelor, stergerea datelor de navigare.
+# Single logic for TV (screens.HdsNavigatorSetari) and for web interface (navigator_web.py): setting
+# choices, reading and writing favorites, clearing browsing data.
 #
-# Discul: favoritele se scriu numai la o schimbare (un fisier mic, JSON, mutat peste cel vechi); profilul navigatorului
-# (cookie-uri, date ale siturilor, mariri tinute minte) sta in DOSAR_DATE, iar cache-ul in memorie (DOSAR_CACHE, pe
-# /tmp), ca navigarea sa nu scrie des pe eMMC. In modul „interfata camului” navigatorul nu scrie nimic pe disc.
+# Disk: favorites are written only upon a change (a small JSON file, moved over the old one); the browser profile
+# (cookies, site data, remembered zooms) stays in DOSAR_DATE, and cache in memory (DOSAR_CACHE, on /tmp), so
+# that browsing does not write often to eMMC. In "cam interface" mode the browser writes nothing to disk.
 #
-# hbbtv_semn: semnul rosu HbbTV din bara de informatii (Components/HdsHbbtv.semn_rosu_pornit), aici fiindca aplicatiile
-# HbbTV ruleaza in acelasi navigator; pornit din fabrica.
-# chenar: chenarul care pulseaza pe elementul ales in pagina, desenat de lansator peste pagina (--chenar); pornit din
-# fabrica. hbbtv_semn e si in pagina web /browser, cu "Șterge datele HbbTV" (stergeDateleHbbtv:
-# cookie-urile si datele aplicatiilor HbbTV, separate de ale navigatorului obisnuit).
-# Stilul chenarului (din 0.2.7: culoarea si forma alese de om din setarile navigatorului):
-# chenar_culoare, chenar_forma, chenar_grosime, chenar_puls (Da/Nu) si chenar_viteza, pe televizor sub "Chenarul pe
-# selecție" (ascunse cand chenarul e oprit; viteza numai cu pulsul pornit), in pagina web /browser si in Caută
-# setări. Valorile sunt chiar cuvintele lansatorului (lansator.stilChenar); cele din fabrica dau chenarul de dinainte.
-# Chenarul si stilul lui sunt acum si in pagina web /browser; schimbate cat navigatorul e deschis, se vad pe loc.
-# hbbtv (0.2.8; pornita din fabrica din nou din 0.7.3): setarea principala "HbbTV"; oprita, nimic HbbTV nu
-# mai porneste si nucleul nu mai citeste AIT-ul (Components/HdsHbbtv.hbbtv_pornit); pe televizor primul rand din
-# partea HbbTV (cu ea oprita semnul rosu si pornirea automata nu se mai vad), in /browser si in Caută setări.
-# hbbtv_autostart (0.2.8 a planului HbbTV): "Pornirea automată a aplicațiilor HbbTV", oprita din fabrica; cu ea
-# aplicatia AUTOSTART a canalului porneste singura, ascunsa, iar ROSU o arata (Components/HdsHbbtvPornire.py); pe
-# televizor sub "Semnul roșu HbbTV în bară", in pagina web /browser (cardul HbbTV) si in Caută setări.
-# hbbtv_clar: "HbbTV clar", oprita din fabrica. Oprita, aplicatia HbbTV se deseneaza la 1280x720 si o mareste
-# lansatorul la copiere (--marire-la-copiere, lansator.HBBTV_MARIRE_LA_COPIERE), ca tastele sa raspunda repede;
-# pornita, WebKit deseneaza la marimea intreaga a ecranului (mai clar, tastele cu 30-50 % mai lente, masurat).
-# Se foloseste la urmatoarea pornire a aplicatiei (Components/HdsHbbtvPornire._porneste). Pe televizor sub pornirea
-# automata (numai cu HbbTV pornit), in pagina web /browser (cardul HbbTV) si in Caută setări.
+# hbbtv_semn: red HbbTV sign in the info bar (Components/HdsHbbtv.semn_rosu_pornit), here because HbbTV applications
+# run in the same browser; factory enabled. border: the
+# border that pulses on the chosen element in the page, drawn by the launcher over the page (--border); factory enabled.
+# hbbtv_semn is also on the /browser web page, with "Clear HbbTV data" (stergeDateleHbbtv:
+# cookies and HbbTV application data, separate from regular browser ones). Border style
+# (from 0.2.7: color and shape chosen by the user from browser settings): chenar_culoare,
+# chenar_forma, chenar_grosime, chenar_puls (Yes/No) and chenar_viteza, on TV under "Border on selection" (hidden
+# when border is off; speed only with pulse on), on the /browser web page and in Search settings. Values are
+# the launcher's own words (launcher.stilChenar); factory ones give the previous border. Border and its style are now
+# also on the /browser web page; changed while the browser is open, they are seen immediately. hbbtv (0.2.8;
+# factory enabled again from 0.7.3): main setting "HbbTV"; off, nothing HbbTV starts anymore and the kernel
+# no longer reads the AIT (Components/HdsHbbtv.hbbtv_pornit); on TV the first line of the HbbTV part (with it
+# off the red sign and automatic startup are no longer seen), in /browser and in Search settings. hbbtv_autostart
+# (0.2.8 of the HbbTV plan): "Automatic startup of HbbTV applications", factory disabled; with it the channel's
+# AUTOSTART application starts by itself, hidden, and RED shows it (Components/HdsHbbtvPornire.py); on TV
+# under "Red HbbTV sign in bar", on the /browser web page (HbbTV card) and in Search settings.
+# hbbtv_clar: "Clear HbbTV", factory disabled. Disabled, the HbbTV application draws at 1280x720 and
+# the launcher zooms it on copy (--zoom-on-copy, launcher.HBBTV_MARIRE_LA_COPIERE), so that keys respond
+# quickly; enabled, WebKit draws at full screen size (clearer, keys 30-50 % slower, measured). Used at
+# the next application startup (Components/HdsHbbtvPornire._starts). On TV under automatic startup (only
+# with HbbTV enabled), on the /browser web page (HbbTV card) and in Search settings.
 #
-# Modulul nu importa enigma2 la incarcare: probele de pe PC dau setarile lor.
+# The module does not import enigma2 at loading: PC tests provide their own settings.
 
 import json
 import os
 import re
 import shutil
 
-# pagina de pornire din fabrica (si cea folosita cand adresa salvata nu e buna); webul /browser ia aceeasi constanta.
-# 0.7.7 (TVR, Eduard 16.11.2026 13:09): stirile HD Satelit facute pentru televizor de serverul nostru, in limba meniului, nu
-# www.hdsatelit.com (pagina grea, cu reclame, paza gazduirii). Cine n-a schimbat pagina primeste adresa noua singur (enigma2
-# nu salveaza valoarea egala cu cea din fabrica); cine si-a ales alta pagina o pastreaza.
-# 0.7.8 (CR3, Eduard 18.11.2026 17:13 si 17:15): navigatorul din Aplicatii si din Media porneste pe Google; stirile HD Satelit
-# raman cardul lor din Aplicatii (HdsAplicatii, stb.hdsatelit.com/tv/). Aceeasi regula: cine si-a ales alta pagina o pastreaza.
+# factory home page (and the one used when the saved address is invalid); the /browser web takes the same constant. 0.7.7
+# (TVR, Eduard 16.11.2026 13:09): HD Satelit news made for the TV by our server, in the menu language, not www.hdsatelit.com
+# (heavy page, with ads, hosting protection). Those who haven't changed the page receive the new address automatically (enigma2
+# does not save the value if it equals the factory default); those who chose another page
+# keep it. 0.7.8 (CR3, Eduard 18.11.2026 17:13 and 17:15): the browser from Applications and Media starts on Google; HD Satelit
+# news remains its own card in Applications (HdsAplicatii, stb.hdsatelit.com/tv/). Same rule: those who chose another page keep it.
 PAGINA_IMPLICITA = "https://www.google.com/"
 DOSAR_DATE = "/home/root/.local/share/hds-navigator"
 DOSAR_CACHE = "/tmp/hds-navigator-cache"
-# datele aplicatiilor HbbTV (Components/HdsHbbtvPornire.DOSAR_DATE si DOSAR_CACHE), ale utilizatorului hdsnav
+# application data HbbTV (Components/HdsHbbtvPornire.DOSAR_DATE and DOSAR_CACHE), of the hdsnav user
 DOSARE_HBBTV = ("/var/lib/hds-navigator/hbbtv", "/tmp/hds-hbbtv-cache")
 FISIER_FAVORITE = "/etc/enigma2/hdsnavigator-favorite.json"
 FAVORITE_MAXIM = 100
 ADRESA_MAXIMA = 2048
-# cautarea pentru ce scrie omul in bara de adrese si nu e o adresa (un cuvant fara punct, cuvinte cu spatiu): Google
+# search for what the user types in the address bar that is not an address (a word without a dot, words with spaces): Google
 CAUTARE = "https://www.google.com/search?q="
 TITLU_MAXIM = 200
 
@@ -64,7 +64,7 @@ DESENE = ("auto", "procesor")
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -139,7 +139,7 @@ def alegeriFont():
 
 
 def alegeriAgentTv():
-	"""„implicit” si televizoarele din lista (Components/HdsAplicatii.alegeriAgentTv; fara modul, numai „implicit”)."""
+	""""default" and TVs from the list (Components/HdsAplicatii.alegeriAgentTv; without mode, only "default")."""
 	try:
 		from Components.HdsAplicatii import alegeriAgentTv as alegeri
 	except ImportError:
@@ -151,7 +151,7 @@ def alegeriDesen():
 	return [("auto", _t("Automat")), ("procesor", _t("Numai procesorul"))]
 
 
-# Stilul chenarului: (valoarea = cuvantul lansatorului, textul de pe ecran), in ordinea de pe ecran.
+# Border style: (value = launcher word, on-screen text), in the order shown on screen.
 CULORI_CHENAR = (
 	("galben", N_("Galben")),
 	("alb", N_("Alb")),
@@ -169,31 +169,31 @@ FORME_CHENAR = (
 )
 GROSIMI_CHENAR = (("subtire", N_("Subțire")), ("normal", N_("Normală")), ("gros", N_("Groasă")))
 VITEZE_PULS = (("lent", N_("Lentă")), ("normal", N_("Normală")), ("rapid", N_("Rapidă")))
-# randurile stilului, in ordinea de pe ecran (sub "Chenarul pe selecție"), si valorile din fabrica (chenarul de dinainte)
+# style rows, in the order shown on screen (under "Border on selection"), and factory values (previous border)
 CHEI_STIL = ("chenar_culoare", "chenar_forma", "chenar_grosime", "chenar_puls", "chenar_viteza")
 STIL_FABRICA = {"chenar_culoare": "galben", "chenar_forma": "dreptunghi", "chenar_grosime": "normal", "chenar_puls": True,
 	"chenar_viteza": "normal"}
 
 
 def alegeriDin(tabel):
-	"""Alegerile unei setari din tabelul ei, traduse."""
+	"""Choices of a setting from its table, translated."""
 	return [(v, _t(t)) for v, t in tabel]
 
 
 def randuriHbbtv(c):
-	"""Randurile HbbTV care se vad acum: semnul rosu, pornirea automata si HbbTV clar numai cu HbbTV pornit."""
+	"""HbbTV rows currently visible: red sign, autostart, and clear HbbTV only with HbbTV enabled."""
 	return ["hbbtv_semn", "hbbtv_autostart", "hbbtv_virtual", "hbbtv_clar", "hbbtv_cadre_reduse"] if c.hbbtv.value else []
 
 
 def randuriChenar(c):
-	"""Cheile randurilor stilului care se vad acum: niciunul cu chenarul oprit, viteza numai cu pulsul pornit."""
+	"""Keys of the style rows currently visible: none with border disabled, speed only with pulse enabled."""
 	if not c.chenar.value:
 		return []
 	return [k for k in CHEI_STIL if k != "chenar_viteza" or c.chenar_puls.value]
 
 
 def setariChenar(c):
-	"""Chenarul si stilul lui pentru lansator (lansator.stilChenar)."""
+	"""Border and its style for launcher (launcher.stilChenar)."""
 	return {"chenar": bool(c.chenar.value), "chenar_culoare": c.chenar_culoare.value, "chenar_forma": c.chenar_forma.value,
 		"chenar_grosime": c.chenar_grosime.value, "chenar_puls": bool(c.chenar_puls.value),
 		"chenar_viteza": c.chenar_viteza.value}
@@ -203,7 +203,7 @@ _config = [None]
 
 
 def initConfig(config=None):
-	"""config.plugins.hdsnavigator, creat o singura data (si la probe, cu config-ul lor)."""
+	"""config.plugins.hdsnavigator, created only once (and during tests, with their config)."""
 	if _config[0] is not None:
 		return _config[0]
 	from Components.config import ConfigSelection, ConfigSubsection, ConfigText, ConfigYesNo
@@ -219,7 +219,7 @@ def initConfig(config=None):
 	c.youtube_reluare_derulare = ConfigYesNo(default=True)
 	c.spatial_ecran = ConfigYesNo(default=False)
 	c.bara_fara_animatie = ConfigYesNo(default=True)
-	# 0.7.5 (APL): agentul televizorului pentru aplicatiile din meniul „Aplicații” (Components/HdsAplicatii)
+	# 0.7.5 (APL): TV agent for applications in the "Applications" menu (Components/HdsAplicatii)
 	c.agent_tv = ConfigSelection(choices=alegeriAgentTv(), default="implicit")
 	c.opreste_iptv = ConfigYesNo(default=False)
 	c.hbbtv = ConfigYesNo(default=True)
@@ -241,8 +241,8 @@ def initConfig(config=None):
 
 
 def adresaBuna(text):
-	"""Adresa scrisa de om, cu http(s):// pus in fata cand lipseste; un cuvant fara punct sau cuvinte cu spatiu merg la
-	cautarea Google (CAUTARE); '' pentru ce nu se deschide (alte scheme, semne de control, prea lunga)."""
+	"""Address typed by the user, with http(s):// added if missing; a word without a dot or words with spaces go to
+	Google search (SEARCH); '' for what cannot be opened (other schemes, control characters, too long)."""
 	text = (text or "").strip()
 	if not text or len(text) > ADRESA_MAXIMA or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in text):
 		return ""
@@ -251,14 +251,14 @@ def adresaBuna(text):
 		return text if len(text) > len("https://") else ""
 	if "://" in low or low.startswith(("javascript:", "data:", "file:", "about:")):
 		return ""
-	# o adresa IPv4 sau o gazda cu port: aparat din casa, de obicei fara https
+	# an IPv4 address or a host with port: home device, usually without https
 	if re.match(r"^\d{1,3}(\.\d{1,3}){3}(:\d{1,5})?(/.*)?$", text) or re.match(r"^[^/\s]+:\d{1,5}(/.*)?$", text):
 		return "http://" + text
 	if " " in text or ("." not in text and not low.startswith("localhost")):
-		# un cuvant fara punct: cautare Google
+		# a word without a dot: Google search
 		try:
 			from urllib.parse import quote_plus
-		except ImportError:  # Python 2 (probe vechi)
+		except ImportError:  # Python 2 (old tests)
 			from urllib import quote_plus
 		return CAUTARE + quote_plus(text)
 	return "https://" + text
@@ -267,7 +267,7 @@ def adresaBuna(text):
 # ---------------------------------------------------------------- favorite
 
 def citesteFavorite(cale=None):
-	"""[{"adresa", "titlu"}], fara intrarile stricate; [] daca fisierul lipseste sau nu se poate citi."""
+	"""[{"address", "title"}], without broken entries; [] if the file is missing or unreadable."""
 	cale = cale or FISIER_FAVORITE
 	try:
 		with open(cale, "rb") as f:
@@ -290,7 +290,7 @@ def scrieFavorite(lista, cale=None):
 
 
 def adaugaFavorit(adresa, titlu="", cale=None):
-	"""(True, mesaj) sau (False, motiv). O adresa deja in lista nu se pune a doua oara."""
+	"""(True, message) or (False, reason). An address already in the list is not added a second time."""
 	a = adresaBuna(adresa)
 	if not a:
 		return False, _t("Adresa nu se poate adăuga la favorite.")
@@ -313,11 +313,11 @@ def stergeFavorit(index, cale=None):
 	return True, _t("Pagina a fost scoasă din favorite.")
 
 
-# ---------------------------------------------------------------- datele de navigare
+# ---------------------------------------------------------------- navigation data
 
 def stergeDatele(dosare=(DOSAR_DATE, DOSAR_CACHE)):
-	"""Golire cu navigatorul oprit: cookie-uri, datele siturilor, marirea tinuta minte, cache. Intoarce cati octeti
-	s-au sters (aproximativ)."""
+	"""Clear with browser stopped: cookies, site data, remembered zoom, cache. Returns how many bytes were
+	cleared (approximate)."""
 	from . import pagina_pastrata
 	pagina_pastrata.opreste()
 	octeti = 0
@@ -335,6 +335,6 @@ def stergeDatele(dosare=(DOSAR_DATE, DOSAR_CACHE)):
 
 
 def stergeDateleHbbtv():
-	"""Cookie-urile si datele aplicatiilor HbbTV (cu aplicatia HbbTV inchisa); dosarele se fac din nou la urmatoarea
-	pornire. Intoarce cati octeti s-au sters (aproximativ)."""
+	"""Cookies and HbbTV application data (with HbbTV application closed); folders are recreated at the next start.
+	Returns how many bytes were cleared (approximate)."""
 	return stergeDatele(DOSARE_HBBTV)

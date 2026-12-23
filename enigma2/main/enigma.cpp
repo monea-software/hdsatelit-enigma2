@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #include <unistd.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -65,9 +65,9 @@ void setPrevAsciiCode(int code)
 }
 
 /*
- * HDSatelit: animatiile ferestrelor, cu numele cerute de pluginul AnimationSetup din OE-Alliance. Pe receptoarele care au
- * /proc/stb/fb/animation_current si animation_speed le face driverul placii video, ca in OE-Alliance; unde fisierele lipsesc
- * le deseneaza enigma2 (mai jos). 1..14 = numele driverului (simplefade ... stripes), orice alta valoare = oprit (disable).
+ * HDSatelit: window animations, with the names requested by the AnimationSetup plugin from OE-Alliance. On receivers that
+ * have /proc/stb/fb/animation_current and animation_speed the video board driver does it, as in OE-Alliance; where files
+ * are missing enigma2 draws them (below). 1..14 = driver name (simplefade ... stripes), any other value = off (disable).
  */
 static void hdsScrieAnimatie(const char *fisier, const char *valoare)
 {
@@ -81,11 +81,11 @@ static void hdsScrieAnimatie(const char *fisier, const char *valoare)
 }
 
 /*
- * HDSatelit 0.7.4: unde placa nu are fisierele, aceleasi doua functii aleg animatiile desenate de enigma2 (lib/gdi/hdsanimatie.h,
- * lib/gui/ewidgetdesktop.cpp), deci pluginul AnimationSetup si setarea noastra (Components/HdsAnimatiiFerestre.py) lucreaza pe
- * ambele drumuri. Numele placii se strang in cele trei feluri desenate: *fade si stripes = aparitie treptata, slide*,
- * growfromleft si extrudefromleft = alunecare scurta, *zoom*, growdrop si popup = marire usoara. Viteza (15..30 in
- * AnimationSetup, 20 implicit) -> durata 4000 / viteza ms (20 = 200 ms, 30 = ~133 ms, 15 = ~267 ms).
+ * HDSatelit 0.7.4: where the board does not have the files, the same two functions choose the animations drawn by enigma2
+ * (lib/gdi/hdsanimatie.h, lib/gui/ewidgetdesktop.cpp), so the AnimationSetup plugin and our setting (Components/HdsAnimatiiFerestre.py)
+ * work on both paths. The board names are gathered in the three drawn ways: *fade and stripes = gradual appearance, slide*,
+ * growfromleft and extrudefromleft = short slide, *zoom*, growdrop and popup = slight enlargement. Speed (15..30 in
+ * AnimationSetup, 20 default) -> duration 4000 / speed ms (20 = 200 ms, 30 = ~133 ms, 15 = ~267 ms).
  */
 static bool hdsAnimatiePlaca()
 {
@@ -127,19 +127,19 @@ void setAnimation_speed(int speed)
 	eWidgetDesktop::hdsSetAnimatie(eWidgetDesktop::hdsAnimatieFel(), speed > 0 ? 4000 / speed : 200);
 }
 
-/* animatia randului ales din liste: numai biblioteca grafica a unor Vu+ o are; aici nimic, ca in OE-Alliance fara ea */
+/* animation of the selected row in lists: only the graphics library of some Vu+ has it; nothing here, as in OE-Alliance without it */
 void setAnimation_current_listbox(int)
 {
 }
 
 /*
- * HDSatelit: fiecare tasta trece prin eRCMapper (lib/driver/rcmapper.h): traducerea telecomenzilor
- * asociate si captura cititorului de coduri. Apasarea lunga se numara inainte, deci ajunge si ea in cititor;
- * tasta tradusa pleaca spre eActionMap cu numele si codul telecomenzii receptorului.
+ * HDSatelit: each key passes through eRCMapper (lib/driver/rcmapper.h): translation of associated remote
+ * controls and code reader capture. Long press is counted before, so it also reaches the reader; the translated
+ * key goes to eActionMap with the name and code of the receiver's remote control.
  */
 static void deliverKey(eActionMap *actions, const eRCKey &key, int flags)
 {
-	/* HDSatelit 0.7.4: o tasta apasata (nu eliberarea) opreste animatia unei ferestre: zona sare la imaginea finala */
+	/* HDSatelit 0.7.4: a pressed key (not the release) stops a window animation: the area jumps to the final image */
 	if (!(flags & eRCKey::flagBreak))
 		hdsAnimatieOpreste();
 	std::string device = key.producer->getIdentifier();
@@ -247,6 +247,15 @@ int main(int argc, char **argv)
 #endif
 
 #ifdef HAVE_GSTREAMER
+	/* gstplayer inherits the same parser directory when started by ServiceApp. */
+	if (access("/dev/dvb/adapter0/video0", F_OK) == 0)
+	{
+		std::string path = eEnv::resolve("${libdir}/enigma2/gstreamer-1.0");
+		const char *extra = getenv("GST_PLUGIN_PATH_1_0");
+		if (!extra) extra = getenv("GST_PLUGIN_PATH");
+		if (extra && *extra) path.append(":").append(extra);
+		setenv("GST_PLUGIN_PATH_1_0", path.c_str(), 1);
+	}
 	gst_init(&argc, &argv);
 #endif
 
@@ -297,11 +306,10 @@ int main(int argc, char **argv)
 
 	ePtr<gPixmap> m_pm;
 	loadPNG(m_pm, eEnv::resolve("${datadir}/enigma2/skin_default/pal.png").c_str());
-	if (!m_pm)
-	{
-		eFatal("pal.png not found!");
-	} else
+	if (m_pm)
 		dsk.setPalette(*m_pm);
+	else	/* LOT2212A: the palette of 8-bit pictures only; a deleted file stopped Novaler 4K at every start (13 in a row) */
+		eDebug("pal.png not found, the interface starts without its palette");
 
 	dsk.setBackgroundColor(gRGB(0,0,0,0xFF));
 #endif
@@ -335,7 +343,7 @@ int main(int argc, char **argv)
 			}
 		}
 		if (i)
-			/* HDSatelit: in coltul stanga-sus, in zona sigura a ecranului (48 px de la margini, fisa de design Stitch) */
+			/* HDSatelit: in the top-left corner, in the safe area of the screen (48 px from the edges, Stitch design sheet) */
 			my_dc->setSpinner(eRect(ePoint(48, 48), wait[0]->size()), wait, i);
 		else
 			my_dc->setSpinner(eRect(48, 48, 0, 0), wait, 1);
@@ -441,8 +449,8 @@ void runMainloop()
 
 const char *getEnigmaVersionString()
 {
-	/* "0.6.7 2026-10-25": versiunea din AC_INIT si data comiterii (forma citita de Components/About.py), fara numele
-	   ramurii git */
+	/* "0.6.7 2026-10-25": version from AC_INIT and commit date (format read by Components/About.py), without the git
+	   branch name */
 	static std::string version = std::string(PACKAGE_VERSION) + ' ' + enigma2_date;
 	return version.c_str();
 }
@@ -458,7 +466,7 @@ void dump_malloc_stats(void)
 	struct mallinfo mi = mallinfo();
 	eDebug("MALLOC: %d total", mi.uordblks);
 #else
-	/* HDSatelit (SPK0512B): musl n-are mallinfo; aici memoria de date a procesului (/proc/self/statm, campul 6) */
+	/* HDSatelit (SPK0512B): musl does not have mallinfo; here the process data memory (/proc/self/statm, 6 field) */
 	long pagini = 0, date = 0;
 	FILE *f = fopen("/proc/self/statm", "r");
 	if (f)

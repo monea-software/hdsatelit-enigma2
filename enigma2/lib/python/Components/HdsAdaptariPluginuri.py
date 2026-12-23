@@ -2,23 +2,23 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsAdaptariPluginuri.py: adaptari legate de un plugin extern anume, chemate de Components/PluginComponent.py numai dupa
-# importul acelui plugin (0.8.0). Cu pluginul neinstalat nu se intampla nimic: modulul nici nu se importa.
+# HdsAdaptariPluginuri.py: adaptations related to a specific external plugin, called by Components/PluginComponent.py only after that
+# plugin is imported (0.8.0). If the plugin is not installed, nothing happens: the module is not even imported.
 #
-# Tema FullHDGlass (pachetul autorului, pluginul ei de setari Plugins/Extensions/setupGlass17): pe imaginile pe care nu le
-# recunoaste, patru setari ale ei rescriu fisiere ale imaginii (Screens/Menu.py inlocuit de meniul ei la tipul de meniu cu
-# iconite, Screens/ChannelSelection.py la "2xOK", /usr/share/enigma2/encoding.conf la "user encoding", Screens/ServiceScan.py
-# la "lista lunga" de la cautare). Pe imaginile OE-Alliance pe care le sustine autorul, aceleasi functii intorc False si sting
-# setarea. Aici facem la fel: fisierele imaginii raman ale imaginii, tema si restul setarilor ei merg neschimbate.
-# Functiile temei se cauta dupa nume; daca o versiune noua le redenumeste, jurnalul spune ce lipseste.
+# Skin FullHDGlass (author's package, its settings plugin Plugins/Extensions/setupGlass17): on images it does not recognize,
+# its four settings overwrite image files (Screens/Menu.py replaced by its menu for icon menu type, Screens/ChannelSelection.py
+# for "2xOK", /usr/share/enigma2/encoding.conf for "user encoding", Screens/ServiceScan.py for the "long list" in search).
+# On OE-Alliance images supported by the author, the same functions return False and disable the setting. We do the
+# same here: image files remain the image's, the skin and the rest of its settings remain unchanged. Skin
+# functions are searched by name; if a new version renames them, the log states what is missing.
 #
-# Nu importa nimic din enigma2 la incarcare (probele de pe PC).
+# Imports nothing from enigma2 at load time (PC tests).
 
 ETICHETA = "[HdsAdaptariPluginuri]"
 
 
 def pregatesteE2iPlayer(path):
-	"""Lista temelor optionale poate fi vida; fisierele extensiei raman originale."""
+	"""List of optional skins can be empty; extension files remain original."""
 	import os
 	cale = os.path.join(path, "skins")
 	try:
@@ -29,7 +29,7 @@ def pregatesteE2iPlayer(path):
 	else:
 		_jurnal("E2iPlayer", "dosarul temelor optionale a fost pregatit: %s" % cale)
 
-# numele functiei din pluginul temei -> setarea pe care o stinge (None: nicio setare), ca ramura temei pentru imaginile sustinute
+# Function name from skin plugin -> setting it turns off (None: no setting), as skin branch for supported images.
 FULLHDGLASS_FARA_RESCRIERI = (
 	("setMenuPyo", None),        # Screens/Menu.py
 	("chnlSelPatch", 62),        # Screens/ChannelSelection.py
@@ -42,7 +42,7 @@ _BIBLIOTECI_NATIVE = {}
 
 
 def favoriteMeteoOcteti(date):
-	"""Lista primita de asistenta se scrie in formatul binar al fisierului, protocol 5."""
+	"""List received by support is written in file's binary format, protocol 5."""
 	import ast
 	import io
 	import pickle
@@ -57,20 +57,70 @@ def favoriteMeteoOcteti(date):
 	return flux.getvalue()
 
 
+def _orasFavoritMeteo():
+	"""Resolve the configured town offline. The plugin expects longitude first."""
+	from Components import HdsLocul
+	settings = HdsLocul.initConfig()
+	city = HdsLocul.nfc(settings.oras.value.strip())
+	country = settings.tara.value.strip().upper()
+	if not city:
+		return None
+	coords = HdsLocul.gasesteOras(country, city) if country else None
+	if coords is None:
+		coords = HdsLocul.locul()
+	if not country and coords in (None, (0, 0)):
+		# Older settings can contain just the town. Never guess between namesakes.
+		matches = ((code, lat, lon) for code, name, lat, lon in HdsLocul.toateOrasele() if name == city)
+		match = next(matches, None)
+		if match is None or next(matches, None) is not None:
+			return None
+		country, lat, lon = match
+		coords = (lat, lon)
+	if coords in (None, (0, 0)):
+		return None
+	lat, lon = coords
+	if abs(lat) > HdsLocul.LAT_MAX or abs(lon) > HdsLocul.LON_MAX:
+		return None
+	return (city + ", " + country if country else city, lon / 1000.0, lat / 1000.0)
+
+
+_DEFAULT_WEATHER = ("Hamburg, DE", 10.00065, 53.55034)
+
+
+def _initializareFavoriteMeteo(cale):
+	"""Seed a first choice once, independently of live location tracking."""
+	import pickle
+	try:
+		from Components.config import config
+		from Tools.IO import saveFile
+		# The plugin may not have registered its config subsection yet.
+		if config.content.stored_values.get("plugins", {}).get("OAWeather", {}).get("weatherlocation"):
+			return False
+		city = _orasFavoritMeteo()
+		if not city or city[0] in ("Hamburg", "Hamburg, DE"):
+			return False
+		saveFile(cale, pickle.dumps([city], protocol=5))
+		return True
+	except (ImportError, AttributeError, KeyError, TypeError, ValueError, OSError) as error:
+		_jurnal("OAWeather", type(error).__name__)
+		return False
+
+
 def pregatesteFavoriteMeteo(cale="/etc/enigma2/oaweather_fav.dat"):
-	"""Un fisier corupt ramane in copie; pluginul neschimbat isi recreeaza implicitele."""
+	"""Keep custom lists intact and back up unreadable data before recovery."""
 	import os
 	import pickle
 	import tempfile
 	try:
 		with open(cale, 'rb') as flux:
-			try:
-				lista = pickle.load(flux)
-				if isinstance(lista, list):
-					return False
-			except (pickle.UnpicklingError, EOFError, ValueError, UnicodeError, AttributeError, ImportError):
-				pass
+			lista = pickle.load(flux)
 	except FileNotFoundError:
+		return _initializareFavoriteMeteo(cale)
+	except (pickle.UnpicklingError, EOFError, ValueError, UnicodeError, AttributeError, ImportError):
+		lista = None
+	if isinstance(lista, list):
+		if lista == [_DEFAULT_WEATHER]:
+			return _initializareFavoriteMeteo(cale)
 		return False
 	fd, copie = tempfile.mkstemp(prefix='oaweather_fav.hds-invalid-', dir=os.path.dirname(cale))
 	os.close(fd)
@@ -80,11 +130,73 @@ def pregatesteFavoriteMeteo(cale="/etc/enigma2/oaweather_fav.dat"):
 		os.unlink(copie)
 		raise
 	print('[HdsAdaptariPluginuri] favorite meteo invalide pastrate in %s; se reface lista implicita' % copie)
+	_initializareFavoriteMeteo(cale)
 	return True
 
 
+def completeazaFavoriteMeteo(plugin):
+	"""Finish first setup if the IP result arrived after the plugin's import."""
+	import pickle
+	import sys
+	try:
+		from Components import HdsLocul
+		from Components.config import config
+		from Tools.IO import saveFile
+		helper = plugin.weatherhelper
+		handler = plugin.weatherhandler
+		selection = config.plugins.OAWeather.weatherlocation
+
+		def untouched():
+			return (sys.modules.get("Plugins.Extensions.OAWeather.plugin") is plugin
+				and helper.favoriteList == [_DEFAULT_WEATHER] and not selection.saved_value
+				and selection.value == _DEFAULT_WEATHER and handler.getCurrLocation() == _DEFAULT_WEATHER)
+
+		if not untouched():
+			return
+		settings = HdsLocul.initConfig()
+		name = HdsLocul.nfc(settings.oras.value.strip())
+		country = settings.tara.value.strip().upper()
+		if not name:
+			return
+
+		def apply(city):
+			# A user may have picked a different favourite during the lookup.
+			if not city or city[0] in ("Hamburg", "Hamburg, DE") or not untouched():
+				return
+			try:
+				# Check the exact factory file without deserializing a second time.
+				defaults = [pickle.dumps([_DEFAULT_WEATHER], protocol=p) for p in (4, 5)]
+				with open(helper.favoritefile, "rb") as stream:
+					if stream.read(max(map(len, defaults)) + 1) not in defaults:
+						return
+				saveFile(helper.favoritefile, pickle.dumps([city], protocol=5))
+				helper.setFavoriteList([city])
+				selection.setChoices([(city, city[0])])
+				selection.save()
+				handler.reset(newLocation=city)
+			except Exception as error:
+				_jurnal("OAWeather", type(error).__name__)
+
+		city = _orasFavoritMeteo()
+		if city:
+			apply(city)
+		elif (2 <= len(name) <= 80 and len(country) == 2 and country.isascii() and country.isalpha()
+				and not settings.stabilit.value and getattr(helper, "_hds_search", None) != (name, country)):
+			from Tools.Weatherinfo import Weatherinfo
+
+			def found(result):
+				if (not settings.stabilit.value and name == HdsLocul.nfc(settings.oras.value.strip())
+						and country == settings.tara.value.strip().upper()):
+					apply(result)
+
+			helper._hds_search = (name, country)
+			Weatherinfo().request_unique_city(name, country, found)
+	except Exception as error:
+		_jurnal("OAWeather", type(error).__name__)
+
+
 def _pregatesteIPaudio(path):
-	"""Modulul pentru FFmpeg 9 foloseste swr_convert fara DT_NEEDED pentru resampler."""
+	"""Module for FFmpeg 9 uses swr_convert without DT_NEEDED for resampler."""
 	if not path:
 		return
 	import ctypes
@@ -101,15 +213,22 @@ def _pregatesteIPaudio(path):
 		try:
 			_BIBLIOTECI_NATIVE[biblioteca] = ctypes.CDLL(biblioteca, mode=ctypes.RTLD_GLOBAL)
 		except OSError as eroare:
-			# Incarcatorul poate cere biblioteca din feed pe aceeasi cale ca orice DT_NEEDED lipsa.
+			# Loader can request library from feed on same path as any missing DT_NEEDED.
 			raise ImportError(str(eroare)) from eroare
 
 
 def importaCompatibil(categorie, nume, importa, path=None):
-	"""Importul unui instalator vechi primeste numai local o creare idempotenta a legaturilor."""
+	"""Apply compatibility only while importing the selected plugin."""
+	if (categorie, nume) == ("Extensions", "MyTranslator"):
+		return _importaMyTranslator(importa)
 	if (categorie, nume) == ("Extensions", "OAWeather"):
-		pregatesteFavoriteMeteo()
-		return importa()
+		from sys import modules
+		if "Plugins.Extensions.OAWeather.plugin" not in modules:
+			pregatesteFavoriteMeteo()
+		plugin = importa()
+		if hasattr(plugin, "weatherhandler"):
+			completeazaFavoriteMeteo(plugin)
+		return plugin
 	if (categorie, nume) == ("Extensions", "JediEPGXtream"):
 		_pregatesteCitireaListelor()
 		return importa()
@@ -129,6 +248,12 @@ def importaCompatibil(categorie, nume, importa, path=None):
 		return importa()
 	if (categorie, nume) == ("Extensions", "IPaudioPro"):
 		_pregatesteIPaudio(path)
+		try:
+			from Components.HdsIPAudio import importaLista
+			importaLista()
+		except Exception as eroare:
+			# A broken or read-only user upload must not prevent plugin discovery.
+			print(ETICHETA, "IPAudioPro playlist:", type(eroare).__name__)
 		return importa()
 	if (categorie, nume) != ("Extensions", "s4aUpdater"):
 		return importa()
@@ -146,7 +271,7 @@ def importaCompatibil(categorie, nume, importa, path=None):
 			try:
 				return os.symlink(sursa, tinta, *args, **kwargs)
 			except FileExistsError:
-				# O alta tinta, un fisier normal sau o cale relativa la dir_fd ramane eroare.
+				# Another target, a normal file or a path relative to dir_fd remains an error.
 				if kwargs.get("dir_fd") is not None or not os.path.islink(tinta) or os.readlink(tinta) != sursa:
 					raise
 				return None
@@ -196,8 +321,71 @@ _STRUCTURI_VERIFICATE = {
 }
 
 
+def _limbiMyTranslator():
+	"""Complete the six names requested by the compiled plugin without editing its module."""
+	from importlib import import_module
+	nume = "Plugins.Extensions.MyTranslator.langmap"
+	try:
+		sursa = vars(import_module(nume))
+	except ModuleNotFoundError as exc:
+		if exc.name != nume:
+			raise
+		sursa = {}
+	date = {k: sursa[k] for k in _CAMPURI_LANGMAP if k in sursa}
+	if len(date) == len(_CAMPURI_LANGMAP):
+		return date
+
+	# Some builds ship only the DVB and OCR mappings. Others omit the sibling entirely.
+	from Components.HdsLimbiTraducere import LIMBI_TINTA
+	from Components.HdsOcrSubtitrari import LIMBA_MODEL
+	dvb = dict(LIMBA_MODEL, id="ind")
+	dvb.update(date.get("DVB_TO_TESS", {}))
+	ocr = {dvb[cod]: cod for cod, _ in LIMBI_TINTA if cod in dvb}
+	ocr.update(date.get("OCR_TO_TRANS", {}))
+	blocate = date.setdefault("BLOCKED_LANGS", set())
+	limbi = dict(LIMBI_TINTA)
+	harta = date.setdefault("LANGMAP", {model: (limbi.get(cod, cod), cod) for model, cod in ocr.items()
+		if model not in blocate and cod not in blocate})
+	date["DVB_TO_TESS"] = dvb
+	date["OCR_TO_TRANS"] = ocr
+	if "ocr_choices" not in date:
+		date["ocr_choices"] = [(model, nume) for model, (nume, cod) in harta.items()]
+	if "translate_choices" not in date:
+		date["translate_choices"] = list({cod: nume for nume, cod in harta.values()}.items())
+	return date
+
+
+_CAMPURI_LANGMAP = ("LANGMAP", "BLOCKED_LANGS", "DVB_TO_TESS", "OCR_TO_TRANS", "ocr_choices", "translate_choices")
+
+
+def _importaMyTranslator(importa):
+	"""Resolve both absolute imports at startup without exposing the plugin directory on sys.path."""
+	import sys
+	from types import ModuleType
+	if "Plugins.Extensions.MyTranslator.plugin" in sys.modules:
+		return importa()
+	alias = ModuleType("langmap")
+	def atribut(nume):
+		if nume not in _CAMPURI_LANGMAP:
+			raise AttributeError(nume)
+		vars(alias).update(_limbiMyTranslator())
+		return vars(alias)[nume]
+	alias.__getattr__ = atribut
+	lipsa = object()
+	vechi = sys.modules.get("langmap", lipsa)
+	sys.modules["langmap"] = alias
+	try:
+		return importa()
+	finally:
+		del alias.__getattr__
+		if vechi is lipsa:
+			sys.modules.pop("langmap", None)
+		else:
+			sys.modules["langmap"] = vechi
+
+
 def _importaBranding(importa):
-	"""Modulul de identitate lipsa al extensiei foloseste datele reale ale imaginii."""
+	"""Missing identity module of extension uses real image data."""
 	from importlib.machinery import ModuleSpec
 	import sys
 	nume = "Plugins.Extensions.E2m3u2bouquet.modules.branding"
@@ -212,7 +400,7 @@ def _importaBranding(importa):
 			for atribut in modul.__all__:
 				setattr(modul, atribut, getattr(boxbranding, atribut))
 			modul.__getattr__ = lambda atribut: getattr(boxbranding, atribut)
-	# Incarcatoarele normale si fisierul real al extensiei au prioritate.
+	# Normal loaders and real extension file have priority.
 	cautator = Branding()
 	sys.meta_path.append(cautator)
 	try:
@@ -223,7 +411,7 @@ def _importaBranding(importa):
 
 
 def _importaStructura(nume, importa):
-	"""Compatibilitate in memorie numai pentru versiunile cu structura verificata."""
+	"""Memory compatibility only for versions with verified structure."""
 	import ast
 	import hashlib
 	from importlib import machinery, util
@@ -279,9 +467,9 @@ def _jurnal(*text):
 
 
 def _codecsListe(original, dosar="/etc/enigma2"):
-	"""Cititorul imaginii pentru liste vechi: UTF-8 valid ramane identic, octetii vechi sunt Latin-1.
+	"""Image reader for old lists: valid UTF-8 remains identical, old bytes are Latin-1.
 
-		Doar citirea listelor de canale. Fisierele, scrierea si codecs global raman identice.
+		Channel list reading only. Files, writing and global codecs remain identical.
 	"""
 	import codecs
 	import os
@@ -314,7 +502,7 @@ def _codecsListe(original, dosar="/etc/enigma2"):
 
 
 def _pregatesteCitireaListelor():
-	"""Cititor local numai la importul paginii extensiei, inclusiv daca pagina se importa lenes."""
+	"""Local reader only on extension page import, including if page is imported lazily."""
 	import builtins
 	import codecs
 	import sys
@@ -363,7 +551,7 @@ def _pregatesteCitireaListelor():
 
 
 def _stinge(modul, numar):
-	"""Setarea config.plugins.setupGlass17.par<numar> pusa pe False si salvata, ca in tema. Nu arunca."""
+	"""Setting config.plugins.setupGlass17.par<number> set to False and saved, as in skin. Do not throw."""
 	try:
 		from Components.config import config, configfile
 		setare = getattr(config.plugins.setupGlass17, "par%d" % numar)
@@ -387,8 +575,8 @@ def _inerta(modul, nume, numar):
 
 
 def fullhdglass(modul):
-	"""Pluginul de setari al temei FullHDGlass: functiile care rescriu fisiere ale imaginii devin inerte. Intoarce lista numelor
-	care lipsesc din modul (gol: toate gasite). Nu arunca."""
+	"""FullHDGlass skin settings plugin: functions that overwrite image files become inert. Returns list of names missing
+	from module (empty: all found). Do not throw."""
 	lipsa = []
 	for nume, numar in FULLHDGLASS_FARA_RESCRIERI:
 		f = getattr(modul, nume, None)
@@ -402,7 +590,7 @@ def fullhdglass(modul):
 		except Exception as exc:
 			_jurnal("setupGlass17:", nume, exc)
 			lipsa.append(nume)
-	# "2xOK" nu se mai ofera in ecranul ei de setari, ca pe imaginile sustinute
+	# "2xOK" no longer offered in its settings screen, as on supported images.
 	if hasattr(modul, "E2OK"):
 		try:
 			modul.E2OK = False
@@ -415,15 +603,15 @@ def fullhdglass(modul):
 	return lipsa
 
 
-# s4aUpdater (liste de canale si OSCam, adus de AIO Panel; AS169 si AS172, ndairou, SF8008, 24.11.2026): autostart() deschide
-# la pornirea sesiunii ecranul s4aUpdaterBoot, care n-are skin, n-are ActionMap si nu se inchide niciodata; sta nevazut peste
-# InfoBar si ia toate tastele (MENU, EXIT nu mai merg). Treaba lui e numai sa ruleze comanda de pornire din main.cfg (primul
-# rand "S:...:...:comanda"). Aici autostart face acelasi lucru fara ecran; comanda ruleaza ca in plugin (os.system, pe loc).
+# s4aUpdater (channel lists and OSCam, brought by AIO Panel; AS169 and AS172, ndairou, SF8008, 24.11.2026): autostart()
+# opens s4aUpdaterBoot screen at session start, which has no skin, no ActionMap and never closes; stays invisible over
+# InfoBar and takes all keys (MENU, EXIT no longer work). Its job is only to run the start command from main.cfg (first line
+# "S:...:...:command"). Here autostart does the same without screen; command runs as in plugin (os.system, on the spot).
 S4A_SEPARATOR = ":"
 
 
 def _s4aComandaPornire(modul):
-	"""Comanda de pornire din <pluginpath>/main.cfg, ca s4aUpdaterBoot.__init__; None daca primul rand nu e "S"."""
+	"""Start command from <pluginpath>/main.cfg, as s4aUpdaterBoot.__init__; None if first line is not "S"."""
 	import os
 	cale = getattr(modul, "pluginpath", None)
 	if not cale:
@@ -447,7 +635,7 @@ def _s4aComandaPornire(modul):
 
 
 def s4aupdater(modul):
-	"""s4aUpdater: autostart fara ecranul s4aUpdaterBoot. Intoarce True daca a inlocuit autostart. Nu arunca."""
+	"""s4aUpdater: autostart without s4aUpdaterBoot screen. Returns True if it replaced autostart. Do not throw."""
 	original = getattr(modul, "autostart", None)
 	if not callable(original) or getattr(original, "hdsFaraEcran", False):
 		return False
@@ -476,7 +664,7 @@ def s4aupdater(modul):
 
 
 def m3uConverter(modul):
-	"""Fisierul de stare pickle este binar, chiar daca extensia veche cere modul text."""
+	"""Pickle status file is binary, even if old extension requires text mode."""
 	import builtins
 	import os
 	if getattr(modul, "hdsPickleBinar", False):
@@ -496,7 +684,7 @@ def m3uConverter(modul):
 
 
 def _vavooMetadate(text):
-	"""Citeste numai doua valori text din instalator; continutul nu se executa."""
+	"""Reads only two text values from installer; content is not executed."""
 	import re
 	import shlex
 	rez = {}
@@ -516,7 +704,7 @@ def _vavooMetadate(text):
 
 
 def vavoo(modul):
-	"""Lista goala nu are rand de deschis; verificarea versiunii accepta si ghilimele duble."""
+	"""Empty list has no line to open; version check accepts double quotes too."""
 	from functools import wraps
 	clasa = getattr(modul, "MainVavoo", None)
 	if clasa is None or getattr(clasa, "hdsCompatLista", False):
@@ -568,7 +756,7 @@ def vavoo(modul):
 
 
 def _tivimateDurata(modul):
-	"""Contractul metadatelor: durata unui episod poate veni ca numar sau lista."""
+	"""Metadata contract: episode duration can come as number or list."""
 	original = getattr(modul, "_runtime", None)
 	if not callable(original) or getattr(original, "hdsDurata", False):
 		return False
@@ -588,7 +776,7 @@ def _tivimateDurata(modul):
 
 
 def tivimate(_modul):
-	"""Acopera si importul amanat al metadatelor, fara rescrierea extensiei."""
+	"""Covers deferred metadata import too, without rewriting extension."""
 	import importlib.machinery
 	import sys
 	nume = "Plugins.Extensions.TiviMateE2.metadata_display"
@@ -628,9 +816,9 @@ def tivimate(_modul):
 	return True
 
 
-# (categoria, dosarul pluginului) -> adaptarea
+# (category, plugin folder) -> adaptation
 def filmon(modul):
-	"""EXIT ramane disponibil inainte de primul raspuns cu lista grupurilor."""
+	"""EXIT remains available before first response with group list."""
 	clasa = getattr(modul, "filmon", None)
 	vechi = getattr(clasa, "__init__", None)
 	if not callable(vechi) or getattr(vechi, "hdsStareInitiala", False):
@@ -643,7 +831,7 @@ def filmon(modul):
 
 
 def nitroAccess(modul, nume="NitroAccess"):
-	"""Un serviciu fara informatii CAID are o lista goala pentru convertor."""
+	"""Service without CAID info has empty list for converter."""
 	clasa = getattr(modul, nume, None)
 	vechi = getattr(clasa, "Caids", None)
 	if not callable(vechi) or getattr(vechi, "hdsCaidsDisponibile", False):
@@ -659,24 +847,86 @@ def nitroAccess(modul, nume="NitroAccess"):
 	clasa.Caids = caids
 
 
+_ipTema = None
+
+
+def _citesteIp():
+	from Components.HdsStareRetea import legatura
+	return legatura().get("ip") or ""
+
+
+class _IpTema:
+	"""Share one passive probe until the regular network monitor takes over."""
+	def __init__(self, fundal):
+		from weakref import WeakSet
+		self.clienti = WeakSet()
+		self.lucrator = fundal.Citire(_citesteIp, self.publica)
+		self.adresa = ""
+		self.la = None
+
+	def citeste(self, ecran):
+		import time
+		if self.la is None or not 0 <= time.monotonic() - self.la < 5:
+			self.clienti.add(ecran)
+			if self.lucrator.cerere is None:
+				self.lucrator.cere()
+		return self.adresa
+
+	def publica(self, adresa, eroare):
+		import time
+		self.la = time.monotonic()
+		self.adresa = adresa or ""
+		clienti = tuple(self.clienti)
+		self.clienti.clear()
+		for ecran in clienti:
+			if not getattr(ecran, "suspended", True):
+				try:
+					ecran.changed((ecran.CHANGED_POLL,))
+				except Exception as exc:
+					print("[Iplocal]", type(exc).__name__)
+
+
+def _adresaTema(ecran):
+	global _ipTema
+	import sys
+	fundal = sys.modules.get("Components.HdsDateFundal")
+	if getattr(fundal, "interfataPornita", False):
+		import threading
+		if threading.current_thread() is not threading.main_thread():
+			return _citesteIp()
+		from Components.HdsStareRetea import urmaritor
+		retea = urmaritor()
+		if retea.citire is not None and retea.t_tic is not None:
+			return retea.stare().get("ip") or ""
+		if _ipTema is None:
+			_ipTema = _IpTema(fundal)
+		return _ipTema.citeste(ecran)
+	from Components.Converter.HdsCommon import net_default
+	return net_default()[1] or ""
+
+
 def nitroTemp(modul):
-	"""Adresa locala vine din fotografia retelei, inclusiv cand ruta lipseste."""
-	clasa = getattr(modul, "NitroTemp", None)
+	ipLocal(modul, "NitroTemp")
+
+
+def ipLocal(modul, nume):
+	"""Use the image network snapshot only for local IPv4, preserving sensor getters."""
+	clasa = getattr(modul, nume, None)
 	text = getattr(clasa, "text", None)
 	if not isinstance(text, property) or not callable(text.fget) or getattr(text.fget, "hdsIplocal", False):
 		return
 	def getText(ecran):
 		if getattr(ecran, "converter_arguments", None) != "Iplocal":
 			return text.fget(ecran)
-		from Components.Converter.HdsCommon import net_default
-		return net_default()[1] or ""
+		ip = _adresaTema(ecran)
+		return "IP : " + ip if ip and nume == "AglareServiceInfoEX" else ip
 	getText.hdsIplocal = True
 	clasa.getText = getText
 	clasa.text = property(getText, text.fset, text.fdel, text.__doc__)
 
 
 def flashOnline(modul):
-	"""Citirea versiunii se inchide sigur si nu tine interfata in asteptarea retelei."""
+	"""Version reading closes safely and does not keep interface waiting for network."""
 	clasa = getattr(modul, "flashimageonline", None)
 	vechi = getattr(clasa, "check_update", None)
 	if not callable(vechi) or getattr(vechi, "hdsVerificareRetea", False):
@@ -719,7 +969,7 @@ def flashOnline(modul):
 
 
 def weatherPlugin(modul):
-	"""Numarul locurilor reflecta lista reala, inclusiv dupa iesirea din configurare."""
+	"""Number of places reflects real list, including after exiting configuration."""
 	clasa = getattr(modul, "MSNWeatherPlugin", None)
 	for nume in ("__init__", "setupFinished"):
 		vechi = getattr(clasa, nume, None)
@@ -736,14 +986,14 @@ def weatherPlugin(modul):
 
 
 def mmPicons(modul):
-	"""Descarcarea nu mai livreaza progres sau rezultate catre ecranul inchis."""
+	"""Download no longer delivers progress or results to closed screen."""
 	import threading
 	clasa = getattr(modul, "MMarkPiconScreen", None)
 	vechi = getattr(clasa, "__init__", None)
 	if not callable(vechi) or getattr(vechi, "hdsDescarcareVie", False):
 		return
 	def init(ecran, *args, **kwargs):
-		# Reactorul se obtine pe firul interfetei, inainte sa porneasca descarcarea.
+		# Reactor is obtained on interface thread, before download starts.
 		from twisted.internet import reactor
 		ecran._hdsPiconsPrincipal = reactor.callFromThread
 		vechi(ecran, *args, **kwargs)
@@ -783,7 +1033,7 @@ _E2IPTV_BROWSER_SHA = "20dd773fce91b93316483c41d69676af934f657e4fa9e3f4c9b6381bf
 
 
 def e2iptvLab(modul):
-	"""Dosarul inregistrarilor nu depinde de un import local din alta ramura."""
+	"""Recordings folder does not depend on local import from another branch."""
 	import hashlib
 	import sys
 	ecran = sys.modules.get("Plugins.Extensions.E2iPTVLab.screen2")
@@ -813,9 +1063,9 @@ def e2iptvLab(modul):
 
 
 def freearhey(modul):
-	"""Tastele de navigare asteapta selectia listei fara sa inventeze un canal."""
-	# Unele versiuni aleg WQHD, desi pachetul contine numai HD/FHD.
-	# Folosim un fisier al aceluiasi plugin, fara sa-i schimbam fisierele.
+	"""Navigation keys wait for list selection without inventing a channel."""
+	# Some versions choose WQHD, although package contains only HD/FHD.
+	# We use a file from the same plugin, without changing its files.
 	import os
 	cale = getattr(modul, "skin_path", None)
 	if isinstance(cale, str) and not os.path.isfile(os.path.join(cale, "defaultListScreen.xml")):
@@ -859,31 +1109,46 @@ NOVALER_CITIRE_S = 10.0
 
 
 def novalerStore(_modul):
-	"""Iconitele categoriilor au termen si pe lucratorii pluginului nativ."""
+	"""Bound category and icon requests made by the native store's workers."""
 	from functools import wraps
+	from threading import current_thread, main_thread
 	from urllib.parse import parse_qs, urlsplit
 	import re
 	from requests import adapters
+	from requests.exceptions import ConnectTimeout
 	original = adapters.HTTPAdapter.send
 	if getattr(original, "hdsIconiteNovaler", False):
 		return
 
 	@wraps(original)
 	def trimite(self, request, stream=False, timeout=None, verify=True, cert=None, proxies=None):
+		if request.method != "GET" or request.body is not None or "/get/" not in request.url:
+			return original(self, request, stream=stream, timeout=timeout, verify=verify, cert=cert, proxies=proxies)
 		adresa = urlsplit(request.url)
-		fisiere = parse_qs(adresa.query).get("f", ()) if adresa.path == "/get/" else ()
-		if len(fisiere) == 1 and re.fullmatch(r"novalerstore/categories/icons/[0-9]+\.png", fisiere[0]):
+		fisiere = parse_qs(adresa.query, keep_blank_values=True).get("f", ()) if adresa.path == "/get/" else ()
+		fisier = fisiere[0] if len(fisiere) == 1 else ""
+		categorii = fisier == "novalerstore/categories/main2.json"
+		if categorii or re.fullmatch(r"novalerstore/categories/icons/[0-9]+\.png", fisier):
+			reia = categorii and timeout is None and current_thread() is not main_thread()
 			if timeout is None:
 				timeout = (NOVALER_CONECTARE_S, NOVALER_CITIRE_S)
 			elif isinstance(timeout, tuple) and len(timeout) == 2:
 				timeout = tuple(implicit if parte is None else parte for parte, implicit in
 					zip(timeout, (NOVALER_CONECTARE_S, NOVALER_CITIRE_S)))
+			# Only retry a failed connection, never replay a response or fan out icon retries.
+			if reia:
+				try:
+					return original(self, request, stream=stream, timeout=timeout, verify=verify, cert=cert, proxies=proxies)
+				except ConnectTimeout:
+					pass
 		return original(self, request, stream=stream, timeout=timeout, verify=verify, cert=cert, proxies=proxies)
 
 	trimite.hdsIconiteNovaler = True
 	adapters.HTTPAdapter.send = trimite
+
+
 def xmlUpdate(modul):
-	"""Pastreaza indexarea veche a motivelor socket, numai in extensia care o cere."""
+	"""Keep old indexing of socket reasons, only in extension that requests it."""
 	from functools import wraps
 	from socket import gaierror
 	from urllib.error import URLError
@@ -928,14 +1193,8 @@ def mizouRetea(modul):
 	_jurnal("Mizou1984Store: verificari de versiune pe lucrator:", numar)
 
 
-# IPAudioPro: nicio adaptare pe plugin (05.12.2026, QPP0512A). Pana atunci aici se invelea sessionstart-ul lui (ca sa puna la
-# loc alegerea Timeshift pe care o forteaza) si se rescria exemplul din /etc/enigma2/IPAudioPro.json. Licenta autorului (din
-# 02.12) nu da voie la modificari, iar regula e ca pluginurile altora nu le modificam; ramane numai _pregatesteIPaudio, care
-# pregateste imaginea (libswresample in proces) inainte de import, fara sa atinga pluginul.
-
-
 def ajutorPaginiObsidian(modul):
-	"""Paginile de aspect primesc sursele din initializatorul propriu al temei."""
+	"""Aspect pages receive sources from skin's own initializer."""
 	ajutor = getattr(modul, "addHelpSlots", None)
 	if not callable(ajutor):
 		return 0
@@ -962,7 +1221,7 @@ def ajutorPaginiObsidian(modul):
 
 
 def lcd4linux(modul):
-	"""LCD4linux: numarul canalului si ramele USB pe firul lor; o adaptare cazuta nu o opreste pe cealalta."""
+	"""LCD4linux: channel number and USB frames on their own thread; a failed adaptation does not stop the other."""
 	for adaptare in (lcd4linuxNumar, lcd4linuxRame):
 		try:
 			adaptare(modul)
@@ -970,19 +1229,63 @@ def lcd4linux(modul):
 			_jurnal("Extensions", "LCD4linux", adaptare.__name__, exc)
 
 
-# LCD1412A (forum 948, gobi2000, Amiko Viper 4K V10): LCD4linux leaga ramele foto USB Samsung SPF pe firul interfetei, la
-# pornire (SamsungStart), la 15 s cat rama lipseste si la fiecare minut (SamsungCheck din updateStatus). O rama inca in Mass
-# Storage e trecuta in Mini Monitor cu 2,5 s de somn si o bucla fara pauza de pana la 3 s (Photoframe.init_device), iar
-# verificarea cere numele ramei pe USB, cu termenul USB, de doua ori. Aici aceleasi functii ale pluginului merg pe un singur
-# fir de lucru: interfata nu asteapta USB-ul, iar pluginul vede rama legata la urmatorul desen (citeste SamsungDevice de fiecare
-# data). Pluginul ramane neschimbat; functiile se cauta dupa nume, deci un LCD4linux fara ele (o versiune facuta acasa) ramane
-# cum e. Ramele Pearl DPF (dpf.open, fara somn) raman ale pluginului.
+# LCD1412A (forum 948, gobi2000, Amiko Viper 4K V10): LCD4linux binds Samsung SPF USB photo frames on interface thread,
+# at boot (SamsungStart), at 15s while frame is missing and every minute (SamsungCheck from updateStatus). A frame still
+# in Mass Storage is moved to Mini Monitor with 2.5s sleep and a loop without pause up to 3s (Photoframe.init_device),
+# and verification requests frame name on USB, with USB term, twice. Here same plugin functions run on a single worker
+# thread: interface does not wait for USB, and plugin sees frame bound at next draw (reads SamsungDevice every time).
+# Plugin remains unchanged; functions searched by name, so an LCD4linux without them (home-made version) remains as
+# is. Pearl DPF frames (dpf.open, no sleep) remain the plugin's.
 LCD4LINUX_FIR = "HdsLcd4linuxRama"
-LCD4LINUX_PAUZA_CAUTARE = 0.05		# secunde intre doua cautari USB in bucla trecerii din Mass Storage, numai pe firul nostru
+LCD4LINUX_PAUZA_CAUTARE = 0.05		# Seconds between two USB searches in Mass Storage transition loop, only on our thread.
+
+
+def _urmaresteInitializareaSPF(photoframe):
+	"""Record the first monitor handshake per bus, outside the UI thread."""
+	import threading
+	initializare = getattr(photoframe, "frame_init", None)
+	if not callable(initializare) or getattr(initializare, "_hds_fir", False):
+		return
+	try:
+		from Components.SystemInfo import SystemInfo
+		if SystemInfo.get("machinebuild") != "viper4k":
+			return
+		from Components.HdsPaznic import scrieRandCaderi
+	except ImportError:
+		return
+	vazute = set()
+
+	def frame_init(dev, *args, **kwargs):
+		bus = getattr(dev, "bus", None)
+		if (threading.current_thread().name != LCD4LINUX_FIR or not isinstance(bus, int) or bus in vazute or
+				getattr(dev, "idVendor", None) != 0x04e8 or getattr(dev, "idProduct", None) != 0x2034):
+			return initializare(dev, *args, **kwargs)
+		vazute.add(bus)
+		# Keep one pair per bus and boot, independent of the shutdown watchdog's marker.
+		def noteaza(pas, faza):
+			try:
+				return scrieRandCaderi("LCD4linux SPF 04e8:2034 bus=%d frame_init %s" % (bus, faza),
+					pas, cale_semn="/tmp/hds-spf-%d-%s.semn" % (bus, pas))
+			except Exception as exc:
+				_jurnal("LCD4linux", "SPF", exc)
+				return False
+
+		if not noteaza("start", "start"):
+			return initializare(dev, *args, **kwargs)
+		try:
+			rezultat = initializare(dev, *args, **kwargs)
+		except Exception as exc:
+			noteaza("end", type(exc).__name__)
+			raise
+		noteaza("end", "ok")
+		return rezultat
+
+	frame_init._hds_fir = True
+	photoframe.frame_init = frame_init
 
 
 def lcd4linuxRame(modul):
-	"""getSamsungDevice si SamsungCheck ale pluginului pe firul HdsLcd4linuxRama; intoarce True cand sunt agatate."""
+	"""getSamsungDevice and SamsungCheck of plugin on HdsLcd4linuxRama thread; returns True when hooked."""
 	import threading
 	import time
 	legare = getattr(modul, "getSamsungDevice", None)
@@ -994,7 +1297,7 @@ def lcd4linuxRame(modul):
 
 	def lucreaza(cuVerificare):
 		try:
-			# verificarea pluginului pune singura rama pierduta pe None; atunci o cautam din nou, tot aici
+			# Plugin verification sets lost frame to None; then we search for it again, here too.
 			if cuVerificare and not verificare():
 				return
 			legare()
@@ -1005,12 +1308,12 @@ def lcd4linuxRame(modul):
 				stare["fir"] = None
 
 	def porneste(cuVerificare):
-		"""Un singur fir odata: cat lucreaza, cererile noi (ceasul de 15 s, minutul) nu mai pornesc altul."""
+		"""One thread at a time: while working, new requests (15s clock, minute) do not start another."""
 		with lacat:
 			if stare["fir"] is not None:
 				return False
 			fir = threading.Thread(target=lucreaza, args=(cuVerificare,), name=LCD4LINUX_FIR)
-			fir.daemon = True		# nu tine repornirea interfetei
+			fir.daemon = True		# Does not hold interface reboot.
 			stare["fir"] = fir
 		try:
 			fir.start()
@@ -1029,7 +1332,7 @@ def lcd4linuxRame(modul):
 	modul.getSamsungDevice = getSamsungDevice
 	if callable(verificare):
 		def SamsungCheck():
-			# pentru plugin "nimic de facut acum": verificarea si legarea din nou se fac pe fir
+			# For plugin "nothing to do now": verification and rebinding are done on thread.
 			porneste(True)
 			return False
 
@@ -1037,10 +1340,11 @@ def lcd4linuxRame(modul):
 		modul.SamsungCheck = SamsungCheck
 
 	photoframe = getattr(modul, "Photoframe", None)
+	_urmaresteInitializareaSPF(photoframe)
 	cautare = getattr(photoframe, "find_device", None)
 	if callable(cautare) and not getattr(cautare, "_hds_fir", False):
 		def find_device(*args, **kwargs):
-			# bucla din init_device intreaba USB-ul fara pauza pana la 3 s; pe firul nostru, cu o pauza mica intre intrebari
+			# Loop in init_device asks USB without pause up to 3s; on our thread, with a small pause between questions.
 			if threading.current_thread().name == LCD4LINUX_FIR:
 				time.sleep(LCD4LINUX_PAUZA_CAUTARE)
 			return cautare(*args, **kwargs)
@@ -1051,7 +1355,7 @@ def lcd4linuxRame(modul):
 
 
 def lcd4linuxNumar(modul):
-	"""Numarul serviciului curent vine din acelasi motor ca afisajul si pagina sa web."""
+	"""Current service number comes from same engine as display and its web page."""
 	original = getattr(modul, 'getNumber', None)
 	if not callable(original) or getattr(original, '_hds_numar', False):
 		return
@@ -1071,8 +1375,8 @@ def lcd4linuxNumar(modul):
 					return valoare
 		except (ImportError, AttributeError, TypeError, RuntimeError):
 			pass
-		# LCN0412A (AS422, Duo2 cu 13.402 servicii): numaratoarea pluginului, cu acelasi rezultat, dintr-un index tinut minte
-		# (Components/HdsNumarCanalPlugin.py), nu din toate buchetele la fiecare apel; functia lui numai unde indexul nu merge
+		# LCN0412A (AS422, Duo2 with 13.402 services): plugin countdown, with the same result, from a remembered index
+		# (Components/HdsNumarCanalPlugin.py), not from all bouquets at every call; its function only where the index doesn't work
 		try:
 			from Components.HdsNumarCanalPlugin import numarCaInBuchete
 		except Exception:
@@ -1083,18 +1387,18 @@ def lcd4linuxNumar(modul):
 	modul.getNumber = numar
 
 
-# HLB0312A (HDD0312A, proba B2 pe .129): E2iPlayer bufereaza din fabrica live HLS (config.plugins.iptvplayer.
-# buforowanie_m3u8 = Da) si cere pentru buffer ~1,5 GB liberi in bufferingPath (sau in /tmp, unde il muta singur cand nu
-# vede disc); pe receptoarele fara disc, pornite din memoria interna, canalul nu porneste. Cu bufferul oprit canalul merge
-# direct (exteplayer3, sub 6 s). Adaptarea: numai cand omul n-a ales nimic (valoarea din fabrica) si locul bufferului nu are
-# BUFFER_HLS_MB liberi, bufferul HLS se opreste PENTRU ACEASTA PORNIRE (in memorie): nu se scrie in setari, iar daca
-# meniul pluginului salveaza fara ca omul sa fi schimbat randul, alegerea de sesiune nu devine preferinta. Descarcarile
-# si celelalte setari ale pluginului raman neatinse; cu disc potrivit, bufferul ramane.
+# HLB0312A (HDD0312A, test B2 on .129): E2iPlayer buffers live HLS by default (config.plugins.iptvplayer.
+# buforowanie_m3u8 = Yes) and requests ~1.5 GB free in bufferingPath (or in /tmp, where it moves it itself when it
+# doesn't see disk); on receivers without disk, booted from internal memory, channel doesn't start. With buffer off,
+# channel works directly (exteplayer3, under 6s). Adaptation: only when user hasn't chosen anything (factory value) and buffer
+# location doesn't have BUFFER_HLS_MB free, HLS buffer turns off FOR THIS BOOT (in memory): not written to settings,
+# and if plugin menu saves without user having changed the row, session choice doesn't become preference. Downloads
+# and other plugin settings remain untouched; with suitable disk, buffer remains.
 BUFFER_HLS_MB = 1536
 
 
 def _locLiberMb(cale):
-	"""MB liberi pe partitia cailor `cale` (primul parinte care exista; legaturile moarte se urca), None daca nu se stie"""
+	"""Free MB on the partition of paths `cale` (first parent that exists; dead links go up), None if unknown"""
 	import os
 	cale = cale or "/"
 	while cale and not os.path.isdir(cale) and os.path.dirname(cale.rstrip("/")) != cale:
@@ -1112,7 +1416,7 @@ def _exista(cale):
 
 
 def e2iplayer(_modul, config=None, liber=None, exista=None):
-	"""E2iPlayer: live HLS direct, fara bufferul pe disc, cand nu e loc pentru el si omul n-a ales singur (HLB0312A)"""
+	"""E2iPlayer: live HLS direct, without disk buffer, when no space for it and user hasn't chosen (HLB0312A)."""
 	if config is None:
 		from Components.config import config
 	liber = _locLiberMb if liber is None else liber
@@ -1124,20 +1428,20 @@ def e2iplayer(_modul, config=None, liber=None, exista=None):
 		_jurnal("E2iPlayer", "fara config.plugins.iptvplayer.buforowanie_m3u8; nimic schimbat")
 		return
 	if rand.saved_value is not None or rand.value is not True:
-		return          # omul a ales (Da sau Nu) sau bufferul e deja oprit
+		return          # User has chosen (Yes or No) or buffer is already off.
 
 	def valoare(nume, implicit):
 		try:
 			return getattr(setari, nume).value or implicit
 		except (AttributeError, KeyError):
 			return implicit
-	# locul in care bufereaza pluginul: bufferingPath cand dosarul exista (discul), altfel TmpDir (acolo il muta singur
-	# cand nu gaseste dosarul sau discul; /hdd mort pe receptoarele fara disc)
+	# Location where plugin buffers: bufferingPath when folder exists (disk), otherwise TmpDir (where it moves it itself
+	# when it doesn't find folder or disk; /hdd dead on receivers without disk).
 	cale = valoare("bufferingPath", "")
 	efectiv = cale if exista(cale) else valoare("TmpDir", "/tmp/")
 	mb = liber(efectiv)
 	if mb is not None and mb >= BUFFER_HLS_MB:
-		return          # bufferul are loc: ramane cum l-a lasat pluginul
+		return          # Buffer has space: remains as plugin left it.
 	rand.value = False
 	rand.hdsSesiune = True
 
@@ -1149,13 +1453,13 @@ def e2iplayer(_modul, config=None, liber=None, exista=None):
 
 	def save():
 		if getattr(rand, "hdsSesiune", False) and rand.value is False:
-			rand.saved_value = None      # alegerea de sesiune nu devine preferinta omului
+			rand.saved_value = None      # Session choice does not become user preference.
 			return
 		salveaza()
 	rand.save = save
 	if renunta is not None:
 		def cancel():
-			# EXIT din meniul pluginului reia valoarea salvata (din fabrica Da); alegerea de sesiune ramane
+			# EXIT from plugin menu resumes saved value (factory Yes); session choice remains.
 			sesiune = getattr(rand, "hdsSesiune", False)
 			renunta()
 			if sesiune and rand.saved_value is None:
@@ -1167,7 +1471,7 @@ def e2iplayer(_modul, config=None, liber=None, exista=None):
 
 
 def _oaweatherSkin(text):
-	"""Desparte casetele suprapuse ale zilei si datei, in dreptunghiul lor comun."""
+	"""Separate overlapping day and date boxes in their common rectangle."""
 	from xml.etree import ElementTree as ET
 	root = ET.fromstring(text)
 	perechi = {}
@@ -1210,7 +1514,7 @@ def _oaweatherSkin(text):
 
 
 def oaweather(modul):
-	"""Compatibilitate in memorie; fisierele originale ale pluginului raman intacte."""
+	"""Memory compatibility; original plugin files remain intact."""
 	import sys
 	source = sys.modules.get("Components.Sources.OAWeather")
 	cls = getattr(source, "OAWeather", None)
@@ -1230,7 +1534,178 @@ def oaweather(modul):
 	helper.loadSkin = loadSkin
 
 
+def _soundStreamMuteTV(self, mute=True):
+	"""Stop only the TV decoder. The HiSilicon mixer also feeds ALSA commentary."""
+	import threading
+	if not getattr(self, "session", None) or (mute and getattr(self, "closing", False)):
+		return
+	nav = self.session.nav
+	if threading.current_thread() is not threading.main_thread():
+		nav.getEventLoop().run_in_mainloop(_soundStreamMuteTV, self, mute)
+		return
+
+	state = getattr(self, "_hdsStoppedTV", None)
+	if not mute and state is None:
+		return
+	ref = nav.getCurrentlyPlayingServiceReference()
+	started = getattr(nav, "hdsServiciuPornitLa", None)
+	label = self.get("tv_status")
+	try:
+		if mute:
+			if not ref or (state and state[:2] == (ref, started)):
+				return
+			import os
+			import fcntl
+			text = state[2] if state else getattr(label, "getText", lambda: _("TV"))()
+			if not getattr(self, "_hdsRestoreOnClose", False):
+				self.onClose.append(lambda: _soundStreamMuteTV(self, False))
+				self._hdsRestoreOnClose = True
+			# Renaming audio0 cannot affect the decoder's already open descriptor.
+			fd = os.open("/dev/dvb/adapter0/audio0", os.O_RDWR | os.O_NONBLOCK)
+			try:
+				fcntl.ioctl(fd, 0x6f01)  # AUDIO_STOP
+				self._hdsStoppedTV = (ref, started, text)
+			finally:
+				os.close(fd)
+			if label is not None:
+				label.setText(_("TV") + " · " + _("Sunet oprit"))
+		else:
+			# Stop and close can both fire. Never retune after a zap or standby.
+			self._hdsStoppedTV = None
+			if ref and state[:2] == (ref, started):
+				try:
+					if nav.playService(ref, forceRestart=True):
+						self._hdsStoppedTV = state
+						_jurnal("SoundStream", "TV restart failed")
+						return
+				except Exception:
+					self._hdsStoppedTV = state
+					raise
+			if label is not None:
+				label.setText(state[2])
+	except Exception as exc:
+		_jurnal("SoundStream", "muteTV", exc)
+
+
+def soundStream(modul):
+	from Components.HdsSetariSunet import esteHisilicon
+	screen = getattr(modul, "SoundStreamScreen", None)
+	if callable(getattr(screen, "muteTV", None)) and esteHisilicon():
+		screen.muteTV = _soundStreamMuteTV
+		# Older installations may still load the temporary session-start adapter.
+		screen._hds_compat_mute = True
+
+
+def _rezervaEpg(enc_text, source, dest):
+	"""Retry one URL-encoded chunk using the JSON endpoint of the same provider."""
+	import json
+	from urllib.parse import urlencode, unquote
+	from urllib.request import urlopen
+
+	query = urlencode({"client": "dict-chrome-ex", "sl": source, "tl": dest, "q": unquote(enc_text)})
+	with urlopen("https://clients5.google.com/translate_a/t?" + query, timeout=3) as response:
+		data = json.loads(response.read(65536))
+	# Automatic detection returns [[translation, language]], explicit source [translation].
+	if isinstance(data, list) and len(data) == 1:
+		item = data[0]
+		if isinstance(item, list) and item:
+			item = item[0]
+		if isinstance(item, str) and item.strip():
+			return item
+	raise ValueError("Missing EPG translation")
+
+
+def epgTranslator(modul):
+	"""Keep the extension's chunking, language choices and successful translations."""
+	part = getattr(modul, "PART_translate", None)
+	translate = getattr(modul, "DO_translation", None)
+	if not callable(part) or not callable(translate) or getattr(part, "_hds_epg", False):
+		return
+
+	def chunk(enc_text, source, dest):
+		if not enc_text:
+			return part(enc_text, source, dest)
+		try:
+			failed, value = part(enc_text, source, dest)
+			if not failed and isinstance(value, str) and value.strip():
+				return False, value
+		except Exception:
+			pass
+		try:
+			return False, _rezervaEpg(enc_text, source, dest)
+		except Exception as exc:
+			_jurnal("EPGTranslator", "JSON", type(exc).__name__)
+			return True, ""
+
+	def message(text, source, dest):
+		result = translate(text, source, dest)
+		# The extension appends its failure marker even after successful chunks.
+		# Return a single line so that the EPG parser cannot cache a partial event.
+		if not text.strip():
+			return result
+		failed = not result or not result.strip() or result.endswith("...unable to translate")
+		separator = getattr(modul, "sepline", "")
+		if not failed and separator and text.startswith(separator + "\n"):
+			# The two translated separators must agree, but can change length.
+			marker, _newline, body = result.partition("\n")
+			if text.rstrip().endswith("\n" + separator) and body.endswith("\n" + marker):
+				# The extension strips the final newline from title-only events.
+				result += "\n"
+				body += "\n"
+			failed = not marker.startswith("*") or "\n" + marker + "\n" not in body
+		if failed:
+			return _("Traducerea nu a reușit. Încearcă din nou mai târziu.")
+		return result
+
+	chunk._hds_epg = True
+	modul.PART_translate = chunk
+	modul.DO_translation = message
+
+
+def _aioCatalog(catalog):
+	original = catalog.command_for
+	if getattr(original, "_hds_fos", False):
+		return
+
+	def command_for(key, plugin_path):
+		command = original(key, plugin_path)
+		if key != "footonsat":
+			return command
+		import posixpath
+		import shlex
+		script = posixpath.join(plugin_path, "install_feed_package.sh")
+		if command != "/bin/sh %s enigma2-plugin-extensions-footonsat" % shlex.quote(script):
+			return command
+		# AIO returns 4 only for an absent package. Keep refresh and install errors.
+		return command + (' || { rc=$?; [ "$rc" = 4 ] || exit "$rc"; '
+			'python3 -EsB /usr/lib/enigma2/python/Components/HdsFootOnSat.py; }')
+
+	command_for._hds_fos = True
+	catalog.command_for = command_for
+
+
+def panelAIO(modul):
+	"""Defer catalog access until the panel opens. No download runs in the UI process."""
+	main = getattr(modul, "main", None)
+	if not callable(main) or getattr(main, "_hds_fos", False):
+		return
+
+	def openPanel(*args, **kwargs):
+		try:
+			from importlib import import_module
+			_aioCatalog(import_module("Plugins.SystemPlugins.PanelAIO.data.catalog"))
+		except Exception as exc:
+			_jurnal("PanelAIO", exc)
+		return main(*args, **kwargs)
+
+	openPanel._hds_fos = True
+	modul.main = openPanel
+
+
 ADAPTARI = {
+	("Extensions", "SoundStream"): soundStream,
+	("Extensions", "EPGTranslator"): epgTranslator,
+	("SystemPlugins", "PanelAIO"): panelAIO,
 	("Extensions", "NovalerStore"): novalerStore,
 	("Extensions", "OAWeather"): oaweather,
 	("Extensions", "IPTVPlayer"): e2iplayer,
@@ -1254,7 +1729,7 @@ ADAPTARI = {
 
 
 def dupaImport(categorie, nume, modul):
-	"""Chemata din PluginComponent dupa importul pluginului categorie/nume. Nu arunca; intoarce modulul primit."""
+	"""Called from PluginComponent after importing category/name plugin. Do not throw; returns received module."""
 	adaptare = ADAPTARI.get((categorie, nume))
 	if adaptare is not None and modul is not None:
 		try:

@@ -24,8 +24,8 @@
  *
  * FIRUL CARE CHEAMA NU ASTEAPTA: randul se formeaza pe stiva si intra intr-o teava neblocanta (sub PIPE_BUF, deci intreg
  * sau deloc); cand teava e plina randul se numara ca pierdut si se spune intr-un rand AVERT la urmatoarea scriere
- * reusita. Un fir separat (pornit la primul rand, desprins) muta randurile in fisiere, le trece pe disc (fdatasync, ca
- * sa ramana si dupa o repornire facuta de paznic) si roteste fisierele, numai la capat de rand. Un fisier sters de
+ * reusita. Un fir separat (pornit la primul rand, desprins) muta randurile in fisiere, le trece pe disc (fdatasync pe loc
+ * la AVERT si EROARE, ca sa ramana si dupa o repornire facuta de paznic; INFO, cel mult ~35 s mai tarziu, de catre nucleu) si roteste fisierele, numai la capat de rand. Un fisier sters de
  * mana (Jurnalele sistemului) se face din nou la randul urmator.
  *
  * Scris de la zero pentru imaginea HD Satelit; firul de scriere urmeaza lib/dvb/hdsurmamotor.cpp.

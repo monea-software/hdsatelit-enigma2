@@ -2,50 +2,55 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsCalitateImagine.py: „Calitatea imaginii” si „Ieșire HDR”. O singura logica pentru ecranul de pe televizor
-# (Screens/HdsCalitateImagine.py), pagina web (HdsWebControl/calitate_imagine_web.py) si probele de pe PC.
+# HdsCalitateImagine.py: "Picture quality" and "HDR output". A single logic for the TV screen
+# (Screens/HdsCalitateImagine.py), web page (HdsWebControl/calitate_imagine_web.py) and PC tests.
 #
-# BLOCUL DE CALITATE AL PLACII (HiSilicon, /proc/msp/pq). Driverul primeste comenzi text, cate una pe scriere, si arata
-# starea la citire. Comenzile folosite aici, numai din lista alba (comandaPermisa):
-#   bright|contrast|hue|satu <0..100>            culorile (luminozitate, contrast, nuanta, saturatie); 50 = din fabrica;
-#                                                schimba si stratul grafic, adica si meniurile
-#   sharp|tnr|snr|db|dm|dci|acm <0..100>         taria unui modul (dci = contrastul adaptiv, acm = culorile)
-#   sharp|tnr|snr|db|dm|dci|acm enable|disable   modulul pornit sau oprit (alegerea e a tuturor canalelor)
-#   sharp|tnr|snr|db|dci|acm demoon|demooff, all demooff, demomode fixr|fixl   comparatia pe jumatate de ecran
-# Al doilea cuvant care nu e enable, disable, demoon sau demooff e citit de driver ca numar („tnr off” pune taria 0),
-# iar scrierea intoarce succes si pentru o comanda respinsa: de aceea lista alba si citirea inapoi dupa scriere.
-# Driverul nu pastreaza nimic peste o repornire (porneste cu 50 si cu modulele pornite), iar tariile sunt aceleasi
-# pentru toate canalele: profilurile se scriu la fiecare schimbare a profilului (diferenta fata de ce e in driver).
-# Placa alege singura, dupa latimea sursei, ce module lucreaza: pe SD toate; pe HD blocurile, contururile si zgomotul
-# din cadru raman oprite oricat le-ai porni; pe 4K zgomotul in timp e nedovedit. Un modul oprit de placa se citeste
-# „off” desi alegerea e „pornit”: citirea inapoi compara pornit/oprit numai la modulele pe care placa le lasa.
+# BOARD QUALITY BLOCK (HiSilicon, /proc/msp/pq; the same commands through /dev/hi_pq on boards without that file,
+# HdsProfilCuloare.DriverNod). The driver receives text commands, one per write, and shows the
+# status on read. Commands used here, only from the whitelist (comandaPermisa):
+#   bright|contrast|hue|satu <0..100> colors (brightness, contrast, hue, saturation); 50 = factory; also changes the
+#                                                graphic layer, i.e., the menus too
+#   sharp|tnr|snr|db|dm|dci|acm <0..100> strength of a module (dci = adaptive contrast, acm = colors)
+#   sharp|tnr|snr|db|dm|dci|acm enable|disable module on or off (the choice applies to all channels)
+#   sharp|tnr|snr|db|dci|acm demoon|demooff, all demooff, demomode fixr|fixl half-screen comparison The second
+# word that is not enable, disable, demoon or demooff is read by the driver as a number ("tnr off" sets strength 0),
+# and the write returns success even for a rejected command: hence the whitelist and reading back after writing.
+# The driver keeps nothing across a reboot (starts with 50 and modules on), and strengths are the same for all
+# channels: profiles are written at every profile change (difference from what is in the driver). The board chooses
+# by itself, based on source width, which modules work: on SD all; on HD blocks, contours and frame noise remain
+# off no matter how much you turn them on; on 4K temporal noise is unproven. A module turned off by the board
+# reads "off" even if the choice is "on": reading back compares on/off only for modules the board allows.
 #
-# PROFILURILE: clasa canalului dupa latimea video (<= 720 SD, <= 1920 HD, mai mare 4K, aceleasi praguri ca driverul) x
-# felul imaginii trimise la televizor (SDR, HDR10, HLG: iesirea HDR aleasa, iar la „Automat” gama canalului). Profilul
-# se alege la evVideoSizeChanged si evVideoGammaChanged (gama vine putin dupa) si se scrie numai cand se schimba. Fara
-# imagine (radio) nu se scrie nimic. Cu „Reglajele după canal” pe Nu se scriu valorile din fabrica.
+# PROFILES: channel class by video width (<= 720 SD, <= 1920 HD, larger 4K, same thresholds as the driver) x type of
+# image sent to TV (SDR, HDR10, HLG: chosen HDR output, and at "Auto" the channel gamut). The profile is chosen at
+# evVideoSizeChanged and evVideoGammaChanged (gamut comes shortly after) and is written only when it changes. Without
+# image (radio) nothing is written. With "Settings by channel" on No, factory values are written.
 #
-# IESIREA HDR (/proc/stb/video/hdmi_hdrtype): textul il citeste programul platformei la fiecare pornire de canal
-# (auto = dupa canal, hdr10, hlg, none = SDR; gol sau alt text = SDR). Se scrie la pornire si la fiecare pornire de
-# canal
-# daca s-a schimbat (alt televizor, mod video SD), iar alegerea noua reporneste canalul si se intreaba pe televizor.
-# Numai pe receptoarele unde fisierul exista fara lista de alegeri (pe celelalte, randul „HDR type” e in Setari > Video)
-# si numai alegerile pe care televizorul le declara (/proc/msp/disp1, apoi /proc/msp/hdmi0_sink). hdmi_colorimetry nu se
-# atinge (e a „Culorilor pe HDMI”, Components/VideoOutput.py).
-# DRUMUL ZAP-ULUI: la evStart (inaintea acordarii: orice milisecunda aici intarzie comanda catre tuner) nu se
-# citeste nimic din /proc/msp. Ce declara televizorul (disp1, hdmi0_sink) se tine minte; la evStart textul HDR se
-# scrie din televizorul tinut minte si din modul video citit pe loc (/proc/stb, direct), de obicei acelasi text, deci
-# nimic de scris. Televizorul se citeste din nou pe un fir, abia dupa LINISTE_TV_S fara zap (cel mult o data la
-# INTERVAL_TV_S): un text nou (alt televizor) se scrie de acolo si se vede de la canalul urmator; ecranele si pagina
-# (alegeriHdr) il citesc oricum pe loc.
-# Inainte, cele doua citiri pe firul enigma2 (prin HdsProcFundal, cel mult 0,2 s fiecare) au tinut ascultatorul
-# 56-611 ms pe receptorul de proba.
-# In sesiunea interfetei, capabilitatea, televizorul si modul sunt pregatite impreuna pe un singur lucrator.
-# Navigation amana prima redare pana la predarea fotografiei pe UI. La eroare ramane iesirea deja a driverului,
-# redarea continua si verificarea se reia. Schimbarea modului invalideaza fotografia; recitirea TV ramane dupa liniste.
-# Instantele autonome, fara integrarea sesiunii, pastreaza citirea sincrona.
+# COLOR PROFILE (Components/HdsProfilCuloare.py): Standard = the receiver as from the factory, Mild / Improved = our own
+# profile on top of its table, on SDR channels, with "Settings by channel" on. It adds to the profile values above, does
+# not replace them.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il incarca fara receptor.
+# HDR OUTPUT (/proc/stb/video/hdmi_hdrtype): the platform program reads the text at every channel startup (auto
+# = by channel, hdr10, hlg, none = SDR; empty or other text = SDR). It is written at startup and at every channel
+# startup
+# if it changed (different TV, SD video mode), and the new choice restarts the channel and queries the TV. Only
+# on receivers where the file exists without a list of choices (on others, the "HDR type" row is in Settings > Video)
+# and only choices the TV declares (/proc/msp/disp1, then /proc/msp/hdmi0_sink). hdmi_colorimetry is not touched (it
+# belongs to "HDMI Colors", Components/VideoOutput.py). ZAP
+# PATH: at evStart (before tuning: any millisecond here delays the command to the tuner) nothing is read
+# from /proc/msp.. What the TV declares (disp1, hdmi0_sink) is remembered; at evStart the HDR text is written
+# from the remembered TV and from the video mode read on the spot (/proc/stb, direct), usually the same text, so
+# nothing to write. The TV is read again on a thread, only after LINISTE_TV_S without zap (at most once
+# every INTERVAL_TV_S): a new text (different TV) is written from there and seen from the next channel; screens
+# and page (alegeriHdr) read it on the
+# spot anyway. Before, the two reads on thread enigma2 (via HdsProcFundal, at most 0,2 s each) kept the
+# listener 56-611 ms on the test
+# receiver. In the interface session, capability, TV and mode are prepared together on a single worker.
+# Navigation delays first playback until the photo is handed to the UI. On error, the driver's output remains,
+# playback continues and verification resumes. Changing the mode invalidates the photo; TV re-reading remains after silence.
+# Autonomous instances, without session integration, keep synchronous reading.
+#
+# The file imports nothing from enigma2 on load: PC tests load it without a receiver.
 
 import os
 import errno
@@ -61,22 +66,24 @@ CALE_DISP = "/proc/msp/disp1"
 CALE_SINK = "/proc/msp/hdmi0_sink"
 CALE_MOD_VIDEO = "/proc/stb/video/videomode"
 
-MAX_COMANDA = 250          # driverul primeste sub 256 de octeti
+MAX_COMANDA = 250          # the driver receives under 256 bytes
 FABRICA = 50
 PAS = 5
 VALORI = tuple(range(0, 101, PAS))
-SECUNDE_COMPARATIE = 60    # comparatia pornita din web se opreste singura
-SECUNDE_INCERCARE = 180    # valorile incercate din web, nepastrate, revin singure
-SECUNDE_INTREBARE = 20     # intrebarea dupa o iesire HDR noua (ca in Setari > Video)
-LINISTE_TV_S = 10.0        # televizorul se citeste din nou abia dupa atatea secunde fara zap (nu langa zap)
-INTERVAL_TV_S = 60.0       # si cel mult o data in atatea secunde
+SECUNDE_COMPARATIE = 60    # comparison started from web stops itself
+SECUNDE_INCERCARE = 180    # values tried from web, not kept, revert themselves
+SECUNDE_ALTERNARE = 2.5    # "Comparison" of the color profile: so long on each of the two, by turns; the eye forgets the
+TURE_ALTERNARE = 6         # first one when the change comes slower
+SECUNDE_INTREBARE = 20     # query after a new HDR output (as in Settings > Video)
+LINISTE_TV_S = 10.0        # TV is read again only after so many seconds without zap (not near zap)
+INTERVAL_TV_S = 60.0       # and at most once in so many seconds
 
 CULOARE = "culoare"
 MODUL = "modul"
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -89,7 +96,7 @@ def _t(text):
 		return text
 
 
-# (cheia setarii, comanda driverului, sectiunea din /proc/msp/pq, fel, eticheta, descrierea)
+# (setting key, driver command, section in /proc/msp/pq, type, label, description)
 REGLAJE = (
 	("luminozitate", "bright", "brightness", CULOARE, N_("Luminozitate"),
 		N_("Cât de luminoasă e imaginea. Schimbă și meniurile.")),
@@ -118,13 +125,13 @@ CHEI = tuple(r[0] for r in REGLAJE)
 REGLAJ = dict((r[0], r) for r in REGLAJE)
 CULORI = tuple(r[0] for r in REGLAJE if r[3] == CULOARE)
 MODULE = tuple(r[0] for r in REGLAJE if r[3] == MODUL)
-# modulele care au comparatia pe jumatate de ecran in driver (contururile si culorile de baza nu au)
+# modules that have half-screen comparison in the driver (contours and base colors do not)
 CU_COMPARATIE = ("claritate", "zgomot", "zgomot_cadru", "blocuri", "contrast_adaptiv", "culori")
 
 CLASE = (("sd", N_("SD")), ("hd", N_("HD")), ("uhd", N_("4K")))
 DINAMICI = (("sdr", "SDR"), ("hdr10", "HDR10"), ("hlg", "HLG"))
 PROFILURI = tuple("%s_%s" % (c, d) for c, n in CLASE for d, m in DINAMICI)
-# ce reglaje lucreaza pe fiecare clasa (citit pe receptor: pe HD placa tine db, dm si snr oprite)
+# which settings work on each class (read on receiver: on HD the board keeps db, dm and snr off)
 PE_CLASA = {
 	"sd": CHEI,
 	"hd": CULORI + ("claritate", "zgomot", "contrast_adaptiv", "culori"),
@@ -138,18 +145,18 @@ IESIRI_HDR = (
 	("none", N_("Oprită (SDR)")),
 )
 HDR_IMPLICIT = "auto"
-# moduri video in care placa nu trimite HDR (afisajele SD)
+# video modes in which the board does not send HDR (SD displays)
 MODURI_SD = ("576i", "576p", "480i", "480p", "pal", "ntsc")
 
 _RX_COMANDA = re.compile(
 	r"(?:(?:bright|contrast|hue|satu) (?:\d|[1-9]\d|100)"
 	r"|(?:sharp|tnr|snr|db|dm|dci|acm) (?:\d|[1-9]\d|100|enable|disable)"
 	r"|(?:sharp|tnr|snr|db|dci|acm|all) (?:demoon|demooff)"
-	r"|demomode (?:fixr|fixl))")
+	r"|demomode (?:fixr|fixl)|mode (?:debug|normal))")
 
 
 def comandaPermisa(comanda):
-	"""True numai pentru comenzile din lista alba (vezi capul fisierului), scrise exact."""
+	"""True only for commands from the whitelist (see file header), written exactly."""
 	return bool(comanda) and len(comanda) < MAX_COMANDA and _RX_COMANDA.fullmatch(comanda) is not None
 
 
@@ -158,15 +165,15 @@ def _jurnal(text):
 
 
 def _inFir(functie):
-	"""functie pe un fir daemon (citirile televizorului de dupa evStart); probele de pe PC o ruleaza pe loc"""
+	"""function on a daemon thread (TV reads after evStart); PC tests run it on the spot"""
 	t = threading.Thread(target=functie, name="HdsCalitateImagineTv")
 	t.daemon = True
 	t.start()
 
 
 def _procFundal(functie, *argumente):
-	# fisierele driverului (/proc/msp, /proc/hisi), citite de pe firul principal: prin firul de fundal
-	# (Components/HdsProcFundal.py); fara modul (probele de pe PC), direct
+	# driver files (/proc/msp, /proc/hisi), read from the main thread: via background thread
+	# (Components/HdsProcFundal.py); without module (PC tests), directly.
 	try:
 		from Components import HdsProcFundal
 	except Exception:
@@ -183,7 +190,7 @@ def _citesteText_direct(cale):
 
 
 def _citesteText(cale):
-	"""Ca _citesteText_direct; fisierele driverului (/proc/msp, /proc/hisi) le citeste pe firul de fundal."""
+	"""Like _readText_direct; driver files (/proc/msp, /proc/hisi) are read on the background thread."""
 	return _procFundal(_citesteText_direct, cale)
 
 
@@ -197,7 +204,7 @@ def _scrieText(cale, text):
 		return False
 
 
-# ---------------------------------------------------------------- citirea textelor driverului
+# ---------------------------------------------------------------- reading driver texts
 
 def _camp(text, cheie):
 	m = re.search(r"(?:^|\s)%s\s*:\s*(\S+)" % re.escape(cheie), text or "", re.M)
@@ -205,7 +212,7 @@ def _camp(text, cheie):
 
 
 def clasaDupaLatime(latime):
-	"""sd / hd / uhd dupa latimea imaginii (pragurile driverului), None fara imagine."""
+	"""sd / hd / uhd based on image width (driver thresholds), None if no image."""
 	try:
 		latime = int(latime)
 	except (TypeError, ValueError):
@@ -220,14 +227,14 @@ def clasaDupaLatime(latime):
 
 
 def _clasaSursei(text):
-	"""clasa din randul „Source : HD(1920*1080)” al driverului (latimea dintre paranteze), sau None"""
+	"""class from the driver's "Source : HD(1920*1080)" row (width in parentheses), or None."""
 	m = re.search(r"Source\s*:\s*\w*\((\d+)\s*\*\s*(\d+)\)", text or "")
 	return clasaDupaLatime(m.group(1)) if m else None
 
 
 def citestePq(text):
-	"""Starea din /proc/msp/pq: {"culori": {cheie: n}, "module": {cheie: {"pornit", "tarie", "demo"}}, "sursa": clasa},
-	numai ce se gaseste in text; None fara text sau fara sectiunea algoritmilor."""
+	"""Status from /proc/msp/pq: {"colors": {key: n}, "modules": {key: {"on", "strength", "demo"}}, "source": class},
+	only what is found in the text; None if no text or no algorithm section."""
 	if not text or "Algorithm Information" not in text:
 		return None
 	rez = {"culori": {}, "module": {}, "sursa": _clasaSursei(text)}
@@ -256,12 +263,12 @@ def citestePq(text):
 
 
 def televizorHdr(text_disp, text_sink):
-	"""Ce declara televizorul: {"stiut", "hdr10", "hlg"}. Intai /proc/msp/disp1 (bHdr10Support, bHlgSupport), apoi
-	sectiunea HdrCap din /proc/msp/hdmi0_sink; stiut = False fara un EDID valid.
-	Afara de un caz: disp1 cu TOATE semnele HDR pe N (HDR10, HLG, BT2020: n-a citit televizorul) si un EDID valid care
-	declara HDR. Pe Viper 4K V20 cu un televizor HDR10/HLG (LG, 2023) disp1 a ramas asa (citit cand televizorul nu era
-	legat), iar imaginea scria none si iesea SDR; atunci se crede EDID-ul, iar platforma_vede = False (programul
-	platformei, care hotaraste dupa disp1, nu poate face auto: il face imaginea, hdrPentruCanal)."""
+	"""What the TV declares: {"known", "hdr10", "hlg"}. First /proc/msp/disp1 (bHdr10Support, bHlgSupport), then the
+	HdrCap section from /proc/msp/hdmi0_sink; known = False without a valid EDID.
+	Except for one case: disp1 with ALL HDR flags on N (HDR10, HLG, BT2020: didn't read the TV) and a valid EDID that
+	declares HDR. On Viper 4K V20 with a HDR10/HLG TV (LG, 2023) disp1 remained like that (read when the TV was not
+	connected), and the image wrote none and output SDR; then the EDID is believed, and platforma_vede = False (the
+	platform program, which decides after disp1, cannot do auto: the image does it, hdrPentruCanal)."""
 	rez = {"stiut": False, "hdr10": False, "hlg": False}
 	h10 = _camp(text_disp, "bHdr10Support")
 	hlg = _camp(text_disp, "bHlgSupport")
@@ -284,9 +291,9 @@ def televizorHdr(text_disp, text_sink):
 
 
 def hdrPentruCanal(gama, tv):
-	"""Automat facut de imagine: programul platformei hotaraste dupa bHdr10Support din disp1, care pe HiSilicon poate
-	ramane N cu un televizor HDR, deci auto scris in fisier dadea SDR. Aici, dupa gama canalului (0 SDR, 1 HDR,
-	2 HDR10, 3 HLG) si ce declara televizorul in EDID: hdr10, hlg sau none."""
+	"""Automatically done by the image: the platform program decides based on bHdr10Support from disp1, which on HiSilicon
+	can remain N with an HDR TV, so auto written in the file resulted in SDR. Here, based on channel gamma (0 SDR, 1
+	HDR, 2 HDR10, 3 HLG) and what the TV declares in EDID: hdr10, hlg or none."""
 	if gama in (1, 2) and tv.get("hdr10"):
 		return "hdr10"
 	if gama == 3:
@@ -298,8 +305,8 @@ def hdrPentruCanal(gama, tv):
 
 
 def alegeriHdr(tv):
-	"""Valorile „Ieșire HDR” pe care televizorul le primeste: Automat numai cu HDR10 si HLG (programul platformei
-	verifica doar HDR10, apoi trimite HLG pentru un canal HLG); „Oprită” mereu."""
+	""""HDR Output" values that the TV receives: Automatic only with HDR10 and HLG (the platform program
+	checks only HDR10, then sends HLG for an HLG channel); "Off" always."""
 	rez = []
 	if tv.get("hdr10") and tv.get("hlg"):
 		rez.append("auto")
@@ -312,9 +319,9 @@ def alegeriHdr(tv):
 
 
 def hdrDeScris(alegere, tv, mod_video, gama=None):
-	"""Textul scris in hdmi_hdrtype: none pe modurile SD; alegerea, cand televizorul o primeste sau nu se stie ce
-	declara (televizor stins: ramane alegerea facuta pentru el); altfel none. auto cu un televizor stiut, pe care
-	programul platformei nu-l vede (platforma_vede False), si gama canalului stiuta: textul concret, hdrPentruCanal."""
+	"""Text written in hdmi_hdrtype: none on SD modes; the choice, when the TV receives it or it's unknown what
+	it declares (TV off: the choice made for it remains); otherwise none. auto with a known TV, which the platform
+	program doesn't see (platforma_vede False), and the channel gamut known: the concrete text, hdrPentruCanal."""
 	if (mod_video or "").strip() in MODURI_SD:
 		return "none"
 	if not tv.get("stiut"):
@@ -326,12 +333,12 @@ def hdrDeScris(alegere, tv, mod_video, gama=None):
 
 
 CALE_CULORI = "/proc/stb/video/hdmi_colorimetry"
-CULORI_HDR = "bt2020ncl"   # HDR10/HLG cu BT.709 in AVI InfoFrame = culori spalacite; masurat: cu bt2020ncl iesirea e
-CULORI_SDR = "bt709"       # „Extended” (BT.2020), YCbCr 4:2:2 pe 12 biti; bt709 = ce scrie si VideoOutput.HdmiColors
+CULORI_HDR = "bt2020ncl"   # HDR10/HLG with BT.709 in AVI InfoFrame = washed out colors; measured: with bt2020ncl the output is
+CULORI_SDR = "bt709"       # "Extended" (BT.2020), YCbCr 4:2:2 12-bit; bt709 = what VideoOutput.HdmiColors also writes.
 
 
 def culoriPentru(hdr_scris):
-	"""Colorimetria potrivita textului HDR scris: BT.2020 la HDR10/HLG, altfel None (ramane a „Culorilor pe HDMI”)."""
+	"""Colorimetry matching the written HDR text: BT.2020 for HDR10/HLG, otherwise None (remains at "HDMI Colors")."""
 	return CULORI_HDR if hdr_scris in ("hdr10", "hlg") else None
 
 
@@ -339,14 +346,14 @@ _iesire = {"hdr": None}
 
 
 def iesireHdr():
-	"""Textul HDR scris acum (hdr10, hlg, none, auto) sau None: Components/VideoOutput.HdmiColors scrie BT.2020
-	in loc de BT.709 cat iese HDR."""
+	"""HDR text written now (hdr10, hlg, none, auto) or None: Components/VideoOutput.HdmiColors writes BT.2020 instead of
+	BT.709 while HDR is outputting."""
 	return _iesire["hdr"]
 
 
 def dinamica(scris, gama):
-	"""Felul imaginii trimise la televizor: dupa textul scris in hdmi_hdrtype (None = receptor fara aceasta iesire,
-	atunci dupa canal) si gama canalului (0 SDR, 1 HDR, 2 HDR10, 3 HLG)."""
+	"""Type of image sent to the TV: based on the text written in hdmi_hdrtype (None = receiver without this output, then
+	based on channel) and channel gamma (0 SDR, 1 HDR, 2 HDR10, 3 HLG)."""
 	if scris == "hdr10":
 		return "hdr10"
 	if scris == "hlg":
@@ -371,15 +378,15 @@ def numeIesireHdr(valoare):
 
 
 def textValoare(cheie, valoare):
-	"""„Oprit” pentru 0 la un modul, altfel numarul."""
+	""""Off" for 0 on a module, otherwise the number."""
 	if REGLAJ[cheie][3] == MODUL and int(valoare) == 0:
 		return _t("Oprit")
 	return "%d" % int(valoare)
 
 
 def comenziPentru(dorit, avut):
-	"""Comenzile care duc driverul de la `avut` (starea stiuta: {"culori": {}, "module": {cheie: {"pornit", "tarie"}}},
-	sau None) la `dorit` ({cheie: 0..100}; la module 0 = oprit, taria ramane). Numai ce difera, in ordinea REGLAJE."""
+	"""Commands that take the driver from `avut` (known state: {"colors": {}, "modules": {key: {"on", "strength"}}}, or
+	None) to `dorit` ({key: 0..100}; at modules 0 = off, strength remains). Only what differs, in SETTINGS order."""
 	avut = avut or {"culori": {}, "module": {}}
 	comenzi = []
 	for cheie, comanda, sectiune, fel, eticheta, descriere in REGLAJE:
@@ -403,7 +410,7 @@ def comenziPentru(dorit, avut):
 
 
 def _aplicaPeStare(stare, comanda):
-	"""Starea stiuta dupa o comanda scrisa (pentru `avut` si pentru driverul simulat)."""
+	"""State known after a written command (for `avut` and for the simulated driver)."""
 	cuv = comanda.split()
 	inv = dict((r[1], r[0]) for r in REGLAJE)
 	if cuv[0] in ("bright", "contrast", "hue", "satu"):
@@ -437,10 +444,10 @@ def valoriFabrica(clasa=None):
 	return dict((k, FABRICA) for k in chei)
 
 
-# ---------------------------------------------------------------- driverul (adevarat sau simulat)
+# ---------------------------------------------------------------- driver (real or simulated)
 
 class Driver(object):
-	"""/proc/msp/pq: citeste() textul, scrie(comanda) o comanda (deschis, scris, inchis, ca echo)."""
+	"""/proc/msp/pq: read() the text, write(command) a command (open, write, close, like echo)."""
 
 	def __init__(self, cale=None):
 		self.cale = cale or CALE_PQ
@@ -453,8 +460,8 @@ class Driver(object):
 
 
 class DriverSimulat(object):
-	"""Emulatorul de pe PC: comenzile se tin minte si se arata in acelasi format ca driverul, ca ecranul si pagina sa
-	poata fi probate; nimic nu ajunge la o placa."""
+	"""PC emulator: commands are remembered and shown in the same format as the driver, so the screen and page
+	can be tested; nothing reaches a board."""
 
 	def __init__(self, latime=1920, inaltime=1080):
 		self.stare = stareFabrica()
@@ -490,16 +497,25 @@ class DriverSimulat(object):
 		return "\n".join(r) + "\n"
 
 
-# ---------------------------------------------------------------- setarile
+# ---------------------------------------------------------------- settings
+
+CULOARE_STANDARD, CULOARE_IMBUNATATIT = "standard", "imbunatatit"
+PROFILURI_CULOARE = ((CULOARE_STANDARD, N_("Standard")), ("discret", N_("Discret")), (CULOARE_IMBUNATATIT, N_("Îmbunătățit")))
+DESCRIERE_CULOARE = N_("Culori mai vii și contrast mai bun, cu aspect natural. Standard = reglajul din fabrică al receptorului.")
+
+
+def numeCuloare(valoare):
+	return _t(dict(PROFILURI_CULOARE).get(valoare, valoare))
+
 
 FEREASTRA_JOS, FEREASTRA_COLT = "jos", "colt"
 FERESTRE = ((FEREASTRA_JOS, N_("Jos, pe toată lățimea")), (FEREASTRA_COLT, N_("Mică, sus în stânga")))
 
 
 def initConfig():
-	"""config.hds_calitate: pornit, iesire_hdr si cate o alegere pentru fiecare reglaj al fiecarui profil
-	(<profil>_<reglaj>, numai reglajele clasei lui). Etichetele raman netraduse aici (configul se face inaintea limbii);
-	ConfigSelection si pagina web le traduc la afisare."""
+	"""config.hds_calitate: on, iesire_hdr and one choice for each setting of each profile (<profile>_<setting>,
+	only the settings of its class). Labels remain untranslated here (config is done before language); ConfigSelection
+	and the web page translate them on display."""
 	from Components.config import config
 	if "hds_calitate" in config.content.items:
 		return
@@ -507,10 +523,12 @@ def initConfig():
 	config.hds_calitate = ConfigSubsection()
 	config.hds_calitate.pornit = ConfigYesNo(default=True)
 	config.hds_calitate.iesire_hdr = ConfigSelection(default=HDR_IMPLICIT, choices=list(IESIRI_HDR))
+	# "Color profile" (Components/HdsProfilCuloare.py), used on SDR channels while the settings by channel are on
+	config.hds_calitate.profil_culoare = ConfigSelection(default=CULOARE_STANDARD, choices=list(PROFILURI_CULOARE))
 	# where the TV screen sits: wide at the bottom (factory) or small in the top left corner (FAA7MED, forum 588 #3888)
 	config.hds_calitate.fereastra = ConfigSelection(default=FEREASTRA_JOS, choices=list(FERESTRE))
-	# Perechile text sunt identice la toate profilurile. Fiecare element isi
-	# pastreaza lista editabila, fara a recrea mii de perechi la pornire.
+	# Text pairs are identical for all profiles. Each element keeps its
+	# editable list, without recreating thousands of pairs at boot.
 	culori = [(str(v), str(v)) for v in VALORI]
 	module = [(str(v), N_("Oprit") if v == 0 else str(v)) for v in VALORI]
 	for profil in PROFILURI:
@@ -522,7 +540,7 @@ def initConfig():
 
 
 def element(profil, cheie):
-	"""Setarea config a unui reglaj din profil, sau None (reglaj care nu e al clasei)."""
+	"""Config setting of a profile setting, or None (setting that is not of the class)."""
 	from Components.config import config
 	return config.hds_calitate.content.items.get("%s_%s" % (profil, cheie))
 
@@ -534,15 +552,15 @@ def elementeProfil(profil):
 
 def toateElementele():
 	from Components.config import config
-	rez = [config.hds_calitate.pornit, config.hds_calitate.iesire_hdr]
+	rez = [config.hds_calitate.pornit, config.hds_calitate.iesire_hdr, config.hds_calitate.profil_culoare]
 	for profil in PROFILURI:
 		rez += [e for k, e in elementeProfil(profil)]
 	return rez
 
 
 def valoriProfil(profil, salvate=False):
-	"""{cheie: n} ale profilului: valorile de acum ale setarilor (cele din ecran, chiar nesalvate) sau, cu salvate=True,
-	cele salvate."""
+	"""{key: n} of the profile: current values of settings (those on screen, even unsaved) or, with saved=True, the
+	saved ones."""
 	rez = {}
 	for cheie, e in elementeProfil(profil):
 		if salvate:
@@ -556,11 +574,11 @@ def valoriProfil(profil, salvate=False):
 	return rez
 
 
-# ---------------------------------------------------------------- starea si aplicarea
+# ---------------------------------------------------------------- status and application
 
 class Calitate(object):
-	"""Starea pentru un enigma2 pornit. driver = Driver/DriverSimulat (probele dau altul); citeste/scrie = functiile
-	pentru fisierele HDR (probele dau altele); ceas = time.monotonic; timer = fabrica de eTimer."""
+	"""State for a enigma2 on. driver = Driver/DriverSimulat (tests give another); read/write = functions
+	for HDR files (tests give others); clock = time.monotonic; timer = eTimer factory."""
 
 	def __init__(self, driver=None, simulare=False, citeste=None, scrie=None, ceas=None, timer=None, asincron=False):
 		self.simulare = simulare
@@ -569,36 +587,41 @@ class Calitate(object):
 		self.scrieFisier = scrie or _scrieText
 		self.ceas = ceas or time.monotonic
 		self.faTimer = timer
-		self.avut = None            # starea driverului stiuta (citita la pornire, apoi dupa fiecare scriere)
-		self.profilScris = None     # profilul scris ultima data ("fabrica" cu reglajele oprite)
-		self.incercat = False       # in driver sunt valori incercate, nesalvate
-		self.comparatie = None      # cheia reglajului cu comparatia pornita
-		self.hdrScris = None        # ultimul text scris in hdmi_hdrtype
-		self.gamaHdr = None         # gama canalului dupa care se scrie „Automat” (hdrDupaGama; None = nestiuta)
+		self.avut = None            # known driver state (read at boot, then after every write)
+		self.profilScris = None     # profile written last time ("factory" with settings off)
+		self.incercat = False       # in driver there are attempted, unsaved values
+		self.comparatie = None      # setting key with comparison on
+		self.hdrScris = None        # last text written in hdmi_hdrtype
+		self.gamaHdr = None         # channel gamut after which "Auto" is written (hdrDupaGama; None = unknown)
 		self.gamaStiuta = False
-		self.repornitPentruHdr = False   # urmatorul evStart e repornirea noastra pentru HDR
-		self.cerutPentruHdr = False     # pe zap-ul acesta s-a repornit deja o data
-		self.culoriScrise = None    # ce am scris in hdmi_colorimetry
+		self.repornitPentruHdr = False   # next evStart is our restart for HDR
+		self.cerutPentruHdr = False     # on this zap it has already restarted once
+		self.culoriScrise = None    # what I wrote in hdmi_colorimetry
 		self.latime = 0
 		self.inaltime = 0
 		self.gama = 0
-		self.spuse = set()          # nepotrivirile spuse in jurnal (o data fiecare)
+		self.spuse = set()          # mismatches reported in the log (once each)
 		self.timerComparatie = None
 		self.timerIncercare = None
-		self.intrebare = None       # {"valoare", "inainte", "termen"} cat se intreaba dupa o iesire HDR noua
-		self.tvMinte = None         # ce declara televizorul, citit ultima data (tv()); folosit la evStart
-		self.modMinte = None        # modul video citit ultima data (modVideo()); folosit la evStart
-		self.oferitHdr = None       # hdrOferit(), aflat o data (fisierele programului platformei nu apar si nu dispar)
-		self.lacatHdr = threading.Lock()   # scrieHdr de pe firul enigma2 si de pe firul televizorului
-		self.firTv = False          # firul care citeste televizorul dupa zap-uri merge
-		self.ultimulZap = 0.0       # ceasul (monoton) al ultimului evStart
-		self.tvCitit = 0.0          # ceasul ultimei citiri a televizorului
-		# Fabrica sesiunii activeaza pregatirea pe UI; instantele autonome isi
-		# pastreaza contractul sincron (fara navigatie sau bucla de evenimente).
+		self.culoare = None         # Components/HdsProfilCuloare.ProfilCuloare, made at the first use
+		self.culoareIncercata = None   # color profile seen now without being saved (screen, comparison by turns)
+		self.alternare = None       # {"tura", "inapoi", "spune"} while the two color profiles change by turns
+		self.timerAlternare = None
+		self.timerCuloare = None
+		self.intrebare = None       # {"value", "before", "term"} how long to wait after a new HDR output
+		self.tvMinte = None         # what the TV declares, read last time (tv()); used at evStart
+		self.modMinte = None        # video mode read last time (modVideo()); used at evStart
+		self.oferitHdr = None       # hdrOferit(), found once (platform program files do not appear and disappear)
+		self.lacatHdr = threading.Lock()   # scrieHdr from the enigma2 thread and from the TV thread
+		self.firTv = False          # thread that reads the TV after zaps is running
+		self.ultimulZap = 0.0       # the (monotonic) clock of the last evStart
+		self.tvCitit = 0.0          # clock of the last TV read. Session
+		# factory activates UI preparation; autonomous instances keep
+		# their contract synchronous (no navigation or event loop).
 		self.hdrAsincron = asincron and timer is not None and not simulare
 		self.timerHdr = None
 		self.timerTv = None
-		self.onHdrChanged = []     # notificari pe firul interfetei, dupa fotografia completa
+		self.onHdrChanged = []     # notifications on the interface thread, after the full snapshot
 		self._hdrGeneratie = 0
 		self._hdrPregatit = False
 		self._hdrFir = False
@@ -611,15 +634,21 @@ class Calitate(object):
 		self._hdrNav = None
 		self._hdrReincearcaLa = 0.0
 		self._hdrEroare = False
-		# Detectia cere numai prezenta sectiunii, nu valorile fiecarui profil.
-		# Analiza completa ramane la citesteStarea, cand valorile sunt folosite.
+		# Detection requires only the presence of the section, not the values of each
+		# profile. Full analysis remains at citesteStarea, when the values are used.
 		text = None if self.simulare else self.driver.citeste()
+		if text is None and driver is None and not self.simulare:
+			# same chip and same driver without its text file (ZGEMMA H8.2H SE): the commands go through /dev/hi_pq
+			from Components.HdsProfilCuloare import DriverNod, Placa, numaiNodul
+			if numaiNodul(CALE_PQ):
+				self.driver = DriverNod(Placa())
+				text = self.driver.citeste()
 		self.oferit = self.simulare or bool(text and "Algorithm Information" in text)
 
-	# ---- ce exista
+	# ---- what exists
 
 	def hdrOferit(self):
-		"""Fisierul HDR al programului platformei, fara lista de alegeri (cu lista, randul e in Setari > Video)."""
+		"""Platform program's HDR file, without the list of choices (with the list, the row is in Settings > Video)."""
 		if self.simulare:
 			return True
 		if self.hdrAsincron:
@@ -631,7 +660,7 @@ class Calitate(object):
 		return self.oferitHdr
 
 	def tv(self):
-		"""Fotografia televizorului in sesiune; citire directa pentru instantele autonome."""
+		"""TV snapshot in session; direct read for autonomous instances."""
 		if self.simulare:
 			return {"stiut": True, "hdr10": True, "hlg": True}
 		if self.hdrAsincron:
@@ -642,7 +671,7 @@ class Calitate(object):
 		return self.tvMinte
 
 	def modVideo(self):
-		"""Modul video din aceeasi fotografie HDR; citire directa pentru instantele autonome."""
+		"""Video mode from the same HDR snapshot; direct read for autonomous instances."""
 		if self.simulare:
 			return "1080p50"
 		if self.hdrAsincron:
@@ -652,7 +681,7 @@ class Calitate(object):
 		return self.modMinte
 
 	def alegeriHdr(self):
-		"""Valorile randului „Ieșire HDR” pentru televizorul de acum; [] cand randul nu se arata."""
+		""""HDR Output" row values for the current TV; [] when the row is not shown."""
 		if not self.hdrOferit():
 			return []
 		tv = self.tv()
@@ -661,18 +690,18 @@ class Calitate(object):
 		return alegeriHdr(tv)
 
 	def invalideazaHdr(self, *argumente):
-		"""Mod video nou sau televizor schimbat: nu publica o citire inceputa inaintea evenimentului."""
+		"""New video mode or TV changed: do not publish a read started before the event."""
 		if self._hdrOprit or not self.hdrAsincron:
 			return
 		self._hdrGeneratie += 1
 		self._hdrPregatit = False
 		self._hdrReincearcaLa = 0.0
 		self._hdrEroare = False
-		# Notificatorul config precede scrierea modului. Citirea incepe la urmatorul tic.
+		# The config notifier precedes the mode write. Reading starts at the next tick.
 		self._pornesteTimer("timerHdr", 0.025, self._preiaHdr)
 
 	def pregatesteHdr(self):
-		"""O singura citire in fundal; nici asteptare, nici rezerva sincrona pe interfata."""
+		"""A single background read; neither waiting nor synchronous reserve on the interface."""
 		if (self._hdrOprit or not self.hdrAsincron or self._hdrPregatit or self._hdrFir
 				or self.ceas() < self._hdrReincearcaLa):
 			return
@@ -704,12 +733,12 @@ class Calitate(object):
 					try:
 						culori = exista(CALE_CULORI)
 					except OSError:
-						culori = False  # nod optional; nu opreste iesirea HDR sau prima redare
+						culori = False  # optional node; does not stop HDR output or initial playback
 				rezultat = (oferit_nou, tv, mod, culori)
 			except Exception as e:
 				rezultat = None
 				_jurnal("pregatirea HDR: %s" % e)
-			# Numai cutia postala; starea si scrierile apartin interfetei.
+			# Mailbox only; state and writes belong to the interface.
 			self._hdrRezultat = (generatie, rezultat)
 		try:
 			_thread.start_new_thread(lucru, ())
@@ -735,8 +764,8 @@ class Calitate(object):
 			self.pregatesteHdr()
 			return
 		if rezultat is None:
-			# Necunoscut nu inseamna lipsa HDR. La eroare pastram iesirea driverului,
-			# lasam redarea sa continue si reincercam; fara blocarea tuturor canalelor.
+			# Unknown does not mean lack of HDR. On error we keep the driver output,
+			# let playback continue and retry; without blocking all channels.
 			self._hdrEroare = True
 			self._hdrReincearcaLa = self.ceas() + 1
 			self._pornesteTimer("timerHdr", 1, self._preiaHdr)
@@ -766,7 +795,7 @@ class Calitate(object):
 				nav.playService(original if original is not None else ref, forceRestart=True)
 
 	def inainteDeRedare(self, nav, ref, event=None, infobar=None):
-		"""Bariera comuna Navigation: primul player asteapta fotografia si scrierea HDR, fara blocarea UI."""
+		"""Common Navigation barrier: first player waits for the snapshot and HDR write, without blocking the UI."""
 		if self._hdrOprit:
 			return ref
 		if self._hdrEroare:
@@ -780,7 +809,7 @@ class Calitate(object):
 		return ref
 
 	def opresteHdr(self):
-		"""O citire tarzie nu mai publica si nu reporneste un serviciu dupa oprire."""
+		"""A late read no longer publishes and does not restart a service after stop."""
 		self._hdrOprit = True
 		self._hdrGeneratie += 1
 		self._hdrCerere = None
@@ -793,13 +822,13 @@ class Calitate(object):
 		self._hdrNotificatori = []
 		self.onHdrChanged[:] = []
 
-	# ---- profilul de acum
+	# ---- current profile
 
 	def clasa(self):
 		return clasaDupaLatime(self.latime)
 
 	def profilAcum(self):
-		"""Profilul canalului de acum, sau None fara imagine."""
+		"""Current channel profile, or None if no image."""
 		c = self.clasa()
 		if c is None:
 			return None
@@ -807,7 +836,7 @@ class Calitate(object):
 		return "%s_%s" % (c, dinamica(scris, self.gama))
 
 	def textAcum(self):
-		"""Randul „Acum” al ecranului si al paginii."""
+		""""Now" row of the screen and page."""
 		p = self.profilAcum()
 		if p is None:
 			return _t("Acum nu e nicio imagine (radio sau niciun canal pornit).")
@@ -815,11 +844,95 @@ class Calitate(object):
 			"clasa": _t(dict(CLASE)[p.split("_")[0]]), "latime": self.latime, "inaltime": self.inaltime,
 			"dinamica": dict(DINAMICI)[p.split("_")[1]]}
 
-	# ---- scrierea in driver
+	# ---- color profile
+
+	def _culoare(self):
+		if self.culoare is None:
+			from Components.HdsProfilCuloare import Placa, PlacaSimulata, ProfilCuloare, cipProbat
+			self.culoare = ProfilCuloare(PlacaSimulata() if self.simulare else Placa(), lambda c: self._scrie([c]),
+				peste=self._pesteCuloare if self.faTimer is not None else None,
+				cip=(lambda: True) if self.simulare else cipProbat)
+		return self.culoare
+
+	def _pesteCuloare(self, secunde, functie):
+		t = self.timerCuloare = self.faTimer(functie)
+		t.start(int(secunde * 1000))
+
+	def culoareOferita(self):
+		"""The "Color profile" row: only where the driver answers with its contrast curves."""
+		return self.oferit and self._culoare().oferit()
+
+	def culoareAcum(self):
+		"""Color profile seen now: the one being tried, otherwise the saved one."""
+		return self.culoareIncercata or culoareSalvata()
+
+	def culoarePentru(self, profil):
+		"""Color profile in use on a channel of this profile, None = Standard: SDR only, with the settings by channel on."""
+		from Components.config import config
+		ales = self.culoareAcum()
+		if (ales != CULOARE_STANDARD and profil is not None and profil.endswith("_sdr")
+				and config.hds_calitate.pornit.value and self.culoareOferita()):
+			return ales
+		return None
+
+	def incearcaCuloarea(self, valoare):
+		"""The color profile seen at once, unsaved; undone by renunta(), kept by dupaSalvare()."""
+		self.opresteAlternarea()
+		self.culoareIncercata = valoare
+		self.incercat = True
+		self.profilScris = None
+		self.aplica()
+
+	def alternareOferita(self):
+		p = self.profilAcum()
+		return p is not None and p.endswith("_sdr") and self.faTimer is not None and self.culoareOferita()
+
+	def pornesteAlternarea(self, spune=None):
+		"""Standard and the chosen profile (Improved when Standard is chosen) by turns on the whole screen: the driver has
+		half a screen only for "with / without a module", and none for colors. spune(name) at every change, spune(None)
+		at the end."""
+		if not self.alternareOferita():
+			return False
+		self.opresteComparatia()
+		self.opresteAlternarea()
+		ales = self.culoareAcum()
+		self.alternare = {"tura": 0, "inapoi": self.culoareIncercata, "spune": spune,
+			"cu": ales if ales != CULOARE_STANDARD else CULOARE_IMBUNATATIT}
+		self._alterneaza()
+		return True
+
+	def _alterneaza(self):
+		a = self.alternare
+		if a is None:
+			return
+		if a["tura"] >= 2 * TURE_ALTERNARE:
+			self.opresteAlternarea()
+			return
+		self.culoareIncercata = a["cu"] if a["tura"] % 2 else CULOARE_STANDARD
+		a["tura"] += 1
+		self.profilScris = None
+		self.aplica()
+		if a["spune"] is not None:
+			a["spune"](numeCuloare(self.culoareIncercata))
+		self._pornesteTimer("timerAlternare", SECUNDE_ALTERNARE, self._alterneaza)
+
+	def opresteAlternarea(self):
+		self._opresteTimer("timerAlternare")
+		a, self.alternare = self.alternare, None
+		if a is None:
+			return False
+		self.culoareIncercata = a["inapoi"]
+		self.profilScris = None
+		self.aplica()
+		if a["spune"] is not None:
+			a["spune"](None)
+		return True
+
+	# ---- writing to driver
 
 	def citesteStarea(self):
-		"""Starea driverului dupa citire: culorile si tariile exact, pornit numai unde citirea spune „on” (un modul
-		citit „off” poate fi oprit de placa pe sursa de acum, deci alegerea lui ramane nestiuta)."""
+		"""Driver state after read: colors and strengths exact, on only where the read says "on" (a module read "off"
+		might be turned off by the board on the current source, so its choice remains unknown)."""
 		s = citestePq(self.driver.citeste())
 		if s is None:
 			return None
@@ -845,16 +958,16 @@ class Calitate(object):
 					_aplicaPeStare(self.avut, comanda)
 		return scrise
 
-	def _verifica(self, dorit, eticheta):
-		"""Citirea inapoi: taria si culorile exact; pornit/oprit numai la modulele pe care placa le lasa pe sursa de
-		acum."""
+	def _verifica(self, dorit, eticheta, saturatie=0):
+		"""Read back: strength and colors exact; on/off only for modules that the board leaves on the current
+		source. saturatie = what the color profile added on the video, seen in the same text."""
 		s = citestePq(self.driver.citeste())
 		if s is None:
 			return
 		clasa = s.get("sursa")
 		for cheie, v in dorit.items():
 			if REGLAJ[cheie][3] == CULOARE:
-				bun = s["culori"].get(cheie, v) == v
+				bun = s["culori"].get(cheie, v) in ((v, min(100, v + saturatie)) if cheie == "saturatie" else (v,))
 			else:
 				m = s["module"].get(cheie, {})
 				bun = v == 0 or m.get("tarie", v) == v
@@ -866,8 +979,8 @@ class Calitate(object):
 				_jurnal("dupa %s, %s nu are valoarea scrisa (%d); driverul arata altceva" % (eticheta, cheie, v))
 
 	def aplica(self, profil=None, valori=None, forteaza=False):
-		"""Scrie in driver profilul (de acum, daca lipseste) cu valorile salvate, sau `valori` (incercare). Cu
-		„Reglajele după canal” pe Nu, valorile din fabrica. Intoarce numarul de comenzi scrise."""
+		"""Writes the profile to the driver (from now on, if missing) with the saved values, or `valori` (attempt).
+		With "Settings by channel" on No, factory values. Returns the number of commands written."""
 		if not self.oferit:
 			return 0
 		from Components.config import config
@@ -881,22 +994,33 @@ class Calitate(object):
 				valori = valoriProfil(profil, salvate=True)
 				eticheta = profil
 			else:
-				# numai reglajele clasei: celelalte nu lucreaza pe sursa de acum si se scriu la canalul clasei lor
+				# only class settings: others do not work on the current source and are written to their class channel
 				valori = valoriFabrica(profil.split("_")[0])
 				eticheta = "fabrica_" + profil.split("_")[0]
 		else:
 			eticheta = profil + " (incercare)"
+		ales = self.culoarePentru(profil)
+		if ales:
+			eticheta += " " + ales
 		if not forteaza and eticheta == self.profilScris and not self.incercat:
 			return 0
+		culoare = self._culoare()
+		if ales and "claritate" in valori:
+			valori = dict(valori, claritate=culoare.claritate(ales, valori["claritate"]))
+		if ales and not valori.get("culori", FABRICA):
+			# the profile holds faces through this very module: with it off, skin would take all the added color
+			valori = dict(valori, culori=FABRICA)
 		n = self._scrie(comenziPentru(valori, self.avut))
 		self.profilScris = eticheta
+		# noise inside the frame: on SD it is the person's row, above SD only the profile turns it on
+		culoare.aplica(ales, None if profil.startswith("sd_") else FABRICA)
 		if n:
-			self._verifica(valori, eticheta)
+			self._verifica(valori, eticheta, culoare.pasiSaturatie(ales))
 		return n
 
 	def incearca(self, profil, valori, web=False):
-		"""Valorile din ecran sau din pagina, nesalvate, scrise pe loc daca profilul e al canalului de acum (altfel nu
-		se pot vedea). web=True: revin singure dupa SECUNDE_INCERCARE fara „Păstrează”. True cand s-au scris."""
+		"""Values from the screen or page, unsaved, written on the spot if the profile is of the current channel (otherwise they cannot
+		be seen). web=True: they revert by themselves after SECUNDE_INCERCARE without "Keep". True when they were written."""
 		if not self.oferit or profil != self.profilAcum():
 			return False
 		self.aplica(profil, valori)
@@ -906,26 +1030,30 @@ class Calitate(object):
 		return True
 
 	def renunta(self):
-		"""Inapoi la valorile salvate (dupa EXIT sau dupa „Renunță”)."""
+		"""Back to saved values (after EXIT or after "Cancel")."""
 		self._opresteTimer("timerIncercare")
+		self.opresteAlternarea()
+		self.culoareIncercata = None
 		self.incercat = False
 		self.profilScris = None
 		self.aplica()
 
 	def dupaSalvare(self):
-		"""Dupa „Păstrează”: profilul de acum scris din nou cu valorile salvate."""
+		"""After "Keep": current profile written again with saved values."""
 		self._opresteTimer("timerIncercare")
+		self.opresteAlternarea()
+		self.culoareIncercata = None
 		self.incercat = False
 		self.profilScris = None
 		self.aplica()
 
-	# ---- comparatia pe jumatate de ecran
+	# ---- split-screen comparison
 
 	def comparatieOferita(self, cheie):
 		return self.oferit and cheie in CU_COMPARATIE and cheie in PE_CLASA.get(self.clasa(), ())
 
 	def pornesteComparatia(self, cheie, secunde=None):
-		"""Jumatatea dreapta cu reglajul, cea stanga fara. secunde: se opreste singura (web)."""
+		"""Right half with the setting, left half without. seconds: it stops itself (web)."""
 		if not self.comparatieOferita(cheie):
 			return False
 		comanda = REGLAJ[cheie][1]
@@ -943,11 +1071,11 @@ class Calitate(object):
 		self.comparatie = None
 		return True
 
-	# ---- iesirea HDR
+	# ---- HDR output
 
 	def scrieHdr(self, forteaza=False, alegere=None, tv=None, mod=None):
-		"""Textul pentru televizorul si modul video de acum, scris numai cand difera de ultimul (sau forteaza). tv/mod
-		dati (cei tinuti minte, la evStart; cei cititi pe fir) = fara nicio citire; altfel cititi acum."""
+		"""Text for the current TV and video mode, written only when it differs from the last (or forces). tv/mod given
+		(those remembered, at evStart; those read on thread) = without any read; otherwise read now."""
 		if self.hdrAsincron and (self._hdrOprit or not self._hdrPregatit):
 			self.pregatesteHdr()
 			return self.hdrScris
@@ -974,7 +1102,7 @@ class Calitate(object):
 			return self.hdrScris
 
 	def scrieCulori(self, text):
-		"""BT.2020 pe HDMI cat iese HDR10/HLG, BT.709 inapoi la SDR (numai daca l-am schimbat noi)."""
+		"""BT.2020 on HDMI while outputting HDR10/HLG, BT.709 back to SDR (only if we changed it)."""
 		culori = culoriPentru(text)
 		dorit = culori or (CULORI_SDR if self.culoriScrise == CULORI_HDR else None)
 		if dorit is None or dorit == self.culoriScrise:
@@ -988,9 +1116,9 @@ class Calitate(object):
 			self.culoriScrise = dorit
 
 	def hdrDupaGama(self, nav=None):
-		"""La Automat: gama canalului a venit (evVideoGammaChanged). Daca cere alt text HDR decat cel scris la zap,
-		il scrie si porneste canalul din nou o singura data (programul platformei citeste fisierul numai la
-		pornirea canalului)."""
+		"""At Automatic: channel gamma came (evVideoGammaChanged). If it requests a different HDR text than the one
+		written at zap, it writes it and starts the channel again once (the platform program reads the file only
+		at channel start)."""
 		if not self.hdrOferit() or self.cerutPentruHdr or (self.tvMinte or {}).get("platforma_vede", True):
 			return False
 		from Components.config import config
@@ -1000,7 +1128,7 @@ class Calitate(object):
 		inainte = self.hdrScris
 		if self.scrieHdr(tv=self.tvMinte, mod=self.modMinte) == inainte or nav is None:
 			return False
-		self.cerutPentruHdr = True       # o singura repornire pe zap
+		self.cerutPentruHdr = True       # a single restart per zap
 		ref = nav.getCurrentlyPlayingServiceReference()
 		self.repornitPentruHdr = ref is not None
 		if ref is None:
@@ -1010,8 +1138,8 @@ class Calitate(object):
 		return True
 
 	def hdrLaZap(self):
-		"""In sesiune, evStart foloseste fotografia pregatita inaintea playerului; nicio citire pe UI.
-		Instantele autonome citesc modul direct. Televizorul se reciteste dupa LINISTE_TV_S fara zap."""
+		"""In session, evStart uses the photo prepared before the player; no reading on UI. Autonomous
+		instances read the mode directly. The TV is re-read after LINISTE_TV_S without zap."""
 		if self.hdrAsincron:
 			self.ultimulZap = self.ceas()
 			self.pregatesteHdr()
@@ -1031,12 +1159,12 @@ class Calitate(object):
 		return self.hdrScris
 
 	def citesteTvMaiTarziu(self):
-		"""Un singur fir: asteapta LINISTE_TV_S de la ultimul zap (zap-urile noi o prelungesc), apoi, daca citirea
-		de dinainte e mai veche de INTERVAL_TV_S, citeste televizorul si scrie un text nou (alt televizor) pe loc.
-		Pe SF8008-ul de probe citirea pe fir langa zap (0,2 s dupa evStart) a intarziat comanda catre tuner (7 din 22
-		de zap-uri cu ~200 ms in plus): driverul nu suporta citirile din /proc/msp in timpul zap-ului."""
+		"""A single thread: waits for LINISTE_TV_S from the last zap (new zaps extend it), then, if the previous read
+		is older than INTERVAL_TV_S, it reads the TV and writes a new text (different TV) on the spot. On the SF8008
+		test unit, the thread read near the zap (0, 2 s after evStart) delayed the command to the tuner (7 out of 22
+		zaps with ~200 ms extra): the driver does not support reads from /proc/msp during the zap."""
 		if self.hdrAsincron:
-			# Refoloseste cititorul unic si predarea pe UI, fara scrieri pe lucrator.
+			# Reuse the unique reader and handover on UI, without writes on the worker.
 			if (self.ceas() - self.tvCitit >= INTERVAL_TV_S
 					and self.ceas() - self.ultimulZap >= LINISTE_TV_S and not self._hdrFir):
 				self.invalideazaHdr()
@@ -1059,7 +1187,7 @@ class Calitate(object):
 				from Components.config import config
 				tv = televizorHdr(self.citesteFisier(CALE_DISP), self.citesteFisier(CALE_SINK))
 				self.tvMinte, self.tvCitit = tv, self.ceas()
-				# alegerea si modul de acum (omul poate sa le fi schimbat cat a asteptat firul)
+				# current choice and mode (the human might have changed them while waiting for the thread)
 				self.scrieHdr(alegere=config.hds_calitate.iesire_hdr.value, tv=tv,
 					mod=(self.citesteFisier(CALE_MOD_VIDEO) or "").strip())
 			except Exception as e:
@@ -1068,7 +1196,7 @@ class Calitate(object):
 				self.firTv = False
 		_inFir(lucru)
 
-	# ---- evenimentele serviciului
+	# ---- service events
 
 	def laEveniment(self, ev, nav=None):
 		try:
@@ -1077,15 +1205,16 @@ class Calitate(object):
 			return
 		if ev == iPlayableService.evStart:
 			self.latime = self.inaltime = 0
-			# la Automat textul de la zap urmeaza gama canalului de dinainte (de obicei aceeasi); hdrDupaGama il
-			# corecteaza
+			# In Auto mode, the zap text follows the previous channel's range (usually the same); hdrDupaGama
+			# corrects it.
 			if self.repornitPentruHdr:
-				self.repornitPentruHdr = False      # pornirea noastra, dupa gama: textul scris ramane
+				self.repornitPentruHdr = False      # our start, after gamma: the written text remains
 			else:
 				self.gamaHdr = self.gama if self.gamaStiuta else None
 				self.cerutPentruHdr = False
 			self.gama = 0
 			self.opresteComparatia()
+			self.opresteAlternarea()
 			self.hdrLaZap()
 			return
 		marime = ev == iPlayableService.evVideoSizeChanged
@@ -1110,7 +1239,7 @@ class Calitate(object):
 		else:
 			self.aplica()
 
-	# ---- ceasurile
+	# ---- clocks
 
 	def _pornesteTimer(self, nume, secunde, functie):
 		if self.faTimer is None:
@@ -1144,7 +1273,7 @@ _STARE = {"calitate": None, "sesiune": None}
 
 
 def calitate():
-	"""Starea receptorului (porneste), sau una facuta acum (ecranul deschis in probe fara pornire)."""
+	"""Receiver state (starts), or one made now (screen opened in tests without start)."""
 	if _STARE["calitate"] is None:
 		_STARE["calitate"] = _faCalitate()
 	return _STARE["calitate"]
@@ -1169,9 +1298,10 @@ def disponibil():
 	return calitate().oferit
 
 
-# randurile ecranului pentru „Caută setări” (Components/HdsCautaSetari.inregistreaza): textul randului, setarea, cuvinte
+# Screen rows for "Search settings" (Components/HdsCautaSetari.inregistreaza): row text, setting, words.
 RANDURI_CAUTARE = (
 	(N_("Reglajele după canal"), "config.hds_calitate.pornit", N_("calitate imagine profil")),
+	(N_("Profil de culoare"), "config.hds_calitate.profil_culoare", N_("culori vii contrast natural imagine îmbunătățit")),
 	(N_("Ieșire HDR"), "config.hds_calitate.iesire_hdr", "HDR HDR10 HLG SDR"),
 	(N_("Claritate"), "", N_("claritate imagine ascuțire")),
 	(N_("Reducerea zgomotului"), "", N_("zgomot purici")),
@@ -1181,20 +1311,61 @@ RANDURI_CAUTARE = (
 )
 
 
-def porneste(session):
-	"""La pornirea interfetei, inaintea primului canal: setarile, SystemInfo, iesirea HDR si legatura la servicii."""
+def mutaReglajeleSimple():
+	"""A board that had the simple page (Components/HdsReglajeImagine.py, config.hds_reglaje) and now gets this one: what
+	the person had chosen there is copied once in all the SDR profiles. The old settings stay as they are."""
+	from Components.config import config, ConfigSubsection, ConfigText, ConfigYesNo
+	if "hds_reglaje" in config.content.items:
+		return 0
+	config.hds_calitate.din_simple = ConfigYesNo(default=False)
+	if config.hds_calitate.din_simple.value:
+		return 0
+	config.hds_reglaje = ConfigSubsection()
+	mutate = 0
+	for cheie in CULORI + ("claritate",):
+		vechi = ConfigText(default="")
+		setattr(config.hds_reglaje, cheie, vechi)
+		if not vechi.value.isdigit():
+			continue
+		v = str(max(0, min(100, int(round(int(vechi.value) / float(PAS))) * PAS)))
+		for profil in PROFILURI:
+			e = element(profil, cheie) if profil.endswith("_sdr") else None
+			if e is not None:
+				e.value = v
+				e.save()
+		mutate += 1
+	if mutate:
+		from Components.config import configfile
+		config.hds_calitate.din_simple.value = True
+		config.hds_calitate.din_simple.save()
+		configfile.save()
+		_jurnal("%d reglaje luate din pagina simpla" % mutate)
+	return mutate
+
+
+def publicaCapabilitatea():
+	"""Settings and the SystemInfo rows (menu entries) only. MNV1812A: also called by the boot stage before the submenus
+	are built (Components/HdsEtapaPornire.py), so Settings > Image is not remade after the interface; porneste() repeats it."""
 	initConfig()
 	c = calitate()
-	_STARE["sesiune"] = session
+	if c.oferit and not c.simulare and not isinstance(c.driver, Driver) and hasattr(c.driver, "MODULE"):
+		mutaReglajeleSimple()
 	try:
 		from Components.SystemInfo import SystemInfo
 		SystemInfo["HdsCalitateImagine"] = c.oferit
 		if c.oferit and not c.simulare:
-			# randul vechi „Picture Sharpness” (pep_scaler_sharpness) nu schimba nimic pe aceasta placa; claritatea e
-			# aici
+			# old "Picture Sharpness" row (pep_scaler_sharpness) changes nothing on this board; sharpness is
+			# here
 			SystemInfo["CanScalerSharpness"] = False
 	except ImportError:
 		pass
+	return c
+
+
+def porneste(session):
+	"""At interface boot, before the first channel: settings, SystemInfo, HDR output and link to services."""
+	c = publicaCapabilitatea()
+	_STARE["sesiune"] = session
 	if not c.oferit:
 		_jurnal("blocul de calitate al placii lipseste: meniul nu se arata")
 		return c
@@ -1225,6 +1396,16 @@ def porneste(session):
 		c.pregatesteHdr()
 	else:
 		c.scrieHdr(forteaza=True)
+	def standby(element=None):
+		# written again with the first picture after standby, whatever the driver kept
+		c.profilScris = None
+		if c.culoare is not None:
+			c.culoare.uita()
+	try:
+		from Components.config import config
+		config.misc.standbyCounter.addNotifier(standby, initial_call=False)
+	except (AttributeError, KeyError, ImportError):
+		pass
 	if nav is not None:
 		def eveniment(ev):
 			try:
@@ -1235,16 +1416,16 @@ def porneste(session):
 	return c
 
 
-# ---------------------------------------------------------------- iesirea HDR aleasa (ecran si web)
+# ---------------------------------------------------------------- chosen HDR output (screen and web)
 
 def intrebareText(valoare):
 	return _t("Imaginea se vede corect cu ieșirea HDR „%s”?") % numeIesireHdr(valoare)
 
 
 def incearcaHdr(session, valoare, laSfarsit=None):
-	"""Iesirea HDR noua: scrisa, canalul pornit din nou (programul platformei o citeste la pornirea canalului), apoi
-	intrebarea pe televizor; Da = salvata, Nu sau fara raspuns in SECUNDE_INTREBARE = cea de dinainte, scrisa si cu
-	canalul pornit din nou. laSfarsit(pastrat, mesaj) dupa raspuns. Intoarce (pornit, mesaj)."""
+	"""New HDR output: written, channel restarted (platform program reads it on channel start), then prompt
+	on TV; Yes = saved, No or no response in SECUNDE_INTREBARE = previous one, written and channel
+	restarted. laSfarsit (kept, message) after response. Returns (started, message)."""
 	from Components.config import config, configfile
 	c = calitate()
 	el = config.hds_calitate.iesire_hdr
@@ -1297,29 +1478,53 @@ def incearcaHdr(session, valoare, laSfarsit=None):
 
 
 def implicite(profil=None):
-	"""„Înapoi la implicite”: valorile din fabrica pentru un profil sau pentru toate (profil None), in setari
-	nesalvate."""
+	""""Back to defaults": factory values for a profile or for all (profile None), in unsaved
+	settings."""
 	for p in (PROFILURI if profil is None else (profil,)):
 		for cheie, e in elementeProfil(p):
 			e.value = str(FABRICA)
+	if profil is None:
+		from Components.config import config
+		config.hds_calitate.profil_culoare.value = CULOARE_STANDARD
 
 
 def salveaza():
-	"""Setarile modulului salvate in fisierul de setari (afara de iesirea HDR, care se pastreaza numai dupa intrebare),
-	apoi profilul de acum scris din nou."""
+	"""Module settings saved in the settings file (except HDR output, which is kept only after prompt), then
+	current profile written again."""
 	from Components.config import config, configfile
 	schimbate = [e for e in toateElementele() if e is not config.hds_calitate.iesire_hdr and e.isChanged()]
 	for e in schimbate:
 		e.save()
 	if schimbate:
-		configfile.save()        # fara nicio schimbare, fisierul de setari (eMMC) nu se rescrie
+		configfile.save()        # without any change, the settings file (eMMC) is not rewritten
 	calitate().dupaSalvare()
 	return len(schimbate)
 
 
+def culoareSalvata():
+	from Components.config import config
+	e = config.hds_calitate.profil_culoare
+	return e.saved_value if e.saved_value is not None else e.default
+
+
+def pastreazaCuloarea(valoare):
+	"""Color profile saved on its own (web page) and seen at once; other unsaved adjustments stay as they are."""
+	from Components.config import config, configfile
+	e = config.hds_calitate.profil_culoare
+	e.value = valoare
+	if e.isChanged():
+		e.save()
+		configfile.save()
+	c = calitate()
+	c.opresteAlternarea()
+	c.culoareIncercata = None
+	c.profilScris = None
+	c.aplica()
+
+
 def anuleaza():
-	"""Setarile nesalvate puse la loc (afara de iesirea HDR, care trece prin intrebare) si driverul la valorile
-	salvate."""
+	"""Unsaved settings put back (except HDR output, which goes through prompt) and driver to saved
+	values."""
 	from Components.config import config
 	for e in toateElementele():
 		if e is not config.hds_calitate.iesire_hdr:
@@ -1328,7 +1533,7 @@ def anuleaza():
 	c.opresteComparatia()
 	c.renunta()
 
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+# Startup durations separate CPU waiting, without private texts or arguments.
 try:
 	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
 except ImportError:

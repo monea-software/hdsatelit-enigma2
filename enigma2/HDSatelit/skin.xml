@@ -475,6 +475,9 @@
 		<widget source="session.CurrentService" render="Label" position="670,63" size="90,19" font="HdsCond;18" foregroundColor="hdsText2" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
 			<convert type="HdsInfo">VideoCodecBar</convert>
 		</widget>
+		<widget source="session.CurrentService" render="Label" position="770,63" size="240,19" font="HdsCond;18" foregroundColor="hdsText2" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
+			<convert type="HdsInfo">ResolutionBar</convert>
+		</widget>
 		<!-- 0.8.0 (FX1, tamiciav7): processor, memory and temperature under the labels on the right, only with "Procesorul,
 		     memoria și temperatura în bara canalului" (config.usage.hds_bara_sistem, off by default) -->
 		<widget source="session.CurrentService" render="Label" position="1154,63" size="436,19" font="HdsCond;18" foregroundColor="hdsText2" backgroundColor="hdsPanel" transparent="1" halign="right" valign="center" noWrap="1" zPosition="4">
@@ -552,13 +555,13 @@
 		<widget source="session.CurrentService" render="Label" position="1148,33" size="80,30" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
 			<convert type="HdsInfo">Flag,hbbtv</convert>
 		</widget>
-		<!-- acces: CRIPTAT pe chihlimbar sau FTA pe verde, text inchis -->
+		<!-- acces: sistemul de acces pe chihlimbar sau FTA pe verde, text inchis -->
 		<widget source="session.CurrentService" render="FixedLabel" position="1236,33" size="110,30" backgroundColor="hdsCryptBadge" zPosition="2">
 			<convert type="HdsInfo">IsCrypted</convert>
 			<convert type="ConditionalShowHide" />
 		</widget>
-		<widget source="session.CurrentService" render="Label" position="1236,33" size="110,30" font="HdsBold;22" foregroundColor="hdsPanelSolid" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
-			<convert type="HdsInfo">Flag,crypt</convert>
+		<widget source="session.CurrentService" render="Label" position="1236,33" size="110,30" font="HdsCond;22" foregroundColor="hdsPanelSolid" backgroundColor="hdsPanel" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4">
+			<convert type="HdsSignal">AccessBadge</convert>
 		</widget>
 		<widget source="session.CurrentService" render="FixedLabel" position="1236,33" size="110,30" backgroundColor="hdsFtaBadge" zPosition="2">
 			<convert type="HdsInfo">IsFta</convert>

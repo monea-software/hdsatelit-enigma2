@@ -353,6 +353,20 @@ void eHdsFluxHttp::setTarget(const Tinta &t)
 	}
 }
 
+void eHdsFluxHttp::setDvbRelay(const std::string &key)
+{
+	m_dvb_relay = m_valid && m_start.local && m_start.auth.empty() &&
+		!strcasecmp(m_start.path.c_str(), ("/" + key).c_str());
+}
+
+void eHdsFluxHttp::requestRelayRetry(unsigned long epoch)
+{
+	pthread_mutex_lock(&m_reader_lock);
+	if (m_dvb_relay && epoch && epoch == m_diag_epoch && m_diag_fd >= 0)
+		m_relay_retry_until = nowMs() + 1000;
+	pthread_mutex_unlock(&m_reader_lock);
+}
+
 void eHdsFluxHttp::setStartReserve(int ms)
 {
 	m_reserve_ms = ms < 0 ? 0 : ms > RESERVE_MAX_MS ? (int)RESERVE_MAX_MS : ms;
@@ -366,14 +380,68 @@ void eHdsFluxHttp::monitorSocket(int fd)
 		::close(m_diag_fd);
 	m_diag_fd = fd >= 0 ? ::fcntl(fd, F_DUPFD_CLOEXEC, 0) : -1;
 	++m_diag_epoch;
+	m_relay_retry_until = 0; // discard a pending request on any socket change
 	pthread_mutex_unlock(&m_reader_lock);
 }
 
-void eHdsFluxHttp::monitorBytes(size_t n, bool served)
+void eHdsFluxHttp::setRelayVideoPid(int pid)
 {
+	if (!m_start.local || m_start.port != 17999)
+		return;
 	pthread_mutex_lock(&m_reader_lock);
-	(served ? m_diag_served : m_diag_received) += n;
+	if (m_relay_pid != pid)
+	{
+		m_relay_pid = pid;
+		m_scrambled_since = -1;
+	}
 	pthread_mutex_unlock(&m_reader_lock);
+}
+
+/* Only payload of the selected video PID is evidence. A PMT can still
+ * advertise conditional access after the relay starts sending clear video. */
+bool eHdsFluxHttp::relayTimedOut(const unsigned char *data, size_t n, int64_t now)
+{
+	if (m_relay_pid <= 0 || m_relay_pid >= 8191)
+		return false;
+	bool scrambled = false;
+	for (size_t i = 0; i + PACKET <= n; i += PACKET)
+	{
+		const unsigned char *p = data + i;
+		if (p[0] != 0x47 || (p[1] & 0x80) || (((p[1] & 31) << 8) | p[2]) != m_relay_pid)
+			continue;
+		if (!(p[3] & 0x10) || ((p[3] & 0x20) && 5 + p[4] >= PACKET))
+			continue;
+		if (!(p[3] & 0x80))  // clear or reserved scrambling control
+		{
+			m_scrambled_since = -1;
+			return false;
+		}
+		scrambled = true;
+	}
+	if (!scrambled)
+		return false;
+	/* A short reconnect can span two batches. Do not count a long outage. */
+	if (m_scrambled_since < 0 || now - m_scrambled_last > 5000)
+		m_scrambled_since = now;
+	m_scrambled_last = now;
+	return now - m_scrambled_since >= RELAY_SCRAMBLED_MS;
+}
+
+void eHdsFluxHttp::monitorBytes(size_t n, const void *delivered)
+{
+	const unsigned char *data = static_cast<const unsigned char *>(delivered);
+	const int64_t now = data ? nowMs() : 0;
+	if (data)
+		m_pid_debit.feed(data, n, now);
+	pthread_mutex_lock(&m_reader_lock);
+	(data ? m_diag_served : m_diag_received) += n;
+	bool expired = data && relayTimedOut(data, n, now);
+	pthread_mutex_unlock(&m_reader_lock);
+	if (expired)
+	{
+		refuse("relay video remains scrambled");
+		__atomic_store_n(&m_status, -5, __ATOMIC_RELAXED);
+	}
 }
 
 eHdsFluxHttp::Reception eHdsFluxHttp::reception()
@@ -400,7 +468,7 @@ int64_t eHdsFluxHttp::nowMs()
 }
 
 /* the first reader other than the creating thread becomes the owner */
-bool eHdsFluxHttp::ownedByCaller()
+bool eHdsFluxHttp::ownedByCaller(bool &retry)
 {
 	pthread_t self = pthread_self();
 	pthread_mutex_lock(&m_reader_lock);
@@ -410,6 +478,11 @@ bool eHdsFluxHttp::ownedByCaller()
 		m_have_reader = true;
 	}
 	bool owned = m_have_reader && pthread_equal(m_reader, self);
+	if (owned && m_relay_retry_until)
+	{
+		retry = nowMs() <= m_relay_retry_until;
+		m_relay_retry_until = 0;
+	}
 	pthread_mutex_unlock(&m_reader_lock);
 	return owned;
 }
@@ -911,7 +984,7 @@ int eHdsFluxHttp::receive(int timeout_ms)
 	}
 	m_have += (size_t)n;
 	m_received += (uint64_t)n;
-	monitorBytes((size_t)n, false);
+	monitorBytes((size_t)n);
 	m_last_data = nowMs();
 	if (!m_header_done)
 	{
@@ -997,15 +1070,15 @@ ssize_t eHdsFluxHttp::serveReserve(void *buf, size_t count)
 		m_reserve_pos = 0;
 	}
 	m_position += n;
-	m_pid_debit.feed(static_cast<const unsigned char *>(buf), n, nowMs());
-	monitorBytes(n, true);
+	monitorBytes(n, buf);
 	return (ssize_t)n;
 }
 
 ssize_t eHdsFluxHttp::read(off_t offset, void *buf, size_t count)
 {
 	(void)offset;
-	if (!ownedByCaller())
+	bool retry = false;
+	if (!ownedByCaller(retry))
 	{
 		/* the creating thread (main loop) never waits; another thread that does not own the stream pauses a little,
 		   so a caller that retries at once on EAGAIN does not spin */
@@ -1039,6 +1112,14 @@ ssize_t eHdsFluxHttp::read(off_t offset, void *buf, size_t count)
 		errno = EAGAIN;
 		return -1;
 	}
+	// Only the reader changes sockets. Leave unrelated local streams and redirects alone.
+	if (retry && m_fd >= 0 && m_header_done && !m_body_start && m_target.local &&
+		m_target.port == m_start.port && m_target.path == m_start.path)
+	{
+		disconnect(RETRY_MS, "stationary relay video PTS", -2);
+		errno = EAGAIN;
+		return -1;
+	}
 	if (!m_reserving && !m_reserve.empty())
 		return serveReserve(buf, count);
 	if (m_fd < 0 && m_draining)
@@ -1052,7 +1133,7 @@ ssize_t eHdsFluxHttp::read(off_t offset, void *buf, size_t count)
 			memmove(m_buf, m_buf + n, m_have - n);
 			m_have -= n;
 			m_position += n;
-			monitorBytes(n, true);
+			monitorBytes(n, buf);
 		}
 		if (m_have < (size_t)PACKET)
 		{
@@ -1060,10 +1141,7 @@ ssize_t eHdsFluxHttp::read(off_t offset, void *buf, size_t count)
 			m_draining = false;
 		}
 		if (n)
-		{
-			m_pid_debit.feed(static_cast<const unsigned char *>(buf), n, nowMs());
 			return (ssize_t)n;
-		}
 	}
 	if (m_fd < 0)
 	{
@@ -1160,8 +1238,7 @@ ssize_t eHdsFluxHttp::read(off_t offset, void *buf, size_t count)
 	memmove(m_buf, m_buf + n, m_have - n);
 	m_have -= n;
 	m_position += n;
-	m_pid_debit.feed(static_cast<const unsigned char *>(buf), n, nowMs());
-	monitorBytes(n, true);
+	monitorBytes(n, buf);
 	return (ssize_t)n;
 }
 

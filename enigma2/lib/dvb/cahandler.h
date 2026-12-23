@@ -1,6 +1,6 @@
 /* SoftCSA: the CA PMT server socket and the softcam protocol 3 (control words over the socket). GPL-2.0-only.
  * Protocol 3 client code by WXbet, Betacentauri, 2026; the CA PMT list logic comes from the enigma2 CA handler.
- * Modificat de moneasoftware.com si hdsatelit.com, 2026: a server of its own (no lib/network in this tree), next to
+ * Modified by moneasoftware.com and hdsatelit.com, 2026: a server of its own (no lib/network in this tree), next to
  * the eDVBCAService of lib/dvb/pmt.cpp, which keeps its old client path to /tmp/camd.socket. */
 #ifndef __DVB_CAHANDLER_H_
 #define __DVB_CAHANDLER_H_
@@ -48,6 +48,7 @@
 
 class eDVBCAHandler;
 class eDVBCAService;
+class eDVBCSASession;
 
 /* one softcam connected to PMT_SERVER_SOCKET; the descriptor is our end of the socket pair of eDVBCWHandler */
 class ePMTClient: public sigc::trackable
@@ -62,6 +63,7 @@ class ePMTClient: public sigc::trackable
 	unsigned char receivedHeader[5];
 	int m_protocolVersion;
 	bool m_serverInfoReceived;
+	bool m_pc_demux = false;
 	std::string m_serverInfo;
 	bool m_closed;
 	unsigned long m_generation = 0;
@@ -118,6 +120,8 @@ class eDVBCAHandler: public sigc::trackable
 	std::set<uint64_t> m_cw_services;
 	void noteCw(const eServiceReferenceDVB &service);
 	struct ServiceState {
+		hdsdvbapi::StandardMode mode;
+		bool standard = false;
 		int fd = -1;
 		unsigned long generation = 0, words = 0;
 		uint16_t caid = 0, pid = 0;
@@ -139,6 +143,7 @@ class eDVBCAHandler: public sigc::trackable
 	ePtr<eSocketNotifier> m_verdict_sn;
 	void sendVerdicts(int what);
 
+	void openListener();
 	void listenActivated(int what);
 	void newConnection(int socket);
 	void connectionLost(ePMTClient *client);
@@ -151,12 +156,15 @@ public:
 	eDVBCAHandler();
 	~eDVBCAHandler();
 	static eDVBCAHandler *getInstance() { return instance; }
+	bool ensureListener();
 
 	/* service, parity, cw (8 bytes), caid, softcam service id (message id) */
 	sigc::signal<void(eServiceReferenceDVB, int, const char*, uint16_t, uint32_t)> receivedCw;
 	/* a softcam answered on the socket (SERVER_INFO): software descrambling may be possible now for a service already
 	   playing (eDVBServicePlay::softCsaProgram) */
 	sigc::signal<void()> softcamConnected;
+	sigc::signal<void(const eServiceReferenceDVB&)> standardReady;
+	uint32_t standardId(const eServiceReferenceDVB &ref) const;
 
 	/* from eDVBCAService (pmt.cpp) */
 	uint32_t serviceId(const eServiceReferenceDVB &ref);
@@ -183,6 +191,7 @@ public:
 	/* software descrambling can work: libdvbcsa loaded and a softcam with protocol 3 and the extended CW api */
 	bool softCsaReady() const;
 	PyObject *serviceState(const eServiceReferenceDVB &ref) const;
+	PyObject *accessTiming(const eServiceReferenceDVB &ref, const eDVBCSASession *live) const;
 };
 
 #endif /* SWIG */
@@ -195,15 +204,21 @@ public:
 	static eHdsAccesEvents *getInstance();
 	PSignal0<void> changed;
 	PSignal0<void> lost;
+	void retryLive(const char *ref, int pts);
+#ifndef SWIG
+	sigc::signal<void(const std::string &, int)> liveStall;
+#endif
 };
 
 PyObject *hdsAccesServiciu(const char *ref);
+bool hdsCheckCAPMTListener();
 
 /* for Python: {"biblioteca": libdvbcsa loaded, "versiune": its version, "client": a softcam answered on the new socket,
    "protocol": its protocol, "modul": its info text, "extins": extended CW api announced, "gata": software descrambling
    can work, "cuvinte": control words received, "ecm": ECM_INFO received, "descifrate" / "anulate" / "chei": counters of
    the engines, "active": software descrambling sessions active now} */
 PyObject *hdsSoftCsaStare();
+void hdsAlegeDmxCsa(bool activ);
 /* what the ECM of a service told on this receiver since start: 1 CSA-ALT, 0 not, -1 unknown */
 int hdsSoftCsaCanal(const char *ref);
 /* 2 control words came over the socket for the service (its software descrambling works), 1 its ECM says CSA-ALT,

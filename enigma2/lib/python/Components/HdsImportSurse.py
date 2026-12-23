@@ -2,87 +2,87 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsImportSurse.py: sursele importului de canale și setări și importul propriu-zis, fără ecran. Le folosesc ecranul
-# „Import canale și setări” (Plugins/Extensions/HdsImportSetari/plugin.py) și pagina web /import
-# (Plugins/Extensions/HdsWebControl/scanare_import_web.py), deci amândouă văd aceleași surse și fac același import.
+# HdsImportSurse.py: sources for channel and settings import and the import itself, without a screen. The "Import channels
+# and settings" screen (Plugins/Extensions/HdsImportSetari/plugin.py) and the /import web page
+# (Plugins/Extensions/HdsWebControl/scanare_import_web.py) use them, so both see the same sources and perform the same import.
 #
-# Sursele sunt numai ce există în clipa căutării:
-#   - mediile montate, citite din /proc/mounts (pe V20 stick-ul e la /run/media/<eticheta>-sda1, nu la /media/usb):
-#     întâi stick-urile și cardurile, apoi discurile, apoi alte partiții ale memoriei interne; pe fiecare, până la
-#     ADANCIME dosare în jos: un dosar cu lamedb / settings (copie plată sau etc/enigma2 luat ca atare), dosarul
-#     etc/enigma2 al altei imagini (sloturi, OpenMultiBoot, NeoBoot, copii ale rădăcinii) și arhivele de copie
-#     (.tar.gz, .tgz, .tar, .tar.bz2, .tar.xz, și .zip din 0.7.5/0.7.6: copiile unor imagini sunt zip) care au
-#     înăuntru un dosar cu lamedb sau settings;
-#   - copiile de siguranță făcute de receptor înaintea unui import sau a unei actualizări
-#     (/etc/enigma2/hds-backup-setari-*), la sfârșit: cu ele se poate întoarce un import.
-# Când imaginea pornește de pe un stick sau un disc (un loc de pe USB), celelalte partiții ale lui sunt tot stickul
-# omului, nu memoria receptorului, iar partiția rădăcinii montată întreagă și altundeva (un loc de pe disc, /media/hdd)
-# se caută și ea, fără locul pornit acum (medii cu discul_pornirii, _chei_proprii). Sub rădăcina unei imagini nu se
-# coboară în dosarele sistemului; copiile complete ale altor imagini (cu ghidul TV, /home, modulele) se citesc până la
-# MAX_ARHIVA_MEDIU, după copiile mici de pe același mediu, iar la o limită copia găsită până acolo rămâne. Fiecare
-# montare sărită și fiecare mediu căutat lasă un rând în jurnal.
-# Locurile altor imagini din memoria receptorului (pornire multiplă cu rootsubdir=linuxrootfsN: Ustym 4K PRO, SF8008,
-# V10, Trio 4K, HD51), fără stick: surse_memorie, mediul "memorie". Partiția locurilor se montează NUMAI pentru citit
-# într-un dosar al ei din /tmp cât ține căutarea și din nou cât ține importul (monteaza_numai_citire), apoi se
-# demontează; locul pornit acum se sare. Pe partițiile memoriei nu se scrie nimic.
-# Se sar: dosarul amiko/ (fișierele Maintenance Mode), dosarele ascunse și ale sistemului Windows, legăturile
-# simbolice și dosarele modulelor de acces condiționat, recunoscute fără să li se știe numele (după felul în care își
-# numesc fișierele și după locurile lor standard, vezi _nume_de_modul și _loc_acces): nu devin surse, nu se citesc, nu
-# se arată. Arhivele se judecă după cuprins: o arhivă a unui modul de acces nu are lamedb sau settings, deci nu e o
-# sursă și nimic din ea nu se arată. Pe mediu nu se scrie nimic.
-# Fișierele modulelor de acces ale unei copii care e sursă (de sub rădăcina altei imagini sau din arhiva ei, locurile
-# HdsImportExtra.LOCURI_ACCES) se copiază ca atare la import, cu alegerea „acces” (regula din 31.10.2026), iar
-# pachetele modulelor se instalează din nou (HdsImportExtra.importa_acces). Sursa ține despre ele numai un bool; din
-# arhivă se scot abia la pregătire, când alegerea e făcută, în <dosarul pregătirii>/extra.
+# Sources are only what exists at the moment of searching:
+#   - mounted media, read from /proc/mounts (on V20 the stick is at /run/media/<label>-sda1, not at /media/usb):
+#     first sticks and cards, then disks, then other partitions of internal memory; on each, up to DEPTH
+#     folders down: a folder with lamedb / settings (flat copy or etc/enigma2 taken as-is), the etc/enigma2
+#     folder of another image (slots, OpenMultiBoot, NeoBoot, root copies) and copy archives (.tar.gz,
+#     .tgz, .tar, .tar.bz2, .tar.xz, and .zip from 0.7.5/0.7.6: copies of some images are zip) that have
+#     inside a folder with lamedb or settings;
+#   - Backups created by the receiver before an import or update (/etc/enigma2/hds-backup-setari-*),
+#     at the end: they can be used to revert an import. When the image boots from a stick
+# or disk (a USB location), its other partitions are still the user's stick, not the receiver's memory, and the
+# root partition mounted elsewhere (a disk location, /media/hdd) is also scanned, excluding the currently booted
+# location (media with discul_pornirii, _own_keys). Under an image root, system folders are not traversed; complete
+# copies of other images (with TV guide, /home, modules) are read up to MAX_ARHIVA_MEDIU, after small copies on the
+# same medium, and at a limit, the copy found up to that point remains. Each skipped mount and each scanned
+# medium leaves a log entry. Locations of other images in receiver
+# memory (multi-boot with rootsubdir=linuxrootfsN: Ustym 4K PRO, SF8008, V10, Trio 4K, HD51), without stick:
+# surse_memorie, "memory" medium. The partition of the locations is mounted READ-ONLY in its own folder in /tmp
+# for the duration of the scan and again for the import (monteaza_numai_citire), then unmounted; the currently
+# booted location is skipped. Nothing is written to memory partitions. Skipped:
+# amiko/ folder (Maintenance Mode files), hidden and Windows system folders, symbolic links, and conditional
+# access module folders, recognized without knowing their names (by their file naming patterns and standard
+# locations, see _module_name and _access_loc): they do not become sources, are not read, and are not shown.
+# Archives are judged by content: a conditional access module archive lacks lamedb or settings, so it is not a
+# source and nothing from it is shown. Nothing is written to the medium.
+# Files of the access modules of a copy that is a source (from under another image's root or from its archive, locations
+# HdsImportExtra.LOCURI_ACCES) are copied as is at import, with the "access" choice (rule from 31.10.2026), and module
+# packages are installed again (HdsImportExtra.importa_acces). The source keeps only a bool about them; they are extracted
+# from the archive only at preparation, when the choice is made, in <preparation folder>/extra.
 #
-# Importul copiază numai LISTA_ALBA (canalele, buchetele, înregistrările programate); din settings ia numai cheile
-# tunerelor (CHEI_TUNERE) și setările sigure ale meniului (Components/HdsImportExtra.CHEI_SIGURE, verificate față de
-# valorile permise acum), care merg în settings.din-copie (Components/HdsSetariDinCopie.py), nu în settings. Tot din
-# copie, prin Components/HdsImportExtra.py: piconurile (numai dintr-un dosar, cu limite), lista pluginurilor instalate
-# (potrivită cu sursele de pachete ale receptorului, pentru oferta de instalare) și rețeaua (citită aici, aplicată pe
-# firul enigma2 de Components/HdsImportRetea.py, cu întoarcerea la cea de dinainte când nu merge) și modulele de acces
-# (HdsImportExtra.importa_acces: fișierele ca atare, pachetele instalate din nou; modulul ales în copie se alege aici pe
-# firul enigma2, în incheie_importul). Skinul nu se aduce. O arhivă se tratează ca venită din afară: se citesc cel mult
-# MAX_MEMBRI membri și MAX_DECOMPRIMAT octeți decomprimați, se scriu numai fișierele obișnuite din lista albă aflate
-# în dosarul găsit la căutare, fiecare direct în <dosarul pregătirii>/<nume> (fără extractall, deci fără căi luate din
-# arhivă), cel mult MAX_OCTETI în total. Fiecare pregătire scrie în dosarul ei (/tmp/hds-import.<n>) și îl mută la
-# /tmp/hds-import numai dacă e cea mai nouă, deci două pregătiri nu își amestecă fișierele. Un lamedb care nu începe
-# cu antetul lui nu se copiază.
+# Import copies only LISTA_ALBA (channels, bouquets, timers); from settings it takes only tuner keys (CHEI_TUNERE)
+# and safe menu settings (Components/HdsImportExtra.CHEI_SIGURE, verified against currently allowed values), which
+# go into settings.din-copie (Components/HdsSetariDinCopie.py), not settings. Also from the copy, via
+# Components/HdsImportExtra.py: picons (only from one folder, with limits), the list of installed plugins (matched with
+# the receiver's package sources, for the installation offer), and the network (read here, applied on the enigma2 thread
+# by Components/HdsImportRetea.py, with a fallback to the previous one if it fails) and access modules
+# (HdsImportExtra.importa_acces: files as is, packages reinstalled; the module chosen in the copy is selected here on the
+# enigma2 thread, in incheie_importul). The skin is not imported. An archive is treated as external: at most MAX_MEMBRI
+# members and MAX_DECOMPRIMAT decompressed bytes are read, only regular files from the whitelist found in the search
+# folder are written, each directly into <preparation_folder>/<name> (no extractall, so no paths taken from the archive),
+# at most MAX_OCTETI in total. Each preparation writes to its own folder (/tmp/hds-import.<n>) and moves it to
+# /tmp/hds-import only if it is the newest, so two preparations do not mix their files. A lamedb that does not start
+# with its header is not copied.
 #
-# Înainte de import, copia de siguranță a fișierelor pe care importul le înlocuiește (copie_de_siguranta): dosarul
-# /etc/enigma2/hds-backup-setari-<data>, cu canalele, buchetele, înregistrările programate și settings; se păstrează
-# numai ultimele PASTRATE_COPII. Un lamedb de acum scris pe jumătate (lib/dvb/db.cpp scrie neatomic) se copiază cum
-# e, cu o notă: tocmai receptorul cu lista stricată are nevoie de import, deci nu e motiv de refuz.
+# Before import, a backup of the files that the import replaces (copie_de_siguranta): folder
+# /etc/enigma2/hds-backup-setari-<date>, with channels, bouquets, timers, and settings; only the last PASTRATE_COPII
+# are kept. A half-written lamedb (lib/dvb/db.cpp writes non-atomically) is copied as is, with a note:
+# the very receiver with the broken list needs the import, so it is no reason for refusal.
 #
-# Originea pozițiilor (Components/HdsIstoricSemnal.py, hds_origine_pozitii.json): pozițiile de satelit care intră noi în
-# listă prin import sunt notate ca aduse din altă listă (semnul din lista Sateliți, cât receptorul nu le-a recepționat);
-# întoarcerea unui import din copia receptorului pune la loc originea din copie, care o are (copie_de_siguranta o ia).
+# Origin of positions (Components/HdsIstoricSemnal.py, hds_origine_pozitii.json): satellite positions entering the list via import
+# are marked as brought from another list (the sign in the Satellites list, as long as the receiver has not received them);
+# restoring an import from the receiver's copy puts back the origin from the copy, which has it (copie_de_siguranta takes it).
 #
-# După scriere: rândurile buchetelor care nu țin de lista de canale se pun la loc, la sfârșit, în indexul luat din copie
-# (randuri_buchete_imagine, pune_la_loc_buchetele_imaginii): ale imaginii, pe care le scriu ea și extensiile ei din
-# starea lor, nu din listă (userbouquet.hds*: IPTV, DVB-I, DAB+ și DVB-T2 din satelit; locurile extensiilor din
-# hds_locuri, de pildă Radio online), de la orice sursă; ale omului care nu depind de lamedb (numai fluxuri de internet,
-# buchete din el sau gol, ca la listele de pe internet, Components/HdsListeInternet.py), numai când sursa nu e o copie
-# a acestui receptor: întoarcerea la o copie aduce lista exact cum era. Fișierele din sursă se copiază ca înainte, în afară
-# de buchetele imaginii care sunt deja pe receptor (buchete_imagine_pe_receptor): ale lui rămân, cu sub-buchetele lor, nu
-# cele din copie. În rezultat, "buchete_pastrate" (nu se numără ca aduse). Apoi randurile indexului copiei care trimit la
-# un userbouquet fara fisier pe receptor se scot (scoate_randurile_fara_fisier): buchetul n-ar avea ce deschide.
-# Numele buchetelor (TIPAR_BUCHET) primesc litere cu diacritice, spatii si &, ca in listele obisnuite (din 0.7.7); un nume
-# citit de pe un stick FAT montat cu iocharset=iso8859-1 (octeti latin-1) se scrie pe receptor in UTF-8 (buchet_latin1).
-# Înregistrările programate importate intră și în lista din memorie a lui RecordTimer (incarca_temporizatoarele, în
-# incheie_importul), altfel ieșirea interfeței le scria peste: lista care rămâne e unirea celor de pe receptor cu cele din copie, fără dubluri (timers.xml importat e înlocuit de această
-# unire la prima salvare). Cheile tunerelor puse de unele imagini sub config.Nims.N.dvbs.* se aduc la forma imaginii, iar
-# valorile implicite ale imaginii sursă care diferă de ale acesteia se scriu (chei_setari_cu_note,
-# chei_tuner_imagine). O arhivă fără lamedb sau settings direct, dar cu o arhivă de copie înăuntru (copia programată a
-# unei imagini), se cercetează un nivel mai jos (cuprins_arhiva, _scoate_membrul). La prima pornire, cu întrebare, același
-# import îl pornește Components/HdsImportAltaImagine.py.
+# After writing: bouquet rows not belonging to the channel list are put back, at the end, in the index taken from the copy
+# (randuri_buchete_imagine, pune_la_loc_buchetele_imaginii): image bouquets, which it and its extensions write from their
+# state, not from the list (userbouquet.hds*: IPTV, DVB-I, DAB+ and DVB-T2 from satellite; extension locations from
+# hds_locuri, for example Online Radio), from any source; user bouquets not depending on lamedb (only internet streams,
+# bouquets from it or empty, as with internet lists, Components/HdsListeInternet.py), only when the source is not a copy
+# of this receiver: returning to a copy brings the list exactly as it was. Files from the source are copied as before, except
+# for image bouquets already on the receiver (buchete_imagine_pe_receptor): his remain, with their sub-bouquets, not those from
+# the copy. In the result, "buchete_pastrate" (not counted as brought). Then index rows of the copy pointing to a userbouquet
+# without a file on the receiver are removed (scoate_randurile_fara_fisier): the bouquet would have nothing to open.
+# Bouquet names (TIPAR_BUCHET) receive letters with diacritics, spaces, and &, as in regular lists (from 0.7.7); a name read
+# from a FAT stick mounted with iocharset=iso8859-1 (latin-1 bytes) is written to the receiver in UTF-8 (buchet_latin1).
+# Imported timers also enter the memory list of RecordTimer (incarca_temporizatoarele, in incheie_importul), otherwise
+# the interface output would overwrite them: the remaining list is the union of those on the receiver with those from the copy, without duplicates (timers.xml imported is replaced by this
+# union at the first save). Tuner keys put by some images under config.Nims.N.dvbs.* are brought to the image's format, and
+# default values of the source image that differ from this one are written (chei_setari_cu_note,
+# chei_tuner_imagine). An archive without lamedb or settings directly, but with a copy archive inside (the scheduled copy of
+# an image), is searched one level deeper (cuprins_arhiva, _scoate_membrul). At first boot, with a prompt, the same
+# import starts Components/HdsImportAltaImagine.py.
 #
-# Firele: pe firul enigma2 rămân numai text_setari_acum() (config.pickle(), înainte de a porni firul: arborele config
-# nu se citește de pe alt fir) și reîncărcarea listei de canale (reincarca_canale(), după). Căutarea (cauta_surse),
-# pregătirea (pregateste), copia de siguranță și importul (importa) citesc și scriu pe discuri, deci merg pe un fir
-# separat (Lucrare; porneste_importul le leagă). Un singur import odată, de pe televizor sau din web: zăvorul
-# (ocupa / elibereaza) se dă înapoi numai la capătul firului, iar cât rulează o pregătire sau un import ocupa() nu îl
-# mai dă nimănui. Fișierul nu importă nimic din enigma2 la încărcare: probele de pe PC îl folosesc direct.
+# Threads: on the enigma2 thread remain only text_setari_acum() (config.pickle(), before starting the thread: the
+# config tree is not read from another thread) and channel list reloading (reincarca_canale(), after). Search
+# (cauta_surse), preparation (pregateste), backup, and import (importa) read and write to disks, so they run on a
+# separate thread (Lucrare; porneste_importul links them). One import at a time, from TV or web: the lock (ocupa
+# / elibereaza) is returned only at the end of the thread, and while a preparation or import is running, ocupa() does
+# not give it to anyone else. The file imports nothing from enigma2 on load: PC probes use it directly.
 
 import glob
 import hashlib
@@ -102,73 +102,76 @@ CALE_ETC = "/etc/enigma2"
 CALE_MOUNTS = "/proc/mounts"
 CALE_SYS_BLOCK = "/sys/block"
 DOSAR_TMP = "/tmp/hds-import"
-# 0.7.5 (MA9, Bogdanici13, forum 795, TODO 09.11 16:54): arhiva de copie trimisa din calculator, din pagina web /import.
-# Sta in /tmp (memoria receptorului, pana la repornire), cate una: o arhiva noua o inlocuieste pe cea dinainte. Apare in
-# lista surselor ca mediul calculator, pe televizor si in web, si se importa ca o copie de pe stick.
+# 0.7.5 (MA9, Bogdanici13, forum 795, TODO 09.11 16:54): backup archive sent from the computer, from the /import web page.
+# It stays in /tmp (receiver memory, until reboot), one at a time: a new archive replaces the previous one. It appears in
+# the source list as the computer medium, on TV and web, and is imported like a backup from a stick.
 DOSAR_CALCULATOR = "/tmp/hds-import-calculator"
 PREFIX_COPIE_RECEPTOR = "hds-backup-setari-"
 
-ADANCIME = 3                  # cât de adânc se caută pe un mediu (rădăcina = 0)
-MAX_DOSARE = 600              # dosare citite pe un mediu
-MAX_INTRARI = 5000            # intrări citite dintr-un singur dosar (un dosar picon/ poate avea zeci de mii)
-TERMEN_S = 20.0               # toată căutarea
-MAX_ARHIVA = 32 * 1024 * 1024  # arhiva trimisă din calculator (ține în memorie); pe mediu, peste ea = arhivă mare
-# O arhivă tar de pe stick sau disc se citește de acolo, pe bucăți, deci poate fi mai mare: copiile complete ale altor
-# imagini au și ghidul TV (epg.dat din etc/enigma2), /home și modulele. Cele mari se citesc după celelalte de pe același
-# mediu (cauta_pe_mediu), ca să nu ia timpul copiilor mici.
+ADANCIME = 3                  # how deep to search on a medium (root = 0)
+MAX_DOSARE = 600              # folders read on a medium
+MAX_INTRARI = 5000            # entries read from a single folder (a picon/ folder can have tens of thousands)
+TERMEN_S = 20.0               # entire search
+MAX_ARHIVA = 32 * 1024 * 1024  # archive sent from the computer (kept in memory); on medium, over it = large archive.
+# A tar archive from a stick or disk is read from there, in chunks, so it can be larger: complete backups of other images
+# also have the TV guide (epg.dat from etc/enigma2), /home, and modules. Large ones are read after others on the same medium
+# (cauta_pe_mediu), so as not to take time from small backups.
 MAX_ARHIVA_MEDIU = 256 * 1024 * 1024
 MAX_MEMBRI = 20000
-MAX_OCTETI = 32 * 1024 * 1024  # totalul fișierelor scrise dintr-o arhivă
-MAX_DECOMPRIMAT = 512 * 1024 * 1024  # cât se decomprimă dintr-o arhivă, la căutare și la pregătire
-MAX_EXTRA = 4 * 1024 * 1024  # un fișier al rețelei sau o listă de pachete dintr-o arhivă
-MAX_INTERIOARE = 3            # arhivele din interiorul unei arhive cercetate (copia programată a unei imagini are una)
-PASTRATE_COPII = 5            # copiile de siguranță ale importului păstrate în /etc/enigma2 (cele mai noi)
-REZERVA_SPATIU = 1024 * 1024  # spațiul lăsat liber pe /etc/enigma2 după copia de siguranță
-# settings intră în copie fără jetonul interfeței web (e numai al acestui receptor) și fără depanarea pornită
+MAX_OCTETI = 32 * 1024 * 1024  # total files written from an archive
+MAX_DECOMPRIMAT = 512 * 1024 * 1024  # how much is decompressed from an archive, during search and preparation
+MAX_EXTRA = 4 * 1024 * 1024  # a network file or a package list from an archive
+MAX_INTERIOARE = 3            # archives inside a searched archive (the scheduled backup of an image has one)
+PASTRATE_COPII = 5            # import backups kept in /etc/enigma2 (the newest ones)
+SEMN_LISTA_PROPRIE = "hds-lista-proprie"          # BQI1912A: in the copy of the user's own list (outside the rotation)
+FISIER_LISTA_IMPORTATA = "hds_import_lista.json"  # BQI1912A: signature of the list the last import put in place
+REZERVA_SPATIU = 1024 * 1024  # space left free on /etc/enigma2 after the settings backup
+# enters the backup without the web interface token (it is only for this receiver) and without debug enabled
 CHEI_SCOASE_DIN_COPIE = ("config.plugins.hdswebcontrol.token", "config.crash.enabledebug")
 
 FS_MEDII = ("vfat", "msdos", "exfat", "ntfs", "ntfs3", "fuseblk", "ext2", "ext3", "ext4", "hfsplus", "btrfs", "xfs",
 	"f2fs", "tntfs", "texfat", "ufsd", "sdfat")
-# Prin FUSE (exFAT si NTFS pe nucleele fara driver): fuseblk, sau cu subtipul pus de programul de montare
-# (fuseblk.exfat, fuse.exfat, fuseblk.ntfs-3g); sursa ramane dispozitivul (/dev/sda1).
+# Via FUSE (exFAT and NTFS on kernels without drivers): fuseblk, or with the subtype set by the mount program
+# (fuseblk.exfat, fuse.exfat, fuseblk.ntfs-3g); the source remains the device (/dev/sda1).
 PREFIXE_FS_FUSE = ("fuseblk.", "fuse.")
 TIPAR_DISPOZITIV = re.compile(r"^/dev/(sd[a-z]+|hd[a-z]+|mmcblk\d+|nvme\d+n\d+)(?:p?\d+)?$")
 SUFIXE_ARHIVA = (".tar.gz", ".tgz", ".tar", ".tar.bz2", ".tbz2", ".tar.xz", ".txz")
-# rootfs-ul unei imagini (din copiile complete de imagine): nu e o copie a setarilor si se citeste foarte incet (bz2/xz)
+# rootfs of an image (from complete image backups): it is not a settings backup and is read very slowly (bz2/xz)
 TIPAR_ROOTFS = re.compile(r"^rootfs[^/]*\.(tar|tgz|tbz2|txz)", re.I)
-# Dosarele sistemului de sub radacina unei imagini (rootfs-ul altui loc montat intreg, o copie a radacinii): acolo nu
-# stau copii ale setarilor, iar coborarea in ele ar lua bugetul dosarelor si timpul cautarii.
+# System folders under an image root (rootfs of another mounted location, a root backup): settings backups are not
+# stored there, and descending into them would take up the folder budget and search time.
 DOSARE_SISTEM = ("bin", "boot", "dev", "lib", "lib32", "lib64", "media", "mnt", "proc", "run", "sbin", "srv", "sys",
 	"tmp", "usr", "var")
-# Montarile de lucru ale receptorului intr-un dosar hds-* din /tmp (/tmp e legatura spre /var/volatile/tmp): lista
-# pornirii multiple (Components/HdsPornireMultipla.py, hds-pornire-*), copia imaginii (hds-copie-imagine-radacina). Nu
-# sunt medii: tin cateva secunde, iar o cautare care le-ar citi ar putea opri demontarea lor.
+# Receiver working mounts in an hds-* folder in /tmp (/tmp is a link to /var/volatile/tmp): multi-boot list
+# (Components/HdsPornireMultipla.py, hds-pornire-*), image backup (hds-copie-imagine-radacina). They are not media:
+# they last a few seconds, and a search that would read them could stop their unmounting.
 TIPAR_MONTARE_LUCRU = re.compile(r"^(?:/var/volatile)?/tmp/hds-[^/]+/?$")
-# 0.7.7: locurile altor imagini din memoria receptorului. Partitia lor (userdata la SF8008 si inrudite, p3 si p8 la
-# HD51) e montata de sistem numai ca / (subdosarul locului pornit) sau deloc. Se monteaza in DOSAR_MEMORIE % <partitia>
-# (nu incepe cu hds-import: curata_tmp sterge /tmp/hds-import.*): o partitie deja montata cu montarea simpla (o a doua
-# montare cu -o ro da EBUSY pe nucleul 4.4) si apoi `mount -o remount,bind,ro` numai pe ea, pe calea reala (busybox
-# cauta in /proc/mounts /var/volatile/tmp/..., nu /tmp/..., si altfel nu face nimic); o partitie nemontata cu ro,noload.
-# Fara "ro" dovedit in mountinfo pentru montarea noastra: demontata si sarita (probat pe receptor: scrierea prin ea cade
-# cu Read-only file system, iar / ramane rw).
+# 0.7.7: locations of other images in receiver memory. Their partition (userdata on SF8008 and related, p3 and p8 on HD51)
+# is mounted by the system only as / (subfolder of the booted location) or not at all. It is mounted in DOSAR_MEMORIE % <partition>
+# (does not start with hds-import: curata_tmp deletes /tmp/hds-import.*): a partition already mounted with simple mount (a
+# second mount with -o ro gives EBUSY on kernel 4.4) and then `mount -o remount,bind,ro` only on it, on the real path (busybox
+# searches in /proc/mounts /var/volatile/tmp/..., not /tmp/..., and otherwise does nothing); a partition not mounted with
+# ro,noload. Without "ro" proven in mountinfo for our mount: unmounted and skipped (tested on receiver: writing through it fails
+# with Read-only file system, and / remains rw).
 DOSAR_MEMORIE = "/tmp/hds-locuri-ro-%s"
 CALE_MOUNTINFO = "/proc/self/mountinfo"
 TIPAR_PARTITIE_MEMORIE = re.compile(r"^/dev/mmcblk0p[1-9][0-9]*$")
+CALE_GAZDA = "/oldroot"
 TIPAR_LOC_MEMORIE = re.compile(r"^linuxrootfs[1-9][0-9]*$")
-TERMEN_MEMORIE_S = 5.0          # cautarea in locurile din memorie, din TERMEN_S
-# 0.7.5/0.7.6 (SMB, TODO 15.11 06:20 (import .zip)): copiile unor imagini sunt arhive zip. Zip-ul se citeste prin
-# _ArhivaZip, cu aceeasi forma ca tarfile (membri, extractfile), deci cautarea si pregatirea sunt aceleasi. Un zip se
-# judeca dupa cuprinsul lui (lista de la coada, fara decomprimare), nu dupa marime: imaginile de scris de pe stick sunt
-# zip-uri de sute de MB fara lamedb si se sar fara mesaj. Din zip se decomprima numai fisierele scoase (MAX_OCTETI).
+TERMEN_MEMORIE_S = 5.0          # searching in memory locations, from TERMEN_S
+# 0.7.5/0.7.6 (SMB, TODO 15.11 06:20 (import .zip)): copies of some images are zip archives. The zip is read via _ArhivaZip,
+# with the same format as tarfile (members, extractfile), so searching and preparation are the same. A zip is judged by its
+# contents (list at the end, without decompression), not by size: images to be written from a stick are zip files of hundreds
+# of MB without lamedb and are skipped without a message. From the zip, only extracted files are decompressed (MAX_OCTETI).
 SUFIXE_ZIP = (".zip",)
-MAX_ZIP = 4 * 1024 * 1024 * 1024    # marimea unui zip pe disc (FAT32 nu are fisiere mai mari)
+MAX_ZIP = 4 * 1024 * 1024 * 1024    # size of a zip on disk (FAT32 does not have files larger than this)
 DOSARE_SARITE = ("amiko", "system volume information", "lost+found", "recycler", "recycled")
-# Modulele de acces condiționat nu se recunosc după o listă de nume, ci după felul în care își numesc fișierele și
-# dosarele: un cuvânt (litere și cifre, între semne) care se termină în „cam”, „cams” sau „camd”, cu cifre la coadă sau
-# nu („…cam”, „…cams”, „…camd”, „…cam2”); „camera”, „campion” sau „campina” nu se potrivesc.
-# Plus locul standard al configurărilor, etc/tuxbox/config. Dosarul programelor modulelor obișnuite (usr/<fel>s,
-# numele felului la plural) se termină în "cams", deci îl prinde regula numelor. Aceeași regulă, scrisă separat ca să
-# meargă și singură, în Components/HdsCopieSetari.py (_nume_de_modul).
+# Conditional access modules are not recognized by a list of names, but by how they name their files and folders:
+# a word (letters and numbers, between signs) ending in "cam", "cams" or "camd", with digits at the end or not
+# ("…cam", "…cams", "…camd", "…cam2"); "camera", "campion" or "campina" do not match. Plus
+# the standard configuration location, etc/tuxbox/config. The program folder of common modules (usr/<type>s,
+# the type name in plural) ends in "cams", so the name rule catches it. The same rule, written separately to
+# work alone, in Components/HdsCopieSetari.py (_nume_de_modul).
 TIPAR_CUVANT_ACCES = re.compile(r"cams?d?[0-9]*$")
 LOCURI_ACCES = ("/etc/tuxbox/config/",)
 
@@ -176,23 +179,23 @@ FISIERE_CANALE = ("lamedb", "lamedb5", "bouquets.tv", "bouquets.radio")
 FISIERE_TEMPORIZATOARE = ("timers.xml", "autotimer.xml")
 NUME_ORIGINE = "hds_origine_pozitii.json"    # Components/HdsIstoricSemnal.NUME_ORIGINE
 NUME_SETARI = ("settings", "settings-fara-token")
-# 0.7.7 (BQN, asistenta 365893): numele unui fisier de buchet se judeca dupa ce nu are voie sa aiba, nu dupa o lista de
-# litere permise. Listele obisnuite au in nume litere cu diacritice (Türksat, TurkmenÄlem), spatii, &, apostrofuri sau
-# paranteze; tiparul vechi, numai ASCII, le lasa pe dinafara la import si in copia de siguranta, iar randul lor ramanea
-# in bouquets.tv (buchetul disparea fara niciun mesaj). Refuzate: / si \ (cai), ghilimelele (incheie numele in randul
-# FROM BOUQUET citit de nucleu), : si % (nucleul le scrie in referinta ca %xx si le decodeaza la citire,
-# lib/service/service.cpp, deci randul din index n-ar mai avea acelasi nume ca fisierul), caracterele de control (si
-# C1), despartitoarele de rand pe care le vede splitlines (U+2028, U+2029) si octetii care nu sunt UTF-8 (surogatele lui
-# surrogateescape: nu se pot scrie in jurnal si in JSON). Cel mult MAX_OCTETI_NUME octeti UTF-8: impreuna cu ".nou" al
-# scrierilor atomice incape in 255, limita unui nume de fisier.
+# 0.7.7 (BQN, support 365893): the name of a bouquet file is judged by what it is not allowed to have, not by a list
+# of allowed letters. Common lists have diacritics in their names (Türksat, TurkmenÄlem), spaces, &, apostrophes, or
+# parentheses; the old pattern, ASCII only, left them out during import and in the backup, and their row remained in
+# bouquets.tv (the bouquet disappeared without any message). Refused: / and \ (paths), quotes (end the name in the
+# FROM BOUQUET row read by the kernel), : and % (the kernel writes them in the reference as %xx and
+# decodes them on reading, lib/service/service.cpp, so the index row would no longer have the same name as the file),
+# control characters (and C1), line breaks seen by splitlines (U+2028, U+2029), and bytes that are not UTF-8 (surrogateescape
+# surrogates: cannot be written to log and JSON). At most MAX_OCTETI_NUME UTF-8 bytes: together with ".new" of
+# atomic writes, it fits in 255, the limit of a filename.
 MAX_OCTETI_NUME = 250
 _TIPAR_NUME_BUCHET = re.compile('^userbouquet\\.[^\\x00-\\x1f\\x7f-\\x9f/\\\\":%\\u2028\\u2029\\ud800-\\udfff]+'
 	'\\.(tv|radio)\\Z')
 
 
 def _blocuri():
-	"""Tools.BlockDevices (0.8.0, MNT1: caile din sysfs si pe nucleele vechi), si cand fisierul ruleaza singur (python3
-	<fisier>.py) sau e incarcat fara pachetul Tools: fisierul din Tools de langa"""
+	"""Tools.BlockDevices (0.8.0, MNT1: paths in sysfs and on old kernels), and when the file runs alone (python3
+	<file>.py) or is loaded without the Tools package: the file from Tools nearby"""
 	import sys
 	m = sys.modules.get("hds_block_devices")
 	if m is not None:
@@ -213,7 +216,7 @@ def _blocuri():
 
 
 class _NumeBuchet(object):
-	"""TIPAR_BUCHET: match(nume) ca la un tipar re (None sau potrivirea), cu lungimea numarata in octeti UTF-8."""
+	"""TIPAR_BUCHET: match(name) like a re pattern (None or the match), with length counted in UTF-8 bytes."""
 
 	def match(self, nume):
 		if not isinstance(nume, str):
@@ -228,22 +231,22 @@ TIPAR_BUCHET = _NumeBuchet()
 TIPAR_RAND_INDEX = re.compile(r'^#SERVICE\s+1:7:\d+:.*FROM BOUQUET\s+"([^"]+)"', re.I)
 INDEXURI_BUCHETE = ("bouquets.tv", "bouquets.radio")
 PREFIX_BUCHET_IMAGINE = "userbouquet.hds_"
-# 0.7.7: buchetele care rămân în index după import (randuri_buchete_imagine). Ale imaginii:
-# userbouquet.hds* (hdsiptv, hdsdvbi, hds_dab, hds_t2, hds_abertis; ca Components/HdsBucheteOrfane.PREFIX_PROPRII) și
-# rădăcinile locurilor extensiilor (Components/HdsLocuriLista.py, /etc/enigma2/hds_locuri/<id>.json, câmpul "buchet").
+# 0.7.7: bouquets remaining in the index after import (randuri_buchete_imagine). Image ones:
+# userbouquet.hds* (hdsiptv, hdsdvbi, hds_dab, hds_t2, hds_abertis; like Components/HdsBucheteOrfane.PREFIX_PROPRII)
+# and roots of extension locations (Components/HdsLocuriLista.py, /etc/enigma2/hds_locuri/<id>.json, "bouquet" field).
 PREFIX_BUCHETE_IMAGINE = "userbouquet.hds"
-# IPTV-ul dintr-o copie HD Satelit (Components/HdsIptvSurse.py): conturile si canalele lor in hds_iptv/, grupele in
-# subbouquet.hdsiptv_*. Fara ele radacina userbouquet.hdsiptv.tv adusa din copie arata grupe care nu se deschid.
+# IPTV from an HD copy Satelit (Components/HdsIptvSurse.py): accounts and their channels in hds_iptv/, groups in
+# subbouquet.hdsiptv_*. Without them, the userbouquet.hdsiptv.tv root brought from the copy shows groups that do not open.
 DOSAR_IPTV = "hds_iptv"
 BUCHET_IPTV = "userbouquet.hdsiptv.tv"
 TIPAR_GRUPA_IPTV = re.compile(r"^subbouquet\.hdsiptv_[A-Za-z0-9_.\-]{1,200}\.tv\Z")
 TIPAR_FISIER_IPTV = re.compile(r"^(?:surse|(?:canale|filme|grupe-filme|grupe)-[0-9a-f]{8})\.json\Z")
 TIPAR_FISIER_SURSA_IPTV = re.compile(r"^(?:canale|filme|grupe-filme|grupe)-([0-9a-f]{8})\.json\Z")
 MAX_FISIER_IPTV = 32 * 1024 * 1024
-MAX_TOTAL_IPTV = 96 * 1024 * 1024   # tot IPTV-ul scos dintr-o arhiva (in /tmp, in RAM)
+MAX_TOTAL_IPTV = 96 * 1024 * 1024   # all IPTV extracted from an archive (in /tmp, in RAM)
 DOSAR_LOCURI = "hds_locuri"
-MAX_LOC = 64 * 1024           # un fișier al registrului locurilor
-# ale listei de canale, nu ale omului: favoritele vin din sursă, ultima scanare ține de lista veche
+MAX_LOC = 64 * 1024           # a file of the channel list location
+# registry, not the user's: favorites come from the source, the last scan belongs to the old list
 BUCHETE_LISTEI = ("userbouquet.favourites.tv", "userbouquet.favourites.radio", "userbouquet.LastScanned.tv",
 	"userbouquet.LastScanned.radio")
 TIPAR_SERVICIU = re.compile(r"^#SERVICE ", re.I)
@@ -253,25 +256,27 @@ ANTET_LAMEDB = {"lamedb": "eDVB services /4/", "lamedb5": "eDVB services /5/"}
 CHEI_TUNERE = ("config.Nims.",)
 TIPAR_CHEIE_NIMS = re.compile(r"^config\.Nims\.(\d+)\.(.+)$")
 SUBSECTIUNI_ALTE_TUNERE = ("dvbc.", "dvbt.", "atsc.")
-# numele de sub config.Nims.N care spun că tunerul e de satelit (NimManager.py, ramura DVB-S)
+# names under config.Nims.N that say the tuner is satellite (NimManager.py, DVB-S branch)
 CHEI_SATELIT = ("diseqcMode", "diseqcA", "diseqcB", "diseqcC", "diseqcD", "simpleSingleSendDiSEqC",
 	"simpleDiSEqCSetVoltageTone", "simpleDiSEqCOnlyOnSatChange", "simpleDiSEqCSetCircularLNB", "positionerMode",
 	"longitude", "longitudeOrientation", "latitude", "latitudeOrientation", "advanced", "connectedTo", "diseqc13V",
 	"toneAmplitude", "powerMeasurement", "powerThreshold", "turningSpeed", "fastTurningBegin", "fastTurningEnd",
 	"tuningstepsize", "rotorPositions", "turningspeedH", "turningspeedV", "userSatellitesList")
-# semnele din settings ale imaginilor cu diseqcMode implicit "single": una se recunoaște după cheile copiei, ale
-# imaginilor salvate și ale asistentului de restaurare, alta după "dvbs."
+# signs in settings of images with default diseqcMode "single": one is recognized by backup keys,
+# saved images, and the restore wizard, another by "dvbs."
 SEMNE_SINGLE = ("config.backupmanager.", "config.imagemanager.", "config.misc.restorewizardrun")
 SEMNE_MOD_SIMPLU = ("config.plugins.autobackup.",)
 METADATE_ANTENA = ("etc/image-version", "etc/os-release")
 MAX_METADATE_ANTENA = 8192
+SURSA_NIM = "usr/lib/enigma2/python/Components/NimManager.py"
+MAX_SURSA_NIM = 512 * 1024
 
 ORDINE_MEDIU = {"calculator": -1, "stick": 0, "disc": 1, "intern": 2, "memorie": 3, "receptor": 4}
-# alegerile importului: (cheia, câmpul sursei care trebuie să fie adevărat ca alegerea să aibă sens)
+# import choices: (key, source field that must be true for the choice to make sense)
 ALEGERI = (("canale", "canale"), ("tunere", "setari"), ("temporizatoare", "temporizatoare"), ("retea", "retea"),
 	("picon", "picon"), ("generale", "setari"), ("acces", "acces"), ("pachete", "pachete"))
-# rețeaua se alege de mână (schimbarea ei poate întrerupe legătura cu pagina web); pluginurile înseamnă numai oferta;
-# modulele de acces: fișierele copiate ca atare și pachetele instalate din nou (HdsImportExtra.importa_acces)
+# network is chosen manually (changing it can interrupt the connection to the web page); plugins mean only the
+# offer; access modules: files copied as is and packages re-installed (HdsImportExtra.importa_acces)
 ALEGERI_IMPLICITE = {"canale": True, "tunere": True, "temporizatoare": False, "retea": False, "picon": True,
 	"generale": True, "acces": True, "pachete": True}
 
@@ -289,7 +294,7 @@ def _jurnal(text):
 
 
 def _extra():
-	"""Components/HdsImportExtra.py; fără pachetul Components (probele de pe PC), fișierul de lângă acesta."""
+	"""Components/HdsImportExtra.py; without the Components package (PC tests), the file next to it."""
 	try:
 		from Components import HdsImportExtra
 		return HdsImportExtra
@@ -306,7 +311,7 @@ def _extra():
 
 
 def _iptv():
-	"""Components/HdsIptvSurse.py; fără pachetul Components (probele de pe PC), fișierul de lângă acesta."""
+	"""Components/HdsIptvSurse.py; without the Components package (PC tests), the file next to it."""
 	try:
 		from Components import HdsIptvSurse
 		return HdsIptvSurse
@@ -323,8 +328,8 @@ def _iptv():
 
 
 def _rel_extra(norm):
-	"""Partea de la capătul căii unui membru de arhivă care e un fișier al rețelei sau o listă de pachete
-	(HdsImportExtra.fel_extra): (rădăcina copiei, rel) sau None."""
+	"""The part at the end of the path of an archive member that is a network file or a package list
+	(HdsImportExtra.fel_extra): (backup root, rel) or None."""
 	parti = norm.split("/")
 	X = _extra()
 	for i in range(len(parti)):
@@ -335,8 +340,8 @@ def _rel_extra(norm):
 
 
 def _forma_ro(unu, multe, n):
-	"""Fara Components/HdsPlural (modulul incarcat singur): pluralul din catalogul instalat de enigma2, daca e; altfel
-	forma romaneasca (msgid-urile sunt in romana): unu pentru n == 1, altfel multe, fara "de" ("20 canale")."""
+	"""Without Components/HdsPlural (module loaded alone): plural from the catalog installed by enigma2, if any; otherwise
+	the Romanian form (msgids are in Romanian): one for n == 1, otherwise many, without "de" ("20 channels")."""
 	try:
 		import builtins
 		f = getattr(getattr(builtins.__dict__.get("_"), "__self__", None), "ngettext", None)
@@ -348,9 +353,9 @@ def _forma_ro(unu, multe, n):
 
 
 def ngettext(unu, multe, n):
-	"""Pluralul tradus (Components/HdsPlural.ngettext: formele din Plural-Forms ale limbii, intors ca Forma, al carei %
-	merge si cand forma pentru 1 n-are numarul, ca "un canal" din ro.po). Fara pachetul Components (probele de pe PC),
-	forma romaneasca de mai sus. Numele e cel stiut de xgettext."""
+	"""Translated plural (Components/HdsPlural.ngettext: forms from the language's Plural-Forms, returned as Form, whose % works
+	even when the form for 1 does not have the number, like "un canal" from ro.po). Without the Components package (PC tests),
+	the Romanian form above. The name is the one known by xgettext."""
 	try:
 		from Components.HdsPlural import ngettext as plural
 	except ImportError:
@@ -358,19 +363,19 @@ def ngettext(unu, multe, n):
 	return plural(unu, multe, n)
 
 
-# ---------------------------------------------------------------- numele fișierelor
+# ---------------------------------------------------------------- filenames
 
 def fisier_permis(nume):
-	"""Numele unui fișier din lista albă a importului (numai numele, fără dosar)."""
+	"""Name of a file in the import whitelist (name only, no folder)."""
 	return (nume in FISIERE_CANALE or nume in FISIERE_TEMPORIZATOARE or nume in NUME_SETARI
 		or bool(TIPAR_BUCHET.match(nume)) or buchet_latin1(nume) is not None)
 
 
 def buchet_latin1(nume):
-	"""Numele UTF-8 al unui buchet citit de pe un stick FAT: nucleele receptoarelor monteaza FAT cu iocharset=iso8859-1
-	(SF8008: /media/hdd), deci un fisier userbouquet.Türksat.tv pus de pe calculator vine cu ü ca un octet latin-1, adica
-	un nume care nu e UTF-8 (surogate in Python), iar randul din bouquets.tv il cere in UTF-8. Si UTF-8 citit ca latin-1
-	(mai jos). None cand numele e deja bun sau nu devine un nume bun de buchet (TIPAR_BUCHET)."""
+	"""UTF-8 name of a bouquet read from a FAT stick: receiver kernels mount FAT with iocharset=iso8859-1 (SF8008:
+	/media/hdd), so a userbouquet.Türksat.tv file put from a computer comes with ü as a latin-1 byte, i.e., a name that is
+	not UTF-8 (surrogates in Python), and the row in bouquets.tv requires it in UTF-8. Also UTF-8 read as latin-1 (below).
+	None when the name is already good or does not become a good bouquet name (TIPAR_BUCHET)."""
 	if not isinstance(nume, str) or not nume.startswith("userbouquet."):
 		return None
 	try:
@@ -381,9 +386,9 @@ def buchet_latin1(nume):
 		except UnicodeError:
 			return None
 		return reparat if TIPAR_BUCHET.match(reparat) else None
-	# 0.7.7 (UTF): stickurile FAT se monteaza acum cu utf8. Un fisier scris de receptor pe stick inainte (FTP, Samba,
-	# copiat din receptor, cu montarea iso8859-1) are in FAT octetii UTF-8 ca litere latin-1, deci vine ca TÃ¼rksat:
-	# numele care, scris inapoi in latin-1, e UTF-8 bun si altul decat el e numele adevarat (cel din bouquets.tv).
+	# 0.7.7 (UTF): FAT sticks are now mounted with utf8. A file written by the receiver to the stick before (FTP, Samba, copied
+	# from the receiver, with iso8859-1 mount) has UTF-8 bytes in FAT as latin-1 letters, so it comes as TÃ¼rksat: the name
+	# which, written back in latin-1, is good UTF-8 and different from it is the true name (the one in bouquets.tv).
 	try:
 		reparat = nume.encode("latin-1").decode("utf-8")
 	except UnicodeError:
@@ -392,35 +397,35 @@ def buchet_latin1(nume):
 
 
 def nume_tinta(nume):
-	"""settings-fara-token (forma copiilor de mână) se importă ca settings; un buchet cu numele în latin-1 (stick FAT),
-	cu numele UTF-8 (buchet_latin1)."""
+	"""settings-without-token (manual backup format) is imported as settings; a bouquet with a name in latin-1 (FAT stick), with
+	the UTF-8 name (buchet_latin1)."""
 	if nume in NUME_SETARI:
 		return "settings"
 	return buchet_latin1(nume) or nume
 
 
 def _nume_de_modul(nume):
-	"""Un cuvânt din `nume` (împărțit la orice semn care nu e literă sau cifră) are forma numelor modulelor de acces
-	condiționat (TIPAR_CUVANT_ACCES)."""
+	"""A word from `nume` (split by any non-alphanumeric sign) has the form of conditional access module
+	names (TIPAR_CUVANT_ACCES)."""
 	return any(TIPAR_CUVANT_ACCES.search(c) for c in re.split(r"[^a-z0-9]+", nume.lower()))
 
 
 def _loc_acces(cale):
-	"""`cale` trece prin unul din locurile standard ale modulelor de acces condiționat (LOCURI_ACCES)."""
+	"""`cale` passes through one of the standard conditional access module locations (LOCURI_ACCES)."""
 	c = "/" + cale.replace("\\", "/").strip("/") + "/"
 	return any(loc in c for loc in LOCURI_ACCES)
 
 
 def _are_cam(nume):
-	"""Numele sau calea (a unui membru de arhivă) e al unui modul de acces condiționat, după nume sau după loc."""
+	"""The name or path (of an archive member) is that of a conditional access module, by name or by location."""
 	return _nume_de_modul(nume) or _loc_acces(nume)
 
 
 def _are_cam_fisier(cale):
-	"""_are_cam pentru un fisier din lista alba (fisier_permis) dintr-o arhiva: un buchet al omului (TIPAR_BUCHET) se judeca
-	numai dupa dosarele si locul lui, nu si dupa nume. Numele vine din ce a scris omul (Webcams, Live cam) si poate avea
-	forma numelor de module, dar fisierul e o lista de canale (ca in Components/HdsCopieSetari.py). Altfel buchetul lipsea
-	din cuprinsul arhivei (numarul buchetelor aratat omului), desi scoaterea din arhiva il lua."""
+	"""_are_cam for a file in the whitelist (fisier_permis) from an archive: a user bouquet (TIPAR_BUCHET) is judged only by its
+	folders and location, not by name. The name comes from what the user wrote (Webcams, Live cam) and may have the form of module
+	names, but the file is a channel list (as in Components/HdsCopieSetari.py). Otherwise, the bouquet was missing from the archive
+	contents (number of bouquets shown to the user), although extracting from the archive took it."""
 	dosar, nume = posixpath.split(cale)
 	if TIPAR_BUCHET.match(nume) or buchet_latin1(nume) is not None:
 		return bool(dosar and _nume_de_modul(dosar)) or _loc_acces(cale)
@@ -433,9 +438,9 @@ def _sarit(nume):
 
 
 def este_arhiva(nume):
-	"""O arhivă se judecă după cuprins, nu după nume: o copie a canalelor care are în nume un cuvânt de modul de acces
-	(„…inainte-de-<modul>…”) e bună, iar o arhivă a unui modul nu are lamedb sau settings, deci nu devine sursă
-	(cuprins_arhiva). Tar sau zip."""
+	"""An archive is judged by its contents, not by name: a channel backup that has an access module word in its name
+	("…before-<module>…") is good, and a module archive does not have lamedb or settings, so it does not become a source
+	(cuprins_arhiva). Tar or zip."""
 	return este_tar(nume) or este_zip(nume)
 
 
@@ -448,17 +453,17 @@ def este_zip(nume):
 
 
 class _MembruZip(object):
-	"""Un membru zip in forma unui membru tarfile (name, size, mode, offset_data, isreg). Numele cu bara inversa (unele programe
-	de pe Windows) se scriu cu /; dosarele, legaturile simbolice (in external_attr) si membrii criptati nu sunt fisiere
-	obisnuite, deci nu se citesc niciodata. offset_data e 0: din zip nu se decomprima in ordine, ci numai ce se scoate."""
+	"""A zip member as a tarfile member (name, size, mode, offset_data, isreg). Names with backslashes (some Windows programs)
+	are written with /; folders, symbolic links (in external_attr), and encrypted members are not regular files,
+	so they are never read. offset_data is 0: zip files are not decompressed in order, only what is extracted."""
 
 	def __init__(self, info):
 		self.info = info
 		nume = info.filename
 		if not info.flag_bits & 0x800:
-			# fara semnul UTF-8 (bitul 11) zipfile citeste numele ca cp437, dar zip-urile facute pe Linux il au tot in UTF-8:
-			# userbouquet.Türksat.tv devenea userbouquet.T├╝rksat.tv si nu se mai potrivea cu randul din bouquets.tv. Un nume
-			# cp437 adevarat (Türksat de pe Windows) nu e UTF-8 valid dupa intoarcere, deci ramane cum l-a citit zipfile.
+			# Without the UTF-8 flag (bit 11), zipfile reads names as cp437, but Linux-made zips have it in UTF-8:
+			# userbouquet.Türksat.tv became userbouquet.T├╝rksat.tv and no longer matched the row in bouquets.tv. A true
+			# cp437 name (Türksat from Windows) is not valid UTF-8 after conversion, so it remains as read by zipfile.
 			try:
 				nume = nume.encode("cp437").decode("utf-8")
 			except (UnicodeEncodeError, UnicodeDecodeError):
@@ -482,7 +487,7 @@ class _MembruZip(object):
 
 
 class _ArhivaZip(object):
-	"""Un zip deschis in forma lui tarfile.TarFile, cat folosesc cautarea si pregatirea: membrii in ordine,
+	"""A zip opened as a tarfile.TarFile, as long as I use search and preparation: members in order,
 	extractfile, with."""
 
 	def __init__(self, cale):
@@ -509,8 +514,8 @@ class _ArhivaZip(object):
 
 
 class _Arhive(object):
-	"""In locul modulului tarfile la citirea copiilor: open(cale) deschide un zip cu _ArhivaZip si orice altceva (si
-	arhivele din interior, date ca fileobj) cu tarfile."""
+	"""Instead of the tarfile module when reading backups: open(path) opens a zip with _ArhivaZip and everything else (including
+	internal archives, passed as fileobj) with tarfile."""
 
 	def __getattr__(self, nume):
 		import tarfile
@@ -528,9 +533,9 @@ def _arhive():
 
 
 def zip_pare_copie(cale):
-	"""Lista de la coada zip-ului (fara decomprimare) are un fisier al importului sau o arhiva tar de copie. False
-	pentru zip-urile care nu sunt copii (imaginile de scris pe stick, piconurile): se sar fara mesaj. True si cand
-	zip-ul nu se poate citi: motivul il da cuprins_arhiva."""
+	"""The list from the end of the zip (without decompression) has an import file or a backup tar archive. False for zips
+	that are not backups (images to be written to stick, picons): they are skipped without a message. True even when the
+	zip cannot be read: the reason is given by cuprins_arhiva."""
 	import zipfile
 	try:
 		with zipfile.ZipFile(cale) as z:
@@ -540,7 +545,7 @@ def zip_pare_copie(cale):
 				nume = posixpath.basename(info.filename.replace("\\", "/"))
 				if fisier_permis(nume):
 					return True
-				# copia programata a unei imagini (o arhiva tar de copie inauntru); rootfs-ul unei imagini nu e copie
+				# scheduled backup of an image (a backup tar archive inside); the rootfs of an image is not a backup
 				if este_tar(nume) and 0 < info.file_size <= MAX_ARHIVA and not nume.lower().startswith("rootfs"):
 					return True
 	except Exception:
@@ -549,7 +554,7 @@ def zip_pare_copie(cale):
 
 
 def _normalizat(nume):
-	"""Calea unui membru de arhivă, fără „./” la început, sau None pentru o cale absolută sau cu „..”."""
+	"""The path of an archive member, without "./" at the beginning, or None for an absolute path or one with ".."."""
 	if not nume or nume.startswith("/") or "\\" in nume:
 		return None
 	parti = [p for p in nume.split("/") if p not in ("", ".")]
@@ -559,9 +564,9 @@ def _normalizat(nume):
 
 
 def cuprins_dosar(nume_fisiere):
-	"""{"canale", "lamedb", "setari", "temporizatoare", "buchete"} pentru numele fișierelor dintr-un dosar, sau None
-	când dosarul nu are nici canale (lamedb), nici setări. "lamedb": lista în formatul pe care îl citește imaginea
-	(lib/dvb/db.cpp citește numai lamedb, formatul 4; lamedb5 singur nu aduce canale)."""
+	"""{"channels", "lamedb", "settings", "timers", "bouquets"} for file names in a folder, or None when the
+	folder has neither channels (lamedb) nor settings. "lamedb": list in the format the image reads (lib/dvb/db.cpp
+	only reads lamedb, format 4; lamedb5 alone does not bring channels)."""
 	nume = set(nume_fisiere)
 	canale = bool(nume & set(FISIERE_CANALE[:2]))
 	setari = bool(nume & set(NUME_SETARI))
@@ -577,10 +582,10 @@ def cuprins_dosar(nume_fisiere):
 	}
 
 
-# ---------------------------------------------------------------- mediile montate
+# ---------------------------------------------------------------- mounted media
 
 def _montari(cale_mounts):
-	"""[(dispozitiv, punct, fel)] din /proc/mounts, în ordinea montării."""
+	"""[(device, mountpoint, type)] from /proc/mounts, in mount order."""
 	lista = []
 	try:
 		with open(cale_mounts, "r", encoding="utf-8", errors="surrogateescape") as f:
@@ -594,7 +599,7 @@ def _montari(cale_mounts):
 
 
 def disc_din_dispozitiv(dispozitiv):
-	"""/dev/sda1 -> sda, /dev/mmcblk1p1 -> mmcblk1, /dev/nvme0n1p2 -> nvme0n1; None pentru altceva."""
+	"""/dev/sda1 -> sda, /dev/mmcblk1p1 -> mmcblk1, /dev/nvme0n1p2 -> nvme0n1; None for anything else."""
 	m = TIPAR_DISPOZITIV.match(dispozitiv or "")
 	return m.group(1) if m else None
 
@@ -608,14 +613,14 @@ def _citeste_sys(cale):
 
 
 def este_amovibil(disc, sys_block=CALE_SYS_BLOCK, citeste=None, realpath=None):
-	"""Stick sau card: /sys/block/<disc>/removable = 1, drumul dispozitivului trece prin USB, sau un card mmcblk
-	care nu e memoria de pe placă (aceea se deosebește în medii(), după rădăcină)."""
+	"""Stick or card: /sys/block/<disk>/removable = 1, device path goes through USB, or an mmcblk card that
+	is not the onboard memory (that is distinguished in medii(), by root)."""
 	citeste = citeste or _citeste_sys
 	realpath = realpath or os.path.realpath
 	if citeste(posixpath.join(sys_block, disc, "removable")) == "1":
 		return True
 	try:
-		# 0.8.0 (MNT1): si pe sysfs-ul vechi (Vu+ Duo2), unde locul discului vine numai din /sys/block/<disc>/device
+		# 0.8.0 (MNT1): also on the old sysfs (Vu+ Duo2), where the disk location comes only from /sys/block/<disk>/device
 		if "/usb" in _blocuri().physicalBlockPath(realpath(posixpath.join(sys_block, disc)), realpath, sys_block):
 			return True
 	except (OSError, ValueError):
@@ -624,7 +629,7 @@ def este_amovibil(disc, sys_block=CALE_SYS_BLOCK, citeste=None, realpath=None):
 
 
 def eticheta(punct, dispozitiv):
-	"""Numele scurt al mediului: ultimul nume din punctul de montare, fără sufixul dispozitivului
+	"""Short name of the media: the last name from the mount point, without the device suffix
 	(/run/media/STICK-sda1 -> STICK)."""
 	baza = posixpath.basename(punct.rstrip("/")) or punct
 	sufix = "-" + posixpath.basename(dispozitiv or "")
@@ -634,9 +639,9 @@ def eticheta(punct, dispozitiv):
 
 
 def medii_de_proba(text):
-	"""Mediile din variabila HDS_COPIE_MEDII ("<dosar>|<stick sau disc>|<eticheta>;...", aceeași ca la
-	Components/HdsCopieSetari.py), numai pentru probe: în emulator un dosar legat apare în /proc/mounts ca discul
-	mașinii, iar dosarele containerului ar apărea și ele ca discuri. init nu o pune."""
+	"""Media from the HDS_COPIE_MEDII variable ("<folder>|<stick or disk>|<label>;...", same as in
+	Components/HdsCopieSetari.py), only for testing: in the emulator, a bound folder appears in /proc/mounts as the
+	machine's disk, and container folders would also appear as disks. init does not set it."""
 	rez = []
 	for parte in (text or "").split(";"):
 		if not parte.strip():
@@ -652,14 +657,14 @@ def medii_de_proba(text):
 
 
 def fel_fs_mediu(fel_fs):
-	"""Felul sistemului de fișiere al unui stick, card sau disc (FS_MEDII, sau FUSE cu subtip: PREFIXE_FS_FUSE)."""
+	"""File system type of a stick, card, or disk (FS_MEDII, or FUSE with subtype: PREFIXE_FS_FUSE)."""
 	f = (fel_fs or "").lower()
 	return f in FS_MEDII or f.startswith(PREFIXE_FS_FUSE)
 
 
 def _radacini_montari(cale_mountinfo):
-	"""{punctul de montare: campul root din mountinfo} (ce dosar al partitiei arata montarea: "/" = toata partitia);
-	{} cand fisierul lipseste."""
+	"""{mount point: root field from mountinfo} (which folder of the partition the mount shows: "/" = entire partition); {}
+	when the file is missing."""
 	rez = {}
 	try:
 		with open(cale_mountinfo, "r", encoding="utf-8", errors="surrogateescape") as f:
@@ -674,16 +679,16 @@ def _radacini_montari(cale_mountinfo):
 
 def medii(cale_mounts=CALE_MOUNTS, sys_block=CALE_SYS_BLOCK, citeste=None, realpath=None, discul_pornirii=False,
 		cale_mountinfo=None, jurnal=None):
-	"""Mediile pe care se caută: [{"punct", "dispozitiv", "fel" (stick / disc / intern), "eticheta"}], stick-urile
-	întâi, apoi discurile, apoi celelalte partiții ale memoriei interne; un dispozitiv montat de două ori apare o
-	dată. Rădăcina receptorului nu e o sursă. Cu HDS_COPIE_MEDII pusă (numai probele) și /proc/mounts implicit:
-	mediile din variabilă (medii_de_proba).
-	discul_pornirii (căutarea importului): când imaginea pornește de pe un stick sau un disc (un loc de pe USB sau HDD,
-	root=/dev/sdaN), celelalte partiții ale lui sunt tot stickul sau discul omului, judecate ca orice stick sau disc;
-	"intern" rămâne numai memoria de pe placă (mmcblk). Partiția rădăcinii montată ÎNTREAGĂ și altundeva (de pildă /media/hdd la
-	un loc de pe disc, câmpul root din mountinfo = "/") intră și ea, cu "radacina": True; locul pornit acum se sare la
-	căutare (_chei_proprii), deci imaginea nu se găsește pe ea însăși. jurnal (listă, opțional) primește câte un rând
-	pentru fiecare montare a unui dispozitiv bloc care nu devine mediu, cu motivul."""
+	"""Media scanned: [{"point", "device", "type" (stick / disk / internal), "label"}], sticks first, then
+	disks, then other internal memory partitions; a device mounted twice appears once. The receiver root
+	is not a source. With HDS_COPIE_MEDII set (probes only) and /proc/mounts implicit: media from variable
+	(medii_de_proba). discul_pornirii
+	(import scan): when the image boots from a stick or disk (a USB or HDD location, root=/dev/sdaN), its other
+	partitions are still the user's stick or disk, judged like any stick or disk; "internal" remains only
+	the onboard memory (mmcblk). The root partition mounted ENTIRELY and elsewhere (e.g., /media/hdd at a disk location,
+	mountinfo root field = "/") also enters, with "root": True; the currently booted location is skipped
+	during scan (_own_keys), so the image does not find itself. log (list, optional) receives one line for
+	each block device mount that does not become a medium, with the reason."""
 	if cale_mounts == CALE_MOUNTS and os.environ.get("HDS_COPIE_MEDII"):
 		return medii_de_proba(os.environ["HDS_COPIE_MEDII"])
 	montari = _montari(cale_mounts)
@@ -724,8 +729,8 @@ def medii(cale_mounts=CALE_MOUNTS, sys_block=CALE_SYS_BLOCK, citeste=None, realp
 		if punct.startswith(("/boot", "/proc", "/sys", "/dev")):
 			sarit(disp, punct, fel_fs, "loc al sistemului")
 			continue
-		# același sistem de fișiere montat de două ori = aceeași rădăcină (dispozitiv și inod); o montare „bind” a
-		# unui alt dosar de pe el are alt inod și rămâne; un fișier montat peste un fișier nu e un mediu
+		# same file system mounted twice = same root (device and inode); a "bind" mount of another folder
+		# on it has a different inode and remains; a file mounted over a file is not media
 		try:
 			st = os.stat(punct)
 			if not stat.S_ISDIR(st.st_mode):
@@ -762,17 +767,17 @@ def nume_mediu(mediu):
 	if fel == "intern":
 		return _("Memoria receptorului, partiția „%s”") % nume
 	if fel == "memorie":
-		# locul altei imagini din memorie (surse_memorie); locul se vede in randul sursei (linuxrootfsN/etc/enigma2)
+		# location of another image in memory (surse_memorie); the location is visible in the source row (linuxrootfsN/etc/enigma2)
 		return _("Memoria receptorului")
 	if fel == "calculator":
 		return _("Trimisă din calculator")
 	return _("Copiile de siguranță de pe receptor")
 
 
-# ---------------------------------------------------------------- imaginea din care vine un dosar
+# ---------------------------------------------------------------- image from which a folder originates
 
 def identifica_distributie(cale_radacina):
-	"""Numele imaginii din rădăcina unei copii (etc/image-version, etc/issue, etc/os-release), sau „”."""
+	"""Image name from the root of a backup (etc/image-version, etc/issue, etc/os-release), or ""."""
 	etc = os.path.join(cale_radacina, "etc")
 	try:
 		with open(os.path.join(etc, "image-version"), "r", encoding="utf-8", errors="replace") as f:
@@ -805,29 +810,29 @@ def identifica_distributie(cale_radacina):
 	return ""
 
 
-# ---------------------------------------------------------------- căutarea
+# ---------------------------------------------------------------- search
 
 def _prea_mult_decomprimat(m, max_decomprimat):
-	"""Membrul trece de limita octeților decomprimați: tarfile citește arhiva în ordine, iar offset_data + size e cât
-	s-a decomprimat până la capătul lui."""
+	"""The member exceeds the decompressed byte limit: tarfile reads the archive in order, and offset_data + size is how
+	much has been decompressed to its end."""
 	return getattr(m, "offset_data", 0) + max(0, getattr(m, "size", 0)) > max_decomprimat
 
 
 def _loc_acces_membru(norm):
-	"""Calea unui membru de arhivă trece printr-unul din locurile fișierelor modulelor de acces (sub orice rădăcină)."""
+	"""The path of an archive member passes through one of the access module file locations (under any root)."""
 	c = "/" + norm + "/"
 	return any("/" + loc + "/" in c for loc in _extra().LOCURI_ACCES)
 
 
 def _membri_arhiva(t, nume_arhiva, max_membri, termen, max_decomprimat, interioare=None, extra=None, acces=None):
-	"""{dosar: {nume}} cu fișierele din lista albă ale unei arhive deschise (`t`, citită în ordine), sau None la o
-	limită depășită. În `interioare` (dacă e dată) pune membrii care sunt ei înșiși arhive de copie (fișiere obișnuite,
-	nu legături, cel mult MAX_ARHIVA), în `extra` căile fișierelor rețelei și ale listelor de pachete (_rel_extra), iar
-	în `acces` căile fișierelor obișnuite din locurile modulelor de acces (numai ca să fie numărate sub rădăcina copiei;
-	nu se scot și nu ajung în sursă).
-	La o limită (membri, octeți decomprimați, termenul), dosarul cu lamedb sau settings găsit până acolo rămâne: copiile
-	complete ale altor imagini au după etc/enigma2 și ghidul TV, /home sau modulele, iar copia nu se pierde din cauza
-	lor (pregătirea se oprește la aceeași limită, _scoate_din_arhiva). Fără un asemenea dosar: None."""
+	"""{folder: {name}} with files from the whitelist of an opened archive (`t`, read in order), or None when a limit
+	is exceeded. In `interioare` (if provided) it puts members that are themselves backup archives (regular files, not links,
+	at most MAX_ARHIVA), in `extra` the paths of network files and package lists (_rel_extra), and in `acces` the paths of
+	regular files from access module locations (only to be counted under the backup root; they are not extracted and do not
+	end up in the source). At a limit
+	(members, decompressed bytes, timeout), the folder with lamedb or settings found up to that point remains: complete
+	backups of other images have etc/enigma2 and the TV guide, /home or modules after, and the backup is not lost because
+	of them (preparation stops at the same limit, _scoate_din_arhiva). Without such a folder: None."""
 	pe_dosare = {}
 
 	def la_limita(motiv):
@@ -877,8 +882,8 @@ def _cel_mai_bun_dosar(pe_dosare, extra=None, acces=None):
 
 
 def acces_sub_radacina(dosar, membri):
-	"""Căile de sub rădăcina copiei (etc/enigma2 al ei, ca la extra_sub_radacina) ale membrilor `membri` care sunt
-	fișiere ale modulelor de acces (HdsImportExtra.este_loc_acces); o copie plată nu are rădăcină, deci niciunul."""
+	"""Paths under the backup root (its etc/enigma2, like extra_sub_radacina) of `membri` that are
+	access module files (HdsImportExtra.este_loc_acces); a flat backup has no root, so none."""
 	X = _extra()
 	rad = X.radacina_copiei(dosar)
 	if rad is None:
@@ -894,8 +899,8 @@ def acces_sub_radacina(dosar, membri):
 
 
 def extra_sub_radacina(dosar, membri):
-	"""Căile de sub rădăcina copiei (HdsImportExtra.radacina_copiei(dosar); la o copie plată, rădăcina arhivei) ale
-	membrilor `membri` care sunt fișiere ale rețelei sau liste de pachete."""
+	"""Paths under the backup root (HdsImportExtra.radacina_copiei(folder); for a flat backup, the archive
+	root) of `membri` that are network files or package lists."""
 	X = _extra()
 	rad = X.radacina_copiei(dosar) or ""
 	rez = []
@@ -909,8 +914,8 @@ def extra_sub_radacina(dosar, membri):
 
 
 def _cuprins_interior(tarfile, cale, membru, max_membri, termen, max_decomprimat):
-	"""Cuprinsul arhivei `membru` aflate în arhiva `cale` (copia programată a unei imagini: arhiva cu data are înăuntru
-	<nume>-AutoBackup<MAC>.tar.gz, fără dosar), citită ca flux, cu aceleași limite. (dosar, cuprins) sau None."""
+	"""Content of archive `membru` found in archive `cale` (scheduled image copy: the dated archive contains
+	<name>-AutoBackup<MAC>.tar.gz, without folder), read as a stream, with the same limits. (folder, content) or None."""
 	with tarfile.open(cale, "r:*") as t:
 		for m in t:
 			if m.isreg() and _normalizat(m.name) == membru:
@@ -927,11 +932,11 @@ def _cuprins_interior(tarfile, cale, membru, max_membri, termen, max_decomprimat
 
 
 def _motiv_necitita(eroare):
-	"""Felul motivului pentru o arhivă care nu se poate citi (necitite, text_necitite)."""
+	"""Reason type for an archive that cannot be read (necitite, text_necitite)."""
 	import tarfile
 	if isinstance(eroare, tarfile.ReadError):
 		mesaj = str(eroare).lower()
-		# arhiva tăiată: tarfile spune "unexpected end of data" sau "truncated", în rest nu e o arhivă tar
+		# truncated archive: tarfile says "unexpected end of data" or "truncated", otherwise it is not a tar archive
 		return "rupta" if ("end of data" in mesaj or "truncated" in mesaj) else "nu_e_tar"
 	if isinstance(eroare, (EOFError, tarfile.TarError)):
 		return "rupta"
@@ -941,13 +946,13 @@ def _motiv_necitita(eroare):
 
 
 def cuprins_arhiva(cale, max_membri=MAX_MEMBRI, termen=None, max_decomprimat=MAX_DECOMPRIMAT, necitite=None):
-	"""(dosarul din arhivă, cuprinsul lui) pentru dosarul cu cele mai multe fișiere de import care are lamedb sau
-	settings (etc/enigma2 întâi), sau None: arhivă stricată, fără așa ceva, cu prea mulți membri, cu prea mulți octeți
-	decomprimați, sau căutarea a ajuns la `termen` (time.time()) în mijlocul ei. Când arhiva nu are direct așa ceva,
-	dar are înăuntru alte arhive de copie (copia programată a unei imagini), se caută un nivel mai jos, în cel mult
-	MAX_INTERIOARE dintre ele; atunci cuprinsul are și "interioara" (numele membrului). necitite (listă, opțional)
-	primește (numele arhivei, motivul) când arhiva nu se poate citi deloc sau e prea mare pentru căutare: omul află de
-	ce copia lui nu apare (asistența 821342: tar.tar sărită fără niciun mesaj)."""
+	"""(folder from archive, its content) for the folder with the most import files that has lamedb or settings
+	(etc/enigma2 first), or None: broken archive, without such, with too many members, with too many decompressed
+	bytes, or scan reached `termen` (time.time()) in the middle. When the archive does not have such directly, but
+	contains other copy archives (scheduled image copy), it searches one level deeper, in at most MAX_INTERIOARE
+	of them; then the content also has "internal" (member name). unread (list, optional) receives (archive name,
+	reason) when the archive cannot be read at all or is too large for the scan: the user finds out why their copy
+	does not appear (821342 assistance: tar.tar skipped without any message)."""
 	tarfile = _arhive()
 	if este_zip(os.path.basename(cale)) and not zip_pare_copie(cale):
 		return None
@@ -964,7 +969,7 @@ def cuprins_arhiva(cale, max_membri=MAX_MEMBRI, termen=None, max_decomprimat=MAX
 			necitite.append((os.path.basename(cale), _motiv_necitita(eroare)))
 		return None
 	if pe_dosare is None:
-		# prea mulți membri sau prea mult de decomprimat; termenul căutării atins nu e vina arhivei
+		# too many members or too much to decompress; the search timeout reached is not the archive's fault
 		if necitite is not None and not (termen is not None and time.time() > termen):
 			necitite.append((os.path.basename(cale), "prea_mare"))
 		return None
@@ -976,7 +981,7 @@ def cuprins_arhiva(cale, max_membri=MAX_MEMBRI, termen=None, max_decomprimat=MAX
 			break
 		try:
 			gasit = _cuprins_interior(tarfile, cale, membru, max_membri, termen, max_decomprimat)
-		except Exception as eroare:  # arhiva din interior stricată
+		except Exception as eroare:  # internal archive corrupted
 			_jurnal("arhivă necitită %s/%s: %s" % (os.path.basename(cale), membru, eroare.__class__.__name__))
 			continue
 		if gasit:
@@ -1027,7 +1032,7 @@ def _sursa(mediu, cale, fel, cuprins, timp, rel, imagine="", dosar_arhiva=""):
 		"retea": bool(ex.get("retea")),
 		"picon": bool(ex.get("picon")),
 		"pachete": bool(ex.get("pachete")),
-		# fișierele modulelor de acces: numai dacă sunt (nicio cale, niciun nume)
+		# access module files: only if they exist (no path, no name)
 		"acces": bool(cuprins.get("acces")) if fel == "arhiva" else bool(ex.get("acces")),
 		"extra": list(cuprins.get("extra") or []) if fel == "arhiva" else [],
 	}
@@ -1038,11 +1043,11 @@ def _timp_dosar(dosar, nume):
 
 
 def _intrari(dosar, termen, max_intrari=MAX_INTRARI):
-	"""(fișiere, dosare, arhive) ale unui dosar, alese întâi după nume și apoi după felul intrării dat de readdir
-	(os.scandir: fără stat pe fiecare intrare, deci un dosar cu mii de imagini nu costă mii de citiri pe stick):
-	fișierele din lista albă, dosarele care nu se sar după nume (amiko/, ascunse, ale Windows, ale modulelor de acces
-	condiționat), arhivele de copie („._nume.tar.gz” e fișierul de însoțire lăsat de macOS pe un stick FAT, nu o
-	arhivă). Legăturile simbolice nu intră. Cel mult max_intrari intrări; None dacă dosarul nu se poate citi."""
+	"""(files, folders, archives) of a folder, chosen first by name and then by entry type given by readdir
+	(os.scandir: no stat on each entry, so a folder with thousands of images does not cost thousands of reads
+	on the stick): whitelist files, folders not skipped by name (amiko/, hidden, Windows, conditional access
+	modules), backup archives ("._name.tar.gz" is the sidecar file left by macOS on a FAT stick, not an archive).
+	Symbolic links are not included. At most max_intrari entries; None if the folder cannot be read."""
 	fisiere, dosare, arhive = [], [], []
 	try:
 		with os.scandir(dosar) as it:
@@ -1076,25 +1081,72 @@ def _cheie_dosar(cale):
 
 
 def _chei_proprii():
-	"""(dispozitiv, inod) ale rădăcinii și ale lui /etc/enigma2 ale imaginii pornite: pe partiția rădăcinii montată
-	întreagă (mediul cu "radacina"), locul pornit acum nu e copia altei imagini și nu se citește."""
+	"""(device, inode) of the root and /etc/enigma2 of the booted image: on the root partition mounted entirely (media
+	with "root"), the currently booted location is not another image's backup and is not read."""
 	return set(k for k in (_cheie_dosar("/"), _cheie_dosar(CALE_ETC)) if k)
 
 
 def _radacina_imagine(dosare):
-	"""Dosarul are forma rădăcinii unei imagini (etc lângă usr, bin sau sbin): rootfs-ul altui loc, o copie a
-	rădăcinii."""
+	"""The folder has the form of an image root (etc next to usr, bin or sbin): rootfs of another location, a copy of
+	the root."""
 	return "etc" in dosare and any(n in dosare for n in ("usr", "bin", "sbin"))
+
+
+def _antena_din_loc(sursa, mediu):
+	"""Inspect a live slot while mounted. Keep only the slot label and satellite tuner indices."""
+	if not sursa["setari"] or sursa["fel"] != "dosar":
+		return
+	rel = sursa["rel"].replace("\\", "/")
+	if mediu["fel"] == "memorie" and rel == "etc/enigma2":
+		loc = mediu["eticheta"]
+	else:
+		loc, _, rest = rel.partition("/")
+		if rest != "etc/enigma2" or not TIPAR_LOC_MEMORIE.fullmatch(loc):
+			return
+	cale = _fisier_setari(sursa["cale"])
+	if not cale or os.path.islink(cale) or _cheie_dosar(sursa["cale"]) in _chei_proprii():
+		return
+	try:
+		# Do not load unrelated settings or unrestricted files during discovery.
+		if os.path.getsize(cale) > MAX_OCTETI:
+			return
+		chei, _notes = chei_tuner_imagine(_citeste_settings(cale, CHEI_TUNERE))
+	except (OSError, ValueError):
+		return
+	tunere = set()
+	for k in chei:
+		m = TIPAR_CHEIE_NIMS.match(k)
+		if m and (m.group(2).split(".", 1)[0] in CHEI_SATELIT or
+				(m.group(2) == "configMode" and chei[k] in ("simple", "advanced"))):
+			slot = m.group(1)
+			if chei.get("config.Nims.%s.configMode" % slot) != "nothing":
+				tunere.add(slot)
+	if tunere:
+		sursa["loc_antena"] = loc
+		sursa["tunere_slot"] = sorted(tunere)
+
+
+def _sursa_radacina(mediu, dosar, rel, termen, proprii):
+	"""Inspect only the settings directory under this image root."""
+	etc = os.path.join(dosar, "etc")
+	e2 = os.path.join(etc, "enigma2")
+	if os.path.islink(etc) or os.path.islink(e2) or (proprii and _cheie_dosar(e2) in proprii):
+		return None
+	intrari = _intrari(e2, termen)
+	cuprins = cuprins_dosar(intrari[0]) if intrari else None
+	if cuprins:
+		return _sursa(mediu, e2, "dosar", cuprins, _timp_dosar(e2, intrari[0]),
+			posixpath.join(rel, "etc", "enigma2"), identifica_distributie(dosar))
 
 
 def cauta_pe_mediu(mediu, termen, adancime=ADANCIME, max_dosare=MAX_DOSARE, max_arhiva=MAX_ARHIVA_MEDIU, necitite=None,
 		proprii=None, stare=None):
-	"""Sursele de pe un mediu, căutate în lățime până la `adancime` dosare sub rădăcina lui, până la `termen`;
-	necitite (listă, opțional): arhivele sărite, cu motivul (cuprins_arhiva). Sub rădăcina unei imagini nu se coboară
-	în dosarele sistemului (DOSARE_SISTEM, etc). Într-un dosar, arhivele cele mai noi se citesc întâi; cele de peste
-	MAX_ARHIVA (până la max_arhiva) după tot restul mediului, cu timpul rămas; rootfs-ul unei imagini nu se citește.
-	proprii: (dispozitiv, inod) ale dosarelor care nu se citesc (locul pornit acum, _chei_proprii). stare (dict,
-	opțional) primește "dosare" (câte s-au citit) și "arhive" (câte s-au cercetat)."""
+	"""Sources on a medium, scanned in breadth up to `adancime` folders under its root, up to `termen`;
+	unread (list, optional): skipped archives, with reason (cuprins_arhiva). Under an image root, system folders
+	are not traversed (DOSARE_SISTEM, etc). In a folder, the newest archives are read first; those older than
+	MAX_ARHIVA (up to max_arhiva) after the rest of the medium, with remaining time; an image rootfs is not read.
+	own: (device, inode) of folders not read (currently booted location, _own_keys). status (dict, optional)
+	receives "folders" (how many read) and "archives" (how many searched)."""
 	radacina = mediu["punct"]
 	gasite = []
 	coada = [(radacina, 0)]
@@ -1107,7 +1159,7 @@ def cauta_pe_mediu(mediu, termen, adancime=ADANCIME, max_dosare=MAX_DOSARE, max_
 		cercetate[0] += 1
 		gasit = cuprins_arhiva(cale, termen=termen, necitite=necitite)
 		if necitite is not None and len(necitite) > lung:
-			# numele cu dosarul lui, ca în lista surselor
+			# name with its folder, as in the source list
 			necitite[-1] = (posixpath.join(rel, n), necitite[-1][1])
 		elif mare and not gasit and necitite is not None and time.time() > termen:
 			necitite.append((posixpath.join(rel, n), "prea_mare"))
@@ -1126,21 +1178,17 @@ def cauta_pe_mediu(mediu, termen, adancime=ADANCIME, max_dosare=MAX_DOSARE, max_
 		fisiere, dosare, arhive = intrari
 		rel = os.path.relpath(dosar, radacina)
 		rel = "" if rel == "." else rel
-		# un dosar cu fișierele copiei (sau etc/enigma2 al altei imagini sub el): sursa; sub el nu se mai caută, afară
-		# de rădăcina mediului, unde pot sta și alte copii
+		# a folder with backup files (or another image's etc/enigma2 under it): source; it does not search further under it, except
+		# for the media root, where other backups may reside
 		cuprins = cuprins_dosar(fisiere)
 		if cuprins:
 			gasite.append(_sursa(mediu, dosar, "dosar", cuprins, _timp_dosar(dosar, fisiere), rel))
 			if nivel > 0:
 				continue
 		if "etc" in dosare:
-			e2 = os.path.join(dosar, "etc", "enigma2")
-			proprie = bool(proprii) and _cheie_dosar(e2) in proprii
-			in_e2 = None if os.path.islink(e2) or proprie else _intrari(e2, termen)
-			cuprins = cuprins_dosar(in_e2[0]) if in_e2 else None
-			if cuprins:
-				gasite.append(_sursa(mediu, e2, "dosar", cuprins, _timp_dosar(e2, in_e2[0]),
-					posixpath.join(rel, "etc", "enigma2"), identifica_distributie(dosar)))
+			sursa = _sursa_radacina(mediu, dosar, rel, termen, proprii)
+			if sursa:
+				gasite.append(sursa)
 				if nivel > 0:
 					continue
 		if nivel < adancime:
@@ -1165,7 +1213,7 @@ def cauta_pe_mediu(mediu, termen, adancime=ADANCIME, max_dosare=MAX_DOSARE, max_
 				mari.append((cale, rel, n))
 				continue
 			cerceteaza(cale, rel, n)
-	# arhivele mari (copiile complete ale altor imagini), după restul mediului, cele mai noi întâi
+	# large archives (complete backups of other images), after the rest of the media, newest first
 	for cale, rel, n in sorted(mari, key=lambda x: -_timp(x[0])):
 		if time.time() >= termen:
 			if necitite is not None:
@@ -1174,19 +1222,20 @@ def cauta_pe_mediu(mediu, termen, adancime=ADANCIME, max_dosare=MAX_DOSARE, max_
 		cerceteaza(cale, rel, n, mare=True)
 	if stare is not None:
 		stare.update(dosare=citite, arhive=cercetate[0])
-	# etc/enigma2 găsit de la rădăcina unei imagini și apoi încă o dată ca dosar: rămâne primul (are numele imaginii)
+	# etc/enigma2 found from an image root and then again as a folder: the first one remains (it has the image name)
 	unice = []
 	vazute = set()
 	for s in gasite:
 		if s["id"] not in vazute:
 			vazute.add(s["id"])
+			_antena_din_loc(s, mediu)
 			unice.append(s)
 	unice.sort(key=lambda s: -s["timp"])
 	return unice
 
 
 def copii_receptor(dosar_etc=CALE_ETC):
-	"""Copiile de siguranță ale receptorului (hds-backup-setari-*), cele mai noi întâi."""
+	"""Receiver backups (hds-backup-setari-*), newest first."""
 	mediu = {"fel": "receptor", "punct": dosar_etc, "eticheta": ""}
 	rez = []
 	for dosar in glob.glob(os.path.join(dosar_etc, PREFIX_COPIE_RECEPTOR + "*")):
@@ -1204,14 +1253,14 @@ def copii_receptor(dosar_etc=CALE_ETC):
 
 
 def copii_calculator(termen, dosar=DOSAR_CALCULATOR, necitite=None):
-	"""Arhiva trimisa din calculator (salveaza_din_calculator), ca sursa a mediului calculator; [] cand nu e."""
+	"""Archive sent from the computer (salveaza_din_calculator), as the computer media source; [] when it is not."""
 	if not os.path.isdir(dosar) or os.path.islink(dosar):
 		return []
 	return cauta_pe_mediu({"fel": "calculator", "punct": dosar, "eticheta": ""}, termen, adancime=0, necitite=necitite)
 
 
 def sterge_din_calculator(dosar=DOSAR_CALCULATOR):
-	"""Sterge arhivele trimise din calculator (numai fisierele din dosarul lor). Intoarce cate a sters."""
+	"""Deletes archives sent from the computer (only files in their folder). Returns how many were deleted."""
 	n = 0
 	try:
 		nume = os.listdir(dosar)
@@ -1229,7 +1278,7 @@ def sterge_din_calculator(dosar=DOSAR_CALCULATOR):
 
 
 def nume_din_calculator(nume):
-	"""Numele fisierului trimis, fara dosare si fara semne care nu au ce cauta intr-un nume; "" cand nu e o arhiva."""
+	"""Name of the sent file, without folders and without characters that have no business in a name; "" when it is not an archive."""
 	nume = posixpath.basename((u"%s" % (nume or "")).replace("\\", "/")).strip()
 	nume = "".join(c for c in nume if c.isprintable() and c not in '<>:"|?*')
 	if not nume or nume.startswith(".") or len(nume) > 200 or not este_arhiva(nume):
@@ -1238,8 +1287,8 @@ def nume_din_calculator(nume):
 
 
 def salveaza_din_calculator(nume, date, dosar=DOSAR_CALCULATOR, max_arhiva=MAX_ARHIVA):
-	"""Scrie arhiva trimisa din pagina web in DOSAR_CALCULATOR (in locul celei de dinainte) si verifica de pe loc ca are o
-	lista de canale sau setari (cuprins_arhiva). Intoarce calea; ValueError cu textul pentru om cand nu e buna."""
+	"""Writes the archive sent from the web page to DOSAR_CALCULATOR (replacing the previous one) and verifies on the spot that it has
+	a channel list or settings (cuprins_arhiva). Returns the path; ValueError with text for the user when it is not good."""
 	n = nume_din_calculator(nume)
 	if not n:
 		raise ValueError(_("Alege o arhivă de copie: .tar.gz, .tgz, .tar, .tar.bz2, .tar.xz sau .zip."))
@@ -1279,14 +1328,14 @@ def salveaza_din_calculator(nume, date, dosar=DOSAR_CALCULATOR, max_arhiva=MAX_A
 	return cale
 
 
-# ---------------------------------------------------------------- locurile altor imagini din memoria receptorului
+# ---------------------------------------------------------------- locations of other images in receiver memory
 
-_LOCURI_MONTATE = {}    # dosarul montarii -> cate cautari si importuri il folosesc acum
+_LOCURI_MONTATE = {}    # mount folder -> how many searches and imports use it now
 _ZAVOR_LOCURI = threading.Lock()
 
 
 def _montari_info(cale_mountinfo=CALE_MOUNTINFO):
-	"""[(campul root, punctul, optiunile montarii, felul, dispozitivul)] din mountinfo, in ordine; [] cand lipseste."""
+	"""[(root field, point, mount options, type, device)] from mountinfo, in order; [] when missing."""
 	rez = []
 	try:
 		with open(cale_mountinfo, "r", encoding="utf-8", errors="surrogateescape") as f:
@@ -1301,12 +1350,13 @@ def _montari_info(cale_mountinfo=CALE_MOUNTINFO):
 
 
 def _locuri_din_startup():
-	"""[(root=, rootsubdir=)] din fisierele de pornire ale locurilor (STARTUP_N, STARTUP_LINUX_N_BOXMODE_M), citite cu
-	Components/HdsPornireMultipla.py de pe partitia de pornire deja montata (nimic montat, nimic scris): la HD51 locul 1
-	sta pe alta partitie (p3) decat locurile 2-4 (p8). [] cand nu se pot citi."""
+	"""[(root=, rootsubdir=)] from boot files of locations (STARTUP_N, STARTUP_LINUX_N_BOXMODE_M), read with
+	Components/HdsPornireMultipla.py from the already mounted boot partition (nothing mounted, nothing written): at HD51 location 1 is
+	on a different partition (p3) than locations 2-4 (p8). [] when they cannot be read."""
 	try:
 		from Components import HdsPornireMultipla as P
-		boot = P.dosarBoot()
+		# STARTUP can be read even when the boot partition is mounted read-only.
+		boot = P.dosarBoot() or P._dosarBootMontat()
 		if not boot:
 			return []
 		rez = []
@@ -1321,13 +1371,13 @@ def _locuri_din_startup():
 
 
 def locuri_memorie(cale_mountinfo=CALE_MOUNTINFO, din_startup=None):
-	"""Partitiile memoriei de pe placa (/dev/mmcblk0pN) cu locurile altor imagini:
-	[{"dispozitiv", "fs", "baza", "monteaza", "subdosare", "acum"}]. Din randul lui / din mountinfo (campul root
-	/linuxrootfsN = rootsubdir: partitia radacinii) si din fisierele de pornire (_locuri_din_startup). "baza": unde se vede
-	toata partitia: o montare intreaga facuta deja de sistem (radacina flash la /boot la kexec), altfel DOSAR_MEMORIE, de
-	montat ("monteaza"). "acum": subdosarul locului pornit (numai pe partitia radacinii). Radacina montata intreaga ca /
-	(fara rootsubdir) nu intra. Alte partitii intregi intra numai daca STARTUP le numeste explicit ca root;
-	o declaratie amestecata cu subdosare pastreaza numai cautarea subdosarelor."""
+	"""Onboard memory partitions (/dev/mmcblk0pN) with other image locations:
+	[{"device", "fs", "base", "mount", "subfolders", "now"}]. From the / row in mountinfo (root field /linuxrootfsN
+	= rootsubdir: root partition) and from boot files (_locuri_din_startup). "base": where the whole partition is seen: an
+	entire mount already done by the system (flash root at /boot at kexec), otherwise DOSAR_MEMORIE, to be mounted ("mount").
+	"now": subfolder of the booted location (only on the root partition). Root mounted entirely as / (without rootsubdir)
+	is not included. Other entire partitions are included only if STARTUP explicitly names them as root;
+	a declaration mixed with subfolders keeps only the search of subfolders."""
 	info = _montari_info(cale_mountinfo)
 	radacini = [x for x in info if x[1] == "/"]
 	if not radacini:
@@ -1376,13 +1426,13 @@ def _ruleaza(comanda):
 
 
 def _numai_citire(real, dispozitiv, info):
-	"""Montarea de deasupra din `real` e a dispozitivului si numai pentru citit (optiunile montarii, nu ale superblocului)."""
+	"""The mount above in `real` is of the device and read-only (mount options, not superblock)."""
 	ale_lui = [x for x in info if x[1] == real]
 	return bool(ale_lui) and ale_lui[-1][4] == dispozitiv and "ro" in ale_lui[-1][2].split(",")
 
 
 def _demonteaza(real, ruleaza, cale_mountinfo):
-	for _i in range(4):    # si montarile puse una peste alta
+	for _i in range(4):    # and mounts placed one over another
 		if not [x for x in _montari_info(cale_mountinfo) if x[1] == real]:
 			return
 		if ruleaza(["umount", real]) != 0:
@@ -1390,7 +1440,7 @@ def _demonteaza(real, ruleaza, cale_mountinfo):
 
 
 def demonteaza_locul(dosar, ruleaza=None, cale_mountinfo=CALE_MOUNTINFO):
-	"""Demonteaza dosarul unui loc din memorie si sterge dosarul gol (os.rmdir: niciodata cu ce e in el)."""
+	"""Unmounts a location folder from memory and deletes the empty folder (os.rmdir: never with what is inside)."""
 	_demonteaza(os.path.realpath(dosar), ruleaza or _ruleaza, cale_mountinfo)
 	try:
 		os.rmdir(dosar)
@@ -1399,10 +1449,10 @@ def demonteaza_locul(dosar, ruleaza=None, cale_mountinfo=CALE_MOUNTINFO):
 
 
 def monteaza_numai_citire(dispozitiv, fs, dosar, ruleaza=None, cale_mountinfo=CALE_MOUNTINFO):
-	"""Partitia locurilor din memorie montata NUMAI pentru citit in dosarul ei (DOSAR_MEMORIE % <partitia>). True numai
-	cand mountinfo arata montarea noastra cu "ro"; altfel nu ramane nimic montat. Pe partitie nu se scrie nimic: una deja
-	montata (rw, ca /) primeste a doua montare simpla (acelasi superbloc, fara reluarea jurnalului), facuta imediat ro numai
-	pentru ea (remount,bind,ro, pe calea reala); una nemontata se monteaza ro,noload (fara reluarea jurnalului ext4)."""
+	"""Partition of locations in memory mounted ONLY read-only in its folder (DOSAR_MEMORIE % <partition>). True only when
+	mountinfo shows our mount with "ro"; otherwise nothing remains mounted. Nothing is written to the partition: one already
+	mounted (rw, like /) receives a second simple mount (same superblock, without journal replay), made immediately ro only
+	for it (remount,bind,ro, on the real path); an unmounted one is mounted ro,noload (without ext4 journal replay)."""
 	ruleaza = ruleaza or _ruleaza
 	if fs != "ext4" or not TIPAR_PARTITIE_MEMORIE.match(dispozitiv or "") or \
 			dosar != DOSAR_MEMORIE % posixpath.basename(dispozitiv):
@@ -1416,7 +1466,7 @@ def monteaza_numai_citire(dispozitiv, fs, dosar, ruleaza=None, cale_mountinfo=CA
 		return False
 	info = _montari_info(cale_mountinfo)
 	if [x for x in info if x[1] == real]:
-		# ramasa de la o interfata oprita in timpul cautarii: buna numai daca e a partitiei si numai pentru citit
+		# left over from an interface stopped during search: good only if it is of the partition and only read-only
 		if _numai_citire(real, dispozitiv, info):
 			return True
 		_demonteaza(real, ruleaza, cale_mountinfo)
@@ -1436,9 +1486,9 @@ def monteaza_numai_citire(dispozitiv, fs, dosar, ruleaza=None, cale_mountinfo=CA
 
 
 class _LocMontat(object):
-	"""Partitia unui loc din memorie montata numai pentru citit cat tine blocul (cautarea, importul); mem None = nimic de
-	montat (partitia se vede deja intreaga). Cautarea si importul pot merge deodata: o singura montare, demontata de
-	ultimul care iese. `with _LocMontat(mem) as montat:` (False = nemontata, nu se citeste nimic)."""
+	"""Partition of a location in memory mounted read-only for the duration of the block (search, import); mem None = nothing
+	to mount (partition is already seen entirely). Search and import can run at the same time: a single mount, unmounted
+	by the last one to exit. `with _LocMontat(mem) as montat:` (False = unmounted, nothing is read)."""
 
 	def __init__(self, mem):
 		self.mem = mem
@@ -1477,13 +1527,24 @@ def _numar_loc(sub):
 
 
 def surse_memorie(termen, cautate=(), necitite=None, cale_mountinfo=CALE_MOUNTINFO, din_startup=None):
-	"""Sursele din locurile altor imagini din memoria receptorului (locuri_memorie), mediul "memorie", fara locul pornit
-	acum (subdosarul lui si cheia dispozitiv/inod a lui /). Partitia se monteaza numai pentru citit cat tine cautarea si
-	se demonteaza la capat; sursa tine "memorie" (dispozitivul, felul, dosarul), ca importul sa o monteze din nou.
-	cautate: dispozitivele cautate deja ca medii (partitia montata intreaga la /media/hdd), sarite aici. necitite (lista,
-	optional) primeste (locul, numele arhivei, motivul)."""
+	"""Sources from other image locations in receiver memory (locuri_memorie), "memory" media, without the currently booted
+	location (its subfolder and the device/inode key of /). The partition is mounted read-only for the duration of the
+	search and unmounted at the end; the source keeps "memory" (device, type, folder), so the import mounts it again.
+	searched: devices already searched as media (partition mounted entirely at /media/hdd), skipped here. necitite (list,
+	optional) receives (location, archive name, reason)."""
 	rez = []
 	proprii = None
+	gazda = None
+	# A multiboot guest may have no STARTUP entries. The host is already
+	# mounted, sometimes on the guest's own device. Never remount it.
+	if time.time() < termen and os.path.isdir(CALE_GAZDA) and not os.path.islink(CALE_GAZDA):
+		if any(m[1] == CALE_GAZDA for m in _montari_info(cale_mountinfo)):
+			proprii = _chei_proprii()
+			if _cheie_dosar(CALE_GAZDA) not in proprii:
+				gazda = _sursa_radacina({"punct": CALE_GAZDA, "fel": "memorie"}, CALE_GAZDA,
+					os.path.basename(CALE_GAZDA), termen, proprii)
+				if gazda:
+					rez.append(gazda)
 	for loc in locuri_memorie(cale_mountinfo, din_startup):
 		dev = loc["dispozitiv"]
 		if dev in cautate or time.time() >= termen:
@@ -1518,6 +1579,8 @@ def surse_memorie(termen, cautate=(), necitite=None, cale_mountinfo=CALE_MOUNTIN
 				if necitite is not None:
 					necitite.extend((sub, posixpath.join(sub, nume), motiv) for nume, motiv in sarite)
 				for s in gasite:
+					if gazda and s["id"] == gazda["id"]:
+						continue
 					s["rel"] = posixpath.join(sub, s["rel"]) if s.get("rel") else sub
 					s["punct"] = baza
 					if mem:
@@ -1528,29 +1591,29 @@ def surse_memorie(termen, cautate=(), necitite=None, cale_mountinfo=CALE_MOUNTIN
 
 def cauta_surse(cale_mounts=CALE_MOUNTS, sys_block=CALE_SYS_BLOCK, dosar_etc=CALE_ETC, termen_s=TERMEN_S,
 		citeste=None, realpath=None, necitite=None, dosar_calculator=DOSAR_CALCULATOR, cale_mountinfo=None, memorie=None):
-	"""Toate sursele, în ordinea arătată: stick-urile (cele mai noi copii întâi), discurile, memoria internă, locurile
-	altor imagini din memorie (surse_memorie), copiile receptorului. Rulează pe un fir separat. necitite (listă,
-	opțional) primește (mediul, numele arhivei, motivul) pentru arhivele de copie care nu se pot citi (text_necitite);
-	aceeași listă rămâne și în _NECITITE, de unde o ia porneste_cautarea (semnătura apelului din Lucrare rămâne cea
-	veche). memorie: locurile din memorie se caută (None: numai pe receptor, cu /proc/mounts adevărat)."""
+	"""All sources, in the order shown: sticks (newest backups first), disks, internal memory, other image locations
+	in memory (surse_memorie), receiver backups. Runs on a separate thread. necitite (list, optional) receives
+	(media, archive name, reason) for backup archives that cannot be read (text_necitite); the same list remains
+	in _NECITITE, from where porneste_cautarea takes it (the call signature from Lucrare remains the old one).
+	memory: locations in memory are searched (None: only on the receiver, with real /proc/mounts)."""
 	termen = time.time() + termen_s
 	surse = []
 	vazute = set()
 	colector = []
-	# intai arhiva trimisa chiar acum din calculator (pagina web /import)
+	# first the archive sent just now from the computer (/import web page)
 	for s in copii_calculator(termen, dosar_calculator):
 		if s["id"] not in vazute:
 			vazute.add(s["id"])
 			surse.append(s)
-	# un rand de jurnal pentru fiecare montare sarita si pentru fiecare mediu cautat: raportul receptorului spune singur
-	# de ce o copie nu apare
+	# a log row for each skipped mount and for each searched media: the receiver report says by itself why a
+	# backup does not appear
 	sarite_medii = []
 	lista_medii = medii(cale_mounts, sys_block, citeste, realpath, discul_pornirii=True, cale_mountinfo=cale_mountinfo,
 		jurnal=sarite_medii)
 	for rand in sarite_medii:
 		_jurnal("montare sărită: %s" % rand)
-	# locurile altor imagini din memoria receptorului (pornire multipla), fara stick, fara cele cautate deja ca medii:
-	# intai (dureaza putin, cu termenul lor), ca stickurile si discurile mari sa nu le ia timpul; in lista vin dupa ele
+	# Locations of other images in receiver memory (multiboot), excluding USB sticks and already searched media: first
+	# (takes a moment, with their timeout), so large sticks and disks don't delay the process; they appear later in the list.
 	if memorie is None:
 		memorie = cale_mounts == CALE_MOUNTS and not os.environ.get("HDS_COPIE_MEDII")
 	din_memorie, sarite_memorie = [], []
@@ -1591,10 +1654,10 @@ def cauta_surse(cale_mounts=CALE_MOUNTS, sys_block=CALE_SYS_BLOCK, dosar_etc=CAL
 	return surse
 
 
-_NECITITE = []    # arhivele sărite la ultima căutare (cauta_surse), pentru porneste_cautarea
+_NECITITE = []    # Archives skipped during the last search (cauta_surse), for porneste_cautarea.
 
 
-# ---------------------------------------------------------------- textele unei surse
+# ---------------------------------------------------------------- source texts
 
 def data_text(timp):
 	if not timp:
@@ -1603,7 +1666,7 @@ def data_text(timp):
 
 
 def text_sursa(s):
-	"""Rândul scurt al sursei (lista de alegere, rândul „Sursa”)."""
+	"""Short source name (selection list, "Source" row)."""
 	nume = s.get("rel") or posixpath.basename(s.get("cale", ""))
 	if s.get("mediu") == "receptor":
 		return _("Copia din %s") % data_text(s.get("timp"))
@@ -1634,21 +1697,21 @@ def cuprins_text(s):
 
 
 def descriere_sursa(s):
-	"""Textul de sub listă pentru sursa aleasă: unde e, ce fel de copie, de când, ce are."""
+	"""Text below the list for the selected source: location, copy type, date, contents."""
 	if s.get("fel") == "arhiva":
 		fel = _("arhivă de copie")
 	elif s.get("imagine"):
 		fel = _("dosarul etc/enigma2 al imaginii %s") % s["imagine"]
 	else:
 		fel = _("dosar de copie")
-	# pe mediu ajunge calea de sub rădăcina lui (stick-ul e deja numit în față); copia receptorului: numele dosarului
+	# On media, the path under its root is used (stick is already named at the start); receiver copy: folder name.
 	loc = s.get("rel") or posixpath.basename(s.get("cale", "").rstrip("/")) or s.get("cale", "")
 	return _("%s, %s: %s\nDin %s. Are: %s.") % (s.get("mediu_nume", ""), fel, loc, data_text(s.get("timp")),
 		cuprins_text(s))
 
 
 def eticheta_alegere(cheie):
-	"""Numele alegerii, același pe televizor și în pagina web /import."""
+	"""Selection name, identical on TV and /import web page."""
 	return {
 		"canale": _("Canale și buchete"),
 		"tunere": _("Setările antenei"),
@@ -1662,7 +1725,7 @@ def eticheta_alegere(cheie):
 
 
 def ajutor_alegere(cheie):
-	"""Rândul de ajutor al unei alegeri pe televizor; același text stă sub căsuța ei în pagina web /import."""
+	"""Help row for a selection on TV; same text appears below its box on the /import web page."""
 	return {
 		"tunere": _("Tunerele, LNB-urile, DiSEqC și motorul antenei, din copie."),
 		"temporizatoare": _("Înregistrările programate în copie."),
@@ -1682,12 +1745,12 @@ def text_fara_surse():
 
 
 def text_necitite(necitite):
-	"""Rândurile de sub lista surselor pentru arhivele de copie sărite: [(mediul, numele, motivul)] -> [text]."""
+	"""Rows below the source list for skipped copy archives: [(media, name, reason)] -> [text]."""
 	motive = {
 		"nu_e_tar": _("nu e o arhivă tar sau tar.gz (poate e alt fel de arhivă, cu nume schimbat)"),
 		"rupta": _("e ruptă: copiată sau descărcată pe jumătate"),
 		"mediu": _("nu se poate citi de pe stick sau disc"),
-		# limitele cautarii s-au schimbat (MAX_ARHIVA_MEDIU, MAX_MEMBRI): textul fara cifre, deja tradus
+		# Search limits changed (MAX_ARHIVA_MEDIU, MAX_MEMBRI): text without digits, already translated.
 		"prea_mare": _("arhiva e prea mare"),
 	}
 	randuri = []
@@ -1697,7 +1760,7 @@ def text_necitite(necitite):
 
 
 def alegeri_surse(surse):
-	"""Rândurile listei de alegere: [(text, id)], cu titlul fiecărui mediu (cheia None) deasupra surselor lui."""
+	"""Selection list rows: [(text, id)], with each media title (None key) above its sources."""
 	randuri = []
 	ultim = None
 	for s in surse:
@@ -1708,10 +1771,10 @@ def alegeri_surse(surse):
 	return randuri
 
 
-# ---------------------------------------------------------------- pregătirea și importul
+# ---------------------------------------------------------------- preparation and import
 
 class _InLucru(object):
-	"""Numără pregătirile și importurile care rulează acum (ocupa() nu dă zăvorul cât rulează vreuna)."""
+	"""Counts currently running preparations and imports (ocupa() does not lock while one is running)."""
 
 	def __enter__(self):
 		with _ZAVOR:
@@ -1726,11 +1789,11 @@ class _InLucru(object):
 
 def pregateste(sursa, dest=DOSAR_TMP, max_membri=MAX_MEMBRI, max_octeti=MAX_OCTETI,
 		max_decomprimat=MAX_DECOMPRIMAT, cu_acces=False):
-	"""(dosarul din care se importă, None) sau (None, motiv). Un dosar se folosește pe loc; dintr-o arhivă se scriu
-	numai fișierele obișnuite din lista albă aflate în dosarul găsit la căutare, întâi în dosarul acestei pregătiri
-	(`dest`.<n>), care devine `dest` numai dacă între timp nu a pornit o pregătire mai nouă. `cu_acces` (alegerea
-	„acces”): și fișierele modulelor de acces de sub rădăcina copiei, ca atare, în <dosar>/extra/<cale>. Rulează pe un
-	fir separat."""
+	"""(import folder, None) or (None, reason). A folder is used in place; from an archive, only regular
+	files from the whitelist found in the search folder are written, first to this preparation folder
+	(`dest`.<n>), which becomes `dest` only if no newer preparation has started. `cu_acces` (access
+	selection): also access module files under the copy root, as is, in <folder>/extra/<path>. Runs on a separate
+	thread."""
 	with _InLucru():
 		return _pregateste(sursa, dest, max_membri, max_octeti, max_decomprimat, cu_acces)
 
@@ -1754,13 +1817,13 @@ def _pregateste(sursa, dest, max_membri, max_octeti, max_decomprimat, cu_acces=F
 	shutil.rmtree(lucru, ignore_errors=True)
 	try:
 		os.makedirs(lucru)
-		os.chmod(lucru, 0o700)    # poate primi wpa_supplicant.conf al copiei
+		os.chmod(lucru, 0o700)    # can receive the copy's wpa_supplicant.conf
 	except OSError as eroare:
 		return None, str(eroare)
 	extra = sursa.get("extra") or ()
 	interioara = sursa.get("arhiva_interioara") or ""
 	if interioara:
-		# copia programată a unei imagini: întâi arhiva din interior, într-un fișier al pregătirii, apoi fișierele din ea
+		# scheduled image copy: first the internal archive, into a preparation file, then the files within it
 		cale_interioara = os.path.join(lucru, ".interioara.tar")
 		rez = _scoate_membrul(tarfile, cale, interioara, cale_interioara, max_membri, max_decomprimat)
 		if rez is None:
@@ -1792,8 +1855,8 @@ def _pregateste(sursa, dest, max_membri, max_octeti, max_decomprimat, cu_acces=F
 
 
 def _scoate_membrul(tarfile, cale, membru, tinta, max_membri, max_decomprimat):
-	"""Scrie în `tinta` membrul obișnuit `membru` al arhivei `cale` (cel mult MAX_ARHIVA octeți); None dacă a mers,
-	altfel motivul."""
+	"""Writes to `tinta` the regular member `membru` of archive `cale` (at most MAX_ARHIVA bytes); None if successful, otherwise
+	the reason."""
 	try:
 		with tarfile.open(cale, "r:*") as t:
 			for i, m in enumerate(t):
@@ -1824,12 +1887,12 @@ def _scoate_membrul(tarfile, cale, membru, tinta, max_membri, max_decomprimat):
 
 def _scoate_din_arhiva(tarfile, cale, dosar_arhiva, lucru, max_membri, max_octeti, max_decomprimat, extra=(),
 		cu_acces=False):
-	"""Scrie în `lucru` fișierele din lista albă aflate în `dosar_arhiva`, iar în `lucru`/extra fișierele `extra` (căi
-	de sub rădăcina copiei: rețeaua, listele pachetelor) și, cu `cu_acces`, fișierele modulelor de acces de sub rădăcina
-	copiei (HdsImportExtra.este_loc_acces), ca atare, cu limitele lor (MAX_FISIERE_ACCES, MAX_FISIER_ACCES,
-	MAX_TOTAL_ACCES; ce trece de ele se lasă, fără eroare); None dacă a mers, altfel motivul. La limita membrilor sau a
-	octeților decomprimați, cu lamedb sau settings deja scrise (ca la căutare, _membri_arhiva): ce s-a scris rămâne și
-	pregătirea merge mai departe."""
+	"""Writes to `lucru` the files from the whitelist found in `dosar_arhiva`, and in `lucru`/extra the `extra` files
+	(paths under copy root: network, package lists) and, with `cu_acces`, the access module files under the copy root
+	(HdsImportExtra.este_loc_acces), as is, with their limits (MAX_FISIERE_ACCES, MAX_FISIER_ACCES, MAX_TOTAL_ACCES;
+	anything exceeding these is ignored, without error); None if successful, otherwise the reason. At member or decompressed
+	byte limit, with lamedb or settings already written (as in search, _membri_arhiva): what was written remains
+	and preparation continues."""
 	scrise = 0
 	esentiale = 0
 	total = 0
@@ -1840,7 +1903,7 @@ def _scoate_din_arhiva(tarfile, cale, dosar_arhiva, lucru, max_membri, max_octet
 	acces_total = 0
 	iptv_total = 0
 	rad = rad_copie or ""
-	# fișierele rețelei și listele pachetelor găsite la căutare: în <lucru>/extra/<calea de sub rădăcina copiei>
+	# network files and package lists found during search: in <lucru>/extra/<path under copy root>
 	dorite = dict(((rad + "/" + rel) if rad else rel, rel) for rel in (extra or ()) if _extra().fel_extra(rel))
 	try:
 		with tarfile.open(cale, "r:*") as t:
@@ -1855,8 +1918,17 @@ def _scoate_din_arhiva(tarfile, cale, dosar_arhiva, lucru, max_membri, max_octet
 				norm = _normalizat(m.name)
 				if norm is None or not m.isreg():
 					continue
-				# Identitatea ramane legata de aceeasi radacina ca settings, inclusiv in arhive imbricate.
+				# Identity remains tied to the same root as settings, including in nested archives.
 				rel_meta = norm[len(rad) + 1:] if rad and norm.startswith(rad + "/") else norm if not rad else ""
+				# Keep only the literal defaults and digest, never extract executable source.
+				if rel_meta == SURSA_NIM and rad_copie is not None and 0 < m.size <= MAX_SURSA_NIM:
+					with t.extractfile(m) as f:
+						profil = _profil_nim(f.read(MAX_SURSA_NIM + 1))
+					tinta = os.path.join(lucru, ".identitate-antena")
+					os.makedirs(tinta, mode=0o700, exist_ok=True)
+					with open(os.path.join(tinta, "nim.json"), "w", encoding="utf-8") as g:
+						json.dump(profil, g)
+					continue
 				if rel_meta in METADATE_ANTENA and 0 < m.size <= MAX_METADATE_ANTENA:
 					f = t.extractfile(m)
 					if f is not None:
@@ -1872,7 +1944,7 @@ def _scoate_din_arhiva(tarfile, cale, dosar_arhiva, lucru, max_membri, max_octet
 					if not X.este_loc_acces(rel_acces):
 						rel_acces = None
 				if rel_acces is not None:
-					# fișierul unui modul de acces: scris ca atare (octeții din arhivă, fără să fie citit ca text)
+					# access module file: written as is (bytes from archive, without being read as text)
 					if (acces_scrise >= X.MAX_FISIERE_ACCES or m.size > X.MAX_FISIER_ACCES
 							or acces_total + m.size > X.MAX_TOTAL_ACCES):
 						continue
@@ -1901,7 +1973,7 @@ def _scoate_din_arhiva(tarfile, cale, dosar_arhiva, lucru, max_membri, max_octet
 				dosar_iptv = posixpath.join(dosar_arhiva, DOSAR_IPTV) if dosar_arhiva else DOSAR_IPTV
 				if ((dosar == dosar_arhiva and TIPAR_GRUPA_IPTV.match(nume))
 						or (dosar == dosar_iptv and TIPAR_FISIER_IPTV.match(nume))):
-					# IPTV-ul copiei HD Satelit (importa_iptv): cu plafonul lui, fara sa opreasca pregatirea
+					# HD Satelit copy IPTV (importa_iptv): with its own cap, without stopping the preparation
 					if m.size > MAX_FISIER_IPTV or iptv_total + m.size > MAX_TOTAL_IPTV:
 						continue
 					f = t.extractfile(m)
@@ -1943,7 +2015,7 @@ def _scoate_din_arhiva(tarfile, cale, dosar_arhiva, lucru, max_membri, max_octet
 
 
 def curata_tmp(dest=DOSAR_TMP):
-	"""Șterge fișierele scoase dintr-o arhivă (în RAM), după import, și dosarele pregătirilor rămase."""
+	"""Deletes files extracted from an archive (in RAM) after import, and remaining preparation folders."""
 	shutil.rmtree(dest, ignore_errors=True)
 	for dosar in glob.glob(glob.escape(dest) + ".*"):
 		if os.path.isdir(dosar) and not os.path.islink(dosar):
@@ -1960,8 +2032,8 @@ def lamedb_valid(cale, nume="lamedb"):
 
 
 def lamedb_intreg(cale, nume="lamedb"):
-	"""Formatul 4: antetul și cele două secțiuni (transponders, services) închise cu „end” (lib/dvb/db.cpp,
-	saveServicelist); un lamedb scris pe jumătate nu le are."""
+	"""Format 4: header and the two sections (transponders, services) closed with "end" (lib/dvb/db.cpp,
+	saveServicelist); a half-written lamedb lacks these."""
 	if not lamedb_valid(cale, nume):
 		return False
 	try:
@@ -1975,11 +2047,11 @@ def lamedb_intreg(cale, nume="lamedb"):
 		return False
 
 
-# ---------------------------------------------------------------- copia de siguranță dinaintea importului
+# ---------------------------------------------------------------- backup before import
 
 def lamedb5_in_4(cale):
-	"""Converteste contractul textual v5 in v4, fara a schimba copia sursa.
-	Formele necunoscute sunt refuzate integral, nu pierd parametri in tacere."""
+	"""Converts v5 text contract to v4, without changing the source
+	copy. Unknown forms are rejected entirely, no silent parameter loss."""
 	with open(cale, "rb") as f:
 		date = f.read(MAX_OCTETI + 1)
 	if len(date) > MAX_OCTETI:
@@ -2043,7 +2115,7 @@ def lamedb5_in_4(cale):
 
 
 def servicii_lamedb(cale):
-	"""Referintele aduse, citite pe firul importului. Nucleul nu inlocuieste un serviciu deja prezent."""
+	"""References brought in, read on the import thread. The kernel does not replace an already present service."""
 	rez = []
 	with open(cale, "r", encoding="utf-8", errors="replace") as f:
 		servicii, rand_serviciu = False, 0
@@ -2067,9 +2139,9 @@ def servicii_lamedb(cale):
 
 
 def text_setari_acum(dosar_etc=CALE_ETC):
-	"""settings pentru copia de siguranță: arborele config de acum (config.pickle(), ce ar scrie enigma2 la ieșire),
-	altfel fișierul de pe disc; None dacă nu e niciunul. Pe firul enigma2, înainte de a porni firul importului: config
-	nu se citește de pe alt fir. Components.config se folosește numai dacă e deja încărcat (pe receptor e mereu)."""
+	"""settings for backup: current config tree (config.pickle(), what enigma2 would write on exit), otherwise
+	the file on disk; None if neither exists. On the enigma2 thread, before starting the import thread: config
+	is not read from another thread. Components.config is used only if already loaded (always on receiver)."""
 	modul = sys.modules.get("Components.config")
 	if modul is not None:
 		try:
@@ -2095,11 +2167,11 @@ def _spatiu_liber(dosar):
 		st = os.statvfs(dosar)
 		return st.f_bavail * st.f_frsize
 	except (AttributeError, OSError):
-		return None  # fără statvfs (PC) nu se poate afla; copia se încearcă
+		return None  # without statvfs (PC) it cannot be determined; copy is attempted
 
 
 def _fisiere_de_copiat(dosar_etc):
-	# originea pozițiilor (Components/HdsIstoricSemnal.py) merge cu lista: întoarcerea importului o pune la loc
+	# origin of positions (Components/HdsIstoricSemnal.py) works with the list: import return restores it
 	nume = [n for n in FISIERE_CANALE + FISIERE_TEMPORIZATOARE + (NUME_ORIGINE,)]
 	try:
 		nume += sorted(n for n in os.listdir(dosar_etc) if TIPAR_BUCHET.match(n))
@@ -2114,20 +2186,119 @@ def _fisiere_de_copiat(dosar_etc):
 
 
 def copii_vechi_de_sters(dosar_etc=CALE_ETC, pastrate=PASTRATE_COPII):
-	"""Dosarele hds-backup-setari-* de pe receptor în afară de cele mai noi `pastrate` (numele are data, deci ordinea
-	numelor e ordinea în timp)."""
+	"""hds-backup-setari-* folders on the receiver except for the newest `pastrate` (name contains date, so name order
+	is chronological order). BQI1912A: the copy holding the user's own list (SEMN_LISTA_PROPRIE, at most one) is kept
+	outside the rotation, so trying many lists in a row never loses the list the user had before."""
 	dosare = sorted(d for d in glob.glob(os.path.join(dosar_etc, PREFIX_COPIE_RECEPTOR + "*"))
-		if os.path.isdir(d) and not os.path.islink(d))
+		if os.path.isdir(d) and not os.path.islink(d) and not os.path.isfile(os.path.join(d, SEMN_LISTA_PROPRIE)))
 	return dosare[:-pastrate] if pastrate > 0 and len(dosare) > pastrate else []
 
 
+def _semn_radacini(dest):
+	"""BQI1912A: signature of the user's root bouquets (with their order) in both indexes; image bouquets, extension
+	locations, favourites and the last scan are left out (modules and the kernel rewrite them on their own)."""
+	locuri = locuri_extensii(dest)
+	parti = []
+	for index in INDEXURI_BUCHETE:
+		try:
+			with open(os.path.join(dest, index), "r", encoding="utf-8", errors="surrogateescape") as f:
+				text = f.read()
+		except (OSError, IOError):
+			continue
+		for rand in text.splitlines():
+			nume = _buchet_din_rand(rand)
+			if nume and not nume.startswith(PREFIX_BUCHETE_IMAGINE) and nume not in locuri and nume not in BUCHETE_LISTEI:
+				parti.append(index + "/" + nume)
+	return hashlib.sha256("\n".join(parti).encode("utf-8", "surrogateescape")).hexdigest() if parti else ""
+
+
+def _tine_minte_lista_proprie(dest, folder, semn_inainte):
+	"""BQI1912A: after a list replaced the one on the receiver. When the replaced list was the user's own (not the
+	untouched result of the previous import), the copy made before this import is marked as the one kept outside the
+	rotation (the mark moves from any older copy). Then the signature of the list now in place is remembered."""
+	if not folder:
+		return
+	try:
+		with open(os.path.join(dest, FISIER_LISTA_IMPORTATA), "r", encoding="utf-8") as f:
+			anterior = json.loads(f.read(4096)).get("semn")
+	except (OSError, IOError, ValueError, AttributeError):
+		anterior = None
+	if folder and semn_inainte and semn_inainte != anterior and os.path.isdir(folder):
+		try:
+			for d in glob.glob(os.path.join(dest, PREFIX_COPIE_RECEPTOR + "*")):
+				semn = os.path.join(d, SEMN_LISTA_PROPRIE)
+				if os.path.normpath(d) != os.path.normpath(folder) and os.path.isfile(semn):
+					os.remove(semn)
+			with open(os.path.join(folder, SEMN_LISTA_PROPRIE), "w", encoding="utf-8") as f:
+				f.write("list kept outside the rotation of import copies\n")
+		except (OSError, IOError) as eroare:
+			_jurnal("copia listei proprii: %s" % eroare)
+	try:
+		cale = os.path.join(dest, FISIER_LISTA_IMPORTATA)
+		with open(cale + ".nou", "w", encoding="utf-8") as f:
+			f.write(json.dumps({"semn": _semn_radacini(dest)}))
+		os.replace(cale + ".nou", cale)
+	except (OSError, IOError) as eroare:
+		_jurnal("semnul listei importate: %s" % eroare)
+
+
+def scoate_buchetele_vechi(dest, indexuri, in_copie, aduse=()):
+	"""BQI1912A (forum 588, sosozah): after a list replaced the indexes (`indexuri`: the ones copied from the source),
+	the user bouquet files the new indexes no longer reach are removed, as on other images: only the new list's bouquets
+	remain. Before this, the bouquet guard (HdsReparaBuchete) linked them back next to the new list. Only files proven in
+	the safety copy (`in_copie`: names copied there) are removed, and only of the kind (tv / radio) whose index was
+	replaced; the copy stays a source in Import, so the old list comes back with OK. Kept: files brought by the source
+	(`aduse`), image bouquets (userbouquet.hds*, extension locations), favourites and the last scan, and anything still
+	reached from an index (kept streams, image roots, sub-bouquets). Returns the removed names."""
+	tipuri = set(i.rsplit(".", 1)[1] for i in indexuri)
+	if not tipuri:
+		return []
+	locuri = locuri_extensii(dest)
+	atinse, coada = set(), list(INDEXURI_BUCHETE)
+	while coada:
+		nume = coada.pop()
+		if nume in atinse:
+			continue
+		atinse.add(nume)
+		try:
+			with open(os.path.join(dest, nume), "r", encoding="utf-8", errors="surrogateescape") as f:
+				text = f.read()
+		except (OSError, IOError):
+			continue
+		for rand in text.splitlines():
+			copil = _buchet_din_rand(rand)
+			if copil and "/" not in copil:
+				coada.append(copil)
+				coada.append(_decodat_ca_nucleul(copil))
+	in_copie, aduse = set(in_copie or ()), set(aduse or ())
+	scoase = []
+	try:
+		nume_disc = sorted(os.listdir(dest))
+	except OSError:
+		return scoase
+	for nume in nume_disc:
+		if (not TIPAR_BUCHET.match(nume) or nume.rsplit(".", 1)[1] not in tipuri or nume in atinse or nume in aduse
+				or nume not in in_copie or nume.startswith(PREFIX_BUCHETE_IMAGINE) or nume in locuri
+				or nume in BUCHETE_LISTEI):
+			continue
+		cale = os.path.join(dest, nume)
+		if os.path.islink(cale) or not os.path.isfile(cale):
+			continue
+		try:
+			os.remove(cale)
+			scoase.append(nume)
+		except OSError as eroare:
+			_jurnal("buchetul vechi %s: %s" % (nume, eroare))
+	return scoase
+
+
 def copie_de_siguranta(dosar_etc=CALE_ETC, text_setari=None, note=None, pastrate=PASTRATE_COPII):
-	"""Copia fișierelor pe care importul le poate înlocui, într-un dosar nou dosar_etc/hds-backup-setari-<data>:
-	lista de canale, buchetele, înregistrările programate și settings (`text_setari`, fără CHEI_SCOASE_DIN_COPIE).
-	Întoarce (dosar, fișierele copiate, eroare). Eroare (importul nu pornește) = lipsa spațiului sau un fișier care
-	nu s-a putut copia. Un lamedb care nu e întreg se copiază cum e și primește o notă în `note`: nu e motiv de refuz,
-	tocmai receptorul cu lista stricată are nevoie de import. După o copie reușită rămân numai ultimele `pastrate`.
-	Rulează pe firul importului (numai fișiere)."""
+	"""Copy of files that the import might replace, into a new folder dosar_etc/hds-backup-setari-<date>:
+	channel list, bouquets, timers, and settings (`text_setari`, without CHEI_SCOASE_DIN_COPIE). Returns (folder,
+	copied files, error). Error (import doesn't start) = lack of space or a file that couldn't be copied. An
+	incomplete lamedb is copied as is and receives a note in `note`: not a reason for refusal, as the receiver with
+	the broken list is exactly what needs the import. After a successful copy, only the last `pastrate` remain.
+	Runs on the import thread (files only)."""
 	de_copiat = _fisiere_de_copiat(dosar_etc)
 	necesar = REZERVA_SPATIU + len(text_setari or "")
 	for cale, _nume in de_copiat:
@@ -2167,8 +2338,8 @@ def copie_de_siguranta(dosar_etc=CALE_ETC, text_setari=None, note=None, pastrate
 	if necopiate:
 		return dosar, copiate, ngettext("%d fișier nu s-a putut copia (%s)", "%d fișiere nu s-au putut copia (%s)",
 			len(necopiate)) % (len(necopiate), ", ".join(necopiate[:5]))
-	# numai formatul 4 (lamedb) se poate verifica: secțiunile lui se închid cu „end”; lamedb5 nu le are, iar imaginea
-	# nu îl scrie (lib/dvb/db.cpp), deci unul găsit pe receptor e al altei imagini și intră în copie fără verificare
+	# only format 4 (lamedb) can be verified: its sections close with "end"; lamedb5 lacks them, and the image does not write
+	# it (lib/dvb/db.cpp), so one found on the receiver belongs to another image and enters the copy without verification
 	if "lamedb" in copiate and not lamedb_intreg(os.path.join(dosar, "lamedb"), "lamedb"):
 		if note is not None:
 			note.append(_("Lista de canale de acum (%s) nu era întreagă; a intrat în copie așa cum era.") % "lamedb")
@@ -2178,7 +2349,7 @@ def copie_de_siguranta(dosar_etc=CALE_ETC, text_setari=None, note=None, pastrate
 
 
 def _copiaza(sursa, destinatie, mesaje):
-	"""Copiază un fișier obișnuit; o legătură simbolică se sare (ar aduce conținutul altui fișier al receptorului)."""
+	"""Copies a regular file; a symbolic link is skipped (it would bring the content of another receiver file)."""
 	if os.path.islink(sursa):
 		mesaje.append(_("Sărit (e un link simbolic, nu un fișier real): %s") % sursa)
 		return False
@@ -2203,8 +2374,69 @@ def _litera_tuner(slot):
 	return chr(ord("A") + n) if 0 <= n < 26 else slot
 
 
+def _profil_nim(date):
+	"""Read literal declarations only. Never load a module from the source image."""
+	import io
+	valori = {}
+	# Tokenize rather than parse the entire module: older hosts use Python 2 syntax.
+	# Drop comments, ignore quoted examples and reject conflicting declarations.
+	try:
+		import tokenize
+		rand = []
+		for token in tokenize.generate_tokens(io.StringIO(date.decode("utf-8", "replace")).readline):
+			if token.type in (tokenize.NL, tokenize.COMMENT, tokenize.INDENT, tokenize.DEDENT):
+				continue
+			if token.type != tokenize.NEWLINE:
+				rand.append(token.string)
+				continue
+			text, rand = "".join(rand), []
+			m = re.fullmatch(r"\w+\.(diseqc[A-D]|diseqcMode|sat\.configMode|longitude|latitude)=(.*)", text)
+			if not m:
+				continue
+			camp, expr = m.groups()
+			v = None
+			if camp in ("sat.configMode", "diseqcMode"):
+				match = re.fullmatch(r"""ConfigSelection\(\w+,(?:default=)?['"](\w+)['"]\)""", expr)
+				permise = ("simple", "nothing", "advanced") if camp == "sat.configMode" else (
+					"single", "toneburst_a_b", "diseqc_a_b", "diseqc_a_b_c_d", "positioner", "positioner_select")
+				if match and match[1] in permise:
+					v = match[1]
+			elif camp in ("longitude", "latitude"):
+				match = re.fullmatch(r"ConfigFloat\(default=\[(\d{1,3}),(\d{1,3})\](?:,limits=\[[\d,()]+\])?\)", expr)
+				if match:
+					v = "%d.%03d" % (int(match[1]), int(match[2]))
+			else:
+				match = re.fullmatch(r"""getConfigSatlist\(['"]?([0-9]{1,4})['"]?,\w+\)""", expr)
+				if not match:
+					match = re.fullmatch(r"""ConfigSatlist\((?:list=\w+,)?default=['"]?([0-9]{1,4})['"]?(?:,list=\w+)?\)""", expr)
+				if match and (int(match[1]) < 3600 or int(match[1]) == 3601):
+					v = str(int(match[1]))
+			if valori.setdefault(camp, v) != v:
+				valori[camp] = None
+	except ImportError:
+		pass
+	except (tokenize.TokenError, SyntaxError, UnicodeError, ValueError):
+		valori.clear()
+	return {"sha256": hashlib.sha256(date).hexdigest(),
+		"valori": {k: v for k, v in valori.items() if v is not None}}
+
+
+def _profil_gazda(rad, arhiva):
+	try:
+		cale = os.path.join(os.path.realpath(rad), "nim.json" if arhiva else os.path.normpath(SURSA_NIM))
+		if not stat.S_ISREG(os.lstat(cale).st_mode) or os.path.realpath(cale) != cale:
+			return {}
+		with open(cale, "rb") as f:
+			date = f.read(MAX_SURSA_NIM + 1)
+		if len(date) <= MAX_SURSA_NIM:
+			return json.loads(date) if arhiva else _profil_nim(date)
+	except (OSError, ValueError, ImportError):
+		pass
+	return {}
+
+
 def schema_antena(dosar, sursa=None):
-	"""Profil verificat din metadatele copiei, niciodata din eticheta afisata sau din model."""
+	"""Profile verified from copy metadata, never from the displayed label or model."""
 	if (sursa or {}).get("fel") == "arhiva":
 		rad = os.path.join(dosar, ".identitate-antena")
 	elif os.path.basename(dosar) == "enigma2" and os.path.basename(os.path.dirname(dosar)) == "etc":
@@ -2225,7 +2457,7 @@ def schema_antena(dosar, sursa=None):
 		except OSError:
 			continue
 		info = dict(rand.split("=", 1) for rand in date.decode("utf-8", "replace").splitlines() if "=" in rand)
-		# Campurile de producator hardware nu identifica distributia.
+		# Hardware manufacturer fields do not identify the distribution.
 		for k in ("distro", "creator") if rel.endswith("image-version") else ("ID",):
 			v = info.get(k, "").strip().strip("\"'").lower()
 			if v:
@@ -2233,12 +2465,15 @@ def schema_antena(dosar, sursa=None):
 					"dream property gmbh", "dream multimedia") else "alta")
 		dovezi.append({"fisier": rel, "sha256": hashlib.sha256(date).hexdigest()})
 	if identitati == {"dream"}:
-		return {"id": "dream-flat-1", "provenienta": dovezi}
+		profil = _profil_gazda(rad, (sursa or {}).get("fel") == "arhiva")
+		if profil:
+			dovezi.append({"fisier": SURSA_NIM, "sha256": profil["sha256"]})
+		return {"id": "dream-flat-1", "provenienta": dovezi, "valori": profil.get("valori", {})}
 	return {}
 
 
 def _sloturi_alese(tunere):
-	"""None = toate, multimea goala = niciunul. Nu transforma o alegere partiala in True."""
+	"""None = all, empty set = none. Does not turn a partial selection into True."""
 	if tunere is True:
 		return None
 	if isinstance(tunere, (list, tuple, set)):
@@ -2246,19 +2481,54 @@ def _sloturi_alese(tunere):
 	return set()
 
 
+def _porturi_gazda(rez, prefix, slot, valori, implicite, note):
+	"""Explicit ports win even if a conflicting default occurs earlier in port order."""
+	mod = rez.get(prefix + "diseqcMode")
+	porturi = {"single": "A", "toneburst_a_b": "AB", "diseqc_a_b": "AB",
+		"diseqc_a_b_c_d": "ABCD"}.get(mod, "")
+	if not mod:
+		# Without a switch mode we can only check the assignments actually present.
+		porturi = [p for p in "ABCD" if prefix + "diseqc" + p in rez]
+		if porturi or rez.get(prefix + "configMode") == "simple":
+			note.append(_("Tunerul %s: modul de conectare a antenei lipsește din copie. "
+				"Verifică setările tunerului.") % _litera_tuner(slot))
+	folosite = {}
+	for p in sorted(porturi, key=lambda p: prefix + "diseqc" + p not in rez):
+		camp = "diseqc" + p
+		k = prefix + camp
+		v = str(rez.get(k, valori.get(camp, ""))).strip()
+		if not re.fullmatch("[0-9]{1,4}", v) or (int(v) >= 3600 and int(v) != 3601):
+			# Omitting a key would resurrect the previous local assignment after restart.
+			rez[k] = "3601"
+			note.append(_("Tunerul %s: nu am putut stabili satelitul pentru portul %s. "
+				"Am lăsat portul neconectat. Verifică setările tunerului.") % (_litera_tuner(slot), p))
+			continue
+		v = str(int(v))
+		if v in folosite:
+			rez[k] = "3601"
+			note.append(_("Tunerul %s: același satelit apare pe porturile %s și %s. "
+				"Am lăsat portul %s neconectat. Verifică setările tunerului.") % (_litera_tuner(slot), folosite[v], p, p))
+			continue
+		if v != "3601":
+			folosite[v] = p
+		if k not in rez:
+			implicite.append(k)
+		rez[k] = v
+
+
 def chei_tuner_imagine(chei, toate=None, radacini=(), legate_fbc=(), schema=None, alese=None, raport=None):
-	"""Cheile tunerelor din settings-ul altei imagini, aduse la forma acestei imagini. ({cheie: valoare}, note).
-	- unele imagini pun satelitul sub config.Nims.N.dvbs.* (cablul, terestrul, ATSC sub dvbc., dvbt., atsc.);
-	  imaginea și altele îl țin direct sub config.Nims.N. "dvbs." se scoate (cheia scrisă direct câștigă, dacă sunt
-	  amândouă); dvbc., dvbt. și atsc. nu se aduc (alte nume și alte valori decât cele ale imaginii).
-	- settings are numai valorile diferite de cele implicite ale imaginii care l-a scris, iar acelea diferă: configMode
-	  e "simple" la celelalte imagini cunoscute, "nothing" aici (afară de primul tuner de satelit, "simple");
-	  diseqcMode e "single" la unele (cele cu "dvbs." și cele cu SEMNE_SINGLE), "diseqc_a_b" la altele și aici.
-	  Numai semnele de schema recunoscute completeaza modul. O sursa necunoscuta pastreaza cheile explicite.
-	  Profilul cu metadate verificate rezolva separat modul satelit, porturile si coordonatele.
-	  O copie HD Satelit (are chei config.hds*) nu se completează: valorile ei implicite sunt ale acestei imagini.
-	`toate`: toate cheile din settings-ul sursei (semnele imaginii); implicit `chei`.
-	`radacini`: intrarile fizice de satelit dovedite de topologia receptorului."""
+	"""Tuner keys from another image's settings, brought to this image's format. ({key: value}, note).
+	- some images put satellite under config.Nims.N.dvbs.* (cable, terrestrial, ATSC under dvbc., dvbt., atsc.);
+	  this image and others keep it directly under config.Nims.N. "dvbs." is removed (directly written key wins, if
+	  both exist); dvbc., dvbt. and atsc. are not brought (different names and values than the image's).
+	- settings has only values different from the image that wrote it, and those differ: configMode is "simple"
+	  on other known images, "nothing" here (except first satellite tuner, "simple"); diseqcMode is
+	  "single" on some (those with "dvbs." and those with SEMNE_SINGLE), "diseqc_a_b" on others and here.
+	  Only recognized schema signs complete the mode. An unknown source keeps explicit keys. Profile
+	  with verified metadata resolves satellite mode, ports, and coordinates separately.
+	  An HD Satelit copy (has config.hds* keys) is not completed: its default values are those of this
+	image. `toate`: all keys from source settings (image signs); default `chei`.
+	`radacini`: physical satellite entries proven by receiver topology."""
 	toate = chei if toate is None else toate
 	chei = {k: v for k, v in chei.items() if alese is None or
 		(TIPAR_CHEIE_NIMS.match(k) and TIPAR_CHEIE_NIMS.match(k).group(1) in alese)}
@@ -2297,30 +2567,30 @@ def chei_tuner_imagine(chei, toate=None, radacini=(), legate_fbc=(), schema=None
 			prefix = "config.Nims.%s." % slot
 			if str(slot) in {str(s) for s in legate_fbc}:
 				continue
+			valori = schema.get("valori", {})
 			mod_sat = rez.pop(prefix + "sat.configMode", None)
 			if rez.get(prefix + "configMode") in (None, "multi"):
-				rez[prefix + "configMode"] = mod_sat or "nothing"
-				if mod_sat is None:
+				rez.pop(prefix + "configMode", None)
+				if mod_sat is not None:
+					rez[prefix + "configMode"] = mod_sat
+				elif "sat.configMode" in valori:
+					rez[prefix + "configMode"] = valori["sat.configMode"]
 					implicite.append(prefix + "configMode")
 			for k in list(rez):
 				if k.startswith((prefix + "cable.", prefix + "terrest.")):
 					del rez[k]
-			# Numai valori de contract verificate. Cheile motorului nu activeaza un tuner oprit.
-			if rez.get(prefix + "configMode") != "simple" and not any(k.startswith(prefix) and
-					k[len(prefix):].split(".", 1)[0] in CHEI_SATELIT for k in rez):
-				continue
-			mod = rez.get(prefix + "diseqcMode", "diseqc_a_b")
-			campuri = {"diseqcMode": "diseqc_a_b"}
-			if mod in ("single", "toneburst_a_b", "diseqc_a_b", "diseqc_a_b_c_d"):
-				campuri["diseqcA"] = "192"
-			if mod in ("toneburst_a_b", "diseqc_a_b", "diseqc_a_b_c_d"):
-				campuri["diseqcB"] = "130"
-			if mod in ("positioner", "positioner_select"):
-				campuri.update(longitude="5.100", latitude="50.767")
-			for camp, valoare in campuri.items():
-				if prefix + camp not in rez:
-					rez[prefix + camp] = valoare
-					implicite.append(prefix + camp)
+			if rez.get(prefix + "configMode") in (None, "simple"):
+				k = prefix + "diseqcMode"
+				if k not in rez and "diseqcMode" in valori and (rez.get(prefix + "configMode") == "simple"
+						or any(prefix + "diseqc" + p in rez for p in "ABCD")):
+					rez[k] = valori["diseqcMode"]
+					implicite.append(k)
+				_porturi_gazda(rez, prefix, slot, valori, implicite, note)
+				if rez.get(k) in ("positioner", "positioner_select"):
+					for camp in ("latitude", "longitude"):
+						if prefix + camp not in rez and camp in valori:
+							rez[prefix + camp] = valori[camp]
+							implicite.append(prefix + camp)
 			for k in list(rez):
 				if not k.startswith(prefix) or k.rsplit(".", 1)[-1] not in ("latitude", "longitude"):
 					continue
@@ -2339,6 +2609,8 @@ def chei_tuner_imagine(chei, toate=None, radacini=(), legate_fbc=(), schema=None
 					coordonate.append(k)
 				except (ValueError, InvalidOperation):
 					del rez[k]
+					if k in implicite:
+						implicite.remove(k)
 					note.append(_("Tunerul %s: o coordonată din copie nu este validă; nu am aplicat-o.") % _litera_tuner(slot))
 		if implicite:
 			note.append(_("Am păstrat valorile implicite verificate ale sursei pentru antenă: %d.") % len(implicite))
@@ -2374,8 +2646,8 @@ def chei_tuner_imagine(chei, toate=None, radacini=(), legate_fbc=(), schema=None
 			rez[cheie_diseqc] = "single"
 			note.append(_("Tunerul %s: DiSEqC lipsea din copie; am pus un singur LNB, cum e implicit în imaginea "
 				"veche.") % _litera_tuner(slot))
-	# Numai sursa cunoscuta si radacinile fizice pot completa implicitul nescris.
-	# Nu completam o radacina cu chei explicite sau o copie cu o radacina activa.
+	# Only known source and physical roots can complete the unwritten default. We
+	# do not complete a root with explicit keys or a copy with an active root.
 	if single and radacini and not any(rez.get("config.Nims.%s.configMode" % s,
 			"simple" if s == min(radacini) else "nothing") in ("simple", "advanced") for s in radacini):
 		for slot in radacini:
@@ -2392,12 +2664,12 @@ def chei_tuner_imagine(chei, toate=None, radacini=(), legate_fbc=(), schema=None
 	return rez, note
 
 
-def _citeste_settings(cale):
+def _citeste_settings(cale, prefixe=None):
 	toate = {}
 	with open(cale, "r", encoding="utf-8", errors="replace") as f:
 		for rand in f:
 			rand = rand.strip()
-			if "=" not in rand:
+			if (prefixe and not rand.startswith(prefixe)) or "=" not in rand:
 				continue
 			k, v = rand.split("=", 1)
 			toate[k.strip()] = v
@@ -2405,9 +2677,9 @@ def _citeste_settings(cale):
 
 
 def chei_setari_cu_note(cale, tunere, generale, radacini=(), legate_fbc=(), schema=None, raport=None):
-	"""({cheie: valoare}, note) din settings-ul sursei, numai cheile tunerelor (trecute prin chei_tuner_imagine).
-	Setările generale nu mai vin de aici, ci din lista albă HdsImportExtra.CHEI_SIGURE (_importa); `generale` a rămas
-	pentru apelanții vechi și nu mai adaugă nimic."""
+	"""({key: value}, note) from source settings, only tuner keys (passed through chei_tuner_imagine). General
+	settings no longer come from here, but from the HdsImportExtra.CHEI_SIGURE whitelist (_importa); `generale`
+	remains for old callers and adds nothing."""
 	prefixe = CHEI_TUNERE if tunere else ()
 	if not prefixe:
 		return {}, []
@@ -2423,19 +2695,19 @@ def chei_setari_cu_note(cale, tunere, generale, radacini=(), legate_fbc=(), sche
 
 
 def chei_setari(cale, tunere, generale):
-	"""{cheie: valoare} din settings-ul sursei, numai cu prefixele alese (chei_setari_cu_note, fără note)."""
+	"""{key: value} from source settings, only with chosen prefixes (chei_setari_cu_note, without notes)."""
 	return chei_setari_cu_note(cale, tunere, generale)[0]
 
 
 def _buchet_din_rand(rand):
-	"""Numele fișierului din "#SERVICE 1:7:...:FROM BOUQUET "userbouquet.x.tv" ORDER BY bouquet", sau None."""
+	"""Filename from "#SERVICE 1:7:...:FROM BOUQUET "userbouquet.x.tv" ORDER BY bouquet", or None."""
 	m = TIPAR_RAND_INDEX.match(rand.strip())
 	return m.group(1) if m else None
 
 
 def locuri_extensii(dest=CALE_ETC):
-	"""Buchetele rădăcină ale locurilor extensiilor (Components/HdsLocuriLista.py, de pildă Radio online:
-	userbouquet.radioonline.radio): le scrie și le leagă extensia din starea ei, nu din lista de canale."""
+	"""Root bouquets of extension locations (Components/HdsLocuriLista.py, e.g., Online Radio:
+	userbouquet.radioonline.radio): written and linked by the extension from its state, not from the channel list."""
 	rez = set()
 	dosar = os.path.join(dest, DOSAR_LOCURI)
 	try:
@@ -2457,9 +2729,9 @@ def locuri_extensii(dest=CALE_ETC):
 
 
 def nu_depinde_de_lista(cale):
-	"""Buchetul nu depinde de lista de canale (lamedb): are numai fluxuri de internet și trimiteri la alte buchete (IPTV,
-	Radio online și DVB-I au sub-buchete), sau e gol; etichetele (1:64) nu contează. Același semn ca la listele de pe
-	internet (Components/HdsListeInternet._fara_lista). Un fișier care nu se poate citi: False."""
+	"""Bouquet does not depend on channel list (lamedb): has only internet streams and references to other bouquets
+	(IPTV, Online Radio, and DVB-I have sub-bouquets), or is empty; tags (1:64) do not matter. Same sign as internet
+	lists (Components/HdsListeInternet._fara_lista). A file that cannot be read: False."""
 	try:
 		with open(cale, "r", encoding="utf-8", errors="surrogateescape") as f:
 			for rand in f:
@@ -2476,8 +2748,8 @@ def nu_depinde_de_lista(cale):
 
 
 def buchete_imagine_pe_receptor(dest=CALE_ETC):
-	"""Numele buchetelor imaginii care sunt acum pe receptor (userbouquet.hds* și rădăcinile locurilor extensiilor,
-	locuri_extensii). Importul nu le înlocuiește cu cele din copie."""
+	"""Names of image bouquets currently on the receiver (userbouquet.hds* and extension location roots, locuri_extensii).
+	Import does not replace them with those from the copy."""
 	locuri = locuri_extensii(dest)
 	try:
 		nume = os.listdir(dest)
@@ -2488,11 +2760,11 @@ def buchete_imagine_pe_receptor(dest=CALE_ETC):
 
 
 def randuri_buchete_imagine(dest=CALE_ETC, ale_omului=True):
-	"""{index: [rânduri]}: rândurile din bouquets.tv / bouquets.radio de acum care arată spre buchete care nu țin de
-	lista de canale și al căror fișier există, în ordinea lor: ale imaginii (userbouquet.hds*: IPTV, DVB-I, DAB+ și
-	DVB-T2 din satelit, puse de modulele lor, și rădăcinile locurilor extensiilor, locuri_extensii) și, cu `ale_omului`,
-	buchetele omului care nu depind de lamedb (nu_depinde_de_lista; fără BUCHETE_LISTEI). Citit înainte ca importul să
-	înlocuiască indexul."""
+	"""{index: [rows]}: rows from current bouquets.tv / bouquets.radio pointing to bouquets not belonging to
+	the channel list and whose file exists, in order: image's (userbouquet.hds*: IPTV, DVB-I, DAB+ and DVB-T2
+	from satellite, placed by their modules, and extension location roots, locuri_extensii) and, with `ale_omului`,
+	user bouquets not depending on lamedb (nu_depinde_de_lista; without BUCHETE_LISTEI). Read before import
+	replaces the index."""
 	rez = {}
 	locuri = locuri_extensii(dest)
 	for index in INDEXURI_BUCHETE:
@@ -2517,10 +2789,10 @@ def randuri_buchete_imagine(dest=CALE_ETC, ale_omului=True):
 
 
 def pune_la_loc_buchetele_imaginii(dest, ale_imaginii, nume_adaugate=None):
-	"""După ce importul a înlocuit indexul cu al copiei: rândurile din randuri_buchete_imagine care lipsesc din el se
-	adaugă la sfârșit, în ordinea lor, fiecare în indexul din care era (altfel IPTV, Radio online, DVB-I, listele DAB+ și
-	DVB-T2 din satelit și fluxurile omului dispăreau din lista de canale, iar semnul de "pus o dată" nu le mai punea).
-	Întoarce câte rânduri s-au adăugat; numele lor intră în `nume_adaugate`, dacă e dat."""
+	"""After import replaces index with copy's: rows from randuri_buchete_imagine missing from it are added at the
+	end, in order, each in the index it belonged to (otherwise IPTV, Online Radio, DVB-I, DAB+ and DVB-T2 satellite lists
+	and user streams would disappear from the channel list, and the "added once" sign would not add them again).
+	Returns how many rows were added; their names go into `nume_adaugate`, if provided."""
 	adaugate = 0
 	for index, randuri in (ale_imaginii or {}).items():
 		cale = os.path.join(dest, index)
@@ -2538,7 +2810,7 @@ def pune_la_loc_buchetele_imaginii(dest, ale_imaginii, nume_adaugate=None):
 				lipsa.append(r)
 		if not lipsa:
 			continue
-		capat = "\r\n" if "\r\n" in text else "\n"   # buchetele scrise de enigma2 au CRLF (lib/dvb/db.cpp)
+		capat = "\r\n" if "\r\n" in text else "\n"   # bouquets written by enigma2 have CRLF (lib/dvb/db.cpp)
 		if text and not text.endswith("\n"):
 			text += capat
 		text += capat.join(lipsa) + capat
@@ -2555,12 +2827,12 @@ def pune_la_loc_buchetele_imaginii(dest, ale_imaginii, nume_adaugate=None):
 
 
 def _decodat_ca_nucleul(nume):
-	"""Numele din referinta asa cum il deschide nucleul: %xx decodat (lib/service/service.cpp, decode)."""
+	"""Name from reference as opened by the kernel: %xx decoded (lib/service/service.cpp, decode)."""
 	return re.sub(r"%([0-9A-Fa-f]{2})", lambda m: chr(int(m.group(1), 16)), nume) if "%" in nume else nume
 
 
 def _citeste_surse_iptv(cale):
-	"""(documentul, sursele acceptate) din surse.json; ({}, []) cand lipseste sau nu se poate citi."""
+	"""(document, accepted sources) from surse.json; ({}, []) when missing or unreadable."""
 	try:
 		with open(cale, "r", encoding="utf-8") as f:
 			date = json.load(f)
@@ -2573,7 +2845,7 @@ def _citeste_surse_iptv(cale):
 
 
 def _copiaza_iptv(sursa, tinta, mod):
-	"""Un fisier al IPTV-ului copiei, cu drepturile date (0600 conturile si canalele, 0644 grupele); True daca s-a scris."""
+	"""An IPTV file of the copy, with given permissions (0600 accounts and channels, 0644 groups); True if written."""
 	try:
 		if not os.path.isfile(sursa) or os.path.islink(sursa) or os.path.getsize(sursa) > MAX_FISIER_IPTV:
 			return False
@@ -2592,8 +2864,8 @@ def _copiaza_iptv(sursa, tinta, mod):
 
 
 def _identitate_iptv(I, s):
-	"""Acelasi abonament sub alt id (identitati.json, o coliziune la transfer): playlistul dupa identitatePlaylist, portalul
-	Stalker dupa portal si MAC, ca la HdsIptvSurse.adaugaSursa si sursaNouaStalker; altfel None."""
+	"""Same subscription under different id (identitati.json, a transfer collision): playlist by identitatePlaylist, Stalker
+	portal by portal and MAC, as in HdsIptvSurse.adaugaSursa and sursaNouaStalker; otherwise None."""
 	try:
 		if s.get("fel") == "m3u" and not str(s.get("adresa") or "").startswith("/"):
 			return ("m3u", I.identitatePlaylist(s.get("adresa") or ""))
@@ -2606,12 +2878,12 @@ def _identitate_iptv(I, s):
 
 
 def importa_iptv(dosar, dest=CALE_ETC):
-	"""IPTV-ul unei copii HD Satelit (`dosar`/hds_iptv/surse.json, canalele fiecarei surse, subbouquet.hdsiptv_*) adus pe
-	receptor fara sa se stearga ce are: sursele din copie care nu sunt pe receptor (alt id si, la playlist si portal, alt
-	abonament) se adauga la coada, cu fisierele
-	lor (canale, filme, grupe), pana la plafonul de surse; ale receptorului raman cum sunt. Grupele din copie care lipsesc
-	pe receptor se copiaza, apoi radacina si grupele se refac din toate sursele (HdsIptvSurse.scrieBuchete) si radacina se
-	leaga in bouquets.tv (leagaIndex). Numai fisiere, pe firul importului. -> {"surse": adaugate, "grupe": copiate}."""
+	"""IPTV of an HD copy Satelit (`dosar`/hds_iptv/surse.json, channels of each source, subbouquet.hdsiptv_*) brought to the receiver
+	without deleting existing ones: sources from the copy that are not on the receiver (different id and, for playlist and portal,
+	different subscription) are added to the queue,
+	with their files (channels, movies, groups), up to the source limit; receiver's own remain as they are. Groups from the copy
+	missing on the receiver are copied, then the root and groups are rebuilt from all sources (HdsIptvSurse.scrieBuchete) and the
+	root is linked in bouquets.tv (leagaIndex). Files only, on the import thread. -> {"sources": added, "groups": copied}."""
 	rez = {"surse": 0, "grupe": 0}
 	din_copie = os.path.join(dosar, DOSAR_IPTV)
 	_doc_copie, surse_copie = _citeste_surse_iptv(os.path.join(din_copie, "surse.json"))
@@ -2646,11 +2918,11 @@ def importa_iptv(dosar, dest=CALE_ETC):
 					m = TIPAR_FISIER_SURSA_IPTV.match(n)
 					if m and m.group(1) in ids:
 						_copiaza_iptv(os.path.join(din_copie, n), os.path.join(dosar_iptv, n), 0o600)
-				# documentul receptorului ramane (campurile lui si randurile pe care cititorul nu le intelege)
+				# receiver document remains (its fields and rows the reader doesn't understand)
 				I.scrieSurse(surse + noi)
 				rez["surse"] = len(noi)
-			# grupele surselor adaugate (subbouquet.hdsiptv_<id>_<crc>.tv); scrieBuchete le reface oricum din canale, deci
-			# nicio grupa a receptorului nu se atinge
+			# groups of added sources (subbouquet.hdsiptv_<id>_<crc>.tv); scrieBuchete rebuilds them anyway from
+			# channels, so no receiver group is touched
 			ids = tuple(I.PREFIX_GRUPA + s["id"] + "_" for s in noi)
 			try:
 				grupe = [n for n in os.listdir(dosar) if TIPAR_GRUPA_IPTV.match(n) and ids and n.startswith(ids)]
@@ -2673,11 +2945,11 @@ def importa_iptv(dosar, dest=CALE_ETC):
 
 
 def scoate_randurile_fara_fisier(dest, indexuri, scoase=None):
-	"""Dupa ce importul a scris indexurile copiei (`indexuri`, din INDEXURI_BUCHETE): randurile lor care trimit la un
-	userbouquet al carui fisier nu e pe receptor (lipsea din copie sau importul nu l-a putut lua) se scot, ca buchetul sa
-	nu ramana in lista fara sa se poata deschide. Raman ale imaginii (userbouquet.hds*, radacinile din hds_locuri), cele
-	ale listei (favoritele, ultima scanare: le reface nucleul) si randurile cu nume de cale. Restul textului ramane
-	octet cu octet. Intoarce cate randuri s-au scos; numele lor intra in `scoase`, daca e dat."""
+	"""After import has written copy indexes (`indexuri`, from INDEXURI_BUCHETE): their rows pointing to a
+	userbouquet whose file is not on the receiver (missing from copy or import couldn't take it) are removed, so the
+	bouquet doesn't remain in the list unable to open. Image's remain (userbouquet.hds*, roots from hds_locuri),
+	list's (favorites, last scan: kernel rebuilds them) and rows with path names. Rest of text remains byte for
+	byte. Returns how many rows were removed; their names go into `scoase`, if provided."""
 	locuri = locuri_extensii(dest)
 	n = 0
 	for index in indexuri:
@@ -2712,10 +2984,10 @@ def scoate_randurile_fara_fisier(dest, indexuri, scoase=None):
 
 
 def incarca_temporizatoarele(cale, rt=None, creeaza=None):
-	"""Înregistrările programate importate (timers.xml) intră și în lista din memorie a lui RecordTimer, fără dubluri
-	(același serviciu, același început și sfârșit), ca la loadTimer (record cu ignoreTSC, fără salvare), apoi o
-	salvare. Fără asta, RecordTimer scria la ieșirea interfeței (shutdown -> saveTimer) lista din memorie peste fișierul
-	importat. Pe firul enigma2. Întoarce câte s-au adăugat."""
+	"""Imported scheduled recordings (timers.xml) also enter RecordTimer's memory list, without duplicates (same
+	service, same start and end), as in loadTimer (record with ignoreTSC, no save), then a save. Without
+	this, RecordTimer would write the memory list over the imported file at interface exit (shutdown -> saveTimer).
+	On enigma2 thread. Returns how many were added."""
 	import xml.etree.ElementTree as ET
 	if rt is None:
 		import NavigationInstance
@@ -2741,7 +3013,7 @@ def incarca_temporizatoarele(cale, rt=None, creeaza=None):
 		try:
 			t = creeaza(el)
 			cheie = (str(t.service_ref), int(t.begin), int(t.end))
-		except Exception as eroare:  # atribute lipsă sau greșite într-un timers.xml al altei imagini
+		except Exception as eroare:  # missing or wrong attributes in another image's timers.xml
 			_jurnal("temporizator sărit: %s" % eroare.__class__.__name__)
 			continue
 		if cheie in vazute:
@@ -2756,15 +3028,15 @@ def incarca_temporizatoarele(cale, rt=None, creeaza=None):
 
 def importa(dosar, alegeri, dest=CALE_ETC, copie=None, setari=None, reincarca=None, text_setari=None, sursa=None,
 		context=None, dest_picon=None, catalog=None, radacina_pregatita=None, rad_sistem="/", opkg=None):
-	"""Importul din `dosar` în `dest`, după alegeri ({"canale", "tunere", "temporizatoare", "retea", "picon",
-	"generale", "acces", "pachete"}: bool). `rad_sistem`, `opkg`: rădăcina receptorului și comanda opkg pentru modulele
-	de acces (numai probele le schimbă). `sursa`: sursa aleasă (locurile piconurilor, ale rețelei și ale listei pluginurilor);
-	`context`: ce s-a citit pe firul enigma2 înainte (context_import: valorile permise ale setărilor sigure).
-	Întâi copia de siguranță a fișierelor de acum: copie(dest) -> (dosar, fișiere, eroare), implicit
-	copie_de_siguranta cu `text_setari`; cu eroare importul nu pornește. Apoi canalele și buchetele, înregistrările
-	programate și cheile de setări în settings.din-copie. Întoarce {"ok", "mesaje", "canale", "setari",
-	"temporizatoare"}; "canale" > 0 cere reîncărcarea listei de canale, care se face pe firul enigma2
-	(incheie_importul); `reincarca`, dacă e dat, se cheamă aici (probele). Rulează pe firul importului: numai fișiere."""
+	"""Import from `dosar` to `dest`, after selections ({"channels", "tuners", "timers", "network",
+	"picon", "general", "access", "packages"}: bool). `rad_sistem`, `opkg`: receiver root and opkg command for
+	access modules (only probes change them). `sursa`: selected source (picon, network, and plugin list locations);
+	`context`: what was read on thread enigma2 before (context_import: allowed values of safe settings).
+	First, backup of current files: copy(dest) -> (folder, files, error), implicit copie_de_siguranta
+	with `text_setari`; with error, the import does not start. Then channels and bouquets, timers, and
+	settings keys in settings.in-copy. Returns {"ok", "messages", "channels", "settings",
+	"timers"}; "channels" > 0 requires channel list reload, which is done on thread enigma2
+	(incheie_importul); `reincarca`, if provided, is called here (probes). Runs on the import thread: files only."""
 	with _InLucru():
 		return _importa(dosar, alegeri, dest, copie, setari, reincarca, text_setari, sursa, context, dest_picon,
 			catalog, radacina_pregatita, rad_sistem, opkg)
@@ -2788,29 +3060,33 @@ def _importa(dosar, alegeri, dest, copie, setari, reincarca, text_setari, sursa=
 	except OSError as eroare:
 		mesaje.append(str(eroare))
 		return rez
-	# copia de siguranță a fișierelor de acum: numai ce suprascrie importul
+	# BQI1912A: signature of the user's list before anything is written (own list or the previous import's result)
+	semn_inainte = _semn_radacini(dest) if alegeri.get("canale") else ""
+	# backup of current files: only what the import overwrites
 	folder, fisiere, eroare = copie(dest)
 	if eroare:
 		mesaje.append(_("Importul nu a pornit: copia de siguranță a setărilor de acum nu s-a putut face (%s).")
 			% eroare)
 		return rez
 	if fisiere:
-		# numele dosarului ajunge: copia stă lângă setări, în /etc/enigma2, și apare în lista surselor
+		# folder name is sufficient: copy stays next to settings, in /etc/enigma2, and appears in source list
 		mesaje.append(_("Copia de siguranță de acum: %s (%s).") % (os.path.basename(folder or ""),
 			ngettext("%d fișier", "%d fișiere", len(fisiere)) % len(fisiere)))
 	mesaje.extend(note_copie)
 	importate = []
+	indexuri_copiate, aduse = [], set()
 	if alegeri.get("canale"):
-		# ale omului numai când sursa nu e o copie a acestui receptor (întoarcerea aduce lista exact cum era în copie)
+		# user's only when source is not a copy of this receiver (return brings the list exactly as it was in the copy)
 		din_copia_receptorului = isinstance(sursa, dict) and sursa.get("mediu") == "receptor"
 		ale_imaginii = randuri_buchete_imagine(dest, ale_omului=not din_copia_receptorului)
-		# buchetele imaginii de pe receptor rămân ale lui; cele din copie (alt receptor HD Satelit, o copie mai veche) nu
-		# le înlocuiesc: IPTV-ul își are sub-buchetele și sursele numai aici, DVB-I, Radio online și releele la fel
+		# image bouquets on the receiver remain its own; those from the copy (another HD Satelit receiver, an older copy) do
+		# not replace them: IPTV has its sub-bouquets and sources only here, DVB-I, Online Radio and relays likewise
 		ale_receptorului = buchete_imagine_pe_receptor(dest)
 		pozitii_inainte = _pozitii_lamedb(os.path.join(dest, "lamedb"))
 		lamedb_copiat = False
 		copiate = 0
 		indexuri_copiate = []
+		aduse = set()
 		for nume in FISIERE_CANALE:
 			cale = os.path.join(dosar, nume)
 			if not os.path.isfile(cale):
@@ -2843,6 +3119,8 @@ def _importa(dosar, alegeri, dest, copie, setari, reincarca, text_setari, sursa=
 			rez["_servicii_inlocuite"] = servicii_lamedb(os.path.join(dest, "lamedb"))
 			_noteaza_originea(dest, dosar, pozitii_inainte, sursa)
 		neluate = []
+		imported_tv = set()
+		buchete_novaler = set()
 		for cale in sorted(glob.glob(os.path.join(dosar, "userbouquet.*"))):
 			nume = nume_tinta(os.path.basename(cale))
 			if nume in ale_receptorului:
@@ -2850,10 +3128,29 @@ def _importa(dosar, alegeri, dest, copie, setari, reincarca, text_setari, sursa=
 				continue
 			if TIPAR_BUCHET.match(nume) and os.path.isfile(cale) and _copiaza(cale, os.path.join(dest, nume), mesaje):
 				copiate += 1
+				aduse.add(nume)
+				if nume.endswith(".tv"):
+					imported_tv.add(nume)
+				if nume.startswith("userbouquet.novaler4k_"):
+					buchete_novaler.add(nume)
+		if imported_tv and not din_copia_receptorului:
+			# Restore missing regional IDs before the normal TV/web bouquet reload.
+			try:
+				from Components.HdsGhidRegional import regionalReferences
+				regionalReferences(dest, imported=imported_tv, previous=folder, repaired=[])
+			except Exception as error:
+				_jurnal("regional EPG: %s" % error.__class__.__name__)
+		# Use the installed database before the first reload. A local restore must stay byte-exact.
+		if buchete_novaler and not din_copia_receptorului:
+			try:
+				from Components import HdsReparaBuchete
+				HdsReparaBuchete.repara(dest, doar_referinte=buchete_novaler, copie_in=folder)
+			except (ImportError, OSError, ValueError) as eroare:
+				_jurnal("Bouquet reference update skipped: %s" % type(eroare).__name__)
 		if neluate:
 			_jurnal("buchetele imaginii rămân cele de pe receptor, nu cele din copie: %s" % ", ".join(neluate))
-		# copia unei imagini HD Satelit: conturile IPTV si grupele lor, langa ce are receptorul (nu in locul lui); nu dintr-o
-		# lista de canale descarcata de pe internet (Components/HdsListeInternet.py)
+		# copy of an HD Satelit image: IPTV accounts and their groups, alongside what the receiver has (not in its place); not from
+		# a channel list downloaded from the internet (Components/HdsListeInternet.py)
 		de_pe_internet = isinstance(sursa, dict) and sursa.get("mediu") == "internet"
 		iptv = {"surse": 0, "grupe": 0} if de_pe_internet else importa_iptv(dosar, dest)
 		if iptv["surse"] or iptv["grupe"]:
@@ -2890,6 +3187,15 @@ def _importa(dosar, alegeri, dest, copie, setari, reincarca, text_setari, sursa=
 				% n)
 	if importate:
 		mesaje.append(_("Importate: %s.") % ", ".join(importate))
+	if rez["canale"]:
+		# BQI1912A: rows that are not UTF-8 (lists from other images or PC editors) rewritten before enigma2 reads them
+		try:
+			from Components import HdsReparaBuchete
+			utf8 = HdsReparaBuchete.liste_in_utf8(dest)
+			if utf8:
+				rez["utf8"] = utf8
+		except ImportError:
+			pass
 	if rez["canale"] and reincarca is not None:
 		_aplica_baza_vie(rez, reincarca)
 	cale_setari = _fisier_setari(dosar)
@@ -2897,7 +3203,7 @@ def _importa(dosar, alegeri, dest, copie, setari, reincarca, text_setari, sursa=
 		raport_antena = {"schema": "neidentificata", "provenienta": [], "implicite": [], "coordonate": []}
 		chei, note_tunere = chei_setari_cu_note(cale_setari, alegeri.get("tunere"), False,
 			(context or {}).get("radacini_satelit", ()), (context or {}).get("legate_fbc", ()),
-			schema_antena(dosar, sursa), raport_antena)
+			schema_antena(dosar, sursa) if alegeri.get("tunere") else None, raport_antena)
 		mesaje.extend(note_tunere)
 		n_antena = len(chei)
 		raport_antena["chei"] = sorted(chei)
@@ -2931,13 +3237,23 @@ def _importa(dosar, alegeri, dest, copie, setari, reincarca, text_setari, sursa=
 		rez["ok"] = False
 	if not rez["ok"]:
 		mesaje.append(_("Nu s-a importat nimic."))
+	elif rez["canale"] and indexuri_copiate:
+		# BQI1912A: the list replaces the old one, only after a good import (a failed one is put back from the copy)
+		scoase = scoate_buchetele_vechi(dest, indexuri_copiate, fisiere, aduse)
+		if scoase:
+			rez["buchete_vechi_scoase"] = scoase
+			_jurnal("buchetele listei vechi scoase (sunt in copia %s): %s" % (os.path.basename(folder or ""),
+				", ".join(scoase)))
+			mesaje.append(_("Buchetele listei vechi care nu sunt în lista nouă au fost scoase: %d. Le aduci înapoi "
+				"alegând la import copia de siguranță de mai sus.") % len(scoase))
+		_tine_minte_lista_proprie(dest, folder, semn_inainte)
 	return rez
 
 
 def _importa_extra(dosar, alegeri, rez, sursa, context, dest_picon, catalog, radacina_pregatita):
-	"""Piconurile, lista pluginurilor și rețeaua din copie (HdsImportExtra), pe firul importului. Rețeaua numai se
-	citește aici: planul (cu parola Wi-Fi) stă în rez["_retea"], pe care incheie_importul îl scoate înainte ca rezultatul
-	să ajungă în starea comună, și se aplică pe firul enigma2 (Components/HdsImportRetea.py)."""
+	"""Picons, plugin list and network from copy (HdsImportExtra), on import thread. Network is only read here:
+	plan (with Wi-Fi password) stays in rez["_retea"], which incheie_importul removes before the result reaches the
+	common state, and is applied on the enigma2 thread (Components/HdsImportRetea.py)."""
 	if not sursa or not any(alegeri.get(k) for k in ("picon", "pachete", "retea")):
 		return
 	X = _extra()
@@ -2994,10 +3310,10 @@ def _importa_extra(dosar, alegeri, rez, sursa, context, dest_picon, catalog, rad
 
 
 def _importa_acces(dosar, alegeri, rez, sursa, radacina_pregatita, rad_sistem="/", opkg=None):
-	"""Modulele de acces din copie (HdsImportExtra.importa_acces), pe firul importului, cu alegerea „acces”: fișierele
-	de sub rădăcina copiei (dosarul altei imagini pe mediu sau, la o arhivă, <pregătire>/extra), listele ei de pachete.
-	În rez["acces"] ajung numai numere și nume de pachete; modulul de ales stă în rez["_acces_alege"], scos de
-	incheie_importul (alegerea se face pe firul enigma2)."""
+	"""Access modules from the backup (HdsImportExtra.importa_acces), on the import thread, with the "access" choice: files
+	under the backup root (another image folder on media or, for an archive, <preparation>/extra), its package lists. Only package
+	numbers and names end up in res["acces"]; the module to be chosen is in res["_acces_alege"], extracted by
+	incheie_importul (the choice is made on the enigma2 thread)."""
 	if not sursa or not alegeri.get("acces"):
 		return
 	X = _extra()
@@ -3035,7 +3351,7 @@ def _istoric_semnal():
 
 
 def _pozitii_lamedb(cale):
-	"""Pozițiile de satelit din lista de canale de acum (Components/HdsIstoricSemnal.pozitii_lamedb), sau None."""
+	"""Satellite positions from the current channel list (Components/HdsIstoricSemnal.pozitii_lamedb), or None."""
 	I = _istoric_semnal()
 	try:
 		return I.pozitii_lamedb(cale) if I is not None else None
@@ -3045,9 +3361,9 @@ def _pozitii_lamedb(cale):
 
 
 def _noteaza_originea(dest, dosar, inainte, sursa):
-	"""Lista de canale tocmai importată (Components/HdsIstoricSemnal.py, originea pozițiilor): pozițiile noi în listă
-	sunt aduse din altă listă; cele care erau deja rămân cum erau. Întoarcerea unui import din copia de siguranță a
-	receptorului pune la loc originea din copie (sau nimic, la o copie fără ea). Pe firul importului; nu aruncă."""
+	"""The channel list just imported (Components/HdsIstoricSemnal.py, origin of positions): new positions in the list are
+	brought from another list; those that were already there remain as they were. Restoring an import from the receiver backup
+	restores the origin from the backup (or nothing, for a backup without it). On the import thread; does not throw."""
 	I = _istoric_semnal()
 	if I is None:
 		return
@@ -3062,7 +3378,7 @@ def _noteaza_originea(dest, dosar, inainte, sursa):
 
 
 def reincarca_canale(servicii=()):
-	"""Reîncarcă lista de canale și buchetele din /etc/enigma2 (firul enigma2)."""
+	"""Reload the channel list and bouquets from /etc/enigma2 (enigma2 thread)."""
 	from enigma import eDVBDB
 	db = eDVBDB.getInstance()
 	if not db:
@@ -3077,7 +3393,7 @@ def reincarca_canale(servicii=()):
 
 
 def _aplica_baza_vie(rez, reincarca):
-	"""Confirma memoria vie inainte de callback, salvare sau repornire. Poate fi reluata la esec."""
+	"""Confirm RAM before callback, save, or reboot. Can be resumed on failure."""
 	try:
 		reusit = bool(reincarca())
 	except Exception as eroare:
@@ -3098,10 +3414,10 @@ def _aplica_baza_vie(rez, reincarca):
 
 def pregateste_si_importa(sursa, alegeri, text_setari=None, anulat=None, dest_tmp=DOSAR_TMP, dest=CALE_ETC,
 		context=None, dest_picon=None, catalog=None, rad_sistem="/", opkg=None):
-	"""Tot lucrul importului de pe firul lui: pregătirea sursei, importul (fără reîncărcarea listei), apoi ștergerea
-	fișierelor scoase din arhivă. `anulat` (threading.Event): pus înainte de import (ecranul închis cât se pregătea
-	copia), nu se mai scrie nimic pe receptor. Sursa dintr-un loc al memoriei ("memorie"): partiția lui montată numai
-	pentru citit cât ține tot importul, apoi demontată."""
+	"""All import work on its own thread: source preparation, import (without reloading the list), then deletion of files
+	extracted from the archive. `anulat` (threading.Event): set before import (screen closed while the backup was being
+	prepared), nothing else is written to the receiver. Source from a memory location ("memorie"): its partition mounted read-only
+	for the duration of the entire import, then unmounted."""
 	mem = sursa.get("memorie") if isinstance(sursa, dict) else None
 	with _InLucru(), _LocMontat(mem if isinstance(mem, dict) else None) as montat:
 		try:
@@ -3122,8 +3438,8 @@ def pregateste_si_importa(sursa, alegeri, text_setari=None, anulat=None, dest_tm
 
 
 def context_import(alegeri):
-	"""Pe firul enigma2, înainte de firul importului: ce nu se poate citi de pe alt fir (arborele config: valorile
-	permise ale setărilor sigure și modurile video declarate de televizor)."""
+	"""On the enigma2 thread, before the import thread: what cannot be read from another thread (config tree:
+	allowed values of safe settings and video modes declared by the TV)."""
 	context = {}
 	if alegeri.get("tunere"):
 		try:
@@ -3145,12 +3461,12 @@ def context_import(alegeri):
 
 def incheie_importul(rez, eroare=None, reincarca=None, incarca=None, dest=CALE_ETC, dupa=None, aplica_retea=None,
 		alege_modul=None):
-	"""Pe firul enigma2, la capătul firului importului: reîncărcarea listei de canale (dacă s-au scris canale) și a
-	înregistrărilor programate (incarca_temporizatoarele, dacă s-a scris timers.xml), apoi rețeaua din copie, dacă e
-	(Components/HdsImportRetea.aplica, cu întoarcerea la cea de dinainte când nu merge; durează până la un minut), apoi
-	modulul de acces ales în copie, dacă e (alege_modul_de_acces, Components/HdsModuleAcces.Operatie), și abia apoi
-	zăvorul dat înapoi, rezultatul ținut minte pentru ecran și web și dupa(rezultat). Întoarce rezultatul (fără rețea
-	și fără modul de ales: cel final)."""
+	"""On thread enigma2, at the end of the import thread: channel list reload (if channels were written) and timers
+	(incarca_temporizatoarele, if timers.xml was written), then network from copy, if any (Components/HdsImportRetea.apply,
+	with rollback to the previous one if it fails; takes up to a minute), then the access module selected in the
+	copy, if any (alege_modul_de_acces, Components/HdsModuleAcces.Operation), and only then the lock released,
+	result remembered for screen and web and after(result). Returns the result (without network and without
+	module to select: the final one)."""
 	if not isinstance(rez, dict):
 		rez = {"ok": False, "mesaje": [_("Importul s-a oprit: %s.") % (eroare or _("eroare necunoscută"))]}
 	if rez.get("canale") and not rez.get("reincarcat"):
@@ -3158,7 +3474,7 @@ def incheie_importul(rez, eroare=None, reincarca=None, incarca=None, dest=CALE_E
 		if reincarca is None:
 			reincarca = (lambda: reincarca_canale(servicii)) if servicii else reincarca_canale
 		if not _aplica_baza_vie(rez, reincarca):
-			# Niciun callback de succes care ar salva ori reporni cu baza veche.
+			# No success callback that would save or reboot with the old database.
 			elibereaza(rez)
 			if dupa is not None:
 				dupa(rez)
@@ -3207,10 +3523,10 @@ def incheie_importul(rez, eroare=None, reincarca=None, incarca=None, dest=CALE_E
 
 
 def alege_modul_de_acces(modul, rez, gata, alege_modul=None):
-	"""Pe firul enigma2: modulul ales în copie ({"fel", "sufix", "nume", "reporneste"}, HdsImportExtra.modul_de_ales)
-	ales și pornit aici ca din ecranul modulelor (Components/HdsModuleAcces.Operatie: oprește modulul de acum, schimbă
-	legătura, pornește modulul nou; „reporneste” când era deja cel ales, fiindcă fișierele lui s-au schimbat), apoi
-	gata(rez), o singură dată. `alege_modul(modul, la_final)` numai pentru probe."""
+	"""On the enigma2 thread: the module chosen in the backup ({"fel", "sufix", "nume", "reporneste"}, HdsImportExtra.modul_de_ales)
+	chosen and started here as from the modules screen (Components/HdsModuleAcces.Operatie: stops the current module, changes
+	the link, starts the new module; "reporneste" when it was already the chosen one, because its files have changed),
+	then gata(rez), only once. `alege_modul(modul, la_final)` only for testing."""
 	terminat = []
 	mesaje = rez.setdefault("mesaje", [])
 
@@ -3233,20 +3549,20 @@ def alege_modul_de_acces(modul, rez, gata, alege_modul=None):
 			def alege_modul(m, la_final):
 				o = HdsModuleAcces.Operatie("reporneste" if m.get("reporneste") else "alege", m["fel"], m["sufix"],
 					la_final=la_final)
-				o.porneste()   # o ține în viață HdsModuleAcces cât lucrează (_curenta, scriptul în curs)
+				o.porneste()   # kept alive by HdsModuleAcces while working (_curenta, the current script)
 		alege_modul(modul, la_final)
 	except Exception as e:
 		_jurnal("alegerea modulului: %s" % e.__class__.__name__)
 		la_final({"ok": False})
 
 
-# ---------------------------------------------------------------- starea comună (televizor și web)
+# ---------------------------------------------------------------- common state (TV and web)
 
 _STARE = {"surse": None, "cand": 0, "cauta": False, "ocupat": False, "ultimul": None, "in_lucru": 0, "necitite": []}
 _ZAVOR = threading.Lock()
-_ZAVOR_TMP = threading.Lock()    # dosarul /tmp/hds-import: care pregătire îl ia
-_GENERATIE = [0]                 # numărul ultimei pregătiri pornite
-_VII = []    # căutarea și importul în curs: Lucrarea (cu eTimer-ul ei) ținută în viață până la sfârșit
+_ZAVOR_TMP = threading.Lock()    # the /tmp/hds-import folder: which preparation takes it
+_GENERATIE = [0]                 # number of the last started preparation
+_VII = []    # search and import in progress: The Job (with its eTimer) kept alive until the end
 
 
 def stare():
@@ -3254,13 +3570,13 @@ def stare():
 
 
 def ocupat():
-	"""Un import rezervat sau un fir de import care încă lucrează."""
+	"""A reserved import or an import thread that is still working."""
 	return bool(_STARE["ocupat"] or _STARE.get("in_lucru"))
 
 
 def ocupa():
-	"""True dacă importul a fost rezervat pentru apelant; False dacă merge deja unul sau dacă un fir al unui import
-	mai vechi încă lucrează (de exemplu ecranul s-a închis în timpul pregătirii)."""
+	"""True if the import was reserved for the caller; False if one is already running or if a thread of an
+	older import is still working (e.g., the screen closed during preparation)."""
 	with _ZAVOR:
 		if _STARE["ocupat"] or _STARE.get("in_lucru"):
 			return False
@@ -3276,7 +3592,7 @@ def elibereaza(rezultat=None):
 
 
 def alegeri_efective(alegeri, sursa):
-	"""Alegerile de import, fără cele pe care sursa nu le poate da."""
+	"""Import choices, excluding those the source cannot provide."""
 	rez = dict((cheie, bool(alegeri.get(cheie)) and bool(sursa and sursa.get(camp))) for cheie, camp in ALEGERI)
 	if rez.get("tunere") and isinstance(alegeri.get("tunere"), (list, tuple, set)):
 		rez["tunere"] = sorted(_sloturi_alese(alegeri["tunere"]), key=int)
@@ -3291,8 +3607,8 @@ def sursa_dupa_id(id_sursa, surse=None):
 
 
 class Lucrare(object):
-	"""functie() pe un fir separat; la_sfarsit(rezultat, eroare) pe firul enigma2, verificat de un eTimer la 100 ms.
-	Obiectul trebuie ținut în viață de apelant până la sfârșit (eTimer-ul altfel e cules)."""
+	"""function() on a separate thread; la_sfarsit(rezultat, eroare) on the enigma2 thread, checked by an eTimer at 100 ms. The
+	object must be kept alive by the caller until the end (otherwise the eTimer is garbage collected)."""
 
 	def __init__(self, functie, la_sfarsit, interval_ms=100):
 		from enigma import eTimer
@@ -3308,8 +3624,8 @@ class Lucrare(object):
 			fir.daemon = True
 			fir.start()
 		except (RuntimeError, OSError, MemoryError):
-			# Pastreaza acelasi drum de finalizare, dupa revenirea constructorului.
-			# Apelantul isi poate elibera starea; lucrul nu se muta pe firul interfetei.
+			# Keep the same finalization path, after the constructor returns. The
+			# caller can release its state; the work does not move to the interface thread.
 			self._rez = {"gata": True, "e": _("Nu sunt resurse libere pentru această operație. Încearcă din nou după încheierea operațiilor în curs.")}
 		self._ceas.start(interval_ms, False)
 
@@ -3329,14 +3645,14 @@ class Lucrare(object):
 			la_sfarsit(self._rez.get("r"), self._rez.get("e"))
 
 	def opreste(self):
-		"""Rezultatul nu mai e dorit (ecranul s-a închis); firul își termină treaba singur."""
+		"""The result is no longer desired (screen closed); the thread finishes its work on its own."""
 		self._la_sfarsit = None
 		self._ceas.stop()
 
 
 def porneste_cautarea(la_sfarsit=None):
-	"""Pornește căutarea surselor (dacă nu merge deja una) și ține rezultatul în starea comună; la_sfarsit(surse)
-	se cheamă pe firul enigma2. Întoarce Lucrarea, sau None dacă o căutare merge deja."""
+	"""Starts searching for sources (if one is not already running) and keeps the result in the common state; la_sfarsit(surse)
+	is called on the enigma2 thread. Returns the Job, or None if a search is already running."""
 	with _ZAVOR:
 		if _STARE["cauta"]:
 			return None
@@ -3370,10 +3686,10 @@ def porneste_cautarea(la_sfarsit=None):
 
 
 def porneste_importul(sursa, alegeri, la_sfarsit=None, anulat=None):
-	"""Pe firul enigma2: rezervă importul (None dacă merge deja unul), ia textul settings de acum (text_setari_acum),
-	pornește pregateste_si_importa pe firul lui; la capăt, tot pe firul enigma2, incheie_importul (lista de canale,
-	zăvorul) și la_sfarsit(rezultat). Lucrarea stă în _VII până la capăt, deci un ecran închis între timp nu lasă
-	zăvorul luat și nici fișiere pe jumătate: zăvorul se dă înapoi numai când firul a terminat."""
+	"""On the enigma2 thread: reserves the import (None if one is already running), gets the current settings text (text_setari_acum),
+	starts pregateste_si_importa on its own thread; at the end, still on the enigma2 thread, incheie_importul (channel list,
+	lock) and la_sfarsit(rezultat). The Job stays in _VII until the end, so a screen closed in the meantime does not leave
+	the lock taken nor half-written files: the lock is released only when the thread has finished."""
 	if not ocupa():
 		return None
 	lucrare = []

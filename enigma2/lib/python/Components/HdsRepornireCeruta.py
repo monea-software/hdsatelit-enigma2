@@ -2,21 +2,21 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsRepornireCeruta.py: cine a oprit interfata cu „killall -9 enigma2”. Multe pluginuri si panouri scrise pentru celelalte
-# imagini repornesc interfata asa (dupa o instalare, o lista noua, o tema). SIGKILL nu se poate prinde, deci tools/enigma2.sh
-# vedea numai codul 137 si scria „s-a oprit neasteptat; cauza: oprita cu SIGKILL din afara”: in jurnalele receptoarelor
-# 0.8.0 erau 79 de asemenea opriri pe zi, de la 31 de receptoare, numarate drept caderi, fara sa se stie cine le-a cerut.
+# HdsRepornireCeruta.py: who stopped the interface with "killall -9 enigma2". Many plugins and panels written for other
+# images restart the interface like this (after an installation, a new list, a theme). SIGKILL cannot be caught, so tools/enigma2.sh
+# saw only the 137 code and wrote "stopped unexpectedly; cause: stopped with SIGKILL from outside": in 0.8.0 receiver
+# logs there were 79 such stops per day, from 31 receivers, counted as crashes, without knowing who requested them.
 #
-# Aici, la comenzile date din interfata (os.system, os.popen, subprocess, Console, eConsoleAppContainer), o comanda care
-# opreste enigma2 (killall/pkill ... enigma2, kill ... $(pidof enigma2)) scrie inainte semnul repornirii cerute
-# (/tmp/hds-repornire-ceruta, ASI7: ora= si de=), cu pluginul care a dat-o. enigma2.sh il citeste dupa iesire (cel mult
-# 120 s) si scrie „enigma2 oprita la cerere, nu e o cadere (cod 137, ceruta de plugin X: killall -9 enigma2)”.
-# Comanda ruleaza neschimbata; o greseala aici nu opreste niciodata comanda.
+# Here, for commands given from the interface (os.system, os.popen, subprocess, Console, eConsoleAppContainer), a command that
+# stops enigma2 (killall/pkill ... enigma2, kill ... $(pidof enigma2)) writes the requested restart sign beforehand
+# (/tmp/hds-repornire-ceruta, ASI7: time= and by=), with the plugin that issued it. enigma2.sh reads it after exit (at most
+# 120 s) and writes "enigma2 stopped on request, not a crash (code 137, requested by plugin X: killall -9
+# enigma2)". The command runs unchanged; a mistake here never stops the command.
 #
-# RPC1312A (13.12.2026, paznicul rapoartelor): golirea cache-ului ceruta de un plugin de pe firul interfetei
-# („sync; echo 3 > /proc/sys/vm/drop_caches”, CacheFlush la pornire si la tasta albastra) tinea interfata pana la 56 s
-# (56 de receptoare, 189 de pachete de jurnal 05-12.12). os.system cu NUMAI sync si drop_caches, chemat de pe firul
-# principal, ruleaza acum in fundal, in ordine, pe un singur fir, si intoarce 0 pe loc; restul comenzilor raman sincrone.
+# RPC1312A (13.12.2026, report guard): cache clearing requested by a plugin on the interface thread ("sync; echo
+# 3 > /proc/sys/vm/drop_caches", CacheFlush at boot and on the blue key) held the interface for up to 56 s (56 of receivers,
+# 189 of log packets 05-12.12). os.system with ONLY sync and drop_caches, called from the main thread, now runs in
+# the background, in order, on a single thread, and returns 0 immediately; the rest of the commands remain synchronous.
 
 import os
 import re
@@ -25,20 +25,20 @@ import time
 import threading
 
 SEMN = "/tmp/hds-repornire-ceruta"
-# killall/pkill cu enigma2 ca nume (nu enigma2.sh, nu enigma2-plugin-...), kill pe pidof enigma2
+# killall/pkill with enigma2 as name (not enigma2.sh, not enigma2-plugin-...), kill on pidof enigma2
 _OPRESTE = re.compile(
 	r"\b(?:killall|pkill)\b[^;&|\n]*?(?<![\w./-])enigma2(?![\w.-])"
 	r"|\bkill\b[^;&|\n]*?(?:\$\(\s*pidof\s+enigma2\s*\)|`\s*pidof\s+enigma2\s*`)")
-# inaintea lui killall/pkill/kill gasit de _OPRESTE: inceputul comenzii, un separator de shell, „-c” (sh -c), un cuvant
-# care porneste o comanda, apoi cel mult niste prefixe si calea programului. Altfel cuvantul e argumentul altei comenzi
-# (grep -E 'killall enigma2|init 4' in asistenta, 05.12 AS495) si interfata nu se opreste.
+# before killall/pkill/kill found by _OPRESTE: start of command, a shell separator, "-c" (sh -c), a word that starts a
+# command, then at most some prefixes and the program path. Otherwise the word is an argument of another command (grep
+# -E 'killall enigma2|init 4' in assistance, 05.12 AS495) and the interface does not stop.
 _INAINTE_COMANDA = re.compile(
 	r"(?:^|[;&|(`{\n]|\$\(|(?<![\w-])-c|\b(?:then|do|else|exec|nohup|sudo|busybox|xargs|time|env))"
 	r"\s*(?:(?:sudo|nohup|exec|busybox|env|setsid|nice(?:\s+-n\s*-?\d+|\s+-\d+)?|ionice(?:\s+-\S+)*"
 	r"|timeout(?:\s+-[sk]\s*\S+|\s+-\S+)*\s+\d+[smhd]?)\s+)*(?:/[\w.+-]+)*/?$")
 _PERMISE = re.compile(r"[^A-Za-z0-9 ._+:/-]")
 _PLUGIN = re.compile(r"/Plugins/(?:Extensions|SystemPlugins)/([^/]+)/")
-# o bucata de comanda care numai scrie pe disc si goleste cache-ul (fara iesire de citit, fara efect asupra interfetei)
+# a piece of command that only writes to disk and clears cache (no output to read, no effect on the interface)
 _GOLIRE = re.compile(r"(?:(?:/usr)?/s?bin/)?sync|echo\s+[123]\s*>\s*/proc/sys/vm/drop_caches")
 _REDIRECT = re.compile(r"(?:\s+(?:[12]?>>?\s*/dev/null|2>&1))*$")
 _coadaFundal = []
@@ -48,10 +48,10 @@ _instalat = False
 
 
 def _inceputComanda(text, poz):
-	"""Cuvantul de la poz porneste o comanda? Intr-un text intre ghilimele numai cand ghilimelele sunt scriptul lui -c
-	(sh -c 'sleep 2; killall -9 enigma2'), iar acolo se socoteste de la inceputul scriptului."""
-	# textul de dinainte, cu ghilimelele obisnuite inlocuite prin „x” (un „;” sau „|” din ele nu desparte comenzi),
-	# iar ghilimeaua care deschide scriptul lui -c socotita inceput de comanda
+	"""Does the word at pos start a command? In text between quotes only when quotes are the script of -c (sh -c
+	'sleep 2; killall -9 enigma2'), and there it is counted from the start of the script."""
+	# the previous text, with common quotes replaced by "x" (a ";" or "|" inside them does not separate commands),
+	# and the quote opening the -c script counted as start of command
 	masca = []
 	ghilimea = None
 	script = False
@@ -80,7 +80,7 @@ def _inceputComanda(text, poz):
 
 
 def _comandaOprire(text):
-	"""Prima potrivire a lui _OPRESTE care chiar e o comanda (nu un argument), altfel None."""
+	"""First match of _OPRESTE that is actually a command (not an argument), otherwise None."""
 	for m in _OPRESTE.finditer(text):
 		if _inceputComanda(text, m.start()):
 			return m
@@ -88,7 +88,7 @@ def _comandaOprire(text):
 
 
 def comandaText(cmd):
-	"""Textul unei comenzi: sir, octeti sau lista de argumente (subprocess, eConsoleAppContainer.execute)."""
+	"""Text of a command: string, bytes or list of arguments (subprocess, eConsoleAppContainer.execute)."""
 	try:
 		if isinstance(cmd, bytes):
 			return cmd.decode("utf-8", "replace")
@@ -102,18 +102,18 @@ def comandaText(cmd):
 
 
 def opresteInterfata(text):
-	"""Comanda opreste enigma2 (repornirea interfetei facuta de pluginuri)? Cautarea scumpa numai cand apar ambele cuvinte.
-	Numai killall/pkill/kill pornite ca o comanda; cuvintele din argumentele altei comenzi (un model de cautare) nu."""
+	"""Does the command stop enigma2 (interface restart done by plugins)? Expensive search only when both words appear.
+	Only killall/pkill/kill started as a command; words in arguments of another command (a search pattern) are not."""
 	return bool(text) and "enigma2" in text and "kill" in text and _comandaOprire(text) is not None
 
 
 def cine(cadre=None):
-	"""Pluginul din stiva care a dat comanda ("plugin X"), altfel fisierul interfetei, altfel "interfata"."""
+	"""The plugin from the stack that issued the command ("plugin X"), otherwise the interface file, otherwise "interface"."""
 	try:
 		f = cadre if cadre is not None else sys._getframe(2)
 		fisier = None
 		while f is not None:
-			# numele modulului intai: un plugin numai .pyc poate avea in cod calea de unde a fost compilat
+			# module name first: a .pyc-only plugin can have in its code the path from where it was compiled
 			modul = f.f_globals.get("__name__", "") or ""
 			if modul.startswith(("Plugins.Extensions.", "Plugins.SystemPlugins.")) and modul.count(".") >= 2:
 				return "plugin " + modul.split(".")[2]
@@ -122,7 +122,7 @@ def cine(cadre=None):
 			if m:
 				return "plugin " + m.group(1)
 			if modul == "Components.HdsApelLent" or nume.replace("\\", "/").endswith("/Components/HdsApelLent.py"):
-				# Masoara apelul altcuiva; nu este autorul comenzii de oprire.
+				# Measures someone else's call; is not the author of the stop command.
 				f = f.f_back
 				continue
 			if fisier is None and nume and not nume.endswith("HdsRepornireCeruta.py") and "/python3" not in nume:
@@ -134,14 +134,14 @@ def cine(cadre=None):
 
 
 def scrieSemn(text, de, semn=None, ora=None):
-	"""Semnul citit de enigma2.sh (ora in secunde de la 1970, de= numai literele pe care le pastreaza si el)."""
+	"""Mark read by enigma2.sh (time in seconds since 1970, by= only the letters it also keeps)."""
 	try:
 		semn = semn or SEMN
 		comanda = " ".join(text.split())
 		m = _comandaOprire(comanda) or _OPRESTE.search(comanda)
 		if m:
 			comanda = m.group(0)
-		# enigma2.sh pastreaza 80 de litere: comanda ramane intreaga, numele celui care a cerut-o se scurteaza
+		# enigma2.sh keeps 80 letters: the command remains whole, the name of the requester is shortened
 		comanda = _PERMISE.sub("", comanda)[:60]
 		de = "%s: %s" % (_PERMISE.sub("", de)[:max(1, 78 - len(comanda))], comanda)
 		nou = semn + ".nou"
@@ -156,7 +156,7 @@ def scrieSemn(text, de, semn=None, ora=None):
 
 
 def vede(cmd):
-	"""Chemat inaintea fiecarei comenzi; nu arunca niciodata."""
+	"""Called before every command; never throws."""
 	try:
 		text = comandaText(cmd)
 		if opresteInterfata(text):
@@ -165,13 +165,55 @@ def vede(cmd):
 		pass
 
 
+# VIT2212A (22.12.2026): these calls were seen with sys.addaudithook. Python calls such a function for EVERY audited operation, and id() is
+# one of them: with the two hooks of the image (here and in HdsJurnalDosare) one id() cost 2.3 microseconds on the PC instead of
+# 0.1, ~160 of them in one channel change, thousands in a list. Now only the watched functions of os pass through here.
+def inainteDe(nume, vede, eveniment=None):
+	"""os.<nume> first tells vede("os.<nume>", arguments), in the form of the audit events of Python; the call itself is not changed."""
+	original = getattr(os, nume)
+	eveniment = eveniment or "os." + nume
+
+	def argumente(a, k):
+		if nume == "rmdir":
+			fd = k.get("dir_fd")
+			return (a[0] if a else k["path"], -1 if fd is None else fd)
+		if nume in ("rename", "replace"):
+			fd1, fd2 = k.get("src_dir_fd"), k.get("dst_dir_fd")
+			return (a[0] if a else k["src"], a[1] if len(a) > 1 else k["dst"], -1 if fd1 is None else fd1, -1 if fd2 is None else fd2)
+		return a
+
+	def apel(*a, **k):
+		try:
+			vede(eveniment, argumente(a, k))
+		except Exception:
+			pass
+		return original(*a, **k)
+	apel.__name__ = apel.__qualname__ = nume
+	apel.__doc__ = original.__doc__
+	apel._hds_original = original
+	# os, posix and the modules already loaded that took the function by its name ("from os import rmdir": Tools/Directories.py, Harddisk.py)
+	for modul in list(sys.modules.values()):
+		try:
+			nume_modul = vars(modul)
+			if nume_modul.get(nume) is original:
+				nume_modul[nume] = apel
+		except Exception:
+			continue
+	# shutil asks these sets whether a function accepts dir_fd
+	for multime in ("supports_dir_fd", "supports_fd", "supports_follow_symlinks"):
+		cunoscute = getattr(os, multime, None)
+		if isinstance(cunoscute, set) and original in cunoscute:
+			cunoscute.add(apel)
+	return apel
+
+
 def auditSemnal(eveniment, argumente):
-	"""Apelurile directe ale pluginurilor nu trec prin lansatorul de comenzi."""
+	"""Direct plugin calls do not pass through the command launcher."""
 	if eveniment != "os.kill":
 		return
 	try:
 		pid, semnal = argumente
-		# Semnalul zero este o verificare; celelalte semnale pot fi diagnostic sau o cadere reala.
+		# Signal zero is a check; other signals can be diagnostic or a real crash.
 		if pid == os.getpid() and semnal in (1, 9, 15):
 			scrieSemn("os.kill enigma2 semnal %d" % semnal, cine())
 	except Exception:
@@ -179,7 +221,7 @@ def auditSemnal(eveniment, argumente):
 
 
 def numaiGolireCache(text):
-	"""Comanda are numai sync si echo N > /proc/sys/vm/drop_caches (cu ; && || sau rand nou intre ele)?"""
+	"""Does the command have only sync and echo N > /proc/sys/vm/drop_caches (with ; && || or newline between them)?"""
 	if not text or "sync" not in text and "drop_caches" not in text:
 		return False
 	parti = [p.strip() for p in re.split(r";|&&|\|\||\n", text)]
@@ -202,7 +244,7 @@ def _lucreazaFundal():
 
 
 def inFundal(functie, a, k):
-	"""Pune comanda in coada firului de fundal (ordinea se pastreaza); True daca a pornit sau era pornit."""
+	"""Puts command in the background thread queue (order is preserved); True if it started or was already running."""
 	global _firFundal
 	with _lacatFundal:
 		_coadaFundal.append((functie, a, k))
@@ -238,14 +280,14 @@ def _infasoara(functie, alege, fundal=False):
 
 
 def instaleaza(enigma=None):
-	"""O singura data, la pornirea interfetei (mytest.py)."""
+	"""Only once, at interface startup (mytest.py)."""
 	global _instalat
 	if _instalat:
 		return
 	_instalat = True
-	# Auditul se executa inainte de syscall, inclusiv pentru referinte os.kill pastrate de plugin inaintea noastra.
-	# Nu schimba semnalul si nu pretinde sa vada un SIGKILL trimis de alt proces.
-	sys.addaudithook(auditSemnal)
+	# Before the syscall; installed before any plugin is loaded, so none has kept the original. Does not change the signal and does
+	# not claim to see a SIGKILL sent by another process.
+	inainteDe("kill", auditSemnal)
 	primul = lambda a, k: a[0] if a else k.get("cmd", k.get("command", k.get("args")))
 	os.system = _infasoara(os.system, primul, fundal=True)
 	os.popen = _infasoara(os.popen, primul)
@@ -266,8 +308,8 @@ def instaleaza(enigma=None):
 		executa = clasa.execute
 		clasa.execute = _infasoara(executa, lambda a, k: list(a[1:]))
 	except Exception:
-		# tipul nativ din eConsoleImpl (mytest.py) nu primeste atribute: comanda se vede in Components.Console (ePopen,
-		# eBatch trece prin el); un plugin care cheama direct eConsoleAppContainer().execute ramane nevazut
+		# native type from eConsoleImpl (mytest.py) does not receive attributes: command is seen in Components.Console (ePopen,
+		# eBatch passes through it); a plugin that calls eConsoleAppContainer().execute directly remains unseen
 		try:
 			from Components import Console
 			ePopen = Console.Console.ePopen

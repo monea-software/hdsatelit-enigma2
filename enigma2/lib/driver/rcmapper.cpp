@@ -178,6 +178,7 @@ int eRCMapper::setCapture(int mode, int idleSeconds, int totalSeconds, int heart
 	m_holdKey = Key("", -1);
 	if (fresh)
 	{
+		m_scanProducer = 0;
 		m_held.clear();
 		m_events.clear();
 	}
@@ -243,6 +244,7 @@ void eRCMapper::stopCapture(int reason)
 		return;
 	int mode = m_mode;
 	m_mode = captureOff;
+	m_scanProducer = 0;
 	if (m_timer)
 		m_timer->stop();
 	/* tastele inca apasate: eliberarea lor nu ajunge la ecranul de dupa captura */
@@ -257,17 +259,44 @@ void eRCMapper::stopCapture(int reason)
 
 void eRCMapper::noteScan(eRCDevice *producer, int value)
 {
+	if (m_mode == captureOff)
+		return;
 	m_scanProducer = producer;
 	m_scan = value;
+}
+
+void eRCMapper::finishScan(eRCDevice *producer, const std::string &device, bool report)
+{
+	if (producer != m_scanProducer)
+		return;
+	m_scanProducer = 0;
+	if (!report || (m_mode != captureAll && m_mode != captureListen))
+		return;
+	// rc-core repeats can carry just a scan while the key is held.
+	std::set<Key>::const_iterator held = m_held.lower_bound(Key(device, 0));
+	if (held != m_held.end() && held->first == device)
+		return;
+	Event e = {++m_seq, now(), device, -1, -1, -1, m_scan};
+	notifyReader(e);
+}
+
+void eRCMapper::notifyReader(const Event &event)
+{
+	m_events.push_back(event);
+	while (m_events.size() > MAX_EVENTS)
+		m_events.pop_front();
+	/*emit*/ rawKey(event.seq);
 }
 
 bool eRCMapper::process(eRCDevice *producer, std::string &device, int &code, int flags)
 {
 	int scan = -1;
 	if (producer && producer == m_scanProducer)
+	{
 		scan = m_scan;
-	if (flags != eRCKey::flagLong)
-		m_scanProducer = 0;
+		if (flags != eRCKey::flagLong)
+			m_scanProducer = 0;
+	}
 
 	bool ascii = flags & eRCKey::flagAscii;
 	int kind = ascii ? eRCKey::flagAscii : flags;
@@ -337,9 +366,6 @@ bool eRCMapper::process(eRCDevice *producer, std::string &device, int &code, int
 		e.flags = kind;
 		e.target = target;
 		e.scan = scan;
-		m_events.push_back(e);
-		while (m_events.size() > MAX_EVENTS)
-			m_events.pop_front();
 
 		/* iesirea din captureAll, in C++: EXIT, MENU sau ESC de doua ori in 2 s, sau orice tasta tinuta 3 s */
 		int reason = -1;
@@ -371,8 +397,7 @@ bool eRCMapper::process(eRCDevice *producer, std::string &device, int &code, int
 				m_holdKey = Key("", -1);
 		}
 
-		int seq = m_seq;
-		/*emit*/ rawKey(seq);
+		notifyReader(e);
 		if (reason >= 0)
 			stopCapture(reason);
 		if (swallow)

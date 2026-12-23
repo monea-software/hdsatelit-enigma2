@@ -2,33 +2,33 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsLimbaTara.py: limba asistentului de la prima pornire, dupa tara aflata din adresa de internet.
+# HdsLimbaTara.py: language of the first-boot wizard, after the country found from the internet address.
 #
-# Regula: limba tarii in care e receptorul. Cand tara nu se stie (fara retea, serverul nu raspunde, adresa fara loc in
-# baza) sau limba tarii nu e intre limbile imaginii, engleza. Romana numai pentru Romania si Moldova. De ce: cu romana
-# din fabrica, un om din alta tara vedea la prima pornire o limba pe care nu o recunostea.
+# Rule: the language of the country where the receiver is located. When the country is unknown (no network, server unresponsive, address not in
+# database) or the country's language is not among the image languages, use English. Romanian only for Romania and Moldova. Reason: with Romanian
+# as the factory default, a user in another country would see an unrecognized language upon first boot.
 #
-# Cum merge:
-#   - laPornire(limba) din Components/SetupDevices.py, imediat dupa ce config.osd.language si-a luat valoarea din
-#     settings: tine minte daca omul are deja o limba aleasa si, numai la prima pornire (config.misc.firstrun) fara
-#     una, porneste cautarea tarii pe un fir. Cu asistentul terminat (firstrun False) nu se intreaba nimic.
-#   - limba aleasa de om = randul config.osd.language din settings, diferit de valoarea din fabrica (setarile puse la
-#     loc din copie, limba schimbata din pagina web). Un rand egal cu valoarea din fabrica il scrie si
-#     HdsCopieSetari.fixeaza_setari (save_forced) la fiecare pornire, chiar cu asistentul neterminat, deci el nu
-#     inseamna o alegere. Alegerea facuta aici NU se scrie in config.osd.language: o scrie asistentul la VERDE.
-#   - firul: asteapta ruta implicita (HdsLoculInternet.retea, numai tabelele nucleului, nicio conexiune) cel mult
-#     ASTEPTARE_RETEA_S, apoi un GET spre serverul nostru, aceeasi adresa ca locul antenei (HdsLoculInternet.ADRESA),
-#     cu TIMP_CERERE_S. Din raspuns se ia numai codul tarii; orasul si coordonatele nu se pastreaza si nu se scriu.
-#     La o eroare de retea se reincearca dupa PAUZA_S, pana la TERMEN_S de la pornirea firului: dupa flash ceasul
-#     porneste de la ora salvata (fake-hwclock) si certificatul serverului poate parea inca nevalabil pana pune
-#     Components/HdsCeas.py ora din NTP. Nimic nu asteapta firul: pornirea merge mai departe.
-#   - asistentul (Screens/HdsStartWizard.py) cere limbaDeInceput(coduri) cand se deschide: limba omului, limba tarii
-#     daca firul a terminat, altfel engleza. Cat firul lucreaza (inLucru), asistentul se uita din nou la INTERVAL_MS si
-#     pune limbaDupaTara(coduri) numai daca omul nu a atins randul limbii si e inca pe prima pagina.
-#   - un rand in jurnalul interfetei: ce limba si de ce (codul tarii, niciodata adresa, orasul sau coordonatele).
+# How it works:
+#   - laPornire(language) from Components/SetupDevices.py, immediately after config.osd.language took its value from
+#     settings: remembers if the user already has a chosen language and, only at first boot (config.misc.firstrun)
+#     without one, starts country search on a thread. With assistant finished (firstrun False) nothing is asked.
+#   - User-chosen language = config.osd.language row in settings, different from factory value (settings restored from
+#     copy, language changed from web page). A row equal to the factory value is also written by
+#     HdsCopieSetari.fixeaza_setari (save_forced) at every boot, even with the wizard unfinished, so it does not
+#     mean a choice. The choice made here is NOT written to config.osd.language: the wizard writes it at GREEN.
+#   - Thread: waits for default route (HdsLoculInternet.retea, kernel tables only, no connection) at most
+#     ASTEPTARE_RETEA_S, then a GET to our server, same address as antenna location (HdsLoculInternet.ADRESA), with
+#     TIMP_CERERE_S. Only the country code is taken from the response; city and coordinates are not kept or written.
+#     On a network error, it retries after PAUZA_S, until TERMEN_S from thread start: after flash, the clock
+#     starts from the saved time (fake-hwclock) and the server certificate may seem invalid until
+#     Components/HdsCeas.py sets the time from NTP. Nothing waits for the thread: boot continues.
+#   - The assistant (Screens/HdsStartWizard.py) requests limbaDeInceput(codes) on open: user language, country language if the
+#     thread finished, otherwise English. While the thread is working (inLucru), the assistant checks INTERVAL_MS again and sets
+#     limbaDupaTara(codes) only if the user has not touched the language row and is still on the first page.
+#   - A line in the interface log: which language and why (country code, never address, city, or coordinates).
 #
-# Fisierul nu importa nimic din enigma la incarcare: probele de pe PC il folosesc direct (reteaua, cererea, ceasul si
-# firul se pot inlocui).
+# The file imports nothing from enigma on load: PC tests use it directly (network, request, clock, and thread
+# can be replaced).
 
 import json
 import threading
@@ -37,16 +37,16 @@ import time
 ROMANA = "ro_RO"
 ENGLEZA = "en_EN"
 
-# cat asteapta firul ruta implicita (DHCP poate veni dupa pornirea interfetei)
+# How long the thread waits for the default route (DHCP may come after interface boot).
 ASTEPTARE_RETEA_S = 20.0
 PAS_RETEA_S = 0.5
-# timpul unei cereri (ca la Components/HdsLoculInternet.py, aflarea numelui DNS nu e marginita de el; termenul de mai
-# jos opreste firul oricum)
+# Duration of a request (as in Components/HdsLoculInternet.py, DNS name resolution is not limited by it; the term below
+# stops the thread anyway).
 TIMP_CERERE_S = 3.0
 PAUZA_S = 2.0
-# dupa atat timp de la pornirea firului tara nu se mai cauta, iar un raspuns venit mai tarziu nu se mai ia
+# After this much time from thread start, the country is no longer searched, and a response arriving later is ignored.
 TERMEN_S = 90.0
-# cat de des se uita asistentul daca firul a terminat
+# How often the wizard checks if the thread has finished.
 INTERVAL_MS = 500
 
 NIMIC = "nimic"
@@ -54,15 +54,15 @@ OM = "om"
 LUCREAZA = "lucreaza"
 GATA = "gata"
 
-# de ce (in jurnal)
+# Why (in the log).
 DIN_SERVER = "aflata de la serverul HD Satelit"
 FARA_RETEA = "fara retea"
 NEGASIT = "adresa fara loc in baza serverului"
 STRICAT = "raspunsul serverului nu se poate folosi"
 TERMEN = "serverul nu a raspuns la timp"
 
-# Tara (ISO 3166-1, doua litere) -> limba din cele 35 ale imaginii (Components/Language.py, LIMBI_COMPLETE): limba
-# oficiala sau a majoritatii. O tara care nu e aici primeste engleza. Frizona (fy_x-FY) nu are tara a ei.
+# Country (ISO 3166-1, two letters) -> language from the 35 in the image (Components/Language.py, LIMBI_COMPLETE): official
+# or majority language. A country not here receives English. Faroe Islands (fy_x-FY) does not have its own country.
 LIMBA_TARII = {
 	"RO": "ro_RO", "MD": "ro_RO",
 	"DE": "de_DE", "AT": "de_DE", "CH": "de_DE", "LI": "de_DE", "LU": "de_DE",
@@ -104,8 +104,8 @@ LIMBA_TARII = {
 	"SD": "ar_AE", "DZ": "ar_AE", "MA": "ar_AE", "TN": "ar_AE", "MR": "ar_AE",
 }
 
-# cod si corp: raspunsul serverului (HTTP 200 sau 404), pastrat pentru fusul orar (Components/HdsFusTara.py), ca la
-# prima pornire sa plece o singura cerere pentru limba si fus
+# Code and body: server response (HTTP 200 or 404), kept for time zone (Components/HdsFusTara.py), so that at first
+# boot only one request goes out for language and time zone.
 _STARE = {"stare": NIMIC, "tara": "", "motiv": "", "limba_om": "", "pornit": 0.0, "cod": None, "corp": b""}
 _ZAVOR = threading.Lock()
 
@@ -115,7 +115,7 @@ def jurnal(text):
 
 
 def stare():
-	"""copie a starii (pentru probe si pentru jurnalul de diagnostic)"""
+	"""Copy of the state (for tests and diagnostic log)."""
 	with _ZAVOR:
 		return dict(_STARE)
 
@@ -125,19 +125,19 @@ def _pune(**valori):
 		_STARE.update(valori)
 
 
-# ---------------------------------------------------------------- alegerea (fara efecte)
+# ---------------------------------------------------------------- selection (no effects)
 
 def limbaTarii(tara):
-	"""codul tarii ("TR", "md") -> limba din imagine ("tr_TR", "ro_RO"); engleza cand tara nu se stie sau limba ei nu
-	e in imagine"""
+	"""Country code ("TR", "md") -> image language ("tr_TR", "ro_RO"); English when country is unknown or its language is not
+	in the image."""
 	if not isinstance(tara, str):
 		return ENGLEZA
 	return LIMBA_TARII.get(tara.strip().upper(), ENGLEZA)
 
 
 def alege(tara, coduri=None):
-	"""limba tarii, numai dintre `coduri` (limbile din lista asistentului; pe Vu+ Solo SE cu partea a doua numai cele
-	cu catalog): altfel engleza, iar fara engleza in lista, prima limba din ea"""
+	"""Country language, only from `coduri` (languages in the assistant list; on Vu+ Solo SE with the second part only those with a
+	catalog): otherwise English, and if English is not in the list, the first language in it."""
 	limba = limbaTarii(tara)
 	if coduri:
 		coduri = list(coduri)
@@ -147,7 +147,7 @@ def alege(tara, coduri=None):
 
 
 def aleasaDeOm(element):
-	"""limba din settings aleasa de om ("" daca nu e): randul config.osd.language, diferit de valoarea din fabrica"""
+	"""Language from settings chosen by the user ("" if none): config.osd.language row, different from factory value."""
 	valoare = getattr(element, "saved_value", None)
 	if not isinstance(valoare, str) or not valoare.strip():
 		return ""
@@ -157,7 +157,7 @@ def aleasaDeOm(element):
 
 
 def taraDinRaspuns(corp, marime_max=4096):
-	"""corpul raspunsului (octeti) -> codul tarii ("RO"); ValueError daca nu se poate folosi. Numai campul "tara"."""
+	"""Response body (bytes) -> country code ("RO"); ValueError if it cannot be used. Only the "country" field."""
 	if not isinstance(corp, (bytes, bytearray)) or len(corp) > marime_max:
 		raise ValueError("raspuns lipsa sau prea mare")
 	try:
@@ -178,7 +178,7 @@ def _deCe(tara, motiv, limba):
 	return "tara nu se stie (%s)" % motiv
 
 
-# ---------------------------------------------------------------- cautarea tarii (pe fir)
+# ---------------------------------------------------------------- country search (wired)
 
 def _locul():
 	from Components import HdsLoculInternet
@@ -186,9 +186,9 @@ def _locul():
 
 
 def cautaTara(retea_=None, citeste_url=None, ceas=None, dormi=None, adresa=None):
-	"""Blocanta: numai pe fir. -> (tara, motiv); tara "" cand nu se stie. `retea_()`, `citeste_url(adresa, timp,
-	limita)` -> (cod HTTP, corp), `ceas()` si `dormi(s)` se inlocuiesc in probe. Termenele se socotesc pe ceasul monoton:
-	ora din NTP muta ceasul obisnuit cu zile inainte chiar in cazul pentru care se reincearca (certificatul)."""
+	"""Blocking: thread only. -> (country, reason); country "" when unknown. `retea_()`, `citeste_url(address, time,
+	limit)` -> (HTTP code, body), `ceas()` and `dormi(s)` are replaced in probes. Terms are calculated on the monotonic
+	clock: the NTP time moves the regular clock days ahead even in the case where it is retried (certificate)."""
 	ceas = ceas or time.monotonic
 	dormi = dormi or time.sleep
 	if retea_ is None or citeste_url is None or adresa is None:
@@ -205,7 +205,7 @@ def cautaTara(retea_=None, citeste_url=None, ceas=None, dormi=None, adresa=None)
 		try:
 			cod, corp = citeste_url(adresa, TIMP_CERERE_S, 4096)
 		except Exception as e:
-			# fara raspuns: ceasul in urma (certificat), DNS, serverul cazut; se reincearca pana la termen
+			# No response: clock behind (certificate), DNS, server down; retries until term.
 			motiv = "eroare de retea %s" % type(e).__name__
 			if ceas() - inceput + PAUZA_S >= TERMEN_S:
 				return "", motiv
@@ -235,7 +235,7 @@ def _lucreaza(**k):
 
 
 def porneste(fir=None, **k):
-	"""porneste cautarea pe un fir daemon (`fir(functie)` se inlocuieste in probe); nu asteapta"""
+	"""Starts the search on a daemon thread (`fir(functie)` is replaced in probes); does not wait."""
 	_pune(stare=LUCREAZA, tara="", motiv="", pornit=time.monotonic())
 
 	def functie():
@@ -249,7 +249,7 @@ def porneste(fir=None, **k):
 
 
 def _primaPornire():
-	"""config.misc.firstrun (Screens/StartWizard.py); False daca nu exista"""
+	"""config.misc.firstrun (Screens/StartWizard.py); False if it does not exist."""
 	try:
 		from Components.config import config
 		el = config.misc.content.items.get("firstrun")
@@ -259,7 +259,7 @@ def _primaPornire():
 
 
 def laPornire(element, prima=None, **k):
-	"""Din Components/SetupDevices.py, dupa ce config.osd.language (`element`) si-a citit randul din settings. Nu arunca."""
+	"""From Components/SetupDevices.py, after config.osd.language (`element`) has read its row from settings. Do not discard."""
 	try:
 		if prima is None:
 			prima = _primaPornire()
@@ -276,14 +276,14 @@ def laPornire(element, prima=None, **k):
 		jurnal("cautarea tarii nu a pornit: %r" % (e,))
 
 
-# ---------------------------------------------------------------- ce cere asistentul
+# ---------------------------------------------------------------- what the assistant requests
 
 def inLucru():
 	return stare()["stare"] == LUCREAZA
 
 
 def limbaDeInceput(coduri):
-	"""limba cu care se deschide asistentul, dintre `coduri`, cu un rand in jurnal"""
+	"""Language used to open the assistant, from `coduri`, with a row in the log."""
 	s = stare()
 	if s["stare"] == OM and s["limba_om"] in (coduri or ()):
 		jurnal("limba de inceput %s: aleasa deja de om (setari)" % s["limba_om"])
@@ -303,7 +303,7 @@ def limbaDeInceput(coduri):
 
 
 def limbaDupaTara(coduri):
-	"""limba tarii dintre `coduri`, dupa ce firul a terminat (None cat inca lucreaza sau daca nu a pornit)"""
+	"""Country language from `coduri`, after the thread finished (None while it is still working or if it has not started)."""
 	s = stare()
 	if s["stare"] != GATA:
 		return None
@@ -311,7 +311,7 @@ def limbaDupaTara(coduri):
 
 
 def deCe(coduri):
-	"""motivul alegerii, pentru randul din jurnal al asistentului ("" daca firul nu a terminat)"""
+	"""Reason for choice, for the wizard's log row ("" if the thread hasn't finished)."""
 	s = stare()
 	if s["stare"] != GATA:
 		return ""

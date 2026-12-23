@@ -2,27 +2,27 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsModulNepornit.py: modulul de acces care nu poate porni (0.7.7, 16.11.2026). Un modul pus din pachetul altui autor arata in
-# ecranul modulelor numai raspunsul scriptului lui („Script response (code 1): /usr/softcams/ncam is missing”, sau „...: line 9
-# /usr/bin/oscam: ...” si „nu a pornit”), iar omul crede ca imaginii ii lipsesc fisiere. Aici, doua lucruri:
-#   - diagnostic(): de ce nu porneste, intr-o fraza: programul scris in script lipseste, nu are drept de pornire, e facut pentru
-#     alt procesor, ii lipseste incarcatorul sau o biblioteca. Numai citire (scriptul si antetul ELF al programului), nimic
-#     pornit; aratat in ecranul modulelor (Screens/CamSetup.py) si in pagina web (HdsWebControl/acces_conditionat_web.py) sub
-#     modulul care nu ruleaza. Bibliotecile vechi pe care feedul le are se pun deja singure (Components/HdsBibliotecaLipsa.py);
-#     atunci fraza spune asta;
-#   - porneste(): la o apasare a omului (OK pe randul modulului, prima alegere, sau butonul din pagina web), pachetul NOSTRU al
-#     aceluiasi modul (acelasi nume de modul; cu „-emu” cand numele modulului strain il are) din feedurile HD Satelit
-#     (HdsModuleLipsa.provenienta) se instaleaza (sau se reinstaleaza, cand scriptul stricat e chiar al lui), apoi e ales in locul
-#     celui stricat si pornit (HdsModuleAcces.Operatie „alege”, aceeasi ca Verde). Pachetul strain ramane instalat, setarile
-#     omului raman, nu se sterge nimic; fara --force-overwrite: daca opkg refuza (un fisier al altui pachet), alegerea de
-#     dinainte ramane si omul afla de ce. Nimic nu se instaleaza singur, numai la cererea omului (a doua parere, 16.11.2026).
-#   - dinFeed() (0.7.7): modulele din feedurile HD Satelit care NU sunt instalate, aratate in ecranul modulelor si in
-#     pagina web sub cele instalate, fiecare cu "Pune <modul> din feedul HD Satelit"; OK le instaleaza, le alege si le porneste
-#     (porneste(..., pachet=<pachetul din lista>)), dintr-o apasare, fara drumul prin Extensii. Vezi sectiunea de la coada.
-# Logica nu are nume de module: felul, scriptul si programul vin de pe receptor, iar pachetul nostru se gaseste dupa forma
-# numelui (HdsReinstalare.rest_acces / familie_modul, ca la restaurarea setarilor); numele din comentarii sunt numai exemplele
-# cazurilor reale.
-# Nu importa nimic din enigma la incarcare (probele de pe PC); `rad` si `sistem` se dau la probe.
+# HdsModulNepornit.py: access module that fails to start (0.7.7, 16.11.2026). A module added from another author's package shows
+# only their script's response in the module screen ("Script response (code 1): /usr/softcams/ncam is missing", or "...: line 9
+# /usr/bin/oscam: ..." and "did not start"), and the user thinks the image is missing files. Here, two things:
+#   - diagnostic(): why it does not start, in a phrase: the program written in the script is missing, lacks execution rights, is made
+#     for another processor, or is missing the loader or a library. Read-only (script and ELF header of the program), nothing
+#     started; shown in the module screen (Screens/CamSetup.py) and web page (HdsWebControl/acces_conditionat_web.py) under the
+#     non-running module. Old libraries that the feed has are already added automatically (Components/HdsBibliotecaLipsa.py); then
+#     the phrase says this.
+#   - porneste(): upon user press (OK on the module row, first choice, or web page button), OUR package of the same module (same
+#     module name; with "-emu" when the foreign module name has it) from HD Satelit feeds (HdsModuleLipsa.provenienta)
+#     is installed (or reinstalled, when the broken script is actually theirs), then it is chosen instead of the broken one and
+#     started (HdsModuleAcces.Operatie "choose", same as Green). The foreign package remains installed, user settings remain,
+#     nothing is deleted; without --force-overwrite: if opkg refuses (a file from another package), the previous choice
+#     remains and the user finds out why. Nothing is installed automatically, only at user request (second opinion, 16.11.2026).
+#   - dinFeed() (0.7.7): modules from HD feeds Satelit that are NOT installed, shown in the module screen and web
+#     page below installed ones, each with "Install <module> from HD feed Satelit"; OK installs, selects, and starts them
+#     (start(..., package=<package from list>)), in one click, without going through Extensions. See the section at the
+# end. The logic has no module names: type, script, and program come from the receiver, and our package is found by the
+# name format (HdsReinstalare.rest_acces / familie_modul, like settings restore); names in comments are only examples of real
+# cases. Does not
+# import anything from enigma at load (PC tests); `rad` and `sistem` are provided for tests.
 import os
 import posixpath
 import re
@@ -34,21 +34,21 @@ try:
 	from Components import HdsReinstalare as R
 	from Components.HdsInterfeteCam import DOSAR_SCRIPTURI, SCRIPT_MAXIM, SUFIX_GOL, _CALE_ABSOLUTA, _desface, \
 		variabile_script
-except ImportError:  # probe pe PC: modulul incarcat din dosarul Components
+except ImportError:  # PC tests: module loaded from the Components folder
 	import HdsBibliotecaLipsa as B
 	import HdsReinstalare as R
 	from HdsInterfeteCam import DOSAR_SCRIPTURI, SCRIPT_MAXIM, SUFIX_GOL, _CALE_ABSOLUTA, _desface, variabile_script
 
-MOTIVE = ("program_lipsa", "neexecutabil", "alt_procesor", "biblioteca_lipsa")
+MOTIVE = ("program_lipsa", "program_stricat", "neexecutabil", "alt_procesor", "biblioteca_lipsa")
 DOSARE_BIBLIOTECI = ("/lib", "/usr/lib")
-# dosarele in care pachetele modulelor isi pun programele (in afara de /usr/<fel>s, dosarul felului)
+# folders where module packages put their programs (besides /usr/<type>s, the type folder)
 DOSARE_PROGRAME = ("/usr/bin", "/usr/sbin", "/usr/local/bin", "/var/bin", "/usr/camd", "/usr/emu", "/var/emu", "/usr/cam",
 	"/usr/softcam")
-# variabilele scripturilor OE-A care tin calea programului (numele variabilei, nu al vreunui modul)
+# OE-A script variables that hold the program path (variable name, not any module)
 _VAR_PROGRAM = re.compile(r"(?:^|_)(?:DAEMON|BINARY|BIN|BINARYFILE|EXEC|EXE|PROG|PROGRAM)$")
 _CUVANT_MODUL = re.compile(r"cams?d?[0-9]*$")
 _NUME_PROGRAM = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.+-]{0,63}$")
-# e_machine -> numele procesorului, pentru om
+# e_machine -> processor name, for the user
 PROCESOARE = {8: "MIPS", 40: "ARM", 183: "ARM 64-bit", 3: "x86", 62: "x86-64", 42: "SH4", 20: "PowerPC"}
 TERMEN_UPDATE_S = 300
 TERMEN_INSTALARE_S = 600
@@ -71,14 +71,14 @@ def _jurnal(text):
 	print("[HdsModulNepornit] %s" % text)
 
 
-# ---------------------------------------------------------------- diagnosticul (numai citire)
+# ---------------------------------------------------------------- diagnostics (read-only)
 
 def _cuvinte(text):
 	return [c for c in re.split(r"[^a-z0-9]+", (text or "").lower()) if c]
 
 
 def _familie(*nume):
-	"""numele modulului (ultimul cuvant terminat in cam/cams/camd) din sufixul scriptului sau din numele pachetului; "" altfel"""
+	"""module name (last word ending in cam/cams/camd) from script suffix or package name; "" otherwise"""
 	for n in nume:
 		f = R.familie_modul(n or "")
 		if f:
@@ -87,12 +87,13 @@ def _familie(*nume):
 
 
 def programe(sistem, fel, sufix):
-	"""Caile programului scrise in scriptul <fel>.<sufix>, existente sau nu: cele din variabilele de tip DAEMON, cele din
-	dosarul felului (/usr/<fel>s) si, din dosarele de programe, cele cu numele modulului. Fara unelte de sistem."""
+	"""Program paths written in the <type>.<suffix> script, existing or not: those from DAEMON type variables, those from
+	the type folder (/usr/<type>s) and, from program folders, those with the module name. Without system tools."""
 	try:
 		text = sistem.citeste(DOSAR_SCRIPTURI + "/" + fel + "." + sufix, SCRIPT_MAXIM)
 	except (OSError, IOError):
 		return []
+	text = "\n".join(r for r in text.splitlines() if not r.lstrip().startswith("#"))
 	valori = variabile_script(text, sufix)
 	rez = []
 
@@ -100,14 +101,14 @@ def programe(sistem, fel, sufix):
 		p = (p or "").rstrip("/")
 		d, n = posixpath.split(p)
 		if p.startswith("/") and _NUME_PROGRAM.match(n) and p not in rez and not n.endswith((".pid", ".log", ".conf", ".cfg",
-				".key", ".sh", ".txt", ".info", ".json", ".xml", ".list", ".lock")):
+				".key", ".sh", ".txt", ".info", ".json", ".xml", ".list", ".lock", ".server", ".user")):
 			rez.append(p)
 	for k, v in sorted(valori.items()):
 		if _VAR_PROGRAM.search(k) and v.startswith("/") and " " not in v:
 			adauga(v)
 	dosar_fel = "/usr/" + fel + "s"
-	# CAM0612A (forum 789 #6239, NovaCam Pro): programul unui modul fara „cam” la coada numelui (novacampro) se recunoaste si
-	# dupa numele scriptului: in dosarele de programe, un nume care contine radacina sufixului (litere si cifre, cel putin 4)
+	# CAM0612A (forum 789 #6239, NovaCam Pro): a module program without "cam" at the end of the name (novacampro) is also
+	# recognized by the script name: in program folders, a name containing the suffix root (letters and digits, at least 4)
 	radacina = re.sub(r"[^a-z0-9]+", "", (sufix or "").lower())
 	for m in _CALE_ABSOLUTA.finditer(_desface(text, valori)):
 		p = m.group(1).rstrip("/")
@@ -116,6 +117,63 @@ def programe(sistem, fel, sufix):
 		if d == dosar_fel or (d in DOSARE_PROGRAME and (dupa_nume or any(_CUVANT_MODUL.search(c) for c in _cuvinte(n)))):
 			adauga(p)
 	return rez[:8]
+
+
+def _format(sistem, p):
+	"""Header only. A script with an interpreter is also a valid program."""
+	cale = sistem.cale(sistem.tinta(p))
+	if not os.path.isfile(cale):
+		return None
+	try:
+		with open(cale, "rb", buffering=0) as f:
+			antet = f.read(4)
+			if antet == b"\x7fELF":
+				clasa = f.read(1)
+				if clasa in (b"\x01", b"\x02") and os.fstat(f.fileno()).st_size >= (52 if clasa == b"\x01" else 64):
+					return "elf"
+	except OSError:
+		return None
+	return "script" if antet.startswith(b"#!") else "date"
+
+
+def _date_in_loc_de_program(sistem, fel, p):
+	dosar = "/usr/" + fel + "s"
+	if posixpath.dirname(p) == dosar or posixpath.dirname(sistem.tinta(p)) == dosar:
+		if _format(sistem, p) == "date":
+			return {"motiv": "program_stricat", "program": p, "detaliu": "", "din_feed": False}
+	return None
+
+
+def program_stricat(sistem, fel, sufix):
+	"""Only programs from the type directory, not auxiliary tools from the script."""
+	if getattr(sistem, "acces_nativ", lambda: False)():
+		return None
+	for p in programe(sistem, fel, sufix):
+		d = _date_in_loc_de_program(sistem, fel, p)
+		if d:
+			return d
+	return None
+
+
+def repara_program(sistem, p):
+	"""On the worker thread. Do not substitute another module after the script name."""
+	try:
+		from Components import HdsPazaScripturi as P
+	except ImportError:
+		import HdsPazaScripturi as P
+	if P.opkg_lucreaza(sistem):
+		_jurnal("%s: opkg ocupat" % p)
+		return False
+	real = sistem.tinta(p)
+	pachet = proprietar(sistem.radacina, real)
+	if not P.nume_valid(pachet) or not R.rest_acces(pachet):
+		_jurnal("%s: fara pachet de modul identificat" % p)
+		return False
+	rezultat = P.reinstaleaza(sistem.radacina, [pachet])[0][1]
+	ok = (rezultat == "gata" and sistem.executabil(p)
+		and B.citesteElf(sistem.cale(sistem.tinta(p))) is not None)
+	_jurnal("%s: %s, %s, ELF executabil=%s" % (p, pachet, rezultat.split(":", 1)[0], ok))
+	return ok
 
 
 def _biblioteca_exista(sistem, nume):
@@ -134,8 +192,8 @@ def _harta_bibliotecilor():
 
 
 def diagnostic(sistem, fel, sufix, masina=None, harta=None):
-	"""None (nu se vede de ce n-ar porni) sau {"motiv", "program", "detaliu", "din_feed"}: primul program al scriptului care nu
-	poate porni si de ce. `masina` = e_machine al receptorului (implicit HdsBibliotecaLipsa.masinaNoastra())."""
+	"""None (reason for not booting unknown) or {"reason", "program", "detail", "din_feed"}: the first program of the script that
+	cannot start and why. `masina` = e_machine of the receiver (default HdsBibliotecaLipsa.masinaNoastra())."""
 	if harta is None:
 		harta = _harta_bibliotecilor()
 	noi = B.masinaNoastra() if masina is None else masina
@@ -145,11 +203,14 @@ def diagnostic(sistem, fel, sufix, masina=None, harta=None):
 		real = sistem.tinta(p)
 		if not sistem.exista(real):
 			return {"motiv": "program_lipsa", "program": p, "detaliu": "", "din_feed": False}
+		d = _date_in_loc_de_program(sistem, fel, p)
+		if d:
+			return d
 		if not sistem.executabil(p):
 			return {"motiv": "neexecutabil", "program": p, "detaliu": "", "din_feed": False}
 		elf = B.citesteElf(sistem.cale(real))
 		if elf is None:
-			continue   # un script sau alt fel de fisier: nu se vede mai mult de aici
+			continue   # a script or other file type: nothing more visible from here
 		e_machine, interpretor, biblioteci = elf
 		if noi is not None and e_machine != noi:
 			return {"motiv": "alt_procesor", "program": p, "detaliu": PROCESOARE.get(e_machine, "e_machine %d" % e_machine),
@@ -164,14 +225,14 @@ def diagnostic(sistem, fel, sufix, masina=None, harta=None):
 
 
 def diagnosticPeEcran(sistem, fel, sufix):
-	"""diagnostic() tinut minte dupa marimea si ora scriptului si a programelor lui (ecranul il cere la fiecare mutare a
-	cursorului si la 5 s; antetul ELF se citeste o data)."""
+	"""diagnostic() remembered by size and time of the script and its programs (screen requests it at every cursor
+	move and every 5 s; ELF header is read once)."""
 	try:
-		semn = [fel, sufix]
+		semn = [sistem.radacina, fel, sufix]
 		for p in [DOSAR_SCRIPTURI + "/" + fel + "." + sufix] + programe(sistem, fel, sufix):
 			try:
 				st = os.stat(sistem.cale(p))
-				semn.append((p, st.st_size, int(st.st_mtime), st.st_mode))
+				semn.append((p, st.st_ino, st.st_size, st.st_mtime_ns, st.st_mode))
 			except OSError:
 				semn.append((p, None))
 		cheie = repr(semn)
@@ -186,12 +247,14 @@ def diagnosticPeEcran(sistem, fel, sufix):
 
 
 def text(d):
-	"""Fraza pentru om (ecranul si pagina web)."""
+	"""Phrase for the user (screen and web page)."""
 	if not d:
 		return ""
 	m, p, x = d.get("motiv"), d.get("program", ""), d.get("detaliu", "")
 	if m == "program_lipsa":
 		return _("Modulul nu este întreg: lipsește programul %s.") % p
+	if m == "program_stricat":
+		return _("Fișierul %s este deteriorat și nu poate porni.") % p
 	if m == "neexecutabil":
 		return _("Programul %s nu are drept de pornire.") % p
 	if m == "alt_procesor":
@@ -204,7 +267,7 @@ def text(d):
 
 
 def numeModul(sufix, pachet=""):
-	"""Numele modulului pentru om, cum il scrie scriptul (NCam din NCam_15.8), cu „-emu” cand numele il are."""
+	"""Module name for the user, as written by the script (NCam from NCam_15.8), with "-emu" when the name has it."""
 	f = _familie(sufix, pachet)
 	if not f:
 		return sufix
@@ -220,14 +283,14 @@ def textOferta(sufix, pachet=""):
 
 
 def randOk(sufix):
-	"""Randul din detaliile ecranului modulelor: ce face OK pe modulul care nu poate porni."""
+	"""Row from module screen details: what OK does on a module that cannot start."""
 	return _("Apasă OK: %s.") % textOferta(sufix)
 
 
-# ---------------------------------------------------------------- pachetul nostru al aceluiasi modul
+# ---------------------------------------------------------------- our package of the same module
 
 def proprietar(rad, cale):
-	"""Pachetul care a pus fisierul `cale` (din /var/lib/opkg/info/*.list), sau ""."""
+	"""The package that installed file `cale` (from /var/lib/opkg/info/*.list), or ""."""
 	d = R._c(rad, "var/lib/opkg/info")
 	try:
 		nume = sorted(os.listdir(d))
@@ -247,8 +310,8 @@ def proprietar(rad, cale):
 
 
 def inlocuitor(fel, sufix, pachet_strain, disponibile):
-	"""(pachetul nostru, reinstalare) pentru modulul <fel>.<sufix>, din `disponibile` (numele din listele feedurilor), sau
-	(None, False). Scriptul stricat al unui pachet nostru = acelasi pachet, reinstalat."""
+	"""(our package, reinstall) for module <type>.<suffix>, from `disponibile` (name from feed lists), or
+	(None, False). Corrupt script of our package = same package, reinstalled."""
 	if pachet_strain and pachet_strain in disponibile and R.rest_acces(pachet_strain):
 		return pachet_strain, True
 	ale_noastre = {}
@@ -271,7 +334,7 @@ TIPAR_SCRIPT = re.compile(r"^/?etc/init\.d/([A-Za-z][A-Za-z0-9_-]{0,31})\.([A-Za
 
 
 def scriptulPachetului(rad, pachet, fel):
-	"""Sufixul scriptului <fel>.<x> pus de `pachet` (din .list-ul lui), sau ""."""
+	"""Suffix of the script <type>.<x> placed by `pachet` (from its .list), or ""."""
 	try:
 		with open(R._c(rad, "var/lib/opkg/info/%s.list" % pachet), "r", encoding="utf-8", errors="replace") as f:
 			randuri = f.read(256 * 1024).splitlines()
@@ -285,7 +348,7 @@ def scriptulPachetului(rad, pachet, fel):
 
 
 def _al_nostru(pachet):
-	"""True cand cea mai noua versiune a pachetului e intr-un feed HD Satelit (HdsModuleLipsa.provenienta)."""
+	"""True when the newest version of the package is in an HD Satelit feed (HdsModuleLipsa.provenienta)."""
 	try:
 		try:
 			from Components import HdsModuleLipsa as M
@@ -299,16 +362,16 @@ def _al_nostru(pachet):
 
 
 def _scurt(iesire):
-	"""ultimele randuri ale lui opkg, fara adrese cu nume si parola"""
+	"""last rows of opkg, without addresses with name and password"""
 	randuri = [re.sub(r"(https?://)[^/@\s]*@", r"\1", r.strip()) for r in (iesire or "").splitlines() if r.strip()]
 	return " / ".join(randuri[-2:])[:IESIRE_MAXIM]
 
 
 def pune(rad, fel, sufix, opkg=None, al_nostru=None, ruleaza=None, pachet=None):
-	"""Pe un fir separat: opkg update, pachetul nostru al modulului instalat (sau reinstalat), scriptul lui aflat. Intoarce
-	{"ok", "motiv", "pachet", "sufix_nou", "eroare"}; motivele: gata, fara_opkg, lipsa_din_feed, strain, nu_s_a_instalat,
-	fara_script. `opkg`, `al_nostru(pachet)` si `ruleaza(comanda, termen) -> (cod, iesire)` se dau la probe. Cu `pachet` (un
-	modul din feed care nu e instalat, din dinFeed) se instaleaza exact acel pachet, fara potrivirea dupa numele modulului."""
+	"""On a separate thread: opkg update, our package of the installed (or reinstalled) module, its found script. Returns {"ok",
+	"reason", "package", "sufix_nou", "error"}; reasons: done, fara_opkg, lipsa_din_feed, foreign, nu_s_a_instalat, fara_script.
+	`opkg`, `al_nostru(pachet)` and `run(command, timeout) -> (code, output)` are provided for tests. With `pachet` (a module
+	from the feed that is not installed, from dinFeed) that exact package is installed, without matching by module name."""
 	al_nostru = al_nostru or _al_nostru
 	ruleaza = ruleaza or _ruleaza
 	rez = {"ok": False, "motiv": "", "pachet": "", "sufix_nou": "", "eroare": ""}
@@ -334,6 +397,14 @@ def pune(rad, fel, sufix, opkg=None, al_nostru=None, ruleaza=None, pachet=None):
 	argv = comanda + ["install"] + (["--force-reinstall"] if reinstalare else []) + [pachet]
 	cod, iesire = ruleaza(argv, TERMEN_INSTALARE_S)
 	_jurnal("%s: cod %s" % (" ".join(argv[1:]), cod))
+	if cod and "not available from any configured src" in iesire:
+		try:
+			from Components import HdsOpkgOrfane as O
+		except ImportError:
+			import HdsOpkgOrfane as O
+		if O.curata_cereri(rad, O.fara_sursa(iesire.splitlines(), (pachet,)), _jurnal):
+			cod, iesire = ruleaza(argv, TERMEN_INSTALARE_S)
+			_jurnal("reluare %s: cod %s" % (pachet, cod))
 	if cod != 0:
 		rez["motiv"] = "nu_s_a_instalat"
 		rez["eroare"] = _scurt(iesire)
@@ -355,7 +426,7 @@ def _ruleaza(comanda, termen):
 
 
 def textRezultat(r, nume):
-	"""Fraza de dupa instalare (inainte de alegere), cand nu s-a putut."""
+	"""Phrase after installation (before choice), when it failed."""
 	m = (r or {}).get("motiv")
 	if m == "fara_opkg":
 		return _("Pe receptor nu este opkg; modulul nu se poate pune.")
@@ -370,14 +441,14 @@ def textRezultat(r, nume):
 	return ""
 
 
-# ---------------------------------------------------------------- pe receptor: lucrarea si alegerea
+# ---------------------------------------------------------------- on receiver: work and selection
 
 def inLucru():
 	return _stare["lucrare"] is not None
 
 
 def stareWeb():
-	"""Pentru pagina web: {"in_lucru", "fel", "sufix", "text", "ok", "cand"}."""
+	"""For the web page: {"in_lucru", "type", "suffix", "text", "ok", "when"}."""
 	return {"in_lucru": inLucru(), "fel": _stare["fel"], "sufix": _stare["sufix"], "text": _stare["text"],
 		"ok": bool(_stare["ok"]), "cand": _stare["cand"]}
 
@@ -403,7 +474,7 @@ def _anunta(textul, ok, gata):
 		except Exception as e:
 			_jurnal("ascultator: %r" % (e,))
 	if gata and textul and not _ascultatori:
-		# ecranul modulelor nu e deschis (lucrarea pornita din pagina web, sau ecranul inchis intre timp): mesajul pe televizor
+		# module screen is not open (work started from web page, or screen closed in the meantime): message on TV
 		try:
 			from Tools import Notifications
 			from Screens.MessageBox import MessageBox
@@ -413,10 +484,10 @@ def _anunta(textul, ok, gata):
 
 
 def porneste(fel, sufix, rad="/", lucrare=None, operatie=None, pachet=None):
-	"""La cererea omului: pune pachetul nostru al modulului <fel>.<sufix> pe un fir, apoi il alege si il porneste. False cand
-	merge deja o lucrare sau o comanda a modulelor. `lucrare` (HdsImportSurse.Lucrare) si `operatie`
-	(HdsModuleAcces.Operatie) se dau la probe. Cu `pachet` (un rand din dinFeed): exact acel pachet, iar numele aratat e al
-	modulului din numele pachetului."""
+	"""At user request: installs our package of module <type>.<suffix> on a thread, then selects and starts it. False when a job
+	or module command is already running. `lucrare` (HdsImportSurse.Job) and `operatie` (HdsModuleAcces.Operation)
+	are provided for tests. With `pachet` (a row from dinFeed): that exact package, and the displayed name is the
+	module from the package name."""
 	try:
 		from Components import HdsModuleAcces as H
 	except ImportError:
@@ -455,33 +526,33 @@ def porneste(fel, sufix, rad="/", lucrare=None, operatie=None, pachet=None):
 			o.porneste()
 		except Exception as e:
 			_anunta(_("%s nu a pornit.") % r["sufix_nou"] + " (%s)" % e, False, True)
-	_stare["lucrare"] = True    # ocupat inainte de fir: o lucrare care termina pe loc il elibereaza ea insasi
+	_stare["lucrare"] = True    # busy before thread: work that finishes on the spot releases itself
 	if pachet:
 		obiect = lucrare(lambda: pune(rad, fel, sufix, pachet=pachet), gata)
 	else:
 		obiect = lucrare(lambda: pune(rad, fel, sufix), gata)
 	if _stare["lucrare"] is True:
-		_stare["lucrare"] = obiect   # tinut in viata pana la sfarsit (eTimer-ul lucrarii)
+		_stare["lucrare"] = obiect   # kept alive until the end (the work eTimer)
 	return True
 
 
-# ---------------------------------------------------------------- modulele din feedurile noastre care nu sunt instalate
-# Ca omul sa nu caute modulul in Extensii, apoi sa vina inapoi in Acces conditionat ca sa-l aleaga: sub modulele instalate stau
-# modulele din feedurile HD Satelit care nu sunt instalate, fiecare cu "Pune <modul> din feedul HD Satelit" (OK: instalat, ales,
-# pornit, cu porneste(..., pachet=)). Pachetele se afla dupa forma numelui (enigma2-plugin-<categoria modulelor>-<modul>,
-# HdsReinstalare.rest_acces; felul = categoria la singular, ca dosarul programelor /usr/<fel>s), numai cele a caror cea mai noua
-# versiune, pe arhitecturile receptorului, e intr-un feed HD Satelit (alt feed cu o versiune mai noua: randul nu apare, iar pune()
-# il refuza oricum). Listele opkg se citesc pe un fir, o data pe fiecare schimbare a lor (marimea si ora fiecarei liste), numai
-# blocurile pachetelor de module; pe firul enigma2 ramane numai o privire in dosarul listelor si cate un stat pe rand. Cand lipsesc
-# listele surselor noastre (receptorul abia scris) sau sunt mai vechi de VARSTA_LISTE_S, firul face intai opkg update, o data pe
-# pornirea interfetei si numai cand opkg nu lucreaza. Fara opkg (probele de pe PC): nimic.
+# ---------------------------------------------------------------- modules from our feeds that are not installed So the
+# user doesn't have to search for the module in Extensions, then come back to Conditional Access to select it: below installed
+# modules are modules from HD feeds Satelit that are not installed, each with "Install <module> from HD feed Satelit" (OK:
+# installed, selected, started, with start(..., package=)). Packages are found by name format (enigma2-plugin-<module
+# category>-<module>, HdsReinstalare.rest_acces; type = category in singular, like program folders /usr/<type>s), only those
+# whose newest version, on receiver architectures, is in an HD feed Satelit (another feed with a newer version: row does not
+# appear, and install() refuses it anyway). Opkg lists are read on a thread, once per change (size and time of each list),
+# only module package blocks; on thread enigma2 remains only a look in the list folder and a status per row. When our source
+# lists are missing (newly flashed receiver) or older than VARSTA_LISTE_S, the thread first performs opkg update, once at
+# interface boot and only when opkg is not working. Without opkg (PC tests): nothing.
 VARSTA_LISTE_S = 3 * 24 * 3600
 _SFARSIT_NEMODUL = ("-dbg", "-dev", "-src", "-doc", "-staticdev", "-ptest")
 _feed = {"semn": None, "lista": [], "in_lucru": False, "update_facut": False}
 
 
 def _pachetDeModul(nume):
-	"""(fel, modul) pentru enigma2-plugin-<categoria modulelor>-<modul>, sau (None, None)"""
+	"""(type, module) for enigma2-plugin-<module_category>-<module>, or (None, None)"""
 	rest = R.rest_acces(nume)
 	if not rest or rest.endswith(_SFARSIT_NEMODUL) or "-locale-" in rest:
 		return None, None
@@ -489,7 +560,7 @@ def _pachetDeModul(nume):
 
 
 def strofeModule(text):
-	"""Strofele pachetelor de module dintr-o lista opkg (Packages): numai blocurile lor se desfac."""
+	"""Module package stanzas from an opkg list (Packages): only their blocks are unpacked."""
 	try:
 		from Components import HdsPachete as P
 	except ImportError:
@@ -505,10 +576,25 @@ def strofeModule(text):
 	return rez
 
 
+_DATA_DESCRIERE = re.compile(r"\(([0-9]{2}\.[0-9]{2}\.[0-9]{4})\)")
+
+
+def _cuDataDinDescriere(versiune, descriere):
+	"""FAL1612L (AS1031): the date of the author's commit that our module packages put in the first line of their
+	description ("NCam 15.8+ (10.12.2026) softcam ...") goes next to the version in the feed row of the module screen
+	and of the web page: "1:15.8+git11018+6e955fc-r1 (10.12.2026)". Display only (the field is not used to install);
+	unchanged without such a date, when the version already has it or when it would pass 64 characters."""
+	m = _DATA_DESCRIERE.search(descriere or "")
+	if not m or not versiune or m.group(1) in versiune:
+		return versiune
+	rez = "%s (%s)" % (versiune, m.group(1))
+	return rez if len(rez) <= 64 else versiune
+
+
 def moduleDinListe(surse, arhitecturi):
-	"""[{"pachet", "fel", "nume", "versiune", "descriere"}] din `surse` = [(a_noastra, [strofe])], dupa nume: pachetele de module
-	a caror cea mai noua versiune pe arhitecturile receptorului e intr-o sursa de-a noastra (la versiuni egale castiga a noastra,
-	ca la HdsModuleLipsa.provenienta)."""
+	"""[{"package", "type", "name", "version", "description"}] from `surse` = [(a_noastra, [stanzas])], by name: module
+	packages whose newest version on receiver architectures is in one of our sources (for equal versions ours wins, like
+	at HdsModuleLipsa.provenance)."""
 	try:
 		from Components import HdsPachete as P
 	except ImportError:
@@ -534,7 +620,8 @@ def moduleDinListe(surse, arhitecturi):
 			continue
 		fel, nume = _pachetDeModul(p)
 		descriere = (s.get("description", "") or "").split("\n", 1)[0].strip()[:120]
-		rez.append({"pachet": p, "fel": fel, "nume": nume, "versiune": v[:64], "descriere": descriere})
+		rez.append({"pachet": p, "fel": fel, "nume": nume, "versiune": _cuDataDinDescriere(v[:64], descriere),
+			"descriere": descriere})
 	rez.sort(key=lambda x: (x["fel"], x["nume"]))
 	return rez
 
@@ -556,7 +643,7 @@ def _conf(rad):
 
 
 def semnListe(rad, conf):
-	"""marimea si ora fiecarei liste opkg: se schimba la orice opkg update"""
+	"""size and time of each opkg list: changes on any opkg update"""
 	d = R._c(rad, conf.lists_dir.lstrip("/"))
 	try:
 		return tuple(sorted((n, st.st_size, int(st.st_mtime)) for n, st in
@@ -566,8 +653,8 @@ def semnListe(rad, conf):
 
 
 def listeVechi(rad, conf, a_noastra=None, acum=None):
-	"""True cand o sursa de-a noastra nu are lista descarcata sau lista e mai veche de VARSTA_LISTE_S (sau nu e nicio sursa
-	de-a noastra)"""
+	"""True when one of our sources has no downloaded list or the list is older than VARSTA_LISTE_S (or there is no source
+	of ours)"""
 	a_noastra = a_noastra or _surseNoastre
 	acum = time.time() if acum is None else acum
 	noastre = [n for n, a in conf.surse if a_noastra(conf, n, a)]
@@ -595,7 +682,7 @@ def _opkgOcupat(rad):
 
 
 def reface(rad, comanda, a_noastra=None, ruleaza=None, ocupat=None):
-	"""Pe fir: opkg update cand trebuie (o data pe pornirea interfetei), apoi lista modulelor din feed, tinuta in _feed."""
+	"""On thread: opkg update when needed (once on interface startup), then module list from feed, kept in _feed."""
 	a_noastra = a_noastra or _surseNoastre
 	ruleaza = ruleaza or _ruleaza
 	ocupat = ocupat or _opkgOcupat
@@ -635,10 +722,10 @@ def _peFir(functie):
 
 
 def dinFeed(rad="/", opkg=None, a_noastra=None, pe_fir=None):
-	"""Pentru ecranul modulelor si pagina web, pe firul enigma2: [{"pachet", "fel", "nume", "versiune", "descriere"}], modulele
-	din feedurile noastre care nu sunt instalate, din ultima citire a listelor (cele instalate intre timp nu mai apar). Cand
-	listele s-au schimbat de la ultima citire, porneste citirea din nou pe un fir; randurile apar la urmatoarea reimprospatare.
-	`opkg`, `a_noastra(conf, nume, adresa)` si `pe_fir(functie)` se dau la probe."""
+	"""For the module screen and web page, on thread enigma2: [{"package", "type", "name", "version", "description"}], modules
+	from our feeds that are not installed, from the last list read (those installed in the meantime no longer appear). When
+	lists have changed since the last read, starts reading again on a thread; rows appear at the next refresh. `opkg`,
+	`a_noastra(conf, name, address)` and `pe_fir(functie)` are provided for tests."""
 	comanda = R._opkg(rad, opkg)
 	if comanda is None:
 		return []
@@ -660,7 +747,7 @@ def dinFeed(rad="/", opkg=None, a_noastra=None, pe_fir=None):
 
 
 def textOfertaFeed(x):
-	"""Randul unui modul din feed (dinFeed) in lista: Pune <modul> din feedul HD Satelit"""
+	"""Row of a module from feed (dinFeed) in the list: Install <module> from HD Satelit feed"""
 	nume = x["nume"]
 	if x.get("versiune"):
 		nume += " " + x["versiune"]

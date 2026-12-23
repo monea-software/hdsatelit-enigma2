@@ -2,9 +2,9 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsait.cpp: citirea unei sectiuni AIT (vezi hdsait.h). Sintaxa: ETSI TS 102 809 cap. 5.3.4 (sectiunea), 5.3.5
- * (application_descriptor, application_name_descriptor), 5.3.6 (transport_protocol_descriptor: caruselul de obiecte si
- * HTTP), 5.3.7 (simple_application_location, application_usage, simple_application_boundary); parental_rating din
+ * hdsait.cpp: AIT section parser (see hdsait.h). Syntax: ETSI TS 102 809 clause 5.3.4 (section), 5.3.5
+ * (application_descriptor, application_name_descriptor), 5.3.6 (transport_protocol_descriptor: object carousel and HTTP),
+ * 5.3.7 (simple_application_location, application_usage, simple_application_boundary); parental_rating from
  * ETSI EN 300 468.
  */
 
@@ -55,7 +55,7 @@ static inline unsigned l12(const uint8_t *b)
 	return ((unsigned)(b[0] & 0x0F) << 8) | b[1];
 }
 
-/* un descriptor: eticheta, inceputul continutului si lungimea lui (continutul e intreg in sectiune) */
+/* descriptor: tag, content start, and length (content fully contained in section) */
 struct Desc
 {
 	unsigned tag;
@@ -63,7 +63,7 @@ struct Desc
 	size_t n;
 };
 
-/* descriptorii dintre i si capat; false cand unul trece de capat */
+/* descriptors between i and end; false if one exceeds boundary */
 static bool descriptori(const uint8_t *b, size_t i, size_t capat, std::vector<Desc> &rez)
 {
 	while (i < capat)
@@ -83,7 +83,7 @@ static bool descriptori(const uint8_t *b, size_t i, size_t capat, std::vector<De
 	return true;
 }
 
-/* transport_protocol_descriptor -> false cand selectorul nu se poate citi deloc */
+/* transport_protocol_descriptor -> false if selector cannot be parsed at all */
 static bool transport(const Desc &d, Transport &t)
 {
 	if (d.n < 3)
@@ -119,8 +119,8 @@ static bool transport(const Desc &d, Transport &t)
 	}
 	if (t.protocol == PROTOCOL_HTTP)
 	{
-		/* { URL_base_length, URL_base, URL_extension_count, { URL_extension_length, URL_extension } } de cate ori
-		   incape; o parte taiata incheie citirea (ce s-a citit pana atunci ramane) */
+		/* { URL_base_length, URL_base, URL_extension_count, { URL_extension_length, URL_extension } } repeated as
+		   space permits; truncated entry stops parsing (previously parsed data kept) */
 		size_t q = 0;
 		bool prima = true;
 		while (q < n && t.adrese.size() < MAX_ADRESE)
@@ -163,7 +163,7 @@ static bool transport(const Desc &d, Transport &t)
 	return true;
 }
 
-/* application_descriptor (0x00) -> false cand e stricat (atunci nu se ia nimic din el) */
+/* application_descriptor (0x00) -> false if corrupted (nothing is used from it) */
 static bool descriptorAplicatie(const Desc &d, Aplicatie &a)
 {
 	if (d.n < 1)
@@ -191,7 +191,7 @@ static bool descriptorAplicatie(const Desc &d, Aplicatie &a)
 	return true;
 }
 
-/* primul nume din application_name_descriptor (0x01) -> false cand nu are niciun nume intreg */
+/* first name in application_name_descriptor (0x01) -> false if no complete name present */
 static bool numeAplicatie(const Desc &d, Aplicatie &a)
 {
 	if (d.n < 4)
@@ -236,7 +236,7 @@ static const Transport *cautaEticheta(const std::vector<Transport> &lista, unsig
 	return 0;
 }
 
-/* aplicatia din descriptorii ei si din cei comuni */
+/* application from its own and common descriptors */
 static void aplicatie(const std::vector<Desc> &proprii, const std::vector<Desc> &comuni, Aplicatie &a)
 {
 	a.prioritate = a.vizibilitate = a.legat = -1;
@@ -301,7 +301,7 @@ static void aplicatie(const std::vector<Desc> &proprii, const std::vector<Desc> 
 			are_cale = true;
 		}
 	}
-	/* transporturile in ordinea etichetelor: intai cel din bucla aplicatiei, apoi cel comun cu aceeasi eticheta */
+	/* transports ordered by tag: application loop first, then common with matching tag */
 	for (size_t i = 0; i < a.etichete.size() && a.transporturi.size() < MAX_TRANSPORTURI; ++i)
 	{
 		bool vazuta = false;

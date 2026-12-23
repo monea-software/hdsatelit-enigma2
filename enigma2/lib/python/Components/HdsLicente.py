@@ -2,33 +2,33 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsLicente.py: lista licentelor din imagine, citita pentru ecranul „Licențe” (Screens/HdsLicente.py) si pentru pagina
-# web /licences (Plugins/Extensions/HdsWebControl/licente_web.py). O singura logica si aceleasi texte in amandoua.
+# HdsLicente.py: list of licenses in the image, read for the "Licenses" screen (Screens/HdsLicente.py) and for the
+# /licences web page (Plugins/Extensions/HdsWebControl/licente_web.py). A single logic and the same texts in both.
 #
-# Datele le face construirea (clasa hds-licente din stratul imaginii): /usr/share/hdsatelit/licente/lista.json (un rand
-# pe reteta, componentele din pachetele fabricantului, fonturile, listele de canale, pachetele din imagine, build-ul,
-# adresa sursei) si texte/<id>.gz (fiecare text de licenta o data; id = primii 16 hexa din sha256 al textului).
+# Data is made by the build (hds-licente class from the image layer): /usr/share/hdsatelit/licente/lista.json
+# (one row per recipe, components from manufacturer packages, fonts, channel lists, image packages, build,
+# source address) and texts/<id>.gz (each license text once; id = first 16 hex from sha256 of the text).
 #
-# Starea listei (proba la rulare):
-#   - „lipsa”: nu exista lista.json (o imagine facuta fara clasa hds-licente);
-#   - „stricata”: lista.json nu se poate citi sau are alt format;
-#   - „veche”: lista e a altui build decat cel din /etc/image-version (enigma2 actualizat dupa construire) sau in
-#     /var/lib/opkg/status sunt pachete instalate dupa construire; acestea apar si in lista, la sfarsit, cu licenta
-#     scrisa in pachetul lor (/var/lib/opkg/info/<pachet>.control), fara text. Un modul de acces instalat de om apare
-#     fara numele pachetului ("Modul de acces"), cu versiunea si licenta lui: imaginea nu arata nume de module de acces.
-#     Modulul se recunoaste dupa forma, fara niciun nume scris aici: categoria din numele pachetului
-#     (Components/HdsPachete.py, categorie_din_nume) sau un script al felurilor modulelor pus de pachet in /etc/init.d
-#     (Components/HdsInterfeteCam.py, feluri_din_nume si e_script_modul), ca la gestiunea modulelor;
-#   - „buna”: altfel.
+# List state (run-time test):
+#   - "missing": lista.json does not exist (an image made without the hds-licente class);
+#   - "broken": lista.json cannot be read or has a different format;
+#   - "old": the list belongs to a build other than the one in /etc/image-version (enigma2 updated after build) or there
+#     are packages installed after build in /var/lib/opkg/status; these also appear in the list, at the end, with the license
+#     written in their package (/var/lib/opkg/info/<package>.control), without text. A manually installed access module
+#     appears without the package name ("Access module"), with its version and license: the image does not show access module
+#     names. The module is recognized by its shape, without any name written here: the category from the
+#     package name (Components/HdsPachete.py, categorie_din_nume) or a script of module types placed by the package in /etc/init.d
+#     (Components/HdsInterfeteCam.py, feluri_din_nume and e_script_modul), as in module management;
+#   - "good": otherwise.
 #
-# FIRUL: lista.json (cam 80 KB) si starea pachetelor (130 KB de status si fisierele control ale pachetelor noi) se
-# citesc pe un fir; cereStare() intoarce ultimul rezultat, fara sa astepte, iar listaTinuta() da lista citita de fir
-# (pe firul enigma2 numai un stat()). Lista se tine pana i se schimba data sau marimea; starea se citeste din nou cand
-# se schimba data sau marimea lui status, a lui /etc/image-version sau a listei (trei stat() pe firul enigma2), deci un
-# pachet instalat sau scos se vede la urmatoarea deschidere. Textele de licenta se despacheteaza la cerere, cate unul:
-# cel aratat (textePentru() nu citeste nimic, partiText() citeste un singur text).
+# THREAD: lista.json (about 80 KB) and package state (130 KB of status and control files of new packages) are read
+# on a thread; cereStare() returns the last result, without waiting, and listaTinuta() gives the list read by the
+# thread (on the enigma2 thread only a stat()). The list is kept until its date or size changes; the state is read
+# again when the date or size of status, /etc/image-version or the list changes (three stat() on the enigma2 thread),
+# so an installed or removed package is seen at the next opening. License texts are unpacked on demand, one by one:
+# the one shown (textePentru() reads nothing, partiText() reads a single text).
 #
-# Modulul nu importa nimic din enigma2 la incarcare: probele de pe PC dau caile lor.
+# The module imports nothing from enigma2 on load: PC tests provide their paths.
 
 import gzip
 import io
@@ -45,66 +45,66 @@ DOSAR_TEXTE = "texte"
 IMAGE_VERSION = "/etc/image-version"
 OPKG_STATUS = "/var/lib/opkg/status"
 OPKG_INFO = "/var/lib/opkg/info"
-# dosarul scripturilor de pornire, in care pachetele modulelor de acces pun scripturile felului lor
+# startup script folder, where access module packages place their type scripts
 DOSAR_SCRIPTURI = "/etc/init.d"
-# forma categoriei modulelor de acces in numele pachetului (enigma2-plugin-<categorie>-<nume>), aceeasi ca
-# TIPAR_CATEGORIE_ACCES din Components/HdsPachete.py, pentru cand modulul acela nu se poate incarca (probele de pe PC)
+# format of the access module category in the package name (enigma2-plugin-<category>-<name>), same
+# as TIPAR_CATEGORIE_ACCES in Components/HdsPachete.py, for when that module cannot be loaded (PC probes)
 _FORMA_ACCES = re.compile(r"^enigma2-plugin-[a-z]+cams-")
-# cat se citeste cel mult din lista fisierelor unui pachet (info/<pachet>.list)
+# maximum amount read from a package's file list (info/<package>.list)
 MAX_LISTA_PACHET = 1024 * 1024
 FORMAT = 1
-# adresa codului sursa cand lista lipseste (altfel cea scrisa in lista la construire, HDS_SURSA_ADRESA)
+# source code address when the list is missing (otherwise the one written in the list at build time, HDS_SURSA_ADRESA)
 SURSA_IMPLICITA = "https://hdsatelit.com/codul-sursa/"
 
 MAX_LISTA = 4 * 1024 * 1024
 MAX_TEXT = 512 * 1024
 MAX_STATUS = 4 * 1024 * 1024
-# cate randuri are cel mult o parte din textul unei licente pe ecran: ScrollLabel tine cel mult ~64 de pagini, iar
-# setText trece textul prin filtrul de surogate pe firul enigma2 (o parte mai mica, o felie mai scurta)
+# maximum number of rows for a part of a license text on screen: ScrollLabel holds at most ~64 pages, and setText
+# passes the text through the surrogate filter on the enigma2 thread (a smaller part, a shorter slice)
 RANDURI_PARTE = 300
-# starea pachetelor se citeste din nou si fara schimbare in fisiere, dupa atatea secunde (fisierele control ale
-# pachetelor noi nu au stat in cheie)
+# package status is read again even without file changes, after this many seconds (control files of new
+# packages do not have stat in the key)
 VARSTA_STARE = 600.0
-# limitele de dinainte ale numelui si versiunii pe randul listei, nefolosite: randul arata textul intreg si, cand nu
-# incape, deruleaza (lib/gui/elabel.h)
+# previous name and version limits on the list row, unused: the row shows the full text and, when it doesn't
+# fit, scrolls (lib/gui/elabel.h)
 MAX_NUME_RAND = 40
 MAX_VERSIUNE_RAND = 18
-# expresia licentei pe randul listei; una mai lunga se inlocuieste cu numele clasei (expresia intreaga e sub lista)
+# license expression on the list row; a longer one is replaced by the class name (the full expression is below the list)
 MAX_LICENTA_RAND = 34
-# cate nume de pachete se scriu sub lista (restul se numara)
+# number of package names written below the list (the rest are counted)
 MAX_PACHETE_RAND = 3
 
 ID_TEXT = re.compile(r"[0-9a-f]{16}\Z")
 NUME_PACHET = re.compile(r"^[A-Za-z0-9][A-Za-z0-9+._-]{0,127}$")
-# un hash hexa lung intr-un nume de fisier de licenta (de exemplu comiterea sursei): nu spune nimic omului
+# a long hex hash in a license filename (e.g., source commit): tells the user nothing
 HASH_IN_NUME = re.compile(r"[-_.]?[0-9a-f]{20,}[-_.]?")
 
 STARE_BUNA = "buna"
 STARE_LIPSA = "lipsa"
 STARE_STRICATA = "stricata"
 STARE_VECHE = "veche"
-# lista nu a fost inca citita de fir (ecranul si pagina arata „Se citește...”)
+# the list has not yet been read by the thread (screen and page show "Reading...")
 STARE_CITESTE = "se_citeste"
 
 CLASE = ("fara", "permisiva", "binar", "copyleft-slab", "copyleft", "necunoscuta", "inchisa")
 
-# retetele facute de noi, pentru listele facute inainte de semnul al_nostru din lista.json
+# recipes made by us, for lists made before the al_nostru sign in lista.json
 RETETE_NOASTRE = ("enigma2-hdsatelit", "hds-navigator", "hds-ocr", "hdsatelit-bootlogo", "hdsatelit-netguard",
 	"hdsatelit-skin", "hdsatelit-watchdog")
 RETETA_ENIGMA2 = "enigma2-hdsatelit"
-# identificatorii de licenta aratati omului cu un cuvant (datele din lista raman neschimbate)
+# license identifiers shown to the user with one word (data in the list remains unchanged)
 LICENTE_INCHISE = ("CLOSED", "Proprietary")
 
-# limbile imaginii: textele componentelor, fonturilor si listelor sunt in toate
+# image languages: component, font, and list texts are in all of them
 LIMBI = ("cs", "de", "en", "es", "fr", "hu", "it", "nl", "pl", "pt", "ro", "ru", "tr")
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele din tabel se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: table texts are translated upon use."""
 	return text
 
 
-# numele scurt al clasei, pe randul listei si in pagina web
+# short class name, on the list row and web page
 NUME_CLASA = {
 	"fara": N_("liberă, fără condiții"),
 	"permisiva": N_("liberă"),
@@ -134,7 +134,7 @@ FEL_PACHET = "pachet"
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -148,7 +148,7 @@ def _jurnal(text):
 
 
 def limba():
-	"""Codul limbii interfetei (una din LIMBI), „en” pentru o limba fara texte, „ro” daca nu se poate afla."""
+	"""Interface language code (one of the LANGUAGES), "en" for a language without texts, "ro" if it cannot be determined."""
 	try:
 		from Components.Language import language
 		cod = str(language.getLanguage() or "").split("_")[0].lower()
@@ -158,7 +158,7 @@ def limba():
 
 
 def textAutor():
-	"""Randul de sus care spune al cui e imaginea."""
+	"""Top row stating whose image it is."""
 	return _t("HD Satelit image: Monea Software for HD Satelit.")
 
 
@@ -169,8 +169,8 @@ _lacat_lista = threading.Lock()
 
 
 def citesteLista(dosar=DOSAR):
-	"""(date, eroare): lista din <dosar>/lista.json, tinuta pana i se schimba data sau marimea.
-	eroare = None | STARE_LIPSA | STARE_STRICATA."""
+	"""(date, error): list from <folder>/lista.json, held until its date or size changes.
+	error = None | STARE_LIPSA | STARE_STRICATA."""
 	cale = os.path.join(dosar, NUME_LISTA)
 	try:
 		st = os.stat(cale)
@@ -198,8 +198,8 @@ def citesteLista(dosar=DOSAR):
 
 
 def listaTinuta(dosar=DOSAR):
-	"""(date, eroare, gata) fara sa citeasca fisierul: gata = False cat timp firul nu a citit lista sau daca lista s-a
-	schimbat de atunci (date si eroare sunt atunci None). Pe firul enigma2 face numai un stat()."""
+	"""(date, error, ready) without reading the file: ready = False as long as the thread has not read the list or if the list has
+	changed since then (date and error are then None). On the enigma2 thread it only performs a stat()."""
 	cale = os.path.join(dosar, NUME_LISTA)
 	try:
 		st = os.stat(cale)
@@ -217,10 +217,10 @@ def uitaLista():
 		_lista.update(cheie=None, date=None, eroare=None)
 
 
-# ------------------------------------------------------------------ starea: build-ul si pachetele de acum
+# ------------------------------------------------------------------ status: current build and packages
 
 def buildAcum(cale=IMAGE_VERSION):
-	"""version= din /etc/image-version, sau ""."""
+	"""version= from /etc/image-version, or ""."""
 	try:
 		with io.open(cale, "r", encoding="utf-8", errors="replace") as f:
 			for rand in f:
@@ -232,7 +232,7 @@ def buildAcum(cale=IMAGE_VERSION):
 
 
 def pacheteInstalate(cale=OPKG_STATUS):
-	"""{pachet: versiune} pentru pachetele cu „Status: install ... installed” din status-ul opkg, sau None."""
+	"""{package: version} for packages with "Status: install ... installed" from opkg status, or None."""
 	try:
 		if os.path.getsize(cale) > MAX_STATUS:
 			return None
@@ -256,7 +256,7 @@ def pacheteInstalate(cale=OPKG_STATUS):
 
 
 def licentaPachet(pachet, dosar=OPKG_INFO):
-	"""campul License: din fisierul control al pachetului instalat, sau ""."""
+	"""License: field from the installed package's control file, or ""."""
 	if not NUME_PACHET.match(pachet or ""):
 		return ""
 	try:
@@ -270,8 +270,8 @@ def licentaPachet(pachet, dosar=OPKG_INFO):
 
 
 def _felurileAcces(scripturi):
-	"""Felurile modulelor de acces din dosarul scripturilor (Components/HdsInterfeteCam.py, feluri_din_nume), sau []
-	cand dosarul nu se citeste sau modulul acela nu se poate incarca."""
+	"""Access module types from the script folder (Components/HdsInterfeteCam.py, feluri_din_nume), or []
+	when the folder is not read or that module cannot be loaded."""
 	try:
 		nume = os.listdir(scripturi)
 	except OSError:
@@ -295,9 +295,9 @@ def _felurileAcces(scripturi):
 
 
 def esteModulAcces(pachet, info=OPKG_INFO, feluri=None):
-	"""Un pachet al unui modul de acces: dupa categoria din nume (Components/HdsPachete.py, categorie_din_nume) sau
-	dupa un script al unui fel de modul (feluri, din _felurileAcces) pus de el in DOSAR_SCRIPTURI (lista fisierelor lui
-	din info/<pachet>.list are caile receptorului). Fara niciun nume de modul in cod."""
+	"""A package of an access module: by category from the name (Components/HdsPachete.py, categorie_din_nume)
+	or by a script of a module type (types, from _accessTypes) put by it in DOSAR_SCRIPTURI (list of its files from
+	info/<package>.list has receiver paths). Without any module name in the code."""
 	pachet = pachet or ""
 	try:
 		from Components.HdsPachete import categorie_din_nume
@@ -325,9 +325,9 @@ def esteModulAcces(pachet, info=OPKG_INFO, feluri=None):
 
 
 def stare(lista, eroare, build, instalate, info=OPKG_INFO, scripturi=DOSAR_SCRIPTURI):
-	"""{"stare", "build_lista", "build_acum", "pachete_noi": [{"nume", "versiune", "licenta", "acces"}]}.
-	instalate = {pachet: versiune} de acum, sau None (necitit): atunci pachetele nu se compara. acces = pachetul e al
-	unui modul de acces (esteModulAcces): pe ecran si in pagina web apare fara numele lui."""
+	"""{"state", "build_lista", "build_acum", "pachete_noi": [{"name", "version", "license", "access"}]}.
+	installed = {package: version} from now, or None (unread): then packages are not compared. access = package is an
+	access module (esteModulAcces): on screen and web page it appears without its name."""
 	rez = {"stare": STARE_BUNA, "build_lista": "", "build_acum": build or "", "pachete_noi": []}
 	if eroare or lista is None:
 		rez["stare"] = eroare or STARE_LIPSA
@@ -348,7 +348,7 @@ def stare(lista, eroare, build, instalate, info=OPKG_INFO, scripturi=DOSAR_SCRIP
 
 
 def _semn(cale):
-	"""(data, marimea) unui fisier, sau None daca lipseste: se schimba cand fisierul e scris din nou"""
+	"""(date, size) of a file, or None if missing: changes when the file is rewritten"""
 	try:
 		st = os.stat(cale)
 	except OSError:
@@ -357,8 +357,8 @@ def _semn(cale):
 
 
 class _Cititor(object):
-	"""Citirea starii (build-ul, status-ul opkg, licentele pachetelor noi) pe un fir; un singur fir deodata. Rezultatul
-	se tine cat timp status, /etc/image-version si lista.json au aceeasi data si marime (cel mult VARSTA_STARE)."""
+	"""Reading status (build, opkg status, new package licenses) on a thread; one thread at a time. Result is kept
+	as long as status, /etc/image-version and lista.json have the same date and size (at most VARSTA_STARE)."""
 
 	def __init__(self):
 		self.lacat = threading.Lock()
@@ -401,12 +401,12 @@ _cititor = _Cititor()
 
 
 def cereStare(din_nou=False, dosar=DOSAR, image_version=IMAGE_VERSION, status=OPKG_STATUS, info=OPKG_INFO):
-	"""(stare sau None, se_citeste): ultima stare citita; porneste citirea pe fir daca fisierele s-au schimbat, daca
-	lipseste sau se cere din nou. None cat timp nu s-a terminat prima citire."""
+	"""(status or None, se_citeste): last status read; starts reading on thread if files changed, if missing
+	or requested again. None as long as the first read is not finished."""
 	return _cititor.cere(dosar, image_version, status, info, din_nou)
 
 
-# ------------------------------------------------------------------ randurile listei
+# ------------------------------------------------------------------ list rows
 
 def _scurtat(text, cat):
 	text = text or ""
@@ -414,8 +414,8 @@ def _scurtat(text, cat):
 
 
 def licentaOm(expresie):
-	"""Expresia de licenta cu CLOSED si Proprietary scrise „închisă” si Commercial „comercială” (pe ecran si in pagina;
-	datele raman neschimbate)."""
+	"""License expression with CLOSED and Proprietary written as "closed" and Commercial as "commercial" (on screen and page;
+	data remains unchanged)."""
 	def cuvant(m):
 		atom = m.group(0)
 		if atom.startswith("LicenseRef-"):
@@ -429,8 +429,8 @@ def licentaOm(expresie):
 
 
 def _licentaRand(expresie, clasa):
-	"""Licenta pe randul listei: expresia pentru om, sau numele clasei cand expresia e lunga. Un pachet instalat dupa
-	construire nu are clasa (licenta e cea scrisa in pachet): expresia lui ramane intreaga (randul deruleaza)."""
+	"""License on the list row: expression for the user, or class name when the expression is long. A package installed after
+	build has no class (license is the one written in the package): its expression remains full (the row scrolls)."""
 	text = licentaOm(expresie)
 	if len(text) <= MAX_LICENTA_RAND:
 		return text
@@ -461,8 +461,8 @@ def _textePereche(r):
 
 
 def _randuriPachete(pachete_noi):
-	"""Randurile pachetelor instalate dupa construire. Un modul de acces (acces=True) apare ca "Modul de acces", fara
-	numele pachetului si nici in id (id-ul ajunge in legaturile paginii web), cu versiunea si licenta lui."""
+	"""Rows for packages installed after build. An access module (access=True) appears as "Access module", without
+	the package name and not in the id (the id goes into web page links), with its version and license."""
 	rez = []
 	module = 0
 	for p in pachete_noi or []:
@@ -488,14 +488,14 @@ def _randuriPachete(pachete_noi):
 
 
 def randuri(lista, pachete_noi=None, lb=None):
-	"""Randurile ecranului si ale paginii web: modelele OCR descarcate, retetele (alfabetic), componentele din pachetele
-	fabricantului, fonturile, listele de canale si, la sfarsit, pachetele instalate dupa construire (_randuriPachete).
-	Fiecare rand: id, fel, nume, versiune, licenta (expresia intreaga), licenta_om (aceeasi, cu cuvinte in loc de
-	CLOSED), clasa, scurt (textul randului din lista), detaliu (randul de sub lista), texte ([nume, id]), explicatie (ce
-	arata OK cand nu are texte)."""
+	"""Screen and web page lines: downloaded OCR models, recipes (alphabetical), components from manufacturer
+	packages, fonts, channel lists and, at the end, packages installed after build (_packageLines). Each line:
+	id, type, name, version, license (entire expression), licenta_om (same, with words instead of CLOSED),
+	class, short (line text from list), detail (line below list), texts ([name, id]), explanation (what OK shows
+	when it has no texts)."""
 	lb = lb or limba()
 	rez = []
-	# modelele OCR descarcate dupa construire (Components/HdsOcrModele.py): Apache-2.0, textele retetei hds-ocr-modele
+	# OCR models downloaded after build (Components/HdsOcrModele.py): Apache-2.0, hds-ocr-modele recipe texts
 	texte_modele = []
 	for r in (lista or {}).get("retete") or []:
 		if r.get("nume") == "hds-ocr-modele":
@@ -570,7 +570,7 @@ def randuri(lista, pachete_noi=None, lb=None):
 				if fel == FEL_COMPONENTA and c.get("pachet"):
 					scurt = "%s  (%s)" % (_scurt(c.get("nume") or "", "", licenta, clasa), _t("în pachetul fabricantului"))
 				elif fel == FEL_COMPONENTA:
-					# aduse de imagine, nu de fabricant (mpegts.js, decodorul wasm al paginii TV in browser)
+					# brought by the image, not the manufacturer (mpegts.js, the TV page wasm decoder in the browser)
 					scurt = _scurt(c.get("nume") or "", "", licenta, clasa)
 				else:
 					scurt = _scurt(c.get("nume") or "", "", licenta, clasa, _t("Listă:") + " ")
@@ -591,11 +591,11 @@ def cauta(randuri_lista, id_rand):
 	return None
 
 
-# ------------------------------------------------------------------ textele
+# ------------------------------------------------------------------ texts
 
 def citesteText(id_text, dosar=DOSAR):
-	"""Textul de licenta <id_text> (str), sau None daca id-ul nu e bun, lipseste, e prea mare sau e stricat.
-	id-ul se verifica strict (16 hexa, nimic dupa), deci calea ramane in dosarul textelor."""
+	"""License text <id_text> (str), or None if the id is not good, missing, too large or broken. The id is
+	strictly verified (16 hex, nothing after), so the path remains in the text folder."""
 	if not isinstance(id_text, str) or not ID_TEXT.match(id_text):
 		return None
 	cale = os.path.join(dosar, DOSAR_TEXTE, id_text + ".gz")
@@ -616,8 +616,8 @@ def citesteText(id_text, dosar=DOSAR):
 
 
 def numeText(nume):
-	"""numele unui text pentru om: textele generice SPDX (generic_GPL-2.0-only) poarta numele licentei, iar un hash
-	hexa lung din nume (comiterea sursei) se scoate"""
+	"""name of a text for the user: generic SPDX texts (generic_GPL-2.0-only) carry the license name, and a long hex
+	hash from the name (source commit) is removed"""
 	nume = nume or ""
 	if nume.startswith("generic_"):
 		nume = nume[8:]
@@ -626,12 +626,12 @@ def numeText(nume):
 
 
 def textePentru(rand):
-	"""[(nume pentru om, id)] textele unui rand, fara sa citeasca vreunul."""
+	"""[(name for user, id)] texts of a row, without reading any."""
 	return [(numeText(n), i) for n, i in _textePereche(rand)]
 
 
 def bucati(text):
-	"""Textul impartit in parti de cel mult RANDURI_PARTE randuri (cel putin o parte)."""
+	"""Text divided into parts of at most RANDURI_PARTE lines (at least one part)."""
 	randuri_text = text.split("\n")
 	parti_text = ["\n".join(randuri_text[i:i + RANDURI_PARTE]).strip("\n")
 		for i in range(0, len(randuri_text), RANDURI_PARTE)]
@@ -639,7 +639,7 @@ def bucati(text):
 
 
 def partiText(id_text, dosar=DOSAR):
-	"""Partile unui singur text (citit acum), sau [explicatia] daca textul lipseste din imagine."""
+	"""Parts of a single text (read now), or [explanation] if the text is missing from the image."""
 	text = citesteText(id_text, dosar)
 	if text is None:
 		return [_t("Textul acestei licențe lipsește din imagine.")]
@@ -647,7 +647,7 @@ def partiText(id_text, dosar=DOSAR):
 
 
 def explicatieFaraText(rand):
-	"""Ce se arata la OK pe un rand fara texte de licenta (acelasi text pe televizor si in pagina web)."""
+	"""What is shown at OK on a row without license texts (same text on TV and web page)."""
 	if rand.get("explicatie"):
 		return rand["explicatie"]
 	if rand.get("fel") == FEL_PACHET:
@@ -660,8 +660,8 @@ def explicatieFaraText(rand):
 
 
 def parti(rand, dosar=DOSAR):
-	"""Toate partile textelor unui rand: [(eticheta, text)] (probele de pe PC; ecranul citeste numai textul aratat).
-	Un rand fara texte da o singura parte cu explicatia."""
+	"""All parts of a row's texts: [(label, text)] (PC probes; screen reads only the shown text). A row without
+	texts gives a single part with the explanation."""
 	rez = []
 	for nume, id_text in textePentru(rand):
 		bucatile = partiText(id_text, dosar)
@@ -673,7 +673,7 @@ def parti(rand, dosar=DOSAR):
 
 
 def linieParte(nume, k, n, j=0, m=1):
-	"""Linia de sus a textului: care text (k din n), numele lui si partea (j din m) cand textul e impartit."""
+	"""Top line of the text: which text (k of n), its name and the part (j of m) when the text is split."""
 	if m > 1:
 		nume = "%s (%d/%d)" % (nume, j + 1, m)
 	if n > 1:
@@ -681,12 +681,12 @@ def linieParte(nume, k, n, j=0, m=1):
 	return nume
 
 
-# ------------------------------------------------------------------ textele de sus
+# ------------------------------------------------------------------ top texts
 
 def numeBuild(build):
-	"""build-ul din /etc/image-version (0, cifrele versiunii, apoi anul, luna, ziua, ora si minutul comiterii) pe
-	intelesul omului: versiunea cu puncte si data "zi.luna.an ora:minut"; altfel neschimbat. Cifrele versiunii sunt
-	una pe parte (16 cifre in tot) sau, cand o parte trece de 9, doua pe fiecare parte (19 cifre, 0.3.10)."""
+	"""build from /etc/image-version (0, version digits, then year, month, day, hour and minute of commit) in
+	human-readable format: version with dots and date "day.month.year hour:minute"; otherwise unchanged. Version digits
+	are one per part (16 digits in total) or, when a part exceeds 9, two per part (19 digits, 0.3.10)."""
 	m = re.match(r"^0(\d)(\d)(\d)(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})$", build or "") or \
 		re.match(r"^0(\d{2})(\d{2})(\d{2})(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})$", build or "")
 	if not m:
@@ -696,8 +696,8 @@ def numeBuild(build):
 
 
 def texteSus(lista, st, lb=None):
-	"""(text, detaliu): starea listei in cuvinte simple (cel mult doua randuri si la literele cele mai mari; la o lista
-	veche numai ce s-a schimbat) si adresa codului sursa (un rand)."""
+	"""(text, detail): list status in simple words (at most two rows and at the largest font sizes; for an old
+	list only what changed) and source code address (one row)."""
 	if st is not None and st.get("stare") == STARE_CITESTE:
 		return _t("Se citește lista licențelor..."), ""
 	if lista is None:
@@ -715,7 +715,7 @@ def texteSus(lista, st, lb=None):
 			parti_text.append(_t("Pachete instalate după construire: %d, la sfârșitul listei.") % noi)
 		text = " ".join(parti_text) or _t("Programele din imagine și licențele lor.")
 	else:
-		# componentele fabricantului: cele cu pachet (fara mpegts.js si decodorul wasm, aduse de imagine)
+		# manufacturer components: those with a package (excluding mpegts.js and wasm decoder, brought by the image)
 		text = _t("Programele din imagine și licențele lor. Programe: %d, componente ale fabricantului: %d, fonturi: %d.") % (
 			len(lista.get("retete") or []), len([c for c in lista.get("componente") or [] if c.get("pachet")]),
 			len(lista.get("fonturi") or []))
@@ -725,5 +725,5 @@ def texteSus(lista, st, lb=None):
 
 
 def randFaraLista():
-	"""Randul din lista cand lista licentelor lipseste sau e stricata: unde sunt licentele."""
+	"""List row when the license list is missing or broken: where the licenses are."""
 	return _t("Licențele programelor din imagine sunt și la adresa de mai sus.")

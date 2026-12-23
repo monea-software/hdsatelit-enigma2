@@ -1,22 +1,22 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Textele din tabelele DVB (nume de serviciu si de furnizor din SDT). Facut de hdsatelit.com.
+"""Texts from DVB tables (service and provider names from SDT). Made by hdsatelit.com.
 
-Un singur loc pentru detector.py si releul T2. Fara alte importuri: se incarca si ca modul simplu (releele si
-detectorul pun comun/ in sys.path) si ca parte din pachetul pluginului.
+A single place for detector.py and T2 relay. No other imports: it loads as a simple module (relays and
+detector put common/ in sys.path) and as part of the plugin package.
 
-EN 300 468 anexa A: primul octet alege tabela de caractere. Fara selector: tabela implicita (latin, aproximata
-cu latin-1). 0x01-0x0B = ISO 8859-5..15; 0x10 + 2 octeti = ISO 8859-N; 0x11 = UCS-2; 0x15 = UTF-8.
-Codurile de control 0x80-0x9F (de ex. 0x86/0x87, accentuare) se scot.
+EN 300 468 Annex A: first byte selects character table. Without selector: default table (latin, approximated
+with latin-1). 0x01-0x0B = ISO 8859-5..15; 0x10 + 2 bytes = ISO 8859-N; 0x11 = UCS-2; 0x15 = UTF-8.
+Control codes 0x80-0x9F (e.g., 0x86/0x87, accentuation) are removed.
 
-Etichetele DAB (FIG 1, numele ansamblului si al posturilor: EN 300 401, 16 octeti) au alt sistem: primii 4 biti ai
-FIG-ului aleg setul de caractere (ETSI TS 101 756, tabelul 1): 0 = setul EBU Latin complet (TS 101 756, anexa C),
-6 = UCS-2 big endian, 15 = UTF-8; un set necunoscut se citeste ca EBU Latin. In EBU Latin literele accentuate stau la
-alte coduri decat in Latin-1 (0x82 = é, 0x91 = ä, 0x99 = ü, 0xD9 = Ü), iar 0x24 e ł, nu $ (dolarul e la 0xAB).
-Codurile de control din eticheta (0x00 nul, 0x0A rand nou preferat, 0x0B sfarsitul titlului, 0x1F despartire de
-cuvant preferata) se scot.
-Merge pe Python 3 si pe Python 2.7 (acolo octetii se citesc prin bytearray, ca indexul sa dea numere).
+DAB labels (FIG 1, ensemble and station names: EN 300 401, 16 bytes) have another system: first 4 bits of the
+FIG select the character set (ETSI TS 101 756, table 1): 0 = full EBU Latin set (TS 101 756, Annex C), 6 =
+UCS-2 big endian, 15 = UTF-8; an unknown set is read as EBU Latin. In EBU Latin, accented letters are at different
+codes than in Latin-1 (0x82 = é, 0x91 = ä, 0x99 = ü, 0xD9 = Ü), and 0x24 is ł, not $ (dollar is at 0xAB).
+Control codes from the label (0x00 null, 0x0A preferred newline, 0x0B end of title, 0x1F preferred word
+break) are removed. Works
+on Python 3 and Python 2.7 (where bytes are read via bytearray so the index returns numbers).
 """
 
 _PY2 = bytes is str
@@ -28,7 +28,7 @@ def text_dvb(b):
     if not b:
         return ''
     if _PY2 and type(b) is not bytearray:
-        b = bytearray(b)                  # pe 2.7 b[0] pe str ar fi un sir si comparatia cu 0x20 ar minti tacut
+        b = bytearray(b)                  # on 2.7 b[0] on str would be a string and the comparison with 0x20 would lie silently
     cod = 'latin-1'
     x = b[0]
     if x < 0x20:
@@ -50,8 +50,8 @@ def text_dvb(b):
     return ''.join(ch for ch in t if not 0x80 <= ord(ch) <= 0x9F).strip()
 
 
-# EBU Latin (ETSI TS 101 756, anexa C): codul Unicode al fiecarui octet care nu e acelasi ca in ASCII. Randurile
-# 0x00-0x1F si 0x7B-0xFF sunt intregi; in 0x20-0x7A numai patru octeti difera de ASCII.
+# EBU Latin (ETSI TS 101 756, Annex C): Unicode code of each byte that is not the same as in ASCII. Rows
+# 0x00-0x1F and 0x7B-0xFF are integers; in 0x20-0x7A only four bytes differ from ASCII.
 _EBU_RANDURI = {
     0x00: (0, 0x118, 0x12E, 0x172, 0x102, 0x116, 0x10E, 0x218, 0x21A, 0x10A, 0, 0, 0x120, 0x139, 0x17B, 0x143),
     0x10: (0x105, 0x119, 0x12F, 0x173, 0x103, 0x117, 0x10F, 0x219, 0x21B, 0x10B, 0x147, 0x11A, 0x121, 0x13A, 0x17C, 0),
@@ -70,7 +70,7 @@ _CONTROL_DAB = (0x00, 0x0A, 0x0B, 0x1F)
 
 
 def _tabel_ebu():
-    uchr = unichr if _PY2 else chr          # noqa: F821  (unichr exista numai pe 2.7)
+    uchr = unichr if _PY2 else chr          # noqa: F821  (unichr exists only on 2.7)
     rez = []
     for x in range(256):
         rand = _EBU_RANDURI.get(x & 0xF0)
@@ -88,8 +88,8 @@ SET_EBU_LATIN, SET_UCS2, SET_UTF8 = 0, 6, 15
 
 
 def eticheta_dab(b, set_caractere=SET_EBU_LATIN):
-    """Eticheta unei FIG 1 (16 octeti) -> text, dupa setul de caractere din FIG (fig[0] >> 4). Fara spatiile si
-    nulurile de umplutura de la capete."""
+    """Label of a FIG 1 (16 bytes) -> text, according to the character set in the FIG (fig[0] >> 4). Without
+    padding spaces and nulls at the ends."""
     if not b:
         return u''
     if _PY2 and type(b) is not bytearray:

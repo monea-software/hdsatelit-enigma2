@@ -1,12 +1,8 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Rezerva de transport HTTPS pentru serviciile proprii ale receptorului.
-
-URL-urile canonice, sesiunile si verificarea pachetelor raman la apelant. Numai
-gazda transportului se schimba, dupa doua caderi consecutive, pentru cinci minute.
-Fara descoperirea unor servere din raspunsuri si fara schimbarea surselor de pe disc.
-"""
+"""Temporary HTTPS routes. The public package mirror never handles private services."""
 import http.client
+import re
 import threading
 import time
 from urllib.error import HTTPError, URLError
@@ -15,17 +11,20 @@ from urllib.request import HTTPRedirectHandler, build_opener, urlopen
 
 PRINCIPAL = 'stb.hdsatelit.com'
 REZERVA = 'r.hdsatelit.com'
+GITHUB = 'https://raw.githubusercontent.com/monea-software/hdsatelit-feed/main'
+_PUBLIC = re.compile(r'/feed/(?:public/[0-9]+\.[0-9]+\.[0-9]+|externe/feed-070)'
+                     r'(?:/[a-zA-Z0-9][a-zA-Z0-9._+~-]*){1,2}/?')
 PASTRARE_S = 300
 _stari = {}
 _lacat = threading.Lock()
-_ASISTENTA = ('', 'inregistreaza', 'stare', 'cereri', 'raspuns', 'durata', 'inchide')
+_ASISTENTA = ('', 'inregistreaza', 'stare', 'cereri', 'raspuns', 'raspuns-bucata', 'durata', 'inchide')
 
 
 def adrese_directe(gazda, port):
-    """IP de transport autorizat; identitatea HTTPS ramane REZERVA, nu IP-ul.
+    """Authorized transport IP; HTTPS identity remains the RESERVE, not the IP.
 
-    IPv6 se ia din AAAA al aceleiasi gazde. Nu inventam o adresa IPv6 si nu
-    acceptam adrese trimise de server. Certificatul este verificat la fiecare TLS.
+    IPv6 is taken from the same host's AAAA record. We do not invent an IPv6 address and do
+    not accept addresses sent by the server. The certificate is verified on every TLS connection.
     """
     if gazda != REZERVA or port != 443:
         return []
@@ -48,12 +47,30 @@ def serviciu(adresa):
     return ''
 
 
+def github(adresa):
+    """Map only plain public feed paths, never queries, credentials or other services."""
+    if serviciu(adresa) == 'feed':
+        path = urlsplit(adresa).path
+        if _PUBLIC.fullmatch(path) and adresa == 'https://' + PRINCIPAL + path:
+            return GITHUB + path
+    return ''
+
+
+def activeaza_github():
+    with _lacat:
+        _stari['github'] = (0, time.monotonic() + PASTRARE_S)
+
+
 def _rezerva(adresa):
     p = urlsplit(adresa)
     return urlunsplit((p.scheme, REZERVA, p.path, p.query, ''))
 
 
 def canonica(adresa):
+    if isinstance(adresa, str) and adresa.startswith(GITHUB + '/'):
+        tinta = 'https://' + PRINCIPAL + adresa[len(GITHUB):]
+        if github(tinta) == adresa:
+            return tinta
     try:
         p = urlsplit(adresa)
     except (ValueError, TypeError):
@@ -65,10 +82,15 @@ def canonica(adresa):
     return adresa
 
 
-def adresa(canonica):
+def adresa(canonica, permite_github=True):
     cheie = serviciu(canonica)
     with _lacat:
         pana = _stari.get(cheie, (0, 0))[1] if cheie else 0
+        oglinda = _stari.get('github', (0, 0))[1]
+    if permite_github and cheie == 'feed' and oglinda > time.monotonic():
+        tinta = github(canonica)
+        if tinta:
+            return tinta
     return _rezerva(canonica) if pana > time.monotonic() else canonica
 
 
@@ -102,35 +124,48 @@ def _exceptie_retea(e):
 
 
 def _rezervaCazuta(canonica):
-    # O rezerva inca neactivata sau indisponibila nu tine receptorul departe de
-    # principal cinci minute. Urmatoarea cerere normala probeaza iar principalul.
+    # An inactive or unavailable reserve does not keep the receiver away from the
+    # primary for five minutes. The next normal request probes the primary again.
     with _lacat:
         cheie = serviciu(canonica)
+        if cheie == 'feed':
+            _stari.pop('github', None)
         n, _pana = _stari.get(cheie, (0, 0))
         _stari[cheie] = (n, 0)
 
 
-def _peRezerva(canonica, operatie, esec):
+def _peRezerva(canonica, tinta, operatie, esec, oglinda):
     try:
-        rezultat = operatie(_rezerva(canonica))
+        rezultat = operatie(tinta)
     except Exception as e:
-        if _exceptie_retea(e) or isinstance(e, HTTPError) and e.code == 404:
-            _rezervaCazuta(canonica)
-        raise
-    if esec is not None and esec(rezultat):
+        if not (_exceptie_retea(e) or isinstance(e, HTTPError) and e.code == 404):
+            raise
         _rezervaCazuta(canonica)
+        if not oglinda or tinta != _rezerva(canonica):
+            raise
+    else:
+        if esec is None or not esec(rezultat):
+            return rezultat
+        _rezervaCazuta(canonica)
+        if not oglinda or tinta != _rezerva(canonica):
+            return rezultat
+    # Only public GETs opt in. Repeat the entire transfer, never an install or POST.
+    rezultat = operatie(oglinda)
+    if esec is None or not esec(rezultat):
+        activeaza_github()
     return rezultat
 
 
-def executa(canonica, operatie, esec=None, repetabil=True, confirma=True):
-    """Ruleaza operatia INTREAGA. Un POST ambiguu nu se retrimite in acelasi apel.
+def executa(canonica, operatie, esec=None, repetabil=True, confirma=True, public=False):
+    """Run the ENTIRE operation. An ambiguous POST is not retransmitted in the same call.
 
-    Apelantul inchide raspunsul inainte de revenire si reface fisierul partial la
-    fiecare incercare. Erorile de semnatura/suma sunt verificate DUPA transport.
+    The caller closes the response before returning and recreates the partial file
+    on every attempt. Signature/checksum errors are verified AFTER transport.
     """
-    tinta = adresa(canonica)
+    oglinda = github(canonica) if public and repetabil else ''
+    tinta = adresa(canonica, bool(oglinda))
     if tinta != canonica:
-        return _peRezerva(canonica, operatie, esec)
+        return _peRezerva(canonica, tinta, operatie, esec, oglinda)
     try:
         rezultat = operatie(tinta)
     except Exception as e:
@@ -140,21 +175,23 @@ def executa(canonica, operatie, esec=None, repetabil=True, confirma=True):
             reusit(canonica)
             raise
         ratat(canonica)
-        if repetabil and adresa(canonica) != canonica:
-            return _peRezerva(canonica, operatie, esec)
+        tinta = adresa(canonica, bool(oglinda))
+        if repetabil and tinta != canonica:
+            return _peRezerva(canonica, tinta, operatie, esec, oglinda)
         raise
     if tinta == canonica and serviciu(canonica):
         if esec is not None and esec(rezultat):
             ratat(canonica)
-            if repetabil and adresa(canonica) != canonica:
-                return _peRezerva(canonica, operatie, esec)
+            tinta = adresa(canonica, bool(oglinda))
+            if repetabil and tinta != canonica:
+                return _peRezerva(canonica, tinta, operatie, esec, oglinda)
         elif confirma:
             reusit(canonica)
     return rezultat
 
 
 def verifica_lungime(raspuns, cititi, plafon):
-    """Citirea cu limita nu ridica mereu IncompleteRead la EOF prematur."""
+    """Limited reading does not always raise IncompleteRead on premature EOF."""
     antete = getattr(raspuns, 'headers', None)
     lungime = antete.get('Content-Length') if antete is not None else None
     try:
@@ -166,6 +203,8 @@ def verifica_lungime(raspuns, cititi, plafon):
 
 
 def redirect_permis(vechi, nou):
+    if vechi.startswith(GITHUB + '/'):
+        return False
     p, q = urlsplit(vechi), urlsplit(nou)
     if p.hostname not in (PRINCIPAL, REZERVA):
         return True
@@ -181,7 +220,12 @@ class _Redirect(HTTPRedirectHandler):
 
 
 def deschide(cerere, timeout, opener=urlopen):
-    # Injectia din probe ramane; in productie contextul TLS este cel verificat implicit.
+    if cerere.full_url.startswith(GITHUB + '/'):
+        # Drop installation counters and any host-specific authentication.
+        from urllib.request import Request
+        cerere = Request(cerere.full_url, headers={k: v for k, v in cerere.header_items()
+                          if k.lower() in ('user-agent', 'accept', 'cache-control')})
+    # Probe injection remains; in production, the TLS context is the one verified by default.
     if opener is not urlopen:
         return opener(cerere, timeout=timeout)
     return build_opener(_Redirect()).open(cerere, timeout=timeout)

@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from Components.Language import language
 from Components.PluginComponent import plugins
 from Components.PluginList import *
@@ -30,7 +30,7 @@ class PluginDownloadBrowser(HdsExtensii):
 	REMOVE = 1
 
 	def __init__(self, session, type=0, needupdate=True, skin_name=None, *argumente, **numite):
-		# needupdate si skin_name: pluginurile altora le dau ca in celelalte imagini; lista se reface oricum, tema e a noastra
+		# needupdate and skin_name: others' plugins give them as in other images; the list is rebuilt anyway, the theme is ours
 		HdsExtensii.__init__(self, session, fila='disponibile' if type == self.DOWNLOAD else 'instalate')
 
 
@@ -41,8 +41,8 @@ from Screens.Screen import ScreenSummary  # noqa: E402
 
 
 class PluginBrowserSummary(ScreenSummary):
-	"""Ecranul mic (afisajul din fata) al listei de pluginuri, cum il cer pluginurile din alte imagini (createSummary):
-	numele si descrierea randului ales, in entry si value; parintele le trimite prin onChangedEntry(nume, descriere)."""
+	"""Small screen (front display) of the plugin list, as requested by plugins from other images (createSummary): name and
+	description of the selected row, in entry and value; the parent sends them through onChangedEntry(name, description)."""
 	def __init__(self, session, parent):
 		from Components.Sources.StaticText import StaticText
 		ScreenSummary.__init__(self, session, parent=parent)

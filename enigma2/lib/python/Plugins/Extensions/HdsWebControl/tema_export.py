@@ -2,63 +2,63 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# tema_export.py: culorile si stilul interfetei receptorului, scrise intr-un fisier CSS mic si stabil, pentru celelalte
-# interfete web de pe receptor (intai OSCam Retuned, pe portul lui, care il serveste la /receiver-theme.css).
-# Cererea lui Eduard (11.11.2026, 20:00): „Tema sa urmeze tema receptorului, in primul rand cu culorile receptorului:
-# daca se schimba culorile in receptor sau alte stiluri, se schimba si in tema OSCam Retuned.”
+# tema_export.py: receiver interface colors and style, written in a small and stable CSS file, for other web
+# interfaces on the receiver (first OSCam Retuned, on its port, which serves it at /receiver-theme.css).
+# Eduard request (11.11.2026, 20:00): "Theme to follow the receiver theme, primarily with receiver colors: if colors
+# or other styles change in the receiver, they also change in the OSCam Retuned theme."
 #
-# FISIERUL: /etc/enigma2/hds-tema-web.css, numai ASCII, un singur bloc :root{...} cu variabile CSS (contractul de mai jos;
-# numele nu se schimba, se pot adauga altele). Il scrie numai acest modul, atomic (fisier.nou + os.replace) si numai cand
-# continutul difera, deci data lui se schimba numai cand se schimba culorile.
+# FILE: /etc/enigma2/hds-tema-web.css, ASCII only, a single :root{...} block with CSS variables (contract below;
+# names do not change, others can be added). Only this module writes it, atomically (new_file + os.replace) and
+# only when content differs, so its date changes only when colors change.
 #
-# DE UNDE VIN (aceleasi culori ca interfata web a receptorului, motorul din cadru_web.py, nimic calculat de doua ori):
-# - culorile: implicitele de pe receptor ale interfetei web (cadru_web.implicite(): config.plugins.hdswebcontrol.culori_web,
-#   implicit „Ca pe televizor” = blocul <colors> din HDSatelit/skin.xml, pe care HdsSkinSetari il rescrie pe loc cand omul
-#   alege paleta pe televizor; sau paleta pusa implicita pe receptor din web, palete.txt + paleta.deriva);
-# - tema web Clasic / Pro (config.plugins.hdswebcontrol.tema_web): suprafetele (cadru_web.variabile) si coltii;
-# - modul luminos / intunecat: dupa panoul paletei (aceeasi regula ca cadru_web: luminanta > 0,35 = luminos);
-# - fontul interfetei web (Open Sans, al skinului).
-# NU intra: alegerea proprie a unui browser (cookie-urile hds_tema / hds_culori: OSCam urmeaza receptorul, nu un
-# browser), tema de pe televizor Clasic / Pro si „Aspectul meniului” (lista / dale), care schimba numai asezarea pe TV.
+# WHERE THEY COME FROM (same colors as receiver web interface, engine in cadru_web.py, nothing calculated twice):
+# - colors: the web interface defaults on the receiver (cadru_web.defaults(): config.plugins.hdswebcontrol.culori_web, default "As
+#   on TV" = the <colors> block in HDSatelit/skin.xml, which HdsSkinSetari overwrites on the spot when the user chooses the
+#   palette on the TV; or the palette set as default on the receiver from the web, palete.txt + paleta.deriva);
+# - web theme Classic / Pro (config.plugins.hdswebcontrol.tema_web): surfaces (cadru_web.variables) and corners;
+# - light / dark mode: according to the palette panel (same rule as cadru_web: luminance > 0,35 = light);
+# - web interface font (Open Sans, of the skin).
+# NOT included: browser's own choice (hds_tema / hds_culori cookies: OSCam follows the receiver, not
+# a browser), TV theme Classic / Pro and "Menu layout" (list / tiles), which only change the layout on TV.
 #
-# CAND SE RESCRIE (omul nu apasa nimic): la pornirea interfetei web (plugin.porneste), cand se schimba tema sau culorile
-# implicite din web (notificari pe cele doua setari) si cand se rescrie skin.xml sau palete.txt (alegerea paletei pe
-# televizor scrie skin.xml pe loc, iar repornirea interfetei e lasata pe mai tarziu): o privire la 30 s la data celor
-# doua fisiere si la cele doua setari, fara nimic altceva.
+# WHEN IT IS REWRITTEN (human presses nothing): at web interface startup (plugin.start), when theme or default web
+# colors change (notifications on the two settings) and when skin.xml or palete.txt is rewritten (palette choice
+# on TV writes skin.xml on the spot, and interface restart is left for later): a look at 30 s at the date of the
+# two files and the two settings, with nothing else.
 #
-# CONTRACTUL (variabilele din :root):
-#   --mod (light|dark), --tema (clasic|pro), --paleta (id-ul alegerii), color-scheme
-#   suprafete: --fundal --panou --panou-2 --rand --camp --buton --buton-peste --chenar --dezactivat --antet --meniu-fundal
-#              --ales --marca-fond --bine-fond --rau-fond
-#   texte:     --text --text-2 --text-slab --legatura --marca --ales-text --bine --atentie --rau --chihlimbar
-#   pline:     --accent (fond pentru text alb, --pe-accent) --rosu --verde --albastru --galben --bine-plin --atentie-plin
-#              --rau-plin
-#   pentru modul celalalt (cand omul forteaza luminos pe un receptor intunecat sau invers): --accent-pe-luminos,
-#              --accent-pe-intunecat (accentul ca text, cu contrast AA pe o pagina alba / pe una bleumarin)
-#   stil:      --raza (butoane, campuri), --raza-card (panouri, tabele), --font
-# Contrastul AA al perechilor text / fond e cel impus de cadru_web.variabile (PERECHI).
+# CONTRACT (variables in :root): --mod
+#   (light|dark), --theme (classic|pro), --palette (choice id), surface color-scheme:
+#   --background --panel --panel-2 --row --field --button --button-hover --border --disabled --header --menu-background
+#              --selected --mark-bg --good-bg --bad-bg
+#   texts: --text --text-2 --text-dim --link --mark --selected-text --good --warning --bad --amber fills:
+#   --accent (bg for white text, --on-accent) --red --green --blue --yellow --good-fill --warning-fill --bad-fill
+#              for the
+#   other mode (when human forces light on a dark receiver or vice versa): --accent-on-light, --accent-on-dark
+#              (accent as text, with AA contrast on a white page / on a navy one) style: --radius
+#   (buttons, fields), --radius-card (panels, tables), --font AA contrast
+# of text / background pairs is the one imposed by cadru_web.variables (PAIRS).
 #
-# Modulul nu importa nimic din enigma2 la incarcare: probele de pe PC dau caile si setarile.
+# The module imports nothing from enigma2 on load: PC probes provide paths and settings.
 
 import os
 
 try:
 	from . import cadru_web as C
-except (ImportError, ValueError):  # probele de pe PC il incarca fara pachet
+except (ImportError, ValueError):  # PC tests load it without package
 	import cadru_web as C
 
 CALE = "/etc/enigma2/hds-tema-web.css"
 INTERVAL_MS = 30000
-MARIME_MAX = 16384  # aceeasi margine ca in OSCam (un fisier mai mare nu se serveste)
+MARIME_MAX = 16384  # same margin as in OSCam (a larger file is not served)
 
 RAZE = {"pro": ("8px", "12px"), "clasic": ("4px", "4px")}
 FONT = '"Open Sans",system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif'
 
-# pagina alba / bleumarin a temei OSCam Retuned (luminoasa: #F3F5FA, panouri albe; intunecata: #0B1020, #10162A, #161E38)
+# white / navy theme page of OSCam Retuned (light: #F3F5FA, white panels; dark: #0B1020, #10162A, #161E38)
 FONDURI_LUMINOASE = ("#ffffff", "#f3f5fa", "#f1f5f9", "#f8fafc")
 FONDURI_INTUNECATE = ("#0b1020", "#10162a", "#161e38")
 
-# (nume in fisier, variabila din cadru_web.variabile)
+# (name in file, variable from cadru_web.variables)
 DIN_VARIABILE = (
 	("--fundal", "--fundal"), ("--panou", "--panou"), ("--panou-2", "--panou-2"), ("--rand", "--rand"),
 	("--camp", "--camp"), ("--buton", "--buton"), ("--buton-peste", "--buton-peste"), ("--chenar", "--bordura"),
@@ -80,7 +80,7 @@ def _jurnal(text):
 
 
 def alegere():
-	"""(tema, id_culori, culori) implicite de pe receptor; culorile skinului cand alegerea nu se mai gaseste."""
+	"""(theme, id_culori, colors) defaults from the receiver; skin colors when the choice is no longer found."""
 	tema, pid = C.implicite()
 	c = C.culoriPaleta(pid)
 	if c is None:
@@ -89,7 +89,7 @@ def alegere():
 
 
 def continut(tema, pid, c):
-	"""Textul fisierului pentru tema web, id-ul culorilor si culorile date (cheile din cadru_web.CULORI_IMPLICITE)."""
+	"""Web theme file text, color ID and given colors (keys from cadru_web.CULORI_IMPLICITE)."""
 	if tema not in C.TEME:
 		tema = C.TEMA_IMPLICITA
 	if not C._RE_ID_PALETA.match(pid or ""):
@@ -115,7 +115,7 @@ def continut(tema, pid, c):
 
 
 def scrie(cale=None):
-	"""Scrie fisierul cu alegerea de acum, numai daca difera. True = scris, False = era la zi sau n-a mers."""
+	"""Writes the file with the current choice, only if it differs. True = written, False = was up to date or failed."""
 	cale = cale or CALE
 	try:
 		text = continut(*alegere())
@@ -156,7 +156,7 @@ def _mtime(cale):
 
 
 def semn():
-	"""Ce poate schimba fisierul: data lui skin.xml si palete.txt si cele doua setari web."""
+	"""What the file can change: the date of skin.xml and palete.txt and the two web settings."""
 	s = C._configWeb()
 	valori = ()
 	if s is not None:
@@ -186,11 +186,11 @@ def _laSchimbare(_element=None):
 
 
 def porneste(cale=None):
-	"""Scrie fisierul acum si il tine la zi (notificari pe setarile web si privirea la 30 s). O singura data."""
+	"""Writes the file now and keeps it up to date (notifications on web settings and looking at 30 s). Only once."""
 	_STARE["cale"] = cale
 	_verifica()
 	if _STARE.get("pornit"):
-		return  # WHERE_SESSIONSTART poate veni de doua ori: notificarile si ceasul o singura data
+		return  # WHERE_SESSIONSTART can come twice: notifications and clock only once
 	_STARE["pornit"] = True
 	s = C._configWeb()
 	if s is not None:
@@ -207,6 +207,6 @@ def porneste(cale=None):
 		except AttributeError:
 			ceas.timeout.get().append(_verifica)
 		ceas.start(INTERVAL_MS, False)
-		_STARE["ceas"] = ceas  # tinut aici: fara referinta, GC il culege si nu mai bate
+		_STARE["ceas"] = ceas  # kept here: no reference, GC collects it and it doesn't crash
 	except Exception as eroare:
 		_jurnal("ceasul: %s" % eroare)

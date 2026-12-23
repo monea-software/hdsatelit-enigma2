@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Ferestrele DAB+ si DVB-T2 din satelit, deschise din scaner (Screens/ScanerSatelit.py) sau din meniu.
+"""DAB+ and DVB-T2 satellite windows, opened from scanner (Screens/ScanerSatelit.py) or menu.
 
-Fereastra principala (Hds/DabT2/ecrane.py, EcranPrincipal) cere controlorul profilului, nu doar sesiunea. Aceste doua
-clase il iau din Hds/DabT2/imagine.py (acelasi obiect pe tot procesul, cel pus in extensiile de zap), deci se deschid
-cu session.open ca orice ecran. Numele claselor raman cele folosite de scaner, de Components/HdsLnbAplicare.py si de
-probe.
+Main window (Hds/DabT2/ecrane.py, EcranPrincipal) requires the profile controller, not just the session. These two classes
+get it from Hds/DabT2/imagine.py (the same object for the entire process, the one placed in zap extensions), so they open
+with session.open like any screen. Class names remain those used by the scanner, Components/HdsLnbAplicare.py, and
+probes.
 """
 from Hds.DabT2.ecrane import EcranPrincipal
 

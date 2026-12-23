@@ -2,38 +2,38 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsCaruselDemux.py: caruselul DSM-CC al canalului redat, citit din demux-ul receptorului pe un fir separat.
-# Components/HdsCarusel.py face restul (modulele, BIOP, arborele pe disc); aici sunt numai filtrele si bucla.
+# HdsCaruselDemux.py: DSM-CC carousel of the played channel, read from the receiver demux on a separate thread.
+# Components/HdsCarusel.py does the rest (modules, BIOP, tree on disk); here are only the filters and the loop.
 #
-# Filtrele: numai filtre de SECTIUNI (DMX_SET_FILTER, prin HdsAnalizaFlux.SursaDemux, ca analiza fluxului), cate unul
-# pe pista, fara table_id (pe pistele de carusel vin numai 0x3B, 0x3C si 0x3D; altceva se arunca in Python), fara
-# DMX_CHECK_CRC (aceeasi forma ca filtrele de masura ale analizei fluxului, folosite pe receptor; CRC-ul il verifica
-# HdsCarusel in Python, prin zlib) si cu un tampon de TAMPON octeti. Niciodata filtre PES
-# sau TS (DMX_OUT_TAP, dvr): pe HiSilicon un filtru pe un PID pe care il foloseste televizorul se leaga de canalul
-# gasit pe acel PID, iar un filtru de alt fel poate lasa canalul legat de el (vezi lib/dvb/hdspazademux.h). Toate
-# filtrele se inchid (DMX_STOP, close) in finally: la oprire, la o eroare, la sfarsitul firului.
+# Filters: only SECTION filters (DMX_SET_FILTER, via HdsAnalizaFlux.SursaDemux, like stream analysis), one per track,
+# without table_id (only 0x3B, 0x3C and 0x3D arrive on carousel tracks; anything else is discarded in Python),
+# without DMX_CHECK_CRC (same shape as analysis measurement filters, used on the receiver; CRC is verified by
+# HdsCarusel in Python, via zlib) and with a BUFFER byte buffer. Never PES or TS filters
+# (DMX_OUT_TAP, dvr): on HiSilicon a filter on a PID used by the TV is linked to the channel found on that PID,
+# and a different type of filter might leave the channel linked to it (see lib/dvb/hdspazademux.h). All filters
+# are closed (DMX_STOP, close) in finally: on stop, on error, at the end of the thread.
 #
-# Pistele: intai pista DSI-ului (component_tag-ul transportului din AIT -> PID, HdsCarusel.pid_dsi) si pistele date in
-# plus (de pilda pista evenimentelor de flux); dupa DII, pistele modulelor (tap-urile BIOP_OBJECT_USE,
-# HdsCarusel.piste_module), cel mult MAX_FILTRE filtre deodata (HbbTV cere cel putin 3 piste pe carusel si una pentru
-# evenimente, ETSI TS 102 796 cap. 10.2.1).
+# Tracks: first the DSI track (transport component_tag from AIT -> PID, HdsCarusel.pid_dsi) and additional tracks
+# (e.g., stream events track); after DII, module tracks (taps BIOP_OBJECT_USE, HdsCarusel.piste_module),
+# at most MAX_FILTRE filters at once (HbbTV requires at least 3 tracks on the carousel and one for
+# events, ETSI TS 102 796 ch. 10.2.1).
 #
-# PMT-ul (pmt = (PID-ul PMT, SID, aplicatia din AIT), cand pista DSI-ului nu se da): citit tot pe firul cititorului,
-# inaintea pistelor caruselului, cu un singur filtru de sectiuni (0x02, extensia = SID, cu DMX_CHECK_CRC: forma
-# SarcinaTabel a analizei fluxului, folosita pe receptor), cel mult TERMEN_PMT_S, inchis inainte de restul; din el
-# harta pistelor (HdsCarusel.harta_pmt) si pista DSI-ului aplicatiei (HdsCarusel.pid_dsi). Fara PMT sau fara pista:
-# FAZA_FARA cu "motiv" ("pmt", "pista"), fara niciun alt filtru.
+# PMT (pmt = (PMT PID, SID, application from AIT), when the DSI track is not given): read entirely on the reader thread,
+# before carousel tracks, with a single section filter (0x02, extension = SID, with DMX_CHECK_CRC: SarcinaTabel
+# shape of stream analysis, used on the receiver), at most TERMEN_PMT_S, closed before the rest; from it the track
+# map (HdsCarusel.harta_pmt) and the application DSI track (HdsCarusel.pid_dsi). Without PMT or without track: FAZA_FARA
+# with "reason" ("pmt", "track"), without any other filter.
 #
-# Arborele se scrie in `dosar` (HdsCarusel.scrie_arbore, cu dosar + ".json" alaturi) cand caruselul s-a schimbat: pe loc
-# cand e complet, altfel cel mult o data la SCRIERE_MIN_S. la_schimbare(stare) se cheama atunci DE PE FIRUL
-# CITITORULUI: cine il leaga de enigma2 il trece pe firul principal (eTimer), nu atinge ecranul de aici.
+# The tree is written to `dosar` (HdsCarusel.scrie_arbore, with folder + ".json" alongside) when the carousel has changed: on the
+# spot when complete, otherwise at most once every SCRIERE_MIN_S. la_schimbare(status) is called then FROM THE READER
+# THREAD: whoever links it to enigma2 moves it to the main thread (eTimer), does not touch the screen from here.
 #
-# Starea (stare(), de pe orice fir): "faza" (FAZA_PMT cat se citeste PMT-ul, FAZA_ASTEPT pana la DSI, FAZA_MODULE cat
-# lipsesc module, FAZA_GATA cand arborele e complet, FAZA_FARA cand niciun DSI nu a venit in TERMEN_DSI_S, FAZA_EROARE),
-# modulele gata din cate, fisierele scrise, octetii tinuti, sectiunile primite si cele cu CRC gresit, "prea_mare"
-# (un modul sau caruselul peste limitele din HdsCarusel), depasirile tamponului, filtrele deschise, ultimele erori.
+# Status (status(), from any thread): "phase" (FAZA_PMT while PMT is read, FAZA_ASTEPT until DSI, FAZA_MODULE while
+# modules are missing, FAZA_GATA when the tree is complete, FAZA_FARA when no DSI has arrived in TERMEN_DSI_S,
+# FAZA_EROARE), modules ready out of total, files written, bytes held, sections received and those with bad CRC,
+# "prea_mare" (a module or carousel over limits from HdsCarusel), buffer overflows, open filters, last errors.
 #
-# Neprobat pe receptor; pe PC se probeaza cu o sursa falsa si un ceas fals (test_hbbtv_carusel.py).
+# Not tested on receiver; on PC it is tested with a fake source and a fake clock (test_hbbtv_carusel.py).
 
 from __future__ import absolute_import
 
@@ -42,17 +42,17 @@ import threading
 try:
 	from Components import HdsAnalizaFlux as A
 	from Components import HdsCarusel as C
-except ImportError:  # pe PC: dosarul modulelor e in sys.path
+except ImportError:  # on PC: module folder is in sys.path
 	import HdsAnalizaFlux as A
 	import HdsCarusel as C
 
-POLL_MS = 100              # un pas al buclei; oprirea ceruta se vede cel tarziu dupa atat
-TAMPON = 1024 * 1024       # tamponul unui filtru (DMX_SET_BUFFER_SIZE)
-MAX_FILTRE = 4             # filtrele deschise deodata
-MAX_CITIRI = 256           # citiri pe filtru intr-un pas
-SCRIERE_MIN_S = 2.0        # un arbore incomplet se scrie cel mult o data la atat
-TERMEN_DSI_S = 20.0        # fara DSI in atat: caruselul nu vine (pista gresita, criptata sau semnal slab)
-TERMEN_PMT_S = 3.0         # PMT-ul serviciului (o sectiune), cand pista DSI-ului se afla aici
+POLL_MS = 100              # one loop step; stop request is detected at latest after this
+TAMPON = 1024 * 1024       # filter buffer (DMX_SET_BUFFER_SIZE)
+MAX_FILTRE = 4             # filters open at once
+MAX_CITIRI = 256           # reads per filter in one step
+SCRIERE_MIN_S = 2.0        # an incomplete tree is written at most once every this
+TERMEN_DSI_S = 20.0        # no DSI within this: carousel is not arriving (wrong track, encrypted, or weak signal)
+TERMEN_PMT_S = 3.0         # Service PMT (one section), when DSI track is found here
 TAMPON_PMT = 64 * 1024
 
 FAZA_ASTEPT, FAZA_MODULE, FAZA_GATA, FAZA_FARA, FAZA_EROARE = "astept", "module", "gata", "fara_carusel", "eroare"
@@ -64,12 +64,12 @@ def _jurnal(text):
 
 
 class CititorCarusel(object):
-	"""Caruselul unui serviciu, citit pe un fir separat din demux-ul `demux` al adaptorului 0.
+	"""Service carousel, read on a separate thread from the `demux` of adapter 0.
 
-	pid_dsi: pista DSI-ului; harta: HdsCarusel.harta_pmt(PMT) pentru pistele modulelor (None: numai pista DSI-ului);
-	dosar: unde se scrie arborele; piste_in_plus: alte piste citite de la inceput (evenimentele de flux); pmt: (PID-ul
-	PMT, SID, aplicatia din AIT) cand pid_dsi e None (PMT-ul se citeste pe fir, vezi antetul). sursa, ceas si carusel
-	se dau in probe (implicit: HdsAnalizaFlux.SursaDemux(demux), ceasul monoton, un HdsCarusel.Carusel nou)."""
+	pid_dsi: DSI track; map: HdsCarusel.harta_pmt(PMT) for module tracks (None: only DSI track); folder: where the
+	tree is written; piste_in_plus: other tracks read from the beginning (stream events); pmt: (PMT PID, SID, application
+	from AIT) when pid_dsi is None (PMT is read on thread, see header). source, clock and carousel are provided
+	in tests (default: HdsAnalizaFlux.SursaDemux(demux), monotonic clock, a HdsCarusel.New carousel)."""
 
 	def __init__(self, demux, pid_dsi, dosar, harta=None, la_schimbare=None, piste_in_plus=(), sursa=None, ceas=None,
 			carusel=None, pmt=None):
@@ -95,10 +95,10 @@ class CititorCarusel(object):
 			"fisiere": 0, "complet": False, "octeti": 0, "depasiri": 0, "filtre": 0, "sectiuni": 0, "crc": 0,
 			"prea_mare": False, "motiv": "", "erori": [], "lipsa": [], "dosar": dosar, "ruleaza": False}
 
-	# ------------------------------------------------ de pe firul enigma2
+	# ------------------------------------------------ from thread enigma2
 
 	def porneste(self):
-		"""Porneste firul. False daca a pornit deja."""
+		"""Starts the thread. False if already started."""
 		if self.fir is not None:
 			return False
 		self.fir = threading.Thread(target=self.ruleaza, name="HdsCarusel")
@@ -107,7 +107,7 @@ class CititorCarusel(object):
 		return True
 
 	def opreste(self, asteapta_s=1.0):
-		"""Cere oprirea; asteapta firul cel mult asteapta_s (filtrele se inchid in finally, cel tarziu dupa un pas)."""
+		"""Requests shutdown; waits for the thread at most asteapta_s (filters are closed in finally, at the latest after one step)."""
 		self.oprit.set()
 		f = self.fir
 		if f is not None and f is not threading.current_thread():
@@ -120,7 +120,7 @@ class CititorCarusel(object):
 			d["lipsa"] = list(d["lipsa"])
 			return d
 
-	# ------------------------------------------------ pe firul cititorului
+	# ------------------------------------------------ on reader thread
 
 	def _pune(self, **k):
 		with self.zavor:
@@ -163,7 +163,7 @@ class CititorCarusel(object):
 			return
 		arb = car.arbore()
 		if not arb["complet"] and self.ultima_scriere is not None and acum - self.ultima_scriere < SCRIERE_MIN_S:
-			self._incomplet_la = car.versiune    # acelasi arbore incomplet nu se mai socoteste pana trece timpul
+			self._incomplet_la = car.versiune    # the same incomplete tree is not counted again until time passes
 			return
 		scrise, erori = C.scrie_arbore(arb, self.dosar)
 		C.scrie_json(self.dosar + ".json", C.manifest(car, arb, {"pid_dsi": self.pid_dsi, "erori_disc": erori}))
@@ -189,7 +189,7 @@ class CititorCarusel(object):
 		self._pune(**k)
 
 	def _citestePmt(self, inceput, durata_s):
-		"""PMT-ul serviciului -> harta si pista DSI-ului aplicatiei (vezi antetul). -> True cand pista e aflata."""
+		"""Service PMT -> map and application DSI track (see header). -> True when track is found."""
 		pid_pmt, sid, aplicatie = self.pmt
 		harta, rest = None, b""
 		fd = self.sursa.sectiuni(pid_pmt, tid=0x02, ext=sid, crc=True, tampon=TAMPON_PMT)
@@ -230,7 +230,7 @@ class CititorCarusel(object):
 		return True
 
 	def ruleaza(self, durata_s=None):
-		"""Bucla cititorului, pana la opreste() (sau, in probe, pana trec durata_s secunde pe ceasul dat)."""
+		"""Reader loop, until stop() (or, in tests, until durata_s seconds pass on the given clock)."""
 		inceput = self.ceas()
 		self._pune(ruleaza=True)
 		try:

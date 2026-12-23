@@ -1,22 +1,22 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Ajutoare comune care merg la fel pe Python 3 si pe Python 2.7 (imagini vechi). Facut de hdsatelit.com.
+"""Common helpers that work the same on Python 3 and Python 2.7 (old images). Made by hdsatelit.com.
 
-Doar biblioteca standard, fara alte importuri din plugin, ca modulul sa poata fi incarcat si de scripturile care
-ruleaza singure (paznicul, releele).
+Standard library only, no other plugin imports, so the module can be loaded by standalone
+scripts (watchdog, relays).
 """
 import os
 import time
 
 
 def inlocuieste(sursa, tinta):
-    """Muta atomic `sursa` peste `tinta` (os.replace pe Python 3; pe Python 2.7 os.rename, atomic pe Linux)."""
+    """Atomically move `sursa` over `tinta` (os.replace on Python 3; on Python 2.7 os.rename, atomic on Linux)."""
     f = getattr(os, 'replace', None)
     if f is not None:
         f(sursa, tinta)
     elif os.name == 'nt' and os.path.exists(tinta):
-        # doar probele pe PC cu Python 2.7: pe Windows os.rename nu scrie peste un fisier existent
+        # only PC tests with Python 2.7: on Windows os.rename does not overwrite an existing file
         os.remove(tinta)
         os.rename(sursa, tinta)
     else:
@@ -24,7 +24,7 @@ def inlocuieste(sursa, tinta):
 
 
 def monoton():
-    """Secunde dintr-un ceas care nu sare cu ora sistemului (time.monotonic pe Python 3)."""
+    """Seconds from a clock that does not jump with system time (time.monotonic on Python 3)."""
     f = getattr(time, 'monotonic', None)
     if f is not None:
         return f()
@@ -35,18 +35,18 @@ def monoton():
         return time.time()
 
 
-# ---------------------------------------------------------------- semnalele enigma2 (liste sau obiecte)
-# Pe cele mai multe imagini semnalele (eTimer.callback, eConsoleAppContainer.appClosed / dataAvail / stderrAvail /
-# stdoutAvail) sunt liste Python: append / remove. Pe imaginile cu semnale-obiect ele au .connect(fn), care
-# intoarce un obiect de legatura; legatura traieste DOAR cat traieste acel obiect (daca nu e pastrat, callback-ul nu
-# mai vine niciodata, fara nicio eroare). Acolo eTimer nu are .callback, doar .timeout.
-# Deci: orice legatura intoarce un „manier", iar proprietarul (obiectul care tine timerul sau containerul) il pastreaza
-# cat vrea sa primeasca apeluri si il da la deconecteaza() cand nu mai vrea.
+# ---------------------------------------------------------------- enigma2 signals (lists or objects) On
+# most images the signals (eTimer.callback, eConsoleAppContainer.appClosed / dataAvail / stderrAvail / stdoutAvail)
+# are Python lists: append / remove. On images with signal-objects they have .connect(fn), which returns a
+# connection object; the connection lives ONLY as long as that object lives (if not kept, the callback never comes
+# again, without any error). There eTimer has no .callback, only .timeout. So: any
+# connection returns a "handle", and the owner (the object holding the timer or container) keeps it as long as it wants
+# to receive calls and gives it to disconnect() when it no longer wants to.
 
 def conecteaza(semnal, fn):
-    """Leaga fn la un semnal enigma2. -> manierul, de pastrat de proprietar.
-    Lista Python (cele mai multe imagini): append, manierul e (lista, fn).
-    Obiect cu connect (semnale-obiect): manierul e obiectul de legatura intors de connect."""
+    """Connect fn to an enigma2 signal. -> handler, to be kept by owner.
+    Python list (most images): append, handler is (list, fn). Object
+    with connect (signal-objects): handler is the link object returned by connect."""
     if hasattr(semnal, 'append'):
         semnal.append(fn)
         return (semnal, fn)
@@ -54,8 +54,8 @@ def conecteaza(semnal, fn):
 
 
 def conecteaza_timer(timer, fn):
-    """Leaga fn la un eTimer. Unde exista lista .callback, ea se foloseste; altfel .timeout.connect
-    (semnale-obiect). -> manierul, de pastrat de proprietar."""
+    """Connect fn to an eTimer. Where .callback list exists, it is used; otherwise .timeout.connect
+    (signal-objects). -> handler, to be kept by owner."""
     lista = getattr(timer, 'callback', None)
     if lista is not None and hasattr(lista, 'append'):
         lista.append(fn)
@@ -64,9 +64,9 @@ def conecteaza_timer(timer, fn):
 
 
 def deconecteaza(manier):
-    """Desface o legatura facuta cu conecteaza / conecteaza_timer. Nu arunca. -> None (de pus in locul manierului).
-    (lista, fn): scoate fn din lista, daca mai e acolo. Obiect de legatura (semnale-obiect): legatura moare cand ultima
-    referinta dispare; proprietarul pune None in locul lui (valoarea intoarsa)."""
+    """Undo a connection made with connect / conecteaza_timer. Does not throw. -> None (to be put in place of the handle).
+    (list, fn): remove fn from the list, if it is still there. Connection object (signal-objects): the connection dies when the
+    last reference disappears; the owner puts None in its place (the returned value)."""
     if isinstance(manier, tuple) and len(manier) == 2:
         lista, fn = manier
         try:
@@ -77,7 +77,7 @@ def deconecteaza(manier):
 
 
 def deconecteaza_toate(maniere):
-    """Desface toate legaturile dintr-o lista de maniere si goleste lista. Nu arunca."""
+    """Release all links from a list of handlers and clear the list. Do not throw."""
     try:
         while maniere:
             deconecteaza(maniere.pop())
@@ -85,18 +85,18 @@ def deconecteaza_toate(maniere):
         pass
 
 
-# ---------------------------------------------------------------- sistemul de pornire si interpretorul
+# ---------------------------------------------------------------- boot system and interpreter
 def systemd():
-    """True daca receptorul porneste cu systemd (imaginile care il folosesc)."""
+    """True if receiver boots with systemd (images that use it)."""
     return os.path.isdir('/run/systemd/system')
 
 
 def comanda_repornire_interfata():
-    """Comanda (lista argv, fara shell) care reporneste doar interfata enigma2, sau None.
-    systemd: ['systemctl', 'restart', 'enigma2'] (unitatea enigma2.service; acolo enigma2 nu mai e ridicat de un
-    script care il reporneste in bucla, deci semnalele singure l-ar lasa oprit).
-    Fara systemd: None = ce se foloseste acum, adica paznicul trimite SIGTERM/SIGKILL pe pid-ul enigma2, iar scriptul
-    de pornire al imaginii il ridica singur."""
+    """Command (argv list, no shell) that restarts only the enigma2 interface, or None.
+    systemd: ['systemctl', 'restart', 'enigma2'] (enigma2.service unit; there enigma2 is no longer raised by
+    a script that restarts it in a loop, so signals alone would leave it stopped).
+    Without systemd: None = what is used now, i.e., watchdog sends SIGTERM/SIGKILL on enigma2 pid, and the
+    image startup script raises it itself."""
     if systemd():
         return ['systemctl', 'restart', 'enigma2']
     return None
@@ -110,9 +110,9 @@ def _executabil(cale):
 
 
 def interpretor_python():
-    """'python3' daca exista pe receptor, altfel 'python' (imagini doar cu Python 2.7), pentru comenzile
-    eConsoleAppContainer. Se afla o singura data pe proces, cu cateva os.access pe /usr/bin si pe directoarele din
-    PATH (nimic blocant: fara subprocess, fara `which`). Daca nu se gaseste nici unul, ramane 'python3'."""
+    """'python3' if it exists on the receiver, otherwise 'python' (images with Python 2.7 only), for
+    eConsoleAppContainer commands. Found once per process, with a few os.access on /usr/bin and directories in
+    PATH (nothing blocking: no subprocess, no `which`). If neither is found, it remains 'python3'."""
     if _INTERPRETOR[0] is None:
         directoare = ['/usr/bin', '/bin', '/usr/local/bin'] + [d for d in os.environ.get('PATH', '').split(os.pathsep)
                                                             if d]
@@ -124,28 +124,28 @@ def interpretor_python():
     return _INTERPRETOR[0]
 
 
-# ---------------------------------------------------------------- textele in enigma2 pe Python 2.7
+# ---------------------------------------------------------------- texts in enigma2 on Python 2.7
 _UNICODE = type(u'')
 
 
 def text_nativ(x):
-    """Textul in forma pe care o foloseste enigma2 pe fiecare Python: pe 2.7 octeti UTF-8 (asa dau gettext si
-    widget-urile), pe 3 str. JSON-ul da unicode pe 2.7; amestecat cu un text tradus cu diacritice ar da
-    UnicodeDecodeError. Orice alt tip (numere, None) trece neschimbat."""
+    """Text in the form used by enigma2 on each Python: on 2.7 UTF-8 bytes (that's what gettext and widgets give),
+    on 3 str. JSON gives unicode on 2.7; mixed with a translated text with diacritics it would give
+    UnicodeDecodeError. Any other type (numbers, None) passes unchanged."""
     if _UNICODE is str:
         return x.decode('utf-8', 'replace') if isinstance(x, bytes) else x
     return x.encode('utf-8') if isinstance(x, _UNICODE) else x
 
 
 def e_text(x):
-    """isinstance(x, str) care primeste si unicode pe 2.7 (valorile din JSON)."""
+    """isinstance(x, str) which also receives unicode on 2.7 (values from JSON)."""
     return isinstance(x, (str, _UNICODE))
 
 
-# ---------------------------------------------------------------- releele si detectorul pe Python 2.7 (LOT-015-PY27)
-# Pe Python 3 numele de mai jos sunt chiar functiile si exceptiile standard (niciun strat in plus pe drumul datelor).
-# Pe Python 2.7 erorile de fisier si de retea vin ca IOError/OSError/socket.error cu errno: aici se traduc in aceleasi
-# clase ca pe Python 3, ca un `except BlockingIOError` scris o data sa mearga pe ambele.
+# ---------------------------------------------------------------- relays and detector on Python 2.7 (LOT-015-PY27) On
+# Python 3 the names below are the actual standard functions and exceptions (no extra layer in the data path). On Python
+# 2.7 file and network errors come as IOError/OSError/socket.error with errno: here they are translated into the same
+# classes as on Python 3, so that an `except BlockingIOError` written once works on both.
 import errno as _errno
 import sys as _sys
 
@@ -177,7 +177,7 @@ if PY2:
         return None if clasa is None else clasa(n, getattr(e, 'strerror', None) or str(e))
 
     def citeste_fd(fd, marime):
-        """os.read; pe 2.7 EAGAIN devine BlockingIOError, EINTR InterruptedError."""
+        """os.read; on 2.7 EAGAIN becomes BlockingIOError, EINTR InterruptedError."""
         try:
             return os.read(fd, marime)
         except EnvironmentError as e:
@@ -231,14 +231,14 @@ if PY2:
         return _binascii.unhexlify('%0*x' % (2 * n, v)) if n else b''
 
     def ceas_procesor():
-        """time.process_time: secundele de procesor ale procesului (utilizator + sistem)."""
+        """time.process_time: processor seconds of the process (user + system)."""
         t = os.times()
         return t[0] + t[1]
 
     ceas_precis = time.clock if _sys.platform == 'win32' else time.time
 
     def asteapta_proces(p, secunde):
-        """Popen.wait(timeout): TimeoutExpired daca procesul nu a iesit in `secunde`."""
+        """Popen.wait(timeout): TimeoutExpired if the process did not exit in `secunde`."""
         capat = monoton() + secunde
         while p.poll() is None:
             if monoton() >= capat:
@@ -247,10 +247,10 @@ if PY2:
         return p.returncode
 
     def fisier_nul():
-        """Pentru stdin/stdout/stderr ale unui proces copil: pe 2.7 nu exista subprocess.DEVNULL (se inchide dupa Popen)."""
+        """For stdin/stdout/stderr of a child process: on 2.7 there is no subprocess.DEVNULL (it closes after Popen)."""
         return open(os.devnull, 'r+b')
 
-    INCHIDE_FD = _sys.platform != 'win32'             # pe Windows 2.7 close_fds nu merge impreuna cu redirectari
+    INCHIDE_FD = _sys.platform != 'win32'             # on Windows 2.7 close_fds does not work together with redirects
 else:
     import builtins as _builtins
     import socket as _socket
@@ -283,7 +283,7 @@ else:
 
 
 def pereche_socluri():
-    """socket.socketpair(); pe Windows cu Python 2.7 (fara socketpair) doua socluri legate prin 127.0.0.1."""
+    """socket.socketpair(); on Windows with Python 2.7 (without socketpair) two sockets linked via 127.0.0.1."""
     import socket
     f = getattr(socket, 'socketpair', None)
     if f is not None:

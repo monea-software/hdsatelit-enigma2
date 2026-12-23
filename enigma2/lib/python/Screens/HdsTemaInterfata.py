@@ -2,17 +2,17 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsTemaInterfata: "Tema interfeței" (Meniu > Interfata si aspect), tema meniurilor de pe televizor: Clasic (aerisita,
-# ca pana acum), Pro (densa, dupa ecranele Stitch ale temei Pro) sau Simplu (THM0112A: ca o aplicatie de televiziune,
-# carduri rotunjite si lista de canale in stilul aplicatiilor IPTV). Trei cartonase cu previzualizare; Stanga / Dreapta
-# trec la tema vecina, Verde sau OK aplica acum, Galben pastreaza pentru urmatoarea pornire, Rosu sau EXIT inchide.
-# Aplicarea scrie setarea (config.skin.tema_tv); Aplică acum reporneste pe calea sigura
-# (TryQuitMainloop 3, ca "Repornește interfața" din meniu): skinul se citeste numai la pornire. Logica e in
-# Components/HdsTemaTv.py, aceeasi cu pagina web /tema-tv. Tema de aici NU schimba tema interfetei web (alta setare).
+# HdsTemaInterfata: "Interface theme" (Menu > Interface and appearance), TV menu theme: Classic (airy, as before),
+# Pro (dense, following the Pro theme Stitch screens) or Simple (THM0112A: like a TV app, rounded cards and
+# channel list in IPTV app style). Three preview cards; Left / Right switch to the adjacent theme, Green or OK
+# applies now, Yellow keeps it for the next boot, Red or EXIT closes. Applying writes the setting
+# (config.skin.tema_tv); Apply now restarts on the safe path (TryQuitMainloop 3, like
+# "Restart interface" from the menu): the skin is read only at boot. Logic is in Components/HdsTemaTv.py,
+# same as the /tv-theme web page. The theme here does NOT change the web interface theme (different setting).
 #
-# Skinul: HdsTemaInterfata din skin.xml (Clasic), skin_pro.xml (Pro) si skin_simplu.xml (Simplu); pe alt skin, rezerva
-# de mai jos, pe 1280 (cartonasele le face _skinRezerva, cate unul pentru fiecare tema din HdsTemaTv.TEME).
-# Tema e a skinului HDSatelit: cu alt skin ales, mesajul spune de ce nu se poate alege (HdsTemaTv.textAltSkin).
+# Skin: HdsTemaInterfata from skin.xml (Classic), skin_pro.xml (Pro) and skin_simplu.xml (Simple); on another skin, the fallback
+# below, on 1280 (cards are made by _skinRezerva, one for each theme in HdsTemaTv.TEME). The theme belongs to the
+# HDSatelit skin: with another skin selected, the message explains why it cannot be chosen (HdsTemaTv.textAltSkin).
 
 from Screens.Screen import Screen
 from Components.ActionMap import ActionMap
@@ -21,7 +21,7 @@ from Components import HdsTemaTv as T
 from Tools.ScaledSkin import scaledSkin
 
 def _cartonas(tema, x, w):
-	"""Cartonasul unei teme in rezerva de 1280: chenarul de alegere, numele, starea, fraza scurta, poza si descrierea."""
+	"""A theme card in the reserve of 1280: selection border, name, status, short phrase, image and description."""
 	h = 328
 	rez = []
 	for nume, pos, size in (("sus", (x, 109), (w, 3)), ("jos", (x, 109 + h - 3), (w, 3)), ("st", (x, 109), (3, h)),
@@ -73,7 +73,7 @@ CHENARE = ("sus", "jos", "st", "dr")
 
 
 class HdsTemaInterfata(Screen):
-	"""Tema interfetei de pe televizor: Stanga / Dreapta alege, Verde sau OK aplica."""
+	"""TV interface theme: Left / Right to choose, Green or OK to apply."""
 
 	def __init__(self, session):
 		self.skin = scaledSkin(_skinRezerva())
@@ -107,21 +107,22 @@ class HdsTemaInterfata(Screen):
 			"left": self.stanga,
 			"right": self.dreapta,
 		}
-		# celelalte actiuni din DirectionActions (sus, jos, tasta tinuta, tasta ridicata) nu fac nimic aici; fara ele
-		# jurnalul scrie "unknown action DirectionActions/rightUp" la fiecare apasare
-		for nume in ("up", "down", "upRepeated", "downRepeated", "leftRepeated", "rightRepeated", "upUp", "downUp",
+		actiuni["up"] = lambda: self._varianta(-1)
+		actiuni["down"] = lambda: self._varianta(1)
+		for nume in ("upRepeated", "downRepeated", "leftRepeated", "rightRepeated", "upUp", "downUp",
 				"leftUp", "rightUp"):
 			actiuni[nume] = self.nimic
 		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions", "DirectionActions", "MenuActions", "InfoActions"], actiuni, -1)
 		self.cursor = T.aleasa()
+		self.varianta = T.varianta()
 		self.onLayoutFinish.append(self.arata)
 		getattr(self, "onLayoutFinish", []).append(self._descrieriMarite)
 
 	def _descrieriMarite(self):
-		"""Textul marit (Marimea textului peste 100 %, Components/HdsMarireText): descrierea de sub poza fiecarei teme are
-		loc de doua randuri, intre poza si chenarul de jos (la 115 % al treilea rand, "legenda tastelor jos.", se pierdea).
-		Fontul descrierii scade cu cate un pixel pana cand ea incape, dar nu sub marimea de la 100 %, la care incape.
-		La 100 % nu se schimba nimic."""
+		"""Enlarged text (Text size over 100 %, Components/HdsMarireText): the description under each theme's image has
+		room for two rows, between the image and the bottom border (at 115 % the third row, "key legend down.", was lost).
+		The description font decreases by one pixel until it fits, but not below the size at 100 %, where it fits.
+		At 100 % nothing changes."""
 		try:
 			from Components import HdsMarireText as MT
 			if not MT.marit():
@@ -133,7 +134,13 @@ class HdsTemaInterfata(Screen):
 		except Exception as e:
 			print("[HdsTemaInterfata] textul marit: %s" % e)
 
+	def _varianta(self, pas):
+		chei = tuple(T.VARIANTE)
+		self.varianta = chei[(chei.index(self.varianta) + pas) % len(chei)]
+		self.arata()
+
 	def arata(self):
+		self["subtitlu"].setText(_("Sus/jos pentru culori · %s") % _(T.VARIANTE[self.varianta]))
 		s = T.stare(traducere=_)
 		for tema in s["teme"]:
 			t = tema["id"]
@@ -189,7 +196,7 @@ class HdsTemaInterfata(Screen):
 			% (_("Da") if E.compact() else _("Nu")))
 
 	def _muta(self, pas):
-		"""tema vecina (Stanga / Dreapta), fara sa treaca de la un capat la altul"""
+		"""neighboring theme (Left / Right), without wrapping from one end to the other"""
 		try:
 			i = T.TEME.index(self.cursor)
 		except ValueError:
@@ -205,14 +212,15 @@ class HdsTemaInterfata(Screen):
 
 	def implicita(self):
 		self.cursor = T.IMPLICITA
+		self.varianta = "standard"
 		self.arata()
 
 	def aplica(self, acum=True):
 		tema = self.cursor
-		if tema == T.aleasa() and tema == T.activa():
+		if tema == T.aleasa() == T.activa() and self.varianta == T.varianta() == T.variantaActiva():
 			self["mesaj"].setText(_("Tema este deja aplicată."))
 			return
-		bun, mesaj, schimbata = T.seteaza(tema, traducere=_)
+		bun, mesaj, schimbata = T.seteaza(tema, traducere=_, varianta=self.varianta)
 		if not bun:
 			self["mesaj"].setText(mesaj)
 			return

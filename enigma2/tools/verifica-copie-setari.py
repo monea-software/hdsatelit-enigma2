@@ -54,6 +54,9 @@ def acoperire(cale):
 	# modul) ramane in EXCEPTII
 	if cale[1:] in getattr(C, "FISIERE_CIPLUS", ()) or (hasattr(C, "DOSAR_CIPLUS") and cale.rstrip("/") == "/" + C.DOSAR_CIPLUS):
 		return "ciplus.tar.gz (numai pe acest receptor)"
+	# guide sources made on the receiver and the cron table (LOT2212H)
+	if cale[1:] == getattr(C, "FIS_CRON", None) or (hasattr(C, "TIPAR_GHID") and C.TIPAR_GHID.match(cale[1:])):
+		return "ghid-cron.tar.gz"
 	if cale.rstrip("/") == "/etc/tuxbox":
 		return "setari.tar.gz (etc/tuxbox/*.xml) si acces-conditionat.tar.gz (etc/tuxbox/config)"
 	if cale[1:] in (C.FIS_REGULA_SSH, C.FIS_SURSE, C.FIS_POARTA):
@@ -63,7 +66,7 @@ def acoperire(cale):
 		return "chei-module.tar.gz (numai pe acest receptor)"
 	# felurile modulelor se afla pe receptor dupa forma (C.feluri_acces); aici, felurile folosite la verificare ca date de proba
 	aleasa = C.TIPAR_LEGATURA_ALEASA.match(cale[1:])
-	if cale.startswith("/etc/tuxbox/config") or (aleasa and aleasa.group(1) in FELURI_PROBA) \
+	if cale.startswith("/etc/tuxbox/config") or cale[1:] in getattr(C, "FISIERE_CONFIG_ACCES", ()) or (aleasa and aleasa.group(1) in FELURI_PROBA) \
 			or (C.TIPAR_SCRIPT_ACCES.match(cale[1:]) and C._e_fisier_de_acces(cale[1:], FELURI_PROBA)):
 		return "acces-conditionat.tar.gz"
 	return None

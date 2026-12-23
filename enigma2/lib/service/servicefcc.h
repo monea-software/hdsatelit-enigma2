@@ -1,6 +1,6 @@
 /* Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
- * Servicii DVB pregatite de driverul FCC si API-ul cerut de pluginuri.
+ * DVB services prepared by the FCC driver and the API requested by plugins.
  */
 #ifndef HDS_SERVICE_FCC_H
 #define HDS_SERVICE_FCC_H

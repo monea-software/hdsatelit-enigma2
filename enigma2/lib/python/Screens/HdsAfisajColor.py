@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# LCD-ul primeste acelasi cadru ca meniul si pagina web.
+# LCD receives same frame as menu and web page.
 #
-# Afisajul Dream (DM900/DM920, /proc/stb/lcd/colorformat = BGR_565_LE) arata rosul si albastrul inversate fata de cadrul
-# randat (fundalul albastru-inchis iesea maro, siglele cu rosu si albastru schimbate; TODO 23.11 01:35, 23.11 18:50).
-# Pe el ecranul incarca o copie a cadrului cu rosul si albastrul schimbate, langa original; pagina web primeste tot
-# originalul. Copiile se tin minte (cel mult COPII_BGR), deci paginile care se schimba intre ele nu se convertesc din nou.
+# Dream display (DM900/DM920, /proc/stb/lcd/colorformat = BGR_565_LE) shows red and blue inverted compared to
+# rendered frame (dark-blue background came out brown, logos with red and blue swapped; TODO 23.11 01:35, 23.11
+# 18:50). On it screen loads a copy of frame with red and blue swapped, next to original; web page receives
+# original. Copies are remembered (max COPII_BGR), so pages switching between them are not converted again.
 
 from collections import OrderedDict
 import os
@@ -19,7 +19,7 @@ COPII_BGR = 8
 
 
 def _bgr(cale="/proc/stb/lcd/colorformat"):
-	"""Afisajul vrea rosul si albastrul inversate (driverul Dream spune BGR_565_LE)."""
+	"""The display requires red and blue inverted (Dream driver says BGR_565_LE)."""
 	try:
 		with open(cale, "r") as f:
 			return f.read().strip() == "BGR_565_LE"
@@ -28,12 +28,12 @@ def _bgr(cale="/proc/stb/lcd/colorformat"):
 
 
 _BGR = _bgr()
-_copii = OrderedDict()   # cadrul original -> copia cu rosul si albastrul schimbate
+_copii = OrderedDict()   # original frame -> copy with red and blue swapped
 _lacatCopii = threading.Lock()
 
 
 def cadruBgr(cale, bgr=None):
-	"""Calea de incarcat pe LCD: originalul, sau pe afisajul BGR copia lui cu rosul si albastrul schimbate."""
+	"""Loading path on LCD: the original, or for BGR display, its copy with red and blue swapped."""
 	with _lacatCopii:
 		return _cadruBgr(cale, bgr)
 
@@ -92,7 +92,7 @@ class HdsAfisajColor(Screen):
 
 	@staticmethod
 	def pregatesteCadru(cale):
-		"""Conversia este parte din lucrul PNG, fara acces la obiectele ecranului."""
+		"""Conversion is part of PNG processing, without access to screen objects."""
 		return cadruBgr(cale)
 
 	def arataCadru(self, cale, pregatit=None):

@@ -2,9 +2,9 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Processing.py: fereastra mica "se lucreaza", cu bara de progres si un rand de text, cum o cer pluginurile altor imagini (navigatorul de retea):
-# `from Screens.Processing import Processing`, apoi Processing.instance.showProgress(titlu, progres, endless), setDescription, setProgress,
-# hideProgress. O singura fereastra pe sesiune, facuta la prima chemare a lui Processing(session). Cu endless, bara se misca singura pana la
+# Processing.py: small "working" window with progress bar and one line of text, as requested by other image plugins (network browser): `from
+# Screens.Processing import Processing`, then Processing.instance.showProgress(title, progress, endless), setDescription, setProgress,
+# hideProgress. A single window per session, created at the first call of Processing(session). With endless, the bar moves by itself until
 # hideProgress.
 from enigma import eTimer
 from Components.Label import Label

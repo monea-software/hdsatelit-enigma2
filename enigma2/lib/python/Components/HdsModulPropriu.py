@@ -331,12 +331,31 @@ def _sufixNou(f, baza):
 	return None
 
 
-def dosarConfigurare(baza):
+def dosarConfigurare(baza, radacina=None):
 	"""the folder that already has <baza>.conf (the person's own configuration), else /etc/tuxbox/config/<baza>"""
-	for d in (DOSAR_CONFIG + "/" + baza, DOSAR_CONFIG, "/etc/tuxbox/" + baza, "/var/tuxbox/config", "/usr/keys"):
-		if os.path.isfile(_c(d + "/" + baza + ".conf")):
+	root = RADACINA if radacina is None else radacina
+	locuri = (DOSAR_CONFIG + "/" + baza, DOSAR_CONFIG, "/etc/tuxbox/" + baza, "/var/tuxbox/config", "/usr/keys")
+	if baza == "ncam" and radacina is not None:
+		# Prefer the last directory chosen by the installed module, even with a default config present.
+		try:
+			ultimul = os.path.join(root or "/", "tmp/.ncam-confdir")
+			if stat.S_ISREG(os.lstat(ultimul).st_mode):
+				with open(ultimul, "rb") as f:
+					ales = f.read(256).strip().decode("ascii")
+				if ales in locuri and any(os.path.isfile(os.path.join(root or "/", ales.lstrip("/"), "ncam." + ext))
+						for ext in ("conf", "server", "user", "dvbapi")):
+					return ales
+		except (OSError, UnicodeError):
+			pass
+	for d in locuri:
+		if os.path.isfile(os.path.join(root or "/", d.lstrip("/"), baza + ".conf")):
 			return d
 	return DOSAR_CONFIG + "/" + baza
+
+
+def scriptPornire(fel, sufix, baza, titlu, radacina=None):
+	return (SCRIPT.replace("@FEL@", fel).replace("@CAM@", sufix)
+		.replace("@CONFDIR@", dosarConfigurare(baza, radacina)).replace("@TITLU@", titlu))
 
 
 def adauga(cale, masina=None):
@@ -373,8 +392,7 @@ def adauga(cale, masina=None):
 		except OSError:
 			pass
 		return rez
-	text = (SCRIPT.replace("@FEL@", f).replace("@CAM@", sufix).replace("@CONFDIR@", dosarConfigurare(baza))
-		.replace("@TITLU@", "%s (%s)" % (gasit["nume"], baza.upper() if baza == "ncam" else "OSCam")))
+	text = scriptPornire(f, sufix, baza, "%s (%s)" % (gasit["nume"], baza.upper() if baza == "ncam" else "OSCam"))
 	script = _c("%s/%s.%s" % (DOSAR_SCRIPTURI, f, sufix))
 	try:
 		with open(script + ".hds-nou", "w", encoding="utf-8", newline="\n") as fis:

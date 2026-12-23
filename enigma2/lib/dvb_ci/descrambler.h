@@ -30,7 +30,10 @@ int descrambler_open_ca(eDVBCISlot *slot, int ca);
 int descrambler_init(eDVBCISlot *slot, uint8_t ca_demux_id, int *ca_ales = nullptr, int *fel_ales = nullptr);
 void descrambler_deinit(int desc_fd);
 int descrambler_set_key(int &desc_fd, eDVBCISlot *slot, int parity, unsigned char *data);
-int descrambler_set_pid(int desc_fd, eDVBCISlot *slot, int enable, int pid);
+int descrambler_set_pid(int desc_fd, eDVBCISlot *slot, int enable, int pid, bool strict = false);
+bool descrambler_slot_exista(eDVBCISlot *slot);
+int descrambler_slot_incearca(eDVBCISlot *slot, const std::vector<uint16_t> &piduri, int parity, unsigned char *data,
+	int &index, char *incercate, size_t marime);
 bool descrambler_set_key_alt(eDVBCISlot *slot, int ca_curent, int parity, unsigned char *data, int *fd_nou, int *ca_nou,
 	int *fel_nou, char *incercate, size_t marime, const std::vector<uint16_t> *piduri = nullptr);
 

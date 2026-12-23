@@ -2,51 +2,51 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsDriverLipsa.py: omul baga un stick Wi-Fi sau un adaptor de retea USB al carui driver nu e in imagine; receptorul ia
-# singur driverul din feedul nostru, il porneste si spune pe ecran cand e gata, fara nimic de ales (0.7.4, 11.11.2026:
-# driverele in feed, nu in imagine, instalate automat; regula "cat mai simplu").
+# HdsDriverLipsa.py: the user plugs in a Wi-Fi stick or USB network adapter whose driver is not in the image; the receiver automatically
+# fetches the driver from our feed, starts it, and notifies on screen when ready, with nothing to choose (0.7.4, 11.11.2026:
+# drivers in feed, not in image, installed automatically; "keep it simple" rule).
 #
-# Harta ID USB -> pachet: HARTA (data/hds-drivere-pachete.json, in /usr/share/enigma2), FACUTA de unealta din pachetele
-# construite (unealta harta_drivere.py din depozitul de constructie: aliasurile din sectiunea .modinfo a
-# modulelor, pe fiecare masina), nu scrisa de mana. Numai un pachet din harta, pe masina receptorului (arhitecturile din
-# /etc/opkg/arch.conf), ajunge la opkg.
+# USB ID -> package map: MAP (data/hds-drivere-pachete.json, in /usr/share/enigma2), MADE by the tool from built
+# packages (tool harta_drivere.py from the build repository: aliases from the .modinfo section of
+# modules, on each machine), not handwritten. Only one package from the map, on the receiver machine (architectures in
+# /etc/opkg/arch.conf), reaches opkg.
 #
-# Cand:
-#   - Plugins/SystemPlugins/Hotplug: evenimentul nucleului "add" pe o interfata USB (DEVTYPE=usb_interface, cu MODALIAS);
-#     dupa ASTEPTARE_MS, daca interfata tot n-are driver (udev a incarcat deja modulul, daca era pe receptor), se cauta in
-#     harta; "add" pe dispozitivul intreg (DEVTYPE=usb_device) pentru stickurile care pornesc ca CD (COMUTARE);
-#   - la pornire, o singura trecere prin /sys/bus/usb/devices (stickul ramas in mufa), dupa INTARZIERE_PORNIRE_MS;
-#     tot atunci, o interfata fara driver prinsa de un modul care e pe receptor dar nu s-a incarcat (din imagine sau
-#     din feed, adus de actualizarea din meniu ori din Extensii dupa ce placa era deja in mufa, cum e placa Wi-Fi
-#     interna a lui Vu+ Solo4K, legata pe USB) primeste o data "add" in uevent: udev incarca modulul fara repornirea
-#     receptorului (forum 1024; actualizarea reporneste numai interfata, iar udev nu mai trimite evenimentul placii).
-# Cum: aceeasi lucrare opkg ca la Extensii si la modulele Python lipsa (Components/HdsExtensiiLucru.Lucrare, acelasi jurnal
-# hds-extensii.log), una odata; cu opkg ocupat se reincearca peste PAS_ASTEPTARE_MS. Listele surselor noastre lipsa sau
-# vechi: intai opkg update. Pachetul se instaleaza numai daca cea mai noua versiune e intr-un feed HD Satelit
-# (Components/HdsModuleLipsa.provenienta). Dupa instalare (postinst-ul modulului face depmod) se scrie "add" in uevent-ul
-# interfetei: udev incarca modulul (80-drivers.rules), fara sa scoata omul stickul; la COMUTARE, regula udev a stickului
-# CD cheama usb_modeswitch, stickul revine cu ID-ul lui Wi-Fi, iar driverul vine la evenimentul urmator.
-# Fara internet (nu se descarca listele): se reincearca singur la PAS_FARA_INTERNET_MS, de cel mult MAX_ESECURI_LISTE ori
-# (o ora); o instalare cazuta cu listele inca proaspete se reia o data, dupa o descarcare noua a listelor (care, fara
-# internet, cade si intra in aceeasi reincercare). Dupa ora, pachetul nu ramane tinut minte: o conectare noua sau pornirea
-# il cer din nou.
-# Pe ecran: mesajul mic al imaginii (Screens/HdsAnuntRetea), nemodal. In pagina web: /network, cardul "Adaptoare USB"
-# (stareWeb(): ce se instaleaza acum si ultimele mesaje, aceleasi texte ca pe televizor).
-# Tunerele DVB pe USB (VU+ Turbo / Turbo2 pe Vu+, "fel": "tuner" in harta, 12.11.2026): puntea vtuner
-# (lib/dvb/hdsvtuner.cpp) leaga tunerele USB numai la pornirea interfetei, deci un tuner bagat din mers (driverul abia
-# instalat sau deja pe receptor) apare in Setari tunere dupa repornirea interfetei: receptorul spune asta si intreaba o
-# data pe sesiune "Repornesc interfata acum?" (Da: TryQuitMainloop 3, care intreaba singur daca o inregistrare e in curs;
-# in standby intrebarea vine la trezire); in pagina web, butonul din cardul "Adaptoare USB" (repornesteInterfata).
-# Fara internet, din fisierul de completari de pe stick (pasul 4d, 12.11.2026; din 13.11.2026 fisierul nu mai e pe pagina
-# imaginii, iar de la 0.7.5 driverele din feed sunt in imagine pe toate modelele cu eMMC; citirea ramane pentru cine il
-# are deja): cand listele nu se descarca sau pachetul
-# nu e in listele online, daca pe un stick e fisierul hdsatelit-<baza>-<model>-completari.zip (sau dosarul dezarhivat),
-# driverul stickului bagat (pachetul din harta si "cu") se ia din el, cu aceeasi verificare ca feedul online
-# (Components/HdsLimbaRestaurare.instaleazaDinStick: stare.json semnat, indexurile semnate, sumele); numai driverul
-# acestui stick, nu toate driverele din fisier. La bagarea stickului cu fisierul (stickNou, din ascultatorul hotplug al
-# lui HdsLimbaRestaurare), stickurile Wi-Fi fara driver se cauta din nou si driverul lor vine de pe stick.
-# O singura incercare pe pachet si sesiune (fara bucla). Nu importa nimic din enigma la incarcare (probele de pe PC);
-# RADACINA pune un dosar in fata cailor de sistem, numai la probe. Nu arunca.
+# When:
+#   - Plugins/SystemPlugins/Hotplug: kernel event "add" on a USB interface (DEVTYPE=usb_interface, with MODALIAS); after
+#     ASTEPTARE_MS, if the interface still has no driver (udev already loaded the module, if it was on the receiver), it
+#     searches in the map; "add" on the whole device (DEVTYPE=usb_device) for sticks that start as CD (SWITCHING);
+#   - at boot, a single pass through /sys/bus/usb/devices (stick left in the port), after INTARZIERE_PORNIRE_MS;
+#     also then, an interface without a driver caught by a module that is on the receiver but did not load (from the
+#     image or feed, brought by menu update or Extensions after the board was already in the port, like the internal
+#     Wi-Fi board of Vu+ Solo4K, connected via USB) receives "add" once in uevent: udev loads the module without
+#     rebooting the receiver (forum 1024; the update restarts only the interface, and udev no longer sends the board
+# event). How: same opkg job as for Extensions and missing Python modules (Components/HdsExtensiiLucru.Job, same log
+# hds-extensii.log), one at a time; with opkg busy it retries after PAS_ASTEPTARE_MS. Lists of our missing or old sources:
+# first opkg update. The package is installed only if the newest version is in an HD Satelit feed
+# (Components/HdsModuleLipsa.provenance). After installation (module postinst does depmod) "add" is written in the interface
+# uevent: udev loads the module (80-drivers.rules), without the man removing the stick; at SWITCHING, the stick CD udev rule
+# calls usb_modeswitch, the stick returns with its Wi-Fi ID, and the driver comes at the next event. Without
+# internet (lists not downloaded): it retries by itself at PAS_FARA_INTERNET_MS, at most MAX_ESECURI_LISTE times (one hour);
+# a failed installation with still fresh lists is resumed once, after a new download of the lists (which, without
+# internet, fails and enters the same retry). After the hour, the package is not remembered: a new connection or boot asks
+# for it again. On
+# screen: the image's small message (Screens/HdsAnuntRetea), non-modal. In web page: /network, "USB Adapters" card
+# (stareWeb(): what is currently being installed and the latest messages, same texts as on the
+# TV). DVB USB tuners (VU+ Turbo / Turbo2 on Vu+, "type": "tuner" in map, 12.11.2026): the vtuner bridge
+# (lib/dvb/hdsvtuner.cpp) connects USB tuners only at interface startup, so a tuner plugged in while running (driver just
+# installed or already on the receiver) appears in Tuner settings after restarting the interface: the receiver states this and
+# asks once per session "Restart interface now?" (Yes: TryQuitMainloop 3, which checks itself if a recording is in progress; in
+# standby the prompt appears upon wake-up); on the web page, the button in the "USB Adapters" card (repornesteInterfata).
+# Without internet, from the add-on file on the stick (step 4d, 12.11.2026; from 13.11.2026 the file is no longer on the image
+# page, and from 0.7.5 drivers from the feed are in the image on all models with eMMC; reading remains for those who already
+# have it): when lists do not download or the package is
+# not in the online lists, if the file hdsatelit-<base>-<model>-completari.zip (or the unzipped folder) is on a stick, the
+# driver for the plugged-in stick (package from map and "with") is taken from it, with the same verification as
+# the online feed (Components/HdsLimbaRestaurare.instaleazaDinStick: signed stare.json, signed indexes, sums); only the
+# driver for this stick, not all drivers in the file. Upon plugging in the stick with the file (stickNou, from the hotplug
+# listener of HdsLimbaRestaurare), Wi-Fi sticks without a driver are searched again and their driver comes from
+# the stick. A single attempt per package and session (no loop). Does not import anything from enigma at load (tests on PC);
+# ROOT puts a folder in front of system paths, only for tests. Do not discard.
 import fnmatch
 import json
 import os
@@ -56,7 +56,7 @@ import time
 RADACINA = ""
 HARTA = "/usr/share/enigma2/hds-drivere-pachete.json"
 OPKG_INFO = "/var/lib/opkg/info"
-# aliasurile modulelor de pe receptor (depmod le scrie la instalarea fiecarui kernel-module-*) si nucleul care ruleaza
+# module aliases on the receiver (depmod writes them at the installation of each kernel-module-*) and the running kernel
 MODULE_ALIAS = "/lib/modules/%s/modules.alias"
 NUCLEU = "/proc/sys/kernel/osrelease"
 ASTEPTARE_MS = 4000
@@ -69,8 +69,8 @@ VERIFICARE_DUPA_MS = 5000
 DURATA_MESAJ_MS = 9000
 MAX_ULTIMELE = 8
 REPORNIRE_DUPA_MS = 1500
-# stickurile care pornesc ca CD cu driverul pe el (Realtek "ZeroCD"); regula udev a imaginii (40-realtek-zerocd.rules)
-# le comuta cu usb_modeswitch, daca e instalat
+# sticks that start as CD with the driver on it (Realtek "ZeroCD"); image udev rule (40-realtek-zerocd.rules) switches
+# them with usb_modeswitch, if installed
 COMUTARE = {"0bda:1a2b": "usb-modeswitch"}
 
 _NUME_PACHET = re.compile(r"^[a-z0-9][a-z0-9+.\-]{0,120}\Z")
@@ -78,12 +78,12 @@ _MODALIAS = re.compile(r"^usb:v[0-9A-F]{4}p[0-9A-F]{4}[0-9A-Za-z*]{0,80}\Z")
 
 _harta = [None]
 _index = [None]      # (map, machine, {vendor: [(package, alias)]}, [(package, alias)]) for pachetePentru
-_aliasuri = [None]   # [(tipar, modul)] din modules.alias (numai usb:), citit la nevoie, o data pe trecere
-_pornite = set()     # interfetele carora trecerea la pornire le-a scris "add" pentru un modul nepornit (o data pe sesiune)
-_asteapta = {}       # devpath -> modalias, in asteptarea driverului de la udev
-_coada = []          # [{"pachet", "nume", "dispozitive": {devpath: modalias}}]
-_rezultat = {}       # pachet -> {"stare": instalat | esuat | lipsa | refuzat | nu_porneste, "motiv"}
-_ultimele = []       # [{"cand", "text", "stare"}] pentru pagina web, cel mult MAX_ULTIMELE
+_aliasuri = [None]   # [(pattern, module)] from modules.alias (usb: only), read when needed, once per pass
+_pornite = set()     # interfaces to which the boot pass wrote "add" for an unloaded module (once per session)
+_asteapta = {}       # devpath -> modalias, waiting for the driver from udev
+_coada = []          # [{"package", "name", "devices": {devpath: modalias}}]
+_rezultat = {}       # package -> {"status": installed | failed | missing | refused | nu_porneste, "reason"}
+_ultimele = []       # [{"when", "text", "status"}] for the web page, at most MAX_ULTIMELE
 _usb_generatie = 0
 _usb_citire = False
 _usb_inchis = False
@@ -104,10 +104,10 @@ def _t(text):
 
 
 def _cuNume(nume, fraza, frazaUsb, *alte):
-	"""Mesajul despre dispozitivul „nume”: fraza (primul %s = numele adevarat al stickului, un nume propriu) sau, cand
-	stickul nu-si spune numele si a primit bucata „adaptorul USB”, frazaUsb, scrisa intreaga. In islandeza, finlandeza si
-	estoniana substantivul se declina dupa locul din fraza, deci bucata tradusa o singura data nu se potriveste in toate
-	frazele. alte = ceilalti parametri ai frazei (in frazaUsb fara numele)."""
+	"""The message about the "name" device: phrase (first %s = real name of the stick, a proper noun) or, when the stick
+	does not state its name and received the "USB adapter" piece, frazaUsb, written in full. In Icelandic, Finnish, and Estonian,
+	the noun is declined based on its position in the phrase, so a piece translated only once does not fit in all phrases.
+	other = other parameters of the phrase (in frazaUsb without the name)."""
 	if nume == _t("adaptorul USB"):
 		return frazaUsb % alte if alte else frazaUsb
 	return fraza % ((nume,) + alte)
@@ -129,10 +129,10 @@ def _citeste(cale):
 		return ""
 
 
-# ---------------------------------------------------------------- harta
+# ---------------------------------------------------------------- map
 
 def harta():
-	"""{pachet: {"nume", "alias": [...], "masini": [...]}} din HARTA, citita o data; {} cand lipseste sau e stricata"""
+	"""{package: {"name", "alias": [...], "machines": [...]}} from MAP, read once; {} when missing or broken"""
 	if _harta[0] is None:
 		h = {}
 		try:
@@ -145,9 +145,9 @@ def harta():
 							"masini": [m for m in d.get("masini") or [] if isinstance(m, str)],
 							"alias_masini": {m: [a for a in v if isinstance(a, str)] for m, v in (d.get("alias_masini") or {}).items() if isinstance(v, list)},
 							"cu_masini": {m: [x for x in v if isinstance(x, str) and _NUME_PACHET.match(x)] for m, v in (d.get("cu_masini") or {}).items() if isinstance(v, list)},
-							# firmware-ul cerut de modul (pachetul care il pune), instalat odata cu driverul
+							# firmware requested by the module (the package that puts it), installed along with the driver
 							"cu": [x for x in d.get("cu") or [] if isinstance(x, str) and _NUME_PACHET.match(x)],
-							# "tuner": un tuner DVB (apare in Setari tunere dupa repornirea interfetei)
+							# "tuner": a DVB tuner (appears in Tuner Settings after interface reboot)
 							"fel": str(d.get("fel") or "")}
 		except (OSError, ValueError, AttributeError) as e:
 			_jurnal("harta %s: %s" % (HARTA, e))
@@ -165,7 +165,7 @@ def _complet(pachet):
 
 
 def masina():
-	"""arhitectura masinii receptorului (din arch.conf) care apare in harta: u57, sf8008, gbmv200 ...; None altfel"""
+	"""receiver machine architecture (from arch.conf) that appears in the map: u57, sf8008, gbmv200 ...; None otherwise"""
 	if _stare["masina"] is None:
 		toate = set()
 		for d in harta().values():
@@ -206,7 +206,7 @@ def _aliasuriPeProducator(m):
 
 
 def pachetePentru(modalias):
-	"""pachetele din harta care prind modaliasul unei interfete USB, pe masina receptorului"""
+	"""packages from the map that catch the modalias of a USB interface, on the receiver machine"""
 	m = masina()
 	if not m or not modalias or not _MODALIAS.match(modalias):
 		return []
@@ -223,7 +223,7 @@ def instalat(pachet):
 
 
 def aliasuriModule():
-	"""[(tipar, modul)] pentru usb: din modules.alias al nucleului care ruleaza; [] fara fisier"""
+	"""[(pattern, module)] for usb: from modules.alias of the running kernel; [] without file"""
 	if _aliasuri[0] is None:
 		lista = []
 		nucleu = _citeste(NUCLEU)
@@ -241,14 +241,14 @@ def aliasuriModule():
 
 
 def modulNepornit(modalias):
-	"""Modulul de pe receptor care prinde modaliasul unei interfete USB si nu e incarcat (/sys/module/<nume> lipsa);
-	None cand niciun modul nu-l prinde sau toate cele care il prind sunt deja incarcate (driverul a refuzat interfata,
-	deci un "add" nou n-ar schimba nimic)."""
+	"""Module on the receiver that catches the modalias of a USB interface and is not loaded (/sys/module/<name>
+	missing); None when no module catches it or all that catch it are already loaded (driver refused the interface,
+	so a new "add" would change nothing)."""
 	if not modalias or not _MODALIAS.match(modalias):
 		return None
 	producator = modalias[5:9]
 	for tipar, modul in aliasuriModule():
-		# ~2000 de aliasuri usb: cele cu alt producator scris intreg ("usb:vXXXX...") nu se mai compara cu fnmatch
+		# ~2000 usb aliases: those with another manufacturer written in full ("usb:vXXXX...") are no longer compared with fnmatch
 		v = tipar[5:9]
 		if v != producator and not any(c in v for c in "*?["):
 			continue
@@ -258,7 +258,7 @@ def modulNepornit(modalias):
 
 
 def numeDispozitiv(devpath, pachet=None):
-	"""numele stickului, cum il spune el pe USB (producatorul si produsul); altfel cipul din harta"""
+	"""stick name, as it says on USB (manufacturer and product); otherwise the chip from the map"""
 	baza = "/sys" + devpath
 	for cale in (baza, os.path.dirname(baza)):
 		produs = _citeste(cale + "/product")
@@ -272,10 +272,10 @@ def numeDispozitiv(devpath, pachet=None):
 	return _t("adaptorul USB")
 
 
-# ---------------------------------------------------------------- evenimentele USB
+# ---------------------------------------------------------------- USB events
 
 def eveniment(ev):
-	"""Din Hotplug.handleEvent, pentru SUBSYSTEM == "usb"."""
+	"""From Hotplug.handleEvent, for SUBSYSTEM == "usb"."""
 	global _usb_generatie
 	try:
 		if ev.get("SUBSYSTEM") != "usb":
@@ -322,8 +322,8 @@ def _comutare(devpath, produs):
 
 
 def verifica(devpath, modalias=None, laPornire=False, decizii=None):
-	"""Interfata USB fara driver dupa asteptare: pachetul din harta in coada (sau modulul deja instalat pornit din nou).
-	laPornire: trecerea prin stickurile ramase in mufa la pornire (un tuner cu driver e deja legat de punte)."""
+	"""USB interface without driver after waiting: package from map in queue (or already installed module started again). laPornire:
+	iterating through sticks remaining in the port at startup (a tuner with a driver is already linked to the bridge)."""
 	try:
 		if decizii is None:
 			modalias = modalias or _asteapta.pop(devpath, None)
@@ -331,8 +331,8 @@ def verifica(devpath, modalias=None, laPornire=False, decizii=None):
 		baza = _c("/sys" + devpath)
 		if not modalias or not os.path.isdir(baza):
 			return None
-		# Un bridge poate fi deja incarcat, dar sa-i lipseasca frontendul ori
-		# firmware-ul adaugat de tabela noua. Completam si instalarea veche.
+		# A bridge may already be loaded, but missing the frontend or firmware
+		# added by the new table. We also complete the old installation.
 		for p in pachetePentru(modalias):
 			if any(not instalat(x) for x in _insotitoare(p)) and p not in _rezultat:
 				if decizii is not None:
@@ -342,7 +342,7 @@ def verifica(devpath, modalias=None, laPornire=False, decizii=None):
 		if os.path.exists(baza + "/driver"):
 			if laPornire:
 				return None
-			# un tuner DVB pe USB cu driverul pe receptor, bagat din mers: puntea il leaga abia la repornirea interfetei
+			# a USB DVB tuner with driver on receiver, plugged on the fly: the bridge links it only at interface reboot
 			tuner = next((p for p in pachetePentru(modalias) if harta()[p]["fel"] == "tuner"), None)
 			if tuner:
 				tunerConectat(numeDispozitiv(devpath, tuner))
@@ -353,14 +353,11 @@ def verifica(devpath, modalias=None, laPornire=False, decizii=None):
 			if decizii is not None:
 				decizii.append(("instalat", gata[0], devpath, modalias))
 				return None
-			# driverul e pe receptor (de pilda instalat cand stickul nu era in mufa): udev il incarca la un "add" nou
-			_rezultat[gata[0]] = {"stare": "instalat", "motiv": ""}
-			_jurnal("%s e instalat, interfata %s fara driver: add din nou" % (gata[0], devpath))
-			_reincarca({devpath: modalias})
+			_dejaInstalat(gata[0], devpath, modalias)
 			return None
 		if laPornire and devpath not in _pornite:
-			# modulul e pe receptor, dar nu s-a incarcat: l-a pus actualizarea din meniu sau Extensii dupa ce placa era deja
-			# in mufa (si driverele din imagine, care nu sunt in harta); udev il incarca la un "add" nou (forum 1024)
+			# module is on receiver, but not loaded: menu or Extensions update put it after the card was already in
+			# the port (and image drivers, which are not in the map); udev loads it at a new "add" (forum 1024)
 			modul = modulNepornit(modalias)
 			if modul:
 				if decizii is not None:
@@ -372,8 +369,8 @@ def verifica(devpath, modalias=None, laPornire=False, decizii=None):
 				return None
 		if not pachete:
 			return None
-		# acelasi ID in doua drivere (produsul a iesit cu doua cipuri, ca 050d:7050 la rt2500usb si rt73usb): urmatorul
-		# pachet numai cand cel dinainte e pe receptor si stickul tot n-are driver
+		# same ID in two drivers (product came out with two chips, like 050d:7050 for rt2500usb and rt73usb): next package only
+		# when the previous one is on the receiver and the stick still has no driver
 		for p in pachete:
 			if not _complet(p) and p not in _rezultat:
 				if decizii is not None:
@@ -387,10 +384,10 @@ def verifica(devpath, modalias=None, laPornire=False, decizii=None):
 
 
 def trecereLaPornire(decizii=None):
-	"""Stickurile ramase in mufa la pornire: interfetele fara driver si stickurile CD."""
+	"""Sticks left in port at boot: interfaces without driver and CD sticks."""
 	n = 0
-	# aliasurile modulelor se citesc din nou la fiecare trecere (numai daca o interfata n-are driver): o instalare facuta
-	# in aceeasi sesiune (inainte de stickNou) le poate schimba
+	# Module aliases are re-read on every pass (only if an interface lacks a driver): an installation performed in
+	# the same session (before stickNou) may change them.
 	_aliasuri[0] = None
 	try:
 		dosar = _c("/sys/bus/usb/devices")
@@ -422,7 +419,7 @@ def trecereLaPornire(decizii=None):
 
 
 def cere(pachet, devpath, modalias, nume):
-	"""Pachetul in coada pentru dispozitivul de la devpath, sau None (deja incercat in sesiunea asta, nume rau)."""
+	"""Packet queued for the device at devpath, or None (already attempted in this session, bad name)."""
 	if not _NUME_PACHET.match(pachet or "") or pachet in _rezultat:
 		return None
 	el = next((x for x in _coada if x["pachet"] == pachet), None)
@@ -438,10 +435,10 @@ def cere(pachet, devpath, modalias, nume):
 	return pachet
 
 
-# ---------------------------------------------------------------- lucrul, unul odata
+# ---------------------------------------------------------------- work, one at a time
 
 def porneste(session):
-	"""Din Hotplug (autostart, cu sesiunea): trecerea la pornire si coada incep dupa INTARZIERE_PORNIRE_MS."""
+	"""From Hotplug (autostart, with session): startup iteration and queue start after INTARZIERE_PORNIRE_MS."""
 	_stare["sesiune"] = session
 	if _stare["pornit"]:
 		return
@@ -488,7 +485,7 @@ def _citestePornirea(reactor, generatie):
 
 
 def _aplicaPornirea(decizii, generatie=None):
-	"""Coada si ceasurile apartin interfetei, nu lucratorului care a citit sysfs."""
+	"""The queue and clocks belong to the interface, not the worker that read sysfs."""
 	global _usb_citire
 	_usb_citire = False
 	if _usb_inchis:
@@ -501,8 +498,7 @@ def _aplicaPornirea(decizii, generatie=None):
 		if fel == "cere":
 			cere(pachet, devpath, modalias, d[4])
 		elif fel == "instalat" and pachet not in _rezultat:
-			_rezultat[pachet] = {"stare": "instalat", "motiv": ""}
-			_reincarca({devpath: modalias})
+			_dejaInstalat(pachet, devpath, modalias)
 		elif fel == "reincarca" and devpath not in _pornite:
 			_pornite.add(devpath)
 			_reincarca({devpath: modalias})
@@ -586,7 +582,7 @@ def _mesaj(text, stare="lucru"):
 
 
 def _urmatorul():
-	"""Primul pachet din coada: listele surselor, provenienta, lucrarea opkg. Chemat de ceas."""
+	"""First packet in the queue: source lists, origin, opkg job. Called by clock."""
 	try:
 		if not _coada or _stare["lucrare"] is not None:
 			return
@@ -594,6 +590,9 @@ def _urmatorul():
 			_programeaza(PAS_ASTEPTARE_MS)
 			return
 		el = _coada[0]
+		# A fresh installation can have no network until this adapter works.
+		if not el.get("stickIncercat") and dinStick(el, prioritar=True):
+			return
 		M = _M()
 		conf = M._configurare()
 		if not _stare["liste"] and (_stare.get("forteaza") or M.listeVechi(conf)):
@@ -607,7 +606,7 @@ def _urmatorul():
 				_stare["liste"] = True
 				_actualizeazaListele()
 				return
-			# nu e in listele online: poate e in fisierul de completari de pe stick
+			# Not in online lists: might be in the additions file on the stick.
 			if motiv == "lipsa" and dinStick(el):
 				return
 			_coada.pop(0)
@@ -636,7 +635,7 @@ def _actualizeazaListele():
 	def gata(eveniment_, parametru):
 		if eveniment_ == X.IpkgComponent.EVENT_DONE:
 			d.removeCallback(gata)
-			# o sursa straina moarta (pusa de om, de un plugin, adusa de copia setarilor) nu opreste driverul din feedul nostru
+			# A dead foreign source (added by a person, a plugin, or brought by settings copy) does not stop the driver from our feed.
 			if _M().listeBune(parametru, inainte):
 				_stare["esecuri_liste"] = 0
 				_programeaza(PAS_URMATOR_MS)
@@ -647,17 +646,17 @@ def _actualizeazaListele():
 
 
 def listaCazuta():
-	"""opkg update n-a mers (de obicei fara internet: omul are numai stickul Wi-Fi fara driver): se reincearca singur la
-	PAS_FARA_INTERNET_MS (cand omul leaga cablul, driverul vine fara alt pas), de cel mult MAX_ESECURI_LISTE ori."""
+	"""opkg update failed (usually without internet: user only has the Wi-Fi stick without a driver): it retries itself at
+	PAS_FARA_INTERNET_MS (when the user connects the cable, the driver comes without another step), at most MAX_ESECURI_LISTE times."""
 	_stare["esecuri_liste"] += 1
 	primul = _coada[0] if _coada else None
-	# fara internet: driverul din fisierul de completari de pe stick, daca e unul
+	# No internet: driver from the additions file on the stick, if any.
 	if primul is not None and dinStick(primul):
-		# urmatorul din coada incearca din nou listele (si, fara internet, tot stickul), nu „nu exista driver in feed”
+		# Next in queue retries the lists (and, without internet, the stick again), not "no driver in feed".
 		_stare["liste"] = False
 		return
 	if primul is not None and _stare["esecuri_liste"] == 1:
-		# 0.7.5 (Eduard 13.11.2026 11:44): fisierul cu completarile nu mai e pe pagina imaginii, deci mesajul trimite numai la cablu
+		# 0.7.5 (Eduard 13.11.2026 11:44): the additions file is no longer on the image page, so the message points only to the cable.
 		_mesaj(_cuNume(primul["nume"], _t("Driverul pentru %s se ia din feedul HD Satelit, dar receptorul nu are internet acum. "
 			"Leagă receptorul la internet prin cablu: driverul se instalează singur."),
 			_t("Driverul pentru adaptorul USB se ia din feedul HD Satelit, dar receptorul nu are internet acum. Leagă receptorul "
@@ -673,7 +672,7 @@ def listaCazuta():
 
 
 def planDriver(el, versiune):
-	"""planul lucrarii opkg (Components/HdsExtensiiLucru.Lucrare) pentru driverul din coada"""
+	"""opkg job plan (Components/HdsExtensiiLucru.Lucrare) for the driver in the queue."""
 	X = _X()
 	pachete = [el["pachet"]] + [x for x in _insotitoare(el["pachet"]) if not instalat(x)]
 	argumente = X.opkgArguments("install", pachete)
@@ -711,14 +710,14 @@ def _seInstaleaza(nume):
 
 
 def dupaLucrare(el, lucrare):
-	"""Sfarsitul lucrarii opkg: stickul primeste driverul (add in uevent), apoi verificarea si mesajul."""
+	"""End of opkg job: the stick receives the driver (add in uevent), then verification and message."""
 	try:
 		if el in _coada:
 			_coada.remove(el)
 		_stare["lucrare"] = None
 		rez = getattr(lucrare, "rezultat", None) or {}
 		if not rez.get("reusit") and el.get("incercari", 0) < 1:
-			# poate n-a fost internet (listele erau inca proaspete, deci nu s-au descarcat): intai listele, apoi din nou
+			# Maybe there was no internet (lists were still fresh, so they didn't download): first the lists, then again.
 			el["incercari"] = el.get("incercari", 0) + 1
 			_coada.insert(0, el)
 			_stare["liste"] = False
@@ -735,7 +734,7 @@ def dupaLucrare(el, lucrare):
 		_jurnal("%s instalat pentru %s" % (el["pachet"], el["nume"]))
 		_reincarca(el["dispozitive"])
 		if el["pachet"] in COMUTARE.values():
-			# stickul CD se comuta si revine cu alt ID: driverul lui vine la evenimentul urmator, fara mesaj aici
+			# CD stick switches and returns with a different ID: its driver comes at the next event, no message here.
 			return
 		_intarzie(VERIFICARE_DUPA_MS, lambda: verificaDupa(el))
 	except Exception as e:
@@ -746,8 +745,8 @@ def dupaLucrare(el, lucrare):
 
 
 def _reincarca(dispozitive):
-	""""add" in uevent-ul fiecarei interfete: nucleul trimite evenimentul din nou, udev incarca modulul nou instalat
-	(80-drivers.rules) sau comuta stickul CD (40-realtek-zerocd.rules)."""
+	""""add" in the uevent of each interface: the kernel sends the event again, udev loads the newly installed module
+	(80-drivers.rules) or switches the CD stick (40-realtek-zerocd.rules)."""
 	for devpath in dispozitive:
 		try:
 			with open(_c("/sys%s/uevent" % devpath), "w") as f:
@@ -756,23 +755,80 @@ def _reincarca(dispozitive):
 			_jurnal("uevent %s: %s" % (devpath, e))
 
 
-def verificaDupa(el):
-	"""dupa instalare: macar o interfata a stickului are acum driver?"""
-	merg = [d for d in el["dispozitive"] if os.path.exists(_c("/sys%s/driver" % d))]
+def _dejaInstalat(pachet, devpath, modalias):
+	"""An opkg record says nothing about binding in the running kernel."""
+	_rezultat[pachet] = {"stare": "instalat", "motiv": ""}
+	el = {"pachet": pachet, "dispozitive": {devpath: modalias}, "existent": True}
+	_reincarca(el["dispozitive"])
+	if harta()[pachet]["fel"] != "tuner":
+		el["nume"] = numeDispozitiv(devpath, pachet)
+		_intarzie(VERIFICARE_DUPA_MS, lambda: verificaDupa(el))
+
+
+def _incearcaModul(reactor, el, dispozitive):
+	"""Retry missed udev events off the UI thread, using only live kernel aliases."""
+	import subprocess
+
+	def ruleaza(program, *args):
+		try:
+			r = subprocess.run([_c("/sbin/" + program), *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+				timeout=10, encoding="utf-8", errors="replace")
+			return "rc=%d %s" % (r.returncode, r.stdout.strip()[:400])
+		except (OSError, subprocess.SubprocessError) as e:
+			return str(e)
+
+	try:
+		vazute = set()
+		for d in dispozitive:
+			if _usb_inchis:
+				return
+			alias = _citeste("/sys%s/modalias" % d)
+			if (alias in vazute or alias != el["dispozitive"][d] or "*" in alias or not _MODALIAS.match(alias)
+					or os.path.exists(_c("/sys%s/driver" % d))):
+				continue
+			vazute.add(alias)
+			# Never select a release from the package name or bypass the kernel ABI check.
+			rez = ruleaza("modprobe", "-b", alias)
+			_jurnal("%s %s kernel=%s build=%s modprobe=%s vermagic=%s" % (el["pachet"], alias,
+				_citeste(NUCLEU), _citeste("/proc/version"), rez, ruleaza("modinfo", "-F", "vermagic", alias)))
+	finally:
+		reactor.callFromThread(_dupaModul, el)
+
+
+def _dupaModul(el):
+	if not _usb_inchis:
+		_intarzie(VERIFICARE_DUPA_MS, lambda: verificaDupa(el, dupaModul=True))
+
+
+def verificaDupa(el, dupaModul=False):
+	"""Check actual binding, including after a single asynchronous modprobe attempt."""
+	if _usb_inchis:
+		return False
+	ramase = [d for d, alias in el["dispozitive"].items() if os.path.isdir(_c("/sys" + d))
+		and (not alias or _citeste("/sys%s/modalias" % d) == alias)]
+	merg = [d for d in ramase if os.path.exists(_c("/sys%s/driver" % d))]
+	if el.get("existent") and (merg or not ramase):
+		return True
 	if merg and harta().get(el["pachet"], {}).get("fel") == "tuner":
 		tunerConectat(el["nume"])
 		return True
 	if merg or not el["dispozitive"]:
 		_mesaj(_cuNume(el["nume"], _t("%s este gata de folosit."), _t("Adaptorul USB este gata de folosit.")), "gata")
 		return True
-	ramase = [d for d in el["dispozitive"] if os.path.isdir(_c("/sys" + d))]
 	if not ramase:
-		# stickul a fost scos intre timp: driverul ramane instalat, merge la urmatoarea conectare
+		# Stick was removed in the meantime: driver remains installed, works on next connection.
 		_noteaza(_cuNume(el["nume"], _t("Driverul pentru %s s-a instalat."), _t("Driverul pentru adaptorul USB s-a instalat.")),
 			"gata")
 		return True
+	if not dupaModul and harta().get(el["pachet"], {}).get("fel") != "tuner" and _citeste(NUCLEU):
+		try:
+			from twisted.internet import reactor
+			reactor.callInThread(_incearcaModul, reactor, el, ramase)
+			return False
+		except Exception as e:
+			_jurnal("modprobe: %r" % (e,))
 	_rezultat[el["pachet"]] = {"stare": "nu_porneste", "motiv": ""}
-	# alt driver pentru acelasi ID (alt cip sub acelasi nume de produs): il incearca pe el, fara sa scoata omul stickul
+	# Different driver for the same ID (different chip under the same product name): it tries it, without the user having to remove the stick.
 	urmatorul = [d for d in ramase if verifica(d, el["dispozitive"].get(d))]
 	if urmatorul:
 		return False
@@ -781,7 +837,7 @@ def verificaDupa(el):
 	return False
 
 
-# ---------------------------------------------------------------- fara internet: fisierul de completari de pe stick
+# ---------------------------------------------------------------- no internet: add-on file from stick
 
 def _L():
 	from Components import HdsLimbaRestaurare
@@ -789,18 +845,21 @@ def _L():
 
 
 class _Rezultat(object):
-	"""rezultatul instalarii de pe stick, in forma lucrarii opkg (rezultat = {"reusit", "stare"}) cerute de dupaLucrare"""
+	"""result of installation from stick, in the form of the opkg task (result = {"success", "status"}) requested by dupaLucrare"""
 
 	def __init__(self, rezultat):
 		self.rezultat = rezultat
 
 
-def dinStick(el):
-	"""Driverul din coada (pachetul si "cu"), din fisierul de completari de pe stick, pe fir separat; False cand pe niciun
-	stick nu e un fisier de completari (atunci ramane calea obisnuita: internetul)."""
+def dinStick(el, prioritar=False):
+	"""Only the matching installation bundle takes precedence over the online feed."""
 	try:
 		L = _L()
-		if not L.candidatiStick(RADACINA or "/", toate=True):
+		surse = L.candidatiStick(RADACINA or "/", toate=True)
+		if prioritar:
+			zip_wifi = "hdsatelit-%s-completari-wifi.zip" % masina()
+			surse = [(fel, cale) for fel, cale in surse if fel == "zip" and os.path.basename(cale) == zip_wifi]
+		if not surse:
 			return False
 		from Components.HdsImportSurse import Lucrare
 	except Exception as e:
@@ -816,28 +875,34 @@ def dinStick(el):
 		_stare["stick"] = None
 		rez = rez or {}
 		if not eroare and rez.get("amanat") and not rez.get("stick") and not rez.get("puse"):
-			# opkg ocupat sau alta operatie in lucru: acelasi pachet, mai tarziu
+			# opkg busy or another operation in progress: same packet, later.
 			_stare["lucrare"] = None
 			_programeaza(PAS_ASTEPTARE_MS)
 			return
-		reusit = el["pachet"] in (rez.get("puse") or [])
+		reusit = all(p in (rez.get("puse") or []) or instalat(p) for p in pachete)
+		if prioritar and not reusit and not rez.get("loc"):
+			# An incomplete or stale bundle must not prevent a normal feed lookup.
+			el["stickIncercat"] = True
+			_stare["lucrare"] = None
+			_programeaza(PAS_URMATOR_MS)
+			return
 		if reusit:
 			motiv = ""
 		elif rez.get("loc"):
 			motiv = _t("Nu este destul loc pe receptor.")
 		else:
 			motiv = _t("Fișierul cu completările de pe stick nu are driverul pentru acest receptor.")
-		# o singura incercare: o cadere nu se intoarce la descarcarea listelor
+		# Do not loop between offline installation and refreshing the indexes.
 		el["incercari"] = max(1, el.get("incercari", 0))
 		dupaLucrare(el, _Rezultat({"reusit": reusit, "stare": motiv}))
-	_stare["stick"] = Lucrare(lambda: L.instaleazaDinStick(pachete, RADACINA or "/"), gata)
+	_stare["stick"] = Lucrare(lambda: L.instaleazaDinStick(pachete, RADACINA or "/", surse), gata)
 	return True
 
 
 def stickNou():
-	"""Din HdsLimbaRestaurare.stickMontat: pe un stick bagat acum e fisierul de completari. Stickurile Wi-Fi fara driver
-	se cauta din nou (si cele refuzate mai devreme fiindca driverul nu era in listele online), iar primul din coada vine
-	de pe stick, fara sa mai astepte internetul."""
+	"""From HdsLimbaRestaurare.stickMontat: an additions file is on a newly inserted stick. Wi-Fi sticks without a driver are
+	searched again (including those rejected earlier because the driver wasn't in the online lists), and the first in the queue comes
+	from the stick, without waiting for internet."""
 	try:
 		if not _stare["pornit"] or not harta():
 			return False
@@ -854,10 +919,10 @@ def stickNou():
 		return False
 
 
-# ---------------------------------------------------------------- tunerul USB: repornirea interfetei
+# ---------------------------------------------------------------- USB tuner: interface restart
 
 def tunerConectat(nume):
-	"""Un tuner DVB pe USB are driver, dar interfata nu-l vede inca: mesajul si intrebarea, o data pe sesiune."""
+	"""A USB DVB tuner has a driver, but the interface doesn't see it yet: message and prompt, once per session."""
 	if _stare["tuner"]:
 		return False
 	_stare["tuner"] = nume
@@ -870,7 +935,7 @@ def tunerConectat(nume):
 	try:
 		from Screens import Standby
 		if Standby.inStandby is not None:
-			# in standby nu vede nimeni intrebarea: vine cand omul porneste receptorul
+			# In standby no one sees the prompt: it comes when the user turns on the receiver.
 			Standby.inStandby.onClose.append(lambda: _intreaba(nume))
 			return True
 	except Exception:
@@ -882,6 +947,10 @@ def tunerConectat(nume):
 def _intreaba(nume):
 	s = _stare["sesiune"]
 	if s is None:
+		return
+	from Components.HdsRepornireHotarata import hotarata
+	if hotarata():
+		# the restart that is coming brings the tuner too
 		return
 	try:
 		from Screens.MessageBox import MessageBox
@@ -897,7 +966,7 @@ def _intreaba(nume):
 
 
 def repornesteInterfata():
-	"""Da la intrebare sau butonul din pagina web: ca "Repornește interfața" din meniu (TryQuitMainloop 3)."""
+	"""Yes to prompt or button on web page: like "Restart interface" from menu (TryQuitMainloop 3)."""
 	s = _stare["sesiune"]
 	if s is None or not _stare["tuner"]:
 		return {"result": False, "message": _t("Nu e nevoie de repornirea interfeței acum.")}
@@ -912,28 +981,28 @@ def repornesteInterfata():
 			s.open(TryQuitMainloop, 3)
 		except Exception as e:
 			_jurnal("repornirea interfetei: %r" % (e,))
-	# dupa REPORNIRE_DUPA_MS, ca raspunsul cererii din pagina web sa plece inainte ca interfata sa se opreasca
+	# after REPORNIRE_DUPA_MS, so the web page request response leaves before the interface shuts down
 	_intarzie(REPORNIRE_DUPA_MS, acum)
 	return {"result": True, "message": _t("Interfața repornește; tunerul apare în Setări tuner.")}
 
 
-# ---------------------------------------------------------------- pagina web
+# ---------------------------------------------------------------- web page
 
 def stareWeb():
-	"""Pentru /api/network (cardul "Adaptoare USB" din /network): ce se instaleaza acum si ultimele mesaje."""
+	"""For /api/network ("USB Adapters" card in /network): what is currently installing and latest messages."""
 	lucru = _stare["lucrare"]
 	return {
 		"lucru": _seInstaleaza(lucru["nume"]) if lucru else "",
 		"coada": [x["nume"] for x in _coada if x is not lucru],
 		"ultimele": [dict(x) for x in _ultimele],
 		"harta": bool(harta()),
-		# un tuner USB bagat din mers asteapta repornirea interfetei (butonul din card)
+		# A USB tuner plugged in on the fly waits for interface restart (button in card).
 		"repornire": _stare["tuner"] or "",
 	}
 
 
 def _reseteaza():
-	"""numai pentru probe: starea modulului ca la pornire"""
+	"""For testing only: module status as at boot."""
 	global _usb_generatie, _usb_citire, _usb_inchis, _usb_iesire
 	_usb_generatie, _usb_citire, _usb_inchis, _usb_iesire = 0, False, False, None
 	_harta[0] = None

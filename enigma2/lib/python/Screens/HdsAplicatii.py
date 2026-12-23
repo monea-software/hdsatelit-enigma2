@@ -2,23 +2,23 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsAplicatii.py: meniul „Aplicații” (0.7.5, meniul principal, data/menu.xml), ca pe televizoarele smart: grila de
-# carduri 16:9, cate COLOANE pe rand si RANDURI_VIZIBILE randuri pe ecran (designul din Stitch, proiectul interfetei,
-# ecranul „Aplicații (TV Smart Launcher)”). Totul dintr-o privire: titlul, grila, banda cu descrierea aplicatiei alese
-# (randul care nu incape deruleaza) si tastele.
-#   OK      actiunea cardului: Porneste (scurtatura in navigatorul imaginii, aplicatia instalata prin pluginul ei; EXIT
-#           din aplicatie intoarce aici) sau, pe o aplicatie din feed neinstalata, Instaleaza;
-#   MENU    Porneste / Actualizeaza / Dezinstaleaza (aplicatiile din feed), muta cardul (stanga, dreapta), il ascunde,
-#           sau le arata din nou pe cele ascunse;
-#   EXIT    inapoi in meniu.
-# Magazinul (runda 2): starea aplicatiilor din feed (Instalat / Actualizare disponibila / Disponibil) vine din catalogul
-# opkg al imaginii, citit pe un fir la deschidere (pana atunci se vad cele instalate, dupa dosarul pluginului);
-# instalarea, actualizarea si stergerea trec prin fereastra Extensiilor (Screens/HdsExtensii.HdsExtensiiActiune:
-# confirmarea cu sursa, versiunea si marimea, apoi progresul), cu planurile din Components/HdsExtensiiLucru.
-# Lista, ordinea, ascunderea si mutarea in grila sunt in Components/HdsAplicatii.py (probele de pe PC); perechea web
-# e /tv-apps (HdsWebControl/aplicatii_tv_web.py), cu aceleasi carduri si aceleasi setari.
-# Skinul: blocul HdsAplicatii din tema aleasa, altfel cel de mai jos, facut dupa marimea ecranului (1920x1080 sau
-# 1280x720), numai cu fontul „Regular” (merge cu orice tema) si culori scrise direct (ale temei Clasic).
+# HdsAplicatii.py: "Apps" menu (0.7.5, main menu, date/menu.xml), like on smart TVs: card grid 16:9, how many
+# COLUMNS per row and RANDURI_VIZIBILE rows on screen (Stitch design, interface project, "Apps (TV Smart
+# Launcher)" screen). Everything at a glance: title, grid, bar with the description of the selected app (the
+# row that doesn't fit scrolls) and keys. OK
+#   action of the card: Start (shortcut in the image navigator, app installed via its plugin; EXIT from the app
+#           returns here) or, on an uninstalled app from the feed, Install; MENU Start /
+#   Update / Uninstall (apps from the feed), move card (left, right), hide it, or show hidden ones again; EXIT
+#           back to menu. Store (round 2): status
+#   of apps from the feed
+# (Installed / Update available / Available) comes from the image's opkg catalog, read on a thread at opening
+# (until then, installed ones are seen, after the plugin folder); installation, update and deletion go
+# through the Extensions window (Screens/HdsExtensii.HdsExtensiiActiune: confirmation with source, version
+# and size, then progress), with layouts from Components/HdsExtensiiLucru. List, order, hiding and
+# moving in the grid are in Components/HdsAplicatii.py (tests on PC); web pair is /tv-apps
+# (HdsWebControl/aplicatii_tv_web.py), with the same cards and same settings. Skin:
+# HdsAplicatii block in the chosen theme, otherwise the one below, made according to screen size (1920x1080 or
+# 1280x720), only with "Regular" font (works with any theme) and colors written directly (Classic theme's).
 
 import os
 from enigma import eTimer, getDesktop, gRGB
@@ -59,7 +59,7 @@ CHIHLIMBAR = "#00f5b83d"
 
 
 def _culoare(text):
-	"""#RRGGBB -> gRGB (fara transparenta)."""
+	"""#RRGGBB -> gRGB (without transparency)."""
 	try:
 		v = int(text.lstrip("#"), 16)
 	except (AttributeError, ValueError):
@@ -68,7 +68,7 @@ def _culoare(text):
 
 
 def geometrie(latime, inaltime):
-	"""Pozitiile cardurilor (x, y, l, i) pentru cele COLOANE x RANDURI_VIZIBILE locuri, la marimea ecranului."""
+	"""Card positions (x, y, w, h) for the COLUMNS x RANDURI_VIZIBILE slots, at screen size."""
 	def x(v):
 		return int(round(v * latime / 1920.0))
 
@@ -125,9 +125,8 @@ def skinAplicatii(latime, inaltime):
 
 
 def deschideEliminare(session, gata, plan):
-	"""Aceeasi fereastra a tranzactiei, cu revalidare la Da si Nu implicit."""
+	"""Same transaction window, with Yes and No."""
 	from Screens.HdsExtensii import HdsExtensiiActiune
-	from Components import HdsExtensiiLucru as L
 
 	class EliminareAplicatie(HdsExtensiiActiune):
 		def _butoane(self, texte, ales=0):
@@ -135,23 +134,11 @@ def deschideEliminare(session, gata, plan):
 				texte = [_("Da"), _("Nu")]
 			return HdsExtensiiActiune._butoane(self, texte, ales)
 
-		def _porneste(self):
-			if self.faza != 'confirmare':
-				return
-			a = A.gaseste(self.plan.get('ade_id'))
-			nou, err = A.planDezinstalare(a, L.incarcaCatalog()) if a else (None, None)
-			if nou is None or nou['ade_amprenta'] != self.plan['ade_amprenta']:
-				self['nota'].setText(err[0] if err else _("Planul s-a schimbat. Închide fereastra și verifică noul plan."))
-				return
-			from Components import HdsAplicatiiEliminare as E
-			E.pazesteLucrarea(self.lucrare, A, L)
-			return HdsExtensiiActiune._porneste(self)
-
 	session.openWithCallback(gata, EliminareAplicatie, plan)
 
 
 class HdsAplicatii(Screen):
-	"""Grila aplicatiilor; `*argumente` vin de la meniu (data/menu.xml) si nu se folosesc."""
+	"""Apps grid; `*arguments` come from the menu (date/menu.xml) and are not used."""
 
 	def __init__(self, session, *argumente):
 		s = getDesktop(0).size()
@@ -166,6 +153,7 @@ class HdsAplicatii(Screen):
 		self["gol"] = Label("")
 		self["extensii"] = Label(_("Toate extensiile instalate"))
 		self.peExtensii = False
+		self._planInLucru = False
 		self["derulare"] = GD.componenta()
 		self.locuri = A.COLOANE * A.RANDURI_VIZIBILE
 		for k in range(self.locuri):
@@ -176,10 +164,10 @@ class HdsAplicatii(Screen):
 			self["stare%d" % k] = Label("")
 		self.aplicatii = []
 		self.ales = 0
-		self.inceput = 0      # primul rand vazut
+		self.inceput = 0      # first visible row
 		self.video = None     # WebKit-ul are video? (aflat la deschidere)
-		self.catalog = None   # catalogul opkg (Components/HdsPachete), citit pe un fir
-		self._poze = {}       # calea pozei -> pixmap (la marimea cardului), cat e deschis ecranul
+		self.catalog = None   # opkg catalog (Components/HdsPachete), read on a thread
+		self._poze = {}       # image path -> pixmap (at card size), while the screen is open
 		self.ceas = eTimer()
 		self.ceas.callback.append(self._asteaptaCatalogul)
 		self["actiuni"] = ActionMap(["OkCancelActions", "DirectionActions", "MenuActions"], {
@@ -190,9 +178,9 @@ class HdsAplicatii(Screen):
 			"left": lambda: self.misca("stanga"),
 			"right": lambda: self.misca("dreapta"),
 			"menu": self.meniu,
-			# RUP6 (AS52): keymap.xml trimite in DirectionActions si tasta tinuta (upRepeated...) si eliberarea (upUp...);
-			# fara ele ActionMap scria "unknown action ... typo in keymap?" la fiecare sageata. Intorc 0 (netratate), ca
-			# inainte: sagetile misca la fel, nimic nu se schimba pentru celelalte harti.
+			# RUP6 (AS52): keymap.xml sends to DirectionActions and held key (upRepeated...) and release (upUp...);
+			# without them ActionMap wrote "unknown action ... typo in keymap?" at every arrow. I return 0 (untreated),
+			# as before: arrows move the same, nothing changes for other maps.
 			"upRepeated": lambda: 0,
 			"downRepeated": lambda: 0,
 			"leftRepeated": lambda: 0,
@@ -204,8 +192,8 @@ class HdsAplicatii(Screen):
 		}, -1)
 		self.onLayoutFinish.append(self._laInceput)
 		self.onClose.append(self.ceas.stop)
-		# NVM: dupa instalarea navigatorului (pornita din cardul lui) grila se reface singura: cardul trece pe Instalat si apar
-		# scurtaturile care pornesc cu el
+		# NVM: after installing the navigator (started from its card) the grid rebuilds itself: the card switches to Installed and the
+		# shortcuts that start with it appear
 		try:
 			from Components import HdsLimbaRestaurare as _R
 			_R.laNavigatorInstalat(self._dupaNavigator)
@@ -229,7 +217,7 @@ class HdsAplicatii(Screen):
 		self.catalog = A.catalogAcum()
 		self.reumple()
 
-	# ------------------------------------------------ desenul
+	# ------------------------------------------------ drawing
 
 	def reumple(self, id_ales=None):
 		if self.video is None:
@@ -256,7 +244,7 @@ class HdsAplicatii(Screen):
 				return True
 		except Exception:
 			return False
-		# YTN9: fara navigatorul cu care ar porni scurtatura, cardul deschide tot ecranul nativ
+		# YTN9: without the navigator with which the shortcut would start, the card opens the entire native screen
 		try:
 			return not os.path.exists(A.program(a, os.path.exists)[1])
 		except Exception:
@@ -271,7 +259,7 @@ class HdsAplicatii(Screen):
 			return _(nota) if nota else _("Instalat")
 		text = _(A.TEXTE_STARE.get(s, ""))
 		if s == A.CERE_NAVIGATOR:
-			# NAV8: marimea si unde se instaleaza (memoria interna sau stickul)
+			# NAV8: size and where it installs (internal memory or USB stick)
 			text += A.sufixNavigator(s)
 		if s == A.DISPONIBIL:
 			p = A.pachetDinCatalog(a, self.catalog)
@@ -306,7 +294,7 @@ class HdsAplicatii(Screen):
 		s = GD.stare(total, A.RANDURI_VIZIBILE, self.inceput)
 		self.inceput = s["inceput"]
 		locuri, x, y = geometrie(getDesktop(0).size().width(), getDesktop(0).size().height())
-		# Masuram cardurile temei, daca sunt deja asezate.
+		# We measure the theme cards, if they are already positioned.
 		instante = [getattr(self["card%d" % k], "instance", None) for k in range(self.locuri)]
 		if all(instante):
 			dreapta = max(w.position().x() + w.size().width() for w in instante)
@@ -374,7 +362,7 @@ class HdsAplicatii(Screen):
 				_("Nicio aplicație instalată."))
 			self["descriere"].setText("")
 
-	# ------------------------------------------------ tastele
+	# ------------------------------------------------ keys
 
 	def misca(self, directie):
 		if not self.aplicatii:
@@ -398,7 +386,7 @@ class HdsAplicatii(Screen):
 		if actiuni:
 			self.fa(actiuni[0], a)
 
-	# ------------------------------------------------ mouse-ul (USB si panoul web, Components/HdsMouseEcran)
+	# ------------------------------------------------ mouse (USB and web panel, Components/HdsMouseEcran)
 
 	def _cardSub(self, x, y):
 		"""Return the visible slot, self.locuri for the footer, or None, using the active skin bounds."""
@@ -419,17 +407,21 @@ class HdsAplicatii(Screen):
 				continue
 		return None
 
-	# OK pe aceste carduri porneste o instalare fara alta fereastra de confirmare (navigatorul din feed): la mouse, primul
-	# clic numai alege cardul, al doilea (pe cardul ales) face OK, ca in setari; celelalte au fereastra lor (Extensii,
-	# licenta Widevine)
+	# OK on these cards starts an installation without another confirmation window (navigator from feed): with mouse, first click
+	# only selects the card, second (on the chosen card) does OK, like in settings; others have their own window (Extensions,
+	# Widevine license)
 	DOI_PASI_MOUSE = ("instaleaza-navigator",)
 
-	def hdsGestMouse(self, fel, x=None, y=None, clicuri=1, **_rest):
-		"""Clicul pe un card il alege si face ce face OK (porneste aplicatia; instalarea unei aplicatii din feed si
-		Widevine trec prin fereastra lor de confirmare), ca pe televizoarele smart; pe cardul navigatorului de instalat
-		(DOI_PASI_MOUSE) primul clic numai il alege. Clicul langa carduri nu face nimic. Rotita, clicul dreapta (EXIT) si
-		clicul pe rotita (MENU) merg pe drumul obisnuit al mouse-ului (None): fara liste, ele sunt tastele SUS/JOS,
-		EXIT si MENU ale grilei."""
+	def hdsGestMouse(self, fel, x=None, y=None, clicuri=1, pasi=0, **_rest):
+		"""Clicking on a card selects it and does what OK does (starts the app; installing an app from the feed
+		and Widevine go through their confirmation window), like on smart TVs; on the navigator card to be installed
+		(DOI_PASI_MOUSE) the first click only selects it. Clicking next to cards does nothing. Wheel, right click (EXIT)
+		and wheel click (MENU) follow the usual mouse path (None): without lists, they are the grid's UP/DOWN,
+		EXIT and MENU keys."""
+		if fel == "rotita":
+			for _i in range(min(abs(int(pasi)), 12)):
+				self.misca("dreapta" if pasi > 0 else "stanga")
+			return {"facut": "derulare", "ecran": type(self).__name__, "rand": self.ales}
 		if fel not in ("clic", "dublu"):
 			return None
 		rez = {"facut": "nimic", "ecran": self.__class__.__name__}
@@ -457,7 +449,7 @@ class HdsAplicatii(Screen):
 		return rez
 
 	def deschide(self):
-		"""Porneste aplicatia aleasa (OK pe o aplicatie instalata)."""
+		"""Starts the chosen app (OK on an installed app)."""
 		if self.aplicatii:
 			self.fa("porneste", self.aplicatii[self.ales])
 
@@ -469,6 +461,8 @@ class HdsAplicatii(Screen):
 			self.session.openWithCallback(lambda *r: self.reumple(a["id"]), YTN.HdsYouTube)
 			return
 		if actiune == "instaleaza-navigator":
+			if A.alegeLocul(self.session, lambda: self.reumple(a["id"])):
+				return
 			text = A.instaleazaNavigator(self.session)
 			self._mesaj(_(A.TEXT_NAVIGATOR_PORNIT) if text is None else text)
 			return
@@ -490,7 +484,7 @@ class HdsAplicatii(Screen):
 			return
 		self._planOpkg(actiune, a)
 
-	# ------------------------------------------------ instalarea, actualizarea, stergerea (calea Extensiilor)
+	# ------------------------------------------------ installation, update, deletion (Extensions path)
 
 	def _mesaj(self, text, fel=None):
 		self.session.open(MessageBox, text, MessageBox.TYPE_INFO if fel is None else fel, timeout=8)
@@ -514,11 +508,39 @@ class HdsAplicatii(Screen):
 		elif actiune == "actualizeaza":
 			plan, eroare = L.planActualizare(self.catalog, [p], opkgArguments, self._nota(L))
 		else:
-			plan, eroare = A.planDezinstalare(a, self.catalog, L=L, argumente=opkgArguments)
+			self._cerePlanEliminare(a, L, opkgArguments)
+			return
+		self._arataPlan(actiune, a, plan, eroare, L)
+
+	def _cerePlanEliminare(self, a, L, argumente):
+		# EXD2212A: the plan reads the file lists of all the installed packages: seconds on a slow receiver, so on a thread
+		if self._planInLucru:
+			return
+		self._planInLucru = True
+		self["descriere"].setText(_("Se citesc fișierele..."))
+		catalog, aplicatii = self.catalog, list(A.toate())
+
+		def gata(rezultat):
+			self._planInLucru = False
+			if getattr(self, "session", None) is None:
+				return  # closed meanwhile
+			self.deseneaza()
+			if not self.execing or self.session.current_dialog is not self:
+				return  # the user went on to something else
+			plan, eroare = rezultat
+			self._arataPlan("dezinstaleaza", a, plan, eroare, L)
+
+		def esec(motiv):
+			print("[HdsAplicatii] planul de eliminare: %s" % motiv.getErrorMessage())
+			gata((None, (_("Evidența opkg nu poate fi verificată: %s") % motiv.type.__name__, "rau")))
+		from twisted.internet.threads import deferToThread
+		deferToThread(A.planDezinstalare, a, catalog, L=L, argumente=argumente, aplicatii=aplicatii).addCallbacks(gata, esec)
+
+	def _arataPlan(self, actiune, a, plan, eroare, L):
 		if plan is None:
 			if getattr(eroare, "imagine", None):
-				# 0.7.6 (EX2): aplicatia cere o versiune mai noua a imaginii: aceeasi fereastra ca in Extensii, cu
-				# butonul Actualizare software (tot setul), nimic instalat pe bucati
+				# 0.7.6 (EX2): app requires a newer image version: same window as in Extensions, with Software
+				# Update button (the whole set), nothing installed piece by piece
 				from Screens.HdsExtensii import spreActualizare
 				spreActualizare(self.session, eroare)
 			elif eroare is not None:
@@ -547,7 +569,7 @@ class HdsAplicatii(Screen):
 	def _dupaActiune(self, id_, schimbat=False):
 		if not schimbat:
 			return
-		# opkg a schimbat ceva: catalogul se citeste din nou (pe fir), apoi grila
+		# opkg changed something: catalog is read again (on thread), then the grid
 		self.catalog = A.catalogAcum()
 		self.reumple(id_)
 		if self.catalog is None:
@@ -617,7 +639,7 @@ class HdsAplicatii(Screen):
 		elif cheie in TEXTE_ACTIUNI and a:
 			self.fa(cheie, a)
 		elif cheie in ("stanga", "dreapta") and id_:
-			# locul vecinului vazut, chiar daca intre ei sta una ascunsa sau care nu se arata acum
+			# neighbor slot seen, even if a hidden one or one not currently shown stands between them
 			vecin = self.aplicatii[self.ales + (-1 if cheie == "stanga" else 1)]["id"]
 			A.schimbaSiSalveaza(id_, vecin)
 			self.reumple(id_)

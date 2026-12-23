@@ -1660,7 +1660,10 @@ void eListboxPythonMultiContent::paint(gPainter &painter, eWindowStyle &style, c
 				}
 
 				const int flags = (size > 8 && PyLong_Check(PyTuple_GET_ITEM(item, 8))) ? hdsNumar(PyTuple_GET_ITEM(item, 8)) : 0;
-				const int alpha = (type == TYPE_PIXMAP_ALPHATEST) ? gPainter::BT_ALPHATEST : (type == TYPE_PIXMAP_ALPHABLEND) ? gPainter::BT_ALPHABLEND : 0;
+				/* Row artwork overlays the panel. A copy or binary alpha test would replace
+				   the panel's opacity with that of a translucent highlight. */
+				const int alpha = gPixmap::blitCompositeOn32 | (type == TYPE_PIXMAP_ALPHATEST ? gPainter::BT_ALPHATEST :
+					type == TYPE_PIXMAP_ALPHABLEND ? gPainter::BT_ALPHABLEND : 0);
 				/* the values of BT_SCALE .. BT_VALIGN_BOTTOM from elistboxcontent.h, which only Python sees */
 				enum { scale = 4, keepShape = 8, hCenter = 16, hRight = 32, vCenter = 64, vBottom = 128 };
 				if (flags & (scale | keepShape | hCenter | hRight | vCenter | vBottom))
@@ -1703,7 +1706,7 @@ void eListboxPythonMultiContent::paint(gPainter &painter, eWindowStyle &style, c
 						painter.blit(pixmap, ePoint(left, top), rect, alpha);
 				}
 				else
-				painter.blit(pixmap, rect.topLeft(), rect, (type == TYPE_PIXMAP_ALPHATEST) ? gPainter::BT_ALPHATEST : (type == TYPE_PIXMAP_ALPHABLEND) ? gPainter::BT_ALPHABLEND : 0);
+					painter.blit(pixmap, rect.topLeft(), rect, alpha);
 				painter.clippop();
 				break;
 			}

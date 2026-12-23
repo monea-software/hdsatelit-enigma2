@@ -2,97 +2,97 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsWebControl: interfata web proprie HDSatelit.
+# HdsWebControl: proprietary web interface HDSatelit.
 #
-# Fisierul e scris de la zero, pe `twisted.web` (deja parte din Enigma2, incarcat oricum de `mytest.py` pentru
-# reactor), fara cod luat din alte interfete web (licenta lor, de obicei GPL-3.0, nu se poate uni cu imaginea,
+# File is written from scratch, on `twisted.web` (already part of Enigma2, loaded anyway by `mytest.py` for reactor),
+# without code taken from other web interfaces (their license, usually GPL-3.0, cannot be merged with the image,
 # GPLv2-only).
 #
-# Ce face:
-# Server HTTP real, pornit in procesul enigma2 (acelasi
-# reactor Twisted deja rulat de mytest.py), cu 3 API-uri de baza:
-#   GET /api/statusinfo     -> JSON cu serviciul curent, volum, standby
-#   GET /api/remotecontrol?command=<cod_tasta_linux>  -> injecteaza o apasare
-#       de tasta (acelasi mecanism deja folosit si testat in acest arbore de
-#       EmulatorMouse/plugin.py: eActionMap.getInstance().keyPressed("SDL", cod, 0/1))
-#   GET /api/zap?sRef=<referinta_serviciu>  -> comuta pe alt canal
-# Probat cu o cerere HTTP reala (curl, din container, catre 127.0.0.1:PORT, dupa ce enigma2 a pornit).
+# What it
+# does: Real HTTP server, started in process enigma2
+# (same Twisted reactor already run by mytest.py), with 3 basic
+#   APIs: GET /api/statusinfo -> JSON with current service, volume,
+#   standby GET /api/remotecontrol?command=<cod_tasta_linux> -> injects a key
+#       press (same mechanism already used and tested in this tree by
+#       EmulatorMouse/plugin.py: eActionMap.getInstance().keyPressed("SDL", code, 0/1))
+#   GET /api/zap?sRef=<referinta_serviciu> -> switches to another
+# channel Tested with a real HTTP request (curl, from container, to 127.0.0.1:PORT, after enigma2 started).
 #
-# AUTENTIFICARE (reparatie de securitate): toate rutele
-# /api/... cer parametrul ?token=<jeton>, verificat in timp constant (secrets.compare_digest). Jetonul
-# se genereaza o singura data, aleator, si se salveaza pe disc (config.plugins.hdswebcontrol.token) --
-# vizibil userului in ecranul Setup (Screens/HdsWebControlSetup.py). Motiv: serverul asculta pe TOATE
-# interfetele de retea (Twisted listenTCP fara `interface=`), iar CORS NU opreste o cerere GET simpla
-# (doar citirea raspunsului din JavaScript) -- fara jeton, orice pagina web sau dispozitiv din aceeasi
-# retea putea injecta taste/schimba serviciul curent, exact tipul de risc cunoscut
-# (receptoare compromise prin imagini nesecurizate).
+# AUTHENTICATION (security fix): all /api/... routes
+# require the ?token=<token> parameter, verified in constant time (secrets.compare_digest). The token
+# is generated once, randomly, and saved to disk (config.plugins.hdswebcontrol.token) -- visible to the
+# user in the Setup screen (Screens/HdsWebControlSetup.py). Reason: the server listens on ALL network
+# interfaces (Twisted listenTCP without `interface=`), and CORS DOES NOT stop a simple GET request
+# (only reading the response from JavaScript) -- without a token, any web page or device on the same
+# network could inject keys/change the current service, the exact type of risk
+# known (receivers compromised via insecure images).
 #
-# REGULA 0, WEB8: interfata web raspunde oricui ajunge la ea, din casa sau din afara, cu
-# orice antet Host, fara asociere si fara jetonul CSRF; ?token= gresit nu mai opreste cererea (trece ca browser).
-# Ramane numai parola pusa de om, daca o pune el (Setari > Retea > Parola receptorului; din fabrica nu e pusa).
-# Notele de mai jos descriu poarta de dinainte.
+# RULE 0, WEB8: web interface responds to anyone who reaches it, from home or outside, with any
+# Host header, without association and without CSRF token; wrong ?token= no longer stops the request (passes as browser).
+# Only the password set by the human remains, if they set it (Settings > Network > Receiver password; not set by default).
+# The notes below describe the previous gate.
 #
-# FARA COD SI FARA PAROLA IN CASA ("totul fara parole pe local"):
-# http://<receptor>/ (portul 80; 8080 trimite spre el) duce direct la panou, de pe orice adresa din reteaua de acasa
+# NO CODE AND NO PASSWORD AT HOME ("everything passwordless on local"):
+# http://<receiver>/ (port 80; 8080 forwards to it) leads directly to the panel, from any address on the home network
 # (Components/HdsParolaLocala.esteAdresaLocala: 10/8, 172.16/12, 192.168/16, 169.254/16, 127/8, ::1, fe80::/10,
-# fc00::/7). Codul de 6 cifre de pe televizor (asocierea) s-a scos de tot. Numai daca omul isi pune parola din
-# reteaua de acasa (Setari > Retea > Parola receptorului, o singura parola pentru tot) si bifeaza interfata web,
-# pagina cere parola lui (_PAGINA_ASOCIERE, POST /login); dupa ea browserul primeste un cookie HttpOnly,
-# SameSite=Strict, valabil un an, iar receptorul pastreaza doar amprenta lui (asociere.py,
-# /etc/enigma2/hdswebcontrol-browsere.json). Jetonul ?token= ramane pentru scripturi si uneltele noastre (lista API in
-# /developers). Comenzile care schimba ceva cerute dintr-un browser (cookie sau intrat liber) cer POST + antetul
-# X-HDS-CSRF + Origin/Referer egal cu Host, ca o pagina de pe internet deschisa in acelasi browser sa nu poata comanda
-# receptorul (protectie fata de afara casei, nu fata de om). Programele din casa folosesc rutele aplicatiilor
-# (aplicatii_web.py) sau ?token=.
+# fc00::/7). The 6-digit code on the TV (association) has been removed entirely. Only if the user sets a password
+# from the home network (Settings > Network > Receiver password, one password for everything) and checks the web
+# interface, the page asks for their password (_PAGINA_ASOCIERE, POST /login); after that, the browser receives
+# a HttpOnly cookie, SameSite=Strict, valid for one year, and the receiver keeps only its
+# fingerprint (asociere.py, /etc/enigma2/hdswebcontrol-browsere.json). The ?token= remains for scripts and our tools (API
+# list in /developers). Commands that change something requested from a browser (cookie or free entry) require POST
+# + X-HDS-CSRF header + Origin/Referer equal to Host, so an internet page opened in the same browser cannot command the
+# receiver (protection against outside the home, not against the user). Home programs use application routes
+# (aplicatii_web.py) or ?token=.
 #
-# REPARATII DE SECURITATE (verificate pe emulator): serverul are acum propriile Site/Request/canal (_construiesteServer):
-# - antetul Host trebuie sa numeasca receptorul (IP scris cu cifre, localhost sau numele lui), altfel 403 pe
-#   orice cale: o pagina de pe internet care isi re-lega numele la IP-ul receptorului (DNS rebinding) trecea de
-#   verificarea Origin si comanda receptorul prin browserul omului;
-# - corpul unei cereri are cel mult 64 KB, verificat INAINTE de citire (Twisted citea si parsa corpul intreg
-#   pe firul enigma2, inaintea oricarei verificari: 32 MB inghetau televizorul 10 s);
-# - cel mult 64 de conexiuni deschise, 16 de la aceeasi adresa, iar o cerere trebuie sa soseasca intreaga in
-#   20 s (un aparat care trimitea cate un octet tinea mii de conexiuni si lasa enigma2 fara descriptori);
+# SECURITY FIXES (verified on emulator): server now has its own Site/Request/channel (_construiesteServer):
+# - Host header must name the receiver (IP written in digits, localhost or its name), otherwise 403 by any
+#   path: a page from the internet that re-links its name to the receiver's IP (DNS rebinding) bypassed the Origin
+#   check and commanded the receiver through the human's browser;
+# - request body has at most 64 KB, verified BEFORE reading (Twisted read and parsed the entire body
+#   on the enigma2 thread, before any verification: 32 MB froze the 10 TV s);
+# - max 64 open connections, 16 from the same address, and a request must arrive entirely within 20 s (a device
+#   that sent one byte at a time held thousands of connections and left enigma2 without descriptors);
 #
-# Din afara retelei de acasa: 403 pe orice (nu se deschide nimic spre Internet), afara de rutele aplicatiilor cu
-# "Acces din afara casei" pornit (parola pentru aplicatii). Antetul Host se verifica la orice cerere (DNS rebinding).
-# Totul trece prin _sesiuneDinCerere, deci si paginile din modulele *_web.py merg fara nicio schimbare in ele.
+# From outside the home network: 403 on anything (nothing opens to the Internet), except application routes with "Access
+# from outside home" turned on (password for applications). Host header is verified on every request (DNS rebinding).
+# Everything passes through _sesiuneDinCerere, so pages from *_web.py modules also work without any changes to them.
 #
-# CADRUL PAGINILOR (cadru_web.py): antetul comun (numele receptorului, versiunea, starea pe scurt, calea),
-# meniul pe grupe facut la rulare din data/menu.xml si temele Clasic si Pro (culorile din skin.xml, fontul skinului)
-# se pun pe orice pagina HTML intreaga intr-un singur loc, _CerereHds.render, numai dupa poarta; paginile *_web.py
-# raman cum sunt. Rutele API, poarta, jetonul si CSRF-ul nu se schimba.
+# PAGE FRAMEWORK (cadru_web.py): common header (receiver name, version, short status, path), group
+# menu made at runtime from data/menu.xml and Classic/Pro themes (colors from skin.xml, skin font) are
+# placed on any full HTML page in one place, _CerereHds.render, only after the gate; *_web.py pages remain
+# as they are. API routes, gate, token, and CSRF do not change.
 #
-# APLICATIILE DE TELEFON (aplicatii_web.py): rutele cerute de aplicatiile obisnuite ale receptoarelor Enigma2 (/web/*,
-# rutele cu aceleasi nume din /api, /picon, /file, /grab), scrise de la zero. Pornite din fabrica
-# (config.plugins.hdswebcontrol.aplicatii) si fara parola din reteaua locala, cu Host-ul
-# receptorului (IP-ul, numele lui si numele lui cu terminatiile date de routere, _numeAcasa) si, pentru aplicatii (nu
-# pentru paginile din browser), cu orice nume (aplicatii_web._faraPagina). Cu parola din reteaua de
-# acasa bifata la interfata web, si din casa cu utilizatorul oricare si parola omului. Din afara retelei locale
-# raspund numai cu „Acces din afara casei” pornit (config.plugins.hdswebcontrol.aplicatii_afara, oprit din fabrica) si
-# numai cu HTTP Basic si parola pentru aplicatii. Bariera si rutele: capul fisierului aplicatii_web.py. Restul
-# interfetei ramane numai pentru reteaua locala, cu poarta Host de pana acum (fara terminatiile routerelor).
+# PHONE APPLICATIONS (aplicatii_web.py): routes requested by common receiver applications Enigma2 (/web/*, routes with
+# same names in /api, /picon, /file, /grab), written from scratch. Started by default
+# (config.plugins.hdswebcontrol.aplicatii) and without password on the local network, with
+# the receiver's Host (IP, its name, and its name with router-assigned suffixes, _numeAcasa) and, for applications (not
+# for browser pages), with any name (aplicatii_web._faraPagina). With home network password checked
+# on web interface, and from home with any user and the human's password. From outside the local network, they
+# respond only with "Access from outside home" turned on (config.plugins.hdswebcontrol.aplicatii_afara, off by default)
+# and only with HTTP Basic and application password. Barrier and routes: head of aplicatii_web.py file. The rest
+# of the interface remains only for the local network, with the Host gate as before (without router suffixes).
 #
-# GET /api/screenshot?format=jpg|png&quality=N&width=N (captura de ecran la rezolutia reala, pana la 2160p):
-# NU citeste framebuffer-ul direct (ctypes lipseste din imagine, vezi `lib/python/crypt.py`) -- porneste
-# unealta `aio-grab` deja
-# inclusa in imagine (`hdsatelit-base.bb`, RDEPENDS `aio-grab`), aceeasi folosita de toate
-# scripturile de proba (`grab -p ecran.png`), cu `-s` (stdout, fara fisier temporar
-# pe disc) si `-q` (fara mesajele ei de jurnal amestecate in bytes-ii imaginii). Rezolutia
-# implicita e cea REALA, curenta a semnalului (fara `-r`) -- `grab` insusi suporta pana la
-# 3840 latime pe cutii UHD (`-r`, cf. `grab -h`), acoperind cerinta "pana la 2160p".
+# GET /api/screenshot?format=jpg|png&quality=N&width=N (screenshot at real resolution, up to 2160p):
+# DOES NOT read framebuffer directly (ctypes missing from image, see `lib/python/crypt.py`) -- starts
+# tool `aio-grab` already
+# included in the image (`hdsatelit-base.bb`, RDEPENDS `aio-grab`), same one used by
+# all test scripts (`grab -p ecran.png`), with `-s` (stdout, no temporary file
+# on disk) and `-q` (no log messages mixed into image bytes). Default resolution is
+# the REAL, current signal one (no `-r`) -- `grab` itself supports up to 3840 width
+# on UHD boxes (`-r`, cf. `grab -h`), covering the "up to 2160p" requirement.
 #
-# GET /panel: primul ecran real
-# al unui tablou de bord modern -- HTML/CSS/JS de sine statator, fara framework/build, STRICT
-# peste API-urile deja existente mai sus (statusinfo/remotecontrol/screenshot), niciun endpoint
-# nou de backend. Cere acelasi jeton (`?token=...`) ca restul API-ului -- vezi mecanismul de mai
-# jos.
+# GET /panel: first real screen
+# of a modern dashboard -- standalone HTML/CSS/JS, no framework/build, STRICTLY over
+# existing APIs above (statusinfo/remotecontrol/screenshot), no new backend endpoint.
+# Requires the same token (`?token=...`) as the rest of the API -- see mechanism
+# below.
 #
-# Faza 2, restul NEFACUT: streaming live HTML5 (MSE/HLS/fMP4), upload bootlogo prin
-# formular. Cer un flux video real din decodor si/sau un OSD real de capturat --
-# niciunul disponibil complet si verificabil in containerul de emulator fara hardware
-# sau sursa video reala conectata. Structura de rutare de mai jos (HdsWebRoot) e gata sa
-# primeasca aceste resurse suplimentare cand cineva le poate testa corect.
+# Phase 2, rest NOT DONE: live streaming HTML5 (MSE/HLS/fMP4), bootlogo upload via
+# form. Require a real video stream from decoder and/or a real OSD to capture
+# -- neither fully available and verifiable in emulator container without hardware
+# or real video source connected. Routing structure below (HdsWebRoot) is ready to
+# receive these additional resources when someone can test them correctly.
 
 import hashlib
 import hmac
@@ -112,11 +112,11 @@ from Plugins.Plugin import PluginDescriptor
 from .asociere import (Asociere, NUME_COOKIE, ANTET_CSRF, DURATA_SESIUNE_S, TIP_BROWSER, TIP_APLICATIE,
 	acelasiOrigin, csrfPentru, formatSecretValid, gazdaPermisa)
 
-# cookie-ul sesiunii pe HTTPS (https_web.py, panoul calculatorului din /files): alt nume si Secure, vezi _numeCookie
+# session cookie on HTTPS (https_web.py, computer panel from /files): different name and Secure, see _numeCookie
 NUME_COOKIE_HTTPS = NUME_COOKIE + "_s"
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (probele de pe PC)."""
+	"""Translation enigma2 (_ function from builtins), or the text itself if it doesn't exist (PC probes)."""
 	if not text:
 		return text or ""
 	try:
@@ -124,24 +124,24 @@ def _t(text):
 	except NameError:
 		return text
 
-_server_pornit = None  # pastreaza obiectul IListeningPort ca sa nu pornim de doua ori
-_server_8080 = None  # portul 8080 care trimite spre 80 (numai cand interfata asculta pe 80)
-_port_folosit = None  # portul pe care asculta interfata dupa pornire (80, sau 8080 cand 80 era ocupat)
-# portul interfetei: 80 implicit; 8080 numai daca 80 e tinut de alt program (sau ales anume in setari)
+_server_pornit = None  # keep IListeningPort object so we don't start twice
+_server_8080 = None  # port 8080 that points to 80 (only when interface listens on 80)
+_port_folosit = None  # port on which interface listens after startup (80, or 8080 when 80 was occupied)
+# interface port: 80 default; 8080 only if 80 is held by another program (or chosen specifically in settings)
 PORT_IMPLICIT = 80
 PORT_REZERVA = 8080
-# portul pe care asculta interfata acum (pentru paznicul receptorului, hds-watchdog.py)
+# port on which interface listens now (for receiver watchdog, hds-watchdog.py)
 CALE_PORT_ACUM = "/var/run/hdswebcontrol.port"
-# numele din reteaua de acasa publicat de avahi (/etc/init.d/hds-nume-local): „hdsatelit”, sau „hdsatelit2” cand
-# alt receptor din casa il are deja
+# name from home network published by avahi (/etc/init.d/hds-nume-local): "hdsatelit", or "hdsatelit2" when another
+# receiver in the house already has it
 CALE_NUME_LOCAL = "/var/run/hds-nume-local.nume"
 NUME_LOCAL_IMPLICIT = "hdsatelit"
-# cat se tine minte numele citit din CALE_NUME_LOCAL (UIF, TODO 16.11 13:30): fisierul se citea la fiecare cerere a
-# aplicatiilor de telefon, pe firul interfetei, unde fiecare deschidere de fisier asteapta lacatul Python dupa firele de
-# lucru; serviciul hds-nume-local schimba numele rar (alt receptor cu acelasi nume in casa), deci o citire la 30 s ajunge
+# how long to remember the name read from CALE_NUME_LOCAL (UIF, TODO 16.11 13:30): file was read at every
+# phone app request, on interface thread, where every file open waits for Python lock after work threads;
+# hds-nume-local service changes name rarely (another receiver with same name in house), so a read at 30 s is enough
 NUME_LOCAL_TINUT_S = 30.0
-# /favicon.ico: iconita paginilor (PNG 64x64: patratul in culoarea hdsBrand a skinului, „HD” alb cu HdsBold, linia in
-# culoarea hdsAmber). Browserele o cer singure la prima pagina; fara ea consola arata o eroare 404.
+# /favicon.ico: page icon (PNG 64x64: square in skin color hdsBrand, white "HD" with HdsBold, line in color
+# hdsAmber). Browsers request it themselves at first page; without it console shows a 404 error.
 _FAVICON_PNG_B64 = (
 	"iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAJoElEQVR42u1bfWyV1Rn/Pc857/1oe1sQVqwFkYlCJFqZa9EOt8S4"
 	"wcaHznmdMSOGGRYTZ2KWmP2xxHLjkiXDP/bhFrNNN6JZJrJlMFH8mFPHulEGKEaRqYCoFZRSWtre977vOefZH++9Fwot3Pa22Bae"
@@ -178,18 +178,18 @@ _FAVICON_PNG_B64 = (
 	"GdeC1dj2zMqDxmSXiUin0gk1kTxBIEbphBKRTmOyy7Y9s/JgC1YDyDgGgEyGXDq9Tm3ftKrNGH+RiHysvUotInY8J8bC/8/b8rEx"
 	"/qLtm1a1pdPrVOEKLZ2/Oovzl6fP6evz/wd+5Gpfz1qjLAAAAABJRU5ErkJggg=="
 )
-# sesiunea enigma2 primita la WHERE_SESSIONSTART. Cu ea web-ul
-# deschide pe televizor ecranul de scanare (ServiceScan) si ecranele antenei; fara ea paginile spun de ce nu pot.
+# enigma2 session received at WHERE_SESSIONSTART. With it,
+# web opens scanning screen (ServiceScan) and antenna screens on TV; without it pages say why they can't.
 _sesiune = None
 
-# pagina /remotes exista (telecomenzi_web.py). Ecranul „Telecomenzi” de pe televizor arata
-# randul „asociază din pagina web: <adresa>” numai cu acest semn (Components/HdsTelecomenziDate.adresa_pagina_web).
+# /remotes page exists (telecomenzi_web.py). "Remotes" screen on TV shows the row
+# "pair from web page: <address>" only with this sign (Components/HdsTelecomenziDate.adresa_pagina_web).
 ARE_PAGINA_TELECOMENZI = True
 
 
 def _trimiteTasta(cod, lung=False):
-	"""Codurile canonice folosesc dispozitivul receptorului si o singura eliberare.
-	Faza lunga explicita merge si cand emulatorul nu are un dispozitiv nativ fizic."""
+	"""Canonical codes use receiver device and a single release. Explicit long
+	phase works even when emulator does not have a native physical device."""
 	if _sesiune is not None and _sesiune.current_dialog is None and cod not in (113, 114, 115):
 		raise RuntimeError(_t("Interfața se pregătește. Reîncearcă peste o clipă."))
 	import sys
@@ -225,7 +225,7 @@ def _trimiteTasta(cod, lung=False):
 
 
 def profilTaste(sesiune=None, config=None):
-	"""Sensurile curente, din aceeasi harta ca executia tastelor si ajutorul."""
+	"""Current directions, from same map as key execution and help."""
 	from Components.HdsTasteRapide import profil_context, context_ecran
 	if sesiune is None:
 		sesiune = _sesiune
@@ -242,12 +242,12 @@ def profilTaste(sesiune=None, config=None):
 	hbbtv = bool(context in ("live", "radio", "timeshift") and hdsHbbtvDisponibil(bara))
 	pip = bool(getattr(sesiune, "pipshown", False))
 	epg_multi = getattr(ecran, "type", 1) != 0
-	# Panoul cere /api/statusinfo la cateva secunde; profil_context (doua sensuri pentru fiecare tasta, ~30 de taste) tinea
-	# firul principal ~0,25 s la fiecare cerere pe Octagon SF8008 (masurat in proces). Acelasi context, aceleasi stari si
-	# aceleasi alegeri din „Taste rapide” dau acelasi rezultat: se refoloseste cel mult _TASTE_MEMO_S (alte setari, cum
-	# sunt sagetile sau pluginurile instalate, se vad dupa cel mult atat). Ghidul EPG pune textele tastelor lui: nu se tine.
+	# Panel requests /api/statusinfo every few seconds; profil_context (two directions for each key, ~30 of keys)
+	# held main thread ~0,25 s at every request on Octagon SF8008 (measured in process). Same context, same states
+	# and same choices from "Quick keys" give same result: _TASTE_MEMO_S is reused at most (other settings,
+	# like arrows or installed plugins, are seen after at most that much). EPG guide puts its key texts: not kept.
 	cheie = None
-	if config is None and context != "epg":
+	if config is None and context not in ("epg", "epg_grid"):
 		try:
 			from Components.config import config as _cfg
 			b = _cfg.hds_buttons
@@ -259,7 +259,7 @@ def profilTaste(sesiune=None, config=None):
 			m = _TASTE_MEMO.get("v")
 			if m is not None and m[0] == cheie and 0 <= time.monotonic() - m[1] < _TASTE_MEMO_S:
 				return m[2]
-	rows = profil_context(context, config=config, hbbtv=hbbtv, pip=pip, epg_multi=epg_multi)
+	rows = profil_context(context, config=config, hbbtv=hbbtv, pip=pip, epg_multi=epg_multi, epg_screen=ecran)
 	if context == "epg":
 		for row in rows:
 			if row["key"] in ("red", "green"):
@@ -284,151 +284,151 @@ def profilTaste(sesiune=None, config=None):
 _TASTE_MEMO = {}
 _TASTE_MEMO_S = 30
 
-# Bariera „o captura odata” pentru /api/screenshot: citita si scrisa numai pe firul enigma2 (reactorul), niciodata din
-# firul care ruleaza grab. Cat e pusa, o a doua cerere primeste 503 imediat, fara sa porneasca alt proces grab. Se
-# ridica la orice raspuns al capturii: rezultatul firului, eroarea lui sau termenul tinut pe firul enigma2
-# (ScreenshotResource.TERMEN_S), deci o cerere al carei rezultat nu mai vine nu blocheaza capturile pana la repornire.
-# Panoul (_PAGINA_PANOU) cere urmatoarea captura numai dupa ce s-a terminat cea curenta; cele doua bariere sunt
-# independente.
+# Barrier "one capture at a time" for /api/screenshot: read and written only on enigma2 thread (reactor), never
+# from thread running grab. While set, a second request receives 503 immediately, without starting another
+# grab process. Lifted at any capture response: thread result, its error or term held on enigma2 thread
+# (ScreenshotResource.TERMEN_S), so a request whose result no longer comes does not block captures until reboot.
+# Panel (_PAGINA_PANOU) requests next capture only after current one finished; the two barriers are
+# independent.
 _captura_in_curs = False
 
-# Capturile cerute de interfata web straina din feedul extern: peticul ei de compatibilitate (compat.py) cere
-# /api/screenshot de pe receptor (127.0.0.1), cu ?token= si prin urllib din Python (User-Agent Python-urllib/3.x).
-# Numai ele trec prin paza din captura_sigura.py. Panoul (browserul, cu cookie sau ?token=), aplicatiile de telefon
-# (/grab: argumentele rescrise, fara token) si scripturile de pe alte aparate nu se potrivesc; in imagine nimic nu cere
-# /api/screenshot prin urllib.
+# Captures requested by foreign web interface from external feed: its compatibility patch (compat.py) requests
+# /api/screenshot from receiver (127.0.0.1), with ?token= and via urllib from Python (User-Agent Python-urllib/3.x).
+# Only they pass through guard in captura_sigura.py. Panel (browser, with cookie or ?token=), phone apps
+# (/grab: rewritten arguments, no token) and scripts from other devices do not match; in image nothing requests
+# /api/screenshot via urllib.
 _ADRESE_RECEPTOR = ("127.0.0.1", "::1", "::ffff:127.0.0.1")
 _AGENT_URLLIB = "python-urllib/"
 
 
 def _capturaStraina(request):
-	"""True numai pentru o captura ceruta de interfata web straina (vezi mai sus)."""
+	"""True only for a capture requested by foreign web interface (see above)."""
 	if PARAM_JETON not in request.args:
 		return False
 	if _adresaClient(request) not in _ADRESE_RECEPTOR:
 		return False
 	return (_antet(request, b"user-agent") or "").lower().startswith(_AGENT_URLLIB)
 
-# SECURITATE: API-ul de mai jos pornea fara NICIO autentificare, ascultand pe TOATE interfetele de retea
-# (`reactor.listenTCP` fara `interface=`, implicit 0.0.0.0) -- orice dispozitiv din aceeasi retea (sau
-# orice pagina web deschisa in browser-ul userului, printr-o cerere GET simpla gen `<img src="http://
-# receptor:8080/api/remotecontrol?command=...">`, care ocoleste CORS -- CORS blocheaza doar CITIREA
-# raspunsului in JavaScript, NU trimiterea cererii insesi) putea injecta taste, schimba ce se reda, sau
-# citi ecranul curent, fara nicio bariera reala. Reparat cu un jeton (token) generat aleator, salvat pe
-# disc o singura data (nu regenerat la fiecare pornire, ca un client deja configurat sa nu se strice),
-# cerut acum pe toate rutele `/api/*`.
+# SECURITY: API below started without ANY authentication, listening on ALL network interfaces
+# (`reactor.listenTCP` without `interface=`, default 0.0.0.0) -- any device on the same network (or
+# any web page opened in the user's browser, via a simple GET request like `<img src="http://
+# receiver:8080/api/remotecontrol?command=...">`, which bypasses CORS -- CORS only blocks READING
+# the response in JavaScript, NOT sending the request itself) could inject keys, change what is
+# playing, or read the current screen, without any real barrier. Fixed with a randomly generated
+# token, saved to disk once (not regenerated at every boot, so a configured client doesn't break),
+# now required on all `/api/*` routes.
 #
-# A DOUA BARIERA: jetonul ramane autentificarea
-# REALA, dar `listenTCP` tot asculta pe toate interfetele (0.0.0.0), fara `interface=`. Aparare in
-# adancime, independenta de jeton: respinge cu 403, INAINTE de verificarea jetonului, orice cerere
-# care nu vine din RFC1918/loopback -- daca routerul userului ar redirectiona vreodata portul spre
-# internet, aceasta bariera tot opreste accesul (nu doar jetonul, care ar deveni brute-force-abil).
+# SECOND BARRIER: token remains the REAL
+# authentication, but `listenTCP` still listens on all interfaces (0.0.0.0), without `interface=`.
+# Defense in depth, independent of token: rejects with 403, BEFORE token verification, any request
+# not coming from RFC1918/loopback -- if the user's router ever forwarded the port to the internet,
+# this barrier still stops access (not just the token, which would become brute-force-able).
 PARAM_JETON = b"token"
 
-# Limitele serverului (vezi _construiesteServer):
-# - corpurile legitime au cativa octeti (cod=123456, reafiseaza=0); o ruta viitoare cu incarcare de fisiere
-#   (bootlogo) va avea nevoie de limita ei, separata;
-# - un browser deschide cel mult 6 conexiuni spre acelasi receptor; 16 lasa loc la doua browsere pe acelasi
-#   aparat, iar 64 in total tin enigma2 departe de limita lui de descriptori (adesea 1024 pe receptoare);
-# - termenul curge de la deschiderea conexiunii (sau de la sfarsitul raspunsului precedent) pana la cererea
-#   intreaga si NU se reia la fiecare octet primit; cat se pregateste raspunsul (captura), e oprit.
+# Server limits (see _construiesteServer):
+# - legitimate bodies have a few bytes (code=123456, redisplay=0); a future route with file upload
+#   (bootlogo) will need its own limit, separate;
+# - a browser opens at most 6 connections to same receiver; 16 leaves room for two browsers on same
+#   device, and 64 in total keep enigma2 away from its descriptor limit (often 1024 on receivers);
+# - the timeout runs from connection opening (or from the end of the previous response) until the full request and
+#   does NOT reset for each byte received; it is paused while the response (capture) is being prepared.
 MAX_CORP_CERERE = 64 * 1024
-# Octetii corpurilor retinute, pe firul reactorului; cookie-ul prezent nu dovedeste autentificarea.
+# Retained body bytes on the reactor thread; the present cookie does not prove authentication.
 MAX_RAM_CORPURI = 32 * 1024 * 1024
 _ram_corpuri = 0
-# caseta Mesaj pe televizor din panou (MesajTelevizorResource): fereastra de pe televizor se inchide singura dupa atat
+# Message box on TV from panel (MesajTelevizorResource): the window on the TV closes by itself after this much
 MESAJ_TV_S = 10
 MAX_CONEXIUNI = 64
 MAX_CONEXIUNI_PE_ADRESA = 16
 TERMEN_CERERE_S = 20
 
-# URCAREA UNEI POZE DE ECRAN DE PORNIRE (omul isi pune propria poza de pornire din interfata web).
-# Comentariul de mai sus spunea deja ca o ruta de
-# incarcare de fisiere va avea nevoie de limita ei: aceasta e.
-# 8 MB, si de ce atat: o poza de telefon de 12 megapixeli in JPG are 3-6 MB, iar un PNG de 1920x1080
-# facut de unealta noastra are 1,3-2,8 MB. Mai mult n-ar folosi la nimic: poza se aduce oricum la
-# 1920x1080, deci octetii in plus se arunca. TOATE celelalte rute raman la 64 KB, ca pana acum:
-# limita se ridica DOAR pentru calea de mai jos, verificata inainte de citirea corpului.
-# Poza se trimite ca octeti bruti (Content-Type: application/octet-stream), NU ca formular
-# multipart: asa Twisted nu parseaza nimic pe firul enigma2 si nu scrie nimic in /tmp.
+# UPLOADING A BOOT SCREEN IMAGE (the user sets their own boot image from the web interface).
+# The comment above already stated that a file
+# upload route will need its own limit: this is it. 8 MB, and
+# why so much: a phone photo of 12 megapixels in JPG is 3-6 MB, while a PNG of 1920x1080 made by
+# our tool is 1,3-2,8 MB. More would be useless: the image is brought to 1920x1080 anyway, so
+# extra bytes are discarded. ALL other routes remain at 64 KB, as before: the limit is
+# raised ONLY for the path below, verified before reading the body. The image is sent
+# as raw bytes (Content-Type: application/octet-stream), NOT as a multipart form: this
+# way Twisted parses nothing on the enigma2 thread and writes nothing to /tmp.
 MAX_CORP_POZA = 8 * 1024 * 1024
 CALE_URCARE_POZA = b"/api/screen-upload"
-# 8 MB in 20 de secunde ar cere peste 400 KB/s; pe o retea fara fir slaba nu e sigur. Doar pentru
-# calea de urcare, si doar o data, termenul conexiunii se pune la 60 s (setTimeout, nu resetTimeout:
-# asteptarea tot nu se reia la fiecare octet, deci paza de mai sus ramane).
+# 8 MB in 20 seconds would require over 400 KB/s; on a weak wireless network this is not certain. Only
+# for the upload path, and only once, the connection timeout is set to 60 s (setTimeout, not resetTimeout:
+# the wait still does not reset for each byte, so the guard above remains).
 TERMEN_URCARE_S = 60
 
-# URCAREA UNUI FISIER DIN TELEFON PENTRU PLAYER (/api/media-upload, media_web.py): fisierul vine pe bucati de cel mult
-# 4 MiB (octeti bruti, ca poza), fiecare bucata o cerere, scrisa de media_web pe un disc montat. Limita mare numai pe
-# calea asta, cu cookie-ul de sesiune sau pentru browserul intrat liber (corpMareMedia); acelasi termen lungit al
-# conexiunii. Pagina afla de la /api/media-player cat de mare poate fi bucata ei (media_web.marimeBucata).
+# UPLOADING A FILE FROM THE PHONE FOR THE PLAYER (/api/media-upload, media_web.py): the file comes in chunks of at most
+# 4 MiB (raw bytes, like the image), each chunk a request, written by media_web to a mounted disk. High limit only on
+# this path, with the session cookie or for the freely entered browser (corpMareMedia); same lengthened connection
+# timeout. The page learns from /api/media-player how large its chunk can be (media_web.marimeBucata).
 MAX_CORP_MEDIA = 4 * 1024 * 1024
 CALE_URCARE_MEDIA = b"/api/media-upload"
-# arhiva de sigle trimisa din calculator (piconuri_web.py, POST /api/picons-upload): aceleasi bucati de cel mult 4 MiB
-# (Components/HdsPiconInstalare.MAX_BUCATA), aceeasi conditie (corpMareMedia)
+# logo archive sent from computer (piconuri_web.py, POST /api/picons-upload): same chunks of at most 4 MiB
+# (Components/HdsPiconInstalare.MAX_BUCATA), same condition (corpMareMedia)
 CALE_URCARE_PICON = b"/api/picons-upload"
-# playlistul M3U al listei filtrate din /channels (tv_web.py, POST /api/tv-m3u): pana la acces_extern.MAX_CANALE referinte
-# in corp (~54 de octeti fiecare, cu ":" si "," codate); aceeasi conditie ca la urcari (corpMareMedia)
+# playlist M3U of the filtered list from /channels (tv_web.py, POST /api/tv-m3u): up to acces_extern.MAX_CANALE references
+# in the body (~54 bytes each, with encoded ":" and ","); same condition as for uploads (corpMareMedia)
 CALE_M3U = b"/api/tv-m3u"
 MAX_CORP_M3U = 256 * 1024
-# editorul de canale (editor_canale_web.py): o operatie poate avea mii de chei de canale (alegerea a 2000 de canale),
-# iar importul aduce o arhiva cu lista intreaga (lamedb, buchete; cateva MB) sau un m3u; aceeasi conditie ca la urcari
+# channel editor (editor_canale_web.py): an operation can have thousands of channel keys (choosing 2000 channels), and
+# the import brings an archive with the entire list (lamedb, bouquets; several MB) or a m3u; same condition as for uploads
 CALE_EDITOR_OP = b"/api/channel-editor-op"
 MAX_CORP_EDITOR_OP = 1024 * 1024
 CALE_EDITOR_IMPORT = b"/api/channel-editor-import"
 MAX_CORP_EDITOR_IMPORT = 16 * 1024 * 1024
-# poza urcata de pe calculator in capturile receptorului (forum_web.py, POST /api/capture-upload): pagina o micsoreaza la
-# cel mult 1920 px latime si o trimite ca octeti bruti; limita = forum_web.URCARE_MAX (peste HdsCapturi.ADAUGA_MAX, cat
-# primeste forumul pe o poza); aceeasi conditie ca la urcari (corpMareMedia)
+# image uploaded from computer to receiver captures (forum_web.py, POST /api/capture-upload): the page shrinks it to at
+# most 1920 px width and sends it as raw bytes; limit = forum_web.URCARE_MAX (over HdsCapturi.ADAUGA_MAX, what the forum
+# receives for an image); same condition as for uploads (corpMareMedia)
 CALE_URCARE_CAPTURA = b"/api/capture-upload"
 MAX_CORP_CAPTURA = 4 * 1024 * 1024
-# Extensiile trimise din browser se pastreaza in /tmp; acelasi plafon si in extensii_web.MAX_IPK.
+# Extensions sent from the browser are kept in /tmp; same ceiling also in extensii_web.MAX_IPK.
 CALE_URCARE_IPK = b"/api/extensions-upload"
-# 0.7.5 (MA9): arhiva de copie a altei imagini trimisa din calculator la /import (scanare_import_web.py), cat
+# 0.7.5 (MA9): copy archive of another image sent from computer to /import (scanare_import_web.py), size
 # HdsImportSurse.MAX_ARHIVA
 CALE_IMPORT_INCARCA = b"/api/import-load"
 MAX_CORP_IMPORT = 32 * 1024 * 1024
 MAX_CORP_IPK = 16 * 1024 * 1024
-# Adauga VPN din pagina (vpn_web.adauga): toate fisierele unui furnizor sau arhiva lui .zip intr-o cerere, in base64;
-# vpn_web.MAX_URCARE (6 MiB de fisiere) creste cu 4/3 la base64 si inca putin la codarea corpului
+# Add VPN from page (vpn_web.adauga): all files of a provider or its .zip archive in one request, in base64;
+# vpn_web.MAX_URCARE (6 MiB of files) increases by 4/3 to base64 and a little more for body encoding
 CALE_VPN_ADAUGA = b"/api/vpn-add"
 MAX_CORP_VPN = 10 * 1024 * 1024
-# Fisierul cu adrese sau lista de canale .m3u ales in pagina /iptv (internet_web.fisierIptv, POST /api/iptv-file; CRF, TODO
-# 15.11 02:20): textul vine in formular (URLSearchParams), unde orice octet afara de litere, cifre si *-._ devine %XX, deci corpul
-# are cel mult de trei ori internet_web.MAX_FISIER (4 MiB), plus numele fisierului; aceeasi conditie ca la urcari (corpMareMedia)
+# File with addresses or .m3u channel list chosen on /iptv page (internet_web.fisierIptv, POST /api/iptv-file; CRF, TODO
+# 15.11 02:20): text comes in form (URLSearchParams), where any byte other than letters, digits and *-._ becomes %XX, so the body
+# has at most three times internet_web.MAX_FISIER (4 MiB), plus the filename; same condition as for uploads (corpMareMedia)
 CALE_IPTV_FISIER = b"/api/iptv-file"
 MAX_CORP_IPTV_FISIER = 13 * 1024 * 1024
 
 
 def corpMareMedia(are_cookie, adresa, aceeasi_origine):
-	"""True cand o bucata spre CALE_URCARE_MEDIA poate avea MAX_CORP_MEDIA octeti (la fel poza ecranului de pornire
-	spre CALE_URCARE_POZA, MAX_CORP_POZA: aceeasi problema, urcarea nu mergea fara cod): cererea are cookie-ul de sesiune,
-	sau e a unui browser intrat liber
-	(adresa din reteaua locala unde parola nu se cere, aceeasi conditie ca in _sesiuneDinCerere) care vine chiar dintr-o
-	pagina a receptorului (Origin/Referer = Host, `aceeasi_origine`). Browserul intrat liber nu primeste cookie, iar cu
-	limita mica urcarea din pagina /player nu mergea deloc in configuratia implicita; cererea de aceeasi origine taie
-	corpurile mari trimise de o pagina straina deschisa in browserul cuiva din casa. Cookie-ul este doar un indiciu pentru
-	limita, nu autentificare: toate corpurile au si plafonul comun MAX_RAM_CORPURI, iar accesul se verifica in ruta."""
+	"""True when a chunk to CALE_URCARE_MEDIA can have MAX_CORP_MEDIA bytes (same for boot screen image to CALE_URCARE_POZA,
+	MAX_CORP_POZA: same problem, upload didn't work without code): the request has the session cookie, or is from a freely
+	entered browser (address from local
+	network where password is not required, same condition as in _sesiuneDinCerere) which comes from a receiver page itself
+	(Origin/Referer = Host, `aceeasi_origine`). The freely entered browser receives no cookie, and with the small limit,
+	the upload from the /player page did not work at all in the default configuration; the same-origin request cuts
+	large bodies sent by a foreign page opened in someone's browser at home. The cookie is just a hint for the limit, not
+	authentication: all bodies also have the common ceiling MAX_RAM_CORPURI, and access is verified in the route."""
 	if are_cookie:
 		return True
-	# REGULA 0, WEB8: fara conditia de origine si de adresa
+	# RULE 0, WEB8: without origin and address condition
 	return not parolaWebCeruta()
 
 
 def _esteAdresaLocala(gazda):
-	"""True pentru o adresa din reteaua de acasa (Components/HdsParolaLocala.esteAdresaLocala: IPv4 private,
-	legatura locala si bucla, IPv6 ::1, fe80::/10, fc00::/7 si IPv4 scrise ca IPv6). Inainte numai RFC1918 si 127/8:
-	un telefon pe IPv6 sau pe 169.254 primea 403 in casa (nimic nu opreste programele
-	din casa)."""
-	# REGULA 0, WEB8: poarta "numai din reteaua locala" s-a scos; numele ramane pentru
-	# modulele care il cheama. Daca o adresa e din casa spune Components/HdsParolaLocala.esteAdresaLocala.
+	"""True for an address from the home network (Components/HdsParolaLocala.esteAdresaLocala: IPv4 private,
+	local link and loopback, IPv6 ::1, fe80::/10, fc00::/7 and IPv4 written as IPv6). Before only RFC1918 and 127/8:
+	a phone on IPv6 or on 169.254 received 403 at home (nothing stops programs
+	at home)."""
+	# RULE 0, WEB8: "only from local network" gate was removed; the name remains for
+	# modules that call it. If an address is from home, Components/HdsParolaLocala.esteAdresaLocala says so.
 	return True
 
 
 def _adresaClient(request):
-	"""Adresa IP a clientului HTTP, text sau None. `getClientAddress()` e API-ul curent Twisted
-	(disponibil, imaginea are `python3-twisted` 25.5.0, mult peste minimul care il introduce);
-	`getClientIP()` ramane rezerva defensiva daca ceva neasteptat schimba asta."""
+	"""HTTP client IP address, text or None. `getClientAddress()` is the current Twisted API
+	(available, image has `python3-twisted` 25.5.0, well above the minimum that introduces it);
+	`getClientIP()` remains a defensive reserve if something unexpected changes this."""
 	try:
 		adresa = request.getClientAddress()
 		if adresa is not None and hasattr(adresa, "host"):
@@ -450,21 +450,21 @@ def _jetonValid(request):
 	primit = request.args.get(PARAM_JETON)
 	asteptat = _jetonConfigurat()
 	if not asteptat:
-		return False  # niciodata gol in practica (generat la initConfigHdsWebControl), dar niciodata "acces liber"
+		return False  # never empty in practice (generated at initConfigHdsWebControl), but never "free access"
 	if not primit:
 		return False
-	# comparatie in timp constant, ca sa nu se poata ghici jetonul octet cu octet dupa timpul de raspuns
-	# (pe octeti: compare_digest nu primeste text cu caractere non-ASCII, pe care le-ar putea trimite oricine)
+	# constant-time comparison, so the token cannot be guessed byte by byte based on response time
+	# (on bytes: compare_digest does not receive text with non-ASCII characters, which anyone could send)
 	return secrets.compare_digest(primit[0], asteptat.encode("utf-8"))
 
 
-# ------------------------------------------------------------------ asocierea browserelor
+# ------------------------------------------------------------------ browser association
 _asociere = None
 
 
 def obtineAsociere():
-	"""Un singur obiect pentru server si pentru ecranul de setari (acelasi proces, acelasi fir), ca
-	"Deconecteaza toate browserele" sa se vada imediat in server, fara repornire."""
+	"""A single object for the server and for the settings screen (same process, same thread), so that
+	"Disconnect all browsers" is seen immediately in the server, without restart."""
 	global _asociere
 	if _asociere is None:
 		_asociere = Asociere(jurnal=_jurnal)
@@ -481,8 +481,8 @@ def _antet(request, nume):
 
 
 def _secretDinCookie(request):
-	"""Secretul din cookie-ul sesiunii. Pe https intai cookie-ul de https (hds_sesiune_s), apoi cel de http, daca
-	browserul il trimite si acolo."""
+	"""Secret from the session cookie. On https first the https cookie (hds_sesiune_s), then the http one, if the
+	browser sends it there too."""
 	nume = [NUME_COOKIE_HTTPS, NUME_COOKIE] if _cerereSigura(request) else [NUME_COOKIE]
 	for n in nume:
 		try:
@@ -499,18 +499,18 @@ def _secretDinCookie(request):
 
 
 def _secretLiber():
-	"""Secretul din care se face tokenul CSRF al browserelor intrate liber (reteaua locala, fara parola): HMAC din
-	cheia pentru scripturi (config.plugins.hdswebcontrol.token). Nu se scrie nicaieri si nu pleaca spre browser (pagina
-	primeste doar HMAC-ul lui, csrfPentru), iar cheia nu se poate afla din el. Ramane acelasi dupa o repornire a
-	interfetei (o pagina deschisa de dinainte merge mai departe; cu un secret nou la fiecare pornire, comenzile ei
-	primeau 403 pana la reincarcare) si se schimba odata cu cheia („Cheie nouă pentru scripturi”)."""
+	"""Secret from which the CSRF token of freely entered browsers is made (local network, no password): HMAC
+	from the key for scripts (config.plugins.hdswebcontrol.token). It is not written anywhere and does not leave for
+	the browser (the page receives only its HMAC, csrfPentru), and the key cannot be found from it. It remains
+	the same after an interface restart (a page opened from before continues; with a new secret at each startup,
+	its commands received 403 until reload) and changes with the key ("New key for scripts")."""
 	return hmac.new(_jetonConfigurat().encode("utf-8"), b"hds-liber-v1", hashlib.sha256).hexdigest()
 
 
 def parolaWebCeruta():
-	"""True numai cand omul si-a pus parola din reteaua de acasa si a bifat interfata web (Components/HdsParolaLocala.py;
-	din fabrica nu e pusa). Atunci si in casa paginile cer parola lui, iar aplicatiile utilizatorul oricare si parola lui.
-	La o eroare de citire: fara parola (in casa nu se cere nimic; din afara casei poarta e alta)."""
+	"""True only when the user has set a password from the home network and checked the web interface (Components/HdsParolaLocala.py;
+	not set from factory). Then even at home the pages ask for their password, and applications for any user and their password.
+	On a read error: no password (at home nothing is asked; from outside home the gate is different)."""
 	try:
 		from Components import HdsParolaLocala
 		return HdsParolaLocala.ceruta(HdsParolaLocala.WEB)
@@ -520,32 +520,32 @@ def parolaWebCeruta():
 
 
 def aplicatiiPornite():
-	"""True daca rutele pentru aplicatiile de telefon (aplicatii_web.py) sunt pornite (implicit
-	Da)."""
+	"""True if the routes for phone applications (aplicatii_web.py) are started (default
+	Yes)."""
 	initConfigHdsWebControl()
 	try:
 		return bool(config.plugins.hdswebcontrol.aplicatii.value)
 	except Exception as eroare:
 		_jurnal("setarea aplicatiilor de telefon nu se citeste (%s): oprite" % eroare)
-		return False  # la orice problema, varianta mai sigura
+		return False  # for any problem, the safer variant
 
 
 def aplicatiiAfara():
-	"""True daca rutele aplicatiilor de telefon raspund si din afara retelei locale, numai cu parola pentru aplicatii
-	(„Acces din afara casei”, implicit Nu)."""
+	"""True if application routes also respond from outside the local network, only with application password
+	("Access from outside home", default No)."""
 	initConfigHdsWebControl()
 	try:
 		return bool(config.plugins.hdswebcontrol.aplicatii_afara.value)
 	except Exception as eroare:
 		_jurnal("setarea accesului din afara casei nu se citeste (%s): oprit" % eroare)
-		return False  # la orice problema, varianta mai sigura
+		return False  # for any problem, the safer variant
 
 
 def _sesiuneDinCerere(request):
-	"""(secret, browser) pentru un browser asociat si neexpirat. Doar intrari de tip browser: secretul unei aplicatii
-	(aceeasi lista) nu trece drept cookie. Fara cookie: daca adresa e din reteaua locala si parola nu se cere acolo
-	(din fabrica), un browser „liber” ({"nume": "", "liber": True}) cu _secretLiber(), din care se face tokenul CSRF;
-	altfel (None, None) si paginile dau pagina parolei (sau 401 la /api)."""
+	"""(secret, browser) for an associated and non-expired browser. Only browser-type entries: an application secret (same list)
+	does not pass as a cookie. Without cookie: if the address is from the local network and the password is not required there
+	(factory default), a "free" browser ({"name": "", "free": True}) with _secretLiber(), from which the CSRF token is made;
+	otherwise (None, None) and pages give the password page (or 401 at /api)."""
 	secret = _secretDinCookie(request)
 	if secret is not None:
 		browser = obtineAsociere().sesiune(secret, tip=TIP_BROWSER)
@@ -568,7 +568,7 @@ def _acelasiOriginCerere(request):
 
 
 def _cerereSigura(request):
-	"""True pentru o cerere venita pe portul HTTPS al receptorului (https_web.py)."""
+	"""True for a request coming on the receiver's HTTPS port (https_web.py)."""
 	try:
 		return bool(request.isSecure())
 	except Exception:
@@ -579,8 +579,8 @@ _numeLocalTinut = {"nume": None, "la": 0.0}
 
 
 def _numeLocal():
-	"""Numele publicat de avahi pe langa numele receptorului ('hdsatelit', sau 'hdsatelit2'), fara .local. Citit din
-	CALE_NUME_LOCAL cel mult o data la NUME_LOCAL_TINUT_S; intre timp din memorie."""
+	"""Name published by avahi besides the receiver name ('hdsatelit', or 'hdsatelit2'), without .local. Read from
+	CALE_NUME_LOCAL at most once every NUME_LOCAL_TINUT_S; meanwhile from memory."""
 	acum = time.monotonic()
 	tinut = _numeLocalTinut["nume"]
 	if tinut is not None and 0 <= acum - _numeLocalTinut["la"] < NUME_LOCAL_TINUT_S:
@@ -600,9 +600,9 @@ def _numeLocal():
 
 
 def _numeProprii():
-	"""Numele receptorului in retea ('viper4kv20') si varianta mDNS ('viper4kv20.local'), pentru gazdaPermisa.
-	Numele de retea se cere la fiecare cerere (se poate schimba din setarile de retea, fara repornire, si nu e citire de
-	fisier); numele avahi vine din _numeLocal."""
+	"""Receiver name in network ('viper4kv20') and mDNS variant ('viper4kv20.local'), for gazdaPermisa. The
+	network name is requested at each request (it can change from network settings, without restart, and is not a file
+	read); the avahi name comes from _numeLocal."""
 	try:
 		nume = socket.gethostname().strip().lower().rstrip(".")
 	except Exception:
@@ -611,25 +611,25 @@ def _numeProprii():
 		nume_retea = ()
 	else:
 		nume_retea = (nume, nume + ".local")
-	# numele publicat de avahi pe langa numele receptorului (hdsatelit.local, sau hdsatelit2.local)
+	# name published by avahi besides the receiver name (hdsatelit.local, or hdsatelit2.local)
 	local = _numeLocal()
 	return nume_retea + (local + ".local",)
 
 
-# terminatiile pe care routerele de acasa le dau numelui primit prin DHCP: dnsmasq si OpenWrt .lan, altele .home sau
-# .localdomain, RFC 8375 .home.arpa; .local e mDNS. Fara .fritz.box: .box e si domeniu public, deci intr-o retea fara
-# FRITZ!Box numele s-ar cauta pe internet. Numai pentru rutele aplicatiilor de telefon (aplicatii_web.Legaturi.gazdaProprie).
+# endings that home routers give to the name received via DHCP: dnsmasq and OpenWrt .lan, others .home or .localdomain,
+# RFC 8375 .home.arpa; .local is mDNS. Without .fritz.box: .box is also a public domain, so in a network without
+# FRITZ!Box the name would be searched on the internet. Only for phone application routes (aplicatii_web.Legaturi.gazdaProprie).
 TERMINATII_ROUTER = ("", ".lan", ".home", ".localdomain", ".home.arpa", ".local")
 
 
 def _numeAcasa():
-	"""Numele din Host cu care aplicatiile de telefon din casa intra ca prin IP (fara parola): cele din _numeProprii si
-	numele receptorului (primul cuvant din gethostname) cu TERMINATII_ROUTER: viper4kv20.lan, viper4kv20.home,
-	viper4kv20.localdomain, viper4kv20.home.arpa. Numai numele EXACT: gazdaPermisa compara intreg,
-	deci xviper4kv20.lan sau viper4kv20.lan.altceva.ro nu trec; numele publicat de avahi (hdsatelit.local) nu primeste
-	terminatii (routerul nu il stie). Orice alt nume in Host trece numai pentru aplicatii (fara Origin, Referer si
-	User-Agent de browser, aplicatii_web._faraPagina); dintr-un browser ramane cu parola (bariera din aplicatii_web.py).
-	Citit la fiecare cerere, ca _numeProprii."""
+	"""Name from Host with which phone applications at home enter as if by IP (without password): those from _numeProprii and
+	the receiver name (first word from gethostname) with TERMINATII_ROUTER: viper4kv20.lan, viper4kv20.home,
+	viper4kv20.localdomain, viper4kv20.home.arpa. Only the EXACT name: gazdaPermisa compares whole, so
+	xviper4kv20.lan or viper4kv20.lan.altceva.ro do not pass; the name published by avahi (hdsatelit.local) receives no
+	endings (the router does not know it). Any other name in Host passes only for applications (without Origin, Referer
+	and browser User-Agent, aplicatii_web._faraPagina); from a browser it remains with password (barrier in aplicatii_web.py).
+	Read at each request, like _numeProprii."""
 	proprii = _numeProprii()
 	try:
 		nume = socket.gethostname().strip().lower().rstrip(".").split(".", 1)[0]
@@ -641,12 +641,12 @@ def _numeAcasa():
 
 
 def _gazdaPermisaCerere(request):
-	"""Poarta contra DNS rebinding, chemata pentru ORICE cerere (_CerereHds.process), inaintea rutelor. Trece
-	un Host care numeste receptorul, sau un ?token= valid oricare ar fi Host-ul (o pagina straina nu are
-	jetonul, iar scripturile care folosesc un nume dat de router merg mai departe), sau, spre rutele aplicatiilor de
-	telefon, o aplicatie din casa (fara Origin, Referer si User-Agent de browser) ori o cerere cu antet Basic
-	(aplicatii_web.gazdaPermisa; parola o verifica bariera lor, cu numaratoarea greselilor). La orice eroare: respins."""
-	# REGULA 0, WEB8: orice antet Host trece
+	"""Gate against DNS rebinding, called for ANY request (_CerereHds.process), before the routes. A Host that
+	names the receiver passes, or a valid ?token= whatever the Host is (a foreign page does not have the
+	token, and scripts that use a name given by the router continue), or, towards phone application routes, an
+	application from home (without Origin, Referer and browser User-Agent) or a request with Basic header
+	(aplicatii_web.gazdaPermisa; the password is verified by their barrier, with error counting). On any error: rejected."""
+	# RULE 0, WEB8: any Host header passes
 	return True
 
 
@@ -663,8 +663,8 @@ _ultimul_jurnal = {}
 
 
 def _jurnalRar(fel, text):
-	"""Refuzurile serverului pot veni in rafala (o pagina ostila, un script): cel mult un rand pe minut pentru
-	fiecare fel de refuz, ca jurnalul sa nu se umple."""
+	"""Server refusals can come in a burst (hostile page, script): at most one line per minute for each
+	type of refusal, so the log does not fill up."""
 	acum = time.monotonic()
 	if acum - _ultimul_jurnal.get(fel, -3600.0) >= 60:
 		_ultimul_jurnal[fel] = acum
@@ -672,12 +672,12 @@ def _jurnalRar(fel, text):
 
 
 def _verificaAcces(request, schimba_ceva=False):
-	"""Poarta comuna pentru /api/*. Intoarce ('jeton' | 'browser', None) daca cererea trece, altfel
-	(None, (cod_http, mesaj)). Ordinea: reteaua locala (403), apoi ?token= daca e dat (scripturi, ca inainte),
-	altfel cookie-ul browserului asociat; cu cookie, o comanda care schimba ceva mai cere POST, Origin/Referer
-	egal cu Host si antetul CSRF al panoului."""
-	# REGULA 0, WEB8: fara reteaua locala, fara POST/origine/antet CSRF; ?token= gresit
-	# trece ca browser. Ramane numai parola pusa de om (401 pana o scrie).
+	"""Common gate for /api/*. Returns ('token' | 'browser', None) if the request passes, otherwise
+	(None, (cod_http, message)). Order: local network (403), then ?token= if given (scripts, as before), otherwise
+	the associated browser cookie; with cookie, a command that changes something also requires POST, Origin/Referer
+	equal to Host and the panel's CSRF header."""
+	# RULE 0, WEB8: without local network, without POST/origin/CSRF header; wrong ?token= passes as
+	# browser. Only the password set by the user remains (401 until they write it).
 	if PARAM_JETON in request.args and _jetonValid(request):
 		return "jeton", None
 	secret, browser = _sesiuneDinCerere(request)
@@ -687,29 +687,29 @@ def _verificaAcces(request, schimba_ceva=False):
 
 
 def _numeCookie(request):
-	"""Numele cookie-ului sesiunii pentru cererea data: pe HTTPS (portul 443, https_web.py) cookie-ul are alt nume si
-	Secure. Cu acelasi nume, cookie-ul Secure l-ar inlocui pe cel de http in browser si paginile http ar pierde
-	sesiunea; iar un cookie facut pe http poate sa nu mai plece spre https cand browserul leaga cookie-urile de schema."""
+	"""Session cookie name for the given request: on HTTPS (port 443, https_web.py) the cookie has a different name and
+	Secure. With the same name, the Secure cookie would replace the http one in the browser and http pages would lose
+	the session; and a cookie made on http might no longer leave for https when the browser binds cookies to the schema."""
 	return NUME_COOKIE_HTTPS if _cerereSigura(request) else NUME_COOKIE
 
 
 def _puneCookie(request, valoare, max_age):
-	"""Cookie-ul sesiunii: HttpOnly (JavaScript nu il poate citi), SameSite=Strict (nu pleaca din alt sit),
-	Path=/; pe http fara Secure (serverul e HTTP simplu, in reteaua locala), pe https cu Secure si numele lui."""
+	"""Session cookie: HttpOnly (JavaScript cannot read it), SameSite=Strict (does not leave from another site),
+	Path=/; on http without Secure (server is simple HTTP, in local network), on https with Secure and its name."""
 	sigur = _cerereSigura(request)
 	nume = _numeCookie(request)
 	try:
 		request.addCookie(nume.encode("ascii"), valoare.encode("ascii"), path=b"/",
 			max_age=str(max_age).encode("ascii"), httpOnly=True, sameSite="strict", secure=sigur)
 	except TypeError:
-		# Twisted vechi, fara parametrul sameSite: acelasi antet, scris de mana
+		# Old Twisted, without sameSite parameter: same header, written by hand
 		request.cookies.append(("%s=%s; Max-Age=%d; Path=/; HttpOnly; SameSite=Strict%s" % (nume, valoare, max_age,
 			"; Secure" if sigur else "")).encode("ascii"))
 
 
 def _stareTelevizor():
-	"""'standby', 'meniu' (InfoBar nu e in fata: un meniu sau o fereastra deschisa, deci notificarea
-	asteapta in coada) sau 'ok'."""
+	"""'standby', 'menu' (InfoBar is not in front: a menu or an open window, so the notification
+	waits in the queue) or 'ok'."""
 	try:
 		import Screens.Standby
 		if Screens.Standby.inStandby is not None:
@@ -726,8 +726,8 @@ def _stareTelevizor():
 
 
 def portFolosit():
-	"""Portul pe care asculta interfata: cel ales la pornire (80, sau 8080 cand 80 era tinut de alt program), apoi cel
-	din CALE_PORT_ACUM (scris la pornire; /var/run e in RAM), iar fara amandoua setarea."""
+	"""Port on which the interface listens: the one chosen at startup (80, or 8080 when 80 was held by another program), then the one
+	from CALE_PORT_ACUM (written at startup; /var/run is in RAM), and without both, the setting."""
 	if _port_folosit is not None:
 		return _port_folosit
 	try:
@@ -742,9 +742,9 @@ def portFolosit():
 
 
 def adresaWeb():
-	"""'http://10.0.0.20' (portul 80) sau 'http://10.0.0.20:8080' pentru ecranele de pe televizor, sau None
-	daca receptorul nu are retea. Portul e cel pe care asculta interfata (portFolosit). Socket UDP fara trimitere:
-	connect() doar alege interfata dupa tabela de rute."""
+	"""'http://10.0.0.20' (port 80) or 'http://10.0.0.20:8080' for screens on the TV, or None if the receiver has
+	no network. The port is the one on which the interface listens (portFolosit). UDP socket without sending: connect() only
+	chooses the interface according to the route table."""
 	initConfigHdsWebControl()
 	port = portFolosit()
 	try:
@@ -763,11 +763,11 @@ def adresaWeb():
 	return "http://%s:%d" % (ip, port)
 
 
-# Imaginea ecranului de pe prima pagina web: la cate secunde o cere pagina (1-10) sau 0 = oprita (o captura numai la
-# deschiderea paginii si dupa o tasta a telecomenzii de pe ea). Receptorul nu face capturi singur: le cere numai pagina,
-# cat e deschisa, vazuta (nu intr-o fila ascunsa) si fara imaginea live pornita (scriptul _PAGINA_PANOU, planificaCaptura).
-# Aceeasi setare pe televizor (Interfata web, Screens/HdsWebControlSetup.py), in /interface-web si in lista de langa
-# imagine (POST /api/interface-web-set?captura_interval=N).
+# Screen image from the first web page: at how many seconds the page requests it (1-10) or 0 = stopped (a capture only at
+# page opening and after a remote control key from it). The receiver does not make captures by itself: it requests them only
+# from the page, while it is open, seen (not in a hidden tab) and without live image started (script _PAGINA_PANOU, planificaCaptura).
+# Same setting on TV (Web interface, Screens/HdsWebControlSetup.py), in /interface-web and in the list next to the
+# image (POST /api/interface-web-set?captura_interval=N).
 INTERVAL_CAPTURA_IMPLICIT = 3
 INTERVAL_CAPTURA_MAX = 10
 
@@ -777,7 +777,7 @@ def alegeriIntervalCaptura():
 
 
 def intervalCaptura():
-	"""Secundele dintre doua capturi ale primei pagini (0 = oprite); fara setare citibila, cele implicite."""
+	"""Seconds between two captures of the first page (0 = stopped); without readable setting, the default ones."""
 	try:
 		initConfigHdsWebControl()
 		n = int(config.plugins.hdswebcontrol.captura_interval.value)
@@ -787,8 +787,8 @@ def intervalCaptura():
 
 
 def seteazaIntervalCaptura(valoare):
-	"""POST /api/interface-web-set?captura_interval=0..10. Salvat pe disc; prima pagina il ia pe loc (lista ei) sau
-	la urmatoarea deschidere."""
+	"""POST /api/interface-web-set?captura_interval=0..10. Saved to disk; the first page takes it on the spot (its list)
+	or at the next opening."""
 	if isinstance(valoare, bytes):
 		valoare = valoare.decode("ascii", "replace")
 	valoare = (valoare or "").strip()
@@ -802,28 +802,28 @@ def seteazaIntervalCaptura(valoare):
 
 
 def initConfigHdsWebControl():
-	# NU folosim hasattr(config.plugins, ...): ConfigSubsection.__getattr__ arunca
-	# KeyError (nu AttributeError) pentru o cheie lipsa, iar hasattr() din Python 3
-	# NU prinde decat AttributeError -- deci hasattr ar lasa KeyError-ul sa treaca
-	# mai departe necaptat. Verificam direct in dictionarul intern, sigur.
+	# We do NOT use hasattr(config.plugins, ...): ConfigSubsection.__getattr__ throws
+	# KeyError (not AttributeError) for a missing key, and hasattr() from Python 3 does
+	# NOT catch anything but AttributeError -- so hasattr would let the KeyError pass
+	# through uncaught. We check directly in the internal dictionary, safely.
 	if "hdswebcontrol" not in config.plugins.content.items:
 		config.plugins.hdswebcontrol = ConfigSubsection()
 		config.plugins.hdswebcontrol.activ = ConfigYesNo(default=True)
-		# portul 80 implicit (adresa simpla http://hdsatelit.local, http://<ip>); 8080 trimite spre el
+		# default 80 port (simple address http://hdsatelit.local, http://<ip>); 8080 sends to it
 		config.plugins.hdswebcontrol.port = ConfigInteger(default=PORT_IMPLICIT, limits=(80, 65535))
 		config.plugins.hdswebcontrol.token = ConfigText(default="", fixed_size=False)
-	# setarea veche cod_retea_locala ("Cere codul și în rețeaua locală") s-a scos odata cu codul de pe
-	# televizor; in casa se cere numai parola pusa de om (Components/HdsParolaLocala.py). Valoarea veche din settings nu
-	# mai e citita de nimeni.
+	# old setting cod_retea_locala ("Ask for code also in local network") was removed along with the code from
+	# the TV; at home only the password set by the user is asked (Components/HdsParolaLocala.py). The old value from settings is
+	# no longer read by anyone.
 	if "aplicatii" not in config.plugins.hdswebcontrol.content.items:
-		# rutele pentru aplicatiile de telefon (aplicatii_web.py); pornite din fabrica, fara parola din reteaua locala
+		# routes for phone applications (aplicatii_web.py); started from factory, without password from local network
 		config.plugins.hdswebcontrol.aplicatii = ConfigYesNo(default=True)
 	if "aplicatii_afara" not in config.plugins.hdswebcontrol.content.items:
-		# „Acces din afara casei”: rutele aplicatiilor si din afara retelei locale, numai cu parola pentru aplicatii;
-		# oprit din fabrica (din afara: 403)
+		# "Access from outside home": application routes also from outside local network, only with application password; stopped
+		# from factory (from outside: 403)
 		config.plugins.hdswebcontrol.aplicatii_afara = ConfigYesNo(default=False)
 	if "fisiere_afara" not in config.plugins.hdswebcontrol.content.items:
-		# Separat de aplicatii; se poate porni doar local, dupa parola root.
+		# Separate from applications; can be started only locally, after root password.
 		config.plugins.hdswebcontrol.fisiere_afara = ConfigYesNo(default=False)
 	if "terminal" not in config.plugins.hdswebcontrol.content.items:
 		config.plugins.hdswebcontrol.terminal = ConfigYesNo(default=False)
@@ -835,8 +835,8 @@ def initConfigHdsWebControl():
 					terminal.manager.closeAll()
 		config.plugins.hdswebcontrol.terminal.addNotifier(terminalSchimbat, initial_call=False)
 	if "captura_interval" not in config.plugins.hdswebcontrol.content.items:
-		# la cate secunde cere prima pagina imaginea ecranului (0 = oprita); vezi intervalCaptura(). Importul aici: un
-		# Components.config fara alegeri (cel inlocuit din probele de pe PC) lasa setarea deoparte, cu cele 3 s implicite
+		# at how many seconds the first page requests the screen image (0 = stopped); see intervalCaptura(). Import here:
+		# a Components.config without choices (the one replaced from PC tests) leaves the setting aside, with the default 3 s
 		try:
 			from Components.config import ConfigSelection
 		except ImportError:
@@ -845,8 +845,8 @@ def initConfigHdsWebControl():
 			config.plugins.hdswebcontrol.captura_interval = ConfigSelection(default=str(INTERVAL_CAPTURA_IMPLICIT),
 				choices=alegeriIntervalCaptura())
 	if not config.plugins.hdswebcontrol.token.value:
-		# generat o singura data, salvat imediat pe disc -- ramane stabil intre reporniri chiar daca
-		# userul nu deschide niciodata ecranul de configurare (HdsWebControlSetup) sa-l vada/salveze
+		# generated once, saved immediately to disk -- remains stable across reboots even if
+		# the user never opens the configuration screen (HdsWebControlSetup) to view/save it
 		config.plugins.hdswebcontrol.token.value = secrets.token_urlsafe(24)
 		config.plugins.hdswebcontrol.token.save()
 		configfile.save()
@@ -857,7 +857,7 @@ def _jurnal(text):
 
 
 _lacat_captura = threading.Lock()
-# asteptarile de captura in curs: fara o referinta pastrata aici, eTimer-ul lor ar fi cules de GC si n-ar mai bate
+# pending capture waits: without a reference kept here, their eTimer would be GC'd and would no longer match
 _asteptari_captura = set()
 
 
@@ -875,8 +875,8 @@ def _grabRamasInViata():
 
 
 def _ruleazaCaptura(comanda, timeout_s, asteptare_oprire_s=2):
-	"""Pe firul de lucru: o captura costisitoare are o rezerva mica, in acelasi buget.
-	Procesul ramas in driver opreste si rezerva, prin paza comuna tuturor capturilor.
+	"""On the worker thread: an expensive capture has a small reserve, within the same budget. The
+	process remaining in the driver also stops the reserve, via the guard common to all captures.
 	"""
 	latime = int(comanda[comanda.index("-r") + 1]) if "-r" in comanda else None
 	rezerva = "-p" in comanda or latime is None or latime > 640
@@ -887,8 +887,8 @@ def _ruleazaCaptura(comanda, timeout_s, asteptare_oprire_s=2):
 	ramas = termen - time.monotonic()
 	if ramas <= 0:
 		return stare, rezultat
-	# Pastram modul (all/video/osd), schimbam numai codarea si latimea. MIME si numele descarcarii
-	# se aleg mai jos dupa octetii primiti, inclusiv cand cererea initiala a fost PNG.
+	# Keep the mode (all/video/osd), change only the encoding and width. MIME and download name are
+	# chosen below based on received bytes, including when the initial request was PNG.
 	redusa = []
 	i = 0
 	while i < len(comanda):
@@ -908,9 +908,9 @@ def _ruleazaCaptura(comanda, timeout_s, asteptare_oprire_s=2):
 
 
 class _AsteptareCaptura(object):
-	"""Aduce rezultatul capturii pe firul enigma2 printr-un pipe propriu.
-	Un eTimer verifica rezultatul si termenul. Raspunde o singura data.
-	Dupa abandon, firul nu mai scrie si inchide capatul sau din pipe.
+	"""Brings the capture result to the enigma2 thread via its own pipe. A
+	eTimer verifies the result and timeout. Responds only once. After
+	abandonment, the thread no longer writes and closes its end of the pipe.
 	"""
 
 	def __init__(self, reactor_, lucru, la_rezultat, la_eroare, la_termen, termen_s, ceas_ms=250, acum=time.monotonic):
@@ -922,17 +922,17 @@ class _AsteptareCaptura(object):
 		self._termen_s = termen_s
 		self._ceas_ms = ceas_ms
 		self._acum = acum
-		self._rezultat = None          # ("gata", rezultat) sau ("eroare", text), pus de fir
-		self._incheiat = False         # firul enigma2: raspunsul a plecat
-		self._abandonat = False        # sub _lacat_captura: firul enigma2 nu mai citeste din pipe
-		self._citire = None            # capatul de citire (int pastrat pentru fileno(), si dupa inchidere)
+		self._rezultat = None          # ("ready", result) or ("error", text), placed by the thread
+		self._incheiat = False         # enigma2 thread: response sent
+		self._abandonat = False        # under _capture_lock: enigma2 thread no longer reads from the pipe
+		self._citire = None            # read end (int kept for fileno(), even after closing)
 		self._scriere = None
 		self._citire_deschisa = False
 		self._ceas = None
 		self._legatura = None
 		self._pornit = 0.0
 
-	# ------------------------------------------------------------------ firul enigma2
+	# ------------------------------------------------------------------ thread enigma2
 	def porneste(self):
 		from enigma import eTimer
 		self._pornit = self._acum()
@@ -980,7 +980,7 @@ class _AsteptareCaptura(object):
 		self._trezestePipe()
 
 	def connectionLost(self, motiv=None):
-		# pipe inchis de partea firului fara date: rezultatul (daca e) pleaca acum, altfel ramane ceasul
+		# pipe closed by the thread side without data: result (if any) leaves now, otherwise the clock remains
 		if self._rezultat is not None:
 			self._incheie()
 		else:
@@ -992,13 +992,13 @@ class _AsteptareCaptura(object):
 		try:
 			date = os.read(self._citire, 64)
 		except BlockingIOError:
-			return  # trezire fara date: inca nimic de citit
+			return  # wakeup without data: nothing to read yet
 		except OSError:
 			date = b""
 		if self._rezultat is not None:
 			self._incheie()
 		elif not date:
-			self._inchidePipe()  # capatul de scriere inchis fara rezultat: ramane ceasul
+			self._inchidePipe()  # write end closed without result: clock remains
 
 	def _peTrezireCeas(self):
 		if self._incheiat:
@@ -1046,7 +1046,7 @@ class _AsteptareCaptura(object):
 				pass
 		_asteptari_captura.discard(self)
 
-	# ------------------------------------------------------------------ firul separat
+	# ------------------------------------------------------------------ separate thread
 	def _fir(self):
 		try:
 			self._rezultat = ("gata", self._lucru())
@@ -1066,16 +1066,16 @@ class _AsteptareCaptura(object):
 			pass
 
 
-# optiunile `grab` pentru parametrul `mode` al /api/screenshot (numele cerute de aplicatii): fara optiune grab pune
-# meniul peste imaginea canalului, `-v` ia numai imaginea canalului, `-o` numai meniul
+# `grab` options for the `mode` parameter of /api/screenshot (names required by applications): without the grab option it
+# puts the menu over the channel image, `-v` takes only the channel image, `-o` only the menu
 _OPTIUNE_MOD_CAPTURA = {"all": [], "video": ["-v"], "osd": ["-o"]}
 _NUME_MOD_CAPTURA = {"all": "", "video": "-fara-meniu", "osd": "-meniu"}
 
 
 def _numeCaptura(mod, extensie, acum=None):
-	"""Numele fisierului descarcat: captura-receptor[-fara-meniu|-meniu]-AAAA-LL-ZZ-OOMM.<extensie>, dupa ceasul
-	local al receptorului. Cu ceasul nesetat (an sub 2020) numele ramane fara data. Numai ASCII, ca sa intre
-	neschimbat in antetul Content-Disposition."""
+	"""Downloaded filename: capture-receiver[-no-menu|-menu]-YYYY-MM-DD-HHMM.<extension>, based on the receiver's
+	local clock. With the clock unset (year below 2020) the name remains without a date. ASCII only, to fit
+	unchanged in the Content-Disposition header."""
 	if acum is None:
 		acum = time.localtime()
 	baza = "captura-receptor" + _NUME_MOD_CAPTURA.get(mod, "")
@@ -1084,17 +1084,17 @@ def _numeCaptura(mod, extensie, acum=None):
 	return "%s.%s" % (baza, extensie)
 
 
-# ------------------------------------------------------------------- paginile HTML
-# Cod 100% propriu, HTML/CSS/JS simplu fara framework/build (decizie de proiectare, cf.
-# CERCETARE-INTERFATA-WEB-SI-STREAMING.md) -- niciun script extern (CDN), functioneaza offline pe
-# reteaua locala. Codurile numerice de taste sunt citite din `keyids.py` (radacina depozitului, tabelul
-# oficial Dreambox upstream), nu ghicite.
+# ------------------------------------------------------------------- HTML pages
+# 100% own code, simple HTML/CSS/JS without framework/build (design decision, cf.
+# CERCETARE-INTERFATA-WEB-SI-STREAMING.md) -- no external script (CDN), works offline on
+# local network. Numeric key codes are read from `keyids.py` (repository root, official
+# upstream Dreambox table), not guessed.
 #
-# texte simple, in romana, fara jeton/token in paginile obisnuite. Panoul primeste de la server
-# un singur obiect de configurare (__CONFIG__, JSON scapat pentru <script>): in modul obisnuit doar tokenul
-# CSRF al sesiunii si numele browserului; in modul jeton (cineva a deschis /panel?token=<jeton valid>, ca
-# uneltele vechi) jetonul, fiindca pagina il avea deja in adresa. Jetonul nu e niciodata copiat din cerere,
-# ci luat din configurarea serverului, doar dupa ce cererea a trecut verificarea.
+# simple texts, in Romanian, without jeton/token in regular pages. Panel receives from server
+# a single configuration object (__CONFIG__, JSON escaped for <script>): in regular mode only session CSRF
+# token and browser name; in token mode (someone opened /panel?token=<valid token>, like old tools) the
+# token, because the page already had it in the address. Token is never copied from the request, but
+# taken from server configuration, only after the request passed verification.
 _STIL_COMUN = """
   :root{
     --fundal:#14171c; --panou:#1c2129; --text:#e6e9ef; --text-slab:#8891a0;
@@ -1106,10 +1106,10 @@ _STIL_COMUN = """
   a{color:#7fb8ff;}
 """
 
-# Registrul paginilor web: fostul subsol „Toate paginile” al panoului, scos din pagina in 0.3.0 (marunte-030): meniul
-# cadrului (cadru_web.py) le arata pe toate, iar cele fara loc in data/menu.xml le ia de aici, in „Alte pagini”. O pagina
-# noua fara intrare in menu.xml se adauga aici. Randurile au forma de odinioara (doua spatii, <a href="/cale">Nume</a>,
-# cate unul pe rand): _legaturiDisponibile le scoate sau le marcheaza dupa receptor si dupa menu.xml, rand cu rand.
+# Web page registry: the former "All pages" footer of the panel, removed from the page in 0.3.0 (small-030): the
+# frame menu (cadru_web.py) shows them all, and those without a place in data/menu.xml are taken from here, in "Other
+# pages". A new page without an entry in menu.xml is added here. Rows have the old format (two spaces, <a href="/path">Name</a>,
+# one per line): _availableLinks removes or marks them based on the receiver and menu.xml, row by row.
 _REGISTRU_PAGINI = """<footer>
   <a href="/files">Fișiere</a>
   <a href="/channels">Canale</a>
@@ -1155,14 +1155,14 @@ _REGISTRU_PAGINI = """<footer>
   <a href="/developers">Pentru programatori</a>
 </footer>"""
 
-# ------------------------------------------------------------------- telecomanda din panou
+# ------------------------------------------------------------------- remote control from the panel
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: panoul e scris in romana; textele marcate intra in po."""
+	"""Marker for xgettext (--keyword=N_), no effect: the panel is written in Romanian; marked texts go into po."""
 	return text
 
 
-# Numele paginilor din registru, pentru xgettext (registrul e un sir, iar _registruTradus le traduce pe rand). Un rand
-# nou in _REGISTRU_PAGINI se scrie si aici (proba textelor panoului le compara).
+# Registry page names, for xgettext (the registry is a string, and _translatedRegistry translates them one by one). A new
+# row in _REGISTRU_PAGINI is also written here (panel text tests compare them).
 _TEXTE_REGISTRU = (
 	N_("Fișiere"),
 	N_("Canale"), N_("Ce e nou"), N_("Licențe"), N_("Scanare"), N_("Orientarea și setarea antenei"),
@@ -1180,20 +1180,20 @@ _TEXTE_REGISTRU = (
 
 
 def _registruTradus():
-	"""Registrul paginilor cu numele in limba meniurilor receptorului, pentru meniul cadrului (grupa Alte pagini). Se
-	traduce inainte de _legaturiDisponibile: scoaterile merg dupa adresa, iar semnul (netestat) se pune tradus dupa
-	nume (proba 0.4.22: numele ramaneau in romana, cu semnul in engleza). Numele raman text simplu, ca cele romanesti:
-	cadru_web.registru le scoate din legaturi, iar meniul le scapa la punere."""
+	"""Registry of pages with names in the receiver's menu language, for the frame menu (Other pages group). Translated
+	before _availableLinks: removals follow the address, and the sign (untested) is placed translated after the name (0.4.22
+	test: names remained in Romanian, with the sign in English). Names remain plain text, like the Romanian ones:
+	cadru_web.registry removes them from links, and the menu skips them when placing."""
 	return re.sub(r'(<a href="[^"]*">)([^<]+)(</a>)', lambda m: m.group(1) + _t(m.group(2)) + m.group(3),
 		_REGISTRU_PAGINI)
 
 
-# Telecomanda de langa ecranul receptorului: mai mica, sub imagine sau langa ea, si extinsa, cu toate tastele
-# telecomenzii originale. Doua feluri, din acelasi tabel: compacta (ce se apasa des) si toate tastele telecomenzii Viper,
-# asezate ca pe telecomanda, de sus in jos. Codurile sunt ale telecomenzii fizice (Components/HdsTelecomenziDate.
-# BUTOANE_VIPER, data/telecomanda-viper.json; proba test_telecomanda_panou le compara). Designul: fisele Stitch
-# "Panou Control & Telecomanda" (desktop si telefon). id -> (cod Linux, textul de pe tasta, iconita, numele, clasa).
-# Fara text, pe tasta e iconita; numele e cel citit (aria-label, title) si cel din "Trimis: ...".
+# Remote control next to the receiver screen: smaller, below or next to the image, and extended, with all
+# original remote control keys. Two types, from the same table: compact (frequently pressed) and all Viper remote keys,
+# arranged as on the remote, from top to bottom. Codes are those of the physical remote (Components/HdsTelecomenziDate.
+# BUTOANE_VIPER, data/telecomanda-viper.json; test_telecomanda_panou test compares them). Design: Stitch sheets
+# "Control Panel & Remote" (desktop and phone). id -> (Linux code, key text, icon, name, class). Without text, the
+# key has an icon; the name is the read one (aria-label, title) and the one from "Sent: ...".
 _TASTE_PANOU = {
 	"power": (116, "", "power", "POWER", "tl-power"),
 	"mute": (113, "", "mut", "MUTE", ""),
@@ -1257,7 +1257,7 @@ _TASTE_SENS = dict(sus="up", jos="down", stanga="left", dreapta="right",
 	derulare_inapoi="rewind", derulare_inainte="forward", anterior="previous", urmator="next")
 _TASTE_SENS.update((str(n), "number_%d" % n) for n in range(10))
 
-# iconitele tastelor fara text (SVG 24x24, umplute cu culoarea textului), desenate aici dupa semnele de pe telecomanda
+# icons for keys without text (SVG 24x24, filled with text color), drawn here based on the markings on the remote
 _TL_ICONITE = {
 	"power": '<path d="M11 3h2v9h-2z"/><path d="M7.05 6.05l1.41 1.41a5 5 0 1 0 7.08 0l1.41-1.41a7 7 0 1 1-9.9 0z"/>',
 	"mut": '<path d="M3 9v6h4l5 5V4L7 9H3zm18.6 1.4-1.4-1.4L18 11.2 15.8 9l-1.4 1.4 2.2 2.2-2.2 2.2 1.4 1.4 2.2-2.2 2.2 2.2 1.4-1.4-2.2-2.2z"/>',
@@ -1283,8 +1283,8 @@ _TL_ICONITE = {
 }
 
 
-# tastele cu text care se traduce (cele marcate N_ in _TASTE_PANOU); celelalte texte (EPG, Info, OK, TV, Portal...)
-# sunt etichetele de pe telecomanda si raman asa in orice limba (proba textelor panoului le compara cu tabelul)
+# keys with translatable text (those marked N_ in _PANEL_KEYS); other texts (EPG, Info, OK, TV, Portal...) are
+# the labels on the remote and remain as such in any language (panel text tests compare them with the table)
 _TL_TEXTE_TRADUSE = frozenset(("Meniu", "Ieșire", "Roșu", "Verde", "Galben", "Albastru"))
 
 
@@ -1293,8 +1293,8 @@ def _tlText(text):
 
 
 def _tlTradus(text):
-	"""Numele unei taste in limba meniurilor receptorului (builtins._, ca pe televizor), la servire; pe PC, fara
-	traducere, asa cum e."""
+	"""Name of a key in the receiver's menu language (builtins._, like on the TV), when serving; on PC, without
+	translation, as is."""
 	try:
 		return _(text)  # noqa: F821
 	except NameError:
@@ -1302,10 +1302,10 @@ def _tlTradus(text):
 
 
 def _tlTasta(id_tasta):
-	"""O tasta: <button> cu codul (data-cod) si numele (data-nume); fara text, cu iconita, aria-label si title. Numele
-	si textul tastei sunt traduse la servire: telecomanda intra in panou dupa traducerea lui (__TELECOMANDA__), deci
-	_traducePagina nu le vede (probele 0.3.20: tastele cu iconita aveau numele in romana; proba 0.4.22: Roșu, Ieșire si
-	celelalte taste cu text ramaneau in romana)."""
+	"""A key: <button> with code (data-code) and name (data-name); without text, with icon, aria-label and title.
+	Key name and text are translated at serving: the remote enters the panel after its translation (__TELECOMANDA__),
+	so _translatePage does not see them (0.3.20 tests: icon keys had names in Romanian; 0.4.22 test: Red, Exit
+	and other text keys remained in Romanian)."""
 	cod, text, iconita, nume, clasa = _TASTE_PANOU[id_tasta]
 	if iconita:
 		nume = _tlTradus(nume)
@@ -1320,9 +1320,9 @@ def _tlTasta(id_tasta):
 
 
 def _htmlTelecomanda():
-	"""Telecomanda panoului (locul __TELECOMANDA__ din _PAGINA_PANOU): antetul cu alegerea Compact | Toate tastele,
-	tastele compacte (Power, Mute; Meniu, EPG, Info, Iesire; VOL, cercul cu OK, CH; culorile; cifrele) si toate tastele
-	telecomenzii Viper in ordinea de pe ea (in doua parti: pana la Meniu si Iesire, apoi de la sunet in jos)."""
+	"""Panel remote (the __TELECOMANDA__ place in _PANEL_PAGE): header with Compact | All keys choice,
+	compact keys (Power, Mute; Menu, EPG, Info, Exit; VOL, circle with OK, CH; colors; digits) and all Viper
+	remote keys in the order on it (in two parts: up to Menu and Exit, then from volume down)."""
 	def taste(*idi):
 		return "".join(_tlTasta(i) for i in idi)
 
@@ -1495,6 +1495,7 @@ _PAGINA_PANOU = """<!DOCTYPE html>
     <div id="stare">
       <div class="status-linie"><span>Canal</span><span id="stServiciu">-</span></div>
       <div id="stEroareCanal" role="status" aria-live="polite"></div>
+      <div id="stEroareListaIptv" role="status" aria-live="polite" style="white-space:pre-line"></div>
       <div class="status-linie cu-nota" id="stSemnalRand"><span>Semnal</span><span id="stSemnal">-</span><small class="nota-rand" id="stSemnalText"></small></div>
       <div class="status-linie"><span>Volum</span><span id="stVolum">-</span></div>
       <div class="status-linie"><span>Sonor oprit</span><span id="stMut">-</span></div>
@@ -1569,9 +1570,15 @@ function arataInterfeteModule(interfete){
 }
 function citesteInterfeteModule(){
   if(document.hidden){ setTimeout(citesteInterfeteModule, 5000); return; }
-  cerere("/api/conditional-access-interfaces").then(function(d){ if(d.result){ arataInterfeteModule(d.interfete); } })
-    .catch(function(){ arataInterfeteModule([]); })
-    .then(function(){ setTimeout(citesteInterfeteModule, 5000); });
+  // OSW2012A: a failed or busy answer keeps the last good list (a slow receiver must not hide the module button);
+  // while the receiver is still reading (in_curs) the next request comes later
+  var pauza = 5000;
+  cerere("/api/conditional-access-interfaces").then(function(d){
+      if(d.in_curs){ pauza = 15000; }
+      if(d.result){ arataInterfeteModule(d.interfete); }
+    })
+    .catch(function(){})
+    .then(function(){ setTimeout(citesteInterfeteModule, pauza); });
 }
 citesteInterfeteModule();
 // Paznicul porturilor (porturi_web.py): un rand de avertizare pentru fiecare conflict de porturi, cu butonul care muta
@@ -1983,7 +1990,10 @@ function arataSemnal(s){
   // SNR-ul in dB, ca pe bara intai de pe televizor, numai cand placa da valoarea adevarata (radio_web.semnal_panou)
   if(s.db_text){ parti.push(s.db_text); }
   var v = document.getElementById("stSemnal");
-  v.textContent = parti.length ? parti.join(" · ") : "-";
+  var eticheta = document.querySelector("#stSemnalRand span");
+  if(!eticheta.dataset.dvb){ eticheta.dataset.dvb = eticheta.textContent; }
+  eticheta.textContent = s.internet || eticheta.dataset.dvb;
+  v.textContent = s.date_flux || (parti.length ? parti.join(" · ") : "-");
   v.style.color = s.slab ? "#ff6b5e" : "";
   document.getElementById("stSemnalText").textContent = s.text || "";
 }
@@ -1996,7 +2006,9 @@ function actualizareImportanta(){
   });
 }
 function actualizeazaStare(){
+  var intervalStare = 3000;
   cerere("/api/statusinfo").then(function(d){
+    if(d.semnal && d.semnal.internet){ intervalStare = 2000; }
     tlSensuri(d.taste_context);
     if(window.HDS_ANTET){ window.HDS_ANTET.stare(d); }
     // posturile DAB+ / DVB-T2 din satelit: felul dupa nume, ca in lista de canale de pe televizor
@@ -2007,12 +2019,15 @@ function actualizeazaStare(){
     document.getElementById("stServiciu").textContent = (d.currservice_name || "necunoscut") + (fel ? " · " + fel : "");
     arataSemnal(d.semnal);
     document.getElementById("stEroareCanal").textContent = d.channel_error || "";
+    document.getElementById("stEroareListaIptv").textContent = d.iptv_list_error || "";
     var dv = d.dvbi || {};
     if(dv.prin_internet){
       document.getElementById("stServiciu").textContent += " · DVB-I";
-      document.getElementById("stSemnal").textContent = "prin internet";
-      document.getElementById("stSemnal").style.color = "";
-      document.getElementById("stSemnalText").textContent = dv.retea || "";
+      if(!(d.semnal && d.semnal.internet)){
+        document.getElementById("stSemnal").textContent = "prin internet";
+        document.getElementById("stSemnal").style.color = "";
+        document.getElementById("stSemnalText").textContent = dv.retea || "";
+      }
     } else if(dv.are){
       document.getElementById("stServiciu").textContent += " · are și DVB-I";
     }
@@ -2032,7 +2047,7 @@ function actualizeazaStare(){
     var tipServiciu = ((d.currservice_serviceref || "").split(":")[2] || "").toLowerCase();
     document.getElementById("stRadio").style.display = (tipServiciu === "2" || tipServiciu === "a") ? "" : "none";
   }).catch(function(){}).then(function(){
-    setTimeout(actualizeazaStare, 3000);
+    setTimeout(actualizeazaStare, intervalStare);
   });
 }
 (function(){
@@ -2057,9 +2072,9 @@ actualizeazaStare();
 </html>
 """
 
-# Pagina parolei din reteaua de acasa (in locul paginii cu codul de pe televizor). O vede numai cine e in
-# casa cand omul si-a pus parola si a bifat interfata web; din fabrica nu apare niciodata. Numele _PAGINA_ASOCIERE ramane:
-# il folosesc toate paginile *_web.py cand browserul nu a intrat. Campul e text obisnuit: parola se vede cat o scrii.
+# Password page from the home network (instead of the code page on the TV). Only visible to someone in the house
+# when the user set their password and checked the web interface; it never appears by default. The name _ASSOCIATION_PAGE remains:
+# used by all *_web.py pages when the browser hasn't logged in. The field is plain text: the password is visible as you type it.
 _PAGINA_ASOCIERE = """<!DOCTYPE html>
 <html lang="ro">
 <head>
@@ -2192,7 +2207,7 @@ _PAGINA_PROGRAMATORI = """<!DOCTYPE html>
   <li><code>GET /api/picture-quality</code>: calitatea imaginii: „Reglajele după canal”, profilul canalului de acum, cele 9 profiluri (SD, HD, 4K x SDR, HDR10, HLG) cu reglajele lor, ieșirea HDR (alegerile primite de televizor, ce e scris acum, întrebarea în curs) și textul brut al blocului de calitate</li>
   <li><code>POST /api/picture-quality-set?profil=hd_sdr&amp;claritate=0..100&amp;...&amp;pornit=0|1[&amp;incearca=1|&amp;renunta=1]</code>: salvează reglajele unui profil (multipli de 5); cu <code>incearca=1</code> se văd pe loc fără să se salveze, <code>renunta=1</code> pune înapoi ce e salvat; <code>POST /api/picture-quality-defaults?profil=&lt;profil&gt;|toate</code>; <code>POST /api/picture-quality-hdr?iesire=auto|hdr10|hlg|none</code> (canalul pornește din nou, întrebarea apare pe televizor); <code>POST /api/picture-quality-compare?reglaj=&lt;cheie&gt;&amp;pornit=0|1</code> (jumătate de ecran, 60 s)</li>
   <li><code>GET /api/display[?grupa=ceas|receptor|...][&amp;catalog=1][&amp;orase=1]</code>: afișajul din față: ce arată acum (măștile celor 4 cifre și textul), lista de rotire, mesajele scurte, așteptarea, setările, minutarul și cronometrul; cu <code>grupa</code> alegerile grupei cu desenul valorii de acum, cu <code>catalog=1</code> toate alegerile (căutarea), cu <code>orase=1</code> fusurile pentru ora din alt oraș</li>
-  <li><code>POST /api/display-set?lista=ceas.ora:24@5,canal.nume:derulat&amp;evenimente=evenimente.volum:n&amp;asteptare=ora|ora_data|rec|stins&amp;viteza=200|300|450|600&amp;luminozitate=neschimbat|1..7&amp;luminozitate_noapte=la_fel|1..7&amp;noapte_de_la=18..23|0&amp;noapte_pana_la=5..9&amp;text=...&amp;oras=Asia/Tokyo</code>: salvează și aplică pe loc (oricare dintre ele); <code>previzualizare=1&amp;lista=...</code> arată lista pe afișaj fără salvare (cel mult 2 minute fără o cerere nouă), <code>previzualizare=0</code> revine; <code>minutar=0|1..120</code> și <code>cronometru=porneste|opreste|zero</code> pornesc ceasurile afișajului pe loc; <code>functionare=ora|canal|stins</code> merge ca înainte</li>
+  <li><code>POST /api/display-set?lista=ceas.ora:24@5,canal.nume:derulat&amp;evenimente=evenimente.volum:n&amp;asteptare=ora|ora_data|rec|stins&amp;viteza=200|300|450|600&amp;luminozitate=neschimbat|1..7&amp;luminozitate_noapte=la_fel|1..7&amp;luminozitate_asteptare=neschimbat|oprit|1..7&amp;noapte_de_la=18..23|0&amp;noapte_pana_la=5..9&amp;text=...&amp;oras=Asia/Tokyo</code>: salvează și aplică pe loc (oricare dintre ele); <code>previzualizare=1&amp;lista=...</code> arată lista pe afișaj fără salvare (cel mult 2 minute fără o cerere nouă), <code>previzualizare=0</code> revine; <code>minutar=0|1..120</code> și <code>cronometru=porneste|opreste|zero</code> pornesc ceasurile afișajului pe loc; <code>functionare=ora|canal|stins</code> merge ca înainte</li>
   <li><code>GET /api/ssh-access</code>: parola din rețeaua de acasă: dacă e pusă (<code>parola_pusa</code> și <code>parola</code>), unde se cere (<code>unde</code>), dacă merge FTP (<code>ftp</code>), cheile SSH (tipul, amprenta, comentariul), stările neobișnuite (<code>alarme</code>), lucrarea în curs și rezultatul ultimei comenzi</li>
   <li><code>GET /api/ssh-access-raw?pagina=&lt;n&gt;</code>: fișierele serverelor SSH și FTP ca text (fără /etc/shadow și fără parolă)</li>
   <li><code>POST /api/ssh-access-set</code> (corp: <code>parola=</code>): parola ta, orice text (prima dată se cere peste tot); <code>POST /api/ssh-access-delete-password</code>: parola ștearsă; <code>POST /api/ssh-access-location?unde=web,ftp,ssh,module,pluginuri</code>: unde se cere</li>
@@ -2287,7 +2302,7 @@ _PAGINA_PROGRAMATORI = """<!DOCTYPE html>
   <li><code>GET /api/download-subtitles</code> și <code>POST /api/download-subtitles-search</code>, <code>-descarca</code>, <code>-aplica</code>, <code>-verifica</code>, <code>-conturi</code>: descărcarea subtitrărilor (numele, parolele și cheile numai în corpul cererii); pe un canal TV sau la o înregistrare și <code>-film</code> (<code>fapta=identifica|alege|titlu|local</code>: filmul din ghid, identificat în Wikidata) și <code>-potrivire</code> (<code>fapta=urmatoarea|dinainte|plus|minus|reclama|acum|viteza|opreste</code>: potrivirea subtitrării pe canal)</li>
   <li><code>GET /api/import-sources?cauta=1</code>: copiile de canale și setări găsite pe stick-uri și pe receptor, starea căutării și a importului</li>
   <li><code>POST /api/import?sursa=&lt;id&gt;&amp;canale=1&amp;tunere=1&amp;temporizatoare=0&amp;generale=0</code>: pornește importul (întâi copia de siguranță)</li>
-  <li><code>POST /api/import-other-image?raspuns=da|nu|ascunde</code>: răspunsul la întrebarea de la prima pornire (canalele și setările din altă imagine, găsite pe stick sau disc); starea în <code>/api/import-sources</code> (<code>alta_imagine</code>)</li>
+  <li><code>POST /api/import-other-image?raspuns=da|nu|antena-N|ascunde</code>: răspunsul la prima pornire. Pentru a aduce doar setările antenei, N este indicele de la 0 din <code>alta_imagine.antene</code> în <code>/api/import-sources</code>.</li>
   <li><code>GET /api/lists-defaults</code>: listele de canale gata făcute și drumurile spre scanare și import</li>
   <li><code>GET /api/radio</code>, <code>GET /api/radio-bands</code>: postul de radio care merge, cu textele ecranului radio; barele și nivelul sunetului</li>
   <li><code>POST /api/radio-set?ecran=0|1&amp;vizualizator=..&amp;culori=..&amp;bare=..&amp;cadre=..&amp;odihna=..&amp;epg=..&amp;bara_la_zap=0|1</code>: setările ecranului radio</li>
@@ -2321,9 +2336,9 @@ _PAGINA_PROGRAMATORI = """<!DOCTYPE html>
 </html>
 """
 
-# modelele de adrese din /developers (<cheie>, <referință>...): cuvintele romanesti se traduc dupa traducerea
-# paginii, deci randurile lungi din po raman cum sunt; numele la fel in engleza (id, ref, port, lnb) si listele de
-# valori ale API-ului (da|nu, auto|manual) raman neschimbate
+# address patterns in /developers (<key>, <reference>...): Romanian words are translated after page
+# translation, so long rows in po remain as they are; names likewise in English (id, ref, port, lnb) and
+# API value lists (yes|no, auto|manual) remain unchanged
 _MODELE_PROGRAMATORI = (N_("referință"), N_("adresă"), N_("nume"), N_("limbă"), N_("câmp"), N_("grupă"),
 	N_("cheie"), N_("cheia"), N_("cheia canalului"), N_("cod"), N_("text"), N_("Familia"), N_("NumeInSkin"),
 	N_("fus orar"), N_("profil"), N_("scaner"), N_("comanda"), N_("semn"), N_("canal"), N_("valoare"), N_("fel"),
@@ -2331,7 +2346,7 @@ _MODELE_PROGRAMATORI = (N_("referință"), N_("adresă"), N_("nume"), N_("limbă
 
 
 def _paginaProgramatori():
-	"""/developers in limba receptorului: pagina tradusa, apoi cuvintele din modelele de adrese."""
+	"""/developers in the receiver's language: translated page, then words from address patterns."""
 	pagina = _traducePagina(_PAGINA_PROGRAMATORI)
 	for model in _MODELE_PROGRAMATORI:
 		tradus = _t(model)
@@ -2342,13 +2357,13 @@ def _paginaProgramatori():
 
 
 def stareInterfataWeb(browser=None):
-	"""GET /api/interface-web: setarile interfetei web care se schimba si din web: daca in casa se cere parola omului
-	(parola_web; se pune in Setari > Retea > Parola receptorului, pagina /ssh-access) si aplicatiile de telefon."""
+	"""GET /api/interface-web: web interface settings that also change from the web: if the user's password is requested in
+	the house (parola_web; set in Settings > Network > Receiver password, /ssh-access page) and phone applications."""
 	liber = bool(browser and browser.get("liber"))
 	rez = {"result": True, "parola_web": parolaWebCeruta(), "liber": liber,
 		"drum": _drumSetariWeb()}
-	# aplicatiile de telefon: cele doua setari si aplicatiile vazute; parola NU (o da numai POST
-	# /api/interface-web-secrets, la butonul "Arată")
+	# phone applications: the two settings and visible applications; password NO (only given via POST
+	# /api/interface-web-secrets, at the "Show" button)
 	from . import aplicatii_web
 	rez.update(aplicatii_web.stareSetari(aplicatiiPornite(), aplicatiiAfara()))
 	rez["parola_aplicatii"] = aplicatii_web.parola(creeaza=False)
@@ -2361,11 +2376,11 @@ SECRETE = ("parola", "cheie")
 
 
 def secreteInterfataWeb(ce):
-	"""POST /api/interface-web-secrets?ce=parola|cheie: parola pentru aplicatii sau cheia pentru scripturi, intreaga,
-	numai la cererea omului (butonul "Arată" din /settings si /interface-web; pe televizor Albastru > Alte optiuni).
-	Paginile nu le au in HTML si nici in GET /api/interface-web: se vad numai dupa apasare, deci nu ajung singure in
-	capturi. Cine are voie: un browser care a trecut poarta (POST, aceeasi origine, antetul CSRF); cererile cu ?token=
-	(scripturile) sunt refuzate inainte (resursa)."""
+	"""POST /api/interface-web-secrets?ce=password|key: password for applications or key for scripts, in full, only at
+	the user's request ("Show" button in /settings and /interface-web; on TV Blue > Other options). Pages do not have
+	them in HTML nor in GET /api/interface-web: they are only visible after pressing, so they don't end up in captures
+	on their own. Who is allowed: a browser that passed the gate (POST, same origin, CSRF header); requests with ?token=
+	(scripts) are refused beforehand (resource)."""
 	if ce == "parola":
 		from . import aplicatii_web
 		return {"result": True, "parola_aplicatii": aplicatii_web.parola(creeaza=True)}
@@ -2376,7 +2391,7 @@ def secreteInterfataWeb(ce):
 
 
 def _drumSetariWeb():
-	"""Unde e acelasi rand pe televizor (numele din meniu), pentru nota din pagina /settings."""
+	"""Where the same row is on the TV (menu name), for the note on the /settings page."""
 	try:
 		from .meniu_web import drumText
 		return drumText("hds_webcontrol_setup")
@@ -2386,8 +2401,8 @@ def _drumSetariWeb():
 
 
 def seteazaAplicatii(argumente):
-	"""POST /api/interface-web-set?aplicatii=0|1, ?aplicatii_afara=0|1 sau ?parola_aplicatii_noua=1
-	(aplicatii_web.py). Salvat pe disc; se aplica de la cererea urmatoare."""
+	"""POST /api/interface-web-set?apps=0|1, ?aplicatii_afara=0|1 or ?parola_aplicatii_noua=1
+	(aplicatii_web.py). Saved to disk; applies from the next request."""
 	from . import aplicatii_web
 	initConfigHdsWebControl()
 	if b"captura_interval" in argumente:
@@ -2405,6 +2420,9 @@ def seteazaAplicatii(argumente):
 
 
 def _mesajFluxPanou(nav):
+	relay = getattr(nav, "_hdsHlsExtensii", None)
+	if relay is not None and relay.message:
+		return relay.message
 	try:
 		from Components import HdsJurnalZapFlux
 		return HdsJurnalZapFlux.mesajCurent(nav)
@@ -2418,15 +2436,15 @@ def _anuntActualizarePanou():
 
 
 def _configPanou(csrf, jeton, browser):
-	"""Obiectul __CONFIG__ al panoului, ca JSON sigur in interiorul unui <script>. `parola_web`: daca in reteaua
-	locala se cere parola omului (pagina /settings arata starea, discret)."""
+	"""Panel __CONFIG__ object, as safe JSON inside a <script>. `parola_web`: if the user's password is requested
+	on the local network (/settings page shows status, discreetly)."""
 	text = json.dumps({"csrf": csrf, "jeton": jeton, "browser": browser, "parola_web": parolaWebCeruta(),
 		"captura_interval": intervalCaptura()})
 	return text.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 
 def _anteteHtml(request):
-	# Imaginile pregatite in browser raman permise numai pe paginile care le folosesc.
+	# Images prepared in the browser remain allowed only on pages that use them.
 	cale = getattr(request, "path", b"").rstrip(b"/")
 	imagini = b""
 	if cale == b"/channel-editor":
@@ -2438,32 +2456,36 @@ def _anteteHtml(request):
 	request.setHeader(b"cache-control", b"no-store")
 	request.setHeader(b"x-frame-options", b"DENY")
 	request.setHeader(b"referrer-policy", b"same-origin")
-	request.setHeader(b"content-security-policy",
-		b"default-src 'self'; img-src 'self'" + imagini + b"; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+	politica = (b"default-src 'self'; img-src 'self'" + imagini + b"; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
 		b"frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+	if cale in (b"", b"/panel", b"/files", b"/fisiere") and not _cerereSigura(request):
+		from .https_web import politica_salt
+		politica = politica_salt(politica, _antet(request, b"host"))
+	request.setHeader(b"content-security-policy", politica)
 
 
 def _paginaPrincipala(request):
-	"""GET / si GET /panel: panoul pentru orice browser din casa (sau pentru ?token= valid, ca uneltele vechi);
-	cand omul si-a pus parola pentru interfata web, intai pagina parolei."""
+	"""GET / and GET /panel: panel for any browser in the house (or for valid ?token=, like old tools); when the
+	user set their password for the web interface, first the password page."""
 	if not _esteAdresaLocala(_adresaClient(request)):
 		request.setResponseCode(403)
 		request.setHeader(b"content-type", b"text/plain; charset=utf-8")
 		return _t("Acces permis doar din rețeaua locală.").encode("utf-8")
-	# pe alt receptor, in locul panoului, mesajul pazei de model (fara asociere: interfata de pe televizor nu porneste)
+	# on another receiver, instead of the panel, the model guard message (no association: TV interface does not start)
 	from . import paza_model_web
 	if paza_model_web.inPaza():
 		return paza_model_web.pagina(request)
 	_anteteHtml(request)
 	if PARAM_JETON in request.args and _jetonValid(request):
-		jeton = _jetonConfigurat()  # valoarea de pe SERVER, nu cea primita de la client
+		jeton = _jetonConfigurat()  # value from SERVER, not the one received from the client
 		return _legaturiDisponibile(_panouCuEcranNegru()).replace("__TELECOMANDA__", _htmlTelecomanda()).replace("__CONFIG__", _configPanou("", jeton, "")).encode("utf-8")
 	secret, browser = _sesiuneDinCerere(request)
 	if browser is not None:
-		# imaginea live din caseta ecranului: aceeasi politica a continutului ca pagina /tv (numai panoul, nu parola)
+		# live image in the screen box: same content policy as the /tv page (panel only, not password)
 		try:
 			from . import tv_web
-			request.setHeader(b"content-security-policy", tv_web.CSP_TV)
+			from .https_web import politica_salt
+			request.setHeader(b"content-security-policy", politica_salt(tv_web.CSP_TV, _antet(request, b"host")))
 		except Exception as eroare:
 			print("[HdsWebControl] politica imaginii live: %s" % eroare)
 		return _legaturiDisponibile(_panouCuEcranNegru()).replace("__TELECOMANDA__", _htmlTelecomanda()).replace("__CONFIG__", _configPanou(csrfPentru(secret), "",
@@ -2471,15 +2493,15 @@ def _paginaPrincipala(request):
 	return _traducePagina(_PAGINA_ASOCIERE).encode("utf-8")
 
 
-# randul unei interfete web a unei extensii instalate, in cardul Acum pe receptor (_randuriInterfeteWeb); %s = numele
-# extensiei, la rulare (dosarul ei de plugin)
+# row of a web interface of an installed extension, in the Now on receiver card (_webInterfaceRows); %s = extension
+# name, at runtime (its plugin folder)
 TXT_INTERFATA_EXTENSIE = N_("%s: interfața web a extensiei")
 
 
 def _randuriInterfeteWeb():
-	"""Randurile "<Nume>: interfata web a extensiei" pentru serverele web ale extensiilor instalate care asculta acum
-	in enigma2 (extensii_web.interfeteWeb); niciunul cand nu asculta niciunul. Adresa o pune scriptul panoului:
-	aceeasi gazda ca panoul (IP-ul sau numele receptorului), portul extensiei."""
+	"""Rows "<Name>: extension web interface" for installed extension web servers currently listening on
+	enigma2 (extensii_web.interfeteWeb); none when none are listening. The address is set by the panel
+	script: same host as the panel (receiver IP or name), extension port."""
 	try:
 		from . import extensii_web
 		lista = extensii_web.interfeteWeb()
@@ -2492,7 +2514,7 @@ def _randuriInterfeteWeb():
 
 
 def _panouCuEcranNegru():
-	"""Panoul principal cu caseta ecranului negru (ecran_negru_web.in_panou); fara modul, panoul de pana acum."""
+	"""Main panel with black screen box (ecran_negru_web.in_panou); without module, the panel as it was until now."""
 	try:
 		from . import ecran_negru_web
 		pagina = ecran_negru_web.in_panou(_traducePagina(_PAGINA_PANOU))
@@ -2500,14 +2522,16 @@ def _panouCuEcranNegru():
 		print("[HdsWebControl] caseta ecranului negru: %s" % eroare)
 		pagina = _traducePagina(_PAGINA_PANOU)
 	pagina = pagina.replace("__INTERFETE_WEB__", _randuriInterfeteWeb())
-	# mouse-ul pe ecranul receptorului si telecomanda pe ecranul intreg (mouse_web.in_panou): scriptul lui, inaintea
-	# scriptului panoului (ultimul </script> ramane al panoului, pentru modulele care se pun inaintea lui)
+	from . import https_web
+	pagina = https_web.in_panou(pagina)
+	# mouse on receiver screen and remote on full screen (mouse_web.in_panou): its script, before the
+	# panel script (the last </script> remains the panel's, for modules placed before it)
 	try:
 		from . import mouse_web
 		pagina = mouse_web.in_panou(pagina)
 	except Exception as eroare:
 		print("[HdsWebControl] mouse pe ecran: %s" % eroare)
-	# randurile „Ieșirea HDMI” si „CEC” sub „Standby” (standby_tv_web.in_panou), deasupra casetei ecranului negru
+	# rows "HDMI Output" and "CEC" under "Standby" (standby_tv_web.in_panou), above the black screen box
 	try:
 		from . import standby_tv_web
 		return standby_tv_web.in_panou(pagina)
@@ -2516,14 +2540,14 @@ def _panouCuEcranNegru():
 		return pagina
 
 
-# True dupa ce _construiesteResurse a pus rutele descarcarii subtitrarilor (importul descarcare_subtitrari_web a
-# reusit); legatura din panou urmeaza aceeasi conditie, ca sa nu duca spre o pagina care nu exista
+# True after _buildResources has set the subtitle download routes (descarcare_subtitrari_web import succeeded);
+# link in the panel follows the same condition, so it doesn't lead to a non-existent page
 _DESCARCARE_PUSA = {"pagina": False}
 
 
 def _legaturiDisponibile(pagina):
-	"""Panoul si /screens: legatura spre /acceleration numai pe un receptor cu accelerarea 2D (regula:
-	meniul si web-ul arata doar ce exista pe receptor), la fel ca randul din setup.xml (accel_web.py)."""
+	"""Panel and /screens: link to /acceleration only on a receiver with 2D acceleration (rule: menu
+	and web show only what exists on the receiver), same as the row in setup.xml (accel_web.py)."""
 	try:
 		from . import accel_web
 		pagina = accel_web.faraLegaturaDacaLipseste(pagina)
@@ -2531,9 +2555,9 @@ def _legaturiDisponibile(pagina):
 		pagina = procesor_web.faraLegaturaDacaLipseste(pagina)
 		from . import afisaj_web
 		pagina = afisaj_web.faraLegaturaDacaLipseste(pagina)
-		# "Descărcare subtitrări" e in imagine din 0.3.2: legatura lipseste numai daca importul paginii a cazut
+		# "Download subtitles" is in the image from 0.3.2: link is missing only if page import failed
 		if not _DESCARCARE_PUSA["pagina"]:
-			# dupa adresa, nu dupa text: panoul e tradus in limba receptorului
+			# by address, not by text: the panel is translated into the receiver's language
 			pagina = re.sub(r'  <a href="/download-subtitles">[^<]*</a>\n', "", pagina)
 	except Exception as eroare:
 		print("[HdsWebControl] legaturile panoului: %s" % eroare)
@@ -2541,9 +2565,9 @@ def _legaturiDisponibile(pagina):
 
 
 def _semneLegaturi(pagina):
-	"""legaturile primesc semnul „(în lucru)” / „(netestat)” al intrarii de pe televizor care
-	are aceeasi pagina (atributul web= si stare= din menu.xml), iar /acceleration pe cel al randului din setup.xml.
-	Starea se scrie numai in menu.xml / setup.xml (Components/HdsStareMeniu.py)."""
+	"""links receive the "(in progress)" / "(untested)" sign of the TV entry that has the
+	same page (web= and status= attribute in menu.xml), and /acceleration the one of the row in setup.xml. Status
+	is written only in menu.xml / setup.xml (Components/HdsStareMeniu.py)."""
 	try:
 		from Components import HdsStareMeniu
 		if not HdsStareMeniu.STARI_ARATATE:
@@ -2553,7 +2577,7 @@ def _semneLegaturi(pagina):
 		s = HdsStareMeniu.stareSetare(_caleSetup(), "config.usage.hds_accel_2d")
 		if s:
 			stari["/acceleration"] = s
-		# semnul in limba paginii (panoul e tradus)
+		# sign in the page language (panel is translated)
 		return HdsStareMeniu.semneInLegaturi(pagina, stari, _t)
 	except Exception as eroare:
 		print("[HdsWebControl] semnele legaturilor: %s" % eroare)
@@ -2561,7 +2585,7 @@ def _semneLegaturi(pagina):
 
 
 def _caleSetup():
-	"""data/setup.xml pe receptor (ca Screens/Setup.py: ${datadir}/enigma2/setup.xml)."""
+	"""data/setup.xml on the receiver (like Screens/Setup.py: ${datadir}/enigma2/setup.xml)."""
 	try:
 		from enigma import eEnv
 		return eEnv.resolve("${datadir}/enigma2/setup.xml")
@@ -2570,9 +2594,9 @@ def _caleSetup():
 
 
 def _motorPentruWeb():
-	"""Corpul raspunsului pentru GET /api/motor: EXACT aceleasi campuri pe care le deseneaza si ecranul de pe
-	televizor (Screens/HdsDishMotor.py), luate din acelasi modul Components/HdsMotorStare.py, ca sa nu existe
-	doua adevaruri despre acelasi motor. Numai citire: nu trimite nicio comanda spre antena."""
+	"""Response body for GET /api/motor: EXACTLY the same fields drawn by the TV screen
+	(Screens/HdsDishMotor.py), taken from the same Components/HdsMotorStare.py module, so there aren't
+	two truths about the same engine. Read-only: sends no command to the antenna."""
 	try:
 		from Components.HdsMotorStare import stareJson
 	except Exception as eroare:
@@ -2586,11 +2610,11 @@ def _motorPentruWeb():
 	return stare
 
 
-# Pagina /motor (afisajul rotirii si comenzile motorului) sta in antena_web.py, langa paginile
-# „Configurare LNB” si „Găsire semnal”, din aceeasi sectiune; numele de aici ramane pentru cine il foloseste
-# (_paginaMotor, probele). PRF0212C: numele se ia la prima cerere (__getattr__ al modulului), nu la pornire: importul de
-# aici incarca tot antena_web.py (~190 KB, paginile lui intregi) in memorie la fiecare pornire, desi rutele antenei sunt
-# amanate (_ruteAmanate) si nimic din plugin.py nu foloseste numele.
+# /motor page (rotation display and motor commands) resides in antena_web.py, next to "LNB
+# Configuration" and "Signal Finder" pages, in the same section; the name here remains for those who use it
+# (_motorPage, tests). PRF0212C: name is taken at the first request (__getattr__ of the module), not at startup: import here
+# loads the entire antena_web.py (~190 KB, its entire pages) into memory at each startup, although antenna routes are
+# deferred (_deferredRoutes) and nothing from plugin.py uses the name.
 def __getattr__(nume):
 	if nume == "_PAGINA_MOTOR":
 		from .antena_web import PAGINA_MOTOR
@@ -2747,9 +2771,9 @@ incarca();
 
 
 def _paginaMotor(request):
-	"""GET /motor: aceeasi poarta ca panoul (reteaua locala, apoi ?token= sau cookie-ul browserului asociat);
-	un browser neconectat primeste pagina de asociere, exact ca la „/". Pagina (afisajul si
-	comenzile motorului) e in antena_web.py; cu cookie primeste tokenul CSRF, fiindca de acolo se dau comenzi."""
+	"""GET /motor: same gate as the panel (local network, then ?token= or associated browser cookie); an unconnected
+	browser receives the association page, exactly like at "/". The page (display and motor
+	commands) is in antena_web.py; with cookie it receives the CSRF token, because commands are issued from there."""
 	from . import antena_web
 	return antena_web.paginaMotor(request)
 
@@ -2757,15 +2781,15 @@ def _paginaMotor(request):
 # ------------------------------------------------------------------ resurse Twisted
 
 
-# ------------------------------------------------------------------ interfetele web ale cam-urilor
-# Un buton „Interfețe CAM" in interfata web, care arata interfetele web
-# ale cam-urilor instalate pe receptor (module de acces sau extensii care fac acelasi lucru) si le deschide.
-# REGULA DE BAZA: in imagine nu se scrie numele niciunui cam, niciun port si nicio cale a vreunui cam. Numele de
-# pe fiecare rand il da cam-ul insusi, la rulare (titlul paginii lui, antetul Server, scriptul sau pachetul lui).
-# Descoperirea e toata in Components/HdsInterfeteCam.py (o singura sursa); aici rezultatul trece prin poarta web,
-# se curata inca o data (e text venit de la alt program) si se trimite. Pe televizor nu e ecran nou: receptorul are
-# deja meniul CAM. Pagina nu face proxy spre cam: da doar portul, iar adresa o face
-# browserul din adresa receptorului.
+# ------------------------------------------------------------------ CAM web interfaces A "CAM
+# Interfaces" button in the web interface, which shows the web interfaces
+# of CAMs installed on the receiver (access modules or extensions doing the same thing) and opens them.
+# BASIC RULE: no CAM name, port, or path is written in the image. The name on each row is given by the CAM
+# itself, at runtime (its page title, Server header, its script or package). Discovery is all in Components/HdsInterfeteCam.py
+# (a single source); here the result passes through the web gate, is cleaned once more (it is text from
+# another program) and sent. No new screen on TV: the receiver already has the CAM menu. The page does not proxy
+# to the CAM: it only gives the port, and the address is handled by the browser
+# from the receiver's address.
 _MAX_TEXT_CAM = 80
 _MAX_CAM_URI = 32
 _MAX_INTERFETE_PE_CAM = 12
@@ -2775,9 +2799,9 @@ _STARI_INTERFATA = ("web", "nu_e_web", "nu_raspunde", "neverificat")
 
 
 def _textCamCurat(valoare, maxim=_MAX_TEXT_CAM):
-	"""Text venit de la alt program (titlul paginii unui cam, antetul lui Server): fara surogate, fara caractere de
-	control si de intoarcere a scrisului, spatiile stranse, cel mult `maxim` caractere. In pagina intra oricum numai
-	prin textContent; curatarea tine raspunsul UTF-8 valid (`_trimite` codeaza strict)."""
+	"""Text from another program (CAM page title, its Server header): no surrogates, no control or carriage
+	return characters, tight spaces, at most `maxim` characters. It enters the page anyway only through
+	textContent; cleaning keeps the UTF-8 response valid (`_trimite` encodes strictly)."""
 	if valoare is None:
 		return ""
 	if isinstance(valoare, bytes):
@@ -2796,7 +2820,7 @@ def _textCamCurat(valoare, maxim=_MAX_TEXT_CAM):
 
 
 def _portCamBun(port):
-	# bool e si el int in Python: True nu e portul 1
+	# bool is also int in Python: True is not port 1
 	return isinstance(port, int) and not isinstance(port, bool) and 0 < port < 65536
 
 
@@ -2807,8 +2831,8 @@ def _codHttpCam(cod):
 
 
 def _gazdaCamBuna(gazda):
-	"""Adresa anume pe care asculta un cam (cand nu asculta pe toate): numai o adresa IP scrisa cu cifre, IPv4 sau
-	IPv6, altfel ''. Intra in adresa legaturii din pagina, deci nu trece nimic altceva."""
+	"""Specific address on which a CAM listens (when not listening on all): only an IP address written with digits, IPv4
+	or IPv6, otherwise ''. Enters the link address in the page, so nothing else passes."""
 	if not isinstance(gazda, str) or not gazda or len(gazda) > 45:
 		return ""
 	parti = gazda.split(".")
@@ -2820,13 +2844,13 @@ def _gazdaCamBuna(gazda):
 
 
 def _rezultatCamPentruWeb(date):
-	"""Din ce a intors modulul de descoperire, numai campurile pe care le foloseste pagina, cu tipurile verificate:
-	un port care nu e numar intre 1 si 65535 scoate interfata, o schema necunoscuta devine http, listele se taie."""
+	"""From the discovery module output, use only page-relevant fields with verified types: non-numeric
+	ports outside 1-65535 are stripped, unknown schemas default to http, and lists are truncated."""
 	if not isinstance(date, dict):
 		return {"result": False, "message": _t("Căutarea modulelor a întors un răspuns pe care nu îl înțeleg."),
 			"cam_uri": []}
 	if date.get("result") is False:
-		# mesajul modulului e textul unei exceptii: ramane in jurnal, pagina primeste unul limpede
+		# The module message is an exception text: it remains in the log, while the page receives a clear one.
 		_jurnal("interfete CAM: cautarea a esuat: %s" % _textCamCurat(date.get("message"), 200))
 		return {"result": False, "message": _t("Căutarea modulelor nu a mers pe receptor."), "cam_uri": []}
 	cam_uri = []
@@ -2880,12 +2904,12 @@ def _rezultatCamPentruWeb(date):
 
 
 def _interfeteCamPentruWeb(reincarca=False, port_web=None):
-	"""Corpul raspunsului pentru GET /api/interfaces-cam. Blocanta (cautarea deschide conexiuni locale spre porturile
-	cam-urilor, cel mult cateva secunde): se cheama NUMAI de pe firul separat al resursei, niciodata de pe firul
-	enigma2. Nu atinge `request`, deci merge si pe PC, fara Twisted (teste/test_interfete_cam_web.py).
-	`HdsInterfeteCam.rezultat()` tine singur o singura cautare deodata (doua browsere primesc aceeasi) si pastreaza
-	rezultatul cateva secunde; `reincarca` cere una noua. Intoarce None cand cautarea nu s-a terminat in termenul lui.
-	Un modul de descoperire lipsa sau stricat da `result: false` cu un mesaj, nu eroare 500."""
+	"""Response body for GET /api/interfaces-cam. Blocking (the search opens local connections to CAM ports, taking
+	up to a few seconds): call ONLY from the resource's separate thread, never from the enigma2 thread. It does
+	not touch `request`, so it works on PC without Twisted (tests/test_interfete_cam_web.py).
+	`HdsInterfeteCam.rezultat()` handles one search at a time (two browsers get the same result) and caches it for a
+	few seconds; `reincarca` requests a new one. Returns None if the search does not finish within the timeout. A missing
+	or broken discovery module returns `result: false` with a message, not a 500 error."""
 	try:
 		from Components import HdsInterfeteCam as descoperire
 	except ImportError:
@@ -2907,9 +2931,9 @@ def _interfeteCamPentruWeb(reincarca=False, port_web=None):
 		return {"result": False, "message": _t("Căutarea modulelor nu a mers pe receptor."), "cam_uri": []}
 
 
-# Pagina „Interfețe CAM": un card pe cam, cu randurile interfetelor lui si butonul „Deschide". Tot ce vine de la
-# cam-uri (nume, texte) intra in pagina NUMAI prin textContent. Adresa interfetei o face pagina din
-# location.hostname (adresa cu care omul a deschis deja receptorul) si portul primit, verificat ca numar.
+# “CAM Interfaces” page: one card per CAM, with its interface rows and an “Open” button. Everything from CAMs (names,
+# text) enters the page ONLY via textContent. The interface address is constructed by the page using
+# location.hostname (the address the user used to open the receiver) and the received port, verified as a number.
 _PAGINA_INTERFETE_CAM = """<!DOCTYPE html>
 <html lang="ro">
 <head>
@@ -3093,33 +3117,33 @@ cauta(false);
 
 
 def _paginaInterfeteCam(request):
-	"""GET /interfaces-cam: aceeasi poarta ca panoul (reteaua locala, apoi ?token= sau cookie-ul browserului
-	asociat); un browser neconectat primeste pagina de asociere, exact ca la „/". Antetul Host e verificat inainte,
-	in _CerereHds.process, pentru orice cale."""
+	"""GET /interfaces-cam: same gateway as the panel (local network, then ?token= or associated browser
+	cookie); an unauthenticated browser receives the login page, just like at “/”. The Host header is verified beforehand
+	in _CerereHds.process for any path."""
 	if not _esteAdresaLocala(_adresaClient(request)):
 		request.setResponseCode(403)
 		request.setHeader(b"content-type", b"text/plain; charset=utf-8")
 		return _t("Acces permis doar din rețeaua locală.").encode("utf-8")
 	_anteteHtml(request)
 	if PARAM_JETON in request.args and _jetonValid(request):
-		jeton = _jetonConfigurat()  # valoarea de pe SERVER, nu cea primita de la client
+		jeton = _jetonConfigurat()  # value from SERVER, not the one received from the client
 		return _traducePagina(_PAGINA_INTERFETE_CAM).replace("__CONFIG__", _configPanou("", jeton, "")).encode("utf-8",
 			"replace")
 	secret, browser = _sesiuneDinCerere(request)
 	if browser is not None:
-		# pagina doar citeste (GET), deci nu primeste tokenul CSRF al panoului: n-ar avea ce comanda cu el
+		# The page is read-only (GET), so it does not receive the panel's CSRF token: it has no commands to execute with it.
 		return _traducePagina(_PAGINA_INTERFETE_CAM).replace("__CONFIG__", _configPanou("", "", browser.get("nume",
 			""))).encode("utf-8", "replace")
 	return _traducePagina(_PAGINA_ASOCIERE).encode("utf-8")
 
 
 def zapReferinta(sref_text):
-	"""Porneste referinta pe televizor, ca /api/zap: (True, referinta pornita, 200) sau (False, motivul, cod HTTP).
-	Folosita si de rutele aplicatiilor de telefon (aplicatii_web.py, /web/zap si /api/zap in forma compatibila)."""
+	"""Starts the reference on the TV, like /api/zap: (True, reference started, 200) or (False, reason, HTTP
+	code). Also used by phone app routes (aplicatii_web.py, /web/zap and /api/zap in compatible format)."""
 	import NavigationInstance
 	from enigma import eServiceReference
-	# o referinta cu adresa decodata o data in plus (sRef cu „%3a” pus in URL fara „%253a”: aici vine cu „:”)
-	# ar lua calea „http” si n-ar reda nimic; se reda in forma buna (Hds/DabT2/buchete.repara_cale_decodata)
+	# A reference with a double-decoded address (sRef with “%3a” in the URL without “%253a”: here it arrives as “:”) would
+	# take the “http” path and play nothing; it is played in the correct format (Hds/DabT2/buchete.repara_cale_decodata).
 	try:
 		from Hds.DabT2.buchete import repara_cale_decodata
 		reparat = repara_cale_decodata(sref_text)
@@ -3136,7 +3160,7 @@ def zapReferinta(sref_text):
 		if not ref.valid():
 			return False, "referinta de serviciu invalida: %s" % sref_text, 400
 		if ref.type == 4097 and not ref.getName():
-			# un canal de internet al imaginii venit fara nume: numele din grupa lui, ca bara sa nu ramana goala
+			# An image internet channel arriving without a name: use the name from its group so the bar is not empty.
 			try:
 				from Components import HdsIptvSurse
 				nume = HdsIptvSurse.numeDinBuchete(ref.getPath())
@@ -3147,18 +3171,28 @@ def zapReferinta(sref_text):
 		nav.playService(ref)
 	except Exception as eroare:
 		return False, "zap esuat: %s" % eroare, 500
-	# canalul pornit pentru om: tinut minte ca la zap-ul din lista, ca dupa o repornire a interfetei receptorul sa
-	# porneasca pe el (Components/HdsCanalTinut.py)
+	# The channel started for the user: remembered like the list zap, so the receiver starts on it after an
+	# interface restart (Components/HdsCanalTinut.py).
 	try:
 		from Components.HdsCanalTinut import tine_minte
 		tine_minte(ref)
 	except Exception:
 		_jurnal("zap: canalul tinut minte: eroare")
+	_arataCanalul(ref)
 	return True, sref_text, 200
 
 
+def _arataCanalul(ref=None):
+	"""The channel started from the web is seen: the screens open over the TV picture close (Components/HdsLaCanal.py)."""
+	try:
+		from Components.HdsLaCanal import arata
+		arata(ref)
+	except Exception:
+		_jurnal("zap: ecranele de deasupra: eroare")
+
+
 def _raspunsCuStarePornire(corp):
-	"""Adaos comun panoului si aplicatiilor, dupa autentificarea rutei originale."""
+	"""Common addition for the panel and apps, after original route authentication."""
 	if not isinstance(corp, bytes):
 		return corp
 	try:
@@ -3172,20 +3206,20 @@ def _raspunsCuStarePornire(corp):
 
 
 def _construiesteResurse():
-	"""Construieste arborele de resurse Twisted. Import intarziat al twisted.web,
-	ca fisierul sa poata fi macar incarcat (py_compile/import de test) chiar si
-	fara pachetul twisted instalat pe masina care verifica sintaxa."""
+	"""Builds the Twisted resource tree. Delayed import of twisted.web so the
+	file can at least be loaded (py_compile/test import) even without the
+	twisted package installed on the syntax-checking machine."""
 	from .rute_amanate import rute as _ruteAmanate
 	from twisted.web import resource
 	from twisted.web.server import NOT_DONE_YET
 	from twisted.internet import reactor
 
 	class HdsJsonResource(resource.Resource):
-		"""Baza comuna: raspunde intotdeauna JSON, UTF-8, cu 'result' obligatoriu (True/False).
-		Trece FIECARE cerere prin `_verificaAcces` (retea locala, apoi ?token= sau cookie-ul browserului
-		asociat), inainte de orice alta procesare -- vezi notele de securitate de la inceputul fisierului.
-		`schimbaCeva = True` la resursele care apasa taste sau schimba canalul: cu cookie, ele cer in plus
-		POST + Origin/Referer egal cu Host + antetul CSRF al panoului."""
+		"""Common base: always responds JSON, UTF-8, with a mandatory 'result' (True/False).
+		Passes EVERY request through `_verificaAcces` (local network, then ?token= or associated browser
+		cookie) before any other processing -- see security notes at the beginning of the file. `schimbaCeva
+		= True` for resources that press keys or change channels: with a cookie, they additionally require
+		POST + Origin/Referer equal to Host + panel CSRF header."""
 		isLeaf = True
 		schimbaCeva = False
 
@@ -3197,11 +3231,11 @@ def _construiesteResurse():
 					request.setHeader(b"allow", b"POST")
 				return self._eroare(request, eroare[1], eroare[0])
 			if mod == "jeton":
-				# CORS: fara acest antet, un fetch() din
-				# JavaScript pornit de pe alt domeniu (ex. o pagina de control gazduita pe hdsatelit.com)
-				# nu poate CITI raspunsul. Doar in modul jeton: acolo autentificarea e jetonul din adresa, pe
-				# care o pagina straina nu il are. In modul cookie nu trimitem antetul (browserele oricum nu
-				# arata unei alte origini un raspuns cu cookie sub "*", dar asa e limpede din cod).
+				# CORS: without this header, a JavaScript
+				# fetch() from another domain (e.g., a control page hosted on hdsatelit.com) cannot READ the
+				# response. Only in token mode: there, authentication is the token in the address, which a foreign
+				# page does not have. In cookie mode, we do not send the header (browsers wouldn't show a cookie-based
+				# response to another origin under "*" anyway, but this makes it clear in the code).
 				request.setHeader(b"Access-Control-Allow-Origin", b"*")
 			return resource.Resource.render(self, request)
 
@@ -3209,9 +3243,9 @@ def _construiesteResurse():
 			request.setResponseCode(cod)
 			request.setHeader(b"content-type", b"application/json; charset=utf-8")
 			request.setHeader(b"cache-control", b"no-store")
-			# un nume de canal sau un titlu venit de la emițător poate avea octeți care nu sunt
-			# UTF-8 (ajung în Python cu surogate); `encode("utf-8")` strict ar arunca UnicodeEncodeError și
-			# cererea s-ar termina cu 500. Cu "replace" răspunsul rămâne UTF-8 valid pentru browser.
+			# A channel name or title from the broadcaster may contain non-UTF-8 bytes (arriving
+			# in Python as surrogates); strict `encode("utf-8")` would throw a UnicodeEncodeError and the request
+			# would end in 500. With "replace", the response remains valid UTF-8 for the browser.
 			return json.dumps(corp, ensure_ascii=False).encode("utf-8", "replace")
 
 		def _eroare(self, request, mesaj, cod=400):
@@ -3222,8 +3256,8 @@ def _construiesteResurse():
 			import NavigationInstance
 			from ServiceReference import ServiceReference
 			from . import radio_web
-			# REP0112A: grupele web se incarca la prima cerere (21c0399c2), deci aceste doua module nu mai sunt nume ale
-			# constructiei; importul aici, la cerere, pastreaza raspunsul din 0.8.0 fara sa le incarce la pornire
+			# REP0112A: web groups are loaded on the first request (21c0399c2), so these two modules are no longer construction
+			# names; importing here, on demand, preserves the 0.8.0 response without loading them at startup.
 			from . import mod_sigur_web, scanare_import_web
 			try:
 				from enigma import eDVBVolumecontrol
@@ -3233,8 +3267,8 @@ def _construiesteResurse():
 			nav = NavigationInstance.instance
 			nume_serviciu = ""
 			ref_serviciu = ""
-			# inainte `in_standby = nav is None`, dar
-			# navigatia ramane viata in standby; standby-ul real e ecranul Standby deschis (Screens.Standby.inStandby)
+			# Previously `in_standby = nav is None`, but
+			# navigation remains alive in standby; real standby is when the Standby screen is open (Screens.Standby.inStandby).
 			in_standby = _stareTelevizor() == "standby"
 			if nav is not None:
 				try:
@@ -3259,22 +3293,23 @@ def _construiesteResurse():
 				"result": True,
 				"currservice_name": nume_serviciu,
 				"pregatire": dict(getattr(_sesiune, "hdsPornireStare", {})),
+				"iptv_list_error": getattr(getattr(_sesiune, "current_dialog", None), "hdsEroareListaIptv", ""),
 				"channel_error": getattr(getattr(nav, "_hdsChannelZapRunner", None), "motiv", "") or _mesajFluxPanou(nav),
 				"currservice_serviceref": ref_serviciu,
 				"volume": volum,
 				"muted": mut,
 				"in_standby": in_standby,
 				"imagine": "HDSatelit",
-				# modul sigur (mod_sigur_web.bandaPanou): textul benzii panoului, "" in afara lui; numai mediul
+				# Safe mode (mod_sigur_web.bandaPanou): panel banner text, "" otherwise; environment only.
 				"mod_sigur": mod_sigur_web.bandaPanou(),
-				# intrebarea primei porniri, copia altei imagini (scanare_import_web.banda_panou): textul benzii cat
-				# timp e deschisa, altfel ""
+				# First-boot question, other image copy (scanare_import_web.banda_panou): banner text while
+				# open, otherwise "".
 				"alta_imagine": scanare_import_web.banda_panou(),
 				"actualizare_importanta": _anuntActualizarePanou(),
-				# semnalul si calitatea, ca pe bara de la TV (la DAB+ / DVB-T2 din satelit: tunerul purtatorului)
+				# Signal and quality, like the TV bar (for DAB+ / DVB-T2 from satellite: carrier tuner).
 				"semnal": radio_web.semnal_panou(nav) if nav is not None and not in_standby else None,
-				# DVB-I (internet_web.dvbiPanou): canalul are si varianta de internet / merge acum prin
-				# internet, cu starea retelei in locul semnalului
+				# DVB-I (internet_web.dvbiPanou): the channel has an internet variant / is currently running via
+				# internet, with network status instead of signal.
 				"dvbi": _dvbiPanou(ref_serviciu),
 				"taste_context": profilTaste(),
 			})
@@ -3287,15 +3322,15 @@ def _construiesteResurse():
 			return {"are": False, "prin_internet": False, "retea": ""}
 
 	class RemoteControlResource(HdsJsonResource):
-		# GET ramane pentru scripturile cu ?token= (compatibilitate); panoul trimite POST (vezi _verificaAcces)
+		# GET remains for scripts with ?token= (compatibility); panel sends POST (see _verificaAcces).
 		schimbaCeva = True
 
 		def render_POST(self, request):
 			return self.render_GET(request)
 
 		def render_GET(self, request):
-			# fara refuzul cat ecranul "Parola receptorului" e deschis (parola nu se mai arata pe ecran, iar
-			# telecomanda din web e aceeasi cu cea din mana omului)
+			# No refusal while the "Receiver Password" screen is open (password is no longer shown on screen, and the
+			# web remote is the same as the one in the user's hand).
 			valori = request.args.get(b"command")
 			if not valori:
 				return self._eroare(request, "lipseste parametrul 'command'")
@@ -3376,11 +3411,11 @@ def _construiesteResurse():
 			return self._raspunde(request, {"result": True, "sRef": text})
 
 	class MesajTelevizorResource(HdsJsonResource):
-		"""POST /api/message-tv?text=: caseta Mesaj pe televizor de pe prima pagina. Aceeasi functie ca mesajul
-		aplicatiilor de telefon (aplicatii_web.trimiteMesaj: curatarea textului, cel mult un mesaj la 2 s, fereastra
-		pe televizor), cu poarta panoului (cookie, POST, aceeasi origine, antetul CSRF) in locul barierei aplicatiilor;
-		fereastra se inchide singura dupa MESAJ_TV_S secunde (omul din fata televizorului poate sa nu aiba
-		telecomanda)."""
+		"""POST /api/message-tv?text=: Message box on TV from the home page. Same function as phone app
+		messages (aplicatii_web.trimiteMesaj: text cleaning, at most one message every 2s, window on TV),
+		with the panel gateway (cookie, POST, same origin, CSRF header) instead of the app barrier; the window
+		closes itself after MESAJ_TV_S seconds (the user in front of the TV might not have
+		the remote)."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -3391,40 +3426,40 @@ def _construiesteResurse():
 			return self._raspunde(request, {"result": bool(bun), "message": mesaj})
 
 	class ScreenshotResource(resource.Resource):
-		"""GET /api/screenshot?format=jpg|png&quality=N&width=N&mode=all|video|osd&download=1: captura de ecran prin
-		`grab` (aio-grab, inclus in imagine), nu prin citirea directa a framebuffer-ului. `-s` scrie pe stdout (fara
-		fisier temporar pe disc), `-q` opreste mesajele care s-ar amesteca in octetii imaginii. Fara `width`, rezolutia
-		e cea reala a semnalului (grab merge pana la 3840 latime pe receptoarele UHD).
-		`mode`: all (implicit) = imaginea canalului cu afisajul OSD peste ea, fara optiune; video = numai imaginea canalului
-		(`-v`); osd = numai afisajul OSD (`-o`). `download=1`: raspunsul reusit primeste `Content-Disposition: attachment`,
-		cu numele din `_numeCaptura`; erorile raman JSON, fara acest antet.
+		"""GET /api/screenshot?format=jpg|png&quality=N&width=N&mode=all|video|osd&download=1: screenshot via
+		`grab` (aio-grab, included in image), not by reading the framebuffer directly. `-s` writes to stdout (no
+		temporary file on disk), `-q` suppresses messages that would mix with image bytes. Without `width`, resolution
+		is the actual signal resolution (grab supports up to 3840 width on UHD
+		receivers). `mode`: all (default) = channel image with OSD overlay, no option; video = channel image only (`-v`);
+		osd = OSD only (`-o`). `download=1`: successful response gets `Content-Disposition: attachment` with the name
+		from `_numeCaptura`; errors remain JSON, without this header.
 
-		grab ruleaza intr-un fir separat (pe firul enigma2 ar ingheta televizorul si telecomanda cat dureaza), iar
-		render_GET intoarce imediat NOT_DONE_YET; celelalte cereri raman servite in paralel. Rezultatul vine inapoi pe
-		firul enigma2 prin _AsteptareCaptura (pipe propriu in reactor, plus un eTimer ca plasa de siguranta si termen),
-		nu prin reactor.callLater sau callFromThread (vezi _AsteptareCaptura).
-		Raspunsuri: 200 cu imaginea; 400 format sau mode gresit; 500 fara grab sau eroare interna; 502 grab a esuat;
-		503 o captura e deja in curs, grab nu s-a oprit sau captura a depasit termenul (cu Retry-After).
-		Bariera `_captura_in_curs` se ridica la fiecare raspuns."""
+		grab runs in a separate thread (running on the enigma2 thread would freeze the TV and remote for the duration),
+		and render_GET returns NOT_DONE_YET immediately; other requests remain served in parallel. The result returns
+		to the enigma2 thread via _AsteptareCaptura (own pipe in reactor, plus an eTimer as a safety net and timeout),
+		not via reactor.callLater or callFromThread (see _AsteptareCaptura).
+		Responses: 200 with image; 400 wrong format or mode; 500 no grab or internal error; 502 grab failed; 503 a
+		capture is already in progress, grab didn't stop, or capture timed out (with Retry-After). The
+		`_captura_in_curs` barrier is lifted at each response."""
 		isLeaf = True
 
 		LATIME_MAXIMA = 3840  # cf. `grab -h`: "resize to a fixed width, maximum: 1920, 3840 on e2egl/UHD boxes"
-		TIMEOUT_S = 8  # buget comun: captura ceruta, apoi JPG mic daca prima e prea lenta
-		ASTEPTARE_OPRIRE_S = 2  # dupa kill(), cat mai asteapta firul iesirea procesului (marginit si in starea D)
+		TIMEOUT_S = 8  # Common budget: requested capture, then small JPG if the first one is too slow.
+		ASTEPTARE_OPRIRE_S = 2  # After kill(), how long the thread waits for process exit (limited and in D state).
 		TERMEN_S = TIMEOUT_S + ASTEPTARE_OPRIRE_S + 2  # include oprirea procesului si livrarea rezultatului
-		CEAS_MS = 250  # plasa de siguranta: verificarea rezultatului daca trezirea prin pipe n-ar veni
+		CEAS_MS = 250  # Safety net: checking the result if the pipe wakeup doesn't arrive.
 
 		def _poarta(self, request):
-			"""Aceeasi poarta ca /api/* (HdsJsonResource.render): retea locala, apoi ?token= sau cookie; doar citire, deci
-			fara conditia de POST/CSRF (un <img> din panou trimite cookie-ul singur). /grab (aplicatii_web.py) o
-			inlocuieste: acolo bariera aplicatiilor de telefon e trecuta inainte."""
+			"""Same gateway as /api/* (HdsJsonResource.render): local network, then ?token= or cookie; read-only, so no
+			POST/CSRF condition (an <img> in the panel sends the cookie by itself). /grab (aplicatii_web.py)
+			replaces it: there, the phone app barrier is passed beforehand."""
 			return _verificaAcces(request, schimba_ceva=False)
 
 		def render_GET(self, request):
 			request.setHeader(b"cache-control", b"no-store, private")
 			mod, eroare = self._poarta(request)
 			if eroare is not None or mod == "jeton":
-				request.setHeader(b"Access-Control-Allow-Origin", b"*")  # vezi nota CORS din HdsJsonResource.render
+				request.setHeader(b"Access-Control-Allow-Origin", b"*")  # See CORS note in HdsJsonResource.render.
 			if eroare is not None:
 				request.setResponseCode(eroare[0])
 				request.setHeader(b"content-type", b"application/json; charset=utf-8")
@@ -3432,13 +3467,13 @@ def _construiesteResurse():
 			from Components.HdsCapturi import felPoza
 			global _captura_in_curs
 			if _captura_in_curs:
-				# bariera serverului, independenta de reprogramarea din /panel (vezi nota de la `_captura_in_curs`)
+				# Server barrier, independent of reprogramming from /panel (see note at `_captura_in_curs`).
 				request.setResponseCode(503)
 				request.setHeader(b"content-type", b"application/json; charset=utf-8")
 				request.setHeader(b"retry-after", b"1")
 				return json.dumps({"result": False, "message": "o captura e deja in curs -- reincearca peste o clipa"}).encode("utf-8")
 			if _grabRamasInViata():
-				# un grab oprit cu kill() n-a iesit (blocat in driver): altul ar ramane blocat la fel
+				# A grab stopped with kill() didn't exit (blocked in driver): another would remain blocked the same way.
 				request.setResponseCode(503)
 				request.setHeader(b"content-type", b"application/json; charset=utf-8")
 				request.setHeader(b"retry-after", b"5")
@@ -3455,14 +3490,14 @@ def _construiesteResurse():
 				return json.dumps({"result": False, "message": "mode trebuie sa fie 'all', 'video' sau 'osd'"}).encode("utf-8")
 			descarcare = request.args.get(b"download", [b""])[0] == b"1"
 
-			# Paza decodorului (captura_sigura.py) NUMAI pentru capturile interfetei web straine (_capturaStraina): imaginea
-			# canalului (decodorul video) numai cand driverul e gata, cel mult o data la 1,5 s; altfel numai afisajul OSD,
-			# refuz la mode=video, sau ultima poza la cereri dese. Panoul, aplicatiile de telefon (/grab) si scripturile
-			# raman numai cu barierele comune (o captura odata, termenul), ca inainte de paza.
+			# Decoder guard (captura_sigura.py) ONLY for foreign web interface captures (_capturaStraina): channel image
+			# (video decoder) only when the driver is ready, at most once every 1.5s; otherwise only OSD, refusal for
+			# mode=video, or last picture for frequent requests. The panel, phone apps (/grab), and scripts remain with
+			# common barriers only (one capture at a time, timeout), as before the guard.
 			pazita = _capturaStraina(request)
 			ce, motiv = "da", ""
 			if pazita:
-				# paza decodorului se incarca numai pentru capturile straine
+				# Decoder guard is loaded only for foreign captures.
 				from . import captura_sigura as CS
 				ce, motiv = CS.decide(mod_captura)
 				if ce == "refuz":
@@ -3519,7 +3554,7 @@ def _construiesteResurse():
 					nume_fisier = _numeCaptura(mod_captura, fel)
 					request.setHeader(b"content-disposition", ('attachment; filename="%s"' % nume_fisier).encode("ascii"))
 				return pastrata[0]
-			video_pazit = pazita and mod_efectiv != "osd"  # captura straina cu imaginea canalului: intervalul, pastrarea
+			video_pazit = pazita and mod_efectiv != "osd"  # Foreign capture with channel image: interval, caching.
 			timeout_s = self.TIMEOUT_S
 			asteptare_oprire_s = self.ASTEPTARE_OPRIRE_S
 			termen_s = self.TERMEN_S
@@ -3530,9 +3565,9 @@ def _construiesteResurse():
 				request.write(json.dumps({"result": False, "message": mesaj}).encode("utf-8"))
 
 			def _gata(perechea):
-				# pe firul enigma2 (din _AsteptareCaptura): aici se poate atinge `request`, in firul separat nu
+				# On the enigma2 thread (from _AsteptareCaptura): here `request` can be accessed, in the separate thread it cannot.
 				global _captura_in_curs
-				_captura_in_curs = False  # bariera se ridica inainte de orice, chiar daca scrierea raspunsului cade mai jos
+				_captura_in_curs = False  # Barrier is lifted before anything else, even if response writing fails later.
 				stare, rezultat = perechea
 				try:
 					if stare == "lipsa":
@@ -3567,12 +3602,12 @@ def _construiesteResurse():
 						request.write(rezultat.stdout)
 					request.finish()
 				except Exception as eroare:
-					# clientul poate fi plecat deja (conexiune inchisa intre timp): nu e o eroare a serverului
+					# Client may have already left (connection closed in the meantime): not a server error.
 					_jurnal("screenshot: nu am putut trimite raspunsul (client plecat?): %s" % eroare)
 
 			def _eroareNeasteptata(mesaj_eroare):
 				global _captura_in_curs
-				_captura_in_curs = False  # ca in _gata: bariera se ridica si pe ramura de eroare
+				_captura_in_curs = False  # As in _gata: barrier is lifted on the error branch as well.
 				_jurnal("screenshot: eroare neasteptata in firul separat: %s" % mesaj_eroare)
 				try:
 					_eroareJson(500, "eroare interna la captura de ecran")
@@ -3582,7 +3617,7 @@ def _construiesteResurse():
 
 			def _laTermen():
 				global _captura_in_curs
-				_captura_in_curs = False  # o cerere fara rezultat nu tine bariera pana la repornire
+				_captura_in_curs = False  # A request without a result does not hold the barrier until restart.
 				_jurnal("screenshot: niciun rezultat in %d s, raspuns 503" % termen_s)
 				try:
 					request.setHeader(b"retry-after", b"2")
@@ -3609,21 +3644,21 @@ def _construiesteResurse():
 			return NOT_DONE_YET
 
 	class MotorResource(HdsJsonResource):
-		"""GET /api/motor: starea rotirii antenei, aceleasi campuri pe care le arata si ecranul de pe
-		televizor. Numai citire (`schimbaCeva` ramane False): de aici nu se misca nimic."""
+		"""GET /api/motor: antenna rotation status, same fields shown on the TV screen.
+		Read-only (`schimbaCeva` remains False): nothing moves from here."""
 		def render_GET(self, request):
 			return self._raspunde(request, _motorPentruWeb())
 
 	class MotorPaginaResource(resource.Resource):
-		"""GET /motor: pagina care arata rotirea antenei si se actualizeaza singura (vezi _paginaMotor)."""
+		"""GET /motor: page showing antenna rotation that updates itself (see _paginaMotor)."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return _paginaMotor(request)
 
 	class DashboardResource(resource.Resource):
-		"""GET /panel: aceeasi pagina ca "/" (vezi _paginaPrincipala). Ramane pentru semnele de carte vechi
-		si pentru uneltele care deschid /panel?token=... (mod jeton, ca inainte)."""
+		"""GET /panel: same page as "/" (see _paginaPrincipala). Remains for old bookmarks
+		and tools that open /panel?token=... (token mode, as before)."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -3633,21 +3668,21 @@ def _construiesteResurse():
 		request.setResponseCode(cod)
 		request.setHeader(b"content-type", b"application/json; charset=utf-8")
 		request.setHeader(b"cache-control", b"no-store")
-		# vezi nota de la HdsJsonResource._raspunde: octeți care nu sunt UTF-8 nu opresc răspunsul
+		# See note at HdsJsonResource._raspunde: non-UTF-8 bytes do not stop the response.
 		return json.dumps(corp, ensure_ascii=False).encode("utf-8", "replace")
 
 	def _poartaAsociere(request):
-		"""Cererea de intrare cu parola (/login) nu are inca un cookie, deci nimic de furat, dar o pagina straina ar
-		putea incerca parole prin browserul omului. De aceea: doar din reteaua locala si
-		doar dintr-o pagina servita chiar de receptor (Origin/Referer egal cu Host). Intoarce None sau
-		raspunsul de eroare gata facut."""
-		# REGULA 0, WEB8: fara reteaua locala si fara aceeasi origine
+		"""Login request (/login) does not have a cookie yet, so nothing to steal, but a foreign page could try
+		passwords via the user's browser. Therefore: only from local network and only
+		from a page served by the receiver itself (Origin/Referer equal to Host). Returns None
+		or a pre-made error response."""
+		# RULE 0, WEB8: no local network and no same origin.
 		return None
 
 	class IntraResource(resource.Resource):
-		"""POST /login cu parola=<text>: parola din reteaua de acasa (numai cand omul si-a pus-o si a bifat interfata
-		web). La parola buna, cookie-ul sesiunii (un an), ca dupa vechiul cod. Poarta: reteaua locala si aceeasi origine
-		(o pagina de pe internet nu poate incerca parole prin browserul omului)."""
+		"""POST /login with password=<text>: password from home network (only when the user has set it and checked the
+		web interface). On correct password, session cookie (one year), as per old code. Gateway: local network and same
+		origin (an internet page cannot try passwords via the user's browser)."""
 		isLeaf = True
 
 		def render_POST(self, request):
@@ -3668,7 +3703,7 @@ def _construiesteResurse():
 			return _json(request, {"result": True, "mesaj": _t("Intrat.")})
 
 	class ScriereSecretResource(resource.Resource):
-		"""Stare publica numai in casa: permite avertizarea si pe pagina parolei de intrare."""
+		"""Public status only at home: allows warning on the login password page as well."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -3678,11 +3713,11 @@ def _construiesteResurse():
 			return _json(request, scriereSecret())
 
 	class JetonQrResource(resource.Resource):
-		"""/t: adresele din codurile QR de pe televizor de dinainte (http://<IP>/t/<jeton>), scanate din nou sau puse la
-		favorite. In reteaua de acasa interfata web nu cere nimic (fara cod, fara jeton), deci /t, /t/ si /t/<orice> duc
-		direct la prima pagina, fara nicio verificare si fara pagina de eroare: / alege singura panoul sau, numai cand omul
-		si-a pus parola pentru web, pagina parolei lui (si un browser care a intrat deja ajunge direct la panou). Codurile
-		de acum au adresa simpla (Screens/HdsWebTelefon.py, Screens/HdsTraducereSubtitrari.py)."""
+		"""/t: addresses from old QR codes on TV (http://<IP>/t/<token>), scanned again or bookmarked. In the home network,
+		the web interface requires nothing (no code, no token), so /t, /t/ and /t/<anything> lead directly to the home page,
+		without any verification and without an error page: / chooses the panel by itself or, only when the user has set a
+		web password, their password page (and a browser that has already logged in goes directly to the panel). Current codes
+		have a simple address (Screens/HdsWebTelefon.py, Screens/HdsTraducereSubtitrari.py)."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -3692,8 +3727,8 @@ def _construiesteResurse():
 			return b""
 
 		def render_POST(self, request):
-			"""O pagina veche de intrare prin cod, ramasa deschisa pe un telefon, trimite jetonul aici: raspunsul o duce
-			la prima pagina (cu formularul fara JavaScript, 303 spre /), fara cookie si fara verificare."""
+			"""An old code-based login page, left open on a phone, sends the token here: the response takes it to the
+			home page (with form without JavaScript, 303 to /), without cookie and without verification."""
 			if request.args.get(b"fel", [b""])[0] == b"formular":
 				request.setResponseCode(303)
 				request.setHeader(b"location", b"/")
@@ -3701,7 +3736,7 @@ def _construiesteResurse():
 			return _json(request, {"result": True, "destinatie": "/"})
 
 	class InterfataWebResource(HdsJsonResource):
-		"""GET /api/interface-web: parola in reteaua locala (ceruta sau nu) si daca browserul a intrat liber."""
+		"""GET /api/interface-web: password in local network (requested or not) and whether the browser has free access."""
 
 		def render_GET(self, request):
 			_secret, browser = _sesiuneDinCerere(request)
@@ -3709,9 +3744,9 @@ def _construiesteResurse():
 
 	class InterfataWebSeteazaResource(HdsJsonResource):
 		"""POST /api/interface-web-set?aplicatii=0|1, aplicatii_afara=0|1, parola_aplicatii_noua=1,
-		captura_interval=0..10 (imaginea ecranului de pe prima pagina; 0 = oprita). Poarta comuna
-		(schimbaCeva): din browser cer POST, aceeasi origine si antetul CSRF. Parola din reteaua de acasa se pune in
-		/ssh-access (Parola receptorului), nu aici."""
+		captura_interval=0..10 (home page screen image; 0 = off). Common gateway (schimbaCeva):
+		from browser request POST, same origin and CSRF header. Password from home network is set in
+		/ssh-access (Receiver password), not here."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -3725,13 +3760,13 @@ def _construiesteResurse():
 			return self.render_POST(request)
 
 	class InterfataWebSecreteResource(HdsJsonResource):
-		"""POST /api/interface-web-secrets?ce=parola|cheie: parola pentru aplicatii sau cheia pentru scripturi, la
-		butonul "Arată" (secreteInterfataWeb). Numai din browser: POST, aceeasi origine, antetul CSRF (schimbaCeva);
-		cu ?token= se refuza (un script nu are nevoie sa citeasca parola sau cheia)."""
+		"""POST /api/interface-web-secrets?ce=parola|cheie: password for apps or key for scripts, at the "Show"
+		button (secreteInterfataWeb). Only from browser: POST, same origin, CSRF header (schimbaCeva); with
+		?token= it is refused (a script does not need to read the password or key)."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
-			# REGULA 0, WEB8: si cu ?token=
+			# RULE 0, WEB8: also with ?token=.
 			ce = request.args.get(b"ce", [b""])[0]
 			if isinstance(ce, bytes):
 				ce = ce.decode("ascii", "replace")
@@ -3742,8 +3777,8 @@ def _construiesteResurse():
 			return self._raspunde(request, rezultat, 200 if rezultat["result"] else 400)
 
 	class DeconectareResource(resource.Resource):
-		"""POST /disconnect: scoate browserul curent (butonul din subsolul panoului) si sterge cookie-ul.
-		Aceleasi conditii ca o comanda din panou: cookie, POST, aceeasi origine, antetul CSRF."""
+		"""POST /disconnect: logs out the current browser (button in panel footer) and deletes the
+		cookie. Same conditions as a panel command: cookie, POST, same origin, CSRF header."""
 		isLeaf = True
 
 		def render_POST(self, request):
@@ -3758,17 +3793,17 @@ def _construiesteResurse():
 			_jurnal("browser deconectat din panou, de la %s" % _adresaClient(request))
 			return _json(request, {"result": True})
 
-	# ---------------------------------------------------------------- fonturi Google
-	# Perechea web a ecranului Screens/HdsFonturi.py: aceleasi date si aceleasi comenzi, peste
-	# modulul Components/HdsFonturiGoogle.py. Lista si descarcarea cer internet, deci NU se fac pe
-	# firul reactorului (ar ingheta televizorul): fir separat + dictionar simplu, rezultatul luat
-	# inapoi pe firul enigma2 cu un eTimer (vezi _porneste si _AsteptareCaptura).
+	# ---------------------------------------------------------------- Google fonts Web
+	# pair of the Screens/HdsFonturi.py screen: same data and same commands, over the
+	# Components/HdsFonturiGoogle.py module. List and download require internet, so they are NOT done
+	# on the reactor thread (it would freeze the TV): separate thread + simple dictionary, result
+	# taken back on the enigma2 thread with a eTimer (see _start and _CaptureWait).
 
-	_CEASURI_FONTURI = []       # eTimer-ele in curs; fara ele, GC-ul le-ar culege si raspunsul n-ar mai veni
-	_LEGATURI_FONTURI = []      # variantele vechi de SWIG cer pastrarea obiectului de conexiune
+	_CEASURI_FONTURI = []       # Ongoing eTimers; without them, GC would collect them and the response would not arrive.
+	_LEGATURI_FONTURI = []      # Old SWIG variants require keeping the connection object.
 
 	class _FonturiFirResource(HdsJsonResource):
-		"""Baza pentru cererile de fonturi care ating internetul: raspunde de pe un fir separat."""
+		"""Base for font requests that touch the internet: responds from a separate thread."""
 
 		TIMEOUT_S = 120
 
@@ -3776,13 +3811,13 @@ def _construiesteResurse():
 			raise NotImplementedError
 
 		def _peFirulPrincipal(self, corp):
-			"""Ce trebuie neaparat facut pe firul enigma2, nu pe firul de lucru. Implicit: nimic."""
+			"""What must absolutely be done on the enigma2 thread, not the worker thread. Default: nothing."""
 			return corp
 
 		def _porneste(self, request):
-			# `eTimer` (ceasul enigma2, rulat de eMainloop la fiecare trecere), nu `reactor.callLater`:
-			# un callLater recursiv putea lasa bucla de poll sa doarma pana la urmatorul eveniment pe un
-			# descriptor Python (vezi _AsteptareCaptura), iar raspunsul nu mai venea.
+			# `eTimer` (enigma2 clock, run by eMainloop on every pass), not `reactor.callLater`: a
+			# recursive callLater could leave the poll loop sleeping until the next event on a Python
+			# descriptor (see _AsteptareCaptura), and the response would not arrive.
 			from enigma import eTimer
 			rezultat_fir = {}
 			pornit = [time.time()]
@@ -3804,7 +3839,7 @@ def _construiesteResurse():
 					_jurnal("fonturi: nu am putut trimite raspunsul (client plecat?): %s" % eroare)
 
 			ceas = eTimer()
-			_CEASURI_FONTURI.append(ceas)      # fara referinta pastrata, eTimer-ul e cules de GC si nu mai bate
+			_CEASURI_FONTURI.append(ceas)      # Without a kept reference, the eTimer is collected by GC and stops ticking.
 
 			def _opreste():
 				try:
@@ -3838,17 +3873,21 @@ def _construiesteResurse():
 			except AttributeError:
 				_LEGATURI_FONTURI.append(ceas.timeout.connect(_verificaGata))
 
-			threading.Thread(target=_fir, daemon=True).start()
+			try:
+				threading.Thread(target=_fir, daemon=True).start()
+			except Exception:
+				_opreste()    # OSW2012A: no registered timer left behind when the thread cannot start
+				raise
 			ceas.start(150, False)
 			return NOT_DONE_YET
 
 	class FonturiResource(_FonturiFirResource):
-		"""GET /api/fonts[?cauta=text][&reincarca=1]: familiile libere de pe Google Fonts si
-		fonturile deja descarcate pe receptor. Numai citire."""
+		"""GET /api/fonts[?cauta=text][&reincarca=1]: free families from Google Fonts and
+		fonts already downloaded on the receiver. Read-only."""
 
 		def _lucru(self, request):
 			from Components import HdsFonturiGoogle as fg
-			# REP0112A: la cerere, ca in StatusInfoResource (mod_sigur_web nu mai e incarcat la constructie)
+			# REP0112A: on demand, as in StatusInfoResource (mod_sigur_web is no longer loaded at construction).
 			from . import mod_sigur_web
 			cauta = request.args.get(b"cauta", [b""])[0].decode("utf-8", "replace")
 			reincarca = bool(request.args.get(b"reincarca"))
@@ -3865,7 +3904,7 @@ def _construiesteResurse():
 				"spatiu_liber": fg.spatiuLiber(fg.directorScriere()),
 				"prag_avertisment": fg.PRAG_AVERTISMENT,
 				"prag_refuz": fg.PRAG_REFUZ,
-				# modul sigur (mod_sigur_web.textFonturi): fonturile descarcate nu sunt incarcate acum
+				# Safe mode (mod_sigur_web.textFonturi): downloaded fonts are not loaded now.
 				"mod_sigur": mod_sigur_web.textFonturi(),
 				"familii": [{
 					"familie": f["familie"],
@@ -3896,11 +3935,11 @@ def _construiesteResurse():
 			return self._porneste(request)
 
 	class FonturiDescarcaResource(_FonturiFirResource):
-		"""POST /api/fonts-download?familie=<Familia>[&mare=1]: descarca, verifica si inregistreaza.
+		"""POST /api/fonts-download?familie=<Familia>[&mare=1]: downloads, verifies, and registers.
 
-		Schimba ceva pe receptor, deci cere POST + CSRF cand accesul e prin cookie (ca zap/remotecontrol).
-		Fisierul NU ajunge la addFont daca nu trece verificatorul din modul -- addFont pe un fisier care
-		nu e font opreste enigma2 (lib/gdi/font.cpp:133)."""
+		Changes something on the receiver, so it requires POST + CSRF when access is via cookie (like
+		zap/remotecontrol). The file DOES NOT reach addFont if it doesn't pass the module verifier -- addFont on
+		a non-font file stops enigma2 (lib/gdi/font.cpp:133)."""
 		schimbaCeva = True
 
 		def _lucru(self, request):
@@ -3927,13 +3966,13 @@ def _construiesteResurse():
 				"familie": gasita["familie"],
 				"alias": fg.aliasFamilie(gasita["familie"]),
 				"cale": cale or "",
-				# textul tradus, ca in ecranul Screens/HdsFonturi.py (cuvantul "Confirm" nu apare in toate limbile)
+				# Translated text, as in the Screens/HdsFonturi.py screen (the word "Confirm" does not appear in all languages).
 				"confirmare_ceruta": (not bun) and (_("Confirmă descărcarea mare") in mesaj),
 			}
 
 		def _peFirulPrincipal(self, corp):
-			# `addFont` numai de pe firul enigma2: `getFaceID` (font.cpp:105) parcurge lista de
-			# fonturi fara lacat, iar `AddFont` i-ar pune un element nou in cap.
+			# `addFont` only from the enigma2 thread: `getFaceID` (font.cpp:105) traverses the font
+			# list without a lock, and `AddFont` would add a new element to the head.
 			if corp.get("result") and corp.get("cale"):
 				from Components import HdsFonturiGoogle as fg
 				bun, mesaj = fg.inregistreazaUnFont(corp["cale"], corp.get("familie"))
@@ -3949,8 +3988,8 @@ def _construiesteResurse():
 			return self._porneste(request)
 
 	class FonturiStergeResource(HdsJsonResource):
-		"""POST /api/fonts-delete?alias=<NumeInSkin>: sterge un font descarcat. Nu atinge internetul,
-		deci raspunde direct."""
+		"""POST /api/fonts-delete?alias=<NumeInSkin>: deletes a downloaded font. Does not touch the internet, so
+		it responds directly."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -3968,7 +4007,7 @@ def _construiesteResurse():
 			return self._raspunde(request, {"result": bool(bun), "message": mesaj, "alias": alias})
 
 	class FonturiPaginaResource(resource.Resource):
-		"""GET /fonts: pagina simpla peste API-ul de mai sus, aceeasi poarta ca panoul."""
+		"""GET /fonts: simple page over the API above, same gateway as the panel."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -3982,13 +4021,13 @@ def _construiesteResurse():
 					"")).encode("utf-8", "replace")
 			secret, browser = _sesiuneDinCerere(request)
 			if browser is not None:
-				# pagina comanda descarcari si stergeri, deci primeste si tokenul CSRF al panoului
+				# The page commands downloads and deletions, so it also receives the panel's CSRF token.
 				return _traducePagina(_PAGINA_FONTURI).replace("__CONFIG__", _configPanou(csrfPentru(secret), "",
 					browser.get("nume", ""))).encode("utf-8", "replace")
 			return _traducePagina(_PAGINA_ASOCIERE).encode("utf-8")
 
 	class ProgramatoriResource(resource.Resource):
-		"""GET /developers: lista API-ului si regulile de acces (fosta pagina "/")."""
+		"""GET /developers: API list and access rules (former "/" page)."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -3999,18 +4038,18 @@ def _construiesteResurse():
 			_anteteHtml(request)
 			return _paginaProgramatori().encode("utf-8")
 
-	# ---------------------------------------------------------------- interfetele web ale cam-urilor
-	# Vezi _interfeteCamPentruWeb. Cautarea deschide conexiuni locale
-	# spre porturile cam-urilor si poate tine cateva secunde, deci NU se face pe firul enigma2: acelasi tipar ca la
-	# fonturi (fir separat + eTimer; paznicul opreste enigma2 dupa 60 s fara raspuns la /api/statusinfo).
+	# ---------------------------------------------------------------- CAM web interfaces See
+	# _camInterfacesForWeb. Search opens local connections to CAM
+	# ports and can take a few seconds, so it is NOT done on the enigma2 thread: same pattern as for fonts
+	# (separate thread + eTimer; guard stops enigma2 after 60 s without response at /api/statusinfo).
 	class InterfeteCamResource(_FonturiFirResource):
-		"""GET /api/interfaces-cam[?reincarca=1]: cam-urile instalate si interfetele lor web, cu numele date de
-		fiecare cam. Numai citire (`schimbaCeva` ramane False). Poarta: cea din HdsJsonResource.render (reteaua
-		locala, apoi ?token= sau cookie-ul browserului asociat); antetul Host e verificat inainte, in
-		_CerereHds.process. `reincarca` si portul nostru se citesc aici, pe firul reactorului: firul de lucru nu
-		citeste nimic din cerere si nici din config."""
+		"""GET /api/interfaces-cam[?reincarca=1]: installed CAMs and their web interfaces, with names provided
+		by each CAM. Read-only (`schimbaCeva` remains False). Port: the one from HdsJsonResource.render (local
+		network, then ?token= or the associated browser cookie); Host header is verified beforehand
+		in _CerereHds.process. `reincarca` and our port are read here, on the reactor thread: the worker thread
+		reads nothing from the request or config."""
 
-		TIMEOUT_S = 12  # modulul asteapta cautarea cel mult 10 s; dupa 12 s raspunsul e 504, nu o asteptare fara capat
+		TIMEOUT_S = 12  # the module waits for the scan at most 10 s; after 12 s the response is 504, not an endless wait
 
 		def _lucru(self, request):
 			reincarca, port_web = request.hdsCautareCam
@@ -4026,114 +4065,121 @@ def _construiesteResurse():
 			return self._porneste(request)
 
 	class InterfeteCamPaginaResource(resource.Resource):
-		"""GET /interfaces-cam: pagina „Interfețe CAM" (vezi _paginaInterfeteCam)."""
+		"""GET /interfaces-cam: "CAM Interfaces" page (see _paginaInterfeteCam)."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return _paginaInterfeteCam(request)
 
-	# ---------------------------------------------------------------- scanarea si orientarea antenei
-	# Aceleasi doua sectiuni ca la tasta MENU pe televizor („Scanare" si „Orientarea și setarea antenei"), cu
-	# pornirea cautarii din browser si starea ei. Totul e in scanare_web.py; resursele lui primesc HdsJsonResource,
-	# deci trec prin aceeasi poarta. Import intarziat, ca la twisted: fisierul se incarca abia aici.
+	_CITITOR, _CITITOR_PAGINA = _ruteAmanate(
+		'cititor_web', (b'screen-reader-set',),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
+
+	# ---------------------------------------------------------------- antenna scanning and orientation
+	# The same two sections as the MENU key on the TV ("Scanning" and "Antenna orientation and setup"), with
+	# search start from the browser and its status. Everything is in scanare_web.py; its resources receive HdsJsonResource,
+	# so they pass through the same gate. Delayed import, like twisted: file is loaded only here.
 	_SCANARE, _SCANARE_PAGINA = _ruteAmanate(
-		'scanare_web', (b'scan', b'scan-start', b'scan-state', b'scan-latest', b'scan-stop', b'scan-streams', b'scan-tv', b'antenna', b'tuner-linked', b'tuner-b-test'),
+		'scanare_web', (b'scan', b'scan-start', b'scan-state', b'scan-latest', b'scan-stop', b'scan-streams', b'scan-tv', b'antenna', b'antenna-calculator', b'tuner-linked', b'tuner-b-test'),
 		lambda modul: modul.rute(HdsJsonResource, resource, NOT_DONE_YET), resource)
 
-	# ---------------------------------------------------------------- Configurare LNB, Găsire semnal, motorul
-	# Aceleasi ecrane ca pe televizor, din aceleasi module (antena_web.py). /antenna/lnb si /antenna/signal (adresele din
-	# menu.xml) sunt paginile lor; restul lui /antenna ramane pagina din scanare_web.py.
+	# ---------------------------------------------------------------- LNB Configuration, Signal Finder, motor
+	# Same screens as on the TV, from the same modules (antena_web.py). /antenna/lnb and /antenna/signal (addresses from
+	# menu.xml) are their pages; the rest of /antenna remains the page from scanare_web.py.
 	_ANTENA, _ANTENA_PAGINA = _ruteAmanate(
 		'antena_web', (b'lnb', b'unicable', b'unicable-set', b'lnb-plan', b'lnb-apply', b'lnb-response', b'lnb-state', b'find-signal', b'find-signal-transponders', b'find-signal-state', b'find-signal-display', b'find-signal-start', b'find-signal-retune', b'find-signal-stop', b'motor-commands', b'motor-command', b'location', b'location-set', b'location-internet', b'location-internet-state'),
 		lambda modul: modul.rute(HdsJsonResource, resource, NOT_DONE_YET, _SCANARE_PAGINA), resource)
 
-	# ---------------------------------------------------------------- Sunet si subtitrari
-	# Pistele audio si subtitrarile din afisajul detaliat, aceeasi alegere ca pe televizor (Components/HdsPisteLimbi.py).
+	# ---------------------------------------------------------------- Sound and subtitles
+	# Audio tracks and subtitles in the detailed display, same selection as on the TV (Components/HdsPisteLimbi.py).
 	_PISTE, _PISTE_PAGINA = _ruteAmanate(
 		'piste', (b'tracks', b'track-audio', b'subtitle', b'channel-audio', b'downmix'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 
-	# ---------------------------------------------------------------- Aspectul subtitrarilor
-	# Aceleasi 17 setari ca ecranul de pe televizor (Screens/HdsSubtitrariAspect.py: cele 16 ale stilului literelor si
-	# marirea subtitrarilor DVB), din acelasi modul (Components/HdsSubtitrariAspect.py); o subtitrare text de pe ecran
-	# se reface pe loc.
+	# ---------------------------------------------------------------- Subtitle appearance
+	# Same 17 settings as the TV screen (Screens/HdsSubtitrariAspect.py: 16 font style and DVB subtitle
+	# scaling), from the same module (Components/HdsSubtitrariAspect.py); an on-screen text subtitle is re-rendered
+	# on the fly.
 	_SUBTITRARI, _SUBTITRARI_PAGINA = _ruteAmanate(
 		'subtitrari_web', (b'subtitles-aspect', b'subtitles-aspect-set', b'subtitles-aspect-defaults', b'subtitles-ocr', b'subtitles-ocr-zero'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
-	# ---------------------------------------------------------------- Traducerea subtitrarilor (traducere_subtitrari_web.py)
-	# Aceleasi setari, chei, proba si contor ca ecranul de pe televizor (Screens/HdsTraducereSubtitrari.py), din acelasi
-	# modul (Components/HdsTraducereSubtitrari.py); cheile numai scrise si sterse, niciodata aratate.
+	# ---------------------------------------------------------------- Subtitle translation (traducere_subtitrari_web.py) Same
+	# settings, keys, test, and counter as the TV screen (Screens/HdsTraducereSubtitrari.py), from the same module
+	# (Components/HdsTraducereSubtitrari.py); keys are only written and deleted, never displayed.
 	_TRADUCERE, _TRADUCERE_PAGINA = _ruteAmanate(
 		'traducere_subtitrari_web', (b'translation-subtitles', b'translation-subtitles-set', b'translation-subtitles-key', b'translation-subtitles-test', b'translation-subtitles-zero'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
-	# ---------------------------------------------------------------- Configurarea traducerii pas cu pas (traducere_configurare_web.py)
-	# Pagina deschisa si de telefonul care scaneaza codul QR de pe televizor (adresa simpla a paginii): recunoasterea
-	# cheii, proba pe loc, cautarea serverului din casa (Components/HdsConfigurareTraducere.py); cheia numai din
-	# corpul POST.
+	# ---------------------------------------------------------------- Step-by-step translation configuration (traducere_configurare_web.py)
+	# Page opened by the phone scanning the QR code on the TV (simple page address): key recognition,
+	# live test, home server search (Components/HdsConfigurareTraducere.py); key only from the
+	# POST body.
+	_DUBLAJ, _DUBLAJ_PAGINA = _ruteAmanate(
+		'dublaj_web', (b'dublaj', b'dublaj-set', b'dublaj-test', b'dublaj-install'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	_VORBIRE, _VORBIRE_PAGINA = _ruteAmanate(
 		'vorbire_web', (b'speech', b'speech-set', b'speech-key', b'speech-test'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	_CONFIGURARE, _CONFIGURARE_PAGINA = _ruteAmanate(
 		'traducere_configurare_web', (b'translation-configuration', b'translation-configuration-key', b'translation-configuration-server', b'translation-configuration-model', b'translation-configuration-search'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
-	# ---------------------------------------------------------------- Traducerea paginilor HbbTV (traducere_hbbtv_web.py)
-	# Calea locala a scriptului din paginile HbbTV ("Tradu HbbTV"), cu poarta ei: numai 127.0.0.1 (navigatorul
-	# receptorului) si cheia pornirii aplicatiei de acum (Components/HdsHbbtvPornire.cheieTraducere).
+	# ---------------------------------------------------------------- HbbTV page translation (traducere_hbbtv_web.py)
+	# Local path of the script in HbbTV pages ("Translate HbbTV"), with its gate: only 127.0.0.1 (receiver
+	# browser) and the current application startup key (Components/HdsHbbtvPornire.cheieTraducere).
 	from . import traducere_hbbtv_web
 	_TRADUCERE_HBBTV = traducere_hbbtv_web.rute(resource)
-	# ---------------------------------------------------------------- Limbile recunoasterii textului (ocr_limbi_web.py)
-	# Aceleasi limbi, stari si descarcari ca ecranul de pe televizor (Screens/HdsOcrLimbi.py, Components/HdsOcrModele.py).
+	# ---------------------------------------------------------------- Text recognition languages (ocr_limbi_web.py)
+	# Same languages, states, and downloads as the TV screen (Screens/HdsOcrLimbi.py, Components/HdsOcrModele.py).
 	_OCR_LIMBI, _OCR_LIMBI_PAGINA = _ruteAmanate(
 		'ocr_limbi_web', (b'ocr-languages', b'ocr-languages-download', b'ocr-languages-stop', b'ocr-languages-delete', b'ocr-languages-ask'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 
-	# ---------------------------------------------------------------- Accelerare 2D pe placa video
-	# Aceeasi setare ca pe televizor (Components/HdsAccel2D.py), starea reala de la pornire si repornirea interfetei.
+	# ---------------------------------------------------------------- 2D acceleration on the video
+	# card Same setting as on the TV (Components/HdsAccel2D.py), actual startup state, and interface restart.
 	_ACCEL, _ACCEL_PAGINA = _ruteAmanate(
 		'accel_web', (b'acceleration', b'acceleration-set', b'acceleration-restart'),
 		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
-	# ---------------------------------------------------------------- Mouse pe ecranul receptorului (mouse_web.py)
-	# Clicul, rotita si trasul din caseta ecranului (captura, imaginea live, ecranul intreg); ce se face pe televizor e
-	# in Components/HdsMouseEcran.py. Tastele pleaca prin _trimiteTasta, ca telecomanda din web.
+	# ---------------------------------------------------------------- Mouse on the receiver screen (mouse_web.py)
+	# Click, scroll, and drag from the screen box (capture, live image, full screen); what is done on the TV is in
+	# Components/HdsMouseEcran.py. Keys are sent via _trimiteTasta, like the web remote control.
 	from . import mouse_web
 	_MOUSE = mouse_web.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune, apasa=_trimiteTasta)
 
-	# ---------------------------------------------------------------- Cautare canale
-	# Aceleasi randuri de filtre ca pe televizor (Screens/HdsCautareCanale.py), cu pistele canalelor
-	# (Components/HdsPisteCanale.py) si „Actualizeaza pistele”.
+	# ---------------------------------------------------------------- Channel search
+	# Same filter rows as on the TV (Screens/HdsCautareCanale.py), with channel tracks
+	# (Components/HdsPisteCanale.py) and "Update tracks".
 	_CAUTARE, _CAUTARE_PAGINA = _ruteAmanate(
 		'cautare_web', (b'search-channels', b'search-update', b'search-update-state', b'search-update-stop', b'search-update-skip', b'search-collection', b'history-signal', b'history-signal-delete'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
-	# ---------------------------------------------------------------- Caută setări
-	# Perechea ecranului „Caută setări” de pe televizor (Screens/HdsCautaSetari.py): acelasi index
-	# (Components/HdsCautaSetari.py), legaturile spre paginile web si „Deschide pe televizor” cu randul ales.
+	# ---------------------------------------------------------------- Search settings
+	# The pair of the "Search settings" screen on the TV (Screens/HdsCautaSetari.py): same
+	# index (Components/HdsCautaSetari.py), links to web pages, and "Open on TV" with the selected row.
 	_CAUTA_SETARI, _CAUTA_SETARI_PAGINA = _ruteAmanate(
 		'cauta_setari_web', (b'search-settings', b'search-settings-tv', b'search-settings-fix'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
-	# ---------------------------------------------------------------- Ecranul de pornire, Ce e nou
-	# (ecran_pornire_web.py, jurnal_web.py: aceleasi date ca ecranele de pe televizor)
+	# ---------------------------------------------------------------- Home screen, What's new
+	# (ecran_pornire_web.py, jurnal_web.py: same data as the TV screens)
 	_ECRANE, _ECRANE_PAGINA = _ruteAmanate(
 		'ecran_pornire_web', (b'screen-animation', b'screen-animation-set', b'screens', b'screen-photo', b'screen-select', b'screen-delete', b'screen-at-location', b'screen-upload'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	_SIGLE, _SIGLE_PAGINA = _ruteAmanate(
 		'galerie_sigle_web', (b'logos-startup', b'logos-photo', b'logos-set', b'logos-back'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
-	# siglele canalelor puse fara FTP (piconuri_web.py: aceleasi functii ca ecranul Screens/HdsPiconuri.py)
+	# channel logos set without FTP (piconuri_web.py: same functions as the Screens/HdsPiconuri.py screen)
 	_PICONURI, _PICONURI_PAGINA = _ruteAmanate(
 		'piconuri_web', (b'picons', b'picons-state', b'picons-address', b'picons-upload', b'picons-update', b'picons-uninstall', b'picons-stop', b'picons-running'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
-	# mozaicul: canalele transponderului pe 2, 4 sau 9 celule (mozaic_web.py, perechea ecranului Screens/HdsMozaic.py)
+	# mosaic: transponder channels on 2, 4, or 9 cells (mozaic_web.py, counterpart to Screens/HdsMozaic.py screen)
 	_QUADPIP, _QUADPIP_PAGINA = _ruteAmanate(
 		'quadpip_web', (b'quadpip', b'quadpip-command'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	_MOZAIC, _MOZAIC_PAGINA = _ruteAmanate(
 		'mozaic_web', (b'mosaic', b'mosaic-photo', b'mosaic-zap', b'mosaic-layout', b'mosaic-open'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
-	# Despre film: afisul, descrierea si notele filmului (despre_film_web.py, perechea ecranului Screens/HdsDespreFilm.py)
+	# About movie: poster, description, and movie ratings (despre_film_web.py, counterpart to Screens/HdsDespreFilm.py screen)
 	_DESPRE_FILM, _DESPRE_FILM_PAGINA = _ruteAmanate(
 		'despre_film_web', (b'about-movie-now', b'about-movie', b'about-movie-select', b'about-movie-display', b'about-movie-key', b'poster'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
-	# Sport azi: meciurile si cursele de azi din ghid (sport_azi_web.py, perechea ecranului Screens/HdsSportAzi.py)
+	# Sport today: matches and races of the day from the guide (sport_azi_web.py, counterpart to Screens/HdsSportAzi.py screen)
 	_SPORT_AZI, _SPORT_AZI_PAGINA = _ruteAmanate(
 		'sport_azi_web', (b'sports-today', b'sports-today-zap'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
@@ -4144,12 +4190,12 @@ def _construiesteResurse():
 	_SERVICII_NATIVE, _SERVICII_NATIVE_PAGINA = _ruteAmanate(
 		'servicii_native_web', (b'native-services', b'native-services-action'),
 		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
-	# Ghidul TV din internet: EPG Import cu sursele tarii intr-un pas (ghid_internet_web.py, perechea ecranului
-	# Screens/HdsGhidInternet.py)
+	# TV guide from the internet: EPG Import with country sources in one step (ghid_internet_web.py, counterpart to
+	# Screens/HdsGhidInternet.py screen)
 	_GHID_INTERNET, _GHID_INTERNET_PAGINA = _ruteAmanate(
-		'ghid_internet_web', (b'guide-internet', b'guide-internet-start'),
+		'ghid_internet_web', (b'guide-internet', b'guide-internet-start', b'guide-internet-vpn', b'guide-internet-channel'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
-	# screensaverele la alegere (screensaver_web.py: aceleasi date ca ecranul HdsScreensaverAlegere)
+	# screensavers of choice (screensaver_web.py: same data as HdsScreensaverAlegere screen)
 	_SSV, _SSV_PAGINA = _ruteAmanate(
 		'screensaver_web', (b'screensaver', b'screensaver-photo', b'screensaver-select', b'screensaver-test', b'screensaver-after'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
@@ -4157,9 +4203,9 @@ def _construiesteResurse():
 		'jurnal_web', (b'log',),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 
-	# ---------------------------------------------------------------- Data si ora, paznicul receptorului
-	# Aceleasi setari si aceeasi stare ca ecranele „Data si ora” (Screens/Time.py, Components/HdsCeas.py) si „Paznicul
-	# receptorului” (Screens/HdsPaznic.py, Components/HdsPaznic.py).
+	# ---------------------------------------------------------------- Date and time, receiver watchdog
+	# Same settings and state as the "Date and time" (Screens/Time.py, Components/HdsCeas.py) and "Receiver watchdog"
+	# (Screens/HdsPaznic.py, Components/HdsPaznic.py) screens.
 	_CEAS, _CEAS_PAGINA = _ruteAmanate(
 		'ceas_web', (b'clock', b'clock-set', b'clock-sync'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
@@ -4172,42 +4218,42 @@ def _construiesteResurse():
 	_CRON, _CRON_PAGINA = _ruteAmanate(
 		'cron_web', (b'cron', b'cron-write'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
-	# ---------------------------------------------------------------- Jurnalele celorlalte sloturi (sloturi_web.py)
-	# Aceeasi cautare si acelasi buton ca ecranul de pe receptor (Screens/HdsJurnaleSloturi.py,
-	# Components/HdsJurnaleSloturi.py): pasii pornirilor, rapoartele si caderile altor sloturi, pe stick si trimise.
+	# ---------------------------------------------------------------- Logs of other slots (sloturi_web.py) Same
+	# search and button as the receiver screen (Screens/HdsJurnaleSloturi.py,
+	# Components/HdsJurnaleSloturi.py): startup steps, reports, and crashes of other slots, on the stick and sent.
 	_SLOTURI, _SLOTURI_PAGINA = _ruteAmanate(
 		'sloturi_web', (b'logs-slots', b'logs-slots-set', b'logs-slots-search'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# ---------------------------------------------------------------- Beta tester (betatester_web.py)
-	# Acelasi acord si acelasi meniu al testerului ca ecranele de pe televizor (Screens/HdsBetaTester.py,
+	# Same agreement and tester menu as the TV screens (Screens/HdsBetaTester.py,
 	# Components/HdsBetaTester.py).
 	_BETA, _BETA_PAGINA = _ruteAmanate(
 		'betatester_web', (b'beta-tester', b'beta-tester-execute', b'beta-tester-job'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
-	# ---------------------------------------------------------------- Forumul receptorului (forum_web.py)
-	# Acelasi forum al modelului ca ecranul de pe televizor (Screens/HdsForumReceptor.py), plus galeria capturilor
+	# ---------------------------------------------------------------- Receiver forum (forum_web.py)
+	# Same model forum as the TV screen (Screens/HdsForumReceptor.py), plus the capture gallery
 	# (Components/HdsForumReceptor.py, Components/HdsCapturi.py).
 	_FORUM, _FORUM_PAGINA = _ruteAmanate(
 		'forum_web', (b'forum-receiver', b'forum-receiver-execute', b'forum-receiver-job', b'forum-receiver-photo', b'captures', b'capture-photo', b'capture-execute', b'capture-upload', b'capture-delete'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 
-	# ---------------------------------------------------------------- TV in browser (tv_web.py)
-	# Pagina /tv si perechea ecranului "Transmisie in retea" (Screens/HdsTransmisie.py, Components/HdsTransmisie.py).
-	# Fluxul /api/tv-stream il scrie firul sesiunii pe soclul cererii (NOT_DONE_YET).
+	# ---------------------------------------------------------------- TV in browser (tv_web.py) /tv
+	# page and the pair of the "Network streaming" screen (Screens/HdsTransmisie.py, Components/HdsTransmisie.py). The /api/tv-stream
+	# stream is written by the session thread to the request socket (NOT_DONE_YET).
 	from . import tv_web
 	_TV, _TV_PAGINA = tv_web.rute(HdsJsonResource, resource, NOT_DONE_YET)
-	# fluxul pentru playerele externe (VLC, Kodi): /tv-external/<cheie>/<canal>.ts, cu cheia playlistului (acces_extern.py)
+	# stream for external players (VLC, Kodi): /tv-external/<key>/<channel>.ts, with playlist key (acces_extern.py)
 	_TV_EXTERN = tv_web.ruteExterne(resource, NOT_DONE_YET)
 
-	# ---------------------------------------------------------------- Procesor (modul de lucru si paza de caldura)
-	# Acelasi mod si aceleasi citiri ca ecranul „Procesor” de pe televizor (Screens/HdsProcesor.py,
+	# ---------------------------------------------------------------- Processor (working mode and heat guard)
+	# Same mode and readings as the "Processor" screen on the TV (Screens/HdsProcesor.py,
 	# Components/HdsProcesor.py).
 	_PROCESOR, _PROCESOR_PAGINA = _ruteAmanate(
 		'procesor_web', (b'cpu', b'cpu-set'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 
-	# ---------------------------------------------------------------- Afisajul din fata (4 cifre)
-	# Aceleasi setari si acelasi text ca ecranul „Afișajul din față” (Screens/HdsAfisaj.py, Components/HdsAfisaj.py).
+	# ---------------------------------------------------------------- Front display (4 digits)
+	# Same settings and text as the "Front display" screen (Screens/HdsAfisaj.py, Components/HdsAfisaj.py).
 	_AFISAJ, _AFISAJ_PAGINA = _ruteAmanate(
 		'afisaj_web', (b'display', b'display-set', b'display-mail'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
@@ -4216,56 +4262,56 @@ def _construiesteResurse():
 		'noutati_sateliti_web', (b'satellite-changes', b'satellite-changes-set'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 
-	# ---------------------------------------------------------------- Setarile importate
-	# Aceeasi stare ca descrierea ecranului „Import Canale si Setari” (Components/HdsSetariDinCopie.py): setarile care
-	# asteapta repornirea interfetei, proba lor si garda de caderi; repornirea interfetei.
+	# ---------------------------------------------------------------- Imported settings
+	# Same state as the "Import Channels and Settings" screen description (Components/HdsSetariDinCopie.py): settings
+	# awaiting interface restart, their test, and crash guard; interface restart.
 	_SETARI_COPIE, _SETARI_COPIE_PAGINA = _ruteAmanate(
 		'setari_copie_web', (b'settings-from-backup', b'settings-from-backup-restart'),
 		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
 
-	# ---------------------------------------------------------------- Copia setarilor (copie_setari_web.py)
-	# Perechea ecranului „Copia setărilor” (Screens/HdsCopieSetari.py, Components/HdsCopieSetari.py): copia pe stick sau
-	# disc, copia automata, copiile gasite, punerea la loc (la repornirea interfetei, prin enigma2.sh) si stergerea.
+	# ---------------------------------------------------------------- Settings copy (copie_setari_web.py)
+	# Pair of the "Settings copy" screen (Screens/HdsCopieSetari.py, Components/HdsCopieSetari.py): copy to stick
+	# or disk, automatic copy, found copies, restoration (at interface restart, via enigma2.sh), and deletion.
 	_COPIE_SETARI, _COPIE_SETARI_PAGINA = _ruteAmanate(
 		'copie_setari_web', (b'settings-backup', b'settings-backup-execute', b'settings-backup-set', b'settings-backup-delete', b'settings-backup-automatic', b'settings-backup-cancel', b'settings-backup-modules'),
 		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
 
-	# ---------------------------------------------------------------- Copia completa a imaginii (copie_imagine_web.py)
-	# Perechea ecranului „Copia completă a imaginii” (Screens/HdsCopieImagine.py, Components/HdsCopieImagine.py).
+	# ---------------------------------------------------------------- Full image copy (copie_imagine_web.py) Pair
+	# of the "Full image copy" screen (Screens/HdsCopieImagine.py, Components/HdsCopieImagine.py).
 	_COPIE_IMAGINE, _COPIE_IMAGINE_PAGINA = _ruteAmanate(
 		'copie_imagine_web', (b'image-backup', b'image-backup-execute', b'image-backup-stop', b'image-backup-delete'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 
-	# ---------------------------------------------------------------- Modul sigur (mod_sigur_web.py)
-	# Perechea mesajului modului sigur si a ecranului „Ce s-a întâmplat” (Screens/HdsModSigur.py): starea, alegerile
-	# (numai in modul sigur, apoi repornirea interfetei, ca pe televizor) si textul brut al fisierelor.
+	# ---------------------------------------------------------------- Safe mode (mod_sigur_web.py)
+	# Pair of the safe mode message and the "What happened" screen (Screens/HdsModSigur.py): state,
+	# choices (only in safe mode, then interface restart, like on the TV), and raw file text.
 	_MOD_SIGUR, _MOD_SIGUR_PAGINA = _ruteAmanate(
 		'mod_sigur_web', (b'safe-mode', b'safe-mode-select', b'safe-mode-raw'),
 		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
 
-	# ---------------------------------------------------------------- Import canale și setări, Liste implicite de canale
-	# Aceleași surse, alegeri și import ca ecranul de pe televizor (Plugins/Extensions/HdsImportSetari,
-	# Components/HdsImportSurse.py) și aceleași rânduri ca „Liste implicite de canale” (Screens/HdsListeImplicite.py).
+	# ---------------------------------------------------------------- Import channels and settings, Default channel
+	# lists Same sources, choices, and import as the TV screen (Plugins/Extensions/HdsImportSetari,
+	# Components/HdsImportSurse.py) and same rows as "Default channel lists" (Screens/HdsListeImplicite.py).
 	_IMPORT, _IMPORT_PAGINA = _ruteAmanate(
 		'scanare_import_web', (b'import-sources', b'import', b'import-other-image', b'import-load'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	_LISTE_IMPLICITE, _LISTE_IMPLICITE_PAGINA = _ruteAmanate(
 		'scanare_liste_web', (b'lists-defaults',),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
-	# Liste de canale de pe internet (liste_internet_web.py; Screens/HdsListeInternet.py, Components/HdsListeInternet.py)
+	# Channel lists from the internet (liste_internet_web.py; Screens/HdsListeInternet.py, Components/HdsListeInternet.py)
 	_LISTE_INTERNET, _LISTE_INTERNET_PAGINA = _ruteAmanate(
 		'liste_internet_web', (b'lists-internet', b'lists-internet-install', b'lists-internet-set-at-location'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 
-	# ---------------------------------------------------------------- regula web pentru ce e deja pe receptor
-	# Limba sunetului si a subtitrarilor (Components/HdsPisteLimbi.py), Telecomenzi (Components/HdsTelecomenziDate.py),
-	# ecranele de setari din setup.xml (setari_web.py), tot meniul cu „Deschide pe televizor” (meniu_web.py) si
-	# ecranele System Information (informatii_web.py).
+	# ---------------------------------------------------------------- web rule for what is already on the
+	# receiver Audio and subtitle language (Components/HdsPisteLimbi.py), Remotes (Components/HdsTelecomenziDate.py),
+	# settings screens in setup.xml (setari_web.py), the entire "Open on TV" menu (meniu_web.py), and
+	# System Information screens (informatii_web.py).
 	from . import meniu_web
 	_LIMBI, _LIMBI_PAGINA = _ruteAmanate(
 		'limbi_web', (b'languages', b'languages-set', b'languages-forget', b'languages-forget-all'),
 		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
-	# ---------------------------------------------------------------- navigatorul web (navigator_web.py)
+	# ---------------------------------------------------------------- web browser (navigator_web.py)
 	_NAVIGATOR, _NAVIGATOR_PAGINA = _ruteAmanate(
 		'navigator_web', (b'browser', b'browser-text', b'browser-open', b'browser-cam', b'browser-close', b'browser-set', b'browser-favourite-add', b'browser-favourite-delete', b'browser-delete-data', b'browser-delete-hbbtv'),
 		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
@@ -4276,89 +4322,89 @@ def _construiesteResurse():
 		pass
 	else:
 		_BROWSER_MARGINI, _BROWSER_MARGINI_PAGINA = margini_web.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune)
-	# ---------------------------------------------------------------- meniul „Aplicații” (aplicatii_tv_web.py, 0.7.5)
-	# Perechea ecranului Screens/HdsAplicatii.py (cardurile, „Deschide pe televizor”, ordinea, ascunderea).
+	# ---------------------------------------------------------------- "Applications" menu (aplicatii_tv_web.py,
+	# 0.7.5) Pair of the Screens/HdsAplicatii.py screen (cards, "Open on TV", order, hiding).
 	_APLICATII_TV, _APLICATII_TV_PAGINA = _ruteAmanate(
-		'aplicatii_tv_web', (b'tv-apps', b'tv-apps-open', b'tv-apps-move', b'tv-apps-hide', b'tv-apps-browser', b'tv-apps-photo'),
+		'aplicatii_tv_web', (b'tv-apps', b'tv-apps-open', b'tv-apps-move', b'tv-apps-hide', b'tv-apps-uninstall', b'tv-apps-browser', b'tv-apps-plugin', b'tv-apps-photo'),
 		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
-	# ---------------------------------------------------------------- DAB+ si DVB-T2 din satelit (dabt2_web.py)
-	# Fereastra „Fluxuri și setări” (Hds/DabT2/ecrane.EcranPrincipal): fluxurile, actiunile, setarile, Despre.
+	# ---------------------------------------------------------------- DAB+ and DVB-T2 from satellite (dabt2_web.py)
+	# "Streams and settings" window (Hds/DabT2/ecrane.EcranPrincipal): streams, actions, settings, About.
 	_DABT2, _DABT2_PAGINA = _ruteAmanate(
 		'dabt2_web', (b'dabt2', b'dabt2-action', b'dabt2-set', b'dabt2-manual', b'dabt2-tv'),
 		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
-	# ---------------------------------------------------------------- radioul DAB+ prin stick USB (dab_usb_web.py)
-	# Perechea ecranului de pe televizor; merge si fara pluginul DabTerestru: atunci il instaleaza.
+	# ---------------------------------------------------------------- DAB+ radio via USB stick (dab_usb_web.py)
+	# Pair of the TV screen; also works without the DabTerestru plugin: it installs it if missing.
 	_DAB_USB, _DAB_USB_PAGINA = _ruteAmanate(
 		'dab_usb_web', (b'dab-terrestrial', b'dab-terrestrial-execute', b'dab-terrestrial-image'),
 		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
-	# ---------------------------------------------------------------- cautarea oarba pe satelit (oarba_web.py)
-	# Aceeasi cautare ca ecranul „Căutare oarbă pe satelit” (Screens/ScanerOarba.py), din Components/HdsCautareOarba.py.
+	# ---------------------------------------------------------------- blind scan on satellite (oarba_web.py)
+	# Same scan as the "Satellite blind scan" screen (Screens/ScanerOarba.py), from Components/HdsCautareOarba.py.
 	_OARBA, _OARBA_PAGINA = _ruteAmanate(
-		'oarba_web', (b'blind', b'blind-start', b'blind-stop', b'blind-scan', b'blind-keep', b'blind-tv', b'blind-satbase', b'blind-satbase-apply'),
+		'oarba_web', (b'blind', b'blind-start', b'blind-stop', b'blind-scan', b'blind-keep', b'blind-tv', b'blind-satbase', b'blind-satbase-apply', b'blind-advanced', b'blind-advanced-apply'),
 		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
-	# ---------------------------------------------------------------- Parola receptorului (acces_ssh_web.py)
-	# Aceeasi stare si aceleasi comenzi ca ecranul "Parola receptorului" al receptorului (Screens/HdsAccesSsh.py,
-	# Components/HdsAccesSsh.py): parola din reteaua de acasa (una singura, numai daca o vrea omul), cheile SSH,
-	# textul brut.
+	# ---------------------------------------------------------------- Receiver password (acces_ssh_web.py)
+	# Same state and commands as the receiver's "Receiver password" screen (Screens/HdsAccesSsh.py,
+	# Components/HdsAccesSsh.py): home network password (only one, only if the user wants it), SSH keys,
+	# raw text.
 	_ACCES_SSH, _ACCES_SSH_PAGINA = _ruteAmanate(
 		'acces_ssh_web', (b'ssh-access', b'ssh-access-raw', b'ssh-access-set', b'ssh-access-delete-password', b'ssh-access-location', b'ssh-access-add', b'ssh-access-stick', b'ssh-access-delete'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	_TERMINAL, _TERMINAL_PAGINA = _ruteAmanate(
 		'terminal_web', (b'terminal-state', b'terminal-setting', b'terminal-open', b'terminal-read', b'terminal-input', b'terminal-close'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
-	# ---------------------------------------------------------------- paza de model (paza_model_web.py)
-	# Perechea mesajului de pe televizor (Screens/HdsPazaModel.py): starea pazei si amprenta receptorului.
+	# ---------------------------------------------------------------- model guard (paza_model_web.py)
+	# Pair of the TV message (Screens/HdsPazaModel.py): guard state and receiver fingerprint.
 	_PAZA_MODEL, _PAZA_MODEL_PAGINA = _ruteAmanate(
 		'paza_model_web', (b'protection-model',),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
-	# ---------------------------------------------------------------- actualizare software (actualizare_web.py)
-	# Perechea ecranului de actualizare (Screens/HdsSoftwareUpdate.py): pachetele gasite si verdictul pazei de model,
-	# numai citire; lista se face pe un fir separat, raspunsul pleaca dupa (NOT_DONE_YET).
+	# ---------------------------------------------------------------- software update (actualizare_web.py)
+	# Pair of the update screen (Screens/HdsSoftwareUpdate.py): packages found and model guard verdict, read-only;
+	# list is generated on a separate thread, response sent after (NOT_DONE_YET).
 	from . import actualizare_web
 	_ACTUALIZARE, _ACTUALIZARE_PAGINA = actualizare_web.rute(HdsJsonResource, resource, NOT_DONE_YET)
-	# ---------------------------------------------------------------- actualizari prin pachete (actualizari_web.py)
-	# Perechea ecranului "Actualizare software" (Screens/HdsActualizari.py): starea, cautarea, instalarea si
-	# repornirea pe calea sigura; aceeasi lucrare ca pe televizor (Components/HdsActualizari.py).
+	# ---------------------------------------------------------------- package updates (actualizari_web.py) Pair
+	# of the "Software update" screen (Screens/HdsActualizari.py): state, search, installation, and
+	# restart on the safe path; same work as on the TV (Components/HdsActualizari.py).
 	_ACTUALIZARI, _ACTUALIZARI_PAGINA = _ruteAmanate(
 		'actualizari_web', (b'updates', b'updates-search', b'updates-install', b'updates-daily', b'updates-auto-restart', b'updates-automatic', b'updates-announcement', b'updates-restart', b'updates-quick', b'updates-repair'),
 		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
 	_PARTEA_DOUA, _PARTEA_DOUA_PAGINA = _ruteAmanate(
 		'partea_doua_web', (b'part-two', b'part-two-start'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
-	# ---------------------------------------------------------------- imaginea de pe internet (imagine_online_web.py)
-	# Perechea ferestrei „Imagine nouă de pe internet” (Screens/HdsImagineOnline.py): aceeasi lucrare ca pe televizor.
+	# ---------------------------------------------------------------- image from the internet (imagine_online_web.py)
+	# Pair of the "New image from the internet" window (Screens/HdsImagineOnline.py): same work as on the TV.
 	_IMAGINE_ONLINE, _IMAGINE_ONLINE_PAGINA = _ruteAmanate(
 		'imagine_online_web', (b'image-online', b'image-online-search', b'image-online-start', b'image-online-stop', b'image-online-standby', b'image-online-external'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
-	# ---------------------------------------------------------------- egalizatorul (egalizator_web.py)
-	# Perechea ecranului Meniu > Audio > Egalizator (Screens/HdsEgalizator.py, Components/HdsEgalizator.py).
+	# ---------------------------------------------------------------- equalizer (egalizator_web.py)
+	# Pair of the Menu > Audio > Equalizer screen (Screens/HdsEgalizator.py, Components/HdsEgalizator.py).
 	_EGALIZATOR, _EGALIZATOR_PAGINA = _ruteAmanate(
 		'egalizator_web', (b'equalizer', b'equalizer-set'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
-	# ---------------------------------------------------------------- calitatea imaginii (calitate_imagine_web.py)
-	# Perechea ecranului „Calitatea imaginii” (Screens/HdsCalitateImagine.py, Components/HdsCalitateImagine.py): profilurile,
-	# reglajele blocului de calitate al placii, comparatia pe jumatate de ecran si iesirea HDR (cu intrebarea pe televizor).
+	# ---------------------------------------------------------------- image quality (calitate_imagine_web.py)
+	# Pair of the "Image quality" screen (Screens/HdsCalitateImagine.py, Components/HdsCalitateImagine.py): profiles,
+	# board quality block adjustments, half-screen comparison, and HDR output (with the prompt on the TV).
 	from . import calitate_imagine_web
 	_CALITATE, _CALITATE_PAGINA = calitate_imagine_web.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune)
-	# ---------------------------------------------------------------- limba meniurilor (limba_interfata_web.py)
-	# Perechea ecranului limbii de pe televizor (Screens/LanguageSelection.py): aceeasi lista si aceeasi schimbare.
+	# ---------------------------------------------------------------- menu language (limba_interfata_web.py)
+	# Pair of the language screen on the TV (Screens/LanguageSelection.py): same list and same change.
 	_LIMBA_INTERFATA, _LIMBA_INTERFATA_PAGINA = _ruteAmanate(
 		'limba_interfata_web', (b'language-interface', b'language-interface-set'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
-	# ---------------------------------------------------------------- locul inregistrarilor (stocare_web.py)
-	# Acelasi ecran ca pe televizor (Screens/HdsLocInregistrari.py, Components/HdsLocInregistrari.py): locul, discurile
-	# si „Folosește pentru înregistrări”.
+	# ---------------------------------------------------------------- recording location (stocare_web.py)
+	# Same screen as on the TV (Screens/HdsLocInregistrari.py, Components/HdsLocInregistrari.py): location,
+	# disks, and "Use for recordings".
 	_STOCARE, _STOCARE_PAGINA = _ruteAmanate(
 		'stocare_web', (b'storage', b'storage-use', b'storage-name-media', b'storage-notices'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
-	# ---------------------------------------------------------------- montarea discurilor (montare_web.py, 0.7.5)
-	# Perechea ecranului „Montarea discurilor” (Screens/HdsMontareDiscuri.py): locul in /media, demontarea, montarea la loc.
+	# ---------------------------------------------------------------- disk mounting (montare_web.py, 0.7.5) Pair
+	# of the "Disk mounting" screen (Screens/HdsMontareDiscuri.py): location in /media, unmounting, remounting.
 	_MONTARE, _MONTARE_PAGINA = _ruteAmanate(
 		'montare_web', (b'mount-disks', b'mount-disks-work'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
-	# ---------------------------------------------------------------- locurile din retea (locuri_retea_web.py)
-	# Perechea ecranelor Media > Locuri din retea (Screens/HdsLocuriRetea.py, Components/HdsStocareRetea.py): SMB, NFS,
-	# FTP, WebDAV, DLNA; parolele nu se arata niciodata, filmul porneste pe televizor.
+	# ---------------------------------------------------------------- network locations (locuri_retea_web.py)
+	# Pair of the Media > Network locations screens (Screens/HdsLocuriRetea.py, Components/HdsStocareRetea.py): SMB,
+	# NFS, FTP, WebDAV, DLNA; passwords are never shown, movie starts on the TV.
 	_LOCURI_RETEA, _LOCURI_RETEA_PAGINA = _ruteAmanate(
 		'locuri_retea_web', (b'locations-network', b'locations-network-job', b'locations-network-save', b'locations-network-execute', b'locations-network-search', b'locations-network-browse', b'locations-network-folders', b'locations-network-play'),
 		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
@@ -4375,59 +4421,59 @@ def _construiesteResurse():
 	_INFORMATII, _INFORMATII_PAGINA = _ruteAmanate(
 		'informatii_web', (b'information', b'memory-clear-cache'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
-	# ---------------------------------------------------------------- Licente (licente_web.py)
-	# Aceleasi randuri si texte ca ecranul „Licențe” de pe televizor (Screens/HdsLicente.py, Components/HdsLicente.py).
+	# ---------------------------------------------------------------- Licenses (licente_web.py)
+	# Same rows and text as the "Licenses" screen on the TV (Screens/HdsLicente.py, Components/HdsLicente.py).
 	_LICENTE, _LICENTE_PAGINA = _ruteAmanate(
 		'licente_web', (b'licences', b'licences-text'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
-	# ---------------------------------------------------------------- Ajutor (ajutor_web.py)
-	# Aceleasi pagini ca ajutorul de pe televizor (Screens/HdsAjutor.py, Components/HdsAjutor.py, pachetul hdsatelit-ajutor).
+	# ---------------------------------------------------------------- Help (ajutor_web.py)
+	# Same pages as the help on the TV (Screens/HdsAjutor.py, Components/HdsAjutor.py, hdsatelit-ajutor package).
 	_AJUTOR, _AJUTOR_PAGINA = _ruteAmanate(
 		'ajutor_web', (b'help', b'help-page', b'help-search', b'help-screen'),
 		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
-	# ---------------------------------------------------------------- aspectul ecranului (aspect_web.py)
-	# Perechile web ale ecranelor de aspect si de informatii (lista in aspect_web.MODULE); legate dupa celelalte
-	# rute, deci o ruta cu acelasi nume o inlocuieste pe cea veche.
+	# ---------------------------------------------------------------- screen aspect (aspect_web.py) Web
+	# pairs of the aspect and information screens (list in aspect_web.MODULE); linked after other routes,
+	# so a route with the same name replaces the old one.
 	from . import aspect_web
 	_ASPECT_API, _ASPECT_PAGINI = aspect_web.rute(HdsJsonResource, resource)
-	# Exploratorul are propria poarta: parola root obligatorie si fara token API.
+	# The explorer has its own gate: mandatory root password and no API token.
 	from . import fisiere_web
 	import sys
 	_FISIERE_API, _FISIERE_PAGINA = fisiere_web.rute(resource, sys.modules[__name__])
 
 	# ---------------------------------------------------------------- Video (video_web.py)
-	# Aceleasi randuri ca Setari > Video (Screens/VideoSetup.py, Components/VideoOutput.py): rezolutia, frecventa,
-	# culorile HDMI si „La schimbarea canalului”; un mod nou se incearca cu aceeasi intrebare pe televizor.
+	# Same rows as Settings > Video (Screens/VideoSetup.py, Components/VideoOutput.py): resolution, frequency,
+	# HDMI colors, and "On channel change"; a new mode is attempted with the same prompt on the TV.
 	_VIDEO, _VIDEO_PAGINA = _ruteAmanate(
 		'video_web', (b'video', b'video-set', b'video-confirm', b'video-return', b'video-restart'),
 		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
 
-	# ---------------------------------------------------------------- Iesirea sunetului (sunet_web.py)
-	# Aceleasi randuri ca in Setari A/V (Ieșirea sunetului, AC3 / DTS downmix, pista AC3) si ce se trimite acum
-	# spre televizor si de ce (Components/HdsSunet.py).
+	# ---------------------------------------------------------------- Audio output (sunet_web.py) Same
+	# rows as in A/V Settings (Audio output, AC3 / DTS downmix, AC3 track) and what is currently sent
+	# to the TV and why (Components/HdsSunet.py).
 	_SUNET, _SUNET_PAGINA = _ruteAmanate(
 		'sunet_web', (b'audio', b'audio-set'),
 		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
-	# ---------------------------------------------------------------- Volum si intarziere (volum_intarziere_web.py)
-	# Perechea ecranului Meniu > Audio & Sound Tracks > Volum și întârziere (Components/HdsSetariSunet.py): pasul
-	# volumului, volumul tinut minte pe canal, volumul egal, intarzierea pe HDMI, pe optic si pe pista.
+	# ---------------------------------------------------------------- Volume and delay (volum_intarziere_web.py)
+	# Pair of the Menu > Audio & Sound Tracks > Volume and delay screen (Components/HdsSetariSunet.py):
+	# volume step, per-channel remembered volume, equal volume, delay on HDMI, optical, and track.
 	_VOLUM_INTARZIERE, _VOLUM_INTARZIERE_PAGINA = _ruteAmanate(
 		'volum_intarziere_web', (b'volume-delay', b'volume-delay-set'),
 		lambda modul: modul.rute(HdsJsonResource, resource,
 		sesiune=lambda: _sesiune), resource)
-	# ---------------------------------------------------------------- lista de canale (canale_web.py)
-	# Alegerea si pornirea canalului pe televizor, cu buchetele, cautarea si filtrele de pe televizor.
+	# ---------------------------------------------------------------- channel list (canale_web.py)
+	# Channel selection and startup on the TV, with bouquets, search, and filters from the TV.
 	_CANALE, _CANALE_PAGINA = _ruteAmanate(
-		'canale_web', (b'channels-bouquets', b'channels-repair-bouquets', b'channels-bouquet-repair-status', b'channels-list', b'channels-epg', b'channels-now', b'channels-history', b'channels-history-start', b'channels-start', b'channels-export', b'channels-favourite', b'channels-startup', b'channels-rename-bouquet', b'channels-stream-relay', b'channels-window-iptv', b'channels-window-iptv-change', b'channels-satellite-direct', b'channels-satellite-direct-change', b'channels-logo'),
+		'canale_web', (b'channels-bouquets', b'channels-network-lists', b'channels-network-lists-change', b'channels-repair-bouquets', b'channels-bouquet-repair-status', b'channels-list', b'channels-epg', b'channels-now', b'channels-history', b'channels-history-start', b'channels-start', b'channels-export', b'channels-favourite', b'channels-startup', b'channels-rename-bouquet', b'channels-stream-relay', b'channels-window-iptv', b'channels-window-iptv-change', b'channels-satellite-direct', b'channels-satellite-direct-change', b'channels-logo'),
 		lambda modul: modul.rute(HdsJsonResource, resource, NOT_DONE_YET), resource)
 	_IPTV_CLASIC, _IPTV_CLASIC_PAGINA = _ruteAmanate(
 		'iptv_clasic_web', (b'iptv-classic-list', b'iptv-classic-change', b'iptv-classic-logo'),
 		lambda modul: modul.rute(HdsJsonResource, resource, NOT_DONE_YET), resource)
-	# ---------------------------------------------------------------- editorul de canale (editor_canale_web.py)
-	# Perechea ecranelor Screens/HdsEditorCanale*.py: aceeasi sesiune, aceleasi operatii, aceeasi anulare si aceleasi
-	# copii de siguranta (Components/HdsEditorCanale.py). Un modul care nu se incarca nu strica restul.
-	# PRF0212C: importul la prima cerere (_ruteAmanate), ca la celelalte pagini mari: editor_canale_web.py (~220 KB, cu
-	# pagina intreaga) statea in memoria interfetei de la pornire, desi editorul se deschide rar.
+	# ---------------------------------------------------------------- channel editor (editor_canale_web.py) Pair
+	# of the Screens/HdsEditorCanale*.py screens: same session, same operations, same undo, and same backups
+	# (Components/HdsEditorCanale.py). A module that fails to load does not break the rest. PRF0212C:
+	# import on first request (_ruteAmanate), like other large pages: editor_canale_web.py (~220 KB, with the full
+	# page) stayed in interface memory from startup, even though the editor is opened rarely.
 	_EDITOR_CANALE, _EDITOR_CANALE_PAGINA = _ruteAmanate(
 		'editor_canale_web', (b'channel-editor-state', b'channel-editor-open', b'channel-editor-close',
 			b'channel-editor-bouquets', b'channel-editor-inputs', b'channel-editor-services', b'channel-editor-op',
@@ -4437,96 +4483,96 @@ def _construiesteResurse():
 			b'channel-editor-export', b'channel-editor-import', b'channel-editor-import-apply', b'channel-editor-filters'),
 		lambda modul: modul.rute(HdsJsonResource, resource, NOT_DONE_YET), resource)
 
-	# ---------------------------------------------------------------- Inregistrari programate (temporizatoare_web.py)
-	# Aceeasi lista, aceleasi texte si acelasi loc al inregistrarilor ca ecranul de pe televizor (Screens/TimerEdit.py,
-	# Components/HdsInregistrariProgramate.py); punerea si scoaterea prin Components/HdsTemporizare.py.
+	# ---------------------------------------------------------------- Scheduled recordings (temporizatoare_web.py)
+	# Same list, text, and recording location as the TV screen (Screens/TimerEdit.py,
+	# Components/HdsInregistrariProgramate.py); adding and removing via Components/HdsTemporizare.py.
 	_TEMPORIZATOARE, _TEMPORIZATOARE_PAGINA = _ruteAmanate(
 		'temporizatoare_web', (b'timers', b'timers-add', b'timers-edit', b'timers-delete', b'timers-stop', b'timers-clean', b'timers-log', b'timers-log-clear'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 
-	# ---------------------------------------------------------------- tasta PORTAL, starea HbbTV (portal_web.py)
-	# Aceeasi stare si acelasi mesaj ca pe televizor dupa tasta PORTAL (Components/HdsPortal.py); randul „HbbTV” din
-	# panou („Acum pe receptor”).
+	# ---------------------------------------------------------------- PORTAL key, HbbTV state (portal_web.py)
+	# Same state and message as on the TV after the PORTAL key (Components/HdsPortal.py); "HbbTV" row in the
+	# panel ("Now on receiver").
 	from . import portal_web
 	_PORTAL = portal_web.rute(HdsJsonResource, resource)
-	# ---------------------------------------------------------------- Subtitrarile filmului (subtitrari_film_web.py)
-	# Perechea tastei SUB la un film din fisier: alegerea, intarzierea, codarea, fps-ul (Components/HdsSubtitrariFilm.py).
+	# ---------------------------------------------------------------- Movie subtitles (subtitrari_film_web.py) Pair
+	# of the SUB key for a file-based movie: selection, delay, encoding, fps (Components/HdsSubtitrariFilm.py).
 	_SUBTITRARI_FILM, _SUBTITRARI_FILM_PAGINA = _ruteAmanate(
 		'subtitrari_film_web', (b'subtitles-movie', b'subtitles-movie-select', b'subtitles-movie-delay', b'subtitles-movie-encoding', b'subtitles-movie-fps'),
 		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
-	# ---------------------------------------------------------------- Teletextul (teletext_web.py)
-	# Perechea ecranului de pe tasta TEXT (Screens/HdsTeletext.py): aceeasi pagina, din acelasi modul comun
-	# (Components/HdsTeletext.py) si din aceeasi memorie a nucleului (eHdsTeletext); copiile salvate, descarcarea
-	# si setarile teletextului (Components/HdsTeletextCopie.py). Pagina descarcata se face pe felii (NOT_DONE_YET).
+	# ---------------------------------------------------------------- Teletext (teletext_web.py)
+	# Pair of the screen on the TEXT key (Screens/HdsTeletext.py): same page, from the same common module
+	# (Components/HdsTeletext.py) and the same kernel memory (eHdsTeletext); saved copies, download, and teletext
+	# settings (Components/HdsTeletextCopie.py). The downloaded page is rendered in slices (NOT_DONE_YET).
 	_TELETEXT, _TELETEXT_PAGINA = _ruteAmanate(
 		'teletext_web', (b'teletext', b'teletext-backups', b'teletext-save', b'teletext-delete', b'teletext-refresh', b'teletext-settings', b'teletext-download'),
 		lambda modul: modul.rute(HdsJsonResource, resource, NOT_DONE_YET=NOT_DONE_YET), resource)
-	# ---------------------------------------------------------------- Filmul de acum (filme_web.py)
-	# Perechea playerului de filme si a listei de filme: pozitia, pauza, salturile, derularea, setarile la pornirea,
-	# oprirea si sfarsitul unui film, lista filmelor din dosar (citita pe un fir) si pornirea unui film.
+	# ---------------------------------------------------------------- Current movie (filme_web.py)
+	# Pair of the movie player and movie list: position, pause, jumps, seeking, settings at movie start,
+	# stop, and end, list of movies in the folder (read on a thread), and movie startup.
 	_FILME, _FILME_PAGINA = _ruteAmanate(
 		'filme_web', (b'filme-software', b'filme-software-alege', b'movies', b'movies-command', b'movies-set', b'movies-list', b'movies-start', b'movies-list-command'),
 		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune, NOT_DONE_YET=NOT_DONE_YET), resource)
-	# ---------------------------------------------------------------- Descarcarea subtitrarilor (descarcare_subtitrari_web.py)
-	# Din 0.3.2 in imagine (Components/HdsSubtitrariInternet), nu mai e plugin separat: pagina si rutele exista mereu.
-	# Importul ramane pazit: un modul care nu se incarca nu strica restul paginilor (si legatura din panou dispare).
+	# ---------------------------------------------------------------- Subtitle download (descarcare_subtitrari_web.py) From 0.3.2
+	# into the image (Components/HdsSubtitrariInternet), no longer a separate plugin: page and routes always exist. Import remains
+	# guarded: a module that fails to load does not break the rest of the pages (and the link in the panel disappears).
 	try:
 		from . import descarcare_subtitrari_web as _descarcare_web
 		_DESCARCARE, _DESCARCARE_PAGINA = _descarcare_web.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune)
 	except ImportError:
 		_DESCARCARE, _DESCARCARE_PAGINA = {}, None
 	_DESCARCARE_PUSA["pagina"] = _DESCARCARE_PAGINA is not None
-	# ---------------------------------------------------------------- ecranul radio (radio_web.py)
-	# Datele postului de radio, barele din sunetul lui si setarile ecranului radio (Screens/HdsEcranRadio.py).
+	# ---------------------------------------------------------------- radio screen (radio_web.py)
+	# Radio station data, audio bars, and radio screen settings (Screens/HdsEcranRadio.py).
 	_RADIO, _RADIO_PAGINA = _ruteAmanate(
 		'radio_web', (b'radio', b'radio-bands', b'radio-set', b'radio-next', b'radio-image'),
 		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
-	# ---------------------------------------------------------------- ghidul canalului (ghid_web.py)
-	# Perechea primei pagini a celei de-a doua bare: emisiunile, descrierea, temporizatorul si inregistrarea.
+	# ---------------------------------------------------------------- channel guide (ghid_web.py)
+	# Pair of the first page of the second bar: programs, description, timer, and recording.
 	from . import ghid_web
 	_GHID, _GHID_PAGINA = ghid_web.rute(HdsJsonResource, resource)
-	# ---------------------------------------------------------------- ecranul negru (ecran_negru_web.py)
-	# Perechea mesajului de pe mijlocul ecranului: starea si fapta mesajului de acum.
+	# ---------------------------------------------------------------- black screen (ecran_negru_web.py) Pair
+	# of the message in the middle of the screen: state and action of the current message.
 	from . import ecran_negru_web
 	_ECRAN_NEGRU = ecran_negru_web.rute(HdsJsonResource, resource)
 	from . import acces_web
 	_ACCES_CANAL = acces_web.rute(HdsJsonResource)
-	# pictograma retelei din antetul paginilor: cablu sau Wi-Fi si internetul (stare_retea_web.py, aceeasi stare ca
-	# pictograma din barele de pe televizor: Components/HdsStareRetea.py)
+	# network icon in the page header: cable or Wi-Fi and internet (stare_retea_web.py, same status
+	# as the icon in the TV bars: Components/HdsStareRetea.py)
 	from . import stare_retea_web
 	_STARE_RETEA = stare_retea_web.rute(HdsJsonResource)
-	# pasii decriptarii canalului de pe televizor (Components/HdsPasiDecriptare.py), pentru pagina TV si randul Acces
+	# channel decryption steps on the TV (Components/HdsPasiDecriptare.py), for the TV page and Access row
 	from . import pasi_decriptare_web
 	_PASI_DECRIPTARE = pasi_decriptare_web.rute(HdsJsonResource)
-	# ---------------------------------------------------------------- standby si televizorul (standby_tv_web.py)
-	# Starea iesirii HDMI in standby si a CEC (Components/HdsStandbyTv.py); setarile sunt in /settings?id=hds_standby_tv.
+	# ---------------------------------------------------------------- standby and the TV (standby_tv_web.py)
+	# HDMI output state in standby and CEC (Components/HdsStandbyTv.py); settings are in /settings?id=hds_standby_tv.
 	from . import standby_tv_web
 	_STANDBY_TV = standby_tv_web.rute(HdsJsonResource)
-	# pagina tastelor televizorului prin CEC (tabelul si tastele panoului Mai multe taste)
+	# TV key page via CEC (table and More keys panel buttons)
 	_TELECOMANDA_TV_PAGINA = standby_tv_web.pagina_resursa(resource)
-	# ---------------------------------------------------------------- culegerea canal cu canal (culegere_canale_web.py)
-	# Perechea ecranului „Scanare detaliată” (Screens/HdsCulegereTotala.py, Meniu > Scanare); logica intr-un singur
-	# loc, Components/HdsCulegereTotala.py. Pagina are doua adrese: /detailed-scan si cea veche, /collection-channels
-	# (legaturile salvate merg mai departe).
+	# ---------------------------------------------------------------- channel-by-channel collection (culegere_canale_web.py)
+	# Pair of the "Detailed scan" screen (Screens/HdsCulegereTotala.py, Menu > Scan); logic in one place,
+	# Components/HdsCulegereTotala.py. Page has two addresses: /detailed-scan and the old one, /collection-channels
+	# (saved links continue to work).
 	_CULEGERE_CANALE, _CULEGERE_CANALE_PAGINA = _ruteAmanate(
 		'culegere_canale_web', (b'collection-channels', b'collection-channels-start', b'collection-channels-stop'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
-	# ---------------------------------------------------------------- Acces condiționat (acces_conditionat_web.py)
-	# Modulele de acces conditionat (alegerea, pornirea, oprirea, repornirea, pe Components/HdsModuleAcces.py), perechea
-	# ecranelor CamSetup si CamInfo; interfetele web ale modulelor raman pe /interfaces-cam.
+	# ---------------------------------------------------------------- Conditional access (acces_conditionat_web.py)
+	# Conditional access modules (selection, start, stop, restart, on Components/HdsModuleAcces.py), pair of
+	# CamSetup and CamInfo screens; module web interfaces remain on /interfaces-cam.
 	_ACCES, _ACCES_PAGINA = _ruteAmanate(
 		'acces_conditionat_web', (b'conditional-access-keys', b'conditional-access-keys-request', b'conditional-access', b'conditional-access-command', b'conditional-access-replace', b'conditional-access-interfaces', b'conditional-access-panel', b'conditional-access-folders', b'conditional-access-log', b'conditional-access-custom', b'conditional-access-custom-add'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
-	# ---------------------------------------------------------------- paznicul porturilor (porturi_web.py, 0.7.4)
-	# Conflictele de porturi (doua servicii pe acelasi port, un port tinut de alt program, un port al receptorului) si
-	# schimbarea portului, perechea intrebarii de pe televizor (Components/HdsPorturi.py); randul din panou mai jos.
+	# ---------------------------------------------------------------- port watchdog (porturi_web.py, 0.7.4)
+	# Port conflicts (two services on the same port, a port held by another program, a receiver port) and
+	# port change, pair of the prompt on the TV (Components/HdsPorturi.py); row in the panel below.
 	from . import porturi_web
 	_PORTURI = porturi_web.rute(HdsJsonResource)
-	# ---------------------------------------------------------------- aplicatiile de telefon (aplicatii_web.py)
-	# Rutele aplicatiilor de telefon (/web/*, cele noi din /api, /picon, /file, /grab), numai cu setarea „Aplicații de
-	# telefon” si cu bariera lor (din casa fara parola, afara de parola omului bifata la interfata web
-	# pornit; din afara numai cu „Acces din afara casei” si parola pentru aplicatii); /api/statusinfo, /api/zap si /api/remotecontrol raspund in forma compatibila cererilor
-	# cu Basic si celor fara ?token=, X-HDS-CSRF si cookie (aplicatii_web.esteCerereAplicatie), altfel ca pana acum.
+	# ---------------------------------------------------------------- phone applications (aplicatii_web.py) Phone
+	# application routes (/web/*, new ones from /api, /picon, /file, /grab), only with the "Phone applications" setting and
+	# their barrier (from home without password, outside with the user's password checked at the web interface;
+	# from outside only with "Access from outside home" and password for applications); /api/statusinfo, /api/zap, and /api/remotecontrol respond in a format compatible with Basic
+	# requests and those without ?token=, X-HDS-CSRF, and cookie (aplicatii_web.esteCerereAplicatie), otherwise as before.
 	from . import aplicatii_web
 	_APLICATII = aplicatii_web.rute(resource, NOT_DONE_YET, aplicatii_web.Legaturi(
 		activ=aplicatiiPornite, afara=aplicatiiAfara, adresaClient=_adresaClient, antet=_antet,
@@ -4540,8 +4586,8 @@ def _construiesteResurse():
 			b'controllers', b'controllers-command'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 
-	# ---------------------------------------------------------------- cadrul paginilor (cadru_web.py)
-	# Antetul, meniul pe grupe si temele se pun pe pagini in _CerereHds.render; aici numai /frame, fonturile skinului.
+	# ---------------------------------------------------------------- page frame (cadru_web.py)
+	# Header, group menu, and themes are applied to pages in _CerereHds.render; here only /frame, skin fonts.
 	from . import cadru_web
 	_CADRU = cadru_web.rute(resource, pe_fir=True)
 
@@ -4562,8 +4608,8 @@ def _construiesteResurse():
 	class ApiResource(resource.Resource):
 		def __init__(self):
 			resource.Resource.__init__(self)
-			# aceleasi trei rute si pentru aplicatiile de telefon (fara cheia, antetul si cookie-ul panoului: forma
-			# ceruta de aplicatii)
+			# same three routes for phone apps as well (without the key, header, and panel cookie: format
+			# required by apps)
 			for nume, resursa in _BLUETOOTH.items():
 				self.putChild(nume, resursa)
 			self.putChild(b"statusinfo", StarePornireResource(_APLICATII["alege"](b"statusinfo", StatusInfoResource())))
@@ -4608,18 +4654,18 @@ def _construiesteResurse():
 			for nume, resursa in _SSV.items():
 				self.putChild(nume, resursa)
 			self.putChild(b"interfaces-cam", InterfeteCamResource())
-			# modulele de acces conditionat (acces_conditionat_web.py)
+			# conditional access modules (acces_conditionat_web.py)
 			for nume_ruta, resursa in _ACCES.items():
 				self.putChild(nume_ruta, resursa)
-			# paznicul porturilor (porturi_web.py): conflictele si schimbarea portului
+			# port guard (porturi_web.py): conflicts and port changing
 			for nume_ruta, resursa in _PORTURI.items():
 				self.putChild(nume_ruta, resursa)
-			# starea interfetei web si aplicatiile de telefon (pagina /settings, caseta Interfata web)
+			# web interface status and phone apps (page /settings, Web interface box)
 			self.putChild(b"interface-web", InterfataWebResource())
 			self.putChild(b"interface-web-set", InterfataWebSeteazaResource())
-			# parola pentru aplicatii si cheia pentru scripturi, numai la butonul "Arată"
+			# app password and script key, only at the "Show" button
 			self.putChild(b"interface-web-secrets", InterfataWebSecreteResource())
-			# scanarea si antena (scanare_web.py)
+			# scan and antenna (scanare_web.py)
 			self.putChild(b"scan", _SCANARE[b"scan"])
 			self.putChild(b"scan-start", _SCANARE[b"scan-start"])
 			self.putChild(b"scan-state", _SCANARE[b"scan-state"])
@@ -4628,12 +4674,11 @@ def _construiesteResurse():
 			self.putChild(b"scan-streams", _SCANARE[b"scan-streams"])
 			self.putChild(b"scan-tv", _SCANARE[b"scan-tv"])
 			self.putChild(b"antenna", _SCANARE[b"antenna"])
-			# satelitul ales in calculatorul de unghiuri, tinut minte ca pe televizor (TUR1212J, forum 829)
-			if b"antenna-calculator" in _SCANARE:
-				self.putChild(b"antenna-calculator", _SCANARE[b"antenna-calculator"])
-			# tunerul combinat DVB-T2/C: "Legat la" din cartela tunerelor (scanare_web.TunerLegatResource)
+			# satellite selected in the angle calculator, remembered as on the TV (TUR1212J, forum 829)
+			self.putChild(b"antenna-calculator", _SCANARE[b"antenna-calculator"])
+			# combined DVB-T2/C tuner: "Connected to" in the tuner card (scanare_web.TunerLegatResource)
 			self.putChild(b"tuner-linked", _SCANARE[b"tuner-linked"])
-			# tunerul B porneste singur: "Încearcă din nou" din cartela tunerelor (scanare_web.TunerBProbaResource)
+			# tuner B starts automatically: "Try again" in the tuner card (scanare_web.TunerBProbaResource)
 			self.putChild(b"tuner-b-test", _SCANARE[b"tuner-b-test"])
 			self.putChild(b"tracks", _PISTE[b"tracks"])
 			self.putChild(b"track-audio", _PISTE[b"track-audio"])
@@ -4647,13 +4692,16 @@ def _construiesteResurse():
 			self.putChild(b"subtitle", _PISTE[b"subtitle"])
 			self.putChild(b"channel-audio", _PISTE[b"channel-audio"])
 			self.putChild(b"downmix", _PISTE[b"downmix"])
-			# aspectul subtitrarilor text (subtitrari_web.py)
+			self.putChild(b"screen-reader-set", _CITITOR[b"screen-reader-set"])
+			# text subtitle appearance (subtitrari_web.py)
 			self.putChild(b"subtitles-aspect", _SUBTITRARI[b"subtitles-aspect"])
 			self.putChild(b"subtitles-aspect-set", _SUBTITRARI[b"subtitles-aspect-set"])
 			self.putChild(b"subtitles-aspect-defaults", _SUBTITRARI[b"subtitles-aspect-defaults"])
 			self.putChild(b"subtitles-ocr", _SUBTITRARI[b"subtitles-ocr"])
 			self.putChild(b"subtitles-ocr-zero", _SUBTITRARI[b"subtitles-ocr-zero"])
-			# traducerea subtitrarilor (traducere_subtitrari_web.py)
+			# subtitle translation (traducere_subtitrari_web.py)
+			for nume, resursa in _DUBLAJ.items():
+				self.putChild(nume, resursa)
 			for nume, resursa in _VORBIRE.items():
 				self.putChild(nume, resursa)
 			self.putChild(b"translation-subtitles", _TRADUCERE[b"translation-subtitles"])
@@ -4661,20 +4709,20 @@ def _construiesteResurse():
 			self.putChild(b"translation-subtitles-key", _TRADUCERE[b"translation-subtitles-key"])
 			self.putChild(b"translation-subtitles-test", _TRADUCERE[b"translation-subtitles-test"])
 			self.putChild(b"translation-subtitles-zero", _TRADUCERE[b"translation-subtitles-zero"])
-			# configurarea traducerii pas cu pas (traducere_configurare_web.py)
+			# step-by-step translation configuration (traducere_configurare_web.py)
 			self.putChild(b"translation-configuration", _CONFIGURARE[b"translation-configuration"])
 			self.putChild(b"translation-configuration-key", _CONFIGURARE[b"translation-configuration-key"])
 			self.putChild(b"translation-configuration-server", _CONFIGURARE[b"translation-configuration-server"])
 			self.putChild(b"translation-configuration-model", _CONFIGURARE[b"translation-configuration-model"])
 			self.putChild(b"translation-configuration-search", _CONFIGURARE[b"translation-configuration-search"])
-			# traducerea textelor din paginile HbbTV (traducere_hbbtv_web.py)
+			# translation of texts in HbbTV pages (traducere_hbbtv_web.py)
 			for nume_ruta, resursa in _TRADUCERE_HBBTV.items():
 				self.putChild(nume_ruta, resursa)
-			# accelerarea 2D pe placa video (accel_web.py)
+			# 2D acceleration on the video card (accel_web.py)
 			self.putChild(b"acceleration", _ACCEL[b"acceleration"])
 			self.putChild(b"acceleration-set", _ACCEL[b"acceleration-set"])
 			self.putChild(b"acceleration-restart", _ACCEL[b"acceleration-restart"])
-			# cautarea de canale (cautare_web.py)
+			# channel search (cautare_web.py)
 			self.putChild(b"search-channels", _CAUTARE[b"search-channels"])
 			self.putChild(b"search-update", _CAUTARE[b"search-update"])
 			self.putChild(b"search-update-state", _CAUTARE[b"search-update-state"])
@@ -4683,41 +4731,41 @@ def _construiesteResurse():
 			self.putChild(b"search-collection", _CAUTARE[b"search-collection"])
 			self.putChild(b"history-signal", _CAUTARE[b"history-signal"])
 			self.putChild(b"history-signal-delete", _CAUTARE[b"history-signal-delete"])
-			# data si ora (ceas_web.py), paznicul receptorului (paznic_web.py)
+			# date and time (ceas_web.py), receiver watchdog (paznic_web.py)
 			self.putChild(b"clock", _CEAS[b"clock"])
 			self.putChild(b"clock-set", _CEAS[b"clock-set"])
 			self.putChild(b"clock-sync", _CEAS[b"clock-sync"])
 			for nume_ruta, resursa in _FUNCTII_IMAGINE.items():
 				self.putChild(nume_ruta, resursa)
-			# setarile video (video_web.py)
+			# video settings (video_web.py)
 			for nume_ruta, resursa in _VIDEO.items():
 				self.putChild(nume_ruta, resursa)
-			# iesirea sunetului (sunet_web.py)
+			# audio output (sunet_web.py)
 			for nume_ruta, resursa in _SUNET.items():
 				self.putChild(nume_ruta, resursa)
-			# volumul si intarzierea sunetului (volum_intarziere_web.py)
+			# audio volume and delay (volum_intarziere_web.py)
 			for nume_ruta, resursa in _VOLUM_INTARZIERE.items():
 				self.putChild(nume_ruta, resursa)
 			self.putChild(b"watchdog", _PAZNIC[b"watchdog"])
 			self.putChild(b"watchdog-set", _PAZNIC[b"watchdog-set"])
 			self.putChild(b"cron", _CRON[b"cron"])
 			self.putChild(b"cron-write", _CRON[b"cron-write"])
-			# jurnalele celorlalte sloturi (sloturi_web.py): /api/logs-slots, -pune, -cauta
+			# other slot logs (sloturi_web.py): /api/logs-slots, -put, -search
 			for nume_ruta, resursa in _SLOTURI.items():
 				self.putChild(nume_ruta, resursa)
 			# beta tester (betatester_web.py)
 			for nume_ruta, resursa in _BETA.items():
 				self.putChild(nume_ruta, resursa)
-			# forumul receptorului si capturile (forum_web.py)
+			# receiver forum and screenshots (forum_web.py)
 			for nume_ruta, resursa in _FORUM.items():
 				self.putChild(nume_ruta, resursa)
 			# TV in browser (tv_web.py)
 			for nume_ruta, resursa in _TV.items():
 				self.putChild(nume_ruta, resursa)
-			# modul procesorului (procesor_web.py)
+			# processor module (procesor_web.py)
 			self.putChild(b"cpu", _PROCESOR[b"cpu"])
 			self.putChild(b"cpu-set", _PROCESOR[b"cpu-set"])
-			# afisajul din fata (afisaj_web.py)
+			# front display (afisaj_web.py)
 			self.putChild(b"display", _AFISAJ[b"display"])
 			self.putChild(b"display-set", _AFISAJ[b"display-set"])
 			self.putChild(b"display-mail", _AFISAJ[b"display-mail"])
@@ -4725,25 +4773,25 @@ def _construiesteResurse():
 			self.putChild(b"settings-from-backup-restart", _SETARI_COPIE[b"settings-from-backup-restart"])
 			for nume, resursa in _NOUTATI_SATELITI.items():
 				self.putChild(nume, resursa)
-			# copia setarilor (copie_setari_web.py): /api/settings-backup, -fa, -pune, -sterge, -automat, -anuleaza
+			# settings backup (copie_setari_web.py): /api/settings-backup, -do, -put, -delete, -automatic, -cancel
 			for nume_ruta, resursa in _COPIE_SETARI.items():
 				self.putChild(nume_ruta, resursa)
-			# copia completa a imaginii (copie_imagine_web.py): /api/image-backup, -fa, -opreste, -delete
+			# full image backup (copie_imagine_web.py): /api/image-backup, -make, -stop, -delete
 			for nume_ruta, resursa in _COPIE_IMAGINE.items():
 				self.putChild(nume_ruta, resursa)
-			# modul sigur (mod_sigur_web.py): /api/safe-mode, /api/safe-mode-select, /api/safe-mode-raw
+			# safe mode (mod_sigur_web.py): /api/safe-mode, /api/safe-mode-select, /api/safe-mode-raw
 			for nume_ruta, resursa in _MOD_SIGUR.items():
 				self.putChild(nume_ruta, resursa)
-			# radioul DAB+ prin stick USB (dab_usb_web.py): /api/dab-terrestrial, /api/dab-terrestrial-execute, /api/dab-terrestrial-image
+			# DAB+ radio via USB stick (dab_usb_web.py): /api/dab-terrestrial, /api/dab-terrestrial-execute, /api/dab-terrestrial-image
 			for nume_ruta, resursa in _DAB_USB.items():
 				self.putChild(nume_ruta, resursa)
-			# importul canalelor și listele implicite (scanare_import_web.py, scanare_liste_web.py)
+			# channel import and default lists (scanare_import_web.py, scanare_liste_web.py)
 			for nume_ruta, resursa in _IMPORT.items():
 				self.putChild(nume_ruta, resursa)
 			self.putChild(b"lists-defaults", _LISTE_IMPLICITE[b"lists-defaults"])
 			for nume_ruta, resursa in _LISTE_INTERNET.items():
 				self.putChild(nume_ruta, resursa)
-			# Configurare LNB, Găsire semnal si comenzile motorului (antena_web.py)
+			# LNB configuration, Signal finder, and motor commands (antena_web.py)
 			self.putChild(b"lnb", _ANTENA[b"lnb"])
 			self.putChild(b"unicable", _ANTENA[b"unicable"])
 			self.putChild(b"unicable-set", _ANTENA[b"unicable-set"])
@@ -4760,27 +4808,27 @@ def _construiesteResurse():
 			self.putChild(b"find-signal-stop", _ANTENA[b"find-signal-stop"])
 			self.putChild(b"motor-commands", _ANTENA[b"motor-commands"])
 			self.putChild(b"motor-command", _ANTENA[b"motor-command"])
-			# locul antenei pentru motorul USALS (antena_web.py; pagina e /antenna/location)
+			# antenna location for USALS motor (antena_web.py; page is /antenna/location)
 			self.putChild(b"location", _ANTENA[b"location"])
 			self.putChild(b"location-set", _ANTENA[b"location-set"])
-			# locul antenei dupa adresa de internet: pornirea cautarii (POST) si starea ei (GET)
+			# antenna location by internet address: start search (POST) and its status (GET)
 			self.putChild(b"location-internet", _ANTENA[b"location-internet"])
 			self.putChild(b"location-internet-state", _ANTENA[b"location-internet-state"])
-			# imaginea de pe internet (imagine_online_web.py)
+			# image from the internet (imagine_online_web.py)
 			for nume_ruta, resursa in _IMAGINE_ONLINE.items():
 				self.putChild(nume_ruta, resursa)
-			# limbile, telecomenzile, meniul, setarile din setup.xml, informatiile
+			# languages, remote controls, menu, settings from setup.xml, information
 			for rute_lot in (_LIMBI, _LIMBA_INTERFATA, _STOCARE, _MONTARE, _LOCURI_RETEA, _TELECOMENZI, _MENIU, _RECUPERARE, _SETARI, _INFORMATII, _CANALE, _IPTV_CLASIC, _EDITOR_CANALE, _TEMPORIZATOARE, _SUBTITRARI_FILM, _FILME, _DESCARCARE, _RADIO, _PAZA_MODEL, _ACTUALIZARE, _ACTUALIZARI, _PARTEA_DOUA, _LICENTE, _OCR_LIMBI, _EGALIZATOR, _ACCES_SSH, _TERMINAL, _DABT2, _STANDBY_TV, _CULEGERE_CANALE, _CAUTA_SETARI, _NAVIGATOR, _APLICATII_TV, _OARBA):
 				for nume_ruta, resursa in rute_lot.items():
 					self.putChild(nume_ruta, resursa)
 			self.putChild(b"portal", _PORTAL[b"portal"])
-			# calitatea imaginii (calitate_imagine_web.py): /api/picture-quality, -seteaza, -implicite, -hdr, -comparatie
+			# image quality (calitate_imagine_web.py): /api/picture-quality, -set, -defaults, -hdr, -comparison
 			for nume_ruta, resursa in _CALITATE.items():
 				self.putChild(nume_ruta, resursa)
-			# teletextul (teletext_web.py): /api/teletext, -copii, -salveaza, -sterge, -reimprospateaza, -setari, -descarca
+			# teletext (teletext_web.py): /api/teletext, -copies, -save, -delete, -refresh, -settings, -download
 			for nume_ruta, resursa in _TELETEXT.items():
 				self.putChild(nume_ruta, resursa)
-			# rutele noi ale aplicatiilor de telefon (aplicatii_web.NUME_API_NOI; niciuna nu are numele uneia de mai sus)
+			# new phone app routes (aplicatii_web.NUME_API_NOI; none have the name of one above)
 			for nume_ruta, resursa in _APLICATII["api"].items():
 				self.putChild(nume_ruta, resursa)
 			for nume_ruta, resursa in _ASPECT_API.items():
@@ -4789,7 +4837,7 @@ def _construiesteResurse():
 				self.putChild(nume_ruta, resursa)
 			for nume_ruta, resursa in _FISIERE_API.items():
 				self.putChild(nume_ruta, resursa)
-			# ajutorul (ajutor_web.py): /api/help, /api/help-page, /api/help-search, /api/help-screen
+			# helper (ajutor_web.py): /api/help, /api/help-page, /api/help-search, /api/help-screen
 			for nume_ruta, resursa in _AJUTOR.items():
 				self.putChild(nume_ruta, resursa)
 			try:
@@ -4800,8 +4848,8 @@ def _construiesteResurse():
 				pass
 
 	class FaviconResource(resource.Resource):
-		"""GET /favicon.ico: iconita paginilor (PNG), fara asociere (browserul o cere si pe pagina de asociere); poarta
-		antetului Host ramane (_CerereHds.process)."""
+		"""GET /favicon.ico: page icon (PNG), no association (browser also requests it on the association page); Host
+		header gate remains (_CerereHds.process)."""
 		isLeaf = True
 		_date = None
 
@@ -4814,10 +4862,10 @@ def _construiesteResurse():
 			return FaviconResource._date
 
 	class HdsWebRoot(resource.Resource):
-		"""Radacina site-ului. '/' (si '/panel') = panoul (cu parola omului pusa pentru web, intai pagina parolei);
-		'/login' = parola din reteaua de acasa; '/t/<orice>' = adresele codurilor QR vechi, spre '/'; '/disconnect';
-		'/developers' = lista API; '/log' = jurnalul de versiuni; '/api/...' = resursele de mai sus. Streaming (Faza 2, viitor) se adauga
-		aici mai tarziu cu putChild(), fara sa schimbe API-urile deja existente."""
+		"""Site root. '/' (and '/panel') = panel (with user password set for web, first the password page);
+		'/login' = password from home network; '/t/<any>' = old QR code addresses, to '/'; '/disconnect';
+		'/developers' = API list; '/log' = version log; '/api/...' = resources above. Streaming (Phase 2, future) is added
+		here later with putChild(), without changing existing APIs."""
 
 		def __init__(self):
 			resource.Resource.__init__(self)
@@ -4826,7 +4874,7 @@ def _construiesteResurse():
 			self.putChild(b"files", _FISIERE_PAGINA)
 			self.putChild(b"login", IntraResource())
 			self.putChild(b"write-secret", ScriereSecretResource())
-			# adresele codurilor QR vechi de pe televizor (/t/<jeton>): direct la prima pagina
+			# old QR code addresses from the TV (/t/<token>): direct to the first page
 			self.putChild(b"t", JetonQrResource())
 			self.putChild(b"disconnect", DeconectareResource())
 			self.putChild(b"developers", ProgramatoriResource())
@@ -4847,12 +4895,14 @@ def _construiesteResurse():
 			self.putChild(b"screensaver", _SSV_PAGINA)
 			self.putChild(b"interfaces-cam", InterfeteCamPaginaResource())
 			self.putChild(b"conditional-access", _ACCES_PAGINA)
-			# aceeasi pagina pentru amandoua sectiunile; restul adresei alege grupul si felul (/scan/satelit/operator)
+			# same page for both sections; the rest of the address selects the group and type (/scan/satelit/operator)
 			self.putChild(b"scan", _SCANARE_PAGINA)
-			# /antenna/lnb si /antenna/signal: paginile din antena_web.py; restul lui /antenna ramane pagina de scanare
+			# /antenna/lnb and /antenna/signal: pages from antena_web.py; the rest of /antenna remains the scan page
 			self.putChild(b"antenna", _ANTENA_PAGINA)
 			self.putChild(b"tracks", _PISTE_PAGINA)
 			self.putChild(b"subtitles", _SUBTITRARI_PAGINA)
+			self.putChild(b"dublaj", _DUBLAJ_PAGINA)
+			self.putChild(b"screen-reader", _CITITOR_PAGINA)
 			self.putChild(b"speech", _VORBIRE_PAGINA)
 			self.putChild(b"translation-subtitles", _TRADUCERE_PAGINA)
 			self.putChild(b"translation-configuration", _CONFIGURARE_PAGINA)
@@ -4894,7 +4944,7 @@ def _construiesteResurse():
 			self.putChild(b"equalizer", _EGALIZATOR_PAGINA)
 			self.putChild(b"picture-quality", _CALITATE_PAGINA)
 			self.putChild(b"favicon.ico", FaviconResource())
-			# fonturile skinului pentru cadrul paginilor (cadru_web.py), fara poarta, ca iconita
+			# skin fonts for the page frame (cadru_web.py), no gate, like the icon
 			self.putChild(b"frame", _CADRU)
 			self.putChild(b"language-interface", _LIMBA_INTERFATA_PAGINA)
 			self.putChild(b"storage", _STOCARE_PAGINA)
@@ -4904,7 +4954,7 @@ def _construiesteResurse():
 			self.putChild(b"remote-tv", _TELECOMANDA_TV_PAGINA)
 			self.putChild(b"menu", _MENIU_PAGINA)
 			self.putChild(b"dreambox-recovery", _RECUPERARE_PAGINA)
-			# MNH: aceeasi pagina, deschisa pe fila Aranjeaza (ordinea si ascunderea intrarilor din meniu)
+			# MNH: same page, opened on the Arrange tab (order and hiding of menu entries)
 			self.putChild(b"menus", _MENIU_PAGINA)
 			self.putChild(b"settings", _SETARI_PAGINA)
 			self.putChild(b"search-settings", _CAUTA_SETARI_PAGINA)
@@ -4928,11 +4978,11 @@ def _construiesteResurse():
 			self.putChild(b"part-two", _PARTEA_DOUA_PAGINA)
 			self.putChild(b"image-online", _IMAGINE_ONLINE_PAGINA)
 			self.putChild(b"guide", _GHID_PAGINA)
-			# ghidul grafic (grila canale x ore, RW2): ghid_web.PAGINA_GRAFIC_RESURSA, facuta de ghid_web.rute
+			# graphic guide (channel x hour grid, RW2): ghid_web.PAGINA_GRAFIC_RESURSA, created by ghid_web.rute
 			self.putChild(b"graphical-guide", ghid_web.PAGINA_GRAFIC_RESURSA)
 			self.putChild(b"detailed-scan", _CULEGERE_CANALE_PAGINA)
-			self.putChild(b"collection-channels", _CULEGERE_CANALE_PAGINA)   # adresa veche a aceleiasi pagini
-			# aplicatiile de telefon (aplicatii_web.py): 404 cat setarea e oprita
+			self.putChild(b"collection-channels", _CULEGERE_CANALE_PAGINA)   # old address of the same phone
+			# application page (aplicatii_web.py): 404 while the setting is off
 			for nume_ruta in ("web", "picon", "file", "grab"):
 				self.putChild(nume_ruta.encode("ascii"), _APLICATII[nume_ruta])
 			for nume_ruta, resursa in _ASPECT_PAGINI.items():
@@ -4944,8 +4994,8 @@ def _construiesteResurse():
 				pass
 
 		def getChild(self, name, request):
-			# Twisted cere un copil si pentru segmentul gol al lui "/" (path exact radacina);
-			# fara aceasta suprascriere, "/" ar da 404 desi render_GET de mai jos exista.
+			# Twisted also requests a child for the empty segment of "/" (exact root path); without
+			# this override, "/" would return 404 even though render_GET below exists.
 			if name == b"":
 				return self
 			return resource.Resource.getChild(self, name, request)
@@ -4953,7 +5003,7 @@ def _construiesteResurse():
 		def render_GET(self, request):
 			return _paginaPrincipala(request)
 	radacina = HdsWebRoot()
-	# Adresele vechi (rute_vechi.py) nu au voie sa opreasca interfata web: la o eroare raman numai cele noi.
+	# Old addresses (rute_vechi.py) must not stop the web interface: on error, only the new ones remain.
 	try:
 		from .rute_vechi import instaleaza
 		instaleaza(radacina, resource)
@@ -4963,33 +5013,33 @@ def _construiesteResurse():
 
 
 def _construiesteServer(radacina):
-	"""Fabrica pentru reactor.listenTCP: Site-ul cu propriile Request si canal HTTP, invelit intr-o fabrica
-	care numara conexiunile (vezi nota de la inceputul fisierului). Import
-	intarziat, ca la _construiesteResurse. Merge pe Twisted 25.5 (imaginea) si 26.4 (emulatorul): doar API-uri
-	vechi de ani de zile (Request.gotLength/handleContentChunk/requestReceived/process, HTTPChannel,
+	"""Factory for reactor.listenTCP: Site with its own Request and HTTP channel, wrapped in a factory
+	that counts connections (see note at the beginning of the file).
+	Delayed import, like _construiesteResurse. Works on Twisted 25.5 (image) and 26.4 (emulator): only
+	years-old APIs (Request.gotLength/handleContentChunk/requestReceived/process, HTTPChannel,
 	TimeoutMixin, WrappingFactory)."""
 	from twisted.protocols import policies
 	from twisted.web import http, server
 	from .rute_vechi import caleApi as _caleApiVeche
 
 	class _CerereHds(server.Request):
-		"""Twisted citea corpul intreg (in memorie sau intr-un fisier din /tmp, tot RAM pe receptor) si
-		il parsa pe firul enigma2 INAINTE de orice ruta si de orice verificare. Aici corpul are cel mult
-		limita rutei: un Content-Length mai mare primeste 413 si conexiunea se inchide inainte sa se
-		citeasca ceva din corp; un corp fara lungime (chunked) se numara bucata cu bucata. Corpul sta mereu in
-		memorie, niciodata in /tmp, iar toate cererile impart MAX_RAM_CORPURI pana se termina sau se inchid.
-		Tot aici, in process(), poarta antetului Host, pentru orice cale."""
+		"""Twisted read the entire body (in memory or in a file in /tmp, all RAM on the receiver) and
+		parsed it on the enigma2 thread BEFORE any route and any check. Here the body has at most the
+		route limit: a larger Content-Length receives 413 and the connection closes before anything
+		is read from the body; a body without length (chunked) is counted piece by piece. The body always
+		stays in memory, never in /tmp, and all requests share MAX_RAM_CORPURI until they finish or close.
+		Also here, in process(), the Host header gate, for any path."""
 		_respinsa = False
 		_primit = 0
 		_retinut = 0
 		_limita = MAX_CORP_CERERE
 
 		def _limitaCorpului(self):
-			"""Cate octeti are voie sa aiba corpul ACESTEI cereri. 64 KB peste tot, afara de calea de
-			urcare a unei poze de ecran de pornire (MAX_CORP_POZA). Calea se citeste din canal, fiindca
-			aici cererea inca nu are metoda si calea puse in ea (gotLength vine INAINTE de
-			requestReceived). Daca dintr-un motiv oarecare nu se poate citi calea, ramane limita mica:
-			o greseala aici trebuie sa strice urcarea, nu sa deschida serverul."""
+			"""How many bytes the body of THIS request is allowed to have. 64 KB everywhere, except for
+			the startup screen upload path (MAX_CORP_POZA). The path is read from the channel, because
+			here the request does not yet have the method and path set in it (gotLength
+			comes BEFORE requestReceived). If for some reason the path cannot be read, the small limit
+			remains: a mistake here must break the upload, not open the server."""
 			try:
 				cale = getattr(self.channel, "_path", None)
 				if cale is None:
@@ -5026,8 +5076,11 @@ def _construiesteServer(radacina):
 				if cale == CALE_IPTV_FISIER and corpMareMedia(self._areCookieDeSesiune(), self._adresaCanal(),
 						_acelasiOriginCerere(self)):
 					return MAX_CORP_IPTV_FISIER
-				# Numai editorul (limitat la 1 MiB de fisier) are JSON mai mare.
-				# Urcarile folosesc bucati <=64 KiB si bugetul comun de RAM.
+				# Only the editor (limited to 1 MiB file) has larger JSON.
+				# Uploads use pieces <=64 KiB and the common RAM budget.
+				if cale == b"/files/ftp" and corpMareMedia(self._areCookieDeSesiune(), self._adresaCanal(),
+						_acelasiOriginCerere(self)):
+					return MAX_CORP_MEDIA
 				if cale == b"/api/files-save" and corpMareMedia(self._areCookieDeSesiune(), self._adresaCanal(),
 						_acelasiOriginCerere(self)):
 					from .fisiere_web import MAX_SAVE_BODY
@@ -5037,8 +5090,8 @@ def _construiesteServer(radacina):
 			return MAX_CORP_CERERE
 
 		def _adresaCanal(self):
-			"""Adresa IP a clientului, citita din conexiune: cand vine lungimea corpului, cererea inca nu are adresa
-			pusa in ea (requestReceived vine dupa). None la orice indoiala (atunci ramane limita mica)."""
+			"""Client IP address, read from the connection: when the body length arrives, the request does not yet have the
+			address set in it (requestReceived comes after). None at any doubt (then the small limit remains)."""
 			for citeste in (lambda: self.channel.getPeer(), lambda: self.channel.transport.getPeer()):
 				try:
 					return citeste().host
@@ -5047,8 +5100,8 @@ def _construiesteServer(radacina):
 			return None
 
 		def _areCookieDeSesiune(self):
-			"""Doar prezenta cookie-ului, pentru compatibilitatea urcarilor; nu dovedeste o sesiune valida.
-			Bugetul comun de memorie se aplica si unui cookie inventat. Accesul si CSRF-ul se verifica in ruta."""
+			"""Only the presence of the cookie, for upload compatibility; it does not prove a valid session.
+			The common memory budget also applies to an invented cookie. Access and CSRF are checked in the route."""
 			try:
 				antete = self.requestHeaders.getRawHeaders(b"cookie") or []
 				cautate = ((NUME_COOKIE + "=").encode("ascii"), (NUME_COOKIE_HTTPS + "=").encode("ascii"))
@@ -5069,8 +5122,8 @@ def _construiesteServer(radacina):
 			self.content = io.BytesIO()
 			self._limita = self._limitaCorpului()
 			if self._limita > MAX_CORP_CERERE:
-				# o poza mare pe o retea fara fir slaba nu incape in 20 s; termenul se lungeste o data,
-				# doar pentru aceasta conexiune si doar pe calea de urcare
+				# a large image on a weak wireless network does not fit in 20 s; the term is extended
+				# once, only for this connection and only on the upload path
 				try:
 					self.channel.setTimeout(TERMEN_URCARE_S)
 				except Exception:
@@ -5121,7 +5174,7 @@ def _construiesteServer(radacina):
 
 		def requestReceived(self, command, path, version):
 			if self._respinsa:
-				return  # raspunsul 413 a plecat deja, conexiunea se inchide
+				return  # 413 response has already left, connection closes
 			try:
 				server.Request.requestReceived(self, command, _caleApiVeche(path), version)
 			except Exception:
@@ -5134,13 +5187,13 @@ def _construiesteServer(radacina):
 			self._respinsa = True
 			self._elibereazaCorp()
 			self.content = io.BytesIO()
-			# fara "100 Continue" dupa refuz (curl il cere la corpurile mari, iar canalul il trimite dupa gotLength)
+			# no "100 Continue" after refusal (curl requests it for large bodies, and the channel sends it after gotLength)
 			self.requestHeaders.removeHeader(b"expect")
 			canal = self.channel
 			mesaj = "memoria corpurilor de cerere e ocupata" if buget else "cererea e prea mare"
 			_jurnalRar("corp", "cerere respinsa: %s (limita %d octeti), de la %s" % (mesaj, self._limita, _adresaClient(self)))
 			corp = json.dumps({"result": False, "message": mesaj}).encode("utf-8")
-			# scris direct pe conexiune: cererea nu e inca intreaga (metoda si calea nu sunt puse in Request)
+			# written directly to the connection: the request is not yet complete (method and path are not set in Request)
 			canal.transport.write(b"HTTP/1.1 413 Payload Too Large\r\n"
 				b"Content-Type: application/json; charset=utf-8\r\n"
 				b"Content-Length: " + str(len(corp)).encode("ascii") + b"\r\n"
@@ -5148,8 +5201,8 @@ def _construiesteServer(radacina):
 			canal.loseConnection()
 
 		def render(self, resrc):
-			# cadrul comun al paginilor (cadru_web.imbracaRaspuns): numai pe o pagina HTML intreaga, pentru o cerere care
-			# a trecut poarta; JSON, imaginile, NOT_DONE_YET, erorile si pagina de asociere trec neatinse
+			# common page frame (cadru_web.imbracaRaspuns): only on a full HTML page, for a request that passed
+			# the gate; JSON, images, NOT_DONE_YET, errors, and the association page pass untouched
 			try:
 				from Components.HdsApelLent import cheama
 			except ImportError:
@@ -5158,6 +5211,14 @@ def _construiesteServer(radacina):
 				cheama(server.Request.render, self, _CuCadru(resrc))
 
 		def process(self):
+			# receiver Wi-Fi network (HSP1512A, retea_wifi_web.py): internet checks from phones
+			# connected to receiver get display page (login window); normal request passes through
+			try:
+				from .retea_wifi_web import portal
+				if portal(self):
+					return
+			except Exception as eroare:
+				_jurnalRar("portal", "fereastra de logare a retelei receptorului: %s" % eroare)
 			if _gazdaPermisaCerere(self):
 				server.Request.process(self)
 				return
@@ -5171,12 +5232,12 @@ def _construiesteServer(radacina):
 				self.write(_mesajGazdaStraina().encode("utf-8"))
 				self.finish()
 			except Exception as eroare:
-				# clientul poate fi plecat intre antete si raspuns; nu e eroare de server (regula: 0 avertismente)
+				# client may be gone between headers and response; not a server error (rule: 0 warnings)
 				_jurnal("nu am putut trimite refuzul de Host (client plecat?): %s" % eroare)
 
 	class _CuCadru(object):
-		"""Resursa gasita pentru cerere, cu raspunsul trecut prin cadru_web.imbracaRaspuns. Twisted cheama numai
-		render(); o eroare in cadru lasa pagina cum era (imbracaRaspuns nu arunca)."""
+		"""Resource found for the request, with the response passed through cadru_web.imbracaRaspuns. Twisted only calls render();
+		an error in the frame leaves the page as it was (imbracaRaspuns does not throw)."""
 
 		def __init__(self, resursa):
 			self.resursa = resursa
@@ -5192,21 +5253,23 @@ def _construiesteServer(radacina):
 			return corp
 
 	class _CanalHttp(http.HTTPChannel):
-		"""In Twisted, fiecare octet primit reia de la zero asteptarea de 60 s, deci un aparat care
-		trimite cate un octet tine conexiunea deschisa oricat. Aici asteptarea (timeOut = TERMEN_CERERE_S) nu se
-		mai reia: curge de la deschiderea conexiunii, sau de la sfarsitul raspunsului precedent, pana la cererea
-		intreaga. Cat se pregateste raspunsul, Twisted o opreste singur (allContentReceived) si o reporneste
-		dupa raspuns (requestDone)."""
+		"""In Twisted, each received byte resets the 60 s wait, so a device sending one byte at a
+		time keeps the connection open indefinitely. Here the wait (timeOut = TERMEN_CERERE_S) no longer resets:
+		it runs from connection opening, or from the end of the previous response, until the full request. While
+		the response is being prepared, Twisted stops it itself (allContentReceived) and restarts it after
+		the response (requestDone)."""
 
 		def resetTimeout(self):
 			pass
 
 	class _SiteHds(server.Site):
-		protocol = _CanalHttp  # canalul HTTP/1.1 direct, fara stratul de negociere HTTP/2 (doar peste TLS)
+		protocol = _CanalHttp  # HTTP/1.1 channel directly, without the HTTP/2 negotiation layer (only over TLS)
 
 	class _FabricaLimitata(policies.WrappingFactory):
-		"""Cel mult MAX_CONEXIUNI deschise si MAX_CONEXIUNI_PE_ADRESA de la aceeasi adresa. O conexiune
-		peste limita se inchide imediat (buildProtocol intoarce None), deci nu tine niciun descriptor."""
+		"""At most MAX_CONEXIUNI open and MAX_CONEXIUNI_PE_ADRESA from the same address. A connection
+		over the limit is closed immediately (buildProtocol returns None), so it holds no descriptor."""
+
+		conexiune_tls = None
 
 		def buildProtocol(self, addr):
 			gazda = getattr(addr, "host", None)
@@ -5223,7 +5286,10 @@ def _construiesteServer(radacina):
 			if de_la_ea >= MAX_CONEXIUNI_PE_ADRESA:
 				_jurnalRar("adresa", "conexiune refuzata de la %s: deja %d de la aceeasi adresa" % (gazda, de_la_ea))
 				return None
-			return policies.WrappingFactory.buildProtocol(self, addr)
+			protocol = policies.WrappingFactory.buildProtocol(self, addr)
+			if self.conexiune_tls and protocol is not None:
+				self.conexiune_tls(gazda)
+			return protocol
 
 	return _FabricaLimitata(_SiteHds(radacina, requestFactory=_CerereHds, timeout=TERMEN_CERERE_S))
 
@@ -5240,7 +5306,7 @@ def _anuleazaPornireWeb():
 
 
 def _pregatesteAccesoriiWeb(reactor, radacina=None):
-	"""Exportul temei si HTTPS urmeaza HTTP, cate un pas pe principal."""
+	"""Theme export and HTTPS follow HTTP, one step at a time on the main thread."""
 	stare = _pregatirePornireWeb
 	if radacina is not None:
 		stare["radacina"] = radacina
@@ -5261,7 +5327,8 @@ def _pregatesteAccesoriiWeb(reactor, radacina=None):
 		elif stare["pas"] == 1 and stare["radacina"] is not None:
 			try:
 				from . import https_web
-				https_web.porneste(reactor, lambda: _construiesteServer(stare["radacina"]))
+				radacina = stare["radacina"]
+				https_web.porneste(reactor, lambda: _construiesteServer(radacina))
 			except Exception as eroare:
 				_jurnal("https nu porneste: %s" % eroare)
 			stare["pas"] = 2
@@ -5277,21 +5344,21 @@ def porneste(reason, session=None, **kwargs):
 		_anuleazaPornireWeb()
 		return
 	if session is not None:
-		_sesiune = session  # pentru scanare_web.py: ecranele se deschid pe televizor prin ea
+		_sesiune = session  # for scanare_web.py: screens are opened on the TV through it
 	initConfigHdsWebControl()
 	from twisted.internet import reactor
-	# Exportul ramane activ si cu HTTP oprit. Niciun import de decor inainte de listenTCP.
+	# Export remains active even with HTTP turned off. No skin import before listenTCP.
 	_pregatesteAccesoriiWeb(reactor)
 	if not config.plugins.hdswebcontrol.activ.value:
 		_jurnal("dezactivat din configurare, nu pornesc")
-		# portul scris de o pornire de dinainte (enigma2 repornit fara repornirea receptorului) nu mai e adevarat
+		# the port written by a previous boot (enigma2 restarted without rebooting the receiver) is no longer valid
 		try:
 			os.remove(CALE_PORT_ACUM)
 		except OSError:
 			pass
 		return
 	if _server_pornit is not None:
-		return  # deja pornit (WHERE_SESSIONSTART poate fi chemat mai mult de o data la unele imagini)
+		return  # already started (WHERE_SESSIONSTART can be called more than once on some images)
 	try:
 		radacina = _construiesteResurse()
 		port = config.plugins.hdswebcontrol.port.value
@@ -5300,7 +5367,7 @@ def porneste(reason, session=None, **kwargs):
 		except Exception as eroare:
 			if port != PORT_IMPLICIT:
 				raise
-			# portul 80 e tinut de alt program (de exemplu o interfata web instalata de om): interfata trece pe 8080
+			# port 80 is held by another program (e.g., a web interface installed by the user): interface switches to 8080
 			_jurnal("portul %d e ocupat (%s), pornesc pe %d" % (port, eroare, PORT_REZERVA))
 			port = PORT_REZERVA
 			_server_pornit = reactor.listenTCP(port, _construiesteServer(radacina))
@@ -5316,7 +5383,7 @@ def porneste(reason, session=None, **kwargs):
 
 
 def _scriePortulAcum(port):
-	"""Portul pe care asculta interfata, pentru paznicul receptorului (/var/run e in RAM)."""
+	"""The port the interface listens on, for the receiver watchdog (/var/run is in RAM)."""
 	try:
 		with open(CALE_PORT_ACUM + ".nou", "w", encoding="ascii") as f:
 			f.write("%d\n" % port)
@@ -5326,7 +5393,7 @@ def _scriePortulAcum(port):
 
 
 def _adresaFaraPort(request):
-	"""Adresa http://<gazda>/<cale> a cererii venite pe 8080, pe portul 80 (gazda din antetul Host, fara port)."""
+	"""The http://<host>/<path> address of the request arriving on 8080, on port 80 (host from the Host header, without port)."""
 	gazda = _antet(request, b"host") or ""
 	gazda = gazda.strip()
 	if gazda.startswith("["):
@@ -5345,7 +5412,7 @@ def _adresaFaraPort(request):
 
 
 def cedeazaPortRezerva():
-	"""Cedeaza numai redirectionarea veche, niciodata serverul principal."""
+	"""Yield only the old redirect, never the main server."""
 	global _server_8080
 	if _server_8080 is None:
 		return
@@ -5357,8 +5424,8 @@ def cedeazaPortRezerva():
 
 
 def _pornesteTrimitereaDin8080():
-	"""Portul 8080 (adresa din 0.1.5 si din semnele de carte) trimite spre acelasi drum pe 80, cu 307 (metoda si
-	corpul raman, deci si scripturile cu POST). Nu raspunde la nimic altceva; daca 8080 e ocupat, nu se intampla nimic."""
+	"""Port 8080 (address from 0.1.5 and bookmarks) sends to the same path on 80, with 307 (method and body
+	remain, so scripts with POST work too). It does not respond to anything else; if 8080 is busy, nothing happens."""
 	global _server_8080
 	if _server_8080 is not None:
 		return
@@ -5380,7 +5447,7 @@ def _pornesteTrimitereaDin8080():
 				request.setHeader(b"cache-control", b"no-store")
 				return "Interfața web a receptorului e acum pe portul 80.\n".encode("utf-8")
 
-		# aceeasi fabrica ca serverul interfetei: corpul cererii marginit (MAX_CORP_CERERE) si poarta antetului Host
+		# same factory as the interface server: request body limited (MAX_CORP_CERERE) and Host header gate
 		_server_8080 = reactor.listenTCP(PORT_REZERVA, _construiesteServer(_Trimite()))
 		_jurnal("portul %d trimite spre %d" % (PORT_REZERVA, PORT_IMPLICIT))
 	except Exception as eroare:
@@ -5391,16 +5458,16 @@ def Plugins(**kwargs):
 	return [PluginDescriptor(where=PluginDescriptor.WHERE_SESSIONSTART, needsRestart=True, fnc=porneste)]
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 TEXTE_PAGINA = {
 	"html": (
 		N_("Panou de control HD Satelit"),
 		N_("Caută"),
 		N_("Ecranul receptorului"),
 		N_("Imaginea se actualizează la fiecare 3 secunde."),
-		# 0.7.5 (SCR): lista de langa imagine (la cate secunde se cere captura; 1-10 s raman „N s”)
+		# 0.7.5 (SCR): list next to the image (at how many seconds the capture is requested; 1-10 s remain "N s")
 		N_("La câte secunde se actualizează imaginea"),
 		N_("Oprită"),
 		N_("Descarcă captura cu afișaj OSD"),
@@ -5620,7 +5687,7 @@ TEXTE_PAGINA = {
 			"desenul valorii de acum, cu <code>catalog=1</code> toate alegerile (căutarea), cu "
 			"<code>orase=1</code> fusurile pentru ora din alt oraș"),
 		N_("<code>POST "
-			"/api/display-set?lista=ceas.ora:24@5,canal.nume:derulat&amp;evenimente=evenimente.volum:n&amp;asteptare=ora|ora_data|rec|stins&amp;viteza=200|300|450|600&amp;luminozitate=neschimbat|1..7&amp;luminozitate_noapte=la_fel|1..7&amp;noapte_de_la=18..23|0&amp;noapte_pana_la=5..9&amp;text=...&amp;oras=Asia/Tokyo</code>: salvează și aplică pe loc (oricare dintre ele); <code>previzualizare=1&amp;lista=...</code> arată lista pe afișaj fără salvare (cel mult 2 minute fără o cerere nouă), <code>previzualizare=0</code> revine; <code>minutar=0|1..120</code> și <code>cronometru=porneste|opreste|zero</code> pornesc ceasurile afișajului pe loc; <code>functionare=ora|canal|stins</code> merge ca înainte"),
+			"/api/display-set?lista=ceas.ora:24@5,canal.nume:derulat&amp;evenimente=evenimente.volum:n&amp;asteptare=ora|ora_data|rec|stins&amp;viteza=200|300|450|600&amp;luminozitate=neschimbat|1..7&amp;luminozitate_noapte=la_fel|1..7&amp;luminozitate_asteptare=neschimbat|oprit|1..7&amp;noapte_de_la=18..23|0&amp;noapte_pana_la=5..9&amp;text=...&amp;oras=Asia/Tokyo</code>: salvează și aplică pe loc (oricare dintre ele); <code>previzualizare=1&amp;lista=...</code> arată lista pe afișaj fără salvare (cel mult 2 minute fără o cerere nouă), <code>previzualizare=0</code> revine; <code>minutar=0|1..120</code> și <code>cronometru=porneste|opreste|zero</code> pornesc ceasurile afișajului pe loc; <code>functionare=ora|canal|stins</code> merge ca înainte"),
 		N_("<code>GET /api/ssh-access</code>: parola din rețeaua de acasă: dacă e pusă (<code>parola_pusa</code> și <code>parola</code>), unde se cere (<code>unde</code>), dacă merge FTP (<code>ftp</code>), cheile SS"
 			"H (tipul, amprenta, comentariul), stările neobișnuite (<code>alarme</code>), lucrarea în curs și rez"
 			"ultatul ultimei comenzi"),
@@ -5868,9 +5935,9 @@ TEXTE_PAGINA = {
 			"pe receptor, starea căutării și a importului"),
 		N_("<code>POST "
 			"/api/import?sursa=&lt;id&gt;&amp;canale=1&amp;tunere=1&amp;temporizatoare=0&amp;generale=0</code>: pornește importul (întâi copia de siguranță)"),
-		N_("<code>POST /api/import-other-image?raspuns=da|nu|ascunde</code>: răspunsul la întrebarea de la "
-			"prima pornire (canalele și setările din altă imagine, găsite pe stick sau disc); starea în "
-			"<code>/api/import-sources</code> (<code>alta_imagine</code>)"),
+		N_("<code>POST /api/import-other-image?raspuns=da|nu|antena-N|ascunde</code>: răspunsul la prima pornire. "
+			"Pentru a aduce doar setările antenei, N este indicele de la 0 din <code>alta_imagine.antene</code> "
+			"în <code>/api/import-sources</code>."),
 		N_("<code>GET /api/lists-defaults</code>: listele de canale gata făcute și drumurile spre scanare "
 			"și import"),
 		N_("<code>GET /api/radio</code>, <code>GET /api/radio-bands</code>: postul de radio care merge, cu "
@@ -5971,7 +6038,7 @@ TEXTE_PAGINA = {
 		N_("(apăsare lungă)"),
 		N_("Tasta nu a ajuns la receptor ("),
 		N_("Imaginea ecranului nu este disponibilă acum."),
-		# 0.7.5 (SCR): textul de sub imagine dupa intervalul ales
+		# 0.7.5 (SCR): text below the image after the chosen interval
 		N_("Actualizarea imaginii e oprită."),
 		N_("Imaginea se actualizează în fiecare secundă."),
 		N_("Imaginea se actualizează la fiecare %d secunde."),
@@ -6063,10 +6130,10 @@ TEXTE_PAGINA["js"] += (N_("Scurt:"), N_("Lung:"))
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

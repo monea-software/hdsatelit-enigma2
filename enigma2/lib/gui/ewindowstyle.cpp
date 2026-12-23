@@ -29,7 +29,21 @@ eWindowStyleManager::~eWindowStyleManager()
 void eWindowStyleManager::getStyle(int style_id, ePtr<eWindowStyle> &style)
 {
 	std::map<int, ePtr<eWindowStyle> >::iterator it = m_current_style.find(style_id);
-	ASSERT(it != m_current_style.end());
+	if (it == m_current_style.end())
+	{
+		/* LOT2212B (Vu+ Duo 4K SE, reports 642573 and 373750): a theme whose <windowstyle> is missing or cannot be read
+		   left no style here, and the first window ended the interface at every start (it was an ASSERT). The window takes
+		   the style of the television, or a plain one, until the theme brings its own (setStyle replaces this entry). */
+		std::map<int, ePtr<eWindowStyle> >::iterator tv = m_current_style.find(0);
+		eWarning("[eWindowStyleManager] the theme has no window style %d, %s is used", style_id,
+			tv != m_current_style.end() ? "style 0" : "a plain one");
+		if (tv != m_current_style.end())
+			style = tv->second;
+		else
+			style = new eWindowStyleSimple();
+		m_current_style[style_id] = style;
+		return;
+	}
 	style = it->second;
 }
 

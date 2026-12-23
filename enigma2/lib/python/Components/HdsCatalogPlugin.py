@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Catalogul extern se deschide numai dupa primirea datelor si a selectiei reale."""
+"""External catalog opens only after receiving data and the actual selection."""
 from functools import wraps
 
 
@@ -55,6 +55,42 @@ def _raspuns(original, bun):
 	return raspuns
 
 
+def _listeVpn():
+	from Components import HdsVpn
+	HdsVpn.listePentruPanou()
+
+
+def _categorieVpn(ecran, selectie, original, args, kwargs):
+	# Serialize the index refresh with the panel's own opkg install.
+	# Re-check the screen and selection after the asynchronous operation.
+	from twisted.internet.threads import deferToThread
+	if getattr(ecran, "_hdsListeVpn", False):
+		return
+	document = ecran.xmlparse
+
+	def inchis():
+		ecran._hdsListeVpn = False
+
+	def gata(rezultat):
+		if not ecran._hdsListeVpn:
+			return
+		inchis()
+		if inchis in ecran.onClose:
+			ecran.onClose.remove(inchis)
+		if (getattr(ecran, "xmlparse", None) is document and getattr(ecran, "_hdsCatalogPregatit", True)
+				and _selectie(ecran) and ecran["list"].getCurrent() == selectie):
+			original(ecran, *args, **kwargs)
+
+	ecran.onClose.append(inchis)
+	ecran._hdsListeVpn = True
+	_mesaj(ecran)
+	try:
+		deferToThread(_listeVpn).addBoth(gata)
+	except Exception:
+		ecran.onClose.remove(inchis)
+		raise
+
+
 def _deschidere(original):
 	@wraps(original)
 	def deschide(self, *args, **kwargs):
@@ -62,6 +98,13 @@ def _deschidere(original):
 			_mesaj(self)
 			return None
 		if getattr(self, "_hdsCatalogPregatit", True) and _selectie(self):
+			selectie = self["list"].getCurrent()
+			if "vpn" in selectie.lower() and isinstance(getattr(self, "onClose", None), list):
+				try:
+					return _categorieVpn(self, selectie, original, args, kwargs)
+				except Exception as eroare:
+					self._hdsListeVpn = False
+					print("[HdsCatalogPlugin] VPN:", type(eroare).__name__)
 			return original(self, *args, **kwargs)
 		_mesaj(self)
 		return self.downloadxmlpage()

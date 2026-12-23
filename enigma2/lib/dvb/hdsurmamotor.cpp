@@ -2,14 +2,14 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsurmamotor.cpp: urma comenzilor de motor (vezi hdsurmamotor.h). Scris de la zero.
+ * hdsurmamotor.cpp: motor command trace (see hdsurmamotor.h). Written from scratch.
  *
- * Firul principal formeaza randul intr-un tampon de pe stiva si il scrie intr-o teava deschisa O_NONBLOCK (un rand e mai
- * scurt decat PIPE_BUF, deci intra intreg sau deloc); cand teava e plina, randul se numara ca pierdut. Firul urmei
- * (pornit la primul rand, desprins) citeste teava, scrie in fisier, face fdatasync si roteste fisierul la ROTIRE_OCTETI,
- * numai la capat de rand. Nimic de aici nu tine un lacat pe care sa-l astepte firul principal.
+ * The main thread forms the row in a stack buffer and writes it into an open pipe O_NONBLOCK (a row is shorter than PIPE_BUF,
+ * so it enters whole or not at all); when the pipe is full, the row is counted as lost. The trace thread (started
+ * at the first row, detached) reads the pipe, writes to file, performs fdatasync and rotates the file at ROTIRE_OCTETI,
+ * only at the end of a row. Nothing from here holds a lock that the main thread waits for.
  *
- * Fara Python.h lantul de apeluri Python ramane gol; HDS_URMA_FARA_ENIGMA (probele de pe PC) scoate numai consola enigma2.
+ * Without Python.h, Python call chain remains empty; HDS_URMA_FARA_ENIGMA (PC probes) outputs only enigma2 console.
  */
 
 #include <lib/dvb/hdsurmamotor.h>
@@ -36,10 +36,10 @@ namespace hdsurma
 static const char *const DOSAR_IMPLICIT = "/home/root/logs";
 static const char *const NUME_FISIER = "hds-motor.log";
 static const char *const SUFIX_VECHI = ".1";
-enum { LUNGIME_RAND = 2048 };          /* sub PIPE_BUF (4096): scrierea in teava e atomica */
-/* "goto_omis": cel mult un rand la 30 s pe tuner la reacordarea dupa pierderea semnalului (un semnal care se prinde si
-   se pierde des, de pilda pe ploaie, n-are voie sa impinga din fisier comenzile de motor cautate) si cel mult unul la
-   10 minute la celelalte acordari; cele sarite se numara in "omise" la randul urmator */
+enum { LUNGIME_RAND = 2048 };          /* under PIPE_BUF (4096): pipe write is atomic */
+/* "goto_omis": at most one row per 30 s on the tuner when retuning after signal loss (a signal that is locked and lost
+   often, for example in rain, is not allowed to push searched motor commands from the file) and at most one per 10
+   minutes for other tunings; skipped ones are counted in "omitted" at the next row */
 enum { OMIS_REACORDARE_S = 30, OMIS_PAUZA_S = 600 };
 enum { SLOTURI = 8 };
 
@@ -123,7 +123,7 @@ Motiv::~Motiv()
 	t_canal = m_canal_vechi;
 }
 
-/* numai de pe firul principal (SWIG); citita tot de acolo */
+/* only from main thread (SWIG); read also from there */
 static char s_cerere[96];
 static double s_cerere_pana = 0.0;
 
@@ -138,8 +138,8 @@ void anuntaCerere(const char *text, int ttl_ms)
 }
 
 #if defined(Py_PYTHON_H)
-/* lantul de apeluri Python al firului curent: "fisier:linie functie < ..." (fisierul fara dosar si fara .py). Numai cu
-   interpretorul tinut de firul curent si fara o eroare Python in asteptare (nu o atingem pe a altcuiva). */
+/* current thread python call stack: "file:line function < ..." (file without folder and without .py). only with
+   interpreter held by current thread and without a pending python error (we do not touch someone else's). */
 static void lantPython(char *buf, size_t n)
 {
 	if (!n)
@@ -199,7 +199,7 @@ void textTp(char *buf, size_t n, unsigned int frecventa_khz, int polarizare, uns
 	adauga(buf, n, folosit, "%u %s %u", frecventa_khz / 1000, pol, sr / 1000);
 }
 
-/* ------------------------------------------------------------------ comenzile */
+/* ------------------------------------------------------------------ commands */
 
 int esteMotor(const unsigned char *d, int len)
 {
@@ -230,7 +230,7 @@ const char *numeComanda(const unsigned char *d, int len)
 
 int unghiZecimi(const unsigned char *d, int len, int *ok)
 {
-	/* zecimile se trimit codate pe 4 biti (ca tabelul gotoXTable din sec.cpp) */
+	/* tenths are sent coded on 4 bits (like gotoXTable table in sec.cpp) */
 	static const unsigned char ZECIMI[10] = { 0x0, 0x2, 0x3, 0x5, 0x6, 0x8, 0xA, 0xB, 0xD, 0xE };
 	if (ok)
 		*ok = 0;
@@ -250,7 +250,7 @@ int unghiZecimi(const unsigned char *d, int len, int *ok)
 	return sens == 0xE ? valoare : -valoare;
 }
 
-/* ------------------------------------------------------------------ randul */
+/* ------------------------------------------------------------------ row */
 
 class Json
 {
@@ -331,9 +331,9 @@ private:
 	bool m_ok, m_primul;
 };
 
-/* randul unui esec: comanda refuzata de driver, readucerea (pornita de pierderea semnalului), mersul intrerupt, proba
-   fara semnal. Numai atunci randul poarta referinta canalului; altfel numai datele tehnice (tunerul, transponderul,
-   satelitul, pozitiile) */
+/* row of a failure: command refused by driver, repositioning (triggered by signal loss), interrupted movement, trial
+   without signal. only then the row carries the channel reference; otherwise only technical data (tuner, transponder,
+   satellite, positions) */
 static bool esec(const Eveniment &e)
 {
 	if (!e.tip)
@@ -419,7 +419,7 @@ size_t formeaza(char *buf, size_t n, const Eveniment &e, const struct timespec &
 			j.numar("sat", a.orbital);
 		if (a.rotor_cmd >= 0)
 			j.numar("cmd_calculata", a.rotor_cmd);
-		/* tensiunea de rotire, numai in randul comenzii de motor din acordare (6E, 6B) */
+		/* rotation voltage, only in the motor command row during tuning (6E, 6B) */
 		if (a.rotire_tensiune > 0 && e.octeti && esteMotor(e.octeti, e.lungime) && (e.octeti[2] == 0x6E || e.octeti[2] == 0x6B)
 			&& e.cale && !strcmp(e.cale, "acordare"))
 		{
@@ -428,8 +428,8 @@ size_t formeaza(char *buf, size_t n, const Eveniment &e, const struct timespec &
 			j.numar("rotire_plan_ms", a.rotire_plan_ms);
 			j.zecimal("rotire_grade", a.rotire_grade_zecimi / 10.0, 1);
 			j.text("plecare", a.rotire_plecare == 0 ? "stiuta" : (a.rotire_plecare == 1 ? "zona" : "necunoscuta"));
-			/* proba de semnal dinaintea comenzii (lib/dvb/hdsrotire.h): facuta (deci fara semnal, altfel comanda nu
-			   pleca), sarita pentru un geaman pe alt satelit sau fara lista transponderelor */
+			/* signal trial before command (lib/dvb/hdsrotire.h): done (so no signal, otherwise command would not
+			   leave), skipped for a twin on another satellite or without transponder list */
 			if (a.rotire_proba >= 1 && a.rotire_proba <= 3)
 				j.text("proba", a.rotire_proba == 1 ? "fara_semnal" : (a.rotire_proba == 2 ? "geaman" : "fara_lista"));
 		}
@@ -478,13 +478,13 @@ size_t formeaza(char *buf, size_t n, const Eveniment &e, const struct timespec &
 	return j.gata();
 }
 
-/* ------------------------------------------------------------------ scrierea */
+/* ------------------------------------------------------------------ writing */
 
 static pthread_once_t s_o_data = PTHREAD_ONCE_INIT;
 static int s_teava[2] = { -1, -1 };
 static std::atomic<unsigned long> s_pierdute(0);
-static std::atomic<unsigned long> s_trimise(0);   /* octeti pusi in teava */
-static std::atomic<unsigned long> s_mutati(0);    /* octeti mutati de fir din teava (in fisier sau aruncati) */
+static std::atomic<unsigned long> s_trimise(0);   /* bytes put in pipe */
+static std::atomic<unsigned long> s_mutati(0);    /* bytes moved by thread from pipe (into file or dropped) */
 static char s_pornire[12];
 
 const char *dosar()
@@ -643,7 +643,7 @@ void noteaza(const Eveniment &e)
 	size_t l = formeaza(rand, sizeof(rand) - 1, e, real, mono, s_pornire, pierdute);
 	if (!l)
 	{
-		/* nu incape (n-ar trebui): randul fara lantul Python si fara cereri */
+		/* does not fit (should not): row without python stack and without requests */
 		Eveniment scurt = e;
 		scurt.acordare = 0;
 		l = formeaza(rand, sizeof(rand) - 1, scurt, real, mono, s_pornire, pierdute);
@@ -675,7 +675,7 @@ int asteaptaScrierea(int ms)
 	return s_mutati.load() >= s_trimise.load();
 }
 
-/* ------------------------------------------------------------------ evenimentele */
+/* ------------------------------------------------------------------ events */
 
 void comandaTrimisa(int slot, const unsigned char *d, int len, int rezultat, const char *cale, const Acordare &a,
 	long crezuta, long crezuta_cmd, int ret_driver)

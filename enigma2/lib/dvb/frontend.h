@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #ifndef __dvb_frontend_h
 #define __dvb_frontend_h
 
@@ -29,6 +29,14 @@ public:
 	SWIG_VOID(RESULT) getATSC(eDVBFrontendParametersATSC &SWIG_OUTPUT) const;
 
 	RESULT setDVBS(const eDVBFrontendParametersSatellite &p, bool no_rotor_command_on_tune=false);
+	RESULT setLnbProbe(int volts, bool tone)
+	{
+		if (m_type != iDVBFrontend::feSatellite || (volts != 13 && volts != 18))
+			return -1;
+		sat.lnbProbeVoltage = volts;
+		sat.lnbProbeTone = tone;
+		return 0;
+	}
 	RESULT setDVBC(const eDVBFrontendParametersCable &p);
 	RESULT setDVBT(const eDVBFrontendParametersTerrestrial &p);
 	RESULT setATSC(const eDVBFrontendParametersATSC &p);
@@ -42,10 +50,13 @@ public:
 #endif
 };
 
-/* HDSatelit: contoarele citirilor starii tunerelor (lib/dvb/hdscitirifrontend.h), din Python:
-   enigma.getFrontendReadCounts() -> {"cereri", "din_memorie", "ioctl", "ioctl_direct", "erori", "us_ioctl", "ttl_ms",
-   "ttl_lent_ms"}; numere pe 32 de biti fara semn care se dau peste cap (se folosesc diferentele) */
+/* HDSatelit: tuner status read counters (lib/dvb/hdscitirifrontend.h), from Python:
+   enigma.getFrontendReadCounts() -> {"cereri", "din_memorie", "ioctl", "ioctl_direct", "erori", "us_ioctl",
+   "ttl_ms", "ttl_lent_ms"}; unsigned 32-bit wrapping numbers (deltas are used) */
 PyObject *getFrontendReadCounts();
+
+/* Scope the initial live service request to the calling thread. Returns the previous value. */
+bool hdsSetStartupTune(bool active);
 
 #ifndef SWIG
 
@@ -60,7 +71,7 @@ class eSecCommandList;
 class eDVBFrontend: public iDVBFrontend, public sigc::trackable
 {
 public:
-	/* Marcaje monotone, fara citiri suplimentare din driver. SEC include confirmarea motorului. */
+	/* Monotonic timestamps, no extra driver reads. SEC includes motor confirmation. */
 	struct TimpiZap
 	{
 		long long pornire_ms, sec_start_ms, sec_gata_ms, comanda_ms, lock_ms;
@@ -84,7 +95,7 @@ public:
 		CUR_VOLTAGE,          // current voltage
 		CUR_TONE,             // current continuous tone
 		SATCR,                // current SatCR
-		FREQ_INVERSAT,        // HDS (RPA0612A): 1 = oscilatorul LNB peste frecventa (banda C), FREQ_OFFSET se scade din IF
+		FREQ_INVERSAT,        // HDS (RPA0612A): 1 = LNB oscillator above frequency (C-band), FREQ_OFFSET is subtracted from IF
 		NUM_DATA_ENTRIES
 	};
 	sigc::signal<void(iDVBFrontend*)> m_stateChanged;
@@ -98,16 +109,17 @@ private:
 	int m_slotid;
 	int m_fd;
 	bool m_rotor_mode;
-	/* HDS (RPA0612A): acordarea curenta e a cautarii oarbe din driver (tune(parametri, true)) */
+	/* HDS (RPA0612A): current tune belongs to driver blind scan (tune(parameters, true)) */
 	bool m_blindscan;
 	bool m_need_rotor_workaround;
 	bool m_can_handle_dvbs2;
 	int m_delsys_types; // one bit per iDVBFrontend type this tuner can switch to (DTV_ENUM_DELSYS)
-	bool m_multistream; // FE_CAN_MULTISTREAM: filtrul de flux (ISI) si PLS-ul se pot cere
-	bool m_dvbt2;       // DTV_ENUM_DELSYS are SYS_DVBT2 (numai pentru jurnal: acordarea DVB-T2 se incearca oricum)
-	int m_dvb_api;      // DTV_API_VERSION citit din frontend (major << 8 | minor), 0 = necitit
-	int m_hds_fbc_set;  // grupul confirmat de driver, -1 fara FBC
-	int m_hds_tipuri_alese; // tipurile alese in Python pe un tuner fara fisierul mode (lib/dvb/hdstipales.h), -1 nespus
+	bool m_multistream; // FE_CAN_MULTISTREAM: stream filter (ISI) and PLS can be requested
+	bool m_dvbt2;       // DTV_ENUM_DELSYS has SYS_DVBT2 (log only: DVB-T2 tune is attempted anyway)
+	int m_dvb_api;      // DTV_API_VERSION read from frontend (major << 8 | minor), 0 = unread
+	bool m_hds_s2x = false; // DTV_ENUM_DELSYS has DVB-S2X (hdsms::SISTEM_S2X)
+	int m_hds_fbc_set;  // Driver-confirmed group, -1 without FBC
+	int m_hds_tipuri_alese; // types selected in Python on a tuner without a mode file (lib/dvb/hdstipales.h), -1 unspecified
 	char m_filename[128];
 	char m_description[128];
 #if HAVE_DVB_API_VERSION < 3
@@ -130,6 +142,9 @@ private:
 	ePtr<eTimer> m_hds_usb_recovery;
 	bool m_hds_usb_removed = false;
 	std::string m_hds_usb_identity;
+	std::string m_hds_usb_primary, m_hds_usb_satellite;
+	int m_hds_usb_primary_types = 0;
+	int hdsSelectUsbInput(bool reopen);
 	void hdsUsbRemoved();
 	void hdsUsbRecover();
 
@@ -142,29 +157,28 @@ private:
 
 	int m_timeoutCount; // needed for timeout
 	int m_retryCount; // diseqc retry for rotor
-	bool m_hds_rotor_locked; // HDSatelit: IF_TUNER_LOCKED_GOTO a gasit semnalul dupa miscarea motorului
-	/* ZGM1: citirile IF_TUNER_LOCKED_GOTO fara blocare, la rand, de la pornirea motorului sau de la ultima acordare din
-	   bucla, si daca bucla a vazut vreo blocare (atunci nu se mai acordeaza din nou); HDS_REACORDARE_ROTOR le foloseste */
+	bool m_hds_rotor_locked; // HDSatelit: IF_TUNER_LOCKED_GOTO found signal after motor movement
+	/* Consecutive misses and provisional lock in the current rotor search window. */
 	int m_hds_rotor_fara_blocare;
 	bool m_hds_rotor_blocare_vazuta;
-	/* HDSatelit (urma motorului, lib/dvb/hdsurmamotor.h): ultima acordare a tunerului, cine a cerut-o si ce a hotarat
-	   sec.cpp pentru motor; comenzile secventei o poarta cu ele in urma */
+	/* HDSatelit (motor trace, lib/dvb/hdsurmamotor.h): last tuner tuning, requester, and sec.cpp
+	   motor decision; carried along by sequence commands */
 	hdsurma::Acordare m_hds_acordare;
-	hdsjtuner::Stare m_hds_jurnal; // HDSatelit: jurnalul tunerului (lib/dvb/hdsjurnaltuner.h)
+	hdsjtuner::Stare m_hds_jurnal; // HDSatelit: tuner log (lib/dvb/hdsjurnaltuner.h)
 	TimpiZap m_hds_timpi_zap;
 	hdsunicable::Alimentare m_hds_alimentare;
-	/* HDSatelit (0.7.4, zap-ul pe cablu): ce a pus enigma2 pe descriptorul deschis acum al tunerului, ca sa nu se mai
-	   trimita la fiecare acordare: sistemul de livrare (SYS_DVBC_ANNEX_A, SYS_DVBT, SYS_DVBT2; -1 = nestiut) si
-	   alimentarea antenei oprita ("off" scris in active_antenna_power). Se uita la deschidere, la inchidere si la un
-	   refuz al driverului. Sistemul nu-l poate schimba alt proces cat timp descriptorul e deschis (dvb-core lasa un
-	   singur descriptor cu scriere pe tuner si refuza FE_SET_PROPERTY pe unul numai de citire); fisierul antenei il
-	   scrie, in imagine, numai setVoltage. */
+	/* HDSatelit (0.7.4, cable zapping): what enigma2 set on the currently open tuner descriptor to avoid resending
+	   on every tune: delivery system (SYS_DVBC_ANNEX_A, SYS_DVBT, SYS_DVBT2; -1 = unknown) and antenna power
+	   disabled ("off" written to active_antenna_power). Checked on open, on close, and on driver reject. The
+	   system cannot be changed by another process while the descriptor is open (dvb-core allows only one
+	   writable descriptor per tuner and rejects FE_SET_PROPERTY on read-only ones); the antenna file is written
+	   only by setVoltage in the image. */
 	int m_hds_sistem_pus;
 	bool m_hds_antena_oprita;
-	/* HDSatelit: memoria citirilor starii (lib/dvb/hdscitirifrontend.h): o citire a fiecarei valori pe secunda, impartita
-	   de toti cititorii; direct = fara memorie (bucla SEC, timeout()) */
+	/* HDSatelit: status read cache (lib/dvb/hdscitirifrontend.h): one read per value per second, shared across
+	   all readers; direct = uncached (SEC loop, timeout()) */
 	hdscitiri::Memorie m_hds_citiri;
-	/* XBS8: de unde a venit calitatea si contoarele erorilor cand driverul da numai statistici DVBv5
+	/* XBS8: source of quality and error counters when driver provides only DVBv5 statistics
 	   (lib/dvb/hdsstatdvb5.h) */
 	hdsstat::Stare m_hds_stat;
 	hdscitiri::Asincron<hdsstat::Stare> m_hds_citiri_fundal;
@@ -178,19 +192,26 @@ private:
 	int tuneLoopInt();
 	void setFrontend(bool recvEvents=true);
 	void hdsComandaTuner(bool recvEvents);
-	/* HDSatelit (0.7.4, viteza zap): pasii secventei SEC care nu asteapta, rulati pe loc din tune() (frontend.cpp) */
+	/* HDSatelit (0.7.4, zap speed): non-waiting SEC sequence steps executed immediately from tune() (frontend.cpp) */
 	void hdsSecPeLoc();
-	/* HDSatelit (0.7.4, scanarea): la o acordare a cautarii (motivul "scanare") pe satelit cu asteptarea de 5 s, dupa
-	   HDS_SCAN_VERIFICARE_MS fara semnal prins se citeste starea; fara semnal si fara purtatoare, acordarea se da pierduta
-	   atunci (timeout()), nu dupa 5 s (frontend.cpp, hdsScanVerifica) */
+	void hdsRunStartupSwitch();
+	/* HDSatelit (0.7.4, scan): during scan tuning (reason "scan") on satellite with 5 s timeout, status is read
+	   after HDS_SCAN_VERIFICARE_MS without lock; if no signal and no carrier, tuning is timed out immediately (timeout())
+	   instead of waiting 5 s (frontend.cpp, hdsScanVerifica) */
 	enum { HDS_SCAN_VERIFICARE_MS = 3000 };
 	bool m_hds_e_scanare;
 	ePtr<eTimer> m_hds_scan_verificare;
 	void hdsScanVerifica();
-	/* HDSatelit (0.8.0): o comanda refuzata de driver (FE_SET_PROPERTY / FE_SET_FRONTEND) sau o prindere departe de
-	   frecventa ceruta (lib/dvb/hdsscanreguli.h): pana la comanda urmatoare (setFrontend) nicio prindere nu se ia in seama,
-	   evenimentele tunerului se citesc si se arunca, iar acordarea cade cand secventa SEC si-a terminat pasii (m_timeout la
-	   0 ms). */
+	// The scan timer is idle after lock. Reuse it for one satellite status check.
+	unsigned m_hds_loss_event = 0, m_hds_loss_status = 0;
+	hdsjurnal::Frana m_hds_loss_log{30000};
+	bool hdsDeferLoss(unsigned event, unsigned status);
+	void hdsVerifyFrontend();
+	void hdsLostLock();
+	/* HDSatelit (0.8.0): command rejected by driver (FE_SET_PROPERTY / FE_SET_FRONTEND) or lock far from
+	   requested frequency (lib/dvb/hdsscanreguli.h): no locks are accepted until the next command (setFrontend), tuner
+	   events are read and discarded, and tuning fails when the SEC sequence finishes its steps (m_timeout set to 0
+	   ms). */
 	bool m_hds_fara_prindere;
 	void hdsComandaRefuzata();
 	void hdsCadeLaSfarsitulSecventei();
@@ -199,8 +220,8 @@ private:
 	RESULT switchDeliverySystem(int type, bool t2 = false);
 	static int PriorityOrder;
 public:
-		/* devicename: dispozitivul deschis in locul /dev/dvb/adapter<adap>/frontend<fe> (puntea vtuner: frontend-ul virtual
-		   al placii se acordeaza prin tunerul USB adevarat, lib/dvb/hdsvtuner.cpp); NULL = cel obisnuit */
+		/* devicename: device opened instead of /dev/dvb/adapter<adap>/frontend<fe> (vtuner bridge: board
+		   virtual frontend tunes via real USB tuner, lib/dvb/hdsvtuner.cpp); NULL = default */
 	eDVBFrontend(int adap, int fe, int &ok, bool simulate=false, eDVBFrontend *simulate_fe=NULL, const char *devicename=NULL);
 	virtual ~eDVBFrontend();
 
@@ -221,21 +242,33 @@ public:
 	RESULT setTone(int tone);
 	RESULT setVoltage(int voltage);
 	RESULT sendDiseqc(const eDVBDiseqcCommand &diseqc);
-	/* HDSatelit (urma motorului): trimiterea cu acordarea care a pus-o (secventa SEC) sau 0 (trimitere directa) */
+	/* HDSatelit (motor trace): send tied to the tuning that queued it (SEC sequence) or 0 (direct send) */
 	RESULT hdsSendDiseqc(const eDVBDiseqcCommand &diseqc, const hdsurma::Acordare *acordare);
 	hdsurma::Acordare &hdsAcordare() { return m_hds_acordare; }
 	const TimpiZap &hdsTimpiZap() const { return m_hds_timpi_zap; }
 	bool hdsComandaAcceptata() const { return !m_hds_fara_prindere; }
 	int m_hds_reincercare_s = 0;
+	bool m_hds_direct_retry = false;
+	// Allow time for a motor move, but never carry a raw session over to an unrelated late tune.
+	long long m_hds_raw_until = 0;
+	void hdsRawReleased(long long now) { m_hds_raw_until = now + 120000; }
+	bool hdsTakeRawRelease(long long now)
+	{
+		const bool recent = m_hds_raw_until > now;
+		m_hds_raw_until = 0;
+		return recent;
+	}
 	RESULT hdsReiaScanarea(const iDVBFrontendParameters &parametri);
 	bool hdsPlsRootNativ(const eDVBFrontendParametersSatellite &sat) const;
-	/* HDSatelit (0.7.4, viteza zap): false cand exista /tmp/hds-zap-vechi; atunci zap-ul merge ca in 0.7.3 (secventa SEC
-	   numai prin ceas, PMT-ul numai dupa PAT). Pentru masurarea inainte/dupa pe aceeasi imagine; fisierul nu-l pune nimeni
-	   din imagine. */
+	/* tuner that locks a 16/32APSK carrier only when the right modulation is requested (hdsms::apskCereS2x) */
+	bool hdsApskCuS2x() const;
+	/* HDSatelit (0.7.4, zap speed): false when /tmp/hds-zap-vechi exists; zapping then behaves as in 0.7.3 (SEC sequence strictly
+	   timer-driven, PMT only after PAT). Used for before/after benchmarking on the same image; file is never created by the
+	   image itself. */
 	static bool hdsZapRapid();
-	/* HDSatelit: acordul de acum din nou, pe ultima acordare reusita de satelit (oparm.sat), ca
-	   reacordarea nucleului dupa pierderea semnalului; `motiv` intra in urma motorului. hdsPoateReacorda: tunerul e
-	   deschis si ultima lui acordare e pe `orbital`. hdsReacordeaza: 0 = acordat, -2 = nu se poate, altfel codul tune() */
+	/* HDSatelit: retune current parameters using last successful satellite tuning (oparm.sat),
+	   like kernel retune on signal loss; `motiv` enters motor trace. hdsPoateReacorda: tuner is open and its
+	   last tuning matches `orbital`. hdsReacordeaza: 0 = tuned, -2 = cannot retune, otherwise tune() status code */
 	bool hdsPoateReacorda(int orbital);
 	int hdsReacordeaza(int orbital, const char *motiv);
 	RESULT sendToneburst(int burst);

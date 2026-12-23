@@ -1,32 +1,32 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Culegerea canal cu canal: trecerea prin toate serviciile din lamedb (TV si radio), pornite pe rand, ca culegerea la
-vizionare (Components/HdsCulegereCanale.py) sa noteze in baza unica tot ce se afla numai cand canalul chiar ruleaza:
-imaginea (latime, inaltime, progresiv, cadre, codec), accesul (CAID-uri, PID-uri ECM), PID-urile si pistele.
-Pe ecran si in web numele e „Scanare detaliată”; in cod ramane culegerea (fisierele, clasele, cheile, starea,
-CHEIE_PAZNIC), ca setarile si reluarea sa nu se strice.
+"""Channel-by-channel collection: passing through all services in lamedb (TV and radio), started one by one, so that collection
+during viewing (Components/HdsCulegereCanale.py) notes in the unique base everything that is found only when the channel is
+actually running: image (width, height, progressive, frames, codec), access (CAIDs, ECM PIDs), PIDs, and tracks.
+On screen and in web the name is "Detailed scan"; in code it remains collection (files, classes, keys, state,
+CHEIE_PAZNIC), so that settings and resumption do not break.
 
-CE FACE MODULUL (in baza noteaza culegerea obisnuita, cu pragul si bugetul ei de scrieri; trecerea cere o singura
-scriere, la sfarsit, ca „Actualizează pistele”):
-  planul      serviciile de satelit din lamedb (HdsIndexCanale.citeste_lamedb: aceleasi excluderi ca lista de cautare,
-              fara serviciile ascunse si purtatoarele T2-MI / ETI), alese dupa pozitie (toate sau una) si acces (toate
-              sau numai FTA), in ordinea pozitiei si a transponderului: de la pozitia de acum spre capatul mai apropiat
-              al arcului, apoi spre celalalt (antena trece o singura data prin fiecare pozitie); pe transponder intai
-              TV, apoi radio, dupa SID. Fluxurile (DAB+ si DVB-T2 prin releu, internet) nu sunt in lamedb si nu intra.
-  necunoscute  canalele carora baza nu le stie PMT-ul si accesul, iar la TV imaginea (inaltimea, sau numai codecul la
-              un canal criptat); filtrul se face o data, la pornire, din randurile bazei.
-  judecata    cand canalul e gata (judeca_note, dupa notele culegerii; judeca_vazut, dupa ce se vede din afara, pentru
-              programul de noapte al imaginilor fara acest modul), cu termen pe canal si rabdare pentru motor;
-              „fara semnal” sare tot transponderul.
-  reluarea    starea (cheia urmatorului canal, numaratorile, transponderele fara semnal, mediile) intr-un fisier mic,
-              scris rar si atomic; o trecere oprita continua de la acelasi canal cu aceleasi alegeri si acelasi lamedb.
-  estimarea   secundele ramase: canalele ramase pe fel (mediile masurate in trecere) si mutarile motorului (modelul
-              lui Components/HdsMotorViteza.py: T = t0 + grade / viteza).
-  textele     aceleasi pentru ecran (Screens/HdsCulegereTotala.py) si pagina web (HdsWebControl/culegere_canale_web.py).
+WHAT THE MODULE DOES (in the base it notes the usual collection, with its threshold and write budget; the pass requires
+a single write, at the end, like "Update tracks"):
+  plan satellite services from lamedb (HdsIndexCanale.citeste_lamedb: same exclusions as the search list, without hidden
+              services and T2-MI / ETI carriers), chosen by position (all or one) and access (all or only FTA), in the
+              order of position and transponder: from the current position towards the closer end of the arc, then towards
+              the other (the antenna passes through each position only once); on transponder first TV, then radio, by
+              SID. Streams (DAB+ and DVB-T2 via relay, internet) are not in lamedb and do not enter. unknowns channels
+  whose PMT and access the base does not know, and for TV the image (height, or only the codec for an encrypted channel);
+              the filter is done once, at boot, from the base rows. judgment when the channel
+  is ready (judeca_note, after collection notes; judeca_vazut, after what is seen from outside, for the night program of
+              images without this module), with a term on the channel and patience for the motor; "no signal"
+              skips the whole transponder. resumption
+  the state (next channel key, counters, transponders without signal, averages) in a small file, written rarely and
+              atomically; a stopped pass continues from the same channel with the same choices and the same lamedb.
+  estimation remaining seconds: channels remaining per slice (averages measured in the pass) and motor moves (the model
+              of Components/HdsMotorViteza.py: T = t0 + degrees / speed).
+  texts same for screen (Screens/HdsCulegereTotala.py) and web page (HdsWebControl/culegere_canale_web.py).
 
-Partea de sus e curata (fara enigma): se probeaza pe PC
-si o foloseste si programul de noapte pornit separat pe receptor. Trecerea pe receptor
-(Trecere, cu eTimer, navigatia, ascultatorul de taste) e mai jos, cu importuri tarzii.
+The top part is clean (no enigma): it is tested on PC
+and also used by the night program started separately on the receiver. The pass on the
+receiver (Pass, with eTimer, navigation, key listener) is lower, with late imports.
 """
 
 from __future__ import absolute_import
@@ -43,34 +43,34 @@ except ImportError:
 try:
 	from Components import HdsIndexCanale as X
 	from Components import HdsBazaCanale as B
-except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+except ImportError:  # on PC, in tests, Components is actually the module folder.
 	import HdsIndexCanale as X
 	import HdsBazaCanale as B
 
-# timpii culegerii la vizionare (Components/HdsCulegereCanale.py: LINISTE_MS, VIDEO_MS, VIDEO_PORNIRE_MS)
+# collection times during viewing (Components/HdsCulegereCanale.py: LINISTE_MS, VIDEO_MS, VIDEO_PORNIRE_MS)
 LINISTE_S = 2.5
 VIDEO_S = 1.5
 VIDEO_PORNIRE_S = 6.0
-# peste timpii culegerii: nota cade la capatul lor, pe firul enigma2, dupa alte evenimente
+# over collection times: note falls at their end, on the enigma2 thread, after other events.
 MARJA_S = 1.0
 
-# termenele pe canal, de la pornirea lui (plus rabdarea pentru motor)
-TERMEN_ZAP_S = 4.0          # referinta redata nu e cea ceruta (programul de noapte): canalul n-a pornit
-TERMEN_PMT_S = 12.0         # fara PMT: fara semnal (sau fara serviciu pe transponder, cand semnalul e prins)
-SEMNAL_MIN_S = 5.0          # „fara semnal” spus de imagine se crede abia dupa atat (acordarea normala ia sub o secunda)
-TERMEN_IMAGINE_S = 10.0     # TV liber fara niciun cadru la atatea secunde dupa PMT: fara imagine
+# channel deadlines, from its startup (plus motor patience).
+TERMEN_ZAP_S = 4.0          # played reference is not the requested one (night program): channel did not start.
+TERMEN_PMT_S = 12.0         # no PMT: no signal (or no service on transponder, when signal is caught).
+SEMNAL_MIN_S = 5.0          # "no signal" reported by the image is believed only after this long (normal tuning takes under a second).
+TERMEN_IMAGINE_S = 10.0     # Free TV without any frame at this many seconds after PMT: no image.
 MOTOR_MARJA_S = 10.0
 MOTOR_MAX_S = 120.0
 
-# mediile de pornire (secunde pe canal), inlocuite de cele masurate in trecere
+# startup averages (seconds per channel), replaced by those measured in the pass.
 MEDIE_TV_S = 8.0
 MEDIE_RADIO_S = 5.0
 PONDERE_MEDIE = 0.1
-# modelul motorului cand nu e niciun fisier (aceleasi presupuneri ca HdsMotorViteza)
+# motor model when there is no file (same assumptions as HdsMotorViteza).
 MOTOR_T0_S = 2.0
 MOTOR_VITEZA = 1.2
 
-# starea: scrisa rar (atomic), la cel mult atatea canale sau secunde, si la oprire
+# state: written rarely (atomically), at most every this many channels or seconds, and on shutdown.
 CALE_STARE = "/etc/enigma2/hds-culegere-canale.json"
 FEL_STARE = "hds-culegere-canale"
 SCRIERE_CANALE = 100
@@ -79,17 +79,17 @@ MAX_STARE = 256 * 1024
 MAX_TP_FARA_SEMNAL = 4000
 MAX_LAMEDB = 32 * 1024 * 1024
 
-# rezultatele unui canal
-CULES = "cules"                 # tot ce se poate nota (imaginea la TV)
-CRIPTAT = "criptat"             # canal criptat nedecodat: accesul si codecul
-FARA_IMAGINE = "fara_imagine"   # TV liber fara cadre (canal de date, imagine oprita)
-FARA_SEMNAL = "fara_semnal"     # transponderul nu se prinde; restul canalelor de pe el se sar
-FARA_DATE = "fara_date"         # semnal prins, dar serviciul nu e pe transponder (PMT lipsa)
-REFUZAT = "refuzat"             # canalul nu a pornit (de ex. control parental)
-SARIT = "sarit"                 # sarit fara pornire (protejat, sau transponder fara semnal)
+# results of a channel.
+CULES = "cules"                 # everything that can be noted (image for TV).
+CRIPTAT = "criptat"             # encrypted channel not decoded: access and codec.
+FARA_IMAGINE = "fara_imagine"   # Free TV without frames (data channel, image stopped).
+FARA_SEMNAL = "fara_semnal"     # transponder not caught; remaining channels on it are skipped.
+FARA_DATE = "fara_date"         # signal caught, but service is not on transponder (PMT missing).
+REFUZAT = "refuzat"             # channel did not start (e.g., parental control).
+SARIT = "sarit"                 # skipped without starting (protected, or transponder without signal).
 REZULTATE = (CULES, CRIPTAT, FARA_IMAGINE, FARA_SEMNAL, FARA_DATE, REFUZAT, SARIT)
 
-# de ce s-a oprit trecerea
+# why the pass stopped.
 GATA = "gata"
 OPRIT_TASTA = "tasta"
 OPRIT_CERUT = "cerut"
@@ -101,7 +101,7 @@ OPRIT_EROARE = "eroare"
 
 
 def _(text):
-	"""Traducerea imaginii (builtins._); pe PC si in programul de noapte, textul asa cum e."""
+	"""Image translation (builtins._); on PC and in the night program, text as is."""
 	try:
 		import builtins
 		f = builtins.__dict__.get("_")
@@ -113,7 +113,7 @@ def _(text):
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textul se traduce la afisare."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: text is translated on display."""
 	return text
 
 
@@ -125,10 +125,10 @@ def _monoton():
 	return getattr(time, "monotonic", time.time)()
 
 
-# ---------------------------------------------------------------- serviciile din lamedb
+# ---------------------------------------------------------------- services from lamedb
 
 class Serviciu(object):
-	"""Un serviciu de satelit din lamedb, cu ce trebuie planului."""
+	"""A satellite service from lamedb, with what the plan needs."""
 	__slots__ = ("ref", "cheie", "nume", "radio", "poz", "tp", "sid", "frecventa", "pol", "criptat")
 
 	def __init__(self, ref, cheie, nume, radio, poz, tp, sid, frecventa=0, pol=0, criptat=False):
@@ -148,8 +148,8 @@ class Serviciu(object):
 
 
 def frecvente_lamedb(text):
-	"""{(ns, tsid, onid): (frecventa kHz, polarizare)} pentru transponderele de satelit din lamedb (formatul 4 sau 5:
-	„s frecventa:sr:pol:fec:pozitie:...”). Un rand care nu se intelege se sare."""
+	"""{(ns, tsid, onid): (frequency kHz, polarization)} for satellite transponders from lamedb (format 4 or 5: "s
+	frequency:sr:pol:fec:position:..."). A row that is not understood is skipped."""
 	rez = {}
 	randuri = text.split("\n")
 	n = len(randuri)
@@ -176,7 +176,7 @@ def frecvente_lamedb(text):
 
 
 def servicii_din_lamedb(text):
-	"""Textul lamedb -> [Serviciu] de satelit (TV si radio), fara cele ascunse si fara purtatoarele de fluxuri."""
+	"""lamedb text -> [Service] satellite (TV and radio), without hidden ones and without stream carriers."""
 	frecvente = frecvente_lamedb(text)
 	rez = []
 	for c in X.citeste_lamedb(text):
@@ -193,7 +193,7 @@ def servicii_din_lamedb(text):
 
 
 def citeste_lamedb(cale=None):
-	"""(text, semnatura [mtime, marime]) al lamedb-ului, sau ("", None)."""
+	"""(text, signature [mtime, size]) of lamedb, or ("", None)."""
 	cale = cale or os.path.join(X.DIRECTOR, "lamedb")
 	try:
 		st = os.stat(cale)
@@ -204,15 +204,15 @@ def citeste_lamedb(cale=None):
 	return text, [int(st.st_mtime), int(st.st_size)]
 
 
-# ---------------------------------------------------------------- alegerea si ordinea
+# ---------------------------------------------------------------- selection and order
 
 def grade_semnate(poz):
-	"""Pozitia orbitala (zecimi, 0-3599) -> zecimi cu semn, est pozitiv (30,0W = -300)."""
+	"""Orbital position (tenths, 0-3599) -> signed tenths, east positive (30.0W = -300)."""
 	return poz if poz <= 1800 else poz - 3600
 
 
 def pozitii(servicii):
-	"""[(pozitie, canale)] de la vest la est."""
+	"""[(position, channels)] from west to east."""
 	numar = {}
 	for s in servicii:
 		numar[s.poz] = numar.get(s.poz, 0) + 1
@@ -220,13 +220,13 @@ def pozitii(servicii):
 
 
 def alege(servicii, pozitie=None, numai_fta=False):
-	"""Serviciile unei pozitii (None = toate) si, la cerere, numai cele fara CAID-uri in lamedb."""
+	"""Services of a position (None = all) and, on request, only those without CAIDs in lamedb."""
 	return [s for s in servicii if (pozitie is None or s.poz == pozitie) and not (numai_fta and s.criptat)]
 
 
 def ordinea_pozitiilor(pozitii_, poz_start=None):
-	"""Pozitiile in ordinea trecerii: de la cea de acum spre capatul mai apropiat al arcului, apoi spre celalalt.
-	Drumul antenei e (distanta pana la capatul apropiat) + (lungimea arcului), cel mai scurt care trece prin toate."""
+	"""Positions in order of pass: from the current one toward the closer end of the arc, then toward the
+	other. Antenna path is (distance to closer end) + (arc length), the shortest that passes through all."""
 	sortate = sorted(set(pozitii_), key=grade_semnate)
 	if not sortate or poz_start is None:
 		return sortate
@@ -238,23 +238,23 @@ def ordinea_pozitiilor(pozitii_, poz_start=None):
 		return vest + est
 	if s0 - grade_semnate(vest[-1]) <= grade_semnate(est[-1]) - s0:
 		return vest + est
-	# capatul de est e mai aproape: intai spre est (pozitia de acum, daca are canale, ramane prima)
+	# east end is closer: first toward east (current position, if it has channels, remains first).
 	acum = [p for p in vest if p == poz_start]
 	return acum + est + [p for p in vest if p != poz_start]
 
 
 def ordoneaza(servicii, poz_start=None):
-	"""Planul: pozitiile in ordinea trecerii, apoi transponderele dupa frecventa si polarizare, apoi TV inaintea
-	radioului, dupa SID."""
+	"""Plan: positions in order of pass, then transponders by frequency and polarization, then TV before
+	radio, by SID."""
 	rang = dict((p, i) for i, p in enumerate(ordinea_pozitiilor([s.poz for s in servicii], poz_start)))
 	return sorted(servicii, key=lambda s: (rang.get(s.poz, 0), s.frecventa, s.pol, s.tp, s.radio, s.sid))
 
 
-# ---------------------------------------------------------------- ce stie baza
+# ---------------------------------------------------------------- what the database knows
 
 def cunoscut(rec, radio):
-	"""Baza stie tot ce poate aduce o vizionare: PMT-ul si accesul; la TV si imaginea (inaltimea, sau numai codecul la un
-	canal criptat). rec = randul desfacut al bazei (HdsBazaCanale.BazaCanale.cauta) sau None."""
+	"""Database knows everything a viewing can bring: PMT and access; for TV also the image (height, or only the codec for an
+	encrypted channel). rec = unpacked database row (HdsBazaCanale.BazaCanale.search) or None."""
 	if not rec:
 		return False
 	pmt = B.valoare_grupa(rec, "pmt")
@@ -272,7 +272,7 @@ def cunoscut(rec, radio):
 
 
 def criptat_in_baza(baza, cheie):
-	"""Baza a notat canalul ca criptat (grupa ca, primul camp 1)."""
+	"""Database noted the channel as encrypted (ca group, first field 1)."""
 	try:
 		ca = B.valoare_grupa(baza.cauta(cheie), "ca")
 	except Exception:
@@ -281,8 +281,8 @@ def criptat_in_baza(baza, cheie):
 
 
 def necunoscute(baza, servicii):
-	"""Serviciile pe care baza nu le stie (cunoscut). Randurile se desfac numai pentru cheile care au textul grupelor
-	cerute (chei_cu, alegere larga, fara desfacere): restul sunt necunoscute fara nicio citire."""
+	"""Services that the base does not know (known). Rows are unpacked only for keys that have the text of the requested
+	groups (chei_cu, wide choice, without unpacking): the rest are unknown without any reading."""
 	cu_pmt = set(baza.chei_cu(("pmt",)))
 	rez = []
 	for s in servicii:
@@ -294,29 +294,29 @@ def necunoscute(baza, servicii):
 	return rez
 
 
-# ---------------------------------------------------------------- judecata pe canal
+# ---------------------------------------------------------------- judgment on channel
 
 class Observatie(object):
-	"""Ce se stie despre canalul pornit acum. Timpii sunt ai ceasului monoton al trecerii."""
+	"""What is known about the channel currently started. Times are of the pass's monotonic clock."""
 	__slots__ = ("t0", "radio", "rabdare", "t_ref", "t_pmt", "criptat", "t_imagine", "inaltime", "fara_semnal",
 		"vd_notat", "vd_inaltime")
 
 	def __init__(self, t0, radio, rabdare=0.0):
 		self.t0 = t0
 		self.radio = radio
-		self.rabdare = rabdare      # secundele in plus pentru o mutare a motorului
-		self.t_ref = None           # cand canalul redat a devenit cel cerut
-		self.t_pmt = None           # cand s-a vazut PMT-ul (sau nota culegerii)
-		self.criptat = None         # True / False / None (nu se stie)
-		self.t_imagine = None       # cand imaginea a inceput sa curga (cadre noi)
+		self.rabdare = rabdare      # extra seconds for a motor move.
+		self.t_ref = None           # when the played channel became the requested one.
+		self.t_pmt = None           # when the PMT was seen (or collection note).
+		self.criptat = None         # True / False / None (unknown).
+		self.t_imagine = None       # when the image started flowing (new frames).
 		self.inaltime = 0
-		self.fara_semnal = None     # True / False / None: ce spune imaginea despre semnal
-		self.vd_notat = False       # nota culegerii pe grupa vd (orice valoare)
-		self.vd_inaltime = 0        # inaltimea din nota vd
+		self.fara_semnal = None     # True / False / None: what the image says about the signal.
+		self.vd_notat = False       # collection note on vd group (any value).
+		self.vd_inaltime = 0        # height from vd note.
 
 
 def _fara_pmt(o, acum):
-	"""Judecata cat PMT-ul lipseste: fara semnal, fara date sau inca nimic."""
+	"""Judgment while PMT is missing: no signal, no data or nothing yet."""
 	trecut = acum - o.t0
 	if o.fara_semnal and trecut >= SEMNAL_MIN_S + o.rabdare:
 		return FARA_SEMNAL
@@ -326,17 +326,17 @@ def _fara_pmt(o, acum):
 
 
 def judeca_note(o, acum, asteapta_imagine=True):
-	"""Pe receptor, dupa notele culegerii pe cheia canalului (HdsCulegereCanale.asculta): None = inca nu. PMT-ul si
-	accesul se noteaza impreuna; imaginea in nota vd. Criptat nedecodat: culegerea noteaza codecul la VIDEO_PORNIRE_S
-	dupa pornire sau, cand baza stie deja inaltimea, nimic; deci gata la nota vd sau dupa acel timp. asteapta_imagine=
-	False (decodorul nu a dat imagine pe niciun canal liber): un TV liber se judeca precum unul criptat."""
+	"""On the receiver, after collection notes on the channel key (HdsCulegereCanale.listen): None = not yet. PMT and
+	access are noted together; image in vd note. Encrypted undecoded: collection notes the codec at VIDEO_PORNIRE_S after
+	startup or, when the base already knows the height, nothing; so ready at vd note or after that time. asteapta_imagine=
+	False (decoder did not give image on any free channel): a free TV is judged like an encrypted one."""
 	if o.t_pmt is None:
 		return _fara_pmt(o, acum)
 	if o.radio:
 		return CULES
 	if o.vd_inaltime > 0:
 		return CULES
-	# dupa PMT antena a ajuns: rabdarea motorului nu mai conteaza
+	# after PMT antenna arrived: motor patience no longer matters.
 	if o.criptat or not asteapta_imagine:
 		if o.vd_notat or acum - o.t0 >= VIDEO_PORNIRE_S + MARJA_S:
 			return CRIPTAT if o.criptat else FARA_IMAGINE
@@ -347,11 +347,11 @@ def judeca_note(o, acum, asteapta_imagine=True):
 
 
 def judeca_vazut(o, acum, imagine_min_s=0.0, asteapta_imagine=True):
-	"""Din afara imaginii (programul de noapte): culegerea noteaza la timpii ei, deci se asteapta timpii plus MARJA_S
-	dupa semnele vazute. PMT-ul nu se vede din afara (pistele si accesul vin intai din memoria canalului): t_pmt e
-	prinderea semnalului plus o repetitie a PMT-ului, pusa de apelant. Cadrele noi = imagine; CAID-urile = criptat.
-	imagine_min_s: cel mai devreme dupa pornire pentru o imagine. asteapta_imagine=False (decodorul nu da imagine pe
-	niciun canal): un TV liber se judeca precum unul criptat, la VIDEO_PORNIRE_S, cand culegerea noteaza codecul."""
+	"""From outside the image (night program): collection notes at its own times, so it waits for the times plus MARJA_S
+	after the signs seen. PMT is not seen from outside (tracks and access come first from the channel memory): t_pmt
+	is signal capture plus a repetition of the PMT, placed by the caller. New frames = image; CAIDs = encrypted.
+	imagine_min_s: earliest after startup for an image. asteapta_imagine=False (decoder does not give image on any
+	channel): a free TV is judged like an encrypted one, at VIDEO_PORNIRE_S, when collection notes the codec."""
 	trecut = acum - o.t0
 	if o.t_ref is None:
 		return REFUZAT if trecut >= TERMEN_ZAP_S else None
@@ -374,10 +374,10 @@ def judeca_vazut(o, acum, imagine_min_s=0.0, asteapta_imagine=True):
 	return None
 
 
-# ---------------------------------------------------------------- motorul si estimarea
+# ---------------------------------------------------------------- engine and estimation
 
 def model_motor(esantioane=None):
-	"""Modelul timpului unei mutari {t0, viteza} din mutarile masurate (HdsMotorViteza.potriveste), sau presupunerile."""
+	"""Move time model {t0, speed} from measured moves (HdsMotorViteza.fit), or assumptions."""
 	if esantioane:
 		try:
 			try:
@@ -393,7 +393,7 @@ def model_motor(esantioane=None):
 
 
 def secunde_mutare(de_la, la, model=None):
-	"""Cat ia mutarea antenei intre doua pozitii (zecimi): t0 + grade / viteza; 0 pe aceeasi pozitie."""
+	"""How long antenna move takes between two positions (tenths): t0 + degrees / speed; 0 on the same position."""
 	if de_la is None or la is None or de_la == la:
 		return 0.0
 	model = model or model_motor()
@@ -402,17 +402,17 @@ def secunde_mutare(de_la, la, model=None):
 
 
 def rabdare_motor(de_la, la, motor, model=None):
-	"""Secundele in plus pe primul canal de pe alta pozitie (mutarea prezisa plus o marja, cel mult MOTOR_MAX_S)."""
+	"""Extra seconds on the first channel of another position (predicted move plus a margin, at most MOTOR_MAX_S)."""
 	if not motor or de_la == la:
 		return 0.0
 	if de_la is None:
-		# pozitia de plecare nu se stie: cel mult un drum de la un capat la altul
+		# starting position is unknown: at most a path from one end to the other.
 		return MOTOR_MAX_S / 2
 	return min(MOTOR_MAX_S, secunde_mutare(de_la, la, model) + MOTOR_MARJA_S)
 
 
 def secunde_ramase(servicii, medii=None, motor=False, model=None, poz_acum=None):
-	"""Estimarea pentru serviciile ramase (in ordinea planului): mediile pe fel si mutarile motorului."""
+	"""Estimation for remaining services (in plan order): averages by type and motor moves."""
 	medii = medii or {}
 	tv = float(medii.get("tv") or MEDIE_TV_S)
 	radio = float(medii.get("radio") or MEDIE_RADIO_S)
@@ -427,14 +427,14 @@ def secunde_ramase(servicii, medii=None, motor=False, model=None, poz_acum=None)
 
 
 def actualizeaza_media(medii, radio, secunde):
-	"""Media pe fel, cu pondere pe ultimele canale (fara mutarile motorului)."""
+	"""Average by type, weighted on last channels (without motor moves)."""
 	cheie = "radio" if radio else "tv"
 	vechi = medii.get(cheie)
 	medii[cheie] = secunde if vechi is None else vechi + PONDERE_MEDIE * (secunde - vechi)
 	return medii
 
 
-# ---------------------------------------------------------------- textele (ecranul si pagina web)
+# ---------------------------------------------------------------- texts (screen and web page)
 
 TITLU = N_("Scanare detaliată")
 DESCRIERE = N_("Receptorul pornește pe rând fiecare canal din listă și notează ce se află numai când canalul chiar "
@@ -488,7 +488,7 @@ T_OPRIT_WEB = N_("Oprită. Receptorul revine la canalul de dinainte.")
 
 
 def text_durata(secunde):
-	"""„45 de minute”, „3 ore și 20 de minute”; sub un minut, „un minut”."""
+	""""45 minutes", "3 hours and 20 minutes"; under a minute, "one minute"."""
 	m = int(round(max(0.0, secunde) / 60.0))
 	if m <= 1:
 		return _("un minut")
@@ -502,7 +502,7 @@ def text_durata(secunde):
 
 
 def text_plan(servicii, secunde, motor=False):
-	"""Ce se culege si cat ia, pentru ecran si web."""
+	"""What is collected and how long it takes, for screen and web."""
 	if not servicii:
 		return _(T_NIMIC)
 	text = _(T_PLAN) % (X.text_numar(len(servicii)), text_durata(secunde))
@@ -517,7 +517,7 @@ def text_plan(servicii, secunde, motor=False):
 
 
 def texte_mers(stare):
-	"""(randul canalului, randul detaliilor) cat merge trecerea: aceleasi pe televizor si in web."""
+	"""(channel row, details row) while pass is running: same on TV and in web."""
 	if stare.get("rotire"):
 		linie = _(T_ROTIRE) % stare.get("pozitie", u"")
 	else:
@@ -530,7 +530,7 @@ def texte_mers(stare):
 
 
 def text_rezultat(stare):
-	"""Sfarsitul unei treceri: ce s-a oprit si numaratorile."""
+	"""End of a pass: what stopped and counters."""
 	n = stare.get("numar") or {}
 	randuri = []
 	motiv = stare.get("motiv")
@@ -545,7 +545,7 @@ def text_rezultat(stare):
 	return u"\n".join(randuri)
 
 
-# ---------------------------------------------------------------- starea (reluarea)
+# ---------------------------------------------------------------- status (resumption)
 
 def stare_goala(optiuni, semn, poz_start):
 	return {"fel": FEL_STARE, "v": 1, "optiuni": dict(optiuni), "semn": semn, "poz_start": poz_start,
@@ -554,7 +554,7 @@ def stare_goala(optiuni, semn, poz_start):
 
 
 def citeste_stare(cale=None):
-	"""Starea scrisa, sau None (lipsa, stricata, alt fel)."""
+	"""State written, or None (missing, broken, other type)."""
 	cale = cale or CALE_STARE
 	try:
 		with open(cale, "rb") as f:
@@ -573,7 +573,7 @@ def citeste_stare(cale=None):
 
 
 def scrie_stare(d, cale=None):
-	"""Atomic: .nou, fsync, os.replace. Nu arunca; -> True daca s-a scris."""
+	"""Atomic: .new, fsync, os.replace. Do not discard; -> True if written."""
 	cale = cale or CALE_STARE
 	nou = cale + ".nou"
 	try:
@@ -598,20 +598,20 @@ def scrie_stare(d, cale=None):
 
 
 def se_poate_relua(stare, optiuni, semn):
-	"""Aceleasi alegeri, acelasi lamedb si o trecere neterminata: oprita (motivul scris) sau intrerupta fara sa apuce
-	sa scrie motivul (curentul, repornirea interfetei, kill -9: starea scrisa pe drum are motiv None)."""
+	"""Same choices, same lamedb and an unfinished pass: stopped (reason written) or interrupted without managing to
+	write the reason (power, interface restart, kill -9: state written on the way has reason None)."""
 	return bool(stare) and stare.get("optiuni") == dict(optiuni) and stare.get("semn") == semn and \
 		bool(stare.get("urmatorul")) and stare.get("motiv") != GATA
 
 
 def plan_complet(servicii_toate, optiuni, poz_start=None, baza=None, stare=None):
-	"""{"rest": planul ramas, "i0": indexul primului canal in planul intreg, "total", "intreg"}. Planul intreg e ordinea
-	tuturor serviciilor alese; o reluare porneste de la cheia `urmatorul` a starii. Filtrul necunoscutelor si
-	transponderele fara semnal ale reluarii se aplica numai restului."""
+	"""{"rest": remaining plan, "i0": index of the first channel in the whole plan, "total", "whole"}. The whole plan is the
+	order of all chosen services; a resumption starts from the `urmatorul` key of the state. The unknown filter and
+	transponders without signal of the resumption apply only to the rest."""
 	alese = alege(servicii_toate, optiuni.get("pozitie"), bool(optiuni.get("fta")))
 	if optiuni.get("fta") and baza is not None:
-		# lamedb tine CAID-urile numai cand scanarea le-a vazut in SDT; accesul notat in baza le completeaza (randurile
-		# fara grupa ca nu se desfac)
+		# lamedb keeps CAIDs only when scanning saw them in SDT; access noted in database completes them (rows without
+		# ca group are not unpacked).
 		cu_ca = set(baza.chei_cu(("ca",)))
 		alese = [s for s in alese if s.cheie not in cu_ca or not criptat_in_baza(baza, s.cheie)]
 	intreg = ordoneaza(alese, poz_start)
@@ -632,20 +632,20 @@ def plan_complet(servicii_toate, optiuni, poz_start=None, baza=None, stare=None)
 
 
 def plan(servicii_toate, optiuni, poz_start=None, baza=None, stare=None):
-	"""(planul ramas, i0, totalul planului intreg), ca plan_complet."""
+	"""(remaining plan, i0, total of the entire plan), as plan_complet."""
 	p = plan_complet(servicii_toate, optiuni, poz_start, baza, stare)
 	return p["rest"], p["i0"], p["total"]
 
 
-# ---------------------------------------------------------------- pe receptor (enigma2; importuri tarzii)
+# ---------------------------------------------------------------- on receiver (enigma2; late imports)
 
 TIC_MS = 400
-VERIFICARI_S = 30.0             # inregistrarile, citirea pistelor
-INREGISTRARE_INAINTE_S = 300    # o inregistrare care incepe in atatea secunde opreste trecerea
-PAZNIC_REINNOIRE_S = 3600.0     # semnul „ocupat” al paznicului se ia din nou (HdsPaznic il uita dupa 6 ore)
-TASTE_DUPA_PORNIRE_S = 1.5      # ridicarea tastei care a pornit trecerea nu o opreste
-ZAP_ASTEPTARE_S = 2.0           # dupa playService, alt canal redat decat cel cerut inseamna ca omul a schimbat canalul
-PROBA_DECODOR = 4               # canale TV libere fara imagine, fara niciuna vazuta: decodorul e socotit fara imagine
+VERIFICARI_S = 30.0             # recordings, track reading
+INREGISTRARE_INAINTE_S = 300    # a recording starting in this many seconds stops the pass.
+PAZNIC_REINNOIRE_S = 3600.0     # the "busy" sign of the watchdog is taken again (HdsPaznic forgets it after 6 hours)
+TASTE_DUPA_PORNIRE_S = 1.5      # releasing the key that started the pass does not stop it.
+ZAP_ASTEPTARE_S = 2.0           # after playService, a different channel played than the requested one means the user changed the channel.
+PROBA_DECODOR = 4               # free TV channels without image, without any seen: decoder is considered without image.
 CHEIE_PAZNIC = "culegere-canale"
 
 _LAMEDB = {"semn": None, "servicii": []}
@@ -666,7 +666,7 @@ def semnatura_lamedb(cale=None):
 
 
 def servicii_curente(cale=None):
-	"""(servicii, semnatura) din lamedb, citit din nou numai cand s-a schimbat (marime, data)."""
+	"""(services, signature) from lamedb, read again only when changed (size, date)."""
 	semn = semnatura_lamedb(cale)
 	if semn is None:
 		return [], None
@@ -682,7 +682,7 @@ def optiuni_implicite():
 
 
 def optiuni_din(pozitie=None, fta=False, necunoscute=True):
-	"""Alegerile ca dict (aceeasi forma ca in fisierul starii, ca reluarea sa le recunoasca)."""
+	"""Choices as dict (same form as in state file, so resume recognizes them)."""
 	try:
 		pozitie = int(pozitie) if pozitie not in (None, "", "toti") else None
 	except (TypeError, ValueError):
@@ -693,7 +693,7 @@ def optiuni_din(pozitie=None, fta=False, necunoscute=True):
 
 
 def alegeri_pozitii(servicii):
-	"""[(None, „Toți (N)”), (pozitie, „19,2°E (N)”), ...] de la vest la est, pentru ecran si web."""
+	"""[(None, "All (N)"), (position, "19.2°E (N)"), ...] from west to east, for screen and web."""
 	rez = [(None, u"%s (%d)" % (_(T_TOTI), len(servicii)))]
 	for p, n in pozitii(servicii):
 		rez.append((p, u"%s (%d)" % (X.text_pozitie(p), n)))
@@ -701,8 +701,8 @@ def alegeri_pozitii(servicii):
 
 
 class Receptor(object):
-	"""Ce atinge trecerea pe receptor (navigatia, semnalul, standby-ul, inregistrarile, tastele, paznicul, notele
-	culegerii), intr-un singur loc; probele de pe PC dau unul fals."""
+	"""What the pass touches on the receiver (navigation, signal, standby, recordings, keys, watchdog,
+	collection notes), in one place; tests on PC give a false one."""
 
 	def __init__(self, nav):
 		self.nav = nav
@@ -727,8 +727,8 @@ class Receptor(object):
 			return None
 
 	def porneste_ref(self, ref, din_nou=False):
-		"""ref: text sau eServiceReference. Fara intrebarea codului: canalele protejate se sar inainte. din_nou: si cand
-		e chiar canalul redat (Navigation.playService ar ignora cererea, iar culegerea n-ar mai nota nimic)."""
+		"""ref: text or eServiceReference. Without code question: protected channels are skipped before. din_nou: and when it is the very
+		channel being played (Navigation.playService would ignore the request, and collection would no longer note anything)."""
 		try:
 			if isinstance(ref, str):
 				from enigma import eServiceReference
@@ -741,7 +741,7 @@ class Receptor(object):
 			_jurnal("pornirea canalului: %s" % e)
 
 	def semnal_prins(self):
-		"""True / False dupa starea tunerului canalului redat; None cand nu se stie."""
+		"""True / False by tuner state of the played channel; None when unknown."""
 		try:
 			service = self.nav.getCurrentService()
 			fe = service.frontendInfo() if service is not None else None
@@ -772,7 +772,7 @@ class Receptor(object):
 			return False
 
 	def inregistrare(self):
-		"""True cand o inregistrare merge sau incepe (ori schimba canalul) in INREGISTRARE_INAINTE_S."""
+		"""True when a recording is running or starting (or changing the channel) in INREGISTRARE_INAINTE_S."""
 		if self.inregistrare_acum():
 			return True
 		try:
@@ -783,7 +783,7 @@ class Receptor(object):
 			return False
 
 	def actualizare_pistelor(self):
-		"""„Actualizează pistele” (Screens/HdsCautareCanale.py) merge acum."""
+		""""Update tracks" (Screens/HdsCautareCanale.py) now works."""
 		try:
 			from Screens import HdsCautareCanale
 			return HdsCautareCanale._actualizare.get("ecran") is not None
@@ -791,7 +791,7 @@ class Receptor(object):
 			return False
 
 	def protejat(self, ref):
-		"""Canalul e sub controlul parental (atunci nu se porneste: ar cere codul)."""
+		"""Channel is under parental control (then it does not start: it would ask for the code)."""
 		try:
 			from Components.config import config
 			pc = config.ParentalControl
@@ -847,9 +847,9 @@ class Receptor(object):
 			return False
 
 	def refuz_pozitie(self, poz):
-		"""(fel, text tradus) pentru satelitul poz spre care antena nu se roteste acum: ("loc", ...) motorul USALS cu
-		locul antenei nestabilit, ("orizont", ...) satelitul sub orizont din locul stabilit; altfel (None, None). Aceeasi
-		poarta ca NimManager (satelitii acestia nu ajung la nucleu) si ca ecranul negru (Components/HdsEcranNegru.py)."""
+		"""(type, translated text) for the satellite pos toward which the antenna is not rotating now: ("loc", ...) USALS
+		motor with antenna location not set, ("horizon", ...) satellite below horizon from set location; otherwise (None, None).
+		Same gate as NimManager (these satellites do not reach the core) and as black screen (Components/HdsEcranNegru.py)."""
 		try:
 			from Components import HdsLocul
 			if HdsLocul.blocatDeLoc(poz):
@@ -871,7 +871,7 @@ class Receptor(object):
 		return model_motor()
 
 	def pozitie(self):
-		"""Pozitia antenei de acum: cea stiuta de nucleu pentru motor, altfel a canalului redat; None."""
+		"""Current antenna position: the one known by core for motor, otherwise of the played channel; None."""
 		try:
 			from Components import HdsMotorTuner
 			sec = HdsMotorTuner.controlSec()
@@ -894,7 +894,7 @@ class Receptor(object):
 		return B.baza()
 
 	def salveaza_baza(self):
-		"""Scrierea bazei la sfarsitul trecerii (motivul ACTUALIZARE: fara prag, numarata in bugetul zilei)."""
+		"""Database write at the end of the pass (reason UPDATE: no threshold, counted in daily budget)."""
 		try:
 			b = B.baza_existenta()
 			if b is not None:
@@ -904,8 +904,8 @@ class Receptor(object):
 
 
 def plan_receptor(optiuni, de_la_capat=False, receptor=None, cale_stare=None, cale_lamedb=None):
-	"""Planul pentru ecran, web si pornire: {rest, i0, total, intreg, stare, relua, semn, poz_start, motor, model,
-	secunde, text, text_reluare, servicii}."""
+	"""Plan for screen, web, and startup: {rest, i0, total, whole, state, resume, sign, poz_start, motor, model,
+	seconds, text, text_reluare, services}."""
 	servicii, semn = servicii_curente(cale_lamedb)
 	stare = None if de_la_capat else citeste_stare(cale_stare)
 	relua = se_poate_relua(stare, optiuni, semn)
@@ -923,13 +923,13 @@ def plan_receptor(optiuni, de_la_capat=False, receptor=None, cale_stare=None, ca
 
 
 def poarta_motor(servicii, refuz_pozitie):
-	"""(serviciile de incercat, textul refuzului sau None) pentru planul `servicii`, inainte de pornire (asistenta
-	289712: Scanare detaliata de 1 h 40 min, toate "fara semnal", cu motorul USALS si locul nestabilit; asistenta AS12, 14.11
-	01:25: satelitii sub orizont din loc). refuz_pozitie(poz) -> (fel, text), ca Receptor.refuz_pozitie:
-	  - un satelit al planului cere locul antenei, nestabilit: nu porneste deloc (textul locului, OK = alegerea lui);
-	  - satelitii sub orizont din locul stabilit se scot din plan (nucleul nu roteste antena spre ei); daca nu ramane
-	    nimic, nu porneste (textul primului).
-	Fara motor, refuz_pozitie da (None, None) peste tot si planul ramane intreg."""
+	"""(services to try, refusal text or None) for plan `servicii`, before startup (assistance 289712: Detailed
+	scan of 1 h 40 min, all "no signal", with USALS motor and location unset; assistance AS12, 14.11 01:25: satellites
+	below horizon from location). refuz_pozitie(pos) -> (type, text), as Receiver.refuz_pozitie:
+	  - a satellite of the plan requires antenna location, not set: does not start at all (location text, OK = his choice);
+	  - satellites below the horizon from the set location are removed from the plan (the kernel does not rotate the antenna towards them); if
+	    nothing remains, it does not start (text of the
+	first). Without motor, refuz_pozitie gives (None, None) everywhere and the plan remains whole."""
 	refuzuri = {}
 	for s in servicii:
 		if s.poz not in refuzuri:
@@ -944,7 +944,7 @@ def poarta_motor(servicii, refuz_pozitie):
 
 
 def motiv_refuz(receptor):
-	"""Textul (netradus) pentru care trecerea nu poate porni acum, sau None."""
+	"""Text (untranslated) for which the pass cannot start now, or None."""
 	if _RULARE["trecere"] is not None:
 		return T_MERGE_DEJA
 	if receptor.standby():
@@ -960,7 +960,7 @@ def motiv_refuz(receptor):
 
 def porneste(nav, optiuni, de_la_capat=False, la_pas=None, la_sfarsit=None, receptor=None, cale_stare=None,
 		cale_lamedb=None):
-	"""-> (trecerea, None) sau (None, textul tradus pentru om)."""
+	"""-> (pass, None) or (None, translated text for human)."""
 	receptor = receptor or Receptor(nav)
 	motiv = motiv_refuz(receptor)
 	if motiv:
@@ -995,7 +995,7 @@ def in_curs():
 
 
 def stare_rulare():
-	"""Trecerea in curs (stare()), altfel ultima, cu textul rezultatului; None daca n-a fost niciuna de la pornire."""
+	"""Pass in progress (state()), otherwise last one, with result text; None if none since startup."""
 	t = _RULARE["trecere"]
 	if t is not None:
 		return t.stare()
@@ -1003,9 +1003,9 @@ def stare_rulare():
 
 
 class Trecere(object):
-	"""Trecerea pe receptor: porneste canalele pe rand si trece mai departe dupa judeca_note. Se opreste la o tasta, la
-	o inregistrare (care merge sau incepe curand), la standby, la alt canal pus de altcineva, la „Actualizează pistele”
-	sau la cerere; la sfarsit pune inapoi canalul de dinainte (numai peste canalul pus de ea) si scrie starea."""
+	"""Pass on the receiver: starts channels one by one and moves on after judeca_note. Stops at a key, at a recording
+	(which is running or starting soon), at standby, at another channel set by someone else, at "Update tracks" or on
+	demand; at the end it puts back the previous channel (only over the channel set by it) and writes the state."""
 
 	def __init__(self, receptor, info, optiuni, la_pas=None, la_sfarsit=None, cale_stare=None,
 			ceasornic=None):
@@ -1050,7 +1050,7 @@ class Trecere(object):
 		self.ceas = receptor.ceas(self._tic)
 		self.ceasOprire = receptor.ceas(self._oprireDinTasta)
 
-	# ---- pornirea si oprirea
+	# ---- start and stop
 	def porneste(self):
 		self.pornit_la = self.ceasornic()
 		self.ultima_scriere = self.pornit_la
@@ -1070,7 +1070,7 @@ class Trecere(object):
 		self._termina(motiv, True)
 
 	def _tasta(self, key, flag):
-		# chemata din C++ (eActionMap) pentru orice tasta: nimic greu aici, oprirea vine din ceasul ei
+		# C++ call (eActionMap) for any key: nothing difficult here, the stop comes from its own clock
 		try:
 			if flag == 0 and not self.gata and self.ceasornic() - self.pornit_la >= TASTE_DUPA_PORNIRE_S:
 				self.ceasOprire.start(0, True)
@@ -1098,8 +1098,8 @@ class Trecere(object):
 		self.st["activ"] = False
 		self.st["actualizat"] = int(time.time())
 		scrie_stare(self.st, self.cale_stare)
-		# o singura scriere a bazei la sfarsitul trecerii (ca la „Actualizează pistele”): fara ea, ce s-a cules dupa ultimul
-		# prag s-ar pierde la o cadere de curent; pe drum scrie numai culegerea obisnuita, la pragul ei
+		# a single database write at the end of the pass (like "Update tracks"): without it, what was collected after the last threshold
+		# would be lost during a power failure; it only writes the usual collection along the way, at its threshold
 		self.r.salveaza_baza()
 		stare = self.stare()
 		stare["text"] = text_rezultat(stare)
@@ -1113,7 +1113,7 @@ class Trecere(object):
 			except Exception as e:
 				_jurnal("la sfarsit: %s" % e)
 
-	# ---- canalele
+	# ---- channels
 	def _urmatorul(self):
 		while not self.gata:
 			self.k += 1
@@ -1194,7 +1194,7 @@ class Trecere(object):
 		self.st["numar"][r] += 1
 		if r == FARA_SEMNAL:
 			tp = s.cheie_tp()
-			# un canal tacut conteaza numai cand starea tunerului se stia (altfel tacerea nu spune nimic despre transponder)
+			# a silent channel only matters when the tuner state was known (otherwise silence says nothing about the transponder)
 			if o.fara_semnal is not None:
 				self.tacute[tp] = self.tacute.get(tp, 0) + 1
 			if o.fara_semnal or self.tacute.get(tp, 0) >= 2:
@@ -1224,7 +1224,7 @@ class Trecere(object):
 			scrie_stare(self.st, self.cale_stare)
 		self._urmatorul()
 
-	# ---- starea pentru ecran si web
+	# ---- status for screen and web
 	def ramase_s(self):
 		ramase = self.rest[self.k + 1:] if self.k >= 0 else self.rest
 		curent = 0.0

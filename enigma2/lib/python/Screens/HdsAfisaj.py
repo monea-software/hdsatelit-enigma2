@@ -2,39 +2,39 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsAfisaj.py: ecranul „Afișajul din față”, pe tot ecranul. Meniu > Setări > Setări Sistem & Dispozitive.
+# HdsAfisaj.py: "Front display" screen, full screen. Menu > Settings > System & Devices Settings.
 #
-# Sus: desenul exact al celor 4 cifre (segmentele din tabelul literelor, Components/HdsAfisajLitere.py) pentru randul
-# ales, animat ca pe afisaj (derularea cu viteza aleasa, alternarea, inelul), si numele, formatul si nota lui.
-# Dedesubt, trei coloane:
-#   - grupele (Components/HdsAfisajDate.GRUPE), cu „Caută” deasupra, „Personaj”, „Setări” si „Salvează și ieși”
-#     dedesubt; langa fiecare grupa, cate alegeri are bifate;
-#   - alegerile grupei, fiecare cu numele datei pe prima linie si formatul pe a doua, cu desenul ei mic pentru valoarea
-#     de acum (sau pentru exemplu, mai sters, cand acum nu are valoare) si cu casuta bifata cand e in lista; la „Mesaje
-#     scurte” casuta spune ca mesajul e pornit, la „În așteptare” se alege una singura; la „Setări”, fiecare setare cu
-#     valoarea ei pe a doua linie; la „Personaj” (Components/HdsAfisajPersonaj.py) cele trei setari ale modului si
-#     expresiile, fiecare cu desenul ei mic; pe expresia aleasa desenul mare o arata cadru cu cadru, iar OK o trece o
-#     data pe afisajul adevarat;
-#   - lista de rotire: numarul si numele fiecarei alegeri, formatul si durata pe a doua linie, desenul ei mic.
-# Fiecare text sta pe linia lui, scurtat cu „…” dupa latimea masurata a fontului (tabelele de latimi din
-# Components/Converter/HdsCommon.py, cu marimea desenata, deci si cu „Mărime fonturi” din setarile imaginii); textul
-# intreg e sus, in randul ales. Inaltimea randurilor creste cu marimea fonturilor (skin.getListFont).
-# Numai sagetile si OK: Stanga/Dreapta trec intre coloane, Sus/Jos in coloana, OK face treaba randului (bifeaza,
-# deschide cautarea sau o setare, salveaza, iar pe lista de rotire deschide mutarea, durata, eticheta si scoaterea).
-# CH+/CH- si tastele < > sar o pagina. Tastele colorate sunt numai scurtaturi (Rosu inchide, Verde salveaza, Galben
-# muta randul listei in sus, Albastru cauta). EXIT cu schimbari intreaba daca se salveaza.
+# Top: exact drawing of the 4 digits (segments from letter table, Components/HdsAfisajLitere.py) for chosen line,
+# animated as on display (scrolling with chosen speed, alternating, ring), and its name, format and note.
+# Below, three columns:
+#   - groups (Components/HdsAfisajDate.GROUPS), with "Search" above, "Character", "Settings" and "Save and exit"
+#     below; next to each group, how many choices are checked;
+#   - group choices, each with the date name on the first line and format on the second, with its small drawing for the current
+#     value (or for example, dimmed, when it currently has no value) and with the checkbox checked when it is in the list; for
+#     "Short messages" the box says the message is on, for "Standby" only one is chosen; for "Settings", each setting with its
+#     value on the second line; for "Character" (Components/HdsAfisajPersonaj.py) the three mode settings and expressions,
+#     each with its small drawing; on the chosen expression the large drawing shows it frame by frame, and OK sends it
+#     once to the actual display;
+#   - rotation list: number and name of each choice, format and duration on second line, its small
+# drawing. Each text stays on its line, shortened with "..." after measured font width (width
+# tables in Components/Converter/HdsCommon.py, with drawn size, so also with "Font size" from image
+# settings); full text is above, in chosen line. Line height increases with font size
+# (skin.getListFont). Only arrows and OK: Left/Right switch between columns, Up/Down in column, OK does
+# line job (checks, opens search or setting, saves, and on rotation list opens move, duration, label and
+# removal). CH+/CH- and < > keys skip a page. Colored keys are only shortcuts (Red closes, Green saves,
+# Yellow moves list line up, Blue searches). EXIT with changes asks if to save.
 #
-# Afisajul adevarat arata lista de pe ecran inca dinainte de salvare (HdsAfisaj.previzualizeaza); la iesirea fara
-# salvare revine la lista salvata, numai daca ecranul a previzualizat ceva. Salvarea trece prin HdsAfisaj.seteaza,
-# aceeasi functie ca pagina web /afisaj.
+# Real display shows list from screen even before saving (HdsAfisaj.preview); on exit without saving
+# it returns to saved list, only if screen previewed something. Saving goes through HdsAfisaj.set, same
+# function as web page /display.
 #
-# FIRUL: valorile se citesc numai pentru randurile vizibile (cu o pagina in jur), o singura data pe moment
-# (HdsAfisaj.Valori); celelalte randuri au desenul exemplului pana ajunge cursorul la ele. Un rand desenat se tine
-# minte, deci dupa un OK se face din nou numai randul schimbat. Randurile vizibile se reimprospateaza la
-# REIMPROSPATARE_MS, desenul mare la durata cadrului lui, valoarea randului ales cel mult o data pe secunda; ceasurile
-# merg numai cat ecranul e aratat. Desenele mici au numai segmentele aprinse; cel mare le are pe toate.
-# Skinul din clasa e pentru celelalte skinuri (asezat pentru 1280x720 si socotit pentru ecranul de acum);
-# HDSatelit/skin.xml are blocul „HdsAfisaj” (1920x1080).
+# THREAD: values are read only for visible lines (with a page around), once at a time
+# (HdsAfisaj.Values); other lines have example drawing until cursor reaches them. A drawn line is
+# remembered, so after an OK only the changed line is redone. Visible lines refresh at
+# REIMPROSPATARE_MS, large drawing at its frame duration, chosen line value at most once per second; clocks
+# run only while screen is shown. Small drawings have only lit segments; large one has them all.
+# Class skin is for other skins (placed for 1280x720 and calculated for current screen);
+# HDSatelit/skin.xml has "HdsAfisaj" block (1920x1080).
 
 import re
 import time
@@ -58,15 +58,15 @@ from Components import HdsAfisajPersonaj as P
 
 A.initConfig()
 
-AMANARE_MS = 150            # coloana alegerilor se deseneaza dupa ce cursorul sta atat pe o grupa
-RECITIRE_S = 1.0            # valoarea randului ales, cel mult atat de des
-PAS_STATIC_MS = 1000        # desenul mare fara animatie: o bataie pe secunda (valoarea care se schimba)
-REIMPROSPATARE_MS = 10000   # randurile vizibile din coloane, cu valorile de acum
-MARGINE_DREAPTA = 44        # pixeli (la 1920) lasati in dreapta randului pentru bara de derulare (si desenul mic)
-MARGINE_GRUPE = 28          # la grupe (fara desene) ajunge loc pentru bara de derulare
-RAND_DUBLU = 1.25           # randul pe doua linii, fata de inaltimea randului din skin (56 -> 70: 8 randuri in 560)
-PAS_LINIE = 1.17            # inaltimea unei linii de text, fata de marimea literei
-LATIME_FARA_TABEL = 0.55    # latimea medie a unei litere fata de marimea ei, pentru un font fara tabel de latimi
+AMANARE_MS = 150            # the choices column is drawn after the cursor stays on a group
+RECITIRE_S = 1.0            # selected row value, at most this often
+PAS_STATIC_MS = 1000        # large drawing without animation: one beat per second (the value that changes)
+REIMPROSPATARE_MS = 10000   # visible rows in columns, with current values
+MARGINE_DREAPTA = 44        # pixels (at 1920) left to the right of the row for the scrollbar (and small drawing)
+MARGINE_GRUPE = 28          # for groups (without drawings) there is enough room for the scrollbar
+RAND_DUBLU = 1.25           # two-line row, relative to the row height in the skin (56 -> 70: 8 rows in 560)
+PAS_LINIE = 1.17            # height of a text line, relative to the letter size
+LATIME_FARA_TABEL = 0.55    # average letter width relative to its size, for a font without a width table
 ELIPSA = u"…"
 SEPARATOR = u" · "
 
@@ -76,10 +76,10 @@ PERSONAJ = "__personaj"
 SETARI = "__setari"
 SALVEAZA = "__salveaza"
 COL_GRUPE, COL_ALEGERI, COL_ROTIRE = 0, 1, 2
-# felurile randurilor din mijloc care nu sunt alegeri din catalog (o setare, un ceas, o setare a personajului, o expresie)
+# types of middle rows that are not catalog choices (a setting, a clock, a character setting, an expression)
 _FARA_DATA = ("setare", "actiune", "psetare", "expresie", "oras_vremea", "presetare")
 
-# culorile din skinul HDSatelit si rezerva pentru un alt skin (0xRRGGBB, opac)
+# colors from the HDSatelit skin and reserve for another skin (0xRRGGBB, opaque)
 CULORI = {
 	"text": ("hdsText", 0xF2F4F8),
 	"text2": ("hdsText2", 0xC9D2E3),
@@ -91,13 +91,13 @@ CULORI = {
 	"casuta": ("hdsTrack", 0x2A3350),
 	"chenar": ("hdsLabel", 0xAEB9CC),
 }
-# culorile afisajului (rosu, ca desenele din pagina web)
+# display colors (red, like the drawings on the web page)
 SEG_APRINS = 0xFF3B30
 SEG_EXEMPLU = 0x9A2F29
 SEG_STINS = 0x2A1414
 SEG_FUNDAL = 0x0B0B0B
 
-# fonturile etichetelor de sus din blocul skinului HDSatelit (pentru masurare; celelalte skinuri: „Regular”)
+# fonts of the top labels in the HDSatelit skin block (for measurement; other skins: "Regular")
 FONTURI_ETICHETE = {
 	"ales": ("HdsBold", 38),
 	"detaliu": ("HdsRegular", 30),
@@ -107,7 +107,7 @@ FONTURI_ETICHETE = {
 }
 FONTURI_CLASA = {"ales": 26, "detaliu": 20, "titlu_grupe": 20, "titlu_alegeri": 20, "titlu_rotire": 20}
 
-# setarile din „Setări”: (cheia din config.hds_afisaj, eticheta, alegerile)
+# settings from "Settings": (key from config.hds_afisaj, label, choices)
 SETARILE = (
 	("control_afisaj", "Controlul afișajului", A.alegeriControlAfisaj),
 	("viteza", "Viteza derulării", A.alegeriViteza),
@@ -129,14 +129,14 @@ SETARI_COLOR = (
 )
 
 
-# Luminozitatea afisajului in asteptare (config.lcd.standby, Components/Lcd.py): nu e in config.hds_afisaj, deci nu trece
-# prin HdsAfisaj.seteaza; ecranul o citeste si o scrie singur, ca pagina web (HdsWebControl/afisaj_web.py, aceeasi
-# eticheta). Pe afisajul color meniul lcd de pe televizor nu se vede: randul sta aici, pe orice afisaj cu lumina reglabila.
+# Standby display brightness (config.lcd.standby, Components/Lcd.py): not in config.hds_afisaj, so it does not go through
+# HdsAfisaj.set; the screen reads and writes it itself, like the web page (HdsWebControl/afisaj_web.py, same label).
+# On the color display the LCD menu on the TV is not visible: the row stays here, on any display with adjustable light.
 LUMINA_ASTEPTARE = "lumina_asteptare"
 
 
 def luminaAsteptare():
-	"""Elementul config.lcd.standby, sau None cand receptorul n-are afisaj cu lumina reglabila."""
+	"""The config.lcd.standby element, or None when the receiver does not have a display with adjustable light."""
 	try:
 		from Components.config import config
 		e = getattr(config.lcd, "standby", None)
@@ -151,7 +151,7 @@ def alegeriLuminaAsteptare():
 
 
 def puneLuminaAsteptare(valoare):
-	"""Scrie luminozitatea in asteptare; pe loc se vede numai in asteptare, altfel lumina de zi ramane pusa."""
+	"""Writes standby brightness; on the spot it is seen only in standby, otherwise the daylight brightness remains set."""
 	e = luminaAsteptare()
 	try:
 		n = int(valoare)
@@ -172,19 +172,21 @@ def puneLuminaAsteptare(valoare):
 
 
 def setariDisponibile():
-	"""Setarile comune si cele ale afisajului color, numai cand acesta exista; luminozitatea in asteptare pe orice
-	afisaj cu lumina reglabila."""
+	"""Common settings and those of the color display, only when it exists; standby brightness on any display
+	with adjustable light."""
 	leduri = tuple((c["cheie"], c["titlu"], lambda k=c["cheie"]: A.alegeriLed(k))
 		for c in getattr(A, "controaleLed", lambda **k: [])(citeste=False))
 	from Components import HdsAfisajPagini as PP
 	panou = tuple(("panou_" + k, e, A.alegeriPanou) for k, e in PP.OPTIUNI) + \
 		tuple(("panou_" + k, e, (lambda k=k: PP.ALEGERI_CAMPURI[k]) if k in PP.ALEGERI_CAMPURI else None) for k, e in PP.CAMPURI) + (("panou_plan", PP.TITLU, None),)
-	comune = SETARILE + panou
+	# Prefer the native slider when the LCD subsystem owns standby brightness.
+	lumina = ()
 	if luminaAsteptare() is not None:
-		# langa luminozitatea de zi si de noapte
-		k = [c[0] for c in SETARILE].index("luminozitate_noapte") + 1
-		comune = SETARILE[:k] + ((LUMINA_ASTEPTARE, "Luminozitatea în așteptare (0-10)", alegeriLuminaAsteptare),) + \
-			SETARILE[k:] + panou
+		lumina = ((LUMINA_ASTEPTARE, "Luminozitatea în așteptare (0-10)", alegeriLuminaAsteptare),)
+	elif A.areLuminaPanou():
+		lumina = (("luminozitate_asteptare", N_("Luminozitatea în așteptare"), A.alegeriLuminozitate),)
+	k = [c[0] for c in SETARILE].index("luminozitate_noapte") + 1
+	comune = SETARILE[:k] + lumina + SETARILE[k:] + panou
 	if A.extensieAfisajInstalata():
 		from Components.HdsAfisajStapan import TITLU
 		comune = (("stapan_afisaj", TITLU, A.alegeriStapanAfisaj),) + comune
@@ -195,7 +197,7 @@ def setariDisponibile():
 	return comune + leduri
 
 
-# randurile din „Setări” care fac ceva pe loc, fara salvare (ceasurile afisajului): (cheia, eticheta, alegerile)
+# rows in "Settings" that do something on the spot, without saving (display clocks): (key, label, choices)
 ACTIUNI = (
 	("minutar", "Minutarul", A.alegeriMinutar),
 	("cronometru", "Cronometrul", A.alegeriCronometru),
@@ -207,7 +209,7 @@ def N_(text):
 	return text
 
 
-# etichetele setarilor, pentru xgettext (SETARILE le da fara _() ca sa fie traduse la afisare)
+# setting labels, for xgettext (SETTINGS gives them without _() so they are translated on display)
 _ETICHETE_SETARI = (N_("Viteza derulării"), N_("Luminozitatea, ziua"), N_("Luminozitatea, noaptea"),
 	N_("Noaptea începe"), N_("Noaptea se termină"), N_("Textul tău"), N_("Ora din alt oraș"), N_("Minutarul"),
 	N_("Cronometrul"), N_("Imaginea de pe televizor"), N_("Pictograma canalului"), N_("Vremea"),
@@ -231,7 +233,7 @@ def _culoare(cheie):
 	return implicit
 
 
-SCARA_CLASA = 1280.0 / 1920.0     # skinul din clasa e asezat pentru 1280x720: fonturile si marginile la 2/3
+SCARA_CLASA = 1280.0 / 1920.0     # the class skin is positioned for 1280x720: fonts and margins at 2/3
 
 
 def _factor():
@@ -241,19 +243,19 @@ def _factor():
 		return 1.0
 
 
-LATIME_GRUPE = 400.0        # latimea coloanei grupelor in blocul skinului HDSatelit (1920)
+LATIME_GRUPE = 400.0        # width of the groups column in the HDSatelit skin block (1920)
 
 
 def scara(latime_grupe=None):
-	"""Scara randurilor desenate din cod, dupa latimea coloanei grupelor fata de blocul skinului HDSatelit: 1 acolo,
-	2/3 in skinul din clasa (1280x720). Fara latime (inainte de asezare): dupa ecran."""
+	"""Scale of rows drawn from code, based on the group column width relative to the HDSatelit skin block: 1 there, 2/3 in
+	the class skin (1280x720). Without width (before positioning): based on the screen."""
 	if latime_grupe:
 		return max(0.4, min(1.5, latime_grupe / LATIME_GRUPE))
 	return _factor()
 
 
 def procentFonturi():
-	"""„Mărime fonturi” din setarile imaginii (skin.getFontScalePercent), 100 pe celelalte imagini."""
+	""""Font size" from image settings (skin.getFontScalePercent), 100 on other images."""
 	try:
 		import skin
 		fn = getattr(skin, "getFontScalePercent", None)
@@ -263,9 +265,9 @@ def procentFonturi():
 
 
 def _font(alias, nume, marime, inaltime, f):
-	"""(gFont, inaltimea randului) din aliasul skinului (<alias name="HdsAfisaj..."/>) cand ecranul foloseste blocul
-	skinului (scara aproape 1): skin.getListFont mareste si litera si randul cu „Mărime fonturi”. Altfel `nume` la scara
-	`f` (skinul din clasa)."""
+	"""(gFont, row height) from the skin alias (<alias name="HdsAfisaj..."/>) when the screen uses the skin block
+	(scale almost 1): skin.getListFont increases both the letter and the row with "Font size". Otherwise `nume` at
+	scale `f` (class skin)."""
 	if f >= 0.9:
 		try:
 			import skin
@@ -283,7 +285,7 @@ def _font(alias, nume, marime, inaltime, f):
 
 
 def numeSiMarime(g, nume, marime):
-	"""(familia, marimea in pixeli) a unui gFont (in probe, perechea (nume, marime))."""
+	"""(family, size in pixels) of a gFont (in probes, the pair (name, size))."""
 	if isinstance(g, tuple) and len(g) >= 2:
 		return g[0], int(g[1])
 	try:
@@ -296,7 +298,7 @@ def inaltimeLinie(marime):
 	return int(round(marime * PAS_LINIE))
 
 
-# ---------------------------------------------------------------- latimea textelor si scurtarea cu „…”
+# ---------------------------------------------------------------- text width and shortening with "…"
 
 _TABELE = {"index": None}
 _LATIMI = {}
@@ -320,8 +322,8 @@ def _index():
 
 
 def _tabel(familie, marime):
-	"""(tabelul de latimi, factorul, latimea celei mai late litere) al fontului skinului `familie` cel mai apropiat de
-	`marime` (Components/Converter/HdsCommon.FIT_TABLES, facute din fisierele .ttf ale skinului), sau (None, 1, 0)."""
+	"""(width table, factor, width of the widest letter) of the `familie` skin font closest to `marime`
+	(Components/Converter/HdsCommon.FIT_TABLES, made from the skin's .ttf files), or (None, 1, 0)."""
 	cheie = (familie, marime)
 	if cheie in _TABELE:
 		return _TABELE[cheie]
@@ -341,8 +343,8 @@ def _tabel(familie, marime):
 
 
 def latimeText(text, familie, marime):
-	"""Latimea in pixeli a textului pe un rand, cu fontul `familie` desenat la `marime` pixeli. O litera pe care
-	tabelul nu o are se socoteste cat cea mai lata, deci textul iese mai scurt, niciodata taiat."""
+	"""Width in pixels of the text on a row, with the `familie` font drawn at `marime` pixels. A letter that
+	the table does not have is counted as the widest, so the text comes out shorter, never cut."""
 	cheie = (text, familie, marime)
 	w = _LATIMI.get(cheie)
 	if w is not None:
@@ -364,7 +366,7 @@ def latimeText(text, familie, marime):
 
 
 def scurteaza(text, familie, marime, latime):
-	"""Textul scurtat cu „…” ca sa incapa pe un rand in `latime` pixeli (cu o margine pentru rotunjirile desenarii)."""
+	"""Text shortened with "…" to fit on a row in `latime` pixels (with a margin for drawing roundings)."""
 	text = u"%s" % (text or u"")
 	loc = latime - max(6, latime // 40)
 	if not text or latimeText(text, familie, marime) <= loc:
@@ -382,7 +384,7 @@ def scurteaza(text, familie, marime, latime):
 
 
 def imparte(text, familie, marime, latime):
-	"""Textul pe cel mult doua linii, rupt la cuvinte (a doua scurtata cu „…” daca tot nu incape)."""
+	"""Text on at most two lines, broken at words (the second shortened with "…" if it still does not fit)."""
 	cuvinte = (text or u"").split()
 	loc = latime - max(6, latime // 40)
 	prima = u""
@@ -394,9 +396,9 @@ def imparte(text, familie, marime, latime):
 	return [scurteaza(prima, familie, marime, latime)]
 
 
-# ---------------------------------------------------------------- desenul segmentelor
+# ---------------------------------------------------------------- segment drawing
 
-# segmentele unei pozitii in unitati de 1/100 din inaltime: (bitul, x, y, latime, inaltime); celula 56 x 100, pasul 74
+# segments of a position in 1/100 units of height: (bit, x, y, width, height); cell 56 x 100, step 74
 _SEGMENTE = (
 	(0x01, 8, 0, 40, 10),
 	(0x02, 46, 8, 10, 38),
@@ -412,13 +414,13 @@ _MARGINE = 14
 
 
 def latimeDesen(inaltime, pozitii=L.LATIME):
-	"""Latimea in pixeli a desenului celor `pozitii` cifre la inaltimea data (cu marginea fundalului)."""
+	"""Width in pixels of the drawing of the `pozitii` digits at the given height (with background margin)."""
 	u = inaltime / 100.0
 	return int(round((2 * _MARGINE + _PAS * (pozitii - 1) + 70) * u))
 
 
 def dreptunghiuriDesen(masti, x, y, inaltime, stinse=True):
-	"""Dreptunghiurile (x, y, latime, inaltime, aprins) ale segmentelor; cu stinse=False numai cele aprinse."""
+	"""Rectangles (x, y, width, height, lit) of the segments; with off=False only the lit ones."""
 	u = inaltime / 100.0
 	rez = []
 	for i, m in enumerate(masti):
@@ -433,7 +435,7 @@ def dreptunghiuriDesen(masti, x, y, inaltime, stinse=True):
 
 
 def intrariDesen(masti, x, y, inaltime, exemplu=False, stinse=True):
-	"""Intrarile MultiContent pentru desenul celor 4 cifre: fundalul, apoi segmentele."""
+	"""MultiContent entries for the drawing of the 4 digits: background, then segments."""
 	lat = latimeDesen(inaltime, len(masti))
 	fundal = int(round(inaltime * 1.24))
 	sus = y - int(round(inaltime * 0.12))
@@ -446,10 +448,10 @@ def intrariDesen(masti, x, y, inaltime, exemplu=False, stinse=True):
 	return e
 
 
-# ---------------------------------------------------------------- starea de pe ecran (fara enigma: probata pe PC)
+# ---------------------------------------------------------------- screen state (without enigma: tested on PC)
 
 class Lucru(object):
-	"""Alegerile de pe ecran, inainte de salvare: lista de rotire, mesajele scurte, asteptarea si setarile."""
+	"""Choices on the screen, before saving: rotation list, short messages, standby and settings."""
 
 	def __init__(self, c=None):
 		c = c or _cfg()
@@ -466,7 +468,7 @@ class Lucru(object):
 			tuple(sorted(self.setari.items())), tuple(sorted(self.personaj.items())))
 
 	def bifat(self, d, f):
-		"""Alegerea e in lista (sau mesajul e pornit cu formatul acesta, sau e asteptarea aleasa)."""
+		"""The choice is in the list (or the message is on with this format, or it is the chosen standby)."""
 		if d.grupa == D.GRUPA_EVENIMENTE:
 			ales = self.evenimente.get(d.id)
 			return ales is not None and ales.id == f.id
@@ -476,7 +478,7 @@ class Lucru(object):
 		return any(i.id() == id_ for i in self.lista)
 
 	def comuta(self, d, f):
-		"""OK pe o alegere: o pune sau o scoate. Intoarce un mesaj pentru randul de jos (sau "")."""
+		"""OK on a choice: sets or removes it. Returns a message for the bottom row (or "")."""
 		if d.grupa == D.GRUPA_EVENIMENTE:
 			if self.bifat(d, f):
 				del self.evenimente[d.id]
@@ -508,9 +510,9 @@ class Lucru(object):
 		return len([1 for d, f in D.alegeriGrupa(grupa) if self.bifat(d, f)])
 
 	def argumente(self):
-		"""Argumentele pentru HdsAfisaj.seteaza (aceleasi ca in pagina web)."""
+		"""Arguments for HdsAfisaj.set (same as on the web page)."""
 		rez = dict(self.setari)
-		rez.pop(LUMINA_ASTEPTARE, None)      # nu e a lui HdsAfisaj.seteaza: keySalveaza o scrie (puneLuminaAsteptare)
+		rez.pop(LUMINA_ASTEPTARE, None)      # not HdsAfisaj.set's: keySalveaza writes it (puneLuminaAsteptare)
 		leduri = {k: rez.pop(k) for k in list(rez) if k.startswith("led_")}
 		if leduri:
 			rez["leduri"] = leduri
@@ -528,7 +530,7 @@ def _cfg():
 
 
 def textActiune(cheie):
-	"""Starea de acum a unui ceas al afisajului (minutarul, cronometrul), ca text."""
+	"""Current state of a display clock (minute timer, stopwatch), as text."""
 	if cheie == "vremea":
 		from Components import HdsVremea as V
 		s = V.setari()
@@ -536,8 +538,8 @@ def textActiune(cheie):
 	return A.textMinutar() if cheie == "minutar" else A.textCronometru()
 
 
-def textSetare(cheie, valoare):
-	"""Valoarea unei setari, ca text (alegerea tradusa, textul tau intre ghilimele, orasul fara fusul orar)."""
+def textSetare(cheie, valoare, optiuni=None):
+	"""Value of a setting, as text (translated choice, your text in quotes, city without time zone)."""
 	if cheie == "panou_cont_posta":
 		return _("Setări")
 	if cheie == "panou_plan":
@@ -547,7 +549,7 @@ def textSetare(cheie, valoare):
 		if not valoare:
 			return _("niciunul")
 		return D.orasDinNume(dict(D.fusurile()).get(valoare, valoare))
-	for k, _e, alegeri in setariDisponibile():
+	for k, _e, alegeri in (optiuni if optiuni is not None else setariDisponibile()):
 		if k != cheie:
 			continue
 		if alegeri is None:
@@ -560,9 +562,9 @@ _TEXT_MASTI = {}
 
 
 def textDinMasti(masti):
-	"""Mastile pozitiilor (HdsAfisajLitere) ca text de citit: caracterul cu forma lui pe o pozitie (cifrele intai), "."
-	pentru punctul aprins, "?" pentru o forma fara caracter (un desen). RPA0612A (AS565): randul de previzualizare e un
-	desen de segmente, fara niciun text, deci in asistenta (op ecran) aparea gol pe Vu+ Duo2."""
+	"""Position masks (HdsAfisajLitere) as readable text: character with its shape at a position (digits first), "."
+	for the lit dot, "?" for a shape without a character (a drawing). RPA0612A (AS565): the preview row is a segment
+	drawing, without any text, so in assistance (screen op) it appeared empty on Vu+ Duo2."""
 	if not _TEXT_MASTI:
 		for c in u" -_" + u"ZYXWVUTSRQPONMLKJIHGFEDCBA" + u"9876543210":
 			f = L.FORME_CARACTERE.get(c)
@@ -581,26 +583,26 @@ def textDinMasti(masti):
 
 
 def previzualizareSetare(fel, ob, setari):
-	"""(tema, picon) pentru desenul mare pe randurile „Tema afișajului” si „Pictograma canalului”: cum arata canalul
-	privit cu alegerea de pe ecran; (None, None) pe celelalte randuri si la o tema din afara (n-are previzualizare)."""
+	"""(theme, picon) for the large drawing on the "Display theme" and "Channel icon" rows: how the channel looks
+	viewed with the choice from the screen; (None, None) on other rows and for an external theme (has no preview)."""
 	if fel != "setare" or ob not in ("tema_afisaj", "color_picon"):
 		return None, None
 	setari = setari or {}
 	_fisier, tema = A.citesteTema(setari.get("tema_afisaj") or A.AFISAJ_HDS)
 	if tema is None:
-		# tema din afara: n-are previzualizare; pictograma se vede in tema HD Satelit
+		# external theme: has no preview; icon is seen in HD Satelit theme
 		return ("orbita", setari.get("color_picon")) if ob == "color_picon" else (None, None)
-	# tema aleasa pe ecran, si pe randul pictogramei (intr-o tema mare pictograma nu schimba nimic, deci nici desenul)
+	# theme chosen on screen, and on the icon row (in a large theme the icon does not change anything, so neither does the drawing)
 	return tema, setari.get("color_picon")
 
 
 def textIntrare(i):
-	"""Randul listei de rotire intr-un singur text (titlul meniului unei alegeri din lista): numele si formatul."""
+	"""Rotation list row in a single text (menu title of a choice from the list): name and format."""
 	return D.textAlegere(i.d, i.f)
 
 
 def textStare(s):
-	"""Ce arata afisajul acum (dupa HdsAfisaj.stare()), sau de ce nu arata nimic."""
+	"""What the display shows now (after HdsAfisaj.state()), or why it shows nothing."""
 	if not s.get("disponibil"):
 		return _("Receptorul acesta nu are afișaj în față.")
 	compatibilitate = s.get("compatibilitate") or {}
@@ -621,8 +623,8 @@ def textStare(s):
 
 
 def notaAlegere(d, exemplu):
-	"""Nota de sub numele alegerii: nota datei, cand acum nu are valoare ca desenul e un exemplu (nu la mesajele scurte
-	si la asteptare: acolo desenul arata mereu cum va fi) si costul citirii."""
+	"""Note below the choice name: date note, when it currently has no value as the drawing is an example (not for short messages and
+	standby: there the drawing always shows how it will be) and the reading cost."""
 	parti = []
 	if exemplu and d.grupa not in (D.GRUPA_EVENIMENTE, D.GRUPA_ASTEPTARE):
 		parti.append(_("Acum nu are ce arăta; desenul e un exemplu."))
@@ -635,7 +637,7 @@ def notaAlegere(d, exemplu):
 
 
 def titluGrupa(g):
-	"""Titlul coloanei din mijloc pentru randul ales in stanga."""
+	"""Middle column title for the row selected on the left."""
 	if g == CAUTA:
 		return _("Caută")
 	if g == SIMPLU:
@@ -650,7 +652,7 @@ def titluGrupa(g):
 
 
 def notaGrupa(g):
-	"""Nota de sus pentru un rand din coloana grupelor (sau pentru o grupa fara randuri de ales in mijloc)."""
+	"""Top note for a row in the groups column (or for a group without rows to choose in the middle)."""
 	if g == CAUTA:
 		return _("Caută o alegere (de ex. temperatura, canal)")
 	if g == SIMPLU:
@@ -668,9 +670,9 @@ def notaGrupa(g):
 
 
 def texteSus(fel, ob, exemplu=False, setari=None, stare=None, personaj=None):
-	"""(numele, detaliul, nota) de sus pentru randul ales: ("alegere", (d, f)), ("rotire", Intrare), ("setare", cheie),
-	("psetare", cheie), ("expresie", id), ("grupa", g). Textele intregi; ecranul le scurteaza cu „…” numai daca tot nu
-	incap. `personaj`: setarile personajului de pe ecran."""
+	"""(name, detail, note) at the top for the selected row: ("choice", (d, f)), ("rotation", Entry), ("setting", key),
+	("psetting", key), ("expression", id), ("group", g). Full texts; the screen shortens them with "…" only if they still do
+	not fit. `personaj`: character settings from the screen."""
 	if fel == "oras_vremea":
 		return _("Caută orașul %s pentru vreme") % ob, _("Vremea"), _("OK caută orașul, fără să schimbe lista de rotire.")
 	if fel == "presetare":
@@ -690,7 +692,7 @@ def texteSus(fel, ob, exemplu=False, setari=None, stare=None, personaj=None):
 			detaliu = D.numeGrupa(d.grupa)
 		nota = notaAlegere(d, exemplu)
 		if not nota and d.grupa in (D.GRUPA_EVENIMENTE, D.GRUPA_ASTEPTARE):
-			nota = notaGrupa(d.grupa)       # ce inseamna un mesaj scurt, sau ca in asteptare se alege una
+			nota = notaGrupa(d.grupa)       # what a short message means, or that in standby one is chosen
 		return _(d.eticheta), detaliu, nota
 	if fel == "rotire":
 		i = ob
@@ -722,7 +724,7 @@ def texteSus(fel, ob, exemplu=False, setari=None, stare=None, personaj=None):
 				"interfeței.")
 		elif ob == "text":
 			nota = _("OK deschide tastatura. Textul apare când „Textul tău” e în lista de rotire.")
-		elif ob in ("luminozitate", "luminozitate_noapte", "noapte_de_la", "noapte_pana_la"):
+		elif ob in ("luminozitate", "luminozitate_noapte", "luminozitate_asteptare", "noapte_de_la", "noapte_pana_la"):
 			nota = _("OK alege valoarea. Luminozitatea se aplică după salvare.")
 		elif ob == "oras":
 			nota = _("OK alege orașul. Ora lui apare când „Ora din alt oraș” e în lista de rotire.")
@@ -753,13 +755,13 @@ def texteSus(fel, ob, exemplu=False, setari=None, stare=None, personaj=None):
 	return u"", u"", u""
 
 
-SCARA_REZERVA = 0.94        # skinul din clasa pe alt ecran: cat din el, ca bara de titlu sa incapa
+SCARA_REZERVA = 0.94        # class skin on another screen: how much of it, so the title bar fits
 
 
 def skinRezerva(latime, inaltime):
-	"""Skinul din clasa (asezat pentru 1280x720) socotit pentru ecranul de acum, pentru skinurile fara blocul
-	„HdsAfisaj”: pozitiile, marimile, literele si randurile cresc cu ecranul, la fel pe amandoua axele, cu loc pentru
-	bara de titlu a ferestrei (pe care o deseneaza skinul, deasupra ferestrei)."""
+	"""Class skin (positioned for 1280x720) calculated for the current screen, for skins without the
+	"HdsAfisaj" block: positions, sizes, letters and rows increase with the screen, the same on both axes, with
+	room for the window title bar (which the skin draws, above the window)."""
 	fx = fy = min(latime / 1280.0, inaltime / 720.0) * SCARA_REZERVA
 
 	def numere(valoare, factori):
@@ -782,7 +784,7 @@ def skinRezerva(latime, inaltime):
 	return re.sub(r'\b(position|size|itemHeight|font)="([^"]*)"', inlocuieste, HdsAfisaj.skin)
 
 
-# ---------------------------------------------------------------- ecranul
+# ---------------------------------------------------------------- the screen
 
 class HdsAfisaj(Screen, HelpableScreen):
 	skin = """
@@ -817,7 +819,7 @@ class HdsAfisaj(Screen, HelpableScreen):
 		self.setTitle(_("Afișajul din față"))
 		self.lucru = Lucru()
 		self.salvat = self.lucru.cheie()
-		self.previzualizat = False         # ecranul a trimis afisajului o lista nesalvata
+		self.previzualizat = False         # the screen sent an unsaved list to the display
 		self.valori = A.Valori(session)
 		self.color = getattr(A, "colorConfigurabil", A.esteColor)()
 		self.colorDeLa = time.time()
@@ -826,15 +828,15 @@ class HdsAfisaj(Screen, HelpableScreen):
 		self.randuriGrupe = [CAUTA, SIMPLU] + [g for g, _n in D.GRUPE] + [PERSONAJ, SETARI, SALVEAZA]
 		self.grupa = SIMPLU
 		self.cautat = u""
-		self.randuriAlegeri = []           # (d, f) sau ("setare", cheie)
-		self.desenMare = None              # (Desen, exemplu, sursa) pentru desenul de sus
+		self.randuriAlegeri = []           # (d, f) or ("setting", key)
+		self.desenMare = None              # (Drawing, example, source) for the top drawing
 		self.cadru = 0
 		self.citit = 0.0
 		self.inchis = False
 		self.dimensiuni = {}
 		self.vizibile = {}
-		self.desene = {}                   # id alegere -> (masti, exemplu, citit la)
-		self.randuriFacute = {}            # randurile desenate, dupa tot ce le schimba
+		self.desene = {}                   # choice id -> (masks, example, read at)
+		self.randuriFacute = {}            # drawn rows, after everything that changes them
 		self.exemple = {}
 
 		for nume in ("previzualizare", "grupe", "alegeri", "rotire"):
@@ -846,8 +848,8 @@ class HdsAfisaj(Screen, HelpableScreen):
 		self["key_yellow"] = StaticText(_("Mută mai sus"))
 		self["key_blue"] = StaticText(_("Caută"))
 
-		# ordinea hartilor conteaza: enigma2 da o tasta hartilor in ordinea legarii; tastele colorate sunt si in
-		# ChannelSelectBaseActions, deci „culori” sta inaintea „pagini”, iar „pagini” are toate actiunile contextului ei
+		# map order matters: enigma2 gives a key to maps in the order of binding; colored keys are also
+		# in ChannelSelectBaseActions, so "colors" stays before "pages", and "pages" has all its context actions
 		self["actiuni"] = HelpableActionMap(self, "OkCancelActions", {
 			"ok": (self.keyOk, _("Bifează alegerea sau deschide rândul ales")),
 			"cancel": (self.keyInapoi, _("Închide (întreabă dacă salvezi)")),
@@ -894,15 +896,15 @@ class HdsAfisaj(Screen, HelpableScreen):
 		self.onHide.append(self._opresteCeasurile)
 		self.onClose.append(self._laInchidere)
 
-	# ------------------------------------------------------------ pregatire si oprire
+	# ------------------------------------------------------------ preparation and shutdown
 
 	def _pregateste(self):
 		try:
 			self.f = scara(self["grupe"].instance.size().width())
 		except Exception:
 			self.f = scara()
-		# textul marit (Marimea textului peste 100 %): nota de sus are loc si pentru cozile ultimului rand, din cei 8 px
-		# liberi pana la linia de dedesubt (la 130 % se taiau); la 100 % nimic
+		# enlarged text (Text size over 100 %): top note also has room for the tails of the last row, from the 8 px free
+		# until the line below (at 130 % they were cut); at 100 % nothing
 		try:
 			from Components import HdsMarireText as MT
 			MT.locPentruCozi(self["nota"].instance, int(8 * self.f))
@@ -923,8 +925,8 @@ class HdsAfisaj(Screen, HelpableScreen):
 				f = self.f
 				self.dimensiuni[nume] = {"grupe": (int(400 * f), int(560 * f)), "alegeri": (int(700 * f), int(560 * f)),
 					"rotire": (int(572 * f), int(560 * f)), "previzualizare": (int(540 * f), int(196 * f))}[nume]
-		# randurile umplu lista intreaga (fara un rand taiat jos cand literele sunt marite): inaltimea potrivita la
-		# cate randuri intregi incap
+		# rows fill the entire list (without a row cut off at the bottom when letters are enlarged): height adjusted
+		# to how many full rows fit
 		self.inaltime = self._potrivit("grupe", self.inaltime)
 		self.inaltime2 = self._potrivit("alegeri", self.inaltime2)
 		inaltimi = {"grupe": self.inaltime, "alegeri": self.inaltime2, "rotire": self.inaltime2}
@@ -954,13 +956,13 @@ class HdsAfisaj(Screen, HelpableScreen):
 		self["previzualizare"].selectionEnabled(False)
 		self._eticheta("titlu_grupe", _("Grupe"))
 		self._deseneazaGrupe()
-		self["grupe"].moveToIndex(1)      # prima grupa; „Caută” sta deasupra
+		self["grupe"].moveToIndex(1)      # first group; "Search" stays above
 		self._arataGrupa()
 		self._deseneazaRotirea()
 		self._focus()
 
 	def _potrivit(self, nume, h):
-		"""Inaltimea randului `h` crescuta cat sa intre un numar intreg de randuri in lista `nume`."""
+		"""Row height `h` increased enough to fit an integer number of rows in the `nume` list."""
 		inalt = self.dimensiuni.get(nume, (0, 0))[1]
 		if inalt <= 0 or h <= 0:
 			return h
@@ -990,10 +992,10 @@ class HdsAfisaj(Screen, HelpableScreen):
 		pass
 
 	def _eticheta(self, nume, text):
-		"""O eticheta de sus pe un singur rand, cu textul intreg: cand nu incape, deruleaza (lib/gui/elabel.h)."""
+		"""A top label on a single row, with the full text: when it does not fit, it scrolls (lib/gui/elabel.h)."""
 		self[nume].setText(u"%s" % (text or u""))
 
-	# ------------------------------------------------------------ randurile
+	# ------------------------------------------------------------ rows
 
 	def _latime(self, nume):
 		return self.dimensiuni.get(nume, (600, 560))[0]
@@ -1005,9 +1007,9 @@ class HdsAfisaj(Screen, HelpableScreen):
 
 	def _rand(self, w, h, linii, casuta=None, desen=None, exemplu=False, dreapta=u"", culoareDreapta=None,
 			margine=MARGINE_DREAPTA, imagine=None):
-		"""Un rand: casuta (None = fara, True/False = bifata sau nu), una sau doua linii de text [(text, font, culoare)],
-		un text mic la dreapta (pe a doua linie cand sunt doua) si desenul mic. Primul element nu e None: randul se
-		poate alege (eListboxPythonMultiContent)."""
+		"""A row: checkbox (None = none, True/False = checked or not), one or two lines of text [(text, font, color)], a small text
+		to the right (on the second line when there are two) and the small drawing. The first element is not None: the row
+		can be selected (eListboxPythonMultiContent)."""
 		c = self.c
 		f = self.f
 		e = [linii[0][0] or u" "]
@@ -1025,7 +1027,7 @@ class HdsAfisaj(Screen, HelpableScreen):
 				e.append(MultiContentEntryText(pos=(x + m, sus + m), size=(lat - 2 * m, lat - 2 * m), font=0, text="",
 					backcolor=c["bun"], backcolor_sel=c["bun"]))
 			x += lat + int(14 * f)
-		capat = w - int(margine * f)     # loc pentru bara de derulare a listei
+		capat = w - int(margine * f)     # room for the list scrollbar
 		if imagine:
 			hd = max(24, h - int(8 * f))
 			ld = int(hd * 1.5)
@@ -1067,7 +1069,7 @@ class HdsAfisaj(Screen, HelpableScreen):
 		return e
 
 	def _intrariPoza(self, imagine, x, y, w, h):
-		"""PNG local, micsorat in caseta lui fara sa schimbe proportiile."""
+		"""Local PNG, shrunk into its box without changing proportions."""
 		try:
 			import os
 			from Components import HdsAfisajColor as C
@@ -1079,8 +1081,8 @@ class HdsAfisaj(Screen, HelpableScreen):
 			cheie = (cale, st.st_mtime_ns, st.st_size) if st is not None else (cale, 0, 0)
 			png = self.pozeColor.get(cheie)
 			if png is None:
-				# Cadrele live au revizii diferite; nici cache-ul nativ, nici al
-				# meniului nu pastreaza o poza pentru fiecare minut de functionare.
+				# Live frames have different revisions; neither the native cache
+				# nor the menu cache keeps a picture for every minute of operation.
 				if len(self.pozeColor) >= 24:
 					self.pozeColor.clear()
 				png = LoadPixmap(cale, cached=False) if cale else None
@@ -1096,7 +1098,7 @@ class HdsAfisaj(Screen, HelpableScreen):
 		return []
 
 	def _textColor(self, d, f, citeste=True):
-		"""Valoarea intreaga, sau exemplul, pastrand literele si semnele ei."""
+		"""Integer value, or example, keeping its letters and signs."""
 		from Components import HdsAfisajColor as C
 		pereche = D.pereche(d, f, self.valori.valoare(d)) if citeste else None
 		exemplu = pereche is None
@@ -1105,7 +1107,7 @@ class HdsAfisaj(Screen, HelpableScreen):
 		return C.textColor(pereche, time.time() - self.colorDeLa, d.id, f.id), exemplu
 
 	def _randMesaj(self, w, h, text, culoare):
-		"""Un rand cu un mesaj (lista goala, OK salveaza): pe o linie daca incape, altfel pe doua, cu literele mici."""
+		"""A row with a message (empty list, OK saves): on one line if it fits, otherwise on two, with small letters."""
 		familie, marime = self.fonturi[0]
 		loc = w - int((12 + MARGINE_DREAPTA) * self.f)
 		if latimeText(text, familie, marime) <= loc - max(6, loc // 40) or h < inaltimeLinie(self.fonturi[1][1]) * 2:
@@ -1115,7 +1117,7 @@ class HdsAfisaj(Screen, HelpableScreen):
 		return self._rand(w, h, [(b, 1, culoare) for b in bucati])
 
 	def _facut(self, cheie, fa):
-		"""Randul desenat pentru `cheie` (tot ce il schimba), facut o singura data."""
+		"""Row drawn for `cheie` (everything that changes it), done only once."""
 		r = self.randuriFacute.get(cheie)
 		if r is None:
 			if len(self.randuriFacute) > 2000:
@@ -1125,8 +1127,8 @@ class HdsAfisaj(Screen, HelpableScreen):
 		return r
 
 	def _desenMic(self, d, f, citeste):
-		"""(mastile, exemplu) pentru randul unei alegeri: valoarea de acum pentru randurile vizibile (citita cel mult o
-		data la REIMPROSPATARE_MS), altfel ultima citita sau exemplul."""
+		"""(masks, example) for a choice row: current value for visible rows (read at most once at
+		REIMPROSPATARE_MS), otherwise the last read or the example."""
 		cheie = D.idAlegere(d, f)
 		st = self.desene.get(cheie)
 		acum = time.time()
@@ -1151,7 +1153,7 @@ class HdsAfisaj(Screen, HelpableScreen):
 		return st[0], st[1]
 
 	def _fereastra(self, nume, n):
-		"""(de la, pana la) randurile vizibile ale listei `nume`, cu o pagina in jurul lor."""
+		"""(from, to) visible rows of the `nume` list, with a page around them."""
 		v = self.vizibile.get(nume, 10)
 		i = self[nume].getSelectionIndex() or 0
 		return max(0, i - v), min(n, i + v + 1)
@@ -1169,7 +1171,7 @@ class HdsAfisaj(Screen, HelpableScreen):
 				randuri.append(self._facut(("g", g), lambda: self._rand(w, h, [(titluGrupa(g), 0, culoare)],
 					margine=MARGINE_GRUPE)))
 			elif g == PERSONAJ:
-				# in dreapta „Pornit”, cand modul e pornit pe ecran
+				# to the right of "On", when the mode is on on the screen
 				pornit = P.textSetare("personaj", "pornit") if self.lucru.personaj.get("personaj") == "pornit" else u""
 				randuri.append(self._facut(("g", g, pornit), lambda: self._rand(w, h, [(titluGrupa(g), 0, None)],
 					dreapta=pornit, culoareDreapta=self.c["bun"], margine=MARGINE_GRUPE)))
@@ -1187,7 +1189,7 @@ class HdsAfisaj(Screen, HelpableScreen):
 		return self.randuriGrupe[max(0, min(i, len(self.randuriGrupe) - 1))]
 
 	def _arataGrupa(self):
-		"""Coloana din mijloc pentru randul ales in stanga (grupa, cautarea sau setarile)."""
+		"""Middle column for the row selected on the left (group, search or settings)."""
 		if self.inchis:
 			return
 		g = self._grupaDinCursor()
@@ -1204,7 +1206,9 @@ class HdsAfisaj(Screen, HelpableScreen):
 			self.randuriAlegeri = [("presetare", p) for p in D.presetari(self.color)]
 			titlu = titluGrupa(g)
 		elif g == SETARI:
-			self.randuriAlegeri = [("setare", k) for k, _e, _a in setariDisponibile()]
+			# Use the same hardware snapshot for the rows, labels and values of this group.
+			self.optiuniAfisaj = setariDisponibile()
+			self.randuriAlegeri = [("setare", k) for k, _e, _a in self.optiuniAfisaj]
 			self.randuriAlegeri += [("actiune", k) for k, _e, _a in ACTIUNI]
 			titlu = titluGrupa(g)
 		elif g == PERSONAJ:
@@ -1237,20 +1241,20 @@ class HdsAfisaj(Screen, HelpableScreen):
 			eticheta = [e for k, e, _a in ACTIUNI if k == cheie][0]
 			valoare = textActiune(cheie)
 		else:
-			eticheta = [e for k, e, _a in setariDisponibile() if k == cheie][0]
-			valoare = textSetare(cheie, self.lucru.setari.get(cheie))
+			eticheta = [e for k, e, _a in self.optiuniAfisaj if k == cheie][0]
+			valoare = textSetare(cheie, self.lucru.setari.get(cheie), self.optiuniAfisaj)
 		return self._facut(("s", cheie, valoare), lambda: self._rand(w, h, [(_(eticheta), 0, None),
 			(valoare, 1, self.c["text2"])]))
 
 	def _randPersonaj(self, w, h, cheie):
-		"""O setare a personajului: numele, valoarea de pe ecran pe a doua linie."""
+		"""A character setting: name, value from the screen on the second line."""
 		eticheta = P.etichetaSetare(cheie)
 		valoare = P.textSetare(cheie, self.lucru.personaj.get(cheie))
 		return self._facut(("p", cheie, valoare), lambda: self._rand(w, h, [(eticheta, 0, None),
 			(valoare, 1, self.c["text2"])]))
 
 	def _randExpresie(self, w, h, id_):
-		"""O expresie a personajului: numele, cand apare, desenul mic al cadrului ei de cap."""
+		"""A character expression: name, when it appears, small drawing of its head frame."""
 		e = P.expresie(id_)
 		if self.color:
 			imagine = "afisaj-color/480x320/personaj/%s.png" % id_
@@ -1324,7 +1328,7 @@ class HdsAfisaj(Screen, HelpableScreen):
 		self._eticheta("titlu_rotire", _("Lista de rotire (%d)") % len(self.lucru.lista))
 
 	def _reimprospateaza(self):
-		"""Randurile vizibile cu valorile de acum (ceasul, temperatura), o data la REIMPROSPATARE_MS."""
+		"""Visible rows with current values (clock, temperature), once at REIMPROSPATARE_MS."""
 		if self.inchis:
 			return
 		self.valori.reimprospateaza()
@@ -1339,7 +1343,7 @@ class HdsAfisaj(Screen, HelpableScreen):
 			self[nume].selectionEnabled(col == self.coloana)
 		self._actualizeazaDetaliul()
 
-	# ------------------------------------------------------------ randul ales si desenul mare
+	# ------------------------------------------------------------ selected row and large drawing
 
 	def _viteza(self):
 		try:
@@ -1348,7 +1352,7 @@ class HdsAfisaj(Screen, HelpableScreen):
 			return int(A.VITEZA_IMPLICITA)
 
 	def _randAles(self):
-		"""(felul, obiectul) randului ales: ("alegere", (d, f)), ("setare", cheie), ("rotire", Intrare), ("grupa", g)."""
+		"""(type, object) of the selected row: ("choice", (d, f)), ("setting", key), ("rotation", Entry), ("group", g)."""
 		if self.coloana == COL_ALEGERI:
 			i = self["alegeri"].getSelectionIndex() or 0
 			if 0 <= i < len(self.randuriAlegeri):
@@ -1384,10 +1388,10 @@ class HdsAfisaj(Screen, HelpableScreen):
 					desen = A.cuEticheta(ob.d, desen)
 				self.desenMare = (desen, exemplu, (ob.d, ob.f, ob.eticheta))
 		elif fel == "expresie":
-			# expresia cadru cu cadru, ca pe afisaj; nu are valoare de recitit
+			# expression frame by frame, as on the display; has no re-readable value
 			self.desenMare = (P.desen(P.expresie(ob)), False, None)
 		elif fel is None:
-			# coloana din mijloc fara randuri de ales (Caută inainte de cautare, Salvează și ieși): textele grupei
+			# middle column without rows to choose (Search before searching, Save and exit): group texts
 			fel, ob = "grupa", self.grupa
 		if (fel == "grupa" and ob not in (CAUTA, SALVEAZA, PERSONAJ, SIMPLU)) or \
 				(fel == "setare" and ob == "control_afisaj"):
@@ -1406,7 +1410,7 @@ class HdsAfisaj(Screen, HelpableScreen):
 		self._deseneazaMare()
 
 	def _masti(self):
-		"""Mastile desenului mare acum: randul ales sau, pe grupe si setari, ce e pe afisajul adevarat."""
+		"""Large drawing masks now: selected row or, on groups and settings, what is on the actual display."""
 		if self.desenMare is None or self.desenMare[0] is None:
 			try:
 				return A.stare()["masti"], False
@@ -1424,14 +1428,14 @@ class HdsAfisaj(Screen, HelpableScreen):
 		hd = int(h * 0.72)
 		ld = latimeDesen(hd)
 		x = max(0, (w - ld) // 2)
-		# RPA0612A (AS565, Vu+ Duo2): primul camp al randului nu se deseneaza; poarta textul a ce va aparea pe afisaj, ca
-		# randul sa nu mai para gol in citirile ecranului (asistenta), unde desenul de segmente nu are text
+		# RPA0612A (AS565, Vu+ Duo2): the first field of the row is not drawn; it carries the text of what will appear on the display,
+		# so the row does not seem empty in screen readings (assistance), where the segment drawing has no text
 		e = [u"pe afisaj: %s" % (textDinMasti(masti) or u"(nimic aprins)")] + \
 			intrariDesen(masti, x, (h - hd) // 2, hd, exemplu, stinse=True)
 		self["previzualizare"].setList([e])
 
 	def _deseneazaColor(self):
-		"""Acelasi cadru nativ ca LCD-ul, incadrat proportional in meniu."""
+		"""Same native frame as the LCD, proportionally framed in the menu."""
 		from Components import HdsAfisajColor as C
 		fel, ob = self._randAles()
 		alegere, expresie = "", ""
@@ -1446,7 +1450,7 @@ class HdsAfisaj(Screen, HelpableScreen):
 			tema, picon = previzualizareSetare(fel, ob, self.lucru.setari)
 		try:
 			if tema is not None:
-				# randul „Tema afișajului” sau „Pictograma canalului”: canalul privit cu alegerea de pe ecran, nesalvata
+				# "Display theme" or "Channel icon" row: channel viewed with the choice from the screen, unsaved
 				_date, imagine, revizie = C.cadruTema(tema, picon, self.valori)
 			else:
 				_date, imagine, revizie = C.cadruPrevizualizare(alegere=alegere,
@@ -1465,7 +1469,7 @@ class HdsAfisaj(Screen, HelpableScreen):
 		self._colorCadruCheie = cheie
 
 	def _bate(self):
-		"""Animatia desenului mare: cadrul urmator la durata lui; valoarea se reciteste cel mult o data pe secunda."""
+		"""Large drawing animation: next frame at its duration; value is re-read at most once per second."""
 		if self.inchis:
 			return
 		if self.color and (self.desenMare is None or self.desenMare[0] is None):
@@ -1492,11 +1496,11 @@ class HdsAfisaj(Screen, HelpableScreen):
 		self._deseneazaMare()
 		self.timer.start(max(100, ms), True)
 
-	# ------------------------------------------------------------ schimbarile
+	# ------------------------------------------------------------ changes
 
 	def _schimbat(self, mesaj=u""):
-		"""Dupa o schimbare: coloanele (numai randurile schimbate se fac din nou), numaratoarea din stanga si afisajul
-		adevarat (previzualizarea)."""
+		"""After a change: columns (only changed rows are redrawn), count on the left and actual
+		display (preview)."""
 		self._deseneazaGrupe()
 		self._deseneazaAlegeri()
 		self._deseneazaRotirea()
@@ -1522,7 +1526,7 @@ class HdsAfisaj(Screen, HelpableScreen):
 			self._focus()
 			return
 		if fel is None and self.coloana == COL_ALEGERI:
-			# randul unic din mijloc spune ce face OK: salveaza, sau deschide tastatura cautarii
+			# the unique middle row says what OK does: saves, or opens the search keyboard
 			if self.grupa == SALVEAZA:
 				self.keySalveaza()
 			elif self.grupa == CAUTA:
@@ -1547,14 +1551,14 @@ class HdsAfisaj(Screen, HelpableScreen):
 		elif fel == "psetare":
 			self._alegePersonaj(ob)
 		elif fel == "expresie":
-			# o data pe afisajul adevarat, acum (si cu modul oprit)
+			# once on the actual display, now (and with mode off)
 			_reusit, mesaj = A.arataExpresia(ob)
 			self["nota"].setText(mesaj)
 		elif fel == "rotire":
 			self._meniuRotire()
 
 	def _alegePersonaj(self, cheie):
-		"""O setare a personajului: alegerile ei; se salveaza cu celelalte."""
+		"""A character setting: its choices; saved with the others."""
 		alegeri = P.ALEGERI[cheie]()
 		acum = self.lucru.personaj.get(cheie)
 		valori = [v for v, _t in alegeri]
@@ -1569,7 +1573,7 @@ class HdsAfisaj(Screen, HelpableScreen):
 			selection=sel)
 
 	def _alegeActiunea(self, cheie):
-		"""Minutarul sau cronometrul: pornit sau oprit pe loc (sunt ceasuri ale afisajului, nu setari)."""
+		"""Minute timer or stopwatch: started or stopped on the spot (they are display clocks, not settings)."""
 		if cheie == "vremea":
 			from Screens.HdsVremea import HdsVremea
 			self.session.openWithCallback(self._dupaVremea, HdsVremea)
@@ -1717,7 +1721,7 @@ class HdsAfisaj(Screen, HelpableScreen):
 		self.session.openWithCallback(gata, VirtualKeyBoard, title=_("Caută o alegere (de ex. temperatura, canal)"),
 			text=self.cautat)
 
-	# ------------------------------------------------------------ navigarea
+	# ------------------------------------------------------------ navigation
 
 	def _listaFocus(self):
 		return self[("grupe", "alegeri", "rotire")[self.coloana]]
@@ -1732,7 +1736,7 @@ class HdsAfisaj(Screen, HelpableScreen):
 		self._actualizeazaDetaliul()
 
 	def _faraCitire(self, nume, randuri):
-		"""Randurile vizibile au inca desenul exemplului (necitite): se citesc cand ajunge cursorul la ele."""
+		"""Visible rows still have the example drawing (unread): they are read when the cursor reaches them."""
 		de_la, pana_la = self._fereastra(nume, len(randuri))
 		for r in randuri[de_la:pana_la]:
 			if r[0] in _FARA_DATA:
@@ -1758,6 +1762,25 @@ class HdsAfisaj(Screen, HelpableScreen):
 		self._listaFocus().pageDown()
 		self._mutat()
 
+	def hdsGestMouse(self, fel, x=None, y=None, **optiuni):
+		"""MOU1512A: three columns, and OK and arrows operate on the focused one (self.column). Click or wheel on another
+		column focuses it first (like LEFT/RIGHT, with the group's choices), then the common engine performs the gesture
+		on it. Click on the top graphic (preview, a single-row list) no longer sends OK."""
+		if fel not in ("clic", "dublu", "rotita"):
+			return None
+		from Components.HdsMouseEcran import punctInWidget
+		if fel != "rotita" and punctInWidget(self["previzualizare"], x, y) is not None:
+			return {"facut": "nimic", "ecran": type(self).__name__}
+		for col, nume in ((COL_GRUPE, "grupe"), (COL_ALEGERI, "alegeri"), (COL_ROTIRE, "rotire")):
+			if col != self.coloana and punctInWidget(self[nume], x, y) is not None:
+				if self.coloana == COL_GRUPE:
+					self.amanare.stop()
+					self._arataGrupa()
+				self.coloana = col
+				self._focus()
+				break
+		return None
+
 	def keyStanga(self):
 		if self.coloana > COL_GRUPE:
 			self.coloana -= 1
@@ -1771,7 +1794,7 @@ class HdsAfisaj(Screen, HelpableScreen):
 			self.coloana += 1
 			self._focus()
 
-	# ------------------------------------------------------------ salvarea
+	# ------------------------------------------------------------ save
 
 	def schimbari(self):
 		return self.lucru.cheie() != self.salvat
@@ -1813,7 +1836,7 @@ class HdsAfisaj(Screen, HelpableScreen):
 			(_("Da, salvează"), "salveaza"), (_("Nu, lasă cum era"), "renunta"), (_("Înapoi la alegeri"), "ramai")])
 
 	def _renunta(self):
-		# numai previzualizarea acestui ecran se opreste (nu a paginii web deschise in acelasi timp)
+		# only this screen's preview stops (not the web page opened at the same time)
 		if self.previzualizat:
 			try:
 				A.previzualizeaza(None)

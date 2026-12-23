@@ -2,31 +2,31 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# imagine_online_web.py: „Imagine nouă de pe internet” in interfata web (HdsWebControl), perechea ferestrei
-# Screens/HdsImagineOnline.py. Aceeasi stare si aceleasi actiuni, din Components/HdsImagineOnline.py (o singura lucrare
-# odata: ce porneste pagina se vede si pe televizor, si invers).
+# imagine_online_web.py: "New image from internet" in the web interface (HdsWebControl), the pair for the
+# Screens/HdsImagineOnline.py window. Same status and same actions, from Components/HdsImagineOnline.py (one task at a
+# time: what the page starts is seen on the TV, and vice versa).
 #
-# Rute (poarta comuna a HdsJsonResource; cele care schimba ceva cer POST + antetul CSRF al panoului, sau ?token=):
-#   GET  /api/image-online            starea: oferta (versiunile cu datele lor), faza, pasul, progresul, mesajul, setarea
-#   POST /api/image-online-search      citeste lista semnata
-#   POST /api/image-online-start   versiune=<x.y.z>&oferta=<amprenta>, cele aratate in pagina: un singur „Da”
-#   POST /api/image-online-stop    opreste lucrarea inainte de scriere; fisierul inceput ramane pe stick
-#   POST /api/image-online-standby    valoare=amandoua|majore|minore|oprita
-#   POST /api/image-online-external    id=<id>&confirmat=1: o imagine a altei echipe, data de un plugin, dupa avertismentul din pagina
-#   GET  /image-online                pagina (aceeasi poarta ca /watchdog)
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (IO).
+# Routes (common gate HdsJsonResource; those that change something require POST + panel CSRF header, or
+#   ?token=): GET /api/image-online status: offer (versions with their data), phase, step, progress, message,
+#   setting POST /api/image-online-search reads signed
+#   list POST /api/image-online-start version=<x.y.z>&offer=<fingerprint>, those shown on the page: a
+#   single "Yes" POST /api/image-online-stop stops the task before writing; the started file remains
+#   on the stick POST /api/image-online-standby value=both|major|minor|off
+#   POST /api/image-online-external id=<id>&confirmed=1: an image from another team, given by a plugin, after the warning
+#   on the page GET /image-online page (same gate as /watchdog) The
+# file imports nothing from enigma2 on load: PC tests provide their module (IO).
 
 import json
 import re
 
 try:
 	from html import escape as _escape
-except ImportError:  # Python 2 (probele vechi)
+except ImportError:  # Python 2 (old tests).
 	from cgi import escape as _escape
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -55,10 +55,14 @@ def stare(IO=None):
 	if rez.get("fel") == "imagine":
 		tinta = getattr(IO, "citeste_tinta_afisare", IO.citeste_tinta)()
 		loc_bun = tinta is None or bool(tinta.get("bun"))
-	# acelasi text ca pe televizor: al garzii pornirii cand l-a dat (ce s-a intamplat si locul bun), altfel T_LOC_STRAIN
+	# Same text as on the TV: of the boot guard when it gave it (what happened and the good location), otherwise T_LOC_STRAIN.
 	text_loc = IO.text_loc(tinta) if tinta is not None else _t(IO.T_LOC_STRAIN)
 	if not loc_bun:
 		text_loc = " ".join(x for x in (text_loc, getattr(IO.imagine_online, "explicatie_oferta", lambda: "")()) if x)
+	motiv = getattr(IO, "motiv_fara_buton", lambda o: "")(IO.imagine_online.oferta) if rez.get("fel") == "imagine" else ""
+	if motiv:
+		# kernel step, NAND memory: the page has no button either
+		loc_bun, text_loc = False, " ".join(x for x in (IO.imagine_online.explicatie_oferta(), motiv) if x)
 	rez.update({"result": True, "text_rezultat": _text_rezultat(IO), "loc_bun": loc_bun,
 		"text_loc": "" if loc_bun else text_loc,
 		"valori_standby": [[v, _t(t)] for v, t in IO.VALORI_STANDBY]})
@@ -91,7 +95,7 @@ def opreste(IO=None):
 
 
 def porneste_straina(arg, IO=None):
-	"""Imaginea altei echipe: numai cu confirmat=1, adica dupa avertismentul din pagina."""
+	"""Another team's image: only with confirmed=1, i.e., after the warning on the page."""
 	IO = _io(IO)
 	i = IO.imagine_online
 	pornit = i.porneste_straina(arg.get("id") or "", confirmat=arg.get("confirmat") == "1")
@@ -109,7 +113,7 @@ def seteaza_standby(arg, IO=None):
 
 
 def argumente(request):
-	"""Campurile cererii ca texte; un nume sau o valoare ciudata nu ajunge mai departe."""
+	"""Request fields as text; a strange name or value does not go further."""
 	rez = {}
 	for k, v in (getattr(request, "args", None) or {}).items():
 		try:
@@ -122,7 +126,7 @@ def argumente(request):
 
 
 def rute(baza, resource, IO=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	class StareResource(baza):
 		def render_GET(self, request):
@@ -142,7 +146,7 @@ def rute(baza, resource, IO=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	def actiune(f):
 		r = ActiuneResource()
@@ -150,7 +154,7 @@ def rute(baza, resource, IO=None):
 		return r
 
 	class PaginaResource(resource.Resource):
-		"""GET /image-online: pagina."""
+		"""GET /image-online: page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -178,7 +182,7 @@ def _limba():
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /watchdog."""
+	"""Same gate as /watchdog."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -200,7 +204,7 @@ def _e(text):
 
 
 def texte(IO=None):
-	"""Textele scrise de scriptul paginii, traduse pe receptor"""
+	"""Texts written by the page script, translated on the receiver"""
 	IO = _io(IO)
 	return {
 		"nuRaspunde": _t("Receptorul nu răspunde. Verifică dacă este pornit și în aceeași rețea."),
@@ -219,12 +223,12 @@ def pagina_text(stil, config_pagina, limba="ro", IO=None):
 		"__CONFIG__": config_pagina,
 		"__TEXTE__": json.dumps(texte(IO), ensure_ascii=False).replace("</", "<\\/"),
 		"__T_TITLU__": _e(_t("Imagine nouă de pe internet")),
-		"__T_LOCAL__": _e(_t("Imagine nouă de pe stick")),
+		"__T_LOCAL__": _e(_t("Instalează o imagine de pe USB")),
 		"__T_DA__": _e(_t(IO.T_DA)),
 		"__T_OPRESTE__": _e(_t("Oprește")),
 		"__T_STANDBY__": _e(_t(IO.T_STANDBY)),
 	}
-	# o singura trecere: un nume venit din browser (in __CONFIG__) nu poate fi luat drept semn __X__
+	# single pass: a name coming from the browser (in __CONFIG__) cannot be taken as an __X__ mark
 	return re.sub(r"__[A-Z_]+__", lambda m: valori.get(m.group(0), m.group(0)), PAGINA)
 
 

@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Protocolul nativ al fluxului DVB, inclusiv PID-ul audio ales efectiv."""
+"""Native DVB stream protocol, including the effectively chosen audio PID."""
 from Components.Converter.Converter import Converter
 from Components.Element import cached
 

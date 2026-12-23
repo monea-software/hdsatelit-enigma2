@@ -2,51 +2,51 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsFilmRedare.py: de ce nu se poate reda un film din fisier si ce i se spune omului.
+# HdsFilmRedare.py: why a movie cannot be played from a file and what the user is told.
 #
-# servicemp3 (lib/service/servicemp3.cpp) pune motivul in sUser+15, ca text „fel|capuri|video|detaliu”:
-#   fel      lipsa       o pista nu are niciun element care sa o duca spre placa (restul filmului merge)
-#            componenta  pipeline-ul s-a oprit pentru ca lipseste un element (de exemplu demultiplexorul MPEG-PS)
-#            video/sunet decodorul receptorului nu primeste formatul (eroare de la dvbvideosink/dvbaudiosink)
-#            negociere   imaginea sau sunetul decodat nu are drum spre placa (Theora, decodata in cadre brute)
-#            format      fisierul nu se poate desface; fisier: nu se poate citi (la un flux: reteaua)
-#            pornire     filmul nu a pornit si nu s-a miscat in 30 s; nimic: nicio pista de redat
-#            pipeline    playbin lipseste; eroare: orice alta eroare GStreamer
-#            decodor     receptorul HiSilicon nu mai are memoria decodorului pentru fisiere (maparea demonului platformei
-#                        a esuat la pornire): pipeline-ul nu se face, altfel prima scriere a sinkurilor in video0 sau audio0
-#                        ar opri nucleul (lib/dvb/hdspazavideo.h); trece numai la repornirea receptorului. Nu e un
-#                        defect de spus omului (niciun defect intern pe televizor): receptorul isi reface singur
-#                        memoria, cu pazele repornirii in standby, si filmul porneste dupa repornire
-#                        (Components/HdsMemorieDriver.py, refacereFilm); pe ecran numai TXT_PORNESTE, iar cand o paza
-#                        opreste repornirea, numai TXT_NU_ACUM
-#   capuri   tipul GStreamer fara drum (video/x-av1, audio/x-wma, video/mpeg...), poate fi gol
-#   video    1 = imaginea merge, 0 = nu, ? = nu se stie inca
-#   detaliu  mesajul GStreamer, englezeste (pentru jurnal si pentru randul tehnic)
-# Evenimentele: evUser+10 / +11 sunetul / imaginea refuzate de sinkuri, evUser+12 un element lipsa, evUser+16 orice
-# alt motiv (textul GStreamer nu ajunge niciodata pe ecran, numai in randul tehnic).
-# Aici: numele formatului pe intelesul oricui (un tip fara nume cunoscut e „un format necunoscut”, tipul GStreamer
-# ramane numai in randul tehnic), verdictul (filmul se opreste sau merge fara sunet) si textele. Le folosesc playerul
-# (Screens/InfoBarGenerics.py, InfoBarFilmRefuz), pagina web (HdsWebControl/filme_web.py) si probele de pe PC.
-# Fisierul nu importa nimic din enigma2 la incarcare.
+# servicemp3 (lib/service/servicemp3.cpp) puts the reason in sUser+15, as text "type|cause|video|detail":
+#   type missing a track has no element to lead it to the board (the rest of the movie works) component
+#            the pipeline stopped because an element is missing (e.g., MPEG-PS demuxer) video/audio the receiver
+#            decoder does not receive the format (error from dvbvideosink/dvbaudiosink) negotiation the
+#            decoded image or sound has no path to the board (Theora, decoded in raw frames) format the file
+#            cannot be unpacked; file: cannot be read (for a stream: the network) start the movie
+#            did not start and did not move in 30 s; nothing: no track to play pipeline playbin
+#            missing; error: any other GStreamer error decoder the HiSilicon
+#            receiver no longer has decoder memory for files (platform daemon mapping failed at boot): the pipeline
+#                        is not created, otherwise the first write of sinks in video0 or audio0 would stop the kernel
+#                        (lib/dvb/hdspazavideo.h); it only passes at receiver reboot. It is not a defect to tell
+#                        the user (no internal defect on TV): the receiver rebuilds its memory by itself,
+#                        with standby reboot guards, and the movie starts after reboot
+#                        (Components/HdsMemorieDriver.py, refacereFilm); on screen only TXT_PORNESTE, and when a guard
+#                        stops the reboot, only TXT_NU_ACUM
+#   heads GStreamer type without path (video/x-av1, audio/x-wma, video/mpeg...), can be empty
+#   video 1 = image works, 0 = no, ? = not known yet
+#   detail GStreamer message, in English (for log and technical row) Events:
+# evUser+10 / +11 sound / image refused by sinks, evUser+12 a missing element, evUser+16 any other reason
+# (GStreamer text never reaches the screen, only the technical row). Here:
+# format name in plain language (a type without a known name is "an unknown format", GStreamer type remains
+# only in the technical row), verdict (movie stops or works without sound) and texts. Used by the player
+# (Screens/InfoBarGenerics.py, InfoBarFilmRefuz), web page (HdsWebControl/filme_web.py) and PC tests.
+# The file imports nothing from enigma2 at load.
 
 import re
 
-# eServiceFactoryMP3::id: filmele si muzica din fisiere, fluxurile de pe internet
+# eServiceFactoryMP3::id: movies and music from files, internet streams
 TIP_FILM = 4097
-MAX_NUME = 20		# numele unui format in mesajul de pe televizor
+MAX_NUME = 20		# format name in the TV message
 FLUXURI = ("http://", "https://", "udp://", "rtp://", "rtsp://", "rtspt://", "mms://")
-# schemele de adresa: servicemp3 le pune in „capuri” cand lipseste sursa de retea a GStreamer (de exemplu souphttpsrc
-# fara libsoup pe Vu+ Solo SE 0.7.4, asistenta 743444): nu formatul imaginii lipseste, ci o componenta de retea
+# address schemes: servicemp3 puts them in "headers" when the GStreamer network source is missing (e.g., souphttpsrc without
+# libsoup on Vu+ Solo SE 0.7.4, support 743444): it is not the image format that is missing, but a network component
 SCHEME = ("http", "https", "rtmp", "rtmps", "rtmpt", "rtsp", "rtspt", "mms", "mmsh", "udp", "rtp", "srt", "ftp", "hls")
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi pe PC."""
+	"""Translation enigma2 (_ function from builtins), or the text itself on PC."""
 	if not text:
 		return text or ""
 	try:
@@ -60,11 +60,11 @@ def _tFilm(text):
 
 
 def _tCanal(text):
-	"""Ca _t, cu fraza despre canal in locul celei despre film (PENTRU_CANAL), unde exista."""
+	"""As _t, with the phrase about the channel instead of the one about the movie (PENTRU_CANAL), where it exists."""
 	return _t(PENTRU_CANAL.get(text, text))
 
 
-# tipul GStreamer -> numele aratat (prefixul cel mai lung intai); numele formatelor nu se traduc
+# GStreamer type -> shown name (longest prefix first); format names are not translated
 FORMATE_VIDEO = (
 	("video/x-av1", "AV1"),
 	("video/x-theora", "Theora"),
@@ -127,18 +127,18 @@ FORMATE_SUNET = (
 	("audio/x-raw", "PCM"),
 	("audio/mpeg", "MPEG"),
 )
-# containerele fara demultiplexor in imagine: ce fisiere sunt
+# containers without demuxer in the image: what files they are
 CONTAINERE = (
 	("video/mpeg,systemstream=(boolean)true", N_("MPG și VOB")),
 	("video/mpeg,systemstream=true", N_("MPG și VOB")),
 	("video/x-ms-asf", N_("WMV și ASF")),
 	("application/vnd.rn-realmedia", N_("RM și RMVB")),
 )
-# numele din etichetele fisierului (GST_TAG_VIDEO_CODEC, litere mici), pentru „negociere”, cand tipul fara drum nu se
-# stie: imaginea acestor formate nu are drum spre decodorul placii (decodata in cadre brute, pe care nu le ia nimeni)...
+# names from file tags (GST_TAG_VIDEO_CODEC, lowercase), for "negotiation", when the type without path is unknown:
+# the image of these formats has no path to the board decoder (decoded in raw frames, which no one takes)...
 IMAGINE_FARA_DRUM = ("theora", "av1", "vvc", "h.266", "h266", "avs3", "avs2", "prores", "dirac", "ffv", "realvideo", "jpeg", "png",
 	"cinepak", "indeo", "huffyuv", "dnxhd", "snow", "avs")
-# ...iar a acestora are (dvbvideosink): cand imaginea e una dintre ele, sunetul e cel fara drum
+# ...and these have one (dvbvideosink): when the image is one of them, the sound is the one without a path
 IMAGINE_CU_DRUM = ("h.264", "h264", "avc", "h.265", "h265", "hevc", "mpeg", "divx", "xvid", "3ivx", "vc-1", "vc1",
 	"wmv", "vp8", "vp9", "h.263", "h263", "sorenson", "flash")
 
@@ -163,9 +163,9 @@ TXT_FARA_REDARE = N_("Redarea filmelor nu este pregătită: lipsește o componen
 TXT_FARA_RETEA = N_("Filmele de pe internet au nevoie de o componentă de rețea care lipsește din programul receptorului.")
 TXT_FORMATE = N_("Imagine: %s. Sunet: %s.")
 TXT_NU_ACUM = N_("Filmul nu poate porni acum.")
-# lipsa memoriei decodorului (felul "decodor"): receptorul o reface singur, deci pe ecran numai textul scurt, fara defect
+# decoder memory lack ("decoder" type): the receiver recovers it by itself, so only the short text on screen, no defect
 TXT_PORNESTE = N_("Filmul pornește imediat.")
-# un canal de pe internet din lista de canale (tipul 4097 in bara principala): aceleasi verdicte, spuse despre canal
+# an internet channel from the channel list (type 4097 in the main bar): same verdicts, said about the channel
 TXT_CANAL_REFUZ = N_("Canalul nu se poate reda pe acest receptor.")
 TXT_CANAL_FARA_SUNET = N_("Canalul merge fără sunet.")
 TXT_CANAL_RETEA = N_("Legătura cu serverul canalului s-a întrerupt. Verifică rețeaua și încearcă încă o dată.")
@@ -189,12 +189,12 @@ TXT_DRM_TITLU = N_("Canal protejat (DRM)")
 TXT_DRM = N_("Televiziunea trimite acest canal criptat (DRM), iar receptorul nu îl poate decripta.")
 TXT_DRM_FILM_TITLU = N_("Film protejat (DRM)")
 TXT_DRM_FILM = N_("Filmul vine criptat (DRM), iar receptorul nu îl poate decripta.")
-# DRL0412A (cererea: "sa scrie ... ca licenta e contra cost si se poate obtine doar de producatorul
-# receptorului" si "sa scrie asta si in mesajul de pe receptor"): de ce, numai la un canal, lipit dupa TXT_DRM (text
-# separat, ca traducerile lui TXT_DRM sa ramana bune). Verificat pe paginile Microsoft PlayReady (licensing): clientul se da
-# numai sub contractul Final Product License, cu taxe, firmelor, cu certificatul Microsoft al fiecarui produs; canalele
-# DVB-I protejate din registre (AnixeTV, Action 24, RTL) sunt numai PlayReady. Nu orice DRM e PlayReady: "de obicei".
-# Acelasi text in pagina web Priveste (HdsWebControl/internet_web.py).
+# DRL0412A (request: "write ... that the license is paid and can only be obtained by the receiver
+# manufacturer" and "write this in the message on the receiver too"): why, only for a channel, appended after TXT_DRM
+# (separate text, so TXT_DRM translations remain valid). Verified on Microsoft PlayReady pages (licensing): the client is provided
+# only under the Final Product License contract, with fees, to firms, with the Microsoft certificate of each product;
+# protected DVB-I channels from registries (AnixeTV, Action 24, RTL) are only PlayReady. Not all DRM is PlayReady: "usually".
+# Same text in the Watch web page (HdsWebControl/internet_web.py).
 TXT_DRM_LICENTA = N_("De obicei, protecția este PlayReady, de la Microsoft. Licența lui este contra cost și se dă numai producătorilor de receptoare, așa că o imagine gratuită ca a noastră nu o poate include.")
 _HTTP = re.compile(r"\bhttp-(\d{3})\b")
 PENTRU_CANAL = {
@@ -216,8 +216,8 @@ _ADRESA = re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]*://[^\s\"'<>]+")
 
 
 class Verdict(object):
-	"""Ce se spune: titlul (o fraza), detaliul (fraza a doua), randul tehnic (englezeste, poate lipsi) si daca filmul se
-	opreste (refuza) sau merge mai departe."""
+	"""What is said: title (a phrase), detail (second phrase), technical row (in English, may be missing) and whether
+	the movie stops (refuse) or continues."""
 	__slots__ = ("fel", "refuza", "titlu", "detaliu", "tehnic")
 
 	def __init__(self, fel, refuza, titlu, detaliu, tehnic=""):
@@ -225,13 +225,13 @@ class Verdict(object):
 		self.refuza = refuza
 		self.titlu = titlu
 		self.detaliu = detaliu
-		# dupa o redirectionare (canalele IPTV, Components/HdsIptvAdrese.py) mesajul GStreamer poate cuprinde adresa cu parola in ea
+		# after a redirect (IPTV channels, Components/HdsIptvAdrese.py) the GStreamer message may contain the address with the password in it
 		self.tehnic = _ADRESA.sub("<adresa>", tehnic or "")
 
 	def text(self):
-		"""Textul ferestrei de pe televizor: fraza simpla pe primul rand, explicatia sub ea. Caseta de mesaj a skinului
-		HDSatelit are loc de trei randuri (1036x148, HdsRegular;34), toate folosite de titlu si explicatie, deci randul
-		tehnic nu intra aici: el ramane in jurnal si pe pagina web."""
+		"""TV window text: simple phrase on the first line, explanation below it. The HDSatelit skin message box has
+		room for three lines (1036x148, HdsRegular;34), all used by title and explanation, so the technical row does
+		not enter here: it remains in the log and on the web page."""
 		if self.detaliu:
 			return self.titlu + "\n" + self.detaliu
 		return self.titlu
@@ -242,7 +242,7 @@ class Verdict(object):
 
 
 def desparte(motiv):
-	"""„fel|capuri|video|detaliu” -> tuplul celor patru (siruri goale unde lipsesc)."""
+	""""type|heads|video|detail" -> tuple of the four (empty strings where missing)."""
 	parti = (motiv or "").split("|", 3)
 	while len(parti) < 4:
 		parti.append("")
@@ -262,7 +262,7 @@ def _cauta(tabel, capuri):
 
 
 def numeContainer(capuri):
-	"""Fisierele fara demultiplexor in imagine („MPG și VOB”), tradus, sau „”."""
+	"""Files without demuxer in the image ("MPG and VOB"), translated, or ""."""
 	c = _fara_spatii(capuri)
 	for prefix, nume in CONTAINERE:
 		if c == prefix or c.startswith(prefix + ","):
@@ -271,8 +271,8 @@ def numeContainer(capuri):
 
 
 def _fourcc(capuri):
-	"""Codul de patru litere al unei piste necunoscute (fourcc=(string)XQZW sau fourcc=(int)N, cu literele in ordinea
-	din fisier), sau „”."""
+	"""Four-letter code of an unknown track (fourcc=(string)XQZW or fourcc=(int)N, with letters in file
+	order), or ""."""
 	c = _fara_spatii(capuri)
 	i = c.find("fourcc=")
 	if i < 0:
@@ -293,12 +293,12 @@ def _fourcc(capuri):
 
 
 def _camp(c, cheie):
-	"""Valoarea unui camp din capurile fara spatii („mpegversion=(int)4” -> „4”, fara tip si ghilimele, litere mici), sau „”."""
+	"""Value of a field from headers without spaces ("mpegversion=(int)4" -> "4", without type and quotes, lowercase), or ""."""
 	m = re.search(r"(?:^|,)" + re.escape(cheie) + r"=(?:\([^)]*\))?([^,;]*)", c)
 	return m.group(1).strip('"').lower() if m else ""
 
 
-# audio/mpeg cu mpegversion 2 sau 4: profilul din capuri (aacparse, qtdemux, tsdemux) -> numele aratat
+# audio/mpeg with mpegversion 2 or 4: profile from headers (aacparse, qtdemux, tsdemux) -> shown name
 PROFILE_AAC = {
 	"lc": "AAC",
 	"main": "AAC Main",
@@ -313,8 +313,8 @@ VERSIUNI_VIDEO_MPEG = {"1": "MPEG-1", "2": "MPEG-2", "4": "MPEG-4"}
 
 
 def _numeMpeg(c):
-	"""audio/mpeg si video/mpeg spun mai multe formate: numele dupa mpegversion, layer si profil (MP3, MP2, AAC, AAC Main,
-	HE-AAC; MPEG-1, MPEG-2, MPEG-4), sau „” cand campurile lipsesc (ramane numele general din tabel)."""
+	"""audio/mpeg and video/mpeg tell more formats: name after mpegversion, layer and profile (MP3, MP2, AAC, AAC Main,
+	HE-AAC; MPEG-1, MPEG-2, MPEG-4), or "" when fields are missing (general name from table remains)."""
 	if c == "audio/mpeg" or c.startswith("audio/mpeg,"):
 		versiune = _camp(c, "mpegversion")
 		if versiune == "1":
@@ -328,8 +328,8 @@ def _numeMpeg(c):
 
 
 def numeFormat(capuri):
-	"""Numele formatului dintr-un tip GStreamer; o pista AVI necunoscuta dupa codul ei de patru litere; „” pentru un tip
-	fara nume cunoscut (audio/x-unknown, un tip nou): pe ecran el devine „un format necunoscut”."""
+	"""Format name from a GStreamer type; an unknown AVI track by its four-letter code; "" for a type without a
+	known name (audio/x-unknown, a new type): on screen it becomes "an unknown format"."""
 	c = _fara_spatii(capuri)
 	if not c:
 		return ""
@@ -340,7 +340,7 @@ def numeFormat(capuri):
 
 
 def _scurt(nume):
-	# numele din etichetele fisierului pot fi lungi („MPEG-4 AAC audio, High Efficiency”): taiate, ca mesajul sa incapa
+	# names from file tags can be long ("MPEG-4 AAC audio, High Efficiency"): truncated, so the message fits
 	return (nume or "").strip()[:MAX_NUME]
 
 
@@ -353,7 +353,7 @@ def _formateCunoscute(codec_video, codec_sunet):
 
 
 def ajutorFormate(video=None, sunet=None):
-	"""Extensiile recunoscute de lista, fara a promite decodarea oricarei piste din container."""
+	"""Extensions recognized by the list, without promising decoding of any track in the container."""
 	if video is None or sunet is None:
 		try:
 			from Components.FileList import MOVIE_EXTENSIONS, AUDIO_EXTENSIONS
@@ -366,7 +366,7 @@ def ajutorFormate(video=None, sunet=None):
 
 
 def esteSchema(capuri):
-	"""„capuri” e schema unei adrese (http, https, rtmp...), nu un tip GStreamer (acelea au „/”)."""
+	""""headers" is an address scheme (http, https, rtmp...), not a GStreamer type (those have "/")."""
 	return _fara_spatii(capuri).lower() in SCHEME
 
 
@@ -376,7 +376,7 @@ def _are(nume, lista):
 
 
 def _imagine(nume):
-	"""Explicatia pentru imaginea fara drum: cu numele formatului, sau „un format necunoscut”."""
+	"""Explanation for image without path: with format name, or "an unknown format"."""
 	return _t(TXT_FORMAT_IMAGINE) % nume if nume else _t(TXT_IMAGINE_NECUNOSCUTA)
 
 
@@ -385,30 +385,30 @@ def _sunet(nume):
 
 
 def verdict(motiv, codec_video="", codec_sunet="", flux=False, canal=False, server=True):
-	"""Verdictul pentru motivul din sUser+15 (None cand nu e nimic de spus). codec_video si codec_sunet sunt etichetele
-	din fisier (sTagVideoCodec, sTagAudioCodec), folosite cand tipul fara drum nu se stie; flux: filmul vine de pe
-	internet (o eroare de citire e atunci reteaua, nu stick-ul); canal: un canal din lista de canale (bara principala),
-	deci frazele spun 'canalul', nu 'filmul' (PENTRU_CANAL); server: the stream comes straight from its server (not
+	"""Verdict for the reason from sUser+15 (None when there is nothing to say). codec_video and codec_sunet are the labels
+	from the file (sTagVideoCodec, sTagAudioCodec), used when the type without path is unknown; stream: the movie comes
+	from the internet (a read error is then the network, not the stick); channel: a channel from the channel list (main bar),
+	so the phrases say 'channel', not 'movie' (PENTRU_CANAL); server: the stream comes straight from its server (not
 	through a relay on the receiver, whose own HTTP answer is not the server's)."""
 	_t = _tCanal if canal else _tFilm
 	fel, capuri, video, detaliu = desparte(motiv)
 	if not fel:
 		return None
 	if fel == "decodor":
-		# nu fisierul e de vina: memoria decodorului lipseste pana la repornirea receptorului. Niciun defect intern pe
-		# ecran: playerul cere refacerea (HdsMemorieDriver.refacereFilm) si arata atunci verdictRefacere(); cand o paza o
-		# opreste, ramane numai fraza scurta. Motivul tehnic ramane in randul tehnic si in jurnal.
+		# the file is not to blame: decoder memory is missing until receiver reboot. No internal defect on screen:
+		# player requests recovery (HdsMemorieDriver.refacereFilm) and shows verdictRefacere() then; when a guard stops it,
+		# only the short phrase remains. Technical reason remains in the technical row and log.
 		return Verdict(fel, True, _t(TXT_NU_ACUM), "", detaliu)
 	formate = _formateCunoscute(codec_video, codec_sunet)
 	container = numeContainer(capuri)
 	nume = numeFormat(capuri)
 	e_sunet = capuri.startswith("audio/")
 	if fel in ("lipsa", "componenta") and esteSchema(capuri):
-		# sursa de retea lipseste (elementul GStreamer pentru schema adresei): fluxul nu porneste deloc, oricare ar fi
-		# formatul imaginii; nu se spune „format necunoscut”
+		# network source missing (GStreamer element for address scheme): stream does not start at all, regardless
+		# of image format; "unknown format" is not said
 		return Verdict(fel, True, _t(TXT_INCA_NU), _t(TXT_FARA_RETEA), capuri or detaliu)
 	if container and fel in ("lipsa", "componenta", "video", "sunet"):
-		# nu receptorul nu poate: lipseste o componenta din programul lui
+		# it is not that the receiver cannot: a component is missing from its software
 		return Verdict(fel, True, _t(TXT_INCA_NU), _t(TXT_CONTAINER) % container, capuri or detaliu)
 	if fel == "lipsa":
 		if e_sunet and video == "1":
@@ -421,8 +421,8 @@ def verdict(motiv, codec_video="", codec_sunet="", flux=False, canal=False, serv
 			return Verdict(fel, True, _t(TXT_REFUZ), _sunet(nume or _scurt(codec_sunet)), capuri or detaliu)
 		return Verdict(fel, True, _t(TXT_FARA_IMAGINE), _imagine(nume or _scurt(codec_video)), capuri or detaliu)
 	if fel == "negociere":
-		# care pista nu are drum, dupa numele din fisier: o imagine fara decodor pe placa (Theora, AV1), altfel sunetul
-		# langa o imagine care are drum; cand nu se stie, amandoua numele
+		# which track has no path, by file name: an image without a decoder on the board (Theora, AV1), otherwise sound
+		# next to an image that has a path; when unknown, both names
 		if _are(codec_video, IMAGINE_FARA_DRUM):
 			return Verdict(fel, True, _t(TXT_FARA_IMAGINE), _imagine(_scurt(codec_video)), detaliu)
 		if codec_sunet and _are(codec_video, IMAGINE_CU_DRUM):
@@ -471,20 +471,20 @@ def textServerFlux(detaliu):
 
 
 def verdictRefacere(tehnic="", canal=False):
-	"""Ce se spune cand receptorul isi reface memoria decodorului ca sa porneasca filmul (sau canalul): o fraza scurta,
-	fara defect; filmul nu se opreste de mana (refuza False), receptorul se reporneste si il porneste apoi."""
+	"""What is said when the receiver recovers its decoder memory to start the movie (or channel): a short phrase,
+	no defect; movie does not stop manually (refuse False), receiver reboots and starts it afterwards."""
 	_t = _tCanal if canal else _tFilm
 	return Verdict("decodor", False, _t(TXT_PORNESTE), "", tehnic)
 
 
 def esteDecodor(verdict_):
-	"""Verdictul spune ca lipseste memoria decodorului (felul "decodor")."""
+	"""The verdict states that decoder memory is missing (type "decoder")."""
 	return verdict_ is not None and getattr(verdict_, "fel", "") == "decodor"
 
 
 def verdictDinInfo(info, cale="", canal=False):
-	"""Verdictul filmului care merge (info = iServiceInformation, cale = calea sau adresa filmului), sau None. canal:
-	un canal din lista de canale (bara principala), cu frazele despre canal."""
+	"""Verdict of the movie that plays (info = iServiceInformation, path = movie path or address), or None. channel: a
+	channel from the channel list (main bar), with phrases about the channel."""
 	if info is None:
 		return None
 	try:
@@ -507,18 +507,18 @@ def verdictDinInfo(info, cale="", canal=False):
 	return v
 
 
-# DRM1 (TODO 26.11 DRM1, TDN0212G 02.12.2026): un flux DASH sau HLS dintr-o lista .m3u sau dintr-un plugin (nu DVB-I) n-are
-# incercarea din casa, deci unul criptat cu DRM ramanea „redarea n-a pornit” si se relua la nesfarsit. La primul refuz al unui
-# asemenea flux, manifestul se citeste o data, pe un fir (ecranul nu asteapta), cu aceeasi incercare ca la DVB-I
-# (HdsDvbIIncercare.incearca); numai un DRM gasit se noteaza (HdsDvbIDate.noteazaIncercari), iar verdictul urmator (reluarea)
-# spune „Canal protejat (DRM)” si HdsIptvReconectare nu mai reia (HdsDvbIDate.protejatDrm gaseste adresa si cu antetele
-# listei dupa # sau |). O adresa se citeste o data pe pornire; numai cand reteaua n-a raspuns deloc se poate citi din nou.
-_DRM_CERUTE = set()
+# DRM1 (TODO 26.11 DRM1, TDN0212G 02.12.2026): a DASH or HLS stream from an .m3u list or a plugin (not DVB-I) does not have the
+# in-house attempt, so one encrypted with DRM remained "playback did not start" and retried endlessly. At the first refusal of such
+# a stream, the manifest is read once, on a thread (screen does not wait), with the same attempt as for DVB-I
+# (HdsDvbIIncercare.incearca); only a found DRM is noted (HdsDvbIDate.noteazaIncercari), and the next verdict (retry) says "Protected
+# channel (DRM)" and HdsIptvReconectare no longer retries (HdsDvbIDate.protejatDrm finds the address even with list headers
+# after # or |). An address is read once on startup; only when the network did not respond at all can it be read again.
+_DRM_CERUTE = {}  # URL -> None while running, then the manifest result
 MOTIVE_RETEA = ("timeout", "dns", "tls", "network")
 
 
 def _manifestFlux(cale):
-	"""adresa unui manifest DASH (.mpd) sau HLS (.m3u8), fara antetele puse dupa # sau |; altfel None"""
+	"""address of a DASH (.mpd) or HLS (.m3u8) manifest, without headers put after # or |; otherwise None"""
 	c = (cale or "").split("#", 1)[0].split("|", 1)[0].strip()
 	if not c.lower().startswith(("http://", "https://")):
 		return None
@@ -526,29 +526,31 @@ def _manifestFlux(cale):
 
 
 def _probaDrm(url):
-	"""pe firul probei: manifestul citit o data; se scrie numai rezultatul DRM (restul nu atinge incercarile DVB-I)"""
+	"""on the probe thread: manifest read once; only DRM result is written (rest does not touch DVB-I attempts)"""
 	try:
 		from Components import HdsDvbIIncercare as I
 		from Components import HdsDvbIDate as D
-		stare, cod, diagnostic = I.incearcaDetaliat(url)
+		stare, cod, diagnostic = I.incearcaDetaliat(url, verifica_init=False)
 		if stare == I.NU_RASPUNDE and diagnostic.get("motiv") in MOTIVE_RETEA:
-			# fara retea (nu un manifest stricat): adresa se poate citi din nou la refuzul urmator
-			_DRM_CERUTE.discard(url)
+			# no network (not a broken manifest): address can be read again at the next refusal
+			_DRM_CERUTE.pop(url, None)
+		else:
+			_DRM_CERUTE[url] = stare
 		if stare == I.DRM:
 			D.noteazaIncercari({url: (stare, cod)})
 			print("[HdsFilmRedare] DRM: manifestul fluxului cere DRM (HTTP %d); verdictul urmator il spune" % cod)
 		return stare
 	except Exception as e:
-		_DRM_CERUTE.discard(url)
+		_DRM_CERUTE.pop(url, None)
 		print("[HdsFilmRedare] proba DRM: %s" % type(e).__name__)
 		return None
 
 
 def _cereProbaDrm(url):
-	"""porneste proba DRM pe un fir, o singura data pentru o adresa; True cand a pornit-o"""
+	"""starts DRM probe on a thread, once for an address; True when it started it"""
 	if url in _DRM_CERUTE:
 		return False
-	_DRM_CERUTE.add(url)
+	_DRM_CERUTE[url] = None
 	try:
 		import threading
 		fir = threading.Thread(target=_probaDrm, args=(url,), name="HdsFilmRedareDrm")
@@ -556,9 +558,17 @@ def _cereProbaDrm(url):
 		fir.start()
 		return True
 	except Exception as e:
-		_DRM_CERUTE.discard(url)
+		_DRM_CERUTE.pop(url, None)
 		print("[HdsFilmRedare] proba DRM nepornita: %s" % type(e).__name__)
 		return False
+
+
+def probaDrm(url, porneste=False):
+	"""Share the refusal probe with a silent DASH startup. None means pending."""
+	if porneste:
+		_cereProbaDrm(url)
+	stare = _DRM_CERUTE.get(url, "")
+	return None if stare is None else stare == "drm"
 
 
 def verdictDrm(tehnic="", canal=True):
@@ -567,12 +577,17 @@ def verdictDrm(tehnic="", canal=True):
 	(canal=False, TDN0212G); felul "drm" is not transient, so Components/HdsIptvReconectare does not retry."""
 	if not canal:
 		return Verdict("drm", True, _t(TXT_DRM_FILM_TITLU), _t(TXT_DRM_FILM), tehnic)
-	# DRL0412A: la canal si de ce (licenta PlayReady); fereastra de mesaj creste pana la 9 randuri, apoi trece pe pagini
+	# DRL0412A: for channel and why (PlayReady license); message window grows up to 9 lines, then switches to pages
 	return Verdict("drm", True, _t(TXT_DRM_TITLU), _t(TXT_DRM) + " " + _t(TXT_DRM_LICENTA), tehnic)
 
 
 def _protejatDrm(cale):
 	try:
+		if _adresaLocala(cale) and "/tv/" in cale:
+			from Components import HdsIptvAdrese as A
+			flux = A.stareCale(cale)
+			if flux is not None:
+				return flux.get("motiv") == "drm"
 		from Components import HdsDvbIDate as D
 		return D.protejatDrm(cale)
 	except Exception as e:
@@ -587,16 +602,16 @@ def _adresaLocala(cale):
 
 
 def _releuServer(cale):
-	"""Calea releului pentru filmele serverelor media de acasa; nu un fisier de pe disc (/media/hdd/...)."""
+	"""Relay path for home media server movies; not a file on disk (/media/hdd/...)."""
 	cale = cale or ""
 	return cale.startswith("http://127.0.0.1") and "/media/" in cale
 
 
 def verdictServer(v, cale):
-	"""Un film de pe Emby/Jellyfin (releul, http://127.0.0.1:<port>/media/<sursa>/<cheie>) care nu merge pe placa, cand serverul
-	n-a avut voie sa-l transforme pentru utilizator (ErrorCode NotAllowed): fereastra spune ce bifa se pune pe server, in locul
-	refuzului obisnuit (EMT, TODO 15.11 07:06). Altfel verdictul ramane. Pe televizor (InfoBarFilmRefuz) si in pagina web
-	(filme_web) prin acelasi verdictDinInfo."""
+	"""A movie from Emby/Jellyfin (relay, http://127.0.0.1:<port>/media/<source>/<key>) that does not work on the board, when the
+	server was not allowed to transform it for the user (ErrorCode NotAllowed): window says what checkbox to set on the server, instead
+	of the usual refusal (EMT, TODO 15.11 07:06). Otherwise the verdict remains. On TV (InfoBarFilmRefuz) and web page
+	(filme_web) through the same verdictDinInfo."""
 	try:
 		from Components import HdsVodServere as S
 		text = S.textRefuz(cale)
@@ -610,7 +625,7 @@ def verdictServer(v, cale):
 
 
 def esteFilm(ref):
-	"""Un serviciu redat de servicemp3 (fisier sau flux)."""
+	"""A service played by servicemp3 (file or stream)."""
 	try:
 		return ref is not None and ref.type == TIP_FILM
 	except Exception:
@@ -622,8 +637,8 @@ def esteFlux(cale):
 
 
 def textTimp(pts, lungime=None):
-	"""Pozitia sau lungimea (pts, 90 kHz) ca „1:02:03” sau „2:03”; cu lungimea filmului de peste o ora, si pozitiile
-	mici cu ore („0:41:01” langa „1:05:00”), ca pe televizor; „-” pentru o valoare necunoscuta."""
+	"""Position or length (pts, 90 kHz) as "1:02:03" or "2:03"; with movie length over an hour, and small
+	positions with hours ("0:41:01" next to "1:05:00"), like on TV; "-" for an unknown value."""
 	if pts is None or pts < 0:
 		return "-"
 	s = int(pts // 90000)

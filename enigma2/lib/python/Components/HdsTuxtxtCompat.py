@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Teletextul propriu pentru intrarea Tuxtxt cu bytecode incompatibil."""
+"""Own teletext for Tuxtxt entry with incompatible bytecode."""
 import os
 import sys
 
@@ -9,7 +9,7 @@ hdsPycUltimaEroare = None
 
 
 def dinEroare(cale, eroare):
-	"""Modulul propriu numai dupa refuzul bytecode-ului si cu vizualizatorul disponibil."""
+	"""Own module only after bytecode refusal and with viewer available."""
 	try:
 		from Components.HdsAltPython import AltPython, ACUM, textVersiune
 		recuperat = False

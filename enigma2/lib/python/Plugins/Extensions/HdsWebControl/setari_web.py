@@ -2,93 +2,93 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# setari_web.py: ecranele de setari din data/setup.xml in interfata web (HdsWebControl).
+# setari_web.py: settings screens from data/setup.xml in the web interface (HdsWebControl).
 #
-# Pe televizor, intrarile de meniu cu <setup id="..."/> (Sound Output & Downmix, OSD Preferences cu "What to show
-# at startup", Hard Drive Standby, Front Panel Display, External Keyboard, Analog RF Modulator) deschid
-# Screens/Setup.py, care citeste randurile din data/setup.xml. Aici e aceeasi lista, construita la fel:
-# - aceleasi randuri, in aceeasi ordine, cu aceleasi reguli ca Setup.addItems: level= fata de nivelul utilizatorului
-#   (config.usage.setup_level), requires= din SystemInfo, randurile ConfigNothing sarite;
-# - acelasi text, tradus, cu semnul „(în lucru)” / „(netestat)” din stare= (Components/HdsStareMeniu.py), si acelasi
-#   text de ajutor (description=); starea de acum a setarilor cu atributul hdsStare (pe televizor deasupra ajutorului,
-#   de pilda IPv6 si Stream Relay) o data, deasupra randurilor;
-# - aceleasi alegeri: luate chiar din setarea config (ConfigSelection / ConfigBoolean / ConfigInteger / ConfigSlider),
-#   / ConfigNumber, nu scrise a doua oara. ConfigSet (alegere multipla, de pilda vitezele de derulare): o bifa pentru
-#   fiecare alegere, trimise ca lista despartita prin virgula; valoarea se pune ca toggleChoice de pe televizor (lista in
-#   ordinea alegerilor), last_value se tine ca o copie (ca ConfigSet.onDeselect), deci se scrie si se citeste inapoi la
-#   fel. Un text (ConfigText) se scrie si din web numai daca setarea spune cat poate fi de lung (atributul
-#   web_text_max pus de modulul ei, de pilda numele receptorului pe televizor din Components/HdsStandbyTv.py); gol
-#   inseamna valoarea implicita a setarii, aratata in casuta (web_text_gol: textul sau o functie care il da).
-#   Setarile de alt fel (alte texte, ore) se arata, dar se schimba de pe televizor.
-# La „Salvează”: valoarea pusa (notificatorii ei lucreaza ca la stanga/dreapta pe televizor), changedFinal ca la
-# parasirea randului, save() ca la Verde si configfile.save() ca la inchiderea meniului „Settings”.
-# Setarea se ia din textul randului (config.av.downmix_ac3) prin atribute, fara eval (Setup.py foloseste eval pe
-# fisierul imaginii; aici cererea vine din retea, deci numai randurile din setup.xml, si numai prin getattr).
-# Se deschid numai ecranele la care duce o intrare de meniu pe care o vede si televizorul (meniu_web.cheiSetup).
+# On TV, menu entries with <setup id="..."/> (Sound Output & Downmix, OSD Preferences with "What to show at
+# startup", Hard Drive Standby, Front Panel Display, External Keyboard, Analog RF Modulator) open
+# Screens/Setup.py, which reads rows from data/setup.xml. Here is the same list, built the same way:
+# - same rows, in the same order, with the same rules as Setup.addItems: level= versus user level
+#   (config.usage.setup_level), requires= from SystemInfo, ConfigNothing rows skipped;
+# - same text, translated, with "(in progress)" / "(untested)" sign from state= (Components/HdsStareMeniu.py),
+#   and same help text (description=); current state of settings with hdsStare attribute (on TV above help,
+#   e.g. IPv6 and Stream Relay) once, above the rows;
+# - same choices: taken directly from the config setting (ConfigSelection / ConfigBoolean / ConfigInteger / ConfigSlider),
+#   / ConfigNumber, not written twice. ConfigSet (multiple choice, e.g., scroll speeds): a checkbox for each choice,
+#   sent as a comma-separated list; the value is set as toggleChoice from the TV (list in the order of choices),
+#   last_value is kept as a copy (like ConfigSet.onDeselect), so it is written and read back the same way. A text
+#   (ConfigText) is written from the web only if the setting says how long it can be (web_text_max attribute
+#   set by its module, e.g., receiver name on TV from Components/HdsStandbyTv.py); empty means the default value
+#   of the setting, shown in the box (web_text_gol: the text or a function that provides it). Other types
+#   of settings (other texts, hours) are shown, but changed from the TV. On "Save":
+# the value is set (its notifiers work like left/right on the TV), changedFinal like when leaving the row,
+# save() like on Green and configfile.save() like when closing the "Settings" menu. The setting
+# is taken from the row text (config.av.downmix_ac3) via attributes, without eval (Setup.py uses eval on the
+# image file; here the request comes from the network, so only rows from setup.xml, and only via getattr).
+# Only screens that a menu entry leads to, which the TV also sees, are opened (meniu_web.cheiSetup).
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/receiver-settings                           lista ecranelor de setari din meniu
-#   GET  /api/receiver-settings?id=<cheie>                randurile ecranului
-#   POST /api/settings-set?id=<cheie>&r<N>=<valoare>...   schimba si salveaza randurile trimise (N = numarul
-#                                               randului in lista de mai sus); o valoare straina nu schimba nimic
-#   GET  /settings                               pagina (?id=<cheie> alege ecranul)
+# Routes (common gateway of HdsJsonResource; anything that changes something requires cookie, POST,
+#   same origin, and CSRF header): GET /api/receiver-settings list of settings
+#   screens from the menu GET /api/receiver-settings?id=<key> rows
+#   of the screen POST /api/settings-set?id=<key>&r<N>=<value>... changes and saves the sent
+#                                               rows (N = row number in the list above); a foreign value
+#   changes nothing GET /settings page (?id=<key> selects the screen)
 #
-# Sub lista ecranelor, caseta discreta „Interfața web” cu nota parolei din reteaua de acasa (codul de pe
-# televizor s-a scos; parola, una singura si numai daca o vrea omul, se pune in /ssh-access, Parola receptorului).
-# Rutele ei sunt in plugin.py (/api/interface-web, /api/interface-web-set).
-# tot acolo randurile „Aplicații de telefon” (pornit din fabrica, din casa fara
-# parola) si „Acces din afara casei” (oprit din fabrica; pornit, din afara numai cu utilizatorul root si parola pentru
-# aplicatii), aceleasi ca pe televizor, cu parola, aplicatiile conectate si „Fă altă parolă pentru aplicații”
-# (aplicatii_web.py). Cu parola omului bifata la interfata web, notele spun ca aplicatiile o cer si din casa. Parola
-# pentru aplicatii (facuta de receptor) nu se arata: pagina n-o are in HTML si nici in GET /api/interface-web; butonul
-# "Arată parola" o cere cu POST /api/interface-web-secrets?ce=parola (plugin.py), "Ascunde parola" o scoate din nou.
+# Below the screen list, the discrete "Web Interface" box with the home network password note (the code from
+# the TV was removed; the password, only one and only if the user wants it, is put in /ssh-access, Receiver Password). Its
+# routes are in plugin.py (/api/interface-web, /api/interface-web-set). Also
+# there are the rows "Phone Apps" (enabled by default, from home without password)
+# and "Access from outside home" (disabled by default; enabled, from outside only with root user and password for apps), the
+# same as on TV, with password, connected apps, and "Make another password for apps" (aplicatii_web.py). With the
+# user's password checked for the web interface, the notes say that apps require it from home too. The password for apps
+# (created by the receiver) is not shown: the page does not have it in HTML and neither in GET /api/interface-web; the "Show
+# password" button requests it with POST /api/interface-web-secrets?ce=parola (plugin.py), "Hide password" removes it again.
 #
-# primul rand al casetei e „Tema interfeței web” (Clasic sau Pro, cadru_web.py),
-# aplicata pe loc si tinuta minte in acest browser (cookie-ul hds_tema), nu pe receptor.
-# randul a devenit caseta „Aspectul interfeței web”, facuta dupa ecranul Stitch „Tema și
-# culori” (design-web-stitch/tema-si-culori.png si clasic/tema-si-culori.png): 1. tema (Clasic, Pro), doua cartonase
-# cu o previzualizare mica; 2. schema de culori: „Ca pe televizor” (implicit, culorile skinului), paleta skinului
-# HD Satelit si familiile de palete de pe televizor, fiecare cu variantele ei (palete.txt din HdsSkinSetari, ca pe
-# televizor: familia, apoi varianta); 3. unde se tine minte: alegerea se aplica pe loc in acest browser (cookie-urile
-# hds_tema si hds_culori), iar „Fă-le implicite pe receptor” le pune pentru browserele fara alegere proprie.
-# Tema si culorile web sunt ale interfetei web: nu schimba nimic pe televizor (skinul isi are alegerea lui).
-# Rutele: GET /api/theme-web (implicitele de pe receptor si paletele) si POST /api/theme-web-set?tema=&culori=.
+# the first row of the box is "Web interface theme" (Classic or Pro, cadru_web.py),
+# applied immediately and remembered in this browser (hds_tema cookie), not on the
+# receiver. The row became the "Web interface appearance" box, made after the Stitch
+# "Theme and colors" screen (design-web-stitch/tema-si-culori.png and clasic/tema-si-culori.png): 1. theme (Classic,
+# Pro), two cards with a small preview; 2. color scheme: "Like on TV" (default, skin colors), HD skin palette
+# Satelit and palette families from the TV, each with its variants (palete.txt from HdsSkinSetari, like on TV:
+# family, then variant); 3. where it is remembered: the choice is applied immediately in this browser (hds_tema and
+# hds_culori cookies), and "Make them default on receiver" sets them for browsers without their own choice.
+# Web theme and colors are for the web interface: they change nothing on TV (the skin has its own choice).
+# Routes: GET /api/theme-web (receiver defaults and palettes) and POST /api/theme-web-set?tema=&culori=.
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2; setup.xml (~10 KB) se citeste numai cand se schimba.
+# THREAD: render_GET / render_POST runs on the enigma2 thread; setup.xml (~10 KB) is read only when it changes.
 #
-# 0.7.6 (SXW): SETARILE PLUGINURILOR. Un plugin cu setup.xml in dosarul lui (Plugins/<Categorie>/<Nume>/setup.xml,
-# de pilda TransCodingSetup: portul, debitul, rezolutia) isi deschide ecranul pe televizor cu Setup(plugin=...); aici
-# aceleasi ecrane apar in /settings, in grupa Pluginuri, cu numele pluginului. Se arata toate ecranele
-# care au macar un rand config.* care exista acum (pluginul incarcat; toate setarile la vedere, fara alt semn in xml). Id-ul ecranului e
-# "<Categorie>/<Nume>/<cheie>" (cheile imaginii n-au '/'); se deschid numai ecranele gasite pe disc, caile nu se fac
-# din cerere. Ca pe televizor (Setup.includeElement): level= nu ascunde nimic la pluginuri, requires= cu ';', '!' si
-# config.* (citit prin getattr, fara eval), randurile din <if>/<elif>/<else> toate (conditional= nu se evalueaza din
-# web; o setare in plus nu strica, fiecare are valoarea ei), fiecare setare o data; textele in domeniul de traducere
-# al pluginului (numele dosarului), apoi in al imaginii. Caile pot avea indici: config.plugins.x.encoder[0].bitrate
-# (ConfigSubList) sau ['cheie'] (ConfigSubDict). Un text (ConfigText) al unui plugin se scrie din web (cel mult 80 de
-# caractere). Salvarea e aceeasi: value, changedFinal, save, configfile.
+# 0.7.6 (SXW): PLUGIN SETTINGS. A plugin with setup.xml in its folder (Plugins/<Category>/<Name>/setup.xml, e.g.,
+# TransCodingSetup: port, bitrate, resolution) opens its screen on TV with Setup(plugin=...); here the same screens
+# appear in /settings, in the Plugins group, with the plugin name. All screens that have at least one
+# config.* row that currently exists are shown (plugin loaded; all settings visible, without other signs in xml). The screen ID is
+# "<Category>/<Name>/<key>" (image keys don't have '/'); only screens found on disk are opened, paths are not created
+# from the request. Like on TV (Setup.includeElement): level= hides nothing for plugins, requires= with ';', '!'
+# and config.* (read via getattr, without eval), rows from <if>/<elif>/<else> all (conditional= is not evaluated
+# from web; an extra setting doesn't hurt, each has its own value), each setting once; texts in the plugin's
+# translation domain (folder name), then in the image's. Paths can have indices: config.plugins.x.encoder[0].bitrate
+# (ConfigSubList) or ['key'] (ConfigSubDict). A text (ConfigText) of a plugin is written from the web (max 80
+# characters). Saving is the same: value, changedFinal, save, configfile.
 #
-# 0.8.0 (MSK0112A, Regula 0): web-ul nu ascunde nicio setare. Felul unui rand se ia numai din clasa setarii, nu din
-# eticheta: inainte, un rand Da/Nu cu "cheie", "key", "token" sau "parolă" in eticheta (HdsAsistentaControl.cheieSecreta)
-# iesea "secret", numai de citit. Parola (ConfigPassword) si PIN-ul (ConfigPIN) se vad in clar si se scriu si din web,
-# ca pe receptor: parola cu orice semne afara de cele de control (spatiile de la capete raman), PIN-ul numai cu cifre,
-# cate are. Ce pleaca spre echipa de asistenta (textul ecranului, captura, jurnalele) ramane mascat de PRL1.
+# 0.8.0 (MSK0112A, Rule 0): the web hides no settings. The type of a row is taken only from the setting class, not from
+# the label: before, a Yes/No row with "key", "key", "token" or "password" in the label (HdsAsistentaControl.cheieSecreta)
+# came out "secret", read-only. Password (ConfigPassword) and PIN (ConfigPIN) are seen in clear and written from the web
+# too, like on the receiver: password with any signs except control ones (trailing spaces remain), PIN only with digits,
+# as many as it has. What goes to the support team (screen text, capture, logs) remains masked by PRL1.
 
 import os
 import re
 import xml.etree.ElementTree as ET
 
-CALE_SETUP = None          # probele pun aici un setup.xml; pe receptor: ${datadir}/enigma2/setup.xml
-CALE_PLUGINURI = None      # probele pun aici un dosar Plugins; pe receptor: SCOPE_PLUGINS
+CALE_SETUP = None          # tests put a setup.xml here; on receiver: ${datadir}/enigma2/setup.xml
+CALE_PLUGINURI = None      # tests put a Plugins folder here; on receiver: SCOPE_PLUGINS
 MAX_RANDURI = 80
-MAX_PLUGINURI = 60         # cate ecrane de pluginuri se arata cel mult
-MAX_TEXT_PLUGIN = 80       # cat de lung poate fi un text al unui plugin scris din web
-MAX_CIFRE = 999999999      # un ConfigNumber n-are limita; pagina primeste cel mult 9 cifre
-MAX_PAROLA = 256           # cat de lunga poate fi o parola scrisa din web, cand setarea nu spune (web_text_max)
+MAX_PLUGINURI = 60         # how many plugin screens are shown at most
+MAX_TEXT_PLUGIN = 80       # how long a plugin text written from the web can be
+MAX_CIFRE = 999999999      # a ConfigNumber has no limit; the page receives at most 9 digits
+MAX_PAROLA = 256           # how long a password written from the web can be, when the setting doesn't say (web_text_max)
 
 
 def _t(text):
-	"""Traducerea enigma2; un text gol ramane gol (gettext ar da antetul fisierului .po)."""
+	"""Translation enigma2; an empty text remains empty (gettext would give the .po file header)."""
 	if not text:
 		return text or ""
 	try:
@@ -150,12 +150,12 @@ def _calePluginuri():
 		return "/usr/lib/enigma2/python/Plugins"
 
 
-_CACHE_PLUGINURI = {}      # calea setup.xml -> (semnul fisierului, radacina)
+_CACHE_PLUGINURI = {}      # path setup.xml -> (file sign, root)
 _NUME_BUN = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.\-]{0,59}$")
 
 
 def _xmlPlugin(cale):
-	"""Radacina setup.xml-ului unui plugin, recitita numai cand se schimba fisierul; None daca nu se poate citi."""
+	"""Root of a plugin's setup.xml, reread only when the file changes; None if it cannot be read."""
 	try:
 		semn = os.path.getmtime(cale)
 	except OSError:
@@ -174,12 +174,12 @@ def _xmlPlugin(cale):
 
 
 def _areSetariPlugin(nod):
-	"""Ecranul unui plugin are macar un rand config.* (in <if> la fel); daca setarea exista acum se vede in lista."""
+	"""A plugin screen has at least one config.* row (in <if> as well); if the setting exists now it is seen in the list."""
 	return any((x.text or "").strip().startswith("config.") for x in nod.iter("item"))
 
 
 def _ecranePlugin():
-	"""{id: ("Categorie/Nume", nodul <setup>)} pentru setup.xml-urile pluginurilor instalate, in ordinea dosarelor."""
+	"""{id: ("Category/Name", <setup> node)} for the setup.xmls of installed plugins, in the order of folders."""
 	baza = _calePluginuri()
 	rez = {}
 	try:
@@ -213,7 +213,7 @@ def _ecranePlugin():
 
 
 def _nodEcran(cheie):
-	"""(nodul <setup>, "Categorie/Nume" sau None): ecranul imaginii (cheia din data/setup.xml) sau al unui plugin."""
+	"""(<setup> node, "Category/Name" or None): image screen (key from data/setup.xml) or a plugin's."""
 	if "/" in (cheie or ""):
 		v = _ecranePlugin().get(cheie)
 		return (v[1], v[0]) if v else (None, None)
@@ -221,8 +221,8 @@ def _nodEcran(cheie):
 
 
 def _traducator(plugin):
-	"""Traducerea textelor unui ecran: a imaginii; la un plugin intai domeniul lui (numele dosarului, ca
-	PluginLanguageDomain al pluginurilor), apoi a imaginii (ca Screens/Setup.py)."""
+	"""Translation of a screen's texts: of the image; for a plugin first its domain (folder name, like
+	PluginLanguageDomain of plugins), then the image's (like Screens/Setup.py)."""
 	if not plugin:
 		return _t
 	domeniu = plugin.split("/")[-1]
@@ -240,7 +240,7 @@ def _traducator(plugin):
 
 
 def _numePlugin(plugin):
-	"""Numele pluginului din lista pluginurilor (PluginDescriptor.name), altfel numele dosarului."""
+	"""Plugin name from the plugin list (PluginDescriptor.name), otherwise the folder name."""
 	try:
 		from Components.PluginComponent import plugins
 		coada = os.sep + os.path.normpath(plugin)
@@ -259,7 +259,7 @@ def titlu(cheie):
 
 
 def listaPluginuri(config=None, SystemInfo=None):
-	"""[{id, text: numele pluginului, titlu}] ecranele pluginurilor care au acum macar un rand (GET /api/receiver-settings)."""
+	"""[{id, text: plugin name, title}] plugin screens that now have at least one row (GET /api/receiver-settings)."""
 	config = _config(config)
 	rez = []
 	for id_ecran, (plugin, nod) in _ecranePlugin().items():
@@ -288,8 +288,8 @@ def _nivel(config):
 
 
 def _cerinta(nume, SystemInfo=None, config=None):
-	"""requires= din setup.xml, ca Setup.includeElement: chei SystemInfo sau setari config.*, mai multe cu ';', '!' in
-	fata = negat; o setare config.* care nu exista ascunde randul."""
+	"""requires= from setup.xml, like Setup.includeElement: SystemInfo keys or config.* settings, multiple with ';', '!' in front
+	= negated; a config.* setting that doesn't exist hides the row."""
 	if not nume:
 		return True
 	if SystemInfo is None:
@@ -314,14 +314,14 @@ def _cerinta(nume, SystemInfo=None, config=None):
 	return True
 
 
-# o bucata a caii: numele, apoi indici [0] (ConfigSubList) sau ['cheie'] (ConfigSubDict)
+# a piece of the path: name, then indices [0] (ConfigSubList) or ['key'] (ConfigSubDict)
 _PARTE = re.compile(r"^([A-Za-z][A-Za-z0-9_]*)((?:\[(?:\d{1,3}|'[A-Za-z0-9_]{1,40}'|\"[A-Za-z0-9_]{1,40}\")\])*)$")
 _INDICE = re.compile(r"\[(\d{1,3}|'[A-Za-z0-9_]{1,40}'|\"[A-Za-z0-9_]{1,40}\")\]")
 
 
 def _element(config, cale):
-	"""Setarea pentru textul unui rand (config.av.downmix_ac3, config.plugins.x.encoder[0].bitrate), prin getattr
-	si indici numerici sau chei simple, fara eval; None daca nu exista."""
+	"""Setting for a row's text (config.av.downmix_ac3, config.plugins.x.encoder[0].bitrate), via getattr and numeric
+	indices or simple keys, without eval; None if it doesn't exist."""
 	parti = (cale or "").strip().split(".")
 	if len(parti) < 2 or parti[0] != "config":
 		return None
@@ -340,28 +340,28 @@ def _element(config, cale):
 
 
 def _fel(el, nod=None, plugin=None):
-	"""'bool', 'alegere', 'multime', 'numar', 'glisor', 'cifre', 'text', 'secret' sau 'citire', dupa clasa setarii (numele
-	claselor din config.py)."""
+	"""'bool', 'choice', 'set', 'number', 'slider', 'digits', 'text', 'secret' or 'read', after the setting class (class
+	names from config.py)."""
 	clase = [c.__name__ for c in type(el).__mro__]
 	if "ConfigNothing" in clase:
 		return None
-	# numai clasa hotaraste: eticheta (nod) nu face un rand "secret" (Regula 0, MSK0112A)
+	# only the class decides: label (node) doesn't make a "secret" row (Rule 0, MSK0112A)
 	if "ConfigPassword" in clase or "ConfigPIN" in clase:
-		return "secret"        # parola sau PIN: in clar si se scrie si din web, ca pe receptor
+		return "secret"        # password or PIN: in clear and written from the web, as on the receiver
 	if "ConfigBoolean" in clase:
 		return "bool"
 	if "ConfigSelection" in clase:
 		return "alegere"
 	if "ConfigSet" in clase:
-		return "multime"        # alegere multipla: pe televizor stanga/dreapta si OK bifeaza fiecare alegere
+		return "multime"        # multiple choice: on TV left/right and OK checks each choice
 	if "ConfigSlider" in clase:
 		return "glisor"
 	if "ConfigInteger" in clase and "ConfigPIN" not in clase:
 		return "numar"
 	if "ConfigNumber" in clase:
-		return "cifre"          # numar fara limite scrise (ConfigNumber): pe televizor se scrie cu cifrele
+		return "cifre"          # number without written limits (ConfigNumber): on TV it is written with digits
 	if "ConfigText" in clase and "ConfigPassword" not in clase and _lungimeText(el, plugin):
-		return "text"           # text care se scrie si din web: setarea spune cat de lung (web_text_max) sau e a unui plugin
+		return "text"           # text written from the web: the setting says how long (web_text_max) or it belongs to a plugin
 	return "citire"
 
 
@@ -370,7 +370,7 @@ def _estePin(el):
 
 
 def _lungimePin(el):
-	"""Cate cifre are PIN-ul (ConfigPIN len=, implicit 4)."""
+	"""How many digits the PIN has (ConfigPIN len=, default 4)."""
 	try:
 		n = int(el.getLength())
 	except Exception:
@@ -379,7 +379,7 @@ def _lungimePin(el):
 
 
 def _lungimeParola(el, plugin=None):
-	"""Cate semne primeste din web o parola: web_text_max al setarii, altfel MAX_PAROLA."""
+	"""Maximum password length accepted by the web UI: the setting’s web_text_max, or MAX_PAROLA by default."""
 	try:
 		n = int(getattr(el, "web_text_max", 0) or 0)
 	except (TypeError, ValueError):
@@ -388,8 +388,8 @@ def _lungimeParola(el, plugin=None):
 
 
 def _lungimeText(el, plugin=None):
-	"""web_text_max al unei setari text (cate caractere primeste din web), MAX_TEXT_PLUGIN pentru textul unui plugin,
-	sau 0 daca textul nu se schimba din web."""
+	"""web_text_max of a text setting (how many characters it receives from the web), MAX_TEXT_PLUGIN for a plugin's text, or
+	0 if the text is not changed from the web."""
 	try:
 		n = int(getattr(el, "web_text_max", 0) or 0)
 	except (TypeError, ValueError):
@@ -400,7 +400,7 @@ def _lungimeText(el, plugin=None):
 
 
 def _textGol(el):
-	"""Ce arata casuta goala (valoarea implicita a setarii), din web_text_gol: un text sau o functie."""
+	"""What the empty box shows (default value of the setting), from web_text_gol: a text or a function."""
 	gol = getattr(el, "web_text_gol", None)
 	try:
 		gol = gol() if callable(gol) else gol
@@ -417,7 +417,7 @@ def _textStare(nod, tradu=None, plugin=None):
 		text = HdsStareMeniu.textNod(nod, tradu)
 	except ImportError:
 		text = tradu(nod.get("text") or "??")
-	# Ca Setup.formatItemText: data contine texte literale, dupa traducere.
+	# Like Setup.formatItemText: data contains literal texts, after translation.
 	data = nod.get("data") if plugin else None
 	if data:
 		valori = data.split(",")
@@ -430,7 +430,7 @@ def _textStare(nod, tradu=None, plugin=None):
 
 
 def _randuri(cheie, config, SystemInfo=None):
-	"""[(nodul, setarea)] vizibile, in ordinea si cu regulile lui Setup.addItems."""
+	"""[(node, setting)] visible, in the order and with the rules of Setup.addItems."""
 	nod, plugin = _nodEcran(cheie)
 	if nod is None:
 		return []
@@ -438,7 +438,7 @@ def _randuri(cheie, config, SystemInfo=None):
 
 
 def _itemi(nod, plugin):
-	"""Randurile <item> ale unui <setup>; la un plugin si cele din <if> (toate ramurile, fara conditional=)."""
+	"""<item> rows of a <setup>; for a plugin also those from <if> (all branches, without conditional=)."""
 	for x in nod:
 		if x.tag == "item":
 			yield x
@@ -489,15 +489,15 @@ def _alegeri(el, fel):
 
 
 def _alegeriMultime(el):
-	"""[[valoare, textul de pe televizor]] ale unui ConfigSet: textul e cel din ConfigSet.genString (description)."""
+	"""[[value, text on TV]] of a ConfigSet: the text is the one from ConfigSet.genString (description)."""
 	return [[str(c), str(el.description[c])] for c in el.choices]
 
 
 def _descriere(el, fel, plugin=None):
 	d = {"fel": fel}
 	if fel == "secret":
-		# parola sau PIN in clar (Regula 0): valoare_text ca pana acum, valoare in casuta in care se scrie.
-		# un PIN nescris are valoarea "aaaa" (ConfigPIN(default=-1)) sau -1: casuta lui ramane goala
+		# password or PIN in clear (Rule 0): valoare_text as before, value in the box where it is written.
+		# an unwritten PIN has the value "aaaa" (ConfigPIN(default=-1)) or -1: its box remains empty
 		v = el.value
 		v = "".join(str(x) for x in v) if isinstance(v, (list, tuple)) else str(v if v is not None else "")
 		d["valoare_text"] = v
@@ -552,14 +552,18 @@ def ecran(cheie, config=None, SystemInfo=None):
 			if t not in stare:
 				stare.append(t)
 	rez = {"result": True, "id": cheie, "titlu": tradu(nod.get("title", "")), "randuri": randuri, "stare": stare}
+	if cheie in ("usage", "hds_osd_bara") and any(r["setare"] == "config.usage.hds_bara_reglaj" for r in randuri):
+		from Components.HdsTemaTv import cadruBara
+		from skin import lookupScreen
+		rez["bara"] = cadruBara(lookupScreen("InfoBar", 0)[0])
 	if plugin:
 		rez["plugin"] = _numePlugin(plugin)
 	return rez
 
 
 def _stareSetare(el):
-	"""Randurile starii de acum ale unei setari (atributul hdsStare, ca pe televizor in Screens/Setup.py, deasupra
-	ajutorului), aratate o data, deasupra randurilor ecranului; [] fara el sau la o eroare."""
+	"""Rows of the current state of a setting (hdsStare attribute, as on TV in Screens/Setup.py, above
+	help), shown once, above the screen rows; [] without it or on an error."""
 	f = getattr(el, "hdsStare", None)
 	if f is None:
 		return []
@@ -571,9 +575,9 @@ def _stareSetare(el):
 
 
 def _valoareNoua(el, fel, text, plugin=None):
-	"""Valoarea de pus pentru textul primit, sau (None, motivul) daca nu e una din valorile televizorului."""
+	"""Value to set for the received text, or (None, reason) if it is not one of the TV's values."""
 	if fel == "secret":
-		# parola: textul intreg, cu spatiile de la capete, fara semne de control; PIN: exact cifrele lui
+		# password: the whole text, with spaces at the ends, without control signs; PIN: exactly its digits
 		if any(ord(c) < 0x20 or 0x7F <= ord(c) < 0xA0 for c in text):
 			return None
 		if _estePin(el):
@@ -594,8 +598,8 @@ def _valoareNoua(el, fel, text, plugin=None):
 				return v
 		return None
 	if fel == "multime":
-		# "2,8,16": fiecare bucata e una din alegeri, o singura data; gol = nicio alegere (si pe televizor se pot scoate
-		# toate). Lista iese in ordinea alegerilor, ca dupa toggleChoice.
+		# "2,8,16": each piece is one of the choices, only once; empty = no choice (and on TV all can be removed). The
+		# list comes out in the order of choices, as after toggleChoice.
 		alegeri = list(el.choices)
 		if text == "":
 			return []
@@ -607,12 +611,12 @@ def _valoareNoua(el, fel, text, plugin=None):
 			alese.append(gasita[0])
 		return [alegeri[i] for i in sorted(alese)]
 	if fel == "cifre":
-		# ca tastele cifrelor pe televizor: numai cifre (zerourile din fata cad, ConfigNumber.conform)
+		# like digit keys on TV: only digits (leading zeros fall, ConfigNumber.conform)
 		if not text.isdigit() or int(text) > MAX_CIFRE:
 			return None
 		return int(text)
 	if fel == "text":
-		# ca pe televizor orice litera, dar fara caractere de control si cel mult web_text_max; gol = implicitul
+		# like on TV any letter, but without control characters and at most web_text_max; empty = default
 		text = text.strip()
 		if len(text) > _lungimeText(el, plugin) or any(ord(c) < 0x20 or 0x7F <= ord(c) < 0xA0 for c in text):
 			return None
@@ -636,7 +640,7 @@ def _valoareNoua(el, fel, text, plugin=None):
 
 
 def seteaza(cheie, valori, config=None, SystemInfo=None, configfile=None, la_gata=None):
-	"""POST /api/settings-set: {"r<N>": text}. Toate valorile trebuie sa fie bune, altfel nu se schimba nimic."""
+	"""POST /api/settings-set: {"r<N>": text}. All values must be good, otherwise nothing changes."""
 	if cheie == "hds_lista_canale" and la_gata is None:
 		from twisted.internet.defer import Deferred
 		d = Deferred()
@@ -676,11 +680,15 @@ def seteaza(cheie, valori, config=None, SystemInfo=None, configfile=None, la_gat
 		rez = ecran(cheie, config, SystemInfo)
 		rez.update(result=False, message=_t("Nu s-a trimis nicio setare."))
 		return rez
+	reface_bara = False
 	for el, v in noi:
 		if el.value != v:
+			if cheie in ("usage", "hds_osd_bara") and any(el is getattr(config.usage, k, None)
+					for k in ("hds_bara_reglaj", "hds_bara_margini", "hds_bara_jos")):
+				reface_bara = True
 			el.value = v
-		# ca la parasirea randului pe televizor (ConfigElement.onDeselect), apoi ca la Verde (save). O lista (ConfigSet)
-		# se tine minte ca o copie, ca in ConfigSet.onDeselect: toggleChoice o schimba pe loc
+		# as when leaving the row on TV (ConfigElement.onDeselect), then as on Green (save). A list (ConfigSet) is
+		# remembered as a copy, as in ConfigSet.onDeselect: toggleChoice changes it on the spot
 		if getattr(el, "last_value", None) != el.value:
 			try:
 				el.changedFinal()
@@ -709,6 +717,9 @@ def seteaza(cheie, valori, config=None, SystemInfo=None, configfile=None, la_gat
 		S.salveaza([(None, el) for el, v in noi], config, configfile, gata)
 		return None
 	configfile.save()
+	if reface_bara:
+		from Components.HdsTemaTv import refaBara
+		refaBara()
 	rez = ecran(cheie, config, SystemInfo)
 	rez.update(result=True, message=_t("Salvat."))
 	return rez
@@ -724,14 +735,14 @@ def argumente(request):
 		v = (valori or [b""])[0]
 		if isinstance(v, bytes):
 			v = v.decode("utf-8", "replace")
-		# valorile randurilor raman intregi: o parola poate avea spatii la capete; _valoareNoua le scoate la celelalte
+		# row values remain integers: a password can have spaces at the ends; _newValue removes them from the others
 		rez[cheie] = str(v) if cheie != "id" else str(v).strip()
 	return rez
 
 
 def rute(baza, resource, chei=None):
-	"""({nume: resursa}, resursa paginii). `chei()` da ecranele permise: [(cheie, textul intrarii de meniu)], din
-	meniu_web.cheiSetup (numai ce vede si televizorul)."""
+	"""({name: resource}, page resource). `chei()` gives allowed screens: [(key, menu entry text)], from
+	meniu_web.cheiSetup (only what the TV sees)."""
 
 	def _permise():
 		try:
@@ -741,8 +752,8 @@ def rute(baza, resource, chei=None):
 			return []
 
 	def _deschis(cheie, permise=None):
-		"""Ecranul se poate deschide din web: al imaginii, din meniu (ca televizorul), sau al unui plugin instalat, cu
-		macar un rand acum (ca in lista)."""
+		"""The screen can be opened from the web: from the image, from the menu (like the TV), or from an installed plugin, with at
+		least one row now (as in the list)."""
 		if "/" in cheie:
 			v = _ecranePlugin().get(cheie)
 			return bool(v) and bool(_randuriNod(v[1], v[0], _config(None)))
@@ -805,7 +816,7 @@ def rute(baza, resource, chei=None):
 			return pagina(request)
 
 	class TemaWebResource(baza):
-		"""GET /api/theme-web: implicitele interfetei web de pe receptor (tema, culorile) si paletele de ales."""
+		"""GET /api/theme-web: the receiver's web interface defaults (theme, colors) and selectable palettes."""
 
 		def render_GET(self, request):
 			try:
@@ -814,8 +825,8 @@ def rute(baza, resource, chei=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class TemaWebSeteazaResource(baza):
-		"""POST /api/theme-web-set?tema=clasic|pro&culori=<id>: implicitele pentru browserele fara alegere proprie.
-		Numai interfata web: skinul si alegerea de pe televizor raman neatinse."""
+		"""POST /api/theme-web-set?tema=clasic|pro&culori=<id>: defaults for browsers without their own selection.
+		Web interface only: the skin and TV selection remain untouched."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -847,7 +858,7 @@ def _cadru():
 
 
 def stareTemaWeb():
-	"""Pentru /api/theme-web: implicitele de pe receptor si alegerile (paletele de pe televizor, pe familii)."""
+	"""For /api/theme-web: receiver defaults and selections (TV palettes, by family)."""
 	C = _cadru()
 	tema, culori = C.implicite()
 	rez = {"result": True, "tema_implicita": tema, "culori_implicite": culori,
@@ -1126,6 +1137,35 @@ document.addEventListener("keydown", function(e){
     c.size = Math.min(8, c.options.length); c.addEventListener("blur", function(){ c.size = 0; }, {once:true});
   }
 });
+function previzualizareBara(d){
+  if(!d.bara) return;
+  var fields = {}, prefix = "config.usage.hds_bara_";
+  d.randuri.forEach(function(r){
+    if(r.setare.indexOf(prefix) === 0) fields[r.setare.slice(prefix.length)] = $("r" + r.nr);
+  });
+  if(!fields.reglaj || !fields.jos || !fields.margini) return;
+  var frame = document.createElement("div"), bar = document.createElement("div"), size = document.createElement("output");
+  frame.style.cssText = "position:relative;width:min(100%,360px);aspect-ratio:16/9;background:#21394e;border-radius:4px;margin:8px 0";
+  bar.style.cssText = "position:absolute;background:#0b1825;border:1px solid #54cef7;box-sizing:border-box;border-radius:3px";
+  frame.appendChild(bar);
+  var row = fields.margini.parentNode;
+  row.appendChild(frame); row.appendChild(size);
+  function draw(){
+    var active = fields.reglaj.value === "1", h = d.bara[3];
+    fields.jos.disabled = fields.margini.disabled = !active;
+    var x = active ? Number(fields.margini.value) : d.bara[0];
+    var w = active ? 1920 - 2*x : d.bara[2];
+    var y = active ? 1080 - h - Number(fields.jos.value) : d.bara[1];
+    if(!active && fields.sus && fields.sus.value === "1") y = 43 + (h === 254 ? y : 0);
+    bar.style.left = (100*x/1920)+"%"; bar.style.width = (100*w/1920)+"%";
+    bar.style.top = (100*y/1080)+"%"; bar.style.height = (100*h/1080)+"%";
+    size.textContent = w+" × "+h+" px · ("+x+", "+y+")";
+  }
+  [fields.reglaj, fields.jos, fields.margini, fields.sus].forEach(function(el){
+    if(el) el.addEventListener("change", draw);
+  });
+  draw();
+}
 function arata(d){
   DATE = d;
   $("secDefaults").hidden=d.id!=="sec";
@@ -1144,6 +1184,7 @@ function arata(d){
     if(r.ajutor){ var p = document.createElement("p"); p.className = "ajutor"; p.textContent = r.ajutor; div.appendChild(p); }
     c.appendChild(div);
   });
+  previzualizareBara(d);
   if(!d.randuri.length){ var n = document.createElement("p"); n.className = "nota"; n.textContent = "Niciun rând de arătat."; c.appendChild(n); }
   if(ales && !SETARE_ARATATA){
     SETARE_ARATATA = true;
@@ -1421,7 +1462,11 @@ function citeste(){
   }).catch(function(){ $("incarcare").textContent = "Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."; });
 }
 $("inapoi").href = adresa("/menu");
-$("renunta").addEventListener("click", function(){ if(DATE){ arata(DATE); mesaj("Nu s-a schimbat nimic."); } });
+var timpCsa = null;
+$("renunta").addEventListener("click", function(){
+  if(timpCsa !== null){ clearInterval(timpCsa); timpCsa = null; $("salveaza").disabled = false; }
+  if(DATE){ arata(DATE); mesaj("Nu s-a schimbat nimic."); }
+});
 $("secDefaults").addEventListener("click", function(){
   if(!DATE||DATE.id!=="sec"){return;}
   DATE.randuri.forEach(function(r){var c=$("r"+r.nr);if(c&&r.implicit!==undefined){c.value=r.implicit;}});
@@ -1435,10 +1480,35 @@ $("salveaza").addEventListener("click", function(){
     if(v !== undefined && v !== c.getAttribute("data-inainte")){ q.set("r" + r.nr, v); n++; }
   });
   if(!n){ mesaj("Nu ai schimbat nimic."); return; }
-  mesaj("Se salvează...");
-  cerere("/api/settings-set", "POST", q).then(function(d){ mesaj(d.message, !d.result); if(d.randuri){ arata(d); } })
-    .catch(function(){ mesaj("Receptorul nu răspunde.", true); });
+  if(ID === "hds_softcsa" && DATE.randuri.some(function(r){
+    var c = $("r" + r.nr);
+    return c && c.querySelector('option[value="dmxcsa"]');
+  })){
+    var secunde = 5;
+    $("salveaza").disabled = true;
+    $("randuri").querySelectorAll("select").forEach(function(c){ c.disabled = true; });
+    function numara(){ mesaj("Interfața va reporni pentru a aplica alegerea." + " " + secunde + " s"); }
+    numara();
+    timpCsa = setInterval(function(){
+      if(--secunde){ numara(); return; }
+      clearInterval(timpCsa); timpCsa = null;
+      $("renunta").disabled = true;
+      scrieSetari(q, true);
+    }, 1000);
+    return;
+  }
+  scrieSetari(q, false);
 });
+function scrieSetari(q, repornire){
+  mesaj("Se salvează...");
+  cerere("/api/settings-set", "POST", q).then(function(d){
+    mesaj(d.message, !d.result); if(d.randuri){ arata(d); }
+    if(repornire && d.result){
+      return cerere("/api/acceleration-restart", "POST").then(function(r){ mesaj(r.message, !r.result); });
+    }
+  }).catch(function(){ mesaj("Receptorul nu răspunde.", true); if(repornire){ arata(DATE); } })
+    .finally(function(){ if(repornire){ $("salveaza").disabled = false; $("renunta").disabled = false; } });
+}
 citeste();
 </script>
 </body>
@@ -1446,11 +1516,11 @@ citeste();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -1487,11 +1557,11 @@ TEXTE_PAGINA = {
 		N_("Salvează"),
 		N_("Fă altă parolă pentru aplicații"),
 		N_("Arată parola"),
-		# 0.7.5 (LVL): toate setarile se vad mereu, nota nu mai trimite la Modul de configurare
+		# 0.7.5 (LVL): all settings are always visible, the note no longer points to the Configuration mode.
 		N_("Aceleași rânduri, cu aceleași alegeri, sunt pe televizor în ecranul cu același nume. Setările fără "
 			"listă de alegeri se schimbă de pe televizor."),
 		N_("Caută în meniu"),
-		# 0.7.5 (CST): textul din campul de cautare, acelasi ca in capul panoului (plugin.py), cu exemplul subtitrarilor
+		# 0.7.5 (CST): text in the search field, same as in the panel header (plugin.py), with the subtitle example.
 		N_("Caută în meniu: scrie un cuvânt, de exemplu subtitrări"),
 		N_("Tema interfeței web"),
 	),
@@ -1547,16 +1617,17 @@ TEXTE_PAGINA = {
 
 TEXTE_PAGINA["html"] += (N_("Renunță"), N_("Restore defaults"))
 TEXTE_PAGINA["html"] += (N_("Setările deschise pe televizor"),)
-# 0.7.6 (SXW): grupa ecranelor de setari ale pluginurilor instalate (setup.xml din dosarul pluginului)
+# 0.7.6 (SXW): group of settings screens for installed plugins (setup.xml from the plugin folder).
 TEXTE_PAGINA["html"] += (N_("Pluginuri"),)
 TEXTE_PAGINA["js"] += (N_("Nu s-a schimbat nimic."),)
+TEXTE_PAGINA["js"] += (N_("Interfața va reporni pentru a aplica alegerea."),)
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

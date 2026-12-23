@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Pregateste codul modulelor pe lucrator; executia si obiectele native raman la importul obisnuit."""
+"""Prepares module code on the worker; execution and native objects remain on standard import."""
 import _thread
 import os
 import sys
@@ -22,11 +22,11 @@ _lacatCod = _thread.allocate_lock()
 
 
 class _Notificari:
-	"""Bariera cu notificari reale, citite exclusiv de firul de supraveghere.
+	"""Barrier with real notifications, read exclusively by the monitor thread.
 
-	Un simplu numar de generatie citit pe UI ar avea o cursa cu notificarea
-	inca necitita. Fiecare consum cere golirea cozii inainte de raspuns.
-	Nu exista TTL de coerenta si nici bucla de sondare a discului.
+	A simple generation number read on the UI would have a race with the
+	unread notification. Each consumption requires queue flushing before
+	response. No consistency TTL or disk polling loop exists.
 	"""
 	MAX_CAI = 512
 	ASTEPTARE = 0.1
@@ -58,7 +58,7 @@ class _Notificari:
 			while not cerere[2] and self._util and not self._oprit:
 				ramas = pana - time.monotonic()
 				if ramas <= 0:
-					# Un raspuns intarziat nu mai poate autoriza codul pregatit.
+					# A delayed response can no longer authorize prepared code.
 					self._util = False
 					self._cv.notify_all()
 					return None
@@ -76,8 +76,8 @@ class _Notificari:
 	def _deschide(self):
 		import ctypes
 		import select
-		# Montarea peste un director nu produce inotify. /proc/self/mounts
-		# anunta separat schimbarea topologiei prin POLLPRI/POLLERR.
+		# Mounting over a directory does not produce inotify. /proc/self/mounts
+		# announces topology changes separately via POLLPRI/POLLERR.
 		self._montari = os.open('/proc/self/mounts', os.O_RDONLY | os.O_CLOEXEC)
 		self._poll = select.poll()
 		self._poll.register(self._montari, select.POLLPRI | select.POLLERR)
@@ -115,7 +115,7 @@ class _Notificari:
 	def _local(self, cale):
 		for punct, tip in self._sisteme:
 			if punct == '/' or cale == punct or cale.startswith(punct + '/'):
-				# Sursele pe retea, FUSE, 9p/DrvFS ori overlay raman verificate.
+				# Network sources, FUSE, 9p/DrvFS or overlay remain verified.
 				return tip in (b'ext2', b'ext3', b'ext4', b'xfs', b'btrfs', b'tmpfs')
 		return False
 
@@ -131,13 +131,13 @@ class _Notificari:
 					return None
 				mod = os.stat(cale).st_mode
 			except OSError:
-				# Un candidat absent (de exemplu __pycache__) nu pierde
-				# supravegherea altor fisiere deja pregatite.
+				# An absent candidate (e.g., __pycache__) does not lose the
+				# monitoring of other already prepared files.
 				return None
 			if not (stat.S_ISDIR(mod) or stat.S_ISREG(mod)):
 				return None
 			toate.add(cale)
-			# Parintii detecteaza si inlocuirea atomica a unui arbore intreg.
+			# Parents detect even the atomic replacement of an entire tree.
 			while cale != '/':
 				cale = os.path.dirname(cale)
 				toate.add(cale)
@@ -159,14 +159,14 @@ class _Notificari:
 			_wd, masca, _cookie, lungime = struct.unpack_from('iIII', date, poz)
 			poz += 16 + lungime
 			if poz > len(date) or masca & 0x0000ec00:
-				# Overflow, unmount, ignored sau disparitia/mutarea directorului.
+				# Overflow, unmount, ignored or directory disappearance/move.
 				raise OSError('supraveghere pierduta')
 			self._generatie += 1
 
 	def _goleste(self):
 		if self._poll.poll(0):
 			raise OSError('topologia montarilor s-a schimbat')
-		# O avalansa nu tine interfata captiva; se revine la calea verificata.
+		# An avalanche does not hold the interface captive; it reverts to the verified path.
 		for _ in range(32):
 			try:
 				date = os.read(self._fd, 65536)
@@ -212,8 +212,8 @@ def _paza(cai):
 	global _supraveghetor
 	if sys.platform != 'linux':
 		return None
-	# Numai pregatirea poate reface supravegherea pierduta. Consumatorul UI
-	# nu creeaza fire/FD si nu reincearca operatii de filesystem.
+	# Only preparation can restore lost monitoring. The UI consumer does not
+	# create threads/FDs and does not retry filesystem operations.
 	for _ in range(2):
 		with _lacatPaza:
 			paza = _supraveghetor
@@ -237,13 +237,13 @@ def _proaspat(jeton):
 
 
 def inchideSupravegherea():
-	"""Elibereaza descriptorii; toate jetoanele existente devin neutilizabile."""
+	"""Releases descriptors; all existing tokens become unusable."""
 	global _supraveghetor
 	with _lacatPaza:
 		paza = _supraveghetor
 		if paza is not None:
 			paza.inchide()
-			# Daca o operatie de nucleu intarzie, nu cream alte fire/FD peste ea.
+			# If a kernel operation is delayed, we do not create other threads/FDs over it.
 			if not paza._fir.is_alive():
 				_supraveghetor = None
 
@@ -253,16 +253,16 @@ def _semnCod(cale):
 	return (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
 
 
-# VPR1412A 14.12.2026: pyc-ul de langa sursa (Python-ul imaginii il tine acolo, nu in __pycache__) e folosit cand
-# sursa nu s-a schimbat dupa el; altfel sursa se compileaza, ca in IHC1012A. Pe H8, 42 de module ale temei (822 KB)
-# costau 11,4 s CPU compilate din sursa si 0,5 s din pyc: compilarea tinea lacatul Python in toata pornirea
-# (prima bataie 89 s fata de 47 s pe a35), iar cu supravegherea cazuta compila si pe firul interfetei, la import.
+# VPR1412A 14.12.2026: the pyc next to the source (image Python keeps it there, not in __pycache__) is used when the
+# source hasn't changed since; otherwise, the source is compiled, as in IHC1012A. On H8, 42 theme modules (822 KB) cost
+# 11.4 s CPU compiled from source and 0.5 s from pyc: compilation held the Python lock during the entire boot
+# (first hit 89 s vs 47 s on a35), and with monitoring down, it also compiled on the interface thread, at import.
 PYC_TOLERANTA_NS = 2 * 1000 * 1000 * 1000
 
 
 def _pycSigur(cale, stat=os.stat):
-	"""True cand pyc-ul nu e mai vechi decat ultima schimbare a sursei (ctime, deci si inlocuirea fisierului);
-	antetul lui (secunda si marimea sursei) il verifica apoi get_code. Fara pyc sau fara stat: False."""
+	"""True when the pyc is not older than the last source change (ctime, thus also file replacement); its
+	header (source second and size) is then verified by get_code. Without pyc or stat: False."""
 	try:
 		from importlib.util import cache_from_source
 		sursa = stat(cale)
@@ -273,8 +273,8 @@ def _pycSigur(cale, stat=os.stat):
 
 
 def codSursa(loader, nume, scrie=False):
-	"""Codul unui SourceFileLoader: din pyc-ul valid cand sursa nu e mai noua decat el, altfel din sursa citita acum.
-	Pe lucrator (scrie=False) nu se scrie niciun pyc."""
+	"""Code of a SourceFileLoader: from valid pyc when source is not newer than it, otherwise from the currently read source.
+	On the worker (write=False) no pyc is written."""
 	if _pycSigur(loader.path):
 		if scrie:
 			return loader.get_code(nume)
@@ -298,7 +298,7 @@ def _semneCautare(cai):
 			semne.append(None)
 	return tuple(semne)
 
-# Numai module observate la construirea primelor ecrane; nimic nu este executat de lucrator.
+# Only modules observed during the construction of the first screens; nothing is executed by the worker.
 MODULE = (
 	'Components.Converter.HdsCommon', 'Components.Converter.HdsInfo',
 	'Components.Converter.HdsConvertoareStraine', 'Components.Converter.HdsLang',
@@ -310,6 +310,9 @@ MODULE = (
 	'Components.Renderer.Picon', 'Tools.PiconResolver',
 	'Components.HdsServiceListSablon', 'Components.HdsAspectLista', 'Screens.HdsCautareCanale',
 	'Components.HdsAfisajColor', 'Components.HdsAfisajDate', 'Components.HdsAfisajCompat',
+	# Prepare bytecode only. The GUI thread still installs the capture observer.
+	'Components.HdsAsistentaControl', 'Components.HdsAsistentaBroker',
+	'Components.HdsAsistentaCatalog', 'Components.HdsAsistenta', 'Screens.HdsAsistentaSemn',
 )
 
 
@@ -328,7 +331,7 @@ class _Incarcator:
 		acelasi = _proaspat(self.jeton) and self.generatie == _generatie
 		if not acelasi or cod is None:
 			if type(self.original) is machinery.SourceFileLoader:
-				# Sursa actuala; pyc-ul numai cand sursa nu s-a schimbat dupa el (VPR1412A, codSursa).
+				# Current source; pyc only when source has not changed after it (VPR1412A, codSursa).
 				cod = codSursa(self.original, modul.__name__, scrie=True)
 			else:
 				return self.original.exec_module(modul)
@@ -339,9 +342,9 @@ class _Incarcator:
 
 
 def _invalideazaCai(cai):
-	"""Rezolvarea proaspata a unui singur modul: numai cautatorii directoarelor in care se cauta el (VPR1412A).
-	PathFinder.invalidate_caches() golea cache-ul TUTUROR directoarelor din sys.path; cu supravegherea cazuta, la fiecare
-	modul pregatit consumat, iar fiecare import de dupa relista directoarele (_fill_cache in pornirea 0.8.1)."""
+	"""Fresh resolution of a single module: only the searchers of the directories where it is sought (VPR1412A).
+	PathFinder.invalidate_caches() cleared the cache of ALL directories in sys.path; with monitoring down, for every
+	consumed prepared module, every subsequent import re-listed the directories (_fill_cache in 0.8.1 boot)."""
 	for cale in (sys.path if cai is None else cai):
 		cautator = sys.path_importer_cache.get(cale)
 		if cautator is not None and hasattr(cautator, 'invalidate_caches'):
@@ -358,7 +361,7 @@ def elibereazaExpirate(acum):
 
 
 def specificatie(nume, cai):
-	"""O singura folosire; cautarea se reface daca notificarea nu o mai acopera."""
+	"""Single use; search is redone if the notification no longer covers it."""
 	cheie = (cai is None, tuple(sys.path if cai is None else cai))
 	with _lacatCod:
 		if time.monotonic() >= _pana:
@@ -368,17 +371,17 @@ def specificatie(nume, cai):
 		if valoare is None:
 			return None
 		if valoare[0] != cheie:
-			# Pastram intrarea pentru locul ei, fara sa inlocuim una noua.
+			# We keep the entry for its location, without replacing a new one.
 			_cod.setdefault(nume, valoare)
 			return None
 	spec = valoare[1]
 	if not _proaspat(spec.loader.jeton):
-		# Fallback coerent inclusiv pe filesystem cu timestamp slab: rezolvare
-		# proaspata si sursa recitita, niciodata codul pregatit neverificat.
+		# Coherent fallback even on weak-timestamp filesystem: fresh
+		# resolution and re-read source, never unverified prepared code.
 		_invalideazaCai(cai)
 		spec = machinery.PathFinder.find_spec(nume, list(cai) if cai is not None else None)
 		if spec is not None and type(spec.loader) is machinery.SourceFileLoader and os.path.isfile(spec.origin + '.hds-pyc.json'):
-			# Un modul recuperat ulterior revine la adaptorul sau obisnuit.
+			# A subsequently recovered module returns to its usual adapter.
 			return None
 		if spec is not None and type(spec.loader) in (machinery.SourceFileLoader, machinery.SourcelessFileLoader):
 			spec.loader = _Incarcator(spec.loader, None)
@@ -397,7 +400,7 @@ class _Cautator:
 
 
 def pregateste(cereri, peFir=True, dependinte=None, verifica=False):
-	"""Citeste si valideaza bytecode-ul pe un singur lucrator, fara importuri de module tinta."""
+	"""Reads and validates bytecode on a single worker, without target module imports."""
 	global _cautator, _pana
 	with _lacatCod:
 		if _cautator is None:
@@ -421,7 +424,7 @@ def pregateste(cereri, peFir=True, dependinte=None, verifica=False):
 				if nume in sys.modules:
 					continue
 				try:
-					# Urmarim toate locurile de cautare INAINTE de rezolvarea numelui.
+					# We track all search locations BEFORE name resolution.
 					baze = tuple(cai) if cai is not None else tuple(sys.path)
 					jeton = _paza(baze)
 					pachete = tuple(os.path.join(c, nume.rpartition('.')[2]) for c in baze if isinstance(c, str))
@@ -446,9 +449,9 @@ def pregateste(cereri, peFir=True, dependinte=None, verifica=False):
 					if marime > 1024 * 1024 or octeti + marime > MAX_OCTETI:
 						continue
 					if sursa:
-						# Niciun pyc nou si nicio incredere intr-un pyc cu secunda
-						# si marimea potrivite, dar cu sursa deja inlocuita.
-						# Niciun pyc scris aici; pyc-ul existent numai daca sursa nu e mai noua (VPR1412A, codSursa).
+						# No new pyc and no trust in a pyc with matching second
+						# and size, but with the source already replaced.
+						# No pyc written here; existing pyc only if source is not newer (VPR1412A, codSursa).
 						cod = codSursa(spec.loader, nume)
 					else:
 						cod = spec.loader.get_code(nume)
@@ -472,7 +475,7 @@ def pregateste(cereri, peFir=True, dependinte=None, verifica=False):
 							octeti += marime
 							stare['module'] += 1
 				except Exception:
-					# Sintaxa sau bytecode-ul strain raman la incarcatorul lor obisnuit.
+					# Foreign syntax or bytecode remain with their usual loader.
 					continue
 		finally:
 			stare['gata'] = True
@@ -487,7 +490,7 @@ def pregateste(cereri, peFir=True, dependinte=None, verifica=False):
 
 
 def cereriPentru(nume):
-	"""Cai derivate fara import si fara citire de disc; parintii se executa apoi pe UI."""
+	"""Derived paths without import and without disk read; parents are then executed on the UI."""
 	import os
 	cereri = []
 	parti = nume.split('.')
@@ -532,7 +535,7 @@ def _dependinte(sursa, nume, pachet=False):
 
 
 def pregatestePlugin(plugin):
-	"""Pornita la selectia extensiei; nu asteapta si nu apeleaza nicio functie din plugin."""
+	"""Started at extension selection; does not wait and does not call any plugin function."""
 	from Components.HdsPregatireExtensii import esteE2i, pregateste
 	return pregateste() if esteE2i(plugin) else None
 

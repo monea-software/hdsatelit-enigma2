@@ -2,29 +2,29 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsPictogramaBare.py: setarea "Arata pictograma internetului in bare" (config.usage.hds_internet_pictograma,
-# Components/HdsStareRetea.initConfig) pe ecranele cu pictograma retelei (convertorul HdsReteaPictograma: bara de
-# informatii, a doua bara, capul ferestrelor Pro, lista de canale Pro).
+# HdsPictogramaBare.py: "Show internet icon in bars" setting (config.usage.hds_internet_pictograma,
+# Components/HdsStareRetea.initConfig) on screens with network icon (HdsReteaPictograma converter:
+# info bar, second bar, Pro window headers, Pro channel list).
 #
-# Pictograma insasi o ascunde convertorul. Aici se muta vecinii ei, ca sa nu ramana loc gol: argumentul convertorului
-# din skin spune, dupa "|", ce elemente ale ecranului si-au facut loc pentru pictograma si unde stau fara ea:
-#   <convert type="HdsReteaPictograma">Pictograma|152,18,704,56=152,756|704,33,150,30=758,150</convert>
-# Regula "x,y,l,i=x2,l2": elementele ecranului (cu sursa, cu nume sau etichete fixe din skin) cu position="x,y" si
-# size="l,i" in skin stau, cat pictograma e ascunsa, la x2 cu latimea l2. Randul si inaltimea raman (si ce a potrivit
-# Components/HdsMarireText pe verticala, cu textul marit). Numerele sunt ale skinului; se inmultesc cu scara ecranului
-# ca in skin.py.
+# The icon itself is hidden by the converter. Here its neighbors move, so that no empty space remains: the converter
+# argument from skin says, after "|", which screen elements made room for the icon and where they stay without
+#   it: <convert type="HdsReteaPictograma">Icon|152,18,704,56=152,756|704,33,150,30=758,150</convert>
+# "x,y,l,i=x2,l2" rule: screen elements (with source, with name or fixed tags from skin) with position="x,y" and
+# size="l,i" in skin stay, while the icon is hidden, at x2 with width l2. The row and height remain (and what Components/HdsMarireText
+# matched vertically, with enlarged text). The numbers are the skin's; they are multiplied by the screen scale as
+# in skin.py.
 #
-# aseaza(ecran) se cheama din Components/GUISkin.py la asezarea fiecarui ecran al televizorului; ecranele cu reguli se
-# tin minte (referinte slabe) si se aseaza din nou cand setarea se schimba (bara, a doua bara si lista de canale sunt
-# create o singura data). Fisierul nu importa nimic din enigma2 la incarcare, ca probele de pe PC sa-l foloseasca cu
-# ecrane false.
+# layout(screen) is called from Components/GUISkin.py when laying out each TV screen; screens with rules are
+# cached (weak references) and re-laid out when the setting changes (bar, second bar, and channel list
+# are created only once). The file imports nothing from enigma2 on load, so PC tests can use it with dummy
+# screens.
 
 import sys
 import weakref
 
 CONVERTOR = "HdsReteaPictograma"
-_ecrane = []          # weakref.ref la ecranele cu reguli
-_legat = [False]      # notificarea setarii pusa o data
+_ecrane = []          # weakref.ref to screens with rules
+_legat = [False]      # setting notification set once
 
 
 def _jurnal(text):
@@ -32,7 +32,7 @@ def _jurnal(text):
 
 
 def aratata():
-	"""Setarea; fara modulul starii sau la orice citire nereusita: da (pictograma se vede, ca pana acum)."""
+	"""Setting; without the status module or on any failed read: yes (icon is visible, as before)."""
 	try:
 		from Components import HdsStareRetea
 		return bool(HdsStareRetea.pictograma_aratata())
@@ -41,7 +41,7 @@ def aratata():
 
 
 def reguli(argument):
-	"""Argumentul convertorului -> [(x, y, l, i, x2, l2)]; o regula stricata se sare (si se spune in jurnal)."""
+	"""Converter argument -> [(x, y, l, i, x2, l2)]; a broken rule is skipped (and logged)."""
 	rez = []
 	for parte in str(argument or "").split("|")[1:]:
 		parte = parte.replace(" ", "")
@@ -58,7 +58,7 @@ def reguli(argument):
 
 
 def e_pictograma(r):
-	"""Un element al ecranului (renderer) desenat de convertorul pictogramei, de felul Pictograma / Pictograma2x."""
+	"""A screen element (renderer) drawn by the icon converter, of the type Icon / Pictograma2x."""
 	src = getattr(r, "source", None)
 	if src is None or type(src).__name__ != CONVERTOR:
 		return False
@@ -67,12 +67,12 @@ def e_pictograma(r):
 
 
 def _obiecte(ecran):
-	"""Elementele ecranului cu instanta si atributele din skin, fiecare o data: cu sursa, cu nume, etichetele fixe."""
+	"""Screen elements with instance and attributes from the skin, each once: with source, with name, fixed labels."""
 	vazute = set()
 	rez = []
 	lista = list(getattr(ecran, "renderer", None) or []) + list(getattr(ecran, "additionalWidgets", None) or [])
 	try:
-		lista += [v for _k, v in list(ecran.items())]
+		lista += [v for _k, v in list(dict.items(ecran) if isinstance(ecran, dict) else ecran.items())]
 	except Exception:
 		pass
 	for o in lista:
@@ -103,8 +103,8 @@ def _scara(ecran):
 
 
 def plan(ecran):
-	"""[(element, (x, l) cu pictograma, (x, l) fara pictograma)] pentru regulile pictogramelor ecranului, in pixelii
-	ecranului; [] cand ecranul n-are pictograma sau reguli."""
+	"""[(element, (x, l) with icon, (x, l) without icon)] for screen icon rules, in screen pixels;
+	[] when the screen has no icon or rules."""
 	toate = []
 	for r in getattr(ecran, "renderer", None) or []:
 		if e_pictograma(r):
@@ -114,6 +114,8 @@ def plan(ecran):
 	harta = {}
 	for x, y, l, i, x2, l2 in toate:
 		harta.setdefault((x, y, l, i), (x2, l2))
+	# Keep the lookup intact: several widgets can share the same geometry.
+	lipsa = harta.copy()
 	n, d = _scara(ecran)
 	rez = []
 	for o in _obiecte(ecran):
@@ -126,10 +128,14 @@ def plan(ecran):
 		poz, mar = _numere(a.get("position")), _numere(a.get("size"))
 		if poz is None or mar is None:
 			continue
-		regula = harta.get(poz + mar)
+		cheie = poz + mar
+		regula = harta.get(cheie)
 		if regula is not None:
+			lipsa.pop(cheie, None)
 			x2, l2 = regula
 			rez.append((o, (poz[0] * n // d, mar[0] * n // d), (x2 * n // d, l2 * n // d)))
+	for (x, y, l, i), (x2, l2) in lipsa.items():
+		_jurnal("regula fara element: %s Pictograma %d,%d,%d,%d=%d,%d" % (type(ecran).__name__, x, y, l, i, x2, l2))
 	return rez
 
 
@@ -142,7 +148,7 @@ def _decalajSigla(ecran, o):
 
 
 def aplica(ecran, arata=None):
-	"""Vecinii pictogramelor ecranului la locul lor: cu pictograma (setarea pornita) sau fara ea."""
+	"""Screen icon neighbors in their place: with icon (setting on) or without it."""
 	p = getattr(ecran, "_hdsPictogramaVecini", None)
 	if not p or getattr(ecran, "instance", None) is None:
 		return
@@ -154,7 +160,7 @@ def aplica(ecran, arata=None):
 		if inst is None:
 			continue
 		x, l = cu if arata else fara
-		# un vecin si al siglei canalului (Components/HdsPiconBare): plus deplasarea ei, cat sigla se vede
+		# a neighbor and that of the channel logo (Components/HdsPiconBare): plus its displacement, while the logo is visible
 		dx, dl = _decalajSigla(ecran, o)
 		x, l = x + dx, l + dl
 		try:
@@ -168,12 +174,13 @@ def aplica(ecran, arata=None):
 
 
 def aseaza(ecran):
-	"""Din Components/GUISkin.py, dupa atributele skinului: planul vecinilor (o data pe ecran), ecranul tinut minte si
-	vecinii pusi dupa setare."""
+	"""From Components/GUISkin.py, after skin attributes: neighbor layout (once per screen), screen remembered and neighbors
+	placed according to setting."""
 	if getattr(ecran, "_hdsPictogramaVecini", None) is None:
 		ecran._hdsPictogramaVecini = plan(ecran)
 		if ecran._hdsPictogramaVecini:
-			_ecrane.append(weakref.ref(ecran))
+			if not any(ref() is ecran for ref in _ecrane):
+				_ecrane.append(weakref.ref(ecran))
 			_leaga()
 	if ecran._hdsPictogramaVecini:
 		aplica(ecran)
@@ -202,8 +209,8 @@ def ecrane_vii():
 
 
 def _schimbata(_cfg=None):
-	"""Setarea s-a schimbat: ecranele deschise (si cele create o data si ascunse) se aseaza din nou, iar pictogramele lor
-	se arata sau se ascund pe loc (convertorul citeste setarea)."""
+	"""Setting changed: open screens (and those created once and hidden) are laid out again, and their icons
+	show or hide immediately (converter reads the setting)."""
 	arata = aratata()
 	for e in ecrane_vii():
 		try:

@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .config import ConfigNumber, ConfigYesNo, ConfigSubsection, ConfigSelection, ConfigInteger, config
 
 def InitRecordingConfig():
@@ -13,9 +13,9 @@ def InitRecordingConfig():
 		("standard", _("standard")),
 		("short", _("Short filenames")),
 		("long", _("Long filenames")) ] )
-	# HDSatelit: inregistrarile "Decodează mai târziu" (Components/HdsDecodare.py): alegerea din oficiu a unui temporizator
-	# nou, oprita din fabrica, si portul local (numai 127.0.0.1) la care programul de decodare cere cheile modulului de
-	# acces; 0 = nefolosit. Amandoua se arata numai cu programul de decodare pe receptor (SystemInfo["HdsDecodare"]).
+	# HDSatelit: "Decode later" recordings (Components/HdsDecodare.py): default choice of a new timer, disabled
+	# by factory, and local port (only 127.0.0.1) where the decoding program requests access module keys; 0
+	# = unused. Both are shown only with the decoding program on the receiver (SystemInfo["HdsDecodare"]).
 	from . import HdsDecodare
 	config.recording.hds_decodare = ConfigSelection(default=HdsDecodare.ACUM, choices=[
 		(HdsDecodare.ACUM, _(HdsDecodare.TXT_ACUM)),

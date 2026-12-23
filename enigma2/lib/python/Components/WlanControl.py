@@ -76,7 +76,9 @@ class WlanControl:
 	# --- supplicant
 
 	def isRunning(self):
-		return os.path.exists(os.path.join(self.ctrl, self.iface))
+		from Components.HdsPazaWifi import socketWpaActiv
+		path = os.path.join(self.ctrl, self.iface)
+		return os.path.exists(path) and socketWpaActiv(path)
 
 	def ensureSupplicant(self, callback):
 		"""starts wpa_supplicant for scanning if nothing runs on the interface; callback(ok)"""

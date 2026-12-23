@@ -2,39 +2,39 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsAfisajPersonaj.py: modul „Personaj” al afisajului din fata (Components/HdsAfisaj.py): doi ochi si o gura desenate
-# din segmentele celor 4 cifre, care clipesc, se uita in jur, zambesc, se mira. O expresie apare la un eveniment
-# (pornirea, asteptarea, canalul nou, semnalul pierdut, eroarea, inregistrarea, volumul, noaptea) si, pe langa ele, la
-# intamplare, cu ritmul ales.
+# HdsAfisajPersonaj.py: "Character" module of the front display (Components/HdsAfisaj.py): two eyes and a mouth drawn
+# from the segments of the 4 digits, which blink, look around, smile, look surprised. An expression appears at
+# an event (startup, standby, new channel, signal lost, error, recording, volume, night) and, besides them, at random,
+# with the chosen rhythm.
 #
-# Desenele: driverul aprinde numai cele 53 de forme din HdsAfisajLitere.OCTET_PENTRU_FORMA (nu segmente alese liber),
-# deci fiecare cadru e facut numai din mastile acelea. Ochii stau pe pozitiile 1 si 2; privirea in laturi ii muta pe
-# 0-1 sau pe 2-3; gura foloseste segmentele de jos (zambetul ia ochii si gura pe aceleasi doua pozitii, rasul ia toate
-# patru). Fiecare cadru tine cel putin CADRU_MINIM_MS, deci in timpul unei animatii afisajul primeste cel mult 4
-# scrieri pe secunda, iar intre expresii nimic in plus.
+# Drawings: the driver lights up only the 53 shapes from HdsAfisajLitere.OCTET_PENTRU_FORMA (not freely chosen segments),
+# so each frame is made only of those masks. Eyes stay on positions 1 and 2; looking sideways moves them to 0-1 or
+# 2-3; the mouth uses the bottom segments (smile takes eyes and mouth on the same two positions, laugh takes all
+# four). Each frame lasts at least CADRU_MINIM_MS, so during an animation the display receives at most 4 writes
+# per second, and nothing extra between expressions.
 #
-# Personaj (planificarea, fara enigma2): motorul afisajului il intreaba la fiecare pas ce expresie porneste acum
-# (pas()) si cand sa-l trezeasca din nou (cand()); expresia ruleaza in motor ca un mesaj scurt, deci dupa ea afisajul
-# revine singur la ce arata. Un mesaj scurt are intaietate: expresia evenimentului asteapta sa se termine mesajul (cel
-# mult ASTEAPTA_S), iar cea la intamplare nu porneste peste un mesaj. Noaptea (orele afisajului) cu „doarme” ales:
-# nicio expresie, afara de „Casca” la inceputul noptii.
+# Character (scheduling, without enigma2): the display engine asks it at each step what expression starts now (step())
+# and when to wake it up again (when()); the expression runs in the engine as a short message, so after it, the display returns
+# to what it was showing by itself. A short message has priority: the event expression waits for the message to finish (at
+# most ASTEAPTA_S), and the random one does not start over a message. Night (display hours) with "sleep" chosen: no
+# expression, except "Yawn" at the beginning of the night.
 #
-# Aici sunt si toate textele modului (setarile, numele expresiilor, notele ecranului si ale paginii web): ecranul
-# (Screens/HdsAfisaj.py) si pagina /afisaj (HdsWebControl/afisaj_web.py) le iau de aici.
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc direct.
+# All module texts are here (settings, expression names, screen and web page notes): the screen
+# (Screens/HdsAfisaj.py) and the /afisaj page (HdsWebControl/afisaj_web.py) take them
+# from here. The file imports nothing from enigma2 on load: PC tests use it directly.
 
 import random
 
 try:
 	from Components import HdsAfisajLitere as L
 	from Components import HdsAfisajDate as D
-except ImportError:     # probele de pe PC incarca modulele singure
+except ImportError:     # PC tests load modules independently
 	import HdsAfisajLitere as L
 	import HdsAfisajDate as D
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_): textul se traduce la afisare."""
+	"""Marker for xgettext (--keyword=N_): the text is translated on display."""
 	return text
 
 
@@ -46,39 +46,39 @@ def _(text):
 		return text
 
 
-CADRU_MINIM_MS = 250         # cel mult 4 scrieri pe secunda in timpul unei animatii
+CADRU_MINIM_MS = 250         # at most 4 writes per second during an animation
 CADRU_MINIM_S = CADRU_MINIM_MS / 1000.0
-ASTEAPTA_S = 20.0            # expresia unui eveniment asteapta atat dupa un mesaj scurt, apoi se lasa
-PAUZA_MINIMA_S = 2.0         # intre sfarsitul unei expresii si urmatoarea la intamplare
-VOLUM_LINISTE_S = 0.8        # volumul: expresia vine dupa atata liniste de la ultima schimbare
+ASTEAPTA_S = 20.0            # event expression waits this long after a short message, then gives up
+PAUZA_MINIMA_S = 2.0         # between the end of an expression and the next random one
+VOLUM_LINISTE_S = 0.8        # volume: expression comes after this much silence since the last change
 TOLERANTA_S = 0.005
 
-# setarile (config.hds_afisaj.personaj*)
+# settings (config.hds_afisaj.personaj*)
 CHEI = ("personaj", "personaj_ritm", "personaj_noaptea")
 PORNIT = ("oprit", "pornit")
 PORNIT_IMPLICIT = "oprit"
-RITMURI = ("30", "60", "300", "900", "0")     # cel mult atatea secunde intre doua expresii; 0 = numai la evenimente
+RITMURI = ("30", "60", "300", "900", "0")     # at most this many seconds between two expressions; 0 = only at events
 RITM_IMPLICIT = "60"
 NOAPTEA = ("doarme", "treaz")
 NOAPTEA_IMPLICIT = "doarme"
 
-# ---------------------------------------------------------------- desenele
+# ---------------------------------------------------------------- drawings
 
 _m = L.masca
 GOL = L.GOL
-OCHI = _m("abfg")            # ochi deschis: patratul de sus
-OCHI_MARE = _m("abcdef")     # ochi mare (mirat): tot conturul
-INCHIS = _m("g")             # ochi inchis: linia din mijloc
-SOMN = _m("d")               # ochi lasat de somn: linia de jos
-JOS = _m("cdeg")             # privire in jos: patratul de jos
-VESEL = _m("ceg")            # ochi vesel: arcul „n”
-LITERA_Z = _m("abdeg")       # „z” de somn
-ZAMBET_ST = _m("abdefg")     # ochiul stang cu coltul stang si jumatatea gurii
-ZAMBET_DR = _m("abcdfg")     # ochiul drept cu jumatatea gurii si coltul drept
-GURA_ST = _m("adef")         # gura mare: marginea stanga
-GURA_DINTI = _m("adg")       # gura mare: buzele si dintii
-GURA_DR = _m("abcd")         # gura mare: marginea dreapta
-ROTIRE = (_m("a"), _m("b"), _m("g"), _m("f"))  # un segment care se roteste in patratul de sus (ameteala)
+OCHI = _m("abfg")            # open eye: top square
+OCHI_MARE = _m("abcdef")     # big eye (surprised): entire outline
+INCHIS = _m("g")             # closed eye: middle line
+SOMN = _m("d")               # sleepy eye: bottom line
+JOS = _m("cdeg")             # looking down: bottom square
+VESEL = _m("ceg")            # happy eye: "n" arc
+LITERA_Z = _m("abdeg")       # "z" for sleep
+ZAMBET_ST = _m("abdefg")     # left eye with left corner and half mouth
+ZAMBET_DR = _m("abcdfg")     # right eye with half mouth and right corner
+GURA_ST = _m("adef")         # big mouth: left edge
+GURA_DINTI = _m("adg")       # big mouth: lips and teeth
+GURA_DR = _m("abcd")         # big mouth: right edge
+ROTIRE = (_m("a"), _m("b"), _m("g"), _m("f"))  # a segment rotating in the top square (dizziness)
 
 F_DESCHISI = (GOL, OCHI, OCHI, GOL)
 F_INCHISI = (GOL, INCHIS, INCHIS, GOL)
@@ -97,8 +97,8 @@ F_SOMN_Z = (GOL, SOMN, SOMN, LITERA_Z)
 
 
 class Expresie(object):
-	"""O expresie: id-ul, numele, cand apare, cadrele (fiecare LATIME masti), duratele lor in ms si cadrul care o
-	arata cel mai bine intr-un desen mic (`fata`)."""
+	"""An expression: id, name, when it appears, frames (each WIDTH masks), their durations in ms, and the frame
+	that shows it best in a small drawing (`fata`)."""
 	__slots__ = ("id", "nume", "cand", "cadre", "durate", "fata")
 
 	def __init__(self, id_, nume, cand, pasi, fata=0):
@@ -110,7 +110,7 @@ class Expresie(object):
 		self.fata = fata
 
 	def durata(self):
-		"""Secundele expresiei, de la primul cadru pana la intoarcerea afisajului."""
+		"""Expression seconds, from the first frame until the display returns."""
 		return sum(self.durate) / 1000.0
 
 
@@ -142,7 +142,7 @@ EXPRESII = [
 		(F_JOS, 500)], fata=5),
 	Expresie("ameteste", N_("Amețește"), N_("La o eroare sau la o înregistrare eșuată"),
 		_rotire(2, 350) + [(F_JOS, 600), (F_TRIST, 900), (F_JOS, 400)], fata=9),
-	# cadrele de aici sunt exemplul (ochii trec de la volumul mic la cel mare); la eveniment se face expresieVolum()
+	# the frames here are the example (eyes go from low to high volume); at the event, expresieVolum() is performed
 	Expresie("urmareste_volumul", N_("Urmărește volumul"), N_("La schimbarea volumului"), [
 		((JOS, JOS, GOL, GOL), 600), (F_STANGA, 500), (F_DESCHISI, 500), (F_DREAPTA, 500),
 		((GOL, GOL, OCHI_MARE, OCHI_MARE), 900), (F_DESCHISI, 600)], fata=3),
@@ -163,11 +163,11 @@ EXPRESII = [
 
 DUPA_ID = dict((e.id, e) for e in EXPRESII)
 
-# expresiile la intamplare si cat de des iese fiecare (pondere)
+# random expressions and how often each comes out (weight)
 LA_INTAMPLARE = (("clipit", 5), ("priveste", 3), ("zambeste", 2), ("rade", 1))
 IN_ASTEPTARE = (("doarme", 1),)
 
-# evenimentul -> expresia lui; volumul se face din valoare (expresieVolum)
+# event -> its expression; volume is made from value (expresieVolum)
 EVENIMENTE = {
 	"pornire": "se_trezeste",
 	"iesire_asteptare": "se_trezeste",
@@ -183,7 +183,7 @@ EVENIMENTE = {
 	"volum": "urmareste_volumul",
 	"mut": "inchide_ochii",
 }
-# cat asteapta un eveniment inainte de expresie (volumul: pana se opreste apasarea)
+# how long an event waits before expression (volume: until button press stops)
 AMANARE = {"volum": VOLUM_LINISTE_S}
 
 
@@ -192,7 +192,7 @@ def expresie(id_):
 
 
 def ochiVolum(volum):
-	"""Ochii (LATIME masti) asezati dupa volum: jos in stanga la volumul mic, mari in dreapta la cel mare."""
+	"""Eyes (WIDTH masks) positioned by volume: low on the left for low volume, big on the right for high volume."""
 	try:
 		v = int(volum)
 	except (TypeError, ValueError):
@@ -209,7 +209,7 @@ def ochiVolum(volum):
 
 
 def expresieVolum(volum):
-	"""„Urmărește volumul” pentru o valoare: ochii la locul volumului, o clipire acolo, apoi inca putin."""
+	""""Follow volume" for a value: eyes at volume position, a blink there, then a little more."""
 	ochi = ochiVolum(volum)
 	inchisi = [INCHIS if m != GOL else GOL for m in ochi]
 	baza = DUPA_ID["urmareste_volumul"]
@@ -217,7 +217,7 @@ def expresieVolum(volum):
 
 
 def expresieLaEveniment(nume, valoare=None):
-	"""Expresia unui eveniment (Expresie) sau None."""
+	"""Event expression (Expression) or None."""
 	id_ = EVENIMENTE.get(nume)
 	if id_ is None:
 		return None
@@ -227,7 +227,7 @@ def expresieLaEveniment(nume, valoare=None):
 
 
 def desen(e):
-	"""Desenul (HdsAfisajDate.Desen) unei expresii: cadrele una dupa alta, o singura data."""
+	"""Drawing (HdsAfisajDate.Desen) of an expression: frames one after another, only once."""
 	return D.Desen(e.cadre, e.durate)
 
 
@@ -238,12 +238,12 @@ def ritmSecunde(ritm):
 		return int(RITM_IMPLICIT)
 
 
-# ---------------------------------------------------------------- planificarea
+# ---------------------------------------------------------------- scheduling
 
 class Stare(object):
-	"""Ce stie motorul afisajului la un pas, pentru Personaj: un mesaj scurt e pe afisaj (ocupat), o expresie e pe
-	afisaj, asteptarea (si daca afisajul e stins in ea), noaptea, o lista previzualizata si de cand se poate scrie din
-	nou (ultima scriere + CADRU_MINIM_S)."""
+	"""What the display engine knows at a step, for Character: a short message is on the display (busy), an expression is on
+	the display, standby (and whether the display is off during it), night, a previewed list, and since when it can be written
+	to again (last write + CADRU_MINIM_S)."""
 	__slots__ = ("ocupat", "inExpresie", "inAsteptare", "stins", "noapte", "previzualizare", "scrieDe")
 
 	def __init__(self, ocupat=False, inExpresie=False, inAsteptare=False, stins=False, noapte=False,
@@ -258,22 +258,22 @@ class Stare(object):
 
 
 class Personaj(object):
-	"""Ce expresie porneste si cand: expresia unui eveniment (una singura asteapta, ultima venita) si urmatoarea la
-	intamplare. Nu scrie nimic: motorul afisajului arata expresia intoarsa de pas()."""
+	"""Which expression starts and when: an event's expression (only one waiting, the latest one) and the next random
+	one. Writes nothing: the display engine shows the expression returned by step()."""
 
 	def __init__(self, aleator=None):
 		self.rnd = aleator or random.Random()
 		self.pornit = False
 		self.ritm = ritmSecunde(RITM_IMPLICIT)
 		self.doarmeNoaptea = True
-		self.urmatoarea = None      # cand vine expresia la intamplare
-		self.asteapta = None        # (Expresie, nu inainte de, pana cand, evenimentul)
-		self.noaptea = None         # noaptea la pasul de dinainte (evenimentele „noapte” si „dimineata”)
-		self.ultima = None          # id-ul ultimei expresii pornite
+		self.urmatoarea = None      # when the random expression arrives
+		self.asteapta = None        # (Expression, not before, until, the event)
+		self.noaptea = None         # at night at the previous step ("night" and "morning" events)
+		self.ultima = None          # id of the last started expression
 
 	def seteaza(self, pornit, ritm, noaptea, acum):
-		"""Setarile (din config, la pornire si dupa fiecare salvare). Un ritm schimbat sau modul pornit acum incep
-		numaratoarea de la capat."""
+		"""Settings (from config, at boot and after each save). A changed rhythm or a mode turned on
+		now restarts the count."""
 		ritm = ritmSecunde(ritm)
 		schimbat = (bool(pornit), ritm) != (self.pornit, self.ritm)
 		self.pornit = bool(pornit)
@@ -287,8 +287,8 @@ class Personaj(object):
 			self._programeaza(acum)
 
 	def _programeaza(self, acum, dupa=None):
-		"""Urmatoarea expresie la intamplare: intre jumatate din ritm si ritm de acum (si cel putin PAUZA_MINIMA_S dupa
-		`dupa`, sfarsitul expresiei care tocmai porneste)."""
+		"""Next random expression: between half the rhythm and the current rhythm (and at least PAUZA_MINIMA_S after `dupa`,
+		the end of the expression that is just starting)."""
 		if not self.pornit or self.ritm <= 0:
 			self.urmatoarea = None
 			return
@@ -298,7 +298,7 @@ class Personaj(object):
 		self.urmatoarea = t
 
 	def eveniment(self, nume, acum, valoare=None):
-		"""Un eveniment cu expresie: ea asteapta sa fie aratata (in locul celei care astepta). True daca s-a pus."""
+		"""An event with an expression: it waits to be shown (instead of the one that was waiting). True if it was set."""
 		if not self.pornit:
 			return False
 		e = expresieLaEveniment(nume, valoare)
@@ -326,7 +326,7 @@ class Personaj(object):
 		return e
 
 	def pas(self, acum, s):
-		"""Expresia de pornit acum (Expresie) sau None. `s` e Stare."""
+		"""The expression to start now (Expression) or None. `s` is State."""
 		if not self.pornit:
 			return None
 		if self.noaptea is None:
@@ -342,7 +342,7 @@ class Personaj(object):
 				self.asteapta = None
 				return self._porneste(e, acum)
 			else:
-				return None         # expresia evenimentului trece inaintea celei la intamplare
+				return None         # event expression takes precedence over the random one
 		if self.urmatoarea is None:
 			self._programeaza(acum)
 			return None
@@ -354,8 +354,8 @@ class Personaj(object):
 		return self._porneste(self._alege(IN_ASTEPTARE if s.inAsteptare else LA_INTAMPLARE), acum)
 
 	def cand(self, acum, s):
-		"""Cand trebuie trezit motorul pentru urmatoarea expresie, sau None (nimic de asteptat; cat e un mesaj scurt pe
-		afisaj, motorul se trezeste oricum la sfarsitul lui). Niciodata un moment trecut cat afisajul e ocupat."""
+		"""When the engine must be woken up for the next expression, or None (nothing to wait for; while a short message
+		is on the display, the engine wakes up at its end anyway). Never a past moment while the display is busy."""
 		if not self.pornit or s.ocupat:
 			return None
 		if self.asteapta is not None:
@@ -365,7 +365,7 @@ class Personaj(object):
 		return None
 
 
-# ---------------------------------------------------------------- textele (ecranul si pagina web)
+# ---------------------------------------------------------------- texts (screen and web page)
 
 TITLU = N_("Personaj")
 SETARI = (
@@ -385,7 +385,7 @@ NOTA_EXPRESIE = N_("OK o arată acum pe afișaj, o dată.")
 TEXT_ACUM = N_("Personajul (%s)")
 ARATA = N_("Afișajul arată acum: %s.")
 
-# etichetele paginii web: __P_<CHEIE>__ in pagina
+# web page labels: __P_<KEY>__ in the page
 ETICHETE_WEB = {
 	"TITLU": TITLU,
 	"PORNIT": SETARI[0][1],
@@ -424,7 +424,7 @@ def etichetaSetare(cheie):
 
 
 def textSetare(cheie, valoare):
-	"""Valoarea unei setari, ca text tradus ("" fara valoare)."""
+	"""The value of a setting, as translated text ("" if no value)."""
 	if valoare is None:
 		return u""
 	fn = ALEGERI.get(cheie)
@@ -444,7 +444,7 @@ def notaGrupa():
 
 
 def detaliuGrupa(setari):
-	"""Starea modului intr-un rand: „Pornit: O dată pe minut” sau „Oprit...”."""
+	"""Mode status in a row: "On: Once a minute" or "Off..."."""
 	if (setari or {}).get("personaj") != "pornit":
 		return _(DETALIU_OPRIT)
 	return _(DETALIU_PORNIT) % textSetare("personaj_ritm", setari.get("personaj_ritm"))
@@ -455,12 +455,12 @@ def nume(e):
 
 
 def cand(e):
-	"""Cand apare expresia (randul ei pe ecran si in pagina web)."""
+	"""When the expression appears (its row on the screen and web page)."""
 	return _(e.cand)
 
 
 def textCand(e):
-	"""Cand apare expresia, cu „Apare:” inainte (detaliul de sus al ecranului)."""
+	"""When the expression appears, with "Appears:" before it (top detail of the screen)."""
 	return _(APARE) % _(e.cand)
 
 
@@ -469,7 +469,7 @@ def notaExpresie():
 
 
 def textAcum(id_):
-	"""Ce arata afisajul cand e o expresie pe el (ecranul si pagina web)."""
+	"""What the display shows when an expression is on it (screen and web page)."""
 	e = DUPA_ID.get(id_)
 	return _(TEXT_ACUM) % (_(e.nume) if e is not None else id_)
 
@@ -479,6 +479,6 @@ def textArata(e):
 
 
 def pentruWeb():
-	"""Expresiile pentru pagina web: id, nume, cand apare, desenul (cadre si durate) si cadrul desenului mic."""
+	"""Expressions for the web page: id, name, when it appears, the drawing (frames and durations), and the small drawing frame."""
 	return [{"id": e.id, "nume": _(e.nume), "cand": cand(e), "fata": e.fata,
 		"desen": {"cadre": [list(c) for c in e.cadre], "durate": list(e.durate), "bucla": False}} for e in EXPRESII]

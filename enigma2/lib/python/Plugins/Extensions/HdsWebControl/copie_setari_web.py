@@ -2,27 +2,27 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# copie_setari_web.py: „Copia setărilor” in interfata web (HdsWebControl).
+# copie_setari_web.py: "Settings backup" in the web interface (HdsWebControl).
 #
-# Orice ecran de pe receptor are pereche in interfata web. Pe televizor: Meniu > Setari > Software & Firmware > Copia
-# setarilor (Screens/HdsCopieSetari.py). Aici: aceleasi medii (stickul de actualizare ales intai), aceleasi copii,
-# aceeasi copie automata, aceeasi punere la loc si stergere, din acelasi modul (Components/HdsCopieSetari.py): copia si
-# cautarea pe firul lor, punerea la loc la repornirea interfetei (enigma2.sh), niciodata cat interfata ruleaza.
-# Raspunsurile au numai nume, date si numere: niciun continut din copie (parolele Wi-Fi, setarile modulelor, jetonul).
+# Any screen on the receiver has a pair in the web interface. On the TV: Menu > Settings > Software & Firmware >
+# Settings backup (Screens/HdsCopieSetari.py). Here: same media (update stick chosen first), same backups, same
+# automatic backup, same restore and delete, from the same module (Components/HdsCopieSetari.py): backup and search
+# on their thread, restore at interface restart (enigma2.sh), never while the interface is running. Responses
+# have only names, dates, and numbers: no content from the backup (Wi-Fi passwords, module settings, token).
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/settings-backup[?cauta=1]                 mediile, copiile, copia automata, lucrul in curs, ultimul rezultat
-#   POST /api/settings-backup-execute?mediu=<id>             face copia acum (pe firul ei)
-#   POST /api/settings-backup-set?copie=<id>           cere punerea la loc si reporneste interfata
-#   POST /api/settings-backup-delete?copie=<id>         sterge copia
-#   POST /api/settings-backup-automatic?automat=oprita|zilnic&pastrate=<1-10>
-#   POST /api/settings-backup-modules                    pune acum modulele de acces din copie care nu sunt instalate (Da-ul
-#                                                    intrebarii de pe televizor, Components/HdsReinstalare.pune_modulele)
-#   GET  /settings-backup                               pagina
+# Routes (common gate of HdsJsonResource: local network, then ?token= or the associated browser cookie;
+# anything that changes something requires cookie, POST, same origin,
+#   and panel CSRF header): GET /api/settings-backup[?search=1] media, backups, automatic backup, work in progress,
+#   last result POST /api/settings-backup-execute?media=<id> makes the backup now
+#   (on its thread) POST /api/settings-backup-set?backup=<id> requests restore and restarts
+#   the interface POST /api/settings-backup-delete?backup=<id>
+#   deletes the backup POST /api/settings-backup-automatic?automatic=off|daily&kept=<1-10>
+#   POST /api/settings-backup-modules puts access modules from the backup now that are not installed
+#                                                    (Yes to the prompt on the TV, Components/HdsReinstalare.pune_modulele)
+#   GET /settings-backup page
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2 si raspund pe loc; copia si cautarea merg pe firul lor, iar
-# pagina intreaba din nou. Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (M).
+# THREAD: render_GET / render_POST run on the enigma2 thread and respond immediately; backup and search run on their own
+# thread, and the page polls again. The file imports nothing from enigma2 on load: PC tests provide their module (M).
 
 
 import os
@@ -43,7 +43,7 @@ def _m(M=None):
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token."""
+	"""Request arguments as text: {key: text}, without token."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -76,7 +76,7 @@ def copie_publica(M, c):
 
 
 def stare(a, M=None):
-	"""GET /api/settings-backup: prima cerere (sau cauta=1) porneste cautarea; celelalte citesc starea comuna."""
+	"""GET /api/settings-backup: the first request (or cauta=1) starts the search; the others read the common state."""
 	M = _m(M)
 	st = M.stare()
 	schimbate = getattr(M, "medii_schimbate", lambda: False)()
@@ -101,10 +101,12 @@ def stare(a, M=None):
 		"pastrate_maxim": M.PASTRATE_MAXIM,
 		"text_automat": M.text_automat(),
 		"avertisment": M.text_avertisment(),
+		"spatiu": M.avertizare_spatiu() if hasattr(M, "avertizare_spatiu") else "",
+		"mesaj_mutare": st.get("mesaj_mutare", ""),
 		"ultimul": st["ultimul"],
 		"cerere": bool(M.cerere_in_asteptare()),
-		# rezultatul punerii la loc si, dupa el, al reinstalarii pachetelor din feeduri (acelasi text ca randul "Ultima punere
-		# la loc" de pe televizor; modulul copiei de pe imaginile vechi nu are text_ultima_punere)
+		# The result of the restore and, after it, of reinstalling packages from feeds (same text as the "Last restore"
+		# row on the TV; the backup module on old images does not have text_ultima_punere).
 		"punere": M.text_ultima_punere() if hasattr(M, "text_ultima_punere") else
 			"\n".join(t for t in (M.mesaj_rezultat(rez) if rez else "", M.mesaj_reinstalare()) if t),
 	}
@@ -113,19 +115,19 @@ def stare(a, M=None):
 
 
 def _r(M):
-	"""Components/HdsReinstalare prin modulul copiei; None pe imaginile vechi."""
+	"""Components/HdsReinstalare via the backup module; None on old images."""
 	try:
 		return M._reinstalare()
 	except Exception:
 		return None
 
 
-# Ultimul rezultat explicit, comun TV si web; fara arhive sau date de acces.
+# Last explicit result, common to TV and web; without archives or access data.
 _REZULTAT_MODULE = None
 
 
 def stare_module(M):
-	"""Citeste numai metadatele restaurarii si starea lucrarii existente."""
+	"""Reads only restore metadata and the status of existing work."""
 	st = {"module": [], "intrebare_module": "", "module_lucreaza": False,
 		"module_mesaj": "", "module_eroare": False}
 	R = _r(M)
@@ -153,7 +155,7 @@ def stare_module(M):
 
 
 def _alegere_schimbata(R):
-	"""Verifica numai metadatele restaurarii si legatura scriptului ales."""
+	"""Verifies only restore metadata and the link to the chosen script."""
 	if not hasattr(R, "_citeste_json"):
 		return False
 	rez = R._citeste_json(os.path.join(R.dosar("/"), R.REZULTAT)) or {}
@@ -171,7 +173,7 @@ def _alegere_schimbata(R):
 
 
 def module(a, M=None):
-	"""Porneste lucrarea existenta; rezultatul vine pe firul interfetei."""
+	"""Starts the existing work; the result comes on the interface thread."""
 	global _REZULTAT_MODULE
 	M = _m(M)
 	R = _r(M)
@@ -226,13 +228,16 @@ def module(a, M=None):
 
 def fa(a, M=None):
 	M = _m(M)
-	pornit, mesaj = M.porneste_copia(a.get("mediu", ""))
+	if a.get("actiune") == "elibereaza":
+		pornit, mesaj = M.porneste_mutarea()
+	else:
+		pornit, mesaj = M.porneste_copia(a.get("mediu", ""))
 	return {"result": bool(pornit), "message": mesaj}
 
 
 def pune(a, sesiune, M=None):
-	"""POST /api/settings-backup-set: cererea scrisa, apoi repornirea interfetei (ca din meniu); copia se pune la loc
-	de enigma2.sh, inainte de pornirea interfetei."""
+	"""POST /api/settings-backup-set: the written request, then restarting the interface (as from the menu); the backup is
+	restored by enigma2.sh before the interface starts."""
 	M = _m(M)
 	if sesiune is None:
 		return {"result": False, "message": _t("Interfața nu este gata pentru repornire.")}
@@ -266,11 +271,11 @@ def anuleaza(a, M=None):
 
 
 def rute(baza, resource, M=None, sesiune=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py; `sesiune`
-	e o functie care intoarce sesiunea enigma2 (plugin._sesiune se pune abia la pornirea sesiunii)."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py; `sesiune`
+	is a function that returns the enigma2 session (plugin._session is set only at session startup)."""
 
 	class StareResource(baza):
-		"""GET /api/settings-backup: numai citire (cautarea citeste mediile, nu scrie nimic)."""
+		"""GET /api/settings-backup: read-only (the search reads media, does not write anything)."""
 
 		def render_GET(self, request):
 			try:
@@ -289,11 +294,13 @@ def rute(baza, resource, M=None, sesiune=None):
 					return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 			def render_GET(self, request):
-				return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+				if argumente(request).get("actiune") == "elibereaza":
+					return self._eroare(request, "POST", 405)
+				return self.render_POST(request)
 		return Resursa()
 
 	class PaginaResource(resource.Resource):
-		"""GET /settings-backup: pagina „Copia setărilor”."""
+		"""GET /settings-backup: "Settings backup" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -312,7 +319,7 @@ def rute(baza, resource, M=None, sesiune=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /import: reteaua locala, apoi ?token= sau cookie-ul browserului asociat."""
+	"""Same gateway as /import: local network, then ?token= or the associated browser cookie."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -373,6 +380,11 @@ PAGINA = """<!DOCTYPE html>
 <body>
 <main>
 <h1>Copia setărilor</h1>
+<section class="card ascuns" id="card-spatiu">
+  <p class="avertisment" id="spatiu"></p>
+  <button type="button" id="muta">Mută pe USB</button>
+  <p class="mesaj" id="mesaj-mutare"></p>
+</section>
 <section class="card">
   <h2>Fă copia acum</h2>
   <div id="medii"><p class="mesaj">Se caută stickurile și discurile...</p></div>
@@ -512,6 +524,11 @@ function citeste(cauta){
       ceas = setTimeout(function(){ citeste(); }, 3000); return;
     }
     ultimaStare = d;
+    $("card-spatiu").classList.toggle("ascuns", !d.spatiu && !d.mesaj_mutare);
+    $("spatiu").textContent = d.spatiu || "";
+    $("muta").hidden = !d.spatiu;
+    $("muta").disabled = !!d.lucreaza;
+    mesaj("mesaj-mutare", d.mesaj_mutare);
     $("avertisment").textContent = d.avertisment || "";
     var mediiNoi = JSON.stringify([d.medii, d.cauta, d.lucreaza, asteapta]);
     if(semnMedii !== mediiNoi){ desenMedii(d); semnMedii = mediiNoi; }
@@ -536,6 +553,12 @@ function citeste(cauta){
     ceas = setTimeout(function(){ citeste(); }, 3000);
   });
 }
+$("muta").addEventListener("click", function(){
+  $("muta").disabled = true;
+  cerere("/api/settings-backup-execute?actiune=elibereaza", "POST").then(function(d){
+    mesaj("mesaj-mutare", d.message, !d.result); citeste();
+  }).catch(function(){ mesaj("mesaj-mutare", "Receptorul nu răspunde.", true); $("muta").disabled = false; });
+});
 $("fa").addEventListener("click", function(){
   $("fa").disabled = true; mesaj("mesaj-copie", "Se face copia. Nu scoate stickul până nu scrie „Copia e gata”.");
   cerere("/api/settings-backup-execute?mediu=" + encodeURIComponent(ales || ""), "POST").then(function(d){
@@ -567,17 +590,18 @@ citeste(false);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
 TEXTE_PAGINA = {
 	"html": (
 		N_("Copia setărilor"),
+		N_("Mută pe USB"),
 		N_("Fă copia acum"),
 		N_("Se caută stickurile și discurile..."),
 		N_("Copia are canalele, buchetele, listele DAB+ și DVB-T2, listele, conturile și portalurile IPTV, favoritele și țara de la "
@@ -624,10 +648,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

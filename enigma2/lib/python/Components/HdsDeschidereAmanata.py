@@ -2,26 +2,27 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsDeschidereAmanata.py: un plugin strain care deschide un ecran chiar cand televizorul e intre doua ferestre nu mai cade;
-# ecranul se deschide dupa o clipa, cand e iar un ecran modal deasupra.
+# HdsDeschidereAmanata.py: a foreign plugin that opens a screen just when the TV is between two windows no longer crashes; the
+# screen opens after a moment, when there is again a modal screen on top.
 #
-# De ce (TODO 15.11 08:15, Vu+ Solo 4K, NeoBoot v10, agentul NBM, runda-0013): NeoBoot arata o fereastra "BOOTING" cand omul
-# alege o imagine si porneste schimbarea; cand schimbarea iese cu eroare, pluginul inchide fereastra si, in acelasi apel,
-# deschide mesajul cu eroarea. Session.close face execEnd pe loc (ecranul de dedesubt revine abia la processDelay, din
-# ceasul de 0 ms), deci Session.open cadea cu "modal open are allowed only from a screen which is modal!": omul nu vedea
-# de ce n-a pornit imaginea aleasa, iar raportul pluginului pleca la noi. Aceeasi cadere o are un plugin care deschide alt
-# ecran din constructorul ecranului lui (atunci nu se deschidea nici ecranul pluginului).
+# Why (TODO 15.11 08:15, Vu+ Solo 4K, NeoBoot v10, NBM agent, round-0013): NeoBoot shows a "BOOTING" window when the user chooses
+# an image and starts the change; when the change exits with an error, the plugin closes the window and, in the same call, opens
+# the message with the error. Session.close does execEnd on the spot (the screen underneath returns only at processDelay,
+# from the 0 ms clock), so Session.open crashed with "modal open are allowed only from a screen which is modal!": the user
+# didn't see why the chosen image didn't start, and the plugin report left to us. The same crash occurs for a plugin that opens
+# another screen from its screen constructor (then the plugin screen didn't open either).
 #
-# Ce face: Session.open si Session.openWithCallback intreaba deAmanat() numai cand ar fi aruncat eroarea (dialog_stack
-# plin si in_exec fals). Daca apelul vine direct dintr-un plugin strain (primul cadru din afara lui mytest.py, de
-# boundFunction si de codul rulat din text e in Plugins/Extensions sau Plugins/SystemPlugins si nu e al imaginii,
-# HdsPluginExtern.pluginDinCale), deschiderea intra in
-# coada si open intoarce None (ca la un ecran care nu s-a putut construi). Un ceas o deschide cand sesiunea are iar un ecran
-# in executie si nicio inchidere in asteptare (in_exec si delay_timer oprit), cu callback-ul pluginului, in ordinea cererilor.
-# Dupa INCERCARI pasi fara ecran modal, cererea trece in Notifications (se arata cand revine bara canalului), nu se pierde.
+# What it does: Session.open and Session.openWithCallback ask deAmanat() only when it would have thrown the error (dialog_stack
+# full and in_exec false). If the call comes directly from a foreign plugin (first frame outside mytest.py, by
+# boundFunction and by code run from text is in Plugins/Extensions or Plugins/SystemPlugins and is not the image's,
+# HdsPluginExtern.pluginDinCale), the opening enters the
+# queue and open returns None (like for a screen that could not be built). A clock opens it when the session again has a screen in
+# execution and no closing pending (in_exec and delay_timer stopped), with the plugin callback, in the order of requests. After
+# ATTEMPTS steps without a modal screen, the request moves to Notifications (shown when the channel bar returns), it is not lost.
 #
-# Codul imaginii nu trece pe aici: el primeste eroarea ca inainte (de pilda pagina web de cautare o prinde si spune omului
-# sa incerce din nou). Pluginul nu se schimba.
+# Image code does not pass through here by itself: it receives the error as before (e.g., the search web page catches it and
+# tells the user to try again). Image code called by a key or by an event at any moment asks for it: deschide() below
+# (LOT2212A: the POWER key, the calibration film without a decoder). The plugin does not change.
 
 from __future__ import print_function
 
@@ -32,12 +33,12 @@ from traceback import print_exc
 
 PAS_MS = 50
 INCERCARI = 100		# 5 s
-# cadrele prin care se trece mai departe: sesiunea, modulul acesta si boundFunction (pluginurile cheama des
-# boundFunction(self.session.open, Ecran, ...), care doar paseaza apelul)
+# frames through which it passes further: the session, this module and boundFunction (plugins often call
+# boundFunction(self.session.open, Screen, ...), which just passes the call).
 FISIERE_SESIUNE = ("mytest.py", "mytest.pyc", "StartEnigma.py", "StartEnigma.pyc", "HdsDeschidereAmanata.py",
 	"HdsDeschidereAmanata.pyc", "BoundFunction.py", "BoundFunction.pyc")
-# cod rulat din text (exec): NeoBoot isi ruleaza plugin.py asa ("<string>" in stiva); se cauta mai departe cine l-a chemat,
-# iar daca nu se gaseste niciun fisier de plugin, eroarea ramane ca inainte
+# code run from text (exec): NeoBoot runs its plugin.py like this ("<string>" on the stack); it searches further for who
+# called it, and if no plugin file is found, the error remains as before.
 FARA_FISIER = ("<string>",)
 
 _coada = []
@@ -49,7 +50,7 @@ def _jurnal(text):
 
 
 def pluginApelant(cadru):
-	"""(fel, nume) al pluginului strain din care vine apelul (primul cadru din afara sesiunii), sau None"""
+	"""(type, name) of the foreign plugin from which the call comes (first frame outside the session), or None."""
 	while cadru is not None:
 		cale = cadru.f_code.co_filename or ""
 		if cale not in FARA_FISIER and os.path.basename(cale.replace("\\", "/")) not in FISIERE_SESIUNE:
@@ -64,7 +65,7 @@ def pluginApelant(cadru):
 
 
 def _pluginCallback(callback):
-	"""Proprietarul public al unui callback compilat, fara a importa modulul lui."""
+	"""Public owner of a compiled callback, without importing its module."""
 	for _ in range(8):
 		if not isinstance(callback, partial):
 			break
@@ -88,12 +89,12 @@ def _pluginCallback(callback):
 
 
 def deAmanat(sesiune):
-	"""numele pluginului strain care a cerut deschiderea, daca ea se poate amana; altfel None (eroarea ramane)"""
+	"""Name of the foreign plugin that requested the opening, if it can be deferred; otherwise None (error remains)."""
 	try:
 		p = pluginApelant(sys._getframe(1))
 		if p is None:
-			# Functiile compilate nu au mereu cadru Python. Invocatorii nostri pastreaza
-			# callbackul sau clasa activa; numai aceste locuri cunoscute dau proprietarul.
+			# Compiled functions do not always have a Python frame. Our callers keep
+			# the callback or class active; only these known places know the owner.
 			cadru = sys._getframe(1)
 			while cadru is not None:
 				functie = cadru.f_code.co_name
@@ -114,7 +115,7 @@ def deAmanat(sesiune):
 					if isinstance(harta, dict) and isinstance(actiune, str):
 						callback = harta.get(actiune)
 				elif isinstance(modul, str) and modul.startswith(("Screens.", "Components.", "Tools.", "Plugins.")):
-					# Un cadru propriu intermediar nu este acoperit de proprietarul unei actiuni de mai jos.
+					# An intermediate own frame is not covered by the owner of an action below.
 					break
 				p = _pluginCallback(callback) if callable(callback) else None
 				if invocator:
@@ -131,32 +132,32 @@ def numeEcran(screen):
 
 
 def eMesaj(screen):
-	"""True pentru MessageBox si ecranele facute din el (numai textul lor se scrie in jurnal: alte ecrane primesc in
-	text= de pilda valoarea de acum a unui camp, care poate fi o parola)"""
+	"""True for MessageBox and screens made from it (only their text is written to the log: other screens receive in
+	text= e.g., the current value of a field, which can be a password)."""
 	return any(getattr(c, "__name__", "") == "MessageBox" for c in getattr(screen, "__mro__", ()))
 
 
 def textCerut(screen, arguments, kwargs):
-	"""Textul unui MessageBox cerut, pe un rand, intreg (REGULA 0, ASI7: si parolele, adresele si datele omului);
-	"" la alt ecran, fara text sau cand curatarea nu se poate face. HDSatelit 0.7.7 (NBT, TODO 15.11 10:30 NBM): NeoBoot v10
-	pune aici ultimul rand scris de switch_image.py cand schimbarea imaginii iese cu eroare; altundeva nu ramane (iesirea
-	scriptului sta numai in memoria pluginului, nu intra in /tmp/neoboot-aurora-sync.log), iar cu amanarea nu mai pleaca
-	nici raportul pluginului."""
+	"""Text of a requested MessageBox, on one line, full (RULE 0, ASI7: including passwords, addresses and user data);
+	"" for another screen, without text or when cleaning cannot be done. HDSatelit 0.7.7 (NBT, TODO 15.11 10:30 NBM): NeoBoot v10
+	puts here the last line written by switch_image.py when the image change exits with error; it doesn't remain elsewhere (script
+	output stays only in plugin memory, doesn't enter /tmp/neoboot-aurora-sync.log), and with the deferral the plugin report
+	no longer leaves either."""
 	if not eMesaj(screen):
 		return ""
 	try:
 		brut = _textFereastra(None, arguments, kwargs)
 		if not brut:
 			return ""
-		# intreg, si cu adresele si parolele (REGULA 0, ASI7: in imagine nu se mascheaza nimic pana dupa 1.0)
+		# Full, including addresses and passwords (RULE 0, ASI7: in the image nothing is masked until after 1.0).
 		return _unRand("%s" % (brut,))
 	except Exception:
 		return ""
 
 
 def _laPaznic(text):
-	"""Randul in jurnalul paznicului (pleaca in fiecare pachet de tester, fara limita pe zi; jurnalul interfetei pleaca de
-	cel mult 3 ori pe zi si numai ultimii 64 KB). Nu arunca."""
+	"""Line in the watchdog log (leaves in every tester packet, no daily limit; interface log leaves at most 3
+	times a day and only the last 64 KB). Do not discard."""
 	try:
 		from Components import HdsPaznic
 		HdsPaznic.jurnalPaznic(text)
@@ -164,22 +165,22 @@ def _laPaznic(text):
 		_jurnal("jurnalul paznicului: %r" % (e,))
 
 
-def amana(sesiune, plugin, callback, screen, arguments, kwargs):
-	"""pune deschiderea in coada; intoarce None (ecranul nu exista inca)"""
+def amana(sesiune, plugin, callback, screen, arguments, kwargs, dupa=None):
+	"""Queues the opening; returns None (screen does not exist yet)."""
 	text = textCerut(screen, arguments, kwargs)
 	_coada.append({"sesiune": sesiune, "plugin": plugin, "callback": callback, "screen": screen,
-		"arguments": tuple(arguments), "kwargs": dict(kwargs), "incercari": 0, "text": text})
+		"arguments": tuple(arguments), "kwargs": dict(kwargs), "incercari": 0, "text": text, "dupa": dupa})
 	_jurnal("%s: %s cerut cand nu era niciun ecran modal (o fereastra se inchidea sau se construia); se deschide indata ce "
 		"este%s" % (plugin, numeEcran(screen), ("; textul: " + text) if text else ""))
 	if text:
-		_laPaznic("plugin extern %s: %s deschis dupa o clipa (nu era niciun ecran modal); textul: %s" % (plugin,
-			numeEcran(screen), text))
+		_laPaznic("%s: %s deschis dupa o clipa (nu era niciun ecran modal); textul: %s" % (
+			plugin if plugin == "HD Satelit" else "plugin extern %s" % plugin, numeEcran(screen), text))
 	_pornesteCeas(0)
 	return None
 
 
 def poateDeschide(sesiune):
-	"""True cand un ecran e in executie si nicio inchidere nu mai asteapta (processDelay a trecut)"""
+	"""True when a screen is in execution and no closing is waiting (processDelay has passed)."""
 	if not getattr(sesiune, "in_exec", False) or getattr(sesiune, "current_dialog", None) is None:
 		return False
 	ceas = getattr(sesiune, "delay_timer", None)
@@ -197,13 +198,28 @@ def _pornesteCeas(ms):
 	_ceas[0].start(ms, True)
 
 
+def deschide(sesiune, screen, *arguments, callback=None, dupa=None, **kwargs):
+	"""LOT2212A, for image code: opens now, or, when the session is between two windows, as soon as it can (returns None then).
+	dupa(screen) is called with the opened screen in both cases."""
+	if getattr(sesiune, "dialog_stack", None) and not getattr(sesiune, "in_exec", True):
+		amana(sesiune, "HD Satelit", callback, screen, arguments, kwargs, dupa)
+		return None
+	dlg = sesiune.open(screen, *arguments, **kwargs) if callback is None else \
+		sesiune.openWithCallback(callback, screen, *arguments, **kwargs)
+	if dupa is not None and dlg is not None:
+		dupa(dlg)
+	return dlg
+
+
 def _deschide(c):
 	s = c["sesiune"]
 	try:
 		if c["callback"] is not None:
-			s.openWithCallback(c["callback"], c["screen"], *c["arguments"], **c["kwargs"])
+			dlg = s.openWithCallback(c["callback"], c["screen"], *c["arguments"], **c["kwargs"])
 		else:
-			s.open(c["screen"], *c["arguments"], **c["kwargs"])
+			dlg = s.open(c["screen"], *c["arguments"], **c["kwargs"])
+		if c.get("dupa") is not None and dlg is not None:
+			c["dupa"](dlg)
 		_jurnal("%s: %s deschis" % (c["plugin"], numeEcran(c["screen"])))
 	except Exception:
 		_jurnal("%s: %s nu s-a deschis:" % (c["plugin"], numeEcran(c["screen"])))
@@ -225,7 +241,7 @@ def _laNotificari(c):
 
 
 def pas():
-	"""ceasul: deschide in ordine ce se poate; True daca mai ramane ceva in coada"""
+	"""Timer: opens in order what is possible; True if something remains in the queue."""
 	while _coada:
 		c = _coada[0]
 		if poateDeschide(c["sesiune"]):
@@ -244,26 +260,26 @@ def pas():
 	return False
 
 
-# ------------------------------------------------------------------ ferestrele deschise inaintea InfoBar-ului
-# HDSatelit 0.7.6 (ASF, asistenta 222923, Octagon SF8008 0.7.5, TODO 15.11 10:58): un plugin deschide la pornirea sesiunii
-# (sessionstart) o fereastra, de pilda MessageBox "Eroare", cand nu e inca niciun ecran. Deschiderea reuseste, apoi InfoBar
-# se pune peste ea, iar fereastra ramane sub bara canalului la fiecare pornire: omul n-o vede si n-o poate inchide, iar
-# echipa vedea in asistenta numai numele ei. Acum:
-# (1) fiecare fereastra deschisa inaintea InfoBar-ului intra in jurnal cu ecranul, titlul, textul si fisierul (cu randul)
-#     din care a fost deschisa (Session.open cheama laDeschidere);
-# (2) dupa ce InfoBar a pornit si e ecranul de sus, fara nicio inchidere in asteptare, ferestrele aratate ramase sub el se
-#     aduc deasupra, in ordinea lor (cea deschisa ultima sus), cu stiva rezumatelor (afisajul din fata) reasezata la fel
-#     (runNextScreen cheama dupaInfoBar). Omul o vede si o inchide cu OK, ca pe orice fereastra.
-# Ferestrele ascunse (shown fals) raman unde sunt: n-au fost facute sa se vada, iar deasupra ar lua tastele barei. Pluginul
-# nu se schimba; open ii intoarce ecranul ca inainte (pluginurile care il tin minte si il inchid singure merg mai departe).
+# ------------------------------------------------------------------ windows opened before InfoBar's HDSatelit
+# 0.7.6 (ASF, assistance 222923, Octagon SF8008 0.7.5, TODO 15.11 10:58): a plugin opens a window at session start (sessionstart),
+# for example MessageBox "Error", when there is no screen yet. Opening succeeds, then InfoBar is placed over it, and the
+# window remains under the channel bar at every startup: the user doesn't see it and can't close it, and the team saw
+# only its name in assistance. Now: (1) every window
+# opened before InfoBar enters the log with the screen, title, text and file (with row) from which it was opened (Session.open
+#     calls laDeschidere); (2) after InfoBar has started and is
+# the top screen, with no closing pending, shown windows remaining under it are brought to the front, in their order (the
+#     one opened last on top), with the summary stack (front display) rearranged the same way (runNextScreen calls
+#     dupaInfoBar). The user sees it and closes it with OK, like any window. Hidden windows
+# (shown false) remain where they are: they weren't made to be seen, and on top they would take the bar's keys. The plugin
+# doesn't change; open returns the screen as before (plugins that remember it and close it themselves continue to work).
 
-INAINTE_MAX = 20		# cate ferestre de dinaintea InfoBar-ului se tin minte (fara InfoBar, de pilda la paza de model)
+INAINTE_MAX = 20		# How many windows before the InfoBar are remembered (without InfoBar, e.g., for model watch).
 RIDICA_PAS_MS = 500
-RIDICA_INCERCARI = 1200	# 10 minute: la prima pornire dupa o actualizare InfoBar are deasupra Ce e nou si alte anunturi, pe care
-						# omul le poate citi mult; asteptarea costa un ceas de 500 ms
+RIDICA_INCERCARI = 1200	# 10 minutes: at the first boot after an update InfoBar has "What's new" and other announcements above it, which
+						# the user can read for a long time; the wait costs a 500 ms timer.
 TEXT_MAX = 300
 
-_inainteInfoBar = []	# [(ecranul, descrierea)]
+_inainteInfoBar = []	# [(screen, description)]
 _infoBar = {"pornit": False, "ecran": None, "sesiune": None, "incercari": 0}
 _ceasRidica = [None]
 
@@ -275,12 +291,12 @@ def _scurt(cale):
 
 
 def apelant(cadru):
-	"""fisierul si randul din care vine deschiderea (primul cadru din afara sesiunii), sau None cand o face sesiunea insasi
-	(InfoBar, vrajitorii, modul sigur, din runNextScreen)"""
+	"""File and line from which the opening comes (first frame outside the session), or None when the session itself does
+	it (InfoBar, wizards, safe mode, from runNextScreen)."""
 	while cadru is not None:
 		cale = cadru.f_code.co_filename or ""
 		if cale not in FARA_FISIER and os.path.basename(cale.replace("\\", "/")) not in FISIERE_SESIUNE:
-			return "%s:%d" % (_scurt(cale), cadru.f_lineno)
+			return "%s:%d" % (_scurt(cale), cadru.f_lineno or 0)
 		cadru = cadru.f_back
 	return None
 
@@ -315,7 +331,7 @@ def _titlu(dlg, kwargs):
 
 
 def _textFereastra(dlg, arguments, kwargs):
-	"""textul ferestrei: argumentul text (MessageBox), altfel componenta "text" a ecranului"""
+	"""Window text: text argument (MessageBox), otherwise the "text" component of the screen."""
 	text = kwargs.get("text")
 	if text is None and arguments and isinstance(arguments[0], str):
 		text = arguments[0]
@@ -328,7 +344,7 @@ def _textFereastra(dlg, arguments, kwargs):
 
 
 def descriere(dlg, screen, arguments, kwargs, de_unde):
-	"""MessageBox "Eroare": textul (deschisa din Plugins/Extensions/X/plugin.py:12)"""
+	"""MessageBox "Error": the text (opened from Plugins/Extensions/X/plugin.py:12)."""
 	s = numeEcran(screen)
 	try:
 		titlu = _unRand(_titlu(dlg, kwargs))
@@ -343,12 +359,12 @@ def descriere(dlg, screen, arguments, kwargs, de_unde):
 
 
 def laDeschidere(sesiune, dlg, screen, arguments, kwargs):
-	"""chemata de Session.open dupa ce ecranul a pornit: inaintea InfoBar-ului tine minte fereastra si cine a deschis-o,
-	cu un rand in jurnal; dupa InfoBar nu face nimic"""
+	"""Called by Session.open after the screen has started: before the InfoBar it remembers the window and who opened it, with a
+	line in the log; after the InfoBar it does nothing."""
 	if _infoBar["pornit"] or numeEcran(screen) == "InfoBar":
 		return
 	try:
-		# deschisa peste InfoBar chiar cand pornea (Ce e nou din execBegin-ul lui): nu e dedesubt
+		# Opened over InfoBar just as it was starting (What's new from its execBegin): it is not underneath.
 		if any(type(el[0] if isinstance(el, tuple) else el).__name__ == "InfoBar" for el in sesiune.dialog_stack):
 			return
 		de_unde = apelant(sys._getframe(1))
@@ -363,8 +379,8 @@ def laDeschidere(sesiune, dlg, screen, arguments, kwargs):
 
 
 def dupaInfoBar(sesiune, infobar):
-	"""chemata de runNextScreen dupa deschiderea InfoBar-ului: ferestrele aratate ramase sub el se aduc deasupra, cand
-	InfoBar e ecranul de sus si nicio inchidere nu mai asteapta (ceasul ridica)"""
+	"""Called by runNextScreen after InfoBar opening: shown windows remaining under it are brought to the top,
+	when InfoBar is the top screen and no closing is waiting (timer lifts)."""
 	_infoBar.update(pornit=True, ecran=infobar, sesiune=sesiune, incercari=0)
 	if infobar is None or sesiune is None:
 		return
@@ -395,7 +411,7 @@ def _aratata(el):
 
 
 def ridica():
-	"""ceasul: ferestrele aratate de sub InfoBar aduse deasupra; True daca se mai asteapta"""
+	"""Timer: windows shown under InfoBar brought to the top; True if still waiting."""
 	s, infobar = _infoBar["sesiune"], _infoBar["ecran"]
 	if s is None or infobar is None:
 		return False
@@ -430,13 +446,13 @@ def ridica():
 
 
 def _aduDeasupra(s, infobar, stiva, sus):
-	"""reaseaza stiva: cele ascunse, InfoBar, apoi cele aratate (ultima deschisa devine ecranul de sus); rezumatele la fel
-	(summary_stack[i + 1] e rezumatul lui dialog_stack[i], session.summary al ecranului de sus)"""
+	"""Rearranges stack: hidden ones, InfoBar, then shown ones (last opened becomes top screen); summaries the same
+	(summary_stack[i + 1] is the summary of dialog_stack[i], session.summary of the top screen)."""
 	rezumate = list(s.summary_stack[1:])
 	raman = [i for i in range(len(stiva)) if i not in sus]
 	ecrane = [stiva[i] for i in raman] + [(infobar, bool(getattr(infobar, "shown", True)))] + [stiva[i] for i in sus]
 	rez = [rezumate[i] for i in raman] + [s.summary] + [rezumate[i] for i in sus]
-	# InfoBar pleaca de sus ca la deschiderea unui ecran peste el (Session.pushCurrent: tastele, ascunderea)
+	# InfoBar leaves the top as when opening a screen over it (Session.pushCurrent: keys, hiding).
 	s.execEnd(last=False)
 	if s.summary is not None:
 		s.summary.hide()

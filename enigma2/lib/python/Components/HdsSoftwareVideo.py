@@ -6,6 +6,7 @@ import json
 import os
 import re
 import secrets
+import sys
 import threading
 
 MARKER = 0x48445356
@@ -266,17 +267,26 @@ def candidate(info, verdict):
         'external': not known or dimensions[0] > 1920 or dimensions[1] > 1088}
 
 
+def _matches_playback(session, key):
+    # A web response can arrive after a restart on the same URL, before
+    # the deferred TV prompt has had a chance to check the generation.
+    bridge = getattr(session.nav, '_hds_codec_bridge', None)
+    return (_pending is not None and _pending['key'] == key
+        and _pending['generation'] == getattr(bridge, 'generation', None))
+
+
 def state(session):
     ref = session.nav.getCurrentlyPlayingServiceReference()
     if ref is None:
         return {'pending': False, 'active': False, 'remembered': False}
     _load()
-    pending = _pending and _pending['key'] == _key(ref)
+    key = _key(ref)
+    pending = _matches_playback(session, key)
     data = dict(_pending['data']) if pending else {}
-    data.update(pending=bool(pending), active=ref.getData(7) in MARKERS, channel=_key(ref),
-        remembered=_key(ref) in _choices)
+    data.update(pending=pending, active=ref.getData(7) in MARKERS, channel=key,
+        remembered=key in _choices)
     data['output_height'] = 576 if ref.getData(7) in (MARKER_LOW, MARKER_EXTERNAL_LOW) else 720
-    if _relay is not None and ref.getData(7) in (MARKER_EXTERNAL, MARKER_EXTERNAL_LOW) and _relay.key == _key(ref):
+    if _relay is not None and ref.getData(7) in (MARKER_EXTERNAL, MARKER_EXTERNAL_LOW) and _relay.key == key:
         data['output_height'] = getattr(_relay, 'output_height', data['output_height'])
     if pending:
         data['text'] = _pending['text']
@@ -299,7 +309,7 @@ def choose(session, action, remember=False, choice_id=None):
             session.nav.stopService()
             session.nav.playService(copy)
         return True
-    if action not in ('play', 'lower', 'stop') or not _pending or _pending['key'] != key or (choice_id is not None and choice_id != _pending['id']):
+    if action not in ('play', 'lower', 'stop') or not _matches_playback(session, key) or (choice_id is not None and choice_id != _pending['id']):
         return False
     pending, _pending = _pending, None
     window, _window = _window, None
@@ -334,6 +344,10 @@ def choose(session, action, remember=False, choice_id=None):
         return False
     if remember:
         _remember(key, action)
+    if action == 'stop':
+        bridge = getattr(session.nav, '_hds_codec_bridge', None)
+        if bridge is not None:
+            bridge.decline(key)
     session.nav.stopService()
     if copy is not None:
         session.nav.playService(copy)
@@ -346,6 +360,13 @@ def ask_enabled():
         return bool(config.usage.hds_video_software_intreaba.value)
     except (ImportError, AttributeError):
         return True
+
+
+def _screen_taken():
+    """A browser (HbbTV application) has the screen and the remote control: a question under it is neither seen nor answered."""
+    browser = sys.modules.get('Plugins.Extensions.HdsNavigator.lansator')
+    page = browser.activ() if browser is not None else None
+    return page is not None and page.stare == browser.ARATAT
 
 
 def propose(session, ref, info, verdict, on_choice=None):
@@ -365,17 +386,24 @@ def propose(session, ref, info, verdict, on_choice=None):
             return False
     except OSError:
         return False
-    if _pending and _pending['key'] == _key(ref):
+    key = _key(ref)
+    bridge = getattr(session.nav, '_hds_codec_bridge', None)
+    if bridge is not None and bridge.declined_key == key:
+        return False
+    if _matches_playback(session, key):
         if on_choice is not None:
             _pending['on_choice'] = on_choice
         return True
     _load()
+    if ask_enabled() and key not in _choices and _screen_taken():
+        return False
     text = _t(N_('Placa receptorului nu are decodor pentru %s. Procesorul poate reda imaginea la 720p, dar redarea poate merge sacadat. Alegi să o redai așa?')) % data['format']
     if _window:
         _window.close(None)
         _window = None
     prompt_id = secrets.token_hex(8)
-    _pending = {'key': _key(ref), 'data': data, 'text': text, 'id': prompt_id, 'on_choice': on_choice}
+    _pending = {'key': key, 'data': data, 'text': text, 'id': prompt_id, 'on_choice': on_choice,
+        'generation': getattr(bridge, 'generation', None)}
     action = _choices.get(_pending['key'])
     if action:
         return choose(session, action)
@@ -401,8 +429,59 @@ def propose(session, ref, info, verdict, on_choice=None):
         (_t(N_('Nu reda și ține minte pentru acest canal')), ('stop', True)),
         (_t(N_('Redă la rezoluție mai mică (576p)')), ('lower', False)),
         (_t(N_('Redă la 576p și ține minte pentru acest canal')), ('lower', True))]
-    _window = session.openWithCallback(selected, ChoiceBox, title=text, list=choices, selection=2)
+
+    def show():
+        global _window
+        _window = session.openWithCallback(selected, ChoiceBox, title=text, list=choices, selection=2)
+
+    # A probe can finish between Session.close and processDelay. Closing the
+    # previous choice above can itself create that gap.
+    if hasattr(session, 'in_exec'):
+        from Components.HdsDeschidereAmanata import poateDeschide
+        if not poateDeschide(session):
+            _defer_choice(session, ref.toString(), prompt_id, show, selected, getattr(verdict, 'external', False))
+            return True
+    show()
     return True
+
+
+def _defer_choice(session, serial, prompt_id, show, selected, probe):
+    from Components.HdsDeschidereAmanata import INCERCARI, PAS_MS, poateDeschide
+    from enigma import eTimer, iServiceInformation
+
+    bridge = getattr(session.nav, '_hds_codec_bridge', None)
+    generation = _pending['generation']
+    attempts = 0
+
+    def retry():
+        nonlocal attempts
+        # A web answer or a newer offer supersedes this TV prompt.
+        if not _pending or _pending['id'] != prompt_id or 'timer' not in _pending:
+            return
+        timer = _pending.pop('timer')
+        current = session.nav.getCurrentlyPlayingServiceReference()
+        if current is None or current.toString() != serial or (bridge is not None and bridge.generation != generation):
+            selected(None)
+            return
+        if not poateDeschide(session):
+            attempts += 1
+            if attempts >= INCERCARI:
+                selected(None)
+            else:
+                _pending['timer'] = timer
+                timer.start(PAS_MS, True)
+            return
+        if probe and _pending['on_choice'] is None:
+            service = session.nav.getCurrentService()
+            info = service and service.info()
+            if info is not None and info.getInfo(iServiceInformation.sVideoWidth) > 0:
+                selected(None)
+                return
+        show()
+
+    timer = _pending['timer'] = eTimer()
+    timer.callback.append(retry)
+    timer.start(PAS_MS, True)
 
 
 def watch(session):

@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# HDS-MARCA: skin HDSatelit, Monea Software pentru HD Satelit, 2026
-# Traducerea skinului HDSatelit: Íslenska (is). Doar tabel, fara cod.
-# Nu e convertor. Generat din limbi-staging/is.json; nu se editeaza de mana.
-# Cheile care lipsesc se iau din engleza (HdsLang.EN).
+# HDS-BRAND: HDSatelit skin, Monea Software for HD Satelit, 2026
+# HDSatelit skin translation: Íslenska (is). Table only, no code. Not
+# a converter. Generated from limbi-staging/is.json; not edited by hand.
+# Missing keys are taken from English (HdsLang.EN).
 
 T = {
 	"_dec": u",",

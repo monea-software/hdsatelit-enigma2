@@ -2,25 +2,25 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsPisteLimbi (ecranul) - „Limba sunetului și a subtitrărilor": cate 3 preferinte ordonate pentru sunet
-# si pentru subtitrare, „Fără subtitrări niciodată", si stergerea alegerilor de mana tinute minte pe canale.
+# HdsPisteLimbi (screen) - "Audio and subtitle language": 3 ordered preferences for audio
+# and subtitles, "No subtitles ever", and clearing manual channel-specific selections.
 #
-# Cate 3 preferinte pentru sunet si pentru subtitrare, ca omul sa-si aleaga alta ordine, inclusiv „fara subtitrari
-# niciodata”; alegerea de mana se tine minte pe canal, iar din setari se poate sterge pentru canalul care merge sau
-# pentru toate.
+# 3 preferences for audio and subtitles, allowing the user to choose a different order, including "no subtitles
+# ever"; manual selection is remembered per channel, and can be cleared from settings for the current channel or
+# all channels.
 #
-# ACEST ECRAN NU STIE CUM SE ALEGE O PISTA: preferintele (config.hds_piste), alegerea si memoria sunt in
-# Components/HdsPisteLimbi.py, aceeasi sursa pentru interfata web.
-# Dupa Salvare, preferintele se aplica pe loc pe canalul care merge (reaplicaAcum), nu abia la zaparea urmatoare.
+# THIS SCREEN DOES NOT KNOW HOW TO SELECT A TRACK: preferences (config.hds_piste), selection, and memory are
+# in Components/HdsPisteLimbi.py, the same source for the web interface.
+# After Save, preferences are applied immediately to the current channel (reaplicaAcum), not just on the next zap.
 #
-# Randurile subtitrarii se ascund cand „Fără subtitrări niciodată" e Da (nu mai conteaza), si reapar la Nu.
-# Salvarea si anularea merg pe toate cele 8 setari, si pe cele ascunse (saveAll din ConfigListScreen ar lua
-# doar randurile vazute). A 8-a, „Tradu automat din orice subtitrare disponibilă”, conteaza numai cu
-# traducerea subtitrarilor pornita (Components/HdsPisteLimbi.py, alegeSubtitrareTradusa); textul de sub lista spune
-# starea traducerii (textTraducere).
+# Subtitle rows are hidden when "No subtitles ever" is Yes (they no longer matter), and reappear when No. Save
+# and cancel work on all 8 settings, including hidden ones (saveAll from ConfigListScreen would only take
+# visible rows). The 8 one, "Automatically translate from any available subtitle", only matters with
+# subtitle translation enabled (Components/HdsPisteLimbi.py, alegeSubtitrareTradusa); the text below the list shows the
+# translation status (textTraducere).
 #
-# Skinul HDSatelit nu se atinge: ecranul isi poarta skinul aici, ca celelalte ecrane proprii, si incape si
-# la 1280x720, si la 1920x1080.
+# Skin HDSatelit is not touched: the screen carries its own skin here, like other proprietary screens, and fits
+# both 1280x720 and 1920x1080.
 
 from __future__ import absolute_import
 
@@ -89,10 +89,10 @@ class HdsPisteLimbi(Screen, ConfigListScreen):
 		return None
 
 	def _textMarit(self):
-		"""Textul marit (Marimea textului peste 100 %, Components/HdsMarireText): ajutorul si randul portocaliu al
-		canalului de acum (memoria) se pun unul sub altul, fiecare cat ii cere textul, pana deasupra tastelor; cand nu
-		incap, fontul lor scade cu cate un pixel (nu sub marimea de la 100 %). La 130 % ultimul rand al ajutorului ajungea
-		sub textul portocaliu. Se cheama din nou cand se schimba ajutorul sau memoria. La 100 % nu se schimba nimic."""
+		"""Scaled text (Text size over 100 %, Components/HdsMarireText): the help and the orange row of the current
+		channel (memory) are placed one below the other, each taking as much space as the text requires, up to the keys;
+		when they do not fit, their font size decreases by one pixel (not below the size at 100 %). At 130 % the last row of
+		the help reached below the orange text. Called again when help or memory changes. At 100 % nothing changes."""
 		try:
 			from Components import HdsMarireText as MT
 			if not MT.marit() or getattr(self, "instance", None) is None:
@@ -109,7 +109,7 @@ class HdsPisteLimbi(Screen, ConfigListScreen):
 		except Exception as e:
 			print("[HdsPisteLimbi] textul marit: %s" % e)
 
-	# ------------------------------------------------------------------ lista
+	# ------------------------------------------------------------------ list
 	def _faLista(self):
 		lista = [
 			getConfigListEntry(_("Sunet, prima alegere"), self.setari.audio1),
@@ -124,14 +124,14 @@ class HdsPisteLimbi(Screen, ConfigListScreen):
 				getConfigListEntry(_("Subtitrare, a treia alegere"), self.setari.sub3),
 				getConfigListEntry(_("Tradu automat din orice subtitrare disponibilă"), self.setari.tradu_orice),
 			]
-		# a subtitle chosen by hand can raise the message also with "Fără subtitrări niciodată", so the row stays visible
+		# a subtitle chosen by hand can raise the message also with "Never show subtitles", so the row stays visible
 		lista.append(getConfigListEntry(_("Anunță când canalul nu trimite subtitrări"), self.setari.mesaj_lipsa))
 		self["config"].list = lista
 		self["config"].l.setList(lista)
 
 	def _schimbat(self):
-		# chemat de ConfigListScreen dupa stanga/dreapta: randurile subtitrarii apar sau dispar dupa „niciodata"; fraza
-		# traducerii urmeaza „Tradu automat din orice subtitrare disponibilă”
+		# called by ConfigListScreen after left/right: subtitle rows appear or disappear after "never"; the translation
+		# phrase follows "Auto-translate from any available subtitle"
 		self["ajutor"].setText(self._ajutor + u"\n" + pl.textTraducere())
 		self._textMarit()
 		if self.setari.fara_subtitrari.value != self._niciodata:
@@ -141,8 +141,8 @@ class HdsPisteLimbi(Screen, ConfigListScreen):
 			self["config"].setCurrentIndex(min(index, len(self["config"].list) - 1))
 
 	def lista(self):
-		"""OK: la Da/Nu schimba valoarea; la o preferinta deschide lista tuturor alegerilor (cele 33 se
-		parcurg greu cu stanga/dreapta)."""
+		"""OK: changes value for Yes/No; opens the list of all choices for a preference (33 ones are hard
+		to navigate with left/right)."""
 		rand = self["config"].getCurrent()
 		if rand is None or len(rand) < 2:
 			return
@@ -167,7 +167,7 @@ class HdsPisteLimbi(Screen, ConfigListScreen):
 		element.value = ales[1]
 		self["config"].invalidateCurrent()
 
-	# ------------------------------------------------------------------ memoria pe canale
+	# ------------------------------------------------------------------ channel memory
 	def _arataMemoria(self, mesaj=None):
 		randuri = []
 		if mesaj:
@@ -204,7 +204,7 @@ class HdsPisteLimbi(Screen, ConfigListScreen):
 
 	def uitaCanal(self):
 		if pl.stareCanal(self.session).get("cheie") is None:
-			self._arataMemoria()             # randul „nu e un canal" spune deja de ce nu se uita nimic
+			self._arataMemoria()             # the "not a channel" row already explains why nothing is being watched
 			return
 		sterse = pl.uitaAlegeri(self.session)
 		if sterse:
@@ -230,10 +230,10 @@ class HdsPisteLimbi(Screen, ConfigListScreen):
 		pl.reaplicaAcum(self.session)
 		self._arataMemoria(_("Alegerile de pe toate canalele au fost uitate."))
 
-	# ------------------------------------------------------------------ salvare / anulare
+	# ------------------------------------------------------------------ save / cancel
 	def salveaza(self):
-		# toate 8 se scriu, si cele lasate cum erau: omul le-a vazut si le-a confirmat (o schimbare viitoare a valorii
-		# din fabrica nu i le mai schimba)
+		# all 8 are written, including those left as they were: the user saw and confirmed them (a future change of the factory
+		# value will not change them anymore)
 		for element in self._toate:
 			pl.salveazaAlegerea(element)
 		configfile.save()

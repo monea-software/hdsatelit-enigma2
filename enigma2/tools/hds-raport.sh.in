@@ -460,22 +460,24 @@ rp_filtru_exceptie() {
 }
 
 # Extrage antetul si CDATA, fara checksums, fara coada sau limita pe rand.
+# LOT2212Q: also the native stack (<enigma2stiva>, main/bsod.cpp), which comes right after the log; no report ever had it.
 # Accepta si un XML intrerupt dupa eroare, precum si jurnalele text ale ecranelor.
 rp_jurnal_cadere() {
 	awk '
 		/<hdsatelitimage|<enigma2>/ { xml = 1 }
 		/<crashdate>|<compiledate>|<sourcedate>|<rev>|<version>/ && !bloc { print }
-		!bloc && /<enigma2crashlog>/ { bloc = 1; sub(/^.*<enigma2crashlog>/, "") }
+		xml && !bloc && /<image>|<software>|<checksums>/ { exit }
+		!bloc && /<enigma2(crashlog|stiva)>/ { bloc = 1; cdata = 0; sub(/^.*<enigma2(crashlog|stiva)>/, "") }
 		bloc {
 			if (!cdata) {
 				if ((i = index($0, "<![CDATA[")) != 0) { $0 = substr($0, i + 9); cdata = 1 }
-				else { if (/<\/enigma2crashlog>/) exit; if ($0 !~ /^[[:space:]]*$/) print; next }
+				else { if (/<\/enigma2(crashlog|stiva)>/) bloc = 0; else if ($0 !~ /^[[:space:]]*$/) print; next }
 			}
 			linie = $0; text = ""
 			while ((i = index(linie, "]]>")) != 0) {
 				text = text substr(linie, 1, i - 1); rest = substr(linie, i + 3)
 				if (substr(rest, 1, 9) == "<![CDATA[") linie = substr(rest, 10)
-				else { print text; exit }
+				else { if (text != "") print text; bloc = 0; next }
 			}
 			print text linie; next }
 		!xml { print }
@@ -585,7 +587,8 @@ rp_cip() {
 	echo "$rp_c"
 }
 
-# the small files of a /proc/stb folder: "name: value" (the first 200 bytes, one line). On the Hi3798MV200 chip ($1 =
+# the small files of a /proc/stb folder: "name: value" (the first 200 bytes, one line). On the Hi3798MV200 chip (and on the
+# Hi3798MV300 of the Qviart OG 2S 4K, whose hi-dvb.ko has the same proc read handlers; OGS1712A) ($1 =
 # rp_cip) video/alpha, video/zapmode and audio/* are named, never read: on some SF8008 boards their read handlers in
 # hi_dvb stop the kernel ("Unable to handle kernel paging request" in proc_video_alpha_read, proc_video_zapmode_read
 # and proc_audio_*_read, a new Oops for every file)
@@ -594,7 +597,8 @@ rp_proc_dosar() {
 		[ -f "$rp_f" ] || continue
 		case ${rp_f##*/} in *event*|*_choices) continue ;; esac
 		case $1:${rp_f#$R/proc/stb/} in
-			*3798mv200:video/alpha|*3798mv200:video/zapmode|*3798mv200:audio/*)
+			*3798mv200:video/alpha|*3798mv200:video/zapmode|*3798mv200:audio/*|\
+			*3798mv300:video/alpha|*3798mv300:video/zapmode|*3798mv300:audio/*)
 				echo "${rp_f#$R/proc/stb/}: (necitit pe acest cip)"; continue ;;
 		esac
 		rp_v=$(head -c 200 "$rp_f" 2>/dev/null | tr '\n' ' ')
@@ -636,7 +640,7 @@ rp_geometrie_osd() {
 # Components/HdsBetaTester.stiveCurate.
 rp_stive() {
 	rp_sectiune "stivele firelor Python ale enigma2 (paznicul, ultimele trei)"
-	for rp_f in $(ls -t "$L"/enigma2-stive-*.txt 2>/dev/null | head -n 3); do
+	for rp_f in $(ls -t "$L"/enigma2-stive-*.txt 2>/dev/null | grep -v -e '-nucleu\.txt$' | head -n 3); do
 		echo "-- ${rp_f##*/}"
 		head -c 16384 "$rp_f" 2>/dev/null | tr -d '\000-\010\013-\037\177' | awk '
 			function acces(t) {
@@ -666,6 +670,13 @@ rp_stive() {
 				else p = "(alt fisier)"
 				print "  File \"" p "\"" r }'
 	done
+	# LOT2212M: the same moment seen by the kernel (enigma2-stive-*-nucleu.txt: state, wchan and system call of each thread, the
+	# kernel stacks, the memory). They have no Python frame, so above they took one of the three places and gave nothing.
+	rp_f=$(ls -t "$L"/enigma2-stive-*-nucleu.txt 2>/dev/null | head -n 1)
+	[ -n "$rp_f" ] || return 0
+	rp_sectiune "firele enigma2 vazute de nucleu (paznicul, ultima)"
+	echo "-- ${rp_f##*/}"
+	head -c 32768 "$rp_f" 2>/dev/null | sed 's/^== /-- /' | rp_filtru
 }
 
 # the processor section ($HDS_RAPORT_PROCESOR, written by Components/HdsProcesorRaport.py when the main thread of enigma2
@@ -891,7 +902,8 @@ runpy.run_path(sys.argv[0], run_name="__main__")' "$PYTHON_E2" 2>&1 | head -n 12
 	echo "-- hds-restaurare.log"; rp_coada "$L/hds-restaurare.log" 30
 	# HDS_INTERFATA_BEGIN
 	rp_sectiune "jurnalul interfetei"
-	for rp_f in "$L/hds-interfata.log.2" "$L/hds-interfata.log.1" "$L/hds-interfata.log"; do
+	# FLH2112A: the last rows are still in RAM (Tools/HdsJurnalInterfata.py)
+	for rp_f in "$L/hds-interfata.log.2" "$L/hds-interfata.log.1" "$L/hds-interfata.log" "$R/tmp/hds-interfata.coada"; do
 		[ -f "$rp_f" ] || continue
 		echo "-- ${rp_f##*/}"
 		rp_coada "$rp_f" 100

@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from Components.config import ConfigSubsection, config
 from inspect import Parameter, signature
 from os.path import isfile
@@ -23,7 +23,7 @@ class PluginDescriptor:
 	
 	# you have to ignore unknown kwargs!
 	
-	# reason la pornire/oprire (WHERE_AUTOSTART, WHERE_SESSIONSTART), cu nume in loc de 0 si 1
+	# reason at start/stop (WHERE_AUTOSTART, WHERE_SESSIONSTART), with name instead of 0 and 1
 	REASON_START = 0
 	REASON_STOP = 1
 
@@ -71,7 +71,7 @@ class PluginDescriptor:
 	# should be provided to name and describe the new menu entry.
 	WHERE_SOFTWAREMANAGER = 14
 
-	# locurile din celelalte imagini: un plugin care le cere se incarca, iar intrarea lui nu apare acolo unde imaginea nu le cauta
+	# locations from other images: a plugin that requests them loads, and its entry does not appear where the image does not look for them
 	WHERE_CHANNEL_CONTEXT_MENU = 15
 	WHERE_RECORDTIMER = 16
 	WHERE_PLAYSERVICE = 17
@@ -86,16 +86,16 @@ class PluginDescriptor:
 	WHERE_SKINCHANGE = 26
 	WHERE_EPG_SELECTION_SINGLE_BLUE = 27
 	WHERE_EVENTVIEW = 28
-	# HDSatelit: un nume in plus din enigma2 OE-Alliance (intrarea din meniul de setari de acolo), folosit de unele
-	# pluginuri. Primeste un numar nou, al lui: pluginul se incarca fara eroare (fara numele, cadea la
-	# import); intrarea de acolo nu are meniu la noi. Numerele de mai sus raman cum sunt (le folosesc ecranele noastre).
+	# HDSatelit: an extra name from enigma2 OE-Alliance (the settings menu entry from there), used by some plugins.
+	# It receives a new number, its own: the plugin loads without error (without the name, it crashed
+	# on import); the entry from there has no menu for us. The numbers above remain as they are (our screens use them).
 	WHERE_VIXMENU = 29
-	# zap(session, service, **kwargs) -> (url, eroare) sau None, inaintea redarii.
-	# Separat de WHERE_PLAYSERVICE: primeste si session.
-	# Resolver asincron; operatiile session/service se trimit pe principal.
+	# zap(session, service, **kwargs) -> (url, error) or None, before playback. Separate
+	# from WHERE_PLAYSERVICE: it also receives session.
+	# Asynchronous resolver; session/service operations are sent to the main one.
 	WHERE_CHANNEL_ZAP = 30
-	# closeMode: ce face lista pluginurilor dupa ce porneste pluginul (DO_CLOSE: se inchide; DO_CLOSE_RECURSIVE: se
-	# inchid si meniurile de sub ea). Se tine pe descriptor; lista noastra ramane deschisa, ca pana acum.
+	# closeMode: what the plugin list does after the plugin starts (DO_CLOSE: it closes; DO_CLOSE_RECURSIVE:
+	# the menus below it also close). It is held on descriptor; our list remains open, as until now.
 	DO_NOT_CLOSE = 0
 	DO_CLOSE = 1
 	DO_CLOSE_RECURSIVE = 2
@@ -104,7 +104,7 @@ class PluginDescriptor:
 	def __init__(self, name = "Plugin", where = [ ], description = "", icon = None, fnc = None, wakeupfnc = None, needsRestart = None, internal = False, weight = 0, closeMode = 0, serviceFilter = None, **altele):
 		if altele:
 			print("[Plugin] %s: argumente necunoscute, ignorate: %s" % (name, ", ".join(sorted(altele))))
-		# serviceFilter (alte imagini): pentru meniul canalului, pe ce canale se arata intrarea; se tine pe descriptor
+		# serviceFilter (other images): for the channel menu, on which channels the entry is shown; it is held on descriptor
 		self.closeMode = closeMode
 		self.serviceFilter = serviceFilter
 		self.name = name
@@ -132,15 +132,15 @@ class PluginDescriptor:
 
 	def updateIcon(self, path):
 		if isinstance(self.iconstr, str):
-			# HDSatelit: o cale absoluta (TV Garden: resolveFilename(SCOPE_PLUGINS, "Extensions/TVGarden/icons/plugin.png")) se ia
-			# ca atare, ca os.path.join; lipita de dosarul pluginului nu se gasea, iar pluginul ramanea fara icoana. Un nume cu
-			# „/” in fata care chiar sta in dosarul pluginului („/icon.png”) ramane cum mergea si inainte.
+			# HDSatelit: an absolute path (TV Garden: resolveFilename(SCOPE_PLUGINS, "Extensions/TVGarden/icons/plugin.png")) is taken as
+			# is, like os.path.join; pasted to the plugin folder it was not found, and the plugin remained without an icon. A name with
+			# "/" in front that actually stays in the plugin folder ("/icon.png") remains as it worked before.
 			from os.path import isabs
 			cale = '/'.join((path, self.iconstr))
 			if isabs(self.iconstr) and not isfile(cale):
 				cale = self.iconstr
-			# HDSatelit: pluginurile scrise pentru alte imagini au si pictograme .svg, pe care imaginea nu le deseneaza; pictograma nu mai
-			# opreste incarcarea pluginului: se ia .png-ul cu acelasi nume de langa ea, daca exista, altfel pluginul ramane cu cea implicita
+			# HDSatelit: plugins written for other images also have .svg icons, which the image does not draw; the icon no longer stops the
+			# plugin from loading: the .png with the same name next to it is taken, if it exists, otherwise the plugin remains with the default one
 			if cale[-4:] not in ('.png', '.jpg') and cale[-1:] != '.':
 				png = cale.rsplit('.', 1)[0] + '.png'
 				if isfile(png):
@@ -151,8 +151,8 @@ class PluginDescriptor:
 					return
 			self.icon = LoadPixmap(cale)
 
-	# HDSatelit: numele din alte imagini ale acelorasi campuri (pluginurile lor le citesc sau le pun): function = fnc,
-	# iconString/iconData = iconstr/icon, key = numele dosarului pluginului (sau numele, pana la incarcare)
+	# HDSatelit: names from other images of the same fields (their plugins read or set them): function =
+	# fnc, iconString/iconData = iconstr/icon, key = plugin folder name (or name, until loading)
 	function = property(lambda self: self.fnc, lambda self, f: setattr(self, "fnc", f))
 	iconString = property(lambda self: self.iconstr, lambda self, v: setattr(self, "iconstr", v))
 	iconData = property(lambda self: self.icon if self.iconstr is None else None)
@@ -172,7 +172,7 @@ class PluginDescriptor:
 		return self.wakeupfnc and self.wakeupfnc() or -1
 
 	def __call__(self, *args, **kwargs):
-		# eroarea unui plugin nu opreste receptorul: jurnal, avertisment, mesaj nemodal
+		# a plugin error does not stop the receiver: log, warning, non-modal message
 		try:
 			return self.fnc(*args, **kwargs)
 		except Exception as exc:
@@ -182,16 +182,16 @@ class PluginDescriptor:
 			return None
 
 	def _parametri(self):
-		"""parametrii functiei, fara self la o metoda legata; None cand semnatura nu se poate citi (o functie din C, o adnotare
-		care nu se poate evalua in Python 3.14)"""
+		"""function parameters, without self for a bound method; None when signature cannot be read (a function from C, an annotation
+		that cannot be evaluated in Python 3.14)"""
 		try:
 			return list(signature(self.fnc).parameters.values())
 		except Exception:
 			return None
 
 	def cereListaCanale(self):
-		"""Pluginul nu poate porni fara lista de canale: al doilea argument obligatoriu sau servicelist obligatoriu. In
-		playerul de filme, unde lista nu exista, un astfel de plugin nu apare."""
+		"""The plugin cannot start without the channel list: second mandatory argument or mandatory servicelist. In the movie
+		player, where the list does not exist, such a plugin does not appear."""
 		parametri = self._parametri()
 		if parametri is None:
 			return False
@@ -201,12 +201,12 @@ class PluginDescriptor:
 		return any(p.name == "servicelist" and p.kind == Parameter.KEYWORD_ONLY and p.default is Parameter.empty for p in parametri)
 
 	def apelDeschidere(self, session, servicelist=None):
-		"""(args, kwargs) cu care se deschide pluginul, dupa semnatura lui:
-		f(session) session=; f(session, **kw) session=, servicelist=; f(session, servicelist) amandoua pe nume;
-		f(session, sl) cu al doilea obligatoriu, alt nume: pozitional amandoua; f(sess) pozitional; f(sess, **kw) pozitional
-		si servicelist=; f(*a, **kw) si f(**kw) pe nume; f(*a) pozitional; semnatura necitita: session=.
-		Un al doilea argument optional cu alt nume nu e lista de canale si nu primeste nimic. Fara lista de canale (None),
-		servicelist nu se da deloc."""
+		"""(args, kwargs) with which the plugin opens, after its signature:
+		f(session) session=; f(session, **kw) session=, servicelist=; f(session, servicelist) both by name;
+		f(session, sl) with second mandatory, other name: both positional; f(sess) positional; f(sess, **kw) positional and
+		servicelist=; f(*a, **kw) and f(**kw) by name; f(*a) positional; signature unread: session=. A second
+		optional argument with another name is not a channel list and receives nothing. Without a channel list (None),
+		servicelist is not given at all."""
 		parametri = self._parametri()
 		if parametri is None:
 			return (), {"session": session}
@@ -231,17 +231,17 @@ class PluginDescriptor:
 		return tuple(args), kw
 
 	def deschide(self, session, servicelist=None):
-		"""Deschide pluginul din orice lista (tasta albastra, Extensii, pagina web), cu apelul potrivit semnaturii lui. O
-		singura incercare: nu se reia aceeasi functie dupa un TypeError, prima incercare poate avea efecte. Eroarea veche se
-		sterge aici, iar una noua o pune reportError; deci dupa o deschidere reusita nu mai ramane niciuna."""
+		"""Opens the plugin from any list (blue key, Extensions, web page), with the call appropriate to its signature. A
+		single attempt: the same function is not resumed after a TypeError, the first attempt may have effects. The old error
+		is deleted here, and a new one is put by reportError; so after a successful opening, none remains."""
 		args, kw = self.apelDeschidere(session, servicelist)
 		try:
 			from Components.PluginComponent import plugins
 			plugins.eroriDeschidere.pop(self.path or self.name, None)
 		except Exception:
 			print_exc()
-		# ADR0512A: adresele scrise gresit in fisierul pluginului (e-portals.txt al EStalker...) se corecteaza chiar acum,
-		# daca fisierul s-a schimbat (Components/HdsAdresa.py); la celelalte pluginuri nimic
+		# ADR0512A: addresses written incorrectly in the plugin file (EStalker's e-portals.txt...) are corrected right
+		# now, if the file has changed (Components/HdsAdresa.py); for other plugins, nothing
 		try:
 			from Components import HdsAdresa
 			HdsAdresa.laDeschidere(self.path)
@@ -254,13 +254,13 @@ class PluginDescriptor:
 		return self(*args, **kw)
 
 	def motivDeschidere(self):
-		"""textul pentru om cand ultima deschidere a cazut, altfel gol"""
+		"""text for the user when the last opening failed, otherwise empty"""
 		from Components.PluginComponent import plugins, motivOm
 		mesaj = plugins.eroriDeschidere.get(self.path or self.name)
 		return _("Nu a putut porni: %s") % motivOm(mesaj) if mesaj else ""
 
 	def motivTaste(self):
-		"""textul pentru om cand keymap.xml al pluginului e stricat (pluginul se deschide mai departe), altfel gol"""
+		"""text for the user when the plugin's keymap.xml is broken (the plugin opens further), otherwise empty"""
 		from Components.PluginComponent import plugins
 		mesaj = plugins.eroriTaste.get(self.path)
 		return _("Problemă cu tastele: %s") % mesaj if mesaj else ""
@@ -272,7 +272,7 @@ class PluginDescriptor:
 			from Screens.MessageBox import MessageBox
 			plugins.warnings.append((self.name, str(exc)))
 			plugins.eroriDeschidere[self.path or self.name] = str(exc) or type(exc).__name__
-			# HDSatelit: un modul Python lipsa din feedul nostru se instaleaza singur (Components/HdsModuleLipsa.py)
+			# HDSatelit: a Python module missing from our feed installs itself (Components/HdsModuleLipsa.py)
 			try:
 				from Components import HdsModuleLipsa
 				HdsModuleLipsa.dinExceptie(exc, self.path, self.name)

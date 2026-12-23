@@ -170,11 +170,18 @@
 			<setup id="sec" />
 		</item>
 		<!-- Proba DiSEqC e o extensie (Plugins/SystemPlugins/DiseqcTester), nu un modul din Screens, iar
-		     <screen> pune mereu prefixul „Screens.”, deci se deschide prin <code>. In web: /diseqc-test. -->
-		<item level="0" text="Proba DiSEqC" entryID="hds_antena_proba_diseqc" description="Verifici comutarea între sursele de semnal ale instalației de satelit." pictograma="comutator" web="/diseqc-test" weight="60">
+		     <screen> pune mereu prefixul „Screens.”, deci se deschide prin <code>. In web: /diseqc-test.
+		     LOT2212Q: since 0.8.0 it is a package of its own, which the user may not have: requires="HdsProbaDiseqc"
+		     (SystemInfo). Removed while the interface runs, the row says so instead of stopping it. -->
+		<item level="0" text="Proba DiSEqC" entryID="hds_antena_proba_diseqc" description="Verifici comutarea între sursele de semnal ale instalației de satelit." pictograma="comutator" web="/diseqc-test" weight="60" requires="HdsProbaDiseqc">
 			<code>
-from Plugins.SystemPlugins.DiseqcTester.plugin import DiseqcTesterNimSelection
-self.session.openWithCallback(self.menuClosed, DiseqcTesterNimSelection)
+try:
+	from Plugins.SystemPlugins.DiseqcTester.plugin import DiseqcTesterNimSelection
+	self.session.openWithCallback(self.menuClosed, DiseqcTesterNimSelection)
+except ImportError as e:
+	print("[Menu] DiseqcTester: %s" % e)
+	from Screens.MessageBox import MessageBox
+	self.session.open(MessageBox, _("Extensia nu este instalată."), MessageBox.TYPE_INFO, timeout=10)
 			</code>
 		</item>
 	</menu>
@@ -266,8 +273,11 @@ self.session.openWithCallback(self.menuClosed, DiseqcTesterNimSelection)
 		<item level="0" text="Caută în meniu" entryID="hds_cauta_setari" description="Cauți o opțiune după cuvinte și deschizi direct ecranul găsit." pictograma="cauta" weight="1" web="/search-settings">
 			<screen module="HdsCautaSetari" screen="HdsCautaSetari" />
 		</item>
-		<item level="0" text="IPTV" entryID="hds_iptv_principal" description="Adaugi liste sau conturi pentru a primi canale TV prin internet." pictograma="lista-redare" web="/iptv" weight="5">
+		<item level="0" text="IPTV" entryID="hds_iptv_principal" copie="hds_iptv_start" description="Adaugi liste sau conturi pentru a primi canale TV prin internet." pictograma="lista-redare" web="/iptv" weight="5">
 			<screen module="IptvSetup" screen="IptvSetup" />
+		</item>
+		<item level="0" text="Cititor de ecran" entryID="hds_cititor" description="Ține apăsat HELP pentru a porni sau opri citirea meniurilor." pictograma="sunet-subtitrari" web="/screen-reader" weight="6">
+			<screen module="HdsCititor" screen="HdsCititor" />
 		</item>
 
 		<!-- Scanarea și antena sunt primele două intrări din meniul principal (mai sus), cu toate ecranele lor. În Setări
@@ -332,14 +342,11 @@ self.session.openWithCallback(self.menuClosed, DiseqcTesterNimSelection)
 			<item level="0" text="Front Panel Display" requires="HdsAfisajColor" entryID="video_lcd_color_setup" copie="hds_afisaj" description="Alegi ce apare pe ecranul color de pe panoul frontal al receptorului." pictograma="afisaj" web="/display" weight="19">
 				<screen module="HdsAfisaj" screen="HdsAfisaj" />
 			</item>
-			<item level="0" text="Front Panel Display" requires="HdsAfisajSimplu" entryID="video_lcd_setup" description="Alegi ce apare pe micul ecran de pe panoul frontal al receptorului." pictograma="afisaj-luminozitate" web="/settings?id=lcd" weight="19">
+			<item level="0" text="Front Panel Display" requires="HdsAfisajSimplu" entryID="video_lcd_setup" description="Reglezi luminozitatea afișajului în timpul funcționării și în așteptare." pictograma="afisaj-luminozitate" web="/settings?id=lcd" weight="19">
 				<setup id="lcd" />
 			</item>
-			<!-- LCD0612A (AS565, adam59, Vu+ Duo2): Front Panel Display de mai sus are numai lumina si asteptarea; ce arata
-			     afisajul mic (canalul, ceasul, vremea) se alege in Afisajul din fata, care sta in System si dispozitive. Omul
-			     il cauta aici, langa Front Panel Display, si a crezut ca a disparut: aceeasi intrare si aici, pe receptoarele
-			     cu afisaj simplu (pe cele color, Front Panel Display color deschide deja acelasi ecran). In web: /display. -->
-			<item level="0" text="Afișajul din față" requires="HdsAfisajSimplu" entryID="video_hds_afisaj" description="Alegi datele și mesajele care se succed pe cele patru cifre ale receptorului." pictograma="afisaj" web="/display" weight="19">
+			<!-- Keep the content picker next to the brightness controls in both menus for simple displays. -->
+			<item level="0" text="Controlul afișajului" requires="HdsAfisajSimplu" entryID="video_hds_afisaj" copie="hds_afisaj" description="Alegi ce apare pe micul ecran de pe panoul frontal al receptorului." pictograma="afisaj" web="/display" weight="19">
 				<screen module="HdsAfisaj" screen="HdsAfisaj" />
 			</item>
 			<!-- LCD0612A (forum 792 #6341, adam59): pe Vu+ Duo2 ecranul color din fata (TFT-ul separat, /dev/lcd2) il
@@ -429,6 +436,9 @@ self.session.openWithCallback(self.menuClosed, DiseqcTesterNimSelection)
 			     ales de om, cu cheia sau adresa lui (Screens/HdsTraducereSubtitrari.py); in web: /translation-subtitles. -->
 			<item level="0" text="Traducerea subtitrărilor" entryID="hds_traducere_subtitrari" description="Alegi serviciul care traduce automat textul subtitrărilor." pictograma="traducere" weight="26" web="/translation-subtitles">
 				<screen module="HdsTraducereSubtitrari" screen="HdsTraducereSubtitrari" />
+			</item>
+			<item level="0" text="Dublaj vocal" entryID="hds_dublaj" description="Alegi vocea care citește subtitrările și cât de tare se aude filmul." pictograma="subtitrari-aspect" weight="26" web="/dublaj">
+				<screen module="HdsDublaj" screen="HdsDublaj" />
 			</item>
 			<!-- subtitrarile din vorbire (Components/HdsVorbire.py, Screens/HdsVorbire.py), oprite din fabrica: langa celelalte
 			     setari ale subtitrarilor, fara submeniu separat (ca sa nu mute cifrele grupelor din Setari); in web: /speech -->
@@ -545,8 +555,11 @@ self.session.openWithCallback(self.menuClosed, DiseqcTesterNimSelection)
 			<item level="0" text="Preferințele ghidului TV" entryID="hds_osd_ghid" web="/settings?id=hds_osd_ghid" weight="32" pictograma="programe">
 				<setup id="hds_osd_ghid" />
 			</item>
-			<item level="1" text="Front Panel Display" requires="HdsAfisajSimplu" entryID="lcd_setup" description="Alegi ce apare pe micul ecran de pe panoul frontal al receptorului." pictograma="afisaj-luminozitate" web="/settings?id=lcd" weight="40">
+			<item level="1" text="Front Panel Display" requires="HdsAfisajSimplu" entryID="lcd_setup" description="Reglezi luminozitatea afișajului în timpul funcționării și în așteptare." pictograma="afisaj-luminozitate" web="/settings?id=lcd" weight="40">
 				<setup id="lcd" />
+			</item>
+			<item level="1" text="Controlul afișajului" requires="HdsAfisajSimplu" entryID="gui_hds_afisaj" copie="hds_afisaj" description="Alegi ce apare pe micul ecran de pe panoul frontal al receptorului." pictograma="afisaj" web="/display" weight="40">
+				<screen module="HdsAfisaj" screen="HdsAfisaj" />
 			</item>
 			<!-- LCD-ul color are aceleasi alegeri complete pe TV si pe web. -->
 			<item level="0" text="LCD4Linux" requires="HdsAfisajColor" entryID="hds_lcd4linux"
@@ -626,7 +639,7 @@ deschide(self.session, "afisaj")
 		     lor web (/interfaces-cam). -->
 		<menu key="cam_menu" weight="70" level="0" text="Acces condiționat" entryID="cam_selection" description="Găsești reglajele și starea modulelor care deschid canalele codate." pictograma="acces-conditionat" web="/conditional-access">
 			<id val="cam_menu" />
-			<item level="0" text="SoftCSA" entryID="hds_softcsa" weight="25" web="/settings?id=hds_softcsa">
+			<item level="0" text="Descifrare CSA-ALT" entryID="hds_softcsa" weight="25" web="/settings?id=hds_softcsa">
 				<setup id="hds_softcsa" />
 			</item>
 			<item level="0" text="Module de acces condiționat" entryID="cam_setup" description="Pornești, oprești și configurezi programele care deschid canalele codate." pictograma="modul-ci" weight="10" web="/conditional-access">
@@ -662,17 +675,17 @@ deschide(self.session, "afisaj")
 		<!-- Categoria 8: Software & Pachete -->
 		<menu key="software_menu" weight="80" level="0" text="Software &amp; Firmware" entryID="software_selection" description="Găsești actualizările și copiile de siguranță ale imaginii și setărilor." pictograma="programe">
 			<id val="software_menu" />
-			<!-- actualizarile prin pachete de pe stb.hdsatelit.com (Components/HdsActualizari.py,
-			     Screens/HdsActualizari.py): cauta, arata ce se schimba si "Ce e nou",
-			     instaleaza la cerere si reporneste interfata pe calea sigura; cand actualizarea cere nucleu, drivere,
-			     biblioteci de baza sau sunt prea multe pachete, nu instaleaza si spune ca trebuie imagine noua. In web:
-			     /updates. Scrierea unei imagini intregi de pe stick (HdsSoftwareUpdate) ramane mai jos, cu numele
-			     "Imagine nouă de pe stick", ca cele doua sa nu aiba acelasi nume. -->
+			<!-- Package updates (/updates) and USB image installation (/update) are separate actions. -->
 			<item level="0" text="Actualizare software" entryID="hds_actualizari" description="Cauți versiuni noi ale programelor, vezi schimbările și alegi instalarea." pictograma="actualizare" weight="14" web="/updates" stare="netestat">
 				<screen module="HdsActualizari" screen="HdsActualizari" />
 			</item>
-			<item level="0" text="Imagine nouă de pe stick" entryID="hds_software_update" description="Instalezi imaginea receptorului dintr-un fișier de pe stick." pictograma="stick" weight="15" web="/update">
+			<item level="0" text="Instalează o imagine de pe USB" entryID="hds_software_update" description="Poți instala HD Satelit sau o imagine a altei echipe, compatibilă cu modelul tău." pictograma="stick" weight="15" web="/update">
 				<screen module="HdsSoftwareUpdate" screen="HdsSoftwareUpdate" />
+			</item>
+			<!-- CAN2112B: on receivers with small memory, what is missing from the image and where the user puts it: on the stick or in
+			     internal memory (Components/HdsCompletariAutomate.py). In web: /image-additions. -->
+			<item level="0" text="Completările imaginii" entryID="hds_completari" requires="HdsCompletari" description="Vezi ce lipsește din imagine și alegi: pe stick sau în memoria internă." pictograma="stick" weight="14" web="/image-additions" stare="netestat">
+				<screen module="HdsCompletari" screen="HdsCompletari" />
 			</item>
 			<!-- imaginea completa luata de pe internet direct pe stick, cu o singura apasare (Components/HdsImagineOnline.py);
 			     aceeasi fereastra apare singura pe ecranul obisnuit cand exista o versiune noua. In web: /image-online. -->
@@ -685,9 +698,7 @@ deschide(self.session, "afisaj")
 			<item level="0" text="Copia setărilor" entryID="hds_copie_setari" description="Salvezi setările pe stick sau pe disc și le poți pune la loc." pictograma="copie" weight="16" web="/settings-backup">
 				<screen module="HdsCopieSetari" screen="HdsCopieSetariScreen" />
 			</item>
-			<!-- copia COMPLETA a imaginii (nucleul si tot sistemul) pe un stick sau disc USB, in forma imaginilor de pe site,
-			     pusa inapoi cu „Imagine nouă de pe stick” (Components/HdsCopieImagine.py, Screens/HdsCopieImagine.py); in
-			     web: /image-backup. Randul 205 (JAKITAKI, Full Backup fara plugin separat). -->
+			<!-- Full image backups can be restored via the USB installer. -->
 			<item level="0" text="Copia completă a imaginii" entryID="hds_copie_imagine" description="Salvezi toată imaginea pe stick sau pe disc, ca s-o poți pune din nou." pictograma="copie" weight="17" web="/image-backup" stare="netestat">
 				<screen module="HdsCopieImagine" screen="HdsCopieImagineScreen" />
 			</item>
@@ -751,8 +762,18 @@ deschide(self.session, "afisaj")
 			<item level="0" text="VPN" entryID="hds_vpn" description="Configurezi o conexiune privată și alegi ce trafic trece prin ea." pictograma="vpn" weight="35" web="/vpn" requires="HdsVpn" stare="netestat">
 				<screen module="HdsVpn" screen="HdsVpn" />
 			</item>
-			<item level="0" text="Tailscale" entryID="hds_tailscale" description="Conectezi receptorul și rețeaua locală la contul tău Tailscale." pictograma="vpn" weight="36" web="/tailscale" requires="HdsTailscale" stare="netestat">
+			<!-- reteaua Wi-Fi a receptorului (HSP1512A, 0.8.2; Components/HdsReteaWifiReceptor.py, Screens/HdsReteaWifiReceptor.py):
+			     receptorul face singur o retea Wi-Fi pentru telefonul omului fara router (afisajul /display si interfata web);
+			     Da/Nu, implicit Nu; pe o placa fara modul AP ecranul spune ce stick merge. In web: /receiver-wifi
+			     (retea_wifi_web.py). -->
+			<item level="0" text="Rețeaua Wi-Fi a receptorului" entryID="hds_retea_wifi_receptor" description="Receptorul face singur o rețea Wi-Fi pentru telefon sau tabletă, fără router." pictograma="retea" weight="37" web="/receiver-wifi" stare="netestat">
+				<screen module="HdsReteaWifiReceptor" screen="HdsReteaWifiReceptor" />
+			</item>
+			<item level="0" text="Tailscale" entryID="hds_tailscale" description="Ajungi la receptor și la rețeaua de acasă de oriunde, prin contul tău Tailscale." pictograma="vpn" weight="36" web="/tailscale" requires="HdsTailscale" stare="netestat">
 				<screen module="HdsTailscale" screen="HdsTailscale" />
+			</item>
+			<item level="0" text="ZeroTier" entryID="hds_zerotier" description="Pui receptorul în rețeaua ta ZeroTier, ca să ajungi la el de oriunde." pictograma="vpn" weight="36" web="/zerotier" requires="HdsZeroTier" stare="netestat">
+				<screen module="HdsZeroTier" screen="HdsZeroTier" />
 			</item>
 			<!-- transmisia canalelor spre browser: sesiunile, oprirea, setarile (Components/HdsTransmisie.py,
 			     Screens/HdsTransmisie.py); in web: /tv, cu redarea in pagina. -->
@@ -795,8 +816,11 @@ deschide(self.session, "afisaj")
 			<item level="0" text="Afișaj pe telefon sau tabletă" entryID="hds_afisaj_tableta" pictograma="afisaj" weight="13" web="/display?panou=editor">
 				<screen module="HdsAfisajTableta" screen="HdsAfisajTableta" />
 			</item>
-			<item level="0" text="Afișajul din față" entryID="hds_afisaj" description="Alegi datele și mesajele care se succed pe cele patru cifre ale receptorului." pictograma="afisaj" weight="14" web="/display" requires="HdsAfisaj">
+			<item level="0" text="Afișajul din față" entryID="hds_afisaj" description="Alegi ce apare pe micul ecran de pe panoul frontal al receptorului." pictograma="afisaj" weight="14" web="/display" requires="HdsAfisaj">
 				<screen module="HdsAfisaj" screen="HdsAfisaj" />
+			</item>
+			<item level="0" text="Afișaj și LED" entryID="hds_led_frontal" description="Alegi dacă LED-ul din față luminează continuu sau clipește când receptorul este pornit." pictograma="afisaj" weight="14" web="/settings?id=hds_led_frontal" requires="HdsLedFrontal">
+				<setup id="hds_led_frontal" />
 			</item>
 			<!-- LED8 (23.11.2026): sigla luminata a receptoarelor fara afisaj (ZGEMMA H8): culorile la pornit, standby si oprire
 			     si efectele dupa ce face receptorul (Components/HdsLedSigla.py, data/setup.xml hds_led_sigla); in web:
@@ -825,6 +849,9 @@ deschide(self.session, "telecomanda")
 			</item>
 			<!-- cititor de coduri, proba tastelor, asocierea altei telecomenzi (Screens/HdsTelecomenzi.py).
 			     In web: /remotes. -->
+			<item level="0" text="Comenzi vocale" entryID="hds_microfon" description="Alegi cum recunoaște receptorul ce spui la microfon." pictograma="telecomenzi" weight="22" web="/settings?id=hds_microfon">
+				<setup id="hds_microfon" />
+			</item>
 			<item level="0" text="Bluetooth" entryID="hds_bluetooth" requires="HdsBluetooth" description="Asociezi telecomenzi, tastaturi și căști Bluetooth." pictograma="telecomenzi" weight="22" web="/bluetooth">
 				<screen module="HdsBluetooth" screen="HdsBluetooth" />
 			</item>
@@ -975,6 +1002,10 @@ self.session.openWithCallback(msgClosed, FactoryReset)
 		</item>
 	</menu>
 
+	<item level="0" text="IPTV" entryID="hds_iptv_start" requires="!HdsIptvConfigurat" description="Listă demo: canale gratuite care permit asta" pictograma="lista-redare" web="/iptv" weight="45">
+		<screen module="IptvSetup" screen="IptvSetup" />
+	</item>
+
 	<!-- 6b. „Aplicații” (0.7.5, Eduard 31.10.2026 și 13.11.2026: „ca pe televizoarele smart”, YouTube ca aplicație,
 	     scurtătură prin navigator): grila de carduri (Screens/HdsAplicatii.py, Components/HdsAplicatii.py), la vedere în
 	     meniul principal, după Media (tasta 8). „Caută setări” rămâne pe tasta TEXT și prima în Setări.
@@ -1043,6 +1074,9 @@ self.session.openWithCallback(msgClosed, FactoryReset)
 		</item>
 		<!-- ZGEMMA H8.2H Plus / H8.2H SE: imaginile de pe stick (Components/HdsPornireStick.py): alegerea, instalarea,
 		     stergerea unui loc si pregatirea stickului; aceleasi in web, cardul stick din /power. -->
+		<item text="Instalează în memoria internă" entryID="multiboot_intern" description="Alegi o arhivă de pe stick și o instalezi într-un loc liber." pictograma="memoria-interna" web="/power?f=stick" weight="52" requires="HdsInstalareInterna">
+			<screen module="HdsPornireMultipla" screen="HdsPornireStick" />
+		</item>
 		<item text="Imagini pe stick" entryID="stick_multiboot" description="Pornești, pui sau ștergi imaginile de pe stick și pregătești stickul." pictograma="memoria-interna" web="/power?f=stick" weight="52" requires="HdsPornireStick">
 			<screen module="HdsPornireMultipla" screen="HdsPornireStick" />
 		</item>

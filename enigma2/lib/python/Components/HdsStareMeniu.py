@@ -2,36 +2,36 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsStareMeniu - starea intrarilor de meniu si a randurilor de setari („in-lucru”, „netestat”) si semnele lor.
+# HdsStareMeniu - status of menu entries and setting rows ("in-progress", "untested") and their signs.
 #
-# REGULA: starea NU se mai arata omului. Imaginea e toata beta, deci un semn „(netestat)” sau „(în lucru)” langa o
-# intrare nu spune nimic in plus si incarca meniul. Nicio functie noua nu primeste semn: STARI_ARATATE ramane gol, iar
-# cuSemn() si aratata() de mai jos sunt singurul loc in care s-ar hotari afisarea (meniul, setarile, dalele, lista
-# functiilor, interfata web trec toate pe aici). Starea ramane in menu.xml / setup.xml si in cod, pentru probe si
-# pentru lista functiilor de pe site (campul probat).
+# RULE: status is NO LONGER shown to the user. The image is all beta, so a "(untested)" or "(in-progress)" sign next
+# to an entry says nothing extra and clutters the menu. No new function receives a sign: STARI_ARATATE remains empty,
+# and cuSemn() and shown() below are the only place where display would be decided (menu, settings, tiles, function
+# list, web interface all pass through here). Status remains in menu.xml / setup.xml and in the code, for tests and
+# for the function list on the site (tested field).
 #
-# STAREA STA INTR-UN SINGUR LOC, langa intrare: atributul stare= din data/menu.xml (si din data/setup.xml, pentru un
-# rand de setari), cu valorile:
-#   „in-lucru”  intrarea nu face inca ce promite (de exemplu setari pe care nu le citeste nimeni);
-#   „netestat”  intrarea e terminata, dar nu a fost probata inca pe receptor.
-# Numele intrarii nu se schimba (traducerile ei raman), semnul se adauga la afisare: Screens/Menu.py pe televizor,
-# Screens/Setup.py pentru randurile de setari, HdsWebControl (scanare_web.py si subsolul paginii principale din
-# plugin.py) in interfata web. Semnul se scoate din menu.xml dupa proba intrarii pe receptor.
-# Inainte de 1.0.0 nu are voie sa ramana niciun semn (proba teste/test_semne_meniu.py cade altfel).
+# STATUS STAYS IN ONE PLACE, next to the entry: status= attribute from data/menu.xml (and from data/setup.xml, for a
+# setting row), with values:
+#   "in-progress" the entry does not yet do what it promises (e.g., settings that no one reads);
+#   "untested" the entry is finished, but has not been tested yet on the receiver.
+# The entry name does not change (its translations remain), the sign is added at display: Screens/Menu.py on TV,
+# Screens/Setup.py for setting rows, HdsWebControl (scanare_web.py and main page footer from plugin.py) in the
+# web interface. The sign is removed from menu.xml after testing the entry on the receiver.
+# Before 1.0.0, no sign is allowed to remain (tests/test_semne_meniu.py test crashes otherwise).
 #
-# Fisierul nu importa nimic din enigma2: se foloseste si din probele de pe PC.
+# File imports nothing from enigma2: it is also used by PC tests.
 
 STARI = ("in-lucru", "netestat")
-# starile al caror semn se vede pe receptor si in web: niciuna (vezi REGULA de sus)
+# Statuses whose sign is seen on receiver and in web: none (see RULE above).
 STARI_ARATATE = ()
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: formele de mai jos se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: forms below are translated upon use."""
 	return text
 
 
-# textul cu semn; „%s” e numele intrarii, deja tradus
+# Text with sign; "%s" is the entry name, already translated.
 _FORME = {
 	"in-lucru": N_("%s (în lucru)"),
 	"netestat": N_("%s (netestat)"),
@@ -39,7 +39,7 @@ _FORME = {
 
 
 def _(text):
-	"""Traducerea imaginii (builtins._ pus de Components/Language.py); pe PC, textul asa cum e."""
+	"""Image translation (builtins._ set by Components/Language.py); on PC, text as is."""
 	try:
 		import builtins
 		f = builtins.__dict__.get("_")
@@ -50,9 +50,23 @@ def _(text):
 	return f(text)
 
 
+def descriereCuAnunt(entryID, text):
+	"""Follow the existing TV/web announcement without starting the updater on menu navigation."""
+	if entryID not in ("setup_selection", "software_selection", "hds_actualizari"):
+		return text
+	import sys
+	anunturi = getattr(sys.modules.get("Components.HdsActualizari"), "anunturi", None)
+	if anunturi is None:
+		return text
+	titlu = anunturi.public().get("titlu")
+	if not titlu:
+		return text
+	return titlu + " · " + text if text else titlu
+
+
 def stare(nod):
-	"""Starea unui nod din menu.xml / setup.xml („in-lucru”, „netestat”) sau None. O valoare necunoscuta nu pune
-	niciun semn (o greseala de scriere nu strica meniul)."""
+	"""Status of a node from menu.xml / setup.xml ("in-progress", "untested") or None. An unknown value
+	puts no sign (a typo does not break the menu)."""
 	try:
 		valoare = (nod.get("stare") or "").strip()
 	except AttributeError:
@@ -61,36 +75,36 @@ def stare(nod):
 
 
 def aratata(starea):
-	"""Starea, daca semnul ei se arata (STARI_ARATATE), altfel None."""
+	"""Status, if its sign is shown (STARI_ARATATE), otherwise None."""
 	return starea if starea in STARI_ARATATE else None
 
 
 def cuSemn(text, starea, traducere=None):
-	"""Textul deja tradus al intrarii, cu semnul starii dupa el numai daca starea se arata (STARI_ARATATE); altfel
-	textul neschimbat."""
+	"""Already translated text of the entry, with status sign after it only if status is shown (STARI_ARATATE); otherwise
+	text unchanged."""
 	if starea not in _FORME or aratata(starea) is None:
 		return text
 	tr = traducere or _
 	try:
 		return tr(_FORME[starea]) % (text,)
 	except (TypeError, ValueError):
-		# o traducere stricata (fara %s) nu are voie sa ascunda intrarea
+		# A broken translation (without %s) is not allowed to hide the entry.
 		return _FORME[starea] % (text,)
 
 
 def textNod(nod, traducere=None, text=None):
-	"""Numele tradus al unui nod din menu.xml / setup.xml, cu semnul lui. `text` = numele deja tradus, cand
-	apelantul il are (de exemplu titlul unui <setup>)."""
+	"""Translated name of a node from menu.xml / setup.xml, with its sign. `text` = name already translated,
+	when the caller has it (e.g., title of a <setup>)."""
 	tr = traducere or _
 	if text is None:
 		text = tr(nod.get("text") or "??")
 	return cuSemn(text, stare(nod), tr)
 
 
-# ------------------------------------------------------------------ interfata web
-# Paginile web scrise in romana (subsolul panoului si al lui /screens) primesc acelasi semn ca intrarea de pe
-# televizor care are pagina aceea (atributul web= din menu.xml); pagina /acceleration primeste semnul randului din setup.xml.
-# Fisierele se citesc o data si se recitesc numai cand se schimba (menu.xml ~30 KB, setup.xml ~20 KB).
+# ------------------------------------------------------------------ web interface
+# Web pages written in Romanian (panel footer and /screens) receive the same sign as the TV entry
+# that has that page (web= attribute from menu.xml); /acceleration page receives the row sign from setup.xml.
+# Files are read once and reread only when they change (menu.xml ~30 KB, setup.xml ~20 KB).
 
 import os as _os
 import re as _re
@@ -117,7 +131,7 @@ def _radacina(cale):
 
 
 def stariWeb(cale_meniu):
-	"""{pagina web: stare} pentru intrarile din menu.xml care au si web=, si stare=."""
+	"""{web page: status} for entries in menu.xml that also have web= and status=."""
 	radacina = _radacina(cale_meniu)
 	rez = {}
 	if radacina is None:
@@ -132,7 +146,7 @@ def stariWeb(cale_meniu):
 
 
 def stareSetare(cale_setup, setare):
-	"""Starea randului din setup.xml care arata setarea `setare` (de exemplu „config.usage.hds_accel_2d”)."""
+	"""Status of the row from setup.xml showing setting `setare` (e.g., "config.usage.hds_accel_2d")."""
 	radacina = _radacina(cale_setup)
 	if radacina is None:
 		return None
@@ -143,8 +157,8 @@ def stareSetare(cale_setup, setare):
 
 
 def semneInLegaturi(pagina, stari, traducere=None):
-	"""Legaturile <a href="/cale">Nume</a> ale unei pagini web primesc semnul intrarii cu aceeasi pagina. Paginile
-	sunt scrise in romana, deci implicit semnul ramane in romana (traducere = textul asa cum e)."""
+	"""Links <a href="/path">Name</a> of a web page receive the sign of the entry with the same page. Pages are
+	written in Romanian, so implicitly the sign remains in Romanian (translation = text as is)."""
 	if not stari:
 		return pagina
 	tr = traducere or (lambda text: text)

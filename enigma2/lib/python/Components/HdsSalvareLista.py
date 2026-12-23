@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Salvarea listei: obiecte pe firul principal, numai octeti pe firul de disc."""
+"""List saving: objects on main thread, bytes only on disk thread."""
 import os
 import threading
 import time
@@ -54,12 +54,12 @@ def setariMemorie():
 				el.changed()
 		def eroare(f):
 			_CITIRE[0] = False
-			# O eroare trecatoare la pornire nu lasa rezerva oprita definitiv.
+			# A transient error at boot does not leave the reserve permanently disabled.
 			from twisted.internet import reactor
 			reactor.callLater(11, setariMemorie)
 			return None
 		deferToThread(_citeste, S.CALE_CONFIG).addCallbacks(gata, eroare)
-	# Fara citirea initiala nu se porneste automat o rezerva posibil oprita de om.
+	# Without initial read, a reserve possibly disabled by the user is not automatically started.
 	return dict(_MEMORIE[0] or {"activ": "nu", "rezerva": "da"})
 
 
@@ -81,12 +81,12 @@ def scrieVerificat(cale, continut, scrie):
 
 
 def _disc(cale, text, dvbi, alegere, scrie):
-	# Nu primeste config, configfile, elemente, sesiuni sau obiecte enigma.
+	# Does not receive config, configfile, elements, sessions or enigma objects.
 	from Components.config import _canalDinBaza, _octetiSetari
 	with _ZAVOR:
 		tinta = os.path.realpath(cale)
 		vechi = _octeti(cale)
-		# Ca salvarea periodica: ultimul canal sigur ramane cel de pe disc.
+		# Like periodic saving: last safe channel remains the one on disk.
 		text = _octetiSetari(_canalDinBaza(text.decode("utf-8", "surrogateescape"),
 			(vechi or b"").decode("utf-8", "surrogateescape")))
 		try:
@@ -112,11 +112,11 @@ def _disc(cale, text, dvbi, alegere, scrie):
 					scrieVerificat(dvbi, nou, scrie)
 			return _citeste(dvbi)
 		except Exception:
-			# Nu suprascrie o modificare facuta intre timp de alt scriitor.
+			# Does not overwrite a change made in the meantime by another writer.
 			if os.path.realpath(cale) == tinta and _octeti(cale) == text:
 				if vechi is None:
-					# Sterge numai fisierul creat chiar de operatia nereusita.
-					# Daca exista o legatura simbolica, ea ramane neatinsa.
+					# Deletes only the file created by the failed operation.
+					# If a symbolic link exists, it remains untouched.
 					os.unlink(tinta)
 				else:
 					scrieVerificat(cale, vechi, scrie)
@@ -124,7 +124,7 @@ def _disc(cale, text, dvbi, alegere, scrie):
 
 
 def salveaza(randuri, config, configfile, la_gata):
-	"""Valideaza si pregateste pe firul principal; rezultatul revine pe acelasi fir."""
+	"""Validates and prepares on main thread; result returns on the same thread."""
 	from Components import HdsDvbISetari as S
 	from Components.config import _scrieSigur, _octetiSetari, TranzactieSetari
 	from twisted.internet.threads import deferToThread
@@ -135,8 +135,8 @@ def salveaza(randuri, config, configfile, la_gata):
 	vechi = []
 	tranzactie = None
 	try:
-		# Rezerva comuna precede orice valoare marcata ca salvata.
-		# Ceilalti scriitori isi pun cererile in coada, fara IO pe firul principal.
+		# Common reserve precedes any value marked as saved.
+		# Other writers queue their requests, without IO on main thread.
 		tranzactie = TranzactieSetari()
 		from copy import deepcopy
 		elemente = list(dict.fromkeys(r[1] for r in randuri if len(r) > 1))
@@ -160,8 +160,8 @@ def salveaza(randuri, config, configfile, la_gata):
 		la_gata(False)
 		return
 	def termina(ok):
-		# Preia fotografia actuala numai pe main, dupa commit sau rollback.
-		# Pastreaza rezervarea pana se termina si cererile venite intre timp.
+		# Takes current snapshot only on main, after commit or rollback. Keeps
+		# reservation until finished and requests arrived in the meantime.
 		configfile._scris = None
 		try:
 			cereri = tranzactie.preia()

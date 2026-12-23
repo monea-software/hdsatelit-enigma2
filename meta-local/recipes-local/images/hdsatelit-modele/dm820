@@ -17,6 +17,5 @@ partitions=-
 kernel_part=mmcblk0p1
 kernel_kib=0
 rootfs_part=mmcblk0p1
-stocare=emmc
 confirmat=nu
 familie=broadcom

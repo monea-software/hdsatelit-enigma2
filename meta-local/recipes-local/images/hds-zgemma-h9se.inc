@@ -1,15 +1,11 @@
-# Zgemma H9.2H SE si H9S SE (masina h9se, MACHINEBUILD zgemmah92hse; HiSilicon Hi3798MV200, linux-airdigital 4.4.35) in
+# Zgemma H9.2H SE si H9S SE (masina h9se, MACHINEBUILD zgemmah92hse; HiSilicon Hi3798MV200) in
 # 0.8.0 A5 (ZGA0412A, 04.12.2026). Randurile V12 (13.11.2026, stratul 0.7.4, neajunse in A5) si pregatirea ZGN0112A (01.12, pe
 # unire-082), aduse pe A5. Citit de hdsatelit-image.bb prin "include recipes-local/images/hds-zgemma-${MACHINE}.inc".
 # O singura imagine pentru amandoua: aceeasi masina OE (h9se.conf: MACHINEBUILDS zgemmah92hse zgemmah9sse), aceleasi drivere,
 # acelasi nucleu, aceeasi tabela; profilul hdsatelit-modele/zgemmah92hse primeste tipurile ambelor placi.
 
-# Poarta vendor (PRT0212B): files/hds-vendor/zgemmah92hse.json, facut de oe-build/pregateste-vendor-zgemma.py NUMAI din
-# arhivele fixate in retete (driverele h9se 20211207, bibliotecile SDK 20200625 fara libcrypto/libssl, Mali 20211026 cu
-# patchelf, bootargs/fastboot pentru h9se, tntfs scos de bbappend-ul nostru, firmware-mn8847x din A5)
-# ZHS0512A (05.12.2026): driverele <masina>_1..4.ko sunt in pachetele kernel-module-<masina>-N-4.4.35 (inherit module din
-# airdigital-dvb-himodules.inc); fara ele acoperirea vendor oprea H9 SE la 08:25. Catalogul refacut cu fa-catalog-vendor.py.
-HDS_VENDOR_PACHETE_INCHISE[zgemmah92hse] = "airdigital-bootargs-3798mv200 airdigital-dvb-modules-h9se airdigital-fastboot-3798mv200 airdigital-libs-3798mv200 airdigital-mali-3798mv200 airdigital-tntfs-3798mv200 firmware-mn8847x kernel-module-h9se-1-4.4.35 kernel-module-h9se-2-4.4.35 kernel-module-h9se-3-4.4.35 kernel-module-h9se-4-4.4.35"
+# DVB inchis impartit in patru module cu ABI-ul nucleului.
+HDS_VENDOR_PACHETE_INCHISE[zgemmah92hse] = "airdigital-bootargs-3798mv200 airdigital-dvb-modules-h9se airdigital-fastboot-3798mv200 airdigital-libs-3798mv200 airdigital-mali-3798mv200 airdigital-tntfs-3798mv200 firmware-mn8847x kernel-module-h9se-1-4.4.176 kernel-module-h9se-2-4.4.176 kernel-module-h9se-3-4.4.176 kernel-module-h9se-4-4.4.176"
 
 # V12: nucleul (defconfig h9se, identic cu h9combose) nu are CONFIG_WIREGUARD, deci modulul din afara nucleului intra;
 # ext4-ul radacinii din clasa masinii (airdigital-fastboot8gb_image) are marime fixa: 768 MiB, ca H9 COMBO si H9 TWIN SE

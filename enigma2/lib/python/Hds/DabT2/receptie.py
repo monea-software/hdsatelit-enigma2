@@ -1,18 +1,18 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Legatura cu skinul HDSatelit: /tmp/hdsatelit/receptie.json. Facut de hdsatelit.com.
+"""Link with HDSatelit skin: /tmp/hdsatelit/receptie.json. Made by hdsatelit.com.
 
-Formatul e cel din conventia plugin -> skin (receptor\\skin\\cercetare\\tipuri-receptie-si-dab.md, sectiunea 8):
-chei scurte, numerele purtatorului cu aceleasi enumuri si unitati ca dictionarul de transponder al enigma2
-(frequency in kHz, polarization 0..3, fec_inner, modulation, system, is_id, pls_mode, pls_code). Skinul il
-foloseste doar daca e mai nou de 15 s si `sref_redat` e serviciul redat.
-Scriere atomica (fisier .tmp in acelasi director, apoi mutare), cel mult o data la 2 s, doar cat canta un serviciu
-al nostru; la oprire fisierul se sterge. /tmp e in RAM. Fara dB (placa da o valoare relativa: calitate in procente).
+Format is the one from the plugin -> skin convention (receptor\\skin\\cercetare\\tipuri-receptie-si-dab.md,
+section 8): short keys, carrier numbers with same enums and units as enigma2 transponder dictionary
+(frequency in kHz, polarization 0..3, fec_inner, modulation, system, is_id, pls_mode, pls_code). Skin uses
+it only if it is newer than 15 s and `sref_redat` is the played service.
+Atomic write (.tmp file in same directory, then move), at most once every 2 s, only while one of our services is
+playing; on stop the file is deleted. /tmp is in RAM. No dB (board gives a relative value: quality in percent).
 
-Semnalul tunerului care tine purtatorul (serviciul redat e un flux local, fara tuner propriu: enigma2 da 0 pe tot):
-in `purtator`, cand s-a citit, `semnal` si `calitate` in procente, `prins` (lock), `ber` si `tuner` (slotul, 0 = A).
-Lipsesc cand citirea nu a venit inca; skinul spune atunci ca nu are date, nu „fara semnal”.
+Signal of the tuner holding the carrier (played service is a local stream, without its own tuner: enigma2 gives 0 for
+everything): in `purtator`, when read, `semnal` and `calitate` in percent, `prins` (lock), `ber` and `tuner` (slot, 0 =
+A). Missing when reading has not arrived yet; skin then says it has no data, not "no signal".
 """
 import json
 import os
@@ -29,7 +29,7 @@ TRANSPORT = {'edi': 'MPE/UDP/EDI', 'ts2na': 'ETI-NA in TS', 'ts2na12': 'ETI-NA i
 
 def _int(v):
     try:
-        if compat.e_text(v) and v.lower().startswith('0x'):     # si unicode din JSON pe 2.7
+        if compat.e_text(v) and v.lower().startswith('0x'):     # and unicode from JSON on 2.7
             return int(v, 16)
         return int(v)
     except (TypeError, ValueError):
@@ -43,7 +43,7 @@ def _procent(v):
 
 
 def campuri_semnal(semnal, slot=None):
-    """Citirea tunerului (tuner.citeste_semnal) -> campurile de semnal ale purtatorului. Numai ce s-a citit."""
+    """Tuner reading (tuner.citeste_semnal) -> carrier signal fields. Only what was read."""
     rez = {}
     semnal = semnal or {}
     for cheie, din in (('semnal', 'semnal_la_suta'), ('calitate', 'calitate_la_suta')):
@@ -62,7 +62,7 @@ def campuri_semnal(semnal, slot=None):
 
 def compune(tip_plugin, sref, feed, tp, sid=None, post=None, releu=None, semnal=None, ref_purtator=None, acum=0,
             slot=None):
-    """Dictionarul pentru skin. Functie pura. `slot`: tunerul care tine purtatorul (0 = A)."""
+    """Dictionary for skin. Pure function. `slot`: tuner holding the carrier (0 = A)."""
     feed = feed or {}
     releu = releu or {}
     p = tuner.parametri(tp or {})
@@ -101,7 +101,7 @@ def compune(tip_plugin, sref, feed, tp, sid=None, post=None, releu=None, semnal=
         rez['sursa'] = 'HDSatelit T2-MI'
         rez['t2'] = {'plp_id': _int(feed.get('plp')), 't2mi_pid': _int(feed.get('pid'))}
         if fel == 'abertis':
-            # bara canalului scrie „DVB-T” si PID-ul (Components/Converter/HdsInfo._t2_name), nu „DVB-T2” si PLP-ul
+            # channel bar writes "DVB-T" and the PID (Components/Converter/HdsInfo._t2_name), not "DVB-T2" and the PLP
             rez['t2']['fel'] = 'abertis'
     return rez
 

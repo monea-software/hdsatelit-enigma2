@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Citirea dosarelor extensiei verificate, cu publicarea rezultatului pe interfata."""
+"""Reading the folders of the verified extension, with the result published on the interface."""
 import hashlib
 import threading
 

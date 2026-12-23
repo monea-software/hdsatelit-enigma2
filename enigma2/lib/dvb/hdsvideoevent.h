@@ -2,13 +2,13 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsvideoevent.h (HBC1112A): citirea evenimentelor decodorului video (ioctl VIDEO_GET_EVENT) intr-un tampon mai mare decat
- * structura video_event din antetele cu care e construit enigma2. Un driver al gazdei (la oaspetele multiboot, nucleul
- * gazdei, ex. Dreambox Two cu nucleul 4.9) poate scrie o structura mai lunga decat cea din antetele noastre; iesirea din
- * ioctl ar strica atunci stiva functiei, iar stiva ei sta peste cadrele interpretorului Python (bucla principala se
- * cheama din Python): cadere la intamplare in libpython, la alt loc de fiecare data. Tamponul mare, adus la zero, nu mai
- * lasa driverul sa scrie in afara lui; apoi se copiaza numai cat are structura noastra. Scris fara enigma2: probele de pe PC
- * il compileaza singure, cu un driver de proba care scrie mai mult.
+ * hdsvideoevent.h (HBC1112A): reading video decoder events (ioctl VIDEO_GET_EVENT) into a buffer larger than
+ * video_event struct from headers enigma2 is built with. A host driver (on multiboot guest, host kernel,
+ * e.g., Dreambox Two with kernel 4.9) may write a struct longer than the one in our headers; ioctl exit would
+ * then corrupt function stack, and its stack sits over Python interpreter frames (main loop is called
+ * from Python): random crash in libpython, at a different place each time. Large buffer, zeroed out, no longer
+ * lets driver write outside it; then only as much as our struct has is copied. Written without enigma2: PC tests
+ * compile it alone, with a test driver that writes more.
  */
 
 #ifndef __lib_dvb_hdsvideoevent_h
@@ -20,8 +20,8 @@ namespace hdsvideoevent
 {
 	enum { TAMPON = 256 };
 
-	/* io(void *tampon) -> rezultatul ioctl-ului (negativ = eroare); Eveniment = struct video_event din antete.
-	   Tamponul are TAMPON octeti, aliniat; un Eveniment mai mare decat TAMPON nu se citeste (-1). */
+	/* io(void *buffer) -> ioctl result (negative = error); Event = video_event struct from headers.
+	   Buffer is BUFFER bytes, aligned; an Event larger than BUFFER is not read (-1). */
 	template <class Eveniment, class Citire>
 	inline int citeste(Eveniment &iesire, Citire io)
 	{

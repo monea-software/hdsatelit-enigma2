@@ -2,44 +2,44 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsAccesSsh.py: intrarea pe receptor prin FTP (vsftpd), SSH, SFTP (dropbear) si Telnet, ca root. O singura logica
-# pentru ecranul receptorului (Screens/HdsAccesSsh.py, Setari > Retea & Conexiuni > Parola receptorului) si pentru
-# pagina web /ssh-access (Plugins/Extensions/HdsWebControl/acces_ssh_web.py).
+# HdsAccesSsh.py: receiver login via FTP (vsftpd), SSH, SFTP (dropbear) and Telnet, as root. Single logic for the
+# receiver screen (Screens/HdsAccesSsh.py, Settings > Network & Connections > Receiver password) and for the
+# web page /ssh-access (Plugins/Extensions/HdsWebControl/acces_ssh_web.py).
 #
-# In reteaua de acasa nicio parola. Din fabrica, din casa root intra direct (FTP, SSH,
-# SFTP, Telnet); unde un program cere neaparat parola, merge orice parola (si goala, 1234, admin, root, pass): PAM lasa
-# sa treaca orice parola de la adresele din casa. Numai daca omul vrea, isi pune O SINGURA parola (orice text, fara
-# conditii, fara a doua scriere) si bifeaza unde se cere: interfata web, FTP, Telnet si SSH, interfetele modulelor de
-# acces, alte interfete web (Components/HdsParolaLocala.py, alegerea si regulile pe serviciu). Dupa salvare parola nu se
-# mai arata nicaieri: ecranul si pagina spun numai "pusă" / "nepusă". Cat o scrie, omul o vede in clar (tastatura de
-# pe ecran in mod obisnuit, campul text din pagina). Din afara casei parola nu se primeste deloc (SSH numai cu cheia,
-# FTP refuzat, Telnet inchis de hds-telnet-poarta), ca inainte.
+# No password on the home network. From the factory, root enters directly from home (FTP,
+# SSH, SFTP, Telnet); where a program strictly requires a password, any password works (even empty, 1234, admin, root, pass):
+# PAM lets any password pass from home addresses. Only if the user wants, they set A SINGLE password (any text, no
+# conditions, no second entry) and check where required: web interface, FTP, Telnet and SSH, access module interfaces,
+# other web interfaces (Components/HdsParolaLocala.py, choice and rules per service). After saving, the password is not shown
+# anywhere: the screen and page only say "set"/"not set". While typing it, the user sees it in plain text (on-screen
+# keyboard usually, text field on the page). From outside the home, the password is not accepted at all (SSH only with
+# key, FTP refused, Telnet closed by hds-telnet-poarta), as before.
 #
-# Parola lui root: o pune numai /usr/sbin/hds-ssh-parola (pachetul hdsatelit-ssh): la prima pornire una la intamplare
-# (omul nu o vede si nu are nevoie de ea: in casa nu se cere, din afara nu se primeste), apoi cea pusa de om (comanda
-# pune, parola pe stdin). In /etc/shadow intra numai hash-ul; textul sta in /etc/hdsatelit-ssh/parola (0600), de unde
-# se scrie parola modulelor de acces si cu care verifica interfata web; nu se arata nicaieri.
-# FTP: serverul (vsftpd, portul 21, numai IPv4) e in imagine de la pachetul vsftpd; ecranul vorbeste de FTP numai cat
-# ceva asculta pe portul 21 (/proc/net/tcp).
+# Root's password: only /usr/sbin/hds-ssh-parola (hdsatelit-ssh package) sets it: at first boot a random one (the user doesn't see
+# it and doesn't need it: it's not requested at home, not accepted from outside), then the one set by the user (set command,
+# password on stdin). Only the hash enters /etc/shadow; the text stays in /etc/hdsatelit-ssh/parola (0600), from where the access
+# module password is written and with which the web interface verifies; it is not shown anywhere. FTP:
+# the server (vsftpd, port 21, only IPv4) is in the image from the vsftpd package; the screen talks about FTP only while something
+# is listening on port 21 (/proc/net/tcp).
 #
-# Cheile: /home/root/.ssh/authorized_keys (dosarul 0700, fisierul 0600, scris atomic). Se primesc numai chei publice
-# intregi, fara optiuni in fata: ssh-ed25519, ssh-rsa de cel putin MIN_BITI_RSA biti, ecdsa-sha2-nistp256/384/521 si
-# cheile fizice sk-*; blobul base64 se desface si tipul dinauntru trebuie sa fie cel scris in fata. Se primesc si
-# blocurile „---- BEGIN SSH2 PUBLIC KEY ----” (PuTTYgen). O cheie privata lipita din greseala e refuzata cu un mesaj
-# anume si nu se pastreaza nicaieri. Randurile pe care nu le intelegem (chei cu optiuni puse de mana prin ssh,
-# comentarii) raman in fisier neatinse. Amprenta e cea a lui ssh-keygen -l: SHA256, base64 fara „=”.
-# Pe stick: dosarul hdsatelit/ssh (literele mari sau mici nu conteaza) de pe orice montare din /media, /run/media,
-# /autofs sau /mnt, cu authorized_keys si fisiere *.pub; citite numai la cerere.
+# Keys: /home/root/.ssh/authorized_keys (0700 folder, 0600 file, written atomically). Only full public keys are accepted,
+# without options in front: ssh-ed25519, ssh-rsa of at least MIN_BITI_RSA bits, ecdsa-sha2-nistp256/384/521 and physical
+# sk-* keys; the base64 blob is unpacked and the type inside must be the one written in front. "---- BEGIN SSH2
+# PUBLIC KEY ----" blocks are also accepted (PuTTYgen). A private key pasted by mistake is refused with a specific
+# message and is not kept anywhere. Lines we don't understand (keys with options added manually via ssh, comments)
+# remain in the file untouched. The fingerprint is that of ssh-keygen -l: SHA256, base64 without "=".
+# On stick: hdsatelit/ssh folder (uppercase or lowercase doesn't matter) on any mount from /media, /run/media,
+# /autofs or /mnt, with authorized_keys and *.pub files; read only on request.
 #
-# Rescrierea lui authorized_keys (adaugare, stergere) lucreaza pe octeti: randurile pe care nu le atingem raman octet cu
-# octet, oricat de lungi si in orice codare. Un fisier mai mare decat MAX_FISIER_CHEI nu se rescrie deloc (mesaj, nu
-# taiere).
+# Rewriting authorized_keys (adding, deleting) works on bytes: lines we don't touch remain byte by byte, regardless
+# of length and encoding. A file larger than MAX_FISIER_CHEI is not rewritten at all (message, no
+# truncation).
 #
-# FIRUL: stare() citeste cateva fisiere mici (merge pe firul enigma2); cheile se desfac din nou numai cand
-# authorized_keys s-a schimbat (inode, marime, ora). Tot ce scrie sau porneste un program (parola, bifele, cheile,
-# stickul) merge prin LUCRARI: un singur fir deodata, comun televizorului si paginii web, iar ecranul si pagina citesc
-# rezultatul din stare(). Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC schimba RADACINA,
-# PROGRAM_PAROLA si INTERPRET.
+# THREAD: status() reads a few small files (runs on thread enigma2); keys are unpacked again only when
+# authorized_keys has changed (inode, size, time). Everything that writes or starts a program (password, checkboxes,
+# keys, stick) goes through JOBS: one thread at a time, common to the TV and web page, and the screen and page
+# read the result from status(). The file imports nothing from enigma2 on load: PC tests change ROOT,
+# PROGRAM_PAROLA and INTERPRET.
 
 import base64
 import binascii
@@ -51,17 +51,17 @@ import subprocess
 import threading
 import time
 
-# probele de pe PC: radacina in care se lucreaza (pe receptor goala), programul parolei si interpretorul lui (pe PC,
-# sh-ul lui Git)
+# PC tests: root directory where work is done (empty on receiver), password program, and its interpreter (on
+# PC, Git's sh)
 RADACINA = ""
 PROGRAM_PAROLA = "/usr/sbin/hds-ssh-parola"
 INTERPRET = ()
 
 CALE_PAROLA = "/etc/hdsatelit-ssh/parola"
-# hash-ul pus odata cu textul clar (hds-ssh-parola): textul se arata numai cat /etc/shadow il are
+# the hash set along with the plain text (hds-ssh-parola): text is shown only as long as /etc/shadow has it
 CALE_HASH = "/etc/hdsatelit-ssh/hash"
 CALE_SEMN = "/etc/hdsatelit-ssh/facuta"
-# semnul lasat de hds-ssh-parola cand parola de la prima pornire nu s-a putut face (sters la prima reusita)
+# the mark left by hds-ssh-parola when the first-boot password could not be set (deleted on first success)
 CALE_EROARE = "/etc/hdsatelit-ssh/eroare"
 CALE_SHADOW = "/etc/shadow"
 CALE_SSH = "/home/root/.ssh"
@@ -77,18 +77,18 @@ CALE_FTP = "/usr/sbin/vsftpd"
 CALE_FTP_CONF = "/etc/vsftpd.conf"
 CALE_PAM_FTP = "/etc/pam.d/vsftpd"
 CALE_RETELE = "/etc/security/hds-ssh-retele-locale.conf"
-# soclurile TCP IPv4 ale nucleului: FTP merge cand ceva asculta pe portul 21 (0015, starea 0A)
+# kernel IPv4 TCP sockets: FTP works when something is listening on port 21 (0015, state 0A)
 CALE_TCP = "/proc/net/tcp"
 PORT_FTP = 21
 
-# dosarul cheilor de pe stick, din radacina montarii
+# key folder on the USB stick, from the mount root
 DOSAR_STICK = ("hdsatelit", "ssh")
-# unde se cauta montarile stickurilor si discurilor
+# where USB stick and disk mounts are searched
 LOCURI_MONTARE = ("/media/", "/run/media/", "/autofs/", "/mnt/")
 FS_FARA_DISC = ("tmpfs", "ramfs", "devtmpfs", "proc", "sysfs", "overlay", "squashfs", "nfs", "nfs4", "cifs", "smb3")
 
-# adresele din reteaua de acasa (IPv4 private, legatura locala, bucla; IPv6 legatura locala si unica locala; IPv4 prin
-# socluri IPv6), pentru intrarea fara parola din casa (Components/HdsParolaLocala.py)
+# home network addresses (private IPv4, link-local, loopback; IPv6 link-local and unique local; IPv4 via IPv6
+# sockets), for passwordless entry from home (Components/HdsParolaLocala.py)
 RETELE_LOCALE = (
 	"127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16",
 	"::1", "fe80::/10", "fc00::/7",
@@ -96,7 +96,7 @@ RETELE_LOCALE = (
 	"::ffff:169.254.0.0/112",
 )
 
-# tipurile primite si numele lor pe ecran
+# received types and their names on the screen
 TIPURI = {
 	"ssh-ed25519": "Ed25519",
 	"ssh-rsa": "RSA",
@@ -111,20 +111,20 @@ MIN_BITI_RSA = 2048
 MAX_CHEI = 50
 MAX_RAND = 16384
 MAX_TEXT = 65536
-# authorized_keys mai mare nu se rescrie (adaugarea si stergerea refuza cu un mesaj)
+# larger authorized_keys is not rewritten (adding and deleting refuse with a message)
 MAX_FISIER_CHEI = 1048576
 MAX_COMENTARIU = 80
-# comentariul cheii in randul listei si in intrebarea de stergere (amprenta sa ramana in rand si la litere 130 %)
+# key comment in the list row and in the delete prompt (fingerprint should remain in the row even at 130% font size)
 MAX_COMENTARIU_RAND = 16
 MAX_FISIERE_STICK = 20
 MAX_FISIER_STICK = 65536
-# cat asteapta cel mult programul parolei (openssl rand asteapta generatorul nucleului numai la pornire)
+# how long the password program waits at most (openssl rand waits for the kernel generator only at startup)
 TIMP_PROGRAM_S = 60
-# parola pusa de om: orice text pe un rand (Components/HdsParolaLocala.MAX_PAROLA; fara 4-64 de semne)
+# user-set password: any text on a line (Components/HdsParolaLocala.MAX_PAROLA; excluding 4-64 signs)
 MAX_PAROLA = 256
 
 _B64 = re.compile(r"^[A-Za-z0-9+/]+={0,2}$")
-# „nullok” (nu „nullok_secure”, pe care pam_unix 1.7.1 nu-l cunoaste) pe randul pam_unix din common-auth
+# "nullok" (not "nullok_secure", which pam_unix 1.7.1 does not recognize) on the pam_unix line in common-auth
 _NULLOK = re.compile(r"^\s*auth\s.*\bpam_unix\.so\b.*\bnullok\b", re.M)
 
 
@@ -141,7 +141,7 @@ def _cale(cale):
 
 
 def _citeste(cale, maxim=MAX_TEXT):
-	"""Textul unui fisier (UTF-8, cel mult `maxim` octeti) sau None daca lipseste sau nu se poate citi."""
+	"""Text of a file (UTF-8, at most `maxim` bytes) or None if missing or unreadable."""
 	try:
 		with open(_cale(cale), "rb") as f:
 			date = f.read(maxim + 1)
@@ -151,7 +151,7 @@ def _citeste(cale, maxim=MAX_TEXT):
 
 
 def _citesteOcteti(cale, maxim):
-	"""(octetii fisierului, prea_mare): (b"", False) daca lipseste; cu prea_mare adevarat octetii nu se dau."""
+	"""(file bytes, prea_mare): (b"", False) if missing; with prea_mare true, bytes are not provided."""
 	try:
 		with open(_cale(cale), "rb") as f:
 			date = f.read(maxim + 1)
@@ -163,9 +163,9 @@ def _citesteOcteti(cale, maxim):
 
 
 def _scrieAtomic(cale, date, mod):
-	"""Scrie `date` (text sau octeti) intr-un fisier temporar din acelasi dosar, fsync, apoi il pune peste `cale`
-	(os.replace): la o cadere de curent ramane fisierul vechi sau cel nou, niciodata unul taiat. O_BINARY: pe PC (probele)
-	os.open scrie altfel in mod text si ar pune CRLF."""
+	"""Writes `date` (text or bytes) to a temporary file in the same folder, fsync, then replaces `cale` (os.replace):
+	during a power failure, either the old or the new file remains, never a truncated one. O_BINARY: on PC (tests) os.open
+	writes differently in text mode and would add CRLF."""
 	if not isinstance(date, bytes):
 		date = date.encode("utf-8")
 	tinta = _cale(cale)
@@ -180,16 +180,16 @@ def _scrieAtomic(cale, date, mod):
 	os.replace(tmp, tinta)
 
 
-# ---------------------------------------------------------------- cheile
+# ---------------------------------------------------------------- keys
 
 
 def amprenta(blob):
-	"""Amprenta SHA256 a cheii, ca in ssh-keygen -l (base64 fara „=”)."""
+	"""SHA256 fingerprint of the key, as in ssh-keygen -l (base64 without "=")."""
 	return "SHA256:" + base64.b64encode(hashlib.sha256(blob).digest()).decode("ascii").rstrip("=")
 
 
 def _sir(date, poz):
-	"""Un sir SSH (lungime pe 4 octeti, apoi octetii) de la `poz`: (octetii, pozitia de dupa)."""
+	"""An SSH string (4-byte length, then bytes) from `poz`: (bytes, position after)."""
 	if poz + 4 > len(date):
 		raise ValueError("scurt")
 	n = struct.unpack(">I", date[poz:poz + 4])[0]
@@ -200,8 +200,8 @@ def _sir(date, poz):
 
 
 def analizeazaBlob(tip, blob):
-	"""Numarul de biti al cheii dintr-un blob, daca blobul e o cheie publica intreaga de tipul `tip`; altfel ValueError
-	cu motivul pe intelesul omului."""
+	"""Bit count of the key from a blob, if the blob is a full public key of type `tip`; otherwise ValueError
+	with a human-readable reason."""
 	stricata = _("Cheia e stricată (textul de după tip nu e o cheie întreagă).")
 	try:
 		interior, poz = _sir(blob, 0)
@@ -244,7 +244,7 @@ def analizeazaBlob(tip, blob):
 
 
 def _comentariu(text):
-	"""Comentariul cheii, numai cu semne tiparibile, scurtat la MAX_COMENTARIU."""
+	"""Key comment, only with printable characters, shortened to MAX_COMENTARIU."""
 	curat = "".join(c if (c.isprintable() and c not in "\r\n\t") else " " for c in text)
 	curat = " ".join(curat.split())
 	return curat[:MAX_COMENTARIU]
@@ -261,9 +261,9 @@ def _desfaCheie(tip, b64):
 
 
 def analizeazaRand(rand, cuOptiuni=False):
-	"""Cheia dintr-un rand de authorized_keys, ca dictionar (tip, nume_tip, blob, b64, biti, comentariu, amprenta,
-	optiuni), sau ValueError cu motivul. Fara `cuOptiuni`, tipul trebuie sa fie primul cuvant (ce se adauga de pe
-	ecran, din web sau de pe stick); cu el, primul cuvant care e un tip cunoscut (randurile existente, puse de mana)."""
+	"""Key from a authorized_keys row, as a dictionary (type, nume_tip, blob, b64, bits, comment, fingerprint,
+	options), or ValueError with the reason. Without `cuOptiuni`, the type must be the first word (added
+	from screen, web, or stick); with it, the first word that is a known type (existing rows, manually added)."""
 	rand = rand.strip()
 	if len(rand) > MAX_RAND:
 		raise ValueError(_("Rândul e prea lung pentru o cheie publică."))
@@ -304,9 +304,9 @@ def _esteCheiePrivata(text):
 
 
 def randuriDinText(text):
-	"""Randurile de cheie dintr-un text lipit sau dintr-un fisier: blocurile SSH2 (RFC 4716, PuTTYgen) se fac un rand
-	„tip base64 comentariu”; randurile goale si comentariile (#) se sar. Intoarce lista de (rand, None) sau
-	(textul scurt, motiv) pentru ce nu se poate citi."""
+	"""Key rows from pasted text or a file: SSH2 blocks (RFC 4716, PuTTYgen) become a "type base64
+	comment" row; empty lines and comments (#) are skipped. Returns a list of (row, None) or
+	(short text, reason) for what cannot be read."""
 	rez = []
 	linii = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
 	i = 0
@@ -352,13 +352,13 @@ def randuriDinText(text):
 	return rez
 
 
-# ultima citire a lui authorized_keys: (calea, inode, marimea, ora in ns) si rezultatul; stare() o cere la fiecare
-# secunda cat ecranul e deschis, iar desfacerea a 50 de chei ar lua zeci de ms pe receptor
+# last read of authorized_keys: (path, inode, size, time in ns) and the result; stare() requests it every second
+# while the screen is open, and decoding 50 keys would take tens of ms on the receiver
 _CHEI_CITITE = {"semn": None, "rez": ([], 0)}
 
 
 def citesteChei():
-	"""(cheile intelese din authorized_keys, numarul randurilor neintelese)."""
+	"""(keys understood from authorized_keys, number of misunderstood rows)."""
 	cale = _cale(CALE_CHEI)
 	try:
 		st = os.stat(cale)
@@ -385,8 +385,8 @@ def citesteChei():
 
 
 def _randuriChei():
-	"""Randurile lui authorized_keys ca octeti, fara sfarsitul de rand (un „\\r” ramane al randului), sau None daca
-	fisierul e mai mare decat MAX_FISIER_CHEI."""
+	"""authorized_keys rows as bytes, without line endings (a "\\r" remains part of the row), or None if the
+	file is larger than MAX_FISIER_CHEI."""
 	date, prea_mare = _citesteOcteti(CALE_CHEI, MAX_FISIER_CHEI)
 	if prea_mare:
 		return None
@@ -397,7 +397,7 @@ def _randuriChei():
 
 
 def _cheieDinOcteti(rand):
-	"""Cheia dintr-un rand existent (octeti, orice codare in comentariu) sau None."""
+	"""Key from an existing row (bytes, any encoding in comment) or None."""
 	try:
 		return analizeazaRand(rand.decode("utf-8", "replace"), cuOptiuni=True)
 	except ValueError:
@@ -416,14 +416,14 @@ def _pregatesteDosar():
 
 
 def _scrieChei(randuri):
-	"""Scrie randurile (octeti, fara sfarsit de rand) in authorized_keys."""
+	"""Writes rows (bytes, no line ending) to authorized_keys."""
 	_pregatesteDosar()
 	_scrieAtomic(CALE_CHEI, b"".join(r + b"\n" for r in randuri), 0o600)
 
 
 def adaugaChei(text, sursa=""):
-	"""Adauga cheile din `text` (lipit in web, citit de pe stick). Intoarce (reusit, mesaj, detalii); detaliile au
-	listele „adaugate”, „deja” (amprentele) si „respinse” (rand scurt, motiv)."""
+	"""Adds keys from `text` (pasted in web, read from stick). Returns (success, message, details); details contain
+	"added", "already" (fingerprints), and "rejected" (short row, reason) lists."""
 	detalii = {"adaugate": [], "deja": [], "respinse": []}
 	if not text or not text.strip():
 		return False, _("Nu ai dat nicio cheie."), detalii
@@ -473,7 +473,7 @@ def adaugaChei(text, sursa=""):
 
 
 def stergeCheie(amprenta_cheii):
-	"""Scoate din authorized_keys randul (sau randurile) cu amprenta data; celelalte raman octet cu octet."""
+	"""Removes the row(s) with the given fingerprint from authorized_keys; others remain byte-for-byte."""
 	vechi = _randuriChei()
 	if vechi is None:
 		return False, _textPreaMare()
@@ -491,7 +491,7 @@ def stergeCheie(amprenta_cheii):
 	return True, _("Cheia a fost ștearsă. Calculatorul cu această cheie intră de acum numai cu parola.")
 
 
-# ---------------------------------------------------------------- stickul
+# ---------------------------------------------------------------- stick
 
 
 def _montari():
@@ -505,7 +505,7 @@ def _montari():
 
 
 def _intrareFaraMajuscule(dosar, nume):
-	"""Calea intrarii `nume` din `dosar`, cu literele mari sau mici oricum (stickurile FAT si ext4 deopotriva)."""
+	"""Path of entry `nume` in `dosar`, case-insensitive (FAT and ext4 sticks alike)."""
 	try:
 		for intrare in os.listdir(dosar):
 			if intrare.lower() == nume:
@@ -516,7 +516,7 @@ def _intrareFaraMajuscule(dosar, nume):
 
 
 def dosareStick():
-	"""Dosarele hdsatelit/ssh gasite pe montarile stickurilor si discurilor."""
+	"""hdsatelit/ssh folders found on USB stick and disk mounts."""
 	gasite = []
 	for punct, fel in _montari():
 		if fel in FS_FARA_DISC or not any(punct.startswith(loc) for loc in LOCURI_MONTARE):
@@ -530,7 +530,7 @@ def dosareStick():
 
 
 def fisiereStick():
-	"""(calea, textul) pentru authorized_keys si *.pub din dosarele hdsatelit/ssh, cel mult MAX_FISIERE_STICK."""
+	"""(path, text) for authorized_keys and *.pub from hdsatelit/ssh folders, at most MAX_FISIERE_STICK."""
 	rez = []
 	for dosar in dosareStick():
 		try:
@@ -569,7 +569,7 @@ def adaugaDePeStick():
 
 
 def felParola():
-	"""Felul parolei lui root din /etc/shadow, fara hash: pusa | blocata | goala | lipsa."""
+	"""Status of root's password in /etc/shadow, excluding hash: set | locked | empty | missing."""
 	text = _citeste(CALE_SHADOW)
 	if text is None:
 		return "lipsa"
@@ -586,7 +586,7 @@ def felParola():
 
 
 def _hashRoot():
-	"""Campul parolei lui root din /etc/shadow (hash-ul), numai pentru potrivirea cu CALE_HASH; "" daca lipseste."""
+	"""Root's password field in /etc/shadow (the hash), only for matching with CALE_HASH; "" if missing."""
 	for linie in (_citeste(CALE_SHADOW) or "").splitlines():
 		parti = linie.split(":")
 		if parti[0] == "root" and len(parti) > 1:
@@ -595,8 +595,8 @@ def _hashRoot():
 
 
 def parolaAlta():
-	"""True cand textul clar e pe receptor, dar /etc/shadow nu mai are hash-ul pus odata cu el (parola schimbata pe
-	alta cale, de pilda cu passwd). Fara fisierul hash (receptoarele de dinainte), textul se crede."""
+	"""True when plain text is on the receiver, but /etc/shadow no longer has the hash set along with it (password changed
+	via another path, e.g., passwd). Without the hash file (older receivers), the text is trusted."""
 	if not os.path.isfile(_cale(CALE_PAROLA)):
 		return False
 	tinut = _citeste(CALE_HASH, 512)
@@ -606,8 +606,8 @@ def parolaAlta():
 
 
 def _programParola(comanda, intrare=None):
-	"""Porneste hds-ssh-parola cu `comanda` (si `intrare` pe stdin, niciodata in linia de comanda): (codul de iesire,
-	ultimul rand de eroare); codul -1 cand programul lipseste, n-a terminat la timp sau nu a pornit."""
+	"""Starts hds-ssh-parola with `comanda` (and `intrare` on stdin, never in the command line): (exit code, last
+	error line); code -1 when the program is missing, did not finish in time, or did not start."""
 	if not os.access(PROGRAM_PAROLA, os.X_OK):
 		return -1, _("Lipsește programul care face parola (hds-ssh-parola).")
 	mediu = dict(os.environ)
@@ -627,7 +627,7 @@ def _programParola(comanda, intrare=None):
 
 
 def ftpPornit():
-	"""True cand ceva asculta pe portul FTP (21) pe IPv4: serverul FTP al imaginii merge."""
+	"""True when something is listening on the FTP port (21) on IPv4: the image's FTP server is running."""
 	cauta = ":%04X" % PORT_FTP
 	for linie in (_citeste(CALE_TCP, 262144) or "").splitlines()[1:]:
 		parti = linie.split()
@@ -637,12 +637,12 @@ def ftpPornit():
 
 
 def nullokInPam():
-	"""True daca common-auth lasa pam_unix sa primeasca o parola goala (nullok)."""
+	"""True if common-auth allows pam_unix to accept an empty password (nullok)."""
 	return bool(_NULLOK.search(_citeste(CALE_COMMON_AUTH) or ""))
 
 
 def dropbearFaraDovada():
-	"""True daca dropbear e pornit cu -B (logare fara nicio dovada pentru conturile cu parola goala)."""
+	"""True if dropbear is started with -B (login without any proof for accounts with empty password)."""
 	text = _citeste(CALE_DROPBEAR) or ""
 	for linie in text.splitlines():
 		if linie.startswith("DROPBEAR_EXTRA_ARGS="):
@@ -652,12 +652,12 @@ def dropbearFaraDovada():
 	return False
 
 
-# ---------------------------------------------------------------- lucrarile (un fir deodata)
+# ---------------------------------------------------------------- tasks (one thread at a time)
 
 
 class Lucrari(object):
-	"""Ruleaza cate o lucrare (functie care intoarce (reusit, mesaj, ...)) pe un fir separat. `sincron` o ruleaza pe
-	loc (probele de pe PC)."""
+	"""Runs one job (function that returns (success, message, ...)) on a separate thread. `sincron` runs it
+	immediately (PC tests)."""
 
 	def __init__(self):
 		self._lacat = threading.Lock()
@@ -667,7 +667,7 @@ class Lucrari(object):
 		self.sincron = False
 
 	def porneste(self, nume, functie, *argumente):
-		"""Numarul lucrarii pornite, sau None daca merge deja una."""
+		"""Number of the started job, or None if one is already running."""
 		with self._lacat:
 			if self._curenta is not None:
 				return None
@@ -702,7 +702,7 @@ class Lucrari(object):
 
 LUCRARI = Lucrari()
 
-# numele lucrarilor si functiile lor, aceleasi pe televizor si in web
+# job names and their functions, same on TV and web
 LUCRARE_PUNE = "pune-parola"
 LUCRARE_STERGE_PAROLA = "sterge-parola"
 LUCRARE_UNDE = "unde"
@@ -717,13 +717,13 @@ def _parolaLocala():
 
 
 def motivParola(text):
-	"""De ce nu se poate pune textul ca parola, sau "": orice text merge (si "123"), numai gol si randul nou nu."""
+	"""Why text cannot be set as a password, or "": any text works (even "123"), only empty and newline do not."""
 	return _parolaLocala().motivParola(text)
 
 
 def textRegula(pornit):
-	"""Regula SSH (si Telnet) pentru copia setarilor (Components/HdsCopieSetari.py): pornit = fara parola din casa.
-	Acelasi text ca HdsParolaLocala.aplicaReguli."""
+	"""SSH (and Telnet) rule for settings copy (Components/HdsCopieSetari.py): enabled = passwordless from home.
+	Same text as HdsParolaLocala.aplicaReguli."""
 	return _parolaLocala().textRegula(bool(pornit), "SSH, SFTP si Telnet")
 
 
@@ -762,11 +762,11 @@ def textLucrare(nume):
 	}.get(nume, _("Se lucrează..."))
 
 
-# ---------------------------------------------------------------- starea si textele
+# ---------------------------------------------------------------- status and texts
 
 
 def stare():
-	"""Tot ce arata ecranul si pagina web, fara parola si fara hash."""
+	"""Everything the screen and web page show, without password and without hash."""
 	chei, alte = citesteChei()
 	P = _parolaLocala()
 	a = P.alegere()
@@ -787,12 +787,12 @@ def stare():
 
 
 def _goalaDeschisa(s):
-	"""root fara parola si ceva care o primeste: dropbear -B sau nullok in common-auth."""
+	"""root without password and something that accepts it: dropbear -B or nullok in common-auth."""
 	return s["fel_parola"] == "goala" and bool(s.get("fara_dovada") or s.get("nullok"))
 
 
 def textParola(s):
-	"""Textul de sub parola: unde se cere acum (Components/HdsParolaLocala.textStare)."""
+	"""Text below the password: where it is currently requested (Components/HdsParolaLocala.textStare)."""
 	return _parolaLocala().textStare()
 
 
@@ -801,8 +801,8 @@ def textParolaScurt(s):
 
 
 def textAlarme(s):
-	"""Starile neobisnuite ale fisierelor de setari (root fara parola primita de PAM, dropbear cu -B). Intrarea fara
-	parola din casa nu e alarma: asa vine din fabrica (din afara casei se intra numai cu cheia)."""
+	"""Unusual settings file states (root without password accepted by PAM, dropbear with -B). Passwordless entry from home is
+	not an alarm: that's how it comes from the factory (from outside the home, entry is only with a key)."""
 	alarme = []
 	if _goalaDeschisa(s):
 		alarme.append(_("Atenție: root nu are parolă și oricine din rețea intră pe receptor."))
@@ -812,17 +812,17 @@ def textAlarme(s):
 
 
 def textEticheta(s):
-	"""Randul de deasupra parolei."""
+	"""The row above the password."""
 	return _("Parola din rețeaua de acasă: una singură, pentru tot, numai dacă vrei")
 
 
 def textUnde(serviciu):
-	"""Numele unui loc de bifat (Components/HdsParolaLocala.TXT_SERVICII)."""
+	"""Name of a checkbox (Components/HdsParolaLocala.TXT_SERVICII)."""
 	return _(dict(_parolaLocala().TXT_SERVICII).get(serviciu, serviciu))
 
 
 def textChei(s):
-	"""Randul cu numarul cheilor, acelasi pe televizor si in web."""
+	"""Row with the number of keys, same on TV and web."""
 	n = len(s["chei"])
 	if n:
 		return _("Chei SSH pe receptor: %d. Calculatoarele cu aceste chei intră fără parolă.") % n
@@ -830,8 +830,8 @@ def textChei(s):
 
 
 def textCum(adresa, ftp=False):
-	"""Randul cu felul de conectare: FTP si SFTP la adresa receptorului (cand merge FTP) si comanda SSH; utilizatorul e
-	root, iar in casa, fara parola pusa, orice parola merge (si goala)."""
+	"""Connection type row: FTP and SFTP at the receiver address (when FTP works) and SSH command; user is root, and at
+	home, without a password set, any password works (including empty)."""
 	if not adresa:
 		return _("Adresa receptorului în rețea nu e cunoscută.")
 	if ftp:
@@ -840,8 +840,8 @@ def textCum(adresa, ftp=False):
 
 
 def _comentariuScurt(c):
-	"""Comentariul cheii de cel mult MAX_COMENTARIU_RAND semne; unul mai lung pastreaza inceputul si sfarsitul (acolo
-	sunt de obicei numele calculatorului si ce deosebeste doua chei), cu „…” intre ele."""
+	"""Key comment of at most MAX_COMENTARIU_RAND characters; a longer one keeps the beginning and end (usually
+	the computer name and what distinguishes two keys), with "..." in between."""
 	comentariu = c.get("comentariu") or ""
 	if len(comentariu) > MAX_COMENTARIU_RAND:
 		sfarsit = MAX_COMENTARIU_RAND // 2
@@ -850,12 +850,12 @@ def _comentariuScurt(c):
 
 
 def _amprentaScurta(c):
-	"""Inceputul amprentei: „SHA256:” si 8 semne."""
+	"""Fingerprint start: "SHA256:" and 8 characters."""
 	return c["amprenta"][:15] + "…"
 
 
 def numeCheie(c):
-	"""Cheia in cateva cuvinte: tipul (cu bitii la RSA) si comentariul scurtat, ori inceputul amprentei."""
+	"""Key in a few words: type (with bits for RSA) and shortened comment, or fingerprint start."""
 	nume = "%s %d" % (c["nume_tip"], c["biti"]) if c["nume_tip"] == "RSA" else c["nume_tip"]
 	comentariu = _comentariuScurt(c)
 	if comentariu:
@@ -864,7 +864,7 @@ def numeCheie(c):
 
 
 def textCheie(c):
-	"""O cheie pe un rand: tipul, bitii, comentariul scurtat si inceputul amprentei."""
+	"""One key per line: type, bits, shortened comment, and fingerprint start."""
 	nume = "%s %d" % (c["nume_tip"], c["biti"]) if c["nume_tip"] == "RSA" else c["nume_tip"]
 	parti = [nume]
 	comentariu = _comentariuScurt(c)
@@ -875,7 +875,7 @@ def textCheie(c):
 
 
 def adresaLocala():
-	"""Adresa IPv4 a receptorului in retea (a interfetei cu ruta implicita), fara sa trimita nimic, sau „”."""
+	"""Receiver IPv4 address on the network (of the interface with the default route), without sending anything, or ""."""
 	import socket
 	s = None
 	try:
@@ -890,9 +890,9 @@ def adresaLocala():
 
 
 def paginiBrute(cu_text=True):
-	"""(titlu, cale, text) pentru "Text brut": setarile lui dropbear si ale PAM, cele ale serverului FTP (cand e in
-	imagine), retelele de acasa, regula optiunii, cheile si jurnalul. Niciodata /etc/shadow, fisierul parolei sau
-	hash-ul ei. Fara `cu_text` numai titlurile si caile (lista din pagina web)."""
+	"""(title, path, text) for "Raw text": dropbear and PAM settings, FTP server settings (when in the
+	image), home networks, option rule, keys, and log. Never /etc/shadow, the password file, or its hash.
+	Without `cu_text` only titles and paths (list from the web page)."""
 	pagini = []
 	for titlu, cale in (
 			(_("Pornirea serverului SSH"), CALE_DROPBEAR),

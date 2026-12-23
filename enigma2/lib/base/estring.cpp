@@ -407,17 +407,46 @@ static bool iso6937Transponder(int tsidonid, bool found)
 	return iso6937Transponders.count(tsidonid) > 0;
 }
 
+// Validate the whole field. ASCII alone cannot identify the encoding.
+static bool validUtf8(const unsigned char *data, size_t len, bool requireMultibyte)
+{
+	bool multibyte = false;
+	for (size_t i = 0; i < len; )
+	{
+		const unsigned char lead = data[i++];
+		if (lead < 0x80)
+			continue;
+		if (lead < 0xc2 || lead > 0xf4)
+			return false;
+		const size_t tails = lead < 0xe0 ? 1 : lead < 0xf0 ? 2 : 3;
+		if (len - i < tails)
+			return false;
+		// Exclude overlong sequences, surrogates and values above U+10FFFF.
+		if ((lead == 0xe0 && data[i] < 0xa0) || (lead == 0xed && data[i] >= 0xa0) ||
+			(lead == 0xf0 && data[i] < 0x90) || (lead == 0xf4 && data[i] >= 0x90))
+			return false;
+		for (size_t j = 0; j < tails; ++j)
+			if ((data[i++] & 0xc0) != 0x80)
+				return false;
+		multibyte = true;
+	}
+	return multibyte || !requireMultibyte;
+}
+
 std::string convertDVBUTF8(const unsigned char *data, int len, int table, int tsidonid)
 {
-	if (!len)
+	if (len <= 0)
 		return "";
 
 	int i=0, t=0;
 
+	const int languageTable = table;
 	if ( tsidonid )
 		encodingHandler.getTransponderDefaultMapping(tsidonid, table);
 
-	switch(data[0])
+	const int selector = (table & eDVBTextEncodingHandler::NO_ENCODING_ID) ? -1 : data[0];
+	table &= ~eDVBTextEncodingHandler::NO_ENCODING_ID;
+	switch (selector)
 	{
 		case 1 ... 11:
 			table=data[i++]+4;
@@ -425,6 +454,8 @@ std::string convertDVBUTF8(const unsigned char *data, int len, int table, int ts
 			break;
 		case 0x10:
 		{
+			if (len < 3)
+				return "";
 			int n=(data[++i]<<8);
 			n |= (data[++i]);
 //			eDebug("(0x10)text encoded in ISO-8859-%d",n);
@@ -467,10 +498,23 @@ std::string convertDVBUTF8(const unsigned char *data, int len, int table, int ts
 			break;
 	}
 
+	const bool configuredUtf8 = table == eDVBTextEncodingHandler::UTF8_ENCODING;
+	if (i == 0 && configuredUtf8)
+	{
+		if (validUtf8(data, len, false))
+			return std::string(reinterpret_cast<const char *>(data), len);
+		// Other services on the same transport may still send legacy text.
+		table = languageTable & ~eDVBTextEncodingHandler::NO_ENCODING_ID;
+		if (table == eDVBTextEncodingHandler::UTF8_ENCODING)
+			table = 1;
+	}
+
 	bool useTwoCharMapping = !table || (tsidonid && encodingHandler.getTransponderUseTwoCharMapping(tsidonid));
 
-	// fara octetul de selectie si cu rezerva Latin-1: ISO 6937 cand textul (sau un text de mai inainte al aceluiasi
-	// transponder) o arata
+	// Check each unmarked field before using ISO 6937 learned from a different event.
+	if (i == 0 && table == 1 && !useTwoCharMapping && !configuredUtf8 && validUtf8(data, len, true))
+		return std::string(reinterpret_cast<const char *>(data), len);
+
 	if (i == 0 && table == 1 && !useTwoCharMapping && iso6937Transponder(tsidonid, looksLikeIso6937(data, len)))
 	{
 		table = 0;
@@ -659,33 +703,7 @@ std::string convertLatin1UTF8(const std::string &string)
 
 int isUTF8(const std::string &string)
 {
-	unsigned int len=string.size();
-
-	for (unsigned int i=0; i < len; ++i)
-	{
-		if (!(string[i]&0x80)) // normal ASCII
-			continue;
-		if ((string[i] & 0xE0) == 0xC0) // one char following.
-		{
-				// first, length check:
-			if (i+1 >= len)
-				return 0; // certainly NOT utf-8
-			i++;
-			if ((string[i]&0xC0) != 0x80)
-				return 0; // no, not UTF-8.
-		} else if ((string[i] & 0xF0) == 0xE0)
-		{
-			if ((i+1) >= len)
-				return 0;
-			i++;
-			if ((string[i]&0xC0) != 0x80)
-				return 0;
-			i++;
-			if ((string[i]&0xC0) != 0x80)
-				return 0;
-		}
-	}
-	return 1; // can be UTF8 (or pure ASCII, at least no non-UTF-8 8bit characters)
+	return validUtf8(reinterpret_cast<const unsigned char *>(string.data()), string.size(), false);
 }
 
 std::string removeDVBChars(const std::string &s)

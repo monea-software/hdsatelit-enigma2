@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .Screen import Screen
 from Components.ActionMap import ActionMap
 from Components.config import config
@@ -10,12 +10,12 @@ import os
 
 inStandby = None
 
-# comutarea SCART / AUX / ENCODER numai unde driverul are intrarea (pe u57 nu exista: fara rand de eroare in jurnal)
+# SCART / AUX / ENCODER switching only where the driver has the input (on u57 it does not exist: no error row in the log)
 _ARE_AVS = os.path.exists("/proc/stb/avs/0/input")
 
 
 def _standbyTv(functie, *argumente):
-	"""Iesirea HDMI si televizorul (Components/HdsStandbyTv.py); o eroare nu opreste standby-ul."""
+	"""HDMI output and TV (Components/HdsStandbyTv.py); an error does not stop standby."""
 	try:
 		from Components import HdsStandbyTv
 		getattr(HdsStandbyTv, functie)(*argumente)
@@ -23,10 +23,10 @@ def _standbyTv(functie, *argumente):
 		print("[Standby] HdsStandbyTv.%s: %r" % (functie, e))
 
 def stergeStandbyDinCoada():
-	"""HDSatelit 0.7.4: scoate din coada notificarilor cererile de standby inca nedeschise (cerute din web, de un
-	temporizator sau de un plugin cat o fereastra era deschisa pe televizor). Chemata la iesirea din standby, pe orice
-	cale, si de web la trezire: altfel o cerere veche porneste standby-ul mult mai tarziu, cand se inchide fereastra
-	(receptorul de probe SF8008, 11.11.2026: un OK dupa 12 minute). Intoarce cate cereri a scos."""
+	"""HDSatelit 0.7.4: removes from the notification queue standby requests not yet opened (requested from
+	web, by a timer, or by a plugin while a window was open on the TV). Called on exit from standby, by any means,
+	and by web on wake-up: otherwise an old request starts standby much later, when the window closes (test
+	receiver SF8008, 11.11.2026: an OK after 12 minutes). Returns how many requests it removed."""
 	try:
 		from Tools import Notifications
 		vechi = [n for n in Notifications.notifications if n[1] is Standby]
@@ -44,7 +44,7 @@ def stergeStandbyDinCoada():
 class Standby(Screen):
 	def Power(self):
 		print("leave standby")
-		# 0.8.0: motivul trezirii (tasta, web, asistenta, CEC) aflat pe loc, din stiva apelului (HdsStandbyTv.laPower)
+		# 0.8.0: wake-up reason (key, web, assistance, CEC) found on the spot, from the call stack (HdsStandbyTv.laPower)
 		_standbyTv("laPower")
 		self.close(True)
 
@@ -83,7 +83,12 @@ class Standby(Screen):
 				#get currently playing service reference
 				self.prev_running_service = getattr(self.session.nav, "getCurrentlyPlayingServiceOrGroup",
 					self.session.nav.getCurrentlyPlayingServiceReference)()
-				#stop actual played dvb-service
+				# Read the locked transponder before stopping the service. Never delay standby on failure.
+				try:
+					from Components import HdsTunerB
+					HdsTunerB.incearca_proba1()
+				except Exception as e:
+					print("[HdsTunerB] standby: %r" % (e,))
 				self.session.nav.stopService()
 			elif self.session.current_dialog.ALLOW_SUSPEND == Screen.SUSPEND_PAUSES:
 				self.paused_service = self.session.current_dialog
@@ -101,15 +106,15 @@ class Standby(Screen):
 	def __onClose(self):
 		global inStandby
 		inStandby = None
-		# o cerere de standby pusa in coada inainte de standby (o fereastra era deschisa) nu mai porneste dupa trezire
+		# a standby request queued before standby (a window was open) no longer starts after wake-up
 		stergeStandbyDinCoada()
-		# iesirea HDMI pornita inaintea canalului (pornirile se suprapun), dupa inStandby = None (privirea culorilor
-		# HDMI nu mai vede standby-ul); la orice iesire: tasta, web, temporizator
+		# HDMI output turned on before the channel (startups overlap), after inStandby = None (HDMI color
+		# check no longer sees standby); at any exit: key, web, timer
 		_standbyTv("laIesire")
 		if _ARE_AVS:
 			self.avswitch.setInput("ENCODER")
-		# Scoatem mutul dupa pornirea HDMI, inaintea reluarii canalului.
-		# Driverul poate pierde unmute trimis cat iesirea este oprita.
+		# We remove mute after HDMI startup, before channel resumption.
+		# The driver can lose unmute sent while the output is off.
 		self.leaveMute()
 		if self.prev_running_service:
 			self.session.nav.playService(self.prev_running_service)
@@ -121,7 +126,7 @@ class Standby(Screen):
 	def __onFirstExecBegin(self):
 		global inStandby
 		inStandby = self
-		# iesirea HDMI oprita (si CEC catre televizor) dupa ce inStandby e pus, inaintea anuntului catre afisaj
+		# HDMI output off (and CEC to TV) after inStandby is set, before the announcement to the display
 		_standbyTv("laIntrare")
 		self.session.screen["Standby"].boolean = True
 		config.misc.standbyCounter.value += 1
@@ -141,7 +146,7 @@ class StandbySummary(Screen):
 		</widget>
 	</screen>"""
 
-from enigma import quitMainloop, iRecordableService
+from enigma import quitMainloop as _quitMainloop, iRecordableService
 from Screens.MessageBox import MessageBox
 from time import time, sleep
 try:
@@ -152,21 +157,21 @@ from Components.Task import job_manager
 
 inTryQuitMainloop = False
 
-# Importat inaintea meniurilor (mytest.py): aceeasi decizie ca in pagina web.
+# Imported before menus (mytest.py): same decision as in the web page.
 try:
 	from Components import HdsDreamboxRecuperare
 	SystemInfo["HdsDreamboxRecuperare"] = HdsDreamboxRecuperare.stare()["disponibil"]
 except ImportError:
 	SystemInfo["HdsDreamboxRecuperare"] = False
 
-# HDSatelit: numele codurilor de iesire cerute de pluginurile altor imagini (TryQuitMainloop(session, QUIT_RESTART)); aceleasi valori
-# ca in tools/enigma2.sh.in (1 oprire, 2 repornirea receptorului, 3 repornirea interfetei)
+# HDSatelit: names of exit codes requested by other images' plugins (TryQuitMainloop(session, QUIT_RESTART)); same values
+# as in tools/enigma2.sh.in (1 shutdown, 2 receiver reboot, 3 interface reboot)
 QUIT_SHUTDOWN = 1
 QUIT_REBOOT = 2
 QUIT_RESTART = 3
-# restul numelor din alte imagini, cu numerele lor: pluginurile se incarca fara eroare. Scriptul nostru de pornire
-# (tools/enigma2.sh.in) face 1 oprire, 2 repornire, 4 actualizarea afisajului din fata; 5 il ia drept cadere;
-# celelalte coduri pornesc interfata din nou (ca 3)
+# rest of the names from other images, with their numbers: plugins load without error. Our startup script
+# (tools/enigma2.sh.in) does 1 shutdown, 2 reboot, 4 front display update; 5 takes it as a crash; the
+# other codes start the interface again (like 3)
 QUIT_UPGRADE_FP = 4
 QUIT_ERROR_RESTART = 5
 QUIT_DEBUG_RESTART = 6
@@ -177,26 +182,62 @@ QUIT_UPGRADE_PROGRAM = 42
 QUIT_IMAGE_RESTORE = 43
 QUIT_UPGRADE_FRONTPANEL = 44
 QUIT_WOLSHUTDOWN = 45
+IESIRE_CEAS_S = 20          # exit comes after this even if the clock correction did not finish
+_ceasIesire = []            # the timer of that limit, kept until the loop ends
+
+
+def quitMainloop(*args):
+	"""Exit of the interface. While Components/HdsCeas corrects the clock with the access module stopped (FAE16128), the loop
+	lives until the module runs again, at most IESIRE_CEAS_S; otherwise it ends at once."""
+	import sys
+	ceas = sys.modules.get("Components.HdsCeas")
+	facut = []
+
+	def gata():
+		if not facut:
+			facut.append(True)
+			_quitMainloop(*args)
+
+	if ceas is None:
+		gata()
+		return
+	try:
+		ceas.pregatesteOprirea(gata)
+	except Exception as e:
+		print("[Standby] exit during the clock correction: %r" % (e,))
+		gata()
+	if not facut:
+		try:
+			from enigma import eTimer
+			limita = eTimer()
+			limita.callback.append(gata)
+			limita.start(IESIRE_CEAS_S * 1000, True)
+			_ceasIesire.append(limita)
+		except Exception as e:
+			print("[Standby] the limit of the exit: %r" % (e,))
+
+
 quitMainloopCode = 1
-# 0.7.7 (UPD): codul iesirii care a pornit din TryQuitMainloop (close cu True), None pana atunci
+# 0.7.7 (UPD): code of the exit that started from TryQuitMainloop (close with True), None until then
 iesireCeruta = None
-# 0.7.8 (SSO): ora (monotonic) cererii si a lui quitMainloop, pentru pasii iesirii (Components/HdsPaznic.pasIesire)
+iesireSpreRecuperare = False
+# 0.7.8 (SSO): time (monotonic) of the request and of quitMainloop, for exit steps (Components/HdsPaznic.pasIesire)
 iesireCerutaLa = None
 iesireQuitLa = None
 TVinStandby = None
 
-# HDSatelit (0.7.4, LinuxSat 164125 #969426): cat ruleaza opkg (o actualizare din meniu sau o extensie se instaleaza),
-# iesirea enigma2 l-ar opri la jumatate: eConsoleAppContainer ii trimite SIGKILL la distrugere (lib/base/console.cpp),
-# status-ul opkg ramane pe versiunea veche, fisierele raman amestecate si interfata nu mai porneste. Atunci TryQuitMainloop
-# nu iese: spune pe televizor ca asteapta, verifica la PAS_INSTALARE_MS si face ce s-a cerut (oprire, repornire) singur,
-# dupa ce opkg a terminat si nu se inregistreaza nimic. OK sau EXIT renunta. Codul 4 (afisajul din fata) nu asteapta.
-# asteaptaInstalarea: o asemenea fereastra e pe ecran (pagina web a actualizarilor o arata).
+# HDSatelit (0.7.4, LinuxSat 164125 #969426): while opkg is running (a menu update or an extension is installing),
+# enigma2 exit would stop it halfway: eConsoleAppContainer sends it SIGKILL on destruction (lib/base/console.cpp), opkg
+# status remains on the old version, files remain mixed and the interface does not start anymore. Then TryQuitMainloop does
+# not exit: it says on the TV that it is waiting, checks at PAS_INSTALARE_MS and does what was requested (shutdown, reboot)
+# by itself, after opkg has finished and nothing is being recorded. OK or EXIT gives up. Code 4 (front display) does
+# not wait. asteaptaInstalarea: such a window is on screen (update web page shows it).
 PAS_INSTALARE_MS = 2000
 asteaptaInstalarea = False
 
 
 def _instalareInCurs():
-	"""True cat ruleaza opkg sau cat se instaleaza o actualizare (Components/HdsActualizari.instalare_in_curs)"""
+	"""True while opkg is running or while an update is installing (Components/HdsActualizari.instalare_in_curs)"""
 	try:
 		from Components.HdsActualizari import instalare_in_curs
 		return instalare_in_curs()
@@ -216,23 +257,23 @@ def _textInstalare(retvalue):
 		_("OK sau EXIT: renunți.")
 
 
-# HDSatelit 0.7.7 (OSD; e-mailul 6416, Vu+ Solo SE; TODO 15.11 14:22): textul de pe televizor la iesirea interfetei, ca
-# in OE-Alliance (aceeasi clasa, QuitMainloopScreen, cu widgetul „text”, ca temele si pluginurile scrise pentru ea sa-l
-# gaseasca). Inainte TryQuitMainloop iesea pe loc, cu ecranul neschimbat, si omul nu stia ce se intampla. Bucla
-# principala nu mai apuca sa deseneze o fereastra aratata chiar inainte de quitMainloop, deci desenul se cere pe loc
-# (desktop.paint) si se asteapta randarea, cel mult RANDARE_ASTEAPTA_S. La oprire (codul 1) ora desenului merge la
-# Components/HdsStandbyTv.laOprire, care opreste HDMI abia dupa ce textul a stat macar o secunda pe ecran. Cat receptorul
-# e in standby (televizorul si iesirea HDMI sunt deja stinse) nu se arata nimic; codurile 4 (afisajul din fata) si 5
-# (caderea) n-au text. Celelalte coduri pornesc interfata din nou (tools/enigma2.sh.in), deci „Interfața repornește...”.
-# Desenul se cere o data si se asteapta randarea; se cere din nou numai la REPICTARE_S (animatia ferestrelor poate tine
-# desenul cel mult 100 ms dupa o inchidere): cerut la fiecare pas, ar tine coada randarii mereu ocupata si asteptarea ar
-# merge pana la capat. RANDARE_ASTEAPTA_S e numai marginea; iesirea asteapta cat dureaza desenul.
+# HDSatelit 0.7.7 (OSD; e-mail 6416, Vu+ Solo SE; TODO 15.11 14:22): text on the TV at interface exit, as in OE-Alliance
+# (same class, QuitMainloopScreen, with "text" widget, so skins and plugins written for it find it). Before, TryQuitMainloop
+# exited on the spot, with the screen unchanged, and the user did not know what was happening. The main loop no
+# longer gets to draw a window shown just before quitMainloop, so the drawing is requested on the spot (desktop.paint)
+# and rendering is awaited, at most RANDARE_ASTEAPTA_S. On shutdown (code 1) the drawing time goes to
+# Components/HdsStandbyTv.laOprire, which stops HDMI only after the text has stayed at least a second on screen. While the
+# receiver is in standby (TV and HDMI output are already off) nothing is shown; codes 4 (front display) and 5 (crash)
+# have no text. The other codes start the interface again (tools/enigma2.sh.in), so "Interface restarting...". The drawing
+# is requested once and rendering is awaited; requested again only at REPICTARE_S (window animation can keep the drawing at
+# most 100 ms after a close): requested at every step, it would keep the rendering queue always busy and the wait would go
+# to the end. RANDARE_ASTEAPTA_S is only the border; the exit waits as long as the drawing takes.
 RANDARE_ASTEAPTA_S = 1.5
 REPICTARE_S = 0.12
 
 
 def textIesire(cod):
-	"""Textul de pe televizor pentru codul dat lui quitMainloop; "" cand nu se arata nimic."""
+	"""Text on the TV for the code given to quitMainloop; "" when nothing is shown."""
 	if cod == QUIT_SHUTDOWN:
 		return _("Receptorul se oprește...")
 	if cod == QUIT_REBOOT:
@@ -243,7 +284,7 @@ def textIesire(cod):
 
 
 class QuitMainloopScreen(Screen):
-	"""Fereastra pe tot ecranul cu textul iesirii (vezi textIesire). Tema o poate desena dupa numele din OE-Alliance."""
+	"""Full-screen window with the exit text (see textIesire). The skin can draw it by the name from OE-Alliance."""
 	skin = """<screen name="QuitMainloopScreen" position="0,0" size="1920,1080" flags="wfNoBorder" backgroundColor="#000a0e1a" zPosition="120">
 		<widget name="text" position="120,440" size="1680,200" font="Regular;54" halign="center" valign="center" foregroundColor="#00f0f6fc" backgroundColor="#000a0e1a" transparent="1" />
 	</screen>"""
@@ -252,7 +293,7 @@ class QuitMainloopScreen(Screen):
 		Screen.__init__(self, session)
 		try:
 			from Tools.ScaledSkin import scaledSkin
-			self.skin = scaledSkin(QuitMainloopScreen.skin, 1920)   # skinul e scris pe 1920 de pixeli
+			self.skin = scaledSkin(QuitMainloopScreen.skin, 1920)   # skin is written on 1920 pixels
 		except Exception:
 			pass
 		from Components.Label import Label
@@ -260,19 +301,19 @@ class QuitMainloopScreen(Screen):
 
 
 class HdsTextIesire(QuitMainloopScreen):
-	"""Aceeasi fereastra cu skinul nostru, cand QuitMainloopScreen din tema aleasa nu se poate pune."""
+	"""Same window with our skin, when QuitMainloopScreen from the chosen theme cannot be applied."""
 	def __init__(self, session, retvalue=QUIT_SHUTDOWN):
 		QuitMainloopScreen.__init__(self, session, retvalue)
 		self.skinName = ["HdsTextIesire"]
 
 
-_ecranIesire = []     # fereastra tinuta pana la iesire (altfel Python o strica inainte de desen)
+_ecranIesire = []     # window kept until exit (otherwise Python destroys it before drawing)
 
 
 def _deseneazaAcum(desktop):
-	"""Desenul ferestrelor aratate acum, pe loc, si asteptarea randarii (gRC), cel mult RANDARE_ASTEAPTA_S. True cand
-	randarea s-a terminat. paint() poate lasa desenul pentru mai tarziu (animatia ferestrelor tine cel mult 100 ms dupa o
-	inchidere), deci se cere din nou, dar numai la REPICTARE_S."""
+	"""Drawing of windows shown now, on the spot, and waiting for rendering (gRC), at most RANDARE_ASTEAPTA_S. True
+	when rendering is finished. paint() can leave the drawing for later (window animation takes at most 100 ms after a
+	close), so it is requested again, but only at REPICTARE_S."""
 	capat = monotonic() + RANDARE_ASTEAPTA_S
 	urmatorul = 0
 	while True:
@@ -291,8 +332,8 @@ def _deseneazaAcum(desktop):
 
 
 def arataTextIesire(session, cod):
-	"""Textul iesirii pe televizor, desenat pe loc (vezi textIesire). Intoarce ora desenului (monotonic) sau None cand nu
-	s-a aratat nimic. Nu arunca: iesirea nu depinde de el."""
+	"""Exit text on TV, drawn on the spot (see textIesire). Returns the drawing time (monotonic) or None when nothing
+	was shown. Does not throw: exit does not depend on it."""
 	text = textIesire(cod)
 	if not text or inStandby is not None or session is None:
 		return None
@@ -332,8 +373,17 @@ def arataTextIesire(session, cod):
 
 
 class TryQuitMainloop(MessageBox):
-	def __init__(self, session, retvalue=1, timeout=-1, default_yes = True):
-		self.retval=retvalue
+	def __init__(self, session, retvalue=1, timeout=-1, default_yes=True, spreRecuperare=False):
+		# Resolve before recording prompts, installation waits and the watchdog exit mark.
+		if retvalue == QUIT_RESTART:
+			try:
+				from Components.HdsPlatforma import dreamOaspete
+				if dreamOaspete():
+					retvalue = QUIT_REBOOT
+			except ImportError:
+				pass
+		self.retval = retvalue
+		self._spreRecuperare = spreRecuperare
 		self._ceasInstalare = None
 		if retvalue != 4 and _instalareInCurs():
 			if getattr(self, "_hdsRecuperare", None) is not None:
@@ -400,7 +450,7 @@ class TryQuitMainloop(MessageBox):
 		elif event == iRecordableService.evStart:
 			self.stopTimer()
 
-	# HDSatelit: fereastra de asteptare cat ruleaza opkg (vezi PAS_INSTALARE_MS)
+	# HDSatelit: waiting window while opkg is running (see PAS_INSTALARE_MS)
 	def __asteaptaInstalarea(self, session, retvalue):
 		global asteaptaInstalarea
 		self.connected = False
@@ -440,13 +490,13 @@ class TryQuitMainloop(MessageBox):
 				HdsAlimentare.anuleazaOprireaDupaInregistrare()
 			value = False
 		global asteaptaInstalarea
-		# getattr: o clasa straina facuta din TryQuitMainloop, cu __init__ propriu, nu are campul
+		# getattr: a foreign class made from TryQuitMainloop, with its own __init__, does not have the field
 		if getattr(self, "_ceasInstalare", None) is not None:
 			self._ceasInstalare.stop()
 			self._ceasInstalare = None
 			asteaptaInstalarea = False
 			if not self._instalareGata:
-				# OK sau EXIT pe fereastra de asteptare: omul renunta, ca la Nu pe intrebare
+				# OK or EXIT on the waiting window: user gives up, like on No for a question
 				print("[TryQuitMainloop] asteptarea instalarii oprita de om: codul %s nu se mai face" % self.retval)
 				value = False
 		if self.connected:
@@ -458,30 +508,32 @@ class TryQuitMainloop(MessageBox):
 				HdsAlimentare.anuleazaOprireaDupaInregistrare()
 			except Exception:
 				pass
-			# HDSatelit: canalul la care te uitai, in fisierul lui mic, inainte de oprire sau repornire, oricat a stat pe
-			# ecran (settings il scrie enigma2 la iesirea curata; Components/HdsCanalTinut.py)
+			# HDSatelit: the channel you were watching, in its small file, before shutdown or reboot, no matter how long it stayed
+			# on screen (settings writes it enigma2 at clean exit; Components/HdsCanalTinut.py)
 			try:
 				from Components.HdsCanalTinut import scrie_acum
 				scrie_acum()
 			except Exception as e:
 				print("[TryQuitMainloop] canalul tinut minte: %r" % (e,))
-			# HDSatelit 0.7.7 (UPD, dorinelu forum 795 #2668): codul iesirii care chiar porneste acum (si fara intrebare,
-			# cand fereastra nu se arata deloc), pentru semnul iesirii (Components/HdsPaznic._codIesireCeruta): dupa o
-			# iesire agatata, paznicul o opreste, iar enigma2.sh face tot ce s-a cerut (repornirea receptorului, oprirea)
-			global iesireCeruta, iesireCerutaLa, iesireQuitLa
+			# HDSatelit 0.7.7 (UPD, dorinelu forum 795 #2668): exit code that is actually starting now (and without question,
+			# when the window is not shown at all), for the exit sign (Components/HdsPaznic._codIesireCeruta): after a
+			# hung exit, the watchdog stops it, and enigma2.sh does everything that was requested (receiver reboot, shutdown)
+			global iesireCeruta, iesireCerutaLa, iesireQuitLa, iesireSpreRecuperare
 			iesireCeruta = self.retval
+			# Publish the destination only after confirmation, including delayed exits.
+			iesireSpreRecuperare = getattr(self, "_spreRecuperare", False)
 			try:
 				from Components import HdsStandbyDupaCurent
 				HdsStandbyDupaCurent.oprirePlanificata(self.retval)
 			except Exception as e:
 				print('[TryQuitMainloop] semnul opririi planificate: %s' % type(e).__name__)
 			iesireCerutaLa = monotonic()
-			# HDSatelit 0.7.7 (OSD): textul iesirii pe televizor („Receptorul se oprește...” si celelalte), desenat pe loc,
-			# inainte ca CEC si HDMI sa stinga ecranul
+			# HDSatelit 0.7.7 (OSD): exit text on TV ("Receiver shutting down..." and others), drawn on the spot,
+			# before CEC and HDMI turn off the screen
 			desenat = arataTextIesire(getattr(self, "session", None), self.retval)
-			# HDSatelit: la oprirea completa (nu la repornire) televizorul primeste prin CEC acelasi mesaj ca la intrarea
-			# in standby, cand e aleasa „Stinge si televizorul (CEC)” (Components/HdsStandbyTv.py); HDMI se opreste abia
-			# dupa ce textul a stat macar o secunda pe ecran
+			# HDSatelit: on full shutdown (not reboot) the TV receives via CEC the same message as on standby
+			# entry, when "Turn off TV (CEC)" is chosen (Components/HdsStandbyTv.py); HDMI stops only after the
+			# text has stayed at least a second on screen
 			if self.retval == 1:
 				if desenat is None:
 					_standbyTv("laOprire")
@@ -495,7 +547,7 @@ class TryQuitMainloop(MessageBox):
 	def __onShow(self):
 		global inTryQuitMainloop, quitMainloopCode
 		inTryQuitMainloop = True
-		# Alte imagini: codul iesirii cerute, citit de pluginuri (Screens.Standby.quitMainloopCode)
+		# Other images: exit code requested, read by plugins (Screens.Standby.quitMainloopCode)
 		quitMainloopCode = getattr(self, "retval", quitMainloopCode)
 
 	def __onHide(self):
@@ -504,7 +556,7 @@ class TryQuitMainloop(MessageBox):
 
 
 class HdsRepornireRecuperare(TryQuitMainloop):
-	"""Repornire normala dupa confirmare si cererea nativa de recuperare."""
+	"""Normal reboot after confirmation and native recovery request."""
 
 	def __init__(self, session, cerere=None, confirmat=False):
 		from Components import HdsDreamboxRecuperare as R
@@ -517,7 +569,7 @@ class HdsRepornireRecuperare(TryQuitMainloop):
 			if _instalareInCurs():
 				raise ValueError(_("Se instalează pachete software. Încearcă recuperarea după terminarea instalării."))
 			self._hdsRecuperare = cerere if cerere is not None else R.rezerva()
-			TryQuitMainloop.__init__(self, session, QUIT_REBOOT, default_yes=False)
+			TryQuitMainloop.__init__(self, session, QUIT_REBOOT, default_yes=False, spreRecuperare=True)
 			self.onClose.append(lambda: R.elibereaza(self._hdsRecuperare))
 		except Exception as e:
 			R.elibereaza(cerere if cerere is not None else self._hdsRecuperare)
@@ -527,7 +579,7 @@ class HdsRepornireRecuperare(TryQuitMainloop):
 			self.skinName = "MessageBox"
 
 	def getRecordEvent(self, recservice, event):
-		# Sfarsitul unei inregistrari nu tine loc de Da pentru recuperare.
+		# The end of a recording does not count as Yes for recovery.
 		pass
 
 	def close(self, value):
@@ -551,21 +603,21 @@ class HdsRepornireRecuperare(TryQuitMainloop):
 		self.connected = False
 
 
-# HDSatelit 0.8.0 (RBT0; Vu+ Duo 4K Lite, 3 blocaje pe 2 receptoare, STADIU-CEC9): un plugin chema `reboot` direct (in
-# forma care face pe loc apelul de sistem) cat enigma2 inca mergea; driverul Vu+ elibera atunci CEC-ul si video-ul de
-# sub enigma2 (Oops in nexus) si receptorul ramanea blocat. /sbin/reboot, /sbin/halt si /sbin/poweroff sunt acum
-# hds-oprire-curata (reteta hdsatelit-oprire-curata din strat): cu enigma2 pornit scriu CERERE_OPRIRE (cod=2 repornirea,
-# cod=1 oprirea; de= cine a cerut) si trimit SIGUSR2 lui enigma2. Aici semnalul porneste aceeasi iesire ca din meniu
-# (codul tinut pentru paznic, canalul tinut minte, CEC la oprire, quitMainloop), deci enigma2 se opreste curat, apoi
-# tools/enigma2.sh face repornirea sau oprirea ceruta. Fara fereastra de intrebare. Repornirea din meniu nu trece pe aici.
-# Semnalul se prinde numai pe firul principal (signal.signal); handlerul Python ruleaza intre doi pasi ai interpretorului,
-# iesirea se face apoi dintr-un eTimer, nu din handler.
+# HDSatelit 0.8.0 (RBT0; Vu+ Duo 4K Lite, 3 freezes on 2 receivers, STAGE-CEC9): a plugin called `reboot` directly (in the form
+# that performs the system call on the spot) while enigma2 was still running; the Vu+ driver would then release CEC and video
+# under enigma2 (Oops in nexus) and the receiver would remain frozen. /sbin/reboot, /sbin/halt and /sbin/poweroff are
+# now hds-oprire-curata (hdsatelit-clean-shutdown recipe from layer): with enigma2 on, I write CERERE_OPRIRE (code=2 reboot,
+# code=1 shutdown; de= who requested it) and send SIGUSR2 to enigma2. Here the signal triggers the same exit as from the menu
+# (code kept for watchdog, channel remembered, CEC on shutdown, quitMainloop), so enigma2 shuts down cleanly, then
+# tools/enigma2.sh performs the requested reboot or shutdown. Without a prompt window. Reboot from the menu does not pass through
+# here. The signal is caught only on the main thread (signal.signal); the Python handler runs between two interpreter steps, the exit
+# is then performed from a eTimer, not from the handler.
 CERERE_OPRIRE = "/tmp/hds-oprire-ceruta"
 _cerereOprire = {"timer": None}
 
 
 def citesteCerereaDeOprire(cale=None):
-	"""(cod, cine) din CERERE_OPRIRE (fisier mic in RAM), sters dupa citire; cod 2 cand lipseste sau nu e 1 / 2."""
+	"""(code, who) from CERERE_OPRIRE (small file in RAM), deleted after reading; code 2 when missing or not 1 / 2."""
 	cale = cale or CERERE_OPRIRE
 	cod, cine = QUIT_REBOOT, ""
 	try:
@@ -583,7 +635,7 @@ def citesteCerereaDeOprire(cale=None):
 
 
 def iesireCerutaDinAfara(cod=None, cine=""):
-	"""Iesirea ceruta de hds-oprire-curata: ca TryQuitMainloop.close(True), fara intrebare."""
+	"""Exit requested by hds-oprire-curata: like TryQuitMainloop.close(True), without prompt."""
 	global iesireCeruta, iesireCerutaLa, iesireQuitLa
 	# A repeated signal can arrive after the request was consumed. Its missing
 	# file would otherwise default to reboot and replace an ongoing shutdown.
@@ -605,8 +657,8 @@ def iesireCerutaDinAfara(cod=None, cine=""):
 		HdsStandbyDupaCurent.oprirePlanificata(cod)
 	except Exception as e:
 		print('[Standby] semnul opririi planificate: %s' % type(e).__name__)
-	# la oprire televizorul primeste prin CEC mesajul de standby, ca la oprirea din meniu (fara textul de pe ecran: aici nu
-	# e nicio sesiune la indemana, iar iesirea nu depinde de el)
+	# on shutdown the TV receives the standby message via CEC, like on menu shutdown (without text on screen: there is no
+	# session available here, and the exit does not depend on it)
 	if cod == QUIT_SHUTDOWN:
 		_standbyTv("laOprire")
 	iesireQuitLa = monotonic()
@@ -622,7 +674,7 @@ def _laSemnalulDeOprire(semnal=None, cadru=None):
 
 
 def pornestePrimireaOpririi():
-	"""SIGUSR2 -> iesireCerutaDinAfara (pe firul principal, la import). Intoarce True daca semnalul e prins."""
+	"""SIGUSR2 -> iesireCerutaDinAfara (on the main thread, at import). Returns True if the signal is caught."""
 	try:
 		import signal
 		from enigma import eTimer

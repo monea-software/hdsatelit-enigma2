@@ -2,29 +2,29 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# vpn_furnizori_web.py: "Furnizorul VPN, fără fișiere" in interfata web (HdsWebControl), perechea ecranului de pe
-# televizor (Screens/HdsVpnFurnizor.py, deschis din ecranul VPN). Aceeasi logica, din Components/HdsVpnFurnizori.py:
-# alegi furnizorul, scrii contul (numele si parola de serviciu ori numarul contului Mullvad; scrise aici, niciodata
-# aratate inapoi; campurile sunt text obisnuit, fara stelute), alegi tara, iar receptorul pune serverele si porneste
-# VPN-ul. Pentru furnizorii fara cale oficiala pagina arata de unde iei fisierele si trimite la pagina /vpn. Legat din
-# meniu_pagini_web.MODULE. Numai cu programele VPN in imagine (SystemInfo["HdsVpn"], ca pagina /vpn).
+# vpn_furnizori_web.py: "VPN provider, no files" in the web interface (HdsWebControl), pair of the TV screen
+# (Screens/HdsVpnFurnizor.py, opened from the VPN screen). Same logic, from Components/HdsVpnFurnizori.py: you choose
+# the provider, write the account (service name and password or Mullvad account number; written here, never shown back;
+# fields are plain text, no asterisks), choose the country, and the receiver sets the servers and starts the VPN. For
+# providers without an official path, the page shows where to get the files and sends to the /vpn page. Linked from
+# meniu_pagini_web.MODULE. Only with VPN programs in the image (SystemInfo["HdsVpn"], like the /vpn page).
 #
-# Cine are voie: ca la /vpn. Starea (GET) o vede oricine trece de poarta: nu are secrete. Orice schimbare (POST) cere
-# un browser (cel din casa), nu cheia pentru scripturi.
-#   GET  /api/vpn-provider?furnizor=..          starea (fara nume, parola, numar sau chei)
-#   POST /api/vpn-provider-countries                 furnizor=, din_nou=0|1: citeste lista tarilor (lucrare)
-#   POST /api/vpn-provider-configure         corp: furnizor=, tara=, nume=, parola=, numar= (contul numai in corp),
-#                                               servere=3|10|0 ("Servere pe tara" la NordVPN si IPVanish, 0 = toate;
-#                                               tinut minte pentru furnizor, ca randul de pe televizor)
-#   POST /api/vpn-provider-delete               furnizor=, confirmat=1: sterge contul acestui furnizor de pe receptor
-#   GET  /vpn-provider                          pagina
+# Who is allowed: like for /vpn. Status (GET) is seen by anyone who passes the gate: it has no secrets. Any
+# change (POST) requires a browser (the one at home),
+#   not the key for scripts. GET /api/vpn-provider?provider=.. status (no name, password,
+#   number or keys) POST /api/vpn-provider-countries provider=, din_nou=0|1: reads the list of countries
+#   (task) POST /api/vpn-provider-configure body: provider=, country=, name=, password=, number= (account
+#                                               only in body), servers=3|10|0 ("Servers by country" at NordVPN
+#                                               and IPVanish, 0 = all; remembered for the provider,
+#   like the row on the TV) POST /api/vpn-provider-delete provider=, confirmed=1: deletes this provider's
+#   account from the receiver GET /vpn-provider page
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2 si nu fac cereri pe internet: listele si configurarea merg
-# pe firul lucrarilor din Components/HdsVpn.py. Fisierul nu importa nimic din enigma2 la incarcare.
+# THREAD: render_GET / render_POST runs on the enigma2 thread and makes no internet requests: lists and configuration
+# run on the task thread from Components/HdsVpn.py. The file imports nothing from enigma2 on load.
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textul se traduce la afisare cu _t()."""
+	"""Marker for xgettext (--keyword=N_), no effect: text is translated at display time with _t()."""
 	return text
 
 
@@ -45,7 +45,7 @@ def _f(F=None):
 
 
 def disponibil(F=None):
-	"""Ca pagina /vpn: numai cu programele VPN in imagine (SystemInfo["HdsVpn"]; cu modulul dat, V.disponibil())."""
+	"""Like /vpn page: only with VPN programs in the image (SystemInfo["HdsVpn"]; with given module, V.available())."""
 	if F is not None:
 		return bool(F._hv().disponibil())
 	try:
@@ -67,7 +67,7 @@ def _arg(request, nume, maxim=200):
 
 
 def _cheiDinAdresa(request):
-	"""Numele argumentelor scrise in adresa (request.args le amesteca cu cele din corp)."""
+	"""Names of arguments written in the address (request.args mixes them with those from the body)."""
 	uri = getattr(request, "uri", b"") or b""
 	if isinstance(uri, bytes):
 		uri = uri.decode("utf-8", "replace")
@@ -76,7 +76,7 @@ def _cheiDinAdresa(request):
 
 
 def nivel(request, sesiune_cerere=None):
-	""""jeton" (?token=, numai citire) sau "asociat" (orice browser care a trecut poarta)."""
+	""""token" (?token=, read-only) or "associated" (any browser that passed the gateway)."""
 	if b"token" in (getattr(request, "args", None) or {}):
 		return "jeton"
 	if sesiune_cerere is None:
@@ -136,7 +136,7 @@ def configureaza(request, F=None):
 		_arg(request, "numar", 40))
 	if not bun:
 		return {"result": False, "message": mesaj}
-	# "Servere pe tara": numai valorile din lista (3, 10, 0 = toate), numai la furnizorii care au randul
+	# "Servers by country": only values from the list (3, 10, 0 = all), only for providers that have the row
 	servere = _arg(request, "servere", 3)
 	servere = int(servere) if (fid in F.CU_ALEGERE_SERVERE and servere in [str(n) for n in F.ALEGERI_SERVERE]) else None
 	return _pornit(F.configureaza(fid, cod, cont, servere), F.textLucrare(F.LUCRARE_CONFIGURARE))
@@ -151,7 +151,7 @@ def sterge(request, F=None):
 
 
 def rute(baza, resource, F=None, sesiune_cerere=None):
-	"""({nume: resursa de sub /api}, {nume: resursa paginii}); fara programele VPN in imagine: ({}, {})."""
+	"""({name: resource under /api}, {name: page resource}); without VPN programs in the image: ({}, {})."""
 	if not disponibil(F):
 		return {}, {}
 
@@ -161,7 +161,7 @@ def rute(baza, resource, F=None, sesiune_cerere=None):
 		return {"result": False, "trebuie_cod": True, "message": _t(NEASOCIAT)}
 
 	class StareResource(baza):
-		"""GET /api/vpn-provider: numai citire."""
+		"""GET /api/vpn-provider: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -183,13 +183,13 @@ def rute(baza, resource, F=None, sesiune_cerere=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # poarta cere POST din browser; cu ?token= raspunsul e refuzul
+			return self.render_POST(request)   # The browser must use POST. With ?token= the response is a rejection.
 
 	def comanda(functie):
 		return type("Comanda", (_Comanda,), {"lucru": staticmethod(functie)})()
 
 	class PaginaResource(resource.Resource):
-		"""GET /vpn-provider: pagina."""
+		"""GET /vpn-provider: page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -252,7 +252,7 @@ TEXTE_JS = {
 	"scrieContul": N_("Scrie întâi contul."),
 	"intrebareSterge": N_("Ștergi de pe receptor contul acestui furnizor?"),
 	"numaiStarea": N_("Cu cheia pentru scripturi pagina arată numai starea."),
-	# "Servere pe tara": aceleasi texte ca randul de pe televizor (Screens/HdsVpnFurnizor.textRandServere)
+	# "Servers by country": same texts as the row on TV (Screens/HdsVpnFurnizor.textRandServere)
 	"servereNota": N_("Câte servere ale țării pune receptorul: 3, 10 sau toate. Cele puse înainte rămân."),
 	"inTara": N_("Servere în țara aleasă: %d."),
 	"maiIncap": N_("Mai încap pe receptor: %d."),
@@ -434,9 +434,9 @@ citeste().then(planifica, planifica);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 TEXTE_PAGINA = {
 	"html": (
 	),
@@ -446,10 +446,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

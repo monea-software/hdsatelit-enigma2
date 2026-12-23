@@ -1,10 +1,10 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Contractul meteo vechi al temelor, adaptat la sursa meteo proprie."""
+"""Old theme weather contract, adapted to own weather source."""
 import os
 import sys
-# TEH0212B: sursa imaginii, nu numele vechi (pachetul OAWeather il scrie peste cu sursa lui, care importa pluginul la
-# incarcare; un plugin stricat ar opri interfata la pornire, din SessionGlobals)
+# TEH0212B: image source, not the old name (OAWeather package overwrites it with its source, which imports the plugin on
+# load; a broken plugin would stop the interface at boot, from SessionGlobals).
 from Components.Sources.HdsOAWeather import OAWeather
 
 
@@ -100,7 +100,7 @@ class MSNWeather(OAWeather):
 		filename = self.getKeyforDay("iconFilename", day)
 		if filename and os.path.isfile(filename):
 			return filename
-		# Sursa de rezerva foloseste convertorul imaginii, chiar daca tema detine numele vechi.
+		# Backup source uses the image converter, even if the theme holds the old name.
 		from Components.Converter.HdsConvertoareStraine import MSNWeather as Converter
 		conv = Converter("weathericon,%s" % ("current" if day == 0 else "day%d" % day))
 		conv.source = self

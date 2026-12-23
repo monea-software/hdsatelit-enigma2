@@ -2,10 +2,10 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsDvbIRegistru: registrele de liste DVB-I ("lista listelor") si citirea raspunsului lor, ca omul sa aleaga tara si
-# lista fara sa scrie adrese de mana. Raspunsul unui registru e un document ServiceListEntryPoints: furnizori, fiecare
-# cu listele lui (nume, adresa, tarile tinta). Citirea foloseste numai numele locale ale elementelor, deci merge pe
-# toate versiunile schemei; documentele cu DOCTYPE/ENTITY se resping (ca listele insesi).
+# HdsDvbIRegistru: DVB-I list registries ("list of lists") and reading their response, so the user can choose the country
+# and list without typing addresses by hand. A registry response is a ServiceListEntryPoints document: providers, each
+# with their lists (name, address, target countries). Reading uses only local element names, so it works on all
+# schema versions; documents with DOCTYPE/ENTITY are rejected (like the lists themselves).
 from __future__ import absolute_import, unicode_literals
 
 import xml.etree.ElementTree as ET
@@ -19,7 +19,7 @@ except ImportError:  # Python 2
 
 REGISTRU_REFERINTA = "https://dvb-i-reference.dvb.org/client/backend/servicelist_registry.php"
 
-# Registrele care raspund (verificate din Romania): cel mondial, cel german si unul cu liste din mai multe tari.
+# Registries that respond (verified from Romania): the global one, the German one, and one with lists from multiple countries.
 REGISTRE = (
 	("https://query.slrdb.org/providers", "mondial"),
 	("https://csr.dvb-i-slr.de/query", "Germania"),
@@ -50,7 +50,7 @@ def _primul(el, nume):
 
 
 def citeste(xml_bytes):
-	"""[{"furnizor", "lista", "adresa", "tari": [..]}] din raspunsul unui registru; [] la orice greseala"""
+	"""[{"provider", "list", "address", "countries": [..]}] from a registry response; [] on any error"""
 	if not xml_bytes or len(xml_bytes) > MAX_RASPUNS:
 		return []
 	cap = xml_bytes[:4096].upper()
@@ -73,7 +73,7 @@ def citeste(xml_bytes):
 					nume = _text(c)
 					break
 			adresa = ""
-			# URI-ul listei are prioritate fata de alte URI-uri (sigla, ghidul de programe).
+			# List URI has priority over other URIs (logo, program guide).
 			locatii = [c for c in sl.iter() if _local(c.tag) == "ServiceListURI"]
 			for locatie in locatii or [sl]:
 				for c in locatie.iter():
@@ -92,13 +92,13 @@ def citeste(xml_bytes):
 
 
 def pentruTara(liste, tara):
-	"""listele pentru o tara (cod ISO cu 3 litere, ca DEU); cele fara tara tinta raman, fiind pentru oricine"""
+	"""lists for a country (3-letter ISO code, like DEU); those without a target country remain, being for everyone"""
 	tara = (tara or "").upper()
 	return [l for l in liste if not l["tari"] or tara in [t.upper() for t in l["tari"]]]
 
 
 def intreaba(adresa, termen=10, deschide=None):
-	"""listele unui registru, [] daca nu raspunde; 'deschide' inlocuieste urlopen in teste. Nu arunca."""
+	"""a registry's lists, [] if it doesn't respond; 'open' replaces urlopen in tests. Do not raise."""
 	deschide = deschide or urlopen
 	try:
 		r = deschide(Request(adresa, headers={"User-Agent": "HDSatelit"}), timeout=termen)
@@ -114,10 +114,10 @@ def toateTarile(liste):
 	return sorted(set(t for l in liste for t in l["tari"]))
 
 
-# ------------------------------------------------------------------ toate registrele, tinute minte pe disc
-# Registrele raspund cu liste de proba (demonstratii, liste de la targuri, adrese din retele locale) amestecate cu cele
-# adevarate. Omul alege tara; listele ei care nu sunt de proba se iau singure, cele de proba raman de bifat de mana.
-# Raspunsul tuturor registrelor sta in CALE (JSON), ca ecranul si pagina web sa nu intrebe registrele pe firul enigma2.
+# ------------------------------------------------------------------ all registries, remembered on disk
+# Registries respond with test lists (demos, trade fair lists, local network addresses) mixed with real ones. User
+# chooses country; its lists that are not test ones are taken automatically, test ones remain to be checked by hand.
+# All registries' response stays in PATH (JSON), so screen and web page don't query registries on thread enigma2.
 CALE = "/etc/enigma2/hdsdvbi-registre.json"
 VECHIME_MAX_S = 24 * 3600
 CUVINTE_PROBA = ("test", "demo", "staging", "example", "uat", "messe", "ibc", "poc", "5g", "pilot", "reference",
@@ -125,8 +125,8 @@ CUVINTE_PROBA = ("test", "demo", "staging", "example", "uat", "messe", "ibc", "p
 
 
 def adresaPublica(adresa):
-	"""False pentru adresele din retele locale (localhost, 127.x, 10.x, 172.16-31.x, 192.168.x, .local): o lista din
-	registru cu o asemenea adresa nu e a nimanui de pe internet"""
+	"""False for local network addresses (localhost, 127.x, 10.x, 172.16-31.x, 192.168.x, .local): a list from a registry
+	with such an address belongs to no one on the internet"""
 	try:
 		gazda = adresa.split("://", 1)[1].split("/", 1)[0].split("@")[-1]
 	except IndexError:
@@ -145,16 +145,16 @@ def adresaPublica(adresa):
 
 
 def deProba(lista):
-	"""True pentru o lista de proba (numele, furnizorul sau adresa spun test, demonstratie, pregatire ...)"""
+	"""True for a test list (name, provider, or address indicates test, demo, preparation...)"""
 	text = " ".join((lista.get("lista", ""), lista.get("furnizor", ""), lista.get("adresa", ""))).lower()
 	return any(c in text for c in CUVINTE_PROBA)
 
 
 def intreabaToate(termen=10, deschide=None, acum=None, registre=None):
-	"""intreaba toate registrele (pe firul celui care cheama). -> {"ora", "registre": [{"adresa", "nume", "liste"}],
-	"liste": [...]}: "liste" fara dubluri (aceeasi adresa din doua registre o data, cu tarile unite), fara adresele
-	din retele locale, fiecare cu "registru" (adresa registrului) si "proba"; "liste" -1 la un registru care nu a
-	raspuns"""
+	"""queries all registries (on the caller's thread). -> {"time", "registries": [{"address", "name", "lists"}], "lists":
+	[...]}: "lists" without duplicates (same address from two registries once, with countries merged), without local
+	network addresses, each with "registry" (registry address) and "test"; "lists" -1 for a registry that did not
+	respond"""
 	import time
 	rez = {"ora": int(time.time() if acum is None else acum), "registre": [], "liste": []}
 	dupa_adresa = {}
@@ -178,7 +178,7 @@ def intreabaToate(termen=10, deschide=None, acum=None, registre=None):
 
 
 def cuListeLocale(raspuns):
-	"""Inlocuieste intrarea italiana retrasa cu lista verificata inclusa in imagine."""
+	"""Replaces the withdrawn Italian entry with the verified list included in the image."""
 	from Components import HdsDvbIItalia as I
 	rez = dict(raspuns or {})
 	liste = rez.get("liste", [])
@@ -189,18 +189,18 @@ def cuListeLocale(raspuns):
 
 
 def aleTarii(liste, tara):
-	"""numai listele care au tara printre tarile tinta (fara cele "pentru oricine": in registre acelea sunt probe)"""
+	"""only lists that have the country among target countries (excluding those "for everyone": in registries those are tests)"""
 	tara = (tara or "").upper()
 	return [l for l in liste if tara and tara in [t.upper() for t in l.get("tari", [])]]
 
 
 def implicite(liste, tara):
-	"""adresele listelor tarii care se iau singure: toate cele care nu sunt de proba"""
+	"""country list addresses that are taken automatically: all those that are not tests"""
 	return [l["adresa"] for l in aleTarii(liste, tara) if not l.get("proba")]
 
 
 def tari(liste):
-	"""[(cod, cate liste, cate nu sunt de proba)] pentru fiecare tara din registre, in ordinea codului"""
+	"""[(code, how many lists, how many are not tests)] for each country in registries, in code order"""
 	n = {}
 	for l in liste:
 		for t in l.get("tari", []):
@@ -211,7 +211,7 @@ def tari(liste):
 
 
 def salveaza(raspuns, cale=None):
-	"""scrie raspunsul registrelor (prin .nou si redenumire). -> True daca s-a scris"""
+	"""writes registry response (via .new and rename). -> True if written"""
 	import json
 	import os
 	cale = cale or CALE
@@ -234,8 +234,8 @@ _CITIT = {"semn": None, "date": None}
 
 
 def incarca(cale=None):
-	"""raspunsul tinut minte ({"ora": 0, "registre": [], "liste": []} daca lipseste sau e stricat); citit din nou numai
-	cand fisierul se schimba"""
+	"""cached response ({"time": 0, "registries": [], "lists": []} if missing or corrupted); read again
+	only when file changes"""
 	import json
 	import os
 	cale = cale or CALE
@@ -260,15 +260,15 @@ def incarca(cale=None):
 
 
 def deIntrebat(raspuns, acum=None):
-	"""True cand raspunsul tinut minte lipseste, e mai vechi de VECHIME_MAX_S sau nu are nicio lista"""
+	"""True when the remembered response is missing, is older than VECHIME_MAX_S, or has no list"""
 	import time
 	acum = time.time() if acum is None else acum
 	return not raspuns.get("liste") or acum - raspuns.get("ora", 0) > VECHIME_MAX_S or acum < raspuns.get("ora", 0)
 
 
-# Adrese de date publicate in registre, verificate pe PC la 01.12.2026.
-# Pastreaza descoperirea proiectelor publice si cand un registru nu raspunde;
-# continutul si siglele se descarca in continuare direct de la fiecare furnizor.
+# Data addresses published in registries, verified on PC on 01.12.2026.
+# Preserves discovery of public projects even when a registry fails to respond;
+# content and logos continue to be downloaded directly from each provider.
 CATALOG_PUBLIC = (
 	("AUS", "Freeview Australia", "Service List Registry", "https://query.slrdb.org/lists/aus/freeview"),
 	("CHN", "China Demo", "Service List Registry", "https://query.slrdb.org/lists/chn/test"),
@@ -280,9 +280,9 @@ CATALOG_PUBLIC = (
 
 
 def cuListePublice(raspuns):
-	"""Adauga o singura data listele publice, prin aceeasi optiune Da/Nu.
-	Intrarea unui registru existent isi pastreaza alegerea initiala si metadatele.
-	Nu modifica obiectele raspunsului primit, folosite si de ecranul web.
+	"""Adds public lists only once, via the same Yes/No option. An
+	existing registry entry keeps its initial choice and metadata. Does not
+	modify received response objects, also used by the web screen.
 	"""
 	rez = dict(raspuns or {})
 	rez["liste"] = [dict(l) for l in rez.get("liste", [])]

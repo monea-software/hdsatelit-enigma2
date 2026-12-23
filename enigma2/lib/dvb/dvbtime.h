@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #ifndef __LIB_DVB_DVBTIME_H_
 #define __LIB_DVB_DVBTIME_H_
 
@@ -13,70 +13,70 @@
 #include <utility>
 
 // ==== HDS_CEAS_DECIZIE_H_INCEPUT ====
-// HDSatelit: cand se ia ora din transponder. Totul intre aceste doua
-// semne e fara efecte (nu citeste ceasul, nu muta nimic, nu scrie in jurnal) si foloseste numai biblioteca standard, ca
-// sa poata fi compilat si probat singur pe PC (teste/test_ceas_transpondere.py). eDVBLocalTimeHandler face ce hotaraste.
-//  1. Ora de la UN SINGUR multiplex se foloseste pe loc (EPG, bara), dar e PROVIZORIE: inainte poate sari oricat, inapoi
-//     nu sub limita de jos (cu TOLERANTA_S).
-//  2. Ora devine SIGURA prin NTP (confirmaInternet), printr-un RTC adevarat (rtcCredibil) sau cand DOUA multiplexuri
-//     din retele diferite, cu ONID cunoscute (nici 0, nici 0xffff), dau aceeasi ora: cel mult TOLERANTA_S intre ele,
-//     socotit pe ceasul monoton (ora transponderului minus
-//     ceasul monoton).
-//  4. Doua multiplexuri de acord castiga si impotriva orei provizorii (si inapoi, dar nu sub limita de jos);
-//     multiplexurile care nu se potrivesc cu ele sunt respinse pentru ceas pana la iesirea enigma2 (la fel dupa NTP).
-//  5. Dupa ce ora e sigura, un singur multiplex muta ceasul numai daca e de acord cu ora sigura (ancora) si numai cu cel
-//     mult TOLERANTA_S fata de ceasul de acum, inainte sau inapoi. Un salt nou numai cu NTP sau cu doua multiplexuri de
-//     acord intre ele si nu cu ora sigura (un multiplex de acord cu amandoua nu se numara), si numai daca multiplexurile
-//     numai de partea lor nu sunt mai putine decat cele numai de partea orei sigure (la egalitate castiga perechea noua).
-//  6. O ora inaintea datei construirii imaginii (minus MARJA_CONSTRUIRE_S) sau dupa ORA_MAXIMA se ignora.
-// Doua repere diferite, fiecare o ora de perete la un moment al ceasului monoton (ora lor „de acum” = ora + monoton acum
-// - monoton atunci):
-//  - limita de jos: ultima ora sigura salvata minus TOLERANTA_S (la pornire: ora salvata e ceasul, pe care punctul 5 il
-//    lasa la pana la TOLERANTA_S de ora sigura; daca lipseste, data construirii) sau ora NTP; transponderele nu o muta;
-//  - ancora: ora sigura de acum (NTP, RTC sau doua multiplexuri), pentru punctul 5.
-// Mersul cristalului: ceasul monoton poate merge cu pana la 100 ppm alaturi de ora reala, deci comparatiile cu un reper
-// sau cu o citire mai veche au TOLERANTA_S plus timpul scurs / DERIVA_DIV (8,6 s pe zi). Perechile raman la TOLERANTA_S.
+// HDSatelit: when time is taken from the transponder. Everything between these
+// two marks has no effect (does not read the clock, does not move anything, does not write to the log) and uses only the standard library,
+// so it can be compiled and tested standalone on a PC (tests/test_ceas_transpondere.py). eDVBLocalTimeHandler does what it decides.
+//  1. Time from A SINGLE multiplex is used on the spot (EPG, bar), but it is PROVISIONAL: forward it can jump as much as it wants, backward
+//     not below the lower bound (with TOLERANTA_S).
+//  2. Time becomes SAFE via NTP (confirmaInternet), via a real RTC (rtcCredibil) or when TWO multiplexes from different
+//     networks, with known ONIDs (neither 0 nor 0xffff), give the same time: at most TOLERANTA_S between them, calculated
+//     on the monotonic clock (transponder time minus
+//     monotonic clock).
+//  4. Two agreeing multiplexes win even against the provisional time (and backward, but not below the lower
+//     bound); multiplexes that do not match them are rejected for the clock until enigma2 exits (same after NTP).
+//  5. After the time is safe, a single multiplex moves the clock only if it agrees with the safe time (anchor) and only by
+//     at most TOLERANTA_S from the current clock, forward or backward. A new jump only with NTP or with two multiplexes
+//     agreeing with each other and not with the safe time (a multiplex agreeing with both does not count), and only if the
+//     multiplexes only on their side are not fewer than those only on the safe time side (in case of a tie, the new pair wins).
+//  6. A time before the image build date (minus MARJA_CONSTRUIRE_S) or after ORA_MAXIMA is ignored. Two
+// different references, each a wall clock time at a moment of the monotonic clock (their "now" time = time + monotonic now
+// - monotonic then):
+//  - lower bound: last saved safe time minus TOLERANTA_S (at boot: the saved time is the clock, which point 5 leaves
+//    at up to TOLERANTA_S from the safe time; if missing, the build date) or NTP time; transponders do not move it;
+//  - anchor: current safe time (NTP, RTC or two multiplexes), for point 5.
+// Crystal drift: the monotonic clock can run up to 100 ppm off from real time, so comparisons with a reference or
+// an older reading have TOLERANTA_S plus elapsed time / DERIVA_DIV (8.6 s per day). Pairs remain at TOLERANTA_S.
 namespace hdsceas
 {
 	enum Stare
 	{
-		NECUNOSCUTA = 0,          // la pornire ceasul era inainte de 2004: nicio ora salvata
-		SALVATA = 1,              // ora vine din ultima ora salvata (fake-hwclock), nimic nou inca
-		PROVIZORIE = 2,           // ora de la un singur multiplex
+		NECUNOSCUTA = 0,          // at boot the clock was before 2004: no saved time
+		SALVATA = 1,              // time comes from the last saved time (fake-hwclock), nothing new yet
+		PROVIZORIE = 2,           // time from a single multiplex
 		SIGURA_INTERNET = 3,      // NTP
-		SIGURA_TRANSPONDERE = 4,  // doua multiplexuri diferite de acord
-		SIGURA_RTC = 5            // ceas hardware adevarat
+		SIGURA_TRANSPONDERE = 4,  // two different tuning multiplexes
+		SIGURA_RTC = 5            // real hardware clock
 	};
 
 	enum Motiv
 	{
 		NIMIC = 0,
-		INAINTE_DE_CONSTRUIRE = 1,  // ignorata: inaintea datei construirii imaginii
-		DUPA_LIMITA = 2,            // ignorata: dupa ORA_MAXIMA
-		SUB_LIMITA_DE_JOS = 3,      // ignorata: inapoi sub limita de jos
-		RESPINS = 4,                // ignorata: multiplex dovedit gresit (de doua alte multiplexuri sau de NTP)
-		ASTEAPTA_CONFIRMARE = 5,    // ignorata: un singur multiplex, alta ora decat cea de acum
-		PROVIZORIU = 6,             // ceasul mutat, ora provizorie
-		DOUA_DE_ACORD = 7,          // ceasul mutat, ora sigura prin doua multiplexuri
-		POTRIVIRE = 8,              // ceasul mutat cel mult TOLERANTA_S, ora ramane sigura
-		MINORITATE = 9              // ignorata: doua multiplexuri de acord, dar mai multe dau ora sigura de acum
+		INAINTE_DE_CONSTRUIRE = 1,  // ignored: before image build date
+		DUPA_LIMITA = 2,            // ignored: after ORA_MAXIMA
+		SUB_LIMITA_DE_JOS = 3,      // ignored: back below lower limit
+		RESPINS = 4,                // ignored: multiplex proven wrong (by two other multiplexes or NTP)
+		ASTEAPTA_CONFIRMARE = 5,    // ignored: single multiplex, different time than current
+		PROVIZORIU = 6,             // clock shifted, provisional time
+		DOUA_DE_ACORD = 7,          // clock shifted, safe time via two multiplexes
+		POTRIVIRE = 8,              // clock shifted by at most TOLERANTA_S, time remains safe
+		MINORITATE = 9              // ignored: two tuning multiplexes, but several provide current safe time
 	};
 
 	const long long TOLERANTA_S = 120;
-	const long long DERIVA_DIV = 10000;               // 100 ppm: toleranta creste cu timpul scurs / DERIVA_DIV
-	const long long MARJA_CONSTRUIRE_S = 7 * 86400;   // data din /etc/image-version poate fi dupa cea reala (fus, ceas de PC)
-	const long long ORA_2004 = 1072224000LL;          // ca in constructor: ceasul „valid” pentru enigma2
-	const long long ORA_MINIMA_COD = 1789776000LL;    // 2026-09-19 00:00:00 UTC: o saptamana inaintea zilei codului
-	const long long ORA_MAXIMA = 2145916799LL;        // 2037-12-31 23:59:59 UTC (nucleul 4.4 pe 32 de biti: 2038-01-19)
+	const long long DERIVA_DIV = 10000;               // 100 ppm: tolerance increases with elapsed time / DERIVA_DIV
+	const long long MARJA_CONSTRUIRE_S = 7 * 86400;   // date from /etc/image-version may be after the real one (timezone, PC clock)
+	const long long ORA_2004 = 1072224000LL;          // as in constructor: "valid" clock for enigma2
+	const long long ORA_MINIMA_COD = 1789776000LL;    // 2026-09-19 00:00:00 UTC: one week before code date
+	const long long ORA_MAXIMA = 2145916799LL;        // 2037-12-31 23:59:59 UTC (32-bit kernel 4.4: 2038-01-19)
 
-	typedef unsigned long long Multiplex;             // spatiul de nume DVB << 32 | TSID << 16 | ONID
+	typedef unsigned long long Multiplex;             // DVB namespace << 32 | TSID << 16 | ONID
 
 	inline bool sigura(int stare) { return stare >= SIGURA_INTERNET; }
 
 	struct Citire
 	{
-		long long decalaj;                            // ora transponderului minus ceasul monoton
-		long long mono;                               // ceasul monoton la citire
+		long long decalaj;                            // transponder time minus monotonic clock
+		long long mono;                               // monotonic clock on read
 		Citire() : decalaj(0), mono(0) {}
 		Citire(long long d, long long m) : decalaj(d), mono(m) {}
 		bool operator==(const Citire &o) const { return decalaj == o.decalaj && mono == o.mono; }
@@ -85,42 +85,52 @@ namespace hdsceas
 	struct Ceas
 	{
 		int stare;
-		long long jos_perete, jos_mono;               // limita de jos
-		long long ancora_perete, ancora_mono;         // ora sigura (cand stare e sigura)
-		long long minim, maxim;                       // limitele absolute
+		long long jos_perete, jos_mono;               // lower limit
+		long long ancora_perete, ancora_mono;         // reliable time (when state is reliable)
+		long long minim, maxim;                       // absolute limits
 		bool are_sursa;
-		Multiplex sursa;                              // multiplexul orei provizorii
-		std::map<Multiplex, Citire> citiri;           // ultima citire buna pe multiplex
-		std::set<Multiplex> respinse;                 // multiplexuri gresite, ignorate pentru ceas
-		std::set<std::pair<Multiplex, int> > scrise;  // (multiplex, motiv) deja scrise in jurnal
+		Multiplex sursa;                              // provisional time multiplex
+		std::map<Multiplex, Citire> citiri;           // last good read on multiplex
+		std::set<Multiplex> respinse;                 // bad multiplexes, ignored for clock
+		std::set<std::pair<Multiplex, int> > scrise;  // (multiplex, reason) already logged
+		bool ceas_departe = false;                    // correct time found, but clock remained ahead of it (confirmaOra)
 	};
 
 	struct Rezultat
 	{
-		bool muta;           // ceasul se muta la `ora`
+		bool muta;           // clock shifts to `ora`
 		long long ora;
 		int motiv;
-		bool jurnal;         // un rand in jurnal (o data pe multiplex si motiv; la ora sigura, mereu)
-		Multiplex pereche;   // la DOUA_DE_ACORD si MINORITATE: celalalt multiplex
-		Ceas nou;            // starea de dupa
+		bool jurnal;         // one log line (once per multiplex and reason; always at reliable time)
+		Multiplex pereche;   // at DOUA_DE_ACORD and MINORITY: the other multiplex
+		Ceas nou;            // resulting state
 	};
 
-	// data construirii folosita: minim din /etc/image-version daca e intre ORA_MINIMA_COD si ORA_MAXIMA, altfel rezerva
+	// build date used: minimum of /etc/image-version if it is between ORA_MINIMA_COD and ORA_MAXIMA, otherwise fallback
 	long long minimImagine(long long minim);
-	// un RTC e crezut numai daca ora lui e dupa data construirii, inainte de ORA_MAXIMA si la cel mult TOLERANTA_S de ceas
+	// an RTC is trusted only if its time is after the build date, before ORA_MAXIMA and at most TOLERANTA_S from the clock
 	bool rtcCredibil(long long ora_rtc, long long acum_perete, long long minim);
-	// RTC-ul de la pornire face ora sigura numai cand exista (ora_rtc != 0), nu e ecoul ceasului sistemului (ecou: nodul
-	// /proc/stb/fp/rtc al driverului HiSilicon, vezi hdsRtcEcou in dvbtime.cpp) si e rtcCredibil
+	// the boot RTC makes the time safe only when it exists (ora_rtc != 0), is not the system clock echo (echo: the
+	// /proc/stb/fp/rtc node of the HiSilicon driver, see hdsRtcEcou in dvbtime.cpp) and is rtcCredibil
 	bool rtcLaPornire(long long ora_rtc, bool ecou, long long acum_perete, long long minim);
-	// starea de la pornire: ora_salvata = ultima ora sigura salvata (0 daca lipseste), minim = data construirii (0 = rezerva)
+	// boot state: ora_salvata = last saved safe time (0 if missing), minimum = build date (0 = fallback)
 	Ceas incepe(long long acum_perete, long long acum_mono, long long ora_salvata, bool rtc, long long minim);
-	// o citire TDT/TOT de pe multiplexul mux; acum_perete = ceasul de perete de acum (inainte de citire)
+	// a TDT/TOT read from the mux multiplex; acum_perete = current wall clock (before reading)
 	Rezultat decide(const Ceas &vechi, Multiplex mux, long long ora_tp, long long acum_mono, long long acum_perete);
-	// NTP a pus ceasul; respinse_acum primeste multiplexurile respinse acum (poate fi 0)
+	// NTP set the clock; respinse_acum receives the multiplexes rejected now (can be 0)
 	Ceas confirmaInternet(const Ceas &vechi, long long acum_perete, long long acum_mono, std::set<Multiplex> *respinse_acum);
-	// „YYYY-MM-DD HH:MM:SS” (UTC, formatul fake-hwclock) -> secunde; 0 daca nu se potriveste
+	// HdsCeas determined time `ora` (NTP or HTTPS) when clock showed acum_perete: like confirmaInternet with determined time
+	// (anchor and lower bound), and clock remained ahead by CEAS_DEPARTE_S of it (could not be moved: on Vu+ Solo 4K,
+	// Broadcom, a backward move is cancelled in a few ms; assist 107816) stored in ceas_departe
+	const long long CEAS_DEPARTE_S = 2;               // like PRAG_MUTARE_S from Components/HdsCeas.py
+	Ceas confirmaOra(const Ceas &vechi, long long ora, long long acum_perete, long long acum_mono,
+		std::set<Multiplex> *respinse_acum);
+	// time to write to RTC when clock showed acum_perete: anchor moved to monotonic clock when time is certain and clock remained
+	// ahead of it (ceas_departe); otherwise clock, as before
+	long long oraPentruRtc(const Ceas &c, long long acum_perete, long long acum_mono);
+	// "YYYY-MM-DD HH:MM:SS" (UTC, fake-hwclock format) -> seconds; 0 if it doesn't match
 	long long oraDinText(const std::string &text);
-	// /etc/image-version: „version=0<versiune><YYYYMMDDHHMM>” -> ora commit-ului minus MARJA_CONSTRUIRE_S; 0 daca lipseste
+	// /etc/image-version: "version=0<version><YYYYMMDDHHMM>" -> commit time minus MARJA_CONSTRUIRE_S; 0 if missing
 	long long oraDinImageVersion(const std::string &text);
 }
 // ==== HDS_CEAS_DECIZIE_H_SFARSIT ====
@@ -180,8 +190,8 @@ class eDVBLocalTimeHandler: public sigc::trackable
 	ePtr<eConnection> m_chanAddedConn;
 	bool m_time_ready;
 #ifndef SWIG
-	// HDSatelit: starea orei (necunoscuta, salvata, provizorie, sigura si de unde), limita
-	// de jos, ancora si citirile pe multiplex; hotararile le ia hdsceas::decide (sus, fara efecte).
+	// HDSatelit: time state (unknown, saved, provisional, reliable and source), lower limit,
+	// anchor, and per-multiplex reads; decisions are made by hdsclock::decide (above, side-effect free).
 	hdsceas::Ceas m_hds;
 	void hdsJurnal(const hdsceas::Rezultat &r, hdsceas::Multiplex mux, long long ora_tp, long long acum, int stare_inainte);
 #endif
@@ -207,12 +217,16 @@ public:
 	void setUseDVBTime(bool b);
 	PSignal0<void> m_timeUpdated;
 	bool ready() const { return m_time_ready; }
-	// HDSatelit: chemata din Python (Components/HdsCeas.py) dupa ce NTP a pus ora: ora devine
-	// sigura (Internet), iar corectiile socotite fata de ora veche se uita.
+	// HDSatelit: called from Python (Components/HdsCeas.py) after NTP sets the time: time becomes reliable
+	// (Internet), and corrections calculated against the old time are forgotten.
 	void hdsConfirmTime();
-	// HDSatelit: starea orei, pentru ecranul „Data si ora” si /ceas: 0 necunoscuta, 1 din
-	// ultima ora salvata, 2 provizorie (un singur transponder), 3 sigura (Internet), 4 sigura (doua transpondere),
-	// 5 sigura (ceasul receptorului). hdsTimeConfirmed: ora e sigura (3, 4 sau 5); numai atunci se salveaza.
+	// HDSatelit: like hdsConfirmTime, but with time determined by HdsCeas (NTP or HTTPS, UTC seconds) instead of clock.
+	// On Vu+ Solo 4K (Broadcom) a backward clock move is cancelled, so clock can remain ahead: anchor and lower bound
+	// get correct time, and RTC (for next boot) gets correct time instead of clock remaining ahead (assist 107816).
+	void hdsConfirmTimeAt(long long ora);
+	// HDSatelit: time state, for the "Date and time" screen and /ceas: 0 unknown, 1 from
+	// last saved time, 2 provisional (single transponder), 3 reliable (Internet), 4 reliable (two transponders),
+	// 5 reliable (receiver clock). hdsTimeConfirmed: time is reliable (3, 4, or 5); only then is it saved.
 	int hdsTimeState() const;
 	bool hdsTimeConfirmed() const;
 	static eDVBLocalTimeHandler *getInstance() { return instance; }

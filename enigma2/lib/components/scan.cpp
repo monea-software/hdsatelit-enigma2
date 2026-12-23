@@ -82,6 +82,13 @@ void eComponentScan::addInitial(const eDVBFrontendParametersATSC &p)
 }
 
 
+int eComponentScan::start(int feid, int flags, int networkid)
+{
+	if (networkid)
+		eDebug("scan: network id %d is not used, every network is read", networkid);
+	return start(feid, flags);
+}
+
 int eComponentScan::start(int feid, int flags)
 {
 	if (m_initial.empty())
@@ -205,6 +212,22 @@ PyObject *eComponentScan::getNetworks()
 int eComponentScan::isDone()
 {
 	return m_done;
+}
+
+bool eComponentScan::hdsFaraTuner()
+{
+	return m_scan && m_scan->hdsFaraTuner();
+}
+
+void eComponentScan::hdsPauza(bool da)
+{
+	if (!m_scan || (m_done && !hdsFaraTuner()))
+		return;
+	if (!da)
+		m_done = m_failed = 0;
+	// Reluarea poate incheia sincron trecerea si elibera componenta din Python.
+	ePtr<eComponentScan> componenta = this;
+	m_scan->hdsPauza(da);
 }
 
 int eComponentScan::getError()

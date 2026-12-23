@@ -2,26 +2,26 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsVentilator.py: ventilatorul receptorului si temperatura placii, scris de la zero (0.8.0, RW1).
+# HdsVentilator.py: receiver fan and board temperature, written from scratch (0.8.0, RW1).
 #
 # Default preserves the current driver values. The existence of control nodes does not prove
 # that a fan is fitted or that the driver regulates its temperature. Explicit changes retain
 # the original values until every restoration write succeeds.
 #
-# FAMILIILE, dupa nodurile pe care le face driverul (citite din modulele producatorilor, nu probate pe un receptor):
-# - „pwm”: /proc/stb/fp/fan_pwm si/sau fan_vlt, de obicei si fan_speed (turatia): Dreambox DM900/DM920 (fp_hwmon.ko),
-#   Vu+ Duo2 si Vu+ de dinainte de 4K. Valori hexazecimale 0-ff; „Turație maximă” scrie ff.
-# - „mod”: /proc/stb/fp/fan cu „on” / „off” / „auto” (alegerile in fan_choices, unde exista). „Pornit mereu” scrie „on”.
-# - „vu”: Vu+ 4K (Duo 4K, Duo 4K SE, Ultimo 4K, Solo 4K, Uno 4K/SE): driverul are tabelul temperaturii si nodurile
-#   /proc/stb/system/use_fan_timer, standby_fan_off, fan_on_time, fan_off_time. In 0.8.0 numai se arata starea: nimic
-#   nu se scrie acolo.
-# - fara niciun nod (de pilda Amiko Viper 4K V20, emulatorul): receptorul n-are ventilator, intrarea din meniu lipseste.
+# FAMILIES, according to the nodes the driver makes (read from manufacturer modules, not probed on a receiver):
+# - "pwm": /proc/stb/fp/fan_pwm and/or fan_vlt, usually also fan_speed: Dreambox DM900/DM920 (fp_hwmon.ko),
+#   Vu+ Duo2 and pre-4K Vu+. Hexadecimal values 0-ff; "Max speed" writes ff.
+# - "mod": /proc/stb/fp/fan with "on" / "off" / "auto" (choices in fan_choices, where they exist). "Always on" writes "on".
+# - "vu": Vu+ 4K (Duo 4K, Duo 4K SE, Ultimo 4K, Solo 4K, Uno 4K/SE): driver has temperature table and nodes
+#   /proc/stb/system/use_fan_timer, standby_fan_off, fan_on_time, fan_off_time. In 0.8.0 only status is shown: nothing
+#   is written there.
+# - without any node (e.g., Amiko Viper 4K V20, the emulator): the receiver has no fan, the menu entry is missing.
 #
-# Components/FanControl.py (nucleul enigma2) NU se foloseste: la incarcare scria tensiunea si PWM-ul lui din fabrica (pwm 0)
-# si le schimba la standby. Aici temperatura si turatia se citesc direct, iar scrierea e numai cea aleasa de om.
+# Components/FanControl.py (kernel enigma2) is NOT used: on load it wrote its factory voltage and PWM (pwm 0) and changed
+# them at standby. Here, temperature and speed are read directly, and the write is only what the user chose.
 #
-# Citirile TV/web si pornirea folosesc un lucrator unic. Numai firul principal modifica
-# configurarea, disponibilitatea meniului si widgeturile. RADACINA permite probe fara hardware.
+# TV/web readings and startup use a single worker. Only the main thread modifies
+# the configuration, menu availability, and widgets. ROOT allows probes without hardware.
 
 import os
 import re
@@ -115,7 +115,7 @@ def _t(text):
 # ---------------------------------------------------------------- ce are receptorul
 
 def familie():
-	"""„mod”, „pwm”, „vu”, „turatie” (numai turatia) sau „” (fara ventilator)."""
+	""""mod", "pwm", "vu", "speed" (speed only) or "" (no fan)."""
 	if _exista(NOD_MOD):
 		return "mod"
 	if _exista(NOD_PWM) or _exista(NOD_VLT):
@@ -133,13 +133,13 @@ def areVentilator():
 
 
 def alegeriMod():
-	"""Ce scrie driverul in fan_choices (gol: nu stim, se incearca „on”)."""
+	"""What the driver writes in fan_choices (empty: unknown, "on" is tried)."""
 	text = _citeste(NOD_MOD_ALEGERI) or ""
 	return text.split()
 
 
 def alegeri(fam=None):
-	"""[(valoare, text)] pentru config.hds_ventilator.mod pe acest receptor; „auto” e mereu primul."""
+	"""[(value, text)] for config.hds_ventilator.mod on this receiver; "auto" is always first."""
 	fam = familie() if fam is None else fam
 	rez = [("auto", _t("Keep driver settings (default)"))]
 	if fam == "pwm":
@@ -152,7 +152,7 @@ def alegeri(fam=None):
 
 
 def turatie():
-	"""Turatia in rotatii pe minut sau None."""
+	"""Speed in RPM or None."""
 	text = _citeste(NOD_TURATIE)
 	if not text:
 		return None
@@ -172,7 +172,7 @@ def _grade(text, impartitor=1):
 
 
 def temperaturi():
-	"""[(nume, grade C)]: senzorii placii (/proc/stb/sensors), apoi cel din fata, apoi zonele termice ale SoC-ului."""
+	"""[(name, degrees C)]: board sensors (/proc/stb/sensors), then front one, then SoC thermal zones."""
 	rez = []
 	try:
 		dosare = sorted(os.listdir(_cale(SENZORI)))
@@ -219,7 +219,7 @@ def temperaturi():
 
 
 def valoriDriver():
-	"""Ce are driverul acum pe nodurile pe care le-am putea scrie (text, ca in /proc)."""
+	"""What the driver has now on nodes we could write (text, as in /proc)."""
 	rez = {}
 	for nume, cale in (("pwm", NOD_PWM), ("vlt", NOD_VLT), ("mod", NOD_MOD)):
 		text = _citeste(cale)
@@ -229,7 +229,7 @@ def valoriDriver():
 
 
 def _stareDriver():
-	"""Pentru ecran si pentru web: tot ce se vede, fara nicio scriere."""
+	"""For screen and web: everything visible, without any write."""
 	fam = familie()
 	rez = {"familie": fam, "are": fam != "", "temperaturi": temperaturi(), "turatie": turatie(),
 		"driver": valoriDriver(), "alegeri": alegeri(fam), "mod": "auto"}
@@ -251,7 +251,7 @@ def _toateAlegerile():
 
 
 class _Valoare:
-	"""Copie de lucru: nu este un element al configurarii enigma2."""
+	"""Working copy: not an element of enigma2 configuration."""
 	def __init__(self, valoare, salvata=None):
 		self.value, self.saved_value = valoare, salvata
 
@@ -260,7 +260,7 @@ class _Valoare:
 
 
 class _Lucrator:
-	"""Un singur fir daemon, fara join implicit la inchiderea interfetei."""
+	"""Single daemon thread, without implicit join at interface close."""
 	def __init__(self):
 		self.coada = Queue(maxsize=1)
 		self.oprit = threading.Event()
@@ -291,7 +291,7 @@ class _Lucrator:
 			self.oprit.set()
 
 	def shutdown(self, wait=False):
-		# Folosit numai de probele izolate; procesul nu asteapta driverul la iesire.
+		# Used only by isolated probes; process does not wait for driver at exit.
 		self.coada.put_nowait(None)
 		if wait:
 			self.oprit.wait(5)
@@ -328,7 +328,7 @@ class _Serviciu:
 
 	def _configFotografie(self):
 		from Components.SystemInfo import SystemInfo
-		# O eroare temporara nu transforma detectia necunoscuta in absenta.
+		# A temporary error does not turn unknown detection into absence.
 		SystemInfo["HdsVentilator"] = self.fotografie["are"]
 		mod = _cfg().mod
 		alegerile = list(self.fotografie["alegeri"])
@@ -357,7 +357,7 @@ class _Serviciu:
 		if self.operatie:
 			c, copie, callback, configfile, faza = self.operatie
 			if faza == "pregatire":
-				# Punctul de revenire ajunge pe disc INAINTEA oricarei scrieri in driver.
+				# Return point reaches disk BEFORE any write to driver.
 				try:
 					if copie.driver.value != c.driver.value:
 						c.driver.value = copie.driver.value
@@ -389,7 +389,7 @@ class _Serviciu:
 		if not bun:
 			c.mod.value = copie.mod.saved_value or "auto"
 		if faza == "aplicare":
-			# La refuz raman valorile de revenire, inclusiv dupa restaurare partiala.
+			# On refusal, return values remain, including after partial restoration.
 			c.driver.value = copie.driver.value
 			c.driver.save()
 			if bun:
@@ -423,7 +423,7 @@ def _serviciul():
 
 
 def stare():
-	"""Fotografia comuna TV/web; niciun acces la driver pe apelant."""
+	"""Common TV/web snapshot; no driver access on caller."""
 	s = _serviciul()
 	s.cere()
 	rez = deepcopy(s.fotografie) if s.fotografie is not None else {
@@ -451,7 +451,7 @@ def seteazaFundal(valoare, callback=None, c=None, configfile=None):
 	return _serviciul().seteaza(valoare, callback, c or _cfg(), configfile)
 
 
-# ---------------------------------------------------------------- setarile
+# ---------------------------------------------------------------- settings
 
 def _cfg():
 	from Components.config import config
@@ -459,14 +459,14 @@ def _cfg():
 
 
 def initConfig():
-	"""config.hds_ventilator si SystemInfo HdsVentilator (intrarea din menu.xml)."""
+	"""config.hds_ventilator and SystemInfo HdsVentilator (menu.xml entry)."""
 	from Components.config import config, ConfigSubsection, ConfigSelection, ConfigText
 	if "hds_ventilator" not in config.content.items:
 		c = ConfigSubsection()
 		config.hds_ventilator = c
-		# Alegerile complete permit incarcarea exacta a modului salvat inaintea detectiei.
+		# Complete choices allow exact loading of the mode saved before detection.
 		c.mod = ConfigSelection(default="auto", choices=_toateAlegerile())
-		c.driver = ConfigText(default="", fixed_size=False)   # VALORI_DRIVER: „pwm=..;vlt=..;mod=..” de dinainte
+		c.driver = ConfigText(default="", fixed_size=False)   # VALORI_DRIVER: "pwm=..;vlt=..;mod=.." from before
 	try:
 		from Components.SystemInfo import SystemInfo
 		SystemInfo.setdefault("HdsVentilator", True)
@@ -493,7 +493,7 @@ def _valoriTinute(c):
 
 
 def aplica(c=None):
-	"""Scrie ce a ales omul. „auto” cu valori tinute minte: le pune la loc si le uita. „auto” fara: nimic."""
+	"""Writes what the user chose. "auto" with remembered values: puts them back and forgets them. "auto" without: nothing."""
 	c = c or _cfg()
 	mod = c.mod.value
 	if mod == "auto":
@@ -528,8 +528,8 @@ def _pregatesteAplicare(c):
 		return True
 	if mod not in dict(alegeri()):
 		return False
-	# Nu schimba un nod pe care nu il putem pune la loc. Nodurile existente
-	# pot refuza citirea chiar daca celelalte valori sunt disponibile.
+	# Do not change a node we cannot put back. Existing nodes may
+	# refuse reading even if other values are available.
 	if mod == "maxim":
 		noduri = [(nume, cale) for nume, cale in (("vlt", NOD_VLT), ("pwm", NOD_PWM)) if _exista(cale)]
 	else:
@@ -595,7 +595,7 @@ def seteaza(valoare, c=None, configfile=None):
 
 
 def _laStandby(element=None):
-	"""Dupa standby driverul isi poate pune iar valorile lui: alegerea omului se scrie din nou la iesire."""
+	"""After standby, driver may reset its values: user choice is written again at exit."""
 	import sys
 	ecran = getattr(sys.modules.get("Screens.Standby"), "inStandby", None)
 	if ecran is None:
@@ -616,15 +616,15 @@ def _laIesireStandby():
 
 
 def porneste(session=None):
-	"""La pornire: numai alegerea omului (din fabrica nimic) si legatura la iesirea din standby."""
+	"""At startup: user choice only (factory nothing) and link to standby exit."""
 	try:
 		c = _cfg()
 	except Exception:
 		return
 	if c.mod.value != "auto" or getattr(getattr(c, "driver", None), "value", ""):
 		seteazaFundal(c.mod.value, c=c)
-	# Configurarea a detectat deja ventilatorul. Legatura nu citeste driverul;
-	# la iesirea din standby, modul auto nu scrie nimic nici fara ventilator.
+	# Configuration already detected the fan. Link does not read driver;
+	# at standby exit, auto mode writes nothing even without fan.
 	if not _STANDBY_LEGAT[0]:
 		from Components.config import config
 		config.misc.standbyCounter.addNotifier(_laStandby, initial_call=False)

@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from enigma import eDVBVolumecontrol, eTimer
 from Tools.Profile import profile
 from Screens.Volume import Volume
@@ -9,14 +9,14 @@ from .config import config, ConfigSubsection, ConfigInteger, ConfigYesNo
 profile("VolumeControl")
 
 MUT_Z = 10
-# VOL8: bara de volum la mijloc sta peste bara canalului (jos, y 802..1034), sub semnul de mut
+# VOL8: volume bar in the middle stays over the channel bar (bottom, y 802..1034), under the mute sign
 VOL_MIJLOC_Z = 9
 # a volume key repeat arrives every ~100-200 ms while held; two separate presses are slower than this
 REPETARE_S = 0.35
 
 
 def _setariSunet():
-	"""Components/HdsSetariSunet.py (pasul volumului, volumul tinut minte pe canal), sau None: fara el pasul ramane 5."""
+	"""Components/HdsSetariSunet.py (volume step, volume remembered per channel), or None: without it the step remains 5."""
 	try:
 		from Components import HdsSetariSunet
 		return HdsSetariSunet
@@ -35,7 +35,7 @@ def _inStandby():
 
 #TODO .. move this to a own .py file
 def initAudioConfig():
-	"""Setarile se citesc inainte sa poata porni primul canal, nu dupa primul ecran."""
+	"""Settings are read before the first channel can start, not after the first screen."""
 	if "audio" not in config.content.items:
 		config.audio = ConfigSubsection()
 	if "volume" not in config.audio.content.items:
@@ -46,7 +46,7 @@ def initAudioConfig():
 
 
 def pregatesteSunet():
-	"""Nivelul salvat ajunge in driver inainte de Navigation si de pornirea decodorului."""
+	"""The saved level reaches the driver before Navigation and decoder startup."""
 	initAudioConfig()
 	vc = eDVBVolumecontrol.getInstance()
 	vol = config.audio.volume.value
@@ -58,9 +58,9 @@ def pregatesteSunet():
 
 class VolumeControl:
 	instance = None
-	# HDSatelit 0.8.0 (VLY0): cine vrea sa stie volumul nou dupa VOL+/VOL-/MUTE (fn(nivel, mut, ms)). Cat navigatorul web tine
-	# ecranul (aplicatia YouTube si celelalte din Aplicatii) enigma2 nu poate desena (fbClass.lock), deci bara de volum o
-	# deseneaza navigatorul (Plugins/Extensions/HdsNavigator/lansator.py); pasii si MUTE raman cei de aici.
+	# HDSatelit 0.8.0 (VLY0): who wants to know the new volume after VOL+/VOL-/MUTE (fn(level, mute, ms)). As long as the web browser
+	# keeps the screen (YouTube application and others from Applications) enigma2 cannot draw (fbClass.lock), so the volume bar is
+	# drawn by the browser (Plugins/Extensions/HdsNavigator/lansator.py); steps and MUTE remain those from here.
 	ascultatori = []
 	"""Volume control, handles volUp, volDown, volMute actions and display
 	a corresponding dialog"""
@@ -74,20 +74,20 @@ class VolumeControl:
 		VolumeControl.instance = self
 
 		initAudioConfig()
-		# HDSatelit: mutul tinut minte separat; volumul salvat ramane nivelul ales si cat sunetul e pe mut. Scris o data,
-		# ramane in setari si cand e Nu (save_forced): asa se stie ca volumul salvat e nivelul, nu 0 pentru mut ca inainte
-		# (Components/HdsSetariSunet.mutLaPornire il pune la loc la primul canal dupa pornire)
+		# HDSatelit: mute remembered separately; saved volume remains the chosen level even while sound is muted. Written once, it remains
+		# in settings even when it is No (save_forced): this is how it is known that the saved volume is the level, not 0 for mute as
+		# before (Components/HdsSetariSunet.mutLaPornire sets it back to the first channel after startup)
 
 		self.session = session
 		self.volumeDialog = self._faVolum()
-		# HDSatelit 0.7.7 (OSD, asistenta 906594): semnul de mut deasupra barei canalului (la pornire bara sta pe ecran cat
-		# semnul; in tema Pro semnul cade peste caseta ceasului din bara si ramanea ascuns sub ea, proba pe receptor). MUT_Z sub
-		# protectia ecranului (20) si sub textul iesirii (120).
+		# HDSatelit 0.7.7 (OSD, 906594 assistance): mute sign above the channel bar (at boot the bar stays on screen as long as the
+		# sign; in the Pro skin the sign falls over the clock box in the bar and remained hidden under it, test on receiver). MUT_Z
+		# under screen protection (20) and under output text (120).
 		self.muteDialog = session.instantiateDialog(Mute, zPosition=MUT_Z)
 
 		self.hideVolTimer = eTimer()
 		self.hideVolTimer.callback.append(self.volHide)
-		# HDSatelit: semnul de mut pleaca singur dupa setarea "Cât stă semnul de mut pe ecran" (0 = mereu)
+		# HDSatelit: mute sign leaves on its own after the "How long the mute sign stays on screen" setting (0 = always)
 		self.hideMutTimer = eTimer()
 		self.hideMutTimer.callback.append(self.mutHide)
 
@@ -97,30 +97,37 @@ class VolumeControl:
 		self._ascultaLocul()
 
 	def _faVolum(self):
-		"""Fereastra volumului: sus in dreapta ca pana atunci, sau la mijloc (VOL8, Screens/Volume.laMijloc) peste bara canalului."""
+		"""Both centred overlays sit above the information bar and below mute."""
 		try:
-			from Screens.Volume import laMijloc
-			mijloc = laMijloc()
+			from Screens.Volume import locBara
+			centrat = locBara() in ("mijloc", "sus_centrat")
 		except Exception:
-			mijloc = False
-		if mijloc:
+			centrat = False
+		if centrat:
 			return self.session.instantiateDialog(Volume, zPosition=VOL_MIJLOC_Z)
 		return self.session.instantiateDialog(Volume)
 
 	def _ascultaLocul(self):
-		"""VOL8: "Locul barei de volum" si "Arată numărul lângă bara de volum" (Components/HdsSetariSunet.py) se schimba pe loc,
-		de pe televizor sau din web: ferestrele se fac din nou."""
+		"""VOL8: "Volume bar location" and "Show number next to volume bar" (Components/HdsSetariSunet.py) change on the
+		spot, from the TV or web: windows are recreated."""
 		try:
 			c = config.hds_setari_sunet
 			c.loc_volum.addNotifier(self.refaFerestrele, initial_call=False)
 			c.numar_volum.addNotifier(self.refaFerestrele, initial_call=False)
+			bara = getattr(getattr(config, "usage", None), "hds_bara_sus", None)
+			if bara is not None:
+				bara.addNotifier(self._laPozitiaBarei, initial_call=False)
 		except Exception as e:
 			print("[VolumeControl] locul barei de volum: %s" % e)
 
+	def _laPozitiaBarei(self, *args):
+		if self.volumeDialog.skinName == "VolumeSusCentrat":
+			self.refaFerestrele()
+
 	def refaFerestrele(self, *args):
-		"""Bara si semnul de mut din nou, dupa locul si numarul alese; bara se arata cat stau de obicei, ca omul sa vada
-		unde e acum, iar semnul de mut ramane pe ecran daca era."""
-		# Screen.shown e True si inainte de prima aratare (already_shown False): pe ecran = amandoua
+		"""Bar and mute sign again, according to the chosen location and number; the bar is shown for the usual duration, so the user can see
+		where it is now, and the mute sign remains on screen if it was there."""
+		# Screen.shown is True even before the first showing (already_shown False): on screen = both
 		mutVizibil = bool(getattr(self.muteDialog, "shown", False) and getattr(self.muteDialog, "already_shown", True))
 		for d in (self.volumeDialog, self.muteDialog):
 			try:
@@ -152,11 +159,11 @@ class VolumeControl:
 	def volSave(self):
 		if not self.volctrl:
 			return
-		# HDSatelit: nivelul, si cat sunetul e pe mut (inainte se scria 0, iar la pornire nivelul se pierdea); mutul separat
+		# HDSatelit: level, and whether sound is muted (before it was written as 0, and at startup the level was lost); mute separately
 		config.audio.volume.value = self.volctrl.getVolume()
 		config.audio.volume.save()
 		self.mutSave()
-		# HDSatelit: volumul tinut minte pe canalul de acum (cand setarea e pe Da), si cel ajuns la mut (nivelul ramane)
+		# HDSatelit: volume remembered on the current channel (when setting is Yes), and the one reached at mute (level remains)
 		s = _setariSunet()
 		if s is not None:
 			try:
@@ -165,7 +172,7 @@ class VolumeControl:
 				print("[VolumeControl] volumul canalului: %s" % e)
 
 	def mutSave(self):
-		"""HDSatelit: mutul de acum in config.audio.hds_mut, afara de standby (standby-ul pune si scoate singur mutul)."""
+		"""HDSatelit: current mute in config.audio.hds_mut, except for standby (standby sets and removes mute on its own)."""
 		if not self.volctrl or _inStandby():
 			return
 		config.audio.hds_mut.value = bool(self.volctrl.isMuted())
@@ -178,7 +185,7 @@ class VolumeControl:
 				print("[VolumeControl] mutul: %s" % e)
 
 	def pas(self):
-		"""Pasul tastelor de volum (Meniu > Audio & Sound Tracks > Volum și întârziere), 5 fara setare."""
+		"""Volume key step (Menu > Audio & Sound Tracks > Volume and delay), 5 without setting."""
 		s = _setariSunet()
 		try:
 			return s.pasVolum() if s is not None else 5
@@ -186,7 +193,7 @@ class VolumeControl:
 			return 5
 
 	def afisareMs(self):
-		"""Cat sta bara volumului pe ecran (Meniu > Audio & Sound Tracks > Volum și întârziere), 3000 ms fara setare."""
+		"""How long the volume bar stays on screen (Menu > Audio & Sound Tracks > Volume and delay), 3000 ms without setting."""
 		s = _setariSunet()
 		try:
 			return s.afisareVolumMs() if s is not None else 3000
@@ -194,7 +201,7 @@ class VolumeControl:
 			return 3000
 
 	def afisareMutMs(self):
-		"""Cat sta semnul de mut pe ecran (aceeasi pagina), 0 = mereu; 5000 ms fara setare."""
+		"""How long the mute sign stays on screen (same page), 0 = always; 5000 ms without setting."""
 		s = _setariSunet()
 		try:
 			return s.afisareMutMs() if s is not None else 5000
@@ -202,8 +209,8 @@ class VolumeControl:
 			return 5000
 
 	def arataMut(self, minimMs=0):
-		"""Semnul de mut pe ecran, cu ceasul care il ascunde (afara de "Mereu"). minimMs: cel putin atat pe ecran (0.7.7,
-		mutul pus la pornire, Components/HdsSetariSunet.MUT_PORNIRE_MIN_MS); "Mereu" ramane mereu."""
+		"""Mute icon on screen, hidden by the clock (except "Always"). minimMs: minimum time on screen (0.7.7,
+		mute on boot, Components/HdsSetariSunet.MUT_PORNIRE_MIN_MS); "Always" stays always."""
 		self.muteDialog.show()
 		self.hideMutTimer.stop()
 		ms = self.afisareMutMs()
@@ -221,7 +228,7 @@ class VolumeControl:
 
 	def pasTinut(self, direction, acum=None):
 		"""0.8.0 (tamiciav7): the step for this press. A volume key held down repeats (keymap flags "mr"); a call in the
-		same direction within REPETARE_S of the previous one is a repeat and uses "Pasul volumului cât ții tasta apăsată"
+		same direction within REPETARE_S of the previous one is a repeat and uses "Volume step while key is held"
 		(HdsSetariSunet.pasVolumLung, equal to the normal step by default). The first press keeps the normal step."""
 		import time
 		acum = time.monotonic() if acum is None else acum
@@ -261,8 +268,8 @@ class VolumeControl:
 		self.anuntaVolum()
 
 	def anuntaVolum(self):
-		"""VLY0: volumul de acum (0 cat e pe mut, ca bara), mutul si cat sta bara, la ascultatori; o eroare a unuia nu
-		strica volumul."""
+		"""VLY0: current volume (0 when muted, like the bar), mute status and bar duration, for listeners; one listener's error does not
+		break the volume."""
 		if not VolumeControl.ascultatori or not self.volctrl:
 			return
 		mut = bool(self.volctrl.isMuted())

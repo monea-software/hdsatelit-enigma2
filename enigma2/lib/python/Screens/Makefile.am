@@ -27,7 +27,7 @@ hds_lib_python_Screens_install_PYTHON = \
 	lib/python/Screens/PVRState.py lib/python/Screens/Console.py lib/python/Screens/InputBox.py \
 	lib/python/Screens/ChoiceBox.py lib/python/Screens/SimpleSummary.py lib/python/Screens/TimerSelection.py \
 	lib/python/Screens/PictureInPicture.py lib/python/Screens/TimeDateInput.py \
-	lib/python/Screens/SubtitleDisplay.py lib/python/Screens/HdsVorbire.py \
+	lib/python/Screens/SubtitleDisplay.py lib/python/Screens/HdsDublaj.py lib/python/Screens/HdsPregatireTraducere.py lib/python/Screens/HdsVorbire.py \
 	lib/python/Screens/SubservicesQuickzap.py lib/python/Screens/ParentalControlSetup.py \
 	lib/python/Screens/NumericalTextInputHelpDialog.py lib/python/Screens/SleepTimerEdit.py \
 	lib/python/Screens/Ipkg.py lib/python/Screens/RdsDisplay.py lib/python/Screens/Globals.py \
@@ -45,7 +45,7 @@ hds_lib_python_Screens_install_PYTHON = \
 	lib/python/Screens/FontSetup.py lib/python/Screens/OSDCalibration.py \
 	lib/python/Screens/PositionerSetup.py lib/python/Screens/ButtonSetup.py lib/python/Screens/IptvSetup.py \
 	lib/python/Screens/HdsIptvIncarcare.py lib/python/Screens/HdsIptv4K.py \
-	lib/python/Screens/HdsIptvArhiva.py lib/python/Screens/HdsFilmeSeriale.py \
+	lib/python/Screens/HdsIptvArhiva.py lib/python/Screens/HdsFilmeSeriale.py lib/python/Screens/HdsFilmeGrila.py \
 	lib/python/Screens/SwapManager.py lib/python/Screens/HdsWebControlSetup.py \
 	lib/python/Screens/HdsSoftwareUpdate.py lib/python/Screens/TempFanControl.py \
 	lib/python/Screens/CleanupWizard.py lib/python/Screens/HdsCrashlogAutoSubmit.py \
@@ -58,6 +58,7 @@ hds_lib_python_Screens_install_PYTHON = \
 	lib/python/Screens/HdsFonturi.py lib/python/Screens/HdsEcranPornire.py \
 	lib/python/Screens/HdsGalerieSigle.py lib/python/Screens/HdsScreensaver.py \
 	lib/python/Screens/HdsComunPrincipal.py lib/python/Screens/HdsAjutor.py \
+	lib/python/Screens/HdsCititor.py \
 	lib/python/Screens/ScanerMaiMultiSateliti.py lib/python/Screens/ScanerCablu.py \
 	lib/python/Screens/ScanerOarba.py lib/python/Screens/ScanerOarbaAvansata.py lib/python/Screens/HdsPisteLimbi.py \
 	lib/python/Screens/HdsTelecomenzi.py lib/python/Screens/HdsSubtitrariAspect.py \
@@ -85,6 +86,7 @@ hds_lib_python_Screens_install_PYTHON = \
 	lib/python/Screens/HdsImportSetari.py lib/python/Screens/MediaPlayer.py \
 	lib/python/Screens/PicturePlayer.py lib/python/Screens/HdsSkinSetari.py \
 	lib/python/Screens/HdsAplicatii.py lib/python/Screens/HdsPanouUnelte.py lib/python/Screens/HdsPoster.py \
+	lib/python/Screens/HdsPanouriPostere.py lib/python/Screens/HdsAspectLateral.py \
 	lib/python/Screens/HdsNavigatorWeb.py lib/python/Screens/HdsTemaInterfata.py \
 	lib/python/Screens/HdsFundalPro.py lib/python/Screens/HdsVremea.py lib/python/Screens/HdsAnuntRetea.py \
 	lib/python/Screens/HdsAnuntStocare.py lib/python/Screens/HdsUnelteRetea.py \
@@ -101,4 +103,8 @@ hds_lib_python_Screens_install_PYTHON += \
 	lib/python/Screens/HdsHbbtvExtern.py \
 	lib/python/Screens/HdsTelecomandaIR.py
 hds_lib_python_Screens_install_PYTHON += lib/python/Screens/HdsTailscale.py
+hds_lib_python_Screens_install_PYTHON += lib/python/Screens/HdsZeroTier.py
+hds_lib_python_Screens_install_PYTHON += lib/python/Screens/HdsReteaPrivata.py
+hds_lib_python_Screens_install_PYTHON += lib/python/Screens/HdsCompletari.py
+hds_lib_python_Screens_install_PYTHON += lib/python/Screens/HdsReteaWifiReceptor.py
 hds_lib_python_Screens_install_PYTHON += lib/python/Screens/HdsCron.py

@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Meteo pentru contractele vechi ale temelor, pe furnizorul propriu asincron."""
+"""Weather for old skin contracts, on its own asynchronous provider."""
 from datetime import date
 import math
 from html import escape

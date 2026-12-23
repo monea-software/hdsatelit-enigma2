@@ -2,46 +2,46 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsUltimaImagine.py: poza canalului la schimbare (PROBA DE CONCEPT, 11.11.2026, oprita din fabrica pana o vede Eduard).
+# HdsUltimaImagine.py: channel snapshot on change (PROOF OF CONCEPT, 11.11.2026, disabled by default until Eduard sees it).
 #
-# Dupa zap, decodorul asteapta cadrul-cheie si sincronizarea (pe canalele HD mari ~0,4 s + 0,5-1 s, masurat din flux cu
-# unelte/stb/analiza_gop_ts.py). Cat asteapta, se arata pe loc ultima imagine vazuta pe canalul nou, peste video, iar cand
-# vine imaginea vie poza se ascunde. Imaginea vie nu vine nici mai devreme, nici mai tarziu: ce castiga omul e ca vede pe
-# loc canalul pe care a ajuns.
+# After zap, the decoder waits for the keyframe and synchronization (on large HD channels ~0,4 s + 0,5-1 s, measured from the stream with
+# tools/stb/analiza_gop_ts.py). While waiting, the last image seen on the new channel is shown immediately, over the video, and when the live
+# image arrives, the snapshot is hidden. The live image does not arrive earlier or later: what the user gains is that they see the channel
+# they arrived on immediately.
 #
-# Setarea: config.av.hds_zap_poza (Setari > Video, randul „Poza canalului la schimbare”, si pagina web /video), oprita din
-# fabrica. Oprita: nu se face nicio poza si nu se arata nimic (modulul doar asculta evenimentele, fara lucru).
-# Exceptie 3716mv430: cu hold/holdtilllock si poza optionala oprita se pastreaza
-# automat un cadru reconstruit software din fluxul canalului care pleaca.
-# Aceeasi fereastra, fara capturi VO/TDE sau citiri din dispozitivele video.
+# Setting: config.av.hds_zap_poza (Settings > Video, "Channel snapshot on change" row, and web page /video), disabled by default.
+# Disabled: no snapshot is taken and nothing is shown (the module only listens to events, without work). Exception
+# 3716mv430: with hold/holdtilllock and optional snapshot disabled, a frame
+# reconstructed in software from the outgoing channel's stream is automatically
+# kept. Same window, without VO/TDE captures or reads from video devices.
 #
-# Pozele:
-# - se fac cu grab (numai imaginea canalului, -v, latimea LATIME, JPEG CALITATE) pe un fir, la DUPA_IMAGINE_S dupa ce
-#   imaginea vie a venit si apoi o data la REFACERE_S cat omul ramane pe canal; niciodata la zap. Paza capturilor din
-#   web (Plugins/Extensions/HdsWebControl/captura_sigura.py) hotaraste daca decodorul poate fi citit acum (nu dupa
-#   pornire, nu in standby, nu la radio, cel mult o data la 1,5 s), aceeasi pentru web si pentru aceste poze;
-# - stau NUMAI in memorie (DOSAR, /tmp e tmpfs): nimic pe memoria interna; la repornire se pierd; cel mult MAX_POZE si
-#   MAX_OCTETI (cele mai vechi se sterg); o poza aproape goala (sub MIN_OCTETI: ecran negru, canal nedecriptat) nu se
-#   pastreaza;
-# - numele: cheia canalului (primele 10 campuri ale referintei), fara caractere de cale.
+# Snapshots:
+# - are done with grab (only channel image, -v, width WIDTH, JPEG QUALITY) on a thread, at DUPA_IMAGINE_S after the live
+#   image has arrived and then once at REFACERE_S as long as the user stays on the channel; never at zap. The web capture
+#   guard (Plugins/Extensions/HdsWebControl/captura_sigura.py) decides if the decoder can be read now (not after
+#   startup, not in standby, not on radio, at most once every 1,5 s), the same for web and for these pictures;
+# - stay ONLY in memory (FOLDER, /tmp is tmpfs): nothing on internal memory; lost on reboot; at most MAX_POZE and
+#   MAX_OCTETI (the oldest are deleted); an almost empty picture (under MIN_OCTETI: black screen, unencrypted channel) is
+#   not kept;
+# - name: channel key (first 10 fields of the reference), without path characters.
 #
-# Aratarea: la evStart (inaintea acordarii) se porneste numai decodarea JPEG-ului pe firul lui ePicLoad (fara lucru greu
-# pe firul enigma2, unde orice milisecunda intarzie comanda catre tuner); cand decodarea e gata (dupa ce playService s-a
-# terminat), poza se pune in fereastra nemodala de pe tot ecranul, sub bare (zPosition -3) si se arata. Se ascunde:
-# - pe HiSilicon (exista /proc/msp/sync00): cand driverul spune ca a ARATAT primul cadru al zap-ului (VidFirstPlay si
-#   VidFirstPlayTime de dupa evStart, cu o marja de PRAG_INAINTE_MS, in oricare instanta /proc/msp/syncNN: instantele se
-#   fac la cerere si raman de la canalele de dinainte); citit pe un fir la SONDA_MS de la evStart, cel mult TIMP_MAX_S
-#   (evenimentul video vine prea tarziu, iar citirea instantelor ia pe firul enigma2 pana la ~150 ms); inainte de el
-#   ecranul ar arata cadrul vechi tinut (zapmode „hold”); fara campul in niciuna: pe loc. Daca imaginea vie e DEJA pe
-#   ecran cand poza e gata (redarea fisierelor: primul cadru vine inaintea lui evStart), poza nu se mai arata;
-# - pe celelalte: la primul eveniment video (evVideoSizeChanged, evVideoFramerateChanged, evVideoProgressiveChanged);
-# - oricum: dupa TIMP_MAX_S, la evTuneFailed, la evEnd/evStopped si la zap-ul urmator.
-# Fisierul /tmp/hds-poza-fisiere (numai pentru probe, nu-l pune nimic din imagine) lasa si redarea fisierelor .ts sa
-# primeasca poza, ca pe receptorul de proba fara antena sa se poata masura cu o inregistrare.
-# Timpii fiecarei aratari (evStart -> decodat -> aratat -> desenat -> imaginea vie -> ascuns) se scriu in JURNAL
-# (/tmp, ultimele PASTRATE randuri), pentru masuratori.
+# Showing: at evStart (before tuning) only the JPEG decoding starts on its ePicLoad thread (without heavy work on the enigma2
+# thread, where every millisecond delays the command to the tuner); when decoding is ready (after playService s has finished),
+# the snapshot is placed in the non-modal window over the entire screen, under the bars (zPosition -3) and shown. It hides:
+# - on HiSilicon (/proc/msp/sync00 exists): when the driver says it has SHOWN the first frame of the zap (VidFirstPlay and
+#   VidFirstPlayTime after evStart, with a margin of PRAG_INAINTE_MS, in any /proc/msp/syncNN instance: instances are created
+#   on demand and remain from previous channels); read on a thread at SONDA_MS from evStart, at most TIMP_MAX_S (video event
+#   arrives too late, and reading instances takes on the enigma2 thread up to ~150 ms); before it, the screen would show
+#   the old held frame (zapmode "hold"); without the field in any: on the spot. If the live image is ALREADY on screen
+#   when the picture is ready (file playback: first frame arrives before evStart), the picture is no longer shown;
+# - On others: at the first video event (evVideoSizeChanged, evVideoFramerateChanged, evVideoProgressiveChanged);
+# - anyway: after TIMP_MAX_S, at evTuneFailed, at evEnd/evStopped and at the next zap.
+# File /tmp/hds-poza-fisiere (only for probes, nothing from the image puts it) also lets .ts file playback receive
+# the snapshot, so that on the test receiver without an antenna one can measure with a recording.
+# The times of each showing (evStart -> decoded -> shown -> drawn -> live image -> hidden) are written to
+# the LOG (/tmp, last SAVED lines), for measurements.
 #
-# Fisierul nu importa nimic din enigma la incarcare (probele de pe PC folosesc functiile fara efecte).
+# The file imports nothing from enigma on load (PC tests use functions without side effects).
 
 import os
 import threading
@@ -59,8 +59,8 @@ MIN_OCTETI = 2500
 DUPA_IMAGINE_S = 10
 REFACERE_S = 600
 TIMP_MAX_S = 4.0
-SONDA_MS = 50     # citirea instantelor pe fir; o citire a luat pe receptorul de proba 2-157 ms
-PRAG_INAINTE_MS = 1500   # imaginea vie aratata cu atat inainte de evStart = a acestui zap (instantaVie)
+SONDA_MS = 50     # Instance reading on thread; one read took 2-157 ms on the test receiver
+PRAG_INAINTE_MS = 1500   # live image shown by this much before evStart = of this zap (instantaVie)
 TIMP_GRAB_S = 8
 PASTRATE = 200
 TIPURI_RADIO = ("2", "a", "A")
@@ -77,8 +77,8 @@ def N_(text):
 
 def _t(text):
 	try:
-		from Components.Language import language   # noqa: F401 (limba activa)
-		return _(text)  # noqa: F821 (pus de enigma in builtins)
+		from Components.Language import language   # noqa: F401 (active language)
+		return _(text)  # noqa: F821 (put by enigma in builtins)
 	except Exception:
 		return text
 
@@ -88,11 +88,11 @@ DESCRIERE = N_("La schimbarea canalului apare pe loc ultima imagine văzută pe 
 	"Pozele stau numai în memorie și se pierd la repornire.")
 
 
-# ---------------------------------------------------------------- functii fara efecte (probele de pe PC)
+# ---------------------------------------------------------------- functions without side effects (PC tests)
 
 def cheie(ref_text):
-	"""Cheia unui canal din referinta (textul eServiceReference): primele 10 campuri, litere mari, ':' -> '_'; None pentru
-	o referinta goala. Numele canalului (dupa al 10-lea camp) si calea unui fisier nu intra."""
+	"""A channel's key from the reference (eServiceReference text): first 10 fields, uppercase, ':' -> '_'; None for an
+	empty reference. Channel name (after the 10th field) and a file path are not included."""
 	if not ref_text:
 		return None
 	campuri = ref_text.split(":")
@@ -105,7 +105,7 @@ def cheie(ref_text):
 
 
 def eFisier(ref_text):
-	"""True pentru redarea unui fisier (calea dupa al 10-lea camp, ca la inregistrari)"""
+	"""True for file playback (path after the 10th field, like in recordings)"""
 	campuri = (ref_text or "").split(":")
 	return len(campuri) > 10 and campuri[10].startswith("/")
 
@@ -116,7 +116,7 @@ def eRadio(ref_text):
 
 
 def cheieFisier(ref_text):
-	"""Cheia unei redari de fisier (numai cu PROBA_FISIERE): numele fisierului, numai litere si cifre"""
+	"""Key of a file playback (only with PROBA_FISIERE): filename, letters and digits only"""
 	campuri = (ref_text or "").split(":")
 	if len(campuri) <= 10:
 		return None
@@ -130,9 +130,9 @@ def calePoza(k, dosar=None):
 
 
 def deSters(intrari, max_poze=MAX_POZE, max_octeti=MAX_OCTETI):
-	"""intrari = [(nume, marime, mtime)]; -> numele de sters (cele mai vechi intai) ca sa ramana cel mult max_poze si
-	max_octeti"""
-	ordonate = sorted(intrari, key=lambda e: e[2], reverse=True)   # cele mai noi intai
+	"""entries = [(name, size, mtime)]; -> names to delete (oldest first) so that at most max_poze and max_octeti
+	remain"""
+	ordonate = sorted(intrari, key=lambda e: e[2], reverse=True)   # newest first
 	pastrate = []
 	total = 0
 	sterse = []
@@ -146,8 +146,8 @@ def deSters(intrari, max_poze=MAX_POZE, max_octeti=MAX_OCTETI):
 
 
 def primulCadruAratat(text):
-	"""Din textul /proc/msp/syncNN: True cand driverul a aratat primul cadru (VidFirstPlay: 1), False cand nu, None cand
-	campul lipseste"""
+	"""From /proc/msp/syncNN text: True when the driver has shown the first frame (VidFirstPlay: 1), False when not, None when the
+	field is missing"""
 	if not text:
 		return None
 	i = text.find("VidFirstPlay ")
@@ -168,7 +168,7 @@ def primulCadruAratat(text):
 
 
 def campSync(text, nume):
-	"""valoarea intreaga a campului `nume` din textul syncNN („Nume   :valoare|...”), sau None"""
+	"""integer value of the `nume` field from the syncNN text ("Name :value|..."), or None"""
 	i = text.find(nume + " ") if text else -1
 	while i >= 0:
 		rest = text[i + len(nume):i + len(nume) + 40]
@@ -185,16 +185,16 @@ def campSync(text, nume):
 
 
 def stareInstanta(text):
-	"""(VidFirstPlay, VidFirstPlayTime, Systime) din textul unei instante syncNN (None unde lipseste)"""
+	"""(VidFirstPlay, VidFirstPlayTime, Systime) from the text of a syncNN instance (None where missing)"""
 	return campSync(text, "VidFirstPlay"), campSync(text, "VidFirstPlayTime"), campSync(text, "Systime")
 
 
 def instantaVie(stari, ms_de_la_start, prag_ms=PRAG_INAINTE_MS):
-	"""-> numele instantei syncNN care a ARATAT primul cadru al zap-ului de acum: VidFirstPlay 1 si VidFirstPlayTime cel
-	mult prag_ms inainte de evStart (Systime din aceeasi citire minus ms_de_la_start; acelasi ceas, ms). Pragul: pe receptorul de proba
-	(11.11.2026) la redarea unui fisier primul cadru a venit cu 150-380 ms INAINTEA ascultatorilor Python ai lui evStart.
-	O instanta ramasa de la un canal privit mai demult nu conteaza. "" cand niciuna; None cand nicio instanta nu are
-	campul. stari = {nume: (VidFirstPlay, VidFirstPlayTime, Systime)}."""
+	"""-> name of the syncNN instance that SHOWN the first frame of the current zap: VidFirstPlay 1 and VidFirstPlayTime
+	at most prag_ms before evStart (Systime from the same read minus ms_de_la_start; same clock, ms). Threshold: on the test receiver
+	(11.11.2026) during file playback, the first frame arrived 150-380 ms BEFORE Python listeners of evStart. An
+	instance left from a previously watched channel does not count. "" when none; None when no instance has the
+	field. states = {name: (VidFirstPlay, VidFirstPlayTime, Systime)}."""
 	if not stari or all(st[0] is None for st in stari.values()):
 		return None
 	for nume in sorted(stari):
@@ -205,7 +205,7 @@ def instantaVie(stari, ms_de_la_start, prag_ms=PRAG_INAINTE_MS):
 
 
 def poateArata(pornit, ref_text, exista, proba_fisiere=False):
-	"""-> (da, cheie) la evStart: setarea pornita, canal TV (nu radio), fisier numai cu proba, poza existenta"""
+	"""-> (yes, key) at evStart: setting on, TV channel (not radio), file only with probe, existing picture"""
 	if not pornit or not ref_text or eRadio(ref_text):
 		return False, None
 	if eFisier(ref_text):
@@ -219,7 +219,7 @@ def poateArata(pornit, ref_text, exista, proba_fisiere=False):
 	return bool(exista(k)), k
 
 
-# ---------------------------------------------------------------- partea vie (pe receptor)
+# ---------------------------------------------------------------- live part (on receiver)
 
 class _Stare(object):
 	def __init__(self):
@@ -227,12 +227,12 @@ class _Stare(object):
 		self.nav = None
 		self.ecran = None
 		self.picload = None
-		self.zap = 0              # numarul zap-ului (o decodare veche nu se mai arata)
-		self.k = None             # cheia canalului de acum (pentru poze)
-		self.decodare = None      # (zap, cheie) cat ePicLoad decodeaza
+		self.zap = 0              # zap number (an old decoding is no longer shown)
+		self.k = None             # current channel key (for pictures)
+		self.decodare = None      # (zap, key) while ePicLoad decodes
 		self.aratat = False
-		self.viu = False          # imaginea vie a venit (dupa driver, sau primul eveniment video)
-		self.t = {}               # timpii aratarii de acum (ms de la evStart)
+		self.viu = False          # live image has arrived (after driver, or first video event)
+		self.t = {}               # current display times (ms from evStart)
 		self.tStart = 0.0
 		self.ceasAscunde = None
 		self.ceasSonda = None
@@ -240,11 +240,11 @@ class _Stare(object):
 		self.ceasPoza = None
 		self.grabInCurs = False
 		self.lacat = threading.Lock()
-		# 12.11.2026: pe receptoarele cu libreader (SF8008 si celelalte) driverul nu suporta citiri din /proc/msp in timpul
-		# zap-ului, deci acolo poza se ascunde la primul eveniment video, ca pe celelalte platforme (fara sonda)
+		# 12.11.2026: on receivers with libreader (SF8008 and others) the driver does not support reads from /proc/msp during
+		# zap, so there the picture is hidden at the first video event, like on other platforms (without probe)
 		self.hisi = os.path.exists(SYNC) and not os.path.exists("/usr/bin/libreader")
-		self.sondaRez = None    # (zap, nume/""/None) pus de firul sondei; firul enigma2 il vede pe ceasul lui
-		self.hold = None        # numai platformele pe care driverul pierde cadrul
+		self.sondaRez = None    # (zap, name/""/None) set by the probe thread; enigma2 thread sees it on its clock
+		self.hold = None        # only platforms where the driver loses the frame
 
 
 _S = _Stare()
@@ -271,7 +271,7 @@ def pornit():
 
 
 def oferit():
-	"""randul se arata numai cand exista grab (fara el nu se pot face poze)"""
+	"""row is shown only when grab exists (without it pictures cannot be taken)"""
 	return os.path.exists("/usr/bin/grab")
 
 
@@ -310,8 +310,8 @@ def _scrieJurnal(text):
 		_jurnal("jurnalul: %s" % e)
 
 
-# fereastra pozei: tot ecranul, fara chenar, sub bare si sub mesajul ecranului negru (zPosition -2); scrisa pentru 1920 si
-# scalata la desktop. Skinurile pot avea <screen name="HdsUltimaImagineEcran"> cu un widget „poza”.
+# picture window: full screen, no border, below bars and below the black screen message (zPosition -2); written for 1920 and
+# scaled to desktop. Skins can have <screen name="HdsUltimaImagineEcran"> with a "picture" widget.
 SKIN = """<screen name="HdsUltimaImagineEcran" position="0,0" size="1920,1080" flags="wfNoBorder" zPosition="-3" backgroundColor="#00000000">
 	<widget name="poza" position="0,0" size="1920,1080" zPosition="1" scale="1" />
 </screen>"""
@@ -345,17 +345,17 @@ def _picload():
 		from enigma import ePicLoad
 		_S.picload = ePicLoad()
 		_S.picload.PictureData.get().append(_decodat)
-		# poza se decodeaza la marimea ei (LATIME x 16:9), fara redimensionare in program: pe receptorul de proba (11.11.2026) decodarea
-		# cu redimensionare la 1920x1080 a luat 330-550 ms, mai mult decat prima imagine vie; intinderea pe tot ecranul o
-		# face desenul elementului (scale="1" in skin)
-		# latimea, inaltimea, aspectul, cache, redimensionarea (0 = simpla), fondul
+		# picture is decoded at its size (WIDTH x 16:9), without resizing in the program: on the test receiver (11.11.2026) decoding
+		# with resizing to 1920x1080 took 330-550 ms, more than the first live image; stretching to full screen is
+		# done by the element drawing (scale="1" in
+		# skin) width, height, aspect, cache, resizing (0 = simple), background
 		_S.picload.setPara((LATIME, LATIME * 9 // 16, 1, 1, False, 0, "#00000000"))
 	return _S.picload
 
 
 def _ascunde(motiv):
-	"""ascunde poza (daca se vede) si scrie timpii; o decodare in curs ramane: _decodat n-o mai arata dupa imaginea vie
-	(si o noteaza in jurnal), iar dupa un zap nou sau o oprire e uitata (_laStart, _eveniment)"""
+	"""hide picture (if visible) and write times; an ongoing decoding remains: _decoded does not show it after the live image
+	(and notes it in the log), and after a new zap or a stop it is forgotten (_atStart, _event)"""
 	_opreste(_S.ceasAscunde)
 	_opreste(_S.ceasSonda)
 	if motiv in ("zap", "oprit"):
@@ -373,14 +373,14 @@ def _ascunde(motiv):
 
 
 def _decodat(*args):
-	"""ePicLoad a terminat decodarea (pe firul enigma2): poza se pune si se arata, daca e tot zap-ul de acum"""
+	"""ePicLoad finished decoding (on enigma2 thread): picture is placed and shown, if it is still the current zap"""
 	d = _S.decodare
 	_S.decodare = None
 	if d is None or d[0] != _S.zap:
 		return
 	_S.t["decodat"] = _ms()
 	if _S.viu:
-		# imaginea vie a venit inaintea pozei: nu se mai arata
+		# live image arrived before the picture: not shown anymore
 		_scrieJurnal("zap %d %s | nearatat (viu inainte) %s" % (_S.zap, _S.k or "-",
 			" ".join("%s=%s" % kv for kv in sorted(_S.t.items()))))
 		return
@@ -393,7 +393,7 @@ def _decodat(*args):
 		return
 	rez = _S.sondaRez
 	if _S.hisi and rez is not None and rez[0] == _S.zap and rez[1]:
-		# sonda (pornita la evStart) a vazut deja primul cadru viu: poza nu se mai arata
+		# probe (started at evStart) already saw the first live frame: picture not shown anymore
 		_S.viu = True
 		_S.t["viu"] = _ms()
 		_S.t["sync"] = rez[1]
@@ -406,7 +406,7 @@ def _decodat(*args):
 	e.show()
 	_S.aratat = True
 	_S.t["aratat"] = _ms()
-	# eWidgetDesktop deseneaza pe un ceas de 0 ms pornit la show(); un ceas de 0 ms pornit acum vine dupa el
+	# eWidgetDesktop draws on a 0 ms clock started at show(); a 0 ms clock started now comes after it
 	if _S.ceasDesen is None:
 		_S.ceasDesen = _ceas(_desenat)
 	_S.ceasDesen.start(0, True)
@@ -421,8 +421,8 @@ def _desenat():
 
 
 def _fisiereSync():
-	"""/proc/msp/sync00 si celelalte instante (11.11.2026: pe receptorul de proba redarea a mers pe sync03, iar sync00 a ramas neschimbat;
-	la fel a vazut B pe receptorul de probe SF8008); cautate din nou la fiecare citire (se fac si se desfac la cerere)"""
+	"""/proc/msp/sync00 and other instances (11.11.2026: on the test receiver playback ran on sync03, and sync00 remained unchanged;
+	B saw the same on the SF8008 test receiver); searched again at every read (created and destroyed on demand)"""
 	baza = os.path.dirname(SYNC)
 	try:
 		return sorted(os.path.join(baza, n) for n in os.listdir(baza) if n.startswith("sync") and n[4:].isdigit()) or [SYNC]
@@ -439,15 +439,15 @@ def _citesteSync(cale=None):
 
 
 def _stari():
-	"""{nume: (VidFirstPlay, VidFirstPlayTime, Systime)} pentru toate instantele syncNN de acum"""
+	"""{name: (VidFirstPlay, VidFirstPlayTime, Systime)} for all current syncNN instances"""
 	return dict((os.path.basename(c), stareInstanta(_citesteSync(c))) for c in _fisiereSync())
 
 
 def _pornesteSonda():
-	"""HiSilicon, la evStart, numai cand canalul are poza: un fir citeste instantele la SONDA_MS pana cand una a aratat
-	primul cadru al acestui zap (instantaVie) sau pana la TIMP_MAX_S. Pe firul enigma2 nu se citeste nimic din /proc
-	(pe receptorul de proba citirea instantelor a luat 2-157 ms la zap), numai rezultatul, pe ceasul _verificaSonda. Nu se asteapta
-	evenimentul video: pe receptorul de proba el a venit la 1,0-1,2 s dupa evStart, dupa cadrul aratat de driver."""
+	"""HiSilicon, at evStart, only when the channel has a picture: a thread reads instances at SONDA_MS until one has shown
+	the first frame of this zap (instantaVie) or until TIMP_MAX_S. On the enigma2 thread, nothing is read from /proc
+	(on the test receiver, reading instances took 2-157 ms at zap), only the result, on the _verifyProbe clock. The video event is
+	not awaited: on the test receiver it arrived at 1,0-1,2 s after evStart, after the frame shown by the driver."""
 	zap = _S.zap
 	start = _S.tStart
 	pana = start + TIMP_MAX_S
@@ -456,10 +456,10 @@ def _pornesteSonda():
 	def lucru():
 		r = ""
 		try:
-			# pana la imaginea vie, la zap-ul urmator, la ascunderea pozei (oprire, timp) sau la TIMP_MAX_S
+			# until live image, at next zap, at picture hide (stop, time) or at TIMP_MAX_S
 			while _S.zap == zap and not _S.viu and (_S.aratat or _S.decodare is not None) and _T0() < pana:
-				# intai pauza: firul nu ia GIL-ul cat ruleaza inca ascultatorii lui evStart (pe receptorul de proba, cu citirea pe loc,
-				# ascultatorul meu a urcat la 23-28 ms)
+				# first pause: thread does not take the GIL while evStart listeners are still running (on the test receiver, with on-the-spot
+				# reading, my listener climbed to 23-28 ms)
 				time.sleep(SONDA_MS / 1000.0)
 				r = instantaVie(_stari(), int((_T0() - start) * 1000))
 				if r is None or r:
@@ -475,8 +475,8 @@ def _pornesteSonda():
 
 
 def _verificaSonda():
-	"""pe firul enigma2, la SONDA_MS: rezultatul firului sondei; poza (daca se vede) se ascunde cand driverul a aratat
-	primul cadru viu; inainte de aratarea pozei rezultatul ramane pentru _decodat"""
+	"""on the enigma2 thread, at SONDA_MS: probe thread result; picture (if visible) is hidden when the driver has shown
+	the first live frame; before picture display, the result remains for _decoded"""
 	rez = _S.sondaRez
 	if rez is None or rez[0] != _S.zap:
 		return
@@ -497,9 +497,9 @@ def _verificaSonda():
 
 
 def _imagineVie():
-	"""primul eveniment video dupa evStart. Pe HiSilicon, cat se vede poza, o ascunde sonda (driverul spune cand a ARATAT
-	cadrul; evenimentul video vine mai tarziu); altfel poza se ascunde acum. Fara poza: nimic de citit, numai poza
-	canalului programata; o poza inca in decodare nu se mai arata (_decodat vede _S.viu)."""
+	"""first video event after evStart. On HiSilicon, while the picture is visible, the probe hides it (driver says when it SHOWN
+	the frame; video event comes later); otherwise the picture is hidden now. Without picture: nothing to read, only the
+	programmed channel picture; a picture still decoding is not shown (_decoded sees _S.live)."""
 	if _S.viu:
 		return
 	_S.t["video"] = _ms()
@@ -520,7 +520,7 @@ def _programeazaPoza(secunde):
 
 
 def _fotografiaza():
-	"""pe firul enigma2: paza decodorului (aceeasi cu capturile din web), apoi grab pe un fir"""
+	"""on enigma2 thread: decoder guard (same as web captures), then grab on a thread"""
 	k = _S.k
 	if not pornit() or k is None or _S.grabInCurs:
 		return
@@ -543,8 +543,8 @@ def _fotografiaza():
 
 
 def _grab(k, zap):
-	"""pe un fir: grab -v mic intr-un fisier temporar, pastrat numai daca nu e aproape gol si daca omul n-a schimbat
-	canalul cat a mers grab-ul (altfel poza ar fi a altui canal); apoi curatenia dosarului"""
+	"""on a thread: small grab -v into a temporary file, kept only if not almost empty and if the user hasn't changed the channel
+	while grab was running (otherwise the picture would be of another channel); then folder cleanup"""
 	import subprocess
 	try:
 		os.makedirs(DOSAR, exist_ok=True)
@@ -593,7 +593,7 @@ def curata(dosar=None):
 
 
 def stergeToate(dosar=None):
-	"""setarea oprita: pozele se sterg (nimic tinut degeaba in memorie)"""
+	"""setting disabled: snapshots are deleted (nothing kept in memory unnecessarily)"""
 	dosar = dosar or DOSAR
 	try:
 		for n in os.listdir(dosar):
@@ -604,10 +604,10 @@ def stergeToate(dosar=None):
 
 def _laStart():
 	_opreste(_S.ceasPoza)
-	_ascunde("zap")          # a zap-ului de dinainte, cu timpii lui
+	_ascunde("zap")          # of the previous zap, with its times
 	_S.zap += 1
 	_S.tStart = _T0()
-	_S.t = {"t0": "%.3f" % _S.tStart}   # ceasul monoton = /proc/uptime (pentru probe)
+	_S.t = {"t0": "%.3f" % _S.tStart}   # monotonic clock = /proc/uptime (for tests)
 	_S.viu = False
 	_S.k = None
 	if not pornit():
@@ -625,7 +625,7 @@ def _laStart():
 	_S.decodare = (_S.zap, k)
 	try:
 		if _picload().startDecode(calePoza(k)):
-			# ePicLoad inca decodeaza poza zap-ului de dinainte (zap-uri foarte dese): fara poza la acest zap
+			# ePicLoad is still decoding the previous zap's picture (very frequent zaps): no picture for this zap
 			_S.decodare = None
 			_S.t["ocupat"] = 1
 	except Exception as e:
@@ -656,8 +656,8 @@ def _eveniment(ev):
 
 
 def _pregateste():
-	"""fereastra si decodorul de poze facute dinainte (la pornirea setarii), nu la primul zap: altfel primul zap le-ar
-	face pe firul enigma2, la evStart"""
+	"""window and picture decoder made beforehand (at setting startup), not at the first zap: otherwise the first zap would make
+	them on the enigma2 thread, at evStart"""
 	try:
 		_ecran()
 		_picload()
@@ -675,7 +675,7 @@ def _schimbat(element):
 		return
 	_pregateste()
 	if _S.nav is not None and _S.k is None:
-		# pornita acum: prima poza a canalului de acum peste DUPA_IMAGINE_S
+		# started now: first picture of the current channel after DUPA_IMAGINE_S
 		try:
 			r = _S.nav.getCurrentlyPlayingServiceReference()
 			ref = r.toString() if r is not None else None
@@ -686,7 +686,7 @@ def _schimbat(element):
 
 
 def porneste(session):
-	"""din mytest.py, la pornirea interfetei: setarea si legatura la evenimentele serviciului"""
+	"""from mytest.py, at interface startup: setting and link to service events"""
 	e = initConfig()
 	_S.sesiune = session
 	_S.nav = getattr(session, "nav", None)
@@ -714,8 +714,8 @@ def porneste(session):
 	return e
 
 
-# Driverul 3716mv430 goleste fereastra chiar si in hold. Restul modelelor
-# raman pe mecanismul driverului. Setarea pozei canalului nou ramane distincta.
+# The 3716mv430 driver clears the window even in hold. Other models remain
+# on the driver's mechanism. The new channel picture setting remains distinct.
 def cadruPropriuPe(model):
 	return (model or "").strip().lower() in ("h8", "zgemmah82h", "zgemmah82hplus")
 
@@ -737,8 +737,8 @@ def _alegereHold():
 
 
 def _apiCadruPropriu():
-	# stop() singur lasa PMT/EIT si tunerul in viata pana la distrugerea
-	# inregistrarii. Nu pornim un cititor pe un binar fara eliberare explicita.
+	# stop() alone leaves PMT/EIT and the tuner alive until the recording
+	# is destroyed. We do not start a reader on a binary without explicit release.
 	try:
 		from enigma import iRecordableServicePtr
 		return callable(getattr(iRecordableServicePtr, "hdsReleaseForZap", None))
@@ -752,18 +752,18 @@ def _tv(ref):
 
 
 def _holdAuto():
-	# Poza optionala a canalului nou isi pastreaza alegerea si mecanismul.
+	# The optional new channel picture keeps its choice and mechanism.
 	return _alegereHold() and not pornit()
 
 
 class _CadruPregatit:
-	"""Acelasi ecran, cu un pixmap deja decodat al canalului care pleaca.
+	"""Same screen, with an already decoded pixmap of the outgoing channel.
 
-	Firul auxiliar nu atinge obiecte enigma. Calea zap-ului muta doar referinte
-	si arata pixmap-ul gata; captura, fisierele si decodarea sunt in repaus.
+	The auxiliary thread does not touch enigma objects. The zap path only moves
+	references and shows the ready pixmap; capture, files and decoding are at rest.
 	"""
 	def __init__(self):
-		import json  # incalzite inainte de orice publicare pe calea zap-ului
+		import json  # warmed up before any publication on the zap path
 		self.generatie = 0
 		self.faza = 0
 		self.ultim = None
@@ -795,9 +795,9 @@ class _CadruPregatit:
 		self.auxiliarTerminat = False
 
 	def cautaOSD(self):
-		# Ferestrele InfoBar/subtitrari au un fond cu alpha zero, dar in
-		# compozitia imediata pot decupa tot dreptunghiul de sub ele.
-		# Doar cat aratam cadrul, lasa zona fara widgeturi spre fereastra lui.
+		# InfoBar/subtitle windows have a background with zero alpha, but in immediate
+		# composition they can crop the entire rectangle beneath them. Only
+		# while showing the frame, leave the area without widgets towards its window.
 		if self.aratat:
 			return
 		import sys
@@ -827,16 +827,16 @@ class _CadruPregatit:
 			try:
 				w.setTransparent(transparent)
 			except RuntimeError:
-				pass  # ecran inchis intre timp; celelalte isi primesc starea inapoi
+				pass  # screen closed in the meantime; others get their state back
 
 	def fluxPropriu(self, ses):
 		return self.portFlux is not None and ses.adresa == ("127.0.0.1", self.portFlux)
 
 	def leagaFlux(self):
-		"""Paza doar pentru cititorul nostru, pe instanta serverului existent.
+		"""Guard only for our reader, on the existing server instance.
 
-		Crearea inregistrarii ruleaza pe GUI. O cerere ramasa in coada dupa zap
-		nu are voie sa ia din nou tunerul canalului vechi.
+		Recording creation runs on GUI. A request left in the queue after
+		zap must not take the old channel's tuner again.
 		"""
 		import sys
 		mod = sys.modules.get("Hds.DabT2.server8001")
@@ -871,8 +871,8 @@ class _CadruPregatit:
 		self.serverFlux = s
 
 	def lasaFlux(self):
-		# Nu inchidem sesiuni ale VLC/releelor/inregistrarilor utilizatorului.
-		self.leagaFlux()  # serverul se poate recrea la schimbarea accesului din retea
+		# We do not close user VLC/relay/recording sessions.
+		self.leagaFlux()  # server can be recreated upon network access change
 		s = self.serverFlux
 		if s is not None:
 			for ses in list(s.sesiuni):
@@ -881,12 +881,12 @@ class _CadruPregatit:
 					s._porneste_ceasul()
 
 	def publica(self):
-		"""Datagrama UNIX neblocanta, fara captura sau asteptare pe calea zap-ului."""
+		"""Non-blocking UNIX datagram, without capture or wait on the zap path."""
 		mem = self.control
 		faza = 0 if self.apiGresita else self.faza
 		cmd = (self.generatie, faza, self.inceput, self.ref)
 		if faza in (1, 3) and self.serverFlux is None:
-			return  # nu deschidem fluxul pana cand paza sesiunii e instalata
+			return  # we do not open the stream until the session guard is installed
 		if mem is None or self.comanda == cmd:
 			return
 		import json
@@ -907,7 +907,7 @@ class _CadruPregatit:
 		self.pic.PictureData.get().append(self.decodat)
 		self.ceas = _ceas(self.verifica)
 		self.ceas.start(100, False)
-		# Legatura ramane pe instanta noastra, dupa controalele de acces ale nav.
+		# Link remains on our instance, after nav access controls.
 		nav = _S.nav
 		reda = nav._redaChannelZap
 		stop = nav.stopService
@@ -948,8 +948,8 @@ class _CadruPregatit:
 		dosar = tempfile.mkdtemp(prefix="hds-cadru-")
 		mem = copil = rezerva = None
 		try:
-			# Rezervam identitatea conexiunii inainte de orice comanda GUI.
-			# Soclul nu asculta si nu transmite; copilul foloseste acelasi port.
+			# We reserve the connection identity before any GUI command.
+			# Socket does not listen or transmit; child uses the same port.
 			rezerva = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 			self.rezervaFlux = rezerva
 			rezerva.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -960,7 +960,7 @@ class _CadruPregatit:
 			self.comanda = None
 			self.control = mem
 			cale = os.path.join(os.path.dirname(__file__), "HdsCadruHiSilicon.py")
-			# sys.executable poate fi enigma2 intr-un interpretor incorporat.
+			# sys.executable can be enigma2 in an embedded interpreter.
 			self.proces = subprocess.Popen(["/usr/bin/python3", "-u", cale, dosar, str(copil.fileno()), str(self.portFlux)],
 				stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
 				universal_newlines=True, bufsize=1, pass_fds=(copil.fileno(),),
@@ -977,7 +977,7 @@ class _CadruPregatit:
 						self.raspuns(json.loads(line))
 						break
 					except ValueError:
-						pass  # unele SDK-uri scriu diagnostice pe stdout
+						pass  # some SDKs write diagnostics to stdout
 		except Exception as e:
 			self.eroare = str(e)
 		finally:
@@ -997,8 +997,8 @@ class _CadruPregatit:
 					self.proces.kill()
 					self.proces.wait()
 			shutil.rmtree(dosar, ignore_errors=True)
-			# Identitatea ramane rezervata pana cand GUI opreste/eliberereaza
-			# inclusiv sesiunea al carei EOF HTTP este inca in coada.
+			# Identity remains reserved until GUI stops/releases including
+			# the session whose HTTP EOF is still in the queue.
 			self.auxiliarTerminat = True
 
 	def incheieAuxiliar(self):
@@ -1017,8 +1017,8 @@ class _CadruPregatit:
 			raise RuntimeError(r["fatal"])
 		self.ultimaVez = _T0()
 		self.initializarePana = self.ultimaVez + 20 if r.get("initializare") else 0.0
-		# Bataile pot ajunge de cateva ori intre doua ceasuri GUI ocupate.
-		# Ele confirma viata procesului, nu inlocuiesc cadrul neluat inca.
+		# Heartbeats can arrive several times between two busy GUI clocks.
+		# They confirm process life, do not replace the frame not yet taken.
 		if r.get("cale") or r.get("eroare"):
 			self.ultim = r
 			if r.get("cale") and self.raportCadru != r.get("generatie"):
@@ -1026,14 +1026,14 @@ class _CadruPregatit:
 				_jurnal("cadru software primit: generatie %s" % self.raportCadru)
 
 	def pazeste(self, proces):
-		# SDK-ul nu poate tine un proces orfan sau o conducta blocata la nesfarsit.
+		# The SDK cannot keep an orphan process or a blocked pipe indefinitely.
 		ultim = _T0()
-		self.ultimaVez = ultim  # si prima planificare a paznicului poate veni tarziu
+		self.ultimaVez = ultim  # and the first guard scheduling can come late
 		while proces.poll() is None:
 			acum = _T0()
 			if acum - ultim > 1.5:
-				# Si paznicul foloseste GIL. Dupa un apel nativ lung al GUI,
-				# cititorul primeste intai timp sa dreneze raspunsurile copilului.
+				# The guard also uses GIL. After a long native GUI
+				# call, the reader first gets time to drain child responses.
 				self.ultimaVez = acum
 			ultim = acum
 			if acum - self.ultimaVez > 4.0 and acum > self.initializarePana:
@@ -1075,7 +1075,7 @@ class _CadruPregatit:
 			self.ascunde("hold-timp")
 			self.gata = None
 		if self.faza == 0:
-			# Si dupa schimbarea mute -> hold in timpul unui canal viu.
+			# And after mute -> hold change during a live channel.
 			try:
 				r = _S.nav.getCurrentlyPlayingServiceReference()
 				ref = r.toString() if r is not None else None
@@ -1085,7 +1085,7 @@ class _CadruPregatit:
 				pass
 		if not self.aratat:
 			if self.faza == 1 and self.gata is not None and _T0() - self.gata[1] <= 3.0:
-				self.deschideOSD()  # pregatire in repaus, nu la apasarea tastei
+				self.deschideOSD()  # preparation at rest, not on key press
 			else:
 				self.inchideOSD()
 		self.publica()
@@ -1109,7 +1109,7 @@ class _CadruPregatit:
 
 	def inainte(self, ref):
 		t = _T0()
-		self.lasaFlux()  # inca exista playerul vechi; nu asteptam EOF-ul HTTP
+		self.lasaFlux()  # old player still exists; we do not wait for HTTP EOF
 		stop_ms = (_T0() - t) * 1000
 		gata = self.gata
 		poate = (_holdAuto() and _tv(ref) and ref != self.ref and gata is not None
@@ -1139,7 +1139,7 @@ class _CadruPregatit:
 		_S.ecran.show()
 		_S.aratat = True
 		self.aratat = True
-		# Publica desenul inainte de apelul nativ, care poate tine firul ocupat.
+		# Publish the drawing before the native call, which can keep the thread busy.
 		from enigma import getDesktop
 		desen = _T0()
 		getDesktop(0).paint()
@@ -1165,12 +1165,12 @@ class _CadruPregatit:
 
 	def eveniment(self, ev, I):
 		if ev == I.evStart:
-			# _redaChannelZap a inceput tranzitia inaintea opririi vechiului canal.
+			# _redaChannelZap started the transition before stopping the old channel.
 			self.gata = None
 		elif ev in (I.evVideoSizeChanged, getattr(I, "evVideoFramerateChanged", -100),
 				getattr(I, "evVideoProgressiveChanged", -101)):
 			if self.faza == 2:
-				self.faza = 3  # eveniment + cadru software nou, nu marimea ramasa
+				self.faza = 3  # event + new software frame, not the remaining size
 				self.publica()
 		elif ev == I.evTuneFailed or (ev in (I.evEnd, I.evStopped) and not self.inZap):
 			self.opreste()

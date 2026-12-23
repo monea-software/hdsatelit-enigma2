@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Inregistrare TS din proxy-ul propriu; discul si HTTP sunt lucrate numai pe fir."""
+"""TS recording from the own proxy; disk and HTTP are worked only on the thread."""
 from collections import deque
 import errno
 import os
@@ -224,7 +224,7 @@ class InregistrareFlux:
         first, last_progress = True, time.monotonic()
         ended = False
         try:
-            # Niciun dosar fals si nicio suprascriere a unei inregistrari existente.
+            # No fake folder and no overwriting of an existing recording.
             with open(self.filename, 'xb') as output:
                 self._created_file = (os.fstat(output.fileno()).st_dev, os.fstat(output.fileno()).st_ino)
                 self._metadata()
@@ -277,7 +277,7 @@ class InregistrareFlux:
                     if time.monotonic() - last_progress > 45:
                         raise _MediaError('inregistrare fara progres')
                     if not vod:
-                        # Inelul live nu lasa setul de segmente sa creasca fara limita.
+                        # The live ring does not let the set of segments grow without limit.
                         seen.intersection_update(source for source, _ in segments)
                     self._cancel.wait(0.3)
                 if self._cancel.is_set() and output.tell() % 188:

@@ -2,14 +2,14 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsJurnaleSloturi.py: ecranul „Jurnalele celorlalte sloturi”. Meniu > Sistem & Dispozitive, langa jurnalele de cadere.
+# HdsJurnaleSloturi.py: "Other slot logs" screen. Menu > System & Devices, next to crash logs.
 #
-# Cand o imagine dintr-un alt slot nu porneste, pasii pornirilor ei, rapoartele si jurnalele de cadere raman acolo. La
-# deschidere ecranul cauta sloturile (Components/HdsJurnaleSloturi.py, prin tools/hds-raport.sh) si arata ce a gasit;
-# VERDE (sau OK) le pune pe stick si le trimite, intr-un singur raport, fara nicio alegere, si arata codul raportului
-# mare. ROSU inchide. Aceeasi pagina
-# in interfata web: /logs-slots (HdsWebControl/sloturi_web.py). Skinul HDSatelit are blocul lui
-# (<screen name="HdsJurnaleSloturi">, cadrul comun HdsCadru1240); cel de aici e pentru celelalte skinuri.
+# When an image from another slot fails to boot, its boot steps, reports, and crash logs remain there. Upon opening,
+# the screen scans slots (Components/HdsJurnaleSloturi.py, via tools/hds-raport.sh) and displays findings; GREEN (or
+# OK) puts them on the USB stick and sends them in a single report, without any selection, and shows the large report
+# code. RED closes. Same page in web
+# interface: /logs-slots (HdsWebControl/sloturi_web.py). The HDSatelit skin has its own
+# block (<screen name="HdsJurnaleSloturi">, common frame HdsCadru1240); this one is for other skins.
 
 from .Screen import Screen
 from Components.ActionMap import ActionMap

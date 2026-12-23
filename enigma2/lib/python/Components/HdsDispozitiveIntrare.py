@@ -2,20 +2,20 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsDispozitiveIntrare.py: logica ecranului "Remote Control Setup" (Screens/InputDeviceSetup.py:
-# InputDeviceSelection, InputDeviceSetup), aceeasi pe televizor si in interfata web (HdsWebControl/intrari_web.py,
-# pagina /input-devices):
-# - lista(): dispozitivele de intrare gasite la pornire (/dev/input/event*, Components/InputDevice.py), cu felul lor si
-#   setarile config.inputDevices.<dispozitiv>.* (enabled, repeat, delay, name);
-# - laOprire(): cand "Change repeat and delay settings?" trece pe Nu, intervalul, intarzierea si numele se intorc la
-#   valorile implicite;
-# - salveazaNumele(): la "Da" pe intrebarea "Use this input device settings?" numele salvat devine numele
-#   dispozitivului;
-# - aplica(): ce face ecranul de la prima schimbare pana la Verde si Da, intr-un singur pas (pentru web): valorile puse
-#   cu dispozitivul ales ca "currentDevice" (notificatorii din InputDevice.py le trimit dispozitivului), numele, apoi
-#   save() pe randurile care se vad pe ecran si configfile.save(), ca la inchiderea meniului.
+# HdsDispozitiveIntrare.py: logic for the "Remote Control Setup" screen (Screens/InputDeviceSetup.py:
+# InputDeviceSelection, InputDeviceSetup), the same on TV and in the web interface (HdsWebControl/intrari_web.py,
+# /input-devices page):
+# - lista(): input devices found at startup (/dev/input/event*, Components/InputDevice.py), with their type and
+#   config.inputDevices.<device>.* settings (enabled, repeat, delay, name);
+# - laOprire(): when "Change repeat and delay settings?" switches to No, interval, delay, and name revert to
+#   default values;
+# - salveazaNumele(): on "Yes" to "Use this input device settings?" the saved name becomes the
+#   device name;
+# - apply(): what the screen does from the first change until Green and Yes, in a single step (for web): values
+#   set with the device chosen as "currentDevice" (notifiers in InputDevice.py send them to the device), names,
+#   then save() on the visible rows and configfile.save(), like when closing the menu.
 #
-# Modulul nu importa nimic din enigma2 la incarcare (probele de pe PC dau iInputDevices si config).
+# Module imports nothing from enigma2 on load (PC tests provide iInputDevices and config).
 
 import re
 
@@ -26,7 +26,7 @@ def N_(text):
 	return text
 
 
-# numele telecomenzilor native din nucleu, pentru traduceri: ecranul si pagina web le trec prin _
+# names of native kernel remote controls, for translations: screen and web page pass them through _
 NUME_DIN_NUCLEU = (N_("dreambox advanced remote control (native)"), N_("dreambox remote control (native)"))
 
 
@@ -45,7 +45,7 @@ def _config(config=None):
 
 
 def sectiune(dispozitiv, config=None):
-	"""config.inputDevices.<dispozitiv>, sau None (nume strain, dispozitiv fara setari)."""
+	"""config.inputDevices.<device>, or None (foreign name, device without settings)."""
 	config = _config(config)
 	if not isinstance(dispozitiv, str) or not NUME_DISPOZITIV.match(dispozitiv):
 		return None
@@ -58,7 +58,7 @@ def sectiune(dispozitiv, config=None):
 
 
 def lista(D=None, config=None):
-	"""[(dispozitivul, numele, felul)] in ordinea ecranului de pe televizor, numai cele cu setari."""
+	"""[(device, name, type)] in TV screen order, only those with settings."""
 	D = _d(D)
 	config = _config(config)
 	rez = []
@@ -69,14 +69,14 @@ def lista(D=None, config=None):
 
 
 def laOprire(s):
-	"""Intervalul, intarzierea si numele la valorile implicite (randul "Change repeat and delay settings?" pe Nu)."""
+	"""Interval, delay, and name at default values (row "Change repeat and delay settings?" on No)."""
 	s.repeat.setValue(s.repeat.default)
 	s.delay.setValue(s.delay.default)
 	s.name.setValue(s.name.default)
 
 
 def salveazaNumele(dispozitiv, D=None, config=None):
-	"""Da pe "Use this input device settings?": numele salvat e numele dispozitivului."""
+	"""Yes on "Use this input device settings?": saved name is the device name."""
 	D = _d(D)
 	s = sectiune(dispozitiv, config)
 	s.name.setValue(D.getDeviceAttribute(dispozitiv, "name"))
@@ -84,8 +84,8 @@ def salveazaNumele(dispozitiv, D=None, config=None):
 
 
 def aplica(dispozitiv, activ, repetare=None, intarziere=None, D=None, config=None, configfile=None):
-	"""Setarile unui dispozitiv, puse si salvate ca pe televizor. `repetare` / `intarziere` (ms) se pun numai cu
-	`activ` (pe televizor randurile lor se vad numai atunci); None = valoarea de acum."""
+	"""Settings of a device, set and saved as on TV. `repetare` / `intarziere` (ms) are set only with
+	`activ` (on TV their rows are seen only then); None = current value."""
 	D = _d(D)
 	config = _config(config)
 	s = sectiune(dispozitiv, config)
@@ -101,7 +101,7 @@ def aplica(dispozitiv, activ, repetare=None, intarziere=None, D=None, config=Non
 		else:
 			laOprire(s)
 		salveazaNumele(dispozitiv, D, config)
-		# Verde: save() pe randurile din lista ecranului
+		# Green: save() on screen list rows.
 		s.enabled.save()
 		if activ:
 			s.repeat.save()

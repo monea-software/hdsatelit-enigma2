@@ -2,18 +2,18 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsWlan.py: logica ecranelor Wi-Fi (Screens/WlanSetup.py), aceeasi pe televizor si in interfata web
-# (Plugins/Extensions/HdsWebControl/retea_web.py, pagina /network):
-# - textele securitatii, ale motivelor de refuz al parolei si ale starii legaturii (securityText, reasonText, stateText),
-#   randurile ecranului "WiFi status" (statusLines) si reteaua la care e legata placa acum (connectedSsid);
-# - ConectareWlan: conectarea la o retea (inainte in WlanConnectScreen): setarile vechi tinute minte, blocul retelei
-#   scris in wpa_supplicant.conf, placa pornita din nou, asteptarea legaturii (30 s) si a adresei IP (20 s) si, la esec
-#   sau la renuntare, setarile vechi puse inapoi. Ecranul si pagina web primesc textul de aratat (`show`) si sfarsitul
-#   (`finished(result)`); parola sta numai pana se face blocul retelei, nu se scrie in jurnal si nu se arata.
-# Comenzile le dau WlanControl (wpa_cli, wpa_supplicant) si iNetwork (ifdown / ifup), fara shell, pe consola enigma2.
+# HdsWlan.py: logic for Wi-Fi screens (Screens/WlanSetup.py), same on TV and in the web interface
+# (Plugins/Extensions/HdsWebControl/retea_web.py, /network page):
+# - security texts, password refusal reasons, and link state (securityText, reasonText, stateText), "WiFi status"
+#   screen rows (statusLines), and the network the card is currently connected to (connectedSsid);
+# - ConectareWlan: connecting to a network (previously in WlanConnectScreen): old settings remembered, network block written
+#   in wpa_supplicant.conf, card restarted, waiting for link (30 s) and IP address (20 s) and, on failure or cancellation,
+#   old settings restored. The screen and web page receive the text to show (`show`) and the end (`finished(result)`); the
+#   password stays only until the network block is created, it is not written to the log and is not shown. Commands
+# are issued by WlanControl (wpa_cli, wpa_supplicant) and iNetwork (ifdown / ifup), without shell, on console enigma2.
 #
-# Modulul nu importa nimic din enigma2 la incarcare (WlanControl, eTimer si iNetwork se iau la folosire), ca probele de
-# pe PC sa-l incarce cu module false.
+# The module imports nothing from enigma2 on loading (WlanControl, eTimer and iNetwork are taken upon use), so that PC
+# probes load it with fake modules.
 
 import os
 import time
@@ -68,26 +68,26 @@ def stateText(state):
 	}.get(state, state or _("unknown"))
 
 
-# securitatile pe care le poate avea o retea ascunsa, in ordinea alegerii de pe televizor
+# securities a hidden network can have, in the order of selection on the TV
 HIDDEN_SECURITY = (WlanTools.SECURITY_WPA2, WlanTools.SECURITY_WPA2_WPA3, WlanTools.SECURITY_WPA3, WlanTools.SECURITY_WPA,
 	WlanTools.SECURITY_OPEN)
 
 
 def connectedSsid(status):
-	"""SSID-ul (octeti) retelei la care e legata placa, sau None (din wpa_cli status)."""
+	"""SSID (bytes) of the network the card is connected to, or None (from wpa_cli status)."""
 	if status.get("wpa_state") == "COMPLETED":
 		return WlanTools.decodeSsid(status.get("ssid", ""))
 	return None
 
 
 def nivelProc(iface, cale="/proc/net/wireless"):
-	"""Puterea semnalului (dBm) din /proc/net/wireless, pentru placile care nu raspund la signal_poll; None altfel."""
+	"""Signal strength (dBm) from /proc/net/wireless, for cards that do not respond to signal_poll; None otherwise."""
 	return WlanTools.procWirelessLevel(iface, cale)
 
 
 def statusLines(status, values, nivel=None):
-	"""Randurile ecranului "WiFi status" din wpa_cli status si signal_poll. `nivel`: dBm din /proc/net/wireless (nivelProc),
-	folosit cand signal_poll nu da RSSI (unele drivere raspund FAIL): puterea semnalului se vede si atunci."""
+	""""WiFi status" screen rows from wpa_cli status and signal_poll. `nivel`: dBm from /proc/net/wireless (nivelProc), used
+	when signal_poll does not provide RSSI (some drivers return FAIL): signal strength is visible then too."""
 	lines = []
 	if status.get("ssid"):
 		lines.append(_("Network: %s") % WlanTools.ssidName(WlanTools.decodeSsid(status["ssid"])))
@@ -141,10 +141,10 @@ def writeBack(path, data, private):
 
 
 class ConectareWlan(object):
-	"""Conectarea placii `iface` la reteaua `ssid` (octeti). `show(text)` primeste fiecare text de aratat, `finished(result)`
-	sfarsitul (True conectat, False nu; setarile vechi sunt atunci inapoi). `running` e True cat se lucreaza, `result`
-	e None pana la sfarsit. Pentru probe: `network` (iNetwork), `control` (fabrica WlanControl), `timer` (fabrica eTimer),
-	`interfaces` (calea lui /etc/network/interfaces)."""
+	"""Connecting `iface` card to `ssid` network (bytes). `show(text)` receives each text to show, `finished(result)` the
+	end (True connected, False not; old settings are restored then). `running` is True while working, `result` is
+	None until the end. For probes: `network` (iNetwork), `control` (WlanControl factory), `timer` (eTimer factory),
+	`interfaces` (path to /etc/network/interfaces)."""
 
 	def __init__(self, iface, ssid, security, password, hidden=False, show=None, finished=None, network=None,
 			control=None, timer=None, interfaces=None):
@@ -402,7 +402,7 @@ class ConectareWlan(object):
 		self.finished(True)
 
 	def cancel(self):
-		"""Rosu cat se lucreaza: setarile vechi inapoi."""
+		"""Red while working: old settings restored."""
 		if self.running:
 			self.fail(_("Cancelled."))
 

@@ -1,6 +1,6 @@
 /* SoftCSA (software descrambling of CSA-ALT with libdvbcsa). GPL-2.0-only.
  * Authors: WXbet, Betacentauri, 2026.
- * Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+ * Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #include <lib/dvb/cwhandler.h>
 #include <lib/base/eerror.h>
 
@@ -224,6 +224,50 @@ int eDVBCWHandler::addConnection(int softcam_fd)
 	return pair[1]; // return the fd for ePMTClient
 }
 
+void eDVBCWHandler::finishPmtConnections()
+{
+#ifdef __linux__
+	// Some pmt_mode 6 peers reset framing on read EOF but retain protocol 3
+	// on POLLHUP. Let them read EOF before the last local descriptor closes.
+	// Otherwise they skip five bytes of the next unwrapped CLIENT_INFO.
+	std::vector<pollfd> pending;
+	{
+		std::lock_guard<std::mutex> lock(m_connections_mutex);
+		for (const auto &c : m_connections)
+		{
+			if (c->removed || c->protocol != 3) continue;
+			int fd = fcntl(c->softcam_fd, F_DUPFD_CLOEXEC, 0);
+			if (fd < 0) continue;
+			if (::shutdown(fd, SHUT_WR) == 0)
+				pending.push_back({fd, 0, 0});
+			else
+				::close(fd);
+		}
+	}
+	// The proxy still owns the original descriptors. Wait outside the lock,
+	// with one deadline for all peers including any that ignore EOF.
+	int64_t deadline = monotonicMs() + 250;
+	while (!pending.empty())
+	{
+		int remaining = deadline - monotonicMs();
+		if (remaining <= 0) break;
+		if (::poll(pending.data(), pending.size(), remaining) < 0)
+		{
+			if (errno == EINTR) continue;
+			break;
+		}
+		for (size_t i = pending.size(); i-- > 0; )
+			if (pending[i].revents)
+			{
+				::close(pending[i].fd);
+				pending[i] = pending.back();
+				pending.pop_back();
+			}
+	}
+	for (const auto &p : pending) ::close(p.fd);
+#endif
+}
+
 void eDVBCWHandler::removeConnection(int client_fd)
 {
 	std::lock_guard<std::mutex> lock(m_connections_mutex);
@@ -247,6 +291,30 @@ bool eDVBCWHandler::acceptsCw(int client_fd, uint32_t serviceId)
 			auto source = m_sources.find(serviceId);
 			return source != m_sources.end() && source->second == conn->serial;
 		}
+	return false;
+}
+
+bool eDVBCWHandler::liveTiming(int client_fd, uint32_t serviceId, const eDVBCSAEngine *engine,
+	int64_t &observed, int64_t &returned)
+{
+	// The UI sampler must never wait for the proxy or the engine.
+	std::unique_lock<std::mutex> connections(m_connections_mutex, std::try_to_lock);
+	if (!connections) return false;
+	std::unique_lock<std::mutex> targets(m_targets_mutex, std::try_to_lock);
+	if (!targets) return false;
+	auto range = m_targets.equal_range(serviceId);
+	for (auto it = range.first; it != range.second; ++it)
+	{
+		const auto &t = it->second;
+		if (t.engine != engine || !t.last_connection) continue;
+		for (const auto &c : m_connections)
+			if (!c->removed && c->client_fd == client_fd && c->serial == t.last_connection)
+			{
+				observed = t.last_word_ms;
+				returned = t.returned_ms;
+				return true;
+			}
+	}
 	return false;
 }
 
@@ -335,6 +403,16 @@ void eDVBCWHandler::threadLoop()
 			std::lock_guard<std::mutex> lock(m_connections_mutex);
 			bool dead = c.removed;
 			const char *reason __attribute__((unused)) = "stop";
+#ifdef __linux__
+			if (c.closeAfterEof)
+			{
+				// No late SERVER_INFO may promote this half-closed socket.
+				if (!dead && !pfds[1 + i * 2].revents && monotonicMs() < c.closeAfterEof)
+					continue;
+				dead = true;
+				reason = "handshake-timeout";
+			}
+#endif
 			for (int direction = 0; direction < 2 && !dead; ++direction)
 			{
 				short events = pfds[1 + i * 2 + direction].revents;
@@ -385,6 +463,18 @@ void eDVBCWHandler::threadLoop()
 				if (!dead && (events & (POLLHUP | POLLERR | POLLNVAL)))
 				{ dead = true; reason = direction ? "gui-peer" : "module-peer"; }
 			}
+#ifdef __linux__
+			// Recover even after an abrupt restart. Until SERVER_INFO the
+			// only outgoing message is CLIENT_INFO. Never time out a legacy
+			// client with no greeting, or an already negotiated connection.
+			if (!dead && c.protocol < 0 && c.softcamProgress && !c.toSoftcam.size() &&
+				monotonicMs() - c.softcamProgress >= 5000)
+			{
+				eDebug("[eDVBCWHandler] SERVER_INFO timeout, ending PMT negotiation");
+				::shutdown(c.softcam_fd, SHUT_WR);
+				c.closeAfterEof = monotonicMs() + 500;
+			}
+#endif
 			if (dead)
 			{
 				eDebug("[eDVBCWHandler] diagnostic mono_ms=%lld connection=%llu reason=%s input_bytes=%llu gui_pending=%zu partial_input=%zu omitted_frames=%llu",
@@ -441,6 +531,8 @@ bool eDVBCWHandler::processCwFromRawPacket(Connection &conn, const uint8_t *data
 						t.last_word_ms = last.when_ms[parity];
 						++t.words;
 						t.engine->setKey(parity, t.ecm_mode, cw);
+						t.returned_ms = monotonicMs();
+						t.last_connection = conn.serial;
 						// Rate-limited observations, never a claim of late ECM or
 						// decoded frames. TS/PTS are outside this proxy.
 						if (t.words == 1 || t.last_word_ms - t.reported_ms >= 5000)

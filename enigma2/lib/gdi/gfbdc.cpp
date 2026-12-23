@@ -16,9 +16,9 @@ gFBDC::gFBDC()
 		eFatal("no framebuffer available");
 
 	surface.clut.data = 0;
-	/* HD Satelit (VDL1112B): pe HiSilicon trecerea 720x576 -> 1920x1080 (la incarcarea skinului, ~19 s dupa pornire,
-	 * sub incarcare) reconfigureaza compozitorul OSD cat video-ul ruleaza: candidat pentru imaginea video mutata
-	 * 1-2 cadre. Daca exista rezolutia de la ultima rulare, interfata porneste direct pe ea; altfel 720x576 ca inainte. */
+	/* HD Satelit (VDL1112B): on HiSilicon, the transition 720x576 -> 1920x1080 (upon skin loading, ~19 s after boot, under
+	 * load) reconfigures the OSD compositor while video is playing: candidate for the video frame being shifted 1-2
+	 * frames. If the resolution from the last run exists, the interface starts directly on it; otherwise 720x576 as before. */
 	int pornire_x = 720, pornire_y = 576;
 	{
 		FILE *f = fopen("/etc/enigma2/hds-fb-ultima-rezolutie", "r");
@@ -182,9 +182,9 @@ void gFBDC::setResolution(int xres, int yres)
 
 	if (fb->SetMode(xres, yres, 32) < 0)
 	{
-		// HD Satelit: driverul a refuzat marimea ceruta de tema (hi_fb pe HiSilicon nu trece de 1920x1080; Fury-FHD
-		// pe 2K, forum 948). Suprafata se face pe modul ramas pe placa, nu pe cel cerut (stride-ul ar fi fost al
-		// latimii vechi: randuri suprapuse). skin.py vede refuzul prin gMainDC.resolutionX()/resolutionY().
+		// HD Satelit: the driver refused the size requested by the skin (hi_fb on HiSilicon does not go above 1920x1080; Fury-FHD skin
+		// on 2K, forum 948). The surface is created on the mode left on the board, not the requested one (the stride would be
+		// that of the old width: overlapping rows). skin.py sees the refusal through gMainDC.resolutionX()/resolutionY().
 		xres = fb->getXRes();
 		yres = fb->getYRes();
 		if (fb->getBpp() != 32 || fb->Stride() < (unsigned long long)xres * 4)
@@ -234,8 +234,8 @@ void gFBDC::setResolution(int xres, int yres)
 
 	eDebug("%dkB available for acceleration surfaces.", (fb->Available() - fb_size)/1024);
 	eDebug("resolution: %d x %d x %d (stride: %d)", surface.x, surface.y, surface.bpp, fb->Stride());
-	// HD Satelit (R2K 0.7.5): un rand pentru rapoartele testerilor (2K pe HiSilicon cere hi_fb.ko peticit si memorie video):
-	// marimea interfetei, paginile, memoria video a placii si cat ramane pentru accelerare
+	// HD Satelit (R2K 0.7.5): a line for tester reports (2K on HiSilicon requires a patched hi_fb.ko and video memory):
+	// interface size, pages, board video memory, and how much remains for acceleration
 	eDebug("[gFBDC] interfata %dx%d: %d pagini, memoria video %d kB, accelerare %d kB", surface.x, surface.y,
 		m_enable_double_buffering ? 2 : 1, fb->Available() / 1024, (fb->Available() - fb_size) / 1024);
 
@@ -264,7 +264,7 @@ void gFBDC::setResolution(int xres, int yres)
 
 	m_pixmap = new gPixmap(&surface);
 
-	/* HD Satelit (VDL1112B): tine minte rezolutia de lucru (peste 720x576) pentru urmatoarea pornire; se scrie numai la schimbare */
+	/* HD Satelit (VDL1112B): remembers the working resolution (above 720x576) for the next boot; written only on change */
 	if (m_xres > 720 || m_yres > 576)
 	{
 		int x = 0, y = 0;

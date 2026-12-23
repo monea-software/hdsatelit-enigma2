@@ -2,24 +2,24 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsLimbaEpg.py: limba ghidului de programe (EPG), ca in OE-Alliance (0.7.4, forumul 588 #1914).
+# HdsLimbaEpg.py: EPG language, as in OE-Alliance (0.7.4, forum 588 #1914).
 #
-# Un canal poate trimite titlul si descrierea unei emisiuni in mai multe limbi (Digi pe Thor 0,8 grade Vest: romana si
-# maghiara). Nucleul (lib/service/event.cpp, eServiceEvent::parseFrom) alege la fiecare citire din ghidul tinut minte:
-# limba ghidului, apoi limba a doua, apoi engleza, apoi prima limba gasita. Pana acum limba ghidului era numai limba
-# meniului (mytest.py); acum:
-# - „Limba ghidului de programe” (config.misc.hds_epg_limba): Automat = limba meniului (ca pana acum), sau o limba aleasa;
-# - „A doua limbă a ghidului” (config.misc.hds_epg_limba2): cand emisiunea nu are text in prima; Niciuna = ca pana acum.
-# Valorile sunt coduri ISO 639 (cele doua forme ale aceleiasi limbi, de pilda „ron rum”), date nucleului ca atare;
-# Automat da nucleului limba meniului („ro_RO”), pe care el o traduce in coduri (ISOtbl).
-# Schimbarea se vede pe loc in ghid, fara scanare noua: nucleul alege limba la fiecare citire, din descrierile primite.
-# Emisiunea de acum de pe bara canalului privit se schimba la urmatoarea actualizare trimisa de canal.
-# Fara traducere: textul e cel trimis de canal. Daca un canal trimite o emisiune numai in maghiara, ramane in maghiara
-# (traducerea automata a ghidului e in Components/HdsTraducereEpg.py, separata).
-# In web: aceleasi doua randuri, pe pagina generica /settings?id=usage (din data/setup.xml).
-# Modulul nu importa nimic din enigma la incarcare (probele de pe PC: teste/test_limba_epg_sz_074.py).
+# A channel can send the title and description of a program in multiple languages (Digi on Thor 0,8 degrees West: Romanian and
+# Hungarian). The kernel (lib/service/event.cpp, eServiceEvent::parseFrom) chooses at each read from the remembered guide: guide
+# language, then second language, then English, then the first language found. Until now the guide language was only the menu
+# language (mytest.py); now:
+# - "EPG language" (config.misc.hds_epg_limba): Automatic = menu language (as before), or a chosen language;
+# - "Second EPG language" (config.misc.hds_epg_limba2): when the program has no text in the first; None = as before. Values
+# are ISO 639 codes (both forms of the same language, e.g., "ron rum"), given to the kernel as is; Automatic gives the
+# kernel the menu language ("ro_RO"), which it translates into codes (ISOtbl). The change is
+# seen immediately in the guide, without a new scan: the kernel chooses the language at each read, from the received
+# descriptions. The current program on the watched channel bar changes at the next update sent by the
+# channel. Without translation: the text is the one sent by the channel. If a channel sends a program only in Hungarian, it
+# remains in Hungarian (automatic EPG translation is in Components/HdsTraducereEpg.py,
+# separate). In web: the same two rows, on the generic /settings?id=usage page (from
+# data/setup.xml). The module imports nothing from enigma on load (PC probes: teste/test_limba_epg_sz_074.py).
 
-# (coduri ISO 639-2, numele limbii ca in lista limbilor meniului, deci deja tradus)
+# (ISO 639-2 codes, language name as in the menu language list, so already translated)
 LIMBI = (
 	("ron rum", "Romanian"),
 	("hun", "Hungarian"),
@@ -52,7 +52,7 @@ LIMBI = (
 	("isl ice", "Icelandic"),
 )
 AUTOMAT = "auto"
-NICIUNA = "---"  # ca in OE-Alliance; nucleul il ia drept „fara a doua limba”
+NICIUNA = "---"  # as in OE-Alliance; the kernel takes it as "without second language"
 
 
 def _t(text):
@@ -64,7 +64,7 @@ def _t(text):
 
 
 def alegeri(prima=True):
-	"""Randurile setarii: prima limba (cu Automat) sau a doua (cu Niciuna)."""
+	"""Setting rows: first language (with Automatic) or second (with None)."""
 	limbi = [(cod, _t(nume)) for cod, nume in LIMBI]
 	if prima:
 		return [(AUTOMAT, _t("Automat (limba meniului)"))] + limbi
@@ -72,7 +72,7 @@ def alegeri(prima=True):
 
 
 def pentruNucleu(valoare, limba_meniului):
-	"""Ce primeste eServiceEvent.setEPGLanguage: limba meniului pentru Automat (si pentru o valoare necunoscuta), altfel codurile."""
+	"""What eServiceEvent.setEPGLanguage receives: menu language for Automatic (and for an unknown value), otherwise the codes."""
 	if valoare == AUTOMAT or valoare not in [cod for cod, _n in LIMBI]:
 		return limba_meniului
 	return valoare
@@ -87,7 +87,7 @@ def initConfig():
 
 
 def aplica(*_argumente):
-	"""Limbile setarii, date nucleului; chemat la pornire, la schimbarea limbii meniului si a setarilor."""
+	"""Setting languages, given to the kernel; called at startup, upon changing the menu language and settings."""
 	from enigma import eServiceEvent
 	from Components.Language import language
 	s = initConfig()
@@ -95,18 +95,18 @@ def aplica(*_argumente):
 	prima = pentruNucleu(s.hds_epg_limba.value, meniu)
 	a_doua = s.hds_epg_limba2.value
 	if not prima:
-		# la pornire, inainte ca limba meniului sa fie activa (masurat pe receptorul de proba): limba de acum a nucleului ramane pana la
-		# chemarea din Language.addCallback
+		# at startup, before the menu language is active (measured on the test receiver): the current kernel language remains until the
+		# call from Language.addCallback
 		return
 	print("language set to", meniu, "- ghidul:", prima, "/", a_doua)
 	eServiceEvent.setEPGLanguage(prima)
-	# un enigma2 mai vechi decat imaginea (biblioteca fara limba a doua): numai prima
+	# an enigma2 older than the image (library without second language): only the first
 	if hasattr(eServiceEvent, "setEPGLanguageAlternative"):
 		eServiceEvent.setEPGLanguageAlternative(a_doua)
 
 
 def porneste():
-	"""mytest.py: setarile, aplicate acum si la fiecare schimbare (a lor si a limbii meniului)."""
+	"""mytest.py: settings, applied now and at every change (of them and the menu language)."""
 	from Components.Language import language
 	s = initConfig()
 	language.addCallback(aplica)

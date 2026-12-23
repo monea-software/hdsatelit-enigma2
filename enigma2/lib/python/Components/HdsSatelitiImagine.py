@@ -2,79 +2,79 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsSatelitiImagine.py: satellites.xml scurtat de o lista de canale adusa din alt panou sau de pe PC (0.7.5, 15.11.2026,
-# SXP; propunerea TNB din TODO 15.11 02:45).
+# HdsSatelitiImagine.py: satellites.xml shortened by a channel list brought from another panel or from PC (0.7.5, 15.11.2026,
+# SXP; TNB proposal from TODO 15.11 02:45).
 #
-# CE SE INTAMPLA: o lista de canale straina vine cu satellites.xml-ul ei, de multe ori numai cu cativa sateliti, si il
-# pune peste /etc/tuxbox/satellites.xml (sau in /etc/enigma2/satellites.xml, citit intai de nucleu: lib/dvb/db.cpp,
-# eDVBDB::readSatellites). Satelitii lipsa dispar din NimManager.satList: motorul USALS nu-i mai are, Setari tuner nu-i
-# mai ofera, iar canalele lor din lamedb raman gri (fara setarile satelitului nu se acordeaza nimic).
+# WHAT HAPPENS: a foreign channel list comes with its satellites.xml, often with only a few satellites, and puts it over
+# /etc/tuxbox/satellites.xml (or in /etc/enigma2/satellites.xml, read first by the kernel: lib/dvb/db.cpp, eDVBDB::readSatellites).
+# Missing satellites disappear from NimManager.satList: the USALS motor no longer has them, Tuner settings no longer
+# offer them, and their channels in lamedb remain gray (without satellite settings nothing tunes).
 #
-# CE FACEA PANA LA 0.7.6 (scos in 0.7.7, vezi SATELITII STERSI NU MAI REVIN mai jos): la fiecare citire a listei
-# satelitilor (NimManager.readTransponders: la pornire si la
-# /web/servicelistreload?mode=3), inainte ca nucleul sa o citeasca, pozitiile care chiar sunt folosite si lipsesc din
-# fisierul citit de nucleu se pun la loc din lista imaginii: pozitiile transponderelor din lamedb (canalele) si
-# pozitiile salvate la tunere in /etc/enigma2/settings (DiSEqC A-D si satelitii cu LNB din modul avansat; config.Nims nu
-# exista inca la readTransponders, de aceea se citeste fisierul). E o UNIRE: satelitii si transponderele omului raman
-# neatinse (octet cu octet, HdsEditorSateliti), se adauga numai satelitii lipsa, cu transponderele lor din lista
-# imaginii; inainte se face copia de siguranta (HdsEditorSateliti.scrie). Fara nimic de adaugat nu se scrie nimic.
-# Fara intrebare (regula 1f): nu se pierde nimic si nu e nimic de hotarat; satelitii fara canale si fara tuner NU se
-# pun singuri (omul poate vrea o lista scurta): pentru ei e randul "Pune la loc satelitii din imagine" din editorul de
-# canale (TV, Avansat) si butonul din pagina web /channel-editor (Mod avansat, Sateliți).
+# WHAT IT DID UNTIL 0.7.6 (removed in 0.7.7, see DELETED SATELLITES DO NOT RETURN below): at each reading of the satellite
+# list (NimManager.readTransponders: at startup and at
+# /web/servicelistreload?mode=3), before the kernel reads it, positions that are actually used and missing from the file read
+# by the kernel are put back from the image list: transponder positions from lamedb (channels) and positions saved to
+# tuners in /etc/enigma2/settings (DiSEqC A-D and satellites with LNB from advanced mode; config.Nims does not exist yet at
+# readTransponders, that's why the file is read). It is a MERGE: the user's satellites and transponders remain untouched (byte
+# by byte, HdsEditorSateliti), only missing satellites are added, with their transponders from the image list; before
+# that, a backup is made (HdsEditorSateliti.write). Without anything to add, nothing is written. Without a question (1f
+# rule): nothing is lost and there is nothing to decide; satellites without channels and without a tuner are NOT added by
+# themselves (the user might want a short list): for them there is the "Put back satellites from image" row in the channel editor
+# (TV, Advanced) and the button on the /channel-editor web page (Advanced mode, Satellites).
 #
-# LISTA IMAGINII: tuxbox-common pune numai /etc/tuxbox/satellites.xml (restul sunt legaturi), deci o lista straina scrisa
-# acolo o pierdea. Din 0.7.5 reteta pune si o copie, COPIE_IMAGINE, pe care n-o atinge nicio lista de canale. Pana la
-# pachetul nou (si cand lista straina e in /etc/enigma2) lista imaginii e /etc/tuxbox/satellites.xml, daca nu e chiar
-# fisierul citit de nucleu.
+# IMAGE LIST: tuxbox-common puts only /etc/tuxbox/satellites.xml (the rest are links), so a foreign list written there
+# lost it. From 0.7.5 the recipe also puts a copy, COPIE_IMAGINE, which no channel list touches. Until the new package
+# (and when the foreign list is in /etc/enigma2) the image list is /etc/tuxbox/satellites.xml, if it is not the
+# file read by the kernel.
 #
-# TRANSPONDERELE NOI (SXE, 15.11.2026, TODO THR 15.11 06:04): cine are lista lui (schimbata in editor sau adusa din alt
-# panou) nu primea transponderele adaugate in lista imaginii de o versiune noua (tuxbox-common): nucleul citeste lista
-# omului. La aceeasi citire, dupa satelitii de mai sus, transponderele NOI ale listei imaginii se adauga la satelitii pe
-# care omul ii are. NOI inseamna: pe care lista imaginii nu le avea la unirea de dinainte. Identitatile transponderelor
-# imaginii de la ultima unire stau in STARE (langa copiile de siguranta), cu semnul copiei imaginii (marimea si ora):
-# cat timp lista imaginii nu se schimba, la pornire se citeste numai primul rand din STARE (nimic citit intreg). Un
-# transponder sters de om nu revine (lista imaginii il avea deja), iar unul pe care omul il are cu alta rata sau alt
-# FEC ramane al lui (regula dublurilor din HdsEditorSateliti: aceeasi polarizare, cel mult 2 MHz, acelasi flux). Prima
-# data (fara STARE) toate transponderele imaginii sunt noi: listele vechi primesc ce le lipseste o data. Fara intrebare
-# (regula 1f): se adauga numai, la satelitii omului, cu copie de siguranta; satelitii si transponderele lui raman.
-# Pentru cine vrea lista imaginii intreaga, in locul celei a lui: "Inapoi la lista imaginii" (editorul de canale de
-# pe televizor, Avansat, cu intrebare; pagina web /channel-editor, Sateliți, se scrie la "Salvează satellites.xml"),
-# cu copia de siguranta a listei omului.
+# NEW TRANSPONDERS (SXE, 15.11.2026, TODO THR 15.11 06:04): whoever has their own list (changed in editor or brought from
+# another panel) did not receive transponders added to the image list by a new version (tuxbox-common): the kernel reads
+# the user's list. At the same reading, after the satellites above, NEW transponders of the image list are added to the
+# satellites the user has. NEW means: which the image list did not have at the previous merge. The identities of the image
+# transponders from the last merge are in STATUS (next to the backups), with the image copy sign (size and time): as
+# long as the image list does not change, at startup only the first row from STATUS is read (nothing read in full).
+# A transponder deleted by the user does not return (the image list already had it), and one that the user has with a
+# different rate or FEC remains theirs (duplicate rule in HdsEditorSateliti: same polarization, at most 2 MHz, same
+# stream). The first time (without STATUS) all image transponders are new: old lists receive what they are missing once.
+# Without a question (1f rule): they are only added, to the user's satellites, with a backup; the user's satellites
+# and transponders remain. For those who want the entire image list, instead of theirs: "Back to image list" (channel
+# editor on TV, Advanced, with question; /channel-editor web page, Satellites, is written at "Save satellites.xml"),
+# with the backup of the user's list.
 #
-# SATELITII STERSI NU MAI REVIN (0.7.7, 16.11.2026, SAT; forum 1588 lme, cererea lui Eduard 06:32 "A sters, nu mai
-# revine automat. Mai simplu, ca la alte imagini."): unirea de la pornire NU mai pune la loc niciun satelit. Punea inapoi
-# orice pozitie cu canale in lamedb sau salvata la un tuner, deci un satelit sters in editor, de mana din satellites.xml
-# sau printr-o lista instalata de om revenea la fiecare pornire (la lme: 28,2E si 19,2E, satelitii impliciti ai tarii
-# GB scrisi fortat la prima pornire in diseqcA/diseqcB si ramasi in settings dupa trecerea tunerului pe modul avansat).
-# Acum fisierul citit de nucleu e adevarul, ca in OE-Alliance (NimManager.readTransponders citeste satellites.xml si
-# atat): ce lipseste ramane lipsa pana il pune omul (editorul, "Pune la loc satelitii din imagine", lista imaginii).
-# Raman: transponderele noi ale listei imaginii la satelitii pe care omul ii are (SXE, mai sus) si butoanele manuale.
-# Referintele tunerelor la un satelit care nu mai e in lista se scot (portul DiSEqC "nimic conectat", LNB nefolosit):
-# la pornire in NimManager.hdsSatelitiSalvatiLipsa, la stergerea din editor (televizor, web) prin scoate_de_la_tunere.
-# Numai cheile active ale modului tunerului conteaza (referinte_tuner), nu si cele ramase de la alt mod.
+# DELETED SATELLITES DO NOT RETURN (0.7.7, 16.11.2026, SAT; 1588 lme forum, Eduard 06:32 request "Deleted, does not
+# return automatically. Simpler, like in other images."): the merge at boot does NOT restore any satellite. It used to put
+# back any position with channels in lamedb or saved to a tuner, so a satellite deleted in the editor, manually from
+# satellites.xml or via a user-installed list, would return at every boot (at lme: 28, 2E and 19, 2E, the default GB country
+# satellites forcibly written at first boot in diseqcA/diseqcB and remaining in settings after switching the tuner to advanced
+# mode). Now the file read by the kernel is the truth, as in OE-Alliance (NimManager.readTransponders reads satellites.xml
+# and that's it): what is missing remains missing until the user puts it back (the editor, "Restore satellites from
+# image", image list). Remaining: the image list's new transponders for the satellites the user has (SXE, above) and the
+# manual buttons. Tuner references to a satellite no longer in the list are removed (port DiSEqC "nothing connected",
+# unused LNB): at boot in NimManager.hdsSatelitiSalvatiLipsa, upon deletion in the editor (TV, web) via scoate_de_la_tunere.
+# Only the active tuner mode keys matter (referinte_tuner), not those remaining from another mode.
 #
-# STERGEREA OMULUI SE DEOSEBESTE DE O LISTA INSTALATA (0.8.0, 24.11.2026, KGW9; kegnkiwi, GigaBlue Quad 4K Pro cu
-# motor, SatWorld 3925): dupa SAT, o lista de canale instalata dintr-un plugin (scrie satellites.xml-ul ei peste
-# /etc/tuxbox/satellites.xml) scotea pentru totdeauna satelitii pe care omul ii folosea: 28,2E disparea de la motor,
-# iar un tuner DiSEqC fix pe 28,2E trecea pe "nimic conectat". Acum stergerile facute de om in editor (televizor si
-# web: toate trec prin scoate_de_la_tunere) se tin minte in STERSE. La pornire, inainte ca nucleul sa citeasca lista,
-# se pun la loc din lista imaginii (aceeasi unire, cu copie de siguranta) numai pozitiile FOLOSITE care lipsesc si nu
-# sunt in STERSE: porturile si LNB-urile active ale tunerelor (referinte_tuner) si, cand un tuner are motor (USALS in
-# modul simplu, "toti satelitii" in modul avansat), pozitiile cu canale in lamedb. Ce a sters omul ramane sters, ca
-# in 0.7.7; un satelit pus de om inapoi iese singur din STERSE. Prima data (STERSE lipsa: receptor adus de pe 0.7.7 -
-# 0.7.9, unde stergerile nu se tineau minte) STERSE primeste pozitiile imaginii care lipsesc acum din lista, afara de
-# cele de la tunere: o stergere veche nu revine. Fara intrebare (regula 1f): nu se pierde nimic si nu e nimic de ales.
-# Ordinea citirilor, cea mai ieftina intai: settings, lamedb numai cu motor, lista imaginii numai cand lipseste ceva.
+# USER DELETION DIFFERS FROM AN INSTALLED LIST (0.8.0, 24.11.2026, KGW9; kegnkiwi, GigaBlue Quad 4K Pro with motor,
+# SatWorld 3925): after SAT, a channel list installed from a plugin (overwrites its satellites.xml on /etc/tuxbox/satellites.xml)
+# would permanently remove the satellites the user was using: 28, 2E would disappear from the motor, and a DiSEqC tuner
+# fixed on 28, 2E would switch to "nothing connected". Now, deletions made by the user in the editor (TV and web: all
+# pass through scoate_de_la_tunere) are remembered in DELETED. At boot, before the kernel reads the list, only the USED
+# positions that are missing and are not in DELETED are restored from the image list (the same merge, with backup): the
+# active ports and LNBs of the tuners (referinte_tuner) and, when a tuner has a motor (USALS in simple mode, "all satellites"
+# in advanced mode), the positions with channels in lamedb. What the user deleted remains deleted, as in 0.7.7; a satellite
+# put back by the user automatically exits DELETED. The first time (DELETED missing: receiver brought from 0.7.7 - 0.7.9,
+# where deletions were not remembered) DELETED receives the image positions now missing from the list, except for those
+# from tuners: an old deletion does not return. Without asking (1f rule): nothing is lost and there is nothing to choose.
+# Order of reads, the cheapest first: settings, lamedb only with motor, image list only when something is missing.
 #
-# SVG0412A: un satelit prezent, golit de o lista externa, primeste transponderele canonice chiar cu STARE calda.
-# STARE continua sa apere stergerile individuale la satelitii partiali. Pentru golirea deliberata, editorul nu are
-# marker: acceptam conservator numai replay-ul exact al stergerilor din ultima copie de siguranta. Amprentele
-# elementelor goale astfel recunoscute raman in STARE.goi, inclusiv dupa rotirea copiilor. Ele expira cand elementul
-# se schimba sau nu mai este gol. Octeti externi identici cu rezultatul editorului nu se pot deosebi de intentia lui.
-# Nici copia, nici acest XML nu sunt dovezi de receptie sau de pozitie a antenei.
+# SVG0412A: a present satellite, emptied by an external list, receives canonical transponders even with warm STATE.
+# STATE continues to protect individual deletions on partial satellites. For deliberate emptying, the editor has no
+# marker: we conservatively accept only the exact replay of deletions from the last backup. Fingerprints of
+# empty elements thus recognized remain in STARE.goi, including after rotation of copies. They expire when the element
+# changes or is no longer empty. External bytes identical to the editor's result cannot be distinguished from its
+# intent. Neither the copy nor this XML are proof of reception or antenna position.
 #
-# Nimic de aici nu ridica exceptii spre NimManager (e chemat din NimManager.__init__, la pornirea enigma2).
-# Nimic din enigma2 la incarcare: modulul se probeaza pe PC.
+# Nothing here raises exceptions towards NimManager (it is called from NimManager.__init__, at enigma2 boot).
+# Nothing from enigma2 on loading: the module is tested on PC.
 
 import os
 import re
@@ -83,7 +83,7 @@ import tempfile
 
 try:
 	from Components import HdsEditorCanaleDate as D
-except ImportError:  # pe PC, in probe
+except ImportError:  # on PC, in tests
 	import HdsEditorCanaleDate as D
 
 COPIE_IMAGINE = "/usr/share/hdsatelit/satellites-imagine.xml"
@@ -91,16 +91,16 @@ SATBASE_IMAGINE = "/usr/share/tuxbox/satbase.xml"
 LAMEDB = "/etc/enigma2/lamedb"
 LAMEDB5 = "/etc/enigma2/lamedb5"
 SETARI = "/etc/enigma2/settings"
-STARE_NUME = "sateliti-imagine-cunoscute.txt"   # in dosarul copiilor (HdsEditorSateliti.dosar_copii)
+STARE_NUME = "sateliti-imagine-cunoscute.txt"   # in the backups folder (HdsEditorSateliti.dosar_copii)
 _ANTET_STARE = "hds-sateliti-imagine 1"
 ISTORIC_LISTA_PUBLICA = "/var/lib/hdsatelit/satbase/satellites.xml.unire.json"
 
 _NIMS = re.compile(br"^config\.Nims\.(\d+)\.([A-Za-z0-9_.]+)=(.*?)\s*$")
-# porturile DiSEqC folosite de fiecare fel al modului simplu (motorul nu are porturi: foloseste toata lista)
+# DiSEqC ports used by each type of simple mode (motor has no ports: it uses the whole list)
 _PORTURI = {"single": "A", "toneburst_a_b": "AB", "diseqc_a_b": "AB", "diseqc_a_b_c_d": "ABCD"}
 DISEQC_IMPLICIT = "diseqc_a_b"        # NimManager: nim.diseqcMode = ConfigSelection(..., "diseqc_a_b")
 NIMIC_CONECTAT = "3601"
-STERSE = "/etc/enigma2/hds-sateliti-sterse.txt"   # KGW9: pozitiile sterse de om in editor (vezi antetul)
+STERSE = "/etc/enigma2/hds-sateliti-sterse.txt"   # KGW9: positions deleted by the user in the editor (see header)
 _ANTET_STERSE = "hds-sateliti-sterse 1"
 
 
@@ -111,7 +111,7 @@ def _jurnal(text):
 def _S():
 	try:
 		from Components import HdsEditorSateliti
-	except ImportError:  # pe PC
+	except ImportError:  # on PC
 		import HdsEditorSateliti
 	return HdsEditorSateliti
 
@@ -127,8 +127,8 @@ def _poz(valoare):
 
 
 def _poz_rand_s(param):
-	"""Pozitia din parametrii unui transponder de satelit: "s f:sr:pol:fec:poz:..." (lamedb 4) sau "s:f:sr:pol:fec:poz:..."
-	(lamedb 5). None pentru cablu, terestru sau un rand rau."""
+	"""Position from the parameters of a satellite transponder: "s f:sr:pol:fec:pos:..." (lamedb 4) or "s:f:sr:pol:fec:pos:..."
+	(lamedb 5). None for cable, terrestrial, or a bad row."""
 	param = param.strip()
 	if len(param) < 3 or param[:1] != b"s" or param[1:2] not in (b" ", b":"):
 		return None
@@ -137,8 +137,8 @@ def _poz_rand_s(param):
 
 
 def pozitii_lamedb(cale=None):
-	"""Pozitiile (0..3599) transponderelor de satelit din lamedb (formatul 3, 4 sau 5). Se citeste numai sectiunea
-	transponders, fara servicii: la fiecare pornire, si pe liste mari, trebuie sa fie repede."""
+	"""Positions (0..3599) of satellite transponders from lamedb (format 3, 4, or 5). Only the transponders
+	section is read, without services: at every boot, and on large lists, it must be fast."""
 	rez = set()
 	cai = (cale,) if cale else (LAMEDB, LAMEDB5)
 	for c in cai:
@@ -171,12 +171,12 @@ def pozitii_lamedb(cale=None):
 
 
 def porturi_diseqc(fel):
-	"""Literele porturilor DiSEqC folosite de felul `fel` al modului simplu ("single" -> "A"; motorul -> "")."""
+	"""Letters of ports DiSEqC used by the `fel` type of simple mode ("single" -> "A"; motor -> "")."""
 	return _PORTURI.get(str(fel or DISEQC_IMPLICIT), "")
 
 
 def _poz_tuner(valoare):
-	"""Pozitia unei valori salvate la tuner (0..3599); 3601-3604 ("nimic conectat", "toti satelitii") si valorile rele
+	"""Position of a value saved to the tuner (0..3599); 3601-3604 ("nothing connected", "all satellites") and bad values
 	-> None."""
 	try:
 		p = int(str(valoare).strip())
@@ -186,11 +186,11 @@ def _poz_tuner(valoare):
 
 
 def referinte_tuner(salvate, mod_implicit="nothing"):
-	"""[(cheie, pozitie)] ale satelitilor folositi cu adevarat de un tuner, din valorile lui salvate (dict, ca
-	config.Nims[N].content.stored_values): in modul simplu numai porturile DiSEqC ale felului ales (porturi_diseqc), in
-	modul avansat satelitii cu LNB ales (cheia "advanced.sat.<cheia din settings>"). Cheile celuilalt mod (raman in
-	settings de la prima pornire, cand diseqcA/diseqcB se scriu fortat, sau de la o schimbare de mod) nu conteaza.
-	`mod_implicit`: configMode cand lipseste ("simple" la primul tuner de satelit, "nothing" la celelalte)."""
+	"""[(key, position)] of satellites actually used by a tuner, from its saved values (dict, as
+	config.Nims[N].content.stored_values): in simple mode only ports DiSEqC of the chosen type (porturi_diseqc), in advanced
+	mode satellites with chosen LNB (key "advanced.sat.<key from settings>"). The keys of the other mode (remain in
+	settings from the first boot, when diseqcA/diseqcB are written forcibly, or from a mode change) do not count.
+	`mod_implicit`: configMode when missing ("simple" at the first satellite tuner, "nothing" at the others)."""
 	if not isinstance(salvate, dict):
 		return []
 	mod = str(salvate.get("configMode") or mod_implicit)
@@ -200,6 +200,10 @@ def referinte_tuner(salvate, mod_implicit="nothing"):
 			p = _poz_tuner(salvate.get("diseqc" + litera))
 			if p is not None:
 				rez.append(("diseqc" + litera, p))
+				key = "diseqcNeighbor" + litera
+				other = _poz_tuner(salvate.get(key))
+				if other is not None and 0 < abs((other - p + 1800) % 3600 - 1800) <= 10:
+					rez.append((key, other))
 	elif mod == "advanced":
 		avansat = salvate.get("advanced")
 		sateliti = avansat.get("sat") if isinstance(avansat, dict) else None
@@ -215,8 +219,8 @@ def referinte_tuner(salvate, mod_implicit="nothing"):
 
 
 def setari_tunere(cale=SETARI):
-	"""{N: valorile salvate ale tunerului N, ca dict imbricat (config.Nims.N.advanced.sat.282.lnb -> ["advanced"]["sat"]
-	["282"]["lnb"])} din fisierul settings. Valorile raman text."""
+	"""{N: saved values of tuner N, as nested dict (config.Nims.N.advanced.sat.282.lnb -> ["advanced"]["sat"]
+	["282"]["lnb"])} from the settings file. Values remain text."""
 	rez = {}
 	try:
 		f = open(cale, "rb")
@@ -245,8 +249,8 @@ def setari_tunere(cale=SETARI):
 
 
 def pozitii_setari(cale=SETARI):
-	"""Pozitiile folosite de tunere dupa settings (referinte_tuner: numai cheile active ale modului fiecarui tuner;
-	configMode lipsa = "nothing", fiindca primul tuner de satelit il are mereu scris). 3601 nu conteaza."""
+	"""Positions used by tuners after settings (referinte_tuner: only active keys of each tuner's mode; configMode
+	missing = "nothing", since the first satellite tuner always has it written). 3601 does not count."""
 	rez = set()
 	for _n, salvate in setari_tunere(cale).items():
 		for _cheie, p in referinte_tuner(salvate):
@@ -255,7 +259,7 @@ def pozitii_setari(cale=SETARI):
 
 
 def text_scoase(scoase):
-	"""Textul scurt pentru om: [(slot, cheie, pozitie)] -> "Tuner A: 28,2°E (DiSEqC B); Tuner B: 19,2°E (LNB)"."""
+	"""Short text for the user: [(slot, key, position)] -> "Tuner A: 28.2°E (DiSEqC B); Tuner B: 19.2°E (LNB)"."""
 	parti = []
 	for slot, cheie, p in scoase:
 		unde = "DiSEqC %s" % cheie[-1] if cheie.startswith("diseqc") else "LNB"
@@ -266,14 +270,14 @@ def text_scoase(scoase):
 
 def _t(text):
 	try:
-		return _(text)  # noqa: F821  (builtins pe receptor)
+		return _(text)  # noqa: F821  (builtins on receiver)
 	except NameError:
 		return text
 
 
 def tuner_cu_motor(salvate, mod_implicit="nothing"):
-	"""True cand tunerul (valorile salvate, ca la referinte_tuner) foloseste un motor pentru toata lista: modul simplu cu
-	felul "positioner" (USALS sau de mana) sau modul avansat cu un LNB ales la "toti satelitii" (3601-3604)."""
+	"""True when the tuner (saved values, as at referinte_tuner) uses a motor for the whole list: simple mode with
+	"positioner" type (USALS or manual) or advanced mode with an LNB chosen for "all satellites" (3601-3604)."""
 	if not isinstance(salvate, dict):
 		return False
 	mod = str(salvate.get("configMode") or mod_implicit)
@@ -291,7 +295,7 @@ def tuner_cu_motor(salvate, mod_implicit="nothing"):
 
 
 def folosite_de_tunere(cale=SETARI):
-	"""(pozitiile de la porturile si LNB-urile active ale tunerelor, True cand un tuner are motor) dupa settings."""
+	"""(positions from active ports and LNBs of tuners, True when a tuner has a motor) after settings."""
 	refs, motor = set(), False
 	for _n, salvate in setari_tunere(cale).items():
 		for _cheie, p in referinte_tuner(salvate):
@@ -301,7 +305,7 @@ def folosite_de_tunere(cale=SETARI):
 
 
 def citeste_sterse(cale=None):
-	"""Pozitiile sterse de om (STERSE) -> set; None cand fisierul lipseste sau nu e al nostru (prima pornire cu KGW9)."""
+	"""Positions deleted by the user (DELETED) -> set; None when the file is missing or not ours (first boot with KGW9)."""
 	try:
 		f = open(cale or STERSE, "r")
 	except (IOError, OSError):
@@ -318,7 +322,7 @@ def citeste_sterse(cale=None):
 
 
 def scrie_sterse(pozitii, cale=None):
-	"""STERSE scris sigur (.nou, fsync, rename), numai daca dosarul exista (pe PC /etc/enigma2 nu e). Nu ridica."""
+	"""DELETED written safely (.new, fsync, rename), only if the folder exists (on PC /etc/enigma2 is not). Does not raise."""
 	cale = cale or STERSE
 	try:
 		if not os.path.isdir(os.path.dirname(os.path.abspath(cale))):
@@ -332,7 +336,7 @@ def scrie_sterse(pozitii, cale=None):
 
 
 def noteaza_sterse(pozitii, cale=None):
-	"""Pozitiile sterse de om in editor adaugate in STERSE (nu mai revin singure la pornire). Nu ridica."""
+	"""Positions deleted by the user in the editor added to DELETED (they do not return by themselves at boot). Does not raise."""
 	try:
 		noi = set(p for p in (_poz_tuner(x) for x in (pozitii or ())) if p is not None)
 		if not noi:
@@ -345,17 +349,17 @@ def noteaza_sterse(pozitii, cale=None):
 
 
 def scoate_de_la_tunere(pozitii, aplica=True, nimmgr=None, cfg=None, salveaza=None):
-	"""Pe receptor, pe firul enigma2, dupa stergerea din editor (televizor, web): pozitiile date scoase din configurarea
-	tunerelor de satelit, pe obiectele config.Nims (settings scris direct s-ar pierde la oprire): portul DiSEqC al felului
-	ales care arata spre ele devine "nimic conectat" (3601), LNB-ul lor din modul avansat devine nefolosit ("0"); restul
-	tunerului ramane. Cu aplica=False numai spune ce s-ar scoate (textul intrebarii). Nu ridica.
-	-> [(slot, cheie, pozitie)]"""
+	"""On receiver, on enigma2 thread, after deletion in the editor (TV, web): given positions removed from satellite tuner
+	configuration, on config.Nims objects (settings written directly would be lost at shutdown): the DiSEqC port of the chosen
+	type pointing to them becomes "nothing connected" (3601), their LNB from advanced mode becomes unused ("0"); the rest of the
+	tuner remains. With apply=False it only says what would be removed (prompt text). Does not raise.
+	-> [(slot, key, position)]"""
 	pozitii = set(p for p in (_poz_tuner(x) for x in (pozitii or ())) if p is not None)
 	scoase = []
 	if not pozitii:
 		return scoase
 	if aplica:
-		noteaza_sterse(pozitii)       # KGW9: inaintea tunerelor (pe PC, fara tunere, functia se intoarce mai jos)
+		noteaza_sterse(pozitii)       # KGW9: before tuners (on PC, without tuners, the function returns below)
 	try:
 		if nimmgr is None:
 			from Components.NimManager import nimmanager as nimmgr
@@ -376,11 +380,22 @@ def scoate_de_la_tunere(pozitii, aplica=True, nimmgr=None, cfg=None, salveaza=No
 				for litera in porturi_diseqc(nim.diseqcMode.value):
 					el = getattr(nim, "diseqc" + litera)
 					p = _poz_tuner(el.value)
+					neighbor = getattr(el, "hdsNeighbor", None)
+					other = _poz_tuner(neighbor.value) if neighbor is not None else None
+					if other in pozitii:
+						scoase.append((slot.slot, "diseqcNeighbor" + litera, other))
+						if aplica:
+							neighbor.value = NIMIC_CONECTAT
+							neighbor.save()
+							schimbat = True
 					if p in pozitii:
 						scoase.append((slot.slot, "diseqc" + litera, p))
 						if aplica:
-							el.value = NIMIC_CONECTAT
+							# Keep the surviving satellite on its original port.
+							el.value = str(other) if other is not None and other not in pozitii else NIMIC_CONECTAT
 							el.save()
+							if neighbor is not None:
+								neighbor.save()
 							schimbat = True
 			elif mod == "advanced":
 				for p in sorted(pozitii):
@@ -408,10 +423,10 @@ def scoate_de_la_tunere(pozitii, aplica=True, nimmgr=None, cfg=None, salveaza=No
 
 
 def sterge_din_lista(poz, cale=None):
-	"""Pentru televizor si pentru pagina web fara modul avansat: satelitul de pe `poz` scos din fisierul citit de nucleu
-	(copie de siguranta inainte) si din configurarea tunerelor. Nu revine singur la pornire (unirea nu mai pune la loc
-	sateliti). -> (numele satelitului, [(slot, cheie, pozitie)] scoase de la tunere); Eroare (HdsEditorSateliti) cand nu
-	merge (atunci nici tunerele nu se ating)."""
+	"""For TV and web interface without advanced mode: remove satellite at `poz` from the kernel-read file
+	(backup first) and from tuner settings. Does not revert on boot (merging does not restore satellites).
+	-> (satellite name, [(slot, key, position)] removed from tuners); Error (HdsEditorSateliti) on
+	failure (tuners remain untouched)."""
 	S = _S()
 	sateliti = S.citeste(cale)
 	s = sateliti.sterge_satelit(poz)
@@ -429,9 +444,9 @@ def _acelasi(a, b):
 
 
 def cale_imagine(activ=None, copie=None):
-	"""Lista satelitilor imaginii: COPIE_IMAGINE, altfel /etc/tuxbox/satellites.xml cand nucleul citeste alt fisier
-	(lista straina pusa in /etc/enigma2). None cand nu e niciuna (lista straina a scris chiar peste /etc/tuxbox, pe o
-	imagine fara copie)."""
+	"""Image satellite list: COPIE_IMAGINE, otherwise /etc/tuxbox/satellites.xml when the kernel reads another file
+	(foreign list put in /etc/enigma2). None when there is none (foreign list wrote right over /etc/tuxbox, on an image
+	without a copy)."""
 	activ = activ or D.cale_sateliti()
 	for c in ((copie,) if copie else (SATBASE_IMAGINE, COPIE_IMAGINE, D.SATELITI)):
 		if c and os.access(c, os.R_OK) and not _acelasi(c, activ):
@@ -452,7 +467,7 @@ def _citeste_imagine(activ, copie):
 
 
 def adauga_din(sateliti, imagine, pozitii):
-	"""Satelitii de pe `pozitii` din lista `imagine` pusi in `sateliti` (numai cei care lipsesc). -> pozitiile puse"""
+	"""Satellites from `pozitii` in list `imagine` put in `sateliti` (only those that are missing). -> positions put"""
 	puse = []
 	for p in sorted(pozitii, key=lambda x: x - 3600 if x > 1800 else x):
 		if sateliti.gaseste(p) is not None:
@@ -466,12 +481,12 @@ def adauga_din(sateliti, imagine, pozitii):
 
 
 def cale_stare(cale=None):
-	"""STARE pentru fisierul citit de nucleu (`cale`): in dosarul copiilor lui de siguranta."""
+	"""STATUS for the file read by the kernel (`cale`): in the folder of its backups."""
 	return os.path.join(_S().dosar_copii(cale or D.cale_sateliti()), STARE_NUME)
 
 
 def _semn(cale):
-	"""Marimea si ora copiei imaginii, ca text ("" cand nu se poate afla)."""
+	"""Image copy size and time as text ("" if unavailable)."""
 	try:
 		st = os.stat(cale)
 	except OSError:
@@ -480,8 +495,8 @@ def _semn(cale):
 
 
 def _citeste_stare(cale, intreaga=True):
-	"""-> {"semn": text, "crc": int, "ids": set de identitati (None cand intreaga=False)}; None cand lipseste sau e
-	stricata (atunci toate transponderele imaginii sunt noi)."""
+	"""-> {"sign": text, "crc": int, "ids": set of identities (None if whole=False)}; None if missing
+	or corrupt (all image transponders are then new)."""
 	try:
 		f = open(cale, "r")
 	except (IOError, OSError):
@@ -499,7 +514,7 @@ def _citeste_stare(cale, intreaga=True):
 					if len(parti) == 5:
 						ids.add(tuple(int(x) for x in parti))
 				if len(ids) != int(cap[5]):
-					return None               # scrisa pe jumatate: o luam de la capat
+					return None               # half-written: start over
 				rez["ids"] = ids
 		except ValueError:
 			return None
@@ -507,7 +522,7 @@ def _citeste_stare(cale, intreaga=True):
 
 
 def _scrie_stare(cale, semn, crc, ids):
-	"""Scrierea sigura (.nou, fsync, rename) a STARE. Nu ridica (la urmatoarea pornire se reface)."""
+	"""Safe write (.new, fsync, rename) of STATUS. Does not raise (recovers on next boot)."""
 	try:
 		try:
 			os.makedirs(os.path.dirname(cale))
@@ -521,7 +536,7 @@ def _scrie_stare(cale, semn, crc, ids):
 
 
 def identitati(sateliti):
-	"""{(pozitie 0..3599, polarizare, frecventa kHz, is_id, t2mi_plp_id)} ale transponderelor din `sateliti`."""
+	"""{(position 0..3599, polarization, frequency kHz, is_id, t2mi_plp_id)} of transponders from `sateliti`."""
 	rez = set()
 	for s in sateliti.lista:
 		p = s.poz
@@ -533,8 +548,8 @@ def identitati(sateliti):
 
 
 def adauga_transpondere_noi(sateliti, imagine, cunoscute, goi=()):
-	"""Transponderele din `imagine` care nu sunt in `cunoscute` (identitati), puse la satelitii pe care `sateliti` ii
-	are deja (numai cele care lipsesc dupa regula dublurilor). -> [(pozitie, frecventa kHz, polarizare)] puse"""
+	"""Transponders from `imagine` that are not in `cunoscute` (identities), put at the satellites that `sateliti`
+	already has (only those missing after the duplicate rule). -> [(position, frequency kHz, polarization)] put"""
 	puse = []
 	for si in imagine.lista:
 		p = si.poz
@@ -550,7 +565,7 @@ def adauga_transpondere_noi(sateliti, imagine, cunoscute, goi=()):
 
 
 def _pozitii_goale(cale):
-	"""Citire fara arbore de obiecte, cu validarea XML inclusiv pe calea SXE calda."""
+	"""Read without object tree, with XML validation including on the hot SXE path."""
 	from xml.parsers import expat
 	parser = expat.ParserCreate()
 	adancime, sat, goi = [0], [None, None, False], set()
@@ -576,9 +591,9 @@ def _pozitii_goale(cale):
 
 
 def _goi_de_completat(cale, stare, goi):
-	"""Exceptia conservatoare pentru golirea din editor, fara a intercepta scrierile lui.
-	O copie oarecare nu ajunge: stergerea prin API-ul real trebuie sa reproduca elementul gol octet cu octet.
-	Retinem numai elementele goale recunoscute astfel; alte schimbari independente nu le anuleaza preferinta.
+	"""Conservative exception for clearing from editor, without intercepting its writes. A
+	simple copy is insufficient: deletion via the real API must reproduce the empty element byte-by-byte. We
+	only retain empty elements recognized this way; other independent changes do not cancel their preference.
 	"""
 	import hashlib
 	import json
@@ -595,7 +610,7 @@ def _goi_de_completat(cale, stare, goi):
 	if not goi and not vechi:
 		return set(), None
 	sateliti = S.citeste(cale)
-	# Lista poate fi rescrisa intre parsarea rapida si aceasta citire.
+	# List may be rewritten between fast parsing and this read.
 	goi = {s.poz for s in sateliti.lista if s.poz in goi and not s.transpondere}
 	def semn(sat, lista):
 		parti = []
@@ -618,7 +633,7 @@ def _goi_de_completat(cale, stare, goi):
 			except (S.Eroare, OSError):
 				pass
 	if pastrate != vechi:
-		# Daca dovada nu poate fi pastrata, nu riscam sa anulam preferinta la pornirea urmatoare.
+		# If proof cannot be kept, we do not risk canceling the preference on the next boot.
 		S._scrie_sigur(marker, json.dumps({"versiune": 1, "goi": pastrate}, sort_keys=True).encode("ascii"))
 	return goi - set(int(p) for p in pastrate), sateliti._original
 
@@ -732,11 +747,11 @@ def migreaza_fec1(cale, copie, lamedb=None, stare=None):
 
 
 def uneste_la_pornire(cale=None, copie=None, lamedb=None, setari=SETARI, stare=None, detalii=False, la_baza_schimbata=None):
-	"""Din NimManager.readTransponders, inainte de eDVBDB.readSatellites: satelitii omului primesc transponderele noi ale
-	listei imaginii (unire, o singura scriere, cu copie de siguranta). Din 0.8.0 (KGW9) se pun la loc din lista imaginii
-	si satelitii folositi (porturile/LNB-urile active din `setari`; cu un tuner pe motor si pozitiile cu canale din
-	`lamedb`) care lipsesc si nu sunt sterse de om (STERSE); un satelit sters de om ramane lipsa (vezi antetul). Nu ridica
-	niciodata. -> pozitiile satelitilor pusi; cu detalii=True (pozitiile, transpondere puse: [(poz, kHz, pol)])"""
+	"""From NimManager.readTransponders, before eDVBDB.readSatellites: user satellites receive the new transponders of the
+	image list (merge, a single write, with backup). From 0.8.0 (KGW9) the used satellites are put back from the image
+	list (active ports/LNBs from `setari`; with a tuner on motor and positions with channels from `lamedb`) that are
+	missing and not deleted by the user (DELETED); a satellite deleted by the user remains missing (see header). Never
+	raises. -> positions of put satellites; with details=True (positions, transponders put: [(pos, kHz, pol)])"""
 	try:
 		puse, tp = _uneste(cale, copie, lamedb, setari, stare, la_baza_schimbata)
 	except Exception as e:
@@ -754,18 +769,18 @@ def _citeste_octeti(cale):
 
 
 def _folosite_lipsa(are, cale_im, setari, lamedb):
-	"""KGW9: pozitiile folosite (tunere; cu motor si canalele din lamedb) care lipsesc din `are` si nu sunt sterse de
-	om. Tine STERSE la zi: prima data il face (vezi antetul), apoi scoate din el ce a pus omul inapoi."""
+	"""KGW9: used positions (tuners; with motor and channels from lamedb) that are missing from `are` and not deleted by the user.
+	Keeps DELETED up to date: first time it makes it (see header), then removes from it what the user put back."""
 	refs, motor = folosite_de_tunere(setari)
 	folosite = set(refs)
 	if motor:
 		folosite |= pozitii_lamedb(lamedb)
-	# STERSE sta langa settings (pe receptor /etc/enigma2; pe PC, in probe, langa settings-ul probei)
+	# DELETED is next to settings (on receiver /etc/enigma2; on PC, in tests, next to test settings)
 	cale_st = STERSE if setari == SETARI else \
 		os.path.join(os.path.dirname(os.path.abspath(setari)), os.path.basename(STERSE))
 	sterse = citeste_sterse(cale_st)
 	if sterse is None:
-		# prima pornire cu KGW9: ce lipseste acum din lista (afara de tunere) a fost sters inainte, poate de om
+		# first boot with KGW9: what is missing now from the list (besides tuners) was deleted before, possibly by the user
 		sterse = set(D.citeste_sateliti(cale_im)) - are - refs
 		scrie_sterse(sterse, cale_st)
 		if sterse:
@@ -785,10 +800,10 @@ def _uneste(cale, copie, lamedb, setari, stare=None, la_baza_schimbata=None):
 	if reface_lista_editor(cale, copie) and la_baza_schimbata is not None:
 		la_baza_schimbata()
 	if not os.access(cale, os.R_OK):
-		return [], []                     # fara fisier nucleul nu are sateliti oricum; nu e cazul unei liste scurtate
-	are = D.citeste_sateliti(cale)       # repede: numai etichetele <sat>
+		return [], []                     # without file, kernel has no satellites anyway; not a case of a shortened list
+	are = D.citeste_sateliti(cale)       # fast: only <sat> tags
 	if not are:
-		return [], []                     # lista goala sau stricata nu e treaba unirii (nucleul nu o poate citi)
+		return [], []                     # empty or corrupt list is not the merge's business (kernel cannot read it)
 	cale_im = cale_imagine(cale, copie)
 	if cale_im is None:
 		return [], []
@@ -799,12 +814,12 @@ def _uneste(cale, copie, lamedb, setari, stare=None, la_baza_schimbata=None):
 			la_baza_schimbata()
 	except Exception as error:
 		_jurnal("FEC migration postponed: %s" % type(error).__name__)
-	# KGW9 (0.8.0): satelitii folositi care lipsesc si nu sunt stersi de om se pun la loc (vezi antetul)
+	# KGW9 (0.8.0): used satellites that are missing and not deleted by the user are restored (see header)
 	sat_lipsa = _folosite_lipsa(set(are), cale_im, setari, lamedb)
 	if sat_lipsa:
-		# numai ce are lista imaginii (citirea ieftina, etichetele <sat>): altfel nimic de pus si nicio citire intreaga
+		# only what the image list has (cheap read, <sat> tags): otherwise nothing to add and no full read
 		sat_lipsa &= set(D.citeste_sateliti(cale_im))
-	# transponderele noi: numai cand copia imaginii s-a schimbat de la unirea de dinainte (primul rand din STARE)
+	# new transponders: only when image copy has changed since previous merge (first row of STATUS)
 	semn = _semn(cale_im)
 	cap = _citeste_stare(stare, intreaga=False)
 	tp_de_vazut = cap is None or not semn or cap["semn"] != semn
@@ -819,7 +834,7 @@ def _uneste(cale, copie, lamedb, setari, stare=None, la_baza_schimbata=None):
 		crc = zlib.crc32(date_im) & 0xFFFFFFFF
 		vechi = _citeste_stare(stare) if cap is not None else None
 		if vechi is not None and vechi["crc"] == crc:
-			_scrie_stare(stare, semn, crc, vechi["ids"])   # acelasi cuprins, alta ora (pachetul pus din nou)
+			_scrie_stare(stare, semn, crc, vechi["ids"])   # same content, different time (package re-applied)
 			tp_de_vazut = False
 			if not sat_lipsa and not goi:
 				return [], []
@@ -835,7 +850,7 @@ def _uneste(cale, copie, lamedb, setari, stare=None, la_baza_schimbata=None):
 		if imagine is None:
 			return [], []
 	if not sat_lipsa and _citeste_octeti(cale) == date_im:
-		# lista omului e chiar lista imaginii: nimic de adaugat, numai identitatile tinute minte
+		# user list is the image list: nothing to add, only identities remembered
 		_scrie_stare(stare, semn, crc, identitati(imagine))
 		return [], []
 	try:
@@ -844,16 +859,16 @@ def _uneste(cale, copie, lamedb, setari, stare=None, la_baza_schimbata=None):
 		return [], []
 	if S._bine_format(sateliti._original) is False or S._bine_format(imagine._original) is False:
 		return [], []
-	# Clasificarea intentiei apartine exact fotografiei citite, nu altei liste instalate/salvate intre timp.
+	# Intent classification belongs exactly to the read snapshot, not another list installed/saved in the meantime.
 	if vazut_goi != sateliti._original:
 		goi = set()
 	else:
 		goi &= {s.poz for s in sateliti.lista if not s.transpondere}
 	puse = adauga_din(sateliti, imagine, sat_lipsa) if sat_lipsa else []
-	# Calea calda repara numai satelitii goi; lista partiala isi pastreaza identitatile sterse.
+	# Hot path repairs only empty satellites; partial list retains its deleted identities.
 	cunoscute = ((vechi or {}).get("ids") or set()) if tp_de_vazut else identitati(imagine)
 	if tp_de_vazut:
-		# Un pachet ulterior nu readuce transponderele publice sterse intre timp.
+		# A subsequent package does not bring back public transponders deleted in the meantime.
 		import json
 		try:
 			with open(ISTORIC_LISTA_PUBLICA, "rb") as stream:
@@ -866,7 +881,7 @@ def _uneste(cale, copie, lamedb, setari, stare=None, la_baza_schimbata=None):
 	tp = adauga_transpondere_noi(sateliti, imagine, cunoscute, goi) if tp_de_vazut or goi else []
 	copia = None
 	if puse or tp:
-		copia = S.scrie(sateliti, cale)  # Eroare: STARE ramane veche, se incearca din nou la urmatoarea pornire
+		copia = S.scrie(sateliti, cale)  # Error: STATUS remains old, retry on next boot
 	if tp_de_vazut:
 		_scrie_stare(stare, semn, crc, identitati(imagine))
 	if puse:
@@ -879,11 +894,11 @@ def _uneste(cale, copie, lamedb, setari, stare=None, la_baza_schimbata=None):
 
 
 def reface_lista_editor(cale, copie=None):
-	"""Lista regenerata de editor fara identitatea SatBase revine din copia imaginii."""
+	"""List regenerated by editor without SatBase identity reverts from image copy."""
 	date = _citeste_octeti(cale)
 	if not date or b'<!--Created by E-Channelizer ' not in date[:4096] or b'SatBase' in date[:4096]:
 		return False
-	# Stergerile explicite din editorul imaginii raman ale utilizatorului.
+	# Explicit deletions from the image editor remain the user's.
 	if citeste_sterse():
 		return False
 	cale_im = cale_imagine(cale, copie)
@@ -896,7 +911,7 @@ def reface_lista_editor(cale, copie=None):
 	nou = S.Sateliti(publica, cale)
 	if not nou.lista:
 		return False
-	# Scriitorul comun verifica fotografia si pastreaza copia inaintea inlocuirii.
+	# Common writer verifies snapshot and keeps copy before replacement.
 	nou._original = date
 	S.scrie(nou, cale)
 	_jurnal('lista satelitilor regenerata de editor a revenit din copia SatBase')
@@ -908,11 +923,22 @@ def pregateste_lista(cale=None, copie=None):
 	cale = cale or D.cale_sateliti()
 	if os.path.lexists(cale):
 		return False
-	source = copie or SATBASE_IMAGINE
 	temporary = None
 	try:
-		data = _citeste_octeti(source)
-		if not data or not _S().Sateliti(data, source).lista:
+		surse = [copie or SATBASE_IMAGINE]
+		if not os.path.exists(cale + ".hds-migrated"):
+			# RCA2212A A3: the update that takes the list out of its package was cut before its postinst; the preinst kept the list of
+			# the person here, and without this the receiver ran with the one of the image until the update was finished
+			surse.insert(0, cale + ".hds-before-satbase")
+		for source in surse:
+			data = _citeste_octeti(source)
+			try:
+				if data and _S().Sateliti(data, source).lista:
+					break
+			except _S().Eroare:
+				if source == surse[-1]:
+					raise
+		else:
 			return False
 		folder = os.path.dirname(os.path.abspath(cale))
 		os.makedirs(folder, exist_ok=True)
@@ -924,7 +950,8 @@ def pregateste_lista(cale=None, copie=None):
 		os.chmod(temporary, 0o644)
 		# Atomic publication without replacing a list created meanwhile.
 		os.link(temporary, cale)
-		_jurnal("lista SatBase initiala pregatita; listele existente raman ale utilizatorului")
+		_jurnal("lista omului pusa la loc dupa o actualizare intrerupta" if source.endswith(".hds-before-satbase") else
+			"lista SatBase initiala pregatita; listele existente raman ale utilizatorului")
 		return True
 	except FileExistsError:
 		return False
@@ -940,15 +967,15 @@ def pregateste_lista(cale=None, copie=None):
 
 
 def diferita_de_imagine(cale=None, copie=None, sateliti=None):
-	"""True cand fisierul citit de nucleu (sau `sateliti`, lista tinuta de pagina web) nu e la fel cu lista imaginii
-	(randul si butonul "Inapoi la lista imaginii"); False si cand nu e lista imaginii. Repede: marimile intai."""
+	"""True when the file read by the kernel (or `sateliti`, list kept by the web page) is not the same as the image
+	list (row and "Back to image list" button); False also when it is not the image list. Fast: sizes first."""
 	try:
 		cale = cale or (sateliti.cale if sateliti is not None else None) or D.cale_sateliti()
 		cale_im = cale_imagine(cale, copie)
 		if cale_im is None:
 			return False
 		if sateliti is not None:
-			date = sateliti._original if not sateliti.schimbari else sateliti.octeti()   # neschimbata: fara refacere
+			date = sateliti._original if not sateliti.schimbari else sateliti.octeti()   # unchanged: no rebuild
 			return date != _citeste_octeti(cale_im)
 		if os.path.getsize(cale) != os.path.getsize(cale_im):
 			return True
@@ -959,9 +986,9 @@ def diferita_de_imagine(cale=None, copie=None, sateliti=None):
 
 
 def lista_imaginii(cale=None, copie=None):
-	"""Lista imaginii ca obiect nescris, fara cale (scrie() o pune in fisierul citit de nucleu, cu copia de siguranta
-	a listei omului; pagina web o tine pana la "Salvează satellites.xml"). -> Sateliti; Eroare (HdsEditorSateliti)
-	cand lista imaginii lipseste sau nu se poate citi"""
+	"""Image list as unwritten object, no path (write() puts it in the file read by the kernel, with backup
+	of user list; web page holds it until "Save satellites.xml"). -> Satellites; Error (HdsEditorSateliti)
+	when image list is missing or unreadable"""
 	S = _S()
 	cale_im = cale_imagine(cale or D.cale_sateliti(), copie)
 	date = _citeste_octeti(cale_im) if cale_im else None
@@ -971,9 +998,9 @@ def lista_imaginii(cale=None, copie=None):
 
 
 def inapoi_la_imagine(cale=None, copie=None):
-	"""Pentru editorul de pe televizor: fisierul citit de nucleu primeste lista imaginii intreaga (copia de siguranta a
-	listei omului inainte; satelitii si transponderele puse de om se pierd, raman in copie). -> calea copiei (None:
-	era deja lista imaginii); Eroare (HdsEditorSateliti) cand nu merge"""
+	"""For TV editor: file read by kernel receives full image list (backup of user list first; satellites
+	and transponders added by user are lost, remain in copy). -> copy path (None: it was already
+	the image list); Error (HdsEditorSateliti) on failure"""
 	cale = cale or D.cale_sateliti()
 	sat = lista_imaginii(cale, copie)
 	copia = _S().scrie(sat, cale)
@@ -982,9 +1009,9 @@ def inapoi_la_imagine(cale=None, copie=None):
 
 
 def lipsa_din_imagine(sateliti=None, copie=None):
-	"""Pozitiile satelitilor din lista imaginii care lipsesc din `sateliti` (implicit fisierul citit de nucleu), de la
-	vest la est. Lista goala cand nu e lista imaginii. Repede (numai etichetele <sat>), ca editorul sa arate randul numai
-	cand are rost."""
+	"""Positions of satellites from the image list that are missing from `sateliti` (implicitly the file read by the kernel),
+	from west to east. Empty list when it is not the image list. Fast (only <sat> tags), so the editor shows the row only when
+	it makes sense."""
 	try:
 		activ = (sateliti.cale if sateliti is not None else None) or D.cale_sateliti()
 		cale_im = cale_imagine(activ, copie)
@@ -1001,8 +1028,8 @@ def lipsa_din_imagine(sateliti=None, copie=None):
 
 
 def pune_la_loc_toti(sateliti, copie=None):
-	"""Toti satelitii listei imaginii care lipsesc pusi in `sateliti` (obiectul HdsEditorSateliti.Sateliti, nescris).
-	-> pozitiile puse"""
+	"""All satellites of the image list that are missing put in `sateliti` (HdsEditorSateliti.Satellites object, unwritten).
+	-> positions put"""
 	imagine = _citeste_imagine(sateliti.cale or D.cale_sateliti(), copie)
 	if imagine is None:
 		return []
@@ -1010,8 +1037,8 @@ def pune_la_loc_toti(sateliti, copie=None):
 
 
 def pune_la_loc_si_scrie(copie=None):
-	"""Pentru editorul de pe televizor: toti satelitii lipsa ai imaginii scrisi in fisierul citit de nucleu (copie de
-	siguranta inainte). -> numarul satelitilor pusi; Eroare (HdsEditorSateliti) cand scrierea nu merge"""
+	"""For TV editor: all missing image satellites written to file read by kernel (backup first).
+	-> number of satellites added; Error (HdsEditorSateliti) when write fails"""
 	S = _S()
 	sateliti = S.citeste()
 	puse = pune_la_loc_toti(sateliti, copie)
@@ -1022,9 +1049,9 @@ def pune_la_loc_si_scrie(copie=None):
 
 
 def uneste_lista_publica(imagine, istoric, cale=None, baza=None, sterse=None, publica=None, anulat=None):
-	"""Lista publica descarcata: numai noutati, fara tunere, lamedb sau migrari.
-	Istoricul cumulativ apara si stergerile cand un TP dispare/reapare la sursa.
-	O tranzactie intrerupta se reia numai peste exact aceeasi lista a utilizatorului.
+	"""Downloaded public list: only novelties, no tuners, lamedb or migrations.
+	Cumulative history also protects deletions when a TP disappears/reappears at
+	source. An interrupted transaction resumes only over the exact same user list.
 	"""
 	import hashlib
 	import json
@@ -1046,7 +1073,7 @@ def uneste_lista_publica(imagine, istoric, cale=None, baza=None, sterse=None, pu
 		known = set(tuple(int(v) for v in x) for x in state["ids"])
 		positions = set(int(p) for p in state["pozitii"])
 	except FileNotFoundError:
-		# Prima descarcare: lista instalata si STARE cunosc deja stergerile vechi.
+		# First download: installed list and STATUS already know old deletions.
 		initial = _citeste_imagine(cale, baza)
 		if initial is None:
 			raise ValueError("lista de referinta lipseste")
@@ -1054,7 +1081,7 @@ def uneste_lista_publica(imagine, istoric, cale=None, baza=None, sterse=None, pu
 		known |= (_citeste_stare(cale_stare(cale)) or {}).get("ids") or set()
 		positions = set(s.poz for s in initial.lista)
 		state = {"v": 1}
-	# Un istoric stricat nu se reseteaza: altfel ar readuce stergerile utilizatorului.
+	# Corrupt history is not reset: otherwise it would bring back user deletions.
 	current = sigiliu(user._original)
 	st = os.stat(cale)
 	file_sign = [st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns]
@@ -1068,13 +1095,13 @@ def uneste_lista_publica(imagine, istoric, cale=None, baza=None, sterse=None, pu
 	deleted = citeste_sterse(sterse or STERSE) or set()
 	new_positions -= deleted
 	added = adauga_din(user, imagine, new_positions)
-	# API-ul existent pastreaza dublurile/rata/FEC ale utilizatorului.
+	# Existing API preserves user's duplicates/rate/FEC.
 	tps = adauga_transpondere_noi(user, imagine, identitati(imagine) - new_ids)
 	state.update(ids=[list(x) for x in sorted(known | identitati(imagine))],
 		pozitii=sorted(positions | set(s.poz for s in imagine.lista)))
 	state["in_curs"] = {"sursa": public, "inainte": current, "inainte_semn": file_sign,
 		"ids": [list(x) for x in sorted(new_ids)], "pozitii": sorted(new_positions)}
-	# Intentia se scrie inaintea listei: o stergere facuta dupa intrerupere ramane.
+	# Intent is written before the list: a deletion made after interruption remains.
 	salveaza(state)
 	if anulat is not None and anulat():
 		raise RuntimeError("actualizare oprita")

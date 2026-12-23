@@ -1,22 +1,22 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Decapsulator T2-MI de referinta (Python, doar biblioteca standard).
+"""Reference T2-MI decapsulator (Python, standard library only).
 
-Scris din standarde:
-  - ETSI TS 102 773 V1.4.1 (DVB BlueBook A136, ianuarie 2016): pachetele T2-MI si transportul lor in TS.
-  - ETSI EN 302 755 (DVB BlueBook A182): antetul BB, NM/HEM, ISSY, stergerea pachetelor nule, L1.
+Written from standards:
+  - ETSI TS 102 773 V1.4.1 (DVB BlueBook A136, January 2016): T2-MI packets and their transport in TS.
+  - ETSI EN 302 755 (DVB BlueBook A182): BB header, NM/HEM, ISSY, null packet deletion, L1.
 
-Drumul rapid e in C (c/t2mi_decap.c). Modulul asta e referinta si sta la baza probelor.
-Descrierea formatului si capcanele: T2MI-NOTE.md.
+Fast path is in C (c/t2mi_decap.c). This module is the reference and is the basis for tests.
+Format description and pitfalls: T2MI-NOTE.md.
 
-Folosire:
-    d = Decapsulator(pid=4096, plp=None)       # plp None = primul PLP de date din L1-current
-    iesire = d.adauga(bloc_ts)                 # bloc de pachete TS 188 (orice lungime, orice taietura)
-    iesire = d.adauga_sarcina(octeti)          # flux de pachete T2-MI fara antete TS (se sincronizeaza singur)
-    d.plp_uri, d.stare
+Usage: d
+    = Decapsulator(pid=4096, plp=None) # plp None = first data PLP from L1-current
+    output = d.add(bloc_ts) # TS packet block 188 (any length, any cut) output =
+    d.adauga_sarcina(bytes) # stream of T2-MI packets without TS headers (self-synchronizing)
+    d.plp_uri, d.state
 
-Merge pe Python 3 si pe Python 2.7 (acolo pachetele se tin in bytearray, ca indexul sa dea numere).
+Works on Python 3 and Python 2.7 (where packets are kept in bytearray so the index returns numbers).
 """
 from __future__ import division
 
@@ -24,18 +24,18 @@ import sys
 import zlib
 from collections import deque
 
-if sys.version_info[0] < 3:                   # Python 2.7: bytes e str (index = sir), memoryview da tot siruri
+if sys.version_info[0] < 3:                   # Python 2.7: bytes is str (index = string), memoryview also returns strings
     import binascii
     _PY2 = True
     _B = bytearray
 
     def _felie(x):
-        return x                              # felia dintr-un bytearray e o copie, dar indexul da numere
+        return x                              # slicing a bytearray is a copy, but the index returns numbers
 
     def _din_octeti(b):
         return int(binascii.hexlify(b) or b'0', 16)
-    _SEP47 = bytearray(b'\x47')               # b'\x47'.join nu primeste bytearray pe 2.7
-    from collections import OrderedDict as _DictOrdonat     # ordinea din L1 (dict o pastreaza doar pe 3.7+)
+    _SEP47 = bytearray(b'\x47')               # b'\x47'.join does not accept bytearray on 2.7
+    from collections import OrderedDict as _DictOrdonat     # order in L1 (dict only preserves it on 3.7+)
 else:
     _PY2 = False
     _B = bytes
@@ -52,28 +52,28 @@ __all__ = ['Decapsulator', 'TsInPid', 'crc32_mpeg', 'crc8_dvb', 'PACHET_NUL', 'K
 # CRC-uri
 # ---------------------------------------------------------------------------
 
-# Tabel de inversare a bitilor intr-un octet. CRC-32 din T2-MI (EN 302 755 anexa F, TS 102 773 anexa A) are
-# polinomul 0x04C11DB7, registrul pornit cu unu, fara inversare si fara XOR la final. zlib.crc32 face acelasi
-# polinom in forma oglindita (cu XOR la final). Daca oglindim fiecare octet la intrare, zlib da rezultatul oglindit.
+# Bit inversion table within a byte. CRC-32 from T2-MI (EN 302 755 Annex F, TS 102 773 Annex A) uses polynomial
+# 0x04C11DB7, register initialized to one, no inversion and no final XOR. zlib.crc32 uses the same polynomial
+# in reflected form (with final XOR). If we reflect each byte at the input, zlib gives the reflected result.
 _OGLINDA = _B(int('{:08b}'.format(i)[::-1], 2) for i in range(256))
 
 
 def crc32_mpeg(date):
-    """CRC-32 MPEG-2 (init 0xFFFFFFFF, fara oglindire, fara XOR final)."""
+    """CRC-32 MPEG-2 (init 0xFFFFFFFF, no reflection, no final XOR)."""
     r = zlib.crc32(bytes(date).translate(_OGLINDA)) ^ 0xFFFFFFFF
     return int('{:032b}'.format(r)[::-1], 2)
 
 
 def _crc32_bun(pachet):
-    """Adevarat daca CRC-32 al pachetului (date + CRC la coada) e corect.
-    Pentru CRC fara XOR final, CRC-ul peste date+CRC da zero; in forma zlib asta inseamna 0xFFFFFFFF."""
+    """True if the packet CRC-32 (data + CRC at the end) is correct. For
+    CRC without final XOR, the CRC over data+CRC results in zero; in zlib form this means 0xFFFFFFFF."""
     return zlib.crc32(bytes(pachet).translate(_OGLINDA)) == 0xFFFFFFFF
 
 
 if _PY2:
-    # zlib.crc32 da numar cu semn pe 2.7 (fara & 0xFFFFFFFF comparatia de mai sus ar fi mereu falsa, tacut),
-    # iar bytes(memoryview) ar fi textul "<memory at ...>"
-    # zlib.crc32 pe 2.7 primeste doar str (nu bytearray): bytes(...) e str acolo
+    # zlib.crc32 returns a signed number on 2.7 (without & 0xFFFFFFFF the comparison above would always be false, silently),
+    # and bytes(memoryview) would be the text "<memory at ...>"
+    # zlib.crc32 on 2.7 only accepts str (not bytearray): bytes(...) is str there
     def crc32_mpeg(date):                     # noqa: F811
         r = (zlib.crc32(bytes(bytearray(date).translate(_OGLINDA))) & 0xFFFFFFFF) ^ 0xFFFFFFFF
         return int('{:032b}'.format(r)[::-1], 2)
@@ -89,10 +89,10 @@ def _tabel_crc8():
         for _ in range(8):
             c = ((c << 1) ^ 0xD5) & 0xFF if c & 0x80 else (c << 1) & 0xFF
         t.append(c)
-    return _B(t)                              # pe 2.7 bytes(lista) ar fi textul listei
+    return _B(t)                              # on 2.7 bytes(list) would be the list text
 
 
-_CRC8 = _tabel_crc8()   # G8(x) = x^8 + x^7 + x^6 + x^4 + x^2 + 1, registrul pornit cu zero
+_CRC8 = _tabel_crc8()   # G8(x) = x^8 + x^7 + x^6 + x^4 + x^2 + 1, register initialized to zero
 
 
 def crc8_dvb(date, c=0):
@@ -105,17 +105,17 @@ def crc8_dvb(date, c=0):
 if _PY2:
     _crc8_dvb_3 = crc8_dvb
 
-    def crc8_dvb(date, c=0):                  # noqa: F811  (pe 2.7 un str dat din afara s-ar itera pe caractere)
+    def crc8_dvb(date, c=0):                  # noqa: F811  (on 2.7 an external str would be iterated by characters)
         return _crc8_dvb_3(date if type(date) is bytearray else bytearray(date), c)
 
 
 # ---------------------------------------------------------------------------
-# Constante din standard
+# Constants from standard
 # ---------------------------------------------------------------------------
 
 PACHET_NUL = b'\x47\x1f\xff\x10' + b'\xff' * 184
 
-# Kbch (biti) din EN 302 755 tabelele 7(a), 7(b) si I.1 (T2-Lite). Folosit doar la cautarea sincronizarii.
+# Kbch (bits) from EN 302 755 tables 7(a), 7(b) and I.1 (T2-Lite). Used only for sync search.
 KBCH = frozenset((32208, 38688, 43040, 48408, 51648, 53840,
                   7032, 9552, 10632, 11712, 12432, 13152,
                   5232, 6312))
@@ -126,30 +126,30 @@ TIPURI_T2MI = {0x00: 'bb', 0x01: 'aux', 0x02: 'celule', 0x10: 'l1_curent', 0x11:
 
 TIP_PLP = {0: 'common', 1: 'data1', 2: 'data2'}
 
-_MAX_PACHET_T2MI = 6 + 8192 + 4       # payload_len are 16 biti: cel mult 8192 octeti de sarcina
-_MAX_ASTEPTARE_L1 = 512               # cadre BB tinute pana vine L1-current (plp=None)
-_MAX_COADA_COMUN = 256                # pachete din PLP-ul comun tinute pentru pachetele nule (mod nule)
+_MAX_PACHET_T2MI = 6 + 8192 + 4       # payload_len has 16 bits: at most 8192 payload bytes
+_MAX_ASTEPTARE_L1 = 512               # BB frames held until L1-current arrives (plp=None)
+_MAX_COADA_COMUN = 256                # packets from the common PLP held for null packets (null mode)
 _MAX_BUF_SARCINA = 4 * _MAX_PACHET_T2MI
 
 
 class _StarePlp(object):
-    """Starea de reasamblare pentru un PLP: bucata de pachet rupta intre cadre BB."""
+    """Reassembly state for a PLP: packet fragment broken between BB frames."""
     __slots__ = ('rest', 'cheie', 'crc_ant', 'iesite', 'nule')
 
     def __init__(self):
-        self.rest = None      # None = nesincronizat (asteapta SYNCD); bytearray = inceputul unitatii rupte
+        self.rest = None      # None = unsynced (waiting for SYNCD); bytearray = start of broken unit
         self.cheie = None     # (mod, lungime unitate, npd, issy)
-        self.crc_ant = None   # NM: CRC-8 al pachetului anterior (doar cu verifica_up)
+        self.crc_ant = None   # NM: CRC-8 of the previous packet (only with verifica_up)
         self.iesite = 0
         self.nule = 0
 
 
 class TsInPid(object):
-    """Un TS intreg purtat direct in payload-ul unui PID, fara T2-MI (felul abertis: fluxurile de distributie spaniole de
-    pe 30W). Rezerva in Python a lui bin/t2mi_decap -A: payload-urile pachetelor PID-ului (dupa antet si campul de
-    adaptare), puse cap la cap, sunt pachetele TS de 188 de octeti ale multiplexului; resincronizare pe 0x47 la fiecare
-    188. Pachetele cu bitii de criptare pusi se numara si se arunca; o pierdere (CC, TEI) reia sincronizarea.
-    Aceeasi interfata ca Decapsulator: adauga(bloc_ts) -> bytes, goleste(), stare, plp_uri."""
+    """An entire TS carried directly in a PID payload, without T2-MI (Abertis style: Spanish distribution
+    streams on 30W). Python reserve for bin/t2mi_decap -A: PID packet payloads (after header and
+    adaptation field), concatenated, are the 188-byte TS packets of the multiplex; resync on 0x47 at each
+    188. Packets with encryption bits set are counted and discarded; a loss (CC, TEI) resumes synchronization.
+    Same interface as Decapsulator: add(bloc_ts) -> bytes, clear(), state, plp_uri."""
 
     def __init__(self, pid):
         self.pid = int(pid) & 0x1FFF
@@ -288,13 +288,13 @@ class TsInPid(object):
 class Decapsulator(object):
     """Decapsulator T2-MI -> TS 188.
 
-    pid          PID-ul pe care vin pachetele T2-MI (pentru adauga()).
-    plp          PLP_ID dorit; None = primul PLP de date (tip 1 sau 2) din L1-current.
-    nule         True = pune la loc pachetele nule sterse (DNP), ca fluxul sa aiba debit constant.
-    comun        True = amesteca in iesire pachetele PLP-ului comun din acelasi grup (tabele SI).
-    verifica_up  True = verifica CRC-8 al fiecarui pachet in NM (lent, pentru probe). Nu arunca pachete,
-                 doar numara in stare['up_crc_rele'].
-    flux_t2mi    t2mi_stream_id acceptat; None = primul vazut.
+    pid PID on which T2-MI packets arrive (for add()). plp desired
+    PLP_ID; None = first data PLP (type 1 or 2) from L1-current. nulls True =
+    put back deleted null packets (DNP), so the stream has constant bitrate. common True =
+    mix into the output the common PLP packets from the same group (SI tables). verifica_up
+    True = verify CRC-8 of each packet in NM (slow, for probes). Does not drop packets, only
+                 counts in state['up_crc_rele'].
+    flux_t2mi t2mi_stream_id accepted; None = first seen.
     """
 
     def __init__(self, pid, plp=None, nule=False, comun=True, verifica_up=False, flux_t2mi=None):
@@ -322,17 +322,17 @@ class Decapsulator(object):
         # nivel TS
         self._ts_rest = b''
         self._cc = -1
-        self._in_pachet = False      # suntem in mijlocul unui pachet T2-MI (dupa un PUSI bun)
-        self._buf = bytearray()      # pachetul T2-MI in reasamblare
-        self._ultim_ts = None        # ultimul pachet TS acceptat (pentru duplicate)
-        # nivel sarcina fara antete TS
+        self._in_pachet = False      # we are in the middle of a T2-MI packet (after a good PUSI)
+        self._buf = bytearray()      # T2-MI packet reassembly
+        self._ultim_ts = None        # last accepted TS packet (for duplicates) payload
+        # level without TS headers
         self._sbuf = bytearray()
         self._s_sinc = False
         # nivel T2-MI
         self._ultim_count = None
         # nivel BB
         self._plp_stari = {}
-        self._asteapta = []          # (plp_id, bytes cadru BB) pana vine L1 (plp=None)
+        self._asteapta = []          # (plp_id, BB frame bytes) until L1 arrives (plp=None)
         self._plp_ales = plp
         self._plp_comun = None
         self._coada_comun = deque()
@@ -343,7 +343,7 @@ class Decapsulator(object):
     # ------------------------------------------------------------------
 
     def adauga(self, bloc_ts):
-        """Primeste un bloc de octeti TS (orice lungime). Intoarce pachetele TS 188 scoase (bytes)."""
+        """Receives a TS byte block (any length). Returns extracted 188 TS packets (bytes)."""
         try:
             self._adauga_ts(bloc_ts)
         except Exception:
@@ -352,7 +352,7 @@ class Decapsulator(object):
         return self._scoate()
 
     def adauga_sarcina(self, octeti):
-        """Primeste un flux continuu de pachete T2-MI fara antete TS. Se sincronizeaza pe antet + CRC-32."""
+        """Receives a continuous stream of T2-MI packets without TS headers. Syncs on header + CRC-32."""
         try:
             self._adauga_sarcina(octeti)
         except Exception:
@@ -363,7 +363,7 @@ class Decapsulator(object):
         return self._scoate()
 
     def goleste(self):
-        """Arunca tot ce e pe jumatate (la zap). Pastreaza plp_uri."""
+        """Discard everything that is half-done (at zap). Keep plp_uri."""
         self._ts_rest = b''
         self._cc = -1
         self._in_pachet = False
@@ -382,11 +382,11 @@ class Decapsulator(object):
         return r
 
     # ------------------------------------------------------------------
-    # Nivelul TS
+    # TS level
     # ------------------------------------------------------------------
 
     def _pierdere_ts(self):
-        """Pierdere pe nivelul TS: pachetul T2-MI inceput nu mai e bun, se asteapta urmatorul PUSI."""
+        """Loss at TS level: the started T2-MI packet is no longer good, waiting for the next PUSI."""
         if self._in_pachet and self._buf:
             self.stare['t2mi_neterminate'] += 1
         self._in_pachet = False
@@ -401,7 +401,7 @@ class Decapsulator(object):
         pid_l = self.pid & 0xFF
         while i + 188 <= n:
             if date[i] != 0x47:
-                # cautam din nou sincronizarea: 0x47 urmat de 0x47 la 188 (sau sfarsitul datelor)
+                # searching for sync again: 0x47 followed by 0x47 at 188 (or end of data)
                 st['ts_resincronizari'] += 1
                 self._pierdere_ts()
                 self._cc = -1
@@ -422,7 +422,7 @@ class Decapsulator(object):
             self._pachet_ts(date, i, b1)
             i += 188
         self._ts_rest = date[i:] if i < n else b''
-        if len(self._ts_rest) >= 188:   # nu se intampla, dar nu lasam sa creasca
+        if len(self._ts_rest) >= 188:   # does not happen, but we don't let it grow
             self._ts_rest = b''
 
     def _pachet_ts(self, date, i, b1):
@@ -454,11 +454,11 @@ class Decapsulator(object):
                 discontinuitate = bool(date[i + 5] & 0x80)
             p = i + 5 + afl
         if not (afc & 1):
-            return    # fara sarcina: contorul nu creste
-        # contorul de continuitate
+            return    # no payload: the counter does not increment
+        # the continuity counter
         if self._cc >= 0 and not discontinuitate:
             if cc == self._cc:
-                # un duplicat e voie o data (ISO 13818-1); il ignoram
+                # a duplicate is allowed once (ISO 13818-1); we ignore it
                 if self._ultim_ts is not None and date[i:i + 188] == self._ultim_ts:
                     st['ts_duplicate'] += 1
                     return
@@ -490,8 +490,8 @@ class Decapsulator(object):
             self._extrage_din_ts(final_pusi=False)
 
     def _extrage_din_ts(self, final_pusi):
-        """Scoate pachetele T2-MI complete din bufferul TS.
-        final_pusi=True: octetii de dinaintea pointerului trebuie sa termine exact pachetele in curs."""
+        """Extracts complete T2-MI packets from the TS
+        buffer. final_pusi=True: bytes before the pointer must exactly finish the current packets."""
         buf = self._buf
         st = self.stare
         while True:
@@ -511,20 +511,20 @@ class Decapsulator(object):
                 self._buf = bytearray()
                 return
         if final_pusi and buf:
-            # pachetul nu s-a terminat unde spunea pointerul: pachete TS pierdute sau date stricate
+            # packet did not end where the pointer said: lost TS packets or corrupted data
             st['t2mi_neterminate'] += 1
             self._pierdere_t2mi()
             self._buf = bytearray()
 
     # ------------------------------------------------------------------
-    # Sarcina fara antete TS
+    # Payload without TS headers
     # ------------------------------------------------------------------
 
     @staticmethod
     def _antet_plauzibil(b, k):
         t = b[k]
         plen = b[k + 4] << 8 | b[k + 5]
-        if b[k + 2] & 0x0F or b[k + 3] & 0xF8:     # rfu (9 biti) = 0
+        if b[k + 2] & 0x0F or b[k + 3] & 0xF8:     # rfu (9 bits) = 0
             return False
         if t == 0x00:
             return (plen - 24) in KBCH
@@ -542,13 +542,13 @@ class Decapsulator(object):
         while True:
             n = len(buf)
             if not self._s_sinc:
-                # cautam un antet plauzibil cu CRC-32 corect
+                # searching for a plausible header with correct CRC-32
                 gasit = -1
                 while k + 6 <= n:
                     if self._antet_plauzibil(buf, k):
                         total = 6 + ((buf[k + 4] << 8 | buf[k + 5]) + 7 >> 3) + 4
                         if k + total > n:
-                            break            # asteptam restul
+                            break            # waiting for the rest
                         if _crc32_bun(_felie(buf)[k:k + total]):
                             gasit = k
                             break
@@ -584,11 +584,11 @@ class Decapsulator(object):
                 k = 1
 
     # ------------------------------------------------------------------
-    # Nivelul T2-MI
+    # T2-MI level
     # ------------------------------------------------------------------
 
     def _pierdere_t2mi(self):
-        """Un pachet T2-MI poate lipsi: toate bucatile rupte intre cadre BB devin nesigure."""
+        """A T2-MI packet may be missing: all fragments broken between BB frames become unreliable."""
         self._ultim_count = None
         for s in self._plp_stari.values():
             s.rest = None
@@ -717,7 +717,7 @@ class Decapsulator(object):
         st = self.stare
         st['bb_cadre'] += 1
         if self._plp_ales is None:
-            # nu stim inca ce PLP vrem: tinem cadrele pana vine L1-current
+            # we don't know which PLP we want yet: we hold frames until L1-current arrives
             if len(self._asteapta) >= _MAX_ASTEPTARE_L1:
                 st['l1_asteptare_depasita'] += 1
                 self._plp_ales = self._asteapta[0][0]
@@ -792,7 +792,7 @@ class Decapsulator(object):
                     st['bb_syncd_rele'] += 1
                     s.rest = None
                 elif len(rest) == unit:
-                    # unitatea s-a terminat exact la capatul cadrului; urmatorul cadru trebuie sa aiba SYNCD 0
+                    # the unit finished exactly at the end of the frame; the next frame must have SYNCD 0
                     out = self._out if not esteComun else bytearray()
                     self._emite(s, _felie(_B(rest)), 0, 1, unit, corp, npd, issy, out)
                     s.rest = bytearray()
@@ -826,8 +826,8 @@ class Decapsulator(object):
             self._amesteca_comun(out)
 
     def _emite(self, s, reg, start, cate, unit, corp, npd, issy, out):
-        """Scrie in out `cate` unitati din reg incepand la start. Unitate NM: [CRC-8][187][ISSY][DNP];
-        unitate HEM: [187][DNP]. Pachetul TS iese cu 0x47 pus la loc."""
+        """Write to out `cate` units from reg starting at start. NM unit: [CRC-8][187][ISSY][DNP];
+        HEM unit: [187][DNP]. TS packet exits with 0x47 put back."""
         st = self.stare
         sf = start + cate * unit
         if self.verifica_up and corp == 1:
@@ -838,7 +838,7 @@ class Decapsulator(object):
         if npd and self.nule:
             off_dnp = corp + 187 + issy
             nul = PACHET_NUL
-            # doar PLP-ul de date (care scrie direct in self._out) ia pachete din coada PLP-ului comun
+            # only the data PLP (which writes directly to self._out) takes packets from the common PLP queue
             coada = self._coada_comun if (self._plp_comun is not None and out is self._out) else None
             for p in range(start, sf, unit):
                 dnp = reg[p + off_dnp]
@@ -861,8 +861,8 @@ class Decapsulator(object):
         st['up_iesite'] += cate
 
     def _amesteca_comun(self, pachete):
-        """Pachetele PLP-ului comun (fara nulele lui) intra in iesire. Cu nule=True iau locul pachetelor nule
-        puse la loc in PLP-ul de date; altfel intra imediat, in ordinea sosirii."""
+        """Common PLP packets (without its nulls) enter the output. With nulls=True they take the place of null packets
+        put back in the data PLP; otherwise they enter immediately, in order of arrival."""
         st = self.stare
         mv = _felie(pachete)
         coada = self._coada_comun
@@ -875,6 +875,6 @@ class Decapsulator(object):
                 self._out += mv[p:p + 188]
                 st['comun_iesite'] += 1
         while len(coada) > _MAX_COADA_COMUN:
-            # PLP-ul de date nu are destule nule: nu tinem la infinit, cele mai vechi ies direct
+            # The data PLP does not have enough nulls: we don't hold indefinitely, the oldest exit directly
             self._out += coada.popleft()
             st['comun_iesite'] += 1

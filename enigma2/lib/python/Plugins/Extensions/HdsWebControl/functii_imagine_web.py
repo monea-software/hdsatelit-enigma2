@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Setarile reale ale functiilor producatorului, pe televizor si in web.
+"""Actual settings of manufacturer functions, on TV and in web.
 
-GET nu deschide nimic. Omul deschide ecranul original prin POST, iar pagina
-foloseste chiar elementele listei lui. Salveaza si Anuleaza cheama ecranul.
-O intrebare aparuta deasupra ramane pe televizor, cu termenul original.
-Poarta comuna cere reteaua locala, asociere si POST cu CSRF pentru schimbari.
+GET opens nothing. The user opens the original screen via POST, and the page
+uses the elements of his list. Save and Cancel call the screen. A question
+appearing on top remains on the TV, with the original term. The common
+gateway requires local network, pairing, and POST with CSRF for changes.
 """
 import xml.etree.ElementTree as ET
 
@@ -35,7 +35,7 @@ def _s(S=None):
 
 
 def stare(cheie, F=None, S=None, sesiune=None):
-	"""Numai citire: disponibilitatea si lista ecranului deschis prin acest adaptor."""
+	"""Read-only: availability and list of the screen opened via this adapter."""
 	F = _f(F)
 	date = F.FUNCTII.get(cheie)
 	if date is None:
@@ -81,7 +81,7 @@ def stare(cheie, F=None, S=None, sesiune=None):
 
 
 def actiune(nume, argumente, F=None, S=None, sesiune=None):
-	"""O singura actiune asupra ecranului original; nicio tasta injectata."""
+	"""A single action on the original screen; no injected keys."""
 	F, S = _f(F), _s(S)
 	cheie = argumente.get('id', '')
 	rez = stare(cheie, F, S, sesiune)
@@ -119,7 +119,7 @@ def actiune(nume, argumente, F=None, S=None, sesiune=None):
 
 
 def argumente(request):
-	"""Numai campurile cunoscute; semnul apartine elementului ConfigElement."""
+	"""Only known fields; the sign belongs to the ConfigElement."""
 	rez = {}
 	for cheie in ('id', 'nr', 'semn', 'valoare', 'operatie', 'pts', 'tip'):
 		valori = (getattr(request, 'args', None) or {}).get(cheie.encode('ascii'), [])
@@ -133,7 +133,7 @@ def argumente(request):
 
 
 def rute(baza, resource, F=None, S=None, sesiune=None):
-	"""API cu poarta HdsJsonResource si pagina protejata ca celelalte setari."""
+	"""API with HdsJsonResource gateway and page protected like other settings."""
 	def curenta():
 		return sesiune() if sesiune is not None else None
 
@@ -356,7 +356,7 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:

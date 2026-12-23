@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .Source import Source
 from Components.Element import cached
 from enigma import iRecordableService
@@ -20,7 +20,7 @@ class RecordState(Source):
 				self.changed((self.CHANGED_ALL,))
 
 	def destroy(self):
-		# HDSatelit 0.8.0 (GLS2): self.session; numele session singur era nedefinit si inchiderea cadea cu NameError
+		# HDSatelit 0.8.0 (GLS2): self.session; the session name alone was undefined and closing caused a NameError.
 		try:
 			self.session.nav.record_event.remove(self.gotRecordEvent)
 		except ValueError:

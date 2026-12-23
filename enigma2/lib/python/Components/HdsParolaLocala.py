@@ -2,39 +2,39 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsParolaLocala.py: parola din reteaua de acasa, una singura si numai daca o vrea omul.
+# HdsParolaLocala.py: home network password, only one and only if the user wants it.
 #
-# In reteaua de acasa nicio parola si niciun cod intre calculatorul sau
-# telefonul omului si receptor. Numai daca omul vrea, isi pune O SINGURA parola (orice text, si "123", fara reguli de
-# lungime, fara a doua scriere) si bifeaza unde se aplica. Din fabrica nu e pusa. Din afara retelei de acasa ramane
-# totul ca inainte (acolo nu se slabeste nimic).
+# No password or code between the user's computer or phone and the
+# receiver in the home network. Only if the user wants, they set ONE password (any text, and "123", no length rules,
+# no re-entry) and check where it applies. Not set by default. From outside the home network, everything
+# remains as before (nothing is weakened there).
 #
-# Forma (a doua parere): fara un rand separat Pornita/Oprita. "Parola: nepusă" inseamna ca in casa nu se
-# cere nicio parola; omul scrie una o singura data si ea se aplica peste tot (bifa Toate); apoi poate scoate bife.
-# "Șterge parola" o opreste, fara intrebare.
+# Form (second opinion): no separate On/Off row. "Password: not set" means no password is required
+# at home; the user enters one once and it applies everywhere (All checkbox); then they can uncheck. "Clear
+# password" turns it off, without asking.
 #
-# Unde se aplica (SERVICII):
-#   web        interfata web a receptorului, aplicatiile de telefon (rutele /web, /api ale lor) si fisierele din web
-#   ftp        serverul FTP (vsftpd): /etc/security/hds-ftp-retea-locala.conf, citit de /etc/pam.d/vsftpd; si partajarea
-#              in retea (Samba, Components/HdsSamba.py): root cu parola omului in smbpasswd, altfel cu parola goala
-#   ssh        SSH, SFTP si Telnet: /etc/security/hds-ssh-retea-locala.conf, citit de /etc/pam.d/dropbear si de
-#              /usr/sbin/hds-telnet-poarta
-#   module     interfetele web ale modulelor de acces (sectiunea [webif] din configurarea lor: httpuser, httppwd)
-#   pluginuri  alte interfete web ale pluginurilor instalate care au setarea lor de parola (config.<plugin>.auth)
-# Fara bifa (sau fara parola pusa), serviciul ramane fara parola in reteaua de acasa: unde un program cere neaparat
-# utilizator si parola, merge root cu orice parola (si goala, 1234, admin, root, pass): PAM lasa sa treaca orice
-# parola de la adresele din casa (pam_permit dupa regula "-"), iar interfata web nu verifica nimic.
+# Where it applies (SERVICES):
+#   web receiver web interface, phone apps (their /web, /api routes) and web files ftp FTP server (vsftpd):
+#   /etc/security/hds-ftp-retea-locala.conf, read by /etc/pam.d/vsftpd; and network sharing (Samba, Components/HdsSamba.py):
+#              root with user password, otherwise empty password ssh SSH, SFTP and Telnet:
+#   /etc/security/hds-ssh-retea-locala.conf, read by /etc/pam.d/dropbear and /usr/sbin/hds-telnet-poarta
+#              modules access module web
+#   interfaces ([webif] section in their config: httpuser, httppwd) plugins other web interfaces of installed
+#   plugins that have their own password setting (config.<plugin>.auth) Without a check (or without a password
+# set), the service remains without a password in the home network: where a program strictly requires a user
+# and password, root works with any password (and empty, 1234, admin, root, pass): PAM lets any password
+# pass from home addresses (pam_permit per "-" rule), and the web interface checks nothing.
 #
-# Parola insasi e parola lui root: o pune /usr/sbin/hds-ssh-parola (comanda pune, textul pe stdin), deci e aceeasi
-# pentru SSH, FTP, Telnet, web si module. Pe disc stau hash-ul in /etc/shadow si textul in /etc/hdsatelit-ssh/parola
-# (0600), din care se scrie parola modulelor de acces si cu care se verifica in web. Textul nu se mai arata nicaieri:
-# dupa salvare ecranul si pagina spun numai "pusă" / "nepusă".
+# The password itself is the root password: /usr/sbin/hds-ssh-parola sets it (set command, text on stdin), so it is the same
+# for SSH, FTP, Telnet, web and modules. The hash is stored on disk in /etc/shadow and the text in /etc/hdsatelit-ssh/parola
+# (0600), from which the access module password is written and used for web verification. The text is no longer shown anywhere:
+# after saving, the screen and page only say "set" / "not set".
 #
-# Alegerea omului: CALE_ALEGERE (JSON, 0600): {"pusa": bool, "unde": [...]}. "pusa" spune ca parola din /etc/shadow a
-# fost scrisa de om (in ecranul acesta sau, inainte de 0.7.3, aleasa cand a oprit "Fără parolă în rețeaua locală");
-# parola facuta la intamplare la prima pornire nu se socoteste: omul n-o stie.
+# User choice: CALE_ALEGERE (JSON, 0600): {"set": bool, "where": [...]}. "set" says the password in /etc/shadow was
+# written by the user (in this screen or, before 0.7.3, chosen when "No password in local network" was turned off); the
+# random password made at first boot does not count: the user doesn't know it.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC schimba RADACINA.
+# The file imports nothing from enigma2 at load: PC tests change ROOT.
 
 import json
 import os
@@ -54,7 +54,7 @@ MODULE = "module"
 PLUGINURI = "pluginuri"
 SERVICII = (WEB, FTP, SSH, MODULE, PLUGINURI)
 
-# textul unei parole se primeste oricum, numai fara rand nou (parola sta pe un rand in fisiere si in chpasswd)
+# password text is accepted as is, just without a newline (password stays on one line in files and chpasswd)
 MAX_PAROLA = 256
 
 
@@ -74,7 +74,7 @@ def _cale(cale):
 	return RADACINA + cale if RADACINA else cale
 
 
-# ---------------------------------------------------------------- adresele din reteaua de acasa
+# ---------------------------------------------------------------- addresses from the home network
 
 
 def _ipv4(text):
@@ -93,9 +93,9 @@ def _ipv4(text):
 
 
 def esteAdresaLocala(adresa):
-	"""True pentru o adresa din reteaua de acasa: 127/8, 10/8, 172.16/12, 192.168/16, 169.254/16 (si scrise ca IPv6,
-	::ffff:a.b.c.d), ::1, fe80::/10, fc00::/7 (deci si fd00::/8). Nu 100.64/10 (NAT-ul operatorului, adrese impartite
-	intre abonati) si nicio adresa publica. Fara modulul ipaddress (pachet separat, nu e in imagine)."""
+	"""True for a home network address: 127/8, 10/8, 172.16/12, 192.168/16, 169.254/16 (and written as IPv6,
+	::ffff:a.b.c.d), ::1, fe80::/10, fc00::/7 (thus also fd00::/8). Not 100.64/10 (carrier NAT, addresses shared between
+	subscribers) and no public address. Without the ipaddress module (separate package, not in image)."""
 	if not adresa:
 		return False
 	a = str(adresa).strip().lower()
@@ -119,7 +119,7 @@ def esteAdresaLocala(adresa):
 	return (v & 0xffc0) == 0xfe80 or (v & 0xfe00) == 0xfc00
 
 
-# ---------------------------------------------------------------- alegerea omului
+# ---------------------------------------------------------------- user choice
 
 
 def _citeste(cale, maxim=65536):
@@ -152,7 +152,7 @@ def _scrieAtomic(cale, text, mod):
 
 
 def _regulaLibera(cale):
-	"""True cand fisierul de reguli pam_access are regula "-" (intrare fara parola din casa); None cand lipseste."""
+	"""True when the pam_access rules file has a "-" rule (entry without password from home); None when missing."""
 	text = _citeste(cale)
 	if text is None:
 		return None
@@ -160,27 +160,27 @@ def _regulaLibera(cale):
 
 
 def _dinFabrica():
-	"""Alegerea de dinainte de fisier. Pe un receptor actualizat de la o versiune veche: cine oprise "Fără parolă în
-	rețeaua locală" (regula fara "-") isi alesese parola si o vedea pe ecran, deci o stie: parola ramane ceruta pentru
-	SSH si FTP, ca inainte. Altfel (din fabrica): nepusa, cu bifa Toate pregatita pentru cand o pune omul."""
+	"""Choice from before the file. On a receiver updated from an old version: whoever turned off "No password in local
+	network" (rule without "-") had chosen their password and saw it on screen, so they know it: password remains required
+	for SSH and FTP, as before. Otherwise (factory): not set, with All checkbox ready for when the user sets it."""
 	if _regulaLibera(CALE_REGULA_SSH) is False:
 		return {"pusa": True, "unde": [SSH, FTP]}
 	return {"pusa": False, "unde": list(SERVICII)}
 
 
-# Alegerea se citeste de pe disc o singura data (si din nou numai cand se schimba RADACINA, in probe). Interfata web o
-# intreaba la fiecare cerere, pe firul enigma2, unde discul nu se atinge pentru ea (nici macar un stat). O scrie numai
-# acest proces (_salveaza: televizorul si interfata web sunt amandoua in enigma2), iar copia setarilor o pune la loc
-# inainte de pornirea interfetei. Cine scrie fisierul din afara (probele, uneltele) cheama uitaAlegerea().
+# Choice is read from disk once (and again only when ROOT changes, in tests). Web interface asks at every
+# request, on the enigma2 thread, where the disk is not touched for it (not even a stat). Only this process
+# writes it (_salveaza: TV and web interface are both in enigma2), and the settings copy is restored before
+# the interface starts. Whoever writes the file from outside (tests, tools) calls uitaAlegerea().
 _ALEGERE = {"semn": None, "a": None}
-# daca parola din /etc/shadow e inca a omului (parolaPusa): tinut minte cel mult un minut, ca o cerere web sa nu
-# citeasca /etc/shadow; o parola schimbata pe alta cale (passwd) se vede dupa cel mult un minut
+# if the password in /etc/shadow is still the user's (parolaPusa): remembered for at most one minute, so a web request
+# doesn't read /etc/shadow; a password changed by other means (passwd) is seen after at most one minute
 _PUSA = {"semn": None, "cand": 0.0, "pusa": None}
 PUSA_TINUTA = 60.0
 
 
 def alegere():
-	"""{"pusa": bool, "unde": [servicii]}, din memorie dupa prima citire (vezi _ALEGERE)."""
+	"""{"pusa": bool, "unde": [services]}, from memory after the first read (see _ALEGERE)."""
 	if _ALEGERE["a"] is None or _ALEGERE["semn"] != RADACINA:
 		_ALEGERE["semn"], _ALEGERE["a"] = RADACINA, _alegereDePeDisc()
 	a = _ALEGERE["a"]
@@ -188,7 +188,7 @@ def alegere():
 
 
 def uitaAlegerea():
-	"""Alegerea si starea parolei se citesc din nou de pe disc la urmatoarea intrebare (dupa o scriere din afara)."""
+	"""Choice and password status are read again from disk on the next query (after an external write)."""
 	_ALEGERE["a"] = None
 	_PUSA["pusa"] = None
 
@@ -215,7 +215,7 @@ def _salveaza(a):
 
 
 def parolaPusa(a=None):
-	"""True cand omul si-a pus parola si ea e inca parola lui root (nu schimbata pe alta cale, de pilda cu passwd)."""
+	"""True when the user has set their password and it is still the root password (not changed by other means, e.g., with passwd)."""
 	a = alegere() if a is None else a
 	if not a["pusa"]:
 		return False
@@ -232,14 +232,14 @@ def parolaPusa(a=None):
 
 
 def ceruta(serviciu):
-	"""True cand serviciul cere parola omului in reteaua de acasa (parola pusa si bifata acolo)."""
+	"""True when the service requires the user's password in the home network (password set and checked there)."""
 	a = alegere()
 	return serviciu in a["unde"] and parolaPusa(a)
 
 
 def verifica(parola):
-	"""True cand `parola` e parola omului. Se compara cu textul tinut pe receptor (in timp constant); cand textul
-	lipseste, cu hash-ul lui root din /etc/shadow (crypt). Fara parola pusa: False (nimic de verificat)."""
+	"""True when `parola` is the user's password. Compared with the text kept on the receiver (in constant time); when
+	text is missing, with root's hash from /etc/shadow (crypt). Without password set: False (nothing to verify)."""
 	if not isinstance(parola, str) or "\n" in parola or "\x00" in parola or len(parola) > MAX_PAROLA:
 		return False
 	if not parolaPusa():
@@ -261,24 +261,24 @@ def verifica(parola):
 
 
 def motivParola(text):
-	"""De ce nu se poate pune textul ca parola, sau "". Orice text merge (si "123"); numai gol si randul nou nu, fiindca
-	parola sta pe un singur rand."""
+	"""Why text cannot be set as password, or "". Any text works (even "123"); only empty and newline do not, because the
+	password stays on a single line."""
 	if not text:
 		return _("Scrie parola.")
 	if "\n" in text or "\r" in text or "\x00" in text:
 		return _("Parola nu poate avea rând nou.")
-	# limita programului de hash (openssl passwd -6 ia cel mult 256 de octeti; o litera cu diacritice are 2)
+	# hash program limit (openssl passwd -6 takes at most 256 bytes; a letter with diacritics has 2)
 	if len(text.encode("utf-8")) > MAX_PAROLA:
 		return _("Parola are prea multe semne: cel mult %d.") % MAX_PAROLA
 	return ""
 
 
-# ---------------------------------------------------------------- aplicarea in fisierele serviciilor
+# ---------------------------------------------------------------- applying to service files
 
 
 def textRegula(liber, nume):
-	"""Regulile pam_access ale unui serviciu: "-" inseamna aici intrare fara parola din casa (vezi /etc/pam.d/*),
-	"+ : ALL : ALL" verificarea parolei pentru toti ceilalti."""
+	"""Service pam_access rules: "-" here means entry without password from home (see /etc/pam.d/*), "+ :
+	ALL : ALL" password verification for everyone else."""
 	from Components.HdsAccesSsh import RETELE_LOCALE
 	if liber:
 		return ("# %s: fara parola in reteaua de acasa (Setari > Retea > Parola receptorului).\n"
@@ -289,7 +289,7 @@ def textRegula(liber, nume):
 
 
 def aplicaReguli(a=None):
-	"""Scrie regulile SSH (si Telnet) si FTP dupa alegere. Intoarce True daca amandoua au iesit cum trebuie."""
+	"""Writes SSH (and Telnet) and FTP rules based on choice. Returns True if both succeeded."""
 	a = alegere() if a is None else a
 	pusa = parolaPusa(a)
 	bine = True
@@ -306,8 +306,8 @@ def aplicaReguli(a=None):
 
 
 def aplicaModule(a=None):
-	"""Interfetele web ale modulelor de acces: cu bifa, httpuser = root si httppwd = parola omului in [webif]; fara ea,
-	randurile scrise de noi se scot (cele puse de om cu mana raman). Se aplica la urmatoarea pornire a modulului."""
+	"""Access module web interfaces: with checkmark, httpuser = root and httppwd = user password in [webif]; without it,
+	the lines written by us are removed (those manually added by the user remain). Applies at the next module start."""
 	a = alegere() if a is None else a
 	parola = None
 	if MODULE in a["unde"] and parolaPusa(a):
@@ -324,9 +324,9 @@ CALE_PLUGINURI = "/etc/hdsatelit-ssh/parola-locala-pluginuri.json"
 
 
 def aplicaPluginuri(a=None):
-	"""Alte interfete web ale pluginurilor care au setarea lor de parola (config.<Plugin>.auth, cu parola lui root). Cu
-	bifa se porneste; fara ea se opreste NUMAI unde am pornit-o noi (lista din CALE_PLUGINURI): o parola pusa de om
-	direct in plugin ramane, si cu ea paza lui pentru accesul din afara casei. Pe PC (fara enigma2) nu face nimic."""
+	"""Other plugin web interfaces that have their own password setting (config.<Plugin>.auth, with root password). With checkmark
+	it starts; without it, it stops ONLY where we started it (list in CALE_PLUGINURI): a password set by the user directly in the
+	plugin remains, and with it their protection for access from outside the home. On PC (without enigma2) it does nothing."""
 	a = alegere() if a is None else a
 	cere = PLUGINURI in a["unde"] and parolaPusa(a)
 	try:
@@ -372,7 +372,7 @@ def aplicaTot(a=None):
 	bine = aplicaReguli(a)
 	aplicaModule(a)
 	aplicaPluginuri(a)
-	# partajarea in retea (Samba) cere parola odata cu FTP: smbpasswd si dosarul rescrise (Components/HdsSamba.py)
+	# network sharing (Samba) requires password along with FTP: smbpasswd and folder rewritten (Components/HdsSamba.py)
 	try:
 		from Components import HdsSamba
 		HdsSamba.aplicaParola()
@@ -382,8 +382,8 @@ def aplicaTot(a=None):
 
 
 def puneParola(parola, unde=None):
-	"""Omul scrie parola (prima data sau alta): (reusit, mesaj). Prima data se aplica peste tot (bifa Toate), apoi
-	raman bifele alese. `unde`: bifele noi (None: cele de pana acum)."""
+	"""User writes password (first time or other): (success, message). First time it applies everywhere (All checkbox), then
+	chosen checkboxes remain. `unde`: new checkboxes (None: previous ones)."""
 	from Components import HdsAccesSsh as A
 	motiv = motivParola(parola)
 	if motiv:
@@ -411,7 +411,7 @@ def puneParola(parola, unde=None):
 
 
 def seteazaUnde(unde):
-	"""Bifele: unde se cere parola pusa. Fara nicio bifa parola ramane pusa, dar nu se cere nicaieri."""
+	"""Checkboxes: where the set password is required. Without any checkbox, the password remains set but is not required anywhere."""
 	a = alegere()
 	a["unde"] = [s for s in SERVICII if s in (unde or [])]
 	try:
@@ -424,9 +424,9 @@ def seteazaUnde(unde):
 
 
 def stergeParola():
-	"""Inapoi la "nepusă": in casa nu se mai cere nicio parola. Textul tinut pe receptor se sterge (hds-ssh-parola
-	ascunde); hash-ul din /etc/shadow ramane (din afara casei parola nu se primeste oricum, iar in casa PAM lasa orice).
-	Bifele raman pregatite pentru data viitoare."""
+	"""Back to "not set": no password required at home. Text kept on receiver is deleted (hds-ssh-parola hides);
+	hash in /etc/shadow remains (password is not accepted from outside anyway, and at home PAM allows anything).
+	Checkboxes remain ready for next time."""
 	from Components import HdsAccesSsh as A
 	a = alegere()
 	a["pusa"] = False
@@ -441,7 +441,7 @@ def stergeParola():
 	return True, _("Parola e ștearsă. În rețeaua de acasă nu se mai cere nicio parolă.")
 
 
-# ---------------------------------------------------------------- textele (aceleasi pe televizor si in web)
+# ---------------------------------------------------------------- texts (same on TV and web)
 
 TXT_SERVICII = (
 	(WEB, N_("Interfața web și aplicațiile de telefon")),
@@ -452,7 +452,7 @@ TXT_SERVICII = (
 )
 
 
-# numele scurte ale locurilor, pentru randul de sub parola (doua randuri si la litere de 130 %)
+# short location names, for the row below the password (two rows even at 130% font size)
 TXT_SERVICII_SCURT = (
 	(WEB, N_("interfața web")),
 	(FTP, N_("FTP și Samba")),
@@ -463,7 +463,7 @@ TXT_SERVICII_SCURT = (
 
 
 def textStare(a=None):
-	"""Un rand scurt (cel mult doua randuri pe ecran): unde se cere parola acum."""
+	"""A short row (at most two rows on screen): where the password is required now."""
 	a = alegere() if a is None else a
 	if not parolaPusa(a) or not a["unde"]:
 		return _("În casă nu se cere nicio parolă. Unde un program cere neapărat una, merge root cu orice parolă.")
@@ -474,7 +474,7 @@ def textStare(a=None):
 
 
 def parolaSalvata(a=None):
-	"""Textul parolei existente, fara sa schimbe verificarea serviciilor."""
+	"""Existing password text, without changing service verification."""
 	if not parolaPusa(a):
 		return ""
 	return (_citeste(CALE_PAROLA, MAX_PAROLA + 8) or "").rstrip("\r\n")

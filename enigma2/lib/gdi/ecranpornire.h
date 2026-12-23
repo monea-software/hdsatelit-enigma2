@@ -6,47 +6,47 @@
 #define __ecranpornire_h
 
 /*
- * Ecranul de pornire (/usr/share/backdrop.mvi) facut din poza utilizatorului.
+ * Home screen (/usr/share/backdrop.mvi) made from the user picture.
  *
- * Doua functii, dupa forma lui savePNG din epng.h:
- *  - pregatesteEcranPornire: poza (JPG sau PNG) -> suprafata 1920x1080, umpluta si decupata simetric;
- *    cu un rand_de_jos dat, si fasia de jos intunecata cat trebuie cu randul scris peste ea (gol = poza
- *    fara niciun text, cum le face imaginea acum);
- *  - faEcranPornire: aceeasi suprafata, codata ca un cadru I MPEG-2 si scrisa in fisierul cerut. Fara rand_de_jos
- *    elibereaza GIL-ul cat tine conversia (chemata din Python pe un fir separat, nu tine firul enigma2).
+ * Two functions, following the form of savePNG from epng.h:
+ *  - pregatesteEcranPornire: image (JPG or PNG) -> 1920x1080 surface, filled and symmetrically cropped; with
+ *    a given rand_de_jos, and the bottom strip darkened as needed with the row written over it (empty = image
+ *    without any text, as the image makes them now);
+ *  - faEcranPornire: same surface, encoded as an MPEG-2 I-frame and written to the requested file. Without rand_de_jos it releases the
+ *    GIL for the duration of the conversion (called from Python on a separate thread, does not hold the enigma2 thread).
  *
- * Fisierul care merge (backdrop.mvi) NU se atinge aici: se scrie fisierul cerut, iar mutarea peste cel
- * vechi o face Components/HdsEcranePornire.aplica(), care scrie alaturi, face fsync si muta cu os.replace.
+ * The working file (backdrop.mvi) is NOT touched here: the requested file is written, and moving it over the old
+ * one is done by Components/HdsEcranePornire.aplica(), which writes alongside, does fsync and moves with os.replace.
  *
- * Semnatura de pornire (randul cu siturile si versiunea imaginii, peste poza pusa de showiframe):
- *  - deseneazaSemnaturaPornire: o capsula intunecata cu textul, jos, centrata, desenata pe OSD (gMainDC) la
- *    masurile unui ecran de 1920x1080, micsorata pe un OSD mai mic (720x576 inainte de skin). Intoarce 0, -1
- *    (text gol sau OSD lipsa) sau -6 (niciun font nu scrie textul);
- *  - ascundeSemnaturaPornire: cere desktopului redesenarea locului ei (la primul desen al interfetei).
+ * Boot signature (the row with the sites and the image version, over the picture placed by showiframe):
+ *  - deseneazaSemnaturaPornire: a dark capsule with text, bottom, centered, drawn on OSD (gMainDC) at
+ *    the dimensions of a 1920x1080 screen, shrunk on a smaller OSD (720x576 before skin). Returns 0, -1
+ *    (empty text or missing OSD) or -6 (no font writes the text);
+ *  - ascundeSemnaturaPornire: asks the desktop to redraw its location (at the first drawing of the interface).
  *
- * Caile si textul sunt std::string, nu const char *: un str Python cu octeti care nu sunt UTF-8 (o poza
- * de pe stick, cu nume Latin-1) ajunge intreg prin std::string, pe cand un const char * arunca TypeError
- * (masurat).
+ * The paths and text are std::string, not const char *: a Python str with bytes that are not UTF-8 (a picture from
+ * a USB stick, with a Latin-1 name) arrives intact via std::string, whereas a const char * would throw a TypeError
+ * (measured).
  *
- * Codurile intoarse (0 = gata). Textele pentru om se scriu in Python, ca sa fie traduse:
- *   -1 poza nu se poate deschide sau citi
- *   -2 poza nu e nici JPEG, nici PNG
- *   -3 poza are prea multi pixeli (vezi ECRAN_PORNIRE_MAXIM_PIXELI)
- *   -4 poza nu s-a putut decoda (fisier stricat)
- *   -5 pastrat, nefolosit (memoria nu se poate verifica: enigma2 nu are exceptii)
- *   -6 nu s-a putut scrie randul de jos (fontul nu e inregistrat)
- *   -7 codorul MPEG-2 (lib/gdi/mpeg2intra.h) nu a putut coda poza
- *   -8 fisierul cerut nu s-a putut scrie
- *   -9 poza are prea multe detalii: nici la cuantizarea 31 fisierul nu incape sub prag (sters)
+ * Return codes (0 = ready). Human-readable texts are written in Python for translation: -1
+ *   image cannot be opened or read -2 image
+ *   is neither JPEG nor PNG -3 image
+ *   has too many pixels (see ECRAN_PORNIRE_MAXIM_PIXELI) -4 image
+ *   could not be decoded (corrupt file) -5 reserved,
+ *   unused (memory cannot be verified: enigma2 has no exceptions) -6 could not
+ *   write bottom row (font not registered) -7 MPEG encoder 2
+ *   (lib/gdi/mpeg2intra.h) could not encode image -8 requested file
+ *   could not be written -9 image has too
+ *   many details: even at quantization 31 the file does not fit under the threshold (deleted)
  */
 
 #include <string>
 
 #include <lib/gdi/gpixmap.h>
 
-/* Cat de mare poate fi poza aleasa. Peste atat nici nu se incearca decodarea: enigma2 se compileaza cu
-   -fno-exceptions, deci o alocare cazuta nu se poate prinde, ci opreste receptorul. La 32 de biti pe
-   pixel, 24 de milioane de pixeli inseamna 96 MB, iar poza unui telefon obisnuit are 12 milioane. */
+/* How large the chosen picture can be. Above that, decoding is not even attempted: enigma2 is compiled
+   with -fno-exceptions, so a failed allocation cannot be caught and stops the receiver instead.
+   At 32 bits per pixel, 24 million pixels means 96 MB, and an ordinary phone picture has 12. */
 #define ECRAN_PORNIRE_MAXIM_PIXELI 24000000
 
 SWIG_VOID(int) pregatesteEcranPornire(ePtr<gPixmap> &SWIG_OUTPUT, const std::string &poza, const std::string &rand_de_jos);

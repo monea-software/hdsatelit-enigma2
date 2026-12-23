@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Spatiul sistemelor montate, masurat in fundal; niciun statvfs pe firul interfetei."""
+"""Space of mounted systems, measured in the background; no statvfs on the interface thread."""
 import os
 import queue
 import re
@@ -106,7 +106,7 @@ def _lucrator():
 
 
 def instantaneu(fel):
-	"""None pana la prima masurare; un rezultat expirat ramane citibil cat vine cel nou."""
+	"""None until the first measurement; an expired result remains readable while the new one comes."""
 	if fel not in FELURI:
 		return None
 	with _lacat:

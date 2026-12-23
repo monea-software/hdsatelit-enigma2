@@ -1,26 +1,26 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# HDS-MARCA: skin HDSatelit, Monea Software pentru HD Satelit, 2026
-# Convertorul skinului HDSatelit pentru pictograma retelei din bare (din 0.4.4): cablu sau Wi-Fi (cu
-# treptele semnalului) si starea: internetul merge / routerul nu are internet / fara legatura cu routerul / se verifica.
+# HDS-BRAND: skin HDSatelit, Monea Software for HD Satelit,
+# 2026 Skin converter HDSatelit for the network icon in bars (from 0.4.4): cable or Wi-Fi (with
+# signal levels) and state: internet working / router has no internet / no connection to router / checking.
 #
 #   <widget source="session.CurrentService" render="Pixmap" position=".." size="48,36" alphatest="blend">
 #     <convert type="HdsReteaPictograma">Pictograma</convert></widget>
 #
-# Tipuri: Pictograma (pixmap = HDSatelit/retea/<cheie>.png, 48x36, text = cheia), Pictograma2x (aceeasi stare, 96x72),
-# Text (textul scurt al starii, ca ajutorul din web).
+# Types: Icon (pixmap = HDSatelit/network/<key>.png, 48x36, text = key), Pictograma2x (same state, 96x72),
+# Text (short state text, like web help).
 #
-# Starea vine din Components/HdsStareRetea.py (numai pe imaginea HDSatelit: citirea pasiva si verificarea pe firul ei).
-# Convertorul nu intreaba reteaua si nu porneste fire: citeste memoria modulului. Pe alte imagini (fara modul) se
-# arata numai felul legaturii (cablu sau Wi-Fi), dupa ruta implicita (HdsCommon.net_default), fara insigna.
-# Cronometrul merge numai cat widgetul se vede; cat se vede, modulul stie ca pictograma e pe ecran (atunci nu mai
-# arata mesajul de pe mijlocul ecranului la pierderea internetului).
+# State comes from Components/HdsStareRetea.py (only on image HDSatelit: passive reading and checking on its own thread). The
+# converter does not query the network and does not start threads: it reads the module memory. On other images (without
+# module) only the connection type is shown (cable or Wi-Fi), by default route (HdsCommon.net_default), without badge.
+# The timer runs only while the widget is visible; while visible, the module knows the icon is on screen (then it no
+# longer shows the message in the middle of the screen on internet loss).
 #
-# Setarea "Arata pictograma internetului in bare" (config.usage.hds_internet_pictograma, din fabrica da): oprita,
-# widgetul pictogramei nu se vede si nu conteaza ca pictograma pe ecran (mesajul de pe mijlocul ecranului apare dupa
-# regula lui). Dupa "|", argumentul poate avea regulile vecinilor care isi iau inapoi locul cat pictograma e ascunsa
-# (Components/HdsPictogramaBare.py, numai pe imaginea HDSatelit); convertorul nu le foloseste.
+# Setting "Show internet icon in bars" (config.usage.hds_internet_pictograma, factory default): off, the icon widget
+# is not visible and does not count as icon on screen (the message in the middle of the screen appears by its own
+# rule). After "|", the argument can have the rules of neighbors that take back their place while the icon is hidden
+# (Components/HdsPictogramaBare.py, only on image HDSatelit); the converter does not use them.
 from __future__ import absolute_import
 
 from Components.Converter.Converter import Converter
@@ -47,8 +47,8 @@ def _modul():
 
 
 def stare_acum():
-	"""Starea pentru pictograma: din HdsStareRetea; pe alte imagini numai felul legaturii, fara raspuns despre
-	internet (cod None = fara insigna) sau, fara ruta implicita, fara legatura."""
+	"""Status for icon: from HdsStareRetea; on other images only connection type, with no internet
+	response (None code = no badge) or, without default route, no connection."""
 	m = _modul()
 	if m is not None:
 		try:
@@ -80,7 +80,7 @@ def text_stare(st):
 
 
 def aratata():
-	"""Setarea "Arata pictograma internetului in bare" (HdsStareRetea.pictograma_aratata); pe alte imagini mereu da."""
+	"""Setting "Show internet icon in bars" (HdsStareRetea.pictograma_aratata); on other images always enabled."""
 	m = _modul()
 	if m is None:
 		return True
@@ -90,11 +90,15 @@ def aratata():
 		return True
 
 
+# MNV1812B: icon file name -> loaded picture (see getPixmap)
+_POZE = {}
+
+
 class HdsReteaPictograma(Poll, Converter):
 	def __init__(self, arg):
 		Converter.__init__(self, arg)
 		Poll.__init__(self)
-		# dupa "|" pot veni regulile vecinilor (Components/HdsPictogramaBare.py)
+		# after "|" neighbor rules can follow (Components/HdsPictogramaBare.py)
 		self._tip = str(arg or "").split("|")[0].split(",")[0].strip()
 		if self._tip not in TIPURI:
 			print("[HdsReteaPictograma] tip necunoscut: %r" % (arg,))
@@ -108,7 +112,7 @@ class HdsReteaPictograma(Poll, Converter):
 
 	def connectDownstream(self, downstream):
 		Converter.connectDownstream(self, downstream)
-		# pictograma ascunsa din setari: widgetul nu se vede de la inceput
+		# icon hidden from settings: widget is hidden from the start
 		if not self._aratata:
 			try:
 				downstream.visible = False
@@ -116,7 +120,7 @@ class HdsReteaPictograma(Poll, Converter):
 				pass
 
 	def _potriveste(self):
-		"""Setarea citita din nou; cand s-a schimbat, widgetul pictogramei se arata sau se ascunde. -> True la schimbare."""
+		"""Setting re-read; when changed, the icon widget is shown or hidden. -> True on change."""
 		if self._tip == "Text":
 			return False
 		a = aratata()
@@ -179,9 +183,9 @@ class HdsReteaPictograma(Poll, Converter):
 				if self._potriveste() and self._activ:
 					self._pe_ecran(self._aratata)
 				if not self._citeste():
-					return   # aceeasi poza: nimic de redesenat
+					return   # same image: nothing to redraw
 			elif what[0] == self.CHANGED_SPECIFIC:
-				return       # evenimentele canalului nu schimba reteaua
+				return       # channel events do not change the network
 			Converter.changed(self, what)
 		except Exception as e:
 			if C is not None:
@@ -206,11 +210,19 @@ class HdsReteaPictograma(Poll, Converter):
 		if self._cheie is None:
 			self._citeste()
 		try:
-			from Tools.Directories import resolveFilename, SCOPE_CURRENT_SKIN
 			nume = DOSAR + self._cheie + ("@2x" if self._tip == "Pictograma2x" else "") + ".png"
-			# la marimea ecranelor HDSatelit (tema la 2K: marita de 4/3, din setul HDSatelit/2k/ cand exista)
-			import skin
-			return skin.pozaHds(resolveFilename(SCOPE_CURRENT_SKIN, nume))
+			# MNV1812B: the picture of each key loaded once per interface start (the theme and the screen size change only
+			# with a restart of the interface): the icon of the Pro menu panel looked the file up in the skin folders and
+			# loaded it at every showing of a menu (3.6-4.9 ms on Viper 4K V20, sonda /tmp/mnu-sonda-exec)
+			poza = _POZE.get(nume)
+			if poza is None:
+				from Tools.Directories import resolveFilename, SCOPE_CURRENT_SKIN
+				# for HDSatelit screen sizes (2K theme: scaled by 4/3, from HDSatelit/2k/ set when it exists)
+				import skin
+				poza = skin.pozaHds(resolveFilename(SCOPE_CURRENT_SKIN, nume))
+				if poza is not None:
+					_POZE[nume] = poza
+			return poza
 		except Exception as e:
 			if C is not None:
 				C.log_once("HdsReteaPictograma poza", e)

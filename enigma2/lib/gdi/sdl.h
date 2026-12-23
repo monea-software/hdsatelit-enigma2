@@ -1,11 +1,11 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #ifndef __lib_gdi_sdl_h
 #define __lib_gdi_sdl_h
 
 /*
- * Rescris pentru SDL2.
- * Ecranul pe PC: enigma2 deseneaza intr-o suprafata software ARGB8888, iar firul SDL
- * o copiaza intr-o textura si o afiseaza in fereastra.
+ * Rewritten for SDL2.
+ * Screen on PC: enigma2 draws into an ARGB8888 software surface, and the SDL thread
+ * copies it into a texture and displays it in the window.
  */
 
 #include <lib/base/thread.h>
@@ -47,13 +47,13 @@ private:
 	void evFlip();
 	void destroyVideo();
 
-	/* PCX1112A: stratul video al calculatorului (sub meniu): cadrul I420 pus de decodorul software (lib/dvb/hdspcdecoder.cpp) */
+	/* PCX1112A: computer video layer (under menu): I420 frame placed by the software decoder (lib/dvb/hdspcdecoder.cpp) */
 	SDL_Texture *m_video_texture;
-	int m_video_w, m_video_h;       /* marimea texturii video; 0 = niciun cadru */
-	std::vector<uint8_t> m_video_frame; /* ultimul cadru, I420 (Y, apoi U, apoi V, fara umplutura) */
+	int m_video_w, m_video_h;       /* video texture size; 0 = no frame */
+	std::vector<uint8_t> m_video_frame; /* last frame, I420 (Y, then U, then V, no padding) */
 	bool m_video_new;
-	std::mutex m_video_lock;        /* PCX1112A: doar cadrul video; setVideoFrame nu asteapta desenarea meniului (m_lock) */
-	std::atomic<bool> m_flip_cerut; /* un EV_FLIP e deja in coada: nu se mai pune altul pana nu e luat */
+	std::mutex m_video_lock;        /* PCX1112A: video frame only; setVideoFrame does not wait for menu drawing (m_lock) */
+	std::atomic<bool> m_flip_cerut; /* an EV_FLIP is already in the queue: no other is placed until it is taken */
 	static gSDLDC *s_instance;
 
 public:
@@ -61,7 +61,7 @@ public:
 	gSDLDC();
 	virtual ~gSDLDC();
 	int islocked() { return 0; }
-	/* PCX1112A: apelat din firul decodorului; copiaza cadrul si cere desenarea. w,h pare. */
+	/* PCX1112A: called from the decoder thread; copies the frame and requests drawing. w,h even. */
 	static void setVideoFrame(const uint8_t *i420, int w, int h);
 	static void clearVideoFrame();
 };

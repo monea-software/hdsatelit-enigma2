@@ -86,6 +86,13 @@
    "sha256": "e83bc571875279ed8dc31486b245376f8aa07312b171eacc9417e36d3dfa3a48",
    "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-aic8800d80.bb",
    "srcrev": "SRCREV = ${AUTOREV} in reteta; revizia din versiunea pachetului din manifest (1.0+git166+f58fbc20+f58fbc2898-r1); catalogul se invecheste la o comitere noua din amonte (versiunea se schimba si poarta opreste)"
+  },
+  {
+   "package": "firmware-dvb-usb-tbs5927",
+   "kind": "dl",
+   "name": "tbs-tuner-firmwares_v1.0.tar.bz2",
+   "sha256": "23ecf817383dc29881ac9cb6f704239969e5f711270ad2073497653ba08791cc",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/tbs-tuner-firmwares_1.0.bb"
   }
  ],
  "packages": {
@@ -94,6 +101,12 @@
    "source": "github.com.oe-alliance-drivers.aic8800.git@f58fbc2898376388b6771ed2cc3cf0e1ce4fa814",
    "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-aic8800d80.bb",
    "version": "1.0+git166+f58fbc20+f58fbc2898-r1"
+  },
+  "firmware-dvb-usb-tbs5927": {
+   "source_sha256": "23ecf817383dc29881ac9cb6f704239969e5f711270ad2073497653ba08791cc",
+   "source": "tbs-tuner-firmwares_v1.0.tar.bz2",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/tbs-tuner-firmwares_1.0.bb",
+   "version": "1.0-r1"
   },
   "firmware-mn8847x": {
    "source_sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
@@ -409,6 +422,13 @@
     "algorithm": "sha256",
     "hash": "c8dbc43c67b9909cd3706a1507aacda5d3cc8588fd6887e68f20ecd4b7d2b941"
    }
+  },
+  {
+   "path": "/lib/firmware/dvb-usb-tbsqbox-id5927.fw",
+   "package": "firmware-dvb-usb-tbs5927",
+   "source": "tbs-tuner-firmwares_v1.0.tar.bz2:dvb-usb-tbsqbox-id5927.fw",
+   "algorithm": "sha256",
+   "hash": "93fe63908c02206e6c04110a8cab1955bd10a3fb906e3830e2355ebef5ec5658"
   }
  ]
 }

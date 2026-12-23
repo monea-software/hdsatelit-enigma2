@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Numele vechi al sursei meteo MSN a temelor (session.MSNWeather, Screens/SessionGlobals.py).
+"""Old name of the theme MSN weather source (session.MSNWeather, Screens/SessionGlobals.py).
 
-HOT0312A (03.12.2026, gasit de AS383 la Wlad): sursa imaginii sta in Components/Sources/HdsMSNWeather.py. Pachetul unei teme
-(Fury-FHD) isi pune peste fisierul acesta sursa ei; la stergerea temei fisierul pleaca odata cu ea, iar SessionGlobals cadea la
-FIECARE pornire, ca la OAWeather (TEH0212B). Acum SessionGlobals ia atunci sursa imaginii din HdsMSNWeather.py. Fara pachetul
-temei, numele acesta duce la sursa imaginii.
+HOT0312A (03.12.2026, found by AS383 at Wlad): image source resides in Components/Sources/HdsMSNWeather.py. A theme package
+(Fury-FHD) overwrites this file with its source; upon theme deletion, the file leaves with it, and SessionGlobals crashed at EVERY
+boot, like OAWeather (TEH0212B). Now SessionGlobals takes the image source from HdsMSNWeather.py then. Without the theme
+package, this name leads to the image source.
 """
 from Components.Sources.HdsMSNWeather import MSNWeather  # noqa: F401

@@ -2,21 +2,21 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * Desen netezit pe suprafete de 32 de biti. Vezi desennetezit.h pentru conventii.
+ * Anti-aliased drawing on 32-bit surfaces. See desennetezit.h for conventions.
  *
- * Cum se socoteste acoperirea: pentru fiecare pixel se ia distanta semnata d de la centrul lui pana la
- * marginea formei (negativa inauntru). Acoperirea este 0,5 - d, taiata la 0..1: un pixel cu centrul chiar
- * pe margine e acoperit pe jumatate, unul la o jumatate de pixel inauntru e plin. Pe margini drepte asta e
- * exact aria acoperita a pixelului; pe curbe cu raza de cativa pixeli e o aproximare foarte buna.
+ * How coverage is calculated: for each pixel, take the signed distance d from its center to the shape
+ * edge (negative inside). Coverage is 0.5 - d, clamped to 0..1: a pixel with its center exactly on the
+ * edge is half-covered, one half a pixel inside is full. On straight edges this is the exact covered
+ * area of the pixel; on curves with a radius of a few pixels it is a very good approximation.
  *
- * Ce se parcurge: numai pixelii care pot fi atinsi. Pentru cerc, inel si arc, pe fiecare rand se socotesc
- * direct capetele benzii (din r +- grosime/2 +- 1), nu tot patratul; pentru linie, banda de pe fiecare rand se
- * ia din distanta pana la dreapta suport. Poligonul parcurge dreptunghiul lui si e gandit pentru forme mici
- * (antena, sageti), fiindca fiecare pixel se masoara fata de toate laturile.
+ * What is traversed: only pixels that can be reached. For circle, ring and arc, on each row the band ends
+ * are calculated directly (from r +- thickness/2 +- 1), not the whole square; for line, the band on each row is
+ * taken from the distance to the support line. The polygon traverses its rectangle and is designed for small
+ * shapes (antenna, arrows), as each pixel is measured against all sides.
  *
- * Sectorul arcului se testeaza cu produse vectoriale fata de directiile de start si de sfarsit, fara atan2 pe
- * pixel. Totul in float (pe ARM fara NEON-ul folosit aici, float si double costa cam la fel; float e destul
- * pentru coordonatele de ecran, iar intrarile peste +-1e6 se resping).
+ * The arc sector is tested with cross products against the start and end directions, without atan2 per pixel.
+ * Everything in float (on ARM without the NEON used here, float and double cost about the same; float is
+ * enough for screen coordinates, and inputs over +-1e6 are rejected).
  */
 
 #include <lib/gdi/desennetezit.h>
@@ -40,8 +40,8 @@ inline float taie(float v, float jos, float sus)
 	return v < jos ? jos : (v > sus ? sus : v);
 }
 
-/* Amestec "over" cu alfa drept. `sa` = opacitatea sursei 0..255 (acoperire x opacitatea culorii).
-   Pixelul din suprafata: 0xAARRGGBB cu AA = opacitate. */
+/* Alpha "over" blend with straight alpha. `sa` = source opacity 0..255 (coverage x color opacity).
+   Pixel in surface: 0xAARRGGBB with AA = opacity. */
 inline void amesteca(uint32_t *p, int sr, int sg, int sb, int sa)
 {
 	if (sa <= 0)
@@ -56,14 +56,14 @@ inline void amesteca(uint32_t *p, int sr, int sg, int sb, int sa)
 	int rest = 255 - sa;
 	if (da == 255)
 	{
-		/* cazul obisnuit: fundalul panzei e opac */
+		/* usual case: canvas background is opaque */
 		int r = (sr * sa + dr * rest + 127) / 255;
 		int g = (sg * sa + dg * rest + 127) / 255;
 		int b = (sb * sa + db * rest + 127) / 255;
 		*p = 0xFF000000u | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
 		return;
 	}
-	int dw = (da * rest + 127) / 255;	/* cat mai ramane din opacitatea fundalului */
+	int dw = (da * rest + 127) / 255;	/* how much of the background opacity remains */
 	int oa = sa + dw;
 	if (oa <= 0)
 	{
@@ -79,12 +79,12 @@ inline void amesteca(uint32_t *p, int sr, int sg, int sb, int sa)
 	*p = ((uint32_t)oa << 24) | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
 }
 
-/* culoarea si opacitatea ei, gata de amestec */
+/* color and its opacity, ready for blending */
 struct Pensula
 {
 	int r, g, b, opac;
 	uint32_t *pixeli;
-	int pas;	/* octeti pe rand */
+	int pas;	/* bytes per row */
 
 	inline void pune(int x, int y, float acoperire)
 	{
@@ -104,7 +104,7 @@ inline float acoperire(float d)
 	return taie(0.5f - d, 0.0f, 1.0f);
 }
 
-/* distanta de la (px,py) la segmentul (ax,ay)-(bx,by) */
+/* distance from (px,py) to segment (ax,ay)-(bx,by) */
 inline float distantaSegment(float px, float py, float ax, float ay, float bx, float by)
 {
 	float vx = bx - ax, vy = by - ay;
@@ -117,8 +117,8 @@ inline float distantaSegment(float px, float py, float ax, float ay, float bx, f
 	return sqrtf(dx * dx + dy * dy);
 }
 
-/* Dreptunghiul de lucru: marginile formei (in float, deja cu +-1 pentru netezire) taiate cu dreptunghiul
-   `r`, abia apoi trecute in intregi. Intoarce false daca nu ramane nimic. */
+/* Working rectangle: shape boundaries (in float, already with +-1 for anti-aliasing) clipped to rectangle
+   `r`, only then converted to integers. Returns false if nothing remains. */
 inline bool fereastra(float fx0, float fy0, float fx1, float fy1, const eRect &r, int &x0, int &y0, int &x1, int &y1)
 {
 	fx0 = taie(floorf(fx0), (float)r.left(), (float)r.right());
@@ -129,7 +129,7 @@ inline bool fereastra(float fx0, float fy0, float fx1, float fy1, const eRect &r
 	return x0 < x1 && y0 < y1;
 }
 
-/* capetele intregi ale unui interval [a, b] de pe rand, taiate la [lo, hi) */
+/* integer ends of an interval [a, b] on the row, clipped to [lo, hi) */
 inline bool interval(float a, float b, int lo, int hi, int &i0, int &i1)
 {
 	a = taie(floorf(a), (float)lo, (float)hi);
@@ -138,7 +138,7 @@ inline bool interval(float a, float b, int lo, int hi, int &i0, int &i1)
 	return i0 < i1;
 }
 
-/* ------------------------------------------------------------------ forme validate, in coordonatele suprafetei */
+/* ------------------------------------------------------------------ validated shapes, in surface coordinates */
 
 struct Forma
 {
@@ -146,10 +146,10 @@ struct Forma
 	float x0, y0, x1, y1, raza, jum;	/* jum = grosime / 2 */
 	bool inel_intreg;
 	bool capete_rotunde;
-	float u0x, u0y, u1x, u1y;		/* directiile de start si de sfarsit ale arcului */
+	float u0x, u0y, u1x, u1y;		/* start and end directions of the arc */
 	float unghi_arc;			/* 0 < unghi_arc < 360 */
 	std::vector<float> puncte;
-	float mx0, my0, mx1, my1;		/* marginile, cu +1 pentru netezire */
+	float mx0, my0, mx1, my1;		/* boundaries, with +1 for anti-aliasing */
 };
 
 bool pregateste(const gDesenNetezit &d, float ox, float oy, Forma &f)
@@ -203,7 +203,7 @@ bool pregateste(const gDesenNetezit &d, float ox, float oy, Forma &f)
 		{
 			if (arc < 0.0f)
 			{
-				/* acelasi arc, parcurs invers: pornim de la celalalt capat */
+				/* same arc, traversed in reverse: start from the other end */
 				start += arc;
 				arc = -arc;
 			}
@@ -251,15 +251,15 @@ bool pregateste(const gDesenNetezit &d, float ox, float oy, Forma &f)
 	}
 }
 
-/* ------------------------------------------------------------------ rasterizarea, pe un dreptunghi de taiere */
+/* ------------------------------------------------------------------ rasterization, on a crop rectangle */
 
 void linie(const Forma &f, const eRect &r, Pensula &p)
 {
 	int x0, y0, x1, y1;
 	if (!fereastra(f.mx0, f.my0, f.mx1, f.my1, r, x0, y0, x1, y1))
 		return;
-	/* dreapta suport: nx*x + ny*y + c = 0, cu (nx, ny) unitar; pe rand, pixelii atinsi sunt in banda
-	   |nx*x + ny*y + c| <= jum + 1 (capetele rotunde stau si ele in banda asta) */
+	/* support line: nx*x + ny*y + c = 0, with unit (nx, ny); on the row, reached pixels are in the
+	   band |nx*x + ny*y + c| <= jum + 1 (round ends also stay in this band) */
 	float vx = f.x1 - f.x0, vy = f.y1 - f.y0;
 	float l2 = vx * vx + vy * vy;
 	float l = sqrtf(l2);
@@ -270,8 +270,8 @@ void linie(const Forma &f, const eRect &r, Pensula &p)
 		c = -(nx * f.x0 + ny * f.y0);
 	}
 	bool banda = l > 0.0f && fabsf(nx) > 1e-4f;
-	/* miezul: pixelii la cel mult jum-0,5 de dreapta suport si cu proiectia in interiorul segmentului au
-	   acoperirea 1, fara radical (bara de progres, de exemplu, e aproape numai miez) */
+	/* core: pixels at most jum-0.5 from the support line and with projection inside the segment have
+	   coverage 1, without square root (progress bar, for example, is almost all core) */
 	float k = f.jum - 0.5f;
 	bool are_miez = l > 0.0f && k > 0.0f;
 	float m = f.jum + 1.0f;
@@ -289,7 +289,7 @@ void linie(const Forma &f, const eRect &r, Pensula &p)
 		int ma = b, mb = b;
 		if (are_miez)
 		{
-			/* conditia pe distanta pana la dreapta: un interval de x (sau tot randul, daca linia e orizontala) */
+			/* condition on distance to line: an interval of x (or the whole row, if the line is horizontal) */
 			float lo = -1e30f, hi = 1e30f;
 			if (banda)
 			{
@@ -298,7 +298,7 @@ void linie(const Forma &f, const eRect &r, Pensula &p)
 			}
 			else if (fabsf(ny * py + c) > k)
 				lo = 1e30f;
-			/* proiectia pe segment intre 0 si 1: t = ((px-x0)*vx + (py-y0)*vy) / l2 */
+			/* projection on segment between 0 and 1: t = ((px-x0)*vx + (py-y0)*vy) / l2 */
 			float w = (py - f.y0) * vy;
 			if (fabsf(vx) > 1e-6f)
 			{
@@ -309,7 +309,7 @@ void linie(const Forma &f, const eRect &r, Pensula &p)
 				lo = 1e30f;
 			if (lo <= hi)
 			{
-				/* pixelii cu centrul x+0,5 in [lo, hi] */
+				/* pixels with center x+0.5 in [lo, hi] */
 				float s0 = ceilf(lo - 0.5f), s1 = floorf(hi - 0.5f);
 				if (s0 <= s1)
 				{
@@ -348,12 +348,12 @@ void disc(const Forma &f, const eRect &r, Pensula &p)
 		int a, b;
 		if (!interval(f.x0 - xs - 0.5f, f.x0 + xs + 0.5f, x0, x1, a, b))
 			continue;
-		/* miezul, unde acoperirea e sigur 1: fara radical pe pixel */
+		/* core, where coverage is definitely 1: no square root per pixel */
 		int ma = b, mb = b;
 		if (miez > 0.0f && fabsf(dy) < miez)
 		{
 			float xi = sqrtf(miez * miez - dy * dy);
-			/* pixelii cu centrul la cel mult raza-1 de centru sunt plini: acolo nu se mai socoteste nimic */
+			/* pixels with center at most radius-1 from center are full: nothing is calculated there anymore */
 			float s0 = ceilf(f.x0 - xi - 0.5f), s1 = floorf(f.x0 + xi - 0.5f);
 			if (s0 <= s1)
 			{
@@ -377,14 +377,14 @@ void disc(const Forma &f, const eRect &r, Pensula &p)
 	}
 }
 
-/* v in sectorul care pleaca din u0 si merge unghi_arc grade in sensul pozitiv */
+/* v in the sector starting from u0 and going unghi_arc degrees in the positive direction */
 inline bool inSector(const Forma &f, float vx, float vy)
 {
-	float c0 = f.u0x * vy - f.u0y * vx;	/* > 0: v e dupa u0 */
-	float c1 = vx * f.u1y - vy * f.u1x;	/* > 0: v e inainte de u1 */
+	float c0 = f.u0x * vy - f.u0y * vx;	/* > 0: v is after u0 */
+	float c1 = vx * f.u1y - vy * f.u1x;	/* > 0: v is before u1 */
 	if (f.unghi_arc <= 180.0f)
 		return c0 >= 0.0f && c1 >= 0.0f;
-	/* peste 180: e in sector daca NU e strict in sectorul ramas (de la u1 la u0, sub 180) */
+	/* over 180: it is in the sector if it is NOT strictly in the remaining sector (from u1 to u0, under 180) */
 	float r0 = f.u1x * vy - f.u1y * vx;
 	float r1 = vx * f.u0y - vy * f.u0x;
 	return !(r0 > 0.0f && r1 > 0.0f);
@@ -400,10 +400,10 @@ inline float distantaArc(const Forma &f, float vx, float vy)
 	{
 		if (f.capete_rotunde)
 			return inel;
-		/* capete drepte: si distanta pana la cele doua raze de capat, pe dinauntru. O raza conteaza numai
-		   pentru punctele din fata ei (produs scalar > 0) si de partea sectorului (produs vectorial >= 0):
-		   la arcuri peste 180 de grade, un punct din sector poate fi in fata razei de start dar de cealalta
-		   parte a ei, departe de capat (proba cu arcul de 300 de grade a prins asta: lipsea o cincime). */
+		/* straight ends: also distance to the two end radii, from the inside. A radius counts only for
+		   points in front of it (dot product > 0) and on the sector side (cross product >= 0): for
+		   arcs over 180 degrees, a point in the sector can be in front of the radius but on the other
+		   side of it, far from the end (the 300-degree arc test caught this: a fifth was missing). */
 		float e = 1e30f;
 		float c0 = f.u0x * vy - f.u0y * vx, c1 = vx * f.u1y - vy * f.u1x;
 		if (c0 >= 0.0f && vx * f.u0x + vy * f.u0y > 0.0f)
@@ -418,7 +418,7 @@ inline float distantaArc(const Forma &f, float vx, float vy)
 		float bx = f.raza * f.u1x - vx, by = f.raza * f.u1y - vy;
 		return sqrtf(fminf(ax * ax + ay * ay, bx * bx + by * by)) - f.jum;
 	}
-	/* capete drepte: distanta pana la segmentele de capat (de-a lungul razei, de la r-jum la r+jum) */
+	/* straight ends: distance to the end segments (along the radius, from r-jum to r+jum) */
 	float ri = f.raza - f.jum, re = f.raza + f.jum;
 	float d0 = distantaSegment(vx, vy, ri * f.u0x, ri * f.u0y, re * f.u0x, re * f.u0y);
 	float d1 = distantaSegment(vx, vy, ri * f.u1x, ri * f.u1y, re * f.u1x, re * f.u1y);
@@ -437,7 +437,7 @@ void arc(const Forma &f, const eRect &r, Pensula &p)
 		if (fabsf(dy) >= afara)
 			continue;
 		float xs = sqrtf(afara * afara - dy * dy);
-		/* pe rand: una sau doua benzi, [c-xs, c-xi] si [c+xi, c+xs], unde xi e golul din mijloc */
+		/* on row: one or two bands, [c-xs, c-xi] and [c+xi, c+xs], where xi is the middle gap */
 		float xi = -1.0f;
 		if (gol > 0.0f && fabsf(dy) < gol)
 			xi = sqrtf(gol * gol - dy * dy);
@@ -461,7 +461,7 @@ void arc(const Forma &f, const eRect &r, Pensula &p)
 			if (!interval(benzi[k][0], benzi[k][1], x0, x1, a, b))
 				continue;
 			if (a < ultim)
-				a = ultim;	/* benzile nu se suprapun, dar nici un pixel nu se amesteca de doua ori */
+				a = ultim;	/* bands do not overlap, but no pixel is blended twice */
 			for (int x = a; x < b; ++x)
 				p.pune(x, y, acoperire(distantaArc(f, (float)x + 0.5f - f.x0, dy)));
 			if (b > ultim)
@@ -488,7 +488,7 @@ void poligon(const Forma &f, const eRect &r, Pensula &p)
 			for (size_t i = 0, j = n - 1; i < n; j = i++)
 			{
 				float ax = v[2 * j], ay = v[2 * j + 1], bx = v[2 * i], by = v[2 * i + 1];
-				/* regula par-impar: raza orizontala spre dreapta */
+				/* even-odd rule: horizontal ray to the right */
 				if ((ay > py) != (by > py) && px < ax + (py - ay) * (bx - ax) / (by - ay))
 					inauntru = !inauntru;
 				float ex = bx - ax, ey = by - ay, wx = px - ax, wy = py - ay;
@@ -500,14 +500,14 @@ void poligon(const Forma &f, const eRect &r, Pensula &p)
 					d2 = q;
 			}
 			if (!inauntru && d2 >= 2.25f)
-				continue;	/* mai departe de 1,5 pixeli de margine, pe dinafara: nimic */
+				continue;	/* further than 1.5 pixels from edge, on the outside: nothing */
 			float d = sqrtf(d2);
 			p.pune(x, y, acoperire(inauntru ? -d : d));
 		}
 	}
 }
 
-/* culoarea degradeului la `poz` puncte de la inceputul formei, pe o lungime `lung` */
+/* gradient color at `poz` points from the beginning of the shape, over a length `lung` */
 struct CuloareDegrade
 {
 	int r, g, b, opac;
@@ -529,9 +529,9 @@ inline CuloareDegrade culoareDegrade(const gDesenNetezit &d, int n, float lung, 
 	return c;
 }
 
-/* Gradientul ramane legat de forma, nu de dreptunghiul de taiere. Culoarea lui depinde numai de rand (vertical) sau
-   numai de coloana (orizontal), deci se socoteste o data pe rand, respectiv o data pe coloana, nu la fiecare pixel
-   (un fundal de 1920x1080 in degrade). Colturile alese (d.colturi): un colt neales are raza 0 in sfertul lui. */
+/* Gradient remains tied to the shape, not the clipping rectangle. Its color depends only on the row (vertical) or
+   only on the column (horizontal), so it is calculated once per row or once per column, not per pixel (a 1920x1080
+   gradient background). Chosen corners (d.colturi): an unchosen corner has radius 0 in its quadrant. */
 void dreptunghi(const Forma &f, const eRect &r, Pensula &p, const gDesenNetezit &d)
 {
 	int x0, y0, x1, y1;
@@ -558,9 +558,9 @@ void dreptunghi(const Forma &f, const eRect &r, Pensula &p, const gDesenNetezit 
 				y - f.y0 + (d.gradient_lungime > 0 ? d.gradient_decalaj : 0));
 			p.r = c.r; p.g = c.g; p.b = c.b; p.opac = c.opac;
 		}
-		/* Pixelii plini ai randului, [i0, i1): centrul la cel putin o jumatate de punct inauntru si in afara benzii
-		   colturilor rotunjite, deci acoperirea e 1 si se pun direct (ca p.pune(x, y, 1)), fara distanta socotita.
-		   Raza plina e o margine sigura si cand unele colturi sunt drepte. */
+		/* Full pixels of the row, [i0, i1): center at least half a point inside and outside the rounded corner band,
+		   so coverage is 1 and they are set directly (like p.pune(x, y, 1)), without distance calculation. Full
+		   radius is a safe margin even when some corners are straight. */
 		int i0 = x1, i1 = x1;
 		float py = fabsf(y + 0.5f - cy);
 		if (py <= hy - 0.5f)

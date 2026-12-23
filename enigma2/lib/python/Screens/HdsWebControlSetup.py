@@ -2,37 +2,37 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsWebControlSetup.py: ecranul de configurare pentru serverul HdsWebControl
-# (Plugins/Extensions/HdsWebControl/plugin.py, care porneste efectiv serverul
-# Twisted la pornirea sesiunii). Cod 100% propriu, scris de la zero.
+# HdsWebControlSetup.py: configuration screen for the HdsWebControl server
+# (Plugins/Extensions/HdsWebControl/plugin.py, which actually starts the Twisted
+# server at session start). Own 100% code, written from scratch.
 #
-# Preferintele (activ/dezactivat, port) se aplica la urmatoarea pornire a interfetei (Restart Interface
-# din meniu), la fel ca la majoritatea preferintelor de retea din Enigma2.
+# Preferences (active/disabled, port) are applied at the next interface start (Restart Interface
+# from menu), just like most network preferences in Enigma2.
 #
-# ecranul arata adresa de deschis in browser si browserele intrate cu parola (cand omul si-a pus parola din reteaua de
-# acasa pentru interfata web) si le poate deconecta pe toate (Galben, cu confirmare). Efectul e imediat, fara
-# repornire: ecranul si serverul folosesc acelasi obiect (obtineAsociere(), acelasi proces).
-# Cheia pentru scripturi (fostul "jeton") ramane, cu "Cheie nouă pentru panoul web" sub Albastru > Alte optiuni:
-# cu confirmare, cheie noua si toate browserele intrate deconectate (internet_web.cheieNouaPanou, aceeasi ca in web).
+# The screen shows the address to open in the browser and browsers logged in with password (when the user set a password
+# from the home network for the web interface) and can disconnect them all (Yellow, with confirmation). The effect
+# is immediate, without reboot: the screen and server use the same object (obtineAsociere(),
+# same process). The script key (former "token") remains, with "New key for web panel" under Blue > Other options:
+# with confirmation, new key and all logged-in browsers disconnected (internet_web.cheieNouaPanou, same as in web).
 #
-# Codul de 6 cifre de pe televizor (fereastra HdsCodAsociere, "Conectează un browser nou", randul "Cere codul și în
-# rețeaua locală") s-a scos de tot. Din casa se intra direct. Parola din reteaua de acasa (una singura, numai daca o
-# vrea omul) se pune in Setari > Retea > Parola receptorului (Components/HdsParolaLocala.py); aici ghidul spune numai
-# daca e ceruta.
+# The 6 digits code on TV (HdsCodAsociere window, "Connect a new browser", "Request code also on local network" row) has
+# been removed entirely. From home, one enters directly. The password from the home network (only one, only if the user
+# wants it) is set in Settings > Network > Receiver password (Components/HdsParolaLocala.py); here the guide says only if
+# it is required.
 #
-# randul „Actualizarea imaginii pe prima pagină web” (implicit 3 s): la cate secunde cere prima pagina web imaginea
-# ecranului, sau Oprită; aceeasi setare ca lista de langa imagine si /interface-web (plugin.intervalCaptura).
+# "Update image on first web page" row (default 3 s): every how many seconds the first web page requests the screen
+# image, or Off; same setting as the list next to the image and /interface-web (plugin.intervalCaptura).
 #
-# randul „Aplicații de telefon” (pornit din fabrica) tine pornite rutele pentru aplicatiile obisnuite ale receptoarelor
-# Enigma2 (canale, telecomanda, ghid, inregistrari, liste m3u); din casa merg fara parola (cu parola omului bifata la
-# interfata web, cu utilizatorul root si parola lui). Randul de sub el, „Acces din afara casei” (oprit din fabrica),
-# le lasa sa raspunda si din afara retelei locale, numai cu utilizatorul root si parola pentru aplicatii (facuta de
-# receptor, paza fata de internet). Albastru > Alte optiuni > „Parolă nouă pentru aplicații” o schimba.
+# "Phone apps" row (factory-enabled) keeps routes open for common Enigma2 receiver apps (channels, remote, guide,
+# recordings, m3u lists); from home they work without password (with the user's password checked in the web
+# interface, with root user and his password). The row below it, "Access from outside home" (factory-disabled),
+# lets them respond from outside the local network too, only with root user and password for apps (created by the
+# receiver, security against internet). Blue > Other options > "New password for apps" changes it.
 #
-# Parola pentru aplicatii si cheia pentru scripturi sunt facute de receptor (omul nu le scrie); se arata la cerere:
-# Albastru > Alte optiuni > "Arată parola și cheia". Pana atunci randul spune ca nu se arata, fara steluțe sau puncte
-# in locul lor. Si dupa schimbare se arata numai la cerere. Se ascund la iesirea din ecran sau dupa cinci minute.
-# In web la fel: butoanele "Arată" din /settings si /interface-web (POST /api/interface-web-secrets).
+# The password for apps and key for scripts are created by the receiver (the user does not write them); they are shown on request:
+# Blue > Other options > "Show password and key". Until then, the row says they are not shown, without asterisks or dots in
+# their place. Even after changing, they are shown only on request. They are hidden upon exiting the screen or after five
+# minutes. In web, the same: "Show" buttons in /settings and /interface-web (POST /api/interface-web-secrets).
 
 import time
 from enigma import eTimer
@@ -46,11 +46,11 @@ from Components.Sources.StaticText import StaticText
 from Plugins.Extensions.HdsWebControl.plugin import initConfigHdsWebControl, obtineAsociere, adresaWeb
 from Plugins.Extensions.HdsWebControl import aplicatii_web
 
-# cate browsere incap pe ecran; restul se numara ("si inca N")
+# how many browsers fit on the screen; the rest are counted ("and N more")
 _BROWSERE_PE_ECRAN = 5
-# cate aplicatii de telefon conectate se scriu pe randul parolei
+# how many connected phone apps are written on the password row
 _APLICATII_PE_ECRAN = 3
-# in locul parolei si al cheiei, cat nu s-a cerut "Arată parola și cheia" (un text, nu puncte)
+# in place of the password and key, as long as "Show password and key" has not been requested (a text, not dots)
 def _neaaratata():
 	return _("(se arată din Albastru > Alte opțiuni)")
 
@@ -72,14 +72,14 @@ class HdsWebControlSetup(Screen, ConfigListScreen):
 
 	def __init__(self, session):
 		Screen.__init__(self, session)
-		# on_change: la stanga/dreapta pe un rand, ghidul se reface (fara notificator pe setare: acela ramanea legat
-		# de ecranul inchis si cadea la urmatoarea schimbare, vazut in emulator)
+		# on_change: left/right on a row, the guide is rebuilt (without a notifier on the setting: it remained tied to
+		# the closed screen and crashed at the next change, seen in the emulator)
 		ConfigListScreen.__init__(self, [], session=session, on_change=self._actualizeazaGhid)
 		self.setTitle(_("Web interface"))
 		initConfigHdsWebControl()
 
 		self._adresa = adresaWeb()
-		# parola pentru aplicatii si cheia pentru scripturi: ascunse la fiecare deschidere
+		# password for apps and key for scripts: hidden at every opening
 		self._arata = True
 		self._dialogPropriu = 0
 		self._ceasArata = eTimer()
@@ -109,8 +109,8 @@ class HdsWebControlSetup(Screen, ConfigListScreen):
 				"blue": self._alteOptiuni,
 			}, -2)
 
-		# la cate secunde cere prima pagina web imaginea ecranului (Oprită, 1-10 s); se aplica pe loc, fara repornire.
-		# Lipseste numai fara ConfigSelection (Components.config inlocuit in probele de pe PC).
+		# at how many seconds the web homepage requests the screen image (Off, 1-10 s); applies on the spot, without
+		# restart. Missing only without ConfigSelection (Components.config replaced in tests on PC).
 		interval = config.plugins.hdswebcontrol.content.items.get("captura_interval")
 		self._campuri = [config.plugins.hdswebcontrol.activ, config.plugins.hdswebcontrol.port,
 			config.plugins.hdswebcontrol.terminal,
@@ -134,16 +134,16 @@ class HdsWebControlSetup(Screen, ConfigListScreen):
 		getattr(self, "onLayoutFinish", []).append(self._tasteMarite)
 
 	def _tasteMarite(self):
-		"""Textul marit (Marimea textului peste 100 %, Components/HdsMarireText): tastele colorate impart randul dupa
-		textele lor, fiecare pe un rand (la 125 % "Deconecteaza browserele" trecea pe doua randuri). La 100 % nu se
-		schimba nimic."""
+		"""Enlarged text (Text size over 100 %, Components/HdsMarireText): colored keys split the row according
+		to their texts, each on a row (at 125 % "Disconnect browsers" moved to two rows). At 100 % nothing
+		changes."""
 		try:
 			from Components import HdsMarireText as MT
 			if not MT.marit():
 				return
 			if getattr(self, "parsedSkin", None) is None:
-				# forma din skinul HDSatelit (skin.xml): randul tastelor e al cadrului, care il are loc si la textul
-				# marit; impartirea ar muta numai textele, nu si barele colorate ale cadrului
+				# shape from the HDSatelit skin (skin.xml): the key row is of the frame, which has space for it even at enlarged
+				# text; splitting would only move the texts, not the colored bars of the frame
 				return
 			taste = []
 			for k in ("key_red", "key_green", "key_yellow", "key_blue"):
@@ -163,7 +163,7 @@ class HdsWebControlSetup(Screen, ConfigListScreen):
 			return False
 
 	def _actualizeazaGhid(self):
-		"""Textul de sub setari: adresa si daca in casa se cere parola omului (pusa in Parola receptorului)."""
+		"""Text under settings: address and whether the user's password is required at home (set in Receiver password)."""
 		if self._parolaWeb():
 			parola = _("Ai pus parolă pentru interfața web: browserul o cere o dată (o scoți în Setări > Rețea > "
 				"Parola receptorului).")
@@ -177,11 +177,11 @@ class HdsWebControlSetup(Screen, ConfigListScreen):
 			"interfeței.")))
 		self._actualizeazaAplicatii()
 
-	# ------------------------------------------------------------------ aplicatiile de telefon (aplicatii_web.py)
+	# ------------------------------------------------------------------ phone apps (aplicatii_web.py)
 	def _actualizeazaAplicatii(self):
-		"""Eticheta de sub cheia pentru scripturi, dupa randurile „Aplicații de telefon” si „Acces din afara casei”:
-		pornit, ce scrii in aplicatie din casa (numai adresa) si din afara (root si parola pentru aplicatii, facuta acum,
-		prima data) si aplicatiile conectate; oprit, la ce foloseste randul."""
+		"""Label under the key for scripts, after the "Phone apps" and "Access from outside home" rows: on, what
+		you write in the app from home (only address) and from outside (root and password for apps, created now, for
+		the first time) and connected apps; off, what the row is used for."""
 		if not config.plugins.hdswebcontrol.aplicatii.value:
 			self["aplicatii"].setText(_("Aplicațiile obișnuite de telefon pentru receptoare Enigma2 (canale, telecomandă, ghid, "
 				"înregistrări) primesc răspuns după ce pornești rândul de mai sus."))
@@ -193,7 +193,7 @@ class HdsWebControlSetup(Screen, ConfigListScreen):
 			print("[HdsWebControlSetup] parola pentru aplicatii: %s" % eroare)
 			parola, vazute = "?", []
 		if self._parolaWeb():
-			# cu parola omului bifata la interfata web, aplicatiile o cer si acasa (aplicatii_web._poarta)
+			# with the user's password checked at the web interface, apps require it at home too (aplicatii_web._gate)
 			randuri = [_("Aplicații de telefon: și acasă scrii utilizatorul root și parola ta (pusă în Parola "
 				"receptorului).")]
 		else:
@@ -234,7 +234,7 @@ class HdsWebControlSetup(Screen, ConfigListScreen):
 		self._actualizeazaTextJeton()
 
 	def _laAscundere(self):
-		# Alte optiuni si confirmarile sunt ferestre ale acestui ecran. Cele cinci minute continua si acolo.
+		# Other options and confirmations are windows of this screen. The five minutes continue there as well.
 		if not self._dialogPropriu:
 			self._ascundeSecrete()
 
@@ -253,14 +253,14 @@ class HdsWebControlSetup(Screen, ConfigListScreen):
 			self._dialogPropriu = max(0, self._dialogPropriu - 1)
 		return dialog
 
-	# ------------------------------------------------------------------ browserele conectate
+	# ------------------------------------------------------------------ connected browsers
 	def _actualizeazaBrowsere(self):
 		try:
 			lista = obtineAsociere().listaBrowsere()
 		except Exception as eroare:
 			print("[HdsWebControlSetup] lista browserelor: %s" % eroare)
 			lista = []
-		# aceeasi lista pentru browsere si pentru viitoarea aplicatie de telefon (campul `tip`, asociere.py)
+		# the same list for browsers and for the future phone app (`tip` field, asociere.py)
 		self._are_aplicatii = any(b.get("tip") == "aplicatie" for b in lista)
 		if not lista:
 			self["browsere"].setText(_("Niciun browser intrat cu parolă."))
@@ -296,10 +296,10 @@ class HdsWebControlSetup(Screen, ConfigListScreen):
 		print("[HdsWebControlSetup] browsere deconectate: %d" % numar)
 		self._actualizeazaBrowsere()
 
-	# ------------------------------------------------------------------ cheia pentru scripturi
+	# ------------------------------------------------------------------ key for scripts
 	def _actualizeazaTextJeton(self):
-		# cererile scripturilor catre /api/... au nevoie de aceasta cheie
-		# (parametrul token=); afisata aici ca programatorul s-o poata copia. Browserul obisnuit nu are nevoie de ea.
+		# script requests to /api/... need this key (token=
+		# parameter); displayed here so the programmer can copy it. The regular browser does not need it.
 		cheie = config.plugins.hdswebcontrol.token.value
 		self["jeton"].setText(_("Cheie pentru scripturi (doar pentru programatori): %s") % cheie)
 
@@ -331,8 +331,8 @@ class HdsWebControlSetup(Screen, ConfigListScreen):
 	def _regenereazaJeton(self, raspuns=True):
 		if not raspuns:
 			return
-		# aceeasi cheie noua ca in pagina web /interface-web (HdsWebControl/internet_web.py): cheia si toate aparatele
-		# asociate; de la televizor nu ramane niciunul. Cheia nu se scrie in jurnal.
+		# the same new key as in the /interface-web web page (HdsWebControl/internet_web.py): the key and all associated
+		# devices; none remain from the TV. The key is not written in the log.
 		from Plugins.Extensions.HdsWebControl.internet_web import cheieNouaPanou
 		numar = cheieNouaPanou(config, configfile, obtineAsociere())
 		print("[HdsWebControlSetup] cheie noua pentru panoul web; aparate deconectate: %d" % numar)

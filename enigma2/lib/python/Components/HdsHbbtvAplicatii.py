@@ -1,47 +1,47 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Aplicatiile HbbTV din lista imaginii si motivul pentru care o aplicatie nu porneste, se inchide sau nu se arata.
+"""HbbTV applications from the image list and the reason why an application fails to start, closes, or is not shown.
 
-FISIERUL DE DATE (data/hbbtv-aplicatii.json, pe receptor /usr/share/enigma2/hbbtv-aplicatii.json; completarile in
-/etc/enigma2/hbbtv-aplicatii.json, cu aceeasi forma: listele se adauga, profilul il inlocuieste pe cel din imagine).
-O intrare dintr-o lista: {"adresa": "gazda/inceputul caii", "contine": "text" (daca e)}; se potriveste cu adresa din AIT
-fara schema, cu gazda in litere mici (adresa_scurta, gaseste). Listele: compatibilitate, audienta, albastru,
-consimtamant. Fara fisier sau cu el stricat: DATE_IMPLICITE.
+DATA FILE (data/hbbtv-aplicatii.json, on receiver /usr/share/enigma2/hbbtv-aplicatii.json; additions in
+/etc/enigma2/hbbtv-aplicatii.json, with the same format: lists are appended, profile replaces the one in the
+image). A list entry: {"adresa": "host/path_start", "contine": "text" (if any)}; matches the address in AIT
+without schema, with host in lowercase (adresa_scurta, finds). Lists: compatibility, audience, blue,
+consent. Without file or if corrupted: DATE_IMPLICITE.
 
-COMPATIBILITATEA (alege_agent, config_cu_profil): compatibilitate cu aplicatiile din lista "compatibilitate".
-VERSIUNEA NOUA (alege_agent, lista "versiune_noua"): aplicatiile care pornesc filmul numai cand receptorul se declara
-HbbTV/1.5.1 (VERSIUNE_NOUA) primesc agentul receptorului cu acea versiune; celelalte raman pe VERSIUNE_SUSTINUTA din
-Components/HdsHbbtv.py (ADN PLAY trece de la 1.3 in sus pe MediaSource, unde filmul nu merge).
+COMPATIBILITY (alege_agent, config_cu_profil): compatibility with applications in the "compatibility" list. NEW
+VERSION (alege_agent, list "versiune_noua"): applications that start the video only when the receiver declares itself
+HbbTV/1.5.1 (VERSIUNE_NOUA) receive the receiver agent with that version; others remain on VERSIUNE_SUSTINUTA from
+Components/HdsHbbtv.py (ADN PLAY moves from 1.3 upwards on MediaSource, where the video does not work).
 
-TASTA DE PORNIRE (tasta_pornire): aplicatiile din lista "albastru" (sau cu blueButton=true in adresa) se deschid cu
-ALBASTRU, nu cu ROSU: la ROSU-ul omului receptorul le trimite VK_BLUE in locul lui VK_RED (Components/HdsHbbtvPornire).
-Masurat pe receptor: aplicatia porneste, se arata fara nimic pe ecran, nu raspunde la ROSU si deschide primul ecran
-(intrebarea despre cookie-uri) la ALBASTRU.
+START KEY (tasta_pornire): applications in the "blue" list (or with blueButton=true in the address) open with
+BLUE, not RED: at the user's RED, the receiver sends them VK_BLUE instead of VK_RED (Components/HdsHbbtvPornire).
+Measured on receiver: application starts, shows nothing on screen, does not respond to RED and opens the
+first screen (cookie question) at BLUE.
 
-MOTIVUL (motiv): din faptele stiute cand aplicatia nu a pornit, s-a inchis singura sau nu s-a aratat in timp:
-  fara-internet       receptorul nu ajunge pe internet (adresa nu se afla si nici serverele DNS publice nu raspund);
-  adresa-inexistenta  numele gazdei nu mai exista (NXDOMAIN sau fara adresa), cu internetul bun;
-  ceas                certificatul paginii refuzat din cauza ceasului receptorului (ajutorul comun
-                      Components/HdsCeasHttps; textul lui, tradus, e mesajul);
-  certificat-expirat  certificatul paginii a expirat, cu ceasul receptorului bun (il reinnoieste postul; televizoarele
-                      refuza pagina la fel);
-  certificat          certificatul paginii nu e valid din alt motiv (alt nume, emitent necunoscut, inca nevalabil),
-                      cu ceasul receptorului bun;
-  pagina-mutata       pagina din AIT, sau cea spre care o muta pagina, raspunde 404 sau 410;
-  pagina-goala        pagina raspunde 200 fara niciun octet (sau numai spatii);
-  numai-televizoare   adresa e in lista "compatibilitate" si aplicatia nu s-a aratat;
-  audienta            adresa e in audienta, sau titlul paginii spune "Telemetry", si aplicatia nu s-a aratat;
-  albastru            adresa e in albastru (sau are blueButton=true) si aplicatia nu s-a aratat;
-  consimtamant        adresa e in consimtamant si aplicatia nu s-a aratat;
-  criptat             canalul e criptat si nu se vede (verdictul ecranului negru, Components/HdsEcranNegru.py), cand
-                      nu s-a aflat altceva.
-Faptele de pe internet le aduce Cercetare, pe un fir separat (niciodata pe firul enigma2): numele gazdei (DNS), pagina
-din AIT cu acelasi User-Agent (urllib urmeaza redirectarile HTTP), mutarile scrise in pagina (meta refresh,
-location = "..." in pagina sau in cel mult MAX_SCRIPTURI scripturi ale ei) si raspunsul paginii spre care muta. Se
-citesc cel mult MAX_OCTETI pe cerere; nimic nu se ruleaza din ce vine.
+REASON (reason): from known facts when the application failed to start, closed by itself, or was not
+  shown in time: no-internet receiver cannot reach the internet (address is not found and public DNS servers
+  do not respond either); non-existent-address host name no longer exists (NXDOMAIN or no
+  address), with good internet; clock page certificate refused due to receiver clock (common
+                      helper Components/HdsCeasHttps; its translated text
+  is the message); expired-certificate page certificate expired, with good receiver clock (renewed by the station;
+                      TVs refuse the page
+  similarly); certificate page certificate is invalid for another reason (different name, unknown issuer, not
+                      yet valid), with good
+  receiver clock; moved-page page from AIT, or the one the page redirects to, returns
+  404 or 410; empty-page page returns 200 without any bytes (or spaces only);
+  tv-only address is in the "compatibility" list and the application was not
+  shown; audience address is in audience, or page title says "Telemetry", and the application was not
+  shown; blue address is in blue (or has blueButton=true) and the application was not shown;
+  consent address is in consent and the application was not shown;
+  encrypted channel is encrypted and not visible (black screen verdict, Components/HdsEcranNegru.py), when
+                      nothing else was found.
+Internet facts are brought by Research, on a separate thread (never on thread enigma2): host name (DNS), page from AIT with
+the same User-Agent (urllib follows HTTP redirects), moves written in the page (meta refresh, location = "..."
+in the page or in at most MAX_SCRIPTURI of its scripts) and the response of the page to which it moves. At most
+MAX_OCTETI are read per request; nothing is executed from what comes in.
 
-Partea de sus nu importa enigma2: se probeaza pe PC."""
+Upper part does not import enigma2: tested on PC."""
 
 from __future__ import absolute_import
 
@@ -56,16 +56,16 @@ try:
 	from urllib.parse import urljoin, urlsplit
 	from urllib.request import Request, urlopen
 	from urllib.error import HTTPError
-except ImportError:  # Python 2 (numai la probe vechi)
+except ImportError:  # Python 2 (old tests only)
 	from urlparse import urljoin, urlsplit  # noqa: F401
 	from urllib2 import Request, urlopen, HTTPError  # noqa: F401
 
 CALE_DATE = "/usr/share/enigma2/hbbtv-aplicatii.json"
 CALE_OM = "/etc/enigma2/hbbtv-aplicatii.json"
 LISTE = ("compatibilitate", "audienta", "albastru", "consimtamant", "versiune_noua")
-# AS201 (0.8.0, Lanus, SF8008, asistenta 263769, 25.11.2026): launcherul RaiPlay (Rai, Rai Movie de pe DVB-T) nu cere niciun
-# film cand agentul spune HbbTV/1.2.1; cu HbbTV/1.5.1 cere fluxul DASH pe obiectul A/V (proba A/B pe receptorul lui).
-# Redarea acelui flux pe player si restul aplicatiilor Rai: neprobate la om.
+# AS201 (0.8.0, Lanus, SF8008, support 263769, 25.11.2026): RaiPlay launcher (Rai, Rai Movie from DVB-T) does not request any movie
+# when agent says HbbTV/1.2.1; with HbbTV/1.5.1 it requests DASH stream on A/V object (A/B test on his receiver). Playback
+# of that stream on player and other Rai applications: untested on human.
 VERSIUNE_NOUA = (1, 5, 1)
 _VERSIUNE_AGENT = re.compile(r"^HbbTV/[0-9]+\.[0-9]+\.[0-9]+")
 MAX_INTRARI = 500
@@ -83,7 +83,7 @@ DATE_IMPLICITE = {
 	"versiune_noua": [{"adresa": "www.raiplay.it/hbbtv/"}],
 }
 
-# motivele (cheile textelor din Components/HdsHbbtvPornire.TEXTE: "motiv-" + cod)
+# reasons (text keys from Components/HdsHbbtvPornire.TEXTE: "motiv-" + code)
 FARA_INTERNET = "fara-internet"
 INEXISTENTA = "adresa-inexistenta"
 MUTATA = "pagina-mutata"
@@ -97,16 +97,16 @@ CERTIFICAT_EXPIRAT = "certificat-expirat"
 CERTIFICAT = "certificat"
 MOTIVE = (FARA_INTERNET, INEXISTENTA, MUTATA, GOALA, TELEVIZOARE, AUDIENTA, ALBASTRU, CONSIMTAMANT, CRIPTAT,
 	CERTIFICAT_EXPIRAT, CERTIFICAT)
-# tasta trimisa aplicatiei la ROSU-ul omului (tasta_pornire)
+# key sent to the application at the user's RED (tasta_pornire)
 TASTA_ROSU, TASTA_ALBASTRU = "rosu", "albastru"
-# certificatul refuzat din cauza ceasului receptorului: textul il da Components/HdsCeasHttps (cercetare["ceas"])
+# certificate refused due to receiver clock: text given by Components/HdsCeasHttps (research["clock"])
 CEAS = "ceas"
 
-# cum s-a terminat aplicatia (fel), din Components/HdsHbbtvPornire
+# how the application ended (kind), from Components/HdsHbbtvPornire
 NU_A_PORNIT, INCHISA_SINGURA, NEARATATA = "nu-a-pornit", "s-a-inchis-singura", "nu-s-a-aratat"
 
-# prefixul User-Agent-ului navigatorului (WPE WebKit); cercetarea il pune in fata partii HbbTV, ca serverul sa vada
-# aceeasi cerere ca de la navigator
+# browser User-Agent prefix (WPE WebKit); research puts it in front of the HbbTV part, so the server sees the
+# same request as from the browser
 PREFIX_WEBKIT = "Mozilla/5.0 (X11; Linux armv7l) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 Safari/605.1.15"
 TIMP_CERERE_S = 5.0
 TIMP_TOTAL_S = 15.0
@@ -124,10 +124,10 @@ def _jurnal(text):
 	print("[HdsHbbtvAplicatii] %s" % text)
 
 
-# ---------------------------------------------------------------- fisierul de date
+# ---------------------------------------------------------------- data file
 
 def _intrare(x):
-	"""O intrare buna dintr-o lista, sau None: adresa (gazda/cale, fara schema, fara spatii), contine scurt."""
+	"""A good entry from a list, or None: address (host/path, without schema, without spaces), short contains."""
 	if isinstance(x, str):
 		x = {"adresa": x}
 	if not isinstance(x, dict):
@@ -144,7 +144,7 @@ def _intrare(x):
 
 
 def _profil(x):
-	"""Profilul curatat (aceleasi semne ca in HdsHbbtv.agent_hbbtv), sau None daca lipseste ceva."""
+	"""Cleaned profile (same signs as in HdsHbbtv.agent_hbbtv), or None if something is missing."""
 	if not isinstance(x, dict):
 		return None
 	rez = {}
@@ -157,8 +157,8 @@ def _profil(x):
 
 
 def date_curate(brut, peste=None):
-	"""Datele din fisierul imaginii (`brut`) si completarile omului (`peste`), curatate: liste de intrari bune, cel mult
-	MAX_INTRARI fiecare, profilul bun (al completarilor, daca e bun, altfel al imaginii, altfel PROFIL_IMPLICIT)."""
+	"""Data from the image file (`brut`) and user additions (`peste`), cleaned: lists of good entries, at most
+	MAX_INTRARI each, good profile (of additions, if good, otherwise of the image, otherwise PROFIL_IMPLICIT)."""
 	rez = {"profil": dict(PROFIL_IMPLICIT)}
 	for nume in LISTE:
 		rez[nume] = []
@@ -197,8 +197,8 @@ _CACHE = {"cheie": None, "date": None}
 
 
 def citeste_date(cale=CALE_DATE, cale_om=CALE_OM):
-	"""Datele, citite din nou numai cand fisierele s-au schimbat (marimea si ora). Fisierul imaginii lipsa sau stricat:
-	DATE_IMPLICITE (plus completarile omului)."""
+	"""Data, read again only when files have changed (size and time). Image file missing or corrupted:
+	DATE_IMPLICITE (plus user additions)."""
 	cheie = []
 	for c in (cale, cale_om):
 		try:
@@ -217,11 +217,11 @@ def citeste_date(cale=CALE_DATE, cale_om=CALE_OM):
 	return date
 
 
-# ---------------------------------------------------------------- adrese
+# ---------------------------------------------------------------- addresses
 
 def adresa_scurta(url):
-	"""Adresa fara schema, cu gazda in litere mici si fara portul obisnuit: "gazda/cale?interogare" (cu calea "/" cand
-	lipseste). Pentru orice nu e http(s): ""."""
+	"""Address without schema, with lowercase host and without standard port: "host/path?query" (with path "/" when
+	missing). For anything not http(s): ""."""
 	try:
 		p = urlsplit((url or "").strip())
 	except ValueError:
@@ -242,7 +242,7 @@ def adresa_scurta(url):
 
 
 def gaseste(url, lista):
-	"""Prima intrare din `lista` care se potriveste cu adresa (inceputul si, daca e, textul cerut), sau None."""
+	"""First entry from `lista` matching the address (beginning and, if present, requested text), or None."""
 	a = adresa_scurta(url)
 	if not a:
 		return None
@@ -265,33 +265,33 @@ def gazda(url):
 def _agent_hbbtv():
 	try:
 		from Components import HdsHbbtv as H
-	except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+	except ImportError:  # on PC, in tests, Components is actually the module folder.
 		import HdsHbbtv as H
 	return H.agent_hbbtv
 
 
 def agent_profil(profil):
-	"""Partea HbbTV a User-Agent-ului pentru profil (fara capabilitati)."""
+	"""HbbTV part of User-Agent for profile (without capabilities)."""
 	p = _profil(profil) or dict(PROFIL_IMPLICIT)
 	return _agent_hbbtv()(p["producator"], p["model"], p["versiune"], placa=p["placa"], familie=p["familie"])
 
 
 def tasta_pornire(url, date):
-	"""TASTA_ALBASTRU pentru aplicatiile care se deschid cu ALBASTRU (lista "albastru" sau blueButton=true in adresa),
-	altfel TASTA_ROSU."""
+	"""TASTA_ALBASTRU for applications that open with BLUE (list "blue" or blueButton=true in address), otherwise
+	TASTA_ROSU."""
 	if gaseste(url, (date or {}).get("albastru")) or "bluebutton=true" in adresa_scurta(url).lower():
 		return TASTA_ALBASTRU
 	return TASTA_ROSU
 
 
 def cu_versiune(agent, versiune=VERSIUNE_NOUA):
-	"""Partea HbbTV a User-Agent-ului cu alta versiune declarata ("HbbTV/1.2.1 (...)" -> "HbbTV/1.5.1 (...)")."""
+	"""HbbTV part of User-Agent with another declared version ("HbbTV/1.2.1 (...)" -> "HbbTV/1.5.1 (...)")."""
 	return _VERSIUNE_AGENT.sub("HbbTV/%d.%d.%d" % tuple(versiune), agent or "", count=1)
 
 
 def alege_agent(url, agent_receptor, date):
-	"""(partea HbbTV a User-Agent-ului, profilul sau None) pentru aplicatia de la `url`: compatibilitate cu aplicatiile
-	din lista; cu adresa in "versiune_noua", versiunea declarata e VERSIUNE_NOUA."""
+	"""(the HbbTV part of the User-Agent, the profile or None) for the application at `url`: compatibility with applications in
+	the list; with address in "versiune_noua", the declared version is VERSIUNE_NOUA."""
 	noua = gaseste(url, (date or {}).get("versiune_noua")) is not None
 	if gaseste(url, (date or {}).get("compatibilitate")) is None:
 		return (cu_versiune(agent_receptor) if noua else agent_receptor), None
@@ -301,7 +301,7 @@ def alege_agent(url, agent_receptor, date):
 
 
 def config_cu_profil(config, profil):
-	"""Configuration/LocalSystem (Components/HdsHbbtvPornire.config_hbbtv) cu valorile profilului."""
+	"""Configuration/LocalSystem (Components/HdsHbbtvPornire.config_hbbtv) with profile values."""
 	c = dict(config or {})
 	if profil:
 		c.update({"vendorName": profil.get("producator", ""), "modelName": profil.get("model", ""),
@@ -310,10 +310,10 @@ def config_cu_profil(config, profil):
 	return c
 
 
-# ---------------------------------------------------------------- motivul (partea curata)
+# ---------------------------------------------------------------- reason (clean part)
 
 def _pagina_rea(cercetare):
-	"""MUTATA / GOALA din raspunsurile paginii si ale mutarilor ei, sau None."""
+	"""MOVED / EMPTY from page and its redirect responses, or None."""
 	for p in (cercetare or {}).get("pagini") or ():
 		cod = p.get("cod")
 		if cod in COD_MUTATA:
@@ -324,9 +324,9 @@ def _pagina_rea(cercetare):
 
 
 def motiv(fel, url, cercetare=None, date=None, criptat=False):
-	"""Motivul (unul din MOTIVE) sau None. fel: NU_A_PORNIT (prima pagina nu a venit), INCHISA_SINGURA (s-a inchis
-	singura inainte sa se arate), NEARATATA (pornita, dar fara show() in timp). cercetare: rezultatul Cercetare (None
-	cat nu s-a terminat); date: citeste_date(); criptat: canalul e criptat si nu se vede."""
+	"""Reason (one of REASONS) or None. type: NU_A_PORNIT (first page did not arrive), INCHISA_SINGURA (closed
+	itself before showing), NOT_SHOWN (started, but without show() in time). research: Research result (None while
+	not finished); data: citeste_date(); encrypted: channel is encrypted and not visible."""
 	c = cercetare or {}
 	date = date or {}
 	if c.get("internet") is False:
@@ -355,7 +355,7 @@ def motiv(fel, url, cercetare=None, date=None, criptat=False):
 	return None
 
 
-# ---------------------------------------------------------------- cercetarea (pe firul ei)
+# ---------------------------------------------------------------- research (on its thread)
 
 def _text(date):
 	for cod in ("utf-8", "latin-1"):
@@ -371,8 +371,8 @@ def _fara_comentarii(text):
 
 
 def mutari_in_pagina(html, baza):
-	"""Adresele spre care o muta pagina, scrise direct: meta refresh, apoi location = / location.href = /
-	location.replace("...") in afara randurilor de comentariu. Cel mult MAX_MUTARI, numai http(s)."""
+	"""Addresses to which the page moves it, written directly: meta refresh, then location = / location.href
+	= / location.replace("...") outside comment lines. At most MAX_MUTARI, only http(s)."""
 	rez = []
 	m = re.search(r"<meta[^>]*http-equiv\s*=\s*['\"]refresh['\"][^>]*content\s*=\s*['\"][^'\"]*url\s*=\s*([^'\"]+)['\"]",
 		html, re.I)
@@ -410,7 +410,7 @@ def _titlu(html):
 
 
 def proba_internet(tinte=INTERNET_TINTE, limita=2.0):
-	"""True daca macar o conectare TCP spre serverele DNS publice reuseste (ca Components/HdsStareRetea)."""
+	"""True if at least one TCP connection to public DNS servers succeeds (like Components/HdsStareRetea)."""
 	for g, port in tinte:
 		try:
 			s = socket.create_connection((g, port), limita)
@@ -422,9 +422,9 @@ def proba_internet(tinte=INTERNET_TINTE, limita=2.0):
 
 
 class Cercetare(object):
-	"""Faptele de pe internet pentru adresa aplicatiei, adunate pe un fir separat. gata() spune daca s-a terminat,
-	rezultat() da dictionarul: {"dns": "ok" | "inexistent" | "eroare", "internet": True | False | None,
-	"pagini": [{"url", "cod", "octeti", "gol"}], "titlu"}. Functiile de retea se pot da (probele de pe PC)."""
+	"""Internet facts for application address, gathered on a separate thread. ready() tells if finished, result()
+	gives dictionary: {"dns": "ok" | "non-existent" | "error", "internet": True | False | None,
+	"pages": [{"url", "code", "bytes", "empty"}], "title"}. Network functions can be provided (PC tests)."""
 
 	def __init__(self, url, agent, rezolva=None, deschide=None, internet=None, porneste=True, ceas=None):
 		self.url, self.agent = url, agent
@@ -446,7 +446,7 @@ class Cercetare(object):
 		return self._rez if self._gata.is_set() else None
 
 	def _deschide_urllib(self, url, maxim):
-		"""(cod, octeti cititi, adresa finala); cod = codul HTTP sau numele erorii."""
+		"""(code, read bytes, final address); code = HTTP code or error name."""
 		cerere = Request(url, headers={"User-Agent": self.agent, "Accept": "*/*"})
 		try:
 			import ssl
@@ -466,15 +466,15 @@ class Cercetare(object):
 			return e.__class__.__name__, b"", url
 
 	def _ceasul(self, eroare):
-		"""Certificatul refuzat din cauza ceasului receptorului (ajutorul comun Components/HdsCeasHttps): textul lui, deja
-		tradus, ramane in rezultat ("ceas") si devine motivul. Refuzat cu ceasul bun: felul lui ("expirat", "alt",
-		"nu_inca", "necunoscut") ramane in rezultat ("certificat"), motivul certificat-expirat sau certificat."""
+		"""Certificate refused due to receiver clock (common help Components/HdsCeasHttps): its text, already translated, remains
+		in the result ("clock") and becomes the reason. Refused with correct clock: its type ("expired", "other",
+		"nu_inca", "unknown") remains in the result ("certificate"), reason certificate-expired or certificate."""
 		if self._rez.get("ceas") or self._rez.get("certificat"):
 			return
 		try:
 			try:
 				from Components import HdsCeasHttps
-			except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+			except ImportError:  # on PC, in tests, Components is actually the module folder.
 				import HdsCeasHttps
 			text = HdsCeasHttps.mesaj(eroare)
 			fel = None if text else HdsCeasHttps.felCertificat(eroare)
@@ -521,7 +521,7 @@ class Cercetare(object):
 		if self._rez["dns"] != "ok":
 			self._rez["internet"] = bool(self._internet())
 			if self._rez["internet"] is False:
-				self._rez["dns"] = "eroare"     # fara internet nu se stie daca numele exista
+				self._rez["dns"] = "eroare"     # without internet it is not known if the name exists
 			return
 		p, date, final = self._pagina(self.url)
 		if not isinstance(p["cod"], int):
@@ -552,7 +552,7 @@ class Cercetare(object):
 
 
 def rand_jurnal(fel, url, cod, cercetare=None):
-	"""Un rand pentru jurnalul erorilor navigatorului: felul, motivul, gazda si codurile HTTP (fara calea paginii)."""
+	"""A line for browser error log: kind, reason, host and HTTP codes (without page path)."""
 	c = cercetare or {}
 	coduri = ",".join(str(p.get("cod")) + ("/gol" if p.get("gol") else "") for p in c.get("pagini") or ())
 	return "%s hbbtv fel=%s motiv=%s gazda=%s dns=%s internet=%s pagini=%s%s" % (time.strftime("%Y-%m-%d %H:%M:%S"),

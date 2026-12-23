@@ -2,23 +2,23 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsspectru.cpp: nivelul sunetului pe 32 de benzi, din cadrele comprimate (vezi hdsspectru.h).
+ * hdsspectru.cpp: 32-band sound level, from compressed frames (see hdsspectru.h).
  *
- * Ce se citeste din fiecare format (numai pana unde apare nivelul; restul cadrului se lasa):
- * - AAC (ADTS, LATM/LOAS; LC si HE-AAC): elementele SCE / CPE / LFE ale blocului, cu sectiunile, factorii de scala,
- *   impulsurile, TNS si liniile spectrale (cartile Huffman 1-11). Liniile se aduc la marimea lor adevarata
- *   (|q|^(4/3) * 2^((sf-100)/4)), cu stereo M/S, stereo de intensitate, zgomotul PNS si filtrul TNS, ca in decodor;
- *   nu se face transformarea inversa, deci nu apar esantioane. Energia liniilor se aduna pe benzile de fs/64. La
- *   HE-AAC benzile de peste miez vin din anvelopa SBR a primului element audio.
- * - AC-3 si E-AC-3: toate blocurile cadrului; mantisele se citesc (lungimea lor iese din alocarea bitilor, calculata ca
- *   in decodor), deci liniile au marimea adevarata (mantisa * 2^-exponent), cu cuplajul, rematricea si extensia
- *   spectrala E-AC-3. Pe cadru, pe fiecare banda, blocul cel mai tare.
- * - DTS: factorii de scala ai celor 32 de subbenzi ale nucleului (primul subcadru).
- * - PCM SMPTE 302M: esantioanele, cu o transformare Fourier de 128 de puncte pe cel mult 16 ferestre din pachet.
+ * What is read from each format (only up to where the level appears; the rest of the frame is left):
+ * - AAC (ADTS, LATM/LOAS; LC and HE-AAC): SCE / CPE / LFE elements of the block, with sections, scale factors,
+ *   pulses, TNS and spectral lines (Huffman books 1-11). Lines are brought to their true size (|q|^(4/3) *
+ *   2^((sf-100)/4)), with M/S stereo, intensity stereo, PNS noise and TNS filter, as in the decoder; inverse
+ *   transformation is not performed, so no samples appear. Line energy is accumulated on fs/64 bands. For HE-AAC,
+ *   bands above the core come from the SBR envelope of the first audio element.
+ * - AC-3 and E-AC-3: all blocks of the frame; mantissas are read (their length results from bit allocation, calculated as
+ *   in the decoder), so lines have their true size (mantissa * 2^-exponent), with coupling, rematrixing and E-AC-3
+ *   spectral extension. Per frame, on each band, the loudest block.
+ * - DTS: scale factors of the 32 subbands of the core (first subframe).
+ * - PCM SMPTE 302M: samples, with a 128-point Fourier transform on at most 16 windows in the packet.
  *
- * Nivelul unei benzi, in dB fata de semnalul plin, se aduce pe scara factorilor de scala MPEG Layer II (indicele 0..62,
- * 2 dB pe treapta), cu o constanta pe format, masurata pe aceeasi muzica codata in fiecare format. Centrul intra in
- * amandoua partile la jumatate de putere, spatele la fel; LFE nu intra.
+ * The level of a band, in dB relative to full scale, is brought to the MPEG Layer II scale factor scale (index 0..62,
+ * 2 dB per step), with a format constant, measured on the same music encoded in each format. Center enters
+ * both parts at half power, surrounds the same; LFE does not enter.
  */
 
 #include <lib/dvb/hdsspectru.h>
@@ -31,21 +31,21 @@
 namespace hdsspectru
 {
 
-/* ---------------------------------------------------------------- constante */
+/* ---------------------------------------------------------------- constants */
 
-static const uint32_t CADRU_MAX = 65540;        /* cel mai mare cadru primit (PES 302M: 4 + 65535) */
-static const int CAPAT = 8;                     /* zerouri dupa cadru, pentru citirile de 4 octeti */
+static const uint32_t CADRU_MAX = 65540;        /* largest received frame (PES 302M: 4 + 65535) */
+static const int CAPAT = 8;                     /* zeros after the frame, for 4-byte reads */
 
-/* dB fata de semnalul plin = 10*log10(energie) + constanta formatului */
+/* dB relative to full signal = 10*log10(energy) + format constant */
 static const double CALIB_AAC = -143.8;
-/* energia benzilor SBR (anvelopa, in domeniul QMF) adusa la scara liniilor AAC: +26,3 dB, masurat pe muzica HE-AAC fata
-   de sunetul decodat (benzile SBR la acelasi nivel ca miezul) */
+/* SBR band energy (envelope, in QMF domain) scaled to AAC lines: +26.3 dB, measured on HE-AAC music relative to
+   decoded sound (SBR bands at the same level as the core) */
 static const double CALIB_SBR = 427.0;
 static const double CALIB_AC3 = 8.9;
 static const double CALIB_DTS = -118.2;
 static const double CALIB_PCM = -26.8;
 
-/* ---------------------------------------------------------------- citirea bitilor */
+/* ---------------------------------------------------------------- bit reading */
 
 struct Biti
 {
@@ -61,7 +61,7 @@ struct Biti
 		sf = octeti * 8;
 		rau = false;
 	}
-	/* urmatorii n biti (1..25), fara sa inainteze; dupa capat: zero */
+	/* next n bits (1..25), without advancing; past the end: zero */
 	uint32_t priveste(int n) const
 	{
 		if (poz >= sf)
@@ -97,7 +97,7 @@ struct Biti
 	{
 		return ia(1) != 0;
 	}
-	/* alinierea la octet, fata de pozitia `fata` */
+	/* byte alignment, relative to `fata` position */
 	void aliniaza(uint32_t fata = 0)
 	{
 		uint32_t r = (poz - fata) & 7;
@@ -110,13 +110,13 @@ struct Biti
 	}
 };
 
-/* ---------------------------------------------------------------- coduri Huffman */
+/* ---------------------------------------------------------------- Huffman codes */
 
 struct IntrareVlc
 {
-	int16_t val;        /* simbolul sau, in primul nivel, inceputul subtabelului */
-	uint8_t lung;       /* lungimea codului (in subtabel: bitii de dupa primul nivel); 0 = nu e simbol */
-	uint8_t sub;        /* bitii subtabelului (numai in primul nivel) */
+	int16_t val;        /* its symbol, in the first level, start of the subtables */
+	uint8_t lung;       /* code length (in subtable: bits after the first level); 0 = not a symbol */
+	uint8_t sub;        /* subtable bits (only in the first level) */
 };
 
 struct Vlc
@@ -127,8 +127,8 @@ struct Vlc
 	bool bun;
 };
 
-/* Tabelul de decodare pe doua niveluri. Refuza (bun = false) un cod care nu e prefix complet: fiecare intrare trebuie
-   acoperita exact o data. */
+/* Two-level decoding table. Rejects (valid = false) a code that is not a full prefix: each entry must be
+   covered exactly once. */
 static void construiesteVlc(Vlc &v, int n, const uint32_t *coduri, const uint8_t *lungimi)
 {
 	v.bun = false;
@@ -249,9 +249,9 @@ static inline int decodeaza(Biti &b, const Vlc &v)
 	return 0;
 }
 
-/* ---------------------------------------------------------------- tabelele facute o data */
+/* ---------------------------------------------------------------- tables made once */
 
-static const int PUTERE_MAX = 8208;             /* 8191 (cartea 11) + 15 (un impuls) + 2 */
+static const int PUTERE_MAX = 8208;             /* 8191 (book 11) + 15 (one pulse) + 2 */
 
 struct Tabele
 {
@@ -259,8 +259,8 @@ struct Tabele
 	Vlc sf;
 	float putere43[PUTERE_MAX];
 	float castig[256];          /* 2^((i-100)/4) */
-	uint8_t invers[256];        /* bitii octetului in ordine inversa (302M) */
-	float fereastra[128];       /* Hann, pentru PCM */
+	uint8_t invers[256];        /* byte bits in reverse order (302M) */
+	float fereastra[128];       /* Hann, for PCM */
 	float cosT[64], sinT[64];
 	bool bun;
 
@@ -304,22 +304,22 @@ static const Tabele &tabele()
 	return t;
 }
 
-/* ---------------------------------------------------------------- energia pe benzi */
+/* ---------------------------------------------------------------- band energy */
 
 enum { STANGA = 0, DREAPTA = 1, CENTRU = 2, AMBELE = 3 };
 
-/* Energia unui cadru pe benzile de fs/64, pe doua parti (stanga, dreapta) */
+/* Frame energy on fs/64 bands, on two parts (left, right) */
 struct Acum
 {
 	double e[2][BENZI];
-	int sce, cpe;               /* elementele / canalele audio intalnite (fara LFE) */
+	int sce, cpe;               /* audio elements / channels encountered (excluding LFE) */
 
 	void goleste()
 	{
 		memset(e, 0, sizeof(e));
 		sce = cpe = 0;
 	}
-	/* energia liniei k din `linii` (care acopera 0..fs/2) */
+	/* energy of line k from `linii` (which covers 0..fs/2) */
 	inline void adauga(int parte, int k, int linii, double en)
 	{
 		int b = (int)(((long)k * BENZI) / linii);
@@ -340,7 +340,7 @@ struct Acum
 	}
 };
 
-/* energie -> indicele factorului de scala MPEG (dB = 6,02 - 2,0069 * indice) */
+/* energy -> MPEG scale factor index (dB = 6.02 - 2.0069 * index) */
 static void spreIndici(const Acum &a, double calib, uint8_t niv[2][BENZI])
 {
 	for (int p = 0; p < 2; p++)
@@ -354,8 +354,8 @@ static void spreIndici(const Acum &a, double calib, uint8_t niv[2][BENZI])
 			}
 			if (!std::isfinite(en))
 			{
-				/* un cadru stricat (intensitate AAC uriasa, TNS de ordin mare) poate duce energia peste double: banda
-				   la maxim, fara conversia inf -> int (comportare nedefinita) */
+				/* a corrupted frame (huge AAC intensity, high order TNS) can push energy above double: band at
+				   maximum, without inf -> int conversion (undefined behavior) */
 				niv[p][b] = 0;
 				continue;
 			}
@@ -370,19 +370,19 @@ static void spreIndici(const Acum &a, double calib, uint8_t niv[2][BENZI])
 		}
 }
 
-/* ---------------------------------------------------------------- SBR (HE-AAC): benzile de sus */
+/* ---------------------------------------------------------------- SBR (HE-AAC): high bands */
 
-/* Miezul AAC al unui flux HE-AAC acopera numai partea de jos a sunetului; partea de sus o reface decodorul din datele
-   SBR (ISO/IEC 14496-3, 4.6.18). Aici se citesc antetul SBR (din el ies benzile SBR, in subbenzile QMF de fs/128) si
-   anvelopa fiecarui canal: energia fiecarei benzi SBR in fiecare perioada de timp (1,5 sau 3 dB pe treapta), adica
-   exact energia pe care o va avea partea de sus dupa refacere. Zgomotul si armonicile se citesc numai ca sa se treaca
-   peste ele. Anvelopele se leaga de la un cadru la altul (diferente in timp), deci starea se tine intre cadre. */
+/* The AAC core of an HE-AAC stream covers only the lower part of the sound; the upper part is reconstructed by the
+   decoder from SBR data (ISO/IEC 14496-3, 4.6.18). Here the SBR header is read (yielding SBR bands, in fs/128 QMF
+   subbands) and the envelope of each channel: the energy of each SBR band in each time period (1.5 or 3 dB per step),
+   i.e., exactly the energy the upper part will have after reconstruction. Noise and harmonics are read only to be skipped
+   over. Envelopes are linked from one frame to another (time differences), so state is kept between frames. */
 
 enum { SBR_FIXFIX = 0, SBR_FIXVAR = 1, SBR_VARFIX = 2, SBR_VARVAR = 3 };
 enum { SBR_T_ENV_15 = 0, SBR_F_ENV_15, SBR_T_BAL_15, SBR_F_BAL_15, SBR_T_ENV_30, SBR_F_ENV_30, SBR_T_BAL_30,
 	SBR_F_BAL_30, SBR_T_ZGOMOT_30, SBR_T_ZGOMOT_BAL_30 };
 
-/* deplasarea benzii de start dupa esantionarea SBR: 16; 22,05; 24; 32; 44,1-64; peste 64 kHz */
+/* start band shift after SBR sampling: 16; 22.05; 24; 32; 44.1-64; above 64 kHz */
 static const int8_t SBR_START[6][16] = {
 	{ -8, -7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7 },
 	{ -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 9, 11, 13 },
@@ -420,10 +420,10 @@ static const TabeleSbr &tabeleSbr()
 struct CanalSbr
 {
 	int numEnv, numNoise, ampRes;
-	int freqRes[SBR_ENV_MAX + 2];       /* [0]: ultima a cadrului de dinainte */
+	int freqRes[SBR_ENV_MAX + 2];       /* [0]: last of the previous frame */
 	int tEnv[SBR_ENV_MAX + 2];
 	int dfEnv[SBR_ENV_MAX + 1], dfNoise[3];
-	int envQ[SBR_ENV_MAX + 2][SBR_BENZI_MAX + 1];   /* [0]: ultima anvelopa a cadrului de dinainte */
+	int envQ[SBR_ENV_MAX + 2][SBR_BENZI_MAX + 1];   /* [0]: last envelope of the previous frame */
 	int noiseQ[3][6];
 };
 
@@ -434,8 +434,8 @@ public:
 	int fs;
 	int n[2], nq;
 	int fHigh[65], fLow[33];
-	double e[2][BENZI];         /* energia benzilor de sus in cadrul de acum, pe benzile iesirii (fs/64) */
-	int canale;                 /* 1 (dupa un SCE) sau 2 (dupa un CPE); 0: nimic in cadrul de acum */
+	double e[2][BENZI];         /* energy of upper bands in current frame, on output bands (fs/64) */
+	int canale;                 /* 1 (after an SCE) or 2 (after a CPE); 0: nothing in current frame */
 
 	Sbr()
 	{
@@ -451,7 +451,7 @@ public:
 		canale = 0;
 		startFreq = stopFreq = xover = freqScale = alterScale = noiseBands = -1;
 	}
-	/* extensia SBR a elementului dinainte (SCE: 1 canal, CPE: 2); b e pozitionat dupa tipul extensiei */
+	/* SBR extension of the previous element (SCE: 1 channel, CPE: 2); b is positioned after extension type */
 	bool citeste(Biti &b, bool crc, int canaleElement, int fsIesire, bool l960);
 
 private:
@@ -501,7 +501,7 @@ bool Sbr::antet(Biti &b)
 	return true;
 }
 
-/* latimile a `n` benzi logaritmice intre start si stop (ca in standard, in float) */
+/* widths of `n` logarithmic bands between start and stop (as in standard, in float) */
 static void benziLog(int16_t *latimi, int start, int stop, int n)
 {
 	float baza = powf((float)stop / start, 1.0f / n);
@@ -532,7 +532,7 @@ static void sorteaza(int16_t *v, int n)
 	}
 }
 
-/* tabelul master si tabelele de frecvente (4.6.18.3.2); false la valori din afara standardului */
+/* master table and frequency tables (4.6.18.3.2); false for out-of-standard values */
 bool Sbr::faTabele()
 {
 	int idx;
@@ -858,13 +858,13 @@ bool Sbr::zgomot(Biti &b, CanalSbr &c, int canal)
 	return true;
 }
 
-/* 2^(q/2) pentru anvelopa la 1,5 dB (ampRes 0), 2^q la 3 dB */
+/* 2^(q/2) for 1.5 dB envelope (ampRes 0), 2^q for 3 dB */
 static inline double putereSbr(int q, int ampRes)
 {
 	return ampRes ? ldexp(1.0, q) : ldexp(1.0, q >> 1) * ((q & 1) ? M_SQRT2 : 1.0);
 }
 
-/* energia pe benzile iesirii: E pe fiecare subbanda QMF a benzii SBR, cu ponderea timpului fiecarei anvelope */
+/* output band energy: E on each QMF subband of the SBR band, weighted by the time of each envelope */
 void Sbr::energie()
 {
 	memset(e, 0, sizeof(e));
@@ -929,7 +929,7 @@ bool Sbr::citeste(Biti &b, bool crc, int canaleElement, int fsIesire, bool l960)
 			c.dfEnv[i] = b.ia(1);
 		for (int i = 0; i < c.numNoise; i++)
 			c.dfNoise[i] = b.ia(1);
-		b.sari(2 * nq);                                 /* filtrarea inversa */
+		b.sari(2 * nq);                                 /* inverse filtering */
 		if (!anvelopa(b, c, 0))
 			return false;
 	}
@@ -942,7 +942,7 @@ bool Sbr::citeste(Biti &b, bool crc, int canaleElement, int fsIesire, bool l960)
 		{
 			if (!grila(b, ch[0]))
 				return false;
-			/* grila celui de-al doilea canal e a primului; din cadrul de dinainte raman frecventa si anvelopa lui */
+			/* second channel grid is the first one's; previous frame's frequency and envelope remain */
 			ch[1].freqRes[0] = ch[1].freqRes[ch[1].numEnv];
 			for (int i = 1; i <= SBR_ENV_MAX; i++)
 				ch[1].freqRes[i] = ch[0].freqRes[i];
@@ -993,7 +993,7 @@ static const uint8_t TNS_MAX_SCURT[13] = { 9, 9, 10, 14, 14, 14, 14, 14, 14, 14,
 static const int TNS_ORDIN_MAX = 20;
 static const int SFB_MAX = 52;
 
-/* indicele esantionarii pentru o frecventa data explicit (ISO/IEC 14496-3, tabelul 4.82) */
+/* sampling index for an explicitly given frequency (ISO/IEC 14496-3, table 4.82) */
 static int indiceFrecventa(int fs)
 {
 	static const int praguri[12] = { 92017, 75132, 55426, 46009, 37566, 27713, 23004, 18783, 13856, 11502, 9391, 0 };
@@ -1006,12 +1006,12 @@ static int indiceFrecventa(int fs)
 struct ConfigAac
 {
 	bool bun;
-	int aot;            /* tipul obiectului nucleului */
-	int idx;            /* indicele esantionarii nucleului, 0..12 */
+	int aot;            /* core object type */
+	int idx;            /* core sampling index, 0..12 */
 	int fs;
-	int fsIesire;       /* cu SBR semnalat: al sunetului auzit */
+	int fsIesire;       /* with signaled SBR: of the heard sound */
 	int canale;         /* channel_configuration */
-	bool l960;          /* ferestre de 960 de linii */
+	bool l960;          /* 960-line windows */
 	bool sbr, ps;
 };
 
@@ -1054,7 +1054,7 @@ static int tipObiect(Biti &b)
 	return t;
 }
 
-/* program_config_element: se citeste numai ca sa se treaca peste el */
+/* program_config_element: read only to be skipped over */
 static bool pce(Biti &b, uint32_t fata)
 {
 	b.ia(4);
@@ -1074,7 +1074,7 @@ static bool pce(Biti &b, uint32_t fata)
 	return !b.rau;
 }
 
-/* AudioSpecificConfig. lungime: bitii configuratiei cand se stiu (LATM cu audioMuxVersion 1), altfel -1. */
+/* AudioSpecificConfig. length: configuration bits when known (LATM with audioMuxVersion 1), otherwise -1. */
 static bool configuratie(Biti &b, ConfigAac &c, int lungime)
 {
 	uint32_t start = b.poz;
@@ -1118,7 +1118,7 @@ static bool configuratie(Biti &b, ConfigAac &c, int lungime)
 	}
 	else
 		return false;
-	/* semnalarea SBR la coada (compatibila), numai cand se stie lungimea */
+	/* trailing SBR signaling (compatible), only when length is known */
 	if (lungime > 0 && !c.sbr)
 	{
 		int folosit = (int)(b.poz - start);
@@ -1158,10 +1158,10 @@ public:
 	bool sbrGasit;
 	int canaleVazute;
 	bool lfeVazut;
-	Sbr sbr;                /* benzile de sus ale primului element audio (HE-AAC) */
-	double sbrPondere;      /* cat din energia SBR intra in fiecare parte (0,5 la centrul unui flux multicanal) */
-	/* textul radio (CititorDse): elementele se citesc numai ca sa se treaca peste ele (fara cuantizare, TNS, energie,
-	   SBR), iar octetii DSE se adauga in dseTampon */
+	Sbr sbr;                /* high bands of the first audio element (HE-AAC) */
+	double sbrPondere;      /* how much of SBR energy goes into each part (0.5 at the center of a multichannel stream) */
+	/* radio text (CititorDse): elements are read only to skip them (no quantization, TNS, energy, SBR),
+	   and DSE bytes are added to dseTampon */
 	bool numaiElemente;
 	uint8_t *dseTampon;
 	uint32_t dseLung, dseMax;
@@ -1245,7 +1245,7 @@ bool Aac::icsInfo(Biti &b, IcsInfo &x)
 		x.nrBenzi = cfg.l960 ? hdsAacNrBenzi960[idx] : hdsAacNrBenzi1024[idx];
 		x.linii = cfg.l960 ? 960 : 1024;
 		x.tnsMax = TNS_MAX_LUNG[idx];
-		/* predictia (Main, LTP) schimba liniile in resturi: fara ea nivelul ar fi gresit, deci cadrul se lasa */
+		/* prediction (Main, LTP) changes lines into residuals: without it the level would be wrong, so the frame is left */
 		if (b.ia1())
 			return false;
 	}
@@ -1357,7 +1357,7 @@ bool Aac::tns(Biti &b, CanalAac &c)
 					v -= 1 << biti;
 				parcor[i] = (float)sin(v / (v >= 0 ? iq : iqm));
 			}
-			/* din coeficientii de reflexie in cei ai filtrului (recurenta Levinson) */
+			/* from reflection coefficients to filter coefficients (Levinson recursion) */
 			float *lpc = c.tnsLpc[w][f];
 			float tmp[TNS_ORDIN_MAX];
 			for (int m = 0; m < ordin; m++)
@@ -1493,7 +1493,7 @@ bool Aac::ics(Biti &b, CanalAac &c, bool comun)
 	c.areTns = false;
 	if (b.ia1() && !tns(b, c))
 		return false;
-	if (b.ia1())            /* controlul castigului: numai profilul SSR */
+	if (b.ia1())            /* gain control: SSR profile only */
 		return false;
 	if (!spectral(b, c))
 		return false;
@@ -1585,9 +1585,9 @@ void Aac::aplicaTns(CanalAac &c)
 	}
 }
 
-/* Energia liniilor unui canal (si a benzilor de zgomot PNS) spre partea data. Fereastra scurta: suma pe cele 8
-   ferestre inmultita cu 8 (liniile ferestrei scurte au, pentru acelasi semnal, a opta parte din energia celor
-   lungi). */
+/* Channel line energy (and PNS noise bands) toward the given side. Short window: sum over the 8 windows
+   multiplied by 8 (short window lines have, for the same signal, one-eighth the energy of long
+   ones). */
 void Aac::energie(const CanalAac &c, int parte, Acum &a)
 {
 	const IcsInfo &x = c.ics;
@@ -1624,13 +1624,13 @@ void Aac::energie(const CanalAac &c, int parte, Acum &a)
 	}
 }
 
-/* raw_data_block: elementele pana la END. CCE sau un element necunoscut opreste citirea, cu ce s-a strans pana
-   atunci. */
+/* raw_data_block: elements up to END. CCE or an unknown element stops reading, with what has been gathered up to that
+   point. */
 bool Aac::bloc(Biti &b, Acum &a)
 {
 	uint32_t fata = 0;
 	int sce = 0, cpe = 0;
-	int ultimul = 0;            /* canalele ultimului element audio (1 SCE, 2 CPE), pentru extensia SBR de dupa el */
+	int ultimul = 0;            /* channels of the last audio element (1 SCE, 2 CPE), for the SBR extension after it */
 	bool sbrCitit = false;
 	sbr.canale = 0;
 	Acum centru;
@@ -1711,7 +1711,7 @@ bool Aac::bloc(Biti &b, Acum &a)
 						int cb0 = can[0].cb[g][s], cb1 = can[1].cb[g][s];
 						if (cb1 == 14 || cb1 == 15)
 						{
-							/* stereo de intensitate: dreapta = stanga * 2^(-is/4), cu semn */
+							/* intensity stereo: right = left * 2^(-is/4), with sign */
 							int is = can[1].sf[g][s];
 							if (is > 400)
 								is = 400;
@@ -1747,7 +1747,7 @@ bool Aac::bloc(Biti &b, Acum &a)
 			}
 			else
 			{
-				/* al doilea element stereo (spatele): la jumatate de putere */
+				/* second stereo element (surround): at half power */
 				Acum spate;
 				spate.goleste();
 				energie(can[0], STANGA, spate);
@@ -1771,7 +1771,7 @@ bool Aac::bloc(Biti &b, Acum &a)
 				b.aliniaza(fata);
 			if (dseTampon && n > 0 && b.ramase() >= 8u * n)
 			{
-				/* textul radio (UECP) al postului, cand il pune aici: octetii in ordinea lor */
+				/* station radio text (UECP), when placed here: bytes in their order */
 				for (int k = 0; k < n; k++)
 				{
 					uint32_t v = b.ia(8);
@@ -1798,7 +1798,7 @@ bool Aac::bloc(Biti &b, Acum &a)
 				if (tip == 13 || tip == 14)
 				{
 					sbrGasit = true;
-					/* SBR-ul primului element audio: benzile de sus */
+					/* SBR of the first audio element: high bands */
 					int fsSbr = cfg.sbr ? cfg.fsIesire : 2 * cfg.fs;
 					if (ultimul && !sbrCitit && fsSbr == 2 * cfg.fs && !numaiElemente)
 					{
@@ -1815,7 +1815,7 @@ bool Aac::bloc(Biti &b, Acum &a)
 			ultimul = 0;
 			break;
 		}
-		default:        /* CCE: nu apare in emisie; ce s-a strans ramane */
+		default:        /* CCE: does not appear in broadcast; what was gathered remains */
 			elemente = 64;
 			break;
 		}
@@ -1824,7 +1824,7 @@ bool Aac::bloc(Biti &b, Acum &a)
 		return false;
 	if (sce + cpe == 0)
 		return false;
-	/* un singur canal: mono. Altfel centrul (si al doilea centru) la jumatate de putere in fiecare parte. */
+	/* single channel: mono. Otherwise center (and second center) at half power in each part. */
 	double fc = (sce == 1 && cpe == 0) ? 1.0 : 0.5;
 	for (int p = 0; p < 2; p++)
 		for (int k = 0; k < BENZI; k++)
@@ -1862,7 +1862,7 @@ int Aac::adts(const uint8_t *d, uint32_t n, Acum &a)
 		return 0;
 	uint32_t antet = 7;
 	if (!faraCrc)
-		antet += 2 * blocuri;       /* pozitiile blocurilor (cand sunt mai multe) si CRC-ul */
+		antet += 2 * blocuri;       /* block positions (when multiple) and CRC */
 	if (antet >= (uint32_t)lung)
 		return 0;
 	Biti b;
@@ -1883,15 +1883,15 @@ bool Aac::muxConfig(Biti &b)
 {
 	latmBun = false;
 	int versiune = b.ia(1);
-	if (versiune && b.ia1())        /* audioMuxVersionA: nu se foloseste in emisie */
+	if (versiune && b.ia1())        /* audioMuxVersionA: not used in broadcast */
 		return false;
 	if (versiune)
 		valoareLatm(b);
 	b.ia(1);                        /* allStreamsSameTimeFraming */
 	b.ia(6);                        /* numSubFrames */
-	if (b.ia(4))                    /* numProgram: numai un program */
+	if (b.ia(4))                    /* numProgram: only one program */
 		return false;
-	if (b.ia(3))                    /* numLayer: numai un strat */
+	if (b.ia(3))                    /* numLayer: only one layer */
 		return false;
 	ConfigAac c;
 	if (!versiune)
@@ -1914,7 +1914,7 @@ bool Aac::muxConfig(Biti &b)
 	if (tip == 0)
 		b.ia(8);
 	else
-		return false;               /* lungime fixa, CELP, HVXC: nu in emisie */
+		return false;               /* fixed length, CELP, HVXC: not in broadcast */
 	if (b.ia1())
 	{
 		if (versiune)
@@ -1957,7 +1957,7 @@ int Aac::latm(const uint8_t *d, uint32_t n, Acum &a)
 	}
 	if (!latmBun)
 		return 0;
-	/* PayloadLengthInfo (frameLengthType 0) pentru primul subcadru */
+	/* PayloadLengthInfo (frameLengthType 0) for the first subframe */
 	uint32_t octeti = 0;
 	int t;
 	do
@@ -1973,38 +1973,38 @@ int Aac::latm(const uint8_t *d, uint32_t n, Acum &a)
 	return bloc(p, a) ? 1 : 0;
 }
 
-/* ---------------------------------------------------------------- AC-3 si E-AC-3 */
+/* ---------------------------------------------------------------- AC-3 and E-AC-3 */
 
-/* Toate blocurile cadrului (6 la AC-3), fiecare cu exponentii si mantisele lui: ca sa se ajunga la blocul urmator
-   trebuie trecut peste mantisele celui de acum, iar lungimea lor iese numai din alocarea bitilor (A/52, 7.2), care se
-   calculeaza aici la fel ca in decodor. Cu mantisele citite, liniile au marimea lor adevarata (mantisa * 2^-exponent).
-   Nivelul unei benzi pe cadru e cel mai mare dintre blocuri (un sunet scurt dintr-un singur bloc se vede).
-   Unde mantisele nu se pot citi (E-AC-3 cu AHT sau cu esantionarea redusa), numai exponentii blocului 0. */
+/* All frame blocks (6 in AC-3), each with its exponents and mantissas: to reach the next block, the current
+   one's mantissas must be skipped, and their length comes only from bit allocation (A/52, 7.2), calculated
+   here the same as in the decoder. With mantissas read, lines have their true size (mantissa * 2^-exponent).
+   Band level per frame is the highest among blocks (a short sound in a single block is visible).
+   Where mantissas cannot be read (E-AC-3 with AHT or reduced sampling), only block 0 exponents. */
 
 static const int AC3_CANALE[8] = { 2, 1, 2, 3, 3, 4, 4, 5 };
-/* partea fiecarui canal fbw, in ordinea din flux: 1+1, C, L R, L C R, L R S, L C R S, L R Ls Rs, L C R Ls Rs */
+/* part of each fbw channel, in stream order: 1+1, C, L R, L C R, L R S, L C R S, L R Ls Rs, L C R Ls Rs */
 static const uint8_t AC3_PARTE[8][5] = {
 	{ STANGA, DREAPTA }, { AMBELE }, { STANGA, DREAPTA }, { STANGA, CENTRU, DREAPTA }, { STANGA, DREAPTA, CENTRU },
 	{ STANGA, CENTRU, DREAPTA, CENTRU }, { STANGA, DREAPTA, STANGA, DREAPTA },
 	{ STANGA, CENTRU, DREAPTA, STANGA, DREAPTA },
 };
-/* canalele din spate (se aduna la jumatate de putere) */
+/* surround channels (added at half power) */
 static const uint8_t AC3_SPATE[8][5] = {
 	{ 0, 0 }, { 0 }, { 0, 0 }, { 0, 0, 0 }, { 0, 0, 1 }, { 0, 0, 0, 1 }, { 0, 0, 1, 1 }, { 0, 0, 0, 1, 1 },
 };
 static const int REMATRICE[5] = { 13, 25, 37, 61, 253 };
 static const uint8_t CPL_IMPLICIT[18] = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1 };
 static const uint8_t SPX_IMPLICIT[17] = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1 };
-/* energia medie a unei linii fara biti cu zgomot (dither): mantisa uniforma in +-0,707 */
+/* average energy of a line without bits with dither noise: uniform mantissa in +-0.707 */
 static const double ENERGIE_ZGOMOT = 0.1667;
-/* numai exponenti (fara mantise): energia medie a mantisei fata de 2^-2e, masurata pe muzica (calibreaza.py) */
+/* exponents only (no mantissas): average mantissa energy relative to 2^-2e, measured on music (calibreaza.py) */
 static const double ENERGIE_FARA_MANTISE = 0.30;
 
 enum { CPL_CH = 0, DBA_REUTILIZARE = 0, DBA_NOU = 1, DBA_FARA = 2 };
 
 struct StareAc3
 {
-	/* din antet si din audfrm */
+	/* from header and audfrm */
 	bool eac3;
 	int acmod, nfch, lfeon, lfeCh, nch, nblk, srShift, fscod;
 	bool blkswe, dithflage, bamode, fgainSintaxa, dbaSintaxa, skipSintaxa, convertor;
@@ -2012,7 +2012,7 @@ struct StareAc3
 	int cplStre[6], cplInu[6];
 	int strat[6][7];
 	bool aht;
-	/* ce trece de la un bloc la altul */
+	/* what carries over from one block to another */
 	bool dither[7];
 	bool blksw[7];
 	int cplinu;
@@ -2047,7 +2047,7 @@ struct StareAc3
 	float coef[7][256];
 };
 
-/* exponentii grupati: 7 biti pe trei diferente; str 1..3 = D15, D25, D45 */
+/* grouped exponents: 7 bits on three differences; str 1..3 = D15, D25, D45 */
 static bool exponenti(Biti &b, int str, int grupe, int abs, uint8_t *dest, int loc)
 {
 	int prev = abs;
@@ -2072,8 +2072,8 @@ static bool exponenti(Biti &b, int str, int grupe, int abs, uint8_t *dest, int l
 	return true;
 }
 
-/* structura benzilor (cuplaj, extensie) din subbenzi de 12 linii. `st`: structura tinuta de la un bloc la altul
-   (indicele = subbanda), pusa pe cea implicita in blocul 0. -> numarul benzilor, 0 la eroare. */
+/* band structure (coupling, extension) from 12-line subbands. `st`: structure kept from block to block
+   (index = subband), set to default in block 0. -> number of bands, 0 on error. */
 static int structura(Biti &b, bool citeste, int blk, int sub0, int sub1, const uint8_t *implicit, int lung,
 	uint8_t *st, uint8_t *marimi)
 {
@@ -2097,7 +2097,7 @@ static int structura(Biti &b, bool citeste, int blk, int sub0, int sub1, const u
 	return nb + 1;
 }
 
-/* ---- alocarea bitilor (A/52, 7.2.2) */
+/* ---- bit allocation (A/52, 7.2.2) */
 
 static void psdBenzi(const uint8_t *exps, int start, int end, int16_t *psd, int16_t *bandPsd)
 {
@@ -2255,7 +2255,7 @@ static void trepteAc3(const int16_t *masca, const int16_t *psd, int start, int e
 	while (end > sf && banda < 50);
 }
 
-/* ---- mantisele */
+/* ---- mantissas */
 
 struct Grupe
 {
@@ -2279,7 +2279,7 @@ static bool mantise(Biti &b, StareAc3 &s, int ch, int start, int end, Grupe &g)
 		switch (bap[k])
 		{
 		case 0:
-			m = zgomot ? -1.0f : 0.0f;          /* se socoteste mai jos cu energia medie a zgomotului */
+			m = zgomot ? -1.0f : 0.0f;          /* calculated below with average noise energy */
 			break;
 		case 1:
 			if (g.b1)
@@ -2356,7 +2356,7 @@ static bool mantise(Biti &b, StareAc3 &s, int ch, int start, int end, Grupe &g)
 	return !b.rau;
 }
 
-/* 2^(-2e) pentru exponentii 0..24 */
+/* 2^(-2e) for exponents 0..24 */
 struct PutereExp
 {
 	double v[25];
@@ -2373,7 +2373,7 @@ static inline double putereExp(int e)
 	return t.v[e < 0 ? 0 : (e > 24 ? 24 : e)];
 }
 
-/* energia liniei k a canalului ch, dupa exponent si mantisa (-1 = linie fara biti, cu zgomot) */
+/* energy of line k of channel ch, after exponent and mantissa (-1 = line without bits, with noise) */
 static inline double energieLinie(const StareAc3 &s, int ch, int k)
 {
 	float m = s.coef[ch][k];
@@ -2383,7 +2383,7 @@ static inline double energieLinie(const StareAc3 &s, int ch, int k)
 	return e * (double)m * m;
 }
 
-/* ---- blocurile */
+/* ---- blocks */
 
 static bool strategieCuplaj(Biti &b, StareAc3 &s, int blk)
 {
@@ -2393,7 +2393,7 @@ static bool strategieCuplaj(Biti &b, StareAc3 &s, int blk)
 	{
 		if (s.acmod < 2)
 			return false;
-		if (s.eac3 && b.ia1())      /* cuplajul imbunatatit: nu se foloseste in emisie */
+		if (s.eac3 && b.ia1())      /* enhanced coupling: not used in broadcast */
 			return false;
 		if (s.eac3 && s.acmod == 2)
 			s.inCpl[1] = s.inCpl[2] = true;
@@ -2425,8 +2425,8 @@ static bool strategieCuplaj(Biti &b, StareAc3 &s, int blk)
 	return true;
 }
 
-/* Un bloc audio: campurile, exponentii, alocarea, mantisele; energia lui pe benzi in `a`. mantiseDa = false: numai
-   pana la exponenti (energia din exponenti). -> false la orice abatere de la standard. */
+/* An audio block: fields, exponents, allocation, mantissas; its energy in bands in `a`. mantiseDa = false: only up
+   to exponents (energy from exponents). -> false at any deviation from the standard. */
 static bool blocAc3(Biti &b, StareAc3 &s, int blk, bool mantiseDa, Acum &a)
 {
 	int nfch = s.nfch;
@@ -2438,7 +2438,7 @@ static bool blocAc3(Biti &b, StareAc3 &s, int blk, bool mantiseDa, Acum &a)
 	for (int i = 0; i < (s.acmod == 0 ? 2 : 1); i++)
 		if (b.ia1())
 			b.ia(8);
-	/* extensia spectrala (E-AC-3) */
+	/* spectral extension (E-AC-3) */
 	if (s.eac3 && (!blk || b.ia1()))
 	{
 		s.spxinu = b.ia1();
@@ -2492,20 +2492,20 @@ static bool blocAc3(Biti &b, StareAc3 &s, int blk, bool mantiseDa, Acum &a)
 			if (s.primeleCoSpx[ch] || b.ia1())
 			{
 				s.primeleCoSpx[ch] = false;
-				b.ia(5);                            /* amestecul cu zgomot */
+				b.ia(5);                            /* noise mixing */
 				int master = b.ia(2) * 3;
 				for (int k = 0; k < s.nSpx; k++)
 				{
 					int e = b.ia(4);
 					int m = b.ia(2);
 					m = e == 15 ? m << 1 : m + 4;
-					/* linia de dupa amestec are varianta 1, inmultita cu coordonata */
+					/* post-mix line has variance 1, multiplied by coordinate */
 					s.spxCo[ch][k] = ldexp((double)m, 2 - e - master);
 				}
 			}
 		}
 	}
-	/* cuplajul */
+	/* coupling */
 	if (s.eac3 ? (s.acmod > 1 && s.cplStre[blk]) : b.ia1())
 	{
 		if (s.eac3)
@@ -2567,7 +2567,7 @@ static bool blocAc3(Biti &b, StareAc3 &s, int blk, bool mantiseDa, Acum &a)
 		else if (!blk)
 			s.nRem = 0;
 	}
-	/* strategiile exponentilor */
+	/* exponent strategies */
 	int *str = s.strat[blk];
 	if (!s.eac3)
 		for (int ch = s.cplinu ? 0 : 1; ch <= s.nch; ch++)
@@ -2614,7 +2614,7 @@ static bool blocAc3(Biti &b, StareAc3 &s, int blk, bool mantiseDa, Acum &a)
 		if (!blk && !str[s.lfeCh])
 			return false;
 	}
-	/* exponentii */
+	/* exponents */
 	for (int ch = s.cplinu ? 0 : 1; ch <= s.nch; ch++)
 	{
 		if (!str[ch])
@@ -2640,7 +2640,7 @@ static bool blocAc3(Biti &b, StareAc3 &s, int blk, bool mantiseDa, Acum &a)
 		return false;
 	if (mantiseDa)
 	{
-		/* parametrii alocarii */
+		/* allocation parameters */
 		if (s.bamode)
 		{
 			if (b.ia1())
@@ -2728,7 +2728,7 @@ static bool blocAc3(Biti &b, StareAc3 &s, int blk, bool mantiseDa, Acum &a)
 		}
 		if (b.rau)
 			return false;
-		/* alocarea si mantisele */
+		/* allocation and mantissas */
 		for (int ch = s.cplinu ? 0 : 1; ch <= s.nch; ch++)
 		{
 			if (s.end[ch] <= s.start[ch])
@@ -2755,7 +2755,7 @@ static bool blocAc3(Biti &b, StareAc3 &s, int blk, bool mantiseDa, Acum &a)
 		if (b.rau)
 			return false;
 	}
-	/* energia blocului pe linii, pentru fiecare canal fbw */
+	/* block line energy, for each fbw channel */
 	double en[6][256];
 	for (int ch = 1; ch <= nfch; ch++)
 	{
@@ -2791,11 +2791,11 @@ static bool blocAc3(Biti &b, StareAc3 &s, int blk, bool mantiseDa, Acum &a)
 		}
 		if (s.blksw[ch])
 			for (int k = 0; k < 256; k++)
-				en[ch][k] *= 2.0;           /* doua transformari de 256: fiecare linie are jumatate din energie */
+				en[ch][k] *= 2.0;           /* two 256 transforms: each line has half the energy */
 	}
 	if (s.acmod == 2)
 	{
-		/* benzile rematrice: in flux sunt suma si diferenta */
+		/* rematrix bands: sum and difference in stream */
 		int sf = s.end[1] < s.end[2] ? s.end[1] : s.end[2];
 		for (int r = 0; r < s.nRem; r++)
 		{
@@ -2831,7 +2831,7 @@ static bool blocAc3(Biti &b, StareAc3 &s, int blk, bool mantiseDa, Acum &a)
 	return true;
 }
 
-/* Blocurile cadrului: energia pe benzi a fiecaruia, iar pe cadru cea mai mare. */
+/* Frame blocks: band energy of each, and maximum over the frame. */
 static bool blocuriAc3(Biti &b, StareAc3 &s, Acum &a)
 {
 	bool mantiseDa = !s.aht && s.srShift <= 2 && !(s.eac3 && s.srShift);
@@ -2848,7 +2848,7 @@ static bool blocuriAc3(Biti &b, StareAc3 &s, Acum &a)
 	s.cplinu = 0;
 	s.spxinu = false;
 	s.nRem = 0;
-	s.primulLeak = s.eac3;          /* AC-3: bitul cplleake e mereu in flux */
+	s.primulLeak = s.eac3;          /* AC-3: cplleak bit is always in the stream */
 	s.cplFleak = s.cplSleak = 0;
 	if (s.eac3 && !s.bamode)
 	{
@@ -2867,7 +2867,7 @@ static bool blocuriAc3(Biti &b, StareAc3 &s, Acum &a)
 		{
 			if (blk == 0 && mantiseDa)
 			{
-				/* blocul 0 fara mantise: macar exponentii lui (cadrul se citeste inca o data de la inceput) */
+				/* block 0 without mantissas: at least its exponents (frame is read again from the beginning) */
 				return false;
 			}
 			break;
@@ -2891,7 +2891,7 @@ static int fsAc3(int fscod)
 	return fscod < 3 ? f[fscod] : 0;
 }
 
-/* -> esantionarea, 0 daca nu e un cadru bun */
+/* -> sampling, 0 if not a good frame */
 static int cadruAc3(const uint8_t *d, uint32_t n, Acum &a, Info &info, StareAc3 &s)
 {
 	for (int incercare = 0; incercare < 2; incercare++)
@@ -2926,7 +2926,7 @@ static int cadruAc3(const uint8_t *d, uint32_t n, Acum &a, Info &info, StareAc3 
 				b.ia(7);
 		}
 		b.ia(2);
-		/* coduri de timp (sau, la bsid 6, informatiile de amestec): acelasi numar de biti */
+		/* time codes (or, at bsid 6, mixing info): same number of bits */
 		if (b.ia1())
 			b.ia(14);
 		if (b.ia1())
@@ -2951,7 +2951,7 @@ static int cadruAc3(const uint8_t *d, uint32_t n, Acum &a, Info &info, StareAc3 
 		s.blkswe = s.dithflage = s.bamode = s.dbaSintaxa = s.skipSintaxa = true;
 		s.fgainSintaxa = s.convertor = false;
 		s.snrStrat = 2;
-		/* a doua incercare: numai exponentii blocului 0 */
+		/* second attempt: block 0 exponents only */
 		s.aht = incercare == 1;
 		Acum x;
 		x.goleste();
@@ -3015,7 +3015,7 @@ static int cadruEac3(const uint8_t *d, uint32_t n, Acum &a, Info &info, bool &ig
 			return 0;
 		if (strmtyp == 1 || substream != 0)
 		{
-			/* flux dependent (canale in plus) sau alt program: barele vin din programul 0 */
+			/* dependent stream (extra channels) or other program: bars come from program 0 */
 			ignorat = true;
 			return 0;
 		}
@@ -3138,8 +3138,8 @@ static int cadruEac3(const uint8_t *d, uint32_t n, Acum &a, Info &info, bool &ig
 		}
 		else
 		{
-			/* tabelul strategiilor pe cadru: primul bloc D15 la 0-3, D25 la 4-15, D45 la 16-31; dupa el, cu
-			   mantisele citite, strategiile blocurilor urmatoare conteaza, deci tabelul intreg */
+			/* frame strategy table: first block D15 at 0-3, D25 at 4-15, D45 at 16-31; after it, with
+			   mantissas read, subsequent block strategies matter, so the whole table */
 			static const uint8_t t[32][6] = {
 				{ 1, 0, 0, 0, 0, 0 }, { 1, 0, 0, 0, 0, 3 }, { 1, 0, 0, 0, 2, 0 }, { 1, 0, 0, 0, 3, 3 },
 				{ 2, 0, 0, 2, 0, 0 }, { 2, 0, 0, 2, 0, 3 }, { 2, 0, 0, 3, 2, 0 }, { 2, 0, 0, 3, 3, 3 },
@@ -3213,12 +3213,12 @@ static int cadruEac3(const uint8_t *d, uint32_t n, Acum &a, Info &info, bool &ig
 	return 0;
 }
 
-/* ---------------------------------------------------------------- DTS (nucleul) */
+/* ---------------------------------------------------------------- DTS (core) */
 
 static const int DTS_FS[16] = { 0, 8000, 16000, 32000, 0, 0, 11025, 22050, 44100, 0, 0, 12000, 24000, 48000, 0, 0 };
 static const int DTS_CANALE[10] = { 1, 2, 2, 2, 2, 3, 3, 4, 4, 5 };
-/* partea fiecarui canal al nucleului, in ordinea din flux: A, A B, L R, S D (suma, diferenta), Lt Rt, C L R, L R S,
-   C L R S, L R Ls Rs, C L R Ls Rs */
+/* part of each core channel, in stream order: A, A B, L R, S D (sum, difference), Lt Rt, C L R, L R S, C L
+   R S, L R Ls Rs, C L R Ls Rs */
 static const uint8_t DTS_PARTE[10][5] = {
 	{ AMBELE }, { STANGA, DREAPTA }, { STANGA, DREAPTA }, { STANGA, DREAPTA }, { STANGA, DREAPTA },
 	{ CENTRU, STANGA, DREAPTA }, { STANGA, DREAPTA, CENTRU }, { CENTRU, STANGA, DREAPTA, CENTRU },
@@ -3261,7 +3261,7 @@ static const TabeleDts &tabeleDts()
 	return t;
 }
 
-/* factorul de scala (valoarea din tabel) sau -1 */
+/* scale factor (table value) or -1 */
 static int scalaDts(Biti &b, int &idx, int sel, const TabeleDts &T)
 {
 	if (sel < 5)
@@ -3312,7 +3312,7 @@ static int cadruDts(const uint8_t *d, uint32_t n, Acum &a, Info &info)
 	bool sumaFata = b.ia1();
 	b.ia(1);
 	b.ia(4);
-	/* antetul codarii */
+	/* coding header */
 	b.ia(4);
 	int nch = b.ia(3) + 1;
 	if (nch != DTS_CANALE[amode])
@@ -3359,7 +3359,7 @@ static int cadruDts(const uint8_t *d, uint32_t n, Acum &a, Info &info)
 				b.ia(2);
 	if (crc)
 		b.ia(16);
-	/* primul subcadru: pana la factorii de scala */
+	/* first subframe: up to scale factors */
 	int nssf = b.ia(2) + 1;
 	b.ia(3);
 	uint8_t pm[5][32];
@@ -3415,7 +3415,7 @@ static int cadruDts(const uint8_t *d, uint32_t n, Acum &a, Info &info)
 	}
 	if (b.rau)
 		return 0;
-	/* codarea in comun: subbenzile de sus ale canalului vin din canalul sursa */
+	/* joint coding: upper subbands of channel come from source channel */
 	for (int ch = 0; ch < nch; ch++)
 		if (joint[ch])
 		{
@@ -3425,7 +3425,7 @@ static int cadruDts(const uint8_t *d, uint32_t n, Acum &a, Info &info)
 		}
 	if (amode == 3 || (sumaFata && nch >= 2))
 	{
-		/* suma si diferenta: fiecare parte primeste energia amandurora */
+		/* sum and difference: each part receives energy of both */
 		int l = (amode == 5 || amode == 7 || amode == 9) ? 1 : 0;
 		for (int s = 0; s < 32; s++)
 		{
@@ -3454,7 +3454,7 @@ static int cadruDts(const uint8_t *d, uint32_t n, Acum &a, Info &info)
 
 static void fft128(float *re, float *im, const Tabele &T)
 {
-	/* inversarea bitilor indicilor */
+	/* index bit reversal */
 	for (int i = 1, j = 0; i < 128; i++)
 	{
 		int bit = 64;
@@ -3490,7 +3490,7 @@ static void fft128(float *re, float *im, const Tabele &T)
 
 static const int FERESTRE_PCM_MAX = 16;
 
-/* -> 48000, 0 daca nu e un cadru PCM bun; *nePcm = 1 cand pachetul poarta alt fel de sunet (SMPTE 337M) */
+/* -> 48000, 0 if not a good PCM frame; *nePcm = 1 when packet carries another kind of sound (SMPTE 337M) */
 static int cadruS302m(const uint8_t *d, uint32_t n, Acum &a, Info &info, bool &nePcm)
 {
 	const Tabele &T = tabele();
@@ -3511,13 +3511,13 @@ static int cadruS302m(const uint8_t *d, uint32_t n, Acum &a, Info &info, bool &n
 		return 0;
 	const uint8_t *p = d + 4;
 	const uint8_t *r = T.invers;
-	/* esantionul k al perechii c, ca intreg cu semn pe 32 de biti (aliniat sus) */
+	/* sample k of pair c, as 32-bit signed integer (top-aligned) */
 	int32_t st[128], dr[128];
 	double eSt[64], eDr[64];
 	memset(eSt, 0, sizeof(eSt));
 	memset(eDr, 0, sizeof(eDr));
-	/* ferestre de 128 intinse peste tot pachetul (cel mult 16: 2048 de esantioane din cele 1920-2000 ale unui pachet
-	   de 40 ms; la mai multe, cu goluri egale intre ele) */
+	/* 128 windows spread across the packet (at most 16: 2048 samples out of the 1920-2000 of a 40 ms
+	   packet; for more, with equal gaps between them) */
 	int ferestre = esantioane / 128;
 	if (ferestre > FERESTRE_PCM_MAX)
 		ferestre = FERESTRE_PCM_MAX;
@@ -3554,14 +3554,14 @@ static int cadruS302m(const uint8_t *d, uint32_t n, Acum &a, Info &info, bool &n
 				}
 				else
 				{
-					/* celelalte perechi (centru, spate): la jumatate de putere */
+					/* other pairs (center, surround): at half power */
 					st[k] = st[k] / 2 + ((int32_t)x) / 2;
 					dr[k] = dr[k] / 2 + ((int32_t)y) / 2;
 				}
 			}
 			if (c == 0 && f == 0)
 			{
-				/* preambulul SMPTE 337M (sunet comprimat purtat in 302M): Pa, Pb in aceeasi pereche */
+				/* SMPTE 337M preamble (compressed sound carried in 302M): Pa, Pb in the same pair */
 				for (int k = 0; k < 128; k++)
 				{
 					uint32_t pa = (uint32_t)st[k] >> (32 - biti), pb = (uint32_t)dr[k] >> (32 - biti);
@@ -3606,7 +3606,7 @@ static int cadruS302m(const uint8_t *d, uint32_t n, Acum &a, Info &info, bool &n
 	return 48000;
 }
 
-/* ---------------------------------------------------------------- nucleul */
+/* ---------------------------------------------------------------- core */
 
 class Nucleu
 {
@@ -3681,7 +3681,7 @@ int cadru(Nucleu *n, int fel, const uint8_t *date, size_t lungime, uint8_t niv[2
 		fs = n->aac.esantionare();
 		if (fs > n->aac.cfg.fs)
 		{
-			/* SBR: liniile nucleului acopera numai partea de jos a sunetului auzit */
+			/* SBR: core lines cover only the lower part of the heard sound */
 			int f = fs / n->aac.cfg.fs;
 			if (f < 1)
 				f = 1;
@@ -3699,7 +3699,7 @@ int cadru(Nucleu *n, int fel, const uint8_t *date, size_t lungime, uint8_t niv[2
 		}
 		if (n->aac.sbr.canale && fs == 2 * n->aac.cfg.fs)
 		{
-			/* benzile de sus din SBR, pe benzile iesirii (dupa ce miezul a fost adus pe ele) */
+			/* upper bands from SBR, on output bands (after core has been mapped to them) */
 			const Sbr &s = n->aac.sbr;
 			double f = n->aac.sbrPondere * CALIB_SBR;
 			for (int k = 0; k < BENZI; k++)
@@ -3772,7 +3772,7 @@ void contoare(const Nucleu *n, unsigned *bune, unsigned *rele)
 	*rele = n ? n->rele : 0;
 }
 
-/* ---------------------------------------------------------------- textul radio al posturilor AAC (DSE) */
+/* ---------------------------------------------------------------- radio text for AAC stations (DSE) */
 
 class CititorDse
 {
@@ -3824,7 +3824,7 @@ int dse(CititorDse *c, int fel, const uint8_t *date, size_t lungime, uint8_t *ie
 	const Tabele &T = tabele();
 	if (!T.bun)
 		return -1;
-	/* ca la cadru(): o copie cu zerouri dupa ea (Biti::priveste citeste 4 octeti) */
+	/* like frame(): a copy with zeros after it (Bits::peers reads 4 bytes) */
 	memcpy(c->tampon, date, lungime);
 	memset(c->tampon + lungime, 0, CAPAT);
 	Acum a;
@@ -3843,7 +3843,7 @@ int dse(CititorDse *c, int fel, const uint8_t *date, size_t lungime, uint8_t *ie
 
 }
 
-/* ---------------------------------------------------------------- legatura cu Python */
+/* ---------------------------------------------------------------- Python binding */
 
 #ifndef HDS_SPECTRU_FARA_PYTHON
 
@@ -3895,7 +3895,7 @@ PyObject *eHdsSpectru::cadru(int fel, PyObject *date)
 		Py_RETURN_NONE;
 	uint8_t niv[2][hdsspectru::BENZI];
 	int mono = 0, r = 0;
-	/* bytes nu se schimba cat timp apelantul il tine; bytearray se copiaza inainte de a lasa GIL-ul */
+	/* bytes is not modified while caller holds it; bytearray is copied before releasing the GIL */
 	if (PyBytes_Check(date))
 	{
 		Py_BEGIN_ALLOW_THREADS

@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# Meniu > Setari > Retea > Servere media (JLF1312A, 0.8.2): un rand pe server (DLNA, Muzica, Filme), OK porneste sau
-# opreste, prima pornire aduce pachetul din feed singura. MENU: motorul DLNA (MiniDLNA / Gerbera) si dosarele. Logica si
-# textele sunt in Components/HdsServereMedia.py, aceleasi ca in pagina web /media-servers.
+# Menu > Settings > Network > Media servers (JLF1312A, 0.8.2): one row per server (DLNA, Music, Movies), OK starts
+# or stops, first start brings package from feed automatically. MENU: DLNA engine (MiniDLNA / Gerbera) and folders. Logic
+# and texts are in Components/HdsServereMedia.py, same as in web page /media-servers.
 from Components import HdsServereMedia as M
 from Components.ActionMap import ActionMap
 from Components.Label import Label
@@ -57,7 +57,7 @@ class HdsServereMedia(Screen):
 		self.arataAles()
 
 	def citeste(self):
-		"""Starea vine de la hds-servere-media pe un fir (nu tine interfata), apoi arata()."""
+		"""Status comes from hds-servere-media on a thread (does not hold interface), then show()."""
 		if self._inchis:
 			return
 
@@ -142,7 +142,7 @@ class HdsServereMedia(Screen):
 		self._repornesteDlnaPornit()
 
 	def _repornesteDlnaPornit(self):
-		"""Dosarele noi se iau la pornire: serverele pornite se repornesc singure."""
+		"""New folders are fetched at boot: started servers restart themselves."""
 		st = self.stari or {}
 		for id_ in ("dlna", "muzica"):
 			if st.get(id_, {}).get("stare") == "pornit" and not M.lucrare.ocupat:

@@ -1,5 +1,5 @@
-// Proba pe PC a hdspcdecoder.h (PCX1112A): scrie tabelele PAT+PMT pentru un canal H.264 + AC-3 + AAC intr-un fisier TS.
-// g++ -std=c++17 -I<radacina> lib/dvb/hdspcdecoder_proba.cpp -o proba && ./proba iesire.ts
+// PC test of hdspcdecoder.h (PCX1112A): writes PAT+PMT tables for an H.264 + AC-3 + AAC channel into a TS file.
+// g++ -std=c++17 -I<root> lib/dvb/hdspcdecoder_proba.cpp -o test && ./test output.ts
 #include <lib/dvb/hdspcdecoder.h>
 #include <stdio.h>
 int main(int argc, char **argv)

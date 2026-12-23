@@ -1,20 +1,20 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Nucleul HTTP comun al releelor (releu_dab.py pe 8898, releu_t2.py pe 8889). Facut de hdsatelit.com.
-Ruleaza DOAR in procesul separat al releului.
+"""Common HTTP core of relays (releu_dab.py on 8898, releu_t2.py on 8889). Made by hdsatelit.com.
+Runs ONLY in the separate relay process.
 
-Un singur fir pentru toti clientii (selectors, socluri neblocante) si un fir de date al aplicatiei care
-publica bucati cu publica(cheie, date). Nu exista fir per client. Fiecare client are o coada de iesire cu
-marime fixa: cine nu citeste destul de repede e deconectat (nu se aduna memorie). Coada dintre firul de date
-si bucla are si ea o limita in octeti: peste ea bucatile se arunca si se numara.
+Single thread for all clients (selectors, non-blocking sockets) and an application data thread that publishes
+chunks with publica(key, data). There is no thread per client. Each client has an output queue with fixed size:
+whoever does not read fast enough is disconnected (no memory accumulation). The queue between the data thread
+and the loop also has a limit in bytes: above it, chunks are discarded and counted.
 
-Aplicatia da:
-  handler(server, client, cale) -> Raspuns | Flux | Asteapta
-  la_tic(acum)                  -> chemat din bucla de cel putin 4 ori pe secunda (porniri/opriri de surse)
-publica(cheie, date, la) da bucata clientilor abia cand ceasul monoton ajunge la `la` (0.7.4, ritmul PCR al releului
-DAB): bucla tine bucatile din viitor intr-un heap si doarme pana la prima, fara fir in plus. Fara `la`, pe loc.
-Merge pe Python 3 si pe Python 2.7 (acolo selectors lipseste: acelasi contract, pe poll sau select, mai jos).
+Application
+  gives: handler(server, client, path) -> Response | Stream
+  | Wait la_tic(now) -> called from the loop at least 4 times per second (source starts/stops) publica(key,
+data, at) gives chunks to clients only when the monotonic clock reaches `at` (0.7.4, DAB relay PCR rhythm): the loop
+keeps future chunks in a heap and sleeps until the first one, without an extra thread. Without `at`, immediately.
+Works on Python 3 and Python 2.7 (where selectors is missing: same contract, on poll or select, below).
 """
 from __future__ import division
 
@@ -27,14 +27,14 @@ import sys
 import threading
 import time
 
-if sys.version_info[0] < 3:                           # Python 2.7: aceleasi nume ca pe Python 3, din compat.py
+if sys.version_info[0] < 3:                           # Python 2.7: same names as on Python 3, from compat.py
     try:
         from compat import (monoton as _monoton, primeste as _primeste, trimite as _trimite, accepta as _accepta,
                             pereche_socluri as _pereche, BlockingIOError, InterruptedError)
     except ImportError:
         from .compat import (monoton as _monoton, primeste as _primeste, trimite as _trimite, accepta as _accepta,
                              pereche_socluri as _pereche, BlockingIOError, InterruptedError)
-    OSError = EnvironmentError                        # noqa: A001  (pe 2.7 IOError si socket.error nu sunt OSError)
+    OSError = EnvironmentError                        # noqa: A001  (on 2.7 IOError and socket.error are not OSError)
     _PY2 = True
 else:
     _monoton = time.monotonic
@@ -46,7 +46,7 @@ else:
 
 try:
     import selectors
-except ImportError:                                   # Python 2.7: doar ce foloseste Server, pe poll (Linux) sau select
+except ImportError:                                   # Python 2.7: only what Server uses, on poll (Linux) or select
     import errno
     import math
     import select as _select
@@ -58,7 +58,7 @@ except ImportError:                                   # Python 2.7: doar ce folo
             self.fileobj, self.fd, self.events, self.data = fileobj, fd, events, data
 
     class _Selector(object):
-        """register, unregister, modify, select, close: la fel ca selectors.DefaultSelector."""
+        """register, unregister, modify, select, close: same as selectors.DefaultSelector."""
 
         def __init__(self):
             self._chei = {}
@@ -71,7 +71,7 @@ except ImportError:                                   # Python 2.7: doar ce folo
                     return fd
             except (EnvironmentError, ValueError):
                 pass
-            for fd, k in self._chei.items():               # soclul poate fi inchis deja: se cauta dupa obiect
+            for fd, k in self._chei.items():               # socket may already be closed: searched by object
                 if k.fileobj is f:
                     return fd
             raise KeyError(f)
@@ -114,7 +114,7 @@ except ImportError:                                   # Python 2.7: doar ce folo
                     ms = None if timeout is None else max(0, int(math.ceil(timeout * 1000)))
                     for fd, m in self._poll.poll(ms):
                         k = self._chei.get(fd)
-                        # ca in selectors: HUP/ERR trezesc si citirea si scrierea
+                        # as in selectors: HUP/ERR wake up both reading and writing
                         ev = ((1 if m & ~_select.POLLOUT else 0) | (2 if m & ~_select.POLLIN else 0)) & (k.events if k else 0)
                         if ev:
                             rez.append((k, ev))
@@ -142,7 +142,7 @@ except ImportError:                                   # Python 2.7: doar ce folo
             self._chei.clear()
             self._poll = None
 
-    class selectors(object):                          # noqa: N801  (acelasi nume ca modulul de pe Python 3)
+    class selectors(object):                          # noqa: N801  (same name as the module on Python 3)
         EVENT_READ = 1
         EVENT_WRITE = 2
         DefaultSelector = _Selector
@@ -150,9 +150,9 @@ except ImportError:                                   # Python 2.7: doar ce folo
 CERERE_MAX = 8192
 TERMEN_CERERE_S = 5.0
 PAS_S = 0.25
-AMANARE_MAX_S = 5.0                    # o bucata cu `la` nu sta in heap mai mult de atat (plasa de siguranta)
-TOLERANTA_S = 0.002                    # ce e datorat in urmatoarele 2 ms pleaca acum (fara o trezire in plus)
-MARJA_TREZIRE_S = 0.05                 # marja trezirii sarite in publica(.., la) (vezi acolo)
+AMANARE_MAX_S = 5.0                    # a piece with `la` does not stay in heap longer than this (safety net)
+TOLERANTA_S = 0.002                    # what is due in the next 2 ms leaves now (without an extra wake-up)
+MARJA_TREZIRE_S = 0.05                 # margin of skipped wake-up in publica(.., at) (see there)
 
 
 class Raspuns(object):
@@ -168,15 +168,15 @@ class Raspuns(object):
 
 def json_raspuns(obiect, cod=200):
     if _PY2:
-        # pe 2.7 json cu ensure_ascii=False amesteca str si unicode (UnicodeDecodeError la primul nume cu diacritice);
-        # cu \\u JSON-ul e acelasi pentru orice client
+        # on 2.7 json with ensure_ascii=False mixes str and unicode (UnicodeDecodeError at the first name with diacritics);
+        # with \\u the JSON is the same for any client
         return Raspuns(cod, json.dumps(obiect, separators=(',', ':')), 'application/json; charset=utf-8')
     return Raspuns(cod, json.dumps(obiect, ensure_ascii=False, separators=(',', ':')).encode('utf-8'),
                    'application/json; charset=utf-8')
 
 
 class Flux(object):
-    """Raspuns fara lungime: antet apoi tot ce se publica pe cheie, pana pleaca clientul."""
+    """Response without length: header then everything published on the key, until the client leaves."""
     __slots__ = ('cheie', 'tip', 'cap')
 
     def __init__(self, cheie, tip, cap=512 * 1024):
@@ -186,8 +186,8 @@ class Flux(object):
 
 
 class Asteapta(object):
-    """Raspuns amanat: fn(expirat) -> Raspuns | Flux | None, verificat la fiecare tic si la trezire.
-    chei = sursele de care are nevoie cat asteapta (aplicatia le porneste)."""
+    """Deferred response: fn(expired) -> Response | Stream | None, checked at every tick and wake-up.
+    keys = sources it needs while waiting (application starts them)."""
     __slots__ = ('fn', 'termen', 'chei')
 
     def __init__(self, fn, secunde, chei=()):
@@ -208,26 +208,26 @@ class Client(object):
         self.sock = sock
         self.intrare = bytearray()
         self.iesire = bytearray()
-        self.stare = 'cerere'          # cerere | asteapta | flux | final | tinut (raspuns trimis, conexiunea ramane)
+        self.stare = 'cerere'          # request | wait | stream | final | kept (response sent, connection remains)
         self.termen = _monoton() + TERMEN_CERERE_S
         self.cheie = None
         self.cap = 0
         self.asteptare = None
         self.scriere = False
         self.nr = nr
-        self.tinut = False             # clientul a cerut conexiune tinuta (HTTP/1.1 fara close, sau keep-alive)
+        self.tinut = False             # client requested kept connection (HTTP/1.1 without close, or keep-alive)
         self.cereri = 0
 
 
-TERMEN_TINUT_S = 30.0                  # o conexiune tinuta fara cerere noua se inchide dupa atat
-CERERI_TINUT_MAX = 1000                # dupa atatea cereri pe aceeasi conexiune se inchide (clientul redeschide)
+TERMEN_TINUT_S = 30.0                  # a kept connection without a new request closes after this
+CERERI_TINUT_MAX = 1000                # after this many requests on the same connection it closes (client reopens)
 
 
 _WIN_MEM = []
 
 
 def _win_mem():
-    """Tipul si functia pentru Windows, facute o singura data (ctypes tine minte tipurile pentru totdeauna)."""
+    """Type and function for Windows, made once (ctypes remembers types forever)."""
     if not _WIN_MEM:
         import ctypes
         from ctypes import wintypes
@@ -247,7 +247,7 @@ def _win_mem():
 
 
 def rss_kb():
-    """Memoria rezidenta a procesului, in KB (Linux din /proc/self/statm, Windows prin kernel32)."""
+    """Resident memory of the process, in KB (Linux from /proc/self/statm, Windows via kernel32)."""
     try:
         with open('/proc/self/statm', 'rb') as f:
             return int(f.read().split()[1]) * (os.sysconf('SC_PAGE_SIZE') // 1024)
@@ -267,12 +267,12 @@ def rss_kb():
 
 
 class Server(object):
-    amana = True                         # publica(cheie, date, la) stie sa dea la un moment dat (releul DAB intreaba)
+    amana = True                         # publica(key, data, at) knows how to give at a certain moment (DAB relay asks)
 
     def __init__(self, handler, la_tic=None, port=8898, gazda='127.0.0.1', max_clienti=32, coada_max=8 * 1024 * 1024,
                  jurnal=None, porturi_extra=()):
-        """porturi_extra: alte porturi pe care se asculta cu acelasi handler (de ex. portul de control al releului T2
-        cand fluxurile le serveste binarul). self.porturi_extra = porturile obtinute (0 = ales de sistem)."""
+        """porturi_extra: other ports listened on with the same handler (e.g., T2 relay control port when streams
+        are served by the binary). self.porturi_extra = ports obtained (0 = chosen by system)."""
         self.handler = handler
         self.la_tic = la_tic
         self.max_clienti = max_clienti
@@ -288,7 +288,7 @@ class Server(object):
                 if sys.platform != 'win32':
                     s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                 s.bind((gazda, p))
-                s.listen(64)             # 20+ clienti deodata: pe Windows o coada plina amana conectarea cu secunde
+                s.listen(64)             # 20+ clients at once: on Windows a full queue delays connection by seconds
                 s.setblocking(False)
             except Exception:
                 s.close()
@@ -307,25 +307,25 @@ class Server(object):
         self._trezire_w.setblocking(False)
         self.sel.register(self._trezire_r, selectors.EVENT_READ, 'trezire')
         self._trezit = False
-        self._coada = collections.deque()      # (cheie, date, la) de la firul de date
+        self._coada = collections.deque()      # (key, data, at) from the data thread
         self._coada_octeti = 0
-        self._amanate = []                     # heap (la, nr, cheie, date): bucatile care asteapta momentul lor
-        self._nr_amanat = 0                    # ordinea la acelasi moment (si nicio comparatie de chei sau date)
+        self._amanate = []                     # heap (at, nr, key, data): chunks waiting for their moment
+        self._nr_amanat = 0                    # order at the same moment (and no comparison of keys or data)
         self._lacat = threading.Lock()
         self.clienti = {}                      # sock -> Client
-        self.abonati = {}                      # cheie -> set(Client)
+        self.abonati = {}                      # key -> set(Client)
         self.gata = False
         self.cod_iesire = 0
         self.nr = 0
         self.contoare = {'conexiuni': 0, 'respinse_plin': 0, 'lenti_aruncati': 0, 'coada_aruncate': 0,
                          'cereri_rele': 0, 'exceptii_handler': 0, 'octeti_trimisi': 0, 'cereri': 0, 'cereri_tinute': 0,
                          'fluxuri': 0, 'amanate': 0}
-        self.cereri_pe_cale = {}               # prima parte a caii -> numar (diagnostic: cine cere des)
+        self.cereri_pe_cale = {}               # first part of the path -> number (diagnostic: who asks often)
 
-    # ------------------------------------------------------------ din firul de date
+    # ------------------------------------------------------------ from the data thread
     def publica(self, cheie, date, la=None):
-        """Poate fi chemat din orice fir. Nu blocheaza. la: momentul (ceasul monoton) de la care bucata se da
-        clientilor; None = pe loc. Pe aceeasi cheie momentele nu au voie sa scada (ordinea o tine cine publica)."""
+        """Can be called from any thread. Does not block. at: the moment (monotonic clock) from which the chunk is given to
+        clients; None = immediately. On the same key, moments are not allowed to decrease (order is kept by whoever publishes)."""
         n = len(date)
         with self._lacat:
             if self._coada_octeti + n > self.coada_max:
@@ -338,10 +338,10 @@ class Server(object):
         return True
 
     def _trezire_ceruta(self, la):
-        """Fara trezire in plus pe fiecare PES (procesor): bucla ia bucata din coada la urmatoarea ei trezire, iar
-        aceea vine inainte de `la` cand (1) `la` e mai tarziu decat PAS_S (bucla nu doarme niciodata mai mult), sau (2)
-        in heap e deja o bucata datorata inainte de `la` (bucla doarme cel mult pana la ea). Fara cursa: bucla se uita in
-        coada chiar inainte de select (ruleaza), iar aici heap-ul se citeste dupa ce bucata e deja in coada."""
+        """No extra wake-up on each PES (processor): the loop takes the chunk from the queue at its next wake-up,
+        and that comes before `at` when (1) `at` is later than PAS_S (loop never sleeps longer), or (2) in the heap
+        there is already a chunk due before `at` (loop sleeps at most until it). No race: the loop looks in the queue
+        just before select (runs), and here the heap is read after the chunk is already in the queue."""
         if la >= _monoton() + PAS_S + MARJA_TREZIRE_S:
             return False
         try:
@@ -360,7 +360,7 @@ class Server(object):
 
     # ------------------------------------------------------------ interogari
     def chei_necesare(self):
-        """cheie -> numar de clienti care o folosesc (fluxuri + asteptari)."""
+        """key -> number of clients using it (streams + waits)."""
         rez = {}
         for cheie, s in self.abonati.items():
             if s:
@@ -374,13 +374,13 @@ class Server(object):
     def are_abonati(self, cheie):
         return bool(self.abonati.get(cheie))
 
-    # ------------------------------------------------------------ bucla
+    # ------------------------------------------------------------ loop
     def ruleaza(self):
         urmator_tic = 0.0
         while not self.gata:
             pas = PAS_S
             if self._coada:
-                pas = 0.0                        # venit dupa golire, fara trezire (publica, _trezire_ceruta)
+                pas = 0.0                        # arrived after emptying, without wake-up (publica, _trezire_ceruta)
             elif self._amanate:
                 pas = min(pas, max(0.0, self._amanate[0][0] - _monoton()))
             try:
@@ -439,11 +439,11 @@ class Server(object):
 
     # ------------------------------------------------------------ interne
     def _goleste_trezirea(self):
-        # intai se goleste soclul, abia apoi se sterge steagul (0.7.4). Invers, un trezeste() din firul de date venit
-        # intre cele doua isi pierdea octetul in golire, steagul ramanea True cu soclul gol si nicio publicare nu mai
-        # trezea bucla: totul pleca numai la ticul de PAS_S (DAB+ din satelit in rafale de 250 ms, masurat pe receptorul de probe SF8008).
-        # Asa, un trezeste() sarit cat steagul e inca True e acoperit de _goleste_coada si _verifica_asteptari din
-        # aceeasi tura (ruleaza dupa golire), iar unul venit dupa stergere scrie din nou.
+        # first the socket is emptied, only then the flag is cleared (0.7.4). Conversely, a trezeste() from the data thread arriving
+        # between the two would lose its byte in emptying, the flag would remain True with an empty socket and no publication
+        # would wake the loop: everything would leave only at the PAS_S tick (DAB+ from satellite in 250 ms bursts, measured on SF8008 test receiver).
+        # This way, a trezeste() skipped while the flag is still True is covered by _goleste_coada and _verifica_asteptari
+        # from the same turn (runs after emptying), and one arriving after clearing writes again.
         try:
             while _primeste(self._trezire_r, 4096):
                 pass
@@ -492,12 +492,12 @@ class Server(object):
             self._arunca(c)
             return
         if c.stare in ('tinut', 'asteapta') and c.tinut:
-            # conexiune tinuta: urmatoarea cerere poate veni inainte sa plece raspunsul; se pastreaza (cu limita)
+            # kept connection: next request can arrive before the response leaves; it is kept (with limit)
             if len(c.intrare) + len(b) <= CERERE_MAX:
                 c.intrare += b
             return
         if c.stare != 'cerere':
-            return                                          # dupa cerere nu ne mai intereseaza ce trimite
+            return                                          # after request we no longer care what it sends
         c.intrare += b
         self._citeste_din_intrare(c)
 
@@ -509,7 +509,7 @@ class Server(object):
                 self._raspunde(c, Raspuns(400, 'cerere prea mare'))
             return
         antet = bytes(c.intrare[:i]).decode('latin-1', 'replace')
-        # ce vine dupa antet (o cerere urmatoare trimisa deodata) ramane pentru pasul urmator
+        # what comes after the header (a next request sent at once) remains for the next step
         rest = c.intrare[i + 4:]
         c.intrare = bytearray()
         randuri = antet.split('\r\n')
@@ -557,8 +557,8 @@ class Server(object):
             self.contoare['fluxuri'] += 1
             s = self.abonati.setdefault(r.cheie, set())
             if not s and self._amanate:
-                # primul abonat: bucatile ramase in heap de la un flux de dinainte al cheii (alt TS, alt PTS) nu-i
-                # ajung lui; fluxul lui incepe cu ce se publica de acum
+                # first subscriber: chunks left in the heap from a previous stream of the key (other TS, other PTS) do not reach
+                # him; his stream starts with what is published from now on
                 self._amanate = [x for x in self._amanate if x[2] != r.cheie]
                 heapq.heapify(self._amanate)
             s.add(c)
@@ -611,7 +611,7 @@ class Server(object):
             if c.stare == 'final':
                 self._arunca(c)
             elif c.stare == 'tinut' and c.sock in self.clienti:
-                # raspunsul a plecat: conexiunea asteapta urmatoarea cerere (cel mult TERMEN_TINUT_S)
+                # response has left: connection waits for the next request (at most TERMEN_TINUT_S)
                 c.stare = 'cerere'
                 c.asteptare = None
                 c.termen = _monoton() + TERMEN_TINUT_S
@@ -631,7 +631,7 @@ class Server(object):
                 if la is None:
                     self._da(cheie, date)
                     continue
-                # si cele datorate trec prin heap: pe o cheie ies in ordinea momentelor, dupa cele mai vechi din heap
+                # and those due pass through the heap: on a key they exit in the order of moments, after the oldest ones in the heap
                 self._nr_amanat += 1
                 heapq.heappush(amanate, (min(la, acum + AMANARE_MAX_S), self._nr_amanat, cheie, date))
                 self.contoare['amanate'] += 1
@@ -689,7 +689,7 @@ class Server(object):
 
 
 def _vrea_tinut(linie, randuri_antet):
-    """HTTP/1.1 tine conexiunea daca nu se cere close; HTTP/1.0 doar cu Connection: keep-alive."""
+    """HTTP/1.1 keeps the connection if close is not requested; HTTP/1.0 only with Connection: keep-alive."""
     conexiune = ''
     for r in randuri_antet:
         k, _, v = r.partition(':')
@@ -707,11 +707,11 @@ class Argumente(object):
 
 
 def muta_erorile():
-    """Pornit din enigma2 cu eConsoleAppContainer: tevile stdout/stderr ale containerului TREBUIE sa ramana deschise.
-    Daca ieșirea standard se inchide (de ex. `>/dev/null` in comanda), enigma2 vede sfarsitul fluxului, crede ca
-    procesul s-a terminat si face waitpid BLOCANT in firul principal: interfata ingheata cat traieste releul
-    (dovedit pe Viper 4K V20). De aceea comanda nu are redirectari, iar aici mutam doar obiectele Python
-    sys.stdout/sys.stderr (descriptorii 1 si 2 raman legati la tevi, nescrisi). Calea vine din HDS_ERORI."""
+    """Started from enigma2 with eConsoleAppContainer: the container's stdout/stderr pipes MUST remain open. If standard
+    output closes (e.g., `>/dev/null` in the command), enigma2 sees the end of the stream, thinks the process has
+    finished and does a BLOCKING waitpid in the main thread: the interface freezes as long as the relay lives (proven
+    on Viper 4K V20). That is why the command has no redirects, and here we only move the Python sys.stdout/sys.stderr
+    objects (descriptors 1 and 2 remain linked to pipes, unwritten). The path comes from HDS_ERORI."""
     cale = os.environ.get('HDS_ERORI')
     if not cale:
         return
@@ -729,8 +729,8 @@ def muta_erorile():
 
 
 def citeste_argumente(argv, optiuni, steaguri=(), pozitionale=('feed',), descriere=''):
-    """Linia de comanda fara argparse (argparse aduce re si gettext: memorie in plus pe receptor).
-    optiuni: {'--nume': (tip, implicit)}; steaguri: ('--nume', ...). Numele devin atribute cu _ in loc de -."""
+    """Command line without argparse (argparse brings re and gettext: extra memory on the receiver).
+    options: {'--name': (type, default)}; flags: ('--name', ...). Names become attributes with _ instead of -."""
     a = Argumente()
     for k, (_, v) in optiuni.items():
         setattr(a, k[2:].replace('-', '_'), v)
@@ -771,9 +771,9 @@ def citeste_argumente(argv, optiuni, steaguri=(), pozitionale=('feed',), descrie
 
 
 def ciclu_viata(server, chei_active, porneste, opreste, inactiv_s, iesi_fara_clienti, stare):
-    """Porneste ce se cere, opreste ce nu mai are clienti de inactiv_s secunde, iese cand nu mai e nimic.
-    chei_active: set cu cheile pornite (modificat aici). stare: dict cu 'ultim' {cheie: moment} si
-    'folosit' (ultimul moment cu vreun client; la pornire = momentul pornirii)."""
+    """Starts what is requested, stops what has no clients for inactiv_s seconds, exits when there is nothing
+    left. chei_active: set with started keys (modified here). status: dict with 'last' {key: moment}
+    and 'used' (last moment with any client; at startup = startup moment)."""
     acum = _monoton()
     necesare = server.chei_necesare()
     ultim = stare.setdefault('ultim', {})

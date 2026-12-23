@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Alegerea prezentarii IPTV. Buchetele, redarea si istoricul raman ale listei comune."""
+"""Choice of IPTV presentation. Bouquets, playback, and history remain those of the common list."""
 
 
 def alegere(config=None, dom_skins=None):
@@ -59,7 +59,7 @@ def esteIptv(ref):
 
 
 def deschide(bara, mini=False, sursa_id=None):
-	"""False lasa exact drumul anterior. Numai bara activa poate deschide prezentarea."""
+	"""False leaves the previous path exactly. Only the active bar can open the presentation."""
 	lista = getattr(bara, "servicelist", None)
 	# The live dialog stays native even during a skin reload. This covers
 	# both OK on live TV and the full list opened with the arrow keys.
@@ -142,15 +142,25 @@ def _grupaLocala(ref):
 
 
 def canale(ref, toate=False):
-	"""Doar canalele IPTV in direct; acelasi player si aceeasi ordine ca in buchet."""
+	"""Only live IPTV channels; same player and same order as in the bouquet."""
 	from enigma import eServiceCenter, eServiceReference
 	rows = _grupaLocala(ref)
+	din_lamedb = False
 	if rows is None:
 		l = eServiceCenter.getInstance().list(ref)
 		rows = (l.getContent("SN", False) or []) if l is not None else []
+		din_lamedb = "FROM BOUQUET" not in (ref.getPath() or "")
+	try:
+		from Components.HdsIndexCanale import nume_de_umplutura
+	except ImportError:
+		din_lamedb = False
 	rez = []
 	mode = "toate" if toate else alegere()
 	for text, nume in rows:
+		# CSL1812A: in a satellite / provider list (not a bouquet) a service without a usable name (".", ".1.") is skipped,
+		# like in the channel list
+		if din_lamedb and nume_de_umplutura(nume):
+			continue
 		r = eServiceReference(text)
 		if activ(ref=r, mod=mode):
 			r.setName(nume or r.getName() or "IPTV")
@@ -159,7 +169,7 @@ def canale(ref, toate=False):
 
 
 def porneste(lista, ref, buchet=None):
-	"""Trece prin zap-ul comun, inclusiv PIN, conflicte, ultimul canal si istoric."""
+	"""Goes through the common zap, including PIN, conflicts, last channel, and history."""
 	if not esteCanal(ref):
 		return False
 	lista.setModeTv()

@@ -2,28 +2,28 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# acces_web.py: accesul canalului de pe televizor in interfata web (HdsWebControl), perechea paginii accesului a celei
-# de-a doua bare (pagina 4: lista CAID-urilor, sistemul si CAID-ul prin care se decripteaza acum, randurile de la cam,
-# numele camului) si a casetei din bara de jos (sistemul decriptat acum, intr-o caseta).
+# acces_web.py: channel access from the TV in the web interface (HdsWebControl), pair of the access page of the
+# second bar (4 page: list of CAIDs, system and CAID through which it is currently decrypting, rows from cam, cam
+# name) and of the box in the bottom bar (system currently decrypted, in a box).
 #
-# O SINGURA LOGICA: totul vine din Components/Converter/HdsCommon.py, prin aceleasi functii ca bara (ca_entries,
-# group_caids, caid_name, ecm_active, active_system_short, ecm_rows, cam_name), deci web-ul spune exact ce spune
-# televizorul. Numele
-# cititorului, adresele si porturile nu ajung aici (ecm_rows nu le are).
+# SINGLE LOGIC: everything comes from Components/Converter/HdsCommon.py, through the same functions as the bar (ca_entries,
+# group_caids, caid_name, ecm_active, active_system_short, ecm_rows, cam_name), so the web says exactly what the
+# TV says. Reader name,
+# addresses and ports do not reach here (ecm_rows does not have them).
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat):
-#   GET /api/access-channel    {result, activ, canal, acces: "criptat" | "fta" | "", sisteme: [{nume, acum}],
-#                            caids: [{caid, pid, sistem, acum}], acum: {sistem, caid} | null, cam, de_la_cam: [rand]}
-# „acces” e starea pe care o arata bara (Reader.acces: starea de acum, iar pana la analiza cea tinuta minte pe canal);
-# gol cat nu se stie, ca bara, care nu mai scrie FTA inainte de analiza.
-# Panoul principal („Acum pe receptor”): in_panou(pagina) pune randul „Acces” sub randul „Canal”: sistemul decriptat
-# acum intr-o caseta, celelalte ca text, apoi detaliile (CAID-urile si randurile de la cam) la cerere; citit la 5 s.
-# Sub rand, la canalul criptat, pasii decriptarii (pasi_decriptare_web.py, /api/steps-decryption, aceleasi randuri ca
-# sub mesajul de pe televizor), numai cu setarea lor pornita; cititi la 2 s cat canalul e criptat, altfel deloc.
+# Routes (common gate of HdsJsonResource: local network, then ?token= or the associated browser cookie): GET
+#   /api/access-channel {result, active, channel, access: "encrypted" | "fta" | "", systems: [{name, now}], caids:
+#                            [{caid, pid, system, now}], now: {system, caid} | null, cam, de_la_cam: [row]} "access" is
+# the state shown by the bar (Reader.access: current state, and until analysis the one remembered on the channel); empty
+# while unknown, like the bar, which no longer writes FTA before analysis.
+# Main panel ("Now on receiver"): in_panou(page) puts the "Access" row under the "Channel" row: system currently decrypted
+# in a box, others as text, then details (CAIDs and rows from cam) on request; read at 5 s. Under the row, at the
+# encrypted channel, decryption steps (pasi_decriptare_web.py, /api/steps-decryption, same rows as under the message
+# on the TV), only with their setting enabled; read at 2 s while the channel is encrypted, otherwise not at all.
 #
-# FIRUL: render_GET ruleaza pe firul enigma2; o cerere citeste serviciul redat si fisierul de stare al camului (memorat
-# o secunda de Components/HdsEcm.py), fara retea. Modulul nu importa nimic din enigma2 la incarcare: probele de pe PC
-# dau modulul lor (C = HdsCommon) si navigatia lor.
+# THREAD: render_GET runs on the enigma2 thread; a request reads the played service and the cam status file (cached for one
+# second by Components/HdsEcm.py), without network. The module imports nothing from enigma2 on load: PC tests provide
+# their own module (C = HdsCommon) and navigation.
 
 import re
 
@@ -32,7 +32,7 @@ _CONTROL = re.compile(u"[\u0000-\u001f\u007f-\u009f\ud800-\udfff]")
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -59,7 +59,7 @@ def _nav(nav=None):
 
 
 def curat(text, n=200):
-	"""Text pentru JSON: fara caractere de control, taiat; pagina il pune numai ca text."""
+	"""Text for JSON: no control characters, truncated; page puts it only as text."""
 	try:
 		t = text if isinstance(text, str) else str(text)
 	except Exception:
@@ -68,7 +68,7 @@ def curat(text, n=200):
 
 
 class _Sursa(object):
-	"""Ce asteapta HdsCommon.Reader de la o sursa: serviciul (si referinta)."""
+	"""What HdsCommon.Reader expects from a source: the service (and reference)."""
 
 	def __init__(self, service, ref):
 		self.service = service
@@ -108,7 +108,7 @@ def stare(C=None, nav=None):
 	corp["acces"] = "criptat" if (intrari or acces == "criptat") else ("fta" if acces == "fta" else u"")
 	acum = C.ecm_active(r)
 	if acum > 0:
-		# acelasi text ca in caseta din bara de jos (HdsSignal AccessBox)
+		# same text as in the bottom bar box (HdsSignal AccessBox)
 		corp["acum"] = {"sistem": curat(C.active_system_short(r) or _nume(C, acum), 40), "caid": u"%04X" % acum}
 	for nume, caids in C.group_caids([c for c, _p in intrari]):
 		corp["sisteme"].append({"nume": curat(nume, 40), "acum": acum > 0 and acum in caids})
@@ -116,14 +116,14 @@ def stare(C=None, nav=None):
 		corp["caids"].append({"caid": u"%04X" % caid, "pid": pid if 0 < pid < 0x1FFF else None,
 			"sistem": curat(_nume(C, caid), 40), "acum": caid == acum})
 	corp["de_la_cam"] = [curat(x, 160) for x in C.ecm_rows(r)]
-	# numele modulului CI sau al camului ales; cand camul raspunde pentru acest canal dar imaginea nu se vede inca in
-	# bara (cam_name cere imaginea decodata), numele camului ales in gestiunea camurilor
+	# name of the CI module or chosen cam; when the cam responds for this channel but the image is not yet visible in the
+	# bar (cam_name requests the decoded image), the name of the cam chosen in cam management
 	corp["cam"] = curat(C.cam_name(r) or (C.access_module_name() if acum > 0 else u""), 60)
 	return 200, corp
 
 
 def rute(baza, C=None, nav=None):
-	"""Resursele de sub /api: {nume: resursa}. `baza` e HdsJsonResource din plugin.py."""
+	"""Resources under /api: {name: resource}. `baza` is HdsJsonResource from plugin.py."""
 
 	class AccesResource(baza):
 		def render_GET(self, request):
@@ -137,9 +137,9 @@ def rute(baza, C=None, nav=None):
 	return {b"access-channel": AccesResource()}
 
 
-# ---------------------------------------------------------------- randul din panoul principal
+# ---------------------------------------------------------------- row in the main panel
 
-# sfarsitul randului "Canal" al panoului, fara textul lui (panoul se traduce in limba receptorului)
+# end of the "Channel" row of the panel, without its text (panel is translated into receiver language)
 ANCORA_HTML = u'<span id="stServiciu">-</span></div>'
 ANCORA_CSS = u"</style>"
 ANCORA_JS = u"</script>"
@@ -234,8 +234,8 @@ actualizeazaPasi();
 
 
 def in_panou(pagina):
-	"""Panoul principal cu randul „Acces”: HTML-ul sub randul „Canal”, stilul inainte de primul </style>, scriptul
-	inainte de ultimul </script>. Fara oricare ancora (alta pagina, panou schimbat) pagina ramane cum e."""
+	"""Main panel with "Access" row: HTML under "Channel" row, style before the first </style>, script before
+	the last </script>. Without any anchor (other page, changed panel) the page remains as is."""
 	try:
 		if ANCORA_HTML not in pagina or ANCORA_CSS not in pagina or ANCORA_JS not in pagina or "accesRand" in pagina:
 			return pagina
@@ -248,11 +248,11 @@ def in_panou(pagina):
 		return pagina
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -273,10 +273,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

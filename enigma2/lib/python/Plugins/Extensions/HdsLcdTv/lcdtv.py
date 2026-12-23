@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-# AS331: 1 video, 2 OSD transparent pe negru, 3 video cu OSD.
-# Zoomul mareste numai stratul OSD al LCD-ului; televizorul ramane neschimbat.
+# AS331: 1 video, 2 OSD transparent on black, 3 video with
+# OSD. Zoom only scales the LCD OSD layer; the TV remains unchanged.
 import os
 import sys
 import time
@@ -26,7 +26,7 @@ def osd_marit(im, zoom):
 
 
 def octeti_lcd(im):
-    # Formatul confirmat de AS171 pe DM900: BGR_565_LE.
+    # Format confirmed by AS171 on DM900: BGR_565_LE.
     b, g, r = im.convert("RGB").split()
     lo = ImageChops.add(r.point(lambda x: x >> 3), g.point(lambda x: ((x >> 2) & 7) << 5))
     hi = ImageChops.add(b.point(lambda x: (x >> 3) << 3), g.point(lambda x: x >> 5))

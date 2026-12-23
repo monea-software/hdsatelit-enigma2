@@ -2,22 +2,22 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# copie_imagine_web.py: „Copia completă a imaginii” in interfata web (HdsWebControl).
+# copie_imagine_web.py: "Full image backup" in the web interface (HdsWebControl).
 #
-# Perechea ecranului de pe televizor: Meniu > Setari > Software & Firmware > Copia completa a imaginii
-# (Screens/HdsCopieImagine.py). Aceleasi locuri (stickurile si discurile USB), aceeasi copie pe firul ei, acelasi pas cu
-# procent si timp ramas, aceeasi oprire, din acelasi modul (Components/HdsCopieImagine.py). Raspunsurile au numai nume
-# de locuri, texte si numere.
+# Pair of the screen on the TV: Menu > Settings > Software & Firmware > Full image backup
+# (Screens/HdsCopieImagine.py). Same locations (USB sticks and disks), same backup on its thread, same step with percentage
+# and time remaining, same stop, from the same module (Components/HdsCopieImagine.py). Responses have only location
+# names, texts, and numbers.
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/image-backup                   locurile, lucrul in curs (pasul, textul), rezultatul ultimei copii
-#   POST /api/image-backup-execute?mediu=<id>     porneste copia pe locul ales (pe firul ei)
-#   POST /api/image-backup-stop           opreste copia; fisierul inceput se sterge
-#   POST /api/image-backup-delete?mediu=<id>   sterge copiile facute pe locul ales (aceleasi ca pe televizor)
-#   GET  /image-backup                       pagina
+# Routes (common gate of HdsJsonResource: local network, then ?token= or the associated browser cookie; anything
+# that changes something requires cookie, POST, same origin, and panel
+#   CSRF header): GET /api/image-backup locations, work in progress (step, text), result of the last backup
+#   POST /api/image-backup-execute?media=<id> starts the backup on the chosen location
+#   (on its thread) POST /api/image-backup-stop stops the backup; the started
+#   file is deleted POST /api/image-backup-delete?media=<id> deletes backups made on the chosen location
+#   (same as on the TV) GET /image-backup page
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (M).
+# The file imports nothing from enigma2 at loading: tests on PC give their module (M).
 
 
 def _t(text):
@@ -35,7 +35,7 @@ def _m(M=None):
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token."""
+	"""Request arguments as text: {key: text}, without token."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -70,7 +70,7 @@ def stare(M=None):
 		"despre": M.textDespre(),
 		"parole": M.textParole(),
 		"partitii": getattr(M, "textPartitii", lambda: "")(),
-		# pe Vu+ copia se pune inapoi de pe stick, cu incarcatorul (Components/HdsCopieImagine.textPunere); altfel ""
+		# Restore instructions depend on the running image and boot method.
 		"punere": getattr(M, "textPunere", lambda: "")(),
 		"lucreaza": bool(st["lucreaza"]),
 		"oprit": bool(st["oprit"]),
@@ -86,7 +86,7 @@ def stare(M=None):
 
 
 def salveazaSetarile():
-	"""Setarile de acum intra in copie (ca pe televizor, inainte de pornire)."""
+	"""Current settings enter the backup (like on the TV, before starting)."""
 	try:
 		from Components.config import configfile
 		configfile.save()
@@ -95,7 +95,7 @@ def salveazaSetarile():
 
 
 def _copii(M, punct):
-	"""Cate copii facute de noi sunt pe locul `punct` (0 daca modulul nu le stie)."""
+	"""How many copies made by us are on location `punct` (0 if the module does not know them)."""
 	try:
 		return len(getattr(M, "copiiExistente", lambda p: [])(punct))
 	except Exception:
@@ -103,7 +103,7 @@ def _copii(M, punct):
 
 
 def sterge(a, M=None):
-	"""POST /api/image-backup-delete?mediu=<id>: sterge copiile facute pe locul ales."""
+	"""POST /api/image-backup-delete?mediu=<id>: deletes backups made on the chosen location."""
 	M = _m(M)
 	ok, mesaj = M.stergeCopii(a.get("mediu", ""))
 	return {"result": bool(ok), "message": mesaj}
@@ -130,10 +130,10 @@ def opreste(M=None):
 
 
 def rute(baza, resource, M=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	class StareResource(baza):
-		"""GET /api/image-backup: numai citire."""
+		"""GET /api/image-backup: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -152,11 +152,11 @@ def rute(baza, resource, M=None):
 					return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 			def render_GET(self, request):
-				return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+				return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 		return Resursa()
 
 	class PaginaResource(resource.Resource):
-		"""GET /image-backup: pagina „Copia completă a imaginii”."""
+		"""GET /image-backup: "Full image backup" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -172,7 +172,7 @@ def rute(baza, resource, M=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /settings-backup: reteaua locala, apoi ?token= sau cookie-ul browserului asociat."""
+	"""Same gateway as /settings-backup: local network, then ?token= or the associated browser cookie."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -237,7 +237,7 @@ PAGINA = """<!DOCTYPE html>
   <div class="bara ascuns" id="bara"><div id="umplut"></div></div>
   <p class="mesaj" id="mesaj"></p>
 </section>
-<p class="nota" id="punere">Copia se pune înapoi din Meniu, Setări, Software &amp; Firmware, Imagine nouă de pe stick.</p>
+<p class="nota" id="punere" hidden>Copia se pune înapoi din Meniu, Setări, Software &amp; Firmware, Instalează o imagine de pe USB.</p>
 <p class="nota">Pe receptor: Meniu, Setări, Software &amp; Firmware, Copia completă a imaginii.</p>
 </main>
 <script>
@@ -301,6 +301,7 @@ function citeste(){
     $("parole").textContent = d.parole || "";
     $("partitii").textContent = d.partitii || "";
     if (d.punere) $("punere").textContent = d.punere;
+    $("punere").hidden = false;
     var sources = d.sources || {}, picker = $("sourceSlot"), rows = sources.rows || [];
     $("sourceBox").classList.toggle("ascuns", !sources.enabled);
     picker.disabled = d.lucreaza;
@@ -364,11 +365,11 @@ citeste();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -382,7 +383,7 @@ TEXTE_PAGINA = {
 		N_("Oprește copia"),
 		N_("Caută din nou"),
 		N_("Șterge copiile de pe acest loc"),
-		N_("Copia se pune înapoi din Meniu, Setări, Software &amp; Firmware, Imagine nouă de pe stick."),
+		N_("Copia se pune înapoi din Meniu, Setări, Software &amp; Firmware, Instalează o imagine de pe USB."),
 		N_("Pe receptor: Meniu, Setări, Software &amp; Firmware, Copia completă a imaginii."),
 	),
 	"js": (
@@ -404,10 +405,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

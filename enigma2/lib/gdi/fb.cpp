@@ -37,7 +37,7 @@
  *   driver refuses, the mapping is the old one and verificaMemoria stops cleanly when a mode does not fit;
  * - while the driver reports less memory than the mapping (720x576 after the growth), the memory after the pages
  *   is not given to the 2D engine (accelIon): the next mode takes it back for its pages.
- * Only with the option "Dreambox: memoria ecranului si accelerarea (ION)" on (Components/HdsDreamboxIon.py):
+ * Only with the option "Dreambox: screen memory and acceleration (ION)" on (Components/HdsDreamboxIon.py):
  * 1. every SetMode checks that the driver kept the same memory (same physical start, enough length) and otherwise
  *    stops the interface cleanly (eFatal), never drawing outside;
  * 2. the memory for the 2D engine is one buffer from /dev/ion (the BMEM heap of the Dream modules), mapped and
@@ -248,9 +248,9 @@ int fbClass::SetMode(unsigned int nxRes, unsigned int nyRes, unsigned int nbpp)
 		{
 			perror("FBIOPUT_VSCREENINFO");
 			printf("fb failed\n");
-			// HD Satelit: driverul a refuzat modul (hi_fb pe HiSilicon nu trece de 1920x1080; tema Fury-FHD pe 2K,
-			// forum 948). Modul de pe placa a ramas cel vechi: xRes/yRes/stride/paginile se iau de pe placa, ca
-			// setOffset si gFBDC sa nu lucreze cu marimea ceruta si refuzata.
+			// HD Satelit: the driver refused the mode (hi_fb on HiSilicon does not go above 1920x1080; Fury-FHD skin on 2K,
+			// forum 948). The mode on the board remained the old one: xRes/yRes/stride/pages are taken from the board, so that
+			// setOffset and gFBDC do not work with the requested and refused size.
 			citesteModulPlacii();
 			eWarning("[fb] SetMode refused: wanted %dx%dx%d, the framebuffer stays at %dx%dx%d", nxRes, nyRes, nbpp, xRes, yRes, bpp);
 			return -1;

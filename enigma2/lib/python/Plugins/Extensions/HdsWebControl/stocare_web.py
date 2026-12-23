@@ -2,38 +2,38 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# stocare_web.py: „Locul înregistrărilor” in interfata web (HdsWebControl).
+# stocare_web.py: "Recording path" in the web interface (HdsWebControl).
 #
-# Orice ecran sau setare de pe receptor are pereche in interfata web. Pe televizor: ecranul Screens/HdsLocInregistrari.py
-# (din meniu si de la tasta rosie, cand nu e unde sa se inregistreze). Aici: locul de acum al inregistrarilor, spatiul
-# liber, discurile conectate (cu starea fiecaruia), cele pe care receptorul nu le poate citi si butonul „Folosește
-# pentru înregistrări” pentru fiecare disc bun. Ca pe televizor, cand locul nu e bun: discul pe care receptorul il va
-# alege singur la prima inregistrare („automat”) sau intrebarea, cand sunt mai multe discuri si niciunul tinut minte
-# (Components/HdsLocInregistrari.decizie). Alegerea facuta aici se tine minte la fel.
+# Every screen or setting on the receiver has a counterpart in the web interface. On the TV: Screens/HdsLocInregistrari.py
+# screen (from menu and red button, when there is nowhere to record). Here: current recording path, free space,
+# connected disks (with the status of each), those the receiver cannot read, and the "Use for recordings" button
+# for each good disk. Like on the TV, when the path is not good: the disk the receiver will choose itself on the
+# first recording ("automatic") or the prompt, when there are multiple disks and none remembered
+# (Components/HdsLocInregistrari.decision). The choice made here is remembered the same way.
 #
-# O SINGURA LOGICA: discurile, citirea lor pe un fir, pregatirea discului ales (dosarul movie, fara formatare) si
-# setarile sunt in Components/HdsLocInregistrari.py; textele sunt aceleasi ca pe televizor (texte(), textLucru()).
+# SINGLE LOGIC: disks, reading them on a thread, preparing the chosen disk (movie folder, no formatting), and
+# settings are in Components/HdsLocInregistrari.py; texts are the same as on the TV (texts(), textLucru()).
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/storage                         locul inregistrarilor, discurile, citirea si pregatirea in curs
-#   POST /api/storage-use?punct=/media/usb   foloseste discul pentru inregistrari (numai un disc din lista)
-#   POST /api/storage-name-media?dispozitiv=sda1&nume=usb2   numele din /media (gol: Automat)
-#   POST /api/storage-notices?pornit=1|0     optiunea „Anunț pe ecran când pui sau scoți o stocare” (Components/HdsAnuntStocare)
-#   GET  /storage                             pagina
+# Routes (common gateway of HdsJsonResource: local network, then ?token= or associated browser cookie;
+# anything that changes something requires cookie, POST, same origin,
+#   and panel CSRF header): GET /api/storage recording path, disks, reading and preparation in progress
+#   POST /api/storage-use?point=/media/usb use disk for recordings (only one disk from the list)
+#   POST /api/storage-name-media?device=sda1&name=usb2 name from /media (empty:
+#   Automatic) POST /api/storage-notices?on=1|0 "On-screen notification when inserting or removing storage" option
+#   (Components/HdsAnuntStocare) GET /storage page
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2; aici se citesc numai /proc/mounts si /sys, spatiul liber
-# se citeste pe un fir (Components/HdsLocInregistrari.cereStare), iar pagina intreaba din nou cat timp citirea sau
-# pregatirea e in curs. Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (L).
+# THREAD: render_GET / render_POST runs on the enigma2 thread; here only /proc/mounts and /sys are read, free space
+# is read on a thread (Components/HdsLocInregistrari.cereStare), and the page asks again while reading or
+# preparation is in progress. The file imports nothing from enigma2 on load: PC tests provide their own module (L).
 
 import time
 
-# cat timp (secunde de la pornire) se arata in pagina rezultatul ultimei pregatiri
+# how long (seconds from start) the result of the last preparation is shown on the page.
 VARSTA_LUCRU = 300
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -50,8 +50,8 @@ def _l(L=None):
 
 
 def _anunturi(A=None):
-	"""Anuntul de la punerea si scoaterea unei stocari (Components/HdsAnuntStocare.stareWeb): optiunea si ultimele anunturi,
-	cu ora receptorului scrisa. None cand modulul lipseste (probele de pe PC fara el)."""
+	"""Announcement upon inserting/removing storage (Components/HdsAnuntStocare.stareWeb): option and latest announcements,
+	with receiver time written. None when the module is missing (PC tests without it)."""
 	try:
 		if A is None:
 			from Components import HdsAnuntStocare as A
@@ -61,12 +61,12 @@ def _anunturi(A=None):
 	ultimele = []
 	for u in st.get("ultimele") or []:
 		ultimele.append({"cand": u.get("cand") or 0, "ora": time.strftime("%d.%m %H:%M", time.localtime(u.get("cand") or 0)),
-			"fel": u.get("fel") or "", "text": u.get("text") or ""})
+			"fel": u.get("fel") or "", "disc": u.get("disc") or "", "text": u.get("text") or ""})
 	return {"pornit": bool(st.get("pornit")), "ultimele": ultimele}
 
 
 def seteazaAnunturi(argumente, L=None, A=None):
-	"""POST /api/storage-notices?pornit=1|0: aceeasi optiune ca in meniu (Oprirea automată a discului)."""
+	"""POST /api/storage-notices?on=1|0: same option as in the menu (Automatic disk shutdown)."""
 	valoare = argumente.get("pornit", "")
 	if valoare not in ("0", "1"):
 		rez = stare(L, A=A)
@@ -81,8 +81,8 @@ def seteazaAnunturi(argumente, L=None, A=None):
 
 
 def _disc(L, d, automat=None):
-	"""Un disc pentru pagina, cu marimile scrise ca pe televizor. `automat`: discul pe care receptorul il alege singur
-	la prima inregistrare."""
+	"""A disk for the page, with sizes written as on the TV. `automat`: the disk the receiver chooses itself for
+	the first recording."""
 	bun = d.get("bun")
 	if bun is False:
 		stare = L.textMotivDisc(d.get("motiv"))
@@ -110,24 +110,24 @@ def _disc(L, d, automat=None):
 		"liber_text": L.marime(d.get("liber")),
 		"total_text": L.marime(d.get("total")),
 		"stare": stare,
-		# felul, legatura, sistemul de fisiere (ca pe televizor); discul de pe care porneste imaginea
+		# type, link, file system (as on the TV); the disk from which the image starts.
 		"fisa": L.fisaDisc(d, cu_liber=False) if hasattr(L, "fisaDisc") else "",
 		"tip": d.get("tip") or "",
 		"legatura": d.get("legatura") or "",
 		"imagine": bool(d.get("imagine")),
 		"eroare_montare": dict(d.get("eroare_montare") or {}),
-		# un stick pus pe numai citire: legatura spre verificare (pagina Discurile)
+		# a stick set to read-only: link to verification (Disks page).
 		"repara": _t("Repară") if d.get("motiv") == "numai_citire" and d.get("dispozitiv") and not d.get("imagine") and
 			not d.get("protejat") else "",
 	}
 
 
 def _necitit(L, n):
-	"""Un disc pe care receptorul nu il poate citi; `disc`: discul intreg (sda), pentru legatura 'Formatează'."""
+	"""A disk the receiver cannot read; `disc`: the whole disk (sda), for the 'Format' link."""
 	rez = {"dispozitiv": n["dispozitiv"], "nume": n["nume"], "fel": n.get("fel") or "",
 		"disc": L.discul(n["dispozitiv"]) if hasattr(L, "discul") else "",
 		"eroare_montare": dict(n.get("eroare_montare") or {})}
-	# eticheta discului (0.7.1) numai cand are una; pagina n-o foloseste aici, iar forma veche a randului ramane la fel
+	# disk label (0.7.1) only when it has one; the page doesn't use it here, and the old row format remains the same.
 	if n.get("eticheta"):
 		rez["eticheta"] = n["eticheta"]
 	if hasattr(L, "fisaDisc"):
@@ -136,9 +136,9 @@ def _necitit(L, n):
 
 
 def stare(L=None, acum=None, din_nou=False, A=None):
-	"""Pentru GET /api/storage. Culege intai o pregatire terminata (setarile se pun pe firul acesta); rezultatul ei se
-	da cel mult VARSTA_LUCRU secunde de la pornire (pagina il arata numai daca ea a cerut-o; lucrul in curs il arata
-	oricum). `detaliu` are numai explicatiile despre loc: starea fiecarui disc e in tabelul paginii."""
+	"""For GET /api/storage.: First collect a finished preparation (settings are placed on this thread); its result is given
+	at most VARSTA_LUCRU seconds from start (the page shows it only if it requested it; work in progress is shown anyway).
+	`detaliu` has only explanations about location: the status of each disk is in the page table."""
 	L = _l(L)
 	acum = time.time() if acum is None else acum
 	lucru = L.culege()
@@ -165,25 +165,25 @@ def stare(L=None, acum=None, din_nou=False, A=None):
 		"timeshift": L.locTimeshift(),
 		"se_citeste": bool(se_citeste),
 		"discuri": [_disc(L, d, t.get("automat")) for d in discuri],
-		# `disc`: discul intreg (sda), pentru legatura 'Formatează' spre pagina Discurile
+		# `disc`: the whole disk (sda), for the 'Format' link to the Disks page.
 		"necitite": [_necitit(L, n) for n in necit],
 		"lucru": None,
 		"nume_lucru": L.stareNumeMedia() if hasattr(L, "stareNumeMedia") else None,
-		# anuntul de pe ecran la punerea / scoaterea unei stocari: optiunea si ultimele anunturi
+		# on-screen announcement when inserting/removing storage: option and latest announcements.
 		"anunturi": _anunturi(A),
 	}
 	if lucru is not None and (lucru["stare"] == L.LUCRU_IN_LUCRU or acum - (lucru.get("timp") or 0) < VARSTA_LUCRU):
 		text, detaliu = L.textLucru(lucru)
-		# `timp` (ceasul receptorului, la pornirea pregatirii): pagina deosebeste o pregatire pornita dupa cererea ei de una
-		# mai veche pe acelasi disc
+		# `timp` (receiver clock, at preparation start): the page distinguishes a preparation started after its request from an
+		# older one on the same disk.
 		rez["lucru"] = {"stare": lucru["stare"], "aplicat": bool(lucru.get("aplicat")), "punct": lucru.get("punct"),
 			"text": text, "detaliu": detaliu, "timp": lucru.get("timp") or 0}
 	return rez
 
 
 def foloseste(argumente, L=None):
-	"""POST /api/storage-use?punct=...: numai un disc din lista de acum (candidati), niciodata o cale oarecare
-	din cerere; pregatirea merge pe un fir, pagina urmareste /api/storage."""
+	"""POST /api/storage-use?point=...: only a disk from the current list (candidates), never an arbitrary path from
+	the request; preparation runs on a thread, the page tracks /api/storage.."""
 	L = _l(L)
 	punct = argumente.get("punct", "")
 	cand = L.candidati()
@@ -202,7 +202,7 @@ def foloseste(argumente, L=None):
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token; numai cheile cunoscute."""
+	"""Request arguments as text: {key: text}, no token; only known keys."""
 	permise = set(("punct", "dispozitiv", "nume", "pornit", "oferta"))
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
@@ -218,7 +218,7 @@ def argumente(request):
 
 
 def alegeNumeMedia(argumente, L=None):
-	"""POST /api/storage-name-media: aceeasi alegere ca pe televizor, numai pentru o partitie din lista de acum."""
+	"""POST /api/storage-name-media: same choice as on the TV, only for a partition from the current list."""
 	L = _l(L)
 	dispozitiv = argumente.get("dispozitiv", "")
 	cand = L.candidati()
@@ -234,10 +234,10 @@ def alegeNumeMedia(argumente, L=None):
 
 
 def rute(baza, resource, L=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	class StareResource(baza):
-		"""GET /api/storage: citeste; culege o pregatire terminata."""
+		"""GET /api/storage: reads; collects a finished preparation."""
 
 		def render_GET(self, request):
 			try:
@@ -255,7 +255,7 @@ def rute(baza, resource, L=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class NumeMediaResource(baza):
 		schimbaCeva = True
@@ -282,7 +282,7 @@ def rute(baza, resource, L=None):
 			return self.render_POST(request)
 
 	class PaginaResource(resource.Resource):
-		"""GET /storage: pagina „Locul înregistrărilor”."""
+		"""GET /storage: "Recording location" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -298,7 +298,7 @@ def rute(baza, resource, L=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /languages si /watchdog."""
+	"""Same gate as /languages and /watchdog."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -316,8 +316,8 @@ def pagina(request):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); modulul incarcat singur, fara pachet (probele de pe
-	PC), nu are meniul, deci ramane „Meniu”."""
+	"""Path from TV to screen (meniu_web.drumHtml); module loaded alone, without package (tests from PC),
+	has no menu, so it remains "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -587,6 +587,7 @@ function arataAnunturi(a){
     var ora = document.createElement("span"); ora.className = "mic"; ora.textContent = u.ora + "  ";
     li.appendChild(ora);
     li.appendChild(document.createTextNode(u.text));
+    if(u.fel === "numai_citire"){ li.style.fontWeight = "bold"; }
     li.style.whiteSpace = "pre-line"; li.style.margin = "0 0 8px";
     ul.appendChild(li);
   });
@@ -652,11 +653,11 @@ citeste(true);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -719,10 +720,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

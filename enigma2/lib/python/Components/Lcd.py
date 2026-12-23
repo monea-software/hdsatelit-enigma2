@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .config import config, ConfigSubsection, ConfigSlider, ConfigYesNo, ConfigNothing
 from enigma import eDBoxLCD
 from Components.SystemInfo import SystemInfo
@@ -29,9 +29,9 @@ class LCD:
 	def isOled(self):
 		return eDBoxLCD.getInstance().isOled()
 
-# Afisajul color Dream (DM900/DM920) e socotit OLED de driver, dar la 1/10 (25/255) ceasul din asteptare nu se vede:
-# acolo luminozitatea in asteptare porneste din fabrica de la 6/10 (TODO 23.11 16:30, 24.11 01:45). Valoarea pusa de om
-# ramane (o setare schimbata e scrisa in settings).
+# Dream color display (DM900/DM920) is considered OLED by the driver, but at 1/10 (25/255) the standby clock is not visible:
+# there, standby brightness starts from the factory at 6/10 (TODO 23.11 16:30, 24.11 01:45). The value set by the user
+# remains (a changed setting is written to settings).
 STANDBY_DREAM = 6
 MODELE_DREAM = ("dm900", "dm920")
 
@@ -58,8 +58,8 @@ def InitLcd():
 	config.lcd = ConfigSubsection();
 	if detected:
 		def setLCDbright(configElement):
-			# Numai aplicarea automata a imaginii cedeaza lumina. API-ul
-			# LCD.setBright ramane disponibil pluginului care o foloseste.
+			# Only automatic image application yields light. The
+			# LCD.setBright API remains available to the plugin that uses it.
 			from Components.HdsAfisajCompat import permite
 			if permite("lumina"):
 				ilcd.setBright(configElement.value);

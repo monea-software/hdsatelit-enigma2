@@ -1,11 +1,11 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Unde stau fisierele unei imagini inainte de ofgwrite: se primeste doar un disc USB (/dev/sd*) sau RAM (tmpfs) si, numai
-pentru „Imagine nouă” de pe internet, locul intern sigur (vezi LOCUL INTERN).
-Fara importuri enigma, ca sa se poata testa pe PC.
+"""Where image files stay before ofgwrite: only a USB disk (/dev/sd*) or RAM (tmpfs) is received and, only for "New
+image" from the internet, the safe internal place (see INTERNAL PLACE).
+No enigma imports, so it can be tested on PC.
 
-ofgwrite -r a citit arhiva din /root, adica de pe mmcblk0p10, chiar partitia pe care o rescria;
-radacina a iesit goala si receptorul nu a mai pornit ("No valid root found")."""
+ofgwrite -r read the archive from /root, i.e., from mmcblk0p10, the very partition it was overwriting;
+the root ended up empty and the receiver did not boot ("No valid root found")."""
 import os
 import posixpath
 import re
@@ -29,7 +29,7 @@ def _decodeaza(camp):
 
 
 def citesteMontari(text):
-	"""(dispozitiv, punct_montare, tip) pentru fiecare rand din /proc/mounts; \\040 devine spatiu"""
+	"""(device, punct_montare, type) for each row in /proc/mounts; \\040 becomes space"""
 	montari = []
 	for linie in text.splitlines():
 		campuri = linie.split()
@@ -39,7 +39,7 @@ def citesteMontari(text):
 
 
 def montareaCaii(cale, montari):
-	"""montarea care tine calea: punctul cel mai lung care o contine; la lungimi egale castiga randul de mai jos"""
+	"""the mount holding the path: the longest point containing it; at equal lengths the row below wins"""
 	aleasa = None
 	for dispozitiv, punct, tip in montari:
 		punct = posixpath.normpath(punct)
@@ -49,17 +49,17 @@ def montareaCaii(cale, montari):
 	return aleasa
 
 
-# LOCUL KEXEC DE PE STICK (ASF0312A, 03.12.2026; un tester cu Vu+ Duo 4K SE): imaginea porneste din locul kexec de pe stick
-# (root=/dev/sda1 rootsubdir=duo4kse/linuxrootfs4 kexec=1), iar copia completa sta pe ACEEASI partitie (montata si pe
-# /media/hdd), in afara dosarului locului. Pana acum acelasi st_dev cu / insemna refuz, iar textul spunea „memoria
-# interna”. ofgwrite 5.0.4 (reteta noastra, 9ef59e0) primeste aici -rsda1 -k -sduo4kse/linuxrootfs -m4
-# (HdsSoftwareUpdate.tintaScrierii, „kexec_usb”): monteaza sda1 pe /oldroot_remount si sterge NUMAI
-# /oldroot_remount/duo4kse/linuxrootfs4/ (flash_unpack_rootfs), apoi despacheteaza acolo si pune nucleul in
-# .../linuxrootfs4/zImage; montarea stickului cu pachetul o muta neatinsa in radacina noua. Deci pe aceeasi partitie
-# trec numai fisierele din afara dosarului locului pornit; cele din interiorul lui (sub /, sau sub
-# /media/hdd/duo4kse/linuxrootfs4) raman refuzate: s-ar sterge inainte sa fie citite. Locul pornit se recunoaste dupa
-# inod (dosarul cu acelasi st_dev si st_ino ca /), nu dupa nume, iar linia de comanda trebuie sa spuna chiar locul
-# kexec de pe aceasta partitie a stickului. Orice nepotrivire sau eroare: refuz, ca inainte.
+# KEXEC LOCATION ON STICK (ASF0312A, 03.12.2026; a tester with Vu+ Duo 4K SE): the image boots from the kexec location on the
+# stick (root=/dev/sda1 rootsubdir=duo4kse/linuxrootfs4 kexec=1), and the full copy resides on the SAME partition (also
+# mounted at /media/hdd), outside the location folder. Previously, the same st_dev with / meant refusal, and the text
+# said "internal memory". ofgwrite 5.0.4 (our recipe, 9ef59e0) receives here -rsda1 -k -sduo4kse/linuxrootfs
+# -m4 (HdsSoftwareUpdate.tintaScrierii, "kexec_usb"): it mounts sda1 at /oldroot_remount and deletes
+# ONLY /oldroot_remount/duo4kse/linuxrootfs4/ (flash_unpack_rootfs), then unpacks there and places the kernel
+# in .../linuxrootfs4/zImage; mounting the stick with the package moves it untouched into the new root. Thus, only files
+# outside the booted location folder pass to the same partition; those inside it (under /, or under
+# /media/hdd/duo4kse/linuxrootfs4) remain refused: they would be deleted before being read. The booted location is
+# recognized by inode (the folder with the same st_dev and st_ino as /), not by name, and the command line must specify
+# the exact kexec location on this stick partition. Any mismatch or error: refusal, as before.
 _SUBDOSAR_KEXEC_USB_RX = re.compile(r"^(?:[A-Za-z0-9_-]{1,40}/)?linuxrootfs[1-9][0-9]?$")
 
 
@@ -72,8 +72,8 @@ def _citesteCmdline():
 
 
 def locKexecStick(dispozitivReal, cmdline=None, realpath=os.path.realpath):
-	"""rootsubdir-ul locului kexec de pe stick care ruleaza acum, cand radacina lui sta pe `dispozitivReal` (/dev/sdXN);
-	"" altfel (alta pornire, alta partitie, linie de comanda neclara)."""
+	"""The rootsubdir of the kexec location on the stick currently running, when its root resides on `dispozitivReal` (/dev/sdXN);
+	"" otherwise (different boot, different partition, unclear command line)."""
 	try:
 		campuri = [c.split("=", 1) for c in (_citesteCmdline() if cmdline is None else cmdline).split() if "=" in c]
 		p = {}
@@ -86,7 +86,7 @@ def locKexecStick(dispozitivReal, cmdline=None, realpath=os.path.realpath):
 			return ""
 		dispozitive = set([dispozitivReal])
 		if dispozitivReal.startswith("/dev/"):
-			# /proc/mounts poate da /dev/disk/by-uuid/... sau alta legatura spre aceeasi partitie
+			# /proc/mounts can provide /dev/disk/by-uuid/... or another link to the same partition.
 			dispozitive.add(posixpath.normpath(realpath(dispozitivReal)))
 		if not any(_USB_RX.match(d) for d in dispozitive) or (root not in dispozitive and
 				posixpath.normpath(realpath(root)) not in dispozitive):
@@ -97,7 +97,7 @@ def locKexecStick(dispozitivReal, cmdline=None, realpath=os.path.realpath):
 
 
 def dispozitivUsb(dispozitiv, realpath=os.path.realpath):
-	"""True cand `dispozitiv` (din /proc/mounts) e o partitie de stick sau disc USB (/dev/sdXN, si prin legatura)."""
+	"""True when `dispozitiv` (from /proc/mounts) is a stick partition or USB disk (/dev/sdXN, also via link)."""
 	try:
 		if not dispozitiv:
 			return False
@@ -113,8 +113,8 @@ def _cheie(s):
 
 
 def inLoculPornit(cale, punct, stat=os.stat):
-	"""True cand `cale` (cale reala, sub punctul de montare `punct`) e radacina imaginii care ruleaza sau sta sub ea:
-	ea sau un dosar parinte, pana la `punct` inclusiv, are acelasi st_dev si st_ino ca /. La orice eroare: True."""
+	"""True when `cale` (real path, under mount point `punct`) is the root of the running image or resides under it:
+	it or a parent folder, up to and including `punct`, has the same st_dev and st_ino as /. On any error: True."""
 	try:
 		radacina = _cheie(stat("/"))
 		if radacina[1] is None:
@@ -134,9 +134,9 @@ def inLoculPornit(cale, punct, stat=os.stat):
 
 
 def _peLocKexecInAfara(reala, dispozitivReal, punct, cmdline, realpath, stat, montari=None, montare=None):
-	"""True cand `reala` sta pe partitia locului kexec pornit de pe stick, dar in afara dosarului locului (vezi LOCUL
-	KEXEC DE PE STICK): dosarul <punct>/<rootsubdir> e chiar / (inod), drumul pana la el nu trece prin legaturi sau prin
-	alta montare (deci <punct> e partitia intreaga a stickului, nu un dosar legat din locul pornit), iar `reala` nu e in el."""
+	"""True when `reala` resides on the partition of the kexec location booted from the stick, but outside the location folder
+	(see KEXEC LOCATION ON STICK): the folder <point>/<rootsubdir> is exactly / (inode), the path to it does not pass through links
+	or another mount (so <point> is the entire stick partition, not a folder linked from the booted location), and `reala` is not in it."""
 	sub = locKexecStick(dispozitivReal, cmdline, realpath)
 	if not sub or punct == "/":
 		return False
@@ -153,23 +153,23 @@ def _peLocKexecInAfara(reala, dispozitivReal, punct, cmdline, realpath, stat, mo
 	return not inLoculPornit(reala, punct, stat)
 
 
-# LOCUL INTERN (MIG0312A, 03.12.2026: „Imagine nouă” sa nu mai ceara obligatoriu un stick, unde se
-# poate sigur). Pe memoriile eMMC cu pornire multipla, partitia numita „userdata” (in blkdevparts din /proc/cmdline sau in
-# tabela GPT) tine locurile linuxrootfsN si loc liber care nu e al niciunui loc. ofgwrite 5.0.4 (9ef59e0, acelasi pe toate
-# bazele de la 0.7.0; peticele noastre nu ating stergerea) scrie un loc cu subdosar stergand NUMAI
-# /oldroot_remount/linuxrootfsN/ (flash_unpack_rootfs, cand /proc/cmdline are rootsubdir= si nu s-a cerut scrierea fara
-# verificarea subdosarului), iar o partitie care nu e nici nucleul, nici sistemul locului scris nu o atinge deloc. Deci,
-# fara stick, arhiva, copia setarilor si scriere.json pot sta in <userdata intreaga>/hdsatelit/, in doua forme:
-#   „aceeasi”: userdata e chiar partitia sistemului pornit (SF8008 si inruditele, GB Trio 4K): root=<userdata>
-#              rootsubdir=linuxrootfsN, fara kexec; folderul sta in afara dosarului locului pornit (dupa inod, ca la locul
-#              kexec de pe stick), iar <punct>/linuxrootfsN e chiar / (punctul e partitia intreaga, nu un dosar legat);
-#   „alta”:    userdata e alta partitie decat sistemul si nucleul pornite (AX HD51 / Mut@nt HD51 din locul 1), sau data
-#              din schema GPT kernel/rootfs/data (DM900/DM920). Numele GPT se confirma pe discul pornit.
-# Partitia se monteaza a doua oara, intreaga, in PUNCT_LOC_INTERN: sub /media, pe care ofgwrite o muta intreaga in radacina
-# noua; dupa mutare peticul oprire-fara-arhiva opreste totul inainte de stergere daca arhiva nu se mai vede. Nu intra: o
-# partitie fara rolul de date confirmat, kexec (Vu+ 4K), NAND, o singura partitie de sistem (Amiko Viper 4K V20). RAM-ul nu se
-# foloseste pentru imagine: pe SF8008 (.134, 03.12) /var/volatile are 458 MiB si MemAvailable 326 MiB cu interfata
-# pornita, iar arhiva si pachetul scos cer de doua ori ~257 MiB; copia si scriere.json trebuie oricum sa treaca de repornire.
+# INTERNAL LOCATION (MIG0312A, 03.12.2026: "New image" should no longer mandatorily require a stick, where
+# it is safe). On eMMC memories with multi-boot, the partition named "userdata" (in blkdevparts from /proc/cmdline or in the GPT table)
+# holds the linuxrootfsN locations and free space that does not belong to any location. ofgwrite 5.0.4 (9ef59e0, same on all bases
+# from 0.7.0; our patches do not touch the deletion) writes a location with a subfolder, deleting ONLY
+# /oldroot_remount/linuxrootfsN/ (flash_unpack_rootfs, when /proc/cmdline has rootsubdir= and writing without subfolder verification
+# was not requested), and a partition that is neither the kernel nor the system of the written location is not touched at all. So,
+# without a stick, the archive, settings copy, and scriere.json can reside in <entire userdata>/hdsatelit/, in two forms:
+#   "same": userdata is exactly the partition of the booted system (SF8008 and relatives, GB Trio 4K): root=<userdata>
+#              rootsubdir=linuxrootfsN, without kexec; the folder resides outside the booted location folder (by inode, as with the
+#              kexec location on the stick), and <point>/linuxrootfsN is exactly / (the point is the entire partition, not a
+#   linked folder); "other": userdata is a different partition than the booted system and kernel (AX HD51 / Mut@nt HD51 from location
+#              1), or data from the GPT kernel/rootfs/data scheme (DM900/DM920). The GPT name is confirmed on
+# the booted disk. The partition is mounted a second time, entirely, in PUNCT_LOC_INTERN: under /media, which ofgwrite moves entirely
+# into the new root; after the move, the stop-without-archive patch stops everything before deletion if the archive is no longer
+# visible. Excluded: a partition without a confirmed data role, kexec (Vu+ 4K), NAND, a single system partition (Amiko Viper 4K V20).
+# RAM is not used for the image: on SF8008 (.134, 03.12) /var/volatile has 458 MiB and MemAvailable 326 MiB with interface
+# booted, and the archive and extracted package require ~257 MiB twice; the copy and scriere.json must survive the reboot anyway.
 PERMIS_INTERN = "intern-sigur"
 PUNCT_LOC_INTERN = "/media/hds-loc-intern"
 SYS_CLASS_BLOCK = "/sys/class/block"
@@ -179,7 +179,7 @@ _NUME_BLK_RX = re.compile(r"\(([^)]*)\)")
 
 
 def _campuriCmdline(text):
-	"""{cheie: valoare} din /proc/cmdline; None cand o cheie a locului apare de doua ori (linie neclara)."""
+	"""{key: value} from /proc/cmdline; None when a location key appears twice (unclear line)."""
 	p = {}
 	for cuvant in (text or "").split():
 		if "=" not in cuvant:
@@ -192,7 +192,7 @@ def _campuriCmdline(text):
 
 
 def _numeDinBlkdevparts(blkdevparts, disc):
-	"""[nume partitie 1, 2, ...] ale discului `disc` din blkdevparts=mmcblk0:1M(boot),...,-(userdata); [] fara el."""
+	"""[partition name 1, 2, ...] of disk `disc` from blkdevparts=mmcblk0:1M(boot),...,-(userdata); [] without it."""
 	for parte in (blkdevparts or "").split(";"):
 		if ":" not in parte:
 			continue
@@ -203,7 +203,7 @@ def _numeDinBlkdevparts(blkdevparts, disc):
 
 
 def _numeGpt(nume, sysBlock=SYS_CLASS_BLOCK):
-	"""PARTNAME din /sys/class/block/<nume>/uevent (tabela GPT); "" cand lipseste."""
+	"""PARTNAME from /sys/class/block/<name>/uevent (GPT table); "" when missing."""
 	try:
 		with open(posixpath.join(sysBlock, nume, "uevent"), encoding="utf-8", errors="replace") as f:
 			for rand in f:
@@ -215,9 +215,9 @@ def _numeGpt(nume, sysBlock=SYS_CLASS_BLOCK):
 
 
 def partitiiGptPeDisc(disc, sysBlock=SYS_CLASS_BLOCK):
-	"""{nume dispozitiv: PARTNAME} numai de pe discul cerut; si sysfs vechi, fara class/block.
-	Pe nucleele fara PARTNAME, blkid citeste numai aceste partitii, fara cache sau cautarea altor discuri.
-	Probele cu sysfs propriu nu citesc dispozitivele calculatorului."""
+	"""{device name: PARTNAME} only from the requested disk; also old sysfs, without class/block.
+	On kernels without PARTNAME, blkid reads only these partitions, without cache or searching other
+	disks. Tests with their own sysfs do not read computer devices."""
 	if not re.fullmatch(r"mmcblk[0-9]{1,2}", disc):
 		return {}
 	vechi = posixpath.join(posixpath.dirname(posixpath.dirname(sysBlock)), "block", disc)
@@ -232,8 +232,8 @@ def partitiiGptPeDisc(disc, sysBlock=SYS_CLASS_BLOCK):
 	intrare = dict((n, n) for n in nume if re.fullmatch(rx, n))
 	sb = sysBlock.replace("\\", "/").rstrip("/")
 	if not intrare and sb.endswith("sys/class/block"):
-		# DAT1412A: nucleul Dreambox One/Two numeste partitiile in sysfs dupa eticheta; cheile raman <disc>pN (din
-		# /proc/partitions dupa major:minor), eticheta se citeste din intrarea cu eticheta.
+		# DAT1412A: the Dreambox One/Two kernel names partitions in sysfs by label; keys remain <disk>pN (from
+		# /proc/partitions by major:minor), the label is read from the entry with the label.
 		try:
 			for p in _blocuri().diskPartitions(disc, sb[:-len("sys/class/block")] or "/"):
 				if re.fullmatch(rx, p["device"]):
@@ -269,8 +269,8 @@ def _unicaGpt(partitii, eticheta):
 
 
 def _userdataPeDisc(campuri, disc, sysBlock=SYS_CLASS_BLOCK, gpt=None):
-	"""/dev/<disc>pN pentru partitia numita exact „userdata” a discului, din blkdevparts sau din GPT; "" cand nu e una
-	singura."""
+	"""/dev/<disk>pN for the partition named exactly "userdata" of the disk, from blkdevparts or GPT; "" when there is not exactly
+	one."""
 	nume = _numeDinBlkdevparts(campuri.get("blkdevparts", ""), disc)
 	gasite = ["/dev/%sp%d" % (disc, i + 1) for i, n in enumerate(nume) if n == "userdata"]
 	if not nume:
@@ -279,9 +279,9 @@ def _userdataPeDisc(campuri, disc, sysBlock=SYS_CLASS_BLOCK, gpt=None):
 
 
 def locIntern(cmdline=None, sysBlock=SYS_CLASS_BLOCK):
-	"""Locul intern sigur al receptorului (vezi LOCUL INTERN): {"dispozitiv": /dev/mmcblkXpN (userdata/data), "fel": "aceeasi" sau
-	"alta", "subdosar": linuxrootfsN sau ""}; None cand nu exista (kexec, radacina in afara eMMC, fara userdata, userdata
-	chiar nucleul, linie de comanda neclara) sau la orice eroare."""
+	"""Safe internal location of the receiver (see INTERNAL LOCATION): {"device": /dev/mmcblkXpN (userdata/data), "type": "same"
+	or "other", "subfolder": linuxrootfsN or ""}; None when it does not exist (kexec, root outside eMMC, no userdata,
+	userdata is the kernel, unclear command line) or on any error."""
 	try:
 		campuri = _campuriCmdline(_citesteCmdline() if cmdline is None else cmdline)
 		if campuri is None or "kexec" in campuri:
@@ -292,12 +292,12 @@ def locIntern(cmdline=None, sysBlock=SYS_CLASS_BLOCK):
 			return None
 		if "blkdevparts" in campuri and not _numeDinBlkdevparts(campuri["blkdevparts"], m.group(1)):
 			return None
-		# O singura citire pe apel, fara cache: numele folosite provin din aceeasi tabela.
+		# A single read per call, without cache: the names used come from the same table.
 		gpt = partitiiGptPeDisc(m.group(1), sysBlock) if not campuri.get("blkdevparts") else {}
 		userdata = _userdataPeDisc(campuri, m.group(1), sysBlock, gpt)
 		if not userdata and not campuri.get("blkdevparts") and not sub:
-			# DM900/DM920: librecovery creeaza kernel p1, rootfs p2, data p3.
-			# Jurnalele confirma /data ext4 separat; nu presupunem rolul dupa numarul partitiei.
+			# DM900/DM920: librecovery creates kernel p1, rootfs p2, data p3.
+			# Logs confirm /data ext4 separately; we do not assume the role by partition number.
 			prefix = "/dev/" + m.group(1) + "p"
 			if (root == prefix + "2" and kernel in ("", prefix + "1") and
 					_unicaGpt(gpt, "kernel") == prefix + "1" and _unicaGpt(gpt, "rootfs") == root and
@@ -310,7 +310,7 @@ def locIntern(cmdline=None, sysBlock=SYS_CLASS_BLOCK):
 				return None
 			return {"dispozitiv": userdata, "fel": "aceeasi", "subdosar": sub}
 		if sub:
-			# HD51 locul 1: linuxrootfs1 este in p3 linuxrootfs, userdata separata in p8.
+			# HD51 location 1: linuxrootfs1 is in p3 linuxrootfs, userdata separate in p8.
 			if (campuri.get("blkdevparts") or sub != "linuxrootfs1" or
 					_unicaGpt(gpt, "linuxrootfs") != root or _unicaGpt(gpt, "linuxkernel") != kernel):
 				return None
@@ -327,13 +327,13 @@ def _acelasiDispozitiv(a, b, realpath=os.path.realpath):
 
 
 def _peLocIntern(reala, dispozitivReal, punct, peRadacina, cmdline, realpath, stat, montari, montare, sysBlock):
-	"""True cand `reala` sta in locul intern sigur (vezi LOCUL INTERN). peRadacina: folderul are acelasi st_dev ca /."""
+	"""True when `reala` resides in the safe internal location (see INTERNAL LOCATION). peRadacina: the folder has the same st_dev as /."""
 	li = locIntern(cmdline, sysBlock)
 	if not li or punct == "/" or not _acelasiDispozitiv(dispozitivReal, li["dispozitiv"], realpath):
 		return False
 	if li["fel"] == "alta":
-		# Partitia ext4 intreaga are inodul radacinii 2. Un bind al unui subdosar ar pune copia
-		# in alt loc decat cel cautat la prima pornire, chiar daca dispozitivul este cel bun.
+		# The entire ext4 partition has the root inode 2. A bind of a subfolder would place the copy in a
+		# different place than the one searched at the first boot, even if the device is the correct one.
 		try:
 			return not peRadacina and montare[2] == "ext4" and stat(punct).st_ino == 2
 		except (OSError, AttributeError):
@@ -354,8 +354,8 @@ def _peLocIntern(reala, dispozitivReal, punct, peRadacina, cmdline, realpath, st
 
 
 def monteazaLocIntern(li, punct=PUNCT_LOC_INTERN, textMontari=None, ruleaza=subprocess.call, realpath=os.path.realpath):
-	"""Monteaza partitia locului intern (intreaga) in `punct`, daca nu e deja acolo. (punct, None) sau (None, motiv). Nu
-	monteaza peste altceva."""
+	"""Mounts the internal location partition (entirely) at `punct`, if it is not already there. (point, None) or (None, reason). Does not
+	mount over something else."""
 	try:
 		if not li:
 			return None, "fara loc intern"
@@ -383,7 +383,7 @@ def monteazaLocIntern(li, punct=PUNCT_LOC_INTERN, textMontari=None, ruleaza=subp
 
 
 def demonteazaLocIntern(punct=PUNCT_LOC_INTERN, textMontari=None, ruleaza=subprocess.call):
-	"""Demonteaza locul intern (numai punctul nostru); True cand nu mai e montat."""
+	"""Unmounts the internal location (only our point); True when it is no longer mounted."""
 	try:
 		if textMontari is None:
 			with open("/proc/mounts", encoding="utf-8", errors="surrogateescape") as f:
@@ -404,12 +404,12 @@ def demonteazaLocIntern(punct=PUNCT_LOC_INTERN, textMontari=None, ruleaza=subpro
 
 def verificaMediuScriere(cale, textMontari=None, realpath=os.path.realpath, stat=os.stat, cmdline=None,
 		sysBlock=SYS_CLASS_BLOCK, cuLocIntern=False):
-	"""(permis, motiv, dispozitiv, punct_montare) pentru folderul cu kernel.bin si rootfs.tar.bz2.
-	Refuza tot ce sta pe eMMC, pe dispozitivul radacinii sau pe ceva necunoscut; orice eroare inseamna refuz.
-	kernel.bin si rootfs.tar.bz2 trebuie sa stea pe aceeasi montare ca folderul: o legatura spre /root nu trece.
-	Exceptiile: locul kexec de pe stick, cu folderul in afara dosarului locului (vezi LOCUL KEXEC DE PE STICK), si locul
-	intern sigur (vezi LOCUL INTERN, PERMIS_INTERN), numai cand il cere apelantul (cuLocIntern: „Imagine nouă” de pe
-	internet; ecranul „Imagine nouă de pe stick” ramane cum era); `cmdline` (/proc/cmdline) si `sysBlock` le dau probele."""
+	"""(allowed, reason, device, punct_montare) for the folder with kernel.bin and rootfs.tar.bz2. Refuses
+	everything residing on eMMC, on the root device, or on something unknown; any error means refusal. kernel.bin
+	and rootfs.tar.bz2 must reside on the same mount as the folder: a link to /root does not pass. Exceptions: kexec
+	location on stick, with the folder outside the location folder (see KEXEC LOCATION ON STICK), and safe internal location
+	(see INTERNAL LOCATION, PERMIS_INTERN), only when requested by the caller (cuLocIntern: "New image" from the internet;
+	the "New image from stick" screen remains as it was); `cmdline` (/proc/cmdline) and `sysBlock` provide them to the tests."""
 	try:
 		reala = posixpath.normpath(realpath(cale))
 		if not reala.startswith("/"):
@@ -451,7 +451,7 @@ def verificaMediuScriere(cale, textMontari=None, realpath=os.path.realpath, stat
 			montareFisier = montareaCaii(fisierReal, montari)
 			if (peLocKexec or peLocIntern) and fisierReal != fisier and montareFisier == montare and \
 					inLoculPornit(fisierReal, punct, stat):
-				# o legatura din folderul bun spre un fisier din dosarul locului pornit: acolo se sterge intai
+				# a link from the good folder to a file in the booted location folder: that is where it gets deleted first
 				return False, REFUZ_INTERN, dispozitiv, punct
 			if fisierReal == fisier and montareFisier == montare:
 				continue
@@ -470,12 +470,12 @@ def verificaMediuScriere(cale, textMontari=None, realpath=os.path.realpath, stat
 		return False, REFUZ_LIPSA, None, None
 
 
-# NUMELE STICKULUI: ofgwrite pornit din sistem face "mkdir -p /newroot/<punctul de montare al stickului>" prin shell
-# (ofgwrite.c, umount_rootfs). Fara ghilimele, pe un stick cu spatiu in eticheta (/run/media/HD SATELIT-sda1) dosarul nu
-# se face, mutarea montarii cade fara sa opreasca nimic, radacina se sterge, iar tar nu mai gaseste arhiva: receptorul
-# ramane fara sistem. Peticul imaginii pune ghilimele; in binar ramane sirul SIR_OFGWRITE_REPARAT. Cu programul reparat
-# se refuza numai semnele care rup si ghilimelele; cu cel nereparat (sau necitit) numai litere, cifre si / . _ - + , : @ =.
-# ofgwrite ia punctul de montare din ORICE montare a aceluiasi dispozitiv (castiga ultima), deci se verifica toate.
+# STICK NAME: ofgwrite started from the system does "mkdir -p /newroot/<stick mount point>" via shell (ofgwrite.c,
+# umount_rootfs). Without quotes, on a stick with a space in the label (/run/media/HD SATELIT-sda1) the folder is not created,
+# the mount move fails without stopping anything, the root is deleted, and tar no longer finds the archive: the receiver
+# remains without a system. The image patch adds quotes; in the binary, the string SIR_OFGWRITE_REPARAT remains. With the
+# repaired program, only signs that break and quotes are refused; with the unrepaired (or unread) one, only letters, digits and / .
+# _ - + , : @ =. ofgwrite takes the mount point from ANY mount of the same device (the last one wins), so all are checked.
 CALE_OFGWRITE_BIN = "/usr/bin/ofgwrite_bin"
 SIR_OFGWRITE_REPARAT = b'mkdir -p "/newroot/%s"'
 REFUZ_SPATII = "spatii"
@@ -486,7 +486,7 @@ _RUPE_GHILIMELE_RX = re.compile(r'["$`\\\r\n]')
 
 
 def ofgwriteReparat(cale=CALE_OFGWRITE_BIN):
-	"""True numai daca binarul lui ofgwrite cere dosarul de montare cu ghilimele; lipsa sau o eroare de citire: False."""
+	"""True only if the ofgwrite binary requests the mount folder with quotes; absence or a read error: False."""
 	try:
 		with open(cale, "rb") as f:
 			return SIR_OFGWRITE_REPARAT in f.read()
@@ -495,7 +495,7 @@ def ofgwriteReparat(cale=CALE_OFGWRITE_BIN):
 
 
 def motivPunct(punct, reparat):
-	"""None daca ofgwrite poate folosi punctul de montare; altfel REFUZ_SPATII sau REFUZ_SEMNE."""
+	"""None if ofgwrite can use the mount point; otherwise REFUZ_SPATII or REFUZ_SEMNE."""
 	if reparat:
 		if not _RUPE_GHILIMELE_RX.search(punct):
 			return None
@@ -505,8 +505,8 @@ def motivPunct(punct, reparat):
 
 
 def verificaNumeStick(cale, textMontari=None, reparat=None, realpath=os.path.realpath):
-	"""(None, None) daca ofgwrite poate scrie de pe `cale`; altfel (REFUZ_SPATII / REFUZ_SEMNE / REFUZ_LIPSA, punctul de
-	montare care nu merge). Se verifica montarea caii si toate celelalte montari ale aceluiasi dispozitiv."""
+	"""(None, None) if ofgwrite can write from `cale`; otherwise (REFUZ_SPATII / REFUZ_SEMNE / REFUZ_LIPSA, the mount
+	point that does not work). The path mount and all other mounts of the same device are checked."""
 	try:
 		if reparat is None:
 			reparat = ofgwriteReparat()
@@ -528,17 +528,17 @@ def verificaNumeStick(cale, textMontari=None, reparat=None, realpath=os.path.rea
 		return REFUZ_LIPSA, None
 
 
-# Stickul cu spatii sau semne in eticheta nu se refuza si nu se redenumeste: montarea lui se muta intr-un dosar fara ele,
-# iar legatura din /media duce mai departe la ea. Omul nu vede nimic. Eticheta de pe stick ramane aceeasi, deci la
-# urmatoarea montare (repornire, stick scos si pus la loc) dosarul ii poarta iar numele, iar mutarea se face din nou
-# inainte de scriere. Se poate numai cand calea trece printr-o legatura din /media: caile tinute de ecran raman bune.
+# A stick with spaces or signs in the label is not refused and not renamed: its mount is moved to a folder without them, and
+# the link from /media leads further to it. The user sees nothing. The label on the stick remains the same, so at the
+# next mount (reboot, stick removed and put back) the folder bears its name again, and the move is done again before
+# writing. It is possible only when the path passes through a link from /media: paths held by the screen remain good.
 DOSAR_MEDIA = "/media"
 _FARA_SEMNE_RX = re.compile(r"[^A-Za-z0-9._+,:@=-]")
 
 
 def mutaMontarea(punct, dosarMedia=DOSAR_MEDIA, dosarTmp="/tmp", ruleaza=subprocess.call):
-	"""Muta montarea `punct` langa ea, intr-un dosar fara spatii si fara semne, si refac legaturile din /media. True daca
-	s-a mutat; fara legatura sau cu locul ocupat nu se atinge nimic."""
+	"""Moves the `punct` mount next to it, into a folder without spaces and without signs, and remakes the links from /media. True if it
+	moved; without a link or with the location occupied, nothing is touched."""
 	parinte, nume = posixpath.split(punct)
 	nou = posixpath.join(parinte, _FARA_SEMNE_RX.sub("", nume))
 	if nou == punct or not _PUNCT_SIGUR_RX.fullmatch(nou):
@@ -576,7 +576,7 @@ def mutaMontarea(punct, dosarMedia=DOSAR_MEDIA, dosarTmp="/tmp", ruleaza=subproc
 		return False
 	for temporar, loc in temporare:
 		os.replace(temporar, loc)
-	# mount.sh sterge la scoaterea stickului dosarul scris in fisierul lui din /tmp
+	# mount.sh deletes the folder written in its file from /tmp upon stick removal
 	fisier = posixpath.join(dosarTmp, ".automount-" + nume)
 	if os.path.exists(fisier):
 		with open(fisier, "w", encoding="utf-8") as f:
@@ -586,8 +586,8 @@ def mutaMontarea(punct, dosarMedia=DOSAR_MEDIA, dosarTmp="/tmp", ruleaza=subproc
 
 
 def pregatesteNumeStick(cale):
-	"""(motiv, punct) ca verificaNumeStick, dupa ce montarea cu spatii sau semne a fost mutata. Refuzul ramane numai daca
-	mutarea n-a mers: atunci ofgwrite nu porneste."""
+	"""(reason, point) like verificaNumeStick, after the mount with spaces or signs has been moved. The refusal remains only if the
+	move did not work: then ofgwrite does not start."""
 	motiv, punct = verificaNumeStick(cale)
 	if motiv not in (REFUZ_SPATII, REFUZ_SEMNE) or posixpath.normpath(os.path.realpath(cale)) == posixpath.normpath(cale):
 		return motiv, punct
@@ -600,8 +600,8 @@ def pregatesteNumeStick(cale):
 
 
 def _blocuri():
-	"""Tools.BlockDevices (0.8.0, MNT1), si cand fisierul ruleaza singur (python3 MediuImagine.py) sau e incarcat de
-	probe fara pachetul Tools: BlockDevices.py de langa"""
+	"""Tools.BlockDevices (0.8.0, MNT1), and when the file runs alone (python3 MediuImagine.py) or is loaded by tests
+	without the Tools package: BlockDevices.py nearby"""
 	m = sys.modules.get("hds_block_devices")
 	if m is not None:
 		return m
@@ -624,12 +624,12 @@ VITEZE_USB = ((20000, "USB 3.2"), (10000, "USB 3.1"), (5000, "USB 3.0"), (480, "
 
 
 def versiuneUsb(cale, clasa="/sys/class/block", bloc="/sys/block"):
-	"""„USB 3.0” sau „USB 2.0”: viteza la care lucreaza acum stickul, din sysfs. Un stick USB 3 pus intr-un port USB 2
-	arata 2.0, adica exact ce conteaza pentru om. None cand nu e pe USB sau nu se poate citi."""
+	""""USB 3.0" or "USB 2.0": the speed at which the stick is currently working, from sysfs. A USB 3 stick put into a USB 2 port
+	shows 2.0, which is exactly what matters to the user. None when it is not on USB or cannot be read."""
 	try:
 		with open("/proc/mounts", encoding="utf-8", errors="surrogateescape") as f:
 			montare = montareaCaii(posixpath.normpath(os.path.realpath(cale)), citesteMontari(f.read()))
-		# 0.8.0 (MNT1): si pe sysfs-ul vechi (Vu+ Duo2, fara /sys/class/block): locul stickului din /sys/block/<disc>/device
+		# 0.8.0 (MNT1): also on the old sysfs (Vu+ Duo2, without /sys/class/block): the stick location from /sys/block/<disk>/device
 		loc = _blocuri().sysBlockDevicePath(posixpath.basename(montare[0]), None, None, clasa, bloc)
 		while len(loc) > 1:
 			fisier = posixpath.join(loc, "speed")

@@ -2,36 +2,36 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsPortal.py: tasta PORTAL (KEY_WWW) din bara si starea HbbTV a canalului care ruleaza.
+# HdsPortal.py: PORTAL key (KEY_WWW) from the bar and HbbTV status of the running channel.
 #
-# 0.2.8: cand canalul are in AIT o aplicatie HbbTV de pornit, tasta o deschide DIRECT, ca
-# ROSU (Components/HdsHbbtvPornire.apasaRosu, cu aceleasi mesaje: timeshift, inregistrare, memorie, carusel). Altfel
-# (AIT-ul inca necitit, canal fara HbbTV, fara canal) tasta deschide lista extensiilor (Screens/PluginBrowser.py:
-# managerul HdsExtensii pe fila extensiilor instalate), fara nicio intrebare, si pune peste ea, pentru TIMP_MESAJ_S
-# secunde, ce stie receptorul despre HbbTV pe canalul care ruleaza. Mesajul se inchide singur (sau cu OK / EXIT) si
-# lasa lista pe ecran. Cu HbbTV oprit din setari (config.plugins.hdsnavigator.hbbtv) nu porneste nicio aplicatie:
-# lista si mesajul text_oprit().
+# 0.2.8: when the channel has in AIT a HbbTV application to start, the key opens it DIRECTLY,
+# like RED (Components/HdsHbbtvPornire.apasaRosu, with the same messages: timeshift, recording, memory, carousel). Otherwise
+# (AIT not yet read, channel without HbbTV, no channel) the key opens the extensions list (Screens/PluginBrowser.py:
+# HdsExtensii manager on the installed extensions tab), without any question, and puts over it, for TIMP_MESAJ_S seconds,
+# what the receiver knows about HbbTV on the running channel. The message closes itself (or with OK / EXIT) and leaves the
+# list on the screen. With HbbTV turned off from settings (config.plugins.hdsnavigator.hbbtv) no application starts:
+# list and message text_oprit().
 #
-# DE UNDE SE STIE: aceeasi sursa ca afisajul HbbTV din a doua bara si pagina web /tracks,
-# Components/Converter/HdsCommon.hbbtv_semnalat, pe acelasi HdsCommon.Reader: un nucleu care citeste AIT-ul
-# (sHBBTVUrl) raspunde el; nucleul imaginii nu il citeste (lib/dvb/pmt.cpp nu parcurge stream_type 0x05 / descriptorul
-# 0x6F), deci raspunsul vine din baza pistelor (Components/HdsPisteCanale.py, „hb”), scris din PMT-ul brut la
-# „Actualizează pistele canalelor” sau cu treapta „Tot transponderul” a culegerii. Tasta nu deschide ea un filtru de
-# demux: citirea bruta din Python nu e probata pe HiSilicon (blocari in dvb_demux_release in istoricul receptorului).
-# Cand nucleul va spune dupa PMT daca exista AIT (stream_type 0x05 cu descriptorul 0x6F), hbbtv_semnalat il citeste
-# intai, iar „nu se știe” ramane numai pana la citirea PMT-ului canalului.
+# HOW IT IS KNOWN: same source as the HbbTV display in the second bar and web page /tracks,
+# Components/Converter/HdsCommon.hbbtv_semnalat, on the same HdsCommon.Reader: a kernel that reads the AIT
+# (sHBBTVUrl) answers itself; the image kernel does not read it (lib/dvb/pmt.cpp does not traverse stream_type 0x05 /
+# descriptor 0x6F), so the answer comes from the track database (Components/HdsPisteCanale.py, "hb"), written from
+# the raw PMT at "Update channel tracks" or with the "Whole transponder" step of the collection. The key does not open a
+# demux filter itself: raw reading from Python is not tested on HiSilicon (freezes in dvb_demux_release in the receiver's
+# history). When the kernel says after PMT if AIT exists (stream_type 0x05 with descriptor 0x6F), hbbtv_semnalat reads
+# it first, and "unknown" remains only until the channel's PMT is read.
 #
-# STARILE (stare_hbbtv):
-#   STARE_DA          canalul anunta HbbTV (AIT in PMT sau URL-ul de la nucleu);
-#   STARE_NU          PMT-ul canalului a fost citit si nu are AIT;
-#   STARE_NU_STIU     canal DVB al carui PMT brut nu s-a citit inca;
-#   STARE_FARA_DVB    serviciul nu e un canal DVB cu transponder in referinta (flux prin internet, fisier);
-#   STARE_FARA_CANAL  nu ruleaza nimic (atunci tasta deschide numai lista).
-# Aceleasi stari si aceleasi texte in pagina web: HdsWebControl/portal_web.py (GET /api/portal).
+# STATUSES (stare_hbbtv):
+#   STARE_DA channel announces HbbTV (AIT in PMT or URL from kernel); STARE_NU
+#   channel's PMT has been read and has no AIT; STARE_NU_STIU
+#   DVB channel whose raw PMT has not been read yet; STARE_FARA_DVB
+#   service is not a DVB channel with transponder in reference (stream via internet, file); STARE_FARA_CANAL
+#   nothing is running (then the key opens only the list). Same
+# statuses and same texts on the web page: HdsWebControl/portal_web.py (GET /api/portal).
 #
-# FIRUL: totul ruleaza pe firul enigma2 la apasarea tastei: o citire din memoria bazei (un rand desfacut) si doua
-# ecrane deschise, fara disc si fara retea. Partea de sus nu importa nimic din enigma2 (HdsCommon, navigatia si
-# ecranele se iau tarziu), deci modulul se probeaza pe PC
+# THREAD: everything runs on thread enigma2 when the key is pressed: one read from the base memory (one row unpacked) and
+# two open screens, without disk and without network. The top part imports nothing from enigma2 (HdsCommon, navigation
+# and screens are fetched late), so the module is tested on PC
 # (test_portal.py).
 
 from __future__ import absolute_import
@@ -44,11 +44,11 @@ STARE_FARA_CANAL = "fara_canal"
 STARI = (STARE_DA, STARE_NU, STARE_NU_STIU, STARE_FARA_DVB, STARE_FARA_CANAL)
 
 TIMP_MESAJ_S = 5
-APLICATIE = "aplicatie"   # apasaPortal: aplicatia HbbTV a canalului s-a deschis (sau ROSU a spus de ce nu)
+APLICATIE = "aplicatie"   # apasaPortal: channel's HbbTV application opened (or RED explained why not)
 
 
 def _(text):
-	"""Traducerea imaginii (builtins._ pus de Components/Language.py); pe PC, textul asa cum e."""
+	"""Image translation (builtins._ set by Components/Language.py); on PC, text as is."""
 	try:
 		import builtins
 		f = builtins.__dict__.get("_")
@@ -81,8 +81,8 @@ def _navigatia(nav=None):
 
 
 class _Sursa(object):
-	"""Ce asteapta HdsCommon.Reader de la o sursa: serviciul si referinta lui (Reader.sref o ia de aici cand
-	sServiceref vine gol)."""
+	"""What HdsCommon.Reader expects from a source: service and its reference (Reader.sref takes it from here when
+	sServiceref comes empty)."""
 	__slots__ = ("service", "serviceref")
 
 	def __init__(self, service, serviceref):
@@ -91,7 +91,7 @@ class _Sursa(object):
 
 
 def serviciul(nav=None):
-	"""(serviciul care ruleaza, referinta lui ca obiect, referinta ca text); None / None / "" cand lipsesc."""
+	"""(running service, its reference as object, reference as text); None / None / "" when missing."""
 	nav = _navigatia(nav)
 	if nav is None:
 		return None, None, ""
@@ -113,8 +113,8 @@ def serviciul(nav=None):
 
 
 def este_dvb(ref_text):
-	"""True pentru un canal DVB (satelit, cablu, antena): tipul 1, SID si transponder in referinta, fara cale. Aceeasi
-	regula ca cheia bazei pistelor (HdsPisteCanale.transponder_din_ref)."""
+	"""True for a DVB channel (satellite, cable, terrestrial): type 1, SID and transponder in reference, no path. Same
+	rule as the track database key (HdsPisteCanale.transponder_din_ref)."""
 	parti = (ref_text or "").split(":")
 	if len(parti) < 10 or (len(parti) > 10 and parti[10]):
 		return False
@@ -128,8 +128,8 @@ def este_dvb(ref_text):
 
 
 def stare_hbbtv(nav=None, C=None):
-	"""Starea HbbTV a canalului care ruleaza -> (stare, hbbtv): hbbtv e True / False / None, ca la
-	HdsCommon.hbbtv_semnalat. O eroare de citire da „nu se stie”, nu „nu”."""
+	"""Channel HbbTV status -> (status, hbbtv): hbbtv is True / False / None, as in
+	HdsCommon.hbbtv_semnalat. A read error returns "unknown", not "no"."""
 	service, ref, ref_text = serviciul(nav)
 	if service is None:
 		return STARE_FARA_CANAL, None
@@ -149,7 +149,7 @@ def stare_hbbtv(nav=None, C=None):
 
 
 def text(stare):
-	"""Mesajul de pe televizor (si din pagina web) pentru o stare."""
+	"""Message on the TV (and web page) for a status."""
 	if stare == STARE_DA:
 		return _("Canalul are HbbTV. Apasă ROȘU sau Portal ca să pornești aplicația.")
 	if stare == STARE_NU:
@@ -158,14 +158,14 @@ def text(stare):
 		return _("HbbTV există numai pe canalele din satelit, cablu sau antenă.")
 	if stare == STARE_FARA_CANAL:
 		return _("Nu rulează niciun canal.")
-	# numai fraza simpla: caseta de mesaj nu are un al doilea text mai mic, iar citirea pistelor din lista de canale
-	# („Actualizează pistele canalelor”) nu e inca probata pe receptor, deci mesajul nu trimite pe nimeni acolo
+	# Simple phrase only: the message box lacks a secondary smaller text, and reading tracks from the channel list
+	# ("Update channel tracks") is not yet tested on the receiver, so the message does not direct anyone there.
 	return _("Încă nu știu dacă acest canal are HbbTV.")
 
 
 def text_scurt(stare):
-	"""Valoarea scurta pentru randul „HbbTV” din panoul web („Acum pe receptor”), cu litera mica, ca valorile vecine
-	din panou („da”, „nu”)."""
+	"""Short value for the "HbbTV" row in the web panel ("Now on receiver"), lowercase, like adjacent panel
+	values ("yes", "no")."""
 	if stare == STARE_DA:
 		return _("da")
 	if stare == STARE_NU:
@@ -182,7 +182,7 @@ def text_oprit():
 
 
 def hbbtv_pornit():
-	"""Setarea principala „HbbTV” (Components/HdsHbbtv.hbbtv_pornit); fara ea, pornit (ca din fabrica, 09.11.2026)."""
+	"""Main "HbbTV" setting (Components/HdsHbbtv.hbbtv_pornit); without it, on (factory default, 09.11.2026)."""
 	try:
 		try:
 			from Components import HdsHbbtv as H
@@ -194,18 +194,18 @@ def hbbtv_pornit():
 
 
 def _porneste_aplicatia(ecran):
-	"""Aplicatia HbbTV a canalului, ca ROSU: 1 daca a deschis-o (sau a spus de ce nu se poate), 0 cand canalul nu are
-	acum o aplicatie de pornit (AIT necitit sau fara aplicatie)."""
+	"""Channel's HbbTV application, as RED: 1 if opened (or stated why not possible), 0 when the channel has
+	no application to start (AIT unread or no application)."""
 	from Components import HdsHbbtvPornire
 	return HdsHbbtvPornire.apasaRosu(ecran)
 
 
 def apasaPortal(ecran, nav=None, C=None, porneste=None, pornit=None):
-	"""Tasta PORTAL din bara: aplicatia HbbTV a canalului, daca are una de pornit (porneste, implicit
-	_porneste_aplicatia; intoarce APLICATIE); altfel lista extensiilor, fara intrebare, apoi peste ea mesajul HbbTV al
-	canalului, care se inchide singur dupa TIMP_MESAJ_S secunde. Fara canal, numai lista. Session.open prinde singur o
-	cadere a ecranului (handleScreenCrash), deci mesajul apare si cand lista nu se poate deschide. pornit: setarea
-	principala HbbTV (implicit hbbtv_pornit())."""
+	"""PORTAL key in the bar: channel's HbbTV app, if it has one to launch (launches, implicitly
+	_porneste_aplicatia; returns APLICATIE); otherwise the extensions list, without prompt, then overlay the channel's
+	HbbTV message, which closes itself after TIMP_MESAJ_S seconds. Without a channel, only the list. Session.open catches
+	a screen crash (handleScreenCrash) itself, so the message also appears when the list cannot be opened. launched:
+	main setting HbbTV (default hbbtv_pornit())."""
 	session = ecran.session
 	cu_hbbtv = hbbtv_pornit() if pornit is None else bool(pornit)
 	if cu_hbbtv:

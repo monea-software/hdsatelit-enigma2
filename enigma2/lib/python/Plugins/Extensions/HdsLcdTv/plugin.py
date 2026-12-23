@@ -2,13 +2,13 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsLcdTv (0.8.0): imaginea TV pe afisajul color, pentru receptoarele al caror driver
-# nu are /proc/stb/lcd/live_enable sau /proc/stb/fb/sd_detach (Dreambox DM900/DM920).
-# Alegerea vine din setarea afisajului „Imaginea de pe televizor” (HdsAfisajColor.IesireLive scrie
-# /etc/enigma2/hdslcdtv: 0 = nu, 1 = numai imaginea, 3 = imaginea cu OSD).
-# Porneste lcdtv.py (grab -> /tmp/lcdtv.raw) si scrie cadrul pe fd-ul afisajului luat cu eDBoxLCD.lock().
-# Numai pe afisajul Dream (colorformat BGR_565_LE, fara live_enable): pe celelalte receptoare pluginul nu porneste nimic.
-# Costa procesor (~9 % pe DM900 la 2 cadre pe secunda), de aceea alegerea e „Nu” din fabrica.
+# HdsLcdTv (0.8.0): TV image on color display, for receivers whose driver lacks
+# /proc/stb/lcd/live_enable or /proc/stb/fb/sd_detach (Dreambox DM900/DM920).
+# Choice comes from display setting "TV image" (HdsAfisajColor.IesireLive writes /etc/enigma2/hdslcdtv:
+# 0 = no, 1 = image only, 3 = image with OSD). Starts lcdtv.py (grab
+# -> /tmp/lcdtv.raw) and writes the frame to the display fd obtained with eDBoxLCD.lock(). Only
+# on Dream display (colorformat BGR_565_LE, without live_enable): on other receivers the plugin starts nothing.
+# Costs CPU (~9% on DM900 at 2 frames per second), which is why the default is "No".
 import os, subprocess
 from enigma import eTimer, eDBoxLCD
 from Plugins.Plugin import PluginDescriptor
@@ -27,7 +27,7 @@ def citeste():
 
 
 def omoaraRamase():
-	# buclele ramase de la o interfata anterioara (enigma2 repornit nu-si omoara copiii)
+	# loops left from a previous interface (restarted enigma2 does not kill its children)
 	for p in os.listdir("/proc"):
 		if p.isdigit() and int(p) != os.getpid():
 			try:
@@ -106,7 +106,7 @@ def sessionstart(reason, **kw):
 		lcdtv = LcdTv()
 
 def afisajDream(radacina="/proc/stb/lcd"):
-	"""Afisajul color Dream fara imagine live in driver (DM900/DM920): colorformat BGR_565_LE si niciun live_enable."""
+	"""Dream color display without live image in driver (DM900/DM920): colorformat BGR_565_LE and no live_enable."""
 	try:
 		with open(os.path.join(radacina, "colorformat")) as f:
 			format = f.read(32).strip()

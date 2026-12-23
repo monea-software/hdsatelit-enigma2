@@ -12,12 +12,14 @@ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-2.0-only;md5=801f80980d171d
 PV = "0.1.0"
 # r2 (DRK1412A, 14.12.2026): partitiile gasite dupa major:minor (sysfs-ul Dream le numeste dupa eticheta), AS1102
 # r3 (DRF1412A, 14.12.2026): din memoria interna cu nucleul imaginii de dinainte (Dreambox real) -> mesaj, fara scriere
-PR = "r3"
+# r4: play the selected live TV track when the host has no dreamaudio0.
+# r5: track playback events and restore the mixer before software playback.
+PR = "r5"
 
 COMPATIBLE_MACHINE = "^(dreamone|dreamtwo)$"
 PACKAGE_ARCH = "${MACHINE_ARCH}"
 
-SRC_URI = "file://__init__.py file://plugin.py file://nucleu_dream.py file://texte.py file://zz-hds-module-gazda"
+SRC_URI = "file://__init__.py file://plugin.py file://audio_tv.py file://nucleu_dream.py file://texte.py file://zz-hds-module-gazda"
 S = "${UNPACKDIR}"
 inherit update-rc.d
 INITSCRIPT_NAME = "zz-hds-module-gazda"
@@ -29,7 +31,7 @@ do_compile[noexec] = "1"
 
 do_install() {
     install -d ${D}${libdir}/enigma2/python/Plugins/SystemPlugins/HdsNucleuDream
-    install -m 0644 ${S}/__init__.py ${S}/plugin.py ${S}/nucleu_dream.py ${S}/texte.py \
+    install -m 0644 ${S}/__init__.py ${S}/plugin.py ${S}/audio_tv.py ${S}/nucleu_dream.py ${S}/texte.py \
         ${D}${libdir}/enigma2/python/Plugins/SystemPlugins/HdsNucleuDream/
     install -d ${D}${sysconfdir}/init.d
     install -m 0755 ${S}/zz-hds-module-gazda ${D}${sysconfdir}/init.d/zz-hds-module-gazda
@@ -40,4 +42,4 @@ do_install() {
 }
 
 FILES:${PN} = "${libdir}/enigma2/python/Plugins/SystemPlugins/HdsNucleuDream ${sysconfdir}/init.d/zz-hds-module-gazda"
-RDEPENDS:${PN} = "enigma2-hdsatelit python3-core python3-twisted-core kmod"
+RDEPENDS:${PN} = "enigma2-hdsatelit python3-core python3-twisted-core kmod ffmpeg"

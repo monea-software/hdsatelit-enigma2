@@ -3,19 +3,19 @@
 #ifndef __lib_dvb_hdsdreammeson_h
 #define __lib_dvb_hdsdreammeson_h
 
-/* Dreambox One si Dreambox Two (masinile dreamone, dreamtwo: Amlogic S922X, familia meson64; configure.ac:
-   HAVE_DREAMBOX_MESON). Ce e altfel fata de celelalte receptoare, dupa BSP-ul OE-Alliance (dreambox-meson64.inc,
-   dreamaudiod, dreambox-dvb-modules-meson64) si nucleul linux-dreambox-meson64 fixat in strat (ac3985d6):
-   - procesorul nu are decodor de sunet: nucleul da pentru fiecare decodor un /dev/dvb/adapterN/dreamaudioM cu API-ul
-     DVB, iar serviciul dreamaudiod (pornit la boot) citeste fluxul de acolo, il decodeaza si il scrie in ALSA;
-   - dreamaudiod potriveste sunetul dupa ceasul tsync al nucleului (/sys/class/tsync/pts_pcrscr), care trebuie pus pe
-     ceasul PCR al canalului (modul 2, "pcrmaster") inaintea pornirii decodoarelor;
-   - volumul: dreamaudiod inmulteste sunetul cu controlul ALSA softvol "Master" (0 = liniste); audio0 nu-l vede;
-   - driverul video meson64 are numerele lui pentru tipul fluxului (VIDEO_SET_STREAMTYPE) si refuza scrierile PES pe
-     video0: o poza (radio, RaSS) intra intreaga cu ioctl-ul VIDEO_SET_FRAME;
-   - marimea si cadenta imaginii nu vin sigur ca evenimente: se citesc din /sys/class/video si /proc/stb/vmpeg.
-   Aici stau numai numere, texte si aritmetica (fara enigma2), ca probele de pe PC sa le compileze singure
-   (receptor/imagine-hdsatelit/teste/test_mes0412a_*.py). */
+/* Dreambox One and Dreambox Two (dreamone, dreamtwo machines: Amlogic S922X, meson64 family; configure.ac:
+   HAVE_DREAMBOX_MESON). Differences compared to other receivers, based on the OE-Alliance BSP (dreambox-meson64.inc,
+   dreamaudiod, dreambox-dvb-modules-meson64) and the layer-pinned linux-dreambox-meson64 kernel (ac3985d6):
+   - the SoC lacks an audio decoder: the kernel provides a /dev/dvb/adapterN/dreamaudioM device with the DVB API for each
+     decoder, and the dreamaudiod service (started at boot) reads the stream from there, decodes it, and outputs to ALSA;
+   - dreamaudiod syncs audio against the kernel tsync clock (/sys/class/tsync/pts_pcrscr), which must be configured to
+     the channel's PCR clock (mode 2, "pcrmaster") prior to starting the decoders;
+   - volume: dreamaudiod scales audio using the ALSA softvol "Master" control (0 = mute); audio0 does not see it;
+   - the meson64 video driver uses custom values for stream types (VIDEO_SET_STREAMTYPE) and rejects PES writes to video0:
+     still pictures (radio, RaSS) are injected whole via the VIDEO_SET_FRAME ioctl;
+   - video dimensions and framerate are not reliably delivered as events: they must be polled from /sys/class/video and
+   /proc/stb/vmpeg. Contains only numbers, strings, and arithmetic (no enigma2 dependencies), allowing PC tests to compile
+   standalone (receptor/imagine-hdsatelit/teste/test_mes0412a_*.py). */
 
 #include <errno.h>
 #include <stddef.h>
@@ -29,24 +29,24 @@
 namespace hdsdreammeson
 {
 
-/* ---------------------------------------------------------------- sunetul */
+/* ---------------------------------------------------------------- audio */
 
-/* decodorul de sunet al serviciului dreamaudiod pentru decodorul `dev` al adaptorului `adapter` */
+/* dreamaudiod audio decoder for decoder `dev` on adapter `adapter` */
 inline int caleSunet(char *buf, size_t n, int adapter, int dev)
 {
 	return snprintf(buf, n, "/dev/dvb/adapter%d/dreamaudio%d", adapter, dev);
 }
 
-/* ---------------------------------------------------------------- tipul fluxului video */
+/* ---------------------------------------------------------------- video stream type */
 
-/* tipurile enigma2 (eDVBVideo din decoder.h, egale cu videoStream din pmt.h) */
+/* enigma2 types (eDVBVideo from decoder.h, matching videoStream from pmt.h) */
 enum { TIP_MPEG2 = 0, TIP_H264 = 1, TIP_VC1 = 3, TIP_MPEG4_PART2 = 4, TIP_VC1_SM = 5, TIP_MPEG1 = 6, TIP_H265 = 7,
 	TIP_CAVS = 16 };
 
-/* numarul dat driverului meson64 la VIDEO_SET_STREAMTYPE. Driverul trimite mai departe ca format al decodorului orice
-   numar pe care nu-l traduce el: AVS (si AVS+) e 7 (reteta OE-Alliance a driverului muta RealVideo de pe 7 pe 31 ca
-   7 sa ajunga la AVS), VC-1 simplu/principal 17, MPEG-1 merge pe decodorul MPEG-2 (0); H.265 e 22, ca la celelalte
-   Dreambox. Restul ca pe toate receptoarele. -1 pentru un tip necunoscut (se trimite atunci MPEG-2, ca pana acum). */
+/* value passed to the meson64 driver in VIDEO_SET_STREAMTYPE. The driver passes through any unmapped value directly to
+   the decoder: AVS (and AVS+) is 7 (the OE-Alliance driver recipe remaps RealVideo from 7 to 31 so 7 reaches AVS),
+   VC-1 simple/main is 17, MPEG-1 routes through the MPEG-2 decoder (0); H.265 is 22, as on other Dreambox models.
+   Remaining types follow standard receivers. -1 for unknown types (falls back to MPEG-2, preserving legacy behavior). */
 inline int tipFlux(int tip)
 {
 	switch (tip)
@@ -63,9 +63,9 @@ inline int tipFlux(int tip)
 	return -1;
 }
 
-/* ---------------------------------------------------------------- ceasul tsync (sunet si imagine sincrone) */
+/* ---------------------------------------------------------------- tsync clock (audio and video sync) */
 
-/* /dev/tsync al nucleului (include/linux/amlogic/media/frame_sync/tsync.h): aceeasi forma, 20 de octeti */
+/* kernel /dev/tsync (include/linux/amlogic/media/frame_sync/tsync.h): identical layout, 20 bytes */
 struct InfoDemux
 {
 	int demux_device_id;
@@ -79,9 +79,9 @@ static_assert(sizeof(InfoDemux) == 20, "InfoDemux trebuie sa fie struct dmx_info
 #define HDS_TSYNC_IOC_SET_DEMUX_INFO _IOW('T', 0x06, struct hdsdreammeson::InfoDemux)
 #define HDS_TSYNC_IOC_STOP_TSYNC_PCR _IO('T', 0x08)
 
-/* fisierele ceasului si valorile scrise inaintea pornirii decodoarelor: modul 2 = pcrmaster; imaginea vine cu 75 ms
-   dupa PCR (0x1a5e la 90 kHz); fara potrivirea automata a decalajului. Valorile au "0x": nucleul le citeste in baza
-   16 sau cu prefix, iar dreamaudiod le scrie la fel. */
+/* clock files and values written before starting decoders: mode 2 = pcrmaster; image comes with 75 ms after PCR
+   (0x1a5e at 90 kHz); without automatic offset matching. Values have "0x": the kernel reads them in base 16 or with
+   prefix, and dreamaudiod writes them the same way. */
 static const char *const FISIER_TSYNC_MOD = "/sys/class/tsync/mode";
 static const char *const FISIER_TSYNC_PORNIT = "/sys/class/tsync/enable";
 static const char *const FISIER_PCR_DECALAJ = "/proc/stb/pcr_offset";
@@ -94,26 +94,26 @@ static const char *const TSYNC_PORNIT = "1";
 static const char *const PCR_DECALAJ = "0x1a5e";
 static const char *const PCR_DECALAJ_AUTO = "0x0";
 
-/* un PID pentru /dev/tsync: 0x1FFF cand lipseste */
+/* a PID for /dev/tsync: 0x1FFF when absent */
 inline int pidSauNimic(int pid)
 {
 	return (pid > 0 && pid < 0x1FFF) ? pid : 0x1FFF;
 }
 
-/* ce se face cu ceasul la o schimbare a decodorului principal */
+/* clock management on primary decoder reconfiguration */
 enum Sincron { SINCRON_NIMIC, SINCRON_OPRESTE, SINCRON_PORNESTE };
 
-/* ultimul ceas pornit: PID-ul imaginii, al PCR-ului si demuxul (-1 = niciunul) */
+/* last initialized clock: video PID, PCR PID, and demux (-1 = none) */
 struct UltimSincron
 {
 	int vpid, pcrpid, demux;
 	UltimSincron(): vpid(-1), pcrpid(-1), demux(-1) {}
 };
 
-/* hotararea, numai pe decodorul principal (PiP-ul nu are ceas al lui): oprire cand decodorul nu mai reda (stop,
-   derulare); pornire cand se face un decodor video sau PCR nou (`nou`: zap, pornirea dupa stop) si exista macar un PID,
-   sau cand imaginea, PCR-ul ori demuxul difera de ultimul ceas pornit; nimic la o schimbare numai de stare cu aceleasi
-   PID-uri (pauza si reluarea: ceasul merge mai departe, altfel sunetul ar sari). `ultim` se actualizeaza aici. */
+/* decision logic, executed only on the primary decoder (PiP has no dedicated clock): stop when decoder ceases
+   playback (stop, trick play); start when a new video or PCR decoder is created (`nou`: zap, restart after stop) and at least
+   one PID is present, or when video, PCR, or demux differs from the last running clock; no-op on state-only transitions
+   with identical PIDs (pause and resume: clock keeps running to avoid audio glitches). `ultim` is updated here. */
 inline Sincron ceSincron(bool principal, bool reda, bool nou, int vpid, int apid, int pcrpid, int demux,
 	UltimSincron &ultim)
 {
@@ -136,10 +136,10 @@ inline Sincron ceSincron(bool principal, bool reda, bool nou, int vpid, int apid
 	return SINCRON_PORNESTE;
 }
 
-/* ---------------------------------------------------------------- poza pe decodorul video (VIDEO_SET_FRAME) */
+/* ---------------------------------------------------------------- picture on video decoder (VIDEO_SET_FRAME) */
 
-/* cadrul primit de VIDEO_SET_FRAME al driverului meson64 (168 de octeti pe aarch64): pana la 8 bucati de flux
-   elementar, cu PTS-ul primei; -1 = fara PTS. Raspunsul ioctl-ului e numarul de octeti luati (poate fi mai mic). */
+/* frame passed to meson64 driver VIDEO_SET_FRAME (168 bytes on aarch64): up to 8 elementary stream chunks,
+   with the PTS of the first; -1 = no PTS. ioctl return value is the number of bytes consumed (may be partial). */
 struct CadruVideo
 {
 	int64_t pts;
@@ -153,8 +153,8 @@ static_assert(sizeof(CadruVideo) == 168, "CadruVideo trebuie sa aiba marimea cad
 
 #define HDS_DREAM_VIDEO_SET_FRAME _IOWR('o', 64, struct hdsdreammeson::CadruVideo)
 
-/* unde incepe fluxul elementar intr-un fisier de poza: dupa antetul PES daca fisierul are unul (00 00 01 Ex), altfel
-   0; driverul ia fluxul elementar, nu PES */
+/* elementary stream offset within an image file: past the PES header if present (00 00 01 Ex), otherwise 0; driver
+   accepts elementary streams, not PES */
 inline size_t inceputEs(const uint8_t *d, size_t n)
 {
 	if (n >= 9 && d[0] == 0 && d[1] == 0 && d[2] == 1 && (d[3] >> 4) == 0xE)
@@ -165,7 +165,7 @@ inline size_t inceputEs(const uint8_t *d, size_t n)
 	return 0;
 }
 
-/* are fluxul sfarsitul de secventa MPEG-2 (00 00 01 B7)? */
+/* does the stream have the MPEG-2 sequence end (00 00 01 B7)? */
 inline bool areSfarsitSecventa(const uint8_t *d, size_t n)
 {
 	for (size_t i = 0; i + 3 < n; i++)
@@ -174,11 +174,11 @@ inline bool areSfarsitSecventa(const uint8_t *d, size_t n)
 	return false;
 }
 
-/* trimite `n` octeti cu VIDEO_SET_FRAME pana ii ia pe toti: `trimite(cadru)` face ioctl-ul si da ce da el (octetii
-   luati, 0 = nimic acum, <0 = eroare, cu `eroare` = errno). La 0 sau EAGAIN/EINTR se asteapta prin `asteapta()` si se
-   incearca din nou, de cel mult `incercari` ori. PTS-ul merge numai cu prima bucata. true cand a intrat tot.
-   `primulPts`: PTS-ul primei bucati; -1 (toti bitii 1) = fara PTS: pe GT Media (gtx-player-video) un PTS porneste ceasul
-   tsync pe VMASTER, ceea ce ar muta sunetul radioului de pe PCR (decoder.cpp il da -1 sub HAVE_HDS_AMLOGIC). */
+/* send `n` bytes via VIDEO_SET_FRAME until fully consumed: `trimite(cadru)` executes the ioctl and returns its
+   result (bytes consumed, 0 = none right now, <0 = error, with `eroare` = errno). On 0 or EAGAIN/EINTR, wait via
+   `asteapta()` and retry up to `incercari` times. PTS is sent only with the first chunk. true on complete
+   write. `primulPts`: first chunk PTS; -1 (all bits 1) = no PTS: on GT Media (gtx-player-video), a PTS locks the tsync
+   clock to VMASTER, detaching radio audio from PCR (decoder.cpp sets it to -1 under HAVE_HDS_AMLOGIC). */
 template <class Trimite, class Asteapta>
 bool trimiteCadru(const uint8_t *d, size_t n, Trimite trimite, Asteapta asteapta, int incercari, int64_t primulPts = 0)
 {
@@ -209,18 +209,18 @@ bool trimiteCadru(const uint8_t *d, size_t n, Trimite trimite, Asteapta asteapta
 	return true;
 }
 
-/* ---------------------------------------------------------------- marimea si cadenta imaginii */
+/* ---------------------------------------------------------------- image size and frame rate */
 
 static const char *const FISIER_LATIME = "/sys/class/video/frame_width";
 static const char *const FISIER_INALTIME = "/sys/class/video/frame_height";
-/* /proc/stb/vmpeg/N/frame_rate si progressive ale driverului meson64 sunt zecimale (nu hexazecimale ca la Broadcom) */
+/* meson64 driver /proc/stb/vmpeg/N/frame_rate and progressive are decimal (unlike Broadcom's hexadecimal) */
 inline const char *fisierVmpeg(char *buf, size_t n, int dev, const char *nume)
 {
 	snprintf(buf, n, "/proc/stb/vmpeg/%d/%s", dev, nume);
 	return buf;
 }
 
-/* un numar zecimal la inceputul unui text (spatiile din fata sarite); -1 cand nu e */
+/* parse leading decimal integer from string (leading whitespace skipped); -1 if invalid */
 inline int numarZecimal(const char *text)
 {
 	if (!text)
@@ -236,23 +236,23 @@ inline int numarZecimal(const char *text)
 	return (int)v;
 }
 
-/* citirile repetate dupa pornirea imaginii, in milisecunde: dese la inceput, apoi rare; dupa ultima se opreste */
+/* polling retry intervals following video start, in milliseconds: frequent initially, then tapering off; terminates after final attempt */
 static const int CITIRI_MARIME_MS[] = { 300, 300, 400, 500, 500, 1000, 1000, 2000, 2000, 2000 };
 static const int CITIRI_MARIME = (int)(sizeof(CITIRI_MARIME_MS) / sizeof(CITIRI_MARIME_MS[0]));
 
-/* o marime citita e buna cand e intre 16 si 8192 de pixeli pe fiecare latura */
+/* a decoded dimension is valid when between 16 and 8192 pixels on each axis */
 inline bool marimeBuna(int latime, int inaltime)
 {
 	return latime >= 16 && latime <= 8192 && inaltime >= 16 && inaltime <= 8192;
 }
 
-/* ---------------------------------------------------------------- volumul (ALSA "Master") */
+/* ---------------------------------------------------------------- volume (ALSA "Master") */
 
 static const char *const ALSA_PLACA = "hw:0";
 static const char *const ALSA_VOLUM = "Master";
 
-/* nivelul 0..100 al interfetei in sutimi de decibel (cum ia snd_mixer_selem_set_playback_dB_all), pe curba
-   amplitudinii: 20 * log10(nivel / 100) dB, deci 50 = -6 dB, 10 = -20 dB; 0 = cel mai mic, 100 = cel mai mare */
+/* UI volume level 0..100 in hundredths of a dB (as expected by snd_mixer_selem_set_playback_dB_all), on
+   an amplitude curve: 20 * log10(level / 100) dB, where 50 = -6 dB, 10 = -20 dB; 0 = minimum, 100 = maximum */
 inline long sutimiDb(int nivel, long minDb, long maxDb)
 {
 	if (nivel <= 0)
@@ -267,7 +267,7 @@ inline long sutimiDb(int nivel, long minDb, long maxDb)
 	return v;
 }
 
-/* fara decibeli in control: liniar intre min si max */
+/* fallback when control lacks dB support: linear between min and max */
 inline long valoareBruta(int nivel, long mic, long mare)
 {
 	if (nivel <= 0)
@@ -277,15 +277,15 @@ inline long valoareBruta(int nivel, long mic, long mare)
 	return mic + ((mare - mic) * nivel + 50) / 100;
 }
 
-/* ---------------------------------------------------------------- fereastra imaginii (/sys/class/video/axis) */
+/* ---------------------------------------------------------------- image window (/sys/class/video/axis) */
 
 static const char *const FISIER_MOD_IESIRE = "/sys/class/display/mode";
-/* fereastra stratului video principal si a celui PiP, in pixelii iesirii: "stanga sus dreapta jos" */
+/* primary video and PiP layer window geometry, in display output pixels: "left top right bottom" */
 static const char *const FISIER_AXA = "/sys/class/video/axis";
 static const char *const FISIER_AXA_PIP = "/sys/class/video/axis_pip";
 
-/* marimea iesirii dupa modul Amlogic ("1080p50hz", "2160p60hz", "720p60hz", "576i50hz", "smpte24hz"); 1920x1080 cand
-   modul nu se cunoaste */
+/* output size by Amlogic mode ("1080p50hz", "2160p60hz", "720p60hz", "576i50hz", "smpte24hz"); 1920x1080 when
+   mode is unknown */
 inline void marimeIesire(const char *mod, int &latime, int &inaltime)
 {
 	latime = 1920;
@@ -302,8 +302,8 @@ inline void marimeIesire(const char *mod, int &latime, int &inaltime)
 	else if (!strncmp(mod, "smpte", 5)) { latime = 4096; inaltime = 2160; }
 }
 
-/* textul axei pentru o fereastra data in coordonatele 720x576 ale lui eVideoWidget (0 0 0 0 = ecran intreg), pe o
-   iesire de `latime` x `inaltime`: "stanga sus dreapta jos" in pixelii iesirii */
+/* axis text for a window given in 720x576 coordinates of eVideoWidget (0 0 0 0 = full screen), on an output
+   of `latime` x `inaltime`: "left top right bottom" in output pixels */
 inline int textAxa(char *buf, size_t n, int stanga, int sus, int lat, int inalt, int latime, int inaltime)
 {
 	if (lat <= 0 || inalt <= 0)
@@ -317,14 +317,14 @@ inline int textAxa(char *buf, size_t n, int stanga, int sus, int lat, int inalt,
 	return snprintf(buf, n, "%ld %ld %ld %ld", s, t, s + w - 1, t + h - 1);
 }
 
-/* ---------------------------------------------------------------- raportul imaginii (/sys/class/video/screen_mode) */
+/* ---------------------------------------------------------------- aspect ratio (/sys/class/video/screen_mode) */
 
 static const char *const FISIER_RAPORT = "/sys/class/video/screen_mode";
 
-/* setarea "Aspect Ratio" (eAVSwitch::setAspectRatio, 0..6) -> modul ferestrei video Amlogic (0..13):
-   0 4:3 Letterbox -> 7 (4:3, benzi sus si jos), 1 4:3 PanScan -> 8 (4:3, taiat in lateral),
-   2 16:9, 3 16:9 mereu, 4 16:10 Letterbox, 5 16:10 PanScan -> 0 (raportul sursei pastrat: 4:3 cu benzi in lateral,
-   nedeformat, cum arata 16:9 mereu pe celelalte receptoare), 6 16:9 Letterbox -> 11 (16:9, benzi). -1 = necunoscut. */
+/* "Aspect Ratio" setting (eAVSwitch::setAspectRatio, 0..6) -> Amlogic video window mode (0..13):
+   0 4:3 Letterbox -> 7 (4:3, bars top and bottom), 1 4:3 PanScan -> 8 (4:3, cropped
+   sides), 2 16:9, 3 16:9 always, 4 16:10 Letterbox, 5 16:10 PanScan -> 0 (source ratio kept: 4:3 with side bars,
+   undeformed, how 16:9 always looks on other receivers), 6 16:9 Letterbox -> 11 (16:9, bars). -1 = unknown. */
 inline int modRaport(int setare)
 {
 	static const int moduri[] = { 7, 8, 0, 0, 0, 0, 11 };

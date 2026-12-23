@@ -148,6 +148,7 @@ public:
 		NAME_MS = 10000,        /* longest wait for the name server */
 		ANSWER_MS = 10000,      /* longest wait for the answer header after the request */
 		SILENCE_MS = 15000,     /* a server on the network that sends nothing this long: a new connection */
+		RELAY_SCRAMBLED_MS = 15000,
 		REDIRECTS_MAX = 5
 	};
 	eHdsFluxHttp();
@@ -159,6 +160,10 @@ public:
 	int open(const std::string &url);
 	/* the start reserve in milliseconds (0 = none, at most RESERVE_MAX_MS); before the first read */
 	void setStartReserve(int ms);
+	// Called before the reader starts, with the original DVB reference.
+	void setDvbRelay(const std::string &key);
+	bool isDvbRelay() const { return m_dvb_relay; }
+	void requestRelayRetry(unsigned long epoch);
 	/* Passive snapshot of this source only. -1 queue means unavailable. */
 	struct Reception { unsigned long epoch; uint64_t received, served; int queued; };
 	Reception reception();
@@ -172,8 +177,9 @@ public:
 	/* counters for the log */
 	uint64_t received() const { return m_received; }
 	uint64_t dropped() const { return m_dropped; }
-	/* 0 pending, HTTP code, -1 connection failure, -2 interrupted, -4 invalid reply. */
+	/* 0 pending, HTTP code, -1 connection failure, -2 interrupted, -4 invalid reply, -5 scrambled relay video. */
 	int status() const { return __atomic_load_n(&m_status, __ATOMIC_RELAXED); }
+	void setRelayVideoPid(int pid);
 	int bitrate(bool audio, int pid) { return m_pid_debit.get(audio, pid, nowMs()); }
 
 	/* where a request goes (public for the parser, which is a free function) */
@@ -219,7 +225,11 @@ private:
 	unsigned long m_diag_epoch = 0;
 	uint64_t m_diag_received = 0, m_diag_served = 0;
 	void monitorSocket(int fd);
-	void monitorBytes(size_t n, bool served);
+	/* Shared with the decoder selection on the main thread under m_reader_lock. */
+	int m_relay_pid = -1;
+	int64_t m_scrambled_since = -1, m_scrambled_last = -1;
+	bool relayTimedOut(const unsigned char *data, size_t n, int64_t now);
+	void monitorBytes(size_t n, const void *delivered = nullptr);
 	bool m_failure_logged;
 	int m_reserve_ms;
 	bool m_reserving;               /* holding the start of the stream */
@@ -234,7 +244,9 @@ private:
 	int64_t m_nume_from;
 
 	static int64_t nowMs();
-	bool ownedByCaller();
+	bool m_dvb_relay = false;
+	int64_t m_relay_retry_until = 0; // protected by m_reader_lock
+	bool ownedByCaller(bool &retry);
 	void setTarget(const Tinta &t);
 	int haveAddress();
 	int connectNow();

@@ -1,29 +1,29 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Mutarea setarilor salvate sub o cheie veche la cheia noua, fara sa se piarda valoarea. Doar in imaginea HDSatelit.
+"""Moving settings saved under an old key to the new key, without losing the value. Only in the HDSatelit image.
 
-Setarile releului de flux al modulului de acces (Components/UsageConfig.py, config.usage si config.misc) au acum
-numele acces_streamrelay_url, acces_streamrelay_port si acces_streamrelay_delay. O valoare salvata in
-/etc/enigma2/settings sub numele de dinainte (alt prefix din litere, acelasi sfarsit: _streamrelay_url / _port /
-_delay) trece la prima pornire la cheia noua, daca aceea nu are deja o valoare salvata; cheia veche se scoate, deci la
-urmatoarea salvare a setarilor nu mai apare in fisier. Cheile vechi se recunosc dupa forma (TIPAR_RELEU), fara sa le
-scriem numele.
+The settings of the access module's stream relay (Components/UsageConfig.py, config.usage and config.misc) now have
+the names acces_streamrelay_url, acces_streamrelay_port and acces_streamrelay_delay. A value saved in
+/etc/enigma2/settings under the previous name (different letter prefix, same ending: _streamrelay_url / _port / _delay)
+moves at the first start to the new key, if it does not already have a saved value; the old key is removed, so it no longer
+appears in the file at the next settings save. Old keys are recognized by their shape (TIPAR_RELEU), without writing
+their names.
 
-Cum pastreaza enigma2 cheile necunoscute (Components/config.py): settings se citeste la incarcarea lui config.py, iar o
-cheie care nu are (inca) element ramane in content.stored_values al subsectiunii ei si se scrie inapoi la fiecare
-salvare. Mutarea lucreaza acolo: pune valoarea in stored_values la cheia noua (asa o ia si un element definit din nou
-mai tarziu, cum face InitUsageConfig) si in elementul deja definit, apoi scoate cheia veche. Se poate chema de oricate
-ori: a doua oara nu mai gaseste nimic de mutat. Modulul nu importa nimic din enigma2 (se incearca pe PC)."""
+How enigma2 keeps unknown keys (Components/config.py): settings are read at config.py loading, and a key that does not
+have an element (yet) remains in its subsection's content.stored_values and is written back at every save. The move
+works there: it puts the value in stored_values at the new key (so an element defined again later picks it up, as
+InitUsageConfig does) and in the already defined element, then removes the old key. It can be called any number of times:
+the second time it finds nothing to move. The module imports nothing from enigma2 (it is tested on PC)."""
 import re
 
-# o cheie a releului: un prefix din litere mici, apoi _streamrelay_ si felul valorii
+# a relay key: a lowercase letter prefix, then _streamrelay_ and the value type
 TIPAR_RELEU = re.compile(r"^([a-z]+)_streamrelay_(url|port|delay)$")
 PREFIX_NOU = "acces"
 
 
 def cheie_noua(cheie):
-	"""Cheia noua pentru o cheie veche a releului, sau None (cheia nu e a releului sau e deja cea noua)."""
+	"""The new key for an old relay key, or None (the key is not a relay one or is already the new one)."""
 	m = TIPAR_RELEU.match(cheie or "")
 	if not m or m.group(1) == PREFIX_NOU:
 		return None
@@ -31,8 +31,8 @@ def cheie_noua(cheie):
 
 
 def muta_releul(subsectiune):
-	"""Pentru o subsectiune (config.usage, config.misc): muta valorile salvate sub cheile vechi ale releului la cheile
-	noi. Intoarce [(cheia veche, cheia noua, "mutat" | "ramane cea noua")]."""
+	"""For a subsection (config.usage, config.misc): moves values saved under old relay keys to new keys.
+	Returns [(old key, new key, "moved" | "new key remains")]."""
 	continut = subsectiune.content
 	salvate = continut.stored_values
 	rez = []
@@ -53,8 +53,8 @@ def muta_releul(subsectiune):
 
 
 def muta_releul_peste_tot(config, jurnal=None):
-	"""muta_releul pe config.usage si config.misc (cele care exista); fiecare mutare se scrie in jurnal (numai
-	numele cheilor, nu si valorile)."""
+	"""muta_releul on config.usage and config.misc (those that exist); each move is written in the log
+	(only key names, not values)."""
 	rez = []
 	for nume in ("usage", "misc"):
 		if nume not in config.content.items:

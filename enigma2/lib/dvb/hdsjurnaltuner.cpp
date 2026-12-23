@@ -2,8 +2,8 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsjurnaltuner.cpp: jurnalul tunerelor (vezi hdsjurnaltuner.h). Scris de la zero. Tot ce e aici ruleaza pe firul
- * principal (frontend.cpp), iar scrierea pe disc o face firul din lib/base/hdsjurnal.cpp.
+ * hdsjurnaltuner.cpp: tuner log (see hdsjurnaltuner.h). Written from scratch. Everything here runs on the main
+ * thread (frontend.cpp), and disk writing is done by the thread in lib/base/hdsjurnal.cpp.
  */
 
 #include <lib/dvb/hdsjurnaltuner.h>
@@ -20,7 +20,7 @@ namespace hdsjtuner
 static const char *const COMPONENTA = "tuner";
 enum { FRANA_REACORDARE_MS = 30000, FRANA_PIERDUT_MS = 30000, SLOTURI = 16 };
 
-/* tipurile de mai jos au aceleasi valori ca iDVBFrontend (idvb.h); copiate ca fisierul sa se compileze si fara idvb.h */
+/* the types below have the same values as iDVBFrontend (idvb.h); copied so the file compiles without idvb.h */
 enum { FE_SAT = 0, FE_CABLU = 1, FE_TERESTRU = 2 };
 enum { V_OFF = 0, V_13 = 1, V_18 = 2, V_13_5 = 3, V_18_5 = 4 };
 
@@ -44,16 +44,16 @@ static void adauga(char *buf, size_t n, const char *text)
 	snprintf(buf + l, n - l, "%s%s", l ? " " : "", text);
 }
 
-/* ------------------------------------------------------------------ detectarea */
+/* ------------------------------------------------------------------ detection */
 
-static unsigned int s_deschise = 0;  /* bitul slotului: randul de detectare scris */
+static unsigned int s_deschise = 0;  /* slot bit: detection row written */
 
 void deschis(int slot, int dvbid, const char *nume, int tipuri, int multistream, int api)
 {
 	if (slot < 0 || slot >= SLOTURI || (s_deschise & (1u << slot)))
 		return;
 	s_deschise |= 1u << slot;
-	/* numele de la driver (dvb_frontend_info.name, char[128]): cel mult 63 de semne, fara sa se citeasca dincolo */
+	/* driver name (dvb_frontend_info.name, char[128]): at most 63 characters, without reading beyond */
 	char n[64] = "?";
 	if (nume)
 	{
@@ -71,7 +71,7 @@ void deschis(int slot, int dvbid, const char *nume, int tipuri, int multistream,
 		adauga(sisteme, sizeof(sisteme), "DVB-T/T2");
 	if (tipuri & (1 << iDVBFrontend::feATSC))
 		adauga(sisteme, sizeof(sisteme), "ATSC");
-	char ver[24] = "";  /* DTV_API_VERSION se citeste numai la tunerele de satelit */
+	char ver[24] = "";  /* DTV_API_VERSION is read only for satellite tuners */
 	if (api > 0)
 		snprintf(ver, sizeof(ver), " api %d.%d", api >> 8, api & 0xFF);
 	hdsjurnal::scrief(COMPONENTA, hdsjurnal::INFO, "detectare", "%c frontend%d \"%s\" sisteme %s%s%s", litera(slot),
@@ -85,7 +85,7 @@ void deschidereCazuta(int slot, int dvbid, int err)
 		litera(slot), dvbid, strerror(err), err);
 }
 
-/* ------------------------------------------------------------------ parametrii */
+/* ------------------------------------------------------------------ parameters */
 
 static const char *fecSat(int f)
 {
@@ -97,8 +97,9 @@ static const char *fecSat(int f)
 
 static const char *modSat(int m)
 {
-	static const char *const T[] = { "auto", "QPSK", "8PSK", "16APSK" };
-	return (m >= 0 && m < 4) ? T[m] : "?";
+	/* order of eDVBFrontendParametersSatellite::Modulation_*; until 0.8.1 QAM16 was missing and 16APSK appeared as "?" */
+	static const char *const T[] = { "auto", "QPSK", "8PSK", "QAM16", "16APSK", "32APSK" };
+	return (m >= 0 && m < (int)(sizeof(T) / sizeof(T[0]))) ? T[m] : "?";
 }
 
 static void pozitie(char *buf, size_t n, int orbital)
@@ -151,7 +152,7 @@ void textTerestru(char *buf, size_t n, const eDVBFrontendParametersTerrestrial &
 	snprintf(buf, n, "DVB-T %u.%03u MHz %s", p.frequency / 1000000, (p.frequency / 1000) % 1000, latime);
 }
 
-/* ATS0312A: "ATSC 8VSB 503.000 MHz canalul 19" sau "QAM anexa B 256QAM ..." (lib/dvb/hdsatsc.h) */
+/* ATS0312A: "ATSC 8VSB 503.000 MHz channel 19" or "QAM annex B 256QAM ..." (lib/dvb/hdsatsc.h) */
 void textAtsc(char *buf, size_t n, const eDVBFrontendParametersATSC &p)
 {
 	static const char *const MOD[] = { "auto", "16QAM", "32QAM", "64QAM", "128QAM", "256QAM", "8VSB", "16VSB" };
@@ -170,6 +171,13 @@ void acordareSat(Stare &s, int slot, const eDVBFrontendParametersSatellite &p, i
 	(void)slot;
 	inceput(s, reacordare);
 	textSat(s.parametri, sizeof(s.parametri), p);
+}
+
+void cerereApsk(Stare &s, bool s2x)
+{
+	const char *text = s2x ? "cerut ca DVB-S2X" : "driver fara DVB-S2X";
+	if (!strstr(s.parametri, text))  /* a retune without tune() */
+		adauga(s.parametri, sizeof(s.parametri), text);
 }
 
 void acordareCablu(Stare &s, int slot, const eDVBFrontendParametersCable &p, int reacordare)
@@ -193,11 +201,11 @@ void acordareAtsc(Stare &s, int slot, const eDVBFrontendParametersATSC &p, int r
 	textAtsc(s.parametri, sizeof(s.parametri), p);
 }
 
-/* ------------------------------------------------------------------ secventa LNB */
+/* ------------------------------------------------------------------ LNB sequence */
 
 static void lnb(Stare &s, const char *text)
 {
-	/* comenzile repetate (DiSEqC cu repetari) se scriu o singura data */
+	/* repeated commands (DiSEqC with repetitions) are written only once */
 	size_t l = strlen(s.lnb), t = strlen(text);
 	if (l >= t && !strcmp(s.lnb + l - t, text) && (l == t || s.lnb[l - t - 1] == ' '))
 		return;
@@ -215,8 +223,8 @@ void ton(Stare &s, int t)
 	lnb(s, t ? "22k" : "fara22k");
 }
 
-/* valorile lui eDVBSatelliteDiseqcParameters::t_toneburst_param (sec.h): NO=0, A=1, B=2; pana in 0.7.8 se scria
-   "toneburstB" pentru orice valoare nenula, deci si toneburst A aparea ca B (ZGT7, ZGEMMA H8.2H SE, 22.11.2026) */
+/* values of eDVBSatelliteDiseqcParameters::t_toneburst_param (sec.h): NO=0, A=1, B=2; until 0.7.8 it wrote
+   "toneburstB" for any non-zero value, so toneburst A also appeared as B (ZGT7, ZGEMMA H8.2H SE, 22.11.2026) */
 enum { TONEBURST_A = 1, TONEBURST_B = 2 };
 
 void toneburst(Stare &s, int b)
@@ -245,7 +253,7 @@ void diseqc(Stare &s, const unsigned char *d, int len)
 	{
 		unsigned char adr = d[1], cmd = d[2];
 		if (adr >= 0x30 && adr <= 0x32 && cmd >= 0x60 && cmd <= 0x6F)
-			snprintf(t, sizeof(t), "motor");  /* amanuntele in hds-motor.log */
+			snprintf(t, sizeof(t), "motor");  /* details in hds-motor.log */
 		else if (cmd == 0x38 && len >= 4)
 			snprintf(t, sizeof(t), "DiSEqC1.0 port %d", ((d[3] >> 2) & 3) + 1);
 		else if (cmd == 0x39 && len >= 4)
@@ -279,7 +287,7 @@ void diseqc(Stare &s, const unsigned char *d, int len)
 		snprintf(t, sizeof(t), "DiSEqC? %d octeti", len);
 	if (unicable && strlen(s.lnb) + strlen(t) + 1 >= sizeof(s.lnb))
 	{
-		/* Repetarile comutatorului nu trebuie sa ascunda acordarea Unicable. */
+		/* Switch repetitions must not hide Unicable tuning. */
 		size_t pastrat = sizeof(s.lnb) - strlen(t) - 6;
 		while (pastrat && s.lnb[pastrat] != ' ')
 			--pastrat;
@@ -289,7 +297,7 @@ void diseqc(Stare &s, const unsigned char *d, int len)
 	lnb(s, t);
 }
 
-/* ------------------------------------------------------------------ rezultatul */
+/* ------------------------------------------------------------------ result */
 
 static long durata(const Stare &s)
 {
@@ -307,7 +315,7 @@ void prins(Stare &s, int slot, int snr_db100)
 	if (s.reacordare && !s.frana_reacordare.lasa(sarite))
 		return;
 	char snr[32] = "";
-	if (snr_db100 >= 0 && snr_db100 <= 6000)  /* 0..60 dB; altceva (unele drivere dau o valoare de umplutura) nescris */
+	if (snr_db100 >= 0 && snr_db100 <= 6000)  /* 0..60 dB; otherwise (some drivers give a dummy value) not written */
 		snprintf(snr, sizeof(snr), " snr %d.%02d dB", snr_db100 / 100, snr_db100 % 100);
 	char sar[48] = "";
 	if (sarite)
@@ -336,7 +344,7 @@ void frecventaCitita(Stare &s, int slot, long ceruta_khz, long citita_khz, long 
 	s.frecventa[0] = 0;
 }
 
-/* nivelul semnalului in procente (FE_READ_SIGNAL_STRENGTH da 0..65535); gol cand nu se stie */
+/* signal level in percent (FE_READ_SIGNAL_STRENGTH gives 0..65535); empty when unknown */
 static void textNivel(char *buf, size_t n, int nivel)
 {
 	buf[0] = 0;
@@ -438,10 +446,10 @@ namespace hdsjscan
 
 static const char *const COMPONENTA = "scanare";
 
-/* peste atat, o citire de semnal nu mai e neglijabila fata de citirea tabelelor: scanarea nu mai citeste semnalul */
+/* above this, a signal reading is no longer negligible compared to reading tables: scanning no longer reads the signal */
 static const long CITIRE_MAX_MS = 100;
 
-/* ceasul tabelelor pe transponderul de acum, gol (SC2) */
+/* table clock on the current transponder, empty (SC2) */
 static void golesteTabele(Stare &s)
 {
 	s.semnal_ms = -1;
@@ -475,7 +483,7 @@ void transponder(Stare &s, iDVBFrontendParameters *p, size_t servicii)
 {
 	if (!s.pornit_ms)
 	{
-		s.tp_ms = 0;  /* cautarea din fundal: nimic scris */
+		s.tp_ms = 0;  /* background search: nothing written */
 		return;
 	}
 	s.tp_ms = hdsjurnal::monotonMs();
@@ -489,8 +497,8 @@ bool citesteSemnal(const Stare &s)
 	return s.tp_ms && !s.fara_citiri;
 }
 
-/* coada randului "prins": ", pe tabele: semnal X ms, PAT ... ms, SDT ... ms, PMT ... ms, NIT ... ms (prima sectiune la
-   ... ms, retea N v V, S sectiuni)". Timpii sunt de la acordare, ca "tabele citite in". Gol cand ceasul n-a pornit. */
+/* tail of the "locked" row: ", on tables: signal X ms, PAT ... ms, SDT ... ms, PMT ... ms, NIT ... ms (first section at ...
+   ms, network N v V, S sections)". Times are from tuning, as "tables read in". Empty when the clock hasn't started. */
 static void textTabele(char *buf, size_t n, const Stare &s)
 {
 	static const char *const NUME[NR_TABELE] = { "PAT", "SDT", "PMT", "NIT", "BAT", "VCT" };
@@ -522,12 +530,12 @@ void prins(Stare &s, size_t servicii, int snr_db100, int nivel, long citire_ms)
 {
 	if (!s.tp_ms)
 		return;
-	/* coada randului: semnalul (SNR, nivel, cat a durat citirea) si ceasul tabelelor (textTabele) */
+	/* row tail: signal (SNR, level, how long the reading took) and table clock (textTabele) */
 	char semnal[352] = "";
 	if (citire_ms >= 0)
 	{
 		char snr[32] = "", niv[24];
-		if (snr_db100 >= 0 && snr_db100 <= 6000)  /* 0..60 dB, ca la acordare */
+		if (snr_db100 >= 0 && snr_db100 <= 6000)  /* 0..60 dB, as in tuning */
 			snprintf(snr, sizeof(snr), ", snr %d.%02d dB", snr_db100 / 100, snr_db100 % 100);
 		hdsjtuner::textNivel(niv, sizeof(niv), nivel);
 		snprintf(semnal, sizeof(semnal), "%s%s%s, citit in %ld ms", snr, niv[0] ? "," : "", niv, citire_ms);
@@ -553,7 +561,7 @@ void tabel(Stare &s, Tabel t, int err)
 {
 	if (!s.tp_ms || (int)t < 0 || (int)t >= NR_TABELE)
 		return;
-	/* ultimul cuvant al tabelului: SDT-ul reluat fara TSID sau PMT-ul se pot termina de mai multe ori */
+	/* last word of the table: SDT resumed without TSID or PMT can finish multiple times */
 	s.tabel_ms[t] = (long)(hdsjurnal::monotonMs() - s.tp_ms);
 	s.tabel_err[t] = err;
 }
@@ -587,7 +595,7 @@ void faraSemnal(Stare &s, bool comanda_refuzata)
 void variantaSarita(Stare &s, iDVBFrontendParameters *sarit, iDVBFrontendParameters *prins)
 {
 	if (!s.pornit_ms)
-		return;  /* cautarea din fundal: nimic scris */
+		return;  /* background search: nothing written */
 	char a[160], b[160];
 	hdsjtuner::textParametri(a, sizeof(a), sarit);
 	hdsjtuner::textParametri(b, sizeof(b), prins);
@@ -597,7 +605,7 @@ void variantaSarita(Stare &s, iDVBFrontendParameters *sarit, iDVBFrontendParamet
 void gata(Stare &s, size_t cercetate, size_t fara_semnal, size_t servicii)
 {
 	if (!s.pornit_ms)
-		return;  /* cautarea din fundal de la fiecare zap (fara pornita): nimic scris */
+		return;  /* background search at each zap (without started): nothing written */
 	hdsjurnal::scrief(COMPONENTA, hdsjurnal::INFO, "scanare", "gata in %ld s: %zu transpondere prinse, %zu indisponibile, "
 		"%zu servicii", (long)((hdsjurnal::monotonMs() - s.pornit_ms) / 1000), cercetate, fara_semnal, servicii);
 	s.pornit_ms = 0;

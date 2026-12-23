@@ -2,38 +2,38 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsNeoBoot.py: imaginea ii da pluginului NeoBoot (gutosie si ramurile lui) ce asteapta de la o imagine OE-Alliance, fara sa
-# schimbe nimic din codul pluginului. Nu atinge pornirea (/sbin/init, neoinit) si nu instaleaza nimic.
+# HdsNeoBoot.py: the image gives the NeoBoot plugin (gutosie and its branches) what it expects from an OE-Alliance image, without
+# changing anything in the plugin code. It does not touch startup (/sbin/init, neoinit) and installs nothing.
 #
-# Ce repara (TODO 14.11 18:37, Eduard: "pai cauta solutii, ce daca cauza e NeoBoot"; agentul NEO, runda-0013):
-#   1. Traducerile stricate ale pluginurilor nu mai inchid interfata. NeoBoot isi ia textele cu gettext.dgettext("NeoBoot", ...)
-#      si, daca nu le gaseste, din domeniul enigma2. Traducerea lui araba pentru "External Storage %s" e fara %s, deci
-#      files/Harddisk.py face _("External Storage %s") % dev si cade cu TypeError "not all arguments converted" chiar la
-#      importul modulului: pe un receptor cu interfata in araba NeoBoot si NeoReboot nu se mai incarca deloc (raportul 905961,
-#      Vu+ Uno 4K SE, forum 1275). Acum gettext.dgettext si gettext.dngettext intorc textul original (englez) cand traducerea
-#      are alte locuri %... decat originalul (numar, ordine, tip sau nume). Asa face si msgfmt -c la construirea traducerilor.
-#      Textele enigma2 (_ pus de Language.py cu gettext.install) nu trec pe aici; numai cine cheama dgettext / dngettext.
-#      Tot aici (0.7.5, MCX): un catalog cu Plural-Forms necitit (de pilda "plural=EXPRESSION", lasat din sablon) nu mai
-#      opreste importul pluginului: pluralul lui trece pe regula n != 1, ca in biblioteca gettext din C (_c2py).
-#   2. files/mountpoint.sh ramas gol. NeoBoot il scrie o singura data, la prima deschidere, din randurile
-#      "/dev/sdXN /media/hdd" ale lui /proc/mounts. Pe 0.7.4 /media/hdd era legatura, nu montare, deci fisierul a iesit numai cu
-#      "#!/bin/sh" si "exit 0"; fara el nu se monteaza /media/sdXN, neo.sh nu se mai face ("chmod: neo.sh: No such file",
-#      JAKITAKI, Vu+ Zero 4K) si alegerea imaginii la OK nu merge. Din 0.7.5 /media/hdd e montare bind (Harddisk.bindName),
-#      deci un fisier gol se muta deoparte (mountpoint.sh.hds-gol, nu se sterge) si NeoBoot il face din nou, bun, la
-#      urmatoarea deschidere. Un fisier cu cel putin un rand de montare ramane neatins.
-#   3. Marimile din panoul de discuri NeoBoot (0.7.7; ideea si multumirile: JAKITAKI, forumul Satedu). Copia veche
-#      files/Harddisk.py din NeoBoot recunoaste udev numai dupa /dev/.udev. Imaginea are eudev, care isi tine datele in
-#      /run/udev si nu face /dev/.udev, deci NeoBoot punea tipul -1 si dev_path gol, iar mountDevice() lua primul rand din
-#      /proc/mounts (radacina): la fiecare partitie panoul arata marimea memoriei interne. Cand NeoBoot e instalat, imaginea
-#      face legatura /dev/.udev -> /run/udev daca lipseste (/dev e devtmpfs, deci la fiecare pornire a interfetei), inainte
-#      de importul pluginului. Harddisk.py al nostru le accepta deja pe amandoua.
-#      Cu tipul udev, NeoBoot trimite la import (de doua ori) "sdparm --set=SCT=0" la fiecare disc USB. Pe o punte USB-SATA
-#      dupa SAT-4 (tabelele 140 si 142), bitul STANDBY_Z citit urmeaza discul (IDENTIFY DEVICE, cuvantul 49 bit 13); cand e
-#      1, scrierea lui inapoi cu timpul 0 devine ATA STANDBY IMMEDIATE: discul s-ar opri la fiecare pornire a interfetei. Imaginea opreste cronometrul discului cu
-#      hdparm -S0 si il pune in repaus cu hdparm -y dupa timpul ales, deci comanda aceasta (numai ea, numai fara callback)
-#      se lasa deoparte in Console.ePopen cat timp NeoBoot e instalat: discul se poarta ca inainte de legatura.
+# What it fixes (TODO 14.11 18:37, Eduard: "well look for solutions, so what if the cause is NeoBoot"; NEO agent, round-0013):
+#   1. Broken plugin translations no longer close the interface. NeoBoot gets its texts with gettext.dgettext("NeoBoot", ...) and, if
+#      it doesn't find them, from the enigma2 domain. Its Arabic translation for "External Storage %s" is without %s, so
+#      files/Harddisk.py does _("External Storage %s") % dev and crashes with TypeError "not all arguments converted" right at
+#      module import: on a receiver with the interface in Arabic, NeoBoot and NeoReboot do not load at all (report 905961, Vu+ Uno 4K
+#      SE, forum 1275). Now gettext.dgettext and gettext.dngettext return the original text (English) when the translation has different
+#      %... placeholders than the original (number, order, type, or name). msgfmt -c does the same when building translations. Enigma2
+#      texts (_ set by Language.py with gettext.install) do not pass through here; only those calling dgettext / dngettext.
+#      Also here (0.7.5, MCX): a catalog with an unreadable Plural-Forms (e.g., "plural=EXPRESSION", left from template) no
+#      longer stops the plugin import: its plural switches to the n != 1 rule, as in the C gettext library (_c2py).
+#   2. files/mountpoint.sh left empty. NeoBoot writes it once, at the first opening, from the "/dev/sdXN
+#      /media/hdd" rows of /proc/mounts. On 0.7.4 /media/hdd was a link, not a mount, so the file came out only with "#!/bin/sh"
+#      and "exit 0"; without it, /media/sdXN is not mounted, neo.sh is not created ("chmod: neo.sh: No such file", JAKITAKI,
+#      Vu+ Zero 4K) and image selection at OK does not work. Since 0.7.5 /media/hdd is a bind mount (Harddisk.bindName),
+#      so an empty file is moved aside (mountpoint.sh.hds-gol, not deleted) and NeoBoot creates it again, good,
+#      at the next opening. A file with at least one mount row remains untouched.
+#   3. Sizes in the NeoBoot disk panel (0.7.7; idea and thanks: JAKITAKI, Satedu forum). The old copy files/Harddisk.py
+#      from NeoBoot recognizes udev only after /dev/.udev. The image has eudev, which keeps its data in /run/udev
+#      and does not do /dev/.udev, so NeoBoot set the type -1 and dev_path empty, and mountDevice() took the first row
+#      from /proc/mounts (root): for each partition the panel shows the internal memory size. When NeoBoot is installed,
+#      the image makes the link /dev/.udev -> /run/udev if missing (/dev is devtmpfs, so at each interface startup),
+#      before plugin import. Our Harddisk.py already accepts both. With udev
+#      type, NeoBoot sends on import (twice) "sdparm --set=SCT=0" to each USB disk. On a USB-SATA bridge after SAT-4
+#      (140 and 142 tables), the read STANDBY_Z bit follows the disk (IDENTIFY DEVICE, word 49 bit 13); when it is 1,
+#      writing it back with time 0 becomes ATA STANDBY IMMEDIATE: the disk would stop at each interface startup. The image stops the disk timer with hdparm
+#      -S0 and puts it in standby with hdparm -y after the chosen time, so this command (only it, only without callback)
+#      is left aside in Console.ePopen while NeoBoot is installed: the disk behaves as before the link.
 #
-# Legatura: PluginComponent.readPluginList cheama pregateste() inainte de importul pluginurilor.
+# Link: PluginComponent.readPluginList calls prepare() before plugin import.
 
 import gettext
 import os
@@ -48,9 +48,9 @@ SEMN_UDEV = "/dev/.udev"
 DATE_UDEV = "/run/udev"
 SDPARM_SCT_ZERO = "--set=SCT=0"
 
-# un loc de format %: %%, %s, %5.2f, %-10s, %(nume)s, %*d
+# a % format placeholder: %%, %s, %5.2f, %-10s, %(name)s, %*d
 _LOC = re.compile(r"%(?:\(([^)]*)\))?[#0\- +]*(?:\*|\d+)?(?:\.(?:\*|\d+))?[hlL]?([diouxXeEfFgGcrsa%])")
-# tipurile care primesc orice valoare
+# types that receive any value
 _ORICE = frozenset("sra")
 _NUMERE = frozenset("diouxXeEfFgGc")
 
@@ -60,14 +60,14 @@ _console = {}
 
 
 def locuri(text):
-	"""locurile de format % din text, fara %%: lista de (nume sau None, tip)"""
+	"""% format placeholders in text, excluding %%: list of (name or None, type)"""
 	if not text or "%" not in text:
 		return []
 	return [(m.group(1), m.group(2)) for m in _LOC.finditer(text) if m.group(2) != "%"]
 
 
 def potrivita(original, tradus):
-	"""True daca tradus poate primi aceleasi argumente % ca originalul fara sa cada"""
+	"""True if translated can receive the same % arguments as the original without crashing"""
 	if tradus == original:
 		return True
 	cheie = (original, tradus)
@@ -76,18 +76,18 @@ def potrivita(original, tradus):
 		return v
 	lo, lt = locuri(original), locuri(tradus)
 	if not lo:
-		# originalul nu se formateaza: un "%" din traducere ("100% gata") nu e o greseala
+		# original is not formatted: a "%" in translation ("100% ready") is not a mistake
 		return True
 	numite_o = [n for n, t in lo if n is not None]
 	numite_t = [n for n, t in lt if n is not None]
 	if numite_o or numite_t:
-		# cu dictionar: o cheie lipsa din original cade (KeyError), una lasata deoparte nu
+		# with dictionary: a missing key from the original crashes (KeyError), one left aside does not
 		v = bool(numite_o) and len(numite_t) == len(lt) and len(numite_o) == len(lo) and set(numite_t) <= set(numite_o)
 		if v:
 			tip_o = dict((n, t) for n, t in lo)
 			v = all(t in _ORICE or t == tip_o[n] or (t in _NUMERE and tip_o[n] in _NUMERE) for n, t in lt)
 	else:
-		# cu tuplu sau o singura valoare: acelasi numar, in aceeasi ordine; %s primeste orice, un numar cere un numar
+		# with tuple or a single value: same number, in the same order; %s receives anything, a number requires a number
 		v = len(lo) == len(lt) and all(tt in _ORICE or to == tt or (tt in _NUMERE and to in _NUMERE)
 			for (n1, to), (n2, tt) in zip(lo, lt))
 	if len(_verdicte) < 20000:
@@ -97,12 +97,12 @@ def potrivita(original, tradus):
 	return v
 
 
-# FRZ 0.7.7 (pachetul de testeri 2459, Vu+ Uno 4K SE 0.7.6: firul interfetei 4,4 s in genericpath.exists <- _dgettext, iar
-# UserSkin 8,3 s in tr() la fiecare rand al listei de fisiere): gettext.dgettext cauta catalogul (gettext.find: os.path.exists pe
-# fiecare limba din LANGUAGE/LC_ALL/LC_MESSAGES/LANG) la FIECARE apel, iar pluginurile il cheama pe fiecare text. Raspunsul se
-# tine minte pe (domeniu, text, limba din mediu, dosarul legat cu bindtextdomain): o alta limba (pluginurile isi pun singure
-# LANGUAGE) sau alt dosar dau alta cheie. Python tine minte si el cataloagele deschise, deci un .mo schimbat pe disc nu se
-# vedea nici inainte pana la repornire; la fiecare citire a listei de pluginuri (pregateste) memoria se goleste.
+# FRZ 0.7.7 (tester package 2459, Vu+ Uno 4K SE 0.7.6: interface thread 4.4 s in genericpath.exists <- _dgettext, and
+# UserSkin 8.3 s in tr() at every file list row): gettext.dgettext searches the catalog (gettext.find: os.path.exists on every
+# language in LANGUAGE/LC_ALL/LC_MESSAGES/LANG) at EVERY call, and plugins call it for every text. The result is remembered
+# on (domain, text, environment language, folder bound with bindtextdomain): another language (plugins set LANGUAGE
+# themselves) or another folder give another key. Python also remembers opened catalogs, so a .mo changed on disk
+# was not visible even before until reboot; at every plugin list reading (prepare) the memory is cleared.
 _raspunsuri = {}
 _cataloage = {}
 _catalogLipsa = object()
@@ -113,7 +113,7 @@ _MEDIU_LIMBA = ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG")
 
 
 def _limbaMediu():
-	"""limbile cerute din mediu, ca la gettext.find (prima variabila cu valoare)"""
+	"""languages requested from the environment, as in gettext.find (first variable with value)"""
 	for v in _MEDIU_LIMBA:
 		x = os.environ.get(v)
 		if x:
@@ -128,7 +128,7 @@ def _tine(cheie, raspuns):
 
 
 def _catalog(domain):
-	"""Descoperirea aceluiasi catalog nu depinde de textul tradus."""
+	"""Discovering the same catalog does not depend on the translated text."""
 	cheie = (domain, _limbaMediu(), getattr(gettext, "_localedirs", {}).get(domain))
 	gasit = _cataloage.get(cheie, _catalogLipsa)
 	if gasit is _catalogLipsa:
@@ -136,8 +136,8 @@ def _catalog(domain):
 			_cataloage.clear()
 		try:
 			catalog = gettext.translation(domain, cheie[2])
-		except OSError:
-			catalog = None
+		except (OSError, UnicodeDecodeError):
+			catalog = gettext.NullTranslations()
 		_cataloage[cheie] = catalog
 		return catalog
 	return gasit
@@ -149,8 +149,7 @@ def _dgettext(domain, message):
 	if r is not None:
 		return r
 	if _original["dgettext"] is _dgettextStandard:
-		catalog = _catalog(domain)
-		tradus = catalog.gettext(message) if catalog is not None else message
+		tradus = _catalog(domain).gettext(message)
 	else:
 		tradus = _original["dgettext"](domain, message)
 	return _tine(cheie, tradus if potrivita(message, tradus) else message)
@@ -162,8 +161,7 @@ def _dngettext(domain, msgid1, msgid2, n):
 	if r is not None:
 		return r
 	if _original["dngettext"] is _dngettextStandard:
-		catalog = _catalog(domain)
-		tradus = catalog.ngettext(msgid1, msgid2, n) if catalog is not None else (msgid1 if n == 1 else msgid2)
+		tradus = _catalog(domain).ngettext(msgid1, msgid2, n)
 	else:
 		tradus = _original["dngettext"](domain, msgid1, msgid2, n)
 	original = msgid1 if n == 1 else msgid2
@@ -171,16 +169,16 @@ def _dngettext(domain, msgid1, msgid2, n):
 
 
 def _pluralRezerva(n):
-	"""regula n != 1 (singular, plural), cea pe care o ia si biblioteca gettext din C cand Plural-Forms nu se poate citi"""
+	"""n != 1 rule (singular, plural), the one the C gettext library also takes when Plural-Forms cannot be read"""
 	return int(n != 1)
 
 
 def _c2py(plural):
-	# 0.7.5 (MCX, 15.11.2026; raportul pluginului extern 791532, File Commander, SF8008): o traducere a unui plugin cu
-	# antetul Plural-Forms lasat cum l-a scris xgettext ("nplurals=INTEGER; plural=EXPRESSION;", croata File Commander-ului
-	# de la OE-Alliance) facea ca gettext.translation sa arunce ValueError "invalid token in plural form: EXPRESSION" chiar la
-	# incarcarea catalogului, deci pluginul nu se mai importa deloc in limba aceea. Acum catalogul se incarca, iar pluralul
-	# trece pe regula n != 1; textele raman traduse.
+	# 0.7.5 (MCX, 15.11.2026; external plugin report 791532, File Commander, SF8008): a plugin translation with the
+	# Plural-Forms header left as xgettext wrote it ("nplurals=INTEGER; plural=EXPRESSION;", File Commander's Croatian from
+	# OE-Alliance) caused gettext.translation to throw ValueError "invalid token in plural form: EXPRESSION" right at catalog
+	# loading, so the plugin did not import at all in that language. Now the catalog loads, and the plural switches to
+	# the n != 1 rule; texts remain translated.
 	try:
 		return _original["c2py"](plural)
 	except (ValueError, RecursionError, SyntaxError) as err:
@@ -189,8 +187,8 @@ def _c2py(plural):
 
 
 def instaleazaTraduceriSigure():
-	"""gettext.dgettext si gettext.dngettext cu verificarea locurilor %, iar gettext.c2py cu regula n != 1 cand
-	Plural-Forms nu se poate citi; o singura data"""
+	"""gettext.dgettext and gettext.dngettext with % placeholder verification, and gettext.c2py with n != 1 rule
+	when Plural-Forms cannot be read; only once"""
 	if _original:
 		return False
 	_original["dgettext"] = gettext.dgettext
@@ -204,7 +202,7 @@ def instaleazaTraduceriSigure():
 
 
 def areMontare(text):
-	"""True daca scriptul are cel putin o comanda mount (nu umount)"""
+	"""True if the script has at least one mount command (not umount)"""
 	for rand in (text or "").splitlines():
 		cuvinte = rand.strip().split()
 		if cuvinte and os.path.basename(cuvinte[0]) == "mount":
@@ -213,7 +211,7 @@ def areMontare(text):
 
 
 def reparaMountpointGol(dosar):
-	"""muta deoparte files/mountpoint.sh fara nicio montare, ca NeoBoot sa-l scrie din nou; True daca l-a mutat"""
+	"""moves aside files/mountpoint.sh without any mount, so NeoBoot can write it again; True if it moved it"""
 	cale = os.path.join(dosar, MOUNTPOINT_SH)
 	try:
 		if not os.path.isfile(cale) or os.path.getsize(cale) > 65536:
@@ -231,8 +229,8 @@ def reparaMountpointGol(dosar):
 
 
 def semnUdev(semn=SEMN_UDEV, tinta=DATE_UDEV):
-	"""legatura semn -> tinta (/dev/.udev -> /run/udev) cand semnul lipseste si tinta e dosar; True daca a facut-o.
-	Un semn existent (legatura, chiar rupta, dosar sau fisier) ramane neatins."""
+	"""symlink -> target (/dev/.udev -> /run/udev) when the link is missing and target is a directory; True if created.
+	An existing link (symlink, even broken, directory or file) remains untouched."""
 	try:
 		if os.path.lexists(semn) or not os.path.isdir(tinta):
 			return False
@@ -245,14 +243,14 @@ def semnUdev(semn=SEMN_UDEV, tinta=DATE_UDEV):
 
 
 def comandaSctZero(cmd):
-	"""True pentru lista de argumente (program, argv0, argumente...) a lui sdparm cu --set=SCT=0"""
+	"""True for the argument list (program, argv0, arguments...) of sdparm with --set=SCT=0"""
 	if isinstance(cmd, str) or not isinstance(cmd, (list, tuple)) or len(cmd) < 3:
 		return False
 	return os.path.basename(str(cmd[0])) == "sdparm" and SDPARM_SCT_ZERO in cmd[2:]
 
 
 def instaleazaOprireSct():
-	"""Console.ePopen lasa deoparte sdparm --set=SCT=0 trimis fara callback; o singura data, separat de traduceri"""
+	"""Console.ePopen skips sdparm --set=SCT=0 sent without callback; once, separate from translations"""
 	if _console:
 		return False
 	try:
@@ -274,10 +272,10 @@ def instaleazaOprireSct():
 
 
 def pregateste(dosare=NEOBOOT_DIRS, semn=SEMN_UDEV, tinta=DATE_UDEV):
-	"""inainte de importul pluginurilor"""
+	"""before plugin import"""
 	instaleazaTraduceriSigure()
-	# FRZ 0.7.7: la fiecare citire a listei de pluginuri (pornirea, dupa opkg) raspunsurile tinute minte se uita: un catalog .mo
-	# pus intre timp (o extensie noua, o limba noua a ei) se vede de acum, ca fara memorie
+	# FRZ 0.7.7: on every plugin list read (startup, after opkg) cached responses are cleared: a .mo catalog added in the meantime
+	# (a new extension, a new language for it) is now visible, as if without memory
 	_raspunsuri.clear()
 	_cataloage.clear()
 	mutate = 0
@@ -288,7 +286,7 @@ def pregateste(dosare=NEOBOOT_DIRS, semn=SEMN_UDEV, tinta=DATE_UDEV):
 			if reparaMountpointGol(dosar):
 				mutate += 1
 	if cuNeoBoot:
-		# paza intai, apoi semnul: cu semnul, NeoBoot trimite sdparm --set=SCT=0 chiar la import
+		# guard first, then the link: with the link, NeoBoot sends sdparm --set=SCT=0 right at import
 		instaleazaOprireSct()
 		semnUdev(semn, tinta)
 	return mutate

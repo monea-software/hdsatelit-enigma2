@@ -1,9 +1,9 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Cititor persistent de variante. Numai date pure, fara acces la Enigma2.
+"""Persistent variant reader. Pure data only, no access to Enigma2.
 
-Un apel in zbor, doua blocuri de transport, rezultat complet sau eroare.
-Parintele asteapta exclusiv pe lucrator. Fiecare generatie are identitate proprie.
+One call in flight, two transport blocks, complete result or error. The
+parent waits exclusively on the worker. Each generation has its own identity.
 """
 import json
 import os
@@ -34,7 +34,7 @@ def _linie(date):
 
 
 class ProcesVariante:
-    """Acelasi mecanism HDS: interpretor nice19, pipe marginit, termen monoton."""
+    """Same HDS mechanism: nice19 interpreter, bounded pipe, monotonic term."""
     def __init__(self):
         self.proces = None
         self._randuri = None
@@ -65,7 +65,7 @@ class ProcesVariante:
         if self.proces is not None and self.proces.poll() is None:
             return
         self.inchide('mort' if self.proces is not None else None)
-        # CPU1412A: fara pornire noua cat se raceste dupa un copil cazut.
+        # CPU1412A: no new start while cooling down after a crashed child.
         self._racire.inainte_de_pornire()
         env = dict(os.environ)
         env['PYTHONPATH'] = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -178,12 +178,12 @@ class ProcesVariante:
                     return grupe, numere
                 else:
                     raise ValueError('Raspuns variante invalid')
-                # Obiectele sunt reconstruite numai pe lucrator, in blocuri scurte.
+                # Objects are rebuilt only on the worker, in short blocks.
                 time.sleep(.002)
         except BaseException as e:
             from Tools.HdsRacireProces import Racita
-            # Anulat = cerere inlocuita, nu un copil bolnav: oprirea lui nu raceste. La fel cand lamedb s-a schimbat
-            # sub copil (el iese intentionat, „Sursa variante schimbata”): scanarea scrie de mai multe ori.
+            # Cancelled = request replaced, not a sick child: stopping it does not cool. Same when lamedb changed under
+            # the child (it exits intentionally, "Variant source changed"): scanning writes multiple times.
             sanatos = isinstance(e, (Anulat, Racita))
             if not sanatos and isinstance(e, ValueError):
                 try:

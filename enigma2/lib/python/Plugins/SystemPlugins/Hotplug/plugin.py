@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 # Hotplug for HDSatelit Image: follows kernel device events and keeps the partition list of
 # harddiskmanager in step when USB sticks, disks and card readers are added or removed.
 # Other plugins keep using hotplugNotifier from this module:
@@ -138,14 +138,26 @@ class UeventListener:
 	def start(self):
 		if self.sock is not None:
 			return True
-		try:
-			sock = socket.socket(socket.AF_NETLINK, socket.SOCK_DGRAM, NETLINK_KOBJECT_UEVENT)
-			sock.bind((0, KERNEL_EVENTS_GROUP))
-			sock.setblocking(False)
-		except (OSError, AttributeError) as err:
-			# containers without rights, other kernels: the devices found at start stay known
-			print("[Hotplug] kernel device events not available (%s)" % err)
-			return False
+		# A native socket call can raise SystemError while constructing OSError.
+		# Retry once with a fresh socket, never with a partially configured one.
+		for attempt in range(2):
+			sock = None
+			try:
+				sock = socket.socket(socket.AF_NETLINK, socket.SOCK_DGRAM, NETLINK_KOBJECT_UEVENT)
+				sock.bind((0, KERNEL_EVENTS_GROUP))
+				sock.setblocking(False)
+				break
+			except (OSError, AttributeError, SystemError) as err:
+				if sock is not None:
+					try:
+						sock.close()
+					except (OSError, SystemError) as closeErr:
+						print("[Hotplug] closing kernel socket failed (%s)" % closeErr)
+				if isinstance(err, SystemError) and attempt == 0:
+					print("[Hotplug] retrying kernel socket setup (%s)" % err)
+					continue
+				print("[Hotplug] kernel device events not available (%s)" % err)
+				return False
 		self.sock = sock
 		# PRF0212D (02.12.2026, Eduard 11:17: faster than any other image): the socket is read when the kernel sends
 		# an event (eSocketNotifier, POLLIN), so the main loop no longer wakes every second for it while nothing is
@@ -180,12 +192,19 @@ class UeventListener:
 			self.sock = None
 
 	def dataAvailable(self, _what=None):
+		retried = False
 		while self.sock is not None:
 			try:
 				data = self.sock.recv(16384)
 			except BlockingIOError:
 				return
-			except OSError as err:
+			except (OSError, SystemError) as err:
+				# One retry per callback keeps the notifier on transient errors.
+				# Repeated failures must yield to the main loop, even on the timer.
+				if isinstance(err, SystemError) and not retried:
+					print("[Hotplug] retrying kernel event read (%s)" % err)
+					retried = True
+					continue
 				if getattr(err, "errno", None) == errno.ENOBUFS:
 					# events lost in a burst: the error is taken, the next ones are read
 					print("[Hotplug] kernel events lost in a burst (%s)" % err)
@@ -230,6 +249,11 @@ def sessionstart(reason, session=None, **kwargs):
 		try:
 			from Components import HdsAnuntStocare
 			HdsAnuntStocare.porneste(session)
+		except Exception:
+			print_exc()
+		try:
+			from Components import HdsTimeshiftRamas
+			HdsTimeshiftRamas.porneste()
 		except Exception:
 			print_exc()
 

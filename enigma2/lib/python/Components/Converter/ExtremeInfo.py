@@ -1,13 +1,13 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Contractul temelor pentru acces, transponder si numarul canalului, din date proprii."""
+"""Theme contract for access, transponder and channel number, from own data."""
 from types import SimpleNamespace
 from Components.Converter.HdsAccesTema import AccesTema
 from Components.Converter import HdsCommon as C
 from Components.Converter.HdsConvertoareStraine import transponder
 from Components.Element import cached
 
-# Gruparile istorice pentru pictograme sunt prefixe numerice, nu nume de sisteme.
+# Historical groupings for icons are numeric prefixes, not system names.
 _PREFIXE={'Beta':23,'Bis':38,'Bul':85,'Conax':11,'Crw':13,'Dream':74,'Ird':6,
 	'Nagra':24,'Nds':9,'Seca':1,'Via':5}
 

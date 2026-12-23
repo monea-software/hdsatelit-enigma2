@@ -2,23 +2,23 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Pagina web "Despre film", http://hdsatelit.local/about-movie: perechea ecranului Screens/HdsDespreFilm.py (regula din
-# 24.09.2026). Aceeasi fisa (afisul, titlul, anul, genul, durata, notele, descrierea, regia, actorii), pentru emisiunea de
-# pe televizor sau pentru un titlu scris de om. Datele: Components/HdsDespreFilm.py (Wikidata si Wikipedia, fara cheie).
+# Web page "About movie", http://hdsatelit.local/about-movie: pair of screen Screens/HdsDespreFilm.py (rule from
+# 24.09.2026). Same sheet (poster, title, year, genre, duration, ratings, description, director, actors), for the
+# show on TV or for a title written by a human. Data: Components/HdsDespreFilm.py (Wikidata and Wikipedia, no key).
 #
-#   GET /api/about-movie-now                      fisa emisiunii de acum de pe canalul de pe televizor
-#   GET /api/about-movie?titlu=&an=                fisa unui titlu scris (anul ajuta cand sunt mai multe filme)
-#   GET /api/about-movie-select?qid=&titlu=&an=     fisa filmului ales din lista (cand nu e sigur care e)
-#   GET /api/about-movie-display?f=<nume>.jpg         afisul, numai din dosarul afiselor (CSP-ul paginilor: img-src 'self')
-#   GET /api/about-movie-select?tmdb=&titlu=&an=    la fel, pentru un film gasit numai in TMDB (cu cheia omului)
-#   GET  /api/about-movie-key                    cheia TMDB a omului: daca e pusa si ultimele 4 semne, niciodata cheia
-#   POST /api/about-movie-key  (corp: cheie=)    pune cheia (verificata la TMDB; o cheie refuzata nu se scrie); goala = sterge
-# TMDB (INB, 15.11.2026): a doua sursa, numai cu cheia omului (Components/HdsDespreFilm.py, partea TMDB).
+#   GET /api/about-movie-now sheet of the show currently on the TV channel GET /api/about-movie?title=&year=
+#   sheet of a written title (year helps when there are multiple movies) GET /api/about-movie-select?qid=&title=&year=
+#   sheet of the movie chosen from list (when it is not sure which one it is) GET
+#   /api/about-movie-display?f=<name>.jpg poster, only from poster folder (page CSP: img-src 'self') GET
+#   /api/about-movie-select?tmdb=&title=&year= same, for a movie found only in TMDB (with user's key)
+#   GET /api/about-movie-key user's TMDB key: if set and last 4 signs, never the key POST /api/about-movie-key
+#   (body: key=) sets key (verified at TMDB; a rejected key is not written); empty = delete TMDB (INB,
+# 15.11.2026): second source, only with user's key (Components/HdsDespreFilm.py, TMDB part).
 
 import os
 import re
 
-_NUME_AFIS = re.compile(r"^[0-9a-f]{24}\.jpg$")
+_NUME_AFIS = re.compile(r"^[0-9a-f]{24}\.(jpg|png)$")  # .png = title logo (FAE1612R)
 
 
 def _t(text):
@@ -38,7 +38,7 @@ def _arg(request, cheie, implicit=b""):
 
 
 def evenimentAcum():
-	"""(titlu, scurt, lung, inceput, durata) ale emisiunii de acum de pe televizor, sau None."""
+	"""(title, short, long, start, duration) of current show on TV, or None."""
 	try:
 		from enigma import eEPGCache
 		from Screens.InfoBar import InfoBar
@@ -55,7 +55,7 @@ def evenimentAcum():
 
 
 def pentruPagina(rez, D=None):
-	"""Rezultatul din HdsDespreFilm (pe fir) -> JSON-ul paginii: afisul adus si dat ca nume, fara adrese sau cai."""
+	"""Result from HdsDespreFilm (on thread) -> page JSON: poster fetched and provided as name, no addresses or paths."""
 	D = D or _D()
 	out = {"result": True, "stare": rez.get("stare"), "mesaj": rez.get("mesaj") or ""}
 	if rez.get("stare") == "alege":
@@ -78,7 +78,7 @@ def rute(baza, resource):
 	from twisted.web.server import NOT_DONE_YET
 
 	class _Fisa(baza):
-		"""GET: cautarea merge pe fir (retea, cateva secunde); raspunsul se scrie cand e gata."""
+		"""GET: search runs on thread (network, few seconds); response written when ready."""
 
 		def render_GET(self, request):
 			try:
@@ -153,13 +153,13 @@ def rute(baza, resource):
 			except OSError:
 				request.setResponseCode(404)
 				return b""
-			request.setHeader(b"Content-Type", b"image/jpeg")
+			request.setHeader(b"Content-Type", b"image/png" if nume.endswith(".png") else b"image/jpeg")
 			request.setHeader(b"Cache-Control", b"max-age=3600")
 			return corp
 
 	class CheieResource(baza):
-		"""Cheia TMDB a omului. GET: starea (pusa, ultimele 4 semne, textul). POST: o pune sau o sterge; verificarea la TMDB
-		merge pe fir. Cheia vine in corpul cererii (nu in adresa, care poate ajunge in jurnale) si nu se intoarce niciodata."""
+		"""User's TMDB key. GET: status (set, last 4 chars, text). POST: sets or deletes it; verification at TMDB
+		runs on thread. Key comes in request body (not address, which can end up in logs) and is never returned."""
 
 		def render_GET(self, request):
 			try:
@@ -204,7 +204,13 @@ def rute(baza, resource):
 			if not P.activ():
 				return self._raspunde(request, {"result": True, "afis": ""})
 			D = _D()
-			info = D.dinText(_arg(request, b"titlu"), _arg(request, b"scurta"), _arg(request, b"lunga"))
+			info = D.dinText(_arg(request, b"titlu"), _arg(request, b"scurta"), _arg(request, b"lunga"),
+				_arg(request, b"inceput"), _arg(request, b"durata"))
+			if info:
+				try:
+					info["eid"] = int(_arg(request, b"id"))
+				except ValueError:
+					pass
 			viu = [True]
 			request.notifyFinish().addErrback(lambda _e: viu.__setitem__(0, False))
 			def gata(rez):
@@ -212,7 +218,7 @@ def rute(baza, resource):
 					return
 				ocupat = rez is None
 				rez = rez if isinstance(rez, dict) else {}
-				corp = self._raspunde(request, {"result": True, "in_lucru": ocupat, "afis": os.path.basename(rez.get("cale") or ""), "surse": rez.get("surse", "")})
+				corp = self._raspunde(request, {"result": True, "in_lucru": ocupat, "afis": os.path.basename(rez.get("cale") or ""), "surse": rez.get("surse", ""), "sigla": os.path.basename(rez.get("sigla") or "")})
 				request.write(corp)
 				request.finish()
 			D.Cautare(gata).porneste(P.cauta, info)
@@ -393,7 +399,7 @@ TEXTE_PAGINA = {"html": (
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:

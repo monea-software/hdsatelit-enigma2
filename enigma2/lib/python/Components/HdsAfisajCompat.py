@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# Un singur stapan pentru fiecare parte a afisajului.
+# A single owner for each part of the display.
 
 import os
 import sys
@@ -14,10 +14,10 @@ LCD_RESURSE = tuple(r for r in RESURSE if r != "leduri")
 _ocupanti = {}
 _summary = set()
 _proc_cache = (0, [])
-# Cautarea altor programe cu dispozitivul afisajului deschis (/proc/*/fd): o data la atatea secunde. Pe Vu+ Solo SE
-# tinea firul principal 3 din 40 de esantioane la pasul vechi de 2 s (raportul de procesor 239122).
-# Cautarea ruleaza pe un fir de fundal: pe Octagon SF8008, cu ~200 de procese si fire, tinea firul principal ~0,1-0,2 s
-# o data la 5 s (masurat in proces). Firul principal ia ce s-a gasit ultima data.
+# Searching for other programs with the display device open (/proc/*/fd): once every so many seconds. On Vu+ Solo SE,
+# it held the main thread 3 out of 40 samples at the old 2 s step (processor ratio 239122). The search
+# runs on a background thread: on Octagon SF8008, with ~200 processes and threads, it held the main thread ~0.1-0.2 s
+# once every 5 s (measured in process). The main thread takes what was last found.
 PROC_INTERVAL_S = 5
 _proc_fir = [None]
 _leduri = weakref.WeakSet()
@@ -36,7 +36,7 @@ TEXTE = (
 
 
 def _valoare(obiect, nume, implicit=None):
-	# ConfigSubsection.__getattr__ poate crea copii. Citim numai ce exista.
+	# ConfigSubsection.__getattr__ can create copies. We only read what exists.
 	date = getattr(obiect, "__dict__", {})
 	continut = date.get("content")
 	items = getattr(continut, "items", {})
@@ -55,7 +55,7 @@ def _anunta():
 
 
 def ocupa(nume, resurse=RESURSE, summary=False):
-	"""Un plugin anunta ce foloseste, inainte de prima sa scriere."""
+	"""A plugin announces what it uses, before its first write."""
 	resurse = tuple(resurse)
 	if not nume or any(r not in RESURSE for r in resurse):
 		raise ValueError("Resursa de afisaj necunoscuta")
@@ -68,14 +68,14 @@ def ocupa(nume, resurse=RESURSE, summary=False):
 
 
 def elibereaza(nume):
-	"""Pluginul a terminat scrierile. Afisajul nostru poate reveni."""
+	"""The plugin has finished the writes. Our display can return."""
 	_ocupanti.pop(nume, None)
 	_summary.discard(nume)
 	_anunta()
 
 
 def actualizeazaLeduri():
-	"""LED-urile proprii revin la starea REC/standby dupa cedare."""
+	"""Own LEDs return to REC/standby state after handover."""
 	global _ledPermis
 	permis = permite("leduri")
 	if permis != _ledPermis:
@@ -86,7 +86,7 @@ def actualizeazaLeduri():
 
 
 def _vuDuo2():
-	"""Vu+ Duo2 dupa instanta nativa a afisajului (eDBoxLCD.isHdsDuo2), din memorie, fara citiri de fisiere."""
+	"""Vu+ Duo2 after the native display instance (eDBoxLCD.isHdsDuo2), from memory, without file reads."""
 	clasa = getattr(sys.modules.get("enigma"), "eDBoxLCD", None)
 	lcd = clasa.getInstance() if clasa is not None else None
 	identifica = getattr(lcd, "isHdsDuo2", None)
@@ -97,7 +97,7 @@ def _vuDuo2():
 
 
 def _pluginuri():
-	"""Nu importam pluginuri: unele scriu chiar in timpul importului."""
+	"""We do not import plugins: some write even during import."""
 	rez = []
 	m = sys.modules.get("Plugins.Extensions.LCD4linux.plugin")
 	c = getattr(m, "LCD4linux", None)
@@ -105,8 +105,8 @@ def _pluginuri():
 		tipuri = {str(_valoare(c, "LCDType%d" % i, "0"))[:1]
 			for i in (1, 2, 3)}
 		if "9" in tipuri and _vuDuo2():
-			# Vu+ Duo2: tipul 9 deseneaza numai TFT-ul color (/dev/lcd2, cu lumina lui); VFD-ul 140x32 ramane al nostru
-			# (probat pe un Duo2 in asistenta din 24.11).
+			# Vu+ Duo2: type 9 draws only the color TFT (/dev/lcd2, with its backlight); the 140x32 VFD remains ours
+			# (tested on a Duo2 in support on 24.11).
 			pass
 		elif "9" in tipuri:
 			rez.append(("LCD4linux", ("lcd", "text", "lumina", "live", "alimentare")))
@@ -118,16 +118,16 @@ def _pluginuri():
 	m = sys.modules.get("Plugins.SystemPlugins.VFDControl.plugin")
 	if getattr(m, "ChannelnumberInstance", None) is not None:
 		if hasattr(m, "gigaLED"):
-			# Textul MCU este separat; lumina si LED-urile pot fi comune.
+			# MCU text is separate; backlight and LEDs can be shared.
 			cfg = getattr(sys.modules.get("Components.config"), "config", None)
 			giga = _valoare(_valoare(cfg, "plugins"), "VFD_Giga")
 			resurse = ("lumina", "leduri") if _valoare(giga, "setLed", False) else ("lumina",)
 			rez.append(("GigaBlueVFDControl", resurse))
 		else:
-			# Off poate scrie in continuare puncte sau spatii. Nu e oprire.
+			# Off can continue to write dots or spaces. It is not a shutdown.
 			rez.append(("VFDControl", ("text", "lcd", "live", "alimentare")))
 			if hasattr(m, "iniVfd"):
-				# Varianta cu LED poate clipi si prin luminozitatea LCD.
+				# The LED variant can also blink through the LCD brightness.
 				rez.append(("VFDControl", ("lumina",)))
 	m = sys.modules.get("Plugins.Extensions.PermanentVfdClock.plugin")
 	if getattr(m, "gTimer", None) is not None:
@@ -190,9 +190,9 @@ def _resurseProc(cale):
 
 
 def _procese():
-	"""Alte procese cu dispozitivul deschis; citire rara si limitata. Pe firul principal: ce s-a gasit ultima data, iar
-	cautarea (o data la PROC_INTERVAL_S) porneste pe un fir de fundal; pe alt fir: cautarea pe loc. Prima chemare da []
-	(niciun alt program), ca inainte de prima cautare."""
+	"""Other processes with the device open; rare and limited reading. On the main thread: what was last found, and the search
+	(once every PROC_INTERVAL_S) starts on a background thread; on another thread: search on the spot. The first call gives
+	[] (no other program), as before the first search."""
 	global _proc_cache
 	acum = time.monotonic()
 	if 0 <= acum - _proc_cache[0] < PROC_INTERVAL_S:
@@ -216,8 +216,8 @@ def _procese():
 				dosar = "/proc/%s/fd" % pid
 				folosite = set()
 				for fd in os.listdir(dosar)[:32]:
-					# legatura din /proc/PID/fd e deja calea adevarata a fisierului deschis (nucleul a rezolvat legaturile
-					# la deschidere): un singur apel readlink, fata de realpath, care facea lstat pe fiecare bucata a caii
+					# the link in /proc/PID/fd is already the true path of the open file (the kernel resolved the links
+					# at open): a single readlink call, compared to realpath, which did lstat on every piece of the path
 					try:
 						cale = os.readlink(os.path.join(dosar, fd))
 					except OSError:
@@ -274,14 +274,14 @@ def stare(color=False, mod=None):
 		proprietari.append(("Plugin cu acces direct", LCD_RESURSE))
 	tema = _tema()
 	if tema:
-		# O tema ocupa numai desenul LCD, nu cifrele ori semnele VFD.
+		# A theme occupies only the LCD drawing, not the VFD digits or signs.
 		proprietari.append(("Tema de afisaj aleasa", ("lcd", "live")))
 	summary = _summaryPlugin()
 	if summary:
 		proprietari.append(("Pluginul sau tema de afisaj", ("lcd", "live")))
 	if mod == "extern":
 		proprietari.append(("Pluginul sau tema de afisaj", RESURSE))
-	# Separat de lock(): nu deblocam niciodata lacatul altui plugin.
+	# Separate from lock(): we never unlock another plugin's lock.
 	m = sys.modules.get("enigma")
 	clasa = getattr(m, "eDBoxLCD", None)
 	if clasa is not None:
@@ -292,7 +292,7 @@ def stare(color=False, mod=None):
 			cifre = motor is not None and not hasattr(motor, "infoColor")
 			direct = any("lcd" in rs and n not in _summary
 				for n, rs in _ocupanti.items())
-			# Tipul 5 deseneaza prin Summary; celelalte scriu direct.
+			# Type 5 draws via Summary; the others write directly.
 			direct = direct or any("lcd" in rs and "text" in rs
 				for n, rs in pluginuri)
 			direct = direct or any("lcd" in rs for n, rs in procese)
@@ -306,7 +306,7 @@ def stare(color=False, mod=None):
 		cedat = True
 		folosite.update(LCD_RESURSE)
 		proprietari.append(("LCD4Linux", LCD_RESURSE))
-	# Traducerea ramane aceeasi pe ecran si in pagina web.
+	# The translation remains the same on the screen and on the web page.
 	m = sys.modules.get("Components.HdsAfisaj")
 	tr = getattr(m, "_", lambda text: text)
 	nume = list(dict.fromkeys(tr(n) for n, r in proprietari))

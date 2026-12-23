@@ -67,8 +67,10 @@ python __anonymous() {
         suplimente.append(pachet)
         d.setVar('FILES:' + pachet, d.getVar('datadir') + '/hdsatelit/ecrane-pornire/' + nume + '.mvi')
         d.setVar('SUMMARY:' + pachet, 'Ecran de pornire HD Satelit: ' + ecran['ro'])
-        # Migrarea din pachetul monolitic, inclusiv ordinea inversa a instalarii.
-        d.setVar('RREPLACES:' + pachet, 'hdsatelit-bootlogo (< 0.5.0-r1)')
+        # No RREPLACES for the files that were in ${PN} up to 0.5.0-r0 (PUB2112A, 22.12.2026): opkg 0.10 would remove the whole old
+        # package when it installs the first screen, see enigma2-hdsatelit.bb. The update from the menu uses --force-overwrite; for the
+        # start-up repair of the old interface the preinst of hdsatelit-watchdog must have run before (see its recipe).
+        d.setVar('RDEPENDS:' + pachet, 'hdsatelit-watchdog (>= 0.1.0-r37)')
     d.prependVar('PACKAGES', ' '.join(suplimente) + ' ')
     d.setVar('HDS_ECRANE_SUPLIMENTARE', ' '.join(suplimente))
 }
@@ -106,9 +108,10 @@ python do_install() {
 
 # Prima actualizare salveaza alegerea veche INAINTE ca opkg sa scoata fisierele
 # mutate in suplimente. Copiile din setari nu apartin niciunui pachet.
+# A damaged file of a start-up picture never stops the update of the receiver (RCA2212A A9): the picture of the image is shown.
 pkg_preinst:${PN}() {
     [ -z "$D" ] || exit 0
-    python3 - <<'PY'
+    python3 - <<'PY' || rm -f /etc/enigma2/hdsatelit/ecrane-pastrate/*.nou
 import json, os, re, shutil
 base = '/etc/enigma2/hdsatelit'
 try:
@@ -134,7 +137,7 @@ PY
 
 pkg_postinst:${PN}() {
     [ -z "$D" ] || exit 0
-    python3 - <<'PY'
+    python3 - <<'PY' || rm -f /usr/share/backdrop.mvi.nou
 import hashlib, json, os, re, shutil
 base = '/etc/enigma2/hdsatelit'
 sursa = None

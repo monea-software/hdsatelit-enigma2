@@ -5,6 +5,7 @@
 #ifndef SWIG
 
 #include <lib/base/ebase.h>
+#include <lib/dvb/idemux.h>
 #include <lib/service/iservice.h>
 #include <lib/python/python.h>
 #include <set>
@@ -53,6 +54,10 @@ class eDVBCISlot: public iObject, public sigc::trackable
 	ePtr<eSocketNotifier> notifier;
 	int state;
 	std::map<uint16_t, uint8_t> running_services;
+	bool m_relevantPidsRouting = false;
+	typedef std::map<int, ePtr<iDVBSectionReader> > EcmReaders;
+	std::map<eDVBServicePMTHandler *, EcmReaders> m_ecmReaders;
+	void updateEcmRouting(eDVBServicePMTHandler *pmthandler);
 	eDVBCIApplicationManagerSession *application_manager;
 	eDVBCICAManagerSession *ca_manager;
 	eDVBCIMMISession *mmi_session;
@@ -80,6 +85,7 @@ class eDVBCISlot: public iObject, public sigc::trackable
 	   managerul de continut, parametrii descifrarii (demux, program, pid-uri, tuner), optiunile din setari si rutarea
 	   fluxului prin modul in timpul autentificarii */
 	eDVBCICcSession *cc_manager;
+	std::map<uint16_t, std::vector<uint16_t> > m_contentPids;
 	int16_t m_ca_demux_id;
 	uint16_t m_program_number;
 	int m_video_pid;
@@ -114,6 +120,7 @@ public:
 	void setMMIManager( eDVBCIMMISession *session );
 	void setCAManager( eDVBCICAManagerSession *session );
 	void setCCManager( eDVBCICcSession *session );
+	void restoreContentPrograms();
 	eDVBCICcSession *getCCManager() { return cc_manager; }
 	int getFd() { return fd; }
 	int16_t getCADemuxID() { return m_ca_demux_id; }
@@ -198,6 +205,10 @@ public:
 	void gotPMT(eDVBServicePMTHandler *pmthandler);
 		/* a CI slot descrambles the service of this handler: SoftCSA (lib/dvb/csasession.h) leaves it to the module */
 	bool isHandlerAssigned(eDVBServicePMTHandler *pmthandler);
+#if HAVE_HISILICON
+	enum AudioState { NoCiPlus, WaitingForCi, CiReady };
+	AudioState ciPlusAudioState(eDVBServicePMTHandler *handler, int pid);
+#endif
 	void ciRemoved(eDVBCISlot *slot);
 	int getSlotState(int slot);
 
@@ -223,6 +234,7 @@ public:
 #endif
 	static eDVBCIInterfaces *getInstance();
 	int getNumOfSlots() { return m_slots.size(); }
+	void setRelevantPidsRouting(int slotid, bool enabled);
 	PyObject *getDescrambleRules(int slotid);
 	RESULT setDescrambleRules(int slotid, SWIG_PYOBJECT(ePyObject) );
 	PyObject *readCICaIds(int slotid);

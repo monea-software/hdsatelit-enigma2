@@ -1,22 +1,22 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""EPG XMLTV propriu: retea, gzip si analiza pe un singur fir separat.
+"""Own XMLTV EPG: network, gzip, and parsing on a single separate thread.
 
-Nu pastreaza documentul XML sau programele unei surse in RAM. SAX tine doar canalul/programul curent;
-textele, dictionarele, grupurile si cache-ul C++ au limite. Nu scrie fisiere si nu jurnalizeaza URL-uri.
-Canalele pastreaza cele patru coloane istorice, urmate optional de {'tvg_id', 'logo', 'antete', 'epg_ref'}.
+Does not keep the XML document or a source's programs in RAM. SAX keeps only the current channel/program;
+texts, dictionaries, groups, and C++ cache have limits. Does not write files and does not log URLs.
+Channels keep the four historical columns, optionally followed by {'tvg_id', 'logo', 'headers', 'epg_ref'}.
 
-Firul nu tine GIL-ul interfetei minute in sir. Pe un Viper 4K (0.7.6, Python 3.14) ghidul unui abonament mare (64 MB, 178.000
-de emisiuni) tinea un nucleu 130 s dupa fiecare pornire a interfetei (125 s de procesor), iar ecranele si paginile web care cer
-GIL-ul mergeau de cateva ori mai incet. Analiza citea 356.000 de ore cu datetime.strptime (care cere si locale-ul la fiecare
-apel) si aduna textele tuturor emisiunilor, si ale celor fara canal in lista, din zilele trecute sau prea departe. Acum: orele
-se citesc direct din cifre si se memoreaza (se repeta de la un canal la altul), iar emisiunile care nu pot intra (canal fara
-pereche, canal plin, terminate, peste ZILE zile, ore rele) se sar de la <programme>, fara texte: de 2,5 ori mai putin lucru (50 s
-de procesor la ceasul intreg pentru acelasi fisier). Dupa fiecare ~0,25 s de lucru firul doarme tot atat (_Ritm; pauzele nu intra
-in TERMEN_TOTAL_S). Cu pauzele ceasul procesorului coboara: firul ia ~90 s de procesor in ~210 s (in loc de 125 s in ~130 s), iar
-interfata raspunde mult mai repede cat merge (pagina principala web 455 ms in loc de 1514; 320 in repaus).
-Ce ajunge in cache-ul C++ ramane acelasi, emisiune cu emisiune.
+The thread does not hold the interface GIL for minutes on end. On a Viper 4K (0.7.6, Python 3.14) the guide of a large subscription
+(64 MB, 178.000 shows) held a core 130 s after each interface startup (125 s of processor), and screens and web pages requesting
+the GIL ran several times slower. Analysis read 356.000 hours with datetime.strptime (which also requests the locale at each
+call) and added the texts of all shows, including those without a channel in the list, from past days or too far ahead. Now: times
+are read directly from digits and memorized (repeated from one channel to another), and shows that cannot enter (channel without
+pair, full channel, finished, over ZILE days, bad times) are skipped from <programme>, without texts: 2,5 times less work (50 s of
+processor at full clock for the same file). After every ~0,25 s of work the thread sleeps for the same amount (_Rhythm; pauses do not
+enter TERMEN_TOTAL_S). With pauses the processor clock drops: the thread takes ~90 s of processor in ~210 s (instead of 125 s in ~130
+s), and the interface responds much faster while running (main web page 455 ms instead of 1514; 320 at
+rest). What reaches the C++ cache remains the same, show by show.
 """
 
 import calendar
@@ -36,21 +36,21 @@ from Components import HdsEpgSalvare as S
 from Components.HdsIptvSurse import N_
 from Components.HdsListeText import repair_label
 
-MAX_COMPRIMAT = 192 * 1024 * 1024  # intrarea se analizeaza din mers (SAX), deci marimea costa timp, nu memorie; termenul o margineste
+MAX_COMPRIMAT = 192 * 1024 * 1024  # entry is parsed on the fly (SAX), so size costs time, not memory; the term limits it.
 MAX_XML = 384 * 1024 * 1024
-# Cache-ul C++ primeste cel mult 40.000 de emisiuni IPTV si ~32 MB socotiti (eEPGCache::importIptvRows): pe un Viper 4K V20 au intrat 34.699.
-# Un abonament mare trimite ~110.000 de emisiuni pe ~5.500 de canale (~20 pe canal, o zi): fara impartire, primele ~1.700 de canale
-# aveau ghidul pe o zi, iar restul nimic. Plafonul se imparte pe canalele legate, ca fiecare sa aiba emisiunea de acum si urmatoarele.
-MAX_EVENIMENTE = 32000             # pe sursa si incercare, inclusiv copiile pentru acelasi tvg-id
+# The C++ cache receives at most 40.000 IPTV shows and ~32 MB calculated (eEPGCache::importIptvRows): on a Viper 4K V20, 34.699 entered. A large
+# subscription sends ~110.000 shows on ~5.500 channels (~20 per channel, one day): without splitting, the first ~1.700 channels had the
+# guide for one day, and the rest nothing. The cap is split across linked channels, so each has the current show and the following ones.
+MAX_EVENIMENTE = 32000             # per source and attempt, including copies for the same tvg-id.
 MAX_PE_CANAL = 128
-MIN_PE_CANAL = 4                   # acum si urmatoarele trei, si cand sunt foarte multe canale
-PE_CANAL_ALES = 48                 # canalele de internet puse de om in buchetele lui (Favorite si altele): ghid pe ~2 zile
-MAX_ALESE = 300                    # cel mult atatea canale alese primesc partea mare (restul raman in impartirea obisnuita)
+MIN_PE_CANAL = 4                   # now and the next three, even when there are many channels.
+PE_CANAL_ALES = 48                 # internet channels added by the user to their bouquets (Favorites and others): guide for ~2 days.
+MAX_ALESE = 300                    # at most this many chosen channels receive the large portion (the rest remain in the usual split).
 
 
 def canaleAlese(director=None):
-	"""Referintele echivalente 4097 ale canalelor din releul local, din buchetele omului (userbouquet.*, in afara de cele IPTV ale
-	imaginii): ele primesc ghidul intai, PE_CANAL_ALES emisiuni, iar restul isi imparte ce ramane din MAX_EVENIMENTE."""
+	"""Equivalent 4097 references of channels from the local relay, from user bouquets (userbouquet.*, excluding image IPTV
+	ones): they receive the guide first, PE_CANAL_ALES shows, and the rest split what remains of MAX_EVENIMENTE."""
 	import glob
 	import os
 	rez = set()
@@ -73,19 +73,87 @@ MAX_CANALE_XML = 60000
 MAX_TEXTE = 2048
 MAX_ADANCIME = 32
 ZILE = 7
-TERMEN_TOTAL_S = 300               # numai deschiderea si citirile de retea cumulate, inclusiv EOF
-TERMEN_CITIRE_S = 45               # serverul tace in mijlocul fisierului (il genereaza din mers)
-TERMEN_LUCRU_S = 1800              # gzip, SAX si consumator; fara somnul GUI/coada, inmultit numai aici cu factorul CPU
-TERMEN_CACHE_S = 300               # o trimitere/bariera fara raspuns; separat de retea si de analiza
-FACTOR_PROCESOR_LENT = 3           # ARM fara NEON (Cortex-A7, ZGEMMA H8.2H Plus): aceeasi munca ia de 3 ori mai mult
+TERMEN_TOTAL_S = 300               # only cumulative network opening and reads, including EOF.
+TERMEN_CITIRE_S = 45               # server goes silent in the middle of the file (generates it on the fly).
+TERMEN_LUCRU_S = 1800              # gzip, SAX, and consumer; without GUI/queue sleep, multiplied only here by CPU factor.
+TERMEN_CACHE_S = 300               # a send/barrier without response; separate from network and parsing.
+FACTOR_PROCESOR_LENT = 3           # ARM without NEON (Cortex-A7, ZGEMMA H8.2H Plus): same work takes 3x longer.
 CPUINFO = "/proc/cpuinfo"
 _factor_procesor = {}
 
 
+
+def _randuriDirecte():
+	import glob
+	import os
+	for model in ("userbouquet.*.tv", "subbouquet.*.tv"):
+		for cale in glob.iglob(os.path.join(I.DIRECTOR, model)):
+			if os.path.basename(cale).startswith(("userbouquet.hdsiptv.", "subbouquet.hdsiptv_")):
+				continue
+			_verificaOprire()
+			try:
+				with open(cale, encoding="utf-8", errors="replace") as fis:
+					for rand in fis:
+						if rand.startswith(("#SERVICE 4097:0:", "#SERVICE 5001:0:", "#SERVICE 5002:0:")):
+							yield rand[9:].rstrip("\r\n")
+			except OSError:
+				continue
+
+
+def _directeXtream(s):
+	"""Key l<id> -> guide headers of same stream from user bouquets.
+	Address and name not in map, disk copy, or log."""
+	if s.get("fel") != "xtream" or not s.get("utilizator") or not s.get("parola"):
+		return {}
+	from urllib.parse import unquote, urlsplit
+
+	def origine(u):
+		return u.hostname, u.port if u.port is not None else (443 if u.scheme == "https" else 80)
+
+	try:
+		baza = urlsplit(s.get("baza") or C._baze(s.get("server") or "")[0])
+		server = origine(baza)
+	except (ValueError, C.EroareIptv):
+		return {}
+	prefix = baza.path.rstrip("/") + "/"
+	fluxuri = {}
+	for ref in _randuriDirecte():
+		c = ref.split(":", 11)
+		if len(c) < 11:
+			continue
+		try:
+			u = urlsplit(unquote(c[10]))
+			if u.scheme not in ("http", "https") or origine(u) != server or not u.path.startswith(prefix):
+				continue
+		except ValueError:
+			continue
+		parti = u.path[len(prefix):].split("/")
+		if len(parti) == 4 and parti[0] == "live":
+			parti = parti[1:]
+		if len(parti) != 3 or unquote(parti[0]) != s["utilizator"] or unquote(parti[1]) != s["parola"]:
+			continue
+		m = re.fullmatch(r"([0-9]{1,12})(?:\.(?:ts|m3u8?|mpegts))?", parti[2], re.I)
+		ident = I.identitateEpg(ref) if m else None
+		if not ident or ident.startswith("1:0:0:"):
+			continue
+		# Identity assigned to multiple streams does not allow choosing one.
+		cheie = "l" + m[1]
+		if fluxuri.setdefault(ident, cheie) != cheie:
+			fluxuri[ident] = None
+		if len(fluxuri) >= I.MAX_CANALE:
+			break
+	rez = {}
+	for ident, cheie in fluxuri.items():
+		if cheie:
+			# tryImportEvents uses 4097 for any player.
+			rez.setdefault(cheie, []).append("4097" + ident[1:])
+	return rez
+
+
 def _factorProcesor(cpuinfo=None):
-	"""1 pe procesoarele obisnuite, FACTOR_PROCESOR_LENT pe ARM fara NEON. Ghidul unui abonament mare cerea 300 s de lucru
-	si pe ZGEMMA H8.2H Plus (Cortex-A7) cadea cu EroareEpg termen la ~11 min dupa fiecare pornire: niciun program pe canale.
-	Procesorul se citeste o singura data."""
+	"""1 on standard processors, FACTOR_PROCESOR_LENT on ARM without NEON. The guide of a large subscription required 300s
+	of work and on ZGEMMA H8.2H Plus (Cortex-A7) it crashed with EroareEpg term at ~11 min after each start: no programs on
+	channels. Processor is read only once."""
 	cpuinfo = cpuinfo or CPUINFO
 	if cpuinfo not in _factor_procesor:
 		factor = 1
@@ -104,20 +172,20 @@ def _factorProcesor(cpuinfo=None):
 
 
 def _termenTotal():
-	# Compatibilitate pentru apelantii vechi; reteaua foloseste direct TERMEN_TOTAL_S.
+	# Compatibility for old callers; network uses TERMEN_TOTAL_S directly.
 	return TERMEN_TOTAL_S * _factorProcesor()
-INCERCARI = 3                      # caderile de retea (termen, legatura rupta, 5xx) se reiau; un fisier stricat nu
+INCERCARI = 3                      # network drops (term, broken link, 5xx) are retried; a corrupted file is not.
 PAUZA_INCERCARE_S = 20
 BUCATA = 65536
 LOT = 16
-MAX_LOTURI = 32                    # cel mult 512 evenimente in asteptarea importului C++
-MAX_SNAPSHOTURI = 2               # numai chei/nume/tvg-id, fara adrese de flux, logo sau antete
-PAS_LUCRU_S = 0.25                # firul lucreaza cam atat (bucati de 64 KB adunate), apoi doarme
-PAUZA_RAPORT = 1.0                # somnul = atata din lucrul adunat: GIL-ul ramane liber interfetei jumatate din timp
-PAUZA_MAX_S = 0.5                 # o pauza nu trece de atat (o bucata lunga, de pilda cand interfata a tinut GIL-ul)
-PAS_CANALE = 512                  # harta canalelor din lista (pana la I.MAX_CANALE) se face in bucati de atatea, cu pauze
-MAX_ORE = 4096                    # orele XMLTV deja citite (se repeta de la un canal la altul); peste atatea se ia de la capat
-MAX_CID = 8192                    # canalele din <programme> deja cautate dupa nume (rezultatul, si cand e gol)
+MAX_LOTURI = 32                    # at most 512 events awaiting C++ import
+MAX_SNAPSHOTURI = 2               # keys/names/tvg-id only, no stream addresses, logo, or headers.
+PAS_LUCRU_S = 0.25                # thread works about this much (64 KB chunks aggregated), then sleeps.
+PAUZA_RAPORT = 1.0                # sleep = this much of the aggregated work: GIL remains free for the interface half the time.
+PAUZA_MAX_S = 0.5                 # a pause does not exceed this (a long chunk, e.g., when the interface held the GIL).
+PAS_CANALE = 512                  # channel map of the list (up to I.MAX_CANALE) is done in chunks of this size, with pauses.
+MAX_ORE = 4096                    # XMLTV hours already read (repeated from one channel to another); after this many, it starts over.
+MAX_CID = 8192                    # channels from <programme> already searched by name (the result, even if empty).
 
 E_NUCLEU = N_("Ghidul TV pentru canalele de internet cere actualizarea imaginii. Actualizează imaginea și încearcă din nou.")
 E_ESUAT = N_("Ghidul TV nu s-a putut descărca. Verifică internetul și încearcă din nou.")
@@ -154,7 +222,7 @@ def _verificaOprire():
 
 
 class _CachePrincipal:
-	"""Lucratorul trimite loturi limitate; numai notifica() atinge cache-ul C++."""
+	"""Worker sends limited batches; only notifica() touches the C++ cache."""
 	def __init__(self):
 		self.total = 0
 		self.eroare = None
@@ -188,7 +256,7 @@ class _CachePrincipal:
 		inceput = time.monotonic()
 		if threading.current_thread() is threading.main_thread():
 			if not self._executa(ref, lot, gata):
-				# Calea normala este lucratorul; un apel sincron nu poate astepta UI-ul.
+				# The normal path is the worker; a synchronous call cannot wait for the UI.
 				raise EroareEpg(E_NUCLEU)
 		else:
 			t = time.monotonic()
@@ -249,13 +317,13 @@ def _importaPePrincipal():
 
 
 def areDeLucratPePrincipal():
-	"""PRF0212C: HdsIptvLucru._laTic tine ceasul pornit cat ghidul are ceva de facut pe firul enigma2 (anuntul acum/urmeaza
-	dupa un import, loturi de pus in nucleu); altfel ceasul se opreste."""
+	"""PRF0212C: HdsIptvLucru._laTic keeps the clock running while the guide has something to do on the enigma2 thread (announcing now/next
+	after an import, batches to put in kernel); otherwise the clock stops."""
 	return bool(_de_notificat) or _lot_ocupat is not None or not _cereri_cache.empty()
 
 
 def _trezesteLucrul():
-	"""De pe firul ghidului: HdsIptvLucru._laTic (notifica, loturile) ruleaza curand pe firul enigma2."""
+	"""From the guide thread: HdsIptvLucru._laTic (notifica, batches) runs soon on the enigma2 thread."""
 	try:
 		from Components import HdsIptvLucru
 		HdsIptvLucru.trezeste()
@@ -269,7 +337,7 @@ def _trezesteCache():
 		if _trezire_cache or S.inchis():
 			return
 		_trezire_cache = True
-	# o singura trezire pe sir de loturi: ceasul _laTic porneste si merge cat loturile asteapta (areDeLucratPePrincipal)
+	# a single wake-up per batch string: the _laTic clock starts and runs while batches wait (areDeLucratPePrincipal).
 	_trezesteLucrul()
 	try:
 		from twisted.internet import reactor
@@ -280,7 +348,7 @@ def _trezesteCache():
 
 
 def _ticCache():
-	"""Un singur apel programat, loturi marginite, fara dependenta de ceasul listelor."""
+	"""A single scheduled call, limited batches, no dependency on list clock."""
 	global _trezire_cache
 	_importaPePrincipal()
 	with _lacat_trezire:
@@ -306,7 +374,7 @@ class EroareEpg(Exception):
 
 
 class _FaraEpg(int):
-	"""Pastreaza contractul numeric 0, cu diagnosticul pentru worker si apelantii directi."""
+	"""Keeps numeric contract 0, with diagnostics for worker and direct callers."""
 	def __new__(cls, stare, mesaj):
 		rez = int.__new__(cls, 0)
 		rez.epg_stare, rez.epg_mesaj = stare, mesaj
@@ -314,7 +382,7 @@ class _FaraEpg(int):
 
 
 def adresaEpg(s):
-	"""url-tvg al playlistului sau xmltv.php al contului. Numai http(s), fara fisiere locale."""
+	"""url-tvg of the playlist or account's xmltv.php. http(s) only, no local files."""
 	adresa = s.get("epg_personal") or s.get("epg_url") or ""
 	if not adresa and s.get("fel") == "xtream":
 		baza = s.get("baza") or C._baze(s.get("server") or "")[0]
@@ -326,10 +394,10 @@ def adresaEpg(s):
 
 
 def decalaj():
-	"""Secundele adaugate la orele ghidului TV de internet (config.usage.hds_iptv_decalaj_epg, 0.7.5, IPI): pentru furnizorii care scriu
-	ora gresit in XMLTV (zona lipsa sau alta). 0 = fara decalaj (din fabrica); intre -12 si +12 ore."""
+	"""Seconds added to internet TV guide hours (config.usage.hds_iptv_decalaj_epg, 0.7.5, IPI): for providers that write the time
+	incorrectly in XMLTV (missing zone or other). 0 = no offset (factory); between -12 and +12 hours."""
 	import sys
-	cfg = sys.modules.get("Components.config")    # pe receptor e mereu incarcat; aici nu se importa nimic (memoria firului EPG)
+	cfg = sys.modules.get("Components.config")    # on receiver it is always loaded; nothing is imported here (EPG thread memory).
 	try:
 		ore = float(cfg.config.usage.hds_iptv_decalaj_epg.value)
 	except (AttributeError, KeyError, TypeError, ValueError):
@@ -344,11 +412,11 @@ def _ora(text):
 	t = m.group(1)
 	try:
 		if t.isascii():
-			# cifrele direct, fara strptime (pe receptor era jumatate din timpul firului); datetime refuza aceleasi date ca
-			# strptime pe 14 cifre: luna 0 sau 13, ziua 31 in noiembrie, ora 24, minutul 60, secunda 60 sau 61, anul 0000
+			# digits directly, without strptime (on receiver it was half the thread time); datetime refuses the same data as
+			# strptime on 14 digits: month 0 or 13, day 31 in November, hour 24, minute 60, second 60 or 61, year 0000.
 			d = datetime.datetime(int(t[:4]), int(t[4:6]), int(t[6:8]), int(t[8:10]), int(t[10:12]), int(t[12:]))
 		else:
-			d = datetime.datetime.strptime(t, "%Y%m%d%H%M%S")  # alte cifre Unicode: ca inainte
+			d = datetime.datetime.strptime(t, "%Y%m%d%H%M%S")  # other Unicode digits: as before.
 		secunde = calendar.timegm(d.timetuple())
 		zona = m.group(2)
 		if zona and zona != "Z":
@@ -361,9 +429,9 @@ def _ora(text):
 		return None
 
 
-# 0.7.5 (IPI): potrivirea larga dupa nume, pentru canalele fara tvg-id (config.usage.hds_iptv_epg_larg): fara semnele de calitate
-# (HD, FHD, 4K, HEVC...), fara diacritice si semne, fara prefixul tarii. Doua tari diferite sub acelasi nume (RO: Sport 1, HU: Sport 1)
-# nu se potrivesc deloc; variantele de calitate ale aceluiasi canal (RO: PRO TV HD, RO: PRO TV FHD) primesc acelasi ghid (cel mult 8).
+# 0.7.5 (IPI): broad matching by name, for channels without tvg-id (config.usage.hds_iptv_epg_larg): without quality signs (HD, FHD,
+# 4K, HEVC...), without diacritics and signs, without country prefix. Two different countries under the same name (RO: Sport 1, HU: Sport
+# 1) do not match at all; quality variants of the same channel (RO: PRO TV HD, RO: PRO TV FHD) receive the same guide (at most 8).
 _CALITATE = re.compile(r"(?<![a-z0-9])(?:u?hd|fhd|sd|4k|8k|uhd|hevc|h\.?26[45]|hdr(?:10)?|raw|backup|multi(?:sub|audio)?|\d{2,3}\s?fps|1080[pi]?|720[pi]?|2160p?)(?![a-z0-9])")
 _PREFIX = re.compile(r"^\s*(?:[\[(|]\s*)?([a-z]{2,3})\s*(?:[\])|:]|\s-\s|\s\|)\s*")
 _SEMNE_NUME = re.compile(r"[^a-z0-9]+")
@@ -380,14 +448,14 @@ def potrivireLarga():
 
 
 def _numeLarg(text):
-	"""-> (prefixul tarii sau "", cheia larga) ; cheia "" cand nu ramane nimic."""
+	"""-> (country prefix or "", broad key); "" key when nothing remains."""
 	t = (text or "")[:256]
 	if not t.isascii():
 		import unicodedata
 		t = unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode("ascii")
 	t = t.casefold()
 	if t.isalnum():
-		# Dupa conversia ASCII, limitele unui cuvant sunt numai capetele lui.
+		# After ASCII conversion, word boundaries are only its ends.
 		return "", "" if _CALITATE.fullmatch(t) else t
 	m = _PREFIX.match(t)
 	prefix = ""
@@ -406,13 +474,13 @@ def _dormi(secunde):
 
 
 class _Ritm:
-	"""Pauzele firului EPG. GIL-ul il ia firul interfetei numai cand firul EPG il lasa: la o asteptare in retea sau intr-un somn
-	adevarat. Fara pauze, analiza il tinea aproape tot timpul, iar firul interfetei astepta GIL-ul dupa fiecare apel care il
-	elibereaza (un fisier citit, un poll), de cate ori trebuia. dupa(t) aduna timpul lucrat de la t; cand trece de PAS_LUCRU_S,
-	doarme PAUZA_RAPORT din el (cel mult PAUZA_MAX_S). Guvernatorul de frecventa vede o sarcina de ~50% si coboara ceasul (Viper
-	4K: mai mult 400-600 decat 1200 MHz), deci lucrul tine mai mult decat la ceasul intreg; cu o pauza dupa fiecare bucata de
-	64 KB era si mai rau (numai 400 MHz, ~300 s); cu bucatile de 0,25 s si cu emisiunile trecute sarite, ~210 s (efectul bucatilor
-	singure nu s-a masurat separat). pauze = somnul adunat, scos din termenul total al descarcarii."""
+	"""EPG thread pauses. The interface thread takes the GIL only when the EPG thread lets it: during a network wait or a real
+	sleep. Without pauses, the analysis held it almost all the time, and the interface thread waited for the GIL after every
+	call that releases it (a file read, a poll), as many times as needed. after(t) adds the time worked since t; when it exceeds
+	PAS_LUCRU_S, it sleeps PAUZA_RAPORT of it (at most PAUZA_MAX_S). The frequency governor sees a load of ~50% and lowers the
+	clock (Viper 4K: more 400-600 than 1200 MHz), so work takes longer than at full clock; with a pause after every chunk of 64
+	KB it was even worse (only 400 MHz, ~300 s); with chunks of 0,25 s and past shows skipped, ~210 s (the effect of single chunks
+	was not measured separately). pauses = accumulated sleep, removed from the total download term."""
 
 	def __init__(self, dormi=None):
 		self.dormi = _dormi if dormi is None else dormi
@@ -441,9 +509,9 @@ class _Ritm:
 
 
 class _BugetEpg:
-	"""Reteaua se taxeaza numai in jurul deschiderii/read1, niciodata intre yield-uri.
-	Lucrul local are propriul plafon, inclusiv consumatorul, cu pauzele existente scazute.
-	Verificarile sunt dupa fiecare apel/bucata; socketul pastreaza timeout-ul citirii blocate."""
+	"""Network is charged only around open/read1, never between yields. Local
+	work has its own ceiling, including the consumer, with existing pauses
+	subtracted. Checks are after every call/chunk; socket keeps blocked read timeout."""
 	def __init__(self, ritm=None):
 		self.ritm = ritm
 		self.retea = self.lucru = 0.0
@@ -469,13 +537,13 @@ class _BugetEpg:
 
 
 def _bucati(f, inceput, ritm=None, buget=None):
-	"""Gzip limitat la o bucata. inceput ramane pentru apelantii vechi, nu este termen de perete."""
+	"""Gzip limited to one chunk. start remains for old callers, it is not a wall term."""
 	buget = _BugetEpg(ritm) if buget is None else buget
 	n = total = 0
 	dec = None
 	prima = True
 	prefix = b""
-	citeste = getattr(f, "read1", f.read)  # un singur recv: un server care picura octeti nu ascunde termenul total
+	citeste = getattr(f, "read1", f.read)  # a single recv: a server that drips bytes does not hide the total term.
 	while True:
 		_verificaOprire()
 		t = time.monotonic()
@@ -493,7 +561,7 @@ def _bucati(f, inceput, ritm=None, buget=None):
 				prefix = b
 				buget.lucrat(reper)
 				continue
-			# Nu facem presupuneri despre extensia URL-ului; primii doi octeti pot veni separat.
+			# We make no assumptions about the URL extension; the first two bytes may arrive separately.
 			prima = False
 			if b.startswith(b"\x1f\x8b"):
 				dec = zlib.decompressobj(31)
@@ -526,24 +594,27 @@ def _bucati(f, inceput, ritm=None, buget=None):
 
 
 class _Xmltv:
-	def __init__(self, s, canale, cache, acum, ritm=None, harta=None):
-		"""harta: (iduri, nume, larg) facute de un _Xmltv de dinainte pentru aceeasi lista (_hartaPastrata); atunci canale nu
-		se mai citeste. Harta nu se schimba dupa ce e facuta (numai se citeste), deci se poate folosi la mai multe importuri."""
+	def __init__(self, s, canale, cache, acum, ritm=None, harta=None, directe=None):
+		"""map: (ids, names, broad) made by a previous _Xmltv for the same list (_hartaPastrata); then channels is
+		not read again. Map does not change after it is made (only read), so it can be used for multiple imports."""
 		self.sid, self.cache, self.acum = s["id"], cache, acum
+		self.directe = _directeXtream(s) if directe is None else directe
+		self.extinse = {}
 		self._inceput_monoton = time.monotonic()
 		self.iduri, self.nume, self.legate = {}, {}, {}
 		self.numar, self.loturi = {}, OrderedDict()
-		self.cu_canal = set()      # canalele din lista care au un <channel> in fisier (XMLTV le scrie inaintea emisiunilor)
-		self.pe_canal = None       # partea fiecarui canal din MAX_EVENIMENTE, socotita la prima emisiune
-		self.ore, self.dupa_nume = {}, {}   # memoria lui _ora si a cautarii dupa nume a canalului din <programme>
+		self.cu_canal = set()      # channels in the list that have a <channel> in the file (XMLTV writes them before shows).
+		self.pe_canal = None       # each channel's share of MAX_EVENIMENTE, calculated at the first show.
+		self.ore, self.dupa_nume = {}, {}   # memory of _ora and the channel name search from <programme>.
 		try:
 			self.alese = canaleAlese()
 		except Exception:
 			self.alese = set()
 		self.total = self.importate = self.canale_xml = 0
+		self.postere = None
 		self.are_programe = self.are_asocieri = False
 		self.octeti = 0
-		self.copie = None          # PRF0112C: _Copie, care scrie si in fisier fiecare lot trimis cache-ului
+		self.copie = None          # PRF0112C: _Copie, which also writes to file each batch sent to the cache.
 		self.decalaj = decalaj()
 		self.stiva, self.canal, self.program, self.camp, self.text = [], None, None, None, ""
 		if harta is not None:
@@ -553,20 +624,20 @@ class _Xmltv:
 		self.parser = expat.ParserCreate()
 		self.parser.StartElementHandler = self._incepe
 		self.parser.EndElementHandler = self._termina
-		# textul se cere numai cat e deschis un camp pastrat (_incepe/_termina): fara un apel inapoi pentru fiecare spatiu dintre
-		# elemente si pentru textele care nu se pastreaza (categorii, actori, poze)
+		# text is requested only while a kept field is open (_incepe/_termina): without a callback for every space between
+		# elements and for texts that are not kept (categories, actors, photos).
 		self.parser.CharacterDataHandler = None
 		self.parser.StartDoctypeDeclHandler = self._doctype
 		self.parser.EntityDeclHandler = self._dtd
 		self.parser.ExternalEntityRefHandler = self._dtd
 
 	def harta(self):
-		"""(iduri, nume, larg), pentru _hartaPastrata."""
+		"""(ids, names, broad), for _hartaPastrata."""
 		return self.iduri, self.nume, self.larg
 
 	def _harta(self, canale, ritm):
-		"""Harta listei: tvg-id, numele exact si cheia larga -> referintele canalelor din lista."""
-		self.larg = {} if potrivireLarga() else None   # cheia larga -> (prefixele tarilor, canalele fara tvg-id)
+		"""List map: tvg-id, exact name, and broad key -> list channel references."""
+		self.larg = {} if potrivireLarga() else None   # broad key -> (country prefixes, channels without tvg-id).
 		t = time.monotonic()
 		for i, c in enumerate(canale[:I.MAX_CANALE]):
 			_verificaOprire()
@@ -584,7 +655,7 @@ class _Xmltv:
 					chei.append(ref)
 			nume = _nume(c[1])
 			if nume:
-				# Numele ambiguu nu alege arbitrar alt canal; identificatorul explicit are prioritate.
+				# Ambiguous name does not arbitrarily choose another channel; explicit identifier has priority.
 				self.nume[nume] = ref if nume not in self.nume else None
 			if self.larg is not None and not (isinstance(tvg, str) and tvg.strip()):
 				prefix, cheie = _numeLarg(c[1])
@@ -596,12 +667,12 @@ class _Xmltv:
 
 
 	def _largi(self, text):
-		"""Canalele fara tvg-id cu aceeasi cheie larga, numai dintr-o singura tara. -> lista (poate goala)."""
+		"""Channels without tvg-id with the same broad key, only from a single country. -> list (possibly empty)."""
 		if not self.larg:
 			return []
 		exact = _nume(text)
 		if exact in self.nume and self.nume[exact] is None:
-			return []           # acelasi nume scris exact la doua canale: regula veche, niciun ghid ghicit
+			return []           # same name written exactly for two channels: old rule, no guessed guide.
 		prefix, cheie = _numeLarg(text)
 		tari, refs = self.larg.get(cheie, (None, None)) if cheie else (None, None)
 		if not refs or len(tari) > 1 or (prefix and prefix not in tari and "" not in tari):
@@ -611,15 +682,15 @@ class _Xmltv:
 	def citeste(self, b, gata=False):
 		self.octeti += len(b)
 		self.parser.Parse(b, gata)
-		# Expat asteapta sfarsitul unui atribut/comentariu/token inaintea callback-ului. Nu lasam
-		# un singur token ostil sa adune intregul document in tamponul sau intern.
+		# Expat waits for the end of an attribute/comment/token before the callback. We do not let a
+		# single hostile token aggregate the entire document in its internal buffer.
 		if self.octeti - self.parser.CurrentByteIndex > BUCATA:
 			raise EroareEpg("jeton")
 
 
 	def _doctype(self, nume, sistem, public, are_subset):
-		# <!DOCTYPE tv SYSTEM "xmltv.dtd"> e capul obisnuit al fisierelor XMLTV (DTD-ul extern nu se citeste); un subset intern,
-		# locul entitatilor care se umfla, ramane refuzat, ca si orice entitate declarata
+		# <!DOCTYPE tv SYSTEM "xmltv.dtd"> is the usual head of XMLTV files (external DTD is not read); an internal subset, the
+		# place for entities that inflate, remains refused, as is any declared entity.
 		if are_subset:
 			raise EroareEpg("DTD")
 
@@ -646,18 +717,26 @@ class _Xmltv:
 			elif tag == "programme":
 				self.are_programe = True
 				if self.pe_canal is None:
-					self._imparte()      # la prima emisiune, legata sau nu, ca inainte
+					self._imparte()      # at the first show, linked or not, as before.
 				cid = attr.get("channel", "")[:256]
 				refs = self._refs(cid)
 				if refs:
 					self.are_asocieri = True
-				# fara canal legat, cu toate canalele lui pline, terminata deja, peste ZILE zile sau cu ore rele: nimic de importat,
-				# deci nici texte de adunat (abonamentele trimit si zilele trecute: pe receptor 160.000 de emisiuni pentru 17.600)
+				# without linked channel, with all its channels full, already finished, over ZILE days or with bad times: nothing
+				# to import, so no texts to add (subscriptions also send past days: on receiver 160.000 of shows for 17.600)
 				if refs and self.total < MAX_EVENIMENTE and any(
 						self.numar.get(ref, 0) < (PE_CANAL_ALES if ref in self.alese else self.pe_canal) for ref in refs):
 					start, stop = attr.get("start", "")[:40], attr.get("stop", "")[:40]
 					if self._fereastra(start, stop) is not None:
 						self.program = {"id": cid, "start": start, "stop": stop, "refs": refs}
+		elif n == 3 and tag == "icon" and self.program is not None:
+			# Channel icons and rating icons are unrelated to the programme.
+			if self.postere is None:
+				from Components import HdsPostere
+				self.postere = HdsPostere if HdsPostere.activ() else False
+			src = attr.get("src", "").strip()
+			if self.postere and len(src) <= 1024 and src.startswith(("https://", "http://")):
+				self.program.setdefault("icon", src)
 		elif n == 3 and ((self.canal is not None and tag == "display-name") or
 				(self.program is not None and tag in ("title", "sub-title", "desc"))):
 			self.camp, self.text = tag, ""
@@ -694,7 +773,7 @@ class _Xmltv:
 				if self.iduri.get(cid) or self.legate.get(cid):
 					self.are_asocieri = True
 				if self.cu_canal is not None and len(self.cu_canal) < I.MAX_CANALE:
-					self.cu_canal.update(self.iduri.get(cid) or self.legate.get(cid) or ())
+					self.cu_canal.update(self._cuDirecte(cid, self.iduri.get(cid) or self.legate.get(cid) or ()))
 				self.canal = None
 			elif tag == "programme" and self.program is not None:
 				self._eveniment(self.program)
@@ -703,7 +782,7 @@ class _Xmltv:
 
 
 	def _imparte(self):
-		"""Partea fiecarui canal din MAX_EVENIMENTE, la prima emisiune din fisier (canalele vazute pana atunci in <channel>)."""
+		"""Each channel's share of MAX_EVENIMENTE, at the first show in the file (channels seen until then in <channel>)."""
 		alese = len(self.alese & self.cu_canal) if self.cu_canal else 0
 		rest = max(0, MAX_EVENIMENTE - alese * PE_CANAL_ALES)
 		altele = len(self.cu_canal) - alese if self.cu_canal else 0
@@ -711,22 +790,40 @@ class _Xmltv:
 		self.cu_canal = None
 
 
+	def _cuDirecte(self, cid, refs):
+		# Reused map belongs to source list. Bouquets can change
+		# independently, so only extend search result from this import.
+		if not self.directe or not refs:
+			return refs
+		vechi = self.extinse.get(cid)
+		if vechi and vechi[0] is refs:
+			return vechi[1]
+		rez = list(refs)
+		for ref in refs:
+			_, cheie = I.desparteCale(ref)
+			for directa in self.directe.get(cheie, ()):
+				if not ref.startswith(directa):
+					rez.append(directa)
+		if len(rez) > len(refs) and len(self.extinse) < I.MAX_CANALE:
+			self.extinse[cid] = refs, rez
+		return rez
+
 	def _refs(self, cid):
-		"""Canalele din lista legate de channel="cid": tvg-id, apoi <channel> cu nume potrivit, apoi chiar cid ca nume (exact sau
-		larg). Cautarea dupa nume nu depinde de fisier, deci se memoreaza; legate creste cu fiecare <channel>, deci se citeste mereu."""
+		"""List channels by channel="cid": tvg-id, then <channel> with appropriate name, then cid itself as name (exact or
+		broad). Name search is file-independent, so it is cached; links increase with each <channel>, so it is always read."""
 		refs = self.iduri.get(cid) or self.legate.get(cid)
 		if refs:
-			return refs
+			return self._cuDirecte(cid, refs)
 		try:
 			return self.dupa_nume[cid]
 		except KeyError:
 			pass
 		ref = self.nume.get(_nume(cid))
-		refs = [ref] if ref else (self._largi(cid) or ())   # () comun pentru cele fara pereche, de obicei cele mai multe
+		refs = [ref] if ref else (self._largi(cid) or ())   # () common for those without a pair, usually the majority.
 		if len(self.dupa_nume) >= MAX_CID:
 			self.dupa_nume.clear()
-		self.dupa_nume[cid] = refs
-		return refs
+		self.dupa_nume[cid] = self._cuDirecte(cid, refs)
+		return self.dupa_nume[cid]
 
 
 	def _ora(self, text):
@@ -741,14 +838,14 @@ class _Xmltv:
 
 
 	def _fereastra(self, start, stop):
-		"""(inceput, sfarsit) in secunde, cu decalajul, sau None cand emisiunea nu intra: ore rele, durata zero, negativa sau peste
-		o zi, terminata deja ori care incepe dupa ZILE zile."""
+		"""(start, end) in seconds, with offset, or None when the event does not fit: bad hours, zero/negative duration, over a
+		day, already finished, or starting after DAYS days."""
 		start, stop = self._ora(start), self._ora(stop)
 		if start is None or stop is None:
 			return None
 		if self.decalaj:
 			start, stop = start + self.decalaj, stop + self.decalaj
-		# Emisiunile terminate cat se citeste ghidul nu consuma cota canalului.
+		# Events finished while the guide is being read do not consume the channel quota.
 		acum = self.acum + max(0.0, time.monotonic() - self._inceput_monoton)
 		if stop <= start or stop - start > 24 * 3600 or stop <= acum or start > self.acum + ZILE * 86400:
 			return None
@@ -770,6 +867,8 @@ class _Xmltv:
 		start, stop = ore
 		eid = zlib.crc32((cid + "/" + str(start)).encode("utf-8")) & 65535 or 1
 		eveniment = (start, stop - start, p["title"][:240], p.get("sub-title", "")[:240], p.get("desc", "")[:1800], eid)
+		if self.postere and p.get("icon"):
+			self.postere.memoreazaEpg(start, stop - start, eid, p["icon"], self.acum)
 		for ref in refs:
 			if self.total >= MAX_EVENIMENTE or self.numar.get(ref, 0) >= (PE_CANAL_ALES if ref in self.alese else self.pe_canal):
 				continue
@@ -796,13 +895,13 @@ class _Xmltv:
 		return self.importate
 
 
-# 0.7.7 (EPG3): harta listei (_Xmltv._harta: tvg-id, numele exacte si cheile largi ale celor ~29.000 de canale ale unui abonament
-# mare) costa ~6,6 s de procesor pe un Viper 4K la fiecare import, si cand lista e aceeasi: la fiecare incercare reluata dupa o
-# cadere de retea (_cuIncercari) si la improspatarea zilnica a unei liste neschimbate. Se pastreaza harta ultimului import (una
-# singura: ~8 MB pe receptor la 29.000 de canale), cu cheia (sursa, potrivirea larga, semnatura octetilor fisierului listei);
-# alta lista sau alta sursa o inlocuieste. Importul de dupa o repornire a interfetei o face din nou (memoria se pierde); acolo
-# ajuta numai lucrul mai putin (HdsIptvSurse._codeaza: 5,7 s -> 4,2 s pe receptor la 29.000 de canale).
-_HARTA = [None]                    # (cheie, (iduri, nume, larg)) sau None; numai firul EPG (_bucla) o atinge
+# 0.7.7 (EPG3): the list map (_Xmltv._map: tvg-id, exact names and broad keys of those ~29.000 channels of a large
+# subscription) costs ~6,6 s of processor on a Viper 4K at each import, even when the list is the same: at each attempt
+# retried after a network drop (_withRetries) and at the daily refresh of an unchanged list. The map of the last import
+# is kept (only one: ~8 MB on receiver at 29.000 channels), with the key (source, broad match, file byte signature);
+# another list or another source replaces it. The import after an interface restart does it again (memory is lost); there
+# only less work helps (HdsIptvSurse._encode: 5,7 s -> 4,2 s on receiver at 29.000 channels).
+_HARTA = [None]                    # (key, (ids, names, broad)) or None; only the EPG thread (_bucla) touches it.
 
 
 def _cheieHarta(sid, octeti, larg):
@@ -813,7 +912,7 @@ def _cheieHarta(sid, octeti, larg):
 
 
 def _hartaPastrata(cheie):
-	"""Harta pastrata pentru cheie, sau None; la o cheie noua cea veche se uita inainte sa se faca alta (memoria)."""
+	"""Map kept for key, or None; for a new key, the old one is forgotten before creating another (memory)."""
 	p = _HARTA[0]
 	if p is not None and cheie is not None and p[0] == cheie:
 		return p[1]
@@ -825,22 +924,22 @@ def _pastreazaHarta(cheie, harta):
 	_HARTA[0] = (cheie, harta)
 
 
-# PRF0112C: copia ghidului deja potrivit pe canale. Pe ZGEMMA H8.2H Plus .129 (o sursa IPTV mare) firul HdsIptvEpg lua 20-33%
-# dintr-un nucleu de la ~150 s la ~700 s dupa FIECARE pornire a interfetei (descarcarea si analiza XMLTV, ~120 s de procesor),
-# fiindca ghidul de internet sta numai in memoria interfetei. Acum importul complet scrie si o copie a loturilor trimise
-# cache-ului (gzip, marshal: numai ref si emisiunile, fara adrese), langa epg.dat; ghidul cerut singur dupa pornire
-# (HdsIptvLucru._zilnic, „ghid_pornire”) o reia daca e din ultimele COPIE_VALABILA_S, pentru aceeasi sursa, aceeasi adresa a
-# ghidului (ca suma), aceeasi lista de canale, aceeasi potrivire, acelasi decalaj si aceleasi canale alese. Improspatarea zilnica
-# si orice cerere din pagina sau din ecrane descarca din nou, ca inainte. Emisiunile terminate intre timp nu se mai importa.
+# PRF0112C: copy of the guide already matched to channels. On ZGEMMA H8.2H Plus .129 (a large IPTV source) the HdsIptvEpg thread
+# took 20-33% of a core from ~150 s to ~700 s after EVERY interface startup (XMLTV download and analysis, ~120 s of processor),
+# because the internet guide stays only in the interface memory. Now the full import also writes a copy of the batches
+# sent to the cache (gzip, marshal: only ref and shows, without addresses), next to epg.dat; the guide requested
+# alone after startup (HdsIptvLucru._daily, "ghid_pornire") resumes it if it is from the last COPIE_VALABILA_S, for the same
+# source, same guide address (as sum), same channel list, same match, same offset and same chosen channels. Daily refresh and
+# any request from the page or screens download again, as before. Shows finished in the meantime are no longer imported.
 COPIE_VALABILA_S = 24 * 3600
 COPIE_PREFIX = "hds-iptv-ghid-"
 COPIE_VERSIUNE = 1
-COPIE_MIN_LIBER = 64 * 1024 * 1024    # copia se scrie numai cu atata loc liber (si se opreste sub jumatate din el)
+COPIE_MIN_LIBER = 64 * 1024 * 1024    # copy is written only with that much free space (and stops below half of it).
 COPIE_DOSAR = "/home/root"
 
 
 def _dosarCopie():
-	"""Dosarul fisierului ghidului (epg.dat: config.misc.epgcache_filename, pus de HdsEpgSalvare), altfel COPIE_DOSAR."""
+	"""Guide file folder (epg.dat: config.misc.epgcache_filename, set by HdsEpgSalvare), otherwise COPIE_DOSAR."""
 	import os
 	import sys
 	cfg = sys.modules.get("Components.config")
@@ -867,22 +966,24 @@ def _liber(dosar):
 		return 0
 
 
-def _semnCopie(s, cheie):
-	"""Ce trebuie sa fie la fel ca la copie: sursa, adresa ghidului (suma), harta (potrivirea larga, suma listei), decalajul,
-	canalele alese (suma)."""
+def _semnCopie(s, cheie, directe=None):
+	"""What must match copy: source, guide address (sum), map (wide match, list sum), offset, chosen
+	channels, and direct stream headers (sum)."""
 	import hashlib
 	adresa = adresaEpg(s) or ""
 	try:
 		alese = sorted(canaleAlese())
 	except Exception:
 		alese = []
+	if directe:
+		alese.extend(k + "/" + r for k in sorted(directe) for r in sorted(directe[k]))
 	return (COPIE_VERSIUNE, s["id"], hashlib.blake2b(adresa.encode("utf-8"), digest_size=16).digest(), bool(cheie[1]),
 		cheie[2], decalaj(), hashlib.blake2b("\n".join(alese).encode("utf-8"), digest_size=16).digest())
 
 
 class _Copie(object):
-	"""Loturile trimise cache-ului, scrise si intr-un fisier .nou; redenumit numai la sfarsitul importului (o copie intreaga
-	sau nimic). O eroare de scriere opreste numai copia, nu importul."""
+	"""Batches sent to the cache, also written to a .new file; renamed only at the end of the import (a full copy or
+	nothing). A write error stops only the copy, not the import."""
 
 	def __init__(self, cale, semn):
 		import gzip
@@ -950,7 +1051,7 @@ class _Copie(object):
 
 
 def _curataCopii(dosar):
-	"""Copiile surselor care nu mai sunt in lista (sterse de om) pleaca de pe disc, si .nou ramase de la o oprire."""
+	"""Copies of sources no longer in the list (deleted by user) are removed from disk, as well as .new files left from a crash."""
 	import os
 	try:
 		with I._LACAT:
@@ -969,8 +1070,8 @@ def _curataCopii(dosar):
 
 
 def _reiaCopia(sid, semn, cache, acum=None):
-	"""Emisiunile din copie (cele care nu s-au terminat), trimise cache-ului ca la import. -> numarul lor, sau None cand copia
-	lipseste, e alta, e veche, e neterminata sau nu mai are nicio emisiune (atunci ghidul se descarca, ca inainte)."""
+	"""Events from the copy (those not finished), sent to the cache as in import. -> their number, or None when the
+	copy is missing, different, old, unfinished, or has no events (then the guide is downloaded, as before)."""
 	import gzip
 	import marshal
 	try:
@@ -998,10 +1099,10 @@ def _reiaCopia(sid, semn, cache, acum=None):
 					n += len(lot)
 				ritm.dupa(t)
 	except (_Oprit, EroareEpg):
-		# O copie buna nu devine invalida fiindca importul local/coada nu a raspuns.
+		# A good copy does not become invalid because the local import/queue did not respond.
 		raise
 	except Exception as e:
-		# neterminata (EOFError) sau stricata: nimic de pastrat de aici; ce s-a trimis deja ramane, descarcarea scrie peste
+		# unfinished (EOFError) or corrupted: nothing to keep from here; what was already sent remains, download overwrites.
 		print("[HdsIptvEpg] copia ghidului: %s" % type(e).__name__)
 		return None
 	if not n:
@@ -1011,8 +1112,8 @@ def _reiaCopia(sid, semn, cache, acum=None):
 
 
 def lucreaza(s, canale, cache=None):
-	"""O sursa pe firul EPG. Rezultat: numarul evenimentelor importate; erorile raman fara URL.
-	PRF0112C: cu s["_din_copie"] (ghidul cerut singur dupa pornire) se reia intai copia ghidului (_reiaCopia)."""
+	"""One source on the EPG thread. Result: number of imported events; errors remain without URL.
+	PRF0112C: with s["_from_copy"] (guide requested alone after boot) it first resumes the guide copy (_reiaCopia)."""
 	_verificaOprire()
 	din_copie = bool(s.pop("_din_copie", False)) if isinstance(s, dict) else False
 	adresa = adresaEpg(s)
@@ -1023,21 +1124,22 @@ def lucreaza(s, canale, cache=None):
 	if cache is None or not hasattr(cache, "importEvents"):
 		raise EroareEpg(E_NUCLEU)
 	harta = cheie = None
+	directe = _directeXtream(s)
 	if canale is None:
-		# harta de la importul de dinainte, daca fisierul listei are aceiasi octeti (atunci lista nici nu se mai citeste)
+		# map from the previous import, if the list file has the same bytes (then the list is not even read).
 		octeti = I.octetiCanale(s["id"])
 		cheie = _cheieHarta(s["id"], octeti, potrivireLarga())
 		if din_copie and cheie is not None:
 			if isinstance(cache, _CachePrincipal):
 				cache._trimite(asteapta=True)
-			n = _reiaCopia(s["id"], _semnCopie(s, cheie), cache)
+			n = _reiaCopia(s["id"], _semnCopie(s, cheie, directe), cache)
 			if n is not None:
 				if isinstance(cache, _CachePrincipal):
 					cache.eroare = _Oprit()
 				return n
 		harta = _hartaPastrata(cheie)
 		if harta is None:
-			# fara fisier, lista (goala) vine ca inainte, din citesteCanale
+			# without file, the (empty) list comes as before, from citesteCanale
 			canale = I.canaleDinOcteti(octeti) if octeti is not None else I.citesteCanale(s["id"])
 		octeti = None
 		if harta is None and not canale:
@@ -1050,12 +1152,12 @@ def lucreaza(s, canale, cache=None):
 	ritm = _Ritm()
 	buget = _BugetEpg(ritm)
 	reper = buget.incepe()
-	xml = _Xmltv(s, canale, cache, time.time(), ritm, harta)
-	canale = None  # dupa mapare eliberam lista citita din JSON, inclusiv toate adresele de flux
+	xml = _Xmltv(s, canale, cache, time.time(), ritm, harta, directe)
+	canale = None  # after mapping we release the list read from JSON, including all stream URLs.
 	if cheie is not None and harta is None:
 		_pastreazaHarta((cheie[0], xml.larg is not None, cheie[2]), xml.harta())
 	if cheie is not None:
-		xml.copie = _Copie.deschide(s["id"], _semnCopie(s, cheie))
+		xml.copie = _Copie.deschide(s["id"], _semnCopie(s, cheie, directe))
 	try:
 		buget.lucrat(reper)
 		t = time.monotonic()
@@ -1067,7 +1169,7 @@ def lucreaza(s, canale, cache=None):
 				pauze = cache.pauze if isinstance(cache, _CachePrincipal) else 0
 				xml.citeste(b)
 				asteptare = cache.pauze - pauze if isinstance(cache, _CachePrincipal) else 0
-				# Coada nu este retea sau analiza si nu cere inca o pauza de procesor.
+				# Queue is not network or parsing and does not yet request a CPU pause.
 				ritm.pauze += asteptare
 				ritm.dupa(t + asteptare)
 			reper = buget.incepe()
@@ -1081,7 +1183,7 @@ def lucreaza(s, canale, cache=None):
 		rez = cache.gata() if isinstance(cache, _CachePrincipal) else n
 		ritm.pauze += cache.pauze - pauze if isinstance(cache, _CachePrincipal) else 0
 		buget.lucrat(reper)
-		# xml.total: emisiunile trimise; importEvents al cache-ului de pe receptor (_CachePrincipal) intoarce 0, deci n nu spune
+		# xml.total: events sent; cache importEvents on the receiver (_CachePrincipal) returns 0, so n does not tell.
 		if xml.copie is not None and xml.total:
 			reper = buget.incepe()
 			xml.copie.termina()
@@ -1090,14 +1192,14 @@ def lucreaza(s, canale, cache=None):
 	finally:
 		if xml.copie is not None:
 			xml.copie.renunta()
-		# Un document intrerupt nu lasa loturi pentru un import terminat deja.
+		# An interrupted document leaves no batches for an already finished import.
 		if isinstance(cache, _CachePrincipal):
 			cache.eroare = _Oprit()
 
 
 def _deReluat(e):
-	"""Caderile de retea se reiau: legatura rupta, serverul care tace TERMEN_CITIRE_S, nu raspunde sau da 5xx. Nu: un fisier stricat
-	sau prea lent in total (EroareEpg), contul refuzat (401/403), certificatul, prea multe conexiuni."""
+	"""Network drops are retried: broken link, server silent TERMEN_CITIRE_S, not responding or giving 5xx. No: a corrupted or too
+	slow file in total (EroareEpg), account refused (401/403), certificate, too many connections."""
 	if isinstance(e, EroareEpg):
 		return False
 	if isinstance(e, C.EroareIptv):
@@ -1108,7 +1210,7 @@ def _deReluat(e):
 
 
 def _cuIncercari(s, canale, asteapta=time.sleep):
-	"""lucreaza() de cel mult INCERCARI ori. Emisiunile importate inainte de cadere raman; a doua trecere le scrie peste ele."""
+	"""work() for at most RETRIES times. Events imported before the failure remain; the second pass overwrites them."""
 	for i in range(INCERCARI):
 		_verificaOprire()
 		try:
@@ -1133,7 +1235,7 @@ def _configuratie(s):
 
 
 def _actuala(s):
-	"""Numai in worker, sub I._LACAT: niciun rezultat al altei configuratii sau cereri."""
+	"""Only in worker, under I._LOCK: no result of another configuration or request."""
 	curenta = I.sursa(s["id"])
 	if curenta is None or _configuratie(curenta) != _configuratie(s):
 		return False
@@ -1148,8 +1250,8 @@ def _stare(sid, stare, n=0, mesaj="", sursa=None):
 				return _EXPIRATA
 			inainte = I.sursa(sid) if sursa is not None else None
 			scris = I.actualizeazaSursa(sid, epg_stare=stare, epg_evenimente=n, epg_mesaj=mesaj, epg_ora=int(time.time()))
-			# cere() nu asteapta discul. Daca a venit alta cerere in timpul scrierii,
-			# retragem numai campurile proprii, inainte de a publica rezultatul.
+			# request() does not wait for disk. If another request came during writing,
+			# we withdraw only our own fields before publishing the result.
 			if sursa is not None and not _actuala(sursa):
 				_refaceStarea(sid, inainte, scris)
 				return _EXPIRATA
@@ -1169,7 +1271,7 @@ def _revine(sid, inainte, scris):
 
 
 def _refaceLaIesire():
-	# Reteaua poate ramane blocata. Refacerea nu depinde de revenirea ei.
+	# Network may remain blocked. Recovery does not depend on its return.
 	incercare = _stare_de_refacut
 	if incercare is not None:
 		threading.Thread(target=_revine, args=incercare, name="HdsEpgStare", daemon=True).start()
@@ -1179,7 +1281,7 @@ S._la_oprire.append(_refaceLaIesire)
 
 
 def _refaceStarea(sid, inainte, scris):
-	"""Reface numai starea proprie intrerupta, fara a rescrie modificarile altcuiva."""
+	"""Restores only its own interrupted state, without rewriting someone else's changes."""
 	if inainte is None or scris is None:
 		return
 	with I._LACAT:
@@ -1263,7 +1365,7 @@ def _lucreazaCoada():
 					continue
 		finally:
 			_stare_de_refacut = None
-		canale = None  # nu pastram lista sursei terminate cat timp incepe urmatoarea
+		canale = None  # we do not keep the finished source list while the next one starts.
 		with I._LACAT:
 			if not _actuala(s):
 				continue
@@ -1281,14 +1383,14 @@ def _lucreazaCoada():
 
 
 def cere(s, canale=None, din_copie=False):
-	"""Pune sursa in coada si revine imediat. Reteaua si analiza nu tin firul UI.
-	din_copie (PRF0112C, numai ghidul cerut singur dupa pornire; sau s["_din_copie"]): intai copia ghidului (_reiaCopia), daca
-	e buna; o cerere obisnuita aflata deja in coada pentru aceeasi sursa ramane obisnuita."""
+	"""Puts source in queue and returns immediately. Network and analysis do not hold
+	the UI thread. din_copie (PRF0112C, only guide requested alone after startup; or s["_from_copy"]): first the guide copy (_resumeCopy),
+	if it is good; a regular request already in the queue for the same source remains regular."""
 	global _fir, _generatie
 	if not isinstance(s, dict) or not I._ID_SURSA.match(s.get("id", "")):
 		return False
 	try:
-		adresaEpg(s)  # Lipsa adresei este diagnosticata si salvata numai de worker.
+		adresaEpg(s)  # Missing URL is diagnosed and saved only by the worker.
 	except Exception:
 		return False
 	with _lacat:
@@ -1296,8 +1398,8 @@ def cere(s, canale=None, din_copie=False):
 			return False
 		if s["id"] not in _coada and len(_coada) >= I.MAX_SURSE:
 			return False
-		# Apelul obisnuit da None: lista se citeste abia in worker, o singura sursa mare in RAM.
-		# Compatibilitatea cu apelantii care dau lista tine cel mult doua copii compacte, fara URL-uri.
+		# Regular call gives None: list is read only in worker, a single large source in RAM.
+		# Compatibility with callers providing the list keeps at most two compact copies, without URLs.
 		meta = None
 		if canale is not None and sum(1 for _s, cs in _coada.values() if cs is not None) < MAX_SNAPSHOTURI:
 			meta = []
@@ -1331,13 +1433,13 @@ def cere(s, canale=None, din_copie=False):
 
 
 def ultimul(sid):
-	"""(evenimente importate, mesaj de tradus sau '') al ultimei incercari terminate."""
+	"""(imported events, message to translate or '') of the last finished attempt."""
 	with _lacat:
 		return _ultimele.get(sid, (0, ""))
 
 
 def notifica():
-	"""Pe firul UI, din HdsIptvLucru._laTic: reface acum/urmeaza dupa un import nou."""
+	"""On UI thread, from HdsIptvLucru._onTick: refreshes now/next after a new import."""
 	global _de_notificat
 	if threading.current_thread() is not threading.main_thread():
 		return False

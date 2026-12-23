@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Model comun TV/web pentru aspect. Nu aplica si nu salveaza nicio alegere."""
+"""Common TV/web model for aspect. Does not apply or save any choice."""
 LATIME, INALTIME = 960, 540
 
 
@@ -13,7 +13,7 @@ def _t(text):
 
 
 def parametri():
-	"""Citeste alegerile curente, inclusiv cele inca nesalvate din formular."""
+	"""Reads current choices, including those not yet saved from the form."""
 	try:
 		from Components.config import config
 		u = config.usage
@@ -37,7 +37,7 @@ def parametri():
 
 
 def plan(rol=None, profil=None):
-	"""Lista, meniul, ghidul si bara in acelasi model; chenar pe rolul ales."""
+	"""List, menu, guide and bar in the same model; border on the chosen role."""
 	rez = []
 	def pune(nume, x, y, w, h, text="", fund="hdsPanelSolid", culoare="hdsText", font=18,
 			suport="fundal", eticheta=None):
@@ -102,10 +102,10 @@ def plan(rol=None, profil=None):
 
 
 def culori(elemente, paleta, fundal=0x000C1220):
-	"""Culori opace pentru TV si web, dupa aceleasi straturi si alfa Enigma2.
+	"""Opaque colors for TV and web, following the same Enigma2 layers and alpha.
 
-	Textele unui panou folosesc acelasi suport ca panoul, fara a dubla alfa.
-	Nu citeste si nu scrie configuratia; paleta poate contine alegeri nesalvate.
+	Panel texts use the same support as the panel, without doubling alpha.
+	Does not read or write configuration; palette may contain unsaved choices.
 	"""
 	def peste(c, sub):
 		a = (c >> 24) & 255

@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .Screen import Screen
 
 from Components.ActionMap import ActionMap
@@ -12,7 +12,7 @@ from Components.language_cache import LANG_TEXT
 def _cached(x):
 	cod = config.osd.language.value
 	if cod not in language.lang:
-		# limba salvata e ascunsa (Components/Language.py, LIMBI_COMPLETE): textele limbii in care sunt meniurile
+		# saved language is hidden (Components/Language.py, LIMBI_COMPLETE): texts of the language in which the menus are.
 		cod = language.getLanguage()
 	text = LANG_TEXT.get(cod, {}).get(x, "")
 	return text + "\n<  >  ^  v    OK" if x == "T1" else text
@@ -36,7 +36,7 @@ class LanguageSelection(Screen):
 
 		self.oldActiveLanguage = language.getActiveLanguage()
 		self._inchis = False
-		# Screen.doClose goleste __dict__; callbackurile pastreaza separat acest semn.
+		# Screen.doClose clears __dict__; callbacks keep this sign separately.
 		self._viata = {"inchis": False}
 		self._salvat = False
 		self._confirmare = False
@@ -47,8 +47,8 @@ class LanguageSelection(Screen):
 		self.list = []
 		self["languages"] = List(self.list)
 		self["languages"].onSelectionChanged.append(self.changed)
-		# HDSatelit: textul de ajutor de sub lista (widgetul "description" al skinului), in limba de pe randul ales,
-		# ca titlul (LANG_TEXT din Components/language_cache.py, schimbat in changed)
+		# HDSatelit: help text below the list (skin "description" widget), in the language of the selected row, like
+		# the title (LANG_TEXT from Components/language_cache.py, changed in changed).
 		self["description"] = Label(_cached("T1"))
 
 		self.updateList()
@@ -81,13 +81,13 @@ class LanguageSelection(Screen):
 		if not self["languages"].getCurrent():
 			return
 		self._confirmare = True
-		# Revalidam si o selectie lasata mult timp pe ecran, fara asteptare pe UI.
+		# Revalidating a selection left on screen for a long time, without waiting on the UI.
 		self._pregatesteLimba(revalideaza=True)
 
 	def _pregatesteLimba(self, revalideaza=False):
 		if self._inchis or self._salvat:
 			return
-		# Dupa OK, o selectie noua poate avea o pregatire veche deja expirata.
+		# After OK, a new selection may have an old preparation already expired.
 		revalideaza = revalideaza or self._confirmare
 		curent = self["languages"].getCurrent()
 		if not curent:
@@ -116,8 +116,8 @@ class LanguageSelection(Screen):
 			def asteapta():
 				import gettext
 				semnal.wait()
-				# Event inseamna terminare, inclusiv eroare/invalideaza. Consumam rezultatul
-				# prin API-ul gettext pe worker, niciodata prin asteptare sau I/O pe UI.
+				# Event means termination, including error/invalidate. We consume the result via
+				# the gettext API on the worker, never through waiting or I/O on the UI.
 				catalog = gettext.translation("enigma2", cheie[1][0], languages=[cheie[1][1]])
 				return (cheie[0], cheie[1], catalog)
 			from twisted.internet.threads import deferToThread
@@ -164,8 +164,8 @@ class LanguageSelection(Screen):
 			from Components.Language import limbiPeStick
 			from Screens.MessageBox import MessageBox
 			if not limbiPeStick():
-				# limba din feed (imaginea mica): se salveaza ca oricare, meniurile raman in engleza pana vine, iar
-				# receptorul o descarca si o instaleaza singur, fara intrebare (Components/HdsLimbaRestaurare.py)
+				# language from the feed (small image): saved like any other, menus remain in English until it arrives, and
+				# the receiver downloads and installs it automatically, without asking (Components/HdsLimbaRestaurare.py).
 				if not self.run() or viata["inchis"]:
 					return
 				from Components import HdsLimbaRestaurare
@@ -199,8 +199,8 @@ class LanguageSelection(Screen):
 					return
 
 	def cancel(self):
-		# HDSatelit: EXIT anuleaza si limba salvata: mutarea cursorului o schimba numai in memorie (run, justlocal), deci
-		# fara asta limba pe care a stat cursorul ultima data se scria la iesirea enigma2 si venea la pornirea urmatoare
+		# HDSatelit: EXIT cancels the saved language too: moving the cursor changes it only in memory (run, justlocal),
+		# so without this, the language the cursor was on last was written on enigma2 exit and came back on next boot.
 		self._incheiePregatirea()
 		self.close()
 
@@ -213,7 +213,7 @@ class LanguageSelection(Screen):
 		self._catalogPregatit = None
 		if not self._salvat:
 			config.osd.language.cancel()
-			# Previzualizarea schimba numai config in memorie, nu catalogul activ.
+			# Preview only changes config in memory, not the active catalog.
 			if language.getActiveLanguage() != self.oldActiveLanguage:
 				language.activateLanguage(self.oldActiveLanguage)
 
@@ -244,7 +244,7 @@ class LanguageSelection(Screen):
 		config.osd.language.save()
 		config.misc.languageselected.value = 0
 		config.misc.languageselected.save()
-		# ca pagina web (limba_interfata_web): alegerea ramane si dupa o oprire fara iesire curata
+		# like a web page (limba_interfata_web): the choice remains even after a shutdown without a clean exit.
 		from Components.config import configfile
 		configfile.save()
 		if lang in language.lang:
@@ -295,7 +295,7 @@ class LanguageWizard(LanguageSelection, Rc):
 				
 		self["wizard"] = Pixmap()
 		self["text"] = Label()
-		# HDSatelit: in asistent ajutorul e textul de sus (setText), nu si randul de jos
+		# HDSatelit: in the assistant, the help is the top text (setText), not the bottom row.
 		self["description"].setText("")
 		self.setText()
 		

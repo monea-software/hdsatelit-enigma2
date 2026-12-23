@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Instalare externa HiSilicon. Nu pregateste discuri si nu scrie STARTUP.
+"""HiSilicon external installation. Does not prepare disks and does not write STARTUP.
 
-Planul contine identitatea discului, perechea descrisa de STARTUP si arhiva.
-IO poate fi injectat pentru probe exclusiv pe PC. Niciun numar de partitie
-nu este calculat din numarul slotului. Niciun dispozitiv nu este ales implicit.
+The plan contains disk identity, the pair described by STARTUP and the
+archive. IO can be injected for testing exclusively on PC. No partition
+number is calculated from the slot number. No device is selected by default.
 """
 import copy
 import hashlib
@@ -88,7 +88,7 @@ class PastreazaDosar(Refuz):
 
 
 class IO:
-    """Citiri proaspete din proc/sysfs. Scrierile au numai doua descriptori exclusivi."""
+    """Fresh reads from proc/sysfs. Writes have only two exclusive descriptors."""
     def __init__(self, radacina=None):
         self.radacina = radacina
 
@@ -101,7 +101,7 @@ class IO:
     def inventar(self):
         P = _pm()
         boot = P._dosarBootMontat(self.radacina)
-        # Enumerarea nu monteaza nimic, nici macar partitia de pornire.
+        # Enumeration mounts nothing, not even the boot partition.
         startup = P.startupuri(boot, self.radacina) if boot else []
         discuri, partitii = {}, {}
         for rand in self.citeste("proc/partitions").splitlines():
@@ -161,7 +161,7 @@ class IO:
         return shutil.disk_usage(dosar).free
 
     def pregateste(self, arhiva, plan, dosar):
-        """Produce un ext4 complet pe PC/discul de lucru, inaintea oricarei scrieri tinta."""
+        """Produces a complete ext4 on PC/work disk, before any target write."""
         kernel = os.path.join(dosar, "kernel.bin")
         tar = os.path.join(dosar, "rootfs.tar.bz2")
         with zipfile.ZipFile(arhiva) as z:
@@ -172,8 +172,8 @@ class IO:
         with open(image, "wb") as f:
             f.truncate(plan["rootfs"]["octeti"])
         fs = plan["rootfs"]["fs"]
-        # Profil fix compatibil cu nucleul placii 4.4.35; nu preluam
-        # facilitatile noi din mke2fs.conf al sistemului care pregateste imaginea.
+        # Fixed profile compatible with board kernel 4.4.35; we do not
+        # adopt new features from the mke2fs.conf of the system preparing the image.
         features = "none,has_journal,ext_attr,resize_inode,dir_index,filetype,extent,sparse_super,large_file,uninit_bg,dir_nlink,extra_isize"
         args = ["mkfs.ext4", "-F", "-q", "-b", fs.get("BLOCK_SIZE", "4096"), "-I", "256", "-m", "0",
                 "-O", features, "-E", "lazy_itable_init=0,lazy_journal_init=0", "-U", fs["UUID"]]
@@ -183,14 +183,14 @@ class IO:
                        stderr=subprocess.PIPE, timeout=600)
         root = os.path.join(dosar, "sistem")
         os.mkdir(root)
-        # Se monteaza numai fisierul privat nou creat, niciodata partitia tinta.
-        # Astfel sursa NTFS poate pastra imaginea ext4 si copiile de revenire.
+        # Only the newly created private file is mounted, never the target
+        # partition. Thus, NTFS source can keep the ext4 image and backup copies.
         try:
             subprocess.run(["mount", "-t", "ext4", "-o", "loop,nodev,nosuid,noexec", image, root],
                            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=30)
         except BaseException:
-            # Un mount intrerupt poate fi deja efectuat. Nu stergem un dosar
-            # despre care nu avem confirmarea demontarii.
+            # An interrupted mount may already be in effect. We do not delete
+            # a folder without confirmation of unmounting.
             raise PastreazaDosar(_(RECUPERARE) % dosar)
         try:
             subprocess.run(["tar", "-xjf", tar, "--numeric-owner", "-C", root], check=True,
@@ -207,7 +207,7 @@ class IO:
 
     def deschide(self, partitie):
         if self.radacina:
-            raise Refuz(_(REFUZ))  # probele de scriere cer IO injectat, niciun fallback real
+            raise Refuz(_(REFUZ))  # write probes require injected IO, no real fallback
         fd = os.open(partitie["dev"], os.O_RDWR | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0))
         try:
             st = os.fstat(fd)
@@ -247,8 +247,8 @@ def _pereche(text, inv):
     kd, rd = inv["partitii"][k], inv["partitii"][r]
     if kd["disc"] != rd["disc"] or kd["numar"] != int(m.group(1)):
         raise Refuz(_(REFUZ))
-    # usbN.sdaP este numele incarcatorului, nu numele sdX atribuit de Linux.
-    # Nu schimbam comanda incarcatorului si nu deducem usbN din sdX.
+    # usbN.sdaP is the bootloader name, not the sdX name assigned by Linux. We do
+    # not change the bootloader command and do not deduce usbN from sdX.
     if kd["fs"].get("TYPE", "") not in ("",) or rd["fs"].get("TYPE") != "ext4":
         raise Refuz(_(REFUZ))
     if rd["fs"].get("BLOCK_SIZE", "4096") not in ("1024", "2048", "4096"):
@@ -257,7 +257,7 @@ def _pereche(text, inv):
         raise Refuz(_(REFUZ))
     if kd["disc"] not in inv["discuri"]:
         raise Refuz(_(REFUZ))
-    # O pereche nu poate acoperi fizic si alta partitie a aceluiasi disc.
+    # A pair cannot physically cover another partition of the same disk.
     for dev, other in inv["partitii"].items():
         if dev in (k, r) or other["disc"] != kd["disc"]:
             continue
@@ -276,7 +276,7 @@ def _pereche(text, inv):
 def _tinte(inv):
     if inv["masina"] not in MASINI:
         return []
-    # Fara dovada sistemului pornit nu se autorizeaza o scriere.
+    # Without proof of the running system, a write is not authorized.
     cmd = _pm().parametri(inv["cmdline"])
     activ = {_resolva(cmd.get(k, ""), inv) for k in ("root", "kernel", "userdataroot")}
     if not cmd.get("root") or not cmd.get("kernel"):
@@ -294,7 +294,7 @@ def _tinte(inv):
             k, r = _pereche(text, inv)
             if {k, r} & (activ | montate):
                 continue
-            # Nicio partitie nu poate apartine si altui slot, inclusiv 1-4.
+            # No partition can belong to another slot, including 1-4.
             conflict = False
             for n, _f, t in inv["startup"]:
                 if n == loc:
@@ -399,7 +399,7 @@ def _arhiva(cale, masina):
                         cheie, sep, val = rand.partition("=")
                         if sep and cheie.strip() in ("machine", "machinebuild", "box_type"):
                             modele.append(val.strip().strip('"\''))
-            # Niciun membru nu poate fi extras printr-un director legatura.
+            # No member can be extracted via a symlink directory.
             for n in intrari:
                 parti = n.split("/")
                 if any("/".join(parti[:i]) in legaturi for i in range(1, len(parti))):
@@ -424,7 +424,7 @@ def _arhiva(cale, masina):
 
 
 def planInstalare(sursa, loc="", setari=False, radacina=None, io=None):
-    """Aceeasi intrare TV/web. Returneaza date noi, fara niciun efect pe tinta."""
+    """Same TV/web input. Returns new data, with no effect on target."""
     io = io or IO(radacina)
     tinta = sursa.get("tinta")
     if (sursa.get("intentia") != INTENTIE or sursa.get("fel") != "zip" or setari or
@@ -439,8 +439,8 @@ def planInstalare(sursa, loc="", setari=False, radacina=None, io=None):
     plan["arhiva"] = _arhiva(sursa.get("cale", ""), inv["masina"])
     rootref = _pm().citesteStartup(plan["startup"].encode("ascii"))["p"]["root"]
     if rootref.startswith("LABEL=") or rootref.startswith("UUID=") and not plan["arhiva"]["uuid"]:
-        # LABEL este recunoscut in inventar, dar nu este rezolvat de nucleul
-        # placii fara un initramfs care dovedeste explicit acea capabilitate.
+        # LABEL is recognized in inventory, but is not resolved by the board
+        # kernel without an initramfs that explicitly proves that capability.
         raise Refuz(_(FARA_REZOLVARE))
     if (plan["arhiva"]["kernel_octeti"] > plan["kernel"]["octeti"] or
             plan["arhiva"]["sistem_octeti"] + plan["arhiva"]["fisiere"] * 8192 + 32 * BLOC > plan["rootfs"]["octeti"]):
@@ -480,7 +480,7 @@ def instaleaza(sursa, loc="", setari=False, radacina=None, io=None, dosar_lucru=
         if io.liber(baza) < necesar:
             raise Refuz(_(SPATIU))
         dosar = tempfile.mkdtemp(prefix="hds-slot-extern-", dir=baza)
-        # Arhiva privata elimina inlocuirea sursei intre validare si extragere.
+        # Private archive eliminates source replacement between validation and extraction.
         arhiva = os.path.join(dosar, "imagine.zip")
         shutil.copyfile(sursa["cale"], arhiva)
         if _hash(arhiva) != plan["arhiva"]["sha256"]:
@@ -489,8 +489,8 @@ def instaleaza(sursa, loc="", setari=False, radacina=None, io=None, dosar_lucru=
         for p, image in ((plan["kernel"], kernel), (plan["rootfs"], root)):
             if not 0 < os.path.getsize(image) <= p["octeti"] or image == root and os.path.getsize(image) != p["octeti"]:
                 raise Refuz(_(SPATIU))
-        # Chiar inainte de deschidere: toate identitatile, FS, slotul activ,
-        # schema si arhiva. Apoi din nou dupa copii, chiar inainte de scriere.
+        # Right before opening: all identities, FS, active slot, schema
+        # and archive. Then again after copies, right before writing.
         if planInstalare(sursa, loc, setari, radacina, io) != plan:
             raise Refuz(_(REFUZ))
         for p in (plan["kernel"], plan["rootfs"]):
@@ -511,7 +511,7 @@ def instaleaza(sursa, loc="", setari=False, radacina=None, io=None, dosar_lucru=
                        "sha256": [_hash(c) for c in copii]}, f, ensure_ascii=True)
             f.flush()
             os.fsync(f.fileno())
-        # Sistemul intai; nucleul abia cand sistemul este complet.
+        # System first; kernel only when the system is complete.
         for i, image in ((1, root), (0, kernel)):
             if io.inventar() != inv_inainte:
                 raise Refuz(_(REFUZ))
@@ -527,7 +527,7 @@ def instaleaza(sursa, loc="", setari=False, radacina=None, io=None, dosar_lucru=
     except BaseException as e:
         if modificate:
             try:
-                # Nu scriem pe un dispozitiv nou dupa scoaterea celui initial.
+                # We do not write to a new device after removing the initial one.
                 if io.inventar() != inv_inainte:
                     raise Refuz(_(REFUZ))
                 for i in reversed(modificate):
@@ -557,3 +557,282 @@ def instaleaza(sursa, loc="", setari=False, radacina=None, io=None, dosar_lucru=
                 shutil.rmtree(dosar, ignore_errors=True)
         finally:
             _scriere.release()
+
+# Internal Viper slots use the receiver's own STARTUP templates. The USB
+# drive only supplies the ZIP. Leave all boot selection to the normal menu.
+def _liberIntern(path):
+    if not os.path.lexists(path):
+        return True
+    if os.path.islink(path) or not os.path.isdir(path) or os.path.ismount(path):
+        return False
+    names = os.listdir(path)
+    run = os.path.join(path, "run")
+    return not names or (names == ["run"] and not os.path.islink(run) and
+                         os.path.isdir(run) and not os.path.ismount(run) and not os.listdir(run))
+
+
+def _planIntern(root, mount, base):
+    P = _pm()
+    model = S.viperIntern(root)
+    separate = model == "viper4k"
+    dev = "/dev/mmcblk0p16" if separate else "/dev/mmcblk0p10"
+    cmd = P.parametri(P.linieComanda(root))
+    current, sub = P.montareRadacina(root)
+    if not root and (not stat.S_ISBLK(os.stat(dev).st_mode) or os.stat(dev).st_rdev != os.stat("/").st_dev):
+        return []
+    if (not model or current not in (dev, "/dev/root") or cmd.get("root") != dev or
+            cmd.get("kexec") == "1" or not re.fullmatch(r"/linuxrootfs[1-4]", sub) or
+            not P._inPartitii(dev, root) or os.path.lexists(os.path.join(base, "sbin/ldconfig"))):
+        return []
+    active = sub[-1]
+    running = os.path.join(base, sub[1:])
+    if os.path.islink(running) or not os.path.isdir(running) or (not root and not os.path.samefile(running, "/")):
+        return []
+    if separate:
+        if cmd.get("rootsubdir") != sub[1:] or P.dispozitivPartitie(cmd.get("blkdevparts", ""), "bootoptions")[0] != "/dev/mmcblk0p3":
+            return []
+    elif P.chkrootBoot(root) != "/dev/mmcblk0p11" or not os.path.isdir(os.path.join(base, "linuxrootfs1")):
+        return []
+    boot, close = P._dosarBootMontat(root), None
+    if not boot:
+        device = P._dispozitivBoot(root)
+        if device != ("/dev/mmcblk0p3" if separate else "/dev/mmcblk0p11"):
+            return []
+        boot, close = (mount or P._monteazaReal)(S._cale(root, device), "vfat", "ro")
+    if not boot:
+        return []
+    try:
+        protected = {active}
+        templates = {}
+        for n, filename, data in P.startupuri(boot, root):
+            if n not in ("1", "2", "3", "4"):
+                continue
+            st = P.citesteStartup(data)
+            slot = P.verificaEmmc(st, cmd) if separate else P.verificaChkroot(st, cmd, root)
+            if not slot or slot[0] != n or slot[3:] != (dev, "linuxrootfs" + n):
+                continue
+            kernel = slot[1]
+            if separate:
+                if (not re.fullmatch("/dev/mmcblk0p1[2-5]", kernel) or slot[2] != 16 * BLOC or
+                        P._marimePartitie(kernel, root) != slot[2]):
+                    continue
+            elif kernel != "/dev/mmcblk0p9":
+                continue
+            templates[n] = (kernel, data.hex())
+        if active not in templates or (separate and cmd.get("kernel") != templates[active][0]):
+            return []
+        for name in (P.FISIER_STARTUP, P.O_DATA):
+            path = os.path.join(boot, name)
+            if name == P.O_DATA and not os.path.lexists(path):
+                continue
+            st = P.citesteStartup(P._citeste(path, P.MAXIM_STARTUP + 1))
+            if not st or st.get("repetate") or not st["p"].get("root"):
+                return []
+            p = st["p"]
+            if p.get("root") == dev:
+                if not re.fullmatch("linuxrootfs[1-4]", p.get("rootsubdir", "")):
+                    return []
+                protected.add(p["rootsubdir"][-1])
+            if separate:
+                protected.update(n for n, (k, _) in templates.items() if k == p.get("kernel"))
+    finally:
+        if close:
+            close()
+    mounts = P._montariLocuri(root)
+    plans = []
+    for n, (kernel, data) in sorted(templates.items()):
+        folder = "linuxrootfs" + n
+        if n in protected or not _liberIntern(os.path.join(base, folder)):
+            continue
+        if any(path.split("/")[:2] == ["", folder] or source == kernel for _, path, _, _, source in mounts):
+            continue
+        if separate and sum(k == kernel for k, _ in templates.values()) != 1:
+            continue
+        identity = _semn([model, cmd, active, sorted(protected), n, kernel, data])
+        plans.append(dict(loc=n, disc="mmcblk0", identitate=identity, kernel=kernel,
+                          model=model, folder=folder, separate=separate))
+    return plans
+
+
+def _bazaInterna(root, mount):
+    P = _pm()
+    model = S.viperIntern(root)
+    dev = "/dev/mmcblk0p16" if model == "viper4k" else "/dev/mmcblk0p10"
+    if (not model or P.parametri(P.linieComanda(root)).get("root") != dev or
+            P.montareRadacina(root)[0] not in (dev, "/dev/root") or (root and not mount)):
+        return None, None
+    return (mount or P._monteazaReal)(S._cale(root, dev), "ext4")
+
+
+def _scrieNucleuIntern(device, image, source, root):
+    """Only the inactive V10 slot kernel, via the installed writer in kernel-only mode."""
+    if root or not re.fullmatch("/dev/mmcblk0p1[2-5]", device) or not stat.S_ISBLK(os.stat(device).st_mode):
+        raise Refuz(_(REFUZ))
+    parent = os.path.dirname(source)
+    if not re.fullmatch(r"/[a-zA-Z0-9_./-]+", parent):
+        raise Refuz(_(ARHIVA))
+    with tempfile.TemporaryDirectory(prefix="hds-kernel-", dir=parent) as work:
+        path = os.path.join(work, "kernel.bin")
+        with open(path, "xb") as f:
+            f.write(image)
+            f.flush()
+            os.fsync(f.fileno())
+        logfd, logpath = tempfile.mkstemp(prefix="hds-kernel-", suffix=".log", dir=parent)
+        os.close(logfd)
+        for dry in (True, False):
+            if (not re.fullmatch(r"/dev/sd[a-z]+[0-9]+", subprocess.check_output(
+                    ["df", "-P", work], text=True).splitlines()[-1].split()[0]) or
+                    S._citeste(path, len(image) + 1) != image):
+                raise Refuz(_(ARHIVA))
+            args = ["/usr/bin/ofgwrite"] + (["-n"] if dry else []) + ["-k" + device[5:], work]
+            result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            with os.fdopen(os.open(logpath, os.O_APPEND | os.O_WRONLY | os.O_NOFOLLOW), "a", encoding="utf-8") as log:
+                log.write(result.stdout)
+            if (result.returncode or "error" in result.stdout.lower() or
+                    set(re.findall(r"Using (\S+) as kernel device", result.stdout)) != {device} or
+                    set(re.findall(r"Found kernel file: (\S+)", result.stdout)) != {path} or
+                    "Flashing rootfs" in result.stdout or "Found rootfs file:" in result.stdout):
+                raise Refuz(_(REFUZ))
+        if S._citeste(device, len(image)) != image:
+            raise Refuz(_(ARHIVA))
+
+
+def _imagineInterna(archive, staging, plan, root):
+    from Components import HdsUsbV20 as U
+    names = archive.namelist()
+    kernels = [n for n in names if n.endswith("/kernel.bin")]
+    if len(kernels) != 1 or len(names) != len(set(names)) or archive.getinfo(kernels[0]).file_size > 16 * BLOC:
+        raise Refuz(_(ARHIVA))
+    key = kernels[0]
+    member = key[:-10] + "rootfs.tar.bz2"
+    if member not in names or archive.getinfo(member).file_size > MAX_ARHIVA:
+        raise Refuz(_(ARHIVA))
+    image = archive.read(key)
+    if (len(image) <= 64 or image[:4] != b"\x27\x05\x19\x56" or image[28:31] != b"\x05\x02\x02" or
+            int.from_bytes(image[12:16], "big") != len(image)-64 or
+            zlib.crc32(image[:4]+bytes(4)+image[8:64]) != int.from_bytes(image[4:8], "big") or
+            zlib.crc32(image[64:]) != int.from_bytes(image[24:28], "big")):
+        raise Refuz(_(ARHIVA))
+    U._extract(archive, member, staging, S._progres if not root else None)
+    # The archive's absolute links must remain relative to its own root.
+    info = "\n".join(U._text(staging, p) for p in ("etc/hdsatelit-model", "usr/lib/enigma.info", "etc/image-version"))
+    models = re.findall(r"""(?m)^machinebuild=['"]?([\w-]+)['"]?\s*$""", info)
+    if set(models) != {plan["model"]} or not all(os.path.isfile(U._path(staging, p))
+            for p in ("sbin/init", "sbin/ldconfig", "usr/bin/enigma2")):
+        raise Refuz(_(ARHIVA))
+    if not plan["separate"]:
+        loader = U._path(staging, "usr/share/apploader.bin")
+        if os.path.isfile(loader):
+            data = S._citeste(loader, 4 * BLOC)
+            if not data or len(data) != 4 * BLOC or S._citeste(S._cale(root, "dev/mmcblk0p7"), len(data)) != data:
+                raise Refuz(_(ARHIVA))
+        elif os.path.exists(U._path(staging, "etc/init.d/flash-apploader")):
+            raise Refuz(_(ARHIVA))
+        if os.path.islink(os.path.join(staging, "etc")):
+            raise Refuz(_(ARHIVA))
+        U._atomic(os.path.join(staging, "etc", ".disableChkroot"), b"")
+    return image
+
+
+class Intern:
+    """TV and web adapter for native slots. No USB boot, formatting or kexec."""
+    INTERN = BOOTOPTIONS = True
+    INTENTIE = "instalare-loc-intern"
+    TITLU = N_("Instalează în memoria internă")
+    ALEGE = N_("Alege un loc liber în memoria internă.")
+    CAUT, SURSA_ZIP, NICIUN_DISC, NICIUN_ZIP = S.CAUT, S.SURSA_ZIP, S.NICIUN_DISC, S.NICIUN_ZIP
+    zipuri = staticmethod(S.zipuri)
+    stareLucrare = staticmethod(S.stareLucrare)
+    pornesteLucrare = staticmethod(S.pornesteLucrare)
+
+    @staticmethod
+    def locuri(radacina=None, monteaza=None):
+        state = dict(intern=True, bootoptions=True, tinte=[], locuri=[], discuri=[], stick=None, acum="", liber="")
+        base, close = _bazaInterna(radacina, monteaza)
+        try:
+            if base:
+                state["la_radacina"] = _pm().montareRadacina(radacina)[1] == "/"
+                for plan in _planIntern(radacina, monteaza, base):
+                    target = {k: plan[k] for k in ("loc", "disc", "identitate")}
+                    label = _("Locul %s cu nucleu propriu") if plan["separate"] else _("Locul %s cu nucleu comun")
+                    state["tinte"].append(dict(target, nume=label % plan["loc"], intentia=Intern.INTENTIE))
+        finally:
+            if close:
+                close()
+        state["locuri"] = [dict(loc=z["cale"], zip=z["cale"], imagine=z["nume"]) for z in S.zipuri(radacina)]
+        return state
+
+    @staticmethod
+    def randuri(state):
+        return [r["imagine"] for r in state["locuri"]]
+
+    @staticmethod
+    def nota(state):
+        if state.get("la_radacina"):
+            return _("Imaginea curentă ocupă rădăcina partiției. Verifică mai întâi locul 1 în meniul de pornire multiplă.")
+        if not state.get("tinte"):
+            return _("Nu am găsit un loc intern liber. Verifică locurile din meniul de pornire multiplă.")
+        return _(Intern.ALEGE) if state["locuri"] else _("Pune pe stick arhiva ZIP pentru acest model.")
+
+    @staticmethod
+    def publice(state):
+        return dict(state, result=True, nota=Intern.nota(state), titlu=_(Intern.TITLU), alege=_(Intern.ALEGE),
+                    locuri=[], randuri=[], pe_flash=False, lucrare=S.stareLucrare())
+
+    @staticmethod
+    def instaleaza(sursa, loc="", setari=False, radacina=None, monteaza=None):
+        P = _pm()
+        if not P._lockLoc.acquire(False):
+            return False, _(S.OCUPAT)
+        close = staging = None
+        try:
+            source = sursa.get("cale", "")
+            target = sursa.get("tinta", {})
+            if (setari or sursa.get("fel") != "zip" or sursa.get("intentia") != Intern.INTENTIE or
+                    not isinstance(target, dict) or target.get("loc") != loc or
+                    source not in {z["cale"] for z in S.zipuri(radacina)} or
+                    os.path.realpath(source) != os.path.abspath(source)):
+                return False, _(ARHIVA)
+            base, close = _bazaInterna(radacina, monteaza)
+            if not base:
+                return False, _(Intern.ALEGE)
+            def resolve():
+                for p in _planIntern(radacina, monteaza, base):
+                    if target == {k:p[k] for k in ("disc", "loc", "identitate")}:
+                        return p
+                raise Refuz(_(Intern.ALEGE))
+            plan = resolve()
+            staging = tempfile.mkdtemp(prefix=".hds-install-", dir=base)
+            with zipfile.ZipFile(source) as archive:
+                image = _imagineInterna(archive, staging, plan, radacina)
+            resolve()
+            if not radacina:
+                os.sync()
+            if plan["separate"]:
+                _scrieNucleuIntern(plan["kernel"], image, source, radacina)
+                resolve()
+            dest = os.path.join(base, plan["folder"])
+            if not _liberIntern(dest):
+                raise Refuz(_(Intern.ALEGE))
+            if os.path.isdir(os.path.join(dest, "run")):
+                os.rmdir(os.path.join(dest, "run"))
+            if os.path.isdir(dest):
+                os.rmdir(dest)
+            os.rename(staging, dest)
+            staging = None
+            P._generatieLocuri += 1
+            if not radacina:
+                os.sync()
+            return True, _("Imaginea este în locul %s. O poți alege din meniul de pornire multiplă.") % loc
+        except Refuz as exc:
+            return False, str(exc)
+        except (OSError, ValueError, EOFError, tarfile.TarError, zipfile.BadZipFile, subprocess.SubprocessError):
+            return False, _(ARHIVA)
+        finally:
+            try:
+                if staging:
+                    shutil.rmtree(staging, ignore_errors=True)
+                if close:
+                    close()
+            finally:
+                P._lockLoc.release()

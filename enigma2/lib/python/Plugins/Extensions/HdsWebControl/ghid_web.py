@@ -2,35 +2,35 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# ghid_web.py: „Ghidul canalului” in interfata web (HdsWebControl), perechea primei pagini a celei de-a doua bare.
+# ghid_web.py: "Channel guide" in the web interface (HdsWebControl), the pair for the first page of the second bar.
 #
-# Pe televizor: OK de doua ori pe un canal; prima pagina a barei e ghidul canalului (lista emisiunilor, emisiunea
-# aleasa cu descrierea, temporizatorul si inregistrarea). Aici: aceeasi lista, aceleasi detalii, acelasi
-# temporizator, pentru canalul de pe televizor sau pentru orice canal dat prin referinta (pagina Canale).
+# On TV: OK twice on a channel; the first page of the bar is the channel guide (list of programs, selected
+# program with description, timer, and recording). Here: the same list, the same details, the
+# same timer, for the channel on the TV or for any channel given by reference (Channels page).
 #
-# O SINGURA LOGICA: randurile vin din cache-ul EPG al imaginii prin aceleasi functii ca bara
-# (Components/Converter/HdsCommon.py: _epg_read, epg_lookup_id, event_line, epg_timer_for), temporizatoarele prin
-# Components/HdsTemporizare.py (fara nicio fereastra pe televizor). Dupa o schimbare, bara de pe televizor (daca e
-# deschisa pe ghid) primeste randul scurt din banda si se redeseneaza; nu se deschide niciun ecran.
+# SINGLE LOGIC: rows come from the image EPG cache through the same functions as the
+# bar (Components/Converter/HdsCommon.py: _epg_read, epg_lookup_id, event_line, epg_timer_for), timers
+# through Components/HdsTemporizare.py (without any window on the TV). After a change, the TV bar (if
+# open on the guide) receives the short row from the band and redraws; no screen is opened.
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/guide?ref=&de_la=&cate=                 emisiunile de la `de_la` (implicit acum), cel mult 50, 7 zile
-#   GET  /api/guide-programme?ref=&id=                 o emisiune, cu descrierile
-#   POST /api/guide-timer?ref=&id=&fel=inregistrare|comutare|scoate
-#                                                    pune sau scoate temporizatorul; 409 la suprapunere, cu lista
-#   GET  /guide[?ref=]                                pagina
-# Fara `ref` se foloseste canalul de pe televizor. Pornirea canalului din pagina foloseste ruta existenta
-# POST /api/zap?sRef= (ZapResource din plugin.py).
+# Routes (common gate HdsJsonResource: local network, then ?token= or the associated browser cookie; anything
+# that changes something requires, with cookie, POST, same origin and
+#   the panel's CSRF header): GET /api/guide?ref=&de_la=&cat= programs from `de_la` (default now), at most
+#   50, 7 days GET /api/guide-programme?ref=&id= a program, with descriptions
+#   POST /api/guide-timer?ref=&id=&type=record|switch|remove
+#                                                    sets or removes the timer; 409 on overlap, with list
+#   GET /guide[?ref=] page Without `ref`, the channel
+# from the TV is used. Starting the channel from the page uses the existing route POST
+# /api/zap?sRef= (ZapResource from plugin.py).
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2; o cerere citeste cel mult cateva bucati de 24 de ore din
-# cache (C++), fara disc si fara retea. Modulul nu importa nimic din enigma2 la incarcare: probele de pe PC dau
-# modulele lor (C = HdsCommon, T = HdsTemporizare, E = HdsTraducereEpg) si navigatia lor.
+# THREAD: render_GET / render_POST runs on the enigma2 thread; a request reads at most a few chunks of 24 hours from cache
+# (C++), without disk and without network. The module imports nothing from enigma2 on load: PC tests provide their
+# modules (C = HdsCommon, T = HdsTemporizare, E = HdsTraducereEpg) and their navigation.
 #
-# TRADUCEREA GHIDULUI („Tradu EPG”, Components/HdsTraducereEpg.py, aceeasi memorie ca pe televizor): titlurile din lista
-# si titlul si descrierile emisiunii alese vin traduse cand traducerea e in memorie; altfel originalul, iar textul
-# pleaca la traducere (raspunsul spune cate sunt in lucru, „in_lucru”, si pagina cere din nou dupa putin). Originalul
-# ramane in raspuns („titlu_original”, „scurta_original”, „lunga_original”) pentru butonul „Textul original”.
+# GUIDE TRANSLATION ("Translate EPG", Components/HdsTraducereEpg.py, same memory as on TV): titles in the list and the title and
+# descriptions of the selected program come translated when the translation is in memory; otherwise the original, and the text
+# is sent for translation (the response says how many are in progress, "in_lucru", and the page asks again after a while). The
+# original remains in the response ("titlu_original", "scurta_original", "lunga_original") for the "Original text" button.
 
 import re
 import time
@@ -48,7 +48,7 @@ FELURI = ("inregistrare", "comutare", "scoate")
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -75,7 +75,7 @@ def _epg(E=None):
 
 
 def _tradus(E, fel, text):
-	"""(textul de aratat, tradus, in_lucru) prin traducerea ghidului; fara ea, originalul"""
+	"""(text to show, translated, in_lucru) through guide translation; without it, the original"""
 	if E is None or not text:
 		return text, False, False
 	try:
@@ -103,7 +103,7 @@ def _nav(nav=None):
 
 
 def curat(text, n=MAX_TEXT):
-	"""Text venit din satelit, pentru JSON: fara caractere de control, taiat; pagina il pune numai ca text."""
+	"""Text from satellite, for JSON: no control characters, truncated; the page puts it only as text."""
 	try:
 		t = text if isinstance(text, str) else str(text)
 	except Exception:
@@ -112,7 +112,7 @@ def curat(text, n=MAX_TEXT):
 
 
 def _curat_randuri(text, n=MAX_TEXT):
-	"""Ca `curat`, dar randurile raman (textul scurt mutat la descriere, 0.7.5 EPI)."""
+	"""Like `curat`, but rows remain (short text moved to description, 0.7.5 EPI)."""
 	try:
 		t = text if isinstance(text, str) else str(text)
 	except Exception:
@@ -126,7 +126,7 @@ def _ref_valid(ref):
 
 
 def _ref_acum(nav):
-	"""(referinta, nume) a canalului de pe televizor, sau ("", "")."""
+	"""(reference, name) of the channel on TV, or ("", "")."""
 	nav = _nav(nav)
 	try:
 		r = nav.getCurrentlyPlayingServiceReference()
@@ -155,7 +155,7 @@ def _nume_serviciu(ref):
 
 
 def _eit(C, nav, ref):
-	"""Acum si urmeaza din serviciul de pe televizor (cand cache-ul nu are nimic), ca dictionare ev_dict."""
+	"""Now and next from the service on TV (when cache has nothing), as ev_dict dictionaries."""
 	nav = _nav(nav)
 	try:
 		cur = nav.getCurrentlyPlayingServiceReference()
@@ -173,7 +173,7 @@ def _eit(C, nav, ref):
 
 
 def _zi(C, t, acum):
-	"""„Azi”, „Mâine” sau numele zilei, dupa ceasul receptorului (aceleasi texte ca bara)."""
+	""""Today", "Tomorrow" or the day name, according to the receiver clock (same texts as the bar)."""
 	try:
 		a = time.localtime(acum)
 		b = time.localtime(t)
@@ -288,7 +288,7 @@ def _emisiunea(C, nav, ref, eid):
 
 
 def _scurta(C, ev):
-	"""Textul scurt ca pe televizor: un rand, fara titlul repetat, randurile din EIT unite cu „ · ”."""
+	"""Short text as on TV: one row, without repeated title, rows from EIT joined with " · "."""
 	if ev["short"] == ev["name"]:
 		return ""
 	fn = getattr(C, "epg_short_line", None)
@@ -310,8 +310,8 @@ def emisiune(argumente_, C=None, nav=None, E=None):
 		return 404, {"result": False, "message": _t("Emisiunea nu mai e în ghid.")}
 	fn = getattr(C, "epg_descrieri", None)
 	if fn is not None:
-		# aceeasi decizie ca pe televizor (0.7.5, EPI): textul scurt care nu incape pe randul lui trece la descriere cand
-		# descrierea lunga lipseste; randurile lui din EIT raman (pagina le arata cu pre-wrap)
+		# same decision as on TV (0.7.5, EPI): short text that doesn't fit on its row moves to description when long
+		# description is missing; its rows from EIT remain (page shows them with pre-wrap).
 		scurta, lunga = fn(ev)
 		din_scurt = bool(lunga) and lunga != ev["ext"]
 		texte = {"titlu": curat(ev["name"], 200), "scurta": curat(scurta),
@@ -346,7 +346,7 @@ def emisiune(argumente_, C=None, nav=None, E=None):
 
 
 def _anunta(C, text):
-	"""Randul scurt din banda barei de pe televizor, daca e deschisa pe ghid; nicio fereastra."""
+	"""Short row from the TV bar band, if opened on guide; no window."""
 	try:
 		C.epg_note_set(text)
 		C.page_refresh(C.EPG_PAGE)
@@ -355,8 +355,8 @@ def _anunta(C, text):
 
 
 def _locInregistrarii():
-	"""Unde se va salva o inregistrare tocmai programata (Components/HdsInregistrariProgramate.textLocProgramare: aceeasi
-	logica si aceleasi texte ca ecranul „Locul înregistrărilor” si pagina /storage), sau „” fara el."""
+	"""Where a newly programmed recording will be saved (Components/HdsInregistrariProgramate.textLocProgramare: same
+	logic and texts as the "Recording location" screen and /storage page), or "" without it."""
 	try:
 		from Components import HdsInregistrariProgramate
 		return HdsInregistrariProgramate.textLocProgramare()
@@ -365,7 +365,7 @@ def _locInregistrarii():
 
 
 def temporizator(argumente_, C=None, T=None, nav=None, rt=None, fabrica=None):
-	"""POST /api/guide-timer -> (cod, corp). Nu deschide nimic pe televizor."""
+	"""POST /api/guide-timer -> (code, body). Opens nothing on TV."""
 	C = _c(C)
 	T = _tm(T)
 	ref = argumente_.get("ref") or _ref_acum(nav)[0]
@@ -392,7 +392,7 @@ def temporizator(argumente_, C=None, T=None, nav=None, rt=None, fabrica=None):
 	if rez == T.REZULTAT_PUS:
 		cheie = "epg_timer_set" if fel == "comutare" else "epg_rec_set"
 		_anunta(C, C.tr(cheie).replace(u"{0}", curat(ev["name"], 80)))
-		# unde se va salva (sau ce e de facut fara disc): cine programeaza de pe telefon nu vede televizorul
+		# where it will be saved (or what to do without disk): whoever programs from the phone doesn't see the TV.
 		loc = "" if fel == "comutare" else _locInregistrarii()
 		return 200, {"result": True, "message": " ".join(x for x in (_t("Temporizatorul a fost pus."), loc) if x),
 			"loc": loc}
@@ -408,11 +408,11 @@ def temporizator(argumente_, C=None, T=None, nav=None, rt=None, fabrica=None):
 	return 500, {"result": False, "message": _t("Temporizatorul nu s-a putut pune.")}
 
 
-# ---------------------------------------------------------------- ghidul grafic (grila canale x ore, RW2 26.11.2026)
-# Perechea ecranului Screens/HdsGhidGrafic.py, cu aceeasi logica (Components/HdsGhidGrila.py): un singur apel la cache
-# pentru canalele cerute si fereastra de ore. GET /api/guide-grid?buchet=&de_la=&ore=&de=&cate=
-#   buchet: referinta buchetului (implicit cel din lista de pe televizor, altfel primul); de_la: inceputul ferestrei
-#   (aliniat la jumatate de ora, nu inainte de acum); ore: 1-6 (implicit 3); de, cate: randurile (cel mult 40 odata).
+# ---------------------------------------------------------------- graphic guide (channel x hour grid, RW2 26.11.2026)
+# Screen pair Screens/HdsGhidGrafic.py, with the same logic (Components/HdsGhidGrila.py): a single cache call for the
+# requested channels and hour window. GET /api/guide-grid?bouquet=&de_la=&hours=&from=&count=
+#   bouquet: bouquet reference (default the one from the list on the TV, otherwise the first); de_la: window start
+#   (aligned to half an hour, not before now); hours: 1-6 (default 3); from, count: rows (at most 40 at once).
 GRILA_MAX_CANALE = 40
 GRILA_IMPLICIT_CANALE = 20
 GRILA_MAX_ORE = 6
@@ -422,7 +422,7 @@ _VIATA_CANALE = 60
 
 
 class SursaCanale(object):
-	"""Buchetele si canalele lor din lista de pe receptor (eServiceCenter); canalele unui buchet tinute 60 s."""
+	"""Bouquets and their channels from the list on the receiver (eServiceCenter); channels of a bouquet kept 60 s."""
 
 	def __init__(self):
 		self._canale = {}
@@ -453,7 +453,7 @@ class SursaCanale(object):
 		return rez
 
 	def buchetulTv(self):
-		"""buchetul listei de pe televizor (radacina listei de canale), sau ''"""
+		"""bouquet of the list on TV (root of channel list), or ''."""
 		try:
 			from Screens.InfoBar import InfoBar
 			r = InfoBar.instance.servicelist.getRoot()
@@ -462,7 +462,7 @@ class SursaCanale(object):
 			return ""
 
 	def canale(self, buchet):
-		"""[(ref pentru cache, ref intreaga, numele)] fara dosare si semne"""
+		"""[(ref for cache, full ref, name)] without folders and signs."""
 		acum = time.time()
 		e = self._canale.get(buchet)
 		if e is not None and 0 <= acum - e[0] < _VIATA_CANALE:
@@ -564,7 +564,7 @@ def grila(argumente_, C=None, S=None, epg=None, acum=None, E=None, GL=None):
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token; numai cheile cunoscute."""
+	"""Request arguments as text: {key: text}, no token; only known keys."""
 	permise = ("ref", "de_la", "cate", "id", "fel", "buchet", "ore", "de")
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
@@ -580,7 +580,7 @@ def argumente(request):
 
 
 def rute(baza, resource, C=None, T=None, nav=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	class _Citire(baza):
 		lucru = None
@@ -611,20 +611,20 @@ def rute(baza, resource, C=None, T=None, nav=None):
 				return self._eroare(request, _t("Eroare pe receptor."), 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class GrilaResource(_Citire):
 		lucru = staticmethod(grila)
 
 	class PaginaResource(resource.Resource):
-		"""GET /guide: pagina „Ghidul canalului”."""
+		"""GET /guide: "Channel Guide" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	class PaginaGraficResource(resource.Resource):
-		"""GET /graphical-guide: pagina 'Ghid grafic' (grila canale x ore)."""
+		"""GET /graphical-guide: 'Graphical guide' page (grid channels x hours)."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -645,7 +645,7 @@ PAGINA_GRAFIC_RESURSA = None
 
 
 def pagina(request, grafic=False):
-	"""Aceeasi poarta ca /languages si /watchdog."""
+	"""Same gate as /languages and /watchdog."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -679,13 +679,15 @@ function hdsPoster(e, incercare){
   var id = ++HDS_POSTER_ID, vechi = document.getElementById("hdsPoster");
   if(vechi){ vechi.remove(); }
   if(!__POSTER_ACTIV__ || !e){ return; }
-  cerere("/api/poster?" + q({titlu:e.titlu_original || e.titlu, scurta:e.scurta_original || e.scurta || "", lunga:e.lunga_original || e.lunga || ""})).then(function(d){
+  cerere("/api/poster?" + q({id:e.id, inceput:e.inceput, durata:e.durata, titlu:e.titlu_original || e.titlu, scurta:e.scurta_original || e.scurta || "", lunga:e.lunga_original || e.lunga || ""})).then(function(d){
     if(id === HDS_POSTER_ID && d.in_lucru && (incercare || 0) < 12){ setTimeout(function(){ if(id === HDS_POSTER_ID){ hdsPoster(e, (incercare || 0) + 1); } }, 800); return; }
     if(id !== HDS_POSTER_ID || !d.result || !/^[0-9a-f]{24}\\.jpg$/.test(d.afis || "")){ return; }
     var f = document.createElement("figure"); f.id = "hdsPoster"; f.style.cssText = "float:right;width:140px;max-width:35%;margin:0 0 12px 16px";
     var img = document.createElement("img"); img.src = "/api/about-movie-display?f=" + encodeURIComponent(d.afis); img.alt = e.titlu; img.style.width = "100%";
     var c = document.createElement("figcaption"); c.textContent = d.surse || ""; c.style.fontSize = ".8rem";
-    f.appendChild(img); f.appendChild(c); $("detalii").prepend(f);
+    f.appendChild(img);
+    if(/^[0-9a-f]{24}\\.png$/.test(d.sigla || "")){ var s = document.createElement("img"); s.src = "/api/about-movie-display?f=" + encodeURIComponent(d.sigla); s.alt = ""; s.style.cssText = "width:100%;margin-top:6px"; f.appendChild(s); }
+    f.appendChild(c); $("detalii").prepend(f);
   }).catch(function(){});
 }
 """
@@ -1181,11 +1183,11 @@ citeste(false);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -1202,7 +1204,7 @@ TEXTE_PAGINA = {
 		N_("Mai departe"),
 		N_("Pe televizor: apasă OK de două ori pe un canal; prima pagină a barei este ghidul canalului."),
 
-		# ghidul grafic (/graphical-guide, RW2)
+		# graphical guide (/graphical-guide, RW2)
 		N_("Ghid grafic: toate canalele buchetului, pe ore"),
 		N_("Ghid grafic"),
 		N_("Buchetul"),
@@ -1243,10 +1245,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

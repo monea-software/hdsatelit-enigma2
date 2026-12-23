@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Import local al perechilor restaurate. Nicio cheie nu intra in jurnal sau in asistenta."""
+"""Local import of restored pairs. No key enters the log or support."""
 import configparser
 import hashlib
 import io
@@ -71,7 +71,7 @@ def _source(root):
     config = _read(_path(root, 'etc/enigma2/bt/bt_config.xml'))
     data = _read(_path(root, 'etc/enigma2/bt/bt_devices.xml'))
     adapter = _address(ET.fromstring(config).findtext('.//bd_addr'))
-    # Adaptorul trebuie sa existe chiar in sistemul pornit, nu numai in copia restaurata.
+    # The adapter must exist in the running system, not just in the restored copy.
     found = False
     base = _path(root, 'sys/class/bluetooth')
     try:
@@ -127,7 +127,7 @@ def _save(root, state):
 
 
 def perecheNoua(root='/'):
-    """Dupa Pair intentionat, vechea sursa restaurata nu mai inlocuieste cheia noua."""
+    """After intentional Pair, the old restored source no longer replaces the new key."""
     with LOCK:
         try:
             source = _source(root)
@@ -156,7 +156,7 @@ def _serviciuImplicit(action):
 
 
 def importa(root='/', fortat=False, service=None):
-    """Restaurarea explicita poate reface cheia existenta; pornirea consuma sursa o singura data."""
+    """Explicit restoration can recreate the existing key; boot consumes the source only once."""
     with LOCK:
         try:
             source = _source(root)

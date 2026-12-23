@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Setari de pornire si ultima alegere, fara importarea motoarelor optionale.
+"""Startup settings and last choice, without importing optional engines.
 
-Constructia si toate apelurile catre servicii/widgeturi raman pe bucla Enigma2.
-Pregatirea octetilor poate fi facuta de Tools.HdsImportPregatit; aici nu se
-executa module Python sau cod SWIG pe un lucrator de fundal.
+Construction and all calls to services/widgets remain on the Enigma2 loop.
+Byte preparation can be done by Tools.HdsImportPregatit; no Python modules
+or SWIG code are executed here on a background worker.
 """
 _partiale = []
 _legaturi = []
@@ -23,8 +23,10 @@ def sectiune(nume):
 	if not hasattr(s, "pornit"):
 		s.pornit = (ConfigOnOff if nume == "hds_vorbire" else ConfigYesNo)(default=False)
 		_partiale.append(s)
+	if nume == "hds_vorbire" and not hasattr(s, "intai_postul"):
+		s.intai_postul = ConfigYesNo(default=True)
 	if nume == "hds_traducere":
-		for camp, implicit in (("epg", False), ("bara", True), ("teletext", False),
+		for camp, implicit in (("epg", False), ("epg_lista", False), ("bara", True), ("teletext", False),
 				("hbbtv", False), ("dvb", True)):
 			if not hasattr(s, camp):
 				setattr(s, camp, ConfigYesNo(default=implicit))
@@ -70,7 +72,7 @@ def traducerePregatita():
 
 
 def leagaAfisaj():
-	# SubtitleDisplay poate exista inaintea barei sau in mai multi playeri.
+	# SubtitleDisplay can exist before the bar or in multiple players.
 	sectiune("hds_traducere")
 	sectiune("hds_vorbire")
 
@@ -83,7 +85,7 @@ def cereVorbire(owner):
 
 
 class Legatura(object):
-	"""O singura cerere in asteptare, inlocuita de starea cea mai recenta."""
+	"""A single pending request, replaced by the most recent state."""
 	PAUZE = (500, 2000, 8000)
 
 	def __init__(self, owner):
@@ -168,7 +170,7 @@ class Legatura(object):
 			self.cerere = (self.generatie, self.canal)
 			self.timer.start(intarziere, True)
 		else:
-			# Niciun import si niciun ceas periodic cand optiunile sunt oprite.
+			# No imports and no periodic clock when options are off.
 			self._opresteMotoare()
 
 	def serviciuActualizat(self):
@@ -193,8 +195,8 @@ class Legatura(object):
 		self.cere()
 
 	def pistaAleasa(self, pista):
-		# O pagina intarziata nu poate relua standby sau prelua alt player.
-		# Numai evenimentul serviciului activ ridica suspendarea.
+		# A delayed page cannot resume standby or take over another player.
+		# Only the active service event lifts the suspension.
 		if self.inchisa or self.suspendata or _curenta is not self or self._canal() != self.canal:
 			return
 		self.pista = tuple(pista) if pista else None
@@ -212,7 +214,7 @@ class Legatura(object):
 			print("[HdsPistePornire] pista: %s" % type(e).__name__)
 
 	def _trimitePista(self):
-		# Oprirea unei piste nu importa nimic. Modulul OCR transmite si traducerii.
+		# Stopping a track does not import anything. The OCR module transmits to the translation as well.
 		if _curenta is not self or self.ultima_pista == (self.generatie, self.canal, self.pista):
 			return
 		if self.ocr is not None:

@@ -2,8 +2,8 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsrotire.cpp: motorul antenei rotit pe 18 V pe tunerele care nu pot masura curentul motorului (vezi hdsrotire.h).
- * Scris de la zero pentru imaginea HD Satelit.
+ * hdsrotire.cpp: antenna motor rotated on 18 V on tuners that cannot measure motor current (see hdsrotire.h). Written
+ * from scratch for the HD Satelit image.
  */
 
 #include <lib/dvb/hdsrotire.h>
@@ -13,7 +13,7 @@
 #include <math.h>
 #include <stdlib.h>
 
-/* lib/dvb/rotor_calc.cpp (fara declaratie in rotor_calc.h) */
+/* lib/dvb/rotor_calc.cpp (no declaration in rotor_calc.h) */
 double calcElevation(double SatLon, double SiteLat, double SiteLon, int Height_over_ocean);
 
 namespace hdsrotire
@@ -52,7 +52,7 @@ Zona::Zona()
 }
 
 Plan::Plan()
-	: pe18(0), plecare(PLECARE_NECUNOSCUTA), grade(0.0), est(0), tinta18(0), tinere_ms(0)
+	: pe18(0), plecare(PLECARE_NECUNOSCUTA), grade(0.0), est(0), tinta18(0), drum_ms(0), tinere_ms(0)
 {
 }
 
@@ -79,7 +79,7 @@ double unghiMotor(int orbital, const Loc &l, int *ok)
 		*ok = 0;
 	if (!l.are || orbital < 0)
 		return unghiOrbital(orbital);
-	/* aceleasi intrari ca sec.cpp la comanda 6E */
+	/* same inputs as sec.cpp for command 6E */
 	double sat = (orbital < 0 ? -orbital : orbital) / 10.0;
 	if (calcElevation(sat, l.lat, l.lon, 0) < -90.0)
 		return unghiOrbital(orbital);
@@ -96,7 +96,7 @@ double unghiMotor(int orbital, const Loc &l, int *ok)
 	return unghi;
 }
 
-/* unghiurile plecarii si tintei in acelasi spatiu: de motor daca amandoua se pot calcula, altfel orbitale */
+/* departure and target angles in the same space: motor if both can be calculated, otherwise orbital */
 static int unghiuri(int de_la, int la, const Loc &l, double *a_de_la, double *a_la)
 {
 	int ok1 = 1, ok2 = 0;
@@ -152,19 +152,15 @@ Plan planifica(int de_la, int la, int tinta18, const Loc &l, const Model &m, con
 	}
 	if (p.grade < PRAG_GRADE)
 	{
-		/* mutare de 0 grade: secventa de dinainte, fara 18 V */
+		/* 0-degree move: previous sequence, without 18 V */
 		p.pe18 = 0;
 		p.tinere_ms = 0;
 		return p;
 	}
 	p.pe18 = 1;
-	if (p.tinta18)
-		p.tinere_ms = 0;   /* tinta e chiar pe 18 V: bucla de semnal poate porni imediat */
-	else
-	{
-		double ms = MARJA * p.grade / viteza * 1000.0 + REZERVA_MS;
-		p.tinere_ms = ms > 2000000000.0 ? 2000000000 : (int)ceil(ms);
-	}
+	const double ms = MARJA * p.grade / viteza * 1000.0 + REZERVA_MS;
+	p.drum_ms = ms > 2000000000.0 ? 2000000000 : (int)ceil(ms);
+	p.tinere_ms = p.tinta18 ? 0 : p.drum_ms;
 	return p;
 }
 
@@ -255,7 +251,7 @@ int areGeaman(const Transpondere &t, int orbital, int polarizare, int frecventa,
 	int marja = rata / 100 > 1000 ? rata / 100 : 1000;
 	for (std::vector<Transponder>::const_iterator x = t.lista.begin(); x != t.lista.end(); ++x)
 	{
-		/* tensiunea LNB-ului (sec.cpp: polarizarea fara bitul vertical = 18 V) alege ce se prinde, nu numele polarizarii */
+		/* LNB voltage (sec.cpp: polarization without vertical bit = 18 V) selects what is captured, not the polarization name */
 		if (x->orbital == orbital || (x->polarizare & 1) != (polarizare & 1))
 			continue;
 		if (abs(x->frecventa - frecventa) <= GEAMAN_KHZ && abs(x->rata - rata) <= marja)
@@ -278,7 +274,16 @@ int secventaFaraMasurare(eSecCommandList &seq, const Secventa &s, const Plan &p)
 	eSecCommand::rotor cmd;
 	eSecCommand::pair compare;
 
-	/* tensiunea pentru comanda (sec.cpp: GOTO +9 sare peste aceste trei cand a pus-o el) */
+	eSecCommandList::iterator salt_prinsa = seq.end();
+	int poz_salt = 0;
+	int dupa_comanda_ms = 0;
+
+	// A retune during a move has already sent the command and scheduled
+	// the remaining hold. Share the voltage, tone and lock loop below.
+	if (!s.comanda)
+		goto tune_transponder;
+
+	/* voltage for command (sec.cpp: GOTO +9 skips these three when it set it itself) */
 	compare.voltage = v_comanda;
 	compare.steps = +3;
 	seq.push_back(eSecCommand(eSecCommand::IF_VOLTAGE_GOTO, compare));
@@ -287,9 +292,7 @@ int secventaFaraMasurare(eSecCommandList &seq, const Secventa &s, const Plan &p)
 
 	seq.push_back(eSecCommand(eSecCommand::INVALIDATE_CURRENT_ROTORPARMS));
 
-	/* proba de semnal pe tinta cu antena pe loc (hdsrotire.h); saltul spre capat se pune dupa ce exista capatul */
-	eSecCommandList::iterator salt_prinsa = seq.end();
-	int poz_salt = 0;
+	/* signal probe on target with antenna in place (hdsrotire.h); jump to end is placed after the end exists */
 	if (proba)
 	{
 		seq.push_back(eSecCommand(eSecCommand::HDS_PROBA_SEMNAL, PROBA_PORNITA));
@@ -313,13 +316,13 @@ int secventaFaraMasurare(eSecCommandList &seq, const Secventa &s, const Plan &p)
 		seq.push_back(eSecCommand(eSecCommand::IF_TUNER_LOCKED_GOTO, semnal));
 		seq.push_back(eSecCommand(eSecCommand::IF_TIMEOUT_GOTO, +4));
 		seq.push_back(eSecCommand(eSecCommand::GOTO, -3));
-		/* prins: randul din urma, apoi direct la UPDATE_CURRENT_ROTORPARAMS si SET_ROTOR_STOPPED de la capat */
+		/* captured: last row, then directly to UPDATE_CURRENT_ROTORPARAMS and SET_ROTOR_STOPPED from the end */
 		seq.push_back(eSecCommand(eSecCommand::HDS_PROBA_SEMNAL, PROBA_PRINSA));
 		poz_salt = seq.size();
 		seq.push_back(eSecCommand(eSecCommand::GOTO, 0));
 		salt_prinsa = seq.end();
 		--salt_prinsa;
-		/* fara semnal: comanda de motor pleaca fara ton si pe tensiunea ei, ca inainte */
+		/* no signal: motor command leaves without tone and on its voltage, as before */
 		seq.push_back(eSecCommand(eSecCommand::HDS_PROBA_SEMNAL, PROBA_FARA_SEMNAL));
 		compare.tone = iDVBFrontend::toneOff;
 		compare.steps = +3;
@@ -335,10 +338,9 @@ int secventaFaraMasurare(eSecCommandList &seq, const Secventa &s, const Plan &p)
 
 	seq.push_back(eSecCommand(eSecCommand::SET_ROTOR_MOVING));
 	seq.push_back(eSecCommand(eSecCommand::SEND_DISEQC, *s.comanda));
-	int dupa_comanda_ms = 0;
 	if (pe18 && v_comanda != s.v18)
 	{
-		/* DiSEqC pe 13 V la acest satelit: comanda a plecat pe 13 V, motorul merge pe 18 V */
+		/* DiSEqC on 13 V for this satellite: command left on 13 V, motor runs on 18 V */
 		seq.push_back(eSecCommand(eSecCommand::SLEEP, s.dupa_diseqc_ms));
 		seq.push_back(eSecCommand(eSecCommand::SET_VOLTAGE, s.v18));
 		dupa_comanda_ms = s.dupa_diseqc_ms;
@@ -350,7 +352,7 @@ int secventaFaraMasurare(eSecCommandList &seq, const Secventa &s, const Plan &p)
 	seq.push_back(eSecCommand(eSecCommand::IF_VOLTAGE_GOTO, compare)); // correct final voltage?
 	if (tinere)
 	{
-		/* tinta pe 13 V: 18 V ramane cat dureaza mutarea estimata, socotita de la comanda */
+		/* target on 13 V: 18 V remains for the duration of the estimated move, calculated from the command */
 		int rest = p.tinere_ms - 1000 - dupa_comanda_ms;
 		seq.push_back(eSecCommand(eSecCommand::SLEEP, rest > 0 ? rest : 0));
 		seq.push_back(eSecCommand(eSecCommand::HDS_ROTIRE_GATA));
@@ -359,6 +361,7 @@ int secventaFaraMasurare(eSecCommandList &seq, const Secventa &s, const Plan &p)
 		seq.push_back(eSecCommand(eSecCommand::SLEEP, 2000));  // wait 2 second before set high voltage
 	seq.push_back(eSecCommand(eSecCommand::SET_VOLTAGE, s.tensiune));
 
+tune_transponder:
 	compare.tone = s.ton;
 	compare.steps = +3;
 	seq.push_back(eSecCommand(eSecCommand::IF_TONE_GOTO, compare));
@@ -370,7 +373,7 @@ int secventaFaraMasurare(eSecCommandList &seq, const Secventa &s, const Plan &p)
 	int total_s = s.mrt_s;
 	if (tinere)
 	{
-		/* inainte bucla pornea la 1 s dupa comanda (tinta pe 13 V); acum la capatul tinerii */
+		/* previously the loop started 1 s after the command (target on 13 V); now at the end of the hold */
 		int tinere_s = (p.tinere_ms + 999) / 1000;
 		bucla_s = s.mrt_s + 1 - tinere_s;
 		if (bucla_s < BUCLA_MIN_S)
@@ -380,17 +383,17 @@ int secventaFaraMasurare(eSecCommandList &seq, const Secventa &s, const Plan &p)
 
 	cmd.direction = 1;  // check for running rotor
 	cmd.deltaA = 0;
-	cmd.steps = +4;   // peste IF_TIMEOUT_GOTO, HDS_REACORDARE_ROTOR si GOTO
+	cmd.steps = +4;   // over IF_TIMEOUT_GOTO, HDS_REACORDARE_ROTOR and GOTO
 	cmd.okcount = 0;
 	seq.push_back(eSecCommand(eSecCommand::SET_TIMEOUT, bucla_s * 4));  // mrt is in seconds... our SLEEP time is 250ms.. so * 4
 	seq.push_back(eSecCommand(eSecCommand::SLEEP, 250));  // 250msec delay
 	seq.push_back(eSecCommand(eSecCommand::IF_TUNER_LOCKED_GOTO, cmd));
 	seq.push_back(eSecCommand(eSecCommand::IF_TIMEOUT_GOTO, +6));
-	/* tunerele care cauta o singura data: acordarea din nou dupa REACORDARE_PASI citiri fara nimic (frontend.cpp) */
+	/* tuners that scan only once: retuning after REACORDARE_PASI reads with nothing (frontend.cpp) */
 	seq.push_back(eSecCommand(eSecCommand::HDS_REACORDARE_ROTOR, REACORDARE_PASI));
 	seq.push_back(eSecCommand(eSecCommand::GOTO, -4));  // goto loop start
 	if (proba)
-		salt_prinsa->steps = seq.size() - poz_salt;   /* saltul probei prinse: pe comanda de mai jos */
+		salt_prinsa->steps = seq.size() - poz_salt;   /* jump of the captured probe: on the command below */
 	seq.push_back(eSecCommand(eSecCommand::UPDATE_CURRENT_ROTORPARAMS));
 	seq.push_back(eSecCommand(eSecCommand::SET_ROTOR_STOPPED));
 	seq.push_back(eSecCommand(eSecCommand::GOTO, +4));
@@ -398,6 +401,56 @@ int secventaFaraMasurare(eSecCommandList &seq, const Secventa &s, const Plan &p)
 	seq.push_back(eSecCommand(eSecCommand::SET_FRONTEND, 1));
 	seq.push_back(eSecCommand(eSecCommand::GOTO, -5));
 	return total_s;
+}
+
+void continuaRotirea(eSecCommandList &seq, Secventa s, int elapsed, int remaining, int hold)
+{
+	// Wait before any switch commands that may lower the voltage for the
+	// new band. Horizontal transponders can be tuned directly on 18 V.
+	const int until = hold && s.tensiune != s.v18 ? hold : 1000;
+	const int wait = elapsed < until ? until - elapsed : 0;
+	if (hold)
+		seq.push_front(eSecCommand(eSecCommand::HDS_ROTIRE_GATA));
+	// A zap can also replace the delay between a 13 V command and the
+	// switch to 18 V. Finish that transition before waiting for arrival.
+	const int low = hold && s.diseqc13v && elapsed < s.dupa_diseqc_ms ? s.dupa_diseqc_ms - elapsed : 0;
+	if (wait > low)
+		seq.push_front(eSecCommand(eSecCommand::SLEEP, wait - low));
+	if (low)
+	{
+		seq.push_front(eSecCommand(eSecCommand::SET_VOLTAGE, s.v18));
+		seq.push_front(eSecCommand(eSecCommand::SLEEP, low));
+	}
+
+	eSecCommand::pair compare;
+	compare.voltage = s.tensiune;
+	compare.steps = +3;
+	seq.push_back(eSecCommand(eSecCommand::IF_VOLTAGE_GOTO, compare));
+	seq.push_back(eSecCommand(eSecCommand::SET_VOLTAGE, s.tensiune));
+	seq.push_back(eSecCommand(eSecCommand::SLEEP, s.dupa_tensiune_ms));
+	s.comanda = 0;
+	s.mrt_s = remaining > wait ? (remaining - wait + 999) / 1000 : 1;
+	secventaFaraMasurare(seq, s, Plan());
+}
+
+void continuaMasurarea(eSecCommandList &seq, int remaining, int delta)
+{
+	// Use the original idle readings until the motor stops. Only then
+	// may the new transponder change the voltage or the current draw.
+	eSecCommandList monitor;
+	eSecCommand::rotor stopped = {};
+	stopped.deltaA = delta;
+	stopped.steps = 3;
+	monitor.push_back(eSecCommand(eSecCommand::SET_TIMEOUT, (remaining + 49) / 50));
+	monitor.push_back(eSecCommand(eSecCommand::SLEEP, 50));
+	monitor.push_back(eSecCommand(eSecCommand::MEASURE_RUNNING_INPUTPOWER));
+	monitor.push_back(eSecCommand(eSecCommand::IF_INPUTPOWER_DELTA_GOTO, stopped));
+	monitor.push_back(eSecCommand(eSecCommand::IF_TIMEOUT_GOTO, +2));
+	monitor.push_back(eSecCommand(eSecCommand::GOTO, -4));
+	monitor.push_back(eSecCommand(eSecCommand::UPDATE_CURRENT_ROTORPARAMS));
+	monitor.push_back(eSecCommand(eSecCommand::SET_ROTOR_STOPPED));
+	monitor.push_back(seq);
+	seq = monitor;
 }
 
 }

@@ -1,44 +1,44 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""HbbTV pe canalul redat: aplicatiile anuntate de AIT-ul citit de nucleu (lib/dvb/pmt.cpp cu lib/dvb/hdsait.cpp) si
-aplicatia care se porneste la tasta ROSIE. Nimic pe ecran aici: semnul rosu din bara il deseneaza skinul
-(Components/Converter/HdsCommon.hbbtv_rosu -> arata_semn), iar pornirea la ROSU e in Components/HdsHbbtvPornire.py.
+"""HbbTV on the played channel: applications announced by the AIT read by the core (lib/dvb/pmt.cpp with lib/dvb/hdsait.cpp)
+and the application started by the RED key. Nothing on screen here: the red sign in the bar is drawn by the
+skin (Components/Converter/HdsCommon.hbbtv_rosu -> arata_semn), and startup on RED is in Components/HdsHbbtvPornire.py.
 
-SETAREA SEMNULUI (semn_rosu_pornit): config.plugins.hdsnavigator.hbbtv_semn, „Semnul roșu HbbTV în bară” in Setari >
-Surse Internet > Setari navigator web (HbbTV ruleaza in acelasi navigator), pornita din fabrica. Deasupra ei setarea
-principala „HbbTV” (hbbtv_pornit, 0.2.8): oprita, nu se arata niciun semn si nu porneste nimic.
+SETTING THE SIGN (semn_rosu_pornit): config.plugins.hdsnavigator.hbbtv_semn, "Red sign HbbTV in bar" in Settings
+> Internet Sources > Web navigator settings (HbbTV runs in the same navigator), enabled by default. Above it the
+main setting "HbbTV" (hbbtv_pornit, 0.2.8): disabled, no sign is shown and nothing starts.
 
-DE UNDE (iServiceInformation, numai pe canalul redat, nu la inregistrari si la redarea fisierelor):
-  sAITPID        PID-ul AIT din PMT: -1 PMT necitit (sau program din cache), 0 fara AIT HbbTV, altfel PID-ul;
-  sHBBTVAit      getInfoObject -> {"pid", "versiune", "aplicatii": [...]}: AIT-ul citit pe acel PID (versiunea -1 cat
-                 nu s-a citit), cu textele ca octeti (numele cu prefixul de codare DVB);
-  evHBBTVInfo    eveniment la un AIT nou, schimbat (alta versiune) sau disparut (PID-ul AIT scos din PMT).
-Aceleasi aplicatii, din sectiuni brute: Components/HdsAnalizaFlux.citeste_ait (aceleasi reguli de citire, acelasi
-dictionar dupa ait_text), deci restul modulului are o singura forma de aplicatie: "org", "id", "cod", "nume", "limba",
-"adresa", "cale", "prioritate", "vizibilitate", "legat", "profile", "etichete", "transporturi", "utilizare",
-"limite", "varste".
+SOURCE (iServiceInformation, only on played channel, not in recordings and file playback):
+  sAITPID AIT PID in PMT: -1 unread PMT (or cached program), 0 no HbbTV AIT, otherwise the PID; sHBBTVAit
+  getInfoObject -> {"pid", "version", "applications": [...]}: AIT read on that PID (version -1 while unread),
+                 with texts as bytes (names with DVB encoding prefix); evHBBTVInfo
+  event on a new, changed (different version), or disappeared AIT (AIT PID removed from PMT). Same
+applications, from raw sections: Components/HdsAnalizaFlux.citeste_ait (same reading rules, same dictionary
+after ait_text), so the rest of the module has a single application format: "org", "id", "code", "name", "language",
+"address", "path", "priority", "visibility", "bound", "profiles", "labels", "transports", "usage",
+"limits", "ages".
 
-ALEGEREA LA ROSU (aplicatie_rosu): aplicatia AUTOSTART cu prioritatea cea mai mare, altfel cea PRESENT cu prioritatea
-cea mai mare; la egalitate, prima din AIT. KILL, DISABLED si celelalte coduri nu se aleg. Profilul si versiunea ceruta
-nu opresc alegerea aici: rezumat() le spune (versiune_ceruta, sustinuta), iar pornirea hotaraste.
+CHOICE AT RED (aplicatie_rosu): AUTOSTART application with the highest priority, otherwise PRESENT with the highest priority;
+in case of a tie, the first from AIT. KILL, DISABLED and other codes are not chosen. The requested profile and version do
+not stop the choice here: summary() tells them (versiune_ceruta, supported), and the startup decides.
 
-ADRESA (url_complet): prima adresa a primului transport HTTP + calea din simple_application_location; o cale care e
-deja o adresa intreaga ramane cum e. Adresa se citeste ca in navigator (normalizeaza_adresa): HGTV pe 19,2E are in AIT
-"http:/de.container.enhanced.live/hgtv/" (o singura bara), pe care navigatorul o deschide ca "http://...".
-numai_carusel: aplicatia are numai transport prin carusel (DSM-CC), fara HTTP.
+ADDRESS (url_complet): first address of the first HTTP transport + path from simple_application_location; a path that
+is already a full address remains as is. The address is read as in the navigator (normalizeaza_adresa): HGTV on 19,2E has
+in AIT "http:/de.container.enhanced.live/hgtv/" (a single slash), which the navigator opens as "http://...".
+numai_carusel: application has only carousel transport (DSM-CC), without HTTP.
 
-BAZA CANALELOR (grupa_ap, hb_din_stare; le noteaza Components/HdsCulegereCanale.py): grupa "ap" = [aplicatii de pornit,
-autostart 0/1, transportul aplicatiei de la ROSU "h" / "c" / "hc", versiunea AIT, adresa de baza fara parametri,
-numele, lista]; "hb" = 1 numai cand AIT-ul citit are o aplicatie de pornit, 0 numai cand PMT-ul nu are AIT HbbTV.
-Lista (lista_baza, numai cand AIT-ul are aplicatii de pornit) = fiecare aplicatie AUTOSTART sau PRESENT, cea de la ROSU
-intai, apoi in ordinea din AIT: [cod, organisation_id, application_id, transportul ei, adresa completa de pornire
-(url_complet, cu parametrii), lungimea adresei cand e taiata la MAX_URL_BAZA (0 = intreaga), numele]; cel mult
-MAX_APLICATII_BAZA si cel mult MAX_LISTA_BAZA octeti in forma scrisa in baza (ensure_ascii), taiata de la coada.
-Lista are mai putine elemente decat primul camp al grupei = taiata.
+CHANNEL BASE (grupa_ap, hb_din_stare; notes them Components/HdsCulegereCanale.py): group "ap" = [applications to start,
+autostart 0/1, transport of the application from RED "h" / "c" / "hc", AIT version, base address without parameters,
+name, list]; "hb" = 1 only when the read AIT has an application to start, 0 only when the PMT does not have AIT
+HbbTV. List (lista_baza, only when AIT has applications to start) = each AUTOSTART or PRESENT application, the one from
+RED first, then in the order from AIT: [code, organisation_id, application_id, its transport, full startup address
+(url_complet, with parameters), address length when cut at MAX_URL_BAZA (0 = full), name]; at most MAX_APLICATII_BAZA
+and at most MAX_LISTA_BAZA bytes in the form written in the base (ensure_ascii), cut from the tail. The
+list has fewer elements than the first field of the group = cut.
 
-STAREA CANALULUI (Urmaritor): evenimentele canalului redat (de la culegerea unita, Components/HdsCulegereCanale.py,
-care e singurul ascultator pe nav.event; sau direct din nav.event, cu pe_nav=True) tin stare() la zi, iar ascultatorii
-(asculta) se cheama la fiecare schimbare. Partea de sus e curata (fara enigma), deci se probeaza pe PC
+CHANNEL STATE (Tracker): played channel events (from unified collection, Components/HdsCulegereCanale.py, which is
+the only listener on nav.event; or directly from nav.event, with pe_nav=True) keep state() up to date, and listeners
+(asculta) are called on every change. The upper part is clean (without enigma), so it is tested on PC
 (test_hbbtv_ait.py)."""
 
 from __future__ import absolute_import
@@ -51,23 +51,23 @@ import re
 COD_AUTOSTART, COD_PRESENT, COD_DESTROY, COD_KILL, COD_DISABLED = 0x01, 0x02, 0x03, 0x04, 0x07
 PROTOCOL_CARUSEL, PROTOCOL_HTTP = 0x0001, 0x0003
 TIP_HBBTV = 0x0010
-# HbbTV 1.5 (ETSI TS 102 796 V1.2.1): versiunea pe care o declara navigatorul pana la HTML5 cu video
+# HbbTV 1.5 (ETSI TS 102 796 V1.2.1): version declared by the navigator up to HTML5 with video
 VERSIUNE_SUSTINUTA = (1, 2, 1)
-# partea HbbTV a antetului User-Agent: HbbTV/<versiunea specificatiei> (<capabilitati>; <producator>; <model>;
-# <versiunea soft>; <versiunea placii>; <rezervat>) (ETSI TS 102 796 V1.2.1, cap. 7.3.2.4); HbbTV 1.5 = V1.2.1
+# HbbTV part of the User-Agent header: HbbTV/<spec_version> (<capabilities>; <manufacturer>; <model>;
+# <soft_version>; <board_version>; <reserved>) (ETSI TS 102 796 V1.2.1, chap. 7.3.2.4); HbbTV 1.5 = V1.2.1
 AGENT_SABLON = "HbbTV/%d.%d.%d (%s; %s; %s; %s; ; )"
-# forma cu familia (ETSI TS 102 796 V1.4.1, cap. 7.3.2.4): ... <versiunea placii>; <familia>; <rezervat>)
+# family format (ETSI TS 102 796 V1.4.1, chap. 7.3.2.4): ... <board_version>; <family>; <reserved>)
 AGENT_SABLON_FAMILIE = "HbbTV/%d.%d.%d (%s; %s; %s; %s; %s; %s;)"
 MAX_ADRESA_BAZA = 120
 MAX_NUME_BAZA = 32
-# lista aplicatiilor din grupa ap: cate aplicatii, cat de lunga o adresa (cat tine si situl), cati octeti toata lista
+# application list of the ap group: how many applications, how long an address (site length), how many bytes the whole list
 MAX_APLICATII_BAZA = 16
 MAX_URL_BAZA = 500
 MAX_LISTA_BAZA = 2048
 CITIRE_MS = 300
 
 _ADRESA_INTREAGA = ("http://", "https://", "dvb://")
-# "http:" sau "https:" urmat de oricate "/" sau "\" (si zero), apoi gazda: forma pe care navigatorul o indreapta
+# "http:" or "https:" followed by any number of "/" or "\" (and zero), then host: form corrected by the navigator
 _SCHEMA_WEB = re.compile(r"^(https?):[/\\]*(?=[^/\\\s])", re.I)
 
 
@@ -76,13 +76,13 @@ def _jurnal(text):
 
 
 def hbbtv_pornit(config=None):
-	"""Setarea principala „HbbTV” (config.plugins.hdsnavigator.hbbtv, 0.2.8: omul poate opri HbbTV de tot, daca
-	i se pare ca ingreuneaza receptorul), PORNITA din fabrica. Oprita: fara semnul rosu, ROSU
-	si Portal nu pornesc nimic, pornirea automata nu se face, iar nucleul nu mai citeste AIT-ul (lib/service/servicedvb.cpp
-	nu mai cere filtrul). Cat setarea nu exista sau nu se poate citi: pornit, ca din fabrica.
-	HBC1112A: in modul sigur al interfetei (HDS_MOD_SIGUR=1, dupa 5 opriri in 10 minute) HbbTV e mereu oprit, iar cand
-	cheia lipseste din interfata (pluginul HdsNavigator nu s-a incarcat) se citeste alegerea omului din fisierul
-	settings, ca si nucleul (lib/dvb/hdshbbtvpermis.h); inainte cheia lipsa insemna pornit, chiar daca omul o oprise."""
+	"""Main setting "HbbTV" (config.plugins.hdsnavigator.hbbtv, 0.2.8: user can turn off HbbTV completely if they feel
+	it burdens the receiver), ENABLED by default. Disabled: no red sign, RED and Portal start
+	nothing, automatic startup does not occur, and the core no longer reads the AIT (lib/service/servicedvb.cpp no longer requests
+	the filter). When the setting does not exist or cannot be read: enabled, like default. HBC1112A:
+	in interface safe mode (HDS_MOD_SIGUR=1, after 5 crashes in 10 minutes) HbbTV is always disabled, and when the key is
+	missing from the interface (HdsNavigator plugin not loaded) the user choice is read from the settings file, just
+	like the core (lib/dvb/hdshbbtvpermis.h); previously a missing key meant enabled, even if the user had turned it off."""
 	if _mod_sigur():
 		return False
 	try:
@@ -102,8 +102,8 @@ CHEIE_SETARE = "config.plugins.hdsnavigator.hbbtv"
 
 
 def _din_settings(cale=None):
-	"""Alegerea din fisierul settings: False (oprit), True (pornit) sau None (cheia nu e scrisa sau fisierul nu se citeste);
-	ultima aparitie a cheii conteaza (aceeasi regula ca hdshbbtvpermis::dinSettings)."""
+	"""Choice from the settings file: False (disabled), True (enabled) or None (key not written or file unreadable); the
+	last appearance of the key matters (same rule as hdshbbtvpermis::dinSettings)."""
 	rez = None
 	try:
 		with io.open(cale or CALE_SETARI, "r", encoding="utf-8", errors="replace") as f:
@@ -118,8 +118,8 @@ def _din_settings(cale=None):
 
 
 def semn_rosu_pornit(config=None):
-	"""Setarea semnului rosu din bara (config.plugins.hdsnavigator.hbbtv_semn, facuta de
-	Plugins/Extensions/HdsNavigator/setari.py la pornire). Cat setarea nu exista: pornit, ca din fabrica."""
+	"""Red sign setting in bar (config.plugins.hdsnavigator.hbbtv_semn, created by
+	Plugins/Extensions/HdsNavigator/setari.py on startup). While setting does not exist: enabled, like default."""
 	try:
 		if config is None:
 			from Components.config import config
@@ -129,10 +129,10 @@ def semn_rosu_pornit(config=None):
 
 
 def _flux():
-	"""Components/HdsAnalizaFlux (textele DVB si dictionarul aplicatiei), importat la nevoie."""
+	"""Components/HdsAnalizaFlux (DVB texts and application dictionary), imported as needed."""
 	try:
 		from Components import HdsAnalizaFlux as A
-	except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+	except ImportError:  # on PC, in tests, Components is actually the module folder.
 		import HdsAnalizaFlux as A
 	return A
 
@@ -149,7 +149,7 @@ def _octeti(v):
 	return b""
 
 
-# ---------------------------------------------------------------- aplicatiile din nucleu
+# ---------------------------------------------------------------- applications in kernel
 
 def _transport_nucleu(t):
 	if not isinstance(t, dict):
@@ -178,8 +178,8 @@ def _aplicatie_nucleu(a):
 
 
 def din_nucleu(d):
-	"""Dictionarul nucleului (getInfoObject(sHBBTVAit)) -> {"pid", "versiune", "aplicatii": [aplicatia ca la
-	HdsAnalizaFlux.citeste_ait]}; orice forma neasteptata da o lista goala, nu o exceptie."""
+	"""Core dictionary (getInfoObject(sHBBTVAit)) -> {"pid", "version", "applications": [application as in
+	HdsAnalizaFlux.citeste_ait]}; any unexpected shape returns an empty list, not an exception."""
 	rez = {"pid": -1, "versiune": -1, "aplicatii": []}
 	if not isinstance(d, dict):
 		return rez
@@ -198,8 +198,8 @@ def din_nucleu(d):
 
 
 def din_sectiuni(sectiuni):
-	"""Sectiuni AIT brute (de exemplu dintr-o captura) -> aceeasi forma ca din_nucleu: numai sectiunile HbbTV fara
-	test_application_flag, de aceeasi versiune cu prima citita, aplicatiile in ordinea sectiunilor (fara dubluri)."""
+	"""Raw AIT sections (e.g., from a capture) -> same format as din_nucleu: only HbbTV sections without
+	test_application_flag, of the same version as the first read, applications in section order (no duplicates)."""
 	A = _flux()
 	rez = {"pid": -1, "versiune": -1, "aplicatii": []}
 	vazute = set()
@@ -219,8 +219,8 @@ def din_sectiuni(sectiuni):
 
 
 def din_info(info, info_const):
-	"""iServiceInformation al canalului redat -> starea AIT: {"pid": sAITPID, "versiune", "aplicatii"}. AIT-ul citit se
-	ia numai cand e pe PID-ul din PMT-ul de acum (in timeshift PMT-ul e al fisierului, AIT-ul al canalului viu)."""
+	"""iServiceInformation of the played channel -> AIT state: {"pid": sAITPID, "version", "applications"}. Read AIT is
+	taken only when on the PID from the current PMT (in timeshift PMT belongs to the file, AIT to the live channel)."""
 	rez = {"pid": -1, "versiune": -1, "aplicatii": []}
 	if info is None or info_const is None:
 		return rez
@@ -253,7 +253,7 @@ def din_info(info, info_const):
 	return rez
 
 
-# ---------------------------------------------------------------- alegerea si adresa
+# ---------------------------------------------------------------- selection and address
 
 def transporturi(a, protocol):
 	return [t for t in (a or {}).get("transporturi") or () if t.get("protocol") == protocol]
@@ -264,10 +264,10 @@ def numai_carusel(a):
 
 
 def normalizeaza_adresa(adresa):
-	"""O adresa din AIT citita ca de un navigator (WHATWG URL, schemele http si https): spatiile si caracterele de
-	control de la capete scoase, tab, CR si LF scoase de oriunde, iar dupa "http:" sau "https:" orice sir de "/" sau
-	"\\" devine "//" (unele posturi scriu "http:/gazda/..." cu o singura bara, iar navigatorul o deschide). Schema se
-	scrie cu litere mici. Altceva (dvb://, o cale relativa) ramane cum e."""
+	"""An address from AIT read as by a navigator (WHATWG URL, http and https schemes): spaces and control characters at
+	the ends removed, tab, CR and LF removed from anywhere, and after "http:" or "https:" any string of "/" or "\\" becomes
+	"//" (some stations write "http:/gazda/..." with a single slash, and the navigator opens it). The scheme is written
+	in lowercase. Anything else (dvb://, a relative path) remains as is."""
 	if not isinstance(adresa, str) or not adresa:
 		return adresa
 	u = re.sub(r"[\t\r\n]", u"", adresa).strip(u"".join(chr(i) for i in range(0x21)))
@@ -278,7 +278,7 @@ def normalizeaza_adresa(adresa):
 
 
 def adresa_baza(a):
-	"""Prima adresa a primului transport HTTP (in ordinea etichetelor), normalizata ca de navigator, sau ""."""
+	"""First address of the first HTTP transport (in order of labels), browser-normalized, or ""."""
 	for t in transporturi(a, PROTOCOL_HTTP):
 		if t.get("adrese"):
 			return normalizeaza_adresa(t["adrese"][0])
@@ -286,9 +286,9 @@ def adresa_baza(a):
 
 
 def url_complet(a):
-	"""Adresa de pornire a unei aplicatii prin HTTP: URL_base urmat de calea initiala, lipite asa cum sunt (ETSI TS 102
-	809 cap. 5.3.6), sau "" fara transport HTTP. O cale care e deja o adresa intreaga ramane cum e. Baza (si o cale
-	intreaga) se citesc ca in navigator (normalizeaza_adresa): "http:/gazda/" e "http://gazda/"."""
+	"""Startup address of an application via HTTP: URL_base followed by the initial path, glued as they are (ETSI TS 102 809
+	chap. 5.3.6), or "" without HTTP transport. A path that is already a full address remains as is. The base (and a
+	full path) are read as in the navigator (normalizeaza_adresa): "http:/gazda/" is "http://host/"."""
 	baza = adresa_baza(a)
 	if not baza:
 		return u""
@@ -301,7 +301,7 @@ def url_complet(a):
 
 
 def versiune_ceruta(a):
-	"""Cea mai mare versiune (major, minor, micro) din profilele aplicatiei, sau None fara application_descriptor."""
+	"""Highest version (major, minor, micro) from application profiles, or None without application_descriptor."""
 	v = [tuple(p[1:4]) for p in (a or {}).get("profile") or () if len(p) >= 4]
 	return max(v) if v else None
 
@@ -311,8 +311,8 @@ def de_pornit(aplicatii):
 
 
 def aplicatie_rosu(aplicatii):
-	"""Aplicatia care porneste la ROSU: AUTOSTART cu prioritatea cea mai mare, altfel PRESENT cu prioritatea cea mai
-	mare; la egalitate, prima din AIT. None cand nu e niciuna."""
+	"""Application starting on RED: AUTOSTART with the highest priority, otherwise PRESENT with the highest priority;
+	on a tie, the first one in AIT. None when there is none."""
 	for cod in (COD_AUTOSTART, COD_PRESENT):
 		alese = [a for a in aplicatii or () if a.get("cod") == cod]
 		if alese:
@@ -322,8 +322,8 @@ def aplicatie_rosu(aplicatii):
 
 
 def rezumat(stare, versiune_maxima=VERSIUNE_SUSTINUTA):
-	"""Starea AIT a canalului -> {"are_hbbtv": True / False / None, "pid", "versiune", "aplicatii", "aleasa",
-	"autostart", "url", "numai_carusel", "versiune_ceruta", "sustinuta"}."""
+	"""AIT state of the channel -> {"are_hbbtv": True / False / None, "pid", "version", "applications", "chosen",
+	"autostart", "url", "numai_carusel", "versiune_ceruta", "supported"}."""
 	st = stare or {}
 	pid, versiune = _int(st.get("pid")), _int(st.get("versiune"))
 	aplicatii = st.get("aplicatii") or []
@@ -342,10 +342,10 @@ def rezumat(stare, versiune_maxima=VERSIUNE_SUSTINUTA):
 
 
 def agent_hbbtv(producator, model, versiune, capabilitati="", placa="", familie=""):
-	"""Partea HbbTV adaugata la User-Agent-ul navigatorului: versiunea declarata e VERSIUNE_SUSTINUTA (HbbTV 1.5),
-	fara capabilitati (+DRM, +PVR, +DL nu sunt in imagine), versiunea placii si campul rezervat goale. Campurile
-	pastreaza numai litere, cifre, spatiu si . _ + - (fara ; si paranteze, care ar strica antetul).
-	Cu `familie`, forma cu familia (AGENT_SABLON_FAMILIE)."""
+	"""Part HbbTV added to the navigator's User-Agent: declared version is VERSIUNE_SUSTINUTA (HbbTV 1.5), without
+	capabilities (+DRM, +PVR, +DL are not in the image), board version and reserved field empty. Fields keep only
+	letters, digits, space and . _ + - (without ; and parentheses, which would break the header). With
+	`familie`, form with family (AGENT_SABLON_FAMILIE)."""
 	def curat(text, implicit):
 		t = re.sub(r"[^A-Za-z0-9 ._+-]", "", str(text or ""))
 		return " ".join(t.split())[:40] or implicit
@@ -358,17 +358,17 @@ def agent_hbbtv(producator, model, versiune, capabilitati="", placa="", familie=
 
 
 def arata_semn(info, info_const, config=None):
-	"""Semnul rosu din bara (HdsInfo HbbtvRosu): AIT-ul citit pe canalul redat are o aplicatie de pornit la ROSU
-	(si numai prin carusel: ROSU spune atunci ca nu merge inca) si setarea semnului e pornita."""
+	"""Red sign in the bar (HdsInfo HbbtvRosu): the AIT read on the played channel has an application to start on RED
+	(and via carousel only: RED then says it does not work yet) and the sign setting is enabled."""
 	if not hbbtv_pornit(config) or not semn_rosu_pornit(config):
 		return False
 	return rezumat(din_info(info, info_const))["are_hbbtv"] is True
 
 
-# ---------------------------------------------------------------- baza canalelor
+# ---------------------------------------------------------------- channel database
 
 def hb_din_stare(stare):
-	"""1 cand AIT-ul citit are o aplicatie de pornit, 0 cand PMT-ul nu are AIT HbbTV, altfel None (nu se scrie)."""
+	"""1 when the read AIT has an application to start, 0 when the PMT has no HbbTV AIT, otherwise None (not written)."""
 	st = stare or {}
 	pid, versiune = _int(st.get("pid")), _int(st.get("versiune"))
 	if pid == 0:
@@ -383,13 +383,13 @@ def _transport(a):
 
 
 def _json(valoare):
-	# forma in care o scrie baza (HdsBazaCanale._json): marimea listei se masoara asa
+	# format in which the database writes it (HdsBazaCanale._json): list size is measured like this
 	return json.dumps(valoare, separators=(",", ":"), ensure_ascii=True)
 
 
 def aplicatie_baza(a):
-	"""O aplicatie din lista grupei ap: [cod, organisation_id, application_id, transport, adresa completa de pornire,
-	lungimea ei cand e taiata la MAX_URL_BAZA (0 = intreaga), numele]. Adresa e url_complet ("" fara transport HTTP)."""
+	"""An application from the ap group list: [code, organisation_id, application_id, transport, full startup address,
+	its length when cut at MAX_URL_BAZA (0 = full), name]. Address is url_complet ("" without HTTP transport)."""
 	adresa = url_complet(a)
 	lungime = 0
 	if len(adresa) > MAX_URL_BAZA:
@@ -399,9 +399,9 @@ def aplicatie_baza(a):
 
 
 def lista_baza(aplicatii):
-	"""Aplicatiile de pornit (AUTOSTART si PRESENT) pentru grupa ap: cea de la ROSU intai, apoi celelalte in ordinea din
-	AIT; cel mult MAX_APLICATII_BAZA, iar lista scrisa (_json) cel mult MAX_LISTA_BAZA octeti, taiata de la coada. Prima
-	intra mereu (o aplicatie are cel mult ~700 de octeti)."""
+	"""Applications to start (AUTOSTART and PRESENT) for the ap group: the one from RED first, then the others in the order from
+	AIT; at most MAX_APLICATII_BAZA, and the written list (_json) at most MAX_LISTA_BAZA bytes, cut from the tail. The first
+	always enters (an application has at most ~700 bytes)."""
 	rosu = aplicatie_rosu(aplicatii)
 	if rosu is None:
 		return []
@@ -415,8 +415,8 @@ def lista_baza(aplicatii):
 
 
 def grupa_ap(stare):
-	"""Grupa "ap" a bazei (Components/HdsBazaCanale.py), sau None cat AIT-ul nu s-a citit. Cu aplicatii de pornit are
-	si lista aplicatiilor (lista_baza) pe pozitia 6; pozitiile 0-5 raman ca inainte."""
+	"""Group "ap" of the base (Components/HdsBazaCanale.py), or None while AIT has not been read. With applications to start it also
+	has the list of applications (lista_baza) at position 6; positions 0-5 remain as before."""
 	st = stare or {}
 	pid, versiune = _int(st.get("pid")), _int(st.get("versiune"))
 	if pid == 0:
@@ -437,7 +437,7 @@ def grupa_ap(stare):
 
 
 def grupe_baza(stare):
-	"""{"hb": .., "ap": ..} numai cu ce se stie (pentru HdsBazaCanale.actualizeaza)."""
+	"""{"hb": .., "ap": ..} only with what is known (for HdsBazaCanale.update)."""
 	grupe = {}
 	hb = hb_din_stare(stare)
 	if hb is not None:
@@ -448,12 +448,12 @@ def grupe_baza(stare):
 	return grupe
 
 
-# ---------------------------------------------------------------- canalul redat
+# ---------------------------------------------------------------- played channel
 
 class Urmaritor(object):
-	"""Starea AIT a canalului redat, tinuta la zi din evenimentele lui (eveniment(ev)): evStart / evEnd o golesc,
-	evUpdatedInfo si evHBBTVInfo o recitesc (dupa CITIRE_MS, o singura data pentru mai multe evenimente apropiate).
-	pe_nav=True: se pune singur in nav.event. asculta(f): f(stare) la fiecare schimbare, pe firul enigma2."""
+	"""AIT state of the played channel, kept up to date from its events (event(ev)): evStart / evEnd clear
+	it, evUpdatedInfo and evHBBTVInfo reread it (after CITIRE_MS, a single time for multiple close events).
+	pe_nav=True: puts itself in nav.event. listen(f): f(state) at every change, on thread enigma2."""
 
 	def __init__(self, nav, evenimente=None, info_const=None, fabrica_ceas=None, pe_nav=True):
 		if evenimente is None:
@@ -482,7 +482,7 @@ class Urmaritor(object):
 		return {"ref": ref, "pid": -1, "versiune": -1, "aplicatii": []}
 
 	def eveniment(self, ev):
-		# chemat din C++ (Navigation.dispatchEvent, fara try) sau din ascultatorul culegerii: nicio exceptie nu iese
+		# called from C++ (Navigation.dispatchEvent, without try) or from the collection listener: no exception escapes
 		try:
 			if ev in self._ev_gol:
 				self.ceas.stop()
@@ -492,11 +492,15 @@ class Urmaritor(object):
 		except Exception as e:
 			_jurnal("eveniment %s: %s" % (ev, e))
 
+	def clearAIT(self):
+		self.ceas.stop()
+		self._pune(self._gol())
+
 	def _citeste(self):
 		try:
 			self.citiri += 1
 			if not hbbtv_pornit():
-				# HbbTV oprit din setari (sau modul sigur): nicio citire, nicio aplicatie, nimic in jurnal
+				# HbbTV disabled from settings (or safe mode): no reading, no application, nothing in log
 				self._pune(self._gol())
 				return
 			ref = self.nav.getCurrentlyPlayingServiceReference()
@@ -554,13 +558,13 @@ _URMARITOR = []
 
 
 def porneste(session, pe_nav=True):
-	"""O singura data: urmaritorul canalului redat (Components/HdsCulegereCanale.porneste il cere cu pe_nav=False si
-	ii da evenimentele). -> urmaritorul."""
+	"""A single time: tracker of the played channel (Components/HdsCulegereCanale.starts requests it with pe_nav=False
+	and gives it the events). -> tracker."""
 	if not _URMARITOR:
 		_URMARITOR.append(Urmaritor(session.nav, pe_nav=pe_nav))
 	return _URMARITOR[0]
 
 
 def urmaritor():
-	"""Urmaritorul pornit, sau None."""
+	"""Tracker started, or None."""
 	return _URMARITOR[0] if _URMARITOR else None

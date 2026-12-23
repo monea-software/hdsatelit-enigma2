@@ -1,57 +1,52 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Stratul de compatibilitate al modulului enigma pentru pluginurile scrise pentru interfata comuna enigma2.
+"""Compatibility layer of the enigma module for plugins written for the common enigma2 interface.
 
-Se cheama o singura data, din coada lui enigma.py (o pune acolo enigma_py_patcher.py la constructie):
-aplica(globals() ale modulului enigma). Reguli:
-- pune numai nume care LIPSESC; nimic din ce exporta deja C++-ul nu se inlocuieste;
-- pune numai ce spune adevarul pe receptorul nostru. Numele pe care pluginurile le cauta ca sa afle daca imaginea
-  stie ceva (loadSVG = desen SVG, setAnimation_* = animatiile ferestrelor) NU se pun: un plugin le-ar crede si s-ar
-  strica (YouTube ar cere temele SVG);
-- nu importa enigma (enigma.py e inca la jumatate cand se cheama); primeste globals() ale lui.
-Ce pune (de ce, cine il cere):
-- eAVControl (getInstance; getResolutionX/Y, getAspect, getFrameRate, getProgressive, getVideoMode din /proc, restul
-  trimis lui eAVSwitch): pluginurile IPTV (XKlass, XStreamity) si altele il cer cand nu gasesc eAVSwitch;
-- getE2Rev (versiunea), getPeerStreamingBoxes (lista goala: nu cautam alte receptoare in retea): interfata web straina, Partnerbox
-  le importa la pornire si fara ele nu pornesc deloc;
+Called once, from enigma.py queue (placed there by enigma_py_patcher.py at build time):
+apply(module globals of enigma). Rules:
+- add only names that are MISSING; nothing already exported by C++ is replaced;
+- add only what is true on our receiver. Names that plugins look for to find out if the image knows something
+  (loadSVG = SVG drawing, setAnimation_* = window animations) are NOT added: a plugin would believe them and break
+  (YouTube would request SVG themes);
+- do not import enigma (enigma.py is still halfway through when called); receive its globals(). What
+it adds (why, who requests it):
+- eAVControl (getInstance; getResolutionX/Y, getAspect, getFrameRate, getProgressive, getVideoMode from /proc, the rest
+  sent to eAVSwitch): IPTV plugins (XKlass, XStreamity) and others request it when they don't find eAVSwitch;
+- getE2Rev (version), getPeerStreamingBoxes (empty list: we don't look for other receivers on the network): foreign web interface, Partnerbox imports
+  them at startup and without them they don't start at all;
 - eListbox.goTop/goBottom/goLineUp/goLineDown/goPageUp/goPageDown/goLeft/goRight/goPageLeft/goPageRight/goFirst/goLast,
-  numele noi ale directiilor (moveBottom, movePageUp...) si getCurrentPage: listele pluginurilor noi;
-- pNavigation.isRealRecording... (felurile inregistrarilor, ca numere), evenimentele iPlayableService /
-  iRecordableService pe care receptorul nostru nu le trimite (numere care nu se intalnesc niciodata: pluginul care le
-  asculta nu mai cade la deschidere, iar evenimentul nu vine, ca pana acum);
-- eDVBDB.setLoadUnlinkedUserbouquets si saveIptvServicelist (fara efect: listele noastre nu au aceste parti);
-- RT_HALIGN_BIDI (= alinierea implicita);
-- eStreamServer (0.7.8: getInstance; getConnectedClients, stopStreamClient, stopStream): serverul de flux de pe portul
-  8001 al imaginii e scris in Python (Hds/DabT2/server8001.py), nu in C++, deci numele lipsea. Il cer temele straine
-  (convertorul ClientsStreaming, pictograma "stream" din addon-ul ServiceInfoBar), pluginurile si cateva module ale
-  noastre. Lista are numai clientii din retea: releele receptorului (Stream Relay pentru televizor, DAB+, DVB-T2) sunt
-  felul in care televizorul reda acele canale, nu clienti (OE-Alliance le numara si pe ele, de pe 127.0.0.1). La coada,
-  telefoanele cu un canal transcodat pe 8002 (Vu+ cu codor), cu semnul 1 al codorului, ca la OE-Alliance.
-- iPlayableServicePtr.setQpipMode(value, audio) (05.12.2026, QPP0512A): pluginurile de sunet extern peste canalul de
-  satelit (Alkuds/IPAudioPlus, IPAudio) elibereaza sunetul serviciului redat cu setQpipMode(False, False) si il iau inapoi
-  cu setQpipMode(False, True); fara metoda refuzau sunetul extern („This image could not release satellite audio”).
-  La serviciul DVB merge prin getInfoObject(sHdsServiceAudioOff / sHdsServiceAudioOn) (lib/service/servicedvb.cpp,
-  hdsCedeazaSunetul): decodorul placii fara PID de sunet, audio0 inchis, imaginea si timeshift-ul raman. value (modul
-  QPiP al altor receptoare) nu schimba nimic aici; la celelalte servicii (filme, IPTV) nu face nimic, ca acolo.
+  new direction names (moveBottom, movePageUp...) and getCurrentPage: new plugin lists;
+- pNavigation.isRealRecording... (recording types, as numbers), iPlayableService / iRecordableService
+  events that our receiver does not send (numbers that are never encountered: the plugin listening to them no
+  longer crashes on opening, and the event does not come, as before);
+- eDVBDB.setLoadUnlinkedUserbouquets and saveIptvServicelist (no effect: our lists don't have these parts);
+- RT_HALIGN_BIDI (= default alignment);
+- eStreamServer (0.7.8: getInstance; getConnectedClients, stopStreamClient, stopStream): the stream server on port
+  8001 of the image is written in Python (Hds/DabT2/server8001.py), not in C++, so the name was missing. Foreign
+  themes request it (ClientsStreaming converter, "stream" icon from ServiceInfoBar addon), plugins and some
+  of our modules. The list has only network clients: receiver relays (Stream Relay for TV, DAB+, DVB-T2) are how
+  the TV plays those channels, not clients (OE-Alliance counts them too, from 127.0.0.1). At the end, phones
+  with a transcoded channel on 8002 (Vu+ with encoder), with encoder sign 1, like in OE-Alliance.
+- iPlayableServicePtr.setQpipMode(value, audio) (05.12.2026, QPP0512A): external sound plugins over the satellite channel
+  (Alkuds/IPAudioPlus, IPAudio) release the sound of the played service with setQpipMode(False, False) and take it back with
+  setQpipMode(False, True); without the method they refused external sound ("This image could not release satellite
+  audio"). For DVB service it works via getInfoObject(sHdsServiceAudioOff / sHdsServiceAudioOn) (lib/service/servicedvb.cpp,
+  hdsCedeazaSunetul): board decoder without audio PID, audio0 closed, image and timeshift remain. value (QPiP mode
+  of other receivers) changes nothing here; for other services (movies, IPTV) it does nothing, as there.
 """
 
 _PROC_VMPEG = "/proc/stb/vmpeg/0/"
 _SERVER_FLUX = "Hds.DabT2.server8001"
 
-# RSF1512A (15.12.2026, rapoartele SF8008 "zap lent" si "tasta peste N s"): temele straine (AglareBase.getVideoData, cate
-# un ConditionalShowHide pe fiecare pictograma HDR/4K/HD/SD/1080/720/progresiv) cer eAVControl de zeci de ori la acelasi
-# eveniment al serviciului (evEnd si evStart chiar in zap, evUpdatedInfo, evVideoSizeChanged), iar fiecare cerere citea
-# din nou cinci fisiere /proc/stb/vmpeg/0/* pe firul interfetei (pe HiSilicon, in timpul schimbarii decodorului, citirea
-# asteapta driverul). Din rapoarte: zapDown 1,9 s si 4,8 s pe SF8008 cu Aglare, "firul principal ocupat" in _citeste pe 9
-# modele (sf8008, novaler4kpro, gbquad4kpro...). Acum un fisier se citeste cel mult o data intr-o trimitere de eveniment
-# (Navigation.hdsNumarEveniment) si cel mult o data la VALABIL_S secunde: cererile de la acelasi eveniment primesc aceeasi
-# valoare (decodorul nu se schimba in mijlocul trimiterii), evenimentul urmator (inclusiv cel video) citeste din nou.
-# OE-Alliance (lib/driver/avcontrol.cpp) citeste fisierul la fiecare apel; noi il citim o data pe eveniment.
+# A decoder read can wait for the driver during a channel change. Keep the
+# synchronous per-event cache only for callers outside the GUI event loop.
+_VIDEO_MODE = "/proc/stb/video/videomode"
+_video = None
 VALABIL_S = 0.5
 _cititeVideo = {}
 try:
 	from time import monotonic as _ceas
-except ImportError:  # Python 2: numai probele vechi
+except ImportError:  # Python 2: only old tests
 	from time import time as _ceas
 
 
@@ -63,19 +58,79 @@ def _citeste(cale):
 		return None
 
 
-def _numarEveniment():
-	"""Numarul trimiterii de eveniment curente a serviciului (Navigation._dispatch il creste), sau None inainte de
-	navigatie. Fara import: modulul NavigationInstance e deja incarcat cand temele cer imaginea."""
+def _navigatie():
+	# Do not import NavigationInstance while enigma.py is being initialized.
 	import sys
-	m = sys.modules.get("NavigationInstance")
-	nav = getattr(m, "instance", None) if m is not None else None
-	return getattr(nav, "hdsNumarEveniment", None)
+	return getattr(sys.modules.get("NavigationInstance"), "instance", None)
+
+
+def _serviciu(nav):
+	# A retry or A -> B -> A has a new generation even with an identical reference.
+	return (id(nav), getattr(nav, "hdsGeneratieZap", 0), id(getattr(nav, "currentlyPlayingServiceReference", None)))
+
+
+def _fotografieVideo():
+	# Only plain data crosses the worker boundary. Publish the entire frame together.
+	date = {_PROC_VMPEG + nume: _citeste(_PROC_VMPEG + nume)
+		for nume in ("xres", "yres", "aspect", "framerate", "progressive")}
+	date[_VIDEO_MODE] = _citeste(_VIDEO_MODE)
+	return date
+
+
+class _VideoTema:
+	def __init__(self, fundal):
+		self.lucrator = fundal.Citire(_fotografieVideo, self.publica)
+		self.serviciu = self.eveniment = self.la = None
+		self.date = {}
+
+	def publica(self, date, eroare):
+		nav = _navigatie()
+		if self.serviciu == _serviciu(nav):
+			self.date = date or {}
+			self.la = _ceas()
+			# A size change during a slow read needs a fresh sample even if
+			# the converter will not poll again until the next second.
+			if self.reia:
+				self.cere(getattr(nav, "hdsNumarEveniment", None))
+
+	def cere(self, numar):
+		self.reia = False
+		self.eveniment = numar
+		self.lucrator.cere()
+
+	def citeste(self, cale, nav):
+		serviciu = _serviciu(nav)
+		numar = getattr(nav, "hdsNumarEveniment", None)
+		if self.serviciu != serviciu:
+			# Citire discards the in-flight answer and retains only the latest request.
+			self.serviciu = serviciu
+			self.date = {}
+			self.la = None
+		elif self.lucrator.cerere is not None:
+			if self.eveniment != numar:
+				self.reia = True
+			return self.date.get(cale)
+		elif self.la is not None and self.eveniment == numar and 0 <= _ceas() - self.la < VALABIL_S:
+			return self.date.get(cale)
+		self.cere(numar)
+		return self.date.get(cale)
 
 
 def _citesteVideo(cale):
-	"""_citeste pentru fisierele decodorului cerute de eAVControl: o citire pe trimitere de eveniment si pe VALABIL_S."""
+	global _video
+	import sys
+	nav = _navigatie()
+	fundal = sys.modules.get("Components.HdsDateFundal")
+	if getattr(fundal, "interfataPornita", False):
+		import threading
+		if threading.current_thread() is threading.main_thread():
+			if _video is None:
+				_video = _VideoTema(fundal)
+			return _video.citeste(cale, nav)
+	if cale == _VIDEO_MODE:
+		return _citeste(cale)
 	acum = _ceas()
-	numar = _numarEveniment()
+	numar = (getattr(nav, "hdsNumarEveniment", None), _serviciu(nav))
 	tinut = _cititeVideo.get(cale)
 	if tinut is not None and tinut[1] == numar and 0 <= acum - tinut[0] < VALABIL_S:
 		return tinut[2]
@@ -84,8 +139,8 @@ def _citesteVideo(cale):
 	return text
 
 
-def _int(cale, baza, implicit, citeste=None):
-	text = (citeste or _citeste)(cale)
+def _int(cale, baza, implicit):
+	text = _citesteVideo(cale)
 	if not text:
 		return implicit
 	try:
@@ -98,7 +153,7 @@ def _faAVControl(g):
 	eAVSwitch = g.get("eAVSwitch")
 
 	class eAVControl(object):
-		"""Ce citesc pluginurile despre imaginea de acum, din /proc ca decodorul; restul merge la eAVSwitch."""
+		"""Decoder values for skin converters. Forward other requests to eAVSwitch."""
 		_instanta = None
 
 		@classmethod
@@ -108,23 +163,22 @@ def _faAVControl(g):
 			return cls._instanta
 
 		def getResolutionX(self, defaultVal=0, flags=0):
-			return _int(_PROC_VMPEG + "xres", 16, defaultVal, _citesteVideo)
+			return _int(_PROC_VMPEG + "xres", 16, defaultVal)
 
 		def getResolutionY(self, defaultVal=0, flags=0):
-			return _int(_PROC_VMPEG + "yres", 16, defaultVal, _citesteVideo)
+			return _int(_PROC_VMPEG + "yres", 16, defaultVal)
 
 		def getAspect(self, defaultVal=0, flags=0):
-			return _int(_PROC_VMPEG + "aspect", 16, defaultVal, _citesteVideo)
+			return _int(_PROC_VMPEG + "aspect", 16, defaultVal)
 
 		def getFrameRate(self, defaultVal=50000, flags=0):
-			return _int(_PROC_VMPEG + "framerate", 10, defaultVal, _citesteVideo)
+			return _int(_PROC_VMPEG + "framerate", 10, defaultVal)
 
 		def getProgressive(self, flags=0):
-			return bool(_int(_PROC_VMPEG + "progressive", 16, 0, _citesteVideo))
+			return bool(_int(_PROC_VMPEG + "progressive", 16, 0))
 
 		def getVideoMode(self, defaultVal="", flags=0):
-			# modul iesirii il scrie chiar imaginea (rezolutia automata): citit pe loc, ca inainte
-			return _citeste("/proc/stb/video/videomode") or defaultVal
+			return _citesteVideo(_VIDEO_MODE) or defaultVal
 
 		def __getattr__(self, nume):
 			if nume.startswith("_") or eAVSwitch is None:
@@ -135,8 +189,8 @@ def _faAVControl(g):
 
 
 def _serverFlux():
-	"""Modulul serverului de flux, numai daca l-a incarcat deja imaginea (fara import: enigma.py e inca la jumatate cand
-	se pune stratul, iar un plugin care cheama mai devreme primeste lista goala, ca la un server fara clienti)."""
+	"""Stream server module, only if the image has already loaded it (no import: enigma.py is still halfway through when
+	the layer is applied, and a plugin calling earlier receives an empty list, like a server without clients)."""
 	import sys
 	return sys.modules.get(_SERVER_FLUX)
 
@@ -147,7 +201,7 @@ _TRANSCODARE = "Plugins.Extensions.HdsWebControl.flux_transcodare_web"
 
 
 def _adresaHex(text):
-	"""Adresa din /proc/net/tcp (cuvinte de 32 de biti in ordinea masinii, little-endian pe receptoare) ca text."""
+	"""Address from /proc/net/tcp (32-bit words in machine order, little-endian on receivers) as text."""
 	import socket
 	b = bytes.fromhex(text)
 	b = b"".join(b[i:i + 4][::-1] for i in range(0, len(b), 4))
@@ -157,10 +211,10 @@ def _adresaHex(text):
 
 
 def _clientiTranscodare():
-	"""[(adresa, referinta, 1)] pentru telefoanele care primesc un canal transcodat pe 8002 (transtreamproxy, Vu+ cu
-	codor; legaturile stabilite din /proc/net/tcp si tcp6, fara cele de pe receptor). Referinta e a sesiunii de
-	transcodare (HdsWebControl/flux_transcodare_web.py) cand e una singura, altfel goala. 1 = cu codorul, ca la OE-Alliance.
-	Ca acestea sa se numere ca inainte in HdsCommon.stream_clients (care le citea din /proc cat lipsea eStreamServer)."""
+	"""[(address, reference, 1)] for phones receiving a transcoded channel on 8002 (transtreamproxy, Vu+ with encoder;
+	established connections from /proc/net/tcp and tcp6, without those on the receiver). Reference is the transcoding
+	session (HdsWebControl/flux_transcodare_web.py) when there is only one, otherwise empty. 1 = with encoder, like in OE-Alliance. So
+	that these are counted as before in HdsCommon.stream_clients (which read them from /proc while eStreamServer was missing)."""
 	import sys
 	m = sys.modules.get(_TRANSCODARE)
 	sesiuni = list(getattr(m, "_SESIUNI", None) or []) if m is not None else []
@@ -194,8 +248,8 @@ def _clientiTranscodare():
 
 def _faStreamServer():
 	class eStreamServer(object):
-		"""Ca eStreamServer din OE-Alliance, peste serverul Python de pe 8001 (Hds/DabT2/server8001.py). Se cheama din
-		firul enigma2, ca acolo."""
+		"""Like eStreamServer from OE-Alliance, over the Python server on 8001 (Hds/DabT2/server8001.py). Called from
+		enigma2 thread, like there."""
 		_instanta = None
 
 		@classmethod
@@ -205,8 +259,8 @@ def _faStreamServer():
 			return cls._instanta
 
 		def getConnectedClients(self):
-			"""[(adresa, referinta, 0)] pentru fiecare client din retea al serverului 8001 (0 = fara transcodare), apoi
-			[(adresa, referinta, 1)] pentru telefoanele cu canal transcodat pe 8002."""
+			"""[(address, reference, 0)] for each network client of the 8001 server (0 = no transcoding), then
+			[(address, reference, 1)] for phones with transcoded channel on 8002."""
 			m = _serverFlux()
 			try:
 				rez = list(m.clienti_din_retea()) if m is not None else []
@@ -226,7 +280,7 @@ def _faStreamServer():
 				return False
 
 		def stopStream(self):
-			"""Opreste primul client (ca la OE-Alliance), nu pe toti."""
+			"""Stop the first client (like in OE-Alliance), not all of them."""
 			m = _serverFlux()
 			try:
 				if m is not None:
@@ -238,7 +292,7 @@ def _faStreamServer():
 
 
 def _listbox(eListbox):
-	"""Numele noi ale directiilor, puse pe cele pe care le avem (lista noastra e verticala: stanga/dreapta = cate un rand)."""
+	"""New direction names, placed on the ones we have (our list is vertical: left/right = one row each)."""
 	directii = {
 		"moveBottom": "moveEnd", "moveFirst": "moveTop", "moveLast": "moveEnd",
 		"movePageUp": "pageUp", "movePageDown": "pageDown",
@@ -265,15 +319,15 @@ def _listbox(eListbox):
 
 
 def _faSetQpipMode(iServiceInformation):
-	"""setQpipMode(value, audio=True) pentru iPlayableServicePtr; None cand nucleul n-are comenzile (nu se pune)."""
+	"""setQpipMode(value, audio=True) for iPlayableServicePtr; None when the kernel lacks the commands (not added)."""
 	oprit = getattr(iServiceInformation, "sHdsServiceAudioOff", None)
 	pornit = getattr(iServiceInformation, "sHdsServiceAudioOn", None)
 	if oprit is None or pornit is None:
 		return None
 
 	def setQpipMode(self, value=False, audio=True):
-		"""Sunetul serviciului redat: audio=False il da altui program (decodorul placii fara PID de sunet, imaginea ramane),
-		audio=True il ia inapoi, pe pista de dinainte. value nu schimba nimic. Intoarce None, ca in interfata comuna."""
+		"""Played service sound: audio=False gives it to another program (board decoder without audio PID, image remains),
+		audio=True takes it back, on the previous track. value changes nothing. Returns None, as in the common interface."""
 		info = self.info()
 		if info is not None:
 			info.getInfoObject(pornit if audio else oprit)
@@ -281,16 +335,16 @@ def _faSetQpipMode(iServiceInformation):
 	return setQpipMode
 
 
-# felurile inregistrarilor, cu aceleasi numere ca in interfata comuna (biti)
+# recording types, with the same numbers as in the common interface (bits)
 _FELURI_INREGISTRARE = (
 	("isRealRecording", 0x01), ("isStreaming", 0x02), ("isPseudoRecording", 0x04), ("isUnknownRecording", 0x08),
 	("isFromTimer", 0x10), ("isFromInstantRecording", 0x20), ("isFromEPGrefresh", 0x40),
 	("isFromSpecialJumpFastZap", 0x80), ("isAnyRecording", 0xFF),
 )
 
-# evenimentele pe care receptorul nostru nu le trimite; primesc numere negative, care nu vin niciodata
+# events that our receiver does not send; receive negative numbers, which never come
 _EVENIMENTE = {
-	# evNewProgramInfo: din 0.7.5 in nucleu (lib/service/iservice.h); ramane aici pentru nucleele mai vechi
+	# evNewProgramInfo: from 0.7.5 in kernel (lib/service/iservice.h); remains here for older kernels
 	"iPlayableService": ("evNewProgramInfo", "evGstreamerPlayStarted", "evFccFailed", "evUpdateTags", "evUpdateIDv3Cover",
 		"evGstreamerStart", "evResumed", "evStreamError", "evTimeshiftError"),
 	"iRecordableService": ("evTuneStart", "evPvrTuneStart", "evRecordAborted", "evGstRecordEnded", "evPvrEof",
@@ -299,7 +353,7 @@ _EVENIMENTE = {
 
 
 def aplica(g):
-	"""Pune in g (globals() ale lui enigma) numele care lipsesc. Intoarce lista numelor puse (pentru jurnal si probe)."""
+	"""Put missing names in g (enigma globals). Returns the list of added names (for log and tests)."""
 	puse = []
 
 	def pune(nume, valoare):

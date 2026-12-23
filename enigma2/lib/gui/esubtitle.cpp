@@ -33,9 +33,8 @@
  *    din nou in randuri dupa latimea ecranului; doua randuri se fac cat mai egale.
  *  - Randurile stau stivuite de jos in sus, ultimul la inaltimea aleasa de om (inainte: jumatatea de jos impartita
  *    in benzi egale, cate una pe element, deci doua randuri cadeau departe unul de altul).
- *  - m_visible_region se face cu gRegion(dreptunghi), ca sa aiba si marginile (extends) puse: numai asa invalidate
- *    reface doar locul textului. Cu rects.push_back singur, extends ramane nevalid si se reface tot ecranul
- *    (asa ramane la paginile DVB, ca inainte).
+ *  - m_visible_region is always built from gRegion(rectangle), joined with |= when there are several (DVB pages): the
+ *    bands stay ordered and apart and the extents (extends) are set, so invalidate redraws only that place.
  *  - Viteza: conturul luat punct cu punct din disc, impartirile pe fiecare pixel si ciorna
  *    curatata toata la fiecare rand dadeau, pe un Cortex-A55 (cat receptorul, putin mai rapid), 62 ms pentru doua
  *    randuri si 1,2-1,4 s la 200% cu contur gros, pe firul principal. Acum aceiasi pixeli, octet cu octet, ies din
@@ -69,6 +68,9 @@ int eSubtitleWidget::s_ocr_wait_ms = 500;
    asteapta cel mult o pagina (cu ecranul gol) textul si traducerea ei inainte sa se arate originalul cu semnul, semnul
    si timpul de citire (vezi „coada de afisare”, la sfarsitul fisierului) */
 ePyObject eSubtitleWidget::s_translation_handler;
+ePyObject eSubtitleWidget::s_speech;
+bool eSubtitleWidget::s_hide = false;
+eSubtitleWidget *eSubtitleWidget::s_speaking = nullptr;
 int eSubtitleWidget::s_translation_generation = 0;
 int eSubtitleWidget::s_translation_under = 0;
 int eSubtitleWidget::s_translation_wait_ms = 2000;
@@ -130,6 +132,11 @@ eSubtitleWidget::eSubtitleWidget(eWidget *parent)
 
 eSubtitleWidget::~eSubtitleWidget()
 {
+	if (s_speaking == this)
+	{
+		s_speaking = nullptr;
+		speech({}, -1);
+	}
  if (s_content_widget == this)
   setSubtitleContentHandler(0, ePyObject());
 	s_widgets.remove(this);
@@ -269,7 +276,9 @@ void eSubtitleWidget::setPage(const eDVBSubtitlePage &p)
 		eDebug("disp width %d, disp height %d", p.m_display_size.width(), p.m_display_size.height());
 		eRect r = eRect(it->m_position, it->m_pixmap->size());
 		r.scale(size().width(), p.m_display_size.width(), size().height(), p.m_display_size.height());
-		m_visible_region.rects.push_back(r);
+		/* a union, not rects.push_back: pictures that overlap by a line gave a region with crossed bands, and the
+		   next union with it stopped the interface (LOT2212J, region.cpp ASSERT y1 < y2) */
+		m_visible_region |= gRegion(r);
 	}
 	m_hide_subtitles_timer->start(7500, true);
 	/* OCR: the page goes to Components/HdsOcrSubtitrari.py (or went there when it arrived, prefetchPage); while the
@@ -366,11 +375,30 @@ void eSubtitleWidget::showTranslationSample(const std::string &original, const s
 	m_ocr_generation = 0;
 	m_ocr_timer->stop();
 	m_text_top = false;
+	m_preview = true;
 	setTextElements(elemente);
 }
 
 /* everything off the screen now, the display queue too (servicemp3: a jump in the film, the end; the preview) */
 void eSubtitleWidget::clearPage()
+{
+	if (s_speaking == this)
+	{
+		s_speaking = nullptr;
+		speech({}, -1);
+	}
+	expirePage();
+}
+
+void eSubtitleWidget::showSpoken(const std::string &text)
+{
+	showSample(text);
+	m_preview = false;
+	if (s_speech)
+		s_speaking = this;
+}
+
+void eSubtitleWidget::expirePage()
 {
 	eDebug("subtitle timeout... hide");
 	queueClear();
@@ -387,7 +415,7 @@ void eSubtitleWidget::clearPage()
 
 std::string eSubtitleWidget::getWebText(eWidget *parent)
 {
-	if (!parent || !parent->isVisible()) return std::string();
+	if (s_hide || !parent || !parent->isVisible()) return std::string();
 	for (auto *w : s_widgets)
 	{
 		if ((w->getParent() != parent && w->getParent() != parent->child()) || !w->isVisible() || !w->m_text_ok || w->m_pixmap)
@@ -1575,6 +1603,8 @@ int eSubtitleWidget::event(int event, void *data, void *data2)
 
 		getStyle(style);
 		eWidget::event(event, data, data2);
+		if (s_hide && !m_preview)
+			return 0;
 
 		if (m_pixmap)
 		{
@@ -2057,7 +2087,7 @@ void eSubtitleWidget::showDvbBitmap()
 	{
 		eRect r = eRect(it->m_position, it->m_pixmap->size());
 		r.scale(size().width(), m_dvb_page.m_display_size.width(), size().height(), m_dvb_page.m_display_size.height());
-		m_visible_region.rects.push_back(r);
+		m_visible_region |= gRegion(r);
 	}
 	m_dvb_page_ok = 1;
 	invalidate(m_visible_region);
@@ -2279,6 +2309,58 @@ static const int COADA_MINIM_MS = 1000;
 static const int COADA_PRELUNGIRE_MS = 2000;
 static const unsigned int COADA_MAX = 32;
 
+void eSubtitleWidget::setSpeechHandler(ePyObject handler, int hide)
+{
+	ePyObject next;
+	if (handler && PyCallable_Check(handler))
+	{
+		next = handler;
+		Py_INCREF(next);
+	}
+	if (s_speech)
+		Py_DECREF(s_speech);
+	s_speech = next;
+	if (!s_speech)
+		s_speaking = nullptr;
+	s_hide = hide != 0;
+	for (auto *w : s_widgets)
+		w->invalidate(w->m_visible_region);
+}
+
+// -1 cancels a stale cue, 0 plays at the display event, 1 warms the cache, 2 prepares a translated film cue.
+void eSubtitleWidget::speech(const std::vector<eTextElement> &elements, int mode)
+{
+	if (!s_speech)
+		return;
+	bool bilingual = false;
+	for (const auto &line : elements)
+		if (line.translated)
+			bilingual = true;
+	std::vector<eTextElement> chosen;
+	for (const auto &line : elements)
+		if (!bilingual || line.translated)
+			chosen.push_back(line);
+	ePyObject lines = translationTexts(chosen);
+	if (!lines)
+		return;
+	ePyObject result = PyObject_CallFunction((PyObject*)s_speech, (char*)"Oi", (PyObject*)lines, mode);
+	Py_DECREF(lines);
+	if (result)
+		Py_DECREF(result);
+	else
+		PyErr_Print();
+}
+
+void eSubtitleWidget::prepareSpeech(const std::string &text)
+{
+	if (!s_speech || text.empty())
+		return;
+	int italic, bold;
+	eTextElement line = {};
+	line.text = faraMarcaje(text, italic, bold);
+	speech({line}, s_translation_handler ? 2 : 1);
+}
+
 void eSubtitleWidget::setTranslationHandler(ePyObject handler)
 {
 	ePyObject nou;
@@ -2415,6 +2497,10 @@ void eSubtitleWidget::showTextPage(const std::vector<eTextElement> &elements, in
 		queueText(elements, kind, m_text_top);
 		return;
 	}
+	m_preview = false;
+	if (s_speech && !elements.empty())
+		s_speaking = this;
+	speech(elements, 0);
 	setTextElements(elements);
 }
 
@@ -2735,6 +2821,7 @@ bool eSubtitleWidget::queueTranslated(eQueuedPage &q, ePyObject texts, long long
 	else
 		q.shown = traduse;
 	q.ready_at = now;
+	speech(traduse, 1);
 	q.min_ms = readingTime(q.shown);
 	return true;
 }
@@ -2882,7 +2969,7 @@ void eSubtitleWidget::queueShow(const eQueuedPage &q)
 		{
 			eRect r = eRect(it->m_position, it->m_pixmap->size());
 			r.scale(size().width(), m_dvb_page.m_display_size.width(), size().height(), m_dvb_page.m_display_size.height());
-			m_visible_region.rects.push_back(r);
+			m_visible_region |= gRegion(r);
 		}
 		m_dvb_page_ok = 1;
 		invalidate(m_visible_region);
@@ -2890,6 +2977,10 @@ void eSubtitleWidget::queueShow(const eQueuedPage &q)
 	}
 	m_dvb_page_ok = 0;
 	m_text_top = q.top;
+	m_preview = false;
+	if (s_speech && !q.shown.empty())
+		s_speaking = this;
+	speech(q.shown, 0);
 	setTextElements(q.shown);
 }
 
@@ -2898,7 +2989,7 @@ void eSubtitleWidget::hideTimeout()
 {
 	if (m_queue.empty())
 	{
-		clearPage();
+		expirePage();
 		return;
 	}
 	queueEnd(false, s_clock());
@@ -2911,7 +3002,7 @@ void eSubtitleWidget::endPage()
 {
 	if (m_queue.empty())
 	{
-		clearPage();
+		expirePage();
 		return;
 	}
 	m_hide_subtitles_timer->stop();
@@ -3013,7 +3104,7 @@ void eSubtitleWidget::queueAdvance()
    foloseste la afisare, din memoria traducerilor) */
 void eSubtitleWidget::prefetchText(const eDVBTeletextSubtitlePage &p, int delay_ms)
 {
-	if (!s_translation_handler || p.m_elements.empty())
+	if ((!s_translation_handler && !s_speech) || p.m_elements.empty())
 		return;
 	std::vector<eTextElement> elemente;
 	for (unsigned int i = 0; i < p.m_elements.size(); ++i)
@@ -3023,6 +3114,11 @@ void eSubtitleWidget::prefetchText(const eDVBTeletextSubtitlePage &p, int delay_
 		e.face = Subtitle_TTX;
 		e.have_color = 0;
 		elemente.push_back(e);
+	}
+	if (!s_translation_handler)
+	{
+		speech(elemente, 1);
+		return;
 	}
 	ePyObject texte = translationTexts(elemente);
 	if (!texte)

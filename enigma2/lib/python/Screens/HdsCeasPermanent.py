@@ -70,7 +70,7 @@ class LegaturaCeas(object):
 			if element is not None:
 				element.addNotifier(self.actualizeaza, initial_call=False)
 				self.pozitii.append(element)
-		# BTS1212H AS673 (unit NEU1212A): formatul de 12 ore schimba latimea ceasului: se reface ecranul
+		# BTS1212H AS673 (unit NEU1212A): 12-hour format changes clock width: screen is redrawn.
 		ora_12 = getattr(getattr(config, "hds_time", None), "ora_12", None)
 		if ora_12 is not None:
 			ora_12.addNotifier(self.actualizeaza, initial_call=False)
@@ -119,7 +119,7 @@ class LegaturaCeas(object):
 
 
 class HdsCeasPozitie(Screen):
-	"""Previzualizare peste TV. Numai Verde/OK scrie pozitia; EXIT renunta."""
+	"""Preview over live TV. Only Green or OK saves the position."""
 
 	def __init__(self, session):
 		size = getDesktop(0).size()
@@ -132,10 +132,10 @@ class HdsCeasPozitie(Screen):
 			'backgroundColor="#30000000" transparent="0" /></screen>') % (
 			width, height, width // 8, height * 3 // 4, width * 3 // 4, height // 6, font)
 		Screen.__init__(self, session)
-		self.setTitle(_("Permanent clock while watching TV"))
+		self.setTitle(_("Poziția ceasului pe ecran"))
 		from Components.ActionMap import ActionMap
-		self.ajutor = _("Muți ceasul cu săgețile\nOK sau Verde: salvează  |  EXIT sau Roșu: renunță\nGalben: dreapta sus  |  Albastru: ascunde ajutorul")
-		self["ajutor"] = Label(self.ajutor)
+		ajutor = _("Muți ceasul cu săgețile\nOK sau Verde: salvează  |  EXIT sau Roșu: renunță\nGalben: dreapta sus  |  Albastru: ascunde ajutorul")
+		self["ajutor"] = Label(ajutor)
 		self.x = config.usage.hds_ceas_x.value
 		self.y = config.usage.hds_ceas_y.value
 		self.preview = None
@@ -180,7 +180,8 @@ class HdsCeasPozitie(Screen):
 		self.arata()
 
 	def ajutorComuta(self):
-		self["ajutor"].setText("" if self["ajutor"].getText() else self.ajutor)
+		ajutor = self["ajutor"]
+		ajutor.visible = not ajutor.visible
 
 	def salveaza(self):
 		if self._inchis:

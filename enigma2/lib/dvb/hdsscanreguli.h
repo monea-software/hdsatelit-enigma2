@@ -2,13 +2,13 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsscanreguli.h: regulile cautarii obisnuite care depind de rata de simboluri (purtatoarele inguste, de pilda in banda C
- * din America) si de ce spune driverul dupa prindere. Numai functii pure, fara enigma2, ca sa se probeze singure, pe PC.
- * Folosit de frontend.cpp (prinderea) si scan.cpp (tabelele, unirea a doua intrari, coliziunea TSID/ONID).
+ * hdsscanreguli.h: rules for standard search that depend on symbol rate (narrow carriers, e.g., in C-band in America)
+ * and what the driver says after capture. Pure functions only, no enigma2, so they can test themselves on PC.
+ * Used by frontend.cpp (capture) and scan.cpp (tables, merging two entries, TSID/ONID collision).
  *
- * Unitati: frecventele in kHz, ratele in simboluri pe secunda (ca in eDVBFrontendParametersSatellite), timpii in ms.
+ * Units: frequencies in kHz, rates in symbols per second (as in eDVBFrontendParametersSatellite), times in ms.
  *
- * Scris de la zero pentru imaginea HD Satelit.
+ * Written from scratch for the HD Satelit image.
  */
 
 #ifndef __lib_dvb_hdsscanreguli_h
@@ -18,13 +18,13 @@ namespace hdsscanreguli
 {
 
 /* ---------------------------------------------------------------------------------------------------------------------
- * Prinderea (frontend.cpp): frecventa citita de la driver dupa prindere, fata de cea ceruta (amandoua frecventa
- * intermediara, in kHz). O prindere "departe" e o purtatoare vecina sau transponderul de dinainte: tabelele ei ar intra in
- * lista sub parametrii celui cerut. Pragul: macar DEPARTE_MIN_KHZ, iar la ratele mari de doua ori rata (in kHz), cat
- * ocupa purtatoarea cu marginile ei; o abatere a convertorului (cativa MHz) ramane mult sub prag.
- * Necunoscuta: driverul nu da citirea (0, eroare) sau o da in afara benzii intermediare a tunerului (BANDA_L_MIN_KHZ ..
- * BANDA_L_MAX_KHZ): in Hz, in MHz sau frecventa de pe satelit (de pilda 3700-4200 MHz in banda C); la fel cand nici cea
- * ceruta nu e in banda (convertor fara frecventa intermediara obisnuita). Atunci nu se hotaraste nimic.
+ * Lock (frontend.cpp): frequency read from driver after lock, versus requested (both intermediate frequency, in
+ * kHz). A "far" lock is a neighbor carrier or the previous transponder: its tables would enter the list under the requested
+ * parameters. Threshold: at least DEPARTE_MIN_KHZ, and for high rates twice the rate (in kHz), as occupied by the
+ * carrier with its edges; a converter drift (a few MHz) remains well below the threshold. Unknown:
+ * driver does not provide reading (0, error) or provides it outside the tuner intermediate band (BANDA_L_MIN_KHZ ..
+ * BANDA_L_MAX_KHZ): in Hz, in MHz, or satellite frequency (e.g., 3700-4200 MHz in C-band); same when the requested
+ * one is not in band (converter without standard intermediate frequency). Then nothing is decided.
  * ------------------------------------------------------------------------------------------------------------------- */
 enum { DEPARTE_MIN_KHZ = 20000, BANDA_L_MIN_KHZ = 900000, BANDA_L_MAX_KHZ = 2200000 };
 enum Prindere { PRINDERE_NECUNOSCUTA = 0, PRINDERE_APROAPE = 1, PRINDERE_DEPARTE = 2 };
@@ -54,10 +54,10 @@ inline const char *textPrindere(int p)
 	return p == PRINDERE_DEPARTE ? "departe" : p == PRINDERE_APROAPE ? "aproape" : "necunoscuta";
 }
 
-/* Hotararea "departe = pierdut" e pornita numai pentru driverele masurate: lista de nume din fisierul de pornire (un nume
-   pe rand, cum il spune driverul in FE_GET_INFO; "*" = toate, numai pentru probe: un driver nemasurat poate da frecventa
-   altfel decat crede regula). Fara fisier sau fara numele driverului: numai jurnalul. continut = textul fisierului
-   (NULL = fisier lipsa), nume = numele driverului. */
+/* The "far = lost" decision is enabled only for measured drivers: list of names from the startup file (one name
+   per line, as the driver says in FE_GET_INFO; "*" = all, only for tests: an unmeasured driver may report
+   frequency differently than the rule thinks). Without file or driver name: log only. content = file text
+   (NULL = missing file), name = driver name. */
 inline bool driverInLista(const char *continut, const char *nume)
 {
 	if (!continut || !nume || !*nume)
@@ -89,12 +89,12 @@ inline bool driverInLista(const char *continut, const char *nume)
 }
 
 /* ---------------------------------------------------------------------------------------------------------------------
- * Pozitia din NIT (scan.cpp): descriptorul de satelit (0x43) al unei intrari, fata de satelitul acordat (amandoua ca in
- * enigma2: 192 = 19,2E, 3550 = 5,0V). Sub 0,5 grade e acelasi satelit (se ia pozitia acordata). NIT-ul retelei acordate
- * (0x40) mai primeste o indreptare, ca pana acum: steagul est/vest gresit (pozitia in oglinda fata de meridianul 0). NIT-ul
- * altor retele (0x41) nu: acolo intrarile chiar descriu alti sateliti, iar perechile in oglinda sunt sateliti adevarati
- * (4,8E si 5,0V, 7,0E si 7,0V); cu indreptarea, transponderele lor ar fi venit pe satelitul acordat. Orice altceva: alt
- * satelit, intrarea se arunca.
+ * Position from NIT (scan.cpp): satellite descriptor (0x43) of an entry, versus tuned satellite (both as in enigma2: 192 =
+ * 19.2E, 3550 = 5.0V). Below 0.5 degrees it is the same satellite (tuned position is taken). The tuned network NIT (0x40)
+ * receives a correction, as before: wrong east/west flag (mirrored position relative to the 0 meridian). Other networks' NIT
+ * (0x41) does not: there, entries actually describe other satellites, and mirrored pairs are real satellites (4.8E and 5.0V,
+ * 7.0E and 7.0V); with the correction, their transponders would have come on the tuned satellite. Anything else: different
+ * satellite, entry is discarded.
  * ------------------------------------------------------------------------------------------------------------------- */
 enum { POZITIE_ALT_SATELIT = 0, POZITIE_ACEEASI = 1, POZITIE_EST_VEST = 2 };
 
@@ -108,9 +108,9 @@ inline int pozitieDinNit(int acordata, int din_nit, bool alta_retea)
 }
 
 /* ---------------------------------------------------------------------------------------------------------------------
- * Tabelele (scan.cpp): la ratele mici fluxul are putini octeti pe secunda, iar emitatorii purtatoarelor inguste repeta
- * PAT-ul si PMT-urile rar; plafonul fix de 4 s le pierdea si transponderul iesea gol. Sub 1 MS/s plafonul se intreita, de
- * la 1 la 4 MS/s se dubleaza; peste 4 MS/s ramane cum era. Rata 0 (necunoscuta, cablu, terestru): neschimbat.
+ * Tables (scan.cpp): at low rates the stream has few bytes per second, and narrow carrier broadcasters repeat PAT and
+ * PMT rarely; the fixed 4s ceiling lost them and the transponder came out empty. Below 1 MS/s the ceiling triples, from
+ * 1 to 4 MS/s it doubles; over 4 MS/s it remains as it was. Rate 0 (unknown, cable, terrestrial): unchanged.
  * ------------------------------------------------------------------------------------------------------------------- */
 inline int factorTabele(long rata_sym)
 {
@@ -129,11 +129,11 @@ inline int timpTabel(int baza_ms, long rata_sym)
 }
 
 /* ---------------------------------------------------------------------------------------------------------------------
- * Unirea a doua intrari de satelit (scan.cpp, sameChannel): pana acum orice doua intrari la sub 4 MHz (frecventa plus
- * diferenta ratelor) erau aceeasi, deci a doua purtatoare ingusta de langa una prinsa nu se mai cauta. Doua purtatoare
- * diferite nu pot sta mai aproape decat cam latimea lor; fereastra de unire e 2/3 din rata mai mica (in kHz), intre
- * FEREASTRA_MIN_KHZ si FEREASTRA_MAX_KHZ. La 6 MS/s si peste ramane 4 MHz, ca inainte. O rata 0 (necunoscuta): 4 MHz.
- * Se aplica numai termenului de frecventa; diferenta ratelor si restul comparatiei raman ale lui calculateDifference.
+ * Merging two satellite entries (scan.cpp, sameChannel): until now any two entries at under 4 MHz (frequency plus rate
+ * difference) were the same, so a second narrow carrier near a locked one was not searched. Two different carriers
+ * cannot be closer than about their width; the merge window is 2/3 of the smaller rate (in kHz), between FEREASTRA_MIN_KHZ
+ * and FEREASTRA_MAX_KHZ. At 6 MS/s and above it remains 4 MHz, as before. A 0 rate (unknown): 4 MHz. Applies only
+ * to the frequency term; the rate difference and the rest of the comparison remain those of calculateDifference.
  * ------------------------------------------------------------------------------------------------------------------- */
 enum { FEREASTRA_MIN_KHZ = 500, FEREASTRA_MAX_KHZ = 4000 };
 
@@ -150,14 +150,14 @@ inline long fereastraUnireKhz(long rata1_sym, long rata2_sym)
 	return f;
 }
 
-/* NIT9 (24.11.2026): rata si frecventa se judeca fiecare cu masura ei. calculateDifference aduna abaterea frecventei (kHz)
-   cu a ratei (simboluri/s), deci 29900 fata de 30000 kS/s (100000) nu iesea niciodata aceeasi intrare, desi e aceeasi
-   purtatoare (pe 13E, 12673 V: lista DVB-S2 30000, NIT-ul altei retele DVB-S 29900). Acum: aceeasi pozitie, polarizare,
-   flux (partea mare a diferentei, de la DIFERENTA_ALTA_INTRARE in sus, ramane a lui calculateDifference), frecventele in
-   fereastra ratei mai mici si ratele la cel mult MARJA_RATA_PROMILE la mie din cea mai mare (macar MARJA_RATA_MIN_SYM, ca
-   pragul vechi, deci purtatoarele inguste nu se unesc mai usor decat inainte; o rata 0 se uneste numai cu 0).
-   27500 fata de 30000 (8 %) raman intrari diferite (variantele vechi au regula lor, hdsAltaVarianta). OE-Alliance: suma
-   sub 2000 pe DVB-S (scan.cpp, offset), deci nici ea nu uneste 29900 cu 30000. */
+/* NIT9 (24.11.2026): rate and frequency are judged each with its own measure. calculateDifference adds frequency deviation (kHz)
+   with rate deviation (symbols/s), so 29900 vs 30000 kS/s (100000) never came out as the same entry, although it is the
+   same carrier (on 13E, 12673 V: DVB-S2 30000 list, NIT of another DVB-S 29900 network). Now: same position, polarization,
+   stream (the large part of the difference, from DIFERENTA_ALTA_INTRARE upwards, remains calculateDifference's), frequencies
+   in the smaller rate window and rates at most MARJA_RATA_PROMILE per thousand of the largest (at least MARJA_RATA_MIN_SYM,
+   like the old threshold, so narrow carriers do not merge easier than before; a 0 rate merges only with 0). 27500
+   vs 30000 (8%) remain different entries (old variants have their own rule, hdsAltaVarianta). OE-Alliance: sum under 2000
+   on DVB-S (scan.cpp, offset), so it doesn't merge 29900 with 30000 either. */
 enum { DIFERENTA_ALTA_INTRARE = 1 << 26, MARJA_RATA_PROMILE = 20, MARJA_RATA_MIN_SYM = 4000 };
 
 inline bool aceeasiRata(long rata1_sym, long rata2_sym)
@@ -169,8 +169,8 @@ inline bool aceeasiRata(long rata1_sym, long rata2_sym)
 	return abatere(rata1_sym, rata2_sym) <= marja;
 }
 
-/* aceeasi intrare de satelit: nimic diferit in afara frecventei si a ratei (diferenta_veche sub DIFERENTA_ALTA_INTRARE),
-   frecventele in fereastra ratei mai mici si ratele in marja */
+/* same satellite entry: nothing different except frequency and rate (diferenta_veche under DIFERENTA_ALTA_INTRARE),
+   frequencies in the smaller rate window and rates in the margin */
 inline bool aceeasiIntrare(int diferenta_veche, long frecventa1_khz, long frecventa2_khz, long rata1_sym, long rata2_sym)
 {
 	if (diferenta_veche < 0 || diferenta_veche >= DIFERENTA_ALTA_INTRARE)
@@ -179,10 +179,10 @@ inline bool aceeasiIntrare(int diferenta_veche, long frecventa1_khz, long frecve
 		aceeasiRata(rata1_sym, rata2_sym);
 }
 
-/* NIT9: parametrii scrisi in lista pentru un transponder prins care a venit NUMAI din NIT-ul altei retele. NIT other
-   descrie transponderele altei retele din auzite (pe 13E: 12673 V DVB-S QPSK 29900, cand reteaua lui proprie, citita chiar
-   pe el, spune DVB-S2 8PSK 30000). Intai descriptorul propriu din NIT-ul actual citit pe acel transponder (aceeasi
-   polarizare, frecventa in fereastra), apoi ce avea lista, apoi (transponder nou) parametrii din NIT other. */
+/* NIT9: parameters written in the list for a captured transponder that came ONLY from another network's NIT. NIT other
+   describes the other network's transponders from hearsay (on 13E: 12673 V DVB-S QPSK 29900, when its own network, read on
+   it, says DVB-S2 8PSK 30000). First the own descriptor from the current NIT read on that transponder (same
+   polarization, frequency in window), then what the list had, then (new transponder) parameters from NIT other. */
 enum { PARAMETRI_DIN_NIT_ALT = 0, PARAMETRI_DIN_NIT_PROPRIU = 1, PARAMETRI_DIN_LISTA = 2 };
 
 inline int parametriPentruNitAlt(bool are_nit_propriu, bool nit_propriu_potrivit, bool in_lista)
@@ -194,21 +194,30 @@ inline int parametriPentruNitAlt(bool are_nit_propriu, bool nit_propriu_potrivit
 	return PARAMETRI_DIN_NIT_ALT;
 }
 
-/* Un acord initial orb poate fi DVB-S Auto, desi NIT actual anunta S2. Parametrii proprii
-   sunt valabili pentru orice origine; rezerva din lista ramane numai pentru NIT other. */
+/* An initial blind tune can be DVB-S Auto, even if current NIT announces S2. Own
+   parameters are valid for any origin; list reserve remains only for NIT other. */
 inline int parametriPentruScanare(bool din_nit_alt, bool are_nit_propriu, bool potrivit, bool in_lista)
 {
 	return parametriPentruNitAlt(are_nit_propriu, potrivit, din_nit_alt && in_lista);
 }
 
+/* APK2112A: the NIT satellite descriptor has two modulation bits (auto, QPSK, 8PSK, 16QAM), so a 16/32APSK carrier can only
+   come as auto or 16QAM. The modulation already known (from the list or from the lock) then stays. Values of
+   eDVBFrontendParametersSatellite::Modulation_*. */
+inline bool pastreazaApsk(bool stiut_s2, int modulatie_stiuta, bool nit_s2, int modulatie_nit)
+{
+	return stiut_s2 && nit_s2 && (modulatie_stiuta == 4 || modulatie_stiuta == 5) &&
+		(modulatie_nit == 0 || modulatie_nit == 3);
+}
+
 /* ---------------------------------------------------------------------------------------------------------------------
- * Coliziunea TSID/ONID (scan.cpp): pe unii sateliti (de pilda 55.6W in banda C) acelasi TSID si ONID stau pe mai multe
- * transpondere. Cu ONID-ul valid namespace-ul n-are frecventa, deci al doilea transponder il suprascria pe primul in
- * lista. Doua transpondere prinse cu acelasi (namespace, TSID, ONID) sunt doua transpondere diferite cand sunt pe
- * polarizari diferite sau mai departe unul de altul decat poate fi aceeasi purtatoare: macar COLIZIUNE_MIN_KHZ si macar
- * rata mai mare (in kHz). Mai aproape e aceeasi purtatoare intrata de doua ori: pe 13E reteaua CANAL+ anunta TSID 11100
- * la 10722,9, 10727 si 10728 (rate 29900-30000); cu un prag fix de 2 MHz, doua dintre ele prinse pe aceeasi purtatoare
- * s-ar fi despartit in doua transpondere cu aceleasi canale.
+ * TSID/ONID collision (scan.cpp): on some satellites (e.g., 55.6W in C-band) the same TSID and ONID reside on multiple
+ * transponders. With valid ONID the namespace has no frequency, so the second transponder overwrote the first in the
+ * list. Two transponders locked with the same (namespace, TSID, ONID) are two different transponders when they are
+ * on different polarizations or further apart than the same carrier can be: at least COLIZIUNE_MIN_KHZ and at least the
+ * higher rate (in kHz). Closer is the same carrier locked twice: on 13E the CANAL+ network announces TSID 11100 at 10722.9,
+ * 10727 and 10728 (rates 29900-30000); with a fixed 2 MHz threshold, two of them locked on the same carrier would
+ * have split into two transponders with the same channels.
  * ------------------------------------------------------------------------------------------------------------------- */
 enum { COLIZIUNE_MIN_KHZ = 2000 };
 
@@ -225,7 +234,7 @@ inline bool transpondereDiferite(long frecventa1_khz, int polarizare1, long rata
 		abatere(frecventa1_khz, frecventa2_khz) > pragColiziuneKhz(rata1_sym, rata2_sym);
 }
 
-/* un transponder deja stiut sub un (namespace, TSID, ONID): in cautarea de acum sau in lista de canale */
+/* a transponder already known under a (namespace, TSID, ONID): in the current search or in the channel list */
 struct Vazut
 {
 	bool exista;
@@ -259,26 +268,26 @@ inline bool diferite(const Vazut &a, const Vazut &b)
 	return transpondereDiferite(a.frecventa, a.polarizare, a.rata, b.frecventa, b.polarizare, b.rata);
 }
 
-/* Aceeasi masura la despartire si la regasirea transponderului din lista: purtatoarele inguste deja despartite
-   la mai putin de 2 MHz trebuie recunoscute si la cautarea urmatoare, in orice ordine. */
+/* Same measure for splitting and finding the transponder from the list: narrow carriers already split at
+   less than 2 MHz must be recognized in the next search as well, in any order. */
 inline bool purtatoareSeparate(const Vazut &a, const Vazut &b)
 {
 	long fereastra = fereastraUnireKhz(a.rata, b.rata);
 	return diferite(a, b) || (fereastra < FEREASTRA_MAX_KHZ && abatere(a.frecventa, b.frecventa) >= fereastra);
 }
 
-/* Transponderul prins (frecventa, polarizare) are ONID valid, deci namespace-ul fara frecventa (ns_orb). Primeste
-   namespace-ul cu frecventa (ns_frecventa) numai la o coliziune adevarata:
-   - in cautarea de acum (ns_orb, TSID, ONID) e deja al altui transponder (diferit dupa transpondereDiferite) cu alt continut
-     in SDT (serviciile, numele); acelasi continut e acelasi flux prins din doua intrari (purtatoarea vecina, polarizarea
-     gresita, acelasi program pe doua fascicule) si ramane unit, ca inainte. La purtatoarele inguste (fereastra de unire sub
-     4 MHz, rate sub 6 MS/s), cu alt continut ajunge ca frecventele sa fie peste fereastra: doua purtatoare de 1 MS/s la
-     1 MHz sunt doua transpondere; la ratele mari ramane pragul de mai sus (un SDT schimbat intre doua citiri ale aceleiasi
-     purtatori nu desparte nimic in Europa);
-   - lista de canale are deja perechea despartita de o cautare de dinainte: (ns_frecventa, TSID, ONID) pentru acest
-     transponder SI (ns_orb, TSID, ONID) la alt transponder.
-   Altfel ramane ns_orb, exact ca inainte: un transponder mutat pe alta frecventa (acelasi TSID si ONID, frecventa veche
-   moarta) isi pastreaza canalele, buchetele si temporizatoarele. */
+/* The captured transponder (frequency, polarization) has valid ONID, so namespace without frequency (ns_orb). It receives
+   the namespace with frequency (ns_frecventa) only at a true collision:
+   - in the current search (ns_orb, TSID, ONID) it already belongs to another transponder (different according to transpondereDiferite)
+     with different content in the SDT (services, name); the same content is the same stream captured from two inputs (neighboring
+     carrier, wrong polarization, the same program on two beams) and remains merged, as before. For narrow carriers (merge window
+     below 4 MHz, rates below 6 MS/s), with different content it happens that the frequencies are above the window: two 1 MS/s
+     carriers at 1 MHz are two transponders; at high rates the above threshold remains (an SDT changed between two reads of the
+     same carrier separates nothing in Europe);
+   - channel list already has the pair split by a previous search: (ns_frecventa, TSID, ONID) for this transponder
+     AND (ns_orb, TSID, ONID) at another transponder.
+   Otherwise it remains ns_orb, exactly as before: a transponder moved to another frequency (same TSID and ONID, old
+   frequency dead) keeps its channels, bouquets, and timers. */
 inline bool namespaceCuFrecventa(Vazut acum, Vazut in_cautare, bool acelasi_continut, Vazut lista_orb,
 	bool lista_are_ns_frecventa)
 {
@@ -291,10 +300,10 @@ inline bool namespaceCuFrecventa(Vazut acum, Vazut in_cautare, bool acelasi_cont
 	return false;
 }
 
-/* La sfarsitul cautarii, intr-un grup de coliziune (cel prins primul are ns_orb, ceilalti ns_frecventa): ns_orb il
-   pastreaza transponderul pe care lista il are deja sub (ns_orb, TSID, ONID), ca bucheturile omului sa arate tot ce
-   aratau, oricare ar fi ordinea cautarii. Intoarce indexul din grup care trebuie sa aiba ns_orb (0 = cel prins primul,
-   neschimbat). Fara intrare in lista sau fara niciun transponder al grupului langa ea: 0. */
+/* At the end of the search, in a collision group (the one locked first has ns_orb, the others ns_frecventa): ns_orb keeps
+   the transponder that the list already has under (ns_orb, TSID, ONID), so that the user's bouquets show everything they
+   showed, regardless of the search order. Returns the index from the group that should have ns_orb (0 = the one locked first,
+   unchanged). Without an entry in the list or without any transponder of the group near it: 0. */
 inline int pastratorNamespace(const Vazut *grup, int n, Vazut lista_orb)
 {
 	if (!lista_orb.exista || n <= 0)

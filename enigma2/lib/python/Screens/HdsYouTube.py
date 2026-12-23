@@ -14,7 +14,7 @@ its title on two lines and the channel under it, the length on the picture; a sh
 sideways. Arrows move in the grid, UP from the first row goes to the row of rubrics (LEFT/RIGHT there), CH+/CH- change
 the rubric from anywhere. The pictures load on two threads (connections kept open), only for the visible tiles and one
 row more, and are decoded one at a time; the list keeps only the visible rows and a move redraws two tiles. MENU >
-Aspect: Dale / Listă keeps the list of YTN1/YTN2.
+Aspect: Tile / List keeps the list of YTN1/YTN2.
 
 Keys: RED Home, GREEN Search, YELLOW Live, BLUE History, arrows in the grid (in the list: LEFT/RIGHT rubrics), CH+/CH-
 rubrics, OK play/open, MENU options (country, channel of the film, related films, quality, aspect, how YouTube opens
@@ -59,10 +59,11 @@ class HdsYouTubeGoogle(Screen):
 		Screen.__init__(self, session)
 		from Components.HdsYouTubeCont import account
 		self.google = account()
-		self.contPagina = config.plugins.hdsyoutube.cont_pagina.value == "da" and not deconecteaza and not automat and not nativ
-		self.automat, self.aPornitCodul = automat, False
+		self.contPagina = config.plugins.hdsyoutube.cont_pagina.value == "da" and not deconecteaza and not nativ
+		self.automat, self.aPornitCodul = automat and not self.contPagina, False
 		self.deconecteaza = deconecteaza
 		self.busy, self.closed, self.error = False, False, ""
+		self.pageOpened = False
 		self.results = []
 		self["text"] = Label("")
 		from Components.Sources.CanvasSource import CanvasSource
@@ -75,10 +76,12 @@ class HdsYouTubeGoogle(Screen):
 		self["key_yellow"] = Label("")
 		self["key_blue"] = Label(_('Deschide contul în pagina YouTube'))
 		self["actions"] = ActionMap(["OkCancelActions", "ColorActions"],
-		 {"ok":self.connect, "green":self.connect, "yellow":self.disconnect, "blue":self.pagina, "cancel":self.close}, -2)
+		 {"ok":lambda: self.connect(retry=True), "green":self.green, "yellow":self.disconnect, "blue":self.pagina, "cancel":self.close}, -2)
 		self.timer = eTimer()
 		self.timer.callback.append(self.first)
-		self.onLayoutFinish.append(self.first)
+		# Session.open applies the skin before this dialog becomes modal.
+		# Show the guide now and open the browser on the first timer event.
+		self.onLayoutFinish.append(self.tick if self.contPagina else self.first)
 		self.onClose.append(self.stop)
 
 	def first(self):
@@ -89,9 +92,7 @@ class HdsYouTubeGoogle(Screen):
 			self.deconecteaza = False
 			self.work("disconnect")
 			return
-		# Open after layout, when this screen has become the active modal dialog.
-		if self.contPagina and not getattr(self, "pageOpened", False) and not self.closed:
-			self.pageOpened = True
+		if self.contPagina and not self.pageOpened:
 			self.pagina()
 		elif self.automat and not self.aPornitCodul and not self.closed:
 			self.aPornitCodul = True
@@ -101,21 +102,29 @@ class HdsYouTubeGoogle(Screen):
 		self.closed = True
 		self.timer.stop()
 
-	def connect(self):
+	def green(self):
+		if self["key_green"].getText():
+			self.connect()
+
+	def connect(self, retry=False):
 		if getattr(self, "contPagina", False):
 			self.pagina()
 			return
 		state = self.google.status()
-		if state.get("client_available") and not state["linked"] and not state["pending"]:
+		if (retry or state.get("client_available")) and not state["linked"] and not state["pending"]:
 			self.work("start")
 
 	def pagina(self):
 		if not self.closed:
 			self.pageOpened = True
+			if self.contPagina:
+				self.timer.stop()
 			deschidePaginaCont(self.session)
 
 	def disconnect(self):
 		if getattr(self, "contPagina", False):
+			self.timer.stop()
+			self.pageOpened = True
 			deschidePaginaCont(self.session, "disconnect")
 		else:
 			state = self.google.status()
@@ -154,21 +163,32 @@ class HdsYouTubeGoogle(Screen):
 		if self.automat and state["linked"]:
 			self.close(True)
 			return
-		self["key_green"].setText(_('Deschide contul în pagina YouTube') if page else
-			_('Link account') if state.get("client_available") and not state["linked"] and not state["pending"] and not self.busy else "")
+		available = state.get("client_available", False)
+		ready = available and state.get("client_ready", True)
+		idle = not state["linked"] and not state["pending"]
+		starting = self.busy or (self.automat and not self.aPornitCodul and available)
+		self["key_green"].setText(_('Deschide contul în pagina YouTube') if page and ready else
+			_('Link account') if ready and idle and not starting else "")
 		self["key_yellow"].setText(_('Disconnect') if page or state["linked"] or state["pending"] else "")
-		parts = [] if page else [_('Google account linked.') if state["linked"] else _('No Google account is linked.')]
-		if self.automat and not state["linked"]:
+		guide = page or (idle and not ready and not starting)
+		parts = [] if guide else [_('Google account linked.') if state["linked"] else _('No Google account is linked.')]
+		if guide:
+			parts += [_(s) for s in state.get("page_steps", state.get("steps", [])) if s]
+			if not page:
+				parts.append(_("Apasă OK pentru a reîncerca conectarea nativă."))
+		elif self.automat and state["pending"]:
 			parts += [_('Pe telefon deschide adresa de mai jos și scrie codul afișat.'),
 				_('Alege contul Google și confirmă. Abonamentele apar automat pe receptor.')]
+		elif idle and starting:
+			parts.append(_("Se conectează..."))
 		else:
-			parts += [_(s) for s in state.get("page_steps" if page else "steps", []) if s]
+			parts += [_(s) for s in state.get("steps", []) if s]
 		if state["pending"] and not page:
 			parts += [_("Open this address on your phone or computer:"), state["url"],
 				_("Code expires in %d seconds.") % state["seconds"]]
 		self["code"].setText(state["code"] if state["pending"] and not page else "")
 		self.drawQr(state if not page else {})
-		if not page:
+		if not guide:
 			message = self.error or state["message"]
 			if message:
 				parts.append(_(message))
@@ -177,9 +197,10 @@ class HdsYouTubeGoogle(Screen):
 		parts = [p for p in parts if p]
 		self["text"].setText("\n".join(parts))
 		self.paragraphs(parts)
-		if state["pending"] and not self.busy and state.get("poll_after", 0) <= 0:
+		if not page and state["pending"] and not self.busy and state.get("poll_after", 0) <= 0:
 			self.work("poll")
-		self.timer.start(1000, True)
+		if not page or not self.pageOpened:
+			self.timer.start(1000, True)
 
 	def drawQr(self, state):
 		key = (state.get("url"), state.get("code")) if state.get("pending") else None
@@ -190,7 +211,7 @@ class HdsYouTubeGoogle(Screen):
 		canvas.clear()
 		matrix = state.get("qr") or []
 		if matrix:
-			# Matricea a fost calculata pe lucrator. Aici se deseneaza doar patratele.
+			# The matrix was calculated on the worker. Here only the squares are drawn.
 			width = 330
 			for renderer in getattr(self, "renderer", []):
 				if getattr(renderer, "source", None) is canvas and renderer.instance is not None:
@@ -241,7 +262,7 @@ def N_(t):
 
 
 config.plugins.hdsyoutube = ConfigSubsection()
-# PCX1112B: pe PC („auto”, implicit) calitatea urmeaza ecranul interfetei, 2160p cand interfata e 4K
+# PCX1112B: on PC ("auto", default) the quality follows the interface screen, 2160p when the interface is 4K
 _calitatiPC = Y.pePC()
 config.plugins.hdsyoutube.calitate = ConfigSelection(default="auto" if _calitatiPC else "720", choices=([("auto", "Automată (ecranul)")] if _calitatiPC else []) + [("480", "480p"), ("720", "720p"), ("1080", "1080p"), ("1440", "1440p"), ("2160", "2160p (4K)")])
 # how the YouTube card of Applications opens: "auto" = this screen on weak receivers (MIPS, little memory), the
@@ -290,7 +311,7 @@ FILE_CONT = (("subscriptions", N_("Abonamente")), ("history", N_("Istoricul cont
 CULORI_FILE = {"acasa": "#009F1313", "live": "#00A08500", "cauta": "#001F8B24", "istoric": "#00184C9E"}
 RUBRICI = dict(Y.RUBRICI)
 FILA_PAUZA_MS = 300            # LEFT/RIGHT: the list of a rubric loads after the key rests this long
-INTEROGARE_LIVE = N_("știri")      # "Caută în direct" without a word typed: live streams for this word
+INTEROGARE_LIVE = N_("știri")      # "Search live" without a word typed: live streams for this word
 T_INCARC = N_("Se încarcă...")
 T_GOL = N_("Nu am găsit nimic aici.")
 T_EROARE = N_("Rubrica %s nu s-a putut încărca. Apasă OK ca să încerci din nou.")
@@ -303,7 +324,7 @@ T_TASTE_LISTA = N_(u"OK: Pornește   ◄ ►: Rubrici   MENU: Opțiuni   EXIT: �
 T_TASTE_DALE = N_(u"OK: Pornește   ▲▼◄►: Alege   CH+/CH-: Rubrici   MENU: Opțiuni   EXIT: Înapoi")
 T_ASPECT = N_("Aspect: %s")
 T_DATE_BARA = N_("Datele detaliate în bara de redare: %s")
-T_TASTE_REDARE = N_(u"OK: Pauză   ◄ ►: 10 s   ◄◄ ►►: 1 min   CH+/CH-: Următorul/Anteriorul   ▲▼: Alte clipuri   INFO: Detalii")
+T_TASTE_REDARE = N_(u"OK: Pauză   ◄ ►: 10 s   ◄◄ ►►: Derulare   CH+/CH-: Următorul/Anteriorul   ▲▼: Alte clipuri   INFO: Detalii")
 T_TASTE_RAND = N_(u"◄ ►: Alege   OK: Pornește   ▲▼ EXIT: Închide")
 T_URMEAZA = N_("Urmează: %s")
 T_URMEAZA_TASTE = N_("OK: Acum   EXIT: Anulează")
@@ -418,7 +439,7 @@ FILE_X, FILE_CAPAT, FILE_Y, FILE_H = 256, 1480, 54, 44      # inside the title-s
 
 
 def fereastraFile(latimi, latime, inceput=0, ales=None):
-	"""Rubrici intregi in portiunea vizibila; selectia aduce automat rubrica in rand."""
+	"""Entire rubrics in the visible portion; selection automatically brings the rubric into the row."""
 	inceput = max(0, min(inceput, len(latimi) - 1))
 	if ales is not None and ales < inceput:
 		inceput = ales
@@ -433,7 +454,7 @@ def fereastraFile(latimi, latime, inceput=0, ales=None):
 
 
 def punctMouse(comp, x, y):
-	# Acelasi dreptunghi nativ ca motorul comun, inclusiv inainte de extensia WMS.
+	# The same native rectangle as the common engine, including before the WMS extension.
 	from Components.HdsMouseEcran import _dreptunghi
 	inst = getattr(comp, "instance", None)
 	if inst is None or x is None or y is None or not inst.isVisible():
@@ -445,7 +466,7 @@ def punctMouse(comp, x, y):
 
 
 def numeContGoogle(google):
-	"""Numele public al contului, cerut numai de lucratorul de retea."""
+	"""Public account name, requested only by the network worker."""
 	from Components.HdsYouTubeCont import API, TV_API
 	with google.lock:
 		generatie = google.generation
@@ -577,6 +598,25 @@ class Lucrator(object):
 		self.ceas.stop()
 
 
+def _semn(ecran, faza):
+	"""Share the channel spinner while resolving and waiting for the first frame."""
+	try:
+		leg = getattr(ecran, "_semnVideo", None)
+		if leg is None:
+			if not faza:
+				return
+			from Components.HdsIptvRedare import Legatura
+			leg = ecran._semnVideo = Legatura(ecran)
+		if faza == "adresa":
+			leg.pregateste()
+		elif faza == "video":
+			leg.laStart(extern=True)
+		else:
+			leg.laEnd()
+	except Exception as e:
+		print("[HdsYouTube] indicator: %s" % type(e).__name__)
+
+
 class HdsYouTube(Screen):
 	ALLOW_SUSPEND = True
 
@@ -698,7 +738,7 @@ class HdsYouTube(Screen):
 			print("[HdsYouTube] channel: %s" % e)
 		arataFond(self.session)
 		self._aseazaFile()
-		self["titlu"].hide()   # Rubrica este deja numita in bara; capatul drept ramane pentru cont.
+		self["titlu"].hide()   # The rubric is already named in the bar; the right end remains for the account.
 		self._contIcon()
 		self._aseazaCont(False)
 		self.fila(self.filaCurenta, forteaza=True)
@@ -714,7 +754,7 @@ class HdsYouTube(Screen):
 			self.lucrator.porneste("profil-cont", numeContGoogle, google)
 
 	def _contIcon(self):
-		# Silueta proprie, desenata local: cap si umeri, fara font de pictograme.
+		# Own silhouette, drawn locally: head and shoulders, without icon font.
 		canvas = self["cont_icon"]
 		canvas.clear()
 		fg, bg = getattr(self, "contIconCulori", (0xc9d2e3, C_FOND))
@@ -810,7 +850,7 @@ class HdsYouTube(Screen):
 			self.fila("acasa", forteaza=True)
 
 	def _aseazaFile(self):
-		"""Font lizibil si cont fix la dreapta; ce nu incape se deruleaza, fara taiere."""
+		"""Readable font and fixed account to the right; what does not fit scrolls, without cutting."""
 		try:
 			from enigma import ePoint, eSize, gFont
 			s = self._s
@@ -821,7 +861,7 @@ class HdsYouTube(Screen):
 				inst.setText(u"\u00a0 " + self._numeFila(f))
 				self.fileLatimi.append(inst.calculateSize().width() + s(26))
 			inst = self["f%d" % FILE.index("cont")].instance
-			# Numele contului foarte lung primeste puncte, nu acopera rubricile.
+			# Very long account name gets dots, does not cover the rubrics.
 			text = self._numeFila("cont")
 			while inst.calculateSize().width() > s(296) and len(text) > 10:
 				text = text[:-2]
@@ -893,7 +933,7 @@ class HdsYouTube(Screen):
 		self._culoareFile(f)
 
 	def _culoareFile(self, f=None):
-		"""Numai rubricile cu stare schimbata sunt invalidate; fara masurare sau mutare la apasare."""
+		"""Only rubrics with changed status are invalidated; without measuring or moving on press."""
 		f = f or self.filaAsteptata or self.filaCurenta
 		try:
 			from skin import parseColor
@@ -1165,8 +1205,8 @@ class HdsYouTube(Screen):
 		e = self.grila.ales()
 		if not self["stare"].getText():
 			self["detalii"].text = D.detalii(e) if e else ""
-		# In cont, paginile continua si raftul orizontal; numarul de randuri
-		# ramane mic chiar dupa sute de clipuri. Cerem pagina numai langa ultimul clip.
+		# In account, pages continue and the horizontal shelf; the number of rows remains
+		# small even after hundreds of clips. We request the page only next to the last clip.
 		poz, total = self.grila.pozitie()
 		langaCont = self.filaCurenta != "cont" or total - poz <= D.COLOANE * 2
 		if self.cont and not self.incarca and langaCont and self.grila.aproape_de_capat():
@@ -1277,7 +1317,7 @@ class HdsYouTube(Screen):
 			return
 		self.filaCurenta, self.stiva = f, []
 		self.reincearcaLista = None
-		# Rubricile locale nu pornesc o cerere noua care sa inlocuiasca generatia veche.
+		# Local rubrics do not start a new request that would replace the old generation.
 		self.genLista, self.incarca = -1, False
 		self.ceasCont.stop()
 		if f != "cont" and self.focus == "cont":
@@ -1335,6 +1375,7 @@ class HdsYouTube(Screen):
 					print("[HdsYouTube] decode: %s" % e)
 			return
 		if eticheta == "redare":
+			_semn(self, None)
 			self.pornesc = False
 			self._stare("")
 			if ok:
@@ -1477,8 +1518,22 @@ class HdsYouTube(Screen):
 			print("[HdsYouTube] picture: %s" % e)
 
 	def hdsGestMouse(self, fel, x=None, y=None, pasi=0, **optiuni):
+		if fel == "rotita":
+			pas = max(-12, min(12, int(pasi)))
+			if self.dale:
+				self.ceasFila.stop()
+				self.filaAsteptata = None
+				self.focus = "grila"
+				self._culoareFile()
+				self.grila.pas(pas)
+				self._refaGrila()
+				self._selectieGrila()
+			else:
+				for _i in range(abs(pas)):
+					self.sageata("jos" if pasi > 0 else "sus")
+			return {"facut": "derulare", "ecran": type(self).__name__, "rand": self._index()}
 		if fel not in ("clic", "dublu"):
-			return None   # Rotita si celelalte gesturi raman la motorul comun.
+			return None   # The wheel and other gestures remain with the common engine.
 		for key, pas in (("file_stanga", -1), ("file_dreapta", 1)):
 			if punctMouse(self[key], x, y) is not None:
 				self._deruleazaFile(pas=pas)
@@ -1608,7 +1663,8 @@ class HdsYouTube(Screen):
 		if self.pornesc:
 			return          # a second OK while the first film is being prepared
 		self.pornesc = True
-		self._stare(_("Pornesc filmul..."))
+		self._stare("")
+		_semn(self, "adresa")
 		inaltime = Y.inaltime_aleasa(config.plugins.hdsyoutube.calitate.value)
 
 		def lucru():
@@ -1629,7 +1685,8 @@ class HdsYouTube(Screen):
 		if self.pornesc:
 			return
 		self.pornesc = True
-		self._stare(_("Loading the queue..."))
+		self._stare("")
+		_semn(self, "adresa")
 		def lucru():
 			filme = self.yt.lista_redare(pid) if pid else self.yt.stare.coada()
 			if not filme:
@@ -1702,6 +1759,10 @@ class HdsYouTube(Screen):
 			return
 		a, e = ales[1], self._curent()
 		if a == "google-account":
+			if config.plugins.hdsyoutube.cont_pagina.value == "da":
+				self.session.open(HdsYouTubeGoogle)
+				return
+			self.filaCont = "account"
 			self.fila("cont", forteaza=True)
 		elif a in ("google-subscriptions", "google-playlists", "google-history", "google-watch-later"):
 			if config.plugins.hdsyoutube.cont_pagina.value == "da":
@@ -2057,7 +2118,7 @@ def dateDetaliate(r, detalii=None, e=None):
 	v = r.get("video") or {}
 	a = r.get("audio") or {}
 	clip = []
-	# YouTube's own texts ("Publicat pe ...", "10 K de vizionări") are shown as they come, without a label
+	# YouTube's own texts ("Published on ...", "10 K views") are shown as they come, without a label
 	for text in (detalii.get("data") or (e or {}).get("data"), (_("Vizionări") + u": " + _milioane(r["vizionari_nr"]))
 	  if r.get("vizionari_nr") else (e or {}).get("vizionari")):
 		if text:
@@ -2144,14 +2205,14 @@ def _uitaDecodor():
 
 
 def decodorOcupat():
-	"""Pana vine verificarea descriptorilor, playerul continua asteptarea lui limitata."""
+	"""Until the descriptor verification comes, the player continues its limited wait."""
 	import threading
 	import time
 	if threading.current_thread() is not threading.main_thread():
 		return _decodorOcupatDirect()
 	m = _decodorStare
-	# Rezultatul liber al acestei porniri ramane valabil si daca UI a intarziat sa-l culeaga.
-	# Un rezultat ocupat se reciteste la urmatorul tic de 100 ms.
+	# The free result of this startup remains valid even if the UI was late to collect
+	# it. A busy result is re-read at the next tick of 100 ms.
 	if m["gata"] and (not m["valoare"] or 0 <= time.monotonic() - m["cand"] < 0.08):
 		return m["valoare"]
 	if not m["ocupat"]:
@@ -2222,7 +2283,7 @@ class HdsYouTubeRedare(Screen, InfoBarBase, InfoBarAudioSelection, InfoBarSubtit
 		self._resumeExpiryState = None
 		self._refreshFiles = []
 		self.sir = sir or Sir(Y.YouTube(limba()), [{"fel": "film", "id": r.get("id", ""), "titlu": r.get("titlu", "")}])
-		self.stare_ecran = "nimic"     # what is shown: "nimic", "bara1", "bara2", "rand", "urmeaza"
+		self.stare_ecran = "nimic"     # what is shown: "nothing", "bara1", "bara2", "row", "next"
 		self["titlu"] = StaticText("")
 		for k in ("timp", "taste", "b1_fond", "b1_bara", "b2_fond", "b2_bara", "b2_titlu", "b2_canal", "b2_clip_t",
 		  "b2_clip", "b2_teh_t", "b2_teh", "b2_desc_t", "b2_desc", "r_titlu", "u_fond", "u_bara", "u_eticheta", "u_titlu",
@@ -2241,9 +2302,10 @@ class HdsYouTubeRedare(Screen, InfoBarBase, InfoBarAudioSelection, InfoBarSubtit
 		 "up": self.comutaRandul, "down": self.comutaRandul, "info": self.info,
 		 "1": lambda: self.salt(-60), "3": lambda: self.salt(60), "4": lambda: self.salt(-300), "6": lambda: self.salt(300),
 		}, -1)
-		# << >> = 1 minute; CH+/CH- and >| |< = next/previous clip (only these actions of the contexts are taken)
+		# << >> = winding on the bar (FLM2112B; a minute stays on 1 and 3); CH+/CH- and >| |< = next/previous clip (only
+		# these actions of the contexts are taken)
 		self["salturi"] = ActionMap(["MediaPlayerSeekActions"], {
-		 "seekBack": lambda: self.salt(-60), "seekFwd": lambda: self.salt(60)}, -1)
+		 "seekBack": lambda: self.deruleaza(-1), "seekFwd": lambda: self.deruleaza(1)}, -1)
 		self["clipuri"] = ActionMap(["ChannelSelectBaseActions", "MediaPlayerActions"], {
 		 "nextBouquet": lambda: self.sari(1), "prevBouquet": lambda: self.sari(-1),
 		 "next": lambda: self.sari(1), "previous": lambda: self.sari(-1)}, -1)
@@ -2258,7 +2320,13 @@ class HdsYouTubeRedare(Screen, InfoBarBase, InfoBarAudioSelection, InfoBarSubtit
 			self.ceas.callback.append(self.pas)
 		except AttributeError:
 			self._legatura = self.ceas.timeout.connect(self.pas)
-		self.urmaritor = ServiceEventTracker(screen=self, eventmap={iPlayableService.evEOF: self.sfarsit})
+		self.urmaritor = ServiceEventTracker(screen=self, eventmap={iPlayableService.evEOF: self.sfarsit,
+			iPlayableService.evStart: self.laPornire})
+		# a channel started over the clip from the web, phone...: the player closes and the channel stays (FLM2112B)
+		self.canalPeste = False
+		self.ceasCanal = eTimer()
+		self.ceasCanal.callback.append(self.hdsVerificaCanalul)
+		self.onExecBegin.append(self.laPornire)
 		self.onLayoutFinish.append(self.porneste)
 		self.onClose.append(self.inchide)
 
@@ -2458,7 +2526,8 @@ class HdsYouTubeRedare(Screen, InfoBarBase, InfoBarAudioSelection, InfoBarSubtit
 			return
 		if afiseaza:
 			self["titlu"].text = e.get("titlu") or ""
-			self["timp"].setText(_("Pornesc filmul..."))
+			self["timp"].setText("")
+			_semn(self, "adresa")
 			self._aseaza("bara1", 30)
 		rezultat = []
 		self.schimb = (e, rezultat)
@@ -2479,6 +2548,7 @@ class HdsYouTubeRedare(Screen, InfoBarBase, InfoBarAudioSelection, InfoBarSubtit
 		self.schimb = None
 		ok, r = rezultat[0]
 		if not ok:
+			_semn(self, None)
 			arataRefuzRedare(self.session, r)
 			self._puneTitlul()
 			return
@@ -2610,7 +2680,8 @@ class HdsYouTubeRedare(Screen, InfoBarBase, InfoBarAudioSelection, InfoBarSubtit
 		if e is None:
 			return
 		self["titlu"].text = e.get("titlu") or ""
-		self["timp"].setText(_("Pornesc filmul..."))
+		self["timp"].setText("")
+		_semn(self, "adresa")
 		self._aseaza("bara1", 30)
 		if self.schimb is None:
 			self.pornesteClip(e)
@@ -2677,6 +2748,7 @@ class HdsYouTubeRedare(Screen, InfoBarBase, InfoBarAudioSelection, InfoBarSubtit
 		self._caption_selected = None
 		self._caption_manual = False
 		self._caption_config = config.plugins.hdsyoutube.subtitrari.value
+		_semn(self, "adresa")
 		_uitaDecodor()
 		self.astept = time.time()
 		self._incearcaPornirea()
@@ -2701,7 +2773,8 @@ class HdsYouTubeRedare(Screen, InfoBarBase, InfoBarAudioSelection, InfoBarSubtit
 		v = self.r.get("video") or {}
 		jurnal("start %s %s itag %s %s %sx%s" % (self.r.get("id"), self.r.get("fel"), v.get("itag"), v.get("codec"),
 		 v.get("latime"), v.get("inaltime")))
-		self.session.nav.playService(self.serviciu)
+		rez = self.session.nav.playService(self.serviciu)
+		_semn(self, None if rez else "video")
 		self.pornit = time.time()
 		self.imagineVazuta = False
 		self.ultimaPoz, self.pasiPeLoc = -1, 0
@@ -2761,7 +2834,8 @@ class HdsYouTubeRedare(Screen, InfoBarBase, InfoBarAudioSelection, InfoBarSubtit
 		self.repornit = True
 		jurnal("restart (%s) after %.0f s: %s" % (motiv, time.time() - self.pornit, self.r.get("titlu")))
 		self.arata(30)
-		self["timp"].setText(_("Pornesc filmul..."))
+		self["timp"].setText("")
+		_semn(self, "adresa")
 		vid = self.r.get("id")
 		if not vid:
 			self._dinNou(None)
@@ -2977,6 +3051,33 @@ class HdsYouTubeRedare(Screen, InfoBarBase, InfoBarAudioSelection, InfoBarSubtit
 			c.seekRelative(1 if secunde > 0 else -1, abs(secunde) * 90000)
 		self.arata()
 
+	def deruleaza(self, directie):
+		"""the winding on the bar (Components/HdsDerulare.py): the clip waits, OK jumps once to the place it reached; without
+		a length (a live) or in its first moments, the jump of a minute as before"""
+		from Components import HdsDerulare
+		loc = None if self.r.get("live") or self.stare_ecran in ("rand", "urmeaza") else HdsDerulare.locul(self.session)
+		if loc is None:
+			self.salt(60 * directie)
+			return
+		pe_loc = self.pe_pauza
+		if not pe_loc:
+			self.pauza()
+
+		def gata(rezultat=None):
+			if self._serviciuYouTube() is None:
+				return
+			if rezultat == "stop":
+				self.close()
+				return
+			c = self._cautare()
+			if rezultat is not None and c:
+				dif = int((rezultat - loc[0]) * 90000)
+				c.seekRelative(1 if dif > 0 else -1, abs(dif))
+			if self.pe_pauza and (rezultat is not None or not pe_loc):
+				self.pauza()
+			self.arata()
+		self.session.openWithCallback(gata, HdsDerulare.ecran(), loc, directie)
+
 	def blocat(self):
 		self.ceas.stop()
 		self.session.openWithCallback(lambda *r: self.close(), MessageBox, _(T_NU_SE_REDA), MessageBox.TYPE_ERROR, timeout=8)
@@ -3012,7 +3113,24 @@ class HdsYouTubeRedare(Screen, InfoBarBase, InfoBarAudioSelection, InfoBarSubtit
 			return
 		self.close()
 
+	def laPornire(self):
+		self.ceasCanal.start(0, True)
+
+	def hdsVerificaCanalul(self):
+		"""Something else than this player's clip runs (Screens/InfoBar.MoviePlayer.hdsVerificaCanalul does the same for movies)"""
+		from Screens.InfoBar import hdsAcelasiServiciu, hdsEsteCanal, hdsPornireInAsteptare
+		nav = self.session.nav
+		if getattr(self, "astept", None) is not None or hdsPornireInAsteptare(nav, self.serviciu):
+			self.canalPeste = False
+			return
+		curent = nav.getCurrentlyPlayingServiceReference()
+		self.canalPeste = hdsEsteCanal(curent) and not hdsAcelasiServiciu(curent, self.serviciu) and \
+			not hdsAcelasiServiciu(getattr(nav, "originalPlayingServiceReference", None), self.serviciu)
+		if self.canalPeste and self.execing and self.session.current_dialog is self:
+			self.close()
+
 	def inchide(self):
+		self.ceasCanal.stop()
 		if getattr(self, "_baraImaginii", None) is not None:
 			self._baraImaginii.sterge()
 			self._baraImaginii = None
@@ -3031,14 +3149,22 @@ class HdsYouTubeRedare(Screen, InfoBarBase, InfoBarAudioSelection, InfoBarSubtit
 		self.astept = None
 		if hasattr(self, "ceasDecodor"):
 			self.ceasDecodor.stop()
-		self.session.nav.stopService()
+		if not self.canalPeste:
+			self.session.nav.stopService()
 		for path in self._refreshFiles:
 			try:
 				os.unlink(path)
 			except OSError:
 				pass
 		self._refreshFiles = []
-		if self.inainte is not None:
+		if self.canalPeste:
+			from Components.HdsLaCanal import arata
+			from Components.ServiceEventTracker import ServiceEventTracker
+			from Screens.InfoBar import hdsDupaPlayer
+			ServiceEventTracker.hdsPreiaServiciul()
+			hdsDupaPlayer()
+			arata()
+		elif self.inainte is not None:
 			self.session.nav.playService(self.inainte)
 		if getattr(self, "fondAscuns", False) and _FOND["ecran"] is not None:
 			_FOND["ecran"].show()
@@ -3074,9 +3200,9 @@ class HdsYouTubeRedare(Screen, InfoBarBase, InfoBarAudioSelection, InfoBarSubtit
 				subtitle = self.getCurrentServiceSubtitle()
 				if subtitle is not None:
 					subtitle.setExternalSubtitles([])
-		if configured != "da" and not self._caption_manual:
+		if configured != "da" and not self._caption_manual and not _textCerut():
 			return
-		tracks = (self.r.get("subtitrari") or [])[:30]
+		tracks = _ordinePiste(self.r.get("subtitrari") or [])[:30]
 		if not tracks or getattr(self, "astept", None) is not None:
 			return
 		service = self._serviciuYouTube()
@@ -3091,6 +3217,7 @@ class HdsYouTubeRedare(Screen, InfoBarBase, InfoBarAudioSelection, InfoBarSubtit
 		if self._caption_service != service.getPtrString():
 			return
 		worker = self._captions
+		import time
 		ready = worker.ready()
 		selected = self.selected_subtitle
 		index = selected[1] - 100 if selected and selected[0] == 2 and selected[1] >= 100 else None
@@ -3101,15 +3228,24 @@ class HdsYouTubeRedare(Screen, InfoBarBase, InfoBarAudioSelection, InfoBarSubtit
 			if index is not None and index in worker.cache:
 				if worker.cache[index]:
 					sub.setExternalSubtitleCues(index, worker.cache[index])
+					_inAvans(index, worker.cache[index], tracks[index])
 				else:
 					worker.cache.pop(index, None)
 		if ready is not None:
 			i, lines, error = ready
 			if i == index:
 				sub.setExternalSubtitleCues(i, lines)
+				_inAvans(i, lines, tracks[i])
 				if error:
+					# AVA2112A (21.12, .107: YouTube answered 429 to the captions of a clip): asked again by itself, later and later;
+					# meanwhile the speech of the clip is written down. Told only to who asked for captions.
+					n = worker.failures = getattr(worker, "failures", 0) + 1
+					worker.again = time.time() + min(240, 15 * 2 ** n)
+					worker.cache.pop(i, None)
+					print("[HdsYouTube] captions %d: %s, asked again in %d s" % (i, error, worker.again - time.time()))
+				if error and n == 1 and (self._caption_manual or configured == "da"):
 					self.session.open(MessageBox, _("The subtitles could not be loaded. Select the track again to retry."), MessageBox.TYPE_INFO, timeout=8)
-		if index is not None:
+		if index is not None and time.time() >= getattr(worker, "again", 0):
 			worker.request(index)
 
 	def _serviciuYouTube(self):
@@ -3130,6 +3266,44 @@ class HdsYouTubeRedare(Screen, InfoBarBase, InfoBarAudioSelection, InfoBarSubtit
 		inregistreazaAudio(service, metadata, id(self))
 		self._audio_meta_service = service.getPtrString()
 		self.hdsAlegeDinNou()
+
+
+def _inAvans(index, lines, track):
+	"""AVA2112A: the lines of the clip are translated and read aloud ahead (Components/HdsFilmAvans.py)"""
+	try:
+		from Components import HdsFilmAvans
+		if not lines:
+			HdsFilmAvans.faraReplici(index)
+			return
+		HdsFilmAvans.replici(index, lines, track.get("limba") or "", bool(track.get("automate")))
+	except Exception as e:
+		print("[HdsYouTube] captions ahead: %s" % e)
+
+
+def _ordinePiste(piste, limbi=None):
+	"""PRP2112A: at most 30 tracks reach the player and a talk has up to 60 (TED, .102, 21.12: Romanian was cut off and
+	the English one translated): the language of the translation and of the menu first, then the written ones before the
+	automatic ones, in the order of YouTube"""
+	if limbi is None:
+		try:
+			from Components import HdsTraducereSubtitrari as T
+			limbi = (T.limbaTinta(), T.limbaMeniului(), "en")
+		except Exception:
+			limbi = ("en",)
+	def loc(p):
+		cod = (p.get("limba") or "").lower().replace("_", "-").split("-")[0]
+		return (limbi.index(cod) if cod in limbi else len(limbi), bool(p.get("automate")))
+	return sorted(piste, key=loc)
+
+
+def _textCerut():
+	"""PRP2112A (Eduard 21.12 11:32: subtitles from speech and dubbing from any source): the captions of the film are read
+	(and translated) before its sound is listened to, also when captions are off for who only watches"""
+	try:
+		from Components.HdsFraze import textCerut
+		return textCerut()
+	except Exception:
+		return False
 
 
 def elibereazaMemoria(dupa_s=3):
@@ -3223,7 +3397,7 @@ def arataRefuzRedare(session, motiv):
 
 	def ales(raspuns):
 		if raspuns == "google":
-			session.open(HdsYouTubeGoogle, automat=True)
+			session.open(HdsYouTubeGoogle, automat=True, nativ=True)
 	session.openWithCallback(ales, MessageBox, Y.mesaj_refuz(motiv, _), MessageBox.TYPE_INFO,
 		title="YouTube", list=[(_("Conectează contul Google"), "google"), (_("Înapoi"), "inapoi")])
 

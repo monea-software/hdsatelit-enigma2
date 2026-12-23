@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Conectare cu cod Google, liste native si reinnoire locala, fara navigator."""
+"""Connection with Google code, native lists, and local renewal, without a browser."""
 import base64
 import json
 import os
@@ -68,7 +68,7 @@ def list_message(kind, linked=True, _=lambda text: text):
 
 
 def _diagnostic(url, status=0, size=0, failure="", date="", attempt=1):
-	# Numai date tehnice: nici cererea, nici raspunsul, nici adresa cu parametri.
+	# Technical data only: neither the request, nor the response, nor the address with parameters.
 	p = urlsplit(url)
 	path = p.path if p.path in ("/o/oauth2/token", "/o/oauth2/device/code", "/token", "/device/code",
 		"/revoke", "/youtubei/v1/browse", "/youtubei/v1/account/accounts_list",
@@ -102,8 +102,8 @@ def transport(url, form=None, bearer=None):
 	if bearer:
 		headers["Authorization"] = "Bearer " + bearer
 	request = Request(url, data=data, headers=headers)
-	# O singura reluare pentru o intrerupere sau eroare temporara. Refuzul de acces
-	# si certificatele invalide raman distincte; verificarea TLS nu este ocolita.
+	# A single retry for an interruption or temporary error. Access refusal and
+	# invalid certificates remain distinct; TLS verification is not bypassed.
 	for attempt in (1, 2):
 		status, size, date = 0, 0, ""
 		try:
@@ -148,7 +148,7 @@ def transport(url, form=None, bearer=None):
 
 
 def tv_fetch(url):
-	"""Numai pagina si scripturile publice Google; fara cookie-uri sau redirectari."""
+	"""Only Google's public page and scripts; no cookies or redirects."""
 	p = urlsplit(url)
 	if p.scheme != "https" or p.netloc != "www.youtube.com" or not (p.path == "/tv" or p.path.startswith("/s/_/")):
 		raise Error(N_("Adresa de conectare YouTube nu este validă."))
@@ -163,7 +163,7 @@ def tv_fetch(url):
 
 
 def tv_client():
-	"""Date de protocol din pagina oficiala curenta, fara chei preluate de la alte aplicatii."""
+	"""Protocol data from the current official page, without keys fetched from other applications."""
 	page = tv_fetch("https://www.youtube.com/tv")
 	paths = re.findall(r'''["']([^"'<>\s]{1,2048}/m=base)["']''', page)
 	version = re.search(r'"INNERTUBE_CLIENT_VERSION"\s*:\s*"([0-9.]{3,48})"', page)
@@ -174,7 +174,7 @@ def tv_client():
 			continue
 		script = tv_fetch(url)
 		for match in re.finditer(r'\bclientId\s*:\s*"([A-Za-z0-9_-]{1,256}\.apps\.googleusercontent\.com)"', script):
-			# Campul urmator al aceleiasi identitati este publicat impreuna cu clientId.
+			# The next field of the same identity is published together with clientId.
 			field = re.match(r'\s*,\s*[A-Za-z_$][\w$]*\s*:\s*"([A-Za-z0-9_-]{1,256})"', script[match.end():match.end()+512])
 			if field:
 				return {"client_id":match[1], "client_secret":field[1],
@@ -193,6 +193,13 @@ def _read(path):
 		return {}
 
 
+def _valid_client(client):
+	return isinstance(client, dict) and all(
+		isinstance(client.get(k), str) and client[k].strip() and len(client[k]) <= 4096
+		and client[k].isascii() and not any(c.isspace() for c in client[k])
+		for k in ("client_id", "client_secret"))
+
+
 class Account:
 	def __init__(self, client=CLIENT, tokens=TOKENS, http=transport, clock=time.time):
 		self.client_path, self.token_path = client, tokens
@@ -203,7 +210,7 @@ class Account:
 		self.generation = 0
 		self.pending = None
 		self.message = ""
-		self.rejected_client = None
+		self.client_failed = False
 		self._client = None
 		self.mode = "tv"
 		try:
@@ -223,15 +230,15 @@ class Account:
 		if self.mode == "tv" and self._client is None:
 			self._client = tv_client()
 		client = self._client or {}
-		if not all(isinstance(client.get(k), str) and client[k].strip() and len(client[k]) <= 4096
-			and client[k].isascii() and not any(c.isspace() for c in client[k]) for k in ("client_id", "client_secret")):
+		if not _valid_client(client):
 			raise Error(N_("Conectarea Google nu este disponibilă acum. Încearcă din nou."))
 		return {k:str(client[k]) for k in ("client_id", "client_secret")}
 
 	def status(self):
 		with self.lock:
-			# Apelata pe firul interfetei: fara citire de configurare, QR sau retea.
-			available = self.mode == "tv" or self.rejected_client is None
+			# TV discovery runs only on the worker. A missing file alone is normal.
+			discover = self.mode == "tv" and self._client is None
+			available = not self.client_failed and (discover or _valid_client(self._client))
 			pending = self.pending or {}
 			seconds = max(0, int(pending.get("expires", 0) - self.clock()))
 			if pending and (not seconds or not available):
@@ -240,7 +247,7 @@ class Account:
 				if available:
 					self.message = N_("Codul Google a expirat. Cere un cod nou.")
 			state = {"linked":bool(self.tokens.get("refresh_token") or self.tokens.get("access_token")),
-				"client_available":available,
+				"client_available":available, "client_ready":available and not discover,
 				"display_name":self.tokens.get("display_name", ""),
 				"mode":self.mode, "qr":pending.get("qr", []) if seconds else [],
 				"pending":bool(seconds), "code":pending.get("user_code", "") if seconds else "",
@@ -254,7 +261,7 @@ class Account:
 			return state
 
 	def _save(self):
-		# Scrierea nu tine blocata starea citita de interfata. O deconectare invalideaza orice copie veche.
+		# Writing does not keep the state read by the interface locked. A disconnection invalidates any old copy.
 		with self.file_io:
 			with self.lock:
 				data, generation = dict(self.tokens), self.generation
@@ -281,25 +288,34 @@ class Account:
 				self.generation += 1
 				generation = self.generation
 				self.pending = None
-			# La o cerere noua recitim configurarea; status() ramane fara disc.
+			# Retry reads the current configuration without doing I/O in status().
 			configured = _read(self.client_path)
 			if configured:
-				if configured != self._client:
-					self.rejected_client = None
 				self._client, self.mode = configured, "api"
 			elif not self.tokens:
-				if self.mode != "tv" or self.rejected_client:
+				if self.mode != "tv" or self.client_failed:
 					self._client = None
 				self.mode = "tv"
-			client = self.client()
+			try:
+				client = self.client()
+			except Error:
+				with self.lock:
+					if generation == self.generation:
+						self.client_failed = True
+				raise
+			with self.lock:
+				if generation != self.generation:
+					return self.status()
+				self.client_failed = False
 			form = {"client_id":client["client_id"], "scope":TV_SCOPE if self.mode == "tv" else SCOPE}
 			if self.mode == "tv":
 				form.update(device_id=os.urandom(16).hex(), model_name="HD Satelit")
 			result = self.http((TV_OAUTH if self.mode == "tv" else OAUTH) + "device/code", form)
 			if result.get("error") in ("invalid_client", "unauthorized_client"):
 				with self.lock:
-					self.rejected_client = client
-					self.message = N_("YouTube a refuzat conectarea. Cere un cod nou.")
+					if generation == self.generation:
+						self.client_failed = True
+						self.message = N_("YouTube a refuzat conectarea. Cere un cod nou.")
 				return self.status()
 			url = result.get("verification_url") or result.get("verification_uri") or ""
 			parsed = urlsplit(url)
@@ -309,7 +325,7 @@ class Account:
 				and parsed.netloc in ("www.google.com", "google.com", "accounts.google.com", "youtube.com", "www.youtube.com", "yt.be")):
 				raise Error(N_("Conectarea contului Google nu a putut fi pornită. Încearcă din nou."))
 			interval = max(5, min(60, int(result.get("interval") or 5)))
-			# Generarea QR este CPU; sta pe acelasi lucrator ca cererea, niciodata in tick().
+			# QR generation is CPU; it stays on the same worker as the request, never in tick().
 			from Components.HdsQr import matrice
 			qr = matrice(url)
 			with self.lock:
@@ -356,7 +372,7 @@ class Account:
 				else:
 					self.pending = None
 					if error in ("invalid_client", "unauthorized_client"):
-						self.rejected_client = client
+						self.client_failed = True
 					self.message = N_("Conectarea Google a fost refuzată sau a expirat. Cere un cod nou.")
 			if result.get("access_token"):
 				self._save()
@@ -392,7 +408,7 @@ class Account:
 				return self.tokens["access_token"]
 
 	def request(self, url, form=None):
-		"""Reinnoieste o singura data accesul respins, chiar daca ora locala spune ca e valid."""
+		"""Renews rejected access only once, even if the local time says it is valid."""
 		with self.lock:
 			generation = self.generation
 		token = self.token()
@@ -521,7 +537,7 @@ class Account:
 		classic, more = Y.elemente(result)
 		seen = {(e["fel"], e["id"]) for e in items}
 		items += [e for e in classic if (e["fel"], e["id"]) not in seen]
-		# Biblioteca poate include rafturile Istoric si WL; aici afisam numai playlisturile.
+		# The library can include History and WL shelves; here we display only playlists.
 		if kind == "playlists":
 			items = [e for e in items if e.get("fel") == "lista" and e.get("id") not in ("WL", "HL", "VLWL", "VLHL")]
 		for e in items:

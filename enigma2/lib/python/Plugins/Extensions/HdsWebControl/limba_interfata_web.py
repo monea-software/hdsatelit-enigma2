@@ -2,29 +2,29 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# limba_interfata_web.py: „Limba meniurilor” in interfata web (HdsWebControl).
+# limba_interfata_web.py: "Menu language" in the web interface (HdsWebControl).
 #
-# Pe televizor: intrarea language_setup din menu.xml (Screens/LanguageSelection.py). Aici: aceeasi lista de limbi
-# (Components/Language.py, getLanguageList), cu aceleasi nume ca pe televizor (Components/language_cache.py, in limba
-# aleasa acum), si aceeasi schimbare ca OK pe televizor (LanguageSelection.run):
-# config.osd.language, activateLanguage, config.misc.languageselected = 0, apoi salvarea setarilor. Ca pe televizor,
-# interfata nu se reporneste: ce se deschide de acum e in limba noua, ecranele deschise deja raman pana la inchidere.
+# On the receiver: language_setup entry from menu.xml (Screens/LanguageSelection.py). Here: the same list of languages
+# (Components/Language.py, getLanguageList), with the same names as on the receiver (Components/language_cache.py, in the currently
+# selected language), and the same change as OK on the receiver (LanguageSelection.run):
+# config.osd.language, activateLanguage, config.misc.languageselected = 0, then saving settings. Like on the receiver, the
+# interface does not restart: what is opened from now on is in the new language, already open screens remain until closed.
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/language-interface                        limba de acum si lista limbilor (codul, numele de pe televizor)
-#   POST /api/language-interface-set?limba=ro_RO     schimba limba meniurilor si o salveaza
-#   GET  /language-interface                            pagina
+# Routes (common gateway of HdsJsonResource: local network, then ?token= or the associated browser cookie;
+# anything that changes something requires, with cookie, POST, same
+#   origin and the panel's CSRF header): GET /api/language-interface current language and list of languages (code,
+#   name from the receiver) POST /api/language-interface-set?limba=ro_RO changes menu
+#   language and saves it GET /language-interface page
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2 (activateLanguage cheama notificarile limbii, care
-# schimba textele din memorie). Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau limba lor (Lg),
-# setarile lor (cfg) si numele lor (nume).
+# THREAD: render_GET / render_POST runs on the enigma2 thread (activateLanguage calls language notifications,
+# which change texts in memory). The file imports nothing from enigma2 upon loading: PC tests provide their own language
+# (Lg), settings (cfg), and name (nume).
 
 MAX_COD = 16
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -48,7 +48,7 @@ def _config(cfg=None):
 
 
 def _nume(nume=None):
-	"""{limba activa: {cod: numele limbii}} al ecranului de pe televizor (Components/language_cache.LANG_TEXT)."""
+	"""{active language: {code: language name}} of the screen on TV (Components/language_cache.LANG_TEXT)."""
 	if nume is not None:
 		return nume
 	try:
@@ -72,8 +72,8 @@ def _listaCuStick(Lg):
 
 
 def _peStick(pe_stick=None):
-	"""Vu+ Solo SE cu partea a doua: limbile fara catalog vin de pe stick (Components/Language.limbiPeStick); altfel
-	din feed, singure (imaginea mica). Pe PC, fara modul: din feed."""
+	"""Vu+ Solo SE with the second part: languages without a catalog come from the stick (Components/Language.limbiPeStick); otherwise
+	from the feed, alone (small image). On PC, without module: from the feed."""
 	if pe_stick is not None:
 		return pe_stick
 	try:
@@ -88,7 +88,7 @@ def _eticheta(pe_stick=None):
 
 
 def _cereDescarcarea():
-	"""Components/HdsLimbaRestaurare.cereAcum: limba aleasa se descarca si se instaleaza singura, pe loc"""
+	"""Components/HdsLimbaRestaurare.cereAcum: chosen language is downloaded and installed automatically, on the spot."""
 	try:
 		from Components import HdsLimbaRestaurare
 		HdsLimbaRestaurare.cereAcum(spus=True)
@@ -106,19 +106,19 @@ def _textSeDescarca(nume):
 
 
 def _limbi(Lg, cfg, nume, pe_stick=None):
-	"""[[cod, nume]] in ordinea de pe televizor; numele ca in LanguageSelection.updateList (in limba aleasa acum),
-	altfel numele din lista limbilor."""
+	"""[[code, name]] in the order from TV; name as in LanguageSelection.updateList (in the currently chosen language), otherwise
+	the name from the language list."""
 	activa = cfg.osd.language.value
 	instalate = {c for c, d in Lg.getLanguageList()}
 	lista = _listaCuStick(Lg)
 	if activa not in [c for c, d in lista]:
-		# limba salvata e ascunsa (Components/Language.py, LIMBI_COMPLETE): numele in limba in care sunt meniurile
+		# Saved language is hidden (Components/Language.py, LIMBI_COMPLETE): name in the language the menus are in.
 		activa = Lg.getActiveLanguage() or activa
 	texte = nume.get(activa, {})
 	eticheta = None
 	rez = []
 	for cod, date in lista:
-		# date = (nume, limba, tara); cheia numelui e limba_tara, ca pe televizor
+		# date = (name, language, country); name key is limba_tara, as on TV
 		cheie = "%s_%s" % (date[1], date[2]) if len(date) > 2 else cod
 		if cod not in instalate and eticheta is None:
 			eticheta = _eticheta(pe_stick)
@@ -150,7 +150,7 @@ def _steaguri(coduri):
 
 
 def stare(Lg=None, cfg=None, nume=None, pe_stick=None):
-	"""Pentru GET /api/language-interface."""
+	"""For GET /api/language-interface."""
 	Lg, cfg, nume = _limba(Lg), _config(cfg), _nume(nume)
 	el = cfg.osd.language
 	rez = {"result": True, "activa": Lg.getActiveLanguage() or cfg.osd.language.value,
@@ -166,12 +166,12 @@ def stare(Lg=None, cfg=None, nume=None, pe_stick=None):
 
 
 def seteaza(argumente, Lg=None, cfg=None, nume=None, configfile=None, cere=None, pe_stick=None):
-	"""POST /api/language-interface-set?limba=<cod>: numai un cod din lista; aceeasi schimbare ca OK pe televizor. O
-	limba din feed (fara catalog) se salveaza la fel, iar receptorul o descarca singur, pe loc (cere)."""
+	"""POST /api/language-interface-set?limba=<code >: only a code from the list; same change as OK on TV. A language from the feed
+	(without catalog) is saved the same way, and the receiver downloads it automatically, on the spot (request)."""
 	Lg, cfg, nume = _limba(Lg), _config(cfg), _nume(nume)
 	cod = argumente.get("limba", "")
 	if any(c in argumente for c in ("hds_limbi_feed", "hds_limbi_completari")):
-		# Cererea optiunilor este separata de schimbarea limbii.
+		# Requesting options is separate from changing the language.
 		from Components.HdsLimbiFeed import salveaza
 		salveaza(argumente)
 		rez = stare(Lg, cfg, nume, pe_stick)
@@ -214,7 +214,7 @@ def seteaza(argumente, Lg=None, cfg=None, nume=None, configfile=None, cere=None,
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token; numai cheile cunoscute."""
+	"""Request arguments as text: {key: text}, no token; only known keys."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -229,10 +229,10 @@ def argumente(request):
 
 
 def rute(baza, resource, Lg=None, cfg=None, nume=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	class StareResource(baza):
-		"""GET /api/language-interface: numai citire."""
+		"""GET /api/language-interface: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -250,10 +250,10 @@ def rute(baza, resource, Lg=None, cfg=None, nume=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class PaginaResource(resource.Resource):
-		"""GET /language-interface: pagina „Limba meniurilor”."""
+		"""GET /language-interface: "Menu language" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -267,7 +267,7 @@ def rute(baza, resource, Lg=None, cfg=None, nume=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /languages si /clock."""
+	"""Same gate as /languages and /clock."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -288,8 +288,8 @@ def pagina(request):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); modulul incarcat singur, fara pachet (probele de pe
-	PC), nu are meniul, deci ramane „Meniu”."""
+	"""Path from TV to screen (meniu_web.drumHtml); module loaded alone, without package (tests from PC),
+	has no menu, so it remains "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -448,11 +448,11 @@ setInterval(function(){ citeste(false); }, 15000);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -486,10 +486,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

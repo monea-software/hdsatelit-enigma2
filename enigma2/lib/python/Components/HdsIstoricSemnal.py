@@ -1,52 +1,52 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Istoricul semnalului pe pozitii si transpondere: pentru fiecare pozitie de satelit si fiecare transponder, data
-primului si a ultimului semnal prins de acest receptor, in cate zile s-a prins si cea mai buna calitate.
+"""Signal history on positions and transponders: for each satellite position and each transponder, date
+of the first and last signal caught by this receiver, number of days caught, and best quality.
 
-Folosit de "Actualizeaza pistele" (Components/HdsPisteCanale.py: intrebarea pentru pozitiile pe care receptorul nu a
-prins niciodata semnal), de ecranul motorului (Screens/HdsDishMotor.py: ultimul semnal pe pozitia tinta), de lista
-satelitilor si de pagina web (/api/history-signal, HdsWebControl/istoric_semnal_web.py).
+Used by "Update tracks" (Components/HdsPisteCanale.py: query for positions where the receiver never
+caught a signal), motor screen (Screens/HdsDishMotor.py: last signal on target position), satellite
+list, and web page (/api/history-signal, HdsWebControl/istoric_semnal_web.py).
 
-FISIERUL: /etc/enigma2/hds_istoric_semnal.json, numai ASCII:
-  {"fel": "hds-istoric-semnal", "v": 1, "scris": <secunde>,
-   "tp": {"ns:tsid:onid": [prima, ultima, zile, calitate, snr]},
-   "poz": {"192": [prima, ultima, zile, calitate, snr]}}
-  prima / ultima: secundele primului si ale ultimului semnal; zile: in cate zile calendaristice s-a prins (o data pe
-  zi, nu la fiecare schimbare de canal, deci fisierul nu creste cu anii); calitate: cea mai buna, in procente (-1 = nu
-  se stie); snr: cel mai bun raport semnal / zgomot, in zecimi de dB (-1 = nu se stie). Cheia transponderului e cea din
-  Components/HdsBazaCanale.py ("ns:tsid:onid", hexa, fara zerouri in fata); pozitia e in zecimi de grad (ns >> 16, 192 =
-  19,2 grade Est), numai pentru satelit (cablul si terestrul au numai transpondere).
-  Marimea: ~45 de octeti pe transponder; plafonul MAX_TP transpondere si MAX_OCTETI (pleaca transponderul cu ultimul
-  semnal cel mai vechi).
+FILE: /etc/enigma2/hds_istoric_semnal.json, ASCII only:
+  {"type": "hds-istoric-semnal", "v": 1, "written":
+   <seconds>, "tp": {"ns:tsid:onid": [first, last, days,
+   quality, snr]}, "pos": {"192": [first, last, days,
+  quality, snr]}} first / last: seconds of first and last signal; days: number of calendar days caught (once
+  per day, not per channel change, so file does not grow over years); quality: best, in percent (-1 = unknown);
+  snr: best signal/noise ratio, in tenths of dB (-1 = unknown). Transponder key is from Components/HdsBazaCanale.py
+  ("ns:tsid:onid", hex, no leading zeros); position is in tenths of a degree (ns >> 16, 192 = 19.2 degrees
+  East), only for satellite (cable and terrestrial have only transponders).
+  Size: ~45 bytes per transponder; MAX_TP transponders and MAX_OCTETI limit (transponder with oldest
+  last signal leaves).
 
-SCRIEREA (rar, ca stickul si memoria flash sa nu se uzeze): atomic (.nou, fsync, os.replace), pe un fir separat
-(instantaneul se ia pe firul apelantului, fara serializare acolo). Prima prindere a unui transponder sau a unei pozitii
-se scrie in cel mult SCRIERE_NOU_S (o scanare sau o trecere intreaga = o scriere); restul (ultima zi, zilele, calitatea
-mai buna) cel mult o data pe zi calendaristica; la oprirea interfetei si inaintea copiei de siguranta numai ce e
-nescris. Un ceas nepus (inainte de 2026) nu noteaza nimic.
+WRITING (rare, to avoid wear on stick and flash memory): atomic (.nou, fsync, os.replace), on a separate
+thread (snapshot taken on caller thread, no serialization there). First catch of a transponder or position
+is written within at most SCRIERE_NOU_S (a scan or full pass = one write); the rest (last day, days, better
+quality) at most once per calendar day; at interface shutdown and before backup only what is unwritten.
+An unset clock (before 2026) records nothing.
 
-CITIREA: o data, la prima folosire. Fisier lipsa = istoric gol; JSON stricat = pus deoparte ca .stricat-AAAALLZZ, apoi
-istoric gol; eroare de citire, v mai mare sau fisier prea mare = numai citire (nu se scrie peste).
+READING: once, at first use. Missing file = empty history; corrupted JSON = set aside as .stricat-YYYYMMDD,
+then empty history; read error, higher v, or file too large = read-only (no overwriting).
 
-CINE NOTEAZA: ascultatorul de pe navigatie (Urmaritor: zap, scanarea detaliata, culegerea pistelor) si orice scanare,
-la sfarsitul fiecarei treceri (Components/ServiceScan.py -> noteaza_scanarea: transponderele pe care tunerul s-a acordat,
-din getScannedTransponders; o scriere pe scanare), plus scanarea DVB-T2 / DAB+ prin satelit (numai pozitia).
+WHO RECORDS: listener on navigation (Tracker: zap, detailed scan, track collection) and any scan, at the
+end of each pass (Components/ServiceScan.py -> noteaza_scanarea: transponders the tuner tuned to, from
+getScannedTransponders; one write per scan), plus DVB-T2 / DAB+ scan via satellite (position only).
 
-ORIGINEA POZITIILOR (/etc/enigma2/hds_origine_pozitii.json, numai ASCII, scris atomic):
-  {"fel": "hds-origine-pozitii", "v": 1, "scris": <secunde>, "adus": {"300": [secunde, "import"]}}
-  pozitiile de satelit ale caror canale au intrat in lista fara scanare pe acest receptor: importul
-  (Components/HdsImportSurse.py, ecranul, pagina web si prima pornire) si pachetele de liste
-  (Components/DreamInfoHandler.mergeServices). Se noteaza numai pozitiile NOI in lista (cele care erau deja raman cum
-  erau: scanate aici sau nestiute) si pleaca pozitiile care nu mai sunt in lista. Semnul din lista Sateliti, din pagina
-  canalelor si intrebarea dinaintea lui "Actualizeaza pistele" (aduse_fara_semnal) privesc NUMAI pozitiile aduse asa pe
-  care receptorul n-a receptionat niciodata semnal; o pozitie cu originea nestiuta (de exemplu scanata inainte de
-  istoric) nu primeste niciun semn. Copia setarilor (Components/HdsCopieSetari.py) pune la loc tot etc/enigma2, deci
-  si fisierul acesta al copiei; o copie facuta de import (hds-backup-setari-*) il are si ea, iar intoarcerea importului
-  il pune la loc.
+ORIGIN OF POSITIONS (/etc/enigma2/hds_origine_pozitii.json, ASCII only, written atomically):
+  {"type": "hds-origine-pozitii", "v": 1, "written": <seconds>, "brought": {"300": [seconds,
+  "import"]}} satellite positions whose channels entered the list without scanning on this receiver:
+  import (Components/HdsImportSurse.py, screen, web page and first boot) and list packages
+  (Components/DreamInfoHandler.mergeServices). Only NEW positions in the list are noted (those that were already there
+  remain as they were: scanned here or unknown) and positions no longer in the list are removed. The sign in the Satellites
+  list, on the channel page and the question before "Update tracks" (aduse_fara_semnal) concern ONLY positions brought
+  this way for which the receiver has never received a signal; a position with unknown origin (e.g., scanned before
+  history) receives no sign. The settings copy (Components/HdsCopieSetari.py) restores everything in etc/enigma2,
+  therefore this copy file as well; a copy made by import (hds-backup-setari-*) also has it, and the import return
+  restores it.
 
-PARTEA DE SUS E CURATA (fara enigma): se probeaza pe PC (teste/test_istoric_semnal.py, teste/test_semnal_scanare.py).
-Ascultatorul de pe navigatie (Urmaritor) primeste evenimentele, ceasul si serviciul din afara."""
+TOP PART IS CLEAN (no enigma): tested on PC (tests/test_istoric_semnal.py, tests/test_semnal_scanare.py).
+Navigation listener (Tracker) receives events, clock, and service from outside."""
 
 from __future__ import absolute_import
 
@@ -62,13 +62,13 @@ VERSIUNE = 1
 MAX_TP = 20000
 MAX_POZ = 3600
 MAX_OCTETI = 2 * 1024 * 1024
-DATA_MIN = 1767225600            # inceputul anului 2026 (UTC): un ceas mai vechi nu e pus
-SCRIERE_NOU_S = 120              # prima prindere: scrisa in cel mult atat
-ESECURI_MAX = 3                  # scrieri cazute la rand dupa care istoricul ramane numai in memorie
-VERIFICARE_MS = 2000             # dupa evTunedIn, starea tunerului citita o data
+DATA_MIN = 1767225600            # beginning of 2026 (UTC): an older clock is not set
+SCRIERE_NOU_S = 120              # first catch: written within at most this
+ESECURI_MAX = 3                  # failed consecutive writes after which history remains only in memory
+VERIFICARE_MS = 2000             # after evTunedIn, tuner status read once
 POZ_CABLU = 0xFFFF
 POZ_TERESTRU = 0xEEEE
-SISTEM_SATELIT = 0               # iDVBFrontend.feSatellite, primul camp din getScannedTransponders
+SISTEM_SATELIT = 0               # iDVBFrontend.feSatellite, first field from getScannedTransponders
 
 CALE_LAMEDB = "/etc/enigma2/lamedb"
 CALE_ORIGINE = "/etc/enigma2/hds_origine_pozitii.json"
@@ -76,11 +76,11 @@ NUME_ORIGINE = "hds_origine_pozitii.json"
 FEL_ORIGINE = "hds-origine-pozitii"
 VERSIUNE_ORIGINE = 1
 MAX_OCTETI_ORIGINE = 256 * 1024
-MAX_LAMEDB = 64 * 1024 * 1024    # o lista de canale mai mare nu se citeste pentru pozitii
+MAX_LAMEDB = 64 * 1024 * 1024    # a larger channel list is not read for positions
 
 
 def _(text):
-	"""Traducerea imaginii (builtins._ pus de Components/Language.py); pe PC, textul asa cum e."""
+	"""Image translation (builtins._ set by Components/Language.py); on PC, text as is."""
 	try:
 		import builtins
 		f = builtins.__dict__.get("_")
@@ -92,7 +92,7 @@ def _(text):
 
 
 def ngettext(unu, multe, n):
-	"""Pluralul tradus (Components/HdsPlural.ngettext); pe PC, forma romaneasca (singularul cu litere vine din ro.po)."""
+	"""Translated plural (Components/HdsPlural.ngettext); on PC, Romanian form (singular with letters comes from ro.po)."""
 	try:
 		from Components.HdsPlural import ngettext as plural
 	except ImportError:
@@ -115,15 +115,15 @@ def _jurnal(text):
 		pass
 
 
-# ------------------------------------------------------------------ chei si valori
+# ------------------------------------------------------------------ keys and values
 
 def cheie_tp(ns, tsid, onid):
-	"""-> "ns:tsid:onid" (hexa, litere mici, fara zerouri in fata), ca in baza canalelor."""
+	"""-> "ns:tsid:onid" (hex, lowercase, no leading zeros), as in channel database."""
 	return "%x:%x:%x" % (ns & 0xFFFFFFFF, tsid & 0xFFFF, onid & 0xFFFF)
 
 
 def pozitie_din_ns(ns):
-	"""Namespace-ul DVB -> pozitia de satelit in zecimi (0-3599), sau None (cablu, terestru, altceva)."""
+	"""DVB namespace -> satellite position in tenths (0-3599), or None (cable, terrestrial, other)."""
 	try:
 		p = (int(ns) >> 16) & 0xFFFF
 	except (TypeError, ValueError):
@@ -132,7 +132,7 @@ def pozitie_din_ns(ns):
 
 
 def din_ref(ref):
-	"""Referinta de serviciu (text) -> (ns, tsid, onid) sau None (flux, referinta goala sau stricata)."""
+	"""Service reference (text) -> (ns, tsid, onid) or None (stream, empty or corrupted reference)."""
 	if not ref:
 		return None
 	parti = str(ref).split(":")
@@ -157,11 +157,11 @@ def _intreg(v, mic, mare):
 
 
 def curata_intrare(v, acum=None):
-	"""O intrare din fisier -> [prima, ultima, zile, calitate, snr] sau None (forma rea, date in afara ferestrei)."""
+	"""An entry from file -> [first, last, days, quality, snr] or None (bad format, dates outside window)."""
 	if not isinstance(v, list) or len(v) != 5:
 		return None
 	acum = int(acum if acum is not None else time.time())
-	# ceasul inca nepus (pornire fara retea): nicio margine de sus, altfel s-ar lepada tot istoricul
+	# clock not yet set (boot without network): no top margin, otherwise all history would be discarded
 	sus = acum + 86400 if acum >= DATA_MIN else 2 ** 31
 	prima, ultima = _intreg(v[0], DATA_MIN, sus), _intreg(v[1], DATA_MIN, sus)
 	zile = _intreg(v[2], 1, 10 ** 6)
@@ -172,13 +172,13 @@ def curata_intrare(v, acum=None):
 
 
 def _zi(t):
-	"""Ziua calendaristica locala a unei clipe (AAAALLZZ, numar)."""
+	"""Local calendar day of a moment (YYYYMMDD, number)."""
 	z = time.localtime(t)
 	return z.tm_year * 10000 + z.tm_mon * 100 + z.tm_mday
 
 
 def calitate_din_stare(d):
-	"""Dictionarul getFrontendStatus() -> (prins, calitate %, snr zecimi dB); calitatea si snr -1 cand nu se stiu."""
+	"""getFrontendStatus() dictionary -> (caught, quality %, snr tenths dB); quality and snr -1 when unknown."""
 	if not isinstance(d, dict) or not d:
 		return False, -1, -1
 	stare = str(d.get("tuner_state") or "").upper()
@@ -187,16 +187,16 @@ def calitate_din_stare(d):
 	else:
 		prins = bool(d.get("tuner_locked"))
 	cal = d.get("tuner_signal_quality")
-	# acelasi procent ca bara de pe televizor si pagina antenei (HdsWebControl/scanare_web.py, procent)
+	# same percentage as the bar on TV and antenna page (HdsWebControl/scanare_web.py, percentage)
 	cal = -1 if _intreg(cal, 0, 65535) is None else max(0, min(100, int(cal) * 100 // 65536))
 	snr = d.get("tuner_signal_quality_db")
-	# nucleul da sutimi de dB (0x12345678 = nu se stie)
+	# kernel gives hundredths of dB (0x12345678 = unknown)
 	snr = -1 if _intreg(snr, 0, 100000) is None else int(round(int(snr) / 10.0))
 	return prins, cal, min(snr, 10000)
 
 
 def _uneste(vechi, acum, cal, snr):
-	"""Intrarea dupa o prindere noua -> (intrarea, schimbare: None / "nou" / "zi" / "mai_bun")."""
+	"""Entry after a new lock -> (entry, change: None / "new" / "day" / "mai_bun")."""
 	if vechi is None:
 		return [acum, acum, 1, cal, snr], "nou"
 	prima, ultima, zile, c0, s0 = vechi
@@ -215,11 +215,11 @@ def _uneste(vechi, acum, cal, snr):
 	return [prima, ultima, zile, c0, s0], schimbare
 
 
-# ------------------------------------------------------------------ istoricul
+# ------------------------------------------------------------------ history
 
 class Istoric(object):
-	"""Istoricul in memorie, cu scrierea rara pe disc. ceas: secundele de acum (time.time); fir: functie(lucru) care
-	porneste scrierea (implicit un fir nou; in probe, pe loc)."""
+	"""History in memory, with rare disk writing. clock: current seconds (time.time); thread: function(work) that starts
+	writing (implicitly a new thread; in tests, immediate)."""
 
 	def __init__(self, cale=CALE, ceas=None, fir=None):
 		self.cale = cale
@@ -230,23 +230,23 @@ class Istoric(object):
 		self.numai_citire = False
 		self.oprit = False
 		self.incarcat = False
-		self.citit = False           # fisierul lipsea sau s-a citit intreg: ce nu e in istoric chiar n-a fost prins
-		self.notari_scanare = 0      # transpondere si pozitii notate din scanari (jurnal, probe)
-		self.versiune = 0            # creste la fiecare schimbare din memorie
+		self.citit = False           # file was missing or read entirely: what is not in history was truly never caught
+		self.notari_scanare = 0      # transponders and positions noted from scans (log, tests)
+		self.versiune = 0            # increases with every change in memory
 		self.versiune_scrisa = 0
-		self.nou = False             # o prima prindere nescrisa
-		self.zi_scrisa = None        # ziua ultimei scrieri
-		self.termen_nou = None       # cand trebuie scrisa prima prindere
+		self.nou = False             # a first unwritten catch
+		self.zi_scrisa = None        # date of last write
+		self.termen_nou = None       # when the first catch must be written
 		self._lacat = threading.Lock()
 		self._lacatCitire = threading.Lock()
 		self._citirePornita = False
 		self.scrieri = 0
-		self.esecuri = 0             # scrieri cazute la rand (ESECURI_MAX = numai citire)
+		self.esecuri = 0             # consecutive failed writes (ESECURI_MAX = read-only)
 
-	# ---- citirea
+	# ---- reading
 
 	def incarca(self):
-		"""Citirea fisierului, o singura data (si cand o porneste incarca_in_fundal: cine vine intre timp asteapta)."""
+		"""File reading, only once (and when incarca_in_fundal starts it: whoever comes in the meantime waits)."""
 		if self.incarcat:
 			return
 		with self._lacatCitire:
@@ -258,8 +258,8 @@ class Istoric(object):
 				self.incarcat = True
 
 	def incarca_in_fundal(self):
-		"""La pornire: citirea pe un fir (un istoric mare, de mii de transpondere, cere cateva zecimi de secunda pe
-		receptor), ca prima notare de pe firul interfetei sa-l gaseasca gata."""
+		"""At startup: reading on a thread (a large history of thousands of transponders requires a few tenths of a second
+		on the receiver), so the first note on the interface thread finds it ready."""
 		if self.incarcat or self._citirePornita:
 			return
 		self._citirePornita = True
@@ -327,7 +327,7 @@ class Istoric(object):
 		self.citit = True
 
 	def _deoparte(self):
-		"""JSON stricat: pus deoparte (legatura tare, fisierul ramane pe loc pana la prima scriere), istoric gol."""
+		"""Corrupted JSON: set aside (hard link, file remains in place until first write), empty history."""
 		tinta = "%s.stricat-%s" % (self.cale, time.strftime("%Y%m%d"))
 		try:
 			if not os.path.exists(tinta):
@@ -337,10 +337,10 @@ class Istoric(object):
 			_jurnal("fisier stricat, nu s-a putut pune deoparte (%s); numai citire" % e)
 			self.numai_citire = True
 
-	# ---- notarea
+	# ---- notation
 
 	def noteaza(self, ns, tsid, onid, calitate=-1, snr=-1, acum=None):
-		"""Un semnal prins pe transponder. -> True daca s-a schimbat ceva in memorie. Nu arunca."""
+		"""A signal caught on a transponder. -> True if something changed in memory. Do not discard."""
 		try:
 			k = cheie_tp(ns, tsid, onid)
 		except Exception as e:
@@ -349,8 +349,8 @@ class Istoric(object):
 		return self._noteaza(k, pozitie_din_ns(ns), calitate, snr, acum, "noteaza")
 
 	def noteaza_pozitie(self, poz, calitate=-1, snr=-1, acum=None):
-		"""Semnal prins pe o pozitie de satelit fara cheia transponderului (tunerul s-a acordat, dar transponderul n-a
-		dat tabele: scanarea DVB-T2 / DAB+ prin satelit, un transponder fara PAT/SDT). -> True daca s-a schimbat ceva."""
+		"""Signal caught on a satellite position without transponder key (tuner tuned, but transponder gave no
+		tables: DVB-T2 / DAB+ scan via satellite, a transponder without PAT/SDT). -> True if something changed."""
 		p = _intreg(poz, 0, 3599)
 		if p is None:
 			return False
@@ -400,13 +400,13 @@ class Istoric(object):
 		k = min(tinta, key=lambda c: tinta[c][1])
 		del tinta[k]
 
-	# ---- scrierea
+	# ---- writing
 
 	def murdar(self):
 		return self.versiune != self.versiune_scrisa
 
 	def trebuie_scris(self, acum=None):
-		"""Prima prindere dupa SCRIERE_NOU_S; restul numai intr-o alta zi decat ultima scriere."""
+		"""First catch after SCRIERE_NOU_S; the rest only on a different day than the last write."""
 		if not self.murdar() or self.numai_citire or self.oprit:
 			return False
 		acum = self.ceas() if acum is None else acum
@@ -415,13 +415,13 @@ class Istoric(object):
 		return not self.nou and self.zi_scrisa != _zi(acum)
 
 	def poate(self, acum=None):
-		"""Chemat dupa fiecare notare si la ceasul urmaritorului: scrie numai cand trebuie. -> True daca a pornit."""
+		"""Called after every note and at tracker clock: writes only when necessary. -> True if started."""
 		if self.trebuie_scris(acum):
 			return self.salveaza()
 		return False
 
 	def salveaza(self, sincron=False):
-		"""Scrierea ce e nescris (oprirea interfetei, copia, sau poate()). -> True daca a pornit (sau s-a facut)."""
+		"""Writing what is unwritten (interface shutdown, backup, or poate()). -> True if started (or done)."""
 		if not self.murdar() or self.numai_citire or self.oprit:
 			return False
 		acum = int(self.ceas())
@@ -439,11 +439,11 @@ class Istoric(object):
 				return
 			self.esecuri += 1
 			if self.esecuri >= ESECURI_MAX:
-				# disc plin sau numai citire: nicio incercare la fiecare zap; istoricul ramane in memorie pana la repornire
+				# disk full or read-only: no attempt at every zap; history remains in memory until reboot
 				self.numai_citire = True
 				_jurnal("%d scrieri cazute la rand; numai citire pana la repornirea interfetei" % self.esecuri)
 			elif self.versiune_scrisa == versiune:
-				# ramane de scris la urmatorul prilej, nimic pierdut pe tacute
+				# remains to be written at the next opportunity, nothing lost silently
 				self.versiune_scrisa = -1
 				self.zi_scrisa = None
 		if sincron:
@@ -480,7 +480,7 @@ class Istoric(object):
 
 	@staticmethod
 	def _taie(d):
-		"""Peste MAX_OCTETI: pleaca transponderele cu ultimul semnal cel mai vechi, pana incape."""
+		"""Over MAX_OCTETI: transponders with the oldest last signal leave, until it fits."""
 		tp = d["tp"]
 		chei = sorted(tp, key=lambda k: tp[k][1])
 		while chei:
@@ -492,11 +492,11 @@ class Istoric(object):
 		return json.dumps(dict(d, tp={}), ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
 
 	def opreste_scrierile(self):
-		"""Inaintea resetarii din fabrica si a flash-ului: nicio scriere pana la repornirea interfetei."""
+		"""Before factory reset and flash: no writing until interface reboot."""
 		self.oprit = True
 
 	def uita(self):
-		"""Istoricul sters (din pagina web, de exemplu dupa mutarea setarilor pe alt receptor). -> True."""
+		"""History deleted (from web page, e.g., after moving settings to another receiver). -> True."""
 		self.incarca()
 		if self.numai_citire:
 			return False
@@ -505,10 +505,10 @@ class Istoric(object):
 		self.salveaza()
 		return True
 
-	# ---- intrebarile
+	# ---- questions
 
 	def stiut(self):
-		"""Istoricul are cel putin o pozitie de satelit (altfel nu se poate spune ca o pozitie n-a prins niciodata)."""
+		"""History has at least one satellite position (otherwise it cannot be said that a position never caught a signal)."""
 		self.incarca()
 		return bool(self.poz)
 
@@ -521,8 +521,8 @@ class Istoric(object):
 		return self.tp.get(cheie_tp(ns, tsid, onid))
 
 	def prinsa(self, poz):
-		"""True = pozitia a avut semnal pe acest receptor; False = niciodata (si istoricul stie alte pozitii); None =
-		nu se stie (istoric gol, sau nu e pozitie de satelit)."""
+		"""True = position had signal on this receiver; False = never (and history knows other positions); None =
+		unknown (empty history, or not a satellite position)."""
 		if not isinstance(poz, int) or not 0 <= poz < 3600:
 			return None
 		self.incarca()
@@ -535,7 +535,7 @@ class Istoric(object):
 		return sorted((k, v) for k, v in self.tp.items() if pozitie_din_ns(int(k.split(":")[0], 16)) == poz)
 
 	def rezumat(self):
-		"""Pentru pagina web: pozitiile, de la est la vest, cu numarul transponderelor prinse."""
+		"""For web page: positions, from east to west, with number of caught transponders."""
 		self.incarca()
 		pe_poz = {}
 		for k in self.tp:
@@ -554,7 +554,7 @@ class Istoric(object):
 		return rez
 
 
-# ------------------------------------------------------------------ textele
+# ------------------------------------------------------------------ texts
 
 def text_pozitie(poz):
 	try:
@@ -579,7 +579,7 @@ def text_data(t):
 
 
 def text_istoric(intrare):
-	"""Intrarea unei pozitii sau a unui transponder -> textul scurt pentru om."""
+	"""Entry of a position or transponder -> short text for human."""
 	if intrare is None:
 		return _("Niciun semnal prins până acum pe acest receptor")
 	prima, ultima, zile, cal, snr = intrare
@@ -591,13 +591,13 @@ def text_istoric(intrare):
 
 
 def text_transpondere(n):
-	"""Cate transpondere prinse are o pozitie: "un transponder", "12 transpondere" (pluralul din traducere)."""
+	"""How many caught transponders a position has: "one transponder", "12 transponders" (plural from translation)."""
 	return ngettext("%d transponder", "%d transpondere", n) % n
 
 
 def text_aduse(pozitii):
-	"""Pagina istoricului: pozitiile aduse din alta lista, fara semnal pe acest receptor (acelasi semn ca in lista
-	Sateliti); sir gol cand nu sunt."""
+	"""History page: positions brought from another list, without signal on this receiver (same flag as in Satellites
+	list); empty string when none."""
 	pozitii = sorted(pozitii or (), key=lambda x: -(x if x <= 1800 else x - 3600))
 	if not pozitii:
 		return u""
@@ -606,7 +606,7 @@ def text_aduse(pozitii):
 
 
 def text_neprinse(pozitii):
-	"""Intrebarea dinaintea lui "Actualizeaza pistele" cand unele pozitii n-au prins niciodata semnal."""
+	"""Question before "Update tracks" when some positions never caught a signal."""
 	n = len(pozitii)
 	lista = u", ".join(text_pozitie(p) for p in pozitii[:8]) + (u", …" if n > 8 else u"")
 	return (_("Acest receptor nu a prins niciodată semnal pe o poziție: %s.") % lista if n == 1 else
@@ -614,7 +614,7 @@ def text_neprinse(pozitii):
 			"Acest receptor nu a prins niciodată semnal pe %d poziții: %s.", n) % (n, lista))
 
 
-# ------------------------------------------------------------------ istoricul receptorului
+# ------------------------------------------------------------------ receiver history
 
 _ISTORIC = {"i": None}
 
@@ -626,7 +626,7 @@ def istoric():
 
 
 def la_oprire():
-	"""Oprirea interfetei: ce e nescris, pe loc."""
+	"""Interface shutdown: what is unwritten, immediately."""
 	i = _ISTORIC["i"]
 	return i.salveaza(sincron=True) if i is not None else False
 
@@ -641,14 +641,14 @@ def opreste_scrierile():
 	origine().oprit = True
 
 
-# ------------------------------------------------------------------ scanarea
+# ------------------------------------------------------------------ scanning
 
 def noteaza_scanarea(randuri, ist=None, sfarsit=False):
-	"""Randurile nucleului dupa o trecere a scanarii (eComponentScan.getScannedTransponders: sistemul, pozitia,
-	frecventa, polarizarea, simbolurile, acordat, are_id, ns, tsid, onid, ...): fiecare transponder pe care tunerul s-a
-	acordat intra in istoric, cu cheia lui cand a dat tabele, altfel (satelit) numai pozitia. Calitatea nu se stie aici
-	(-1). sfarsit=True (ultima trecere sau scanarea oprita): ce e nou se scrie o data, ca o scanare intreaga sa fie o
-	singura scriere. -> cate transpondere acordate s-au gasit in randuri. Nu arunca."""
+	"""Kernel lines after a scan pass (eComponentScan.getScannedTransponders: system, position, frequency,
+	polarization, symbols, tuned, are_id, ns, tsid, onid, ...): every transponder the tuner tuned to enters history,
+	with its key when it provided tables, otherwise (satellite) only the position. Quality is unknown here (-1).
+	end=True (last pass or scan stopped): what is new is written once, so that a whole scan is a single
+	write. -> how many tuned transponders were found in lines. Do not discard."""
 	try:
 		ist = ist if ist is not None else istoric()
 		n = 0
@@ -656,7 +656,7 @@ def noteaza_scanarea(randuri, ist=None, sfarsit=False):
 			try:
 				t = tuple(r)
 				sistem, poz, acordat, are_id = t[0], t[1], t[5], t[6]
-				# namespace-ul vine si cu semn din nucleu (cablul: 0xFFFF0000)
+				# namespace also comes with a flag from kernel (cable: 0xFFFF0000)
 				ns, tsid, onid = int(t[7]) & 0xFFFFFFFF, int(t[8]) & 0xFFFF, int(t[9]) & 0xFFFF
 			except (TypeError, ValueError, IndexError):
 				continue
@@ -679,12 +679,12 @@ def noteaza_scanarea(randuri, ist=None, sfarsit=False):
 		return 0
 
 
-# ------------------------------------------------------------------ originea pozitiilor
+# ------------------------------------------------------------------ origin of positions
 
 def pozitii_lamedb(cale):
-	"""Pozitiile de satelit (zecimi de grad, 0-3599) ale transponderelor dintr-un lamedb in formatul 4 (sectiunea
-	"transponders", randurile-cheie ns:tsid:onid). Fisier lipsa = multime goala; necitit, prea mare sau fara antet =
-	None (nu se stie ce era)."""
+	"""Satellite positions (tenths of a degree, 0-3599) of transponders from a lamedb in format 4 ("transponders"
+	section, key rows ns:tsid:onid). Missing file = empty set; unread, too large, or without header = None
+	(unknown what it was)."""
 	try:
 		if os.path.getsize(cale) > MAX_LAMEDB:
 			return None
@@ -715,8 +715,8 @@ def pozitii_lamedb(cale):
 
 
 class Origine(object):
-	"""Pozitiile aduse in lista de canale fara scanare pe acest receptor (vezi capul fisierului). Citita o data;
-	scrisa atomic, pe firul care o schimba (importul are firul lui)."""
+	"""Positions added to the channel list without scanning on this receiver (see file header). Read once; written
+	atomically on the thread that changes it (import has its own thread)."""
 
 	def __init__(self, cale=CALE_ORIGINE, ceas=None):
 		self.cale = cale
@@ -736,7 +736,7 @@ class Origine(object):
 
 	@staticmethod
 	def _citeste(cale):
-		"""Fisierul -> {pozitie: [secunde, fel]}; lipsa, stricat sau alt fel = {} (originea nestiuta: niciun semn)."""
+		"""File -> {position: [seconds, type]}; missing, corrupt, or other type = {} (origin unknown: no sign)."""
 		try:
 			with open(cale, "rb") as f:
 				date = f.read(MAX_OCTETI_ORIGINE + 1)
@@ -773,9 +773,9 @@ class Origine(object):
 		return poz in self.aduse()
 
 	def dupa_lista_noua(self, inainte, dupa, fel, acum=None):
-		"""Lista de canale tocmai inlocuita fara scanare: inainte / dupa = pozitiile ei (pozitii_lamedb). Pozitiile noi
-		devin aduse (fel: "import", "implicite"); cele care erau deja raman cum erau; cele plecate din lista pleaca si de
-		aici. inainte None (lista veche necitita): nimic nou nu se noteaza (nu se stie ce era). -> pozitiile aduse noi."""
+		"""Channel list just replaced without scanning: before / after = its positions (pozitii_lamedb). New positions become
+		brought (type: "import", "defaults"); those that were already there remain as they were; those gone from the list also leave
+		from here. before None (old list unread): nothing new is noted (it is not known what it was). -> new brought positions."""
 		if dupa is None or self.oprit:
 			return set()
 		self.incarca()
@@ -791,8 +791,8 @@ class Origine(object):
 		return noi
 
 	def pune(self, adus, acum=None):
-		"""Originea luata din alta parte (copia de siguranta a unui import, la intoarcerea lui): {pozitie: [secunde,
-		fel]} sau {} (copia nu avea fisierul: originea e nestiuta)."""
+		"""Origin taken from elsewhere (import backup, upon its restoration): {position: [seconds, type]}
+		or {} (backup lacked the file: origin is unknown)."""
 		if self.oprit:
 			return
 		self.incarca()
@@ -833,7 +833,7 @@ def origine():
 
 
 def _origine_in(dosar):
-	"""Originea care tine de lista din `dosar`: cea a receptorului pentru /etc/enigma2, una separata altfel (probele)."""
+	"""Origin related to the list in `dosar`: the receiver's for /etc/enigma2, a separate one otherwise (tests)."""
 	cale = os.path.join(dosar, NUME_ORIGINE)
 	if os.path.normpath(cale) == os.path.normpath(CALE_ORIGINE):
 		return origine()
@@ -841,8 +841,8 @@ def _origine_in(dosar):
 
 
 def lista_noua(dosar, inainte, fel):
-	"""Dupa ce lamedb din `dosar` a fost inlocuit fara scanare (importul, un pachet de liste): pozitiile noi in lista
-	se noteaza ca aduse. inainte: pozitii_lamedb de dinainte de inlocuire. -> pozitiile aduse noi. Nu arunca."""
+	"""After lamedb from `dosar` was replaced without scanning (import, a list package): new positions in the list are
+	noted as brought. before: pozitii_lamedb from before replacement. -> new brought positions. Do not discard."""
 	try:
 		return _origine_in(dosar).dupa_lista_noua(inainte, pozitii_lamedb(os.path.join(dosar, "lamedb")), fel)
 	except Exception as e:
@@ -851,8 +851,8 @@ def lista_noua(dosar, inainte, fel):
 
 
 def originea_din_copie(dosar, dosar_copie):
-	"""Intoarcerea unui import din copia de siguranta a receptorului (hds-backup-setari-*): originea de atunci, din
-	copie, sau nestiuta cand copia n-o are. Nu arunca."""
+	"""Restoration of an import from the receiver's backup (hds-backup-setari-*): origin from then, from the backup,
+	or unknown when the backup lacks it. Do not discard."""
 	try:
 		_origine_in(dosar).pune(Origine._citeste(os.path.join(dosar_copie, NUME_ORIGINE)))
 	except Exception as e:
@@ -860,9 +860,9 @@ def originea_din_copie(dosar, dosar_copie):
 
 
 def aduse_fara_semnal(pozitii, ist=None, org=None):
-	"""Dintre pozitiile date (zecimi de grad), cele ale caror canale au venit din alta lista (Origine) si pe care acest
-	receptor n-a receptionat niciodata semnal. Multime goala cand nu se stie: pozitie cu originea nestiuta (scanata
-	aici, sau dinaintea istoricului), istoric necitit. Nimic nu se semneaza din nestiinta. Nu arunca."""
+	"""Among the given positions (tenths of a degree), those whose channels came from another list (Origin) and on which
+	this receiver has never received a signal. Empty set when unknown: position with unknown origin (scanned here,
+	or from before the history), history unread. Nothing is signed out of ignorance. Do not discard."""
 	try:
 		aduse = (org if org is not None else origine()).aduse()
 		if not aduse:
@@ -878,8 +878,8 @@ def aduse_fara_semnal(pozitii, ist=None, org=None):
 
 
 class Urmaritor(object):
-	"""Ascultatorul de pe navigatie: la evTunedIn, dupa VERIFICARE_MS, starea tunerului citita o data; semnal prins =
-	notat. Fara nicio citire la fiecare secunda; o exceptie nu scapa niciodata spre C++."""
+	"""Listener on navigation: at evTunedIn, after VERIFICARE_MS, tuner state read once; signal locked =
+	noted. Without any reading every second; an exception never escapes to C++."""
 
 	def __init__(self, nav, ist=None, fabrica_ceas=None, evenimente=None, pe_nav=True):
 		if evenimente is None:
@@ -891,11 +891,11 @@ class Urmaritor(object):
 		self.ist = ist if ist is not None else istoric()
 		self.ceas = fabrica_ceas()
 		self.ceas.callback.append(self._verifica)
-		# prima prindere se scrie la SCRIERE_NOU_S chiar daca nu mai urmeaza niciun zap
+		# first lock is written at SCRIERE_NOU_S even if no zap follows
 		self.ceasScriere = fabrica_ceas()
 		self.ceasScriere.callback.append(self._scrie)
-		# pe_nav=False: evenimentele vin de la culegere (Components/HdsCulegereCanale.Culegere._eveniment), ca pe
-		# navigatie sa ramana un singur ascultator
+		# pe_nav=False: events come from collection (Components/HdsCulegereCanale.Collection._event), so that
+		# only one listener remains on navigation
 		self.pe_nav = pe_nav
 		self._prag_ref, self._prag_tp = None, None
 		if pe_nav:
@@ -932,7 +932,7 @@ class Urmaritor(object):
 
 	def _noteazaPrag(self, ref, fe, d):
 		try:
-			# Aceeasi masuratoare, fara alta citire a driverului: pragul observat pe programul privit.
+			# Same measurement, without another driver read: threshold observed on the watched program.
 			if ref is not None and fe is not None and hasattr(fe, "getTransponderData"):
 				if self._prag_ref != ref.toString():
 					self._prag_ref = ref.toString()
@@ -961,8 +961,8 @@ class Urmaritor(object):
 
 
 def _seMisca():
-	"""motorul antenei se misca acum (HdsMotorStare.seMisca: fara textele starii cand nimic nu se misca; o imagine fara
-	ea: stareMotor, ca inainte)"""
+	"""antenna motor is moving now (HdsMotorStare.seMisca: without status texts when nothing is moving; an image without
+	it: stareMotor, as before)"""
 	from Components import HdsMotorStare as M
 	f = getattr(M, "seMisca", None)
 	if f is not None:
@@ -974,8 +974,8 @@ _URMARITOR = {"u": None}
 
 
 def porneste(nav, pe_nav=True):
-	"""O singura data (din Components/HdsCulegereCanale.porneste, cu pe_nav=False: evenimentele le da culegerea).
-	Nu arunca."""
+	"""Once (from Components/HdsCulegereCanale.start, with pe_nav=False: events are provided by the collection). Do not
+	discard."""
 	if _URMARITOR["u"] is None:
 		try:
 			_URMARITOR["u"] = Urmaritor(nav, pe_nav=pe_nav)

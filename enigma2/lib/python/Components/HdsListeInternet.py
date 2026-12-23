@@ -2,39 +2,39 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsListeInternet.py: listele de canale gata facute ale autorilor cunoscuti, alese, descarcate si instalate din
-# receptor, fara ecran. Le folosesc ecranul "Liste de canale de pe internet" (Screens/HdsListeInternet.py, deschis din
-# Meniu > Scanare > Liste implicite de canale) si pagina web /lists-internet (HdsWebControl/liste_internet_web.py),
-# deci amandoua vad aceleasi liste si fac aceeasi instalare.
+# HdsListeInternet.py: ready-made channel lists from known authors, chosen, downloaded, and installed from the
+# receiver, without a screen. They use the "Channel lists from the internet" screen (Screens/HdsListeInternet.py, opened
+# from Menu > Scan > Default channel lists) and the web page /lists-internet (HdsWebControl/liste_internet_web.py), so
+# both see the same lists and perform the same installation.
 #
-# Autorii (AUTORI, un rand fiecare, deci unul se poate opri cu un singur rand): fiecare cu adresa lui publica
-# oficiala, citita direct de receptor; pe serverele noastre nu sta nicio copie a listelor. Cei din AUTORI isi tin listele
-# ca arhive zip intr-un depozit GitHub (lista fisierelor prin api.github.com, fisierele de pe raw.githubusercontent.com)
-# si le dau anume pentru incarcatoarele de liste din receptoare. Un al treilea autor (VHANNIBAL, cu lista de pe situl lui
-# pe care o citeste pluginul lui oficial) se citeste direct de la autor. Nicio lista a lui nu se distribuie cu imaginea.
-# Numai HTTPS verificat, fara proxy din mediu si fara redirectionari, numai spre GAZDE, cu termen si cu marimea
-# limitata. Cand o lista nu se poate citi (fara internet, GitHub care cere o pauza dupa multe cereri), ceilalti autori
-# raman; catalogul citit se tine minte TINUT_MINTE_S secunde.
+# Authors (AUTHORS, one row each, so one can stop with a single row): each with their official public address,
+# read directly by the receiver; no copy of the lists resides on our servers. Those in AUTHORS keep their lists as zip
+# archives in a repository GitHub (file list via api.github.com, files from raw.githubusercontent.com) and provide
+# them specifically for receiver list loaders. A third author (VHANNIBAL, with the list from his site which his official
+# plugin reads) is read directly from the author. None of his lists are distributed with the image. Only verified
+# HTTPS, no environment proxy and no redirects, only to HOSTS, with a timeout and limited size. When a list
+# cannot be read (no internet, GitHub which requires a pause after many requests), the other authors remain; the
+# read catalog is remembered for TINUT_MINTE_S seconds.
 #
-# Felul listei (un satelit, doi, mai multi, motor) si pozitiile se afla din numele ei; data, tot din nume (sau din
-# lista autorului), fara alte cereri. Antena receptorului (antena(), pe firul enigma2) da felul ales la deschidere si
-# ordinea: intai listele cu exact satelitii antenei, apoi cele care ii cuprind pe toti, apoi restul.
+# List type (one satellite, two, more, motor) and positions are found from its name; date, also from the name (or from the author's
+# list), without other requests. The receiver antenna (antena(), on thread enigma2) provides the chosen type at opening and the
+# order: first lists with exactly the antenna's satellites, then those that include all of them, then the rest.
 #
-# Instalarea foloseste importul de canale al imaginii (Components/HdsImportSurse.py, acelasi ca la "Import canale si
-# setari"): arhiva descarcata devine o sursa ca arhiva trimisa din calculator, apoi zavorul importului (ocupa),
-# pregatirea, copia de siguranta automata a listelor de acum (hds-backup-setari-<data>, se pastreaza ultimele cinci),
-# scrierea, buchetele imaginii puse la loc si reincarcarea listei pe firul enigma2 (incheie_importul). In plus fata de
-# import, aici raman ale omului: favoritele (userbouquet.favourites.tv / .radio, cand au canale) si buchetele lui de
-# internet (numai fluxuri, nu depind de lista de canale), cu randul lor in index (pastrate_in_pregatire).
+# Installation uses the image's channel import (Components/HdsImportSurse.py, same as "Import channels and settings"):
+# the downloaded archive becomes a source like an archive sent from a computer, then the import lock (busy),
+# preparation, automatic backup of current lists (hds-backup-setari-<date>, last five are kept), writing, restoring
+# image bouquets, and reloading the list on thread enigma2 (incheie_importul). In addition to the import, the user's
+# items remain: favorites (userbouquet.favourites.tv / .radio, when they have channels) and internet bouquets (only
+# streams, do not depend on the channel list), with their row in the index (pastrate_in_pregatire).
 #
-# Punerea la loc: in dosarul copiei facute de instalare se scrie SEMN (ce lista s-a instalat si ce fisiere noi a adus).
-# "Pune la loc" importa inapoi cea mai noua copie cu semn, sterge fisierele aduse de lista care nu erau in copie si
-# scoate semnul. O copie stearsa intre timp (raman cinci) inseamna nimic de pus la loc. Nimic nu se scrie in afara de
-# /etc/enigma2 (prin import) si de dosarul descarcarii din /tmp, sters la sfarsit.
+# Restoring: in the folder of the backup made by the installation, a MARK is written (which list was installed and what new files
+# it brought). "Restore" imports back the newest copy with a mark, deletes files brought by the list that were not in the
+# copy, and removes the mark. A copy deleted in the meantime (five remain) means nothing to restore. Nothing is written
+# except /etc/enigma2 (via import) and the download folder in /tmp, deleted at the end.
 #
-# Firele: citirea catalogului si instalarea merg pe firul lor (HdsImportSurse.Lucrare); pe firul enigma2 raman
-# antena(), textul settings de acum (pentru copie) si reincarcarea listei. Fisierul nu importa nimic din enigma2 la
-# incarcare: probele de pe PC il folosesc direct.
+# Threads: catalog reading and installation run on their own thread (HdsImportSurse.Work); on thread
+# enigma2 remain antena(), current settings text (for backup), and list reloading. The file imports nothing from
+# enigma2 on load: PC tests use it directly.
 
 import glob
 import datetime
@@ -57,7 +57,7 @@ from Components.HdsListeText import decode_internet, repair_label
 
 # ---------------------------------------------------------------- autorii
 
-# (cheia, numele aratat, felul listei, depozitul GitHub sau adresa listei)
+# (key, displayed name, list type, GitHub repository or list address)
 VHANNIBAL = {"cheie": "vhannibal", "nume": "Vhannibal", "fel": "vhannibal", "lista": "https://www.vhannibal.net/", "baza": "https://www.vhannibal.net/",
 	"pagini": ("hot_bird.php", "dual_feed.php", "motor.php", "quadri_trial.php")}
 AUTORI = (
@@ -76,13 +76,13 @@ FELURI = ("toate", "unu", "doi", "multi", "motor")
 DOSAR_DESCARCARI = "/tmp/hds-liste-internet"
 CALE_ETC = "/etc/enigma2"
 SEMN = "hds-liste-internet.json"
-TERMEN_S = 25.0                       # o cerere
+TERMEN_S = 25.0                       # a request
 TERMEN_TOTAL_S = 90.0                 # o descarcare intreaga
-MAX_CATALOG = 1024 * 1024             # lista unui autor
-MAX_DESCARCARE = 16 * 1024 * 1024     # o arhiva (cele mai mari au sub 3 MB)
+MAX_CATALOG = 1024 * 1024             # an author's list
+MAX_DESCARCARE = 16 * 1024 * 1024     # an archive (the largest ones are under 3 MB)
 TINUT_MINTE_S = 30 * 60
-PAUZA_S = 3 * 60                      # dupa o citire cazuta, alta numai cerut de om (fortat) sau dupa pauza
-TOLERANTA = 6                         # zecimi de grad: 19E al unui autor e 19.2E al altuia
+PAUZA_S = 3 * 60                      # After a failed read, another one only if requested by the user (forced) or after a pause.
+TOLERANTA = 6                         # Decimal degrees: one author's 19E is another's 19.2E.
 MAX_LISTE = 200
 OPTIUNE_AUTO = "hds-liste-actualizare.json"
 INTERVAL_AUTO_S = 6 * 60 * 60
@@ -99,8 +99,8 @@ TIPAR_RAND_INDEX = re.compile(r'^#SERVICE:?\s+1:7:\d+:.*FROM BOUQUET\s+"([^"]+)"
 
 
 class _TiparBuchet(object):
-	"""Numele fisierelor de buchet: aceeasi regula ca la import (HdsImportSurse.TIPAR_BUCHET: litere cu diacritice, spatii
-	si & primite, caile si caracterele de control nu), luata la folosire."""
+	"""Bouquet filename rules: same as import (HdsImportSurse.TIPAR_BUCHET: letters with diacritics, spaces, and &
+	allowed; paths and control characters not allowed), applied upon use."""
 
 	def match(self, nume):
 		return _I().TIPAR_BUCHET.match(nume)
@@ -170,7 +170,7 @@ def seteaza_satbase(pornit):
 	return {"result": True, "satbase": pornit}
 
 
-# ---------------------------------------------------------------- texte (aceleasi pe televizor si in web)
+# ---------------------------------------------------------------- texts (same on TV and web)
 
 def text_fel(fel):
 	return {
@@ -197,7 +197,7 @@ def text_intro():
 
 
 def text_instalata(semn):
-	"""Randul listei instalate de ultima instalare (din semnul copiei ei), sau ""."""
+	"""The index of the list installed during the last installation (from its copy mark), or ""."""
 	i = (semn or {}).get("lista") or {}
 	if not i:
 		return ""
@@ -216,10 +216,10 @@ def text_ajutor():
 	return _("Stânga și dreapta: sateliții. Albastru: autorul. OK: instalează lista.")
 
 
-# ---------------------------------------------------------------- pozitiile si felul listelor
+# ---------------------------------------------------------------- positions and list types
 
 def pozitie(text):
-	"""'19E', '19.2E', '0.8w', '30W' -> pozitia in zecimi de grad spre est (0..3599); None daca nu e o pozitie."""
+	"""'19E', '19.2E', '0.8w', '30W' -> position in tenths of a degree East (0..3599); None if not a position."""
 	m = TIPAR_POZ.match((text or "").strip())
 	if not m:
 		return None
@@ -265,7 +265,7 @@ def _cuprinde(mari, mici):
 
 
 def potrivire(lista, ant):
-	"""0 = exact satelitii antenei (sau motor la motor), 1 = ii cuprinde pe toti, 2 = restul."""
+	"""0 = antenna satellites only (or motor to motor), 1 = includes all, 2 = the rest."""
 	if not ant or not (ant.get("pozitii") or ant.get("fel") == "motor"):
 		return 2
 	if ant.get("fel") == "motor":
@@ -346,7 +346,7 @@ def liste_satbase(raw, autor=SATBASE):
 
 
 def liste_ciefp(intrari, autor=None):
-	"""Lista fisierelor din depozitul lui Ciefp (raspunsul api.github.com/.../contents) -> listele cunoscute."""
+	"""List of files from Ciefp's repository (api.github.com/.../contents response) -> known lists."""
 	autor = autor or _autor("ciefp")
 	rez = []
 	for e in _intrari_valide(intrari):
@@ -377,7 +377,7 @@ def liste_ciefp(intrari, autor=None):
 
 
 def liste_morpheus(intrari, autor=None):
-	"""Lista fisierelor din depozitul lui Morpheus883 -> listele cunoscute (pachetul tuturor listelor se sare)."""
+	"""List of files from Morpheus883's repository -> known lists (the all-lists package is skipped)."""
 	autor = autor or _autor("morpheus883")
 	rez = []
 	for e in _intrari_valide(intrari):
@@ -444,8 +444,8 @@ def varianta(lista):
 
 
 def _pozitii_vhannibal(nume):
-	"""Pozitiile din numele unei liste ('Dual 13, 19°E', 'Trial 13, 19°E, 30°W'): directia se aplica si numerelor
-	dinaintea ei fara directie."""
+	"""Positions in a list name ('Dual 13, 19°E', 'Trial 13, 19°E, 30°W'): the direction also applies to numbers preceding
+	it without a direction."""
 	text = nume.split("+", 1)[0]
 	numere = TIPAR_NUMAR_VH.findall(text)
 	rez, fara = [], []
@@ -507,7 +507,7 @@ def liste_vhannibal(text, autor=None):
 	return rez
 
 
-# ---------------------------------------------------------------- descarcarea
+# ---------------------------------------------------------------- download
 
 class EroareDescarcare(Exception):
 	pass
@@ -524,8 +524,8 @@ def gazda_permisa(url):
 
 
 def citeste(url, limita, termen_s=TERMEN_S, total_s=TERMEN_TOTAL_S, accept=None, context=None):
-	"""Octetii de la url (numai HTTPS spre GAZDE, fara redirectionari, cel mult `limita`). EroareDescarcare cu textul
-	pentru om."""
+	"""Bytes from url (HTTPS to HOSTS only, no redirects, at most `limita`). EroareDescarcare with text for
+	the user."""
 	if not gazda_permisa(url):
 		raise EroareDescarcare(_("Adresa nu e a unui autor cunoscut."))
 	if context is None:
@@ -569,7 +569,7 @@ def citeste(url, limita, termen_s=TERMEN_S, total_s=TERMEN_TOTAL_S, accept=None,
 
 
 def catalog_autor(autor, citeste_url=None):
-	"""Listele unui autor (citite acum de la el)."""
+	"""An author's lists (read now from them)."""
 	citeste_url = citeste_url or citeste
 	if autor["fel"] == "satbase":
 		return liste_satbase(citeste_url(autor["lista"], MAX_CATALOG), autor)
@@ -595,7 +595,7 @@ def catalog_autor(autor, citeste_url=None):
 
 
 def catalog(autori=None, citeste_url=None):
-	"""(listele tuturor autorilor, {cheia autorului: textul erorii}). Ruleaza pe un fir separat."""
+	"""(all authors' lists, {author key: error text}). Runs on a separate thread."""
 	liste, erori = [], {}
 	for autor in autori or autori_activi():
 		try:
@@ -608,11 +608,11 @@ def catalog(autori=None, citeste_url=None):
 	return liste, erori
 
 
-# ---------------------------------------------------------------- antena si ordinea
+# ---------------------------------------------------------------- antenna and order
 
 def antena(nm=None):
-	"""{"fel", "pozitii"} dupa tunerele de satelit ale receptorului (pe firul enigma2): motor daca un tuner are rotor,
-	altfel pozitiile satelitilor configurati (fara dubluri)."""
+	"""{"type", "positions"} based on the receiver's satellite tuners (on the enigma2 thread): motor if a tuner has a rotor,
+	otherwise configured satellite positions (no duplicates)."""
 	try:
 		if nm is None:
 			from Components.NimManager import nimmanager as nm
@@ -640,8 +640,8 @@ def fel_implicit(ant):
 
 
 def filtreaza(liste, fel="toate", autor="", ant=None):
-	"""Listele felului si autorului alese, intai cele potrivite antenei, apoi dupa autor, apoi dupa numarul
-	satelitilor."""
+	"""Lists of the chosen type and author, first those matching the antenna, then by author, then by number of
+	satellites."""
 	ordine_autor = dict((a["cheie"], i) for i, a in enumerate(autori_activi()))
 	rez = [l for l in liste if (fel in ("", "toate") or l["fel"] == fel) and (not autor or l["autor"] == autor)]
 	rez.sort(key=lambda l: (potrivire(l, ant), ordine_autor.get(l["autor"], 99), l["terestru"], len(l["pozitii"]),
@@ -650,8 +650,8 @@ def filtreaza(liste, fel="toate", autor="", ant=None):
 
 
 def descriere(lista, ant=None, cu_nume=True):
-	"""Textul de sub lista pentru lista aleasa (in web fara primul rand, numele e deasupra). Satelitii se scriu numai
-	cand numele nu ii spune pe toti."""
+	"""Text below the list for the chosen list (on web without the first row, name is above). Satellites are written only when
+	the name does not specify them all."""
 	randuri = ["%s: %s" % (lista["autor_nume"], lista["nume"])] if cu_nume else []
 	if lista.get("detalii") and lista["detalii"] not in lista["nume"]:
 		randuri.append((_("Motor: %s") if lista["fel"] == "motor" else _("Sateliți: %s")) % lista["detalii"])
@@ -661,7 +661,7 @@ def descriere(lista, ant=None, cu_nume=True):
 	return "\n".join(randuri)
 
 
-# ---------------------------------------------------------------- favoritele si buchetele de internet ale omului
+# ---------------------------------------------------------------- favorites and user internet bouquets
 
 def _randuri(cale):
 	try:
@@ -672,15 +672,15 @@ def _randuri(cale):
 
 
 def _servicii(text):
-	"""Randurile #SERVICE care nu sunt etichete (1:64)."""
+	"""#SERVICE rows that are not markers (1:64)."""
 	D = _date_lamedb()
 	return ["#SERVICE " + i._ref_brut for i in D.citeste_buchet("", text or "", lambda: 0).intrari
 		if i.fel not in ("marcaj", "spatiu")]
 
 
 def _fara_lista(servicii):
-	"""Buchetul nu depinde de lista de canale (lamedb): numai fluxuri de internet si buchete din el (IPTV, Radio online,
-	DVB-I ale imaginii si ale omului au sub-buchete), sau gol."""
+	"""The bouquet does not depend on the channel list (lamedb): only internet streams and bouquets within it (IPTV, Online Radio,
+	DVB-I from the image and user have sub-bouquets), or empty."""
 	for s in servicii:
 		mic = s.lower()
 		if "%3a//" in mic or "http" in mic or re.match(r"^#service\s+1:7:", mic):
@@ -690,9 +690,9 @@ def _fara_lista(servicii):
 
 
 def buchete_de_pastrat(dest=CALE_ETC):
-	"""[(indexul, numele fisierului, randul din index sau None)]: favoritele omului cu canale si buchetele din indexul de
-	acum care nu depind de lista de canale (internet: IPTV, Radio online, DVB-I, fluxurile omului). Buchetele
-	userbouquet.hds_* le pune la loc importul."""
+	"""[(index, filename, row from index or None)]: user's favorites with channels and bouquets from the current
+	index that do not depend on the channel list (internet: IPTV, Online Radio, DVB-I, user streams). Import
+	restores userbouquet.hds_* bouquets."""
 	rez = []
 	vazute = set()
 	for index in INDEXURI:
@@ -734,7 +734,7 @@ def _citeste_baza(dest):
 
 
 def _scrie_atomic(cale, date):
-	"""Fisier temporar propriu, apoi inlocuire; nu refoloseste temporarele omului."""
+	"""Own temporary file, then replace; does not reuse user's temporary files."""
 	fd, nou = tempfile.mkstemp(prefix=".hds-lista-", dir=os.path.dirname(cale))
 	try:
 		with os.fdopen(fd, "wb") as f:
@@ -749,9 +749,63 @@ def _scrie_atomic(cale, date):
 			os.remove(nou)
 
 
-def _uneste_ct(pregatit, vechi):
-	"""Pastreaza C/T dupa identitatea completa; satelitii raman cei ai listei alese."""
+def _curata_lista_7w(pregatit, baza, dest):
+	"""Drop the obsolete 7W service block only from staged default lists."""
+	# AS798: the old 10921 V carrier is also listed as 10922 V. Keep the
+	# tuning frequency available for scans and never guess replacement SIDs.
+	cheie = (0x0dca0000, 0x11, 0x6e)
+	tp = baza.transpondere.get(cheie)
+	if not tp or tp.poz != 3530 or tp.frecv not in (10921, 10922) or tp.pol != "V" or tp.sr != 27500:
+		return False
+	# A stream or T2-MI selector identifies a different transport.
+	if tp._int(11) not in (None, -1) or tp._int(14) not in (None, -1):
+		return False
+	vechi = [s for s in baza.servicii.values() if 0x7e5 <= s.sid <= 0x7f0 and s.tp_cheie == cheie]
+	if not vechi:
+		return False
+	expirate = {s.cheie for s in vechi}
+	for s in vechi:
+		baza.scoate(s.k5)
+	# A personal favourite still needs tuning data for PAT diagnosis and
+	# rescanning. The tuning record alone adds no channel to the list.
+	D = _date_lamedb()
+	favorit = dest and any(i.r.cheie() in expirate for nume in FAVORITE
+		for i in D.citeste_buchet(nume, _randuri(os.path.join(dest, nume)) or "", lambda: 0).intrari)
+	if not favorit and not any(s.tp_cheie == cheie for s in baza.servicii.values()):
+		del baza.transpondere[cheie]
+
+	# Filter before personal bouquets are restored. Preserve unknown lines,
+	# stream URLs, descriptions of other entries and original line endings.
+	for nume in fisiere_lista(pregatit):
+		if not nume.endswith((".tv", ".radio")):
+			continue
+		cale = os.path.join(pregatit, nume)
+		pastrate = []
+		omis = descriere = False
+		with open(cale, "rb") as f:
+			for rand in f:
+				if descriere and rand.startswith((b"#DESCRIPTION ", b"#DESCRIPTION:")):
+					descriere = False
+					continue
+				descriere = False
+				if rand.startswith((b"#SERVICE ", b"#SERVICE:")) and b"dca0000" in rand.lower():
+					ref = rand[9:].strip().decode("utf-8", "surrogateescape")
+					if D.cheie_din_ref(ref) in expirate:
+						omis = descriere = True
+						continue
+				pastrate.append(rand)
+		if omis:
+			_scrie_atomic(cale, b"".join(pastrate))
+	return True
+
+
+def _uneste_ct(pregatit, vechi, dest=None):
+	"""Keep local cable and terrestrial services when installing a satellite list."""
 	noi = _citeste_baza(pregatit)
+	curatat = _curata_lista_7w(pregatit, noi, dest)
+	if curatat and not noi.servicii:
+		# A package consisting entirely of retired entries has no list to install.
+		return None
 	chei = {k for k, t in vechi.transpondere.items() if t.fel in ("c", "t")}
 	for k in chei:
 		if k in noi.transpondere and noi.transpondere[k].fel not in ("c", "t"):
@@ -759,9 +813,9 @@ def _uneste_ct(pregatit, vechi):
 		noi.transpondere[k] = vechi.transpondere[k]
 	servicii = {k: s for k, s in vechi.servicii.items() if s.tp_cheie in chei}
 	noi.servicii.update(servicii)
-	if chei or noi.versiune != 4 or not os.path.isfile(os.path.join(pregatit, "lamedb")):
+	if curatat or chei or noi.versiune != 4 or not os.path.isfile(os.path.join(pregatit, "lamedb")):
 		_scrie_atomic(os.path.join(pregatit, "lamedb"), noi.text().encode("utf-8", "surrogateescape"))
-	# Se importa numai formatul nativ, fara o a doua lista cu date diferite.
+	# Only native format is imported, no second list with different data.
 	cale5 = os.path.join(pregatit, "lamedb5")
 	if os.path.isfile(cale5):
 		os.remove(cale5)
@@ -769,7 +823,7 @@ def _uneste_ct(pregatit, vechi):
 
 
 def _buchete_ct(dest, chei, pastrate):
-	"""Pastreaza buchetele mixte, parintii si copiii lor, inclusiv alternativele si ciclurile."""
+	"""Keep mixed bouquets, their parents and children, including alternatives and cycles."""
 	D = _date_lamedb()
 	legaturi, ct = {}, set()
 	def local(nume):
@@ -813,7 +867,7 @@ def _buchete_ct(dest, chei, pastrate):
 				copii.add(f)
 		legaturi[nume] = copii
 		pendinte.extend(copii - legaturi.keys())
-	# Parintii raman si cand numai un sub-buchet contine canale C/T.
+	# Parents remain even when only one sub-bouquet contains C/T channels.
 	while True:
 		parinti = {n for n, copii in legaturi.items() if copii & ct} - ct
 		if not parinti:
@@ -826,9 +880,9 @@ def _buchete_ct(dest, chei, pastrate):
 			if nume in ct and nume not in vazute:
 				vazute.add(nume)
 				rez.append((index, nume, rand))
-	# Cele nelegate raman nelegate, dar fisierele lor nu se suprascriu nici la acelasi nume.
+	# Unlinked ones remain unlinked, but their files are not overwritten even if the name is the same.
 	vazute.update(ct)
-	# Numai graful C/T primeste protectia noua; ceilalti sateliti se inlocuiesc ca inainte.
+	# Only the C/T graph receives the new protection; other satellites are replaced as before.
 	pendinte = list(ct)
 	parcurse = set(ct)
 	while pendinte:
@@ -837,12 +891,12 @@ def _buchete_ct(dest, chei, pastrate):
 				parcurse.add(nume)
 				vazute.add(nume)
 				pendinte.append(nume)
-	# Indexurile principale raman cele ale listei alese, chiar intr-un ciclu.
+	# Main indexes remain those of the chosen list, even in a cycle.
 	return rez, vazute - set(INDEXURI)
 
 
 def _importa_sigur(pregatit, dest, text_setari, sursa, dupa_import=None):
-	"""Foloseste copia exacta a importului; pune la loc toate fisierele atinse la eroare."""
+	"""Use the exact import copy; restore all files touched on error."""
 	I = _I()
 	plan = fisiere_lista(pregatit) | set(INDEXURI) | {I.NUME_ORIGINE}
 	for nume in plan:
@@ -900,7 +954,7 @@ def _importa_sigur(pregatit, dest, text_setari, sursa, dupa_import=None):
 
 
 def nume_buchet(dest, nume):
-	"""Numele aratat al buchetului (randul #NAME din fisierul lui), altfel numele fisierului fara userbouquet si tip."""
+	"""Displayed bouquet name (#NAME row from its file), otherwise filename without userbouquet and type."""
 	for rand in (_randuri(os.path.join(dest, nume)) or "").splitlines()[:5]:
 		if rand.upper().startswith("#NAME "):
 			text = rand[6:].strip()
@@ -915,9 +969,9 @@ def _rand_index(index, nume):
 
 
 def pastrate_in_pregatire(dosar, pastrate):
-	"""In dosarul pregatit de import (cel din care se copiaza): fisierele listei cu acelasi nume ca ale omului ies (ale
-	omului raman pe receptor), iar randurile lor intra in index (favoritele sus, buchetele de internet la sfarsit).
-	Intoarce numele pastrate."""
+	"""In the folder prepared for import (the one copied from): list files with the same name as the user's are removed
+	(user's remain on receiver), and their rows enter the index (favorites at the top, internet bouquets at the
+	end). Returns kept names."""
 	nume_pastrate = []
 	for index, nume, rand in pastrate:
 		cale = os.path.join(dosar, nume)
@@ -928,7 +982,7 @@ def pastrate_in_pregatire(dosar, pastrate):
 		if text is None:
 			continue
 		randuri = text.splitlines()
-		# Enigma2 nu citeste randurile aflate dupa primul rand gol.
+		# Enigma2 does not read rows after the first empty line.
 		sfarsit = next((i for i, r in enumerate(randuri) if not r), len(randuri))
 		are = set(m.group(1) for m in (TIPAR_RAND_INDEX.match(r.strip()) for r in randuri[:sfarsit]) if m)
 		nume_pastrate.append(nume)
@@ -947,10 +1001,10 @@ def pastrate_in_pregatire(dosar, pastrate):
 	return nume_pastrate
 
 
-# ---------------------------------------------------------------- instalarea si punerea la loc (firul lor)
+# ---------------------------------------------------------------- installation and restoration (their thread)
 
 def fisiere_lista(dest=CALE_ETC):
-	"""Numele fisierelor listei de canale de pe receptor (ce poate aduce o lista)."""
+	"""Names of channel list files on the receiver (what a list can bring)."""
 	I = _I()
 	try:
 		nume = os.listdir(dest)
@@ -970,9 +1024,9 @@ def _scrie_semn(dosar_copie, date):
 
 
 def ultima_instalare(dest=CALE_ETC):
-	"""(dosarul copiei, semnul) cand cea mai noua copie de siguranta a receptorului e a unei instalari de aici, altfel
-	(None, None). O copie mai noua (alt import, o punere la loc) inseamna ca lista s-a schimbat de atunci: punerea la loc
-	ar sterge si schimbarea aceea, deci nu se mai ofera (ramane copia, in Import canale si setari)."""
+	"""(copy folder, mark) when the receiver's newest backup is from an installation here, otherwise (None, None).
+	A newer copy (another import, a restore) means the list has changed since then: restoring would delete that
+	change too, so it is no longer offered (the copy remains in Import channels and settings)."""
 	I = _I()
 	copii = sorted(d for d in glob.glob(os.path.join(dest, I.PREFIX_COPIE_RECEPTOR + "*"))
 		if os.path.isdir(d) and not os.path.islink(d))
@@ -1009,7 +1063,7 @@ def _salveaza_arhiva(lista, date, dosar):
 
 
 def sursa_descarcata(lista, cale, dosar):
-	"""Arhiva descarcata ca sursa a importului (ca arhiva trimisa din calculator), sau None cand nu are canale."""
+	"""Archive downloaded as import source (like an archive sent from PC), or None when it has no channels."""
 	I = _I()
 	try:
 		if not zipfile.is_zipfile(cale):
@@ -1019,7 +1073,7 @@ def sursa_descarcata(lista, cale, dosar):
 	gasite = I.cauta_pe_mediu({"fel": "calculator", "punct": dosar, "eticheta": ""}, time.time() + I.TERMEN_S,
 		adancime=0, max_arhiva=MAX_DESCARCARE)
 	for s in gasite:
-		# o lista de canale are lamedb; buchetele singure ar lasa lista veche cu indexul altei liste
+		# a channel list has lamedb; bouquets alone would leave the old list with another list's index
 		if s.get("cale") == cale and s.get("canale"):
 			s["mediu"] = "internet"
 			s["mediu_nume"] = _("Descărcată de pe internet")
@@ -1028,15 +1082,15 @@ def sursa_descarcata(lista, cale, dosar):
 
 
 def instaleaza(lista, text_setari=None, dest=CALE_ETC, dosar=DOSAR_DESCARCARI, citeste_url=None, dest_tmp=None, anulat=None):
-	"""Tine importul ocupat pana se termina pregatirea, revenirea si semnul copiei."""
+	"""Keep import busy until preparation, rollback, and copy mark are finished."""
 	with _I()._InLucru():
 		return _instaleaza(lista, text_setari, dest, dosar, citeste_url, dest_tmp, anulat)
 
 
 def _instaleaza(lista, text_setari, dest, dosar, citeste_url, dest_tmp, anulat=None):
-	"""Pe firul instalarii: descarcarea, verificarea, apoi importul canalelor (copia de siguranta, scrierea), cu
-	favoritele si buchetele de internet ale omului pastrate, si semnul in copie. Lista nu se reincarca aici
-	(incheie_importul, pe firul enigma2). Intoarce rezultatul importului, cu "lista" si "pastrate"."""
+	"""On installation thread: download, verification, then channel import (backup, writing), with
+	user's favorites and internet bouquets kept, and mark in copy. List is not reloaded here
+	(incheie_importul, on enigma2 thread). Returns import result, with "list" and "kept"."""
 	I = _I()
 	dest_tmp = dest_tmp or I.DOSAR_TMP
 	citeste_url = citeste_url or citeste
@@ -1072,10 +1126,12 @@ def _instaleaza(lista, text_setari, dest, dosar, citeste_url, dest_tmp, anulat=N
 			try:
 				vechi = _citeste_baza(dest)
 			except _date_lamedb().Stricat:
-				# O lista valida poate repara baza locala; copia pastreaza octetii originali.
+				# A valid list can repair the local database; the copy keeps original bytes.
 				vechi = _date_lamedb().Lamedb()
 				baza_stricata = True
-			chei_ct = _uneste_ct(pregatit, vechi)
+			chei_ct = _uneste_ct(pregatit, vechi, dest)
+			if chei_ct is None:
+				return {"ok": False, "mesaje": [_("Fișierul descărcat nu are o listă de canale.")]}
 			pastrate, protejate = _buchete_ct(dest, chei_ct, pastrate)
 			for nume in protejate:
 				cale_b = os.path.join(pregatit, nume)
@@ -1128,8 +1184,8 @@ def _in_index(dest):
 
 
 def pune_la_loc(dosar_copie, semn, text_setari=None, dest=CALE_ETC):
-	"""Pe firul lucrarii: lista din copia facuta la instalare se importa inapoi, fisierele aduse de lista care nu erau
-	in copie si nu mai sunt in index se sterg, semnul se scoate."""
+	"""On task thread: list from the copy made at installation is imported back, files brought by the list that were not in the
+	copy and are no longer in the index are deleted, mark is removed."""
 	I = _I()
 	sursa = None
 	for s in I.copii_receptor(dest):
@@ -1162,7 +1218,7 @@ def pune_la_loc(dosar_copie, semn, text_setari=None, dest=CALE_ETC):
 	return rez
 
 
-# ---------------------------------------------------------------- starea comuna (televizor si web)
+# ---------------------------------------------------------------- common status (TV and web)
 
 _AUTOMAT = False
 _AUTO_GENERATIE = 0
@@ -1368,8 +1424,8 @@ def are_catalog_proaspat(acum=None):
 
 
 def _de_citit(fortat, acum=None):
-	"""O citire noua: ceruta de om, sau catalogul nu e proaspat si ultima incercare nu e de acum cateva minute (fara
-	internet pagina web ar cere altfel o citire la fiecare intrebare)."""
+	"""A new read: requested by user, or catalog is not fresh and last attempt was not a few minutes ago (without
+	internet, web page would otherwise request a read at every query)."""
 	acum = acum or time.time()
 	if fortat:
 		return True
@@ -1379,7 +1435,7 @@ def _de_citit(fortat, acum=None):
 
 
 def uneste(vechi, noi, erori):
-	"""Listele noi; ale autorilor care n-au raspuns acum raman cele citite inainte."""
+	"""New lists; those of authors who did not respond now remain as read before."""
 	return list(noi) + [l for l in vechi if l["autor"] in erori]
 
 
@@ -1401,8 +1457,8 @@ def _scoate(l):
 
 
 def porneste_citirea(la_sfarsit=None, fortat=False):
-	"""Citeste catalogul (pe firul lui) daca nu e proaspat; la_sfarsit() pe firul enigma2. None cand nu era nevoie sau
-	o citire merge deja."""
+	"""Read catalog (on its thread) if not fresh; la_sfarsit() on enigma2 thread. None when not needed or a read
+	is already running."""
 	with _ZAVOR:
 		if _STARE["citeste"] or not _de_citit(fortat):
 			return None
@@ -1466,7 +1522,7 @@ def _porneste_lucrul(fel, functie, la_sfarsit, cu_setari=True):
 
 
 def porneste_instalarea(id_lista, la_sfarsit=None):
-	"""Pe firul enigma2: ("pornit"|"ocupat"|"necunoscuta", lucrarea)."""
+	"""On enigma2 thread: ("started"|"busy"|"unknown", task)."""
 	lista = lista_dupa_id(id_lista)
 	if lista is None:
 		return "necunoscuta", None
@@ -1475,7 +1531,7 @@ def porneste_instalarea(id_lista, la_sfarsit=None):
 
 
 def porneste_punerea_la_loc(la_sfarsit=None):
-	"""Pe firul enigma2: ("pornit"|"ocupat"|"nimic", lucrarea)."""
+	"""On enigma2 thread: ("started"|"busy"|"nothing", task)."""
 	dosar, semn = ultima_instalare()
 	if dosar is None:
 		return "nimic", None
@@ -1490,7 +1546,7 @@ def lista_publica(l, ant=None):
 
 
 def stare_publica(ant=None):
-	"""Ce vad ecranul si pagina web (fara adresele de descarcare)."""
+	"""What the screen and web page see (without download addresses)."""
 	_dosar, semn = ultima_instalare()
 	ultimul = _STARE.get("ultimul") or None
 	erori = _STARE.get("erori") or {}

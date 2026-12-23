@@ -2,19 +2,19 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# marime_text_web.py: "Marimea textului" in interfata web (HdsWebControl).
+# marime_text_web.py: "Text size" in the web interface (HdsWebControl).
 #
-# Pe televizor: Meniu > Interfata si aspect > Marimea textului (Screens/FontSetup.py). Aici: acelasi procent, aceleasi
-# limite si trepte, aceeasi proba, din aceeasi logica (Components/HdsMarimeText.py). Proba din pagina se schimba pe loc
-# in browser; pe televizor noua marime se vede in ecranele deschise dupa salvare.
+# On the receiver: Menu > Interface and appearance > Text size (Screens/FontSetup.py). Here: same percentage, same limits
+# and steps, same test, from the same logic (Components/HdsMarimeText.py). Page test changes immediately in the browser;
+# on the receiver, the new size is visible in screens opened after saving.
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/size-text                       procentul salvat, limitele si proba
-#   POST /api/size-text-set?procent=80..130   salveaza si aplica
-#   GET  /size-text                           pagina
+# Routes (common gateway of HdsJsonResource; anything that changes something requires, with cookie,
+#   POST, same origin and CSRF header): GET /api/size-text saved percentage,
+#   limits, and test POST /api/size-text-set?procent=80..130
+#   save and apply GET /size-text page
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2 (o setare si un fisier mic). Modulul nu importa nimic din
-# enigma2 la incarcare: probele de pe PC dau modulul lor (M), setarile lor (config) si skinul lor.
+# THREAD: render_GET / render_POST runs on the enigma2 thread (a setting and a small file). The module imports nothing
+# from enigma2 upon loading: PC tests provide their module (M), settings (config), and skin.
 
 
 def _m(M=None):
@@ -40,7 +40,7 @@ def stare(M=None, config=None):
 
 
 def seteaza(argumente, M=None, config=None, skin_modul=None, configfile=None):
-	"""POST /api/size-text-set: o valoare straina nu schimba nimic."""
+	"""POST /api/size-text-set: a foreign value changes nothing."""
 	M = _m(M)
 	procent = argumente.get("procent")
 	if procent is None:
@@ -58,7 +58,7 @@ def seteaza(argumente, M=None, config=None, skin_modul=None, configfile=None):
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token."""
+	"""Request arguments as text: {key: text}, without token."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -73,7 +73,7 @@ def argumente(request):
 
 
 def rute(baza, resource, M=None):
-	"""({nume: resursa de sub /api}, {nume: resursa paginii}). `baza` e HdsJsonResource din plugin.py."""
+	"""({name: resource under /api}, {name: page resource}). `baza` is HdsJsonResource from plugin.py."""
 
 	class StareResource(baza):
 		def render_GET(self, request):
@@ -92,7 +92,7 @@ def rute(baza, resource, M=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class PaginaResource(resource.Resource):
 		isLeaf = True
@@ -105,7 +105,7 @@ def rute(baza, resource, M=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /watchdog: numai din casa, cu browserul asociat sau ?token=."""
+	"""Same gateway as /watchdog: only from home, with the associated browser or ?token=."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -123,7 +123,7 @@ def pagina(request):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); fara pachet (probele de pe PC) ramane "Meniu"."""
+	"""Path from TV to screen (meniu_web.drumHtml); without package (PC tests) it remains "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -275,11 +275,11 @@ citeste();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -311,10 +311,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

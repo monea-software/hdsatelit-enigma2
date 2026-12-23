@@ -2,36 +2,36 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsCautaRaspunsuri.py: raspunsurile la problemele dese, in „Cauta in meniu” (CAU0512A, Eduard 05.12.2026 14:40: „un
-# sistem de inteligenta locala mai primitiva pe receptor sa ajute automat utilizatorul cand nu gaseste setari, functii”).
+# HdsCautaRaspunsuri.py: answers to frequent problems, in "Search in menu" (CAU0512A, Eduard 05.12.2026 14:40: "a more
+# primitive local intelligence system on the receiver to automatically help the user when they cannot find settings, functions").
 #
-# Cand omul scrie o problema („nu am sunet ac3”, „ceasul pe ecran”, „youtube mouse”), cautarea arata intai raspunsul
-# potrivit: un text scurt, starea de acum citita pe receptor (de pilda „Ceasul pe ecran e oprit acum.”) si butoanele:
-# - „Repara”, NUMAI unde imaginea are deja reparatia (o setare Da/Nu pusa pe Da, repunerea buchetelor care lipsesc,
-#   sincronizarea orei); nicio reparatie noua nu se inventeaza aici, nimic nu atinge pornirea si nu reporneste;
-# - „Deschide”, ecranul sau randul unde se rezolva (prima tinta care e in meniul de acum: requires= si nivelul conteaza);
-# - „Pagina de ajutor” (HdsAjutor), cand pachetul ajutorului e instalat.
-# Problemele sunt cele mai dese din asistentele de la distanta (216 sesiuni citite pe 05.12.2026, R/CAU0512A/probleme-dese.md).
+# When the user writes a problem ("no sound ac3", "clock on screen", "youtube mouse"), the search first shows the appropriate
+# answer: a short text, the current status read on the receiver (e.g., "The clock on the screen is currently off.") and buttons:
+# - "Repair", ONLY where the image already has the fix (a Yes/No setting set to Yes, restoring missing bouquets,
+#   time synchronization); no new repair is invented here, nothing touches startup and does not restart;
+# - "Open", the screen or row where it is resolved (first target that is in the current menu: requires= and level matter);
+# - "Help page" (HdsAjutor), when the help package is installed. Problems
+# are the most frequent ones from remote assistants (216 sessions read on 05.12.2026, R/CAU0512A/probleme-dese.md).
 #
-# Cuvintele de cautare: `cuvinte` (romana si engleza) aici, iar in celelalte limbi din dictionarul cautarii (cheia
-# „a:<id>”, pachetul hdsatelit-cauta-dictionar). Raspunsurile intra in index ca intrari de felul „raspuns” (vezi
-# HdsCautaSetari.construieste); televizorul le deschide cu deschide(), pagina web cu stare() si repara().
-# Fisierul nu importa nimic din enigma2 la incarcare (probele de pe PC il citesc).
+# Search words: `cuvinte` (Romanian and English) here, and in other languages from the search dictionary (key
+# "a:<id>", package hdsatelit-search-dictionary). Answers enter the index as "answer" type entries (see
+# HdsCautaSetari.build); the TV opens them with open(), the web page with status() and repair().
+# The file does not import anything from enigma2 on load (PC tests read it).
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
-# id, titlu (cum o spune omul), text (raspunsul), cuvinte (romana si engleza), tinte (cheile indexului, prima care exista
-# in meniul de acum), repara (optional: {"fel": "setare", "setare", "valoare", "buton"} / {"fel": "buchete"} /
-# {"fel": "ora"}), ajutor (cheia paginii de ajutor), verifica (optional: o verificare locala care schimba textul)
+# id, title (as the user says it), text (the answer), words (Romanian and English), targets (index keys, the first one that
+# exists in the current menu), repair (optional: {"type": "setting", "setting", "value", "button"} / {"type":
+# "bouquets"} / {"type": "time"}), help (help page key), verify (optional: a local check that changes the text)
 RASPUNSURI = (
 	{"id": "ceas_ecran", "titlu": N_("Ceasul nu se vede pe ecran"),
-		"text": N_("Ora poate sta mereu în colțul din dreapta sus cât te uiți la TV (se ascunde în meniuri)."),
+		"text": N_("Arată ora cât urmărești un canal. Ceasul se ascunde în meniuri și în standby."),
 		"cuvinte": N_("ceas ora pe ecran colt afisare clock time on screen corner"),
-		"tinte": ("s:usage_setup:config.usage.hds_ceas_permanent", "m:usage_setup"),
+		"tinte": ("s:usage_setup:config.usage.hds_ceas_permanent", "s:hds_ceas_ecran:config.usage.hds_ceas_permanent", "m:usage_setup"),
 		"repara": {"fel": "setare", "setare": "config.usage.hds_ceas_permanent", "valoare": True,
 			"buton": N_("Pornește ceasul pe ecran")},
 		"ajutor": "09-setarile-pe-rand/setari-generale"},
@@ -43,11 +43,11 @@ RASPUNSURI = (
 			"buton": N_("Pornește indicatorul cu ALBASTRU")},
 		"ajutor": "09-setarile-pe-rand/setari-generale"},
 	{"id": "youtube_exit", "titlu": N_("EXIT închide tot YouTube-ul"),
-		"text": N_("Poți face ca primul EXIT să meargă un pas înapoi în aplicația TV, iar al doilea să o închidă."),
+		"text": N_("Înapoi închide întâi bara de derulare și iese din YouTube doar de pe primul ecran. Când setarea e pornită, EXIT face la fel."),
 		"cuvinte": N_("exit inapoi inchide youtube aplicatie back closes app"),
 		"tinte": ("s:usage_setup:config.usage.hds_aplicatii_exit_inapoi", "m:usage_setup"),
 		"repara": {"fel": "setare", "setare": "config.usage.hds_aplicatii_exit_inapoi", "valoare": True,
-			"buton": N_("EXIT merge întâi înapoi")},
+			"buton": N_("EXIT revine un pas în aplicații")},
 		"ajutor": "09-setarile-pe-rand/setari-generale"},
 	{"id": "bara_ecm", "titlu": N_("Informația de decriptare nu apare în bară"),
 		"text": N_("Bara canalului poate arăta și un rând cu sistemul de acces, CAID-ul și timpul ECM."),
@@ -193,7 +193,7 @@ def _element(cale, config=None):
 
 
 def tinta(intrare):
-	"""Intrarea indexului la care duce raspunsul (prima tinta din meniul de acum, aleasa la facerea indexului), sau None."""
+	"""The index entry the answer leads to (first target in the current menu, chosen when building the index), or None."""
 	return (intrare.date or {}).get("tinta")
 
 
@@ -206,7 +206,7 @@ def _dolbyLipsa():
 
 
 def stare(r, config=None):
-	"""{"text": raspunsul cu starea de acum, "repara": textul butonului sau "" (numai cand reparatia are ce face)}."""
+	"""{"text": the answer with current status, "repair": button text or "" (only when the repair has something to do)}."""
 	text = _tr(r["text"])
 	buton = ""
 	rep = r.get("repara")
@@ -230,8 +230,8 @@ def stare(r, config=None):
 
 
 def repara(r, config=None, laGata=None):
-	"""Porneste reparatia raspunsului. (pornit, mesaj); laGata(mesaj) vine mai tarziu la reparatiile care merg in fundal
-	(buchetele). Numai reparatiile pe care imaginea le are deja."""
+	"""Starts answer repair. (started, message); laGata(message) comes later for repairs running in the background
+	(bundles). Only repairs that the image already has."""
 	rep = r.get("repara")
 	if not rep:
 		return False, _tr("Aici nu e nimic de reparat automat.")
@@ -272,7 +272,7 @@ def repara(r, config=None, laGata=None):
 
 
 def paginaAjutor(r):
-	"""Numarul paginii de ajutor a raspunsului, cand pachetul ajutorului e instalat; altfel None."""
+	"""Help page number of the answer, when the help package is installed; otherwise None."""
 	if not r.get("ajutor"):
 		return None
 	try:
@@ -283,7 +283,7 @@ def paginaAjutor(r):
 
 
 def deschide(sesiune, intrare, laInchidere=None, config=None):
-	"""Fereastra raspunsului pe televizor: textul cu starea si butoanele (Repara, Deschide, Pagina de ajutor)."""
+	"""Answer window on TV: text with status and buttons (Repair, Open, Help page)."""
 	from Screens.MessageBox import MessageBox
 	r = intrare.date["raspuns"]
 	s = stare(r, config)

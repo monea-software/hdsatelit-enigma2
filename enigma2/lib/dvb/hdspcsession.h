@@ -2,10 +2,10 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdspcsession.h (PCX1112A): decodorul software al imaginii pentru calculator (HAVE_HDS_PCDEC). In locul placii de decodare,
- * recorderul TS al enigma2 (cu descifrarea SoftCSA) trimite PID-urile canalului intr-o teava, un fir le da lui GStreamer
- * (appsrc, decodebin: software sau VA-API, dupa ce are calculatorul), iar cadrul I420 ajunge in stratul video al ferestrei
- * SDL (gSDLDC::setVideoFrame), sub meniu. Sunetul merge la autoaudiosink (ALSA/PipeWire/WASAPI). Partile fara enigma2 sunt in
+ * hdspcsession.h (PCX1112A): software decoder for the computer image (HAVE_HDS_PCDEC). Instead of the decoding board, the
+ * enigma2 TS recorder (with SoftCSA decryption) sends the channel's PIDs into a pipe, a thread gives them to GStreamer
+ * (appsrc, decodebin: software or VA-API, depending on the computer), and the I420 frame reaches the video layer of the SDL
+ * window (gSDLDC::setVideoFrame), under the menu. Sound goes to autoaudiosink (ALSA/PipeWire/WASAPI). Non-enigma2 parts are in
  * hdspcdecoder.h.
  */
 #ifndef __lib_dvb_hdspcsession_h
@@ -19,7 +19,7 @@
 
 typedef struct _GstElement GstElement;
 
-/* PCX1112A: imaginea fisierelor si fluxurilor IP (servicemp3) in acelasi strat video SDL: un bin GStreamer (videoconvert, I420, appsink); NULL daca lipsesc elementele */
+/* PCX1112A: image of files and IP streams (servicemp3) in the same SDL video layer: a GStreamer bin (videoconvert, I420, appsink); NULL if elements are missing. */
 void hdsPcLog(const char *fmt, ...);
 GstElement *hdsPcVideoSink();
 void hdsPcVideoClear();
@@ -29,7 +29,7 @@ class eHdsPcSession
 public:
 	eHdsPcSession(eDVBDemux *demux);
 	~eHdsPcSession();
-	/* porneste sau reporneste cu PID-urile date (tipurile sunt cele din decoder.h); -1 = fara */
+	/* starts or restarts with the given PIDs (types are those from decoder.h); -1 = none. */
 	int play(int vpid, int vtype, int apid, int atype, int pcrpid);
 	int pause(bool pe);
 	void stop();

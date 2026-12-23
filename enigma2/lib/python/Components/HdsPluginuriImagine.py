@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Ce vine cu imaginea se deschide din meniu, separat de pluginurile puse de om.
+"""What comes with the image opens from the menu, separate from user-added plugins.
 
-Manifestul licentelor pastreaza pachetele de la constructie. Listele opkg spun
-ce dosare de pluginuri le apartin, inclusiv cele ale producatorului. In lipsa
-acestor date recunoastem numai dosarele proprii, fara sa ghicim dupa nume sau ora.
-Incarcatorul de pluginuri si raportul erorilor isi pastreaza inventarul intreg.
+License manifest keeps packages from construction. Opkg lists say which
+plugin folders belong to them, including the manufacturer's. In the absence
+of this data, we recognize only our own folders, without guessing by name
+or time. The plugin loader and error report keep their full inventory.
 """
 import os
 import posixpath
@@ -14,14 +14,14 @@ import time
 
 try:
 	from Components.HdsPluginExtern import PLUGINURI_IMAGINE
-except ImportError:  # probe pe PC, modulul incarcat singur
+except ImportError:  # PC tests, module loaded alone.
 	from HdsPluginExtern import PLUGINURI_IMAGINE
 
 
 def _modSigur():
 	try:
 		from Components import HdsModSigur
-	except ImportError:  # probe pe PC
+	except ImportError:  # probes on PC
 		import HdsModSigur
 	return HdsModSigur
 
@@ -31,14 +31,14 @@ def _cale(radacina, cale):
 
 
 class VerificareDepasita(Exception):
-	"""Citirea noua a pluginurilor a inlocuit inventarul in lucru."""
+	"""New plugin reading replaced the working inventory."""
 
 
 class CooperareInventar:
-	"""Context exclusiv al lucratorului; fara widgeturi sau servicii native.
+	"""Exclusive worker context; no native widgets or services.
 
-	Un pas verifica fereastra de zap/taste. Dupa cel mult 32 de pasi sau 2 ms
-	cedeaza si procesorul. Un apel nativ deja inceput nu poate fi intrerupt.
+	One step checks the zap/key window. After at most 32 steps or 2 ms, it
+	yields the processor. A native call already started cannot be interrupted.
 	"""
 	def __init__(self, actuala):
 		self.actuala = actuala
@@ -50,7 +50,7 @@ class CooperareInventar:
 			raise VerificareDepasita()
 		from Tools.HdsFereastraZap import cedeaza
 		cedeaza(cu_pauze=self.actuala)
-		# Si pe runtime-ul anterior, care pazea numai zap, respectam tastele.
+		# Even on the previous runtime, which only guarded zap, we respect keys.
 		import sys
 		taste = sys.modules.get('Tools.HdsRaspunsTaste')
 		while self.actuala() and taste is not None:
@@ -68,11 +68,11 @@ class CooperareInventar:
 
 
 def verificaFisiereImagine(radacina='/', cooperare=None):
-	"""Doar inventarul pachetului nostru; pe lucrator, fara a deschide codul altor extensii.
+	"""Only our package inventory; on the worker, without opening other extensions' code.
 
-	Prinde si inlocuirea unui dosar propriu cu bytecode strain, cand sursele
-	din lista pachetului lipsesc. Probele active si pluginurile optionale scoase
-	sunt excluse de acelasi verificator folosit la Repararea imaginii.
+	Catches the replacement of our own folder with foreign bytecode, when
+	package list sources are missing. Active tests and removed optional
+	plugins are excluded by the same verifier used for Image Repair.
 	"""
 	try:
 		from Components import HdsActualizari as A
@@ -96,14 +96,56 @@ def verificaFisiereImagine(radacina='/', cooperare=None):
 	return sorted(rez)
 
 
+def N_(text):
+	return text
+
+
+# What the user calls the parts of the image: the texts of their menu rows (data/menu.xml) and screens, already translated.
+NUME_MENIU = {
+	'Extensions/HbbTV': N_('HbbTV'),
+	'Extensions/HdsCutListEditor': N_('Editor marcaje'),
+	'Extensions/HdsFisiere': N_('File manager'),
+	'Extensions/HdsImportSetari': N_('Import canale și setări'),
+	'Extensions/HdsLcdTv': N_('Afișajul din față'),
+	'Extensions/HdsNavigator': N_('Navigator web'),
+	'Extensions/HdsWebControl': N_('Web interface'),
+	'Extensions/MediaPlayer': N_('Media player'),
+	'Extensions/MediaScanner': N_('Storage devices'),
+	'Extensions/PicturePlayer': N_('Poze'),
+	'Extensions/WebkitHbbTV': N_('HbbTV'),
+	'SystemPlugins/DiseqcTester': N_('Proba DiSEqC'),
+	'SystemPlugins/HdsDvbI': N_('DVB-I Setup (TV over Internet)'),
+	'SystemPlugins/Hotplug': N_('Storage devices'),
+	'SystemPlugins/RemoteControlCode': N_('Codul telecomenzii'),
+	'SystemPlugins/Satfinder': N_('Găsire semnal'),
+	'SystemPlugins/SkinSelector': N_('Aspectul ecranelor'),
+	'SystemPlugins/VFDControl': N_('Afișaj și LED'),
+	'SystemPlugins/Videomode': N_('Advanced Video Setup'),
+}
+
+
+def numePlugin(cheie):
+	"""Name for the screen of a "Type/Folder" key from errors and inventory: the menu text of an image part, otherwise the
+	folder of the extension. Any other text (the name a plugin gives itself) stays as it is. Never used as identity."""
+	if cheie in NUME_MENIU:
+		return _(NUME_MENIU[cheie])
+	fel, _semn, nume = str(cheie or '').partition('/')
+	return nume if fel in ('Extensions', 'SystemPlugins') and nume and '/' not in nume else cheie
+
+
+def numePluginuri(chei):
+	"""Screen names in the order of the keys; two folders of the same function appear once."""
+	return list(dict.fromkeys(numePlugin(c) for c in chei))
+
+
 def textFisiereImagine():
 	return _("Lipsesc fișiere ale extensiei din imagine. Le poți pune la loc din Actualizare software > Repară imaginea.")
 
 
 def avertismentePluginuri(plugins):
-	"""Aceeasi stare persistenta in Extensii si in web, chiar dupa inchiderea ferestrei."""
-	rez = list(getattr(plugins, 'warnings', None) or [])
-	for nume in getattr(plugins, 'fisiereImagineLipsa', None) or ():
+	"""Same persistent state in Extensions and web, even after closing the window."""
+	rez = [(numePlugin(nume), eroare) for nume, eroare in getattr(plugins, 'warnings', None) or ()]
+	for nume in numePluginuri(getattr(plugins, 'fisiereImagineLipsa', None) or ()):
 		rand = (nume, textFisiereImagine())
 		if rand not in rez:
 			rez.append(rand)
@@ -127,7 +169,7 @@ def arataPacheteImagine(radacina='/'):
 
 
 def pacheteImagine(radacina=''):
-	"""Pachetele puse la constructie, din acelasi manifest ca modul sigur."""
+	"""Packages placed at construction, from the same manifest as the safe module."""
 	m = _modSigur()
 	pachete, _sursa = m._pacheteImagine(_cale(radacina, m.LISTA_LICENTE))
 	return frozenset(pachete)
@@ -146,10 +188,10 @@ def _cheie(cale):
 
 
 def pluginImagine(cale, radacina=''):
-	"""True pentru un dosar sau fisier al imaginii; accepta si cheia Fel/Nume.
+	"""True for an image folder or file; also accepts Type/Name key.
 
-	Radacina este numai pentru probele pe PC. Cu o radacina explicita nu folosim
-	cache-ul procesului, care descrie sistemul pornit, nu imaginea examinata.
+	Root is only for PC tests. With an explicit root, we do not use the process
+	cache, which describes the running system, not the examined image.
 	"""
 	cheie = _cheie(cale)
 	if not cheie:
@@ -165,10 +207,10 @@ def pluginImagine(cale, radacina=''):
 	return pluginuri is not None and cheie in pluginuri
 
 
-# Pluginurile straine se agata in meniu dupa id-urile meniurilor din menu.xml-ul de referinta (menuid == "system",
-# "cam", "extended"...); la noi meniurile au alte id-uri (system_menu, cam_menu...), deci intrarile lor nu apareau.
-# Fiecare meniu al nostru intreaba pluginul si cu id-urile de referinta care ii corespund. „system” merge in
-# „Sistem și dispozitive”, unde il cauta oamenii (autorii pluginurilor il scriu pentru meniul „System”).
+# Foreign plugins hook into the menu using reference IDs from the reference menu.xml (menuid == "system",
+# "cam", "extended"...); our menus have different IDs (system_menu, cam_menu...), so their entries were
+# missing. Each of our menus queries the plugin with its corresponding reference IDs. "system" goes to
+# "System and devices", where users look for it (plugin authors write it for the "System" menu).
 ID_MENIU_REFERINTA = {
 	"system_menu": ("system", "extended"),
 	"cam_menu": ("cam",),
@@ -192,7 +234,7 @@ def pluginuriInPrincipal():
 
 
 def _intrareServiceApp():
-	"""Accesul optional al imaginii, cu actiunea extensiei deja incarcate."""
+	"""Optional image access, with the action of the already loaded extension."""
 	from importlib import import_module
 	try:
 		main = getattr(import_module('Plugins.SystemPlugins.ServiceApp.plugin'), 'main', None)
@@ -205,8 +247,8 @@ def _intrareServiceApp():
 
 
 def meniuriUtilizator(plugins, menuid):
-	"""Intrarile de meniu adaugate de pluginurile omului, in ordinea lor (si cele cerute pe id-urile de referinta ale
-	meniului; o intrare data de acelasi plugin pe doua id-uri apare o singura data)."""
+	"""Menu entries added by user plugins, in their order (including those requested via reference menu
+	IDs; an entry provided by the same plugin for two IDs appears only once)."""
 	if menuid == MENIU_PRINCIPAL and not pluginuriInPrincipal():
 		return []
 	from Plugins.Plugin import PluginDescriptor
@@ -220,8 +262,8 @@ def meniuriUtilizator(plugins, menuid):
 		if cale in ascunse:
 			continue
 		if cale == 'SystemPlugins/ServiceApp':
-			# Numai ServiceApp are locul propriu aici; aliasurile rec/timermenu
-			# raman pentru celelalte extensii de inregistrare, in Stocare.
+			# Only ServiceApp has its own place here; rec/timermenu aliases
+			# remain for other recording extensions, in Storage.
 			if menuid == 'internet_sources' and not serviceapp_vazut:
 				serviceapp_vazut = True
 				intrare = _intrareServiceApp()
@@ -234,7 +276,7 @@ def meniuriUtilizator(plugins, menuid):
 		for ident in iduri:
 			try:
 				intrari = plugin(ident) or []
-			except Exception as e:  # un plugin care nu stie id-ul de referinta nu strica meniul nostru
+			except Exception as e:  # a plugin that does not know the reference ID does not break our menu
 				if ident == menuid:
 					raise
 				print("[HdsPluginuriImagine] %s(%s): %s" % (getattr(plugin, 'name', '?'), ident, e))
@@ -247,8 +289,8 @@ def meniuriUtilizator(plugins, menuid):
 				if getattr(plugin, 'path', '').replace('\\', '/').rstrip('/').lower().endswith('/m3uiptv') and x[0] == 'IPTV':
 					x = (_("M3UIPTV settings"),) + tuple(x[1:])
 				if menuid == 'setup' and len(x) >= 4:
-					# Accesul IPTV al imaginii ramane primul; extensiile isi pastreaza
-					# numele si actiunea, separat, si pe ecran si in web.
+					# The image's IPTV access remains first; extensions keep their name
+					# and action, separately, both on screen and in web.
 					id_intrare = 'ext.' + x[2] if x[2] == 'hds_iptv_principal' else x[2]
 					try:
 						greutate = max(10, int(x[3] or 50))

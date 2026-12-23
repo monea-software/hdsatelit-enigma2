@@ -2,40 +2,40 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsPazaWifi.py: paznicul Wi-Fi-ului (0.7.7). O placa Wi-Fi USB care ramane fara legatura isi porneste cipul din nou
-# singura, fara omul (fara setare, fara text pe ecran, fara repornirea receptorului).
+# HdsPazaWifi.py: the Wi-Fi guard (0.7.7). A USB Wi-Fi adapter that loses connection restarts its chip by itself,
+# without human intervention (no setting, no text on screen, no receiver reboot).
 #
-# De ce (asistenta 906594, Octagon SF8008 V3, Realtek RTL8822CU, driverul 88x2cu; 15.11 si 10.11.2026): cipul a ramas
-# „surd” (cadrele catre router fara confirmare, apoi 12 minute, alta data 2 ore, de cautari fara sa mai auda routerul),
-# desi wpa_supplicant cauta tot timpul; ifdown/ifup nu reinitializeaza cipul. Numai initializarea completa a cipului
-# (repornirea receptorului) l-a legat imediat. Economia de energie e deja oprita in driver (IPS_mode=0, LPS_mode=0).
+# Why (support 906594, Octagon SF8008 V3, Realtek RTL8822CU, driver 88x2cu; 15.11 and 10.11.2026): the chip remained "deaf"
+# (frames to router without confirmation, then 12 minutes, other times 2 hours, of searching without hearing the router anymore),
+# although wpa_supplicant was searching all the time; ifdown/ifup does not reinitialize the chip. Only a full chip initialization
+# (receiver reboot) connected it immediately. Power saving is already disabled in the driver (IPS_mode=0, LPS_mode=0).
 #
-# CE: pe ceasul jurnalului retelei (Components/HdsJurnalSistem.py, la 30 s, pe firul lui, cu starea pe care o citeste
-# oricum din /sys), pentru fiecare placa Wi-Fi:
-#   - legata (legatura sus): totul se sterge; daca venea dupa o repornire a cipului, un rand in jurnal (s-a legat din nou);
-#   - fara legatura NEINTRERUPT cel putin PRAG_S (placa vazuta legata de cand a pornit interfata) sau PRAG_NELEGATA_S
-#     (niciodata legata de atunci, iar receptorul nu are alta placa cu legatura si adresa: altfel internetul merge pe
-#     cablu si Wi-Fi-ul ramas in setari nu se atinge), daca placa e configurata de om („auto” si wpa-conf in
-#     /etc/network/interfaces) si e USB: /usr/bin/hds-wifi-reporneste.py (tools/), pe un fir separat: ifdown, cipul
-#     dezlegat si legat din nou (incercarile 2, 4...: resetul portului USB), ifup.
-#   - dupa o incercare fara legatura, urmatoarea abia dupa PAUZE_S (3 min, 10 min, 30 min, apoi o ora): un router oprit
-#     peste noapte e un lucru obisnuit, iar repornirea cipului nu strica nimic, dar nici nu trebuie facuta des.
-# Paznicul NU se dezarmeaza singur: dupa o repornire a cipului care lasa placa jos (sau wpa_supplicant oprit), placa
-# ramane in grija lui cat timp e in setari, pana se leaga.
-# NU: cat lucreaza trecerea pe alta retea (Components/HdsComutareRetea.py) sau cat receptorul sta pe alta cale dupa ea
-# (rutele le tine ea, iar intoarcerea pe Wi-Fi tot ea o face), sau se instaleaza o actualizare (acelasi motiv_ocupat);
-# orice lucru de retea al omului (Repornire retea, placa oprita/pornita, conectarea: Components/Network.py; cautarea
-# retelelor: Components/WlanControl.py, NU si citirea starii, ceruta mereu de bara si de pagina /network) muta
-# numaratoarea de la capat; o singura repornire odata. Dupa repornire: setarile nucleului ale placii si IPv6 oprit, din
-# nou (dupa_repornire).
-# JURNAL: hds-retea.log (HdsJurnal "retea", "wifi"): incercarea (cat a stat fara legatura, felul, codul programului) si
-# legarea de dupa ea. Fara numele retelei, fara adrese.
+# CE: on the network log clock (Components/HdsJurnalSistem.py, at 30 s, on its thread, with the status it reads
+# anyway from /sys), for each Wi-Fi adapter:
+#   - connected (link up): everything is cleared; if it came after a chip reboot, a line in the log (reconnected);
+#   - without connection UNINTERRUPTED at least PRAG_S (card seen connected since interface boot) or PRAG_NELEGATA_S (never
+#     connected since then, and the receiver has no other card with connection and address: otherwise internet works on
+#     cable and Wi-Fi left in settings is not touched), if the card is configured by the user ("auto" and wpa-conf
+#     in /etc/network/interfaces) and is USB: /usr/bin/hds-wifi-reporneste.py (tools/), on a separate thread: ifdown,
+#     chip disconnected and connected again (2, 4... attempts: USB port reset), ifup.
+#   - after an attempt without connection, the next one only after PAUZE_S (3 min, 10 min, 30 min, then one hour): a router
+#     turned off overnight is a common thing, and restarting the chip does not hurt anything, but it shouldn't be
+# done often either. The guard does NOT disarm itself: after a chip restart that leaves the adapter down (or wpa_supplicant
+# off), the adapter remains in its care while in settings,
+# until it connects. NO: while switching to another network is working (Components/HdsComutareRetea.py) or while the receiver
+# stays on another path after it (it keeps the routes, and it also does the return to Wi-Fi), or an update is installed (the
+# same motiv_ocupat); any human network action (Network restart, adapter off/on, connecting: Components/Network.py; network
+# search: Components/WlanControl.py, NOT reading the status, requested always by the bar and the /network page)
+# resets the counter; one restart at a time. After restart: adapter kernel settings and IPv6 off, again (dupa_repornire).
+# LOG: hds-retea.log
+# (HdsJurnal "network", "wifi"): the attempt (how long it stayed without connection, type, program code) and the connection
+# after it. Without network name, without addresses.
 #
-# Modulul nu importa nimic din enigma2 la incarcare: probele de pe PC dau ceasul, starea, sistemul si pornirea firului.
+# The module imports nothing from enigma2 on load: PC tests provide the clock, status, system, and thread start.
 #
-# Din 0.8.0 fisierul tine si PAZNICUL RETELEI (sectiunea de la coada, PaznicRetea): acelasi fisier rulat singur, ca proces
-# separat de enigma2 (`python3 -I -S -B HdsPazaWifi.py paznic`), care readuce stickul Wi-Fi cazut de pe USB si porneste
-# din nou placa ramasa fara adresa sau fara client. Setarea "Repara singur reteaua" (initConfig) le opreste pe amandoua.
+# From 0.8.0, the file also keeps the NETWORK GUARD (section at the end, PaznicRetea): the same file run alone, as a separate
+# process from enigma2 (`python3 -I -S -B HdsPazaWifi.py guard`), which brings back the Wi-Fi stick fallen from USB and restarts
+# the adapter left without address or without client. The "Repair network automatically" setting (initConfig) stops both.
 
 import os
 import subprocess
@@ -47,8 +47,8 @@ PRAG_S = 90.0
 PRAG_NELEGATA_S = 300.0
 PAUZE_S = (180.0, 600.0, 1800.0, 3600.0)
 PROGRAM = "/usr/bin/hds-wifi-reporneste.py"
-# ca tools/enigma2.sh cu hds-actualizare-intrerupta.py: python3 izolat, fara site si fara .pyc (programul are numai
-# biblioteca standard), deci nu depinde nici de bitul de executie, nici de /usr/bin/env
+# like tools/enigma2.sh with hds-actualizare-intrerupta.py: python3 isolated, without site and without .pyc (program has
+# only standard library), so it depends neither on the execute bit nor on /usr/bin/env
 PYTHON = ("python3", "-I", "-S", "-B")
 TERMEN_PROGRAM_S = 150
 CALE_INTERFACES = "/etc/network/interfaces"
@@ -64,7 +64,7 @@ def _citeste(cale, maxim=262144):
 
 
 def configurate(text):
-	"""Placile pe care omul le vrea pornite cu Wi-Fi: „auto <placa>” si wpa-conf (sau wpa-ssid) in stanza ei."""
+	"""Adapters that the user wants started with Wi-Fi: "auto <adapter>" and wpa-conf (or wpa-ssid) in its stanza."""
 	auto, wpa = set(), set()
 	cur = None
 	for rand in text.splitlines():
@@ -84,28 +84,62 @@ def configurate(text):
 
 
 def eUsb(iface, radacina=""):
-	"""Placa e pe USB (calea ei in sysfs trece prin subsistemul usb)."""
+	"""The adapter is on USB (its path in sysfs goes through the usb subsystem)."""
 	if not iface or "/" in iface:
 		return False
 	dev = os.path.realpath(radacina + SYS_NET + iface + "/device")
 	return os.path.basename(os.path.realpath(dev + "/subsystem")) == "usb" and ":" in os.path.basename(dev)
 
 
+def wifiDinProc(text):
+	"""Some WEXT drivers only register in /proc/net/wireless."""
+	return {line.split(":", 1)[0].strip() for line in text.splitlines() if ":" in line}
+
+
+def socketWpaActiv(path):
+	"""Probe an existing UNIX datagram endpoint without sending commands or removing it."""
+	import errno
+	import socket
+	try:
+		with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as probe:
+			probe.setblocking(False)
+			return probe.connect_ex(path) not in (errno.ENOENT, errno.ECONNREFUSED)
+	except (OSError, AttributeError):
+		# An inconclusive probe must not cause another supplicant to start.
+		return True
+
+
 def eWifi(iface, radacina=""):
-	return os.path.isdir(radacina + SYS_NET + iface + "/wireless") or os.path.exists(radacina + SYS_NET + iface + "/phy80211")
+	base = radacina + SYS_NET + iface
+	return (os.path.isdir(base + "/wireless") or os.path.exists(base + "/phy80211")
+		or iface in wifiDinProc(_citeste(radacina + "/proc/net/wireless")))
+
+
+# receiver's Wi-Fi network (HSP1512A, Components/HdsReteaWifiReceptor.py): board in access point mode has no
+# Wi-Fi client and doesn't need one; watchdogs bypass it while the file exists (in /var/run, so deleted on reboot)
+SEMN_PUNCT_ACCES = "/var/run/hds-retea-wifi/placa"
+
+
+def placa_punct(radacina=""):
+	"""Board from access point mode, or ""."""
+	try:
+		with open(radacina + SEMN_PUNCT_ACCES, "r") as f:
+			return f.read(64).strip()
+	except (IOError, OSError):
+		return ""
 
 
 def deRepornit(placi, radacina="", program=PROGRAM):
-	"""Placile Wi-Fi USB din `placi` pentru Repornire retea (Network.restartNetwork); nimic fara program."""
+	"""USB Wi-Fi cards in `placi` for Network restart (Network.restartNetwork); nothing without program."""
 	if not os.path.exists(radacina + program):
 		return []
 	return [p for p in placi if eWifi(p, radacina) and eUsb(p, radacina)]
 
 
 def motiv_ocupat():
-	"""Textul pentru care paznicul asteapta acum, sau "": trecerea pe alta retea lucreaza sau receptorul a trecut pe alta
-	cale (COMUTAT: rutele si placile le tine ea in ordine, iar intoarcerea pe Wi-Fi o face tot ea), se instaleaza o
-	actualizare (sau, ca la trecere, se inregistreaza un canal din retea)."""
+	"""The text for which the watchdog is waiting now, or "": network switching is working or the receiver has switched to another
+	path (SWITCHED: it keeps the routes and adapters in order, and returning to Wi-Fi is done by it), an update is being
+	installed (or, as with switching, a network channel is being recorded)."""
 	c = sys.modules.get("Components.HdsComutareRetea")
 	if c is None:
 		return ""
@@ -121,9 +155,9 @@ def motiv_ocupat():
 
 
 def dupa_repornire():
-	"""Dupa repornirea cipului (pe firul ei): interfata e alta in nucleu, deci setarile ei din /proc se pun din nou
-	(HdsComutareRetea.pregateste_nucleul; si „default” le are deja), iar IPv6 oprit se aplica din nou dupa ifup
-	(HdsIpv6.dupaRetea), ca dupa orice ifup din imagine."""
+	"""After chip restart (on its thread): the interface is different in the kernel, so its settings from /proc are set
+	again (HdsComutareRetea.pregateste_nucleul; and "default" already has them), and IPv6 off is applied again after
+	ifup (HdsIpv6.dupaRetea), as after any ifup in the image."""
 	c = sys.modules.get("Components.HdsComutareRetea")
 	if c is not None:
 		try:
@@ -152,7 +186,7 @@ def _porneste_fir(tinta):
 
 
 def ruleaza_program(iface, usb, program=PROGRAM, termen=TERMEN_PROGRAM_S):
-	"""(cod, text) de la /usr/bin/hds-wifi-reporneste.py; 127 fara program, 124 la termen."""
+	"""(code, text) from /usr/bin/hds-wifi-reporneste.py; 127 without program, 124 on time."""
 	argv = list(PYTHON) + [program] + (["--usb"] if usb else []) + [iface]
 	try:
 		r = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=termen)
@@ -166,7 +200,7 @@ def ruleaza_program(iface, usb, program=PROGRAM, termen=TERMEN_PROGRAM_S):
 
 
 class Paza(object):
-	"""Starea si hotararile. tic(stare) de pe firul jurnalului retelei; repornirea pe firul ei (porneste_fir)."""
+	"""Status and decisions. tic(status) from the network log thread; restart on its thread (porneste_fir)."""
 
 	def __init__(self, ceas=None, interfaces=None, usb=None, ocupat=None, program=None, porneste_fir=None,
 			jurnal=None, dupa=None):
@@ -186,9 +220,9 @@ class Paza(object):
 		self.ultimul_ocupat = ""
 
 	def amana(self, acum=None):
-		"""Un lucru de retea al omului (sau Repornire retea): numaratoarea fara legatura incepe din nou de acum. Vine de
-		pe firul interfetei, deci numai tine minte ora, fara zavor (tic tine zavorul cat citeste fisiere); tic o
-		aplica."""
+		"""A user network action (or Network restart): the no-connection counter starts again from now. It comes from the
+		interface thread, so it only remembers the time, without lock (tick holds the lock while reading files); tick applies
+		it."""
 		self.t_amanat = self.ceas() if acum is None else acum
 		self._generatie = object()
 
@@ -197,8 +231,8 @@ class Paza(object):
 			"t_reset": None, "generatie": object()})
 
 	def tic(self, stare, acum=None):
-		"""stare = HdsJurnalSistem.stareRetea(): {placa: {"wifi", "sus", "ipv4"...}}. Intoarce placa pentru care a
-		pornit o repornire, sau None."""
+		"""status = HdsJurnalSistem.stareRetea(): {card: {"wifi", "up", "ipv4"...}}. Returns the card for which it
+		started a restart, or None."""
 		acum = self.ceas() if acum is None else acum
 		alta_merge = any(s.get("sus") and s.get("ipv4") for s in stare.values())
 		de_pornit = None
@@ -229,14 +263,14 @@ class Paza(object):
 			for iface in sorted(self.placi):
 				s = stare.get(iface)
 				p = self.placi[iface]
-				if s is None or s.get("sus") or p["jos_din"] is None:
+				if not s or not s.get("wifi") or s.get("sus") or p["jos_din"] is None:
 					continue
 				prag = PRAG_S if p["legata"] else PRAG_NELEGATA_S
 				if acum - p["jos_din"] < prag or (p["urmatoarea"] is not None and acum < p["urmatoarea"]):
 					continue
 				if not p["legata"] and alta_merge:
 					continue
-				if iface not in configurate(self.interfaces()) or not self.usb(iface):
+				if iface not in configurate(self.interfaces()) or not self.usb(iface) or iface == placa_punct():
 					continue
 				motiv = self.ocupat()
 				if motiv:
@@ -251,7 +285,7 @@ class Paza(object):
 				break
 		if de_pornit is None:
 			return None
-		# in afara zavorului: firul (sau, in probe, lucrul facut pe loc) il ia din nou la sfarsit
+		# outside the lock: the thread (or, in tests, the work done on the spot) takes it again at the end
 		self._lanseaza(*de_pornit)
 		return de_pornit[0]
 
@@ -332,9 +366,9 @@ _paznic_cerut = [False]
 
 
 def tic(stare):
-	"""Din HdsJurnalSistem._tic (firul jurnalului retelei), cu starea citita deja. La primul ceas porneste si paznicul
-	retelei (procesul separat de mai jos), daca nu l-a pornit deja tools/enigma2.sh; cu setarea "Repara singur reteaua"
-	= Nu nu reporneste nici cipul."""
+	"""From HdsJurnalSistem._tick (network log thread), with status already read. At the first clock it starts the network
+	watchdog (separate process below), if tools/enigma2.sh hasn't already started it; with "Repair network automatically" = No it
+	does not restart the chip either."""
 	if not _paznic_cerut[0]:
 		_paznic_cerut[0] = True
 		try:
@@ -347,8 +381,8 @@ def tic(stare):
 
 
 def amana():
-	"""Din Components/Network.py si Components/WlanControl.py: omul (sau interfata) lucreaza cu reteaua acum. Si paznicul
-	retelei (procesul separat) asteapta PAUZA_OM_S de la ora fisierului STAMPILA_OM."""
+	"""From Components/Network.py and Components/WlanControl.py: the user (or interface) is working with the network now. And the
+	network watchdog (separate process) waits for PAUZA_OM_S from the STAMPILA_OM file time."""
 	try:
 		paza().amana()
 	except Exception:
@@ -362,9 +396,9 @@ def amana():
 
 
 def initConfig():
-	"""config.usage.hds_retea_repara ("Repara singur reteaua", Da din fabrica; setup.xml hds_retea_comutare, randul 2, si
-	cardul din pagina web /network). Nu = semnul SEMN_OPRIT, citit de paznicul retelei la fiecare ceas si de tic(): nici
-	paznicul retelei, nici repornirea cipului Wi-Fi. Chemata din Components/UsageConfig.py."""
+	"""config.usage.hds_retea_repara ("Repair network automatically", Yes by default; setup.xml hds_retea_comutare, row 2,
+	and the card from the /network web page). No = SEMN_OPRIT sign, read by the network watchdog every clock and by tic():
+	neither network watchdog, nor Wi-Fi chip restart. Called from Components/UsageConfig.py."""
 	from Components.config import config, ConfigYesNo
 	u = config.usage
 	if "hds_retea_repara" not in u.content.items:
@@ -374,8 +408,8 @@ def initConfig():
 
 
 def aplicaSetarea(element=None, cale=None):
-	"""Semnul SEMN_OPRIT dupa setare: scris la Nu, sters la Da (numai cand nu e deja asa: fara scrieri pe flash la
-	fiecare pornire)."""
+	"""SEMN_OPRIT sign after setting: written at No, deleted at Yes (only when not already like that: no writes to flash
+	at every boot)."""
 	cale = cale or SEMN_OPRIT
 	pornita = True if element is None else bool(element.value)
 	try:
@@ -389,40 +423,40 @@ def aplicaSetarea(element=None, cale=None):
 
 
 # ====================================================================================================================
-# PAZNICUL RETELEI (0.8.0, NET1, Eduard 25.11.2026 08:07): un proces separat, care nu depinde de enigma2
+# NETWORK WATCHDOG (0.8.0, NET1, Eduard 25.11.2026 08:07): a separate process, independent of enigma2
 # ====================================================================================================================
 #
-# De ce (Amiko Viper 4K V20, 25.11.2026 01:40): stickul Wi-Fi USB (RTL8188FU, portul 1-2) a cazut de pe magistrala chiar
-# in timpul incarcarii firmware-ului la pornire ("USB disconnect", scrieri -71 apoi -19); nucleul nu l-a mai enumerat
-# deloc, placa wlan0 nu a mai aparut, iar receptorul (numai pe Wi-Fi) a stat 4,5 ore fara retea pana l-a oprit omul de
-# mana. Paznicul Wi-Fi de mai sus lucreaza numai cu o placa PREZENTA si numai cat merge enigma2. Eduard: "de multe ori
-# cand se lua curentul, nu mai mergea netul ... nici chiar pe cablu": receptorul porneste in ~30 s, routerul in 2-3
-# minute; udhcpc din ifup ("-R -b -t 10 -T 1 -A 3", busybox din OE-Alliance) nu renunta, dar daca ifup a cazut la
-# pornire (placa lipsea, wpa_supplicant n-a pornit) sau clientul DHCP a murit, nimeni nu-l mai cheama.
+# Why (Amiko Viper 4K V20, 25.11.2026 01:40): the USB Wi-Fi stick (RTL8188FU, port 1-2) fell off the bus right during firmware
+# loading at boot ("USB disconnect", writes -71 then -19); the kernel did not enumerate it at all, the wlan0 adapter did
+# not appear anymore, and the receiver (only on Wi-Fi) stayed 4,5 hours without network until the human stopped it by hand.
+# The Wi-Fi guard above works only with a PRESENT adapter and only while enigma2 is running. Eduard: "often when the power
+# went out, the net didn't work anymore ... not even on cable": the receiver boots in ~30 s, the router in 2-3 minutes;
+# udhcpc from ifup ("-R -b -t 10 -T 1 -A 3", busybox from OE-Alliance) does not give up, but if ifup failed at
+# boot (adapter missing, wpa_supplicant didn't start) or the DHCP client died, no one calls it anymore.
 #
-# CUM: `python3 -I -S -B HdsPazaWifi.py paznic`, pornit de tools/enigma2.sh inainte de enigma2 (la fiecare pornire a
-# lui din inittab; fara Python cand paznicul ruleaza deja) si, ca rezerva, din tic() de mai sus, o data pe pornire a
-# interfetei. Un singur paznic odata (flock pe PID_PAZNIC). La CEAS_S citeste /etc/network/interfaces si /sys; pentru
-# placile "auto" din interfaces face cel mult un pas pe ceas, dupa PRAG_PAZNIC_S de cand a vazut lipsa, cu pauze care cresc:
-#   - placa Wi-Fi configurata LIPSESTE: portul USB pe care a fost vazuta legata (STARE_USB, scris numai cand se
-#     schimba, ca sa se stie si dupa o repornire: dupa deconectare sysfs nu-l mai arata). Daca portul e gol sau are
-#     acelasi dispozitiv (VID:PID) fara placa de retea: alimentarea LUI oprita si pornita (ClearPortFeature /
-#     SetPortFeature PORT_POWER prin usbfs, pe hub-ul lui; ca scoaterea si bagarea stickului), numai daca hub-ul comuta
-#     porturile unul cate unul (sau toate celelalte porturi ale lui sunt goale); altfel, daca stickul e acolo, numai el
-#     scos si pus din nou logic (authorized 0/1); apoi ifdown -f / ifup -f. Un reset USB nu ajunge: interfata fara
-#     driver ramane fara driver (probat pe V20). NICIODATA un port cu alt dispozitiv (un disc poate inregistra),
-#     niciodata un hub intreg sau controlerul; cel mult len(PAUZE_USB_S) incercari pe pornire;
-#   - placa prezenta, dar oprita (fara IFF_UP), Wi-Fi fara wpa_supplicant, sau DHCP cu legatura, fara adresa si fara
-#     udhcpc viu: ifdown -f, apoi ifup -f (ifup porneste singurul udhcpc al placii; niciodata killall udhcpc);
-#   - DHCP cu legatura si udhcpc viu, dar fara adresa: SIGUSR1 (cere adresa acum, nu la runda lui);
-#   - Wi-Fi cu wpa_supplicant viu, dar neasociat: `wpa_cli reassociate` (cipul il reporneste paznicul Wi-Fi din enigma2).
-# NU face nimic: cu setarea "Repara singur reteaua" = Nu (SEMN_OPRIT, pus de initConfig), pentru o placa fara "auto"
-# (oprita de om in Retea) sau cu adresa scrisa de om (static: o muta trecerea pe alta retea), daca omul a lucrat cu
-# reteaua in ultimele PAUZA_OM_S (STAMPILA_OM, din amana()), cat ruleaza opkg (o actualizare) sau o repornire a cipului
-# (lacatul lui hds-wifi-reporneste.py, tinut si de paznic cat face un pas), daca o placa are legatura si adresa
-# (reteaua merge). O inregistrare din retea nu poate suferi: pasii se fac numai cand nicio placa nu are retea.
-# JURNAL: hds-retea.log, modulul "paznic": ce a vazut, ce a facut si daca a ajutat (placa are din nou legatura si adresa).
-# Probele de pe PC dau sistemul fals (clasa Sistem); numai biblioteca standard.
+# HOW: `python3 -I -S -B HdsPazaWifi.py guard`, started by tools/enigma2.sh before enigma2 (at each boot of it from
+# inittab; without Python when the guard is already running) and, as a backup, from tic() above, once per interface
+# boot. One guard at a time (flock on PID_PAZNIC). At CEAS_S it reads /etc/network/interfaces and /sys; for "auto" adapters
+# in interfaces, it makes at most one step per clock, after PRAG_PAZNIC_S since it saw the absence, with increasing pauses:
+#   - configured Wi-Fi card MISSING: USB port where it was seen connected (STARE_USB, written only when it
+#     changes, to be known even after a restart: after disconnection sysfs no longer shows it). If the port is empty
+#     or has the same device (VID:PID) without a network card: ITS power off and on (ClearPortFeature /
+#     SetPortFeature PORT_POWER via usbfs, on its hub; like taking the stick out and putting it back), only if the hub
+#     switches ports one by one (or all its other ports are empty); otherwise, if the stick is there, only it taken
+#     out and put back logically (authorized 0/1); then ifdown -f / ifup -f. A USB reset is not enough: interface
+#     without driver remains without driver (tested on V20). NEVER a port with another device (a disk can
+#     record), never a whole hub or the controller; at most len(PAUZE_USB_S) attempts on boot;
+#   - adapter present, but stopped (without IFF_UP), Wi-Fi without wpa_supplicant, or DHCP with link, without address and
+#     without live udhcpc: ifdown -f, then ifup -f (ifup starts the only udhcpc of the adapter; never killall udhcpc);
+#   - DHCP with link and live udhcpc, but without address: SIGUSR1 (request address now, not at its turn);
+#   - Wi-Fi with wpa_supplicant alive, but unassociated: `wpa_cli reassociate` (chip is restarted by the Wi-Fi watchdog from
+# enigma2). DOES nothing: with "Repair network automatically" setting = No (SEMN_OPRIT, set by initConfig), for a card
+# without "auto" (turned off by user in Network) or with address written by user (static: switching to another network
+# moves it), if the user worked with the network in the last PAUZA_OM_S (STAMPILA_OM, from delay()), while opkg runs (an update)
+# or a chip restart (its hds-wifi-reporneste.py lock, also held by the watchdog while taking a step), if a card has
+# connection and address (network works). A network recording cannot suffer: steps are taken only when no card has
+# network. LOG: hds-retea.log, "watchdog" module: what it saw, what it did and if it helped (card has connection and address
+# again). PC tests provide false system (System class); only standard library.
 
 SEMN_OPRIT = "/etc/hds-retea-fara-reparare"
 STAMPILA_OM = "/var/run/hds-retea-om"
@@ -441,20 +475,20 @@ PAUZE_DHCP_S = (60.0, 120.0, 300.0, 600.0)
 PAUZE_ASOCIERE_S = (120.0, 300.0, 900.0, 1800.0, 3600.0)
 PAUZE_USB_S = (120.0, 300.0, 900.0, 1800.0, 3600.0)
 ASTEAPTA_PLACA_S = 25.0
-# adresa venita in cel mult atat dupa sfarsitul unui pas e de la el ("a ajutat"); mai tarziu, de la altceva
+# address arrived in at most this much after the end of a step is from it ("it helped"); later, from something else
 DUPA_PAS_S = 45.0
-# Portul GOL (stickul a cazut de pe magistrala, ca pe V20 la 25.11 01:40): alimentarea portului oprita 2 s si pornita il
-# aduce inapoi. Probat pe V20 (25.11 10:14-10:25, pe cablu): stickul scos de pe magistrala cu /sys/bus/usb/devices/1-2/remove
-# (portul ramane alimentat, legat, dar neactiv, ca dupa caderea reala), paznicul a repornit portul si wlan0 a avut adresa
-# la +90 s, de 3 ori din 3. De stiut (proba din 09:04): pe ehci-ul acestui nucleu un port lasat NEALIMENTAT nu se vede in
-# nucleu ca deconectare (placa ramane, cu legatura raportata de driver), deci alimentarea se porneste mereu la loc.
-# False = numai un rand in jurnal.
+# EMPTY port (stick dropped from bus, like on V20 at 25.11 01:40): port power off 2 s and on brings it back. Tested
+# on V20 (25.11 10:14-10:25, on cable): stick removed from bus with /sys/bus/usb/devices/1-2/remove (port remains powered,
+# linked, but inactive, like after a real drop), the watchdog restarted the port and wlan0 had an address at +90 s,
+# 3 times out of 3. Note (test from 09:04): on the ehci of this kernel a port left UNPOWERED is not seen in the kernel
+# as disconnection (adapter remains, with link reported by driver), so power is always turned back on. False
+# = only one line in the log.
 PORT_GOL_REPORNIT = True
 RADACINA_RECEPTOR = "/proc/stb"
 
 
 def stanze(text):
-	"""{placa: {"auto": bool, "mod": "dhcp"/"static"/..., "wpa": bool}} din /etc/network/interfaces (fara lo)."""
+	"""{adapter: {"auto": bool, "mod": "dhcp"/"static"/..., "wpa": bool}} from /etc/network/interfaces (without lo)."""
 	r = {}
 	auto = set()
 	cur = None
@@ -478,7 +512,7 @@ def stanze(text):
 
 
 def port_din_cale(cale):
-	"""Portul USB al unei placi din calea ei reala in sysfs: .../usb1/1-2/1-2:1.0 -> "1-2"; altfel None."""
+	"""USB port of an adapter from its real path in sysfs: .../usb1/1-2/1-2:1.0 -> "1-2"; otherwise None."""
 	b = os.path.basename(cale.rstrip("/"))
 	if ":" not in b:
 		return None
@@ -487,7 +521,7 @@ def port_din_cale(cale):
 
 
 def hub_si_port(port):
-	"""("usb1", 2) pentru "1-2", ("1-1", 3) pentru "1-1.3"; None pentru altceva."""
+	"""("usb1", 2) for "1-2", ("1-1", 3) for "1-1.3"; None for anything else."""
 	try:
 		bus, rest = port.split("-", 1)
 		if "." in rest:
@@ -501,7 +535,7 @@ def hub_si_port(port):
 
 
 def _jurnal_paznic(nivel, text):
-	"""Un rand in hds-retea.log, in forma lui Components/HdsJurnal.py, scris direct (paznicul nu ruleaza in enigma2)."""
+	"""A line in hds-retea.log, in the format of Components/HdsJurnal.py, written directly (watchdog does not run in enigma2)."""
 	try:
 		rand = "%s [%s] [paznic] %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
 			"AVERT" if nivel == "avert" else "INFO", " ".join(("%s" % text).split())[:900])
@@ -525,7 +559,7 @@ def _jurnal_paznic(nivel, text):
 
 
 class Sistem(object):
-	"""Tot ce citeste si atinge paznicul pe receptor; probele de pe PC dau unul fals."""
+	"""Everything the watchdog reads and touches on the receiver; PC tests provide a fake one."""
 
 	def __init__(self):
 		self._sock = None
@@ -573,7 +607,7 @@ class Sistem(object):
 			return False
 
 	def ipv4(self, iface):
-		"""Adresa IPv4 principala a placii (SIOCGIFADDR), sau ""."""
+		"""Main IPv4 address of the adapter (SIOCGIFADDR), or ""."""
 		import fcntl
 		import socket
 		import struct
@@ -586,14 +620,14 @@ class Sistem(object):
 			return ""
 
 	def viu(self, cale_pid, nume):
-		"""PID-ul din fisier, daca e viu si e programul `nume` (/proc/<pid>/comm); altfel 0."""
+		"""PID from file, if alive and is program `nume` (/proc/<pid>/comm); otherwise 0."""
 		t = _citeste(cale_pid, 64).strip()
 		if not t.isdigit():
 			return 0
 		return int(t) if _citeste("/proc/%s/comm" % t, 64).strip() == nume else 0
 
 	def ruleaza(self, nume):
-		"""Un proces cu numele `nume` (/proc/<pid>/comm) ruleaza acum."""
+		"""A process with name `nume` (/proc/<pid>/comm) is running now."""
 		for p in self.listeaza("/proc"):
 			if p.isdigit() and _citeste("/proc/%s/comm" % p, 64).strip() == nume:
 				return True
@@ -619,7 +653,7 @@ class Sistem(object):
 			return 126, str(e)
 
 	def ia_lacat(self):
-		"""Lacatul lui hds-wifi-reporneste.py, fara asteptare: descriptorul, None daca il tine altcineva, -1 fara lacat."""
+		"""hds-wifi-reporneste.py lock, no waiting: descriptor, None if someone else holds it, -1 without lock."""
 		import fcntl
 		try:
 			fd = os.open(LACAT_REPORNIRE, os.O_RDWR | os.O_CREAT, 0o644)
@@ -647,7 +681,7 @@ class Sistem(object):
 		return "/dev/bus/usb/%03d/%03d" % (int(bus), int(dev))
 
 	def _control(self, nod, tip, cerere, valoare, index, lungime=0):
-		"""USBDEVFS_CONTROL pe nodul usbfs (struct usbdevfs_ctrltransfer, asezarea nativa: si pe 64 de biti)."""
+		"""USBDEVFS_CONTROL on usbfs node (struct usbdevfs_ctrltransfer, native layout: also on 64-bit)."""
 		import ctypes
 		import fcntl
 		import struct
@@ -662,27 +696,27 @@ class Sistem(object):
 		return buf.raw[:lungime]
 
 	def hub_individual(self, hub):
-		"""True: hub-ul comuta alimentarea fiecarui port (wHubCharacteristics, bitii 0-1 = 01); False: toate odata sau
-		deloc; None: necitit."""
+		"""True: hub switches power of each port (wHubCharacteristics, bits 0-1 = 01); False: all at once or
+		none; None: unread."""
 		nod = self.nod_usb(hub)
 		if nod is None:
 			return None
 		try:
-			d = self._control(nod, 0xA0, 6, 0x2900, 0, 9)  # GET_DESCRIPTOR, descriptorul hub-ului
+			d = self._control(nod, 0xA0, 6, 0x2900, 0, 9)  # GET_DESCRIPTOR, hub descriptor
 			return (bytearray(d)[3] & 3) == 1
 		except (IOError, OSError, IndexError):
 			return None
 
 	def alimentare_port(self, hub, port, pornit):
-		"""SetPortFeature / ClearPortFeature(PORT_POWER) pe portul `port` al hub-ului (cererea uhubctl, prin usbfs)."""
+		"""SetPortFeature / ClearPortFeature(PORT_POWER) on `port` of the hub (uhubctl request, through usbfs)."""
 		nod = self.nod_usb(hub)
 		if nod is None:
 			raise OSError("hub-ul %s nu are nod in /dev/bus/usb" % hub)
 		self._control(nod, 0x23, 3 if pornit else 1, 8, port)
 
 	def reautorizeaza(self, dispozitiv):
-		"""Dispozitivul USB scos si pus din nou logic (authorized 0, apoi 1): interfetele lui se fac din nou si driverul
-		le ia de la capat, fara sa atinga alt port."""
+		"""USB device unplugged and plugged back logically (authorized 0, then 1): its interfaces are recreated and the driver
+		starts them over, without touching another port."""
 		cale = SYS_USB + dispozitiv + "/authorized"
 		with open(cale, "w") as f:
 			f.write("0")
@@ -703,7 +737,7 @@ def _placa_noua():
 
 
 class PaznicRetea(object):
-	"""Hotararile paznicului retelei; tic() o data la CEAS_S."""
+	"""Network watchdog decisions; tic() once every CEAS_S."""
 
 	def __init__(self, sistem=None, stare_usb=STARE_USB):
 		self.s = sistem or Sistem()
@@ -713,7 +747,7 @@ class PaznicRetea(object):
 		self.ultimul_motiv = None
 		self.memorie_usb = self._citeste_memoria()
 
-	# ---- memoria portului USB al placilor Wi-Fi (ramane si dupa o repornire)
+	# ---- USB port memory of Wi-Fi cards (remains even after a restart)
 
 	def _citeste_memoria(self):
 		m = {}
@@ -736,13 +770,14 @@ class PaznicRetea(object):
 		p = self.s.citeste(SYS_USB + dispozitiv + "/idProduct", 16).strip()
 		return "%s:%s" % (v, p) if v and p else ""
 
-	# ---- starea
+	# ---- state
 
 	def _stare(self, iface):
 		r = {"exista": self.s.exista(SYS_NET + iface), "wifi": False, "legatura": False, "pornita": False, "ipv4": ""}
 		if not r["exista"]:
 			return r
-		r["wifi"] = self.s.exista(SYS_NET + iface + "/wireless") or self.s.exista(SYS_NET + iface + "/phy80211")
+		r["wifi"] = (self.s.exista(SYS_NET + iface + "/wireless") or self.s.exista(SYS_NET + iface + "/phy80211")
+			or iface in wifiDinProc(self.s.citeste("/proc/net/wireless")))
 		r["legatura"] = self.s.citeste(SYS_NET + iface + "/carrier", 16).strip() == "1"
 		try:
 			r["pornita"] = int(self.s.citeste(SYS_NET + iface + "/flags", 32).strip() or "0", 16) & 1 == 1
@@ -768,7 +803,7 @@ class PaznicRetea(object):
 		return ""
 
 	def _problema(self, iface, cfg, st):
-		"""(felul, textul) pentru ce nu merge la placa, sau (None, "")."""
+		"""(type, text) for what is not working with the adapter, or (None, "")."""
 		if not st["exista"]:
 			if cfg["wpa"]:
 				return "lipsa", "placa Wi-Fi %s lipseste" % iface
@@ -776,15 +811,16 @@ class PaznicRetea(object):
 		wifi = cfg["wpa"]
 		if wifi and not st["wifi"]:
 			return None, ""
-		# cu adresa si legatura merge; un cablu scos (adresa ramasa, fara legatura) nu e treaba paznicului, dar un Wi-Fi
-		# neasociat isi tine adresa veche (udhcpc nu o sterge la pierderea legaturii), deci adresa singura nu ajunge
+		# with address and link it works; a cable unplugged (address remained, without link) is not the watchdog's job, but an
+		# unassociated Wi-Fi keeps its old address (udhcpc does not clear it on link loss), so address alone is not enough
 		if st["ipv4"] and (st["legatura"] or not wifi):
 			return None, ""
 		if not st["pornita"]:
 			return "oprita", "%s nu e pornita" % iface
-		if wifi and not self.s.viu("/var/run/wpa_supplicant.%s.pid" % iface, "wpa_supplicant") \
-				and not self.s.exista("/var/run/wpa_supplicant/" + iface):
-			return "fara-wpa", "%s fara wpa_supplicant" % iface
+		if wifi and not self.s.viu("/var/run/wpa_supplicant.%s.pid" % iface, "wpa_supplicant"):
+			path = "/var/run/wpa_supplicant/" + iface
+			if not self.s.exista(path) or not socketWpaActiv(path):
+				return "fara-wpa", "%s fara wpa_supplicant" % iface
 		if wifi and not st["legatura"]:
 			return "neasociat", "%s nu e legata la reteaua Wi-Fi" % iface
 		if st["ipv4"] or not st["legatura"] or cfg["mod"] != "dhcp":
@@ -794,10 +830,12 @@ class PaznicRetea(object):
 		return "fara-dhcp", "%s are legatura, dar nu are adresa si nici client DHCP" % iface
 
 	def tic(self):
-		"""Un ceas: citeste starea, scrie ce s-a reparat, face cel mult un pas. Intoarce (placa, pas) sau None."""
+		"""One clock: reads status, writes what was repaired, takes at most one step. Returns (adapter, step) or None."""
 		acum = self.s.acum()
 		cfg = stanze(self.s.citeste(CALE_INTERFACES))
-		stari = dict((n, self._stare(n)) for n, c in cfg.items() if c["auto"])
+		# Board in access point mode (receiver Wi-Fi network, HSP1512A) is not the watchdog's concern
+		ap = (self.s.citeste(SEMN_PUNCT_ACCES) or "").strip() if self.s.exista(SEMN_PUNCT_ACCES) else ""
+		stari = dict((n, self._stare(n)) for n, c in cfg.items() if c["auto"] and n != ap)
 		merge = sorted(n for n, st in stari.items() if st["exista"] and st["legatura"] and st["ipv4"])
 		probleme = {}
 		for n in sorted(stari):
@@ -816,8 +854,8 @@ class PaznicRetea(object):
 				self.placi[n] = _placa_noua()
 				continue
 			if p["rau"] != fel:
-				# alt fel de lipsa (de pilda trecerea pe alta retea opreste placa ramasa fara adresa): numaratoarea
-				# merge mai departe de la prima lipsa, pauzele o iau de la capat
+				# other type of absence (e.g., network switching stops the adapter left without address): the
+				# counter continues from the first absence, pauses start over
 				p.update(rau=fel, din=acum if p["din"] is None else p["din"], n=0, urm=None)
 				self.s.jurnal("info", "am vazut: %s" % text)
 			probleme[n] = fel
@@ -861,7 +899,7 @@ class PaznicRetea(object):
 				return n, pas
 		return None
 
-	# ---- pasii
+	# ---- steps
 
 	def _reporneste_placa(self, iface):
 		c1, t1 = self.s.comanda([IFDOWN, "-f", iface], 60)
@@ -869,10 +907,10 @@ class PaznicRetea(object):
 		return c2, t2 or t1
 
 	def _pas(self, iface, fel, n):
-		"""Face pasul; intoarce ce a facut (pentru jurnal), sau "" daca n-a facut nimic."""
+		"""Takes the step; returns what it did (for log), or "" if it did nothing."""
 		if fel == "fara-adresa":
 			pid = self.s.viu("/var/run/udhcpc.%s.pid" % iface, "udhcpc")
-			if not pid or not self.s.semnal(pid, 10):  # SIGUSR1 = cere adresa acum
+			if not pid or not self.s.semnal(pid, 10):  # SIGUSR1 = request address now
 				return ""
 			self.s.jurnal("info", "%s fara adresa: i-am cerut lui udhcpc sa ceara adresa acum (incercarea %d)" % (iface, n))
 			return "cererea DHCP din nou"
@@ -891,7 +929,7 @@ class PaznicRetea(object):
 		return ""
 
 	def _porturi_ocupate(self, hub):
-		"""Dispozitivele de pe porturile hub-ului, din sysfs: "1-1", "1-2" pentru usb1; "1-1.2" pentru 1-1."""
+		"""Devices on hub ports, from sysfs: "1-1", "1-2" for usb1; "1-1.2" for 1-1."""
 		return [d for d in self.s.listeaza(SYS_USB) if ":" not in d and (hub_si_port(d) or ("",))[0] == hub]
 
 	def _readu_usb(self, iface, n):
@@ -906,9 +944,9 @@ class PaznicRetea(object):
 		if acolo and acolo != vidpid:
 			self.s.jurnal("info", "%s lipseste, dar pe portul %s e alt dispozitiv (%s): nu-l ating" % (iface, port, acolo))
 			return ""
-		# portul e gol (stickul a cazut de pe magistrala) sau are stickul nostru fara placa de retea (driverul n-a pornit):
-		# alimentarea portului oprita si pornita, ca la scoaterea si bagarea stickului (cipul porneste de la zero); fara
-		# comutare pe fiecare port si cu alte dispozitive pe hub, numai stickul de acolo, scos si pus din nou logic
+		# port is empty (stick dropped from bus) or has our stick without network adapter (driver didn't start): port
+		# power off and on, like unplugging and plugging the stick (chip starts from zero); without switching on each
+		# port and with other devices on the hub, only the stick there, unplugged and plugged back logically
 		if not acolo and not PORT_GOL_REPORNIT:
 			if n == 1:
 				self.s.jurnal("avert", "%s lipseste: stickul a cazut de pe portul USB %s (portul e gol); il aduce inapoi "
@@ -957,7 +995,7 @@ class PaznicRetea(object):
 
 
 def paznic_viu():
-	"""PID-ul paznicului retelei care ruleaza, sau 0."""
+	"""PID of the running network watchdog, or 0."""
 	t = _citeste(PID_PAZNIC, 64).strip()
 	if t.isdigit() and "HdsPazaWifi" in _citeste("/proc/%s/cmdline" % t, 4096):
 		return int(t)
@@ -965,8 +1003,8 @@ def paznic_viu():
 
 
 def porneste_paznic(program=None):
-	"""Paznicul retelei intr-o sesiune a lui, daca nu ruleaza deja (enigma2 nu-l asteapta si nu-l tine). Numai pe un
-	receptor (/proc/stb): nici pe PC, nici in emulatorul enigma2, unde ifup/ifdown ar atinge reteaua calculatorului."""
+	"""Network watchdog in its own session, if not already running (enigma2 does not wait for it and does not hold it). Only on
+	a receiver (/proc/stb): neither on PC, nor in the enigma2 emulator, where ifup/ifdown would touch the computer's network."""
 	if not os.path.isdir(RADACINA_RECEPTOR) or paznic_viu():
 		return False
 	program = program or os.path.abspath(__file__)
@@ -983,7 +1021,7 @@ def porneste_paznic(program=None):
 
 
 def bucla(paznic=None, ceas_s=CEAS_S):
-	"""Paznicul retelei, pana la oprirea receptorului; 0 fara sa porneasca daca altul tine deja lacatul."""
+	"""Network watchdog, until receiver shutdown; 0 without starting if another holds the lock."""
 	import fcntl
 	try:
 		fd = os.open(PID_PAZNIC, os.O_RDWR | os.O_CREAT, 0o644)

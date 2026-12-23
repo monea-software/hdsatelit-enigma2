@@ -2,18 +2,18 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsPaznic.py: ecranul „Paznicul receptorului”. Meniu > Sistem & Dispozitive.
+# HdsPaznic.py: "Receiver Guard" screen. Menu > System & Devices.
 #
-# Arata starea paznicului (hds-watchdog.py) si cele doua setari ale lui, din Components/HdsPaznic.py:
-#   - „Repornește interfața când nu mai răspunde” (config.hds_paznic.interfata, implicit Da);
-#   - „Așteaptă înainte de repornire” (config.hds_paznic.asteptare, 1, 2 sau 5 minute, implicit 2);
-#   - "Elibereaza memoria decodorului in standby" (config.hds_paznic.repornire_noapte, implicit Da; repornirea
-#     nevazuta in standby din Components/HdsMemorieDriver.py);
-#   - "Reporneste fortat cand oprirea se agata" (config.hds_paznic.repornire_fortata, implicit Da; AVH0112A: daca oprirea
-#     sau repornirea receptorului nu se termina in 2 minute, /etc/init.d/hds-oprire-paza il reporneste sau il stinge fortat).
-# Paznicul placii (60 s) si oprirea la un blocaj de nucleu raman mereu pornite. In timpul unei scanari, al citirii
-# pistelor sau al unei rotiri de antena paznicul asteapta (semnul „ocupat”).
-# Aceleasi setari si aceeasi stare in interfata web: /watchdog (HdsWebControl/paznic_web.py).
+# Shows the guard status (hds-watchdog.py) and its two settings from Components/HdsPaznic.py:
+#   - "Restart interface when it stops responding" (config.hds_paznic.interface, default Yes);
+#   - "Wait before restart" (config.hds_paznic.wait, 1, 2 or 5 minutes, default 2);
+#   - "Free decoder memory in standby" (config.hds_paznic.repornire_noapte, default Yes; restart unseen
+#     in standby from Components/HdsMemorieDriver.py);
+#   - "Force restart when shutdown hangs" (config.hds_paznic.repornire_fortata, default Yes; AVH0112A: if
+#     receiver shutdown or restart doesn't finish in 2 minutes, /etc/init.d/hds-oprire-paza restarts or forces
+# it off). Board guard (60 s) and shutdown on kernel block always remain on. During a scan, track
+# reading or antenna rotation, the guard waits ("busy" sign). Same
+# settings and status in web interface: /watchdog (HdsWebControl/paznic_web.py).
 
 import time
 
@@ -28,13 +28,13 @@ from Components import HdsMemorieDriver as M
 P.initConfig()
 M.initConfig()
 
-# cate semne dintr-un rand al jurnalului se arata (cele de acum au pana la ~130: data, ora, mesajul, calea raportului)
+# how many characters of a log row are shown (current ones have up to ~130: date, time, message, report path)
 RAND_JURNAL_MAXIM = 240
 
 
 def textEcran(s, randuri_jurnal):
-	"""Textul de sub setari: memoria pozelor si a filmelor (cand lipseste), starea, memoria decodorului, ultima blocare
-	de la un plugin extern (PZI0612A), ce asteapta, ultima repornire si ultimele randuri din jurnal. Numai informatie."""
+	"""Text below settings: picture and movie memory (when missing), status, decoder memory, last crash from
+	an external plugin (PZI0612A), what it's waiting for, last restart and last log rows. Information only."""
 	randuri = [s.get("avertisment", ""), s.get("text", ""), (s.get("memorie_driver") or {}).get("text", ""),
 		s.get("plugin_tinut", "")]
 	if s.get("reporniri"):
@@ -43,7 +43,7 @@ def textEcran(s, randuri_jurnal):
 		randuri.append(_("Ultima: %s.") % time.strftime("%d.%m %H:%M", time.localtime(s["ultima_actiune_ora"])))
 	if randuri_jurnal:
 		randuri.append(_("Jurnalul paznicului:"))
-		# randurile intregi (un rand lung trece pe randul urmator); numai cele foarte lungi se opresc
+		# whole rows (a long row wraps to the next); only very long ones stop
 		randuri.extend(r[:RAND_JURNAL_MAXIM] for r in randuri_jurnal)
 	return "\n".join(r for r in randuri if r)
 
@@ -93,9 +93,9 @@ class HdsPaznic(Screen, ConfigListScreen):
 		return None
 
 	def _textMarit(self):
-		"""Textul marit (Marimea textului peste 100 %, Components/HdsMarireText): descrierea de sub lista creste cat ii
-		cere textul, iar starea de sub ea coboara si se scurteaza (marginea ei de jos ramane deasupra tastelor); de la
-		120 % se pierdea ultimul rand al descrierii. La 100 % nu se schimba nimic."""
+		"""Enlarged text (Text size over 100 %, Components/HdsMarireText): description below the list grows as the text
+		requires, and the status below it moves down and shortens (its bottom edge remains above the keys); from 120
+		% the last row of the description was lost. At 100 % nothing changes."""
 		try:
 			from Components import HdsMarireText as MT
 			if not MT.marit():
@@ -135,7 +135,7 @@ class HdsPaznic(Screen, ConfigListScreen):
 			print("[HdsPaznic] starea: %r" % (e,))
 
 	def keySave(self):
-		# toate, si cand randul asteptarii e ascuns; paznicul le citeste din settings, deci salvarea pe disc conteaza
+		# all, even when the wait row is hidden; the guard reads them from settings, so disk saving matters
 		config.hds_paznic.repornire_fortata.save()
 		config.hds_paznic.repornire_noapte.save()
 		config.hds_paznic.interfata.save()

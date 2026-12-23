@@ -2,23 +2,23 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Pagina web "Sigle canale (piconuri)", http://hdsatelit.local/picons: perechea ecranului Screens/HdsPiconuri.py, cu
-# aceleasi functii (Components/HdsPiconInstalare.py) si acelasi lucru pe fir (o singura instalare odata, vazuta si pe
-# televizor). Omul scrie adresa unei arhive sau trimite o arhiva din calculator; locul si bifa "Numai canalele din lista
-# mea" ca pe televizor; actualizarea si dezinstalarea. Imaginea nu propune nicio sursa.
+# Web page "Channel logos (picons)", http://hdsatelit.local/picons: pair of screen Screens/HdsPiconuri.py, with
+# same functions (Components/HdsPiconInstalare.py) and same thing on thread (one installation at a time, also seen
+# on TV). User writes the address of an archive or sends an archive from the computer; location and "Only channels
+# in my list" checkbox as on TV; update and uninstall. The image proposes no source.
 #
-#   GET  /api/picons                                    locurile, locul ales singur, starea lucrului
-#   GET  /api/picons-state                              numai starea lucrului (cererea de la o secunda)
-#   POST /api/picons-address?adresa=&loc=&numai=1        porneste instalarea de la adresa
-#   POST /api/picons-upload?id=&pozitie=&total=&nume=&loc=&numai=1   o bucata a arhivei, octeti bruti in corp
-#                                                         (cel mult HdsPiconInstalare.MAX_BUCATA; limita corpului o pune
-#                                                         _CerereHds din plugin.py, CALE_URCARE_PICON); ultima porneste
-#   POST /api/picons-update?loc=                  aceeasi sursa, acelasi loc
-#   POST /api/picons-uninstall?loc=                 numai siglele puse de noi
-#   POST /api/picons-stop                            opreste instalarea
-#   POST /api/picons-running?da=1|0                     setarea Da/Nu Siglele canalelor (config.usage.hds_piconuri),
-#                                                         primul rand si in ecranul de pe televizor (0.7.5, LCF, dorinelu 795)
-# Locul vine numai din lista locurilor (loc_permis): pagina nu poate scrie in alta cale.
+#   GET /api/picons locations, selected location, task status GET /api/picons-state task
+#   status only (request every second) POST /api/picons-address?address=&location=&only=1
+#   starts installation from address POST /api/picons-upload?id=&position=&total=&name=&location=&only=1
+#   a piece of the archive, raw bytes in body (at most HdsPiconInstalare.MAX_BUCATA; body
+#                                                         limit set by _CerereHds from plugin.py, CALE_URCARE_PICON);
+#                                                         the last one starts POST /api/picons-update?location=
+#   same source, same location POST /api/picons-uninstall?location=
+#   only logos added by us POST /api/picons-stop stops
+#   installation POST /api/picons-running?yes=1|0 Yes/No
+#   setting Channel logos (config.usage.hds_piconuri), first row also on the TV screen (0.7.5,
+#                                                         LCF, dorinelu 795) Location comes only from the
+# location list (loc_permis): the page cannot write to another path.
 
 from .ecran_pornire_web import porneste_pe_fir
 
@@ -59,7 +59,7 @@ def _zone():
 
 
 def _pornite():
-	"""Setarea Siglele canalelor (config.usage.hds_piconuri); fara ea (probele de pe PC), pornita."""
+	"""Channel logos setting (config.usage.hds_piconuri); without it (PC tests), enabled."""
 	try:
 		from Components.config import config
 		return bool(config.usage.hds_piconuri.value)
@@ -68,7 +68,7 @@ def _pornite():
 
 
 def pune_pornite(da, context="general"):
-	"""Da/Nu pe setarea Siglele canalelor, ca primul rand al ecranului Sigle canale; se aplica pe loc (HdsPiconBare)."""
+	"""Yes/No on Channel logos setting, as first row of Channel logos screen; applies immediately (HdsPiconBare)."""
 	from Components.HdsListaSetari import salveazaSigle
 	return salveazaSigle(context, da)
 
@@ -105,7 +105,7 @@ def rute(baza, resource, modul=None, fabrica_ceas=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % e, 500)
 
 	class StareResource(baza):
-		"""Numai starea lucrului, fara parcurgerea dosarelor: pagina o cere la o secunda cat merge instalarea."""
+		"""Work state only, without folder traversal: page requests it every second while installation runs."""
 
 		def render_GET(self, request):
 			return self._raspunde(request, {"result": True, "stare": m().Lucru.stare()})
@@ -393,7 +393,7 @@ TEXTE_PAGINA = {"html": (
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:

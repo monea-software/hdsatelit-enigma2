@@ -1,26 +1,26 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Decodarea sunetului in software, pentru placile al caror decodor nu stie un fel de sunet din fluxurile noastre.
-Facut de hdsatelit.com.
+"""Software audio decoding, for boards whose decoder does not know a sound type from our streams. Made
+by hdsatelit.com.
 
-Primul folositor: releul DAB+ din satelit (dab/motor/releu_dab.py). AAC-ul DAB+ are cadre de 960 de esantioane
-(HE-AAC v1/v2, SBR si PS semnalate implicit). Decodorul HiSilicon (facut pe FDK) le stie; decodoarele Broadcom (Vu+)
-sunt facute pentru DVB (cadre de 1024) si, pe Vu+ Uno 4K SE, postul se aude sacadat (forumul 801 #1562). Aici:
-  AU AAC (fara LOAS) -> faad2 (libfaad.so.2, GPL-2.0-only, stie cadrele de 960 cu SBR si PS) -> PCM 16 biti intercalat
-  PCM -> MPEG-1 Layer II (libtwolame.so.0, LGPL-2.1) -> cadre MP2: ce reda orice placa, ca radioul DVB obisnuit.
-Bibliotecile se incarca prin ctypes, numai cand e nevoie (functii cu argumente simple, fara structuri care se schimba de
-la o versiune la alta). Fara ele, sau daca proba de pornire nu iese, releul ramane pe decodorul placii si spune de ce
-in /stare. Nimic nu se face esantion cu esantion in Python.
+First user: DAB+ satellite relay (dab/motor/releu_dab.py). DAB+ AAC has 960-sample frames (HE-AAC v1/v2,
+SBR and PS signaled implicitly). The HiSilicon decoder (based on FDK) knows them; Broadcom decoders (Vu+) are
+made for DVB (1024 frames) and, on Vu+ Uno 4K SE, the station sounds choppy (forum 801 #1562). Here: AU AAC
+  (no LOAS) -> faad2 (libfaad.so.2, GPL-2.0-only, knows 960 frames with SBR and PS) -> PCM 16-bit interleaved PCM
+  -> MPEG-1 Layer II (libtwolame.so.0, LGPL-2.1) -> MP2 frames: what any board plays, like ordinary DVB radio.
+Libraries are loaded via ctypes, only when needed (functions with simple arguments, no structures that change
+between versions). Without them, or if the startup test fails, the relay stays on the board decoder and says why
+in /stare. Nothing is done sample-by-sample in Python.
 
-Cine decodeaza (alege): setarea „automat” (implicita) = decodorul placii pe HiSilicon (exista dosarul /proc/hisi/msp
-sau /proc/msp; nu se citeste nimic din el, pe SF8008 citirea poate opri nucleul), software pe toate celelalte (Broadcom,
-adica Vu+, si orice placa noua, nestiuta); „placa” si „software” sunt fortate.
+Who decodes (choice): "automatic" setting (default) = board decoder on HiSilicon (folder /proc/hisi/msp or
+/proc/msp exists; nothing is read from it, on SF8008 reading can stop the kernel), software on all others (Broadcom,
+i.e., Vu+, and any new, unknown board); "board" and "software" are forced.
 
-Refolosibil: Transcodor primeste (AU, PTS, durata in 90 kHz) si da (cadru MP2, PTS in 90 kHz) cu timpul continuu: o AU
-lipsa sau stricata devine liniste de aceeasi durata, un salt mare in PTS reancoreaza. Alt flux cu sunet pe care placa nu-l
-stie are nevoie numai de alt decodor cu aceeasi interfata ca DecodorAac (decodeaza(au) -> (pcm, rata, canale) sau None).
-Probat pe Python 3 (3.12 pe PC, 3.14 al imaginii); scris fara nimic numai-Python-3, dar neprobat pe 2.7."""
+Reusable: Transcoder receives (AU, PTS, duration in 90 kHz) and outputs (MP2 frame, PTS in 90 kHz) with continuous time: a
+missing or broken AU becomes silence of the same duration, a large jump in PTS re-anchors. Another audio stream the board doesn't
+know only needs another decoder with the same interface as DecodorAac (decode(au) -> (pcm, rate, channels) or None). Tested
+on Python 3 (3.12 on PC, 3.14 of the image); written without anything Python-3-only, but untested on 2.7."""
 from __future__ import division
 
 import ctypes
@@ -32,45 +32,45 @@ SETARE_IMPLICITA = 'automat'
 MOD_PLACA = 'placa'
 MOD_SOFTWARE = 'software'
 
-# numele bibliotecilor (soname); HDS_SUNET_LIB = un dosar cautat intai (probele de pe PC si de pe receptor, din /tmp)
+# library names (soname); HDS_SUNET_LIB = a folder searched first (tests on PC and on receiver, from /tmp)
 LIB_FAAD = 'libfaad.so.2'
 LIB_TWOLAME = 'libtwolame.so.0'
 ENV_DOSAR = 'HDS_SUNET_LIB'
 
-# HiSilicon: decodorul AAC al placii stie cadrele de 960 (proba D pe receptorul de proba; lucru-sesiune/pilot-26-09/dab-2/dab-2-progres.md)
+# HiSilicon: board's AAC decoder knows 960 frames (test D on test receiver; work-session/pilot-26-09/dab-2/dab-2-progres.md)
 DOSARE_HISILICON = ('proc/hisi/msp', 'proc/msp')
 
 FAAD_FMT_16BIT = 1
 TWOLAME_JOINT_STEREO = 1
 TWOLAME_MONO = 3
-# debitul MP2 (kbit/s): fluxul nu iese din receptor (127.0.0.1), deci cat mai sus din ce folosesc posturile DVB obisnuite
-# (320 kbit/s, ca radiourile ARD pe Astra; 384 e voie dupa norma, dar rar). Masurat pe SUNSHINE LIVE (HE-AAC 48 kHz),
-# fata de decodarea de referinta, mediana pe ferestre de 5 s: 192 kbit/s 15,0 dB, 256 27,0 dB, 320 31,7 dB, 384 34,8 dB
-# (teste/asculta_sunet_software.py). Mono: cel mult 192 dupa norma.
+# MP2 bitrate (kbit/s): the stream does not leave the receiver (127.0.0.1), so as high as what ordinary DVB stations use
+# (320 kbit/s, like ARD radios on Astra; 384 is allowed by standard, but rare). Measured on SUNSHINE LIVE (HE-AAC 48
+# kHz), compared to reference decoding, median on 5s windows: 192 kbit/s 15.0 dB, 256 27.0 dB, 320 31.7 dB, 384 34.8 dB
+# (tests/asculta_sunet_software.py). Mono: at most 192 by standard.
 KBIT_STEREO = 320
 KBIT_MONO = 160
-# modelul psihoacustic al lui twolame (-1..4, implicit al lui 3): 0 e cel mai ieftin cu model; la debitul de mai sus
-# diferenta fata de 3 nu se vede in masuratoare (26,1 dB cu 3, 27,0 cu 0, la 256 kbit/s), iar 3 costa de doua ori mai mult
+# twolame psychoacoustic model (-1..4, default of 3): 0 is the cheapest with model; at the above bitrate the
+# difference from 3 is not visible in measurement (26.1 dB with 3, 27.0 with 0, at 256 kbit/s), and 3 costs twice as much
 PSY_IMPLICIT = 0
-ESANTIOANE_MP2 = 1152            # MPEG-1/2 Layer II: un cadru = 1152 de esantioane pe canal
+ESANTIOANE_MP2 = 1152            # MPEG-1/2 Layer II: one frame = 1152 samples per channel
 MASCA_33 = (1 << 33) - 1
-SALT_MAX_90K = 2 * 90000         # gol in sursa peste atat (sau PTS inapoi): timpul se reancoreaza, fara liniste
-BUFFER_MP2 = 32768               # loc pentru cadrele iesite dintr-un apel twolame
-BUCATA_PCM = 8192                # esantioane pe canal intr-un apel: cel mult 8 cadre (<= 8 x 1728 octeti) in BUFFER_MP2
+SALT_MAX_90K = 2 * 90000         # gap in source over this much (or PTS backwards): time re-anchors, no silence
+BUFFER_MP2 = 32768               # space for frames output from a twolame call
+BUCATA_PCM = 8192                # samples per channel in a call: at most 8 frames (<= 8 x 1728 bytes) in BUFFER_MP2
 
 try:
-    _ceas_fir = time.thread_time          # Python 3.7+: numai firul care decodeaza
+    _ceas_fir = time.thread_time          # Python 3.7+: only the thread that decodes
 except AttributeError:
     _ceas_fir = getattr(time, 'process_time', None) or time.clock     # noqa: Python 2.7
 
 
 class Lipsa(Exception):
-    """Decodarea software nu se poate face aici (biblioteca lipsa, functie lipsa, proba de pornire esuata)."""
+    """Software decoding cannot be done here (library missing, function missing, startup test failed)."""
 
 
-# ---------------------------------------------------------------- cine decodeaza
+# ---------------------------------------------------------------- who decodes
 def placa_hisilicon(radacina='/'):
-    """True pe HiSilicon (dosarul driverului exista). Numai os.path.isdir, nicio citire."""
+    """True on HiSilicon (driver folder exists). Only os.path.isdir, no reading."""
     for d in DOSARE_HISILICON:
         try:
             if os.path.isdir(os.path.join(radacina, d)):
@@ -81,8 +81,8 @@ def placa_hisilicon(radacina='/'):
 
 
 def alege(setare, radacina='/'):
-    """Setarea omului -> (mod, motiv); mod = 'placa' sau 'software'. Disponibilitatea bibliotecilor nu se verifica aici
-    (vezi disponibil)."""
+    """User setting -> (mode, reason); mode = 'board' or 'software'. Library availability is not checked here
+    (see disponibil)."""
     setare = setare if setare in SETARI else SETARE_IMPLICITA
     if setare == MOD_PLACA:
         return MOD_PLACA, 'setarea: placa'
@@ -184,8 +184,8 @@ def _twolame():
 
 
 def disponibil():
-    """(True, '') cand ambele biblioteci se incarca si codorul MP2 face un cadru bun din liniste; altfel (False, motiv).
-    Rezultatul se tine minte (proba se face o singura data pe proces)."""
+    """(True, '') when both libraries load and the MP2 encoder makes a good frame from silence; otherwise (False,
+    reason). Result is remembered (test is done once per process)."""
     if 'proba' in _LIB:
         return _LIB['proba']
     try:
@@ -201,7 +201,7 @@ def disponibil():
         rez = (True, '')
     except Lipsa as e:
         rez = (False, str(e))
-    except Exception as e:                      # orice altceva tot pe placa: releul nu are voie sa cada de aici
+    except Exception as e:                      # anything else still on board: the relay is not allowed to crash from here
         rez = (False, '%s: %s' % (type(e).__name__, e))
     _LIB['proba'] = rez
     return rez
@@ -213,16 +213,16 @@ FREC_INDEX = {96000: 0, 88200: 1, 64000: 2, 48000: 3, 44100: 4, 32000: 5, 24000:
 
 
 def asc_dab(rata_baza, canale_baza):
-    """AudioSpecificConfig pentru AAC-ul DAB+ (ETSI TS 102 563): AAC LC (AOT 2), rata si canalele nucleului, cadre de
-    960 (frameLengthFlag=1). SBR si PS raman semnalate implicit: faad2 presupune SBR la nucleu <= 24 kHz si da stereo
-    cand poate veni PS (asa face si dablin)."""
+    """AudioSpecificConfig for DAB+ AAC (ETSI TS 102 563): AAC LC (AOT 2), kernel rate and channels, 960 frames
+    (frameLengthFlag=1). SBR and PS remain signaled implicitly: faad2 assumes SBR at kernel <= 24 kHz and outputs stereo
+    when PS can come (that's what dablin does)."""
     i = FREC_INDEX[rata_baza]
     return bytes(bytearray([(2 << 3) | (i >> 1), ((i & 1) << 7) | ((canale_baza & 15) << 3) | 0b100]))
 
 
 class DecodorAac(object):
-    """faad2 pe AU-uri AAC brute (fara LOAS/ADTS), cu AudioSpecificConfig dat. decodeaza(au) -> (pcm, rata, canale):
-    pcm = octeti S16 intercalati (pot fi 0 la primele AU); None cand AU e stricata (se numara in erori)."""
+    """faad2 on raw AAC AUs (no LOAS/ADTS), with AudioSpecificConfig provided. decode(au) -> (pcm, rate, channels):
+    pcm = interleaved S16 bytes (can be 0 for first AUs); None when AU is broken (counted in errors)."""
 
     def __init__(self, asc):
         self.lib = lib = _faad()
@@ -275,11 +275,11 @@ class DecodorAac(object):
 # ---------------------------------------------------------------- PCM -> MP2
 _KBIT_L2 = (0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384)            # MPEG-1 Layer II
 _KBIT_L2_LSF = (0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160)            # MPEG-2 LSF Layer II
-_RATE = {3: (44100, 48000, 32000), 2: (22050, 24000, 16000)}                             # dupa ID-ul versiunii
+_RATE = {3: (44100, 48000, 32000), 2: (22050, 24000, 16000)}                             # after version ID
 
 
 def lungime_cadru_mp2(antet):
-    """Lungimea unui cadru Layer II din primii 4 octeti, sau 0 cand nu e un antet bun."""
+    """Length of a Layer II frame from the first 4 bytes, or 0 when not a good header."""
     b = bytearray(antet[:4])
     if len(b) < 4 or b[0] != 0xFF or (b[1] & 0xE0) != 0xE0:
         return 0
@@ -294,7 +294,7 @@ def lungime_cadru_mp2(antet):
 
 
 def cadre_mp2(date):
-    """Octetii iesiti din codor -> ([cadru, ...], rest). Codorul da numai cadre intregi; restul ramane gol."""
+    """Bytes output from encoder -> ([frame, ...], rest). Encoder outputs only full frames; rest remains empty."""
     cadre = []
     o, n = 0, len(date)
     while o + 4 <= n:
@@ -307,7 +307,7 @@ def cadre_mp2(date):
 
 
 class CodorMp2(object):
-    """twolame: PCM S16 intercalat -> octetii cadrelor MP2 iesite (intregi)."""
+    """twolame: interleaved PCM S16 -> output MP2 frame bytes (integers)."""
 
     def __init__(self, rata, canale, kbit=None, psy=PSY_IMPLICIT):
         self.lib = lib = _twolame()
@@ -332,8 +332,8 @@ class CodorMp2(object):
             return b''
         if not isinstance(pcm, bytes):
             pcm = bytes(pcm)
-        # pe bucati de BUCATA_PCM esantioane: o liniste lunga (pana la SALT_MAX_90K) ar da mai multe cadre decat incap
-        # in BUFFER_MP2 dintr-un singur apel
+        # in chunks of BUCATA_PCM samples: a long silence (up to SALT_MAX_90K) would give more frames than fit
+        # in BUFFER_MP2 from a single call
         pas = BUCATA_PCM * 2 * self.canale
         iesit = []
         for o in range(0, len(pcm), pas):
@@ -359,27 +359,27 @@ class CodorMp2(object):
             pass
 
 
-# ---------------------------------------------------------------- timpul: (AU, PTS) -> (cadru MP2, PTS)
+# ---------------------------------------------------------------- time: (AU, PTS) -> (frame MP2, PTS)
 class Transcodor(object):
-    """AU-uri cu PTS (90 kHz) -> cadre MP2 cu PTS. fabrica_decodor() da un decodor nou (DecodorAac(asc) la DAB+).
+    """AUs with PTS (90 kHz) -> MP2 frames with PTS. fabrica_decodor() gives a new decoder (DecodorAac(asc) for DAB+).
 
-    Timpul: primul cadru iesit primeste PTS-ul primei AU, urmatoarele cate 1152 de esantioane mai tarziu (fara rest
-    la 48 si 32 kHz: 2160 / 3240). Codorul are o intarziere fixa (filtrul), aceeasi pe tot fluxul, deci PTS-urile raman
-    la pas egal. Cand PTS-ul AU-ului vine mai tarziu decat cel asteptat (AU sau superframe pierdut), golul se umple cu
-    liniste; peste SALT_MAX_90K, sau inapoi, ori cand se schimba rata/canalele, se reancoreaza (decodor si codor noi).
-    O AU stricata (faad2 da eroare) devine liniste de durata ei."""
+    Time: the first output frame gets the first AU's PTS, subsequent ones 1152 samples later (no remainder at 48
+    and 32 kHz: 2160 / 3240). The encoder has a fixed delay (filter), the same for the whole stream, so PTSs remain at
+    equal steps. When the AU's PTS arrives later than expected (AU or superframe lost), the gap is filled with silence;
+    over SALT_MAX_90K, or backwards, or when rate/channels change, it re-anchors (new decoder and encoder). A broken
+    AU (faad2 gives error) becomes silence of its duration."""
 
     def __init__(self, fabrica_decodor, kbit=None, psy=PSY_IMPLICIT, fabrica_codor=None):
         self.fabrica = fabrica_decodor
-        self.fabrica_codor = fabrica_codor or CodorMp2      # (rata, canale, kbit, psy) -> codeaza(pcm), inchide()
+        self.fabrica_codor = fabrica_codor or CodorMp2      # (rate, channels, kbit, psy) -> encode(pcm), close()
         self.kbit = kbit
         self.psy = psy
         self.dec = None
         self.cod = None
-        self.format = None              # (rata, canale) al codorului
-        self.ancora = None              # PTS-ul primului cadru MP2 al codorului de acum
-        self.cadre = 0                  # cadre MP2 iesite de la ancora
-        self.pts_urm = None             # PTS-ul asteptat al urmatoarei AU
+        self.format = None              # (rate, channels) of the encoder
+        self.ancora = None              # PTS of the first MP2 frame of the current encoder
+        self.cadre = 0                  # MP2 frames output from anchor
+        self.pts_urm = None             # Expected PTS of the next AU
         self._rest = b''
         self.au = self.au_rele = self.reancorari = 0
         self.liniste_esantioane = 0
@@ -410,7 +410,7 @@ class Transcodor(object):
         return self.cod.codeaza(b'\0' * (esantioane * 2 * self.format[1]))
 
     def adauga(self, au, pts, durata_90k):
-        """-> [(cadru_mp2, pts_90k), ...] (poate fi gol)"""
+        """-> [(cadru_mp2, pts_90k), ...] (can be empty)"""
         t0 = _ceas_fir()
         try:
             return self._adauga(au, pts & MASCA_33, int(durata_90k))
@@ -442,8 +442,8 @@ class Transcodor(object):
             if pcm:
                 if self.format != (rata, canale):
                     if self.format is not None:
-                        # alt format in mijlocul fluxului (postul s-a reconfigurat): codor nou si timp nou de la AU
-                        # asta; decodorul, care a dat deja formatul nou, ramane
+                        # different format in the middle of the stream (station reconfigured): new encoder and new time from this
+                        # AU; the decoder, which already output the new format, remains
                         self._inchide_codor()
                         self.ancora = pts
                         self.cadre = 0

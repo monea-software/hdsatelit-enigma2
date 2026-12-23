@@ -1,20 +1,20 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Posterele si fundalurile filmelor si serialelor: aduse la nevoie, pe un singur fir, micsorate la marimea din ecran si tinute
-intr-un cache cu plafon. Niciodata toate odata: ecranul cere numai ce se vede (si cateva inainte), cea mai noua cerere intai.
+"""Posters and backgrounds of movies and series: brought when needed, on a single thread, resized to screen size and kept in
+a cache with a limit. Never all at once: screen asks only for what is visible (and a few ahead), newest request first.
 
-- image.tmdb.org: se cere direct marimea mica (w185/w342 la postere, w780 la fundal), deci ~15-60 KB in loc de sute.
-- alte gazde: cel mult MAX_OCTETI, apoi micsorare cu PIL (JPEG cu draft: decodare direct la marimea mica).
-- fundalul se intuneca spre stanga si spre jos chiar in poza (textul de deasupra se citeste fara alt strat), JPEG opac.
-- cache-ul: pe stickul sau discul montat in /media/hdd, cand se poate scrie acolo (DOSAR_DISC, dosar ascuns, impartit in 256 de
-  subdosare dupa primele doua semne ale numelui: pe vfat mii de nume lungi intr-un singur dosar se cauta greu), cu plafon mare
-  (MAX_CACHE_DISC, cel mult un sfert din locul liber): posterele raman peste reporniri si nu se mai aduc din nou. Fara stick:
-  /tmp/hds-vod-poze (memorie: niciodata pe flash), MAX_CACHE (mai mic pe receptoarele cu memorie putina), MAX_FISIERE.
-  Cele vechi se sterg intai. Ce e in cache se tine intr-un index in memorie, facut de firul pozelor: firul principal nu mai
-  intreaba discul de fiecare poster (pe un receptor incarcat o singura intrebare a tinut firul principal 5 s). Stickul scos in
-  timpul folosirii: nicio eroare catre om, posterele trec pe /tmp; fara fsync pe fiecare poza.
-- numele fisierelor sunt sume, fara adrese; adresele nu ajung in jurnal si nici in pagina web (acolo merge numai semnul).
+- image.tmdb.org: small size requested directly (w185/w342 for posters, w780 for background), so ~15-60 KB instead of hundreds.
+- other hosts: at most MAX_OCTETI, then resize with PIL (JPEG with draft: decoding directly to small size).
+- background darkens to the left and bottom right in the picture (text above is read without another layer), opaque JPEG.
+- cache: on the stick or disk mounted in /media/hdd, when writable there (DOSAR_DISC, hidden folder, split into 256 subfolders
+  by the first two signs of the name: on vfat thousands of long names in a single folder are hard to search), with a large
+  limit (MAX_CACHE_DISC, at most a quarter of free space): posters remain across reboots and are not brought again. Without
+  stick: /tmp/hds-vod-poze (memory: never on flash), MAX_CACHE (smaller on receivers with low memory), MAX_FISIERE.
+  Old ones deleted first. What is in cache is kept in an index in memory, made by the picture thread: main thread
+  no longer asks the disk for every poster (on a loaded receiver a single question held the main thread 5s). Stick
+  removed during use: no error to user, posters switch to /tmp; no fsync on every picture.
+- file names are sums, without addresses; addresses don't reach the log or the web page (only the sign goes there).
 """
 import hashlib
 import io
@@ -30,41 +30,41 @@ MONTARE = "/media/hdd"
 DOSAR_DISC = MONTARE + "/.hds-vod-poze"
 MAX_OCTETI = 3 * 1024 * 1024
 MAX_CACHE = 24 * 1024 * 1024
-MAX_CACHE_MEMORIE_PUTINA = 8 * 1024 * 1024    # /tmp e memorie: pe un receptor sub PRAG_MEMORIE nu tine 24 MB de postere
+MAX_CACHE_MEMORIE_PUTINA = 8 * 1024 * 1024    # /tmp is memory: on a receiver below PRAG_MEMORIE it doesn't hold 24 MB of posters
 PRAG_MEMORIE = 600 * 1024 * 1024
 MAX_FISIERE = 900
-MAX_CACHE_DISC = 256 * 1024 * 1024            # ~15.000 de postere sau ~3.000 de fundaluri
+MAX_CACHE_DISC = 256 * 1024 * 1024            # ~15.000 of posters or ~3.000 of backgrounds
 MAX_FISIERE_DISC = 30000
-MIN_CACHE_DISC = 16 * 1024 * 1024             # sub atat (stick aproape plin) posterele raman in /tmp
+MIN_CACHE_DISC = 16 * 1024 * 1024             # below this (stick almost full) posters remain in /tmp
 MAX_COADA = 48
 MAX_SEMNE = 4000
 TERMEN_S = 8
 REINCEARCA_S = 600
 CALITATE = 82
 _TMDB = re.compile(r"^(https?://image\.tmdb\.org/t/p/)[^/]+(/.+)$")
-# Fundalurile: fondul temei (#0B1020) pus peste poza, mai tare unde sta textul (_intuneca). FSV (15.11.2026, LinuxSat 164155): masca
-# veche (numai stanga, 0 dupa 62% din latime, si jos de la 38%) lasa titlul si descrierea albe peste o poza luminoasa (zapada, fum)
-# aproape fara contrast (1,2..2,8:1 in cel mai rau loc). Acum fiecare text din cele trei ecrane are cel putin 3:1 si peste o poza
-# complet alba (teste/test_fsv_contrast_filme_076.py), iar etichetele au si umbra (Screens/HdsFilmeSeriale.py).
-# (intunecarea la stanga, la X1, la dreapta, X1 din latime, de unde incepe in jos, unde ajunge jos, cat jos)
+# Backgrounds: theme background (#0B1020) placed over the image, darker where text is placed (_darken). FSV (15.11.2026, LinuxSat 164155):
+# old mask (left only, 0 after 62% width, and bottom from 38%) left title and description white over a bright image (snow, smoke) with
+# almost no contrast (1.2..2.8:1 in the worst spot). Now every text in the three screens has at least 3:1 even over a completely white
+# image (tests/test_fsv_contrast_filme_076.py), and labels also have shadows (Screens/HdsFilmeSeriale.py). (darkening
+# to the left, at X1, to the right, X1 of width, where it starts downwards, where it ends downwards, how far down)
 MASTI = {
-	"fundal": (0.92, 0.75, 0.58, 0.72, 0.30, 0.75, 0.92),          # acasa si pagina serialului: textul sta la stanga si sus
-	"fundal_pagina": (0.92, 0.80, 0.72, 0.72, 0.30, 0.75, 0.92),   # pagina filmului: textul ajunge pana aproape de marginea din dreapta
+	"fundal": (0.92, 0.75, 0.58, 0.72, 0.30, 0.75, 0.92),          # home and series page: text is aligned left and top
+	"fundal_pagina": (0.92, 0.80, 0.72, 0.72, 0.30, 0.75, 0.92),   # movie page: text reaches almost to the right edge
 }
-VERSIUNE_MASCA = 2      # intra in numele fisierului: un fundal facut cu masca veche (in /tmp, peste o repornire a interfetei) nu ramane
+VERSIUNE_MASCA = 2      # enters filename: a background created with the old mask (in /tmp, over an interface restart) does not persist
 _lacat = threading.Lock()
-_coada = OrderedDict()           # nume -> (adresa, latime, inaltime, fel)
-_ratate = {}                     # nume -> ora
-_semne = OrderedDict()           # semn public -> adresa (pentru pagina web)
+_coada = OrderedDict()           # name -> (address, width, height, type)
+_ratate = {}                     # name -> time
+_semne = OrderedDict()           # public sign -> address (for web page)
 _fir = None
 _generatie = 0
-_loc = None                      # {"dosar", "max", "fisiere", "disc"}: unde stau pozele acum (ales de firul pozelor)
-_index = {}                      # nume -> [ora, marime]: ce e in cache (citit o data, apoi tinut la zi de firul pozelor)
+_loc = None                      # {"folder", "max", "files", "disk"}: where images are stored now (chosen by image thread)
+_index = {}                      # name -> [time, size]: what is in cache (read once, then kept up to date by image thread)
 _total = [0]
 
 
 def generatie():
-	"""Creste cand o poza noua e gata; ecranul isi redeseneaza randurile vizibile."""
+	"""Increases when a new image is ready; screen redraws visible rows."""
 	return _generatie
 
 
@@ -92,12 +92,22 @@ def _caleFisier(loc, nume):
 	return os.path.join(loc["dosar"], nume + ".jpg")
 
 
+_preferat = ""
+
+
+def prefera(point):
+	global _preferat
+	_preferat = point
+
+
 def _locBun(loc):
-	return loc is not None and loc["dosar"] == (loc.get("extern", DOSAR_DISC) if loc["disc"] else DOSAR)
+	if loc is None or loc.get("preferred", "") != _preferat:
+		return False
+	return loc["dosar"] == (loc.get("extern", DOSAR_DISC) if loc["disc"] else DOSAR)
 
 
 def cale(adresa, latime, inaltime, fel="poster"):
-	"""Fisierul gata (JPEG la marimea ceruta) sau "" daca nu e inca; nu face retea si nu intreaba discul (indexul din memorie)."""
+	"""File ready (JPEG at requested size) or "" if not yet; does not access network or query disk (memory index)."""
 	loc = _loc
 	if not adresa or not _locBun(loc):
 		return ""
@@ -106,8 +116,8 @@ def cale(adresa, latime, inaltime, fel="poster"):
 
 
 def lipsa(cale_fisier):
-	"""Ecranul n-a putut citi fisierul (stickul scos, fisier taiat de o pana de curent): iese din index, deci se aduce din nou si
-	se scrie peste el; firul pozelor verifica la urmatoarea poza daca dosarul de pe stick mai e (numai atunci reface locul)."""
+	"""Screen could not read file (stick removed, file truncated by power outage): exits index, so it is fetched again
+	and overwritten; image thread checks at next image if stick folder still exists (only then recreates location)."""
 	global _loc
 	nume = os.path.basename(cale_fisier or "")[:-4]
 	if _index.pop(nume, None) is not None and _loc is not None and _loc["disc"]:
@@ -115,7 +125,7 @@ def lipsa(cale_fisier):
 
 
 def cere(adresa, latime, inaltime, fel="poster"):
-	"""Fisierul daca e gata, altfel "" si poza intra in coada (cea mai noua cerere se face prima)."""
+	"""File if ready, otherwise "" and image enters queue (newest request processed first)."""
 	global _fir
 	latime, inaltime = int(latime), int(inaltime)
 	from Components.HdsVod import activ
@@ -142,13 +152,13 @@ def cere(adresa, latime, inaltime, fel="poster"):
 
 
 def uita():
-	"""Ecranul s-a inchis: ce n-a inceput nu se mai aduce."""
+	"""Screen closed: what has not started is no longer fetched."""
 	with _lacat:
 		_coada.clear()
 
 
 def semn(adresa):
-	"""Semnul public al unei poze (pentru pagina web), fara adresa in el."""
+	"""Public sign of an image (for web page), without address inside."""
 	if not adresa:
 		return ""
 	s = hashlib.sha1(adresa.encode("utf-8", "replace")).hexdigest()[:20]
@@ -177,7 +187,8 @@ def _memoriePutina():
 
 
 def _locTmp():
-	return {"dosar": DOSAR, "max": MAX_CACHE_MEMORIE_PUTINA if _memoriePutina() else MAX_CACHE, "fisiere": MAX_FISIERE, "disc": False}
+	return {"dosar": DOSAR, "max": MAX_CACHE_MEMORIE_PUTINA if _memoriePutina() else MAX_CACHE, "fisiere": MAX_FISIERE,
+		"disc": False, "preferred": _preferat}
 
 
 def _montat(cale):
@@ -185,9 +196,12 @@ def _montat(cale):
 
 
 def _alegeLoc():
-	"""Use the configured disk first, then an attached USB disk, never its empty mount point."""
+	"""Use the storage chosen by the user first (prefera), then the configured disk, then an attached USB disk,
+	never an empty mount point."""
 	import tempfile
-	for root, folder in ((MONTARE, DOSAR_DISC), ("/media/usb", "/media/usb/hdsatelit/cache/vod")):
+	locuri = [(_preferat, _preferat + "/.hds-vod-poze")] if _preferat else []
+	locuri += [(MONTARE, DOSAR_DISC), ("/media/usb", "/media/usb/hdsatelit/cache/vod")]
+	for root, folder in locuri:
 		try:
 			mount = os.path.realpath(root)
 			if mount == "/" or not _montat(mount):
@@ -198,14 +212,14 @@ def _alegeLoc():
 			with tempfile.TemporaryFile(dir=folder) as probe:
 				probe.write(b"1")
 			return {"dosar": folder, "extern": folder, "montare": mount, "max": MAX_CACHE_DISC,
-				"fisiere": MAX_FISIERE_DISC, "disc": True, "liber": shutil.disk_usage(folder).free}
+				"fisiere": MAX_FISIERE_DISC, "disc": True, "preferred": _preferat, "liber": shutil.disk_usage(folder).free}
 		except (OSError, ValueError):
 			continue
 	return _locTmp()
 
 
 def _citesteIndex(loc):
-	"""nume -> [ora, marime] pentru tot ce e in dosarul ales (o data, pe firul pozelor)."""
+	"""name -> [time, size] for everything in the chosen folder (once, on image thread)."""
 	index = {}
 	dosare = [loc["dosar"]]
 	if loc["disc"]:
@@ -218,7 +232,7 @@ def _citesteIndex(loc):
 			for f in os.scandir(d):
 				if f.name.endswith(".jpg") and f.is_file(follow_symlinks=False):
 					st = f.stat(follow_symlinks=False)
-					if st.st_size > 0:              # o poza goala (scrisa pe jumatate, fara fsync) se aduce din nou
+					if st.st_size > 0:              # an empty image (half-written, without fsync) is fetched again
 						index[f.name[:-4]] = [st.st_mtime, st.st_size]
 		except OSError:
 			pass
@@ -236,19 +250,19 @@ def _schimbaLoc(loc):
 
 
 def _pregateste(forteaza=False):
-	"""Pe firul pozelor: locul si indexul lui, cand nu sunt inca (sau locul s-a schimbat, ori stickul a fost scos)."""
+	"""On image thread: location and its index, when not yet present (or location changed, or stick removed)."""
 	if not forteaza and _locBun(_loc):
 		if not _loc.get("verifica"):
 			return _loc
-		if _loc["disc"] and _montat(_loc.get("montare", os.path.realpath(MONTARE))) and os.path.isdir(_loc["dosar"]):
-			# stickul e tot acolo: numai poza aceea era stricata (o aduce cere() din nou), indexul ramane
+		if _loc["disc"] and _montat(_loc.get("montare", os.path.realpath(_preferat or MONTARE))) and os.path.isdir(_loc["dosar"]):
+			# stick is still there: only that image was corrupted (cere() fetches it again), index remains
 			_loc.pop("verifica", None)
 			return _loc
 	loc = _alegeLoc()
 	if loc["disc"]:
 		index = _citesteIndex(loc)
 		total = sum(m for _o, m in index.values())
-		# un sfert din locul liber (cu tot cu ce tinem deja), dar nu sub MIN_CACHE_DISC: un stick aproape plin ramane al omului
+		# one quarter of free space (including what we already hold), but not below MIN_CACHE_DISC: an almost full stick remains the user's
 		loc["max"] = min(MAX_CACHE_DISC, (loc.pop("liber") + total) // 4)
 		if loc["max"] >= MIN_CACHE_DISC:
 			return _schimbaLoc(loc)
@@ -277,8 +291,8 @@ def _bucla():
 			print("[HdsVodPoze] %s: %s" % (fel, type(e).__name__))
 
 
-# Filmele de pe disc (Components/HdsVodDisc): o poza de langa film ('/media/hdd/movie/x.jpg') sau un cadru din film
-# ('cadru:/media/hdd/movie/x.mkv', scos cu ffmpeg tot pe firul pozelor, numai pentru ce se vede).
+# Movies on disk (Components/HdsVodDisc): an image next to the movie ('/media/hdd/movie/x.jpg') or a frame from the movie
+# ('frame:/media/hdd/movie/x.mkv', extracted with ffmpeg on image thread, only for what is visible).
 LOCALE = ("/media/", "/hdd/", "/tmp/hds-vod-")
 
 
@@ -317,7 +331,7 @@ def _citeste(adresa):
 
 
 def micsoreaza(date, latime, inaltime, fel):
-	"""Octetii pozei -> JPEG la latime x inaltime (decupat la mijloc, fara benzi negre); fundalul intunecat spre stanga si jos."""
+	"""Image bytes -> JPEG at width x height (cropped at center, no black bars); background darkened towards left and bottom."""
 	from PIL import Image
 	Image.MAX_IMAGE_PIXELS = 40 * 1000 * 1000
 	img = Image.open(io.BytesIO(date))
@@ -338,8 +352,8 @@ def micsoreaza(date, latime, inaltime, fel):
 
 
 def intunecare(fx, fy, masca=None):
-	"""Cat fond se pune peste poza in punctul (fx, fy), ca parte din latime si inaltime (0..1): cea mai mare dintre intunecarea spre
-	stanga (scade liniar pana la X1, apoi pana la marginea din dreapta) si cea spre jos (creste liniar de la Y0 la Y1)."""
+	"""How much background is placed over the image at point (fx, fy), as part of width and height (0..1): the greater of darkening
+	towards left (decreases linearly to X1, then to right edge) and towards bottom (increases linearly from Y0 to Y1)."""
 	stanga, la_x1, dreapta, x1, y0, y1, jos = masca or MASTI["fundal"]
 	a = stanga - (stanga - la_x1) * fx / x1 if fx <= x1 else la_x1 - (la_x1 - dreapta) * (fx - x1) / (1.0 - x1)
 	b = 0.0 if fy <= y0 else min(jos, jos * (fy - y0) / (y1 - y0))
@@ -347,11 +361,11 @@ def intunecare(fx, fy, masca=None):
 
 
 def _intuneca(img, masca=None):
-	"""Fondul temei (#0B1020) peste poza dupa intunecare(), ca titlul, descrierea si randurile de postere sa se citeasca oricat de
-	luminoasa e poza."""
+	"""Theme background (#0B1020) over image after darken(), so title, description, and poster rows are readable regardless of
+	image brightness."""
 	from PIL import Image
 	l, h = img.size
-	ml, mh = 64, 36             # masca mica, apoi marita: pe receptor o bucla pe fiecare pixel ar tine o secunda
+	ml, mh = 64, 36             # small mask, then enlarged: on receiver a loop on every pixel would take a second
 	m = Image.new("L", (ml, mh), 0)
 	px = m.load()
 	for xx in range(ml):
@@ -370,8 +384,8 @@ def _fa(adresa, latime, inaltime, fel, tinta):
 
 
 def _scrie(tinta, jpeg):
-	"""Fara fsync (pe stick ar fi o scriere sincrona la fiecare poster); .tmp + redenumire, deci o poza taiata nu ramane
-	cu numele bun nici pe vfat."""
+	"""No fsync (on stick it would be a synchronous write for every poster); .tmp + rename, so a truncated image does not keep
+	the good name even on vfat."""
 	dosar = os.path.dirname(tinta)
 	if not os.path.isdir(dosar):
 		os.makedirs(dosar, mode=0o700)
@@ -382,10 +396,13 @@ def _scrie(tinta, jpeg):
 
 
 def _faInCache(adresa, latime, inaltime, fel, n):
-	"""Poza in locul ales; daca stickul nu mai primeste (scos, plin, numai citire), locul trece pe /tmp si poza se scrie acolo."""
+	"""Image in chosen location; if stick no longer accepts (removed, full, read-only), location switches to /tmp and image is written there."""
 	loc = _loc
 	jpeg = micsoreaza(_citeste(marimeTmdb(adresa, latime, fel)), latime, inaltime, fel)
 	try:
+		# The storage of this place (chosen by the user, configured disk or USB) must still be mounted.
+		if loc["disc"] and not _montat(loc.get("montare") or loc.get("preferred") or os.path.realpath(MONTARE)):
+			raise OSError("storage disconnected")
 		_scrie(_caleFisier(loc, n), jpeg)
 	except (IOError, OSError):
 		if not loc["disc"]:
@@ -401,7 +418,7 @@ def _faInCache(adresa, latime, inaltime, fel, n):
 
 
 def _curataIndex():
-	"""Cele mai vechi pana sub 90% din plafon (fisiere si octeti), dupa indexul din memorie: fara sa citeasca tot dosarul."""
+	"""Oldest until below 90% of ceiling (files and bytes), by memory index: without reading the whole folder."""
 	loc = _loc
 	if loc is None:
 		return
@@ -418,7 +435,7 @@ def _curataIndex():
 
 
 def _curata():
-	"""Curatenia intreaga a dosarului din /tmp, dupa numarul de fisiere si octeti (cele noi raman); indexul se reface."""
+	"""Full cleanup of /tmp folder, by number of files and bytes (new ones remain); index is rebuilt."""
 	try:
 		fisiere = []
 		for f in os.scandir(DOSAR):

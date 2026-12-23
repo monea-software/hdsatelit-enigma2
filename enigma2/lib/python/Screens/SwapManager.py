@@ -2,20 +2,20 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# SwapManager.py: crearea, activarea si oprirea unui fisier de swap pe un disc HDD/USB montat. Cod propriu.
-# Lista discurilor vine din Components/Harddisk.py (harddiskmanager), fara detectie proprie.
+# SwapManager.py: creating, activating and stopping a swap file on a mounted HDD/USB disk. Own code. The
+# disk list comes from Components/Harddisk.py (harddiskmanager), without own detection.
 #
-# Logica (discurile, /proc/swaps, comenzile fallocate/dd, mkswap, swapon, swapoff ca liste de argumente, fara shell)
-# e in Components/HdsSwap.py, folosita si de pagina web /swap (HdsWebControl/disc_web.py); televizorul si pagina impart
-# aceeasi stare, deci nu pornesc doua lucrari deodata.
+# Logic (disks, /proc/swaps, fallocate/dd commands, mkswap, swapon, swapoff as argument lists, without shell) is
+# in Components/HdsSwap.py, also used by the web page /swap (HdsWebControl/disc_web.py); the TV and page share the
+# same state, so they do not start two tasks at once.
 #
-# 0.7.4 (Ozgur, chkroot pe Solo SE): lista are si discul USB de pe care merge imaginea si partitiile de swap pornite (cu
-# oprirea lor); swap-ul gasit porneste singur la fiecare pornire (Components/HdsSwap.porneste, din mytest.py).
+# 0.7.4 (Ozgur, chkroot on Solo SE): the list includes the USB drive from which the image runs and the active swap partitions
+# (with their shutdown); the found swap starts automatically at every boot (Components/HdsSwap.start, from mytest.py).
 #
-# SPK0912S (09.12.2026): randul zram (swap-ul comprimat din memorie, pus singur la pornire pe receptoarele cu memorie putina)
-# si setarea „Swap automat pe stick” (Da/Nu, tasta albastra; aceeasi in pagina /swap); vezi Components/HdsSwap.py.
+# SPK0912S (09.12.2026): the zram row (compressed memory swap, set automatically at boot on receivers with low memory) and
+# the "Automatic swap on stick" setting (Yes/No, blue button; same in the /swap page); see Components/HdsSwap.py.
 #
-# Nota: NU s-a scris un DeviceManager.py separat: initializarea si verificarea discurilor exista deja in
+# Note: No separate DeviceManager.py was written: disk initialization and verification already exist in
 # Screens/HarddiskSetup.py ("Format Hard Drive" / "Check Disk Health").
 
 from .Screen import Screen
@@ -30,14 +30,14 @@ MARIME_MB_IMPLICITA = HdsSwap.MARIME_MB_IMPLICITA
 
 
 def _swapuriActive():
-	"""Fisierele si partitiile de swap active acum (Components/HdsSwap.swapuriActive)."""
+	"""Files and swap partitions active now (Components/HdsSwap.swapuriActive)."""
 	return HdsSwap.swapuriActive()
 
 
 class SwapManager(Screen):
-	# FUR (16.11.2026): ecranul cu acelasi nume din temele OE-Alliance e alt ecran (etichetele lab1..lab4, labplace, labsize,
-	# active/inactive, fara lista discurilor): sub o tema straina se ia ecranul HDSatelit al imaginii, fara rezerva si fara
-	# mesaj catre om (skin.readSkin; Wlad, forum 948 #2874, raportul 712654)
+	# FUR (16.11.2026): the screen with the same name in OE-Alliance themes is a different screen (labels lab1..lab4, labplace, labsize,
+	# active/inactive, without disk list): under a foreign theme the image's HDSatelit screen is taken, without fallback and without
+	# message to the user (skin.readSkin; Wlad, forum 948 #2874, report 712654)
 	hdsEcranPropriu = True
 
 	skin = """
@@ -71,7 +71,7 @@ class SwapManager(Screen):
 		self["key_red"] = Button(_("Înapoi"))
 		self["key_green"] = Button(_("Activează swap (512 MB)"))
 		self["key_yellow"] = Button(_("Oprește swap pe disc"))
-		# SPK0912S: setarea „Swap automat pe stick”, schimbata pe loc (Da/Nu)
+		# SPK0912S: "Automatic swap on stick" setting, changed on the spot (Yes/No)
 		self["key_blue"] = Button(HdsSwap.textUsb())
 		self["key_green"].hide()
 		self["key_yellow"].hide()
@@ -128,20 +128,20 @@ class SwapManager(Screen):
 			if d["punct"] == punct:
 				self["lista"].moveToIndex(i)
 				break
-		# fara disc, verde si galben nu au pe ce lucra (_discSelectat intoarce None): nu se arata
+		# without disk, green and yellow have nothing to work on (_discSelected returns None): not shown
 		for tasta in ("key_green", "key_yellow"):
 			if self._discuri:
 				self[tasta].show()
 			else:
 				self[tasta].hide()
-		# 0.7.4: swap-ul gasit porneste singur la pornire (HdsSwap.porneste); aceeasi fraza ca in pagina /swap
-		# SPK0912S: si zram-ul si setarea „Swap automat pe stick”
+		# 0.7.4: the found swap starts automatically at boot (HdsSwap.starts); same phrase as in the /swap SPK0912S
+		# page: both zram and the "Automatic swap on stick" setting
 		self["key_blue"].setText(HdsSwap.textUsb())
 		self["stare"].setText("\n".join((HdsSwap.textActive(active), HdsSwap.textZram(active), HdsSwap.textPornire(),
 			HdsSwap.textUsbExplicatie())))
 
 	def _schimbaUsb(self):
-		"""Albastru: „Swap automat pe stick” Da/Nu, salvata pe loc (aceeasi setare ca in pagina /swap)."""
+		"""Blue: "Automatic swap on stick" Yes/No, saved on the spot (same setting as in the /swap page)."""
 		el = HdsSwap.setareUsb()
 		if el is None:
 			return

@@ -31,7 +31,8 @@ SRC_URI:append = " file://0003-pts-clock-prima-pista-in-fereastra-33-biti.patch"
 # DTS) si pune o data, dupa pornire sau reset, VPS/SPS/PPS din codec data daca pachetul nu are VPS la inceput; hvcC si TS fara
 # codec data raman neschimbate. Proba pe PC: teste/test_hev1112a_h265_annexb.py (pica pe 0001-0003, trece cu 0004).
 SRC_URI:append = " file://0004-h265-annexb-codec-data-nu-arunca-pachete.patch"
-PR:append = ".hds6"
+SRC_URI:append = " file://0005-hls-read-current-segment-first.patch"
+PR:append = ".hds7"
 # SRCREV fixat (inainte in strat-60/recipes-local/exteplayer3/exteplayer3.bbappend, care avea acelasi nume si, pus PESTE
 # acest fisier de pregateste-strat-60.sh, il inlocuia intreg: peticele 0001 si 0002, PR-ul si exteplayer3 cu extension_picky
 # nu ajungeau in constructiile 6.0; feedul 0.7.9 are exteplayer3 ...-r0, fara .hds). Comiterea pachetelor ServiceApp probate

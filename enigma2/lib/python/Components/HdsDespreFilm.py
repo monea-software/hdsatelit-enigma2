@@ -1,24 +1,24 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Despre film: afisul, descrierea, anul, genul, regia, actorii si notele unui film din ghid sau dintr-o inregistrare.
+"""About the movie: poster, description, year, genre, director, actors and ratings of a movie from the guide or a recording.
 
-Fara nicio cheie si fara cont: datele vin din Wikidata (CC0) si din rezumatul Wikipediei (CC BY-SA, sursa scrisa pe ecran).
-1. Filmul: identificarea facuta deja pentru subtitrari (HdsSubtitrariInternet/identificare.py): titlul, anul, titlul original,
-   regizorul si durata din ghid (fara retea), apoi Wikidata. Cand nu e sigur care film e, ecranul arata lista (anul, titlul).
-2. Fisa: o cerere wbgetentities pe film (genul P136, actorii P161, regia P57, notele P444 cu cine le da P447, legaturile
-   spre Wikipedia), una pentru numele genurilor si ale oamenilor, apoi rezumatul Wikipediei in limba meniului (daca pagina
-   exista; altfel engleza): descrierea scurta, primele fraze si afisul.
-3. Afisul: descarcat o data, micsorat la marimea din ecran (HdsVodPoze.micsoreaza), tinut in /tmp/hds-despre-film cu plafon.
-Totul pe un fir; ecranul primeste rezultatul prin `gata(fisa)` pe firul principal (cine apeleaza se ocupa de asta).
-Fisele gasite se tin minte pana la repornirea interfetei (cel mult MAX_FISE), ca a doua deschidere sa nu mai ceara nimic.
-4. TMDB (INB, 15.11.2026; TODO 14.11 22:14), a doua sursa, NUMAI cu cheia omului (pusa de el in ecran, Galben, sau in
-   pagina web /about-movie; niciodata o cheie a noastra). Fara cheie nu pleaca nicio cerere spre TMDB si totul ramane ca
-   inainte. Cu cheie: cand fisa din Wikidata nu are afisul, descrierea sau notele, ele (si genurile, durata, regia, actorii
-   lipsa) vin din TMDB, prin ID-ul TMDB din Wikidata (P4947) sau prin cautarea titlului cu anul; cand Wikidata nu gaseste
-   deloc filmul, fisa vine intreaga din TMDB. Cheia sta in CALE_CHEIE_TMDB (0600), nu in /etc/enigma2/settings; ecranul si
-   pagina o pot numai scrie si sterge, iar starea spune doar daca e pusa si ultimele 4 semne. Mesajele si jurnalul nu
-   scriu niciodata adresa cererii (are cheia in ea).
+Without any key and without an account: data comes from Wikidata (CC0) and from the Wikipedia summary (CC BY-SA, source written on screen).
+1. Movie: identification already done for subtitles (HdsSubtitrariInternet/identificare.py): title, year, original title, director and
+   duration from the guide (no network), then Wikidata. When it is not sure which movie it is, the screen shows the list (year, title).
+2. Sheet: a wbgetentities request for the movie (genre P136, actors P161, director P57, ratings P444 with who gives them P447,
+   links to Wikipedia), one for genre and people names, then the Wikipedia summary in the menu language (if the page exists;
+   otherwise English): short description, first sentences and poster.
+3. Poster: downloaded once, resized to screen size (HdsVodPoze.micsoreaza), kept in /tmp/hds-despre-film with a cap.
+Everything on a thread; screen receives the result via `gata(fisa)` on the main thread (whoever calls handles
+this). Found sheets are remembered until interface restart (at most MAX_FISE), so a second opening requests nothing.
+4. TMDB (INB, 15.11.2026; TODO 14.11 22:14), second source, ONLY with the user's key (put by him in screen, Yellow, or on
+   web page /about-movie; never our key). Without key no request goes to TMDB and everything remains as before. With key: when
+   the Wikidata entry lacks the poster, description or ratings, they (and genres, duration, director, missing actors) come from
+   TMDB, via the TMDB ID from Wikidata (P4947) or by searching the title with the year; when Wikidata does not find the movie at
+   all, the entry comes entirely from TMDB. The key stays in CALE_CHEIE_TMDB (0600), not in /etc/enigma2/settings; the screen
+   and page can only write and delete it, and the state only says if it is set and the last 4 signs. Messages and log never
+   write the request address (it has the key in it).
 """
 import hashlib
 import os
@@ -39,19 +39,26 @@ MAX_GENURI = 3
 WIKI_REZUMAT = "https://%s.wikipedia.org/api/rest_v1/page/summary/%s"
 WIKIDATA_PAGINA = "https://www.wikidata.org/wiki/%s"
 
-# notele (P444) dupa cine le da (P447) si felul notei (P459); la Rotten Tomatoes numai nota criticilor
+# ratings (P444) by source (P447) and type (P459); for Rotten Tomatoes, only critic ratings.
 NOTE = (
 	("IMDb", "Q37312", ("Q107218751",)),
 	("Rotten Tomatoes", "Q105584", ("Q108403393",)),
 	("Metacritic", "Q150248", ("Q106515043",)),
 )
 
+# Title logo ("sticker" beside the poster, FAE1612R): transparent PNG fitted into SIGLA_LATIME x SIGLA_INALTIME.
+SIGLA_LATIME = 300
+SIGLA_INALTIME = 120
+MAX_SIGLA_OCTETI = 1024 * 1024
+COMMONS_FISIER = "https://commons.wikimedia.org/wiki/Special:FilePath/%s?width=600"
+TMDB_SIGLA = "https://image.tmdb.org/t/p/w300"
+
 TMDB_API = "https://api.themoviedb.org/3"
 TMDB_AFIS = "https://image.tmdb.org/t/p/w342"
 TMDB_PAGINA = "https://www.themoviedb.org/movie/%d"
 CALE_CHEIE_TMDB = "/etc/enigma2/hdsatelit/tmdb-cheie"
 MAX_CANDIDATI_TMDB = 8
-# cheia API (v3, 32 de semne hexazecimale) sau tokenul de citire (v4, JWT); amandoua se iau din contul omului
+# API key (v3, 32 hex characters) or read token (v4, JWT); both are obtained from the user's account.
 _CHEIE_V3 = re.compile(r"^[0-9a-fA-F]{32}$")
 _CHEIE_V4 = re.compile(r"^eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+$")
 
@@ -84,7 +91,7 @@ def _data(v):
 
 
 def note(claims):
-	"""P444 -> [(sursa, nota)] in ordinea din NOTE; la fiecare sursa nota cea mai noua (P585), fara cele invechite."""
+	"""P444 -> [(source, rating)] in the order from RATINGS; for each source, only the latest rating (P585), excluding outdated ones."""
 	rez = []
 	for nume, qid, feluri in NOTE:
 		alese = []
@@ -142,7 +149,7 @@ def _titluWiki(sitelinks, limba):
 
 
 def fisa(candidat, limba=None, wd=None, cerere=None, json_din=None):
-	"""Pe fir. Candidatul din identificare -> fisa filmului (dict). Ce nu vine (Wikipedia picata) ramane gol."""
+	"""Threaded. Identification candidate -> movie record (dict). Missing data (Wikipedia down) remains empty."""
 	limba = limba or limbaMeniului()
 	limbi = list(dict.fromkeys([limba, "en"]))
 	if wd is None:
@@ -158,8 +165,8 @@ def fisa(candidat, limba=None, wd=None, cerere=None, json_din=None):
 	nume = {}
 	ids = list(dict.fromkeys(genuri + regizori + actori))
 	if ids:
-		# numai etichetele (fara claims: fisele actorilor sunt mari); "mul" = eticheta comuna tuturor limbilor, pe care o au
-		# acum multi oameni in locul celei in engleza sau romana
+		# Labels only (no claims: actor records are large); "mul" = label common to all languages, now
+		# used by many instead of English or Romanian.
 		try:
 			nume = wd._get({"action": "wbgetentities", "ids": "|".join(ids), "props": "labels",
 				"languages": "|".join(limbi + ["mul"])}).get("entities") or {}
@@ -184,6 +191,8 @@ def fisa(candidat, limba=None, wd=None, cerere=None, json_din=None):
 		"surse": ["Wikidata"],
 		"pagina": WIKIDATA_PAGINA % qid,
 		"tmdb": _idTmdb(cl),
+		"tmdb_tv": _idTmdb(cl, "P4983"),
+		"sigla_adresa": adresaSiglaCommons(_fisierCommons(cl, "P154")),
 	}
 	l, titlu = _titluWiki(ent.get("sitelinks"), limba)
 	if titlu:
@@ -203,7 +212,7 @@ def fisa(candidat, limba=None, wd=None, cerere=None, json_din=None):
 					f["pagina"] = pagina
 		except Exception:
 			pass
-	# Wikipedia in alta limba decat engleza are rar afisul (drepturile de autor): afisul din pagina engleza, numai el
+	# Wikipedia in languages other than English rarely has the poster (copyright): only the poster from the English page.
 	en = ((ent.get("sitelinks") or {}).get("enwiki") or {}).get("title")
 	if not f["afis_adresa"] and en and l != "en":
 		try:
@@ -217,7 +226,7 @@ def fisa(candidat, limba=None, wd=None, cerere=None, json_din=None):
 
 
 def _rezumat(limba, titlu, agent, cerere=None, json_din=None):
-	"""Rezumatul unei pagini Wikipedia (dict) sau None."""
+	"""Summary of a Wikipedia page (dict) or None."""
 	from urllib.parse import quote
 	cer = cerere or _cerereRetea()
 	cod, antete, corp = cer("GET", WIKI_REZUMAT % (limba, quote(titlu.replace(" ", "_"), safe="")),
@@ -244,9 +253,25 @@ def caleAfis(adresa):
 	return os.path.join(DOSAR, hashlib.sha1(adresa.encode("utf-8", "replace")).hexdigest()[:24] + ".jpg")
 
 
-def aduAfis(adresa, cerere=None):
-	"""Pe fir. Afisul micsorat la AFIS_LATIME x AFIS_INALTIME, ca fisier JPEG; "" daca nu se poate."""
-	tinta = caleAfis(adresa)
+def _incadreaza(date):
+	"""Keep wide badges and transparent artwork intact on the portrait canvas."""
+	import io
+	from PIL import Image
+	with Image.open(io.BytesIO(date), formats=("JPEG", "PNG", "WEBP")) as img:
+		if img.width * img.height > 8000000:
+			return b""
+		img.thumbnail((AFIS_LATIME - 24, AFIS_INALTIME - 24))
+		sigla = img.convert("RGBA")
+	fond = Image.new("RGB", (AFIS_LATIME, AFIS_INALTIME), "#f4f6fa")
+	fond.paste(sigla, ((fond.width - sigla.width) // 2, (fond.height - sigla.height) // 2), sigla)
+	buf = io.BytesIO()
+	fond.save(buf, "JPEG", quality=90)
+	return buf.getvalue()
+
+
+def aduAfis(adresa, cerere=None, intreg=False):
+	"""Worker only. Return a cached portrait JPEG or an empty path."""
+	tinta = caleAfis("fit:" + adresa if intreg and adresa else adresa)
 	if not tinta:
 		return ""
 	if os.path.isfile(tinta):
@@ -257,8 +282,11 @@ def aduAfis(adresa, cerere=None):
 		cod, antete, date = cer(adresa)
 		if cod != 200 or not date:
 			return ""
-		from Components.HdsVodPoze import micsoreaza
-		jpeg = micsoreaza(date, AFIS_LATIME, AFIS_INALTIME, "poster")
+		if intreg:
+			jpeg = _incadreaza(date)
+		else:
+			from Components.HdsVodPoze import micsoreaza
+			jpeg = micsoreaza(date, AFIS_LATIME, AFIS_INALTIME, "poster")
 		if not jpeg:
 			return ""
 		os.makedirs(DOSAR, exist_ok=True)
@@ -270,6 +298,106 @@ def aduAfis(adresa, cerere=None):
 		return tinta
 	except Exception:
 		return ""
+
+
+def _fisierCommons(claims, prop):
+	"""Wikimedia Commons file name of a Wikidata property (P154 = logo image), or ""."""
+	for c in claims.get(prop) or []:
+		if c.get("rank") == "deprecated":
+			continue
+		v = ((c.get("mainsnak") or {}).get("datavalue") or {}).get("value")
+		if isinstance(v, str) and v.strip() and "/" not in v:
+			return v.strip()
+	return ""
+
+
+def adresaSiglaCommons(nume):
+	"""Commons renders every logo (SVG included) as a PNG thumbnail through Special:FilePath."""
+	if not nume:
+		return ""
+	from urllib.parse import quote
+	return COMMONS_FISIER % quote(nume.replace(" ", "_"), safe="")
+
+
+def _caleSigla(adresa):
+	if not adresa:
+		return ""
+	return os.path.join(DOSAR, hashlib.sha1(("sigla:" + adresa).encode("utf-8", "replace")).hexdigest()[:24] + ".png")
+
+
+def micsoreazaSigla(date, latime=SIGLA_LATIME, inaltime=SIGLA_INALTIME):
+	"""Logo bytes -> transparent PNG of exactly latime x inaltime: empty borders trimmed, aspect kept,
+	centred horizontally and sitting on the bottom edge (next to the poster's bottom line)."""
+	import io
+	from PIL import Image
+	Image.MAX_IMAGE_PIXELS = 40 * 1000 * 1000
+	img = Image.open(io.BytesIO(date))
+	if img.format == "JPEG":
+		img.draft("RGB", (latime * 2, inaltime * 2))
+	img = img.convert("RGBA")
+	cutie = img.getchannel("A").getbbox()
+	if not cutie:
+		return b""
+	img = img.crop(cutie)
+	l, h = img.size
+	scara = min(float(latime) / l, float(inaltime) / h)
+	nl, nh = max(1, int(l * scara + 0.5)), max(1, int(h * scara + 0.5))
+	img = img.resize((nl, nh), Image.BILINEAR)
+	panza = Image.new("RGBA", (latime, inaltime), (0, 0, 0, 0))
+	panza.paste(img, ((latime - nl) // 2, inaltime - nh), img)
+	iesire = io.BytesIO()
+	panza.save(iesire, "PNG")
+	return iesire.getvalue()
+
+
+def aduSigla(adresa, cerere=None):
+	"""Worker only. The title logo as a transparent PNG in DOSAR, or "" when it cannot be had."""
+	tinta = _caleSigla(adresa)
+	if not tinta:
+		return ""
+	if os.path.isfile(tinta):
+		return tinta
+	try:
+		from Components.HdsSubtitrariInternet import retea
+		cer = cerere or (lambda a: retea.cerere("GET", a, None, None, maxim=MAX_SIGLA_OCTETI))
+		cod, antete, date = cer(adresa)
+		if cod != 200 or not date or len(date) > MAX_SIGLA_OCTETI:
+			return ""
+		png = micsoreazaSigla(date)
+		if not png:
+			return ""
+		os.makedirs(DOSAR, exist_ok=True)
+		_curata()
+		tmp = tinta + ".tmp"
+		with open(tmp, "wb") as fd:
+			fd.write(png)
+		os.rename(tmp, tinta)
+		return tinta
+	except Exception:
+		return ""
+
+
+def siglaTmdb(f, cheie, limba=None, cerere=None, json_din=None):
+	"""Worker only. Logo address from TMDB images with the user's own key, or "".
+	Preference: the menu language, then English, then a logo without text language."""
+	if not cheie or not f:
+		return ""
+	limba = limba or limbaMeniului()
+	for fel, tid in (("movie", f.get("tmdb")), ("tv", f.get("tmdb_tv"))):
+		if not tid:
+			continue
+		try:
+			cod, j = _tmdb("/%s/%d/images" % (fel, int(tid)), {"include_image_language": "%s,en,null" % limba},
+				cheie, cerere, json_din)
+		except (EroareTmdb, TypeError, ValueError):
+			return ""
+		ordine = {limba: 0, "en": 1, None: 2}
+		sigle = [s for s in ((j or {}).get("logos") or []) if isinstance(s, dict)
+			and re.match(r"^/[A-Za-z0-9_\-]+\.png$", s.get("file_path") or "")]
+		if sigle:
+			sigle.sort(key=lambda s: (ordine.get(s.get("iso_639_1"), 3), -float(s.get("vote_average") or 0)))
+			return TMDB_SIGLA + sigle[0]["file_path"]
+	return ""
 
 
 def _curata():
@@ -287,7 +415,7 @@ def _curata():
 
 
 def dinEveniment(event):
-	"""Un eServiceEvent (ghid sau inregistrare) -> info pentru identificare (fara retea), sau None fara titlu."""
+	"""An eServiceEvent (guide or recording) -> identification info (offline), or None if no title."""
 	if event is None:
 		return None
 	try:
@@ -298,14 +426,20 @@ def dinEveniment(event):
 		durata = event.getDuration() or 0
 	except Exception:
 		return None
-	return dinText(titlu, scurt, lung, inceput, durata)
+	info = dinText(titlu, scurt, lung, inceput, durata)
+	if info:
+		try:
+			info["eid"] = event.getEventId()
+		except (AttributeError, TypeError):
+			pass
+	return info
 
 
 _FILM = re.compile(r"(?i)\b(spielfilm|fernsehfilm|kinofilm|film|movie|filme|filmul|pel[ií]cula|tv-film)\b")
 
 
 def pareFilm(titlu, scurt=u"", lung=u""):
-	"""Fara retea: emisiunea pare film (anul productiei sau cuvantul film in textul scurt)? Numai pentru randul cu TEXT."""
+	"""Offline: does the program look like a movie (production year or "film" in the short text)? Only for the row with TEXT."""
 	if not (titlu or u"").strip():
 		return False
 	if _FILM.search(scurt or u""):
@@ -324,15 +458,15 @@ def dinText(titlu, scurt=u"", lung=u"", inceput=0, durata=0):
 
 
 def cauta(info, limba=None, wd=None, cerere=None, json_din=None, cheie=None):
-	"""Pe fir. -> {"stare": "gata" | "alege" | "niciunul" | "eroare", "fisa", "candidati", "mesaj"}.
-	`cheie` = cheia TMDB a omului; None = cea pusa pe receptor (cheieTmdb()), "" = fara TMDB."""
+	"""On thread. -> {"state": "ready" | "choose" | "none" | "error", "entry", "candidates", "message"}.
+	`cheie` = user's TMDB key; None = the one set on the receiver (cheieTmdb()), "" = without TMDB."""
 	if not info:
 		return {"stare": "niciunul", "fisa": None, "candidati": [], "mesaj": _t("Emisiunea nu are titlu în ghid.")}
 	limba = limba or limbaMeniului()
 	if cheie is None:
 		cheie = cheieTmdb()
-	# fisa facuta cu TMDB nu e aceeasi cu cea fara: cheia pusa sau scoasa nu da fisa veche din memorie
-	k = _cheie(info) + ("|tmdb" if cheie else "")
+	# Record created with TMDB is not the same as the one without: setting or removing the key does not restore the old record from memory.
+	k = (_cheie(info), limba, bool(cheie))
 	with _lacat:
 		if k in _fise:
 			_fise.move_to_end(k)
@@ -359,8 +493,8 @@ def cauta(info, limba=None, wd=None, cerere=None, json_din=None, cheie=None):
 
 
 def deschide(candidat, limba=None, cerere=None, json_din=None, wd=None, cheie=None):
-	"""Pe fir. Fisa unui candidat ales (din lista) -> acelasi rezultat ca `cauta`. Un candidat numai din TMDB (cheia
-	"tmdb", fara "qid") se deschide din TMDB."""
+	"""On thread. Entry of a chosen candidate (from list) -> same result as `cauta`. A candidate only from TMDB ("tmdb"
+	key, without "qid") is opened from TMDB."""
 	limba = limba or limbaMeniului()
 	if cheie is None:
 		cheie = cheieTmdb()
@@ -390,10 +524,10 @@ def deschide(candidat, limba=None, cerere=None, json_din=None, wd=None, cheie=No
 	return {"stare": "gata", "fisa": f, "candidati": [candidat], "mesaj": u""}
 
 
-# ------------------------------------------------------------------ TMDB, numai cu cheia omului
+# ------------------------------------------------------------------ TMDB, only with user key
 
 class EroareTmdb(Exception):
-	"""O cerere TMDB cazuta. Textul e numai felul erorii (niciodata adresa: are cheia in ea)."""
+	"""A failed TMDB request. The text is only the error type (never the URL: it contains the key)."""
 
 	def __init__(self, fel, cod=0):
 		Exception.__init__(self, fel)
@@ -411,7 +545,7 @@ def curataCheieTmdb(valoare):
 
 
 def felCheieTmdb(valoare):
-	""""v3" (cheia API), "v4" (tokenul de citire) sau "" (nu e o cheie TMDB)."""
+	""""v3" (API key), "v4" (read token), or "" (not a TMDB key)."""
 	v = curataCheieTmdb(valoare)
 	if _CHEIE_V3.match(v):
 		return "v3"
@@ -421,7 +555,7 @@ def felCheieTmdb(valoare):
 
 
 def cheieTmdb(cale=None):
-	"""Cheia pusa de om, sau "" (fara fisier sau fisier stricat)."""
+	"""Key set by user, or "" (no file or corrupted file)."""
 	try:
 		with open(cale or CALE_CHEIE_TMDB, encoding="utf-8") as fd:
 			v = curataCheieTmdb(fd.read(2048))
@@ -436,7 +570,7 @@ def _golesteFise():
 
 
 def puneCheieTmdb(valoare, cale=None):
-	"""Scrie cheia omului (sau o sterge, cu valoare goala) -> (ok, mesaj). Fisier 0600, scris prin redenumire."""
+	"""Writes user key (or deletes it with empty value) -> (ok, message). File 0600, written via rename."""
 	cale = cale or CALE_CHEIE_TMDB
 	v = curataCheieTmdb(valoare)
 	if not v:
@@ -468,7 +602,7 @@ def puneCheieTmdb(valoare, cale=None):
 
 
 def stareCheieTmdb(cale=None):
-	"""Cheia salvata pentru ecran si pagina."""
+	"""Key saved for screen and web page."""
 	v = cheieTmdb(cale)
 	if v:
 		return {"pusa": True, "capat": v[-4:], "cheie": v, "text": _t("Cheia ta TMDB: %s. Ce lipsește din Wikidata (afișul, descrierea, notele) vine din TMDB.") % v}
@@ -484,7 +618,7 @@ def _agent():
 
 
 def _tmdb(cale, parametri, cheie, cerere=None, json_din=None):
-	"""O cerere GET spre TMDB -> (cod, json sau None). Cheia v3 ca parametru, tokenul v4 in antet."""
+	"""GET request to TMDB -> (code, json or None). v3 key as parameter, v4 token in header."""
 	p = dict(parametri or {})
 	antete = {"Accept": "application/json", "User-Agent": _agent()}
 	if felCheieTmdb(cheie) == "v4":
@@ -503,7 +637,7 @@ def _tmdb(cale, parametri, cheie, cerere=None, json_din=None):
 
 
 def verificaCheieTmdb(cheie, cerere=None, json_din=None):
-	"""Pe fir. -> (True | False | None, mesaj): False = TMDB refuza cheia; None = nu s-a putut verifica acum."""
+	"""Threaded. -> (True | False | None, message): False = TMDB rejects key; None = could not verify now."""
 	try:
 		cod, j = _tmdb("/configuration", {}, curataCheieTmdb(cheie), cerere, json_din)
 	except EroareTmdb as e:
@@ -514,8 +648,8 @@ def verificaCheieTmdb(cheie, cerere=None, json_din=None):
 
 
 def pastreazaCheieTmdb(valoare, cale=None, cerere=None, json_din=None):
-	"""Pe fir. Ce face Salveaza din ecran si din pagina: o cheie refuzata de TMDB nu se scrie; una care nu se poate
-	verifica acum (fara internet) se scrie, cu mesajul. Valoarea goala sterge cheia. -> (ok, mesaj)."""
+	"""Threaded. Save action from screen and page: a key rejected by TMDB is not saved; one that cannot be verified
+	now (no internet) is saved with a message. Empty value deletes the key. -> (ok, message)."""
 	v = curataCheieTmdb(valoare)
 	if v and not felCheieTmdb(v):
 		return puneCheieTmdb(v, cale)
@@ -530,9 +664,9 @@ def pastreazaCheieTmdb(valoare, cale=None, cerere=None, json_din=None):
 	return puneCheieTmdb(u"", cale)
 
 
-def _idTmdb(claims):
-	"""ID-ul filmului in TMDB din Wikidata (P4947), ca numar, sau None."""
-	for c in claims.get("P4947") or []:
+def _idTmdb(claims, prop="P4947"):
+	"""TMDB id from Wikidata as a number, or None: P4947 = movie, P4983 = TV series."""
+	for c in claims.get(prop) or []:
 		if c.get("rank") == "deprecated":
 			continue
 		v = ((c.get("mainsnak") or {}).get("datavalue") or {}).get("value")
@@ -547,7 +681,7 @@ def _anTmdb(m):
 
 
 def _cautaTmdb(titluri, an, cheie, limba, cerere=None, json_din=None):
-	"""Filmele TMDB cu titlul (sau titlul original) ca in ghid si, daca se stie, anul (cel mult un an diferenta)."""
+	"""TMDB movies with title (or original title) as in guide and, if known, year (at most one year difference)."""
 	gasite = OrderedDict()
 	for titlu in dict.fromkeys(t for t in titluri if t):
 		p = {"query": titlu, "language": limba, "include_adult": "false"}
@@ -565,7 +699,7 @@ def _cautaTmdb(titluri, an, cheie, limba, cerere=None, json_din=None):
 				continue
 			gasite.setdefault(m["id"], m)
 		if gasite:
-			# titlul original a gasit filmul: titlul tradus nu mai cere inca o cautare
+			# Original title found the movie: translated title does not trigger another search.
 			break
 	return list(gasite.values())
 
@@ -596,7 +730,7 @@ def _oameniTmdb(m):
 
 
 def fisaDinTmdb(m, limba=None):
-	"""Fisa intreaga din TMDB (filmul nu e in Wikidata), cu aceleasi chei ca `fisa`."""
+	"""Full entry from TMDB (movie not in Wikidata), with the same keys as `fisa`."""
 	regie, actori = _oameniTmdb(m)
 	return {
 		"qid": "", "tmdb": m.get("id"),
@@ -620,8 +754,8 @@ def _lipsaTmdb(f):
 
 
 def completeazaTmdb(f, cheie, limba=None, cerere=None, json_din=None):
-	"""Pe fir. Fisa din Wikidata + ce ii lipseste, din TMDB. Fara cheie sau cu fisa intreaga: nicio cerere, fisa la fel.
-	Filmul: ID-ul din Wikidata (P4947) sau, fara el, cautarea cu titlul si anul (numai cand iese un singur film)."""
+	"""Threaded. Record from Wikidata + missing data from TMDB. Without key or with full record: no request, record remains same.
+	Movie: ID from Wikidata (P4947) or, if missing, search by title and year (only when exactly one movie is returned)."""
 	if not cheie or not f or not _lipsaTmdb(f):
 		return f
 	limba = limba or limbaMeniului()
@@ -661,7 +795,7 @@ def completeazaTmdb(f, cheie, limba=None, cerere=None, json_din=None):
 
 
 def _numaiTmdb(info, cheie, limba, cerere=None, json_din=None):
-	"""Wikidata nu are filmul: cautarea in TMDB (titlul si titlul original din ghid, cu anul). -> rezultat sau None."""
+	"""Wikidata does not have the movie: search in TMDB (title and original title from guide, with year). -> result or None."""
 	try:
 		gasite = _cautaTmdb([info.get("original"), info.get("titlu")], info.get("an"), cheie, limba, cerere, json_din)
 		if not gasite:
@@ -680,7 +814,7 @@ def _numaiTmdb(info, cheie, limba, cerere=None, json_din=None):
 
 
 def textCandidat(c):
-	"""Randul unui film din lista de ales: titlul, anul, titlul original."""
+	"""Movie row from selection list: title, year, original title."""
 	t = c.get("titlu") or c.get("original") or c.get("qid") or u""
 	if c.get("an"):
 		t = u"%s (%s)" % (t, c["an"])
@@ -690,7 +824,7 @@ def textCandidat(c):
 
 
 def randDetalii(f):
-	"""Anul, genurile, durata: 2010 · stiintifico-fantastic, thriller · 148 min."""
+	"""Year, genres, duration: 2010 · sci-fi, thriller · 148 min."""
 	parti = []
 	if f.get("an"):
 		parti.append(u"%s" % f["an"])
@@ -706,7 +840,7 @@ def randNote(f):
 
 
 def textLung(f):
-	"""Descrierea, regia, actorii si sursa, pentru caseta cu derulare."""
+	"""Description, director, actors, and source for the scrolling box."""
 	r = []
 	if f.get("rezumat"):
 		r.append(f["rezumat"])
@@ -725,14 +859,14 @@ def textLung(f):
 
 
 def atribuireTmdb():
-	"""Fraza ceruta de regulile TMDB oriunde se arata datele lor."""
+	"""Phrase required by TMDB rules wherever their data is displayed."""
 	return _t("Acest produs folosește API-ul TMDB, dar nu este aprobat sau certificat de TMDB.")
 
 
 class Cautare(object):
-	"""O cautare pe fir pentru un ecran sau o pagina: `porneste(functie, *arg)`; rezultatul vine in `gata(rezultat)` pe firul
-	enigma2 (reactor.callFromThread, ca HdsCeasHttps si HdsCautareOarba). `opreste()` la inchidere: rezultatul tarziu
-	nu mai ajunge."""
+	"""A search on thread for a screen or page: `start(function, *arg)`; result comes in `gata(rezultat)` on thread enigma2
+	(reactor.callFromThread, like HdsCeasHttps and HdsCautareOarba). `opreste()` on close: late result no
+	longer arrives."""
 
 	def __init__(self, gata):
 		self._gata = gata

@@ -226,7 +226,10 @@ def networkBlock(ssid, security, password="", hidden=False):
 		if security in (SECURITY_WPA, SECURITY_WPA2):
 			lines += ["\tkey_mgmt=WPA-PSK", "\tproto=RSN WPA", "\tpsk=%s" % (psk or pskHex(password, ssid))]
 		elif security == SECURITY_WPA2_WPA3:
-			lines += ["\tkey_mgmt=SAE WPA-PSK WPA-PSK-SHA256", "\tieee80211w=1",
+			# no ieee80211w here: protected management frames are asked for by the global pmf=1 (updateConf), which the
+			# supplicant leaves out by itself for a driver without them. With ieee80211w=1 in the block, r8188eu (built-in Wi-Fi of
+			# Novaler 4K PRO) joined, then left: "Failed to configure IGTK to the driver" (AS1410, momom, forum 6175, 21.12.2026)
+			lines += ["\tkey_mgmt=SAE WPA-PSK WPA-PSK-SHA256",
 				"\tpsk=%s" % pskHex(password, ssid), "\tsae_password=%s" % saePasswordValue(password)]
 		elif security == SECURITY_WPA3:
 			lines += ["\tkey_mgmt=SAE", "\tieee80211w=2", "\tsae_password=%s" % saePasswordValue(password)]
@@ -253,7 +256,7 @@ def wpa2Fallback(text, ssid):
 			return None
 		lines = [line for line in block.rstrip("\n").split("\n")
 			if line.strip().split("=", 1)[0] not in ("key_mgmt", "sae_password", "proto", "ieee80211w")]
-		lines[-1:-1] = ["\tkey_mgmt=WPA-PSK", "\tproto=RSN", "\tieee80211w=1"]
+		lines[-1:-1] = ["\tkey_mgmt=WPA-PSK", "\tproto=RSN", "\tieee80211w=0"]
 		return updateConf(text, ssid, "\n".join(lines) + "\n")
 	return None
 
@@ -306,13 +309,29 @@ def isWildcardBlock(ssid, block):
 	return not any(line.strip().startswith("bssid=") for line in block.splitlines())
 
 
+def withPmf(header):
+	"""the global lines with pmf=1 (optional protected management frames), unless the file already says something else"""
+	return header if any(line.strip().startswith("pmf=") for line in header) else header + ["pmf=1"]
+
+
+def withoutForcedPmf(block):
+	"""the block without ieee80211w=1, written by the versions before 0.8.2: the global pmf=1 asks for the same thing and is
+	left out for a driver that cannot do it; ieee80211w=2 (WPA3, OWE) and 0 stay"""
+	return "\n".join(line for line in block.split("\n") if line.strip().replace(" ", "") != "ieee80211w=1")
+
+
 def cleanConf(text):
-	"""(text without the blocks that match any network, how many were dropped)"""
+	"""(text without the blocks that match any network and without the old forced ieee80211w=1, how many blocks were
+	dropped or repaired); a file with nothing to change comes back as it was"""
 	header, blocks = parseConf(text)
 	kept = [(s, b) for s, b in blocks if not isWildcardBlock(s, b)]
-	if len(kept) == len(blocks):
+	repaired = [(s, withoutForcedPmf(b)) for s, b in kept]
+	changed = sum(1 for old, new in zip(kept, repaired) if old != new)
+	if len(kept) == len(blocks) and not changed:
 		return text, 0
-	return "\n".join(header) + "\n\n" + "\n".join(b for s, b in kept), len(blocks) - len(kept)
+	if changed:
+		header = withPmf(header)
+	return "\n".join(header) + "\n\n" + "\n".join(b for s, b in repaired), len(blocks) - len(kept) + changed
 
 
 def savedNetworks(text):
@@ -337,7 +356,8 @@ def updateConf(text, ssid, block, country=None):
 	if country and COUNTRY_RX.match(country):
 		header = [line for line in header if not line.strip().startswith("country=")]
 		header.append("country=%s" % country)
-	blocks = [(s, b) for s, b in blocks if s != ssid and not isWildcardBlock(s, b)] + [(ssid, block)]
+	header = withPmf(header)
+	blocks = [(s, withoutForcedPmf(b)) for s, b in blocks if s != ssid and not isWildcardBlock(s, b)] + [(ssid, block)]
 	return "\n".join(header) + "\n\n" + "\n".join(b for s, b in blocks)
 
 
@@ -423,7 +443,7 @@ def interfaceLines(driver, conf=SUPPLICANT_CONF):
 
 
 def savedPasswords(text=None, path=SUPPLICANT_CONF):
-	"""Parolele scrise de om; la fisiere vechi cheia PSK disponibila."""
+	"""Passwords entered by user; PSK key available for old files."""
 	if text is None:
 		try:
 			with open(path, encoding="utf-8", errors="replace") as f:

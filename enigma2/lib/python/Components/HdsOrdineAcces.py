@@ -2,48 +2,34 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsOrdineAcces.py (0.8.0, CAS1, cererea lui Eduard 28.11.2026 12:25, dupa asistenta AS270): ordinea sistemelor de acces
-# invatata pe canal, pentru modulele din familia OSCam (OSCam, OSCam-emu, NCam: fisierul <x>.dvbapi din dosarul modulului ales).
+# HdsOrdineAcces.py (0.8.0, CAS1, request of Eduard 28.11.2026 12:25, after assistance AS270): the order of access systems
+# learned on the channel, for modules in the OSCam family (OSCam, OSCam-emu, NCam: the <x>.dvbapi file from the chosen module's folder).
 #
-# DE CE. Un canal poate avea mai multe sisteme de acces (CAID-uri) in acelasi timp (simulcrypt: bTV Comedy pe 13E are 0604,
-# 06E1, 09BD, 1EC0, 1878). Modulul alege ordinea dupa <x>.dvbapi: in sursa OSCam (module-dvbapi.c, dvbapi_resort_ecmpids)
-# primul rand „P:” care se potriveste unui CAID al canalului ii da acestuia cea mai mare greutate si opreste restul
-# prioritatilor: celelalte CAID-uri raman la „runda fara prioritate”, iar memoria pe canal a modulului (oscam.ccache, ce a
-# mers ultima oara) nu mai conteaza deloc. Un CAID care nu raspunde costa doua asteptari de clienttimeout (5 s din fabrica)
-# pentru fiecare PID ECM al lui, abia apoi vine urmatorul. Asa, un rand general „P: 0604” pus de om sau venit cu un pachet
-# de pe forumuri a lasat la AS270 (28.11) canalele VIVACOM fara imagine; cu un „P: 09BD” deasupra au mers pe loc.
+# WHY. A channel can have multiple access systems (CAIDs) at the same time (simulcrypt: bTV Comedy on 13E has 0604, 06E1, 09BD,
+# 1EC0, 1878). The module chooses the order according to <x>.dvbapi: in the OSCam source (module-dvbapi.c, dvbapi_resort_ecmpids)
+# the first "P:" line that matches a channel CAID gives it the highest weight and stops other priorities: the other
+# CAIDs remain in the "non-priority round", and the module's channel memory (oscam.ccache, what worked last time) no longer
+# matters at all. A CAID that does not respond costs two clienttimeout waits (5 s factory default) for each of its ECM
+# PIDs, only then does the next one come. Thus, a general "P: 0604" line put by a user or coming with a package from forums
+# left VIVACOM channels without image at AS270 (28.11); with a "P: 09BD" above them, they worked immediately.
 #
-# CE FACE. Dupa fiecare zap pe un canal DVB cu cel putin doua CAID-uri, cat timp setarea e pornita
-# (config.misc.hds_acces_ordine, Da din fabrica), se uita FEREASTRA_S secunde la evenimentele serviciului (Components/HdsSoftCsa.serviciu:
-# numai CAID-ul si furnizorul, nimic despre cititor sau cuvintele de control). Numai cand un rand P: AL OMULUI (in afara
-# blocului nostru) se potriveste canalului si pune intai un CAID U care nu da nimic (cuvantul vine pe un CAID fara rand P:,
-# deci din runda fara prioritate a modulului, sau nu vine deloc), in blocul nostru intra „I: U:000000:SID”
-# (canalul il ocoleste numai pe U; fara el niciun rand P: nu se mai potriveste canalului, deci modulul se poarta acolo ca fara
-# reguli: memoria lui pe canal si greutatea cititorilor pornesc direct pe CAID-ul bun):
-#   - a venit cuvant de control pe alt CAID: randul I: se scrie, fara repornire (lucreaza de la urmatoarea pornire a modulului);
-#   - n-a venit nimic: randul I: se scrie si modulul se reporneste o data, numai daca nu e nicio inregistrare, niciun flux
-#     spre alt aparat si niciun PiP; dupa repornire o fereastra noua pe acelasi canal;
-#   - un rand al nostru dupa care nu mai vine nimic iese, cu aceeasi repornire pazita (sa nu devina el piedica; modulul il tine
-#     din memorie pana la repornire), iar ocolirea fara folos nu se
-#     mai incearca pe acelasi canal NEINCERCAT_S secunde; randul al carui rand P: al omului a disparut iese si el.
-# Fara un rand P: al utilizatorului, refuzul proaspat permite ocolirea numai dupa
-# un raspuns pe ALT CAID in aceeasi generatie a serviciului. Refuzul singur nu exclude.
-# Orice retragere a blocului lasa o datorie persistenta pana la confirmarea repornirii:
-# limita300/1800s, inregistrarile, PiP si fluxurile amana revenirea, fara s-o piarda.
-# Imaginea dovedita pe serviciul curent exclude o hotarare negativa cand modulul nu anunta ECM.
-# Fara eveniment video, doua citiri PTS confirma progresul inainte de a trata lipsa ECM ca esec.
+# Learn only from a confirmed reply for this service and connection. A silent
+# window is inconclusive, even when a priority or an old exclusion exists.
+# A fresh refusal can supply a missing priority only if a different CAID
+# succeeds on the same connection. Removing obsolete rules still uses the
+# persistent reload queue with its recording, PiP, stream and rate limits.
 #
-# BLOCUL NOSTRU sta in capul fisierului, intre MARCA_INCEPUT si MARCA_SFARSIT (modulul ignora comentariile, iar randul de sus
-# castiga, deci al nostru e intaiul pentru canalul lui; un I: de sus scoate CAID-ul inainte ca randurile P: sa-l vada). Randurile omului nu se schimba si nu se sterg niciodata; cu setarea
-# pe Nu, blocul iese din fisier la prima ocazie (la schimbarea setarii). Un rand pe canal (formatul modulului primeste un
-# singur SID pe rand), cel mult RANDURI_MAXIM, cele vechi ies primele. Scrierea dintr-o bucata (fisier nou, os.replace).
-# Modulul citeste <x>.dvbapi numai la pornire, deci un rand nou lucreaza de la urmatoarea pornire a modulului; pana atunci
-# canalul merge pe CAID-ul la care modulul a ajuns singur.
+# OUR BLOCK stays at the top of the file, between MARCA_INCEPUT and MARCA_SFARSIT (the module ignores comments, and the top
+# line wins, so ours is the first for its channel; an I: from above removes the CAID before the P: lines see it). The user's lines never change and are never deleted; with the setting on
+# No, the block exits the file at the first opportunity (when changing the setting). One line per channel (the module format
+# receives a single SID per line), at most RANDURI_MAXIM, the old ones exit first. Writing in one piece (new file,
+# os.replace). The module reads <x>.dvbapi only at startup, so a new line works from the next module startup; until then the
+# channel runs on the CAID the module reached by itself.
 #
-# Ce nu stim din Python: furnizorul (PROVID) fiecarui PID ECM; un rand al omului cu furnizor e luat drept potrivit cand CAID-ul
-# se potriveste. Starea invatata: FISIER_STARE (json), pentru pagina setarii si pentru probe.
+# What we don't know from Python: the provider (PROVID) of each ECM PID; a user's line with a provider is taken as a match when
+# the CAID matches. Learned state: FISIER_STARE (json), for the settings page and for probes.
 #
-# Partea de sus nu importa nimic din enigma2 (probele de pe PC: teste/test_cas1_acces_optim_080.py).
+# The top part imports nothing from enigma2 (PC probes: tests/test_cas1_acces_optim_080.py).
 
 import _thread
 import io
@@ -57,12 +43,11 @@ DOSAR_STARE = "/etc/enigma2"
 FISIER_STARE = "hds-ordine-acces.json"
 FISIER_REVENIRE = "hds-ordine-acces-revenire.json"
 REVENIRE_VERIFICARE_S = 5.0
-FEREASTRA_S = 20.0          # cat asteptam cuvantul de control dupa zap (caderea singura a modulului: 2 x 5 s pe PID)
+FEREASTRA_S = 20.0          # how long we wait for the control word after zap (module self-crash: 2 x 5s per PID)
 VERIFICARE_MS = 1000
 RANDURI_MAXIM = 300
-NEINCERCAT_S = 24 * 3600    # un CAID ocolit fara folos nu se mai ocoleste pe acelasi canal o zi
-REPORNIRE_CANAL_S = 1800    # cel mult o repornire a modulului pe canal in 30 de minute
-REPORNIRE_ORICE_S = 300     # si cel mult una la 5 minute, oricare ar fi canalul
+REPORNIRE_CANAL_S = 1800    # at most one module restart per channel in 30 minutes
+REPORNIRE_ORICE_S = 300     # and at most one every 5 minutes, regardless of the channel
 DVBAPI_MAXIM = 512 * 1024
 MARCA_INCEPUT = "# HD Satelit: ordinea invatata pe canal (inceput). Randurile de aici le scrie receptorul; ale tale raman mai jos."
 MARCA_SFARSIT = "# HD Satelit: ordinea invatata pe canal (sfarsit)"
@@ -72,7 +57,7 @@ _RAND = re.compile(r"^\s*([A-Za-z])\s*:\s*[0-9A-Fa-f]{1,4}")
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect."""
 	return text
 
 
@@ -85,11 +70,11 @@ def _jurnal(text):
 	print("[HdsOrdineAcces] %s" % text)
 
 
-# ------------------------------------------------------------------ fisierul <x>.dvbapi
-def citesteRand(rand):
-	"""Un rand P: / I: -> {'fel', 'caid', 'provid', 'srvid', 'forta'}; None pentru comentarii, randuri goale si alte feluri.
-	Ca modulul: '#' sau '/' la inceput = comentariu, '@' = ':', SID gol sau '0' = orice canal, SID cu '=' (nume din srvid) =
-	necunoscut pentru noi (-1). La P:, un al doilea cuvant „1” = forta (modulul nu mai incearca altceva)."""
+# ------------------------------------------------------------------ the <x>.dvbapi file
+def citesteRand(rand, detalii=False):
+	"""A P: / I: line -> {'type', 'caid', 'provid', 'srvid', 'force'}; None for comments, empty lines, and other types.
+	Like the module: '#' or '/' at start = comment, '@' = ':', empty SID or '0' = any channel, SID with '=' (name from
+	srvid) = unknown to us (-1). At P:, a second word "1" = force (module stops trying anything else)."""
 	t = rand.strip()
 	if not t or t[0] in "#/":
 		return None
@@ -116,11 +101,15 @@ def citesteRand(rand):
 		except ValueError:
 			srvid = -1
 	forta = fel == "p" and len(cuvinte) > 1 and cuvinte[1][:1] == "1"
-	return {"fel": fel, "caid": caid, "provid": provid, "srvid": srvid, "forta": forta}
+	r = {"fel": fel, "caid": caid, "provid": provid, "srvid": srvid, "forta": forta}
+	if detalii:
+		# PID/CHID restrictions cannot be confirmed from an ECM status line.
+		r["restrans"] = any(v.strip("0") for v in campuri[3:])
+	return r
 
 
 def imparte(text):
-	"""text -> (randurile omului, randurile blocului nostru), fiecare lista de texte, fara marcaje."""
+	"""text -> (user lines, our block lines), each a list of texts, without markers."""
 	om, noi = [], []
 	in_bloc = False
 	for r in text.splitlines():
@@ -135,8 +124,8 @@ def imparte(text):
 	return om, noi
 
 
-def reguliOm(text):
-	return [x for x in (citesteRand(r) for r in imparte(text)[0]) if x]
+def reguliOm(text, detalii=False):
+	return [x for x in (citesteRand(r, detalii) for r in imparte(text)[0]) if x]
 
 
 def _sePotriveste(regula, caid, srvid):
@@ -144,8 +133,8 @@ def _sePotriveste(regula, caid, srvid):
 
 
 def primulDupaOm(reguli, caids, srvid):
-	"""CAID-ul pe care regulile omului il pun intai pe canal (primul rand P: care se potriveste unui CAID al canalului, sarind
-	CAID-urile ocolite de un rand I: de deasupra), plus daca e fortat: (caid, forta) sau (None, False)."""
+	"""The CAID that user rules put first on the channel (first P: line matching a channel CAID, skipping CAIDs
+	bypassed by an I: line above), plus if it is forced: (caid, force) or (None, False)."""
 	ocolite = set()
 	for r in reguli:
 		for c in caids:
@@ -158,8 +147,24 @@ def primulDupaOm(reguli, caids, srvid):
 	return None, False
 
 
+def prioritatiEsuate(reguli, sid, ultime, esecuri):
+	"""Compare final local outcomes with the user's active priorities, without editing them."""
+	rang = {}
+	for index, r in enumerate(reguli):
+		if r["caid"] not in ultime or r["srvid"] not in (0, sid):
+			continue
+		c = r["caid"]
+		if c in rang or (r["provid"] and r["provid"] != ultime[c][2]):
+			continue
+		rang[c] = index if r["fel"] == "p" and not r["restrans"] else -1
+	bune = [c for c, (_t, ok, _p) in ultime.items() if ok and rang.get(c, 0) >= 0]
+	bun = min(bune, key=lambda c: (rang.get(c, len(reguli)), -ultime[c][0])) if bune else 0
+	rele = [c for c in rang if c in esecuri and 0 <= rang[c] < rang.get(bun, len(reguli))]
+	return rele, bun
+
+
 def ocolite(e):
-	"""CAID-urile ocolite de o intrare (I: pe canal); intrarile vechi cu un singur „caid” merg si ele."""
+	"""CAIDs bypassed by an entry (I: on channel); old entries with a single "caid" also work."""
 	if not e:
 		return []
 	if isinstance(e.get("ocolite"), list):
@@ -172,8 +177,8 @@ _catalog = {"semn": None, "servicii": {}}
 
 
 def serviciiPeSid(cale=LAMEDB):
-	"""SID -> serviciile intregi din lista locala, formatele 4 si 5, citite pe fir.
-	O lista absenta sau incompleta nu dovedeste niciodata ca SID-ul este unic."""
+	"""SID -> entire services from the local list, formats 4 and 5, read on
+	wire. An absent or incomplete list never proves the SID is unique."""
 	try:
 		st = os.stat(cale)
 		semn = (cale, st.st_mtime_ns, st.st_size)
@@ -203,7 +208,7 @@ def serviciiPeSid(cale=LAMEDB):
 
 
 def numaiServiciiUnice(invatate, catalog):
-	"""OSCam/NCam nu pot scrie TSID/ONID in regula I:; nu largim o regula la alt serviciu."""
+	"""OSCam/NCam cannot write TSID/ONID in an I: rule; we do not expand a rule to another service."""
 	return {k: e for k, e in invatate.items() if catalog.get(e.get("srvid")) == {k}}
 
 
@@ -216,7 +221,7 @@ def _identitate(e, k):
 
 
 def randuriBloc(invatate):
-	"""{cheie: intrare} -> randurile I: ale blocului, cele mai noi intai (un SID pe rand, cum cere modulul)."""
+	"""{key: entry} -> I: lines of the block, newest first (one SID per line, as the module requires)."""
 	rez = []
 	for _k, e in sorted(invatate.items(), key=lambda kv: -kv[1].get("t", 0)):
 		for c in ocolite(e):
@@ -225,7 +230,7 @@ def randuriBloc(invatate):
 
 
 def faraBloc(text):
-	"""Textul omului, octet cu octet (cu sfarsiturile lui de rand), fara blocul nostru."""
+	"""User text, byte by byte (with its line endings), without our block."""
 	rez = []
 	in_bloc = False
 	for r in text.splitlines(True):
@@ -242,7 +247,7 @@ def faraBloc(text):
 
 
 def textNou(text, invatate):
-	"""Fisierul cu blocul nostru pus din nou in cap (sau scos, cand nu e nimic invatat); textul omului neatins."""
+	"""The file with our block put back at the top (or removed, when nothing is learned); user text untouched."""
 	om = faraBloc(text)
 	bloc = randuriBloc(invatate)
 	if not bloc:
@@ -252,13 +257,13 @@ def textNou(text, invatate):
 
 
 def _citeste(cale):
-	# newline="": sfarsiturile de rand ale omului (CRLF de pe Windows) raman cum sunt
+	# newline="": user line endings (Windows CRLF) remain as they are
 	with io.open(cale, "r", encoding="utf-8", errors="replace", newline="") as f:
 		return f.read(DVBAPI_MAXIM)
 
 
 def scrieFisier(cale, invatate):
-	"""Pune blocul in `cale` (numai un fisier care exista: fara fisier, modulul n-are reguli ale omului). True daca s-a schimbat."""
+	"""Puts the block in `cale` (only a file that exists: without a file, the module has no user rules). True if changed."""
 	if not os.path.isfile(cale) or os.path.islink(cale) or os.path.getsize(cale) > DVBAPI_MAXIM:
 		return False
 	vechi = _citeste(cale)
@@ -277,7 +282,7 @@ def scrieFisier(cale, invatate):
 
 
 def fisierDvbapi(dosar, modul=None):
-	"""<dosar>/<x>.dvbapi al modulului (familia OSCam, ca Components/HdsSrvid.prefix_familie), sau None."""
+	"""module's <folder>/<x>.dvbapi (OSCam family, like Components/HdsSrvid.prefix_familie), or None."""
 	try:
 		from Components import HdsSrvid
 		x = HdsSrvid.prefix_familie(dosar, modul)
@@ -301,63 +306,43 @@ def _prefix(dosar, modul=None):
 	return cand[0] if len(cand) == 1 else None
 
 
-# ------------------------------------------------------------------ hotararea (fara enigma2)
+# ------------------------------------------------------------------ decision (without enigma2)
 def cheie(srvid, tsid, onid):
 	return "%04x:%04x:%04x" % (srvid & 0xFFFF, tsid & 0xFFFF, onid & 0xFFFF)
 
 
 def hotarare(invatate, incercate, k, caids, srvid, reguli, raspuns, acum):
-	"""Ce facem dupa fereastra unui zap. `raspuns` = CAID-ul care a dat cuvant de control (sau None). Schimba `invatate` si
-	`incercate` pe loc; intoarce (schimbat, reporneste, motiv).
-	Randul nostru e mereu „I: U:000000:SID” (U = CAID-ul pus intai de un rand P: al omului si care pe canal nu a dat nimic):
-	fara U, niciun rand P: nu se mai potriveste canalului, deci modulul se poarta pe canal ca fara reguli, cu memoria lui pe
-	canal (oscam.ccache) si greutatea cititorilor; „P: X” in locul lui ar fi lasat U in runda prioritara si ar fi sarit intre
-	CAID-urile echivalente (proba pe ZGEMMA, HD+ cu sase CAID-uri)."""
+	"""Return (changed, restart, reason). Only a confirmed CAID can update state."""
 	caids = [c for c in caids if c > 0]
 	if len(set(caids)) < 2:
 		return False, False, "un_singur_caid"
+	if not raspuns or raspuns not in caids:
+		return False, False, "fara_regula_om" if not reguli and k not in invatate else "fara_raspuns"
 	e = invatate.get(k)
 	if e is not None:
 		_identitate(e, k)
 	ale_noastre = [{"fel": "i", "caid": c, "provid": 0, "srvid": srvid, "forta": False} for c in ocolite(e)]
 	u, _forta = primulDupaOm(ale_noastre + list(reguli), caids, srvid)
-	if raspuns is not None and raspuns in caids:
-		are_rand = any(r["fel"] == "p" and _sePotriveste(r, raspuns, srvid) for r in reguli)
-		if u is not None and u != raspuns and not are_rand:
-			# cuvantul a venit pe un CAID fara rand P: (runda fara prioritate a modulului), deci U, pus intai, nu a dat
-			# nimic: U se ocoleste pe canal. Cu request_mode 1 CAID-urile cu randuri P: se cer deodata, deci un raspuns pe
-			# un CAID cu rand P: mai jos nu dovedeste ca U a cazut.
-			nou = dict(e or {"srvid": srvid})
-			nou["ocolite"] = ocolite(e) + [u]
-			nou.pop("caid", None)
-			nou["t"] = acum
-			_identitate(nou, k)
-			invatate[k] = nou
-			incercate.pop(k, None)
-			_taie(invatate)
-			return True, False, "invatat"
-		if e is None:
-			return False, False, "merge"
-		# randul nostru mai e nevoie numai cat un rand P: al omului pune intai un CAID ocolit
-		if not any(r["fel"] == "p" and _sePotriveste(r, c, srvid) for r in reguli for c in ocolite(e)):
-			del invatate[k]
-			return True, False, "scos_nefolositor"
-		e["t"] = acum
-		return False, False, "la_zi"
-	# n-a venit nimic
-	if e is not None:
-		# randul nostru poate fi chiar piedica: iese din fisier si modulul (care il tine din memorie) se reporneste
+	are_rand = any(r["fel"] == "p" and _sePotriveste(r, raspuns, srvid) for r in reguli)
+	if u is not None and u != raspuns and not are_rand:
+		# Parallel prioritized replies cannot prove that the first priority failed.
+		nou = dict(e or {"srvid": srvid})
+		nou["ocolite"] = ocolite(e) + [u]
+		nou.pop("caid", None)
+		nou["t"] = acum
+		_identitate(nou, k)
+		invatate[k] = nou
+		incercate.pop(k, None)
+		_taie(invatate)
+		return True, False, "invatat"
+	if e is None:
+		return False, False, "merge"
+	# Drop an exclusion once the corresponding user priority is gone.
+	if not any(r["fel"] == "p" and _sePotriveste(r, c, srvid) for r in reguli for c in ocolite(e)):
 		del invatate[k]
-		incercate[k] = acum
-		return True, True, "scos"
-	if u is None or len(set(caids) - set([u])) == 0:
-		return False, False, "fara_regula_om"
-	if acum - incercate.get(k, -1e12) < NEINCERCAT_S:
-		return False, False, "incercat_de_curand"
-	invatate[k] = {"ocolite": [u], "srvid": srvid, "t": acum}
-	_identitate(invatate[k], k)
-	_taie(invatate)
-	return True, True, "ocolit"
+		return True, False, "scos_nefolositor"
+	e["t"] = acum
+	return False, False, "la_zi"
 
 
 def _taie(invatate):
@@ -389,7 +374,7 @@ def scrieStare(invatate, incercate, dosar=DOSAR_STARE):
 
 
 def liniiStare(traducere=None, dosar=DOSAR_STARE, pornita=None):
-	"""Randurile pentru ecranul setarii si pagina ei web (hdsStare)."""
+	"""Lines for the settings screen and its web page (hdsStare)."""
 	t = traducere or (lambda x: x)
 	if pornita is None:
 		try:
@@ -405,9 +390,9 @@ def liniiStare(traducere=None, dosar=DOSAR_STARE, pornita=None):
 	return [t(TEXT_CATE) % (len(inv), sum(len(ocolite(e)) for e in inv.values()))]
 
 
-# ------------------------------------------------------------------ pe receptor
+# ------------------------------------------------------------------ on receiver
 def dosareAlese():
-	"""[(<x>.dvbapi, sufixul modulului, felul)] ale modulelor alese care ruleaza, cu fisierul existent. Pe un fir."""
+	"""[(<x>.dvbapi, module suffix, type)] of chosen running modules, with existing file. On a wire."""
 	from Components import HdsModuleAcces as H
 	sistem = H.SistemCuMemorie(H.SistemAcces())
 	stari = H.feluri_de_aratat(sistem)
@@ -420,6 +405,8 @@ def dosareAlese():
 	for d in H.dosare_configurare(sistem, stari):
 		if (d.get("fel"), d.get("sufix")) in alese and d.get("exista") and d.get("dosar"):
 			f = fisierDvbapi(sistem.cale(d["dosar"].rstrip("/") or "/"), d["sufix"])
+			if f and "/.hds-import/" in f.replace(os.sep, "/"):
+				f = os.path.realpath(f)  # the private copy of OSCam has a link to the file of the user
 			if f and os.path.isfile(f) and f not in [x for x, _s, _f in rez]:
 				rez.append((f, d["sufix"], d["fel"]))
 	return rez
@@ -433,12 +420,12 @@ class _S(object):
 	lacat = threading.Lock()
 	ultimaRepornire = -1e12
 	reporniri = {}
-	deRepornit = None       # (fel, sufix, cheie serviciu) cerut de fir, facut pe firul enigma2
-	inLucru = 0             # cate fire hotarasc acum (ceasul nu se opreste pana nu termina toate; PRF0312A T2-1: numar)
-	deInvatat = None        # raspunsul este cunoscut; scrierea asteapta prima imagine
+	deRepornit = None       # Kept for state observers. Learning never requests a restart.
+	inLucru = 0             # how many wires are deciding now (clock does not stop until all finish; PRF0312A T2-1: number)
+	deInvatat = None        # response is known; writing waits for the first image
 	ceasLucru = None
-	reveniri = None          # jurnal persistent, separat de regulile invatate
-	revenireCerere = None    # pregatita pe fir; consumata de ceasul interfetei
+	reveniri = None          # persistent log, separate from learned rules
+	revenireCerere = None    # prepared on wire; consumed by interface clock
 	revenireInCurs = None
 	revenireRezultate = []
 	revenireFir = False
@@ -525,7 +512,7 @@ def _accesSchimbat():
 
 
 def _imagineDovedita(z):
-	"""True cu imagine, None cat confirmam PTS, False fara progres video."""
+	"""True with image, None while confirming PTS, False without video progress."""
 	if z.get("imagine_ref") == z.get("ref"):
 		return True
 	try:
@@ -547,21 +534,56 @@ def _imagineDovedita(z):
 	return False if acum - vechi[1] >= 1.0 else None
 
 
+def _raspunsServiciu(z, d, elapsed):
+	"""Prefer protocol 3. A shared ecm.info file cannot identify a service by itself."""
+	try:
+		if not d.get("conexiune") or cheie(d["sid"], d["tsid"], d["onid"]) != z["k"]:
+			return None, {}
+	except (KeyError, TypeError):
+		return None, {}
+	caid = d.get("caid")
+	if caid and caid in z["caids"] and 0 <= d.get("ecm_varsta_ms", -1) <= elapsed * 1000 + 50:
+		return caid, {}
+	try:
+		from Components import HdsDiagnosticAcces
+		diag = HdsDiagnosticAcces.stare(z["ref"])
+	except ImportError:
+		diag = {}
+	now = time.time()
+	start = z["t"]
+	if abs(now - start - elapsed) > 1:
+		return None, {}
+	# A reconnection may have happened more recently than the channel change.
+	if d.get("capmt_varsta_ms", -1) >= 0:
+		start = max(start, now - d["capmt_varsta_ms"] / 1000.0 - 0.05)
+	if not start <= diag.get("t", 0) <= now:
+		diag = {}
+	# Only request the asynchronous cache when there is service-specific evidence.
+	found = diag.get("caid") if diag.get("rezultat") == "found" else None
+	word = caid if 0 <= d.get("cw_varsta_ms", -1) <= (now - start) * 1000 + 50 else None
+	if not found and not word:
+		return None, diag
+	try:
+		from Components import HdsEcm
+		ecm = HdsEcm.stareFundal()
+	except (ImportError, OSError, RuntimeError):
+		return None, diag
+	c = ecm.get("caid")
+	if (c and c in z["caids"] and c in (found, word) and ecm.get("ms", -1) >= 0
+			and start <= ecm.get("mtime", 0) <= now):
+		return c, diag
+	return None, diag
+
+
 def _laCeas():
-	"""O data pe secunda, numai in fereastra unui zap pe un canal cu mai multe CAID-uri."""
+	"""Poll only during the observation window of a multi-system service."""
 	z = _S.zap
 	if not _pornita():
-		_S.deRepornit = None
 		if z is not None: z["gata"] = True
 		if _S.ceas is not None: _S.ceas.stop()
 		return
-	if _S.deRepornit is not None:
-		cerere, _S.deRepornit = _S.deRepornit, None
-		if z is not None and z.get("k") == cerere[2] and _reporneste(*cerere[:2]) and z.get("caids") is not None:
-			# fereastra din nou pe acelasi canal: dupa repornire se vede daca ocolirea a adus imaginea
-			_S.zap = z = dict(z, t=time.time() + 2.0, mono=time.monotonic() + 2.0, gata=False)
 	if z is None or z["gata"] or z.get("caids") is None:
-		if not _S.inLucru and _S.deRepornit is None and _S.ceas is not None:
+		if not _S.inLucru and _S.ceas is not None:
 			_S.ceas.stop()
 		return
 	try:
@@ -569,60 +591,32 @@ def _laCeas():
 		d = HdsSoftCsa.serviciu(z["ref"])
 	except Exception:
 		d = {}
-	raspuns = None
-	elapsed = time.monotonic() - z.get("mono", time.monotonic())
-	try:
-		identity = cheie(d["sid"], d["tsid"], d["onid"]) == z["k"]
-	except (KeyError, TypeError):
-		identity = False
-	if identity and d.get("conexiune"):
-		z["conexiune"] = d["conexiune"]
-		z["module_semn"] = _semnModule()
-	if (identity and d.get("conexiune") and d.get("caid") in z["caids"]
-			and 0 <= d.get("ecm_varsta_ms", -1) <= elapsed * 1000 + 50):
-		raspuns = d["caid"]
-		z["conexiune"] = d["conexiune"]
-		z["dovada_conexiune"] = d["conexiune"]
-		z["module_semn"] = _semnModule()
+	elapsed = time.monotonic() - z["mono"]
+	raspuns, diag = _raspunsServiciu(z, d, elapsed)
 	if raspuns is None:
-		try:
-			from Components import HdsDiagnosticAcces as D
-			negativ = D.stare(z['ref'])
-		except ImportError:
-			negativ = {}
-		if (negativ.get('rezultat') in ('timeout', 'notfound') and negativ.get('caid') in z['caids']
-				and negativ.get('t', 0) >= z['t']):
-			z['esec_caid'] = negativ['caid']
-			z['esec_conexiune'] = d.get('conexiune')
-		# Pastram fereastra existenta: un CAID cerut in paralel poate inca raspunde.
-		if elapsed < FEREASTRA_S:
-			return
-	if not identity or not d.get("conexiune"):
-		z["gata"] = True
-		return
-	if raspuns is None:
-		try:
-			ref = _S.nav.getCurrentlyPlayingServiceReference()
-			if ref is None or ref.toString() != z["ref"]:
-				z["gata"] = True
-				return
-		except AttributeError:
-			pass
-		imagine = _imagineDovedita(z)
-		if imagine is None:
-			return
-		if imagine:
+		if diag.get("rezultat") in ("timeout", "notfound") and diag.get("caid") in z["caids"]:
+			z["esec_caid"] = diag["caid"]
+			z["esec_conexiune"] = d["conexiune"]
+		# Wait for parallel replies. Expiry never starts a worker or a reload.
+		if elapsed >= FEREASTRA_S:
 			z["gata"] = True
-			return
+		return
+	z["conexiune"] = z["dovada_conexiune"] = d["conexiune"]
+	z["module_semn"] = _semnModule()
 	z["gata"] = True
+	# A log entry can reach the diagnostic poll after a newer native reply.
+	# Use the sample time, not the poll time, to preserve later failures.
+	if (raspuns is not None and d.get("caid") == raspuns
+			and 0 <= d.get("ecm_varsta_ms", -1) <= elapsed * 1000 + 50):
+		z["raspuns_la"] = time.time() - d["ecm_varsta_ms"] / 1000.0
 	_pePeFir(dict(z), raspuns)
 
 
 def _pePeFir(z, raspuns):
-	# O regula invatata dintr-un raspuns bun se aplica la urmatoarea pornire a
-	# modulului. Descoperirea fisierelor si scrierea ei nu tin de prima imagine.
-	# Lipsa raspunsului ramane pe calea de recuperare de la termenul existent.
-	if raspuns is not None and _S.ceasLucru is not None:
+	# File discovery and writes can wait until the first picture.
+	if not raspuns:
+		return
+	if _S.ceasLucru is not None:
 		_S.deInvatat = (z, raspuns)
 		_S.ceasLucru.start(250, True)
 		return
@@ -642,8 +636,8 @@ def _invataDupaImagine():
 		_S.deInvatat = None
 		return
 	acum = time.monotonic()
-	# Evenimentul video este deja livrat de serviciu. Nu adaugam citiri PTS
-	# repetate in prima secunda a zapului pentru o scriere care poate astepta.
+	# Video event is already delivered by the service. We do not add repeated
+	# PTS readings in the first second of the zap for a write that can wait.
 	if curent.get("imagine_ref") == curent.get("ref"):
 		if "imagine_confirmata" not in curent:
 			curent["imagine_confirmata"] = acum
@@ -660,9 +654,7 @@ def _invataDupaImagine():
 
 def _pornesteLucru(z, raspuns):
 	def lucru():
-		# PRF0312A (03.12.2026): pe .129 firul hds-ordine-acces lua 10-27 % din procesor (si lacatul Python) chiar dupa primul
-		# zap, cat se facea primul ecran si inainte de API. Invatarea dintr-un raspuns bun (numai scrieri) asteapta poarta
-		# pornirii; calea de recuperare (niciun raspuns, canal negru) merge pe loc, ca inainte.
+		# Wait for startup before running background discovery and writes.
 		if raspuns is not None:
 			try:
 				from Components import HdsDateFundal
@@ -678,7 +670,7 @@ def _pornesteLucru(z, raspuns):
 				_S.inLucru = max(0, _S.inLucru - 1)
 	_S.inLucru += 1
 	try:
-		# Pornirea nu asteapta ca lucratorul sa primeasca lacatul Python.
+		# Startup does not wait for the worker to receive the Python lock.
 		_thread.start_new_thread(lucru, ())
 	except Exception as e:
 		_S.inLucru = max(0, _S.inLucru - 1)
@@ -701,8 +693,8 @@ def _semnModule():
 
 
 def fisiereTinute(acum=None, citeste=None):
-	"""dosareAlese() tinut minte cat nu se schimba alegerea modulului (legaturile din /etc/init.d) si cel mult
-	FISIERE_TINUTE_S: citirea modulelor face sute de apeluri in /proc, deci nu se face la fiecare zap."""
+	"""dosareAlese() remembered as long as the module selection doesn't change (links from /etc/init.d) and at most
+	FISIERE_TINUTE_S: reading modules makes hundreds of calls in /proc, so it is not done at every zap."""
 	acum = time.time() if acum is None else acum
 	semn = _semnModule()
 	if (_fisiere["semn"] == semn and 0 <= acum - _fisiere["t"] < FISIERE_TINUTE_S
@@ -721,24 +713,24 @@ def _aceeasiGeneratie(z):
 
 
 def _raspunsIncaBun(z, raspuns):
-	# Numai pe firul interfetei: obiectele serviciului nu se citesc pe lucrator.
+	# Only on interface wire: service objects are not read on the worker.
 	try:
 		from Components import HdsSoftCsa
 		d = HdsSoftCsa.serviciu(z["ref"])
-		return (_aceeasiGeneratie(z) and d.get("conexiune") == z.get("dovada_conexiune")
-			and cheie(d["sid"], d["tsid"], d["onid"]) == z["k"] and d.get("caid") == raspuns
-			and 0 <= d.get("ecm_varsta_ms", -1) <= (time.monotonic() - z["mono"]) * 1000 + 50)
+		return (raspuns is not None and _aceeasiGeneratie(z) and d.get("conexiune") == z.get("dovada_conexiune")
+			and _raspunsServiciu(z, d, time.monotonic() - z["mono"])[0] == raspuns)
 	except (ImportError, KeyError, TypeError):
 		return False
 
 
 def _incarcaReveniri():
 	if _S.reveniri is None:
+		# A transient read error must leave the journal unloaded for the next tick.
 		try:
 			with io.open(os.path.join(DOSAR_STARE, FISIER_REVENIRE), encoding="utf-8") as f:
 				date = json.load(f)
 			_S.reveniri = date if isinstance(date, dict) else {}
-		except (OSError, ValueError):
+		except (FileNotFoundError, ValueError):
 			_S.reveniri = {}
 	return _S.reveniri
 
@@ -755,8 +747,8 @@ def _scrieReveniri():
 
 
 def _aplicaBloc(cale, inv, sufix, fel, k=""):
-	# Intentia se salveaza INAINTEA retragerii pe disc. Un esec de scriere sau
-	# repornirea interfetei nu poate pierde datoria catre memoria modulului.
+	# Intention is saved BEFORE withdrawal to disk. A write failure or
+	# interface restart cannot lose the debt to the module's memory.
 	try:
 		vechi = _citeste(cale)
 	except OSError:
@@ -771,7 +763,7 @@ def _aplicaBloc(cale, inv, sufix, fel, k=""):
 				"dupa": max(acum, _S.ultimaRepornire + REPORNIRE_ORICE_S,
 					_S.reporniri.get(k, -1e12) + REPORNIRE_CANAL_S), "stare": "asteapta_disc"}
 		else:
-			# O alta retragere in timpul operatiei cere o confirmare noua.
+			# Another withdrawal during the operation requires a new confirmation.
 			r[cale] = dict(r[cale], id=_S.revenireSerie, stare="asteapta_disc")
 		_scrieReveniri()
 		_jurnal("revenire programata %s: %s" % (sufix, r[cale]["stare"]))
@@ -779,10 +771,10 @@ def _aplicaBloc(cale, inv, sufix, fel, k=""):
 
 
 def _pregatesteReveniri():
-	"""Pe lucrator, sub lacat: disc, catalog si descoperire. Nicio citire grea in UI."""
+	"""Perform disk I/O and module discovery under the worker lock."""
 	r = _incarcaReveniri()
 	while _S.revenireRezultate:
-		cale, ident, ok = _S.revenireRezultate.pop(0)
+		cale, ident, ok = _S.revenireRezultate[0]
 		e = r.get(cale)
 		if e is not None and e["id"] == ident:
 			if ok is True:
@@ -790,57 +782,80 @@ def _pregatesteReveniri():
 			elif ok is None:
 				e.update(stare="asteapta_protectii", dupa=time.time() + 30.0)
 			else:
-				e.update(stare="reincarcare_esuat", dupa=time.time() + REPORNIRE_ORICE_S)
-			_scrieReveniri()
+				# Keep the channel deadline across UI restarts after a failed attempt.
+				e.update(stare="reincarcare_esuat", dupa=max(e["dupa"], time.time() + REPORNIRE_ORICE_S))
+		# Keep even the last acknowledgement queued until the empty journal is durable.
+		_scrieReveniri()
+		_S.revenireRezultate.pop(0)
 	if not r or _S.revenireInCurs is not None or _S.revenireCerere is not None:
 		return
 	_scrieReveniri()
+	acum = time.time()
+	pending = [(cale, e) for cale, e in r.items() if e["stare"] == "asteapta_disc" or acum >= e["dupa"]]
+	if not pending:
+		return
+	# A stopped process can still have the same selection link. Refresh before
+	# dispatch and keep the selection observed BEFORE discovery for the UI check.
+	semn = _semnModule()
+	if (acum - _fisiere["t"] >= 30.0 or any(acum >= e["dupa"] and (cale, e["sufix"], e["fel"]) in _fisiere["val"]
+			for cale, e in pending)):
+		_fisiere["t"] = -1e12
 	fisiere = fisiereTinute()
-	inv = citesteStare()[0] if _pornita() else {}
-	sigure = numaiServiciiUnice(inv, serviciiPeSid()) if inv else {}
-	cerere = None
-	for cale, e in list(r.items()):
+	if semn != _semnModule():
+		return
+	sigure = None
+	for cale, e in pending:
+		if (cale, e["sufix"], e["fel"]) not in fisiere:
+			e["stare"] = "asteapta_modul"
+			continue
+		if sigure is None:
+			inv = citesteStare()[0] if _pornita() else {}
+			sigure = numaiServiciiUnice(inv, serviciiPeSid()) if inv else {}
 		try:
 			scrieFisier(cale, sigure)
-			# Refuzul unei scrieri (legatura, fisier lipsa/mare) nu e confirmare.
+			# A skipped write is not proof that the disk already matches.
 			text = _citeste(cale)
 			if text != textNou(text, sigure):
 				continue
 		except OSError:
 			continue
-		if (cale, e["sufix"], e["fel"]) not in fisiere:
-			e["stare"] = "asteapta_modul"
-			continue
 		if e["stare"] not in ("reincarcare_esuat", "asteapta_protectii"):
 			e["stare"] = "asteapta_limite"
-		if time.time() >= e["dupa"]:
-			cerere = (cale, dict(e), _semnModule())
-			# Jurnalul preceda si operatia: o cadere a interfetei in callback
-			# nu permite o noua incercare imediata dupa pornire.
+		if acum >= e["dupa"]:
+			cerere = (cale, dict(e), semn)
+			# Only a persisted reservation can delay or launch a restart.
 			e["dupa"] = time.time() + max(REPORNIRE_ORICE_S, REPORNIRE_CANAL_S)
-			break
+			try:
+				_scrieReveniri()
+			except OSError:
+				e["dupa"] = cerere[1]["dupa"]
+				raise
+			_S.revenireCerere = cerere
+			return
 	_scrieReveniri()
-	_S.revenireCerere = cerere
 
 
 def _laRevenire():
-	"""Ceas separat: continua si fara canal, ori cu invatarea oprita."""
+	"""Separate clock: continues even without a channel, or with learning stopped."""
 	cerere, _S.revenireCerere = _S.revenireCerere, None
 	if cerere is not None and _S.revenireInCurs is None:
 		cale, e, semn = cerere
 		if ((_S.reveniri or {}).get(cale, {}).get("id") == e["id"]
 				and semn == _semnModule() and _poateReporni(e["k"], time.time())):
 			_S.revenireInCurs = (cale, e["id"])
-			# Rezervarea limitei se face si la esec: fara furtuna de restart.
-			_S.ultimaRepornire = time.time()
-			_S.reporniri[e["k"]] = _S.ultimaRepornire
 			def gata(rezultat):
 				if _S.revenireInCurs != (cale, e["id"]):
 					return
 				_S.revenireRezultate.append((cale, e["id"], bool((rezultat or {}).get("ok"))))
 				_S.revenireInCurs = None
-			if not _reporneste(e["fel"], e["sufix"], la_final=gata):
-				gata({"ok": False})
+			if _reporneste(e["fel"], e["sufix"], la_final=gata):
+				# Count accepted operations even when the callback reports failure.
+				_S.ultimaRepornire = time.time()
+				_S.reporniri[e["k"]] = _S.ultimaRepornire
+			elif _S.revenireInCurs == (cale, e["id"]):
+				# Busy or protected, no operation started and no callback is due.
+				_S.revenireRezultate.append((cale, e["id"], None))
+				_S.revenireInCurs = None
 		else:
 			_S.revenireRezultate.append((cale, e["id"], None))
 	acum = time.monotonic()
@@ -869,16 +884,18 @@ TACUTE = ("merge", "fara_regula_om", "un_singur_caid")
 
 
 def _lucreaza(z, raspuns):
+	# Even catalog cleanup can queue a reload. Reject missing evidence before any I/O.
+	if not raspuns or raspuns not in z["caids"]:
+		return
 	if "mono" in z and not _aceeasiGeneratie(z):
 		return
 	fisiere = fisiereTinute()
 	if not fisiere:
 		return
-	cale, sufix, fel = fisiere[0]
+	cale = fisiere[0][0]
 	reguli = reguliOm(_citeste(cale))
-	# Un refuz temporar nu dovedeste o alternativa. Numai raspunsul validat
-	# pe ALT CAID, in aceeasi generatie a serviciului, permite prioritatea proprie.
-	if (raspuns in z['caids'] and raspuns != z.get('esec_caid') and z.get('dovada_conexiune')
+	# Only a different CAID on the same connection proves an alternative.
+	if (raspuns != z.get('esec_caid') and z.get('dovada_conexiune')
 			and z.get('esec_conexiune') == z.get('dovada_conexiune')
 			and _aceeasiGeneratie(z) and z.get('esec_caid') in z['caids']
 			and primulDupaOm(reguli, z['caids'], z['srvid'])[0] is None):
@@ -896,10 +913,9 @@ def _lucreaza(z, raspuns):
 	if cale in _incarcaReveniri():
 		return
 	acum = time.time()
-	schimbat, reporneste, motiv = hotarare(invatate, incercate, z["k"], z["caids"], z["srvid"], reguli, raspuns, acum)
+	schimbat, _, motiv = hotarare(invatate, incercate, z["k"], z["caids"], z["srvid"], reguli, raspuns, acum)
 	if motiv not in TACUTE:
-		_jurnal("canal %s, %d sisteme, raspuns %s: %s" % (z["k"], len(z["caids"]),
-			"%04X" % raspuns if raspuns is not None else "niciunul", motiv))
+		_jurnal("canal %s, %d sisteme, raspuns %04X: %s" % (z["k"], len(z["caids"]), raspuns, motiv))
 	if not schimbat:
 		if motiv == "la_zi":
 			scrieStare(invatate, incercate)
@@ -913,10 +929,6 @@ def _lucreaza(z, raspuns):
 				_jurnal("%s: %d randuri invatate" % (f, len(invatate)))
 		except (IOError, OSError) as e:
 			_jurnal("%s: %r" % (f, e))
-	if reporneste and motiv != "scos" and _poateReporni(z["k"], acum):
-		_S.ultimaRepornire = acum
-		_S.reporniri[z["k"]] = acum
-		_S.deRepornit = (fel, sufix, z["k"])
 
 
 def _poateReporni(k, acum):
@@ -933,8 +945,8 @@ def _poateReporni(k, acum):
 
 
 def _fluxuri():
-	"""Clientii serverului de fluxuri (8001): ei nu apar in getRecordings() (lib/nav/core.cpp numara numai inregistrarile
-	pornite prin navigatie), iar repornirea modulului le-ar taia imaginea. La o citire cazuta: da (nu repornim)."""
+	"""Stream server clients (8001): they do not appear in getRecordings() (lib/nav/core.cpp counts only recordings
+	started via navigation), and module restart would cut their image. On a failed read: yes (we do not restart)."""
 	try:
 		import enigma
 		srv = getattr(enigma, "eStreamServer", None)
@@ -946,7 +958,7 @@ def _fluxuri():
 
 
 def _reporneste(fel, sufix, la_final=None):
-	"""Pe firul enigma2: modulul ales, repornit prin aceeasi cale ca ecranul modulelor (HdsModuleAcces.Operatie)."""
+	"""On enigma2 wire: chosen module, restarted through the same path as the modules screen (HdsModuleAcces.Operation)."""
 	try:
 		from Components import HdsModuleAcces as H
 		if H.in_curs():
@@ -966,7 +978,7 @@ def _reporneste(fel, sufix, la_final=None):
 
 
 def setareSchimbata(_el=None):
-	"""Setarea pusa pe Nu: blocul nostru iese din fisiere (randurile omului raman); pe Da, blocul revine din starea tinuta."""
+	"""Setting set to No: our block exits files (user lines remain); on Yes, the block returns from the kept state."""
 	_S.deInvatat = None
 	if _S.ceasLucru is not None:
 		_S.ceasLucru.stop()
@@ -978,7 +990,7 @@ def setareSchimbata(_el=None):
 				fisiere = fisiereTinute()
 				if not fisiere:
 					return
-				# Fara reguli, scoatem blocul nostru fara sa parsam lista canalelor.
+				# Without rules, we remove our block without parsing the channel list.
 				sigure = numaiServiciiUnice(inv, serviciiPeSid()) if inv else {}
 				for f, _s, _fel in fisiere:
 					_aplicaBloc(f, sigure, _s, _fel)
@@ -991,7 +1003,7 @@ def setareSchimbata(_el=None):
 
 
 def porneste(session):
-	"""Din pornirea interfetei (Components/HdsModuleLipsa.porneste): legatura la evenimentele serviciului."""
+	"""From interface startup (Components/HdsModuleLipsa.start): link to service events."""
 	_S.sesiune = session
 	_S.nav = getattr(session, "nav", None)
 	if _S.nav is None:

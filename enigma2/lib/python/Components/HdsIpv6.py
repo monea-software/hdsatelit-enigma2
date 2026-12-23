@@ -2,31 +2,31 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsIpv6.py: setarea "IPv6" (Setari > Retea si Internet > IPv6, sectiunea hds_ipv6 din setup.xml; in web cardul IPv6
-# din pagina /network, retea_web.py).
+# HdsIpv6.py: "IPv6" setting (Settings > Network and Internet > IPv6, hds_ipv6 section from setup.xml; in web, IPv6 card
+# from /network page, retea_web.py).
 #
-# IPv6 e OPRIT din fabrica. Adevarul e fisierul-semn /etc/hds-ipv6-pornit: exista = IPv6 pornit, lipseste = oprit;
-# din fabrica nu exista. Acelasi semn il citeste stratul imaginii la pornirea sistemului, inainte de retea si de
-# enigma2 (scriptul hds-ipv6 din rcS pune net.ipv6.conf.all si default.disable_ipv6; poarta /usr/bin/odhcp6c nu
-# porneste clientul DHCPv6 fara semn). Aici:
-# - setarea config.usage.hds_ipv6 urmeaza semnul la pornire; o schimbare (televizor, web) scrie sau sterge semnul
-#   (scriere sigura: fisierul .nou, apoi mutat peste) si aplica pe loc:
-#     oprit:  clientul odhcp6c oprit (SIGTERM), daca ruleaza, apoi disable_ipv6 = 1 pe all si default: nucleul scoate
-#             adresele IPv6 de pe toate placile si nu le pune nici pe cele care apar mai tarziu (o placa Wi-Fi USB);
-#     pornit: disable_ipv6 = 0, apoi clientul pornit pe placile pornite care nu il au, cu argumentele lui ifup: placa
-#             cu randul "iface <placa> inet6 dhcp" in /etc/network/interfaces ca ifup-ul din busybox (-Ntry -t120),
-#             celelalte ca /etc/network/if-up.d/odhcp6c (-Nnone); -s /usr/sbin/odhcp6c-update cand scriptul exista;
-# - la pornirea interfetei (InitUsageConfig) starea se aplica o data: pe o imagine fara stratul de mai sus sistemul a
-#   pornit IPv6 si clientul inainte de enigma2; pornit, numai disable_ipv6 = 0 (clientii ii porneste ifup, ca pana acum);
-# - dupa ce reteaua porneste din nou din Python (Components/Network.py: restartNetwork, activateInterface;
-#   Components/HdsComutareRetea.py: ifup), oprit se aplica din nou, fiindca ifup porneste clientul (fara poarta pe o
-#   imagine fara strat); pornit nu face nimic acolo (ca pana acum);
-# - stare(): starea reala (semnul, disable_ipv6, clientii care ruleaza, adresele IPv6 din /proc/net/if_inet6) si
-#   randurile de aratat, pentru ecran (atributul hdsStare al setarii: Screens/Setup.py le arata deasupra textului de
-#   ajutor si le citeste din nou la cateva secunde) si pentru web.
-# IPv4 nu se atinge. Setarea nu intra in copia setarilor (Components/HdsCopieSetari.SCOT): semnul e starea receptorului.
+# IPv6 is OFF by default. The truth is the sign file /etc/hds-ipv6-pornit: exists = IPv6 on, missing = off; it does
+# not exist by default. The image layer reads the same sign at system boot, before network and enigma2 (the
+# hds-ipv6 script in rcS sets net.ipv6.conf.all and default.disable_ipv6; port /usr/bin/odhcp6c does not start
+# the DHCPv6 client without the sign). Here:
+# - the config.usage.hds_ipv6 setting follows the sign at startup; a change (TV, web) writes or deletes the sign
+#   (safe write: .new file, then moved over) and applies on the spot:
+#     off: odhcp6c client stopped (SIGTERM), if running, then disable_ipv6 = 1 on all and default: kernel removes
+#             IPv6 addresses from all cards and does not put them on those that appear later (a USB Wi-Fi card);
+#     on: disable_ipv6 = 0, then client started on started cards that do not have it, with ifup arguments: card
+#             with "iface <card> inet6 dhcp" row in /etc/network/interfaces like busybox ifup (-Ntry -t120), others
+#             like /etc/network/if-up.d/odhcp6c (-Nnone); -s /usr/sbin/odhcp6c-update when the script exists;
+# - at interface startup (InitUsageConfig) the state is applied once: on an image without the layer above, the system
+#   started IPv6 and the client before enigma2; on, only disable_ipv6 = 0 (clients are started by ifup, as before);
+# - after the network starts again from Python (Components/Network.py: restartNetwork, activateInterface;
+#   Components/HdsComutareRetea.py: ifup), off is applied again, because ifup starts the client (without gate on
+#   an image without layer); on does nothing there (as before);
+# - state(): the actual state (the sign, disable_ipv6, running clients, IPv6 addresses from /proc/net/if_inet6) and
+#   the rows to show, for the screen (hdsStare attribute of the setting: Screens/Setup.py shows them above the help text
+#   and re-reads them every few seconds) and for the web. IPv4 is not
+# touched. The setting does not enter the settings copy (Components/HdsCopieSetari.SCOT): the sign is the receiver state.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau caile lor (CAI) si pornirea programelor.
+# The file imports nothing from enigma2 on load: PC tests provide their own paths (PATHS) and program startup.
 
 import os
 import signal
@@ -42,13 +42,13 @@ CAI = {
 	"actualizare": "/usr/sbin/odhcp6c-update",
 }
 CLIENT = "odhcp6c"
-# primul rand din semn (numai pentru cine il citeste de mana)
+# first row of the flag (only for manual reading)
 MOTIV_SEMN = "pornit din setari"
 IFF_UP = 0x1
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textele se traduc la afisare."""
+	"""Marker for xgettext (--keyword=N_), no effect: texts are translated on display."""
 	return text
 
 
@@ -82,15 +82,15 @@ def _citeste(cale, maxim=65536):
 		return None
 
 
-# ---------------------------------------------------------------- semnul
+# ---------------------------------------------------------------- the flag
 
 def pornit():
-	"""True daca semnul exista (IPv6 pornit). Din fabrica: False."""
+	"""True if the flag exists (IPv6 enabled). Factory default: False."""
 	return os.path.exists(CAI["semn"])
 
 
 def scrieSemn(da):
-	"""da=True: pune semnul (scris intai in .nou, apoi mutat peste); da=False: il sterge. True daca a reusit."""
+	"""da=True: sets the flag (written first to .nou, then moved over); da=False: deletes it. True if successful."""
 	semn = CAI["semn"]
 	try:
 		if da:
@@ -109,10 +109,10 @@ def scrieSemn(da):
 		return False
 
 
-# ---------------------------------------------------------------- nucleul
+# ---------------------------------------------------------------- core
 
 def disable():
-	"""{"all": 0|1|None, "default": 0|1|None} din /proc/sys/net/ipv6/conf (None: nu se poate citi)."""
+	"""{"all": 0|1|None, "default": 0|1|None} from /proc/sys/net/ipv6/conf (None: cannot be read)."""
 	rez = {}
 	for c in ("all", "default"):
 		t = _citeste(os.path.join(CAI["conf"], c, "disable_ipv6"), 16)
@@ -121,7 +121,7 @@ def disable():
 
 
 def scrieDisable(valoare):
-	"""disable_ipv6 = valoare (0 sau 1) pe all si default. Lista erorilor (goala daca a mers)."""
+	"""disable_ipv6 = value (0 or 1) for all and default. List of errors (empty if successful)."""
 	erori = []
 	for c in ("all", "default"):
 		cale = os.path.join(CAI["conf"], c, "disable_ipv6")
@@ -136,7 +136,7 @@ def scrieDisable(valoare):
 
 
 def adrese():
-	"""[(placa, adresa scrisa scurt, "globala"|"locala"|"alta")] din /proc/net/if_inet6, fara lo."""
+	"""[(interface, short address, "global"|"local"|"other")] from /proc/net/if_inet6, excluding lo."""
 	t = _citeste(CAI["inet6"])
 	rez = []
 	for rand in (t or "").splitlines():
@@ -154,10 +154,10 @@ def adrese():
 	return rez
 
 
-# ---------------------------------------------------------------- clientul DHCPv6
+# ---------------------------------------------------------------- DHCPv6 client
 
 def clienti():
-	"""[(pid, placa)] pentru fiecare proces odhcp6c (numele procesului; placa = ultimul argument)."""
+	"""[(pid, interface)] for each odhcp6c process (process name; interface = last argument)."""
 	rez = []
 	try:
 		intrari = os.listdir(CAI["proc"])
@@ -176,7 +176,7 @@ def clienti():
 
 
 def opresteClientii():
-	"""SIGTERM fiecarui odhcp6c (clientul isi elibereaza adresele si iese). Cati au primit semnalul."""
+	"""SIGTERM to each odhcp6c (client releases addresses and exits). Number of processes that received the signal."""
 	n = 0
 	for pid, placa in clienti():
 		try:
@@ -192,7 +192,7 @@ def _randuriInterfaces():
 
 
 def placiConfigurate():
-	"""Placile din /etc/network/interfaces cu un rand "iface <placa> inet ..." (fara lo), in ordinea din fisier."""
+	"""Interfaces from /etc/network/interfaces with an "iface <interface> inet ..." line (excluding lo), in file order."""
 	rez = []
 	for c in _randuriInterfaces():
 		if len(c) >= 3 and c[0] == "iface" and c[2] in ("inet", "inet6") and c[1] != "lo" and c[1] not in rez:
@@ -209,7 +209,7 @@ def _pornita(placa):
 
 
 def argumenteClient(placa):
-	"""Argumentele lui odhcp6c pentru placa, ca la ifup (fara numele programului)."""
+	"""odhcp6c arguments for the interface, as in ifup (excluding program name)."""
 	inet6 = any(len(c) >= 4 and c[0] == "iface" and c[1] == placa and c[2] == "inet6" and c[3] == "dhcp"
 		for c in _randuriInterfaces())
 	pid = "/var/run/odhcp6c.%s.pid" % placa
@@ -223,8 +223,8 @@ _consola = []
 
 
 def _porneste(argv):
-	"""Porneste programul fara sa astepte (odhcp6c -d trece singur in fundal): consola enigma2, ca Network.py; pe PC
-	(fara enigma2) subprocess. Probele inlocuiesc functia."""
+	"""Starts the program without waiting (odhcp6c -d goes to background automatically): enigma2 console, like Network.py; on PC
+	(without enigma2) subprocess. Tests replace the function."""
 	try:
 		from Components.Console import Console
 		if not _consola:
@@ -242,7 +242,7 @@ PORNIRE = [_porneste]
 
 
 def pornesteClientii():
-	"""Clientul pe placile configurate si pornite care nu il au. Lista placilor pe care l-a pornit."""
+	"""Client on configured and started interfaces that lack it. List of interfaces where it was started."""
 	au = set(p for _pid, p in clienti())
 	pornite = []
 	for placa in placiConfigurate():
@@ -256,11 +256,11 @@ def pornesteClientii():
 	return pornite
 
 
-# ---------------------------------------------------------------- aplicarea
+# ---------------------------------------------------------------- applying
 
 def aplica(da, clientii=True):
-	"""Aplica pe loc: da=False opreste clientii, apoi disable_ipv6 = 1; da=True disable_ipv6 = 0, apoi (cu clientii)
-	porneste clientii lipsa. {"erori": [...], "opriti": n, "porniti": [...]}."""
+	"""Apply immediately: da=False stops clients, then disable_ipv6 = 1; da=True disable_ipv6 = 0, then (with clients)
+	starts missing clients. {"errors": [...], "stopped": n, "started": [...]}."""
 	rez = {"erori": [], "opriti": 0, "porniti": []}
 	if da:
 		rez["erori"] = scrieDisable(0)
@@ -275,29 +275,29 @@ def aplica(da, clientii=True):
 
 
 def seteaza(da):
-	"""Alegerea omului: semnul scris sau sters, apoi aplicarea pe loc. True daca semnul s-a schimbat (aplicarea se
-	face oricum, ca starea sa fie cea aleasa cat se poate)."""
+	"""User choice: flag written or deleted, then immediate application. True if the flag changed (application occurs regardless,
+	so the status matches the choice as much as possible)."""
 	ok = scrieSemn(da)
 	aplica(da)
 	return ok
 
 
 def laPornire():
-	"""La pornirea interfetei: starea semnului, fara clienti noi (pornit, ii porneste ifup, ca pana acum)."""
+	"""At interface startup: flag status, without new clients (if enabled, ifup starts them, as before)."""
 	return aplica(pornit(), clientii=False)
 
 
 def dupaRetea():
-	"""Dupa ifup / repornirea retelei din Python: oprit se aplica din nou (ifup a putut porni clientul)."""
+	"""After ifup / network restart from Python: stopped status is applied again (ifup might have started the client)."""
 	if not pornit():
 		return aplica(False)
 	return None
 
 
-# ---------------------------------------------------------------- starea pentru ecran si web
+# ---------------------------------------------------------------- status for screen and web
 
 def stare():
-	"""Starea reala: {"semn", "disable", "pornit_acum", "clienti", "adrese", "linii"} (linii traduse)."""
+	"""Actual state: {"sign", "disable", "pornit_acum", "clients", "addresses", "lines"} (lines translated)."""
 	d = disable()
 	c = clienti()
 	a = adrese()
@@ -311,7 +311,7 @@ def stare():
 
 
 def linii(semn, pornit_acum, c, a):
-	"""Randurile de aratat (ecran si web), traduse."""
+	"""Rows to display (screen and web), translated."""
 	if pornit_acum is None:
 		return [_t(T_NECITIT)]
 	rez = []
@@ -329,10 +329,10 @@ def linii(semn, pornit_acum, c, a):
 	return rez
 
 
-# ---------------------------------------------------------------- setarea
+# ---------------------------------------------------------------- setting
 
-# ultima valoare pusa de setare (sau citita la pornire): notificarea schimba ceva numai cand valoarea e alta, ca salvarea
-# unui ecran (toate randurile) sa nu aplice de doua ori
+# last value set by the setting (or read at startup): notification changes something only when the value is different,
+# so saving a screen (all rows) does not apply twice
 _aplicata = [None]
 
 
@@ -345,9 +345,9 @@ def _aplicaSetarea(element):
 
 
 def initConfig():
-	"""Din InitUsageConfig: config.usage.hds_ipv6 urmeaza semnul; o schimbare din ecran sau din web pune sau scoate
-	semnul si aplica pe loc ("Renunta" pune valoarea salvata inapoi, cu aplicarea ei). Apoi starea semnului se aplica o
-	data (laPornire)."""
+	"""From InitUsageConfig: config.usage.hds_ipv6 follows the flag; a change from screen or web sets or removes the flag
+	and applies immediately ("Cancel" puts the saved value back, with its application). Then the flag status is applied
+	once (laPornire)."""
 	from Components.config import config, ConfigYesNo
 	element = ConfigYesNo(default=False)
 	config.usage.hds_ipv6 = element
@@ -356,7 +356,7 @@ def initConfig():
 	element.save()
 	element.callNotifiersOnSaveAndCancel = True
 	element.addNotifier(_aplicaSetarea, initial_call=False)
-	element.hdsStare = lambda: stare()["linii"]   # starea de acum in ecranul de setari (Screens/Setup.py)
+	element.hdsStare = lambda: stare()["linii"]   # current status in the settings screen (Screens/Setup.py)
 	try:
 		laPornire()
 	except Exception as eroare:

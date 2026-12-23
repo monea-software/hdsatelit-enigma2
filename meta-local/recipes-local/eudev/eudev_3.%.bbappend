@@ -10,6 +10,7 @@ HDS_UDEV_FUNDAL:vusolo4k = "1"
 HDS_UDEV_FUNDAL:vuuno4k = "1"
 HDS_UDEV_FUNDAL:vuultimo4k = "1"
 HDS_UDEV_FUNDAL:gbtrio4k = "1"
+HDS_UDEV_FUNDAL:gbtrio4kpro = "1"
 PR:append = "${@'.hds35' if d.getVar('HDS_UDEV_FUNDAL') == '1' else ''}"
 PACKAGE_ARCH:vuduo4k = "${MACHINE_ARCH}"
 PACKAGE_ARCH:vuduo4kse = "${MACHINE_ARCH}"
@@ -19,6 +20,7 @@ PACKAGE_ARCH:vusolo4k = "${MACHINE_ARCH}"
 PACKAGE_ARCH:vuuno4k = "${MACHINE_ARCH}"
 PACKAGE_ARCH:vuultimo4k = "${MACHINE_ARCH}"
 PACKAGE_ARCH:gbtrio4k = "${MACHINE_ARCH}"
+PACKAGE_ARCH:gbtrio4kpro = "${MACHINE_ARCH}"
 
 python hds_udev_fara_asteptare() {
     if d.getVar('HDS_UDEV_FUNDAL') != '1':

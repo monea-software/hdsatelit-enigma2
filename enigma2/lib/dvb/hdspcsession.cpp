@@ -2,7 +2,7 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdspcsession.cpp (PCX1112A): vezi hdspcsession.h. NECOMPILAT pana la randul de coada „pcx-glibc-pc” (R/PCX1112A/RAND-COADA.txt).
+ * hdspcsession.cpp (PCX1112A): see hdspcsession.h. UNCOMPILED until the queue line "pcx-glibc-pc" (R/PCX1112A/RAND-COADA.txt).
  */
 #include <lib/dvb/hdspcsession.h>
 #include <lib/base/eerror.h>
@@ -23,7 +23,7 @@ void hdsPcLog(const char *fmt, ...);
 
 void hdsPcLog(const char *fmt, ...)
 {
-	/* depanare (PCX1112A): in emulator, /iesire/hdspc.log; pe imagine dosarul lipseste si nu se scrie nimic */
+	/* debugging (PCX1112A): in emulator, /iesire/hdspc.log; on the image the folder is missing and nothing is written */
 	FILE *f = fopen("/iesire/hdspc.log", "a");
 	if (!f)
 		return;
@@ -45,12 +45,12 @@ eHdsPcSession::~eHdsPcSession()
 	stop();
 }
 
-/* Cadrul din fakesink (semnalul handoff): sink-ul fakesink cu sync=true e ceasul-sink obisnuit al lui playbin; appsink cu pull in callback
-   a oprit conducta dupa 2-3 cadre in enigma2 (11.12.2026), desi acelasi lant cu fpsdisplaysink merge cu 25 de cadre/s in gst-launch. */
-/* Ritmul cadrelor (ocolire, 11.12.2026): in enigma2 conducta playbin cu acest sink sta in gst_base_sink_wait_clock zeci de secunde dupa 3 cadre
-   (gdb), desi aceeasi conducta in gst-launch, cu acelasi sunet prin PulseAudio, merge la 25 de cadre/s; cauza ceasului nu e aflata. Deci sink-ul
-   merge cu sync=false, coada dinaintea lui NU pierde cadre (contrapresiunea tine sursa la ritm), iar cadrul se tine pana la ora lui pe ceasul
-   peretelui, plecand de la primul cadru; la un salt (pauza, cautare) de peste 0,4 s baza se reia. */
+/* Frame from fakesink (handoff signal): fakesink with sync=true is playbin's usual sink-clock; appsink with pull in callback stopped the
+   pipeline after 2-3 frames in enigma2 (11.12.2026), although the same chain with fpsdisplaysink works at 25 fps in gst-launch. */
+/* Frame rate (workaround, 11.12.2026): in enigma2, the playbin pipeline with this sink hangs in gst_base_sink_wait_clock for tens of seconds after 3 frames
+   (gdb), even though the same pipeline in gst-launch, with the same sound via PulseAudio, runs at 25 fps; the cause of the clock issue is unknown. So the
+   sink runs with sync=false, the queue before it DOES NOT drop frames (backpressure keeps the source at pace), and the frame is held until its time on
+   the wall clock, starting from the first frame; on a jump (pause, seek) of over 0.4 s, the base resumes. */
 static void ritmCadru(GstBuffer *buf)
 {
 	static gint64 baza_perete = 0, baza_pts = 0;
@@ -153,7 +153,7 @@ void eHdsPcSession::padAdaugat(GstElement *dec, void *pad_, void *self_)
 	gst_object_unref(sk);
 	if (g_str_has_prefix(nume, "video/"))
 	{
-		/* appsink e in lantul de mai sus: ghicim dupa nume */
+		/* appsink is in the chain above: we guess by name. */
 		GstElement *as = gst_bin_get_by_name(GST_BIN(lant), "hdsvid");
 		if (as)
 		{
@@ -217,7 +217,7 @@ void eHdsPcSession::fir()
 		time_t acum = time(nullptr);
 		if (m_src && (acum != ultima))
 		{
-			/* tabelele la inceput si din secunda in secunda (cc-ul propriu: pachetele PSI ale nostre nu au legatura cu ale lor) */
+			/* tables at the beginning and every second (own cc: our PSI packets have nothing to do with theirs). */
 			std::vector<uint8_t> t = tabele(m_pcr >= 0 ? m_pcr : m_vpid, fl, ccPat, ccPmt, versiune);
 			GstBuffer *b = gst_buffer_new_memdup(t.data(), t.size());
 			gst_app_src_push_buffer(GST_APP_SRC(m_src), b);

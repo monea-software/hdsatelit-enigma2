@@ -2,41 +2,41 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# procesor_web.py: „Procesor” in interfata web (HdsWebControl).
+# procesor_web.py: "Processor" in the web interface (HdsWebControl).
 #
-# Pereche web a ecranului de pe televizor Meniu > Sistem & Dispozitive > Procesor (Screens/HdsProcesor.py), din
-# aceeasi logica (Components/HdsProcesor.py): modul de lucru (aceeasi functie seteazaMod, salvat si aplicat pe loc),
-# frecventa setata (plafonul; modul e in lista de deasupra) si cea de acum, temperatura, tensiunea, procentul folosit,
-# timpul pe fiecare treapta, motivul pentru care plafonul e mai jos (galben; cateva minute dupa revenire, verde, ca
-# receptorul s-a racit: citire.racit), pragul pazei driverului si, fara semnul probei de caldura, cand apare modul
-# Performanta. Pe un receptor fara cpufreq pagina spune ca frecventa nu se poate citi sau schimba, iar legatura spre
-# /cpu nu apare in panou si in /screens (faraLegaturaDacaLipseste, chemata din plugin.py), ca intrarea din meniu
-# (requires="HdsProcesor"). Cand receptorul nu mai raspunde dupa ce pagina s-a incarcat, mesajul se vede sub modul de
-# lucru si citirile raman pe gri pana la urmatoarea citire buna.
+# Web pair of the TV screen Menu > System & Devices > Processor (Screens/HdsProcesor.py), from the same logic
+# (Components/HdsProcesor.py): working mode (same seteazaMod function, saved and applied on the spot), set frequency
+# (ceiling; mode is in the list above) and current one, temperature, voltage, usage percentage, time on each step,
+# reason why the ceiling is lower (yellow; a few minutes after return, green, as the receiver has cooled down:
+# reading.cooled), driver watchdog threshold and, without the heat probe sign, when Performance mode appears. On a
+# receiver without cpufreq, the page says the frequency cannot be read or changed, and the link to /cpu does not appear
+# in the panel and in /screens (faraLegaturaDacaLipseste, called from plugin.py), like the menu entry
+# (requires="HdsProcesor"). When the receiver stops responding after the page has loaded, the message is seen under the
+# working mode and readings remain gray until the next good reading.
 #
-# Graficul temperaturii, ca pe televizor: /api/cpu da in „grafic” punctele ultimei ore din istoricul pazei
-# (HdsProcesor.istoricGrafic: cea mai mare temperatura din minut, frecventa, caldura, modul), orele, textele traduse si,
-# pentru fiecare alegere („60”, „30”), scara, bucatile de timp ale modurilor cu pragurile lor si liniile care ajung in
-# dreapta, exact ca pe televizor; scriptul face SVG-ul la latimea paginii (si din nou la redimensionare), cu alegerea
-# „Ultima oră” / „Ultimele 30 de minute” (doua butoane, alegerea ramane in pagina). Valorile liniilor stau intr-o
-# coloana in dreapta, in afara datelor. Fara paza pornita (fara cpufreq) cardul graficului nu apare.
+# Temperature graph, like on the TV: /api/cpu gives in "graph" the points of the last hour from the watchdog
+# history (HdsProcesor.istoricGrafic: highest temperature of the minute, frequency, heat, mode), hours, translated texts
+# and, for each choice ("60", "30"), the scale, the time chunks of the modes with their thresholds and the lines reaching
+# the right, exactly like on the TV; the script makes the SVG at page width (and again on resize), with the "Last
+# hour" / "Last 30 minutes" choice (two buttons, the choice remains on the page). Line values stay in a column
+# on the right, outside the data. Without watchdog on (no cpufreq) the graph card does not appear.
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/cpu                                           modul, modurile, citirile
-#   POST /api/cpu-set?mod=automat|racoros|normal|performanta   salveaza si aplica pe loc
-#   GET  /cpu                                               pagina (se improspateaza la 2 s numai cat fila se vede)
+# Routes (common gateway of HdsJsonResource: local network, then ?token= or associated browser
+# cookie; anything that changes requires cookie, POST, same
+#   origin and panel CSRF header): GET /api/cpu mode, modes, readings
+#   POST /api/cpu-set?mod=automatic|cool|normal|performance saves
+#   and applies on the spot GET /cpu page (refreshes at 2 only while the tab is visible)
 #
-# Modurile din lista sunt exact alegerile setarii de pe televizor (HdsProcesor.moduri dupa initConfig), deci modul
-# salvat e mereu printre ele. Etichetele paginii si mesajele din script trec prin _t() (ETICHETE, TEXTE_JS), iar
-# lang e limba receptorului. Timpul pe fiecare treapta: procentul si durata, ca pe televizor (HdsProcesor.textTreapta).
+# The modes in the list are exactly the choices of the TV setting (HdsProcesor.modes after initConfig), so the
+# saved mode is always among them. Page labels and script messages pass through _t() (LABELS, TEXTE_JS), and
+# lang is the receiver language. Time on each step: percentage and duration, like on the TV (HdsProcesor.textTreapta).
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2; o citire (cativa ms pe receptor) se face cel mult o data
-# pe secunda (HdsProcesor.citire). Fisierul nu importa nimic la incarcare: probele de pe PC dau modulul lor (M).
+# THREAD: render_GET / render_POST runs on thread enigma2; a reading (a few ms on the receiver) is done at most
+# once per second (HdsProcesor.reading). The file imports nothing on load: PC tests provide their module (M).
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textul se traduce la afisare cu _t()."""
+	"""Marker for xgettext (--keyword=N_), no effect: text is translated at display time with _t()."""
 	return text
 
 
@@ -57,7 +57,7 @@ def _m(M=None):
 
 
 def _modAles(M, d):
-	"""Modul salvat in setari (ce arata si televizorul), sau cel din paza daca setarea lipseste."""
+	"""Mode saved in settings (what the TV shows), or the one from the watchdog if the setting is missing."""
 	try:
 		M.initConfig()
 		from Components.config import config
@@ -71,14 +71,14 @@ def _mhz(khz):
 
 
 def _legat(text):
-	"""Numarul si unitatea de dupa el („85 °C”, „400 MHz”, „1 min”) raman pe acelasi rand in pagina, si pe telefon:
-	spatiul dintre ele devine spatiu fara rupere."""
+	"""The number and the unit after it ("85 °C", "400 MHz", "1 min") remain on the same line on the page, and on phone: the
+	space between them becomes a non-breaking space."""
 	import re
 	return re.sub(u"(\\d) (?=[^\\s\\d.,;:()])", u"\\1\u00a0", text or "")
 
 
 def _scara(g):
-	"""Ce difera intre alegeri: scara, bucatile modurilor (cu pragurile lor) si liniile din dreapta."""
+	"""What differs between choices: scale, mode chunks (with their thresholds) and lines on the right."""
 	return {
 		"jos": g["jos"],
 		"sus": g["sus"],
@@ -89,10 +89,10 @@ def _scara(g):
 
 
 def grafic(M):
-	"""Graficul pentru pagina, sau None cand paza nu merge. Punctele ultimei ore (alegerea de 30 de minute le ia pe
-	cele din fereastra ei) si, pentru fiecare alegere, scara si liniile calculate ca pe televizor (istoricGrafic(60) si
-	istoricGrafic(30)): aceeasi alegere arata la fel pe televizor si in web. Numai date simple si texte traduse; SVG-ul
-	il face scriptul la latimea paginii."""
+	"""Graph for the page, or None when watchdog is not running. Points of the last hour (the 30-minute choice
+	takes those in its window) and, for each choice, scale and lines calculated like on TV (istoricGrafic(60) and
+	istoricGrafic(30)): same choice looks the same on TV and in web. Only simple data and translated texts; the SVG is
+	made by the script at page width."""
 	try:
 		if not M.procesor().pornit:
 			return None
@@ -113,7 +113,7 @@ def grafic(M):
 				"istoric": {"60": _legat(M.textIstoric(g)), "30": _legat(M.textIstoric(g30))},
 			},
 		}
-		rez.update(rez["alegeri"]["60"])        # jos, sus, praguri, segmente ale orei (si pentru scripturi)
+		rez.update(rez["alegeri"]["60"])        # bottom, top, thresholds, hour segments (and for scripts)
 		return rez
 	except Exception as eroare:
 		print("[procesor_web] graficul: %r" % (eroare,))
@@ -121,7 +121,7 @@ def grafic(M):
 
 
 def stare(M=None):
-	"""Pentru GET /api/cpu."""
+	"""For GET /api/cpu."""
 	M = _m(M)
 	d = getattr(M, "citireFundal", M.citire)(1.0)
 	t = d.get("temperatura")
@@ -129,7 +129,7 @@ def stare(M=None):
 	toate = M.moduri()
 	moduri = [m for m in toate if m.get("disponibil")]
 	if mod not in [m["id"] for m in moduri]:
-		# nu se intampla cu setarea facuta (modul salvat e o alegere a ei); fara ea, lista nu ramane fara modul ales
+		# does not happen with the setting made (saved mode is a choice of it); without it, the list does not remain without the chosen mode
 		moduri += [dict(m, disponibil=False) for m in toate if m["id"] == mod]
 	moduri = [dict(m, descriere=_legat(m.get("descriere")), detaliu=_legat(m.get("detaliu"))) for m in moduri]
 	return {
@@ -153,7 +153,7 @@ def stare(M=None):
 				"text": M.textTreapta(procent, s)} for k, procent, s in M.trepteProcent(d)],
 		},
 		"texte": {
-			# numai plafonul, ca pe televizor: modul e in lista de deasupra
+			# only the ceiling, like on TV: mode is in the list above
 			"setata": M.textFrecventaSetataScurt(d) if d.get("disponibil") else M.textFrecventa(None),
 			"acum": M.textFrecventa(d.get("frecventa_khz")),
 			"temperatura": M.textTemperatura(t),
@@ -168,12 +168,12 @@ def stare(M=None):
 
 
 def seteaza(argumente, M=None):
-	"""POST /api/cpu-set?mod=...: aceeasi functie ca OK pe televizor; o valoare straina nu schimba nimic."""
+	"""POST /api/cpu-set?mod=...: same function as OK on TV; a foreign value changes nothing."""
 	M = _m(M)
 	mod = argumente.get("mod")
 	if mod not in M.MODURI:
 		rez = stare(M)
-		# mesaj tehnic pentru scripturi (ca in accel_web si paznic_web), netradus
+		# technical message for scripts (like in accel_web and paznic_web), untranslated
 		rez.update({"result": False, "message": _t("Se alege cu mod=automat, racoros, normal sau performanta.")})
 		return rez
 	reusit, mesaj = M.seteazaMod(mod)
@@ -186,21 +186,21 @@ LEGATURA = '<a href="/cpu">Procesor</a>'
 
 
 def faraLegaturaDacaLipseste(pagina, M=None):
-	"""Panoul si /screens: legatura spre /cpu ramane numai pe un receptor cu cpufreq (meniul si web-ul arata doar
-	ce exista pe receptor); aceeasi hotarare ca intrarea din menu.xml (requires="HdsProcesor")."""
+	"""Panel and /screens: link to /cpu remains only on a receiver with cpufreq (menu and web show only what
+	exists on the receiver); same decision as menu.xml entry (requires="HdsProcesor")."""
 	try:
 		if _m(M).disponibil():
 			return pagina
 	except Exception as eroare:
 		print("[procesor_web] disponibil: %s" % eroare)
-	# dupa adresa, nu dupa text: pagina e tradusa in limba receptorului
+	# by address, not by text: page is translated into the receiver's language
 	import re
 	legatura = r'<a href="%s">[^<]*</a>' % re.escape(re.search(r'href="([^"]+)"', LEGATURA).group(1))
 	return re.sub(legatura, "", re.sub("  " + legatura + "\n", "", pagina))
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token."""
+	"""Request arguments as text: {key: text}, without token."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -215,10 +215,10 @@ def argumente(request):
 
 
 def rute(baza, resource, M=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	class StareResource(baza):
-		"""GET /api/cpu: numai citire."""
+		"""GET /api/cpu: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -236,10 +236,10 @@ def rute(baza, resource, M=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class PaginaResource(resource.Resource):
-		"""GET /cpu: pagina „Procesor”."""
+		"""GET /cpu: "Processor" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -253,7 +253,7 @@ def rute(baza, resource, M=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /watchdog si /acceleration."""
+	"""Same gate as /watchdog and /acceleration."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -271,8 +271,8 @@ def pagina(request):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); modulul incarcat singur, fara pachet (probele de pe
-	PC), nu are meniul, deci ramane „Meniu”."""
+	"""Path from TV to screen (meniu_web.drumHtml); module loaded alone, without package (tests from PC),
+	has no menu, so it remains "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -281,7 +281,7 @@ def _drumMeniu(id_intrare):
 
 
 def _limba():
-	"""Limba receptorului pentru lang (de ex. „de” din „de_DE”); „ro” fara limba citibila (probele de pe PC)."""
+	"""Receiver language for lang (e.g., "de" from "de_DE"); "ro" without readable language (PC tests)."""
 	try:
 		from Components.Language import language
 		cod = (language.getLanguage() or "").split("_")[0].lower()
@@ -292,7 +292,7 @@ def _limba():
 	return "ro"
 
 
-# etichetele fixe ale paginii: __T_<CHEIE>__ in PAGINA, traduse si scapate pentru HTML
+# fixed page labels: __T_<KEY>__ in PAGE, translated and escaped for HTML
 ETICHETE = {
 	"TITLU": N_("Procesor"),
 	"INCARCARE": N_("Se citește starea..."),
@@ -306,10 +306,10 @@ ETICHETE = {
 	"GRAFIC": N_("Graficul"),
 }
 
-# nota de sub citiri: %s e drumul din meniul televizorului (HTML facut de meniu_web.drumHtml)
+# note below readings: %s is the path from the TV menu (HTML made by meniu_web.drumHtml)
 NOTA_MOD = N_("Modul se salvează și se aplică pe loc. Aceeași setare este pe televizor, în %s.")
 
-# mesajele scriptului, traduse pe receptor si date paginii ca JSON (TXT)
+# script messages, translated on the receiver and given to the page as JSON (TXT)
 TEXTE_JS = {
 	"neasteptat": N_("Receptorul a răspuns neașteptat (HTTP %s)."),
 	"necitit": N_("Receptorul nu a putut citi starea."),
@@ -321,13 +321,13 @@ TEXTE_JS = {
 
 
 def _json(obiect):
-	"""JSON pentru interiorul lui <script>: fara „</” (nu poate inchide scriptul)."""
+	"""JSON for inside <script>: no "</" (cannot close the script)."""
 	import json
 	return json.dumps(obiect, ensure_ascii=False).replace("</", "<\\/")
 
 
 def pagina_text(stil, config_pagina):
-	"""Pagina cu etichetele traduse si scapate pentru HTML; quote=True, pentru ca unele stau in atribute
+	"""Page with labels translated and escaped for HTML; quote=True, because some stay in attributes
 	(aria-label)."""
 	import html
 	text = _traducePagina(PAGINA)
@@ -691,9 +691,9 @@ setInterval(function(){ if(document.visibilityState === "visible"){ citeste(); }
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 TEXTE_PAGINA = {
 	"html": (
 	),
@@ -704,10 +704,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

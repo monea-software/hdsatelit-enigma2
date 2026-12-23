@@ -2,36 +2,36 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsOcrLimbi.py: ecranul „Limbile recunoașterii textului” (din „Aspectul subtitrărilor”, randul „Limbile
-# recunoașterii”, cu OCR ales) si fereastra de intrebare a modelelor OCR.
+# HdsOcrLimbi.py: "Text recognition languages" screen (from "Subtitle appearance", "Recognition
+# languages" row, with OCR selected) and OCR model query window.
 #
-# Lista are toate limbile pentru care receptorul poate citi ca text subtitrarile DVB: intai cele din imagine, apoi cele
-# descarcate (sau care se descarca), apoi cele care se pot descarca, fiecare grupa dupa nume. Pe fiecare rand: numele
-# limbii, marimea modelului si starea in cuvinte („în imagine”, „descărcat, pe stick”, „se descarcă, 45%”,
-# „de descărcat”). Sub lista, randul ales explicat (unde merge descarcarea si cat loc e acolo). Numai sagetile si OK:
-#   - OK pe o limba de descarcat: descarcarea porneste (pe stick sau disc; fara ele, intrebarea pentru memoria interna,
-#     cu locul liber aratat);
-#   - OK pe o limba care se descarca: intrebarea daca se opreste (cursorul pe „Nu”);
-#   - OK pe o limba descarcata: intrebarea daca se sterge (cursorul pe „Nu”);
-#   - OK pe o limba al carei stick lipseste: descarcarea din nou sau scoaterea din lista;
-#   - pe o limba din imagine OK nu face nimic (randul de jos spune ca merge fara descarcare);
-#   - cand omul a spus „Nu mai întreba” pentru unele limbi, primul rand le arata, iar OK pe el il face sa fie intrebat
-#     din nou.
-# Descarcarea merge mai departe si cu ecranul inchis. O limba care se descarca ramane in locul ei din lista, cu starea
-# „se descarcă, 45%”; cand trece in alta grupa (descarcata), cursorul ramane in locul lui, pe randul de langa, nu sare
-# dupa limba.
+# The list contains all languages for which the receiver can read DVB subtitles as text: first those in the image, then those
+# downloaded (or being downloaded), then those available for download, each group by name. On each row: language name,
+# model size, and status in words ("in image", "downloaded, on stick", "downloading, 45%", "to be downloaded").
+# Below the list, the chosen row explained (where the download goes and how much space is there). Arrows and OK only:
+#   - OK on a language to be downloaded: download starts (on stick or disk; without them, question for internal memory,
+#     with free space shown);
+#   - OK on a language that is downloading: question if it stops (cursor on "No");
+#   - OK on a downloaded language: question if it is deleted (cursor on "No");
+#   - OK on a language whose stick is missing: download again or remove from list;
+#   - on a language in the image OK does nothing (bottom row says it works without download);
+#   - when the user said "Don't ask again" for some languages, the first row shows them, and OK on it makes them be asked again.
+#     Download
+# continues even with the screen closed. A language being downloaded remains in its place in the list, with status "downloading,
+# 45%"; when it moves to another group (downloaded), the cursor remains in its place, on the adjacent row, it does not jump after
+# the language.
 #
-# Datele si textele sunt in Components/HdsOcrModele.py (aceleasi in pagina web /ocr-languages). Starea stickurilor se
-# citeste pe un fir; ecranul o culege dintr-un eTimer (PAS_MS). Randurile se socotesc din nou numai cand s-a schimbat
-# starea citita, generatia modelelor sau o lucrare (masurat pe x86: 0,6 ms pentru 55 de randuri), iar lista se
-# deseneaza din nou numai cand difera ceva pe ea. Descarcarea pornita de propunere (descarca=True) asteapta ca ecranul
-# sa fie dialogul curent: intrebarea memoriei interne se deschide numai dintr-un ecran pornit (Session.open).
+# Data and texts are in Components/HdsOcrModele.py (same in /ocr-languages web page). USB stick status is read
+# on a thread; the screen collects it from a eTimer (PAS_MS). Rows are recalculated only when the read status,
+# model generation, or a job has changed (measured on x86: 0,6 ms for 55 of rows), and the list is
+# redrawn only when something on it differs. Download started by proposal (download=True) waits for the screen
+# to be the current dialog: internal memory query opens only from a started screen (Session.open).
 #
-# HdsOcrIntrebare: textul intrebarii si alegerile ei (lista), pentru propunerea de descarcare de la alegerea unei piste
-# DVB (HdsOcrModele.propune, prin Tools.Notifications) si pentru intrebarile acestui ecran. OK alege, EXIT = nu.
+# HdsOcrIntrebare: question text and its choices (list), for the download proposal at DVB track selection
+# (HdsOcrModele.propune, via Tools.Notifications) and for this screen's queries. OK selects, EXIT = no.
 #
-# Skinul: facut la deschidere dupa marimea ecranului, numai cu fontul „Regular” si culori scrise direct; un skin care
-# are blocurile <screen name="HdsOcrLimbi"> si <screen name="HdsOcrIntrebare"> le poate inlocui.
+# Skin: created at opening based on screen size, only with "Regular" font and hardcoded colors; a skin that has
+# <screen name="HdsOcrLimbi"> and <screen name="HdsOcrIntrebare"> blocks can replace them.
 
 from enigma import eTimer, getDesktop
 
@@ -45,10 +45,10 @@ from Components import HdsOcrModele as OM
 PAS_MS = 500
 RANDURI_LISTA = 10
 
-# randul „Întreabă din nou pentru: ...” (primul din lista, numai cand exista limbi fara intrebare)
+# row "Ask again for: ..." (first in the list, only when there are languages without question)
 S_INTREABA = "intreaba"
 
-# textul de sus are trei randuri (in franceza si rusa fraza despre memoria interna le ia pe toate)
+# top text has three rows (in French and Russian the phrase about internal memory takes them all)
 ASEZARE = {
 	"px": 120, "py": 48, "pl": 1680, "ph": 984, "linie": 2,
 	"mx": 40, "cl": 1600,
@@ -111,13 +111,13 @@ def _actiuniDirectie(ecran):
 		"up": ecran._sus, "down": ecran._jos, "left": ecran._paginaSus, "right": ecran._paginaJos,
 		"upRepeated": ecran._sus, "downRepeated": ecran._jos, "leftRepeated": ecran._paginaSus,
 		"rightRepeated": ecran._paginaJos,
-		# ridicarea tastei: legata, ca jurnalul sa nu scrie „unknown action”
+		# key release: bound, so the log doesn't write "unknown action"
 		"upUp": _nimic, "downUp": _nimic, "leftUp": _nimic, "rightUp": _nimic,
 	}
 
 
 def textRand(r):
-	"""randul listei: „Slovakian  ·  4,4 MB  ·  de descărcat” (numele tradus)"""
+	"""list row: "Slovakian · 4,4 MB · to be downloaded" (translated name)"""
 	return u"  ·  ".join(x for x in (r["nume"], r["marime_text"], r["stare_text"]) if x)
 
 
@@ -126,8 +126,8 @@ def _grupa(r):
 
 
 class HdsOcrIntrebare(Screen):
-	"""O intrebare cu alegerile ei: (text, valoare). OK intoarce valoarea aleasa, EXIT intoarce None. `ales` = randul
-	pe care sta cursorul la deschidere (la stergere si oprire, „Nu”)."""
+	"""A question with its choices: (text, value). OK returns the chosen value, EXIT returns None. `ales` = row
+	where the cursor stands at opening (at delete and stop, "No")."""
 
 	def __init__(self, session, text, alegeri, titlu=None, ales=0):
 		marime = getDesktop(0).size()
@@ -181,10 +181,10 @@ class HdsOcrLimbi(Screen):
 		self._randuri = []
 		self._semn = None
 		self._cheie = None
-		# modelul pe care sta cursorul la deschidere si daca descarcarea lui porneste singura (propunerea de la pista)
+		# model where the cursor stands at opening and if its download starts automatically (proposal from the track)
 		self._alege = alege
 		self._deFacut = alege if descarca else None
-		# modelul ultimei lucrari pornite de aici: cand se termina, randul galben spune cum s-a terminat
+		# model of the last job started from here: when it finishes, the yellow row says how it finished
 		self._urmarit = None
 		self["titlu"] = StaticText(titlu)
 		self["text"] = StaticText(_("Se caută stickurile și discurile..."))
@@ -201,14 +201,14 @@ class HdsOcrLimbi(Screen):
 		self.onLayoutFinish.append(self._porneste)
 		self.onClose.append(self._laInchidere)
 
-	# ------------------------------------------------------------------ starea
+	# ------------------------------------------------------------------ state
 	def _porneste(self):
 		self.dep.cereStare(din_nou=True)
 		self._culege()
 
 	def _pornit(self):
-		"""ecranul e dialogul curent (Session.open a trecut de execBegin): de aici se pot deschide alte ferestre. La
-		onLayoutFinish nu e inca (session.open ar arunca RuntimeError)."""
+		"""the screen is the current dialog (Session.open passed execBegin): from here other windows can be opened. At
+		onLayoutFinish it is not yet (session.open would throw RuntimeError)."""
 		return getattr(self, "execing", True)
 
 	def _culege(self):
@@ -231,7 +231,7 @@ class HdsOcrLimbi(Screen):
 				self._arata(inst, randuri)
 		if self._deFacut and inst is not None and self._pornit():
 			model, self._deFacut = self._deFacut, None
-			self._alege = model                  # descarcarea din propunere: cursorul ramane pe limba ei
+			self._alege = model                  # download from proposal: cursor remains on its language
 			self._descarca(model)
 		if self._urmarit:
 			l = self.dep.lucrari().get(self._urmarit)
@@ -255,7 +255,7 @@ class HdsOcrLimbi(Screen):
 			tinta = ales["model"]
 			nou = [r for r in randuri if r["model"] == tinta]
 			if not nou or _grupa(nou[0]) != _grupa(ales):
-				# randul a trecut in alta grupa (sau a disparut): cursorul ramane pe locul lui, pe randul vecin
+				# the row moved to another group (or disappeared): the cursor remains in its place, on the neighboring row
 				vecini = vechi[i + 1:] + vechi[:i][::-1]
 				modele = set(r["model"] for r in randuri)
 				tinta = next((r["model"] for r in vecini if r["model"] in modele and r["model"] != ales["model"]), None)
@@ -277,10 +277,10 @@ class HdsOcrLimbi(Screen):
 		d = r["detaliu"] if r else u""
 		m = r.get("mesaj") if r else u""
 		if m and r["stare"] == OM.S_EROARE and self["mesaj"].getText() == m and d.startswith(m + u" "):
-			d = d[len(m) + 1:]                 # eroarea e deja in randul galben: o singura data pe ecran
+			d = d[len(m) + 1:]                 # the error is already in the yellow row: only once on the screen
 		self["rand"].setText(d)
 
-	# ------------------------------------------------------------------ tastele
+	# ------------------------------------------------------------------ keys
 	def _sus(self):
 		self["list"].up()
 

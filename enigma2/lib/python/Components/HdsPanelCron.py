@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Reluarea afisarii programarii dupa terminarea unei comenzi externe, fara somn pe GUI."""
+"""Resume GUI display after an external command finishes, without GUI sleep."""
 import dis
 from functools import wraps
 from types import CodeType

@@ -2,37 +2,37 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsDale: meniul cu dale (Screens/Menu.py, aspectul "dale" din config.skin.layout_meniu, numai cu skinul HDSatelit).
-# Aici stau partile fara ecran, ca probele de pe PC sa le foloseasca direct:
-#   - geometria unei dale la marimea textului aleasa (100 % si 130 %, liniar intre ele, rotunjit la par);
-#   - ruperea numelui pe cel mult doua randuri, dupa latimea masurata a cuvintelor;
-#   - mutarea cu sagetile in grila de 3 coloane si fereastra de 3 randuri vazute pe ecran (motorul listelor sare pe
-#     pagini, deci lista primeste numai randurile vazute, iar fereastra se muta aici cate un rand);
-#   - tuplul unui rand de dale si sablonul TemplatedMultiContent care il deseneaza (acelasi in skin si in cod).
-# Modulul nu importa nimic din enigma2 la incarcare.
+# HdsDale: tile menu (Screens/Menu.py, "tiles" layout in config.skin.layout_meniu, only with HDSatelit skin).
+# Here reside the non-screen parts, so PC tests can use them directly:
+#   - geometry of a tile at the chosen text size (100% and 130%, linear between them, rounded to even);
+#   - breaking the name into at most two rows, based on the measured width of the words;
+#   - moving with arrows in the 3-column grid and 3-row window seen on screen (the list engine jumps by pages,
+#     so the list receives only the seen rows, and the window moves here one row at a time);
+#   - the tuple of a tile row and the TemplatedMultiContent template that draws it (same in skin and code).
+# The module imports nothing from enigma2 on load.
 #
-# Un rand al listei are trei dale. Tuplul randului:
-#   [0] numele dalei alese (pe randul ales) sau al primei dale: il arata afisajul din fata prin StringListSelection;
-#   [1..4] culorile etichetelor de stare: fondul si textul pentru "în lucru", fondul si textul pentru "netestat";
-#   apoi, pentru fiecare dala k (0, 1, 2), campurile CAMPURI_DALA de la INCEPUT_DALE + k * LUNGIME_DALA. O dala care
-#   lipseste (ultimul rand nu e plin) are None peste tot: motorul nu deseneaza nimic pentru None (text sau imagine).
-# Pe randul ales motorul ia culorile din color_sel / backcolor_sel, deci fiecare text ia ambele culori din tuplu: altfel
-# dalele nealese de pe randul ales s-ar colora ca alese.
+# A list row has three tiles. Row tuple: [0] name of
+#   the chosen tile (on the chosen row) or of the first tile: the front display shows it via StringListSelection;
+#   [1..4] status label colors: background and text for "in progress", background and text for "untested"; then,
+#   for each tile k (0, 1, 2), CAMPURI_DALA fields from INCEPUT_DALE + k * LUNGIME_DALA. A missing tile (last row is
+#   not full) has None everywhere: the engine draws nothing for None (text or image). On the chosen row, the engine
+# takes colors from color_sel / backcolor_sel, so each text takes both colors from the tuple: otherwise unchosen tiles
+# on the chosen row would color themselves as chosen.
 import math
 
 COLOANE = 3
 RANDURI_VIZIBILE = 3
 
-# grila din skin (ecranul MenuDale, la 1920x1080): lista la 16,104, 1744x792, randul de 264 px
+# grid from skin (MenuDale screen, at 1920x1080): list at 16,104, 1744x792, row of 264 px
 INALTIME_RAND = 264
 LATIME_GRILA = 1744
 LATIME_DALA = 544
 DALE_X = (16, 600, 1184)
 
-# geometria la 100 % si la 130 % (coordonate in interiorul dalei, coltul ei stanga sus = 0,0). Caseta numelui are doua
-# randuri intregi ale fontului (inaltimea randului in lib/gdi/font.cpp: 1,36 x marimea fontului), ca rupturile sa nu
-# taie literele de jos ale randului al doilea, si e cu 8 px mai lata decat textul rupt (REZERVA_NUME): numele se rup la
-# 520 px, iar masurarea si motorul pot diferi cu cativa px.
+# geometry at 100% and 130% (coordinates inside the tile, its top-left corner = 0,0). The name box has two
+# full font rows (row height in lib/gdi/font.cpp: 1.36 x font size), so breaks don't cut the bottom letters
+# of the second row, and it is 8 px wider than the broken text (REZERVA_NUME): names break at 520 px,
+# and measurement and engine can differ by a few px.
 GEOMETRIE_100 = {
 	"inaltime": 224, "y": 20, "stralucire": 16,
 	"cifra_x": 12, "cifra_y": 12, "cifra": 36, "cifra_font": 24,
@@ -49,50 +49,50 @@ GEOMETRIE_130 = {
 }
 FONTURI = ("nume_font", "cifra_font", "eticheta_font")
 FONT_DALA = "HdsBold"
-# cat se lasa liber din latimea numelui la rupere (masurarea si motorul pot diferi cu cativa px)
+# how much to leave free from the name width at break (measurement and engine can differ by a few px)
 REZERVA_NUME = 8
 
-# pictogramele: HDSatelit/meniu/<culoare>/<glif>.png (72x72); fondurile dalei: HDSatelit/meniu/dala/<stare>-<procent>.png
+# icons: HDSatelit/menu/<color>/<glyph>.png (72x72); tile backgrounds: HDSatelit/menu/tile/<state>-<percent>.png
 CULORI_PICTOGRAMA = ("deschis", "inchis", "alb")
 GLIF_EXTENSIE = "extensie"
 GLIF_INTRARE = "intrare"
 PROCENTE_FOND = (100, 105, 110, 115, 120, 125, 130)
 STARI_FOND = ("normala", "aleasa")
 
-# campurile unei dale in tuplul randului
+# fields of a tile in the row tuple
 CAMPURI_DALA = (
-	"fond",               # imaginea dalei (normala sau aleasa, cu stralucirea), None fara imagine
-	"plat",               # "" cand dala se deseneaza fara imagine (dreptunghi plin cu chenar), altfel None
-	"plat_fond",          # culoarea dreptunghiului plin
-	"plat_chenar",        # culoarea chenarului lui
-	"pictograma",         # imaginea pictogramei, None daca lipseste
-	"nume",               # numele rupt pe cel mult doua randuri, None cand se arata numele pe un rand
-	"nume_rand",          # numele pe un singur rand: numai pe dala aleasa, cand nu incape in doua randuri (deruleaza)
+	"fond",               # tile image (normal or chosen, with glow), None without image
+	"plat",               # "" when the tile is drawn without image (filled rectangle with border), otherwise None
+	"plat_fond",          # color of the filled rectangle
+	"plat_chenar",        # color of its border
+	"pictograma",         # icon image, None if missing
+	"nume",               # name broken into at most two rows, None when showing name on one row
+	"nume_rand",          # name on a single row: only on the chosen tile, when it doesn't fit in two rows (scrolls)
 	"culoare_nume",
-	"cifra",              # "1".."9" sau None
+	"cifra",              # "1".."9" or None
 	"culoare_cifra",
 	"fond_cifra",
-	"eticheta_lucru",     # "ÎN LUCRU" sau None
-	"eticheta_netestat",  # "NETESTAT" sau None
+	"eticheta_lucru",     # "IN PROGRESS" or None
+	"eticheta_netestat",  # "UNTESTED" or None
 )
 LUNGIME_DALA = len(CAMPURI_DALA)
 INCEPUT_DALE = 5
 LUNGIME_RAND = INCEPUT_DALE + COLOANE * LUNGIME_DALA
-LATIME_ETICHETA_SKIN = 249   # cea mai lunga eticheta din cele 13 limbi la 22 px (sablonul din skin, fara masurare)
+LATIME_ETICHETA_SKIN = 249   # the longest label from the 13 languages at 22 px (template from skin, without measurement)
 
 
 def indice(k, camp):
-	"""Locul campului `camp` al dalei k in tuplul randului."""
+	"""Position of the `camp` field of tile k in the row tuple."""
 	return INCEPUT_DALE + k * LUNGIME_DALA + CAMPURI_DALA.index(camp)
 
 
-# ---------------------------------------------------------------- geometria
+# ---------------------------------------------------------------- geometry
 def _par(v):
 	return int(math.floor(v / 2.0 + 0.5)) * 2
 
 
 def _font(baza, procent):
-	"""Marimea fontului ca in skin.py (_hds_scaleaza): baza * procent // 100."""
+	"""Font size as in skin.py (_hds_scaleaza): base * percentage // 100."""
 	if procent == 100:
 		return baza
 	return max(1, (baza * procent) // 100)
@@ -107,9 +107,9 @@ def procentCurat(procent):
 
 
 def geometrie(procent=100):
-	"""Geometria dalei la marimea textului `procent` (80-130). Pana la 100 % geometria e cea de 100 %, iar fonturile
-	scad ca in restul ecranelor; intre 100 si 130 % fiecare marime trece liniar spre cea de 130 %, rotunjita la par;
-	fonturile cresc ca in skin.py."""
+	"""Tile geometry at text size `procent` (80-130). Up to 100 % the geometry is that of 100 %, and fonts decrease as
+	in the rest of the screens; between 100 and 130 % each size passes linearly towards that of 130 %, rounded to even;
+	fonts increase as in skin.py."""
 	p = procentCurat(procent)
 	g = {}
 	for cheie, a in GEOMETRIE_100.items():
@@ -128,21 +128,21 @@ def geometrie(procent=100):
 
 
 def procentFond(procent):
-	"""Treapta imaginilor de fond (100, 105 ... 130) pentru marimea textului."""
+	"""Background image step (100, 105 ... 130) for text size."""
 	p = max(100, min(130, procentCurat(procent)))
 	return 100 + (p - 100) // 5 * 5
 
 
 def marimeFond(g, scara=None):
-	"""(latimea, inaltimea) imaginii de fond a unei dale: dala si stralucirea din jur."""
+	"""(width, height) of a tile's background image: tile and surrounding glow."""
 	s = scara or Scara()
 	st = g["stralucire"]
 	return s.l(LATIME_DALA + 2 * st), s.h(g["inaltime"] + 2 * st)
 
 
 class Scara(object):
-	"""Scara ecranului (skin.ScaraEcran pentru fisierele HDSatelit, None la 1920x1080): x cu sx, y cu sy, fonturile si
-	grosimile cu sf (cea mai mica dintre ele). Fractiile sunt (numarator, numitor), ca in skin.py."""
+	"""Screen scale (skin.ScaraEcran for HDSatelit files, None at 1920x1080): x with sx, y with sy, fonts and thicknesses
+	with sf (the smallest of them). Fractions are (numerator, denominator), as in skin.py."""
 
 	def __init__(self, sx=(1, 1), sy=(1, 1), sf=None):
 		self.sx, self.sy = tuple(sx), tuple(sy)
@@ -150,7 +150,7 @@ class Scara(object):
 
 	@staticmethod
 	def din(scara):
-		"""Din skin.ScaraEcran (sau None)."""
+		"""From skin.ScaraEcran (or None)."""
 		if scara is None or not getattr(scara, "scaleaza", False):
 			return Scara()
 		return Scara(scara.sx, scara.sy, scara.sf)
@@ -177,11 +177,11 @@ class Scara(object):
 		return max(1, self._ori(v, self.sf))
 
 
-# ---------------------------------------------------------------- numele
+# ---------------------------------------------------------------- names
 def rupeNume(text, latime, maxim, randuri=2):
-	"""Numele rupt pe cuvinte, ca sa incapa in `maxim` px pe cel mult `randuri` randuri. `latime(sir)` = latimea unui
-	sir in px cu fontul dalei. Intoarce (randurile, incape): incape = False cand ar trebui mai multe randuri sau cand
-	un cuvant singur e mai lat decat caseta; randurile sunt atunci toate cele rupte (mai multe decat `randuri`)."""
+	"""Word-wrapped name to fit in `maxim` px on at most `randuri` lines. `latime(sir)` = string width
+	in px using the tile font. Returns (lines, fits): fits = False when more lines are needed or a
+	single word is wider than the box; lines are then all the wrapped ones (more than `randuri`)."""
 	cuvinte = (text or "").split()
 	if not cuvinte:
 		return [""], True
@@ -203,19 +203,19 @@ def rupeNume(text, latime, maxim, randuri=2):
 	return facute, incape
 
 
-# ---------------------------------------------------------------- mutarea in grila
+# ---------------------------------------------------------------- moving in grid
 def randuri(n):
-	"""Cate randuri de dale au n intrari."""
+	"""Number of tile rows that have n entries."""
 	return (n + COLOANE - 1) // COLOANE if n > 0 else 0
 
 
 def dreapta(i, n):
-	"""Dala urmatoare; la capatul randului, prima dala a randului urmator; pe ultima dala, prima dala."""
+	"""Next tile; at the end of the row, the first tile of the next row; on the last tile, the first tile."""
 	return (i + 1) % n if n else 0
 
 
 def stanga(i, n):
-	"""Dala dinainte; la inceputul randului, ultima dala a randului dinainte; pe prima dala, ultima dala."""
+	"""Previous tile; at the beginning of the row, the last tile of the previous row; on the first tile, the last tile."""
 	return (i - 1) % n if n else 0
 
 
@@ -224,7 +224,7 @@ def _laRand(rand, coloana, n):
 
 
 def jos(i, n):
-	"""Aceeasi coloana pe randul urmator (ultima lui dala daca e mai scurt); pe ultimul rand, primul rand."""
+	"""Same column on the next row (its last tile if it is shorter); on the last row, the first row."""
 	if not n:
 		return 0
 	r, c = divmod(i, COLOANE)
@@ -232,7 +232,7 @@ def jos(i, n):
 
 
 def sus(i, n):
-	"""Aceeasi coloana pe randul dinainte; pe primul rand, ultimul rand (aceeasi coloana sau ultima lui dala)."""
+	"""Same column on the previous row; on the first row, the last row (same column or its last tile)."""
 	if not n:
 		return 0
 	r, c = divmod(i, COLOANE)
@@ -240,13 +240,13 @@ def sus(i, n):
 
 
 def cifreExtinse(n):
-	"""True cand meniul are al zecelea rand (n intrari, fara cautare): tasta 0 il deschide si indiciul de jos e 0-9."""
+	"""True when the menu has a tenth row (n entries, no search): key 0 opens it and the hint below is 0-9."""
 	return n > 9
 
 
 def cifraIntrare(i, n, principal=False):
-	"""Cifra intrarii (index de la 0, fara cautare), comuna listei si dalelor, in orice meniu: 1-9 pe primele noua
-	randuri, 0 pe al zecelea, nimic dupa el. `principal` ramane pentru apelurile vechi; nu mai schimba rezultatul."""
+	"""Entry digit (index from 0, no search), common to list and tiles, in any menu: 1-9 on the first nine
+	lines, 0 on the tenth, nothing after it. `principal` remains for old calls; does not change the result."""
 	if not 0 <= i < n:
 		return None
 	if i < 9:
@@ -255,7 +255,7 @@ def cifraIntrare(i, n, principal=False):
 
 
 def dupaCifra(numar, n, principal=False):
-	"""Indexul intrarii cu cifra `numar` (inversul lui cifraIntrare), None cand nu exista."""
+	"""Index of the entry with digit `numar` (inverse of cifraIntrare), None when it does not exist."""
 	try:
 		cifra = int(numar)
 	except (TypeError, ValueError):
@@ -267,8 +267,8 @@ def dupaCifra(numar, n, principal=False):
 
 
 def margineDale(vizibile=RANDURI_VIZIBILE):
-	"""Randurile de dale tinute vazute langa cel ales, ca la liste (setarea "Derularea listelor"): rand cu rand = randul
-	urmator (si cel dinainte) se vede mereu; pagina cu pagina = 0. Cel mult jumatate din fereastra."""
+	"""Tile rows kept visible next to the selected one, like in lists ("List scrolling" setting): row by row =
+	next row (and previous one) is always visible; page by page = 0. At most half the window."""
 	try:
 		from Components.Renderer.Listbox import margineDerulare
 		margine = margineDerulare()
@@ -278,9 +278,9 @@ def margineDale(vizibile=RANDURI_VIZIBILE):
 
 
 def fereastra(rand, inceput, total, vizibile=RANDURI_VIZIBILE, margine=None):
-	"""Primul rand vazut pe ecran dupa ce randul ales devine `rand`: fereastra se muta cat mai putin (cate un rand), dar
-	inainte ca randul ales sa ajunga pe marginea ferestrei, ca randul urmator sa se vada mereu (ca la
-	listele din meniu); la inceputul si la sfarsitul meniului fereastra nu iese din dale."""
+	"""First line visible on screen after the chosen line becomes `rand`: the window moves as little as possible (one line at a
+	time), but before the chosen line reaches the window edge, so the next line is always visible (like in
+	menu lists); at the beginning and end of the menu, the window does not go outside the tiles."""
 	if margine is None:
 		margine = margineDale(vizibile)
 	m = max(0, min(margine, (vizibile - 1) // 2))
@@ -291,15 +291,15 @@ def fereastra(rand, inceput, total, vizibile=RANDURI_VIZIBILE, margine=None):
 	return max(0, min(inceput, max(0, total - vizibile)))
 
 
-# ---------------------------------------------------------------- tuplul randului
+# ---------------------------------------------------------------- row tuple
 def dalaGoala():
 	return (None,) * LUNGIME_DALA
 
 
 def tupluRand(dale, culori, nume_afisaj=None):
-	"""Tuplul unui rand. `dale` = cel mult 3 dictionare cu cheile din CAMPURI_DALA (o cheie lipsa = None); `culori` =
-	dict cu "lucru_fond", "lucru_text", "netestat_fond", "netestat_text"; `nume_afisaj` = textul pentru afisajul din
-	fata (numele dalei alese sau al primei)."""
+	"""Row tuple. `dale` = at most 3 dictionaries with keys from CAMPURI_DALA (missing key = None); `culori` = dict
+	with "lucru_fond", "lucru_text", "netestat_fond", "netestat_text"; `nume_afisaj` = text for the front display (name
+	of the chosen tile or the first one)."""
 	rand = [nume_afisaj or "", culori.get("lucru_fond"), culori.get("lucru_text"), culori.get("netestat_fond"),
 		culori.get("netestat_text")]
 	for k in range(COLOANE):
@@ -311,15 +311,15 @@ def tupluRand(dale, culori, nume_afisaj=None):
 
 
 def latimeEticheta(latime_text, g):
-	"""Latimea etichetei de stare: textul plus spatiul din geometrie."""
+	"""Width of the status label: text plus the space from geometry."""
 	return int(latime_text) + g["eticheta_spatiu"]
 
 
 def sablon(g, latimi, M, scara=None):
-	"""Sablonul TemplatedMultiContent al randului: lista de intrari facute cu functiile din `M` (un obiect cu
-	MultiContentEntryText, MultiContentEntryPixmapAlphaBlend, MultiContentTemplateColor si steagurile RT_*);
-	`latimi` = (latimea etichetei "în lucru", latimea etichetei "netestat"), in px la 1920, cu spatiul inclus.
-	Fonturile: 0 numele, 1 cifra, 2 eticheta (vezi fonturi())."""
+	"""Row template TemplatedMultiContent: list of entries made with functions from `M` (an object with
+	MultiContentEntryText, MultiContentEntryPixmapAlphaBlend, MultiContentTemplateColor and RT_* flags);
+	`latimi` = (width of "in progress" label, width of "untested" label), in px at 1920, including
+	spacing. Fonts: 0 name, 1 digit, 2 label (see font())."""
 	s = scara or Scara()
 	T = M.MultiContentTemplateColor
 	intrari = []
@@ -332,10 +332,10 @@ def sablon(g, latimi, M, scara=None):
 
 		def i(camp):
 			return indice(k, camp)
-		# fondul: imaginea are stralucirea in jur, deci incepe mai sus si mai la stanga decat dala
+		# background: the image has glow around it, so it starts higher and further to the left than the tile
 		intrari.append(M.MultiContentEntryPixmapAlphaBlend(pos=(s.x(x0 - st), s.y(y0 - st)),
 			size=(s.l(LATIME_DALA + 2 * st), s.h(h + 2 * st)), png=i("fond")))
-		# fara imagine: dreptunghi plin cu chenar (colturi drepte, fara stralucire)
+		# no image: solid rectangle with border (straight corners, no glow)
 		intrari.append(M.MultiContentEntryText(pos=(s.x(x0), s.y(y0)), size=(s.l(LATIME_DALA), s.h(h)), font=0,
 			flags=centru, text=i("plat"), backcolor=T(i("plat_fond")), backcolor_sel=T(i("plat_fond")),
 			border_width=s.f(4), border_color=T(i("plat_chenar"))))
@@ -362,19 +362,19 @@ def sablon(g, latimi, M, scara=None):
 
 
 def fonturi(g, scara=None):
-	"""(familia, marimea) pentru fonturile 0, 1, 2 ale sablonului, cu scara ecranului."""
+	"""(family, size) for template fonts 0, 1, 2, with screen scale."""
 	s = scara or Scara()
 	return [(FONT_DALA, s.f(g["nume_font"])), (FONT_DALA, s.f(g["cifra_font"])), (FONT_DALA, s.f(g["eticheta_font"]))]
 
 
-# ---------------------------------------------------------------- textul sablonului din skin
+# ---------------------------------------------------------------- template text from skin
 class _Steag(str):
 	def __or__(self, alt):
 		return _Steag("%s | %s" % (self, alt))
 
 
 class _Text(object):
-	"""In locul functiilor MultiContent: scrie textul lor (sablonul din skin, facut de unealta skinului)."""
+	"""Instead of MultiContent functions: writes their text (skin template, made by the skin tool)."""
 	RT_HALIGN_CENTER = _Steag("RT_HALIGN_CENTER")
 	RT_VALIGN_CENTER = _Steag("RT_VALIGN_CENTER")
 	RT_VALIGN_TOP = _Steag("RT_VALIGN_TOP")
@@ -399,8 +399,8 @@ class _Text(object):
 
 
 def sablonSkin(procent=100):
-	"""Textul convertorului TemplatedMultiContent al ecranului MenuDale din skin (rezerva, cand codul nu poate pune
-	sablonul lui): geometria de la `procent`, etichetele cat cea mai lunga din cele 13 limbi."""
+	"""Text of converter TemplatedMultiContent for screen MenuDale from skin (fallback, when code cannot apply its
+	template): geometry from `procent`, labels as wide as the longest of the 13 languages."""
 	g = geometrie(procent)
 	latime = latimeEticheta(LATIME_ETICHETA_SKIN * g["eticheta_font"] // GEOMETRIE_100["eticheta_font"], g)
 	intrari = sablon(g, (latime, latime), _Text())
@@ -408,9 +408,9 @@ def sablonSkin(procent=100):
 	return '{"template": [%s], "fonts": [%s], "itemHeight": %d}' % (", ".join(intrari), f, INALTIME_RAND)
 
 
-# ---------------------------------------------------------------- pictogramele si culorile
+# ---------------------------------------------------------------- icons and colors
 def glifCurat(glif):
-	"""Numele glifului din menu.xml (litere mici, cifre, liniuta) sau None."""
+	"""Name of the glyph from menu.xml (lowercase, digits, hyphen) or None."""
 	if not glif:
 		return None
 	glif = glif.strip()
@@ -420,14 +420,14 @@ def glifCurat(glif):
 
 
 def culoarePictograma(aleasa, luminos):
-	"""Dosarul culorii pictogramei: alb pe dala aleasa, inchis pe paletele luminoase, deschis pe celelalte."""
+	"""Folder of the icon color: white on selected tile, dark on light palettes, light on others."""
 	if aleasa:
 		return "alb"
 	return "inchis" if luminos else "deschis"
 
 
 def luminanta(rgb):
-	"""Luminanta relativa (0-1) a unei culori 0x..RRGGBB."""
+	"""Relative luminance (0-1) of a 0x..RRGGBB color."""
 	def lin(c):
 		c = c / 255.0
 		return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
@@ -435,7 +435,7 @@ def luminanta(rgb):
 
 
 def amesteca(c1, c2, t):
-	"""Culoarea opaca dintre c1 si c2 (0x..RRGGBB), t intre 0 (c1) si 1 (c2)."""
+	"""Opaque color between c1 and c2 (0x..RRGGBB), t between 0 (c1) and 1 (c2)."""
 	rez = 0
 	for d in (16, 8, 0):
 		a, b = (c1 >> d) & 255, (c2 >> d) & 255
@@ -443,7 +443,7 @@ def amesteca(c1, c2, t):
 	return rez & 0x00FFFFFF
 
 
-# culorile implicite (paleta implicita din skin.xml), cand skinul nu are una dintre ele
+# default colors (default palette from skin.xml), when the skin does not have one of them
 CULORI_IMPLICITE = {
 	"hdsPanelSolid": 0x0010162A, "hdsText": 0x00F2F4F8, "hdsText2": 0x00C9D2E3, "hdsBrand": 0x00374EA1,
 	"hdsBrandLight": 0x009FB4FF, "hdsAmber": 0x00F5B83D, "hdsTrack": 0x002A3350, "hdsDisabled": 0x00667085,
@@ -452,8 +452,8 @@ CULORI_IMPLICITE = {
 
 
 def culoriDale(c):
-	"""Culorile dalelor (int 0x00RRGGBB, opace) din culorile skinului `c` (nume -> int): cartonasul e cu putin mai
-	deschis (sau mai inchis, la paletele luminoase) decat panoul."""
+	"""Tile colors (int 0x00RRGGBB, opaque) from skin colors `c` (name -> int): the card is slightly
+	lighter (or darker, for light palettes) than the panel."""
 	def v(nume):
 		return (c.get(nume, CULORI_IMPLICITE[nume]) if c else CULORI_IMPLICITE[nume]) & 0x00FFFFFF
 	panou, text, brand, brand_l = v("hdsPanelSolid"), v("hdsText"), v("hdsBrand"), v("hdsBrandLight")

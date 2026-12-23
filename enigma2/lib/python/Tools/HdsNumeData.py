@@ -2,17 +2,17 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
 
-"""Data cu numele zilelor si lunilor in limba meniului.
+"""Date with day and month names in menu language.
 
-Imaginea nu are datele de limba ale glibc (reteta: IMAGE_LINGUAS = "") si nu cheama setlocale nicaieri, deci
-time.strftime da %A, %a, %B, %b si %c in engleza in ORICE limba (testerul JAKITAKI, meniul in polona, 0.7.3: "Tuesday,
-November" intr-o tema din afara). Aici numele vin din cataloagele noastre (_), care le au deja in toate cele 31 de limbi:
-zilele („Monday”, „Mon”) si lunile intregi (msgid-urile romanesti „ianuarie” ... „decembrie”, din HdsAfisajDate). Restul
-formatului trece neschimbat prin time.strftime. Fara catalog sau fara traducere, textul ramane ca inainte (engleza).
+Image lacks glibc language data (recipe: IMAGE_LINGUAS = "") and calls setlocale nowhere, so time.strftime
+gives %A, %a, %B, %b and %c in English in ANY language (tester JAKITAKI, menu in Polish, 0.7.3: "Tuesday, November"
+in an external theme). Here names come from our catalogs (_), which already have them in all 31 languages: days
+("Monday", "Mon") and full months (Romanian msgids "ianuarie" ... "decembrie", from HdsAfisajDate). Rest of format
+passes unchanged through time.strftime. Without catalog or translation, text remains as before (English).
 
-0.7.5: luna scrisa dupa numarul zilei ("%d %B") ia forma ceruta de limba acolo, ca %B din datele de limba ale glibc
-(polona "10 listopada", rusa "10 ноября", ceha "10. listopadu"); singura ("%B %Y") sau cu %OB ramane forma de dictionar
-("listopad 2026"). Pana la traducerea textelor noi, forma de dictionar, ca in 0.7.4.
+0.7.5: month written after day number ("%d %B") takes the form required by language there, like %B from glibc language
+data (Polish "10 listopada", Russian "10 ноября", Czech "10. listopadu"); single ("%B %Y") or with %OB remains dictionary
+form ("listopad 2026"). Until new texts are translated, dictionary form, as in 0.7.4.
 """
 
 import re
@@ -21,14 +21,14 @@ import time
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: numele se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_), no effect: names are translated upon use."""
 	return text
 
 
 # tm_wday: 0 = luni
 ZILE = (N_("Monday"), N_("Tuesday"), N_("Wednesday"), N_("Thursday"), N_("Friday"), N_("Saturday"), N_("Sunday"))
 ZILE_SCURT = (N_("Mon"), N_("Tue"), N_("Wed"), N_("Thu"), N_("Fri"), N_("Sat"), N_("Sun"))
-# tm_mon: 1 = ianuarie (aceleasi texte ca in Components/HdsAfisajDate.py, traduse in toate limbile)
+# tm_mon: 1 = ianuarie (same texts as in Components/HdsAfisajDate.py, translated in all languages)
 LUNI = (N_("ianuarie"), N_("februarie"), N_("martie"), N_("aprilie"), N_("mai"), N_("iunie"), N_("iulie"),
 	N_("august"), N_("septembrie"), N_("octombrie"), N_("noiembrie"), N_("decembrie"))
 # TRANSLATORS: short month name in a date, as in "11 Nov" (strftime %b): the usual short form of your language
@@ -43,11 +43,11 @@ LUNI_DUPA_ZI = (N_("January (after the day number)"), N_("February (after the da
 	N_("June (after the day number)"), N_("July (after the day number)"), N_("August (after the day number)"),
 	N_("September (after the day number)"), N_("October (after the day number)"), N_("November (after the day number)"),
 	N_("December (after the day number)"))
-# numele englezesti ale lunilor intregi (ce da en.po pentru LUNI): cand numele scurt nu e tradus inca, se foloseste
-# numele intreg tradus, daca limba nu e engleza (un nume intreg in limba meniului e mai bun decat unul scurt in engleza)
+# English names of full months (what en.po gives for MONTHS): when short name is not translated yet, translated
+# full name is used, if language is not English (full name in menu language is better than short one in English)
 _LUNI_ENGLEZA = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
 	"November", "December")
-# %c al glibc in limba C („Tue Nov 11 14:30:00 2026”), cu ziua inaintea lunii, ca in restul imaginii
+# glibc's %c in C language ("Tue Nov 11 14:30:00 2026"), with day before month, as in rest of image
 FORMAT_C = "%a %d %b %Y %H:%M:%S"
 _COD = re.compile(r"%([-_0^#]*)([0-9]*)([EO]?)(.)")
 
@@ -62,12 +62,12 @@ def _traducere(text):
 
 
 def numeZi(t, scurt=False):
-	"""Numele zilei din time.struct_time, in limba meniului."""
+	"""Day name from time.struct_time, in menu language."""
 	return _traducere((ZILE_SCURT if scurt else ZILE)[t.tm_wday])
 
 
 def numeLuna(t, scurt=False, dupaZi=False):
-	"""Numele lunii din time.struct_time, in limba meniului. dupaZi: luna sta dupa numarul zilei ("10 listopada")."""
+	"""Month name from time.struct_time, in menu language. dupaZi: month stands after day number ("10 listopada")."""
 	i = t.tm_mon - 1
 	if dupaZi and not scurt:
 		forma = _traducere(LUNI_DUPA_ZI[i])
@@ -75,7 +75,7 @@ def numeLuna(t, scurt=False, dupaZi=False):
 			return forma
 	lung = _traducere(LUNI[i])
 	if lung == LUNI[i] and _traducere(ZILE[0]) == ZILE[0]:
-		# niciun catalog activ (nici zilele nu sunt traduse): engleza, ca inainte, nu msgid-ul romanesc
+		# no active catalog (even days are not translated): English, as before, not Romanian msgid
 		lung = _LUNI_ENGLEZA[i]
 	if not scurt:
 		return lung
@@ -91,22 +91,22 @@ def _coduriMemorate(format):
 
 
 def _coduriFormat(format):
-	# Se tine numai analiza formatelor mici, niciodata rezultatul sau limba.
+	# Only small format analysis is kept, never the result or language.
 	return _coduriMemorate(format) if len(format) <= 512 else _COD.finditer(format)
 
 
 def dataText(format, t=None):
-	"""time.strftime(format, t) cu numele zilelor si lunilor traduse (%A %a %B %b %h %c). t: struct_time, secunde sau
-	None (acum). Semnul ^ (litere mari, „%^A”) se pastreaza; celelalte coduri trec neschimbate prin time.strftime."""
+	"""time.strftime(format, t) with translated day and month names (%A %a %B %b %h %c). t: struct_time, seconds
+	or None (now). Caret ^ (uppercase, "%^A") is kept; other codes pass unchanged through time.strftime."""
 	if t is None:
 		t = time.localtime()
 	elif isinstance(t, (int, float)):
 		t = time.localtime(t)
-	# Cod cu cod: numele traduse si textul dintre coduri nu trec prin strftime (literele din afara ASCII ar depinde de
-	# LC_CTYPE si de felul cum e construit Python); fiecare alt cod („%d”, „%H”...) trece singur prin time.strftime.
+	# Code by code: translated names and text between codes do not pass through strftime (non-ASCII letters would depend
+	# on LC_CTYPE and how Python is built); every other code ("%d", "%H"...) passes alone through time.strftime.
 	parti = []
 	poz = 0
-	inainte = None  # codul de dinainte, pentru luna scrisa dupa numarul zilei
+	inainte = None  # previous code, for month written after day number
 	for m in _coduriFormat(format):
 		intre = format[poz:m.start()]
 		parti.append(intre)

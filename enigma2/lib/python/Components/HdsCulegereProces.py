@@ -1,9 +1,9 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Transport marginit si executant pur pentru culegerea canalelor.
+"""Limited transport and pure executor for channel collection.
 
-Executabil direct, fara reactor, configuratie sau obiecte native. Modulele bazei
-se importa numai in copil; in parinte firele transporta mesaje mici, nu baze.
+Direct executable, without reactor, configuration or native objects. Database modules are
+imported only in the child; in the parent, threads transport small messages, not databases.
 """
 import json
 import os
@@ -37,7 +37,7 @@ def desface(date):
 
 
 def interpretor():
-	"""Python separat, inclusiv cand gazda interpretorului este enigma2."""
+	"""Separate Python, including when the interpreter host is enigma2."""
 	nume = os.path.basename(sys.executable).lower()
 	if nume.endswith(".exe"):
 		nume = nume[:-4]
@@ -90,7 +90,7 @@ class Asamblare(object):
 
 
 class Transport(object):
-	"""Un copil, doua cozi finite. Firele nu primesc baza sau callback-uri GUI."""
+	"""One child, two finite queues. Threads do not receive the database or GUI callbacks."""
 	def __init__(self, cerere):
 		self.intrare = queue.Queue(COADA)
 		self.iesire = queue.Queue(COADA)
@@ -210,11 +210,11 @@ def _copil():
 			os.nice(19)
 	except (AttributeError, OSError):
 		pass
-	# Aceste module HDS sunt pure la import. Nu se apeleaza adaptoarele native.
+	# These HDS modules are pure on import. Native adapters are not called.
 	import HdsBazaCanale as B
 	import HdsBazaPornire as BP
 	flux, iesire = sys.stdin.buffer, sys.stdout.buffer
-	# Jurnalele modulelor pure nu fac parte din protocol.
+	# Logs of pure modules are not part of the protocol.
 	sys.stdout = sys.stderr
 
 	def citeste():
@@ -236,8 +236,8 @@ def _copil():
 		raise ValueError("cale sau ceas")
 	class FisiereProces(B.SistemFisiere):
 		def replace(self, sursa, tinta):
-			# Pe Windows un cititor deschis poate refuza inlocuirea atomica.
-			# Reincercarea ramane integral in copil, fara trunchierea viului.
+			# On Windows, an open reader may refuse atomic replacement. Retrying
+			# remains entirely in the child, without truncating the live file.
 			for i in range(101):
 				try:
 					return os.replace(sursa, tinta)
@@ -300,7 +300,7 @@ def _copil():
 	if (op != "citeste" or b._viu_bun) and any(B._semn_fisier(p) != semn for p, semn in semne):
 		scrie({"fel": "schimbat", "g": r["g"]})
 		return
-	# Se transmite o vedere completa, limitata, nu obiecte Python sau cod executabil.
+	# A complete, limited view is transmitted, not Python objects or executable code.
 	scrie({"fel": "inceput", "g": r["g"], "v": PROTOCOL, "pid": os.getpid()})
 	for fel, harta in (("t", b._t), ("c", b._c)):
 		for k, text in harta.items():
@@ -315,13 +315,17 @@ def _copil():
 		"rez": rez if op != "citeste" else {}, "cpu_ms": (time.process_time() - inceput_cpu) * 1000,
 		"wall_ms": (time.monotonic() - inceput_wall) * 1000,
 		"nice": os.getpriority(os.PRIO_PROCESS, 0) if hasattr(os, "getpriority") else None}
+	if op == "citeste":
+		# rows that came from the changes file (HdsBazaCanale.DIF); None = too many for a message, the next write is whole
+		dif = [list(x) for x in b._dif]
+		meta.update(semn=b._viu_semn, dif=dif if sum(len(x[1]) + 12 for x in dif) < MESAJ // 2 else None)
 	scrie(meta)
 	if op == "scrie":
 		if citeste() != ["publica", r["g"]]:
 			return
 		ok = b._scrie(inst)
 		scrie({"fel": "scris", "g": r["g"], "ok": ok, "versiune": r["versiune"], "octeti": inst["octeti"], "acum": acum,
-			"contor_mem": [b._contor._zi, b._contor._scrieri, b._contor._octeti],
+			"contor_mem": [b._contor._zi, b._contor._scrieri, b._contor._octeti], "semn": b._viu_semn,
 			"eroare": mesaje[-1][-512:] if not ok and mesaje else ""})
 
 

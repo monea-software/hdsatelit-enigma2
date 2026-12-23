@@ -1,26 +1,26 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Jurnalul de versiuni al imaginii HD Satelit: ce s-a schimbat de la o versiune la alta, scris pe intelesul
-utilizatorului.
+"""HD Satelit image version log: what changed from one version to another, written for user
+understanding.
 
-Datele stau intr-un singur fisier, instalat langa restul datelor imaginii:
-  /usr/share/enigma2/jurnal-versiuni.json   (in depozit: data/jurnal-versiuni.json)
-Forma lui:
+Data stays in a single file, installed next to other image data:
+  /usr/share/enigma2/jurnal-versiuni.json (in repo: data/jurnal-versiuni.json)
+Its form:
   {"versiuni": [{"versiune": "0.2.0", "build": "0010202609241212", "data": "24.09.2026",
-    "intrari": [{"fel": "nou|reparat|imbunatatit", "ro": "text", "en": "text", "de": "text", ...}]}]}
-ro si en sunt obligatorii, restul limbilor nu: text() ia limba interfetei, apoi engleza.
-Lista e de la cea mai noua versiune la cea mai veche. „build" e chiar randul version= din /etc/image-version al
-acelui build (Makefile.am), in una din doua forme:
-  16 cifre  fiecare parte a versiunii are o cifra (0.3.9): 0 + XYZ + AAAALLZZhhmm, de pilda 0039202610121200;
-  19 cifre  o parte are doua cifre (0.3.10): 0 + XX + YY + ZZ + AAAALLZZhhmm, de pilda 0000310202610131200.
-Prima cifra e felul (0 versiune, 1 de incercare). Doua build-uri se compara prin cheie_build() (felul, x, y, z,
-data), nu ca siruri: intre doua build-uri de 16 cifre ordinea e aceeasi ca a sirurilor, iar 0.3.9 < 0.3.10.
+    "intrari": [{"fel": "new|fixed|improved", "ro": "text", "en": "text", "de": "text", ...}]}]}
+ro and en are mandatory, other languages are not: text() takes interface language,
+then English. List is from newest to oldest version. "build" is the version= row from /etc/image-version
+of that build (Makefile.am), in one of two forms:
+  16 digits each version part has one digit (0.3.9): 0 + XYZ + AAAALLZZhhmm, e.g., 0039202610121200; 19
+  digits one part has two digits (0.3.10): 0 + XX + YY + ZZ + AAAALLZZhhmm, e.g., 0000310202610131200.
+First digit is type (0 version, 1 trial). Two builds are compared by cheie_build() (type, x, y, z, date),
+not as strings: between two 16-digit builds the order is the same as strings, and 0.3.9 < 0.3.10.
 
-Modulul e singura sursa pentru ecranul din interfata si pentru interfata web. Nu scrie nimic in fisier si nu arunca
-exceptii spre ecran: un fisier lipsa, gol sau stricat inseamna liste goale. Nu importa nimic din enigma la
-incarcare, ca sa poata fi incercat si pe PC (teste/test_jurnal_versiuni.py); config-ul se atinge numai prin
-ultima_vazuta() si retine_vazuta(), care il importa abia la apel."""
+Module is the only source for the screen in interface and for web interface. Writes nothing to file and throws
+no exceptions to screen: a missing, empty or broken file means empty lists. Imports nothing from enigma
+at load, so it can be tested on PC (teste/test_jurnal_versiuni.py); config is touched only through
+ultima_vazuta() and retine_vazuta(), which import it only at call."""
 import io
 import json
 import os
@@ -31,32 +31,32 @@ from types import MappingProxyType
 
 FISIER = 'jurnal-versiuni.json'
 IMAGE_VERSION = '/etc/image-version'
-# cat de lung e un build (version= din Makefile.am): 0<major><minor><revizie><AAAALLZZhhmm> cu o cifra pe parte, si
-# forma cu doua cifre pe fiecare parte, cand una din ele trece de 9 (0.3.10)
+# how long a build is (version= from Makefile.am): 0<major><minor><revision><AAAALLZZhhmm> with one digit per part,
+# and the form with two digits per part, when one of them exceeds 9 (0.3.10)
 LUNGIME_BUILD = 16
 LUNGIME_BUILD_LUNG = 19
-# felurile de intrari, in ordinea in care se arata pe ecran
+# entry types, in the order they show on screen
 FELURI = ('nou', 'reparat', 'imbunatatit')
 
 
 def N_(text):
-	"""Marcheaza un text pentru xgettext (--keyword=N_) fara sa-l traduca acum."""
+	"""Mark a text for xgettext (--keyword=N_) without translating it now."""
 	return text
 
 
-# numele felurilor: romana si engleza (pagina web, probele); pe televizor numele romanesc trece prin traducere
-# (eticheta_tradusa), ca sa fie in limba interfetei
+# type names: Romanian and English (web page, probes); on TV the Romanian name goes through translation
+# (eticheta_tradusa), to be in interface language
 ETICHETE = {
 	'nou': (N_('Nou'), 'New'),
 	'reparat': (N_('Reparat'), 'Fixed'),
 	'imbunatatit': (N_('Îmbunătățit'), 'Improved'),
 }
-# cheia din config in care ecranul tine ultima versiune vazuta de utilizator (build-ul, nu numele versiunii)
+# config key where screen keeps the last version seen by user (build, not version name)
 CHEIE_CONFIG = 'config.hdsatelit.jurnal.ultimaVazuta'
 
 
 def _cale_implicita():
-	"""Unde se cauta fisierul: intai locul din imagine, apoi dosarul data/ al depozitului (PC si emulator)."""
+	"""Where the file is searched: first image location, then data/ folder of repo (PC and emulator)."""
 	cai = []
 	try:
 		from Tools.Directories import resolveFilename, SCOPE_SKIN
@@ -72,9 +72,9 @@ def _cale_implicita():
 
 
 def desparte_build(build):
-	"""(fel, x, y, z, data) dintr-un build de 16 sau 19 cifre (vezi sus): numerele ca int, data ca sir de 12 cifre.
-	None pentru orice alta forma (si pentru 17 cifre, ca imaginea veche 0.1.10: 0.1.10 sau 0.11.0 nu se poate
-	spune)."""
+	"""(type, x, y, z, date) from a 16 or 19 digit build (see above): numbers as int, date as 12-digit string.
+	None for any other form (and for 17 digits, like old image 0.1.10: 0.1.10 or 0.11.0 cannot be
+	told)."""
 	if not isinstance(build, str) or not build.isdigit() or not build.isascii():
 		return None
 	if len(build) == LUNGIME_BUILD:
@@ -85,18 +85,18 @@ def desparte_build(build):
 
 
 def build_bun(build):
-	"""True daca build-ul are una din cele doua forme"""
+	"""True if build has one of the two forms"""
 	return desparte_build(build) is not None
 
 
 def cheie_build(build):
-	"""Cheia de ordine a unui build: (felul, x, y, z, data). Un build stricat sau gol are cheia cea mai mica."""
+	"""Order key of a build: (type, x, y, z, date). A broken or empty build has the smallest key."""
 	d = desparte_build(build)
 	return d if d is not None else (-1,)
 
 
 def versiune_din_build(build):
-	"""Versiunea scrisa "0.3.10" dintr-un build; sir gol pentru un build de incercare sau stricat."""
+	"""Version written "0.3.10" from a build; empty string for trial or broken build."""
 	d = desparte_build(build)
 	if d is None or d[0] != 0:
 		return ''
@@ -104,8 +104,8 @@ def versiune_din_build(build):
 
 
 def build_curent(cale=None):
-	"""Build-ul care ruleaza acum, citit din /etc/image-version. Sir gol daca fisierul lipseste sau randul
-	version= nu are una din cele doua forme (16 sau 19 cifre)."""
+	"""Build currently running, read from /etc/image-version. Empty string if file missing or version=
+	row does not have one of the two forms (16 or 19 digits)."""
 	cale = cale or IMAGE_VERSION
 	try:
 		with io.open(cale, 'r', encoding='utf-8', errors='replace') as f:
@@ -124,7 +124,7 @@ def build_curent(cale=None):
 
 
 def _textele(x):
-	"""Felul si textele intrarii, in toate limbile pe care le are."""
+	"""Entry type and texts, in all languages it has."""
 	return MappingProxyType(dict((k, t) for k, t in x.items() if isinstance(t, str)))
 
 
@@ -153,9 +153,9 @@ def _versiune_buna(v):
 
 
 def _citeste(cale):
-	"""Martorul HDS sincron, pastrat pentru uneltele de comparatie.
-	Lista versiunilor, de la cea mai noua la cea mai veche. Lista goala daca fisierul lipseste sau e stricat.
-	Versiunile si intrarile carora le lipseste ceva sunt sarite, restul raman."""
+	"""Synchronous HDS witness, kept for comparison tools.
+	Version list, from newest to oldest. Empty list if file missing or broken. Versions
+	and entries missing something are skipped, the rest remain."""
 	try:
 		with io.open(cale, 'r', encoding='utf-8') as f:
 			date = json.load(f)
@@ -178,7 +178,7 @@ def _citeste(cale):
 				_textele(x) for x in v['intrari'] if _intrare_buna(x)
 			),
 		}))
-	# ordinea din fisier e deja de la nou la vechi; o asiguram, ca lista sa nu depinda de cine scrie fisierul
+	# order in file is already from new to old; we ensure it, so list does not depend on who writes the file
 	rez.sort(key=lambda v: cheie_build(v['build']), reverse=True)
 	return rez
 
@@ -192,7 +192,7 @@ _ultimul_proces = {}
 def _porneste_proces():
 	import subprocess
 	import sys
-	# sys.executable poate fi enigma2, fiind un interpret incorporat.
+	# sys.executable can be enigma2, being an embedded interpreter.
 	interpret = sys.executable if os.name == 'nt' else '/usr/bin/python3'
 	cale = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'HdsJurnalVersiuniProces.py')
 	optiuni = {'stdin': subprocess.PIPE, 'stdout': subprocess.PIPE, 'stderr': subprocess.DEVNULL}
@@ -202,10 +202,10 @@ def _porneste_proces():
 
 
 def _citeste_proces(cale):
-	"""Transport limitat pe lucrator. Nu parseaza JSON-ul sursa in procesul GUI.
+	"""Limited transport on worker. Does not parse source JSON in GUI process.
 
-	Un catalog partial nu este niciodata publicat. Watchdogul inchide copilul
-	chiar daca acesta nu mai scrie nimic; finally inchide descriptorii si il culege.
+	A partial catalog is never published. Watchdog closes child even if
+	it no longer writes anything; finally closes descriptors and collects it.
 	"""
 	import struct
 	import time
@@ -237,7 +237,7 @@ def _citeste_proces(cale):
 		mesaj = json.loads(exact(n))
 		if not isinstance(mesaj, list) or not mesaj:
 			raise ValueError('protocol')
-		# Reasamblarea nu tine GIL pe durata intregului catalog.
+		# Reassembly does not hold GIL for the duration of the entire catalog.
 		if mesaje % 16 == 0:
 			time.sleep(0)
 		return mesaj
@@ -307,8 +307,8 @@ def _citeste_proces(cale):
 
 
 
-# Numai date Python aici. Lacatul nu se tine in timpul citirii/parsarii; cererile
-# pentru aceeasi cale asteapta aceeasi pregatire. Predarea UI este separata.
+# Only Python data here. Lock is not held during reading/parsing; requests for
+# the same path wait for the same preparation. UI handover is separate.
 _cache = OrderedDict()
 _in_lucru = {}
 _lacat = threading.Lock()
@@ -323,11 +323,11 @@ def _amprenta(cale):
 
 
 def _catalog(cale):
-	"""Citire sincrona pentru lucratori/unelte. UI foloseste pregateste().
+	"""Synchronous read for workers/tools. UI uses pregateste().
 
-	Cache invalidat prin identitatea, marimea si timpii fisierului, inclusiv la
-	stergere sau reparare. Numai lista scurta a versiunilor este noua la apel;
-	intrarile si textele comune sunt nemodificabile, fara copie integrala pe UI.
+	Cache invalidated by file identity, size and times, including on
+	deletion or repair. Only the short version list is new at call;
+	common entries and texts are immutable, without full copy on UI.
 	"""
 	while True:
 		amprenta = _amprenta(cale)
@@ -343,8 +343,8 @@ def _catalog(cale):
 				break
 		asteapta.wait()
 	try:
-		# Fisierul poate fi inlocuit chiar in timpul citirii. Nu publicam rezultatul
-		# citirii vechi sub amprenta noua si nu pastram un istoric expirat la eroare.
+		# File can be replaced even during reading. We do not publish old read
+		# result under new fingerprint and do not keep expired history on error.
 		esecuri = 0
 		for _incercare in range(3):
 			amprenta = _amprenta(cale)
@@ -369,7 +369,7 @@ def _catalog(cale):
 
 
 def versiuni(cale=None):
-	"""API sincron pentru unelte/lucratori; UI foloseste pregateste()."""
+	"""Synchronous API for tools/workers; UI uses pregateste()."""
 	cale = os.path.abspath(cale or _cale_implicita())
 	_semn, date = _catalog(cale)
 	return [dict(v) for v in date]
@@ -432,9 +432,9 @@ def _pagina(cale, limba, curent, complet):
 
 
 def pregateste(publica, cale=None, timer=None, limba=None, curent=None, complet=False):
-	"""Pornita pe UI; I/O, parsare si filtrare pe lucrator, publica(lista, eroare)
-	numai din eTimer pe UI. Obiectul intors se pastreaza si se inchide la abandon.
-	Nicio cale sincrona de rezerva cand nu se poate porni lucratorul.
+	"""Started on UI; I/O, parsing and filtering on worker, publica(list, error)
+	only from eTimer on UI. Returned object is kept and closed on abandonment.
+	No synchronous fallback path when worker cannot be started.
 	"""
 	from Components.HdsDateFundal import Citire
 	def citeste():
@@ -454,7 +454,7 @@ def pregateste(publica, cale=None, timer=None, limba=None, curent=None, complet=
 		if eroare:
 			publica(None, eroare)
 		elif not rezultat.actual():
-			# Inlocuit dupa citire, inaintea tic-ului UI: reluare fara date vechi.
+			# Replaced after reading, before UI tick: resume without old data.
 			cerere.cere()
 		else:
 			publica(rezultat, None)
@@ -464,8 +464,8 @@ def pregateste(publica, cale=None, timer=None, limba=None, curent=None, complet=
 
 
 def versiunea_care_ruleaza(lista=None, curent=None):
-	"""Versiunea instalata acum: cea mai noua din lista al carei build nu e mai nou decat cel care ruleaza.
-	None daca nu se stie build-ul sau daca lista nu are nicio versiune potrivita."""
+	"""Version currently installed: newest in list whose build is not newer than the one
+	running. None if build is unknown or list has no suitable version."""
 	if lista is None:
 		lista = versiuni()
 	if curent is None:
@@ -480,7 +480,7 @@ def versiunea_care_ruleaza(lista=None, curent=None):
 
 
 def _instalate(lista, curent):
-	"""Versiunile din lista care nu sunt mai noi decat build-ul care ruleaza (toate, cand nu se stie build-ul)."""
+	"""Versions in list that are not newer than the running build (all, when build is unknown)."""
 	if not curent or not build_bun(curent):
 		return list(lista)
 	c = cheie_build(curent)
@@ -488,25 +488,25 @@ def _instalate(lista, curent):
 
 
 def versiuni_noi(lista=None, vazut=None, curent=None):
-	"""Versiunile pe care utilizatorul nu le-a vazut inca, de la cea mai noua la cea mai veche.
-	  vazut  build-ul retinut in config. Gol, None sau stricat inseamna setari noi (receptor proaspat scris sau
-	         setari sterse): atunci e noua numai versiunea care ruleaza, nu tot jurnalul de la prima versiune;
-	  curent build-ul care ruleaza; gol sau None inseamna „nu se stie", si atunci nu se pune margine de sus."""
+	"""Versions the user has not seen yet, from newest to oldest. vazut = build remembered
+	  in config. Empty, None or broken means new settings (freshly flashed receiver or deleted
+	         settings): then only the running version is new, not the whole log from the first version;
+	  curent = running build; empty or None means "unknown", and then no top margin is set."""
 	if lista is None:
 		lista = versiuni()
 	if curent is None:
 		curent = build_curent()
 	instalate = _instalate(lista, curent)
 	if vazut and build_bun(vazut):
-		# vazut poate fi de 16 cifre (tinut minte de o versiune de pana la 0.3.9) iar lista de 19: se compara cheile
+		# vazut can be 16 digits (remembered by a version up to 0.3.9) and list 19: keys are compared
 		cv = cheie_build(vazut)
 		return [v for v in instalate if cheie_build(v['build']) > cv]
 	return instalate[:1]
 
 
 def intrari_noi(lista=None, vazut=None, curent=None):
-	"""Ce e nou fata de ultima versiune vazuta de utilizator: [(versiune, intrare), ...], de la versiunea cea mai
-	noua la cea mai veche, intrarile in ordinea din fisier. Versiunile socotite noi le alege versiuni_noi()."""
+	"""What is new since the last version seen by user: [(version, entry), ...], from newest to
+	oldest version, entries in file order. Versions counted as new are chosen by versiuni_noi()."""
 	rez = []
 	for v in versiuni_noi(lista, vazut, curent):
 		for x in v['intrari']:
@@ -515,9 +515,9 @@ def intrari_noi(lista=None, vazut=None, curent=None):
 
 
 def sectiuni(lista=None, vazut=None, curent=None):
-	"""Cele doua parti ale ecranului „Ce e nou" (si ale paginii web): (sus, jos).
-	  sus  versiunile nevazute inca; cand utilizatorul le-a vazut pe toate, versiunea care ruleaza;
-	  jos  celelalte versiuni instalate, de la cea mai noua la cea mai veche (fara cele de sus)."""
+	"""The two parts of "What's new" screen (and web page): (top, bottom).
+	  top = versions not yet seen; when user has seen them all, the running version;
+	  bottom = other installed versions, from newest to oldest (excluding top ones)."""
 	if lista is None:
 		lista = versiuni()
 	if curent is None:
@@ -529,12 +529,12 @@ def sectiuni(lista=None, vazut=None, curent=None):
 
 
 def numar_intrari_noi(lista=None, vazut=None, curent=None):
-	"""Cate intrari noi are utilizatorul de vazut (0 daca e la zi)."""
+	"""How many new entries the user has to see (0 if up to date)."""
 	return sum(len(v['intrari']) for v in versiuni_noi(lista, vazut, curent))
 
 
 def text(intrare, limba='ro'):
-	"""Textul unei intrari in limba ceruta; daca lipseste, engleza, apoi romana."""
+	"""Entry text in requested language; if missing, English, then Romanian."""
 	if not isinstance(intrare, Mapping):
 		return ''
 	for cheie in (limba, 'en', 'ro'):
@@ -545,13 +545,13 @@ def text(intrare, limba='ro'):
 
 
 def eticheta(fel, limba='ro'):
-	"""Numele grupei („Nou", „Reparat", „Îmbunătățit") in limba ceruta."""
+	"""Group name ("New", "Fixed", "Improved") in requested language."""
 	ro, en = ETICHETE.get(fel, ('', ''))
 	return ro if limba == 'ro' else en
 
 
 def eticheta_tradusa(fel):
-	"""Numele felului in limba interfetei (traducerea enigma2 a numelui romanesc); pe PC numele romanesc."""
+	"""Type name in interface language (enigma2 translation of Romanian name); on PC the Romanian name."""
 	ro = ETICHETE.get(fel, ('', ''))[0]
 	if not ro:
 		return ''
@@ -562,7 +562,7 @@ def eticheta_tradusa(fel):
 
 
 def pe_feluri(intrari):
-	"""Intrarile grupate pe fel, in ordinea din FELURI: [(fel, [intrari]), ...]; grupele goale nu apar."""
+	"""Entries grouped by type, in order from FELURI: [(type, [entries]), ...]; empty groups do not appear."""
 	rez = []
 	for fel in FELURI:
 		bucata = [x for x in intrari if x.get('fel') == fel]
@@ -572,15 +572,15 @@ def pe_feluri(intrari):
 
 
 def _config_jurnal():
-	"""Ramura de config a jurnalului, creata la prima cerere. None daca nu rulam in interfata (PC, teste)."""
+	"""Log config branch, created on first request. None if not running in UI (PC, tests)."""
 	try:
 		from Components.config import config, ConfigSubsection, ConfigText
 	except Exception:
 		return None
 	try:
-		# hasattr(config, ...) NU e sigur: ConfigSubsection.__getattr__ arunca KeyError (nu AttributeError)
-		# pentru o cheie lipsa, iar hasattr() din Python 3 prinde doar AttributeError. Se cauta direct in
-		# content.items, ca in Components/UsageConfig.py.
+		# hasattr(config, ...) is NOT safe: ConfigSubsection.__getattr__ raises KeyError (not AttributeError)
+		# for a missing key, and Python 3's hasattr() only catches AttributeError. Search directly in
+		# content.items, as in Components/UsageConfig.py.
 		if 'hdsatelit' not in config.content.items:
 			config.hdsatelit = ConfigSubsection()
 		if 'jurnal' not in config.hdsatelit.content.items:
@@ -593,7 +593,7 @@ def _config_jurnal():
 
 
 def ultima_vazuta():
-	"""Build-ul jurnalului vazut ultima data de utilizator; sir gol daca nu l-a vazut niciodata."""
+	"""Log build last seen by the user; empty string if never seen."""
 	jurnal = _config_jurnal()
 	if jurnal is None:
 		return ''
@@ -605,8 +605,8 @@ def ultima_vazuta():
 
 
 def retine_vazuta(build=None):
-	"""Tine minte ca utilizatorul a vazut jurnalul pana la build-ul dat (din oficiu, cel care ruleaza).
-	True daca s-a putut salva."""
+	"""Remember that the user has seen the log up to the given build (default, the running one).
+	True if saving succeeded."""
 	if build is None:
 		build = build_curent()
 	if not build:
@@ -618,14 +618,14 @@ def retine_vazuta(build=None):
 		from Components.config import configfile
 		jurnal.ultimaVazuta.value = build
 		jurnal.ultimaVazuta.save()
-		# .save() muta valoarea doar in memorie; fara configfile.save(), o scoatere din priza ar arata jurnalul
-		# a doua oara (asa se scrie si in celelalte ecrane ale imaginii)
+		# .save() only moves the value to memory; without configfile.save(), a power pull would show the log a
+		# second time (this is how it is written in other image screens).
 		configfile.save()
 		return True
 	except Exception:
 		return False
 
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+# Startup durations separate CPU waiting, without private texts or arguments.
 try:
 	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
 except ImportError:

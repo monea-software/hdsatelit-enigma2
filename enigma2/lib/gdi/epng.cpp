@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #define PNG_SKIP_SETJMP_CHECK
 #include <png.h>
 #include <zlib.h>

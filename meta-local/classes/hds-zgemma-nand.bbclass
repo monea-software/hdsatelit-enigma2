@@ -48,6 +48,9 @@ hds_zgemma_nand_zip() {
     rm -rf "$dest"
     install -d "$dest/${IMAGEDIR}"
     install -m 0644 "$kernel" "$dest/${IMAGEDIR}/uImage"
+    # expr, not shell arithmetic: the shell parser of bitbake stops on it (NotImplementedError) and no recipe of the model is read
+    python3 ${HDS_NAND_BUDGET} "$(stat -c %s "$rootfs")" "${HDS_NAND_CAPACITY}" "$(expr ${HDS_NAND_UBI_MAX} / 1048576)" "${HDS_NAND_FORMA}" || bbfatal "NAND capacity exceeded"
+    if grep -q ^ATENTIE ${HDS_NAND_FORMA} 2>/dev/null; then bbwarn "NAND ${MACHINE}: $(tail -n 1 ${HDS_NAND_FORMA})"; fi
     install -m 0644 "$rootfs" "$dest/${IMAGEDIR}/rootfs.ubi"
     printf '%s\n' "${IMAGE_NAME}" > "$dest/${IMAGEDIR}/imageversion"
     zip_imagine="${DEPLOY_DIR_IMAGE}/${HDS_MARCAJ_ZIP}"

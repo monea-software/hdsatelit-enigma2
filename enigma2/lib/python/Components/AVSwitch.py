@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .config import config, ConfigSlider, ConfigSelection, ConfigYesNo, \
 	ConfigEnableDisable, ConfigSubsection, ConfigBoolean, ConfigSelectionNumber, ConfigNothing, NoSave, ConfigSubDict
 from enigma import eAVSwitch, getDesktop
@@ -6,21 +6,21 @@ from .SystemInfo import SystemInfo
 from os import path as os_path
 import os
 
-# Sunetul spre televizor. Driverul u57 are pentru sunet numai /proc/stb/audio/ac3 si dts, fiecare cu
-# "downmix passthrough" in *_choices; showiframe le citeste cand porneste sunetul. Comutatorul apare numai cand lista
-# driverului are "downmix", implicit Da (downmix), scris la fiecare pornire, deci driverul primeste de la inceput o
-# valoare stiuta (stereo, pe care o poate reda orice televizor). Scrierea (writeAudioChoice): numai o valoare din lista
-# *_choices a driverului, fara "\n"; o eroare de scriere se prinde si se scrie in jurnal. Intarzierile generale AC3 / PCM se arata numai cand
-# exista fisierele lor (pe u57 lipsesc, deci reglajul nu ar avea efect). HDS_PROBA_STB_AUDIO = alt dosar, numai pentru
-# probele de pe PC (teste, emulator), ca HDS_PROBA_MOUNTS din Harddisk.py.
-# „Ieșirea sunetului” (Components/HdsSunet.py): pe Manual randurile AC3 / DTS downmix scriu ca mai sus; pe Automat
-# comutatoarele le pune HdsSunet dupa ce anunta televizorul, iar randurile raman setarile pentru Manual (o schimbare
-# de mana a lor trece iesirea pe Manual). Fara HdsSunet (modul lipsa) totul merge ca pe Manual.
+# Audio to TV. The u57 driver has only /proc/stb/audio/ac3 and dts for audio, each with "downmix
+# passthrough" in *_choices; showiframe reads them when audio starts. The switch appears only when the driver
+# list has "downmix", default Yes (downmix), written at every start, so the driver receives a known value
+# from the beginning (stereo, which any TV can play). Writing (writeAudioChoice): only a value from the driver's
+# *_choices list, without "\n"; a write error is caught and logged. General AC3 / PCM delays are shown only when their files exist
+# (missing on u57, so adjustment would have no effect). HDS_PROBA_STB_AUDIO = different folder, only for PC
+# tests (emulator), like HDS_PROBA_MOUNTS from Harddisk.py. "Audio
+# output" (Components/HdsSunet.py): on Manual, AC3 / DTS downmix rows write as above; on Automatic, HdsSunet
+# sets the switches after announcing the TV, and the rows remain settings for Manual (a manual change switches
+# output to Manual). Without HdsSunet (missing module), everything works as on Manual.
 STB_AUDIO = "/proc/stb/audio/"
-AUDIO_CHOICES = {}   # nume -> lista driverului (*_choices), citita o data, in InitAVSwitch
-# nodurile pe care toggleAC3Downmix tocmai le-a scris: notificatorul setarii nu le mai scrie a doua oara
+AUDIO_CHOICES = {}   # name -> driver list (*_choices), read once, in InitAVSwitch
+# nodes that toggleAC3Downmix just wrote: the setting notifier does not write them a second time
 AUDIO_WRITTEN_BY_KEY = set()
-# nume -> ultima valoare scrisa: pe HiSilicon comutatoarele nu se citesc din driver (HdsSunet._valoareNod)
+# name -> last written value: on HiSilicon, switches are not read from the driver (HdsSunet._valoareNod)
 AUDIO_SCRIS = {}
 
 
@@ -37,7 +37,7 @@ def _mesonAudio():
 
 
 def _hdsSunet():
-	"""Components.HdsSunet sau None (modul lipsa sau stricat: sunetul merge ca pe Manual)."""
+	"""Components.HdsSunet or None (missing or broken module: audio works as on Manual)."""
 	try:
 		from Components import HdsSunet
 		return HdsSunet
@@ -49,8 +49,8 @@ def _hdsSunet():
 
 
 def _scrieDinRand(name, element):
-	"""Notificatorii randurilor AC3 / DTS downmix: True cand valoarea randului se scrie acum in driver (Manual);
-	pe Automat comutatorul e al lui HdsSunet, iar o schimbare de mana trece iesirea pe Manual, care scrie tot."""
+	"""AC3 / DTS downmix row notifiers: True when the row value is currently written to the driver (Manual); on
+	Automatic, the switch belongs to HdsSunet, and a manual change switches output to Manual, which writes everything."""
 	sunet = _hdsSunet()
 	if sunet is None:
 		return True
@@ -62,7 +62,7 @@ def _scrieDinRand(name, element):
 
 
 def _downmixEfectiv(name, element):
-	"""Ce face acum comutatorul (True = downmix): pe Automat din driver, altfel valoarea randului."""
+	"""What the switch does now (True = downmix): on Automatic from driver, otherwise row value."""
 	sunet = _hdsSunet()
 	if sunet is not None:
 		try:
@@ -76,7 +76,7 @@ def _downmixEfectiv(name, element):
 
 
 def _randDownmix(name):
-	"""config.av.downmix_<name> sau None (ConfigSubsection da KeyError, nu AttributeError, pentru un nume lipsa)."""
+	"""config.av.downmix_<name> or None (ConfigSubsection gives KeyError, not AttributeError, for a missing name)."""
 	try:
 		return getattr(config.av, "downmix_" + name)
 	except (KeyError, AttributeError):
@@ -84,9 +84,9 @@ def _randDownmix(name):
 
 
 def downmixAcum(name):
-	"""Pentru ecranele care arata AC3 / DTS downmix (ecranul AUDIO, bara): True daca sunetul `name` („ac3”, „dts”) se
-	face acum stereo in receptor, False daca pleaca neschimbat, None fara comutator. Pe „Ieșirea sunetului: Automat”
-	randul salvat doarme, deci se citeste ce face driverul."""
+	"""For screens showing AC3 / DTS downmix (AUDIO screen, bar): True if `name` audio ("ac3", "dts") is currently
+	downmixed to stereo in the receiver, False if it leaves unchanged, None without switch. On "Audio output: Automatic",
+	the saved row sleeps, so we read what the driver does."""
 	element = _randDownmix(name)
 	if element is None:
 		return None
@@ -94,9 +94,9 @@ def downmixAcum(name):
 
 
 def setDownmix(name, downmix):
-	"""AC3 / DTS downmix schimbat de om dintr-un ecran (ecranul AUDIO, bara): valoarea se pune (notificatorul o scrie),
-	„Ieșirea sunetului” trece pe Manual daca era pe Automat (o singura scriere in driver, cu valoarea noua) si totul se
-	salveaza. False fara comutator."""
+	"""AC3 / DTS downmix changed by human from a screen (AUDIO screen, bar): value is set (notifier writes it), "Audio
+	output" switches to Manual if it was on Automatic (a single write to driver, with new value) and everything is
+	saved. False without switch."""
 	element = _randDownmix(name)
 	if element is None:
 		return False
@@ -112,7 +112,7 @@ def setDownmix(name, downmix):
 
 
 def readAudioChoices(name, root=None):
-	"""lista din /proc/stb/audio/<name>_choices; [] cand fisierul lipseste sau nu se poate citi"""
+	"""list from /proc/stb/audio/<name>_choices; [] when file is missing or unreadable"""
 	if name == "ac3" and _mesonAudio() is not None:
 		return ["downmix", "passthrough"]
 	try:
@@ -123,11 +123,15 @@ def readAudioChoices(name, root=None):
 
 
 def writeAudioChoice(name, value, root=None):
-	"""scrie `value` in /proc/stb/audio/<name> numai daca e in lista driverului; True daca scrierea a mers"""
+	"""writes `value` to /proc/stb/audio/<name> only if it is in the driver list; True if write succeeded"""
 	choices = AUDIO_CHOICES.get(name) or []
 	if value not in choices:
 		print("[AVSwitch] %s: %s is not in %s_choices (%s), nothing written" % (name, value, name, " ".join(choices)))
 		return False
+	if name in AUDIO_TINUT and value != "downmix":
+		AUDIO_TINUT[name] = value
+		print("[AVSwitch] %s: %s waits until the dubbing ends (stereo now)" % (name, value))
+		return True
 	path = os.path.join(root or audioRoot(), name)
 	try:
 		meson = _mesonAudio() if name == "ac3" else None
@@ -143,7 +147,7 @@ def writeAudioChoice(name, value, root=None):
 	AUDIO_SCRIS[name] = value
 	print("[AVSwitch] %s = %s" % (path, value))
 	if name == "ac3":
-		# egalizatorul ia sunetul AC-3 / E-AC-3 numai cand nu pleaca neschimbat spre amplificator (HdsEgalizator)
+		# equalizer takes AC-3 / E-AC-3 audio only when it does not leave unchanged to the amplifier (HdsEgalizator)
 		try:
 			from Components import HdsEgalizator
 			HdsEgalizator.laComutatorAc3()
@@ -152,15 +156,74 @@ def writeAudioChoice(name, value, root=None):
 	return True
 
 
+# PRP2112A: while the dubbing is on (HdsDublaj.legaIesirea), the switches stay on downmix: with Dolby or DTS sent as they are
+# the voice of the receiver does not reach the TV. What the settings ask meanwhile is kept here and written at the end.
+# The caller does it only between two services: a write during playback can leave the driver without sound.
+AUDIO_TINUT = {}
+
+
+def tineStereo(da, root=None):
+	"""hold every switch that has "downmix" on it (da=True), or give it back to the settings; True when a switch changed"""
+	schimbat = False
+	if da:
+		for name in ("ac3", "ac3plus", "dts", "aac"):
+			if name in AUDIO_TINUT:
+				continue
+			choices = AUDIO_CHOICES.get(name) or readAudioChoices(name, root)
+			if "downmix" not in choices:
+				continue
+			try:
+				with open(os.path.join(root or audioRoot(), name)) as f:
+					acum = f.read().strip()
+			except (IOError, OSError):
+				acum = ""
+			acum = acum if acum in choices else AUDIO_SCRIS.get(name)
+			if acum is None or acum == "downmix":
+				if acum and name in AUDIO_CHOICES:
+					AUDIO_TINUT[name] = acum		# a change of the setting to "unchanged" waits too
+				continue
+			if name not in AUDIO_CHOICES:
+				AUDIO_CHOICES[name] = choices
+			if writeAudioChoice(name, "downmix", root):
+				AUDIO_TINUT[name] = acum
+				schimbat = True
+		return schimbat
+	tinute = dict(AUDIO_TINUT)
+	AUDIO_TINUT.clear()
+	for name, value in tinute.items():
+		# the setting as it is now (it may have changed meanwhile), else what was there
+		element = {"ac3": "downmix_ac3", "dts": "downmix_dts"}.get(name)
+		sunet = _hdsSunet()
+		try:
+			automat = sunet is not None and sunet.automat()
+		except Exception:
+			automat = False
+		if element and not automat:
+			try:
+				value = "downmix" if getattr(config.av, element).value else "passthrough"
+			except (AttributeError, KeyError):
+				pass
+		if value and value != "downmix" and writeAudioChoice(name, value, root):
+			schimbat = True
+	if tinute:
+		try:
+			sunet = _hdsSunet()
+			if sunet is not None and sunet.automat():
+				sunet.aplica(fortat=True)
+		except Exception as err:
+			print("[AVSwitch] iesirea sunetului: %s" % err)
+	return schimbat
+
+
 def toggleAC3Downmix():
-	"""tasta AUDIO tinuta: comuta AC3 downmix; se si salveaza, ca
-	randul din ecranul tastei AUDIO. Intoarce noua valoare (True = downmix) sau None cand receptorul nu are comutatorul
-	sau cand scrierea in driver nu a mers (intai se scrie, apoi se schimba setarea;
-	altfel mesajul barei anunta o schimbare pe care driverul nu a primit-o, iar setarea salvata nu mai spune adevarul).
-	O singura scriere in /proc/stb/audio/ac3 la o apasare: schimbarea setarii nu mai trece si prin notificatorul din
-	InitAVSwitch (inainte se scria de doua ori aceeasi valoare, iar showiframe poate reactiona la fiecare scriere).
-	Pe „Ieșirea sunetului: Automat” se comuta fata de ce face acum driverul, iar iesirea trece pe Manual (tasta e o
-	alegere de mana)."""
+	"""AUDIO key held: toggles AC3 downmix; it is also saved,
+	like the row in the AUDIO key screen. Returns the new value (True = downmix) or None when the receiver lacks the
+	switch or driver write failed (first write, then change setting; otherwise
+	the bar message announces a change the driver didn't receive, and the saved setting no longer tells the truth).
+	A single write to /proc/stb/audio/ac3 per press: setting change no longer goes through the InitAVSwitch
+	notifier (previously the same value was written twice, and showiframe can react to each write). On "Audio
+	output: Automatic", it toggles relative to what the driver does now, and output switches to Manual (key is a
+	manual choice)."""
 	if not SystemInfo.get("CanDownmixAC3"):
 		return None
 	element = config.av.downmix_ac3
@@ -183,7 +246,7 @@ def toggleAC3Downmix():
 
 class AVSwitch:
 	def readAvailableModes(self):
-		"""Modurile driverului, ca lista de nume; lista goala daca nu se pot citi."""
+		"""Driver modes, as a list of names; empty list if unreadable."""
 		try:
 			with open("/proc/stb/video/videomode_choices") as f:
 				return f.read().split()
@@ -250,10 +313,10 @@ class AVSwitch:
 			value = 1 # auto
 		eAVSwitch.getInstance().setWSS(value)
 
-	# HDSatelit: schimbatorul automat de rezolutie al altor imagini cere aceste doua nume pe obiectul AVSwitch (iAVSwitch).
-	# Lista si schimbarea trec prin Plugins/SystemPlugins/Videomode (modurile date de VideoOutput, schimbare temporara, nesalvata).
+	# HDSatelit: automatic resolution switcher of other images requests these two names on the AVSwitch object (iAVSwitch).
+	# List and change go through Plugins/SystemPlugins/Videomode (modes given by VideoOutput, temporary change, not saved).
 	def getModeList(self, port):
-		"""[(rezolutie, [frecvente])] pentru iesirea data; [] cand nu se poate afla"""
+		"""[(resolution, [frequencies])] for the given output; [] when unobtainable"""
 		try:
 			from Plugins.SystemPlugins.Videomode.VideoHardware import video_hw
 			return video_hw.getModeList(port)
@@ -262,7 +325,7 @@ class AVSwitch:
 			return []
 
 	def setMode(self, port, mode, rate, force=None):
-		"""schimba temporar rezolutia si frecventa; False pentru o alegere pe care imaginea nu o are"""
+		"""temporarily changes resolution and frequency; False for a choice the image does not have"""
 		try:
 			from Plugins.SystemPlugins.Videomode.VideoHardware import video_hw
 			return video_hw.setMode(port, mode, rate)
@@ -270,25 +333,25 @@ class AVSwitch:
 			print("[AVSwitch] setMode: %r" % (e,))
 			return False
 
-	# HDSatelit: tabelul frecventelor si numele de langa el din OE-Alliance, citite de pluginuri inainte de setMode
-	# (RetroGaming: avSwitch.rates[rezolutie]["60Hz"] inainte sa porneasca RetroArch). Tot din Videomode (VideoHardware),
-	# din aceeasi lista ca getModeList si setMode: ce arata rates, setMode primeste. Gol cand nu se poate afla.
+	# HDSatelit: frequency table and name next to it from OE-Alliance, read by plugins before setMode (RetroGaming:
+	# avSwitch.rates[resolution]["60Hz"] before starting RetroArch). Also from Videomode (VideoHardware), from the
+	# same list as getModeList and setMode: what rates shows, setMode receives. Empty when unobtainable.
 	@property
 	def rates(self):
-		"""{rezolutie: {"50Hz": {50: modul driverului}, ...}}; {} cand nu se poate afla"""
+		"""{resolution: {"50Hz": {50: driver mode}, ...}}; {} when unobtainable"""
 		return _videoHw("rates", {})
 
 	@property
 	def modes(self):
-		"""{"HDMI": [rezolutii]}; {} cand nu se poate afla"""
+		"""{"HDMI": [resolutions]}; {} when unobtainable"""
 		return _videoHw("modes", {})
 
 	@property
 	def widescreenModes(self):
-		"""rezolutiile cu ecran lat (fara 576/480)"""
+		"""widescreen resolutions (excluding 576/480)"""
 		return _videoHw("widescreen_modes", ())
 
-	# acelasi tabel sub numele din Videomode (VideoHardware), cerut de pluginurile care il cauta pe obiectul AVSwitch
+	# same table under the name from Videomode (VideoHardware), requested by plugins looking for it on the AVSwitch object
 	widescreen_modes = widescreenModes
 
 	def isModeAvailable(self, port, mode, rate, availableModes=None):
@@ -302,7 +365,7 @@ class AVSwitch:
 
 
 def _videoHw(nume, gol, *argumente):
-	"""numele `nume` al lui video_hw (chemat cu `argumente` cand e functie); `gol` cand Videomode lipseste sau cade"""
+	"""`nume` name of video_hw (called with `argumente` when it is a function); `gol` when Videomode is missing or crashes"""
 	try:
 		from Plugins.SystemPlugins.Videomode.VideoHardware import video_hw
 		valoare = getattr(video_hw, nume)
@@ -313,7 +376,7 @@ def _videoHw(nume, gol, *argumente):
 
 def InitAVSwitch():
 	config.av = ConfigSubsection()
-	# Dictionarul cerut la incarcare; gol, fara notificatori si fara schimbari ale modului video.
+	# Dictionary requested on load; empty, without notifiers and without video mode changes.
 	config.av.videorate = ConfigSubDict()
 	config.av.yuvenabled = ConfigBoolean(default=False)
 	colorformat_choices = {"cvbs": _("CVBS"), "rgb": _("RGB"), "svideo": _("S-Video")}
@@ -323,11 +386,11 @@ def InitAVSwitch():
 		colorformat_choices["yuv"] = _("YPbPr")
 
 	config.av.colorformat = ConfigSelection(choices=colorformat_choices, default="rgb")
-	# implicit 16:9 (televizor lat), nu 4:3 Letterbox (cu 4:3 /proc/stb/video/aspect ramanea 4:3 pe un televizor lat).
-	# "16_9_always" scrie aspect "16:9" si policy "panscan" (lib/driver/avswitch.cpp); pe aceste drivere HiSilicon
-	# "panscan" arata emisiunile 4:3 cu benzi negre in lateral, nedeformate (driverul inverseaza numele: panscan face
-	# de fapt pillarbox), iar "letterbox" le-ar taia sus si jos. "16_9" ar scrie aspect "any", netestat pe HiSilicon. O alegere salvata
-	# de utilizator ramane (4:3 Letterbox, fostul implicit, nu se salva, deci nu exista in setari).
+	# default 16:9 (widescreen TV), not 4:3 Letterbox (with 4:3 /proc/stb/video/aspect remained 4:3 on a widescreen TV).
+	# "16_9_always" writes aspect "16:9" and policy "panscan" (lib/driver/avswitch.cpp); on these HiSilicon drivers
+	# "panscan" shows 4:3 broadcasts with black side bars, undistorted (driver inverts names: panscan actually does
+	# pillarbox), and "letterbox" would crop them top and bottom. "16_9" would write aspect "any", untested on HiSilicon. A user-saved choice
+	# remains (4:3 Letterbox, the former default, was not saved, so it does not exist in settings).
 	config.av.aspectratio = ConfigSelection(choices={
 			"4_3_letterbox": _("4:3 Letterbox"),
 			"4_3_panscan": _("4:3 PanScan"), 
@@ -392,10 +455,10 @@ def InitAVSwitch():
 	# HD drivers list their modes; writing "pal" there at every start would force 576i50 (Video setup handles them)
 	if not os_path.exists("/proc/stb/video/videomode_choices"):
 		config.av.tvsystem.addNotifier(setSystem)
-	# randurile din Setari A/V care nu pot schimba nimic pe acest receptor se ascund (data/setup.xml, requires=):
-	# „TV System” cand driverul isi listeaza modurile (notificatorul de mai sus nu se pune), „Color Format” fara
-	# /proc/stb/avs/0/colorformat (lib/driver/avswitch.cpp scrie numai acolo; pe u57 lipseste tot /proc/stb/avs).
-	# WSS ramane: /proc/stb/denc/0/wss exista pentru iesirea analogica (CVBS).
+	# rows in A/V Settings that cannot change anything on this receiver are hidden (data/setup.xml, requires=):
+	# "TV System" when the driver lists its modes (the above notifier is not set), "Color Format" without
+	# /proc/stb/avs/0/colorformat (lib/driver/avswitch.cpp writes only there; on u57 all /proc/stb/avs is missing).
+	# WSS remains: /proc/stb/denc/0/wss exists for analog output (CVBS).
 	SystemInfo["HdsSistemTv"] = not os_path.exists("/proc/stb/video/videomode_choices")
 	SystemInfo["HdsFormatCuloareAnalog"] = os_path.exists("/proc/stb/avs/0/colorformat")
 	config.av.wss.addNotifier(setWSS)
@@ -403,7 +466,7 @@ def InitAVSwitch():
 	iAVSwitch.setInput("ENCODER") # init on startup
 	SystemInfo["ScartSwitch"] = eAVSwitch.getInstance().haveScartSwitch()
 
-	# sunetul (vezi comentariul de la inceputul fisierului); cheile SystemInfo exista mereu, True sau False
+	# audio (see comment at the beginning of the file); SystemInfo keys always exist, True or False
 	root = audioRoot()
 	meson = _mesonAudio()
 	SystemInfo["HdsSunetMeson"] = meson is not None
@@ -412,8 +475,8 @@ def InitAVSwitch():
 	for name in ("ac3", "dts"):
 		AUDIO_CHOICES[name] = readAudioChoices(name, root)
 
-	# „Ieșirea sunetului” se face inaintea randurilor AC3 / DTS: notificatorii lor o citesc chiar la prima chemare
-	# (pe Automat nu scriu valoarea randului la pornire; o scrie HdsSunet.porneste, o singura data)
+	# "Sound output" occurs before AC3 / DTS rows: their notifiers read it at the very first call
+	# (on Auto, the row value is not written at boot; HdsSunet.porneste writes it once)
 	sunet = _hdsSunet()
 	if sunet is not None:
 		try:
@@ -427,14 +490,14 @@ def InitAVSwitch():
 	if can_downmix:
 		def setAC3Downmix(configElement):
 			if "ac3" in AUDIO_WRITTEN_BY_KEY:
-				return      # tasta AUDIO tinuta a scris deja valoarea (toggleAC3Downmix)
+				return      # Held AUDIO key has already written the value (toggleAC3Downmix)
 			if _scrieDinRand("ac3", configElement):
 				writeAudioChoice("ac3", configElement.value and "downmix" or "passthrough")
 		config.av.downmix_ac3 = ConfigYesNo(default = True)
 		config.av.downmix_ac3.addNotifier(setAC3Downmix)
 
-	# DTS: pe receptor /proc/stb/audio/dts ramanea gol sub HDSatelit; televizorul de proba nu stie DTS, deci implicitul
-	# (downmix, stereo) e singurul cu sunet acolo
+	# DTS: on receiver /proc/stb/audio/dts remained empty under HDSatelit; the test TV does not support DTS, so the default
+	# (downmix, stereo) is the only one with sound there
 	can_downmix_dts = "downmix" in AUDIO_CHOICES["dts"]
 	SystemInfo["CanDownmixDTS"] = can_downmix_dts
 	if can_downmix_dts:
@@ -450,8 +513,8 @@ def InitAVSwitch():
 		except Exception as err:
 			print("[AVSwitch] iesirea sunetului: %s" % err)
 
-	# volumul si intarzierea sunetului (Components/HdsSetariSunet.py): pasul volumului, volumul pe canal, volumul egal
-	# (AVC) si intarzierea pe HDMI si pe optic, prin placa de sunet; dupa iesirea sunetului, ale carei schimbari le asculta
+	# Volume and sound delay (Components/HdsSetariSunet.py): volume step, per-channel volume, automatic volume
+	# control (AVC), and HDMI/optical delay via the sound card; after sound output, whose changes it listens to
 	try:
 		from Components import HdsSetariSunet
 		HdsSetariSunet.initConfig()
@@ -459,7 +522,7 @@ def InitAVSwitch():
 	except Exception as err:
 		print("[AVSwitch] volumul si intarzierea sunetului: %s" % err)
 
-	# intarzierile generale se scriu din C++ (lib/dvb/decoder.cpp, setHwAC3Delay / setHwPCMDelay) la pornirea canalului
+	# General delays are written from C++ (lib/dvb/decoder.cpp, setHwAC3Delay / setHwPCMDelay) at channel boot
 	SystemInfo["CanAC3Delay"] = os_path.exists(os.path.join(root, "audio_delay_bitstream"))
 	SystemInfo["CanPCMDelay"] = os_path.exists(os.path.join(root, "audio_delay_pcm"))
 
@@ -477,10 +540,10 @@ def InitAVSwitch():
 		config.av.osd_alpha = ConfigSlider(default=255, limits=(0,255))
 		config.av.osd_alpha.addNotifier(setAlpha)
 
-	# HDSatelit: config.av.scaler_sharpness era deja scris mai jos, complet functional
-	# (verificat REAL pe receptorul fizic: /proc/stb/vmpeg/0/pep_scaler_sharpness exista pe u57), dar
-	# nu avea niciun "requires" in SystemInfo, deci setup.xml nu putea sa-l arate userului -- cod mort,
-	# Reparat aici, la sursa flag-ului.
+	# HDSatelit: config.av.scaler_sharpness was already written below, fully functional
+	# (REAL verified on physical receiver: /proc/stb/vmpeg/0/pep_scaler_sharpness exists on u57),
+	# but had no "requires" in SystemInfo, so setup.xml could not show it to the user -- dead code,
+	# Repaired here, at the flag source.
 	SystemInfo["CanScalerSharpness"] = os_path.exists("/proc/stb/vmpeg/0/pep_scaler_sharpness")
 	if os_path.exists("/proc/stb/vmpeg/0/pep_scaler_sharpness"):
 		def setScaler_sharpness(config):
@@ -497,6 +560,6 @@ def InitAVSwitch():
 	else:
 		config.av.scaler_sharpness = NoSave(ConfigNothing())
 
-# numele cerut de pluginuri
+# Name required by plugins
 iAVSwitch = AVSwitch()
 avSwitch = iAVSwitch

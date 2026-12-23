@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Panoul ghidului si litera cautarii, create numai cand XML-ul temei le cere."""
+"""Guide panel and search letter, created only when the theme XML requests them."""
 import time
 from enigma import eEPGCache, eListboxPythonMultiContent, eTimer, gFont, RT_HALIGN_LEFT, RT_VALIGN_CENTER
 from Components.MenuList import MenuList

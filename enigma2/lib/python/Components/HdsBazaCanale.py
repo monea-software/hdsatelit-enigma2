@@ -1,87 +1,93 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Baza unica a valorilor tehnice pe canal si pe transponder (/etc/enigma2/hds_baza_canale.jsonl).
+"""Unique base of technical values per channel and transponder (/etc/enigma2/hds_baza_canale.jsonl).
 
-Modul curat: nu importa nimic din enigma, deci se probeaza in intregime pe PC. Ceasul, sistemul de fisiere, contorul
-zilei, pornirea firului de scriere si jurnalul se primesc din afara (valori implicite pentru receptor).
+Clean mode: imports nothing from enigma, so it is tested entirely on PC. Clock, file system, day counter,
+write thread start, and log are received from outside (default values for receiver).
 
-FORMATUL (JSON pe randuri, numai ASCII, ensure_ascii):
-  rand 1   antetul: {"fel":"hds-baza-canale","v":1,"scris":<s>,"imagine":"..","canale":N,"transpondere":M,
-           "migrat":{fisier:[mtime,marime]},"pornire_md5":".."} (si, dupa unirea bazei de pornire,
-           "pornire_stb_md5", "pornire_versiune": vezi CHEI_ANTET_PORNIRE)
-  randuri  {"k":<cheie canal>,"vf":{grupa:[data,sursa(,fel)]},<grupe>} si {"tp":<cheie transponder>,...}
-  ultimul  {"sfarsit":N}, N = numarul randurilor de date; fara el, sau cu alt N, fisierul e taiat.
-  In memorie randurile stau ca text (dict cheie -> text) si se desfac numai la cerere; `cauta` intoarce o copie.
+FORMAT (JSON per line, ASCII only, ensure_ascii): line
+  1 header: {"type":"hds-baza-canale","v":1,"written":<s>,"image":"..","channels":N,"transponders":M,
+           "migrated":{file:[mtime,size]},"pornire_md5":".."} (and, after merging the boot base,
+           "pornire_stb_md5", "pornire_versiune": see CHEI_ANTET_PORNIRE)
+  lines {"k":<channel key>,"vf":{group:[date,source(,type)]},<groups>} and {"tp":<transponder key>,...}
+  last {"end":N}, N = number of data lines; without it, or with a different N, the file is truncated.
+  In memory, lines stay as text (dict key -> text) and are unpacked only on request; `cauta` returns a copy.
 
-CHEI: canal = HdsIndexCanale.cheie_din_ref ("sid:ns:tsid:onid" hex fara zerouri in fata, sau cheia de flux);
-transponder = "ns:tsid:onid" (hex, fara zerouri); cheia de rezerva "onid:tsid:sid@poz", poz = ns >> 16
-(C = cablu 0xFFFF, T = terestru 0xEEEE), folosita numai la cerere (cauta(..., rezerva=True)) si numai cu un singur
-alt rand candidat, care se uneste pe loc sub cheia noua. Cheile listei de canale de acum nu se mai calculeaza la fiecare
-cautare: indexul cautarii le da o data (tabel_chei, tine_minte_chei).
+KEYS: channel = HdsIndexCanale.cheie_din_ref ("sid:ns:tsid:onid" hex without leading zeros, or stream key);
+transponder = "ns:tsid:onid" (hex, without leading zeros); backup key "onid:tsid:sid@pos", pos = ns >> 16
+(C = cable 0xFFFF, T = terrestrial 0xEEEE), used only on demand (cauta(..., rezerva=True)) and only with a single
+other candidate line, which merges on the spot under the new key. Current channel list keys are no longer calculated at each
+search: search index gives them once (tabel_chei, tine_minte_chei).
 
-GRUPE PE CANAL (pozitii; -1 sau "" = nu se stie):
-  sv  [furnizor, tip serviciu, nume]
-  pmt [PID PMT, PCR, video, stream_type video, teletext, AIT]; AIT 0 = PMT citit, fara AIT HbbTV
-  ca  [0 FTA / 1 criptat, [[CAID, PID ECM], ...]]
-  pi  campurile a [[limbi, fel, descriere audio 0/1, PID]], d [[limba, surzi 0/1, PID]],
-      x [[limba, pagina, surzi 0/1]], tt 0/1 (o cheie lipsa = nu se stie, o lista goala = stiut: nimic)
-  hb  HbbTV 0/1
-  ap  AIT-ul HbbTV citit (Components/HdsHbbtv.grupa_ap): [aplicatii de pornit, autostart 0/1, transportul aplicatiei
-      de la ROSU "h" / "c" / "hc", versiunea AIT, adresa de baza fara parametri, numele, lista]; [0, 0, "", -1, "", ""]
-      = PMT fara AIT HbbTV. lista (pozitia 6, numai cand AIT-ul are aplicatii de pornit; fara ea = scrisa de un modul
-      fara lista) = [[cod 1 AUTOSTART / 2 PRESENT, organisation_id, application_id, transport "h" / "c" / "hc",
-      adresa completa de pornire (cu parametrii; "" fara HTTP), lungimea adresei cand e taiata la MAX_AP_URL
-      (0 = intreaga), numele], ...], cea de la ROSU intai, cel mult MAX_AP_LISTA; mai putine elemente decat ap[0] =
-      lista taiata (la numar, la marime sau de rand_canal). Dintr-o bucata: la unire nu ia campuri din cealalta valoare
-      (doua versiuni ale AIT-ului nu se amesteca). Un rand cu ap, citit de un modul fara ap, o pastreaza neatinsa (cheie
-      necunoscuta); un modul cu ap dar fara lista o scoate cand schimba randul.
-  vd  [latime, inaltime, progresiv 1/0, cadre in miimi, gama 0-3, aspect "16:9"/"4:3", codec mpeg2/h264/h265/alt]
-  br  [total, video, audio] kbit/s
-  pc  [profil, format pixeli, esantionare culoare, gama culoare, GOP mediu, codec audio, esantionare audio,
-      canale audio, format audio, [pachete stricate, pachete], durata masurarii s]
-  sg  [nivel %, calitate %, SNR zecimi dB, BER, tuner]; nu murdareste niciodata baza (ultima valoare sta in memorie si
-      pleaca pe disc cu o scriere care are loc oricum) si nu iese niciodata in exportul CSV sau in baza de pornire.
-GRUPE PE TRANSPONDER: pr (f kHz, pol, sr kSym/s, poz; data in "vf"), dc (sis, fec, mod, ro, pil, inv, bw, crh, crl,
-  gi, tm, hi, retea, nsv; data in "vfo" cand vin de la operator, altfel declarate cu data din "vf"), ms (mis, plsm,
+GROUPS PER CHANNEL (positions; -1 or "" = unknown):
+  sv [provider, service type, name]
+  pmt [PMT PID, PCR, video, stream_type video, teletext, AIT]; AIT 0 = PMT read, without AIT HbbTV
+  as [0 FTA / 1 encrypted, [[CAID, ECM PID], ...]]
+  pi fields a [[languages, type, audio description 0/1, PID]], d [[language, deaf 0/1,
+      PID]], x [[language, page, deaf 0/1]], tt 0/1 (a missing key = unknown, an empty list = known:
+  nothing) hb
+  HbbTV 0/1 ap AIT HbbTV read (Components/HdsHbbtv.grupa_ap): [apps to start, autostart 0/1, app transport from RED
+      "h" / "c" / "hc", AIT version, base address without parameters, name, list]; [0, 0, "", -1, "", ""] = PMT without
+      AIT HbbTV. list (position 6, only when AIT has apps to start; without it = written by a module without list) =
+      [[code 1 AUTOSTART / 2 PRESENT, organisation_id, application_id, transport "h" / "c" / "hc", full start
+      address (with parameters; "" without HTTP), address length when truncated at MAX_AP_URL (0 = full),
+      name], ...], the one from RED first, at most MAX_AP_LISTA; fewer elements than ap[0] = truncated list (by
+      number, by size or by rand_canal). In one piece: when merging, it does not take fields from the other value (two
+      versions of the AIT do not mix). A line with ap, read by a module without ap, keeps it untouched (unknown key);
+      a module with ap but without list removes it when changing the line.
+  vd [width, height, progressive 1/0, frames in thousandths, gamut 0-3, aspect "16:9"/"4:3", codec mpeg2/h264/h265/other]
+  br [total, video, audio] kbit/s
+  pc [profile, pixel format, color sampling, color gamut, average GOP, audio codec, audio sampling, audio
+      channels, audio format, [corrupt packets, packets], measurement duration s]
+  sg [level %, quality %, SNR tenths of dB, BER, tuner]; never dirties the database (last value stays in memory and
+      goes to disk with a write that happens anyway) and never appears in CSV export or boot database. TRANSPONDER
+GROUPS: pr (f kHz, pol, sr kSym/s, pos; data in "vf"), dc (sis, fec, mod, ro, pil, inv, bw, crh, crl, gi, tm,
+  hi, network, nsv; data in "vfo" when from operator, otherwise declared with data from "vf"), ms (mis, plsm,
   plsc, plp, t2mi; data in "vfj").
 
-SURSE si ordinea la unire (uneste_grupa, o singura functie):
-  intai felul: o valoare a receptorului (fel 0, 1, 3) bate mereu una din baza de pornire (fel 2), oricare ar fi data
-  sau sursa, si ii ia locul la prima vizionare (fara a doua vizionare in vd); intre doua valori de acelasi fel:
-  verificat cu data (v, p, j, m): cea mai noua data castiga; la data egala, cea exacta bate cea aproximativa (fel 1);
-  > verificat fara data (c, sau o data in afara ferestrei) > declarat de operator (o) > declarat (l) > nu se stie.
-  La egalitate deplina, sau cand o data lipseste, castiga valoarea locala. Un camp necunoscut al grupei castigatoare
-  se ia din cealalta (in vd numai la aceeasi inaltime): o valoare stiuta nu se inlocuieste cu "nu se stie". O data in afara [01.01.2026, acum + 1 zi]
-  e necunoscuta. fel: 0 normal, 1 data aproximativa, 2 baza de pornire, 3 import.
+SOURCES and merge order (uneste_grupa, single function):
+  type first: a receiver value (type 0, 1, 3) always beats one from the boot database (type 2), regardless of
+  date or source, and takes its place on first view (without second view in vd); between two values of the
+  same type: verified with date (v, p, j, m): newest date wins; if dates are equal, exact beats approximate (type
+  1); > verified without date (c, or date outside window) > operator declared (o) > declared (l) > unknown. In
+  case of a full tie, or when a date is missing, the local value wins. An unknown field of the winning group is
+  taken from the other (in vd only at the same height): a known value is not replaced by "unknown". A date outside [01.01.2026, now + 1 day]
+  is unknown. type: 0 normal, 1 approximate date, 2 boot database, 3 import.
 
-SCRIEREA (un singur drum): instantaneul (lista de referinte la randuri) se ia pe firul apelantului; firul de scriere,
-sub un lacat, scrie .nou.<nr> (writelines, flush, fsync), face .bak prin os.link(viu, .bak.nou) + os.replace (numai
-daca viul exista si a fost citit curat sau scris de noi; o eroare aici nu opreste scrierea), apoi os.replace pe viu si
-fsync pe dosar. Nu face makedirs. "Murdar" = versiune != versiune_scrisa; versiunea scrisa e cea a instantaneului.
-Stari: scrie, numai-citire (citire nereusita sau cazuta cu o exceptie, fisier stricat nepus deoparte, v mai mare,
-peste 16 MiB, dosar lipsa), oprit (nicio scriere pana la repornirea interfetei; nicio alta stare nu o inlocuieste),
-amanat (3 erori la rand; iese la standby). Un fisier stricat se pune deoparte ca .stricat-AAAALLZZ printr-o legatura
-tare: fisierul viu ramane pe loc pana il inlocuieste prima scriere.
-Pe disc: prag = max(300 s, marime * 86400 / 50 MiB) si cel mult 50 MiB pe zi (contorul zilei in /var/run); standby,
-oprire, copie, actualizare si uitare nu asteapta pragul, dar se numara (uitarea cel mult o data la
-MARGINE_UITARE_S). Continut egal nu murdareste baza (confirmarea
-sta in memorie, cu felul datei ei, si intra in "vf" la urmatoarea scriere); o grupa verificata mai veche de 7 zile se
-reimprospateaza. Latimea, cadrele pe secunda, aspectul, gama si progresivul vii diferite de baza se scriu dupa 2
-vizionari la rand cu aceleasi valori (o valoare cu data aproximativa, din migrare, nu asteapta). In vd, o valoare cu
-alta inaltime nu ia campurile necunoscute din cealalta (ar amesteca doua imagini).
-LIMITE: scrierea tine fisierul sub 10 MiB (pleaca randul cu cea mai veche data a celei mai noi grupe) si randul sub
-4 KiB (taie pc, apoi pistele peste 16, apoi textele peste 12, apoi lista aplicatiilor din ap); citirea primeste
-16 MiB si randuri de 8 KiB (un rand mai lung nu se desface: se sare, se pastreaza neatins la scriere, iar valorile noi
-pentru el nu se scriu).
-Datele din fisier sau din afara nu arunca exceptii: JSON rau sau prea adanc, NaN, Infinity, forme neasteptate.
-MIGRAREA (Migrare, pe bucati; migreaza, dintr-o bucata): fisierele de dinainte (hds_piste_canale.json,
-hds_masuratori_canale.json, hds_acces_canale.json) se unesc in baza pe grupe, cu data lor sau, fara ea, cu data
-fisierului (aproximativa); raman pe loc, neatinse, iar antetul "migrat" tine [mtime, marime] al fiecaruia (unul schimbat
-de atunci se uneste din nou; o intrare fara data nu bate atunci o grupa aflata dupa migrarea de dinainte). Cu ceasul
-receptorului nepotrivit (inainte de 2026, sau cu peste o zi in urma fata de data fisierului) fisierul asteapta.
-PRIVIREA (Vedere): dictionarul numai de citit al adaptoarelor acelor cititori, desfacut la cerere (HdsPisteCanale,
-HdsIndexCanale, HdsAccesCanale), cu versiunea grupelor lui (versiune_grupe: o schimbare a accesului nu reface pistele
-indexului). Culegerea si ceasurile bazei: Components/HdsCulegereCanale.py.
+WRITES: the caller takes a snapshot. Under the writer lock the worker flushes and syncs .nou.<nr>, backs up
+a known-good live file (local hard link or an external copy when space is low), replaces the live file and
+syncs the directory. Backup errors do not prevent saving. The written version is the snapshot
+version. States: write, read-only (failed read or crashed with exception, corrupted file set aside, v larger, over
+16 MiB, folder missing), stopped (no write until UI restart; no other state replaces it), deferred (3 errors in a
+row; exits to standby). A corrupted file is set aside as .stricat-AAAALLZZ via a hard link: the live file remains in
+place until the first write replaces it. On disk: threshold = max(300
+s, size * 86400 / 50 MiB) and at most 50 MiB per day (day counter in /var/run); standby, shutdown, copy, update
+and forget do not wait for the threshold, but are counted (forget at most once per MARGINE_UITARE_S).
+CHANGES FILE (FLH2112A): every interface stop used to rewrite the whole 2.5 MB file for one or two
+changed channels, which was also most of the interface exit time. At threshold, standby and
+shutdown only the rows changed since the live file was written go to <file>.dif (whole and atomic, usually a few KB):
+header {"fel":..,"v":1,"dif":[written, channels, transponders] of the live file it belongs to,"antet":{header values}}, the
+changed rows, {"fara":"k"/"tp","cheie":..} for removed rows, {"sfarsit":N}. Reading puts it over the live file; a changes
+file of another live file (restored, older, rewritten) is ignored. The whole file is written, as before, when the
+changes pass DIF_MAX_CHEI rows or DIF_MAX_OCTETI, for a copy, an update or a forget, and after any repair; the
+changes file is then removed. Equal content does not dirty the base (confirmation stays in
+memory, with its date's kind, and enters "vf" on next write); a verified group older than 7 days is refreshed. Width,
+frames per second, aspect, gamma and progressive differing from base are written after 2 consecutive views
+with the same values (a value with approximate date, from migration, does not wait). In vd, a value with a different
+height does not take unknown fields from the other (would mix two images). LIMITS:
+writing keeps the file under 10 MiB (drops the row with the oldest date of the newest group) and the row under
+4 KiB (cuts pc, then tracks over 16, then texts over 12, then the app list from ap); reading receives
+16 MiB and rows of 8 KiB (a longer row is not split: it is skipped, kept untouched on write, and new values for it are
+not written). Data from
+file or outside does not throw exceptions: bad or too deep JSON, NaN, Infinity, unexpected forms. MIGRATION
+(Migration, in pieces; migrates, in one piece): previous files (hds_piste_canale.json, hds_masuratori_canale.json,
+hds_acces_canale.json) are merged into the base by groups, with their dates or, without them, with the file
+date (approximate); they remain in place, untouched, and the "migrated" header holds [mtime, size] of each (one changed
+since then is merged again; an entry without a date does not then beat a group found after the previous migration).
+With a mismatched receiver clock (before 2026, or more than one day behind the file date) the file waits.
+VIEWING (View): read-only dictionary of those readers' adapters, unfolded on demand (HdsPisteCanale,
+HdsIndexCanale, HdsAccesCanale), with its groups' version (versiune_grupe: an access change does not rebuild index
+tracks). Collection and base clocks: Components/HdsCulegereCanale.py.
 """
 
 from __future__ import absolute_import
@@ -94,23 +100,26 @@ import io
 import json
 import os
 import re
+import shutil
 import stat
+import tempfile
 import threading
 import time
 from types import MappingProxyType
 
 try:
 	from Components import HdsIndexCanale as _X
-except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+except ImportError:  # on PC, in tests, Components is actually the module folder.
 	import HdsIndexCanale as _X
 
 CALE = "/etc/enigma2/hds_baza_canale.jsonl"
+REZERVA_COPIE = 50 * 1024 * 1024
 CALE_CONTOR = "/var/run/hds-baza-canale.buget"
 FEL = "hds-baza-canale"
 VERSIUNE = 1
 
 MAX_SCRIS = 10 * 1024 * 1024
-# cand bugetul e depasit, se scoate pana la 90%, ca urmatoarele scrieri sa nu refaca socoteala pe toata baza
+# when budget is exceeded, removes down to 90%, so subsequent writes don't recalculate the whole database
 TINTA_SCOATERE = 0.9
 MAX_CITIT = 16 * 1024 * 1024
 RAND_SCRIS = 4 * 1024
@@ -129,6 +138,10 @@ MAX_AP_NUME = 32
 MAX_AP_LISTA = 16
 MAX_AP_URL = 500
 
+DIF = ".dif"
+DIF_MAX_CHEI = 1000
+DIF_MAX_OCTETI = 256 * 1024
+
 PRAG_MIN_S = 300
 BUGET_ZI = 50 * 1024 * 1024
 PROASPAT_S = 7 * 86400
@@ -138,19 +151,19 @@ ERORI_AMANARE = 3
 REINCERCARE_S = 600
 REINCERCARI_MAX = 3
 ASTEPTARE_FIR_S = 3.0
-# citirea dinainte pe fir (preincarca): incarca() o asteapta cel mult atat, apoi citeste pe loc, ca inainte
+# pre-read on thread (pre-load): incarca() waits at most this long, then reads on the spot, as before
 ASTEPTARE_CITIRE_S = 30.0
-# la citirea pe fir, dupa atatea randuri o pauza scurta: lacatul Python ramane si al firului interfetei
+# on thread read, after this many rows a short pause: Python lock remains for the interface thread too
 CEDEAZA_LA_RANDURI = 256
 CEDEAZA_S = 0.001
-# doua scrieri "uitare" la rand (de ex. din web, in bucla) nu rescriu tot fisierul mai des de atat
+# two "forget" writes in a row (e.g., from web, in a loop) do not rewrite the whole file more often than this
 MARGINE_UITARE_S = 10
-# o data in "vf" in afara acestui interval nu e o data (si nu trece prin time.localtime)
+# a date in "vf" outside this interval is not a date (and does not pass through time.localtime)
 _DATA_MAX_ABS = 2 ** 53
-# un rand cu mai multe paranteze nu e al modulului (vezi _loads)
+# a row with multiple parentheses is not the module's (see _loads)
 _PARANTEZE_MAX = 512
 
-# motivele unei scrieri
+# reasons for a write
 PRAG = "prag"
 STANDBY = "standby"
 OPRIRE = "oprire"
@@ -159,12 +172,12 @@ ACTUALIZARE = "actualizare"
 UITARE = "uitare"
 MOTIVE = (PRAG, STANDBY, OPRIRE, COPIE, ACTUALIZARE, UITARE)
 
-# starile scrierii
+# write states
 SCRIE = "scrie"
 NUMAI_CITIRE = "numai-citire"
 OPRIT = "oprit"
 AMANAT = "amanat"
-# motivele starii numai-citire
+# reasons for read-only state
 NECITIT = "necitit"
 DEGRADAT = "degradat"
 V_MAI_MARE = "v-mai-mare"
@@ -178,23 +191,23 @@ FEL_APROXIMATIV = 1
 FEL_PORNIRE = 2
 FEL_IMPORT = 3
 
-# antetul unirii bazei de pornire (Components/HdsBazaPornire.py): md5-ul fisierului din imagine si al celui luat de pe
-# stb, unite deja, si versiunea celei mai noi baze de pornire unite; se uita fara .bak bun (unirea se reface)
+# boot base merge header (Components/HdsBazaPornire.py): the md5 of the file from the image and the one taken from the stb,
+# already merged, and the version of the newest merged boot base; looks without a good .bak (merge is redone)
 CHEI_ANTET_PORNIRE = ("pornire_md5", "pornire_stb_md5", "pornire_versiune")
 GRUPE_CANAL = ("sv", "pmt", "ca", "pi", "hb", "ap", "vd", "br", "pc", "sg")
 GRUPE_TP = ("pr", "dc", "ms")
 CAMPURI_PI = ("a", "d", "x", "tt")
-# ordinea cheilor intr-un rand de canal; alte chei (de la o versiune mai noua) se pastreaza dupa ele
+# key order in a channel row; other keys (from a newer version) are kept after them
 _ORDINE_CANAL = ("k", "vf", "sv", "pmt", "ca", "a", "d", "x", "tt", "hb", "ap", "vd", "br", "pc", "sg")
-# in vd: latimea (1440 sau 1920 la aceeasi inaltime), progresivul, cadrele pe secunda, gama si aspectul se schimba de
-# la o emisiune la alta; inaltimea si codecul nu
+# in vd: width (1440 or 1920 at the same height), progressive, frames per second, gamut, and aspect change from one
+# broadcast to another; height and codec do not
 VD_VOLATILE = (0, 2, 3, 4, 5)
 
 _NECUNOSCUTE = (-1, "", None)
 
 
 def _(text):
-	"""Traducerea imaginii (builtins._); pe PC, in teste, textul asa cum e."""
+	"""Image translation (builtins._); on PC, in tests, text as is."""
 	try:
 		import builtins
 		f = builtins.__dict__.get("_")
@@ -210,11 +223,11 @@ def _jurnal_implicit(text):
 
 
 def _loads(text):
-	"""json.loads pe date din fisier sau din afara: None pentru un text care nu se desface si pentru unul cu peste
-	_PARANTEZE_MAX paranteze. Pragul la care json.loads arunca RecursionError depinde de versiunea Python (~3000 de
-	niveluri pe 3.12, ~4000 pe 3.14), iar o structura adanca desfacuta ar ajunge la functiile recursive (_stiut) si la
-	apelanti; un rand scris de modul are cel mult ~200 de paranteze, deci numaratoarea da acelasi raspuns pe orice
-	versiune, fara desfacere."""
+	"""json.loads on data from file or outside: None for text that doesn't unpack and for one with over _PARANTEZE_MAX
+	parentheses. The threshold at which json.loads throws RecursionError depends on the Python version (~3000
+	levels on 3.12, ~4000 on 3.14), and a deep unpacked structure would reach recursive functions (_stiut) and callers;
+	a row written by the module has at most ~200 parentheses, so the count gives the same answer on any
+	version, without unpacking."""
 	if text.count("[") + text.count("{") > _PARANTEZE_MAX:
 		return None
 	try:
@@ -223,10 +236,10 @@ def _loads(text):
 		return None
 
 
-# ---------------------------------------------------------------- date si ceas
+# ---------------------------------------------------------------- date and clock
 
 def data_valida(t, acum):
-	"""O data e stiuta numai in [01.01.2026, acum + 1 zi]; altfel (ceas nereglat) e necunoscuta."""
+	"""A date is known only in [01.01.2026, now + 1 day]; otherwise (clock not set) it is unknown."""
 	if isinstance(t, bool) or not isinstance(t, (int, float)):
 		return False
 	return DATA_MIN <= t <= acum + ZI_S
@@ -241,7 +254,7 @@ def _zi(t):
 
 
 def _luna(t):
-	"""Prima zi a lunii (UTC), pentru baza de pornire."""
+	"""First day of the month (UTC), for the boot database."""
 	g = time.gmtime(t)
 	return calendar.timegm((g.tm_year, g.tm_mon, 1, 0, 0, 0))
 
@@ -252,14 +265,14 @@ _RE_DVB = re.compile(r"^[0-9a-fA-F]{1,8}(:[0-9a-fA-F]{1,8}){3}$")
 _RE_TP = re.compile(r"^[0-9a-fA-F]{1,8}(:[0-9a-fA-F]{1,8}){2}$")
 _RE_CHEIE_RAND = re.compile(r'^\{"(k|tp)":"([^"\\]{1,400})"[,}]')
 _RE_COD = re.compile(r"^[A-Za-z0-9/.+-]{1,12}$")
-# obiectul "vf" al unui rand-text (listele din el nu au acolade)
+# "vf" object of a text-row (lists inside it have no braces)
 _RE_OBIECT_VF = re.compile(r'"vf":\{([^{}]*)\}')
 
 
-# cheile listei de canale de acum, deja calculate: {cheie sau referinta: cheie(...)}. Il face tabel_chei pe firul care
-# face indexul cautarii (HdsIndexCanale.construieste) si il pune tine_minte_chei pe firul enigma2, la inceputul trecerii
-# indexului peste baza (Index.aplica_treptat cheama cheie() de doua ori pe fiecare canal: masuratorile si pistele). Un
-# index nou isi pune tabelul lui; ce nu e in tabel se calculeaza ca inainte, fara sa fie tinut minte.
+# current channel list keys, already calculated: {key or reference: key(...)}. Created by tabel_chei on the thread building
+# the search index (HdsIndexCanale.construieste) and set by tine_minte_chei on the enigma2 thread, at the start of the
+# index pass over the database (Index.aplica_treptat calls key() twice per channel: measurements and tracks). A new index
+# sets its own table; what is not in the table is calculated as before, without being remembered.
 _CHEI = {}
 _HEX_CANONIC = r"(?:0|[1-9a-f][0-9a-f]{0,7})"
 _RE_CANONICA_DVB = re.compile(r"(?:0|[1-9a-f][0-9a-f]{0,7})(?::(?:0|[1-9a-f][0-9a-f]{0,7})){3}\Z")
@@ -276,7 +289,7 @@ def _cheie_canonica(k):
 
 
 def cheie(ref_sau_cheie):
-	"""Referinta de serviciu sau cheie -> cheia canalului (forma lui cheie_din_ref) sau None."""
+	"""Service reference or key -> channel key (its cheie_din_ref form) or None."""
 	if ref_sau_cheie.__class__ is str:
 		k = _CHEI.get(ref_sau_cheie)
 		if k is not None:
@@ -285,9 +298,9 @@ def cheie(ref_sau_cheie):
 
 
 def tabel_chei(chei):
-	"""Tabelul lui cheie() pentru cheile date (cheile canalelor unui index): {k: cheie(k)}, numai pentru raspunsurile
-	care nu sunt None. Raspunsul egal cu k se tine ca k insusi, deci tabelul nu face siruri noi. Nu atinge nimic comun:
-	se poate chema de pe un fir."""
+	"""key() table for given keys (keys of an index's channels): {k: key(k)}, only for responses that are not None.
+	Response equal to k is kept as k itself, so the table does not create new strings. Does not touch anything shared:
+	can be called from a thread."""
 	tabel = {}
 	for k in chei:
 		if k.__class__ is not str or k in tabel:
@@ -299,14 +312,14 @@ def tabel_chei(chei):
 
 
 def tine_minte_chei(tabel):
-	"""Pune tabelul (tabel_chei) in folosinta pentru cheie(), in locul celui de dinainte; None sau altceva = niciunul.
-	O singura atribuire, pe firul enigma2."""
+	"""Sets the table (tabel_chei) for use by key(), replacing the previous one; None or other = none. A single
+	assignment, on the enigma2 thread."""
 	global _CHEI
 	_CHEI = tabel if isinstance(tabel, dict) else {}
 
 
 def _cheie_calculata(ref_sau_cheie):
-	"""cheie(), calculata de fiecare data."""
+	"""key(), calculated every time."""
 	if not isinstance(ref_sau_cheie, str) or not ref_sau_cheie:
 		return None
 	s = ref_sau_cheie.strip()
@@ -322,7 +335,7 @@ def _cheie_calculata(ref_sau_cheie):
 
 
 def cheie_tp(text):
-	"""Cheia transponderului din "ns:tsid:onid" (si forma lamedb "%08x:%04x:%04x") -> "%x:%x:%x" sau None."""
+	"""Transponder key from "ns:tsid:onid" (and lamedb form "%08x:%04x:%04x") -> "%x:%x:%x" or None."""
 	if not isinstance(text, str) or not _RE_TP.match(text.strip()):
 		return None
 	p = [int(x, 16) for x in text.strip().split(":")]
@@ -330,7 +343,7 @@ def cheie_tp(text):
 
 
 def cheie_tp_din_cheie(k):
-	"""Transponderul unui canal DVB, din propria cheie ("sid:ns:tsid:onid" -> "ns:tsid:onid"); fluxuri: None."""
+	"""Transponder of a DVB channel, from its own key ("sid:ns:tsid:onid" -> "ns:tsid:onid"); streams: None."""
 	if not isinstance(k, str) or k.count(":") != 3:
 		return None
 	p = k.split(":")
@@ -338,7 +351,7 @@ def cheie_tp_din_cheie(k):
 
 
 def poz_din_ns(ns):
-	"""Pozitia orbitala din namespace (ns >> 16): intreg x10 (est +, vest -), "C" cablu, "T" terestru."""
+	"""Orbital position from namespace (ns >> 16): integer x10 (east +, west -), "C" cable, "T" terrestrial."""
 	sus = (ns >> 16) & 0xFFFF
 	if sus == 0xFFFF:
 		return "C"
@@ -348,7 +361,7 @@ def poz_din_ns(ns):
 
 
 def cheie_rezerva(k):
-	"""Cheia de rezerva "onid:tsid:sid@poz" a unui canal DVB (fara bitii de frecventa din namespace), sau None."""
+	"""Backup key "onid:tsid:sid@pos" of a DVB channel (without frequency bits from namespace), or None."""
 	if not isinstance(k, str) or k.count(":") != 3 or not _RE_DVB.match(k):
 		return None
 	sid, ns, tsid, onid = [int(x, 16) for x in k.split(":")]
@@ -356,9 +369,9 @@ def cheie_rezerva(k):
 
 
 def _harta_rezerva_adauga(harta, x):
-	"""Harta cheilor de rezerva: cheie de rezerva -> cheia canalului (text) sau, pentru mai multe canale, un tuplu de
-	chei (toate, fara dubluri). Depinde numai de multimea cheilor: _candidat_rezerva le filtreaza dupa randurile de acum si
-	cere exact una, deci ordinea din tuplu nu conteaza."""
+	"""Backup key map: backup key -> channel key (text) or, for multiple channels, a tuple of keys (all, no
+	duplicates). Depends only on the set of keys: _candidat_rezerva filters them by current rows and requests exactly
+	one, so the order in the tuple does not matter."""
 	r = cheie_rezerva(x)
 	if r is None:
 		return
@@ -373,8 +386,8 @@ def _harta_rezerva_adauga(harta, x):
 
 
 def harta_rezerva_din(chei, cedeaza=False):
-	"""Harta cheilor de rezerva pentru cheile date (aceeasi ca BazaCanale._harta_rezerva pe aceleasi chei). Nu atinge
-	nimic comun: se poate chema de pe un fir; cedeaza=True: o pauza de CEDEAZA_S la CEDEAZA_LA_RANDURI chei."""
+	"""Backup key map for given keys (same as BazaCanale._harta_rezerva on the same keys). Does not touch anything
+	shared: can be called from a thread; yield=True: a pause of CEDEAZA_S at CEDEAZA_LA_RANDURI keys."""
 	harta = {}
 	n = 0
 	for x in chei:
@@ -386,14 +399,14 @@ def harta_rezerva_din(chei, cedeaza=False):
 
 
 def cheie_din_cheie_limbi(k):
-	"""Cheia fisierelor de alegeri ale pistelor ("sid:tsid:onid:ns") -> cheia bazei ("sid:ns:tsid:onid")."""
+	"""Key for track selection files ("sid:tsid:onid:ns") -> database key ("sid:ns:tsid:onid")."""
 	if not isinstance(k, str) or not _RE_DVB.match(k.strip()):
 		return None
 	sid, tsid, onid, ns = [int(x, 16) for x in k.strip().split(":")]
 	return "%x:%x:%x:%x" % (sid, ns, tsid, onid)
 
 
-# ---------------------------------------------------------------- curatarea valorilor (strict, ca pentru date din afara)
+# ---------------------------------------------------------------- cleaning values (strict, as for external data)
 
 def _intreg(v, mn, mx):
 	if isinstance(v, bool) or not isinstance(v, int):
@@ -460,12 +473,12 @@ def _codec(v):
 
 
 def _inaltime(v):
-	# 0 (canal criptat nedecodat) = nu se stie
+	# 0 (undecoded encrypted channel) = unknown
 	h = _intreg(v, 0, 16384)
 	return h if h > 0 else -1
 
 
-# fiecare pozitie: functia care o curata
+# each position: the function that cleans it
 _POZITII = {
 	"sv": (lambda v: _text(v, MAX_TEXT_LUNG), lambda v: _intreg(v, 0, 255), lambda v: _text(v, MAX_TEXT_LUNG)),
 	"pmt": (_pid, _pid, _pid, lambda v: _intreg(v, 0, 255), _pid, _pid),
@@ -486,7 +499,7 @@ _TP_CAMPURI = {
 }
 _TP_VF = {"pr": "vf", "dc": "vfo", "ms": "vfj"}
 _SURSE_TP = {"pr": ("l", "v", "j", "m"), "dc": ("l", "o"), "ms": ("j", "m", "v", "p")}
-# campurile DVB-T si cele de operator se scriu numai cand se stiu
+# DVB-T and operator fields are written only when known
 _TP_OPTIONALE = ("bw", "crh", "crl", "gi", "tm", "hi", "retea", "nsv")
 
 
@@ -523,7 +536,7 @@ def _pozitional(grupa, v):
 
 
 def _piste(v):
-	"""Grupa pi: dict cu a, d, x, tt; o cheie lipsa = nu se stie."""
+	"""pi group: dict with a, d, x, tt; a missing key = unknown."""
 	if not isinstance(v, dict):
 		return None
 	rez = {}
@@ -569,8 +582,8 @@ def _ca(v):
 
 
 def _ap_aplicatie(e):
-	"""Un element al listei din ap: [cod, organisation_id, application_id, transport, adresa, lungime, nume], sau None.
-	O adresa mai lunga de MAX_AP_URL se taie si lungimea ei adevarata ramane scrisa (nu se taie pe tacute)."""
+	"""An element of the list in ap: [code, organisation_id, application_id, transport, address, length, name], or None. An
+	address longer than MAX_AP_URL is truncated and its true length remains written (not silently truncated)."""
 	if not isinstance(e, (list, tuple)) or not e:
 		return None
 	camp = lambda i: e[i] if i < len(e) else None  # noqa: E731
@@ -586,8 +599,8 @@ def _ap_aplicatie(e):
 
 
 def _ap(v):
-	"""Grupa ap: [aplicatii, autostart, transport, versiune AIT, adresa, nume(, lista)]; None fara numarul aplicatiilor.
-	Lista (pozitia 6) ramane numai cand vine ca lista: o valoare cu 6 pozitii iese tot cu 6."""
+	"""ap group: [apps, autostart, transport, AIT version, address, name(, list)]; None without number of apps. List
+	(position 6) remains only when it comes as a list: a value with 6 positions exits with 6."""
 	if not isinstance(v, (list, tuple)) or not v:
 		return None
 	n = _intreg(v[0], 0, MAX_AP_APLICATII)
@@ -602,7 +615,7 @@ def _ap(v):
 
 
 def curata_grupa(grupa, valoare):
-	"""Valoarea unei grupe de canal sau de transponder -> forma sigura, sau None daca nu spune nimic."""
+	"""Value of a channel or transponder group -> safe form, or None if it says nothing."""
 	if grupa in _POZITII:
 		return _pozitional(grupa, valoare)
 	if grupa == "pi":
@@ -639,11 +652,11 @@ def _necunoscut(grupa, v):
 
 
 def _completeaza(grupa, castig, pierd):
-	"""Campurile necunoscute ale valorii castigatoare, luate din cealalta (o valoare stiuta nu se pierde)."""
+	"""Unknown fields of the winning value, taken from the other (a known value is not lost)."""
 	if _necunoscut(grupa, pierd) or castig is None:
 		return castig
 	if grupa == "ap":
-		# un AIT citit intreg: campurile altei citiri (alta versiune) nu sunt ale lui
+		# a fully read AIT: fields of another read (another version) are not its own
 		return castig
 	if grupa == "pi":
 		rez = dict(castig)
@@ -664,7 +677,7 @@ def _completeaza(grupa, castig, pierd):
 	if isinstance(castig, list) and isinstance(pierd, list):
 		if grupa == "vd" and len(castig) > 1 and len(pierd) > 1 and _stiut(castig[1]) and _stiut(pierd[1]) and \
 				castig[1] != pierd[1]:
-			# alta inaltime = alta imagine: latimea, cadrele, aspectul si codecul celeilalte nu sunt ale acesteia
+			# different height = different image: width, frames, aspect, and codec of the other are not this one's
 			return castig
 		rez = list(castig)
 		for i, e in enumerate(rez):
@@ -674,17 +687,17 @@ def _completeaza(grupa, castig, pierd):
 	return castig
 
 
-# ---------------------------------------------------------------- unirea (ordinea surselor)
+# ---------------------------------------------------------------- merging (source order)
 
 def vf_tuplu(vf):
-	"""[data, sursa] sau [data, sursa, fel] -> (data, sursa, fel), sau None daca nu e valid."""
+	"""[date, source] or [date, source, type] -> (date, source, type), or None if invalid."""
 	if not isinstance(vf, (list, tuple)) or len(vf) < 2:
 		return None
 	d, s = vf[0], vf[1]
 	if isinstance(d, bool) or not isinstance(d, (int, float)) or not isinstance(s, str) or s not in SURSE:
 		return None
-	# NaN, Infinity (json le primeste) si numerele uriase: int() ar arunca sau time.localtime ar cadea mai tarziu;
-	# NaN nu trece nicio comparatie, Infinity trece de margine, deci aceeasi conditie le refuza pe toate
+	# NaN, Infinity (json accepts them) and huge numbers: int() would throw or time.localtime would crash later;
+	# NaN passes no comparison, Infinity passes the margin, so the same condition rejects them all
 	if not -_DATA_MAX_ABS <= d <= _DATA_MAX_ABS:
 		return None
 	fel = vf[2] if len(vf) > 2 else FEL_NORMAL
@@ -699,8 +712,8 @@ def _vf_lista(vf):
 
 
 def treapta(vf, acum):
-	"""(treapta, data stiuta sau None, exacta 1/0): 4 verificat cu data, 3 verificat fara data (c, sau data in afara
-	ferestrei), 2 declarat de operator (o), 1 declarat (l), 0 nu se stie."""
+	"""(step, known date or None, exact 1/0): 4 verified with date, 3 verified without date (c, or date outside
+	window), 2 operator declared (o), 1 declared (l), 0 unknown."""
 	vf = vf_tuplu(vf)
 	if not vf:
 		return (0, None, 0)
@@ -718,15 +731,15 @@ def treapta(vf, acum):
 
 
 def de_pornire(vf):
-	"""True daca valoarea vine din baza de pornire (fel 2: aflata pe alt receptor, venita cu imaginea sau de pe stb)."""
+	"""True if the value comes from the boot database (type 2: found on another receiver, came with the image or from the stb)."""
 	vf = vf_tuplu(vf)
 	return bool(vf) and vf[2] == FEL_PORNIRE
 
 
 def castiga_nou(vf_vechi, vf_nou, acum):
-	"""True daca valoarea noua bate valoarea locala, dupa ordinea surselor. Intai: o valoare a receptorului (orice fel
-	in afara de 2) bate mereu una din baza de pornire, in ambele sensuri; intre doua valori de pornire, ordinea
-	obisnuita (cea mai noua data castiga; la aceeasi luna, cea unita acum)."""
+	"""True if the new value beats the local value, following source order. First: a receiver value (any type
+	except 2) always beats one from the boot database, in both directions; between two boot values, the usual
+	order (newest date wins; at the same month, the one merged now)."""
 	pv, pn = de_pornire(vf_vechi), de_pornire(vf_nou)
 	if pv != pn:
 		return pv
@@ -739,15 +752,15 @@ def castiga_nou(vf_vechi, vf_nou, acum):
 	if dn != dv:
 		return dn > dv
 	if pv:
-		# doua baze de pornire din aceeasi luna: cea unita acum e cea mai noua (HdsBazaPornire.Unire le uneste in ordinea
-		# versiunilor si nu mai uneste una mai veche decat cea mai noua unita)
+		# two boot databases from the same month: the one merged now is the newest (HdsBazaPornire.Unire merges them in
+		# version order and does not merge one older than the newest merged)
 		return True
 	return en > ev
 
 
 def uneste_grupa(vechi, nou, acum=None, grupa=None):
-	"""Unirea unei grupe: vechi (local) si nou sunt (valoare, vf) sau None; intoarce (valoare, vf) castigatoare, cu
-	campurile necunoscute completate din cealalta. Folosita de actualizeaza, uneste, mutari si de apelanti (index)."""
+	"""Merging a group: old (local) and new are (value, vf) or None; returns winning (value, vf),
+	with unknown fields filled from the other. Used by update, merge, moves, and callers (index)."""
 	if acum is None:
 		acum = time.time()
 	vv = vechi[0] if vechi else None
@@ -761,10 +774,10 @@ def uneste_grupa(vechi, nou, acum=None, grupa=None):
 	return (_completeaza(grupa, vv, nv), vf_tuplu(vechi[1]))
 
 
-# ---------------------------------------------------------------- randurile (grupe <-> dict)
+# ---------------------------------------------------------------- rows (groups <-> dict)
 
 def valoare_grupa(rec, grupa):
-	"""Valoarea unei grupe dintr-un rand desfacut (canal sau transponder), sau None."""
+	"""Value of a group from an unpacked row (channel or transponder), or None."""
 	if not rec:
 		return None
 	if grupa == "pi":
@@ -780,7 +793,7 @@ def valoare_grupa(rec, grupa):
 
 
 def vf_grupa(rec, grupa):
-	"""(data, sursa, fel) al unei grupe dintr-un rand desfacut, sau None."""
+	"""(date, source, type) of a group from an unpacked row, or None."""
 	if not rec:
 		return None
 	if grupa in _TP_CAMPURI:
@@ -838,9 +851,9 @@ _CHEI_TP = frozenset(("tp", "vf", "vfo", "vfj") + tuple(_TP_CURATA))
 
 
 def curata_rand(rec, tp=False, straine=True):
-	"""Un rand desfacut cu fiecare grupa trecuta prin curata_grupa: o grupa ramane numai cu valoare si "vf" valide.
-	straine=True pastreaza neschimbate cheile necunoscute (si intrarile necunoscute din "vf"); straine=False le scoate.
-	Pe un rand scris de modul rezultatul e acelasi text (ordinea din "vf" se pastreaza), deci nu murdareste baza."""
+	"""An unpacked row with each group passed through curata_grupa: a group remains only with valid value and "vf".
+	foreign=True keeps unknown keys unchanged (and unknown entries in "vf"); foreign=False removes them. On a row written
+	by the module, the result is the same text (order in "vf" is preserved), so it does not dirty the database."""
 	if not isinstance(rec, dict):
 		return None
 	cheie_rand = "tp" if tp else "k"
@@ -889,9 +902,9 @@ def _ordonat_canal(rec):
 
 
 def rand_canal(rec, jurnal=None):
-	"""Randul-text al unui canal, sub RAND_SCRIS: taie intai pc, apoi pistele peste MAX_PISTE, apoi textele peste
-	MAX_TEXT, apoi CAID-urile peste MAX_CA_TAIAT; in ultima instanta scoate grupele cele mai mari. O cheie necunoscuta
-	care nu se poate scrie (prea adanca) pleaca, cu grupele curatate."""
+	"""Text-row of a channel, under RAND_SCRIS: truncates pc first, then tracks over MAX_PISTE, then texts
+	over MAX_TEXT, then CAIDs over MAX_CA_TAIAT; as a last resort, removes the largest groups. An unknown key
+	that cannot be written (too deep) leaves, with cleaned groups."""
 	try:
 		text = _json(_ordonat_canal(rec))
 	except (ValueError, TypeError, RecursionError):
@@ -928,7 +941,7 @@ def rand_canal(rec, jurnal=None):
 		text = _json(_ordonat_canal(r))
 	ap = r.get("ap")
 	if len(text) > RAND_SCRIS and isinstance(ap, list) and len(ap) > 6 and isinstance(ap[6], list) and ap[6]:
-		# lista aplicatiilor, de la coada (cea de la ROSU e prima), inaintea grupelor intregi: pozitiile 0-5 raman
+		# app list, from the tail (the one from RED is first), before full groups: positions 0-5 remain
 		while len(text) > RAND_SCRIS and ap[6]:
 			ap[6].pop()
 			text = _json(_ordonat_canal(r))
@@ -949,7 +962,7 @@ _ORDINE_TP = ("tp", "vf", "sis", "f", "pol", "sr", "fec", "mod", "ro", "pil", "i
 
 
 def rand_tp(rec):
-	"""Randul-text al unui transponder (o cheie necunoscuta care nu se poate scrie pleaca, ca la rand_canal)."""
+	"""Text-row of a transponder (an unknown key that cannot be written leaves, like in rand_canal)."""
 	ordine = _ORDINE_TP
 	rez = {}
 	for c in ordine:
@@ -968,8 +981,8 @@ _RE_VF = re.compile(r'\[(\d{9,10}),"[lcvpjmo]"')
 
 
 def data_max_text(text, acum):
-	"""Ca data_max, direct din randul-text (datele din "vf", "vfo", "vfj"), fara desfacere; -1 pentru un rand prea
-	lung."""
+	"""As data_max, directly from the text-row (data from "vf", "vfo", "vfj"), without unpacking; -1 for a row too
+	long."""
 	if len(text) > RAND_CITIT:
 		return -1
 	date = [int(x) for x in _RE_VF.findall(text)]
@@ -978,7 +991,7 @@ def data_max_text(text, acum):
 
 
 def data_max(rec, acum):
-	"""Data cea mai noua a grupelor unui rand (pentru ordinea de scoatere); 0 daca nu are nicio data stiuta."""
+	"""Newest date of a row's groups (for removal order); 0 if it has no known date."""
 	if not isinstance(rec, dict):
 		return 0
 	date = []
@@ -994,14 +1007,14 @@ def data_max(rec, acum):
 	return max(date) if date else 0
 
 
-# ---------------------------------------------------------------- transponderul din lamedb
+# ---------------------------------------------------------------- transponder from lamedb
 
 _POL = ("H", "V", "L", "R")
 _FEC_S = ("auto", "1/2", "2/3", "3/4", "5/6", "7/8", "8/9", "3/5", "4/5", "9/10")
 _MOD_S = ("auto", "QPSK", "8PSK", "QAM16", "16APSK", "32APSK")
 _RO_S = ("0.35", "0.25", "0.20", "auto")
 _PIL = ("off", "on", "auto")
-# Bandwidth_8MHz, _7MHz, _6MHz, _Auto (frontendparms.h); "auto" nu e o latime, deci -1 (nu se stie)
+# Bandwidth_8MHz, _7MHz, _6MHz, _Auto (frontendparms.h); "auto" is not a bandwidth, so -1 (unknown)
 _BW_T = (8000, 7000, 6000, -1)
 _FEC_T = ("1/2", "2/3", "3/4", "5/6", "7/8", "auto", "6/7", "8/9", "3/5", "4/5")
 _MOD_T = ("QPSK", "QAM16", "QAM64", "auto", "QAM256")
@@ -1022,9 +1035,9 @@ def _latime_banda(bw):
 
 
 def tp_din_lamedb(cheie_lamedb, linie):
-	"""Blocul unui transponder din lamedb (cheia "%08x:%04x:%04x" si randul "s ...", "t ..." sau "c ...", forma din
-	lib/dvb/db.cpp si forma cu campuri in plus, scrisa de alte imagini) -> (cheie_tp, valori), sau None. Valorile sunt declarate
-	(sursa "l"): f in kHz (la terestru Hz / 1000), sr in kSym/s, enumurile din frontendparms.h ca text."""
+	"""Block of a transponder from lamedb (key "%08x:%04x:%04x" and line "s ...", "t ..." or "c ...", form from
+	lib/dvb/db.cpp and form with extra fields, written by other images) -> (cheie_tp, values), or None. Values are declared
+	(source "l"): f in kHz (for terrestrial Hz / 1000), sr in kSym/s, enums from frontendparms.h as text."""
 	k = cheie_tp(cheie_lamedb or "")
 	if k is None or not isinstance(linie, str):
 		return None
@@ -1085,12 +1098,12 @@ def _csv_data(vf):
 	try:
 		return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(vf[0]))
 	except (ValueError, OverflowError, OSError):
-		# time_t de 32 de biti pe ARM, ani in afara lui localtime
+		# 32-bit time_t on ARM, years outside localtime
 		return ""
 
 
 def rand_csv(rec, tp=None):
-	"""Randul CSV al unui canal (coloanele COLOANE_CSV; gol = nu se stie). `tp` = randul transponderului, sau None."""
+	"""CSV line of a channel (columns COLOANE_CSV; empty = unknown). `tp` = transponder line, or None."""
 	r = rec or {}
 	tp = tp or {}
 
@@ -1135,10 +1148,10 @@ def rand_csv(rec, tp=None):
 	return [_csv_val(val[c]) for c in COLOANE_CSV]
 
 
-# ---------------------------------------------------------------- sistemul de fisiere, contorul zilei, firul
+# ---------------------------------------------------------------- file system, day counter, thread
 
 class SistemFisiere(object):
-	"""Operatiile pe fisiere ale bazei, intr-un singur loc (probele le inlocuiesc ca sa noteze ordinea)."""
+	"""Database file operations, in one place (probes replace them to note the order)."""
 
 	def deschide_citire(self, cale):
 		return open(cale, "rb")
@@ -1147,8 +1160,8 @@ class SistemFisiere(object):
 		return os.fstat(f.fileno()).st_size
 
 	def deschide_import(self, cale):
-		"""Un fisier venit din afara (stick, web): numai fisier obisnuit. O_NONBLOCK: un FIFO nu blocheaza deschiderea;
-		O_NOFOLLOW: o legatura simbolica nu se urmeaza. Altceva decat un fisier obisnuit = OSError(EINVAL)."""
+		"""A file from outside (stick, web): only regular file. O_NONBLOCK: a FIFO does not block opening; O_NOFOLLOW:
+		a symbolic link is not followed. Anything other than a regular file = OSError(EINVAL)."""
 		fl = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
 		fd = os.open(cale, fl)
 		try:
@@ -1189,7 +1202,7 @@ class SistemFisiere(object):
 		return os.listdir(dosar)
 
 	def fsync_dosar(self, dosar):
-		"""Numele nou ajunge pe flash abia cu fsync pe dosar; unde nu se poate (Windows), nimic."""
+		"""The new name reaches the flash only with fsync on the folder; where not possible (Windows), nothing."""
 		try:
 			fd = os.open(dosar or ".", os.O_RDONLY)
 		except (OSError, AttributeError):
@@ -1204,13 +1217,13 @@ class SistemFisiere(object):
 
 
 class ContorZi(object):
-	"""Scrierile bazei in ziua curenta: "AAAALLZZ scrieri octeti" intr-un fisier din RAM (trece peste repornirea
-	interfetei); fara fisier (cale None sau eroare), numai in memorie."""
+	"""Database writes in the current day: "YYYYMMDD byte writes" in a file in RAM (survives interface
+	restart); without file (path None or error), only in memory."""
 
 	def __init__(self, cale=CALE_CONTOR):
 		self.cale = cale
 		self._zi, self._scrieri, self._octeti = "", 0, 0
-		# adauga ruleaza pe firul de scriere, citeste pe firul interfetei
+		# add runs on the write thread, reads on the interface thread
 		self._lacat = threading.Lock()
 
 	def _din_fisier(self):
@@ -1232,7 +1245,7 @@ class ContorZi(object):
 		return self._scrieri, self._octeti
 
 	def citeste(self, zi):
-		"""-> (scrieri, octeti) in ziua `zi`."""
+		"""-> (writes, bytes) on day `zi`."""
 		with self._lacat:
 			return self._citeste(zi)
 
@@ -1257,7 +1270,7 @@ def _fir_implicit(functie):
 
 
 def _fir_citire_implicit(functie):
-	"""Firul citirii dinainte (preincarca), cu numele lui: paznicul il numeste cand tine lacatul Python."""
+	"""Pre-read thread (preload), with its name: the watchdog names it when holding the Python lock."""
 	t = threading.Thread(target=functie, name="HdsBazaCanaleCitire")
 	t.daemon = True
 	t.start()
@@ -1265,13 +1278,13 @@ def _fir_citire_implicit(functie):
 
 
 def _citire_pe_loc(functie):
-	"""In locul firului citirii, cand apelantul isi aduce firul de scriere (probele): citirea pe loc, fara fir."""
+	"""Instead of the read thread, when the caller brings its own write thread (probes): read on the spot, no thread."""
 	functie()
 	return None
 
 
 def _semn_fisier(cale):
-	"""(marime, mtime_ns) sau None cand fisierul nu se poate vedea: fisierul citit pe fir e acelasi cu cel de acum?"""
+	"""(size, mtime_ns) or None when the file cannot be seen: is the file read on the thread the same as the current one?"""
 	try:
 		s = os.stat(cale)
 	except (IOError, OSError, ValueError):
@@ -1280,7 +1293,7 @@ def _semn_fisier(cale):
 
 
 class _Citire(object):
-	"""Rezultatul citirii unui fisier: stare "lipseste", "necitit", "mare" sau "citit"."""
+	"""Result of reading a file: status "missing", "unread", "large" or "read"."""
 
 	def __init__(self, stare, detaliu=None):
 		self.stare = stare
@@ -1312,10 +1325,16 @@ def _antet_valid(linie):
 	return a
 
 
+def _semn_viu(antet):
+	"""Which live file a changes file belongs to: values from its header."""
+	semn = [antet.get(x) for x in ("scris", "canale", "transpondere")]
+	return semn if all(isinstance(x, int) for x in semn) else None
+
+
 def _linii_marginite(f, stare):
-	"""Randurile unui fisier binar deschis, ca text: cel mult MAX_CITIT octeti in total (peste: stare["mare"] = True si
-	gata) si cel mult RAND_CITIT + 2 octeti tinuti pentru un rand; dintr-un rand mai lung iese numai inceputul (care
-	se respinge la unire, fiind peste RAND_CITIT), iar restul se sare."""
+	"""Lines of an open binary file, as text: at most MAX_CITIT bytes in total (over: state["large"] = True and done)
+	and at most RAND_CITIT + 2 bytes kept for a line; from a longer line only the beginning comes out (which is
+	rejected at merge, being over RAND_CITIT), and the rest is skipped."""
 	citit = 0
 	sare = False
 	while True:
@@ -1341,12 +1360,16 @@ def _numar_sfarsit(linie):
 	return n if isinstance(n, int) and not isinstance(n, bool) and n >= 0 else -1
 
 
-# ---------------------------------------------------------------- baza
+# ---------------------------------------------------------------- base
+
+# VIT1412A: counter of the changes of the chei_cu sets (versiune_chei_cu); one per process, so it never repeats
+_GEN_CHEI_CU = [0]
+
 
 class BazaCanale(object):
-	"""O baza pe proces (vezi baza()). Toate metodele se cheama de pe firul interfetei; numai scrierea pe disc ruleaza
-	in firul de scriere, sub un lacat, pe un instantaneu luat inainte (la fel citirea dinainte, preincarca, si harta
-	cheilor de rezerva, pregateste_rezerva, facuta dintr-o copie a listei cheilor)."""
+	"""Base class (see base()). All methods are called from the interface thread; only disk writing runs in
+	the write thread, under a lock, on a snapshot taken beforehand (same for pre-reading, preload, and the
+	backup key map, pregateste_rezerva, made from a copy of the key list)."""
 
 	def __init__(self, cale=CALE, ceas=None, fs=None, contor=None, porneste_fir=None, jurnal=None, imagine="",
 			porneste_citire=None):
@@ -1368,11 +1391,13 @@ class BazaCanale(object):
 		self._ultima_incercare = 0
 		self._viu_bun = False
 		self._oprire = False
+		# changes file only on the receiver's own database (like the external .bak); reading one is always possible
+		self._cu_dif = cale == CALE
 		self._ultima_scriere = 0
 		self._incarcare_ms = 0.0
 		self._ultima_scriere_reusita = 0
-		# citirea dinainte pe fir (preincarca): None = nepornita, (fir, rezultat) = pornita, False = folosita. Cand
-		# apelantul isi aduce firul de scriere (probele), citirea se face pe loc, daca nu-si aduce si firul ei
+		# pre-read on thread (preload): None = not started, (thread, result) = started, False = used. When the caller brings
+		# its own write thread (probes), the read is done on the spot, if it doesn't bring its own thread either
 		self._porneste_citire = porneste_citire or (_fir_citire_implicit if porneste_fir is None else _citire_pe_loc)
 		self._precitire = None
 		self._incarcare_index = None
@@ -1393,11 +1418,11 @@ class BazaCanale(object):
 		self._asteapta = {}
 		self._chemari = 0
 		self._schimbate = {}
-		self._chei_cu = {}              # PRN0712A: campuri -> (_versiune_toate, versiunea, multimea cheilor) pentru chei_cu
+		self._chei_cu = {}              # PRN0712A: fields -> (_all_version, version, key set) for chei_cu
 		self._rezerva = None
-		# harta cheilor de rezerva facuta pe un fir (pregateste_rezerva): None sau {"c": randurile, "fir", "multime", "harta"}
+		# Backup key map created on a thread (pregateste_rezerva): None or {"c": rows, "thread", "set", "map"}
 		self._pregatire_rezerva = None
-		# ultima cautare fara harta (_chei_pe_rezerva): (r, randurile, versiunea, numarul lor, cheile gasite)
+		# last search without map (_keys_on_backup): (r, rows, version, their count, found keys)
 		self._cautare_rezerva = None
 		self._lungi_notate = set()
 		self.versiune = 0
@@ -1405,18 +1430,24 @@ class BazaCanale(object):
 		self._versiune_toate = 0
 		self._versiune_grupa = {}
 		self._date_max = {}
+		# rows changed since the live file was written: {("k"|"tp", key): version of the change}; those up to _dif_de_la are
+		# already in the live file; _dif_tot = version of a change that does not fit in rows; _viu_semn = which live file
+		self._dif = {}
+		self._dif_de_la = -1
+		self._dif_tot = -1
+		self._viu_semn = None
 
-	# ------------------------------------------------ stare
+	# ------------------------------------------------ status
 
 	def stare_scriere(self):
-		"""-> (stare, motiv): SCRIE, NUMAI_CITIRE (cu motivul), OPRIT, AMANAT."""
+		"""-> (state, reason): WRITE, NUMAI_CITIRE (with reason), STOPPED, POSTPONED."""
 		return self._stare, self._motiv
 
 	def murdar(self):
 		return self.versiune != self.versiune_scrisa
 
 	def descriere_stare(self):
-		"""Textul starii scrierii, pentru ecran si web."""
+		"""Write status text, for screen and web."""
 		texte = {
 			SCRIE: _("Baza canalelor: se scrie normal"),
 			OPRIT: _("Baza canalelor: scrieri oprite până la repornirea interfeței"),
@@ -1434,24 +1465,24 @@ class BazaCanale(object):
 		return texte.get(self._stare, texte[SCRIE])
 
 	def _numai_citire(self, motiv, detaliu=""):
-		"""Starea OPRIT nu se inlocuieste (nici din firul de scriere): numai repornirea interfetei iese din ea."""
+		"""The STOPPED status is not replaced (not even from the write thread): only interface restart exits it."""
 		self._jurnal("numai citire: %s %s" % (motiv, detaliu))
 		if self._stare != OPRIT:
 			self._stare, self._motiv = NUMAI_CITIRE, motiv
 
 	def opreste_scrierile(self):
-		"""Nicio scriere pana la repornirea interfetei (inainte de resetare, flash, restaurare). Asteapta scrierea din
-		fundal cel mult ASTEPTARE_FIR_S."""
+		"""No writing until interface restart (before reset, flash, restore). Wait for background write
+		at most ASTEPTARE_FIR_S."""
 		self._stare, self._motiv = OPRIT, None
 		fir = self._fir
 		if fir is not None and fir.is_alive() and not self._citire_index_activa():
 			fir.join(ASTEPTARE_FIR_S)
 		self._jurnal("scrieri oprite")
 
-	# ------------------------------------------------ citirea
+	# ------------------------------------------------ reading
 
 	def incarca(self):
-		"""Citirea fisierului (o data; si singura la prima cerere): numai impartirea in randuri si cheile, fara desfacere."""
+		"""File reading (once; and only at the first request): only splitting into rows and keys, without parsing."""
 		if self._incarcat:
 			return self._stare
 		self._incarcat = True
@@ -1460,8 +1491,8 @@ class BazaCanale(object):
 		try:
 			self._incarca_disc()
 		except Exception as e:
-			# MemoryError, RecursionError sau alta cadere neasteptata: memoria goala nu are voie sa ajunga peste
-			# fisier, deci numai-citire, ca la o citire nereusita (se reincearca)
+			# MemoryError, RecursionError or other unexpected crash: empty memory is not allowed to
+			# overwrite the file, so read-only, like a failed read (retried)
 			self._goleste()
 			self._numai_citire(NECITIT, "%s: %s" % (type(e).__name__, e))
 			self._ultima_incercare = self._ceas()
@@ -1471,13 +1502,13 @@ class BazaCanale(object):
 		return self._stare
 
 	def preincarca(self):
-		"""Citirea fisierului pe un fir, pornita devreme (Components/HdsCulegereCanale.Pornire, din lista de canale, inainte
-		de primul ecran): pe 0.7.5 primul ecran care cerea baza tinea firul interfetei 2,6-7 s in _citeste (paznicul, 9
-		randuri pe SF8008 si Uno 4K SE). Firul numai citeste si imparte randurile in obiecte _Citire noi (fisierul viu si,
-		numai cand acela lipseste sau nu e intreg, .bak), fara nimic din memoria bazei; incarca(), tot pe firul
-		interfetei, il asteapta (cel mult ASTEPTARE_CITIRE_S) si foloseste ce a citit, cu aceeasi hotarare ca inainte.
-		Fisierul schimbat intre timp (marime, mtime), o cadere a firului sau o asteptare depasita = citirea pe loc, ca
-		inainte. -> True daca a pornit firul."""
+		"""File reading on a thread, started early (Components/HdsCulegereCanale.Start, from channel list, before first
+		screen): on 0.7.5 the first screen requesting the base held the interface thread 2,6-7 s in _read (watchdog,
+		9 rows on SF8008 and Uno 4K SE). The thread only reads and splits rows into new _Read objects (live file and,
+		only when missing or incomplete, .bak), without anything from the base memory; load(), also on the
+		interface thread, waits for it (at most ASTEPTARE_CITIRE_S) and uses what was read, with the same determination
+		as before. File changed in the meantime (size, mtime), thread crash or timeout = immediate read, as
+		before. -> True if thread started."""
 		if self._incarcat or self._precitire is not None:
 			return False
 		rezultat = {}
@@ -1494,6 +1525,14 @@ class BazaCanale(object):
 					semn = _semn_fisier(bak)
 					citiri[bak] = (semn, self._citeste(bak, cedeaza=True))
 				rezultat["citiri"] = citiri
+				# The index reader can already hold the writer lock while joining this thread.
+				if (self.cale == CALE and r.intreg and r.antet["v"] <= VERSIUNE and
+						not os.path.islink(bak) and os.path.isfile(bak) and self._lacat.acquire(False)):
+					try:
+						if not self._incarcat and self._stare == SCRIE:
+							self._pregateste_copia()
+					finally:
+						self._lacat.release()
 			except BaseException as e:
 				rezultat["eroare"] = "%s: %s" % (type(e).__name__, e)
 			rezultat["ms"] = (time.time() - inceput) * 1000.0
@@ -1508,8 +1547,8 @@ class BazaCanale(object):
 		return True
 
 	def _citiri_dinainte(self):
-		"""{cale: _Citire} din citirea pe fir, o singura data (reincercarile citesc din nou de pe disc); numai caile
-		neschimbate de cand le-a citit firul."""
+		"""{path: _Read} from thread reading, only once (retries read again from disk); only paths unchanged
+		since the thread read them."""
 		p = self._precitire
 		if not p:
 			return {}
@@ -1540,7 +1579,7 @@ class BazaCanale(object):
 		return os.path.dirname(self.cale) or "."
 
 	def _citeste(self, cale, cedeaza=False):
-		"""cedeaza=True (citirea pe fir): o pauza de CEDEAZA_S la fiecare CEDEAZA_LA_RANDURI randuri."""
+		"""yield=True (reading on thread): a pause of CEDEAZA_S every CEDEAZA_LA_RANDURI rows."""
 		fs = self._fs
 		try:
 			f = fs.deschide_citire(cale)
@@ -1586,7 +1625,7 @@ class BazaCanale(object):
 					(r.c if m.group(1) == "k" else r.t)[m.group(2)] = linie
 					continue
 				if len(linie) > RAND_CITIT:
-					# nedesfacut (json.loads pe un rand de MiB ar cere de zeci de ori marimea lui); pastrat la scriere
+					# unparsed (json.loads on a MiB row would require tens of times its size); kept on write
 					r.altele.append(linie)
 					continue
 				o = _loads(linie)
@@ -1605,12 +1644,12 @@ class BazaCanale(object):
 		return r
 
 	def _foloseste(self, r, din):
-		"""Randurile citite devin memoria bazei; randurile care nu se desfac trec neatinse printre "altele"."""
+		"""Read rows become database memory; rows that do not parse pass untouched among "others"."""
 		if r.rele:
 			r.altele.extend(r.rele)
 			r.rele = []
 		self._c, self._t = r.c, r.t
-		self._chei_cu = {}              # PRN0712A (REV G15): randurile citite inlocuiesc memoria, deci si multimile lui chei_cu
+		self._chei_cu = {}              # PRN0712A (REV G15): read rows replace memory, therefore also chei_cu sets
 		self._altele = list(r.altele)
 		self._antet = dict(r.antet or {})
 		self._rezerva = None
@@ -1621,9 +1660,35 @@ class BazaCanale(object):
 		if din:
 			self._jurnal("folosesc %s" % din)
 
+	def _citeste_dif(self):
+		"""The changes file over the rows just read, when it belongs to this live file and is whole."""
+		cale = self.cale + DIF
+		if not self._fs.exista(cale):
+			return
+		r = self._citeste(cale)
+		if not r.intreg or r.antet.get("dif") != self._viu_semn or not isinstance(r.antet.get("antet"), dict):
+			self._jurnal("%s nu e al fisierului viu sau e taiat; nu il folosesc" % cale)
+			return
+		n = 0
+		for fel, harta, randuri in (("tp", self._t, r.t), ("k", self._c, r.c)):
+			for k, text in randuri.items():
+				self._seteaza(harta, k, text)
+				self._dif[(fel, k)] = 0
+				n += 1
+		for linie in r.altele:
+			o = _loads(linie) or {}
+			fel, k = o.get("fara"), o.get("cheie")
+			if fel in ("k", "tp") and isinstance(k, str):
+				self._sterge(self._c if fel == "k" else self._t, k)
+				self._dif[(fel, k)] = 0
+				n += 1
+		self._antet.update(r.antet["antet"])
+		self._chei_cu = {}
+		self._jurnal("%d schimbari din %s" % (n, os.path.basename(cale)))
+
 	def _pastreaza_bune(self, r):
-		"""Fisier taiat: raman numai randurile care se desfac, sub RAND_CITIT (un rand lung nu se poate verifica fara
-		desfacere, iar ultimul rand poate fi unul taiat); restul se numara."""
+		"""Truncated file: only rows that can be parsed remain, under RAND_CITIT (a long row cannot be verified without
+		parsing, and the last row might be truncated); the rest are counted."""
 		rele = len(r.rele)
 		for harta in (r.c, r.t):
 			for k in list(harta):
@@ -1661,6 +1726,8 @@ class BazaCanale(object):
 		elif r.intreg:
 			self._foloseste(r, None)
 			self._viu_bun = True
+			self._viu_semn = _semn_viu(r.antet)
+			self._citeste_dif()
 			self._verifica_versiunea()
 		else:
 			self._jurnal("%s %s" % (self.cale, "prea mare" if r.stare == "mare" else "taiat sau fara antet"))
@@ -1678,8 +1745,8 @@ class BazaCanale(object):
 			else:
 				self._pastreaza_bune(r)
 				self._foloseste(r, "randurile bune din fisierul taiat")
-				# fara .bak bun: migrarea din fisierele vechi si baza de pornire se refac (unirea completeaza numai ce
-				# lipseste, valorile mai noi raman)
+				# without good .bak: migration from old files and startup database are redone (merge completes only what
+				# is missing, newer values remain)
 				self._antet.pop("migrat", None)
 				for x in CHEI_ANTET_PORNIRE:
 					self._antet.pop(x, None)
@@ -1705,17 +1772,17 @@ class BazaCanale(object):
 		except (IOError, OSError):
 			return
 		for n in nume:
-			if n.startswith(baza + ".nou.") or n == baza + ".bak.nou":
+			if n.startswith((baza + ".nou.", baza + DIF + ".nou.")) or n == baza + ".bak.nou":
 				try:
 					self._fs.remove(os.path.join(self._dosar(), n))
 				except (IOError, OSError):
 					pass
 
 	def _pune_deoparte(self, cale):
-		"""Fisierul rau devine si .stricat-AAAALLZZ (raman cel mult MAX_STRICATE), fara nicio scriere: intai o legatura
-		tare, deci fisierul viu ramane pe loc pana il inlocuieste prima scriere (o cadere de curent inainte de ea gaseste
-		la pornire tot fisierul rau, din care se iau din nou randurile bune); numai daca legatura nu se poate, o
-		redenumire."""
+		"""Bad file becomes .corrupt-AAAALLZZ (at most MAX_STRICATE remain), without any writing: first a hard
+		link, so the live file stays in place until the first write replaces it (a power failure before that
+		finds the whole bad file at boot, from which good rows are taken again); only if linking fails,
+		a rename."""
 		fs = self._fs
 		nume = "%s.stricat-%s" % (cale, _zi(self._ceas()))
 		tinta, n = nume, 1
@@ -1749,8 +1816,8 @@ class BazaCanale(object):
 		return True
 
 	def reincearca(self, acum=None):
-		"""Dupa o citire nereusita: o noua citire, cel mult REINCERCARI_MAX, la cel putin REINCERCARE_S. Ce s-a aflat
-		intre timp in memorie se uneste peste fisier. -> True daca baza a iesit din numai-citire."""
+		"""After a failed read: a new read, at most REINCERCARI_MAX, at least REINCERCARE_S. What was found in
+		memory in the meantime is merged over the file. -> True if base exited read-only."""
 		acum = self._ceas() if acum is None else acum
 		if self._stare != NUMAI_CITIRE or self._motiv not in (NECITIT, DOSAR_LIPSA):
 			return False
@@ -1761,8 +1828,8 @@ class BazaCanale(object):
 		return self._citeste_din_nou()
 
 	def _citeste_din_nou(self):
-		"""O citire noua din numai-citire (necitit, dosar lipsa), cu memoria unita peste ea. Daca citirea pica iar (sau
-		arunca), memoria si starea raman exact cum erau."""
+		"""A new read from read-only (unread, missing folder), with memory merged over it. If the read fails again (or throws),
+		memory and status remain exactly as they were."""
 		inainte = dict(self.__dict__)
 		vechi_c, vechi_t, v0, vs0, schimbate0 = self._c, self._t, self.versiune, self.versiune_scrisa, self._schimbate
 		pastrate = (self._vazut, self._vizionari, self._confirmat, self._sg)
@@ -1794,9 +1861,9 @@ class BazaCanale(object):
 		return self._stare != NUMAI_CITIRE
 
 	def porneste_din_nou(self):
-		"""Din numai-citire, la cererea omului. Dupa o citire nereusita (necitit, dosar lipsa) intai o citire noua, fara
-		asteptare; numai daca pica iar (sau motivul e altul: v mai mare, prea mare, degradat) fisierul viu se pune
-		deoparte ca .stricat, iar baza scrie din nou din memorie. -> True daca a iesit din numai-citire."""
+		"""From read-only, at user request. After a failed read (unread, missing folder) first a new read, without
+		waiting; only if it fails again (or reason is different: higher v, too large, degraded) the live file is set
+		aside as .corrupt, and the database writes again from memory. -> True if it exited read-only."""
 		self._asigura()
 		if self._stare != NUMAI_CITIRE:
 			return self._stare == SCRIE
@@ -1816,12 +1883,12 @@ class BazaCanale(object):
 		self._versiune_toate = self.versiune
 		return True
 
-	# ------------------------------------------------ desfacerea
+	# ------------------------------------------------ unpacking
 
 	def _desface(self, k, text, tot=True, tp=False):
-		"""Randul-text -> dict, sau None (rand peste RAND_CITIT, rand care nu se desface, alta cheie: numarat ca sarit).
-		tot=True (pentru o schimbare): grupele trec prin curata_rand, deci o valoare ciudata de pe disc nu ajunge la unire;
-		tot=False (pentru citire): randul asa cum e, fara cheile necunoscute cand fisierul e de la o versiune mai noua."""
+		"""Text-row -> dict, or None (row over RAND_CITIT, row that doesn't parse, other key: counted as skipped).
+		all=True (for a change): groups pass through curata_rand, so a strange value from disk does not reach the
+		merge; all=False (for reading): row as is, without unknown keys when file is from a newer version."""
 		if text is None:
 			return None
 		if len(text) > RAND_CITIT:
@@ -1839,8 +1906,8 @@ class BazaCanale(object):
 		return rec
 
 	def _lung(self, harta, k):
-		"""Randul lui k e peste RAND_CITIT: sarit la citire si pastrat neatins, deci nicio valoare noua nu-l inlocuieste
-		(o linie in jurnal, o data pe cheie)."""
+		"""Row of k is over RAND_CITIT: skipped on read and kept untouched, so no new value replaces it
+		(a log line, one date per key)."""
 		text = harta.get(k)
 		if text is None or len(text) <= RAND_CITIT:
 			return False
@@ -1903,21 +1970,22 @@ class BazaCanale(object):
 			for a in ('_c', '_t', '_altele', '_octeti', '_antet', '_v_fisier', '_sarite',
 					'_rele_la_citire', '_viu_bun', '_stare', '_motiv', '_ultima_incercare',
 					'_incarcare_ms', '_ultima_scriere', 'versiune', 'versiune_scrisa',
-					'_versiune_toate', '_versiune_grupa', '_incarcat', '_precitire'):
+					'_versiune_toate', '_versiune_grupa', '_incarcat', '_precitire',
+					'_dif', '_dif_de_la', '_dif_tot', '_viu_semn'):
 				setattr(self, a, getattr(privata, a))
 			for text in jurnal:
 				self._jurnal(text)
 		self._incarcare_index = None
 
 	def cauta(self, ref_sau_cheie, rezerva=False):
-		"""Randul desfacut al canalului (o copie), sau None.
-		rezerva=True: in baza se cauta si alt rand cu aceeasi cheie de rezerva (onid:tsid:sid@poz); daca e unul singur
-		(in afara lui k), e randul vechi al acestui canal, ramas sub alta cheie dupa o rescanare pe alta frecventa, si
-		se uneste pe loc sub k (grupa mai noua castiga, ca la uneste_grupa), iar randul vechi pleaca; pe disc la
-		urmatoarea scriere. Se face si cand k are deja rand. Contractul apelantului: rezerva=True numai cand lamedb are
-		un singur canal pe cheia de rezerva a lui k (numarat de apelant pe tot lamedb-ul); altfel unirea ar strica randul
-		unui canal adevarat. Fara harta cheilor de rezerva (o pune unirea bazei de pornire, pregateste_rezerva) se cauta
-		numai cheia de rezerva a lui k (_candidat_pe)."""
+		"""Parsed channel row (a copy), or None. reserve=True:
+		in the base, another row with the same backup key (onid:tsid:sid@pos) is searched; if there is only one
+		(besides k), it is the old row of this channel, left under another key after a rescan on another frequency,
+		and it is merged immediately under k (newer group wins, like at uneste_grupa), and the old row is
+		gone; on disk at next write. Also done when k already has a row. Caller contract: reserve=True only when
+		lamedb has a single channel on k's backup key (counted by caller over the whole lamedb); otherwise merging would
+		break the row of a real channel. Without backup key map (set by boot base merge, pregateste_rezerva) only
+		k's backup key is searched (_candidate_at)."""
 		k = cheie(ref_sau_cheie)
 		if k is None:
 			return None
@@ -1952,18 +2020,18 @@ class BazaCanale(object):
 		return self._rezerva
 
 	def _rezerva_adauga(self, x):
-		"""Harta: cheie de rezerva -> cheia canalului (text) sau, pentru mai multe canale, un tuplu de chei."""
+		"""Map: backup key -> channel key (text) or, for multiple channels, a tuple of keys."""
 		_harta_rezerva_adauga(self._rezerva, x)
 
 	def pregateste_rezerva(self, porneste_fir=None):
-		"""Harta cheilor de rezerva (cea pe care o face _harta_rezerva la primul candidat_rezerva sau cauta(...,
-		rezerva=True)), facuta pe un fir: unirea bazei de pornire (Components/HdsBazaPornire.Unire) nu mai tine firul
-		interfetei cat trece prin toate randurile bazei (secunde pe un receptor cu o baza mare). Se cheama de pe firul
-		interfetei, de mai multe ori, fara asteptare: prima chemare ia lista cheilor de acum si porneste firul; o chemare
-		de dupa terminarea firului pune harta in folosinta, adusa la cheile de acum (scoase cele plecate, adaugate cele
-		aparute intre timp, cu operatii pe multimi), deci exact harta cheilor de acum. O baza recitita intre timp (alt
-		dictionar de randuri) porneste firul din nou; harta facuta intre timp pe loc (o nota a culegerii) castiga.
-		porneste_fir None, firul care nu porneste sau care cade: harta pe loc, ca inainte. -> True cand harta e gata."""
+		"""Backup key map (the one made by _map_reserve at first candidat_rezerva or search(..., reserve=True)),
+		made on a thread: boot base merge (Components/HdsBazaPornire.Merge) no longer holds the interface thread
+		while going through all base rows (seconds on a receiver with a large base). Called from the interface
+		thread, multiple times, without waiting: first call takes current key list and starts thread; a call after
+		thread completion puts map into use, updated to current keys (removed gone ones, added ones appeared in
+		between, with set operations), so exactly the current key map. A base re-read in the meantime (different row
+		dictionary) starts thread again; map made in the meantime on the spot (a collection note) wins. porneste_fir
+		None, thread that doesn't start or crashes: map on the spot, as before. -> True when map is ready."""
 		self._asigura()
 		if self._rezerva is not None:
 			self._pregatire_rezerva = None
@@ -2003,9 +2071,9 @@ class BazaCanale(object):
 		return True
 
 	def _chei_pe_rezerva(self, r):
-		"""Cheile randurilor cu cheia de rezerva r, cautate fara harta: o expresie peste toate cheile lipite (o trecere in C)
-		alege cheile cu acelasi sid, tsid si onid (in hex, orice litere, cu zerouri in fata: tot ce primeste cheie_rezerva),
-		iar cheie_rezerva le confirma (pozitia). Acelasi raspuns ca harta, fara s-o faca."""
+		"""Keys of rows with backup key r, searched without map: an expression over all joined keys (a pass in C) chooses
+		keys with same sid, tsid and onid (in hex, any letters, with leading zeros: everything cheie_rezerva receives), and
+		cheie_rezerva confirms them (position). Same answer as map, without making it."""
 		try:
 			parti, _poz = r.split("@", 1)
 			onid, tsid, sid = [int(x, 16) for x in parti.split(":")]
@@ -2014,13 +2082,13 @@ class BazaCanale(object):
 
 		def cifre(v):
 			return "".join("[%s%s]" % (c, c.upper()) if c.isalpha() else c for c in "%x" % v)
-		# aceeasi intrebare de doua ori la rand (_cheia: candidat_rezerva, apoi cauta cu rezerva=True), fara nicio schimbare a
-		# bazei intre ele: raspunsul de adineauri
+		# same question twice in a row (_key: candidat_rezerva, then search with reserve=True), without any base
+		# change between them: previous answer
 		semn = (r, self._c, self.versiune, len(self._c))
 		tinut = self._cautare_rezerva
 		if tinut is not None and tinut[0] == semn[0] and tinut[1] is semn[1] and tinut[2:4] == semn[2:]:
 			return list(tinut[4])
-		# \n la inceput: cautarea sare din rand in rand (memchr), nu incearca fiecare octet
+		# \n at the beginning: search jumps from row to row (memchr), does not try every byte
 		model = re.compile("\n(0*%s:[0-9a-fA-F]{1,8}:0*%s:0*%s)(?=\n|$)" % (cifre(sid), cifre(tsid), cifre(onid)))
 		rez = [x for x in model.findall("\n" + "\n".join(self._c)) if cheie_rezerva(x) == r]
 		self._cautare_rezerva = semn + (tuple(rez),)
@@ -2038,16 +2106,16 @@ class BazaCanale(object):
 			self._rezerva[r] = rest[0] if len(rest) == 1 else rest
 
 	def _candidat_rezerva(self, k):
-		"""Singurul alt rand cu aceeasi cheie de rezerva ca k, sau None (niciunul sau mai multe: nu se ghiceste)."""
+		"""The only other row with the same backup key as k, or None (none or multiple: cannot guess)."""
 		r = cheie_rezerva(k)
 		if r is None:
 			return None
 		return self._candidat_pe(k, r)
 
 	def _candidat_pe(self, k, r):
-		"""Singurul alt rand cu cheia de rezerva r: din harta cand exista (pusa de unirea bazei de pornire, apoi tinuta la zi),
-		altfel cautat numai pentru r (_chei_pe_rezerva), fara s-o faca pe firul interfetei (pe 0.7.6 prima nota a culegerii
-		pe un canal fara rand facea harta peste toata baza: 6,8 s pe un u57 cu 8615 randuri). Acelasi raspuns."""
+		"""The only other row with backup key r: from the map when it exists (put by startup database merge, then kept up to date),
+		otherwise searched only for r (_keys_on_backup), without making it on the interface thread (on 0.7.6 the first collection note
+		on a channel without a row made the map over the whole database: 6.8 s on a u57 with 8615 rows). Same answer."""
 		if self._rezerva is None:
 			alte = [x for x in self._chei_pe_rezerva(r) if x != k]
 			return alte[0] if len(alte) == 1 else None
@@ -2058,15 +2126,15 @@ class BazaCanale(object):
 		return alte[0] if len(alte) == 1 else None
 
 	def candidat_rezerva_cunoscut(self, k, rezerva):
-		"""candidat_rezerva pentru o cheie deja in forma bazei (cheie(k) == k, ca cheile din lamedb), cu cheia ei de rezerva
-		deja calculata (cheie_rezerva(k)): unirea bazei de pornire o cheama pe mii de chei, fara sa le calculeze din nou
-		pe firul interfetei."""
+		"""candidat_rezerva for a key already in base form (key(k) == k, like keys in lamedb), with its backup key already
+		calculated (cheie_rezerva(k)): boot base merge calls it on thousands of keys, without recalculating them on the
+		interface thread."""
 		self._asigura()
 		return self._candidat_pe(k, rezerva)
 
 	def candidat_rezerva(self, ref_sau_cheie):
-		"""Cheia singurului alt rand din baza cu aceeasi cheie de rezerva ca acest canal, sau None (niciunul sau mai
-		multe). Nu schimba nimic; fara harta cheilor de rezerva se cauta numai aceasta cheie (_candidat_pe)."""
+		"""Key of the only other row in the database with the same backup key as this channel, or None (none or
+		multiple). Changes nothing; without the backup key map only this key is searched (_candidate_on)."""
 		k = cheie(ref_sau_cheie)
 		if k is None:
 			return None
@@ -2074,7 +2142,7 @@ class BazaCanale(object):
 		return self._candidat_rezerva(k)
 
 	def contine(self, ref_sau_cheie):
-		"""Are canalul rand in baza? Fara desfacere."""
+		"""Does the channel have a row in the database? Without parsing."""
 		k = cheie(ref_sau_cheie)
 		if k is None:
 			return False
@@ -2082,22 +2150,42 @@ class BazaCanale(object):
 		return k in self._c
 
 	def chei_cu(self, campuri):
-		"""Cheile canalelor al caror rand-text are unul din campurile date (de ex. ("vd",) sau ("a", "d", "x", "tt")),
-		fara desfacere. E o alegere larga: "vf" are aceleasi nume de grupe, deci apelantul desface si verifica."""
+		"""Keys of channels whose text-row has one of the given fields (e.g., ("vd",) or ("a", "d", "x", "tt")),
+		without parsing. It is a broad choice: "vf" has the same group names, so the caller parses and verifies."""
 		self._asigura()
 		campuri = tuple(campuri)
 		semne = tuple('"%s":' % c for c in campuri)
-		# PRN0712A (ZGEMMA H8.2H Plus .132, lista mare): HdsVarianteCanal._stiute cere ("vd",) la fiecare tasta dupa
-		# un zap (masurarea noua schimba versiunea grupei), iar cautarea peste toate randurile tinea firul interfetei 3,8 s.
-		# Multimea se tine minte pe campuri: dupa o schimbare se verifica numai randurile schimbate de atunci
-		# (schimbate_din); dupa o schimbare a tuturor (_versiune_toate: citire, unire, taiere) se cauta iar peste toate.
-		# Ordinea ramane a randurilor. Semnele (memoria, versiunile) se iau INAINTE de cautare: o schimbare sau o golire
-		# venita din alt fir in timpul ei nu lasa o multime veche cu semnul nou (REV-PRN0712A G15).
+		# PRN0712A (ZGEMMA H8.2H Plus .132, large list): HdsVarianteCanal._known requests ("vd",) at every key
+		# after a zap (new measurement changes group version), and searching over all rows held the interface thread 3,8
+		# s. Set is remembered on fields: after a change only rows changed since then are checked
+		# (schimbate_din); after a change of all (_all_version: read, merge, truncate) it searches over all again.
+		# Order of rows remains. Signs (memory, versions) are taken BEFORE search: a change or clear coming from
+		# another thread during it does not leave an old set with the new sign (REV-PRN0712A G15).
+		chei = self._tinut_chei_cu(campuri)[2]
+		return [k for k in list(self._c) if k in chei]
+
+	def versiune_chei_cu(self, campuri):
+		"""VIT1412A (adapted on the PRN0712A memory by UNR1712C): a number that changes only when the set of
+		chei_cu(campuri) changes (a key added or removed). HdsVarianteCanal._stiute rebuilds its set only then, not after
+		every change of the base (versiune_grupe grows also when only the values of an already measured channel change)."""
+		return self._tinut_chei_cu(campuri)[3]
+
+	def _tinut_chei_cu(self, campuri):
+		"""The PRN0712A memory of chei_cu, brought up to date: (_versiune_toate, versiune, set of keys, generation)."""
+		self._asigura()
+		campuri = tuple(campuri)
+		semne = tuple('"%s":' % c for c in campuri)
+		# PRN0712A (ZGEMMA H8.2H Plus .132, large list): HdsVarianteCanal._known requests ("vd",) at every key
+		# after a zap (new measurement changes group version), and searching over all rows held the interface thread 3,8
+		# s. Set is remembered on fields: after a change only rows changed since then are checked
+		# (schimbate_din); after a change of all (_all_version: read, merge, truncate) it searches over all again.
+		# Order of rows remains. Signs (memory, versions) are taken BEFORE search: a change or clear coming from
+		# another thread during it does not leave an old set with the new sign (REV-PRN0712A G15).
 		memorie, vt, v = self._chei_cu, self._versiune_toate, self.versiune
 		tinut = memorie.get(campuri)
 		if tinut is not None and tinut[0] == vt and tinut[1] == v:
-			chei = tinut[2]
-		elif tinut is not None and tinut[0] == vt:
+			return tinut
+		if tinut is not None and tinut[0] == vt:
 			chei = set(tinut[2])
 			for k in self.schimbate_din(tinut[1]):
 				text = self._c.get(k)
@@ -2105,20 +2193,26 @@ class BazaCanale(object):
 					chei.add(k)
 				else:
 					chei.discard(k)
-			memorie[campuri] = (vt, v, chei)
 		else:
 			chei = set(k for k, text in list(self._c.items()) if any(s in text for s in semne))
-			memorie[campuri] = (vt, v, chei)
-		return [k for k in list(self._c) if k in chei]
+		# VIT1412A: the generation moves only when the set itself changed (new memory, key in or out).
+		if tinut is not None and len(tinut) > 3 and chei == tinut[2]:
+			gen = tinut[3]
+		else:
+			_GEN_CHEI_CU[0] += 1
+			gen = _GEN_CHEI_CU[0]
+		tinut = (vt, v, chei, gen)
+		memorie[campuri] = tinut
+		return tinut
 
 	def seteaza_imagine(self, imagine):
-		"""Versiunea imaginii scrisa in antet la urmatoarea scriere."""
+		"""Image version written in header at next write."""
 		if isinstance(imagine, str) and imagine:
 			self._imagine = imagine[:32]
 
 	def data_max_grupe(self, grupe):
-		"""Data cea mai noua (secunde; 0 daca nu e niciuna valida) din "vf" al grupelor date, pe toate canalele, cautata in
-		randurile-text fara desfacere; tinuta pana la urmatoarea schimbare a acelor grupe (versiune_grupe)."""
+		"""Newest date (seconds; 0 if none valid) from "vf" of given groups, on all channels, searched in
+		text-rows without parsing; held until next change of those groups (versiune_grupe)."""
 		self._asigura()
 		grupe = tuple(grupe)
 		v = self.versiune_grupe(grupe)
@@ -2138,7 +2232,7 @@ class BazaCanale(object):
 		return m
 
 	def transponder(self, ref_sau_cheie_tp):
-		"""Randul desfacut al transponderului (cheia "ns:tsid:onid" sau cheia unui canal), sau None."""
+		"""Parsed transponder row (key "ns:tsid:onid" or a channel's key), or None."""
 		k = cheie_tp(ref_sau_cheie_tp) if isinstance(ref_sau_cheie_tp, str) and \
 			ref_sau_cheie_tp.count(":") == 2 else cheie_tp_din_cheie(cheie(ref_sau_cheie_tp))
 		if k is None:
@@ -2147,7 +2241,7 @@ class BazaCanale(object):
 		return self._desface(k, self._t.get(k), tot=False, tp=True)
 
 	def stare(self, rec, grupa):
-		"""(data, sursa, fel) al unei grupe, cu data cea mai noua dintre "vf" si confirmarea din memorie; sau None."""
+		"""(date, source, type) of a group, with the newest date between "vf" and confirmation from memory; or None."""
 		vf = vf_grupa(rec, grupa)
 		if vf is None:
 			return None
@@ -2158,7 +2252,7 @@ class BazaCanale(object):
 		return vf
 
 	def toate(self):
-		"""Iterator (cheie, rand desfacut) pe canale, rand cu rand (fara lista intermediara de randuri desfacute)."""
+		"""Iterator (key, parsed row) on channels, row by row (no intermediate list of parsed rows)."""
 		self._asigura()
 		for k in list(self._c):
 			rec = self._desface(k, self._c.get(k), tot=False)
@@ -2173,12 +2267,12 @@ class BazaCanale(object):
 				yield k, rec
 
 	def schimbate_din(self, versiune):
-		"""Cheile canalelor schimbate dupa `versiune` (pentru refacerea indexului pe bucati)."""
-		# list(): chei_cu o cheama si din alte fire, iar firul interfetei poate adauga o cheie in timpul trecerii (REV-PRN0712A G14)
+		"""Keys of channels changed after `versiune` (for index rebuilding in chunks)."""
+		# list(): chei_cu calls it from other threads too, and the interface thread can add a key during the pass (REV-PRN0712A G14)
 		return set(k for k, v in list(self._schimbate.items()) if v > versiune)
 
 	def vazut(self, ref_sau_cheie, cand=None):
-		"""Ultima vizionare, numai in memorie (nu murdareste baza)."""
+		"""Last viewing, only in memory (does not dirty the database)."""
 		k = cheie(ref_sau_cheie)
 		if k:
 			self._vazut[k] = self._ceas() if cand is None else cand
@@ -2188,8 +2282,8 @@ class BazaCanale(object):
 		return self._vazut.get(cheie(ref_sau_cheie))
 
 	def confirma(self, ref_sau_cheie, grupa, cand=None, sursa="v", fel=FEL_NORMAL):
-		"""Valoarea vie e egala cu cea din baza: data noua numai in memorie; intra in "vf" la urmatoarea scriere, cu
-		felul ei (o data aproximativa, de ex. a unui fisier de dinainte, ramane aproximativa)."""
+		"""Live value is equal to the one in the database: new date only in memory; enters "vf" at next write,
+		with its type (an approximate date, e.g., of a previous file, remains approximate)."""
 		k = cheie(ref_sau_cheie)
 		if not k or sursa not in SURSE_CU_DATA:
 			return
@@ -2201,15 +2295,15 @@ class BazaCanale(object):
 		c = self._confirmat.setdefault(k, {})
 		nou = (int(cand), sursa, fel)
 		vechi = c.get(grupa)
-		# data mai noua castiga; la aceeasi data, cea exacta bate cea aproximativa
+		# newer date wins; at the same date, the exact one beats the approximate one
 		if vechi is None or (nou[0], nou[2] != FEL_APROXIMATIV) > (vechi[0], vechi[2] != FEL_APROXIMATIV):
 			c[grupa] = nou
 
-	# ------------------------------------------------ schimbarea
+	# ------------------------------------------------ change
 
 	def _schimba(self, k=None, grupe=None):
-		"""O schimbare de continut: versiunea creste. `grupe`: grupele de canal atinse (pentru versiune_grupe); None =
-		oricare (randuri citite, unite, mutate, taiate sau scoase); () = niciuna (antetul, transponderele)."""
+		"""A content change: version increases. `grupe`: affected channel groups (for versiune_grupe); None
+		= any (rows read, merged, moved, truncated or removed); () = none (header, transponders)."""
 		self.versiune += 1
 		if k is not None:
 			self._schimbate[k] = self.versiune
@@ -2220,9 +2314,9 @@ class BazaCanale(object):
 				self._versiune_grupa[g] = self.versiune
 
 	def versiune_grupe(self, grupe):
-		"""Versiunea bazei la ultima schimbare care putea atinge una din grupele date: pentru privirile adaptoarelor si
-		pentru indexul cautarii (o schimbare a accesului nu reface pistele tuturor canalelor). Nu scade si nu trece de
-		versiune."""
+		"""Database version at the last change that could affect one of the given groups: for adapter views and for
+		search index (an access change does not rebuild tracks of all channels). Does not decrease and does not pass
+		version."""
 		v = self._versiune_toate
 		for g in grupe:
 			v = max(v, self._versiune_grupa.get(g, 0))
@@ -2235,6 +2329,7 @@ class BazaCanale(object):
 		elif harta is self._c and self._rezerva is not None:
 			self._rezerva_adauga(k)
 		harta[k] = text
+		self._dif["k" if harta is self._c else "tp", k] = self.versiune + 1
 		self._octeti += len(text) + 1
 		self._sarite.discard(k)
 
@@ -2242,6 +2337,7 @@ class BazaCanale(object):
 		text = harta.pop(k, None)
 		if text is not None:
 			self._octeti -= len(text) + 1
+			self._dif["k" if harta is self._c else "tp", k] = self.versiune + 1
 			if harta is self._c:
 				if self._rezerva is not None:
 					self._rezerva_scoate(k)
@@ -2251,11 +2347,11 @@ class BazaCanale(object):
 		return text is not None
 
 	def actualizeaza(self, ref_sau_cheie, grupe, sursa, cand=None, fel=FEL_NORMAL):
-		"""Valorile aflate pentru un canal: {grupa: valoare}. Declaratul (sursa "l") se primeste numai pentru sv; "c" si
-		"o" nu se scriu pe canal. `fel` = FEL_APROXIMATIV pentru o data aproximativa (de ex. data unui fisier).
-		Un rand care nu se desface (JSON rau, sub RAND_CITIT) e inlocuit de valorile noi; un rand peste RAND_CITIT ramane
-		neatins si valorile noi pentru el nu se scriu. Semnalul (sg) nu murdareste niciodata baza.
-		-> True daca s-a schimbat continutul (baza murdara)."""
+		"""Values found for a channel: {group: value}. Declared (source "l") is received only for sv; "c" and "o"
+		are not written to channel. `fel` = FEL_APROXIMATIV for an approximate date (e.g. file date). A
+		row that doesn't parse (bad JSON, under RAND_CITIT) is replaced by new values; a row over RAND_CITIT
+		remains untouched and new values for it are not written. Signal (sg) never dirties the
+		base. -> True if content changed (base dirty)."""
 		k = cheie(ref_sau_cheie)
 		if k is None or sursa not in SURSE or sursa in ("c", "o") or not isinstance(grupe, dict):
 			return False
@@ -2293,7 +2389,7 @@ class BazaCanale(object):
 			if nou == text:
 				return False
 			self._seteaza(self._c, k, nou)
-			# un rand taiat sub RAND_SCRIS poate pierde si alte grupe decat cele schimbate
+			# a row truncated under RAND_SCRIS can lose other groups than the changed ones
 			self._schimba(k, None if taiat else schimbate)
 		return bool(schimbate)
 
@@ -2302,12 +2398,12 @@ class BazaCanale(object):
 		return t[1] is None or acum - t[1] > PROASPAT_S
 
 	def _merita_scris(self, vechi_vf, nou_vf, acum):
-		"""Acelasi continut, alta data: se scrie numai cand se schimba treapta sau exactitatea datei, sau cand grupa
-		verificata de pe disc e mai veche de PROASPAT_S; altfel e o confirmare (numai in memorie)."""
+		"""Same content, different date: written only when step or date accuracy changes, or when group verified
+		from disk is older than PROASPAT_S; otherwise it's a confirmation (only in memory)."""
 		if nou_vf == vechi_vf:
 			return False
-		# o valoare de pornire confirmata de receptor devine a lui: se scrie (o singura data pe grupa), ca o baza de
-		# pornire mai noua sa nu o mai poata inlocui
+		# a startup value confirmed by the receiver becomes its own: it is written (once per group), so a
+		# newer startup database cannot replace it
 		if de_pornire(vechi_vf) != de_pornire(nou_vf):
 			return True
 		t_vechi, t_nou = treapta(vechi_vf, acum), treapta(nou_vf, acum)
@@ -2340,9 +2436,9 @@ class BazaCanale(object):
 				self._asteapta.pop(k, None)
 			self.confirma(k, grupa, rez_vf[0], rez_vf[1], rez_vf[2])
 			return False
-		# cele doua vizionari sunt ale culegerii la vizionare; o valoare cu alt fel de data (migrarea din fisierele de
-		# dinainte, o singura citire) nu are a doua vizionare, deci s-ar pierde. Peste o valoare din baza de pornire
-		# (aflata pe alt receptor) prima vizionare ajunge.
+		# the two viewings are of the collection at viewing; a value with another type of date (migration from previous files,
+		# single read) does not have a second viewing, so it would be lost. Over a value from the startup database (found
+		# on another receiver) the first viewing arrives.
 		if grupa == "vd" and rez_vf == vf_tuplu(vf_nou) and vf_nou[2] == FEL_NORMAL and \
 				not de_pornire(vechi_vf) and self._numai_volatile(vechi_val, rez_val):
 			if not self._a_doua_vizionare(k, rez_val):
@@ -2354,14 +2450,14 @@ class BazaCanale(object):
 
 	@staticmethod
 	def _numai_volatile(vechi, nou):
-		"""Diferentele sunt numai in campurile VD_VOLATILE (latime, progresiv, cadre, gama, aspect), iar valoarea veche a
-		acelor campuri era stiuta."""
+		"""Differences are only in VD_VOLATILE fields (bandwidth, progressive, frames, gamma, aspect), and the old value
+		of those fields was known."""
 		dif = [i for i in range(len(nou)) if i >= len(vechi) or vechi[i] != nou[i]]
 		return bool(dif) and all(i in VD_VOLATILE and i < len(vechi) and _stiut(vechi[i]) for i in dif)
 
 	def _a_doua_vizionare(self, k, val):
-		"""Valorile noi din VD_VOLATILE se scriu la a doua vizionare la rand cu aceleasi valori. O vizionare = o
-		chemare vazut() a canalului; fara vazut(), fiecare chemare conteaza ca vizionare."""
+		"""New values in VD_VOLATILE are written on the second consecutive viewing with the same values. One viewing
+		= one call to channel seen(); without seen(), each call counts as a viewing."""
 		volatile = tuple(val[i] for i in VD_VOLATILE)
 		viz = self._vizionari.get(k)
 		if viz is None:
@@ -2377,8 +2473,8 @@ class BazaCanale(object):
 		return True
 
 	def _sg_nou(self, k, rec, val, vf_nou):
-		"""Semnalul nu murdareste niciodata baza (nici cu grupa lipsa, nici cu ceasul nereglat): ultima valoare sta in
-		memorie si intra in rand (facut atunci, daca lipseste) la urmatoarea scriere care are loc oricum."""
+		"""The signal never dirties the database (neither with a missing group nor an unset clock): the last value stays
+		in memory and enters the queue (created then, if missing) at the next write, which happens anyway."""
 		vechi_vf = vf_grupa(rec, "sg")
 		if val == rec.get("sg") and vechi_vf is not None and vf_nou[0] <= vechi_vf[0]:
 			self._sg.pop(k, None)
@@ -2386,8 +2482,8 @@ class BazaCanale(object):
 		self._sg[k] = (val, vf_nou)
 
 	def actualizeaza_tp(self, ref_sau_cheie_tp, valori, sursa, cand=None):
-		"""Valorile unui transponder (dict plat de campuri). "l": pr si dc; "v": numai pr (frecventa, polarizarea, SR-ul,
-		pozitia cu care s-a prins semnalul); "o": dc; "j" si "m": ms. -> True daca s-a schimbat continutul."""
+		"""Values of a transponder (flat dictionary of fields). "l": pr and dc; "v": only pr (frequency, polarization, SR,
+		position where the signal was locked); "o": dc; "j" and "m": ms. -> True if the content has changed."""
 		if isinstance(ref_sau_cheie_tp, str) and ref_sau_cheie_tp.count(":") == 2:
 			k = cheie_tp(ref_sau_cheie_tp)
 		else:
@@ -2428,7 +2524,7 @@ class BazaCanale(object):
 		return schimbat
 
 	def uita(self, ref_sau_cheie=None):
-		"""Scoate un canal (sau, fara cheie, toata baza) din memorie; pe disc la urmatoarea scriere."""
+		"""Removes a channel (or, without a key, the entire database) from memory; written to disk at the next write."""
 		self._asigura()
 		if ref_sau_cheie is None:
 			if self._c or self._t or self._altele:
@@ -2437,6 +2533,7 @@ class BazaCanale(object):
 				self._chei_cu = {}
 				self._rezerva = None
 				self._vazut, self._confirmat, self._sg, self._asteapta = {}, {}, {}, {}
+				self._dif, self._dif_tot = {}, self.versiune + 1
 				self._schimba()
 				for k in chei:
 					self._schimbate[k] = self.versiune
@@ -2448,10 +2545,10 @@ class BazaCanale(object):
 			return True
 		return False
 
-	# ------------------------------------------------ unirea din afara
+	# ------------------------------------------------ external merge
 
 	def _uneste_rec(self, local, strain, acum, tp=False):
-		"""Unire pe grupe; -> (rand, schimbat)."""
+		"""Merge by groups; -> (queue, changed)."""
 		rec = dict(local) if local else {("tp" if tp else "k"): strain.get("tp" if tp else "k")}
 		if isinstance(rec.get("vf"), dict):
 			rec["vf"] = dict(rec["vf"])
@@ -2469,7 +2566,7 @@ class BazaCanale(object):
 		return rec, schimbat
 
 	def _uneste_text(self, k, text, tp):
-		"""Un rand-text din memoria veche peste randul citit acum (dupa o reincercare reusita)."""
+		"""A text-line from the old memory over the line read now (after a successful retry)."""
 		acum = self._ceas()
 		strain = self._desface(k, text, tp=tp)
 		harta = self._t if tp else self._c
@@ -2482,7 +2579,7 @@ class BazaCanale(object):
 			self._schimba(None if tp else k, () if tp else None)
 
 	def _curata_strain(self, o, fel):
-		"""Un rand venit din afara (import, restaurare, baza de pornire), verificat strict pe grupe -> rand sau None."""
+		"""A line coming from outside (import, restore, boot database), strictly verified by groups -> line or None."""
 		tp = "tp" in o
 		k = cheie_tp(o.get("tp")) if tp else cheie(o.get("k"))
 		if k is None:
@@ -2500,8 +2597,8 @@ class BazaCanale(object):
 				continue
 			if not tp and (vf[1] in ("c", "o") or (vf[1] == "l" and grupa != "sv")):
 				continue
-			# o valoare venita dintr-o baza de pornire ramane de pornire si la un import (copia altui receptor sau a
-			# acestuia): altfel ar trece drept aflata de receptor si o baza de pornire mai noua nu ar mai inlocui-o
+			# A value coming from a boot database remains a boot value even during an import (copy of another receiver or this
+			# one): otherwise, it would pass as being found by the receiver and a newer boot database would no longer replace it.
 			vf = (_data_stocata(vf[0], acum), vf[1], FEL_PORNIRE if fel == FEL_IMPORT and vf[2] == FEL_PORNIRE else fel)
 			_pune_grupa(rec, grupa, val, vf)
 		if len(rec) == 1:
@@ -2558,19 +2655,19 @@ class BazaCanale(object):
 		return adaugate, schimbate, respinse
 
 	def uneste(self, text_jsonl, fel=FEL_IMPORT, chei_lamedb=None):
-		"""Unirea unei baze venite din afara (fel 2 baza de pornire, 3 import): pe canal si pe grupa, valoarea mai noua
-		castiga, deci nu se suprascrie nimic local mai nou. Cu `chei_lamedb` intra numai aceste canale (si
-		transponderele lor). -> (adaugate, schimbate, respinse)."""
+		"""Merging a base from outside (type 2 boot base, 3 import): on channel and group, newer value wins, so
+		nothing newer is overwritten locally. With `chei_lamedb` only these channels enter (and
+		their transponders). -> (added, changed, rejected)."""
 		if not isinstance(text_jsonl, str) or len(text_jsonl) > MAX_CITIT:
 			self._jurnal("unire refuzata: text prea mare sau gresit")
 			return 0, 0, 1
 		return self._uneste_linii(io.StringIO(text_jsonl), fel, chei_lamedb)
 
 	def uneste_fisier(self, cale, fel=FEL_IMPORT, chei_lamedb=None):
-		"""Ca uneste, citind fisierul rand cu rand: numai un fisier obisnuit (SistemFisiere.deschide_import), cel mult
-		MAX_CITIT octeti numarati la citire (marimea din fstat nu ajunge: un fisier care creste, sau unul care nu e
-		obisnuit, are alta marime decat ce se citeste) si randuri de cel mult RAND_CITIT (restul unui rand mai lung se
-		sare fara sa fie tinut in memorie)."""
+		"""As it merges, reading file row by row: only a regular file (SistemFisiere.deschide_import), at most
+		MAX_CITIT bytes counted on read (fstat size is not enough: a file that grows, or one that is not regular,
+		has a different size than what is read) and rows of at most RAND_CITIT (rest of a longer row is skipped
+		without being held in memory)."""
 		try:
 			f = self._fs.deschide_import(cale)
 		except (IOError, OSError) as e:
@@ -2596,11 +2693,11 @@ class BazaCanale(object):
 			return rez[0], rez[1], rez[2] + 1
 		return rez
 
-	# ------------------------------------------------ bugetul de octeti
+	# ------------------------------------------------ byte budget
 
 	def _potriveste_bugetul(self):
-		"""Fisierul sub MAX_SCRIS: pleaca randurile cu cea mai veche data a celei mai noi grupe (randurile fara data si
-		cele de fel necunoscut primele), pana la TINTA_SCOATERE din buget."""
+		"""File under MAX_SCRIS: rows with the oldest date of the newest group leave (rows without date and those
+		of unknown type first), until TINTA_SCOATERE from budget."""
 		if self._octeti + 1024 <= MAX_SCRIS:
 			return 0
 		acum = self._ceas()
@@ -2629,15 +2726,16 @@ class BazaCanale(object):
 			scoase += 1
 		if scoase_altele:
 			self._altele = [x for i, x in enumerate(self._altele) if i not in scoase_altele]
+			self._dif_tot = self.versiune + 1
 		if scoase:
 			self._schimba()
 			self._jurnal("buget: %d randuri scoase (cele mai vechi)" % scoase)
 		return scoase
 
-	# ------------------------------------------------ scrierea
+	# ------------------------------------------------ writing
 
 	def prag_s(self):
-		"""Pragul de timp intre doua scrieri "prag", crescut cu marimea fisierului (bugetul pe zi)."""
+		"""The time threshold between two "threshold" writes, increased by the file size (daily budget)."""
 		return max(PRAG_MIN_S, self._octeti * float(ZI_S) / BUGET_ZI)
 
 	def _pragul_permite(self, acum):
@@ -2654,7 +2752,7 @@ class BazaCanale(object):
 		return self._stare == SCRIE
 
 	def trebuie_scris(self, motiv=PRAG):
-		"""Ar scrie acum salveaza(motiv)?"""
+		"""Would save(reason) write now?"""
 		self._asigura()
 		if self._stare != SCRIE and not (self._stare == AMANAT and motiv == STANDBY):
 			return False
@@ -2663,22 +2761,22 @@ class BazaCanale(object):
 		return motiv != PRAG or self._pragul_permite(self._ceas())
 
 	def _uitare_prea_deasa(self, motiv):
-		"""O scriere "uitare" la mai putin de MARGINE_UITARE_S de scrierea reusita de dinainte se sare: baza ramane
-		murdara si pleaca la prag, standby sau oprire."""
+		"""A "forget" write at less than MARGINE_UITARE_S from the previous successful write is skipped: base remains dirty
+		and leaves at threshold, standby or shutdown."""
 		if motiv != UITARE or not self._ultima_scriere_reusita:
 			return False
 		return 0 <= self._ceas() - self._ultima_scriere_reusita < MARGINE_UITARE_S
 
 	def _aplica_confirmari(self):
-		"""Confirmarile si semnalul din memorie intra in randuri, numai la o scriere care are loc oricum. Un canal care are
-		numai semnal primeste acum randul lui; un rand peste RAND_CITIT sau care nu se desface ramane neatins."""
+		"""Confirmations and signal from memory enter rows, only at a write that happens anyway. A channel that has
+		only signal now receives its row; a row over RAND_CITIT or that doesn't parse remains untouched."""
 		chei = set(self._confirmat) | set(self._sg)
 		for k in chei:
 			text = self._c.get(k)
 			if text is not None and len(text) > RAND_CITIT:
 				continue
-			# fara curata_rand: aici se schimba numai datele din "vf" si grupa sg, iar un rand prea adanc nu se desface
-			# (_loads); randul ramane altfel acelasi text, iar instantaneul ruleaza pe firul interfetei
+			# without curata_rand: here only data from "vf" and sg group change, and a row too deep doesn't parse
+			# (_loads); row otherwise remains the same text, and snapshot runs on the interface thread
 			rec = self._desface(k, text, tot=False) if text is not None else None
 			if rec is None:
 				if text is not None or k not in self._sg:
@@ -2694,13 +2792,13 @@ class BazaCanale(object):
 			nou = rand_canal(rec, self._jurnal)
 			if nou != text:
 				self._seteaza(self._c, k, nou)
-				# PRN0712A: randul se schimba fara _schimba (confirmarile, "sg"): multimile lui chei_cu se fac din nou
+				# PRN0712A: row changes without _change (confirmations, "sg"): chei_cu sets are remade
 				self._chei_cu = {}
 		self._confirmat = {}
 		self._sg = {}
 
 	def _instantaneu(self):
-		"""Pe firul apelantului: confirmari, buget, apoi lista de referinte la randuri."""
+		"""On the caller's thread: confirmations, budget, then the list of references to lines."""
 		self._aplica_confirmari()
 		self._potriveste_bugetul()
 		acum = self._ceas()
@@ -2719,7 +2817,75 @@ class BazaCanale(object):
 		n = len(randuri) - 1
 		randuri.append(_json({"sfarsit": n}))
 		return {"versiune": self.versiune, "randuri": randuri, "acum": acum, "canale": len(self._c),
-			"octeti": sum(len(r) + 1 for r in randuri)}
+			"octeti": sum(len(r) + 1 for r in randuri), "semn": _semn_viu(antet)}
+
+	def _instantaneu_dif(self, motiv):
+		"""Snapshot of the changes file, or None when the whole file must be written. Small: only the changed rows."""
+		if (not self._cu_dif or motiv not in (PRAG, STANDBY, OPRIRE) or not self._viu_bun or self._viu_semn is None or
+				self._v_fisier > VERSIUNE or self._dif_tot > self._dif_de_la or self._octeti + 1024 > MAX_SCRIS):
+			return None
+		self._aplica_confirmari()
+		for x in [x for x, v in self._dif.items() if v <= self._dif_de_la]:
+			del self._dif[x]
+		if len(self._dif) > DIF_MAX_CHEI:
+			return None
+		randuri = [_json({"fel": FEL, "v": VERSIUNE, "dif": self._viu_semn, "antet": self._antet})]
+		if len(randuri[0]) > RAND_CITIT:
+			return None
+		for fel, k in self._dif:
+			text = (self._c if fel == "k" else self._t).get(k)
+			randuri.append(_json({"fara": fel, "cheie": k}) if text is None else text)
+		randuri.append(_json({"sfarsit": len(randuri) - 1}))
+		octeti = sum(len(r) + 1 for r in randuri)
+		if octeti > DIF_MAX_OCTETI:
+			return None
+		return {"versiune": self.versiune, "randuri": randuri, "acum": self._ceas(), "octeti": octeti, "dif": len(self._dif)}
+
+	def scrie_schimbarile(self, motiv, sincron=False):
+		"""The changes file instead of the whole one, when possible (the caller has checked that the base is dirty and may
+		be written). -> True written or started, False failed, None when the whole file must be written."""
+		fir = self._fir
+		if fir is not None and fir.is_alive():
+			return None
+		inst = self._instantaneu_dif(motiv)
+		if inst is None:
+			return None
+		if sincron:
+			return self._scrie_dif(inst)
+		self._fir = self._porneste_fir(lambda: self._scrie_dif(inst, fundal=True))
+		return True
+
+	def _scrie_dif(self, inst, fundal=False):
+		fs = self._fs
+		with self._lacat:
+			if fundal and self._oprire or self._stare != SCRIE:
+				return False
+			self._nr += 1
+			cale = self.cale + DIF
+			nou = "%s.nou.%d" % (cale, self._nr)
+			try:
+				f = fs.deschide_scriere(nou)
+				try:
+					f.write("\n".join(inst["randuri"]) + "\n")
+					fs.fsync(f)
+				finally:
+					f.close()
+				if self._stare != SCRIE:
+					self._sterge_temporar(nou)
+					return False
+				fs.replace(nou, cale)
+			except (IOError, OSError, ValueError) as e:
+				self._sterge_temporar(nou)
+				self._eroare(e)
+				return False
+			fs.fsync_dosar(self._dosar())
+			self.versiune_scrisa = inst["versiune"]
+			self._ultima_scriere = self._ultima_scriere_reusita = inst["acum"]
+			self._erori = 0
+			scrieri, octeti = self._contor.adauga(_zi(inst["acum"]), inst["octeti"])
+			self._jurnal("scris numai schimbarile: %d randuri, %d KiB, azi %d scrieri / %d KiB" % (inst["dif"],
+				(inst["octeti"] + 1023) // 1024, scrieri, (octeti + 1023) // 1024))
+			return True
 
 	def _eroare(self, e):
 		self._erori += 1
@@ -2728,8 +2894,102 @@ class BazaCanale(object):
 			self._stare, self._motiv = AMANAT, None
 			self._jurnal("scrieri amanate pana la standby")
 
+	def _copie_externa(self, sursa, punct):
+		"""Publish a complete copy before replacing the local backup with a short link.
+
+		Each installation owns its own random name, even on a shared multiboot disk.
+		Reusing the link keeps existing recovery readers and a single backup generation.
+		"""
+		fs = self._fs
+		bak = self.cale + ".bak"
+		legatura = bak + ".nou"
+		tinta = None
+		if os.path.islink(bak):
+			veche = os.readlink(bak)
+			nume = os.path.basename(veche)
+			if (re.fullmatch(r"\.hds-[a-z0-9_]{8}-hds_baza_canale\.jsonl\.bak", nume) and
+					os.path.isdir(os.path.dirname(veche)) and os.path.samefile(os.path.dirname(veche), punct)):
+				tinta = os.path.join(punct, nume)
+		disc = os.stat(punct).st_dev
+		nou = None
+		try:
+			with fs.deschide_import(sursa) as original:
+				marime = fs.marime_deschis(original)
+				if not 0 < marime <= MAX_CITIT:
+					return False
+				fd, nou = tempfile.mkstemp(dir=punct, prefix=".hds-", suffix="-hds_baza_canale.jsonl.bak")
+				with os.fdopen(fd, "wb") as copie:
+					if os.fstat(fd).st_dev != disc:
+						return False
+					shutil.copyfileobj(original, copie, 65536)
+					fs.fsync(copie)
+					if fs.marime_deschis(copie) != marime:
+						return False
+			if os.stat(punct).st_dev != disc:
+				return False
+			if tinta:
+				fs.replace(nou, tinta)
+				nou = None
+				return fs.fsync_dosar(punct)
+			if not fs.fsync_dosar(punct) or not os.path.isfile(nou):
+				return False
+			if os.path.lexists(legatura):
+				fs.remove(legatura)
+			os.symlink(nou, legatura)
+			fs.replace(legatura, bak)
+			nou = None
+			fs.fsync_dosar(self._dosar())
+			return True
+		finally:
+			if nou:
+				self._sterge_temporar(nou)
+				if os.path.islink(legatura):
+					os.unlink(legatura)
+
+	def _pregateste_copia(self):
+		"""Move an old backup before allocating the live file's replacement."""
+		if self.cale != CALE:
+			return None
+		bak = self.cale + ".bak"
+		try:
+			spatiu = os.statvfs(self._dosar())
+			if spatiu.f_bavail * spatiu.f_frsize >= REZERVA_COPIE and not os.path.islink(bak):
+				return None
+			from Components import HdsCapturi
+			disc = HdsCapturi._stick()
+			if disc:
+				punct = disc[0]
+				if not os.path.islink(bak) and os.path.isfile(bak):
+					self._copie_externa(bak, punct)
+				return punct
+		except (OSError, ImportError, AttributeError) as e:
+			self._jurnal("pregatire .bak: %s" % e)
+		return None
+
+	def _roteste_copia(self, punct):
+		"""Keep the previous generation reachable if a mounted disk fills up."""
+		fs = self._fs
+		bak = self.cale + ".bak"
+		if punct:
+			try:
+				if self._copie_externa(self.cale, punct):
+					return
+			except OSError as e:
+				self._jurnal("eroare .bak extern: %s" % e)
+			if os.path.islink(bak) and os.path.isfile(bak):
+				return
+		bak_nou = bak + ".nou"
+		try:
+			if fs.exista(bak_nou):
+				fs.remove(bak_nou)
+			fs.link(self.cale, bak_nou)
+			fs.replace(bak_nou, bak)
+		except OSError as e:
+			self._jurnal("fara .bak nou: %s" % e)
+			self._sterge_temporar(bak_nou)
+
 	def _scrie(self, inst, fundal=False):
-		"""Drumul unic de scriere, sub lacat: .nou.<nr>, fsync, .bak prin .bak.nou, replace, fsync pe dosar."""
+		"""Single writer path. Keep the final replace on the live file's filesystem."""
 		fs = self._fs
 		with self._lacat:
 			if fundal and self._oprire:
@@ -2740,6 +3000,7 @@ class BazaCanale(object):
 			if not fs.isdir(dosar):
 				self._numai_citire(DOSAR_LIPSA, dosar)
 				return False
+			punct = self._pregateste_copia() if self._viu_bun else None
 			self._nr += 1
 			nou = "%s.nou.%d" % (self.cale, self._nr)
 			try:
@@ -2756,15 +3017,7 @@ class BazaCanale(object):
 				self._eroare(e)
 				return False
 			if self._viu_bun and fs.exista(self.cale):
-				bak_nou = self.cale + ".bak.nou"
-				try:
-					if fs.exista(bak_nou):
-						fs.remove(bak_nou)
-					fs.link(self.cale, bak_nou)
-					fs.replace(bak_nou, self.cale + ".bak")
-				except (IOError, OSError) as e:
-					self._jurnal("fara .bak nou: %s" % e)
-					self._sterge_temporar(bak_nou)
+				self._roteste_copia(punct)
 			if self._stare != SCRIE:
 				self._sterge_temporar(nou)
 				return False
@@ -2775,7 +3028,9 @@ class BazaCanale(object):
 				self._eroare(e)
 				return False
 			fs.fsync_dosar(dosar)
-			self.versiune_scrisa = inst["versiune"]
+			self._sterge_temporar(self.cale + DIF)
+			self.versiune_scrisa = self._dif_de_la = inst["versiune"]
+			self._viu_semn = inst["semn"]
 			self._ultima_scriere = inst["acum"]
 			self._ultima_scriere_reusita = inst["acum"]
 			self._erori = 0
@@ -2793,10 +3048,10 @@ class BazaCanale(object):
 			pass
 
 	def salveaza(self, motiv=PRAG, sincron=False):
-		"""Scrierea pe disc, numai daca baza e murdara. PRAG asteapta pragul si bugetul zilei; celelalte motive nu
-		asteapta, dar se numara. Implicit in firul de scriere (unul singur; cat ruleaza, baza ramane murdara);
-		sincron=True asteapta firul cel mult ASTEPTARE_FIR_S si scrie pe firul apelantului. -> True daca a scris sau a
-		pornit scrierea."""
+		"""Disk write, only if base is dirty. THRESHOLD waits for threshold and daily budget; other reasons
+		don't wait, but are counted. Implicit in write thread (only one; while running, base remains dirty);
+		sync=True waits for thread at most ASTEPTARE_FIR_S and writes on caller thread. -> True if it wrote or
+		started writing."""
 		self._asigura()
 		if motiv not in MOTIVE or not self._poate_scrie(motiv) or not self.murdar():
 			return False
@@ -2815,6 +3070,9 @@ class BazaCanale(object):
 				return False
 			if not self.murdar():
 				return False
+		ok = self.scrie_schimbarile(motiv, sincron)
+		if ok is not None:
+			return ok
 		inst = self._instantaneu()
 		if sincron:
 			return self._scrie(inst)
@@ -2822,8 +3080,8 @@ class BazaCanale(object):
 		return True
 
 	def la_oprire(self, asteapta_s=ASTEPTARE_FIR_S):
-		"""Oprirea sau repornirea interfetei: firul din fundal nu mai incepe o scriere; se asteapta cel mult
-		`asteapta_s`, apoi, numai daca baza e murdara, o scriere sincrona (alt .nou.<nr>)."""
+		"""Interface shutdown or restart: background thread no longer starts a write; waits at most
+		`asteapta_s`, then, only if base is dirty, a sync write (other .new.<nr>)."""
 		self._oprire = True
 		fir = self._fir
 		if fir is not None and fir.is_alive():
@@ -2835,12 +3093,13 @@ class BazaCanale(object):
 				return False
 		if not self._incarcat or not self.murdar() or not self._poate_scrie(OPRIRE):
 			return False
-		return self._scrie(self._instantaneu())
+		ok = self.scrie_schimbarile(OPRIRE, sincron=True)
+		return self._scrie(self._instantaneu()) if ok is None else ok
 
-	# ------------------------------------------------ antetul (migrarea, baza de pornire)
+	# ------------------------------------------------ header (migration, starting base)
 
 	def migrat(self):
-		"""{fisier vechi: [mtime, marime]} din antet."""
+		"""{old file: [mtime, size]} from the header."""
 		self._asigura()
 		m = self._antet.get("migrat")
 		return dict(m) if isinstance(m, dict) else {}
@@ -2861,36 +3120,36 @@ class BazaCanale(object):
 		self.noteaza_antet_pornire("pornire_md5", md5)
 
 	def antet_pornire(self, cheie):
-		"""O valoare a antetului bazei de pornire (CHEI_ANTET_PORNIRE), sau None."""
+		"""A value of the boot base header (CHEI_ANTET_PORNIRE), or None."""
 		self._asigura()
 		return self._antet.get(cheie) if cheie in CHEI_ANTET_PORNIRE else None
 
 	def noteaza_antet_pornire(self, cheie, valoare):
-		"""Semnul unei uniri reusite (md5-ul fisierului unit, versiunea celei mai noi baze unite); pe disc cu urmatoarea
-		scriere."""
+		"""The sign of a successful merge (md5 of the merged file, version of the newest merged database); on disk with the next
+		write."""
 		self._asigura()
 		if cheie in CHEI_ANTET_PORNIRE and self._antet.get(cheie) != valoare:
 			self._antet[cheie] = valoare
 			self._schimba(grupe=())
 
 	def uneste_linii_pornire(self, linii, chei_lamedb=None, buget=True):
-		"""O bucata dintr-o baza de pornire (randuri-text JSONL), fara randul de jurnal al unirii: apelantul (unirea pe
-		bucati din Components/HdsBazaPornire.py) scrie unul singur la sfarsit. buget=False: fara potrivirea bugetului la
-		sfarsit (unirea taiata dupa timp o face o data pe bucata, ca fara taiere). -> (adaugate, schimbate, respinse)."""
+		"""A piece of a boot base (JSONL text-rows), without the merge log row: caller (piecewise merge from
+		Components/HdsBazaPornire.py) writes one at the end. budget=False: without budget matching at the end
+		(merge truncated by time does it once per piece, like without truncation). -> (added, changed, rejected)."""
 		return self._uneste_linii(linii, FEL_PORNIRE, chei_lamedb, tacut=True, buget=buget)
 
-	# ------------------------------------------------ exportul
+	# ------------------------------------------------ export
 
 	def exporta_linii(self, fel="jsonl"):
-		"""Exportul ca generator de linii-text (fiecare cu sfarsitul de rand), ca apelantul sa-l scrie pe bucati (de ex. cate cateva sute
-		de linii pe o trecere a reactorului), fara sa tina firul interfetei pe toata baza si fara tot textul in memorie.
-		Cheile se iau la inceput; un rand scos intre doua bucati se sare. Felurile:
-		"jsonl": randurile asa cum sunt, cu antet si sfarsit;
-		"csv": COLOANE_CSV (fara sg si vazut); un rand cu alta forma trece intai prin curata_rand, iar daca tot nu se
-		poate scrie, se sare (o linie in jurnal);
-		"pornire": JSONL pentru baza de pornire sau server: numai grupele verificate cu data (surse v, p, j, m), date
-		rotunjite la prima zi a lunii, fel 2, fara sg, fara cheile necunoscute, randurile in ordinea cheilor; un rand
-		fara nicio grupa verificata nu iese."""
+		"""Export as text-line generator (each with newline), so caller can write it in pieces (e.g. a few hundred lines per reactor
+		pass), without holding the interface thread on the whole base and without all text in memory. Keys are taken
+		at start; a row removed between two pieces is skipped. Types: "jsonl":
+		rows as they are, with header and footer; "csv":
+		COLOANE_CSV (without sg and seen); a row with another form passes first through curata_rand, and if it still
+		cannot be written, it is skipped (a log
+		line); "boot": JSONL for boot base or server: only groups verified with date (sources v, p, j, m), dates
+		rounded to first day of month, type 2, without sg, without unknown keys, rows in key order; a row without
+		any verified group does not exit."""
 		self._asigura()
 		acum = self._ceas()
 		if fel == "csv":
@@ -2974,7 +3233,7 @@ class BazaCanale(object):
 		yield _json({"sfarsit": n}) + "\n"
 
 	def exporta_in(self, f, fel="jsonl"):
-		"""Exportul rand cu rand intr-un fisier text deschis (vezi exporta_linii). -> numarul randurilor de date."""
+		"""Export row by row into an open text file (see exporta_linii). -> number of data rows."""
 		n = 0
 		for linie in self.exporta_linii(fel):
 			f.write(linie)
@@ -2986,10 +3245,10 @@ class BazaCanale(object):
 		self.exporta_in(f, fel)
 		return f.getvalue()
 
-	# ------------------------------------------------ jurnalul
+	# ------------------------------------------------ log
 
 	def jurnal(self):
-		"""Starea bazei, pentru jurnal, ecran si web."""
+		"""Database status, for log, screen, and web."""
 		self._asigura()
 		scrieri, octeti = self._contor.citeste(_zi(self._ceas()))
 		return {
@@ -3005,18 +3264,18 @@ _BAZA = []
 
 
 def baza():
-	"""Baza unica a procesului."""
+	"""Unique process base."""
 	if not _BAZA:
 		_BAZA.append(BazaCanale())
 	return _BAZA[0]
 
 
 def baza_existenta():
-	"""Baza procesului, daca a fost facuta; altfel None (la oprire nu se face una noua)."""
+	"""Process database, if it was created; otherwise None (at shutdown a new one is not created)."""
 	return _BAZA[0] if _BAZA else None
 
 
-# ---------------------------------------------------------------- privirea adaptoarelor (fara toata baza in memorie)
+# ---------------------------------------------------------------- viewing adapters (without the whole base in memory)
 
 MEMORIE_VEDERE = 64
 
@@ -3045,12 +3304,12 @@ def desface_fotografie_index(fotografie, chei=None, functii=(), anulat=None, rit
 
 
 class Vedere(object):
-	"""Privire numai de citit peste canalele bazei, pentru adaptoarele cititorilor de dinainte (pistele, masuratorile,
-	accesul): `functie(rand desfacut)` da valoarea de aratat sau None, `campuri` spun ce randuri pot avea o valoare
-	(chei_cu). Un rand se desface numai la cerere; raman ultimele MEMORIE_VEDERE valori, golite la o schimbare a
-	bazei. Se foloseste ca un dictionar: get, [], in, len, iteratie, keys, items, values. `grupe` (grupele bazei din
-	care `functie` isi ia valoarea): `versiune` si golirea urmeaza numai schimbarile lor (versiune_grupe); fara ele,
-	orice schimbare a bazei."""
+	"""Read-only view over base channels, for previous reader adapters (tracks, measurements, access):
+	`function(parsed row)` gives value to show or None, `campuri` tell what rows can have a value (chei_cu).
+	A row is parsed only on demand; last MEMORIE_VEDERE values remain, cleared on base change. Used as
+	a dictionary: get, [], in, len, iteration, keys, items, values. `grupe` (base groups from which `functie`
+	takes its value): `versiune` and clearing follow only their changes (versiune_grupe); without
+	them, any base change."""
 
 	def __init__(self, b, functie, campuri, grupe=None):
 		self._b = b
@@ -3077,10 +3336,10 @@ class Vedere(object):
 			return self._memorie[k]
 		rec = self._b.cauta(k)
 		if rec is None:
-			# o cheie fara rand (cele mai multe canale din lista) nu ocupa memoria mica
+			# a key without a line (most channels in the list) does not occupy small memory
 			return None
 		v = self._functie(rec)
-		# prima cautare poate incarca baza (si schimba versiunea): valoarea ramane buna, memoria se goleste
+		# the first search can load the database (and change the version): the value remains good, the memory is cleared
 		self._goleste_la_schimbare()
 		self._memorie[k] = v
 		while len(self._memorie) > MEMORIE_VEDERE:
@@ -3126,7 +3385,7 @@ class Vedere(object):
 	__nonzero__ = __bool__
 
 
-# ---------------------------------------------------------------- migrarea din fisierele de dinainte
+# ---------------------------------------------------------------- migration from previous files
 
 DOSAR_VECHI = "/etc/enigma2"
 FISIER_PISTE = "hds_piste_canale.json"
@@ -3136,7 +3395,7 @@ FISIERE_VECHI = (FISIER_PISTE, FISIER_MASURATORI, FISIER_ACCES)
 
 
 def amprenta_veche(cale):
-	"""[mtime in secunde, marime] al unui fisier de dinainte; None daca lipseste; False la alta eroare."""
+	"""[mtime in seconds, size] of a previous file; None if missing; False on other error."""
 	try:
 		st = os.stat(cale)
 	except (IOError, OSError) as e:
@@ -3145,31 +3404,31 @@ def amprenta_veche(cale):
 
 
 def _module_vechi():
-	"""(HdsPisteCanale, HdsAccesCanale, HdsFisierSigur), importate tarziu: ele folosesc acest modul."""
+	"""(HdsPisteCanale, HdsAccesCanale, HdsFisierSigur), imported late: they use this module."""
 	try:
 		from Components import HdsPisteCanale as P, HdsAccesCanale as A, HdsFisierSigur as S
-	except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+	except ImportError:  # on PC, in tests, Components is actually the module folder.
 		import HdsPisteCanale as P
 		import HdsAccesCanale as A
 		import HdsFisierSigur as S
 	return P, A, S
 
 
-# o bucata de migrare pe firul interfetei; intre bucati, ceasul culegerii (Components/HdsCulegereCanale.py) lasa
-# interfata sa lucreze
+# a migration piece on the interface thread; between pieces, collection clock (Components/HdsCulegereCanale.py)
+# lets interface work
 MIGRARE_BUCATA = 200
-# starea unui fisier lasat pe mai tarziu pentru ca ceasul receptorului nu e potrivit (inainte de 2026 sau cu peste o
-# zi in urma fata de data fisierului): datele lui ar iesi necunoscute, iar fisierul notat migrat nu s-ar mai uni
+# status of a file left for later because the receiver clock is not correct (before 2026 or more than a day behind
+# the file date): its data would come out unknown, and the file marked as migrated would not merge again
 CEAS_NEPOTRIVIT = "ceas"
 OPRITA = "oprit"
 
 
 def _data_fara_data(b, k, grupe, mtime, anterior):
-	"""Data unei intrari fara data proprie: a fisierului (mtime, aproximativa). La o unire din nou (fisierul scris iar
-	de o imagine mai veche, dupa migrarea notata cu `anterior`), o intrare ramasa neschimbata de atunci ar lua data noua
-	a fisierului si ar bate o valoare aflata intre timp; deci, cand baza are pentru canal o grupa mai noua decat
-	`anterior`, intrarea ia data de atunci: valoarea bazei ramane (o intrare schimbata de imaginea veche se reinvata la
-	urmatoarea vizionare)."""
+	"""Date for an entry without its own date: file date (mtime, approximate). On a re-merge (file rewritten by an older
+	image after the migration noted with `anterior`), an entry unchanged since then would take the new file date and overwrite
+	a value set in the meantime; therefore, when the database has a newer group for the channel than `anterior`,
+	the entry takes the date from then: the database value remains (an entry changed by the old image is re-learned
+	at the next viewing)."""
 	if not anterior:
 		return mtime
 	rec = b.cauta(k)
@@ -3192,8 +3451,8 @@ def _citeste_piste(cale, module):
 
 
 def _unu_piste(b, k, rec, mtime, anterior, acum, module):
-	"""hds_piste_canale.json: a, d, x, tt in grupa pi, hb in grupa hb, cu [t, s] al intrarii (data exacta); fara t
-	valid, data fisierului (aproximativa)."""
+	"""hds_piste_canale.json: a, d, x, tt in pi group, hb in hb group, with entry [t, s] (exact date); without
+	valid t, file date (approximate)."""
 	grupe = {}
 	pi = dict((c, rec[c]) for c in CAMPURI_PI if c in rec)
 	if pi:
@@ -3220,8 +3479,8 @@ def _citeste_masuratori(cale, module):
 
 
 def _unu_masurare(b, k, v, mtime, anterior, acum, module):
-	"""hds_masuratori_canale.json: [inaltime, progresiv, codec] in grupa vd, cu data fisierului (aproximativa);
-	inaltimea 0 (canal criptat nedecodat) = nu se stie, iar o valoare fara nimic stiut nu face grupa."""
+	"""hds_masuratori_canale.json: [height, progressive, codec] in vd group, with file date (approximate); height
+	0 (encrypted channel not decoded) = unknown, and a value with nothing known does not form a group."""
 	if not isinstance(v, list) or len(v) != 3:
 		return False
 	cand = _data_fara_data(b, k, ("vd",), mtime, anterior)
@@ -3238,25 +3497,25 @@ def _citeste_acces(cale, module):
 
 
 def _unu_acces(b, k, stare, mtime, anterior, acum, module):
-	"""hds_acces_canale.json: "fta" / "criptat" in grupa ca, fara CAID-uri, cu data fisierului (aproximativa)."""
+	"""hds_acces_canale.json: "fta" / "encrypted" in ca group, without CAIDs, with file date (approximate)."""
 	_P, A, _S = module
 	cand = _data_fara_data(b, k, ("ca",), mtime, anterior)
 	return b.actualizeaza(k, {"ca": [1 if stare == A.CRIPTAT else 0, []]}, "v", cand, FEL_APROXIMATIV)
 
 
 class Migrare(object):
-	"""Unirea fisierelor de dinainte (pistele, masuratorile, accesul) in baza, pe grupe, pe bucati: fiecare pas() face
-	o singura bucata (citirea intreaga a unui fisier, sau cel mult `bucata` intrari) si intoarce True cat mai e de
-	lucru; `rez` = {fisier: "lipseste" | "la zi" | "migrat" | "schimbat" | "necitit" | CEAS_NEPOTRIVIT | OPRITA |
-	starea citirii nereusite}. Valoarea mai noua castiga (uneste_grupa). Fisierele raman pe loc, neatinse: cititorii lor
-	nu scriu nimic fara salveaza(). Un fisier se uneste cand lipseste din antetul "migrat" sau are alt [mtime, marime]
-	decat cel notat acolo (scris din nou de o imagine mai veche). Se noteaza in "migrat" numai dupa o citire reusita,
-	cu toate intrarile unite si cu acelasi [mtime, marime] inainte si dupa; pe disc ajunge cu urmatoarea scriere
-	reusita a bazei. Nu se noteaza, deci se incearca din nou la urmatoarea migrare: un fisier necitit (eroare de
-	citire, JSON stricat, alta forma, v mai mare, prea mare), unul schimbat in timpul lucrului, unul lasat pentru ceas
-	(CEAS_NEPOTRIVIT) si unul la care scrierile bazei s-au oprit (OPRITA). Intre bucati pot veni valori vii
-	(actualizeaza e intreaga pe fiecare chemare) sau o scriere la prag cu fisierul pe jumatate unit: el nu e notat,
-	deci se uneste din nou, cu acelasi rezultat, la migrarea urmatoare."""
+	"""Merging previous files (tracks, measurements, access) into the database, by groups, in chunks: each step()
+	performs a single chunk (full file read, or at most `bucata` entries) and returns True while there is work
+	to do; `rez` = {file: "missing" | "up to date" | "migrated" | "changed" | "unread" | CEAS_NEPOTRIVIT |
+	STOPPED | failed read state}. The newer value wins (uneste_grupa). Files remain in place, untouched: their readers
+	write nothing without save(). A file is merged when it is missing from the "migrated" header or has a different
+	[mtime, size] than noted there (rewritten by an older image). It is noted in "migrated" only after a successful
+	read, with all entries merged and the same [mtime, size] before and after; it hits the disk with the next
+	successful database write. It is not noted, so it is retried at the next migration: an unread file (read
+	error, broken JSON, different format, higher v, too large), one changed during work, one left for the clock
+	(CEAS_NEPOTRIVIT), and one where database writes have stopped (STOPPED). Between chunks, live values
+	may arrive (update is full on each call) or a threshold write with the file half-merged: it is not noted,
+	so it merges again, with the same result, at the next migration."""
 
 	def __init__(self, b, dosar=DOSAR_VECHI, bucata=MIGRARE_BUCATA):
 		self.b = b
@@ -3315,8 +3574,8 @@ class Migrare(object):
 		if anterior == inainte:
 			self.rez[fisier] = "la zi"
 			return
-		# un ceas vadit gresit (inainte de 2026) nu cere citirea; unul in urma fata de data fisierului se vede dupa ea,
-		# ca un fisier stricat sa fie spus ca atare
+		# a clearly wrong clock (before 2026) does not request reading; one behind the file date is seen after it,
+		# so a broken file is reported as such
 		if b._ceas() < DATA_MIN:
 			self._fara_ceas(fisier, inainte)
 			return
@@ -3372,8 +3631,8 @@ class Migrare(object):
 
 
 def migreaza(b, dosar=DOSAR_VECHI):
-	"""Migrarea (Migrare) dintr-o bucata: pentru probe si pentru apelantii fara ceas; pe receptor, ceasurile bazei
-	(Components/HdsCulegereCanale.Pornire) o fac pe bucati, cu interfata libera intre ele. -> Migrare.rez."""
+	"""Migration (Migration) in one piece: for tests and callers without a clock; on the receiver, database clocks
+	(Components/HdsCulegereCanale.Startup) do it in chunks, with a free interface between them. -> Migration.res."""
 	m = Migrare(b, dosar)
 	while m.pas():
 		pass

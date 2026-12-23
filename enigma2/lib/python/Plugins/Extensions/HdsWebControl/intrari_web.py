@@ -2,62 +2,62 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# intrari_web.py: trei ecrane de pe televizor in interfata web (HdsWebControl), paginile /input-devices,
-# /shortcuts si /skin.
+# intrari_web.py: three screens from TV in web interface (HdsWebControl), pages /input-devices,
+# /shortcuts and /skin.
 #
-# Orice ecran sau setare de pe receptor are pereche in interfata web. Pe televizor:
-# - Meniu > Setari > Sistem & Dispozitive > Remote Control Setup (Screens/InputDeviceSetup.py): dispozitivele de intrare
-#   (/dev/input/event*) si, pentru fiecare, "Change repeat and delay settings?", intervalul dintre taste la repetare si
-#   intarzierea pana incepe repetarea (config.inputDevices.<dispozitiv>.*), cu intrebarea "Use this input device
-#   settings?" la Verde. config.misc.rcused nu e un rand al ecranului (alege numai iconita), deci nu e nici aici. Ecranul
-#   Telecomenzi (HdsTelecomenzi, /remotes) e altul: pagina pune legatura spre el;
-# - ... > Butoane colorate si taste rapide (Screens/ButtonSetup.py):
-#   tastele barei, cu aceleasi actiuni si salvare in config.hds_buttons;
-# - ... > Butoane colorate si taste rapide > Lista butonului albastru (Screens/ButtonSetup.HdsListaAlbastra): ce apare
-#   pe ALBASTRU si in ce ordine (config.hds_albastru, Components/HdsTasteRapide.schimba_albastru), pagina /list-blue;
-# - Meniu > Setari > Interfata & Aspect > Aspectul ecranelor (Plugins/SystemPlugins/SkinSelector): skinurile instalate cu
-#   previzualizarea lor (prev.png, servit numai pentru dosarele din lista), alegerea (config.skin.primary_skin, verificata
-#   ca pe televizor: fisierul trebuie sa fie un skin; ecranele HD Satelit se scaleaza la rezolutia lui, iar la un skin
-#   mai ingust de 1024 de puncte se spune ca literele lor sunt mici: HdsSkinuri.avertismentRezolutie) si intrebarea de
-#   repornire a interfetei, apoi TryQuitMainloop 3, si aspectul meniului (tasta galbena, config.skin.layout_meniu);
-#   skinul cu care merge interfata acum si, daca skinul ales nu a pornit, motivul intoarcerii pe HDSatelit
-#   (Components/HdsSkinuri.py, pornirea sigura); legaturi spre /theme-tv si /colours-skin.
+# Any screen or setting on the receiver has a pair in the web interface. On TV:
+# - Menu > Settings > System & Devices > Remote Control Setup (Screens/InputDeviceSetup.py): input devices
+#   (/dev/input/event*) and, for each, "Change repeat and delay settings?", repeat interval and delay before
+#   repeat starts (config.inputDevices.<device>.*), with "Use this input device settings?" at Green.
+#   config.misc.rcused is not a screen row (chooses only the icon), so it's not here either. Remote Control screen
+#   (HdsTelecomenzi, /remotes) is different: page provides a link to it;
+# - ... > Colored buttons and shortcuts (Screens/ButtonSetup.py):
+#   bar keys, with same actions and save in config.hds_buttons;
+# - ... > Colored buttons and shortcuts > Blue button list (Screens/ButtonSetup.HdsListaAlbastra): what appears on
+#   BLUE and in what order (config.hds_albastru, Components/HdsTasteRapide.schimba_albastru), page /list-blue;
+# - Menu > Settings > Interface & Appearance > Screen Appearance (Plugins/SystemPlugins/SkinSelector): installed skins
+#   with their preview (prev.png, served only for folders in the list), selection (config.skin.primary_skin, verified as
+#   on TV: file must be a skin; HD screens Satelit scale to its resolution, and for a skin narrower than 1024 points
+#   it is said that their letters are small: HdsSkinuri.avertismentRezolutie) and interface restart question, then
+#   TryQuitMainloop 3, and menu appearance (yellow button, config.skin.layout_meniu); the skin the interface is
+#   currently running with and, if the chosen skin did not start, the reason for returning to HDSatelit
+#   (Components/HdsSkinuri.py, safe startup); links to /theme-tv and /colours-skin.
 #
-# O SINGURA LOGICA: Components/HdsDispozitiveIntrare.py, Components/HdsTasteRapide.py, Components/HdsSkinuri.py,
-# folosite si de ecranele de pe televizor; repornirea interfetei: Components/HdsAlimentare.deschide (aceeasi cale ca
-# intrarea "Restart Interface" din meniu, dupa 1,5 s, ca raspunsul sa plece inainte).
+# SINGLE LOGIC: Components/HdsDispozitiveIntrare.py, Components/HdsTasteRapide.py, Components/HdsSkinuri.py,
+# also used by screens on TV; interface restart: Components/HdsAlimentare.open (same path as "Restart
+# Interface" entry in menu, after 1,5 s, so the response leaves before).
 #
-# Setarile unui dispozitiv de intrare si repornirea interfetei se fac in doi pasi (meniu_comun_web: intrebarea, apoi un
-# cod de unica folosinta), numai din browserul conectat (nu cu ?token=), ca intrebarile de pe televizor.
+# Settings of an input device and interface restart are done in two steps (meniu_comun_web: the question, then
+# a one-time code), only from the connected browser (not with ?token=), like questions on TV.
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/input-devices                    dispozitivele si setarile lor, limitele din config
-#   POST /api/input-devices-set?dispozitiv=eventN&activ=0|1&repetare=<ms>&intarziere=<ms>   (+ pas / cod)
-#   GET  /api/shortcuts                           tastele si actiunile de ales
-#   POST /api/shortcuts-set                    o valoare straina nu schimba nimic
-#   GET  /api/skin                                   skinurile (cautarea prin ${datadir}/enigma2 pe un fir), alegerea,
-#                                                    aspectul meniului
-#   GET  /api/skin-photo?nume=<skin>                  previzualizarea (PNG sau JPEG, cel mult 2 MiB)
-#   POST /api/skin-select?nume=<skin>                 ca OK pe ecran (se vede dupa repornirea interfetei)
-#   POST /api/skin-aspect?aspect=lista|dale          ca tasta galbena
-#   POST /api/skin-restart                        (+ pas / cod) repornirea interfetei
-#   POST /api/skin-delete?nume=<skin>                (+ pas / cod) ca ROSU pe ecran: stergerea temei (Components/HdsTemaStergere.py);
-#                                                    tema de pe ecran se sterge dupa repornirea interfetei cu tema HD Satelit
-#   GET  /api/list-blue                        randurile butonului ALBASTRU si tot ce se poate pune
-#   POST /api/list-blue-change?actiune=comuta|sus|jos|fabrica&id=<rand>   salvat pe loc
-#   GET  /input-devices, /shortcuts, /skin, /list-blue  paginile
+# Routes (common gateway of HdsJsonResource; anything that changes something requires cookie,
+#   POST, same origin and CSRF header): GET /api/input-devices devices and their
+#   settings, limits from config POST /api/input-devices-set?device=eventN&active=0|1&repeat=<ms>&delay=<ms>
+#   (+ step / code) GET /api/shortcuts keys and actions to choose
+#   POST /api/shortcuts-set a foreign value changes nothing GET
+#   /api/skin skins (search via ${datadir}/enigma2 on a thread), selection, menu appearance GET
+#                                                    /api/skin-photo?name=<skin>
+#   preview (PNG or JPEG, at most 2 MiB) POST /api/skin-select?name=<skin> as OK
+#   on screen (visible after interface restart) POST /api/skin-aspect?aspect=list|tiles
+#   as yellow button POST /api/skin-restart (+ step / code)
+#   interface restart POST /api/skin-delete?name=<skin> (+ step / code)
+#   as RED on screen: theme deletion (Components/HdsTemaStergere.py); theme on screen is deleted after
+#                                                    interface restart with HD theme Satelit GET /api/list-blue
+#   BLUE button rows and everything that can be set POST
+#   /api/list-blue-change?action=toggle|up|down|factory&id=<row> saved on the spot
+#   GET /input-devices, /shortcuts, /skin, /list-blue pages
 #
-# FIRUL: totul pe firul enigma2 si scurt, afara de cautarea skinurilor (os.walk prin tot dosarul, pe un fir:
-# meniu_comun_web.peFir). Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC pun in DEP modulele,
-# config, configfile, iInputDevices, radacina skinurilor, sesiunea si peFir.
+# THREAD: everything on thread enigma2 and short, except skin search (os.walk through the whole folder,
+# on a thread: meniu_comun_web.peFir). The file imports nothing from enigma2 on load: PC tests put modules,
+# config, configfile, iInputDevices, skin root, session and peFir into DEP.
 
 MAX_POZA = 2 * 1024 * 1024
 CHEI_DISPOZITIV = ("dispozitiv", "activ", "repetare", "intarziere", "pas", "cod")
 TIPURI = ("remote", "keyboard", "mouse")
 
-# ce dau probele de pe PC: "HdsDispozitiveIntrare", "HdsTasteRapide", "HdsSkinuri", "HdsAlimentare", "dispozitive"
-# (iInputDevices), "config", "configfile", "radacina", "poza_lipsa", "sesiune", "peFir", "skinPornit" (functia care da
-# skinul cu care a pornit interfata), "refuz" (fisierul refuzului din RAM)
+# PC test outputs: "HdsDispozitiveIntrare", "HdsTasteRapide", "HdsSkinuri", "HdsAlimentare", "dispozitive"
+# (iInputDevices), "config", "configfile", "radacina", "poza_lipsa", "sesiune", "peFir", "skinPornit"
+# (function returning startup skin), "refuz" (RAM refusal file).
 DEP = {}
 
 _STEAG_SKIN = [False]
@@ -99,7 +99,7 @@ def _dep(nume):
 	if nume == "skinPornit":
 		return _dep("HdsSkinuri").skinPornit
 	if nume == "refuz":
-		return None      # fisierul din RAM al lui HdsSkinuri (REFUZ)
+		return None      # HdsSkinuri RAM file (REFUZ).
 	if nume in ("HdsTemaStergere", "HdsExtensiiLucru"):
 		return __import__("Components." + nume, fromlist=[nume])
 	if nume == "plugins":
@@ -114,7 +114,7 @@ def _dep(nume):
 
 
 def _alegeri(el):
-	"""[[valoare, text]] dintr-o setare ConfigSelection (aceleasi alegeri ca pe televizor, traduse acolo)."""
+	"""[[value, text]] from a ConfigSelection setting (same choices as on TV, translated there)."""
 	alegeri = el.choices.choices
 	if not isinstance(alegeri, list):
 		alegeri = list(alegeri.items())
@@ -143,14 +143,14 @@ def _doiPasi(request, argumente, actiune, tinta, intrebare, buton, detalii, fapt
 	return mc.raspunsIntrebare(actiune, tinta, intrebare, buton, detalii)
 
 
-# ------------------------------------------------------------------ dispozitivele de intrare
+# ------------------------------------------------------------------ input devices
 
 def _glisor(el):
 	return [int(el.min), int(el.max), int(el.increment or 1)]
 
 
 def stareDispozitive():
-	"""Pentru GET /api/input-devices."""
+	"""For GET /api/input-devices."""
 	HD = _dep("HdsDispozitiveIntrare")
 	D = _dep("dispozitive")
 	config = _dep("config")
@@ -164,7 +164,7 @@ def stareDispozitive():
 
 
 def _ms(text, el):
-	"""Numarul de milisecunde, daca e unul din pasii glisorului de pe televizor, altfel None."""
+	"""Number of milliseconds if it is one of the TV slider steps, otherwise None."""
 	if text is None or not text.isdigit() or len(text) > 6:
 		return None
 	n = int(text)
@@ -175,7 +175,7 @@ def _ms(text, el):
 
 
 def seteazaDispozitiv(request):
-	"""POST /api/input-devices-set: ca Verde si Da pe ecranul dispozitivului."""
+	"""POST /api/input-devices-set: like Green and Yes on the device screen."""
 	HD = _dep("HdsDispozitiveIntrare")
 	D = _dep("dispozitive")
 	config = _dep("config")
@@ -213,20 +213,20 @@ def seteazaDispozitiv(request):
 		[_t("Dispozitivul: %s") % nume], fapta)
 
 
-# ------------------------------------------------------------------ butoanele colorate
+# ------------------------------------------------------------------ colored buttons
 
 _PROFILURI_TASTE = []
 _EROARE_PROFILURI_TASTE = ""
 
 
 def stareTaste():
-	"""Aceeasi lista de taste si actiuni ca pe televizor."""
+	"""Same list of keys and actions as on TV."""
 	# The main parser is already loaded at startup; only read its RAM state here.
 	import sys
 	keymap = sys.modules.get("keymapparser")
 	TR = _dep("HdsTasteRapide")
 	b = TR.actualizeaza_alegeri(_dep("config"))
-	tt = lambda k, text: TR.text_tasta(k, text, _t)  # traduse acum, nu la importul listelor
+	tt = lambda k, text: TR.text_tasta(k, text, _t)  # Translated now, not at list import.
 	butoane = [{"cheie": k, "text": tt(k, text), "valoare": getattr(b, k).value} for k, text in TR.BUTOANE]
 	scurte = [{"cheie": k, "text": tt(k, text), "valoare": getattr(b, k).value} for k, text in TR.SCURTE]
 	u = TR.initConfigProfil(_dep("config"))
@@ -285,7 +285,7 @@ def _raspunsTaste(result, message):
 
 
 def seteazaTaste(request):
-	"""POST /api/shortcuts-set: ca Verde pe ecran. Toate valorile trimise trebuie sa fie bune."""
+	"""POST /api/shortcuts-set: like Green on screen. All sent values must be valid."""
 	TR = _dep("HdsTasteRapide")
 	if TR.profil_ocupat():
 		return {"result": False, "message": _t("Se lucrează la un profil. Încearcă din nou după terminare.")}
@@ -364,17 +364,17 @@ def profilTaste(request):
 	return d.addCallback(gata).addErrback(esec)
 
 
-# ------------------------------------------------------------------ skinul
+# ------------------------------------------------------------------ skin
 
 def _stergere(p):
-	"""ce vede pagina din planul stergerii unei teme (HdsTemaStergere.plan)"""
+	"""What the page sees from the theme deletion plan (HdsTemaStergere.plan)."""
 	if not p:
 		return {"poate": False, "motiv": ""}
 	return {"poate": bool(p["poate"]), "motiv": p["motiv"] if not p["poate"] else "", "pe_ecran": bool(p.get("pe_ecran"))}
 
 
 def _lucrareTema():
-	"""lucrarea opkg din Extensii, cand sterge o tema (pagina se uita la ea pana se termina), sau None"""
+	"""opkg job from Extensions when deleting a theme (page monitors it until finished), or None."""
 	try:
 		l = _dep("HdsExtensiiLucru").STARE["lucrare"]
 	except Exception:
@@ -388,8 +388,7 @@ def _lucrareTema():
 
 def stareSkin(skinuri, ales, aspect, aspecte, activ=None, refuz=None, stare_tema="", planuri=None, lucrare=None,
 		incomplete=(), parti_tema=None):
-	"""Corpul raspunsului GET /api/skin, din lista citita pe fir si din setarile citite pe firul enigma2. `incomplete`:
-	temele ramase fara skin.xml (HdsTemaStergere.incomplete), la coada listei, numai cu Sterge"""
+	"""Combine the inventory and current settings, including incomplete themes for assisted recovery."""
 	S = _dep("HdsSkinuri")
 	activ = activ or S.DOSAR_IMAGINE
 	planuri = planuri or {}
@@ -458,11 +457,20 @@ def _incomplete(radacina):
 
 
 def _listaSkin(radacina, ales, aspect, aspecte, activ, refuz, stare_tema, lucrare):
-	skinuri = _dep("HdsSkinuri").lista(radacina) or [activ]
+	S = _dep("HdsSkinuri")
+	skinuri = S.lista(radacina) or [activ]
 	incomplete = _incomplete(radacina)
-	return stareSkin(skinuri, ales, aspect, aspecte, activ, refuz, stare_tema,
-		_planuri(skinuri + [x for x in incomplete if x not in skinuri], radacina, activ, ales), lucrare, incomplete,
-		_partiTema(radacina, ales))
+	if ales and ales not in (S.DOSAR_IMAGINE, S.IMPLICIT) and ales not in skinuri and ales not in incomplete:
+		incomplete.append(ales)
+	planuri = _planuri(skinuri + [x for x in incomplete if x not in skinuri], radacina, activ, ales)
+	rezultat = stareSkin(skinuri, ales, aspect, aspecte, activ, refuz, stare_tema,
+		planuri, lucrare, incomplete, _partiTema(radacina, ales))
+	for item in rezultat['skinuri']:
+		nume = item['nume']
+		item['neconfirmata'] = S._restaurareNeconfirmata(nume, radacina)
+		item['restaurare'] = bool(planuri.get(nume, {}).get('restaurare') or item['neconfirmata']
+			or (item['incompleta'] and (nume == ales or not item['stergere']['poate'])))
+	return rezultat
 
 
 def _aspecte(config):
@@ -475,7 +483,7 @@ _STEAG_OFERTE = [False]
 
 
 def cereSkin(request):
-	"""GET /api/skin: setarile pe firul enigma2, cautarea skinurilor pe un fir."""
+	"""GET /api/skin: settings on enigma2 thread, skin search on a thread."""
 	S = _dep("HdsSkinuri")
 	config = _dep("config")
 	pas = (getattr(request, "args", None) or {}).get(b"pas", [b""])[0]
@@ -508,7 +516,7 @@ def _numeSkin(a):
 
 
 def pozaSkin(a):
-	"""(octetii, felul) sau (None, motivul)."""
+	"""(bytes, type) or (None, reason)."""
 	S = _dep("HdsSkinuri")
 	nume = _numeSkin(a)
 	if nume is None:
@@ -528,10 +536,64 @@ def pozaSkin(a):
 	return None, _t("Previzualizarea nu e bună.")
 
 
+_confirmariRestaurare = {}
+
+
+def _restaureazaSkin(request, a):
+	"""Bind the one-use confirmation to the exact snapshot without caching any IPK."""
+	mc = _mc()
+	refuz = mc.numaiBrowser(request)
+	if refuz:
+		return {'result': False, 'message': refuz}
+	S, T = _dep('HdsSkinuri'), _dep('HdsTemaStergere')
+	nume = a.get('nume', '')
+	actiune = 'skin-restaureaza'
+	if not T.numeBun(nume) or nume in (S.DOSAR_IMAGINE, S.IMPLICIT):
+		return {'result': False, 'message': _t('Tema nu există.')}
+	if a.get('pas') == 'renunta':
+		_confirmariRestaurare.pop(nume, None)
+		return _doiPasi(request, a, actiune, nume, '', '', None, None)
+	confirmat = None
+	if a.get('cod'):
+		if not mc.verifica(actiune, nume, a['cod']):
+			return mc.codGresit()
+		confirmat = _confirmariRestaurare.pop(nume, None)
+		if not confirmat:
+			return mc.codGresit()
+
+	def citeste():
+		try:
+			plan = S.planRestaurareTema(nume)
+			return plan, (plan['sha256'], plan['registru'], S._shaTema(repr(plan['lipsa']).encode('utf-8')))
+		except ValueError as e:
+			return None, str(e)
+
+	def citit(rezultat):
+		plan, semn = rezultat
+		if plan is None:
+			return {'result': False, 'message': semn}
+		if confirmat is None:
+			if len(_confirmariRestaurare) >= mc.MAX_CODURI and nume not in _confirmariRestaurare:
+				_confirmariRestaurare.pop(next(iter(_confirmariRestaurare)))
+			_confirmariRestaurare[nume] = semn
+			return mc.raspunsIntrebare(actiune, nume, S.textRestaurareTema(plan, _t), _t('Restaurează'))
+		if semn != confirmat or T.stergereInCurs(nume, _dep('radacina')):
+			return {'result': False, 'message': _t('Starea temei s-a schimbat. Verifică din nou restaurarea.')}
+		from twisted.internet.defer import Deferred
+		final = Deferred()
+		S.restaureazaTema(plan, confirmat=True, gata=lambda bun, mesaj: final.callback({'result': bun, 'message': mesaj}))
+		return final
+
+	return T.peFir(citeste).addCallback(citit).addErrback(
+		lambda e: {'result': False, 'message': _t('Pachetul local al temei nu a putut fi verificat.')})
+
+
 def alegeSkin(request):
-	"""POST /api/skin-select: ca OK pe ecran (aceeasi verificare a fisierului, acelasi avertisment de rezolutie)."""
+	"""POST /api/skin-select: like OK on screen (same file verification, same resolution warning)."""
 	S = _dep("HdsSkinuri")
-	a = _mc().argumente(request, ("nume", "aplicare"), 120)
+	a = _mc().argumente(request, ("nume", "aplicare", "restaurare", "pas", "cod"), 120)
+	if a.get("restaurare") == "1":
+		return _restaureazaSkin(request, a)
 	mod = a.get("aplicare", "pornire")
 	if mod not in ("acum", "pornire"):
 		return {"result": False, "message": _t("Alege Aplică acum sau La următoarea pornire.")}
@@ -541,15 +603,16 @@ def alegeSkin(request):
 			return {"result": False, "message": refuz}
 		if _dep("sesiune") is None:
 			return {"result": False, "message": _t("Interfața nu este gata pentru repornire.")}
-	nume = _numeSkin(a)
-	if nume is None:
-		return {"result": False, "message": _t("Tema nu există.")}
+	# Only check the in-memory reservation here. TV and web share the same
+	# name and file validation in the selector.
+	nume = a.get("nume", "")
+	root = _dep("radacina")
 	T = _dep('HdsTemaStergere')
-	if T.stergereInCurs(nume, _dep('radacina')):
+	if T.stergereInCurs(nume, root):
 		return {'result': False, 'message': _t(T._PLAN_SCHIMBAT)}
-	bun, mesaj, avertisment = S.alege(nume, _dep("config"), _dep("radacina"), _t, _dep("refuz"))
+	bun, mesaj, avertisment = S.alege(nume, _dep("config"), root, _t, _dep("refuz"), sursa="web")
 	if not bun:
-		return {"result": False, "message": mesaj}
+		return {"result": False, "message": mesaj, "reincarca": S.caleSkin(root, nume) is None}
 	_dep("configfile").save()
 	pornita = mod == "acum" and _dep("HdsAlimentare").deschide(_dep("sesiune"), "interfata", dupa_ms=1500)
 	if mod == "acum" and not pornita:
@@ -559,8 +622,8 @@ def alegeSkin(request):
 
 
 def stergeSkin(request):
-	"""POST /api/skin-delete: ca ROSU pe ecran, in doi pasi (intrebarea, apoi codul). Aceeasi hotarare ca pe televizor
-	(HdsTemaStergere.plan); tema din pachet prin lucrarea opkg a Extensiilor, tema de pe ecran dupa repornirea interfetei."""
+	"""POST /api/skin-delete: like RED on screen, in two steps (prompt, then code). Same logic as on TV
+	(HdsTemaStergere.plan); theme from package via Extensions opkg job, theme from screen after interface restart."""
 	S = _dep("HdsSkinuri")
 	T = _dep("HdsTemaStergere")
 	config = _dep("config")
@@ -659,7 +722,7 @@ def stergeSkin(request):
 
 
 def aspectMeniu(request):
-	"""POST /api/skin-aspect: ca tasta galbena (aspectul meniului)."""
+	"""POST /api/skin-aspect: like the yellow button (menu aspect)."""
 	S = _dep("HdsSkinuri")
 	config = _dep("config")
 	a = _mc().argumente(request, ("aspect",), 12)
@@ -673,7 +736,7 @@ def aspectMeniu(request):
 
 
 def reporneste(request):
-	"""POST /api/skin-restart: Da pe intrebarea de pe televizor (TryQuitMainloop 3), cu codul."""
+	"""POST /api/skin-restart: Yes on TV prompt (TryQuitMainloop 3), with code."""
 	A = _dep("HdsAlimentare")
 	sesiune = _dep("sesiune")
 	a = _mc().argumente(request, ("pas", "cod"), 40)
@@ -695,7 +758,7 @@ def reporneste(request):
 		"the GUI now?"), _t("Da, repornește interfața"), detalii, fapta)
 
 
-# ------------------------------------------------------------------ rutele si paginile
+# ------------------------------------------------------------------ routes and pages
 
 def _corpAlbastru(st, result=True, message=""):
 	lista = st["lista"]
@@ -704,15 +767,15 @@ def _corpAlbastru(st, result=True, message=""):
 
 
 def stareAlbastru(request=None):
-	"""GET /api/list-blue: aceeasi alegere ca ecranul Lista butonului albastru de pe televizor
+	"""GET /api/list-blue: same choice as the Blue button List screen on TV
 	(Components/HdsTasteRapide.stare_albastru)."""
 	TR = _dep("HdsTasteRapide")
 	return _corpAlbastru(TR.stare_albastru(_dep("config"), tr=_t, pluginuri=_dep("plugins")))
 
 
 def schimbaAlbastru(request):
-	"""POST /api/list-blue-change?actiune=comuta|sus|jos|fabrica&id=<rand>: ca OK, GALBEN, ALBASTRU si ROSU pe
-	ecranul de pe televizor; se salveaza pe loc."""
+	"""POST /api/list-blue-change?actiune=comuta|sus|jos|fabrica&id=<rand>: like OK, YELLOW, BLUE,
+	and RED on TV screen; saved immediately."""
 	TR = _dep("HdsTasteRapide")
 	a = _mc().argumente(request, ("actiune", "id"), 200)
 	st = TR.schimba_albastru(a.get("actiune", ""), a.get("id", ""), _dep("config"), _dep("configfile"), tr=_t,
@@ -749,7 +812,7 @@ def deschidePanou(request):
 
 
 def rute(baza, resource):
-	"""({nume: resursa de sub /api}, {nume: resursa paginii}). `baza` e HdsJsonResource din plugin.py."""
+	"""({name: resource under /api}, {name: page resource}). `baza` is HdsJsonResource from plugin.py."""
 
 	def _eroare(self, request, eroare):
 		_mc().jurnal("intrari: %r" % eroare)
@@ -802,7 +865,7 @@ def rute(baza, resource):
 					return _eroare(self, request, eroare)
 
 			def render_GET(self, request):
-				return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+				return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 		return Scriere()
 
 	class Poza(baza):
@@ -1197,6 +1260,9 @@ __STIL_PAGINI__
   <div class="butoane ascuns" id="setariPartiTema"></div>
   <div class="skinuri" id="skinuri"></div>
   <div class="skinuri" id="oferte"></div>
+  <div class="butoane">
+    <button type="button" id="spreTeme">Mai multe teme</button>
+  </div>
   <section class="card">
     <h2>Aspectul meniului</h2>
     <div class="rand">
@@ -1242,11 +1308,20 @@ function arata(d){
     img.addEventListener("error", function(){ img.classList.add("ascuns"); });
     card.appendChild(img);
     var bs = document.createElement("div"); bs.className = "butoane";
-    if(x.incompleta){
+    if(x.restaurare){
+      var r = document.createElement("button"); r.type = "button"; r.className = "principal";
+      r.textContent = "Restaurează";
+      r.addEventListener("click", function(){
+        var q = new URLSearchParams(); q.set("nume", x.nume); q.set("restaurare", "1");
+        cuConfirmare("/api/skin-select", q, function(d){ if(d.result){ citeste(); } });
+      });
+      bs.appendChild(r);
+    }
+    if(x.incompleta && !x.restaurare){
       var ni = document.createElement("p"); ni.className = "nota";
       ni.textContent = "Tema e incompletă: lipsește skin.xml, deci nu se mai poate folosi. Șterge scoate ce a rămas din ea.";
       card.appendChild(ni);
-    } else {
+    } else if(!x.incompleta && !x.neconfirmata){
       var b = document.createElement("button"); b.type = "button"; b.className = x.ales ? "" : "principal";
       b.textContent = "Aplică acum";
       b.addEventListener("click", function(){ alege(x.nume, "acum"); });
@@ -1318,8 +1393,7 @@ function alege(nume, aplicare){
   mesaj("Se salvează...");
   cerere("/api/skin-select", "POST", q).then(function(d){
     mesaj(d.message, !d.result);
-    if(!d.result){ return; }
-    citeste();
+    if(d.result || d.reincarca){ citeste(); }
     if(d.reporneste){ setTimeout(function(){ location.reload(); }, 15000); }
   }).catch(nimicNuRaspunde);
 }
@@ -1337,6 +1411,7 @@ $("aspect").addEventListener("change", function(){
   mesaj("Se salvează...");
   cerere("/api/skin-aspect", "POST", q).then(function(d){ mesaj(d.message, !d.result); }).catch(nimicNuRaspunde);
 });
+$("spreTeme").addEventListener("click", function(){ location.href = adresa("/extensions?fila=disponibile&fel=skins"); });
 $("spreTema").addEventListener("click", function(){ location.href = adresa("/theme-tv"); });
 $("spreCulori").addEventListener("click", function(){ location.href = adresa("/colours-skin"); });
 citeste();
@@ -1346,11 +1421,11 @@ citeste();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -1380,6 +1455,7 @@ TEXTE_PAGINA = {
 		N_("Skinurile instalate pe receptor. Skinul ales se vede pe televizor după repornirea interfeței."),
 		N_("Se caută skinurile..."),
 		N_("Tema imaginii"),
+		N_("Mai multe teme"),
 		N_("Aspectul meniului"),
 		N_("Meniul ca"),
 		N_("Tema și culorile"),
@@ -1423,6 +1499,7 @@ TEXTE_PAGINA = {
 		N_("Receptorul nu a putut citi skinurile."),
 		N_("Șterge"),
 		N_("incompletă"),
+		N_("Restaurează"),
 		N_("Tema e incompletă: lipsește skin.xml, deci nu se mai poate folosi. Șterge scoate ce a rămas din ea."),
 	),
 }
@@ -1454,8 +1531,8 @@ def pagina_panou(stil, config_pagina):
 	return pagina_albastru(stil, config_pagina).replace("</head>", css + "</head>")
 
 
-# Lista butonului ALBASTRU (perechea ecranului Screens/ButtonSetup.HdsListaAlbastra): sus randurile listei, in ordinea
-# lor, cu Sus, Jos si Scoate; dedesubt tot ce se mai poate pune, cu cautare. Fiecare apasare se salveaza pe loc.
+# BLUE button list (pair of Screens/ButtonSetup.HdsListaAlbastra): top list rows, in order, with Up,
+# Down, and Remove; below, all other available options, with search. Each press saved immediately.
 PAGINA_ALBASTRU = """<!DOCTYPE html>
 <html lang="ro">
 <head>
@@ -1564,10 +1641,10 @@ TEXTE_PAGINA["js"] += (N_("Indisponibil acum"), N_("Sus"), N_("Jos"), N_("Scoate
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

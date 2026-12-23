@@ -2,15 +2,15 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# retea.py: cererile HTTPS ale surselor de subtitrari, numai cu modulele standard (urllib, ssl cu certificatele
-# sistemului). Ruleaza numai pe firul de lucru al descarcarii (lucru.py), niciodata pe firul enigma2.
+# retea.py: HTTPS requests for subtitle sources, only with standard modules (urllib, ssl with system
+# certificates). Runs only on the download worker thread (lucru.py), never on the enigma2 thread.
 #
-# - un timp de asteptare pe fiecare cerere (TIMP_S) si o limita de marime a raspunsului (MAX_OCTETI);
-# - cel putin PAUZA_S intre doua cereri catre aceeasi gazda (OpenSubtitles cere cel mult 5 pe secunda);
-# - User-Agent „HDSatelit v<versiunea imaginii>”, cum cer sursele;
-# - raspunsul vine ca (cod HTTP, antete, octeti); o eroare de retea ridica EroareRetea cu un text pentru om;
-# - redirectionarile: numai http(s), fara coborare de pe https pe http, fara chei spre alta gazda (_Redirectionare).
-# Nimic din cereri (antete cu chei, corpuri cu parole, raspunsuri cu jetoane) nu se scrie in jurnal.
+# - a timeout on each request (TIMP_S) and a response size limit (MAX_OCTETI);
+# - at least PAUZA_S between two requests to the same host (OpenSubtitles requests at most 5 per second);
+# - User-Agent "HDSatelit v<image version>", as requested by sources;
+# - the response comes as (HTTP code, headers, bytes); a network error raises EroareRetea with a text for the user;
+# - redirects: only http(s), no downgrade from https to http, no keys to another host (_Redirectionare). Nothing from
+# requests (headers with keys, bodies with passwords, responses with tokens) is written to the log.
 
 import json
 import ssl
@@ -21,7 +21,7 @@ try:
 	from urllib.request import Request, build_opener, HTTPSHandler, HTTPRedirectHandler
 	from urllib.error import HTTPError, URLError
 	from urllib.parse import urlencode, urlsplit
-except ImportError:  # Python 2 nu e tinta; importul nu trebuie sa cada pe unelte vechi
+except ImportError:  # Python 2 is not the target; the import must not crash on old tools
 	Request = build_opener = HTTPSHandler = HTTPRedirectHandler = HTTPError = URLError = urlencode = urlsplit = None
 
 TIMP_S = 20
@@ -30,8 +30,8 @@ PAUZA_S = 0.25
 
 
 class EroareRetea(Exception):
-	"""O cerere care nu a ajuns la raspuns (fara retea, nume necunoscut, timp depasit, certificat). ceas: certificatul a
-	cazut din cauza ceasului receptorului (textul comun din Components/HdsCeasHttps.py), acelasi la toate sursele."""
+	"""A request that did not reach a response (no network, unknown name, timeout, certificate). clock: the certificate
+	failed due to the receiver clock (the common text from Components/HdsCeasHttps.py), the same for all sources."""
 	ceas = False
 
 
@@ -43,8 +43,8 @@ def _t(text):
 
 
 def _mesajCeas(eroare):
-	"""Textul comun „ceasul e în urmă” cand certificatul cade din cauza ceasului receptorului, altfel None. Verificarea
-	certificatelor ramane pornita; aici se alege numai textul."""
+	"""The common text "clock is behind" when the certificate fails due to the receiver clock, otherwise None. Certificate
+	verification remains on; here only the text is chosen."""
 	try:
 		from Components import HdsCeasHttps
 		return HdsCeasHttps.mesaj(eroare)
@@ -76,7 +76,7 @@ def _asteapta(gazda):
 		_ULTIMA[gazda] = time.time()
 
 
-# antetele care poarta chei sau jetoane: nu trec la alta gazda sau pe alta schema la o redirectionare
+# headers carrying keys or tokens: do not pass to another host or on another scheme during a redirect
 ANTETE_SECRETE = frozenset(("api-key", "x-subs-api-key", "authorization", "cookie"))
 
 
@@ -87,9 +87,9 @@ def _gazdaSiSchema(adresa):
 
 if HTTPRedirectHandler is not None:
 	class _Redirectionare(HTTPRedirectHandler):
-		"""Redirectionarile surselor: numai spre http(s), niciodata de pe https pe http; spre alta gazda (sau alt port,
-		alta schema) cererea noua pleaca fara antetele din ANTETE_SECRETE. urllib le copiaza pe toate (in afara de
-		content-*), deci o descarcare trimisa spre un CDN ar fi dus acolo cheia omului si jetonul contului."""
+		"""Source redirects: only to http(s), never from https to http; to another host (or another port, another
+		scheme) the new request leaves without the headers from ANTETE_SECRETE. urllib copies them all (except
+		content-*), so a download sent to a CDN would have taken the user's key and account token there."""
 
 		def redirect_request(self, req, fp, code, msg, headers, newurl):
 			vechi = _gazdaSiSchema(req.full_url)
@@ -115,8 +115,8 @@ def _deschizator():
 
 
 def cerere(metoda, adresa, antete=None, parametri=None, corp_json=None, maxim=MAX_OCTETI, timp=TIMP_S):
-	"""-> (cod, antete (dict cu nume mici), octeti). Parametrii se pun in adresa in ordine alfabetica (cum cere
-	OpenSubtitles). Un raspuns de eroare HTTP (4xx, 5xx) nu ridica: se intoarce cu codul lui."""
+	"""-> (code, headers (dict with lowercase names), bytes). Parameters are put in the address in alphabetical order (as
+	OpenSubtitles requires). An HTTP error response (4xx, 5xx) does not raise: it returns with its code."""
 	if parametri:
 		adresa += ("&" if "?" in adresa else "?") + urlencode(sorted((k, v) for k, v in parametri.items() if v not in (None, "")))
 	antete = dict(antete or {})
@@ -161,7 +161,7 @@ def cerere(metoda, adresa, antete=None, parametri=None, corp_json=None, maxim=MA
 
 
 def json_din(corp):
-	"""Octetii unui raspuns -> obiectul JSON, sau None."""
+	"""Bytes of a response -> JSON object, or None."""
 	try:
 		return json.loads(corp.decode("utf-8"))
 	except (ValueError, UnicodeDecodeError, AttributeError):

@@ -2,60 +2,61 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsCanalTinut.py: canalul la care se uita omul, tinut minte ca dupa orice repornire a interfetei receptorul sa
-# porneasca pe el (InfoBarGenerics.startupService, alegerea "last": config.tv.lastservice).
+# HdsCanalTinut.py: the channel the human is watching, remembered so that after any interface restart the receiver
+# starts on it (InfoBarGenerics.startupService, "last" choice: config.tv.lastservice).
 #
-# Lista de pe televizor (ChannelSelection.zap -> saveChannel) il tine minte singura. Canalele pornite pentru om pe alta
-# cale il tin minte prin tine_minte(ref): zap-ul din web si din aplicatiile de telefon (HdsWebControl
-# plugin.zapReferinta), temporizatorul de comutare si comutarea pentru o inregistrare (RecordTimer). Ca in lista:
-#   - un canal TV: config.tv.lastservice;
-#   - un post de radio: config.radio.lastservice (ultimul canal TV ramane; cu lista radio separata ca in lista,
-#     postul nu devine "ultimul canal TV").
-# Zap-urile facute de imagine pentru ea insasi (readucerea antenei, verificarea pe alte transpondere, scanarea,
-# culegerea, cautarea semnalului, probele LNB) NU trec pe aici: canalul tinut minte ramane al omului.
+# The TV list (ChannelSelection.zap -> saveChannel) remembers it by itself. Channels started for the human via
+# another path remember it through tine_minte(ref): zap from web and phone apps (HdsWebControl
+# plugin.zapReferinta), switch timer and switching for a recording (RecordTimer). As in the list:
+#   - a TV channel: config.tv.lastservice;
+#   - never a movie, an episode or a file (e_film): the last channel before it remains;
+#   - a radio station: config.radio.lastservice (the last TV channel remains; with a separate radio list as in the
+#     list, the station does not become the
+# "last TV channel"). Zaps made by the image for itself (antenna return, checking on other transponders, scanning,
+# collection, signal search, LNB tests) do NOT pass through here: the remembered channel remains the human's.
 #
-# Pe disc: element.save() schimba numai memoria; /etc/enigma2/settings il scrie enigma2 la iesirea curata (mytest.py)
-# si meniurile (bataia paznicului scrie la 10 s celelalte setari schimbate, dar lasa canalul cum e pe disc:
-# Components/config.py, CHEI_CANAL). Ca canalul sa ramana si dupa o oprire fara iesire curata (paznicul care reporneste o interfata blocata,
-# repornirea receptorului, curentul), NU se rescrie tot settings, ci numai canalul, intr-un fisier mic al lui
-# (CALE_CANAL), scris sigur (fisier .nou, fsync, rename):
-#   - numai dupa ce canalul tinut minte a ramas SCRIERE_DUPA_S secunde (60) pe ecran: ceasul o ia de la capat la
-#     fiecare schimbare (si din lista), deci un sir de zap-uri rapide da o singura scriere, si numai cand canalul e altul
-#     decat cel scris deja; o oprire fara iesire curata mai devreme porneste pe canalul de dinainte;
-#   - inainte de orice repornire ceruta (Screens/Standby.TryQuitMainloop: actualizarea, /api/acceleration-restart, meniul,
-#     repornirea pentru memorie), pe loc, oricat a stat canalul pe ecran.
-# Fisierul are canalul si calea lui in lista (buchetul), TV si radio, plus "baza": canalul din settings in clipa
-# scrierii. La pornirea interfetei (la_pornire, din InfoBarGenerics, inainte ca lista de canale sa fie facuta si
-# inainte de primul zap) fisierul mic castiga numai cand e mai nou decat settings: canalul lui e altul, iar settings
-# are inca baza lui (deci n-a mai fost scris dupa el). Fara ceas: la pornire ora receptorului poate fi gresita.
-# Fisierul nu importa nimic din enigma2 la incarcare, ca probele de pe PC sa-l foloseasca cu falsi.
+# On disk: element.save() changes only memory; /etc/enigma2/settings writes it enigma2 at clean exit (mytest.py) and
+# menus (the watchdog beat writes at 10 s other changed settings, but leaves the channel as it is on disk:
+# Components/config.py, CHEI_CANAL). So that the channel remains even after a shutdown without clean exit (watchdog restarting a blocked
+# interface, receiver reboot, power), not all settings are rewritten, but only the channel, in its own small file
+# (CALE_CANAL), written safely (.nou file, fsync, rename):
+#   - only after the remembered channel has remained for SCRIERE_DUPA_S seconds (60) on screen: the clock resets on every
+#     change (including from the list), so a series of fast zaps yields a single write, and only when the channel is different
+#     from the one already written; a shutdown without clean exit earlier starts on the previous channel;
+#   - before any requested reboot (Screens/Standby.TryQuitMainloop: update, /api/acceleration-restart, menu, memory reboot),
+#     on the spot, regardless of how long the channel was on screen. The
+# file contains the channel and its path in the list (bouquet), TV and radio, plus "base": the channel from settings
+# at the moment of writing. On interface startup (la_pornire, from InfoBarGenerics, before the channel list is
+# built and before the first zap) the small file wins only when it is newer than settings: its channel is different,
+# and settings still has its base (so it hasn't been written after it). Without clock: at startup the receiver time
+# may be wrong. The file imports nothing from enigma2 on load, so PC tests can use it with fakes.
 
 import os
 import sys
 import threading
 
 SCRIERE_DUPA_S = 60
-# Scrierea din ceas (dupa 60 s pe canal) merge pe un fir (TJB, 15.11.2026): pe flash-ul ocupat (o actualizare care scrie
-# pachete) fsync a tinut firul interfetei 21,1 s (paznicul, SF8008 0.7.5, pachetul 2059). scrie_acum ramane pe loc
-# (repornirea ceruta asteapta fisierul pe disc). False = tot pe firul apelantului (probele vechi).
+# Writing from the clock (after 60 s on channel) runs on a thread (TJB, 15.11.2026): on busy flash (an update writing
+# packets) fsync held the interface thread 21, 1 s (watchdog, SF8008 0.7.5, packet 2059). scrie_acum remains in place
+# (requested reboot waits for the file on disk). False = still on the caller's thread (old tests).
 FUNDAL = True
-TIPURI_RADIO = (2, 10)      # tipul serviciului DVB: radio, radio AAC
+TIPURI_RADIO = (2, 10)      # DVB service type: radio, radio AAC
 CALE_CANAL = "/etc/enigma2/hds-ultimul-canal"
 CALE_SETARI = "/etc/enigma2/settings"
-# cheia din fisierul mic -> elementul din config (sectiunea, numele) si randul din settings
+# Key from the small file -> element in config (section, name) and row in settings.
 CHEI = (
 	("tv", ("tv", "lastservice")),
 	("tv_cale", ("tv", "lastroot")),
 	("radio", ("radio", "lastservice")),
 	("radio_cale", ("radio", "lastroot")),
 )
-# perechile canal / cale si baza lor (canalul din settings la scriere)
+# Channel/path pairs and their base (the channel from settings at write time).
 PARTI = (("tv", "tv_cale", "baza_tv"), ("radio", "radio_cale", "baza_radio"))
 
 _ceas = [None]
-_scris = [None]             # ce e acum in fisierul mic (dict), aflat o data
-_lacat = threading.Lock()   # o singura scriere odata (firul din ceas si scrie_acum)
-_de_scris = [None]          # (text, rand): ultima cerere a ceasului, luata de fir
+_scris = [None]             # What is currently in the small file (dict), found once.
+_lacat = threading.Lock()   # one write at a time (thread from clock and scrie_acum)
+_de_scris = [None]          # (text, row): last clock request, taken by the thread.
 _fir = [None]
 _pornireCitita = None
 
@@ -76,18 +77,40 @@ def _element(c, sectiune, nume):
 
 
 def e_radio(ref):
-	"""Un post de radio DVB (tipul serviciului 2 sau 10); fluxurile si restul: nu."""
+	"""A DVB radio station (service type 2 or 10); streams and the rest: no."""
 	try:
 		return ref.type == 1 and ref.getData(0) in TIPURI_RADIO
 	except Exception:
 		return False
 
 
-def tine_minte(ref):
-	"""Canalul `ref` (eServiceReference) pornit pentru om in afara listei: ultimul canal, ca la zap-ul din lista
-	(value + save(), in memorie), apoi scrierea fisierului mic programata. -> True cand s-a schimbat ceva."""
+def e_film(ref):
+	"""True for what is watched once and is not a channel: a movie or an episode (our relay, IPTV movies, a home server, a YouTube
+	address), a show from the archive, a file or a recording. It is never remembered as the last channel: at the next start the
+	address can be dead or its server not yet known, and the receiver stayed on an empty screen with an error (EMD2112A, Eduard
+	21.12.2026 11:38). A satellite channel and a live stream: False."""
 	try:
-		if ref is None or not ref.valid():
+		cale = (ref.getPath() or "").replace("%3a", ":").replace("%3A", ":")
+		if not cale:
+			return False
+		if cale.startswith("/"):
+			return True
+		jos = cale.lower()
+		if not jos.startswith(("http://", "https://")):
+			return False
+		from Components import HdsIptvSurse
+		if "127.0.0.1:%d/media/" % HdsIptvSurse.PORT in jos or ".googlevideo.com/" in jos:
+			return True
+		return not HdsIptvSurse.fluxInDirect(4097, cale)
+	except Exception:
+		return False
+
+
+def tine_minte(ref):
+	"""The `ref` channel (eServiceReference) started for the user outside the list: last channel, like a zap from
+	the list (value + save(), in memory), then scheduled small file write. -> True when something changed."""
+	try:
+		if ref is None or not ref.valid() or e_film(ref):
 			return False
 		c = _config().config
 		el = c.radio.lastservice if e_radio(ref) else c.tv.lastservice
@@ -103,10 +126,10 @@ def tine_minte(ref):
 		return False
 
 
-# ---------------------------------------------------------------- fisierele
+# ---------------------------------------------------------------- files
 
 def _citeste_perechi(cale):
-	"""Fisierul mic (cheie=valoare pe rand) -> dict; None cand lipseste sau nu se poate citi."""
+	"""Small file (key=value per row) -> dict; None when missing or unreadable."""
 	try:
 		with open(cale, encoding="utf-8") as f:
 			rez = {}
@@ -121,7 +144,7 @@ def _citeste_perechi(cale):
 
 
 def _din_setari():
-	"""Canalele (si caile) din fisierul settings de pe disc; "" pentru ce lipseste (valoarea din fabrica)."""
+	"""Channels (and paths) from the settings file on disk; "" for missing ones (factory value)."""
 	rez = dict((k, "") for k, _e in CHEI)
 	nume = dict(("config.%s.%s=" % e, k) for k, e in CHEI)
 	try:
@@ -136,7 +159,7 @@ def _din_setari():
 
 
 def _acum():
-	"""Canalele si caile tinute minte acum (memoria)."""
+	"""Channels and paths currently remembered (memory)."""
 	c = _config().config
 	return dict((k, _element(c, *e).value or "") for k, e in CHEI)
 
@@ -147,7 +170,7 @@ def _scrie_sigur(cale, text):
 		f.write(text)
 		f.flush()
 		os.fsync(f.fileno())
-	os.replace(nou, cale)   # rename atomic, peste fisierul vechi
+	os.replace(nou, cale)   # Atomic rename, over the old file.
 	try:
 		d = os.open(os.path.dirname(cale) or ".", os.O_RDONLY)
 		try:
@@ -159,12 +182,12 @@ def _scrie_sigur(cale, text):
 
 
 def _cerere():
-	"""(text, rand) pentru fisierul mic cand canalul (sau calea) tinut minte e altul decat cel scris, altfel None."""
+	"""(text, row) for the small file when the remembered channel (or path) is different from the written one, otherwise None."""
 	acum = _acum()
 	if _scris[0] is None:
 		_scris[0] = _citeste_perechi(CALE_CANAL) or {}
 		if not _scris[0]:
-			# fara fisier mic: ce e in settings e la zi pana la prima schimbare
+			# Without a small file: what is in settings is up to date until the first change.
 			_scris[0] = _din_setari() or {}
 	if all(_scris[0].get(k, "") == v for k, v in acum.items()):
 		return None
@@ -177,7 +200,7 @@ def _cerere():
 
 
 def _scrie_cererile():
-	"""Pe fir: scrie ultima cerere a ceasului, cat timp mai vin (o cerere noua in timpul scrierii ia locul celei vechi)."""
+	"""On thread: writes the last clock request, as long as more keep coming (a new request during writing replaces the old one)."""
 	while True:
 		with _lacat:
 			cerere, _de_scris[0] = _de_scris[0], None
@@ -192,8 +215,8 @@ def _scrie_cererile():
 
 
 def scrie_daca_s_a_schimbat(fundal=False):
-	"""Fisierul mic scris cand canalul (sau calea) tinut minte e altul decat cel din el. -> True la scriere (cu fundal si
-	FUNDAL: scrierea pornita pe fir). Fara fundal (scrie_acum) asteapta intai firul, apoi scrie pe loc."""
+	"""Small file written when the remembered channel (or path) is different from the one inside it. -> True on write (with background and BACKGROUND:
+	write started on thread). Without background (scrie_acum) it waits for the thread first, then writes on the spot."""
 	try:
 		if fundal and FUNDAL:
 			cerere = _cerere()
@@ -225,8 +248,8 @@ def _scrie_din_ceas():
 
 
 def programeaza_scrierea():
-	"""Scrierea fisierului mic peste SCRIERE_DUPA_S secunde de la ultima schimbare (ceasul o ia de la capat la fiecare
-	zap, deci canalul a ramas cel putin atat pe ecran)."""
+	"""Writing the small file after SCRIERE_DUPA_S seconds from the last change (the clock resets on every zap, so the
+	channel has remained at least that long on screen)."""
 	try:
 		if _ceas[0] is None:
 			from enigma import eTimer
@@ -239,18 +262,25 @@ def programeaza_scrierea():
 
 
 def scrie_acum():
-	"""Inainte de o repornire ceruta (TryQuitMainloop): fisierul mic la zi, pe loc (settings il scrie enigma2 la iesire)."""
+	"""Before a requested reboot (TryQuitMainloop): small file up to date, immediately (settings is written by enigma2 on exit)."""
 	try:
 		if _ceas[0] is not None:
 			_ceas[0].stop()
 	except Exception:
 		pass
+	# GTV1812A: a requested exit is clean; the mark of the channel being started goes away, so an exit that then hangs
+	# (watchdog, code 143) does not get the channel skipped at the next start (Components/HdsCanalBlocat.py)
+	try:
+		from Components.HdsCanalBlocat import iesireCeruta
+		iesireCeruta()
+	except Exception:
+		_jurnal("semnul canalului in pornire: eroare")
 	return scrie_daca_s_a_schimbat()
 
 
 def la_pornire():
-	"""La pornirea interfetei, inainte ca lista de canale sa fie facuta si inainte de primul zap: canalul (si calea lui)
-	din fisierul mic, cand e mai nou decat cel din settings. -> lista partilor luate din fisierul mic ("tv", "radio")."""
+	"""At interface startup, before the channel list is built and before the first zap: channel (and its path) from the
+	small file, when it is newer than the one in settings. -> list of parts taken from the small file ("tv", "radio")."""
 	global _pornireCitita
 	try:
 		c = _config().config

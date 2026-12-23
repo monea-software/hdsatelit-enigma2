@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Formatul orei afisate, separat de datele pentru programare si protocoale."""
+"""Displayed time format, separate from data for scheduling and protocols."""
 import re
 from time import strftime
 
@@ -14,7 +14,7 @@ def ora12():
 
 
 def formatOra(format, t, ales=None):
-	"""Pastreaza formatele explicite 12h si %%H; AM/PM nu depind de limba sistemului."""
+	"""Keep explicit 12h and %%H formats; AM/PM do not depend on system language."""
 	if not (ora12() if ales is None else ales):
 		return format
 	schimbat = False
@@ -44,7 +44,7 @@ def eOraAmPm(text):
 
 
 def potrivesteEticheta(instanta, text, font, activ):
-	"""Ora AM/PM incape in caseta temei; la 24h se pastreaza fontul ales."""
+	"""AM/PM time fits in the theme box; at 24h the chosen font is kept."""
 	instanta.setFont(font)
 	if not activ or not eOraAmPm(text):
 		return font

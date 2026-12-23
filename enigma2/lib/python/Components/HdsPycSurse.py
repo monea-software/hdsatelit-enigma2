@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Surse pentru bytecode extern: numai provenienta si versiunea pachetului instalat.
+"""Sources for external bytecode: only provenance and version of the installed package.
 
-Nu instaleaza pachete si nu executa arhivele. Citeste numai fisiere .py din ele.
-Reteaua este folosita exclusiv de lucratorul HdsPycCompat, niciodata la import.
+Does not install packages and does not execute archives. Reads only .py files from
+them. The network is used exclusively by the HdsPycCompat worker, never at import.
 """
 import hashlib
 import gzip
@@ -58,7 +58,7 @@ def descarca(url):
 
 
 def _membri(date, nivel=0):
-    """Fara extractall, legaturi, dispozitive, cai absolute sau traversari."""
+    """No extractall, links, devices, absolute paths, or traversals."""
     if nivel > 2:
         raise ValueError("nested source package")
     if date.startswith(b"!<arch>\n"):
@@ -97,7 +97,7 @@ def _membri(date, nivel=0):
 
 
 def surseArhiva(date, plugin, necesare):
-    """Potrivire unica dupa calea relativa a modulului, nu dupa basename."""
+    """Unique match by relative module path, not by basename."""
     gasite, ambigue, total = {}, set(), 0
     for nume, continut in _membri(date):
         parti = nume.replace("\\", "/").split("/")
@@ -108,7 +108,7 @@ def surseArhiva(date, plugin, necesare):
             raise ValueError("expanded source archive too large")
         cale = "/".join(p for p in parti if p not in ("", "."))
         for rel in necesare:
-            # Pachet instalabil sau checkout cu pluginul in radacina/src.
+            # Installable package or checkout with the plugin in root/src.
             in_radacina = "/" in cale and cale.split("/", 1)[1] == rel and cale.split("/", 1)[0].lower() not in ("docs", "tests", "examples")
             if cale in (rel, plugin + "/" + rel, "src/" + rel) or in_radacina or cale.endswith(("/" + plugin + "/" + rel, "/src/" + rel)):
                 if rel in gasite and gasite[rel] != continut:
@@ -121,8 +121,8 @@ def _lista(cale, baza):
     locale = strofe(cale)
     if locale:
         return locale
-    # Listele opkg pot lipsi dupa curatarea cache-ului. Nu pornim opkg update
-    # si nu luam zavorul gestionarului doar ca sa cautam sursa unui plugin.
+    # opkg lists may be missing after cache cleaning. We do not start opkg update
+    # and do not take the manager lock just to search for a plugin's source.
     for nume in ("Packages.gz", "Packages"):
         try:
             date = descarca(urljoin(baza.rstrip("/") + "/", nume))
@@ -138,10 +138,10 @@ def _lista(cale, baza):
 
 
 def candidati(dosar, radacina=""):
-    """Pachetul proprietar din .list, versiunea instalata, apoi acelasi feed.
+    """Proprietary package from .list, installed version, then the same feed.
 
-    -src/-source se aleg numai cu Version identic. Un checkout public este
-    fixat de Source-Revision, sau de tag-ul explicit al versiunii; niciodata HEAD.
+    -src/-source are chosen only with identical Version. A public checkout
+    is fixed by Source-Revision, or by the explicit version tag; never HEAD.
     """
     from Components import HdsPachete as P
     conf = P.citeste_configurarea(radacina or "/")
@@ -175,7 +175,7 @@ def candidati(dosar, radacina=""):
             originale = [s for s in lista if s.get("package") == nume and s.get("version") == versiune]
             if not originale:
                 continue
-            # Daca statusul numeste sursa, nu folosim alta provenienta.
+            # If status names the source, we do not use another provenance.
             if instalat.get("source-feed") and instalat["source-feed"] != feed:
                 continue
             metadate.extend(originale)
@@ -219,7 +219,7 @@ def recupereaza(dosar, necesare, radacina=""):
                 raise ValueError("source checksum")
             rezultat.update(surseArhiva(date, os.path.basename(dosar), set(necesare) - set(rezultat)))
         except Exception as exc:
-            # URL-urile pot purta jetoane; jurnalul nu le afiseaza.
+            # URLs may carry tokens; the log does not display them.
             print("[HdsPycCompat] source: %s" % type(exc).__name__)
         if set(necesare) <= set(rezultat):
             break

@@ -2,32 +2,32 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsCheiPublice.py: cheile publice ale omului (fisierul SoftCam.Key) aduse dintr-o apasare, ca la ceilalti manageri de module
-# (0.7.7). In ecranul modulelor de acces (Screens/CamSetup.py) un rand la coada listei si in pagina web /conditional-access
-# (HdsWebControl/acces_conditionat_web.py) un card: OK (sau butonul) descarca fisierul de la adresa din setare, il pune unde il
-# citesc modulele instalate si reporneste modulul care ruleaza, ca sa citeasca cheile noi.
+# HdsCheiPublice.py: user's public keys (SoftCam.Key file) brought in with one press, like for other module managers (0.7.7). In
+# the access modules screen (Screens/CamSetup.py) a row at the end of the list and on the /conditional-access web page
+# (HdsWebControl/acces_conditionat_web.py) a card: OK (or the button) downloads the file from the address in the setting, puts it
+# where installed modules read it, and restarts the running module so it reads the new keys.
 #
-# Reguli:
-#   - nimic nu se aduce singur: numai la apasarea omului; pachetele si fisierele de inceput ale imaginii nu au nicio cheie;
-#   - adresa e o setare a omului (televizor: Galben pe rand; web: campul din card), gol = ADRESA_FABRICA; tinuta, cu data si
-#     rezultatul ultimei aduceri, in FISIER_STARE (nicio cheie in el: numai adresa, data, cate chei, caile);
-#   - fisierul descarcat se verifica numai ca forma (marime, text, nu o pagina web, cateva randuri cu forma unei chei) si se
-#     scrie neschimbat; daca nu trece, nu se atinge niciun fisier (o pagina de eroare nu ia locul cheilor bune);
-#   - unde: pentru fiecare modul instalat (si cel pornit de alt program), ordinea in care isi cauta modulul cheile: dosarul
-#     configurarii lui, apoi DOSARE_COMUNE (ca modulele din feedul nostru; ale altor autori se uita in dosarul configurarii si
-#     in /var/keys). Primul SoftCam.Key gasit (numele cu orice litere, ca pe disc; calea fara legaturi) se inlocuieste pe loc;
-#     numai cand nu e niciunul, fisierul se face in dosarul configurarii (sau in primul dosar comun). Modulele al caror program
-#     nu are cuvantul SoftCam.Key in el (nu citesc chei) se sar;
-#   - fisierul omului nu se pierde, oricate aduceri ar urma: langa el raman numeCopie(nume) = cel de dinainte de PRIMA aducere
-#     (facut o singura data, niciodata rescris) si numeCopie(nume, "inainte") = cel de dinainte de aducerea de acum, numai cand
-#     nu e exact ce a scris aducerea de dinainte (semnul ei, sha256, tinut in FISIER_STARE): omul (sau modulul) l-a schimbat
-#     intre aduceri. Copiile se fac din fisierul intreg, pe bucati, si se termina tot in .key (raman inchise pentru asistenta,
-#     ca SoftCam.Key); fisierele se scriu dintr-o bucata (fisier nou langa el, apoi os.replace);
-#   - modulul care ruleaza si al carui fisier s-a schimbat se reporneste prin scriptul lui (HdsModuleAcces.Operatie, ca Galben);
-#     modulul pornit de alt program nu se atinge (textul spune ca il reporneste omul din programul acela);
-#   - descarcarea, cautarea locurilor si scrierea merg pe un fir (HdsImportSurse.Lucrare); pe firul enigma2 nu se citeste
-#     niciun fisier la reimprospatarea ecranului: starea se citeste o data si se tine in memorie.
-# Nu importa nimic din enigma la incarcare (probele de pe PC); `sistem`, `descarca`, `lucrare` si `operatie` se dau la probe.
+# Rules:
+#   - nothing is brought automatically: only on user press; image packages and initial files have no keys;
+#   - address is a user setting (TV: Yellow on row; web: field in card), empty = ADRESA_FABRICA; kept, with date and
+#     result of the last fetch, in FISIER_STARE (no key in it: only address, date, number of keys, paths);
+#   - downloaded file is verified only for format (size, text, not a web page, a few lines with key format) and
+#     written unchanged; if it fails, no file is touched (an error page does not replace good keys);
+#   - where: for each installed module (and the one started by another program), the order in which the module searches for its keys:
+#     its configuration folder, then DOSARE_COMUNE (like modules from our feed; other authors' look in the configuration folder and in
+#     /var/keys). The first SoftCam.Key found (name with any letters, as on disk; path without links) is replaced on the spot; only when
+#     there is none, the file is created in the configuration folder (or in the first common folder). Modules whose program does not
+#     have the word SoftCam.Key in it (do not read keys) are skipped;
+#   - the user's file is not lost, no matter how many fetches follow: next to it remain numeCopie(name) = the one before the
+#     FIRST fetch (made once, never overwritten) and numeCopie(name, "before") = the one before the current fetch, only when
+#     it is not exactly what the previous fetch wrote (its sign, sha256, kept in FISIER_STARE): the user (or module) changed
+#     it between fetches. Copies are made from the whole file, in pieces, and end in .key (remain closed for assistance, like
+#     SoftCam.Key); files are written in one piece (new file next to it, then os.replace);
+#   - the running module whose file changed is restarted via its script (HdsModuleAcces.Operatie, like Yellow); module
+#     started by another program is not touched (text says user restarts it from that program);
+#   - downloading, searching locations, and writing run on one thread (HdsImportSurse.Work); on thread enigma2 no
+#     file is read during screen refresh: the state is read once and kept in memory. Imports
+# nothing from enigma at load (tests on PC); `sistem`, `descarca`, `lucrare` and `operatie` are provided for tests.
 import hashlib
 import json
 import os
@@ -45,10 +45,10 @@ except ImportError:  # pragma: no cover
 	Request = build_opener = HTTPHandler = HTTPSHandler = HTTPError = URLError = None
 
 NUME = "SoftCam.Key"
-# adresa publica folosita de managerii de module ai altora pentru acelasi lucru; numai valoarea din fabrica a setarii
+# public address used by others' module managers for the same thing; only the factory value of the setting
 ADRESA_FABRICA = "https://raw.githubusercontent.com/MOHAMED19OS/SoftCam_Emu/main/SoftCam.Key"
 FISIER_STARE = "/etc/enigma2/hdsatelit/chei-publice.json"
-# dupa dosarul configurarii, ca modulele din feedul nostru (peticul softcam-key-locuri al retetelor)
+# after the config folder, like modules from our feed (softcam-key-locations patch of recipes)
 DOSARE_COMUNE = ("/etc/tuxbox/config", "/usr/keys", "/var/keys")
 ADRESA_MAXIM = 512
 OCTETI_MAXIM = 4 * 1024 * 1024
@@ -59,7 +59,7 @@ PROGRAM_MAXIM = 64 * 1024 * 1024
 AGENT = "Enigma2 HD Satelit"
 
 MOTIVE = ("adresa", "nu_raspunde", "certificat", "prea_mare", "nu_e_text", "fara_chei", "scriere")
-# un rand de cheie: tipul (o litera), identificatorul (hex), numele cheii, valoarea (hex); comentariul dupa ; sau # e voie
+# a key line: type (a letter), identifier (hex), key name, value (hex); comment after ; or # is allowed
 _RAND_CHEIE = re.compile(r"^\s*[A-Za-z]\s+[0-9A-Fa-f]{1,16}\s+[A-Za-z0-9]{1,16}\s+[0-9A-Fa-f]{2,}(?:\s|;|#|$)")
 _ADRESA = re.compile(r"^https?://[^\s/?#@]+(?::[0-9]{1,5})?(?:[/?#][^\s]*)?$", re.IGNORECASE)
 
@@ -78,8 +78,8 @@ def _(text):
 
 
 def ngettext(unu, multe, n):
-	"""Pluralul tradus (Components/HdsPlural: formele din Plural-Forms ale limbii, forma pentru 1 si fara cifra); numele e cel
-	stiut de xgettext."""
+	"""Translated plural (Components/HdsPlural: forms from language's Plural-Forms, form for 1 and without digit); name is the one
+	known by xgettext."""
 	try:
 		try:
 			from Components import HdsPlural as P
@@ -101,10 +101,10 @@ class EroareChei(Exception):
 		self.cale = cale
 
 
-# ---------------------------------------------------------------- adresa si starea
+# ---------------------------------------------------------------- address and status
 
 def adresaBuna(adresa):
-	"""Adresa curatata (http:// sau https://, fara spatii, cel mult ADRESA_MAXIM), sau None."""
+	"""Cleaned address (http:// or https://, no spaces, at most ADRESA_MAXIM), or None."""
 	a = (adresa or "").strip()
 	if not a or len(a) > ADRESA_MAXIM or not _ADRESA.match(a):
 		return None
@@ -116,7 +116,7 @@ def _caleStare(sistem=None):
 
 
 def incarca(sistem=None, fortat=False):
-	"""Starea din FISIER_STARE, citita o singura data (sau cu `fortat`); fara fisier, valorile goale."""
+	"""State from FISIER_STARE, read only once (or with `fortat`); without file, empty values."""
 	if _stare["incarcata"] and not fortat:
 		return _stare
 	_stare["incarcata"] = True
@@ -153,12 +153,12 @@ def _salveaza(sistem=None):
 
 
 def adresa(sistem=None):
-	"""Adresa de unde se aduc cheile: cea pusa de om, altfel ADRESA_FABRICA."""
+	"""Address from where keys are fetched: the one set by the user, otherwise ADRESA_FABRICA."""
 	return incarca(sistem)["adresa"] or ADRESA_FABRICA
 
 
 def puneAdresa(text, sistem=None):
-	"""Adresa noua a omului; gol (sau chiar ADRESA_FABRICA) = adresa din fabrica. -> (bun, mesaj)."""
+	"""New user address; empty (or even ADRESA_FABRICA) = factory address. -> (good, message)."""
 	incarca(sistem)
 	t = (text or "").strip()
 	if not t or t == ADRESA_FABRICA:
@@ -173,10 +173,10 @@ def puneAdresa(text, sistem=None):
 	return True, _("Adresa nouă e salvată.")
 
 
-# ---------------------------------------------------------------- textele (aceleasi pe televizor si in web)
+# ---------------------------------------------------------------- texts (same on TV and web)
 
 def textChei(n):
-	"""Numarul de chei cu forma de plural a limbii (in romana: o cheie, 5 chei, 22 chei)."""
+	"""Number of keys with the language's plural form (in Romanian: o cheie, 5 chei, 22 chei)."""
 	return ngettext("%d cheie", "%d chei", n) % n
 
 
@@ -185,7 +185,7 @@ def textData(cand):
 
 
 def textRand():
-	"""Randul din ecranul modulelor, cu data ultimei aduceri (numai din memorie)."""
+	"""Line from module screen, with date of last fetch (memory only)."""
 	s = incarca()
 	t = _("Adu cheile publice (SoftCam.Key)")
 	if s["cand"]:
@@ -194,17 +194,17 @@ def textRand():
 
 
 def tasteRand():
-	"""(Verde, Galben) pe randul cheilor din ecranul modulelor"""
+	"""(Green, Yellow) on the keys line in the module screen"""
 	return _("Adu cheile"), _("Schimbă adresa")
 
 
 def tastatura():
-	"""(titlul, textul de inceput) al tastaturii de pe televizor (Galben pe randul cheilor)"""
+	"""(title, start text) of the TV keyboard (Yellow on keys line)"""
 	return _("Adresa cheilor publice (gol = adresa din fabrică)"), adresa()
 
 
 def dinTastatura(text):
-	"""Textul scris de om cu tastatura de pe televizor: adresa noua (gol = cea din fabrica). -> (bun, mesaj)"""
+	"""Text written by user with TV keyboard: new address (empty = factory one). -> (good, message)"""
 	return puneAdresa(text)
 
 
@@ -225,7 +225,7 @@ def _textAdresaRea():
 
 
 def randuriDetalii():
-	"""Detaliile randului din ecranul modulelor."""
+	"""Details of the line in the module screen."""
 	s = incarca()
 	r = ["OK: " + _textCe(), _("Adresa: %s") % adresa(), _("Galben") + ": " + tasteRand()[1], "", textUltima()]
 	if s["cand"] and s["fisiere"]:
@@ -236,7 +236,7 @@ def randuriDetalii():
 
 
 def texteWeb():
-	"""Textele cardului din pagina web, traduse pe receptor (aceleasi msgid ca pe televizor, unde se poate)."""
+	"""Texts of the card on the web page, translated on the receiver (same msgid as on TV, where possible)."""
 	return {"titlu": _("Cheile publice (SoftCam.Key)"), "buton": _("Adu cheile publice (SoftCam.Key)"),
 		"nota": _textCe() + " " + _("Nimic nu se aduce singur, numai când apeși."),
 		"eticheta_adresa": (_("Adresa: %s") % "").strip(), "salveaza": _("Salvează"), "nota_adresa": tastatura()[0]}
@@ -253,10 +253,10 @@ def textMotiv(motiv, cale=""):
 	return _("Cheile publice nu s-au putut aduce: %s.") % t
 
 
-# ---------------------------------------------------------------- descarcarea si verificarea
+# ---------------------------------------------------------------- download and verification
 
 def descarca(adr, maxim=OCTETI_MAXIM, termen=TERMEN_S, total=TERMEN_TOTAL_S):
-	"""GET cu margine la marime si la timp -> octetii. Arunca EroareChei."""
+	"""GET with size and time limit -> bytes. Raise EroareChei."""
 	if adresaBuna(adr) is None:
 		raise EroareChei("adresa")
 	cerere = Request(adr, headers={"User-Agent": AGENT, "Accept": "*/*", "Accept-Encoding": "identity"})
@@ -295,8 +295,8 @@ def descarca(adr, maxim=OCTETI_MAXIM, termen=TERMEN_S, total=TERMEN_TOTAL_S):
 
 
 def numarChei(octeti):
-	"""Cate randuri cu forma unei chei are fisierul; arunca EroareChei cand nu e un fisier de chei. Valorile nu se scriu
-	nicaieri (nici in jurnal)."""
+	"""How many lines with a key format the file has; raise EroareChei when it is not a key file. Values are not written anywhere
+	(not even in the log)."""
 	if not octeti or len(octeti) > OCTETI_MAXIM:
 		raise EroareChei("prea_mare" if octeti else "fara_chei")
 	if b"\x00" in octeti:
@@ -314,10 +314,10 @@ def numarChei(octeti):
 	return n
 
 
-# ---------------------------------------------------------------- unde le citesc modulele
+# ---------------------------------------------------------------- where modules read them
 
 def numeCopie(nume, fel="bak"):
-	"""SoftCam.Key -> SoftCam.bak.Key (sau SoftCam.<fel>.Key): tot .key la coada, deci ramane inchis pentru asistenta."""
+	"""SoftCam.Key -> SoftCam.bak.Key (or SoftCam.<type>.Key): all .key at the end, so it remains closed for help."""
 	baza, punct, ext = nume.rpartition(".")
 	return (baza + "." + fel + "." + ext) if punct and baza else nume + "." + fel
 
@@ -325,7 +325,7 @@ def numeCopie(nume, fel="bak"):
 def _h():
 	try:
 		from Components import HdsModuleAcces as H
-	except ImportError:  # probe pe PC
+	except ImportError:  # probes on PC
 		import HdsModuleAcces as H
 	return H
 
@@ -334,7 +334,7 @@ def _programe(sistem, fel, sufix):
 	try:
 		try:
 			from Components import HdsModulNepornit as N
-		except ImportError:  # probe pe PC
+		except ImportError:  # probes on PC
 			import HdsModulNepornit as N
 		return N.programe(sistem, fel, sufix)
 	except Exception as e:
@@ -343,8 +343,8 @@ def _programe(sistem, fel, sufix):
 
 
 def citesteChei(sistem, programe):
-	"""True cand primul program care exista are in el cuvantul SoftCam.Key (modulul citeste chei), False cand nu il are, None
-	cand niciunul nu se poate citi. Numai citire, pe bucati."""
+	"""True when the first existing program has the word SoftCam.Key in it (module reads keys), False when it doesn't,
+	None when none can be read. Read-only, in pieces."""
 	ac = NUME.encode("ascii")
 	for p in programe:
 		try:
@@ -365,7 +365,7 @@ def citesteChei(sistem, programe):
 
 
 def _fisierInDosar(sistem, dosar):
-	"""Calea fara legaturi a lui SoftCam.Key (numele cu orice litere) din `dosar` (deja fara legaturi), sau None."""
+	"""Path without links of SoftCam.Key (name with any letters) from `dosar` (already without links), or None."""
 	try:
 		nume = sistem.listeaza(dosar)
 	except (OSError, IOError, ValueError):
@@ -379,8 +379,8 @@ def _fisierInDosar(sistem, dosar):
 
 
 def tintaModul(sistem, dosar):
-	"""Fisierul pe care il citeste un modul cu dosarul de configurare `dosar` ("" = necunoscut): primul SoftCam.Key din dosar si
-	din DOSARE_COMUNE, calea fara legaturi; altfel cel nou din dosar (sau din primul dosar comun care exista). -> (cale, exista)"""
+	"""The file that a module reads with configuration folder `dosar` ("" = unknown): the first SoftCam.Key in the folder and in
+	DOSARE_COMUNE, path without links; otherwise the new one in the folder (or in the first common folder that exists). -> (path, exists)"""
 	dosare = []
 	for d in ([dosar.rstrip("/")] if dosar and dosar.startswith("/") else []) + list(DOSARE_COMUNE):
 		d = sistem.tinta(d)
@@ -397,7 +397,7 @@ def tintaModul(sistem, dosar):
 
 
 def tinte(sistem=None, H=None):
-	"""[{cale, exista, module: [{fel, sufix, pids, citeste, alt}]}]: fisierele de scris, cu modulele care le citesc. Pe fir."""
+	"""[{path, exists, modules: [{type, suffix, pids, reads, other}]}]: files to write, with modules that read them. On thread."""
 	H = H or _h()
 	sistem = sistem or H.SistemAcces()
 	stari = [H.citeste(sistem, fel) for fel in H.feluri(sistem)]
@@ -453,7 +453,7 @@ def _semnFisier(c):
 
 
 def _copiaza(sursa, tinta):
-	"""Copia intreaga a lui `sursa`, dintr-o bucata (fisier ascuns langa `tinta`, terminat tot in .key, apoi os.replace)."""
+	"""The full copy of `sursa`, in one piece (hidden file next to `tinta`, also ending in .key, then os.replace)."""
 	dosar, nume = os.path.split(tinta)
 	nou = os.path.join(dosar, "." + nume)
 	shutil.copyfile(sursa, nou)
@@ -461,9 +461,9 @@ def _copiaza(sursa, tinta):
 
 
 def _scrie(sistem, cale, octeti, semn_vechi=""):
-	"""Fisierul `cale` (de pe receptor) cu octetii noi, dintr-o bucata. Inainte: copia de dinainte de prima aducere (numai cand
-	nu exista) sau, cand fisierul nu e exact ce a scris aducerea de dinainte (`semn_vechi`), copia lui de acum. -> True cand
-	s-a schimbat ceva. Arunca EroareChei("scriere")."""
+	"""File `cale` (on receiver) with new bytes, in one piece. Before: the copy from before the first fetch (only when it doesn't
+	exist) or, when the file is not exactly what the previous fetch wrote (`semn_vechi`), its current copy. -> True when
+	something changed. Raise EroareChei("write")."""
 	c = sistem.cale(cale)
 	dosar, nume = os.path.split(c)
 	try:
@@ -493,8 +493,8 @@ def _scrie(sistem, cale, octeti, semn_vechi=""):
 
 
 def aduce(adr, sistem=None, H=None, citire=None, semn_vechi=""):
-	"""Lucrul de pe fir: descarca, verifica, afla unde, scrie. -> {ok, chei, fisiere, schimbate, reporniri, alte, motiv, cale}.
-	`citire(adresa)` = descarcarea (probele dau una falsa)."""
+	"""Thread work: download, verify, find where, write. -> {ok, keys, files, changed, reboots, other, reason, path}.
+	`citire(adresa)` = download (tests provide a fake one)."""
 	H = H or _h()
 	sistem = sistem or H.SistemAcces()
 	try:
@@ -522,7 +522,7 @@ def aduce(adr, sistem=None, H=None, citire=None, semn_vechi=""):
 		"alte": alte, "semn": hashlib.sha256(octeti).hexdigest()}
 
 
-# ---------------------------------------------------------------- pe receptor: lucrarea
+# ---------------------------------------------------------------- on receiver: the work
 
 def inLucru():
 	return _stare["lucrare"] is not None
@@ -551,7 +551,7 @@ def _anunta(text, ok, gata):
 
 
 def stareWeb():
-	"""Pentru pagina web: {in_lucru, ok, mesaj, adresa, adresa_fabrica, ultima, fisiere, texte}."""
+	"""For web page: {in_lucru, ok, message, address, adresa_fabrica, last, files, texts}."""
 	s = incarca()
 	return {"in_lucru": inLucru(), "ok": bool(s["ok"]), "mesaj": s["text"], "adresa": adresa(),
 		"adresa_fabrica": ADRESA_FABRICA, "ultima": textUltima() + ((" " + _("În: %s") % ", ".join(s["fisiere"])) if
@@ -570,8 +570,8 @@ def _textGata(r):
 
 
 def porneste(sistem=None, lucrare=None, operatie=None, citire=None, H=None):
-	"""La cererea omului (OK pe rand, Verde, butonul din web): aduce cheile pe un fir, apoi reporneste modulele care ruleaza si
-	al caror fisier s-a schimbat. False cand merge deja o aducere. Mersul vine la ascultatori si in stareWeb."""
+	"""At user request (OK on row, Green, button from web): fetches keys on a thread, then restarts the modules that are running and
+	whose file has changed. False when a fetch is already running. Progress goes to listeners and in stareWeb."""
 	if inLucru():
 		return False
 	incarca(sistem)
@@ -622,5 +622,5 @@ def porneste(sistem=None, lucrare=None, operatie=None, citire=None, H=None):
 
 	obiect = lucrare(lambda: aduce(adr, sistem, H, citire, semn_vechi), gata)
 	if _stare["lucrare"] is True:
-		_stare["lucrare"] = obiect   # tinut in viata pana la sfarsit (eTimer-ul lucrarii)
+		_stare["lucrare"] = obiect   # kept alive until the end (the work eTimer)
 	return True

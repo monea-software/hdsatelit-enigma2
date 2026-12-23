@@ -9,6 +9,7 @@ import time
 
 LOG = "/home/root/logs/hds-blocaj-asistenta.txt"
 LIMIT = 120.0
+COMMAND_CONTACT = 20.0
 # ASF0612A (AS536, 06.12.2026): the diagnostic alone left the request thread stuck for 30 minutes. The session thread now
 # beats (bataie) at every loop turn, after every poll and after every operation; when it has not beaten for
 # THREAD_LIMIT seconds outside an operation and outside a bounded HTTP call, the session starts a replacement thread on
@@ -24,10 +25,13 @@ class Paza(object):
 		self.last_poll = self.last_ui = self.beat = self.clock()
 		self.replaced = 0
 		self.http = 0
+		self.pending_seq = self.pending_since = None
 		self.operation = ""
+		self.command_contact = self.last_poll
+		self.command_http = None
 		self.reported = False
 		self.count = 0
-		self.thread = self.worker = None
+		self.thread = self.worker = self.writer = None
 		self.beta = sys.modules.get("Components.HdsBetaTester")
 		self.snapshot = None
 		# Construction is on the interface thread. The monitor never reads ConfigElements.
@@ -53,7 +57,13 @@ class Paza(object):
 		self.beat = self.clock()
 		if 200 <= code < 300:
 			self.last_poll = self.clock()
-			self.reported = False
+			# GET can stay healthy while every request waits for the same reply.
+			pending = getattr(self.session, "raspuns_netrimis", None)
+			seq = pending.get("seq") if isinstance(pending, dict) else None
+			if seq is None or seq != self.pending_seq:
+				self.pending_seq = seq
+				self.pending_since = self.last_poll if seq is not None else None
+				self.reported = False
 
 	def start(self):
 		if self.thread is not None:
@@ -71,19 +81,39 @@ class Paza(object):
 	def step(self):
 		if self.session._stop.is_set() or self.session.stare != "conectat" or self.operation == "intrebare":
 			return False
-		reported = self.report()
-		# after the diagnostic, so its file shows where the old thread is stuck
-		self.replace()
-		return reported
+		try:
+			return self.report()
+		finally:
+			self.replace()
+			# Keep the server informed without blocking result delivery or polling a second request.
+			# A status GET is not progress on the command. Keep the 120 s stack capture independent.
+			if self.operation == "comanda" and self.clock() - max(self.last_poll, self.command_contact) >= COMMAND_CONTACT:
+				worker = getattr(self.session, "_firCerere", None)
+				if worker is not None and worker.is_alive():
+					self.command_contact = self.clock()
+					self.session._contactInAsteptare(comanda=worker)
 
 	def report(self):
-		age = self.clock() - self.last_poll
+		age = self.clock() - (self.last_poll if self.pending_since is None else self.pending_since)
 		if age < LIMIT or self.reported or self.count >= 3:
+			return False
+		if self.writer is not None and self.writer.is_alive():
 			return False
 		self.reported = True
 		self.count += 1
-		self.write(age)
-		self.send()
+		# Never wait for the filesystem on the monitor thread. A synchronous
+		# caller without a running monitor still gets the report on return.
+		def save():
+			try:
+				self.write(age)
+				self.send()
+			except Exception as error:
+				print("[HdsAsistenta] diagnostic: %s" % type(error).__name__)
+		if self.thread is None:
+			save()
+		else:
+			self.writer = threading.Thread(target=save, name="HdsAsistentaLog", daemon=True)
+			self.writer.start()
 		return True
 
 	def replace(self):
@@ -105,12 +135,23 @@ class Paza(object):
 		self.beat = self.clock()
 		return True
 
+	def timeline(self):
+		# Read the published heartbeat only. Never start, refresh or lock the GUI watchdog.
+		watchdog = getattr(sys.modules.get("Components.HdsPaznic"), "_unic", None)
+		last = getattr(watchdog[0], "ultimaBataie", None) if watchdog else None
+		return "pid=%d mono=%.3f watchdog=%s" % (os.getpid(), self.clock(),
+			"%.3f" % last if isinstance(last, (int, float)) else "unknown")
+
 	def write(self, age):
 		from Components.HdsAsistentaBroker import mascheaza
 		ui = self.clock() - self.last_ui
 		cause = "interface" if ui >= LIMIT else ("operation" if self.operation else "poll/network")
-		lines = ["Assistance stalled: poll %.0f s, UI %.0f s, HTTP %d, cause %s, operation %s, seq %d" %
-			(age, ui, self.http, cause, self.operation, self.session.ultim_seq)]
+		if self.pending_since is not None:
+			cause = "pending reply"
+		lines = ["Assistance stalled: %.0f s, UI %.0f s, HTTP %d, cause %s, operation %s, seq %d, %s" %
+			(age, ui, self.http, cause, self.operation, self.session.ultim_seq, self.timeline())]
+		if self.operation == "comanda" and self.command_http is not None:
+			lines.append("Command status HTTP %d" % self.command_http)
 		journal = getattr(self.session, "jurnal", None)
 		if journal is not None:
 			# Its disk writer may own the journal lock while stalled. Copy the bounded in-memory list.
@@ -129,7 +170,7 @@ class Paza(object):
 			for _ in range(24):
 				if frame is None:
 					break
-				lines.append("  %s:%d %s" % (os.path.basename(frame.f_code.co_filename), frame.f_lineno, frame.f_code.co_name))
+				lines.append("  %s:%d %s" % (os.path.basename(frame.f_code.co_filename), frame.f_lineno or 0, frame.f_code.co_name))
 				frame = frame.f_back
 		lines.append(lines[0])
 		text = mascheaza("\n".join(lines))[-16384:]

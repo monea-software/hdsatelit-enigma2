@@ -2,19 +2,19 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Sursele de subtitrari ale descarcarii, fiecare un modul separat, cu acelasi API, ca o sursa sa se poata scoate
-# repede (se sterge modulul si numele lui din SURSE): numai servicii cu API oficial si cu permisiune pentru aplicatii.
-#   ID, NUME, ADRESA              numele pentru ecrane si adresa sitului
-#   configurat(conturi) -> bool   are ce ii trebuie ca sa caute
-#   cauta(film, limbi, conturi, amprenta) -> [rezultat]
-#   descarca(rezultat, conturi) -> (octeti, numele fisierului, mesaj pentru om sau "")
-#   verifica(conturi) -> mesaj    starea contului sau a cheii (pentru „Verifică”)
-# Un rezultat: {"sursa", "id", "limba" (cod canonic: ron, eng, ...), "nume", "descarcari", "potrivire" (dupa amprenta
-# filmului), "surzi", "detalii", "fps" (cadrele pe secunda ale copiei pe care s-a facut subtitrarea, sau None)}, plus ce
-# ii trebuie sursei la descarcare.
-# Filmul de pe un canal TV (tv.py) vine cu "imdb" (tt0133093) si "tmdb" din Wikidata: sursele cauta intai dupa ID (titlul
-# din EPG e tradus, ID-ul nu), apoi, daca nu gasesc nimic, dupa titlu si an.
-# O problema pentru om (cheie lipsa, cont gresit, cota terminata) ridica EroareSursa cu textul ei.
+# Download subtitle sources, each a separate module with the same API, so a source can be removed quickly
+# (delete the module and its name from SOURCES): only services with official API and app permission. ID, NAME,
+#   ADDRESS name for screens and configured site address(accounts)
+#   -> bool has what it needs to search search(movie, languages,
+#   accounts, fingerprint) -> [result] download(result,
+#   accounts) -> (bytes, filename, human message or "") verify(accounts) ->
+#   message account or key status (for "Verify") A result: {"source", "id",
+# "language" (canonical code: ron, eng, ...), "name", "downloads", "match" (by movie fingerprint), "deaf",
+# "details", "fps" (fps of the copy the subtitle was made for, or None)}, plus what the source needs for download.
+# Movie from a TV channel (tv.py)
+# comes with "imdb" (tt0133093) and "tmdb" from Wikidata: sources search by ID first (EPG title is translated,
+# ID is not), then, if nothing found, by title and year. A human
+# issue (missing key, wrong account, quota reached) raises EroareSursa with its text.
 
 import re
 
@@ -22,17 +22,17 @@ SURSE = ("opensubtitles", "subsro", "subdl")
 
 
 class EroareSursa(Exception):
-	"""O problema a unei surse, cu textul pentru om."""
+	"""A problem of a source, with the text for the user."""
 
 
 def imdbBun(valoare):
-	"""ID-ul IMDb ca "tt0133093", sau "" daca nu are forma buna."""
+	"""IMDb ID as "tt0133093", or "" if it does not have the right format."""
 	v = (u"%s" % (valoare or u"")).strip()
 	return v if re.match(r"^tt\d{5,10}$", v) else u""
 
 
 def fpsDin(valoare):
-	"""Cadrele pe secunda date de o sursa ("23.976", 23.976, "25") -> numar intre 10 si 120, sau None."""
+	"""Frames per second given by a source ("23.976", 23.976, "25") -> number between 10 and 120, or None."""
 	try:
 		f = float(u"%s" % valoare)
 	except (TypeError, ValueError):
@@ -41,7 +41,7 @@ def fpsDin(valoare):
 
 
 def module():
-	"""Modulele surselor care exista, in ordinea din SURSE."""
+	"""Source modules that exist, in the order from SURSE."""
 	import importlib
 	rez = []
 	for nume in SURSE:

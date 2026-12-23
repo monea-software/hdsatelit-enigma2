@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .ConditionalWidget import ConditionalWidget
 from .GUIComponent import GUIComponent
 
@@ -10,7 +10,7 @@ from skin import loadPixmap, parseColor, _ori, _marime
 
 
 class _PixmapScalat(ePixmap):
-	"""Coordonatele Python raman in grila pluginului; desenul nativ foloseste pixelii ecranului."""
+	"""Python coordinates remain in the plugin grid; native drawing uses screen pixels."""
 	def __init__(self, parent):
 		ePixmap.__init__(self, parent)
 		self.scara = None
@@ -65,7 +65,7 @@ class _PixmapScalat(ePixmap):
 	def _scaraPozei(self):
 		if self.intindeImplicit:
 			m = self.poza.size() if self.poza is not None else None
-			# Numai poza desenata pentru widgetul intreg se mareste/micsoreaza. Clippingul intentionat ramane.
+			# Only the image drawn for the entire widget is scaled. Intentional clipping remains.
 			ePixmap.setScale(self, int(m is not None and (m.width(), m.height()) == self.marimeLogica))
 
 	def setScale(self, scale):
@@ -90,7 +90,7 @@ class Pixmap(GUIComponent):
 	def applySkin(self, desktop, screen):
 		if not isinstance(self.instance, _PixmapScalat):
 			return GUIComponent.applySkin(self, desktop, screen)
-		# Atributele XML sunt deja scalate. Remaparea incepe abia dupa aplicarea lor, inclusiv la reaplicare.
+		# XML attributes are already scaled. Remapping begins only after their application, including upon reapplication.
 		self.instance.scara = None
 		self.instance.ultimaPozitie = self.instance.ultimaMarime = None
 		if self.instance.intindeImplicit:
@@ -191,13 +191,13 @@ class MultiPixmap(Pixmap):
 	def __init__(self):
 		Pixmap.__init__(self)
 		self.pixmaps = []
-		# modul cu glife al temelor straine (iconFont + iconGlyphs [+ iconColors]): un text cu un caracter din fontul de
-		# pictograme in locul pozei; indexul din setPixmapNum alege caracterul (si culoarea), ca la poze
+		# Glyph mode of third-party skins (iconFont + iconGlyphs [+ iconColors]): text with a character from the icon font
+		# instead of the image; the index in setPixmapNum chooses the character (and color), as with images.
 		self.iconGlyphs = None
 		self.iconColors = None
 
 	def _glife(self):
-		"""(font, coduri, culori sau None) cand tema cere modul cu glife cu valori bune, altfel None (raman pozele)"""
+		"""(font, codes, colors or None) when the skin requests glyph mode with valid values, otherwise None (images remain)."""
 		if not self.skinAttributes:
 			return None
 		a = dict(self.skinAttributes)
@@ -239,11 +239,20 @@ class MultiPixmap(Pixmap):
 			attribs = [ ]
 			for (attrib, value) in self.skinAttributes:
 				if attrib == "pixmaps":
-					pixmaps = value.split(',')
-					for p in pixmaps:
-						# o poza lipsa din lista (des la temele straine) nu mai face sa cada tot ecranul: locul ei ramane
-						# gol (indexurile raman la fel), iar prima poza care exista e cea de inceput
-						cale = resolveFilename(SCOPE_SKIN_IMAGE, p.strip(), path_prefix=skin_path_prefix)
+					# Some skins specify the directory only on the first entry.
+					folder = ""
+					for index, item in enumerate(value.split(',')):
+						name = item.strip()
+						cale = None
+						if folder and name and not path.dirname(name):
+							sibling = path.join(folder, name)
+							if path.isfile(sibling.partition("#")[0]):
+								cale = sibling
+						if not cale:
+							cale = resolveFilename(SCOPE_SKIN_IMAGE, name, path_prefix=skin_path_prefix)
+						if index == 0 and path.dirname(name):
+							folder = path.dirname(cale)
+						# Keep missing slots so that icon indices stay stable.
 						try:
 							self.pixmaps.append(loadPixmap(cale, desktop))
 						except Exception as e:

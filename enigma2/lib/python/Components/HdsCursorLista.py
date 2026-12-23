@@ -2,24 +2,24 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsCursorLista.py - randurile unei liste puse din nou fara ca cursorul sa sara pe primul rand.
+# HdsCursorLista.py - rows of a list placed again without the cursor jumping to the first row.
 #
-# La sursa List (Components/Sources/List.py) fiecare setList ajunge in Renderer/Listbox.changed, care pune continutul
-# din nou in eListbox (setContent -> entryReset cu cursorul acasa, lib/gui/elistbox.cpp): cursorul trece pe primul rand.
-# Ecranele de setari care isi refac randurile dupa o schimbare (STANGA, DREAPTA, OK) le pun prin pune_randurile, iar
-# cursorul ramane unde era:
-#   - pe randul cu aceeasi cheie (randurile pot aparea sau disparea, deci nu ajunge numarul randului);
-#   - daca randul nu mai e in lista, pe cel mai apropiat vecin al lui care a ramas (intai cel de dedesubt);
-#   - altfel pe acelasi numar de rand, cel mult ultimul.
-# Merge la fel cu MenuList (moveToIndex) si ConfigList (setCurrentIndex), care singure pastreaza numai numarul randului.
+# At the List source (Components/Sources/List.py) each setList reaches Renderer/Listbox.changed, which puts the content
+# again in eListbox (setContent -> entryReset with cursor home, lib/gui/elistbox.cpp): the cursor moves to the first row.
+# Settings screens that rebuild their rows after a change (LEFT, RIGHT, OK) place them via pune_randurile, and the cursor
+# remains where it was:
+#   - on the row with the same key (rows can appear or disappear, so the row number is not enough);
+#   - if the row is no longer in the list, on its closest neighbor that remained (first the one below);
+#   - otherwise on the same row number, at most the last
+# one. It works the same with MenuList (moveToIndex) and ConfigList (setCurrentIndex), which alone keep only the row number.
 #
-# Purtarea sursei List nu se schimba: alte ecrane (de pilda lista de canale la schimbarea dosarului) se bazeaza pe
-# intoarcerea la primul rand. Fara enigma aici, ca sa se poata proba pe PC.
+# The List source behavior does not change: other screens (e.g., channel list when changing folder) rely on
+# returning to the first row. No enigma here, so it can be tested on PC.
 
 
 def cheie_implicita(rand):
-	"""A doua valoare a randului (eticheta, cheie, ...), ca la scanere si la ecranele de setari HD Satelit; un rand cu
-	o singura valoare are cheia ei, iar un rand care nu e tuplu e propria lui cheie."""
+	"""The second value of the row (label, key, ...), like in scanners and HD Satelit settings screens; a row with
+	a single value has its key, and a row that is not a tuple is its own key."""
 	if isinstance(rand, (tuple, list)):
 		if len(rand) > 1:
 			return rand[1]
@@ -28,7 +28,7 @@ def cheie_implicita(rand):
 
 
 def _functia_cheii(cheie):
-	"""cheie: None (cheie_implicita), o functie rand -> cheie sau pozitia cheii in tuplu."""
+	"""key: None (cheie_implicita), a function row -> key or key position in tuple."""
 	if cheie is None:
 		return cheie_implicita
 	if callable(cheie):
@@ -44,8 +44,8 @@ def _cheia(f, rand):
 
 
 def _cea_mai_apropiata(chei, cheie, index):
-	"""Pozitia din chei egala cu cheie, cea mai apropiata de index (cheile pot fi la mai multe randuri); None daca
-	nu e."""
+	"""Position in keys equal to key, the closest to index (keys can be at multiple rows); None if it is not
+	there."""
 	if cheie is None:
 		return None
 	pozitii = [i for i, c in enumerate(chei) if c is not None and c == cheie]
@@ -55,8 +55,8 @@ def _cea_mai_apropiata(chei, cheie, index):
 
 
 def pozitia_noua(vechi, noi, index, cheie=None):
-	"""Randul din noi pe care trebuie sa stea cursorul care era pe randul index din vechi. None cand nu e nimic de
-	pus: lista noua e goala sau cursorul nu se stie (lista fara fereastra inca)."""
+	"""The new row where the cursor that was on row index from the old one should stay. None when there is nothing to
+	put: the new list is empty or the cursor is unknown (list without window yet)."""
 	if not noi or index is None:
 		return None
 	try:
@@ -73,7 +73,7 @@ def pozitia_noua(vechi, noi, index, cheie=None):
 		gasit = _cea_mai_apropiata(chei_noi, chei_vechi[index], index)
 		if gasit is not None:
 			return gasit
-		# randul nu mai e: vecinii lui, din ce in ce mai departe, intai cel de dedesubt
+		# row is gone: its neighbors, further and further away, first the one below
 		for pas in range(1, len(vechi)):
 			for j in (index + pas, index - pas):
 				if 0 <= j < len(vechi):
@@ -84,7 +84,7 @@ def pozitia_noua(vechi, noi, index, cheie=None):
 
 
 def _index_curent(lista):
-	"""Randul cursorului: sursa List (getIndex, None fara fereastra), MenuList (getSelectionIndex), ConfigList
+	"""Cursor row: List source (getIndex, None without window), MenuList (getSelectionIndex), ConfigList
 	(getCurrentIndex)."""
 	for nume in ("getIndex", "getSelectionIndex", "getCurrentIndex"):
 		f = getattr(lista, nume, None)
@@ -105,9 +105,9 @@ def _pune_index(lista, index):
 
 
 def pune_randurile(lista, randuri, cheie=None):
-	"""Pune randuri in lista (sursa List, MenuList sau ConfigList) si lasa cursorul pe randul pe care era (vezi
-	pozitia_noua). randuri trebuie sa fie o lista noua, nu cea veche schimbata pe loc: din cea veche se afla cheia
-	randului de sub cursor. Intoarce randul pus, sau None cand nu s-a pus niciunul."""
+	"""Puts rows in the list (List source, MenuList, or ConfigList) and leaves the cursor on the row it was on
+	(see pozitia_noua). rows must be a new list, not the old one changed in place: from the old one, the key of the
+	row under the cursor is found. Returns the put row, or None when none was put."""
 	vechi = getattr(lista, "list", None)
 	vechi = list(vechi) if (vechi is not None and vechi is not randuri) else []
 	index = _index_curent(lista)

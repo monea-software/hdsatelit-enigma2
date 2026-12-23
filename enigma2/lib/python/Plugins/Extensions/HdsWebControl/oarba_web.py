@@ -2,36 +2,36 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# oarba_web.py: 'Căutare oarbă pe satelit' in interfata web (HdsWebControl), perechea ecranului de pe televizor
-# (Meniu > Scanare > Satelit > Căutare oarbă, Screens/ScanerOarba.py).
+# oarba_web.py: 'Blind scan on satellite' in the web interface (HdsWebControl), counterpart of the screen on
+# TV (Menu > Scan > Satelit > Blind scan, Screens/ScanerOarba.py).
 #
-# Aceeasi cautare ca pe televizor, din acelasi cod (Components/HdsCautareOarba.py): o singura cautare pe receptor,
-# pornita de aici sau din telecomanda, cu aceleasi alegeri (banda, polarizarile, rata minima), acelasi progres si
-# aceeasi lista (fiecare transponder cunoscut al satelitului cu 'găsit' / 'se caută', cele noi cu 'nou'), apoi
-# 'Scanează canalele' (ServiceScan pe televizor, ca la celelalte scanari).
+# Same scan as on TV, from the same code (Components/HdsCautareOarba.py): a single scan on the receiver,
+# started from here or from the remote, with the same choices (band, polarizations, minimum rate), same
+# progress and same list (each known transponder of the satellite with 'found' / 'scanning', new ones with
+# 'new'), then 'Scan channels' (ServiceScan on TV, as for other scans).
 #
-# Ca pe televizor, lista nu mai amesteca ce a gasit cautarea cu ce era
-# in lista satelitului: cat merge cautarea numai purtatoarele gasite pana acum (cea mai noua sus, cu sistemul) si
-# cronometrul in caseta Durata; la sfarsit sectiunile Noi (cu bifa „se păstrează”, din fabrica pusa), Deja în listă,
-# Căzute la acordare (dupa 'Scanează canalele') si Din listă, negăsite, fiecare cu numaratoarea.
+# As on TV, the list no longer mixes what the scan found with what was
+# in the satellite list: while the scan is running, only carriers found so far (the newest at the top, with the
+# system) and the timer in the Duration box; at the end, sections New (with "keep" checkmark, factory set), Already
+# in list, Failed to tune (after 'Scan channels') and From list, not found, each with a counter.
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/blind                                       alegerile, previzualizarea si starea cautarii
-#   POST /api/blind-start?banda=&polarizari=&trepte=&rata_min=  porneste cautarea (pe televizor si ecranul ei)
-#   POST /api/blind-stop                               o opreste curat (dupa bucata de banda in curs)
-#   POST /api/blind-scan                              'Scanează canalele' pe televizor
-#   POST /api/blind-keep?cheie=&da=1|0               0.8.0 (AMR4): o purtatoare noua din raport se pastreaza sau
-#                                                         nu (merge sau nu la 'Scanează canalele'); aceeasi alegere ca
-#                                                         Albastru pe televizor
-#   POST /api/blind-tv                             deschide ecranul pe televizor
-#   GET  /blind                                           pagina
+# Routes (common gate of HdsJsonResource; anything that changes something requires
+#   cookie, POST, same origin and CSRF header): GET /api/blind choices, preview
+#   and scan state POST /api/blind-start?band=&polarizations=&steps=&rata_min=
+#   starts the scan (on TV and its screen) POST /api/blind-stop stops it
+#   cleanly (after the current band piece) POST /api/blind-scan
+#   'Scan channels' on TV POST /api/blind-keep?key=&yes=1|0 0.8.0 (AMR4): a new
+#                                                         carrier from the report is kept or not (goes
+#                                                         or not to 'Scan
+#   channels'); same choice as Blue on TV POST /api/blind-tv
+#   opens the screen on TV GET /blind page
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2, ca si programul (eConsoleAppContainer); citirea starii e
-# mica. Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau creierul (O) si sesiunea lor.
+# THREAD: render_GET / render_POST runs on the enigma2 thread, like the program (eConsoleAppContainer); state reading
+# is small. The file imports nothing from enigma2 on load: PC probes provide the brain (O) and their session.
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (probele de pe PC)."""
+	"""Translation enigma2 (_ function from builtins), or the text itself if it doesn't exist (PC probes)."""
 	if not text:
 		return text or ""
 	try:
@@ -40,9 +40,10 @@ def _t(text):
 		return text
 
 
-CHEI_CERERE = ("banda", "polarizari", "trepte", "rata_min", "golire", "curata", "manual", "intervale")
-# 0.7.7 (WLD, Wlad forum 948 #2359): satelitul ales, ca randul "Satelit" de pe televizor; alegerile vin din antena()
-# (satelitii la care se ajunge fara sa se miste antena), nu din HdsCautareOarba.ALEGERI, si nu intra in ULTIMELE
+CHEI_CERERE = ("banda", "polarizari", "trepte", "rata_min", "golire", "curata", "manual", "intervale",
+                "frecventa_min", "frecventa_max", "rata_max")
+# 0.7.7 (WLD, Wlad forum 948 #2359): selected satellite, like the "Satelit" row on the TV; choices come from antenna()
+# (satellites reachable without moving the antenna), not from HdsCautareOarba.CHOICES, and do not enter RECENT
 CHEIE_POZITIE = "pozitie"
 
 
@@ -75,8 +76,8 @@ def _antena(O, sesiune, pozitie=None):
 
 
 def _pozitie_ceruta(argumente):
-	"""Satelitul ales in pagina (?pozitie=, pozitia orbitala in zecimi de grad) -> (bun, pozitie): (True, None) cand
-	lipseste sau e gol (cel pe care sta antena), (False, None) cand nu e numar."""
+	"""Satellite selected in the page (?position=, orbital position in tenths of a degree) -> (good, position): (True, None)
+	when missing or empty (the one the antenna is on), (False, None) when not a number."""
 	v = (argumente or {}).get(CHEIE_POZITIE)
 	if v is None or v == "":
 		return True, None
@@ -87,13 +88,13 @@ def _pozitie_ceruta(argumente):
 
 
 def _optiuni_satelit(a):
-	"""[(valoare, nume)] pentru selectul "Satelit": aceleasi alegeri ca pe televizor; "" = cel pe care sta antena."""
+	"""[(value, name)] for the "Satelit" select: same choices as on the TV; "" = the one the antenna is on."""
 	return [("" if p is None else str(p), nume) for p, nume, _slot in (a.get("alegeri") or [])]
 
 
 def stare(sesiune=None, O=None, argumente=None):
-	"""Ce arata pagina: alegerile (valorile ultimei folosiri, peste care vin cele bune din cerere, numai pentru
-	previzualizare: nimic nu se salveaza), previzualizarea si starea cautarii."""
+	"""What the page shows: choices (values of last use, overridden by valid ones from the request,
+	only for preview: nothing is saved), preview, and scan status."""
 	O = _o(O)
 	a = _antena(O, sesiune, _pozitie_ceruta(argumente)[1])
 	valori = dict(O.ULTIMELE)
@@ -108,15 +109,18 @@ def stare(sesiune=None, O=None, argumente=None):
 		valori[CHEIE_POZITIE] = "" if a.get("pozitie") is None else str(a.get("pozitie"))
 	if doua:
 		campuri.append({"cheie": "banda", "eticheta": _t("Banda"), "optiuni": O.alegeri_traduse("banda")})
-	# BSC0512A: ca pe televizor, pe un satelit circular randul spune stanga/dreapta (aceleasi valori)
+	# BSC0512A: like on the TV, on a circular satellite the row says left/right (same values)
 	alegeri_pol = getattr(O, "alegeri_polarizari", None)
 	optiuni_pol = alegeri_pol(a) if alegeri_pol is not None else O.alegeri_traduse("polarizari")
 	campuri.append({"cheie": "polarizari", "eticheta": _t("Polarizările"), "optiuni": optiuni_pol})
+	campuri.append({"cheie": "frecventa_min", "eticheta": _t("Frecvență de la (MHz)"), "text": True, "max": 40000})
+	campuri.append({"cheie": "frecventa_max", "eticheta": _t("Frecvență până la (MHz)"), "text": True, "max": 40000})
 	campuri.append({"cheie": "manual", "eticheta": _t("Intervale manuale"), "optiuni": O.alegeri_traduse("manual")})
 	campuri.append({"cheie": "intervale", "eticheta": _t("Frecvențe start-stop (MHz)"), "text": True})
 	campuri.append({"cheie": "curata", "eticheta": _t("Căutare oarbă curată, fără catalog"), "optiuni": O.alegeri_traduse("curata")})
 	campuri.append({"cheie": "trepte", "eticheta": _t("Treptele căutării"), "optiuni": O.alegeri_traduse("trepte")})
 	campuri.append({"cheie": "rata_min", "eticheta": _t("Rata minimă"), "optiuni": O.alegeri_traduse("rata_min")})
+	campuri.append({"cheie": "rata_max", "eticheta": _t("Rata până la (kS/s)"), "text": True, "max": 70000})
 	campuri.append({"cheie": "golire", "eticheta": _t("Golire înainte de căutare"), "optiuni": O.alegeri_traduse("golire")})
 	c = O.cautare()
 	return {"result": True, "satelit": O.text_satelit(a), "motiv": a.get("motiv") or "", "motor": bool(a.get("motor")),
@@ -125,8 +129,8 @@ def stare(sesiune=None, O=None, argumente=None):
 
 
 def _instalare(O):
-	"""0.7.7 (BSC): aducerea programului Vu+ (Vu+ Solo SE, la prima cautare), aceeasi ca pe televizor: {faza, in_curs,
-	eroare, text}; text = pasul cu timpul scurs sau, dupa un esec, ce a cazut (HdsCautareOarba.InstalareVuplus.stare)."""
+	"""0.7.7 (BSC): fetching the Vu+ program (Vu+ Solo SE, at first scan), same as on the TV: {phase, in_curs, error,
+	text}; text = step with elapsed time or, after a failure, what failed (HdsCautareOarba.InstalareVuplus.status)."""
 	try:
 		return O.instalare_vuplus().stare()
 	except Exception as eroare:
@@ -135,7 +139,7 @@ def _instalare(O):
 
 
 def _casete(O, c):
-	"""DSG2: casetele cautarii, aceleasi ca pe televizor (HdsCautareOarba.casete): [{cheie, cifra, eticheta, sub}]."""
+	"""DSG2: scan boxes, same as on the TV (HdsCautareOarba.boxes): [{key, digit, label, sub}]."""
 	try:
 		return [{"cheie": k, "cifra": num, "eticheta": cap, "sub": sub} for k, num, cap, sub in O.casete(c.stare())]
 	except Exception as eroare:
@@ -144,7 +148,7 @@ def _casete(O, c):
 
 
 def _alta_scanare(sesiune):
-	"""Textul refuzului cand pe televizor e deschisa alta scanare (ServiceScan sau DVB-T2 / DAB+), altfel None."""
+	"""Refusal text when another scan is open on the TV (ServiceScan or DVB-T2 / DAB+), otherwise None."""
 	try:
 		from . import scanare_web as W
 	except ImportError:
@@ -159,7 +163,7 @@ def _alta_scanare(sesiune):
 
 
 def _deschide_ecranul(sesiune):
-	"""Ecranul cautarii pe televizor (daca nu e deja in fata); nu in standby."""
+	"""Scan screen on the TV (if not already in front); not in standby."""
 	if sesiune is None or _in_standby():
 		return False
 	try:
@@ -177,7 +181,7 @@ def porneste(argumente, sesiune=None, O=None):
 	config = dict(O.ULTIMELE)
 	for cheie in CHEI_CERERE:
 		v = argumente.get(cheie)
-		if v is None or (v == "" and cheie != "intervale"):
+		if v is None or (v == "" and cheie not in ("intervale", "frecventa_min", "frecventa_max", "rata_max")):
 			continue
 		if not O.valoare_buna(cheie, v):
 			return {"result": False, "message": _t("Valoare necunoscută pentru %s.") % cheie}
@@ -188,7 +192,7 @@ def porneste(argumente, sesiune=None, O=None):
 	refuz = _alta_scanare(sesiune)
 	if refuz:
 		return {"result": False, "message": refuz}
-	# satelitul ales: numai unul din alegerile de acum (cele aratate in pagina si pe televizor)
+	# selected satellite: only one from the current choices (those shown in the page and on the TV)
 	bun, pozitie = _pozitie_ceruta(argumente)
 	if pozitie is not None and pozitie not in [p for p, _n, _s in (_antena(O, sesiune).get("alegeri") or [])]:
 		bun = False
@@ -203,7 +207,7 @@ def porneste(argumente, sesiune=None, O=None):
 	if refuz:
 		st = stare(sesiune, O)
 		if st["instalare"]["in_curs"]:
-			# programul Vu+ se aduce acum (Solo SE): nu e o eroare; pasul cu timpul scurs se vede in randul de stare
+			# Vu+ program is being fetched now (Solo SE): not an error; the step with elapsed time is visible in the status row
 			return {"result": True, "message": _t("Programul Vu+ pentru căutarea oarbă se instalează. Căutarea pornește "
 				"singură după instalare."), "stare": st}
 		return {"result": False, "message": refuz, "stare": st}
@@ -225,7 +229,7 @@ def opreste(sesiune=None, O=None):
 
 
 def pastreaza(argumente, sesiune=None, O=None):
-	"""0.8.0 (AMR4): bifa unei purtatori noi din raport (cheie = HdsCautareOarba.cheie_tp, da = 1 pastreaza, 0 nu)."""
+	"""0.8.0 (AMR4): checkmark of a new carrier from the report (key = HdsCautareOarba.cheie_tp, yes = 1 keep, 0 no)."""
 	O = _o(O)
 	cheie = (argumente or {}).get("cheie") or ""
 	da = (argumente or {}).get("da")
@@ -243,7 +247,7 @@ def pastreaza(argumente, sesiune=None, O=None):
 
 
 def argumente_alegere(request):
-	"""0.8.0 (AMR4): cheia si bifa din cererea /api/blind-keep, ca text."""
+	"""0.8.0 (AMR4): the key and checkmark from the /api/blind-keep request, as text."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -289,8 +293,8 @@ def _sb(SB=None):
 
 
 def satbase(SB=None):
-	"""0.7.8 (SBT): cardul SatBase al paginii (perechea ecranului de pe televizor): bifa, ce pleaca, randul despre nume (vazut
-	aici, deci id-ul de tester poate pleca), contributiile acestui receptor (din cache; reimprospatate pe un fir)."""
+	"""0.7.8 (SBT): the SatBase card of the page (pair of the screen on the TV): checkmark, what leaves, row about name
+	(seen here, so the tester id can leave), contributions of this receiver (from cache; refreshed on a thread)."""
 	SB = _sb(SB)
 	d, se_incarca = SB.contributii()
 	return {"result": True, "trimite": SB.trimite_pornit(), "se_incarca": bool(se_incarca and d is None),
@@ -324,7 +328,7 @@ def satbase_pune(request_args, SB=None):
 
 
 def argumente(request):
-	"""Argumentele cunoscute ale cererii ca text: {cheie: text}, fara token."""
+	"""Known request arguments as text: {key: text}, no token."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -350,8 +354,8 @@ def avansata(date=None, profil=''):
 
 
 def rute(baza, resource, sesiune=None, O=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py; `sesiune`
-	intoarce sesiunea enigma2 tinuta de plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py; `sesiune`
+	returns the enigma2 session held by plugin.py."""
 
 	def _sesiune():
 		try:
@@ -367,7 +371,7 @@ def rute(baza, resource, sesiune=None, O=None):
 			return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class StareResource(baza):
-		"""GET /api/blind: numai citire."""
+		"""GET /api/blind: read-only."""
 
 		def render_GET(self, request):
 			return _cu_eroare(self, request, lambda: stare(_sesiune(), O, argumente(request)))
@@ -379,7 +383,7 @@ def rute(baza, resource, sesiune=None, O=None):
 			return _cu_eroare(self, request, lambda: porneste(argumente(request), _sesiune(), O))
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class AvansataResource(baza):
 		schimbaCeva = False
@@ -434,23 +438,23 @@ def rute(baza, resource, sesiune=None, O=None):
 			return self.render_POST(request)
 
 	class SatbaseResource(baza):
-		"""GET /api/blind-satbase: numai citire (cu cookie GET-ul trece; schimbaCeva ramane False)."""
+		"""GET /api/blind-satbase: read-only (with cookie the GET passes; schimbaCeva remains False)."""
 
 		def render_GET(self, request):
 			return _cu_eroare(self, request, lambda: satbase())
 
 	class SatbasePuneResource(baza):
-		"""POST /api/blind-satbase-apply?trimite=1|0: bifa (din browser: POST, aceeasi origine, antetul CSRF)."""
+		"""POST /api/blind-satbase-apply?send=1|0: checkmark (from browser: POST, same origin, CSRF header)."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
 			return _cu_eroare(self, request, lambda: satbase_pune(getattr(request, "args", None) or {}))
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class PaginaResource(resource.Resource):
-		"""GET /blind: pagina."""
+		"""GET /blind: page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -472,7 +476,7 @@ def rute(baza, resource, sesiune=None, O=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /watchdog si /dabt2."""
+	"""Same gate as /watchdog and /dabt2."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -490,7 +494,7 @@ def pagina(request):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); fara pachet (probele de pe PC) ramane 'Meniu'."""
+	"""Path from the TV to the screen (meniu_web.drumHtml); without packet (PC tests) it remains 'Menu'."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -561,7 +565,7 @@ PAGINA = """<!DOCTYPE html>
         <button type="button" id="avAdauga">Adaugă plajă</button></div>
       <div id="avFiltre" class="ascuns">
         <label>Rata minimă (kS/s)<input id="avMin" type="number" min="100" max="45000"></label>
-        <label>Rata maximă (kS/s)<input id="avMax" type="number" min="100" max="45000"></label>
+        <label>Rata maximă (kS/s)<input id="avMax" type="number" min="100" max="70000"></label>
         <label>Pas (MHz): 1, 2, 4, 5, 8, 10 sau propriu<input id="avPas" type="number" min="1" max="100" list="pasiOarba"></label><datalist id="pasiOarba"><option value="1"><option value="2"><option value="4"><option value="5"><option value="8"><option value="10"></datalist>
         <label>Modul căutării<select id="avMod"><option value="rapid">Rapid</option><option value="precizie">Precizie mare</option><option value="inteligent">Inteligent</option></select></label>
         <div id="avPolarizari"></div><div id="avSisteme"></div>
@@ -630,7 +634,7 @@ function deseneazaCampurile(d){
   var cutie = $("campuri");
   var semn = JSON.stringify(d.campuri);
   if(cutie.dataset.semn === semn){
-    d.campuri.forEach(function(c){ var s = $("c_" + c.cheie); if(s && document.activeElement !== s){ s.value = d.valori[c.cheie]; } });
+    d.campuri.forEach(function(c){ var s = $("c_" + c.cheie); if(s && s.checkValidity() && document.activeElement !== s){ s.value = d.valori[c.cheie]; } });
     return;
   }
   cutie.dataset.semn = semn;
@@ -638,7 +642,8 @@ function deseneazaCampurile(d){
   d.campuri.forEach(function(c){
     var r = el("div", "rand"), l = el("label", "", c.eticheta), s = el(c.text ? "input" : "select");
     s.id = "c_" + c.cheie; l.htmlFor = s.id;
-    if(c.text){ s.type = "text"; s.maxLength = 2048; }
+    if(c.max){ s.type = "number"; s.min = c.cheie === "rata_max" ? 100 : 1; s.max = c.max; s.placeholder = "Oricare"; }
+    else if(c.text){ s.type = "text"; s.maxLength = 2048; }
     else { c.optiuni.forEach(function(o){ var x = el("option", "", o[1]); x.value = o[0]; s.appendChild(x); }); }
     s.value = d.valori[c.cheie];
     r.appendChild(l); r.appendChild(s); cutie.appendChild(r);
@@ -734,6 +739,8 @@ function pastreaza(cheie, da){
   trimite("/api/blind-keep", q, " ");
 }
 $("cauta").addEventListener("click", function(){
+  var invalid = document.querySelector("#campuri input:invalid");
+  if(invalid){ invalid.reportValidity(); return; }
   if(avDate){avPune(false).then(function(r){if(r.result){trimite("/api/blind-start", alese(), "Se pornește căutarea...");}});}
   else{trimite("/api/blind-start", alese(), "Se pornește căutarea...");}
 });
@@ -742,7 +749,7 @@ $("scaneaza").addEventListener("click", function(){ trimite("/api/blind-scan", n
 $("televizor").addEventListener("click", function(){ trimite("/api/blind-tv", null, "Se deschide pe televizor..."); });
 // o alegere schimbata: numai previzualizarea (cat dureaza, cate treceri); se salveaza abia la 'Caută acum'
 document.addEventListener("change", function(e){
-  if(e.target && e.target.id && e.target.id.indexOf("c_") === 0){ citeste(); }
+  if(e.target && e.target.id && e.target.id.indexOf("c_") === 0 && e.target.reportValidity()){ citeste(); }
 });
 function deseneazaSatbase(d){
   if(!d || !d.result){ return; }
@@ -800,11 +807,11 @@ cerere("/api/blind-advanced").then(function(r){avRaspuns(r);if(r.result){avDesen
 """
 
 
-# ---------------------------------------------------------------- traducerea paginii
-# Textele sablonului de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text nou sau
-# schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts from above, translated on request into the receiver's language (traducere_pagini.py). A new or changed
+# text in the template is also written here (web page text test requires it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -857,7 +864,7 @@ TEXTE_PAGINA = {
 		N_("Ajuți lista comună de frecvențe pentru toți. Pleacă numai frecvențele găsite și țara, fără date despre tine. Dacă ești beta tester și ți-ai dat numele, el apare pe SatBase la ce trimiți primul sau corectezi; altfel contribuția e anonimă."),
 	),
 	"js": (
-		N_("Șterge"),
+		N_("Oricare"), N_("Șterge"),
 		N_("browser deconectat"),
 		N_("Receptorul a răspuns neașteptat (HTTP"),
 		N_("Receptorul nu a putut citi starea."),
@@ -873,7 +880,7 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:

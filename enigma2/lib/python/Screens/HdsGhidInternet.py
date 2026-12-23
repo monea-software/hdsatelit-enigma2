@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Ecranul Ghidul TV din internet (Media > Ghidul TV din internet, MENU in ghid): tara omului si sursele ei; OK sau Verde =
-EPG Import instalat daca lipseste, sursele tarii bifate, importul pornit acum si zilnic. Galben = alta tara. Cand tara nu e
-sigura, OK intreaba intai tara (cele aflate primele). Logica: Components/HdsGhidInternet.py; pagina web: /guide-internet."""
+"""Internet TV Guide screen (Media > Internet TV Guide, MENU in guide): user's country and its sources; OK or Green = EPG Import
+installed if missing, country sources checked, import started now and daily. Yellow = other country. When country is not
+certain, OK asks for country first (the ones found first). Logic: Components/HdsGhidInternet.py; web page: /guide-internet."""
 from Components.ActionMap import ActionMap
 from Components.Label import Label
 from Screens.Screen import Screen
@@ -13,7 +13,8 @@ from Components import HdsGhidInternet as G
 class HdsGhidInternet(Screen):
 	skin = """
 	<screen name="HdsGhidInternet" resolution="1920,1080" position="center,center" size="1400,640" title="Ghidul TV din internet">
-		<widget name="text" position="30,30" size="1340,500" font="Regular;30" />
+		<widget name="text" position="30,30" size="1340,476" font="Regular;30" />
+		<widget name="key_menu" position="30,515" size="1340,42" font="Regular;26" />
 		<widget name="key_red" position="30,574" size="300,46" font="Regular;24" halign="center" valign="center" backgroundColor="#9f1313" />
 		<widget name="key_green" position="350,574" size="360,46" font="Regular;24" halign="center" valign="center" backgroundColor="#1f771f" />
 		<widget name="key_yellow" position="730,574" size="360,46" font="Regular;24" halign="center" valign="center" backgroundColor="#a08500" />
@@ -26,42 +27,74 @@ class HdsGhidInternet(Screen):
 		self.setTitle(_("Ghidul TV din internet"))
 		self._stare = {}
 		self["text"] = Label("")
+		self["key_menu"] = Label(_("MENU · Sursă EPG pe canal și VPN"))
 		self["key_red"] = Label(_("Înapoi"))
 		self["key_green"] = Label(_("Pornește"))
 		self["key_yellow"] = Label(_("Altă țară"))
 		self["key_blue"] = Label(_("Countries"))
-		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions", "MenuActions"], {
+		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions", "MenuActions", "InfoActions"], {
 			"cancel": self.close,
 			"red": self.close,
 			"ok": self._porneste,
 			"green": self._porneste,
 			"yellow": self._altaTara,
 			"blue": self._tari,
-			"menu": self._vpn,
+			"menu": self._optiuni,
+			"info": self._local,
 		}, -1)
 		G.asculta(self._arata)
-		self.onClose.append(lambda: G.lasa(self._arata))
+		self._timerImport = None
+		self.onClose.append(self._inchide)
 		self.onLayoutFinish.append(self._arata)
 
-	def _arata(self):
+	def _inchide(self):
+		G.lasa(self._arata)
+		if self._timerImport is not None:
+			self._timerImport.stop()
+			self._timerImport.callback.remove(self._progres)
+
+	def _progres(self):
+		self._arata(True)
+
+	def _arata(self, progres=False):
 		try:
-			self._stare = G.stare()
+			date = G.progresImport() if progres else None
+			if date and date["import_activ"]:
+				self._stare.update(date)
+			else:
+				self._stare = G.stare()
 			self["text"].setText(G.textStare(self._stare))
+			if self._stare.get("import_activ"):
+				if self._timerImport is None:
+					from enigma import eTimer
+					self._timerImport = eTimer()
+					self._timerImport.callback.append(self._progres)
+				self._timerImport.start(1000, True)
+			elif self._timerImport is not None:
+				self._timerImport.stop()
 		except Exception as e:
 			print("[HdsGhidInternet] %r" % (e,))
 			self["text"].setText(_("Eroare pe receptor."))
-		self["key_green"].setText(_("Download now") if self._stare.get("bifate") else _("Pornește"))
+		self["key_green"].setText(_("Download now") if self._stare.get("bifate") or self._stare.get("pe_canale") else _("Pornește"))
+
+	def _local(self):
+		if self._stare.get("oferta_locala") and not self._stare.get("in_lucru"):
+			text = G.pornesteLocal(self.session)
+			if text:
+				from Screens.MessageBox import MessageBox
+				self.session.open(MessageBox, text, MessageBox.TYPE_INFO, timeout=8)
+			self._arata()
 
 	def _porneste(self):
 		s = self._stare
 		if s.get("in_lucru"):
 			return
-		if s.get("bifate"):
+		if s.get("bifate") or s.get("pe_canale"):
 			text = G.descarcaAcum(self.session)
 			if text:
 				from Screens.MessageBox import MessageBox
 				self.session.open(MessageBox, text, MessageBox.TYPE_INFO, timeout=8)
-			self._arata()
+				self._arata()
 			return
 		if s.get("tara") and s.get("are_sursa"):
 			self._cu(s["tara"])
@@ -90,12 +123,53 @@ class HdsGhidInternet(Screen):
 	def _tari(self):
 		if self._stare.get("in_lucru"):
 			return
-		self._alese = set(G.tariAlese(self._stare.get("tara", "")))
+		# The detected country may have no guide, or no installed source.
+		disponibile = {t["cod"] for t in self._stare.get("tari", [])}
+		if not disponibile:
+			from Screens.MessageBox import MessageBox
+			self.session.open(MessageBox, _("Lista e goală."), MessageBox.TYPE_INFO, timeout=8)
+			return
+		self._alese = disponibile.intersection(G.tariAlese(self._stare.get("tara", "")))
 		try:
 			self._multiple = bool(G._config().usage.hds_epg_multiple_countries.value)
 		except (AttributeError, KeyError):
 			self._multiple = False
 		self._alegeTari()
+
+	def _optiuni(self):
+		from Screens.ChoiceBox import ChoiceBox
+		self.session.openWithCallback(self._optiune, ChoiceBox, title=_("Ghidul TV din internet"),
+			list=[(_("Sursă EPG pe canal"), "channel"), (_("VPN înaintea importului"), "vpn")])
+
+	def _optiune(self, ales):
+		if not ales:
+			return
+		if ales[1] == "vpn":
+			self._vpn()
+			return
+		from Screens.ChoiceBox import ChoiceBox
+		from Screens.MessageBox import MessageBox
+		state = G.sursaCanal(self.session)
+		if not state or len(state["lista"]) < 2:
+			self.session.open(MessageBox, _("Alege un canal și verifică sursele XMLTV din EPG Import."),
+				MessageBox.TYPE_INFO, timeout=8)
+			return
+		index = next(i for i, item in enumerate(state["lista"]) if item[1] == state["ales"])
+		self.session.openWithCallback(lambda item: self._sursaAleasa(state["cheie"], item), ChoiceBox,
+			title=_("Sursă EPG pentru %s") % state["nume"], list=state["lista"], selection=index)
+
+	def _sursaAleasa(self, key, item):
+		if item is None:
+			return
+		from Screens.MessageBox import MessageBox
+		try:
+			G.alegeSursaCanal(self.session, key, item[1])
+		except (ValueError, OSError) as exc:
+			self.session.open(MessageBox, str(exc) if isinstance(exc, ValueError) else _("Eroare pe receptor."),
+				MessageBox.TYPE_ERROR, timeout=8)
+			return
+		self._arata()
+		self.session.open(MessageBox, _("Alegerea se aplică la următorul import."), MessageBox.TYPE_INFO, timeout=5)
 
 	def _vpn(self):
 		from Screens.ChoiceBox import ChoiceBox
@@ -109,19 +183,20 @@ class HdsGhidInternet(Screen):
 
 	def _alegeTari(self):
 		from Screens.ChoiceBox import ChoiceBox
-		lista = [(_("Save and start"), "save"), (_("Multiple countries: %s") % (_("Yes") if self._multiple else _("No")), "mode")]
+		lista = [(_("Multiple countries: %s") % (_("Yes") if self._multiple else _("No")), "mode")]
+		if self._alese:
+			lista.insert(0, (_("Save and start"), "save"))
 		lista += [("[%s] %s" % ("x" if t["cod"] in self._alese else " ", t["nume"]), t["cod"])
 			for t in self._stare.get("tari", [])]
-		self.session.openWithCallback(self._tariAlese, ChoiceBox, title=_("TV guide countries"), list=lista)
+		titlu = _("TV guide countries") if self._alese else _("Choose countries from the list.")
+		self.session.openWithCallback(self._tariAlese, ChoiceBox, title=titlu, list=lista, selection=0 if self._alese else 1)
 
 	def _tariAlese(self, ales):
 		if not ales:
 			return
 		cod = ales[1]
 		if cod == "save":
-			# AS833 (09.12.2026, Novaler 4K PRO, EG): tara receptorului fara sursa de ghid vine bifata din oficiu (tariAlese) si nu
-			# apare in lista, deci nu se poate debifa; seteazaTari dadea ValueError, iar necaptata cadea interfata. Acum se salveaza
-			# numai tarile cu sursa; fara niciuna, mesajul pe ecran si lista tarilor din nou
+			# Revalidate delayed callbacks before saving or starting an import.
 			valide = [t for t in sorted(self._alese) if G.areSursa(t)]
 			try:
 				if not valide:

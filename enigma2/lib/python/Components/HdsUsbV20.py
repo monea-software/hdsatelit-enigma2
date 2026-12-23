@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""USB V20 cu nucleul gazdei. Alegerea este consumata inaintea initului USB."""
+"""USB V20 with host kernel. Choice is consumed before USB init."""
 import hashlib
 import json
 import os
@@ -19,7 +19,7 @@ import zipfile
 
 
 def _(text):
-    """Traducere la folosire, inclusiv dupa schimbarea limbii meniului."""
+    """Translation upon use, including after changing the menu language."""
     try:
         from builtins import _ as translate
     except ImportError:
@@ -28,7 +28,7 @@ def _(text):
 
 
 def N_(text):
-    """Marcaj de catalog pentru textele traduse abia la afisare."""
+    """Catalog marker for texts translated only at display time."""
     return text
 
 TITLU = N_("Imagini pe stick")
@@ -50,7 +50,7 @@ def __getattr__(name):
     return getattr(_b(), name)
 
 def _path(root, name):
-    """Rezolva legaturile absolute in radacina aleasa, fara a le urma in gazda."""
+    """Resolves absolute links in the chosen root, without following them in the host."""
     root = os.path.abspath(root or '/')
     pending = name.strip('/').split('/')
     done = []
@@ -85,6 +85,7 @@ def _sha(path):
     return digest.hexdigest()
 
 USB_O_DATA = True
+MASINI = ('u57', 'viper4kv20')
 
 def _placa(root):
     data = _text(root, 'etc/hdsatelit-model')
@@ -92,8 +93,17 @@ def _placa(root):
     return m[1] if m else ''
 
 def disponibil(radacina=None):
-    return _placa(radacina) in ('u5', 'u51', 'u52', 'u53', 'u532', 'u533', 'u54', 'u55', 'u56',
-                                 'u57', 'u571', 'u5x', 'viper4k', 'viper4kv20', 'viper4kv30', 'viper4kv40')
+    # u57 is also sold as V30 and under unrelated brand names.
+    if _placa(radacina) not in MASINI:
+        return False
+    build = re.findall(r'(?m)^machinebuild=(\S+)', _text(radacina, 'etc/hdsatelit-model'))
+    if (build or [_text(radacina, 'etc/hostname').strip()]) != ['viper4kv20']:
+        return False
+    parts = _text(radacina, 'proc/partitions')
+    cmd = _text(radacina, 'proc/cmdline')
+    return not (re.search(r'\bmmcblk0p11\b', parts) or '(bootoptions)' in cmd or
+                'rootsubdir=' in cmd or 'kexec=1' in cmd or
+                os.path.exists(_path(radacina, 'dev/block/by-name/others')))
 
 def _identitate(host, dosar):
     placa = _placa(host)
@@ -187,7 +197,7 @@ def _boot_files(root):
     return result
 
 def verifica(dosar, radacina=None, nucleu=None, *, inventar=False):
-    """Diagnosticul nu citeste conturi. Verifica identitatea reala a modulelor, nu doar numele dosarului."""
+    """Diagnostic does not read accounts. Checks real module identity, not just folder name."""
     host=radacina or '/'
     release=nucleu or os.uname().release
     try:
@@ -207,8 +217,8 @@ def verifica(dosar, radacina=None, nucleu=None, *, inventar=False):
         expected=_modules(host,release); actual=_modules(dosar,release)
         if not expected or actual!=expected or manifest.get('modules')!=expected:
             raise ValueError('module-diferite')
-        # Cele două acțiuni de primă pornire se dezinstalează singure.
-        # Acceptăm doar dispariția, niciodată o înlocuire sau un fișier nou.
+        # The two first-boot actions uninstall themselves. We
+        # only accept removal, never a replacement or a new file.
         expected_boot = dict(manifest['boot'])
         for rel in ('etc/rcS.d/S99run-postinsts','etc/rcS.d/S15early-configure.sh'):
             if not os.path.lexists(os.path.join(_path(dosar,'etc/rcS.d'),os.path.basename(rel))):
@@ -233,10 +243,10 @@ def _atomic(path,data):
         finally: os.close(fd)
 
 def pregatesteImagine(dosar,radacina=None,nucleu=None):
-    """Numai copia de pe USB. Scripturile care scriu eMMC sunt scoase din pornire."""
+    """Only the USB copy. Scripts that write eMMC are removed from boot."""
     host=radacina or '/'; release=nucleu or os.uname().release
     placa = _identitate(host, dosar)
-    if placa in ('u57','u571','u5x'):
+    if placa in MASINI:
         loader = _path(dosar, 'usr/share/apploader.bin')
         if os.path.isfile(loader):
             with open(loader,'rb') as f, open(_path(host,'dev/mmcblk0p7') if not radacina else
@@ -251,7 +261,7 @@ def pregatesteImagine(dosar,radacina=None,nucleu=None):
     if not os.path.exists(dst+'.hds-inainte') or _modules(dosar,release)!=expected:
         if os.path.exists(dst): os.rename(dst,dst+'.hds-inainte')
         shutil.copytree(src,dst,symlinks=True,ignore=shutil.ignore_patterns('build','source'))
-    # showiframe este cel verificat al gazdei, cu acelasi nume de model.
+    # showiframe is the verified host one, with the same model name.
     show=_path(host,'usr/bin/showiframe')
     if os.path.isfile(show):
         target=_path(dosar,'usr/bin/showiframe')
@@ -275,7 +285,7 @@ def pregatesteImagine(dosar,radacina=None,nucleu=None):
                 for name in os.listdir(folder):
                     file=os.path.join(folder,name)
                     if os.path.islink(file) and os.path.basename(os.readlink(file)) in disabled: os.unlink(file)
-    # Păstrăm regula de rețea a gazdei înainte de pornirea programelor plăcii.
+    # We retain the host network rule before the board programs start.
     guard = _path(host,'etc/init.d/hds-netguard')
     if os.path.isfile(guard):
         target = _path(dosar,'etc/init.d/hds-netguard')
@@ -440,7 +450,7 @@ def alege(loc,o_data=True,radacina=None,monteaza=None,element=None,uuid=None):
     if not st or not RX_SUB.fullmatch('linuxrootfs'+str(loc)): return False,_('Imaginea aleasă nu mai este pe stick.')
     path=os.path.join(st['montare'],'linuxrootfs'+str(loc)); checked=verifica(path,radacina)
     if not checked['ok']: return False,_('Imaginea are nevoie de refacere: ')+checked['motiv']
-    # Nu se urmeaza legatura init pentru schimbarea ei.
+    # Init link is not followed for its change.
     init=os.path.join(radacina or '/','sbin/init')
     target=os.readlink(init) if os.path.islink(init) else ''
     if target not in ('init.sysvinit','/sbin/init.sysvinit') or not os.path.isfile(_path(radacina,COMUTATOR)) or (
@@ -511,7 +521,7 @@ def reporneste(sesiune,loc,o_data=True,dupa_ms=0,fabrica_ceas=None,radacina=None
     return True,_('Receptorul pornește o dată în %s. Apoi revine în HD Satelit.')%text
 
 def _extract(archive,member,target,progres=None):
-    """Toate destinatiile sunt verificate inainte de prima scriere."""
+    """All destinations are verified before the first write."""
     with archive.open(member) as stream,tarfile.open(fileobj=stream,mode='r:*') as tar:
         members=[]; names={};links=set();total=0
         for item in tar:
@@ -545,15 +555,16 @@ def _extract(archive,member,target,progres=None):
             v=os.statvfs(target)
             if total+64*1024**2>v.f_bavail*v.f_frsize: raise ValueError('spatiu-insuficient')
         safe=[m for m in members if not (m.ischr() or m.isblk() or m.isfifo())]
-        # Validarea de mai sus pastreaza legaturile Linux absolute din imagine.
+        # The above validation keeps absolute Linux links from the image.
         def files():
             for i, member in enumerate(safe):
                 if progres and i%500==0:
-                    progres(_('Instalez imaginea pe stick. %d%%') % (100*i//len(safe)))
+                    progres(_('Instalez imaginea. %d%%') % (100*i//len(safe)))
                 yield member
         tar.extractall(target,members=files(),numeric_owner=True,filter='fully_trusted')
 
 def instaleaza(sursa,loc='',setari=True,radacina=None,monteaza=None,**kwargs):
+    if not disponibil(radacina): return False, _('Stick necunoscut.')
     B=_b();state=locuri(radacina);st=state['stick']
     if not st: return False,nota(state)
     if state['acum']!='flash': return False,_('Pornește mai întâi HD Satelit din memoria internă.')
@@ -603,7 +614,7 @@ def instaleaza(sursa,loc='',setari=True,radacina=None,monteaza=None,**kwargs):
         if stage and os.path.isdir(stage): shutil.rmtree(stage)
 
 def stergeLoc(loc,radacina=None,monteaza=None,**kwargs):
-    if not RX_SUB.fullmatch('linuxrootfs'+str(loc)): return False,_('Loc necunoscut.')
+    if not disponibil(radacina) or not RX_SUB.fullmatch('linuxrootfs'+str(loc)): return False,_('Loc necunoscut.')
     state=locuri(radacina);st=state['stick']
     if not st: return False,_('Stickul nu este prezent.')
     if os.path.lexists(os.path.join(radacina or '/', CERERE)): return False,_(_b().OCUPAT)
@@ -617,6 +628,7 @@ def stergeLoc(loc,radacina=None,monteaza=None,**kwargs):
     return True,_('Locul %s este liber.')%loc
 
 def pregatesteStick(disc,radacina=None,ruleaza=None):
+    if not disponibil(radacina): return False, _('Stick necunoscut.')
     B=_b();disks=B.discuri(radacina)
     if not re.fullmatch(r'sd[a-z]+',disc or '') or not any(d['disc']==disc for d in disks):
         return False,_('Stick necunoscut.')

@@ -2,95 +2,95 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsActualizari.py: "Actualizare software" prin pachete opkg, din feedul imaginii.
-# Ecranul e Screens/HdsActualizari.py, pagina web HdsWebControl/actualizari_web.py; amandoua citesc si pornesc totul
-# de aici (o singura stare, o singura lucrare odata).
+# HdsActualizari.py: "Software update" via opkg packages, from the image feed. The
+# screen is Screens/HdsActualizari.py, web page HdsWebControl/actualizari_web.py; both read and start everything
+# from here (single status, one job at a time).
 #
-# Feedul: https://stb.hdsatelit.com/feed/<canal>/<baza>/<arh>/ (Packages.gz si .ipk) si .../<baza>/stare.json, unde
-# <baza> e imaginea scrisa pe receptor (version= din /etc/hdsatelit-model, pus de reteta imaginii si neatins de
-# pachete). Sursele opkg: /etc/opkg/hdsatelit-feed.conf (canalul public, din imagine) si
-# /etc/opkg/hdsatelit-proba-feed.conf (canalul de proba, numai pe receptoarele noastre, pus de trusa impreuna cu
-# parola din /home/root/.netrc). Parola nu sta in adrese: opkg ar scrie-o in "Downloading ..."; wget-ul pornit de opkg
-# o ia din $HOME/.netrc (enigma2 are HOME=/, de aceea si legatura /.netrc), iar stare.json se cere de aici cu ea.
+# The feed: https://stb.hdsatelit.com/feed/<channel>/<base>/<arch>/ (Packages.gz and .ipk) and .../<base>/stare.json, where
+# <base> is the image written on the receiver (version= from /etc/hdsatelit-model, set by the image recipe and untouched
+# by packages). Opkg sources: /etc/opkg/hdsatelit-feed.conf (public channel, from image) and
+# /etc/opkg/hdsatelit-proba-feed.conf (test channel, only on our receivers, set by the kit along with the password from
+# /home/root/.netrc). The password does not stay in addresses: opkg would write it in "Downloading ..."; the wget started by opkg
+# takes it from $HOME/.netrc (enigma2 has HOME=/, hence the /.netrc link), and stare.json is requested from here with it.
 #
-# Feedul unic (0.7.9, UNF9): baza din adrese (a feedului) si baza scrisa (version= din /etc/hdsatelit-model: nucleul,
-# modulele, bibliotecile de baza, care nu vin niciodata prin feed) nu mai sunt neaparat aceeasi. Un feed cu "unic": true
-# in stare.json e al tuturor bazelor scrise de la "imagine_minima" incoace, pe linia x.y a bazei lui. Trecerea o
-# porunceste stare.json semnat al feedului bazei, cu "feed_unic": <baza feedului unic>: stare_cu_feedul_unic citeste
-# atunci stare.json al feedului unic pe acelasi canal si trece numai daca e semnat, e unic, are toate arhitecturile
-# receptorului in "indexuri", imagine_minima nu e mai noua decat baza scrisa, iar baza scrisa nu e in "intoarce_baze";
-# trecerea rescrie, atomic, numai randurile feedului HD Satelit din CONF_PUBLIC si CONF_PROBA (baza din adresa).
-# "intoarce_baze" din feedul unic trimite receptorul inapoi pe feedul bazei lui scrise (adresa se reface din version=).
-# Fara texte pe ecran: totul se scrie in jurnal. Verdictul cere stare.json "baza" = baza din adrese si, cand ea nu e
-# baza scrisa, "unic": true; imagine_minima se compara cu baza scrisa.
+# The unique feed (0.7.9, UNF9): the base from addresses (of the feed) and the written base (version= from /etc/hdsatelit-model:
+# kernel, modules, base libraries, which never come via feed) are not necessarily the same anymore. A feed with "unique": true in
+# stare.json belongs to all bases written since "imagine_minima", on the x.y line of its base. The transition is ordered
+# by the signed stare.json of the base feed, with "feed_unic": <unique feed base>: stare_cu_feedul_unic then reads the stare.json
+# of the unique feed on the same channel and proceeds only if it is signed, is unique, has all receiver architectures in
+# "indexes", imagine_minima is not newer than the written base, and the written base is not in "intoarce_baze"; the transition
+# atomically rewrites only the HD Satelit feed lines in CONF_PUBLIC and CONF_PROBA (base from address). "intoarce_baze" from
+# the unique feed sends the receiver back to the feed of its written base (address is rebuilt from version=). No texts on screen:
+# everything is written to the log. The verdict requires stare.json "base" = base from addresses and, when it is not the written
+# base, "unique": true; imagine_minima is compared with the written base.
 #
-# Numaratoarea anonima (0.7.9, UNF9): fiecare cerere stare.json are antetul ANTET_NUMARARE cu un numar aleator al
-# instalarii (FISIER_INSTALARE, facut o data cu os.urandom; nu e MAC, serie sau alt semn al aparatului), versiunea care
-# ruleaza, baza scrisa si modelul (machinebuild=); serverul numara receptoarele pe versiune
-# (unelte/stb/numara_receptoare.py).
+# Anonymous counting (0.7.9, UNF9): each stare.json request has the ANTET_NUMARARE header with a random installation
+# number (FISIER_INSTALARE, made once with os.urandom; it is not a MAC, serial or other device sign), the running
+# version, written base and model (machinebuild=); the server counts receivers by version
+# (tools/stb/numara_receptoare.py).
 #
-# Cautarea: stare.json (pe un fir separat), apoi `opkg update`, apoi planul (pe un fir separat): pachetele instalate
-# pentru care sursele HD Satelit ale canalului au o versiune mai noua, cu dependintele verificate fata de ce e
-# instalat (si fata de numele date prin Provides, ca opkg). Feedul unei baze e comun mai multor masini (V10, SF8008 si
-# MINI): pachetele planului se cauta in stare.json dupa nume SI arhitectura (a strofei din listele receptorului, deci
-# una din arch.conf), ca acelasi nume facut pentru doua masini sa dea fiecaruia fisierul lui. Instalarea: `opkg install <fisier>` (Semnatura), numai la cererea omului si numai daca verdictul o lasa;
-# dupa ea interfata trebuie repornita (fisierele enigma2 de pe disc s-au schimbat sub interfata care ruleaza), deci
-# nimic altceva nu mai porneste de aici pana atunci.
+# Search: stare.json (on a separate thread), then `opkg update`, then the plan (on a separate thread): installed
+# packages for which the channel's HD Satelit sources have a newer version, with dependencies checked against
+# what is installed (and against names given via Provides, like opkg). A base's feed is common to multiple machines (V10,
+# SF8008 and MINI): plan packages are searched in stare.json by name AND architecture (of the stanza from the receiver's
+# lists, so one from arch.conf), so that the same name made for two machines gives each its own file. Installation: `opkg install <file>` (Signature), only at the user's request and only if the verdict
+# allows it; after it, the interface must be restarted (enigma2 files on disk changed under the running interface),
+# so nothing else starts from here until then.
 #
-# Verdictul "imagine noua" (nu se instaleaza, se spune de ce): stare.json o cere, baza feedului alta decat baza
-# receptorului, imaginea minima mai mare, un pachet de nucleu, drivere sau biblioteci de baza in plan, o dependinta
-# pe care imaginea nu o are, sau mai mult de PRAG_PACHETE pachete. Nu exista "continua totusi".
+# Verdict "new image" (not installed, reason given): stare.json requests it, feed base different from
+# receiver base, minimum image larger, a kernel package, drivers or base libraries in the plan, a dependency the
+# image doesn't have, or more than PRAG_PACHETE packages. There is no "continue anyway".
 #
-# Versiunile: omul vede numai versiunea (0.3.2), adica partea dinaintea lui "+git"
-# din versiunea pachetului enigma2-hdsatelit instalat si campul "versiune" din stare.json; fiecare actualizare prin
-# pachete are urmatorul numar (construieste-pachete.sh). Baza (imaginea scrisa de pe stick, /etc/hdsatelit-model) e
-# numai a feedului si se arata ca detaliu ("Imaginea de bază" in "Despre" si la avertizarea de imagine noua). Campul
-# "actualizare" din stare.json e un numar intern (creste la fiecare publicare): leaga pagina web de rezultatul vazut.
+# Versions: the user sees only the version (0.3.2), i.e., the part before "+git"
+# from the installed enigma2-hdsatelit package version and the "version" field from stare.json; each update via
+# packages has the next number (construieste-pachete.sh). The base (image written from stick, /etc/hdsatelit-model) is only
+# for the feed and is shown as a detail ("Base image" in "About" and at the new image warning). The "update" field
+# in stare.json is an internal number (increases with each publication): links the web page to the seen result.
 #
-# Verificarea zilnica (VerificareZilnica, pornita din mytest.py la fiecare pornire a interfetei, deci si dupa o
-# actualizare si la prima pornire a unei imagini noi): numai stare.json, la 5 minute dupa pornire si apoi o data pe zi,
-# numai cu internetul activ (FARA_RETEA_S); anunta o singura data fiecare actualizare noua (sau imagine noua); se opreste
-# din ecran sau din pagina web (config.hds_actualizari.zilnic). Din 0.8.0 (AUT1), cu Actualizari automate pornite
-# (config.hds_actualizari.automat, Da), o versiune noua din feed nu se mai anunta: se instaleaza singura in standby sau
-# noaptea, iar la prima folosire de dupa se arata pe scurt ce s-a schimbat (vezi AUTO_CEAS_S).
+# Daily check (VerificareZilnica, started from mytest.py at each interface boot, so also after an update
+# and at the first boot of a new image): only stare.json, at 5 minutes after boot and then once a day, only with
+# active internet (FARA_RETEA_S); announces each new update (or new image) only once; stopped from the screen or
+# web page (config.hds_actualizari.daily). From 0.8.0 (AUT1), with Automatic updates on (config.hds_actualizari.automatic,
+# Yes), a new version from the feed is no longer announced: it installs itself in standby or at night,
+# and at the first use after, what changed is shown briefly (see AUTO_CEAS_S).
 #
-# "Ce e nou": stare.json are si campul "versiuni" (scris de oe-build/feed_actualizare.py din
-# jurnalul imaginii): noutatile fiecarei versiuni publicate pe baza aceasta, in romana si in engleza. La cautare se
-# pastreaza numai versiunile mai noi decat cea instalata, pana la cea de pe server (de la 0.3.2 la 0.3.5: 0.3.5, 0.3.4
-# si 0.3.3), iar ecranul si pagina web le arata grupate, in limba receptorului (noutati, text_noutati). Un stare.json
-# fara camp (feedurile de dinainte) sau cu el stricat arata "ce_e_nou" al versiunii de pe server, ca pana acum.
+# "What's new": stare.json also has the "versions" field (written by oe-build/feed_actualizare.py
+# from the image log): news of each version published on this base, in Romanian and English. On search, only versions
+# newer than the installed one are kept, up to the one on the server (from 0.3.2 to 0.3.5: 0.3.5, 0.3.4 and 0.3.3),
+# and the screen and web page show them grouped, in the receiver's language (news, text_noutati). A stare.json
+# without the field (older feeds) or with it corrupted shows "ce_e_nou" of the version on the server, as before.
 #
-# Semnatura: receptorul instaleaza numai ce e semnat de HD Satelit, chiar daca
-# serverul feedului ar fi spart. stare.json se primeste numai cu stare.json.sig de langa el, verificata pe octetii
-# primiti cu cheile din Components/HdsSemnatura.py; stare.json semnat tine sha256 pentru fiecare <arh>/Packages
-# ("indexuri") si pentru fiecare .ipk. Dupa `opkg update`, listele feedului trebuie sa fie chiar cele semnate (altfel se
-# sterg). La instalare, pachetele planului se descarca aici, in DOSAR_PACHETE, se verifica (marimea si sha256 semnate)
-# si abia apoi le instaleaza opkg din fisier (`opkg install <cale>`: fisierul local are intaietate, deci se instaleaza
-# chiar octetii verificati, nu o versiune mai mare din alta sursa). Orice nepotrivire da starea NESEMNATA ("Actualizarea
-# nu e semnată de HD Satelit; nu se instalează.") si nimic nu ajunge la opkg. Dupa un `opkg update` al Extensiilor,
-# pazeste_listele sterge listele HD Satelit care nu sunt cele din ultima stare.json semnata. opkg 0.8.0 din imagine stie
-# semnaturi numai prin gpg (nu e compilat cu el), de aceea verificarea e aici.
+# Signature: the receiver installs only what is signed by HD Satelit, even if
+# the feed server were hacked. stare.json is received only with stare.json.sig next to it, verified on the received
+# bytes with the keys from Components/HdsSemnatura.py; signed stare.json keeps sha256 for each <arch>/Packages
+# ("indexes") and for each .ipk. After `opkg update`, the feed lists must be exactly the signed ones (otherwise they are
+# deleted). On installation, plan packages are downloaded here, in DOSAR_PACHETE, verified (size and sha256 signed) and
+# only then opkg installs them from the file (`opkg install <path>`: local file has priority, so the verified bytes are
+# installed, not a newer version from another source). Any mismatch gives the UNSIGNED status ("Update is not signed by
+# HD Satelit; not installing.") and nothing reaches opkg. After an `opkg update` of Extensions, pazeste_listele
+# deletes HD Satelit lists that are not those from the last signed stare.json. opkg 0.8.0 from the image knows signatures
+# only via gpg (not compiled with it), that's why the verification is here.
 #
-# "Actualizează rapid" (pagina web, actualizeazaRapid): un singur clic cauta, instaleaza daca e o actualizare de
-# instalat si reporneste interfata, totul aici, pe receptor (pagina se poate inchide dupa apasare). Cautarea si
-# instalarea sunt chiar cauta() si instaleaza(), cu aceleasi verificari (semnatura, pachetele, verdictul); orice alt
-# rezultat (la zi, imagine noua, nesemnata, fara retea, o eroare) opreste modul rapid si lasa mesajul obisnuit.
-# Repornirea o da pagina web (TryQuitMainloop 3, calea sigura), numai cand nu ar intreba pe televizor: cat o
-# inregistrare e in curs sau incepe in mai putin de 6 minute, cat merge o lucrare in fundal sau cat o intrebare de
-# repornire e pe ecran, se asteapta si se incearca din nou, apoi interfata se reporneste singura (ca TryQuitMainloop
-# cand nu raspunde nimeni la intrebare).
+# "Quick update" (web page, actualizeazaRapid): a single click searches, installs if there is an update to install
+# and restarts the interface, all here, on the receiver (the page can be closed after pressing). Search and
+# installation are exactly search() and install(), with the same checks (signature, packages, verdict); any other
+# result (up to date, new image, unsigned, no network, an error) stops the quick mode and leaves the usual message.
+# The restart is given by the web page (TryQuitMainloop 3, safe path), only when it wouldn't ask on the TV:
+# while a recording is in progress or starts in less than 6 minutes, while a background job is running or while a
+# restart question is on screen, it waits and tries again, then the interface restarts itself (like TryQuitMainloop
+# when no one answers the question).
 #
-# Reusita instalarii: fiecare pachet al planului are dupa opkg, in status-ul lui, chiar versiunea noua. Codul de iesire
-# al lui opkg singur nu hotaraste: `opkg install` configureaza la sfarsit si ORICE alt pachet din receptor ramas
-# neconfigurat (o extensie straina al carei postinst a cazut la instalarea ei) si iese cu 255 cand acela cade iar, desi
-# actualizarea s-a instalat intreaga. Atunci instalarea e reusita, iar codul si pachetele neconfigurate se scriu numai in
-# jurnal (pagina web il arata), nu pe televizor.
+# Installation success: every plan package has the new version in its opkg status. The opkg exit code alone is not decisive:
+# `opkg install` configures at the end ANY other receiver package left unconfigured (a foreign extension whose
+# postinst failed during its own installation) and exits with 255 when that one fails again, even though the update installed
+# completely. In that case, the installation is successful, and the code and unconfigured packages are written only to the
+# log (the web page shows it), not on the TV.
 #
-# Jurnalul (JURNAL) sta in dosarul jurnalelor de pe memoria interna: ramane dupa repornire (de acolo il trimit testerii)
-# si se vede in Jurnalele sistemului, pe televizor si in web; cel mult MARIME_JURNAL, apoi trece in <nume>.1.
+# The log (LOG) resides in the log folder on internal memory: it persists after reboot (testers send it from there) and is
+# visible in System Logs, on the TV and in the web interface; at most MARIME_JURNAL, then it moves to <name>.1.
 #
-# Modulul nu importa nimic din enigma la incarcare (probele de pe PC: teste/test_actualizari_pachete_*.py,
-# teste/test_semnare_actualizari.py, teste/test_actualizare_rapida.py si teste/test_actualizari_arhitectura_provides.py).
+# The module imports nothing from enigma at load time (PC tests: tests/test_actualizari_pachete_*.py,
+# tests/test_semnare_actualizari.py, tests/test_actualizare_rapida.py and tests/test_actualizari_arhitectura_provides.py).
 
 import base64
 import gzip
@@ -110,12 +110,12 @@ from functools import cmp_to_key
 try:
 	from urllib.request import Request, urlopen
 	from urllib.error import HTTPError, URLError
-except ImportError:  # Python 2 (probe vechi)
+except ImportError:  # Python 2 (old tests)
 	from urllib2 import Request, urlopen, HTTPError, URLError
 
 try:
 	from Components import HdsPachete as P
-except ImportError:  # probele de pe PC: modulul incarcat singur, din dosarul Components
+except ImportError:  # PC tests: module loaded alone, from the Components folder
 	import HdsPachete as P
 
 try:
@@ -125,12 +125,12 @@ except ImportError:
 
 
 def N_(text):
-	"""Marcheaza un text pentru xgettext (--keyword=N_) fara sa-l traduca acum."""
+	"""Mark a text for xgettext (--keyword=N_) without translating it now."""
 	return text
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi pe PC."""
+	"""Translation enigma2 (_ function from builtins), or the text itself on PC."""
 	try:
 		return _(text)  # noqa: F821
 	except NameError:
@@ -140,57 +140,60 @@ def _t(text):
 ADRESA_FEED = 'https://stb.hdsatelit.com/feed'
 GAZDA_FEED = 'stb.hdsatelit.com'
 FISIER_MODEL = '/etc/hdsatelit-model'
-# DHB0412A (04.12.2026): Dreambox DM500HD varianta B (varianta=nand-mica in FISIER_MODEL): sistemul sta in memoria interna
-# ca squashfs (numai citire) cu un strat scriibil de ~8 MiB; o actualizare din feed a unui pachet al imaginii l-ar copia
-# intreg in stratul scriibil (enigma2-hdsatelit are zeci de MB). Pachetele imaginii (lista facuta la constructie,
-# classes/hds-nand-mica.bbclass din strat) se schimba numai cu imaginea noua (.nfi); ce s-a luat din feed la cerere
-# (limbi, pluginuri) se actualizeaza ca pana acum.
+# DHB0412A (04.12.2026): Dreambox DM500HD variant B (variant=nand-mica in FISIER_MODEL): system resides in internal
+# memory as squashfs (read-only) with a writable layer of ~8 MiB; a feed update of an image package would copy it
+# entirely into the writable layer (enigma2-hdsatelit is tens of MB). Image packages (list made at build,
+# classes/hds-nand-mica.bbclass from the layer) change only with the new image (.nfi); what was taken from the feed on
+# request (languages, plugins) updates as before.
 FISIER_PACHETE_NAND = '/usr/share/hdsatelit/pachete-imagine-nand.txt'
 CONF_PUBLIC = '/etc/opkg/hdsatelit-feed.conf'
 CONF_PROBA = '/etc/opkg/hdsatelit-proba-feed.conf'
 NETRC = ('/home/root/.netrc', '/.netrc')
-# lacatul lui opkg: opkg 0.10 din imagine il ia in /run/opkg.lock (opkg.conf nu are lock_file; vazut pe receptorul de proba in timpul
-# unei instalari, 11.11.2026). /var/run duce in /var/volatile/run, alt dosar, unde opkg nu-l pune niciodata: cu numai
-# /var/run/opkg.lock, opkg_ocupat nu vedea nicio instalare (Extensii, SSH). Calea veche ramane a doua (alte versiuni).
+# opkg lock: opkg 0.10 in the image takes it in /run/opkg.lock (opkg.conf has no lock_file; seen on the test receiver during an
+# installation, 11.11.2026). /var/run leads to /var/volatile/run, another folder, where opkg never puts it: with only
+# /var/run/opkg.lock, opkg_ocupat saw no installation (Extensions, SSH). The old path remains second (other versions).
 LACAT_OPKG = '/run/opkg.lock'
 LACATE_OPKG = (LACAT_OPKG, '/var/run/opkg.lock')
 JURNAL = P.DOSAR_JURNALE + '/hds-actualizari.log'
 MARIME_JURNAL = P.MARIME_JURNAL
 PACHET_PRINCIPAL = 'enigma2-hdsatelit'
 PRAG_PACHETE = 150
-# Starea feedului bazei (stare.json) creste cu fiecare model nou (drivere si completari pe masina, ~15-20 KB pe model):
-# 250 KB la 13 modele in 0.7.4 (12.11.2026). 2 MB ajung pentru ~90 de modele; un JSON de 2 MB se citeste usor si pe Solo SE.
-# Actualizarea 7 de 0.8.0 (09.12.2026, UNI0912B, dupa FDC0912A): feedul complet al imaginilor publicate ajunge la ~1,9 MB,
-# deci limita de citire creste la 8 MB (unealta feedului tine stare.json sub 2 MB cat mai sunt receptoare cu limita veche).
+# The packages counted for the free space also have the new dependencies, not only the plan: 72 in the plan of a ZGEMMA H8.2H SE from
+# 0.8.0 to 0.8.2, 186 with them. With PRAG_PACHETE there, an update with the sizes in its feed was refused (RCA2212A A4).
+PRAG_PACHETE_SPATIU = 1000
+# Base feed state (stare.json) grows with each new model (drivers and machine additions, ~15-20 KB per model): 250 KB
+# for 13 models in 0.7.4 (12.11.2026). 2 MB is enough for ~90 models; a 2 MB JSON is easily read even on Solo SE. Update
+# 7 of 0.8.0 (09.12.2026, UNI0912B, after FDC0912A): the complete feed of published images reaches ~1.9 MB, so the read
+# limit increases to 8 MB (feed tool keeps stare.json under 2 MB as long as there are receivers with the old limit).
 MARIME_STARE_MAX = 8 * 1024 * 1024
 TIMP_STARE = 20
-# pazeste_listele cere stare.json pe firul interfetei, imediat dupa opkg update: timp scurt
+# pazeste_listele requests stare.json on the interface thread, immediately after opkg update: short time
 TIMP_STARE_PAZA = 6
 PRIMA_VERIFICARE = 300
 ZI = 24 * 3600
 REINCERCARE = 3 * 3600
-# 0.8.0 (AUT1, Eduard 27.11.2026 22:03): verificarea numai cu internetul activ. Fara ruta implicita (fara_retea, o citire
-# din /proc) nu se cere si nu se anunta nimic, iar verificarea se reia la FARA_RETEA_S; cu ruta, dar fara raspuns de la
-# server (routerul fara internet, DNS-ul cazut), la PAUZA_SERVER_S, dublata la fiecare cadere, cel mult REINCERCARE.
+# 0.8.0 (AUT1, Eduard 27.11.2026 22:03): verification only with active internet. Without default route (fara_retea, a read
+# from /proc) nothing is requested or announced, and verification resumes at FARA_RETEA_S; with route, but no response
+# from server (router without internet, DNS down), at PAUZA_SERVER_S, doubled at each failure, at most REINCERCARE.
 FARA_RETEA_S = 60
 PAUZA_SERVER_S = 300
-# Actualizarile automate (config.hds_actualizari.automat, Da din fabrica): o versiune noua din feed (nu o imagine noua) se
-# instaleaza singura pe drumul actualizarii rapide (actualizeazaRapid: semnatura, verdictul, pachetele de pornire si de
-# nucleu refuzate, repornirea interfetei cu motiv_asteptare), cand receptorul e in standby sau noaptea (ORE_NOAPTE, ora
-# locala, ceasul pus) treaz, dar fara nicio tasta de FARA_TASTE_S. Conditiile se verifica la AUTO_CEAS_S cat e ceva de
-# instalat. O singura incercare pe versiune la o pornire: dupa una cazuta ramane anuntul obisnuit.
+# Automatic updates (config.hds_actualizari.automat, Yes from factory): a new version from the feed (not a new image) installs
+# itself via the quick update path (actualizeazaRapid: signature, verdict, startup and kernel packages refused, interface
+# restart with motiv_asteptare), when the receiver is in standby or at night (ORE_NOAPTE, local time, clock set) awake,
+# but without any key press for FARA_TASTE_S. Conditions are checked at AUTO_CEAS_S while there is something to
+# install. One attempt per version per startup: after a failed one, the usual announcement remains.
 AUTO_CEAS_S = 180
-# dupa o incercare cazuta (retea, verdictul din plan, loc), alta abia la verificarea de dupa REINCERCARE_AUTO_S; pana atunci
-# fereastra din HdsImagineOnline (si anuntul) revin pentru versiunea aceea. Un receptor care nu sta in standby si e oprit
-# noaptea nu prinde prilejul niciodata: dupa ASTEPTARE_MAX_S de la prima vedere a versiunii (config.hds_actualizari.
-# asteptare, ramane peste reporniri) fereastra de azi revine si ea, iar instalarea singura ramane pregatita.
+# after a failed attempt (network, plan verdict, location), another only at the check after REINCERCARE_AUTO_S; until then, the
+# HdsImagineOnline window (and announcement) returns for that version. A receiver that does not stay in standby and is turned
+# off at night never gets the chance: after ASTEPTARE_MAX_S from the first sight of the version (config.hds_actualizari.asteptare,
+# remains across restarts) today's window also returns, and the automatic installation remains prepared.
 REINCERCARE_AUTO_S = 20 * 3600
 ASTEPTARE_MAX_S = 2 * ZI
 ORE_NOAPTE = (3, 5)
 FARA_TASTE_S = 10 * 60
 AN_MINIM = 2024
-# dupa o instalare automata reusita (sau una facuta in standby): versiunea si cateva randuri din noutati; la prima tasta de
-# dupa pornire, cu receptorul treaz, un mesaj scurt (NOTA_S secunde, nu blocheaza nimic), apoi semnul se sterge
+# after a successful automatic installation (or one done in standby): version and a few lines of news; at the first key press after
+# startup, with the receiver awake, a short message (NOTA_S seconds, does not block anything), then the sign is deleted
 FISIER_NOTA_AUTOMATA = '/etc/enigma2/hds-actualizare-automata.json'
 MAX_RANDURI_NOTA = 5
 NOTA_S = 30
@@ -199,14 +202,14 @@ TEXT_AUTOMAT_NOTA = N_('Receptorul instalează singur actualizările în standby
 UA = 'hdsatelit-receptor/1'
 FORMAT = 1
 RANDURI_JURNAL = 200
-# campul "versiuni" din stare.json: aceleasi margini ca in oe-build/feed_actualizare.py (verifica_stare)
+# "versiuni" field in stare.json: same margins as in oe-build/feed_actualizare.py (verifica_stare)
 MAX_VERSIUNI = 30
 MAX_RANDURI_VERSIUNE = 60
 MAX_SEMNE_NOUTATE = 400
 MAX_DATA = 20
 LIMBI_NOUTATI = ('ro', 'en')
-# semnatura lui stare.json (langa el), pachetele verificate inainte de opkg si indexurile
-# din ultima stare.json semnata (pentru Extensii, pazeste_listele)
+# stare.json signature (next to it), packages verified before opkg, and indexes from
+# the last signed stare.json (for Extensions, pazeste_listele)
 NUME_SEMNATURA = 'stare.json.sig'
 MARIME_SEMNATURA_MAX = 8 * 1024
 SCOP_STARE = 'stare.json'
@@ -215,125 +218,131 @@ LOC_IN_PLUS = 16 * 1024 * 1024
 TIMP_PACHET = 60
 INDEXURI_SEMNATE = '/etc/enigma2/hds-indexuri-semnate.json'
 _LACAT_INDEXURI_SEMNATE = threading.Lock()
-# 0.7.5 (FED, TODO 14.11 02:12): copia listelor HD Satelit facuta chiar inainte de opkg update (pastreaza_listele). Cand
-# feedul se republica in timpul descarcarii (listele arhitecturilor vin una dupa alta, stare.json separat), o lista noua
-# nepotrivita se inlocuieste cu copia ei veche, numai daca si copia e cea dintr-un stare.json semnat; apoi o singura
-# reincercare, dupa REINCERCARE_LISTE_MS (Extensii: opkg update; Actualizare software: cautarea intreaga). In RAM, mica.
+# 0.7.5 (FED, TODO 14.11 02:12): copy of HD Satelit lists made just before opkg update (pastreaza_listele). When
+# the feed is republished during download (architecture lists come one after another, stare.json separately), a new
+# mismatched list is replaced with its old copy, only if the copy is also from a signed stare.json; then a
+# single retry, after REINCERCARE_LISTE_MS (Extensions: opkg update; Software update: full search). In RAM, small.
 DOSAR_LISTE_VECHI = '/tmp/hds-liste-semnate'
 REINCERCARE_LISTE_MS = 45000
-# rezultatul ultimei pazeste_listele (numele surselor): HdsExtensiiLucru il citeste pentru jurnal si reincercare
+# result of the last pazeste_listele (source names): HdsExtensiiLucru reads it for log and retry
 ULTIMA_PAZA = {'sterse': [], 'puse_la_loc': []}
-# actualizarea rapida: repornirea porneste la atatea ms dupa instalare (pagina web apuca sa vada pasul inainte sa cada
-# interfata); cat ar intreba pe televizor, se incearca din nou la atatea ms
+# fast update: reboot starts at this many ms after installation (web page manages to see the step before the interface
+# crashes); as it would prompt on the TV, it is retried at this many ms.
 REPORNIRE_RAPIDA_MS = 3000
 REINCERCARE_RAPIDA_MS = 30000
-# 0.7.8 (HB7, Catalin Oancea 18.11.2026, Octagon SF8008 Supreme, dupa 0.7.6 -> 0.7.7 din meniu: HbbTV nu merge, la
-# cautarea oarba nu se poate schimba satelitul): actualizarea instalata cu interfata nerepornita (Nu pe televizor,
-# repornirea din pagina web neapasata, o inregistrare sau o lucrare in fundal care o amana cat omul foloseste receptorul)
-# lasa procesul vechi cu modulele vechi in memorie, iar ce se incarca abia acum vine nou de pe disc: navigatorul (deci
-# HbbTV) nu porneste (lansatorul nou cere HdsDecodorWeb.mediu_fara_placa), cautarea oarba nu se deschide sau ramane cea
-# veche, fara randul Satelit, desi Despre arata deja versiunea noua (reprodus pe un Octagon; dupa repornire merge tot).
-# De aceea: (1) cat repornirea e ceruta, la intrarea in standby interfata se reporneste singura dupa STANDBY_REPORNIRE_MS
-# si se intoarce in standby (HdsImagineOnline.STANDBY_DUPA_REPORNIRE), pe aceeasi cale ca repornirea rapida (fara
-# inregistrare acum sau curand, fara lucrare in fundal, fara alta intrebare; altfel din nou la STANDBY_REINCERCARE_MS cat
-# sta in standby); (2) un ecran cazut in starea asta (mytest.py, handleScreenCrash) reporneste interfata pe aceeasi cale
-# (reporneste_dupa_ecran_cazut). Omul nu face si nu confirma nimic; o inregistrare nu se rupe.
+# 0.7.8 (HB7, Catalin Oancea 18.11.2026, Octagon SF8008 Supreme, after 0.7.6 -> 0.7.7 from menu: HbbTV doesn't work,
+# satellite cannot be changed during blind scan): update installed with interface not restarted (Not on TV, restart
+# from web page not pressed, a recording or background job delaying it while the user uses the receiver) leaves the old
+# process with old modules in memory, and what loads only now comes new from disk: the navigator (so HbbTV) does not
+# start (new launcher requires HdsDecodorWeb.mediu_fara_placa), blind scan does not open or remains the old one, without
+# the Satelit row, although About already shows the new version (reproduced on a Octagon; after restart everything works).
+# Therefore: (1) while restart is requested, upon entering standby the interface restarts itself after STANDBY_REPORNIRE_MS
+# and returns to standby (HdsImagineOnline.STANDBY_DUPA_REPORNIRE), on the same path as quick restart (no recording
+# now or soon, no background job, no other question; otherwise back to STANDBY_REINCERCARE_MS while in standby); (2) a
+# screen crashed in this state (mytest.py, handleScreenCrash) restarts the interface on the same path
+# (reporneste_dupa_ecran_cazut). The user does nothing and confirms nothing; a recording is not broken.
 STANDBY_REPORNIRE_MS = 60000
 STANDBY_REINCERCARE_MS = 300000
-# actualizarea oprita la jumatate (0.7.4, LinuxSat 164125 #969426): opkg e copilul enigma2 (Components/Ipkg.py,
-# eConsoleAppContainer), iar la orice iesire a enigma2 destructorul ii trimite SIGKILL (lib/base/console.cpp). De aceea:
-# SEMN_IN_CURS (pe memoria interna, ramane peste o repornire dura) se scrie inainte de opkg, cu versiunea si pachetele
-# planului, si se scoate cand opkg iese singur; tools/hds-actualizare-intrerupta.py (pornit de enigma2.sh inainte de
-# enigma2) termina la pornire ce a ramas si scrie REZULTAT_PORNIRE, aratat aici (porneste) pe televizor si in web.
-# 0.7.8 (STK, forum 1104 si 1258): opkg oprit de un semnal trimis din afara cat enigma2 merge (un `killall opkg` al altui
-# program, lipsa de memorie, o cadere a lui opkg; oprit_de_semnal) NU a iesit singur: status-ul lui nu e scris, iar
-# fisierele pot fi amestecate. Atunci semnul ramane si interfata cere repornirea, ca programul de mai sus sa termine
-# actualizarea inainte de enigma2. Pe un stick USB lent dezarhivarea tine minute, deci fereastra e cea mai lunga acolo.
-# Cat ruleaza opkg, semnul "ocupat" al paznicului (CHEIE_PAZNIC, prelungit de fiecare bataie) tine paznicul departe de
-# enigma2, iar Screens/Standby.py TryQuitMainloop asteapta sfarsitul instalarii (instalare_in_curs).
+# update interrupted (0.7.4, LinuxSat 164125 #969426): opkg is a child of enigma2 (Components/Ipkg.py,
+# eConsoleAppContainer), and upon any enigma2 exit, the destructor sends it SIGKILL (lib/base/console.cpp). Therefore:
+# SEMN_IN_CURS (on internal memory, persists after hard reboot) is written before opkg, with the plan's version and packages,
+# and is removed when opkg exits cleanly; tools/hds-actualizare-intrerupta.py (started by enigma2.sh before enigma2)
+# finishes what remained at boot and writes REZULTAT_PORNIRE, shown here (starts) on the TV and in the web interface.
+# 0.7.8 (STK, forum 1104 and 1258): opkg stopped by an external signal while enigma2 is running (a `killall opkg` from another
+# program, out of memory, an opkg crash; oprit_de_semnal) did NOT exit cleanly: its status is not written, and files
+# may be inconsistent. Then the flag remains and the interface requests a reboot, so the aforementioned program can
+# finish the update before enigma2. On a slow USB stick, decompression takes minutes, so the window is longest there. While
+# opkg runs, the watchdog's "busy" flag (CHEIE_PAZNIC, extended by every heartbeat) keeps the watchdog away from enigma2,
+# and Screens/Standby.py TryQuitMainloop waits for the installation to end (instalare_in_curs).
 SEMN_IN_CURS = '/etc/enigma2/hds-actualizare.in-curs'
 REZULTAT_PORNIRE = '/tmp/hds-actualizare-intrerupta.rezultat'
 CHEIE_PAZNIC = 'actualizare'
 DURATA_PAZNIC_S = 15 * 60
-# cat se instaleaza: mesajul de sub lista (ecranul si pagina web). Pe un stick USB lent dezarhivarea tine minute intregi
-# fara niciun rand nou de la opkg; omul care crede ca s-a blocat si opreste receptorul lasa fisierele amestecate
+# while installing: the message below the list (screen and web page). On a slow USB stick, decompression takes whole minutes
+# without any new line from opkg; the user who thinks it froze and turns off the receiver leaves the files mixed.
 TEXT_INSTALARE = N_('Nu opri receptorul până se termină instalarea. Pe un stick USB poate dura câteva minute.')
 TEXTE_PORNIRE = {
 	'terminata': N_('Actualizarea %s fusese oprită la jumătate; s-a terminat la pornirea receptorului.'),
 	'esuata': N_('Actualizarea %s fusese oprită la jumătate și nu s-a putut termina la pornire. Caută din nou în '
 		'Actualizare software; detaliile sunt în jurnalul actualizărilor.'),
-	# 0.7.5 (CTU, TODO 15.11 07:08): pachetele Python ale imaginii inlocuite de un pachet strain (modul pachete-pornire);
-	# %s = pachetele straine (straine= din rezultat)
+	# 0.7.5 (CTU, TODO 15.11 07:08): image Python packages replaced by a foreign package (startup-packages module); %s
+	# = foreign packages (foreign= from result).
 	'pornire-reparata': N_('Interfața nu mai pornea: pachetele Python ale imaginii fuseseră înlocuite de un pachet străin '
 		'(%s). Le-am pus la loc din actualizările HD Satelit. Pachetul străin a rămas instalat; dacă îl folosești, cere '
 		'autorului varianta pentru imaginea aceasta.'),
 	'pornire-nereparata': N_('Interfața nu pornea: pachetele Python ale imaginii fuseseră înlocuite de un pachet străin '
 		'(%s), iar punerea lor la loc nu a reușit. Detaliile sunt în jurnalul actualizărilor.'),
 }
-# de ce asteapta repornirea rapida (raspunsul functiei de repornire) si ce se scrie atunci
+# Keep the reason for waiting when a full reboot is pending.
+TEXTE_ASTEPTARE_RECEPTOR = {
+	'flux': N_('Receptorul repornește după ce oprești fluxul de internet.'),
+	'inregistrare': N_('Receptorul repornește după înregistrare.'),
+	'lucrare': N_('Receptorul repornește după ce se termină lucrarea din fundal.'),
+	'timeshift': N_('Receptorul repornește după ce ieși din timeshift.'),
+}
 TEXTE_ASTEPTARE = {
 	'instalari': N_('Actualizarea s-a instalat. Aștept un minut fără alte instalări înainte de repornire.'),
 	'flux': N_('Actualizarea s-a instalat. Interfața se repornește singură după ce oprești fluxul de internet.'),
 	'inregistrare': N_('Actualizarea s-a instalat. Interfața se repornește singură după înregistrare.'),
 	'lucrare': N_('Actualizarea s-a instalat. Interfața se repornește singură după ce se termină lucrarea din fundal.'),
 	'intrebare': N_('Actualizarea s-a instalat. Pe televizor se așteaptă un răspuns la întrebarea de repornire.'),
-	# 0.7.8 (RIA): omul se uita in urma in timeshift (nu numai tamponul pornit)
+	# 0.7.8 (RIA): the user looks back in timeshift (not just the started buffer).
 	'timeshift': N_('Actualizarea s-a instalat. Interfața se repornește singură după ce ieși din timeshift.'),
 }
-# 0.7.8 (RIA, dupa HB7: cu interfata nerepornita dupa actualizare unele ecrane cad, iar omul nu afla ca trebuie repornita):
-# dupa ORICE actualizare instalata (VERDE din meniu, pagina web, rapida sau Instaleaza, feedul singur, Extensii cand s-a
-# schimbat programul imaginii) interfata se reporneste singura pe drumul modului rapid (porneste_repornirea), nu numai
-# dupa actualizarea rapida. Treaz, inainte de repornire, fereastra cu textul deja tradus ("Actualizarea s-a instalat.
-# Interfata se reporneste acum.", sau al receptorului din HdsMemorieDriver.textRepornire) si numaratoarea de
-# NUMARATOARE_S: OK grabeste, EXIT amana pana la urmatoarea intrare in standby (plasa HB7 de mai jos; EXIT nu e
-# acceptare). Cand nu se poate acum (motiv_asteptare: inregistrare acum sau curand, timeshift folosit, lucrare in fundal,
-# alt opkg, o intrebare deschisa) o singura fereastra scurta cu motivul (TEXTE_ASTEPTARE, ANUNT_S), apoi, cand se
-# elibereaza, aceeasi numaratoare. In standby fara nicio fereastra: semnul intoarcerii in standby
-# (HdsImagineOnline.STANDBY_DUPA_REPORNIRE), repornirea, receptorul ramane in standby. Setarea
-# config.hds_actualizari.repornire_singura (Da din fabrica; purtarea de dinainte ramane pe Nu): pe Nu, in locul
-# numaratorii, intrebarea de dinainte ("Actualizarea s-a instalat." / "Repornesti interfata acum?"), iar in pagina web
-# butonul Reporneste interfata. Codul care reporneste e cel din memorie: purtarea noua incepe cu actualizarea de dupa
+# 0.7.8 (RIA, after HB7: with the interface not restarted after an update some screens crash, and the user doesn't know
+# it needs a restart): after ANY installed update (GREEN from menu, web page, quick or Install, feed itself, Extensions
+# when the image program changed) the interface restarts itself via the quick mode path (porneste_repornirea), not
+# just after a quick update. Alert, before restarting, the window with the already translated text ("Update installed.
+# Interface is restarting now.", or the receiver's from HdsMemorieDriver.textRepornire) and the NUMARATOARE_S
+# countdown: OK speeds it up, EXIT postpones until the next standby entry (HB7 net below; EXIT is not
+# acceptance). When not possible now (motiv_asteptare: recording now or soon, timeshift in use, background task, another
+# opkg, an open question) a single short window with the reason (TEXTE_ASTEPTARE, ANUNT_S), then, when freed,
+# the same countdown. In standby without any window: the standby return flag
+# (HdsImagineOnline.STANDBY_DUPA_REPORNIRE), the restart, the receiver remains in standby. Setting
+# config.hds_actualizari.repornire_singura (Yes by default; previous behavior remains on No): on No, instead of
+# the countdown, the previous question ("Update installed." / "Restart interface now?"), and on the web page the Restart
+# interface button. The code that restarts is the one in memory: the new behavior starts with the update after
 # 0.7.8.
 NUMARATOARE_S = 10
 ANUNT_S = 8
-# 0.7.7 (DRV, Eduard 15.11 22:29, TODO 15.11 12:36): driverul placii adus si prin actualizarea din meniu. Pachetele de drivere
-# (TIPARE_IMAGINE_NOUA, „drivere”) raman refuzate, afara de cele din cheia semnata „drivere_placii” a lui stare.json: acolo
-# feedul (oe-build/feed_actualizare.py, driver_placii) pune numai pachetul de drivere al placii care difera de cel din
-# imagine doar prin hi_fb.ko peticit pentru 2K (aceleasi module, acelasi vermagic, acelasi load), si numai pentru versiunea
-# veche data in „de_la” si nucleul dat in „nucleu”. Pachetul NU e in Packages: codul de dinainte de 0.7.7 nu-l vede (altfel
-# ar refuza toata actualizarea cu „Actualizarea schimbă driverele receptorului”), deci el il primeste la cautarea de dupa
-# instalarea lui 0.7.7. Aici se pune in plan numai cand versiunea instalata e in de_la, nucleul care ruleaza (uname -r) e
-# cel cerut si hi_fb.ko de pe disc e cel vechi (hifb_vechi). Fisierul sta in dosarul arhitecturii, ca celelalte pachete.
+# 0.7.7 (DRV, Eduard 15.11 22:29, TODO 15.11 12:36): board driver also brought via menu update. Driver packages (TIPARE_IMAGINE_NOUA,
+# "drivers") remain rejected, except those in the signed key "drivere_placii" of stare.json: there the feed (oe-build/feed_actualizare.py,
+# driver_placii) puts only the board driver package that differs from the one in the image only by the patched hi_fb.ko
+# for 2K (same modules, same vermagic, same load), and only for the old version given in "de_la" and the kernel given in
+# "kernel". The package is NOT in Packages: the code before 0.7.7 does not see it (otherwise it would reject the whole
+# update with "Update changes receiver drivers"), so it receives it during the search after installing 0.7.7. Here it is
+# added to the plan only when the installed version is in de_la, the running kernel (uname -r) is the required one, and
+# hi_fb.ko on disk is the old one (hifb_vechi). The file stays in the architecture folder, like the other packages.
 CHEIE_DRIVERE = 'drivere_placii'
-# driverul nou se incarca numai la pornirea receptorului (/etc/init.d/loadmodules, S05), nu la repornirea interfetei: dupa
-# instalare semnul tine boot_id-ul pornirii de acum; cat e acelasi, receptorul trebuie repornit (si dupa o repornire a
-# interfetei, un Nu pe televizor sau o inregistrare); la alta pornire semnul se sterge singur
+# the new driver loads only at receiver startup (/etc/init.d/loadmodules, S05), not at interface reboot: after installation
+# the sign holds the boot_id of the current startup; while it is the same, the receiver must be rebooted (even after an
+# interface reboot, a No on TV or a recording); at another startup the sign deletes itself.
 SEMN_DRIVER_NOU = '/etc/enigma2/hds-driver-nou.json'
 BOOT_ID = '/proc/sys/kernel/random/boot_id'
-# titlul driverului in lista pachetelor (ecranul si pagina web), in locul numelui pachetului
+# driver title in the package list (screen and web page), instead of the package name.
 TITLU_DRIVER = N_('Driverul plăcii (interfața 2K)')
 TEXT_DRIVER_NOU = N_('Actualizarea a schimbat driverul plăcii. Receptorul trebuie repornit ca să-l încarce.')
 TEXT_DOLBY_REPORNIRE = N_('Pentru sunetul Dolby, receptorul trebuie repornit complet.')
 TEXT_DOLBY_ACUM = N_('Pentru sunetul Dolby, receptorul se repornește complet acum.')
 TEXT_DOLBY_ACTUALIZARE = N_('Este disponibilă o actualizare pentru sunetul Dolby. O instalezi din Actualizare software, apoi repornești complet receptorul.')
-# 0.7.8 (CM3): acelasi text ca in Components/HdsExtensiiLucru.TEXT_IMAGINE_SCHIMBATA (tradus din 0.7.7), pentru
-# repornirea ceruta cand programul imaginii s-a schimbat pe disc pe alt drum decat actualizarea (cere_repornirea_imaginii)
+# 0.7.8 (CM3): same text as in Components/HdsExtensiiLucru.TEXT_IMAGINE_SCHIMBATA (translated from 0.7.7), for the
+# restart requested when the image program has changed on disk on a different path than the update (cere_repornirea_imaginii)
 TEXT_IMAGINE_SCHIMBATA = N_('Programul imaginii s-a schimbat. Interfața trebuie repornită ca să-l folosească.')
 TEXT_DRIVER_DISPONIBIL = N_('Actualizare software: driverul plăcii pentru interfața 2K e gata de instalat. Îl instalezi din '
 	'Actualizare software; la sfârșit receptorul se repornește.')
-# 0.7.9 (UNF9): feedul unic (vezi capul fisierului) si numaratoarea anonima
+# 0.7.9 (UNF9): unique feed (see file header) and anonymous count.
 CHEIE_FEED_UNIC = 'feed_unic'
 CHEIE_UNIC = 'unic'
 CHEIE_INTOARCE = 'intoarce_baze'
 FISIER_INSTALARE = '/etc/hds-instalare.id'
 ANTET_NUMARARE = 'X-Hds-Numarare'
 _NUMARARE = {}
-# verificarea zilnica si cea din HdsImagineOnline pornesc deodata: numarul instalarii il face un singur fir
+# daily check and the one from HdsImagineOnline start at the same time: the installation number is handled by a single thread
 _LACAT_NUMARARE = threading.Lock()
 _LUCRARI_NUMARARE = []
 
 _BAZA = re.compile(r'^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\Z')
-# versiunea vazuta de om (si vechile nume x.y.z.N de dinainte de versiunile simple)
+# version seen by the user (and the old x.y.z.N names from before simple versions).
 _VERSIUNE = re.compile(r'^[0-9]{1,3}(?:\.[0-9]{1,3}){2,3}\Z')
 _ADRESA_FEED = re.compile(r'^https://stb\.hdsatelit\.com/feed/(proba|public)/([0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})/'
 	r'([a-z0-9][a-z0-9_\-]{0,63})/?\Z')
@@ -341,10 +350,10 @@ _SHA256 = re.compile(r'^[0-9a-f]{64}\Z')
 _FISIER_IPK = re.compile(r'^[A-Za-z0-9][A-Za-z0-9+._~\-]{0,200}\.ipk\Z')
 _ARH = re.compile(r'^[a-z0-9][a-z0-9_\-]{0,63}\Z')
 
-# pachetele care nu se schimba prin actualizare (nucleul, driverele, bibliotecile de baza); aceeasi lista o are si
-# scriptul care face feedul, deci ele nu ajung niciodata in feed
+# packages that do not change via update (kernel, drivers, base libraries); the script that makes the
+# feed has the same list, so they never reach the feed.
 TIPARE_IMAGINE_NOUA = (
-	# driverele inaintea nucleului: kernel-module-* incepe si el cu kernel-
+	# drivers before kernel: kernel-module-* also starts with kernel-.
 	('drivere', re.compile(r'^(kernel-module-|dinobot-|.*-dvb-modules|firmware-|v4l-dvb-)')),
 	('nucleu', re.compile(r'^(kernel$|kernel-|linux-|uimage)')),
 	('biblioteci', re.compile(r'^(libc6|libc-|glibc|ld-linux|libgcc|libstdc\+\+|busybox|opkg|update-alternatives|'
@@ -352,7 +361,7 @@ TIPARE_IMAGINE_NOUA = (
 		r'eudev|udev|netbase|libz1|zlib)')),
 )
 
-# motivele "imagine noua", in ordinea in care se arata
+# reasons for "new image", in the order they are shown.
 MOTIVE = (
 	('baza', N_('Actualizările de pe server sunt pentru altă imagine decât cea de pe receptor.')),
 	('imagine-minima', N_('Actualizarea cere o imagine mai nouă decât cea de pe receptor.')),
@@ -360,10 +369,10 @@ MOTIVE = (
 	('drivere', N_('Actualizarea schimbă driverele receptorului.')),
 	('biblioteci', N_('Actualizarea cere biblioteci de bază pe care imaginea de acum nu le are.')),
 	('prea-multe', N_('Actualizarea are prea multe pachete pentru o instalare din meniu.')),
-	# DHB0412A: DM500HD cu tot sistemul in memoria interna (FISIER_PACHETE_NAND)
+	# DHB0412A: DM500HD with the entire system in internal memory (FISIER_PACHETE_NAND)
 	('nfi', N_('Pe acest receptor sistemul stă întreg în memoria internă, deci versiunea nouă vine ca imagine nouă (.nfi). '
 		'O scrii din modul de salvare: pagina web a receptorului, din browser.')),
-	# VSO0512A (05.12.2026): Vu+ Solo varianta B (acelasi marcaj varianta=nand-mica): imaginea noua se scrie de pe stick (CFE)
+	# VSO0512A (05.12.2026): Vu+ Solo variant B (same marking variant=small-nand): new image is written from stick (CFE).
 	('nand-vuplus', N_('Pe acest receptor sistemul stă întreg în memoria internă, deci versiunea nouă vine ca imagine nouă. '
 		'O scrii de pe stick: dosarul vuplus/solo din arhiva HD Satelit pentru Vu+ Solo (varianta pentru memoria internă).')),
 	('alt-motiv', N_('Pentru această actualizare trebuie pusă imaginea nouă.')),
@@ -371,25 +380,25 @@ MOTIVE = (
 TEXT_MOTIV = dict(MOTIVE)
 TEXT_STATUS_STRICAT = N_('Nu pot verifica versiunea instalată. Nu s-a instalat nimic. Detaliile sunt în jurnalul '
 	'actualizărilor.')
-# 0.7.5 (JAK, TODO 13.11 11:20): actualizarea de dinainte a lasat pachete ale imaginii la jumatate in status (o ciocnire
-# de fisiere cu un pachet strain, un opkg oprit): cautarea le pune in plan ca reinstalare (planul_reinstalarii)
+# 0.7.5 (JAK, TODO 13.11 11:20): the previous update left image packages half-configured in status (a file collision with
+# a foreign package, a stopped opkg): the search adds them to the plan as a reinstall (planul_reinstalarii)
 TEXT_REINSTALARE = N_('Actualizarea de dinainte a rămas neterminată. La instalare pachetele ei se pun din nou, din feedul '
 	'HD Satelit.')
 PREFIX_IMAGINE = 'hdsatelit-'
-# 0.7.7 (UPD, TODO 15.11 18:48 FR11): si half-configured (postinst-ul cazut), ca la programul de la pornire
-# (tools/hds-actualizare-intrerupta.py). Fara el, un enigma2-hdsatelit half-configured (si pornirea care a renuntat dupa
-# 3 incercari) dadea la FIECARE cautare "Nu pot verifica versiunea instalata. Nu s-a instalat nimic.", deci receptorul nu
-# mai ajungea la nicio actualizare; acum cautarea ofera reinstalarea din feedul semnat (--force-reinstall), iar daca
-# postinst-ul cade iar, motivul lui se vede la instalare si in jurnal.
+# 0.7.7 (UPD, TODO 15.11 18:48 FR11): also half-configured (failed postinst), like the boot program
+# (tools/hds-actualizare-intrerupta.py). Without it, a half-configured enigma2-hdsatelit (and the boot that gave up after
+# 3 attempts) gave "Cannot verify installed version. Nothing installed." at EVERY search, so the receiver never reached
+# any update; now the search offers a reinstall from the signed feed (--force-reinstall), and if the postinst fails
+# again, its reason is visible during installation and in the log.
 STARI_NETERMINATE = ('half-installed', 'unpacked', 'half-configured')
-TEXT_IMAGINE_NOUA = N_('Trebuie pusă imaginea nouă de la zero, din „Imagine nouă de pe stick”. Instalată din meniu peste '
+TEXT_IMAGINE_NOUA = N_('Trebuie pusă imaginea nouă de la zero, din „Instalează o imagine de pe USB”. Instalată din meniu peste '
 	'imaginea de acum, actualizarea poate face receptorul instabil, de aceea aici nu se instalează.')
 
-# starea cautarii (rezultat['stare']) si textul ei
+# search state (result['state']) and its text.
 NECAUTAT, LA_ZI, DISPONIBILA, IMAGINE_NOUA, FARA_RETEA, FARA_RASPUNS, FARA_SURSA, FARA_CHEIE, EROARE = (
 	'necautat', 'la-zi', 'disponibila', 'imagine-noua', 'fara-retea', 'fara-raspuns', 'fara-sursa', 'fara-cheie',
 	'eroare')
-# stare.json, listele sau un pachet nu sunt cele semnate de HD Satelit
+# stare.json, the lists or a package are not those signed by HD Satelit
 NESEMNATA = 'nesemnata'
 TEXTE_STARE = {
 	NECAUTAT: N_('Actualizările nu au fost căutate încă.'),
@@ -403,39 +412,43 @@ TEXTE_STARE = {
 	NESEMNATA: N_('Actualizarea nu e semnată de HD Satelit; nu se instalează.'),
 	EROARE: N_('Căutarea actualizărilor nu a reușit.'),
 }
-# IMN0512A (06.12.2026, de0095): pe o punte (pachetele pe o linie x.y mai noua decat imaginea de baza scrisa) „la zi” spune
-# numai ca pachetele sunt la zi; randul acesta spune ca imaginea de baza a ramas in urma si de unde se pune cea noua
+# IMN0512A (06.12.2026, de0095): on a bridge (packages on an x.y line newer than the written base image) "up to date" says
+# only that packages are up to date; this row says that the base image has fallen behind and where to put the new one.
 TEXT_LA_ZI_PUNTE = N_('Meniurile sunt la zi (%(meniu)s), dar imaginea de bază a receptorului e încă %(baza)s. Pe cea nouă '
 	'o pui din „Imagine nouă de pe internet”.')
 
 
 def _linie_versiunii(versiune):
-	"""(x, y) al unei versiuni x.y.z, ca numere; None cand nu are forma."""
+	"""(x, y) of an x.y.z version, as numbers; None when it does not have the form."""
 	m = re.match(r'^([0-9]{1,3})\.([0-9]{1,3})\.[0-9]{1,3}', u'%s' % (versiune or ''))
 	return (int(m.group(1)), int(m.group(2))) if m else None
 
 
+def _pe_punte(img):
+	"""The installed menus have crossed a release line but the written base has not."""
+	lb = _linie_versiunii(img.get('baza'))
+	lv = _linie_versiunii(img.get('versiune'))
+	return lb is not None and lv is not None and lv > lb
+
+
 def text_la_zi_punte(img):
-	"""Randul de sub „la zi” pe o punte (meniurile pe o linie mai noua decat baza scrisa), "" altfel."""
-	img = img or {}
-	baza, versiune = img.get('baza') or '', img.get('versiune') or ''
-	lb, lv = _linie_versiunii(baza), _linie_versiunii(versiune)
-	if not lb or not lv or lv <= lb:
+	"""Explain which version is current and how to update the written base."""
+	if not img or not _pe_punte(img):
 		return ''
-	return _t(TEXT_LA_ZI_PUNTE) % {'meniu': versiune, 'baza': baza}
+	return _t(TEXT_LA_ZI_PUNTE) % {'meniu': img['versiune'], 'baza': img['baza']}
 
 
-# ---------------------------------------------------------------- texte si curatenie
+# ---------------------------------------------------------------- texts and cleanup
 
 def curata(text):
-	"""Un rand de opkg sau o eroare, intreg (si numele si parola din adrese: REGULA 0, ASI7, in imagine nu se mascheaza
-	nimic pana dupa 1.0), fara caractere de control."""
+	"""An opkg row or an error, whole (including name and password in addresses: RULE 0, ASI7, in the image nothing is masked
+	until after 1.0), without control characters."""
 	text = u'%s' % (text or '')
 	return ''.join(c for c in text if c >= ' ' or c == '\t')[:400]
 
 
 def motiv_eroare(linii, implicit):
-	"""Motivul unei erori opkg, numai din ce scrie opkg (fara presupuneri, fara trimiteri la tastele altor ecrane)"""
+	"""Reason for an opkg error, only from what opkg writes (no assumptions, no references to keys of other screens)."""
 	t = '\n'.join(linii).lower()
 	if 'no space left' in t or ('only have' in t and 'available' in t):
 		return _t('Nu mai este loc în memoria receptorului.')
@@ -447,7 +460,7 @@ def motiv_eroare(linii, implicit):
 		ceas = None
 	if ceas:
 		return ceas
-	# solver-ul opkg: un pachet pus din alt feed, cu numele unui pachet al imaginii si versiunea mai mare (downgrade_straine)
+	# opkg solver: a package added from another feed, with the name of an image package and a higher version (downgrade_straine)
 	if 'allow downgrade of' in t:
 		return _t('Un pachet pus din alt feed are numele unui pachet al imaginii și o versiune mai mare.')
 	if 'unknown package' in t or 'cannot find package' in t or 'no candidates to install' in t:
@@ -468,8 +481,8 @@ def motiv_eroare(linii, implicit):
 
 
 def text_eroare_instalare(motiv):
-	"""Mesajul unei instalari cazute, cu motivul si jurnalul. Motivul se termina cu punct, iar textul pune unul dupa el:
-	al motivului se scoate (inainte iesea "...nu a reușit.. Jurnalul")."""
+	"""Message of a failed installation, with reason and log. The reason ends with a period, and the text puts one after it:
+	the reason's is removed (previously it came out "...failed.. The log")."""
 	return _t('Instalarea s-a oprit cu eroare: %s. Jurnalul: %s') % (curata(motiv).rstrip(' .'), JURNAL)
 
 
@@ -481,7 +494,7 @@ def motiv_imagine_noua(nume):
 
 
 def versiune_scurta(versiune):
-	"""Versiune si hash scurt, inclusiv cu etichete +hot1+ats1; fara hash, forma primita ramane."""
+	"""Version and short hash, including +hot1+ats1 tags; without hash, the received form remains."""
 	v = (versiune or '').split(':', 1)[-1]
 	m = re.match(r'^([0-9.]+)\+git[0-9]*\+([0-9a-f]{7,40})(?:\+[0-9A-Za-z][0-9A-Za-z.~]*)*(?:-.*)?\Z', v)
 	if m:
@@ -490,8 +503,8 @@ def versiune_scurta(versiune):
 
 
 def versiunea_starii(stare):
-	"""Versiunea vazuta de om dintr-un stare.json: campul "versiune" (0.3.2); la un stare.json fara el, baza (fara
-	actualizari) sau baza.N, cum se numeau inainte de versiunile simple"""
+	"""Version seen by the user from a stare.json: "version" field (0.3.2); for a stare.json without it, base (without
+	updates) or base.N, as they were called before simple versions."""
 	v = stare.get('versiune')
 	if isinstance(v, str) and _VERSIUNE.match(v):
 		return v
@@ -501,10 +514,10 @@ def versiunea_starii(stare):
 
 
 def versiunea_receptorului(stare, arhitecturi):
-	"""Versiunea din stare.json pentru receptorul cu `arhitecturi` (arch.conf): a pachetului imaginii (enigma2-hdsatelit)
-	facut pentru arhitectura lui, cand e mai veche decat versiunea feedului. Feedul e comun mai multor modele, iar un model
-	lasat pe dinafara unei versiuni (24.11.2026: ZGEMMA H8.2H Plus si SE raman pe 0.7.8 pana la 0.8.0, celelalte au 0.7.9)
-	are acolo tot pachetul vechi. Fara arhitecturi sau fara pachetul lor: versiunea_starii, ca inainte."""
+	"""Version in stare.json for the receiver with `arhitecturi` (arch.conf): of the image package (enigma2-hdsatelit)
+	made for its architecture, when it is older than the feed version. The feed is common to several models, and a model
+	left out of a version (24.11.2026: ZGEMMA H8.2H Plus and SE remain on 0.7.8 until 0.8.0, others have 0.7.9) has the whole
+	old package there. Without architectures or without their package: versiunea_starii, as before."""
 	v = versiunea_starii(stare)
 	arh = set(arhitecturi or ())
 	if not arh or not isinstance(stare, dict):
@@ -519,23 +532,23 @@ def versiunea_receptorului(stare, arhitecturi):
 
 
 def imagine_noua_pentru(stare, arhitecturi):
-	"""VAN0 (0.8.0): stare.json cere imaginea noua (imagine_noua) si pentru acest receptor. Un model lasat pe dinafara
-	unei versiuni (versiunea_receptorului mai veche decat a feedului: pachetul imaginii pentru arhitectura lui a ramas
-	cel vechi) nu are imagine noua de pus: nici anuntul zilnic, nici verdictul IMAGINE_NOUA. Fara arhitecturi sau fara
-	pachetul lor in stare.json: ca inainte (imagine_noua asa cum e)."""
+	"""VAN0 (0.8.0): stare.json requests the new image (imagine_noua) for this receiver too. A model left out of a version
+	(versiunea_receptorului older than the feed's: the image package for its architecture remained the old one) has no
+	new image to install: neither the daily announcement, nor the IMAGINE_NOUA verdict. Without architectures or without
+	their package in stare.json: as before (imagine_noua as is)."""
 	if not isinstance(stare, dict) or not stare.get('imagine_noua'):
 		return False
 	return P.compara_versiuni(versiunea_receptorului(stare, arhitecturi), versiunea_starii(stare)) >= 0
 
 
-# ---------------------------------------------------------------- receptorul
+# ---------------------------------------------------------------- receiver
 
 def _cale(radacina, cale):
 	return P._cale(radacina, cale)
 
 
 def baza_receptorului(radacina='/'):
-	"""Imaginea scrisa pe receptor (version= din /etc/hdsatelit-model), '' daca nu se stie"""
+	"""Image written on the receiver (version= from /etc/hdsatelit-model), '' if unknown"""
 	try:
 		with open(_cale(radacina, FISIER_MODEL), 'r', encoding='utf-8', errors='replace') as f:
 			for rand in f:
@@ -547,8 +560,8 @@ def baza_receptorului(radacina='/'):
 	return ''
 
 
-def instalate(radacina='/', conf=None):
-	"""{nume: versiune} ale pachetelor instalate (status-ul opkg)"""
+def instalate(radacina='/', conf=None, tinute=None):
+	"""Read installed versions and optionally collect held names in the same pass."""
 	conf = conf or P.citeste_configurarea(radacina)
 	rez = {}
 	for s in P.citeste_strofe(_cale(radacina, conf.status_file)):
@@ -556,11 +569,13 @@ def instalate(radacina='/', conf=None):
 		st = s.get('status', '').split()
 		if n and 'installed' in st and 'not-installed' not in st:
 			rez[n] = s.get('version', '')
+			if tinute is not None and 'hold' in st:
+				tinute.add(n)
 	return rez
 
 
 def de_configurat_dupa_255(planificate, radacina='/', conf=None):
-	"""Pachetele acestei actualizari despachetate la versiunea ceruta, inca neconfigurate."""
+	"""Packages of this update unpacked at the requested version, not yet configured."""
 	conf = conf or P.citeste_configurarea(radacina)
 	tinte = {p['nume']: p['la'] for p in planificate}
 	return sorted({s['package'] for s in P.citeste_strofe(_cale(radacina, conf.status_file))
@@ -569,10 +584,10 @@ def de_configurat_dupa_255(planificate, radacina='/', conf=None):
 
 
 def pachete_tinute(radacina='/', conf=None):
-	"""RPA0612A (AS572, Lanus, SF8008 f0469813, 06.12.2026): numele pachetelor instalate tinute cu `opkg flag hold`
-	(campul Status al strofei din status-ul opkg are "hold"). opkg nu le schimba ("do not ask to lock"), iar cautarea le
-	punea totusi in plan cand feedul avea alta versiune (la el NCam r1 tinut, feedul cu r7): actualizarea rapida se oprea
-	de fiecare data cu eroare-instalare. Acum ele nu intra in plan (rezultat_din_liste)."""
+	"""RPA0612A (AS572, Lanus, SF8008 f0469813, 06.12.2026): names of installed packages kept with `opkg flag hold` (Status
+	field of the stanza in opkg status has "hold"). opkg does not change them ("do not ask to lock"), and the search still
+	added them to the plan when the feed had a different version (for him NCam r1 kept, feed with r7): the quick update stopped
+	every time with an install-error. Now they do not enter the plan (rezultat_din_liste)."""
 	conf = conf or P.citeste_configurarea(radacina)
 	rez = set()
 	for s in P.citeste_strofe(_cale(radacina, conf.status_file)):
@@ -583,8 +598,8 @@ def pachete_tinute(radacina='/', conf=None):
 
 
 def _furnizari(text):
-	"""Campul Provides al unei strofe: [(nume, versiune)], versiunea '' cand nu e data ("Provides: libdvdread" fata de
-	"Provides: foo (= 1.2)")"""
+	"""Provides field of a stanza: [(name, version)], version '' when not given ("Provides: libdvdread" vs
+	"Provides: foo (= 1.2)")."""
 	rez = []
 	for parte in (text or '').split(','):
 		m = re.match(r'^\s*([A-Za-z0-9+.\-]+)\s*(?:\(\s*=\s*([^)\s]+)\s*\))?\s*$', parte)
@@ -594,9 +609,9 @@ def _furnizari(text):
 
 
 def furnizate(radacina='/', conf=None):
-	"""{nume: [(versiune, pachet)]}: numele date prin Provides de pachetele instalate (status-ul opkg), de pilda
-	libdvdread (dat de libdvdread8) sau showiframe (dat de programul producatorului placii); versiunea '' cand Provides
-	nu o spune. opkg le socoteste instalate la dependinte, deci si cautarea."""
+	"""{name: [(version, package)]}: names given through Provides by installed packages (opkg status), for example libdvdread
+	(given by libdvdread8) or showiframe (given by the board manufacturer's program); version '' when Provides does not state
+	it. opkg counts them as installed for dependencies, so the search does too."""
 	conf = conf or P.citeste_configurarea(radacina)
 	rez = {}
 	for s in P.citeste_strofe(_cale(radacina, conf.status_file)):
@@ -609,42 +624,41 @@ def furnizate(radacina='/', conf=None):
 
 
 def versiune_din_pachet(versiune):
-	"""Versiunea vazuta de om din versiunea pachetului: 0.3.2+git0+ab-r0 -> 0.3.2 (0.3.0+git0+.. -> 0.3.0, imaginea
-	fara actualizari); None cand pachetul nu e facut din git (nu se stie)"""
+	"""Version seen by the user from the package version: 0.3.2+git0+ab-r0 -> 0.3.2 (0.3.0+git0+.. -> 0.3.0, image
+	without updates); None when the package is not made from git (unknown)."""
 	v = (versiune or '').split(':', 1)[-1]
 	m = re.match(r'^([0-9]{1,3}(?:\.[0-9]{1,3}){2,3})\+git', v)
 	return m.group(1) if m else None
 
 
-def imaginea(radacina='/', conf=None):
-	"""{'baza' (imaginea de pe stick), 'versiune' (vazuta de om, None daca nu se stie), 'pachet' (enigma2-hdsatelit),
-	'arhitecturi' (arch.conf, pentru versiunea_receptorului; aceeasi configurare pe care o citea si instalate)}"""
+def imaginea(radacina='/', conf=None, inst=None):
+	"""Report base, display version, package version and architectures from the same installed snapshot."""
 	conf = conf or P.citeste_configurarea(radacina)
 	baza = baza_receptorului(radacina)
-	v = instalate(radacina, conf).get(PACHET_PRINCIPAL, '')
+	v = (inst if inst is not None else instalate(radacina, conf)).get(PACHET_PRINCIPAL, '')
 	rez = {'baza': baza, 'versiune': versiune_din_pachet(v), 'pachet': v,
 		'arhitecturi': list(getattr(conf, 'arhitecturi', None) or [])}
-	# DHB0412A: numai pe DM500HD varianta B (pe celelalte receptoare dictionarul ramane cel de pana acum)
+	# DHB0412A: only on DM500HD variant B (on other receivers the dictionary remains the one until now).
 	nfi = pachete_nfi(radacina)
 	if nfi:
 		rez['pachete_nfi'] = nfi
-		# VSO0512A: motivul spune omului cum se scrie imaginea noua pe placa lui (Dreambox .nfi sau Vu+ Solo de pe stick)
+		# VSO0512A: the reason tells the user how the new image is written on their board (Dreambox .nfi or Vu+ Solo from stick).
 		rez['motiv_nfi'] = motiv_imagine_nand(radacina)
 	return rez
 
 
-# VSO0512A (05.12.2026): receptoarele cu tot sistemul in memoria interna care scriu imaginea noua de pe stick (CFE Vu+)
+# VSO0512A (05.12.2026): receivers with the whole system in internal memory that write the new image from stick (CFE Vu+).
 MODELE_NAND_VUPLUS = ('vusolo',)
 
 
 def motiv_imagine_nand(radacina='/'):
-	"""VSO0512A: motivul imaginii noi pe un receptor nand-mica: 'nand-vuplus' pe Vu+ Solo (de pe stick), altfel 'nfi'
-	(Dreambox DM500HD/DM800SE, din modul de salvare)"""
+	"""VSO0512A: reason for new image on a small-nand receiver: 'nand-vuplus' on Vu+ Solo (from stick), otherwise
+	'nfi' (Dreambox DM500HD/DM800SE, from save mode)."""
 	return 'nand-vuplus' if _model_scris(radacina) in MODELE_NAND_VUPLUS else 'nfi'
 
 
 def este_nand_mica(radacina='/'):
-	"""DHB0412A: receptorul are varianta=nand-mica in FISIER_MODEL (Dreambox DM500HD, tot sistemul in memoria interna)"""
+	"""DHB0412A: receiver has variant=nand-small in FISIER_MODEL (Dreambox DM500HD, entire system in internal memory)"""
 	try:
 		with open(_cale(radacina, FISIER_MODEL), 'r', encoding='utf-8', errors='replace') as f:
 			return any(r.strip() == 'varianta=nand-mica' for r in f)
@@ -653,8 +667,8 @@ def este_nand_mica(radacina='/'):
 
 
 def pachete_nfi(radacina='/'):
-	"""DHB0412A: pachetele care se schimba numai cu imaginea noua (.nfi), pe un receptor nand-mica (este_nand_mica);
-	[] pe orice alt receptor sau fara lista"""
+	"""DHB0412A: packages that change only with the new image (.nfi), on a nand-small receiver (este_nand_mica); []
+	on any other receiver or without list"""
 	if not este_nand_mica(radacina):
 		return []
 	try:
@@ -665,8 +679,8 @@ def pachete_nfi(radacina='/'):
 
 
 def baza_pentru_despre(radacina='/'):
-	"""Imaginea de baza, pentru randul "Imaginea de bază" din "Despre imagine": numai cand difera de versiunea care
-	ruleaza (s-au instalat actualizari prin pachete; versiunea o arata randul "Versiune HD Satelit"); '' altfel"""
+	"""Base image, for the "Base image" row in "About": only when it differs from the running version
+	(updates installed via packages; version is shown by the "HD Satelit Version" row); '' otherwise"""
 	i = imaginea(radacina)
 	if not i['baza'] or not i['versiune'] or i['versiune'] == i['baza']:
 		return ''
@@ -674,7 +688,7 @@ def baza_pentru_despre(radacina='/'):
 
 
 def fara_retea(radacina='/'):
-	"""True cand receptorul nu are nicio ruta implicita (IPv4 sau IPv6): fara retea sau fara router"""
+	"""True when the receiver has no default route (IPv4 or IPv6): no network or no router."""
 	try:
 		with open(_cale(radacina, '/proc/net/route'), 'r', encoding='utf-8', errors='replace') as f:
 			for rand in f.readlines()[1:]:
@@ -695,14 +709,14 @@ def fara_retea(radacina='/'):
 
 
 def opkg_ocupat(radacina='/'):
-	"""True cand ruleaza alt opkg (are lacatul lui, lockf pe unul din LACATE_OPKG); fara fisier, nimic nu ruleaza"""
+	"""True when another opkg is running (has its lock, lockf on one of LACATE_OPKG); without file, nothing is running"""
 	tinute = lacate_tinute(_cale(radacina, '/proc/locks'))
 	return any(_lacat_tinut(_cale(radacina, cale), tinute) for cale in LACATE_OPKG)
 
 
 def lacate_tinute(cale='/proc/locks'):
-	"""{(major, minor, inode)} ale fisierelor cu un lacat POSIX/OFD/flock tinut acum (/proc/locks), sau None cand nu se
-	poate citi"""
+	"""(major, minor, inode) of files with a POSIX/OFD/flock lock currently held (/proc/locks), or None when
+	unreadable"""
 	try:
 		with open(cale, 'r', encoding='ascii', errors='replace') as f:
 			text = f.read(1 << 16)
@@ -721,9 +735,9 @@ def lacate_tinute(cale='/proc/locks'):
 
 
 def _lacat_tinut(cale, tinute=None):
-	"""Cu /proc/locks citit (tinute), fara sa ia lacatul: o proba cu lockf il ia o clipa, iar un opkg pornit chiar
-	atunci ar cadea cu "Could not lock" (si fisierul ramas dupa un opkg oprit cu SIGKILL ar fi luat la fiecare
-	intrebare). Numai fara /proc/locks (probele de pe PC), cu lockf."""
+	"""With /proc/locks read (held), without taking the lock: a lockf test takes it for a moment, and an opkg started
+	right then would fail with "Could not lock" (and the file left after an opkg stopped with SIGKILL would be held
+	at every query). Only without /proc/locks (PC tests), with lockf."""
 	if not os.path.exists(cale):
 		return False
 	if tinute is not None and hasattr(os, 'major'):
@@ -749,8 +763,8 @@ def _lacat_tinut(cale, tinute=None):
 
 
 def instalare_in_curs(radacina='/'):
-	"""True cat se instaleaza o actualizare de aici sau cat ruleaza un opkg (orice instalare, si a Extensiilor): atunci
-	iesirea enigma2 ar opri opkg la jumatate (Screens/Standby.py TryQuitMainloop, mytest.py la ecranele protejate)"""
+	"""True while an update is being installed from here or while an opkg is running (any installation, including Extensions):
+	then enigma2 output would stop opkg halfway (Screens/Standby.py TryQuitMainloop, mytest.py at protected screens)"""
 	try:
 		if actualizari.faza == 'instalez':
 			return True
@@ -760,23 +774,24 @@ def instalare_in_curs(radacina='/'):
 
 
 def mesaj_ecran_actualizat(ecran=None):
-	"""Modulele incarcate raman ale procesului curent pana la repornire.
-	Nu construim ecrane HDS noi peste ele cat se inlocuiesc fisierele.
-	Actualizarea insasi ramane accesibila, inclusiv repornirea ei.
-	Fara ecran: acelasi anunt pentru pagina web.
+	"""Loaded modules remain in the current process until reboot. We do not
+	build new HDS screens over them while files are being replaced. The
+	update itself remains accessible, including its reboot. Without
+	screen: same announcement for the web page.
 	"""
 	if ecran is not None:
 		modul = getattr(ecran, '__module__', '')
 		if not modul.startswith('Screens.Hds') or modul in ('Screens.HdsActualizari', 'Screens.HdsSoftwareUpdate'):
 			return ''
-	if actualizari.faza != 'instalez' and not actualizari.repornire:
-		return ''
+	if actualizari.faza != 'instalez':
+		# installed, only the restart is missing (the user stopped its countdown with EXIT, for example): nothing is in progress any more
+		return _t(TEXT_IMAGINE_SCHIMBATA) if actualizari.repornire else ''
 	return _t(N_('Actualizarea este în curs. Ecranul se poate deschide după repornirea interfeței.'))
 
 
 def scrie_semnul_in_curs(versiune, planificate, radacina='/'):
-	"""SEMN_IN_CURS inainte de opkg: versiunea si {pachet: versiunea noua} ale planului, atomic si cu fsync (trebuie sa
-	ramana si dupa o repornire dura). False cand nu se poate scrie (instalarea merge oricum, ca inainte)."""
+	"""SEMN_IN_CURS before opkg: version and {package: new version} of the plan, atomic and with fsync (must remain
+	after a hard reboot). False when it cannot be written (installation proceeds anyway, as before)."""
 	cale = _cale(radacina, SEMN_IN_CURS)
 	d = {'versiune': u'%s' % (versiune or ''), 'ora': int(time.time()),
 		'pachete': dict((p['nume'], p['la']) for p in planificate if P.nume_valid(p.get('nume', '')) and p.get('la'))}
@@ -800,15 +815,15 @@ def sterge_semnul_in_curs(radacina='/'):
 
 
 def oprit_de_semnal(cod):
-	"""opkg nu a iesit singur: l-a oprit un semnal trimis din afara. lib/base/console.cpp da atunci 128 + semnalul (137
-	la SIGKILL, 143 la SIGTERM, 139 la o cadere); 255 e iesirea obisnuita a lui opkg cu eroare, iar -1 inseamna ca opkg nu a
-	pornit sau l-a oprit chiar enigma2 (Ipkg.stop, nefolosit aici), deci nu sunt semnale."""
+	"""opkg did not exit on its own: it was stopped by an external signal. lib/base/console.cpp then gives 128 +
+	signal (137 for SIGKILL, 143 for SIGTERM, 139 for a crash); 255 is the usual opkg exit with error, and -1 means opkg
+	did not start or enigma2 itself stopped it (Ipkg.stop, unused here), so no signals."""
 	return isinstance(cod, int) and not isinstance(cod, bool) and 128 < cod <= 128 + 64
 
 
 def rezultat_pornire(radacina='/'):
-	"""Rezultatul lui tools/hds-actualizare-intrerupta.py de la pornirea aceasta ({stare, versiune, ramase, detaliu}),
-	citit o singura data (fisierul se sterge), sau None"""
+	"""Result of tools/hds-actualizare-intrerupta.py from this boot ({status, version, remaining, detail}),
+	read only once (file is deleted), or None"""
 	cale = _cale(radacina, REZULTAT_PORNIRE)
 	try:
 		with open(cale, 'r', encoding='utf-8', errors='replace') as f:
@@ -833,11 +848,11 @@ def text_rezultat_pornire(rez):
 	return _t(TEXTE_PORNIRE[rez['stare']]) % (rez.get('versiune') or '?')
 
 
-# ---------------------------------------------------------------- sursele si parola
+# ---------------------------------------------------------------- sources and password
 
 def citeste_netrc(radacina='/'):
-	"""(nume, parola) pentru stb.hdsatelit.com din /home/root/.netrc sau /.netrc; None daca lipseste.
-	Python-ul imaginii nu are netrc.py: jetoanele se citesc de mana (machine, login, password, default)."""
+	"""(name, password) for stb.hdsatelit.com from /home/root/.netrc or /.netrc; None if missing.
+	Image Python lacks netrc.py: tokens are read manually (machine, login, password, default)."""
 	for cale in NETRC:
 		try:
 			with open(_cale(radacina, cale), 'r', encoding='utf-8', errors='replace') as f:
@@ -866,8 +881,8 @@ def citeste_netrc(radacina='/'):
 
 
 def surse_feed(radacina='/', conf=None):
-	"""{'proba': [(nume, adresa, arh)], 'public': [...]}: sursele opkg ale feedului HD Satelit, pe canale, numai cu
-	adrese de forma https://stb.hdsatelit.com/feed/<canal>/<baza>/<arh>"""
+	"""{'test': [(name, address, arch)], 'public': [...]}: HD Satelit feed opkg sources, by channel, only with addresses
+	of the form https://stb.hdsatelit.com/feed/<channel>/<base>/<arch>"""
 	conf = conf or P.citeste_configurarea(radacina)
 	rez = {'proba': [], 'public': []}
 	for nume, adresa in conf.surse:
@@ -878,7 +893,7 @@ def surse_feed(radacina='/', conf=None):
 
 
 def canalul(radacina='/', conf=None):
-	"""(canal, surse, baza_feedului): canalul de proba cand are surse si parola, altfel cel public, altfel (None, [], '')"""
+	"""(channel, sources, baza_feedului): test channel when it has sources and password, otherwise the public one, otherwise (None, [], '')"""
 	if conf is None:
 		try:
 			from Components.HdsFeedMigratie import repair
@@ -900,25 +915,31 @@ def adresa_stare(canal, baza):
 	return '%s/%s/%s/stare.json' % (ADRESA_FEED, canal, baza)
 
 
-# ---------------------------------------------------------------- feedul unic (0.7.9, UNF9)
+# ---------------------------------------------------------------- unique feed (0.7.9, UNF9)
 
 def linia(baza):
-	"""x.y al unei baze x.y.z, '' cand nu e o baza"""
+	"""x.y of an x.y.z base, '' when it is not a base"""
 	baza = u'%s' % (baza or '')
 	return baza.rsplit('.', 1)[0] if _BAZA.match(baza) else ''
 
 
+# PUB2112A (22.12.2026): the receivers written with 0.7.x go to 0.8.2 from the menu too, without writing an image: the bridge feed
+# public/0.7.x orders them there (feed_unic). The signed state still decides (imagine_minima, architectures).
+FEED_PENTRU_0_7 = '0.8.1'
+
+
 def baza_feed_potrivita(baza_feed, baza_scrisa):
-	"""Inainte de stare.json: feedul din adrese poate fi al receptorului (baza scrisa) sau un feed unic de pe aceeasi linie
-	x.y (atunci stare.json hotaraste, motiv_baza)"""
+	"""Before stare.json: the feed from addresses can be the receiver's (base written) or a unique feed on the same x.y
+	line (then stare.json decides, motiv_baza)"""
 	if not _BAZA.match(u'%s' % (baza_feed or '')) or not _BAZA.match(u'%s' % (baza_scrisa or '')):
 		return False
-	return baza_feed == baza_scrisa or linia(baza_feed) == linia(baza_scrisa)
+	return baza_feed == baza_scrisa or linia(baza_feed) == linia(baza_scrisa) or \
+		(linia(baza_scrisa) == '0.7' and baza_feed == FEED_PENTRU_0_7)
 
 
 def motiv_baza(stare, baza_feed, baza_scrisa):
-	"""'' cand stare.json semnat al feedului din adrese se potriveste cu imaginea scrisa; altfel 'baza' (alta imagine,
-	sau feedul altei baze fara "unic") sau 'imagine-minima' (feedul cere o imagine scrisa mai noua)"""
+	"""'' when the signed stare.json of the feed in addresses matches the written image; otherwise 'base' (different image,
+	or feed of another base without "unique") or 'minimal-image' (feed requires a newer written image)"""
 	bf = baza_feed or baza_scrisa
 	if not baza_scrisa or stare.get('baza') != bf or (bf != baza_scrisa and stare.get(CHEIE_UNIC) is not True):
 		return 'baza'
@@ -928,14 +949,14 @@ def motiv_baza(stare, baza_feed, baza_scrisa):
 
 
 def intoarce_baze(stare):
-	"""Bazele scrise din "intoarce_baze" ale unui feed unic (numai cele x.y.z); [] altfel"""
+	"""Bases written from "intoarce_baze" of a unique feed (only x.y.z ones); [] otherwise"""
 	x = (stare or {}).get(CHEIE_INTOARCE) if (stare or {}).get(CHEIE_UNIC) is True else None
 	return [b for b in x if isinstance(b, str) and _BAZA.match(b)] if isinstance(x, list) else []
 
 
 def feed_unic_potrivit(unica, baza_unica, canal, baza_scrisa, arhitecturi):
-	"""'' cand receptorul poate trece pe feedul unic `baza_unica` (stare.json lui semnat, `unica`); altfel motivul, pentru
-	jurnal"""
+	"""'' when the receiver can switch to the unique feed `baza_unica` (its signed stare.json, `unica`); otherwise the reason, for
+	the log"""
 	if unica.get('baza') != baza_unica:
 		return 'stare.json are baza %s, nu %s' % (curata(unica.get('baza')), baza_unica)
 	if unica.get(CHEIE_UNIC) is not True:
@@ -956,8 +977,8 @@ def feed_unic_potrivit(unica, baza_unica, canal, baza_scrisa, arhitecturi):
 
 
 def rescrie_baza_feedului(radacina, de_la, la):
-	"""In CONF_PUBLIC si CONF_PROBA, randurile src ale feedului HD Satelit cu baza `de_la` in adresa trec pe `la`, atomic
-	(fisier .nou, fsync, rename); celelalte randuri raman cum sunt. Numarul randurilor schimbate."""
+	"""In CONF_PUBLIC and CONF_PROBA, the src rows of the HD Satelit feed with base `de_la` in the address switch to `la`,
+	atomic (.nou file, fsync, rename); the other rows remain as they are. Number of changed rows."""
 	if not _BAZA.match(u'%s' % de_la) or not _BAZA.match(u'%s' % la) or de_la == la:
 		return 0
 	schimbate = 0
@@ -996,13 +1017,13 @@ def rescrie_baza_feedului(radacina, de_la, la):
 
 
 def stare_cu_feedul_unic(radacina, canal, baza_feed, credentiale=None, muta=True, deschide=None):
-	"""stare.json al feedului din adrese, cu trecerea pe feedul unic sau intoarcerea de pe el (capul fisierului). Pe un fir
-	separat (cereri de retea). (stare, cod, baza_feedului_dupa, nota): cod ca la descarca_stare; nota ('' cand nu s-a
-	intamplat nimic) e pentru jurnal. muta=False (alt opkg lucreaza): numai citirea."""
+	"""stare.json of the feed from addresses, with the switch to the unique feed or return from it (file header). On a separate
+	thread (network requests). (stare, code, baza_feedului_dupa, note): code as in descarca_stare; note ('' when
+	nothing happened) is for the log. move=False (another opkg is working): read only."""
 	stare, cod = descarca_stare(adresa_stare(canal, baza_feed), credentiale, deschide=deschide)
 	if cod or not muta or canal not in ('proba', 'public'):
 		return stare, cod, baza_feed, ''
-	# Migratia locala recunoaste feedul unic din starea semnata, inclusiv dupa repornire.
+	# Local migration recognizes the unique feed from the signed status, including after reboot.
 	if stare.get('baza') == baza_feed and (not stare.get('canal') or stare.get('canal') == canal):
 		tine_minte_indexurile(radacina, canal, baza_feed, stare)
 	baza_scrisa = baza_receptorului(radacina)
@@ -1028,12 +1049,12 @@ def stare_cu_feedul_unic(radacina, canal, baza_feed, credentiale=None, muta=True
 	motiv = curata(unica.get('eroare') or cod_u) if cod_u else \
 		feed_unic_potrivit(unica, tinta, canal, baza_scrisa, arhitecturi)
 	if not motiv:
-		# Inainte de rescriere: canalul() reciteste si repara sursele imediat dupa trecere.
+		# Before rewrite: channel() re-reads and repairs sources immediately after the switch.
 		if not tine_minte_indexurile(radacina, canal, tinta, unica):
 			return stare, cod, baza_feed, 'ramane pe feedul bazei %s (starea feedului unic nu s-a putut pastra)' % baza_feed
 		if rescrie_baza_feedului(radacina, baza_feed, tinta):
 			return unica, None, tinta, 'trecut de pe feedul bazei %s pe feedul unic %s' % (baza_feed, tinta)
-		# trecut chiar acum de alta lucrare (verificarea zilnica si cautarea deodata): sursele sunt deja pe feedul unic
+		# switched just now by another job (daily check and search at once): sources are already on the unique feed
 		if [s[3] for s in surse_feed(radacina)[canal]][:1] == [tinta]:
 			return unica, None, tinta, 'sursele erau deja pe feedul unic %s' % tinta
 		motiv = 'sursele nu s-au putut rescrie'
@@ -1043,7 +1064,7 @@ def stare_cu_feedul_unic(radacina, canal, baza_feed, credentiale=None, muta=True
 # ---------------------------------------------------------------- stare.json
 
 def valideaza_stare(d):
-	"""Lista greselilor (goala = bun); aceleasi reguli ca oe-build/feed_actualizare.verifica_stare"""
+	"""List of errors (empty = good); same rules as oe-build/feed_actualizare.verifica_stare"""
 	g = []
 	if not isinstance(d, dict):
 		return ['nu e obiect JSON']
@@ -1080,17 +1101,17 @@ def valideaza_stare(d):
 			if not isinstance(p, dict) or not P.nume_valid(p.get('nume')) or not isinstance(p.get('versiune'), str):
 				g.append('pachete')
 				break
-	# 0.7.7 (DRV): optionala; o intrare rea nu strica actualizarea, se lasa deoparte (drivere_din_stare)
+	# 0.7.7 (DRV): optional; a bad entry does not break the update, it is left aside (drivere_din_stare)
 	if CHEIE_DRIVERE in d and not isinstance(d.get(CHEIE_DRIVERE), list):
 		g.append(CHEIE_DRIVERE)
 	return g
 
 
-# ---------------------------------------------------------------- driverul placii (0.7.7, DRV)
+# ---------------------------------------------------------------- receiver driver (0.7.7, DRV)
 
 def drivere_din_stare(stare):
-	"""Intrarile bune din stare.json „drivere_placii” (vezi CHEIE_DRIVERE): pachet de drivere (TIPARE_IMAGINE_NOUA),
-	versiune, arhitectura, fisier, marime, sha256, de_la (lista versiunilor vechi), nucleu; optional hifb_vechi (md5)."""
+	"""Good entries from stare.json "drivere_placii" (see CHEIE_DRIVERE): driver package (TIPARE_IMAGINE_NOUA),
+	version, architecture, file, size, sha256, de_la (list of old versions), kernel; optional hifb_vechi (md5)."""
 	rez = []
 	for e in (stare or {}).get(CHEIE_DRIVERE) or []:
 		if not isinstance(e, dict) or not P.nume_valid(e.get('nume')) or motiv_imagine_noua(e.get('nume')) != 'drivere':
@@ -1108,7 +1129,7 @@ def drivere_din_stare(stare):
 
 
 def nucleul_care_ruleaza():
-	"""uname -r (de pilda 4.4.35); '' cand nu se stie"""
+	"""uname -r (e.g., 4.4.35); '' when unknown"""
 	try:
 		return os.uname()[2]
 	except (AttributeError, OSError, IndexError):
@@ -1127,9 +1148,17 @@ def _md5_fisier(cale):
 
 
 def planul_driverelor(stare, inst, arhitecturi=None, radacina='/', nucleu=None):
-	"""Intrarile de plan (ca planul()) pentru driverele placii din stare.json care se potrivesc receptorului: arhitectura
-	lui (arch.conf), pachetul instalat chiar in una din versiunile de_la, versiunea noua mai mare, nucleul care ruleaza
-	cel cerut si, cu hifb_vechi, hi_fb.ko de pe disc chiar cel vechi. Marcate driver_placii (verdict nu le refuza)."""
+	"""Plan entries (like plan()) for card drivers in stare.json matching the receiver: its architecture (arch.conf),
+	package installed in a de_la version, newer version, kernel running required one, and with hifb_vechi,
+	hi_fb.ko from disk actually the old one. Marked driver_placii (verdict doesn't reject them). XCB1712A:
+	on the X-CYBER, a guest in the XC chain, the modules belong to the shared kernel of slot 1: no driver from the menu."""
+	try:
+		from Components import HdsPazaModel as _H
+		if getattr(_H, 'oaspeteXC', None) and _H.oaspeteXC(radacina):
+			print('[HdsActualizari] oaspete in lantul XC (X-CYBER): driverele placii nu se instaleaza din meniu')
+			return []
+	except ImportError:
+		pass
 	nucleu = nucleul_care_ruleaza() if nucleu is None else nucleu
 	rez = []
 	for e in drivere_din_stare(stare):
@@ -1150,7 +1179,7 @@ def planul_driverelor(stare, inst, arhitecturi=None, radacina='/', nucleu=None):
 
 
 def driver_din_stare(stare, nume, arhitectura):
-	"""Intrarea driverului placii (drivere_din_stare) cu numele si arhitectura date, sau None"""
+	"""Board driver entry (drivere_din_stare) with the given name and architecture, or None"""
 	gasite = [e for e in drivere_din_stare(stare) if e['nume'] == nume and e['arhitectura'] == arhitectura]
 	return gasite[0] if len(gasite) == 1 else None
 
@@ -1163,8 +1192,23 @@ def _boot_id(radacina='/'):
 		return ''
 
 
+_PACHETE_DOLBY = {
+	'maxytec-libs-3798mv200': ('multibox', 'multiboxpro', 'multiboxse', 'novaler4k', 'novaler4kpro', 'novaler4kse'),
+	'airdigital-libs-3798mv200': ('h8se', 'h9se', 'h9combo', 'h9combose', 'zgemmah8se', 'zgemmah92hse',
+		'zgemmah9combo', 'zgemmah9twinse'),
+	'airdigital-libs-3716mv430': ('h8', 'zgemmah82hplus'),
+	'abcom-libs-3798mv200': ('pulse4k', 'pulse4kmini'),
+}
+
+
+def _schimba_biblioteca_audio(p):
+	# The driver keeps its own copy until reboot, even after the Dolby fix.
+	return (p.get('nume') in _PACHETE_DOLBY and bool(p.get('de_la') and p.get('la'))
+		and p['de_la'] != p['la'])
+
+
 def scrie_semnul_driverului(nume, radacina='/'):
-	"""Dupa instalarea unui driver al placii: semnul cu boot_id-ul de acum (receptorul trebuie repornit)"""
+	"""After installing a board driver: sign with the current boot_id (receiver must be rebooted)"""
 	try:
 		cale = _cale(radacina, SEMN_DRIVER_NOU)
 		with open(cale + '.tmp', 'w') as f:
@@ -1176,8 +1220,13 @@ def scrie_semnul_driverului(nume, radacina='/'):
 
 
 def repornire_receptor_ceruta(radacina='/'):
-	"""True cat un driver al placii instalat la pornirea de acum asteapta repornirea receptorului (SEMN_DRIVER_NOU cu
-	acelasi boot_id). La alta pornire driverul nou e deja incarcat: semnul se sterge."""
+	"""Keep the verified driver change even if the marker or boot ID is unavailable.
+	After a GUI restart only a marker from the current kernel boot still applies."""
+	if getattr(actualizari, '_driver_instalat', False) and actualizari.radacina == radacina:
+		boot = _boot_id(radacina)
+		if not boot or not actualizari._boot_driver or actualizari._boot_driver == boot:
+			return True
+		actualizari._driver_instalat = ()
 	cale = _cale(radacina, SEMN_DRIVER_NOU)
 	try:
 		with open(cale) as f:
@@ -1185,7 +1234,9 @@ def repornire_receptor_ceruta(radacina='/'):
 	except (IOError, OSError, ValueError):
 		return False
 	acum = _boot_id(radacina)
-	if isinstance(semn, dict) and acum and semn.get('boot_id') == acum:
+	if not acum:
+		return False
+	if isinstance(semn, dict) and semn.get('boot_id') == acum:
 		return True
 	try:
 		os.remove(cale)
@@ -1194,67 +1245,49 @@ def repornire_receptor_ceruta(radacina='/'):
 	return False
 
 
-def text_driver_nou(radacina='/', numaratoare=False):
-	"""Motivul semnului aceleiasi porniri, comun ferestrei TV si starii web.
-	Numele sunt cele scrise de postinst-urile bibliotecilor decodorului de sunet.
-	Un driver de tuner sau un semn vechi pastreaza explicatia generala."""
-	dolby = False
+def text_driver_nou(radacina='/', numaratoare=False, doar_dolby=False):
+	"""Shared TV/web reason for a pending reboot in the current boot.
+	Prefer the current transaction, then the marker left by a previous GUI session."""
+	pachete = ()
 	if repornire_receptor_ceruta(radacina):
-		try:
-			with open(_cale(radacina, SEMN_DRIVER_NOU)) as f:
-				pachete = json.load(f).get('pachete', [])
-			dolby = isinstance(pachete, list) and any(p in (
-				'maxytec-libs-3798mv200', 'airdigital-libs-3798mv200',
-				'airdigital-libs-3716mv430', 'abcom-libs-3798mv200') for p in pachete)
-		except (IOError, OSError, ValueError, AttributeError):
-			pass
-	if dolby:
+		if getattr(actualizari, '_driver_instalat', ()) and actualizari.radacina == radacina:
+			pachete = actualizari._driver_instalat
+		if not pachete:
+			try:
+				with open(_cale(radacina, SEMN_DRIVER_NOU)) as f:
+					pachete = json.load(f).get('pachete', [])
+			except (IOError, OSError, ValueError, AttributeError):
+				pass
+	if isinstance(pachete, (list, tuple)) and any(isinstance(p, str) and p in _PACHETE_DOLBY for p in pachete):
 		return _t(TEXT_DOLBY_ACUM if numaratoare else TEXT_DOLBY_REPORNIRE)
+	if doar_dolby:
+		return ''
 	return _t('Actualizarea s-a instalat. Receptorul se repornește acum, ca să încarce driverul nou al plăcii.') \
 		if numaratoare else _t(TEXT_DRIVER_NOU)
 
 
-
-
-def _dolby_pe_disc(radacina='/'):
-	"""Biblioteci ARM cu GNU_STACK RW, dar procesul HA cunoscut nu a incarcat MULTI."""
-	import struct
-	from Components.HdsSunet import multiIncarcat
-	if _model_scris(radacina) not in ('multibox', 'multiboxpro', 'multiboxse',
-			'novaler4k', 'novaler4kpro', 'novaler4kse'):
+def _dolby_pe_disc(radacina='/', schimbare=False):
+	"""Return the SDK package only when the running HA process still lacks MULTI."""
+	model = _model_scris(radacina)
+	pachet = next((p for p, modele in _PACHETE_DOLBY.items() if model in modele), None)
+	# Outside Novaler, postinst already handles startup. Only infer a missing
+	# marker after a live update, never on every boot of an unsupported decoder.
+	if not pachet or (not schimbare and pachet != 'maxytec-libs-3798mv200'):
 		return False
-	baza = _cale(radacina, '/usr/lib/hisilicon')
-	if not os.path.isfile(os.path.join(baza, 'libHA.AUDIO.MULTI.decode.so')):
+	if not os.path.isfile(_cale(radacina, '/usr/lib/hisilicon/libHA.AUDIO.MULTI.decode.so')):
 		return False
-	for nume in ('libssl.so.1.0.0', 'libcrypto.so.1.0.0'):
-		try:
-			with open(os.path.join(baza, nume), 'rb') as f:
-				h = f.read(52)
-				if len(h) != 52 or h[:6] != b'\x7fELF\x01\x01' or struct.unpack_from('<H', h, 18)[0] != 40:
-					return False
-				inceput = struct.unpack_from('<I', h, 28)[0]
-				pas, numar = struct.unpack_from('<HH', h, 42)
-				if pas < 32 or pas > 256 or numar > 4096:
-					return False
-				f.seek(inceput)
-				tabel = f.read(pas * numar)
-			if len(tabel) != pas * numar:
-				return False
-			stive = [struct.unpack_from('<I', tabel, p + 24)[0] for p in range(0, len(tabel), pas)
-				if struct.unpack_from('<I', tabel, p)[0] == 0x6474e551]
-			if not stive or any(v != 6 for v in stive):
-				return False
-		except (OSError, ValueError, struct.error):
-			return False
-	return multiIncarcat(radacina) is False
+	from Components.HdsSunet import multiIncarcat, multiSeIncarca
+	if multiSeIncarca(radacina, numaiOEM=True) and multiIncarcat(radacina) is False:
+		return pachet
+	return False
 
 
 _driver_pornire_generatie = 0
 _lucrari_driver_pornire = []
 
 
-def verifica_driver_la_pornire(radacina='/'):
-	"""Instalarea bibliotecilor din Terminal nu trece prin postinst-ul interfetei."""
+def verifica_driver_la_pornire(radacina='/', confirma_schimbarea=None):
+	"""Check for an audio driver update at startup or after an external install."""
 	global _driver_pornire_generatie
 	from Components.HdsPazaModel import LucrareFundal
 	_driver_pornire_generatie += 1
@@ -1263,17 +1296,28 @@ def verifica_driver_la_pornire(radacina='/'):
 	pastrata = []
 
 	def lucru():
-		return bool(boot and not repornire_receptor_ceruta(radacina) and _dolby_pe_disc(radacina))
+		if not boot:
+			return False
+		if repornire_receptor_ceruta(radacina):
+			return confirma_schimbarea is not None and bool(text_driver_nou(radacina, doar_dolby=True))
+		return _dolby_pe_disc(radacina, confirma_schimbarea is not None)
 
 	def gata(rezultat, eroare):
 		for lucrare in pastrata:
 			if lucrare in _lucrari_driver_pornire:
 				_lucrari_driver_pornire.remove(lucrare)
-		if eroare or not rezultat or generatie != _driver_pornire_generatie or boot != _boot_id(radacina):
+		if eroare or generatie != _driver_pornire_generatie or boot != _boot_id(radacina):
 			return
-		if not scrie_semnul_driverului(['maxytec-libs-3798mv200'], radacina):
+		if confirma_schimbarea is not None and not confirma_schimbarea():
+			return
+		if not rezultat:
 			return
 		a = actualizari
+		if repornire_receptor_ceruta(radacina):
+			if confirma_schimbarea is None or a.repornire or not text_driver_nou(radacina, doar_dolby=True):
+				return
+		elif not isinstance(rezultat, str) or not scrie_semnul_driverului([rezultat], radacina):
+			return
 		a.repornire = True
 		text_driver = globals().get('text_driver_nou')
 		text = text_driver(radacina) if text_driver is not None else _t(TEXT_DRIVER_NOU)
@@ -1301,9 +1345,53 @@ def verifica_driver_la_pornire(radacina='/'):
 	return lucrare
 
 
+def _urmareste_driverul(radacina='/'):
+	"""Reuse the GUI heartbeat. Only inspect ELF/maps after a file change."""
+	baza = _cale(radacina, '/usr/lib/hisilicon')
+	if not os.path.isdir(baza):
+		return
+	from Components.HdsPaznic import bataie
+	cai = [os.path.join(baza, nume) for nume in ('libssl.so.1.0.0', 'libcrypto.so.1.0.0',
+		'libssl.so', 'libcrypto.so', 'libHA.AUDIO.MULTI.decode.so')]
+	cai.append(_cale(radacina, SEMN_DRIVER_NOU))
+
+	def versiune(cale):
+		try:
+			info = os.stat(cale)
+			return info.st_ino, info.st_ctime_ns, info.st_mtime_ns
+		except OSError:
+			return None
+
+	ultima = tuple(map(versiune, cai))
+
+	def pas():
+		nonlocal ultima
+		try:
+			acum = tuple(map(versiune, cai))
+			if acum == ultima or _lucrari_driver_pornire or actualizari.ocupat() or opkg_ocupat(radacina):
+				return
+			if actualizari.repornire and repornire_receptor_ceruta(radacina):
+				ultima = acum
+				return
+
+			def confirma():
+				# Discard stale results if another install started during the scan.
+				nonlocal ultima
+				if actualizari.ocupat() or opkg_ocupat(radacina) or acum != tuple(map(versiune, cai)):
+					return False
+				ultima = acum
+				return True
+
+			verifica_driver_la_pornire(radacina, confirma)
+		except Exception as e:
+			actualizari._jurnal('verificarea driverului dupa instalare: %s' % curata(e))
+
+	bataie().timer.callback.append(pas)
+
+
 def numar_instalare(radacina='/'):
-	"""Numarul aleator al instalarii (FISIER_INSTALARE, 32 de cifre hexa), facut la prima cerere cu os.urandom si tinut
-	acolo (in afara /etc/enigma2, deci nu intra in copia setarilor); '' cand nu se poate citi sau scrie"""
+	"""The installation random number (FISIER_INSTALARE, 32 in hex digits), generated on first request via os.urandom and stored there
+	(outside /etc/enigma2, so it is not included in the settings backup); '' when it cannot be read or written."""
 	cale = _cale(radacina, FISIER_INSTALARE)
 	try:
 		with open(cale, 'r', encoding='ascii', errors='replace') as f:
@@ -1319,7 +1407,7 @@ def numar_instalare(radacina='/'):
 			f.flush()
 			os.fsync(f.fileno())
 		os.replace(cale + '.nou', cale)
-		# numarul trimis e chiar cel din fisier
+		# the sent number is exactly the one in the file
 		with open(cale, 'r', encoding='ascii', errors='replace') as f:
 			citit = f.read(64).strip()
 	except (IOError, OSError) as e:
@@ -1329,7 +1417,7 @@ def numar_instalare(radacina='/'):
 
 
 def _model_scris(radacina='/'):
-	"""machinebuild= din /etc/hdsatelit-model (numai litere mici, cifre, _ si -), '' cand nu se stie"""
+	"""machinebuild= from /etc/hdsatelit-model (only lowercase letters, digits, _ and -), '' when unknown"""
 	try:
 		with open(_cale(radacina, FISIER_MODEL), 'r', encoding='utf-8', errors='replace') as f:
 			for rand in f:
@@ -1342,7 +1430,7 @@ def _model_scris(radacina='/'):
 
 
 def _versiunea_care_ruleaza(radacina='/'):
-	"""x.y.z din /etc/image-version (Components/HdsJurnalVersiuni), fara status-ul opkg; '' cand nu se stie"""
+	"""x.y.z from /etc/image-version (Components/HdsJurnalVersiuni), without opkg status; '' when unknown"""
 	try:
 		try:
 			from Components import HdsJurnalVersiuni as J
@@ -1354,8 +1442,8 @@ def _versiunea_care_ruleaza(radacina='/'):
 
 
 def antet_numarare(radacina='/'):
-	"""Valoarea lui ANTET_NUMARARE: i=<numar_instalare>;v=<versiunea>;b=<baza scrisa>;m=<modelul>, necunoscutul "-";
-	'' fara numarul instalarii. Se afla o data pe proces (dupa o actualizare interfata porneste din nou)."""
+	"""The value of ANTET_NUMARARE: i=<numar_instalare>;v=<version>;b=<written base>;m=<model>, unknown is "-"; '' without
+	the installation number. It is retrieved once per process (after an update, the interface restarts)."""
 	if radacina in _NUMARARE:
 		return _NUMARARE[radacina]
 	with _LACAT_NUMARARE:
@@ -1368,8 +1456,8 @@ def antet_numarare(radacina='/'):
 
 def _cereDirect(adresa, credentiale=None, timp=TIMP_STARE, deschide=None, maxim=MARIME_STARE_MAX, accept='application/json',
 		antete_in_plus=None):
-	"""(corp, None) sau (None, (cod, eroare)) pentru o cerere GET de cel mult `maxim` octeti; cod: FARA_CHEIE (401,
-	403), FARA_RASPUNS (retea, 5xx) sau EROARE"""
+	"""(body, None) or (None, (code, error)) for a GET request of at most `maxim` bytes; code: FARA_CHEIE (401,
+	403), FARA_RASPUNS (network, 5xx) or ERROR."""
 	antete = {'User-Agent': UA, 'Accept': accept, 'Cache-Control': 'no-cache'}
 	antete.update(antete_in_plus or {})
 	if credentiale:
@@ -1385,10 +1473,9 @@ def _cereDirect(adresa, credentiale=None, timp=TIMP_STARE, deschide=None, maxim=
 				r.close()
 			except Exception:
 				pass
-	except HTTPError as e:
-		if e.code in (401, 403):
-			return None, (FARA_CHEIE, 'HTTP %d' % e.code)
-		return None, (FARA_RASPUNS if e.code >= 500 else EROARE, 'HTTP %d' % e.code)
+	except HTTPError:
+		# The route selector needs the precise status, including a missing mirror.
+		raise
 	except (URLError, socket.timeout, socket.error, OSError, ValueError) as e:
 		return None, (FARA_RASPUNS, curata(getattr(e, 'reason', e)))
 	if len(corp) > maxim:
@@ -1398,17 +1485,22 @@ def _cereDirect(adresa, credentiale=None, timp=TIMP_STARE, deschide=None, maxim=
 
 def _cere(adresa, credentiale=None, timp=TIMP_STARE, deschide=None, maxim=MARIME_STARE_MAX, accept='application/json',
 		antete_in_plus=None):
-	# Semnatura este verificata dupa citirea integrala, pe oricare cale.
+	# Signature is verified after full reading, on any path.
 	try:
 		return TransportRezerva.executa(adresa,
 			lambda tinta: _cereDirect(tinta, credentiale, timp, deschide, maxim, accept, antete_in_plus),
-			esec=lambda rez: bool(rez[1] and (rez[1][0] == FARA_RASPUNS or rez[1][1] == 'HTTP 403')))
+			esec=lambda rez: bool(rez[1] and (rez[1][0] == FARA_RASPUNS or rez[1][1] == 'HTTP 403')),
+			public=not credentiale)
+	except HTTPError as e:
+		if e.code in (401, 403):
+			return None, (FARA_CHEIE, 'HTTP %d' % e.code)
+		return None, (FARA_RASPUNS if e.code >= 500 else EROARE, 'HTTP %d' % e.code)
 	except http.client.HTTPException as e:
 		return None, (FARA_RASPUNS, curata(e))
 
 
 def _semnatura():
-	"""Components/HdsSemnatura (cheile de incredere si verificarea); pe PC, modulul din acelasi dosar"""
+	"""Components/HdsSemnatura (trust keys and verification); on PC, the module from the same folder"""
 	try:
 		from Components import HdsSemnatura as S
 	except ImportError:
@@ -1417,13 +1509,13 @@ def _semnatura():
 
 
 def descarca_stare(adresa, credentiale=None, timp=TIMP_STARE, deschide=None):
-	"""(stare, cod): cod None = bun: stare.json semnat de HD Satelit (stare.json.sig de langa el, verificat pe octetii
-	primiti cu cheile din Components/HdsSemnatura.py) si cu forma buna; altfel FARA_RASPUNS, FARA_CHEIE, NESEMNATA sau
-	EROARE (cu textul in stare['eroare']). O semnatura care nu se potriveste se cere inca o data, impreuna cu
-	stare.json: publicarea se poate schimba intre cele doua cereri. `deschide` (probele) inlocuieste urlopen."""
+	"""(status, code): code None = good: stare.json signed by HD Satelit (stare.json.sig next to it, verified on
+	received bytes with keys from Components/HdsSemnatura.py) and well-formed; otherwise FARA_RASPUNS, FARA_CHEIE,
+	UNSIGNED or ERROR (with text in status['error']). A signature mismatch triggers a retry, along with
+	stare.json: the publication may change between the two requests. `deschide` (probes) replaces urlopen."""
 	S = _semnatura()
 	motiv = ''
-	# 0.7.9 (UNF9): numaratoarea anonima, numai la cererea lui stare.json (nu la semnatura)
+	# 0.7.9 (UNF9): anonymous counting, only at stare.json request (not at signature)
 	try:
 		semn = antet_numarare()
 	except Exception as e:
@@ -1431,7 +1523,12 @@ def descarca_stare(adresa, credentiale=None, timp=TIMP_STARE, deschide=None):
 		semn = ''
 	in_plus = {ANTET_NUMARARE: semn} if semn else None
 	for _incercare in range(2):
+		# A stalled public manifest can stop the update before opkg even starts.
+		principal = TransportRezerva.adresa(adresa) == adresa
 		corp, problema = _cere(adresa, credentiale, timp, deschide, antete_in_plus=in_plus)
+		if (problema and principal and timp > TIMP_STARE_PAZA and not credentiale and TransportRezerva.github(adresa)
+				and (problema[0] == FARA_RASPUNS or problema[1] == 'HTTP 403')):
+			corp, problema = _cere(adresa, credentiale, timp, deschide, antete_in_plus=in_plus)
 		if problema:
 			return {'eroare': 'stare.json prea mare' if problema[1] == 'prea mare' else problema[1]}, problema[0]
 		semnatura, problema = _cere(adresa + '.sig', credentiale, timp, deschide, MARIME_SEMNATURA_MAX, 'text/plain')
@@ -1456,7 +1553,7 @@ def descarca_stare(adresa, credentiale=None, timp=TIMP_STARE, deschide=None):
 	return descarca_noutati_limba(d, adresa, credentiale, deschide=deschide), None
 
 
-# ---------------------------------------------------------------- "Ce e nou" pe versiuni
+# ---------------------------------------------------------------- "What's new" by version
 
 def _randuri_bune(randuri):
 	return isinstance(randuri, list) and len(randuri) <= MAX_RANDURI_VERSIUNE and \
@@ -1464,11 +1561,11 @@ def _randuri_bune(randuri):
 
 
 def versiuni_stare(stare):
-	"""Campul "versiuni" din stare.json, verificat: [{versiune, data, ro, en}], de la cea mai noua versiune; None cand
-	lipseste sau nu respecta regulile feedului (oe-build/feed_actualizare.verifica_stare: cel mult MAX_VERSIUNI
-	versiuni, fiecare o singura data, mai noua decat baza si nu mai noua decat versiunea lui stare.json, randuri text
-	cel mult MAX_RANDURI_VERSIUNE de cel mult MAX_SEMNE_NOUTATE semne). Un camp stricat nu opreste cautarea: atunci se
-	arata "ce_e_nou", ca la un feed vechi."""
+	"""The "versions" field from stare.json, verified: [{version, date, ro, en}], from the newest version; None
+	when missing or not following feed rules (oe-build/feed_actualizare.verifica_stare: at most MAX_VERSIUNI
+	versions, each once, newer than the base and not newer than the stare.json version, text lines at most
+	MAX_RANDURI_VERSIUNE of at most MAX_SEMNE_NOUTATE characters). A corrupted field does not stop the search:
+	"ce_e_nou" is shown, like an old feed."""
 	brute = stare.get('versiuni') if isinstance(stare, dict) else None
 	if not isinstance(brute, list) or len(brute) > MAX_VERSIUNI:
 		return None
@@ -1500,15 +1597,33 @@ def versiuni_stare(stare):
 
 
 def versiuni_noi(stare, instalata, pana_la=None):
-	"""Versiunile din stare.json mai noi decat cea instalata (toate, cand nu se stie), pana la cea de pe server (sau
-	pana la `pana_la`, versiunea_receptorului), de la cea mai noua; None cand stare.json nu are noutatile pe versiuni (sau
-	le are stricate)."""
+	"""Versions in stare.json newer than the installed one (all, when unknown), up to the one on the server (or
+	up to `pana_la`, versiunea_receptorului), from the newest; None when stare.json lacks version updates (or they
+	are corrupted)."""
 	toate = versiuni_stare(stare)
 	if toate is None:
 		return None
-	pe_server = pana_la or versiunea_starii(stare)
+	return _versiuni_dupa(toate, instalata, pana_la or versiunea_starii(stare))
+
+
+def _versiuni_dupa(toate, instalata, pe_server):
 	return [v for v in toate if P.compara_versiuni(v['versiune'], pe_server) <= 0 and
 		(not instalata or P.compara_versiuni(v['versiune'], instalata) > 0)]
+
+
+def _traduceri_rezerva(stare, istoric, instalata):
+	"""Keep translations for same-version package updates excluded from new history."""
+	explicite = stare.get('ce_e_nou_traduse')
+	traduse = dict(explicite) if isinstance(explicite, dict) else {}
+	if istoric and istoric[0]['versiune'] == instalata == versiunea_starii(stare):
+		# Multiple updates may share the same version. Only reuse translations
+		# for the exact same notes. The downloaded language takes precedence.
+		sursa = stare.get('ce_e_nou_limba') or 'ro'
+		if isinstance(sursa, str) and stare.get('ce_e_nou') and istoric[0].get(sursa) == stare['ce_e_nou']:
+			for limba, randuri in istoric[0].items():
+				if isinstance(randuri, list) and len(randuri) == len(stare['ce_e_nou']):
+					traduse.setdefault(limba, randuri)
+	return traduse
 
 
 def limba_noutati():
@@ -1557,17 +1672,50 @@ def descarca_noutati_limba(stare, adresa, credentiale=None, limba=None, deschide
 	nou = dict(stare)
 	nou['versiuni'] = [dict(v, **{limba: date[v['versiune']]}) if v.get('versiune') in date else dict(v)
 		for v in stare.get('versiuni') or []]
-	# Actualizarile pe aceeasi baza nu au o versiune mai noua in istoric.
-	# Limba listei de rezerva vine din acelasi fisier verificat prin amprenta.
+	# Updates on the same base do not have a newer version in history.
+	# Language of the backup list comes from the same file verified by fingerprint.
 	if date.get(stare.get('versiune')):
 		nou['ce_e_nou_traduse'] = {limba: list(date[stare['versiune']])}
 	return nou
 
 
+def _completeaza_noutati_locale(server):
+	"""Recover legacy same-version notes on the search worker, never on redraw."""
+	sursa = server['ce_e_nou_limba']
+	randuri = server['ce_e_nou']
+	if not randuri or server['versiuni'] or sursa not in ('ro', 'en'):
+		return
+	limba = limba_noutati()
+	traduse = server['ce_e_nou_traduse']
+	if limba == sursa or not isinstance(traduse, dict) or traduse.get(limba):
+		return
+	try:
+		from Components import HdsJurnalVersiuni
+		jurnal = HdsJurnalVersiuni.versiuni()
+	except Exception as e:
+		print('[HdsActualizari] local release notes unavailable: %r' % (e,))
+		return
+	for bloc in jurnal:
+		# Several publications share a version. Require the exact ordered source list.
+		if bloc['versiune'] != server['versiune']:
+			continue
+		intrari = bloc['intrari']
+		if [x[sursa].strip() for x in intrari] != randuri:
+			continue
+		completate = dict(traduse)
+		for cod in (limba, 'en'):
+			if cod != sursa and not completate.get(cod):
+				texte = [x.get(cod, '').strip() for x in intrari]
+				if all(texte) and _randuri_bune(texte):
+					completate[cod] = texte
+		server['ce_e_nou_traduse'] = completate
+		return
+
+
 def noutati(server, limba=None):
-	"""Ce e nou, grupat pe versiuni, pentru ecran si pagina web: [(versiune, [randuri])], de la cea mai noua.
-	Din server['versiuni'] (alese la cautare), in limba meniului, apoi engleza. Lista veche fara limba declarata
-	este in romana si se arata numai in meniul romanesc."""
+	"""What's new, grouped by version, for screen and web page: [(version, [lines])], from the newest. From
+	server['versions'] (chosen at search), in menu language, then English. Old list without declared language
+	is in Romanian and shown only in the Romanian menu."""
 	server = server or {}
 	limba = limba or limba_noutati()
 	rez = []
@@ -1577,22 +1725,26 @@ def noutati(server, limba=None):
 			rez.append((v.get('versiune', ''), list(randuri)))
 	if not rez:
 		traduse = server.get('ce_e_nou_traduse')
-		randuri = (traduse.get(limba) or traduse.get('en')) if isinstance(traduse, dict) else None
+		traduse = traduse if isinstance(traduse, dict) else {}
 		limba_rezerva = server.get('ce_e_nou_limba') or 'ro'
-		if not randuri and limba_rezerva in (limba, 'en'):
-			randuri = server.get('ce_e_nou')
-		if randuri and _randuri_bune(randuri):
-			rez = [(server.get('versiune', ''), list(randuri))]
+		# The original list may match the menu after a language change.
+		for cod in (limba, 'en'):
+			randuri = traduse.get(cod)
+			if not randuri and limba_rezerva == cod:
+				randuri = server.get('ce_e_nou')
+			if randuri and _randuri_bune(randuri):
+				rez = [(server.get('versiune', ''), list(randuri))]
+				break
 	return rez
 
 
 def text_noutati(server, limba=None):
-	"""noutati() ca text: "Ce e nou în 0.3.5:", randurile cu buline, un rand gol intre versiuni"""
+	"""news() as text: "What's new in 0.3.5:", bulleted lines, an empty line between versions"""
 	return '\n\n'.join(_t('Ce e nou în %s:') % v + '\n' + '\n'.join(u'• %s' % r for r in randuri)
 		for v, randuri in noutati(server, limba))
 
 
-# ---------------------------------------------------------------- planul si verdictul
+# ---------------------------------------------------------------- plan and verdict
 
 def _dependinte(text):
 	rez = []
@@ -1613,7 +1765,7 @@ def _satisface(versiune, operator, ceruta):
 
 
 def pachete_din_feed(radacina, surse, conf=None):
-	"""{nume: strofa} cu cea mai noua versiune din listele surselor feedului (cele descarcate de opkg update)"""
+	"""{name: stanza} with the newest version from feed source lists (those downloaded by opkg update)"""
 	conf = conf or P.citeste_configurarea(radacina)
 	dosar = _cale(radacina, conf.lists_dir)
 	rez = {}
@@ -1632,8 +1784,8 @@ def pachete_din_feed(radacina, surse, conf=None):
 
 
 def titlu_strain(nume, versiune=''):
-	"""Titlul unui pachet care nu e al nostru in lista actualizarilor: numele lui, afara de lista satelitilor din SatBase
-	(pachetul tuxbox-common cu "+sb" in versiune, din 0.7.8), care se vede "Lista de sateliți (SatBase)"."""
+	"""Title of a package that is not ours in the update list: its name, except for the satellite list in SatBase
+	(tuxbox-common package with "+sb" in version, from 0.7.8), which appears as "Satellite list (SatBase)"."""
 	if nume == 'tuxbox-common':
 		try:
 			from Components.HdsSatbaseContributii import TITLU_ACTUALIZARE, versiune_satbase
@@ -1651,16 +1803,16 @@ def jurnal_satbase(plan):
 
 
 def planul(feed, inst, al_nostru=None):
-	"""Pachetele instalate pentru care feedul are o versiune mai noua: [{nume, titlu, de_la, la, marime, depends,
-	arhitectura}], dupa nume. Cele neinstalate (extensii numai in feed) nu intra: se pun din Extensii. Arhitectura e
-	cea a strofei din listele receptorului (pachete_din_feed le ia numai pe ale arhitecturilor lui): dupa ea se alege
-	intrarea din stare.json cand feedul are acelasi nume pentru doua masini (pachet_din_stare).
-	NCM0712A: un softcam strain (NCam V16.0 pus de om, fara /usr/share/hdsatelit/cam/<modul>.json) nu se inlocuieste cu
-	versiunea noastra care castiga numai prin epoca (P.coboara_softcam_strain); al_nostru(nume) -> True cand cel instalat
-	e al nostru (None: fiecare softcam e socotit strain, deci trece numai o versiune mai noua si fara epoca)."""
+	"""Installed packages for which the feed has a newer version: [{name, title, de_la, at, size, depends, architecture}],
+	by name. Uninstalled ones (extensions only in feed) are excluded: they are added via Extensions. The architecture is
+	that of the stanza in the receiver lists (pachete_din_feed takes only those of its architectures): it is used to select
+	the entry from stare.json when the feed has the same name for two machines (pachet_din_stare).
+	NCM0712A: a third-party softcam (NCam V16.0 installed by user, without /usr/share/hdsatelit/cam/<module>.json) is not
+	replaced by our version which wins only by epoch (P.coboara_softcam_strain); al_nostru(name) -> True when the installed
+	one is ours (None: each softcam is considered third-party, so only a newer version without epoch passes)."""
 	rez = []
 	for n, s in feed.items():
-		if n in inst and P.compara_versiuni(s.get('version', ''), inst[n]) > 0 and not P.coboara_softcam_strain(
+		if n in inst and P.versiune_de_actualizat(n, s.get('version', ''), inst[n]) and not P.coboara_softcam_strain(
 				n, s.get('version', ''), inst[n], (lambda n=n: al_nostru(n)) if al_nostru is not None else None):
 			rez.append({'nume': n, 'titlu': P.nume_scurt(n) if n.startswith(P.PREFIX) else titlu_strain(n, s.get('version', '')), 'de_la': inst[n],
 				'la': s.get('version', ''), 'marime': P._int(s.get('size')), 'depends': s.get('depends', ''),
@@ -1670,7 +1822,7 @@ def planul(feed, inst, al_nostru=None):
 
 
 def pluginuri_in_conflict(feed, inst, radacina, conf, furn):
-	"""Pastreaza pluginul ales si amana numai pachetele care intra in conflict cu el."""
+	"""Keeps the chosen plugin and postpones only packages that conflict with it."""
 	instalate_plugin = {}
 	for s in P.citeste_strofe(_cale(radacina, conf.status_file)):
 		n = s.get('package', '')
@@ -1688,13 +1840,19 @@ def pluginuri_in_conflict(feed, inst, radacina, conf, furn):
 	for n, s in feed.items():
 		if not n.startswith(P.PREFIX):
 			continue
+		# Keep the installed provider, including when another plugin requires the feed version.
+		if n == P.NCAM and n in instalate_plugin and P.compara_versiuni(s.get('version', ''), inst[n]) > 0 and \
+				P.schimba_sursa_ncam(instalate_plugin[n], s, _cale(radacina, conf.info_dir),
+					P.softcam_al_nostru(n, radacina, conf)):
+			sarite[n] = [n]
+			continue
 		for alt, instalat in instalate_plugin.items():
 			if n != alt and (atinge(s.get('conflicts'), identitati(alt, instalat)) or
 					atinge(instalat.get('conflicts'), identitati(n, s))):
 				sarite.setdefault(n, []).append(alt)
 	filtrat = {n: s for n, s in feed.items() if n not in sarite}
-	# O dependinta tare nu trebuie sa aduca inapoi pachetul omis. Amanam si
-	# extensiile care au nevoie de versiunea noua; baza ramane verificata normal.
+	# A hard dependency must not bring back the omitted package. We also postpone
+	# extensions that need the new version; the base remains verified normally.
 	while sarite:
 		noi = {}
 		for n, s in filtrat.items():
@@ -1718,14 +1876,14 @@ def text_conflicte_pluginuri(rezultat):
 	if not sarite:
 		return ''
 	return _t('Păstrez pluginurile instalate. Pachete amânate din cauza conflictelor: %s.') % \
-		'; '.join('%s (%s)' % (n, ', '.join(v)) for n, v in sorted(sarite.items()))
+		'; '.join(n if v == [n] else '%s (%s)' % (n, ', '.join(v)) for n, v in sorted(sarite.items()))
 
 
 def dependinte_lipsa(plan, inst, feed, furn=None):
-	"""Dependintele planului care nu sunt nici instalate, nici in feed, sau nu au versiunea ceruta: ['nume cere ...'].
-	Un nume dat prin Provides (furn = furnizate(), ale pachetelor instalate, si Provides din feed) satisface o
-	dependinta fara versiune, iar una cu versiune numai cand Provides spune versiunea; Provides-ul instalat al unui
-	pachet din plan nu se mai socoteste (dupa instalare ramane cel din feed)."""
+	"""Plan dependencies that are neither installed, nor in the feed, or do not have the required version: ['name requires ...'].
+	A name given by Provides (prov = provided(), of installed packages, and Provides from feed) satisfies a dependency
+	without version, and one with version only when Provides states the version; the installed Provides of a package in the
+	plan is no longer counted (after installation the one from the feed remains)."""
 	disponibile = dict(inst)
 	for n, s in feed.items():
 		if n not in disponibile or P.compara_versiuni(s.get('version', ''), disponibile[n]) > 0:
@@ -1756,9 +1914,9 @@ def dependinte_lipsa(plan, inst, feed, furn=None):
 
 
 def verdict(stare, baza, plan, lipsa=(), baza_feed=None, arhitecturi=None, pachete_nfi=(), motiv_nfi='nfi'):
-	"""{'motive': [...], 'detalii': [...], 'imagine_noua': bool, 'poate_instala': bool}. baza = baza scrisa, baza_feed =
-	baza din adresele feedului (implicit aceeasi; alta numai pentru un feed unic, motiv_baza); arhitecturi: ale
-	receptorului (VAN0: imagine_noua numai cand e si pentru el, imagine_noua_pentru)"""
+	"""{'reasons': [...], 'details': [...], 'imagine_noua': bool, 'poate_instala': bool}. base = written base, baza_feed
+	= base from feed addresses (default same; different only for a unique feed, motiv_baza); architectures:
+	receiver's (VAN0: imagine_noua only when it is also for it, imagine_noua_pentru)."""
 	motive = []
 	detalii = []
 
@@ -1779,14 +1937,14 @@ def verdict(stare, baza, plan, lipsa=(), baza_feed=None, arhitecturi=None, pache
 			detalii.append(u'%s' % d)
 	for x in plan:
 		m = motiv_imagine_noua(x['nume'])
-		# 0.7.7 (DRV): driverul placii semnat in „drivere_placii” si potrivit receptorului (planul_driverelor)
+		# 0.7.7 (DRV): tuner driver signed in "drivere_placii" and suitable for the receiver (planul_driverelor).
 		if m and not (m == 'drivere' and x.get('driver_placii')):
 			adauga(m, x['nume'])
-	# DHB0412A: pe DM500HD varianta B pachetele imaginii (din squashfs) vin numai cu imaginea noua (pachete_nfi)
+	# DHB0412A: on DM500HD variant B, image packages (from squashfs) come only with the new image (pachete_nfi).
 	nfi = set(pachete_nfi or ())
 	for x in plan:
 		if x['nume'] in nfi:
-			# VSO0512A: pe Vu+ Solo B motivul 'nand-vuplus' (imaginea noua de pe stick), pe Dreambox 'nfi'
+			# VSO0512A: on Vu+ Solo B reason 'nand-vuplus' (new image from stick), on Dreambox 'nfi'
 			adauga(motiv_nfi if motiv_nfi in TEXT_MOTIV else 'nfi', x['nume'])
 	if lipsa:
 		adauga('biblioteci')
@@ -1800,9 +1958,9 @@ def verdict(stare, baza, plan, lipsa=(), baza_feed=None, arhitecturi=None, pache
 
 
 def stare_pachet_principal(radacina='/', conf=None):
-	"""Ce spune status-ul opkg despre enigma2-hdsatelit: 'instalat', starea lui cand nu e instalat de tot (de pilda
-	'install ok unpacked' dupa un opkg oprit la jumatate) sau 'lipsa'; plus marimea status-ului (octeti, -1 fara fisier).
-	Pentru jurnal si pentru paza de mai jos."""
+	"""What opkg status says about enigma2-hdsatelit: 'installed', its status when not fully installed (e.g.,
+	'install ok unpacked' after an opkg stopped halfway) or 'missing'; plus status size (bytes, -1 without file).
+	For log and for the guard below."""
 	conf = conf or P.citeste_configurarea(radacina)
 	cale = _cale(radacina, conf.status_file)
 	try:
@@ -1819,8 +1977,8 @@ def stare_pachet_principal(radacina='/', conf=None):
 
 
 def neterminate_imagine(radacina='/', conf=None):
-	"""{nume: versiune} ale pachetelor imaginii (enigma2-hdsatelit, hdsatelit-*) cerute la instalare si ramase in status
-	half-installed, unpacked sau half-configured; un pachet scos (deinstall, config-files) nu intra"""
+	"""{name: version} of image packages (enigma2-hdsatelit, hdsatelit-*) requested at installation and left in half-installed,
+	unpacked or half-configured status; a removed package (deinstall, config-files) does not enter"""
 	conf = conf or P.citeste_configurarea(radacina)
 	rez = {}
 	for s in P.citeste_strofe(_cale(radacina, conf.status_file)):
@@ -1833,9 +1991,9 @@ def neterminate_imagine(radacina='/', conf=None):
 
 
 def planul_reinstalarii(feed, neterminate):
-	"""Intrarile de plan (ca planul()) pentru pachetele imaginii ramase la jumatate, cu versiunea din feed cand e cel putin
-	cea din status; 'reinstaleaza' cand e chiar aceeasi: opkg 0.10 cu libsolv o socoteste instalata si nu face nimic
-	fara --force-reinstall (JAK pe receptorul de proba, 13.11; AJU, din cale, 15.11)"""
+	"""Plan entries (like plan()) for image packages left halfway, with version from feed when it is at least the one in
+	status; 'reinstall' when it is exactly the same: opkg 0.10 with libsolv considers it installed and does nothing
+	without --force-reinstall (JAK on test receiver, 13.11; AJU, from path, 15.11)"""
 	rez = []
 	for n, v in sorted(neterminate.items()):
 		s = feed.get(n)
@@ -1847,29 +2005,29 @@ def planul_reinstalarii(feed, neterminate):
 	return rez
 
 
-# ---------------------------------------------------------------- 0.7.8 (RPR8): „Repară imaginea”
-# Fisierele pachetelor imaginii sterse de pe disc (de pilda un plugin al imaginii sters de mana din Plugins/Extensions: nu e
-# pachet separat, vine in enigma2-hdsatelit, iar opkg il socoteste instalat si nu-l mai pune) se pun la loc prin reinstalarea
-# pachetului lor din feedul semnat, cu aceeasi versiune (--force-reinstall, pe drumul reinstalarii de mai sus). Se cauta
-# numai fisierele si legaturile din info/<pachet>.list care lipsesc: opkg 0.10 nu tine sume pentru fisierele obisnuite
-# (numai pentru conffiles, care raman ale omului). Intrarile plugin.py proprii se verifica si pentru definitia Plugins,
-# fara executie; restul fisierelor prezente nu au o verificare de continut. Nu intra: dosarele,
-# dosarele golite la pornire sau ale omului (DOSARE_FARA_REPARATIE), conffiles, legaturile de pornire din /etc/rc*.d
-# (serviciile oprite raman oprite), un .pyc cu .py langa (pachetele de proba il sterg ca sa ruleze .py-ul peticit), un
-# fisier de sub o legatura spre un stick scos (partea a doua) si fisierele care lipsesc si dupa o reinstalare a aceleiasi
-# versiuni (FISIER_REPARA: le sterge chiar pachetul; altfel s-ar reinstala la fiecare cautare). Pachetele nucleului, ale
-# driverelor si ale bibliotecilor de baza (TIPARE_IMAGINE_NOUA) si cele care au fisiere in /boot sau ale caror scripturi
-# scriu pe partitiile de pornire se sar si se spun in jurnal. Pachetele puse de om din alte surse nu sunt in feedul semnat
-# cu aceeasi versiune, deci nu se ating. Inainte de opkg, fisierele din /etc ale pachetelor reinstalate si fisierele puse
-# de o proba activa (DOSAR_PROBE/*/stare.json) se copiaza, iar dupa opkg se pun inapoi cum erau; .pyc-urile care lipseau
-# langa .py se sterg din nou. Reparatia intra in plan la „Repară imaginea” (ecranul, pagina web, operatia
-# repara-actualizarea a asistentei) si singura la orice actualizare care are deja pachete de instalat; o cautare fara
-# actualizare ramane „la zi”.
+# ---------------------------------------------------------------- 0.7.8 (RPR8): "Repair image"
+# Image package files deleted from disk (e.g., a plugin deleted manually from Plugins/Extensions: it is not a separate
+# package, it comes in enigma2-hdsatelit, and opkg considers it installed and does not reinstall it) are restored by reinstalling
+# their package from the signed feed, with the same version (--force-reinstall, via the reinstall path above). Only
+# files and links in info/<package>.list that are missing are searched: opkg 0.10 does not keep sums for regular files
+# (only for conffiles, which remain as the user set them). Custom plugin.py entries are also checked for Plugins
+# definitions, without execution; the rest of the existing files do not have a content check.
+# Excluded: folders, folders emptied at boot or user folders (DOSARE_FARA_REPARATIE), conffiles, boot links in
+# /etc/rc*.d (stopped services remain stopped), a .pyc with a .py nearby (test packages delete it to run the patched
+# .py), a file under a link to a removed stick (second part), and files that are still missing after a reinstall of the
+# same version (FISIER_REPARA: the package itself deletes them; otherwise, it would reinstall on every search). Kernel,
+# driver, and base library packages (TIPARE_IMAGINE_NOUA), and those with files in /boot or whose scripts write to boot
+# partitions are skipped and logged. Packages installed by the user from other sources are not in the signed feed with
+# the same version, so they are not touched. Before opkg, /etc files of reinstalled packages and files placed by an
+# active test (DOSAR_PROBE/*/stare.json) are backed up, and after opkg, they are restored; missing .pyc files next to
+# .py are deleted again. The repair is scheduled under "Repair image" (screen, web page, operation)
+# update-repair of the assistant) and alone at any update that already has packages to install; a search without
+# update remains "up to date".
 FISIER_REPARA = '/etc/enigma2/hds-repara-imaginea.json'
 DOSAR_OCROTITE = '/tmp/hds-repara-ocrotite'
 DOSAR_PROBE = '/usr/lib/hds-proba'
-# cat ruleaza opkg pentru o reparatie care reinstaleaza enigma2-hdsatelit cu aceeasi versiune: preinst-ul lui (PRB8, reteta
-# enigma2-hdsatelit.bb) nu mai scoate probele, fiindca nu e o versiune noua (la o actualizare adevarata le scoate, ca pana acum)
+# while opkg runs for a repair that reinstalls enigma2-hdsatelit with the same version: its preinst (PRB8, enigma2-hdsatelit.bb
+# recipe) no longer removes tests, because it is not a new version (at a real update it removes them, as until now)
 MEDIU_REPARA = 'HDS_REPARA_IMAGINEA'
 DOSARE_FARA_REPARATIE = ('/tmp/', '/var/volatile/', '/run/', '/var/run/', '/var/lock/', '/var/cache/', '/var/log/',
 	'/var/tmp/', '/media/', '/mnt/', '/home/', '/proc/', '/sys/', '/dev/', '/boot/')
@@ -1894,12 +2052,12 @@ TEXT_REPARA_NECONCLUDENTA = N_('Verificarea imaginii nu este concludentă: %s.')
 
 
 def _intrare_proprie(cale):
-	"""Numai intrarile extensiilor proprii, nici __init__.py, nici cod extern."""
+	"""Only own extension entries, neither __init__.py, nor external code."""
 	return bool(re.match(r'^/usr/lib/enigma2/python/Plugins/(Extensions|SystemPlugins)/Hds[^/]+/plugin\.py[co]?$', cale))
 
 
 def _octeti_inventar(f, cooperare):
-	"""Citirea este feliata; parse/compile/marshal raman apeluri native indivizibile."""
+	"""Reading is sliced; parse/compile/marshal remain indivisible native calls."""
 	bucati = []
 	while True:
 		cooperare()
@@ -1919,7 +2077,7 @@ def _pasi_inventar(elemente, cooperare):
 
 
 def _intrare_utila(disc, cooperare=None):
-	"""Verifica definitia Plugins fara sa importe sau sa execute extensia."""
+	"""Verify Plugins definition without importing or executing the extension."""
 	try:
 		if cooperare is not None:
 			cooperare()
@@ -1927,11 +2085,15 @@ def _intrare_utila(disc, cooperare=None):
 			import ast
 			with open(disc, 'rb') as f:
 				sursa = f.read() if cooperare is None else _octeti_inventar(f, cooperare)
+			# Internal-memory images (hds-nand-mica.py) replace the source with a short loader; the program is the .pyc
+			# next to it. Judging the loader itself reported complete extensions as missing (H8.2H Plus canary, 22.12.2026).
+			if len(sursa) < 1024 and b'open(__file__ + "c", "rb")' in sursa and b'exec(_hds_c, globals())' in sursa:
+				return _intrare_utila(disc + 'c', cooperare)
 			arbore = ast.parse(sursa, filename=disc)
 			if cooperare is not None:
 				cooperare()
 			compile(arbore, disc, 'exec')
-			# Nu acceptam o functie imbricata intr-o clasa sau in alta functie.
+			# We do not accept a nested function within a class or another function.
 			de_vazut = list(_pasi_inventar(arbore.body, cooperare))
 			while de_vazut:
 				if cooperare is not None:
@@ -1963,7 +2125,7 @@ def _intrare_utila(disc, cooperare=None):
 
 
 def text_limite_reparatie(rep):
-	"""Acelasi diagnostic pentru televizor si web, inclusiv dupa o reparatie partiala."""
+	"""Same diagnostic for TV and web, including after a partial repair."""
 	lipsa = rep.get('lipsa') or {}
 	externe = rep.get('externe') or []
 	nepuse = [c for n in (rep.get('sarite') or []) + (rep.get('fara_feed') or []) if n not in externe
@@ -1979,7 +2141,7 @@ def text_limite_reparatie(rep):
 
 
 def _sub_legatura_rupta(cale, radacina='/', cooperare=None):
-	"""True cand un dosar de deasupra caii e o legatura spre ceva ce lipseste (stickul partii a doua, scos)"""
+	"""True when a folder above the path is a link to something missing (second part stick, removed)."""
 	oprire = os.path.abspath(radacina or '/')
 	d = os.path.dirname(cale)
 	while d and d != oprire and d != os.path.dirname(d):
@@ -2011,7 +2173,7 @@ def _randuri_cu_pauze(f, cooperare):
 
 
 def _semn_inventar(cale, cooperare):
-	"""Aceeasi identitate a inventarului opkg, cu checkpoint la fiecare bloc."""
+	"""Same opkg inventory identity, with a checkpoint at every block."""
 	try:
 		cooperare()
 		with open(cale, 'rb') as f:
@@ -2040,8 +2202,8 @@ def _semn_inventar(cale, cooperare):
 
 
 def _lista_stabila_inventar(cale, cooperare):
-	# Nu modificam cache-ul sau lacatele gestionarului de pachete. Fotografia
-	# locala are aceleasi verificari de continut, generatie si trei incercari.
+	# We do not modify the package manager cache or locks. The local
+	# snapshot has the same content checks, generation, and three retries.
 	import io
 	generatie = P._generatie_strofe
 	for _ in range(3):
@@ -2087,13 +2249,13 @@ def _randuri_info(radacina, conf, nume, fel, cooperare=None):
 
 
 def fisiere_lipsa(radacina, conf, nume, ignorate=(), cooperare=None):
-	"""Fisierele si legaturile pachetului instalat `nume` (info/<nume>.list) care lipsesc de pe disc, fara cele care nu
-	intra in reparatie (vezi mai sus) si fara `ignorate`"""
+	"""Files and links of the installed package `nume` (info/<name>.list) that are missing from disk, excluding those not included
+	in the repair (see above) and excluding `ignorate`."""
 	lista = os.path.join(conf.info_dir, nume + '.list')
-	# O fotografie per apel; nicio recitire completa doar pentru a verifica existenta.
+	# One snapshot per call; no full re-read just to verify existence.
 	randuri = _randuri_info(radacina, conf, nume, 'list', cooperare)
 	if nume == 'enigma2-hdsatelit' and not randuri:
-		# Fara inventarul programului nu putem declara imaginea intreaga.
+		# Without the program inventory, we cannot declare the image complete.
 		return [lista]
 	conffiles = set()
 	for r in _randuri_info(radacina, conf, nume, 'conffiles', cooperare):
@@ -2112,8 +2274,8 @@ def fisiere_lipsa(radacina, conf, nume, ignorate=(), cooperare=None):
 		cooperare()
 	utila = _intrare_utila if cooperare is None else lambda disc: _intrare_utila(disc, cooperare)
 	legatura_rupta = _sub_legatura_rupta if cooperare is None else lambda disc, rad: _sub_legatura_rupta(disc, rad, cooperare)
-	# DHB0412A: pe DM500HD varianta B sursa .py lipseste dinadins (numai .pyc, ca sistemul sa incapa in memoria interna);
-	# .pyc-ul alaturat e programul, iar o reinstalare din feed ar umple stratul scriibil
+	# DHB0412A: on DM500HD variant B, the .py source is intentionally missing (only .pyc, so the system fits in internal memory); the
+	# adjacent .pyc is the program, and a reinstall from the feed would fill the writable layer.
 	fara_py = este_nand_mica(radacina)
 	rez = []
 	vazute = set()
@@ -2136,6 +2298,11 @@ def fisiere_lipsa(radacina, conf, nume, ignorate=(), cooperare=None):
 			continue
 		if cale.startswith(DOSARE_FARA_REPARATIE) or _RC_PORNIRE.match(cale) or '/__pycache__/' in cale:
 			continue
+		# Optional translation sources removed by disk cleanup do not require a package reinstall.
+		if cale.endswith('.po') and re.fullmatch(
+				r'/usr/lib/enigma2/python/Plugins/(?:Extensions|SystemPlugins)/[^/]+/locale/'
+				r'(?!en)[a-z]{2}(?:[_-][A-Za-z]{2})?(?:/LC_MESSAGES/[^/]+)?\.po', cale):
+			continue
 		disc = _cale(radacina, cale)
 		if proprie and cale.endswith(('.pyc', '.pyo')) and os.path.exists(disc[:-1]):
 			if not utila(disc[:-1]) and cale[:-1] not in vazute:
@@ -2143,7 +2310,7 @@ def fisiere_lipsa(radacina, conf, nume, ignorate=(), cooperare=None):
 				vazute.add(cale[:-1])
 			continue
 		if os.path.lexists(disc):
-			# Sursa prezenta are intaietate. Un pyc vechi nu salveaza o sursa golita.
+			# Existing source takes precedence. An old .pyc does not save an emptied source.
 			if proprie and (cale.endswith('.py') or not os.path.exists(disc[:-1])) and not utila(disc) and cale not in vazute:
 				rez.append(cale)
 				vazute.add(cale)
@@ -2176,8 +2343,8 @@ def fisiere_lipsa(radacina, conf, nume, ignorate=(), cooperare=None):
 
 
 def pachet_de_pornire(radacina, conf, nume):
-	"""True cand pachetul tine de pornirea receptorului (nucleul, bootloaderul, sigla, partitiile), are fisiere in /boot
-	sau un script al lui scrie pe partitiile de pornire: reparatia nu-l reinstaleaza"""
+	"""True when the package relates to receiver boot (kernel, bootloader, logo, partitions), has files in /boot, or
+	one of its scripts writes to boot partitions: repair does not reinstall it."""
 	if _NUME_PORNIRE.match(nume) or motiv_imagine_noua(nume) == 'nucleu':
 		return True
 	for r in _randuri_info(radacina, conf, nume, 'list'):
@@ -2190,7 +2357,7 @@ def pachet_de_pornire(radacina, conf, nume):
 
 
 def citeste_reparatia(radacina='/'):
-	"""FISIER_REPARA: {'ignorate': {nume: {'versiune', 'cai'}}, 'ultima': {'cand', 'puse', 'nepuse'}}"""
+	"""FISIER_REPARA: {'ignored': {name: {'version', 'paths'}}, 'last': {'when', 'put', 'not_put'}}"""
 	try:
 		with open(_cale(radacina, FISIER_REPARA), 'r', encoding='utf-8') as f:
 			d = json.load(f)
@@ -2215,17 +2382,17 @@ def scrie_reparatia(d, radacina='/'):
 
 
 def reparatia(radacina, conf, feed, inst, stare, in_plan=(), toate=False, ignorate=None):
-	"""Pachetele instalate cu fisiere lipsa (fisiere_lipsa) -> {'plan': intrarile de reinstalare (ca planul_reinstalarii,
-	'reinstaleaza'), 'actualizare': [nume] (sunt deja in planul actualizarii, cu alta versiune: numai ea le pune la loc),
-	'lipsa': {nume: [cai]}, 'sarite': [nume] (pornirea, nucleul, driverele, bibliotecile de baza), 'fara_feed': [nume]
-	(feedul semnat nu le are cu aceeasi versiune)}. Se cauta in pachetele pe care feedul semnat le are cu versiunea
-	instalata (si in stare.json, cu arhitectura lor) si in cele din `in_plan`; toate=True (Repară imaginea): in toate
-	pachetele instalate, ca sa se spuna si ce nu se poate pune la loc."""
+	"""Installed packages with missing files (fisiere_lipsa) -> {'plan': reinstallation entries (like planul_reinstalarii,
+	'reinstall'), 'update': [name] (already in the update plan, with another version: only it restores them), 'missing':
+	{name: [paths]}, 'skipped': [name] (boot, kernel, drivers, base libraries), 'fara_feed': [name] (signed feed
+	does not have them with the same version)}. It searches in packages that the signed feed has with the installed
+	version (and in stare.json, with their architecture) and in those from `in_plan`; all=True (Repair image):
+	in all installed packages, to report what cannot be restored."""
 	if ignorate is None:
 		ignorate = citeste_reparatia(radacina)['ignorate']
 	rez = {'plan': [], 'actualizare': [], 'lipsa': {}, 'sarite': [], 'fara_feed': [], 'externe': [], 'resturi': {}}
 	if toate and getattr(conf, 'status_file', None):
-		# .list nu este dovada instalarii. Resturile se raporteaza, fara reinstalare implicita.
+		# .list is not proof of installation. Remnants are reported, without implicit reinstall.
 		try:
 			stari = {s.get('package'): s.get('status', '') for s in P.citeste_strofe(_cale(radacina, conf.status_file))}
 			for f in os.listdir(_cale(radacina, conf.info_dir)):
@@ -2264,8 +2431,8 @@ def reparatia(radacina, conf, feed, inst, stare, in_plan=(), toate=False, ignora
 
 
 def nume_din_cai(cai, cu_fisierul=()):
-	"""Ce vede omul din fisierele puse la loc: numele pluginului (Plugins/<fel>/<Nume>/...) sau numele fisierului, fara
-	dubluri, cel mult MAX_NUME_REPARATIE si „(+N)” pentru rest; pentru pluginurile din `cu_fisierul`, numele fisierului"""
+	"""What the user sees from the restored files: plugin name (Plugins/<type>/<Name>/...) or filename, without
+	duplicates, at most MAX_NUME_REPARATIE and "(+N)" for the rest; for plugins from `cu_fisierul`, the filename."""
 	nume = []
 	for c in cai:
 		m = _PLUGIN_DIN_CALE.search(c)
@@ -2279,21 +2446,21 @@ def nume_din_cai(cai, cu_fisierul=()):
 
 
 def text_reparatie(puse, nepuse=()):
-	"""„Am pus la loc: PicturePlayer, MediaScanner.” (si ce nu s-a putut), tradus; '' cand nu e nimic"""
+	""""Replaced: PicturePlayer, MediaScanner." (and what could not be), translated; '' when nothing."""
 	texte = []
 	if puse:
 		texte.append(_t(TEXT_REPARA_PUSE) % nume_din_cai(puse))
 	if nepuse:
-		# un plugin pus la loc numai in parte: ce lipseste inca se spune pe fisiere
+		# a plugin replaced only in part: what is still missing is reported by file.
 		pluginuri = set(m.group(1) for m in (_PLUGIN_DIN_CALE.search(c) for c in puse) if m)
 		texte.append(_t(TEXT_REPARA_NEPUSE) % nume_din_cai(nepuse, pluginuri))
 	return ' '.join(texte)
 
 
 def copiaza_ocrotite(radacina, conf, pachete, dosar=None):
-	"""Inainte de reinstalarea pachetelor `pachete`: copiile fisierelor lor din /etc si ale fisierelor lor puse de o proba
-	activa -> {'copii': [(cale, copie)], 'pyc': [.pyc care lipseau langa .py], 'probe': [(stare.json, textul lui,
-	[(tinta, nou_sha256)])] ale probelor active}"""
+	"""Before reinstallation of `pachete` packages: copies of their files in /etc and their files placed by an active
+	probe -> {'copies': [(path, copy)], 'pyc': [.pyc missing next to .py], 'probes': [(stare.json, its text,
+	[(target, nou_sha256)])] of active probes}."""
 	dosar = dosar or _cale(radacina, DOSAR_OCROTITE)
 	shutil.rmtree(dosar, ignore_errors=True)
 	ale_probelor = set()
@@ -2355,8 +2522,8 @@ def _la_fel(a, b):
 
 
 def pune_inapoi_ocrotite(ocrotite, radacina='/'):
-	"""Dupa opkg: fisierele copiate de copiaza_ocrotite inapoi, cand opkg le-a schimbat; .pyc-urile care lipseau sterse
-	din nou -> cate fisiere s-au pus inapoi"""
+	"""After opkg: files copied by copiaza_ocrotite put back, when opkg changed them; missing .pyc files deleted
+	again -> how many files were restored."""
 	puse = 0
 	for disc, copie in (ocrotite or {}).get('copii') or []:
 		if _la_fel(disc, copie):
@@ -2371,9 +2538,9 @@ def pune_inapoi_ocrotite(ocrotite, radacina='/'):
 			os.unlink(pyc)
 		except OSError:
 			pass
-	# paza unei probe inca pornite (pachetele de proba din unelte/proba_receptor, paza.py) vede, cat ruleaza opkg, toate
-	# fisierele ei schimbate si isi trece starea pe "restaurat / inlocuit-de-alta-versiune", fara sa atinga fisierele;
-	# cand ele sunt iar ale probei (puse inapoi mai sus), starea de dinainte se scrie la loc
+	# The guard of a still-running probe (test packages in tools/proba_receptor, paza.py) monitors, while opkg runs, all
+	# its changed files and sets its status to "restored / replaced-by-other-version", without touching the files;
+	# when they are again the probe's (restored above), the previous status is written back.
 	for st, text, tinte in (ocrotite or {}).get('probe') or []:
 		try:
 			with open(st, 'r', encoding='utf-8') as f:
@@ -2403,10 +2570,10 @@ def _sha256_simplu(cale):
 
 
 def verifica_reparatia(radacina, conf, lipsa_inainte, inst):
-	"""Dupa reinstalare: ce s-a pus la loc si ce lipseste inca, din pachetele reparate (lipsa_inainte = {nume: [cai]},
-	cel mult MAX_CAI_REPARATIE pe pachet); tot ce lipseste inca dupa reinstalarea aceleiasi versiuni intra in FISIER_REPARA
-	(nu se mai reinstaleaza pentru el), iar rezultatul in 'ultima' (pagina web il arata si dupa repornirea interfetei)
-	-> (puse, nepuse)"""
+	"""After reinstallation: what was restored and what is still missing, from repaired packages (lipsa_inainte = {name: [paths]},
+	at most MAX_CAI_REPARATIE per package); everything still missing after reinstallation of the same version goes into FISIER_REPARA
+	(it is no longer reinstalled for it), and the result in 'last' (web page shows it even after interface restart) -> (restored,
+	not_restored)."""
 	d = citeste_reparatia(radacina)
 	puse, nepuse = [], []
 	for n, inainte in sorted((lipsa_inainte or {}).items()):
@@ -2417,7 +2584,7 @@ def verifica_reparatia(radacina, conf, lipsa_inainte, inst):
 		puse.extend(c for c in inainte if c not in multime)
 		nepuse.extend(c for c in acum if c not in stiute or _intrare_proprie(c))
 		if acum and inst.get(n):
-			# O intrare proprie obligatorie nu devine sanatoasa prin memorarea unui esec.
+			# A mandatory own entry does not become healthy by memorizing a failure.
 			d['ignorate'][n] = {'versiune': inst[n], 'cai': sorted(c for c in multime if not _intrare_proprie(c))}
 		else:
 			d['ignorate'].pop(n, None)
@@ -2427,15 +2594,15 @@ def verifica_reparatia(radacina, conf, lipsa_inainte, inst):
 
 
 def rezultat_din_liste(radacina, surse, stare, conf=None, repara=False):
-	"""Planul si verdictul cautarii din listele surselor feedului descarcate de `opkg update` (verificate inainte fata
-	de stare.json semnat), fata de pachetele instalate si de numele date prin Provides. Fara enigma2-hdsatelit instalat
-	in status (un status stricat de o repornire dura chiar dupa opkg, o instalare oprita la jumatate) planul ar iesi gol
-	si cautarea ar spune "la zi" pe versiunea veche (09.11.2026, darog69, Ustym): atunci cautarea e o eroare cu motivul
-	spus, nu "la zi". Din 0.7.5 (JAK): pachetele imaginii ramase la jumatate in status (si enigma2-hdsatelit) intra in
-	plan ca reinstalare, cand feedul semnat le are; eroarea ramane numai cand status-ul nu are pachetul principal sau
-	feedul nu-l poate pune la loc. Din 0.7.8 (RPR8): pachetele cu fisiere sterse (reparatia) intra in plan ca reinstalare
-	cand repara=True (Repară imaginea) sau cand planul are deja o actualizare de instalat; cu repara=True si o actualizare
-	care nu se poate instala din meniu, planul are numai reparatia (aceleasi versiuni, deja instalate)."""
+	"""Plan and verdict of the search from feed source lists downloaded by `opkg update` (verified beforehand against signed
+	stare.json), against installed packages and names given by Provides. Without enigma2-hdsatelit installed in status (a
+	status broken by a hard reboot right after opkg, an installation stopped halfway), the plan would come out empty and the
+	search would say "up to date" on the old version (09.11.2026, darog69, Ustym): then the search is an error with the
+	stated reason, not "up to date". From 0.7.5 (JAK): image packages left halfway in status (and enigma2-hdsatelit) enter
+	the plan as reinstall, when the signed feed has them; the error remains only when the status lacks the main package
+	or the feed cannot put it back. From 0.7.8 (RPR8): packages with deleted files (repair) enter the plan as reinstall
+	when repair=True (Repair image) or when the plan already has an update to install; with repair=True and an update that
+	cannot be installed from the menu, the plan has only the repair (same versions, already installed)."""
 	conf = conf or P.citeste_configurarea(radacina)
 	principal, marime = stare_pachet_principal(radacina, conf)
 	feed = pachete_din_feed(radacina, surse, conf)
@@ -2446,12 +2613,12 @@ def rezultat_din_liste(radacina, surse, stare, conf=None, repara=False):
 	furn = furnizate(radacina, conf)
 	feed, conflicte = pluginuri_in_conflict(feed, inst, radacina, conf, furn)
 	reinstalare = [p for p in reinstalare if p['nume'] not in conflicte]
-	# 0.7.7 (DRV): driverul placii nu e in liste (codul vechi nu trebuie sa-l vada), ci in stare.json semnat
+	# 0.7.7 (DRV): board driver is not in lists (old code must not see it), but in signed stare.json.
 	plan = planul(feed, inst, lambda n: P.softcam_al_nostru(n, radacina, conf)) + reinstalare
 	in_plan = set(x['nume'] for x in plan)
 	plan += [x for x in planul_driverelor(stare, inst, conf.arhitecturi, radacina) if x['nume'] not in in_plan]
-	# RPA0612A (AS572): o versiune noua a unui pachet tinut (opkg flag hold) nu intra in plan, ca la opkg upgrade; fara
-	# altceva cautarea spune "la zi". Reinstalarea aceleiasi versiuni (pachet ramas la jumatate) ramane.
+	# RPA0612A (AS572): a new version of a held package (opkg hold flag) does not enter the plan, like in opkg upgrade; without
+	# anything else, the search says "up to date". Reinstalling the same version (package left halfway) remains.
 	tinute = pachete_tinute(radacina, conf)
 	sarite_tinute = sorted(x['nume'] for x in plan if x['nume'] in tinute and x['nume'] not in
 		set(r['nume'] for r in reinstalare))
@@ -2460,10 +2627,10 @@ def rezultat_din_liste(radacina, surse, stare, conf=None, repara=False):
 		plan = [x for x in plan if x['nume'] not in sarite_tinute]
 	plan = sorted(plan, key=lambda x: x['nume'])
 	if repara:
-		# Nici actualizarea gasita in timpul reparatiei nu poate scrie pe pornire.
+		# Even an update found during repair cannot write to boot.
 		plan = [p for p in plan if not pachet_de_pornire(radacina, conf, p['nume'])]
 	img = imaginea(radacina, conf)
-	# 0.7.9 (UNF9): baza din adresele surselor (a feedului unic, dupa trecere), pentru verdict
+	# 0.7.9 (UNF9): base from source addresses (of the unique feed, after transition), for verdict.
 	bf = surse[0][3] if surse else None
 	rez = rezultat_cautare(stare, img, plan, dependinte_lipsa(plan, inst, feed, furn), baza_feed=bf)
 	if reinstalare:
@@ -2478,12 +2645,12 @@ def rezultat_din_liste(radacina, surse, stare, conf=None, repara=False):
 		print('[HdsActualizari] reparatia: %s' % e)
 		rep = {'plan': [], 'actualizare': [], 'lipsa': {}, 'sarite': [], 'fara_feed': [], 'eroare': curata(e)}
 	actualizare = rez['stare'] == DISPONIBILA and rez['poate_instala']
-	# "tot": actualizarea si reparatia in aceeasi instalare (pasul automat la orice actualizare; la Repară imaginea numai
-	# cand un pachet cu fisiere lipsa are in feed alta versiune, deci numai actualizarea il pune la loc); "reparatia":
-	# numai reinstalarile cu aceeasi versiune (Repară imaginea nu aduce alte pachete noi, de pilda o biblioteca tinuta
-	# de om la alta versiune)
-	# repara='tot' (operatia repara-actualizarea a asistentei) si o actualizare ramasa la jumatate (reinstalare): planul
-	# intreg, ca inainte de RPR8, plus reparatia
+	# "all": update and repair in the same installation (automatic step for any update; for Repair image only when a
+	# package with missing files has a different version in the feed, so only the update puts it back); "repair":
+	# only reinstalls with the same version (Repair image does not bring other new packages, e.g., a library held
+	# by the user at a different
+	# version) repair='all' (repair-update assistant operation) and an update left halfway (reinstall): full
+	# plan, as before RPR8, plus repair.
 	tot = repara == 'tot' or bool(rez.get('reinstalare'))
 	if repara:
 		mod = 'tot' if actualizare and (tot or rep['actualizare']) else ('reparatia' if rep['plan'] else None)
@@ -2496,14 +2663,14 @@ def rezultat_din_liste(radacina, surse, stare, conf=None, repara=False):
 		plan_tot = sorted(plan + rep['plan'], key=lambda x: x['nume'])
 		nou = rezultat_cautare(stare, img, plan_tot, dependinte_lipsa(plan_tot, inst, feed, furn), baza_feed=bf)
 		if rep['plan'] and not (nou['stare'] == DISPONIBILA and nou['poate_instala']):
-			# reparatia nu are voie sa opreasca o actualizare care se putea instala: ramane actualizarea singura
+			# repair is not allowed to stop an update that could be installed: the update remains alone.
 			print('[HdsActualizari] reparatia nu intra in actualizare: %s' % ', '.join(x['nume'] for x in rep['plan']))
 			nou = rez
 			rep['fara_feed'] = rep['fara_feed'] + [x['nume'] for x in rep['plan']]
 			rep['plan'] = []
 	elif mod == 'reparatia':
-		# numai reparatia: aceleasi versiuni, deja instalate, deci verdictul actualizarii (imagine noua, alta baza) nu o
-		# opreste; pachetele nucleului si ale pornirii nu sunt in ea
+		# repair only: same versions, already installed, so the update verdict (new image, different base) does
+		# not stop it; kernel and boot packages are not in it.
 		nou = rezultat_cautare(stare, img, rep['plan'], (), baza_feed=bf)
 		nou.update(stare=DISPONIBILA, motive=[], texte_motive=[], detalii=[], repornire_receptor=False,
 			poate_instala=not nou['nepotrivite'])
@@ -2518,7 +2685,7 @@ def rezultat_din_liste(radacina, surse, stare, conf=None, repara=False):
 			'lipsa': dict((n, c[:MAX_CAI_REPARATIE]) for n, c in rep['lipsa'].items()),
 			'numar': sum(len(c) for c in rep['lipsa'].values()), 'sarite': rep['sarite'], 'fara_feed': rep['fara_feed'],
 			'eroare': rep.get('eroare', ''), 'externe': rep.get('externe', []), 'resturi': rep.get('resturi', {})}
-	# Snapshot calculat în fundal. Nu recitim status-ul opkg pe firul interfeței pentru anunț.
+	# Snapshot calculated in the background. We do not re-read opkg status on the interface thread for notification.
 	rez['_anunt_important_date'] = date_anunt_important(stare, img, bf)
 	if conflicte:
 		rez['conflicte_pluginuri'] = conflicte
@@ -2526,11 +2693,11 @@ def rezultat_din_liste(radacina, surse, stare, conf=None, repara=False):
 
 
 def pachet_din_stare(stare, nume, arhitectura=None):
-	"""Intrarea pachetului `nume` din stare.json ("pachete"). Feedul unei baze e comun mai multor masini (V10, SF8008 si
-	MINI), deci acelasi nume poate fi acolo pe doua arhitecturi: se ia numai intrarea arhitecturii date (a strofei din
-	listele receptorului); fara arhitectura, numai cand numele e o singura data. O intrare fara camp "arhitectura"
-	(forma veche) se ia numai cand e singura cu numele acela; una cu alta arhitectura, niciodata. None cand nu e sau nu
-	se poate alege."""
+	"""Package entry `nume` from stare.json ("packages"). A base feed is shared by multiple machines (V10, SF8008 and MINI), so
+	the same name can be there on two architectures: only the entry for the given architecture (of the stanza in the receiver
+	lists) is taken; without architecture, only when the name appears once. An entry without an "architecture" field (old
+	format) is taken only when it is the only one with that name; one with another architecture, never. None when it is missing or
+	cannot be chosen."""
 	gasite = [p for p in (stare or {}).get('pachete') or [] if isinstance(p, dict) and p.get('nume') == nume]
 	if arhitectura:
 		ale_ei = [p for p in gasite if p.get('arhitectura') == arhitectura]
@@ -2541,14 +2708,20 @@ def pachet_din_stare(stare, nume, arhitectura=None):
 
 
 def rezultat_cautare(stare, img, plan, lipsa, cand=None, baza_feed=None):
-	"""Rezultatul unei cautari reusite, cum il arata ecranul si pagina web"""
+	"""Result of a successful search, as shown on the screen and web page."""
 	v = verdict(stare, img['baza'], plan, lipsa, baza_feed, img.get('arhitecturi'), img.get('pachete_nfi'),
 		img.get('motiv_nfi', 'nfi'))
-	# ZGO9 (0.8.0): versiunea pentru arhitectura receptorului; un model lasat pe dinafara nu vede numarul si noutatile
-	# versiunii celorlalte
+	# ZGO9 (0.8.0): version for the receiver architecture; a model left out does not see the number and news of
+	# the others' version.
 	v_rec = versiunea_receptorului(stare, img.get('arhitecturi'))
 	pe_dinafara = P.compara_versiuni(v_rec, versiunea_starii(stare)) < 0
-	if v['imagine_noua']:
+	istoric = versiuni_stare(stare)
+	instalata = img.get('versiune')
+	# An exhausted bridge feed cannot deliver updates for the next base.
+	# Preserve package upgrades and explicit reasons for a clean install.
+	# PUB2112A: a receiver that left the bridge for the feed of the new line gets its updates there: up to date is up to date.
+	punte = not plan and not v['imagine_noua'] and _pe_punte(img) and linia(baza_feed or img['baza']) == linia(img['baza'])
+	if v['imagine_noua'] or punte:
 		cod = IMAGINE_NOUA
 	elif plan:
 		cod = DISPONIBILA
@@ -2558,21 +2731,21 @@ def rezultat_cautare(stare, img, plan, lipsa, cand=None, baza_feed=None):
 		'de_la_scurt': versiune_scurta(x['de_la']), 'la_scurt': versiune_scurta(x['la']),
 		'arhitectura': x.get('arhitectura') or '', 'reinstaleaza': bool(x.get('reinstaleaza')),
 		'driver_placii': bool(x.get('driver_placii'))} for x in plan]
-	# planul trebuie sa fie chiar actualizarea din stare.json (numele, arhitectura si versiunea): altfel listele si
-	# stare.json vin din publicari diferite; driverul placii, din „drivere_placii” (0.7.7, DRV)
+	# The plan must be the actual update from stare.json (name, architecture, and version): otherwise lists and
+	# stare.json come from different publications; tuner driver, from "drivere_placii" (0.7.7, DRV).
 	nepotrivite = [x['nume'] for x in plan
 		if ((driver_din_stare(stare, x['nume'], x.get('arhitectura')) if x.get('driver_placii') else
 			pachet_din_stare(stare, x['nume'], x.get('arhitectura'))) or {}).get('versiune') != x['la']]
 	r = {
 		'stare': cod,
+		'punte': punte,
 		'server': {'baza': stare.get('baza'), 'actualizare': stare.get('actualizare'),
 			'versiune': v_rec,
 			'data': '' if pe_dinafara else stare.get('data') or '', 'ce_e_nou': [] if pe_dinafara else list(stare.get('ce_e_nou') or []),
 			'ce_e_nou_limba': stare.get('ce_e_nou_limba') or 'ro',
-			'ce_e_nou_traduse': {} if pe_dinafara else stare.get('ce_e_nou_traduse') or {},
-			# alese acum, fata de versiunea instalata la cautare: dupa instalare ea e deja cea noua, iar "Ce e nou"
-			# trebuie sa ramana cel vazut inainte
-			'versiuni': versiuni_noi(stare, img.get('versiune'), v_rec),
+			'ce_e_nou_traduse': {} if pe_dinafara else _traduceri_rezerva(stare, istoric, instalata),
+			# Keep the versions selected before installation for subsequent redraws.
+			'versiuni': _versiuni_dupa(istoric, instalata, v_rec) if istoric is not None else None,
 			'imagine_recomandata': stare.get('imagine_recomandata') or ''},
 		'pachete': pachete,
 		'marime': sum(x['marime'] for x in plan),
@@ -2582,16 +2755,21 @@ def rezultat_cautare(stare, img, plan, lipsa, cand=None, baza_feed=None):
 		'poate_instala': v['poate_instala'] and not nepotrivite,
 		'nepotrivite': nepotrivite,
 		'cautat_la': int(cand or time.time()),
-		# 0.7.7 (DRV): planul schimba driverul placii, deci la sfarsit se reporneste receptorul, nu numai interfata
 		'repornire_receptor': any(x.get('driver_placii') for x in plan),
 	}
+	if plan and v_rec == img.get('versiune'):
+		_completeaza_noutati_locale(r['server'])
+	# A regular library update must not use the board driver download path.
+	if any(_schimba_biblioteca_audio(x) for x in plan):
+		r['repornire_receptor'] = True
+		r['nota_dolby'] = _t(TEXT_DOLBY_REPORNIRE)
 	return r
 
 
-# ---------------------------------------------------------------- semnatura: listele si pachetele
+# ---------------------------------------------------------------- signature: lists and packages
 
 def _sha256_fisier(cale):
-	"""(sha256, marime) ale unui fisier; o lista tinuta comprimata de opkg (.gz) se socoteste dezarhivata"""
+	"""(sha256, size) of a file; a list kept compressed by opkg (.gz) is counted decompressed."""
 	h = hashlib.sha256()
 	n = 0
 	if cale.endswith('.gz'):
@@ -2610,7 +2788,7 @@ def _sha256_fisier(cale):
 
 
 def _lista(dosar, nume):
-	"""calea listei descarcate a unei surse (si .gz, cand opkg are compress_list_files), None cand lipseste"""
+	"""path of the downloaded list of a source (and .gz, when opkg has compress_list_files), None when missing."""
 	for cale in (os.path.join(dosar, nume), os.path.join(dosar, nume + '.gz')):
 		if os.path.isfile(cale):
 			return cale
@@ -2618,9 +2796,9 @@ def _lista(dosar, nume):
 
 
 def verifica_listele(radacina, surse, stare, conf=None):
-	"""Listele surselor feedului descarcate de `opkg update` (Packages, octet cu octet) fata de "indexuri" din stare.json
-	semnat: lista greselilor (goala = bune). Un stare.json fara indexuri sau o sursa fara lista ori fara index semnat e o
-	greseala: nimic nesemnat nu ajunge in plan."""
+	"""Feed source lists downloaded by `opkg update` (Packages, byte by byte) against "indexes" from signed stare.json:
+	list of errors (empty = good). A stare.json without indexes or a source without a list or signed index is an
+	error: nothing unsigned enters the plan."""
 	conf = conf or P.citeste_configurarea(radacina)
 	dosar = _cale(radacina, conf.lists_dir)
 	indexuri = stare.get('indexuri') if isinstance(stare, dict) else None
@@ -2643,7 +2821,7 @@ def verifica_listele(radacina, surse, stare, conf=None):
 
 
 def sterge_listele(radacina, surse, conf=None):
-	"""Sterge listele descarcate ale surselor date (si .gz): pachetele lor nu se mai vad in opkg"""
+	"""Delete downloaded lists of given sources (and .gz): their packages are no longer seen in opkg."""
 	conf = conf or P.citeste_configurarea(radacina)
 	dosar = _cale(radacina, conf.lists_dir)
 	for nume, _a, _arh, _b in surse:
@@ -2655,7 +2833,7 @@ def sterge_listele(radacina, surse, conf=None):
 
 
 def _amprente_tinute(radacina):
-	"""amprentele din ultima stare.json semnata tinuta minte ({canal, baza, indexuri}), {} cand lipsesc"""
+	"""fingerprints from the last signed stare.json remembered ({channel, base, indexes}), {} when missing."""
 	try:
 		with open(_cale(radacina, INDEXURI_SEMNATE), 'r', encoding='utf-8') as f:
 			tinute = json.load(f)
@@ -2665,10 +2843,10 @@ def _amprente_tinute(radacina):
 
 
 def pastreaza_listele(radacina='/', conf=None):
-	"""Chiar inainte de opkg update: copia listelor descarcate ale surselor feedului HD Satelit (asa cum le tine opkg, si
-	.gz), in DOSAR_LISTE_VECHI, ca o republicare prinsa la jumatatea descarcarii sa nu lase Extensii fara pachetele
-	noastre. O copie se pune la loc numai daca e chiar cea dintr-un stare.json semnat (pune_la_loc_sau_sterge); o sursa
-	fara lista acum isi pastreaza copia de dinainte. Intoarce numele copiate."""
+	"""Just before opkg update: copy of the downloaded lists of the HD Satelit feed sources (as opkg keeps them, and
+	.gz), in DOSAR_LISTE_VECHI, so a republication caught mid-download does not leave Extensions without our
+	packages. A copy is restored only if it is indeed the one from a signed stare.json (pune_la_loc_sau_sterge); a source
+	without a list now keeps its previous copy. Returns the copied names."""
 	try:
 		conf = conf or P.citeste_configurarea(radacina)
 		dosar = _cale(radacina, conf.lists_dir)
@@ -2688,7 +2866,7 @@ def pastreaza_listele(radacina='/', conf=None):
 			copie = os.path.join(tinta, os.path.basename(cale))
 			shutil.copyfile(cale, copie + '.nou')
 			os.replace(copie + '.nou', copie)
-			# o singura copie pe sursa: cea simpla sau cea .gz, dupa cum o tine opkg acum
+			# one copy per source: the simple one or the .gz one, as opkg keeps it now.
 			alta = copie[:-3] if copie.endswith('.gz') else copie + '.gz'
 			if os.path.isfile(alta):
 				os.remove(alta)
@@ -2699,9 +2877,9 @@ def pastreaza_listele(radacina='/', conf=None):
 
 
 def _pune_copia_la_loc(radacina, dosar, nume, arh, stari):
-	"""Copia veche a listei `nume` (pastreaza_listele) in locul celei descarcate, numai daca sha256 si marimea ei sunt
-	indexul `arh` dintr-una din `stari` (stare.json semnate sau amprentele tinute minte, fiecare {'indexuri': ...}).
-	True cand a pus-o."""
+	"""Old copy of list `nume` (pastreaza_listele) in place of the downloaded one, only if sha256 and its size are the
+	`arh` index from one of the `stari` (signed stare.json or remembered fingerprints, each {'indexes': ...}). True when
+	it restored it."""
 	copie = _lista(_cale(radacina, DOSAR_LISTE_VECHI), nume)
 	if copie is None:
 		return False
@@ -2732,8 +2910,8 @@ def _pune_copia_la_loc(radacina, dosar, nume, arh, stari):
 
 
 def pune_la_loc_sau_sterge(radacina, surse, stari, conf=None):
-	"""Listele nepotrivite ale `surse` ([(nume, adresa, arh, baza)]): copia veche semnata se pune la loc
-	(_pune_copia_la_loc, cu `stari`), altfel lista se sterge (sterge_listele). Intoarce (sterse, puse_la_loc)."""
+	"""Mismatched lists of `surse` ([(name, address, arch, base)]): the old signed copy is restored
+	(_restore_copy, with `stari`), otherwise the list is deleted (sterge_listele). Returns (deleted, puse_la_loc)."""
 	conf = conf or P.citeste_configurarea(radacina)
 	dosar = _cale(radacina, conf.lists_dir)
 	stari = [s for s in stari if isinstance(s, dict)]
@@ -2748,7 +2926,7 @@ def pune_la_loc_sau_sterge(radacina, surse, stari, conf=None):
 
 
 def tine_minte_indexurile(radacina, canal, baza, stare):
-	"""Indexurile din stare.json semnat (canalul, baza, sha256 si marimea fiecarei liste), pentru pazeste_listele"""
+	"""Indexes from signed stare.json (channel, base, sha256 and size of each list), for pazeste_listele."""
 	indexuri = stare.get('indexuri') if isinstance(stare, dict) else None
 	if canal not in ('proba', 'public') or not _BAZA.match(u'%s' % baza) or not isinstance(indexuri, dict) or \
 			stare.get('baza') != baza or (stare.get('canal') and stare.get('canal') != canal):
@@ -2762,8 +2940,11 @@ def tine_minte_indexurile(radacina, canal, baza, stare):
 		noi = {'canal': canal, 'baza': baza, 'actualizare': stare.get('actualizare'), 'indexuri': indexuri,
 			'unic': stare.get(CHEIE_UNIC) is True, 'imagine_minima': stare.get('imagine_minima'),
 			'intoarce_baze': intoarce_baze(stare)}
-		# Paza poate citi si celalalt canal sau alta baza. Numai starea publica a
-		# feedului unic insusi poate revoca confirmarea deja pastrata pentru el.
+		# Keep the signed per-ABI file digests alongside the index fingerprints.
+		if isinstance(stare.get('libasound_md5'), dict):
+			noi['libasound_md5'] = stare['libasound_md5']
+		# The guard can read the other channel or another base. Only the public state
+		# of the unique feed itself can revoke the confirmation already kept for it.
 		if canal == 'public' and stare.get('baza') == baza and (not stare.get('canal') or stare.get('canal') == canal) and \
 				(noi['unic'] or not public or public.get('baza') == baza):
 			public = dict(noi)
@@ -2781,9 +2962,9 @@ def tine_minte_indexurile(radacina, canal, baza, stare):
 
 
 def _stare_pentru_paza(radacina, canal, baza, deschide=None):
-	"""stare.json semnat al canalului si bazei, cerut acum pentru pazeste_listele (None cand nu se poate: fara cheia
-	canalului de proba, fara raspuns, nesemnat, alt canal). Timp scurt: paza ruleaza pe firul interfetei, la sfarsitul
-	lui opkg update, cand serverul tocmai a raspuns."""
+	"""Signed stare.json of the channel and base, requested now for pazeste_listele (None when impossible: no test channel
+	key, no response, unsigned, different channel). Short time: the guard runs on the interface thread, at the end of
+	opkg update, when the server has just responded."""
 	if canal not in ('proba', 'public'):
 		return None
 	credentiale = citeste_netrc(radacina) if canal == 'proba' else None
@@ -2798,21 +2979,21 @@ def _stare_pentru_paza(radacina, canal, baza, deschide=None):
 
 
 def pazeste_listele(radacina='/', deschide=None):
-	"""Dupa un `opkg update` pornit din alta parte (Extensii): listele surselor feedului HD Satelit care nu sunt chiar
-	cele din ultima stare.json semnata (tinute minte de tine_minte_indexurile la cautare si la verificarea zilnica) se
-	sterg, ca un pachet pus pe server de altcineva sa nu se vada si sa nu se instaleze de acolo. Intoarce numele
-	surselor sterse.
+	"""After an `opkg update` started elsewhere (Extensions): HD feed source lists Satelit that are not exactly those from
+	the last signed stare.json (remembered by tine_minte_indexurile during search and daily check) are deleted, so that a
+	package put on the server by someone else is not seen and not installed from there. Returns the names of the
+	deleted sources.
 
-	0.7.4: inainte de stergere, stare.json semnat al canalului si bazei se cere o data (Wlad, Amiko V10, 11.11.2026:
-	dupa punerea la loc a copiei setarilor si schimbarea bazei feedului 0.7.1 -> 0.7.0, amprentele tinute minte erau
-	ale altei baze si fiecare opkg update al Extensiilor stergea toate listele HD Satelit, deci feedul aparea gol). Se
-	sterg numai listele care nu se potrivesc nici cu stare.json semnat proaspat; cand se potrivesc, amprentele lui se
-	tin minte. `deschide` (probele) inlocuieste urlopen.
+	0.7.4: before deletion, the signed stare.json of the channel and base is requested once (Wlad, Amiko V10,
+	11.11.2026: after restoring the settings copy and changing the feed base 0.7.1 -> 0.7.0, the cached fingerprints
+	were from another base and every Extensions opkg update deleted all HD Satelit lists, so the feed appeared empty).
+	Only lists that do not match the freshly signed stare.json are deleted; when they match, its fingerprints
+	are cached. `deschide` (probes) replaces urlopen.
 
-	0.7.5 (FED, TODO 14.11 02:12; omul 945555, 13.11: listele sterse cat se republica feedul): in locul unei liste care nu
-	se potriveste se pune copia ei de dinainte de opkg update (pastreaza_listele), numai cand copia e cea semnata
-	(amprentele tinute minte sau stare.json proaspat); altfel se sterge, ca pana acum. ULTIMA_PAZA spune ce s-a pus la
-	loc si ce s-a sters (Extensii reincearca atunci opkg update o data)."""
+	0.7.5 (FED, TODO 14.11 02:12; man 945555, 13.11: lists deleted while the feed is being republished): instead of a list
+	that does not match, its copy from before the opkg update (pastreaza_listele) is used, only when the copy is the
+	signed one (cached fingerprints or fresh stare.json); otherwise it is deleted, as before. ULTIMA_PAZA says what was
+	restored and what was deleted (Extensions retries opkg update once)."""
 	ULTIMA_PAZA['sterse'], ULTIMA_PAZA['puse_la_loc'] = [], []
 	conf = P.citeste_configurarea(radacina)
 	dosar = _cale(radacina, conf.lists_dir)
@@ -2830,14 +3011,14 @@ def pazeste_listele(radacina='/', deschide=None):
 
 	sterse, puse = [], []
 	for canal, surse in surse_feed(radacina, conf).items():
-		# pe baze (feed/<canal>/<baza>/<arh>): fiecare baza are stare.json-ul ei
+		# by bases (feed/<channel>/<base>/<arch>): each base has its own stare.json.
 		pe_baze = {}
 		for nume, _a, arh, baza in surse:
 			if _lista(dosar, nume) is not None and not semnata(nume, arh, canal, baza, tinute):
 				pe_baze.setdefault(baza, []).append((nume, arh))
 		for baza, rele in pe_baze.items():
 			noua = _stare_pentru_paza(radacina, canal, baza, deschide)
-			# stari semnate cu care se poate potrivi copia veche: amprentele tinute minte (ale acestei baze) si cele proaspete
+			# signed states with which the old copy can match: remembered fingerprints (of this base) and fresh ones.
 			stari = [tinute] if tinute.get('canal') == canal and tinute.get('baza') == baza else []
 			if noua is not None:
 				stari.append(noua)
@@ -2860,16 +3041,16 @@ def pazeste_listele(radacina='/', deschide=None):
 
 
 def pachete_semnate(semnat, rezultat):
-	"""([{nume, versiune, arhitectura, fisier, marime, sha256}], None) pentru pachetele planului, din stare.json semnat
-	al cautarii; (None, motiv) cand unul nu are acolo chiar versiunea din plan, fisierul, marimea si suma. Intrarea se
-	alege dupa nume si arhitectura (pachet_din_stare); arhitecturile receptorului le verifica apoi pachete_straine."""
+	"""([{name, version, architecture, file, size, sha256}], None) for the plan packages, from the search's signed stare.json;
+	(None, reason) when one does not have exactly the version, file, size, and sum from the plan. The entry is chosen
+	by name and architecture (pachet_din_stare); the receiver architectures are then verified by pachete_straine."""
 	stare = (semnat or {}).get('stare')
 	if not isinstance(stare, dict) or stare.get('actualizare') != (rezultat.get('server') or {}).get('actualizare'):
 		return None, 'starea semnata a cautarii lipseste'
 	arhitecturi = stare.get('arhitecturi') or []
 	rez = []
 	for x in rezultat.get('pachete') or []:
-		# 0.7.7 (DRV): driverul placii are intrarea in „drivere_placii”, nu in „pachete”
+		# 0.7.7 (DRV): the board driver has the entry in "drivere_placii", not in "packages"
 		p = driver_din_stare(stare, x.get('nume'), x.get('arhitectura')) if x.get('driver_placii') else \
 			pachet_din_stare(stare, x.get('nume'), x.get('arhitectura'))
 		if not p or p.get('versiune') != x.get('la'):
@@ -2887,9 +3068,9 @@ def pachete_semnate(semnat, rezultat):
 
 
 def pachete_straine(intrari, arhitecturi_receptor):
-	"""Motivul refuzului cand un pachet semnat (pachete_semnate) e pentru o arhitectura pe care receptorul nu o are in
-	arch.conf (un pachet al altei masini din feedul comun nu e al lui); None cand toate sunt ale lui sau cand
-	arhitecturile receptorului nu se stiu"""
+	"""The reason for refusal when a signed package (pachete_semnate) is for an architecture that the receiver does not have in
+	arch.conf (a package of another machine from the common feed is not its own); None when all are its own or when
+	the receiver architectures are unknown"""
 	if not arhitecturi_receptor:
 		return None
 	for x in intrari or []:
@@ -2899,7 +3080,7 @@ def pachete_straine(intrari, arhitecturi_receptor):
 
 
 def goleste_dosarul(dosar=None):
-	"""sterge dosarul pachetelor descarcate (dupa instalare sau la o greseala)"""
+	"""delete downloaded package folder (after installation or on error)."""
 	try:
 		shutil.rmtree(dosar or DOSAR_PACHETE)
 	except OSError:
@@ -2907,7 +3088,7 @@ def goleste_dosarul(dosar=None):
 
 
 def loc_liber(dosar):
-	"""octetii liberi in sistemul de fisiere al dosarului, None cand nu se stie"""
+	"""free bytes in the folder's file system, None when unknown."""
 	try:
 		s = os.statvfs(dosar)
 	except (AttributeError, OSError):
@@ -2916,7 +3097,7 @@ def loc_liber(dosar):
 
 
 def _marime_instalarii(p):
-	"""Camp adaugat compatibil in feed; lipsa lui nu inseamna crestere zero."""
+	"""Field added compatibly in feed; its absence does not mean zero growth."""
 	x = p.get('instalare')
 	if not isinstance(x, dict) or type(x.get('format')) is not int or x['format'] != 1 or x.get('unitate') != 'octeti':
 		return None
@@ -2929,21 +3110,21 @@ def _marime_instalarii(p):
 
 
 def _candidatii_spatiului(stare, radacina, conf):
-	"""Listele tuturor surselor, nu numai feedul actualizarii semnate."""
+	"""Lists of all sources, not just the signed update feed."""
 	semnate = [p for p in stare.get('pachete') or [] if isinstance(p, dict) and
 		p.get('arhitectura') in conf.arhitecturi]
 	disponibile = list(semnate)
 	dosar = _cale(radacina, conf.lists_dir)
 	try:
 		for sursa, _adresa in conf.surse:
-			# Daca exista ambele forme, niciuna nu dovedeste absenta din cealalta.
+			# If both forms exist, neither proves absence from the other.
 			for nume_lista in (sursa, sursa + '.gz'):
 				cale = os.path.join(dosar, nume_lista)
 				try:
 					os.lstat(cale)
 				except FileNotFoundError:
 					continue
-				# Nu folosi inventarul memorat: listele se pot schimba dupa descarcare.
+				# Do not use memorized inventory: lists can change after download.
 				with (gzip.open(cale, 'rb') if cale.endswith('.gz') else open(cale, 'rb')) as f:
 					date = f.read(32 * 1024 * 1024 + 1)
 				if len(date) > 32 * 1024 * 1024:
@@ -2955,14 +3136,14 @@ def _candidatii_spatiului(stare, radacina, conf):
 						'arhitectura': s['architecture'], 'provides': s.get('provides', ''),
 						'depends': ', '.join(s[c] for c in ('pre-depends', 'depends') if s.get(c)),
 						'recommends': s.get('recommends', '')}
-					# Installed-Size al opkg este in octeti, nu in KiB. Ramane numai al versiunii din aceasta lista.
+					# opkg Installed-Size is in bytes, not KiB. Only that of the version in this list remains.
 					try:
 						octeti = int(s.get('installed-size', ''))
 						if 0 <= octeti <= 2 * 1024 * 1024 * 1024:
 							q['instalare'] = {'format': 1, 'unitate': 'octeti', 'octeti': octeti, 'intrari': 1}
 					except (ValueError, TypeError):
 						pass
-					# O versiune ori o furnizare din alt feed nu mosteneste dimensiunea semnata.
+					# A version or a provision from another feed does not inherit the signed size.
 					if not any(p['nume'] == q['nume'] and p['versiune'] == q['versiune'] and
 							p['arhitectura'] == q['arhitectura'] and p.get('sha256') == s.get('sha256sum') and
 							p.get('sha256') and p.get('depends') == ', '.join(s[c] for c in
@@ -2971,7 +3152,7 @@ def _candidatii_spatiului(stare, radacina, conf):
 						disponibile.append(q)
 	except (OSError, EOFError, ValueError, zlib.error):
 		return None
-	# Aceeasi dependinta poate fi in mai multe surse. Ordinea surselor nu trebuie sa aleaga o versiune veche mai mica.
+	# The same dependency can be in multiple sources. Source order must not choose a smaller old version.
 	alese = {}
 	for q in disponibile:
 		cheie = (q['nume'], q['arhitectura'])
@@ -2980,7 +3161,7 @@ def _candidatii_spatiului(stare, radacina, conf):
 		if cmp > 0:
 			alese[cheie] = q
 		elif cmp == 0 and any(q.get(c) != vechi.get(c) for c in ('instalare', 'depends', 'provides', 'recommends')):
-			# Aceeasi versiune, doua continuturi diferite: nu avem o dimensiune dovedita.
+			# Same version, two different contents: we do not have a proven size.
 			return None
 	return list(alese.values())
 
@@ -2993,15 +3174,18 @@ def _pachetele_spatiului(stare, rezultat, radacina, conf):
 	programate = {p['nume']: p['la'] for p in coada}
 	stari_vazute = {tuple(sorted(programate.items()))}
 	analizate, planuri, generatie = {}, {}, 0
+	din_stare = {}      # each package is looked at again after every new dependency: thousands of walks through the whole feed
 	disponibile = _candidatii_spatiului(stare, radacina, conf)
 	if disponibile is None:
 		return None
 	while coada:
 		p = coada.pop(0)
-		x = driver_din_stare(stare, p.get('nume'), p.get('arhitectura')) if p.get('driver_placii') else \
-			pachet_din_stare(stare, p.get('nume'), p.get('arhitectura'))
+		cautat = (p.get('nume'), p.get('arhitectura'), bool(p.get('driver_placii')))
+		if cautat not in din_stare:
+			din_stare[cautat] = (driver_din_stare if cautat[2] else pachet_din_stare)(stare, cautat[0], cautat[1])
+		x = din_stare[cautat]
 		if not x or x.get('versiune') != p.get('la'):
-			# Dependinta aleasa dintr-o alta sursa opkg: dimensiunea acelei versiuni, fara mostenire din feedul semnat.
+			# Dependency chosen from another opkg source: size of that version, without inheritance from the signed feed.
 			x = next((q for q in disponibile if q['nume'] == p.get('nume') and q['versiune'] == p.get('la') and
 				q.get('arhitectura') == p.get('arhitectura')), None)
 		if not x or x.get('versiune') != p.get('la') or _marime_instalarii(x) is None or \
@@ -3025,7 +3209,7 @@ def _pachetele_spatiului(stare, rezultat, radacina, conf):
 				cerinte.append((camp == 'recommends', alternative))
 		rez[cheie] = x
 		planuri[cheie] = dict(p)
-		if len(rez) > PRAG_PACHETE:
+		if len(rez) > PRAG_PACHETE_SPATIU:
 			return None
 		for optionala, alternative in cerinte:
 			def satisfacuta(n, op, v):
@@ -3055,21 +3239,21 @@ def _pachetele_spatiului(stare, rezultat, radacina, conf):
 			nou.update((q['nume'], q['la']) for q in gasite)
 			if nou != programate:
 				stare_noua = tuple(sorted(nou.items()))
-				# Un conflict intre versiuni nu trebuie sa tina lucrarea blocata.
-				if stare_noua in stari_vazute or len(stari_vazute) > PRAG_PACHETE:
+				# A version conflict must not keep the job blocked.
+				if stare_noua in stari_vazute or len(stari_vazute) > PRAG_PACHETE_SPATIU:
 					return None
 				stari_vazute.add(stare_noua)
 				programate = nou
 				generatie += 1
-				# O dependinta noua poate inlocui o furnizare deja considerata instalata.
+				# A new dependency can replace a provision already considered installed.
 				coada.extend(planuri.values())
 			coada.extend(gasite)
 	return list(rez.values())
 
 
 def _feed_fara_dimensiuni(stare):
-	"""True cand stare.json e facut fara campurile de instalare (niciun pachet nu are 'instalare'): feedurile bazelor
-	0.7.0, 0.7.1 si 0.7.3, unde stare.json trebuie sa ramana sub 256 KiB pentru codul lor (MARIME_STARE_MAX de atunci)."""
+	"""True when stare.json is made without installation fields (no package has 'installation'): bases feeds 0.7.0,
+	0.7.1 and 0.7.3, where stare.json must remain under 256 KiB for their code (MARIME_STARE_MAX since then)."""
 	pachete = [p for p in stare.get('pachete') or [] if isinstance(p, dict)]
 	return bool(pachete) and not any('instalare' in p for p in pachete)
 
@@ -3106,20 +3290,20 @@ def noteaza_module_dependinte(pachete, radacina='/'):
 
 
 def verifica_loc_radacina(semnat, rezultat, radacina='/'):
-	"""Intoarce (octeti necesari, problema), pentru radacina, separat de descarcare."""
+	"""Returns (required bytes, problem), for root, separate from download."""
 	stare = (semnat or {}).get('stare') or {}
 	conf = P.citeste_configurarea(radacina)
 	pachete = _pachetele_spatiului(stare, rezultat, radacina, conf)
 	if not pachete:
 		if _feed_fara_dimensiuni(stare):
-			# BLD8 (0.7.8): feedul unei baze vechi (0.7.0, 0.7.1, 0.7.3) n-are dimensiunile de instalare: codul acelor baze
-			# citeste cel mult 256 KiB din stare.json, iar campurile le-ar trece peste limita. Ramane purtarea de dinainte:
-			# fara verificarea radacinii (locul descarcarii il verifica descarca_pachete), ca actualizarea si Repara imaginea
-			# sa mearga si acolo. Un feed care are dimensiunile, dar nu la pachetul cerut, se refuza ca pana acum.
+			# BLD8 (0.7.8): an old base feed (0.7.0, 0.7.1, 0.7.3) lacks installation dimensions: the code of those bases reads
+			# at most 256 KiB from stare.json, and the fields would push it over the limit. The previous behavior remains:
+			# without root verification (the download location is verified by descarca_pachete), so that update and Repair image
+			# work there too. A feed that has the dimensions, but not at the requested package, is refused as before.
 			return None, None
 		return None, ('dimensiuni', 'metadate de instalare sau dependinte lipsa ori necunoscute')
 	noteaza_module_dependinte(pachete, radacina)
-	# Rezerva pentru listele opkg, configurari si diferentele dintre sistemele de fisiere.
+	# Reserve for opkg lists, settings, and file system differences.
 	nevoie = 4 * 1024 * 1024
 	try:
 		bloc = max(4096, os.statvfs(radacina).f_frsize)
@@ -3129,7 +3313,7 @@ def verifica_loc_radacina(semnat, rezultat, radacina='/'):
 	for x in pachete:
 		m = _marime_instalarii(x)
 		nou = m['octeti'] + m['intrari'] * bloc
-		# Nu cheltuim in avans spatiul castigat de un alt pachet care se micsoreaza.
+		# We do not spend in advance the space gained by another package that shrinks.
 		nevoie += max(0, nou - vechi.get(x['nume'], 0))
 	liber = loc_liber(radacina)
 	if liber is None:
@@ -3140,9 +3324,9 @@ def verifica_loc_radacina(semnat, rezultat, radacina='/'):
 
 
 def _marimi_instalate(pachete, radacina, conf, bloc):
-	"""Marimea inlocuita, numai pentru versiunea instalata acum, din liste si lstat.
-	Nu urmarim legaturi, nu scadem directoare comune, fisiere de pe alte discuri sau cai duplicate.
-	Fara lista citibila, Installed-Size din status este alternativa opkg, in octeti.
+	"""Replaced size, only for the currently installed version, from lists and lstat. We
+	do not follow links, do not subtract common directories, files from other disks, or duplicate paths.
+	Without a readable list, Installed-Size from status is the opkg alternative, in bytes.
 	"""
 	status = {s.get('package'): s for s in P.citeste_strofe(_cale(radacina, conf.status_file))
 		if s.get('status', '').split()[-1:] in (['installed'], ['unpacked'], ['half-configured'])}
@@ -3163,7 +3347,7 @@ def _marimi_instalate(pachete, radacina, conf, bloc):
 					if not rel.startswith('/') or '..' in rel.split('/'):
 						continue
 					cale = _cale(radacina, rel)
-					# Parintii pot fi legaturi legitime (/var -> /volatile); verificam dispozitivul rezultat.
+					# Parents can be legitimate links (/var -> /volatile); we verify the resulting device.
 					try:
 						s = os.lstat(cale)
 						if s.st_dev != dispozitiv or not (stat.S_ISREG(s.st_mode) or stat.S_ISLNK(s.st_mode)):
@@ -3178,7 +3362,7 @@ def _marimi_instalate(pachete, radacina, conf, bloc):
 					except FileNotFoundError:
 						pass
 		except (OSError, UnicodeError):
-			# O lista partial citita nu justifica scaderea intregii marimi din status.
+			# A partially read list does not justify subtracting the entire size from status.
 			if not marime:
 				try:
 					marime = int(status[nume].get('installed-size', '0'))
@@ -3189,6 +3373,8 @@ def _marimi_instalate(pachete, radacina, conf, bloc):
 
 
 def _text_refuz_loc(fel, detaliu=None):
+	if fel == "personalizari":
+		return _t("Nu am putut salva personalizările înainte de actualizare.")
 	if fel == 'loc':
 		if isinstance(detaliu, dict) and detaliu.get('lipsa', 0) > 0:
 			return _t('Pentru actualizare mai lipsesc %d MiB din memoria receptorului. Poți șterge copii de siguranță sau fișiere descărcate din memoria internă ori dezinstala extensii nefolosite, apoi încearcă din nou.') % \
@@ -3202,10 +3388,10 @@ def _text_refuz_loc(fel, detaliu=None):
 
 
 def descarca_pachete(intrari, adresa_baza, credentiale=None, dosar=None, deschide=None, timp=TIMP_PACHET):
-	"""Descarca pachetele (pachete_semnate) in `dosar` (golit intai) si le verifica: (cai, None) sau (None, (fel,
-	detaliu)); fel: 'nesemnat' (un pachet nu e chiar cel semnat: alta marime sau alta suma), 'loc' (nu incap) sau
-	'descarcare'. Fiecare pachet se scrie in <fisier>.partial, cu sha256 socotit pe drum si cel mult marimea semnata plus
-	un octet, si ramane numai daca e chiar cel semnat; la orice greseala dosarul se goleste."""
+	"""Downloads the packages (pachete_semnate) into `dosar` (emptied first) and verifies them: (paths, None) or (None, (type,
+	detail)); type: 'unsigned' (a package is not exactly the signed one: different size or different sum), 'space' (they don't
+	fit) or 'download'. Each package is written to <file>.partial, with sha256 calculated on the fly and at most the signed size plus
+	one byte, and remains only if it is exactly the signed one; on any error the folder is emptied."""
 	dosar = dosar or DOSAR_PACHETE
 	goleste_dosarul(dosar)
 	try:
@@ -3214,6 +3400,12 @@ def descarca_pachete(intrari, adresa_baza, credentiale=None, dosar=None, deschid
 		return None, ('descarcare', curata(e))
 	nevoie = sum(x['marime'] for x in intrari) + LOC_IN_PLUS
 	liber = loc_liber(dosar)
+	if liber is not None and liber < nevoie:
+		# PUB2112A (22.12.2026, H8.2H Plus): packages that opkg downloaded for an earlier installation still in RAM (60 MB, from the
+		# plugins of a restored copy); without them there is room, so the user is not told to delete anything
+		from Components import HdsCuratenie
+		if HdsCuratenie.golesteCacheOpkg()[0]:
+			liber = loc_liber(dosar)
 	if liber is not None and liber < nevoie:
 		goleste_dosarul(dosar)
 		return None, ('loc', '%d MB liberi, trebuie %d MB' % (liber // 1048576, nevoie // 1048576 + 1))
@@ -3247,7 +3439,8 @@ def descarca_pachete(intrari, adresa_baza, credentiale=None, dosar=None, deschid
 					pass
 			return n, h
 		try:
-			n, h = TransportRezerva.executa('%s/%s/%s' % (adresa_baza, x['arhitectura'], x['fisier']), descarca)
+			n, h = TransportRezerva.executa('%s/%s/%s' % (adresa_baza, x['arhitectura'], x['fisier']),
+				descarca, public=not credentiale)
 		except HTTPError as e:
 			goleste_dosarul(dosar)
 			return None, ('descarcare', '%s: HTTP %d' % (x['fisier'], e.code))
@@ -3264,24 +3457,24 @@ def descarca_pachete(intrari, adresa_baza, credentiale=None, dosar=None, deschid
 
 
 def argumente_instalare(cai, dosar=None, reinstaleaza=False, downgrade=False, radacina="/", ignorate=()):
-	"""Argumentele opkg pentru pachetele verificate (install <cale>...), primite numai din dosarul lor: pe receptor /tmp
-	e o legatura spre /var/volatile/tmp, iar radacinile implicite din Components/Ipkg.py n-ar primi calea reala. None
-	cand o cale e refuzata. reinstaleaza: planul are un pachet ramas la jumatate cu aceeasi versiune (planul_reinstalarii),
-	pe care opkg l-ar refuza din cale ("matches the installed version") fara --force-reinstall. downgrade: a doua
-	incercare, cand opkg a cerut sa coboare un pachet strain la versiunea din feedul HD Satelit (downgrade_straine)."""
+	"""Opkg arguments for verified packages (install <path>...), received only from their folder: on the receiver /tmp is a
+	link to /var/volatile/tmp, and the default roots from Components/Ipkg.py would not receive the real path. None when
+	a path is refused. reinstall: the plan has a package left halfway with the same version (planul_reinstalarii), which opkg
+	would refuse from the path ("matches the installed version") without --force-reinstall. downgrade: second attempt,
+	when opkg requested to downgrade a foreign package to the version in the HD Satelit feed (downgrade_straine)."""
 	from Components.Ipkg import opkgArguments
-	# AS540: dosarul pachetelor in variabila lui; inainte suprascria parametrul radacina, deci recommendationOptions
-	# (TD5B) citea setarile si semnele din dosarul pachetelor, nu din receptor, si nu intorcea nimic
+	# AS540: package folder in its variable; previously it overwrote the root parameter, so recommendationOptions (TD5B)
+	# read settings and flags from the package folder, not from the receiver, and returned nothing.
 	dosar_pachete = os.path.join(os.path.realpath(dosar or DOSAR_PACHETE), '')
-	# --force-overwrite (12.11.2026, dupa TM): o tema straina instalata ca in OE-Alliance (--force-overwrite) poate lua un fisier al
-	# imaginii in lista ei; fara optiune, actualizarea imaginii ar cadea pe aceeasi ciocnire. Pachetele imaginii sunt semnate si
-	# verificate mai sus, deci ele iau fisierul inapoi.
+	# --force-overwrite (12.11.2026, after TM): a foreign skin installed like in OE-Alliance (--force-overwrite) can take an image
+	# file into its list; without the option, the image update would fail on the same collision. Image packages are signed
+	# and verified above, so they take the file back.
 	optiuni = ['--force-overwrite']
 	try:
 		from Components.HdsPluginPolicy import recommendationOptions
 	except ImportError:
 		from HdsPluginPolicy import recommendationOptions
-	# AS540: si navigatorul web scos de om (semnul hds-navigator-scos) nu revine ca recomandare a lui hdsatelit-base
+	# AS540: and the web browser removed by the user (hds-navigator-scos flag) does not return as a recommendation of hdsatelit-base.
 	optiuni.extend(recommendationOptions(radacina))
 	optiuni.extend('--add-ignore-recommends=' + n for n in sorted(ignorate) if P.nume_valid(n))
 	if reinstaleaza:
@@ -3291,17 +3484,17 @@ def argumente_instalare(cai, dosar=None, reinstaleaza=False, downgrade=False, ra
 	return opkgArguments('install', list(cai), tuple(optiuni), (dosar_pachete,))
 
 
-# Pachetele straine cu numele unui pachet al imaginii si versiunea mai mare (14.11.2026, Vu+ Uno 4K SE, pachetele 2081 si
-# 2150): ffmpeg-182.all si exteplayer3-182.all, puse din alt feed, opreau actualizarea rapida cu cod 1 de trei ori la rand
-# ("problem with installed package ffmpeg-182.all", "Solution 1: allow downgrade of ffmpeg-182.all to
-# ffmpeg-9.0.2-r0.hds1.<arh>"). opkg nu coboara singur versiunea, iar --force-downgrade e o optiune pentru toata comanda,
-# deci nu se pune de la inceput: numai a doua incercare il are, si numai cand TOATE coborarile cerute de opkg sunt pachete
-# straine (versiunea instalata nu e in feedul nostru si e mai mare) duse chiar la versiunea din listele HD Satelit.
+# Foreign packages with the name of an image package and a higher version (14.11.2026, Vu+ Uno 4K SE, packages 2081 and 2150):
+# ffmpeg-182.all and exteplayer3-182.all, placed from another feed, stopped the quick update with code 1 three times in a row ("problem
+# with installed package ffmpeg-182.all", "Solution 1: allow downgrade of ffmpeg-182.all to ffmpeg-9.0.2-r0.hds1.<arch>").
+# opkg does not downgrade the version on its own, and --force-downgrade is an option for the entire command, so it is not
+# set from the beginning: only the second attempt has it, and only when ALL downgrades requested by opkg are foreign packages
+# (the installed version is not in our feed and is higher) brought exactly to the version in the HD Satelit lists.
 _COBORARE = re.compile(r'allow downgrade of (\S+) to (\S+)')
 
 
 def downgrade_cerute(linii):
-	"""[(de_la, la)] din randurile solver-ului opkg ("allow downgrade of <nume>-<versiune>.<arh> to ..."), fara dubluri"""
+	"""[(de_la, to)] from opkg solver rows ("allow downgrade of <name>-<version>.<arch> to ..."), without duplicates"""
 	rez = []
 	for linie in linii or []:
 		for m in _COBORARE.finditer(linie or ''):
@@ -3311,16 +3504,16 @@ def downgrade_cerute(linii):
 
 
 def _potriveste(text, nume, versiune, arhitecturi):
-	"""True cand text e chiar <nume>-<versiune>.<arh> (asa scrie solver-ul opkg un pachet), cu arh una din arhitecturi"""
+	"""True when text is exactly <name>-<version>.<arch> (that is how the opkg solver writes a package), with arch being one of the architectures."""
 	inceput = '%s-%s.' % (nume, versiune)
 	return bool(versiune) and text.startswith(inceput) and text[len(inceput):] in arhitecturi
 
 
 def downgrade_straine(linii, feed, inst, arhitecturi):
-	"""Coborarile cerute de opkg care sunt pachete straine puse peste numele unui pachet HD Satelit: ([(nume, de_la, la)],
-	None) cand fiecare coborare duce un pachet instalat, cu versiunea mai mare decat in feed, chiar la versiunea din
-	listele semnate ale feedului nostru (feed = pachete_din_feed); (None, motiv) altfel (nimic cerut, alt pachet, alta
-	versiune), iar atunci a doua incercare nu se face."""
+	"""Downgrades requested by opkg that are foreign packages placed over the name of an HD Satelit package: ([(name, de_la, to)],
+	None) when each downgrade leads an installed package, with a version higher than in the feed, exactly to the version
+	in our feed's signed lists (feed = pachete_din_feed); (None, reason) otherwise (nothing requested, other package, other
+	version), and then the second attempt is not made."""
 	cerute = downgrade_cerute(linii)
 	if not cerute:
 		return None, 'opkg nu cere nicio coborare de versiune'
@@ -3341,7 +3534,7 @@ def downgrade_straine(linii, feed, inst, arhitecturi):
 
 
 def text_inlocuite(inlocuite):
-	"""Ce afla omul cand actualizarea a pus pachetele HD Satelit peste cele din alt feed (pe televizor si in pagina web)"""
+	"""What the user finds out when the update has placed HD Satelit packages over those from another feed (on the TV and on the web page)."""
 	return _t('Pachetele %s puse din alt feed au fost înlocuite cu cele HD Satelit.') % ', '.join(
 		'%s %s' % (n, versiune_scurta(de_la)) for n, de_la, _la in inlocuite[:5])
 
@@ -3349,23 +3542,23 @@ def text_inlocuite(inlocuite):
 # ---------------------------------------------------------------- config
 
 def config_actualizari():
-	"""config.hds_actualizari: zilnic (verificarea zilnica, pornita din fabrica), anuntat (ce s-a anuntat deja) si, din
-	0.7.8 (RIA), repornire_singura (interfata se reporneste singura dupa o actualizare, Da din fabrica)"""
+	"""config.hds_actualizari: daily (daily check, started from factory), announced (what has already been announced) and,
+	from 0.7.8 (RIA), repornire_singura (interface restarts itself after an update, Yes from factory)"""
 	from Components.config import config, ConfigSubsection, ConfigYesNo, ConfigText
-	# nu hasattr(config, ...): Config.__getattr__ din enigma2 arunca KeyError, nu AttributeError, iar hasattr din
-	# Python 3 prinde numai AttributeError (gasit in emulator la integrarea 0.3.0.2); ca HdsAfisaj si HdsCalitateImagine
+	# not hasattr(config, ...): Config.__getattr__ from enigma2 throws KeyError, not AttributeError, and hasattr from
+	# Python 3 catches only AttributeError (found in emulator during 0.3.0.2 integration); like HdsAfisaj and HdsCalitateImagine
 	if 'hds_actualizari' not in config.content.items:
 		config.hds_actualizari = ConfigSubsection()
 		config.hds_actualizari.zilnic = ConfigYesNo(default=True)
 		config.hds_actualizari.anuntat = ConfigText(default='', fixed_size=False)
-	# separat: sectiunea poate fi facuta deja de codul din memorie de dinainte de 0.7.8, fara cheia noua
+	# separate: the section may already be created by code in memory from before 0.7.8, without the new key.
 	if 'repornire_singura' not in config.hds_actualizari.content.items:
 		config.hds_actualizari.repornire_singura = ConfigYesNo(default=True)
-	# 0.8.0 (AUT1): Actualizari automate (Da din fabrica); separat, ca repornire_singura
+	# 0.8.0 (AUT1): Automatic updates (Yes from factory); separately, like repornire_singura
 	if 'automat' not in config.hds_actualizari.content.items:
 		config.hds_actualizari.automat = ConfigYesNo(default=True)
 	if 'asteptare' not in config.hds_actualizari.content.items:
-		# "<cheia versiunii> <ora la care a fost vazuta prima data>" (ASTEPTARE_MAX_S)
+		# "<version key> <time it was first seen>" (ASTEPTARE_MAX_S)
 		config.hds_actualizari.asteptare = ConfigText(default='', fixed_size=False)
 	if 'anunt_important' not in config.hds_actualizari.content.items:
 		config.hds_actualizari.anunt_important = ConfigYesNo(default=True)
@@ -3374,7 +3567,7 @@ def config_actualizari():
 
 
 def automat_pornit():
-	"""0.8.0 (AUT1): True = versiunile noi din feed se instaleaza singure (standby sau noaptea). Fara setare: True."""
+	"""0.8.0 (AUT1): True = new versions from the feed install themselves (standby or at night). Without setting: True."""
 	try:
 		return bool(config_actualizari().automat.value)
 	except Exception:
@@ -3413,8 +3606,8 @@ def seteaza_zilnic(pornit):
 
 
 def repornire_singura():
-	"""0.7.8 (RIA): True = dupa actualizare interfata se reporneste singura (numaratoarea); False = intrebarea de dinainte.
-	Fara setare (o eroare): True, ca din fabrica."""
+	"""0.7.8 (RIA): True = after update the interface reboots itself (countdown); False = the previous question. Without
+	setting (an error): True, as by default."""
 	try:
 		return bool(config_actualizari().repornire_singura.value)
 	except Exception:
@@ -3433,10 +3626,10 @@ def seteaza_repornire_singura(pornit):
 	return bool(c.repornire_singura.value)
 
 
-# ---- 0.7.8 (RIA): repornirea singura dupa orice actualizare instalata (vezi NUMARATOARE_S)
+# ---- 0.7.8 (RIA): auto-reboot after any installed update (see NUMARATOARE_S)
 def _sesiune_globala():
-	"""Sesiunea enigma2, de oriunde (pagina web, Extensii, actualizarea): cea data lui HdsImagineOnline la pornire, altfel a
-	barei de canale; None cand nu se poate afla"""
+	"""enigma2 session, from anywhere (web page, Extensions, update): the one given to HdsImagineOnline at boot, otherwise the
+	channel bar's; None when it cannot be found"""
 	try:
 		from Components.HdsImagineOnline import imagine_online
 		if getattr(imagine_online, 'session', None) is not None:
@@ -3453,8 +3646,8 @@ def _sesiune_globala():
 
 
 def _reporneste_implicit(sesiune_f):
-	"""Functia de repornire a modului rapid (Plugins/Extensions/HdsWebControl/actualizari_web.reporneste_rapid), sau None
-	fara pagina web (atunci ramane calea veche: intrebarea, butonul, plasa din standby)"""
+	"""Fast mode restart function (Plugins/Extensions/HdsWebControl/actualizari_web.reporneste_rapid), or None without
+	web page (then the old path remains: the question, the button, the standby grid)"""
 	try:
 		from Plugins.Extensions.HdsWebControl.actualizari_web import reporneste_rapid
 	except Exception:
@@ -3463,7 +3656,7 @@ def _reporneste_implicit(sesiune_f):
 
 
 def _timeshift_folosit():
-	"""True cand omul se uita in urma in timeshift (redarea din fisierul timeshift-ului, nu numai tamponul pornit)"""
+	"""True when the user is looking back in timeshift (playback from the timeshift file, not just the started buffer)."""
 	try:
 		from Screens.InfoBar import InfoBar
 		bara = InfoBar.instance
@@ -3474,10 +3667,10 @@ def _timeshift_folosit():
 
 
 def motiv_asteptare(sesiune, radacina='/', actualizare=None):
-	"""De ce asteapta repornirea dupa actualizare ('inregistrare', 'lucrare', 'intrebare', 'timeshift') sau '' cand se
-	poate acum. Aceleasi reguli ca actualizari_web.reporneste_rapid (Components/HdsAlimentare.stareReceptor: inregistrare
-	acum sau in 6 minute, lucrari in fundal, o intrebare de repornire deschisa), plus alt opkg sau o instalare in curs
-	(iesirea interfetei l-ar opri la jumatate) si timeshift-ul folosit. Fara sesiune (probele de pe PC) numai opkg."""
+	"""Why it waits for restart after update ('recording', 'job', 'question', 'timeshift') or '' when it can
+	now. Same rules as actualizari_web.reporneste_rapid (Components/HdsAlimentare.stareReceptor: recording now
+	or in 6 minutes, background jobs, an open restart question), plus another opkg or an installation in progress
+	(interface exit would stop it halfway) and timeshift used. Without session (PC probes) only opkg."""
 	a = actualizare if actualizare is not None else actualizari
 	try:
 		if a.faza == 'instalez' or opkg_ocupat(radacina):
@@ -3517,7 +3710,7 @@ def motiv_asteptare(sesiune, radacina='/', actualizare=None):
 
 
 def _cod_repornire(sesiune):
-	"""3 (interfata) sau 2 (receptorul: driverul placii nou sau memoria decodorului farmitata), fara rand in jurnal"""
+	"""3 (interface) or 2 (receiver: new board driver or corrupted decoder memory), without a line in the log."""
 	try:
 		from Components.HdsMemorieDriver import codRepornireDupaActualizare
 		return codRepornireDupaActualizare(sesiune, jurnal=lambda text: None)
@@ -3525,8 +3718,23 @@ def _cod_repornire(sesiune):
 		return 3
 
 
+def _ultima_repornire_receptor():
+	"""Report the decision made for TryQuitMainloop without sampling memory again."""
+	try:
+		from Components import HdsMemorieDriver
+		return HdsMemorieDriver.ultimulCod() == HdsMemorieDriver.COD_RECEPTOR
+	except Exception:
+		return False
+
+
+def _text_asteptare(a, motiv):
+	if motiv in TEXTE_ASTEPTARE_RECEPTOR and repornire_receptor_ceruta(a.radacina):
+		return _t(TEXTE_ASTEPTARE_RECEPTOR[motiv])
+	return _t(TEXTE_ASTEPTARE[motiv])
+
+
 def _text_repornire(cod):
-	"""Textul numaratorii, deja tradus (Components/HdsMemorieDriver.textRepornire)"""
+	"""Countdown text, already translated (Components/HdsMemorieDriver.textRepornire)"""
 	try:
 		from Components.HdsMemorieDriver import textRepornire
 		return textRepornire(cod)
@@ -3536,6 +3744,9 @@ def _text_repornire(cod):
 
 def _cale_semnului_standby():
 	try:
+		if _dream_oaspete():
+			from Components.HdsMemorieDriver import CALE_NOAPTE
+			return CALE_NOAPTE + ".actualizare"
 		from Components import HdsImagineOnline as I
 		return os.path.join(I._rad(), I.STANDBY_DUPA_REPORNIRE.lstrip('/'))
 	except Exception:
@@ -3543,11 +3754,15 @@ def _cale_semnului_standby():
 
 
 def _scrie_semnul_standby():
-	"""Semnul intoarcerii in standby dupa repornire (HdsImagineOnline.dupa_pornire); calea lui, sau None"""
+	"""A GUI restart keeps RAM. A Dream guest needs the timestamped, one-shot boot marker."""
 	cale = _cale_semnului_standby()
 	if not cale:
 		return None
 	try:
+		if _dream_oaspete():
+			from Components.HdsMemorieDriver import scrieNoaptea, bootId
+			data = {"ora": int(time.time()), "boot": bootId(), "standby": 1}
+			return cale if scrieNoaptea(data, cale) else None
 		with open(cale, 'w') as f:
 			f.write('1\n')
 		return cale
@@ -3563,10 +3778,26 @@ def _sterge_semnul_standby(cale):
 			pass
 
 
+def _dream_oaspete():
+	try:
+		from Components.HdsPlatforma import dreamOaspete
+	except ImportError:
+		return False
+	return dreamOaspete()
+
+
+def _text_instalata(acum=False):
+	if _dream_oaspete():
+		return _t('Actualizarea s-a instalat.') + ' ' + (_t('Receptorul repornește...') if acum else _t('Repornește receptorul'))
+	if acum:
+		return _t('Actualizarea s-a instalat. Interfața se repornește acum.')
+	return _t('Actualizarea s-a instalat. Interfața trebuie repornită ca să o folosească.')
+
+
 def text_pana_la_repornire(a=None):
-	"""0.7.8 (RIA): randul din Informatii > Despre imagine (si pagina web /information/about) cat o actualizare instalata
-	asteapta repornirea interfetei: de ce asteapta (TEXTE_ASTEPTARE) sau ca trebuie repornita; '' altfel. Textele sunt
-	cele deja traduse."""
+	"""0.7.8 (RIA): the row in Information > About image (and /information/about web page) how long an installed update waits for
+	the interface to restart: why it waits (TEXTE_ASTEPTARE) or that it must be restarted; '' otherwise. Texts are those
+	already translated."""
 	a = a or actualizari
 	if not a.repornire:
 		return ''
@@ -3574,23 +3805,21 @@ def text_pana_la_repornire(a=None):
 		return text_driver_nou(a.radacina)
 	if a.rapid and a.rapid_pas in TEXTE_ASTEPTARE:
 		return _t(TEXTE_ASTEPTARE[a.rapid_pas])
-	if a.rapid:
-		return _t('Actualizarea s-a instalat. Interfața se repornește acum.')
-	return _t('Actualizarea s-a instalat. Interfața trebuie repornită ca să o folosească.')
+	return _text_instalata(a.rapid)
 
 
 def reporneste_dupa_extensii():
-	"""0.7.8 (RIA): Extensii (Components/HdsExtensiiLucru.Lucrare, televizorul si pagina web) a schimbat programul imaginii pe
-	disc: aceeasi repornire singura ca dupa Actualizare software. True cand a pornit aici sau era deja pornita (modul
-	rapid)."""
+	"""0.7.8 (RIA): Extensions (Components/HdsExtensiiLucru.Job, TV and web page) changed the image program on disk:
+	same self-restart as after Software update. True when it started here or was already started (fast
+	mode)."""
 	return actualizari.porneste_repornirea('extensii') or actualizari.rapid
 
 
-# ---------------------------------------------------------------- lucrarea (o singura data, pentru ecran si web)
+# ---------------------------------------------------------------- task (once, for screen and web)
 
 class Actualizari(object):
-	"""Starea comuna a ecranului si a paginii web. Toate metodele ruleaza pe firul enigma2; citirile de retea si de
-	fisiere merg pe fire separate (HdsPazaModel.LucrareFundal), opkg prin Components/Ipkg.py (lista de argumente)."""
+	"""Common state of the screen and web page. All methods run on the enigma2 thread; network and file reads
+	run on separate threads (HdsPazaModel.LucrareFundal), opkg via Components/Ipkg.py (argument list)."""
 
 	def __init__(self, radacina='/'):
 		self.radacina = radacina
@@ -3601,6 +3830,8 @@ class Actualizari(object):
 		self.mesaj = ''
 		self.jurnal = []
 		self.repornire = False
+		self._driver_instalat = ()
+		self._boot_driver = ''
 		self._repornire_ultimul_opkg = None
 		self.canal = None
 		self.ascultatori = []
@@ -3608,58 +3839,58 @@ class Actualizari(object):
 		self._ipkg = None
 		self._lista_ipkg = []
 		self._de_instalat = []
-		# pachetele straine inlocuite la a doua incercare (_incearca_coborarea): [(nume, de_la, la)] sau None
+		# foreign packages replaced at second attempt (_try_downgrade): [(name, de_la, to)] or None
 		self._inlocuite = None
 		self._neconfigurate_inainte = None
 		self._partea_doua_detasa = False
 		self._partea_doua_lacat = None
-		# stare.json semnat al ultimei cautari (pachetele se verifica cu el la instalare),
-		# adresa lui si baza feedului
+		# signed stare.json of the last search (packages are verified with it during installation),
+		# its address and the feed base.
 		self._semnat = None
 		self._adresa = ''
 		self._baza_feed = ''
-		# actualizarea rapida: rapid cat merge (de la apasare pana cade interfata, sau pana se opreste), rapid_pas unde
-		# a ajuns (caut, instalez, repornesc, inregistrare, lucrare, intrebare, refuzata); ramane dupa oprire, ca
-		# pagina sa vada unde
+		# fast update: fast as it goes (from press until interface falls, or until it stops), rapid_pas where it
+		# reached (search, install, restart, recording, job, question, refused); remains after stop, so the
+		# page can see where
 		self.rapid = False
 		self.rapid_pas = ''
 		self._reporneste_rapid = None
 		self._ceas_rapid = None
 		self._legatura_rapid = None
-		self.fabrica_ceas = None        # eTimer; probele de pe PC dau altul
-		# 0.7.8 (HB7): repornirea in standby a interfetei ramase nerepornite dupa instalare (STANDBY_REPORNIRE_MS)
+		self.fabrica_ceas = None        # eTimer; PC probes give another
+		# 0.7.8 (HB7): interface restart in standby left un-restarted after installation (STANDBY_REPORNIRE_MS)
 		self._ceas_standby = None
 		self._legatura_standby = None
 		self._standby_armat = False
-		self.reporneste_standby = None  # functia de repornire din standby; probele de pe PC dau alta
-		# 0.7.8 (RIA): sesiunea pentru fereastra dinaintea repornirii (numaratoarea sau intrebarea) si fereastra deschisa;
-		# probele de pe PC dau sesiunea lor
+		self.reporneste_standby = None  # reboot function from standby; PC tests give another
+		# 0.7.8 (RIA): the session for the window before reboot (countdown or question) and the open window;
+		# PC tests give their session.
 		self.sesiune = None
 		self._fereastra = None
-		# o singura reincercare a cautarii cand listele nu se potrivesc (0.7.5, FED, _reincearca_cautarea)
+		# a single search retry when lists do not match (0.7.5, FED, _retry_search).
 		self._reincercare_liste = False
 		self._ceas_liste = None
 		self._legatura_liste = None
 		self._generatie_cautare = 0
 		self._rezerva_incercata = False
-		# rezultatul lui tools/hds-actualizare-intrerupta.py de la pornirea aceasta (rezultat_pornire), sau None
+		# result of tools/hds-actualizare-intrerupta.py from this boot (rezultat_pornire), or None
 		self.reparare = None
-		# imaginea() tinuta minte pentru stare_publica (_imaginea_publica): cheia status-ului opkg cand s-a citit, calea lui
-		# si daca o recitire e deja pe firul ei
+		# image() cached for stare_publica (_public_image): opkg status key when read, its path and if a
+		# re-read is already on its thread
 		self._img = None
 		self._img_cheie = None
 		self._img_status = None
 		self._img_citire = False
-		# 0.7.8 (RPR8): „Repară imaginea” in lucru (de la apasare pana la repornire sau oprire), ce s-a pus la loc (pus in
-		# fata textului de dinaintea repornirii) si copiile fisierelor ocrotite cat ruleaza opkg (copiaza_ocrotite)
+		# 0.7.8 (RPR8): "Repair image" in progress (from press until restart or stop), what was restored (put in front
+		# of the text from before restart) and copies of protected files while opkg runs (copiaza_ocrotite)
 		self.repara = ''
 		self._nota_reparatie = ''
 		self._ocrotite = None
 		self._repara_principal = False
-		# 0.8.0 (AUT1): actualizarea rapida pornita de actualizarile automate (VerificareZilnica._incearca_auto)
+		# 0.8.0 (AUT1): fast update started by automatic updates (VerificareZilnica._try_auto)
 		self._automat = False
 
-	# ---- ascultatorii (ecranul si pagina web se reimprospateaza singure)
+	# ---- listeners (screen and web page refresh automatically)
 	def _schimbat(self):
 		for f in self.ascultatori[:]:
 			try:
@@ -3671,14 +3902,14 @@ class Actualizari(object):
 		rand = curata(rand)
 		self.jurnal.append(rand)
 		del self.jurnal[:-RANDURI_JURNAL]
-		# cu fsync, ca randurile sa ramana si dupa o repornire dura; din 0.7.5 (ASM, TODO 15.11 00:02 (HdsPachete in fir))
-		# fsync-ul e pe un fir separat: la fiecare rand scris de opkg in timpul instalarii, firul enigma2 statea 2,8-4 s
-		# in el pe Solo SE (tastele intarziau pana la 1,4 s)
+		# with fsync, so rows remain even after a hard restart; from 0.7.5 (ASM, TODO 15.11 00:02 (HdsPachete in thread))
+		# fsync is on a separate thread: at every row written by opkg during installation, the enigma2 thread stayed
+		# 2,8-4 s in it on Solo SE (keys delayed up to 1,4 s)
 		P.scrie_jurnal_fundal(JURNAL, '%s %s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), rand), MARIME_JURNAL,
 			sincron=P.SINCRON_FUNDAL)
 
 	def _cheie_status(self):
-		"""(inode, marime, mtime) ale status-ului opkg, sau None cand nu exista; calea se afla o data"""
+		"""(inode, size, mtime) of the opkg status, or None when it does not exist; the path is found once."""
 		if self._img_status is None:
 			try:
 				self._img_status = _cale(self.radacina, P.citeste_configurarea(self.radacina).status_file)
@@ -3691,12 +3922,12 @@ class Actualizari(object):
 		return (st.st_ino, st.st_size, getattr(st, 'st_mtime_ns', st.st_mtime))
 
 	def _imaginea_publica(self):
-		"""imaginea() pentru stare_publica fara status-ul opkg citit pe firul enigma2 la fiecare reimprospatare (0.7.5 ASM,
-		TODO 15.11 00:02 (HdsPachete in fir)): in timpul instalarii, fiecare rand scris de opkg reimprospata ecranul, care
-		citea si despartea tot status-ul (citeste_strofe, strofe_din_text: 2,8-3,5 s pe Solo SE). Prima data se citeste
-		pe loc, ca pana acum; apoi numai cand status-ul s-a schimbat (inode, marime, ora), pe un fir separat, iar pana
-		atunci ramane valoarea de dinainte; cand opkg lucreaza (faza caut sau instalez) status-ul e pe jumatate scris si
-		nu se reciteste deloc. Dupa citire ecranul si pagina se reimprospateaza (_schimbat)."""
+		"""image() for stare_publica without opkg status read on enigma2 thread at every refresh (0.7.5 ASM,
+		TODO 15.11 00:02 (HdsPachete in thread)): during installation, every row written by opkg refreshed the screen,
+		which read and parsed the whole status (citeste_strofe, strofe_din_text: 2,8-3,5 s on Solo SE). First time
+		it is read on the spot, as before; then only when status changed (inode, size, time), on a separate thread,
+		and until then the previous value remains; when opkg works (search or install phase) status is half-written
+		and not read at all. After reading the screen and page refresh (_changed)."""
 		if self._img is None:
 			self._img_cheie = self._cheie_status()
 			self._img = imaginea(self.radacina)
@@ -3712,7 +3943,7 @@ class Actualizari(object):
 		def gata(rez, eroare):
 			self._img_citire = False
 			if rez is None or eroare:
-				# se reincearca numai cand status-ul se schimba din nou, nu la fiecare reimprospatare
+				# it is retried only when the status changes again, not at every refresh.
 				self._img_cheie = cheie
 				print('[HdsActualizari] versiunea instalata: %s' % eroare)
 				return
@@ -3725,7 +3956,7 @@ class Actualizari(object):
 		return self.faza != 'liber'
 
 	def poate_porni(self):
-		"""('' daca se poate porni o cautare sau o instalare, altfel textul de ce nu)"""
+		"""('' if a search or installation can be started, otherwise the text why not)."""
 		try:
 			from Components import HdsParteaDoua
 			if HdsParteaDoua.lucrare.ocupat:
@@ -3735,6 +3966,8 @@ class Actualizari(object):
 		if self.repornire:
 			if repornire_receptor_ceruta(self.radacina):
 				return text_driver_nou(self.radacina)
+			if _dream_oaspete():
+				return _text_instalata()
 			return _t('Actualizarea s-a instalat. Repornește interfața înainte de altceva.')
 		if self.faza != 'liber':
 			return _t('Așteaptă să se termine operația de acum.')
@@ -3758,7 +3991,7 @@ class Actualizari(object):
 		pastrata.append(lucrare)
 		self._lucrari.append(lucrare)
 
-	# ---- cautarea
+	# ---- search
 	def cauta(self):
 		motiv = self.poate_porni()
 		if motiv:
@@ -3783,16 +4016,16 @@ class Actualizari(object):
 		self.faza, self.pas, self.progres = 'caut', _t('Se citește starea actualizărilor de pe server...'), (1, 3)
 		self._schimbat()
 		credentiale = citeste_netrc(self.radacina) if canal == 'proba' else None
-		# numai baza (/etc/hdsatelit-model), nu imaginea(): aceea citea si despartea tot status-ul opkg pe firul enigma2
-		# la fiecare cautare, 2-3 s pe Solo SE (0.7.5 FIR, TODO 15.11 05:08 (ASM, cautarea in fir)); versiunea instalata
-		# o citeste rezultat_din_liste, in lucrarea de dupa opkg update
+		# only base (/etc/hdsatelit-model), not image(): that read and parsed the whole opkg status on enigma2 thread
+		# at every search, 2-3 s on Solo SE (0.7.5 THREAD, TODO 15.11 05:08 (ASM, search in thread)); installed version
+		# is read by rezultat_din_liste, in the job after opkg update
 		baza = baza_feed or baza_receptorului(self.radacina)
 		adresa = adresa_stare(canal, baza)
 		self._semnat, self._adresa, self._baza_feed = None, adresa, baza
 		radacina = self.radacina
 
 		def citeste():
-			# 0.7.9 (UNF9): cu trecerea pe feedul unic (sau intoarcerea), cand stare.json o cere
+			# 0.7.9 (UNF9): with the switch to the unique feed (or return), when stare.json requires it.
 			return stare_cu_feedul_unic(radacina, canal, baza, credentiale), fara_retea(radacina)
 
 		def gata(rez, eroare):
@@ -3804,14 +4037,14 @@ class Actualizari(object):
 			if nota:
 				self._jurnal('feedul: %s' % nota)
 			if baza_dupa != baza:
-				# sursele s-au rescris: opkg update si verificarea listelor merg pe feedul cel nou
+				# sources were rewritten: opkg update and list verification run on the new feed.
 				self._adresa, self._baza_feed = adresa_stare(canal, baza_dupa), baza_dupa
 				surse[:] = [s for s in canalul(radacina)[1] if s[3] == baza_dupa]
 			if cod == FARA_RASPUNS and fara:
 				return self._cautare_gata({'stare': FARA_RETEA})
 			if cod:
 				return self._cautare_gata({'stare': cod, 'eroare': curata(stare.get('eroare'))})
-			# semnat, dar pentru alt canal (de pilda o publicare de proba data receptoarelor de pe canalul public)
+			# signed, but for another channel (for example a test release given to receivers on the public channel).
 			if stare.get('canal') and stare.get('canal') != canal:
 				return self._cautare_gata({'stare': NESEMNATA, 'eroare': 'stare.json e al canalului %s, nu %s' % (
 					curata(stare.get('canal')), canal)})
@@ -3844,7 +4077,7 @@ class Actualizari(object):
 				self._ipkg = None
 				self._dupa_update(stare, surse, param, inceput)
 		ipkg.addCallback(eveniment)
-		# listele de acum, ca sa le punem la loc daca feedul se republica in timpul descarcarii (_dupa_update)
+		# current lists, so we can put them back if the feed is republished during download (_after_update).
 		pastreaza_listele(self.radacina)
 		self._jurnal('opkg update')
 		ipkg.startCmd(IpkgComponent.CMD_UPDATE)
@@ -3852,7 +4085,7 @@ class Actualizari(object):
 	def _dupa_update(self, stare, surse, cod, inceput, rezerva_verificata=False):
 		generatie = self._generatie_cautare
 		if cod and not rezerva_verificata and not self._rezerva_incercata:
-			# Aceeasi decizie ca in Extensii; citirea si schimbarea sursei raman in fundal.
+			# Same decision as in Extensions; reading and changing the source remain in the background.
 			self._rezerva_incercata = True
 			linii, radacina = list(self._lista_ipkg), self.radacina
 
@@ -3873,7 +4106,7 @@ class Actualizari(object):
 				self._dupa_update(stare, surse, cod, inceput, rezerva_verificata=True)
 			self._lucrare(verifica_rezerva, dupa_rezerva)
 			return
-		# opkg update da cod 255 si cand cade numai o sursa a utilizatorului: conteaza listele feedului nostru
+		# opkg update gives code 255 even when only a user source fails: our feed lists matter.
 		conf = P.citeste_configurarea(self.radacina)
 		dosar = _cale(self.radacina, conf.lists_dir)
 		proaspete = []
@@ -3895,19 +4128,19 @@ class Actualizari(object):
 		def calculeaza():
 			c = P.citeste_configurarea(radacina)
 			semnata = stare
-			# listele descarcate de opkg trebuie sa fie chiar cele din stare.json semnat (indexuri)
+			# lists downloaded by opkg must be exactly those from the signed stare.json (indexes).
 			g = verifica_listele(radacina, surse, semnata, c)
 			stari = [stare]
 			if g:
-				# publicarea s-a putut schimba intre stare.json si opkg update: stare.json (semnat) se cere inca o data
+				# the publication could have changed between stare.json and opkg update: stare.json (signed) is requested once more.
 				noua, cod = descarca_stare(adresa, citeste_netrc(radacina) if canal == 'proba' else None)
 				if cod is None and noua.get('canal') in (None, canal):
 					stari.append(noua)
 					if not verifica_listele(radacina, surse, noua, c):
 						semnata, g = noua, []
 			if g:
-				# 0.7.5 (FED): listele se pun la loc pe cele semnate de dinainte (copia din _opkg_update), nu se sterg;
-				# amprentele tinute minte ale acestei baze sunt si ele dintr-un stare.json semnat
+				# 0.7.5 (FED): lists are put back to the signed ones from before (copy from _opkg_update), they are not
+				# deleted; the remembered fingerprints of this base are also from a signed stare.json.
 				tinute = _amprente_tinute(radacina)
 				if tinute.get('canal') == canal and tinute.get('baza') == baza:
 					stari.append(tinute)
@@ -3947,9 +4180,9 @@ class Actualizari(object):
 		self._lucrare(calculeaza, gata)
 
 	def _reincearca_cautarea(self, rezultat):
-		"""0.7.5 (FED): listele nu s-au potrivit cu stare.json semnat (feedul se republica chiar acum, de obicei): o
-		singura data pe cautare, cautarea intreaga se reia dupa REINCERCARE_LISTE_MS, cu listele semnate de dinainte pe
-		disc; pana atunci se vede pasul, nu "nesemnata". False cand s-a reincercat deja sau nu se poate programa."""
+		"""0.7.5 (FED): lists did not match signed stare.json (feed is usually being republished right now): once
+		per search, the whole search resumes after REINCERCARE_LISTE_MS, with the signed lists from before on disk;
+		until then the step is visible, not "unsigned". False when already retried or cannot be scheduled."""
 		if self._reincercare_liste:
 			return False
 		fabrica = self.fabrica_ceas
@@ -3963,7 +4196,7 @@ class Actualizari(object):
 			self._ceas_liste = None
 			self.faza = 'liber'
 			if not self.cauta():
-				# nu s-a putut porni (alt opkg lucreaza): ramane rezultatul primei incercari
+				# could not be started (another opkg is working): the result of the first attempt remains.
 				self._cautare_gata(rezultat)
 		t = fabrica()
 		try:
@@ -3989,24 +4222,24 @@ class Actualizari(object):
 				self.mesaj = nota_sunet
 		if self._semnat and rezultat.get('stare') in (DISPONIBILA, LA_ZI, IMAGINE_NOUA):
 			anunturi.primeste_date(rezultat.pop('_anunt_important_date', None))
-		# motivul unei cautari esuate intra si el in jurnal (adresa fara nume si parola, curata); fara el, din jurnalul unui
-		# tester se vedea numai „cautare: eroare”
+		# the reason for a failed search also enters the log (address without name and password, clean); without it, from a tester's
+		# log one could only see "search: error".
 		eroare = rezultat.get('eroare')
 		self._jurnal('cautare: %s%s' % (rezultat.get('stare'), (' (%s)' % curata(eroare)[:200]) if eroare else ''))
 		if rezultat.get('status'):
-			# enigma2-hdsatelit nu e instalat in status-ul opkg: starea lui si marimea status-ului, pentru cine citeste
-			# jurnalul trimis
+			# enigma2-hdsatelit is not installed in the opkg status: its state and status size, for whoever reads
+			# the sent log.
 			self._jurnal('pachetul principal: %s' % curata(rezultat['status'])[:200])
 		self._schimbat()
 		if self.rapid:
 			self._rapid_dupa_cautare(rezultat)
 
-	# ---- instalarea
+	# ---- installation
 	def instaleaza(self, actualizare=None):
-		"""Instaleaza planul cautarii: pachetele se descarca si se verifica aici (marimea si sha256 din stare.json semnat,
-		descarca_pachete), apoi `opkg install <fisier>`. `actualizare` (numarul intern al publicarii, trimis de pagina
-		web odata cu versiunea pe care o arata) trebuie sa fie cel din rezultat, ca o pagina veche din browser sa nu
-		instaleze altceva decat a vazut."""
+		"""Install search plan: packages are downloaded and verified here (size and sha256 from signed stare.json,
+		descarca_pachete), then `opkg install <file>`. `actualizare` (internal publication number, sent by the webpage
+		along with the version it displays) must match the result, so an old browser page doesn't install
+		something other than what it saw."""
 		motiv = self.poate_porni()
 		r = self.rezultat
 		if not motiv and not r.get('poate_instala'):
@@ -4038,13 +4271,13 @@ class Actualizari(object):
 		canal = self.canal
 		credentiale = citeste_netrc(self.radacina) if canal == 'proba' else None
 		adresa = '%s/%s/%s' % (ADRESA_FEED, canal, self._baza_feed)
-		# pentru jurnalul trimis de testeri: ce se instaleaza peste ce, pe ce imagine si canal
+		# for the log sent by testers: what is installed over what, on which image and channel.
 		img = imaginea(self.radacina)
 		self._jurnal('actualizarea %s (publicarea %s, canalul %s) peste %s, imaginea de baza %s' % (
 			(r.get('server') or {}).get('versiune') or '?', (r.get('server') or {}).get('actualizare'), canal,
 			img.get('versiune') or '?', img.get('baza') or '?'))
-		# pachetele ramase neconfigurate de dinainte (None = nu se stie): numai ele pot fi motivul unui cod opkg nenul
-		# dupa o instalare a carei pachete au toate versiunea noua
+		# packages left unconfigured from before (None = unknown): only they can be the reason for a non-zero opkg code after
+		# an installation whose packages all have the new version.
 		try:
 			self._neconfigurate_inainte = P.pachete_neconfigurate(self.radacina)
 		except Exception as e:
@@ -4054,10 +4287,10 @@ class Actualizari(object):
 			self._jurnal('pachete neconfigurate in receptor (opkg le configureaza din nou la sfarsit): %s' %
 				', '.join(self._neconfigurate_inainte))
 		self._jurnal('descarc si verific: %s' % ' '.join('%s %s' % (x['nume'], x['versiune']) for x in intrari))
-		# 0.7.8 (RPR8): pachetele reinstalate pentru fisierele sterse si ce lipsea din ele
+		# 0.7.8 (RPR8): packages reinstalled for deleted files and what was missing from them.
 		rep = r.get('reparatie') or {}
 		reparate = [n for n in rep.get('pachete') or [] if n in nume]
-		# numai cele reinstalate cu aceeasi versiune pastreaza fisierele ocrotite (cele actualizate primesc fisierele noi)
+		# only those reinstalled with the same version keep the protected files (updated ones receive the new files).
 		reinstalate = [n for n in rep.get('reinstalate') or [] if n in nume]
 		self._ocrotite = None
 		self._repara_principal = PACHET_PRINCIPAL in reinstalate
@@ -4072,8 +4305,17 @@ class Actualizari(object):
 			if problema:
 				return None, problema
 			rez = descarca_pachete(intrari, adresa, credentiale)
+			if rez[1] is None and (PACHET_PRINCIPAL in nume or "hdsatelit-skin" in nume):
+				try:
+					from Components import HdsPersonalizari
+					HdsPersonalizari.pregateste(radacina)
+				except ImportError:
+					pass
+				except Exception as error:
+					self._jurnal("personalizari: %s" % type(error).__name__)
+					return None, ("personalizari", type(error).__name__)
 			if reinstalate and rez[1] is None:
-				# setarile din /etc ale pachetelor reinstalate si reparatiile de proba raman cum sunt (dupa opkg se pun inapoi)
+				# settings from /etc of reinstalled packages and test repairs remain as they are (after opkg they are put back).
 				self._ocrotite = copiaza_ocrotite(radacina, P.citeste_configurarea(radacina), reinstalate)
 			return rez
 
@@ -4089,11 +4331,11 @@ class Actualizari(object):
 		return True
 
 	def _descarcare_cazuta(self, problema, nume):
-		"""Pachetele nu ajung la opkg: unul nu e cel semnat (NESEMNATA), nu incap sau nu s-au descarcat"""
+		"""Packages do not reach opkg: one is not the signed one (UNSIGNED), they do not fit or did not download."""
 		fel, detaliu = problema
 		goleste_dosarul()
 		if self._ocrotite is not None:
-			# opkg nu a pornit: copiile fisierelor ocrotite nu mai trebuie
+			# opkg did not start: copies of protected files are no longer needed.
 			pune_inapoi_ocrotite(self._ocrotite, self.radacina)
 			self._ocrotite = None
 		self._jurnal('pachetele nu se instaleaza (%s): %s' % (fel, detaliu))
@@ -4109,7 +4351,7 @@ class Actualizari(object):
 		self._schimbat()
 
 	def _porneste_opkg(self, cai, nume):
-		"""opkg install pe pachetele verificate (fisierele din DOSAR_PACHETE)"""
+		"""opkg install on verified packages (files from DOSAR_PACHETE)"""
 		from Components.Ipkg import IpkgComponent
 		if any(p.get('reinstaleaza') for p in self._de_instalat or []):
 			argumente = argumente_instalare(cai, reinstaleaza=True, radacina=self.radacina,
@@ -4121,7 +4363,7 @@ class Actualizari(object):
 			return self._descarcare_cazuta(('descarcare', 'opkg nu primeste pachetele descarcate'), nume)
 		try:
 			from Components import HdsLimbaRestaurare
-			# Inainte sa dispara vreun pachet, retine ce avea omul.
+			# Before any package disappears, remember what the user had.
 			HdsLimbaRestaurare.pastreaza(self.radacina, HdsLimbaRestaurare._aleasa())
 		except Exception as e:
 			return self._descarcare_cazuta(('descarcare', 'Limba nu se poate pastra: %s' % e), nume)
@@ -4147,7 +4389,7 @@ class Actualizari(object):
 		self._verifica_si_ruleaza_opkg(cai, nume, argumente, a_doua=False)
 
 	def _verifica_si_ruleaza_opkg(self, cai, nume, argumente, a_doua):
-		"""Citeste listele in fundal si verifica radacina inaintea fiecarei incercari."""
+		"""Read lists in the background and verify the root before each attempt."""
 		semnat, radacina = self._semnat, self.radacina
 		plan = {'pachete': [dict(p) for p in self._de_instalat]}
 
@@ -4161,11 +4403,12 @@ class Actualizari(object):
 				self._descarca_dependintele(cai, nume, argumente)
 		self._lucrare(lambda: verifica_loc_radacina(semnat, plan, radacina), gata)
 
-	def _descarca_dependintele(self, cai, nume, argumente, coborare=False):
-		"""Opkg aduce si dependintele in cache inainte de prima scriere a actualizarii.
+	def _descarca_dependintele(self, cai, nume, argumente, coborare=False, reluat=False):
+		"""Opkg also brings dependencies into cache before the first write of the update.
 
-		Ipkg poate relua descarcarea intrerupta, fara sa repete vreun postinst.
-		Pachetele principale sunt deja locale si verificate de descarcarea semnata.
+		Ipkg can resume interrupted download, without repeating any postinst.
+		Main packages are already local and verified by the signed download.
+		reluat: this is the single retry after a stale install request was dropped.
 		"""
 		from Components.Ipkg import IpkgComponent
 		ipkg = self._ipkg = IpkgComponent()
@@ -4186,8 +4429,12 @@ class Actualizari(object):
 					if not coborare and not oprit_de_semnal(param) and downgrade_cerute(linii):
 						self._lista_ipkg = linii
 						return self._incearca_coborarea(cai, nume, param, descarcare=True)
-					return self._refuz_loc_inainte_opkg(('descarcare',
-						motiv_eroare(linii, implicit=_t('Nu s-au putut descărca pachetele.'))), nume, False)
+					refuz = ('descarcare', motiv_eroare(linii, implicit=_t('Nu s-au putut descărca pachetele.')))
+					if not reluat and not oprit_de_semnal(param) and self._scoate_cererea_veche(linii, nume,
+							lambda: self._descarca_dependintele(cai, nume, argumente, coborare, reluat=True),
+							lambda: self._refuz_loc_inainte_opkg(refuz, nume, False)):
+						return
+					return self._refuz_loc_inainte_opkg(refuz, nume, False)
 				self._ruleaza_opkg(cai, nume, argumente, False)
 		ipkg.addCallback(eveniment)
 		ipkg.setCurrentCommand(IpkgComponent.CMD_INSTALL)
@@ -4198,11 +4445,28 @@ class Actualizari(object):
 			self._ipkg = None
 			self._refuz_loc_inainte_opkg(('descarcare', curata(e)), nume, False)
 
+	def _scoate_cererea_veche(self, linii, nume, reia, renunta):
+		"""A failed install from outside our menu leaves its request in the opkg status (install prefer not-installed).
+		When its dependency or its source is missing, libsolv refuses every later transaction, this update included
+		(LOT2212F, AS748). Nothing was written yet: drop only the request opkg named, never a package of the update, and
+		download once more. False when opkg failed for another reason."""
+		try:
+			from Components import HdsOpkgOrfane as O
+		except ImportError:
+			return False
+		cereri, blocaje = O.fara_sursa(linii, nume), O.cereri_blocate(linii)
+		if not cereri and not blocaje:
+			return False
+		radacina = self.radacina
+		self._lucrare(lambda: O.curata_cereri(radacina, cereri, self._jurnal, blocaje, tuple(nume)),
+			lambda scoase, eroare: reia() if scoase and not eroare else renunta())
+		return True
+
 	def _ruleaza_opkg(self, cai, nume, argumente, a_doua):
-		"""Ruleaza opkg cu argumentele date; la sfarsit verifica instalarea (_dupa_instalare) sau, o singura data, cand
-		opkg cere sa coboare un pachet strain la versiunea din feedul HD Satelit, ruleaza din nou aceleasi pachete
-		verificate cu --force-downgrade (_incearca_coborarea). Semnul instalarii in curs si al paznicului raman intre
-		cele doua incercari."""
+		"""Run opkg with the given arguments; at the end verify the installation (_after_installation) or, only once, when
+		opkg requests to downgrade a foreign package to the version from the HD Satelit feed, run the same verified
+		packages again with --force-downgrade (_try_downgrade). The installation in progress and guard flags remain between
+		the two attempts."""
 		from Components.Ipkg import IpkgComponent
 		ipkg = self._ipkg = IpkgComponent()
 		facute = set()
@@ -4217,8 +4481,8 @@ class Actualizari(object):
 				self._lista_ipkg.append(curata(param))
 				self._jurnal(param)
 				fel, text = P.linie_jurnal(curata(param))
-				# pasul arata numai ce face opkg (se instaleaza, se configureaza); o eroare (si a altui pachet din
-				# receptor) ramane in jurnal, iar rezultatul il spune mesajul de la sfarsit
+				# the step shows only what opkg does (installing, configuring); an error (and of another package in the
+				# receiver) remains in the log, and the result is stated by the message at the end.
 				if text and fel == 'pas':
 					self.pas = curata(text)
 				m = re.match(r'^(?:Upgrading|Installing|Configuring) (\S+?)\.?(?:\s|$)', param or '')
@@ -4253,16 +4517,16 @@ class Actualizari(object):
 					return
 				if configurare[0]:
 					self._configurare_cazuta = param != 0
-					# Verdictul pastreaza si erorile primei instalari, dupa recitirea status-ului.
+					# The verdict also keeps the errors of the first installation, after re-reading the status.
 					if param == 0:
 						param = 255
-				# opkg a cerut sa coboare versiunea unui pachet: poate e un pachet strain peste numele unui pachet HD
-				# Satelit (downgrade_straine); semnele raman pana se hotaraste a doua incercare. Nu si dupa un semnal: atunci
-				# fisierele pot fi amestecate, iar semnul trebuie sa ramana (mai jos)
+				# opkg requested a package downgrade: it might be a foreign package over an HD package name
+				# Satelit (downgrade_straine); signs remain until the second attempt is decided. Not after a signal:
+				# then files can be mixed, and the sign must remain (below)
 				if not a_doua and param != 0 and not oprit_de_semnal(param) and downgrade_cerute(self._lista_ipkg):
 					return self._incearca_coborarea(cai, nume, param)
-				# opkg a iesit singur: rezultatul il spune verificarea de mai jos, deci semnul nu mai trebuie. Oprit de un
-				# semnal din afara (oprit_de_semnal): semnul ramane, programul de la pornire termina actualizarea.
+				# opkg exited on its own: the result is confirmed by the check below, so the flag is no longer needed. Stopped
+				# by an external signal (oprit_de_semnal): the flag remains, the startup program finishes the update.
 				if oprit_de_semnal(param):
 					self._sfarsit_opkg(pastreaza_semnul=param)
 				else:
@@ -4285,11 +4549,11 @@ class Actualizari(object):
 			return self._descarcare_cazuta(('descarcare', curata(e)), nume)
 
 	def _refuz_loc_inainte_opkg(self, problema, nume, a_doua):
-		"""Reface legaturile si elibereaza lacatele inclusiv dupa a doua incercare."""
+		"""Rebuilds links and releases locks even after the second attempt."""
 		if a_doua:
 			self._sfarsit_opkg()
 			self._jurnal('a doua incercare oprita: %s' % problema[1])
-			# Prima incercare poate sa fi schimbat pachete; pastreaza rezultatul ei.
+			# The first attempt may have changed packages; keep its result.
 			return self._dupa_instalare(255, refuz_spatiu=problema[0])
 		self._refa_legaturile_partii_doua()
 		self._elibereaza_lacatul_partii_doua()
@@ -4297,9 +4561,9 @@ class Actualizari(object):
 		return self._descarcare_cazuta(problema, nume)
 
 	def _incearca_coborarea(self, cai, nume, cod, descarcare=False):
-		"""opkg a iesit cu `cod` si a cerut o coborare de versiune: pe un fir, se verifica in listele semnate ale feedului
-		ca toate coborarile sunt pachete straine duse la versiunea HD Satelit (downgrade_straine); atunci aceleasi pachete
-		verificate se instaleaza din nou cu --force-downgrade, altfel rezultatul primei incercari ramane"""
+		"""opkg exited with `code` and requested a downgrade: on a thread, verify in the signed feed lists that all
+		downgrades are foreign packages brought to the HD Satelit version (downgrade_straine); then, the same verified
+		packages are reinstalled with --force-downgrade, otherwise the first attempt's result remains."""
 		radacina = self.radacina
 		linii = list(self._lista_ipkg)
 
@@ -4334,8 +4598,8 @@ class Actualizari(object):
 		self._lucrare(calculeaza, gata)
 
 	def _inceput_opkg(self):
-		"""Inainte de opkg: semnul pe memoria interna (tools/hds-actualizare-intrerupta.py termina la pornire o instalare
-		oprita) si semnul "ocupat" al paznicului (nu reporneste interfata, pragul lung la blocajele de nucleu)"""
+		"""Before opkg: flag on internal memory (tools/hds-actualizare-intrerupta.py finishes a stopped installation at
+		boot) and the watchdog "busy" flag (do not restart the interface, long threshold for kernel freezes)."""
 		try:
 			from Components.HdsPluginPolicy import remember
 			remember(self.radacina)
@@ -4344,7 +4608,7 @@ class Actualizari(object):
 		if not scrie_semnul_in_curs((self.rezultat.get('server') or {}).get('versiune'), self._de_instalat, self.radacina):
 			self._jurnal('semnul instalarii in curs nu se poate scrie')
 		if getattr(self, '_repara_principal', False):
-			# 0.7.8 (RPR8): opkg (eConsoleAppContainer) mosteneste mediul interfetei; preinst-ul il citeste
+			# 0.7.8 (RPR8): opkg (eConsoleAppContainer) inherits the interface environment; preinst reads it.
 			os.environ[MEDIU_REPARA] = '1'
 			self._jurnal('repara imaginea: enigma2-hdsatelit cu aceeasi versiune, probele raman')
 		try:
@@ -4354,8 +4618,8 @@ class Actualizari(object):
 			print('[HdsActualizari] paznicul: %r' % (e,))
 
 	def _sfarsit_opkg(self, pastreaza_semnul=None):
-		"""Paznicul e liber. Semnul instalarii in curs se scoate, afara de cazul in care opkg a fost oprit de un semnal
-		(pastreaza_semnul = codul lui): atunci ramane pentru tools/hds-actualizare-intrerupta.py."""
+		"""The watchdog is free. The installation-in-progress flag is removed, unless opkg was stopped by a signal
+		(pastreaza_semnul = its code): then it remains for tools/hds-actualizare-intrerupta.py."""
 		os.environ.pop(MEDIU_REPARA, None)
 		self._repara_principal = False
 		if pastreaza_semnul:
@@ -4389,23 +4653,32 @@ class Actualizari(object):
 		radacina = self.radacina
 		planificate = self._de_instalat
 		inainte = self._neconfigurate_inainte
-		# 0.7.8 (RPR8): ce lipsea din pachetele reinstalate pentru fisierele sterse si copiile fisierelor ocrotite
+		# 0.7.8 (RPR8): what was missing from the reinstalled packages for deleted files and copies of protected files.
 		rep = self.rezultat.get('reparatie') or {}
 		lipsa_rep = dict((n, (rep.get('lipsa') or {}).get(n, [])) for n in rep.get('pachete') or []
 			if n in [p['nume'] for p in planificate])
 		ocrotite, self._ocrotite = self._ocrotite, None
 
 		def verifica():
-			# setarile din /etc si reparatiile de proba inapoi chiar si dupa un opkg cazut
+			# Settings from /etc and test repairs back even after a crashed opkg.
 			inapoi = None
 			if ocrotite is not None:
 				try:
 					inapoi = pune_inapoi_ocrotite(ocrotite, radacina)
 				except Exception as e:
 					inapoi = curata(e)
-			# status-ul opkg si fisierele noi pe eMMC inainte de orice repornire: o repornire dura (watchdogul, curentul)
-			# chiar dupa opkg lasa altfel un status vechi sau gol, iar dupa ea cautarea spunea "la zi" pe versiunea
-			# veche (09.11.2026, darog69, Ustym)
+			# Interrupted installs resume at startup, after package recovery.
+			if not oprit_de_semnal(cod):
+				try:
+					from Components import HdsPersonalizari
+					HdsPersonalizari.aplica(radacina)
+				except ImportError:
+					pass
+				except Exception as error:
+					self._jurnal("personalizari: %s" % type(error).__name__)
+			# opkg status and new files on eMMC before any reboot: a hard reboot (watchdog, power) right after opkg
+			# otherwise leaves an old or empty status, and after it, the search reported "up to date" on the old
+			# version (09.11.2026, darog69, Ustym).
 			try:
 				os.sync()
 			except (AttributeError, OSError):
@@ -4453,16 +4726,16 @@ class Actualizari(object):
 			limite = text_limite_reparatie(rep)
 			if limite:
 				nota_rep = (nota_rep + ' ' + limite).strip()
-			# Chiar si verificarea status-ului poate esua dupa o instalare partiala.
+			# Even the status check can fail after a partial installation.
 			self._refa_legaturile_partii_doua()
 			self._elibereaza_lacatul_partii_doua()
 			self._partea_doua_detasa = False
-			# un pachet ramas neconfigurat ACUM, care nu era asa inainte (o dependinta adusa de instalare, al carei
-			# postinst a cazut), e o greseala a instalarii, nu un pachet strain
+			# A package left unconfigured NOW, which was not so before (a dependency brought by installation, whose
+			# postinst failed), is an installation error, not a foreign package.
 			noi = None if straine is None or inainte is None else [n for n in straine if n not in inainte]
 			straine = straine or []
 			goleste_dosarul()
-			# pachetele descarcate de opkg (dependintele din feed) nu mai trebuie: cache-ul e in RAM (0.6.6)
+			# Packages downloaded by opkg (feed dependencies) are no longer needed: cache is in RAM (0.6.6).
 			try:
 				n = P.curata_cache(radacina)
 				if n:
@@ -4471,9 +4744,22 @@ class Actualizari(object):
 				self._jurnal('cache opkg: %s' % e)
 			schimbat = len(ramase or []) < len(planificate)
 			self.faza, self.progres = 'liber', (0, 0)
-			# reusita = toate pachetele planului la versiunea noua (status-ul opkg) si, cand opkg nu iese cu 0, numai
-			# pachete neconfigurate de dinainte: opkg iese cu 255 si cand cade numai configurarea altui pachet din
-			# receptor (straine), ramas asa de la o instalare de dinainte, nu a actualizarii
+			# opkg progress can omit the revision. Trust only verified versions,
+			# including when a different package failed.
+			drivere = [p for p in planificate if (p.get('driver_placii') or _schimba_biblioteca_audio(p)) and
+				ramase is not None and p['nume'] not in ramase]
+			if drivere:
+				self._driver_instalat = tuple(p['nume'] for p in drivere)
+				self._boot_driver = _boot_id(radacina)
+				if not scrie_semnul_driverului(self._driver_instalat, radacina):
+					self._jurnal('nu am putut salva semnul driverului pe disc')
+				for p in drivere:
+					tip = 'driverul placii schimbat' if p.get('driver_placii') else 'biblioteca audio schimbata'
+					self._jurnal('%s (%s %s -> %s): receptorul trebuie repornit' %
+						(tip, p['nume'], p.get('de_la', '?'), p['la']))
+			# Success = all plan packages at the new version (opkg status) and, when opkg does not exit with 0, only previously
+			# unconfigured packages: opkg exits with 255 also when only the configuration of another package in the
+			# receiver (foreign) fails, left that way from a previous installation, not the update.
 			if eroare is None and ramase == [] and (cod == 0 or noi == []) and not getattr(self, '_configurare_cazuta', False):
 				for line in jurnal_satbase(planificate):
 					self._jurnal(line)
@@ -4482,13 +4768,9 @@ class Actualizari(object):
 				self._repornire_ultimul_opkg = time.monotonic()
 				self.rezultat = dict(self.rezultat, stare='instalata', poate_instala=False,
 					avertismente=list(straine) if cod != 0 else [])
-				self.mesaj = _t('Actualizarea s-a instalat. Interfața trebuie repornită ca să o folosească.')
-				# 0.7.7 (DRV): driverul placii se incarca numai la pornirea receptorului
-				drivere = [p['nume'] for p in planificate if p.get('driver_placii')]
+				self.mesaj = _text_instalata()
 				if drivere:
-					scrie_semnul_driverului(drivere, radacina)
 					self.mesaj = text_driver_nou(radacina)
-					self._jurnal('driverul placii schimbat (%s): receptorul trebuie repornit' % ', '.join(drivere))
 				if self._inlocuite:
 					self.rezultat['inlocuite'] = [{'nume': n, 'de_la': d, 'la': l} for n, d, l in self._inlocuite]
 					self.rezultat['nota_inlocuite'] = text_inlocuite(self._inlocuite)
@@ -4497,7 +4779,7 @@ class Actualizari(object):
 					self.mesaj += ' ' + _t('Partea a doua de pe stick nu s-a actualizat: %s') % parte2[1]
 					self._jurnal('partea a doua: ' + parte2[1])
 				if nota_rep:
-					# 0.7.8 (RPR8): ce a pus la loc reparatia, si in fereastra de dinaintea repornirii
+					# 0.7.8 (RPR8): what the repair put back, and in the window before reboot.
 					self.rezultat['nota_reparatie'] = nota_rep
 					self._nota_reparatie = nota_rep
 					self.mesaj = nota_rep + ' ' + self.mesaj if self.repara else self.mesaj + ' ' + nota_rep
@@ -4505,10 +4787,10 @@ class Actualizari(object):
 					self._jurnal('opkg a iesit cu %s, dar toate pachetele actualizarii au versiunea noua: instalarea e '
 						'reusita; pachete neconfigurate in receptor (nu ale actualizarii): %s' % (cod,
 						', '.join(straine) or 'niciunul'))
-					# nr. 105 (5), TODO 1094: "instalare: cod 255" vine din scriptul de instalare al unei extensii puse de om
-					# (textele "No emu script to this image now", "Broken boxbranding ..." nu sunt in imagine si nici in
-					# straturile OE), ramasa neconfigurata; opkg il ruleaza din nou la sfarsitul oricarei instalari. Omul
-					# afla o data care extensie e, ca s-o scoata sau s-o puna din nou; actualizarea nu are nicio vina.
+					# No. 105 (5), TODO 1094: "installation: code 255" comes from the installation script of a user-added
+					# extension (the texts "No emu script to this image now", "Broken boxbranding..." are not in the
+					# image nor in the OE layers), left unconfigured; opkg runs it again at the end of any installation.
+					# The user finds out which extension it is, to remove or reinstall it; the update is not to blame.
 					if straine:
 						nota = _t('Extensia %s nu se poate configura pe această imagine; nu ține de actualizare.') % \
 							', '.join(P.nume_scurt(n) if n.startswith(P.PREFIX) else n for n in straine[:3])
@@ -4518,9 +4800,9 @@ class Actualizari(object):
 				motiv = _text_refuz_loc(refuz_spatiu) if refuz_spatiu else \
 					motiv_eroare(self._lista_ipkg, implicit=_t('Instalarea nu a reușit.'))
 				self.pas = ''
-				# fisierele unor pachete s-au schimbat: interfata trebuie repornita oricum, inainte de alta operatie. opkg
-				# oprit de un semnal nu si-a scris status-ul (pachetele par neschimbate), dar fisierele pot fi amestecate:
-				# repornirea porneste intai programul care termina actualizarea (semnul a ramas)
+				# Some package files have changed: the interface must be restarted anyway, before another operation. opkg
+				# stopped by a signal did not write its status (packages appear unchanged), but files may be mixed:
+				# reboot first starts the program that finishes the update (the flag remained).
 				self.repornire = schimbat or oprit_de_semnal(cod)
 				self.rezultat = dict(self.rezultat, stare='eroare-instalare', poate_instala=False,
 					ramase=list(ramase or []))
@@ -4534,16 +4816,16 @@ class Actualizari(object):
 					self._jurnal('pachete neconfigurate in receptor (nu ale actualizarii): %s' % ', '.join(vechi))
 			self._jurnal('instalare: cod %s, ramase %s' % (cod, ramase))
 			if self.rezultat.get('stare') == 'instalata':
-				# 0.8.0 (AUT1): instalata singura (sau in standby): ce s-a schimbat se arata la prima folosire de dupa
+				# 0.8.0 (AUT1): installed alone (or in standby): what changed is shown at the first use afterwards.
 				nota_dupa_instalare(self)
 			if self.repornire:
 				self._armeaza_repornirea_in_standby()
 			if self.rapid:
-				# numai dupa o instalare reusita; una cazuta (chiar cu repornirea ceruta) opreste modul rapid
+				# Only after a successful installation; a failed one (even with requested reboot) stops the fast mode.
 				if self.rezultat.get('stare') == 'instalata':
 					self.rapid_pas = 'repornesc'
 					self.mesaj = text_driver_nou(radacina) if repornire_receptor_ceruta(radacina) else \
-						_t('Actualizarea s-a instalat. Interfața se repornește acum.')
+						_text_instalata(True)
 					if self.rezultat.get('nota_inlocuite'):
 						self.mesaj += ' ' + self.rezultat['nota_inlocuite']
 					if self.rezultat.get('nota_straine'):
@@ -4554,10 +4836,10 @@ class Actualizari(object):
 				else:
 					self._sfarsit_rapid('instalare: %s' % self.rezultat.get('stare'))
 			elif self.rezultat.get('stare') == 'instalata':
-				# 0.7.8 (RIA): si dupa o instalare pornita altfel (pagina web Instaleaza, ecranul fara pagina web)
+				# 0.7.8 (RIA): and after an installation started differently (web page Install, screen without web page).
 				if self.porneste_repornirea('instalare'):
-					# textul ca pe drumul modului rapid: driverul placii si notele instalarii (pachetele inlocuite,
-					# extensia straina) nu se pierd sub textul repornirii
+					# Text as on the fast mode path: board driver and installation notes (replaced packages, foreign
+					# extension) are not lost under the reboot text.
 					if repornire_receptor_ceruta(radacina):
 						self.mesaj = text_driver_nou(radacina)
 					if self.rezultat.get('nota_inlocuite'):
@@ -4567,22 +4849,22 @@ class Actualizari(object):
 			self._schimbat()
 		self._lucrare(verifica, gata)
 
-	# ---- actualizarea rapida (pagina web: butonul de actualizare rapida)
+	# ---- quick update (web page: quick update button)
 	def actualizeazaRapid(self, reporneste):
-		"""Cauta; daca e o actualizare de instalat, o instaleaza (numarul publicarii gasite de cautare) si reporneste
-		interfata cu reporneste(la_refuz), totul aici. reporneste intoarce 'pornita' (TryQuitMainloop deschis; la_refuz()
-		e chemat daca nu reporneste, adica pe televizor s-a raspuns Nu), 'inregistrare', 'lucrare' sau 'intrebare'
-		(repornirea ar intreba pe televizor: se incearca din nou la REINCERCARE_RAPIDA_MS) sau '' (nu se poate). False,
-		cu mesajul, cand nu porneste: alta operatie in lucru, o actualizare instalata care asteapta repornirea, modul
-		rapid deja pornit."""
+		"""Search; if an update is to be installed, it installs it (publication number found by search) and restarts
+		the interface with restart(la_refuz), all here. restart returns 'started' (TryQuitMainloop open; la_refuz()
+		is called if it doesn't restart, i.e., the TV answered No), 'recording', 'working' or 'question'
+		(restarting would ask the TV: retry at REINCERCARE_RAPIDA_MS) or '' (not possible). False, with message,
+		when it doesn't start: another operation in progress, an installed update waiting for restart, fast mode
+		already started."""
 		if self.rapid:
 			self.mesaj = _t('Actualizarea rapidă este deja în lucru.')
 			self._schimbat()
 			return False
 		self.rapid, self.rapid_pas, self._reporneste_rapid = True, 'caut', reporneste
 		self._jurnal('actualizare rapida: caut')
-		# cu lucrarile sincrone ale probelor, tot drumul se poate termina inainte sa se intoarca cauta(): dupa ea nu
-		# se mai schimba nimic aici
+		# With synchronous test jobs, the whole path can finish before search() returns: nothing
+		# changes here after it.
 		if not self.cauta():
 			self._sfarsit_rapid('cautarea nu a pornit')
 			self._schimbat()
@@ -4590,16 +4872,22 @@ class Actualizari(object):
 		return True
 
 	def reparaImaginea(self, reporneste, tot=False):
-		"""0.7.8 (RPR8) „Repară imaginea” (ecranul, pagina web, operatia repara-actualizarea a asistentei): actualizarea
-		rapida cu reparatia in plan (rezultat_din_liste, repara=True): cauta, reinstaleaza din feedul semnat pachetele cu
-		fisiere sterse (si actualizarea, cand e una de instalat), spune ce a pus la loc si reporneste interfata cu
-		numaratoarea obisnuita. Fara nimic de pus la loc: „Imaginea e întreagă.” (sau ce nu se poate pune la loc), fara
-		instalare si fara repornire. tot=True (operatia repara-actualizarea a asistentei): si actualizarea gasita, ca inainte
-		de RPR8 (actualizeazaRapid), plus fisierele lipsa. False, cu mesajul, cand nu porneste (ca actualizeazaRapid)."""
+		"""0.7.8 (RPR8) "Repair image" (screen, web page, assistant's repair-update operation): fast update with repair
+		in plan (rezultat_din_liste, repara=True): search, reinstall from the signed feed the packages with deleted files
+		(and the update, when one is to be installed), say what was put back and restart the interface with the
+		usual countdown. Without anything to put back: "Image is intact." (or what cannot be put back), without
+		installation and without reboot. tot=True (assistant's repair-update operation): and the update found, as before RPR8
+		(actualizeazaRapid), plus missing files. False, with message, when it doesn't start (like actualizeazaRapid)."""
 		if self.rapid:
 			self.mesaj = _t('Actualizarea rapidă este deja în lucru.')
 			self._schimbat()
 			return False
+		try:
+			# RPT2212A: a broken theme file is put aside first, only missing files are put back
+			from Components.HdsTemaRezerva import pregatesteRepararea
+			pregatesteRepararea()
+		except Exception as e:
+			self._jurnal('repara imaginea: fisierul temei: %r' % (e,))
 		self.repara, self._nota_reparatie = 'tot' if tot else 'imagine', ''
 		self._jurnal('repara imaginea: pornita%s' % (' (cu actualizarea, asistenta)' if tot else ''))
 		if not self.actualizeazaRapid(reporneste):
@@ -4609,12 +4897,12 @@ class Actualizari(object):
 
 	def _rapid_dupa_cautare(self, rezultat):
 		rep = rezultat.get('reparatie') or {}
-		# operatia asistentei (repara='tot') si o actualizare ramasa la jumatate instaleaza planul intreg si fara fisiere lipsa
+		# Assistant operation (repara='tot') and an update left halfway installs the full plan and without missing files.
 		de_instalat = rezultat.get('stare') == DISPONIBILA and rezultat.get('poate_instala') and \
 			(self.repara == 'tot' or bool(rezultat.get('reinstalare')))
 		if self.repara and rezultat.get('stare') in (LA_ZI, DISPONIBILA, IMAGINE_NOUA) and not rep.get('pachete') and \
 				not de_instalat:
-			# nimic de pus la loc din feedul semnat: nu se instaleaza nimic (nici o actualizare gasita intre timp)
+			# Nothing to put back from the signed feed: nothing is installed (not even an update found in the meantime).
 			nepuse = [c for n in (rep.get('sarite') or []) + (rep.get('fara_feed') or [])
 				for c in (rep.get('lipsa') or {}).get(n, [])]
 			if rep.get('sarite'):
@@ -4637,8 +4925,8 @@ class Actualizari(object):
 			self._schimbat()
 			return
 		if self._automat and rezultat.get('repornire_receptor'):
-			# 0.8.0 (AUT1): driverul placii cere repornirea receptorului intreg, iar dupa ea semnul intoarcerii in standby
-			# (din /tmp) se pierde: receptorul ar porni treaz noaptea. Singur nu se instaleaza; ramane anuntul.
+			# 0.8.0 (AUT1): board driver requires a full receiver reboot, and after it the standby return flag (from /tmp)
+			# is lost: the receiver would start awake at night. It does not install alone; the notice remains.
 			self._sfarsit_rapid('actualizarea automata: driverul placii cere repornirea receptorului, ramane anuntul')
 			self._schimbat()
 			return
@@ -4648,7 +4936,7 @@ class Actualizari(object):
 			self._schimbat()
 
 	def _sfarsit_rapid(self, motiv):
-		"""Modul rapid se opreste, fara repornire; rapid_pas ramane"""
+		"""Fast mode stops, without reboot; rapid_pas remains."""
 		if self.rapid:
 			self._jurnal('actualizare rapida oprita: %s' % motiv)
 		self.rapid, self._reporneste_rapid = False, None
@@ -4658,7 +4946,7 @@ class Actualizari(object):
 			self._ceas_rapid.stop()
 
 	def _programeaza_repornirea(self, ms):
-		"""Un singur ceas pentru repornire, pastrat aici (pornit din nou si din chemarea lui)"""
+		"""A single timer for reboot, kept here (started again and from its call)."""
 		if self._ceas_rapid is None:
 			fabrica = self.fabrica_ceas
 			if fabrica is None:
@@ -4675,8 +4963,8 @@ class Actualizari(object):
 	def _incearca_repornirea(self, fara_fereastra=False):
 		if not self.rapid or self._fereastra is not None:
 			return
-		# 0.7.8 (RIA): intai motivele de asteptare pe care functia de repornire nu le vede (timeshift, alt opkg); treaz,
-		# fereastra dinaintea repornirii (numaratoarea sau, pe Nu, intrebarea), care cheama din nou cu fara_fereastra
+		# 0.7.8 (RIA): first the wait reasons that the restart function doesn't see (timeshift, other opkg); awake,
+		# window before restart (countdown or, on No, the question), which calls again with fara_fereastra
 		motiv = motiv_asteptare(self.sesiunea(), self.radacina, self)
 		if motiv:
 			self._asteapta(motiv)
@@ -4685,9 +4973,9 @@ class Actualizari(object):
 		if not fara_fereastra and self._fereastra_inainte():
 			self._schimbat()
 			return
-		# in standby: semnul intoarcerii in standby (fara el interfata noua pornea treaza dupa o asteptare de inregistrare);
-		# treaz: fara el, si cand l-a pus actualizarea pornita din standby (HdsImagineOnline._feed_in_standby), iar omul a
-		# trezit receptorul intre timp si a vazut numaratoarea (altfel interfata noua s-ar intoarce singura in standby)
+		# In standby: standby return flag (without it the new interface started awake after a recording wait); awake: without
+		# it, even when the update started from standby put it (HdsImagineOnline._feed_in_standby), and the user woke the
+		# receiver in the meantime and saw the countdown (otherwise the new interface would return to standby by itself).
 		if e_in_standby():
 			semn = _scrie_semnul_standby()
 		else:
@@ -4707,31 +4995,25 @@ class Actualizari(object):
 			_sterge_semnul_standby(semn)
 		if rez == 'pornita':
 			self.rapid_pas = 'repornesc'
+			receptor = _ultima_repornire_receptor()
 			self.mesaj = ((self._nota_reparatie + ' ') if self._nota_reparatie else '') + \
-				_t('Actualizarea s-a instalat. Interfața se repornește acum.')
-			try:
-				# cu memoria decodorului farmitata repornirea a fost a receptorului intreg (HdsMemorieDriver)
-				from Components import HdsMemorieDriver
-				if HdsMemorieDriver.ultimulCod() == HdsMemorieDriver.COD_RECEPTOR:
-					self.mesaj = HdsMemorieDriver.textRepornire(HdsMemorieDriver.COD_RECEPTOR)
-			except Exception:
-				pass
-			self._jurnal('actualizare rapida: repornesc interfata')
+				_text_repornire(2 if receptor else 3)
+			self._jurnal('actualizare rapida: repornesc %s' % ('receptorul' if receptor else 'interfata'))
 		elif rez in TEXTE_ASTEPTARE:
 			self._asteapta(rez)
 		else:
 			self._sfarsit_rapid('repornirea nu s-a putut porni')
-			self.mesaj = _t('Actualizarea s-a instalat. Interfața trebuie repornită ca să o folosească.')
+			self.mesaj = text_pana_la_repornire(self)
 		self._schimbat()
 
 	def _asteapta(self, motiv):
-		"""Repornirea asteapta (TEXTE_ASTEPTARE): textul in ecran si web, din nou la REINCERCARE_RAPIDA_MS; 0.7.8 (RIA): la
-		un motiv nou, o data, si pe televizor (treaz, nu peste o intrebare deschisa)"""
+		"""Reboot waits (TEXTE_ASTEPTARE): text on screen and web, again at REINCERCARE_RAPIDA_MS; 0.7.8 (RIA):
+		at a new reason, once, and on TV (awake, not over an open question)."""
 		nou = motiv != self.rapid_pas
 		if nou:
 			self._jurnal('actualizare rapida: repornirea asteapta (%s)' % motiv)
 		self.rapid_pas = motiv
-		self.mesaj = _t(TEXTE_ASTEPTARE[motiv])
+		self.mesaj = _text_asteptare(self, motiv)
 		if nou and motiv != 'intrebare' and not e_in_standby():
 			s = self.sesiunea()
 			if s is not None:
@@ -4743,15 +5025,15 @@ class Actualizari(object):
 					self._jurnal('anuntul asteptarii: %s' % curata(e))
 		self._programeaza_repornirea(REINCERCARE_RAPIDA_MS)
 
-	# ---- 0.7.8 (RIA): repornirea singura dupa orice actualizare instalata (vezi NUMARATOARE_S)
+	# ---- 0.7.8 (RIA): auto-reboot after any installed update (see NUMARATOARE_S)
 	def sesiunea(self):
-		"""Sesiunea enigma2 pentru ferestrele de pe televizor; None pe PC (probele dau self.sesiune)"""
+		"""enigma2 session for windows on the TV; None on PC (tests provide self.session)"""
 		return self.sesiune if self.sesiune is not None else _sesiune_globala()
 
 	def porneste_repornirea(self, motiv, reporneste=None):
-		"""Dupa o actualizare instalata altfel decat prin modul rapid (motiv: 'instalare', 'extensii'): acelasi drum ca
-		pasul de repornire al modului rapid (pagina web il urmareste la fel). True cand a pornit; False cand modul rapid e
-		deja in lucru sau nu e nicio functie de repornire (atunci ramane ce era: butonul, intrebarea, plasa din standby)."""
+		"""After an update installed other than via fast mode (reason: 'installation', 'extensions'): same path as
+		the fast mode reboot step (web page follows it the same way). True when it started; False when fast mode is
+		already working or there is no reboot function (then what was there remains: button, question, standby net)."""
 		self._repornire_ultimul_opkg = time.monotonic()
 		if self.rapid:
 			return False
@@ -4760,18 +5042,18 @@ class Actualizari(object):
 			return False
 		self.repornire = True
 		if not self._standby_armat:
-			# plasa HB7 pentru o repornire refuzata (Nu, EXIT); dupa Actualizare software e deja armata
+			# HB7 net for a refused reboot (No, EXIT); after Software Update it is already armed.
 			self._armeaza_repornirea_in_standby()
 		self.rapid, self.rapid_pas, self._reporneste_rapid = True, 'repornesc', f
-		self.mesaj = _t('Actualizarea s-a instalat. Interfața se repornește acum.')
+		self.mesaj = _text_instalata(True)
 		self._jurnal('repornirea singura dupa actualizare (%s)' % motiv)
 		self._programeaza_repornirea(REPORNIRE_RAPIDA_MS)
 		self._schimbat()
 		return True
 
 	def _fereastra_inainte(self):
-		"""Treaz, cu sesiune: numaratoarea (Da) sau intrebarea (Nu) inaintea repornirii; True cand s-a deschis. In standby
-		sau fara sesiune (probele vechi): False, repornirea merge mai departe ca pana acum."""
+		"""Awake, with session: countdown (Yes) or question (No) before reboot; True when it opened. In
+		standby or without session (old tests): False, reboot continues as before."""
 		if e_in_standby():
 			return False
 		s = self.sesiunea()
@@ -4780,12 +5062,12 @@ class Actualizari(object):
 		cod = _cod_repornire(s)
 		try:
 			from Screens.MessageBox import MessageBox
-			# 0.7.8 (RPR8): deasupra, ce a pus la loc reparatia
+			# 0.7.8 (RPR8): above, what the repair put back.
 			nota = self._nota_reparatie + '\n' if self._nota_reparatie else ''
 			if repornire_singura():
 				text = nota + _text_repornire(cod)
 				self.rapid_pas, self.mesaj = 'repornesc', text
-				# titlul ecranului (tradus) in locul lui "Mesaj": omul vede de unde vine repornirea
+				# Screen title (translated) instead of "Message": the user sees where the reboot comes from.
 				self._fereastra = s.openWithCallback(self._dupa_numaratoare, MessageBox, text, type=MessageBox.TYPE_INFO,
 					timeout=NUMARATOARE_S, title=_t('Actualizare software'))
 				self._jurnal('actualizare rapida: numaratoarea de %s s inainte de repornire' % NUMARATOARE_S)
@@ -4804,14 +5086,14 @@ class Actualizari(object):
 			self._jurnal('fereastra dinaintea repornirii: %s' % curata(e))
 			return False
 		if self._fereastra is None:
-			# un openWithCallback fara fereastra intoarsa (probele) tine locul cu un semn
+			# An openWithCallback without returned window (tests) takes the place with a flag.
 			self._fereastra = True
 		return True
 
 	def _dupa_numaratoare(self, raspuns=None, *_a):
-		"""OK sau timpul trecut: repornirea acum (motivele de asteptare se verifica din nou). EXIT: ca Nu la intrebare
-		(rapid_pas 'refuzata', pe care il cunoaste si postinst-ul lui enigma2-hdsatelit): repornirea ramane pentru
-		urmatoarea intrare in standby (plasa HB7, armata la instalare), fara alta fereastra."""
+		"""OK or time passed: reboot now (waiting reasons are checked again). EXIT: like No to question
+		(rapid_pas 'refused', which enigma2-hdsatelit's postinst also knows): reboot remains for the next
+		entry into standby (HB7 net, armed at installation), without another window."""
 		self._fereastra = None
 		if not self.rapid:
 			return
@@ -4831,7 +5113,7 @@ class Actualizari(object):
 		self._incearca_repornirea(fara_fereastra=True)
 
 	def _repornire_refuzata(self, *_a):
-		"""TryQuitMainloop s-a inchis fara repornire: pe televizor s-a raspuns Nu"""
+		"""TryQuitMainloop closed without reboot: No was answered on TV."""
 		if not self.rapid:
 			return
 		self._sfarsit_rapid('repornirea refuzata pe televizor')
@@ -4839,13 +5121,15 @@ class Actualizari(object):
 		self.mesaj = _t('Repornirea a fost refuzată pe televizor. Actualizarea se folosește după ce repornești interfața.')
 		if repornire_receptor_ceruta(self.radacina):
 			self.mesaj = text_driver_nou(self.radacina)
+		elif _dream_oaspete():
+			self.mesaj = _text_instalata()
 		self._schimbat()
 
-	# ---- 0.7.8 (HB7): interfata ramasa nerepornita dupa instalare se reporneste in standby
+	# ---- 0.7.8 (HB7): interface not restarted after installation is restarted in standby
 	def _armeaza_repornirea_in_standby(self):
-		"""Dupa o instalare care cere repornirea: la fiecare intrare in standby (o singura legatura pe pornire), cat
-		repornirea e inca ceruta, ceasul ei porneste. Instalata chiar in standby (HdsImagineOnline._feed_in_standby): ceasul
-		porneste acum; modul rapid reporneste oricum mai devreme, iar ceasul il lasa in pace (_repornire_in_standby)."""
+		"""After an installation that requires reboot: at every entry into standby (a single link on boot), as long
+		as reboot is still requested, its timer starts. Installed even in standby (HdsImagineOnline._feed_in_standby):
+		timer starts now; fast mode restarts anyway earlier, and the timer leaves it alone (_repornire_in_standby)."""
 		if not self._standby_armat:
 			try:
 				from Components.config import config
@@ -4875,15 +5159,15 @@ class Actualizari(object):
 		self._ceas_standby.start(int(ms), True)
 
 	def _repornire_in_standby(self):
-		"""Ceasul de standby: interfata nerepornita dupa o actualizare se reporneste aici si se intoarce in standby.
-		Trezit intre timp: nimic (urmatoarea intrare in standby porneste din nou ceasul)."""
+		"""Standby timer: interface unrestarted after an update restarts here and returns to standby. Woken
+		in the meantime: nothing (next entry into standby starts the timer again)."""
 		if not self.repornire or not e_in_standby():
 			return
 		if motiv_asteptare(self.sesiunea(), self.radacina, self):
 			self._programeaza_standby(STANDBY_REINCERCARE_MS)
 			return
-		# 0.7.8 (RIA): modul rapid cu fereastra dinaintea repornirii lasata deschisa sub standby (omul a intrat in standby in
-		# timpul numaratorii sau al intrebarii): ceasul de standby reporneste el, fara mesaj
+		# 0.7.8 (RIA): fast mode with window before reboot left open under standby (user entered standby during
+		# countdown or question): standby timer restarts it, without message.
 		if self.ocupat() or (self.rapid and self._fereastra is None):
 			self._programeaza_standby(STANDBY_REINCERCARE_MS)
 			return
@@ -4894,28 +5178,31 @@ class Actualizari(object):
 			self._jurnal('repornirea in standby: %s' % curata(e))
 			rez = ''
 		if rez == 'pornita':
-			self._jurnal('actualizarea instalata asteapta repornirea: repornesc interfata in standby')
+			self._jurnal('actualizarea instalata asteapta repornirea: repornesc %s in standby' %
+				('receptorul' if _ultima_repornire_receptor() else 'interfata'))
 		elif rez in TEXTE_ASTEPTARE:
 			self._jurnal('repornirea in standby asteapta (%s)' % rez)
 			self._programeaza_standby(STANDBY_REINCERCARE_MS)
 		else:
 			self._jurnal('repornirea in standby nu s-a putut porni')
 
-	# ---- pentru ecran si web
+	# ---- for screen and web
 	def _text_stare_public(self, img):
-		"""Textul starii; la „la zi” pe o punte si randul despre imaginea de baza (IMN0512A), pe ecran si in pagina web."""
+		"""Shared status for the receiver and web UI."""
 		st = self.rezultat.get('stare')
 		if st not in TEXTE_STARE:
 			return ''
 		text = _t(TEXTE_STARE[st])
-		if st == LA_ZI:
+		if st == IMAGINE_NOUA and self.rezultat.get('punte'):
+			return text_la_zi_punte(img) or text
+		if st == LA_ZI and linia((self.rezultat.get('server') or {}).get('baza')) == linia(img.get('baza')):
 			punte = text_la_zi_punte(img)
 			if punte:
 				text = '%s %s' % (text, punte)
 		return text
 
 	def stare_publica(self):
-		"""Starea ca dict JSON (pagina web si probele): fara adrese, fara parole"""
+		"""Status as JSON dict (web page and tests): no addresses, no passwords."""
 		img = self._imaginea_publica()
 		return {
 			'faza': self.faza,
@@ -4927,15 +5214,16 @@ class Actualizari(object):
 			'rezultat': self.rezultat,
 			'text_stare': self._text_stare_public(img),
 			'mesaj': self.mesaj,
+			'personalizari': text_personalizari(self.radacina),
 			'text_conflicte_pluginuri': text_conflicte_pluginuri(self.rezultat),
 			'repornire': self.repornire,
-			# 0.7.7 (DRV): driverul placii instalat asteapta repornirea receptorului (nu numai a interfetei)
-			'repornire_receptor': bool(self.repornire and repornire_receptor_ceruta(self.radacina)),
-			# rezultatul unei actualizari oprite la jumatate, terminate (sau nu) la pornire
+			# Keep the driver's installation marker independent of the guest restart policy.
+			'repornire_receptor': bool(self.repornire and (repornire_receptor_ceruta(self.radacina) or _dream_oaspete())),
+			# Result of an update stopped halfway, finished (or not) at boot.
 			'reparare': self.reparare,
 			'rapid': self.rapid,
 			'rapid_pas': self.rapid_pas,
-			# 0.7.8 (RPR8): „Repară imaginea” in lucru si rezultatul ultimei reparatii (FISIER_REPARA, ramane dupa repornire)
+			# 0.7.8 (RPR8): "Repair image" in progress and result of last repair (FISIER_REPARA, remains after reboot).
 			'repara': self.repara,
 			'reparatie_ultima': citeste_reparatia(self.radacina).get('ultima'),
 			'zilnic': zilnic_pornit(),
@@ -4950,7 +5238,7 @@ class Actualizari(object):
 actualizari = Actualizari()
 
 
-# ---- 0.7.8 (HB7): repornirea interfetei ramase nerepornite dupa instalare (vezi STANDBY_REPORNIRE_MS)
+# ---- 0.7.8 (HB7): restart of interface not restarted after installation (see STANDBY_REPORNIRE_MS)
 def e_in_standby():
 	try:
 		from Screens import Standby
@@ -4960,32 +5248,22 @@ def e_in_standby():
 
 
 def _repornire_sigura(sesiune, la_refuz=None):
-	"""Repornirea pe calea modului rapid (Plugins/Extensions/HdsWebControl/actualizari_web.reporneste_rapid): 'pornita',
-	de ce asteapta ('inregistrare', 'lucrare', 'intrebare') sau '' cand nu se poate."""
+	"""Reboot on fast mode path (Plugins/Extensions/HdsWebControl/actualizari_web.reporneste_rapid): 'started',
+	why it waits ('recording', 'working', 'question') or '' when not possible."""
 	from Plugins.Extensions.HdsWebControl.actualizari_web import reporneste_rapid
 	return reporneste_rapid(lambda: sesiune)(la_refuz or (lambda *_a: None))
 
 
 def reporneste_din_standby():
-	"""Din standby: semnul intoarcerii in standby (HdsImagineOnline.dupa_pornire il citeste la pornire), apoi repornirea
-	sigura; semnul se scoate cand repornirea nu porneste."""
+	"""Keep the return-to-standby marker only for an accepted restart."""
 	from Screens import Standby
 	sesiune = getattr(Standby.inStandby, 'session', None)
 	if sesiune is None:
 		return ''
-	from Components import HdsImagineOnline as I
-	cale = os.path.join(I._rad(), I.STANDBY_DUPA_REPORNIRE.lstrip('/'))
-	try:
-		with open(cale, 'w') as f:
-			f.write('1\n')
-	except (IOError, OSError):
-		pass
+	cale = _scrie_semnul_standby()
 
 	def sterge(*_a):
-		try:
-			os.remove(cale)
-		except OSError:
-			pass
+		_sterge_semnul_standby(cale)
 	rez = _repornire_sigura(sesiune, sterge)
 	if rez != 'pornita':
 		sterge()
@@ -4993,9 +5271,9 @@ def reporneste_din_standby():
 
 
 def reporneste_dupa_ecran_cazut(sesiune, nume='', repornire=None):
-	"""mytest.py (handleScreenCrash): un ecran care nu s-a putut deschide cat o actualizare instalata asteapta repornirea
-	(fisierele noi de pe disc nu se potrivesc cu modulele vechi din memorie). True = tratat aici: repornirea a pornit sau
-	asteapta o inregistrare, o lucrare ori o intrebare (mesajul ei, deja tradus); False = ca pana acum."""
+	"""mytest.py (handleScreenCrash): a screen that could not open while an installed update waits for reboot
+	(new files on disk do not match old modules in memory). True = handled here: reboot started or waits for
+	a recording, a job, or a question (its message, already translated); False = as before."""
 	a = actualizari
 	if not a.repornire or a.ocupat():
 		return False
@@ -5009,7 +5287,7 @@ def reporneste_dupa_ecran_cazut(sesiune, nume='', repornire=None):
 	if rez == 'pornita':
 		return True
 	if rez in TEXTE_ASTEPTARE:
-		a.mesaj = _t(TEXTE_ASTEPTARE[rez])
+		a.mesaj = _text_asteptare(a, rez)
 		try:
 			from Screens.MessageBox import MessageBox
 			sesiune.open(MessageBox, a.mesaj, type=MessageBox.TYPE_INFO, timeout=8)
@@ -5021,12 +5299,12 @@ def reporneste_dupa_ecran_cazut(sesiune, nume='', repornire=None):
 
 
 def cere_repornirea_imaginii(motiv=''):
-	"""0.7.8 (CM3): programul imaginii (enigma2-hdsatelit) s-a schimbat pe disc sub interfata care ruleaza pe alt drum
-	decat actualizarea din meniu (o extensie care il trage, cu ecranul inchis inainte de repornire sau din pagina web; un
-	panou strain care instaleaza si reciteste pluginurile; asistenta; linia de comanda): aceeasi stare ca dupa o
-	actualizare instalata. Repornirea e ceruta (ecranul si pagina web o arata si o ofera, nicio alta instalare pana atunci),
-	interfata se reporneste singura in standby si dupa un ecran cazut (HB7). Din Components/PluginComponent.py si
-	Components/HdsExtensiiLucru.reincarcaPluginuri. True cand starea s-a pus acum. Nu arunca."""
+	"""0.7.8 (CM3): image program (enigma2-hdsatelit) changed on disk under the interface running on a different
+	path than the menu update (an extension pulling it, with screen closed before reboot or from web page; a foreign
+	panel that installs and re-reads plugins; assistant; command line): same state as after an installed
+	update. Reboot is requested (screen and web page show and offer it, no other installation until then), interface
+	restarts itself in standby and after a crashed screen (HB7). From Components/PluginComponent.py and
+	Components/HdsExtensiiLucru.reincarcaPluginuri. True when state was set now. Do not discard."""
 	a = actualizari
 	try:
 		a._repornire_ultimul_opkg = time.monotonic()
@@ -5037,10 +5315,10 @@ def cere_repornirea_imaginii(motiv=''):
 			a.mesaj = _t(TEXT_IMAGINE_SCHIMBATA)
 		a._jurnal('programul imaginii s-a schimbat pe disc sub interfata (%s): interfata trebuie repornita' % curata(motiv))
 		a._armeaza_repornirea_in_standby()
-		# 0.7.8 (RIA): si aici repornirea singura de dupa o actualizare instalata (treaz fereastra cu numaratoarea sau, pe
-		# Repornire singura = Nu, intrebarea; asteptarea dupa inregistrare, timeshift sau alt opkg; in standby fara mesaj).
-		# Nu cat merge o cautare sau o instalare din Actualizare software: sfarsitul ei porneste repornirea. Fara functia de
-		# repornire (fara pagina web) sau cu modul rapid deja pornit ramane starea de mai sus.
+		# 0.7.8 (RIA): and here the self-reboot after an installed update (awake window with countdown or, on
+		# Self-reboot = No, question; wait after recording, timeshift or other opkg; in standby without message). Not
+		# while a search or installation from Software Update is running: its end starts the reboot. Without reboot
+		# function (no web page) or with fast mode already started, the above state remains.
 		if a.faza == 'liber':
 			a.porneste_repornirea('imagine')
 		a._schimbat()
@@ -5050,7 +5328,7 @@ def cere_repornirea_imaginii(motiv=''):
 		return False
 
 
-# ---------------------------------------------------------------- verificarea zilnica (numai anunta)
+# ---------------------------------------------------------------- daily check (notification only)
 
 def anunt_important_pornit():
 	try:
@@ -5075,8 +5353,8 @@ def seteaza_anunt_important(pornit):
 
 
 def date_anunt_important(stare, img, baza_feed):
-	"""Numai date din starea deja verificată și semnată. Pachet nou pentru model,
-	chiar dacă versiunea afișată a rămas aceeași; niciodată anunț de reinstalare."""
+	"""Only data from the already verified and signed state. New package for model,
+	even if displayed version remained the same; never a reinstall announcement."""
 	if not isinstance(stare, dict) or stare.get('important') is not True:
 		return None
 	texte = stare.get('anunt')
@@ -5101,8 +5379,8 @@ def date_anunt_important(stare, img, baza_feed):
 
 
 class AnuntImportant(object):
-	"""Un anunț pe publicare; numai Mai târziu îl readuce peste o zi.
-	Ceasul verifică disponibilitatea vizionării, fără rețea și fără legare la zap."""
+	"""One announcement per release; only Later brings it back after a day.
+	The timer checks viewing availability, without network and without zap binding."""
 	def __init__(self):
 		self.cheie = ''
 		self.texte = {}
@@ -5134,7 +5412,7 @@ class AnuntImportant(object):
 		memorie = self._memorie()
 		if memorie.get('cheie') == self.cheie:
 			revino = memorie.get('revino')
-			# După afișare rămâne banda web; amânarea o ascunde și aici timp de 24h.
+			# After display, the web banner remains; postponement hides it here too for 24h.
 			if isinstance(revino, (int, float)) and revino > _acum():
 				return {}
 		limba = (limba_noutati() or 'en').replace('-', '_').split('_')[0].lower()
@@ -5173,8 +5451,11 @@ class AnuntImportant(object):
 			from Screens.InfoBar import InfoBar
 			poate = s is not None and s.current_dialog is InfoBar.instance and InfoBar.instance is not None and \
 				getattr(s, 'in_exec', False) and s.nav.getCurrentlyPlayingServiceReference() is not None
+			# PRIM2212: it is marked as seen when it opens, so a decided restart must not cut it
+			import sys
+			repornire = sys.modules.get('Components.HdsRepornireHotarata')
 			if not date or not poate or e_in_standby() or actualizari.ocupat() or actualizari.rapid or \
-					motiv_asteptare(s, actualizari.radacina):
+					(repornire is not None and repornire.hotarata()) or motiv_asteptare(s, actualizari.radacina):
 				return self.armeaza()
 			from Screens.HdsActualizari import HdsAnuntActualizare
 			cheie = self.cheie
@@ -5215,8 +5496,8 @@ anunturi = AnuntImportant()
 
 
 def text_anunt(stare, img, baza_feed=None):
-	"""Textul anuntului zilnic, sau None cand nu e nimic nou de spus; cheia lui (anuntat o singura data). O versiune
-	e noua cand e mai mare (ca la opkg) decat versiunea care ruleaza. baza_feed: a adreselor (feedul unic, motiv_baza)."""
+	"""Daily announcement text, or None when there is nothing new to say; its key (announced only once). A version is
+	new when it is higher (like in opkg) than the running version. baza_feed: of addresses (unique feed, motiv_baza)."""
 	if motiv_baza(stare, baza_feed or img['baza'], img['baza']) == 'baza' or not img['versiune']:
 		return None, None
 	v = versiunea_receptorului(stare, img.get('arhitecturi'))
@@ -5231,7 +5512,7 @@ def text_anunt(stare, img, baza_feed=None):
 
 
 def text_plan_sunet(plan):
-	"""Pachetul Novaler vechi are o oferta cu reparatia decodorului de sunet."""
+	"""Old Novaler package has an offer with sound decoder repair."""
 	prag = '1.0-20200622.r1.hds2'
 	for p in plan:
 		if p.get('nume') == 'maxytec-libs-3798mv200' and p.get('de_la') and p.get('la') and \
@@ -5241,7 +5522,7 @@ def text_plan_sunet(plan):
 
 
 def text_anunt_sunet(stare, radacina='/', conf=None):
-	"""Din verificarea zilnica pe fir, numai oferta semnata a modelului cunoscut."""
+	"""From daily check on thread, only the signed offer of the known model."""
 	if _model_scris(radacina) not in ('multibox', 'multiboxpro', 'multiboxse',
 			'novaler4k', 'novaler4kpro', 'novaler4kse'):
 		return None, None
@@ -5259,9 +5540,9 @@ def text_anunt_sunet(stare, radacina='/', conf=None):
 
 
 def text_anunt_driver(stare, radacina='/', conf=None):
-	"""0.7.7 (DRV): anuntul zilnic pentru driverul placii, cand versiunea e deja la zi (driverul vine la cautarea de dupa
-	instalarea lui 0.7.7, fara versiune noua); (text, cheie) sau (None, None). Status-ul opkg se citeste numai cand
-	stare.json are un driver pe arhitecturile receptorului."""
+	"""0.7.7 (DRV): daily announcement for board driver, when version is already up to date (driver comes at search
+	after 0.7.7 installation, without new version); (text, key) or (None, None). opkg status is read only when
+	stare.json has a driver on the receiver architectures."""
 	sunet = text_anunt_sunet(stare, radacina, conf)
 	if sunet[0]:
 		return sunet
@@ -5279,27 +5560,27 @@ def text_anunt_driver(stare, radacina='/', conf=None):
 
 
 def _acum():
-	"""Ora de acum (probele de pe PC dau alta)"""
+	"""Current time (PC tests give another)"""
 	return time.time()
 
 
 def _monoton():
-	"""Ceasul monoton (ora corectata la pornire nu-l strica); probele dau altul"""
+	"""Monotonic clock (time corrected at boot doesn't break it); tests give another."""
 	try:
 		return time.monotonic()
 	except AttributeError:
 		return time.time()
 
 
-# 0.8.0 (AUT1): ultima tasta (orice tasta, ascultator inaintea tuturor hartilor, care nu opreste nimic) si mesajul de dupa
-# o instalare automata, cat asteapta prima tasta
+# 0.8.0 (AUT1): last key (any key, listener before all maps, which stops nothing) and message after an automatic
+# installation, while waiting for the first key.
 _TASTE = {'ultima': _monoton(), 'legat': False, 'nota': None, 'ceas': None, 'legatura': None}
-# prioritatea ascultatorului: langa cea a protectiei ecranului (Screens/ScreenSaver.py, Components/HdsOprireAutomata.py)
+# Listener priority: next to screen saver (Screens/ScreenSaver.py, Components/HdsOprireAutomata.py).
 PRIO_TASTE = -0x7FFFFFFF
 
 
 def leaga_tastele():
-	"""Ascultatorul tastelor (o singura data pe pornire); fara enigma (PC) nimic"""
+	"""Key listener (once per boot); without enigma (PC) nothing."""
 	if _TASTE['legat']:
 		return
 	try:
@@ -5311,8 +5592,8 @@ def leaga_tastele():
 
 
 def _tasta(key, flag):
-	"""Tine minte ora; cu un mesaj de dupa o instalare automata in asteptare, il arata la NOTA_DUPA_TASTA_MS (ca trezirea
-	din standby sa se termine). Nu opreste tasta (0)."""
+	"""Remember time; with a message after an automatic installation pending, show it at NOTA_DUPA_TASTA_MS (so
+	standby wake-up finishes). Do not stop key (0)."""
 	_TASTE['ultima'] = _monoton()
 	if _TASTE['nota'] is not None:
 		try:
@@ -5331,24 +5612,24 @@ def _tasta(key, flag):
 
 
 def fara_taste_de():
-	"""Secundele de la ultima tasta (sau de la pornire)"""
+	"""Seconds since last key (or since boot)."""
 	return max(0, _monoton() - _TASTE['ultima'])
 
 
 def noaptea(acum=None):
-	"""True intre ORE_NOAPTE (ora locala), numai cu ceasul pus (anul cel putin AN_MINIM)"""
+	"""True between ORE_NOAPTE (local time), only with clock set (year at least AN_MINIM)."""
 	t = time.localtime(_acum() if acum is None else acum)
 	return t.tm_year >= AN_MINIM and ORE_NOAPTE[0] <= t.tm_hour < ORE_NOAPTE[1]
 
 
 def instalare_automata_posibila(a=None):
-	"""Actualizarile automate pornite si drumul actualizarii rapide disponibil (functia de repornire a paginii web)"""
+	"""Automatic updates started and fast update path available (web page reboot function)."""
 	a = a or actualizari
 	return automat_pornit() and _reporneste_implicit(a.sesiunea) is not None
 
 
 def tine_minte_asteptarea(cheie):
-	"""Ora la care versiunea `cheie` a fost vazuta prima data (numai cu ceasul pus), in config: ramane peste reporniri"""
+	"""Time when version `cheie` was first seen (only with clock set), in config: remains across restarts"""
 	try:
 		c = config_actualizari().asteptare
 		if (c.value or '').split(' ')[0] == cheie:
@@ -5363,7 +5644,7 @@ def tine_minte_asteptarea(cheie):
 
 
 def asteapta_de_prea_mult():
-	"""True cand versiunea de instalat singura asteapta de mai mult de ASTEPTARE_MAX_S (prilejul nu vine)"""
+	"""True when version to install alone waits for more than ASTEPTARE_MAX_S (opportunity doesn't come)."""
 	try:
 		cheie, cand = config_actualizari().asteptare.value.split(' ')
 		v = _verificare[0] if _verificare else None
@@ -5375,9 +5656,9 @@ def asteapta_de_prea_mult():
 
 
 def fereastra_feed_ascunsa():
-	"""0.8.0 (AUT1): Components/HdsImagineOnline nu mai deschide treaz fereastra pentru o versiune din feed (ar intreba):
-	o instaleaza actualizarile automate. Fereastra revine cand instalarea singura a cazut pentru versiunea aceea sau
-	asteapta de prea mult (asteapta_de_prea_mult). Fereastra pentru o imagine noua ramane."""
+	"""0.8.0 (AUT1): Components/HdsImagineOnline no longer opens window awake for a version from feed (it would
+	ask): it installs automatic updates. Window returns when single installation failed for that version
+	or waits too long (asteapta_de_prea_mult). Window for a new image remains."""
 	try:
 		if anunturi.cheie and anunt_important_pornit():
 			return True
@@ -5392,7 +5673,7 @@ def fereastra_feed_ascunsa():
 
 
 def text_nota_automata(versiune, randuri):
-	"""„Am actualizat receptorul la versiunea 0.8.1:” si cel mult MAX_RANDURI_NOTA randuri din noutati, cu buline"""
+	""""I updated the receiver to version 0.8.1:" and at most MAX_RANDURI_NOTA lines from news, with bullets."""
 	randuri = [r for r in randuri or [] if r][:MAX_RANDURI_NOTA]
 	if not randuri:
 		return _t('Am actualizat receptorul la versiunea %s.') % versiune
@@ -5400,8 +5681,8 @@ def text_nota_automata(versiune, randuri):
 
 
 def scrie_nota_automata(versiune, server, radacina='/', limba=None):
-	"""Semnul de dupa o instalare automata: versiunea si primele randuri din noutatile instalate (in limba receptorului),
-	scris atomic pe memoria interna (ramane dupa repornire). True cand s-a scris."""
+	"""Flag after auto-install: version and first lines of release notes (in receiver language), written
+	atomically to internal memory (persists after reboot). True if written."""
 	randuri = []
 	for _v, rs in noutati(server or {}, limba):
 		randuri.extend(rs)
@@ -5426,8 +5707,8 @@ def scrie_nota_automata(versiune, server, radacina='/', limba=None):
 
 
 def nota_dupa_instalare(a, versiune=None):
-	"""Din _dupa_instalare, la o instalare reusita: semnul mesajului cand a pornit-o actualizarea automata sau cand
-	receptorul e in standby (nu se uita nimeni). True cand s-a scris."""
+	"""From _after_install, on successful install: message flag when auto-update started or
+	receiver is in standby (unattended). True if written."""
 	automata, a._automat = a._automat, False
 	if not automata and not e_in_standby():
 		return False
@@ -5440,7 +5721,7 @@ def nota_dupa_instalare(a, versiune=None):
 
 
 def pregateste_nota_automata(radacina='/'):
-	"""La pornire: semnul de dupa o instalare automata asteapta prima tasta (receptorul treaz). True cand e unul."""
+	"""At boot: flag after auto-install waits for first key press (receiver awake). True if one exists."""
 	try:
 		with open(_cale(radacina, FISIER_NOTA_AUTOMATA), 'r', encoding='utf-8') as f:
 			d = json.load(f)
@@ -5456,8 +5737,8 @@ def pregateste_nota_automata(radacina='/'):
 
 
 def arata_nota_automata(radacina=None):
-	"""Mesajul scurt de dupa instalarea automata (AddPopup cu timp, nu blocheaza nimic), o singura data, numai treaz;
-	in standby asteapta urmatoarea tasta. Dupa el semnul se sterge."""
+	"""Short message after auto-install (AddPopup with timeout, non-blocking), once, only when awake; in
+	standby waits for next key press. Flag cleared after."""
 	nota = _TASTE['nota']
 	if nota is None or e_in_standby():
 		return False
@@ -5484,30 +5765,57 @@ def _stareZilnicaPeFir(radacina, canal, baza, credentiale, muta):
 	return rez
 
 
+def _cheie_pachete(stare, img, baza, surse, inst, tinute, radacina, conf):
+	"""Detect a package-only release. Quick update still refreshes and verifies the actual plan."""
+	if not img['versiune'] or P.compara_versiuni(versiunea_receptorului(stare, img['arhitecturi']), img['versiune']):
+		return None
+	arh = set(img['arhitecturi']).intersection(s[2] for s in surse)
+	feed = {}
+	for p in stare.get('pachete') or ():
+		n, v = p['nume'], p['versiune']
+		if n not in inst or n in tinute or not isinstance(p.get('arhitectura'), str) or p['arhitectura'] not in arh:
+			continue
+		if n not in feed or P.compara_versiuni(v, feed[n]['version']) > 0:
+			feed[n] = {'version': v, 'architecture': p['arhitectura']}
+	plan = planul(feed, inst, lambda n: P.softcam_al_nostru(n, radacina, conf))
+	if not plan or not verdict(stare, img['baza'], plan, baza_feed=baza, arhitecturi=img['arhitecturi'],
+			pachete_nfi=img.get('pachete_nfi'))['poate_instala']:
+		return None
+	# Keep the retry key stable across manifest reordering and unrelated model releases.
+	date = [(p['nume'], p['la'], p['arhitectura']) for p in plan]
+	return '%s/pachete/%s' % (baza, hashlib.sha256(json.dumps(date).encode('utf-8')).hexdigest()[:16])
+
+
 def _verificareZilnicaPeFir(radacina, permite_mutarea):
-	canal, _surse, baza_feed = canalul(radacina)
+	canal, surse, baza_feed = canalul(radacina)
 	if canal not in ('proba', 'public'):
 		return {'pas': 'oprit'}
 	if fara_retea(radacina):
 		return {'pas': 'fara_retea'}
-	img = imaginea(radacina)
+	conf = P.citeste_configurarea(radacina)
+	tinute = set()
+	inst = instalate(radacina, conf, tinute)
+	img = imaginea(radacina, conf, inst)
 	credentiale = citeste_netrc(radacina) if canal == 'proba' else None
 	baza = baza_feed or img['baza']
 	muta = permite_mutarea and not opkg_ocupat(radacina)
 	rez = _stareZilnicaPeFir(radacina, canal, baza, credentiale, muta)
+	cheie_pachete = None
+	if not rez[1] and rez[0].get('canal', canal) == canal:
+		cheie_pachete = _cheie_pachete(rez[0], img, rez[2], surse, inst, tinute, radacina, conf)
 	try:
 		anunt_driver = text_anunt_driver(rez[0], radacina) if not rez[1] else (None, None)
 	except Exception:
 		anunt_driver = (None, None)
-	return {'pas': 'gata', 'canal': canal, 'img': img, 'baza': baza, 'rez': rez,
+	return {'pas': 'gata', 'canal': canal, 'img': img, 'baza': baza, 'rez': rez, 'cheie_pachete': cheie_pachete,
 		'anunt_driver': anunt_driver, 'fara_retea': rez[1] == FARA_RASPUNS and fara_retea(radacina)}
 
 
 class VerificareZilnica(object):
-	"""La 5 minute dupa pornire si apoi o data pe zi, numai cu internetul activ: stare.json al canalului; un anunt
-	pentru fiecare actualizare noua (o singura data). Nu porneste opkg. Din 0.8.0 (AUT1), cu Actualizari automate
-	pornite, o versiune noua din feed se tine minte (de_instalat) si se instaleaza singura cand receptorul e in standby
-	sau noaptea, nefolosit (_incearca_auto)."""
+	"""At 5 minutes after boot and then once a day, only with internet active: channel's stare.json; an
+	announcement for each new update (only once). Does not start opkg. From 0.8.0 (AUT1), with Automatic updates
+	on, a new version from the feed is remembered (de_instalat) and installs itself when the receiver is in
+	standby or at night, unused (_try_auto)."""
 
 	def __init__(self, radacina='/'):
 		from enigma import eTimer
@@ -5521,11 +5829,11 @@ class VerificareZilnica(object):
 			self.ceas.callback.append(self.verifica)
 			self.ceas_auto.callback.append(self._incearca_auto)
 		self._lucrare = None
-		# pauza de dupa o cadere a serverului (cu ruta implicita), dublata la fiecare cadere
+		# Pause after server failure (with default route), doubled on each failure.
 		self._pauza = 0
 		self._fara_retea = False
-		# cheia versiunii de instalat singura (ca la anuntat); cea a ultimei incercari cazute si ora ei (o noua incercare
-		# abia dupa REINCERCARE_AUTO_S, ca o cadere de retea noaptea sa nu opreasca actualizarea singura pentru totdeauna)
+		# key of the self-installing version (like the announced one); that of the last failed attempt and its time (a new
+		# attempt only after REINCERCARE_AUTO_S, so a network drop at night doesn't stop the automatic update forever)
 		self.de_instalat = None
 		self.cazuta = None
 		self.cazuta_la = 0
@@ -5534,7 +5842,7 @@ class VerificareZilnica(object):
 		self.ceas.startLongTimer(int(intarziere))
 
 	def _fara_internet(self):
-		"""Fara ruta implicita: nimic cerut, nimic anuntat, din nou la FARA_RETEA_S (o citire din /proc)"""
+		"""No default route: nothing requested, nothing announced, back to FARA_RETEA_S (a read from /proc)"""
 		if not self._fara_retea:
 			self._fara_retea = True
 			print('[HdsActualizari] verificarea zilnica: fara internet; reiau cand vine')
@@ -5547,7 +5855,7 @@ class VerificareZilnica(object):
 		if not zilnic_pornit():
 			return self.porneste(ZI)
 		radacina = self.radacina
-		# 0.7.9 (UNF9): trecerea pe feedul unic (sau intoarcerea) numai cat nu lucreaza alt opkg sau o cautare de aici
+		# 0.7.9 (UNF9): switch to unique feed (or return) only while no other opkg or search is running from here.
 		permite_mutarea = actualizari.faza == 'liber'
 		from Components.HdsPazaModel import LucrareFundal
 
@@ -5567,7 +5875,7 @@ class VerificareZilnica(object):
 			if not cod and stare.get('canal') and stare.get('canal') != canal:
 				stare, cod = {'eroare': 'stare.json e al canalului %s' % curata(stare.get('canal'))}, NESEMNATA
 			if cod == FARA_RASPUNS:
-				# 0.8.0 (AUT1): internetul a plecat intre timp, sau ruta e, dar internetul nu (serverul nu raspunde)
+				# 0.8.0 (AUT1): internet lost in the meantime, or route exists but internet does not (server unresponsive).
 				if foto['fara_retea']:
 					return self._fara_internet()
 				self._pauza = min(REINCERCARE, self._pauza * 2 if self._pauza else PAUZA_SERVER_S)
@@ -5575,30 +5883,32 @@ class VerificareZilnica(object):
 					self._pauza))
 				return self.porneste(self._pauza)
 			if cod:
-				print('[HdsActualizari] verificarea zilnica: %s' % (curata(stare.get('eroare')) or cod))
+				print('[HdsActualizari] verificarea zilnica: %s (%s)' % (
+					curata(stare.get('eroare')) or cod, adresa_stare(canal, baza_dupa)))
 				return self.porneste(REINCERCARE)
 			self._pauza = 0
 			anunturi.primeste(stare, img, baza_dupa)
 			text, cheie = text_anunt(stare, img, baza_dupa)
 			c = config_actualizari()
-			# o versiune noua are fereastra ei pe ecranul obisnuit (Components/HdsImagineOnline.py); ramane anuntul pentru
-			# imaginea noua, cand lista imaginilor nu are una pentru acest receptor
+			# New version has its own window on the standard screen (Components/HdsImagineOnline.py); announcement
+			# remains for new image when image list has none for this receiver.
 			imagine_noua = imagine_noua_pentru(stare, img.get('arhitecturi'))
-			# 0.8.0 (AUT1): o versiune noua din feed se instaleaza singura (fara anunt si fara sa intrebe), o singura
-			# incercare pe pornire; dupa una cazuta (sau cu actualizarile automate oprite) ramane anuntul de azi
+			# Package-only updates do not need a new image announcement.
+			oferta = cheie if text else foto.get('cheie_pachete')
 			self.de_instalat = None
-			if self.cazuta and (cheie != self.cazuta or _acum() - self.cazuta_la >= REINCERCARE_AUTO_S):
+			if self.cazuta and (oferta != self.cazuta or _acum() - self.cazuta_la >= REINCERCARE_AUTO_S):
 				self.cazuta = None
-			if text and cheie and not imagine_noua and cheie != self.cazuta and instalare_automata_posibila():
-				self.de_instalat = cheie
+			if oferta and not imagine_noua and oferta != self.cazuta and instalare_automata_posibila():
+				self.de_instalat = oferta
 				text = None
-				tine_minte_asteptarea(cheie)
-				actualizari._jurnal('actualizarea automata: versiunea noua (%s) se instaleaza singura in standby sau '
-					'noaptea' % cheie)
+				tine_minte_asteptarea(oferta)
+				actualizari._jurnal('actualizarea automata: oferta noua (%s) se instaleaza singura in standby sau '
+					'noaptea' % oferta)
 				self.ceas_auto.start(AUTO_CEAS_S * 1000, True)
 			if FEREASTRA_ACTIVA and not imagine_noua:
 				text = None
-			if not text and not imagine_noua and not actualizari.repornire and not self.de_instalat:
+			# Keep the existing driver and audio restart notices on package-only releases.
+			if not text and not imagine_noua and not actualizari.repornire and (not self.de_instalat or foto.get('cheie_pachete')):
 				try:
 					text, cheie = foto['anunt_driver']
 					if text and cheie and '/sunet/' in cheie and actualizari.faza == 'liber' and not actualizari.mesaj:
@@ -5628,11 +5938,11 @@ class VerificareZilnica(object):
 		if self._lucrare is cerere:
 			self._lucrare = lucrare
 
-	# ---- 0.8.0 (AUT1): instalarea singura
+	# ---- 0.8.0 (AUT1): auto-installation
 	def motiv_auto(self):
-		"""De ce nu se instaleaza singura acum, sau '' cand se poate: alta lucrare, o actualizare care asteapta repornirea,
-		o imagine care se scrie, o inregistrare (acum sau curand), timeshift, o intrebare deschisa (motiv_asteptare);
-		apoi standby, sau noaptea fara taste de FARA_TASTE_S."""
+		"""Why it doesn't install itself now, or '' when it can: other work, an update waiting for restart, an
+		image being written, a recording (now or soon), timeshift, an open question (motiv_asteptare); then
+		standby, or at night without FARA_TASTE_S keys."""
 		a = actualizari
 		if a.rapid or a.ocupat() or a.repornire:
 			return 'ocupat'
@@ -5677,7 +5987,7 @@ class VerificareZilnica(object):
 		a._jurnal('actualizarea automata: instalez %s (%s)' % (cheie, 'standby' if e_in_standby() else 'noaptea'))
 
 		def cazuta(motiv):
-			# fereastra si anuntul de azi revin pentru aceasta versiune (fereastra_feed_ascunsa); alta incercare peste o zi
+			# today's window and announcement return for this version (fereastra_feed_ascunsa); another attempt in a day
 			a._automat = False
 			self.cazuta, self.cazuta_la = cheie, _acum()
 			a._jurnal('actualizarea automata nu s-a instalat (%s); ramane anuntul' % motiv)
@@ -5706,9 +6016,33 @@ _verificare = []
 FEREASTRA_ACTIVA = False
 
 
+def text_personalizari(radacina="/"):
+	try:
+		from Components import HdsPersonalizari as H
+		with open(_cale(radacina, "/" + H.AVIZ), encoding="utf-8") as handle:
+			names = handle.read().strip()
+		return _t("După actualizare, nu am putut aplica personalizările din %s.") % names
+	except (OSError, ImportError, UnicodeError):
+		return ""
+
+
+def arata_personalizari(radacina="/"):
+	text = text_personalizari(radacina)
+	if text:
+		from Components import HdsPersonalizari as H
+		from Tools import Notifications
+		from Screens.MessageBox import MessageBox
+		path = _cale(radacina, "/" + H.AVIZ)
+		if os.path.exists(path + ".vazut"):
+			return
+		Notifications.AddPopup(text, MessageBox.TYPE_INFO, 30, "HdsPersonalizari")
+		with open(path + ".vazut", "w"):
+			pass
+
+
 def arata_rezultatul_pornirii(radacina='/'):
-	"""O actualizare oprita la jumatate, terminata (sau nu) la pornire de tools/hds-actualizare-intrerupta.py: textul
-	ramane in mesajul actualizarilor (ecranul Actualizare software si pagina web) si apare o data pe televizor"""
+	"""Update stopped halfway, finished (or not) at boot by tools/hds-actualizare-intrerupta.py: text
+	remains in update message (Software Update screen and web page) and appears once on TV."""
 	rez = rezultat_pornire(radacina)
 	if rez is None:
 		return None
@@ -5734,19 +6068,25 @@ def porneste():
 
 
 def _pornesteCuSemn():
-	"""Din mytest.py, dupa ce s-a facut sesiunea: config-ul, rezultatul unei actualizari terminate la pornire si verificarea
-	zilnica. Pornirea nu depinde de el."""
+	"""From mytest.py, after session created: config, result of update finished at boot and daily check.
+	Boot does not depend on it."""
 	config_actualizari()
+	if not _verificare:
+		try:
+			_urmareste_driverul(actualizari.radacina)
+		except Exception as e:
+			print('[HdsActualizari] urmarirea driverului: %r' % (e,))
 	try:
 		verifica_driver_la_pornire()
 	except Exception as e:
 		print('[HdsActualizari] verificarea Dolby la pornire: %r' % (e,))
 	try:
 		arata_rezultatul_pornirii()
+		arata_personalizari()
 	except Exception as e:
 		print('[HdsActualizari] rezultatul pornirii: %r' % (e,))
-	# 0.7.7 (DRV): driverul placii instalat la pornirea aceasta (interfata repornita, un Nu pe televizor) tot asteapta
-	# repornirea receptorului: ecranul si pagina web o cer din nou
+	# 0.7.7 (DRV): driver installed at this boot (interface restarted, a No on TV) still awaits receiver
+	# reboot: screen and web page request it again.
 	try:
 		if repornire_receptor_ceruta():
 			actualizari.repornire = True
@@ -5758,20 +6098,20 @@ def _pornesteCuSemn():
 		v = VerificareZilnica()
 		_verificare.append(v)
 		v.porneste()
-	# 0.8.0 (AUT1): ultima tasta (noaptea se instaleaza numai pe un receptor nefolosit) si mesajul de dupa o instalare
-	# automata, aratat la prima tasta
+	# 0.8.0 (AUT1): last key (at night installs only on unused receiver) and message after auto-install,
+	# shown at first key press.
 	try:
 		leaga_tastele()
 		pregateste_nota_automata()
 	except Exception as e:
 		print('[HdsActualizari] actualizarile automate: %r' % (e,))
-	# 0.7.9 (UNF9): antetul numaratorii (si numarul instalarii, la prima pornire) pe un fir separat
+	# 0.7.9 (UNF9): counter header (and install number, at first boot) on a separate thread.
 	try:
 		from Components.HdsPazaModel import LucrareFundal
 		_LUCRARI_NUMARARE.append(LucrareFundal(antet_numarare, lambda rez, eroare: None))
 	except Exception as e:
 		print('[HdsActualizari] numaratoarea: %r' % (e,))
-	# NVR0612A (AS536): garda WebKit (element GStreamer fara fabrica, GNF0312A) pusa singura in biblioteca instalata
+	# NVR0612A (AS536): WebKit guard (GStreamer element without factory, GNF0312A) placed automatically in installed library.
 	try:
 		from Components import HdsGardaWebkit
 		HdsGardaWebkit.porneste()

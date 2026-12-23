@@ -2,41 +2,41 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsInformatiiTabel: ecranele "Informatii despre sistem" (Screens/Information.py) ca tabele, din textul pe care il
-# scrie populate() al fiecarui ecran (acelasi text e "textul brut" de pe tasta ALBASTRU si din pagina web). Folosit de
-# ecranul de pe televizor (doua coloane, ca Informatii HDMI) si de pagina web /information
-# (HdsWebControl/informatii_tabel_web.py), deci amandoua arata aceleasi randuri. Ecranele de pe televizor rup textele
-# lungi pe mai multe randuri (rupt) si le deruleaza pe pagini; pagina web le rupe singura.
+# HdsInformatiiTabel: "System Information" screens (Screens/Information.py) as tables, from the text written
+# by each screen's populate() (the same text is the "raw text" on the BLUE key and web page). Used by the
+# TV screen (two columns, like HDMI Information) and the /information web page
+# (HdsWebControl/informatii_tabel_web.py), so both show the same rows. TV screens break long texts into
+# multiple rows (rupt) and scroll them across pages; the web page breaks them itself.
 #
-# Forma textului (o scrie populate()):
-#   "Titlu:"                    la inceputul randului: o sectiune noua
-#   " Subtitlu"                 un singur spatiu, fara ":" si fara "•": un subtitlu in sectiune (grupele de functii)
-#   "  Eticheta:   valoare"     cu spatii in fata: un rand eticheta / valoare (desparte primul ": "); cu "•", numai
-#                               cand valoarea e aliniata (cel putin doua spatii dupa ":")
-#   "  • text"                  un rand fara valoare (si "  • propozitie: cu doua puncte")
-#   "  |# Cap | Cap | Cap"      TAB1412A: capul unui tabel in sectiune (o data, sus); coloanele despartite de "|"
-#   "  | a | b | c"             un rand al tabelului; "  |! ..." un rand cu o problema (rosu), "  |? ..." de urmarit
-#                               (galben). Grupurile repetate cu aceleasi chei (Memorie > memoria flash: un rand pe mtd)
-#                               se scriu asa, nu ca randuri fara spatii in fata (acelea sunt titluri de sectiune).
-#   "-----" si randurile goale se sar. O valoare cu un procent la sfarsit, "(33%)" sau "33%", la etichetele de ocupare
-#   primeste si o bara (procentul).
+# Text format (written by populate()):
+#   "Title:" at the beginning of the row: a new section " Subtitle"
+#   a single space, without ":" and without "•": a subtitle in the section (function groups) " Label: value"
+#   with leading spaces: a label / value row (splits at the first ": "); with "•", only when the value is
+#                               aligned (at least two spaces after ":") " • text" a
+#   row without a value (and " • sentence: with colon") " |# Head | Head | Head"
+#   TAB1412A: header of a table in the section (once, at the top); columns separated by "|" " | a | b | c"
+#   a table row; " |! ..." a row with a problem (red), " |? ..." to watch (yellow). Repeated groups with the
+#                               same keys (Memory > flash memory: one row per mtd) are written like this, not as
+#                               rows without leading spaces (those are section titles). "-----" and empty
+#   rows are skipped. A value with a percentage at the end, "(33%)" or "33%", at occupancy labels also receives
+#   a bar (the percentage).
 import re
 
 _LINIE = re.compile(r"^[-=\s]+$")
-# felul unui rand de tabel dupa semnul de dupa "|"
+# type of a table row according to the sign after "|"
 _FEL_TABEL = {"#": "cap", "!": "rau", "?": "atentie"}
 
 
 def rand_tabel(celule, fel=""):
-	"""Un rand de tabel in forma textului (inversul citirii din sectiuni): fel "cap", "rau", "atentie" sau "" (rand
-	obisnuit). Celulele se aliniaza cu spatii, ca textul brut sa se citeasca si el ca un tabel."""
+	"""A table row in text form (inverse of reading from sections): type "head", "bad", "attention" or ""
+	(regular row). Cells align with spaces, so the raw text can also be read as a table."""
 	semn = {"cap": "#", "rau": "!", "atentie": "?"}.get(fel, " ")
 	return "  |" + semn + " | ".join(str(c).replace("|", "/") for c in celule)
 
 
 def aliniaza_tabel(randuri_text):
-	"""Randurile unui tabel (rand_tabel) cu coloanele aliniate in textul brut (fiecare celula pana la cea mai lata din
-	coloana ei); citirea (sectiuni) taie spatiile, deci tabelul ramane acelasi."""
+	"""Table rows (rand_tabel) with columns aligned in raw text (each cell up to the widest in its column);
+	reading (sections) cuts spaces, so the table remains the same."""
 	bucati = [(r[:4], [c.strip() for c in r[4:].split("|")]) for r in randuri_text]
 	lat = {}
 	for _p, cel in bucati:
@@ -61,7 +61,7 @@ def _procent(valoare, eticheta):
 
 
 def sectiuni(text):
-	"""[{"titlu": text, "randuri": [{"eticheta", "valoare", "bara"} | {"subtitlu"}]}] din textul unui ecran."""
+	"""[{"title": text, "rows": [{"label", "value", "bar"} | {"subtitle"}]}] from a screen's text."""
 	rez = []
 	curenta = None
 	for linie in (text or "").replace("\r", "").split("\n"):
@@ -77,7 +77,7 @@ def sectiuni(text):
 			curenta = {"titlu": "", "randuri": []}
 			rez.append(curenta)
 		if curat.startswith("|"):
-			# TAB1412A: rand de tabel; "eticheta" si "valoare" raman pentru cine citea deja sectiunile (API-ul web)
+			# TAB1412A: table row; "label" and "value" remain for those already reading sections (web API)
 			fel = _FEL_TABEL.get(curat[1:2], "")
 			celule = [c.strip() for c in curat[2 if fel else 1:].split("|")]
 			curenta["randuri"].append({"tabel": celule, "fel": fel, "eticheta": celule[0],
@@ -89,8 +89,8 @@ def sectiuni(text):
 		if spatii == 1 and not marcat and ": " not in curat:
 			curenta["randuri"].append({"subtitlu": curat.rstrip(":")})
 			continue
-		# un rand cu "•" se desparte numai cand valoarea e aliniata (doua spatii dupa ":"); altfel e o propozitie
-		# ("• Numarul mare nu inseamna...: ...", functiile receptorului) si ramane intreaga
+		# A line with "•" is split only when the value is aligned (two spaces after ":"); otherwise it is a sentence
+		# ("• Large number does not mean...: ...", receiver functions) and remains whole.
 		if ": " in curat and (not marcat or re.search(r":\s{2,}", curat)):
 			eticheta, valoare = curat.split(": ", 1)
 			eticheta, valoare = eticheta.strip(), valoare.strip()
@@ -105,8 +105,8 @@ def sectiuni(text):
 
 
 def randuri(sect):
-	"""Sectiunile ca lista plata pentru o lista desenata: ("titlu", t), ("subtitlu", t), ("rand", e, v),
-	("bara", procent)."""
+	"""Sections as a flat list for a drawn list: ("title", t), ("subtitle", t), ("row", e, v), ("bar",
+	percentage)."""
 	rez = []
 	for s in sect:
 		if rez:
@@ -118,7 +118,7 @@ def randuri(sect):
 				rez.append(("subtitlu", r["subtitlu"]))
 				continue
 			if "tabel" in r:
-				# ("cap", celule, "cap") / ("tr", celule, fel): rupte pe randuri de _incapute (al patrulea camp: continuare)
+				# ("head", cells, "head") / ("tr", cells, type): broken into rows by _incapute (fourth field: continuation).
 				rez.append(("cap" if r["fel"] == "cap" else "tr", tuple(r["tabel"]), r["fel"] or ""))
 				continue
 			rez.append(("rand", r["eticheta"], r["valoare"]))
@@ -128,7 +128,7 @@ def randuri(sect):
 
 
 def coloane(sect, n=2):
-	"""Randurile impartite pe `n` coloane, la granita unei sectiuni, cat mai egal."""
+	"""Rows divided into `n` columns, at the boundary of a section, as equally as possible."""
 	plat = randuri(sect)
 	if n <= 1 or not plat:
 		return [plat]
@@ -154,10 +154,10 @@ def coloane(sect, n=2):
 
 
 def variante_coloane(sect):
-	"""TAB1412A: toate felurile de a imparti sectiunile pe doua coloane, la granita unei sectiuni (fara sa rupa una):
-	[[coloana1, coloana2]], prima fiind cea a lui coloane(). Ecranul (Screens/Information.py) o alege pe cea cu cele mai
-	putine pagini dupa ruperea textelor lungi (coloane() socoteste pe randurile nerupte si poate lasa o pagina aproape
-	goala, ca Memorie la 0.8.1: notele flash singure pe pagina 2)."""
+	"""TAB1412A: all ways to split sections into two columns, at the border of a section (without breaking one):
+	[[coloana1, coloana2]], the first being that of columns(). The screen (Screens/Information.py) chooses the one
+	with the fewest pages after breaking long texts (columns() counts on unbroken rows and can leave a page almost
+	empty, like Memory at 0.8.1: flash notes alone on page 2)."""
 	plat = randuri(sect)
 	rez = [coloane(sect, 2)]
 	for t in [i for i, r in enumerate(plat) if r[0] == "titlu"][1:]:
@@ -170,13 +170,13 @@ def variante_coloane(sect):
 	return rez
 
 
-# Celulele tabelului de pe televizor (Screens/Information.py) au latimi fixe, iar enigma2 al nostru nu are RT_ELLIPSIS
-# (lib/gdi/grc.h: numai RT_WRAP, care intr-un rand de lista cu inaltime fixa nu arata al doilea rand): un text mai lung
-# decat celula era taiat la margine, fara semn (de exemplu „HiSilicon Hi3798MV200
-# (15000 DMII” la 115% si 130% din marimea textului). Textul se masoara cu latimile literelor fontului
-# (Components/HdsLatimeText, tabelele facute din .ttf) la marimea de acum, cu marimea textului aplicata, si cand nu
-# incape se scurteaza cu „…” la capat. Textul intreg ramane in textul brut (ALBASTRU) si in pagina web /information.
-# Numele vechi de fonturi din skin („Regular”, „Bold”, „Fixed”) sunt aceleasi fisiere ca HdsRegular, HdsBold, HdsCond.
+# Table cells on the TV (Screens/Information.py) have fixed widths, and our enigma2 lacks RT_ELLIPSIS (lib/gdi/grc.h:
+# only RT_WRAP, which in a fixed-height list row does not show the second row): a text longer than the cell was cut
+# at the edge, without a sign (e.g., "HiSilicon Hi3798MV200 (15000 DMII" at
+# 115% and 130% of text size). The text is measured with the font letter widths (Components/HdsLatimeText,
+# tables made from .ttf) at the current size, with the text size applied, and when it does not fit, it is
+# shortened with "…" at the end. The full text remains in the raw text (BLUE) and on the /information web
+# page. Old skin font names ("Regular", "Bold", "Fixed") are the same files as HdsRegular, HdsBold, HdsCond.
 FAMILII = {"Regular": "HdsRegular", "RegularHD": "HdsRegular", "Bold": "HdsBold", "Fixed": "HdsCond"}
 _LT = []
 
@@ -197,29 +197,29 @@ def _latimeText():
 
 
 def marja(latime):
-	"""Cativa pixeli lasati liberi la dreapta celulei: suma avansurilor poate iesi cu putin sub textul asezat."""
+	"""A few pixels left free to the right of the cell: the sum of advances can result in slightly less than the placed text."""
 	return max(4, latime // 50)
 
 
 def scurtat(text, latime, font="HdsCond", marime=28):
-	"""Textul unei celule de `latime` puncte: intreg cand incape (cu marja), altfel scurtat cu „…” la capat."""
+	"""Text of a `latime` point cell: whole when it fits (with margin), otherwise shortened with "…" at the end."""
 	if not text or latime <= 0:
 		return text
 	return _latimeText().scurteaza(text, max(1, latime - marja(latime)), FAMILII.get(font, font), int(marime))
 
 
-# Textele lungi pe mai multe randuri (de exemplu ecranul „Despre imagine”: randul de contact si functiile lungi se
-# vedeau numai pana la „…”, intregi doar in textul brut). Ecranele de pe televizor (Screens/Information.py,
-# Screens/HdsHdmiInfo.py) rup un rand prea lung in mai multe randuri ale listei, cu aceleasi masuri ca scurtat(), deci
-# fiecare bucata incape in celula ei si nu mai e scurtata; scurtat() ramane numai pentru titluri si etichete.
-# Numele imaginii, „HD Satelit”, nu se rupe pe doua randuri (in araba randul testerilor din „Despre imagine” se rupea
-# intre „HD” si „Satelit:”): „HD” merge cu cuvantul urmator care incepe cu „Satelit”, ca un singur cuvant; fiecare rand
-# ramane o bucata din text, deci rupt_bucati il gaseste la fel.
+# Long texts on multiple rows (e.g., "About image" screen: the contact row and long functions were only visible
+# up to "…", whole only in raw text). TV screens (Screens/Information.py, Screens/HdsHdmiInfo.py) break
+# a row that is too long into multiple list rows, with the same measures as shortened(), so each piece fits into
+# its cell and is no longer shortened; shortened() remains only for titles and labels. The image name,
+# "HD Satelit", does not break into two rows (in Arabic the testers' row in "About image" was breaking between
+# "HD" and "Satelit:"): "HD" goes with the following word starting with "Satelit", as a single word; each row
+# remains a piece of text, so rupt_bucati finds it the same.
 NERUPT = ("HD", "Satelit")
 
 
 def _cuvinte(text):
-	"""Cuvintele lui rupt() (despartite de spatii), cu „HD” lipit de cuvantul urmator care incepe cu „Satelit”."""
+	"""Words of rupt() (separated by spaces), with "HD" attached to the next word starting with "Satelit"."""
 	rez = []
 	for cuvant in text.split(" "):
 		if rez and rez[-1] == NERUPT[0] and cuvant.startswith(NERUPT[1]):
@@ -230,9 +230,9 @@ def _cuvinte(text):
 
 
 def rupt(text, latime, font="HdsCond", marime=28, latime_urmare=None):
-	"""Textul pe randuri care incap: primul in `latime` puncte, urmatoarele in `latime_urmare` (implicit tot
-	`latime`), fiecare cu marja lui. Se rupe la spatii; un cuvant mai lung decat un rand intreg (o adresa) se rupe
-	intre litere. Intoarce cel putin un rand."""
+	"""Text on rows that fit: first in `latime` points, next in `latime_urmare` (default all `latime`),
+	each with its margin. Breaks at spaces; a word longer than a whole row (an address) breaks between
+	letters. Returns at least one row."""
 	if not text or latime <= 0:
 		return [text]
 	L = _latimeText()
@@ -268,30 +268,30 @@ def rupt(text, latime, font="HdsCond", marime=28, latime_urmare=None):
 
 
 def latime_text(text, font="HdsCond", marime=28):
-	"""Latimea textului in puncte, cu aceleasi masuri ca rupt() si scurtat()."""
+	"""Text width in points, with the same measures as rupt() and shortened()."""
 	return _latimeText().latime(text or "", FAMILII.get(font, font), int(marime))
 
 
 def eticheta_margini(inaltime=42):
-	"""Eticheta alba a unei bucati albastre (numele testerului care si-a trimis receptorul, exemplul din legenda), intr-un
-	rand de `inaltime` puncte: (margine, gol, sus) = cat se lasa in eticheta la stanga si la dreapta textului, golul de dupa
-	ea si cat ramane liber sus si jos. Fiecare eticheta lungeste randul cu 2 * margine + gol (vezi loc_etichete)."""
+	"""White label of a blue chunk (name of the tester who sent their receiver, example in legend), in a row of `inaltime`
+	points: (margin, gap, top) = how much is left in the label to the left and right of the text, the gap after it and
+	how much remains free top and bottom. Each label lengthens the row by 2 * margin + gap (see loc_etichete)."""
 	return max(3, int(inaltime) // 10), max(3, int(inaltime) // 10), max(3, int(inaltime) // 7)
 
 
 def loc_etichete(bucati, inaltime=42):
-	"""Cate puncte iau in plus etichetele bucatilor albastre ale unui rand (scazute din latimea data lui rupt_bucati, ca
-	randurile sa incapa si cu etichetele)."""
+	"""How many points the labels of the blue pieces of a row take extra (subtracted from the width given to rupt_bucati,
+	so the rows fit even with the labels)."""
 	margine, gol, _sus = eticheta_margini(inaltime)
 	return sum(1 for _b, albastru in bucati if albastru) * (2 * margine + gol)
 
 
 def rupt_bucati(bucati, latime, font="HdsCond", marime=28, latime_urmare=None):
-	"""Un rand facut din bucati [(text, albastru)] (randul de multumiri din „Despre imagine”, cu numele testerilor care
-	si-au trimis receptorul albastre), rupt exact ca rupt() pe textul lipit: aceleasi randuri, la aceleasi locuri.
-	Intoarce [[(text, albastru), ...] pe fiecare rand]; un nume rupt intre doua randuri ramane albastru pe amandoua.
-	Randurile lui rupt() sunt bucati din text, in ordine (rupe numai la spatii si, la un cuvant prea lung, intre
-	litere), deci fiecare se gaseste in text dupa cel dinainte."""
+	"""A row made of pieces [(text, blue)] (thank you row in "About image", with the names of testers who sent
+	their receiver in blue), broken exactly like rupt() on the attached text: same rows, at the same places.
+	Returns [[(text, blue), ...] on each row]; a name broken between two rows remains blue on both. The rows of
+	rupt() are pieces of text, in order (breaks only at spaces and, for a word too long, between letters),
+	so each is found in the text after the previous one."""
 	text = "".join(b for b, _a in bucati)
 	capete, poz = [], 0
 	for b, albastru in bucati:
@@ -311,9 +311,9 @@ def rupt_bucati(bucati, latime, font="HdsCond", marime=28, latime_urmare=None):
 
 
 def rupt_pereche(eticheta, valoare, latime_eticheta, latime_valoare, font_eticheta, font_valoare):
-	"""Eticheta si valoarea unui rand de tabel, fiecare rupta pe randurile ei (rupt, cu fontul ei: (familie, marime)),
-	puse alaturi: [(eticheta, valoare)], cel putin una; sub cea mai scurta locul ramane gol. Asa nici eticheta nu mai
-	are nevoie de "..."."""
+	"""Label and value of a table row, each broken on its rows (rupt, with its font: (family, size)), placed side
+	by side: [(label, value)], at least one; under the shorter one the space remains empty. This way the label no
+	longer needs "..."."""
 	et = rupt(eticheta, latime_eticheta, *font_eticheta) if eticheta else [eticheta]
 	va = rupt(valoare, latime_valoare, *font_valoare) if valoare else [valoare]
 	n = max(len(et), len(va))
@@ -323,8 +323,8 @@ def rupt_pereche(eticheta, valoare, latime_eticheta, latime_valoare, font_etiche
 
 
 def rupt_titlu(tip, text, latime, font):
-	"""Un titlu (tip "titlu") rupt pe randuri: toate in afara de ultimul au tipul "titlu_sus" (fara linia de sub
-	titlu), ultimul pastreaza tipul, deci linia ramane sub ultimul rand. Alte tipuri (subtitlu) raman cu tipul lor."""
+	"""A title ("title" type) broken into rows: all except the last have the "titlu_sus" type (without the line under the
+	title), the last keeps the type, so the line remains under the last row. Other types (subtitle) remain with their type."""
 	bucati = rupt(text, latime, *font)
 	if tip != "titlu":
 		return [(tip, b) for b in bucati]
@@ -332,7 +332,7 @@ def rupt_titlu(tip, text, latime, font):
 
 
 def _lungime_sectiune(randuri_col, j):
-	"""Cate randuri are sectiunea care incepe la `j` (titlul ei pana la primul rand gol sau titlul urmator)."""
+	"""How many rows the section starting at `j` has (its title until the first empty row or next title)."""
 	k = j
 	while k < len(randuri_col) and randuri_col[k][0] in ("titlu_sus", "titlu"):
 		k += 1
@@ -342,16 +342,16 @@ def _lungime_sectiune(randuri_col, j):
 
 
 def pe_pagini(randuri_col, n):
-	"""Randurile unei coloane asezate pe pagini de `n` randuri (cate muta lista la o pagina): un titlu (cu randurile
-	lui de sus, "titlu_sus") nu ramane la capatul unei pagini fara niciun rand dupa el (trece pe pagina urmatoare,
-	cu randuri goale in locul lui), o pagina nu incepe cu un rand gol, iar o pagina care incepe in mijlocul unei
-	sectiuni are sus, din nou, titlul sectiunii (altfel randurile de acolo nu spun de unde sunt). Cu o singura pagina
-	randurile raman cum sunt.
-	TAB1412A: o sectiune mica (cel mult jumatate de pagina) nu se rupe intre pagini: daca nu mai incape pe pagina si
-	acolo a ramas cel mult o treime libera, trece intreaga pe urmatoarea (altfel continua, cu titlul repetat, ca sa nu
-	ramana pagini pe jumatate goale), dar numai cand asa nu iese nicio pagina in plus (Despre, pe o coloana: 6 -> 7
-	pagini fara verificarea asta); capul unui
-	tabel ("cap") nu ramane singur jos si se repeta sus, sub titlu, pe o pagina care incepe in mijlocul tabelului."""
+	"""Rows of a column placed on pages of `n` rows (how many the list moves per page): a title (with its top rows, "titlu_sus")
+	does not remain at the end of a page without any row after it (moves to the next page, with empty rows in its place),
+	a page does not start with an empty row, and a page that starts in the middle of a section has, again, the section
+	title at the top (otherwise the rows there don't say where they are from). With a single page the rows remain as they
+	are. TAB1412A: a small section
+	(at most half a page) does not break between pages: if it no longer fits on the page and at most one third is left
+	free there, it moves entirely to the next (otherwise it continues, with the title repeated, so that pages don't remain
+	half empty), but only when this doesn't result in an extra page (About, on one column: 6 -> 7 pages without this
+	check); a table header ("head") does not
+	remain alone at the bottom and repeats at the top, under the title, on a page that starts in the middle of the table."""
 	if n < 3 or len(randuri_col) <= n:
 		return list(randuri_col)
 	cu, fara = _pe_pagini(randuri_col, n, True), _pe_pagini(randuri_col, n, False)
@@ -359,7 +359,7 @@ def pe_pagini(randuri_col, n):
 
 
 def _pe_pagini(randuri_col, n, intregi):
-	"""pe_pagini, cu (intregi) sau fara mutarea sectiunilor mici pe pagina urmatoare."""
+	"""pe_pagini, with (integers) or without moving small sections to the next page."""
 	rez, titlu, cap, j = [], [], [], 0
 	while j < len(randuri_col):
 		r = randuri_col[j]
@@ -407,9 +407,9 @@ def _pe_pagini(randuri_col, n, intregi):
 
 
 def arata_bara(sina, cursor, pagina, pagini, ascunsa=False):
-	"""TAB1412A: bara de derulare din dreapta unui ecran cu pagini (Informatii, HDMI): `sina` si `cursor` sunt Label-urile
-	din skin (fara ele, nimic). Cursorul ia cat o pagina din total, la locul paginii de acum, ca la listele de meniu;
-	ascunsa (textul brut) sau cand totul incape pe o pagina."""
+	"""TAB1412A: scroll bar to the right of a screen with pages (Information, HDMI): `sina` and `cursor` are the Labels from the
+	skin (without them, nothing). The cursor takes as much as a page of the total, at the current page location, like menu
+	lists; hidden (raw text) or when everything fits on one page."""
 	if getattr(sina, "instance", None) is None or getattr(cursor, "instance", None) is None:
 		return
 	if ascunsa or pagini <= 1:
@@ -435,9 +435,9 @@ def arata_bara(sina, cursor, pagina, pagini, ascunsa=False):
 
 
 def latimi_tabel(latime, n, prima=0):
-	"""Latimile celor `n` coloane ale unui tabel intr-un rand de `latime` puncte: prima (numele) cat cere `prima` (cel
-	mai lung nume masurat, cu golul), intre 34% si 50%, celelalte (de obicei numere) impart restul egal; ultima ia si ce
-	ramane din impartire."""
+	"""Widths of the `n` columns of a table in a row of `latime` points: the first (name) as much as `prima` requests (longest measured
+	name, with the gap), between 34% and 50%, the others (usually numbers) divide the rest equally; the last also takes what remains
+	from the division."""
 	if n <= 1:
 		return [latime]
 	prima = max(int(latime * 0.34), min(int(latime * 0.50), int(prima)))
@@ -446,13 +446,13 @@ def latimi_tabel(latime, n, prima=0):
 
 
 def gol_celula(inaltime=42):
-	"""Golul lasat intre doua celule ale tabelului (din latimea fiecarei celule, la stanga ei)."""
+	"""Gap left between two table cells (from the width of each cell, to its left)."""
 	return max(6, int(inaltime) // 5)
 
 
 def latime_prima(randuri_col, j, font, inaltime=42):
-	"""Cat cere prima coloana a tabelului care incepe la `j` (randurile "cap"/"tr" una dupa alta, nerupte): cel mai lung
-	nume din randuri (nu din cap, care se poate rupe), plus golul dintre celule."""
+	"""How much the first column of the table starting at `j` requires (rows "head"/"tr" one after another, unbroken): the longest
+	name in the rows (not in the head, which can break), plus the gap between cells."""
 	lat = 0
 	while j < len(randuri_col) and randuri_col[j][0] in ("cap", "tr"):
 		if randuri_col[j][0] == "tr" and randuri_col[j][1]:
@@ -462,9 +462,9 @@ def latime_prima(randuri_col, j, font, inaltime=42):
 
 
 def rupt_celule(celule, latimi, font, inaltime=42):
-	"""Celulele unui rand de tabel, fiecare rupta pe randurile ei (rupt, cu golul dintre celule scazut), puse alaturi:
-	[tuple(celule)] pe fiecare rand al ecranului; sub celulele mai scurte locul ramane gol. Asa un cap lung (o traducere,
-	textul marit la 130%) continua dedesubt in loc sa fie taiat."""
+	"""Cells of a table row, each broken on its rows (rupt, with the gap between cells subtracted), placed side by side:
+	[tuple(cells)] on each row of the screen; under shorter cells the space remains empty. This way a long head (a translation,
+	text enlarged to 130%) continues underneath instead of being cut."""
 	g = gol_celula(inaltime)
 	bucati = [rupt(c, max(1, w - g), *font) if c else [""] for c, w in zip(celule, latimi)]
 	n = max(len(b) for b in bucati) if bucati else 1
@@ -472,27 +472,27 @@ def rupt_celule(celule, latimi, font, inaltime=42):
 
 
 def latime_eticheta(latime, inaltime=42):
-	"""Latimea etichetei intr-un rand eticheta / valoare de `latime` puncte: 44% din coloana; pe toata latimea (o
-	coloana, peste 1100 de puncte la randuri de 42) 30%."""
+	"""Label width in a label / value row of `latime` points: 44% of the column; on the full width (one
+	column, over 1100 points at rows of 42) 30%."""
 	return int(latime * 0.30) if latime > int(1100 * inaltime / 42.0) else int(latime * 0.44)
 
 
 def retras(inaltime=42):
-	"""Cat de la dreapta incepe continuarea unui text rupt (jumatate de rand), ca sa se vada ca nu e un rand nou."""
+	"""How far from the right the continuation of a broken text (half a row) starts, so it is visible that it is not a new row."""
 	return max(8, int(inaltime) // 2)
 
 
-# DSG2 (Eduard, 14.11.2026): ecranele de informatii ca niste casete, ca in designul Stitch al temei
-# (ecranul Receptor si procesor). Aceleasi randuri ca pana acum, aceleasi pagini: nicio
-# informatie in plus sau in minus, se schimba numai desenul. Tema Pro: fiecare sectiune are fundalul ei (hdsCell),
-# marginea dinauntru, un patratel colorat la titlu si linii subtiri intre randuri; tema Clasic (aerisita): fara fundal,
-# cu patratelul si liniile; alt skin: ca inainte (None).
+# DSG2 (Eduard, 14.11.2026): information screens like boxes, as in the Stitch design of the theme
+# (Receiver and processor screen). Same rows as before, same pages: no extra or
+# missing information, only the design changes. Pro theme: each section has its own background (hdsCell), inner
+# margin, a colored square at the title, and thin lines between rows; Classic theme (airy): no background, with
+# the square and lines; other skin: as before (None).
 TIPURI_RAND = ("rand", "urmare", "bara", "rand_bucati", "urmare_bucati", "tr")
 
 
 def stil_caseta(tema):
-	"""Stilul casetelor pentru tema activa ("pro", "clasic", "simplu"); None pentru alt skin (desenul de dinainte).
-	Simplu (THM0112A): casete-card cu fond, ca Pro, fara linii intre randuri (gruparea o face cardul)."""
+	"""Box style for the active theme ("pro", "classic", "simple"); None for another skin (previous design). Simple
+	(THM0112A): card-boxes with background, like Pro, without lines between rows (grouping is done by the card)."""
 	if tema == "pro":
 		return {"fond": True, "patrat": True, "linii": True, "dreapta": True}
 	if tema == "simplu":
@@ -503,32 +503,32 @@ def stil_caseta(tema):
 
 
 def margine_caseta(stil, inaltime=42):
-	"""Marginea dinauntru a casetei (stanga si dreapta), in puncte: numai cand caseta are fundal."""
+	"""Inner margin of the box (left and right), in points: only when the box has a background."""
 	return max(8, int(inaltime * 0.4)) if stil and stil.get("fond") else 0
 
 
 def patrat_caseta(inaltime=42):
-	"""(latura, golul de dupa) patratelului de la titlul casetei."""
+	"""(side, gap after) of the square at the box title."""
 	return max(6, int(inaltime) * 3 // 10), max(6, int(inaltime) * 3 // 10)
 
 
 def linii_caseta(randuri_col, n=0):
-	"""Indicii randurilor care primesc o linie subtire deasupra: un rand nou eticheta / valoare (sau fara valoare)
-	care urmeaza dupa alt rand al aceleiasi sectiuni. Fara linie dupa titlu (titlul are linia lui), la inceputul unei
-	pagini de `n` randuri, la continuarea unui text rupt (eticheta goala, "urmare") si la bara de sub valoare."""
+	"""Indices of rows that receive a thin line above: a new label / value row (or without value) that follows another
+	row of the same section. No line after the title (the title has its own line), at the beginning of a page of `n`
+	rows, at the continuation of a broken text (empty label, "continuation"), and at the bar under the value."""
 	rez = set()
 	for j, r in enumerate(randuri_col):
 		if j == 0 or (n and j % n == 0):
 			continue
 		if r[0] == "tr":
-			# TAB1412A: linie intre randurile tabelului, nu la continuarea unui rand rupt (capul isi are linia lui, in
-			# orice tema: Screens/Information.py)
+			# TAB1412A: line between table rows, not at the continuation of a broken row (the head has its own line, in
+			# any theme: Screens/Information.py).
 			if not (len(r) > 3 and r[3]) and randuri_col[j - 1][0] == "tr":
 				rez.add(j)
 			continue
 		if r[0] == "subtitlu":
-			# TAB1412A: o linie si deasupra unui subtitlu care vine dupa randurile grupului de dinainte (Stocare: un disc
-			# dupa altul), ca sa se vada unde se termina un grup si unde incepe urmatorul
+			# TAB1412A: a line also above a subtitle that comes after the rows of the previous group (Storage: one disk
+			# after another), so it is visible where one group ends and the next begins.
 			if randuri_col[j - 1][0] in TIPURI_RAND + ("tr",):
 				rez.add(j)
 			continue

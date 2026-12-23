@@ -2,31 +2,31 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsLnb.py - LNB-ul tunerelor de satelit, citit din setarile ADEVARATE ale tunerului si planificat inainte de
-# orice scriere. Modulul nu scrie nimic si nu cere enigma la import, deci ruleaza si pe PC, in probe.
+# HdsLnb.py - satellite tuner LNB, read from the TRUE tuner settings and planned before any writing. The
+# module writes nothing and does not request enigma on import, so it also runs on PC, in tests.
 #
-# Un singur adevar: config.Nims[n], acelasi pe care il arata „Setări tuner” (Screens/Satconfig.py) si pe care il
-# trimite nucleului SecConfigure.update() (Components/NimManager.py: modul simplu 134-250, avansat 252-480).
-# Ecranul „Configurare LNB” (Screens/ConfigLNB.py) si pagina web folosesc aceleasi functii de aici; scrierea,
-# proba de semnal si intoarcerea sunt in HdsLnbAplicare.py.
+# A single truth: config.Nims[n], the same one shown by "Tuner settings" (Screens/Satconfig.py) and sent to
+# the SecConfigure.update() core (Components/NimManager.py: simple module 134-250, advanced 252-480). The
+# "LNB configuration" screen (Screens/ConfigLNB.py) and the web page use the same functions from here;
+# writing, signal test, and return are in HdsLnbAplicare.py.
 #
-# Ce stie nucleul despre LNB (din cod, nu presupus):
-#   - modul simplu: LNB-ul e MEREU universal 9750/10600, prag 11700 (NimManager.py:59-62); tensiunea dupa
-#     polarizare si tonul dupa banda (73-80, 97-103), cu o singura exceptie: la DiSEqC A/B si A/B/C/D cu
-#     „Set Voltage and 22KHz” oprit, 13 V fix si fara ton (199-213, 84-85);
-#   - modul avansat: tipul pe fiecare LNB (advanced.lnb[k].lof: universal_lnb, unicable, c_band, user_defined,
-#     NimManager.py:1098-1102), oscilatoarele in MHz (1316-1318, inmultite cu 1000 la 325-327 si 340-342);
-#     tensiunea si tonul pe fiecare satelit (advanced.sat[x], 1357-1379); „toti satelitii” = sat[3601..3604] spre
-#     LNB 33..36 (267-275), cu tensiunea si tonul luate de pe sat[3601..3604] (455-459);
-#   - banda de sus cand frecventa e STRICT peste prag (sec.cpp:374-375), oscilatorul dupa banda (379),
-#     frecventa intermediara = |f - oscilator| (384-386), tunerul refuzat daca ea iese din 900-2200 MHz (218-224),
-#     tensiunea dupa polarizare (389-396), tonul dupa banda (397-402). Toate frecventele nucleului sunt in kHz.
+# What the core knows about the LNB (from code, not assumed):
+#   - simple mode: LNB is ALWAYS universal 9750/10600, threshold 11700 (NimManager.py:59-62); voltage by
+#     polarization and tone by band (73-80, 97-103), with one exception: for DiSEqC A/B and A/B/C/D with
+#     "Set Voltage and 22KHz" off, 13 V fixed and no tone (199-213, 84-85);
+#   - advanced mode: type on each LNB (advanced.lnb[k].lof: universal_lnb, unicable, c_band, user_defined,
+#     NimManager.py:1098-1102), oscillators in MHz (1316-1318, multiplied by 1000 at 325-327 and 340-342);
+#     voltage and tone on each satellite (advanced.sat[x], 1357-1379); "all satellites" = sat[3601..3604] to LNB
+#     33..36 (267-275), with voltage and tone taken from sat[3601..3604] (455-459);
+#   - high band when frequency is STRICTLY above threshold (sec.cpp:374-375), oscillator by band (379),
+#     intermediate frequency = |f - oscillator| (384-386), tuner refused if it falls outside 900-2200 MHz
+#     (218-224), voltage by polarization (389-396), tone by band (397-402). All kernel frequencies are in kHz.
 
 import hashlib
 
 FI_MIN_KHZ = 900000
 FI_MAX_KHZ = 2200000
-# pragul „niciodata banda de sus”: limita de sus a campului threshold (NimManager.py:1316-1318)
+# "never high band" threshold: upper limit of the threshold field (NimManager.py:1316-1318)
 PRAG_MEREU_JOS = 99999
 OSCILATOR_10750 = 10750
 NIMIC_CONECTAT = 3601
@@ -48,14 +48,14 @@ PORTURI = ("A", "B", "C", "D")
 COMANDA_PORT = {"A": "AA", "B": "AB", "C": "BA", "D": "BB"}
 NUMAR_PORT = {"A": 1, "B": 2, "C": 3, "D": 4}
 MOTOR = "motor"
-# satelitii alesi, in aceasta ordine, pentru „Probă de calcul” cand canalul care ruleaza nu e pe LNB-ul aratat
+# chosen satellites, in this order, for "Calculation test" when the running channel is not on the shown LNB
 PREFERATI = (130, 192, 235, 282, 3592, 90)
 
-# campurile pe care le poate schimba omul, pe fiecare LNB
+# fields the user can change, on each LNB
 CAMPURI_LNB = ("tip", "lofl", "lofh", "prag", "tensiune", "ton", "tensiune_marita", "comanda")
 
 
-# ------------------------------------------------------------------ texte pentru om
+# ------------------------------------------------------------------ texts for the user
 
 def textTip(tip):
 	if tip == TIP_UNIVERSAL:
@@ -111,8 +111,22 @@ def textTon(valoare):
 	return valoare
 
 
+def textPortBrut(octet, motor=False):
+	"""Decode the fixed switch bits of a committed byte as sent by SEC."""
+	port = PORTURI[(octet >> 2) & 3]
+	biti = (_("V jos"), _("V sus"), _("H jos"), _("H sus"))[octet & 3]
+	text = _("Input %d (port %s, %s)") % (octet - 0xF0 + 1, port, biti)
+	text += " [0x%02X]" % octet
+	return _("Atenție! %s") % text if motor else text
+
+
+INTRARI_11 = tuple("u%d" % i for i in range(1, 17))
+
+
 def textPort(comanda):
-	"""valoarea lui commitedDiseqcCommand (NimManager.py:1186-1187) spusa simplu"""
+	"""Describe the committed command without changing its stored value."""
+	if comanda in INTRARI_11:
+		return _("1.1 uncommitted: Intrarea %d") % int(comanda[1:])
 	if comanda in (None, "", "none"):
 		return _("fără")
 	for port in PORTURI:
@@ -123,23 +137,35 @@ def textPort(comanda):
 	except (TypeError, ValueError):
 		return comanda
 	if 0xF0 <= numar <= 0xFF:
-		return _("Intrarea %d") % (numar - 0xF0 + 1)
+		return textPortBrut(numar)
 	return comanda
 
 
 def alegeriPort():
-	"""alegerile comenzii DiSEqC 1.0/1.1 a unui LNB, in valorile nucleului (NimManager.py:1186-1187)"""
+	"""Preserve existing committed keys for both editors."""
 	rez = [("none", textPort("none"))]
 	for port in PORTURI:
 		rez.append((COMANDA_PORT[port], port))
 	for y in range(16):
 		rez.append((str(0xF0 | y), textPort(str(0xF0 | y))))
+	rez.extend((u, textPort(u)) for u in INTRARI_11)
 	return rez
 
 
+def ajutorPort():
+	return _("Pentru un comutator DiSEqC 1.1, alege intrarea uncommitted. Aceasta înlocuiește comanda committed și tonul scurt.")
+
+
+def ajutorIntrari():
+	return _("Alege sateliții pentru celelalte intrări cu LNB universal. Lasă intrările nefolosite pe „fără”.")
+
+
 def textDiseqc(lnb):
-	"""randul „Port DiSEqC” cand nu se poate schimba de aici"""
+	"""Read-only DiSEqC port for the LNB screen and web page."""
 	if lnb.get("diseqc") == "1_2":
+		octet = _intSauNimic(lnb.get("comanda"))
+		if octet is not None and 0xF0 <= octet <= 0xFF:
+			return "%s: %s" % (_("1.2, motor"), textPortBrut(octet, motor=True))
 		return _("1.2, motor")
 	if lnb.get("diseqc") == "none":
 		return _("fără")
@@ -154,10 +180,10 @@ def _numeSatelit(nm, orbital):
 	except Exception:
 		nume = ""
 	if not nume or nume == "N/A":
-		# satelit fara nume in satellites.xml: pozitia in limba meniului (Components/HdsGrade.py)
+		# satellite without name in satellites.xml: position in menu language (Components/HdsGrade.py)
 		try:
 			from Components.HdsGrade import pozitieOrbitala
-		except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+		except ImportError:  # on PC, in tests, Components is actually the module folder.
 			from HdsGrade import pozitieOrbitala
 		return pozitieOrbitala(orbital) or str(orbital)
 	return nume
@@ -170,17 +196,17 @@ def _listaNume(nm, orbitali):
 	return _("%s și încă %d") % (", ".join(nume[:2]), len(nume) - 2)
 
 
-# ------------------------------------------------------------------ plimbarea prin arborele config
+# ------------------------------------------------------------------ traversing the config tree
 
 def _esteSectiune(nod):
-	"""ConfigSubsection: are `content` in __dict__ (config.py:1552-1556); __getattr__ al ei arunca KeyError, deci
-	nu se foloseste hasattr"""
+	"""ConfigSubsection: has `content` in __dict__ (config.py:1552-1556); its __getattr__ raises KeyError,
+	so hasattr is not used"""
 	d = getattr(nod, "__dict__", None)
 	return isinstance(d, dict) and "content" in d and isinstance(getattr(d["content"], "items", None), dict)
 
 
 def _esteNimic(nod):
-	"""ConfigNothing: locul lui `advanced` in modul simplu (NimManager.py:1476)"""
+	"""ConfigNothing: place of `advanced` in simple mode (NimManager.py:1476)"""
 	try:
 		from Components.config import ConfigNothing
 	except Exception:
@@ -214,7 +240,7 @@ def _copil(nod, parte):
 
 
 def element(radacina, cale):
-	"""elementul de la `cale` (ex. „advanced.lnb.33.lofl”) sub config.Nims[n], sau None"""
+	"""Element from `cale` (e.g., "advanced.lnb.33.lofl") under config.Nims[n], or None."""
 	nod = radacina
 	for parte in cale.split("."):
 		nod = _copil(nod, parte)
@@ -229,7 +255,7 @@ def _cheieSortare(cheie):
 
 
 def frunze(nod, prefix=""):
-	"""(cale, element) pentru fiecare frunza de sub `nod`, in ordine stabila; ConfigNothing e si el frunza"""
+	"""(path, element) for each leaf under `node`, in stable order; ConfigNothing is also a leaf"""
 	if _esteSectiune(nod):
 		copii = nod.__dict__["content"].items
 		for nume in sorted(copii, key=_cheieSortare):
@@ -248,13 +274,13 @@ def frunze(nod, prefix=""):
 
 
 def textElement(el):
-	"""valoarea ca text, ca in settings (tostring, config.py:82-84 si subclasele)"""
+	"""value as text, as in settings (tostring, config.py:82-84 and subclasses)"""
 	return el.tostring(el.value)
 
 
 def amprenta(cfg):
-	"""sha1 pe toate valorile tunerului: pagina web o trimite inapoi la aplicare, ca un plan facut pe o stare
-	care s-a schimbat intre timp (de pe televizor sau din „Setări tuner”) sa nu mai fie aplicat"""
+	"""sha1 on all tuner values: web page sends it back upon application, so a plan made on a
+	state that changed in the meantime (from TV or "Tuner settings") is not applied"""
 	h = hashlib.sha1()
 	for cale, el in frunze(cfg):
 		if _esteNimic(el):
@@ -281,10 +307,10 @@ def _nimmanager():
 	return nimmanager
 
 
-# ------------------------------------------------------------------ oscilatoare si calculul nucleului
+# ------------------------------------------------------------------ oscillators and core calculation
 
 class OscilatoareBandstacked(tuple):
-	"""Pastreaza cele trei valori numerice ale API-ului; modul nu este un prag de frecventa."""
+	"""Keep the three numerical values of the API; the mode is not a frequency threshold."""
 	dupa_polarizare = True
 
 
@@ -293,8 +319,8 @@ class OscilatoareCirculare(OscilatoareBandstacked):
 
 
 def oscilatoareKhz(lnb):
-	"""(jos, sus, prag) in kHz, exact cum le pune nucleul pentru tipul LNB-ului (NimManager.py:304-342); None la
-	Unicable (acolo frecventa intermediara o alege comutatorul, iar nucleul nu verifica 900-2200, sec.cpp:216)"""
+	"""(low, high, threshold) in kHz, exactly as the kernel sets them for the LNB type (NimManager.py:304-342); None for
+	Unicable (there the intermediate frequency is chosen by the switch, and the kernel does not check 900-2200, sec.cpp:216)"""
 	tip = lnb.get("tip")
 	if tip == TIP_UNIVERSAL:
 		return 9750000, 10600000, 11700000
@@ -314,8 +340,8 @@ def oscilatoareKhz(lnb):
 
 
 def calcul(osc, frecventa_khz, polarizare, tensiune="polarization", ton="band"):
-	"""ce face nucleul pentru un transponder (sec.cpp:218-224, 374-402), cu frecventa in kHz si polarizarea ca in
-	satellites.xml (0 H, 1 V, 2 L, 3 R; bitul „vertical” e 1, frontendparms.h:16)"""
+	"""what the kernel does for a transponder (sec.cpp:218-224, 374-402), with frequency in kHz and polarization as
+	in satellites.xml (0 H, 1 V, 2 L, 3 R; "vertical" bit is 1, frontendparms.h:16)"""
 	jos, sus, prag = osc
 	dupa_polarizare = getattr(osc, "dupa_polarizare", False)
 	permise = (0, 1, 2, 3) if getattr(osc, "circular", False) else (0, 1)
@@ -350,8 +376,8 @@ def _transpondere(nm, orbital):
 
 
 def verificaFI(lnb, nm, sateliti=None):
-	"""cate transpondere cunoscute (satellites.xml, nimmanager.getTransponders, frecventa in kHz) se pot acorda
-	cu LNB-ul, pe TOT setul de sateliti pe care il serveste (la motor: toti)"""
+	"""how many known transponders (satellites.xml, nimmanager.getTransponders, frequency in kHz) can be tuned
+	with the LNB, on the WHOLE set of satellites it serves (on motor: all)"""
 	rez = {"total_tp": 0, "bune_tp": 0, "total_sat": 0, "bune_sat": 0, "pe_satelit": {}, "cunoscut": True}
 	osc = oscilatoareKhz(lnb)
 	if osc is None:
@@ -379,9 +405,9 @@ def _polLitera(polarizare):
 
 
 def probaDeCalcul(lnb, nm, serviciu=None, model=None):
-	"""textul randului „Probă de calcul”: un transponder adevarat de pe un satelit al LNB-ului si ce face nucleul
-	cu el. Se ia canalul care ruleaza, daca e pe acest LNB, altfel un satelit cunoscut. Cu `model`, numai satelitii
-	pe care LNB-ul chiar ii serveste (un satelit cu LNB-ul lui anume nu trece prin „toti satelitii”, R1)."""
+	""""Calculation test" row text: a real transponder from one of the LNB's satellites and what the kernel does with
+	it. The running channel is taken, if it is on this LNB, otherwise a known satellite. With `model`, only satellites the
+	LNB actually serves (a satellite with its own specific LNB does not pass through "all satellites", R1)."""
 	osc = oscilatoareKhz(lnb)
 	if osc is None:
 		return _("LNB-ul Unicable se configurează din Setări tuner.")
@@ -416,13 +442,13 @@ def probaDeCalcul(lnb, nm, serviciu=None, model=None):
 	if not c["acceptat"]:
 		return _("%s, %d MHz %s: %s") % (cap, frecventa // 1000, _polLitera(polarizare),
 			_("nu se poate acorda (FI în afara 900-2200 MHz)"))
-	# tonul cu msgid-urile „on” / „off” (traduse in toate limbile: ro „pornit” /
-	# „oprit”); „oprit” era comun cu CamSetup.py si se traducea „stopped” („tone stopped”)
+	# tone with msgids "on" / "off" (translated in all languages: ro "pornit" /
+	# "oprit"); "oprit" was common with CamSetup.py and was translated "stopped" ("tone stopped")
 	return _("%s, %d MHz %s: FI %d MHz, %s, ton %s") % (cap, frecventa // 1000, _polLitera(polarizare),
 		c["fi_khz"] // 1000, "%d V" % c["volti"], _("on") if c["ton"] else _("off"))
 
 
-# ------------------------------------------------------------------ citirea tunerului
+# ------------------------------------------------------------------ tuner reading
 
 def _lnb(**campuri):
 	lnb = {"id": "", "eticheta": "", "numar": None, "port": None, "sateliti": [], "toti": False,
@@ -469,7 +495,7 @@ def _citesteSimplu(model, cfg, nm):
 	fast = False
 	tensiune, ton = "polarization", "band"
 	if dm in ("diseqc_a_b", "diseqc_a_b_c_d"):
-		# numai aici trimite update() fastDiSEqC si setVoltageTone (NimManager.py:199-213)
+		# only here does it send update() fastDiSEqC and setVoltageTone (NimManager.py:199-213)
 		fast = bool(_valoare(cfg, "simpleDiSEqCOnlyOnSatChange", False))
 		if not _valoare(cfg, "simpleDiSEqCSetVoltageTone", True):
 			tensiune, ton = "13V", "off"
@@ -500,9 +526,14 @@ def _citesteSimplu(model, cfg, nm):
 		else:
 			diseqc, comanda, toneburst = "1_0", COMANDA_PORT[port], "none"
 			eticheta = _("Port %s: %s") % (port, _numeSatelit(nm, orbital))
+		positions = [orbital]
+		neighbor = getattr(el, "hdsNeighbor", None)
+		if neighbor is not None and neighbor.value != "3601":
+			positions.append(int(neighbor.value))
+			eticheta += " + " + _numeSatelit(nm, positions[-1])
 		model["lnburi"].append(_lnb(id=port, eticheta=eticheta, numar=NUMAR_PORT[port], port=port,
-			sateliti=[orbital], diseqc=diseqc, comanda=comanda, toneburst=toneburst, fast=fast,
-			tensiune=tensiune, ton=ton))
+			sateliti=positions, diseqc=diseqc, comanda=comanda, toneburst=toneburst, fast=fast,
+			tensiune=tensiune, ton=ton, editabil_port=dm != "toneburst_a_b"))
 	if dm == "single":
 		model["antena"] = _("un singur LNB, cu DiSEqC pe portul A") if trimite else _("un singur LNB, fără DiSEqC")
 	elif dm == "toneburst_a_b":
@@ -522,7 +553,7 @@ def _citesteAvansat(model, cfg, nm):
 		return
 	pe_lnb = {}
 	toti = set()
-	# aceeasi grupare ca updateAdvanced (NimManager.py:267-283)
+	# same grouping as updateAdvanced (NimManager.py:267-283)
 	for x in TOTI_SATELITII:
 		s = _copil(sat, str(x))
 		numar = _intSauNimic(_valoare(s, "lnb", "0")) if s is not None else 0
@@ -545,6 +576,10 @@ def _citesteAvansat(model, cfg, nm):
 			sati = [_copil(sat, str(o)) for o in pe_lnb[numar]]
 		sati = [s for s in sati if s is not None]
 		dm = _valoare(sectiune, "diseqcMode", "none")
+		csw = _valoare(sectiune, "commitedDiseqcCommand", "none") if dm != "none" else "none"
+		ucsw = _valoare(sectiune, "uncommittedDiseqcCommand", "0") if dm == "1_1" else "0"
+		# A cascade keeps its committed selector until a standalone input is requested.
+		comanda = "u" + ucsw if csw == "none" and ucsw != "0" else csw
 		if numar in toti:
 			eticheta = _("Motor: toți sateliții") if numar == LNB_MOTOR else _("Motor (LNB %d): toți sateliții") % numar
 			model["motor"] = True
@@ -557,15 +592,62 @@ def _citesteAvansat(model, cfg, nm):
 			tensiune=_unic([_valoare(s, "voltage", "polarization") for s in sati]) if sati else "polarization",
 			ton=_unic([_valoare(s, "tonemode", "band") for s in sati]) if sati else "band",
 			tensiune_marita=bool(_valoare(sectiune, "increased_voltage", False)),
-			diseqc=dm, comanda=_valoare(sectiune, "commitedDiseqcCommand", "none"),
+			diseqc=dm, comanda=comanda, ucsw=ucsw,
+			intrare=_valoare(sectiune, "uncommittedDiseqcCommand", "0") if dm == "1_1" else "0",
 			toneburst=_valoare(sectiune, "toneburst", "none"), fast=bool(_valoare(sectiune, "fastDiseqc", False)),
 			editabil_tip=tip != TIP_UNICABLE, editabil_rest=tip != TIP_UNICABLE,
-			editabil_port=tip != TIP_UNICABLE and dm in ("1_0", "1_1")))
+			editabil_port=tip != TIP_UNICABLE and dm in ("none", "1_0", "1_1") and numar not in toti))
 	if len(model["lnburi"]) == 1:
 		model["antena"] = model["lnburi"][0]["eticheta"]
 	elif model["lnburi"]:
-		# numarul dupa substantiv: in romana „20 de LNB-uri”, dar „2 LNB-uri”; asa textul e bun pentru orice numar
+		# number after noun: in Romanian "20 de LNB-uri", but "2 LNB-uri"; this way the text is good for any number
 		model["antena"] = _("LNB-uri: %d") % len(model["lnburi"])
+
+
+def _pozitiiPort(lnb):
+	from Components.HdsGrade import pozitieOrbitala
+	sateliti = lnb["sateliti"]
+	text = ", ".join(pozitieOrbitala(o) for o in sateliti[:5])
+	return text if len(sateliti) <= 5 else _("%s și încă %d") % (text, len(sateliti) - 5)
+
+
+def avertismentePorturi(model, alegeri=None):
+	"""Check fixed switch paths on one tuner, including proposed edits."""
+	ocupate = {}
+	faraPort = []
+	avertismente = []
+	for lnb in model["lnburi"]:
+		# Each entry already groups all satellites assigned to one LNB.
+		if not lnb["editabil_port"] or lnb["toti"] or not lnb["sateliti"]:
+			continue
+		if alegeri:
+			lnb = _lnbCuAlegeri(lnb, alegeri["lnb"].get(lnb["id"], {}))
+		comanda, intrare = lnb["comanda"], lnb["intrare"]
+		if comanda == "none" and intrare == "0":
+			# Toneburst can be intentional. Never infer the wiring from the LNB number.
+			if lnb["diseqc"] == "1_0":
+				nume = "%s (%s)" % (_("LNB %d") % lnb["numar"], _pozitiiPort(lnb))
+				if lnb["toneburst"] in ("A", "B"):
+					nume = _("%s (Toneburst %s)") % (nume, lnb["toneburst"])
+				faraPort.append(nume)
+			continue
+		cale = (comanda, intrare, lnb["toneburst"])
+		primul = ocupate.setdefault(cale, lnb)
+		if primul is lnb:
+			continue
+		parti = []
+		if intrare != "0":
+			parti.append(_("intrarea %s (DiSEqC 1.1)") % intrare)
+		if comanda != "none":
+			port = textPort(comanda)
+			parti.append(_("portul %d (%s)") % (NUMAR_PORT[port], comanda) if port in NUMAR_PORT else port)
+		avertismente.append(_("LNB %d (%s) și LNB %d (%s) folosesc același port DiSEqC. Verifică %s.") % (
+			primul["numar"], _pozitiiPort(primul), lnb["numar"], _pozitiiPort(lnb), " + ".join(parti)))
+	if faraPort:
+		avertismente.append(_("DiSEqC 1.0 fără comandă de port pentru %s. "
+			"Numărul LNB-ului nu selectează portul. Dacă ai comutator, alege portul la care e legat cablul "
+			"(1 = AA, 2 = AB, 3 = BA, 4 = BB).") % ", ".join(faraPort))
+	return avertismente
 
 
 def tunereSatelit(nm=None):
@@ -586,7 +668,7 @@ def numeTuner(slot, nm=None):
 
 
 def citeste(slot, nm=None):
-	"""modelul tunerului, acelasi pentru ecran si pentru pagina web"""
+	"""tuner model, same for screen and web page"""
 	nm = nm or _nimmanager()
 	litera = chr(ord("A") + slot)
 	model = {"slot": slot, "litera": litera, "nume": numeTuner(slot, nm), "mod": "nothing", "diseqcMode": "",
@@ -627,10 +709,10 @@ def textMod(model):
 
 
 def lnbPentruSatelit(slot, orbital, nm=None, model=None):
-	"""LNB-ul care serveste un satelit, cu „toti satelitii” (sat[3601..3604]) inclus; alocarea anume a
-	satelitului are intaietate. Bara de informatii are aceeasi regula scrisa la ea (HdsCommon._adv_sat_lnb, fara
-	import de aici: convertorul citeste la fiecare schimbare a barei); proba test_V3_bara_si_ecranul_dau_acelasi_lnb
-	le tine egale."""
+	"""The LNB serving a satellite, with "all satellites" (sat[3601..3604]) included; specific satellite
+	allocation takes precedence. The info bar has the same rule written for it (HdsCommon._adv_sat_lnb,
+	without import from here: converter reads at every bar change); test_V3_bara_si_ecranul_dau_acelasi_lnb keeps
+	them equal."""
 	model = model or citeste(slot, nm)
 	anume = [l for l in model["lnburi"] if orbital in l["sateliti"] and not l["toti"]]
 	if anume:
@@ -640,8 +722,8 @@ def lnbPentruSatelit(slot, orbital, nm=None, model=None):
 
 
 def _lnbDupaSatelit(model):
-	"""orbital -> id-ul LNB-ului care il serveste, dupa regula lui lnbPentruSatelit (primul LNB cu alocare anume,
-	altfel primul „toti satelitii”), socotit o singura data pentru tot tunerul"""
+	"""orbital -> ID of the LNB serving it, by lnbPentruSatelit rule (first LNB with specific allocation,
+	otherwise first "all satellites"), calculated once for the whole tuner"""
 	ales = {}
 	for toti in (False, True):
 		for lnb in model["lnburi"]:
@@ -652,10 +734,10 @@ def _lnbDupaSatelit(model):
 
 
 def satelitiServiti(model, lnb):
-	"""satelitii pe care LNB-ul chiar ii serveste la acord: cei pentru care lnbPentruSatelit il alege. Un satelit
-	cu LNB-ul lui anume nu trece prin „toti satelitii”, desi nucleul il pune in ambele (NimManager.py:267-283; canTune
-	pastreaza primul LNB la egalitate, sec.cpp:230). Proba de semnal, numaratoarea FI si avertismentul canalului se
-	fac numai pe ei. In ordinea listei LNB-ului, fara dubluri."""
+	"""satellites the LNB actually serves at tuning: those for which lnbPentruSatelit chooses it. A satellite with
+	its own specific LNB does not pass through "all satellites", although the kernel puts it in both (NimManager.py:267-283;
+	canTune keeps the first LNB on equality, sec.cpp:230). Signal test, IF counting, and channel warning are
+	done only on them. In LNB list order, no duplicates."""
 	ales = _lnbDupaSatelit(model)
 	rez, vazuti = [], set()
 	for orbital in lnb["sateliti"]:
@@ -666,10 +748,10 @@ def satelitiServiti(model, lnb):
 
 
 def satelitiAtinsi(model, cai):
-	"""satelitii al caror drum de acord il schimba scrierea cailor date (relative la config.Nims[slot]): cei serviti
-	de un LNB schimbat (advanced.lnb.N.*, iar advanced.sat.3601-3604.* sunt tensiunea si tonul LNB-urilor 33-36,
-	ca in _tintaAvansat), un satelit cu setarile lui (advanced.sat.X.*) si, la orice alta cale (modul, comenzile la
-	13 V, modul simplu, alocarea „toti satelitii”), toti satelitii tunerului"""
+	"""satellites whose tuning path is changed by writing the given paths (relative to config.Nims[slot]): those served
+	by a changed LNB (advanced.lnb.N.*, while advanced.sat.3601-3604.* are the voltage and tone of LNBs 33-36, as
+	in _tintaAvansat), a satellite with its own settings (advanced.sat.X.*) and, for any other path (mode, 13 V
+	commands, simple mode, "all satellites" allocation), all tuner satellites"""
 	toti = set()
 	for lnb in model["lnburi"]:
 		toti.update(lnb["sateliti"])
@@ -692,9 +774,9 @@ def satelitiAtinsi(model, cai):
 
 
 def tunereCuAcelasiLnb(nm, slot, cu_motor=False):
-	"""sloturile ale caror frontenduri folosesc LNB-urile tunerului `slot`: el insusi, tunerele „equal to” si cele
-	legate (masca LNB-ului, NimManager.py:47-56 si 291-299) si, cand e vorba de LNB-ul cu motor, al doilea cablu al
-	motorului (satposdepends, 86-89 si 363-366). Dictionarele sunt cele facute de ultimul sec.update() (143-181)."""
+	"""slots whose frontends use the tuner's LNB `slot`: itself, "equal to" tuners, and linked ones (LNB
+	mask, NimManager.py:47-56 and 291-299) and, when it comes to the motor LNB, the second motor cable
+	(satposdepends, 86-89 and 363-366). Dictionaries are those made by the last sec.update() (143-181)."""
 	rez = set([slot])
 	sec = getattr(nm, "sec", None)
 	for nume in (("equal", "linked", "satposdepends") if cu_motor else ("equal", "linked")):
@@ -706,7 +788,7 @@ def tunereCuAcelasiLnb(nm, slot, cu_motor=False):
 
 
 def receptorCuMotor(nm=None, model=None):
-	"""un motor pe oricare tuner de satelit al receptorului (`model` = tunerul deja citit, ca sa nu se citeasca iar)"""
+	"""a motor on any satellite tuner of the receiver (`model` = tuner already read, so it is not read again)"""
 	nm = nm or _nimmanager()
 	if model is not None and model.get("motor"):
 		return True
@@ -722,14 +804,14 @@ def receptorCuMotor(nm=None, model=None):
 
 
 def avertismentMotor():
-	"""sec.update() uita pozitia motorului pe TOATE frontendurile (sec.cpp:1020-1021), oricare tuner s-ar fi
-	schimbat, deci comanda pleaca din nou la prima acordare pe motor: la proba, daca proba e pe motor, altfel la
-	urmatoarea schimbare de canal"""
+	"""sec.update() forgets the motor position on ALL frontends (sec.cpp:1020-1021), whichever tuner changed,
+	so the command goes out again at the first tuning on the motor: at test, if test is on motor, otherwise
+	at the next channel change"""
 	return _("După aplicare, receptorul trimite din nou comanda motorului la prima acordare pe motor (proba de "
 		"semnal sau următoarea schimbare de canal). Dacă antena e deja acolo, abia se mișcă.")
 
 
-# ------------------------------------------------------------------ ciorna si planul
+# ------------------------------------------------------------------ draft and plan
 
 def alegeriDinModel(model):
 	alegeri = {"diseqc13V": model["diseqc13V"], "lnb": {}}
@@ -739,7 +821,7 @@ def alegeriDinModel(model):
 
 
 def alegeriSatelitFix(model, nm=None):
-	"""Lista intreaga de sateliti pentru un LNB fix, inclusiv pozitiile vestice."""
+	"""Full list of satellites for a fixed LNB, including western positions."""
 	lnburi = model.get("lnburi") or []
 	if not model.get("editabil") or len(lnburi) != 1:
 		return []
@@ -753,7 +835,7 @@ def alegeriSatelitFix(model, nm=None):
 
 
 def _planSatelitFix(model, alegeri, nm, serviciu):
-	"""Alegerea satelitului fix, cu confirmarea si revenirea existente pentru LNB."""
+	"""Fixed satellite choice, with confirmation and existing return for LNB."""
 	poz = str(alegeri["satelit"])
 	permise = dict(alegeriSatelitFix(model, nm))
 	if poz not in permise:
@@ -778,8 +860,10 @@ def _planSatelitFix(model, alegeri, nm, serviciu):
 		tinta += [("advanced.sat.%d.lnb" % din, "0"), ("advanced.sat.%d.lnb" % spre, str(vechi["numar"]))]
 		for camp, implicit in (("voltage", "polarization"), ("tonemode", "band"), ("usals", "true"),
 				("rotorposition", "1")):
-			el = element(cfg, "advanced.sat.%d.%s" % (din, camp))
-			tinta.append(("advanced.sat.%d.%s" % (spre, camp), textElement(el) if el is not None else implicit))
+			cale = "advanced.sat.%d.%s" % (spre, camp)
+			if cale not in dict(plan["tinta"]):
+				el = element(cfg, "advanced.sat.%d.%s" % (din, camp))
+				tinta.append((cale, textElement(el) if el is not None else implicit))
 	for cale, text in tinta:
 		el = element(cfg, cale)
 		inainte = None if el is None else textElement(el)
@@ -787,7 +871,7 @@ def _planSatelitFix(model, alegeri, nm, serviciu):
 		if inainte != text:
 			plan["schimbari"].append((cale, inainte, text))
 	plan["schimbare_satelit"] = (din, spre)
-	plan["sateliti"] = [spre]
+	plan["sateliti"] = sorted(set(plan["sateliti"] + [spre]))
 	plan["rezumat"].insert(0, _("Satelit: %s în loc de %s. Antena rămâne fixă.") %
 		(permise[poz], _numeSatelit(nm, din)))
 	return plan
@@ -830,7 +914,7 @@ def _lnbSchimbat(lnb, nou):
 
 
 def schimbate(model, alegeri):
-	"""id-urile LNB-urilor care difera fata de tuner"""
+	"""IDs of LNBs that differ from the tuner"""
 	rez = []
 	for lnb in model["lnburi"]:
 		if _lnbSchimbat(lnb, _lnbCuAlegeri(lnb, alegeri["lnb"].get(lnb["id"], {}))):
@@ -838,7 +922,48 @@ def schimbate(model, alegeri):
 	return rez
 
 
+def satelitiIntrari(model, nm):
+	"""Unused positions for additional universal LNBs on the same fixed switch."""
+	if not model.get("editabil") or model.get("motor") or not any(l["editabil_port"] for l in model["lnburi"]):
+		return []
+	ocupati = _lnbDupaSatelit(model)
+	return [("", _("fără"))] + [(str(o), _numeSatelit(nm, o)) for o, *_ in getattr(nm, "satList", ())
+		if 0 <= o < 3600 and o not in ocupati]
+
+
+def _adaugaIntrari(model, alegeri, nm):
+	"""Extend the draft only. Never reuse an assigned LNB or satellite."""
+	ocupate = set()
+	for l in model["lnburi"]:
+		port = alegeri["lnb"].get(l["id"], {}).get("comanda", l["comanda"])
+		if port in INTRARI_11:
+			ocupate.add(port)
+		elif l.get("ucsw", "0") != "0" and l["comanda"] not in INTRARI_11:
+			ocupate.add("u" + l["ucsw"])
+	sateliti = dict(satelitiIntrari(model, nm))
+	folosite = {l["numar"] for l in model["lnburi"]}
+	libere = iter(n for n in range(1, 33) if n not in folosite)
+	lnburi = list(model["lnburi"])
+	if not set(alegeri["intrari"]).issubset(INTRARI_11):
+		return None, _("Intrare DiSEqC 1.1 necunoscută.")
+	for port in INTRARI_11:
+		if port not in alegeri["intrari"]:
+			continue
+		poz = alegeri["intrari"][port]
+		if not ocupate or port in ocupate or not poz or poz not in sateliti:
+			return None, _("Verifică intrările DiSEqC 1.1 și sateliții aleși. Folosește fiecare o singură dată.")
+		nr = next(libere, None)
+		if nr is None:
+			return None, _("Nu mai sunt LNB-uri libere pe acest tuner.")
+		lnburi.append(_lnb(id=str(nr), numar=nr, sateliti=[int(poz)], eticheta=sateliti.pop(poz),
+			editabil_port=True, nou=True))
+		alegeri["lnb"][str(nr)] = {"comanda": port}
+	return dict(model, lnburi=lnburi), None
+
+
 def areSchimbari(model, alegeri):
+	if alegeri.get("intrari"):
+		return True
 	if "satelit" in alegeri and len(model.get("lnburi") or []) == 1:
 		if str(alegeri["satelit"]) != str(model["lnburi"][0]["sateliti"][0]):
 			return True
@@ -846,9 +971,16 @@ def areSchimbari(model, alegeri):
 
 
 def valideaza(model, alegeri):
-	"""greseala de scriere a omului, spusa inainte de previzualizare, sau None"""
+	"""user's typo, stated before preview, or None"""
 	for lnb in model["lnburi"]:
 		nou = _lnbCuAlegeri(lnb, alegeri["lnb"].get(lnb["id"], {}))
+		if nou["comanda"] != lnb["comanda"]:
+			if not lnb["editabil_port"] or nou["comanda"] not in dict(alegeriPort()):
+				return _("%s: această valoare nu se poate schimba aici (%s).") % (lnb["eticheta"], _("Port DiSEqC"))
+			if nou["comanda"] in INTRARI_11 and any(
+					alegeri["lnb"].get(l["id"], {}).get("comanda", l["comanda"]) == nou["comanda"]
+					for l in model["lnburi"] if l is not lnb):
+				return _("Intrarea DiSEqC 1.1 este deja folosită de alt LNB.")
 		if nou["tip"] != TIP_PERSONALIZAT:
 			continue
 		if int(nou["lofl"] or 0) <= 0:
@@ -859,13 +991,13 @@ def valideaza(model, alegeri):
 
 
 def _textDa(valoare):
-	# aceleasi cuvinte ca ConfigYesNo (config.py:439)
+	# same words as ConfigYesNo (config.py:439)
 	return _("yes") if valoare else _("no")
 
 
 def _tintaConversie(model, alegeri, cfg, nm, tinta, rezumat, oprire):
-	"""simplu -> avansat, cu TOATE campurile scrise explicit: la trecere, `advanced` ia valorile vechi ramase in
-	settings (config.py:1558-1571), deci nimic nu se lasa pe implicit"""
+	"""simple -> advanced, with ALL fields written explicitly: upon transition, `advanced` takes old values remaining
+	in settings (config.py:1558-1571), so nothing is left to default"""
 	dm = model["diseqcMode"]
 	pe_lnb = {}
 	for lnb in model["lnburi"]:
@@ -882,22 +1014,27 @@ def _tintaConversie(model, alegeri, cfg, nm, tinta, rezumat, oprire):
 	are_motor = any(l["toti"] for l in model["lnburi"])
 	for x in TOTI_SATELITII:
 		tinta.append(("advanced.sat.%d.lnb" % x, str(LNB_MOTOR) if (are_motor and x == 3601) else "0"))
-	for lnb in model["lnburi"]:
+	_initializareLnb(model["lnburi"], alegeri, cfg, tinta, rezumat)
+	if are_motor:
+		rezumat.insert(0, _("Tunerul trece din modul simplu în modul avansat. Sateliții și motorul rămân aceiași."))
+	elif alegeri.get("intrari"):
+		rezumat.insert(0, _("Tunerul trece automat în modul avansat."))
+	else:
+		rezumat.insert(0, _("Tunerul trece din modul simplu în modul avansat, cu aceiași sateliți."))
+	if dm not in ("single", "toneburst_a_b", "diseqc_a_b", "diseqc_a_b_c_d", "positioner"):
+		oprire.append(_("Nu pot citi setările tunerului %s.") % model["litera"])
+
+
+def _initializareLnb(lnburi, alegeri, cfg, tinta, rezumat):
+	for lnb in lnburi:
 		nou = _lnbCuAlegeri(lnb, alegeri["lnb"].get(lnb["id"], {}))
 		baza = "advanced.lnb.%d." % lnb["numar"]
 		tinta.extend(_campuriLof(baza, nou))
-		if lnb["numar"] > 32:
-			tinta.append((baza + "diseqcMode", "1_2"))
-		else:
-			tinta.append((baza + "diseqcMode", lnb["diseqc"]))
+		_portLnb(baza, lnb, nou, tinta, rezumat, initial=True)
 		tinta.append((baza + "increased_voltage", "false"))
-		tinta.append((baza + "toneburst", lnb["toneburst"]))
-		tinta.append((baza + "commitedDiseqcCommand", lnb["comanda"]))
 		tinta.append((baza + "fastDiseqc", "true" if lnb["fast"] else "false"))
 		tinta.append((baza + "sequenceRepeat", "false"))
 		tinta.append((baza + "commandOrder1_0", "ct"))
-		tinta.append((baza + "commandOrder", "ct"))
-		tinta.append((baza + "uncommittedDiseqcCommand", "0"))
 		tinta.append((baza + "diseqcRepeats", "none"))
 		tinta.append((baza + "prio", "-1"))
 		if lnb["toti"]:
@@ -917,12 +1054,6 @@ def _tintaConversie(model, alegeri, cfg, nm, tinta, rezumat, oprire):
 			tinta.append((s + "rotorposition", "1"))
 		if nou["tip"] != lnb["tip"] or nou["tip"] == TIP_PERSONALIZAT:
 			rezumat.append(_("%s: %s în loc de %s") % (lnb["eticheta"], _textTipCuCifre(nou), textTip(lnb["tip"])))
-	if are_motor:
-		rezumat.insert(0, _("Tunerul trece din modul simplu în modul avansat. Sateliții și motorul rămân aceiași."))
-	else:
-		rezumat.insert(0, _("Tunerul trece din modul simplu în modul avansat, cu aceiași sateliți."))
-	if dm not in ("single", "toneburst_a_b", "diseqc_a_b", "diseqc_a_b_c_d", "positioner"):
-		oprire.append(_("Nu pot citi setările tunerului %s.") % model["litera"])
 
 
 def _textTipCuCifre(lnb):
@@ -952,9 +1083,39 @@ def _campuriLof(baza, nou):
 		(baza + "lofh", str(int(nou["lofh"]))), (baza + "threshold", str(int(nou["prag"])))]
 
 
+def _portLnb(baza, lnb, nou, tinta, rezumat, initial=False):
+	port = nou["comanda"]
+	schimbat = port != lnb["comanda"]
+	if not initial and not schimbat:
+		return
+	u = port in INTRARI_11
+	mod = "1_2" if lnb["numar"] > 32 else lnb["diseqc"]
+	if u:
+		mod = "1_1"
+	elif schimbat and mod == "none":
+		mod = "1_0"
+	if initial or mod != lnb["diseqc"]:
+		tinta.append((baza + "diseqcMode", mod))
+	tinta.append((baza + "commitedDiseqcCommand", "none" if u else port))
+	if initial or u or mod != lnb["diseqc"]:
+		tinta.append((baza + "toneburst", lnb["toneburst"] if initial and not u else "none"))
+	if initial or u or lnb["comanda"] in INTRARI_11 or mod != lnb["diseqc"]:
+		tinta.append((baza + "commandOrder", "cut" if u else "ct"))
+		tinta.append((baza + "uncommittedDiseqcCommand", port[1:] if u else "0"))
+	if lnb.get("nou"):
+		rezumat.append("%s: %s (%s)" % (textPort(port), lnb["eticheta"], textTip(nou["tip"])))
+	elif schimbat:
+		rezumat.append(_("%s: %s în loc de %s") % ("%s, %s" % (lnb["eticheta"], _("Port DiSEqC")),
+			textPort(port), textPort(lnb["comanda"])))
+
+
 def _tintaAvansat(model, alegeri, tinta, rezumat):
 	for lnb in model["lnburi"]:
 		nou = _lnbCuAlegeri(lnb, alegeri["lnb"].get(lnb["id"], {}))
+		if lnb.get("nou"):
+			tinta.append(("advanced.sat.%d.lnb" % lnb["sateliti"][0], str(lnb["numar"])))
+			_initializareLnb([lnb], alegeri, None, tinta, rezumat)
+			continue
 		if not _lnbSchimbat(lnb, nou):
 			continue
 		baza = "advanced.lnb.%d." % lnb["numar"]
@@ -981,18 +1142,15 @@ def _tintaAvansat(model, alegeri, tinta, rezumat):
 			tinta.append((baza + "increased_voltage", "true" if nou["tensiune_marita"] else "false"))
 			rezumat.append(_("%s: %s în loc de %s") % ("%s, %s" % (lnb["eticheta"], _("Tensiune mărită (cablu lung)")),
 				_textDa(nou["tensiune_marita"]), _textDa(lnb["tensiune_marita"])))
-		if nou["comanda"] != lnb["comanda"] and lnb["editabil_port"]:
-			tinta.append((baza + "commitedDiseqcCommand", nou["comanda"]))
-			rezumat.append(_("%s: %s în loc de %s") % ("%s, %s" % (lnb["eticheta"], _("Port DiSEqC")),
-				textPort(nou["comanda"]), textPort(lnb["comanda"])))
+		_portLnb(baza, lnb, nou, tinta, rezumat)
 
 
 def planifica(model, alegeri, nm=None, serviciu=None):
-	"""Ce s-ar scrie, fara sa se atinga nimic. Planul are:
-	tinta       - lista ordonata (cale, text) sub config.Nims[slot], cu TOATE campurile starii noi;
-	schimbari   - (cale, inainte, dupa) pentru fiecare cale din tinta care difera (inainte None = camp nou);
-	rezumat     - randurile pentru om; avertismente; oprire (de ce nu se poate aplica, gol daca se poate);
-	sateliti    - orbitalii serviti de LNB-urile schimbate (proba de semnal se face numai pe ei)."""
+	"""What to write, without touching anything. The plan
+	has: target - ordered list (path, text) under config.Nims[slot], with ALL fields of the new
+	state; changes - (path, before, after) for each path in the target that differs (before None = new
+	field); summary - lines for the user; warnings; stop (why it cannot be applied, empty if it can);
+	satellites - orbitals served by the changed LNBs (signal test is performed only on them)."""
 	nm = nm or _nimmanager()
 	if "satelit" in alegeri:
 		lnburi = model.get("lnburi") or []
@@ -1005,14 +1163,21 @@ def planifica(model, alegeri, nm=None, serviciu=None):
 	if not model["editabil"]:
 		plan["oprire"] = model["motiv"]
 		return plan
+	if alegeri.get("intrari"):
+		alegeri = dict(alegeri, lnb=dict(alegeri["lnb"]))
+		model, eroare = _adaugaIntrari(model, alegeri, nm)
+		if eroare:
+			plan["oprire"] = eroare
+			return plan
+		plan["adaugati"] = sorted(int(p) for p in alegeri["intrari"].values())
 	greseala = valideaza(model, alegeri)
 	if greseala:
 		plan["oprire"] = greseala
 		return plan
 	ids = schimbate(model, alegeri)
 	plan["lnb_schimbate"] = ids
-	# LNB-ul cu motor e intre cele schimbate (sau comenzile la 13 V, care se aplica tuturor): atunci si al doilea
-	# cablu al motorului foloseste schimbarea (NimManager.py:86-89, 363-366)
+	# The motorized LNB is among those changed (or the 13V commands, which apply to all): then the motor's
+	# second cable also uses the change (NimManager.py:86-89, 363-366)
 	pe_id = dict((l["id"], l) for l in model["lnburi"])
 	plan["motor_schimbat"] = any(pe_id[i]["toti"] or pe_id[i]["diseqc"] == "1_2" for i in ids) or \
 		(bool(alegeri.get("diseqc13V")) != bool(model["diseqc13V"]) and bool(model.get("motor")))
@@ -1022,29 +1187,30 @@ def planifica(model, alegeri, nm=None, serviciu=None):
 		tinta.append(("diseqc13V", "true" if alegeri.get("diseqc13V") else "false"))
 		rezumat.append(_("%s: %s în loc de %s") % ("%s, %s" % (_("Tuner"), _("Comenzi DiSEqC la 13 V")),
 			_textDa(alegeri.get("diseqc13V")), _textDa(model["diseqc13V"])))
-		# se aplica tuturor satelitilor tunerului
+		# applies to all tuner satellites
 		for lnb in model["lnburi"]:
 			plan["sateliti"].extend(lnb["sateliti"])
 	if model["mod"] == "simple":
-		conversie = [i for i in ids if _lnbCuAlegeri(dict((l["id"], l) for l in model["lnburi"])[i],
-			alegeri["lnb"].get(i, {}))["tip"] != TIP_UNIVERSAL]
+		conversie = any(pe_id[i]["comanda"] != alegeri["lnb"][i].get("comanda", pe_id[i]["comanda"])
+			or alegeri["lnb"][i].get("tip", pe_id[i]["tip"]) != TIP_UNIVERSAL for i in ids)
 		if conversie:
 			plan["trece_in_avansat"] = True
 			_tintaConversie(model, alegeri, cfg, nm, tinta, rezumat, oprire)
 	elif model["mod"] == "advanced":
 		_tintaAvansat(model, alegeri, tinta, rezumat)
+		plan["avertismente"].extend(avertismentePorturi(model, alegeri))
 	for lnb in model["lnburi"]:
 		if lnb["id"] in ids:
-			# numai satelitii pe care LNB-ul chiar ii serveste: cei cu LNB anume trec prin LNB-ul lor (R1)
+			# only the satellites that the LNB actually serves: those with a specific LNB go through their own LNB (R1)
 			plan["sateliti"].extend(satelitiServiti(model, lnb))
 	plan["sateliti"] = sorted(set(plan["sateliti"]))
-	# FI: oprire numai cand LNB-ul nou nu poate acorda nimic din tot ce serveste (revizia, B1)
+	# IF: stop only when the new LNB cannot tune anything from everything it serves (revision, B1)
 	for lnb_id in ids:
 		nou = lnbDupaAlegeri(model, alegeri, lnb_id)
 		serviti = satelitiServiti(model, nou)
 		if not serviti:
-			# un al doilea „toti satelitii” (nucleul il foloseste pe primul) sau un LNB ai carui sateliti au toti LNB-ul
-			# lor anume: la acord nu trece nimic prin el, deci nu are ce opri sau numara
+			# a second "all satellites" (the core uses the first one) or an LNB whose satellites all have their own specific
+			# LNB: nothing passes through it during tuning, so it has nothing to stop or count
 			continue
 		fi = verificaFI(nou, nm, serviti)
 		if not fi["cunoscut"] or fi["total_tp"] == 0:
@@ -1057,11 +1223,11 @@ def planifica(model, alegeri, nm=None, serviciu=None):
 				"intermediară iese din 900-2200 MHz.") % _listaNume(nm, serviti))
 			continue
 		if fi["bune_tp"] < fi["total_tp"]:
-			# cifrele stau dupa substantive, ca textul sa fie corect si la „20 de” (romana cere „de” de la 20 in sus)
+			# digits follow nouns, so the text is correct even for "20 de" (Romanian requires "de" from 20 upwards)
 			plan["avertismente"].append("%s: %s" % (nou["eticheta"], _("Cu acest LNB se pot acorda numai o parte "
 				"din transponderele cunoscute: %d din %d, pe sateliți: %d din %d.") % (fi["bune_tp"], fi["total_tp"],
 				fi["bune_sat"], fi["total_sat"])))
-		# canalul poate rula si pe un tuner „equal to” sau legat, care foloseste acelasi LNB
+		# the channel can also run on an "equal to" or linked tuner, which uses the same LNB
 		if serviciu and serviciu.get("slot") in legate and serviciu.get("orbital") in serviti \
 				and serviciu.get("frecventa"):
 			osc = oscilatoareKhz(nou)
@@ -1083,13 +1249,13 @@ def planifica(model, alegeri, nm=None, serviciu=None):
 
 
 def detalii(plan):
-	"""randurile „Detalii”: fiecare cale din config.Nims.N, inainte si dupa; alocarile „fara LNB” ale satelitilor
-	ramasi se strang intr-un singur rand"""
+	""""Details" lines: each path in config.Nims.N, before and after; "no LNB" assignments of the remaining satellites
+	are gathered into a single line"""
 	randuri = []
 	fara_lnb = 0
 	for cale, inainte, dupa in plan["schimbari"]:
 		if inainte is None and dupa == "0" and cale.startswith("advanced.sat.") and cale.endswith(".lnb"):
-			# „toti satelitii” 2-4 (3602-3604) nu sunt sateliti: intra in acelasi rand, fara sa fie numarati
+			# "all satellites" 2-4 (3602-3604) are not satellites: they enter the same line, without being counted
 			if _intSauNimic(cale.split(".")[2]) not in TOTI_SATELITII:
 				fara_lnb += 1
 			continue

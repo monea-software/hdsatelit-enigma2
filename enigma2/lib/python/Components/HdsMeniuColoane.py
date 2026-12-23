@@ -1,28 +1,28 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 #
-# HdsMeniuColoane (MCL1312A, cererea lui Abu Omar pe Messenger, 13.12.2026): meniul pe coloane alaturate, a treia valoare
-# a setarii „Aspectul meniului” (config.skin.layout_meniu = "coloane"). Fiecare nivel ramane un ecran Menu (Screens/Menu.py),
-# cu OK, EXIT, cifrele, „Caută în meniu”, mutarea si setarile ca pana acum; aici sunt numai lucrurile fara enigma2, ca sa
-# poata fi probate pe PC: ce coloane se vad la fiecare adancime, unde sta fiecare (oglindit in araba), ecranul scris in cod
-# (grila 1920x1080, scalat de skin.py la ecranul real, cu culorile si fonturile noastre si sub temele straine, fara sa le
-# schimbe fisierele), ordinea Lista -> Dale -> Coloane a tastei galbene.
+# HdsMeniuColoane (MCL1312A, Abu Omar's request on Messenger, 13.12.2026): side-by-side column menu, the third value of the
+# "Menu layout" setting (config.skin.layout_meniu = "columns"). Each level remains a Menu screen (Screens/Menu.py), with OK, EXIT,
+# digits, "Search in menu", moving and settings as before; here there are only things without enigma2, so they can be tested
+# on PC: which columns are visible at each depth, where each one sits (mirrored in Arabic), the screen written in code (1920x1080
+# grid, scaled by skin.py to the actual screen, with our colors and fonts and under foreign themes, without changing
+# their files), the List -> Tiles -> Columns order of the yellow button.
 
 ASPECTE = ("lista", "dale", "coloane")
 
-# limbile scrise de la dreapta la stanga: acolo coloanele merg de la dreapta la stanga, iar stanga / dreapta se inverseaza
+# languages written from right to left: there columns go from right to left, and left / right are inverted
 LIMBI_RTL = frozenset(("ar", "he", "iw", "fa", "ur", "yi", "ps", "ckb", "dv", "sd", "ug"))
 
-# sub aceasta latime a ecranului (720x576, ecranele SD) trei coloane nu au loc: meniul ramane lista
+# below this screen width (720x576, SD screens) three columns do not fit: menu remains a list
 LATIME_MINIMA = 1280
 INALTIME_MINIMA = 720
 
-# cate coloane se vad deodata
+# how many columns are visible at once
 COLOANE = 3
 
-# grila ecranului (1920x1080, ca MenuDale): panoul, coloanele, randurile
+# screen grid (1920x1080, like MenuDale): panel, columns, rows
 BAZA = (1920, 1080)
 PANOU = (72, 40, 1776, 1000)
 MARGINE = 32
@@ -34,7 +34,7 @@ Y_LISTA = 160
 INALTIME_RAND = 60
 RANDURI = 12
 H_LISTA = INALTIME_RAND * RANDURI
-# latimea lasata barei de derulare in fiecare coloana
+# width left for the scrollbar in each column
 LOC_BARA = 28
 
 SAGEATA_LTR = u"›"   # ›
@@ -42,14 +42,14 @@ SAGEATA_RTL = u"‹"   # ‹
 
 
 def esteRtl(limba):
-	"""True pentru o limba scrisa de la dreapta la stanga ("ar", "ar_AE", "fa-IR")."""
+	"""True for a language written from right to left ("ar", "ar_AE", "fa-IR")."""
 	cod = str(limba or "").replace("-", "_").split("_")[0].lower()
 	return cod in LIMBI_RTL
 
 
 def esteAraba(limba):
-	"""True numai pentru araba ("ar", "ar_AE"): acolo antetul arata ziua si data in araba si data hijri; celelalte limbi
-	RTL (ebraica, persana...) au data obisnuita, oglindita."""
+	"""True only for Arabic ("ar", "ar_AE"): there the header shows day and date in Arabic and hijri date; other RTL languages
+	(Hebrew, Persian...) have the usual date, mirrored."""
 	return str(limba or "").replace("-", "_").split("_")[0].lower() == "ar"
 
 
@@ -62,7 +62,7 @@ def limbaActuala():
 
 
 def incap(latime, inaltime=None):
-	"""Au loc trei coloane pe un ecran de latime x inaltime? Fara masura (None, 0) se presupune ca da."""
+	"""Do three columns fit on a screen of width x height? Without measurement (None, 0) it is assumed yes."""
 	try:
 		if latime and int(latime) < LATIME_MINIMA:
 			return False
@@ -74,7 +74,7 @@ def incap(latime, inaltime=None):
 
 
 def urmatorul(aspect, dale=True, coloane=True):
-	"""Aspectul de dupa `aspect` la tasta galbena: lista -> dale -> coloane -> lista, sarind ce nu se poate."""
+	"""Layout after `aspect` at yellow button: list -> tiles -> columns -> list, skipping what is not possible."""
 	posibile = [a for a in ASPECTE if a == "lista" or (a == "dale" and dale) or (a == "coloane" and coloane)]
 	if aspect not in posibile:
 		return "lista" if aspect != "lista" else (posibile[1] if len(posibile) > 1 else "lista")
@@ -82,10 +82,10 @@ def urmatorul(aspect, dale=True, coloane=True):
 
 
 def asezare(stramosi, arePrevizualizare):
-	"""Ce coloane se vad, in ordinea nivelurilor (de la meniul principal spre adanc): ("p", k) = stramosul k (indice in
-	`stramosi`, cel mai vechi primul), ("c", None) = meniul de acum, ("u", None) = previzualizarea submeniului ales.
-	Meniul de acum se vede mereu; inaintea lui cel mult doi parinti (cei mai apropiati); in locul ramas liber dupa el,
-	previzualizarea, cand intrarea aleasa deschide un submeniu."""
+	"""Which columns are visible, in order of levels (from main menu towards deep): ("p", k) = ancestor k (index in
+	`stramosi`, oldest first), ("c", None) = current menu, ("u", None) = preview of the chosen submenu. The
+	current menu is always visible; before it at most two parents (the closest ones); in the space left free after
+	it, the preview, when the chosen entry opens a submenu."""
 	n = int(stramosi)
 	vazuti = list(range(max(0, n - (COLOANE - 1)), n))
 	rez = [("p", k) for k in vazuti] + [("c", None)]
@@ -95,7 +95,7 @@ def asezare(stramosi, arePrevizualizare):
 
 
 def xColoana(loc, rtl):
-	"""x-ul coloanei din locul `loc` (0 = prima in sensul citirii) in panou; in araba prima coloana e in dreapta."""
+	"""x of the column from `loc` (0 = first in reading direction) in the panel; in Arabic the first column is on the right."""
 	if rtl:
 		loc = COLOANE - 1 - loc
 	return MARGINE + loc * (LATIME_COLOANA + SPATIU)
@@ -106,9 +106,9 @@ def sageata(rtl):
 
 
 def _sablon(rtl, index_text, index_sageata, font):
-	"""Sablonul TemplatedMultiContent al unei coloane: numele si, la marginea dinspre coloana urmatoare, sageata
-	submeniului."""
-	# in dreapta ramane loc pentru bara de derulare (o lista mai lunga de RANDURI); motorul o pune mereu in dreapta, si in araba
+	"""TemplatedMultiContent template of a column: name and, at the edge towards the next column, the
+	submenu arrow."""
+	# on the right there is room left for the scrollbar (a longer list of ROWS); the engine always puts it on the right, even in Arabic
 	w, h = LATIME_COLOANA - LOC_BARA, INALTIME_RAND
 	ls = 36
 	if rtl:
@@ -124,14 +124,14 @@ def _sablon(rtl, index_text, index_sageata, font):
 	return '{"template": [%s, %s], "fonts": [gFont("%s", 30)], "itemHeight": %d}' % (text, sag, font, h)
 
 
-# indicii din tuplul randului meniului de acum (Screens/Menu.py: titlul pe 0, cheia pe 7, sageata pe 8)
+# indices of the current menu row tuple (Screens/Menu.py: title at 0, key at 7, arrow at 8)
 INDEX_SAGEATA_MENIU = 8
 
 
 def ecran(asezarea, rtl, araba=False):
-	"""Ecranul MenuColoane scris in cod (XML), pentru asezarea data (lista din asezare()). Sursele: menu (meniul de
-	acum), coloana_p0 / coloana_p1 (parintii vazuti, cel mai vechi primul), coloana_urm (previzualizarea) si titlurile
-	lor titlu_*; sus antetul (ruta = calea meniului, ora, data); jos descrierea si tastele, ca la dale."""
+	"""Screen MenuColoane written in code (XML), for the given layout (list from layout()). Sources: menu (current
+	menu), coloana_p0 / coloana_p1 (visible parents, oldest first), coloana_urm (preview) and their titles titlu_*;
+	above the header (route = menu path, time, date); below the description and keys, like tiles."""
 	x0, y0, w0, h0 = PANOU
 	parti = ['<screen name="MenuColoane" position="%d,%d" size="%d,%d" resolution="%d,%d" backgroundColor="hdsPanelDialog" '
 		'flags="wfNoBorder">' % (x0, y0, w0, h0, BAZA[0], BAZA[1])]
@@ -147,8 +147,8 @@ def ecran(asezarea, rtl, araba=False):
 			coloane.append((loc, fel, "coloana_urm", "titlu_urm"))
 		else:
 			coloane.append((loc, fel, "menu", "titlu_curent"))
-	# lista de acum (menu) se scrie PRIMA: tastele listei (sus / jos, pagina) merg la primul Listbox facut, iar cu el in urma
-	# mutau coloana parintelui (vazut cu taste adevarate pe emulator)
+	# current list (menu) is written FIRST: list keys (up / down, page) go to the first Listbox made, and with it behind
+	# they moved the parent column (seen with real keys on emulator)
 	coloane.sort(key=lambda c: c[1] != "c")
 	for loc, fel, sursa, titlu in coloane:
 		x = xColoana(loc, rtl)
@@ -164,12 +164,12 @@ def ecran(asezarea, rtl, araba=False):
 				'foregroundColorSelected="white"')
 		elif fel == "u":
 			sablon = _sablon(rtl, 0, 1, "HdsRegular")
-			# previzualizarea nu are rand ales: culoarea de ales e fondul
+			# preview has no chosen row: chosen color is background
 			culori = ('foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" backgroundColorSelected="hdsPanelDialog" '
 				'foregroundColorSelected="hdsText2"')
 		else:
 			sablon = _sablon(rtl, 0, 1, "HdsRegular")
-			# randul ales al unui parinte (drumul pana aici) e marcat, dar mai stins decat cel al coloanei de acum
+			# chosen row of a parent (path to here) is marked, but dimmer than that of the current column
 			culori = ('foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" backgroundColorSelected="hdsTrack" '
 				'foregroundColorSelected="hdsText"')
 		parti.append('<widget source="%s" render="Listbox" position="%d,%d" size="%d,%d" itemHeight="%d" %s transparent="1" '
@@ -184,22 +184,22 @@ def ecran(asezarea, rtl, araba=False):
 	return "".join(parti)
 
 
-# antetul (UPC1312A, dupa „benzile” lui أبو عمر / Abu Omar): banda de sus cu linia de culoare, calea meniului („Meniul principal /
-# Setări / ...”), ora si data in colt; in araba si ziua, data si data hijri (Components/Converter/HdsDataArabic.py, scris de el),
-# toate oglindite. Culorile sunt ale temei (hdsTrack, hdsBrand, hdsBrandLight), deci merge si sub temele straine.
+# header (UPC1312A, after أبو عمر / Abu Omar's "bands"): top band with color line, menu path ("Main Menu / Settings / ..."),
+# time and date in corner; in Arabic also day, date and hijri date (Components/Converter/HdsDataArabic.py, written by him),
+# all mirrored. Colors are theme's (hdsTrack, hdsBrand, hdsBrandLight), so it works under foreign themes too.
 H_ANTET = 88
 L_ORA = 140
 L_DATA = 440
 SEPARATOR_CALE = u" / "
 
 
-# cate niveluri arata calea: mai adanc, inceputul devine „…”, ca meniul de acum (capatul) sa nu fie taiat de noWrap
+# how many levels the path shows: deeper, the beginning becomes "...", so the current menu (end) is not cut by noWrap
 NIVELURI_CALE = 3
 
 
 def cale(titluri):
-	"""Calea meniului din titlurile nivelurilor, de la meniul principal la cel de acum (cele goale sarite); cel mult
-	NIVELURI_CALE niveluri, cele de la inceput inlocuite cu „…”."""
+	"""Menu path from level titles, from main menu to the current one (empty ones skipped); at most NIVELURI_CALE
+	levels, those at the beginning replaced with "..."."""
 	t = [x for x in (str(y or "").strip() for y in titluri) if x]
 	if len(t) > NIVELURI_CALE:
 		t = [u"…"] + t[-NIVELURI_CALE:]
@@ -235,7 +235,7 @@ def _antet(rtl, latime, araba=False):
 	return rez
 
 
-# linia de jos (OK / EXIT / cifrele / TEXT sau MENU / galben), ca HdsMenuDaleJos; in araba de la dreapta la stanga
+# bottom line (OK / EXIT / digits / TEXT or MENU / yellow), like HdsMenuDaleJos; in Arabic from right to left
 _JOS = (("dala_t_ok", 56, "t"), ("dala_ok", 150, "x"), ("dala_t_exit", 72, "t"), ("dala_exit", 150, "x"),
 	("dala_t_cifre", 60, "t"), ("dala_cifre", 150, "x"), ("dala_t_text", 72, "t"), ("dala_text", 150, "x"),
 	("dala_galben", 16, "g"), ("dala_galben", 200, "x"))

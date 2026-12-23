@@ -2,31 +2,31 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsAltPython.py: imaginea nu incarca in enigma2 un modul .so (sau o biblioteca) legat de alt Python decat al ei.
+# HdsAltPython.py: the image does not load in enigma2 a .so module (or library) linked to a different Python than its own.
 #
-# Un modul de extensie facut pentru alt Python (de pilda 3.7) cere in antetul ELF (DT_NEEDED) libpython3.7m.so.1.0.
-# Daca biblioteca aceea exista pe receptor, dlopen o incarca langa libpython3.14 al imaginii: cele doua interpretoare
-# isi impart numele functiilor, iar interfata cade mai tarziu, cu semnalul 11 in libpython3.7m (raportul 919342,
-# SF8008, 0.7.0: sase porniri in opt minute). Fara biblioteca, dlopen da numai ImportError.
+# An extension module made for another Python (e.g., 3.7) requests in the ELF header (DT_NEEDED) libpython3.7m.so.1.0.
+# If that library exists on the receiver, dlopen loads it next to the image's libpython3.14: the two interpreters
+# share function names, and the interface crashes later, with signal 11 in libpython3.7m (report 919342, SF8008,
+# 0.7.0: six boots in eight minutes). Without the library, dlopen only gives ImportError.
 #
-# Paza (pazeste(), chemata o data de Components/PluginComponent.py, inainte de citirea pluginurilor):
-#   - importlib: ExtensionFileLoader.create_module citeste intai antetul ELF al fisierului; un modul legat de alt
-#     libpython (direct, sau printr-o biblioteca din dosarul lui ori din RPATH/RUNPATH) da AltPython (un ImportError),
-#     fara dlopen. Pluginul primeste eroarea ca pe orice import cazut: incarcatorul il trece in lista celor care nu se
-#     pot deschide, iar o eroare la folosire merge la Components/HdsPluginExtern (mesajul pe ecran si raportul);
-#   - ctypes: dlopen-ul din _ctypes (deci CDLL, cdll.LoadLibrary) refuza, cu OSError, o biblioteca libpythonX.Y a altui
-#     Python si un fisier (cale cu /) legat de una;
-#   - Cython: un modul facut de Cython pentru alt Python nu cere libpython in antet (ia functiile din programul care il
-#     incarca), deci antetul nu-l arata. La incarcare Cython compara versiunea cu care a fost facut cu cea de acum si,
-#     cand difera, da numai un avertisment (RuntimeWarning "compile time Python version 3.13 of module ... does not match
-#     runtime version 3.14"), apoi merge mai departe cu structurile celuilalt Python si poate cadea cu semnalul 11
-#     (Satelliweb Live Feeds 3.0, facut pentru 3.13: toate cele sase module cad la import pe 3.14). Paza face din acest
-#     avertisment o eroare (primul filtru din warnings, numai pentru textul lui Cython), deci modulul se opreste chiar
-#     la verificare, inainte de orice altceva, iar eroarea devine AltPython, ca mai sus.
-# Un fisier care nu se poate citi, sau care nu e ELF, trece ca inainte: ce nu se stie nu opreste niciodata nimic.
-# Antetul se citeste in Python (program headers, segmentul dinamic, tabela de nume), cateva citiri mici pe fisier;
-# rezultatul se tine minte dupa cale, marime si ora.
-# Modulul nu importa nimic din enigma2 (probele de pe PC il folosesc direct).
+# Watchdog (pazeste(), called once by Components/PluginComponent.py, before reading plugins):
+#   - importlib: ExtensionFileLoader.create_module reads the ELF header of the file first; a module linked to a
+#     different libpython (directly, or via a library in its folder or RPATH/RUNPATH) results in AltPython (an
+#     ImportError), without dlopen. The plugin receives the error like any failed import: the loader adds it to the
+#     list of unopenable files, and a usage error goes to Components/HdsPluginExtern (screen message and report);
+#   - ctypes: dlopen from _ctypes (i.e., CDLL, cdll.LoadLibrary) refuses, with OSError, a libpythonX.Y library of another
+#     Python and a file (path with /) linked to one;
+#   - Cython: a module made by Cython for another Python does not request libpython in the header (it takes functions
+#     from the program loading it), so the header does not show it. Upon loading, Cython compares the version it was
+#     built with to the current one and, when they differ, gives only a warning (RuntimeWarning "compile time Python
+#     version 3.13 of module ... does not match runtime version 3.14"), then proceeds with the other Python's
+#     structures and may crash with signal 11 (Satelliweb Live Feeds 3.0, made for 3.13: all six modules crash on import
+#     on 3.14). The guard turns this warning into an error (first filter in warnings, only for Cython's text), so the
+#     module stops right at the check, before anything else, and the error becomes
+# AltPython, as above. A file that cannot be read, or is not ELF, passes as before: what is unknown never stops
+# anything. The header is read in Python (program headers, dynamic segment, name table), a few small reads on the
+# file; the result is cached by path, size, and
+# time. The module imports nothing from enigma2 (PC tests use it directly).
 
 import os
 import re
@@ -35,9 +35,9 @@ import sys
 
 ACUM = tuple(sys.version_info[:2])
 
-# libpython3.7m.so.1.0, libpython3.14.so.1.0, libpython2.7.so.1.0 (nu libpython3.so, ABI-ul stabil)
+# libpython3.7m.so.1.0, libpython3.14.so.1.0, libpython2.7.so.1.0 (not libpython3.so, the stable ABI)
 _LIBPY = re.compile(r"^libpython(\d{1,2})\.(\d{1,3})[a-z]*\.so(?:\.[0-9.]+)?$")
-# bibliotecile C si C++ ale sistemului: nu se cauta langa modul (cate un stat mai putin pe fiecare)
+# system C and C++ libraries: not searched near the module (one less stat for each)
 _RUNTIME = re.compile(r"^(?:libc|libm|libpthread|libdl|librt|libutil|libgcc_s|libstdc\+\+|libatomic|ld-linux[\w.-]*)\.so(?:\.|$)")
 
 PT_LOAD, PT_DYNAMIC = 1, 2
@@ -54,7 +54,7 @@ _pazit = [False]
 
 
 class AltPython(ImportError):
-	"""Modulul (sau biblioteca) e legat de alt Python decat al imaginii; nu s-a incarcat. hdsAltPython: "3.7"."""
+	"""The module (or library) is linked to a different Python than the image's; it was not loaded. hdsAltPython: "3.7"."""
 
 	def __init__(self, cale, versiune, nume=None, prin=None):
 		self.hdsAltPython = versiune
@@ -70,7 +70,7 @@ def textVersiune(v):
 
 
 def versiuneLib(nume):
-	"""(major, minor) pentru numele unei biblioteci libpythonX.Y, altfel None"""
+	"""(major, minor) for the name of a libpythonX.Y library, otherwise None"""
 	m = _LIBPY.match(os.path.basename(nume or ""))
 	return (int(m.group(1)), int(m.group(2))) if m else None
 
@@ -80,11 +80,11 @@ def _strain(nume):
 	return textVersiune(v) if v is not None and v != ACUM else None
 
 
-# ------------------------------------------------------------------ antetul ELF
+# ------------------------------------------------------------------ ELF header
 
 def legaturiDinFisier(f):
-	"""{"needed": [...], "rpath": [...], "soname": ""} din antetul ELF al unui fisier deschis binar (seek/read), sau
-	None (nu e ELF, e stricat sau nu are segment dinamic). Nu arunca pentru un fisier oarecare."""
+	"""{"needed": [...], "rpath": [...], "soname": ""} from the ELF header of a file opened in binary mode (seek/read),
+	or None (not ELF, corrupted, or no dynamic segment). Does not raise for an arbitrary file."""
 	try:
 		return _legaturi(f)
 	except (struct.error, ValueError, OverflowError, OSError, IndexError, MemoryError):
@@ -163,7 +163,7 @@ def _legaturi(f):
 	strsz = min(strsz, MAX_STR)
 
 	def nume(k):
-		# numai numele cerute, nu toata tabela (la un modul mare are sute de KB)
+		# only the required names, not the whole table (a large module has hundreds of KB)
 		if k >= strsz:
 			raise ValueError("nume")
 		f.seek(poz + k)
@@ -178,7 +178,7 @@ def _legaturi(f):
 
 
 def legaturi(cale):
-	"""legaturiDinFisier pentru o cale, cu memoria (cale, marime, ora); None si cand fisierul nu se poate citi."""
+	"""legaturiDinFisier for a path, with memory (path, size, time); None also when the file cannot be read."""
 	try:
 		st = os.stat(cale)
 	except (OSError, ValueError, TypeError):
@@ -200,8 +200,8 @@ def legaturi(cale):
 
 
 def altPythonDirect(cale):
-	"""Versiunea celuilalt Python ("3.7") pentru care e facut fisierul (e chiar libpythonX.Y sau il cere direct), sau
-	None. Fara biblioteci vecine."""
+	"""The version of the other Python ("3.7") for which the file is made (it is libpythonX.Y itself or requests it directly), or
+	None. No neighboring libraries."""
 	v = _strain(cale)
 	if v:
 		return v
@@ -216,8 +216,8 @@ def altPythonDirect(cale):
 
 
 def altPython(cale):
-	"""(versiune, prin) cand fisierul e legat de alt Python: direct (prin = None) sau printr-o biblioteca din dosarul lui
-	ori din RPATH/RUNPATH (prin = calea ei); altfel None."""
+	"""(version, via) when the file is linked to another Python: directly (via = None) or via a library in its folder
+	or RPATH/RUNPATH (via = its path); otherwise None."""
 	v = _strain(cale)
 	if v:
 		return v, None
@@ -249,7 +249,7 @@ def altPython(cale):
 
 
 def altPythonOcteti(date):
-	"""Versiunea celuilalt Python pentru un fisier ELF dat ca octeti (copia setarilor, un .ipk), sau None."""
+	"""The version of the other Python for an ELF file given as bytes (settings copy, an .ipk), or None."""
 	import io
 	l = legaturiDinFisier(io.BytesIO(date))
 	if not l:
@@ -265,24 +265,24 @@ def eElf(date):
 	return date[:4] == b"\x7fELF"
 
 
-# ------------------------------------------------------------------ fisiere .pyc fara sursa, facute de alt Python
-# 0.7.5 (TJA, 15.11.2026; rapoartele pluginurilor externe 399305 si 796072, SF8008 0.7.4 si 0.7.5): un plugin pus numai
-# ca .pyc (fara .py langa), compilat de alt Python (IPTVPlayer cu .pyc de Python 3.13), cadea la import cu ImportError
-# "bad magic number in 'Plugins.Extensions.IPTVPlayer': b'\xf3\r\r\n'", iar lista pluginurilor care nu se deschid arata
-# omului textul acesta tehnic. Primii doi octeti ai fisierului (little endian) sunt numarul magic al versiunii care l-a
-# compilat; din el iese versiunea, iar eroarea devine AltPython, cu textul care exista deja pe ecran ("facut pentru
-# Python 3.13, imaginea are Python 3.14") si cauza alt-python in raport. Numerele: inceputul fiecarei versiuni, din
-# Lib/importlib/_bootstrap_external.py (pana la 3.13) si Include/internal/pycore_magic_number.h (3.14: 3600..3627).
+# ------------------------------------------------------------------ .pyc files without source, made by other Python
+# 0.7.5 (TJA, 15.11.2026; external plugin reports 399305 and 796072, SF8008 0.7.4 and 0.7.5): a plugin placed only as .pyc
+# (no .py nearby), compiled by another Python (IPTVPlayer with Python 3.13 .pyc), crashed on import with ImportError "bad
+# magic number in 'Plugins.Extensions.IPTVPlayer': b'\xf3\r\r\n'", and the list of plugins that do not open shows the user
+# this technical text. The first two bytes of the file (little endian) are the magic number of the version that compiled
+# it; from it, the version is derived, and the error becomes AltPython, with the text already existing on screen ("made
+# for Python 3.13, image has Python 3.14") and the alt-python cause in the report. Numbers: start of each version, from
+# Lib/importlib/_bootstrap_external.py (up to 3.13) and Include/internal/pycore_magic_number.h (3.14: 3600..3627).
 _MAGIC_PY3 = ((3000, (3, 0)), (3150, (3, 1)), (3180, (3, 2)), (3190, (3, 3)), (3250, (3, 4)), (3320, (3, 5)),
 	(3360, (3, 6)), (3390, (3, 7)), (3400, (3, 8)), (3420, (3, 9)), (3430, (3, 10)), (3450, (3, 11)), (3500, (3, 12)),
 	(3550, (3, 13)), (3600, (3, 14)), (3650, (3, 15)))
-_MAGIC_PY3_SFARSIT = 3700        # dupa 3.15 nu se stie: nimic schimbat
-_MAGIC_PY27 = (62171, 62211)     # Python 2.7 (de la 2.7a0 la 2.7 final)
+_MAGIC_PY3_SFARSIT = 3700        # after 3.15 unknown: nothing changed
+_MAGIC_PY27 = (62171, 62211)     # Python 2.7 (from 2.7a0 to 2.7 final)
 _BAD_MAGIC = "bad magic number in "
 
 
 def versiuneMagic(numar):
-	"""(major, minor) pentru numarul magic al unui .pyc (primii doi octeti, little endian), sau None cand nu se stie"""
+	"""(major, minor) for the magic number of a .pyc (first two bytes, little endian), or None when unknown"""
 	if _MAGIC_PY27[0] <= numar <= _MAGIC_PY27[1]:
 		return (2, 7)
 	if not _MAGIC_PY3[0][0] <= numar < _MAGIC_PY3_SFARSIT:
@@ -296,10 +296,10 @@ def versiuneMagic(numar):
 
 
 def altPythonPyc(exc):
-	"""AltPython pentru ImportError-ul lui Python la un .pyc fara sursa facut de alt Python ("bad magic number in ..."),
-	cu calea si numele modulului din exceptie; None pentru orice altceva (alta eroare, fisierul necitit, un numar
-	necunoscut sau chiar al versiunii de acum: atunci fisierul e stricat, nu facut de alt Python). Rezultatul se tine
-	pe exceptie (fisierul se citeste o singura data)."""
+	"""AltPython for Python's ImportError on a .pyc without source made by another Python ("bad magic number in ..."),
+	with the path and module name from the exception; None for anything else (other error, unreadable file, unknown
+	number, or even the current version's: then the file is corrupted, not made by another Python). The result is
+	cached on the exception (file is read only once)."""
 	if not isinstance(exc, ImportError) or not str(exc).startswith(_BAD_MAGIC):
 		return None
 	gata = getattr(exc, "hdsAltPythonPyc", None)
@@ -323,28 +323,77 @@ def altPythonPyc(exc):
 	return alt
 
 
-# ------------------------------------------------------------------ module .so cu un nume din C-API-ul altui Python
-# 0.7.5 (MI6, 15.11.2026; raportul pluginului extern 439857, MultiStalkerPro, SF8008 0.7.5): un modul Cython facut pentru
-# Python 3.12 sau mai vechi (plugin.so, fara eticheta cpython-3XX in nume si fara libpython in antet) cade chiar la dlopen,
-# inainte de verificarea versiunii lui Cython: ImportError "plugin.so: undefined symbol: _PyThreadState_UncheckedGet".
-# Lista pluginurilor care nu se deschid arata omului textul acesta tehnic. Un nume lipsa care e din C-API-ul lui Python
-# (incepe cu Py sau _Py) inseamna modul facut pentru alt Python: eroarea devine AltPython, cu versiunea din eticheta
-# numelui fisierului (exacta), din tabelul de mai jos ("3.12 sau mai vechi") sau, altfel, "alt Python". Un nume lipsa care
-# nu e al lui Python (o biblioteca C lipsa sau de alta versiune) ramane eroarea de pana acum.
-# Tabelul: numai nume a caror disparitie e sigura. _PyThreadState_UncheckedGet: functie exportata pana la 3.12, in 3.13
-# devenita PyThreadState_GetUnchecked (gh-108867, What's New 3.13, C API); Cython o cheama pentru Python 3.6..3.12
-# (__Pyx_PyThreadState_Current), deci modulul e facut pentru 3.12 sau mai vechi.
-# _PyUnicode_Ready: declarat si definit in CPython 3.11.0, absent din 3.12.0
-# (Include/cpython/unicodeobject.h si Objects/unicodeobject.c, python/cpython).
-# PyUnicode_READY, functia publica de compatibilitate din 3.12, este alt simbol.
+# ------------------------------------------------------------------ .so modules with a name from another Python C-API
+# 0.7.5 (MI6, 15.11.2026; external plugin report 439857, MultiStalkerPro, SF8008 0.7.5): a Cython module made for Python
+# 3.12 or older (plugin.so, without cpython-3XX tag in name and without libpython in header) crashes at dlopen, before
+# Cython version check: ImportError "plugin.so: undefined symbol: _PyThreadState_UncheckedGet". The list of plugins
+# that do not open shows the user this technical text. A missing name that is from Python's C-API (starts with Py or
+# _Py) means the module was made for another Python: the error becomes AltPython, with the version from the filename
+# tag (exact), from the table below ("3.12 or older") or, otherwise, "other Python". A missing name that is not Python's
+# (a missing C library or different version) remains the previous error. Table: only names
+# whose disappearance is certain. _PyThreadState_UncheckedGet: function exported until 3.12, in 3.13 became
+# PyThreadState_GetUnchecked (gh-108867, What's New 3.13, C API); Cython calls it for Python 3.6..3.12
+# (__Pyx_PyThreadState_Current), so the module is made for 3.12 or older.
+# _PyUnicode_Ready: declared and defined in CPython 3.11.0, absent from 3.12.0
+# (Include/cpython/unicodeobject.h and Objects/unicodeobject.c, python/cpython).
+# PyUnicode_READY, the public compatibility function from 3.12, is a different symbol.
 SIMBOLURI_DISPARUTE = {"_PyThreadState_UncheckedGet": (3, 12), "_PyUnicode_Ready": (3, 11)}
 _SIMBOL_LIPSA = re.compile(r"undefined symbol: ((?:_{1,2})?Py[A-Za-z0-9_]*)")
 _ETICHETA_SO = re.compile(r"\.cpython-3([0-9]{1,3})[a-z]*(?:-[^/]*)?\.so$")
 
 
+def maximPythonPlugin(date):
+	"""Inspect plugin.so without loading it. Only strong, undefined API symbols count."""
+	if len(date) < 64 or date[:4] != b'\x7fELF' or date[4] not in (1, 2) or date[5] not in (1, 2):
+		return None
+	if b'PyInit_plugin\0' not in date or not any(k.encode('ascii') + b'\0' in date for k in SIMBOLURI_DISPARUTE):
+		return None
+	mic = date[4] == 1
+	ordine = '<' if date[5] == 1 else '>'
+	if struct.unpack_from(ordine + 'H', date, 16)[0] != 3:  # ET_DYN
+		return None
+	sect = struct.Struct(ordine + ('10I' if mic else 'IIQQQQIIQQ'))
+	sym = struct.Struct(ordine + ('IIIBBH' if mic else 'IBBHQQ'))
+	start, = struct.unpack_from(ordine + ('I' if mic else 'Q'), date, 32 if mic else 40)
+	pas, numar = struct.unpack_from(ordine + 'HH', date, 46 if mic else 58)
+	if pas != sect.size or numar > 4096 or start + pas * numar > len(date):
+		return None
+	for i in range(numar):
+		h = sect.unpack_from(date, start + i * pas)
+		if h[1] != 11:  # SHT_DYNSYM
+			continue
+		offset, size, link = h[4:7]
+		if link >= numar or h[9] != sym.size or offset + size > len(date) or size % sym.size or size > 65536 * sym.size:
+			return None
+		tab = sect.unpack_from(date, start + link * pas)
+		base, length = tab[4:6]
+		if tab[1] != 3 or not length or base + length > len(date) or date[base + length - 1]:  # SHT_STRTAB
+			return None
+		init, maxim = False, None
+		for pos in range(offset, offset + size, sym.size):
+			s = sym.unpack_from(date, pos)
+			info, index = (s[3], s[5]) if mic else (s[1], s[3])
+			if info >> 4 != 1 or s[0] >= length:  # STB_GLOBAL
+				continue
+			at = base + s[0]
+			end = date.find(b'\0', at, min(base + length, at + 64))
+			if end < 0:
+				continue
+			nume = date[at:end]
+			if index:
+				if nume == b'PyInit_plugin':
+					init = True
+			else:
+				v = SIMBOLURI_DISPARUTE.get(nume.decode('ascii', 'replace'))
+				if v and (maxim is None or v < maxim):
+					maxim = v
+		return maxim if init else None
+	return None
+
+
 class AltPythonSimbol(AltPython):
-	"""Un modul .so care cere un nume din C-API-ul altui Python. maxim: (3, 12) = facut pentru 3.12 sau mai vechi; None =
-	pentru alt Python (versiunea nu se stie). hdsAltPython: "<=3.12" sau "?" (adevarat, ca la AltPython)."""
+	"""A .so module that requests a name from another Python's C-API. max: (3, 12) = made for 3.12 or older; None
+	= for another Python (version unknown). hdsAltPython: "<=3.12" or "?" (true, like AltPython)."""
 
 	def __init__(self, cale, simbol, maxim=None, nume=None):
 		self.hdsAltPython = ("<=" + textVersiune(maxim)) if maxim else "?"
@@ -361,10 +410,10 @@ class AltPythonSimbol(AltPython):
 
 
 def altPythonSimbol(exc):
-	"""AltPython (sau AltPythonSimbol) pentru ImportError-ul lui dlopen la un modul .so care cere un nume din C-API-ul lui
-	Python pe care Python-ul imaginii nu-l are ("undefined symbol: _PyThreadState_UncheckedGet"); None pentru orice
-	altceva: alta eroare, un nume care nu e al lui Python, un fisier care nu e .so, eticheta cpython chiar a versiunii de acum
-	(atunci nu e vorba de alt Python) sau un nume din tabel care exista totusi in Python-ul de acum."""
+	"""AltPython (or AltPythonSimbol) for the dlopen ImportError of a .so module that requests a name from Python's C-API
+	that the image's Python does not have ("undefined symbol: _PyThreadState_UncheckedGet"); None for anything else:
+	another error, a name that is not Python's, a file that is not .so, the cpython label of the current version itself (then
+	it's not about another Python), or a name from the table that exists in the current Python anyway."""
 	if not isinstance(exc, ImportError) or isinstance(exc, AltPython):
 		return None
 	gata = getattr(exc, "hdsAltPythonSimbol", None)
@@ -404,9 +453,9 @@ def _altPythonSimbol(exc):
 
 
 def exceptieDinLant(exc):
-	"""Exceptia care poarta hdsAltPython (AltPython sau OSError-ul din ctypes): ea insasi sau una din lantul ei
-	(__cause__, __context__), cand pluginul a prins-o si a dat alta; un .pyc fara sursa facut de alt Python da AltPython-ul
-	lui (altPythonPyc); altfel None."""
+	"""The exception carrying hdsAltPython (AltPython or the OSError from ctypes): itself or one in its chain (__cause__,
+	__context__), when the plugin caught it and raised another; a .pyc without source made by another Python gives its AltPython
+	(altPythonPyc); otherwise None."""
 	vazute = 0
 	while exc is not None and vazute < 16:
 		if getattr(exc, "hdsAltPython", None):
@@ -422,15 +471,15 @@ def exceptieDinLant(exc):
 
 
 def versiuneDinExceptie(exc):
-	"""Versiunea celuilalt Python ("3.7") din exceptie sau din lantul ei, altfel None."""
+	"""The version of the other Python ("3.7") from the exception or its chain, otherwise None."""
 	e = exceptieDinLant(exc)
 	return e.hdsAltPython if e is not None else None
 
 
-# ------------------------------------------------------------------ paza
+# ------------------------------------------------------------------ guard
 
 def verificaModul(cale, nume=None):
-	"""AltPython cand modulul de la cale e legat de alt Python; altfel nimic (si cand nu se stie)."""
+	"""AltPython when the module at the path is linked to another Python; otherwise nothing (also when unknown)."""
 	try:
 		r = altPython(cale) if cale else None
 	except Exception:
@@ -441,7 +490,7 @@ def verificaModul(cale, nume=None):
 
 
 def _numeDlopen(nume):
-	"""(versiune, prin) pentru ce primeste dlopen-ul din ctypes, sau None"""
+	"""(version, via) for what the ctypes dlopen receives, or None"""
 	if nume is None:
 		return None
 	if isinstance(nume, bytes):
@@ -457,7 +506,7 @@ def _numeDlopen(nume):
 
 
 def dlopenPazit(dlopen):
-	"""dlopen-ul din _ctypes, cu paza (o singura data)."""
+	"""dlopen from _ctypes, with guard (only once)."""
 	if getattr(dlopen, "hdsPazit", False):
 		return dlopen
 
@@ -488,16 +537,16 @@ def _pazesteCtypes():
 		c._dlopen = dlopenPazit(c._dlopen)
 
 
-# Avertismentul Cython pentru alt Python: Cython 3 ("compile time Python version 3.13 of module 'x' does not match
-# runtime version 3.14") si Cython 0.29 ("compiletime version 3.13 of module 'x' does not match runtime version 3.14").
-# FILTRU_CYTHON se potriveste de la inceputul textului, fara litere mari sau mici (cum citeste warnings filtrele).
+# Cython warning for another Python: Cython 3 ("compile time Python version 3.13 of module 'x' does not match
+# runtime version 3.14") and Cython 0.29 ("compiletime version 3.13 of module 'x' does not match runtime version
+# 3.14"). FILTRU_CYTHON matches from the beginning of the text, case-insensitive (how warnings read filters).
 FILTRU_CYTHON = r"compile ?time (?:python )?version \d+\.\d+ of module "
 _CYTHON_ALT = re.compile(r"compile ?time (?:Python )?version (\d+)\.(\d+) of module '([^']*)'", re.I)
 
 
 def _filtruCython():
-	"""Avertismentul Cython pentru alt Python devine eroare: filtrul nostru e primul din warnings.filters (un plugin
-	care pune simplefilter("ignore") il impinge in jos; se pune din nou inaintea fiecarui modul de extensie). Nu arunca."""
+	"""Cython warning for another Python becomes an error: our filter is the first in warnings.filters (a plugin
+	that sets simplefilter("ignore") pushes it down; it is set again before each extension module). Does not raise."""
 	try:
 		import warnings
 		f = warnings.filters
@@ -511,7 +560,7 @@ def _filtruCython():
 
 
 def altPythonCython(exc, cale=None, nume=None):
-	"""AltPython pentru eroarea facuta din avertismentul Cython (modulul e facut pentru alt Python), altfel None."""
+	"""AltPython for the error created from the Cython warning (module is made for another Python), otherwise None."""
 	if not isinstance(exc, RuntimeWarning):
 		return None
 	m = _CYTHON_ALT.search(str(exc))
@@ -525,7 +574,7 @@ def altPythonCython(exc, cale=None, nume=None):
 
 
 def pazeste():
-	"""Pune paza o singura data. True daca e pusa (acum sau inainte)."""
+	"""Sets the guard once. True if set (now or before)."""
 	if _pazit[0]:
 		return True
 	from importlib import machinery

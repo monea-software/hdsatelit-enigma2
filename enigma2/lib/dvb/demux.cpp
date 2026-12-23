@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #include <stdio.h>
 #include <lib/dvb/dvbapi_compat.h>
 #include <fcntl.h>
@@ -743,9 +743,9 @@ DEFINE_REF(eDVBSectionReader)
 
 eDVBSectionReader::~eDVBSectionReader()
 {
-	/* HD Satelit (VDL1112B): pe Zgemma H8 driverul h8_4 poate chema dvb_dmxdev_section_callback din firul dmx_work
-	 * pe un filtru deja inchis (kernel oops NULL pointer, 11.12.2026 09:16 si 17:50, apoi reboot dur prin watchdog).
-	 * Filtrul activ se opreste explicit, inainte de close, ca sa nu mai primeasca sectiuni in timpul inchiderii. */
+	/* HD Satelit (VDL1112B): on Zgemma H8 the h8_4 driver can call dvb_dmxdev_section_callback from the dmx_work thread
+	 * on an already closed filter (kernel oops NULL pointer, 11.12.2026 09:16 and 17:50, then hard reboot via watchdog).
+	 * The active filter is stopped explicitly, before close, so it does not receive sections during closing. */
 	if (fd >= 0 && active)
 	{
 		::ioctl(fd, DMX_STOP);
@@ -859,8 +859,17 @@ void eDVBPESReader::data(int)
 			if (errno == EINTR)
 				break;
 			if (errno == EOVERFLOW)
+			{
+				/* The lost bytes are gone. Pick up fresh data without waiting another
+				   tick, but never spin on a driver that keeps reporting overflow. */
+				if (overflow)
+					break;
 				overflow = true;
-			eWarning("ERROR reading PES (fd=%d) - %m", m_fd);
+				eWarning("[eDVBPESReader] overflow fd=%d pid=0x%04x buffer=%d interval=%d ms elapsed=%lld us",
+					m_fd, m_pid, m_buffer_bytes, m_interval_ms, (long long)since_us);
+				continue;
+			}
+			eWarning("ERROR reading PES (fd=%d pid=0x%04x) - %m", m_fd, m_pid);
 			break;
 		}
 
@@ -902,9 +911,11 @@ eDVBPESReader::eDVBPESReader(eDVBDemux *demux, eMainloop *context, RESULT &res):
 	
 	if (m_fd >= 0)
 	{
-		/* PRF0212D: the buffer the driver really has (its default, 8 KB in the DVB core, when it refuses the size) */
-		if (setBufferSize(64*1024) == 0)
-			m_buffer_bytes = 64*1024;
+		/* Allow for main-loop stalls: 64 KiB holds less than two seconds of dense
+		   teletext. Reserve before starting the filter, keeping the old size as a
+		   fallback and the DVB default (8 KiB) if both requests fail. */
+		if (setBufferSize(256*1024) < 0)
+			setBufferSize(64*1024);
 		::fcntl(m_fd, F_SETFL, O_NONBLOCK);
 		m_notifier = eSocketNotifier::create(context, m_fd, eSocketNotifier::Read, false);
 		CONNECT(m_notifier->activated, eDVBPESReader::data);
@@ -921,6 +932,8 @@ RESULT eDVBPESReader::setBufferSize(int size)
 	int res = ::ioctl(m_fd, DMX_SET_BUFFER_SIZE, size);
 	if (res < 0)
 		eDebug("eDVBPESReader DMX_SET_BUFFER_SIZE failed(%m)");
+	else
+		m_buffer_bytes = size;
 	return res;
 }
 
@@ -928,7 +941,7 @@ DEFINE_REF(eDVBPESReader)
 
 eDVBPESReader::~eDVBPESReader()
 {
-	/* vezi eDVBSectionReader::~eDVBSectionReader (VDL1112B): oprire explicita inainte de close */
+	/* see eDVBSectionReader::~eDVBSectionReader (VDL1112B): explicit stop before close */
 	if (m_fd >= 0 && m_active)
 	{
 		::ioctl(m_fd, DMX_STOP);
@@ -944,9 +957,9 @@ RESULT eDVBPESReader::start(int pid)
 	if (m_fd < 0)
 		return -ENODEV;
 
-	/* pid -1: serviciul nu are fluxul (fara teletext; fara audio pentru radiotext). Filtrul nu se cere,
-	   driverul l-ar refuza cu EINVAL si jurnalul ar primi un avertisment la fiecare comutare.
-	   Un filtru pornit inainte pe alt pid se opreste: fluxul lui nu mai exista in PMT. */
+	/* pid -1: the service does not have the stream (no teletext; no audio for radiotext). The filter is not requested,
+	   the driver would refuse it with EINVAL and the log would receive a warning on every switch. A
+	   filter started before on another pid is stopped: its stream no longer exists in the PMT. */
 	if (pid < 0 || pid >= 0x1fff)
 	{
 		if (m_active)
@@ -993,8 +1006,11 @@ RESULT eDVBPESReader::start(int pid)
 		if (m_interval_timer)
 			m_interval_timer->stop();
 	}
-	if (!res)
+	else
+	{
+		m_pid = pid;
 		m_active = 1;
+	}
 	return res;
 }
 
@@ -1015,8 +1031,8 @@ RESULT eDVBPESReader::stop()
 /*
  * HDSatelit (PRF0212D, 02.12.2026; the goal: faster than any other image): the teletext of the channel being watched
  * woke the main loop ~48 times a second (one PES or half of one per wake-up, ZGEMMA H8.2H Plus, ZDFinfo HD), all of it
- * needed only when a teletext subtitle is on screen. With an interval the filter keeps gathering into its buffer (64 KB:
- * a teletext service with every VBI line used brings ~37 KB/s, so 250 ms is ~9 KB) and the timer reads it all at once;
+ * needed only when a teletext subtitle is on screen. The filter buffers data between timer ticks. With every VBI
+ * line used, teletext brings ~37 KB/s, so the timer reads ~9 KB at once every 250 ms;
  * the parser gets the same bytes in the same order, only grouped. 0 puts the notifier back: the demux is readable while
  * its buffer holds anything, so what was gathered is read at the next pass of the main loop and a subtitle page asked
  * for now does not wait for the next tick.
@@ -1071,6 +1087,9 @@ public:
 	eDVBStreamObservation m_stream_observation;
 	eDVBRecordFileThread();
 	const std::shared_ptr<HdsVorbireTs> speech = std::make_shared<HdsVorbireTs>();
+		/* IAT2112A: made when a subtitle parser asks for them (main thread, before the first byte it needs) */
+	std::shared_ptr<HdsVorbireTs> subtitles[2];
+	std::atomic<bool> subtitles_on{false};
 	void setTimingPID(int pid, int type);
 		/* SoftCSA: descramble in place before parsing and writing (iDVBTSRecorder::setDescrambler) */
 	void setDescrambler(ePtr<iServiceScrambled> descrambler)
@@ -1205,6 +1224,9 @@ int eDVBRecordFileThread::filterRecordData(const unsigned char *data, int len, s
 	}
 	// The passive speech copy sees only payload whose scrambling bits are clear.
 	speech->feed(data, len);
+	if (subtitles_on.load(std::memory_order_acquire))
+		for (const std::shared_ptr<HdsVorbireTs> &copy : subtitles)
+			copy->feed(data, len);
 	/* the bitrate of a live service (setCountPID): the payload of one or two PIDs, nothing written */
 	if (len > 0)
 		countPIDs(data, len);
@@ -1608,6 +1630,12 @@ RESULT eDVBTSRecorder::setDvrLoop(bool loop)
 	return 0;
 }
 
+RESULT eDVBTSRecorder::setScratchTarget(int64_t keep_free)
+{
+	m_thread->setScratchTarget(keep_free);
+	return 0;
+}
+
 RESULT eDVBTSRecorder::setCountPID(int slot, int pid)
 {
 	if (!m_thread || slot < 0 || slot > 1)
@@ -1643,7 +1671,23 @@ void eDVBTSRecorder::filepushEvent(int event)
 	case eFilePushThread::evtDvrAccepted:
 		m_event(eventDvrAccepted);
 		break;
+	case eFilePushThread::evtTargetFull:
+		m_event(eventTargetFull);
+		break;
 	}
+}
+
+std::shared_ptr<HdsVorbireTs> eDVBTSRecorder::subtitleCopy(int slot)
+{
+	if (slot < 0 || slot > 1)
+		return {};
+	if (!m_thread->subtitles_on.load())
+	{
+		m_thread->subtitles[0] = std::make_shared<HdsVorbireTs>();
+		m_thread->subtitles[1] = std::make_shared<HdsVorbireTs>();
+		m_thread->subtitles_on.store(true, std::memory_order_release);
+	}
+	return m_thread->subtitles[slot];
 }
 
 std::shared_ptr<HdsVorbireTs> eDVBTSRecorder::speechAudio()

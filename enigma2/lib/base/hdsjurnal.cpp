@@ -6,7 +6,7 @@
  *
  * In teava, un rand e "componenta" + DESPARTITOR + randul + capat de linie (sub PIPE_BUF: intra intreg sau deloc).
  * Firul jurnalelor citeste teava, desparte randurile, le scrie in fisierul componentei (tinut deschis, cel mult
- * FISIERE_DESCHISE), face fdatasync o data pe fiecare citire si roteste fisierul la ROTIRE_OCTETI. Nimic de aici nu tine
+ * FISIERE_DESCHISE), face fdatasync numai cand a scris un AVERT sau o EROARE si roteste fisierul la ROTIRE_OCTETI. Nimic de aici nu tine
  * un lacat pe care sa-l astepte firul care cheama. Nu depinde de enigma2: probele de pe PC compileaza fisierul singur.
  */
 
@@ -128,6 +128,7 @@ struct Fisier
 	size_t marime;
 	ino_t ino;
 	int atins;
+	int pe_disc;  /* FLH2112A: an AVERT or EROARE row was written: fdatasync at the end of this reading */
 };
 
 static pthread_once_t s_o_data = PTHREAD_ONCE_INIT;
@@ -260,6 +261,7 @@ static Fisier *fisier(const char *componenta)
 	f->marime = 0;
 	f->ino = 0;
 	f->atins = 0;
+	f->pe_disc = 0;
 	deschide(*f, 1);
 	return f;
 }
@@ -300,6 +302,10 @@ static void unRand(char *rec, size_t n)
 	size_t lung = n - (size_t)(rand - rec);
 	scrieTot(f->fd, rand, lung);
 	f->marime += lung;
+	/* "AAAA-LL-ZZTHH:MM:SSZ [NIVEL]": INFO rows are left to the kernel, which puts them on disk together, in at most ~35 s; a
+	   sync for each (a zap makes several) was a flash write of its own */
+	if (lung < 28 || memcmp(rand + 21, "[INFO]", 6))
+		f->pe_disc = 1;
 	if (f->marime >= ROTIRE_OCTETI)
 	{
 		fdatasync(f->fd);
@@ -340,9 +346,9 @@ static void *firJurnal(void *)
 		for (int i = 0; i < s_numar; ++i)
 			if (s_fisiere[i].atins)
 			{
-				if (s_fisiere[i].fd >= 0)
+				if (s_fisiere[i].fd >= 0 && s_fisiere[i].pe_disc)
 					fdatasync(s_fisiere[i].fd);
-				s_fisiere[i].atins = 0;
+				s_fisiere[i].atins = s_fisiere[i].pe_disc = 0;
 			}
 		s_mutati.fetch_add((unsigned long)r);
 	}

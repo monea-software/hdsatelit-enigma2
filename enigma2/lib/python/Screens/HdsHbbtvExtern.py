@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Fereastra de compatibilitate pentru pluginurile care deschid o aplicatie HbbTV prin URL."""
+"""Compatibility window for plugins that open a HbbTV application via URL."""
 from enigma import eTimer, getDesktop
 from Screens.Screen import Screen
 from Components.ActionMap import ActionMap
@@ -35,11 +35,22 @@ class HbbTVWindow(Screen):
 		except Exception as eroare:
 			print("[HdsHbbtvExtern] pornire: %s" % type(eroare).__name__)
 			self._controlor.m.mesaj(_("Aplicația HbbTV nu a pornit."))
-		# Inclusiv un refuz se inchide dupa onShown, fara a intrerupe iteratia lui.
+		# Including a refusal, it closes after onShown, without interrupting its iteration.
 		self._ceas.start(250, False)
 
+	def _asteapta(self):
+		"""The browser starts after its files are prepared on a thread: True until then; its object is kept when it comes."""
+		cadru = getattr(self._controlor.m, "_cadru_extern", None)
+		if self._nav is not None or cadru is None or cadru() is not self:
+			return False
+		if self._controlor.inPregatire():
+			return True
+		if self._controlor._url == self._adresa:
+			self._nav = self._controlor.nav
+		return False
+
 	def _urmareste(self):
-		if self._inchis:
+		if self._inchis or self._asteapta():
 			return
 		if self._nav is None or self._controlor.nav is not self._nav:
 			self._ceas.stop()
@@ -57,7 +68,7 @@ class HbbTVWindow(Screen):
 		if self._urmareste in self._ceas.callback:
 			self._ceas.callback.remove(self._urmareste)
 		if self._controlor is not None:
-			if self._nav is not None and self._controlor.nav is self._nav:
+			if self._asteapta() or self._nav is not None and self._controlor.nav is self._nav:
 				self._controlor.inchide(motiv="ecran inchis")
 			cadru = getattr(self._controlor.m, "_cadru_extern", None)
 			if cadru is not None and cadru() is self:

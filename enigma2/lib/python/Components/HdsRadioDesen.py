@@ -2,50 +2,50 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsRadioDesen.py: vizualizatoarele ecranului radio, desenate cu eCanvas (Sources/CanvasSource + Renderer/Canvas).
+# HdsRadioDesen.py: radio screen visualizers, drawn with eCanvas (Sources/CanvasSource + Renderer/Canvas).
 #
-# Datele vin numai din analizor (Components/HdsRadioAnaliza.py): nivelul fiecarei subbande de fs/64 din cadrele postului,
-# pe orice format de sunet (factorii de scala MPEG sau nucleul lib/dvb/hdsspectru.cpp), deci sunetul adevarat al
-# postului. Unde nu sunt date, nu se deseneaza nimic miscat.
+# Data comes only from the analyzer (Components/HdsRadioAnaliza.py): the level of each subband of fs/64 from the station
+# frames, on any audio format (MPEG scale factors or the lib/dvb/hdsspectru.cpp kernel), therefore the station's
+# true audio. Where there is no data, nothing moving is drawn.
 #
-# De la subbenzi la bare: barele din stanga iau cate o subbanda (750 Hz la 48 kHz), cele din dreapta aduna mai
-# multe, cu latimi care cresc (grupe()). Barele nu sunt mai multe decat subbenzile cu date: un flux cu 8 subbenzi
-# (debit mic) are cel mult 8 bare, mai late.
+# From subbands to bars: the left bars take one subband each (750 Hz to 48 kHz), the right ones aggregate several,
+# with increasing widths (grupe()). There are no more bars than subbands with data: a stream with 8 subbands
+# (low bitrate) has at most 8 bars, wider.
 #
-# Desenul e incremental: panza (pixmap-ul lui eCanvas) pastreaza ce s-a desenat, iar la fiecare cadru se trimit numai
-# umplerile care schimba ceva: partea cu care a crescut sau a scazut fiecare bara, varful vechi sters si cel nou
-# desenat. Cel mult cateva umpleri pe bara, fara stergerea intregii zone. Culoarea unui rand depinde numai de
-# inaltimea lui (trei zone), deci bucatile adaugate se potrivesc cu ce era. Umplerile mari si copierile le face placa
-# 2D cand accelerarea e pornita, altfel procesorul: rezerva e a stratului de desen, nu a acestui fisier.
-# Cercul foloseste liniile netede din nucleu (drawLine, drawRing) si se sterge in patratul lui la fiecare cadru.
+# The drawing is incremental: the canvas (eCanvas's pixmap) keeps what was drawn, and at each frame only the fills that
+# change something are sent: the part by which each bar grew or shrank, the old peak erased and the new one drawn.
+# At most a few fills per bar, without clearing the entire area. The color of a row depends only on its height
+# (three zones), so the added pieces match what was there. Large fills and copies are handled by the 2D board when
+# acceleration is on, otherwise the CPU: the reserve belongs to the drawing layer, not this file. The
+# circle uses smooth lines from the kernel (drawLine, drawRing) and is erased in its square at each frame.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare (probele de pe PC).
+# The file imports nothing from enigma2 on load (PC tests).
 
 import math
 
-# fundalul ferestrei radio; acelasi ca backgroundColor din blocul HdsEcranRadio al skinului
+# radio window background; same as backgroundColor from the skin's HdsEcranRadio block.
 FUNDAL = 0x0A0F1A
 FUNDAL_ODIHNA = 0x0A0F1A
 
-# 0 dB = semnal plin; sub DB_JOS bara e goala. 27 de trepte de 2 dB ale factorilor de scala.
+# 0 dB = full signal; below DB_JOS the bar is empty. 27 steps of 2 dB of scale factors.
 DB_JOS = -54.0
-# nivelul stanga / dreapta: scala de 20 dB a indicatoarelor de nivel. Masurat pe muzica codata MP2 (40 s, ferestre de
-# 3 cadre ca pe ecran): varful e intre -14 dB (5% din timp mai jos) si -2 dB (5% mai sus), deci indicatorul merge intre
-# 0,3 si 0,9; pe scala de 54 dB a barelor ar fi stat mereu intre 0,75 si 0,96.
+# left / right level: 20 dB scale of level indicators. Measured on MP2 encoded music (40 s, 3-frame windows as on screen):
+# peak is between -14 dB (5% of time lower) and -2 dB (5% higher), so the indicator runs between 0.3 and 0.9; on the
+# 54 dB scale of the bars it would have always stayed between 0.75 and 0.96.
 DB_NIVEL_JOS = -20.0
-# contrastul minim al culorilor barelor fata de fundal (elemente grafice: 3:1)
+# minimum color contrast of bars against background (graphic elements: 3:1).
 CONTRAST_BARE = 3.0
 ZONA_MIJLOC = 0.62
 ZONA_SUS = 0.86
-CADERE = 1.5                 # cat coboara o bara pe secunda (1.0 = toata inaltimea)
-VARF_TINUT = 0.35            # cat sta varful sus inainte sa cada
+CADERE = 1.5                 # how much a bar drops per second (1.0 = full height).
+VARF_TINUT = 0.35            # how long the peak stays up before falling.
 VARF_CADERE = 0.45
 NIVEL_CADERE = 1.2
 NIVEL_VARF_TINUT = 1.5
 GROSIME_VARF = 4
-SUBBENZI_20KHZ = 27          # la 48 kHz: 27 x 750 Hz = 20,25 kHz
+SUBBENZI_20KHZ = 27          # at 48 kHz: 27 x 750 Hz = 20.25 kHz
 
-# (jos, mijloc, sus, varf); fara alb curat (arderea ecranului)
+# (bottom, middle, top, peak); without pure white (screen burn-in).
 TEME = {
 	"skin": (0x374EA1, 0x9FB4FF, 0xF5B83D, 0xD8E0F0),
 	"clasic": (0x2FB84F, 0xE8C53A, 0xE5484D, 0xD9DDE3),
@@ -53,7 +53,7 @@ TEME = {
 	"foc": (0x8B1A00, 0xE8590C, 0xFFC53D, 0xF2E3B3),
 	"discret": (0x394150, 0x566072, 0x7A8394, 0x98A0AE),
 }
-# culorile skinului cautate pentru tema „skin” (skin.colorNames), in ordinea (jos, mijloc, sus, varf)
+# skin colors searched for the "skin" theme (skin.colorNames), in order (bottom, middle, top, peak).
 CULORI_SKIN = ("hdsBrand", "hdsBrandLight", "hdsAmber", "hdsText2")
 
 
@@ -65,13 +65,13 @@ def _luminanta(c):
 
 
 def contrast(a, b):
-	"""Raportul de contrast WCAG intre doua culori 0xRRGGBB."""
+	"""WCAG contrast ratio between two 0xRRGGBB colors."""
 	la, lb = _luminanta(a), _luminanta(b)
 	return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
 
 
 def amestec(a, b, parte):
-	"""Culoarea a amestecata cu b (parte = cat din b)."""
+	"""Color a mixed with b (part = how much of b)."""
 	rez = 0
 	for deplasare in (16, 8, 0):
 		x = (a >> deplasare) & 255
@@ -81,8 +81,8 @@ def amestec(a, b, parte):
 
 
 def cu_contrast(culoare, spre, fundal=FUNDAL, minim=CONTRAST_BARE):
-	"""Culoarea, deschisa pas cu pas spre `spre` pana are contrastul `minim` fata de fundal (baza barelor sta cea mai
-	mare parte din timp pe ecran, deci trebuie sa se vada)."""
+	"""Color, lightened step by step towards `spre` until it has `minim` contrast against background (bar base stays
+	on screen most of the time, so it must be visible)."""
 	c = culoare
 	for pas in range(1, 11):
 		if contrast(c, fundal) >= minim:
@@ -95,10 +95,10 @@ _TEME_GATA = {}
 
 
 def tema(nume, colorNames=None):
-	"""Culorile temei. „skin”: culorile skinului care se folosesc, daca le are, altfel cele de rezerva. Culoarea de
-	jos a barelor are cel putin CONTRAST_BARE fata de fundal (se deschide spre culoarea din mijloc cand nu are).
-	Se cheama la fiecare cadru: fara colorNames dat, rezultatul se tine minte (culorile skinului nu se schimba cat
-	merge enigma2)."""
+	"""Theme colors. "skin": skin colors used, if available, otherwise fallback ones. The bottom color of the bars
+	has at least CONTRAST_BARE against the background (lightens towards the middle color when it doesn't).
+	Called at each frame: without colorNames provided, the result is remembered (skin colors do not change while
+	enigma2 runs)."""
 	if colorNames is None and nume in _TEME_GATA:
 		return _TEME_GATA[nume]
 	rez = _tema(nume, colorNames)
@@ -128,7 +128,7 @@ def _tema(nume, colorNames=None):
 
 
 def intunecat(culoare, parte=0.5):
-	"""Culoarea mai inchisa (pentru ecranul de odihna)."""
+	"""Darker color (for rest screen)."""
 	r = int(((culoare >> 16) & 255) * parte)
 	g = int(((culoare >> 8) & 255) * parte)
 	b = int((culoare & 255) * parte)
@@ -136,8 +136,8 @@ def intunecat(culoare, parte=0.5):
 
 
 def grupe(bare, subbenzi):
-	"""[(prima subbanda, dupa ultima)] pentru fiecare bara; latimile cresc spre dreapta. Cel mult cate o bara pe
-	subbanda."""
+	"""[(first subband, after last)] for each bar; widths increase to the right. At most one bar per
+	subband."""
 	subbenzi = max(1, subbenzi)
 	n = max(1, min(bare, subbenzi))
 	margini = [0]
@@ -151,7 +151,7 @@ def grupe(bare, subbenzi):
 
 
 def subbenzi_utile(subbenzi, esantionare):
-	"""Subbenzile afisate: la 44,1 si 48 kHz pana la 20 kHz, altfel toate cu date."""
+	"""Displayed subbands: at 44.1 and 48 kHz up to 20 kHz, otherwise all with data."""
 	if esantionare and esantionare >= 44100:
 		return min(subbenzi, SUBBENZI_20KHZ)
 	return subbenzi
@@ -169,8 +169,8 @@ def normat(db):
 
 
 def tinte_bare(nivele, bare, esantionare=48000):
-	"""Din (subbenzi, f0, f1) al analizorului: inaltimea tinta (0..1) a fiecarei bare, cu varful din amandoua
-	canalele. -> lista, sau [] fara date."""
+	"""From (subbands, f0, f1) of the analyzer: target height (0..1) of each bar, with the peak from both
+	channels. -> list, or [] without data."""
 	if not nivele:
 		return []
 	subbenzi, f0, f1 = nivele
@@ -190,8 +190,8 @@ def normat_nivel(db):
 
 
 def niveluri_canale(nivele):
-	"""(stanga, dreapta) intre 0 si 1: varful fiecarui canal pe toate subbenzile, pe scala de 20 dB a indicatoarelor
-	de nivel (DB_NIVEL_JOS). Mono: acelasi in amandoua."""
+	"""(left, right) between 0 and 1: peak of each channel on all subbands, on the 20 dB scale of level
+	indicators (DB_NIVEL_JOS). Mono: same in both."""
 	if not nivele:
 		return (0.0, 0.0)
 	subbenzi, f0, f1 = nivele
@@ -201,7 +201,7 @@ def niveluri_canale(nivele):
 
 
 class Dinamica(object):
-	"""Barele urca pe loc si coboara lin; varfurile stau putin sus si cad incet."""
+	"""Bars rise on the spot and drop smoothly; peaks stay up briefly and fall slowly."""
 
 	def __init__(self, cadere=CADERE, varf_tinut=VARF_TINUT, varf_cadere=VARF_CADERE):
 		self.cadere = cadere
@@ -241,9 +241,9 @@ class Dinamica(object):
 
 
 class Panza(object):
-	"""Starea desenata a unui vizualizator si umplerile de la un cadru la altul. Operatiile:
-	("f", x, y, l, i, culoare), ("l", x0, y0, x1, y1, grosime, culoare), ("r", cx, cy, raza, grosime, culoare),
-	("t", x, y, l, i, culoare, fundal, font, text)."""
+	"""Drawn state of a visualizer and fills from one frame to another. Operations: ("f",
+	x, y, l, i, color), ("l", x0, y0, x1, y1, thickness, color), ("r", cx, cy, radius, thickness, color), ("t",
+	x, y, l, i, color, background, font, text)."""
 
 	def __init__(self, latime, inaltime, fel="varfuri", culori=None, fundal=FUNDAL):
 		self.L = int(latime)
@@ -251,10 +251,10 @@ class Panza(object):
 		self.fel = fel
 		self.culori = culori or TEME["skin"]
 		self.fundal = fundal
-		self.curata = True          # la primul cadru si dupa o schimbare: toata zona o data
+		self.curata = True          # at the first frame and after a change: entire area once.
 		self.desenat = []           # inaltimea desenata a fiecarei bare (pixeli)
-		self.varf_desenat = []      # pozitia desenata a varfului (pixeli de la baza) sau None
-		self.coloane = []           # (x, latime) pentru fiecare bara
+		self.varf_desenat = []      # drawn position of the peak (pixels from base) or None.
+		self.coloane = []           # (x, width) for each bar.
 		self.din = Dinamica()
 		self.nivel = Dinamica(cadere=NIVEL_CADERE, varf_tinut=NIVEL_VARF_TINUT, varf_cadere=2.0)
 
@@ -267,7 +267,7 @@ class Panza(object):
 			self.curata = True
 
 	def goleste(self):
-		"""Zona goala (fara date): un singur fill, apoi nimic pana vin date."""
+		"""Empty zone (no data): a single fill, then nothing until data arrives."""
 		self.curata = True
 		self.desenat = []
 		self.varf_desenat = []
@@ -275,7 +275,7 @@ class Panza(object):
 		self.nivel.reset()
 		return [("f", 0, 0, self.L, self.I, self.fundal)]
 
-	# ---- ajutoare
+	# ---- helpers
 
 	def _culoare(self, parte):
 		c = self.culori
@@ -286,7 +286,7 @@ class Panza(object):
 		return c[2]
 
 	def _randuri(self, a, b, maxim):
-		"""Bucatile [a, b) (pixeli de la baza) taiate la granitele zonelor: [(a, b, culoare)]."""
+		"""Pieces [a, b) (pixels from base) cut at zone boundaries: [(a, b, color)]."""
 		if b <= a:
 			return []
 		z1 = int(maxim * ZONA_MIJLOC)
@@ -308,7 +308,7 @@ class Panza(object):
 			x1 = int(round(i * (l + spatiu) + l))
 			self.coloane.append((x0, max(1, x1 - x0)))
 
-	# ---- barele (in sus sau in oglinda)
+	# ---- bars (up or mirrored)
 
 	def _bare(self, tinte, acum, oglinda=False, cu_varfuri=True):
 		ops = []
@@ -345,7 +345,7 @@ class Panza(object):
 			if p0 == p and h <= p:
 				continue
 			if p0 is not None and p0 != p:
-				# varful vechi: se pune la loc ce e sub el (bara sau fundalul)
+				# old peak: what is underneath is put back (bar or background).
 				lo, hi = p0, p0 + GROSIME_VARF
 				if hi > h:
 					ops.extend(self._dreptunghi(x, l, max(lo, h), hi, self.fundal, baza, False))
@@ -357,18 +357,18 @@ class Panza(object):
 		return ops
 
 	def _dreptunghi(self, x, l, a, b, c, baza, oglinda):
-		"""Randurile [a, b) de la baza, ca umpleri; in oglinda, simetric fata de mijloc."""
+		"""Rows [a, b) from the base, as fills; mirrored, symmetric to the middle."""
 		if b <= a:
 			return []
 		if oglinda:
 			return [("f", x, baza - b, l, b - a, c), ("f", x, baza + a, l, b - a, c)]
 		return [("f", x, baza - b, l, b - a, c)]
 
-	# ---- cercul
+	# ---- circle
 
 	def _cerc(self, tinte, acum):
-		"""Cercul in oglinda: basurile jos, frecventele inalte sus, aceleasi benzi pe partea stanga si pe cea dreapta
-		(nicio raza nu sta fix la ora 12). Inelul ia o cincime din inaltime, razele restul."""
+		"""Mirrored circle: bass at the bottom, high frequencies at the top, same bands on the left and right side (no radius
+		stays fixed at 12 o'clock). The ring takes one-fifth of the height, radii the rest."""
 		ops = []
 		n = len(tinte)
 		cx = self.L / 2.0
@@ -395,7 +395,7 @@ class Panza(object):
 				ops.append(("l", cx + r0 * c, cy + r0 * s, cx + (r0 + d) * c, cy + (r0 + d) * s, grosime, culoare))
 		return ops
 
-	# ---- nivelul stanga / dreapta
+	# ---- left / right level
 
 	def _nivel(self, canale, acum, font=None):
 		ops = []
@@ -411,13 +411,13 @@ class Panza(object):
 			for k, text in enumerate(("S", "D")):
 				if font is not None:
 					ops.append(("t", 0, rand[k], eticheta - 12, inalt, self.culori[3], self.fundal, font, text))
-			# gradatia: cate un semn la fiecare 5 dB, sub fiecare rand
+			# gradation: a mark every 5 dB, below each row.
 			for k in range(2):
 				for pas in range(0, int(-DB_NIVEL_JOS) + 1, 5):
 					x = eticheta + int(latime * (1.0 - pas / -DB_NIVEL_JOS)) - 1
 					ops.append(("f", max(eticheta, x), rand[k] + inalt + 2, 2, 6, self.culori[0]))
 		v, varf = self.nivel.pas(list(canale), acum)
-		# bara are loc pana la latime - GROSIME_VARF - 1, ca semnul varfului sa incapa mereu dupa ea
+		# bar has space up to width - GROSIME_VARF - 1, so the peak mark always fits after it.
 		maxim = latime - GROSIME_VARF - 1
 		for k in range(2):
 			w = int(round(v[k] * maxim))
@@ -442,11 +442,11 @@ class Panza(object):
 					self.varf_desenat[k] = None
 		return ops
 
-	# ---- un cadru
+	# ---- a frame
 
 	def cadru(self, nivele, bare, acum, esantionare=48000, font=None):
-		"""Operatiile de desen ale unui cadru pentru `nivele` (de la analizor). Fara nivele: cadrul nu schimba nimic
-		(zona ramane cum e; ecranul o goleste o data cu goleste() cand datele se opresc)."""
+		"""Drawing operations of a frame for `nivele` (from analyzer). Without levels: frame changes nothing
+		(area remains as is; screen clears it with clear() when data stops)."""
 		if self.fel == "oprit" or not nivele:
 			return []
 		if self.fel == "nivel":
@@ -460,8 +460,8 @@ class Panza(object):
 
 
 def aplica(sursa, ops):
-	"""Operatiile pe un CanvasSource: o lista noua de desen (clear), umplerile, apoi flush. Lista nu creste de la un
-	cadru la altul: Renderer/Canvas o deseneaza pe toata cand i se schimba secventa."""
+	"""Operations on a CanvasSource: a new drawing list (clear), fills, then flush. The list does not grow from
+	one frame to another: Renderer/Canvas draws it all when its sequence changes."""
 	sursa.clear()
 	for op in ops:
 		fel = op[0]

@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Numele proxy-ului absent; un pachet real instalat are intaietate."""
+"""Proxy name absent; a real installed package takes precedence."""
 from importlib.machinery import ModuleSpec
 import sys
 

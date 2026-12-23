@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .Pixmap import PixmapConditional
 from .ConditionalWidget import BlinkingWidgetConditional, BlinkingWidget
 

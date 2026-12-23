@@ -1,16 +1,16 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 import skin
 from .HTMLComponent import HTMLComponent
 from .GUIComponent import GUIComponent
 from Components.Element import notifyChanged
 from enigma import eLabel, eWidget, eSlider, fontRenderClass, ePoint, eSize
 
-# RCZ1412A: de la atatea caractere, textul care numai creste (consola) se reaseaza cel mult o data la 150 ms
+# RCZ1412A: due to so many characters, text that only grows (console) is re-laid out at most once every 150 ms.
 PRAG_AMANARE = 4096
 
 class ScrollLabel(HTMLComponent, GUIComponent):
 	def __init__(self, text="", showscrollbar=True):
-		# showscrollbar=False (pluginurile straine, AutoBackup): fara bara de derulare, ca scrollbarMode="showNever"
+		# showscrollbar=False (foreign plugins, AutoBackup): without scrollbar, like scrollbarMode="showNever".
 		GUIComponent.__init__(self)
 		self.message = text
 		self.instance = None
@@ -19,13 +19,13 @@ class ScrollLabel(HTMLComponent, GUIComponent):
 		self.pages = None
 		self.total = None
 		self.onChanged = []
-		# showOnDemand (bara numai cand textul are mai multe pagini), showAlways, showNever; din skin
+		# showOnDemand (bar only when text has multiple pages), showAlways, showNever; from skin.
 		self.scrollbarMode = "showOnDemand" if showscrollbar else "showNever"
 
 	def applySkin(self, desktop, parent):
 		ret = False
 		if self.skinAttributes is not None:
-			# scrollbarMode e al barei de derulare, nu al etichetei: eLabel nu il are („attribute not applied” in jurnal)
+			# scrollbarMode belongs to the scrollbar, not the label: eLabel does not have it ("attribute not applied" in log).
 			atribute = []
 			for (attrib, value) in self.skinAttributes:
 				if attrib == "scrollbarMode":
@@ -36,7 +36,7 @@ class ScrollLabel(HTMLComponent, GUIComponent):
 				else:
 					atribute.append((attrib, value))
 			self.skinAttributes = atribute
-			# borderColor/borderWidth sunt ale barei de derulare (mai jos); pe eticheta ar fi conturul textului
+			# borderColor/borderWidth belong to the scrollbar (below); on the label it would be the text outline.
 			skin.applyAllAttributes(self.long_text, desktop, [a for a in self.skinAttributes if a[0] not in ("borderColor", "borderWidth")], parent.scale)
 			widget_attribs = [ ]
 			scrollbar_attribs = [ ]
@@ -53,7 +53,7 @@ class ScrollLabel(HTMLComponent, GUIComponent):
 		lineheight=fontRenderClass.getInstance().getLineHeight( self.long_text.getFont() )
 		if not lineheight:
 			lineheight = 30 # assume a random lineheight if nothing is visible
-		# pasul pentru goLineUp/goLineDown
+		# step for goLineUp/goLineDown.
 		self.lineHeight = lineheight
 		lines = (int)(s.height() // lineheight)
 		self.pageHeight = (int)(lines * lineheight)
@@ -69,15 +69,15 @@ class ScrollLabel(HTMLComponent, GUIComponent):
 		return ret
 
 	def setText(self, text, showBottom=False):
-		# showBottom (numele din alte imagini, WarderPiconHub): textul asezat ramane derulat la capat, pe ultima pagina, ca un
-		# jurnal care creste; fara el, de la inceput, ca pana acum
+		# showBottom (name from other images, WarderPiconHub): laid-out text remains scrolled at the end, on the last page, like
+		# a growing log; without it, from the beginning, as before.
 		if text is None:
 			text = ""
 		elif isinstance(text, str):
-			# Filtram caracterele surogate (U+D800 pana la U+DFFF) pentru compatibilitate garantata cu SWIG std::string
-			# OPT1 (0.8.0): fara bucla Python pe fiecare caracter (jurnalele receptoarelor: firul interfetei tinut pana la 45 s
-			# la consolele care rescriu tot textul la fiecare bucata, 19 receptoare). encode() in C spune daca sunt surogate;
-			# numai atunci o expresie le scoate. Acelasi text la iesire.
+			# Filter surrogate characters (U+D800 to U+DFFF) for guaranteed compatibility with SWIG std::string
+			# OPT1 (0.8.0): without Python loop on each character (receiver logs: UI thread held up to 45 s on consoles
+			# that rewrite all text at each chunk, 19 receivers). encode() in C says if there are surrogates; only
+			# then an expression removes them. Same text at output.
 			try:
 				text.encode("utf-8")
 			except UnicodeEncodeError:
@@ -88,11 +88,11 @@ class ScrollLabel(HTMLComponent, GUIComponent):
 			text = str(text)
 
 		import time
-		# RCZ1412A (14.12.2026, rapoartele receptoarelor 0.8.0: firul interfetei ocupat 7-14 s in ScrollLabel.setText <-
-		# consola pluginului ElieSatPanel PanelConsole.dataAvail, 14 receptoare): consolele care pun la fiecare bucata TOT
-		# textul (setText(getText() + bucata)) reasezau tot jurnalul de fiecare data. Ca la appendText: cand textul doar
-		# creste si s-a asezat acum mai putin de 150 ms, textul e pastrat pe loc (getText il da), iar asezarea se face o
-		# data, la capatul celor 150 ms. Pozitia ramane cea pe care o dadea setText (sus, sau jos cu showBottom/lastPage).
+		# RCZ1412A (14.12.2026, receiver reports 0.8.0: UI thread occupied 7-14 s in ScrollLabel.setText <- ElieSatPanel
+		# PanelConsole.dataAvail plugin console, 14 receivers): consoles that put ALL text at each chunk (setText(getText()
+		# + chunk)) re-laid out the entire log every time. Like appendText: when text only grows and was laid
+		# out less than 150 ms ago, text is kept in place (getText gives it), and layout is done once, at the
+		# end of the 150 ms. Position remains the one given by setText (top, or bottom with showBottom/lastPage).
 		vechi = getattr(self, "message", None)
 		if (self.long_text is not None and isinstance(vechi, str) and len(vechi) >= PRAG_AMANARE
 				and not getattr(self, "_asezareFortata", False) and len(text) > len(vechi) and text.startswith(vechi)
@@ -116,16 +116,16 @@ class ScrollLabel(HTMLComponent, GUIComponent):
 				self.long_text.setText(self.message.encode("utf-8", "replace").decode("latin1"))
 			except Exception:
 				pass
-		# HDSatelit (blocaj real gasit si reprodus in emulator, "main thread is non-idle! display
-		# spinner!", la LogManagerViewLog): daca applySkin() nu a asezat inca widget-ul (skinAttributes
-		# None, de exemplu la primul apel al lui setText() dintr-un ecran nou, inainte ca skin-ul sa fi fost
-		# rezolvat), pageHeight poate iesi 0 SAU NEGATIV. Codul vechi verifica doar "if self.pageHeight"
-		# (adevarat pentru orice valoare nenula, inclusiv negativa) si intra in bucla de paginare de mai jos
-		# -- cu pageHeight negativ, "total" SCADE la fiecare pas in loc sa creasca, deci "while total <
-		# text_height" nu se opreste niciodata cand text_height e pozitiv: bucla infinita, thread-ul
-		# principal ramane blocat la nesfarsit. Garda de mai jos cere explicit pageHeight POZITIV inainte de
-		# a intra in bucla; textul tot s-a asezat mai sus, doar paginarea/scrollbar-ul raman nedisponibile
-		# pana la un applySkin ulterior cu geometrie valida.
+		# HDSatelit (real deadlock found and reproduced in emulator, "main thread is non-idle!
+		# display spinner!", at LogManagerViewLog): if applySkin() has not yet positioned the widget
+		# (skinAttributes None, e.g., at the first call of setText() from a new screen, before the skin has
+		# been resolved), pageHeight can result in 0 OR NEGATIVE. The old code only checked "if self.pageHeight"
+		# (true for any non-zero value, including negative) and entered the pagination loop below -- with a
+		# negative pageHeight, "total" DECREASES at each step instead of increasing, so "while total
+		# < text_height" never stops when text_height is positive: infinite loop, main thread remains
+		# blocked indefinitely. The guard below explicitly requires a POSITIVE pageHeight before entering
+		# the loop; the text is still laid out above, only pagination/scrollbar remain unavailable
+		# until a subsequent applySkin with valid geometry.
 		if not (self.pageHeight and self.pageHeight > 0):
 			if self.scrollbar is not None:
 				self.scrollbar.hide()
@@ -134,10 +134,10 @@ class ScrollLabel(HTMLComponent, GUIComponent):
 			notifyChanged(self)
 			return
 		text_height=self.long_text.calculateSize().height()
-		# HDSatelit: eticheta lunga are cel putin max(pageHeight*64, 32768) puncte
-		# (applySkin); un text mai inalt (un jurnal de mii de randuri) se numara pe pagini dupa toata inaltimea lui, dar se
-		# desena numai pana la capatul etichetei, deci ultimele pagini ieseau goale. Eticheta creste cat textul; asezarea
-		# textului (lib/gdi/font.cpp) nu se opreste oricum la inaltimea etichetei, iar desenul ramane taiat la ce se vede.
+		# HDSatelit: long label has at least max(pageHeight*64, 32768) points
+		# (applySkin); taller text (a log of thousands of lines) is counted in pages based on its full height, but was only
+		# drawn up to the end of the label, so the last pages appeared empty. The label grows with the text; text layout
+		# (lib/gdi/font.cpp) does not stop at the label height anyway, and the drawing remains clipped to what is visible.
 		marime = self.long_text.size()
 		if text_height + self.pageHeight > marime.height():
 			self.long_text.resize(eSize(marime.width(), text_height + self.pageHeight))
@@ -146,7 +146,7 @@ class ScrollLabel(HTMLComponent, GUIComponent):
 		if pages > 1:
 			self.total = total
 			self.pages = pages
-			# getattr: o extensie care mosteneste ScrollLabel fara ScrollLabel.__init__ nu are atributul
+			# getattr: an extension inheriting ScrollLabel without ScrollLabel.__init__ lacks the attribute
 			if getattr(self, "scrollbarMode", "showOnDemand") == "showNever":
 				self.scrollbar.hide()
 			else:
@@ -166,8 +166,8 @@ class ScrollLabel(HTMLComponent, GUIComponent):
 		notifyChanged(self)
 
 	def appendText(self, text, showBottom=True):
-		# showBottom ca in alte imagini: textul adaugat (un jurnal care creste) se vede, deci implicit derulat la capat.
-		# setText primeste numai textul: un ScrollLabel mostenit cu setText(self, text) merge la fel.
+		# showBottom as in other images: added text (a growing log) is visible, so implicitly scrolled to the end. setText
+		# receives only the text: an inherited ScrollLabel with setText(self, text) works the same.
 		old_text = self.getText() or ""
 		if isinstance(text, bytes):
 			text = text.decode("utf-8", "replace")
@@ -176,8 +176,8 @@ class ScrollLabel(HTMLComponent, GUIComponent):
 		if isinstance(old_text, bytes):
 			old_text = old_text.decode("utf-8", "replace")
 		import time
-		# Consolele adauga multe bucati intr-o singura trezire. Textul ramane complet in memorie;
-		# numai geometria se reface o data la 150 ms. setText explicit ramane imediat.
+		# Consoles add many chunks in a single wake-up. Text remains fully in memory; only geometry
+		# is recalculated once every 150 ms. Explicit setText remains immediate.
 		if self.long_text is not None and time.monotonic() - getattr(self, "_ultimTextLa", -1.0) < 0.15:
 			self.message = old_text + text
 			if self._amanaText(showBottom):
@@ -286,17 +286,17 @@ class ScrollLabel(HTMLComponent, GUIComponent):
 	def lastPage(self):
 		# HDSatelit: pages is None when the text fits on one page. Python 2 took 1 < None as false;
 		# Python 3 raises TypeError, and in Screens.Console (runFinished, called from C++) that ended in bsodFatal.
-		# RCZ1412A: cat textul asteapta asezarea (consola care tot adauga), sfarsitul se tine minte, ca la goBottom, fara a
-		# reaseza tot textul la fiecare bucata; asezarea de la capatul celor 150 ms il duce jos.
+		# RCZ1412A: as long as text awaits layout (console keeps adding), the end is remembered, like in goBottom, without
+		# re-laying out all text for every chunk; layout at the end of the 150 ms brings it down.
 		if getattr(self, "_textAmanat", False):
 			self._textJos = True
 			return
 		self.goBottom()
 
-	# numele din pluginurile scrise pentru alte imagini (managerul de fisiere FileCommander le leaga de sageti): un rand, o
-	# pagina, inceputul, sfarsitul; isNavigationNeeded = textul are mai mult de o pagina (inainte de asezare: nu)
+	# names from plugins written for other images (FileCommander links them to arrows): one row, one
+	# page, start, end; isNavigationNeeded = text has more than one page (before layout: no)
 	def _mutaLa(self, y):
-		"""textul derulat cu y puncte, intre inceput si ultima pagina"""
+		"""text scrolled by y points, between start and last page"""
 		if self.total is None or self.long_text is None:
 			return
 		y = max(0, min(y, self.total - self.pageHeight))

@@ -34,7 +34,8 @@ LIC_FILES_CHKSUM = "file://LICENSE;md5=b4a4deb94acc9916ca04ba6c5e4d0700"
 # PR ".hds5" (0.8.0, 26.11.2026, FEC1): 5.0W 12564 V cu FEC 2/3 in loc de 3/4 (FEC-UL DE PE 5.0W, mai jos).
 # PR .hds10: keep current 13E carriers; legacy NIT values must not replace the source list.
 require tuxbox-common-satbase.inc
-PR:append = ".hds10+sb${HDS_SATBASE_VERSIUNE}"
+# PR .hds11 (RCA2212A A3): an update cut by a power loss can be finished; before, the preinst refused it for ever.
+PR:append = ".hds11+sb${HDS_SATBASE_VERSIUNE}"
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 SRC_URI += "file://hds-13e.py file://hds-satbase.py file://satellites-satbase.xml"
 
@@ -153,14 +154,24 @@ do_install:append() {
 
 # opkg removes obsolete unmodified conffiles. Preserve the actual active file
 # before that step; never replace a file the user changed during installation.
+# A backup without the mark of the postinst is an update that was cut (power loss: the postinst runs only at the end of the transaction).
+# In between the interface found no list and put the one of the image (HdsSatelitiImagine.pregateste_lista, the exact file): then the
+# list of the person comes back from the backup. Any other list is the one used and changed since: it becomes the backup.
 pkg_preinst:${PN} () {
     [ -z "$D" ] || exit 0
     f=/etc/tuxbox/satellites.xml
     b=/etc/tuxbox/satellites.xml.hds-before-satbase
     [ ! -f "$f.hds-migrated" ] || exit 0
     if [ -f "$f" ]; then
-        if [ -e "$b" ]; then
-            cmp -s "$f" "$b" || { echo "SatBase: previous migration backup differs; keep both files" >&2; exit 1; }
+        if [ -s "$b" ]; then
+            if cmp -s "$f" "$b"; then
+                :
+            elif cmp -s "$f" /usr/share/hdsatelit/satellites-imagine.xml || cmp -s "$f" /usr/share/tuxbox/satbase.xml; then
+                cp -p "$b" "$f.tmp" && mv "$f.tmp" "$f" || rm -f "$f.tmp"
+            else
+                cp -p "$b" "$b.vechi" || true
+                cp -pL "$f" "$b.tmp" && mv "$b.tmp" "$b" || rm -f "$b.tmp"
+            fi
         else
             cp -pL "$f" "$b.tmp" && mv "$b.tmp" "$b" || exit 1
         fi

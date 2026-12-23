@@ -2,39 +2,39 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsurmamotor.h: urma comenzilor trimise motorului antenei (DiSEqC 1.2, adresa de pozitioner 0x30..0x32), pastrata pe
- * disc. enigma2 scrie numai pe consola, iar dupa o repornire nu ramane nimic: cand antena ajunge in alta pozitie trebuie
- * sa se poata afla cine a trimis comanda, cand, pe ce acordare si unde credea nucleul ca e antena.
+ * hdsurmamotor.h: track of commands sent to antenna motor (DiSEqC 1.2, positioner address 0x30..0x32), kept on disk. enigma2
+ * writes only to console, and after a reboot nothing remains: when antenna moves to another position it must be possible to
+ * find out who sent the command, when, on what tuning and where the core believed the antenna was.
  *
- * CE SE SCRIE (un rand JSON pe eveniment, in /home/root/logs/hds-motor.log, rotit in hds-motor.log.1 la 128 KB):
- *   - "comanda": fiecare mesaj de motor dat driverului (eDVBFrontend::sendDiseqc), din secventa unei acordari (cale
- *     "acordare") sau trimis direct din Python (cale "directa"), cu octetii, numele comenzii, unghiul sau pozitia,
- *     raspunsul driverului, cine a cerut-o, transponderul, pozitia crezuta inainte; referinta canalului numai in
- *     randurile unui esec (comanda refuzata, readucerea, mersul intrerupt, proba fara semnal: esec() in .cpp);
- *   - "goto_omis": o acordare pe satelitul pe care nucleul crede ca e deja antena (sec.cpp nu trimite nimic motorului);
- *     la reacordarea dupa pierderea semnalului cel mult un rand la 30 s pe tuner, altfel cel mult unul la 10 minute
- *     (cele sarite se numara in randul urmator);
- *   - "pozitie_crezuta": pozitia tinuta de nucleu schimbata din Python (puneri la pornire, uitari dupa miscari manuale);
- *   - "readucere": readucerea antenei dupa pierderea semnalului (Components/HdsMotorPozitie.py): pornirea, semnalul
- *     revenit (dupa cat timp, cat a mers motorul), fara semnal (si cand e urmatoarea incercare), incheierea, refuzul.
- *   - "tensiune_rotire": motorul rotit pe 18 V spre o tinta pe 13 V (lib/dvb/hdsrotire.h): capatul tinerii ("gata",
- *     urmeaza tensiunea tintei) sau mersul oprit in timpul ei ("intrerupta"), cu cat a tinut si cat era estimat;
- *     randul comenzii de motor are si el tensiunea de rotire, a tintei, tinerea estimata, drumul, plecarea si, la
- *     plecarea necunoscuta, ce a fost cu proba de semnal ("proba": fara_semnal, geaman, fara_lista).
- *   - "proba_semnal": proba de semnal pe tinta cu antena pe loc, inaintea comenzii de motor (lib/dvb/hdsrotire.h):
- *     "prinsa" (nicio comanda de motor nu mai pleaca, antena era deja acolo) sau "fara_semnal" (urmeaza comanda), cu
- *     fereastra probei si cat a durat.
+ * WHAT IS WRITTEN (one JSON row per event, in /home/root/logs/hds-motor.log, rotated to hds-motor.log.1 at 128 KB):
+ *   - "command": every motor message given to driver (eDVBFrontend::sendDiseqc), from a tuning sequence (path
+ *     "tuning") or sent directly from Python (path "direct"), with bytes, command name, angle or position, driver
+ *     response, who requested it, transponder, believed position before; channel reference only in failure
+ *     rows (refused command, repositioning, interrupted movement, trial without signal: esec() in .cpp);
+ *   - "goto_omis": a tuning on the satellite that the kernel thinks the antenna is already on (sec.cpp does not send anything to
+ *     the motor); when retuning after signal loss at most one row per 30 s on the tuner, otherwise at most one per 10 minutes
+ *     (skipped ones are counted in the next row);
+ *   - "pozitie_crezuta": position held by the kernel changed from Python (settings at startup, forgetting after manual movements);
+ *   - "repositioning": antenna repositioning after signal loss (Components/HdsMotorPozitie.py): start, signal
+ *     returned (after how long, how long motor ran), without signal (and when next attempt is), end, refusal.
+ *   - "tensiune_rotire": motor rotated to 18 V towards a target at 13 V (lib/dvb/hdsrotire.h): end of holding ("ready",
+ *     target voltage follows) or motion stopped during it ("interrupted"), with duration and estimated time; the
+ *     motor command line also includes rotation voltage, target, estimated hold, path, departure, and, for unknown
+ *     departure, what happened with the signal probe ("probe": fara_semnal, twin, fara_lista).
+ *   - "proba_semnal": signal probe on target with antenna in place, before motor command (lib/dvb/hdsrotire.h):
+ *     "caught" (no further motor command sent, antenna was already there) or "fara_semnal" (command follows),
+ *     with probe window and duration.
  *
- * CINE A CERUT-O: motivul pus din C++ pe durata unei acordari (clasa Motiv: televizorul, o inregistrare, reacordarea,
- * scanarea), cererea anuntata din Python (anuntaCerere, de exemplu pagina web a motorului) si, cand firul are interpretorul,
- * lantul de apeluri Python de atunci (fisier:linie functie, cel mult 5 niveluri).
+ * WHO REQUESTED IT: reason set from C++ for the duration of a tuning (Reason class: television, a recording, retuning,
+ * scanning), request announced from Python (anuntaCerere, for example motor web page), and, when thread has the
+ * interpreter, python call stack from then (file:line function, at most 5 levels).
  *
- * FIRUL PRINCIPAL NU ASTEAPTA: randul se scrie intr-o teava neblocanta (un rand pierdut se numara si se spune in randul
- * urmator), iar un fir separat il muta in fisier, il trece pe disc (fdatasync, ca sa ramana si dupa o repornire facuta de
- * paznic) si roteste fisierul. Dosarul se poate schimba cu HDS_URMA_MOTOR_DIR (emulatorul, probele de pe PC).
+ * MAIN THREAD DOES NOT WAIT: row is written into a non-blocking pipe (a lost row is counted and told in the next
+ * row), and a separate thread moves it to file, commits it to disk (fdatasync, so it survives a reboot made by
+ * watchdog) and rotates the file. folder can be changed with HDS_URMA_MOTOR_DIR (emulator, PC tests).
  *
- * Scris de la zero pentru imaginea HD Satelit. Valorile comenzilor: specificatia DiSEqC 1.2 (Eutelsat), aceleasi ca in
- * lib/dvb/sec.cpp si Components/DishMath.py.
+ * Written from scratch for HD Satelit image. Command values: DiSEqC 1.2 specification (Eutelsat), same as in
+ * lib/dvb/sec.cpp and Components/DishMath.py.
  */
 #ifndef __lib_dvb_hdsurmamotor_h
 #define __lib_dvb_hdsurmamotor_h
@@ -47,32 +47,32 @@ namespace hdsurma
 
 enum { ROTIRE_OCTETI = 128 * 1024 };
 
-/* ce se stie despre o acordare: cine a cerut-o, spre ce, si ce a hotarat sec.cpp pentru motor */
+/* what is known about a tuning: who requested it, towards what, and what sec.cpp decided for the motor */
 struct Acordare
 {
-	char motiv[96];   /* "televizor", "inregistrare", "reacordare dupa pierderea semnalului", "scanare", "acordare" */
-	char canal[72];   /* referinta serviciului, daca se stie */
-	char cerere[96];  /* cererea anuntata din Python (anuntaCerere), daca era valabila */
-	char python[256]; /* lantul de apeluri Python, daca acordarea a venit din Python */
+	char motiv[96];   /* "television", "recording", "retuning after signal loss", "scanning", "tuning" */
+	char canal[72];   /* service reference, if known */
+	char cerere[96];  /* request announced from Python (anuntaCerere), if valid */
+	char python[256]; /* python call stack, if tuning came from Python */
 	char tp[48];      /* "11464 H 22000" */
-	int orbital;      /* satelitul acordarii, zecimi de grad (3600 - x pentru vest), -1 necunoscut */
-	int rotor_de_la;  /* pozitia crezuta de nucleu inainte (ROTOR_POS), -1 necunoscuta */
-	int rotor_cmd;    /* comanda de motor calculata de sec.cpp pentru aceasta acordare, -1 niciuna */
-	int rotor_cmd_vechi; /* ultima comanda tinuta de nucleu cand s-a hotarat (ROTOR_CMD), -1 necunoscuta */
-	double mono_s;    /* ceasul monoton la acordare */
-	/* lib/dvb/hdsrotire.h: cu ce tensiune pleaca motorul pe ramura fara masurarea curentului;
-	   intra numai in randul comenzii de motor (6E, 6B) a acordarii */
-	int rotire_tensiune;      /* 18 sau 13; 0 = nehotarat aici (ramura cu masurare, Unicable, fara motor) */
-	int rotire_tinta;         /* tensiunea transponderului tinta: 18 sau 13 */
-	int rotire_plan_ms;       /* cat se tine 18 V dupa comanda (tinta pe 13 V), 0 = deloc */
-	int rotire_grade_zecimi;  /* drumul estimat (la plecare necunoscuta: cel mai lung posibil), zecimi de grad */
-	int rotire_plecare;       /* 0 stiuta, 1 zona (o mutare intrerupta), 2 necunoscuta */
+	int orbital;      /* tuning satellite, tenths of a degree (3600 - x for west), -1 unknown */
+	int rotor_de_la;  /* position believed by core before (ROTOR_POS), -1 unknown */
+	int rotor_cmd;    /* motor command calculated by sec.cpp for this tuning, -1 none */
+	int rotor_cmd_vechi; /* last command held by core when decided (ROTOR_CMD), -1 unknown */
+	double mono_s;    /* monotonic clock at tuning */
+	/* lib/dvb/hdsrotire.h: with what voltage motor departs on branch without current measurement;
+	   enters only in motor command row (6E, 6B) of tuning */
+	int rotire_tensiune;      /* 18 or 13; 0 = undecided here (branch with measurement, Unicable, without motor) */
+	int rotire_tinta;         /* target transponder voltage: 18 or 13 */
+	int rotire_plan_ms;       /* how long 18 V is held after command (target on 13 V), 0 = none */
+	int rotire_grade_zecimi;  /* estimated path (at unknown departure: longest possible), tenths of a degree */
+	int rotire_plecare;       /* 0 known, 1 zone (an interrupted move), 2 unknown */
 	int rotire_proba;         /* hdsrotire::PROBA_NECERUTA, _FACUTA, _GEAMAN, _FARA_LISTA */
 	void goleste();
 };
 
-/* Motivul acordarilor pornite cat traieste obiectul (pe firul curent). Un camp 0 lasa motivul de deasupra (de exemplu
-   pmt.cpp pune numai canalul, sub motivul pus de serviciu). */
+/* Reason for tunings started while object lives (on current thread). A field 0 leaves the reason above (for example pmt.cpp
+   sets only the channel, under the reason set by service). */
 class Motiv
 {
 public:
@@ -85,81 +85,81 @@ private:
 	Motiv &operator=(const Motiv &);
 };
 
-/* cererea anuntata din Python (pagina web a motorului, ecranele): un text scurt, valabil ttl_ms */
+/* request announced from Python (motor web page, screens): a short text, valid ttl_ms */
 void anuntaCerere(const char *text, int ttl_ms);
 
-/* completeaza motivul, canalul, cererea anuntata si lantul Python; motiv_implicit cand nu e pus niciun Motiv */
+/* complete reason, channel, announced request and Python thread; motiv_implicit when no Reason is set */
 void completeazaCine(Acordare &a, const char *motiv_implicit);
 
-/* textul transponderului: frecventa in MHz, polarizarea, rata de simboluri */
+/* transponder text: frequency in MHz, polarization, symbol rate */
 void textTp(char *buf, size_t n, unsigned int frecventa_khz, int polarizare, unsigned int sr);
 
-/* 1 daca octetii sunt o comanda pentru un pozitioner DiSEqC (cadru E0..E3, adresa 0x30..0x32, comanda 0x60..0x6F) */
+/* 1 if bytes are a command for a DiSEqC positioner (frame E0..E3, address 0x30..0x32, command 0x60..0x6F) */
 int esteMotor(const unsigned char *d, int len);
-/* numele comenzii, pentru oameni si pentru pagina web */
+/* command name, for humans and for web page */
 const char *numeComanda(const unsigned char *d, int len);
-/* unghiul comenzii 6E in zecimi de grad (est pozitiv, vest negativ); 0 si *ok = 0 daca nu e 6E */
+/* angle of 6E command in tenths of a degree (east positive, west negative); 0 and *ok = 0 if not 6E */
 int unghiZecimi(const unsigned char *d, int len, int *ok);
 
-/* tot ce intra intr-un rand */
+/* everything that goes into a row */
 struct Eveniment
 {
-	const char *tip;              /* "comanda", "goto_omis", "pozitie_crezuta" */
+	const char *tip;              /* "command", "goto_omis", "pozitie_crezuta" */
 	int slot;
-	const unsigned char *octeti;  /* "comanda" */
+	const unsigned char *octeti;  /* "command" */
 	int lungime;
-	int rezultat;                 /* raspunsul driverului (0 = primita, altfel -errno) */
-	int ret_driver;               /* ce a intors ioctl-ul cand a reusit, daca nu e 0 (SF8008: 1); 0 = nu se scrie */
-	const char *cale;             /* "acordare" sau "directa" */
-	const Acordare *acordare;     /* acordarea (sau, la cale directa, ultima acordare a tunerului si cine a cerut acum) */
-	long crezuta;                 /* pozitia crezuta de nucleu cand s-a hotarat, zecimi de grad, -1 necunoscuta */
-	long crezuta_cmd;             /* ultima comanda de motor tinuta de nucleu, -1 */
-	int spre;                     /* "pozitie_crezuta": pozitia noua, -1 = uitata */
+	int rezultat;                 /* driver response (0 = received, otherwise -errno) */
+	int ret_driver;               /* what ioctl returned when successful, if not 0 (SF8008: 1); 0 = not written */
+	const char *cale;             /* "tuning" or "direct" */
+	const Acordare *acordare;     /* tuning (or, on direct path, tuner's last tuning and who requested now) */
+	long crezuta;                 /* position believed by core when decided, tenths of a degree, -1 unknown */
+	long crezuta_cmd;             /* last motor command held by core, -1 */
+	int spre;                     /* "pozitie_crezuta": new position, -1 = forgotten */
 	int spre_cmd;
-	unsigned long omise;          /* "goto_omis": cate randuri de acelasi fel s-au sarit de la ultimul */
-	const char *faza;             /* "readucere": pornita, semnal_revenit, fara_semnal, incheiata, refuzata */
-	int incercare;                /* "readucere": a cata incercare din sirul de acum (1, 2, ...) */
-	long fara_semnal_ms;          /* "readucere": de cat timp e fara semnal, -1 nu se stie */
-	long dupa_ms;                 /* "readucere": de la pornirea incercarii, -1 nu se stie */
-	long mers_ms;                 /* "readucere": cat a mers motorul pana la oprire (semnal sau timpul maxim), -1 */
-	long urmatoarea_s;            /* "readucere": peste cat incepe urmatoarea incercare, -1 niciuna */
-	long cod;                     /* "readucere": raspunsul nucleului la refuz (hdsReaduceAntena), 0 altfel */
-	int tensiune;                 /* "tensiune_rotire": tensiunea tinuta (18) */
-	long plan_ms;                 /* "tensiune_rotire": tinerea estimata */
-	long tinut_ms;                /* "tensiune_rotire": cat a tinut de la pornirea motorului, -1 nu se stie */
+	unsigned long omise;          /* "goto_omis": how many rows of the same type were skipped since the last one */
+	const char *faza;             /* "restore": started, semnal_revenit, fara_semnal, finished, refused */
+	int incercare;                /* "repositioning": which attempt in the current series (1, 2, ...) */
+	long fara_semnal_ms;          /* "repositioning": for how long without signal, -1 unknown */
+	long dupa_ms;                 /* "repositioning": since attempt start, -1 unknown */
+	long mers_ms;                 /* "repositioning": how long motor ran until stop (signal or max time), -1 */
+	long urmatoarea_s;            /* "retry": after how long the next attempt starts, -1 none */
+	long cod;                     /* "repositioning": core response to refusal (hdsReaduceAntena), 0 otherwise */
+	int tensiune;                 /* "tensiune_rotire": voltage held (18) */
+	long plan_ms;                 /* "tensiune_rotire": estimated hold */
+	long tinut_ms;                /* "tensiune_rotire": duration since motor start, -1 unknown */
 	Eveniment();
 };
 
-/* randul JSON (fara capat de linie); intoarce lungimea, 0 daca nu incape */
+/* JSON row (without line terminator); returns length, 0 if it does not fit */
 size_t formeaza(char *buf, size_t n, const Eveniment &e, const struct timespec &real, const struct timespec &mono,
 	const char *pornire, unsigned long pierdute);
 
-/* scrie evenimentul in urma (si pe consola); nu asteapta niciodata */
+/* writes event to log (and to console); never waits */
 void noteaza(const Eveniment &e);
 
-/* cele trei evenimente, chemate din frontend.cpp si sec.cpp */
+/* the three events, called from frontend.cpp and sec.cpp */
 void comandaTrimisa(int slot, const unsigned char *d, int len, int rezultat, const char *cale, const Acordare &a,
 	long crezuta, long crezuta_cmd, int ret_driver = 0);
 
-/* raspunsul unui ioctl dupa conventia Linux: numai o valoare negativa e eroare (atunci -errno); un driver care
-   intoarce un numar pozitiv la reusita (hi-dvb.ko pe SF8008: 1) a reusit, iar errno ramas de la alt apel nu conteaza */
+/* ioctl response according to Linux convention: only a negative value is an error (then -errno); a driver returning
+   a positive value on success (hi-dvb.ko on SF8008: 1) succeeded, and errno left from another call does not matter */
 inline int rezultatIoctl(int ret, int err) { return ret < 0 ? -err : 0; }
 void gotoOmis(int slot, const Acordare &a, long ultima_cmd);
 void pozitieCrezuta(int slot, long de_la, long de_la_cmd, int spre, int spre_cmd);
-/* un rand "readucere" (chemat din sec.cpp, hdsMotorReaducere) */
+/* a "repositioning" row (called from sec.cpp, hdsMotorReaducere) */
 void readucere(int slot, const char *faza, int incercare, int orbital, long crezuta, long fara_semnal_ms,
 	long dupa_ms, long mers_ms, long urmatoarea_s, long cod);
-/* un rand "tensiune_rotire" (sec.cpp: hdsRotireGata si setRotorMoving); acordarea 0 = cine a oprit
-   mersul (motivul de acum) */
+/* a "tensiune_rotire" row (sec.cpp: hdsRotireGata and setRotorMoving); 0 tuning = who stopped the
+   motion (current reason) */
 void tensiuneRotire(int slot, const char *faza, long plan_ms, long tinut_ms, int orbital, long crezuta,
 	const Acordare *acordare);
-/* un rand "proba_semnal" (sec.cpp: hdsProbaSemnal): faza "prinsa" sau "fara_semnal", fereastra probei si cat a durat
-   (ms, -1 = nu se stie) */
+/* a "proba_semnal" row (sec.cpp: hdsProbaSemnal): "caught" phase or "fara_semnal", probe window and duration
+   (ms, -1 = unknown) */
 void probaSemnal(int slot, const char *faza, long fereastra_ms, long durata_ms, int orbital, long crezuta,
 	const Acordare *acordare);
 
-/* pentru probe: dosarul urmei, asteptarea pana cand firul a scris tot ce era in teava (cel mult ms) si pauzele dintre
-   doua randuri "goto_omis" pe acelasi tuner (implicit 30 s la reacordare, 600 s la celelalte) */
+/* for probes: trace folder, wait until thread has written everything in the pipe (at most ms) and pauses between
+   two "goto_omis" rows on the same tuner (default 30 s for retuning, 600 s for others) */
 const char *dosar();
 int asteaptaScrierea(int ms);
 void pauzeOmis(int reacordare_s, int altele_s);

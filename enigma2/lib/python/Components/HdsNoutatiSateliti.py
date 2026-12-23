@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Noutatile SatBase filtrate dupa antenele configurate, fara schimbarea listei de canale."""
+"""SatBase news filtered by configured antennas, without changing the channel list."""
 from urllib.parse import urlencode
 
 def N_(text): return text
@@ -30,14 +30,14 @@ def pozitii(manager=None):
     if manager is None:
         from Components.NimManager import nimmanager
         manager = nimmanager
-    # Citire pe firul interfetei. Nu se ia intreaga lista satellites.xml.
+    # Read on the UI thread. The entire satellites.xml list is not taken.
     return sorted(set(slug(p) for p in manager.getConfiguredSats()))
 
 def stare(element=None, manager=None):
     element = initConfig() if element is None else element
     numai = bool(element.value)
     alese = pozitii(manager) if numai else []
-    # Lista goala filtrata nu inseamna toti satelitii. Serverul trateaza explicit niciunul.
+    # Filtered empty list does not mean all satellites. The server explicitly treats none.
     query = {"tv": "1", "zile": "30"}
     if numai:
         query["pozitii"] = ",".join(alese) if alese else "niciunul"

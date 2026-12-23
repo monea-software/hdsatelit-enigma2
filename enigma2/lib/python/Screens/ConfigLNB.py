@@ -2,17 +2,17 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# ConfigLNB.py - ecranul „Configurare LNB” (meniul „Orientarea și setarea antenei”, a doua intrare).
+# ConfigLNB.py - "LNB Configuration" screen ("Antenna orientation and settings" menu, second entry).
 #
-# Un ecran mai simplu pentru ACELEASI date ca „Setări tuner”: citeste si scrie config.Nims[n] (tipul LNB-ului si
-# oscilatoarele, tensiunea, tonul de 22 kHz, tensiunea marita, portul DiSEqC, comenzile DiSEqC la 13 V) si le
-# aplica nucleului ca „Setări tuner” (nimmanager.sec.update()). Nu mai exista niciun fisier separat: ecranul de
-# dinainte scria /etc/enigma2/hdsconfig_lnb.conf, pe care nu il citea nimic, deci nu schimba nimic pe receptor.
+# A simpler screen for the SAME data as "Tuner settings": reads and writes config.Nims[n] (LNB type and
+# oscillators, voltage, 22 kHz tone, increased voltage, DiSEqC port, DiSEqC commands at 13 V) and applies them
+# to the kernel as "Tuner settings" (nimmanager.sec.update()). There is no separate file anymore: the previous
+# screen wrote /etc/enigma2/hdsconfig_lnb.conf, which nothing read, so it changed nothing on the receiver.
 #
-# Inainte de orice scriere se vede tot ce se schimba (HdsLnbPrevizualizare); dupa aplicare se verifica semnalul pe
-# programul care ruleaza, iar setarea ramane numai daca omul raspunde „Da”. „Nu”, EXIT sau 60 de secunde fara
-# raspuns = intoarcere la ce era. Logica e in Components/HdsLnb.py (citire, plan) si Components/HdsLnbAplicare.py
-# (aplicare, proba, intoarcere), aceleasi si pentru pagina web.
+# Before any write, everything that changes is visible (HdsLnbPrevizualizare); after application, the signal is
+# verified on the running program, and the setting remains only if the user answers "Yes". "No", EXIT or 60
+# seconds without response = return to what it was. Logic is in Components/HdsLnb.py (read, plan) and Components/HdsLnbAplicare.py
+# (apply, test, return), the same for the web page.
 
 from Screens.Screen import Screen
 from Screens.MessageBox import MessageBox
@@ -30,7 +30,7 @@ FARA_TUNER = -1
 
 
 def _doarCitit(text):
-	"""rand care se vede, dar nu se schimba (o singura alegere)"""
+	"""row that is visible, but does not change (a single choice)."""
 	return ConfigSelection(choices=[("x", text)], default="x")
 
 
@@ -55,8 +55,8 @@ class ConfigLNB(Screen, ConfigListScreen):
 	def __init__(self, session):
 		self.skin = scaledSkin(self.SKIN)
 		Screen.__init__(self, session)
-		# Screen.__init__ pune skinName = numele clasei (Screen.py:21); skinul HDSatelit nu are „ConfigLNB”, dar are
-		# „NimSetup”, ecranul „Setări tuner”, cu aceleasi elemente (config, description, status, tastele)
+		# Screen.__init__ sets skinName = class name (Screen.py:21); HDSatelit skin does not have "ConfigLNB", but has
+		# "NimSetup", "Tuner settings" screen, with the same elements (config, description, status, keys).
 		self.skinName = ["ConfigLNB", "NimSetup"]
 		self.setTitle(_("Configurare LNB"))
 		self.lista = []
@@ -68,9 +68,9 @@ class ConfigLNB(Screen, ConfigListScreen):
 		self["key_green"] = Label("")
 		self["key_yellow"] = Label("")
 
-		# OkCancelActions si ColorActions, inaintea listei (-2), ca la „Setări tuner” (Satconfig.py:420-431):
-		# stanga, dreapta si cifrele raman ale listei; toate cele patru culori au o functie, deci nicio tasta nu
-		# ajunge in jurnal ca actiune necunoscuta
+		# OkCancelActions and ColorActions, before the list (-2), like in "Tuner settings" (Satconfig.py:420-431):
+		# left, right, and digits remain part of the list; all four colors have a function, so no key ends
+		# up in the log as an unknown action.
 		self["actions"] = ActionMap(["OkCancelActions", "ColorActions"], {
 			"ok": self._salveaza,
 			"cancel": self._iesire,
@@ -93,26 +93,28 @@ class ConfigLNB(Screen, ConfigListScreen):
 		self.onLayoutFinish.append(self._laInceput)
 
 	def _laInceput(self):
-		# textul marit (Marimea textului peste 100 %): randul listei (36 px) creste cu procentul, ca fontul (de la 125 %
-		# literele randului se taiau jos); la 100 % nimic
+		# enlarged text (Text size over 100 %): the list row (36 px) increases with the percentage, like the font (from 125 % the row
+		# letters were cut off at the bottom); at 100 % nothing.
 		try:
 			from Components import HdsMarireText as MT
 			MT.randuriMarite(self["config"])
 		except Exception as e:
 			print("[ConfigLNB] textul marit: %s" % e)
-		# cursorul porneste pe „Tipul LNB-ului”: acolo e singura alegere pe care o face cei mai multi. Pe un receptor cu
-		# doua sau mai multe tunere de satelit (Twin) porneste pe „Tuner”, ca omul sa vada intai ce tuner configureaza
+		# the cursor starts on "LNB type": that is the only choice most people make. On a receiver with two or more
+		# satellite tuners (Twin), it starts on "Tuner" so the user sees first which tuner they are configuring.
 		if len(getattr(self, "_tunere", None) or ()) > 1 and "tuner" in self._chei:
 			self["config"].setCurrentIndex(self._chei.index("tuner"))
 		elif "tip" in self._chei:
 			self["config"].setCurrentIndex(self._chei.index("tip"))
 		self._randSchimbat()
 
-	# ------------------------------------------------------------ modelul si ciorna
+	# ------------------------------------------------------------ the model and the draft.
 
 	def _incarca(self, slot):
 		self._slot = slot
 		self._el = {}
+		self._intrari = {}
+		self._pozitii11 = None
 		if slot == FARA_TUNER:
 			self._model = None
 			self._alegeri = None
@@ -152,7 +154,7 @@ class ConfigLNB(Screen, ConfigListScreen):
 		if el is not None:
 			return el
 		if camp == "tip":
-			# Ciclul vechi al tipurilor ramane; oscilatorul de banda C are randul lui vizibil.
+			# The old cycle of types remains; the C-band oscillator has its own visible row.
 			alegeri = [(t, _("Banda C") if t == HdsLnb.TIP_BANDA_C else HdsLnb.textTip(t))
 				for t in HdsLnb.TIPURI_DE_ALES if t not in (HdsLnb.TIP_BANDA_C_5750, HdsLnb.TIP_BANDA_C_BANDSTACKED, HdsLnb.TIP_BANDA_C_5150_5750)]
 			tip = HdsLnb.TIP_BANDA_C if lnb["tip"] in (HdsLnb.TIP_BANDA_C_5750, HdsLnb.TIP_BANDA_C_BANDSTACKED, HdsLnb.TIP_BANDA_C_5150_5750) else lnb["tip"]
@@ -185,7 +187,7 @@ class ConfigLNB(Screen, ConfigListScreen):
 		return el
 
 	def _citesteCiorna(self):
-		"""valorile randurilor in ciorna (numai cele create; celelalte au ramas ca in tuner)"""
+		"""row values in the draft (only those created; the others remained as in the tuner)."""
 		if not self._model:
 			return
 		for (lnb_id, camp), el in self._el.items():
@@ -198,6 +200,7 @@ class ConfigLNB(Screen, ConfigListScreen):
 				self._alegeri["lnb"][lnb_id]["tip"] = {"5150": HdsLnb.TIP_BANDA_C, "5750": HdsLnb.TIP_BANDA_C_5750,
 					"bandstacked": HdsLnb.TIP_BANDA_C_BANDSTACKED, "5150_5750": HdsLnb.TIP_BANDA_C_5150_5750}[el.value]
 		self._alegeri["diseqc13V"] = bool(self._el13V.value)
+		self._alegeri["intrari"] = {u: el.value for u, el in self._intrari.items() if el.value}
 
 	def _areSchimbari(self):
 		if not self._model or not self._model["editabil"]:
@@ -205,7 +208,7 @@ class ConfigLNB(Screen, ConfigListScreen):
 		self._citesteCiorna()
 		return HdsLnb.areSchimbari(self._model, self._alegeri)
 
-	# ------------------------------------------------------------ randurile
+	# ------------------------------------------------------------ rows
 
 	def _construieste(self):
 		lista = [getConfigListEntry(_("Tuner"), self._elTuner, "tuner")]
@@ -235,7 +238,7 @@ class ConfigLNB(Screen, ConfigListScreen):
 			else:
 				lista.append(getConfigListEntry(_("Tensiune"), _doarCitit(HdsLnb.textTensiune(lnb["tensiune"])), "fix"))
 				lista.append(getConfigListEntry(_("Ton 22 kHz"), _doarCitit(HdsLnb.textTon(lnb["ton"])), "fix"))
-			if lnb["editabil_port"] and not simplu:
+			if lnb["editabil_port"]:
 				lista.append(getConfigListEntry(_("Port DiSEqC"), self._element(lnb, "comanda"), "port"))
 			else:
 				lista.append(getConfigListEntry(_("Port DiSEqC"), _doarCitit(HdsLnb.textDiseqc(lnb)), "fix"))
@@ -253,9 +256,20 @@ class ConfigLNB(Screen, ConfigListScreen):
 				if cheie not in self._el:
 					self._el[cheie] = ConfigSelection(choices=pozitii, default=str(lnb["sateliti"][0]))
 				lista.append(getConfigListEntry(_("Satelit (antenă fixă)"), self._el[cheie], "satelit"))
+			ocupate = {a["comanda"] for a in self._alegeri["lnb"].values()}
+			if self._alegeri["intrari"] or ocupate.intersection(HdsLnb.INTRARI_11):
+				if self._pozitii11 is None:
+					self._pozitii11 = HdsLnb.satelitiIntrari(self._model, _nm())
+				if len(self._pozitii11) > 1:
+					for u in HdsLnb.INTRARI_11:
+						if u in ocupate and u not in self._alegeri["intrari"]:
+							continue
+						if u not in self._intrari:
+							self._intrari[u] = ConfigSelection(choices=self._pozitii11, default="")
+						lista.append(getConfigListEntry(HdsLnb.textPort(u), self._intrari[u], "intrare11"))
 		index = self["config"].getCurrentIndex() if self.lista else 0
-		# ConfigList cheama onSelectionChanged numai pentru randuri de doua elemente (ConfigList.py:62-71), deci
-		# cheia de ajutor a fiecarui rand sta alaturi, nu in rand
+		# ConfigList calls onSelectionChanged only for two-element rows (ConfigList.py:62-71), so the help
+		# key for each row stays next to it, not in the row.
 		self._chei = [r[2] for r in lista]
 		lista = [(r[0], r[1]) for r in lista]
 		self.lista = lista
@@ -267,8 +281,8 @@ class ConfigLNB(Screen, ConfigListScreen):
 	def _taste(self):
 		faza = HdsLnbAplicare.stare()["faza"]
 		if faza != HdsLnbAplicare.LIBER and self._aplicat_aici:
-			# in cele 3,5 s de dupa raspuns (REVENIRE) nu mai e nimic de intors: rosu inchide ecranul, iar programul
-			# porneste singur, pe ceasul modulului
+			# in the 3,5 s after the response (RETURN) there is nothing left to return to: red closes the screen, and the program
+			# starts by itself, on the module clock.
 			self["key_red"].setText(_("Închide") if faza == HdsLnbAplicare.REVENIRE else _("Revin la ce era"))
 			self["key_green"].setText("")
 			self["key_yellow"].setText("")
@@ -315,7 +329,9 @@ class ConfigLNB(Screen, ConfigListScreen):
 		if cheie == "tensiune_marita":
 			return _("Ridică puțin tensiunea spre LNB, pentru cabluri lungi. Cât anume, hotărăște placa tunerului.")
 		if cheie == "port":
-			return _("Portul comutatorului DiSEqC la care e legat acest LNB.")
+			return HdsLnb.ajutorPort()
+		if cheie == "intrare11":
+			return HdsLnb.ajutorIntrari()
 		if cheie == "diseqc13V":
 			return _("Trimite comenzile DiSEqC la 13 V. Unele comutatoare și motoare o cer.")
 		if cheie == "proba":
@@ -329,7 +345,7 @@ class ConfigLNB(Screen, ConfigListScreen):
 			return _("Alege tunerul cu stânga și dreapta.")
 		return ""
 
-	# ------------------------------------------------------------ tastele listei
+	# ------------------------------------------------------------ list keys
 
 	def _ocupat(self):
 		return self._aplicat_aici and HdsLnbAplicare.stare()["faza"] != HdsLnbAplicare.LIBER
@@ -371,7 +387,7 @@ class ConfigLNB(Screen, ConfigListScreen):
 		if self._model is not None and self._model["editabil"]:
 			self["status"].setText("")
 
-	# ------------------------------------------------------------ salvare, previzualizare, aplicare
+	# ------------------------------------------------------------ save, preview, apply
 
 	def _nimic(self):
 		pass
@@ -426,10 +442,10 @@ class ConfigLNB(Screen, ConfigListScreen):
 		self._aplicareSchimbata()
 
 	def _aplicareSchimbata(self):
-		"""ascultatorul modulului: proba, numaratoarea, pastrarea sau intoarcerea"""
+		"""module listener: test, countdown, keep, or return."""
 		st = HdsLnbAplicare.stare()
 		if not self._aplicat_aici:
-			# schimbare pornita din pagina web: tunerul arata aici poate fi altul decat cel de acum
+			# change started from the web page: the tuner shown here may be different from the current one.
 			if st["faza"] == HdsLnbAplicare.LIBER and not self._areSchimbari():
 				self._reciteste()
 			return
@@ -437,11 +453,11 @@ class ConfigLNB(Screen, ConfigListScreen):
 		if faza == HdsLnbAplicare.PROBA:
 			self["status"].setText(HdsLnbAplicare.APLICARE.textProba())
 		elif faza == HdsLnbAplicare.CONFIRMARE:
-			# caseta de mesaj a skinului are loc de trei randuri (skin.xml, HdsMessageBoxBase): sus rezultatul probei
-			# si intrebarea, iar numaratoarea sta chiar in alegerea „Nu”, ca sa se vada mereu
+			# the skin message box has room for three rows (skin.xml, HdsMessageBoxBase): at the top the test result and the
+			# question, and the countdown stays right on the "No" choice, so it is always visible.
 			if self._cutie is None:
-				# fara timeout-ul lui MessageBox: la expirare el apasa singur OK pe randul ales (MessageBox.py:103-110);
-				# ceasul de 60 s e al modulului, care revine singur si inchide intrebarea de aici
+				# without MessageBox's timeout: upon expiration, it presses OK by itself on the chosen row (MessageBox.py:103-110);
+				# the 60 s clock is the module's, which returns by itself and closes the question here.
 				self._da_primul = HdsLnbAplicare.APLICARE.raspunsImplicit()
 				text = "%s\n%s" % (HdsLnbAplicare.APLICARE.textProba(), _("Păstrezi noile setări?"))
 				self._cutie = self.session.openWithCallback(self._raspuns, HdsLnbIntrebare, text, MessageBox.TYPE_YESNO,
@@ -452,8 +468,8 @@ class ConfigLNB(Screen, ConfigListScreen):
 		else:
 			cutie = self._cutie
 			self._cutie = None
-			# se inchide numai daca e deasupra (Session.close cere asta, mytest.py:361); altfel raspunsul la ea
-			# nu mai face nimic, fiindca pastreaza/revino nu mai au ce sa faca
+			# it closes only if it is on top (Session.close requires this, mytest.py:361); otherwise, the response
+			# to it does nothing, because keep/return have nothing left to do.
 			if cutie is not None and self.session.current_dialog is cutie:
 				cutie.close(None)
 			if faza == HdsLnbAplicare.LIBER:
@@ -463,7 +479,7 @@ class ConfigLNB(Screen, ConfigListScreen):
 		self._taste()
 
 	def _alegeriIntrebare(self, secunde):
-		"""aceleasi valori ca MessageBox (0 = da, 1 = nu, MessageBox.py:40-44 si 115-117), cu textul spus pe larg"""
+		"""the same values as MessageBox (0 = yes, 1 = no, MessageBox.py:40-44 and 115-117), with the text stated in full."""
 		da = (_("Da, păstrez noile setări"), 0)
 		nu = (_("Nu, revin la ce era (%d s)") % max(0, secunde), 1)
 		return [da, nu] if self._da_primul else [nu, da]
@@ -474,8 +490,8 @@ class ConfigLNB(Screen, ConfigListScreen):
 		self._cutie = None
 		rezultat = HdsLnbAplicare.pastreaza() if raspuns else HdsLnbAplicare.revino("om")
 		if rezultat is None:
-			# intrebarea ramasese sub alt ecran (de exemplu standby), iar intre timp modulul a revenit singur: se
-			# spune ce s-a intamplat, nu se pastreaza nimic
+			# the question had remained under another screen (e.g., standby), and in the meantime, the module returned by
+			# itself: it says what happened, nothing is kept.
 			self["status"].setText(HdsLnbAplicare.stare()["mesaj"])
 
 	def _reciteste(self):
@@ -486,15 +502,15 @@ class ConfigLNB(Screen, ConfigListScreen):
 			self["status"].setText(mesaj)
 		self._randSchimbat()
 
-	# ------------------------------------------------------------ iesirea
+	# ------------------------------------------------------------ output
 
 	def _iesire(self):
 		if self._ocupat():
 			if HdsLnbAplicare.stare()["faza"] == HdsLnbAplicare.REVENIRE:
-				# raspunsul e dat; modulul porneste singur programul peste cel mult 3,5 s, cu ecranul inchis sau nu
+				# the response is given; the module starts the program by itself in at most 3,5 s, with the screen closed or not.
 				self.close()
 				return
-			# in timpul probei sau al intrebarii, rosu si EXIT inseamna „revin la ce era”
+			# during the test or the question, red and EXIT mean "return to what was".
 			HdsLnbAplicare.revino("om")
 			return
 		if self._areSchimbari():
@@ -521,9 +537,9 @@ def _nm():
 
 
 class HdsLnbIntrebare(MessageBox):
-	"""MessageBox, cu acelasi skin, dar fara „unknown action ... typo in keymap?” in jurnal: MessageBox se aboneaza
-	la DirectionActions (MessageBox.py:53-66), iar harta trimite si ridicarea tastelor (leftUp, rightUp, upUp,
-	downUp, keymap.xml), pentru care el nu are nicio functie."""
+	"""MessageBox, with the same skin, but without "unknown action ... typo in keymap?" in the log: MessageBox
+	subscribes to DirectionActions (MessageBox.py:53-66), and the map also sends key releases (leftUp, rightUp,
+	upUp, downUp, keymap.xml), for which it has no function."""
 
 	def __init__(self, session, *argumente, **optiuni):
 		MessageBox.__init__(self, session, *argumente, **optiuni)
@@ -534,7 +550,7 @@ class HdsLnbIntrebare(MessageBox):
 				actiuni.actions.setdefault(nume, self._nimic)
 
 	def puneAlegeri(self, alegeri):
-		"""alegerile cu textul lor, in aceeasi ordine si cu aceleasi valori ca ale MessageBox; randul ales ramane"""
+		"""the choices with their text, in the same order and with the same values as MessageBox; the chosen row remains."""
 		self.list = alegeri
 		try:
 			self["list"].setList(alegeri)
@@ -546,9 +562,9 @@ class HdsLnbIntrebare(MessageBox):
 
 
 class _TextDerulat(ScrollLabel):
-	"""ScrollLabel care nu da atributul scrollbarMode al skinului mai departe etichetei: ScrollLabel pune toate
-	atributele pe eLabel (ScrollLabel.py:19), iar eLabel nu il are, deci jurnalul ar primi „[Skin] eLabel: attribute
-	scrollbarMode ... not applied”. Bara de derulare o deseneaza ScrollLabel oricum."""
+	"""ScrollLabel that does not pass the scrollbarMode attribute of the skin to the label: ScrollLabel puts all
+	attributes on eLabel (ScrollLabel.py:19), and eLabel does not have it, so the log would receive "[Skin] eLabel: attribute
+	scrollbarMode ... not applied". The scroll bar is drawn by ScrollLabel anyway."""
 
 	def applySkin(self, desktop, parent):
 		if self.skinAttributes is not None:
@@ -557,8 +573,8 @@ class _TextDerulat(ScrollLabel):
 
 
 class HdsLnbPrevizualizare(Screen):
-	"""„Ce se schimbă”: randurile pentru om, avertismentele, motivul pentru care nu se poate aplica, iar jos fiecare
-	cale din config.Nims.N cu valoarea de dinainte si de dupa. Verde „Aplică” inchide cu planul, rosu/EXIT fara."""
+	""""What changes": the rows for the user, warnings, the reason why it cannot be applied, and at the bottom each
+	path from config.Nims.N with the value before and after. Green "Apply" closes with the plan, red/EXIT without."""
 	skinName = ["HdsLnbPrevizualizare", "TextBox"]
 
 	SKIN = """

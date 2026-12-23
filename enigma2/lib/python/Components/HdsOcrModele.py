@@ -2,44 +2,44 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsOcrModele.py: modelele de limba ale recunoasterii textului din subtitrarile DVB (tessdata_fast, Apache-2.0):
-# cele din imagine, cele descarcate si cele care se pot descarca la cerere. O singura logica pentru ecranul de pe
-# televizor (Screens/HdsOcrLimbi.py, din „Aspectul subtitrărilor”), pagina web /ocr-languages
-# (Plugins/Extensions/HdsWebControl/ocr_limbi_web.py) si clientul OCR (Components/HdsOcrSubtitrari.py).
+# HdsOcrModele.py: language models of text recognition from DVB subtitles (tessdata_fast, Apache-2.0): those
+# in the image, those downloaded, and those that can be downloaded on demand. A single logic for the TV screen
+# (Screens/HdsOcrLimbi.py, from "Subtitle appearance"), web page /ocr-languages
+# (Plugins/Extensions/HdsWebControl/ocr_limbi_web.py) and OCR client (Components/HdsOcrSubtitrari.py).
 #
-# LOCURILE
-#   - /usr/share/hds-ocr/tessdata: modelele din imagine (reteta hds-ocr-modele, numai limbile cu cele mai multe
-#     subtitrari DVB); nu se sterg de aici;
-#   - /usr/share/hds-ocr/modele.json: lista modelelor care se pot descarca (marimea si sha256 al fiecaruia, commitul
-#     fix al depozitului tessdata_fast, adresa), plus /usr/share/hds-ocr/LICENSE (textul Apache-2.0); pachetul
-#     hds-ocr-modele-lista;
-#   - un stick sau un disc montat (nu in RAM, nu pe memoria interna, cel putin MINIM_MEDIU): <montare>/hds-ocr/tessdata,
-#     cu <montare>/hds-ocr/LICENSE langa el. Asa modelele raman si dupa actualizarea imaginii;
-#   - fara stick sau disc cu loc: /usr/share/hds-ocr/descarcate, numai cu acordul omului si numai daca raman libere cel
-#     putin REZERVA_INTERN dupa descarcare (se pierd la actualizarea imaginii);
-#   - /etc/enigma2/hdsatelit/ocr-modele.json: indexul modelelor puse pe stick sau disc (calea, marimea, sha256). Se
-#     scrie numai la o descarcare, o stergere sau cand se gaseste un model copiat de mana, niciodata des;
-#   - /tmp/hds-ocr-modele (RAM): cate o legatura spre fiecare model de pe un stick sau disc. Serviciul hds-ocr primeste
-#     mereu aceleasi doua dosare in plus (--tessdata-extra: cel intern si acesta), deci un model nou se foloseste fara
-#     repornirea serviciului, iar un stick scos da „fara model”, nu o eroare.
+# LOCATIONS
+#   - /usr/share/hds-ocr/tessdata: models in the image (hds-ocr-modele recipe, only languages with the most DVB
+#     subtitles); not deleted from here;
+#   - /usr/share/hds-ocr/modele.json: list of downloadable models (size and sha256 of each, fixed tessdata_fast
+#     repository commit, address), plus /usr/share/hds-ocr/LICENSE (Apache-2.0 text); hds-ocr-modele-lista
+#     package;
+#   - a mounted stick or disk (not in RAM, not on internal memory, at least MINIM_MEDIU): <mount>/hds-ocr/tessdata,
+#     with <mount>/hds-ocr/LICENSE next to it. This way, models persist after image updates;
+#   - without stick or disk with space: /usr/share/hds-ocr/descarcate, only with human consent and only if at least
+#     REZERVA_INTERN remain free after download (lost on image update);
+#   - /etc/enigma2/hdsatelit/ocr-modele.json: index of models placed on stick or disk (path, size, sha256).
+#     Written only on download, deletion, or when a manually copied model is found, never read;
+#   - /tmp/hds-ocr-modele (RAM): one link to each model from a stick or disk. The hds-ocr service always receives the
+#     same two extra folders (--tessdata-extra: the internal one and this one), so a new model is used without restarting
+#     the service, and a removed stick gives "no model", not an error.
 #
-# FIRUL ENIGMA2 face numai lucruri scurte: citeste dosarul imaginii si pe cel intern (memoria interna), indexul si
-# /proc/mounts (modeleInstalate) si pune legaturile in RAM (puneLegaturi). Tot ce atinge un stick sau un disc (statvfs,
-# cautarea modelelor copiate de mana, scrierea, stergerea) si descarcarea merg pe fire; ecranul si pagina web citesc
-# starea tinuta aici (instantaneu, lucrari) si o cer din nou cand trebuie (cereStare).
+# THREAD ENIGMA2 does only short things: reads the image folder and the internal one (internal memory), the index and
+# /proc/mounts (modeleInstalate) and puts the links in RAM (puneLegaturi). Everything that touches a stick or disk (statvfs,
+# searching for manually copied models, writing, deleting) and downloading run on threads; the screen and web page read
+# the state kept here (instant, jobs) and ask for it again when needed (cereStare).
 #
-# DESCARCAREA: de la adresa din lista (commitul fix), cate un model odata, in <dosar>/.<model>.traineddata.part;
-# fisierul trebuie sa aiba exact marimea si sha256 din lista, altfel se sterge; abia apoi primeste numele adevarat
-# (os.replace), deci serviciul nu vede niciodata un model pe jumatate. Dupa o descarcare sau o stergere, generatie()
-# creste: clientul OCR vede modelul nou la pagina urmatoare.
+# DOWNLOAD: from the address in the list (fix commit), one model at a time, to <folder>/.<model>.traineddata.part; the
+# file must have the exact size and sha256 from the list, otherwise it is deleted; only then does it receive the real
+# name (os.replace), so the service never sees a half-downloaded model. After a download or deletion, generation()
+# increments: the OCR client sees the new model on the next page.
 #
-# PROPUNEREA: cand pista DVB aleasa are o limba fara model, dar modelul se poate descarca, receptorul intreaba o data
-# (propune): "Da" deschide lista limbilor cu descarcarea pornita, "Nu mai întreba" tine minte limba
-# (config.subtitles.hds_ocr_fara_intrebare). Limbile tinute minte se vad in lista limbilor si in pagina web, de unde
-# se sterg (intreabaDinNou). La o pista fara limba declarata, cu limba ghicita dupa canal
-# (Components/HdsOcrLimbaGhicita.py), intrebarea incepe cu "Limba ghicită a subtitrării" (propune(model, ghicita=True)).
+# PROPOSAL: when the chosen DVB track has a language without a model, but the model can be downloaded, the receiver asks once (proposes):
+# "Yes" opens the language list with the download started, "Don't ask again" remembers the language
+# (config.subtitles.hds_ocr_fara_intrebare). Remembered languages are visible in the language list and on the web page, from where
+# they can be deleted (intreabaDinNou). For a track without a declared language, with the language guessed
+# by channel (Components/HdsOcrLimbaGhicita.py), the question starts with "Guessed subtitle language" (propose(model, guessed=True)).
 #
-# Modulul nu importa nimic din enigma2 la incarcare: probele de pe PC dau caile lor (Depozit(...)).
+# The module imports nothing from enigma2 on load: PC tests provide their paths (Depozit(...)).
 
 from __future__ import absolute_import
 
@@ -63,7 +63,7 @@ LICENTA = "/usr/share/hds-ocr/LICENSE"
 DOSAR_IMAGINE = "/usr/share/hds-ocr/tessdata"
 DOSAR_INTERN = "/usr/share/hds-ocr/descarcate"
 INDEX = "/etc/enigma2/hdsatelit/ocr-modele.json"
-# legaturile spre modelele de pe stickuri, in RAM (se refac dupa fiecare schimbare; serviciul le primeste ca dosar)
+# links to models on sticks, in RAM (recreated after every change; service receives them as a folder)
 DOSAR_LEGATURI = "/tmp/hds-ocr-modele"
 MONTARI = "/proc/mounts"
 SYS_BLOCK = "/sys/block"
@@ -71,12 +71,12 @@ DOSAR_MEDIU = "hds-ocr/tessdata"
 LICENTA_MEDIU = "hds-ocr/LICENSE"
 EXT = ".traineddata"
 
-MB = 1000 * 1000                  # unitati zecimale, ca in textele de pe ecran (marimeText)
-# in memoria interna raman libere cel putin atatia octeti dupa descarcare (setarile, listele, ghidul, jurnalele)
+MB = 1000 * 1000                  # decimal units, as in screen texts (marimeText) in
+# internal memory, at least this many bytes remain free after download (settings, lists, guide, logs)
 REZERVA_INTERN = 250 * MB
-# pe un stick sau disc
+# on a stick or disk
 REZERVA_MEDIU = 16 * MB
-# sub atat nu e un stick sau disc adevarat (tmpfs-ul de /media are 64 KB), ca in Components/HdsStocare.py
+# below this is not a real stick or disk (/media tmpfs has 64 KB), as in Components/HdsStocare.py
 MINIM_MEDIU = 64 * MB
 TIMP_RETEA_S = 30
 BUCATA = 64 * 1024
@@ -86,30 +86,30 @@ AGENT = "HDSatelit/1.0 (hds-ocr-modele)"
 
 FS_IN_MEMORIE = ("tmpfs", "ramfs", "devtmpfs", "overlay", "squashfs", "rootfs")
 FS_RETEA = ("nfs", "nfs4", "cifs", "smb3", "smbfs", "fuse.sshfs", "autofs", "9p")
-# unde monteaza receptorul stickurile si discurile (/media/hdd, /media/usb, /run/media/<eticheta>-sda1)
+# where the receiver mounts sticks and disks (/media/hdd, /media/usb, /run/media/<label>-sda1)
 PREFIXE_MEDII = ("/media/", "/run/media/", "/mnt/")
 
-# limbile din imagine, cand lista lipseste (reteta hds-ocr-modele, HDS_OCR_IMAGINE)
+# languages in the image, when the list is missing (hds-ocr-modele recipe, HDS_OCR_IMAGINE)
 IMAGINE_IMPLICIT = ("ron", "fra", "pol", "deu", "ces", "hun", "spa", "ita", "eng", "ara")
 
-# starea unui model
+# state of a model
 S_IMAGINE = "imagine"
 S_DESCARCAT = "descarcat"
-S_LIPSESTE = "lipseste"          # in index, dar stickul sau discul lui nu e pus (sau fisierul a disparut)
+S_LIPSESTE = "lipseste"          # in index, but its stick or disk is not mounted (or the file has disappeared)
 S_DE_DESCARCAT = "de_descarcat"
 S_ASTEAPTA = "asteapta"
 S_MERGE = "se_descarca"
 S_STERGE = "se_sterge"
 S_EROARE = "eroare"
 
-# felul locului unde merge o descarcare
+# type of location where a download goes
 L_MEDIU = "mediu"
 L_INTERN = "intern"
 L_FARA = "fara_loc"
 
 
 def N_(text):
-	"""marcaj pentru xgettext (--keyword=N_), fara efect; textul se traduce la folosire"""
+	"""marker for xgettext (--keyword=N_), no effect; text is translated at use"""
 	return text
 
 
@@ -124,11 +124,11 @@ def _jurnal(text):
 	print("[HdsOcrModele] %s" % text)
 
 
-# numele limbilor (msgid-uri englezesti, ca in Components/Language.py si HdsPisteLimbi.LIMBI_MENIU). „Persian (Farsi)”
-# si nu „Persian”: acela e o intrare veche (#~) in mai multe po, iar msgfmt refuza acelasi msgid de doua ori.
-# Numai limbile ale caror litere le au fontul subtitrarilor (HdsRegular) sau fontul de rezerva al skinului: georgiana,
-# armeana, siriaca, azera (ə) si tatara (ә ө ү җ ң һ) lipsesc (textul citit s-ar desena fara litere, mai rau decat
-# poza postului).
+# language names (English msgids, as in Components/Language.py and HdsPisteLimbi.LIMBI_MENIU). "Persian (Farsi)" and not
+# "Persian": that is an old entry (#~) in several po files, and msgfmt refuses the same msgid twice. Only
+# languages whose letters are in the subtitle font (HdsRegular) or the skin's fallback font: Georgian, Armenian, Syriac,
+# Azeri (ə), and Tatar (ә ө ү җ ң һ) are missing (the read text would be drawn without letters, worse than the
+# channel image).
 NUME = {
 	"ron": N_("Romanian"), "fra": N_("French"), "pol": N_("Polish"), "deu": N_("German"), "ces": N_("Czech"),
 	"hun": N_("Hungarian"), "spa": N_("Spanish"), "ita": N_("Italian"), "eng": N_("English"), "rus": N_("Russian"),
@@ -155,8 +155,8 @@ _TEXT_STARE = {
 	S_EROARE: N_("nu s-a descărcat"),
 }
 
-# grupele listei (ecranul si pagina web): in imagine, descarcate, de descarcat. O limba care se descarca ramane in locul
-# ei din „de descărcat” (acolo unde s-a apasat OK sau butonul) pana se termina descarcarea.
+# list groups (screen and web page): in image, downloaded, to be downloaded. A language being downloaded remains in its place
+# in "to be downloaded" (where OK or the button was pressed) until the download finishes.
 GRUPA = {S_IMAGINE: 0, S_DESCARCAT: 1, S_STERGE: 1, S_LIPSESTE: 1, S_MERGE: 2, S_ASTEAPTA: 2, S_EROARE: 2,
 	S_DE_DESCARCAT: 2}
 
@@ -171,7 +171,7 @@ def _cheieSortare(text):
 
 
 def marimeText(octeti):
-	"""octeti -> „4,4 MB”, „850 KB”, „3,1 GB” (unitati zecimale, ca in lista modelelor si pe stickuri; virgula)"""
+	"""bytes -> "4.4 MB", "850 KB", "3.1 GB" (decimal units, as in the model list and on sticks; comma)"""
 	if octeti is None:
 		return u""
 	if octeti >= 1000 ** 3:
@@ -187,8 +187,8 @@ _OCTAL = re.compile(br"\\([0-7]{3})")
 
 
 def _decodeazaMontare(cale):
-	"""calea din /proc/mounts (octeti) cu secventele \\ooo (spatiu, tab, backslash, literele UTF-8 ale unei etichete
-	cu diacritice) inlocuite pe octeti, apoi citita ca UTF-8"""
+	"""path from /proc/mounts (bytes) with sequences \\ooo (space, tab, backslash, UTF-8 letters of a label
+	with diacritics) replaced by bytes, then read as UTF-8"""
 	return _OCTAL.sub(lambda m: bytes(bytearray((int(m.group(1), 8),))), cale).decode("utf-8", "replace")
 
 
@@ -207,7 +207,7 @@ def _citesteJson(cale, maxim=MAX_JSON):
 
 
 def _scrieJson(cale, obiect):
-	"""scrierea prin .nou + os.replace (un fisier pe jumatate nu ramane niciodata)"""
+	"""writing via .new + os.replace (a half-written file never remains)"""
 	d = os.path.dirname(cale)
 	if d and not os.path.isdir(d):
 		os.makedirs(d)
@@ -243,13 +243,13 @@ class EroareDescarcare(Exception):
 
 
 class _Lucrare(object):
-	"""o descarcare sau o stergere (starea o citesc ecranul si pagina web; o scrie firul de lucru)"""
+	"""a download or a deletion (state read by screen and web page; written by the worker thread)"""
 
 	def __init__(self, model, fel, intern=False):
 		self.model = model
-		self.fel = fel                  # "descarcare" sau "stergere"
-		self.intern = intern            # omul a spus da memoriei interne
-		self.stare = "asteapta"         # asteapta, merge, gata, eroare, oprita
+		self.fel = fel                  # "download" or "delete"
+		self.intern = intern            # the user said yes to internal memory
+		self.stare = "asteapta"         # waiting, running, done, error, stopped
 		self.primiti = 0
 		self.total = 0
 		self.mesaj = u""
@@ -264,7 +264,7 @@ class _Lucrare(object):
 
 
 class Depozit(object):
-	"""modelele de pe receptor; caile se pot schimba pentru probe"""
+	"""models on the receiver; paths can change for tests"""
 
 	def __init__(self, lista=LISTA, licenta=LICENTA, dosar_imagine=DOSAR_IMAGINE, dosar_intern=DOSAR_INTERN,
 			index=INDEX, montari=MONTARI, sys_block=SYS_BLOCK, dosar_legaturi=DOSAR_LEGATURI, deschide=None,
@@ -272,7 +272,7 @@ class Depozit(object):
 		self.cale_lista, self.licenta = lista, licenta
 		self.dosar_imagine, self.dosar_intern = dosar_imagine, dosar_intern
 		self.dosar_legaturi = dosar_legaturi
-		# locul liber si dispozitivul radacinii (probele de pe PC dau altele)
+		# free space and root device (PC tests provide others)
 		self.statvfs = getattr(os, "statvfs", None)
 		self.devRadacina = lambda: os.stat("/").st_dev
 		self.prefixe = PREFIXE_MEDII
@@ -283,15 +283,15 @@ class Depozit(object):
 		self._lista = (None, None)             # (semn, date)
 		self._index = (None, None)
 		self._generatie = 0
-		self._inst = None                       # ultima stare citita pe fir
+		self._inst = None                       # last state read on the thread
 		self._fir_stare = None
-		self._lucrari = {}                      # model -> _Lucrare (cea mai noua)
+		self._lucrari = {}                      # model -> _Task (the newest)
 		self._coada = []
 		self._fir_lucru = None
 
-	# ---------------------------------------------------------------- lista si indexul (fisiere mici, memoria interna)
+	# ---------------------------------------------------------------- list and index (small files, internal memory)
 	def lista(self):
-		"""modele.json din imagine (tinut cat nu se schimba), sau {} daca lipseste"""
+		"""modele.json from the image (kept while unchanged), or {} if missing"""
 		semn = _semn(self.cale_lista)
 		with self.lacat:
 			if self._lista[0] == semn and self._lista[1] is not None:
@@ -304,7 +304,7 @@ class Depozit(object):
 		return d
 
 	def descarcabile(self):
-		"""{model: {"marime", "sha256"}} din lista, numai limbile cunoscute"""
+		"""{model: {"size", "sha256"}} from the list, only known languages"""
 		return dict((m, v) for m, v in (self.lista().get("modele") or {}).items()
 			if re.fullmatch(r"[a-z]{3}(?:_[a-z]{3,4}){0,2}", m) and isinstance(v, dict) and isinstance(v.get("marime"), int) and len(v.get("sha256") or "") == 64)
 
@@ -334,14 +334,14 @@ class Depozit(object):
 			self._index = (_semn(self.cale_index), d)
 
 	def generatie(self):
-		"""creste dupa fiecare schimbare a modelelor (descarcare, stergere, model gasit pe un stick)"""
+		"""increases after every model change (download, deletion, model found on a stick)"""
 		return self._generatie
 
 	def _schimbat(self):
 		with self.lacat:
 			self._generatie += 1
 
-	# ---------------------------------------------------------------- montarile (numai /proc/mounts)
+	# ---------------------------------------------------------------- mounts (only /proc/mounts)
 	def montari(self):
 		rez = []
 		try:
@@ -356,8 +356,8 @@ class Depozit(object):
 		return rez
 
 	def candidate(self, montari=None):
-		"""montarile care pot fi un stick sau un disc: un dispozitiv /dev/..., sub /media, /run/media sau /mnt, nu
-		radacina, nu in RAM, nu in retea"""
+		"""mounts that can be a stick or disk: a /dev/... device, under /media, /run/media or /mnt, not root,
+		not in RAM, not on network"""
 		montari = self.montari() if montari is None else montari
 		radacina = [d for p, f, d in montari if p == "/"]
 		rez = []
@@ -372,10 +372,10 @@ class Depozit(object):
 				rez.append((punct, fel, disp))
 		return rez
 
-	# ---------------------------------------------------------------- pe firul enigma2: ce modele sunt, unde
+	# ---------------------------------------------------------------- on thread enigma2: what models are, where
 	def modeleInstalate(self):
-		"""{model: (dosar, loc)} cu loc „imagine”, „intern” sau „mediu”. Numai dosarul imaginii si cel intern se citesc;
-		modelele de pe stick sau disc vin din index, cand montarea lor e pusa (fara niciun acces la stick)."""
+		"""{model: (folder, location)} with location "image", "internal", or "media". Only the image folder and the internal one are
+		read; models on stick or disk come from the index when their mount is present (without any access to the stick)."""
 		rez = {}
 		for m in _modeleDinDosar(self.dosar_imagine):
 			rez[m] = (self.dosar_imagine, S_IMAGINE)
@@ -388,14 +388,14 @@ class Depozit(object):
 		return rez
 
 	def dosareServiciu(self):
-		"""dosarele date serviciului cu --tessdata-extra, aceleasi mereu (serviciul nu trebuie pornit din nou cand apare
-		un model): memoria interna si dosarul de legaturi din RAM spre modelele de pe stickuri (puneLegaturi)"""
+		"""folders given to the service with --tessdata-extra, always the same (service does not need to be restarted
+		when a model appears): internal memory and the link folder in RAM to models on sticks (puneLegaturi)"""
 		return [self.dosar_intern, self.dosar_legaturi]
 
 	def puneLegaturi(self, instalate=None):
-		"""In dosarul de legaturi (RAM, /tmp): cate o legatura spre fiecare model de pe un stick sau disc; legaturile
-		vechi se scot. O legatura spre un stick scos nu duce nicaieri, iar serviciul raspunde „fara model”. Intoarce
-		modelele legate."""
+		"""In the link folder (RAM, /tmp): one link to each model on a stick or disk; old links are
+		removed. A link to a removed stick leads nowhere, and the service responds "no model". Returns
+		linked models."""
 		instalate = self.modeleInstalate() if instalate is None else instalate
 		dorite = dict((m + EXT, os.path.join(d, m + EXT)) for m, (d, loc) in instalate.items() if loc == L_MEDIU)
 		d = self.dosar_legaturi
@@ -418,7 +418,7 @@ class Depozit(object):
 		return sorted(m[:-len(EXT)] for m in dorite)
 
 	def textScurt(self):
-		"""valoarea randului din „Aspectul subtitrărilor”: „8 în imagine, 2 descărcate”"""
+		"""value of the row from "Subtitle appearance": "8 in image, 2 downloaded\""""
 		inst = self.modeleInstalate()
 		imagine = len([m for m, (d, l) in inst.items() if l == S_IMAGINE])
 		desc = len(inst) - imagine
@@ -428,10 +428,10 @@ class Depozit(object):
 			return _t("%d în imagine, una descărcată") % imagine
 		return _t("%d în imagine, %d descărcate") % (imagine, desc)
 
-	# ---------------------------------------------------------------- starea (pe fir)
+	# ---------------------------------------------------------------- status (on thread)
 	def cereStare(self, din_nou=False):
-		"""(instantaneu sau None, se_citeste): ultima stare a stickurilor si a modelelor; porneste citirea pe fir cand e
-		veche, lipseste sau se cere din nou. Pe firul enigma2 nu se asteapta nimic."""
+		"""(instant or None, se_citeste): last status of sticks and models; starts reading on thread when it is
+		old, missing, or requested again. On thread enigma2 nothing is awaited."""
 		with self.lacat:
 			inst = self._inst
 			proaspat = inst is not None and self.acum() - inst["cand"] < VARSTA_STARE_S
@@ -457,7 +457,7 @@ class Depozit(object):
 			self._fir_stare = None
 
 	def _mediu(self, punct, fel, disp, dev_radacina):
-		"""un stick sau disc: liber, total, se poate scrie, e scos din port (removable); None daca nu e unul adevarat"""
+		"""a stick or disk: free, total, writable, removable; None if not a real one"""
 		try:
 			if not os.path.isdir(punct) or os.stat(punct).st_dev == dev_radacina:
 				return None
@@ -483,12 +483,12 @@ class Depozit(object):
 			"dosar": os.path.join(punct, DOSAR_MEDIU), "are_modele": os.path.isdir(os.path.join(punct, DOSAR_MEDIU))}
 
 	def scaneaza(self):
-		"""Pe fir: stickurile si discurile, locul liber, modelele din index (daca mai sunt) si modelele copiate de mana
-		pe un stick (marimea si sha256 din lista; puse in index). Intoarce instantaneul.
-		Un model aflat deja in index pe un mediu pus (cu fisierul acolo) nu se mai verifica si nu se muta, chiar daca
-		are o copie si pe alt mediu: indexul de pe memoria interna nu se rescrie la fiecare scanare. Cand scanarea
-		schimba ceva, schimbarile ei se pun peste indexul citit din nou sub lacat, deci o descarcare terminata in
-		timpul scanarii ramane in el."""
+		"""On thread: sticks and disks, free space, models from the index (if any remain), and models manually copied to
+		a stick (size and sha256 from the list; added to index). Returns the instant. A
+		model already in the index on a mounted medium (with the file there) is not verified again and is not moved, even
+		if a copy exists on another medium: the index on internal memory is not rewritten on every scan. When the
+		scan changes something, its changes are applied over the re-read index under lock, so a download finished
+		during the scan remains in it."""
 		try:
 			dev_radacina = self.devRadacina()
 		except OSError:
@@ -507,8 +507,8 @@ class Depozit(object):
 		idx = dict((m, dict(e)) for m, e in (self.index().get("modele") or {}).items() if isinstance(e, dict))
 		puncte = set(x["punct"] for x in medii)
 		lipsa = []
-		scoase = {}             # model -> intrarea din index al carei fisier nu mai e pe mediul pus
-		gasite = {}             # model -> intrarea noua (copiat de mana, sau gasit pe alt mediu decat cel scos)
+		scoase = {}             # model -> index entry whose file is no longer on the mounted medium
+		gasite = {}             # model -> new entry (manually copied, or found on a medium other than the removed one)
 		for m, e in idx.items():
 			if e.get("punct") not in puncte:
 				lipsa.append(m)
@@ -550,8 +550,8 @@ class Depozit(object):
 		return {"cand": self.acum(), "medii": medii, "intern_liber": intern_liber, "lipsa": sorted(lipsa)}
 
 	def _curataParti(self, dosare):
-		"""sterge .<model>.traineddata.part ramase de la o descarcare intrerupta (curent, stick scos), afara de cele ale
-		descarcarii de acum"""
+		"""deletes .<model>.traineddata.part left over from an interrupted download (power, stick removed), except for the
+		current download"""
 		with self.lacat:
 			in_lucru = set("." + l.model + EXT + ".part" for l in self._lucrari.values() if l.stare in ("asteapta", "merge"))
 		for d in dosare:
@@ -566,11 +566,11 @@ class Depozit(object):
 					except OSError:
 						pass
 
-	# ---------------------------------------------------------------- unde merge o descarcare
+	# ---------------------------------------------------------------- where a download goes
 	def plan(self, marime, inst=None):
-		"""{"fel": mediu | intern | fara_loc, "dosar", "punct", "liber", "stick", "text"} pentru un model de `marime`.
-		Intai stickul sau discul care are deja modele, apoi cel cu cel mai mult loc; memoria interna numai daca nu e
-		niciunul potrivit (atunci descarcarea cere acordul omului)."""
+		"""{"type": medium | internal | fara_loc, "folder", "point", "free", "stick", "text"} for a `marime` model.
+		First the stick or disk that already has models, then the one with the most space; internal memory only if
+		none is suitable (then the download asks for human consent)."""
 		inst = inst if inst is not None else self.instantaneu()
 		if inst is None:
 			return None
@@ -586,10 +586,10 @@ class Depozit(object):
 			"text": _t("Nu e loc: niciun stick sau disc cu loc liber, iar în memoria internă ar rămâne sub %s.")
 			% marimeText(REZERVA_INTERN), "medii": len(inst["medii"])}
 
-	# ---------------------------------------------------------------- randurile (ecranul si pagina web)
+	# ---------------------------------------------------------------- rows (screen and web page)
 	def _felMediu(self, model, idx, inst):
-		"""„stick” sau „disc” pentru un model de pe un mediu (dupa /sys/block/<disc>/removable, citit la scanare); „”
-		cand nu se stie inca"""
+		""""stick" or "disk" for a model on a medium (by /sys/block/<disk>/removable, read at scan); ""
+		when not yet known"""
 		punct = (idx.get(model) or {}).get("punct") if isinstance(idx.get(model), dict) else None
 		for x in (inst or {}).get("medii") or []:
 			if punct and x.get("punct") == punct:
@@ -597,9 +597,9 @@ class Depozit(object):
 		return ""
 
 	def randuri(self, inst=None):
-		"""Toate limbile: cele din imagine, cele descarcate, cele care se descarca, apoi celelalte, fiecare grupa dupa
-		nume. Fiecare rand: model, nume, marime, marime_text, stare, stare_text, loc, mediu (stick, disc), procent,
-		detaliu."""
+		"""All languages: those in the image, those downloaded, those being downloaded, then the others, each group by
+		name. Each row: model, name, size, marime_text, status, stare_text, location, medium (stick, disk), percentage,
+		detail."""
 		inst = inst if inst is not None else self.instantaneu()
 		instalate = self.modeleInstalate()
 		desc = self.descarcabile()
@@ -643,7 +643,7 @@ class Depozit(object):
 		return rez
 
 	def detaliu(self, m, stare, marime, loc, lucrare, inst, mediu=u""):
-		"""textul de sub lista pentru randul ales (acelasi in pagina web)"""
+		"""text below the list for the chosen row (same on web page)"""
 		nume = numeModel(m)
 		if stare == S_IMAGINE:
 			return _t("%s: modelul e în imagine și merge fără descărcare.") % nume
@@ -672,7 +672,7 @@ class Depozit(object):
 			return inceput + p["text"]
 		return inceput + _t("%s: modelul are %s. OK îl descarcă %s.") % (nume, marimeText(marime), p["text"])
 
-	# ---------------------------------------------------------------- descarcarea si stergerea
+	# ---------------------------------------------------------------- download and delete
 	def lucrari(self):
 		with self.lacat:
 			return dict((m, l.dict()) for m, l in self._lucrari.items())
@@ -682,8 +682,8 @@ class Depozit(object):
 			return any(l.stare in ("asteapta", "merge") for l in self._lucrari.values())
 
 	def descarca(self, model, intern=False):
-		"""Porneste descarcarea (pe fir). {"result", "message", "cere_intern", "intrebare"}: cand singurul loc e memoria
-		interna si omul nu a spus inca da, nu porneste nimic si intoarce intrebarea (cu locul liber)."""
+		"""Starts download (on thread). {"result", "message", "cere_intern", "question"}: when the only space is internal memory
+		and the human hasn't said yes yet, it starts nothing and returns the question (with free space)."""
 		desc = self.descarcabile()
 		nume = numeModel(model)
 		if model not in desc:
@@ -738,7 +738,7 @@ class Depozit(object):
 		with self.lacat:
 			l = self._lucrari.get(model)
 			if l is not None and l.fel == "descarcare" and l.stare == "gata":
-				# descarcarea s-a terminat cat era deschisa intrebarea
+				# download finished while the prompt was open
 				return {"result": False, "message": _t("%s: modelul s-a descărcat deja.") % numeModel(model)}
 			if l is None or l.fel != "descarcare" or l.stare not in ("asteapta", "merge"):
 				return {"result": False, "message": _t("%s: nicio descărcare nu merge.") % numeModel(model)}
@@ -800,7 +800,7 @@ class Depozit(object):
 		with self.lacat:
 			self._inst = inst
 		if l.model in self.modeleInstalate():
-			# scanarea de mai sus l-a gasit pe un stick (copiat de mana, sau pe un stick mutat in alt port)
+			# the scan above found it on a stick (manually copied, or on a stick moved to another port)
 			l.mesaj = _t("%s: modelul e deja pe receptor.") % numeModel(l.model)
 			return
 		p = self.plan(desc["marime"], inst)
@@ -900,10 +900,10 @@ class Depozit(object):
 					_jurnal("indexul nu se poate scrie: %s" % e)
 		l.mesaj = _t("%s: modelul e șters.") % numeModel(l.model)
 
-	# ---------------------------------------------------------------- licentele
+	# ---------------------------------------------------------------- the licenses
 	def licenteDescarcate(self):
-		"""Modelele descarcate dupa construirea imaginii, pentru ecranul „Licențe”: nume, fisier, licenta (Apache-2.0),
-		sursa (commitul fix) si calea textului licentei."""
+		"""Models downloaded after image construction, for the "Licenses" screen: name, file, license (Apache-2.0),
+		source (fixed commit), and license text path."""
 		lista = self.lista()
 		rez = []
 		for m, (d, loc) in sorted(self.modeleInstalate().items()):
@@ -924,8 +924,8 @@ def _sha256(cale):
 
 
 def _ceasScurt(e):
-	"""Un rand „ceasul e în urmă” (Components/HdsCeasHttps.py) cand certificatul serverului cade din cauza ceasului
-	receptorului, altfel None (si ramane mesajul obisnuit, _scurtEroare)."""
+	"""A "clock is behind" row (Components/HdsCeasHttps.py) when the server certificate fails due to the receiver's
+	clock, otherwise None (and the usual message remains, _scurtEroare)."""
 	try:
 		from Components import HdsCeasHttps
 		return HdsCeasHttps.scurt(e)
@@ -934,9 +934,9 @@ def _ceasScurt(e):
 
 
 def _scurtEroare(e):
-	"""o fraza scurta pentru om dupa felul erorii de retea; textul brut al exceptiei merge numai in jurnal. Functia nu
-	foloseste nume din modul (importurile sunt aici, iar _ vine din builtins, ca in tot enigma2; xgettext ia textele
-	din _())."""
+	"""a short phrase for the user based on the network error type; raw exception text goes only to the log. The function
+	uses no module names (imports are here, and _ comes from builtins, as in all enigma2; xgettext takes texts
+	from _())."""
 	import errno as er
 	import socket as so
 	try:
@@ -999,7 +999,7 @@ def textIntrebareIntern(model, marime, liber, medii=0):
 
 
 def textLocSus(p):
-	"""a doua fraza din textul de sus al listei (ecranul si pagina web): unde merge un model nou si cat loc e acolo"""
+	"""second phrase of the top list text (screen and web page): where a new model goes and how much space is there"""
 	if p is None:
 		return _t("Se caută stickurile și discurile...")
 	if p["fel"] == L_FARA:
@@ -1013,7 +1013,7 @@ def textLocSus(p):
 	return _t("Modelele noi merg %s.") % p["text"]
 
 
-# ------------------------------------------------------------------ depozitul receptorului
+# ------------------------------------------------------------------ receiver repository
 
 _DEPOZIT = [None]
 
@@ -1041,7 +1041,7 @@ def textScurt():
 
 
 def licenteDescarcate():
-	"""Pentru Components/HdsLicente.py: modelele descarcate dupa construire (fiecare cu licenta si textul ei)."""
+	"""For Components/HdsLicente.py: models downloaded after construction (each with license and its text)."""
 	try:
 		return depozit().licenteDescarcate()
 	except Exception as e:
@@ -1049,14 +1049,14 @@ def licenteDescarcate():
 		return []
 
 
-# ------------------------------------------------------------------ propunerea de descarcare
+# ------------------------------------------------------------------ download proposal
 
-_INTREBATE = set()          # limbile propuse de la pornire (o singura data fiecare)
+_INTREBATE = set()          # languages proposed from startup (each once)
 
 
 def initConfig():
-	"""config.subtitles.hds_ocr_fara_intrebare: modelele pentru care omul a spus "Nu mai întreba" (separate prin
-	virgula)."""
+	"""config.subtitles.hds_ocr_fara_intrebare: models for which the user said "Don't ask again"
+	(comma-separated)."""
 	from Components.config import config, ConfigSubsection, ConfigText
 	if "subtitles" not in config.content.items:
 		config.subtitles = ConfigSubsection()
@@ -1086,13 +1086,13 @@ def _nuMaiIntreba(model):
 
 
 def faraIntrebare():
-	"""modelele pentru care omul a spus „Nu mai întreba pentru limba asta”, dupa nume"""
+	"""models for which the user said "Don't ask again for this language", by name"""
 	return sorted(_faraIntrebare(), key=lambda m: _cheieSortare(numeModel(m)))
 
 
 def textRandFaraIntrebare(modele=None, cel_mult=2):
-	"""randul din lista limbilor (ecranul): „Întreabă din nou pentru: Bulgară, Slovacă”, cu cel mult `cel_mult` nume
-	(apoi „și încă 2”), ca sa incapa pe un rand; „” cand nu e niciuna"""
+	"""row from the language list (screen): "Ask again for: Bulgarian, Slovak", with at most `cel_mult` names
+	(then "and 2 more"), to fit on one row; "" when there is none"""
 	modele = faraIntrebare() if modele is None else modele
 	if not modele:
 		return u""
@@ -1103,7 +1103,7 @@ def textRandFaraIntrebare(modele=None, cel_mult=2):
 
 
 def intreabaDinNou():
-	"""sterge "Nu mai întreba" pentru toate limbile: la o subtitrare intr-o limba fara model, intrebarea vine din nou"""
+	"""deletes "Don't ask again" for all languages: for a subtitle in a language without a model, the question comes again"""
 	vechi = _faraIntrebare()
 	try:
 		s = initConfig()
@@ -1119,8 +1119,8 @@ def intreabaDinNou():
 
 
 def sePropune(model, dep=None):
-	"""True daca pentru modelul lipsa se poate pune intrebarea acum: se descarca, nu e pe receptor, nu s-a mai
-	intrebat de la pornire, omul nu a spus "Nu mai întreba" si nu merge deja o descarcare a lui."""
+	"""True if the question for a missing model can be asked now: it is being downloaded, it is not on the receiver, it has not
+	been asked since boot, the user has not said "Don't ask again", and a download is not already in progress."""
 	dep = dep or depozit()
 	if not model or model in _INTREBATE or model in _faraIntrebare():
 		return False
@@ -1131,7 +1131,7 @@ def sePropune(model, dep=None):
 
 
 def textPropunere(model, dep=None, ghicita=False):
-	"""intrebarea de descarcare; ghicita = pista nu are limba declarata, iar limba e ghicita dupa canal
+	"""download prompt; guessed = track has no declared language, and the language is guessed based on the channel
 	(Components/HdsOcrLimbaGhicita.py)"""
 	dep = dep or depozit()
 	marime = (dep.descarcabile().get(model) or {}).get("marime")
@@ -1143,12 +1143,12 @@ def textPropunere(model, dep=None, ghicita=False):
 
 
 def propune(model, ghicita=False):
-	"""Pe firul enigma2, cand pista DVB are o limba fara model: intrebarea vine peste ecran (Tools.Notifications).
-	ghicita = limba e ghicita dupa canal (pista nu are limba declarata). Intoarce True daca s-a pus intrebarea."""
+	"""On the enigma2 thread, when the DVB track has a language without a model: the prompt appears over the screen (Tools.Notifications).
+	guessed = language is guessed based on the channel (track has no declared language). Returns True if the prompt was displayed."""
 	if not sePropune(model):
 		return False
 	_INTREBATE.add(model)
-	depozit().cereStare()                      # locul se afla pana raspunde omul
+	depozit().cereStare()                      # the location is held until the user responds
 	try:
 		from Tools import Notifications
 		from Screens.HdsOcrLimbi import HdsOcrIntrebare, HdsOcrLimbi
@@ -1157,7 +1157,7 @@ def propune(model, ghicita=False):
 		return False
 
 	def raspuns(ales=None):
-		# fara valoare (fereastra inchisa de altcineva, de exemplu la standby) = „Nu acum”
+		# no value (window closed by someone else, e.g., on standby) = "Not now"
 		if ales == "da":
 			Notifications.AddNotification(HdsOcrLimbi, alege=model, descarca=True)
 		elif ales == "niciodata":

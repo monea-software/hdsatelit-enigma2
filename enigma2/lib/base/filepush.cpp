@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/ioctl.h>
+#include <sys/statvfs.h>
 #include <map>
 #include <algorithm>
 #include <string.h>
@@ -319,6 +320,7 @@ struct hisiRecordStats
 
 #else
 #include <poll.h>
+#include <sys/stat.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -430,7 +432,8 @@ struct genericLoop
 	/* Fills buf with whole packets from the live demux (descriptor without blocking): first the start of a packet kept
 	   from the last call, then reads until LOOP_GATHER_BYTES or until the first new byte is LOOP_GATHER_MS old. Returns
 	   the bytes in buf, a multiple of blocksize starting with a sync byte, or 0 when the thread stops. */
-	int read(int fd, unsigned char *buf, int maxread, int blocksize, const volatile int &stop, bool retryErrors = true)
+	template<typename Stop>
+	int read(int fd, unsigned char *buf, int maxread, int blocksize, const Stop &stop, bool retryErrors = true)
 	{
 		if (pending_error && !retryErrors)
 		{
@@ -556,7 +559,8 @@ struct genericLoop
 	/* Writes len bytes (whole packets) into the dvr in parts of at most LOOP_PART. 0 when everything is written, or what
 	   is left was dropped after LOOP_DROP_MS without room; -1 (errno set) on an error after which nothing more can be
 	   written. The time since the end of the read is the filter (descrambling) time of this gather. */
-	int write(int fd, const unsigned char *data, int len, const volatile int &stop)
+	template<typename Stop>
+	int write(int fd, const unsigned char *data, int len, const Stop &stop)
 	{
 		int64_t now = loopNowUs();
 		if (read_end_us)
@@ -638,6 +642,7 @@ void eFilePushThread::thread()
 	size_t current_span_remaining = 0;
 	
 	size_t written_since_last_sync = 0;
+	size_t scratch_written = 0; /* since the last look at the free space (setScratchTarget) */
 	/* Save the first scatter/gather span, including a resume position selected by
 	   the caller. Probe bytes are replayed only after a filter/decoder transition,
 	   with no PES queued before that. A seek calls stop/flush and cancels this handshake. */
@@ -667,6 +672,9 @@ void eFilePushThread::thread()
 #if HAVE_HISILICON_LIBREADER
 #else
 	hdsFinalRedareCrestere final_crestere; /* end of a file that grows (timeshift): see lib/base/hdsfinalredare.h */
+	/* The writer can stall at the very first empty read, before we observe any growth. */
+	if (hisi_dvr && m_source->isTimeshiftRecording())
+		final_crestere.creste = true;
 #endif
 #else
 	/* Live recordings need the same bounded demux reads as the loop: a small PAT/PMT filter must not wait
@@ -694,9 +702,42 @@ void eFilePushThread::thread()
 	
 	hasStarted();
 
+	/* A relay can stop reading just before a zap. stop() joins this thread on
+	   the main loop, and its single SIGUSR1 may arrive before write(). Set
+	   O_NONBLOCK here, on the writer reopened via /proc/self/fd, not on the
+	   original pipe descriptor held by the server. */
+	struct stat target;
+	const bool pipe_output = m_fd_source >= 0 && !m_sg && !m_dvr_loop
+		&& fstat(m_fd_dest, &target) == 0 && S_ISFIFO(target.st_mode);
+	if (pipe_output)
+	{
+		int flags = fcntl(m_fd_dest, F_GETFL, 0);
+		if (flags < 0 || fcntl(m_fd_dest, F_SETFL, flags | O_NONBLOCK) < 0)
+		{
+			eWarning("[eFilePushThread] cannot set nonblocking pipe output (%m)");
+			sendEvent(evtWriteError);
+			return;
+		}
+	}
+	bool pipe_full = false;
+
 		/* m_stop must be evaluated after each syscall. */
 	while (!m_stop)
 	{
+		if (pipe_full)
+		{
+			/* Keep the unwritten bytes. Even without a signal, check stop
+			   after at most 20 ms. A closed reader gives EPIPE on retry. */
+			pollfd out = {m_fd_dest, POLLOUT, 0};
+			int ready = poll(&out, 1, 20);
+			if (ready < 0 && errno != EINTR)
+			{
+				sendEvent(evtWriteError);
+				break;
+			}
+			pipe_full = ready <= 0;
+			continue;
+		}
 		if (startup)
 		{
 			int phase = startup->phase();
@@ -863,6 +904,8 @@ void eFilePushThread::thread()
 					continue;
 				}
 #endif
+				if (pipe_output && w < 0 && errno == EAGAIN)
+					pipe_full = true;
 				if (errno == EINTR || errno == EAGAIN || errno == EBUSY)
 					continue;
 				eDebug("eFilePushThread WRITE ERROR");
@@ -885,6 +928,18 @@ void eFilePushThread::thread()
 
 //			printf("FILEPUSH: wrote %d bytes\n", w);
 			m_buf_start += w;
+
+			if (m_scratch_keep_free > 0 && (scratch_written += w) >= SCRATCH_CHECK)
+			{
+				scratch_written = 0;
+				struct statvfs st;
+				if (fstatvfs(m_fd_dest, &st) == 0 && (int64_t)st.f_bavail * (int64_t)st.f_frsize < m_scratch_keep_free)
+				{
+					eWarning("[eFilePushThread] the storage of the scratch file is almost full: writing stops");
+					sendEvent(evtTargetFull);
+					break;
+				}
+			}
 			continue;
 		}
 
@@ -1120,10 +1175,9 @@ void eFilePushThread::thread()
 #if HAVE_HISILICON
 #if HAVE_HISILICON_LIBREADER
 #else
-						/* this driver also answers "eof ok" while the decoder still holds seconds of picture: once the
-						   file has grown during playback (timeshift), this answer at the end of the file is not the end;
-						   read again every hdsFinalRedareCrestere::PAS_MS, send evtEOF only when nothing new came for
-						   PASI_MAX steps; not while winding (setTrickPlay): the end there means "back to live" */
+						/* The decoder can still hold seconds of video. Give a known timeshift source the
+						   full retry window from the first empty read, even if no growth was seen yet.
+						   Winding to the end still means "back to live". */
 						if (hisi_dvr && !m_trick_play && final_crestere.maiAsteapta())
 						{
 							hisiPause(hdsFinalRedareCrestere::PAS_MS * 1000L); /* SIGUSR1 from stop() ends it early */
@@ -1179,7 +1233,8 @@ void eFilePushThread::thread()
 		}
 //		printf("FILEPUSH: read %d bytes\n", m_buf_end);
 	}
-	fdatasync(m_fd_dest);
+	if (m_scratch_keep_free <= 0)
+		fdatasync(m_fd_dest);
 #if HAVE_HISILICON
 	if (m_fd_source >= 0)
 		hisi_stats.save(true);

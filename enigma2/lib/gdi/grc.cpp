@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #include <unistd.h>
 #include <stdlib.h>
 #include <time.h>
@@ -9,9 +9,9 @@
 #include <lib/base/init.h>
 #include <lib/base/init_num.h>
 
-/* HDSatelit: animatia "receptorul e ocupat" se schimba la atatea ms (50 de cadre pe tura: o tura pe
-   secunda, lin; cadrele in data/skin_default/spinner, facute de animatie-ocupat/unelte/fa_cadre.py). Pana acum 100 ms
-   si 4 cadre (doua roti dintate, sacadat). */
+/* HDSatelit: the "receiver is busy" animation changes at this many ms (50 frames per turn: one turn
+   per second, smooth; frames in data/skin_default/spinner, made by animatie-ocupat/unelte/fa_cadre.py). Previously 100
+   ms and 4 frames (two gears, stuttery). */
 #define SPINNER_CADRU_MS 20
 
 #ifndef SYNC_PAINT
@@ -507,7 +507,7 @@ void gPainter::desenNetezit(const gDesenNetezit &forma)
 	gOpcode o;
 	o.opcode = gOpcode::desenNetezit;
 	o.dc = m_dc.grabRef();
-	o.parm.desenNetezit = new gDesenNetezit(forma);	/* sters in gDC::exec, ca celelalte */
+	o.parm.desenNetezit = new gDesenNetezit(forma);	/* deleted in gDC::exec, like the others */
 	m_rc->submit(o);
 }
 
@@ -518,7 +518,7 @@ void gPainter::hdsAnimatie(gPixmap *inainte, gPixmap *dupa, const eRect &zona, i
 	gOpcode o;
 	o.opcode = gOpcode::hdsAnimatie;
 	o.dc = m_dc.grabRef();
-	gHdsAnimatie *a = new gHdsAnimatie;	/* sters in gDC::exec, cu referintele imaginilor */
+	gHdsAnimatie *a = new gHdsAnimatie;	/* deleted in gDC::exec, with image references */
 	a->fel = fel;
 	a->durata_ms = durata_ms;
 	a->inchidere = inchidere;
@@ -728,14 +728,7 @@ void gDC::exec(const gOpcode *o)
 			para->realign(eTextPara::dirLeft);
 		
 		ePoint offset = m_current_offset;
-		
-		if (o->parm.renderText->flags & gPainter::RT_VALIGN_CENTER)
-		{
-			eRect bbox = para->getBoundBox();
-			int vcentered_top = o->parm.renderText->area.top() + ((o->parm.renderText->area.height() - bbox.height()) / 2);
-			int correction = vcentered_top - bbox.top();
-			offset += ePoint(0, correction);
-		}
+		offset += ePoint(0, gPainter::textVerticalOffset(o->parm.renderText->area, para->getBoundBox(), flags));
 		
 		/* HDSatelit: the final text pass draws the emoji in colour where the surface allows it */
 		para->blit(*this, offset, m_background_color_rgb, m_foreground_color_rgb, !(flags & gPainter::RT_EMOJI_MONO));
@@ -865,8 +858,8 @@ void gDC::exec(const gOpcode *o)
 		break;
 	case gOpcode::desenNetezit:
 	{
-		/* HDS_DESEN_TIMP=1 in mediu: cat tine fiecare forma AICI, pe firul gRC, unde se face desenul
-		   (masurat din Python s-ar vedea doar punerea in coada). Numai pentru probe. */
+		/* HDS_DESEN_TIMP=1 in environment: how long each shape takes HERE, on the gRC thread where drawing is
+		   done (measured from Python it would only show the queueing). For testing only. */
 		static int masoara = -1;
 		if (masoara < 0)
 			masoara = getenv("HDS_DESEN_TIMP") ? 1 : 0;
@@ -875,14 +868,14 @@ void gDC::exec(const gOpcode *o)
 			clock_gettime(CLOCK_MONOTONIC, &t0);
 		gDesenNetezit &forma = *o->parm.desenNetezit;
 		if (forma.culoare_pictor == 2)
-			forma.culoare = m_background_color_rgb;	/* HDSatelit 0.7.4: randurile listelor (eListbox::paintItemBackground) */
+			forma.culoare = m_background_color_rgb;	/* HDSatelit 0.7.4: list rows (eListbox::paintItemBackground) */
 		else if (forma.culoare_pictor)
 			forma.culoare = m_foreground_color_rgb;
 		if (m_pixmap && m_pixmap->surface)
 		{
 			if (m_pixmap->surface->bpp != 32 && forma.forma == gDesenNetezit::dreptunghi)
 			{
-				/* Afisajele vechi pastreaza umplerea plata. */
+				/* Old displays keep flat filling. */
 				eRect limite(-m_current_offset.x(), -m_current_offset.y(),
 					m_pixmap->size().width(), m_pixmap->size().height());
 				eRect r = margineDesenNetezit(forma, limite);
@@ -908,8 +901,8 @@ void gDC::exec(const gOpcode *o)
 	}
 	case gOpcode::hdsAnimatie:
 	{
-		/* HDSatelit 0.7.4: cadrele animatiei se scriu direct in pagina vazuta; dupa fiecare, flush prin exec (virtual), ca
-		   suprafata sa ajunga pe ecran unde DC-ul o arata numai la flush (emulatorul SDL; pe framebuffer fb->blit, fara cost) */
+		/* HDSatelit 0.7.4: animation frames are written directly to the viewed page; after each, flush via exec (virtual), so
+		   the surface reaches the screen where the DC shows it only on flush (SDL emulator; on framebuffer fb->blit, at no cost) */
 		gHdsAnimatie *a = o->parm.hdsAnimatie;
 		if (m_pixmap && m_pixmap->surface && a->inainte->surface && a->dupa->surface)
 		{
@@ -987,7 +980,7 @@ void gDC::incrementSpinner()
 	m_spinner_temp->blit(*m_spinner_saved, eRect(0, 0, 0, 0), eRect(ePoint(0, 0), m_spinner_pos.size()));
 
 	if (m_spinner_pic[m_spinner_i])
-		/* HDSatelit: cadrele au alfa netezit (caseta translucida, marginile arcului): amestec, nu prag */
+		/* HDSatelit: frames have smoothed alpha (translucent box, arc edges): blend, not threshold */
 		m_spinner_temp->blit(*m_spinner_pic[m_spinner_i], eRect(0, 0, 0, 0), eRect(ePoint(0, 0), m_spinner_pos.size()), gPixmap::blitAlphaBlend);
 
 	m_pixmap->blit(*m_spinner_temp, eRect(m_spinner_pos.topLeft(), eSize()), gRegion(m_spinner_pos), 0);

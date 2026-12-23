@@ -2,49 +2,49 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# afisaj_web.py: „Afișajul din față” in interfata web (HdsWebControl), perechea ecranului de pe televizor.
+# afisaj_web.py: "Front display" in the web interface (HdsWebControl), the pair of the TV screen.
 #
-# Pe televizor: Meniu > Setări > Sistem și dispozitive > Afișajul din față (Screens/HdsAfisaj.py). Aici:
-# aceleasi grupe si alegeri (Components/HdsAfisajDate.py), fiecare cu desenul exact al celor 4 cifre pentru valoarea de
-# acum (sau exemplul), cautarea, lista de rotire (ordinea, durata, eticheta scurta), mesajele scurte, asteptarea,
-# setarile (viteza derularii, luminozitatea ziua si noaptea, textul tau, ora din alt oras), ceasurile afisajului
-# (minutarul, cronometrul) si modul „Personaj” (setarile lui si expresiile, fiecare animata pe pagina si trecuta o data
-# pe afisajul adevarat la clic), din aceeasi logica (Components/HdsAfisaj.py, Components/HdsAfisajPersonaj.py).
-# Desenele le face pagina din masti (acelasi desen ca HdsAfisajLitere.svg), deci receptorul trimite numai numere.
-# Schimbarile se fac intai pe pagina; afisajul adevarat le arata pe loc (previzualizarea, nesalvata), iar „Salvează”
-# le scrie o singura data (o scriere in setari, nu cate una pe clic).
+# On TV: Menu > Settings > System and devices > Front display (Screens/HdsAfisaj.py). Here: same
+# groups and choices (Components/HdsAfisajDate.py), each with the exact drawing of the 4 digits for the current
+# value (or example), search, rotation list (order, duration, short label), short messages, wait, settings
+# (scroll speed, day and night brightness, your text, time from another city), display clocks (timer, stopwatch)
+# and "Character" mode (its settings and expressions, each animated on the page and passed once to the actual display
+# on click), from the same logic (Components/HdsAfisaj.py, Components/HdsAfisajPersonaj.py). The page
+# creates the drawings from masks (same drawing as HdsAfisajLitere.svg), so the receiver only sends numbers.
+# Changes are made on the page first; the actual display shows them immediately (preview, unsaved), and "Save"
+# writes them once (one write to settings, not one per click).
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/display                     starea afisajului, setarile, lista de rotire, grupele (cu cate bifate)
-#   GET  /api/display?grupa=<id>          in plus alegerile grupei, cu desenele valorii de acum (sau ale exemplului)
-#   GET  /api/display?catalog=1           in plus toate alegerile (id, nume, grupa, desenul exemplului): cautarea
-#   GET  /api/display?orase=1             in plus fusurile pentru „Ora din alt oraș” (cateva sute; pagina le cere o data)
+# Routes (common gateway of HdsJsonResource; anything that changes something requires, with cookie, POST,
+#   same origin and CSRF header): GET /api/display display status, settings, rotation list, groups (with
+#   checked items) GET /api/display?grupa=<id> plus group choices, with drawings of the current value (or
+#   example) GET /api/display?catalog=1 plus all choices (id, name, group, example drawing): search GET
+#   /api/display?orase=1 plus time zones for "Time from another city" (several hundred; page requests them once)
 #   POST /api/display-set?lista=..&evenimente=..&asteptare=..&viteza=..&luminozitate=..&luminozitate_noapte=..
 #        &noapte_de_la=..&noapte_pana_la=..&text=..&personaj=..&personaj_ritm=..&personaj_noaptea=..
-#                                                          salveaza si aplica (oricare dintre ele)
-#   POST /api/display-set?personaj_arata=<expresia>  expresia personajului o data pe afisaj, acum, fara salvare
-#   POST /api/display-set?previzualizare=1&lista=..&asteptare=..   afisajul arata lista, fara salvare
-#   POST /api/display-set?previzualizare=0                         afisajul revine la lista salvata
-#   POST /api/display-set?functionare=ora|canal|stins              forma veche (scripturi)
-#   POST /api/display-set?minutar=<minute>  |  ?cronometru=porneste|opreste|zero
-#        ceasurile afisajului, pe loc, fara salvare (nu sunt setari)
-#   GET  /display                         pagina
+#                                                          saves and applies (any of them) POST
+#   /api/display-set?personaj_arata=<expression> character expression once on display, now, without
+#   saving POST /api/display-set?previzualizare=1&lista=..&asteptare=.. display shows
+#   list, without saving POST /api/display-set?previzualizare=0 display returns to saved
+#   list POST /api/display-set?functionare=ora|canal|stins old form (scripts)
+#   POST /api/display-set?minutar=<minutes> | ?cronometru=starts|stops|zero
+#        display clocks, on the spot, without saving
+#   (not settings) GET /display page
 #
-# Etichetele paginii, notele si mesajele din script trec prin _t() (ETICHETE, NOTA, TEXTE_JS si, pentru personaj,
-# HdsAfisajPersonaj.ETICHETE_WEB in locul __P_<CHEIE>__), iar lang e limba receptorului; numele alegerilor, ale
-# expresiilor si mesajele API vin deja traduse din HdsAfisaj, HdsAfisajDate si HdsAfisajPersonaj.
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2; o grupa inseamna cel mult cateva zeci de citiri scurte
-# (valorile din memorie, tunerul tinut minte 0,5 s); catalogul foloseste numai exemplele si se tine minte pe limba.
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulele lor (A, D).
+# Page labels, notes and script messages pass through _t() (LABELS, NOTE, TEXTE_JS and, for the character,
+# HdsAfisajPersonaj.ETICHETE_WEB instead of __P_<KEY>__), and lang is the receiver language; choice names,
+# expression names and API messages come already translated from HdsAfisaj, HdsAfisajDate and
+# HdsAfisajPersonaj. THREAD: render_GET / render_POST runs on thread enigma2; a group means at most a few dozen short
+# reads (values from memory, tuner remembered 0,5 s); the catalog uses only examples and is remembered by language.
+# The file imports nothing from enigma2 on load: PC tests provide their own modules (A, D).
 
 LEGATURA = '<a href="/display">Afișajul din față</a>'
-# previzualizarea din pagina tine atat fara o cerere noua a paginii (pagina o reinnoieste la 10 s cat are schimbari
-# nesalvate): o pagina inchisa fara „Salvează” sau „Renunță” nu lasa afisajul pe lista nesalvata
+# page preview lasts without a new page request (the page refreshes it every 10s while it has unsaved changes):
+# a page closed without "Save" or "Cancel" does not leave the display on the unsaved list
 TERMEN_PREVIZUALIZARE_S = 120
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textul se traduce la afisare cu _t()."""
+	"""Marker for xgettext (--keyword=N_), no effect: text is translated at display time with _t()."""
 	return text
 
 
@@ -81,7 +81,7 @@ def _esteColor(A):
 
 
 def _colorAlegere(A, D, d, f, v=None, color=None):
-	"""Textul integral al valorii sau al exemplului, pentru previzualizarea color."""
+	"""Full text of the value or example, for color preview."""
 	if not (_esteColor(A) if color is None else color):
 		return {}
 	from Components import HdsAfisajColor as C
@@ -91,14 +91,14 @@ def _colorAlegere(A, D, d, f, v=None, color=None):
 	return {"color_text": C.textColor(pereche, 0, d.id, f.id)}
 
 
-# ---------------------------------------------------------------- datele
+# ---------------------------------------------------------------- data
 
 _VALORI = {}
 
 
 def _valori(A):
-	"""Cititorul valorilor de acum (acelasi ca ecranul de pe televizor), cu sesiunea afisajului pornit. Se pastreaza
-	intre cereri, ca procentul procesorului si viteza retelei sa aiba citirea de dinainte."""
+	"""Reader of current values (same as the TV screen), with the display session started. Kept between
+	requests so CPU percentage and network speed have the previous reading."""
 	afisaj = getattr(A, "_afisaj", None)
 	sesiune = afisaj.session if afisaj is not None else None
 	v = _VALORI.get("v")
@@ -115,15 +115,15 @@ def _desen(desen):
 
 
 def _nota(D, d):
-	"""Nota alegerii: nota datei si cat costa citirea (aceleasi ca pe televizor)."""
+	"""Choice note: date note and cost of reading (same as on the TV)."""
 	cost = getattr(D, "notaCost", None)
 	parti = [_t(d.nota) if d.nota else "", cost(d) if cost is not None else ""]
 	return " ".join(p for p in parti if p)
 
 
 def _descriere(D, d, f):
-	"""Campurile de text ale unei alegeri: numele, formatul (numai cand data are mai multe), eticheta scurta care poate
-	trece inainte (numai cand formatul nu o scrie deja) si nota."""
+	"""Text fields of a choice: name, format (only when date has multiple), short label that can go first
+	(only when format does not already write it), and note."""
 	are = getattr(D, "areEticheta", None)
 	scurt = D.SCURT.get(d.id, "") if (are(d, f) if are is not None else D.SCURT.get(d.id)) else ""
 	return {"id": D.idAlegere(d, f), "text": D.textAlegere(d, f), "data": _t(d.eticheta),
@@ -140,7 +140,7 @@ def _intrare(A, D, v, i, viteza, color=None):
 
 
 def _alegeri(A, D, alegeri, viteza, v=None, color=None):
-	"""Randurile unei grupe (sau ale cautarii) cu desenul valorii de acum, altfel al exemplului."""
+	"""Rows of a group (or search) with the drawing of the current value, otherwise the example."""
 	rez = []
 	color = _esteColor(A) if color is None else color
 	for d, f in alegeri:
@@ -159,7 +159,7 @@ _CATALOG = {}
 
 
 def _limba():
-	"""Limba receptorului pentru lang (de ex. „de” din „de_DE”); „ro” fara limba citibila (probele de pe PC)."""
+	"""Receiver language for lang (e.g., "de" from "de_DE"); "ro" without readable language (PC tests)."""
 	try:
 		from Components.Language import language
 		cod = (language.getLanguage() or "").split("_")[0].lower()
@@ -171,7 +171,7 @@ def _limba():
 
 
 def catalog(A=None, D=None, stare_curenta=None):
-	"""Exemplele se tin minte dupa limba, viteza si unitatea temperaturii."""
+	"""Examples are kept in memory by language, speed, and temperature unit."""
 	A, D = _a(A), _d(D)
 	viteza = _viteza(A, stare_curenta)
 	try:
@@ -194,8 +194,8 @@ def _viteza(A, stare_curenta=None):
 
 
 def _luminaAsteptare():
-	"""Luminozitatea afisajului in asteptare (config.lcd.standby, Components/Lcd.py): elementul, sau None cand
-	receptorul n-are afisaj cu lumina reglabila. Pe afisajul color meniul lcd de pe televizor nu se vede."""
+	"""Display brightness in standby (config.lcd.standby, Components/Lcd.py): the element, or None when the receiver does
+	not have a display with adjustable brightness. On the color display, the lcd menu from the TV is not visible."""
 	try:
 		from Components.config import config
 		e = getattr(config.lcd, "standby", None)
@@ -205,8 +205,8 @@ def _luminaAsteptare():
 
 
 def _puneLuminaAsteptare(valoare):
-	"""Scrie luminozitatea in asteptare; pe loc se vede numai in asteptare (notificarea ei pune lumina), altfel
-	lumina de zi ramane. Fara afisaj reglabil sau fara numar nu se schimba nimic."""
+	"""Writes brightness in standby; immediately visible only in standby (its notification sets the light), otherwise
+	day light remains. Without adjustable display or number, nothing changes."""
 	e = _luminaAsteptare()
 	try:
 		n = int(valoare)
@@ -227,7 +227,7 @@ def _puneLuminaAsteptare(valoare):
 
 
 def stare(A=None, D=None, grupa=None, cu_catalog=False, cu_orase=False, alegere_color=None):
-	"""Pentru GET /api/display. Fusurile orasului (cateva sute) numai cu cu_orase: pagina le cere o singura data."""
+	"""For GET /api/display. City time zones (several hundred) only with cu_orase: the page requests them once."""
 	A, D = _a(A), _d(D)
 	if alegere_color:
 		d, f = D.alegere(alegere_color)
@@ -265,9 +265,13 @@ def stare(A=None, D=None, grupa=None, cu_catalog=False, cu_orase=False, alegere_
 	if la is not None:
 		rez["lumina_asteptare"] = str(la.value)
 		rez["alegeri_setari"]["lumina_asteptare"] = [[str(n), str(n)] for n in range(la.min, la.max + 1)]
+	elif A.areLuminaPanou():
+		rez["alegeri_setari"]["luminozitate_asteptare"] = rez["alegeri_setari"]["luminozitate"]
+	if "luminozitate_asteptare" not in rez["alegeri_setari"]:
+		rez.pop("luminozitate_asteptare", None)
 	P = _p()
 	if color:
-		# valoarea temelor noastre incepe cu fisierul lor; „#tema” = tema mare (pagina o previzualizeaza)
+		# value of our themes starts with their file; "#theme" = large theme (page previews it)
 		rez["afisaj_hds"] = getattr(A, "AFISAJ_HDS", "HDSatelit/display/skin_display.xml")
 		rez["alegeri_setari"]["tema_afisaj"] = [list(a) for a in A.alegeriTemaAfisaj()]
 		rez["alegeri_setari"]["color_live"] = [list(a) for a in A.alegeriColorLive()]
@@ -312,7 +316,7 @@ def stare(A=None, D=None, grupa=None, cu_catalog=False, cu_orase=False, alegere_
 		rez["catalog"] = catalog(A, D, s)
 	if color and alegere_color:
 		from Components import HdsAfisajColor as C
-		# Doar alegerea privita, nu intreaga grupa sau intregul catalog.
+		# Only the viewed choice, not the entire group or catalog.
 		_png, _cale, revizie = C.cadruPrevizualizare(alegere=alegere_color, valori=v)
 		rez["color_selectat"] = {"alegere": alegere_color, "revizie": revizie}
 	return rez
@@ -323,23 +327,23 @@ MESAJ_FARA_ALEGERE = N_("Lipsește ce se schimbă: lista, evenimente, asteptare,
 	"sau previzualizare.")
 MESAJ_PREVIZUALIZARE = N_("Afișajul arată lista de pe pagină. Nu e salvată încă.")
 MESAJ_FARA_PREVIZUALIZARE = N_("Afișajul arată din nou lista salvată.")
-CHEI_SETEAZA = ("lista", "evenimente", "asteptare", "viteza", "luminozitate", "luminozitate_noapte", "noapte_de_la",
+CHEI_SETEAZA = ("luminozitate_asteptare", "lista", "evenimente", "asteptare", "viteza", "luminozitate", "luminozitate_noapte", "noapte_de_la",
 	"noapte_pana_la", "text", "functionare", "oras", "personaj", "personaj_ritm", "personaj_noaptea", "color_live",
 	"color_picon", "color_osd_zoom", "color_osd_canal", "control_afisaj", "tema_afisaj", "color_bara", "color_animatii", "mono_hds", "stapan_afisaj",
-	"color_tema")   # color_tema: alegerea temei din caseta tabletei (AFC1512A), fara fisierul temei de afisaj
+	"color_tema")   # color_tema: theme choice from the tablet box (AFC1512A), without the display theme file
 
 
 def seteaza(argumente, A=None, D=None):
-	"""POST /api/display-set: o valoare straina nu schimba nimic."""
+	"""POST /api/display-set: a foreign value changes nothing."""
 	A, D = _a(A), _d(D)
 	if "personaj_arata" in argumente:
-		# o expresie a personajului, o data pe afisaj, acum (previzualizarea, fara salvare)
+		# a character expression, once on the display, now (preview, no save)
 		reusit, mesaj = A.arataExpresia(argumente.get("personaj_arata"))
 		rez = stare(A, D)
 		rez.update({"result": bool(reusit), "message": mesaj})
 		return rez
 	if "minutar" in argumente or "cronometru" in argumente:
-		# ceasurile afisajului: pe loc, fara salvare
+		# display clocks: immediately, no save
 		if "minutar" in argumente:
 			reusit, mesaj = A.minutar(argumente.get("minutar"))
 		else:
@@ -375,7 +379,7 @@ def seteaza(argumente, A=None, D=None):
 		valori["leduri"] = leduri
 	if "lumina_asteptare" in argumente and not valori:
 		_puneLuminaAsteptare(argumente.get("lumina_asteptare"))
-		# lumina aleasa in afisaj (ziua, noaptea) se pune din nou, ca dupa A.seteaza
+		# brightness chosen in display (day, night) is set again, as after A.seteaza
 		af = getattr(A, "_afisaj", None)
 		if af is not None and hasattr(af, "reporneste"):
 			af.lumina = None
@@ -402,23 +406,23 @@ def seteaza(argumente, A=None, D=None):
 
 
 def faraLegaturaDacaLipseste(pagina, A=None):
-	"""Panoul si /screens: legatura spre /display ramane numai pe un receptor cu afisaj in fata; aceeasi hotarare ca
-	intrarea din menu.xml (requires="HdsAfisaj")."""
+	"""Panel and /screens: link to /display remains only on a receiver with a front display; same decision as the
+	entry in menu.xml (requires="HdsAfisaj")."""
 	try:
 		modul = _a(A)
 		if modul.disponibil() or getattr(modul, "afisajConfigurabil", lambda: False)() or getattr(modul, "controaleLed", lambda **k: [])(citeste=False):
 			return pagina
 	except Exception as eroare:
 		print("[afisaj_web] disponibil: %s" % eroare)
-	# dupa adresa, nu dupa text: pagina e tradusa in limba receptorului
+	# by address, not by text: page is translated into the receiver's language
 	import re
 	legatura = r'<a href="%s">[^<]*</a>' % re.escape(re.search(r'href="([^"]+)"', LEGATURA).group(1))
 	return re.sub(legatura, "", re.sub("  " + legatura + "\n", "", pagina))
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token; "text" ramane cu spatiile lui, restul fara spatiile de
-	la capete. REGULA 0 (pana dupa 1.0): toate campurile, cu valoarea intreaga, fara filtru pe numele cheilor."""
+	"""Request arguments as text: {key: text}, no token; "text" preserves spaces, others
+	trimmed. RULE 0 (until 1.0): all fields, integer value, no filter on key names."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -445,10 +449,10 @@ def alegereColorCeruta(request):
 
 
 def rute(baza, resource, A=None, D=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	class StareResource(baza):
-		"""GET /api/display: numai citire."""
+		"""GET /api/display: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -470,10 +474,10 @@ def rute(baza, resource, A=None, D=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class PaginaResource(resource.Resource):
-		"""GET /display: pagina „Afișajul din față”."""
+		"""GET /display: "Front display" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -522,7 +526,7 @@ def rute(baza, resource, A=None, D=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /watchdog si /cpu."""
+	"""Same port as /watchdog and /cpu."""
 	from . import afisaj_tableta_web as TW
 	rez = TW.raspunde(request)
 	if rez is not None:
@@ -553,8 +557,8 @@ def pagina(request):
 
 
 def cadru(request):
-	"""PNG comun cu LCD-ul. Se apeleaza numai dupa poarta autentificata a paginii.
-	Clientul alege doar un ID din catalog si un cadru existent, niciodata o cale.
+	"""PNG shared with LCD. Called only after authenticated page port. Client
+	selects only an ID from the catalog and an existing frame, never a path.
 	"""
 	import hashlib
 	import re
@@ -571,7 +575,7 @@ def cadru(request):
 		if argument("cadru") != "1":
 			raise ValueError("cadru")
 		alegere, expresie, n = argument("alegere"), argument("expresie"), argument("n", "0", 3)
-		# tema si piconul alese pe pagina, nesalvate: numai valorile cunoscute
+		# Theme and picon chosen on page, not saved: known values only.
 		tema, picon = argument("tema", "", 20), argument("picon", "", 20)
 		if (tema and tema not in _a().TEME_COLOR) or (picon and picon not in _a().VALORI["color_picon"]):
 			raise ValueError("tema")
@@ -619,7 +623,7 @@ def cadru(request):
 
 
 def imagine(request, cale):
-	"""Numai PNG din catalogul local al afisajului, dupa poarta paginii."""
+	"""PNG only from local display catalog, after page port."""
 	import os
 	import re
 	from Components import HdsAfisajColor as C
@@ -654,8 +658,8 @@ def imagine(request, cale):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); modulul incarcat singur, fara pachet (probele de pe
-	PC), nu are meniul, deci ramane „Meniu”."""
+	"""Path from TV to screen (meniu_web.drumHtml); module loaded alone, without package (tests from PC),
+	has no menu, so it remains "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -663,8 +667,8 @@ def _drumMeniu(id_intrare):
 	return drumHtml(id_intrare)
 
 
-# etichetele fixe ale paginii: __T_<CHEIE>__ in PAGINA, traduse si scapate pentru HTML (aceleasi texte ca pe
-# televizor, deci aceleasi traduceri)
+# Fixed page labels: __T_<KEY>__ in PAGE, translated and escaped for HTML (same texts as on
+# TV, thus same translations).
 ETICHETE = {
 	"SIMPLU": N_("Alegere simplă"),
 	"SIMPLU_NOTA": N_("Alege lista, apoi Salvează. Catalogul complet rămâne mai jos."),
@@ -689,6 +693,7 @@ ETICHETE = {
 	"VITEZA": N_("Viteza derulării"),
 	"LUMINA_ZI": N_("Luminozitatea, ziua"),
 	"LUMINA_NOAPTE": N_("Luminozitatea, noaptea"),
+	"LUMINA_PANOU": N_("Luminozitatea în așteptare"),
 	"LUMINA_ASTEPTARE": N_("Luminozitatea în așteptare (0-10)"),
 	"NOAPTE_DE_LA": N_("Noaptea începe"),
 	"NOAPTE_PANA_LA": N_("Noaptea se termină"),
@@ -713,7 +718,7 @@ ETICHETE = {
 	"RENUNTA": N_("Renunță la schimbări"),
 }
 
-# nota de sub alegeri: %s e drumul din meniul televizorului (HTML facut de meniu_web.drumHtml)
+# note under choices: %s is the path from the TV menu (HTML made by meniu_web.drumHtml)
 NOTA = N_("Afișajul din fața receptorului are 4 cifre. Alegerile bifate trec pe rând, fiecare cât ai ales; un text "
 	"lung se derulează. Mesajele scurte trec în fața listei câteva secunde. Aceleași alegeri sunt pe televizor, în %s.")
 NOTA_COLOR = (
@@ -723,8 +728,8 @@ NOTA_COLOR = (
 	N_("Aceleași alegeri sunt pe televizor, în %s."),
 )
 
-# mesajele scriptului, traduse pe receptor si date paginii ca JSON (TXT); starea afisajului are aceleasi texte ca
-# ecranul de pe televizor
+# Script messages, translated on receiver and provided to page as JSON (TXT); display status has same
+# texts as TV screen.
 TEXTE_JS = {
 	"oras_vremea": N_("Caută orașul %s pentru vreme"),
 	"neasteptat": N_("Receptorul a răspuns neașteptat (HTTP %s)."),
@@ -759,7 +764,7 @@ TEXTE_JS = {
 
 
 def _json(obiect):
-	"""JSON pentru interiorul lui <script>: fara „</” (nu poate inchide scriptul)."""
+	"""JSON for inside <script>: no "</" (cannot close the script)."""
 	import json
 	return json.dumps(obiect, ensure_ascii=False).replace("</", "<\\/")
 
@@ -910,6 +915,7 @@ PAGINA = """<!DOCTYPE html>
       <div class="setare"><label for="s_viteza">__T_VITEZA__</label><select id="s_viteza" data-cheie="viteza"></select></div>
       <div class="setare"><label for="s_luminozitate">__T_LUMINA_ZI__</label><select id="s_luminozitate" data-cheie="luminozitate"></select></div>
       <div class="setare"><label for="s_luminozitate_noapte">__T_LUMINA_NOAPTE__</label><select id="s_luminozitate_noapte" data-cheie="luminozitate_noapte"></select></div>
+      <div class="setare lumina-panou-setare ascuns"><label for="s_luminozitate_asteptare">__T_LUMINA_PANOU__</label><select id="s_luminozitate_asteptare" data-cheie="luminozitate_asteptare"></select></div>
       <div class="setare lumina-asteptare-setare ascuns"><label for="s_lumina_asteptare">__T_LUMINA_ASTEPTARE__</label><select id="s_lumina_asteptare" data-cheie="lumina_asteptare"></select></div>
       <div class="setare mono-setare ascuns"><label for="s_mono_hds">Tema HD Satelit pe afișajul monocrom</label><select id="s_mono_hds" data-cheie="mono_hds"></select></div>
       <div class="setare"><label for="s_noapte_de_la">__T_NOAPTE_DE_LA__</label><select id="s_noapte_de_la" data-cheie="noapte_de_la"></select></div>
@@ -1125,6 +1131,7 @@ function lucruDinStare(s){
   return {lista: (s.lista_intrari || []).map(function(i){ return {id: i.id, durata: i.durata, eticheta: i.eticheta}; }),
     evenimente: ev, leduri: leduri, setari: {stapan_afisaj: s.stapan_afisaj || "auto", control_afisaj: s.control_afisaj || "auto", mono_hds: s.mono_hds || "nu",
     asteptare: s.asteptare, viteza: s.viteza, luminozitate: s.luminozitate,
+    luminozitate_asteptare: s.luminozitate_asteptare,
     luminozitate_noapte: s.luminozitate_noapte, noapte_de_la: s.noapte_de_la, noapte_pana_la: s.noapte_pana_la, text: s.text_tau || "",
     oras: s.oras || "", personaj: s.personaj, personaj_ritm: s.personaj_ritm, personaj_noaptea: s.personaj_noaptea,
     tema_afisaj: s.tema_afisaj || "", color_live: s.color_live || "nu", color_osd_zoom: s.color_osd_zoom || "100", color_osd_canal: s.color_osd_canal || "nu", color_picon: s.color_picon || "nu",
@@ -1144,6 +1151,7 @@ function schimbat(){ return S && (textLista() !== S.lista || textEvenimente() !=
   (S.color && ["color_live", "color_picon", "color_animatii", "color_osd_canal"].some(function(k){ return LUCRU.setari[k] !== (S[k] || "nu"); })) ||
   (S.color && LUCRU.setari.color_bara !== (S.color_bara || "da")) ||
   (S.color && LUCRU.setari.color_osd_zoom !== (S.color_osd_zoom || "100")) ||
+  LUCRU.setari.luminozitate_asteptare !== S.luminozitate_asteptare ||
   (S.lumina_asteptare !== undefined && LUCRU.setari.lumina_asteptare !== S.lumina_asteptare) ||
   LUCRU.setari.text !== (S.text_tau || "")); }
 function vizibilSchimbat(){ return S && (textLista() !== S.lista || LUCRU.setari.asteptare !== S.asteptare); }
@@ -1280,6 +1288,7 @@ function deseneazaSetari(){
   $("s_control_stare").textContent = (S.compatibilitate && S.compatibilitate.text) || "";
   document.querySelectorAll(".color-setare").forEach(function(e){ e.classList.toggle("ascuns", !S.color); });
   document.querySelectorAll(".mono-setare").forEach(function(e){ e.classList.toggle("ascuns", !S.mono_disponibil); });
+  document.querySelectorAll(".lumina-panou-setare").forEach(function(e){ e.classList.toggle("ascuns", S.luminozitate_asteptare === undefined); });
   document.querySelectorAll(".lumina-asteptare-setare").forEach(function(e){ e.classList.toggle("ascuns", S.lumina_asteptare === undefined); });
   document.querySelectorAll(".setare select[data-cheie]").forEach(function(s){
     var cheie = s.dataset.cheie; if(document.activeElement === s){ return; }
@@ -1457,6 +1466,7 @@ $("salveaza").addEventListener("click", function(){
     q.set("color_bara", LUCRU.setari.color_bara || "da");
   }
   if(S.mono_disponibil){q.set("mono_hds",LUCRU.setari.mono_hds || "nu");}
+  if(S.luminozitate_asteptare !== undefined){ q.set("luminozitate_asteptare", LUCRU.setari.luminozitate_asteptare); }
   if(S.lumina_asteptare !== undefined){ q.set("lumina_asteptare", LUCRU.setari.lumina_asteptare || S.lumina_asteptare); }
   mesaj(TXT.se_salveaza);
   cerere("/api/display-set", "POST", q).then(function(d){
@@ -1493,9 +1503,9 @@ setInterval(function(){
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 TEXTE_PAGINA = {
 	"html": (
 	),
@@ -1506,10 +1516,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

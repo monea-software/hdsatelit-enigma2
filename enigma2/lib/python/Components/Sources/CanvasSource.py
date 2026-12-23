@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .Source import Source
 
 class CanvasSource(Source):
@@ -22,9 +22,9 @@ class CanvasSource(Source):
 	def writeText(self, x, y, width, height, fg, bg, font, text, flags = 0):
 		self.drawlist[1].append((2, x, y, width, height, fg, bg, font, text, flags))
 
-	# HDSatelit: forme cu margini netede (eCanvas.drawLine/drawArc/drawRing/fillCircle/fillPolygon, desenate
-	# in C++ de lib/gdi/desennetezit.cpp). Coordonate cu zecimale; unghiuri in grade, 0 = dreapta, pozitiv =
-	# in sensul acelor de ceas pe ecran (90 = jos, 270 = sus); culoarea ca la fill (0x00rrggbb = opac).
+	# HDSatelit: shapes with smooth edges (eCanvas.drawLine/drawArc/drawRing/fillCircle/fillPolygon, drawn
+	# in C++ by lib/gdi/desennetezit.cpp). Coordinates with decimals; angles in degrees, 0 = right,
+	# positive = clockwise on screen (90 = down, 270 = up); color as in fill (0x00rrggbb = opaque).
 	def drawLine(self, x0, y0, x1, y1, width, color):
 		self.drawlist[1].append((3, x0, y0, x1, y1, width, color))
 
@@ -38,7 +38,7 @@ class CanvasSource(Source):
 		self.drawlist[1].append((6, cx, cy, radius, color))
 
 	def fillPolygon(self, points, color):
-		# points: [x0, y0, x1, y1, ...] sau [(x0, y0), (x1, y1), ...]
+		# points: [x0, y0, x1, y1, ...] or [(x0, y0), (x1, y1), ...]
 		self.drawlist[1].append((7, list(points), color))
 
 	def flush(self):

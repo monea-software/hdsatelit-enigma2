@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# Afisaj color: aceleasi date si evenimente, cu iesire pe desktopul LCD.
-# Video merge prin driver. Nu capturam si nu comprimam cadre in Python.
+# Color display: same data and events, with output to the LCD desktop.
+# Video runs via driver. We do not capture or compress frames in Python.
 
 import os
 import time
@@ -19,15 +19,15 @@ MODELE = {"vusolo4k": (480, 320, 32), "vuuno4kse": (400, 240, 32),
 	# Dream lcd.ko (20200321): 400x240, BGR_565_LE, 192000 bytes per frame.
 	"dm900": (400, 240, 16), "dm920": (400, 240, 16),
 	"dm820": (96, 64, 16),
-	# Vu+ Duo 4K Lite: placa GigaBlue UHD Quad 4K Pro (colorlcd400); valorile driverului au intaietate
+	# Vu+ Duo 4K Lite: GigaBlue UHD Quad 4K Pro board (colorlcd400); driver values have priority
 	"vuduo4klite": (400, 240, 16),
-	# Vu+ Ultimo4K (colorlcd800 in vuultimo4k.conf, OE-Alliance): 800x480; valorile driverului au intaietate, iar
-	# pozele personajului sunt cele 480x320 pana la un set 800x480
+	# Vu+ Ultimo4K (colorlcd800 in vuultimo4k.conf, OE-Alliance): 800x480; driver values take precedence, and
+	# character pictures are the 480x320 ones until an 800x480 set.
 	"vuultimo4k": (800, 480, 32)}
 LIVE = ("nu", "imagine", "osd", "osd_singur")
-VERIFICA_S = 5.0          # cat de des recitim nodurile live ale driverului (doua citiri mici din /proc)
+VERIFICA_S = 5.0          # How often we re-read the driver's live nodes (two small reads from /proc).
 PICON = ("nu", "singur", "nume_ora")
-# imaginea TV prin pluginul HdsLcdTv, pe afisajele fara imagine live in driver (vezi IesireLive)
+# TV image via HdsLcdTv plugin, on displays without live image in driver (see IesireLive).
 SOFT_ALEGERE = "/etc/enigma2/hdslcdtv"
 SOFT_PLUGIN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Plugins", "Extensions", "HdsLcdTv")
 
@@ -41,7 +41,7 @@ def _citeste(cale):
 
 
 def osdDeschis(session):
-	"""Ecranul afisat; InfoBar ascuns inseamna vizionare fara OSD."""
+	"""Displayed screen; InfoBar hidden means viewing without OSD."""
 	ecran = getattr(session, "current_dialog", None)
 	return bool(ecran is not None and getattr(ecran, "shown", False))
 
@@ -56,7 +56,7 @@ def _model():
 
 
 def detecteaza(radacina="/proc/stb/lcd", model=None):
-	"""Datele driverului au intaietate; modelul e rezerva cand lipsesc."""
+	"""Driver data takes precedence; model is backup when missing."""
 	model = (_model() if model is None else model).lower().replace(" ", "")
 	texte = [_citeste(os.path.join(radacina, n)) for n in ("xres", "yres", "bpp")]
 	if all(texte):
@@ -78,7 +78,7 @@ def detecteaza(radacina="/proc/stb/lcd", model=None):
 
 
 def _textColor(pereche, secunde=0):
-	"""Textul intreg, cu diacritice; alternarea urmeaza timpul real."""
+	"""Full text, with diacritics; alternation follows real time."""
 	if not pereche:
 		return ""
 	fel, v = pereche
@@ -104,7 +104,7 @@ def _textColor(pereche, secunde=0):
 
 def textColor(pereche, secunde=0, id_data="", id_format=""):
 	text = _textColor(pereche, secunde)
-	# Ecranul color poate arata separatorii lipsa de pe afisajul simplu.
+	# Color screen can show missing separators from the simple display.
 	ore = ("ceas.ora", "ceas.utc", "asteptare.ora", "asteptare.rec",
 		"emisiune.inceput", "emisiune.sfarsit", "emisiune.interval",
 		"inregistrari.urmatoarea_ora")
@@ -113,7 +113,7 @@ def textColor(pereche, secunde=0, id_data="", id_format=""):
 			"redare.pozitie") and id_format == "ms":
 		doua_puncte = True
 	if id_data == "redare.ramas" and id_format == "hm_ms":
-		doua_puncte = True          # sub o ora „5648” devine 56:48; peste o ora „1H26” ramane cum e
+		doua_puncte = True          # Under an hour "5648" becomes 56:48; over an hour "1H26" remains as is.
 	if id_data == "asteptare.ora_data":
 		doua_puncte = int(secunde / 2) % 2 == 0
 	if text.strip().isdigit() and len(text.strip()) in (3, 4):
@@ -125,7 +125,7 @@ def textColor(pereche, secunde=0, id_data="", id_format=""):
 	return text
 
 
-# Cadre foto ale aceleiasi fete. Mastile raman numai chei de expresie.
+# Photo frames of the same face. Masks remain only expression keys.
 def pozaExpresie(expresie, cadru=0, marime="480x320"):
 	e = P.expresie(expresie) if isinstance(expresie, str) else expresie
 	if e is None:
@@ -152,7 +152,7 @@ _PLANURI_LENTE = {}
 
 
 class IesireLive(object):
-	"""Comenzi mici, numai la schimbare; fara bucla de cadre video."""
+	"""Small commands, only on change; no video frame loop."""
 	def __init__(self, radacina="/proc/stb/lcd"):
 		self.radacina = radacina
 		self.eroare = ""
@@ -165,36 +165,36 @@ class IesireLive(object):
 		if tinut is not None and inceput < tinut[0]:
 			self.plan = {k: list(v) for k, v in tinut[1].items()}
 			return
-		# Driverul GigaBlue 7252 Pro (UHD Quad 4K Pro, Duo 4K Lite) are live_enable si mode FARA fisierele *_choices,
-		# iar dvb_init porneste singur imaginea live: fara choices, valorile cunoscute (OE-Alliance: config.lcd.modeminitv,
-		# 0 Normal, 1 MiniTV, 3 MiniTV cu OSD, scris la pornire si 0 la standby). Altfel afisajul ramanea copia
-		# televizorului, iar in standby gol.
+		# GigaBlue 7252 Pro driver (UHD Quad 4K Pro, Duo 4K Lite) has live_enable and mode WITHOUT *_choices files, and
+		# dvb_init starts live image by itself: no choices, known values (OE-Alliance: config.lcd.modeminitv, 0 Normal, 1
+		# MiniTV, 3 MiniTV with OSD, written at startup and 0 at standby). Otherwise, the display remained a copy
+		# of the TV, and empty in standby.
 		live = os.path.join(radacina, "live_enable")
 		alegeri = _citeste(live + "_choices").split()
 		if os.path.exists(live) and (not alegeri or {"enable", "disable"}.issubset(alegeri)):
 			self.plan = {"nu": [(live, "disable")], "imagine": [(live, "enable")]}
-		# Unele drivere au un selector separat pentru video si OSD.
+		# Some drivers have a separate selector for video and OSD.
 		mode = os.path.join(radacina, "mode")
 		moduri = _citeste(mode + "_choices").split()
-		# fara mode_choices, numai cand nici live_enable nu are choices (GigaBlue); Vu+ 4K (live_enable_choices) raman ca inainte
+		# Without mode_choices, only when live_enable also has no choices (GigaBlue); Vu+ 4K (live_enable_choices) remain as before.
 		if os.path.exists(mode) and ({"0", "1", "3"}.issubset(moduri) or (not moduri and not alegeri)):
-			# GigaBlue 7252 Pro (dvb.ko si dvb_init, citite din binarul 20261020): desenul enigma2 ajunge pe ecran numai
-			# cu live_enable=disable SI mode=0; cu live_enable=enable imaginea TV vine oricare ar fi mode, deci numai
-			# "echo 0 > mode" lasa ecranul sa sara intre ceas si imagine (un tester, 14.11.2026). Nucleul primeste numai
-			# "enable"/"disable" (0 si 1 sunt ignorate). Asa ca live_enable se opreste in toate cele trei alegeri, iar
-			# mode alege: 0 normal, 1 numai imaginea, 3 imaginea cu OSD.
+			# GigaBlue 7252 Pro (dvb.ko and dvb_init, read from 20261020 binary): enigma2 drawing reaches the screen
+			# only with live_enable=disable AND mode=0; with live_enable=enable the TV image comes regardless of mode,
+			# so only "echo 0 > mode" lets the screen jump between clock and image (a tester, 14.11.2026). The kernel
+			# receives only "enable"/"disable" (0 and 1 are ignored). So live_enable stops in all three choices, and
+			# mode chooses: 0 normal, 1 image only, 3 image with OSD.
 			inainte = [(live, "disable")] if os.path.exists(live) and not alegeri and not moduri else []
 			self.plan = {"nu": inainte + [(mode, "0")], "imagine": inainte + [(mode, "1")],
 				"osd": inainte + [(mode, "3")]}
-		# Dreambox DM900/DM920 (0.8.0, facut si confirmat pe DM900-ul unui om): driverul nu are live_enable / sd_detach,
-		# deci alegerea avea numai „Nu”. Pluginul HdsLcdTv copiaza imaginea (grab) pe afisaj si citeste alegerea din
-		# /etc/enigma2/hdslcdtv (0 nu, 1 imaginea, 3 cu OSD). Numai pe afisajul Dream (colorformat BGR_565_LE).
+		# Dreambox DM900/DM920 (0.8.0, built and confirmed on a user's DM900): the driver lacks live_enable / sd_detach, so
+		# the selection only had "No". The HdsLcdTv plugin copies the image (grab) to the display and reads the selection
+		# from /etc/enigma2/hdslcdtv (0 no, 1 image, 3 with OSD). Only on Dream display (colorformat BGR_565_LE).
 		if len(self.plan) == 1 and _citeste(os.path.join(radacina, "colorformat")) == "BGR_565_LE" and \
 				os.path.isdir(SOFT_PLUGIN):
 			self.plan = {"nu": [(SOFT_ALEGERE, "0")], "imagine": [(SOFT_ALEGERE, "1")], "osd": [(SOFT_ALEGERE, "3")],
 				"osd_singur": [(SOFT_ALEGERE, "2")]}
 		self._verificatLa = 0.0
-		self._asteptat = {}     # ce arata driverul dupa scrierea noastra (unele drivere afiseaza alt format decat primesc)
+		self._asteptat = {}     # what the driver shows after our write (some drivers display a different format than they receive)
 		if time.monotonic() - inceput >= .1:
 			if len(_PLANURI_LENTE) >= 8:
 				_PLANURI_LENTE.pop(next(iter(_PLANURI_LENTE)))
@@ -204,7 +204,7 @@ class IesireLive(object):
 		return tuple(m for m in LIVE if m in self.plan)
 
 	def potrivit(self, mod):
-		"""Nodurile driverului arata inca alegerea? (le poate schimba altcineva: un plugin, un script de pornire)"""
+		"""Do the driver nodes still show the selection? (someone else might change them: a plugin, a startup script)"""
 		return all(_citeste(cale) in (valoare, self._asteptat.get((cale, valoare), valoare)) for cale, valoare in self.plan.get(mod, ()))
 
 	def aplica(self, mod, acum=None):
@@ -215,7 +215,7 @@ class IesireLive(object):
 			self.eroare = A._("Driverul nu ofera acest mod live pe afisaj.")
 			return False
 		if self.mod == mod:
-			# alegerea e deja scrisa: o recitim cel mult o data la VERIFICA_S si o punem la loc daca a schimbat-o altcineva
+			# the selection is already written: we re-read it at most once every VERIFICA_S and put it back if someone else changed it
 			acum = time.time() if acum is None else acum
 			if 0 <= acum - self._verificatLa < VERIFICA_S:
 				return True
@@ -232,7 +232,7 @@ class IesireLive(object):
 					vechi.append((cale, inainte))
 					ecou = _citeste(cale)
 					if ecou != inainte:
-						# numai cand scrierea a schimbat ceva: o scriere ignorata nu face din valoarea veche o potrivire
+						# only when the write changed something: an ignored write does not make the old value a match
 						self._asteptat[(cale, valoare)] = ecou
 		except OSError as eroare:
 			for cale, valoare in reversed(vechi):
@@ -252,7 +252,7 @@ class IesireLive(object):
 
 
 class Afisaj(A.Afisaj):
-	"""Motorul comun ramane responsabil de lista, evenimente si asteptare."""
+	"""The common engine remains responsible for the list, events, and waiting."""
 	def __init__(self, session, info=None, ceas=None):
 		self.infoColor = info or detecteaza()
 		self.live = IesireLive()
@@ -276,7 +276,7 @@ class Afisaj(A.Afisaj):
 				self.ecran.show()
 
 	def scrie(self, sir):
-		# Motorul comun nu scrie niciun octet de segmente pe LCD.
+		# The common engine does not write any segment bytes to the LCD.
 		self.ultim = sir
 		self.eroare = None
 		return True
@@ -290,13 +290,13 @@ class Afisaj(A.Afisaj):
 			return
 		if treapta is not None:
 			from enigma import eDBoxLCD
-			# API-ul LCD asteapta numar zecimal 0..255.
+			# The LCD API expects a decimal number 0..255.
 			eDBoxLCD.getInstance().setLCDBrightness(int(A.valoareLumina(treapta, A.TREPTE_LUMINA_COLOR)))
 		self.lumina = treapta
 
 	def _temaMare(self):
-		"""Tema mare aleasa, cand pagina ei e pe afisaj: cat privesti (nu in asteptare), fara alt mesaj scurt decat
-		canalul nou si fara vremea deschisa pe televizor. Altfel None (pagina obisnuita)."""
+		"""Selected big theme, when its page is on the display: as long as you are watching (not in standby), with no short message
+		other than the new channel and without the weather open on the TV. Otherwise None (regular page)."""
 		tema = A.temaColor() if hasattr(A, "temaColor") else "orbita"
 		if tema == "orbita" or self.inAsteptare or self._vremeEcrane:
 			return None
@@ -397,7 +397,7 @@ class Afisaj(A.Afisaj):
 		from Components import HdsAfisajScena as S
 		tema = self._temaMare()
 		if tema is not None:
-			# tema mare: canalul privit, cu litere mari, in locul listei de rotire
+			# big theme: the channel being watched, in large letters, instead of the rotation list
 			sigla = self._sigla(acum) if tema in S.TEME_CU_PICON else ""
 			scena = S.scenaTema(self.ctx, tema, acum, dict(imagine=sigla))
 			scena["bara"] = baraTema(tema, c)
@@ -415,7 +415,7 @@ class Afisaj(A.Afisaj):
 			marime = "400x240" if self.infoColor["latime"] == 400 else "480x320"
 			imagine = pozaExpresie(a.intrare.expresie, a.cadru if animatii else 0, marime)
 			if animatii:
-				# O singura poza intermediara la clipire.
+				# A single intermediate picture when blinking.
 				e = a.intrare.expresie
 				urmator = min(a.cadru + 1, len(e.cadre) - 1)
 				inchis = tuple(e.cadre[a.cadru]) == P.F_INCHISI
@@ -440,7 +440,7 @@ class Afisaj(A.Afisaj):
 				detalii["rec_esuat"] = True
 				id_ = "evenimente.rec_esuata"
 		scena = S.scena(self.ctx, id_, text, a.pereche, acum, detalii)
-		# „Piconul singur” si „cu numele si ora” iau tot afisajul; „Lângă numele canalului” ramane pe pagina canalului
+		# "Single picon" and "with name and time" take up the whole display; "Next to channel name" remains on the channel page
 		if (c.color_picon.value in ("singur", "nume_ora") and not self.inAsteptare
 				and self.mesajul is None and not self._vremeEcrane):
 			picon = self._sigla(acum)
@@ -480,7 +480,7 @@ class Afisaj(A.Afisaj):
 		return ms
 
 	def _cereCadru(self, scena, reactor):
-		"""Scena se citeste in interfata; PIL si fisierele ei sunt ale lucratorului."""
+		"""The scene is read in the interface; PIL and its files belong to the worker."""
 		if getattr(self, "_cadruOprit", False):
 			return
 		if scena == getattr(self, "_cadruUltimCerut", None):
@@ -559,7 +559,7 @@ class Afisaj(A.Afisaj):
 		A.Afisaj._puneExpresia(self, e, acum)
 
 	def _pana(self, a, acum):
-		# Cadrele LED nu dicteaza redesenarea LCD-ului. O scena statica sta pe loc.
+		# LED frames do not dictate LCD redraws. A static scene stays in place.
 		c = A._cfg()
 		animatii = getattr(getattr(c, "color_animatii", None), "value", "nu") == "da"
 		if a.pereche and a.pereche[0] == "personaj" and animatii:
@@ -584,7 +584,7 @@ class Afisaj(A.Afisaj):
 		if r is not None:
 			cand.append(r)
 		if self._temaMare() is not None:
-			# tema mare: ora la schimbarea minutului, canalul si emisiunea cel tarziu la 10 s
+			# big theme: time at the minute change, channel and program at the latest at 10 s
 			cand.append(acum - acum % 60 + 60.05)
 			cand.append(acum + 10)
 		id_ = a.intrare.d.id
@@ -596,11 +596,11 @@ class Afisaj(A.Afisaj):
 
 	def _laInregistrare(self, serviciu, eveniment):
 		A.Afisaj._laInregistrare(self, serviciu, eveniment)
-		# Semnul REC si eroarea nu depind de animatia personajului.
+		# The REC sign and error do not depend on the character animation.
 		self.timer.start(0, True)
 
 	def _puneMesaj(self, id_data, valoare, secunde=None):
-		# Actualizarea in curs nu poate fi acoperita de volum sau de zap.
+		# The current update cannot be covered by volume or zap.
 		m = self.mesajul
 		if m is not None and m.intrare.d.id == "evenimente.actualizare":
 			if id_data != "evenimente.actualizare" and m.pana > self.ceas():
@@ -647,8 +647,8 @@ class Afisaj(A.Afisaj):
 
 
 def baraTema(tema, c=None):
-	"""Bara de progres a emisiunii intr-o tema mare: numai in temele cu emisiunea de acum (HdsAfisajScena.TEME_CU_BARA)
-	si dupa „Bara de progres colorată” (color_bara)."""
+	"""Program progress bar in a big theme: only in themes with the current program (HdsAfisajScena.TEME_CU_BARA)
+	and after "Colored progress bar" (color_bara)."""
 	from Components import HdsAfisajScena as S
 	if tema not in S.TEME_CU_BARA:
 		return False
@@ -657,7 +657,7 @@ def baraTema(tema, c=None):
 
 
 def _siglaPrevizualizare(motor, ctx):
-	"""Piconul canalului privit pentru previzualizare: al motorului (acelasi cache), altfel cautat la fel."""
+	"""Picon of the watched channel for preview: the engine's (same cache), otherwise searched the same way."""
 	if motor is not None and hasattr(motor, "_sigla"):
 		return motor._sigla(motor.ceas())
 	try:
@@ -670,8 +670,8 @@ def _siglaPrevizualizare(motor, ctx):
 
 
 def cadruTema(tema, picon=None, valori=None, marime=None, sigla=None):
-	"""Cum arata canalul privit intr-o tema („Tema afișajului”) si cu piconul ales: previzualizarea din meniu si din
-	pagina web, inainte de salvare. Nu scrie pe dispozitiv."""
+	"""How the watched channel looks in a theme ("Display theme") and with the chosen picon: preview from the menu and
+	web page, before saving. Does not write to the device."""
 	from Components import HdsAfisajRandare as R
 	from Components import HdsAfisajScena as S
 	if tema not in A.TEME_COLOR:
@@ -695,7 +695,7 @@ def cadruTema(tema, picon=None, valori=None, marime=None, sigla=None):
 		return R.cadru(s, marime)
 	d = D.DUPA_ID.get("canal.numar_nume")
 	if d is not None:
-		# citirea numara canalul (ctx.numar), ca in previzualizarea alegerilor
+		# the reading counts the channel (ctx.number), as in the selection preview
 		valori.valoare(d)
 	s = S.scena(ctx, "canal.numar_nume", "", None, detalii=dict(imagine=sigla if picon != "nu" else ""))
 	if picon in ("singur", "nume_ora") and sigla:
@@ -706,8 +706,8 @@ def cadruTema(tema, picon=None, valori=None, marime=None, sigla=None):
 
 
 def cadruPrevizualizare(alegere="", expresie="", cadru=0, valori=None, tema=None, picon=None):
-	"""Unicul cadru nativ, pentru LCD, meniu si web; nu scrie pe dispozitiv. `tema`/`picon`: cum ar arata canalul
-	cu tema si piconul alese (cadruTema)."""
+	"""The only native frame, for LCD, menu, and web; does not write to the device. `tema`/`picon`: how the channel would look with
+	the chosen theme and picon (cadruTema)."""
 	from Components import HdsAfisajRandare as R
 	from Components import HdsAfisajScena as S
 	if tema or picon:
@@ -765,7 +765,7 @@ def vremeDeschisa(ecran, pornita):
 		motor._vremeEcrane.discard(id(ecran))
 	motor.timer.start(0, True)
 
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+# Startup durations separate CPU waiting, without private texts or arguments.
 try:
 	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
 except ImportError:

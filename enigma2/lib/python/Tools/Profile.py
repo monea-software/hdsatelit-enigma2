@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 # the implementation here is a bit crappy.
 import time
 import threading
@@ -65,9 +65,18 @@ except IOError:
 	print("WARNING: couldn't open profile file!")
 
 
-def _inchideProfil(eroare=None):
+def _inchideProfil(eroare=None, peFir=False):
 	global profile_file
 	fisier, profile_file = profile_file, None
+	if fisier is not None and peFir and eroare is None:
+		# MNV1812A (18.12.2026): closing the rewritten profile file waits for the flash (ext4 flushes a file truncated and
+		# rewritten when it is closed); on Viper 4K V20 the interface thread stayed in close() 0,25-4 s right after the
+		# interface appeared (canaries CNR1812A/MNV1812A: the first key waited 1,3-2,9 s). Closed on its own thread.
+		try:
+			threading.Thread(target=_inchideFisier, args=(fisier,), name="HdsProfilInchis", daemon=True).start()
+			return
+		except Exception:
+			pass
 	if fisier is not None:
 		try:
 			fisier.close()
@@ -78,9 +87,16 @@ def _inchideProfil(eroare=None):
 		print("[Profile] jurnalul timpilor nu se poate scrie: %s" % eroare)
 
 
+def _inchideFisier(fisier):
+	try:
+		fisier.close()
+	except OSError as eroare:
+		print("[Profile] jurnalul timpilor nu se poate scrie: %s" % eroare)
+
+
 def profile(id):
-	# HDSatelit 0.8.x (BOOT1): fiecare pas ajunge si la bara de pe ecranul de pornire (Components/HdsBaraPornire.py);
-	# fara ajutorul barei (/run/hds-bara-pornire lipsa) nu face nimic
+	# HDSatelit 0.8.x (BOOT1): each step also reaches the bar on the boot screen (Components/HdsBaraPornire.py); without
+	# the bar's help (/run/hds-bara-pornire missing) it does nothing
 	if _bara[0] is None:
 		try:
 			from Components import HdsBaraPornire
@@ -105,4 +121,4 @@ def profile_final():
 	global _inchisProgres
 	_inchisProgres = True
 	_semnalProgres.set()
-	_inchideProfil()
+	_inchideProfil(peFir=True)

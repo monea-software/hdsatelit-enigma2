@@ -2,39 +2,39 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsEcranNegru.py: mesajul de pe mijlocul ecranului cat timp canalul ramane negru (verdictul vine din
-# Components/HdsEcranNegru.py): numele canalului, titlul, fraza simpla, etichetele sistemelor de criptare, nivelul si
-# calitatea semnalului, butonul faptei (OK), detaliul tehnic mai mic, pasii decriptarii la canalul criptat (numai cu
-# setarea lor pornita, Components/HdsPasiDecriptare.py) si randul „EXIT ascunde mesajul”.
+# HdsEcranNegru.py: message in the middle of the screen while the channel remains black (the verdict
+# comes from Components/HdsEcranNegru.py): channel name, title, simple phrase, encryption system labels, signal level
+# and quality, action button (OK), smaller technical detail, decryption steps for the encrypted channel (only with their
+# setting turned on, Components/HdsPasiDecriptare.py), and the "EXIT hides message" row.
 #
-# Fereastra e nemodala (session.instantiateDialog), sub bare (zPosition -2), si se vede numai cand:
-# - setarea config.usage.hds_ecran_negru e pornita;
-# - bara canalelor (InfoBar) e ecranul din fata: harta de taste a mesajului e pe InfoBar, iar execBegin / execEnd ale
-#   ei spun cand alt ecran se deschide peste bara (Session.execEnd ascunde bara si ii opreste componentele);
-# - a doua bara (pe tot ecranul) nu e deschisa;
-# - panoul motorului antenei (HdsDishMotor, setarea „Show positioner movement”) nu arata deja rotirea;
-# - omul nu l-a ascuns cu EXIT pentru acelasi fel de mesaj (pana la alt canal sau alt mesaj).
+# The window is non-modal (session.instantiateDialog), below bars (zPosition -2), and is seen only when:
+# - setting config.usage.hds_ecran_negru is turned on;
+# - channel bar (InfoBar) is the screen in front: message key map is on InfoBar, and its execBegin / execEnd say
+#   when another screen opens over the bar (Session.execEnd hides the bar and stops its components);
+# - second bar (full screen) is not open;
+# - antenna motor panel (HdsDishMotor, "Show positioner movement" setting) does not already show rotation;
+# - the user has not hidden it with EXIT for the same type of message (until another channel or another message).
 #
-# Tastele (harta la prioritatea -1, inaintea hartilor barei, pornita numai cat se vede mesajul): OK = fapta, EXIT =
-# ascunde mesajul; amandoua numai cand prima bara e ascunsa, altfel trec la bara. Fara fapta, OK arata bara ca de obicei.
+# Keys (map to priority -1, before bar maps, active only while message is visible): OK = action, EXIT = hide message;
+# both only when the first bar is hidden, otherwise they pass to the bar. Without action, OK shows the bar as usual.
 #
-# Canalul TV numai cu sunet (verdictul NUMAI_SUNET, 0.7.5): legatura il spune ecranului radio al barei
-# (Screens/HdsEcranRadio.py, numaiSunet) si protectiei ecranului (bara, Screens/ScreenSaver.py, screenSaverTimerStart);
-# mesajul „Numai sunet” se vede numai cat ecranul radio nu il acopera (setarea „Protecția ecranului”).
+# Radio-only TV channel (verdict NUMAI_SUNET, 0.7.5): links it to the bar's radio screen
+# (Screens/HdsEcranRadio.py, numaiSunet) and screen saver (bar, Screens/ScreenSaver.py, screenSaverTimerStart); the "Radio
+# only" message is visible only while the radio screen does not cover it ("Screen saver" setting).
 #
-# Fondul negru (0.7.7, Components/HdsEcranNegru.py stareFond): o fereastra neagra pe tot ecranul, nemodala, sub mesaj si
-# sub bare (zPosition -4, sub poza canalului din HdsUltimaImagine, -3), care ascunde cadrul canalului de dinainte tinut de
-# „Ultima imagine” cand canalul nou nu da niciun cadru in Components/HdsEcranNegru.PRAG_FOND secunde. Se arata oricare ar fi
-# ecranul din fata (se vede si in fereastra mica a listei de canale), nu depinde de setarea mesajului si de EXIT; ramane la
-# zap-ul urmator pana vin cadre noi (verificate la PAS_FOND_MS cat se vede) si se ascunde la radio, fisiere, pauza, PiP,
-# standby sau cand masura nu mai e sigura. Fara animatie (apare si dispare pe loc). Un rand in jurnalul interfetei la
-# aratare si la ascundere.
+# Black background (0.7.7, Components/HdsEcranNegru.py stareFond): a non-modal black window over the entire screen, below the
+# message and bars (zPosition -4, below the channel picture in HdsUltimaImagine, -3), which hides the previous channel frame held
+# by "Last image" when the new channel provides no frames in Components/HdsEcranNegru.PRAG_FOND seconds. It shows regardless of the
+# screen in front (also visible in the small channel list window), does not depend on the message setting or EXIT; it remains until
+# the next zap until new frames arrive (checked at PAS_FOND_MS while visible) and hides on radio, files, pause, PiP, standby
+# or when the measurement is no longer reliable. No animation (appears and disappears instantly). One line in the interface
+# log on show and hide.
 #
-# Asezarea: randurile goale nu lasa loc gol. Dupa layout se citesc pozitiile din skin; la fiecare mesaj nou randurile
-# vazute se aseaza unul sub altul cu distantele din skin, fereastra se scurteaza si ramane centrata pe acelasi mijloc.
-# Etichetele sistemelor si butonul faptei se centreaza pe latimea textului lor. Skinul HDSatelit are blocul
-# <screen name="HdsEcranNegru">; pentru alte skinuri, skinul de rezerva de mai jos (1920, scalat la desktop, font
-# „Regular”, culori scrise direct).
+# Layout: empty lines do not leave empty space. Positions are read from the skin based on the layout; for each new
+# message, visible lines are arranged one below the other with skin distances, the window shortens and remains centered
+# on the same middle. System labels and the action button are centered to their text width. Skin HDSatelit
+# has the block <screen name="HdsEcranNegru">; for other skins, the fallback skin below (1920, scaled to desktop,
+# "Regular" font, hardcoded colors).
 
 import sys
 
@@ -48,7 +48,7 @@ from Components import HdsEcranNegru as E
 from Tools.ScaledSkin import scaledSkin
 
 ETICHETE = 4
-# randurile, de sus in jos; un rand se vede daca are ce arata
+# rows, from top to bottom; a row is seen if it has something to show
 RANDURI = (
 	("canal",),
 	("titlu",),
@@ -61,23 +61,23 @@ RANDURI = (
 	("pasi",),
 	("indemn",),
 )
-# pasii decriptarii (Components/HdsPasiDecriptare.py, cu setarea lor pornita): randurile vii sub detaliu, intr-o caseta
-# de PASI_RANDURI randuri de font, aceeasi inaltime oricate randuri are acum (textul se schimba in fiecare secunda fara
-# sa se refaca asezarea). Un skin fara caseta "pasi" pierde numai acest rand, nu toata asezarea.
+# decryption steps (Components/HdsPasiDecriptare.py, with their setting turned on): live rows under detail, in
+# a box of PASI_RANDURI font rows, same height however many rows it has now (text changes every second without
+# redoing layout). A skin without "steps" box loses only this row, not the whole layout.
 PASI_RANDURI = 5
 OPTIONALE = ("pasi",)
 CONTEXTE_TASTE = ["InfobarShowHideActions"]
-# canalul folosit ultima data ramane pastrat de nucleu 3 s dupa oprire; cu 3,5 s programul ia un canal nou, deci un
-# acord nou (aceeasi valoare ca in Components/HdsMotorPozitie.py si Components/HdsLnbAplicare.py)
+# the last used channel remains kept by the kernel 3 s after shutdown; with 3,5 s the program takes a new channel, so
+# a new tuning (same value as in Components/HdsMotorPozitie.py and Components/HdsLnbAplicare.py)
 ELIBERARE_CANAL_MS = 3500
-# textele care se pot rupe pe randuri: cate randuri au in skin (inaltimea din skin / randuri = inaltimea unui rand,
-# folosita numai cand fontul nu se poate masura)
+# texts that can break into rows: how many rows they have in skin (height from skin / rows = height of a
+# row, used only when font cannot be measured)
 RANDURI_TEXT = {"titlu": 2, "text": 4, "detaliu": 2}
-# cate randuri pot avea cel mult. Inaltimea unui rand e a fontului
-# (lib/gdi/font.cpp, newLine: size->metrics.height, cu marimea textului aleasa in Setari), nu inaltimea din skin
-# impartita la randuri: HdsCond 26 are 35 px la 100% si ~46 la 130%, iar skinul da detaliului 64 px pentru doua
-# randuri, deci al doilea rand al detaliului tehnic („acordarea a esuat”) era taiat. Fereastra creste cat textele
-# (la 130%, cu toate randurile la maxim, ~1060 px) si ramane in ecran.
+# how many rows they can have at most. Height of a row is that of
+# the font (lib/gdi/font.cpp, newLine: size->metrics.height, with text size chosen in Settings), not the height
+# from skin divided by rows: HdsCond 26 has 35 px at 100% and ~46 at 130%, and the skin gives the detail 64
+# px for two rows, so the second row of technical detail ("tuning failed") was cut. Window grows with texts (at
+# 130%, with all rows at maximum, ~1060 px) and remains in screen.
 RANDURI_MAXIME = {"titlu": 3, "text": 5, "detaliu": 3}
 
 SKIN_REZERVA = """
@@ -109,11 +109,11 @@ SKIN_REZERVA = """
 
 
 def _cheie(v):
-	"""Ce schimba asezarea: textele si etichetele (nivelul si calitatea se schimba pe loc)."""
+	"""What changes the layout: texts and labels (level and quality change on the spot)."""
 	if not v:
 		return None
 	f = v.get("fapta") or {}
-	# pasii decriptarii: numai daca sunt (randurile lor se schimba pe loc, in valori)
+	# decryption steps: only if they exist (their rows change on the spot, in values)
 	return (v.get("cod"), v.get("canal"), v.get("titlu"), v.get("text"), tuple(v.get("etichete") or ()), f.get("id"),
 		f.get("text"), v.get("detaliu"), v.get("semnal") is not None, v.get("calitate") is not None, bool(v.get("pasi")))
 
@@ -123,12 +123,12 @@ def _procent_text(v):
 
 
 def _nimic():
-	"""Actiune fara efect: tasta e prinsa (ActionMap intoarce 1) si nu ajunge mai departe."""
+	"""Action without effect: key is caught (ActionMap returns 1) and does not go further."""
 	return None
 
 
 class HdsEcranNegru(Screen):
-	"""Fereastra mesajului; pune(v) aseaza un mesaj nou, valori(v) schimba numai nivelul si calitatea."""
+	"""Message window; put(v) sets a new message, values(v) changes only level and quality."""
 
 	def __init__(self, session):
 		self.skin = scaledSkin(SKIN_REZERVA, 1920)
@@ -139,7 +139,7 @@ class HdsEcranNegru(Screen):
 					self[nume] = ProgressBar()
 				else:
 					self[nume] = Label(u"")
-		# bara felului si marginile, numai in tema Pro; tin toata inaltimea (_aseazaRanduri)
+		# type bar and margins, only in Pro skin; keep full height (_setRows)
 		for nume in ("felBara", "ramaDr", "ramaJos"):
 			self[nume] = Label(u"")
 		self["semnal_text"].setText(E._t(E.T_SEMNAL))
@@ -147,12 +147,12 @@ class HdsEcranNegru(Screen):
 		self["fapta_tasta"].setText(u"OK")
 		self["indemn"].setText(E._t(E.T_INDEMN))
 		self.geom = None
-		# randurile pasilor deja rupte pe caseta (HdsPasiDecriptare.asezate), pentru latimea si fontul de acum
+		# step rows already wrapped in the box (HdsPasiDecriptare.set), for current width and font
 		self._pasiMemorie = {}
 		self._pasiCheie = None
 		self.onLayoutFinish.append(self._citesteGeometria)
 
-	# ---- geometria din skin
+	# ---- geometry from skin
 
 	def _citesteGeometria(self):
 		try:
@@ -178,10 +178,10 @@ class HdsEcranNegru(Screen):
 	def _rand_jos(self, rand):
 		return max(self.geom["w"][n][1] + self.geom["w"][n][3] for n in rand)
 
-	# ---- continutul
+	# ---- content
 
 	def pune(self, v):
-		"""Mesaj nou: textele, ce se vede, asezarea."""
+		"""New message: texts, visibility, layout."""
 		self["canal"].setText(v.get("canal") or u"")
 		self["titlu"].setText(v.get("titlu") or u"")
 		self["text"].setText(v.get("text") or u"")
@@ -224,10 +224,10 @@ class HdsEcranNegru(Screen):
 		self["pasi"].setText(u"\n".join(self._pasiAsezati(v.get("pasi") or [])))
 
 	def _pasiAsezati(self, pasi):
-		"""Randurile pasilor in caseta lor: un rand mai lat decat caseta se rupe intre cuvinte, cu continuarea aliniata
-		dupa timp (Components/HdsPasiDecriptare.asezate), cel mult PASI_RANDURI randuri de font. Masura o da eticheta
-		insasi, cu fontul ei de acum (si cu textul marit): skinul ii da noWrap, deci calculateSize intoarce latimea
-		intreaga a unui rand. Fara caseta in skin sau fara masura: randurile cum sunt, cele mai noi PASI_RANDURI."""
+		"""Step rows in their box: a row wider than the box wraps between words, with continuation aligned by time
+		(Components/HdsPasiDecriptare.set), at most PASI_RANDURI font rows. The measurement is given by the label itself,
+		with its current font (and scaled text): the skin gives it noWrap, so calculateSize returns the full width
+		of a row. Without a box in the skin or without measurement: rows as they are, the newest PASI_RANDURI."""
 		pasi = list(pasi)
 		inst = self["pasi"].instance
 		if not pasi or inst is None or not hasattr(inst, "setText") or not hasattr(inst, "calculateSize"):
@@ -242,8 +242,8 @@ class HdsEcranNegru(Screen):
 		if cheie != self._pasiCheie:
 			self._pasiMemorie = {}
 			self._pasiCheie = cheie
-		# masura e suma avansurilor literelor; ultima litera a unui rand poate iesi cu 1-2 px peste avansul ei (f, j,
-		# fontul condensat), deci randul rupt lasa cativa px liberi la marginea casetei
+		# measurement is the sum of letter advances; the last letter of a row can exceed the advance by 1-2 px (f,
+		# j, condensed font), so the wrapped row leaves a few px free at the box edge
 		rezerva = max(4, rand_h // 8)
 
 		def masoara(text):
@@ -251,7 +251,7 @@ class HdsEcranNegru(Screen):
 			return int(inst.calculateSize().width())
 		return P.asezate(pasi, latime - rezerva, masoara, PASI_RANDURI, self._pasiMemorie)
 
-	# ---- asezarea
+	# ---- layout
 
 	def _latime_text(self, nume, implicit):
 		try:
@@ -266,8 +266,8 @@ class HdsEcranNegru(Screen):
 			return implicit
 
 	def _inaltimeRand(self, nume, implicit):
-		"""Inaltimea unui rand al etichetei `nume` cu fontul ei de acum (cu marimea textului aleasa), ca in
-		Screens/MessageBox.py; `implicit` cand fontul nu se poate masura."""
+		"""Height of a row of label `nume` with its current font (with chosen text size), as in
+		Screens/MessageBox.py; `implicit` when the font cannot be measured."""
 		try:
 			from enigma import fontRenderClass
 			h = int(fontRenderClass.getInstance().getLineHeight(self[nume].instance.getFont()) or 0)
@@ -306,15 +306,15 @@ class HdsEcranNegru(Screen):
 			sus = self._rand_sus(rand)
 			jos = self._rand_jos(rand)
 			if jos_anterior is not None:
-				# distanta din skin dintre acest rand si randul vazut dinainte lui in skin
+				# distance in the skin between this row and the row seen before it in the skin
 				y += max(0, sus - self._jos_inainte(i))
 			inaltime = jos - sus
 			if rand[0] in RANDURI_TEXT:
-				# textele care se pot rupe pe mai multe randuri: atatea randuri intregi cate are textul (cel mult
-				# RANDURI_MAXIME), cu inaltimea randului fontului. calculateSize da cutia literelor desenate (de la
-				# varful primului rand la coada ultimului), deci randurile sunt cutia / rand, rotunjit in sus (ca
-				# MessageBox.inaltimeText); la capat cativa px pentru coada literelor de pe ultimul rand (ascender +
-				# descender ale fontului trec cu 1-2 px de inaltimea randului).
+				# texts that can wrap on multiple rows: as many full rows as the text has (at most
+				# RANDURI_MAXIME), with the font row height. calculateSize gives the box of drawn letters (from
+				# the top of the first row to the tail of the last), so rows are box / row, rounded up (like
+				# MessageBox.inaltimeText); at the end a few px for the tail of the letters on the last row
+				# (font ascender + descender exceed row height by 1-2 px).
 				nume = rand[0]
 				x0, y0, w0, h0 = g[nume]
 				rand_h = max(1, self._inaltimeRand(nume, h0 // RANDURI_TEXT[nume]))
@@ -326,8 +326,8 @@ class HdsEcranNegru(Screen):
 				self._muta(nume, x0, y, w0, h)
 				inaltime = h
 			elif rand[0] == "pasi":
-				# o caseta de PASI_RANDURI randuri de font, oricate randuri are acum: textul ei se schimba in valori()
-				# fara alta asezare (randul fontului, ca la textele de mai sus, cu marimea textului aleasa)
+				# a box of PASI_RANDURI font rows, regardless of how many rows it currently has: its text changes in
+				# values() without further layout (font row, as for the texts above, with chosen text size)
 				x0, y0, w0, h0 = g["pasi"]
 				rand_h = max(1, self._inaltimeRand("pasi", h0 // PASI_RANDURI))
 				h = PASI_RANDURI * rand_h + max(2, rand_h // 10)
@@ -346,7 +346,7 @@ class HdsEcranNegru(Screen):
 		inaltime_noua = y + (fh - jos_ultim)
 		mijloc = fy + fh // 2
 		sus = mijloc - inaltime_noua // 2
-		# pe acelasi mijloc, dar in ecran (o fereastra mai inalta decat locul de sub mijloc urca)
+		# on the same center, but in the screen (a window taller than the space below the center moves up)
 		try:
 			from enigma import getDesktop
 			ecran = getDesktop(0).size().height()
@@ -363,7 +363,7 @@ class HdsEcranNegru(Screen):
 			self["ramaJos"].instance.move(ePoint(0, inaltime_noua - 1))
 
 	def _jos_inainte(self, i):
-		# randul de dinainte din skin (un rand optional pe care skinul nu il are se sare)
+		# previous row in the skin (an optional row that the skin does not have is skipped)
 		j = i - 1
 		while j >= 0 and not self._inSkin(RANDURI[j]):
 			j -= 1
@@ -384,8 +384,8 @@ class HdsEcranNegru(Screen):
 			w = self._latime_text("etic%d" % i, ew - 2 * pad) + 2 * pad
 			latimi.append(max(eh * 2, w))
 		fw = self.geom["fereastra"][2]
-		# fiecare caseta cat numele ei (cu textul marit numele e mai lat decat caseta din skin); cand toate nu incap in
-		# fereastra (cu marginile din skin), cele mai late se strang la aceeasi latime, iar numele lor deruleaza in caseta
+		# each box as wide as its name (with scaled text the name is wider than the skin box); when they don't all fit
+		# in the window (with skin margins), the widest ones shrink to the same width, and their names scroll in the box
 		loc = fw - 2 * cx - spatiu * max(0, n - 1) - 2 * margine * n
 		if sum(latimi) > loc > 0:
 			plafon = loc // n
@@ -420,9 +420,9 @@ class HdsEcranNegru(Screen):
 
 
 class HdsEcranNegruFereastra(HdsEcranNegru):
-	"""Fereastra scurta de eroare a redarii cand mesajul de pe ecran e oprit din setari (si in MoviePlayer): aceeasi
-	asezare si acelasi skin („HdsEcranNegru”), fara buton, deschisa prin Tools.Notifications (id „ZapError”, ca
-	fereastra veche), inchisa de OK, EXIT sau dupa `secunde`."""
+	"""Short playback error window when the on-screen message is disabled in settings (and in MoviePlayer): same
+	layout and same skin ("HdsEcranNegru"), without button, opened via Tools.Notifications (id "ZapError", like
+	the old window), closed by OK, EXIT or after `secunde`."""
 
 	def __init__(self, session, verdict, secunde=5):
 		HdsEcranNegru.__init__(self, session)
@@ -430,9 +430,9 @@ class HdsEcranNegruFereastra(HdsEcranNegru):
 		self.verdict = dict(verdict or {}, fapta=None)
 		from Tools.HdsMeniuMesaj import leaga
 		leaga(self)
-		# ca fereastra veche (MessageBox cu close_on_any_key): OK, EXIT si sagetile o inchid. Ridicarea sagetii (upUp...)
-		# nu face nimic: fereastra se poate deschide cat o sageata e tinuta apasata, iar ridicarea ei ar inchide-o pe loc;
-		# prinsa aici, nu mai lasa „unknown action” in jurnal
+		# like the old window (MessageBox with close_on_any_key): OK, EXIT and arrows close it. Releasing the arrow (upUp...) does
+		# nothing: the window can be opened as long as an arrow is held down, and releasing it would close it immediately; caught
+		# here, it no longer leaves "unknown action" in the log
 		self["actions"] = ActionMap(["OkCancelActions", "DirectionActions"], {
 			"ok": self.close, "cancel": self.close,
 			"up": self.close, "down": self.close, "left": self.close, "right": self.close,
@@ -456,18 +456,18 @@ class HdsEcranNegruFereastra(HdsEcranNegru):
 			self.ceas.start(self.secunde * 1000, True)
 
 
-# ---------------------------------------------------------------- tastele
+# ---------------------------------------------------------------- keys
 
 
-# cat timp dupa aratare (sau dupa un zap sub fond) cadrele se cauta la PAS_FOND_MS; apoi o data pe secunda
+# how long after showing (or after a zap under the background) frames are checked at PAS_FOND_MS; then once per second
 FOND_REPEDE_S = 10.0
-# cat ramane fondul cand contorul de cadre nu se poate citi (zap-ul pe HiSilicon ia ~1-2 s)
+# how long the background remains when the frame counter cannot be read (zap on HiSilicon takes ~1-2 s)
 FOND_NESTIUT_S = 3.0
 SKIN_FOND = """<screen name="HdsEcranNegruFond" position="0,0" size="1920,1080" flags="wfNoBorder" zPosition="-4" backgroundColor="#00000000" />"""
 
 
 class HdsEcranNegruFond(Screen):
-	"""Fondul negru pe tot ecranul (fara randuri), scris pentru 1920 si scalat la desktop."""
+	"""Black background on the whole screen (no rows), written for 1920 and scaled to desktop."""
 
 	def __init__(self, session):
 		self.skin = scaledSkin(SKIN_FOND, 1920)
@@ -476,8 +476,8 @@ class HdsEcranNegruFond(Screen):
 
 
 class HartaEcranNegru(ActionMap):
-	"""Harta de taste a mesajului: tasta fara actiune merge mai departe fara nimic in jurnal; execBegin / execEnd
-	(chemate de InfoBar cand devine sau nu mai e ecranul din fata) ajung la legatura."""
+	"""Message key map: key without action continues without anything in the log; execBegin / execEnd (called
+	by InfoBar when the screen becomes or is no longer in front) reach the link."""
 
 	def __init__(self, leg, actions, prio):
 		ActionMap.__init__(self, CONTEXTE_TASTE, actions, prio)
@@ -502,11 +502,11 @@ class HartaEcranNegru(ActionMap):
 		self.leg.inFata(False)
 
 
-# ---------------------------------------------------------------- legatura cu bara
+# ---------------------------------------------------------------- link with the bar
 
 
 def _ecranRadioNumaiSunet():
-	"""Ecranul radio se vede ca fundal al canalului numai cu sunet (atunci mesajul nu mai trebuie)."""
+	"""Radio screen is seen as background of the channel only with sound (then the message is no longer needed)."""
 	try:
 		from Components.HdsRadioSetari import ecran_numai_sunet
 		return bool(ecran_numai_sunet())
@@ -515,7 +515,7 @@ def _ecranRadioNumaiSunet():
 
 
 class LegaturaEcranNegru(object):
-	"""Tine fereastra si urmaritorul, hotaraste cand se vede mesajul si face faptele (de pe televizor si din web)."""
+	"""Holds the window and tracker, decides when the message is seen and performs actions (from TV and web)."""
 
 	def __init__(self, infobar):
 		self.infobar = infobar
@@ -523,13 +523,13 @@ class LegaturaEcranNegru(object):
 		E.initConfig()
 		self.ecran = self.session.instantiateDialog(HdsEcranNegru)
 		self.urm = E.Urmaritor(self.session, self._verdictNou, infobar, fond=self._fond)
-		# fondul negru: fereastra facuta la prima aratare, ceasul care verifica repede cadrele cat se vede
+		# black background: window created at first show, clock that quickly checks frames while visible
 		self.fond = None
 		self.fond_vizibil = False
 		self.fond_ceas = None
 		self.fond_de_la = 0.0
 		self.fond_tic_de_la = 0.0
-		# de cand masura e nesigura cat se vede fondul (None = sigura)
+		# since when the measurement is uncertain while the background is visible (None = certain)
 		self.fond_nestiut_de_la = None
 		self.verdict = None
 		self.numai_sunet = False
@@ -540,14 +540,14 @@ class LegaturaEcranNegru(object):
 		self.harta = None
 		self.bara_legata = False
 		self.de_reluat = None
-		# locul antenei schimbat: programul oprit, de pornit dupa ELIBERARE_CANAL_MS (_acordaDinNou)
+		# antenna position changed: program stopped, to be started after ELIBERARE_CANAL_MS (_tuneAgain)
 		self.de_pornit = None
 		self.ceas_pornire = None
-		# referinta pentru care analiza fluxului a pornit singura (setarea „Automat”): o singura data pe serviciu, chiar
-		# daca rezultatul iese din memoria analizei (HdsAnalizaFlux.PASTRAT_S); se uita la pornirea altui canal
+		# reference for which stream analysis started automatically ("Automatic" setting): only once per service, even if the
+		# result falls out of the analysis memory (HdsAnalizaFlux.PASTRAT_S); looks at the start of another channel
 		self.analiza_auto = None
 		E.pune_legatura(self)
-		# setarea schimbata (pe televizor sau din web) se vede imediat, nu abia la alt verdict
+		# setting changed (on TV or from web) is seen immediately, not only at the next verdict
 		try:
 			from Components.config import config
 			config.usage.hds_ecran_negru.addNotifier(self._setareSchimbata, initial_call=False)
@@ -562,7 +562,7 @@ class LegaturaEcranNegru(object):
 		harta.setEnabled(False)
 
 	def _legaBara(self):
-		"""A doua bara (pe tot ecranul) acopera mesajul: la aratarea si ascunderea ei se hotaraste din nou."""
+		"""Second bar (full screen) covers the message: on showing and hiding it, it is decided again."""
 		if self.bara_legata:
 			return
 		sb = getattr(self.infobar, "secondInfoBarScreen", None)
@@ -572,24 +572,24 @@ class LegaturaEcranNegru(object):
 		sb.onHide.append(self._actualizeaza)
 		self.bara_legata = True
 
-	# ---- evenimentele (InfoBarGenerics.InfoBarServiceErrorPopupSupport)
+	# ---- events (InfoBarGenerics.InfoBarServiceErrorPopupSupport)
 
 	def laStart(self):
-		"""Serviciul porneste (zap, sau acelasi canal pornit din nou dupa standby, MoviePlayer ori cautare)."""
+		"""Service starts (zap, or same channel started again after standby, MoviePlayer or search)."""
 		self.ascuns_de_om = None
 		_opresteAnaliza()
 		if self.analiza_auto is not None and self.analiza_auto != self._refRedata():
 			self.analiza_auto = None
 		if self.numai_sunet:
-			# ecranul radio s-a ascuns singur la evStart: verdictul canalului nou (si al aceluiasi canal pornit din nou)
-			# trebuie dat din nou, chiar daca iese la fel
+			# radio screen hid itself at evStart: the verdict of the new channel (and of the same channel started again) must
+			# be given again, even if it comes out the same
 			self.numai_sunet = False
 			self.urm.verdict = None
 			self.verdict = None
 			self._actualizeaza()
 		self.urm.laStart()
 		if self.fond_vizibil and self.fond_ceas is not None:
-			# canal nou sub fond: cadrele lui se cauta iar repede
+			# new channel under background: its frames are checked quickly again
 			self.fond_tic_de_la = E._monoton()
 			self.fond_ceas.start(E.PAS_FOND_MS, False)
 
@@ -601,9 +601,9 @@ class LegaturaEcranNegru(object):
 			return None
 
 	def primesteVerdict(self):
-		"""Serviciul redat poate primi mesajul de pe ecran: TV prin DVB, fara PiP si fara pauza. Radioul, PiP-ul,
-		fisierele si fluxurile IP nu primesc verdictele acordarii (Components/HdsEcranNegru.analizeaza; fluxurile IP din
-		liste primesc numai formatul de imagine numit), deci pentru ele eroarea acordarii ramane in fereastra scurta."""
+		"""The played service can receive the on-screen message: TV via DVB, without PiP and without pause.
+		Radio, PiP, files and IP streams do not receive tuning verdicts (Components/HdsEcranNegru.analyze; IP streams
+		from lists only receive the named image format), so for them the tuning error remains in the short window."""
 		try:
 			d = self.urm.fotografie()
 		except Exception as e:
@@ -626,7 +626,7 @@ class LegaturaEcranNegru(object):
 			self.urm.acum()
 
 	def actualizeazaAcum(self):
-		"""Verdictul calculat acum (cerut de web), fara sa astepte ceasul."""
+		"""Verdict calculated now (requested by web), without waiting for the clock."""
 		v = self.urm.calculeaza()[0]
 		if v != self.urm.verdict:
 			self.urm.verdict = v
@@ -638,12 +638,12 @@ class LegaturaEcranNegru(object):
 		self.verdict = v
 		self._numaiSunet(v is not None and v.get("cod") == E.NUMAI_SUNET)
 		self._actualizeaza()
-		# cu mesajul oprit din setari nu se arata nimic pe televizor, deci nici citirea din demultiplexor nu porneste
+		# with the message disabled in settings nothing is shown on TV, so the reading from the demuxer does not start either
 		if v is not None and (v.get("fapta") or {}).get("id") == E.F_ANALIZA and E.analiza_automata() and E.pornit():
 			self._analizaSingura(v)
 
 	def _numaiSunet(self, da):
-		"""Canalul TV trimite numai sunet (sau nu mai trimite): ecranul radio ca fundal si ceasul protectiei ecranului."""
+		"""TV channel sends only sound (or stops sending): radio screen as background and screen saver clock."""
 		if da == self.numai_sunet:
 			return
 		self.numai_sunet = da
@@ -661,7 +661,7 @@ class LegaturaEcranNegru(object):
 				print("[HdsEcranNegru] protectia ecranului: %s" % e)
 
 	def _analizaSingura(self, v):
-		"""Setarea „automat”: analiza porneste o singura data pe serviciu, cand apare mesajul (nu dupa o eroare)."""
+		""""Automatic" setting: analysis starts only once per service, when the message appears (not after an error)."""
 		ref = v.get("ref")
 		if not ref or ref == self.analiza_auto:
 			return
@@ -673,11 +673,11 @@ class LegaturaEcranNegru(object):
 		except Exception as e:
 			print("[HdsEcranNegru] analiza singura: %s" % e)
 
-	# ---- fondul negru (Components/HdsEcranNegru.Urmaritor.stareFond)
+	# ---- black background (Components/HdsEcranNegru.Tracker.stareFond)
 
 	def _fond(self, stare):
-		"""La fiecare pas al urmaritorului: "negru" il arata, None il ascunde, "asteapta" il lasa cum e (canal nou fara
-		cadre inca: fondul de la canalul dinainte ramane pana vin cadre), "nestiut" il lasa cel mult FOND_NESTIUT_S."""
+		"""At each tracker step: "black" shows it, None hides it, "wait" leaves it as is (new channel without frames yet:
+		background from the previous channel remains until frames arrive), "unknown" leaves it at most FOND_NESTIUT_S."""
 		if stare == "nestiut" and not self._inStandby():
 			self._nestiut()
 			return
@@ -688,9 +688,9 @@ class LegaturaEcranNegru(object):
 			self._ascundeFond("nu se mai pune")
 
 	def _nestiut(self):
-		"""Contorul de cadre nu spune nimic acum (pe HiSilicon nu se poate citi chiar in timpul zap-ului, Octagon SF8008):
-		fondul vazut ramane, dar numai FOND_NESTIUT_S; mai mult de atat, mai bine cadrul vechi decat negru
-		peste o imagine pe care nu o putem vedea."""
+		"""Frame counter says nothing now (on HiSilicon it cannot be read even during zap, Octagon SF8008): the
+		seen background remains, but only FOND_NESTIUT_S; more than that, better the old frame than
+		black over an image we cannot see."""
 		if not self.fond_vizibil:
 			return
 		acum = E._monoton()
@@ -737,7 +737,7 @@ class LegaturaEcranNegru(object):
 		print("[HdsEcranNegru] fond negru ascuns dupa %.1f s: %s" % (E._monoton() - self.fond_de_la, motiv))
 
 	def _ticFond(self):
-		"""Cat se vede fondul: numai contorul de cadre (fara fotografie), ca imaginea venita sa nu stea sub negru."""
+		"""How long the background is visible: only frame counter (no photo), so the incoming image does not stay under black."""
 		try:
 			r = self.urm.cadreNoi()
 		except Exception as e:
@@ -748,18 +748,18 @@ class LegaturaEcranNegru(object):
 			return
 		if r is None:
 			self._nestiut()
-		# un contor citit, dar pe loc, nu sterge socoteala lui "nestiut": numai o stare sigura a pasului rar ("negru",
-		# "asteapta") o sterge; altfel un contor intepenit peste o imagine buna ar tine fondul oricat
+		# a counter read, but on the spot, does not clear its "unknown" count: only a certain state of the rare step ("black",
+		# "wait") clears it; otherwise a stuck counter over a good image would keep the background indefinitely
 		if not self.fond_vizibil:
 			return
 		if self._inStandby():
 			self._ascundeFond("standby")
 		elif E._monoton() - self.fond_tic_de_la > FOND_REPEDE_S:
-			# acelasi canal fara imagine de mult: o data pe secunda ajunge (zap-ul urmator il face iar repede, laStart)
+			# same channel without image for a long time: once per second is enough (next zap makes it fast again, laStart)
 			self.fond_tic_de_la = float("inf")
 			self.fond_ceas.start(1000, False)
 
-	# ---- cand se vede
+	# ---- when visible
 
 	def _inStandby(self):
 		try:
@@ -792,7 +792,7 @@ class LegaturaEcranNegru(object):
 		return not self._acoperitDeMotor(v)
 
 	def _variantaUrmeaza(self, v):
-		"""cat rezerva trece singura pe alta varianta a canalului (Components/HdsDvbIRezerva), mesajul nu se arata"""
+		"""while the reserve switches automatically to another channel variant (Components/HdsDvbIRezerva), the message is not shown"""
 		m = sys.modules.get("Components.HdsDvbIRezerva")
 		try:
 			return m is not None and bool(m.variantaUrmeaza(v.get("ref"), v.get("cod")))
@@ -801,7 +801,7 @@ class LegaturaEcranNegru(object):
 			return False
 
 	def dinNou(self):
-		"""mesajul se hotaraste din nou cu verdictul de acum (rezerva nu mai are variante de incercat)"""
+		"""the message is decided again with the current verdict (reserve has no more variants to try)"""
 		self._actualizeaza()
 
 	def _actualizeaza(self):
@@ -827,7 +827,7 @@ class LegaturaEcranNegru(object):
 			self.harta.setEnabled(self.vizibil)
 		E.pune_stare(v, self.vizibil)
 
-	# ---- tastele
+	# ---- keys
 
 	def _baraAscunsa(self):
 		return not getattr(self.infobar, "shown", False)
@@ -850,12 +850,16 @@ class LegaturaEcranNegru(object):
 	def ascunde(self):
 		if self.verdict is not None:
 			self.ascuns_de_om = self.verdict.get("cod")
+			if (self.verdict.get("fapta") or {}).get("id") == E.F_SCOATE:
+				# FAH1612Q: the removal is proposed once; EXIT declines it for this reference
+				from Components import HdsCanaleMutate
+				HdsCanaleMutate.refuza(self.verdict.get("ref"))
 		self._actualizeaza()
 
-	# ---- faptele
+	# ---- actions
 
 	def faptaDinWeb(self, fapta):
-		"""(cod HTTP, mesaj) pentru fapta ceruta din web; numai fapta mesajului de acum, cu bara in fata."""
+		"""(HTTP code, message) for the action requested from web; only the current message action, with the bar in front."""
 		self.actualizeazaAcum()
 		v = self.verdict
 		if v is None:
@@ -867,7 +871,7 @@ class LegaturaEcranNegru(object):
 		if not f or f.get("id") != fapta:
 			return 409, E._t("Mesajul de pe televizor s-a schimbat. Reîncarcă pagina.")
 		if fapta == E.F_ANALIZA:
-			# din web analiza porneste fara sa deschida ecranul ei pe televizor; rezultatul se vede in pagina
+			# from web the analysis starts without opening its screen on TV; the result is seen on the page
 			return (200, E._t(T_ANALIZA_PORNITA)) if self.pornesteAnaliza() else (200, E._t(T_ANALIZA_MERGE))
 		if not self.in_fata:
 			return 409, E._t("Pe televizor e deschis alt ecran. Închide-l, apoi încearcă din nou.")
@@ -876,7 +880,7 @@ class LegaturaEcranNegru(object):
 		return 200, E._t("S-a pornit pe televizor.")
 
 	def faFapta(self, fapta):
-		"""Fapta mesajului pe televizor. -> False cand ecranul ei nu s-a putut deschide."""
+		"""Message action on TV. -> False when its screen could not be opened."""
 		try:
 			if fapta == E.F_CAUTA_TP:
 				self._cautaTransponder()
@@ -892,29 +896,81 @@ class LegaturaEcranNegru(object):
 				self.session.open(NimSelection)
 			elif fapta == E.F_ANALIZA:
 				self._deschideAnaliza()
+			elif fapta == E.F_CANAL_T2:
+				from enigma import eServiceReference
+				v = self.verdict or {}
+				if not v.get("ref_t2") or v.get("ref") != self._refRedata():
+					return False
+				return not self.session.nav.playService(eServiceReference(v["ref_t2"]))
 			elif fapta == E.F_LOC:
 				self._alegeLocul()
 			elif fapta == E.F_MODULE:
 				from Screens.CamSetup import CamSetup
 				self.session.open(CamSetup)
+			elif fapta == E.F_SCOATE:
+				return self._scoateIntrarea()
+			elif fapta == E.F_SATELIT:
+				return self._deschideSatelit()
 		except Exception as e:
 			print("[HdsEcranNegru] fapta %s: %s: %s" % (fapta, type(e).__name__, e))
 			return False
 		return True
 
-	# ---- faptele care deschid alte ecrane
+	def _scoateIntrarea(self):
+		"""FAH1612Q (AS1030): removes the dead entry from the user's bouquets (or puts the live twin in its place),
+		reloads them, refreshes the caches and the channel list of the bar like the channel editor does
+		(HdsEditorCanale.Nucleu.dupa_reincarcare) and plays the live twin. -> False when nothing was changed."""
+		from Components import HdsCanaleMutate as M
+		v = self.verdict or {}
+		schimbate, geaman = M.scoate(v.get("ref"), v.get("canal") or u"", M.nume_din_lista)
+		print("[HdsEcranNegru] intrarea veche %s: %d schimbate, canalul bun %s" % (v.get("ref"), schimbate, geaman))
+		if not schimbate or not geaman:
+			return False
+		from enigma import eDVBDB, eServiceReference
+		eDVBDB.getInstance().reloadBouquets()
+		try:
+			from Components.HdsEditorCanale import _nucleu
+			_nucleu().dupa_reincarcare()
+		except Exception as e:
+			print("[HdsEcranNegru] memoriile dupa scoatere: %s: %s" % (type(e).__name__, e))
+		bun = eServiceReference(geaman)
+		csel = getattr(self.infobar, "servicelist", None)
+		try:
+			if csel is not None:
+				csel.setCurrentSelection(bun)
+				cur = csel.getCurrentSelection()
+				if cur is not None and cur == bun:
+					csel.zap()
+					return True
+		except Exception as e:
+			print("[HdsEcranNegru] lista canalelor dupa scoatere: %s: %s" % (type(e).__name__, e))
+		# the twin is not in the list shown by the bar: play it directly, never whatever is selected there
+		self.session.nav.playService(bun)
+		return True
+
+	def _deschideSatelit(self):
+		"""FAL1612K: play the satellite twin of the terrestrial channel (verdict FARA_TUNER_TIP, key "pereche"). Through
+		nav.playService, so the T2 relay zap hook (Hds/DabT2/pornire._extensie_zap) starts the stream as from the list."""
+		ref = (self.verdict or {}).get("pereche")
+		if not ref:
+			return False
+		from enigma import eServiceReference
+		self.session.nav.playService(eServiceReference(ref))
+		return True
+
+	# ---- actions that open other screens
 
 	def _alegeLocul(self):
-		"""Alegerea locului antenei (Screens/HdsLocul.py). Cu locul schimbat, canalul porneste din nou pe un acord nou,
-		deci cu comanda de motor calculata din locul nou.
+		"""Antenna position selection (Screens/HdsLocul.py). With the position changed, the channel starts again on a new tuning, so
+		with the motor command calculated from the new position.
 
-		Locul nou ajunge in nucleu prin sec.update() (Components/HdsLocul.seteaza), dar programul care ruleaza nu se
-		reacordeaza singur, iar pornirea lui imediata (vechiul playService cu forceRestart) lua canalul pastrat de nucleu
-		inca 3 s dupa oprire (lib/dvb/dvb.cpp, allocateChannel), fara acord nou si fara comanda de motor: locul nou
-		intra abia la zap-ul urmator. Acum, ca in Components/HdsMotorPozitie.py (_acordaDinNou, _reia) si
-		Components/HdsLnbAplicare.py: programul se opreste, se asteapta ELIBERARE_CANAL_MS pe eTimer si abia apoi
-		porneste. seteaza() refuza sub o inregistrare, deci cu locul schimbat nicio inregistrare nu tine canalul. Fapta
-		"loc" ceruta din web trece tot pe aici (faptaDinWeb -> faFapta)."""
+		The new position reaches the kernel via sec.update() (Components/HdsLocul.set), but the running program does not
+		re-tune itself, and its immediate start (old playService with forceRestart) took the channel kept by the kernel for
+		another 3 s after stop (lib/dvb/dvb.cpp, allocateChannel), without new tuning and without motor command: the new
+		position enters only at the next zap. Now, as in Components/HdsMotorPozitie.py (_tuneAgain, _resume)
+		and Components/HdsLnbAplicare.py: the program stops, waits ELIBERARE_CANAL_MS on eTimer and only then starts.
+		set() refuses during a recording, so with the position changed no recording holds the channel. "Position" action
+		requested from web goes through here too (faptaDinWeb -> faFapta)."""
 		from Screens.HdsLocul import HdsLoculEcran
 		ref = self.session.nav.getCurrentlyPlayingServiceReference()
 
@@ -924,7 +980,7 @@ class LegaturaEcranNegru(object):
 		self.session.openWithCallback(gata, HdsLoculEcran)
 
 	def _acordaDinNou(self, ref):
-		"""programul se opreste acum si porneste dupa ELIBERARE_CANAL_MS, pe un canal nou (_pornesteDinNou)"""
+		"""the program stops now and starts after ELIBERARE_CANAL_MS, on a new channel (_startAgain)"""
 		nav = self.session.nav
 		if nav.getCurrentlyPlayingServiceReference() is not None:
 			nav.stopService()
@@ -946,15 +1002,15 @@ class LegaturaEcranNegru(object):
 				return
 			from Screens import Standby
 			standby = Standby.inStandby
-			# un Screen e si dict: unul fara componente ar fi "fals", deci comparatia cu None
+			# a Screen is also a dict: one without components would be "false", so the comparison with None
 			if standby is not None:
-				# Standby porneste la trezire numai programul oprit de el (Standby.py:64-92): i-l dam lui, altfel la
-				# trezire ecranul ar ramane negru
+				# Standby starts at wake-up only the program stopped by it (Standby.py:64-92): we give it to it, otherwise at
+				# wake-up the screen would remain black
 				if getattr(standby, "prev_running_service", None) is None and \
 						getattr(standby, "paused_service", None) is None:
 					standby.prev_running_service = ref
 				return
-			# acelasi program care rula (deja trecut de controlul parental), acum pe un canal nou
+			# Same program that was running (already passed parental control), now on a new channel
 			nav.playService(ref, checkParentalControl=False)
 		except Exception as e:
 			print("[HdsEcranNegru] programul nu a pornit din nou dupa locul nou: %s: %s" % (type(e).__name__, e))
@@ -1015,8 +1071,8 @@ class LegaturaEcranNegru(object):
 			self.session.open(ScanerSatelit, "satelit")
 
 	def _codParinti(self):
-		"""Canalul ales se porneste din nou prin navigatie, deci controlul parental cere codul. Un „Anulează” tinut
-		minte (storeservicepincancel) nu mai lasa sa apara fereastra: se uita, fiindca omul cere acum codul."""
+		"""The chosen channel is started again via navigation, so parental control asks for the code. A "Cancel" remembered
+		(storeservicepincancel) no longer lets the window appear: it checks, because the user asks for the code now."""
 		ref = E.ref_selectata(self.infobar)
 		if ref is None:
 			return
@@ -1028,10 +1084,10 @@ class LegaturaEcranNegru(object):
 			pass
 		self.session.nav.playService(ref)
 
-	# ---- analiza fluxului (Components/HdsAnalizaFlux.py)
+	# ---- stream analysis (Components/HdsAnalizaFlux.py)
 
 	def _serviciul(self):
-		"""(serviciul redat, referinta ca text, numele, furnizorul), sau (None, "", "", "")."""
+		"""(played service, reference as text, name, provider), or (None, "", "", "")."""
 		nav = self.session.nav
 		service = nav.getCurrentService()
 		ref = nav.getCurrentlyPlayingServiceReference()
@@ -1048,7 +1104,7 @@ class LegaturaEcranNegru(object):
 		return service, sref, E.nume_din_info(info), furnizor
 
 	def pornesteAnaliza(self):
-		"""Porneste analiza serviciului redat. -> True daca a pornit acum, False daca mergea deja (sau nu se poate)."""
+		"""Starts analysis of the played service. -> True if it started now, False if it was already running (or not possible)."""
 		from Components import HdsAnalizaFlux as A
 		service, sref, nume, furnizor = self._serviciul()
 		if service is None:
@@ -1060,7 +1116,7 @@ class LegaturaEcranNegru(object):
 		return pornita
 
 	def _deschideAnaliza(self):
-		"""OK pe mesaj: ecranul analizei; un rezultat proaspat se arata direct, altfel porneste o analiza noua."""
+		"""OK on message: analysis screen; a fresh result is shown directly, otherwise a new analysis starts."""
 		from Components import HdsAnalizaFlux as A
 		_service, sref, nume, _furnizor = self._serviciul()
 		if not sref:
@@ -1085,7 +1141,7 @@ def _opresteAnaliza():
 		print("[HdsEcranNegru] analiza fluxului: %s" % e)
 
 
-# ---------------------------------------------------------------- ecranul analizei fluxului
+# ---------------------------------------------------------------- stream analysis screen
 
 SKIN_ANALIZA_REZERVA = """
 <screen name="HdsAnalizaFlux" position="72,40" size="1776,1000" backgroundColor="#00141C28" flags="wfNoBorder">
@@ -1099,9 +1155,9 @@ SKIN_ANALIZA_REZERVA = """
 
 
 class HdsAnalizaFluxEcran(Screen):
-	"""Rezultatul analizei fluxului, pe tot ecranul: sectiunile din HdsAnalizaFlux.sectiuni_text intr-o casuta
-	derulabila. Cat merge analiza, randul de progres si bara lui se refac de patru ori pe secunda; dupa aceea nimic nu
-	mai ruleaza. Sus / jos (si stanga / dreapta) = pagina, OK si EXIT inchid."""
+	"""Stream analysis result, full screen: sections from HdsAnalizaFlux.sectiuni_text in a scrollable
+	box. While analysis runs, the progress row and its bar are redrawn four times per second; after that nothing
+	runs anymore. Up / down (and left / right) = page, OK and EXIT close."""
 
 	def __init__(self, session, sref, canal=u""):
 		self.skin = scaledSkin(SKIN_ANALIZA_REZERVA, 1920)
@@ -1167,7 +1223,7 @@ class HdsAnalizaFluxEcran(Screen):
 
 
 def faLegatura(infobar):
-	"""Legatura pentru bara canalelor, sau None cand fereastra nu se poate face (skin stricat, modul lipsa)."""
+	"""Link for the channel bar, or None when the window cannot be created (broken skin, missing module)."""
 	try:
 		return LegaturaEcranNegru(infobar)
 	except Exception as e:

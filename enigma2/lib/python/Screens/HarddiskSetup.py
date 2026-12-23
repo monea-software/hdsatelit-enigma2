@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .Screen import Screen
 from Components.ActionMap import ActionMap
 from Components.MenuList import MenuList
@@ -51,17 +51,17 @@ class HdsDiscCitire(Screen):
 		if rez and rez["stare"] != "asteapta":
 			self.close(rez)
 
-# HDSatelit: lista (hard diskurile si stick-urile USB), intrebarea (ce se pierde, cine foloseste discul acum) si
-# lucrarea (formatarea cu ext4 sau, pe un stick, FAT32 ori ext4, FAT32 primul; verificarea fiecarei partitii) trec prin
-# Components/HdsDiscuri.py, aceeasi logica ca pagina web /disks. Lucrarea merge pe un fir separat, iar ecranul de
-# asteptare intreaba starea: interfata ramane vie (inregistrarile, evenimentele discului), iar televizorul si pagina nu
-# pornesc doua lucrari deodata. Pe televizor omul alege dupa avertisment (inregistrare in curs sau aproape, timeshift,
-# fisier deschis); swap-ul pornit pe disc opreste lucrarea, fiindca discul nu s-ar putea demonta.
+# HDSatelit: list (hard disks and USB sticks), question (what is lost, who is using the disk now), and work
+# (formatting with ext4 or, on a stick, FAT32 or ext4, FAT32 first; checking each partition) go through
+# Components/HdsDiscuri.py, same logic as the web page /disks. The work runs on a separate thread, and the
+# waiting screen asks for status: the interface remains alive (recordings, disk events), and the TV and page do not
+# start two jobs at once. On the TV, the user chooses after the warning (recording in progress or almost, timeshift,
+# open file); swap started on disk stops the work, because the disk could not be unmounted.
 
-# Intrebarea: textul (ce se pierde, spus pe nume, si cine foloseste discul) e mai lung decat incape intr-o fereastra
-# MessageBox cu raspunsuri, deci are ecranul ei, cu textul derulabil si raspunsul implicit Renunta. Skinul de aici
-# (asezat pe 1280, marit la ecran) cu culorile si fonturile skinului HDSatelit, incarcat mereu; un skin care are ecranul
-# HdsDiscIntrebare il foloseste pe al lui.
+# The question: the text (what is lost, stated by name, and who is using the disk) is longer than it fits in a MessageBox
+# window with answers, so it has its own screen, with scrollable text and the default answer Cancel. The skin here
+# (placed on 1280, scaled to screen) with the colors and fonts of the skin HDSatelit, always loaded; a skin that has the
+# HdsDiscIntrebare screen uses its own.
 SKIN_INTREBARE = """
 <screen name="HdsDiscIntrebare" position="center,center" size="1000,580" backgroundColor="hdsPanelDialog" flags="wfNoBorder">
 	<eLabel position="0,0" size="1000,2" backgroundColor="hdsLine" zPosition="1" />
@@ -74,8 +74,8 @@ SKIN_INTREBARE = """
 
 
 class HdsDiscIntrebare(Screen):
-	"""Intrebarea formatarii sau a verificarii, cu tot ce trebuie stiut inainte. Sus / Jos aleg raspunsul (implicit
-	Renunta), Stanga / Dreapta deruleaza textul, OK alege, EXIT renunta. Se inchide cu True numai la Da."""
+	"""Formatting or checking question, with everything that needs to be known beforehand. Up / Down choose the answer
+	(default Cancel), Left / Right scroll the text, OK chooses, EXIT cancels. It closes with True only on Yes."""
 
 	def __init__(self, session, intrebare, detalii, buton):
 		self.skin = scaledSkin(SKIN_INTREBARE)
@@ -98,7 +98,7 @@ class HdsDiscIntrebare(Screen):
 			"leftRepeated": self.inapoi,
 			"rightRepeated": self.inainte,
 		}
-		# celelalte actiuni din DirectionActions (tasta ridicata) nu fac nimic; fara ele jurnalul scrie "unknown action"
+		# other actions from DirectionActions (key released) do nothing; without them the log writes "unknown action".
 		for nume in ("upUp", "downUp", "leftUp", "rightUp"):
 			actiuni[nume] = self.nimic
 		self["actions"] = ActionMap(["OkCancelActions", "DirectionActions"], actiuni, -1)
@@ -126,12 +126,12 @@ class HdsDiscIntrebare(Screen):
 		self.close(bool(ales and ales[1]))
 
 
-# HDSatelit: ecranul de asteptare al formatarii si al verificarii. Lucrarea e pe firul ei (HdsDiscuri.pornesteFir); aici numai
-# ceasul de 1 s citeste starea. Verificarea: EXIT o opreste oricand si inchide fereastra (HdsDiscuri.opresteLucru), timpul scurs si
-# termenul stau pe ecran, iar dupa termen fereastra se inchide singura cu motivul, chiar daca fsck e prins in I/O-ul unui stick
-# mort (Wlad, Amiko Viper 4K V10, forum 948 #2103/#2105, 13.11.2026: ecranul vechi nu avea nicio tasta si astepta la nesfarsit).
-# Formatarea nu se opreste la jumatate (discul ar ramane fara sistem de fisiere): EXIT spune asta, timpul ramane pe ecran.
-# Skinul e al nostru (HdsDiscAsteptare), cu randul timpului: skinul implicit are HarddiskWait de un singur rand.
+# HDSatelit: waiting screen for formatting and checking. The work is on its thread (HdsDiscuri.pornesteFir); here only the 1 s
+# clock reads the status. Checking: EXIT stops it anytime and closes the window (HdsDiscuri.opresteLucru), elapsed time and deadline
+# stay on the screen, and after the deadline the window closes itself with the reason, even if fsck is caught in the I/O of a
+# dead stick (Wlad, Amiko Viper 4K V10, forum 948 #2103/#2105, 13.11.2026: the old screen had no key and waited indefinitely).
+# Formatting does not stop halfway (the disk would remain without a file system): EXIT says this, time remains on the screen.
+# The skin is ours (HdsDiscAsteptare), with the time row: the default skin has HarddiskWait of a single row.
 SKIN_ASTEPTARE = """
 <screen name="HdsDiscAsteptare" position="center,center" size="900,200" backgroundColor="hdsPanelDialog" flags="wfNoBorder">
 	<widget name="wait" position="30,20" size="840,90" font="HdsBold;30" halign="center" valign="center" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" />
@@ -174,7 +174,7 @@ class HarddiskWait(Screen):
 		pass
 
 	def renunta(self):
-		"""EXIT: verificarea se opreste si fereastra se inchide pe loc (starea spune deja "oprită"); formatarea nu."""
+		"""EXIT: checking stops and the window closes on the spot (status already says "stopped"); formatting does not."""
 		if self.fel != HdsDiscuri.VERIFICARE:
 			self.notaFormatare = True
 			self.arataTimp()
@@ -208,7 +208,7 @@ class HarddiskWait(Screen):
 			self.arataTimp()
 			self.timer.start(1000, False)
 			return
-		# firul isi opreste singur fsck-ul la termen; daca procesul nu moare (I/O), stareLucru incheie verificarea dupa rezerva
+		# the thread stops the fsck by itself at the deadline; if the process does not die (I/O), stareLucru ends the check after the reserve.
 		lucru = HdsDiscuri.stareLucru()
 		if lucru is not None and lucru["stare"] == HdsDiscuri.LUCRU_IN_LUCRU:
 			self.arataTimp()
@@ -238,7 +238,7 @@ class HarddiskSetup(Screen):
 		self["staretext"] = Label("")
 		self["initialize"] = Pixmap()
 
-		# 0.8.0: tasta spusa pe nume (inainte numai cuvantul, cu rosu: OK inchidea ecranul si omul ghicea tasta)
+		# 0.8.0: key stated by name (before only the word, with red: OK closed the screen and the user guessed the key).
 		if self.type == self.HARDDISK_INITIALIZE:
 			text = _("Roșu: formatează discul")
 		else:
@@ -257,8 +257,8 @@ class HarddiskSetup(Screen):
 			"red": self.hddQuestion,
 			"yellow": self.alegeMontare
 		})
-		# fereastra de citire se deschide numai cand ecranul e deja in executie: din onLayoutFinish (la construire)
-		# Session.open o refuza (eroarea "modal open are allowed only from a screen which is modal")
+		# reading window opens only when the screen is already running: from onLayoutFinish (at construction)
+		# Session.open refuses it (error "modal open are allowed only from a screen which is modal").
 		self.onFirstExecBegin.append(self.citesteModel)
 
 	def citesteModel(self):
@@ -276,7 +276,7 @@ class HarddiskSetup(Screen):
 				mesaj = eroare.get("motiv", "")
 				if mesaj and mesaj not in mesaje:
 					mesaje.append(mesaj)
-		# 0.8.0: ce sistem de fisiere are discul acum (pagina se deschide si din anuntul unui disc abia pus, cu tasta INFO sau EPG)
+		# 0.8.0: what file system the disk has now (page opens also from the announcement of a newly inserted disk, with INFO or EPG key).
 		try:
 			from Components import HdsAnuntStocare
 			acum = HdsAnuntStocare.textStareDisc(HdsAnuntStocare.citesteDisc(self.hdd.device))
@@ -396,12 +396,12 @@ class HarddiskSetup(Screen):
 class HarddiskSelection(Screen):
 	def __init__(self, session):
 		Screen.__init__(self, session)
-		# titlul din bara de sus: textul intrarii din meniu
+		# title from the top bar: text of the menu entry.
 		self.setTitle(_("Format Hard Drive"))
 
-		# hard diskurile si stick-urile USB (Components/HdsDiscuri.discuriOferite, ca pagina web /disks)
+		# hard disks and USB sticks (Components/HdsDiscuri.discuriOferite, like web page /disks).
 		self["hddlist"] = MenuList([(_("Se citesc datele discului..."), 0)])
-		# ca la HarddiskSetup: citirea (alta fereastra) porneste cand ecranul e in executie, nu din onLayoutFinish
+		# like at HarddiskSetup: reading (another window) starts when the screen is running, not from onLayoutFinish.
 		self.onFirstExecBegin.append(self.citesteLista)
 
 		self["actions"] = ActionMap(["OkCancelActions"],

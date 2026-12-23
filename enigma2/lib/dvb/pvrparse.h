@@ -90,9 +90,9 @@ private:
 	int m_skip;
 	int m_last_pts_valid;
 	pts_t m_last_pts;
-	/* setPid poate veni din interfata cat timp firul de inregistrare parseaza. */
+	/* setPid can come from the interface while the recording thread is parsing. */
 	std::mutex m_parse_lock;
-	/* Diagnosticul apartine acestui parser si se incheie la fiecare setPid. */
+	/* Diagnostics belong to this parser and end at each setPid. */
 	bool m_broken_startcode_seen;
 	unsigned long long m_broken_startcode_repeated;
 	std::chrono::steady_clock::time_point m_broken_startcode_reported;

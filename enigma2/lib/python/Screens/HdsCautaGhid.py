@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Cautare in ghid, cu rezultatul ales deschis in ghidul propriu."""
+"""Search in guide, with chosen result opened in own guide."""
 from enigma import eTimer
 from ServiceReference import ServiceReference
 from Screens.HdsGhidGrafic import HdsGhidGrafic

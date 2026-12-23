@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 import glob
 import os
 import re
@@ -24,18 +24,18 @@ except NameError:
 	def _(text):
 		return text
 
-# singura forma primita de la getEnigmaVersionString() din executabil: versiunea din AC_INIT si data, „0.1.5 2026-10-01”
+# the only format received from getEnigmaVersionString() in the executable: version from AC_INIT and date, "0.1.5 2026-10-01"
 _VERSIUNE_NUCLEU = re.compile(r"^\d+\.\d+\.\d+ \d{4}-\d{2}-\d{2}$")
-# regulile modelului pentru care e construita imaginea (aceleasi ca in Components/HdsPazaModel.py)
+# model rules for which the image is built (same as in Components/HdsPazaModel.py)
 FISIER_REGULI_MODEL = "/etc/hdsatelit-model"
 
 
-# Imaginile comune mai multor modele (aceeasi masina, aceeasi arhiva): numele aratat vine din tipul placii scris de driver
-# (/proc/stb/info/boxtype, fara spatii, cu litere mici), nu din „model=” al regulilor, care numeste numai primul model (PUB0512C,
-# 05.12.2026, JAKITAKI pe forumul 829: pe un Zgemma H9S SE, Despre imagine arata „Zgemma H9.2H SE”). Valorile sunt cele din
-# boxtype= al regulilor (hdsatelit-modele/zgemmah92hse si zgemmah9combo, cu sursele lor): H9.2H.SE pe H9.2H SE (iesire reala
-# publica), h9se / h9s.se / h9.s.se pe H9S SE, h9.2s.se pe H9.2S SE; „H9 Combo” pe H9 COMBO si „H9Twin” pe H9 TWIN. Un tip
-# necunoscut lasa numele din reguli, ca pana acum.
+# Images common to multiple models (same machine, same archive): the displayed name comes from the board type written by the
+# driver (/proc/stb/info/boxtype, no spaces, lowercase), not from the "model=" in the rules, which only names the first model (PUB0512C,
+# 05.12.2026, JAKITAKI on forum 829: on a Zgemma H9S SE, About image shows "Zgemma H9.2H SE"). The values are those from the
+# boxtype= of the rules (hdsatelit-modele/zgemmah92hse and zgemmah9combo, with their sources): H9.2H.SE on H9.2H SE (actual public
+# output), h9se / h9s.se / h9.s.se on H9S SE, h9.2s.se on H9.2S SE; "H9 Combo" on H9 COMBO and "H9Twin" on H9 TWIN. An unknown
+# type keeps the name from the rules, as before.
 VARIANTE_MODEL = {
 	"zgemmah92hse": {"h9.2h.se": "Zgemma H9.2H SE", "h9se": "Zgemma H9S SE", "h9sse": "Zgemma H9S SE",
 		"h9s.se": "Zgemma H9S SE", "h9.s.se": "Zgemma H9S SE", "h9.2s.se": "Zgemma H9.2S SE"},
@@ -43,7 +43,7 @@ VARIANTE_MODEL = {
 }
 
 
-# cipurile HiSilicon din /proc/stb/info/chipset ("3798mv200", "hi3716mv430" pe ZGEMMA H8.2H Plus): numele cu firma
+# HiSilicon chips from /proc/stb/info/chipset ("3798mv200", "hi3716mv430" on ZGEMMA H8.2H Plus): name with manufacturer
 _HISILICON = re.compile(r"^(?:hi)?(3[0-9]{3}[a-z]{1,2}v[0-9]{3}[a-z]?)$", re.I)
 
 
@@ -61,7 +61,7 @@ class About:
 
 	def getImageVersionString(self):
 		try:
-			# „with" fiindca vechiul file.close() statea DUPA return, deci nu se executa niciodata pe drumul bun
+			# "with" because the old file.close() was AFTER return, so it never executed on the successful path
 			with open(resolveFilename(SCOPE_SYSETC, 'image-version'), 'r') as file:
 				lines = file.readlines()
 			for x in lines:
@@ -78,8 +78,8 @@ class About:
 					year = version[4:8]
 					month = version[8:10]
 					day = version[10:12]
-					# 19 cifre (Makefile.am): o parte a versiunii are doua cifre, deci fiecare parte sta pe doua
-					# cifre, 0000310... = 0.3.10 (aceeasi regula ca HdsJurnalVersiuni.desparte_build)
+					# 19 digits (Makefile.am): a part of the version has two digits, so each part stays on two
+					# digits, 0000310... = 0.3.10 (same rule as HdsJurnalVersiuni.desparte_build)
 					lung = version.strip()
 					if len(lung) == 19 and lung.isdigit() and lung.isascii():
 						major, minor, revision = str(int(lung[1:3])), str(int(lung[3:5])), str(int(lung[5:7]))
@@ -96,11 +96,37 @@ class About:
 
 		return "unavailable"
 
+	def constructieOficiala(self, image_version=None, reguli=FISIER_REGULI_MODEL):
+		"""Who built the image: True = HD Satelit ("constructie=oficiala" in /etc/image-version, put in the interface package
+		by our build environment only, so it also comes with an update from our feed), False = someone else, from our public
+		source code (allowed by the GPL; the label only tells the user whose build it is, nothing is blocked), None = not
+		known, nothing is shown: file missing, unreadable or without version=, or no model rules. The rules
+		(/etc/hdsatelit-model) are written only by the image recipe, so HD Satelit Windows, HD Satelit Linux and the
+		emulator, installed without that recipe, never get the label."""
+		try:
+			with open(image_version or resolveFilename(SCOPE_SYSETC, 'image-version'), 'r', encoding="utf-8", errors="replace") as f:
+				randuri = [x.strip() for x in f.read(4096).splitlines()]
+		except (IOError, OSError):
+			return None
+		if not any(x.startswith("version=") and x[8:].strip().isdigit() for x in randuri):
+			return None
+		if "constructie=oficiala" in randuri:
+			return True
+		return False if os.path.isfile(reguli) else None
+
+	def textConstructie(self, image_version=None, reguli=FISIER_REGULI_MODEL):
+		"""(label, explanation) for an image built by someone else, None for ours and for the unknown case. The same text on
+		the TV (Screens/Information.py, Screens/About.py), on the web page /information/about and in the assistance "info"."""
+		if self.constructieOficiala(image_version, reguli) is not False:
+			return None
+		return (_("Construcție neoficială"),
+			_("Făcută de altcineva din codul nostru public. Imaginea oficială e pe stb.hdsatelit.com"))
+
 	def getEnigmaVersionString(self):
-		"""Versiunea si data executabilului, „x.y.z AAAA-LL-ZZ”. Se primeste numai forma aceasta, verificata intreaga:
-		un executabil care intoarce altceva (data lipita de numele ramurii din care s-a construit, rezerva de import,
-		„(no branch)” fara dosarul .git) nu ajunge pe ecran; atunci randul arata versiunea imaginii din
-		/etc/image-version, aceeasi forma."""
+		"""Executable version and date, "x.y.z YYYY-MM-DD". Only this format is received, verified in full: an executable
+		that returns something else (date glued to the branch name from which it was built, import reserve, "(no branch)"
+		without the .git folder) does not reach the screen; then the row shows the image version from
+		/etc/image-version, same format."""
 		try:
 			ver = str(getEnigmaVersionString() or "").strip()
 			if _VERSIUNE_NUCLEU.match(ver):
@@ -110,7 +136,7 @@ class About:
 		return self.getImageVersionString()
 
 	def getKernelVersionString(self):
-		# fara comanda externa: numele versiunii vine direct din os.uname()
+		# no external command: version name comes directly from os.uname()
 		try:
 			return os.uname().release.split('-')[0]
 		except Exception:
@@ -124,9 +150,9 @@ class About:
 			return ""
 
 	def valoareDinReguli(self, cheie):
-		"""O valoare din regulile modelului (/etc/hdsatelit-model, scrise la construirea imaginii): „model” (de exemplu
-		„Amiko Viper 4K V20”) sau „machinebuild” („viper4kv20”). Primul rand cu cheia; numai litere, cifre, spatii si
-		. _ - + ( ), cel mult 60 de caractere; "" cand fisierul sau cheia lipseste (emulatorul, alta imagine)."""
+		"""A value from the model rules (/etc/hdsatelit-model, written during image build): "model" (e.g., "Amiko
+		Viper 4K V20") or "machinebuild" ("viper4kv20"). First row with the key; only letters, digits, spaces and
+		. _ - + ( ), at most 60 characters; "" when the file or key is missing (emulator, other image)."""
 		for rand in self._readFile(FISIER_REGULI_MODEL).splitlines():
 			rand = rand.strip()
 			if rand.startswith("#") or "=" not in rand:
@@ -137,19 +163,19 @@ class About:
 		return ""
 
 	def numeVarianta(self):
-		"""Numele modelului pentru imaginile comune (VARIANTE_MODEL), dupa tipul placii din driver; "" cand nu e cazul."""
+		"""Model name for common images (VARIANTE_MODEL), based on the board type from the driver; "" when not applicable."""
 		tabel = VARIANTE_MODEL.get(self.valoareDinReguli("machinebuild"))
 		if not tabel:
 			return ""
 		return tabel.get(re.sub(r"\s+", "", self._readFile("/proc/stb/info/boxtype")).lower(), "")
 
 	def numeModelReguli(self):
-		"""„model=” din reguli sau, pentru imaginile comune, numele variantei care ruleaza."""
+		""""model=" from the rules or, for common images, the name of the running variant."""
 		return self.numeVarianta() or self.valoareDinReguli("model")
 
 	def _esteViper4kV10(self):
-		"""Primul Amiko Viper 4K (V10, masina viper4k), dupa Components/HdsPlatforma.py: regulile modelului sau boxtype.
-		Numele lui de gazda ("viper4k") l-ar fi facut V20 la randul de mai jos."""
+		"""First Amiko Viper 4K (V10, machine viper4k), according to Components/HdsPlatforma.py: model rules or boxtype.
+		Its hostname ("viper4k") would have made it V20 in the row below."""
 		try:
 			from Components import HdsPlatforma
 			return HdsPlatforma.esteV10()
@@ -157,18 +183,18 @@ class About:
 			return False
 
 	def _esteViper4kV20(self):
-		"""Semnalul real folosit deja in getReceiverName() -- extras separat ca sa poata fi
-		refolosit si de getBrand()/getModel(), fara sa se duplice logica de detectie in mai multe locuri."""
+		"""The actual signal already used in getReceiverName() -- extracted separately so it
+		can be reused by getBrand()/getModel(), without duplicating detection logic in multiple places."""
 		boxtype = self._readFile("/proc/stb/info/boxtype").lower()
 		hostname = self._readFile("/etc/hostname").lower()
 		return (boxtype == "u57" or "viper4k" in hostname) and not self._esteViper4kV10()
 
 	def getBrand(self):
-		"""Marca receptorului, separat de model (inainte era scris "Amiko" neconditionat in
-		Components/SystemInfo.py -- pe un al doilea receptor, non-Amiko, ar fi aratat gresit peste tot unde
-		SystemInfo["brand"]/["displaybrand"] e citit). Acelasi semnal ca getReceiverName(): intai
-		/etc/image-version (marca_masina), apoi maparea boxtype/hostname deja validata. Sir gol (nu o marca
-		ghicita) cand hardware-ul nu e recunoscut."""
+		"""Receiver brand, separated from model (previously "Amiko" was hardcoded in
+		Components/SystemInfo.py -- on a second receiver, non-Amiko, it would have looked wrong everywhere
+		SystemInfo["brand"]/["displaybrand"] is read). Same signal as getReceiverName(): first
+		/etc/image-version (marca_masina), then the already validated boxtype/hostname mapping. Empty string (not a guessed
+		brand) when the hardware is not recognized."""
 		try:
 			with open(resolveFilename(SCOPE_SYSETC, 'image-version'), 'r') as f:
 				for line in f:
@@ -185,8 +211,8 @@ class About:
 		return ""
 
 	def getModel(self):
-		"""Modelul receptorului, fara marca (inainte era scris "Viper 4K" neconditionat in
-		Components/SystemInfo.py). Acelasi semnal ca getBrand()/getReceiverName()."""
+		"""Receiver model, without brand (previously "Viper 4K" was written unconditionally
+		in Components/SystemInfo.py). Same signal as getBrand()/getReceiverName()."""
 		try:
 			with open(resolveFilename(SCOPE_SYSETC, 'image-version'), 'r') as f:
 				for line in f:
@@ -205,7 +231,7 @@ class About:
 		return self._readFile("/proc/stb/info/boxtype") or ""
 
 	def getReceiverName(self):
-		# 1. Verificam intai /etc/image-version pentru marca si model specifice
+		# 1. We check /etc/image-version first for specific brand and model
 		brand = ""
 		model = ""
 		try:
@@ -228,25 +254,25 @@ class About:
 		elif model:
 			return model
 
-		# 2. Numele din regulile modelului (acelasi pe V20; pe un alt model din familie, numele lui; pe imaginile comune numele
-		# variantei care ruleaza, VARIANTE_MODEL)
+		# 2. Name from the model rules (same on V20; on another model in the family, its name; on common images the name of
+		# the running variant, VARIANTE_MODEL)
 		model = self.numeModelReguli()
 		if model:
 			return model
 
-		# 3. Mapari specifice pe baza de boxtype si hostname (rezerva, fara reguli)
+		# 3. Specific mappings based on boxtype and hostname (fallback, without rules)
 		if self._esteViper4kV20():
 			return "Amiko Viper 4K V20"
 		if self._esteViper4kV10():
 			return "Amiko Viper 4K V10"
 
-		# 4. Alte receptoare STB (/proc/stb/info), ignorand valorile stub de compatibilitate
+		# 4. Other STB receivers (/proc/stb/info), ignoring compatibility stub values
 		for path in ("/proc/stb/info/boxtype", "/proc/stb/info/model", "/proc/stb/info/vumodel"):
 			name = self._readFile(path)
 			if name and name.lower() not in ("dm8000", "ultimo", "unknown", "none"):
 				return name
 
-		# 4. Detectie emulator PC (lipsa /proc/stb sau arhitectura x86_64)
+		# 4. PC emulator detection (missing /proc/stb or x86_64 architecture)
 		if not os.path.exists("/proc/stb") or os.uname().machine in ("x86_64", "i686", "amd64"):
 			return "Receptor Virtual HD Satelit (Emulator PC)"
 
@@ -258,12 +284,23 @@ class About:
 			if cs.lower() in ("3798mv200", "hi3798mv200"):
 				return "HiSilicon Hi3798MV200 (15000 DMIPS)"
 			return numeHiSilicon(cs) or cs
+		if "hk1,hk1box" in self._readFile("/proc/device-tree/compatible").split("\0"):
+			return "Amlogic S905X3 (SM1)"
+		# X96 mini (CTV1912A): the mainline P281 tree of the S905W
+		if "amlogic,s905w" in self._readFile("/proc/device-tree/compatible").split("\0"):
+			return "Amlogic S905W (GXL)"
+		# HK1 RBOX R1 (RBX2012A): our mainline tree of the RK3318 box
+		if "hk1,rbox-r1" in self._readFile("/proc/device-tree/compatible").split("\0"):
+			return "Rockchip RK3318"
+		boards = self._readFile("/proc/device-tree/compatible").split("\0")
+		if "hk1,hk1box" in boards or "mecool,mecoolk5" in boards:
+			return "Amlogic S905X3 (SM1)"
 		if not os.path.exists("/proc/stb") or os.uname().machine in ("x86_64", "i686", "amd64"):
 			return "Virtual / Software (Emulator PC %s)" % os.uname().machine
 		return "Nespecificat"
 
 	def getCPUInfo(self):
-		# (model, numar de nuclee); cheile difera intre x86, ARM si MIPS
+		# (model, number of cores); keys differ between x86, ARM and MIPS
 		model = ""
 		cores = 0
 		cpu_text = self._readFile("/proc/cpuinfo")
@@ -281,7 +318,7 @@ class About:
 				elif key == "hardware" and val and val.lower() != "bigfish":
 					model = val
 
-		# Identificare chipset STB (HiSilicon etc.)
+		# STB chipset identification (HiSilicon etc.)
 		chipset = self._readFile("/proc/stb/info/chipset")
 		if chipset:
 			chipset_name = numeHiSilicon(chipset) or chipset
@@ -307,7 +344,7 @@ class About:
 		return (values.get("MemTotal", 0), available)
 
 	def getStorageInfo(self, path="/"):
-		# (total MB, liber MB, ocupat MB) pentru sistemul de fisiere din path
+		# (total MB, free MB, used MB) for the file system in path
 		try:
 			s = os.statvfs(path)
 		except OSError:
@@ -317,7 +354,7 @@ class About:
 		return (total, free, max(total - free, 0))
 
 	def formatSize(self, megabytes):
-		# sub 1024 MB in MB, peste in GB cu o zecimala
+		# under 1024 MB in MB, over in GB with one decimal
 		if megabytes < 0:
 			return _("unknown")
 		if megabytes < 1024:
@@ -344,7 +381,7 @@ class About:
 
 about = About()
 
-# numele cerute de pluginuri, pe obiectul about
+# names required by plugins, on the about object
 def _tipImagine(self):
 	return "release"
 
@@ -354,7 +391,7 @@ About.getChipSetString = lambda self: self.getChipset()
 About.getCPUString = lambda self: self.getCPUInfo()
 
 
-# ---------------------------------------------------------------- hardware details ("Receptor si procesor", TV and web)
+# ---------------------------------------------------------------- hardware details ("Receiver and processor", TV and web)
 # Read once per enigma2 run on a daemon thread; the UI thread never reads these files. The thread hands its result over
 # by one assignment (_DETALII["gata"]); the UI thread moves it to _DETALII["date"] (detaliiHardware), so what a screen
 # has shown can only change on the UI thread. No lock, no join, no wait on the UI thread. A read that hangs in the
@@ -460,7 +497,7 @@ def _detaliiDrivere(radacina, d):
 				gasite = []
 			for cale in gasite:
 				versiune = ""
-				# cale is already under radacina (glob above)
+				# path is already under root (glob above)
 				for linie in (_citesteDetalii("/", cale, 8192) or "").splitlines():
 					if linie.startswith("Version:"):
 						versiune = _curat(linie[8:], 40)
@@ -473,15 +510,21 @@ def _detaliiDrivere(radacina, d):
 				return
 
 
+def _detaliiSerie(radacina, d):
+	from Tools.StbHardware import serieHardware
+	d["serie"] = serieHardware(lambda cale: _citesteDetalii(radacina, cale, 256))
+
+
 def colecteazaDetalii(radacina="/"):
 	"""Background thread only: {key: raw value} for what the board shows; a missing key = the board does not show it."""
 	d = {}
-	for nume in ("vumodel", "model", "boxtype"):
+	# Some drivers report a generic compatibility model even when boxtype identifies the board.
+	for nume in ("vumodel", "hwmodel", "gbmodel", "boxtype", "model"):
 		v = _curat(_citesteDetalii(radacina, "/proc/stb/info/" + nume, 256) or "", 30)
-		if v:
+		if v and v.lower() not in ("unknown", "none", "n/a", "0"):
 			d["placa"] = v
 			break
-	for pas in (_detaliiCpu, _detaliiFlash, _detaliiDrivere):
+	for pas in (_detaliiSerie, _detaliiCpu, _detaliiFlash, _detaliiDrivere):
 		try:
 			pas(radacina, d)
 		except Exception as e:
@@ -530,8 +573,8 @@ About.detaliiPublicate = lambda self: detaliiPublicate()
 
 
 def GetIPsFromNetworkInterfaces():
-	"""[(interfata, adresa IPv4)] pentru interfetele cu adresa, fara lo; numele din About.py al altor imagini (RefreshBouquet).
-	Citit cu SIOCGIFCONF, ca la ele; o eroare da lista goala."""
+	"""[(interface, IPv4 address)] for interfaces with an address, excluding lo; names from About.py of other images (RefreshBouquet). Read
+	with SIOCGIFCONF, like them; an error returns an empty list."""
 	import array
 	import socket
 	import struct

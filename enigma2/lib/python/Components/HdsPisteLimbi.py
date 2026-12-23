@@ -2,84 +2,84 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsPisteLimbi - pista audio si subtitrarea alese singure dupa limba, cu preferinte, iar ce alege
-# omul de mana pe un canal se tine minte pe acel canal.
+# HdsPisteLimbi - audio track and subtitle chosen automatically by language, with preferences, and what the user
+# chooses manually on a channel is remembered for that channel.
 #
-# Ce trebuie sa faca: subtitrarea sa porneasca singura in limba receptorului,
-# iar daca nu exista subtitrare in limba aceea, sa nu porneasca nimic; sunetul sa porneasca in limba
-# receptorului, altfel in engleza, altfel pista implicita a canalului; si un meniu cu cate 3 preferinte
-# pentru sunet si pentru subtitrare, ca omul sa-si aleaga alta ordine, inclusiv „fara subtitrari
-# niciodata". Ora 22:50: ce alege omul de mana pe un canal NU SE MAI SCHIMBA NICIODATA, se tine minte
-# pe canal, si dupa repornire.
+# What it must do: subtitle to start automatically in the receiver's language,
+# and if no subtitle exists in that language, start nothing; audio to start in the receiver's language,
+# otherwise in English, otherwise the channel's default track; and a menu with 3 preferences for audio
+# and subtitle, so the user can choose another order, including "never subtitles". 22:50
+# time: what the user chooses manually on a channel NEVER CHANGES AGAIN, it is remembered on the
+# channel, even after reboot.
 #
-# ORDINEA, la fiecare pornire a unui canal (si la redarea unei inregistrari a acelui canal):
-#   sunet:      1. alegerea de mana tinuta minte pe canal (recunoscuta dupa limba si fel, nu dupa PID,
-#                  care se poate schimba); daca pista aceea nu mai exista, se trece mai departe
-#               2. preferintele 1, 2, 3 (implicit: limba receptorului, engleza, pista implicita a canalului)
-#               3. pista implicita a canalului: nu se schimba nimic, ramane ce a pornit nucleul
-#   subtitrare: 1. alegerea de mana tinuta minte pe canal: o subtitrare anume, sau „fara subtitrare"
-#               2. „Fara subtitrari niciodata" (din setari): nimic
-#               3. preferintele 1, 2, 3 (din fabrica, din 0.7.5: nimic; cu „Limba receptorului” aleasa: ea, apoi nimic)
-#               4. nimic
-#   Alegerea de mana are intaietate si fata de „niciodata": omul a pornit-o singur pe canalul acela.
+# ORDER, at each channel startup (and when playing a recording of that channel):
+#   audio: 1. manual choice remembered on the channel (recognized by language and type, not
+#                  by PID, which can change); if that track no longer exists, move on
+#               2. Preferences 1, 2, 3 (default: receiver language, English, channel default track).
+#               3. Channel default track: nothing changed, kernel start remains;
+#   subtitles: 1. manual choice remembered on channel: specific subtitle or "no subtitle".
+#               2. "Never subtitles" (from settings): nothing.
+#               3. Preferences 1, 2, 3 (factory, from 0.7.5: nothing; with "Receiver language" chosen: it, then nothing).
+#               4. nothing
+#   Manual choice takes precedence even over "never": the user started it manually on that channel.
 #
-# CU TRADUCEREA SUBTITRARILOR PORNITA (Components/HdsTraducereSubtitrari.py),
-# subtitrarea se alege la fiecare canal asa (alegeSubtitrareTradusa), dupa 1 (memoria) si 2
-# („niciodata”), care raman mai tari:
-#               a. o subtitrare in limba traducerii (fara traducere);
-#               b. altfel, cu „Tradu automat din orice subtitrare disponibilă” = Da (din fabrica): teletextul (sau textul
-#                  unui fisier) in alta limba, tradus; fara OCR;
-#               c. altfel, tot cu Da: o subtitrare DVB in alta limba, citita cu OCR si tradusa, numai daca receptorul
-#                  are modelul OCR al limbii ei (Components/HdsOcrSubtitrari.poateCiti) si OCR e pornit; o pista DVB fara
-#                  limba stiuta nu se ia (modelul ar fi ghicit);
-#               d. altfel preferintele 1, 2, 3, ca fara traducere (pe Nu, dupa a. vin direct acestea).
-#   a., b. si c. pornesc o subtitrare NUMAI cand sunetul care merge nu e deja in limba traducerii (limbaSunetului:
-#   limba pistei audio pornite; fara limba, ghicita dupa canal ca la subtitrari; la versiunea originala sau fara nicio
-#   sursa nu se stie, si atunci a., b., c. lucreaza ca inainte). Pe un canal in limba omului nu porneste deci singura
-#   nicio subtitrare pentru traducere; raman memoria, setarea niciodata si preferintele. Nici pe un canal unde omul a
-#   oprit traducerea (traducerePeCanal).
-#   Intre mai multe limbi la b. si c.: limbile din preferinte (in ordinea lor), apoi engleza, apoi celelalte, apoi cele
-#   fara limba stiuta; la aceeasi limba, subtitrarea obisnuita inaintea celei pentru surzi. Pe acelasi canal, o
-#   subtitrare DVB pusa la c. se schimba o singura data pe teletext (b.) sau pe limba traducerii (a.) cand acestea apar
-#   mai tarziu in lista (paginile de teletext gasite din mers); orice alta alegere pornita ramane.
+# WITH SUBTITLE TRANSLATION ON (Components/HdsTraducereSubtitrari.py), the subtitle
+# is chosen for each channel like this (alegeSubtitrareTradusa), after 1 (memory) and 2 ("never"),
+# which remain stronger: a. a subtitle in
+#               the translation language (without translation); b. otherwise,
+#               with "Auto-translate from any available subtitle" = Yes (factory default): teletext (or file text) in another
+#                  language, translated; no OCR; c. otherwise, still
+#               with Yes: a DVB subtitle in another language, read with OCR and translated, only if the receiver has its
+#                  language OCR model (Components/HdsOcrSubtitrari.poateCiti) and OCR is on; a DVB track without a known language
+#                  is not taken (the model would be guessed); d.
+#               otherwise 1, 2, 3 preferences, as without translation (on No, after a. these come directly).
+#   a., b., and c. start a subtitle ONLY when the current audio is not already in the translation language (limbaSunetului:
+#   language of the started audio track; without language, guessed by channel as with subtitles; in the original version or
+#   without any source it is unknown, and then a., b., c. work as before). On a channel in the user's language, no subtitle
+#   starts automatically for translation; memory, the never setting, and preferences remain. Nor on a channel where the user
+#   turned off translation (traducerePeCanal).
+#   Between multiple languages at b. and c.: languages from preferences (in their order), then English, then others, then those
+#   without a known language; for the same language, the usual subtitle before the one for the hearing impaired. On
+#   the same channel, a DVB subtitle set at c. changes only once to teletext (b.) or the translation language (a.) when these
+#   appear later in the list (teletext pages found on the fly); any other started choice remains.
 #
-# ALEGEREA DE MANA GASITA MAI TARZIU (0.6.2, cu traducerea pornita sau nu): o pagina de teletext fara limba (gasita din
-# mers, nu e in PMT, de pilda TXT 777 pe ZDF HD) lipseste din prima lista a canalului, deci la pornirea canalului se
-# pune alta subtitrare (preferintele sau traducerea). Cand pagina tinuta minte apare in lista, subtitrarea pusa automat
-# se schimba o singura data pe ea, ca dupa o repornire alegerea omului sa revina singura. O subtitrare aleasa de om
-# intre timp (alta decat cea pusa automat) nu se schimba. Din 0.6.3 si dupa zap si dupa trezirea din standby: nucleul
-# nu da niciun eveniment cand gaseste pagina, deci lista se reciteste cateva minute (_urmarestePaginaTarzie).
+# MANUAL CHOICE FOUND LATER (0.6.2, with translation on or off): a teletext page without a language (found on the fly, not
+# in PMT, e.g., TXT 777 on ZDF HD) is missing from the channel's first list, so at channel startup another subtitle is
+# set (preferences or translation). When the remembered page appears in the list, the automatically set subtitle changes only
+# once to it, so that after a reboot the user's choice returns automatically. A subtitle chosen by the user in the
+# meantime (other than the one set automatically) does not change. From 0.6.3 and after zap and after waking from standby:
+# the kernel gives no event when it finds the page, so the list is re-read for a few minutes (_trackLatePage).
 #
-# DE CE „PISTA IMPLICITA A CANALULUI" INSEAMNA „NU SE SCHIMBA NIMIC": selectTrack() din nucleu
-# reporneste decodorul de sunet (se aude o intrerupere) si scrie PID-ul in lamedb (in intrarea formatului pistei).
-# Pista pornita de nucleu tine deja cont de config.av.defaultac3 si de ce s-a ales ultima data
-# (lib/dvb/pmt.cpp r. 616-648). De aceea selectTrack se cheama numai cand pista dorita e ALTA decat
-# cea care merge, iar intre mai multe piste in aceeasi limba castiga cea care merge deja.
+# WHY "CHANNEL DEFAULT TRACK" MEANS "CHANGE NOTHING": selectTrack() from the kernel restarts the audio
+# decoder (an interruption is heard) and writes the PID to lamedb (in the track format entry). The track started by the
+# kernel already takes into account config.av.defaultac3 and what was chosen last time (lib/dvb/pmt.cpp
+# r. 616-648). That is why selectTrack is called only when the desired track is DIFFERENT from the one
+# running, and among multiple tracks in the same language, the one already running wins.
 #
-# LIMBA UNEI PISTE: getTrackInfo(i).getLanguage() da codul ISO 639 din PMT („deu", „rum", „deu/eng" la
-# dual mono), DAR daca EIT-ul are textul componentei, da textul acela („Deutsch", „Originalton",
-# „Audiodeskription") - lib/service/servicedvb.cpp r. 1824-1836. Deci se recunosc si codurile (cu
-# variantele B/T: ron/rum/ro, deu/ger/de, fra/fre/fr), si numele limbilor (in engleza, in limba lor si
-# cum le scrie televiziunea germana). Legatura dintre coduri vine din Tools/ISO639.py, nu dintr-un
-# tabel scris de mana aici. Pistele cu descriere audio (pentru nevazatori) nu se aleg singure.
+# LANGUAGE OF A TRACK: getTrackInfo(i).getLanguage() gives the ISO 639 code from the PMT ("deu", "rum", "deu/eng"
+# for dual mono), BUT if the EIT has the component text, it gives that text ("Deutsch", "Originalton",
+# "Audiodeskription") - lib/service/servicedvb.cpp r. 1824-1836. So both codes are recognized (with B/T
+# variants: ron/rum/ro, deu/ger/de, fra/fre/fr), and language names (in English, in their own language, and how
+# German TV writes them). The link between codes comes from Tools/ISO639.py, not from a manually written
+# table here. Tracks with audio description (for the visually impaired) are not chosen automatically.
 #
-# SUBTITRARI PENTRU SURZI: nucleul nu le spune deocamdata Python-ului (DVB 0x20-0x23 ramane in
-# structura din pmt.h, teletextul 0x05 se pierde la citirea PMT). Functia de alegere stie de ele (un
-# al 6-lea camp in tuplul din getSubtitleList, daca il va da nucleul) si le pune dupa cele obisnuite
-# in aceeasi limba. Schimbarea din nucleu nu e facuta inca.
+# SUBTITLES FOR HEARING IMPAIRED: the kernel does not tell Python about them yet (DVB 0x20-0x23 remains
+# in the structure from pmt.h, teletext 0x05 is lost when reading PMT). The choice function knows about them (a
+# 6rd field in the tuple from getSubtitleList, if the kernel provides it) and puts them after the usual ones in
+# the same language. The change from the kernel is not done yet.
 #
-# CE SE TINE MINTE: /etc/enigma2/hdsatelit/piste-alese.json, scris atomic (.nou + fsync + os.replace),
-# pentru totdeauna: limitele (MAX_CANALE canale, MAX_OCTETI octeti) sunt peste tot ce poate prinde o antena
-# si raman numai ca paza; un fisier stricat sau prea mare se ignora (se porneste de la zero, fara sa cada
-# nimic). Alaturi, piste-parti.json: partea audio (stanga/dreapta) pusa singura la o pista dual mono, sau
-# semnul ca omul a schimbat-o (vezi „dual mono” mai jos). Cheia unui canal: SID, TSID,
-# ONID si spatiul de nume din referinta (nu tipul serviciului, care difera intre liste); la fluxurile
-# din retea, adresa (la releul T2 local adresa si SID-ul: o adresa da acolo un PLP cu mai multe programe); la inregistrari, canalul de origine din .meta, deci alegerea facuta pe canal merge
-# si la inregistrarile lui.
+# WHAT IS REMEMBERED: /etc/enigma2/hdsatelit/piste-alese.json, written atomically (.new + fsync + os.replace),
+# forever: limits (MAX_CANALE channels, MAX_OCTETI bytes) are above everything an antenna can catch and remain only
+# as a safeguard; a corrupted or too large file is ignored (starts from zero, without crashing anything). Alongside,
+# piste-parti.json: the audio part (left/right) set automatically for a dual mono track, or the sign that the
+# user changed it (see "dual mono" below). A channel's key: SID, TSID, ONID, and the namespace
+# from the reference (not the service type, which differs between lists); for network streams, the address
+# (at the local T2 relay, the address and SID: an address provides a PLP there with multiple programs); for recordings, the source channel from .meta, so the choice made on the channel also
+# works for its recordings.
 #
-# PARTEA DE SUS A FISIERULUI E CURATA (nu cere enigma): alegerea se probeaza pe PC cu liste false de
-# piste (teste/test_piste_limbi.py). Tot ce atinge serviciul sta in functiile de la sfarsit, cu
-# importuri tarzii; ele sunt si API-ul pentru alte ecrane.
+# THE TOP OF THE FILE IS CLEAN (does not request enigma): the choice is tested on PC with dummy track lists
+# (tests/test_piste_limbi.py). Everything that touches the service stays in the functions at the end,
+# with late imports; they are also the API for other screens.
 
 from __future__ import absolute_import
 
@@ -94,53 +94,57 @@ import unicodedata
 
 try:
 	from Tools.ISO639 import LanguageCodes
-except Exception:  # fara tabel (nu se intampla pe receptor): macar limbile receptorului
+except Exception:  # Without table (doesn't happen on receiver): at least receiver languages.
 	LanguageCodes = {}
 
-# ------------------------------------------------------------------ locuri si limite
+# ------------------------------------------------------------------ places and limits
 CALE_ALEGERI = "/etc/enigma2/hdsatelit/piste-alese.json"
 CALE_PARTI = "/etc/enigma2/hdsatelit/piste-parti.json"
-# „Pentru totdeauna” (inainte 500 de canale si 256 KB, iar
-# cele vechi plecau): 20000 de canale, mai multe decat au la un loc satelitii pe care ii prinde o antena. O alegere
-# tinuta minte are ~150-250 de octeti (cea mai mare, sunet si subtitrare cu texte lungi, ~240; proba o masoara),
-# deci in 8 MB intra toate si limita de octeti nu taie inaintea celei de canale. Limitele raman numai ca paza
-# pentru un fisier stricat sau umflat. Fisierul se citeste din nou numai cand i se schimba marimea sau ora; la
-# cateva sute de canale are sub 100 KB.
+# "Forever" (before 500 channels and 256 KB, and the old
+# ones left): 20000 channels, more than the satellites an antenna can catch have in total. A remembered choice
+# has ~150-250 bytes (the largest, sound and subtitle with long texts, ~240; the test measures it), so in 8
+# MB all fit and the byte limit does not cut before the channel limit. Limits remain only as a safeguard
+# for a corrupted or bloated file. The file is read again only when its size or time changes; at a few
+# hundred channels it has under 100 KB.
 MAX_CANALE = 20000
 MAX_OCTETI = 8 * 1024 * 1024
-MAX_TEXT = 40          # textul limbii tinut minte (codul sau numele din EIT)
-MAX_CHEIE = 200        # cheia unui canal (adresa unui flux poate fi lunga)
-MAX_PISTE = 32         # nu se citesc mai multe piste (un PMT normal are 1-8)
+MAX_TEXT = 40          # Remembered language text (code or name from EIT).
+MAX_CHEIE = 200        # Channel key (stream address can be long).
+MAX_PISTE = 32         # Multiple tracks are not read (normal PMT has 1-8).
 
-# valorile speciale din preferinte
+# Special values from preferences.
 PREF_RECEPTOR = "receptor"
-PREF_CANAL = "canal"   # doar la sunet: pista implicita a canalului
-PREF_NIMIC = "nimic"   # doar la subtitrari: loc nefolosit
+PREF_CANAL = "canal"   # Audio only: channel default track.
+PREF_NIMIC = "nimic"   # Subtitles only: unused space.
 VORBIRE = "vorbire"
-OPRIT = "oprit"        # alegerea de mana tinuta minte: fara subtitrare pe canalul acesta
+# SPS2112A: speech chosen over a station subtitle that was giving text: the speech alone (VORBIRE = speech asked for on the
+# channel, with the subtitle of the station read first when it has one)
+VORBIRE_NUMAI = "vorbire-numai"
+VORBIRI = (VORBIRE, VORBIRE_NUMAI)
+OPRIT = "oprit"        # Remembered manual choice: no subtitle on this channel.
 
 PREF_AUDIO_IMPLICITE = (PREF_RECEPTOR, "eng", PREF_CANAL)
 PREF_SUBTITRARE_IMPLICITE = (PREF_RECEPTOR, PREF_NIMIC, PREF_NIMIC)
-# setarile din fabrica (0.7.5; Eduard 13.11.2026 22:42: ca in celelalte imagini, unde nicio subtitrare nu e aleasa singura;
-# darog69, forum 479 #2242, si kegnkiwi): subtitrarile NU pornesc singure. Omul le porneste o data pe canal (tasta SUBT sau
-# meniul) si alegerea se tine minte; cine vrea sa porneasca singure isi alege limbile in setarile subtitrarilor.
-# PREF_SUBTITRARE_IMPLICITE ramane ordinea functiilor de alegere (probele), iar cine pune „Limba receptorului” la prima
-# alegere are comportarea de dinainte.
+# Factory settings (0.7.5; Eduard 13.11.2026 22:42: like other images, where no subtitle is auto-selected; darog69,
+# forum 479 #2242, and kegnkiwi): subtitles DO NOT start automatically. User starts them once per channel (SUBT key or
+# menu) and choice is remembered; those wanting auto-start choose languages in subtitle settings.
+# PREF_SUBTITRARE_IMPLICITE remains the order of selection functions (tests), and those setting "Receiver language" as
+# first choice have previous behavior.
 PREF_SUBTITRARE_SETARI = (PREF_NIMIC, PREF_NIMIC, PREF_NIMIC)
 
-# motivele alegerii cu traducerea pornita (alegeSubtitrareTradusa)
-MOTIV_TRADUCERE_TINTA = "traducere-tinta"          # subtitrare in limba traducerii
-MOTIV_TRADUCERE_TEXT = "traducere-teletext"        # teletext (sau fisier) in alta limba, tradus
-MOTIV_TRADUCERE_DVB = "traducere-dvb"              # DVB in alta limba, citita cu OCR si tradusa
+# reasons for the choice with translation on (alegeSubtitrareTradusa)
+MOTIV_TRADUCERE_TINTA = "traducere-tinta"          # Subtitle in translation language.
+MOTIV_TRADUCERE_TEXT = "traducere-teletext"        # Teletext (or file) in another language, translated.
+MOTIV_TRADUCERE_DVB = "traducere-dvb"              # DVB in another language, read via OCR and translated.
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: numele limbilor se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: language names translated at use."""
 	return text
 
 
-# limbile din meniu: limbile receptorului (Components/Language.py) plus bulgara (vecini, canale pe satelit);
-# numele sunt msgid-urile din Language.py, deja traduse in po
+# Menu languages: receiver languages (Components/Language.py) plus Bulgarian (neighbors, satellite channels);
+# names are msgids from Language.py, already translated in po.
 LIMBI_MENIU = (
 	("ron", N_("Romanian")), ("eng", N_("English")), ("deu", N_("German")), ("fra", N_("French")),
 	("ita", N_("Italian")), ("spa", N_("Spanish")), ("por", N_("Portuguese")), ("hun", N_("Hungarian")),
@@ -152,9 +156,9 @@ LIMBI_MENIU = (
 	("lav", N_("Latvian")), ("isl", N_("Icelandic")), ("fry", N_("Frisian")),
 )
 
-# limbile de azi care nu sunt in LIMBI_MENIU, au canale pe satelitii din Europa (sau in diaspora lor) si in
-# Tools/ISO639.py au un nume netradus sau vechi ("Gallegan", "Letzeburgesch", "Kirghiz", "Oriya", "Romany"): numele
-# lor de acum, traduse in po (numeLimba); celelalte coduri de limbi vii raman cu numele din Tools/ISO639.py
+# today's languages that are not in LIMBI_MENIU, have channels on satellites in Europe (or in their diaspora) and in
+# Tools/ISO639.py have an untranslated or old name ("Gallegan", "Letzeburgesch", "Kirghiz", "Oriya", "Romany"): their current
+# names, translated in po (numeLimba); the other living language codes remain with the names from Tools/ISO639.py
 LIMBI_ALTE = (
 	("kaz", N_("Kazakh")), ("tuk", N_("Turkmen")), ("uzb", N_("Uzbek")), ("kir", N_("Kyrgyz")), ("tgk", N_("Tajik")),
 	("aze", N_("Azerbaijani")), ("tat", N_("Tatar")), ("bak", N_("Bashkir")), ("che", N_("Chechen")),
@@ -168,18 +172,18 @@ LIMBI_ALTE = (
 )
 _NUME_ALTE = dict(LIMBI_ALTE)
 
-# codurile ISO 639-2 care nu sunt limba unui canal de azi: limbile disparute, cele inventate, jargoanele si grupele de
-# limbi ("... (Other)", "... languages"). Pe sateliti apar numai din greseala: subtitrari in greaca etichetate grc,
-# o pagina de subtitrare teletext cu non, sunetul unor canale chinezesti cu chn, servicii de proba cu vol, ina, inc.
-# Nu intra in filtrele cautarii (randurile "Limbă sunet" si "Subtitrare"); pistele canalului le arata mai departe.
-# Raman limbile liturgice (latina, slavona, copta, sanscrita, pali), folosite si azi la emisiuni.
+# ISO 639-2 codes that aren't today's channel languages: extinct languages, invented ones, jargons, and language
+# groups ("... (Other)", "... languages"). On satellites they appear only by mistake: Greek subtitles labeled
+# grc, teletext subtitle page with non, audio of some Chinese channels with chn, test services with vol, ina,
+# inc. Not in search filters ("Audio language" and "Subtitle" rows); channel tracks show them further. Liturgical
+# languages remain (Latin, Slavonic, Coptic, Sanskrit, Pali), used today in broadcasts.
 LIMBI_FARA_FILTRU = frozenset((
-	# disparute sau vechi
+	# Extinct or old.
 	"akk", "ang", "ave", "chg", "dum", "egy", "elx", "enm", "frm", "fro", "gmh", "goh", "got", "grc", "hit", "kaw",
 	"kho", "mga", "non", "ota", "pal", "peo", "pro", "sga", "sog", "sux", "uga",
-	# inventate si jargoane
+	# Invented and jargons.
 	"afh", "art", "chn", "ile", "ina", "vol",
-	# grupele de limbi
+	# language groups
 	"afa", "alg", "apa", "ath", "aus", "bai", "bat", "bnt", "cai", "cau", "cel", "cmc", "cpe", "cpf", "cpp", "crp", "cus",
 	"dra", "fiu", "gem", "inc", "ine", "ira", "iro", "khi", "map", "mkh", "mno", "mun", "myn", "nai", "nic", "nub", "oto",
 	"paa", "phi", "pra", "roa", "sai", "sal", "sem", "sio", "sit", "sla", "smi", "ssa", "tai", "tut", "wak", "ypk",
@@ -187,26 +191,26 @@ LIMBI_FARA_FILTRU = frozenset((
 
 
 def limbaInFiltre(cod):
-	"""Codul canonic intra in filtrele cautarii dupa limba? Nu pentru LIMBI_FARA_FILTRU si nici pentru codurile care nu
-	inseamna o limba (_FARA_LIMBA: nedeterminat, mai multe, fara vorbire)."""
+	"""Does the canonical code enter the search filters by language? Not for LIMBI_FARA_FILTRU and not for codes that do
+	not mean a language (_NO_LANGUAGE: undetermined, multiple, no speech)."""
 	return bool(cod) and cod not in LIMBI_FARA_FILTRU and cod not in _FARA_LIMBA
 
-# ------------------------------------------------------------------ tabelul limbilor
+# ------------------------------------------------------------------ language table
 
-# codurile ISO 639-2/B (bibliografice); forma canonica e codul /T, cum il foloseste si ISO 639-3
+# ISO 639-2/B codes (bibliographic); canonical form is /T code, as used by ISO 639-3.
 _COD_B = frozenset(("alb", "arm", "baq", "bur", "chi", "cze", "dut", "fre", "geo", "ger", "gre", "ice",
 	"mac", "mao", "may", "per", "rum", "scc", "scr", "slo", "tib", "wel"))
-# coduri vechi sau variante care inseamna aceeasi limba pentru om
+# Old codes or variants meaning the same language for the user.
 _ALIAS = {"mol": "ron", "mo": "ron", "nob": "nor", "nno": "nor", "nb": "nor", "nn": "nor",
 	"iw": "heb", "ji": "yid", "in": "ind"}
-# fara limba: nedeterminat, mai multe, fara vorbire, „original" (qaa-qtz sunt coduri locale, de obicei
-# „versiunea originala" sau „descriere audio", fara o limba anume)
+# no language: undetermined, multiple, no speech, "original" (qaa-qtz are locale codes, usually "original
+# version" or "audio description", without a specific language)
 _FARA_LIMBA = frozenset(("", "und", "unk", "mis", "mul", "zxx", "xxx", "---", "orig", "original",
 	"originalton", "ov", "vo", "vos", "omu", "nar"))
 _LOCAL = re.compile(r"^q[a-t][a-z]$")
 
-# numele limbilor cum apar in EIT sau in fisiere: in limba lor, in romana, in germana (ARD/ZDF/ORF),
-# in franceza si italiana; fara diacritice, cu litere mici
+# language names as they appear in EIT or files: in their native language, in Romanian, in German
+# (ARD/ZDF/ORF), in French and Italian; no diacritics, lowercase
 _NUME_LOCALE = {
 	"ron": ("romana", "romaneste", "rumanisch", "roumain", "rumeno", "rumano", "roman", "moldoveneasca"),
 	"eng": ("english", "engleza", "englisch", "anglais", "inglese", "ingles", "angol", "angielski", "anglicky"),
@@ -241,18 +245,18 @@ _NUME_LOCALE = {
 	"fry": ("frysk", "frizona", "friesisch"),
 }
 
-# descrierea audio pentru nevazatori: se recunoaste dupa text (EIT) sau dupa cuvant
+# audio description for the visually impaired: recognized by text (EIT) or by keyword
 _DESCRIERE_AUDIO = ("audiodeskription", "audio description", "audiodescription", "audio-description",
 	"audiodescriere", "descriere audio", "audiodescripcion", "audiodescrizione", "horfilm", "hoerfilm",
 	"audio desc")
 _DESCRIERE_CUVINTE = frozenset(("ad", "qad", "blind", "blinde"))
-# "ohne Audiodeskription", "without audio description": pista spune ca NU e descriere audio
+# "ohne Audiodeskription", "without audio description": track states there is NO audio description
 _FARA_DESCRIERE = re.compile(r"\b(?:ohne|without|sans|fara|no|non|senza|sin|bez)\s+(?:%s)" % "|".join(
 	re.escape(s) for s in _DESCRIERE_AUDIO))
 
 
 def _faraDiacritice(text):
-	"""Litere mici, fara semne diacritice (ș, ț, ä, é devin s, t, a, e); chirilicul si greaca raman."""
+	"""Lowercase, no diacritics (ș, ț, ä, é become s, t, a, e); Cyrillic and Greek remain."""
 	if text.isascii():
 		return text.lower().strip()
 	t = unicodedata.normalize("NFKD", text)
@@ -261,7 +265,7 @@ def _faraDiacritice(text):
 
 
 def _text(valoare):
-	"""Orice valoare venita din nucleu (str, bytes, None) -> text."""
+	"""Any value from the kernel (str, bytes, None) -> text."""
 	if valoare is None:
 		return u""
 	if isinstance(valoare, bytes):
@@ -298,11 +302,11 @@ def _construiesteTabele():
 		coduri.setdefault(canonic, canonic)
 		for n in lista:
 			nume[_faraDiacritice(n)] = canonic
-	# „norwegian bokmal/nynorsk" din tabel au alt tuplu: pentru om sunt norvegiana
+	# "norwegian bokmal/nynorsk" from the table have a different tuple: for the user, they are Norwegian
 	for n in ("norwegian bokmal", "norwegian nynorsk", "norwegian"):
 		nume[n] = "nor"
-	# printre cuvintele unui text lung („Deutsch Mehrkanal") se cauta numai limbile din meniu, in engleza
-	# si in forma locala: tabelul ISO are si nume scurte care sunt si cuvinte obisnuite („Ga", „Tiv")
+	# among words in a long text ("Deutsch Mehrkanal") search only for languages in the menu, in English
+	# and local form: the ISO table also has short names that are common words ("Ga", "Tiv")
 	cuvinte = {}
 	for canonic, englez in LIMBI_MENIU:
 		cuvinte[_faraDiacritice(englez)] = canonic
@@ -318,7 +322,7 @@ _DESPARTIRE = re.compile(r"[/,;+&|]")
 
 
 def _cod(parte):
-	"""O bucata de text care e chiar un cod (2-3 litere) -> codul canonic, sau None."""
+	"""A piece of text that is actually a code (2-3 letters) -> canonical code, or None."""
 	if parte in _FARA_LIMBA or _LOCAL.match(parte):
 		return None
 	if 2 <= len(parte) <= 3 and parte.isalpha():
@@ -327,8 +331,8 @@ def _cod(parte):
 
 
 def limbiDinText(text):
-	"""Textul limbii unei piste („rum", „deu/eng", „Deutsch", „Română", „und", „Originalton")
-	-> lista codurilor canonice ISO 639-2/T, fara repetari, in ordinea din text. [] = limba nu se stie."""
+	"""Language text of a track ("rum", "deu/eng", "Deutsch", "Română", "und", "Originalton") ->
+	list of canonical ISO 639-2/T codes, no duplicates, in the order from the text. [] = language unknown."""
 	t = _faraDiacritice(_text(text))
 	if not t:
 		return []
@@ -344,8 +348,8 @@ def limbiDinText(text):
 			if c not in rezultat:
 				rezultat.append(c)
 			continue
-		# „Deutsch Mehrkanal", „Original English": se cauta numele printre cuvinte (nu si codurile:
-		# „ton" din „Originalton" ar fi tongana)
+		# "Deutsch Mehrkanal", "Original English": search for names among words (not codes: "ton"
+		# from "Originalton" would be Tongan)
 		for cuvant in _CUVANT.findall(parte):
 			c = _NUME_CUVANT.get(cuvant)
 			if c is not None and c not in rezultat:
@@ -354,7 +358,7 @@ def limbiDinText(text):
 
 
 def limbaCanonica(text):
-	"""Un cod sau nume de limba -> codul canonic (ron, deu, fra, ...), sau None."""
+	"""A language code or name -> canonical code (ron, deu, fra, ...), or None."""
 	l = limbiDinText(text)
 	return l[0] if l else None
 
@@ -373,12 +377,12 @@ def _scurt(text):
 	return _text(text).strip()[:MAX_TEXT]
 
 
-# ------------------------------------------------------------------ pistele, in forma comuna
+# ------------------------------------------------------------------ tracks, in common form
 
 def pistaAudio(index, limba, descriere=u"", pid=None):
-	"""O pista audio in forma pe care o intelege alegerea:
-	{"index", "pid", "fel" (codecul: MPEG, AC3, AAC, ...), "text" (limba asa cum vine), "limbi" (coduri
-	canonice), "descriere" (True = descriere audio pentru nevazatori)}."""
+	"""An audio track in the format understood by the selection:
+	{"index", "pid", "type" (codec: MPEG, AC3, AAC, ...), "text" (raw language), "languages" (canonical codes),
+	"description" (True = audio description for the visually impaired)}."""
 	try:
 		pid = int(pid) if pid is not None else None
 	except (TypeError, ValueError):
@@ -398,10 +402,10 @@ _ORDINE_FEL = {"dvb": 0, "fisier": 1, "ttx": 2}
 
 
 def subtitrareDinTuplu(tuplu, index=0, doar_tuplu=False):
-	"""Un tuplu din getSubtitleList() -> forma comuna, sau None daca tuplul nu e bun.
-	DVB: (0, pid, pagina compozitie, pagina auxiliara, limba); teletext: (1, pid, pagina, magazin, limba);
-	fisier: (2, index, fel, 0, limba). Un al 6-lea camp adevarat = pentru surzi (daca il da nucleul).
-	doar_tuplu pastreaza validarea, fara construirea campurilor de afisare."""
+	"""A tuple from getSubtitleList() -> common format, or None if the tuple is invalid.
+	DVB: (0, pid, composition page, auxiliary page, language); teletext: (1, pid, page, magazine, language);
+	file: (2, index, type, 0, language). A 6th field true = for the hearing impaired (if provided by the
+	kernel). doar_tuplu preserves validation without building display fields."""
 	if not isinstance(tuplu, (list, tuple)) or len(tuplu) < 4:
 		return None
 	try:
@@ -425,15 +429,15 @@ def subtitrareDinTuplu(tuplu, index=0, doar_tuplu=False):
 
 
 def aceeasiSubtitrare(a, b):
-	"""Doua tupluri de subtitrare arata aceeasi subtitrare? (primele 4 campuri; getCachedSubtitle da 4,
-	getSubtitleList 5 sau mai multe)"""
+	"""Do two subtitle tuples show the same subtitle? (first 4 fields; getCachedSubtitle gives
+	4, getSubtitleList 5 or more)"""
 	try:
 		return bool(a) and bool(b) and len(a) >= 4 and len(b) >= 4 and tuple(a[:4]) == tuple(b[:4])
 	except TypeError:
 		return False
 
 
-# ------------------------------------------------------------------ alegerea (curata)
+# ------------------------------------------------------------------ choice (clean)
 
 def _limbaPreferinta(pref, limbaReceptor):
 	if pref == PREF_RECEPTOR:
@@ -448,7 +452,7 @@ def _acelasiSet(a, b):
 
 
 def potrivesteAudio(piste, memorat):
-	"""Pista tinuta minte, regasita printre pistele de acum dupa limba si fel; None daca nu mai exista."""
+	"""Track remembered, found among current tracks by language and type; None if it no longer exists."""
 	if not isinstance(memorat, dict) or not piste:
 		return None
 	limbi = memorat.get("limbi") or []
@@ -478,7 +482,7 @@ def potrivesteAudio(piste, memorat):
 
 
 def potrivesteSubtitrare(subtitrari, memorat):
-	"""Subtitrarea tinuta minte, regasita dupa limba si fel (si pagina/PID cand sunt mai multe)."""
+	"""Subtitle remembered, found by language and type (and page/PID when there are multiple)."""
 	if not isinstance(memorat, dict) or not subtitrari:
 		return None
 	limbi = memorat.get("limbi") or []
@@ -500,7 +504,7 @@ def potrivesteSubtitrare(subtitrari, memorat):
 			acelasi,
 		)
 	else:
-		# fara limba (pagini de teletext gasite din mers): numai acelasi fel si aceeasi pagina/PID
+		# no language (teletext pages found on the fly): only same type and same page/PID
 		trepte = ([s for s in subtitrari if not s["limbi"] and s["fel"] == fel and acelasiLoc(s)],)
 	for treapta in trepte:
 		if treapta:
@@ -511,8 +515,8 @@ def potrivesteSubtitrare(subtitrari, memorat):
 def _celMaiBunAudio(candidati, limba, curenta, preferaAC3):
 	def cheie(p):
 		return (
-			0 if p["limbi"] and p["limbi"][0] == limba else 1,   # „eng" inaintea lui „deu/eng"
-			0 if p["index"] == curenta else 1,                   # cea care merge deja: fara intrerupere
+			0 if p["limbi"] and p["limbi"][0] == limba else 1,   # "eng" before "deu/eng"
+			0 if p["index"] == curenta else 1,                   # the one already running: without interruption
 			1 if (preferaAC3 and p["fel"] == "MPEG") else 0,     # config.av.defaultac3
 			p["index"],
 		)
@@ -521,8 +525,8 @@ def _celMaiBunAudio(candidati, limba, curenta, preferaAC3):
 
 def alegePistaAudio(piste, preferinte=PREF_AUDIO_IMPLICITE, limbaReceptor="ro", curenta=None,
 		memorat=None, preferaAC3=False):
-	"""-> (indexul pistei de pornit, motiv). Indexul None = ramane pista pornita de nucleu (pista
-	implicita a canalului). Motive: memorat, preferinta-1/2/3, canal, fara-piste."""
+	"""-> (index of track to start, reason). Index None = keep track started by kernel (default
+	channel track). Reasons: remembered, preference-1/2/3, channel, no-tracks."""
 	if not piste:
 		return (None, "fara-piste")
 	if memorat:
@@ -541,18 +545,18 @@ def alegePistaAudio(piste, preferinte=PREF_AUDIO_IMPLICITE, limbaReceptor="ro", 
 	return (None, "canal")
 
 
-# ------------------------------------------------------------------ dual mono: partea audio (curata)
-# O pista cu doua limbi pe un singur flux audio („deu/eng”, dual mono) aleasa dupa
-# limba se auzea cu amandoua limbile. lib/dvb/pmt.cpp lipeste cu „/” limbile din descriptorul ISO 639 al fluxului,
-# in ordinea lor: prima e pe canalul stang, a doua pe cel drept (EN 300 468, dual mono). Partea se pune prin
-# iAudioChannelSelection (0 stanga, 1 stereo, 2 dreapta), ca in ecranul sunetului.
+# ------------------------------------------------------------------ dual mono: audio part (clean) A track
+# with two languages on a single audio stream ("deu/eng", dual mono) chosen by language
+# was heard with both languages. lib/dvb/pmt.cpp joins with "/" the languages from the ISO 639 descriptor of the stream,
+# in their order: the first is on the left channel, the second on the right (EN 300 468, dual mono). The part is
+# set via iAudioChannelSelection (0 left, 1 stereo, 2 right), as in the audio screen.
 #
-# Nucleul tine minte partea pe canal, in lamedb (cACHANNEL, lib/service/servicedvb.cpp selectChannel), si o pune la
-# loc la fiecare pornire a canalului (updateDecoder), si dupa repornire. De aceea ce pune alegerea automata se tine
-# minte si aici, in piste-parti.json, nu numai cat merge enigma2: cand canalul trece pe o pista obisnuita, partea
-# pusa de noi se scoate (stereo), altfel pista obisnuita s-ar auzi numai pe o parte. Partea schimbata de om (din
-# ecranul sunetului, din bara a doua, din web) nu se mai atinge pe canalul acela (PARTE_DE_MANA), pana la „Uită”;
-# dupa „Uită” (PARTE_UITATA) alegerea automata o ia de la capat, de la partea care merge.
+# The kernel remembers the part on the channel, in lamedb (cACHANNEL, lib/service/servicedvb.cpp selectChannel), and puts it
+# back at each channel startup (updateDecoder), and after reboot. That is why what the automatic choice sets is also remembered
+# here, in piste-parti.json, not only while enigma2 is running: when the channel switches to a normal track, the part set by
+# us is removed (stereo), otherwise the normal track would be heard only on one side. The part changed by the user (from the
+# audio screen, from the second bar, from the web) is no longer touched on that channel (PARTE_DE_MANA), until "Forget";
+# after "Forget" (PARTE_UITATA), the automatic choice starts over, from the part that is running.
 CANAL_STANGA, CANAL_STEREO, CANAL_DREAPTA = 0, 1, 2
 PARTE_DE_MANA = -1
 PARTE_UITATA = -2
@@ -561,7 +565,7 @@ _NUME_PARTE = {CANAL_STANGA: "stanga", CANAL_STEREO: "stereo", CANAL_DREAPTA: "d
 
 
 def _partiDualMono(text):
-	"""„deu/eng” -> ["deu", "eng"] (codul canonic sau None pe fiecare parte); None daca pista nu e dual mono."""
+	""""deu/eng" -> ["deu", "eng"] (canonical code or None on each side); None if track is not dual mono."""
 	parti = [p.strip() for p in _text(text).split(u"/")]
 	if len(parti) != 2 or not all(parti):
 		return None
@@ -569,8 +573,8 @@ def _partiDualMono(text):
 
 
 def canalDualMono(pista, limba):
-	"""Pista dual mono si limba dorita -> CANAL_STANGA sau CANAL_DREAPTA; None pentru orice alta pista, pentru
-	descrierea audio si cand limba e pe amandoua partile sau pe niciuna."""
+	"""Dual mono track and desired language -> CANAL_STANGA or CANAL_DREAPTA; None for any other track, for
+	audio description and when the language is on both parts or neither."""
 	if not pista or not limba or pista.get("descriere"):
 		return None
 	parti = _partiDualMono(pista.get("text"))
@@ -584,10 +588,10 @@ def canalDualMono(pista, limba):
 
 
 def canalPentruAlegere(piste, index, motiv, preferinte=PREF_AUDIO_IMPLICITE, limbaReceptor="ro", curenta=None):
-	"""Dupa alegerea pistei (alegePistaAudio): partea audio dorita. CANAL_STANGA sau CANAL_DREAPTA la o pista dual
-	mono aleasa dupa limba; CANAL_STEREO la o pista obisnuita si la dual mono fara limba potrivita (se scoate numai o
-	parte pusa tot de alegerea automata, vezi decideParte); None = nu se atinge (dual mono aleasa de mana: partea o
-	alege omul in ecranul sunetului)."""
+	"""After track choice (alegePistaAudio): desired audio part. CANAL_STANGA or CANAL_DREAPTA for a dual mono track
+	chosen by language; CANAL_STEREO for a regular track and for dual mono without a suitable language (only a part set
+	by automatic choice is removed, see decideParte); None = do not touch (manually chosen dual mono: the user chooses
+	the part in the sound screen)."""
 	if motiv == "fara-piste" or not piste:
 		return None
 	i = index if index is not None else curenta
@@ -613,11 +617,11 @@ def canalPentruAlegere(piste, index, motiv, preferinte=PREF_AUDIO_IMPLICITE, lim
 
 
 def decideParte(dorit, acum, pus, pusInSesiune=False):
-	"""Partea audio de pus acum si ce se tine minte pe canal (curata).
-	dorit: din canalPentruAlegere; acum: partea care merge (None = serviciul nu are); pus: ce tine minte canalul
-	(CANAL_STANGA/CANAL_DREAPTA = pusa de alegerea automata, PARTE_DE_MANA, PARTE_UITATA sau None); pusInSesiune:
-	alegerea automata a pus-o de cand merge enigma2 (atunci nucleul n-a avut cum sa o piarda).
-	-> (partea de pus acum sau None, ce se tine minte de acum: o parte, PARTE_DE_MANA, PARTE_UITATA sau None)"""
+	"""Audio part to set now and what is remembered on the channel
+	(clean). desired: from canalPentruAlegere; now: running part (None = service does not have); set: what the
+	channel remembers (CANAL_STANGA/CANAL_DREAPTA = set by automatic choice, PARTE_DE_MANA, PARTE_UITATA or None);
+	pusInSesiune: automatic choice set it since enigma2 runs (then the kernel had no way to lose
+	it). -> (part to set now or None, what is remembered from now: a part, PARTE_DE_MANA, PARTE_UITATA or None)"""
 	if dorit is None or acum is None or pus == PARTE_DE_MANA:
 		return (None, pus)
 	laterala = dorit in (CANAL_STANGA, CANAL_DREAPTA)
@@ -625,21 +629,21 @@ def decideParte(dorit, acum, pus, pusInSesiune=False):
 		return (dorit if acum != dorit else None, dorit if laterala else None)
 	if pus in (CANAL_STANGA, CANAL_DREAPTA) and acum != pus:
 		if acum != CANAL_STEREO or pusInSesiune:
-			return (None, PARTE_DE_MANA)          # schimbata de om dupa ce a pus-o alegerea automata
-		pus = None                                 # nucleul a pierdut-o (oprit fara salvarea lamedb): de la capat
+			return (None, PARTE_DE_MANA)          # changed by user after automatic selection set it
+		pus = None                                 # kernel lost it (stopped without saving lamedb): start from scratch
 	if pus is None:
 		if laterala and acum == CANAL_STEREO:
 			return (dorit, dorit)
-		return (None, None)                        # stereo, sau o parte pusa de altcineva: nu se atinge
-	if dorit != pus:                               # partea noastra merge inca: alta parte, sau stereo
+		return (None, None)                        # stereo, or a part set by someone else: do not touch
+	if dorit != pus:                               # our part is still running: other part, or stereo
 		return (dorit, dorit if laterala else None)
 	return (None, pus)
 
 
 def alegeSubtitrare(subtitrari, preferinte=PREF_SUBTITRARE_IMPLICITE, limbaReceptor="ro", niciodata=False,
 		memorat=None):
-	"""-> (subtitrarea de pornit in forma comuna, sau None pentru nicio subtitrare; motiv).
-	Motive: memorat, memorat-oprit, niciodata, preferinta-1/2/3, fara-potrivire."""
+	"""-> (subtitle to start in common format, or None for no subtitle; reason).
+	Reasons: remembered, remembered-off, never, preference-1/2/3, no-match."""
 	if memorat == VORBIRE:
 		return (None, "vorbire")
 	if memorat == OPRIT:
@@ -657,9 +661,9 @@ def alegeSubtitrare(subtitrari, preferinte=PREF_SUBTITRARE_IMPLICITE, limbaRecep
 		candidati = [s for s in (subtitrari or ()) if limba in s["limbi"]]
 		if candidati:
 			ales = sorted(candidati, key=lambda s: (
-				1 if s["surzi"] else 0,                           # cele obisnuite inaintea celor pentru surzi
+				1 if s["surzi"] else 0,                           # regular ones before those for the hearing impaired
 				0 if s["limbi"][0] == limba else 1,
-				_ORDINE_FEL.get(s["fel"], 9),                    # DVB, apoi fisier, apoi teletext
+				_ORDINE_FEL.get(s["fel"], 9),                    # DVB, then file, then teletext
 				s["index"],
 			))[0]
 			return (ales, "preferinta-%d" % (nr + 1))
@@ -667,8 +671,8 @@ def alegeSubtitrare(subtitrari, preferinte=PREF_SUBTITRARE_IMPLICITE, limbaRecep
 
 
 def _ordineLimbiTraducere(preferinte, limbaReceptor, tinta):
-	"""Limbile din care se traduce cel mai bine, in ordine: cele din preferintele subtitrarii (fara limba traducerii),
-	apoi engleza."""
+	"""Languages from which it is best to translate, in order: those from subtitle preferences (excluding translation language),
+	then English."""
 	ordine = []
 	for pref in tuple(preferinte or ())[:3]:
 		limba = _limbaPreferinta(pref, limbaReceptor)
@@ -680,8 +684,8 @@ def _ordineLimbiTraducere(preferinte, limbaReceptor, tinta):
 
 
 def _cheieTraducere(s, ordine):
-	"""Ordinea candidatilor din alta limba: limba (din `ordine`, apoi celelalte stiute, apoi fara limba), subtitrarea
-	obisnuita inaintea celei pentru surzi, apoi ordinea din lista."""
+	"""Order of candidates from another language: language (from `ordine`, then the other known ones, then no language), regular
+	subtitle before the one for the deaf, then order from the list."""
 	limba = s["limbi"][0] if s["limbi"] else None
 	if limba is None:
 		loc = len(ordine) + 1
@@ -694,13 +698,13 @@ def _cheieTraducere(s, ordine):
 
 def alegeSubtitrareTradusa(subtitrari, tinta, preferinte=PREF_SUBTITRARE_IMPLICITE, limbaReceptor="ro",
 		niciodata=False, memorat=None, traduOrice=True, poateCiti=None, limbaSunet=None):
-	"""Alegerea cu traducerea subtitrarilor pornita (vezi „CU TRADUCEREA” sus). tinta = limba traducerii (orice cod sau
-	nume); poateCiti(limba) -> True daca o pista DVB in limba aceea se poate citi cu OCR acum (None = niciuna).
-	limbaSunet = limba sunetului care merge (cod sau nume; o functie fara argumente care o da, chemata numai cand
-	trebuie; None = nu se stie): cand e chiar limba traducerii, a., b. si c. nu pornesc nimic (omul aude deja limba
-	lui), raman preferintele (d.), ca fara traducere.
-	-> (subtitrarea in forma comuna sau None; motiv). Motive: memorat, memorat-oprit, niciodata, traducere-tinta,
-	traducere-teletext, traducere-dvb, apoi cele din alegeSubtitrare (preferinta-1/2/3, fara-potrivire)."""
+	"""Choice with subtitle translation on (see "WITH TRANSLATION" above). target = translation language (any code or name);
+	poateCiti(language) -> True if a DVB track in that language can be read with OCR now (None = none). limbaSunet =
+	running sound language (code or name; a function without arguments that gives it, called only when needed; None =
+	unknown): when it is actually the translation language, a., b. and c. do not start anything (the user already hears
+	their language), preferences remain (d.), as without
+	translation. -> (subtitle in common form or None; reason). Reasons: remembered, remembered-off, never, translation-target,
+	translation-teletext, translation-dvb, then those from alegeSubtitrare (preference-1/2/3, no-match)."""
 	if memorat == VORBIRE:
 		return (None, "vorbire")
 	if memorat == OPRIT:
@@ -716,7 +720,7 @@ def alegeSubtitrareTradusa(subtitrari, tinta, preferinte=PREF_SUBTITRARE_IMPLICI
 	sunet = []
 
 	def sunetInTinta():
-		"""sunetul care merge e deja in limba traducerii (aflat o singura data, numai cand e un candidat)"""
+		"""running sound is already in the translation language (found once, only when there is a candidate)"""
 		if not sunet:
 			try:
 				v = limbaSunet() if callable(limbaSunet) else limbaSunet
@@ -753,21 +757,21 @@ def alegeSubtitrareTradusa(subtitrari, tinta, preferinte=PREF_SUBTITRARE_IMPLICI
 	return alegeSubtitrare(lista, preferinte, limbaReceptor, False, None)
 
 
-# ------------------------------------------------------------------ cheia unui canal (curata)
+# ------------------------------------------------------------------ channel key (clean)
 
-# Releele locale care dau MAI MULTE programe pe aceeasi adresa: DVB-T2 din satelit (Hds/DabT2, releul de pe 8889 serveste un
-# PLP intreg pe /t2/<feed>/<plp>, programul il alege SID-ul din referinta). Cheia lor are si SID-ul: fara el, o pista aleasa
-# de mana pe un program se tinea minte pe tot PLP-ul si se punea singura pe toate programele lui (AS546, 06.12.2026: 4
-# programe UHD au sarit pe pista 2 cu motivul „memorat”). Celelalte adrese au deja programul in ele (DAB: /dab/<feed>/<SID>,
-# 8001 si Stream Relay: referinta intreaga) sau sunt un singur canal (IPTV), deci cheia lor ramane cum era.
+# Local relays providing MULTIPLE programs on the same address: DVB-T2 from satellite (Hds/DabT2, relay on 8889 serves an entire
+# PLP on /t2/<feed>/<plp>, program is chosen by SID from reference). Their key also includes the SID: without it, a manually
+# chosen track on one program was remembered for the entire PLP and applied itself to all its programs (AS546, 06.12.2026:
+# 4 UHD programs jumped to track 2 with reason "remembered"). Other addresses already contain the program (DAB: /dab/<feed>/<SID>,
+# 8001 and Stream Relay: full reference) or are a single channel (IPTV), so their key remains as it was.
 _ADRESA_MAI_MULTE_PROGRAME = re.compile(r"^http(?::|%3a)//(?:127\.0\.0\.1|localhost|\[::1\])(?::|%3a)[0-9]+/t2/", re.I)
 
 
 def cheieDinReferinta(text):
-	"""Textul unei referinte de serviciu -> cheia canalului in fisierul alegerilor, sau None.
-	DVB: „sid:tsid:onid:spatiu" in hexazecimal (fara tipul serviciului, care difera intre liste);
-	flux din retea: „url:" + adresa (la releul T2 local plus „#sid:<SID>”, vezi _ADRESA_MAI_MULTE_PROGRAME);
-	fisier (inregistrare, film): None - cheia o da canalul de origine."""
+	"""Text of a service reference -> channel key in the settings file, or None. DVB:
+	"sid:tsid:onid:space" in hexadecimal (excluding service type, which differs between lists);
+	network stream: "url:" + address (for local T2 relay plus "#sid:<SID>", see _ADRESA_MAI_MULTE_PROGRAME); file
+	(recording, movie): None - key is provided by the source channel."""
 	t = _text(text).strip()
 	if not t:
 		return None
@@ -798,9 +802,9 @@ def cheieDinReferinta(text):
 
 
 def referintaDinCheie(cheie, tip=1):
-	"""Cheia unui canal DVB -> o referinta de serviciu cu care se poate cauta numele canalului (pagina web).
-	Tipul serviciului nu e in cheie: se da `tip` (1 = TV SD; 0x19, 0x16, 0x1f = TV HD; 2 = radio). None la
-	fluxuri si la chei rele."""
+	"""DVB channel key -> a service reference with which the channel name can be searched (webpage). Service
+	type is not in the key: `tip` is given (1 = SD TV; 0x19, 0x16, 0x1f = HD TV; 2 = radio). None for
+	streams and bad keys."""
 	campuri = _text(cheie).split(":")
 	if len(campuri) != 4:
 		return None
@@ -811,10 +815,10 @@ def referintaDinCheie(cheie, tip=1):
 	return u"1:0:%X:%X:%X:%X:%X:0:0:0:" % (tip, sid, tsid, onid, spatiu)
 
 
-# ------------------------------------------------------------------ ce se tine minte
+# ------------------------------------------------------------------ what is remembered
 
 def amprentaAudio(pista):
-	"""Ce se scrie in fisier pentru o pista audio aleasa de mana."""
+	"""What is written to file for a manually chosen audio track."""
 	return {
 		"limbi": list(pista.get("limbi") or [])[:4],
 		"text": _scurt(pista.get("text")),
@@ -825,7 +829,7 @@ def amprentaAudio(pista):
 
 
 def amprentaSubtitrare(sub):
-	"""Ce se scrie in fisier pentru o subtitrare aleasa de mana (None -> OPRIT)."""
+	"""What is written to file for a manually chosen subtitle (None -> OFF)."""
 	if not sub:
 		return OPRIT
 	return {
@@ -864,7 +868,7 @@ def _curataAudio(v):
 
 
 def _curataSub(v):
-	if isinstance(v, str) and v in (OPRIT, VORBIRE):
+	if isinstance(v, str) and v in (OPRIT,) + VORBIRI:
 		return v
 	if not isinstance(v, dict):
 		return None
@@ -881,7 +885,7 @@ def _curataSub(v):
 
 
 def _curataDate(obiect, maxCanale):
-	"""Continutul citit din fisier -> {cheie: {"a": ..., "s": ..., "t": ...}}; orice nu e cum trebuie pleaca."""
+	"""Content read from file -> {key: {"a": ..., "s": ..., "t": ...}}; anything invalid is discarded."""
 	if not isinstance(obiect, dict) or obiect.get("versiune") != 1 or not isinstance(obiect.get("canale"), dict):
 		return None
 	date = {}
@@ -962,9 +966,9 @@ def _serieAlegeri(memorie, functie, args, asteapta=False):
 
 
 class MemorieAlegeri(object):
-	"""Alegerile de mana tinute minte pe canal, in fisierul CALE_ALEGERI.
-	Citirea se face la fiecare cerere, dar fisierul se parseaza doar cand i s-a schimbat marimea sau ora
-	(o zapare costa un os.stat). Scrierea: .nou + fsync + os.replace; un fisier stricat nu opreste nimic."""
+	"""Manual choices remembered on the channel, in file CALE_ALEGERI.
+	Reading is done at every request, but the file is parsed only when its size or time has changed
+	(a zap costs an os.stat). Writing: .new + fsync + os.replace; a corrupted file stops nothing."""
 	_curata = staticmethod(_curataDate)
 
 	def __init__(self, cale=CALE_ALEGERI, maxCanale=MAX_CANALE, maxOcteti=MAX_OCTETI, ceas=None):
@@ -1043,7 +1047,7 @@ class MemorieAlegeri(object):
 		return True
 
 	def alegere(self, cheie):
-		"""{"a": amprenta audio, "s": amprenta subtitrare sau OPRIT} pentru canal ({} daca nimic)."""
+		"""{"a": audio fingerprint, "s": subtitle fingerprint or OFF} for channel ({} if nothing)."""
 		if not cheie:
 			return {}
 		intrare = self._citeste().get(cheie)
@@ -1072,7 +1076,7 @@ class MemorieAlegeri(object):
 		return _serieAlegeri(self, self._uitaDirect, (cheie,), asteapta=True)
 
 	def _uitaDirect(self, cheie=None):
-		"""Sterge alegerile unui canal (sau ale tuturor, cheie=None). Intoarce cate canale s-au sters."""
+		"""Delete choices for a channel (or all, key=None). Returns how many channels were deleted."""
 		date = dict(self._citeste())
 		if cheie is None:
 			numar = len(date)
@@ -1088,7 +1092,7 @@ class MemorieAlegeri(object):
 		return len(self._citeste())
 
 	def toate(self):
-		"""Copie a tuturor alegerilor: {cheie: {"a", "s", "t"}} (pentru pagina web)."""
+		"""Copy of all choices: {key: {"a", "s", "t"}} (for web page)."""
 		return dict((cheie, dict(intrare)) for cheie, intrare in self._citeste().items())
 
 
@@ -1103,7 +1107,7 @@ def memorie():
 
 
 def _curataParti(obiect, maxCanale):
-	"""Continutul lui piste-parti.json -> {cheie: {"p": parte, "t": ora}}; orice nu e cum trebuie pleaca."""
+	"""Content of piste-parti.json -> {key: {"p": part, "t": time}}; anything invalid is discarded."""
 	if not isinstance(obiect, dict) or obiect.get("versiune") != 1 or not isinstance(obiect.get("canale"), dict):
 		return None
 	date = {}
@@ -1119,8 +1123,8 @@ def _curataParti(obiect, maxCanale):
 
 
 class MemoriePartiAudio(MemorieAlegeri):
-	"""piste-parti.json: pe fiecare canal, partea audio pusa de alegerea automata la o pista dual mono, sau
-	PARTE_DE_MANA / PARTE_UITATA. Acelasi fel de fisier ca al alegerilor: atomic, limitat, stricat = ignorat."""
+	"""piste-parti.json: on each channel, the audio part set by automatic choice for a dual mono track,
+	or PARTE_DE_MANA / PARTE_UITATA. Same type of file as choices: atomic, limited, corrupted = ignored."""
 	_curata = staticmethod(_curataParti)
 
 	def __init__(self, cale=CALE_PARTI, maxCanale=MAX_CANALE, maxOcteti=MAX_OCTETI, ceas=None):
@@ -1134,7 +1138,7 @@ class MemoriePartiAudio(MemorieAlegeri):
 		return _serieAlegeri(self, self._puneDirect, (cheie, parte))
 
 	def _puneDirect(self, cheie, parte):
-		"""parte None = se sterge. -> True daca fisierul are ce trebuie (se scrie numai la o schimbare)."""
+		"""part None = deleted. -> True if file has valid content (written only on change)."""
 		if not cheie or len(cheie) > MAX_CHEIE or isinstance(parte, bool) or (parte is not None and parte not in _PARTI_TINUTE):
 			return False
 		date = dict(self._citeste())
@@ -1149,12 +1153,12 @@ class MemoriePartiAudio(MemorieAlegeri):
 		return self._scrie(date)
 
 	def deMana(self):
-		"""Cheile canalelor pe care omul a schimbat partea audio."""
+		"""Keys of channels where the user changed the audio part."""
 		return set(k for k, v in self._citeste().items() if v.get("p") == PARTE_DE_MANA)
 
 	def uitaDeMana(self, cheie=None):
-		"""„Uită”: partea schimbata de om (pe un canal sau pe toate) trece iar la alegerea automata (PARTE_UITATA).
-		Partile puse de alegerea automata raman tinute minte, ca sa poata fi scoase. -> cate canale."""
+		"""“Forget”: the user-changed part (on one or all channels) reverts to automatic selection (PARTE_UITATA).
+		Parts set by automatic selection are remembered so they can be removed. -> number of channels."""
 		date = dict(self._citeste())
 		chei = [k for k, v in date.items() if v.get("p") == PARTE_DE_MANA and (cheie is None or k == cheie)]
 		if not chei:
@@ -1175,7 +1179,7 @@ def memoriePartilor():
 	return _MEMORIE_PARTI
 
 
-# ------------------------------------------------------------------ setarile (config)
+# ------------------------------------------------------------------ settings (config)
 
 def _mesajLipsaSchimbat(element):
 	pornit = bool(element.value)
@@ -1193,8 +1197,8 @@ def _leagaMesajLipsa(c):
 
 
 def initConfig():
-	"""config.hds_piste: cate 3 preferinte pentru sunet si subtitrare, plus „fara subtitrari niciodata".
-	Se poate chema de oricate ori."""
+	"""config.hds_piste: number of 3 preferences for audio and subtitles, plus “never subtitles”. Can
+	be called any number of times."""
 	from Components.config import config, ConfigSubsection, ConfigSelection, ConfigYesNo
 	if "hds_piste" in config.content.items:
 		c = config.hds_piste
@@ -1217,8 +1221,8 @@ def initConfig():
 	config.hds_piste.sub2 = ConfigSelection(choices=alegeriSub, default=PREF_SUBTITRARE_SETARI[1])
 	config.hds_piste.sub3 = ConfigSelection(choices=alegeriSub, default=PREF_SUBTITRARE_SETARI[2])
 	config.hds_piste.fara_subtitrari = ConfigYesNo(default=False)
-	# cu traducerea subtitrarilor pornita: Da = se alege si o subtitrare in alta limba (teletext, apoi DVB cu OCR), ca sa
-	# fie tradusa; Nu = numai una in limba traducerii, apoi preferintele de mai sus
+	# with subtitle translation enabled: Yes = also choose a subtitle in another language (teletext, then DVB with OCR) to be
+	# translated; No = only one in the translation language, then preferences above.
 	config.hds_piste.tradu_orice = ConfigYesNo(default=True)
 	# 0.8.0 (tfrc, LinuxSat 164126 #973065): the short message "the channel is not sending subtitles on page N"
 	# (Components/HdsSubtitrareLipsa.py) can be switched off; on by default, as before
@@ -1228,17 +1232,17 @@ def initConfig():
 	return config.hds_piste
 
 
-# cele 9 setari ale ecranului Limba sunetului si a subtitrarilor (si ale paginii web /limbi)
+# the 9 settings of the Sound and Subtitle Language screen (and web page /languages)
 SETARI_CONFIG = ("audio1", "audio2", "audio3", "fara_subtitrari", "sub1", "sub2", "sub3", "tradu_orice", "mesaj_lipsa")
 
 
 def _scrieMereu(c):
-	"""Ce a salvat omul o data (Verde in ecran, Salveaza in web) ramane scris in settings si cand e egal cu valoarea din
-	fabrica (save_forced pe setarile care au deja randul lor). config.py nu scrie o valoare egala cu implicitul, iar
-	implicitul primei subtitrari s-a schimbat la 0.7.5 din "Limba receptorului" in "Nimic": cine alesese atunci
-	"Limba receptorului" nu avea randul in settings si dupa actualizare a primit "Nimic" (forum 451 #3449).
-	Setarile nesalvate niciodata nu au rand si nu primesc (nici la un config.save() pe tot arborele), deci urmeaza
-	implicitul imaginii."""
+	"""What the user saved once (Green in screen, Save in web) remains written in settings even when equal to factory value
+	(save_forced on settings that already have their row). config.py does not write a value equal to default, and the
+	default of the first subtitle changed in 0.7.5 from "Receiver language" to "None": those who chose "Receiver
+	language" then had no row in settings and after update received "None" (forum 451 #3449). Settings
+	never saved have no row and do not receive one (not even on a config.save() on the whole tree), so they follow
+	the image default."""
 	for nume in SETARI_CONFIG:
 		element = c.content.items.get(nume)
 		if element is not None and element.saved_value is not None:
@@ -1246,7 +1250,7 @@ def _scrieMereu(c):
 
 
 def salveazaAlegerea(element):
-	"""Salvarea unei setari din ecran sau din web: se scrie in settings si cand e egala cu implicitul de acum."""
+	"""Saving a setting from screen or web: written to settings even when equal to current default."""
 	element.save_forced = True
 	element.save()
 
@@ -1266,18 +1270,18 @@ def faraSubtitrariNiciodata():
 
 
 def traduOrice():
-	"""„Tradu automat din orice subtitrare disponibilă” (Da din fabrica)."""
+	""""Automatically translate from any available subtitle" (Yes by default)."""
 	return bool(initConfig().tradu_orice.value)
 
 
 def mesajLipsa():
-	"""„Anunță când canalul nu trimite subtitrări” (Da din fabrica)."""
+	""""Notify when channel does not send subtitles" (Yes by default)."""
 	return bool(initConfig().mesaj_lipsa.value)
 
 
 def limbaTraducerii():
-	"""Codul canonic al limbii traducerii („ron”) cand traducerea subtitrarilor e pornita, altfel None
-	(Components/HdsTraducereSubtitrari.py: config.hds_traducere.pornit, limbaTinta())."""
+	"""Canonical language code of the translation (“ron”) when subtitle translation is on, otherwise
+	None (Components/HdsTraducereSubtitrari.py: config.hds_traducere.on, limbaTinta())."""
 	try:
 		from Components import HdsTraducereSubtitrari as T
 		s = T.initConfig()
@@ -1290,7 +1294,7 @@ def limbaTraducerii():
 
 
 def _ocrPoateCiti(limba):
-	"""Components/HdsOcrSubtitrari.poateCiti: o pista DVB in limba `limba` se poate citi ca text acum."""
+	"""Components/HdsOcrSubtitrari.poateCiti: a DVB track in `limba` language can now be read as text."""
 	try:
 		from Components import HdsOcrSubtitrari
 		return bool(HdsOcrSubtitrari.poateCiti(limba))
@@ -1300,8 +1304,8 @@ def _ocrPoateCiti(limba):
 
 
 def textTraducere():
-	"""Fraza despre traducere de sub preferinte (ecranul si pagina web): ce face „Tradu automat din orice subtitrare
-	disponibilă” acum."""
+	"""Phrase about translation below preferences (screen and web page): what "Automatically translate from any available
+	subtitle" does now."""
 	tinta = limbaTraducerii()
 	if not tinta:
 		return _("Cu traducerea subtitrărilor pornită, „Tradu automat din orice subtitrare disponibilă” alege singură "
@@ -1314,8 +1318,8 @@ def textTraducere():
 
 
 def traducerePeCanal():
-	"""False cand omul a oprit traducerea pe canalul care merge (Components/HdsTraducereSubtitrari.opritPeCanalulDeAcum):
-	acolo alegerea e cea de fara traducere, deci nu porneste singura o subtitrare pentru traducere."""
+	"""False when the user has turned off translation on the active channel (Components/HdsTraducereSubtitrari.opritPeCanalulDeAcum):
+	the selection there is "no translation", so it does not automatically start a translation subtitle."""
 	try:
 		from Components import HdsTraducereSubtitrari as T
 		oprit = getattr(T, "opritPeCanalulDeAcum", None)
@@ -1325,7 +1329,7 @@ def traducerePeCanal():
 		return True
 
 
-# versiunea originala a sunetului: limba lui e de obicei alta decat a canalului, deci nu se ghiceste dupa canal
+# original sound version: its language is usually different from the channel's, so it is not guessed from the channel
 VERSIUNE_ORIGINALA_SUNET = frozenset(("orig", "original", "originalton", "ov", "vo", "vos", "qaa"))
 
 
@@ -1337,10 +1341,10 @@ def _componentaSubtitrare(c):
 
 
 def limbaSunetului(service):
-	"""Limba (cod canonic) sunetului care merge, pentru alegerea subtitrarii cu traducerea pornita: a pistei audio
-	pornite; cand ea nu-si spune limba, ghicita dupa canal ca la subtitrari (Components/HdsOcrLimbaGhicita: celelalte
-	piste de sunet, ghidul TV fara componentele de subtitrare, transponderul). None cand nu se poate afla si la
-	versiunea originala (qaa, Original)."""
+	"""Language (canonical code) of running sound, for subtitle selection with translation enabled: of the started
+	audio track; when it does not state its language, guessed from channel as for subtitles (Components/HdsOcrLimbaGhicita:
+	other sound tracks, TV guide without subtitle components, transponder). None when it cannot be found and for
+	original version (qaa, Original)."""
 	try:
 		piste, curenta = pisteAudio(service)
 	except Exception as e:
@@ -1362,9 +1366,76 @@ def limbaSunetului(service):
 		return None
 
 
+def postulIntai():
+	"""SPS2112A (Eduard 21.12 19:53: "any station with a subtitle that has content should be the source of the reading"): the
+	setting "Use the station's subtitle first", on from the factory"""
+	try:
+		from Components.HdsPistePornire import sectiune
+		return bool(sectiune("hds_vorbire").intai_postul.value)
+	except Exception:
+		return True
+
+
+def vorbireaPesteTot():
+	"""the speech is recognised on every channel (not only on the chosen ones)"""
+	from Components.HdsPistePornire import sectiune
+	s = sectiune("hds_vorbire")
+	return bool(s.pornit.value and not getattr(getattr(s, "numai_alese", None), "value", False))
+
+
+def numaiVorbirea(memorat):
+	"""this choice of a channel means the speech alone, even when the station has a subtitle; a "speech" saved before the
+	speech was picked over a working subtitle only says that speech is wanted there"""
+	return memorat == VORBIRE_NUMAI or (memorat == VORBIRE and not postulIntai())
+
+
+def vocea():
+	"""the dubbing voice reads the subtitles (its module is loaded with the subtitle window)"""
+	import sys
+	D = sys.modules.get("Components.HdsDublaj")
+	try:
+		return D if D is not None and D.activ() else None
+	except Exception:
+		return None
+
+
+def ascunsaPentruVoce(memorat):
+	"""subtitles turned off by the person (on this channel or "never") while the voice is on: the text of the station is still
+	read by the voice, and not shown"""
+	return (memorat == OPRIT or (not memorat and faraSubtitrariNiciodata())) and vocea() is not None and postulIntai()
+
+
+def ascunsaAcum():
+	"""the subtitle that runs is only read by the voice: on the lists and for the SUBT key it is off"""
+	D = vocea()
+	return bool(D is not None and getattr(D, "peCanalAscuns", lambda: False)())
+
+
+def _ascunde(pe):
+	import sys
+	D = sys.modules.get("Components.HdsDublaj")
+	if D is not None and hasattr(D, "ascundePeCanal"):
+		D.ascundePeCanal(pe)
+
+
+def paginaDeCautat(infobar, memorat, ultima):
+	"""no subtitle is on, and the translation or the voice could use one: the pages of the teletext are found one by one, without
+	an event (the same timer as for a remembered choice)"""
+	if infobar.subtitles_enabled or ultima.get("tuplu") is not None or not postulIntai() or numaiVorbirea(memorat):
+		return False
+	if memorat == OPRIT and not ascunsaPentruVoce(memorat):
+		return False
+	return bool(limbaTraducerii() and traducerePeCanal())
+
+
 def alegeAcum(lista, memorat, service=None):
-	"""Alegerea subtitrarii unui canal: cu traducerea pornita (si nu oprita pe canalul acesta) alegeSubtitrareTradusa,
-	cu limba sunetului serviciului dat (limbaSunetului, aflata numai cand trebuie), altfel alegeSubtitrare."""
+	"""Subtitle selection for a channel: with translation on (and not disabled on this channel) alegeSubtitrareTradusa, with
+	the audio language of the given service (limbaSunetului, found only when needed), otherwise alegeSubtitrare."""
+	niciodata = faraSubtitrariNiciodata()
+	if ascunsaPentruVoce(memorat):
+		memorat, niciodata = None, False
+	elif memorat in VORBIRI and not numaiVorbirea(memorat):
+		memorat = None		# the speech is wanted here, and the subtitle of the station goes before it
 	tinta = limbaTraducerii()
 	if tinta and not traducerePeCanal():
 		tinta = None
@@ -1376,16 +1447,16 @@ def alegeAcum(lista, memorat, service=None):
 				sunet.append(limbaSunetului(service) if service is not None else None)
 			return sunet[0]
 		ales, motiv = alegeSubtitrareTradusa(lista, tinta, preferinteSubtitrare(), limbaReceptor(),
-			faraSubtitrariNiciodata(), memorat, traduOrice(), _ocrPoateCiti, limbaSunet)
+			niciodata, memorat, traduOrice(), _ocrPoateCiti, limbaSunet)
 		if sunet and sunet[0] and sunet[0] == limbaCanonica(tinta):
 			print("[HdsPisteLimbi] sunetul e deja in limba traducerii (%s): nicio subtitrare pornita pentru traducere"
 				% sunet[0])
 		return ales, motiv
-	return alegeSubtitrare(lista, preferinteSubtitrare(), limbaReceptor(), faraSubtitrariNiciodata(), memorat)
+	return alegeSubtitrare(lista, preferinteSubtitrare(), limbaReceptor(), niciodata, memorat)
 
 
 def limbaReceptor():
-	"""Limba meniului receptorului, cod canonic („ron" pentru ro_RO)."""
+	"""Receiver menu language, canonical code ("ron" for ro_RO)."""
 	valoare = u""
 	try:
 		from Components.config import config
@@ -1410,7 +1481,7 @@ def preferaAC3():
 
 
 def _sunetDupaPista(service):
-	"""Modul HDMI comun AC3/E-AC3 urmeaza pista noua si cand selectTrack nu da eveniment."""
+	"""Common HDMI AC3/E-AC3 mode follows new track even when selectTrack does not give an event."""
 	try:
 		from Components import HdsSunet
 		HdsSunet.laSchimbareaPistei(service)
@@ -1419,7 +1490,7 @@ def _sunetDupaPista(service):
 
 
 def _pista51(piste, index, curenta, motiv):
-	"""Components/HdsSunet.py: cand AC3 pleaca neschimbat spre televizor, pista AC3 / AC3+ in aceeasi limba."""
+	"""Components/HdsSunet.py: when AC3 goes unchanged to TV, AC3 / AC3+ track in the same language."""
 	try:
 		from Components import HdsSunet
 	except ImportError:
@@ -1432,9 +1503,9 @@ def _pista51(piste, index, curenta, motiv):
 
 
 def _pistaFaraDolby(piste, index, curenta, motiv, ref=None):
-	"""Components/HdsSunet.py: placa fara decodor Dolby (ZGEMMA H8.2H Plus) si AC-3 decodat de receptor: pista AC3 / AC3+
-	ar fi muta, deci alta pista, cand canalul are una. Numai la serviciile DVB (tipul 1: canale, inregistrari, fluxuri 1:0),
-	care merg pe decodorul placii; filmele (4097, 5001, 5002) au AC-3 decodat de FFmpeg (DLB1)."""
+	"""Components/HdsSunet.py: board without Dolby decoder (ZGEMMA H8.2H Plus) and AC-3 decoded by receiver: AC3 / AC3+ track
+	would be silent, so another track, when channel has one. Only for DVB services (type 1: channels, recordings, 1:0 streams),
+	which run on the board decoder; movies (4097, 5001, 5002) have AC-3 decoded by FFmpeg (DLB1)."""
 	try:
 		if ref is None or ref.type != 1:
 			return index
@@ -1452,7 +1523,7 @@ def _pistaFaraDolby(piste, index, curenta, motiv, ref=None):
 
 
 def numeLimba(cod):
-	"""Codul canonic -> numele limbii, tradus („ron" -> „Română")."""
+	"""Canonical code -> language name, translated ("ron" -> "Română")."""
 	for c, nume in LIMBI_MENIU:
 		if c == cod:
 			return _(nume)
@@ -1476,21 +1547,21 @@ _TEXT_MOTIV = {
 
 
 def textMotiv(motiv):
-	"""Motivul alegerii, pentru om („după preferința 1", „aleasă de mână pe canalul acesta")."""
+	"""Reason for selection, for the user ("by preference 1", "manually chosen on this channel")."""
 	if motiv and motiv.startswith("preferinta-"):
 		return _("după preferința %s") % motiv.split("-")[1]
 	text = _TEXT_MOTIV.get(motiv or u"", u"")
 	return _(text) if text else u""
 
 
-# ------------------------------------------------------------------ legatura cu serviciul (enigma)
+# ------------------------------------------------------------------ link to service (enigma)
 
-# ultima alegere facuta pe serviciul care merge, pentru ecranele care arata pistele (pagina cu PID-uri)
+# last selection made on the running service, for screens showing tracks (PID page)
 _ULTIMA = {"audio": None, "subtitrare": None}
 
 
 def ultimaAlegere():
-	"""{"audio": {"cheie", "index", "motiv"} sau None, "subtitrare": {"cheie", "tuplu", "motiv"} sau None}"""
+	"""{"audio": {"key", "index", "reason"} or None, "subtitle": {"key", "tuple", "reason"} or None}"""
 	return {"audio": dict(_ULTIMA["audio"]) if _ULTIMA["audio"] else None,
 		"subtitrare": dict(_ULTIMA["subtitrare"]) if _ULTIMA["subtitrare"] else None}
 
@@ -1503,7 +1574,7 @@ def _refText(ref):
 
 
 def cheieCanal(ref):
-	"""Referinta serviciului care merge -> cheia canalului. La o inregistrare, canalul de origine (.meta)."""
+	"""Reference of running service -> channel key. For a recording, the source channel (.meta)."""
 	if ref is None:
 		return None
 	text = _refText(ref)
@@ -1547,9 +1618,28 @@ def limbaAudio(service, index, native=u""):
 	return native
 
 
+def audioTracks(service):
+	"""service.audioTracks(), or the sound list of the home server (Emby, Jellyfin) when its film plays (Components/HdsSunetServer.py):
+	everything that shows or chooses a sound track asks here."""
+	try:
+		from Components import HdsSunetServer
+	except ImportError:
+		return service and service.audioTracks()
+	return HdsSunetServer.piste(service)
+
+
+def alegeDinLista(infos, curenta, cale):
+	"""Before a film of a home server starts: number of the track wanted from `infos` (the tracks in the shape of iAudioTrackInfo), by
+	what the user chose for this film, then by the preferred languages; None = the one the server chooses. `cale`: its address."""
+	piste = [pistaAudio(i, info.getLanguage(), info.getDescription(), getattr(info, "semn", None)) for i, info in enumerate(infos[:MAX_PISTE])]
+	cheie = cheieDinReferinta(u"4097:0:1:0:0:0:0:0:0:0:%s:" % _text(cale).replace(":", "%3a"))
+	memorat = memorie().alegere(cheie).get("a") if cheie else None
+	return alegePistaAudio(piste, preferinteAudio(), limbaReceptor(), curenta, memorat, preferaAC3())[0]
+
+
 def pisteAudio(service):
-	"""Serviciul care merge -> (lista pistelor audio in forma comuna, indexul celei pornite sau -1)."""
-	audio = service and service.audioTracks()
+	"""Running service -> (list of audio tracks in common format, index of the started one or -1)."""
+	audio = audioTracks(service)
 	if not audio:
 		return ([], -1)
 	try:
@@ -1564,7 +1654,9 @@ def pisteAudio(service):
 			continue
 		pid = None
 		try:
-			pid = info.getPID()
+			pid = getattr(info, "semn", None)       # a track of a home server has its number there instead of a PID
+			if pid is None:
+				pid = info.getPID()
 		except Exception:
 			pid = None
 		piste.append(pistaAudio(i, limbaAudio(service, i, info.getLanguage()), info.getDescription(), pid))
@@ -1576,10 +1668,10 @@ def pisteAudio(service):
 
 
 def subtitrari(sursa, doar_tupluri=False):
-	"""Serviciul care merge, sau ecranul InfoBar -> lista subtitrarilor in forma comuna (fiecare cu tuplul
-	original in "tuplu"), plus campurile cerute de afisajul interactiv: "tip" (dvb/ttx/fisier), "limba" (numele
-	pentru om), "pid_sau_pagina" si "pornita". Vorbirea cere doar_tupluri: aceleasi piste validate,
-	fara traducerea numelor ori citirea alegerii pentru afisaj."""
+	"""Active service, or InfoBar screen -> list of subtitles in common format (each with original tuple in
+	"tuple"), plus fields required by the interactive display: "type" (dvb/ttx/file), "language" (human-readable
+	name), "pid_sau_pagina" and "on". Speech requires doar_tupluri: same validated tracks, without
+	name translation or reading the selection for the display."""
 	if sursa is not None and hasattr(sursa, "subtitle_window") and hasattr(sursa, "session"):
 		infobar = sursa
 		service = infobar.session.nav.getCurrentService()
@@ -1604,22 +1696,22 @@ def subtitrari(sursa, doar_tupluri=False):
 	return rezultat
 
 
-# Fluxurile redate prin dvr pe HiSilicon. Un serviciu tip 1 cu adresa (eHdsFluxHttp -> eFilePushThread -> dvr: DVB-T2 din
-# satelit prin Hds/DabT2, IPTV tip 1, Stream Relay) se oprea de tot daca decodorul de sunet era oprit si pornit in prima
-# secunda a redarii: demux-ul redarii nu mai lua nimic din tamponul TS al driverului, playerul nu mai citea, releul il
-# arunca (AS546, Novaler 4K SE, 06.12.2026). Reprodus pe ZGEMMA H8.2H Plus (HiSilicon fara libreader) cu un flux HEVC cu
-# trei piste: schimbarea la 1 s dupa zap opreste redarea, la 2, 3, 5 s si la 25 s aceeasi schimbare merge. Pe Octagon
-# SF8008 (cu libreader) aceeasi schimbare in prima secunda merge. Pe placile HiSilicon fara libreader alegerea automata a
-# pistei se face deci pe fluxuri abia la AMANARE_FLUX_MS dupa ce a venit lista pistelor, numai daca intre timp canalul,
-# pistele si pista pornita au ramas aceleasi (omul n-a ales alta). Canalele din antena, inregistrarile, filmele si
-# celelalte placi raman ca inainte.
+# Streams played via dvr on HiSilicon. A service type 1 with address (eHdsFluxHttp -> eFilePushThread -> dvr: DVB-T2 from satellite
+# via Hds/DabT2, IPTV type 1, Stream Relay) would stop completely if the audio decoder was turned off and on in the first second of
+# playback: the playback demux would stop taking anything from the driver's TS buffer, the player would stop reading, the relay
+# would drop it (AS546, Novaler 4K SE, 06.12.2026). Reproduced on ZGEMMA H8.2H Plus (HiSilicon without libreader) with a HEVC stream
+# with three tracks: switching at 1 s after zap stops playback, at 2, 3, 5 s and at 25 s the same switch works. On Octagon SF8008
+# (with libreader) the same switch in the first second works. On HiSilicon boards without libreader, automatic track selection is
+# therefore performed on streams only at AMANARE_FLUX_MS after the track list has arrived, only if in the meantime the channel,
+# tracks, and active track have remained the same (the user hasn't chosen another). Antenna channels, recordings, movies,
+# and other boards remain as before.
 AMANARE_FLUX_MS = 5000
-LIBREADER = "/usr/bin/libreader"   # semnul placilor HiSilicon cu libreader (ca in Components/HdsUltimaImagine.py)
+LIBREADER = "/usr/bin/libreader"   # sign of HiSilicon boards with libreader (as in Components/HdsUltimaImagine.py)
 _AMANATA = {"ceas": None, "date": None}
 
 
 def fluxPrinDvr(refText):
-	"""Textul referintei -> True la un serviciu tip 1 cu adresa de retea (calea „http%3a//...”), redat de placa prin dvr."""
+	"""Reference text -> True for a type 1 service with network address ("http%3a//..." path), played by board via dvr."""
 	campuri = _text(refText).split(":")
 	if len(campuri) < 11 or campuri[0].strip() != "1":
 		return False
@@ -1628,7 +1720,7 @@ def fluxPrinDvr(refText):
 
 
 def _hisiliconFaraLibreader():
-	"""Placa HiSilicon fara libreader (ZGEMMA H8/H9, Novaler Multibox, AB-COM PULSe 4K...), unde fluxul se bloca."""
+	"""HiSilicon board without libreader (ZGEMMA H8/H9, Novaler Multibox, AB-COM PULSe 4K...), where stream blocked."""
 	try:
 		from Components.SystemInfo import SystemInfo
 		return bool(SystemInfo.get("HiSilicon")) and not os.path.exists(LIBREADER)
@@ -1654,7 +1746,7 @@ def _amanaPista(nav, semn, index, curenta, motiv, piste, preferinte, limba, chei
 
 
 def _pistaAmanata():
-	# chemata din eTimer (din C++): nicio exceptie nu iese de aici
+	# called from eTimer (from C++): no exception leaves here
 	date, _AMANATA["date"] = _AMANATA["date"], None
 	if not date:
 		return
@@ -1677,18 +1769,152 @@ def _pistaAmanata():
 		print("[HdsPisteLimbi] pista amanata: %s" % e)
 
 
+# HTTP STREAMS (eHdsFluxHttp: local relay 127.0.0.1, T2-MI streams, 1-type IPTV lists): changing audio track
+# RIGHT AFTER START stops player from reading (AS546 06.12, AS645 07.12: after 9-35 MB DVR buffer no longer empties,
+# picture freezes; without change same channel runs for hours). Automatic track selection on such a stream is delayed
+# until stream has flowed for FLUX_ASTEAPTA_MIN_S seconds and decoder has picture (or until
+# FLUX_ASTEAPTA_MAX_S for channels without picture); satellite and other players do not wait. A eTimer reads it
+# (evUpdatedInfo no longer comes alone). Manual selection does not delay.
+FLUX_ASTEAPTA_MIN_S = 5.0
+FLUX_ASTEAPTA_MAX_S = 15.0
+FLUX_PAS_MS = 1000
+FLUX_ELIBERAT_S = 30.0  # After release, same reference no longer waits that many seconds.
+FLUX_ELIBERARE_PROASPATA_S = 3.0  # the release call of _fluxBataie, not a later zap back
+_FLUX = {"ref": None, "t0": 0.0, "ceas": None, "session": None, "gata": None, "gata_t": 0.0}
+
+
+def _portReleu():
+	"""Port of the local Stream Relay of the access module (17999 from the factory)."""
+	try:
+		from Components.config import config
+		return int(config.misc.acces_streamrelay_port.value) or 17999
+	except Exception:
+		return 17999
+
+
+def _esteFluxHttp(ref):
+	"""Detect explicit local relay URLs and DVB services actually playing through Stream Relay."""
+	try:
+		if ref.type != 1:
+			return False
+		cale = _text(ref.getPath())
+		if not cale:
+			# Navigation keeps the DVB reference. Inspect the active route without loading the relay.
+			from sys import modules
+			sr = modules.get("Components.HdsStreamRelay")
+			if not sr or not sr._RELEU:
+				return False
+			r = sr.releu()
+			return bool(r._prinReleu and r._refReleu and r._refReleu == sr.cheie(ref))
+		if not cale.lower().startswith("http://"):
+			return False
+		gazda = cale[7:].split("/", 1)[0].lower()
+		return gazda in ("127.0.0.1:%d" % _portReleu(), "localhost:%d" % _portReleu())
+	except Exception:
+		return False
+
+
+def _fluxGata(service, t):
+	"""Stream has flowed long enough: minimum elapsed and picture started, or maximum elapsed."""
+	if t >= FLUX_ASTEAPTA_MAX_S:
+		return True
+	if t < FLUX_ASTEAPTA_MIN_S:
+		return False
+	try:
+		from enigma import iServiceInformation
+		latime = service.info().getInfo(iServiceInformation.sVideoWidth)
+	except Exception:
+		return True  # Without enigma (PC tests) or without info: passes minimum.
+	return latime is None or latime > 0 or t >= FLUX_ASTEAPTA_MAX_S
+
+
+def _fluxOpresteCeas():
+	ceas = _FLUX["ceas"]
+	if ceas is not None:
+		ceas.stop()
+	_FLUX.update(ref=None, t0=0.0, session=None)
+
+
+def _cheieFlux(session, ref):
+	# A quick return to the same channel starts a new stream with the same reference.
+	return _refText(ref), getattr(session.nav, "hdsGeneratieZap", None)
+
+
+def _fluxBataie():
+	# Called from eTimer (from C++): no exception escapes from here.
+	try:
+		session = _FLUX["session"]
+		if session is None or _FLUX["ref"] is None:
+			_fluxOpresteCeas()
+			return
+		ref = session.nav.getCurrentlyPlayingServiceReference()
+		if ref is None or _cheieFlux(session, ref) != _FLUX["ref"] or not _esteFluxHttp(ref):
+			_fluxOpresteCeas()
+			return
+		service = session.nav.getCurrentService()
+		t = time.time() - _FLUX["t0"]
+		if (service is None and t < FLUX_ASTEAPTA_MAX_S) or (service is not None and not _fluxGata(service, t)):
+			return
+		if service is None:  # Maximum elapsed and no service: nothing to select.
+			_fluxOpresteCeas()
+			return
+		_FLUX.update(gata=_FLUX["ref"], gata_t=time.time())
+		_fluxOpresteCeas()
+		aplicaAudio(session, None)
+	except Exception as e:
+		print("[HdsPisteLimbi] alegerea amanata pe flux: %s" % e)
+		_fluxOpresteCeas()
+
+
+def _fluxAsteapta(session, service, ref, text=u""):
+	"""True if track selection is delayed (HTTP stream just started); starts timer that retries it."""
+	if not _esteFluxHttp(ref):
+		return False
+	k = _cheieFlux(session, ref)
+	acum = time.time()
+	if _FLUX["gata"] == k and acum - _FLUX["gata_t"] < FLUX_ELIBERAT_S:
+		return False
+	if _FLUX["ref"] != k:
+		_FLUX.update(ref=k, t0=acum)
+	if _fluxGata(service, acum - _FLUX["t0"]):
+		_FLUX.update(ref=None, t0=0.0, gata=k, gata_t=acum)
+		return False
+	ceas = _FLUX["ceas"]
+	if ceas is None:
+		try:
+			from enigma import eTimer
+			ceas = eTimer()
+			ceas.callback.append(_fluxBataie)
+		except Exception:
+			return False  # Without enigma: no delay.
+		_FLUX["ceas"] = ceas
+	_FLUX["session"] = session
+	if not ceas.isActive():
+		ceas.start(FLUX_PAS_MS, False)
+		print("[HdsPisteLimbi] sunet: flux HTTP abia pornit, pista aleasa se pune dupa ce fluxul curge")
+	return True
+
+
+def _fluxTocmaiEliberat(k):
+	"""True right after _fluxBataie released this reference (the stream already flows)."""
+	return _FLUX["gata"] == k and 0 <= time.time() - _FLUX["gata_t"] < FLUX_ELIBERARE_PROASPATA_S
+
+
 def aplicaAudio(session, semn=None):
-	"""Chemat la evUpdatedInfo: alege pista audio dupa memorie si preferinte. Intoarce semnul pistelor
-	(referinta + PID-uri + codecuri); cat timp semnul nu se schimba, nu se mai face nimic."""
+	"""Called at evUpdatedInfo: choose audio track by memory and preferences. Returns track sign
+	(reference + PIDs + codecs); as long as sign does not change, nothing else is done."""
 	service = session.nav.getCurrentService()
 	piste, curenta = pisteAudio(service)
 	if not piste:
 		return semn
 	ref = session.nav.getCurrentlyPlayingServiceReference()
 	semnNou = (_refText(ref), tuple((p["pid"], p["fel"]) for p in piste))
+	if getattr(ref, "type", None) == 4097 and not _AUDIO_DATE["ptr"]:
+		# JFA2112A: the language of the track that is heard can come a moment after the list: the choice is made again with it
+		semnNou += (sum(1 for p in piste if p["limbi"]),)
 	if semnNou == semn:
 		return semn
-	_AMANATA["date"] = None     # o schimbare amanata pentru alt canal sau alte piste nu se mai face
+	_AMANATA["date"] = None     # a deferred change for another channel or other tracks is no longer performed
 	cheie = cheieCanal(ref)
 	if len(piste) == 1 and _partiDualMono(piste[0]["text"]) is None:
 		try:
@@ -1705,12 +1931,22 @@ def aplicaAudio(session, semn=None):
 	index = _pistaFaraDolby(piste, index, curenta, motiv, ref)
 	if index != inainte:
 		motiv = "fara-dolby"
-	if index is not None and index != curenta and fluxPrinDvr(semnNou[0]) and _hisiliconFaraLibreader():
+	# The local Stream Relay waits until the stream flows and shows a picture (PST0712A, AS645), on every board; the
+	# other fluxes played through dvr wait AMANARE_FLUX_MS on HiSilicon without libreader (PST0612A). A relay stream
+	# released by PST0712A this very moment does not wait a second time.
+	if index is not None and index != curenta and _fluxAsteapta(session, service, ref, piste[index]["text"]):
+		return semn
+	if (index is not None and index != curenta and fluxPrinDvr(semnNou[0]) and _hisiliconFaraLibreader()
+			and not _fluxTocmaiEliberat(_cheieFlux(session, ref))):
 		_amanaPista(session.nav, semnNou, index, curenta, motiv, piste, preferinte, limba, cheie)
 		_ULTIMA["audio"] = {"cheie": cheie, "index": index, "motiv": motiv}
 		return semnNou
+	audio = audioTracks(service)
+	if getattr(audio, "laServer", False):
+		# a stream made by the server already came with the wanted track (HdsVodServere._sunetDorit): only the user changes it, a change
+		# starts the film again
+		index = curenta
 	if index is not None and index != curenta:
-		audio = service.audioTracks()
 		audio.selectTrack(index)
 		_sunetDupaPista(service)
 		print("[HdsPisteLimbi] sunet: pista %d din %d (%s, %s), %s" % (index + 1, len(piste),
@@ -1723,14 +1959,14 @@ def aplicaAudio(session, semn=None):
 	return semnNou
 
 
-# partea audio (dual mono, vezi decideParte), tinuta minte pe ce o tine si nucleul (cACHANNEL, servicedvb.cpp):
-# - canal din lamedb (referinta fara cale): nucleul o tine pe serviciul din lamedb, deci si noi in piste-parti.json,
-#   dupa cheia canalului;
-# - inregistrare: nucleul o tine in .meta-ul ei (scris la oprirea redarii, ~eDVBServicePlay), alt loc decat canalul
-#   viu; flux din retea: deloc, fiecare pornire incepe pe stereo; film din MediaPlayer: nu e DVB. Pentru toate acestea
-#   partea se tine minte numai cat merge enigma2, in _PARTI_FARA_CHEIE, dupa referinta.
-# _CANAL_PUS: partile puse de alegerea automata de cand merge enigma2, tot dupa referinta. Numai la canalele din
-# lamedb inseamna „nucleul n-a avut cum sa o piarda” (la un flux o pierde la fiecare pornire).
+# audio part (dual mono, see decideParte), remembered on what the kernel also keeps (cACHANNEL, servicedvb.cpp):
+# - channel from lamedb (reference without path): the kernel keeps it on the service from lamedb, so we do too in piste-parti.json,
+#   by channel key;
+# - recording: the kernel keeps it in its .meta (written on playback stop, ~eDVBServicePlay), a different location than
+#   the live channel; network stream: none, every start begins in stereo; movie from MediaPlayer: not DVB. For all these, the
+#   part is remembered only while enigma2 is running, in _PARTI_FARA_CHEIE, by reference.
+# _CANAL_PUS: parts set by automatic selection while enigma2 is running, also by reference. Only for channels from
+# lamedb does it mean "the kernel had no way to lose it" (for a stream, it loses it at every start).
 _CANAL_PUS = {}
 _PARTI_FARA_CHEIE = {}
 
@@ -1740,7 +1976,7 @@ def _cheieSesiune(ref):
 
 
 def _eViu(ref):
-	"""Referinta fara cale: un canal DVB din lamedb (nu inregistrare, nu flux, nu fisier)."""
+	"""Reference without path: a DVB channel from lamedb (not a recording, not a stream, not a file)."""
 	try:
 		return ref is not None and not _text(ref.getPath())
 	except Exception:
@@ -1748,7 +1984,7 @@ def _eViu(ref):
 
 
 def _partePusa(cheie, ref):
-	"""Ce se tine minte despre partea audio pe serviciul `ref` (cheie = cheia canalului sau None)."""
+	"""What is remembered about the audio part on the `ref` service (key = channel key or None)."""
 	if cheie and _eViu(ref):
 		return memoriePartilor().parte(cheie)
 	return _PARTI_FARA_CHEIE.get(_cheieSesiune(ref))
@@ -1800,9 +2036,9 @@ def _tineParteDeMana(cheie, ref):
 
 
 def aplicaSubtitrare(infobar, semn=None):
-	"""Chemat la evUpdatedInfo din InfoBarSubtitleSupport: porneste sau opreste subtitrarea dupa memorie,
-	„niciodata" si preferinte. Intoarce semnul listei (referinta + subtitrarile); cat timp nu se schimba,
-	nu se mai face nimic (deci nu se lupta cu ce porneste omul din meniu)."""
+	"""Called at evUpdatedInfo from InfoBarSubtitleSupport: starts or stops subtitles based on memory, "never",
+	and preferences. Returns the list sign (reference + subtitles); as long as it doesn't change, nothing else
+	is done (so it doesn't conflict with what the user starts from the menu)."""
 	_urmaresteTraducerea()
 	session = infobar.session
 	from Components.HdsSubtitrariCanal import aplica as aplicaIntarziereNativa
@@ -1813,14 +2049,30 @@ def aplicaSubtitrare(infobar, semn=None):
 	# The asynchronous settings save must not leave a window for evUpdatedInfo to replace speech.
 	cheie = cheieCanal(ref)
 	memorat_canal = memorie().alegere(cheie).get("s") if cheie else None
-	if getattr(infobar, "_hds_vorbire_manuala", None) == _refText(ref) or memorat_canal == VORBIRE:
-		if memorat_canal == VORBIRE:
-			infobar._hds_vorbire_manuala = _refText(ref)
+	ref_text = _refText(ref)
+	if memorat_canal not in (None,) + VORBIRI and getattr(infobar, "_hds_vorbire_manuala", None) != ref_text:
+		infobar._hds_vorbire_numai = None
+	elif memorat_canal in VORBIRI:
+		infobar._hds_vorbire_numai = ref_text if numaiVorbirea(memorat_canal) else None
+	if cheie:
+		_ascunde(ascunsaPentruVoce(memorat_canal))
+	if getattr(infobar, "_hds_vorbire_manuala", None) == ref_text or memorat_canal in VORBIRI:
+		if memorat_canal in VORBIRI:
+			infobar._hds_vorbire_manuala = ref_text
 			v = getattr(infobar, "hdsVorbire", None)
+			if v is None and getattr(infobar, "hdsPistePornire", None):
+				v = infobar.hdsPistePornire.vorbireAcum()
 			if v:
 				v.trezeste()
-		_pune(infobar, None)
-		return (_refText(ref), tuple(tuple(s["tuplu"][:4]) for s in lista))
+		if getattr(infobar, "_hds_vorbire_numai", None) == ref_text or not cheie or not postulIntai():
+			_pune(infobar, None)
+			return (ref_text, tuple(tuple(s["tuplu"][:4]) for s in lista))
+		memorat_canal = None		# SPS2112A: the station's own subtitle first, chosen below as on any other channel
+	elif cheie and not memorat_canal and vorbireaPesteTot() and not postulIntai():
+		_pune(infobar, None)		# "the station's subtitle first" is off: the speech, unless a subtitle was chosen here
+		return (ref_text, tuple(tuple(s["tuplu"][:4]) for s in lista))
+	if ascunsaPentruVoce(memorat_canal):
+		memorat_canal = None
 	from Components import HdsSubtitrareLipsa
 	if not memorat_canal:
 		lista = [s for s in lista if HdsSubtitrareLipsa.disponibilaAutomat(s["tuplu"], _refText(ref))]
@@ -1828,36 +2080,36 @@ def aplicaSubtitrare(infobar, semn=None):
 	if semnNou == semn:
 		return semn
 	_subtitrareAutomata(session, ref)
-	# Subtitrarile nu apareau pe imagine, nici automat, nici alese de mana (pe 0.1.1 mergeau):
-	# pe acelasi canal lista creste cat nucleul descopera paginile de teletext, deci semnul se schimba si alegerea se
-	# reaplica: subtitrarea pornita (si cea aleasa de om) era oprita si pornita din nou la fiecare crestere si nu mai
-	# apuca sa se deseneze, iar pe un canal fara subtitrare in limba receptorului era oprita de tot. Acum alegerea se
-	# face o data pe canal (prima lista nevida); dupa aceea, pe acelasi canal, modulul NU mai opreste si NU mai
-	# schimba o subtitrare pornita; poate doar porni una, daca nu merge nimic si preferintele o cer.
-	# La un film din fisier (MKV, MP4, AVI) alegerea asteapta lista subtitrarilor de langa film (cautate pe un fir de
-	# Components/HdsSubtitrariFilm.py, cel mult cateva secunde): altfel o pista din film pornita inainte n-ar mai fi
-	# inlocuita de fisierul in aceeasi limba. Semnul ramane cel vechi, deci evenimentul urmator reia alegerea.
+	# Subtitles were not appearing on the image, neither automatically nor manually chosen (on 0.1.1 they
+	# worked): on the same channel, the list grows as the kernel discovers teletext pages, so the sign changes and the choice is
+	# reapplied: the subtitle (and the one chosen by the user) was turned off and on again at every increment and didn't have time
+	# to render, and on a channel without subtitles in the receiver's language, it was turned off completely. Now the choice is
+	# made once per channel (first non-empty list); after that, on the same channel, the module does NOT turn off and does
+	# NOT change a running subtitle; it can only start one if nothing is running and preferences require it.
+	# For a movie from a file (MKV, MP4, AVI), the choice waits for the subtitle list next to the movie (searched on a thread
+	# in Components/HdsSubtitrariFilm.py, at most a few seconds): otherwise, a track from the movie started before would not
+	# be replaced by the file in the same language. The sign remains the old one, so the next event resumes the choice.
 	film = _filmSubtitrari(ref)
 	if film is not None and not film.pregatit(session):
 		return semn
 	if film is None:
-		# o subtitrare de pe internet tinuta minte pentru acest canal (aceeasi emisiune) sau aceasta inregistrare revine
-		# singura, o data pe serviciu (Components/HdsSubtitrariInternet/tv.py, reia)
+		# an internet subtitle remembered for this channel (same show) or this recording returns by itself,
+		# once per service (Components/HdsSubtitrariInternet/tv.py, resumes)
 		_reiaSubtitrareaDeInternet(session)
 	if film is None and infobar.subtitles_enabled and esteFisierPeCanal(infobar.selected_subtitle):
-		# o subtitrare de pe internet pornita pe un canal sau pe o inregistrare (Components/HdsSubtitrariInternet/tv.py):
-		# alegerea automata n-o opreste si n-o schimba cand lista canalului se schimba
+		# an internet subtitle started on a channel or a recording (Components/HdsSubtitrariInternet/tv.py): automatic
+		# selection does not stop or change it when the channel list changes
 		return semnNou
 	acelasiCanal = semn is not None and semn[0] == semnNou[0] and bool(semn[1])
 	cheie = cheieCanal(ref)
 	if acelasiCanal and infobar.subtitles_enabled:
-		# pe acelasi canal, o subtitrare pusa automat (nu cea tinuta minte) se schimba o singura data cand apare mai
-		# tarziu in lista:
-		#  - alegerea de mana tinuta minte pe canal (0.6.2): o pagina de teletext gasita din mers (fara limba, de pilda
-		#    TXT 777 pe ZDF HD) nu e in prima lista, deci la pornirea canalului (si dupa orice repornire) se punea
-		#    altceva, iar alegerea omului nu mai venea niciodata, desi era in piste-alese.json;
-		#  - cu traducerea: in locul unei subtitrari DVB citite cu OCR, teletextul sau limba traducerii.
-		# Subtitrarea pornita trebuie sa fie chiar cea pusa automat (o alegere facuta de om intre timp ramane).
+		# on the same channel, an automatically set subtitle (not the remembered one) changes only once when it appears
+		# later in the list:
+		#  - manually remembered choice on channel (0.6.2): a teletext page found on the fly (without language, e.g., TXT
+		#    777 on ZDF HD) is not in the first list, so at channel start (and after any reboot) something else was
+		#    set, and the user's choice never came back, even though it was in piste-alese.json;
+		#  - with translation: instead of a DVB subtitle read via OCR, the teletext or the translation language.
+		# The running subtitle must be the one set automatically (a choice made by the user in the meantime remains).
 		ultima = _ULTIMA["subtitrare"]
 		if film is not None or not ultima or ultima.get("motiv") in ("memorat", "memorat-oprit", "internet") \
 				or ultima.get("cheie") != cheie or not aceeasiSubtitrare(infobar.selected_subtitle, ultima.get("tuplu")):
@@ -1879,8 +2131,8 @@ def aplicaSubtitrare(infobar, semn=None):
 		return semnNou
 	ales = None
 	if film is not None:
-		# filmul are memoria lui (pe fisierul filmului, nu pe canal), fisierul de langa film trece inaintea pistei din
-		# film la aceeasi limba, iar o subtitrare „forced” se alege dupa limba sunetului
+		# the movie has its own memory (on the movie file, not the channel), the file next to the movie takes precedence over the track in
+		# the movie for the same language, and a "forced" subtitle is chosen based on the audio language
 		try:
 			ales, motiv = film.alege(lista, preferinteSubtitrare(), limbaReceptor(), faraSubtitrariNiciodata(), session)
 		except Exception as e:
@@ -1892,6 +2144,8 @@ def aplicaSubtitrare(infobar, semn=None):
 	dorita = ales["tuplu"] if ales else None
 	if acelasiCanal and dorita is None:
 		return semnNou
+	if dorita is None and ultimaDinRotatie(infobar, ref_text):
+		return semnNou		# the speech looks for the subtitle of the station and has put this track on this channel
 	_pune(infobar, dorita)
 	if ales is not None:
 		print("[HdsPisteLimbi] subtitrare: %s %s, %s" % (ales["text"] or "-", ales["fel"], motiv))
@@ -1901,6 +2155,21 @@ def aplicaSubtitrare(infobar, semn=None):
 	if film is None and not acelasiCanal:
 		_urmarestePaginaTarzie(infobar, ref, cheie, semnNou)
 	return semnNou
+
+
+def ultimaDinRotatie(infobar, ref_text):
+	v = getattr(infobar, "hdsVorbire", None)
+	pista = getattr(v, "ultima_auto", None)
+	return bool(pista and getattr(v, "canal_prioritate", None) == ref_text and infobar.subtitles_enabled and
+		aceeasiSubtitrare(infobar.selected_subtitle, pista))
+
+
+def pusaSingura(infobar, ref):
+	"""the subtitle that runs was only taken by the receiver to be translated: another one may be tried when it has no text
+	(one in the language of the person stays, AS658)"""
+	ultima = _ULTIMA["subtitrare"]
+	return bool(ultima and ultima.get("tuplu") and ultima.get("motiv") in (MOTIV_TRADUCERE_TEXT, MOTIV_TRADUCERE_DVB) and
+		ultima.get("cheie") and ultima.get("cheie") == cheieCanal(ref) and aceeasiSubtitrare(infobar.selected_subtitle, ultima.get("tuplu")))
 
 
 def subtitrareAbsenta(ref_text, tuplu):
@@ -1927,14 +2196,14 @@ def subtitrareAbsenta(ref_text, tuplu):
 	return True
 
 
-# ALEGEREA TINUTA MINTE DUPA ZAP SI DUPA STANDBY (0.6.3): ramura pentru acelasi canal de mai sus pune alegerea omului
-# cand pagina ei apare mai tarziu in lista, dar e chemata numai la evUpdatedInfo, iar nucleul (lib/dvb/teletext.cpp)
-# adauga paginile de teletext gasite din mers fara niciun eveniment. Dupa o repornire mai venea un evUpdatedInfo dupa
-# pagina (2 din 2 pe ZDF HD), dupa zap si dupa trezirea din standby nu (TXT 777 nu revenea). De aceea, dupa alegerea
-# pe un canal nou (zap, trezire, pornire), cat timp alegerea tinuta minte nu e pusa, lista se reciteste la
-# PAGINA_TARZIE_MS, cel mult PAGINA_TARZIE_BATAI ori: de cum apare pagina, se pune o singura data. Se opreste la
-# alegerea pusa, la orice alegere a omului intre timp, la alt canal sau la standby (alt serviciu sau niciunul) si la
-# timpul maxim. Fara mesaje pe ecran; o bataie fara schimbare e o citire a listei si o comparatie.
+# CHOICE REMEMBERED AFTER ZAP AND STANDBY (0.6.3): the branch for the same channel above sets the user's choice when its
+# page appears later in the list, but it is called only at evUpdatedInfo, and the kernel (lib/dvb/teletext.cpp) adds
+# teletext pages found on the fly without any event. After a reboot, an evUpdatedInfo would come after the page (2 of 2
+# on ZDF HD), but after zap and waking from standby, it would not (TXT 777 would not return). Therefore, after choosing
+# on a new channel (zap, wake, start), as long as the remembered choice is not set, the list is re-read at
+# PAGINA_TARZIE_MS, at most PAGINA_TARZIE_BATAI times: as soon as the page appears, it is set once. It stops at
+# the set choice, at any user choice in the meantime, at another channel or standby (another service or none), and
+# at the maximum time. No on-screen messages; a beat without change is a list read and comparison.
 PAGINA_TARZIE_MS = 4000
 PAGINA_TARZIE_BATAI = 75          # 75 x 4 s = 5 minute
 _PAGINA_TARZIE = {"ceas": None, "infobar": None, "ref": None, "cheie": None, "semn": None, "batai": 0,
@@ -1942,7 +2211,7 @@ _PAGINA_TARZIE = {"ceas": None, "infobar": None, "ref": None, "cheie": None, "se
 
 
 def _ceasPaginaTarzie():
-	"""eTimer-ul urmaririi, facut o data (None pe PC, fara enigma)."""
+	"""the tracking eTimer, created once (None on PC, without enigma)."""
 	if _PAGINA_TARZIE["ceas"] is None:
 		try:
 			from enigma import eTimer
@@ -1955,8 +2224,8 @@ def _ceasPaginaTarzie():
 
 
 def _deAsteptatPagina(infobar, cheie):
-	"""True cat timp pe canal e tinuta minte o subtitrare (nu alegerea fara subtitrare) care nu e pusa, iar subtitrarea
-	care merge e tot cea pusa automat (omul n-a ales nimic intre timp)."""
+	"""True as long as a subtitle is remembered on the channel (not the choice without subtitles) that is not set, and the running subtitle is
+	still the one set automatically (the user hasn't chosen anything in the meantime)."""
 	ultima = _ULTIMA["subtitrare"]
 	if not cheie or not ultima or ultima.get("cheie") != cheie \
 			or ultima.get("motiv") in ("memorat", "memorat-oprit", "internet"):
@@ -1965,8 +2234,8 @@ def _deAsteptatPagina(infobar, cheie):
 		s = memorie().alegere(cheie).get("s")
 	except Exception:
 		return False
-	if not s or s in (OPRIT, VORBIRE):
-		return False
+	if not s or s in (OPRIT,) + VORBIRI:
+		return paginaDeCautat(infobar, s, ultima)
 	if infobar.subtitles_enabled:
 		return not esteFisierPeCanal(infobar.selected_subtitle) and \
 			aceeasiSubtitrare(infobar.selected_subtitle, ultima.get("tuplu"))
@@ -1984,9 +2253,9 @@ def _opresteUrmarirea(motiv=None):
 
 
 def _urmarestePaginaTarzie(infobar, ref, cheie, semn):
-	"""Dupa alegerea pe un canal nou: porneste urmarirea daca alegerea tinuta minte inca nu e pusa."""
+	"""After choosing on a new channel: starts tracking if the remembered choice is not yet set."""
 	if _PAGINA_TARZIE["in_bataie"] and _PAGINA_TARZIE["ref"] == _refText(ref):
-		# alegerea pe canal facuta chiar din bataie (prima lista era goala): se urmareste mai departe, fara alt termen
+		# channel choice made during the beat (first list was empty): tracking continues, without another term
 		_PAGINA_TARZIE["semn"] = semn
 		if not _deAsteptatPagina(infobar, cheie):
 			_opresteUrmarirea("pusa sau nimic de asteptat")
@@ -2003,7 +2272,7 @@ def _urmarestePaginaTarzie(infobar, ref, cheie, semn):
 
 
 def _bataiePaginaTarzie():
-	# chemata din eTimer (din C++): nicio exceptie nu iese de aici
+	# called from eTimer (from C++): no exception leaves here
 	try:
 		_bataie()
 	except Exception as e:
@@ -2022,7 +2291,7 @@ def _bataie():
 	except Exception:
 		ref = None
 	if ref is None or _refText(ref) != _PAGINA_TARZIE["ref"]:
-		# alt canal sau standby: canalul nou isi porneste singur urmarirea (evUpdatedInfo)
+		# another channel or standby: the new channel starts its own tracking (evUpdatedInfo)
 		_opresteUrmarirea("alt serviciu")
 		return
 	cheie = _PAGINA_TARZIE["cheie"]
@@ -2047,15 +2316,16 @@ _URMARIT_TRADUCERE = [False]
 
 
 def _urmaresteTraducerea():
-	"""Traducerea pornita sau oprita, ori limba ei schimbata (televizor, web): subtitrarea canalului care merge se
-	alege din nou pe loc (ca reaplicaAcum). Notificarile se pun o singura data."""
+	"""Translation started or stopped, or its language changed (TV, web): the running channel subtitle is chosen
+	again on the spot (like reaplicaAcum). Notifications are set only once."""
 	if _URMARIT_TRADUCERE[0]:
 		return
 	_URMARIT_TRADUCERE[0] = True
 	try:
 		from Components import HdsTraducereSubtitrari as T
 		s = T.initConfig()
-		for element in (s.pornit, s.limba):
+		from Components.HdsPistePornire import sectiune
+		for element in (s.pornit, s.limba, sectiune("hds_vorbire").intai_postul):
 			element.addNotifier(_traducereSchimbata, initial_call=False)
 	except Exception as e:
 		print("[HdsPisteLimbi] setarile traducerii nu se pot urmari: %s" % e)
@@ -2071,8 +2341,8 @@ def _traducereSchimbata(element=None):
 
 
 def _subtitrareAutomata(session, ref):
-	"""Pune singur subtitrarea când pornește un film (Components/HdsSubtitrariInternet/automat.py): daca optiunea e
-	pornita, porneste ceasul de 10 s al unei singure incercari pe film; cu optiunea oprita (implicit) nu face nimic."""
+	"""Sets the subtitle automatically when a movie starts (Components/HdsSubtitrariInternet/automat.py): if the option
+	is on, it starts the 10s timer for a single attempt on the movie; with the option off (default), it does nothing."""
 	try:
 		from Components.HdsSubtitrariInternet import automat
 		automat.noteaza(session, _refText(ref))
@@ -2081,9 +2351,9 @@ def _subtitrareAutomata(session, ref):
 
 
 def _filmSubtitrari(ref):
-	"""Modulul Components.HdsSubtitrariFilm cand `ref` e un film redat din fisier (MKV, MP4, AVI, ...), altfel None
-	(canal, inregistrare .ts, flux, sau modulul lipseste). Un film dintr-un loc din retea redat prin adresa
-	(Components/HdsStocareRetea) e film, cu subtitrarile descarcate langa calea lui virtuala."""
+	"""Components.HdsSubtitrariFilm module when `ref` is a movie played from a file (MKV, MP4, AVI, ...), otherwise None
+	(channel, .ts recording, stream, or module missing). A movie from a network location played via address
+	(Components/HdsStocareRetea) is a movie, with subtitles downloaded next to its virtual path."""
 	try:
 		cale = _text(ref.getPath()) if ref is not None else u""
 	except Exception:
@@ -2104,9 +2374,9 @@ def _filmSubtitrari(ref):
 
 
 def _alegereStraina(infobar):
-	"""VRT0712A: o subtitrare pusa (sau oprita) de oricine altcineva decat rotatia vorbirii (HdsVorbireTV.puneNativa,
-	care tine HdsVorbire._alegere_nativa) nu mai e a rotatiei, chiar daca e aceeasi pista pe care o pusese ea (alegerea
-	de la zap, de la un film care isi asteapta lista, reaplicarea dupa traducere): rotatia o tine."""
+	"""VRT0712A: a subtitle set (or stopped) by anyone other than the speech rotation (HdsVorbireTV.puneNativa, which
+	holds HdsVorbire._alegere_nativa) is no longer the rotation's, even if it is the same track it had set (the choice from
+	zap, from a movie waiting for its list, reapplication after translation): the rotation keeps it."""
 	import sys
 	V = sys.modules.get("Components.HdsVorbire")
 	if V is not None and getattr(V, "_alegere_nativa", False):
@@ -2117,8 +2387,8 @@ def _alegereStraina(infobar):
 
 
 def _pune(infobar, dorita):
-	"""Porneste subtitrarea dorita (tuplu) sau opreste orice subtitrare (None), prin proprietatile
-	din InfoBarSubtitleSupport."""
+	"""Starts the desired subtitle (tuple) or stops any subtitle (None), via properties in
+	InfoBarSubtitleSupport."""
 	_alegereStraina(infobar)
 	pornita = infobar.subtitles_enabled
 	if dorita is None:
@@ -2134,8 +2404,8 @@ def _pune(infobar, dorita):
 
 
 def infobarActiv(session=None):
-	"""Ecranul InfoBar care primeste acum evenimentele serviciului (InfoBar, playerul de inregistrari,
-	MediaPlayer), cel care are fereastra subtitrarilor."""
+	"""The InfoBar screen currently receiving service events (InfoBar, recording player,
+	MediaPlayer), the one that has the subtitle window."""
 	try:
 		from Components.ServiceEventTracker import ServiceEventTracker
 		for ecran in reversed(ServiceEventTracker.InfoBarStack[:ServiceEventTracker.InfoBarStackSize]):
@@ -2151,9 +2421,14 @@ def infobarActiv(session=None):
 
 
 def noteazaAudio(session, index):
-	"""Omul a ales de mana pista audio `index` pe serviciul care merge: se tine minte pe canal."""
+	"""The user manually chose audio track `index` on the running service: it is remembered on the channel."""
 	service = session.nav.getCurrentService()
 	piste, curenta = pisteAudio(service)
+	if not piste:
+		# the film of a home server starts again for the chosen track: the list is that of the server
+		from Components import HdsSunetServer
+		lista = HdsSunetServer.pisteStiute()
+		piste = [pistaAudio(i, x["limba"], HdsSunetServer.Pista(x).getDescription(), x["index"]) for i, x in enumerate(lista.sunete)] if lista else piste
 	if not (0 <= index < len(piste)):
 		return False
 	ref = session.nav.getCurrentlyPlayingServiceReference()
@@ -2166,8 +2441,8 @@ def noteazaAudio(session, index):
 
 
 def _parteDupaPistaDeMana(service, ref, cheie, pista):
-	"""O pista obisnuita aleasa de om: partea pusa de alegerea automata la dual mono se scoate pe loc (una pusa
-	de om ramane). La o pista dual mono aleasa de om partea nu se atinge: o alege omul."""
+	"""A regular track chosen by the user: the part set by automatic selection is removed on the spot (one set by the user
+	remains). For a dual mono track chosen by the user, the part is not touched: the user chooses it."""
 	if pista is None or _partiDualMono(pista.get("text")) is not None:
 		return
 	try:
@@ -2177,8 +2452,8 @@ def _parteDupaPistaDeMana(service, ref, cheie, pista):
 
 
 def _subtitrariInternetTv():
-	"""Modulul subtitrarilor de pe internet pe canal (Components/HdsSubtitrariInternet/tv.py), numai daca e deja
-	incarcat: fara el nu e nimic tinut minte, deci nu se incarca degeaba la fiecare canal."""
+	"""The internet subtitle module on the channel (Components/HdsSubtitrariInternet/tv.py), only if it is already loaded:
+	without it, nothing is remembered, so it is not loaded unnecessarily for every channel."""
 	import sys
 	return sys.modules.get("Components.HdsSubtitrariInternet.tv")
 
@@ -2194,9 +2469,9 @@ def _reiaSubtitrareaDeInternet(session):
 
 
 def esteFisierPeCanal(tuplu):
-	"""Un fisier de subtitrare pus pe un serviciu DVB (canal sau inregistrare .ts) de Components/HdsSubtitrariInternet/
-	tv.py: (2, 100 + i, ...). La un film din fisier aceleasi numere sunt fisierele de langa film (cine intreaba stie
-	ca nu e un film)."""
+	"""A subtitle file set on a DVB service (channel or .ts recording) by Components/HdsSubtitrariInternet/tv.py: (2,
+	100 + i, ...). For a movie from a file, the same numbers are the files next to the movie (whoever asks knows it
+	is not a movie)."""
 	try:
 		return bool(tuplu) and len(tuplu) > 1 and int(tuplu[0]) == 2 and int(tuplu[1]) >= 100
 	except (TypeError, ValueError):
@@ -2204,11 +2479,11 @@ def esteFisierPeCanal(tuplu):
 
 
 def noteazaSubtitrare(session, tuplu):
-	"""Omul a pornit de mana subtitrarea `tuplu` (sau a oprit-o: None) pe serviciul care merge."""
+	"""The user manually started subtitle `tuplu` (or turned it off: None) on the active service."""
 	import sys
 	owner = infobarActiv(session)
 	if owner is not None:
-		owner._hds_vorbire_manuala = owner._hds_vorbire_automata = None
+		owner._hds_vorbire_manuala = owner._hds_vorbire_automata = owner._hds_vorbire_numai = None
 	HdsVorbireTV = sys.modules.get("Components.HdsVorbireTV")
 	v = (HdsVorbireTV.activ() or HdsVorbireTV.nativa()) if HdsVorbireTV is not None else None
 	if v:
@@ -2223,13 +2498,13 @@ def noteazaSubtitrare(session, tuplu):
 	ref = session.nav.getCurrentlyPlayingServiceReference()
 	cheie = cheieCanal(ref)
 	if cheie and esteFisierPeCanal(tuplu) and _filmSubtitrari(ref) is None:
-		# subtitrarea de pe internet a unui film de pe canal nu e alegerea canalului: la urmatorul film de pe el nu
-		# exista (lista canalului nu o mai are), deci nu se tine minte
+		# the internet subtitle of a movie on a channel is not the channel's choice: for the next movie on it, it does not
+		# exist (the channel list no longer has it), so it is not remembered
 		_ULTIMA["subtitrare"] = {"cheie": cheie, "tuplu": tuple(tuplu), "motiv": "internet"}
 		return False
 	if ref is not None and not esteFisierPeCanal(tuplu) and _filmSubtitrari(ref) is None:
-		# alta subtitrare (sau niciuna) aleasa de mana pe canal sau pe inregistrare: cea de pe internet nu mai revine la
-		# intoarcere
+		# another subtitle (or none) chosen manually on the channel or recording: the internet one does not return
+		# upon return
 		tv = _subtitrariInternetTv()
 		if tv is not None:
 			tv.uitaRef(ref)
@@ -2247,7 +2522,7 @@ def noteazaSubtitrare(session, tuplu):
 		amprenta = OPRIT
 		_ULTIMA["subtitrare"] = {"cheie": cheie, "tuplu": None, "motiv": "memorat-oprit"}
 	if not cheie:
-		# un film din fisier nu are canal: alegerea se tine minte pe film (Components/HdsSubtitrariFilm.py)
+		# a movie from a file has no channel: the choice is remembered on the movie (Components/HdsSubtitrariFilm.py)
 		film = _filmSubtitrari(ref)
 		if film is not None:
 			try:
@@ -2257,20 +2532,25 @@ def noteazaSubtitrare(session, tuplu):
 				return False
 	if not cheie or amprenta is None:
 		return False
-	return memorie().noteazaSubtitrare(cheie, amprenta)
+	r = memorie().noteazaSubtitrare(cheie, amprenta)
+	ascuns = ascunsaPentruVoce(amprenta)
+	_ascunde(ascuns)
+	if ascuns and owner is not None and hasattr(owner, "subtitle_window"):
+		aplicaSubtitrare(owner, None)		# off on the screen: the voice goes on with the text of the station
+	return r
 
 
 def noteazaParteDeMana(session):
-	"""Omul a schimbat partea audio (stanga, stereo, dreapta) pe serviciul care merge, din ecranul sunetului: pe
-	canalul acesta alegerea automata nu o mai atinge, pana la „Uită”."""
+	"""The user changed the audio part (left, stereo, right) on the running service, from the sound screen: on this
+	channel, automatic selection no longer touches it, until "Forget"."""
 	ref = session.nav.getCurrentlyPlayingServiceReference()
 	return _tineParteDeMana(cheieCanal(ref), ref)
 
 
 def alegeAudioDeMana(session, index):
-	"""Pentru alte ecrane (pagina cu PID-uri): porneste pista `index` si o tine minte pe canal."""
+	"""For other screens (PID page): starts track `index` and remembers it on the channel."""
 	service = session.nav.getCurrentService()
-	audio = service and service.audioTracks()
+	audio = audioTracks(service)
 	if not audio:
 		return False
 	try:
@@ -2288,8 +2568,8 @@ def alegeAudioDeMana(session, index):
 
 
 def alegeSubtitrareDeMana(session, tuplu, infobar=None):
-	"""Pentru alte ecrane: porneste subtitrarea `tuplu` (din getSubtitleList) sau le opreste pe toate
-	(None) si tine minte alegerea pe canal."""
+	"""For other screens: starts subtitle `tuplu` (from getSubtitleList) or turns them all off (None)
+	and remembers the choice per channel."""
 	infobar = infobar or infobarActiv(session)
 	if infobar is None or not hasattr(infobar, "subtitle_window"):
 		return False
@@ -2299,8 +2579,8 @@ def alegeSubtitrareDeMana(session, tuplu, infobar=None):
 
 
 def stareCanal(session):
-	"""Pentru ecrane: ce e tinut minte pe canalul care merge, ultima alegere automata si partea audio („parte”:
-	PARTE_DE_MANA daca omul a schimbat-o, partea pusa de alegerea automata, PARTE_UITATA sau None)."""
+	"""For screens: what is remembered on the running channel, the last automatic choice and the audio part ("part":
+	PARTE_DE_MANA if the user changed it, the part set by automatic selection, PARTE_UITATA or None)."""
 	ref = session.nav.getCurrentlyPlayingServiceReference()
 	cheie = cheieCanal(ref)
 	return {"cheie": cheie, "memorat": memorie().alegere(cheie) if cheie else {}, "ultima": ultimaAlegere(),
@@ -2308,13 +2588,13 @@ def stareCanal(session):
 
 
 def numarAlegeri():
-	"""Cate canale au ceva ales de mana: sunetul, subtitrarea sau partea audio."""
+	"""How many channels have something chosen manually: sound, subtitle, or audio part."""
 	return len(set(memorie().toate()) | memoriePartilor().deMana())
 
 
 def uitaAlegeri(session=None, toate=False):
-	"""Sterge alegerile de mana: ale canalului care merge (session) sau ale tuturor (toate=True); partea audio
-	schimbata de om trece iar la alegerea automata. Intoarce cate canale s-au uitat."""
+	"""Deletes manual choices: of the running channel (session) or all (toate=True); the audio part changed by
+	the user reverts to automatic selection. Returns how many channels were forgotten."""
 	if toate:
 		alegeri, parti = set(memorie().toate()), memoriePartilor().deMana()
 		uitate = set()
@@ -2329,7 +2609,7 @@ def uitaAlegeri(session=None, toate=False):
 
 
 def uitaCheie(cheie):
-	"""Pentru pagina web: uita alegerile de mana ale canalului `cheie` (si partea audio aleasa de mana). -> 0 sau 1"""
+	"""For the web page: forget manual channel choices `cheie` (and manually chosen audio part). -> 0 or 1"""
 	if not cheie:
 		return 0
 	sterse = memorie().uita(cheie)
@@ -2338,8 +2618,8 @@ def uitaCheie(cheie):
 
 
 def canaleCuAlegeri():
-	"""Pentru pagina web: {cheie: {"a": ..., "s": ... sau OPRIT, "t": secunde, "parte_de_mana": True/False}}, pe
-	toate canalele cu ceva ales de mana (sunet, subtitrare sau partea audio)."""
+	"""For the web page: {key: {"a": ..., "s": ... or OFF, "t": seconds, "parte_de_mana": True/False}}, on all
+	channels with something chosen manually (sound, subtitle, or audio part)."""
 	canale = memorie().toate()
 	deMana = memoriePartilor().deMana()
 	for cheie in deMana:
@@ -2349,13 +2629,13 @@ def canaleCuAlegeri():
 	return canale
 
 
-# ------------------------------------------------------------------ numele cerute de afisajul interactiv
-# Afisajul interactiv al skinului (bara a doua, pagina cu PID-uri) cheama modulul cu aceste nume. Ele doar aleg si
-# intorc rezultatul; redesenarea o cere afisajul.
-# manual=True = alegere facuta de om: se tine minte pe canal pentru totdeauna (si None = fara subtitrare).
+# ------------------------------------------------------------------ names required by the interactive
+# display The skin's interactive display (second bar, PID page) calls the module with these names. They only select
+# and return the result; redrawing is requested by
+# the display. manual=True = choice made by user: remembered per channel forever (and None = no subtitle).
 
 def _refServiciu(service):
-	"""Referinta canalului pentru serviciul dat: din service.info(); daca lipseste, serviciul care merge."""
+	"""Channel reference for the given service: from service.info(); if missing, the running service."""
 	ref = None
 	try:
 		from enigma import iServiceInformation, eServiceReference
@@ -2375,7 +2655,7 @@ def _refServiciu(service):
 
 
 def piste_audio(service):
-	"""-> lista de {index, codec, limba, pid, pornita} (plus campurile formei comune: fel, text, limbi, descriere)."""
+	"""-> list of {index, codec, language, pid, started} (plus common form fields: type, text, languages, description)."""
 	piste, curenta = pisteAudio(service)
 	for p in piste:
 		p["codec"] = p["fel"]
@@ -2385,8 +2665,8 @@ def piste_audio(service):
 
 
 def alege_audio(service, index, manual=True):
-	"""Porneste pista audio `index`; manual=True o tine minte pe canal. -> True/False"""
-	audio = service and service.audioTracks()
+	"""Starts audio track `index`; manual=True remembers it on the channel. -> True/False"""
+	audio = audioTracks(service)
 	if not audio:
 		return False
 	try:
@@ -2412,7 +2692,7 @@ def alege_audio(service, index, manual=True):
 
 
 def alege_subtitrare(infobar, tuplu, manual=True):
-	"""Porneste subtitrarea `tuplu` sau le opreste pe toate (None); manual=True tine minte pe canal. -> True/False"""
+	"""Starts subtitle `tuplu` or turns them all off (None); manual=True remembers per channel. -> True/False"""
 	if infobar is None or not hasattr(infobar, "subtitle_window"):
 		return False
 	_pune(infobar, tuple(tuplu) if tuplu else None)
@@ -2422,7 +2702,7 @@ def alege_subtitrare(infobar, tuplu, manual=True):
 
 
 def subtitrare_pornita(infobar):
-	"""Tuplul subtitrarii pornite pe ecranul InfoBar, sau None."""
+	"""The tuple of the subtitle started on the InfoBar screen, or None."""
 	try:
 		if infobar is not None and infobar.subtitles_enabled and infobar.selected_subtitle:
 			return tuple(infobar.selected_subtitle)
@@ -2432,7 +2712,7 @@ def subtitrare_pornita(infobar):
 
 
 def canal_audio(service):
-	"""Canalul audio: 0 stanga, 1 stereo, 2 dreapta; None daca serviciul nu il are."""
+	"""Audio channel: 0 left, 1 stereo, 2 right; None if the service does not have it."""
 	canal = service and service.audioChannel()
 	if not canal:
 		return None
@@ -2443,8 +2723,8 @@ def canal_audio(service):
 
 
 def alege_canal_audio(service, n, manual=True):
-	"""Pune canalul audio (0 stanga, 1 stereo, 2 dreapta); manual=True: alegere facuta de om, alegerea automata nu
-	o mai atinge pe canalul acesta, pana la „Uită”. -> True/False"""
+	"""Sets the audio channel (0 left, 1 stereo, 2 right); manual=True: choice made by the user, automatic selection no
+	longer touches it on this channel, until "Forget". -> True/False"""
 	if isinstance(n, bool) or n not in (0, 1, 2) or not _selecteazaParte(service, n):
 		return False
 	if manual:
@@ -2454,7 +2734,7 @@ def alege_canal_audio(service, n, manual=True):
 
 
 def reaplicaAcum(session):
-	"""Dupa o schimbare in setari: aplica pe loc memoria si preferintele pe canalul care merge."""
+	"""After a change in settings: applies memory and preferences on the spot to the running channel."""
 	try:
 		aplicaAudio(session, None)
 	except Exception as e:

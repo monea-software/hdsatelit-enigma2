@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Citiri repetate ale resurselor locale, numai pentru apelantii observati."""
+"""Repeated reads of local resources, only for observed callers."""
 import codecs
 import io
 import os
@@ -114,7 +114,7 @@ def instaleaza(modul=None):
 		_deschide._hdsOriginalFisier = _codecsOriginal
 		codecs.open = _deschide
 	if modul is not None:
-		# Acopera si aliasul importat inaintea instalarii, fara alte schimbari in modul.
+		# Also covers the alias imported before installation, without other changes in the module.
 		for nume, valoare in tuple(vars(modul).items()):
 			if valoare is _isfileOriginal:
 				setattr(modul, nume, _isfile)

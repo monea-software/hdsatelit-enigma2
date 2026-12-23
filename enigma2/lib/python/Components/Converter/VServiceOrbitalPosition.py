@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Pozitia satelitului din transponderul serviciului, cu formatul scurt al temei."""
+"""Satellite position from the service transponder, with the skin's short format."""
 from Components.Converter.Converter import Converter
 from Components.Converter.HdsConvertoareStraine import transponder
 from Components.Element import cached

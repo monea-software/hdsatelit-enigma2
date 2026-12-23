@@ -2,49 +2,50 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsImportExtra.py: părțile importului de lângă canale (Components/HdsImportSurse.py), fără ecran și fără enigma2 la
-# încărcare (probele de pe PC îl folosesc direct):
-#   - locurile din copie: rădăcina copiei (dosarul de deasupra lui etc/enigma2), fișierele rețelei, dosarul picon,
-#     listele pachetelor instalate (radacina_copiei, fel_extra, locuri_extra);
-#   - setările sigure ale meniului: CHEI_SIGURE, chei care înseamnă același lucru în toate imaginile Enigma2; fiecare
-#     se ia numai dacă există și aici și dacă valoarea e una dintre cele permise acum (context_setari, citit pe firul
-#     enigma2 din arborele config; chei_sigure, pe firul importului). Modul video al altei imagini
-#     (config.av.videomode.<ieșire> și config.av.videorate.<mod>) devine config.av.hds_videomode numai când televizorul
-#     declară modul (videomode_preferred). Limba nu se ia: rămâne cea aleasă în asistent;
-#   - piconurile: numai .png cu nume simplu, fără legături, cu limită de număr, de octeți și de spațiu (copiaza_piconuri);
-#   - pluginurile: numele din lista pachetelor instalate a copiei (citeste_pachete), fără pachetele modulelor de acces
-#     condiționat (pe acelea le pune singur importul, mai jos), potrivite cu sursele de pachete ale receptorului
-#     (potriveste_pachete), pentru oferta de după import;
-#   - modulele de acces condiționat (regula din 31.10.2026): fișierele lor din copie (LOCURI_ACCES) se copiază ca atare,
-#     octet cu octet, fără să fie deschise, citite, filtrate, arătate sau trimise; în texte, jurnal, starea comună și web
-#     ajunge cel mult numărul lor. Pachetele modulelor instalate în copie se instalează din nou din sursele de pachete
-#     ale receptorului, după nume (reinstaleaza_acces), fișierele se pun iar peste ce a scris instalarea, iar modulul
-#     ales în copie se alege și aici când scriptul lui există (modul_de_ales; alegerea, pe firul enigma2, în
-#     HdsImportSurse.incheie_importul). Ce nu există în sursele de pachete se spune omului cu numele pachetului;
-#     ce nu se poate instala acum (fără internet, opkg ocupat) intră în coada Components/HdsReinstalare.py, pentru
-#     pornirea următoare. Fișierele de acum pe care copia le înlocuiește rămân în DOSAR_INAINTE_ACCES/<data> (ale
-#     ultimelor PASTRATE_INAINTE importuri; în afara /etc/enigma2, deci nici copia setărilor, nici asistența nu le iau). În cod nu e scris niciun
-#     nume de modul sau de fel: pachetele se recunosc după categorie (TIPAR_CATEGORIE_ACCES, ca HdsPachete), felurile
-#     și scripturile după forma din etc/init.d (HdsCopieSetari.feluri_din_nume_acces), dosarele după lista pachetului;
-#   - rețeaua: felul conexiunii pe cablu și pe Wi-Fi și rețeaua Wi-Fi, din etc/network/interfaces,
-#     etc/wpa_supplicant*.conf și etc/resolv.conf ale copiei (citeste_retea). Parola rețelei stă numai în obiectul
-#     ParolaWifi (repr fără ea), nu intră în texte, în jurnal, în starea comună sau în web. Aplicarea e în
+# HdsImportExtra.py: parts of the import next to channels (Components/HdsImportSurse.py), without screen and without
+# enigma2 at loading (PC probes use it directly):
+#   - copy locations: copy root (folder above etc/enigma2), network files, picon folder, installed
+#     package lists (radacina_copiei, fel_extra, locuri_extra);
+#   - safe menu settings: CHEI_SIGURE, keys that mean the same thing in all Enigma2 images; each is taken only if it
+#     exists here and if the value is one of those currently allowed (context_setari, read on the enigma2 thread from the
+#     config tree; chei_sigure, on the import thread). Video mode of another image (config.av.videomode.<output>
+#     and config.av.videorate.<mode>) becomes config.av.hds_videomode only when the TV declares the mode
+#     (videomode_preferred). Language is not taken: it remains the one chosen in the wizard;
+#   - picons: only .png with simple name, no links, with limit on number, bytes, and space (copiaza_piconuri);
+#   - plugins: names from the copy's installed package list (citeste_pachete), excluding conditional access
+#     module packages (the import adds those itself, below), matched with the receiver's package sources
+#     (potriveste_pachete), for the offer after import;
+#   - conditional access modules (rule from 31.10.2026): their files from the copy (LOCURI_ACCES) are copied as-is,
+#     byte by byte, without being opened, read, filtered, shown, or sent; in texts, log, common state, and web, at
+#     most their number arrives. Packages of modules installed in the copy are reinstalled from the receiver's
+#     package sources, by name (reinstaleaza_acces), files are overwritten, and the module chosen in the copy is
+#     selected here when its script exists (modul_de_ales; choice, on the enigma2 thread, in
+#     HdsImportSurse.incheie_importul). What does not exist in package sources is reported to the user with
+#     the package name; what cannot be installed now (no internet, opkg busy) enters the Components/HdsReinstalare.py
+#     queue for the next boot. Current files replaced by the copy remain in DOSAR_INAINTE_ACCES/<date> (of
+#     the last PASTRATE_INAINTE imports; outside /etc/enigma2, so neither settings copy nor assistance takes them). No module or type name
+#     is written in the code: packages are recognized by category (TIPAR_CATEGORIE_ACCES, like HdsPachete), types
+#     and scripts by the form in etc/init.d (HdsCopieSetari.feluri_din_nume_acces), folders by package list;
+#   - network: connection type for cable and Wi-Fi and Wi-Fi network, from the copy's etc/network/interfaces,
+#     etc/wpa_supplicant*.conf and etc/resolv.conf (citeste_retea). Network password stays only in the ParolaWifi
+#     object (repr without it), does not enter texts, log, common state, or web. Application is in
 #     Components/HdsImportRetea.py.
 
 import os
 import re
 import shutil
 import stat
+import tempfile
 import time
 
-# ---------------------------------------------------------------- locurile din copie
+# ---------------------------------------------------------------- locations in copy
 
 SUB_ETC_ENIGMA2 = "etc/enigma2"
 REL_INTERFACES = "etc/network/interfaces"
 REL_RESOLV = "etc/resolv.conf"
 TIPAR_REL_WPA = re.compile(r"^etc/wpa_supplicant(\.[A-Za-z0-9_-]{1,20})?\.conf$")
-# listele pachetelor instalate pe care le lasă imaginile lângă copie sau în ea (text: un nume pe rând, „nume - versiune”
-# sau „nume_versiune_arh.ipk”) și fișierul de stare al lui opkg dintr-o copie a rădăcinii
+# lists of installed packages that images leave next to or inside the copy (text: one name per line, "name -
+# version" or "nume_versiune_arh.ipk") and the opkg status file from a root copy
 REL_LISTE_PACHETE = ("tmp/ExtraInstalledPlugins", "installed-list.txt", "autoinstall")
 REL_STARE_OPKG = ("var/lib/opkg/status", "usr/lib/opkg/status")
 TIPAR_AUTOINSTALL = re.compile(r"^autoinstall[0-9A-Fa-f:]{0,17}$")
@@ -56,22 +57,22 @@ DEST_PICON = "/usr/share/enigma2/picon"
 MAX_PICONURI = 6000
 MAX_PICON_OCTETI = 256 * 1024
 MAX_PICON_TOTAL = 64 * 1024 * 1024
-REZERVA_PICON = 32 * 1024 * 1024     # spațiul lăsat liber în memoria receptorului după piconuri
+REZERVA_PICON = 32 * 1024 * 1024     # space left free in receiver memory after picons.
 TERMEN_PICON_S = 120.0
 TIPAR_PICON = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.+-]{0,119}\.png$")
 
 PREFIX_PLUGIN = "enigma2-plugin-"
 TIPAR_NUME_PACHET = re.compile(r"^[a-z0-9][a-z0-9+.-]{1,120}$")
-# categoriile care nu se oferă: skinurile altor imagini nu se potrivesc pe ecranele imaginii, listele de canale ar
-# înlocui canalele aduse, driverele sunt ale imaginii; modulele de acces condiționat nu se oferă, fiindcă le pune singur
-# importul (alegerea „acces”, reinstaleaza_acces)
+# categories not offered: skins of other images do not fit the image screens, channel lists would replace
+# fetched channels, drivers belong to the image; conditional access modules are not offered, as the import adds them
+# itself (choice "access", reinstaleaza_acces).
 CATEGORII_NEOFERITE = ("skins", "settings", "drivers")
 TIPAR_CUVANT_ACCES = re.compile(r"cams?d?[0-9]*$")
-# numele modulului din configurarea lui (enigma2-plugin-<categorie>-<modul>-config): la singular, fara "cams"
+# module name from its configuration (enigma2-plugin-<category>-<module>-config): singular, without "cams".
 TIPAR_CUVANT_CONFIG_ACCES = re.compile(r"camd?[0-9]*$")
-# categoria pachetelor modulelor de acces (aceeași formă ca HdsPachete.TIPAR_CATEGORIE_ACCES)
+# category of access module packages (same form as HdsPachete.TIPAR_CATEGORIE_ACCES).
 TIPAR_CATEGORIE_ACCES = re.compile(r"^[a-z]+cams$")
-# locurile fișierelor modulelor de acces sub rădăcina unei imagini: configurările (cu subdosarele lor) și cheile
+# locations of access module files under an image root: configurations (with their subfolders) and keys.
 LOCURI_ACCES = ("etc/tuxbox/config", "usr/keys", "var/keys")
 DOSAR_CONFIG_ACCES = "etc/tuxbox/config"
 MAX_FISIERE_ACCES = 1000
@@ -79,12 +80,14 @@ MAX_FISIER_ACCES = 4 * 1024 * 1024
 MAX_TOTAL_ACCES = 32 * 1024 * 1024
 REZERVA_ACCES = 2 * 1024 * 1024
 TERMEN_ACCES_S = 120.0
-# fișierele de acum pe care importul le-a înlocuit, sub rădăcina receptorului, câte un dosar cu data pe import (numai
-# ale ultimelor PASTRATE_INAINTE importuri: un al doilea import nu șterge originalele păstrate de primul)
+# current files replaced by the import, under the receiver root, one folder per import date (only of the
+# last PASTRATE_INAINTE imports: a second import does not delete originals kept by the first).
 DOSAR_INAINTE_ACCES = "home/root/hds-restaurare/acces-inainte-de-import"
 PASTRATE_INAINTE = 3
-SUFIX_GOL_ACCES = "None"    # scriptul gol al unui fel (<fel>.None), ca HdsCopieSetari.SUFIX_GOL_ACCES
+SUFIX_GOL_ACCES = "None"    # empty script of a type (<type>.None), like HdsCopieSetari.SUFIX_GOL_ACCES.
 INFO_OPKG = "var/lib/opkg/info"
+STARE_DPKG = "var/lib/dpkg/status"
+INFO_DPKG = "var/lib/dpkg/info"
 
 
 def _(text):
@@ -100,14 +103,14 @@ def _jurnal(text):
 
 
 def _nume_de_modul(nume):
-	"""Aceeași regulă ca HdsImportSurse._nume_de_modul (un test le compară): un cuvânt al numelui are forma numelor
-	modulelor de acces condiționat."""
+	"""Same rule as HdsImportSurse._nume_de_modul (a test compares them): a word of the name has the form of
+	conditional access module names."""
 	return any(TIPAR_CUVANT_ACCES.search(c) for c in re.split(r"[^a-z0-9]+", (nume or "").lower()))
 
 
 def radacina_copiei(dosar):
-	"""Rădăcina copiei unei imagini când `dosar` (cale pe disc sau dosar dintr-o arhivă, cu „/”) e etc/enigma2 al ei:
-	ce e deasupra („” pentru o arhivă cu etc/enigma2 direct); None pentru o copie plată."""
+	"""Root of an image copy when `dosar` (disk path or folder from an archive, with "/") is its etc/enigma2: what
+	is above it ("" for an archive with etc/enigma2 directly); None for a flat copy."""
 	d = (dosar or "").replace("\\", "/").rstrip("/")
 	if d == SUB_ETC_ENIGMA2:
 		return ""
@@ -117,7 +120,7 @@ def radacina_copiei(dosar):
 
 
 def fel_extra(rel):
-	""""retea" sau "pachete" pentru calea unui fișier sub rădăcina copiei, altfel None."""
+	""""network" or "packages" for a file path under the copy root, otherwise None."""
 	if rel in (REL_INTERFACES, REL_RESOLV) or TIPAR_REL_WPA.match(rel or ""):
 		return "retea"
 	if rel in REL_LISTE_PACHETE or rel in REL_STARE_OPKG:
@@ -146,13 +149,13 @@ def _are_png(dosar, cate=200):
 
 
 def locuri_extra(cale, fel, cale_arhiva="", radacina_pregatita=None):
-	"""Unde stau în copie părțile de lângă canale: {"retea": {"interfaces", "resolv", "wpa": [căi]} sau None,
-	"picon": dosar sau None, "pachete": [căi]}.
-	- `fel` "dosar": `cale` e dosarul copiei pe mediu; rădăcina e deasupra lui etc/enigma2 (radacina_copiei), iar o copie
-	  plată are numai picon/ și listele pachetelor în ea sau lângă ea;
-	- `fel` "arhiva": fișierele scoase la pregătire stau sub `radacina_pregatita` (dosarul „extra” al pregătirii), cu
-	  calea lor de sub rădăcina copiei; lângă arhivă, pe mediu, se caută listele pachetelor. Piconurile nu se iau din
-	  arhive (un dosar picon trece de limita membrilor unei arhive de copie)."""
+	"""Where parts near channels stay in the copy: {"network": {"interfaces", "resolv", "wpa": [paths]} or None,
+	"picon": folder or None, "packages": [paths]}.
+	- `fel` "folder": `cale` is the copy folder on media; root is above its etc/enigma2 (radacina_copiei), and a
+	  flat copy has only picon/ and package lists in or next to it;
+	- `fel` "archive": files extracted during preparation reside under `radacina_pregatita` (the "extra" preparation folder),
+	  with their path under the copy root; next to the archive, on the media, package lists are searched. Picons are not taken
+	  from archives (a picon folder exceeds the limit of copy archive members)."""
 	rez = {"retea": None, "picon": None, "pachete": []}
 	if fel == "arhiva":
 		rad = radacina_pregatita
@@ -196,7 +199,7 @@ def locuri_extra(cale, fel, cale_arhiva="", radacina_pregatita=None):
 			continue
 		nume = list(REL_LISTE_PACHETE[1:])
 		try:
-			# copia programată a unor imagini pune lista cu adresa MAC în nume: autoinstall<MAC>
+			# scheduled copy of some images puts the list with MAC address in the name: autoinstall<MAC>.
 			nume += sorted(n for n in os.listdir(d) if TIPAR_AUTOINSTALL.match(n))
 		except OSError:
 			pass
@@ -208,10 +211,10 @@ def locuri_extra(cale, fel, cale_arhiva="", radacina_pregatita=None):
 
 
 def cuprins_extra(cale, fel, cale_arhiva="", membri_extra=()):
-	"""Câmpurile sursei pentru căutare: {"retea": bool, "picon": bool, "pachete": bool, "acces": bool}. La o arhivă
-	`membri_extra` sunt căile de sub rădăcina copiei găsite în ea (fel_extra); fișierele modulelor dintr-o arhivă le
-	numără căutarea (HdsImportSurse), deci aici "acces" e False. La un dosar: rădăcina copiei are fișiere în
-	LOCURI_ACCES (numai după nume, oprit la primul)."""
+	"""Source fields for search: {"network": bool, "picon": bool, "packages": bool, "access": bool}. For an archive,
+	`membri_extra` are paths under the copy root found in it (fel_extra); module files in an archive are counted
+	by the search (HdsImportSurse), so here "access" is False. For a folder: copy root has files in
+	LOCURI_ACCES (by name only, stopped at the first)."""
 	if fel == "arhiva":
 		feluri = set(fel_extra(r) for r in membri_extra)
 		loc = locuri_extra(cale, fel, cale_arhiva)
@@ -223,9 +226,9 @@ def cuprins_extra(cale, fel, cale_arhiva="", membri_extra=()):
 		"acces": bool(rad and fisiere_acces(rad, 1)[0])}
 
 
-# ---------------------------------------------------------------- setările sigure ale meniului
+# ---------------------------------------------------------------- safe menu settings
 
-# cheile care înseamnă același lucru în toate imaginile Enigma2 și nu schimbă ecranele imaginii
+# keys that mean the same thing in all Enigma2 images and do not change image screens.
 CHEI_SIGURE = (
 	"config.timezone.area",
 	"config.timezone.val",
@@ -249,11 +252,11 @@ CHEI_SIGURE = (
 CHEIE_MOD_VIDEO = "config.av.hds_videomode"
 TIPAR_MOD_VIDEO = re.compile(r"^(\d{3,4})([ip])$")
 TIPAR_RATA = re.compile(r"^(\d{2,3})\s*Hz$", re.I)
-MIN_MODURI_TV = 3   # ca VideoOutput.TV_MIN_MODES: o listă mai scurtă vine de la un televizor stins
+MIN_MODURI_TV = 3   # like VideoOutput.TV_MIN_MODES: a shorter list comes from a turned-off TV.
 
 
 def _element(config, cheie):
-	"""Elementul config pentru „config.a.b.c”, sau None (ConfigSubsection aruncă KeyError, ca în VideoOutput)."""
+	"""Config element for "config.a.b.c", or None (ConfigSubsection throws KeyError, as in VideoOutput)."""
 	nod = config
 	for parte in cheie.split(".")[1:]:
 		try:
@@ -266,7 +269,7 @@ def _element(config, cheie):
 
 
 def valori_permise(element):
-	"""Valorile scrise în settings pe care elementul le primește acum, sau None (alt fel de element)."""
+	"""Values written in settings that the element receives now, or None (other element type)."""
 	if element is None:
 		return None
 	alegeri = getattr(element, "choices", None)
@@ -281,9 +284,9 @@ def valori_permise(element):
 
 
 def context_setari(config=None, moduri_tv=None):
-	"""Pe firul enigma2, înainte de firul importului: {"permise": {cheie: [valori]}, "moduri_tv": [moduri]}. Arborele
-	config nu se citește de pe alt fir. `moduri_tv`: modurile declarate de televizor și oferite de driver
-	(VideoOutput); implicit citite de aici, [] fără ieșire video sau cu o listă prea scurtă."""
+	"""On thread enigma2, before the import thread: {"allowed": {key: [values]}, "moduri_tv": [modes]}. The config tree
+	is not read from another thread. `moduri_tv`: modes declared by the TV and offered by the driver
+	(VideoOutput); implicitly read from here, [] without video output or with a list too short."""
 	if config is None:
 		from Components.config import config
 	permise = {}
@@ -306,8 +309,8 @@ def context_setari(config=None, moduri_tv=None):
 
 
 def mod_video_din_copie(toate):
-	"""Modul video al altei imagini, în numele driverului ("1080i50"), din config.av.videoport, config.av.videomode.<p>
-	și config.av.videorate.<mod>; None fără ele."""
+	"""Video mode of another image, in the driver name ("1080i50"), from config.av.videoport, config.av.videomode.<p> and
+	config.av.videorate.<mode>; None without them."""
 	port = toate.get("config.av.videoport", "HDMI").strip() or "HDMI"
 	mod = (toate.get("config.av.videomode.%s" % port) or "").strip()
 	m = TIPAR_MOD_VIDEO.match(mod)
@@ -321,9 +324,9 @@ def mod_video_din_copie(toate):
 
 
 def chei_sigure(toate, context):
-	"""({cheie: valoare}, câte au fost lăsate deoparte) din settings-ul copiei (`toate`), numai CHEI_SIGURE care există
-	aici cu o valoare permisă acum (`context` din context_setari) și modul video când televizorul îl declară. Ce nu se
-	potrivește se lasă deoparte, fără eroare."""
+	"""({key: value}, how many were left aside) from the copy settings (`toate`), only CHEI_SIGURE that exist here with
+	a currently allowed value (`context` from context_setari) and the video mode when the TV declares it. What does
+	not match is left aside, without error."""
 	context = context or {}
 	permise = context.get("permise") or {}
 	rez = {}
@@ -341,7 +344,7 @@ def chei_sigure(toate, context):
 		tv = context.get("moduri_tv") or ()
 		potrivit = mod if mod in tv else None
 		if potrivit is None and mod[-1:] in ("i", "p"):
-			# fără rată în copie: modul cu rata cea mai mică declarată de televizor (50 Hz în Europa)
+			# without rate in copy: mode with the lowest rate declared by the TV (50 Hz in Europe).
 			potrivite = sorted((m for m in tv if m.startswith(mod) and m[len(mod):].isdigit()), key=lambda m: int(m[len(mod):]))
 			potrivit = potrivite[0] if potrivite else None
 		if potrivit:
@@ -351,7 +354,7 @@ def chei_sigure(toate, context):
 	return rez, lasate
 
 
-# ---------------------------------------------------------------- piconurile
+# ---------------------------------------------------------------- picons
 
 def _spatiu_liber(dosar):
 	d = dosar
@@ -366,9 +369,9 @@ def _spatiu_liber(dosar):
 
 def copiaza_piconuri(sursa, dest=DEST_PICON, max_fisiere=MAX_PICONURI, max_octeti=MAX_PICON_OCTETI,
 		max_total=MAX_PICON_TOTAL, rezerva=REZERVA_PICON, termen_s=TERMEN_PICON_S):
-	"""Copiază piconurile din dosarul `sursa` în `dest`: numai fișierele obișnuite .png cu nume simplu (TIPAR_PICON),
-	fiecare de cel mult `max_octeti`, cel mult `max_fisiere` și `max_total` octeți, lăsând `rezerva` liberă. Întoarce
-	{"copiate", "sarite", "oprit": motiv sau ""}. Rulează pe firul importului."""
+	"""Copies picons from folder `sursa` to `dest`: only regular .png files with simple names (TIPAR_PICON), each
+	at most `max_octeti`, at most `max_fisiere` and `max_total` bytes, leaving `rezerva` free. Returns {"copied",
+	"skipped", "stopped": reason or ""}. Runs on the import thread."""
 	rez = {"copiate": 0, "sarite": 0, "oprit": ""}
 	termen = time.time() + termen_s
 	try:
@@ -429,7 +432,7 @@ def copiaza_piconuri(sursa, dest=DEST_PICON, max_fisiere=MAX_PICONURI, max_octet
 	return rez
 
 
-# ---------------------------------------------------------------- pluginurile
+# ---------------------------------------------------------------- plugins
 
 def _categorie(nume):
 	"""A treia parte a numelui (enigma2-plugin-<categorie>-...)."""
@@ -438,7 +441,7 @@ def _categorie(nume):
 
 
 def pachet_bun(nume):
-	"""Un nume de plugin care se poate oferi: enigma2-plugin-..., nume valid, nu al unui modul de acces condiționat."""
+	"""Plugin name that can be offered: enigma2-plugin-..., valid name, not of a conditional access module."""
 	if not nume.startswith(PREFIX_PLUGIN) or not TIPAR_NUME_PACHET.match(nume):
 		return False
 	if _pachet_modul_sau_config(nume):
@@ -447,15 +450,15 @@ def pachet_bun(nume):
 
 
 def _pachet_modul_sau_config(nume):
-	"""Categoria modulelor sau configurarea unui modul; sufixul singur nu dovedeste un modul.
-	CAM6 (CP2): configurarea unui modul are numele modulului la singular (...cam, ...camd, cu cifre sau nu); pluralul
-	"cams" e in numele pachetelor numai categoria (enigma2-plugin-<categorie>-), deci un plugin de alt fel cu "cams"
-	in nume (webcams-config, livecams-config) se ofera ca orice plugin."""
+	"""Module category or module configuration; suffix alone does not prove a module. CAM6 (CP2):
+	module configuration has the module name in singular (...cam, ...camd, with digits or not); plural "cams" is in
+	package names only for the category (enigma2-plugin-<category>-), so a plugin of another type with "cams" in the
+	name (webcams-config, livecams-config) is offered like any plugin."""
 	if este_pachet_acces(nume):
 		return True
 	if not nume.endswith("-config"):
 		return False
-	# tot restul numelui (categoria, la plural, nu are forma ...cam): si configurarea unui modul pusa fara categorie
+	# the rest of the name (category, in plural, does not have the ...cam form): and module configuration placed without category.
 	scurt = nume[len(PREFIX_PLUGIN):-len("-config")]
 	return any(TIPAR_CUVANT_CONFIG_ACCES.search(c) for c in re.split(r"[^a-z0-9]+", scurt.lower()))
 
@@ -486,9 +489,9 @@ def _din_text(text):
 
 
 def citeste_pachete(cai):
-	"""(pluginurile care se pot oferi, câte pluginuri avea copia) din fișierele listelor pachetelor instalate ale copiei.
-	Pachetele modulelor de acces condiționat nu intră nici în număr; skinurile, listele de canale și driverele se
-	numără, dar nu se oferă."""
+	"""(plugins that can be offered, how many plugins the copy had) from the copy's installed package list files.
+	Conditional access module packages do not enter the count; skins, channel lists, and drivers are
+	counted but not offered."""
 	toate = set()
 	for cale in cai or ():
 		try:
@@ -502,9 +505,9 @@ def citeste_pachete(cai):
 
 
 def potriveste_pachete(nume, catalog):
-	"""Pluginurile copiei față de sursele de pachete ale receptorului (HdsPachete.Catalog): {"oferite": [[nume, titlu]]
-	(în surse și neinstalate), "instalate": câte sunt deja, "lipsa": câte nu sunt în surse, "fara_lista": True când
-	receptorul nu are încă lista surselor}."""
+	"""Copy plugins versus receiver package sources (HdsPachete.Catalog): {"offered": [[name, title]] (in sources and uninstalled),
+	"installed": how many are already there, "missing": how many are not in sources, "fara_lista": True when the receiver
+	does not yet have the source list}."""
 	rez = {"oferite": [], "instalate": 0, "lipsa": 0, "fara_lista": False}
 	pachete = getattr(catalog, "pachete", None) or {}
 	if not getattr(catalog, "varsta_liste", 0):
@@ -522,12 +525,12 @@ def potriveste_pachete(nume, catalog):
 	return rez
 
 
-# ---------------------------------------------------------------- modulele de acces condiționat
+# ---------------------------------------------------------------- conditional access modules
 
 def _reinstalare():
 	try:
 		from Components import HdsReinstalare as R
-	except ImportError:  # probe pe PC: modulul de lângă acesta
+	except ImportError:  # PC tests: module next to this.
 		import HdsReinstalare as R
 	return R
 
@@ -535,7 +538,7 @@ def _reinstalare():
 def _copie():
 	try:
 		from Components import HdsCopieSetari as C
-	except ImportError:  # probe pe PC
+	except ImportError:  # probes on PC
 		import HdsCopieSetari as C
 	return C
 
@@ -545,14 +548,14 @@ def _c(rad, rel):
 
 
 def este_pachet_acces(nume):
-	"""enigma2-plugin-<categorie>-<nume>, cu categoria modulelor de acces (TIPAR_CATEGORIE_ACCES)."""
+	"""enigma2-plugin-<category>-<name>, with the access module category (TIPAR_CATEGORIE_ACCES)."""
 	nume = nume or ""
 	return (nume.startswith(PREFIX_PLUGIN) and bool(TIPAR_NUME_PACHET.match(nume))
 		and bool(TIPAR_CATEGORIE_ACCES.match(_categorie(nume))))
 
 
 def nume_scurt(nume):
-	"""Numele arătat al unui pachet: fără enigma2-plugin-<categorie>- (ca HdsReinstalare._scurt)."""
+	"""Display name of a package: without enigma2-plugin-<category>- (like HdsReinstalare._scurt)."""
 	if nume.startswith(PREFIX_PLUGIN):
 		rest = nume[len(PREFIX_PLUGIN):]
 		return rest.split("-", 1)[1] if "-" in rest else rest
@@ -560,14 +563,14 @@ def nume_scurt(nume):
 
 
 def este_loc_acces(rel):
-	"""`rel` (cale sub rădăcina copiei, cu /) e sub unul din LOCURI_ACCES."""
+	"""`rel` (path under copy root, with /) is under one of the LOCURI_ACCES."""
 	rel = (rel or "").replace("\\", "/").strip("/")
 	return any(rel.startswith(loc + "/") for loc in LOCURI_ACCES)
 
 
 def _cale_cu_legatura(rad, rel):
-	"""Vreun nume din `rel` (de la rădăcina copiei în jos) e o legătură simbolică (/var/keys -> /usr/keys într-o
-	rădăcină ar trimite la fișierele receptorului)."""
+	"""Any name in `rel` (from the copy root downwards) is a symbolic link (/var/keys -> /usr/keys
+	in a root would point to receiver files)."""
 	cale = rad
 	for parte in rel.split("/"):
 		cale = os.path.join(cale, parte)
@@ -577,8 +580,8 @@ def _cale_cu_legatura(rad, rel):
 
 
 def fisiere_acces(rad, max_fisiere=MAX_FISIERE_ACCES):
-	"""([(rel, mărime)], tăiat): fișierele obișnuite din LOCURI_ACCES de sub rădăcina `rad`, aflate numai după nume și
-	lstat (nimic nu se deschide), fără legături și fără dosare legate, cel mult `max_fisiere`."""
+	"""([(rel, size)], cut): regular files in LOCURI_ACCES under root `rad`, found only by name and lstat
+	(nothing is opened), without links and without linked folders, at most `max_fisiere`."""
 	rez = []
 	if not rad:
 		return rez, False
@@ -608,17 +611,20 @@ def _spatiu_liber_acces(rad_sistem):
 
 def copiaza_acces(perechi, rad_sistem="/", inainte=None, termen_s=TERMEN_ACCES_S, max_fisier=MAX_FISIER_ACCES,
 		max_total=MAX_TOTAL_ACCES, rezerva=REZERVA_ACCES):
-	"""Copiază ca atare fișierele `perechi` [(cale sursă, rel țintă)] sub `rad_sistem`: shutil.copyfile (octet cu octet;
-	nimic nu se deschide ca text), scris lângă țintă și mutat dintr-o bucată. Un fișier de acum identic (filecmp, octet
-	cu octet) nu se rescrie; unul diferit se păstrează întâi în `inainte` (dacă e dat), cu aceeași cale. O țintă care e
-	legătură sau dosar nu se atinge. Mod: al fișierului de acum, altfel 0755 / 0644 după sursă.
-	Întoarce {"copiate", "la_fel", "pastrate", "sarite", "oprit": "" / "spatiu" / "limita" / "timp"}."""
+	"""Copies files `perechi` [(source path, target rel)] as-is under `rad_sistem`: shutil.copyfile (byte by byte; nothing
+	is opened as text), written next to the target and moved in one piece. A now-identical file (filecmp, byte by byte)
+	is not rewritten; a different one is kept first in `inainte` (if given), with the same path. A target that is a
+	link or folder is not touched. Mode: of the current file, otherwise 0755 / 0644 by source.
+	Returns {"copied", "la_fel", "kept", "skipped", "stopped": "" / "space" / "limit" / "time"}."""
 	import filecmp
 	rez = {"copiate": 0, "la_fel": 0, "pastrate": 0, "sarite": 0, "oprit": ""}
 	termen = time.time() + termen_s
 	alese = []
 	total = 0
 	for sursa, rel in perechi:
+		if not este_loc_acces(rel) or ".." in rel.replace("\\", "/").split("/"):
+			rez["sarite"] += 1
+			continue
 		try:
 			marime = os.path.getsize(sursa)
 		except OSError:
@@ -642,7 +648,7 @@ def copiaza_acces(perechi, rad_sistem="/", inainte=None, termen_s=TERMEN_ACCES_S
 			break
 		tinta = _c(rad_sistem, rel)
 		try:
-			if os.path.islink(tinta) or os.path.isdir(tinta):
+			if _cale_cu_legatura(rad_sistem, rel) or os.path.isdir(tinta):
 				rez["sarite"] += 1
 				continue
 			exista = os.path.isfile(tinta)
@@ -663,23 +669,24 @@ def copiaza_acces(perechi, rad_sistem="/", inainte=None, termen_s=TERMEN_ACCES_S
 			else:
 				mod = 0o755 if os.stat(sursa).st_mode & 0o111 else 0o644
 				os.makedirs(os.path.dirname(tinta), mode=0o755, exist_ok=True)
-			nou = tinta + ".hds-nou"
-			shutil.copyfile(sursa, nou)
-			os.chmod(nou, mod)
-			os.replace(nou, tinta)
+			fd, nou = tempfile.mkstemp(dir=os.path.dirname(tinta), prefix=".hds-nou-")
+			os.close(fd)
+			try:
+				shutil.copyfile(sursa, nou)
+				os.chmod(nou, mod)
+				os.replace(nou, tinta)
+			finally:
+				if os.path.exists(nou):
+					os.unlink(nou)
 			rez["copiate"] += 1
 		except (OSError, IOError):
 			rez["sarite"] += 1
-			try:
-				os.remove(tinta + ".hds-nou")
-			except OSError:
-				pass
 	return rez
 
 
 def pachete_acces_din_copie(cai):
-	"""Pachetele modulelor de acces instalate în copie, din listele ei de pachete (aceleași ca la citeste_pachete, care
-	le lasă deoparte); numai numele, ordonate."""
+	"""Packages of access modules installed in the copy, from its package lists (same as citeste_pachete, which
+	leaves them aside); only names, ordered."""
 	toate = set()
 	for cale in cai or ():
 		try:
@@ -691,17 +698,22 @@ def pachete_acces_din_copie(cai):
 
 
 def _lista_pachetului(rad, nume):
-	"""Căile (fără / la început) din var/lib/opkg/info/<nume>.list sub `rad` (lista fișierelor puse de opkg)."""
-	try:
-		with open(_c(rad, "%s/%s.list" % (INFO_OPKG, nume)), "r", encoding="utf-8", errors="replace") as f:
-			text = f.read(4 * 1024 * 1024)
-	except (OSError, IOError):
-		return []
-	return [r.split("\t", 1)[0].strip().lstrip("/") for r in text.splitlines() if r.strip()]
+	"""Read file ownership from the package manager of this root."""
+	for folder in (INFO_OPKG, INFO_DPKG):
+		rel = "%s/%s.list" % (folder, nume)
+		if folder == INFO_DPKG and _cale_cu_legatura(rad, rel):
+			continue
+		try:
+			with open(_c(rad, rel), "r", encoding="utf-8", errors="replace") as f:
+				text = f.read(MAX_LISTA_PACHETE)
+		except OSError:
+			continue
+		return [r.split("\t", 1)[0].strip().lstrip("/") for r in text.splitlines() if r.strip()]
+	return []
 
 
 def dosare_config_pachet(rad, nume):
-	"""Dosarele de sub etc/tuxbox/config (primul nivel: etc/tuxbox/config/<x>) puse de pachetul `nume` sub `rad`."""
+	"""Folders under etc/tuxbox/config (first level: etc/tuxbox/config/<x>) placed by package `nume` under `rad`."""
 	rez = []
 	prefix = DOSAR_CONFIG_ACCES + "/"
 	for c in _lista_pachetului(rad, nume):
@@ -715,16 +727,16 @@ def dosare_config_pachet(rad, nume):
 def _module_acces():
 	try:
 		from Components import HdsModuleAcces as M
-	except ImportError:  # probe pe PC
+	except ImportError:  # probes on PC
 		import HdsModuleAcces as M
 	return M
 
 
 def dosare_config_aici(rad, nume):
-	"""Dosarele de configurare (etc/tuxbox/config/<x>) ale pachetului `nume` instalat sub `rad`: din lista lui opkg
-	(dosare_config_pachet) sau, când lista nu are dosarul (opkg nu trece mereu dosarele în ea), din scriptul lui
-	<fel>.<x> (argumentul -c / --config-dir al pornirii, HdsModuleAcces.dosar_configurare_din_script; se citește
-	scriptul pachetului, nu fișierele omului)."""
+	"""Configuration folders (etc/tuxbox/config/<x>) of package `nume` installed under `rad`: from its opkg list
+	(dosare_config_pachet) or, when the list does not have the folder (opkg does not always list folders), from
+	its <type>.<x> script (the -c / --config-dir argument of boot, HdsModuleAcces.dosar_configurare_din_script; the
+	package script is read, not user files)."""
 	rez = dosare_config_pachet(rad, nume)
 	if rez:
 		return rez
@@ -749,7 +761,7 @@ def dosare_config_aici(rad, nume):
 
 
 def scripturi_pachet(rad, nume, feluri):
-	"""[(fel, script)]: scripturile <fel>.<x> din etc/init.d puse de pachetul `nume`, pentru felurile date."""
+	"""[(type, script)]: <type>.<x> scripts in etc/init.d placed by package `nume`, for the given types."""
 	rez = []
 	for c in _lista_pachetului(rad, nume):
 		if c.startswith("etc/init.d/"):
@@ -761,8 +773,8 @@ def scripturi_pachet(rad, nume, feluri):
 
 
 def alese_in_copie(rad):
-	"""{fel: script}: modulul ales al fiecărui fel în etc/init.d al copiei (legătura <fel> -> <fel>.<x>, citită cu
-	os.readlink: nu se urmează și nu se deschide nimic). Felurile după formă (HdsCopieSetari.feluri_din_nume_acces)."""
+	"""{type: script}: the chosen module of each type in the copy's etc/init.d (link <type> -> <type>.<x>, read
+	with os.readlink: nothing is followed or opened). Types by form (HdsCopieSetari.feluri_din_nume_acces)."""
 	initd = _c(rad, "etc/init.d")
 	if not rad or not os.path.isdir(initd) or _cale_cu_legatura(rad, "etc/init.d"):
 		return {}
@@ -789,7 +801,7 @@ def alese_in_copie(rad):
 
 
 def pachet_al_scriptului(rad, script, pachete):
-	"""Pachetul (dintre `pachete`) care a pus etc/init.d/<script> sub `rad`, după listele opkg; None."""
+	"""The package (among `pachete`) that placed etc/init.d/<script> under `rad`, according to opkg lists; None."""
 	for p in pachete:
 		if "etc/init.d/" + script in _lista_pachetului(rad, p):
 			return p
@@ -797,12 +809,12 @@ def pachet_al_scriptului(rad, script, pachete):
 
 
 def modul_de_ales(rad_copie, rad_sistem, pachete_copie, instalate_aici):
-	"""Ce modul se alege după import: {"fel", "sufix", "nume" (pachetul, scurt), "reporneste"} sau None.
-	- modulul ales în copie (alese_in_copie), când scriptul lui există aici, sau, cu alt nume, scriptul aceluiași pachet,
-	  instalat aici;
-	- copia fără legături (o arhivă de copie nu le are): când copia avea un singur pachet de modul, instalat acum aici,
-	  iar felul lui nu are aici niciun modul ales.
-	"reporneste": scriptul e deja cel ales aici (fișierele lui tocmai s-au schimbat, deci repornire, nu alegere)."""
+	"""Which module is chosen after import: {"type", "suffix", "name" (the package, short), "restart"} or None.
+	- the module chosen in the copy (alese_in_copie), when its script exists here, or, with another name, the script of the same package,
+	  installed here;
+	- the copy without links (a copy archive does not have them): when the copy had a single module package, now installed
+	  here, and its type has no module chosen here.
+	"restart": the script is already the chosen one here (its files have just changed, so restart, not choice)."""
 	C = _copie()
 	feluri = C.feluri_acces(rad_sistem)
 	initd = _c(rad_sistem, "etc/init.d")
@@ -841,10 +853,10 @@ def modul_de_ales(rad_copie, rad_sistem, pachete_copie, instalate_aici):
 
 
 def reinstaleaza_acces(nume, rad_sistem="/", opkg=None):
-	"""Pe firul importului: pachetele `nume` (ale modulelor din copie) puse din nou din sursele de pachete ale
-	receptorului: opkg update o dată, apoi opkg install pe fiecare care lipsește (ca HdsReinstalare.lucreaza).
-	Întoarce {"puse", "deja", "lipsa", "amanate"}: lipsa = nu există în sursele de pachete (spus numai după un update
-	reușit); amanate = nu s-au putut instala acum (fără internet, opkg ocupat)."""
+	"""On the import thread: packages `nume` (of modules in the copy) placed again from receiver package sources:
+	opkg update once, then opkg install on each missing one (like HdsReinstalare.work). Returns {"placed",
+	"already", "missing", "postponed"}: missing = does not exist in package sources (said only after a successful
+	update); postponed = could not be installed now (no internet, opkg busy)."""
 	R = _reinstalare()
 	rez = {"puse": [], "deja": [], "lipsa": [], "amanate": []}
 	acum = R.instalate(rad_sistem)
@@ -867,7 +879,7 @@ def reinstaleaza_acces(nume, rad_sistem="/", opkg=None):
 
 
 def _fisiere_dosar(rad, rel, recursiv=True):
-	"""[(cale, rel_in_dosar)]: fișierele obișnuite din dosarul rel sub rad, fără legături."""
+	"""[(path, rel_in_dosar)]: regular files in the rel folder under root, without links."""
 	baza = _c(rad, rel)
 	rez = []
 	if not os.path.isdir(baza) or _cale_cu_legatura(rad, rel):
@@ -882,12 +894,12 @@ def _fisiere_dosar(rad, rel, recursiv=True):
 
 
 def dosar_din_copie(rad_copie, rad_sistem, pachet, dosar_aici, ocupate):
-	"""Pentru un pachet instalat acum de import, al cărui dosar de configurare de aici (`dosar_aici`, etc/tuxbox/config/<x>)
-	nu are pereche în copie: dosarul din copie în care imaginea veche ținea fișierele modulului, ca să fie copiate și în
-	dosarul citit aici. Numai după nume: (1) dosarul pus de același pachet în copie (lista lui opkg); (2) singurul dosar
-	al copiei de sub etc/tuxbox/config, neocupat de alt modul de aici (`ocupate`), care are fișiere cu aceleași nume ca
-	cele puse acum de instalare în `dosar_aici`; (3) fișierele de pe primul nivel al lui etc/tuxbox/config din copie
-	(imaginile vechi le țineau acolo), cu aceleași nume. Întoarce (rel, recursiv) sau None."""
+	"""For a package installed now by import, whose configuration folder here (`dosar_aici`, etc/tuxbox/config/<x>) has no
+	pair in the copy: the folder in the copy where the old image kept the module files, so they are copied into the folder
+	read here. Only by name: (1) the folder placed by the same package in the copy (its opkg list); (2) the only copy
+	folder under etc/tuxbox/config, unoccupied by another module here (`ocupate`), which has files with the same names as
+	those placed now by installation in `dosar_aici`; (3) files on the first level of etc/tuxbox/config from the copy
+	(old images kept them there), with the same names. Returns (rel, recursive) or None."""
 	if _fisiere_dosar(rad_copie, dosar_aici):
 		return None
 	for d in dosare_config_pachet(rad_copie, pachet):
@@ -917,8 +929,8 @@ def dosar_din_copie(rad_copie, rad_sistem, pachet, dosar_aici, ocupate):
 
 
 def _dosar_inainte(rad_sistem):
-	"""Dosarul acestui import pentru fișierele de acum înlocuite: DOSAR_INAINTE_ACCES/<data>[-n] (făcut numai când
-	chiar se păstrează ceva, de copiaza_acces)."""
+	"""The folder of this import for now-replaced files: DOSAR_INAINTE_ACCES/<date>[-n] (made only when something
+	is actually kept, by copiaza_acces)."""
 	baza = os.path.join(_c(rad_sistem, DOSAR_INAINTE_ACCES), time.strftime("%Y%m%d_%H%M%S"))
 	d, n = baza, 1
 	while os.path.exists(d):
@@ -928,7 +940,7 @@ def _dosar_inainte(rad_sistem):
 
 
 def _curata_inainte(rad_sistem, pastrate=PASTRATE_INAINTE):
-	"""Rămân numai fișierele înlocuite de ultimele `pastrate` importuri (numele dosarelor au data)."""
+	"""Only files replaced by the last `pastrate` imports remain (folder names have the date)."""
 	baza = _c(rad_sistem, DOSAR_INAINTE_ACCES)
 	try:
 		dosare = sorted(n for n in os.listdir(baza) if os.path.isdir(os.path.join(baza, n))
@@ -940,11 +952,11 @@ def _curata_inainte(rad_sistem, pastrate=PASTRATE_INAINTE):
 
 
 def importa_acces(rad_copie, liste_pachete, rad_sistem="/", opkg=None, reinstalare=True):
-	"""Tot lucrul cu modulele de acces al importului, pe firul lui: fișierele copiei copiate ca atare (cele de acum
-	înlocuite păstrate în DOSAR_INAINTE_ACCES), pachetele reinstalate, fișierele puse iar peste ce a scris instalarea
-	(și în dosarul citit aici, când imaginea veche le ținea în altul: dosar_din_copie), coada pentru pornirea următoare
-	cu ce nu s-a putut instala acum, modulul de ales. Întoarce {"copiate", "pastrate", "oprit", "pachete", "puse",
-	"deja", "lipsa", "amanate", "alege"}: numai numere și nume de pachete; nicio cale și niciun conținut."""
+	"""All work with import access modules, on its thread: copy files copied as-is (those now replaced kept in
+	DOSAR_INAINTE_ACCES), reinstalled packages, files placed again over what the installation wrote (also in the
+	folder read here, when the old image kept them in another: dosar_din_copie), queue for the next boot with what
+	could not be installed now, module to choose. Returns {"copied", "kept", "stopped", "packages", "placed",
+	"already", "missing", "postponed", "choose"}: only numbers and package names; no paths and no content."""
 	rez = {"copiate": 0, "pastrate": 0, "oprit": "", "pachete": 0, "puse": [], "deja": [], "lipsa": [], "amanate": [],
 		"alege": None}
 	fisiere, taiat = fisiere_acces(rad_copie)
@@ -960,6 +972,11 @@ def importa_acces(rad_copie, liste_pachete, rad_sistem="/", opkg=None, reinstala
 			r["la_fel"], r["pastrate"], r["sarite"], (", oprit: " + rez["oprit"]) if rez["oprit"] else ""))
 		if r["oprit"] == "spatiu":
 			return rez
+	# A mounted host may use dpkg. Only use installed package names for
+	# the selected module import. Installation still uses the local feed.
+	status = _c(rad_copie, STARE_DPKG)
+	if rad_copie and not _cale_cu_legatura(rad_copie, STARE_DPKG) and _fisier_bun(status, MAX_LISTA_PACHETE):
+		liste_pachete = list(liste_pachete or ()) + [status]
 	pachete = pachete_acces_din_copie(liste_pachete)
 	rez["pachete"] = len(pachete)
 	if not pachete or not reinstalare:
@@ -972,7 +989,7 @@ def importa_acces(rad_copie, liste_pachete, rad_sistem="/", opkg=None, reinstala
 	for k in ("puse", "deja", "lipsa", "amanate"):
 		rez[k] = list(inst[k])
 	if inst["puse"] and perechi:
-		# instalarea poate scrie în fișierele modulului (configurarea de pornire): copia lor pusă iar, fără păstrare
+		# installation can write to module files (startup configuration): their copy placed again, without keeping
 		copiaza_acces(perechi, rad_sistem, None)
 		ocupate = set()
 		for p in set(inst["puse"]) | set(inst["deja"]):
@@ -1010,17 +1027,146 @@ def _semn_cititoare(cale):
 		return None
 
 
+_CITITOR = re.compile(br"(?im)^[ \t]*\[[ \t]*reader[ \t]*\]")
+
+
 def _server_fara_cititoare(cale):
 	try:
+		if not os.path.isfile(cale) or os.path.islink(cale):
+			return False
 		with open(cale, "rb") as f:
 			date = f.read(MAX_FISIER_ACCES + 1)
-		return len(date) <= MAX_FISIER_ACCES and not re.search(br"(?im)^\s*\[\s*reader\s*\]", date)
+		return len(date) <= MAX_FISIER_ACCES and not _CITITOR.search(date.removeprefix(b"\xef\xbb\xbf"))
 	except OSError:
 		return False
 
 
+def _dosar_cititoare(sistem, script):
+	# LASTDIR refers to the native config even when the process uses a derived runtime directory.
+	M = _module_acces()
+	if "choose_confdir" in script:
+		ales = M.dosar_ales_ultima_data(sistem, script)
+		if ales:
+			return ales
+	return M.dosar_configurare_din_script(script)
+
+
+def _surse_locale(sistem, fel, pereche):
+	# Prefer the selected module, then installed variants and files left after removal.
+	baza = "/" + DOSAR_CONFIG_ACCES
+	try:
+		nume = sorted(os.listdir(sistem.cale("/etc/init.d")))
+	except OSError:
+		nume = []
+	try:
+		ales = os.path.basename(os.readlink(sistem.cale("/etc/init.d/" + fel)))
+		if ales in nume:
+			nume.remove(ales)
+			nume.insert(0, ales)
+	except OSError:
+		pass
+	for n in nume:
+		if not n.lower().startswith(fel + "." + pereche["sursa"]):
+			continue
+		try:
+			cale = "/etc/init.d/" + n
+			if not os.path.isfile(sistem.cale(cale)):
+				continue
+			script = sistem.citeste(cale, _module_acces().SCRIPT_CONFIG_MAXIM)
+			dosar = _dosar_cititoare(sistem, script)
+			if dosar:
+				yield dosar
+		except OSError:
+			continue
+	for varianta in pereche["variante"]:
+		yield baza + "/" + varianta
+	yield baza
+	yield "/var/tuxbox/config"
+	yield "/usr/local/etc"
+
+
+def _sectiuni_cititoare(cale):
+	"""Keep reader blocks byte for byte, excluding other sections and the file header."""
+	with open(cale, "rb") as f:
+		date = f.read(MAX_FISIER_ACCES + 1)
+	if len(date) > MAX_FISIER_ACCES or b"\0" in date:
+		return b""
+	blocuri = re.split(br"(?m)(?=^[ \t]*\[)", date.removeprefix(b"\xef\xbb\xbf"))
+	return b"".join(b for b in blocuri if _CITITOR.match(b) and re.search(br"(?m)^[ \t]*\w+[ \t]*=", b))
+
+
+def _plan_local(sistem, fel, pereche, tinta):
+	if not os.path.isdir(os.path.dirname(tinta)):
+		return None
+	semn = _semn_cititoare(tinta)
+	if os.path.lexists(tinta) and (semn is None or not _server_fara_cititoare(tinta)):
+		return None
+	vazute = set()
+	for dosar in _surse_locale(sistem, fel, pereche):
+		cale = sistem.cale(dosar.rstrip("/") + "/" + pereche["sursa"] + ".server")
+		if cale in vazute:
+			continue
+		vazute.add(cale)
+		if not _fisier_bun(cale, MAX_FISIER_ACCES):
+			continue
+		semn_sursa = _semn_cititoare(cale)
+		try:
+			if semn_sursa and _sectiuni_cititoare(cale):
+				return dict(local=pereche["nume"], destinatie=pereche["destinatie"],
+					cale=cale, tinta=tinta, semn=semn, semn_copie=semn_sursa)
+		except OSError:
+			continue
+
+
+def _aplica_local(plan, valid):
+	import tempfile
+	tinta, sursa = plan["tinta"], plan["cale"]
+	sistem = plan["sistem"]
+
+	def actual():
+		script = sistem.citeste("/etc/init.d/%s.%s" % (plan["fel"], plan["sufix"]), _module_acces().SCRIPT_CONFIG_MAXIM)
+		dosar = _dosar_cititoare(sistem, script)
+		return (dosar and sistem.cale(dosar) == os.path.dirname(tinta) and valid()
+			and not os.path.islink(tinta) and not os.path.islink(sursa)
+			and _semn_cititoare(tinta) == plan["semn"] and _semn_cititoare(sursa) == plan["semn_copie"])
+
+	if not actual():
+		return False
+	date = _sectiuni_cititoare(sursa)
+	if not date:
+		return False
+	vechi = b""
+	if plan["semn"] is not None:
+		with open(tinta, "rb") as f:
+			vechi = f.read(MAX_FISIER_ACCES + 1)
+		if _CITITOR.search(vechi.removeprefix(b"\xef\xbb\xbf")):
+			return False
+		if vechi and not vechi.endswith(b"\n"):
+			vechi += b"\n"
+	if len(vechi) + len(date) > MAX_FISIER_ACCES:
+		return False
+	fd, nou = tempfile.mkstemp(prefix=".hds-cititoare-", dir=os.path.dirname(tinta))
+	try:
+		with os.fdopen(fd, "wb") as f:
+			f.write(vechi)
+			f.write(date)
+			f.flush()
+			os.fsync(f.fileno())
+		if not actual():
+			return False
+		if plan["semn"] is None:
+			# Fail if another writer created the previously missing target.
+			os.link(nou, tinta)
+		else:
+			os.replace(nou, tinta)
+		return True
+	finally:
+		if os.path.exists(nou):
+			os.unlink(nou)
+
+
 def plan_cititoare(surse, tinta):
-	"""Oferta privata, numai pentru serverul fara cititoare. Nu deschide continutul copiei."""
+	"""Private offer, only for the server without readers. Does not open the copy content."""
 	import tarfile
 	if not _server_fara_cititoare(tinta):
 		return None
@@ -1052,11 +1198,17 @@ def plan_cititoare(surse, tinta):
 
 
 def aplica_cititoare(plan, valid=lambda: True):
-	"""Preia numai fisierul cititoarelor; canalele, tunerele si restul configurarii raman pe loc."""
+	"""Import only readers, keeping all other settings intact."""
 	import tempfile
-	from Components import HdsImportSurse as I
+	from Components import HdsImportSurse as I, HdsAccesLocal
 	if not plan or not valid():
 		return False
+	# Never write the readers file next to the module programs (FAP1612A), on either path.
+	if HdsAccesLocal.in_dosar_programe(plan["tinta"], getattr(plan.get("sistem"), "radacina", "/")):
+		return False
+	if plan.get("local"):
+		with HdsAccesLocal._lacat(os.path.dirname(plan["tinta"])):
+			return _aplica_local(plan, valid)
 	tinta, s = plan["tinta"], plan["sursa"]
 	if _semn_cititoare(tinta) != plan["semn"] or _semn_cititoare(s["cale"]) != plan["semn_copie"]:
 		return False
@@ -1092,8 +1244,8 @@ def _clasa_cititoare():
 	from enigma import eTimer
 
 	class IntrebareCititoare(MessageBox):
-		def __init__(self, session, text, generatie):
-			MessageBox.__init__(self, session, text, type=MessageBox.TYPE_YESNO, default=True)
+		def __init__(self, session, text, generatie, implicit=True):
+			MessageBox.__init__(self, session, text, type=MessageBox.TYPE_YESNO, default=implicit)
 			self._generatie_cititoare = generatie
 			self._ceas_cititoare = eTimer()
 			self._ceas_cititoare.callback.append(self._verifica_cititoare)
@@ -1110,8 +1262,9 @@ def _clasa_cititoare():
 
 def stare_cititoare():
 	o = _CITITOARE["oferta"]
+	local = o and o.get("local")
 	return {"oferta": bool(o), "generatie": str(_CITITOARE["generatie"]), "text": _CITITOARE["text"],
-		"da": _("Preia cititoarele"), "nu": _("Renunță")}
+		"da": _("Da") if local else _("Preia cititoarele"), "nu": _("Nu") if local else _("Renunță")}
 
 
 def raspunde_cititoare(da, generatie):
@@ -1129,8 +1282,12 @@ def raspunde_cititoare(da, generatie):
 			if g != st["generatie"]:
 				return
 			st["lucrare"] = None
-			st["text"] = (_("Cititoarele din copie au fost preluate.") if ok and not eroare else
-				_("Cititoarele nu au fost preluate. Copia sau configurarea s-a schimbat."))
+			if plan.get("local"):
+				st["text"] = (_("Am copiat cititoarele în %s.") % plan["destinatie"] if ok and not eroare else
+					_("Nu am putut copia cititoarele. Verifică setările celor două module."))
+			else:
+				st["text"] = (_("Cititoarele din copie au fost preluate.") if ok and not eroare else
+					_("Cititoarele nu au fost preluate. Copia sau configurarea s-a schimbat."))
 			from Tools import Notifications
 			from Screens.MessageBox import MessageBox
 			Notifications.AddPopup(text=st["text"], type=MessageBox.TYPE_INFO if ok and not eroare else MessageBox.TYPE_ERROR,
@@ -1144,7 +1301,7 @@ def raspunde_cititoare(da, generatie):
 
 
 def ofera_cititoare_noi(fel, sufix, sistem):
-	"""Un modul instalat acum, o cautare pe fir, aceeasi oferta TV/web."""
+	"""Use the same asynchronous installation offer on TV and web."""
 	if sistem.radacina != "/" or _CITITOARE["lucrare"] is not None:
 		return
 	from Components import HdsImportSurse as I, HdsModuleAcces as M
@@ -1154,12 +1311,21 @@ def ofera_cititoare_noi(fel, sufix, sistem):
 	st["oferta"], st["text"] = None, ""
 
 	def cauta():
+		from Components import HdsAccesLocal
 		script = sistem.citeste("/etc/init.d/%s.%s" % (fel, sufix), M.SCRIPT_CONFIG_MAXIM)
-		dosar = M.dosar_configurare_din_script(script)
+		dosar = _dosar_cititoare(sistem, script)
 		if not dosar:
 			return None
 		dosar = sistem.cale(dosar)
-		tinte = [os.path.join(dosar, n) for n in sorted(os.listdir(dosar))[:32] if n.endswith(".server")]
+		pereche = HdsAccesLocal.pereche_cititoare(fel, sufix)
+		if pereche:
+			tinta = os.path.join(dosar, pereche["tinta"] + ".server")
+			p = _plan_local(sistem, fel, pereche, tinta)
+			if p:
+				return dict(p, fel=fel, sufix=sufix, sistem=sistem)
+			tinte = [tinta]
+		else:
+			tinte = [os.path.join(dosar, n) for n in sorted(os.listdir(dosar))[:32] if n.endswith(".server")]
 		tinte = [t for t in tinte if _server_fara_cititoare(t)]
 		if not tinte:
 			return None
@@ -1178,15 +1344,30 @@ def ofera_cititoare_noi(fel, sufix, sistem):
 		if g != st["generatie"] or not plan or eroare:
 			return
 		st["oferta"] = plan
-		st["text"] = _("Modulul instalat nu are cititoare. Am găsit o copie pe disc. Preiau cititoarele din ea?")
+		local = plan.get("local")
+		if local:
+			st["text"] = _("Salvez în %s o copie a cititoarelor din %s?") % (plan["destinatie"], local)
+		else:
+			st["text"] = _("Modulul instalat nu are cititoare. Am găsit o copie pe disc. Preiau cititoarele din ea?")
 		from Tools import Notifications
-		Notifications.AddNotificationWithCallback(lambda da: raspunde_cititoare(da is True, g), _clasa_cititoare(), st["text"], g)
+		args = (lambda da: raspunde_cititoare(da is True, g), _clasa_cititoare(), st["text"], g, not local)
+		# The normal notification queue waits for the user to close CamSetup.
+		try:
+			from Screens.InfoBar import InfoBar
+			from Screens.CamSetup import CamSetup
+			session = InfoBar.instance.session
+			if isinstance(session.current_dialog, CamSetup) and session.current_dialog.execing:
+				session.openWithCallback(*args)
+				return
+		except (ImportError, AttributeError, RuntimeError):
+			pass
+		Notifications.AddNotificationWithCallback(*args)
 
 	st["lucrare"] = I.Lucrare(cauta, gata)
 
 
 def texte_acces(r):
-	"""Rândurile pentru om din rezultatul importa_acces (numere și numele scurte ale pachetelor)."""
+	"""Rows for the user from the importa_acces result (numbers and short package names)."""
 	mesaje = []
 	if r.get("oprit") == "spatiu":
 		mesaje.append(_("Fișierele modulelor de acces nu încap în memoria receptorului; nu le-am copiat."))
@@ -1210,8 +1391,8 @@ def texte_acces(r):
 
 
 def ngettext(unu, multe, n):
-	"""Pluralul tradus (Components/HdsPlural.ngettext); fără pachetul Components (probele de pe PC), forma romanească:
-	unu pentru n == 1, altfel multe. Numele e cel știut de xgettext."""
+	"""Translated plural (Components/HdsPlural.ngettext); without the Components package (PC tests), the Romanian form: one
+	for n == 1, otherwise many. The name is the one known by xgettext."""
 	try:
 		from Components.HdsPlural import ngettext as plural
 	except ImportError:
@@ -1219,10 +1400,10 @@ def ngettext(unu, multe, n):
 	return plural(unu, multe, n)
 
 
-# ---------------------------------------------------------------- rețeaua din copie
+# ---------------------------------------------------------------- network in copy
 
 class ParolaWifi(object):
-	"""Rețeaua Wi-Fi din copie: SSID (octeți), securitatea și parola. Parola nu apare în repr, în texte sau în jurnal."""
+	"""Wi-Fi network from the copy: SSID (bytes), security and password. The password does not appear in repr, in texts or in the log."""
 
 	__slots__ = ("ssid", "securitate", "parola", "ascunsa")
 
@@ -1262,8 +1443,8 @@ def este_wifi(placa):
 
 
 def citeste_interfaces(text):
-	"""{placa: {"auto": bool, "dhcp": bool, "ip", "masca", "poarta" (liste de 4 sau None), "wpa_conf": cale sau None,
-	"dns": [liste de 4]}} din etc/network/interfaces (forma scrisă de imaginile Enigma2)."""
+	"""{card: {"auto": bool, "dhcp": bool, "ip", "mask", "gateway" (lists of 4 or None), "wpa_conf": path or None,
+	"dns": [lists of 4]}} from etc/network/interfaces (the form written by Enigma2 images)."""
 	placi = {}
 	auto = set()
 	curenta = None
@@ -1311,8 +1492,8 @@ def _valoare_conf(v):
 
 
 def retea_wifi_din_conf(text):
-	"""Rețeaua Wi-Fi din wpa_supplicant.conf al copiei (prima pornită, cea cu prioritatea cea mai mare), ca ParolaWifi;
-	(None, motiv) când nu e una pe care o poate folosi imaginea ("fara", "neacceptata")."""
+	"""Wi-Fi network from wpa_supplicant.conf of the copy (the first booted one, the one with the highest priority), as
+	ParolaWifi; (None, reason) when it is not one the image can use ("none", "unsupported")."""
 	from Components import WlanTools
 	retele = []
 	for ssid, bloc in WlanTools.parseConf(text or "")[1]:
@@ -1383,8 +1564,8 @@ def _dns_din_resolv(text):
 
 
 def _wpa_pentru(placa, setari, loc):
-	"""Calea în copie a lui wpa_supplicant pentru placa Wi-Fi: cea din interfaces (sub rădăcina copiei), altfel
-	etc/wpa_supplicant.<placa>.conf, altfel etc/wpa_supplicant.conf."""
+	"""The copy's path for wpa_supplicant for the Wi-Fi card: the one from interfaces (under the copy root), otherwise
+	etc/wpa_supplicant.<card>.conf, otherwise etc/wpa_supplicant.conf."""
 	rad = loc.get("radacina") or ""
 	alese = []
 	if setari.get("wpa_conf"):
@@ -1403,9 +1584,9 @@ def _wpa_pentru(placa, setari, loc):
 
 
 def citeste_retea(loc):
-	"""Planul rețelei din copie (loc = locuri_extra(...)["retea"]): {"cablu": {"dhcp", "ip", "masca", "poarta"} sau
-	None, "wifi": {"dhcp", "ip", "masca", "poarta", "retea": ParolaWifi, "nume": text} sau None, "dns": [ip],
-	"note": [motive scurte]}. None fără fișierul interfaces."""
+	"""Network plan from the copy (loc = locuri_extra(...)["network"]): {"cable": {"dhcp", "ip", "mask", "gateway"} or
+	None, "wifi": {"dhcp", "ip", "mask", "gateway", "network": ParolaWifi, "name": text} or None, "dns": [ip],
+	"notes": [short reasons]}. None without the interfaces file."""
 	if not loc:
 		return None
 	text = _citeste_text(loc.get("interfaces"))
@@ -1451,7 +1632,7 @@ def text_ip(ip):
 
 
 def descriere_retea(plan):
-	"""Descrie interfețele importate, numele rețelei și adresarea DHCP sau fixă, fără parole."""
+	"""Describes imported interfaces, network name and DHCP or static addressing, without passwords."""
 	rez = []
 	for cheie, eticheta in (("cablu", _("cablu")), ("wifi", "Wi-Fi")):
 		d = (plan or {}).get(cheie)

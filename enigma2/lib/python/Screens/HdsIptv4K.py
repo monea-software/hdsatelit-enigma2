@@ -2,9 +2,9 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsIptv4K: „Găsește canalele 4K reale” (Meniu > Setări > Surse Internet). Un singur ecran: starea (cate verificate din cate, cate 4K,
-# cate HDR), bara de progres, apoi canalele 4K gasite si cate canale „4K” sunt de fapt HD. VERDE porneste (toti candidatii), ROSU
-# opreste. Logica: Components/HdsIptv4K.py; pereche web: /iptv-4k (HdsWebControl/internet_web.py).
+# HdsIptv4K: "Find real 4K channels" (Menu > Settings > Internet Sources). A single screen: status (how many verified out of how many, how
+# many 4K, how many HDR), progress bar, then 4K channels found and how many "4K" channels are actually HD. GREEN starts (all candidates),
+# RED stops. Logic: Components/HdsIptv4K.py; web pair: /iptv-4k (HdsWebControl/internet_web.py).
 
 from .Screen import Screen
 from Components.ActionMap import ActionMap
@@ -17,7 +17,7 @@ from Components import HdsIptvSurse as I
 
 
 def textStare(st, rez):
-	"""Randul de sus, acelasi in web (internet_web.stareIptv4k)."""
+	"""Top row, same in web (internet_web.stareIptv4k)."""
 	if st.get("lucreaza"):
 		return _("Se verifică %d din %d canale · 4K adevărat: %d · HDR: %d") % (st.get("facute", 0), st.get("total", 0),
 			st.get("gasite", 0), st.get("hdr", 0))
@@ -32,7 +32,7 @@ def textStare(st, rez):
 
 
 def textLista(rez):
-	"""Canalele 4K gasite (codecul, cadrele, HDR), apoi cate canale „4K” sunt de fapt HD."""
+	"""4K channels found (codec, frames, HDR), then how many "4K" channels are actually HD."""
 	buni, fals = [], 0
 	for k, v in sorted(rez.items(), key=lambda kv: (kv[1][6] if len(kv[1]) > 6 else "")):
 		if len(v) < 7:
@@ -51,7 +51,7 @@ def textLista(rez):
 
 
 def notaFullHd():
-	"""Pe receptoarele care redau cel mult 1080p (Components/HdsIptvFullHd.py): ce se intampla cu un canal 4K. Altfel "". Aceeasi in web
+	"""On receivers that play at most 1080p (Components/HdsIptvFullHd.py): what happens with a 4K channel. Otherwise "". Same in web
 	(internet_web.stareIptv4k)."""
 	try:
 		from Components import HdsIptvFullHd as F
@@ -103,7 +103,7 @@ class HdsIptv4K(Screen):
 		if K.omulSeUita():
 			self["stare"].setText(_(K.T_OPRITA_PRIVIRE))
 			return
-		K.porneste(tot=not K.deContinuat())    # continua o cautare neterminata, ca in web
+		K.porneste(tot=not K.deContinuat())    # continues an unfinished search, as in web
 		self.improspateaza()
 
 	def opreste(self):

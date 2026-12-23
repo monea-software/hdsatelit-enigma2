@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from Components.config import config, ConfigSubsection, ConfigSelection, ConfigPIN, ConfigText, ConfigYesNo, ConfigSubList, ConfigInteger
 #from Screens.ChannelSelection import service_types_tv
 from Screens.InputBox import PinInput
@@ -90,7 +90,20 @@ class ParentalControl:
 	def setServiceLevel(self, service, type, level):
 		self.serviceLevel[service] = level
 
-	def isServicePlayable(self, ref, callback):
+	def cerePin(self, ref):
+		"""True when isServicePlayable(ref) would open the PIN window now (protected channel, no PIN and no cancel remembered).
+		That window opens over the bar, so a list or a guide that stays open would hide it. Asks nothing."""
+		if not config.ParentalControl.configured.value or not config.ParentalControl.servicepinactive.value:
+			return False
+		if self.getProtectionLevel(ref.toCompareString()) == -1:
+			return False
+		uitat = (not self.configInitialized or self.storeServicePin != config.ParentalControl.storeservicepin.value
+			or self.storeServicePinCancel != config.ParentalControl.storeservicepincancel.value)
+		return uitat or not self.sessionPinCached
+
+	def isServicePlayable(self, ref, callback, session=None):
+		# session: given by plugins written for other images (SlowZap); the PIN window opens over their screen. Without it,
+		# as for the zap of the image, the window comes as a notification of the InfoBar.
 		if not config.ParentalControl.configured.value or not config.ParentalControl.servicepinactive.value:
 			return True
 		#Check if configuration has already been read or if the significant values have changed.
@@ -111,7 +124,10 @@ class ParentalControl:
 			if service in self.serviceLevel:
 				levelNeeded = self.serviceLevel[service]
 			pinList = self.getPinList()[:levelNeeded + 1]
-			Notifications.AddNotificationWithCallback(boundFunction(self.servicePinEntered, ref), PinInput, triesEntry = config.ParentalControl.retries.servicepin, pinList = pinList, service = ServiceReference(ref).getServiceName(), title = _("this service is protected by a parental control pin"), windowTitle = _("Parental control"))
+			ask = Notifications.AddNotificationWithCallback
+			if session is not None and getattr(session, "in_exec", False):
+				ask = session.openWithCallback
+			ask(boundFunction(self.servicePinEntered, ref), PinInput, triesEntry = config.ParentalControl.retries.servicepin, pinList = pinList, service = ServiceReference(ref).getServiceName(), title = _("this service is protected by a parental control pin"), windowTitle = _("Parental control"))
 			return False
 		else:
 			return True
@@ -273,6 +289,13 @@ class ParentalControl:
 		#written to a temporary file and moved over the old one: a full disk or a crash
 		#while writing can no longer leave a half written list behind
 		tmp = path + ".writing"
+		try:
+			#FLH2112A: at every interface exit both lists were written again, usually empty
+			with open(path, "rb") as f:
+				if f.read() == text.encode("utf-8"):
+					return
+		except (IOError, OSError):
+			pass
 		try:
 			#O_BINARY only exists on Windows (the test machine); on the receiver getattr returns 0
 			fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o644)

@@ -2,24 +2,24 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# licente_web.py: „Licențe” in interfata web (HdsWebControl).
+# licente_web.py: "Licenses" in web interface (HdsWebControl).
 #
-# Pe televizor: Meniu > Informații sistem > Licențe (Screens/HdsLicente.py). Aici, aceleasi randuri si aceleasi texte,
-# din acelasi modul (Components/HdsLicente.py): starea listei, al cui e imaginea, adresa codului sursa al versiunii,
-# programele din imagine cu licentele lor, componentele din pachetele fabricantului, fonturile, listele de canale si
-# pachetele instalate dupa construire; textul unei licente se citeste la cerere. Numai citire. Textele paginii trec
-# prin traducerea receptorului (_t), in limba interfetei, ca si randurile.
+# On TV: Menu > System Information > Licenses (Screens/HdsLicente.py). Here, same rows and same texts, from the
+# same module (Components/HdsLicente.py): list status, whose image it is, source code address of the version,
+# programs in the image with their licenses, components from manufacturer packages, fonts, channel lists and
+# packages installed after build; text of a license is read on request. Read-only. Page texts pass through
+# receiver translation (_t), in interface language, like the rows.
 #
-# Rute (poarta comuna a HdsJsonResource):
-#   GET /api/licences                 starea, textele de sus si randurile (fara textele licentelor)
-#   GET /api/licences-text?id=<id>    textul unei licente (id = 16 cifre hexa, din randuri)
-#   GET /licences                     pagina (adresa din menu.xml)
+# Routes (common gateway of
+#   HdsJsonResource): GET /api/licences status, top texts and rows (without license
+#   texts) GET /api/licences-text?id=<id> text of a license (id = 16 hex digits,
+#   from rows) GET /licences page (address from menu.xml)
 #
-# FIRUL: render_GET ruleaza pe firul enigma2. lista.json si starea pachetelor se citesc pe firul modulului (cereStare
-# nu asteapta, listaTinuta face numai un stat); pana atunci raspunsul spune „se_citeste” si pagina intreaba din nou.
-# Raspunsul /api/licences se tine in memorie cat timp lista, starea si limba sunt aceleasi (randurile nu se refac la
-# fiecare cerere). Un text are cel mult HdsLicente.MAX_TEXT. Fisierul nu importa nimic din enigma2 la incarcare:
-# probele de pe PC dau modulul lor (L).
+# THREAD: render_GET runs on the enigma2 thread. lista.json and package status are read on the module thread (cereStare does
+# not wait, listaTinuta only performs a status check); until then, the response says "se_citeste" and the page requests again.
+# The /api/licences response is held in memory as long as the list, status, and language remain the same (rows are not rebuilt
+# for every request). A text has at most HdsLicente.MAX_TEXT. The file imports nothing from enigma2 upon loading:
+# PC tests provide their own module (L).
 
 import json
 import re
@@ -31,7 +31,7 @@ except ImportError:  # Python 2
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -48,7 +48,7 @@ def _l(L=None):
 
 
 def _limba():
-	"""Codul limbii interfetei pentru <html lang>, „ro” daca nu se poate afla"""
+	"""Interface language code for <html lang>, "ro" if it cannot be determined"""
 	try:
 		from Components.Language import language
 		cod = (language.getLanguage() or "").split("_")[0].lower()
@@ -58,7 +58,7 @@ def _limba():
 	return cod or "ro"
 
 
-# ultimul raspuns /api/licences: obiectele din care s-a facut (lista, starea, limba) si raspunsul
+# Last /api/licences response: objects it was made from (list, status, language) and response.
 _tinut = {"lista": None, "stare": None, "limba": None, "se_citeste": None, "raspuns": None}
 
 
@@ -160,13 +160,13 @@ def pagina(request):
 		secret, browser = P._sesiuneDinCerere(request)
 		if browser is None:
 			return P._PAGINA_ASOCIERE.encode("utf-8")
-		config_pagina = P._configPanou("", "", browser.get("nume", ""))   # numai citire: fara tokenul CSRF
+		config_pagina = P._configPanou("", "", browser.get("nume", ""))   # Read-only: no CSRF token.
 	return pagina_text(P._STIL_COMUN, config_pagina, _limba()).encode("utf-8", "replace")
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); modulul incarcat singur, fara pachet (probele de pe
-	PC), nu are meniul, deci ramane „Meniu”."""
+	"""Path from TV to screen (meniu_web.drumHtml); module loaded alone, without package (tests from PC),
+	has no menu, so it remains "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -179,7 +179,7 @@ def _e(text):
 
 
 def texte():
-	"""Textele scrise de scriptul paginii, traduse pe receptor"""
+	"""Texts written by the page script, translated on the receiver"""
 	return {
 		"citeste": _t("Se citește lista licențelor..."),
 		"citesteText": _t("Se citește textul..."),
@@ -206,10 +206,10 @@ def pagina_text(stil, config_pagina, limba="ro"):
 		"__T_TITLU__": _e(_t("Licențe")),
 		"__T_CAUTA__": _e(_t("Caută un program sau o licență")),
 		"__T_CITESTE__": _e(_t("Se citește lista licențelor...")),
-		# drumul din meniu e HTML gata facut; textul din jurul lui se scapa
+		# Menu path is ready-made HTML; text around it is escaped.
 		"__T_ACELASI__": _e(_t("Același ecran e pe televizor, în %s.")).replace("%s", drum),
 	}
-	# o singura trecere: un nume venit din browser (in __CONFIG__) nu poate fi luat drept semn __X__
+	# single pass: a name coming from the browser (in __CONFIG__) cannot be taken as an __X__ mark
 	return re.sub(r"__[A-Z_]+__", lambda m: valori.get(m.group(0), m.group(0)), _traducePagina(PAGINA))
 
 
@@ -374,11 +374,11 @@ citeste();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -392,10 +392,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

@@ -2,18 +2,18 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsTemporizare.py: temporizatoarele si inregistrarile puse pe o emisiune din ghid, intr-un singur loc.
+# HdsTemporizare.py: timers and recordings set on a show from the guide, in a single place.
 #
-# Il folosesc a doua bara (Screens/SecondInfoBar.py, pagina ghidului: Verde, Rosu, REC si meniul de pe OK) si
-# interfata web (Plugins/Extensions/HdsWebControl/ghid_web.py). Aceleasi reguli ca ghidul imaginii
-# (Screens/EpgSelection.py, timerAdd / finishedAdd): temporizatorul primeste marginile din setarile de inregistrare
-# (parseEvent), dosarul preferat (preferredTimerPath) si, la suprapunere, se incearca intai scurtarea celor care se
-# lungesc singure (setAutoincreaseEnd), apoi se raporteaza lista suprapusa.
+# Used by the second bar (Screens/SecondInfoBar.py, guide page: Green, Red, REC and menu on OK) and web
+# interface (Plugins/Extensions/HdsWebControl/ghid_web.py). Same rules as the image guide
+# (Screens/EpgSelection.py, timerAdd / finishedAdd): the timer receives margins from recording settings
+# (parseEvent), preferred folder (preferredTimerPath) and, on overlap, it first tries shortening those that lengthen
+# themselves (setAutoincreaseEnd), then reports the overlapped list.
 #
-# Emisiunea se da ca dictionar (Components/Converter/HdsCommon.ev_dict): id, begin, dur, name, short. Serviciul ca
-# referinta text. Nimic de aici nu deschide un ecran, in afara de pune_din_fereastra (TimerEntry, apoi fereastra de
-# suprapunere); web-ul foloseste numai functiile fara ferestre. Importurile enigma2 sunt tarzii, ca modulul sa se
-# incarce si in probele de pe PC (acolo se da RecordTimer si fabrica de temporizatoare).
+# The show is given as a dictionary (Components/Converter/HdsCommon.ev_dict): id, begin, dur, name, short.
+# Service as text reference. Nothing from here opens a screen, except pune_din_fereastra (TimerEntry,
+# then overlay window); web uses only functions without windows. enigma2 imports are late, so the
+# module loads also in PC tests (there RecordTimer and timer factory are given).
 
 import time
 
@@ -23,7 +23,7 @@ REZULTAT_EROARE = "eroare"
 
 
 def _rt(rt=None):
-	"""RecordTimer-ul navigatiei (NavigationInstance.instance.RecordTimer) sau cel dat de probe."""
+	"""Navigation RecordTimer (NavigationInstance.instance.RecordTimer) or the one provided by tests."""
 	if rt is not None:
 		return rt
 	import NavigationInstance
@@ -47,14 +47,14 @@ def _ref_text(t):
 		return ""
 
 
-# un temporizator de comutare nu are durata: e al emisiunii care incepe la cel mult atatea secunde de el
+# a zap timer has no duration: it belongs to the program starting at most that many seconds from it.
 COMUTARE_S = 900
 
 
 def cauta(sref, ev, rt=None):
-	"""Temporizatorul pus pe emisiune: acelasi serviciu si acelasi id; cand temporizatorul sau emisiunea nu are id, o
-	inregistrare al carei interval acopera mijlocul emisiunii sau o comutare care porneste aproape de inceputul ei
-	(COMUTARE_S). Cele repetate nu se socotesc. None daca nu e."""
+	"""Timer set on event: same service and same id; when timer or event has no id, a recording whose
+	interval covers the event middle or a switch starting near its beginning (COMUTARE_S).
+	Repeated ones are not counted. None if not found."""
 	me = _norm(sref)
 	if not me or not ev:
 		return None
@@ -71,7 +71,7 @@ def cauta(sref, ev, rt=None):
 				continue
 			teit = getattr(t, "eit", None)
 			if teit is not None and eid is not None and int(eid) >= 0:
-				# amandoua au id: numai acelasi id e al emisiunii (orele ar prinde si vecinii scurti)
+				# both have id: only the same id belongs to the program (times would also catch short neighbors).
 				if int(teit) == int(eid):
 					return t
 				continue
@@ -86,7 +86,7 @@ def cauta(sref, ev, rt=None):
 
 
 def margini():
-	"""(minute inainte, minute dupa) din setarile de inregistrare; (0, 0) cand lipsesc."""
+	"""(minutes before, minutes after) from recording settings; (0, 0) when missing."""
 	try:
 		from Components.config import config
 		return int(config.recording.margin_before.value), int(config.recording.margin_after.value)
@@ -95,8 +95,8 @@ def margini():
 
 
 def intrare(sref, ev, justplay=False, fabrica=None):
-	"""Temporizatorul nou (nepus inca) pentru emisiune, cu marginile din setari si dosarul preferat. `fabrica`
-	(probele) primeste aceleasi argumente ca RecordTimerEntry."""
+	"""New timer (not yet set) for program, with margins from settings and preferred folder. `fabrica`
+	(probes) receives the same arguments as RecordTimerEntry."""
 	inainte, dupa = margini()
 	begin = int(ev["begin"]) - inainte * 60
 	end = int(ev["begin"]) + max(int(ev.get("dur", 0)), 0) + dupa * 60
@@ -115,9 +115,9 @@ def intrare(sref, ev, justplay=False, fabrica=None):
 
 
 def _anunta(r, t):
-	"""RecordTimer.stateChanged: ecranele care urmaresc temporizatoarele prin on_state_change (lista de pe televizor,
-	TimerEdit) se refac. record() si removeEntry() nu il cheama. Il cer (anunta=True) a doua bara si ghidul web; pagina
-	web a temporizatoarelor (temporizatoare_web.py) anunta singura, deci acolo ramane implicitul, fara dublura."""
+	"""RecordTimer.stateChanged: screens tracking timers via on_state_change (TV list, TimerEdit) are refreshed.
+	record() and removeEntry() do not call it. Requested (anunta=True) by second bar and web guide; timer web
+	page (temporizatoare_web.py) announces itself, so default remains there, without duplication."""
 	try:
 		r.stateChanged(t)
 	except Exception as eroare:
@@ -125,8 +125,8 @@ def _anunta(r, t):
 
 
 def pune(intr, rt=None, anunta=False):
-	"""Pune temporizatorul. (REZULTAT_PUS, None) sau (REZULTAT_SUPRAPUS, lista suprapusa); ca in ghidul imaginii, intai
-	se scurteaza cele care se lungesc singure."""
+	"""Sets the timer. (REZULTAT_PUS, None) or (REZULTAT_SUPRAPUS, overlapping list); as in image guide, first
+	shorten those that extend themselves."""
 	r = _rt(rt)
 	suprapuse = r.record(intr)
 	if suprapuse is not None:
@@ -145,7 +145,7 @@ def pune(intr, rt=None, anunta=False):
 
 
 def inregistreaza(sref, ev, justplay=False, rt=None, fabrica=None, anunta=True):
-	"""Temporizator pus direct, fara fereastra (Rosu pe o emisiune viitoare, web-ul). (rezultat, temporizator sau lista)."""
+	"""Timer set directly, without window (Red on future event, web). (result, timer or list)."""
 	try:
 		intr = intrare(sref, ev, justplay=justplay, fabrica=fabrica)
 		rez, suprapuse = pune(intr, rt, anunta=anunta)
@@ -158,7 +158,7 @@ def inregistreaza(sref, ev, justplay=False, rt=None, fabrica=None, anunta=True):
 
 
 def scoate(t, rt=None, anunta=False):
-	"""Scoate temporizatorul (ca removeTimer din ghid: fara actiune la sfarsit). True daca a mers."""
+	"""Removes timer (like removeTimer from guide: no action at end). True if successful."""
 	try:
 		from RecordTimer import AFTEREVENT
 		t.afterEvent = AFTEREVENT.NONE
@@ -176,7 +176,7 @@ def scoate(t, rt=None, anunta=False):
 
 
 def e_acum(ev, acum=None):
-	"""Emisiunea ruleaza acum."""
+	"""Event is running now."""
 	acum = time.time() if acum is None else acum
 	try:
 		return int(ev["begin"]) <= acum < int(ev["begin"]) + max(int(ev.get("dur", 0)), 1)
@@ -185,7 +185,7 @@ def e_acum(ev, acum=None):
 
 
 def nume_scurt(t):
-	"""Numele temporizatorului pentru mesaje: titlul emisiunii si ora de inceput."""
+	"""Timer name for messages: event title and start time."""
 	try:
 		return "%s, %s" % (t.name, time.strftime("%H:%M", time.localtime(int(t.begin))))
 	except Exception:
@@ -193,8 +193,8 @@ def nume_scurt(t):
 
 
 def pune_din_fereastra(session, sref, ev, la_final):
-	"""Verde pe ghid: fereastra temporizatorului (TimerEntry; acolo se alege inregistrare sau doar comutare), apoi,
-	la suprapunere, fereastra de suprapunere. `la_final(pus)` se cheama o singura data, la sfarsit."""
+	"""Green on guide: timer window (TimerEntry; choose recording or switch), then, on
+	overlap, overlap window. `la_final(pus)` is called once, at the end."""
 	from Screens.TimerEntry import TimerEntry
 	from Screens.TimerEdit import TimerSanityConflict
 

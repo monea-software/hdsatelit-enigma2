@@ -1,24 +1,24 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 ##
 ## Picon renderer by Gruffy .. some speedups by Ghost
 ##
-# Siglele se cauta in dosarele fixe si pe toate discurile montate.
-# Intai se incearca referinta si variantele ei, apoi numele normalizat,
-# inclusiv fara terminatia de calitate. Lista, web-ul si afisajul color
-# folosesc cauta_sigla() din Tools/PiconResolver.py. Fara sigla se arata picon_default.png
-# (in skinul HDSatelit un dreptunghi transparent: caseta ramane
-# goala, fara semn care sa para o eroare). Cu atributul de skin defaultPerType="1" lipsa se arata cu
-# picon_default_tv.png sau picon_default_radio.png din skinul activ, cand exista.
+# Logos are searched in fixed folders and on all mounted disks. First,
+# the reference and its variants are tried, then the normalized name, including
+# without the quality suffix. The list, web, and color display use cauta_sigla()
+# from Tools/PiconResolver.py. Without a logo, picon_default.png is shown (in the HDSatelit
+# skin a transparent rectangle: the box remains empty, without a
+# sign that looks like an error). With skin attribute defaultPerType="1" missing, it is shown with
+# picon_default_tv.png or picon_default_radio.png from the active skin, when it exists.
 #
-# Sigla se potriveste in caseta din skin (ePixmap.setScale): un picon obisnuit de 220x132 intra intreg si in casetele de
-# 110x66 sau 150x90 (fara potrivire se vedea numai coltul lui din stanga sus).
-# Setarea "Siglele canalelor (piconuri)" (config.usage.hds_piconuri, din fabrica da): oprita, nicio sigla nu se cauta
-# si caseta ramane goala (picon_default). Schimbarea setarii se vede pe loc in ecranele deschise (Components/HdsPiconBare).
-# Atributul de skin vecini="x,y,l,i=x2,l2|..." (Components/HdsPiconBare): elementele ecranului cu position="x,y" si
-# size="l,i" se muta la x2 cu latimea l2 numai cat se vede o sigla (setarea pornita si sigla gasita sau picon_default al omului); fara sigla
-# raman la locul lor din skin, deci nu ramane loc gol in stanga.
-# picon_default.png pus de om intr-un dosar de sigle (setarea pornita) e tot o imagine vazuta in caseta: numara ca sigla
-# pentru vecini, altfel numele se scria peste ea (TODO 24.11 14:50). Cel din tema (caseta goala) nu numara.
+# The logo fits in the box in the skin (ePixmap.setScale): a standard 220x132 picon fits entirely even in 110x66 or 150x90
+# boxes (without fitting, only its top-left corner was visible). The setting "Channel
+# logos (picons)" (config.usage.hds_piconuri, factory default yes): off, no logo is searched for and the box remains empty
+# (picon_default). Changing the setting is visible immediately in open screens (Components/HdsPiconBare). Skin attribute
+# neighbors="x,y,l,i=x2,l2|..." (Components/HdsPiconBare): screen elements with position="x,y" and size="l,i" move to x2
+# with width l2 only as long as a logo is visible (setting on and logo found or user's picon_default); without a logo they remain in their place
+# in the skin, so no empty space remains on the left. picon_default.png
+# put by the user in a logo folder (setting on) is also an image seen in the box: it counts as a logo for neighbors,
+# otherwise the name was written over it (TODO 24.11 14:50). The one in the theme (empty box) does not count.
 from .Renderer import Renderer
 from enigma import ePixmap, eEnv
 from Tools.Directories import fileExists, SCOPE_SKIN_IMAGE, SCOPE_CURRENT_SKIN, resolveFilename
@@ -32,15 +32,15 @@ try:
 except ImportError:
 	revizie_index = sigla_din_index = cere_index = nume_memorat = None
 
-# Numele de modul pe care le importa pluginurile scrise pentru imaginile OE-Alliance (11.11.2026; de pilda
-# "from Components.Renderer.Picon import getPiconName"). Cautarea e tot a noastra (Tools/PiconResolver.py); mode
-# ("infobar" / "channelselection") se primeste, dar imaginea are aceleasi sigle peste tot.
+# Module names imported by plugins written for OE-Alliance images (11.11.2026; e.g., "from
+# Components.Renderer.Picon import getPiconName"). The search is still ours (Tools/PiconResolver.py); mode
+# ("infobar" / "channelselection") is received, but the image has the same logos everywhere.
 lastPiconPath = None
 piconPathCache = {}
 
 
 class PiconLocator:
-	"""Adapteaza contractul OE-Alliance la cautarea comuna a imaginii."""
+	"""Adapt the OE-Alliance contract to the image's common search."""
 	def addSearchPath(self, path):
 		return _PiconResolver.adaugaCaleSigle(path)
 
@@ -56,7 +56,7 @@ piconLocator = PiconLocator()
 
 
 def invalidateListPicons():
-	"""Listele vad generatia noua la urmatorul tic, fara mutarea cursorului."""
+	"""Lists see the new generation at the next tick, without moving the cursor."""
 	piconPathCache.clear()
 	resetPiconPath()
 
@@ -82,7 +82,7 @@ def _contextPornit(mode):
 
 
 def findPicon(serviceName, mode=None):
-	"""calea siglei cu numele de fisier dat (fara .png), din dosarele de sigle; sir gol cand nu e"""
+	"""logo path with the given filename (without .png), from logo folders; empty string when not found."""
 	if not _contextPornit(mode):
 		return ""
 	for path in dosare_sigle("picon"):
@@ -106,13 +106,13 @@ def getDefaultPiconPath():
 
 
 def initPiconPaths():
-	"""dosarele de sigle se afla singure (discurile montate); pentru pluginurile care o cheama"""
+	"""logo folders are found automatically (mounted disks); for plugins that call it."""
 	resetPiconPath()
 
 
 def _implicita_om_din_index(dosar):
-	"""LCP1: calea lui picon_default.png din indexul din memorie al siglelor (Tools/PiconResolver, PCN6: numai dosarele
-	locale, citite de firul de fundal), sau "". Fara disc si fara zavor; indexul altei generatii nu conteaza."""
+	"""LCP1: path of picon_default.png from the logo memory index (Tools/PiconResolver, PCN6: only local folders, read
+	by background thread), or "". Without disk and without lock; another generation's index does not matter."""
 	try:
 		R = _PiconResolver
 		e = R._index.get(dosar)
@@ -127,11 +127,11 @@ def _implicita_om_din_index(dosar):
 	return ""
 
 
-# PRF0212A (02.12.2026): imaginea implicita a temei (picon_default.png, picon_default_tv/radio.png) aflata o singura data
-# pentru toate casetele, nu de fiecare caseta noua: ecranul de rezumat facut la fiecare deschidere a listei de canale o
-# cauta din nou pe disc (resolveFilename + fileExists, ~5 % din deschiderea listei pe ZGEMMA H8.2H Plus .129, profil la
-# 5 ms). {cheie: cale}; cheia are tema si scara ei (o tema sau o marime de ecran schimbata da alta cheie). Siglele omului
-# (default_om) raman pe caseta, cu indexul lor din memorie, ca inainte.
+# PRF0212A (02.12.2026): default theme image (picon_default.png, picon_default_tv/radio.png) found once for
+# all boxes, not for every new box: summary screen made at every channel list opening searches it again on
+# disk (resolveFilename + fileExists, ~5 % of list opening on ZGEMMA H8.2H Plus .129, profile at 5 ms). {key:
+# path}; key has theme and its scale (a theme or changed screen size gives another key). User logos (default_om)
+# remain on box, with their index in memory, as before.
 _IMPLICITE_TEMA = {}
 
 
@@ -145,7 +145,7 @@ def _cheieTema(nume):
 
 
 def _anunta(r):
-	"""Sigla s-a aratat sau s-a ascuns: vecinii ei (Components/HdsPiconBare) la locul lor."""
+	"""Logo shown or hidden: its neighbors (Components/HdsPiconBare) in their place."""
 	try:
 		from Components.HdsPiconBare import schimbat
 		schimbat(r)
@@ -163,16 +163,16 @@ class Picon(Renderer):
 		self.pngname = ""
 		self.perType = False
 		self.hdsContext = "general"
-		# vecini: textul atributului de skin (Components/HdsPiconBare); hdsAre: se vede acum o sigla in caseta (gasita
-		# pentru canal sau picon_default al omului); hdsAdevarata: sigla gasita pentru canal (ticul indexului o cauta
-		# cat timp e False); hdsImplicitaOm: imaginea data de implicita() vine din dosarele de sigle ale omului
+		# vecini: skin attribute text (Components/HdsPiconBare); hdsAre: a logo is now visible in the box (found
+		# for channel or user's picon_default); hdsAdevarata: logo found for channel (index tick searches
+		# it while False); hdsImplicitaOm: image given by implicita() comes from user's logo folders.
 		self.vecini = ""
 		self.hdsAre = False
 		self.hdsAdevarata = False
 		self.hdsImplicitaOm = False
 		self.hdsSigleGeneratie = -1
 		self.hdsSigleCeas = None
-		# PCN6: referinta afisata si revizia indexului de sigle (Tools/PiconResolver.py) vazuta la ultimul tic
+		# PCN6: displayed reference and logo index revision (Tools/PiconResolver.py) seen at the last tick.
 		self.hdsSref = ""
 		self.hdsIndexRevizie = -1
 		try:
@@ -191,13 +191,13 @@ class Picon(Renderer):
 			elif attrib == "vecini":
 				self.vecini = value
 			elif attrib == "mode":
-				# imaginile OE-Alliance: dosarul de sigle al barei sau al listei; la noi aceleasi sigle
+				# OE-Alliance images: bar or list logo folder; for us, the same logos.
 				self.mode = value
 			else:
 				attribs.append((attrib,value))
 		self.skinAttributes = attribs
-		# Desktopul LCD are prioritate fata de numele rendererului. Un derivat folosit
-		# pe bara televizorului urmeaza bara, nu numele clasei sale.
+		# LCD desktop has priority over renderer name. A derivative used on
+		# the TV bar follows the bar, not its class name.
 		clase = {c.__name__ for c in type(parent).__mro__}
 		try:
 			lcd = desktop.getStyleID() != 0
@@ -213,7 +213,7 @@ class Picon(Renderer):
 		else:
 			self.hdsContext = "general"
 		rez = Renderer.applySkin(self, desktop, parent)
-		# sigla potrivita in caseta (blitScale), oricat de mare e fisierul
+		# logo fitted in the box (blitScale), regardless of how large the file is.
 		try:
 			self.instance.setScale(1)
 		except Exception as e:
@@ -273,7 +273,7 @@ class Picon(Renderer):
 			if pngname == "": # no picon for service found
 				pngname = self.implicita(sref)
 				are = self.hdsImplicitaOm
-				# Pe discul rapid rezultatul poate sosi in timpul pregatirii imaginii implicite.
+				# On fast disk, the result may arrive during default image preparation.
 				if sref and pornite:
 					gata = cauta_sigla(sref, self.path)
 					if gata:
@@ -316,16 +316,16 @@ class Picon(Renderer):
 		self.hdsIndexTic()
 
 	def hdsIndexTic(self):
-		"""PCN6: cat timp caseta arata imaginea implicita, o sigla aparuta in indexul din memorie se arata fara schimbarea
-		canalului. Numai memorie: fara cautare, fara fileExists, fara changed(); se incarca o singura data sigla gasita
-		(indexul are numai dosare locale)."""
+		"""PCN6: as long as the box shows the default image, a logo appearing in the memory index is shown without
+		changing the channel. Memory only: no search, no fileExists, no changed(); the found logo is loaded once
+		(index has only local folders)."""
 		try:
 			if self.hdsAdevarata or not self.instance or not self.hdsSref or sigla_din_index is None or not self.hdsSiglePornite():
 				return
 			revizie = revizie_index()
 			if revizie != self.hdsIndexRevizie:
 				self.hdsIndexRevizie = revizie
-				# numele canalului numai din memorie (aflat la cautarea de la changed), niciodata cerut aici
+				# channel name only from memory (found at search from changed), never requested here.
 				png = sigla_din_index(self.hdsSref, self.path, nume_memorat(self.hdsSref, self.path))
 				if png and png != self.pngname:
 					self.instance.setPixmapFromFile(png)
@@ -336,8 +336,8 @@ class Picon(Renderer):
 						if self.vecini:
 							_anunta(self)
 					return
-				# LCP1: nicio sigla pentru canal, dar picon_default.png al omului a aparut in index: se arata acum, fara
-				# schimbarea canalului (implicita() ia aici numai din memorie: "default_om" e deja cautat)
+				# LCP1: no logo for channel, but user's picon_default.png appeared in index: shown now, without channel
+				# change (implicita() takes here only from memory: "default_om" is already searched)
 				if not self.hdsImplicitaOm and self.nameCache.get("default_om") == "" and _implicita_om_din_index(self.path):
 					png = self.implicita(self.hdsSref)
 					if self.hdsImplicitaOm and png != self.pngname:
@@ -368,9 +368,9 @@ class Picon(Renderer):
 			self.hdsSigleCeas.stop()
 
 	def implicita(self, sref):
-		"""Imaginea pentru serviciul fara sigla: dupa tip (defaultPerType), altfel picon_default. hdsImplicitaOm spune daca
-		vine din dosarele de sigle ale omului (atunci numara ca sigla); cu setarea oprita numai cea din tema, ca in
-		imaginile OE-Alliance. Rezultatul se tine minte in nameCache (fara IO la schimbarile urmatoare de canal)."""
+		"""Image for service without logo: by type (defaultPerType), otherwise picon_default. hdsImplicitaOm says if
+		it comes from user's logo folders (then it counts as a logo); with setting off only the one from the
+		theme, as in OE-Alliance images. Result is cached in nameCache (no IO on subsequent channel changes)."""
 		self.hdsImplicitaOm = False
 		if self.perType and sref:
 			campuri = sref.split(":")
@@ -393,8 +393,8 @@ class Picon(Renderer):
 				pngname = self.findPicon("picon_default")
 				self.nameCache["default_om"] = pngname
 			if not pngname:
-				# LCP1: picon_default.png pus de om intr-un dosar de sigle deja cautat se vede la canalul urmator, din indexul
-				# din memorie (numai memorie; indexul il reciteste firul lui de fundal), nu abia la generatia urmatoare
+				# LCP1: picon_default.png placed by user in an already searched logo folder is seen at the next channel, from
+				# memory index (memory only; index is re-read by its background thread), not only at the next generation.
 				pngname = _implicita_om_din_index(self.path)
 				if pngname:
 					self.nameCache["default_om"] = pngname
@@ -409,7 +409,7 @@ class Picon(Renderer):
 		if pngname == "": # no default yet in cache..
 			tmp = resolveFilename(SCOPE_CURRENT_SKIN, "picon_default.png")
 			if fileExists(tmp):
-				# tema HDSatelit la 2K: picon_default desenat la 200x120 (HDSatelit/2k/), nu marit
+				# HDSatelit theme at 2K: picon_default drawn at 200x120 (HDSatelit/2k/), not scaled up.
 				try:
 					import skin
 					tmp = skin.caleLaEcran(tmp)
@@ -425,7 +425,7 @@ class Picon(Renderer):
 	def findPicon(self, serviceName):
 		return _PiconResolver.cauta_sigla_fundal("", self.path, fisier=serviceName)
 
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+# Startup durations separate CPU waiting, without private texts or arguments.
 try:
 	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
 except ImportError:

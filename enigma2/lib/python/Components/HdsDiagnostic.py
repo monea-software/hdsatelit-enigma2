@@ -2,30 +2,30 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsDiagnostic.py: diagnosticul pornirii. Codurile de eroare, ce se arata pe ecranul de pe televizor
-# (Screens/HdsPazaModel.py), in pagina web /protection-model (paza_model_web.py) si in textul de copiat, si o comanda pentru
-# calea de rezerva din enigma2.sh, cand interfata nu porneste.
+# HdsDiagnostic.py: startup diagnostic. Error codes, what is shown on the TV screen (Screens/HdsPazaModel.py),
+# on the web page /protection-model (paza_model_web.py) and in the text to copy, and a command for the fallback
+# path in enigma2.sh, when the interface does not start.
 #
-# Ecranul apare singur numai cand pornirea nu reuseste (paza de model: alt receptor sau amprenta necitita). Cand
-# receptorul porneste normal nu se arata nimic in plus; datele raman de citit oricand in meniu (Informatii despre
-# sistem > Diagnosticul pornirii) si in interfata web (/protection-model).
+# The screen appears by itself only when startup fails (model guard: different receiver or unread fingerprint). When
+# the receiver starts normally, nothing extra is shown; data remains to be read anytime in the menu (System Information
+# > Startup Diagnostic) and in the web interface (/protection-model).
 #
-# CODURILE (CODURI): stabile, un numar nu se schimba si nu se refoloseste; un caz nou primeste un numar nou. Forma: E si
-# trei cifre (incape pe afisajul din fata de patru cifre). Ultimele doua cifre spun cheia pazei de model
-# (Components/HdsPazaModel.CHEI_AMPRENTA): 01 cip, 02 boxtype, 03 eticheta, 04 hw, 05 partitii, 06 kernel, 07 emmc.
-# E1xx = valoarea s-a citit si e alta decat cea ceruta; E2xx = valoarea nu s-a putut citi (E203 si E207 nu exista: o
-# eticheta lipsa si un disc nelistat nu hotarasc nimic). E199 = o cheie pe care tabelul nu o stie inca. E290 = regulile
-# imaginii stricate; E291 = garda de la pornire nu a lasat verdict (fisierul de stare lipseste). E3xx = interfata nu
-# porneste (modul sigur din enigma2.sh si calea de rezerva); E306-E308 sunt pastrate pentru calea de rezerva.
-# Codul principal (unul singur, mare pe ecran si pe afisaj): E290, apoi cheile in ordinea ORDINE_CHEI, apoi E199,
-# E291 si codurile E3xx. Aceeasi ordine o are fragmentul de shell din enigma2.sh, care citeste acelasi fisier de stare.
+# CODES (CODES): stable, a number does not change and is not reused; a new case receives a new number. Format: E and
+# three digits (fits on the four-digit front display). The last two digits tell the model guard key
+# (Components/HdsPazaModel.CHEI_AMPRENTA): 01 chip, 02 boxtype, 03 label, 04 hw, 05 partitions, 06 kernel, 07
+# emmc. E1xx = value was read and is different from the requested one; E2xx = value could not be read (E203 and
+# E207 do not exist: a missing label and an unlisted disk decide nothing). E199 = a key the table does not know yet.
+# E290 = broken image rules; E291 = startup guard did not leave a verdict (status file missing). E3xx = interface
+# does not start (safe mode from enigma2.sh and fallback path); E306-E308 are reserved for the fallback
+# path. Main code (only one, large on screen and display): E290, then keys in order ORDINE_CHEI, then E199,
+# E291 and E3xx codes. The same order is in the shell fragment from enigma2.sh, which reads the same status file.
 #
-# Fara date personale: amprenta pazei nu pastreaza adresa MAC; jurnalele din pagina trec prin faraDatePersonale
-# (fara randurile cu parole, chei sau jetonul web, adresele MAC mascate, fara numere de serie).
+# No personal data: guard fingerprint does not keep the MAC address; logs on the page pass through faraDatePersonale
+# (without rows with passwords, keys or web token, masked MAC addresses, no serial numbers).
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul pazei lor (M) si radacina lor.
-# Rulat ca program (python3 HdsDiagnostic.py --rezerva [--limba de] [--radacina /]) scrie textul diagnosticului, in
-# limba receptorului, pentru calea de rezerva (imaginea pe ecran si pagina web fara enigma2).
+# File imports nothing from enigma2 on load: PC tests provide their guard module (M) and their root. Run as
+# a program (python3 HdsDiagnostic.py --reserve [--lang] [--root /]) it writes diagnostic text, in the
+# receiver's language, for the reserve path (on-screen image and web page without enigma2).
 
 import os
 import re
@@ -37,17 +37,17 @@ def _t(text):
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textele din tabele se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_), no effect: table texts are translated upon use."""
 	return text
 
 
-# ------------------------------------------------------------------ codurile
+# ------------------------------------------------------------------ codes
 
 GRUPA_ALT_RECEPTOR = "alt-receptor"
 GRUPA_NECITIT = "necitit"
 GRUPA_INTERFATA = "interfata"
 
-# (cod, grupa, ce inseamna); textul se traduce la folosire
+# (code, group, meaning); text is translated upon use.
 CODURI = (
 	("E101", GRUPA_ALT_RECEPTOR, N_("Procesorul receptorului nu este cel pentru care e făcut software-ul.")),
 	("E102", GRUPA_ALT_RECEPTOR, N_("Driverul spune alt tip de placă decât cel pentru care e făcut software-ul.")),
@@ -82,15 +82,15 @@ COD_FARA_VERDICT = "E291"
 COD_MOD_SIGUR = "E301"
 COD_MOD_SIGUR_CADE = "E302"
 
-# cheile pazei de model in ordinea codului principal si ultimele doua cifre ale codului lor
+# Model guard keys in order of main code and their last two digits.
 ORDINE_CHEI = ("cip", "boxtype", "model_id", "eticheta", "emmc", "hw", "partitii", "kernel")
 CIFRE_CHEI = {"cip": "01", "boxtype": "02", "eticheta": "03", "hw": "04", "partitii": "05", "kernel": "06",
 	"emmc": "07", "model_id": "08"}
-# cheile care nu au cod de valoare necitita (o valoare lipsa nu hotaraste nimic): raman E1xx. Modelul placii lipsa (model_id gol)
-# poate opri numai regulile cu model_id= (E208); fara el se hotaraste numai dupa un model citit (E108).
+# Keys without unread value code (missing value is inconclusive): remain E1xx. Missing board model (empty model_id) can only
+# stop rules with model_id= (E208); otherwise, it is decided only after a model is read (E108).
 FARA_NECITIT = ("eticheta", "emmc")
 
-# titlurile grupelor (aceleasi texte ca mesajul pazei de model, Components/HdsPazaModel.mesajPornire)
+# group titles (same texts as the model guard message, Components/HdsPazaModel.mesajPornire)
 TITLURI = {
 	GRUPA_ALT_RECEPTOR: N_("Software pentru alt receptor"),
 	GRUPA_NECITIT: N_("Receptorul nu poate fi recunoscut"),
@@ -103,22 +103,22 @@ FORUM_SCURT = "stb.hdsatelit.com/forum"
 EMAIL = "contact@hdsatelit.com"
 PAGINA_WEB = "/protection-model"
 
-# modul sigur (enigma2.sh, Components/HdsModSigur.py): semnul din RAM si pragul treptei a doua
+# Safe mode (enigma2.sh, Components/HdsModSigur.py): flag in RAM and second-stage threshold.
 SEMN_MOD_SIGUR = "/tmp/hds-mod-sigur"
 PRAG_MOD_SIGUR_CADE = 3
-# codurile lasate de calea de rezerva (tools/hds-rezerva.sh, datele ferestrei in $HDS_REZERVA_DOSAR/date.txt,
-# randul „coduri=E304 E309”), pentru ecran si pagina web
+# codes left by the fallback path (tools/hds-rezerva.sh, window data in $HDS_REZERVA_DOSAR/date.txt,
+# line "codes=E304 E309"), for screen and web page
 FISIER_CODURI_REZERVA = "/tmp/hds-rezerva/date.txt"
-# nodurile driverelor care lipseau inainte de enigma2 (randuri „lipsa=/dev/fb0”), scrise de tools/hds-rezerva.sh in
-# $HDS_REZERVA_DOSAR/drivere: E304
+# driver nodes that were missing before enigma2 ("missing=/dev/fb0" lines), written by tools/hds-rezerva.sh in
+# $HDS_REZERVA_DOSAR/drivers: E304
 FISIER_DRIVERE_LIPSA = "/tmp/hds-rezerva/drivere"
 
-# marimea textului din codul QR (Components/HdsQr: cel mult 213 octeti)
+# QR code text size (Components/HdsQr: max 213 bytes).
 MAX_QR = 200
 
 
 def textCod(cod):
-	"""Ce inseamna un cod, tradus („” pentru un cod necunoscut)"""
+	"""Meaning of a code, translated ("" for unknown code)."""
 	return _t(_TEXTE.get(cod, ""))
 
 
@@ -127,12 +127,12 @@ def grupaCod(cod):
 
 
 def titluCod(cod):
-	"""Titlul ecranului pentru codul principal"""
+	"""Screen title for main code."""
 	return _t(TITLURI[grupaCod(cod)])
 
 
 def codCheie(cheie, gasit):
-	"""Codul unei nepotriviri a pazei: E1xx (citit si altul) sau E2xx (necitit); E199 pentru o cheie necunoscuta"""
+	"""Guard mismatch code: E1xx (read and different) or E2xx (unread); E199 for unknown key."""
 	cifre = CIFRE_CHEI.get(cheie)
 	if cifre is None:
 		return COD_ALTA_CHEIE
@@ -141,7 +141,7 @@ def codCheie(cheie, gasit):
 	return "E1" + cifre
 
 
-# ------------------------------------------------------------------ modulul pazei si sursele
+# ------------------------------------------------------------------ guard module and sources
 
 def _m(M=None):
 	if M is not None:
@@ -159,8 +159,8 @@ def _citesteText(cale, maxim=4096):
 
 
 def reguliStricate(v, M=None):
-	"""True cand fisierul de reguli exista, dar nu se intelege (citesteReguli da {}), sau garda a scris
-	reguli=stricate"""
+	"""True when rules file exists, but is not understood (citesteReguli gives {}), or guard wrote
+	rules=corrupted"""
 	M = _m(M)
 	reguli = v.get("reguli")
 	if reguli is None or v.get("stare") == M.STARE_NU_SE_APLICA:
@@ -169,8 +169,8 @@ def reguliStricate(v, M=None):
 
 
 def coduriPaza(v, M=None):
-	"""Codurile pazei de model pentru un verdict (Components/HdsPazaModel.verdict()), in ordinea codului principal;
-	[] cand receptorul se potriveste sau paza nu se aplica"""
+	"""Model guard codes for a verdict (Components/HdsPazaModel.verdict()), in order of main code; []
+	when receiver matches or guard does not apply."""
 	M = _m(M)
 	if v.get("stare") != M.STARE_NEPOTRIVIT:
 		return []
@@ -184,14 +184,14 @@ def coduriPaza(v, M=None):
 
 
 def driverePierdute(cale=None):
-	"""Nodurile driverelor care lipseau inainte de enigma2 (FISIER_DRIVERE_LIPSA), ca lista; [] fara fisier"""
+	"""Driver nodes that were missing before enigma2 (FISIER_DRIVERE_LIPSA), as list; [] without file"""
 	text = _citesteText(cale or FISIER_DRIVERE_LIPSA, 1024) or ""
 	return [r[6:].strip()[:40] for r in text.split("\n") if r.startswith("lipsa=") and r[6:].strip()][:8]
 
 
 def coduriInterfata(cale_semn=None, cale_rezerva=None, mediu=None, cale_drivere=None):
-	"""Codurile E3xx, in ordinea numerelor: modul sigur (semnul din RAM sau HDS_MOD_SIGUR=1 al acestui proces),
-	driverele lipsa inainte de enigma2 (E304) si cele lasate de calea de rezerva din enigma2.sh"""
+	"""E3xx codes, in order of numbers: safe mode (sign in RAM or HDS_MOD_SIGUR=1 of this process), drivers
+	missing before enigma2 (E304) and those left by the fallback path from enigma2.sh"""
 	rez = []
 	if driverePierdute(cale_drivere):
 		rez.append("E304")
@@ -204,8 +204,8 @@ def coduriInterfata(cale_semn=None, cale_rezerva=None, mediu=None, cale_drivere=
 				any(r.startswith("automat=") for r in randuri):
 			rez.append(COD_MOD_SIGUR_CADE)
 	text = _citesteText(cale_rezerva or FISIER_CODURI_REZERVA, 4096) or ""
-	# in datele ferestrei numai randul coduri= (celelalte campuri nu sunt coduri); un fisier cu un singur rand de coduri
-	# se citeste intreg
+	# In window data, only the codes= line (other fields are not codes); a file with a single line of codes is
+	# read entirely.
 	randuri = [r for r in text.split("\n") if r.startswith("coduri=")]
 	if randuri:
 		text = randuri[0]
@@ -216,7 +216,7 @@ def coduriInterfata(cale_semn=None, cale_rezerva=None, mediu=None, cale_drivere=
 
 
 def coduri(v, M=None, cale_semn=None, cale_rezerva=None, mediu=None, cale_drivere=None):
-	"""Toate codurile, in ordinea codului principal: paza de model, garda fara verdict (E291), interfata (E3xx)"""
+	"""All codes, in order of main code: model guard, guard without verdict (E291), interface (E3xx)."""
 	M = _m(M)
 	rez = coduriPaza(v, M)
 	if v.get("stare") != M.STARE_NU_SE_APLICA and v.get("sursa") == "acum" and not reguliStricate(v, M):
@@ -228,12 +228,12 @@ def coduri(v, M=None, cale_semn=None, cale_rezerva=None, mediu=None, cale_driver
 
 
 def codPrincipal(v, M=None, **k):
-	"""Primul cod (cel mare pe ecran si pe afisaj), sau "" """
+	"""First code (large on screen and display), or "". """
 	c = coduri(v, M, **k)
 	return c[0] if c else ""
 
 
-# ------------------------------------------------------------------ randurile
+# ------------------------------------------------------------------ rows
 
 STARE_BUN = "bun"
 STARE_RAU = "rau"
@@ -241,7 +241,7 @@ STARE_NECITIT = "necitit"
 STARE_AVERTISMENT = "avertisment"
 STARE_INFO = "info"
 
-# numele scurte pentru televizor (coloana din stanga a tabelului)
+# Short names for TV (left column of table).
 ETICHETE_TV = {
 	"cip": N_("Procesor"),
 	"boxtype": N_("Tip placă (driver)"),
@@ -255,21 +255,21 @@ ETICHETE_TV = {
 	"pornire": N_("Bootloader information"),
 }
 ORDINE_TV = ("cip", "boxtype", "model_id", "eticheta", "hw", "emmc", "kernel", "partitii")
-# valorile numai informative din amprenta (Components/HdsPazaModel.informatiiPornire, cand exista): ce spune
-# incarcatorul receptorului in /proc/cmdline si driverul
+# informative-only values from fingerprint (Components/HdsPazaModel.informatiiPornire, when exists): what the
+# receiver loader says in /proc/cmdline and the driver
 CHEI_INFORMATIVE = ("pornire_masina", "pornire_oem", "pornire_model", "ram", "tip_tunere", "chipset",
 	"versiune_drivere")
 MAX_VALOARE_TV = 34
 
 
 def scurt(text, maxim=MAX_VALOARE_TV):
-	"""Textul taiat la `maxim` semne, cu trei puncte la sfarsit cand e mai lung"""
+	"""Text truncated to `maxim` signs, with three dots at the end when longer"""
 	text = text or ""
 	return text if len(text) <= maxim else text[:maxim - 3].rstrip() + "..."
 
 
 def _faraDisc(text):
-	"""'mmcblk0p12 16384 KiB, mmcblk0p16' -> 'p12 16384 KiB, p16' (pe televizor)"""
+	"""'mmcblk0p12 16384 KiB, mmcblk0p16' -> 'p12 16384 KiB, p16' (on TV)."""
 	return re.sub(r"\bmmcblk0(p[0-9]+)", r"\1", text or "")
 
 
@@ -279,10 +279,18 @@ def _stari(v):
 	return nep, avert
 
 
+def pozitiiDinTabela(a):
+	"""Show unique eMMC table entries, never infer which slot is running."""
+	names = [name for name, size in a.get("partitii_lista") or []]
+	if a.get("nand") or names.count("kernel") != 1 or names.count("system") != 1:
+		return ""
+	return "blkdevparts: kernel=p%d,system=p%d" % (names.index("kernel") + 1, names.index("system") + 1)
+
+
 def randuri(v, M=None, tv=False):
-	"""[{cheie, eticheta, citit, cerut, stare, cod}] pentru fiecare cheie a pazei si tunere. Valorile sunt cele dupa
-	care s-a dat verdictul (la pornire, ale garzii). tv=True: numele scurte, partitiile numai ca numar si prima
-	diferenta, nucleul fara numele discului, valorile taiate."""
+	"""[{key, label, read, required, status, code}] for each guard key and tuner. Values are those used for
+	the verdict (at boot, by guard). tv=True: short names, partitions as number and first difference
+	only, kernel without disk name, truncated values."""
 	M = _m(M)
 	reguli = v.get("reguli") or {}
 	a = v.get("amprenta") or {}
@@ -313,15 +321,17 @@ def randuri(v, M=None, tv=False):
 		elif cheie in avert:
 			stare, cod = STARE_AVERTISMENT, ""
 		elif nu_se_aplica or (cheie in ("eticheta", "model_id", "hw") and not citit and not cerut):
-			# modelul placii necitit hotaraste numai cu model_id= in reguli (atunci e in nepotriviri, E208)
+			# Unread board model decides only with model_id= in rules (then it is in mismatches, E208).
 			stare, cod = STARE_INFO, ""
 		elif not citit:
-			# necitit, dar fara sa hotarasca (treapta a doua): nu se arata ca potrivit
+			# Unread, but inconclusive (second stage): not shown as matching.
 			stare, cod = STARE_AVERTISMENT, ""
 		else:
 			stare, cod = STARE_BUN, ""
 		if v.get("partitii_informative") and cheie in ("kernel", "partitii"):
 			cerut, stare, cod = "", STARE_INFO, ""
+			if cheie == "kernel" and not citit:
+				citit = pozitiiDinTabela(a_v)
 		if not citit:
 			citit = _t("lipsește (nu se verifică)") if cheie in ("eticheta", "model_id", "hw") and not cerut else _t("nu s-a putut citi")
 		if cheie == "emmc" and liber:
@@ -346,25 +356,25 @@ def randuri(v, M=None, tv=False):
 			text_tunere = scurt(text_tunere)
 	rez.append({"cheie": "tunere", "eticheta": _t(ETICHETE_TV["tunere"]) if tv else _t("Tunere"),
 		"citit": text_tunere, "cerut": "", "stare": STARE_INFO, "cod": ""})
-	# ce spune incarcatorul receptorului (MODEL=, OEM=, mem= din /proc/cmdline), cand exista
+	# What the receiver bootloader says (MODEL=, OEM=, mem= from /proc/cmdline), if exists.
 	pornire = ", ".join(x for x in (a.get("pornire_model") or a.get("pornire_masina"), a.get("pornire_oem"),
 		a.get("ram")) if x)
 	if pornire:
-		# numai informativ: ce spune incarcatorul nu se compara (pe Viper 4K V20 MODEL=1G, nu numele modelului)
+		# Informative only: bootloader info is not compared (on Viper 4K V20 MODEL=1G, not the model name).
 		rez.append({"cheie": "pornire", "eticheta": _t(ETICHETE_TV["pornire"]), "citit": scurt(pornire) if tv else
 			pornire, "cerut": "", "stare": STARE_INFO, "cod": ""})
 	return rez
 
 
 def _partitiiTv(M, a, reguli, diferit, citit, cerut):
-	"""Partitiile pe televizor: numarul lor si, cand difera, prima intrare care nu se potriveste"""
+	"""Partitions on TV: their number and, when different, the first entry that does not match."""
 	lista = a.get("partitii_lista") or []
 	if not lista:
 		return citit, cerut
 	ceruta = M.partitiiDinReguli(reguli.get("partitions")) or [] if reguli else []
 	n_citit = _t("%d partiții") % len(lista)
 	n_cerut = (_t("%d partiții") % len(ceruta)) if ceruta else cerut
-	# paza cere numai primele partitii (HdsPazaModel._diferente): una in plus nu e o nepotrivire
+	# Guard requires only the first partitions (HdsPazaModel._differences): an extra one is not a mismatch.
 	if ceruta and not diferit and len(lista) > len(ceruta):
 		n_cerut = _t("cel puțin %s") % n_cerut
 	if not diferit or not cerut:
@@ -378,7 +388,7 @@ def _partitiiTv(M, a, reguli, diferit, citit, cerut):
 
 
 def software(v):
-	"""„HD Satelit 0.6.8 pentru Octagon SF8008 4K UHD (sf8008)”; "" fara reguli"""
+	"""„HD Satelit 0.6.8 for Octagon SF8008 4K UHD (sf8008)”; "" without rules."""
 	reguli = v.get("reguli") or {}
 	if not reguli:
 		return ""
@@ -389,15 +399,15 @@ def software(v):
 	return "%s (%s)" % (text, mb) if mb else text
 
 
-# ------------------------------------------------------------------ locul liber si aparatele USB
+# ------------------------------------------------------------------ free space and USB devices
 
 DOSAR_USB = "/sys/bus/usb/devices"
-# puntea USB a discului M.2 intern al Octagon SF8008 Supreme (acelasi semn ca stratul OE-A pentru Supreme)
+# USB bridge of internal M.2 disk of Octagon SF8008 Supreme (same signature as OE-A layer for Supreme).
 LOC_PUNTE_M2 = "1-1.4"
 
 
 def locLiber(cale="/"):
-	"""(liber, total) in MiB pentru sistemul pornit, sau None"""
+	"""(free, total) in MiB for the running system, or None."""
 	try:
 		st = os.statvfs(cale)
 	except (OSError, AttributeError):
@@ -411,7 +421,7 @@ def _citesteUsb(dosar, nume):
 
 
 def aparateUsb(dosar=None):
-	"""Aparatele USB ca idVendor:idProduct (fara numere de serie), cel mult 12"""
+	"""USB devices as idVendor:idProduct (no serial numbers), max 12."""
 	dosar = dosar or DOSAR_USB
 	rez = []
 	try:
@@ -428,11 +438,11 @@ def aparateUsb(dosar=None):
 
 
 def discInternM2(dosar=None):
-	"""True cand puntea discului M.2 intern (JMicron, la locul USB 1-1.4) exista"""
+	"""True when internal M.2 disk bridge (JMicron, at USB 1-1.4) exists."""
 	return "jmicron" in _citesteUsb(os.path.join(dosar or DOSAR_USB, LOC_PUNTE_M2), "manufacturer").lower()
 
 
-# ------------------------------------------------------------------ textele
+# ------------------------------------------------------------------ texts
 
 def rugaminte():
 	return _t("Fă o poză acestui ecran și trimite-o pe forumul unde ai găsit software-ul sau la %s.") % EMAIL
@@ -444,38 +454,38 @@ def ceFaci():
 
 
 def notaSlot(v):
-	"""Nota slotului pornit, numai la o pornire de multiboot trecuta (Components/HdsPazaModel: nota_slot)"""
+	"""Boot slot note, only on a past multiboot boot (Components/HdsPazaModel: nota_slot)"""
 	text = v.get("nota_slot")
 	return _t(text) if text else ""
 
 
-# ------------------------------------------------------------------ pornirea amestecata
-# Unealta altei imagini poate lasa in STARTUP nucleul unui loc si sistemul altuia (Octagon SF8008 cu 11 locuri pe stick,
-# rapoartele pornirii 761249 si 486541: nucleul lui STARTUP_6 cu sistemul lui STARTUP_9). Cu nucleul altei imagini
-# modulele nu se incarca (fara /dev/fb0 si /dev/dvb), interfata nu porneste, iar codurile spun numai ca driverele lipsesc.
-# pornireAmestecata spune ce s-a intamplat, din aceleasi date ca garda scrierii imaginii (HdsPornireMultipla.
-# startupuriCitite si locPornit): numai citire, fara nicio montare (partitia de pornire nemontata = nimic de spus despre
-# locuri), plus nucleul pornit (/proc/sys/kernel/osrelease) fata de dosarele din /lib/modules ale imaginii. Se spune
-# numai pe dovada: nucleul unui singur loc cu sistemul altui singur loc, sau un nucleu pornit fara modulele lui in
-# imagine. O pornire neclara (pe care garda scrierii o opreste) nu da nimic aici. Il folosesc pagina de rezerva
-# (tools/hds-rezerva-ecran.py), raportul pornirii ratate (textComplet prin --rezerva) si pagina web /protection-model.
+# ------------------------------------------------------------------ mixed startup Another
+# image's tool can leave in STARTUP the kernel of one location and the system of another (Octagon SF8008 with 11 locations
+# on stick, startup reports 761249 and 486541: STARTUP_6's kernel with STARTUP_9's system). With another image's
+# kernel, modules don't load (without /dev/fb0 and /dev/dvb), interface doesn't start, and codes only say drivers are
+# missing. pornireAmestecata says what happened, from the same data as image write guard (HdsPornireMultipla.
+# startupuriCitite and locPornit): read-only, without any mounting (startup partition unmounted = nothing to say about
+# locations), plus started kernel (/proc/sys/kernel/osrelease) versus folders in /lib/modules of the image. It
+# is said only on proof: kernel of one location with system of another, or a kernel started without its modules
+# in the image. An unclear startup (which write guard stops) gives nothing here. I use the backup page
+# (tools/hds-rezerva-ecran.py), failed startup report (textComplet via --backup) and web page /protection-model.
 TEXT_AMESTEC = N_("Receptorul a pornit cu nucleul locului %(nucleu)s și cu sistemul locului %(sistem)s; locul acestui software este %(sistem)s.")
 TEXT_NUCLEU_STRAIN = N_("Nucleul pornit (%(pornit)s) nu este al acestui software (%(imagine)s), deci driverele nu se încarcă.")
-# numai unde interfata merge (pagina web /protection-model); pe pagina de rezerva meniul nu se poate deschide
+# Only where interface works (web page /protection-model); menu cannot be opened on fallback page.
 TEXT_ALEGE_LOCUL = N_("Ca să pornească normal, alege locul %(sistem)s la Meniu > Standby și repornire > Repornește în altă imagine.")
-# E305 cu enigma2 oprit intr-o citire de pe stickul USB al sistemului (hds-rezerva.sh: radacina si e2_stare; TODO 24.11
-# 09:02 si 16:35, E305 pe Vu+ Zero 4K pornit de pe sda1): ce poate face utilizatorul, pe pagina de rezerva
+# E305 with enigma2 stopped during a read from the system USB stick (hds-rezerva.sh: root and e2_stare; TODO 24.11
+# 09:02 and 16:35, E305 on Vu+ Zero 4K booted from sda1): what the user can do, on the backup page
 TEXT_STICK_LENT = N_("The interface is waiting for a read from the USB stick %(disc)s: the stick is slow or has errors. Start another image or move the image to another stick.")
 
 
 def _refuzaMontarea(*_a, **_k):
-	"""Pentru startupuriCitite: partitia de pornire nemontata nu se monteaza de aici."""
+	"""For startupuriCitite: the unmounted boot partition is not mounted from here."""
 	return None, None
 
 
 def _nucleePornire(radacina=None):
-	"""(nucleul pornit, [dosarele din lib/modules]); ("", []) cand nu se pot citi. Nucleul WSL al PC-ului (emulatorul si
-	probele din chroot) nu e al niciunui receptor: acolo ("", [])"""
+	"""(running kernel, [folders in lib/modules]); ("", []) when unreadable. PC WSL kernel (emulator and
+	chroot tests) belongs to no receiver: there ("", [])."""
 	baza = radacina or "/"
 	pornit = (_citesteText(os.path.join(baza, "proc", "sys", "kernel", "osrelease"), 256) or "").strip()
 	try:
@@ -489,9 +499,9 @@ def _nucleePornire(radacina=None):
 
 
 def pornireAmestecata(radacina=None, P=None):
-	"""Ce s-a intamplat la o pornire cu nucleul altui loc, sau None cand nu e nimic de spus. Cheile: "nucleu" si "sistem"
-	(locurile, cand nucleul e al unui singur loc si sistemul al altui singur loc), "pornit" si "imagine" (nucleul pornit si
-	nucleele pentru care imaginea are module, cand nucleul pornit nu e printre ele). Numai citire, fara montare."""
+	"""What happened at a boot with a kernel from another location, or None if nothing to report. Keys: "kernel" and
+	"system" (locations, when kernel is from one location and system from another), "booted" and "image" (booted kernel
+	and kernels for which image has modules, when booted kernel is not among them). Read-only, no mounting."""
 	rez = {}
 	pornit, module = _nucleePornire(radacina)
 	try:
@@ -513,7 +523,7 @@ def pornireAmestecata(radacina=None, P=None):
 			try:
 				from Components import HdsPornireMultipla as P
 			except ImportError:
-				# probele de pe PC cu pachetul Components fals; pe receptor modulul e mereu in imagine
+				# PC tests with fake Components package; on receiver, module is always in image.
 				return rez or None
 		fisiere = P.startupuriCitite(radacina, monteaza=_refuzaMontarea)
 		if fisiere:
@@ -533,8 +543,8 @@ def _formateaza(text, valori):
 
 
 def textePornireAmestecata(pa, interfata=True):
-	"""Propozitiile pentru om (traduse): ce s-a intamplat si locul acestui software, nucleul fara module si, numai cand
-	interfata merge, drumul din meniu spre locul bun; [] fara pornire amestecata"""
+	"""Sentences for user (translated): what happened and location of this software, kernel without modules and, only
+	when interface works, menu path to correct location; [] if no mixed boot."""
 	if not pa:
 		return []
 	rez = []
@@ -548,7 +558,7 @@ def textePornireAmestecata(pa, interfata=True):
 
 
 def datePornireAmestecata(pa):
-	"""Randurile cheie=valoare pentru noi (aceleasi in orice limba)"""
+	"""Key=value rows for us (same in any language)."""
 	if not pa:
 		return []
 	rez = []
@@ -569,8 +579,8 @@ def textAdresa(adresa):
 
 
 def textQr(adresa, v=None, M=None):
-	"""Textul codului QR: adresa paginii web (cand receptorul are adresa in retea), altfel un e-mail spre noi cu codul
-	in subiect; "" daca nu incape"""
+	"""QR code text: web page address (when receiver has network address), otherwise an email to us with code in
+	subject; "" if it doesn't fit."""
 	if adresa:
 		return adresa if len(adresa.encode("utf-8")) <= MAX_QR else ""
 	if v is None:
@@ -580,7 +590,7 @@ def textQr(adresa, v=None, M=None):
 
 
 def subiect(v, M=None):
-	"""„HD Satelit E102 sf8008 0.6.8” (subiectul e-mailului)"""
+	"""“HD Satelit E102 sf8008 0.6.8” (email subject)"""
 	reguli = v.get("reguli") or {}
 	parti = ["HD Satelit"]
 	cod = codPrincipal(v, M)
@@ -595,13 +605,13 @@ def subiect(v, M=None):
 def _url(text):
 	try:
 		from urllib.parse import quote
-	except ImportError:  # Python 2 (probele vechi)
+	except ImportError:  # Python 2 (old tests).
 		from urllib import quote
 	return quote(text.encode("utf-8"), safe="")
 
 
 def adresaMail(v, M=None, cu_corp=True, maxim=1800):
-	"""mailto: spre contact@hdsatelit.com cu subiectul si (cu_corp) datele de baza ale diagnosticului"""
+	"""mailto: to contact@hdsatelit.com with the subject and (cu_corp) basic diagnostic data"""
 	t = "mailto:%s?subject=%s" % (EMAIL, _url(subiect(v, M)))
 	if cu_corp:
 		corp = _url("\n".join(dateCheie(v, M)) + "\n")
@@ -612,8 +622,8 @@ def adresaMail(v, M=None, cu_corp=True, maxim=1800):
 
 
 def dateCheie(v, M=None, adresa="", radacina=None):
-	"""Randurile „cheie=valoare” ale diagnosticului (aceleasi in orice limba, pentru noi): codurile, software-ul,
-	verdictul si valorile citite fata de cele cerute"""
+	"""Diagnostic "key=value" rows (same in any language, for us): codes, software,
+	verdict, and read vs required values."""
 	M = _m(M)
 	reguli = v.get("reguli") or {}
 	a = v.get("amprenta") or {}
@@ -633,13 +643,17 @@ def dateCheie(v, M=None, adresa="", radacina=None):
 		gasit = nep.get(cheie) if cheie in nep else avert.get(cheie) if cheie in avert else M.valoareGasita(a_v, cheie)
 		semn = "NU" if cheie in nep else "avertisment" if cheie in avert else "da"
 		r.append("%s=%s | cerut=%s | potrivit=%s" % (cheie, gasit or "-", M.asteptat_text(reguli, cheie) or "-", semn))
-		# BTS1212N (forum 829 #6287, H9.2H SE din slotul 4): pe multiboot randul kernel arata slotul pornit, iar cerut=
-		# ramane nucleul slotului de baza al modelului (partitia dupa care se recunoaste receptorul, voit); verdictul se
-		# ia din tabela de partitii, nu din slotul pornit. Randul de mai jos spune asta, ca cele doua sa nu para o greseala.
-		# Pe calea reala (verdictul garzii de la pornire) kernel= vine din kernel_text al garzii, deci semnul e pornirea de
-		# multiboot (partitii_informative sau amprenta multiboot), nu egalitatea textelor.
+		# BTS1212N (forum 829 #6287, H9.2H SE from slot 4): on multiboot the kernel row shows the booted slot, and requested=
+		# remains the base slot kernel of the model (the partition by which the receiver is recognized, intentional); the verdict
+		# is taken from the partition table, not the booted slot. The row below states this, so the two do not appear as a mistake.
+		# On the real path (boot guard verdict) kernel= comes from the guard's kernel_text, so the sign is the multiboot boot
+		# (partitii_informative or multiboot fingerprint), not the equality of the texts.
 		if cheie == "kernel" and (v.get("partitii_informative") or a_v.get("multiboot")):
-			r.append("kernel_nota=citit = slotul pornit; cerut = slotul de baza al modelului (verdictul din tabela de partitii)")
+			layout = pozitiiDinTabela(a_v) if not gasit and v.get("partitii_informative") else ""
+			if layout:
+				r.append("kernel_tabela=" + layout)
+			else:
+				r.append("kernel_nota=citit = slotul pornit; cerut = slotul de baza al modelului (verdictul din tabela de partitii)")
 	if a_v.get("partitii"):
 		r.append("partitii_citite=%s" % a_v.get("partitii"))
 	if reguli.get("partitions"):
@@ -691,9 +705,9 @@ def dateCheie(v, M=None, adresa="", radacina=None):
 
 
 def textComplet(v, M=None, adresa="", jurnale_=None, radacina=None, interfata=True):
-	"""Textul de copiat (butonul Copiaza tot, /protection-model/text): titlul, codurile cu ce inseamna, pornirea amestecata
-	(pornireAmestecata; drumul din meniu numai cu `interfata`), rugamintea, apoi randurile cheie=valoare si, daca sunt
-	date, jurnalele"""
+	"""Text to copy (Copy all button, /protection-model/text): title, codes with their meaning, mixed boot
+	(pornireAmestecata; menu path only with `interfata`), request, then key=value rows and, if data
+	exists, logs"""
 	M = _m(M)
 	toate = coduri(v, M)
 	titlu = titluCod(toate[0]) if toate else _t(TITLU_MENIU)
@@ -724,7 +738,7 @@ def textComplet(v, M=None, adresa="", jurnale_=None, radacina=None, interfata=Tr
 	return "\n".join(r) + "\n"
 
 
-# ------------------------------------------------------------------ jurnalele (numai pe receptorul oprit de paza)
+# ------------------------------------------------------------------ logs (only on receiver stopped by guard)
 
 MAX_RANDURI_JURNAL = 40
 MAX_RANDURI_RAPORT = 30
@@ -734,39 +748,41 @@ JURNAL_CADERI = "/home/root/logs/hds-caderi.log"
 DOSAR_CADERI = "/home/root/logs"
 ASCUNS = "<ascuns>"
 ADRESA_ASCUNSA = "<adresa ascunsa>"
-# orice adresa cu schema (http://, rtsp://, si forma codata http%3a// din referintele de serviciu), intreaga
+# Any address with scheme (http://, rtsp://, and encoded form http%3a// from service references), full.
 _URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*(?:://|%3[Aa]//|%3[Aa]%2[Ff]%2[Ff])[^\s\"'<>]*")
-# utilizator:parola@gazda fara schema
+# user:password@host without scheme.
 _CU_PAROLA = re.compile(r"[^\s/:@\"'<>]+:[^\s/@\"'<>]*@[^\s/\"'<>]+")
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
-# adresele MAC: cu despartitoare, si 12 cifre hexa langa mac/ether/hwaddr/bdaddr
+# MAC addresses: with separators, and 12 hex digits near mac/ether/hwaddr/bdaddr.
 _MAC = re.compile(r"(?<![0-9A-Fa-f])[0-9A-Fa-f]{2}([:-])[0-9A-Fa-f]{2}(?:\1[0-9A-Fa-f]{2}){4}(?![0-9A-Fa-f])")
 _MAC_LIPIT = re.compile(r"((?:mac|ether|hwaddr|bdaddr|address)[^0-9A-Za-z]{0,3})[0-9A-Fa-f]{12}(?![0-9A-Fa-f])", re.I)
-# IPv6 (intreg, sau scurtat cu ::; adresele fe80:: au MAC-ul inauntru)
+# IPv6 (full, or shortened with ::; fe80:: addresses contain MAC inside).
 _IPV6 = re.compile(r"(?<![0-9A-Za-z:])(?:(?:[0-9A-Fa-f]{1,4}:){5,7}[0-9A-Fa-f]{1,4}|"
 	r"[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4}){0,6}::(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4}){0,6})?|"
 	r"::[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4}){0,6})(?![0-9A-Za-z:])")
-# siruri lungi de cifre hexa (chei, cuvinte de control, serii, sume)
+# Long strings of hex digits (keys, control words, serials, checksums).
 _HEXA_LUNG = re.compile(r"(?<![0-9A-Za-z])[0-9A-Fa-f]{16,}(?![0-9A-Za-z])")
-# randurile care se scot intregi: parole, chei, jetonul, utilizatori, retele Wi-Fi, serii, chei CAM
+# Rows removed entirely: passwords, keys, token, users, Wi-Fi networks, serials, CAM keys.
 _RAND_SCOS = re.compile(r"pass(word|wd)?|parol|token|jeton|secret|\bkey|cheie|psk|\bpin\b|auth|user|login|"
 	r"utilizator|ssid|wpa|wifi|wlan.*(essid|network)|serial|\bS/N\b|\bsn\s*[=:]|cpuid|chipid|chip_id|die.?id|\buuid\b|"
 	r"\bcid\b|\bcw\b|control.?word|\bbiss|\becm\b|\bemm\b|cookie|session", re.I)
-# UUID=<valoare> si PARTUUID=<valoare> (cifre hexa si cratime, cu sau fara ghilimele): numai valoarea se ascunde, randul ramane
-# (radacina de pe stick sta ca root=UUID=... in linia nucleului, in STARTUP si in blkid); _RAND_SCOS se uita apoi la restul
-# randului, deci orice alt fel de uuid il scoate ca pana acum, la fel o valoare care continua dupa cifrele hexa (s-ar fi ascuns
-# numai o parte din ea). Aceeasi regula in tools/hds-raport.sh.in (rp_filtru).
+# UUID=<value> and PARTUUID=<value> (hex digits and hyphens, with or without quotes): only the value is hidden, the row remains
+# (root on stick stays as root=UUID=... in the kernel line, in STARTUP and in blkid); _RAND_SCOS then looks at the rest of
+# the row, so any other kind of uuid is removed as before, same for a value that continues after the hex digits (only part of
+# it would have been hidden). Same rule in tools/hds-raport.sh.in (rp_filtru).
 _UUID_VALOARE = re.compile(r"uuid=\"?[0-9a-f][0-9a-f-]*\"?", re.I)
 _UUID_ASCUNS = "UUID=" + ASCUNS
 _UUID_LIPIT = re.compile(re.escape(_UUID_ASCUNS) + r"[a-z0-9_.-]", re.I)
 _NUCLEU = re.compile(r"error|fail|unknown symbol|disagrees|version magic|invalid|not found|hi_|hi-|dvb|frontend|"
-	r"tuner|insmod|modprobe|oops|panic|segfault|enigma2", re.I)
+	r"tuner|insmod|modprobe|oops|panic|segfault|enigma2|demod|\blnb\b|\bi2c(?:[-_ ]?\d+)?\b", re.I)
+# Drivers may log just the chip ID during early probing. A match does not imply a successful attach.
+CIP_TUNER = re.compile(r"(?<![a-z0-9])(?:avl\d{2}[\dx]{2}|tps65235|mxl\d{3}|si21\d{2}|rda5815|av2018)(?![a-z0-9])", re.I)
 
 
 def faraDatePersonale(text):
-	"""Textul bun de pus pe un forum public: fara randurile cu parole, chei, jetonul web, utilizatori, retele Wi-Fi,
-	serii sau chei CAM; orice adresa URL, utilizator:parola@, e-mail si IPv6 ascunse intregi; adresele MAC mascate;
-	sirurile lungi de cifre hexa ascunse."""
+	"""Text suitable for a public forum: exclude lines with passwords, keys, web tokens, usernames, Wi-Fi networks,
+	serial numbers, or CAM keys; mask all URLs, user:password@ strings, e-mails, and full IPv6 addresses; mask MAC
+	addresses; mask long hexadecimal strings."""
 	randuri_ = []
 	for rand in (text or "").split("\n"):
 		rand = _UUID_VALOARE.sub(_UUID_ASCUNS, rand)
@@ -833,9 +849,9 @@ def _ultimaCadere(dosar):
 
 
 def ultimaEroare(text, n=MAX_RANDURI_RAPORT):
-	"""Din raportul de eroare: numai jurnalul enigma2 (fara sumele fisierelor si lista pachetelor din raportul lui
-	bsod.cpp, Components/HdsModSigur.textBrutRaport), apoi ultimul Traceback pana la eroare; fara Traceback, ultimele
-	randuri ale jurnalului. Cel mult n randuri."""
+	"""From the error report: only the enigma2 log (excluding file checksums and package lists from bsod.cpp reports,
+	Components/HdsModSigur.textBrutRaport), followed by the last Traceback leading to the error; exclude Traceback, use
+	the last lines of the log. Maximum n lines."""
 	if "<enigma2crashlog>" in (text or ""):
 		try:
 			from Components.HdsModSigur import textBrutRaport
@@ -858,21 +874,36 @@ def ultimaEroare(text, n=MAX_RANDURI_RAPORT):
 
 
 def _nucleu(n=MAX_RANDURI_JURNAL):
-	"""Randurile nucleului despre drivere si erori (dmesg), cel mult n; None daca nu se poate citi"""
+	"""Keep early tuner clues alongside recent errors within the existing line budget."""
 	try:
 		import subprocess
 		p = subprocess.Popen(["dmesg"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 		iesire, _e = p.communicate()
 	except Exception:
 		return None
-	randuri_ = [r for r in iesire.decode("utf-8", "replace").split("\n") if _NUCLEU.search(r)]
-	return "\n".join(randuri_[-n:])
+	randuri_ = []
+	primele = {}
+	for rand in iesire.decode("utf-8", "replace").splitlines():
+		cip = CIP_TUNER.search(rand)
+		if cip:
+			primele.setdefault(cip.group().upper(), len(randuri_))
+		elif not _NUCLEU.search(rand):
+			continue
+		randuri_.append(rand)
+	# Reserve up to four lines without duplicating matches already present in the tail.
+	inceput = []
+	for i in primele.values():
+		if len(inceput) >= min(4, n // 2) or i >= len(randuri_) - n + len(inceput):
+			break
+		inceput.append(i)
+	coada = randuri_[-(n - len(inceput)):] if n > 0 else []
+	return "\n".join([randuri_[i] for i in inceput] + coada)
 
 
 def jurnale(dosar=None, cale_caderi=None, cu_nucleu=True):
-	"""[(titlu, text)]: opririle interfetei (hds-caderi.log), ultima eroare din ultimul raport de eroare si randurile
-	nucleului despre drivere, fiecare numai sfarsitul si trecut prin faraDatePersonale. Numai pentru receptorul oprit
-	de paza (acolo nu se poate asocia niciun browser, deci /jurnale-* nu se pot deschide)."""
+	"""[(title, text)]: interface stops (hds-caderi.log), last error from the last error report and kernel
+	rows about drivers, each only the end and passed through faraDatePersonale. Only for the receiver stopped
+	by the guard (no browser can be associated there, so /logs-* cannot be opened)."""
 	rez = []
 	t = _coada(cale_caderi or JURNAL_CADERI)
 	if t:
@@ -889,7 +920,7 @@ def jurnale(dosar=None, cale_caderi=None, cu_nucleu=True):
 	return rez
 
 
-# ------------------------------------------------------------------ calea de rezerva (fara enigma2)
+# ------------------------------------------------------------------ backup path (without enigma2)
 
 CALE_SETARI = "/etc/enigma2/settings"
 DOSAR_PO = "/usr/share/enigma2/po"
@@ -913,7 +944,7 @@ def _limbaSetari(cale=None):
 	return _codLimba(valoare)
 
 
-# Textele engleze raman disponibile si fara fisierele .mo.
+# English texts remain available even without .mo files.
 TEXTE_ENGLEZA = {
 	"%(ce)s: așteptat %(asteptat)s, dar nu s-a putut citi.": "%(ce)s: expected %(asteptat)s, but it could not be read.",
 	"%(ce)s: așteptat %(asteptat)s, găsit %(gasit)s.": "%(ce)s: expected %(asteptat)s, found %(gasit)s.",
@@ -925,6 +956,7 @@ TEXTE_ENGLEZA = {
 	"Acest software nu spune pentru ce receptor este făcut, deci poate fi pentru alt tip de receptor. Software-ul HD Satelit spune asta de la versiunea 0.1.6; o versiune mai veche sau o imagine de la altcineva se instalează numai cu un stick USB, cum arată producătorul receptorului.": "This software does not say which receiver it is made for, so it may be for a different type of receiver. HD Satelit software includes this information from version 0.1.6 onwards; an older version or an image from someone else can only be installed using a USB stick, following the receiver manufacturer's instructions.",
 	"Acum toate valorile se potrivesc.": "All values match now.",
 	"Alte coduri: %s.": "Other codes: %s.",
+	"Urmează instrucțiunile producătorului pentru recuperarea receptorului.": "Follow the manufacturer's instructions for receiver recovery.",
 	"Ca să nu strice receptorul, software-ul nu scrie nimic în memoria lui și nu pornește mai departe.": "So as not to damage the receiver, the software writes nothing to its memory and does not start any further.",
 	"Cerut de software": "Required by the software",
 	"Citit pe receptor": "Read on the receiver",
@@ -1008,6 +1040,9 @@ TEXTE_ENGLEZA = {
 	"Pune la loc software-ul potrivit cu un stick USB, cum arată producătorul receptorului (la Uclan Ustym 4K PRO: butonul RECOVERY din spate).": "Put the right software back with a USB stick, as the receiver manufacturer describes (on Uclan Ustym 4K PRO: the rear RECOVERY button).",
 	"Receptorul acesta se potrivește: procesorul, placa și partițiile sunt cele cerute de software.": "This receiver matches: the processor, the board and the partitions are the ones the software requires.",
 	"Receptorul este cel potrivit": "This is the right receiver",
+	"Verifică modelul GigaBlue": "Check the GigaBlue model",
+	"La pornire apare %s. Imaginea pentru %s folosește alt driver de satelit. Alege imaginea pentru modelul de pe etichetă.":
+		"The receiver reports %s at startup. The image for %s uses a different satellite driver. Choose the image for the model on the label.",
 	"Receptorul nu poate fi recunoscut": "The receiver cannot be recognized",
 	"Receptorul tău: %(model)s, placa %(hw)s, procesor %(cip)s.": "Your receiver: %(model)s, board %(hw)s, processor %(cip)s.",
 	"Semnul receptorului din software este stricat.": "The receiver mark in the software is damaged.",
@@ -1064,7 +1099,7 @@ TEXTE_ROMANA = {
 
 
 def _traducator(limba, dosar_po=DOSAR_PO):
-	"""Catalogul limbii alese, cu engleza la un text lipsa sau netradus."""
+	"""Catalog of the chosen language, with English as a fallback for missing or untranslated text."""
 	limba = _codLimba(limba)
 	if limba == "ro":
 		return lambda text: TEXTE_ROMANA.get(text, text)
@@ -1082,7 +1117,7 @@ def _traducator(limba, dosar_po=DOSAR_PO):
 
 
 def limbaDiagnostic(limba=None, cale_setari=None, dosar_po=None):
-	"""Limba salvata si traducatorul ei, fara sa schimbe limba globala a interfetei."""
+	"""Saved language and its translator, without changing the global interface language."""
 	limba = _limbaSetari(cale_setari) if limba is None else _codLimba(limba)
 	return limba, _traducator(limba, DOSAR_PO if dosar_po is None else dosar_po)
 
@@ -1119,14 +1154,14 @@ TEXTE_PORNIRE = {
 	"lent": N_("Pornirea durează mai mult decât de obicei…"),
 	"lent2": N_("Dacă nu se schimbă nimic, aici apare în curând codul de diagnostic."),
 	"E306": N_("Pornirea s-a oprit înainte de interfață, la pasul arătat pe afișaj."),
-	# MI6 0.7.5: ecranul lui tools/hds-actualizare-intrerupta.py (hds-rezerva-ecran.py, faza actualizare)
+	# MI6 0.7.5: screen from tools/hds-actualizare-intrerupta.py (hds-rezerva-ecran.py, update phase).
 	"actualizare": N_("Se termină actualizarea software…"),
 	"actualizare2": N_("Nu opri receptorul. Pe un stick USB poate dura câteva minute; interfața pornește singură la sfârșit."),
 }
 
 
 def texteRezervaLimba(limba, dosar_po=DOSAR_PO):
-	"""Textele rezervei din acelasi catalog ca ecranul, cu baza engleza."""
+	"""Fallback texts from the same catalog as the screen, with English base."""
 	tr = _traducator(limba, dosar_po)
 	rez = {"titlu_E1": tr(TITLURI[GRUPA_ALT_RECEPTOR]), "titlu_E2": tr(TITLURI[GRUPA_NECITIT]),
 		"titlu_E3": tr(TITLURI[GRUPA_INTERFATA]),
@@ -1136,14 +1171,14 @@ def texteRezervaLimba(limba, dosar_po=DOSAR_PO):
 	for cod, _g, text in CODURI:
 		rez[cod] = tr(text)
 	rez.update((cheie, tr(text)) for cheie, text in TEXTE_PORNIRE.items())
-	# pornirea amestecata (pornireAmestecata), fara drumul din meniu: pe pagina de rezerva interfata nu merge
+	# Mixed boot (pornireAmestecata), without menu path: interface does not work on the fallback page.
 	rez["amestec"], rez["nucleu_strain"] = tr(TEXT_AMESTEC), tr(TEXT_NUCLEU_STRAIN)
 	rez["stick_lent"] = tr(TEXT_STICK_LENT)
 	return rez
 
 
 class _TexteRezerva(dict):
-	"""TEXTE_REZERVA["de"] sau .get("de"): texteRezervaLimba, citite la prima cerere a limbii (o singura sursa: po)"""
+	"""TEXTE_REZERVA["de"] or .get("de"): texteRezervaLimba, read at the first language request (a single source: po)"""
 
 	def __missing__(self, limba):
 		if limba not in LIMBI:
@@ -1169,7 +1204,7 @@ TEXTE_REZERVA = _TexteRezerva()
 
 
 def texteRezerva(cod, limba=None, dosar_po=DOSAR_PO, cale_setari=None):
-	"""Textele unui cod in limba salvata, sau in cea ceruta explicit pentru probe."""
+	"""Texts for a code in the saved language, or in the one explicitly requested for testing."""
 	_limba, tr = limbaDiagnostic(limba, cale_setari, dosar_po)
 	return {"titlu": tr(TITLURI[grupaCod(cod)]), "cod": cod, "text": tr(_TEXTE.get(cod, "")),
 		"rugaminte": tr("Fă o poză acestui ecran și trimite-o pe forumul unde ai găsit software-ul sau la %s.") % EMAIL,
@@ -1203,7 +1238,7 @@ def main(argv=None):
 	if "--cod" in argv:
 		sys.stdout.write(codPrincipal(v, M) + "\n")
 		return 0
-	# calea de rezerva si raportul pornirii ratate: interfata nu merge, deci fara drumul din meniu
+	# Fallback path and failed boot report: interface does not work, so no menu path.
 	sys.stdout.write(textComplet(v, M, radacina=radacina, interfata=False))
 	return 0
 

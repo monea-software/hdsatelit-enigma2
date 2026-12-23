@@ -2,12 +2,12 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Pagina web "Sport azi", http://hdsatelit.local/sports-today: perechea ecranului Screens/HdsSportAzi.py (regula din
-# 24.09.2026). Aceeasi lista (meciurile, cursele si galele de azi din ghid, cu ora si canalul), acelasi filtru "numai
-# in direct"; butonul "Pe televizor" la ce a inceput. Datele: Components/HdsSportAzi.py, fara internet.
+# "Sports today" web page, http://hdsatelit.local/sports-today: counterpart of the Screens/HdsSportAzi.py screen (rule
+# from 24.09.2026). The same list (today's matches, races, and galas from the guide, with time and channel), the same
+# "live only" filter; "On TV" button for what has started. Data: Components/HdsSportAzi.py, no internet.
 #
-#   GET  /api/sports-today            randurile de sport de acum pana la sfarsitul zilei
-#   POST /api/sports-today-zap?ref=   canalul pe televizor (numai un canal din listele omului)
+#   GET /api/sports-today sports rows from now until the end of the day POST
+#   /api/sports-today-zap?ref= channel on TV (only a channel from the user's lists)
 
 
 def _t(text):
@@ -27,7 +27,7 @@ def _arg(request, cheie, implicit=b""):
 
 
 def date(randuri, S=None):
-	"""Randurile pentru pagina: ora scrisa, fara textul lung."""
+	"""Rows for the page: time written, without the long text."""
 	S = S or _S()
 	return {"result": True, "randuri": [{"ref": r["ref"], "ora": S.ora(r["inceput"]), "sfarsit": S.ora(r["inceput"] + r["durata"]),
 		"titlu": r["titlu"], "canal": r["canal"], "acum": r["acum"], "direct": r["direct"], "alte": r["alte"][:6]}
@@ -74,6 +74,8 @@ def rute(baza, resource):
 				from enigma import eServiceReference
 				from Screens.InfoBar import InfoBar
 				InfoBar.instance.session.nav.playService(eServiceReference(ref))
+				from Components.HdsLaCanal import arata
+				arata(eServiceReference(ref))
 				return self._raspunde(request, {"result": True})
 			except Exception as e:
 				print("[HdsWebControl] sport-azi: %s" % e)
@@ -196,7 +198,7 @@ TEXTE_PAGINA = {"html": (
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:

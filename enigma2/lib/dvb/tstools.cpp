@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #ifndef _ISOC99_SOURCE
 #define _ISOC99_SOURCE /* for llabs */
 #endif
@@ -24,7 +24,7 @@ eDVBTSTools::eDVBTSTools()
 	
 	m_futile = 0;
 
-	/* HD Satelit: pazite de m_begin_valid/m_end_valid, dar puse la zero, nu lasate cu ce era in memorie */
+	/* HD Satelit: guarded by m_begin_valid/m_end_valid, but zeroed out, not left with previous memory contents */
 	m_offset_begin = 0;
 	m_offset_end = 0;
 	m_pts_begin = 0;
@@ -692,8 +692,8 @@ int eDVBTSTools::findFrame(off_t &_offset, size_t &len, int &direction, int fram
 			/* TODO: check frame_types */
 		int is_start = (data & 0xE0FF) == 0x0009; /* H.264 NAL unit access delimiter with I-frame*/
 		is_start |= (data & 0x3800FF) == 0x080000; /* MPEG2 picture start code with I-frame */
-			/* H.265: AUD (0x46/0x47) cu pic_type 0 = cadru I (dupa enigma2, GPLv2).
-			   Nu se incurca cu celelalte: MPEG-2 scrie numai 0x00/0xB3/0xB8, H.264 numai 0x09 */
+			/* H.265: AUD (0x46/0x47) with pic_type 0 = I-frame (per enigma2, GPLv2).
+			   Does not interfere with others: MPEG-2 writes only 0x00/0xB3/0xB8, H.264 only 0x09 */
 		is_start |= (data & 0xE07E) == 0x0046;
 
 		int is_frame = ((data & 0xFF) == 0x0009) || ((data & 0xFF) == 0x00) || ((data & 0x7E) == 0x46); /* H.264 UAD, MPEG2 start code or H.265 UAD */

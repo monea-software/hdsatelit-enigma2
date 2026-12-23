@@ -2,20 +2,20 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# conturi.py: conturile si cheile surselor de subtitrari (numele si parola OpenSubtitles, cheia aplicatiei, cheile
-# subs.ro si SubDL), tinute intr-un fisier separat, criptat cu o cheie legata de aparat.
+# conturi.py: accounts and keys of subtitle sources (username and password OpenSubtitles, application key, subs.ro
+# keys and SubDL), kept in a separate file, encrypted with a key linked to the device.
 #
-# De ce asa: /etc/enigma2/settings ajunge in copiile de siguranta si pe forumuri; fisierul acesta nu e in settings, are
-# drepturi 0600 si e criptat cu o cheie facuta din identitatea receptorului (adresa placii de retea si /etc/machine-id),
-# deci o copie mutata pe alt receptor sau ajunsa pe internet nu mai da parola. Nu apara de cineva care are deja root pe
-# acelasi receptor (el poate reface cheia): asta tine de parola root si de interfata web cu parola.
+# Why this way: /etc/enigma2/settings ends up in backups and on forums; this file is not in settings, has 0600 permissions, and is
+# encrypted with a key made from the receiver's identity (network card address and /etc/machine-id), so a copy moved to another receiver
+# or reached on the internet no longer provides the password. It does not protect against someone who already has root on the same
+# receiver (they can recreate the key): that depends on the root password and the web interface with password.
 #
-# Criptarea, numai cu modulele standard (hmac, hashlib): cheile de criptare si de verificare se deriva cu HMAC-SHA256
-# din cheia aparatului; textul se amesteca (XOR) cu un sir facut din HMAC-SHA256(cheie, nonce || contor), iar la sfarsit
-# HMAC-SHA256 peste nonce si textul criptat (criptare, apoi verificare). Nonce-ul e aleator (16 octeti) la fiecare
-# scriere. Un fisier schimbat, stricat sau de pe alt aparat se citeste ca gol (omul scrie din nou datele).
+# Encryption, only with standard modules (hmac, hashlib): encryption and verification keys are derived with HMAC-SHA256
+# from the device key; text is mixed (XOR) with a string made from HMAC-SHA256(key, nonce || counter), and at the end HMAC-SHA256
+# over the nonce and the encrypted text (encryption, then verification). The nonce is random (16 bytes) at each write.
+# A changed, corrupted, or file from another device is read as empty (the user writes the data again).
 #
-# Nimic de aici nu scrie in jurnal valori: numai ce s-a intamplat („nu se poate citi”).
+# Nothing here writes values to the log: only what happened ("cannot read").
 
 import base64
 import hashlib
@@ -29,7 +29,7 @@ VERSIUNE = 1
 MAX_OCTETI = 64 * 1024
 CAMPURI = ("os_utilizator", "os_parola", "os_cheie_aplicatie", "subsro_cheie", "subdl_cheie")
 MAX_CAMP = 256
-_SPUS = {}     # cale -> (marime, ora) a fisierului de conturi despre care jurnalul a spus deja ca nu se poate citi
+_SPUS = {}     # path -> (size, time) of the account file that the log already reported as unreadable
 
 
 def _citesteText(cale):
@@ -41,7 +41,7 @@ def _citesteText(cale):
 
 
 def identitateAparat(retea="/sys/class/net", masina="/etc/machine-id"):
-	"""Adresa placii de retea prin cablu (eth0, altfel prima placa cu adresa) si /etc/machine-id."""
+	"""MAC address via cable (eth0, otherwise the first interface with an address) and /etc/machine-id."""
 	mac = _citesteText(os.path.join(retea, "eth0", "address"))
 	if not mac:
 		try:
@@ -70,7 +70,7 @@ def _sir(cheie, nonce, lungime):
 
 
 def cripteaza(date, identitate, nonce=None):
-	"""dict -> octetii fisierului (JSON cu nonce, text criptat si verificare, in base64)."""
+	"""dict -> file bytes (JSON with nonce, encrypted text, and verification, in base64)."""
 	k_c, k_v = _chei(identitate)
 	nonce = nonce or secrets.token_bytes(16)
 	text = json.dumps(date, ensure_ascii=False, sort_keys=True).encode("utf-8")
@@ -81,7 +81,7 @@ def cripteaza(date, identitate, nonce=None):
 
 
 def decripteaza(octeti, identitate):
-	"""Octetii fisierului -> dict, sau None (stricat, schimbat sau de pe alt aparat)."""
+	"""File bytes -> dict, or None (corrupted, changed, or from another device)."""
 	try:
 		plic = json.loads(octeti.decode("ascii"))
 		if plic.get("v") != VERSIUNE:
@@ -112,7 +112,7 @@ def _curat(date):
 
 
 def _cheieDinImagine():
-	"""True daca imaginea a pus cheia aplicatiei OpenSubtitles (surse/opensubtitles.FISIER_CHEIE, negol)."""
+	"""True if the image has set the OpenSubtitles application key (surse/opensubtitles.FISIER_CHEIE, non-empty)."""
 	try:
 		from .surse.opensubtitles import FISIER_CHEIE
 		return os.path.getsize(FISIER_CHEIE) > 0
@@ -121,7 +121,7 @@ def _cheieDinImagine():
 
 
 def _punteSubsSupport(cale):
-	"""SSP0912A: dupa o scriere reusita pe calea reala, cheile ajung si in setarile SubsSupport (daca e instalat)."""
+	"""SSP0912A: after a successful write to the real path, the keys also end up in the SubsSupport settings (if installed)."""
 	if cale != CALE:
 		return
 	try:
@@ -132,7 +132,7 @@ def _punteSubsSupport(cale):
 
 
 class Conturi(object):
-	"""Citirea si scrierea fisierului; `identitate` si `cale` se pot schimba (probele)."""
+	"""File reading and writing; `identitate` and `cale` can change (tests)."""
 
 	def __init__(self, cale=CALE, identitate=None):
 		self.cale = cale
@@ -142,9 +142,9 @@ class Conturi(object):
 		return self._identitate if self._identitate is not None else identitateAparat()
 
 	def citeste(self):
-		"""dict cu campurile din CAMPURI care exista; {} daca fisierul lipseste sau nu se poate citi. Un fisier care nu
-		se poate citi se spune in jurnal o singura data (pentru aceeasi marime si ora a fisierului), nu la fiecare
-		citire: pagina web cere starea la 1,5 s."""
+		"""dict with fields from CAMPURI that exist; {} if the file is missing or unreadable. An unreadable
+		file is logged only once (for the same file size and time), not on every read: the web page
+		requests the status every 1.5s."""
 		try:
 			st = os.stat(self.cale)
 			if st.st_size > MAX_OCTETI:
@@ -163,7 +163,7 @@ class Conturi(object):
 		return _curat(date)
 
 	def scrie(self, date):
-		"""Scrie campurile date (atomic, 0600). -> True/False."""
+		"""Writes the given fields (atomic, 0600). -> True/False."""
 		octeti = cripteaza(_curat(date), self.identitate())
 		nou = self.cale + ".nou"
 		try:
@@ -192,7 +192,7 @@ class Conturi(object):
 			return False
 
 	def schimba(self, **campuri):
-		"""Schimba unele campuri: o valoare goala sau None sterge campul; celelalte raman. -> True/False."""
+		"""Changes some fields: an empty value or None deletes the field; the others remain. -> True/False."""
 		date = self.citeste()
 		for k, v in campuri.items():
 			if k not in CAMPURI:
@@ -204,8 +204,8 @@ class Conturi(object):
 		return self.scrie(date)
 
 	def stare(self, date=None):
-		"""Pentru ecrane si web: starea campurilor si valorile salvate integral.
-		`date`: campurile deja citite (o singura citire a fisierului)."""
+		"""For screens and web: field status and fully saved values.
+		`date`: fields already read (a single file read)."""
 		date = self.citeste() if date is None else date
 		rez = dict((k, k in date) for k in CAMPURI)
 		rez["os_utilizator_text"] = date.get("os_utilizator", "")
@@ -215,7 +215,7 @@ class Conturi(object):
 			rez["valori"]["os_cheie_aplicatie"] = cheieAplicatie(date)
 		except (ImportError, UnicodeError):
 			pass
-		# Cheia din imagine ramane indicata si cand fisierul ei nu contine text valid.
-		# stergerea ramane numai pentru cheia scrisa de om (atunci se intoarce la cea din imagine)
+		# The key from the image remains indicated even when its file does not contain valid
+		# text. deletion remains only for the user-written key (then it reverts to the one in the image)
 		rez["os_cheie_aplicatie_imagine"] = _cheieDinImagine()
 		return rez

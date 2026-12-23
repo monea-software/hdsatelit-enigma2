@@ -6,6 +6,7 @@
 
 #include <map>
 #include <memory>
+#include <set>
 #include <vector>
 #include <openssl/x509.h>
 #include <openssl/evp.h>
@@ -257,6 +258,10 @@ class eDVBCICcSession : public eDVBCISession
 	int m_descrambler_fel;
 	bool m_cheie_primita;
 	std::map<uint16_t, std::vector<uint16_t> > m_programe;
+#if HAVE_HISILICON
+	std::set<uint16_t> m_failed_pids;
+#endif
+	int bindProgramPid(int fd, uint16_t pid, bool pe_slot = false);
 	void cheieRefuzata(int eroare, const char *cand = nullptr);
 	void pidurileProgramelor(std::vector<uint16_t> &piduri);
 	/* HD Satelit: forma „OE 2.2” a cererilor (descrambler_oe22_*), aleasa cand driverul refuza forma OE-Alliance peste tot */
@@ -313,6 +318,9 @@ public:
 	void send(const unsigned char *tag, const void *data, int len);
 	void addProgram(uint16_t program_number, std::vector<uint16_t> &pids);
 	void removeProgram(uint16_t program_number, std::vector<uint16_t> &pids);
+#if HAVE_HISILICON
+	bool hasReadyPid(uint16_t program, uint16_t pid) const;
+#endif
 };
 
 #endif

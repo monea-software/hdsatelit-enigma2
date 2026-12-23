@@ -2,36 +2,36 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsPrimaImagine.py: „Prima imagine rapidă” pe receptoarele HiSilicon cu programul de platforma libreader (Octagon
-# SF8008 si SF8008 MINI, Uclan Ustym 4K PRO, Amiko Viper 4K V10 si celelalte cu /usr/bin/libreader).
+# HdsPrimaImagine.py: "Fast first image" on HiSilicon receivers with the libreader platform program (Octagon SF8008
+# and SF8008 MINI, Uclan Ustym 4K PRO, Amiko Viper 4K V10 and others with /usr/bin/libreader).
 #
-# Driverul de sincronizare (hi_sync.ko) are pe fiecare instanta /proc/msp/syncNN campul bQuickOutput: cu 1, primul cadru
-# decodat se arata pe loc (si sta pe loc pana porneste miscarea); cu 0, cadrul gata decodat asteapta sa-l prinda ceasul
-# canalului (PCR). Pe receptorul de probe (SF8008, 11.11.2026) libreader pune instanta canalului viu pe 0 la FIECARE pornire a
-# decodorului, iar primul cadru decodat a stat 269-815 ms (mediana ~550) pana a fost aratat; scris inapoi pe 1 dupa ce
-# decodorul a pornit, cadrul apare cum e decodat. Pe Viper 4K V20/V30/V40 (fara libreader) e deja 1. zapmode nu il
-# schimba (probat cu toate cele patru valori). Masurat pe receptorul de probe SF8008 (12.11.2026, ms de la comanda de zap, mediane): canale
-# fara criptare 2105 -> 1711 si 2489 -> 1791, OSCam (SAT.1 HD) 2451 -> 2186, SoftCSA 2889 -> 2496, zap-uri repezi (~1 s
-# intre ele) 1948 -> 1440; decodarea la fel, ErrFrame 0, tasta -> tuner fara schimbare constanta.
+# The synchronization driver (hi_sync.ko) has the bQuickOutput field on each /proc/msp/syncNN instance: with 1, the first
+# decoded frame is shown immediately (and stays there until movement starts); with 0, the decoded frame waits for the channel
+# clock (PCR) to catch it. On the test receiver (SF8008, 11.11.2026), libreader puts the live channel instance on 0 at EVERY decoder
+# start, and the first decoded frame waited 269-815 ms (median ~550) until it was shown; written back to 1 after the
+# decoder started, the frame appears as it is decoded. On Viper 4K V20/V30/V40 (without libreader) it is already 1.
+# zapmode does not change it (tested with all four values). Measured on test receiver SF8008 (12.11.2026, ms from zap command, medians):
+# unencrypted channels 2105 -> 1711 and 2489 -> 1791, OSCam (SAT.1 HD) 2451 -> 2186, SoftCSA 2889 -> 2496, fast zaps (~1 s
+# between them) 1948 -> 1440; decoding is the same, ErrFrame 0, key -> tuner without constant change.
 #
-# Cum (numai SCRIERI, niciodata citiri din /proc/msp in timpul zap-ului: driverul SF8008 nu suporta citiri atunci):
-# - instantele syncNN se afla din lista dosarului /proc/msp (nu din continutul lor) la pornire si din nou dupa
-#   LINISTE_S fara zap; libreader le face la pornirea lui (pe receptorul de probe SF8008 sync00-03 de la inceput);
-# - de la evTunedIn (semnal prins; decodorul porneste dupa el, din PID-urile tinute minte sau dupa PMT) pana la primul
-#   eveniment video (primul cadru decodat; si evStart, evEnd, evTuneFailed opresc), cel mult TIMP_MAX_S, un fir scrie
-#   „bQuickOutput = true” in TOATE instantele la PAS_S: cea a canalului viu e singura pe 0, celelalte sunt deja 1, deci
-#   nu e nevoie sa aflam care e (asta ar cere o citire); o scriere poate astepta dupa driver (pe receptorul de probe SF8008 uneori ~200 ms),
-#   de aceea putine scrieri, rare (la SoftCSA primul eveniment video vine abia cu imaginea, deci firul merge pana la
-#   termen);
-# - o instanta care nu (mai) exista e sarita la acest zap; alta eroare de scriere = zap cu eroare; dupa
-#   MAX_ZAPURI_EROARE zap-uri la rand cu erori, scrierea se opreste pana la repornirea interfetei (inapoi la felul
-#   platformei), cu rand in jurnal.
-# Setarea: config.av.hds_prima_imagine (Setari > Video, randul „Prima imagine rapidă”, si pagina /video), pornita din
-# fabrica numai pe SF8008 si SF8008 MINI (MODELE_PORNITE), aratata numai unde exista libreader. /tmp/hds-zap-vechi (ca la masurarea zap-ului: toate schimbarile
-# zap-ului odata) sau /tmp/hds-prima-imagine-veche (numai aceasta) opreste scrierea, pentru masurari inainte/dupa pe
-# aceeasi pornire.
+# How (only WRITES, never reads from /proc/msp during zap: the SF8008 driver does not support reads then):
+# - syncNN instances are found from the /proc/msp folder list (not from their content) at startup and again after
+#   LINISTE_S without zap; libreader creates them at its startup (on the SF8008 sync00-03 test receiver from the beginning);
+# - from evTunedIn (signal caught; decoder starts after it, from remembered PIDs or after PMT) until the first video event
+#   (first decoded frame; and evStart, evEnd, evTuneFailed stop), at most TIMP_MAX_S, a thread writes "bQuickOutput = true"
+#   in ALL instances at PAS_S: the live channel one is the only one on 0, the others are already 1, so there is no need to
+#   find out which one it is (that would require a read); a write can wait for the driver (on the SF8008 test receiver sometimes ~200 ms), that's
+#   why few writes, rare (at SoftCSA the first video event comes only with the image, so the thread runs until the
+#   deadline);
+# - an instance that does not exist (anymore) is skipped on this zap; another write error = zap with
+#   error; after MAX_ZAPURI_EROARE consecutive zaps with errors, writing stops until the interface restarts (back
+#   to the platform way), with a row
+# in the log. Setting: config.av.hds_prima_imagine (Settings > Video, "Fast first image" row, and /video page),
+# enabled by default only on SF8008 and SF8008 MINI (MODELE_PORNITE), shown only where libreader exists. /tmp/hds-zap-vechi (like zap measurement: all zap
+# changes at once) or /tmp/hds-prima-imagine-veche (only this one) stops writing, for before/after measurements on
+# the same boot.
 #
-# Fisierul nu importa nimic din enigma la incarcare (probele de pe PC folosesc functiile fara efecte).
+# The file imports nothing from enigma on load (PC tests use functions without side effects).
 
 import os
 import threading
@@ -40,10 +40,10 @@ import time
 MSP = "/proc/msp"
 LIBREADER = "/usr/bin/libreader"
 ZAP_VECHI = "/tmp/hds-zap-vechi"
-PROBA_OPRITA = "/tmp/hds-prima-imagine-veche"    # numai pentru proba A/B a acestui modul
+PROBA_OPRITA = "/tmp/hds-prima-imagine-veche"    # only for A/B testing of this module
 COMANDA = b"bQuickOutput = true\n"
-PAS_S = 0.1          # receptorul de probe SF8008, 12.11.2026: acelasi castig ca la 25 ms / 3 s, cu 24-56 de scrieri pe zap in loc de 80-380
-TIMP_MAX_S = 1.5     # de la evTunedIn; decodorul porneste la 10-250 ms dupa blocare
+PAS_S = 0.1          # SF8008 test receiver, 12.11.2026: same gain as at 25 ms / 3 s, with 24-56 writes per zap instead of 80-380
+TIMP_MAX_S = 1.5     # from evTunedIn; decoder starts 10-250 ms after lock
 LINISTE_S = 10.0
 MAX_ZAPURI_EROARE = 3
 _T0 = time.monotonic
@@ -62,33 +62,33 @@ DESCRIERE = N_("La schimbarea canalului primul cadru apare imediat ce e decodat 
 	"cu până la o jumătate de secundă mai devreme. Oprește dacă imaginea apare greșit la schimbarea canalului.")
 
 
-# ---------------------------------------------------------------- functii fara efecte (probele de pe PC)
+# ---------------------------------------------------------------- functions without side effects (PC tests)
 
 def instante(nume):
-	"""din numele intrarilor lui /proc/msp: caile instantelor syncNN, in ordine"""
+	"""from the names of its /proc/msp entries: paths of syncNN instances, in order"""
 	return [os.path.join(MSP, n) for n in sorted(nume) if n.startswith("sync") and n[4:].isdigit()]
 
 
 def oferitPe(msp_exista, libreader_exista):
-	"""numai pe HiSilicon (/proc/msp) cu programul de platforma libreader"""
+	"""only on HiSilicon (/proc/msp) with the libreader platform program"""
 	return bool(msp_exista and libreader_exista)
 
 
-# ---------------------------------------------------------------- partea vie
+# ---------------------------------------------------------------- live part
 
 class _Stare(object):
 	def __init__(self):
 		self.nav = None
 		self.instante = []
 		self.zap = 0
-		self.activ = False          # firul scrie (intre evTunedIn si primul eveniment video)
+		self.activ = False          # the thread writes (between evTunedIn and the first video event)
 		self.pana = 0.0
 		self.fir = None
-		self.firZap = -1           # zap-ul firului de acum (un singur fir pe zap)
+		self.firZap = -1           # the current thread's zap (a single thread per zap)
 		self.eroriLaRand = 0
-		self.oprit = False          # oprit pana la repornire, dupa erori
+		self.oprit = False          # stopped until restart, after errors
 		self.ceasLiniste = None
-		self.scrieri = 0            # cate scrieri reusite (pentru probe si jurnal)
+		self.scrieri = 0            # how many successful writes (for tests and log)
 		self.citireInstante = None
 
 
@@ -103,8 +103,8 @@ def config():
 		return None
 
 
-# pornita din fabrica numai unde masurarea a aratat castigul (SF8008 pe receptorul de probe; SF8008 MINI e aceeasi placa si acelasi
-# driver); pe celelalte receptoare cu libreader randul exista, dar e oprit pana sunt masurate (coordonatorul, 12.11.2026)
+# enabled by default only where measurement showed gain (SF8008 on the test receiver; SF8008 MINI is the same board and same
+# driver); on other receivers with libreader the row exists, but is disabled until measured (coordinator, 12.11.2026)
 MODELE_PORNITE = ("sf8008", "sf8008m")
 
 
@@ -140,7 +140,7 @@ def _asteaptaStabil():
 
 
 def _citesteInstante():
-	"""lista instantelor din dosarul /proc/msp (numai numele intrarilor, nu continutul lor)"""
+	"""list of instances from the /proc/msp folder (only entry names, not their content)"""
 	try:
 		return instante(os.listdir(MSP))
 	except OSError:
@@ -156,7 +156,7 @@ def _instanteCitite(date, eroare):
 
 
 def _listeaza():
-	"""O singura citire in curs; lista veche ramane disponibila pana vine cea noua."""
+	"""One read in progress; the old list remains available until the new one arrives."""
 	if _S.citireInstante is None:
 		from Components.HdsDateFundal import Citire
 		_S.citireInstante = Citire(_citesteInstante, _instanteCitite)
@@ -164,7 +164,7 @@ def _listeaza():
 
 
 def _scrie(cale):
-	"""-> True scris, None instanta lipsa, False alta eroare"""
+	"""-> True written, None missing instance, False other error"""
 	try:
 		fd = os.open(cale, os.O_WRONLY | getattr(os, "O_BINARY", 0))
 	except OSError as e:
@@ -179,7 +179,7 @@ def _scrie(cale):
 
 
 def _lucreaza(zap):
-	"""firul: scrie in toate instantele la PAS_S cat timp zap-ul e acelasi si scrierea e activa"""
+	"""the thread: writes to all instances at PAS_S as long as the zap is the same and writing is active"""
 	erori = 0
 	reusite = 0
 	cai = list(_S.instante)
@@ -208,14 +208,14 @@ def _lucreaza(zap):
 
 
 def _incepe():
-	"""evTunedIn: scrierea porneste pe un fir"""
+	"""evTunedIn: writing starts on a thread"""
 	if not pornit() or not _S.instante:
 		return
 	_S.activ = True
 	_S.pana = _T0() + TIMP_MAX_S
-	zap = _S.zap            # un fir ramas de la zap-ul de dinainte se opreste singur (alt numar de zap)
+	zap = _S.zap            # a thread left over from the previous zap stops itself (different zap number)
 	if _S.fir is not None and _S.fir.is_alive() and _S.firZap == zap:
-		return              # al doilea evTunedIn in acelasi zap: firul lui scrie deja (termenul e prelungit)
+		return              # second evTunedIn in the same zap: its thread is already writing (deadline is extended)
 	_S.firZap = zap
 	_S.fir = threading.Thread(target=_lucreaza, args=(zap,), name="HdsPrimaImagine")
 	_S.fir.daemon = True
@@ -255,7 +255,7 @@ def _eveniment(ev):
 
 
 def porneste(session):
-	"""din mytest.py, la pornirea interfetei: setarea si, numai unde e oferita, legatura la evenimentele serviciului"""
+	"""from mytest.py, at interface startup: the setting and, only where offered, the link to service events"""
 	e = initConfig()
 	of = oferit()
 	try:

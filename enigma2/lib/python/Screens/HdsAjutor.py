@@ -1,28 +1,28 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Ajutorul pe televizor, fara internet (din 0.6.8). Datele si cautarea sunt in Components/HdsAjutor.py; aceleasi
-pagini sunt in interfata web la /help.
+"""Help on TV, without internet (from 0.6.8). Data and search are in Components/HdsAjutor.py; the same pages
+are in the web interface at /help.
 
-Trei ecrane:
-  HdsAjutorCuprins  „Ajutor” din meniul principal: cele 13 capitole; OK deschide capitolul, VERDE cauta.
-  HdsAjutorLista    paginile unui capitol sau rezultatele cautarii; OK deschide pagina.
-  HdsAjutorPagina   o pagina: partile ei (la ce foloseste, cum ajungi, ce vezi, randurile si setarile, tastele, pas
-                    cu pas, probleme si solutii, subiecte conexe), fara poze. Sus/Jos trec din bloc in bloc (un
-                    paragraf, un rand de setari, o tasta, o problema), Stanga/Dreapta schimba pagina ecranului; OK pe
-                    un bloc legat deschide pagina legata. VERDE cuprinsul, GALBEN cautarea, ALBASTRU lista tastelor
-                    ecranului de dedesubt (ce arata inainte tasta HELP), cand ecranul are una.
-Tasta HELP pe orice ecran (Components/HdsAjutor.porneste) cheama deschideDinEcran: pagina ecranului, sau cuprinsul
-cand ecranul nu are pagina. ROSU inchide tot ajutorul (inapoi la ecranul sau la meniul din care s-a deschis), EXIT
-numai ecranul de acum.
+Three screens:
+  HdsAjutorCuprins "Help" from the main menu: the 13 chapters; OK opens the chapter, GREEN searches.
+  HdsAjutorLista pages of a chapter or search results; OK opens the page. HdsAjutorPagina
+  a page: its parts (what it's for, how to get there, what you see, rows and settings, keys, step by step, problems
+                    and solutions, related topics), without pictures. Up/Down move from block to block (a
+                    paragraph, a row of settings, a key, a problem), Left/Right change the screen page; OK on a linked
+                    block opens the linked page. GREEN table of contents, YELLOW search, BLUE list of keys for the
+                    screen below (what the HELP key shows before), when the screen has one. HELP
+key on any screen (Components/HdsAjutor.start) calls deschideDinEcran: the screen page, or the table of contents
+when the screen has no page. RED closes all help (back to the screen or menu from which it was opened), EXIT only
+the current screen.
 
-Textele din jur (titluri, butoane, numele partilor) vin din datele ajutorului, in limba interfetei (13 limbi); paginile
-sunt in romana sau in engleza (celelalte limbi le vad in engleza, cu o insemnare).
+Surrounding texts (titles, buttons, part names) come from help data, in the interface language (13 languages); pages
+are in Romanian or English (other languages see them in English, with a note).
 
-Ca la „Ce e nou” (Screens/HdsJurnalVersiuni.py): lista are o singura inaltime de rand, deci textul se rupe aici pe
-cuvinte, dupa latimea masurata a literelor (eticheta ascunsa „masura”), iar paginile listei sunt fixe: un bloc care
-incape pe o pagina nu se rupe intre doua pagini. Latimile literelor se tin minte pe font, pentru paginile urmatoare.
-Fiecare ecran are si un skin scris aici, pentru orice skin ales; skinul HDSatelit are ecranele lui (ambele teme).
+Like in "What's new" (Screens/HdsJurnalVersiuni.py): the list has a single row height, so text breaks here by
+words, according to the measured width of letters (hidden "measure" label), and list pages are fixed: a block that
+fits on a page does not break between two pages. Letter widths are cached per font for subsequent pages. Each
+screen also has a skin written here, for any chosen skin; the HDSatelit skin has its own screens (both themes).
 """
 from enigma import eListboxPythonMultiContent, eSize, eTimer, getDesktop, RT_HALIGN_LEFT, RT_HALIGN_RIGHT, RT_VALIGN_CENTER
 
@@ -34,7 +34,7 @@ from Components.MultiContent import MultiContentEntryText
 from Components.Sources.StaticText import StaticText
 from Components import HdsAjutor as A
 
-# culorile din skinul HDSatelit si rezerva pentru alt skin (0xRRGGBB)
+# colors from the HDSatelit skin and reserve for another skin (0xRRGGBB)
 CULORI = {
 	"titlu": ("hdsBrandLight", 0x9FB4FF),
 	"linie": ("hdsTrack", 0x2A3350),
@@ -44,7 +44,7 @@ CULORI = {
 	"cursor": ("hdsBrand", 0x374EA1),
 	"pe_cursor": ("white", 0xFFFFFF),
 }
-# fonturile: (alias din skin, rolul fontului pentru rezerva, marimea la 1920 px)
+# fonts: (alias from skin, font role for reserve, size at 1920 px)
 FONTURI = (
 	("HdsAjutorTitlu", "Bold", 30),
 	("HdsAjutorText", "Regular", 28),
@@ -57,14 +57,14 @@ FONT_LISTA_MIC = ("HdsAjutorListaMic", "Fixed", 26)
 LATIME_SEMN = 0.5
 SEMN_LEGATURA = u"›"   # „›”
 ELIPSA = u"…"
-# coloana din dreapta a listelor (capitolul paginii la cautare, numarul paginilor in cuprins): cel mult atat din latime
+# right column of lists (page chapter for search, page number in table of contents): at most that much of the width
 DREAPTA_MAXIM = 0.42
 
-# skinurile scrise aici (numerele socotite din marimea ecranului), pentru orice skin care nu are ecranele
-# Tastele colorate sunt StaticText: o tasta fara text nu se vede deloc, nici semnul ei de culoare din cadrul skinului
-# HDSatelit (HdsCadru1776 il ascunde numai pentru StaticText gol). Aici textul are culoarea tastei, pe fond
-# transparent (un Label sub ConditionalShowHide nu se creeaza in imagine, test_locul_reparatii_044), deci o tasta
-# goala nu lasa nici ea nimic pe ecran.
+# skins written here (numbers calculated from screen size), for any skin that does not have the screens.
+# Colored keys are StaticText: a key without text is not visible at all, nor its color sign from the skin frame HDSatelit
+# (HdsCadru1776 hides it only for empty StaticText). Here the text has the key color, on a transparent
+# background (a Label under ConditionalShowHide is not created in the image, test_locul_reparatii_044), so an empty
+# key also leaves nothing on the screen.
 SKIN_LISTA = """
 	<screen name="HdsAjutorLista" position="%d,%d" size="%d,%d">
 		<widget name="lista" position="%d,%d" size="%d,%d" itemHeight="%d" scrollbarMode="showOnDemand" transparent="1" zPosition="2" />
@@ -85,13 +85,13 @@ SKIN_PAGINA = """
 		<widget name="masura" position="0,0" size="1,1" noWrap="1" transparent="1" zPosition="0" />
 	</screen>"""
 
-# ecranul deschis fara `ecran` (din meniu: <screen module="HdsAjutor" screen="HdsAjutorCuprins" />): cand ajutorul se
-# inchide, nu intoarce nimic, fiindca Menu.menuClosed ia orice rezultat adevarat drept „inchide tot meniul”; ROSU
-# lasa atunci omul in meniul din care a venit (altfel ROSU inchidea si meniul Informatii)
+# screen opened without `ecran` (from menu: <screen module="HdsAjutor" screen="HdsAjutorCuprins" />): when help closes,
+# it returns nothing, because Menu.menuClosed takes any true result as "close all menu"; RED then leaves the
+# user in the menu they came from (otherwise RED would also close the Information menu)
 _DIN_MENIU = object()
-# latimile literelor masurate, pe font: (nume, marime) -> {semn: pixeli}
+# measured letter widths, per font: (name, size) -> {sign: pixels}
 _SEMNE = {}
-# ce ramane de facut dupa inchiderea ajutorului (o fapta aleasa in lista tastelor): ceasul tinut in viata
+# what remains to be done after closing help (an action chosen in the key list): clock kept alive
 _DUPA = [None, None]
 
 
@@ -125,9 +125,9 @@ def _factor():
 
 
 def _font(alias, rol, marime):
-	"""(gFont, marimea in pixeli, cheia pentru latimile literelor): aliasul skinului, daca il are (skin.parseFont, cu
-	Marimea textului aleasa de om), altfel fontul HDSatelit al rolului la marimea data, scalata dupa ecran, prin
-	HdsMarireText.fontCod (aceeasi Marime a textului)"""
+	"""(gFont, size in pixels, key for letter widths): skin alias, if it has one (skin.parseFont, with
+	user-chosen Text Size), otherwise the HDSatelit font of the role at the given size, scaled by screen,
+	via HdsMarireText.fontCod (same Text Size)"""
 	try:
 		import skin
 		if alias in skin.fonts:
@@ -143,8 +143,8 @@ def _font(alias, rol, marime):
 
 
 def _rupe(text, latime_text, loc):
-	"""textul rupt pe cuvinte in randuri care incap in `loc` pixeli (latime_text: text -> pixeli); un cuvant mai lung
-	decat un rand se taie"""
+	"""text broken by words into rows that fit in `loc` pixels (latime_text: text -> pixels); a word longer
+	than a row is cut"""
 	spatiu = latime_text(" ")
 	randuri = []
 	rand, lat = "", 0
@@ -173,7 +173,7 @@ def _rupe(text, latime_text, loc):
 
 
 def _scurteaza(text, latime_text, loc):
-	"""textul intreg daca incape in `loc` pixeli, altfel taiat la sfarsit, cu „…” (titlurile lungi din liste)"""
+	"""entire text if it fits in `loc` pixels, otherwise cut at the end, with "..." (long titles in lists)"""
 	text = text or ""
 	if latime_text(text) <= loc:
 		return text
@@ -184,8 +184,8 @@ def _scurteaza(text, latime_text, loc):
 
 
 def _dupaAjutor(rez=None, *args):
-	"""Ajutorul s-a inchis. Daca omul a ales o fapta in lista tastelor ecranului (ALBASTRU), ea se face acum, pe ecranul
-	de dedesubt, dupa ce ajutorul a plecat de pe ecran (altfel un ecran deschis de fapta ar sta sub ajutor)."""
+	"""Help closed. If the user chose an action in the screen key list (BLUE), it is performed now, on the screen
+	below, after help has left the screen (otherwise a screen opened by the action would sit under help)."""
 	if not (isinstance(rez, tuple) and len(rez) == 2 and rez[0] == "actiune" and rez[1]):
 		return
 	try:
@@ -206,7 +206,7 @@ def _dupaAjutor(rez=None, *args):
 
 
 def deschideDinEcran(session, dialog, dedesubt=()):
-	"""Tasta HELP pe ecranul `dialog`: pagina lui de ajutor sau cuprinsul (cu o insemnare)."""
+	"""HELP key on screen `dialog`: its help page or the table of contents (with a note)."""
 	from Components.HdsTasteRapide import context_ecran
 	ecran = dialog if context_ecran(dialog) or (getattr(dialog, "helpList", None) or []) else None
 	i = A.pagina_ecranului(dialog, dedesubt) if A.instalat() else None
@@ -218,11 +218,11 @@ def deschideDinEcran(session, dialog, dedesubt=()):
 
 
 class _Baza(Screen):
-	"""Ce au ecranele ajutorului in comun: masurarea textului, inchiderea intregului ajutor, culorile."""
+	"""What help screens have in common: text measurement, closing all help, colors."""
 
 	def __init__(self, session, ecran=_DIN_MENIU):
 		Screen.__init__(self, session)
-		# ecranele ajutorului deschise din alt ecran al ajutorului sau de tasta HELP primesc `ecran` (si None)
+		# help screens opened from another help screen or by the HELP key receive `ecran` (and None)
 		self.dinMeniu = ecran is _DIN_MENIU
 		self.ecran = None if self.dinMeniu else ecran
 		self.limba = A.limba_interfetei()
@@ -233,7 +233,7 @@ class _Baza(Screen):
 		return A.text(cheie, self.limba)
 
 	def TF(self, cheie, valori):
-		"""textul formatat cu valorile, fara cadere la un index de ajutor lipsa sau vechi (A.text_cu)"""
+		"""text formatted with values, without falling back to a missing or old help index (A.text_cu)"""
 		return A.text_cu(cheie, self.limba, valori)
 
 	def _latimeText(self, text, font):
@@ -246,8 +246,8 @@ class _Baza(Screen):
 			return None
 
 	def latimeFont(self, font, cheie, marime, texte):
-		"""functia text -> pixeli pentru font; literele noi din `texte` se masoara o data (latimea lui „x<semn>x” minus a
-		lui „xx”) si se tin minte pentru font. Fara masura: o latime medie."""
+		"""text -> pixels function for font; new letters in `texte` are measured once (width of "x<sign>x" minus that of
+		"xx") and cached for the font. Without measurement: an average width."""
 		semne = _SEMNE.setdefault(cheie, {})
 		medie = max(1, int(LATIME_SEMN * marime))
 		baza = semne.get("\0")
@@ -264,7 +264,7 @@ class _Baza(Screen):
 		return lambda t: sum(semne.get(s, medie) for s in t)
 
 	def _inchide(self, rez):
-		"""inchiderea cu ROSU sau cu o fapta aleasa: in jos spre ecranul care a deschis ajutorul; spre meniu, fara rezultat"""
+		"""closing with RED or a chosen action: down towards the screen that opened help; towards the menu, without result"""
 		if self.dinMeniu:
 			self.close()
 		else:
@@ -274,7 +274,7 @@ class _Baza(Screen):
 		self._inchide("inchide")
 
 	def dupaCopil(self, rez=None, *args):
-		"""un ecran al ajutorului deschis de aici s-a inchis: ROSU (inchide) si o fapta aleasa merg mai departe in jos"""
+		"""a help screen opened from here has closed: RED (close) and a chosen action continue downwards"""
 		if rez == "inchide" or (isinstance(rez, tuple) and rez and rez[0] == "actiune"):
 			self._inchide(rez)
 
@@ -309,11 +309,11 @@ class _Baza(Screen):
 
 
 class HdsAjutorLista(_Baza):
-	"""Paginile unui capitol sau rezultatele cautarii (si, in HdsAjutorCuprins, capitolele)."""
+	"""Pages of a chapter or search results (and, in HdsAjutorCuprins, chapters)."""
 
 	def __init__(self, session, pagini=None, titlu="", cautare=False, ecran=_DIN_MENIU, subtitlu=""):
-		"""titlu: titlul ecranului (scurt, incape in bara de sus a skinului: „Capitolul 03”, „Caută: ...”); subtitlu:
-		inaintea starii de sub lista (numele capitolului, care poate fi lung)"""
+		"""title: screen title (short, fits in the top skin bar: "Chapter 03", "Search: ..."); subtitle: before
+		the status below the list (chapter name, which can be long)"""
 		_Baza.__init__(self, session, ecran)
 		self.skinName = ["HdsAjutorLista"]
 		self.skin = self._skinImplicit()
@@ -371,7 +371,7 @@ class HdsAjutorLista(_Baza):
 		self.construieste()
 
 	def randuri(self):
-		"""[(cheie, stanga, text, dreapta)] ale listei; la cautare, in dreapta capitolul paginii"""
+		"""[(key, left, text, right)] of the list; for search, on the right the page chapter"""
 		capitole = A.capitole(self.limba) if self.cautare else []
 		rez = []
 		for i in self.pagini:
@@ -397,8 +397,8 @@ class HdsAjutorLista(_Baza):
 		latMare = self.latimeFont(self.fontMare, self.cheieMare, self.mMare, [r[2] for r in randuri] + [ELIPSA])
 		latMic = self.latimeFont(self.fontMic, self.cheieMic, self.mMic,
 			[r[1] for r in randuri] + [r[3] for r in randuri] + [ELIPSA])
-		# coloana din dreapta: cat cel mai lung text al ei, cel mult DREAPTA_MAXIM din latime; ce nu incape (in ea sau in
-		# titlu) se taie cu „…”, nu iese din coloana
+		# right column: as much as its longest text, at most DREAPTA_MAXIM of the width; what doesn't fit (in it or in the title)
+		# is cut with "...", it does not exit the column
 		lungi = [latMic(r[3]) for r in randuri if r[3]]
 		lDreapta = min(max(lungi) + 2 * xs, int(w * DREAPTA_MAXIM)) if lungi else 0
 		rez = []
@@ -441,12 +441,12 @@ class HdsAjutorLista(_Baza):
 
 
 class HdsAjutorCuprins(HdsAjutorLista):
-	"""„Ajutor” din meniul principal (si tasta HELP pe un ecran fara pagina): capitolele ajutorului."""
+	""""Help" from the main menu (and HELP key on a screen without a page): help chapters."""
 
 	def __init__(self, session, nota=None, ecran=_DIN_MENIU, *args):
 		self.nota = nota
 		HdsAjutorLista.__init__(self, session, [], A.text("ajutor"), ecran=ecran)
-		# intai un ecran al lui in skin, apoi cel al listelor
+		# first a screen of its own in the skin, then that of the lists
 		self.skinName = ["HdsAjutorCuprins", "HdsAjutorLista"]
 		self.setTitle(self.T("ajutor"))
 
@@ -469,14 +469,14 @@ class HdsAjutorCuprins(HdsAjutorLista):
 		i = self.ales()
 		cap = A.capitole(self.limba)
 		if i is not None and 0 <= i < len(cap):
-			# titlul ecranului scurt („Capitolul 03”): numele capitolului (pana la ~48 de semne) nu incape in bara de sus
-			# a skinului, deci sta in starea de sub lista
+			# short screen title ("Chapter 03"): chapter name (up to ~48 signs) does not fit in the top skin bar,
+			# so it stays in the status below the list
 			self.session.openWithCallback(self.dupaCopil, HdsAjutorLista, cap[i]["pagini"],
 				self.TF("capitol", cap[i]["cod"]), ecran=self.ecran, subtitlu=cap[i]["titlu"])
 
 
 class HdsAjutorPagina(_Baza):
-	"""O pagina de ajutor, fara poze."""
+	"""A help page, without pictures."""
 
 	def __init__(self, session, pagina, ecran=_DIN_MENIU, taste_formular=None):
 		_Baza.__init__(self, session, ecran)
@@ -484,9 +484,9 @@ class HdsAjutorPagina(_Baza):
 		self.i = pagina
 		self.setTitle(A.titlu_pagina(pagina, self.limba) or self.T("ajutor"))
 		self._tasteFormular = taste_formular
-		self.blocuri = []           # [(prima linie selectabila, [liniile blocului], legatura, inceputul cu titlul)]
-		self._randuri = []          # randurile desenate ale listei
-		self._linii = []            # linia (bucatile) din care s-a desenat fiecare rand, pentru redesenare
+		self.blocuri = []           # [(first selectable line, [block lines], link, beginning with title)]
+		self._randuri = []          # drawn list rows
+		self._linii = []            # the line (pieces) from which each row was drawn, for redrawing
 		self._luminat = None
 		self.pePagina = 0
 		self["lista"] = MenuList([], content=eListboxPythonMultiContent)
@@ -495,7 +495,7 @@ class HdsAjutorPagina(_Baza):
 		self["key_red"] = StaticText(self.T("inchide"))
 		self["key_green"] = StaticText(self.T("cuprins") if A.instalat() else _("Actualizări"))
 		self["key_yellow"] = StaticText(self.T("cauta"))
-		# fara lista tastelor ecranului de dedesubt, tasta albastra nu se vede deloc (nici semnul ei de culoare)
+		# without the screen key list below, the blue key is not visible at all (nor its color sign)
 		self["key_blue"] = StaticText(self.T("tastele_ecranului") if self.ecran is not None else "")
 		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions", "DirectionActions"], {
 			"ok": self.ok,
@@ -541,7 +541,7 @@ class HdsAjutorPagina(_Baza):
 			3 * p + 2 * lButon, yJos, lButon, hButon, mButon,
 			4 * p + 3 * lButon, yJos, lButon, hButon, mButon)
 
-	# ------------------------------------------------------------ pregatire
+	# ------------------------------------------------------------ preparation
 
 	def _pregateste(self):
 		self["masura"].hide()
@@ -563,7 +563,7 @@ class HdsAjutorPagina(_Baza):
 			_jurnal("marimea listei: %s" % e)
 			self.latime = int(1712 * _factor())
 			self.pePagina = 0
-		# bara de derulare si marginea ei nu fac parte din latimea scrisului
+		# scroll bar and its margin are not part of the text width
 		self.latime = max(200, self.latime - max(24, int(40 * _factor())))
 		try:
 			lista.onSelectionChanged.append(self._laSchimbare)
@@ -580,7 +580,7 @@ class HdsAjutorPagina(_Baza):
 	def _nimic(self):
 		pass
 
-	# ------------------------------------------------------------ blocurile paginii
+	# ------------------------------------------------------------ page blocks
 
 	def _masuri(self, pg):
 		texte = [pg.get("t") or ""]
@@ -598,7 +598,7 @@ class HdsAjutorPagina(_Baza):
 			self.lat.append(self.latimeFont(font, cheie, m, texte))
 
 	def _linie(self, bucati, titlu=False):
-		"""o linie de lista: [(x, latime, font, culoare, text)]; titlu=True pune linia de sub titlul partii"""
+		"""a list line: [(x, width, font, color, text)]; title=True puts the line under the part title"""
 		return (bucati, titlu)
 
 	def _rupe(self, text, font, loc):
@@ -615,7 +615,7 @@ class HdsAjutorPagina(_Baza):
 		return [self._linie([(x, loc, font, culoare, t)]) for t in self._rupe(prefix + text, font, loc)]
 
 	def _blocEticheta(self, eticheta, text):
-		"""„Eticheta: text”, in fontul etichetelor, rupt pe randuri"""
+		""""Label: text", in label font, broken into rows"""
 		return self._blocText("%s: %s" % (eticheta, text), F_ETICHETA, "eticheta")
 
 	def _blocDouaColoane(self, stanga, dreapta, fontStanga, culoareStanga, lStanga):
@@ -634,7 +634,7 @@ class HdsAjutorPagina(_Baza):
 		return linii
 
 	def _element(self, parte, e):
-		"""liniile unui element al partii si pagina legata (-1)"""
+		"""lines of a part element and the linked page (-1)"""
 		leg = e[-1] if e and isinstance(e[-1], int) else -1
 		if parte == "randuri":
 			nume, valori, fabrica, ce_face, cand = (list(e) + [""] * 5)[:5]
@@ -684,7 +684,7 @@ class HdsAjutorPagina(_Baza):
 		else:
 			mesaj = None
 		self._masuri(pg)
-		blocuri = []        # (felul, [linii], legatura)
+		blocuri = []        # (type, [lines], link)
 		if mesaj:
 			blocuri.append(("bloc", self._blocText(mesaj), -1))
 		for parte, elemente in pg.get("p") or []:
@@ -700,16 +700,16 @@ class HdsAjutorPagina(_Baza):
 		self._aseaza(blocuri)
 
 	def _aseaza(self, blocuri):
-		"""liniile listei din blocuri: un bloc care incape pe o pagina nu se rupe intre doua pagini; titlul partii sta
-		langa primul ei bloc. Prima linie a blocului (dupa titlu) e cea selectabila."""
+		"""list lines from blocks: a block that fits on a page does not break between two pages; part title stays next to its
+		first block. The first line of the block (after the title) is the selectable one."""
 		n = self.pePagina
 		rez = []
 		self.blocuri = []
 		for b in blocuri:
 			fel, linii, leg = b[0], b[1], b[2]
 			inainte = b[3] if len(b) > 3 else 0
-			# blocul (cu titlul partii lipit de el) care nu mai incape pe restul paginii incepe pe pagina urmatoare;
-			# unul mai lung decat o pagina incepe si el sus, ca sa se rupa cat mai putin
+			# the block (with the part title attached to it) that no longer fits on the rest of the page starts on the next
+			# page; one longer than a page also starts at the top, to break as little as possible
 			if n and (len(rez) % n) and (len(rez) % n) + len(linii) > n:
 				rez.extend([(None, None)] * (n - len(rez) % n))
 			start = len(rez)
@@ -755,8 +755,8 @@ class HdsAjutorPagina(_Baza):
 		return self.blocuri[k] if 0 <= k < len(self.blocuri) else None
 
 	def _laSchimbare(self):
-		"""Liniile blocului ales primesc fondul cursorului (prima linie il are de la lista); ale celui de dinainte, fondul
-		obisnuit. Se redeseneaza numai randurile schimbate."""
+		"""Lines of the chosen block receive the cursor background (the first line gets it from the list); those of the previous one,
+		the usual background. Only changed rows are redrawn."""
 		lista = self["lista"]
 		bloc = self._blocAles()
 		ales = bloc[0] if bloc else None
@@ -810,7 +810,7 @@ class HdsAjutorPagina(_Baza):
 		else:
 			self["online"].setText(self.TF("online", A.adresa_online(self.i, self.limba)) if A.instalat() else "")
 
-	# ------------------------------------------------------------ taste
+	# ------------------------------------------------------------ keys
 
 	def sus(self):
 		self["lista"].up()
@@ -846,7 +846,7 @@ class HdsAjutorPagina(_Baza):
 		if context is not None:
 			from Screens.ChoiceBox import ChoiceBox
 			lista = [("%s: %s" % (tasta, descriere), None)
-				for tasta, descriere, _legatura in taste_ajutor(context)]
+				for tasta, descriere, _legatura in taste_ajutor(context, epg_screen=self.ecran)]
 			self.session.open(ChoiceBox, title=_("Tastele acestui ecran"), list=lista, keys=[""] * len(lista))
 			return
 		lista = getattr(self.ecran, "helpList", None) if self.ecran is not None else None

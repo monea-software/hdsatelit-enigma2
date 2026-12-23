@@ -2,47 +2,47 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# meniu_web.py: tot meniul receptorului (tasta MENU) in interfata web (HdsWebControl).
+# meniu_web.py: entire receiver menu (MENU key) in the web interface (HdsWebControl).
 #
-# Fiecare intrare de meniu are pereche in interfata web, intr-una din trei forme: pagina proprie, motorul generic de
-# meniuri, „deschide pe TV”. Pagina /menu e motorul generic: tot data/menu.xml, cu aceleasi
-# reguli ca televizorul (Screens/Menu.py: level= fata de nivelul utilizatorului, requires= din SystemInfo, ordinea dupa
-# weight, semnul „(în lucru)” / „(netestat)”), iar la fiecare intrare:
-# - pagina ei proprie, cand are una (atributul web= din menu.xml);
-# - pagina generica de setari /settings?id=..., la intrarile <setup id="..."/> (setari_web.py);
-# - „Deschide pe televizor”: ecranul adevarat se deschide pe televizor, deci valorile si regulile sunt chiar ale lui.
-# Nu se deschid pe televizor din aceasta pagina: intrarile <code> (nu se ruleaza cod din menu.xml la o cerere din retea)
-# si oprirea sau repornirea receptorului (Standby, TryQuitMainloop): un clic in browser nu opreste receptorul sub cel
-# care se uita. Fiecare dintre ele are pagina ei (web=): oprirea, repornirea si standby-ul
-# sunt in /power, resetarea in /reset-factory, proba DiSEqC in /diseqc-test, fiecare actiune cu confirmare in
-# doi pasi (meniu_comun_web.py), ca orice
-# ecran sa aiba pereche in web; butonul de aici ramane fara ele, deci nimic nu se opreste fara confirmare.
-# Extensiile puse de om care se agata de un meniu prin cod (WHERE_MENU) nu sunt in menu.xml; din 0.7.5 (MLW) apar si
-# aici, la locul lor de pe televizor, cu aceleasi chei de ordine si ascundere (vezi _cuExtensii mai jos), iar
-# "Deschide pe televizor" le porneste ca OK in meniu. Ale imaginii au intrarea lor in menu.xml din 0.2.6 (de exemplu
-# importul de canale, Media, setarile skinului).
+# Each menu entry has a web interface counterpart in one of three forms: its own page, the generic menu engine,
+# or "open on TV". The /menu page is the generic engine: all data/menu.xml, with the
+# same rules as the TV (Screens/Menu.py: level= relative to user level, requires= from SystemInfo, order by weight,
+# "(in progress)" / "(untested)" labels), and for each entry:
+# - its own page, when it has one (web= attribute from menu.xml);
+# - the generic settings page /settings?id=..., for <setup id="..."/> entries (setari_web.py);
+# - "Open on TV": the actual screen opens on the TV, so the values and rules are exactly its own. The following do
+# not open on the TV from this page: <code> entries (no code from menu.xml is executed on a network request) and receiver
+# power off or reboot (Standby, TryQuitMainloop): a browser click does not turn off the receiver under the person
+# watching. Each has its own page (web=): power off, reboot, and standby are in /power,
+# reset in /reset-factory, DiSEqC test in /diseqc-test, each action with a two-step confirmation
+# (meniu_comun_web.py), so every screen
+# has a web counterpart; the button here remains without them, so nothing shuts down without confirmation.
+# User-added extensions attached to a menu via code (WHERE_MENU) are not in menu.xml; from 0.7.5 (MLW) they also
+# appear here, in their place from the TV, with the same order and hide keys (see _withExtensions below),
+# and "Open on TV" starts them as OK in the menu. Image-specific ones have their entry in menu.xml from 0.2.6
+# (e.g., channel import, Media, skin settings).
 #
-# Motorul de meniu e cel din scanare_web.py (acelasi fisier citit, aceleasi reguli de vizibilitate); acolo se deschid
-# pe televizor numai intrarile din sectiunile Scanare si Antena, aici oricare dintre cele de mai sus.
+# The menu engine is the one in scanare_web.py (same file read, same visibility rules); there, only
+# entries from the Scan and Antenna sections open on the TV, here any of the above.
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/menu                        arborele meniului, cum il vede televizorul acum
-#   POST /api/menu-tv?id=<entryID> deschide intrarea pe televizor (o extensie: id=ext.<cheie>&meniu=<cheie>)
-#   POST /api/menu-order?meniu=&id=&fel= ordinea si ascunderea intrarilor (Components/HdsMeniuOrdine, ca MENU pe
-#                                          televizor): fel = sus, jos, inceput, sfarsit, ascunde, arata, fabrica (un
-#                                          meniu), fabrica-tot
-#   GET  /menu                            pagina; /menus e aceeasi pagina, deschisa pe fila Aranjeaza
+# Routes (common gate of HdsJsonResource; anything that changes something requires cookie, POST,
+#   same origin and CSRF header): GET /api/menu menu tree, as the TV sees it
+#   now POST /api/menu-tv?id=<entryID> opens the entry on the TV (an extension: id=ext.<key>&menu=<key>)
+#   POST /api/menu-order?menu=&id=&type= order and hiding of entries (Components/HdsMeniuOrdine,
+#                                          like MENU on TV): type = up, down, start, end, hide, show,
+#                                          factory (a menu),
+#   factory-all GET /menu page; /menus is the same page, opened on the Arrange tab
 #
-# Fiecare intrare are in pagina ancora i-<entryID>: meniul de sus al paginilor (cadru_web.py) duce acolo la intrarile care
-# se deschid numai pe televizor; grupa ei se deschide si randul e ales.
+# Each entry has an anchor i-<entryID> on the page: the top menu of the pages (cadru_web.py) leads there to entries
+# that open only on the TV; its group opens and the row is selected.
 
-# ecranele care opresc sau repornesc receptorul (Screens/Standby.py): nu se deschid din web
+# screens that shut down or restart the receiver (Screens/Standby.py): do not open from web
 NEDESCHISE = frozenset((("Standby", "Standby"), ("Standby", "TryQuitMainloop")))
 MAX_ADANCIME = 6
 
 
 def _radacinaAntena():
-	# NEU1212A: gruparea antenei se aplica peste gruparea preferintelor, ca pe televizor (Menu.py)
+	# NEU1212A: antenna grouping applies over preference grouping, as on the receiver (Menu.py)
 	radacina = _radacinaPreferinte()
 	if not _antenaGrupata():
 		return radacina
@@ -66,7 +66,7 @@ def _idAntena(entry):
 
 
 def _aliasuriAntena(grup):
-	"""Ancorele salvate urmeaza destinatia activa, inclusiv suprascrierile extensiilor."""
+	"""Saved anchors follow the active destination, including extension overrides."""
 	def noduri(g):
 		yield g
 		for copil in g.get("copii", []):
@@ -139,25 +139,36 @@ def _jurnal(text):
 
 
 def _descriere(nod, limba=None):
-	"""0.7.7 (DRG, darog69 forum 789 #2379): descrierea scurta a intrarii (atributul description din menu.xml), tradusa ca
-	pe televizor (Screens/Menu.textDescriere): "" fara traducere cand limba nu e romana, ca sa nu apara fraze in romana."""
+	"""0.7.7 (DRG, darog69 forum 789 #2379): short description of the entry (description attribute from menu.xml), translated as on the
+	receiver (Screens/Menu.textDescriere): "" without translation when the language is not Romanian, to avoid phrases in Romanian."""
 	msgid = nod.get("description") or ""
+	if nod.get("entryID") == "restart_enigma":
+		try:
+			from Components.HdsPlatforma import dreamOaspete
+			if dreamOaspete():
+				msgid = "Repornești receptorul de tot, nu numai interfața."
+		except ImportError:
+			pass
 	if not msgid:
 		return ""
 	tradus = _t(msgid)
-	if tradus and tradus != msgid:
+	if not tradus or tradus == msgid:
+		if limba is None:
+			try:
+				from Components.Language import language
+				limba = language.getLanguage() or ""
+			except Exception:
+				limba = "ro"
+		tradus = msgid if str(limba).lower().startswith("ro") else ""
+	try:
+		from Components.HdsStareMeniu import descriereCuAnunt
+	except ImportError:
 		return tradus
-	if limba is None:
-		try:
-			from Components.Language import language
-			limba = language.getLanguage() or ""
-		except Exception:
-			limba = "ro"
-	return msgid if str(limba).lower().startswith("ro") else ""
+	return descriereCuAnunt(nod.get("entryID"), tradus)
 
 
 def _seDeschide(tinta):
-	"""(se deschide pe televizor?, motivul daca nu)."""
+	"""(opens on receiver?, reason if not)."""
 	W = _sw()
 	if tinta is None:
 		return False, "gol"
@@ -173,7 +184,7 @@ def _seDeschide(tinta):
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele din tabel se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: table texts are translated upon use."""
 	return text
 
 
@@ -184,21 +195,21 @@ _MOTIVE = {
 }
 
 
-# ---------------------------------------------------------------- legatura spre setarile web ale unui plugin
-# FWC3/FWC4: o intrare care deschide pe televizor ecranul Setup al unui plugin (Setup(..., plugin="Categorie/Nume"))
-# primeste si legatura /settings?id=Categorie/Nume/cheie, numai cand cheia exista in registrul setarilor pluginurilor
-# (setari_web._ecranePlugin, acelasi pe care il foloseste ruta /settings). FIRUL: tot ce se face la randare ruleaza pe
-# firul enigma2 si citeste NUMAI memoria: callbackul se recunoaste din obiectele lui deja incarcate (__code__.co_names,
-# __code__.co_consts, __globals__, __mro__), fara codul sursa si fara disc; registrul (listdir si setup.xml-urile
-# pluginurilor) il citeste un fir de fundal intr-o memorie schimbata dintr-o bucata. Cat memoria nu e gata, intrarea
-# arata ca inainte (numai deschiderea pe televizor); firul principal nu asteapta nimic.
+# ---------------------------------------------------------------- link to web settings of a plugin FWC3/FWC4:
+# an entry that opens the Setup screen of a plugin on TV (Setup(..., plugin="Category/Name")) also receives the
+# link /settings?id=Category/Name/key, only when the key exists in the plugin settings registry (setari_web._pluginScreens,
+# the same one used by the /settings route). THREAD: everything done during rendering runs on thread enigma2 and
+# reads ONLY memory: callback is recognized from its already loaded objects (__code__.co_names, __code__.co_consts,
+# __globals__, __mro__), without source code and without disk; the registry (listdir and plugin setup.xmls)
+# is read by a background thread into a memory swapped in one piece. As long as memory is not ready, the
+# entry looks as before (only opening on TV); the main thread waits for nothing.
 
 _REGISTRU = {"chei": None, "cand": 0.0, "lucreaza": False, "fir": None}
-REGISTRU_VIATA = 120.0     # secunde dupa care registrul se reciteste in fundal (plugin instalat sau scos intre timp)
+REGISTRU_VIATA = 120.0     # seconds after which the registry is re-read in the background (plugin installed or removed in the meantime)
 
 
 def _citesteRegistru(ecrane):
-	"""Pe firul de fundal: cheile registrului, puse in memorie dintr-o bucata. Nu ridica nimic."""
+	"""On the background thread: registry keys, put into memory in one piece. Does not raise anything."""
 	import time
 	try:
 		chei = frozenset(ecrane())
@@ -211,7 +222,7 @@ def _citesteRegistru(ecrane):
 
 
 def _pornesteRegistru():
-	"""Porneste firul de fundal (cel mult unul o data); firul principal nu il asteapta."""
+	"""Starts the background thread (at most one at a time); the main thread does not wait for it."""
 	import threading
 	try:
 		from .setari_web import _ecranePlugin
@@ -230,8 +241,8 @@ def _pornesteRegistru():
 
 
 def _cheiRegistru(setari):
-	"""Cheile registrului din memorie (o data pe arbore), sau None cat nu sunt citite; cere recitirea in fundal cand
-	lipsesc sau sunt vechi."""
+	"""Registry keys from memory (once per tree), or None while not read; requests background re-reading
+	when missing or old."""
 	if "chei" not in setari:
 		import time
 		chei = _REGISTRU["chei"]
@@ -242,7 +253,7 @@ def _cheiRegistru(setari):
 
 
 def _setupApel(apel, pozitie):
-	"""Citeste numai argumentele literale ale Setup; nu executa expresii."""
+	"""Reads only literal Setup arguments; does not execute expressions."""
 	import ast
 	try:
 		if any(k.arg is None for k in apel.keywords):
@@ -258,7 +269,7 @@ def _setupApel(apel, pozitie):
 
 
 def _setupNod(nod):
-	"""Recunoaste un ecran Setup(plugin=...) cu argumente literale din meniul XML (din memorie)."""
+	"""Recognizes a Setup(plugin=...) screen with literal arguments from the XML menu (from memory)."""
 	import ast
 	for x in nod:
 		if x.tag == "screen" and x.get("module") == "Setup" and x.get("screen", "Setup") == "Setup":
@@ -278,7 +289,7 @@ def _texte(valori):
 
 
 def _texteConstructor(clasa):
-	"""Textele constante ale __init__ al unei clase derivate din Setup care cheama constructorul parintelui; None altfel."""
+	"""Constant texts of the __init__ of a class derived from Setup that calls the parent constructor; None otherwise."""
 	import types
 	init = getattr(clasa, "__init__", None)
 	if not isinstance(init, types.FunctionType) or "__init__" not in init.__code__.co_names:
@@ -287,9 +298,9 @@ def _texteConstructor(clasa):
 
 
 def _texteExtensie(functie, adancime=0):
-	"""Textele constante ale unui callback care deschide Setup (direct, prin import local sau printr-o clasa derivata),
-	sau None. Numai obiecte deja in memorie: nu se citeste sursa, nu se importa si nu se executa nimic. Functiile
-	imbricate (co_consts le tine ca obiecte cod) nu se cerceteaza."""
+	"""Constant texts of a callback that opens Setup (directly, via local import, or via a derived class), or None.
+	Only objects already in memory: no source reading, no importing, and no execution. Nested functions
+	(co_consts holds them as code objects) are not investigated."""
 	import functools
 	import types
 	if adancime > 2:
@@ -332,8 +343,8 @@ def _texteExtensie(functie, adancime=0):
 
 
 def _alegeCheie(texte, chei):
-	"""Cheia registrului "Categorie/Nume/cheie" ale carei doua parti sunt amandoua texte ale callbackului; "" cand nu
-	e niciuna sau sunt mai multe (ambiguu: ramane numai deschiderea pe televizor)."""
+	"""Registry key "Category/Name/key" whose two parts are both texts of the callback; "" when neither
+	or multiple (ambiguous: only opening on the receiver remains)."""
 	if not texte or not chei:
 		return ""
 	gasite = []
@@ -347,7 +358,7 @@ def _alegeCheie(texte, chei):
 
 
 def _setupXml(nod, setari):
-	"""setup_web al unei intrari din menu.xml cu Setup(plugin=...): cheia, daca e in registrul din memorie."""
+	"""setup_web of an entry from menu.xml with Setup(plugin=...): the key, if it is in the memory registry."""
 	cheie = _setupNod(nod)
 	if not cheie:
 		return ""
@@ -356,7 +367,7 @@ def _setupXml(nod, setari):
 
 
 def _setupExtensie(functie, setari):
-	"""setup_web al unei extensii WHERE_MENU: cheia aleasa din textele callbackului si registrul din memorie."""
+	"""setup_web of a WHERE_MENU extension: the key chosen from the callback texts and the memory registry."""
 	try:
 		texte = _texteExtensie(functie)
 	except Exception:
@@ -382,8 +393,8 @@ def _intrare(nod, setari=None):
 		"setup": tinta["id"] if tinta is not None and tinta["fel"] == "setup" else "",
 		"setup_web": _setupXml(nod, setari if setari is not None else {}),
 		"televizor": merge,
-		# un text gol nu trece prin _(): gettext ar da antetul fisierului .po; o intrare cu pagina web nu are motiv (pagina
-		# ei e calea din browser)
+		# an empty text does not pass through _(): gettext would give the .po file header; an entry with a web page has no reason (its page
+		# is the path in the browser)
 		"motiv": _t(motiv) if motiv and not merge and not nod.get("web") else "",
 	}
 
@@ -438,26 +449,26 @@ def _grupPrincipal(intrare, cheie):
 	return grup
 
 
-# ---------------------------------------------------------------- extensiile agatate de meniu (WHERE_MENU)
-# MLW (0.7.5): extensiile puse de om care se agata de un meniu prin cod (PluginDescriptor.WHERE_MENU) apar si aici, la
-# locul lor, ca pe televizor (Screens/Menu.py, Menu.__init__): aceleasi intrari (Components/HdsPluginuriImagine,
-# meniuriUtilizator, dupa <id val> al meniului), intrarea din menu.xml cu acelasi id inlocuita de extensie, greutatea
-# extensiei (50 fara ea) si aceeasi sortare stabila dupa greutate, apoi ordinea omului cu aceleasi chei
-# (HdsMeniuOrdine.cheieIntrare(id-ul extensiei, numele ei)). Mutarea si ascunderea de aici se vad deci si pe televizor,
-# iar "Deschide pe televizor" cheama functia extensiei, ca OK pe televizor. O extensie care cade nu strica pagina.
+# ---------------------------------------------------------------- extensions attached to menu (WHERE_MENU)
+# MLW (0.7.5): extensions added by the user that attach to a menu via code (PluginDescriptor.WHERE_MENU) also appear
+# here, in their place, as on TV (Screens/Menu.py, Menu.__init__): same entries (Components/HdsPluginuriImagine,
+# meniuriUtilizator, after <id val> of the menu), the entry from menu.xml with the same id replaced by the extension,
+# extension weight (50 without it) and same stable sort by weight, then user order with same keys
+# (HdsMeniuOrdine.cheieIntrare(extension id, its name)). Moving and hiding from here are therefore visible on TV, and
+# "Open on TV" calls the extension function, like OK on TV. An extension that crashes does not break the page.
 
 ID_EXTENSIE = "ext."
 _EXTENSII_SCRISE = set()
 
 
 def _idMeniu(nod):
-	"""<id val> al meniului (cu el cer extensiile intrarile lor, ca pe televizor), sau None."""
+	"""<id val> of the menu (with it, extensions request their entries, as on the receiver), or None."""
 	i = nod.find("id") if hasattr(nod, "find") else None
 	return (i.get("val") or None) if i is not None else None
 
 
 def _intrariExtensii(nod):
-	"""[(nume, functie, id, greutate)] date de extensiile omului pentru meniul `nod`; [] fara <id> sau la o eroare."""
+	"""[(name, function, id, weight)] given by user extensions for the `node` menu; [] without <id> or on error."""
 	id_meniu = _idMeniu(nod)
 	if not id_meniu:
 		return []
@@ -473,7 +484,7 @@ def _intrariExtensii(nod):
 			intrari = hdsExtensiiAntena(nod, intrari, lambda cheie: meniuriUtilizator(plugins, cheie))
 		return [x for x in intrari if len(x) > 1]
 	except Exception as eroare:
-		# o singura data pe meniu si fel de eroare: arborele se face la multe pagini (bara de sus, setarile)
+		# only once per menu and error type: the tree is built for many pages (top bar, settings)
 		cheie = (id_meniu, type(eroare).__name__)
 		if cheie not in _EXTENSII_SCRISE:
 			_EXTENSII_SCRISE.add(cheie)
@@ -482,7 +493,7 @@ def _intrariExtensii(nod):
 
 
 def _cheieExtensie(x):
-	"""Cheia de ordine a unei extensii, aceeasi ca pe televizor (Menu.py: intrareMeniu(nume, ..., id) -> cheieTuplu)."""
+	"""Order key of an extension, same as on TV (Menu.py: intrareMeniu(name, ..., id) -> cheieTuplu)."""
 	O = _ordine()
 	id_ = x[2] if len(x) > 2 else None
 	nume = x[0] if x[0] is not None else ""
@@ -492,7 +503,7 @@ def _cheieExtensie(x):
 
 
 def _idAncora(cheie):
-	"""Id-ul intrarii unei extensii in pagina (ancora i-<id>, cererea de deschidere): numai litere, cifre, _ . -"""
+	"""The ID of an extension entry on the page (anchor i-<id>, open request): only letters, numbers, _ . -"""
 	import re
 	return (ID_EXTENSIE + re.sub(r"[^A-Za-z0-9_.-]", "_", cheie))[:64]
 
@@ -505,12 +516,12 @@ def _greutateExtensie(x):
 
 
 def _cuExtensii(nod, cheie, copii, setari=None):
-	"""copii = [(greutate, intrare)] din menu.xml; intoarce lista cu extensiile meniului puse ca pe televizor."""
+	"""children = [(weight, entry)] from menu.xml; returns the list with menu extensions placed as on the receiver."""
 	if setari is None:
 		setari = {}
 	for x in _intrariExtensii(nod):
 		id_ext = x[2] if len(x) > 2 else None
-		# ca pe televizor: o extensie cu id-ul unei intrari de-a noastre ii ia locul
+		# as on the receiver: an extension with the id of one of our entries takes its place
 		for i, (_g, c) in enumerate(copii):
 			if id_ext and (c.get("id") == id_ext or c.get("ordine_id") == id_ext):
 				del copii[i]
@@ -525,7 +536,7 @@ def _cuExtensii(nod, cheie, copii, setari=None):
 
 
 def _nodMeniuVizibil(nod, cheie, nivel, adancime=0):
-	"""Nodul <menu> vizibil acum cu cheia de ordine `cheie` (HdsMeniuOrdine.cheieMeniu), sau None."""
+	"""Node <menu> visible now with order key `cheie` (HdsMeniuOrdine.cheieMeniu), or None."""
 	if _cheieMeniu(nod) == cheie:
 		return nod
 	if adancime >= MAX_ADANCIME:
@@ -540,8 +551,8 @@ def _nodMeniuVizibil(nod, cheie, nivel, adancime=0):
 
 
 def deschideExtensie(meniu, id_intrare, sesiune=None):
-	"""POST /api/menu-tv?meniu=<cheie>&id=ext.<cheie>: extensia din meniul dat, gasita din nou prin extensiile
-	instalate (nimic din cerere nu se ruleaza), pornita pe televizor ca OK in meniu: functia ei cu sesiunea."""
+	"""POST /api/menu-tv?menu=<key>&id=ext.<key>: the extension from the given menu, found again through installed extensions
+	(nothing from the request is executed), started on the receiver as OK in the menu: its function with the session."""
 	meniu = _idAntena(meniu)
 	W = _sw()
 	radacina = _radacinaAntena()
@@ -572,10 +583,10 @@ def deschideExtensie(meniu, id_intrare, sesiune=None):
 	return {"result": True, "message": _t("S-a deschis pe televizor: %s.") % str(gasita[0] or "")}
 
 
-# ---------------------------------------------------------------- ordinea si ascunderea (MENU pe televizor)
-# Aceeasi ordine ca pe televizor (Components/HdsMeniuOrdine): copiii fiecarui grup in ordinea omului, iar cei ascunsi
-# pe televizor raman in arbore cu "ascuns": true (paginile lor de setari si drumurile spre ele raman), pagina ii arata
-# cu semnul lor. Fara modul (probele vechi), ordinea din fabrica.
+# ---------------------------------------------------------------- order and hiding (MENU on TV) Same order
+# as on TV (Components/HdsMeniuOrdine): children of each group in user order, and those hidden on TV remain
+# in the tree with "hidden": true (their settings pages and paths to them remain), the page shows them with
+# their sign. Without module (old tests), factory order.
 
 def _ordine():
 	try:
@@ -591,7 +602,7 @@ def _cheieMeniu(nod):
 
 
 def _cheieIntrare(nod):
-	"""Cheia intrarii ca pe televizor: entryID, sau "t:" + numele tradus fara semne (Menu.addItem)."""
+	"""Entry key as on TV: entryID, or "t:" + translated name without symbols (Menu.addItem)."""
 	O = _ordine()
 	if O is None:
 		return nod.get("entryID") or ""
@@ -637,8 +648,8 @@ def _grupDupaCheie(g, cheie):
 
 
 def schimbaOrdinea(arg):
-	"""POST /api/menu-order: {"result", "message", "meniu": arborele nou}. Meniul si intrarea trebuie sa fie in
-	arborele de acum (nimic scris pentru chei necunoscute)."""
+	"""POST /api/menu-order: {"result", "message", "meniu": new tree}. The menu and entry must be in the
+	current tree (nothing written for unknown keys)."""
 	O = _ordine()
 	if O is None or O.setari() is None:
 		return {"result": False, "message": _t("Ordinea meniului nu se poate schimba pe acest receptor.")}
@@ -701,7 +712,7 @@ def schimbaOrdinea(arg):
 
 
 def arbore():
-	"""GET /api/menu: {"result", "meniu": grupul principal}."""
+	"""GET /api/menu: {"result", "menu": main group}."""
 	W = _sw()
 	radacina = _radacinaAntena()
 	if radacina is None:
@@ -727,8 +738,8 @@ def arbore():
 
 
 def _aspectTv():
-	"""MCL1312A: (aspectul meniului asa cum se vede pe televizor: lista / dale / coloane, limba de la dreapta la stanga?),
-	ca pagina sa arate meniul pe coloane cand televizorul il arata asa (si oglindit in araba)."""
+	"""MCL1312A: (menu layout as seen on TV: list / tiles / columns, right-to-left language?), so the page
+	shows the menu in columns when the TV shows it that way (and mirrored in Arabic)."""
 	try:
 		from Screens.Menu import aspectVazut
 		aspect = aspectVazut()
@@ -747,7 +758,7 @@ def _aspectTv():
 
 
 def sectiune(id_meniu):
-	"""Grupa vizibila folosita si de navigarea din paginile categoriei."""
+	"""Visible group also used by navigation from category pages."""
 	def cauta(g):
 		if g.get("id") == id_meniu:
 			return g
@@ -764,7 +775,7 @@ def sectiune(id_meniu):
 
 
 def _cauta(nod, id_intrare, nivel, parinti, adancime=0):
-	"""(nodul vizibil cu entryID-ul dat, lista parintilor lui) sau (None, None)."""
+	"""(node visible with the given entryID, list of its parents) or (None, None)."""
 	W = _sw()
 	if adancime > MAX_ADANCIME:
 		return None, None
@@ -778,14 +789,14 @@ def _cauta(nod, id_intrare, nivel, parinti, adancime=0):
 	return None, None
 
 
-# nivelul la care se cauta drumul spre o intrare: peste orice level= din menu.xml, ca drumul sa se poata arata si cand
-# intrarea e ascunsa la nivelul ales acum pe receptor (requires= ramane: ce nu exista pe receptor nu are drum)
+# Level at which the path to an entry is searched: above any level= from menu.xml, so the path can be shown even when the entry is
+# hidden at the level currently chosen on the receiver (requires= remains: what does not exist on the receiver has no path).
 _NIVEL_ORICARE = 99
 
 
 def _cautaDrum(nod, id_intrare, parinti, adancime=0):
-	"""Lista nodurilor de la primul nivel pana la intrarea (<item>) sau grupul (<menu>) cu entryID-ul sau key-ul dat,
-	sau None."""
+	"""List of nodes from the first level to the entry (<item>) or group (<menu>) with the given entryID or key,
+	or None."""
 	W = _sw()
 	if adancime > MAX_ADANCIME:
 		return None
@@ -807,8 +818,8 @@ def _cautaDrum(nod, id_intrare, parinti, adancime=0):
 
 
 def drum(id_intrare):
-	"""Numele de pe televizor, traduse ca acolo si fara semnele de stare, de la primul nivel al meniului pana la
-	intrare: ["Setări", "Sunet și subtitrări", "Limba sunetului și a subtitrărilor"]; [] daca nu e in meniu."""
+	"""Names as on TV, translated as there and without status symbols, from the first level of the menu to
+	the entry: ["Settings", "Sound and subtitles", "Sound and subtitle language"]; [] if not in the menu."""
 	suprascriere = _suprascriereAliasPreferinte(id_intrare)
 	id_intrare = suprascriere[0].get("entryID") if suprascriere else _idPreferinte(id_intrare)
 	W = _sw()
@@ -825,10 +836,10 @@ def drum(id_intrare):
 
 
 def drumText(id_intrare):
-	"""„Meniu, „Setări”, „Sunet și subtitrări”, „Limba sunetului și a subtitrărilor”” (text simplu, pentru mesaje);
-	numai „Meniu” daca intrarea nu e in meniu."""
-	# cuvantul Meniu si ghilimelele sunt ale limbii meniurilor: drumul intra in pagini dupa traducerea lor
-	# (__DRUM_MENIU__), deci _traducePagina nu il vede
+	""""Menu", "Settings", "Sound and subtitles", "Sound and subtitle language" (plain text, for messages); only
+	"Menu" if the entry is not in the menu."""
+	# The word Menu and the quotes belong to the menu language: the path enters pages after their translation
+	# (__DRUM_MENIU__), so _traducePagina does not see it.
 	ghilimele = _t("„%s”")
 	if ghilimele.count("%s") != 1:
 		ghilimele = u"\u201e%s\u201d"
@@ -836,9 +847,9 @@ def drumText(id_intrare):
 
 
 def _hrefNod(nod):
-	"""Destinatia unei trepte a drumului, calculata din nodul meniului (memorie), aceeasi ca in meniul de sus al
-	paginilor: grupa, pagina web, setarile imaginii sau randul intrarii in /menu (setarile web ale unui plugin raman
-	butonul in plus din /menu)."""
+	"""Destination of a path step, calculated from the menu node (memory), same as in the top menu of
+	pages: group, web page, image settings, or entry row in /menu (web settings of a plugin remain the
+	extra button in /menu)."""
 	if nod.tag == "menu":
 		return hrefIntrare({"tip": "grup", "id": nod.get("entryID") or nod.get("key") or "", "web": nod.get("web") or ""})
 	tinta = _sw()._tinta(nod)
@@ -849,9 +860,9 @@ def _hrefNod(nod):
 
 
 def drumHtml(id_intrare):
-	"""drumText scapat pentru HTML (numele au "&"), cu fiecare treapta clicabila: acelasi text ca drumText, iar numele
-	fiecarei trepte e legatura spre grupa, pagina sau setarile ei (aceleasi destinatii ca meniul de sus al paginilor).
-	Ca drumText, citeste numai arborele meniului din memorie (o verificare a fisierului, ca pe HEAD)."""
+	"""drumText escaped for HTML (names have "&"), with each step clickable: same text as drumText, and the name
+	of each step is a link to the group, page, or its settings (same destinations as the top menu of pages).
+	Like drumText, it reads only the menu tree from memory (a file verification, like on HEAD)."""
 	import html
 	suprascriere = _suprascriereAliasPreferinte(id_intrare)
 	if suprascriere:
@@ -885,7 +896,7 @@ def drumHtml(id_intrare):
 
 
 def hrefIntrare(c):
-	"""Destinatia de citire comuna drumului, grupelor si intrarilor din meniu."""
+	"""Common reading destination for the path, groups, and menu entries."""
 	from urllib.parse import quote
 	if c.get("web"):
 		return c["web"]
@@ -899,8 +910,8 @@ def hrefIntrare(c):
 
 
 def cheiSetup():
-	"""[(cheia din setup.xml, textul intrarii)] pentru intrarile <setup> vizibile acum (ce poate deschide si
-	televizorul), fara dubluri, in ordinea din meniu. Pentru setari_web.py."""
+	"""[(key from setup.xml, entry text)] for <setup> entries visible now (what the TV can also
+	open), without duplicates, in menu order. For setari_web.py."""
 	rez = []
 	vazute = set()
 
@@ -918,8 +929,8 @@ def cheiSetup():
 
 
 def deschide(id_intrare, sesiune=None):
-	"""POST /api/menu-tv?id=: deschide pe televizor o intrare vizibila, dupa entryID. Modulul, ecranul si
-	argumentele vin din menu.xml, nu din cerere."""
+	"""POST /api/menu-tv?id=: opens a visible entry on the TV, by entryID. The module, screen, and arguments
+	come from menu.xml, not from the request."""
 	suprascriere = _suprascriereAliasPreferinte(id_intrare)
 	if suprascriere:
 		nod, extensie = suprascriere
@@ -932,14 +943,14 @@ def deschide(id_intrare, sesiune=None):
 		return {"result": False, "message": _t("Intrarea nu e în meniu.")}
 	nod, parinti = _cauta(principal, id_intrare, W._nivelUtilizator(), [])
 	if nod is None and id_intrare == "usage_setup":
-		# Vechiul API deschide tot ecranul complet; grupul nou pastreaza ID-ul pentru navigare.
+		# The old API opens the entire screen; the new group keeps the ID for navigation.
 		original = W._radacinaMeniu()
 		if original is not None:
 			nod, parinti = _cauta(original.find("menu"), id_intrare, W._nivelUtilizator(), [])
 	if nod is None:
 		nod, parinti = _cauta(principal, _idAntena(id_intrare), W._nivelUtilizator(), [])
 	if nod is None and _idAntena(id_intrare) != id_intrare:
-		# Legaturile vechi ale grupei deschid acelasi meniu, fara a porni o scanare.
+		# Old group links open the same menu, without starting a scan.
 		lant = _cautaDrum(principal, _idAntena(id_intrare), []) or []
 		if lant and lant[-1].tag == "menu" and W._cerintaIndeplinita(lant[-1]):
 			nod, parinti = lant[-1], lant[:-1]
@@ -954,7 +965,7 @@ def deschide(id_intrare, sesiune=None):
 	refuz = W._ocupat(sesiune)
 	if refuz:
 		return {"result": False, "message": refuz}
-	# ca meniul de pe televizor: un nod parinte cu flushConfigOnClose salveaza setarile la inchidere
+	# Like the menu on TV: a parent node with flushConfigOnClose saves settings on close.
 	salveaza = any(p.get("flushConfigOnClose") for p in parinti)
 
 	def _laIesire(*_rezultat):
@@ -990,7 +1001,7 @@ def argumente(request):
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
 			cheie = cheie.decode("utf-8", "replace")
-		# meniu: cheia meniului unei extensii (MLW), langa id-ul ei (ext.<cheie>)
+		# menu: menu key of an extension (MLW), next to its id (ext.<key>).
 		if cheie not in ("id", "meniu"):
 			continue
 		v = (valori or [b""])[0]
@@ -1001,7 +1012,7 @@ def argumente(request):
 
 
 def argumenteOrdine(request):
-	"""meniu, id, fel din cerere."""
+	"""menu, id, type from request."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -1466,9 +1477,9 @@ cerere("/api/menu").then(function(d){
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 TEXTE_PAGINA = {
 	"html": (
 		N_("Meniul receptorului"),
@@ -1495,12 +1506,12 @@ TEXTE_PAGINA = {
 
 
 TEXTE_PAGINA["html"] += (N_("Listă sau dale pe televizor"),)
-# MCL1312A: meniul pe coloane (ca pe televizor cu aspectul Coloane)
+# MCL1312A: menu in columns (like on TV with Columns layout).
 TEXTE_PAGINA["html"] += (N_("Listă, dale sau coloane pe televizor"),)
 TEXTE_PAGINA["js"] += (N_("Arată ca listă"), N_("Arată pe coloane"))
 TEXTE_PAGINA["html"] += (N_("Setările deschise pe televizor"),)
 TEXTE_PAGINA["js"] += (N_("Deschide și arată aici"),)
-# MNH (0.7.5): fila Aranjeaza (ordinea si ascunderea intrarilor, ca MENU pe televizor)
+# MNH (0.7.5): Arrange tab (order and hiding of entries, like MENU on TV).
 TEXTE_PAGINA["html"] += (
 	N_("Aranjează meniul"),
 	N_("Ordinea din fabrică pentru tot meniul"),
@@ -1509,7 +1520,7 @@ TEXTE_PAGINA["html"] += (
 )
 TEXTE_PAGINA["js"] += (
 	N_("Sorting"), N_("Defaults"), N_("Save"), N_("Cancel"),
-	# MLW (0.7.5): semnul extensiilor agatate de meniu
+	# MLW (0.7.5): label for extensions attached to the menu
 	N_("extensie instalată"),
 	N_("ascunsă pe televizor"),
 	N_("Se salvează..."),
@@ -1522,10 +1533,10 @@ TEXTE_PAGINA["js"] += (
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

@@ -2,39 +2,39 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsLoculInternet.py - locul antenei aflat dupa adresa de internet a receptorului. Locul unic al motorului USALS
-# ramane in Components/HdsLocul.py; aici se afla si se scrie prin HdsLocul.seteaza (sursa "internet").
+# HdsLoculInternet.py - antenna location found after the receiver's internet address. The unique USALS motor location
+# remains in Components/HdsLocul.py; here it is found and written via HdsLocul.seteaza (source "internet").
 #
-# Pana la 0.7.9 locul gasit era numai o propunere: omul alegea "Afla locul dupa internet" si raspundea Da la o
-# intrebare (locul dupa adresa e aproximativ, uneori orasul furnizorului). Din 0.8.0 (LOC2: implicit cat timp e
-# internet, inactiv numai fara internet) e locul implicit. Pana la ANT0712A, cu motor configurat rezultatul ramanea o
-# propunere pana la un "Da" pe ecran sau in pagina web; cererea ("Pe receptor nu mișcă nicio antenă
-# fără un 'Da'. Mișcă ce vrei"): cu motor locul se scrie la fel ca fara motor, iar locul ales de om (oras din tabel,
-# coordonate scrise, setarile tunerului de dinainte) ramane al lui, ca pana acum (HdsLocul.automat()). Pe motor randul
-# felului spune ca locul dupa internet e aproximativ (TEXT_MOTOR_AUTOMAT). Asa:
-#   - cat HdsLocul.automat() (omul nu a ales singur un oras sau coordonate), locul se afla singur la fiecare pornire
-#     (laPornire, din Components/SetupDevices.py: acelasi raspuns ca fusul orar, Components/HdsFusTara.py, deci nicio
-#     cerere in plus cand fusul a intrebat deja), dupa primul NTP reusit daca la pornire nu a mers (dupaNtp) si la
-#     deschiderea ecranului sau a paginii web; se scrie numai cand difera de locul de acum (seteaza face sec.update(),
-#     care uita pozitia motorului), iar cat antena se roteste sau merge o inregistrare se mai incearca o data mai tarziu;
-#   - "Afla locul dupa internet" (ecran, web) face din nou locul cel dupa internet si il scrie pe loc;
-#   - cu un VPN pornit pe receptor cererea iese direct, pe langa tunel (LOC3, ocolesteVpn mai jos), deci serverul vede
-#     adresa de acasa a omului, nu pe a serverului VPN; cand nu se poate iesi direct, nu pleaca nicio cerere;
-#   - fara ruta spre internet (citita local din /proc/net/route si /proc/net/ipv6_route, nicio conexiune) nu pleaca
-#     nicio cerere: ramane ultimul loc stiut, iar omul poate alege din lista tarilor si oraselor;
-#   - cu ruta: o singura cerere HTTPS GET spre serverul nostru (ADRESA), fara parametri si fara nimic despre receptor.
-#     Serverul vede numai adresa de internet de la care vine cererea, cauta orasul in baza lui (DB-IP Lite, CC BY 4.0)
-#     si raspunde cu orasul, tara si coordonatele; adresa nu o pastreaza. Niciun serviciu strain nu e intrebat;
-#   - raspunsul se verifica (marime, JSON, fiecare camp, limitele coordonatelor); un oras din tabelul imaginii
-#     (HdsLocul.orase, fisierul oraselor) aflat la cel mult RAZA_KM, in aceeasi tara, ii ia locul: numele romanesc si
-#     coordonatele din tabel, ca la alegerea din lista;
-#   - lista tarilor si oraselor se deschide pe orasul din tabel cel mai apropiat de locul gasit (pentruLista), chiar
-#     daca orasul gasit nu e in tabel.
+# Until 0.7.9 the found location was only a proposal: the user chose "Find location by internet" and answered Yes to a question
+# (location by address is approximate, sometimes the provider's city). From 0.8.0 (LOC2: default as long as there is internet,
+# inactive only without internet) it is the default location. Until ANT0712A, with the motor configured, the result remained a proposal
+# until a "Yes" on the screen or web page; the request ("On the receiver no antenna moves without a 'Yes'. Move
+# what you want"): with the motor, the location is written the same as without a motor, and the location chosen by the user (city
+# from table, written coordinates, previous tuner settings) remains theirs, as before (HdsLocul.automat()). On the motor, the type
+# row says that the location by internet is approximate (TEXT_MOTOR_AUTOMAT). Like this:
+#   - as long as HdsLocul.automatic() (human has not chosen a city or coordinates themselves), the location is found
+#     itself at every boot (laPornire, from Components/SetupDevices.py: same answer as timezone, Components/HdsFusTara.py,
+#     so no extra request when timezone already asked), after the first successful NTP if it didn't work at boot (dupaNtp)
+#     and when opening the screen or web page; it is written only when it differs from the current location (set does
+#     sec.update(), which forgets motor position), and while the antenna rotates or a recording runs it tries again later;
+#   - "Find location via internet" (screen, web) re-finds the internet location and writes it immediately.
+#   - With a VPN turned on on the receiver, the request goes out directly, bypassing the tunnel (LOC3, ocolesteVpn below), so the
+#     server sees the user's home address, not the VPN server's; when it cannot go out directly, no request is sent.
+#   - Without a route to the internet (read locally from /proc/net/route and /proc/net/ipv6_route, no connection), no request is
+#     sent: the last known location remains, and the user can choose from the list of countries and cities.
+#   - With a route: a single HTTPS GET request to our server (ADDRESS), without parameters and without anything about the receiver. The
+#     server sees only the internet address from which the request comes, searches for the city in its database (DB-IP Lite, CC BY
+#     4.0), and responds with the city, country, and coordinates; it does not keep the address. No foreign service is queried.
+#   - The response is verified (size, JSON, each field, coordinate limits); a city from the image table (HdsLocul.orase,
+#     the cities file) located at most RAZA_KM away, in the same country, takes its place: the Romanian name and coordinates
+#     from the table, like choosing from the list.
+#   - the list of countries and cities opens on the city from the table closest to the found location (pentruLista), even if
+#     the found city is not in the table.
 #
-# Firul enigma2 nu asteapta: cererea merge pe un fir separat (Cautare.porneste), locul se scrie pe firul enigma2
-# (reactor.callFromThread), iar ecranul si pagina web intreaba starea (Cautare.stare) pe un ceas. La import nu se
-# atinge nimic din enigma, ca probele de pe PC sa poata pune obiecte false; cererea, ruta si firele se pot inlocui din
-# probe.
+# Thread enigma2 does not wait: the request runs on a separate thread (Search.start), the location is written on thread
+# enigma2 (reactor.callFromThread), and the screen and web page ask for the status (Search.status) on a clock. On import,
+# nothing from enigma is touched, so that PC tests can place fake objects; the request, route, and threads can be replaced from
+# tests.
 import hashlib
 import json
 import math
@@ -44,24 +44,24 @@ import unicodedata
 
 ADRESA = "https://stb.hdsatelit.com/receptor/locul"
 TIMP_S = 8.0
-# cat asteapta omul cel mult: urlopen nu margineste aflarea numelui (DNS), care cu ruta dar fara internet poate tine
-# zeci de secunde; dupa LIMITA_S cautarea e "serverul nu a raspuns", iar raspunsul intarziat al firului nu se mai ia
+# How long the user waits at most: urlopen does not limit name resolution (DNS), which with a route but without internet can take
+# tens of seconds; after LIMITA_S, the search is "server did not respond", and the delayed thread response is no longer taken.
 LIMITA_S = TIMP_S + 4.0
 MARIME_MAX = 4096
 RAZA_KM = 10.0
-# cat de departe poate fi orasul din tabel pe care se deschide lista, cand tara gasita nu e in tabel (pentruLista)
+# how far away the city in the table can be on which the list opens, when the found country is not in the table (pentruLista)
 RAZA_LISTA_KM = 1500.0
-# cat ramane bun un loc gasit pentru confirmarea din pagina web (semnul lui)
+# How long a found location remains valid for confirmation from the web page (its mark).
 VALABIL_S = 1800.0
 AGENT = "hdsatelit-receptor/1"
 FISIER_RUTE4 = "/proc/net/route"
 FISIER_RUTE6 = "/proc/net/ipv6_route"
-# atribuirea ceruta de licenta bazei de pe server, cand raspunsul nu o aduce
+# Attribution required by the server database license, when the response does not provide it.
 SURSA_IMPLICITA = "IP Geolocation by DB-IP (db-ip.com), CC BY 4.0"
 LUNGIME_ORAS = 80
 LUNGIME_SURSA = 160
 
-# steagurile rutelor din nucleul Linux (include/uapi/linux/route.h)
+# Route flags from the Linux kernel (include/uapi/linux/route.h).
 RTF_UP = 0x0001
 RTF_REJECT = 0x0200
 
@@ -77,7 +77,7 @@ def N_(text):
 
 
 def _t(text):
-	"""traducerea enigma2 (functia _ din builtins), sau textul insusi pe PC"""
+	"""the enigma2 translation (the _ function from builtins), or the text itself on PC"""
 	try:
 		return _(text)  # noqa: F821
 	except NameError:
@@ -85,10 +85,10 @@ def _t(text):
 
 
 OPTIUNE = N_("Află locul după internet")
-# pana la ANT0712A: intrebarea si randul de pe motor (nimic nu le mai pune; raman marcate pentru cataloage)
+# Until ANT0712A: the question and the row on the motor (nothing puts them there anymore; they remain marked for catalogs).
 INTREBARE_MOTOR = N_("Loc aproximativ după internet: %(loc)s (%(coordonate)s). Pentru antena cu motor trebuie locul exact; orașul furnizorului poate fi departe de casă. Folosești aceste coordonate pentru antenă?")
 TEXT_MOTOR = N_("Pe antena cu motor, confirmă locul aproximativ după internet sau scrie coordonatele exacte ale antenei.")
-# ANT0712A: felul locului pe antena cu motor, cand se afla singur dupa internet (motivul vechii intrebari, ca informatie)
+# ANT0712A: the type of location on the motorized antenna, when found automatically via internet (the reason for the old question, as information).
 TEXT_MOTOR_AUTOMAT = N_("Locul se află singur după internet și e aproximativ. Dacă antena cu motor nu nimerește sateliții, scrie coordonatele exacte ale casei.")
 CAUT = N_("Caut locul după adresa de internet a receptorului...")
 MESAJ_FARA_RETEA = N_("Receptorul nu are internet acum, deci locul nu se poate afla singur. Alege țara și orașul din listă.")
@@ -99,9 +99,9 @@ MESAJ_PREA_DES = N_("Locul s-a cerut de prea multe ori de la această adresă de
 MESAJ_EXPIRAT = N_("Locul găsit nu mai este cel arătat. Caută din nou sau alege țara și orașul din listă.")
 NOTA_SURSA = N_("Coordonatele orașelor din listă: %s. Locul după internet vine de la serverul HD Satelit, care nu păstrează adresa de internet.")
 TEXT_SERVER = N_("prin serverul HD Satelit")
-# felul locului, pe televizor si in pagina web (LOC2)
+# Type of location, on TV and on the web page (LOC2).
 TEXT_AUTOMAT = N_("Locul se află singur după internet. Dacă nu e orașul tău, alege-l din listă.")
-# %s = randul OPTIUNE, tradus (acelasi nume ca in lista ecranului)
+# %s = OPTION row, translated (same name as in the screen list).
 TEXT_ALES = N_("Locul l-ai ales tu. Ca să se afle singur, alege: %s.")
 
 
@@ -114,7 +114,7 @@ def _locul():
 	return HdsLocul
 
 
-# ---------------------------------------------------------------- ruta spre internet (numai fisiere locale)
+# ---------------------------------------------------------------- internet route (local files only)
 
 def _citesteRanduri(cale):
 	try:
@@ -132,7 +132,7 @@ def _steaguri(text):
 
 
 def _ruta4(cale):
-	"""o ruta implicita IPv4 pornita, nerefuzata, pe o interfata adevarata (nu lo, nu *)"""
+	"""An IPv4 default route started, not refused, on a real interface (not lo, not *)."""
 	for rand in _citesteRanduri(cale)[1:]:
 		c = rand.split()
 		if len(c) < 8:
@@ -146,8 +146,8 @@ def _ruta4(cale):
 
 
 def _ruta6(cale):
-	"""o ruta implicita IPv6 (::/0) pornita, nerefuzata, pe o interfata adevarata; ruta ::/0 'unreachable' pe lo, pe care
-	nucleul o pune singur, nu se socoteste"""
+	"""An IPv6 default route (::/0) started, not refused, on a real interface; the ::/0 'unreachable' route on lo, which
+	the kernel puts itself, does not count."""
 	for rand in _citesteRanduri(cale):
 		c = rand.split()
 		if len(c) < 10:
@@ -161,50 +161,50 @@ def _ruta6(cale):
 
 
 def retea(rute4=None, rute6=None):
-	"""True daca receptorul are o ruta implicita (IPv4 sau IPv6). Nicio conexiune: numai tabelele de rute ale
-	nucleului. Fara ruta, nicio cerere nu pleaca."""
+	"""True if the receiver has a default route (IPv4 or IPv6). No connection: only kernel route tables.
+	Without a route, no request goes out."""
 	return _ruta4(rute4 or FISIER_RUTE4) or _ruta6(rute6 or FISIER_RUTE6)
 
 
-# ---------------------------------------------------------------- ocolirea VPN-ului receptorului (LOC3)
+# ---------------------------------------------------------------- bypassing the receiver's VPN (LOC3)
 #
-# Din 0.8.0 VPN-ul nu se aplica la ce se afla dupa locul omului pe internet: locul antenei, fusul
-# orar (HdsFusTara) si limba aleasa singura dupa tara (HdsLimbaTara). Toate trei cer serverul nostru prin _citesteUrl,
-# deci ocolirea sta numai aici.
+# From 0.8.0, the VPN does not apply to what is located after the user's internet location: the antenna location,
+# time zone (HdsFusTara), and the language chosen solely by country (HdsLimbaTara). All three request our server via _citesteUrl,
+# so the bypass only happens here.
 #
-# Cum: cand pe receptor exista o interfata de tunel (VPN-ul imaginii, Components/HdsVpn.py: hdsvpn0..5 si ipsec0,
-# rutate prin tabela 51830 si reguli "ip rule"; sau un OpenVPN/WireGuard pus altfel: tun, tap, wg), adresele IPv4 ale
-# serverului primesc pe durata cererii cate o ruta /32 in tabela main, prin poarta rutei implicite din main (cea de
-# dinainte de VPN, pe care HdsVpn nu o atinge). Regula HdsVpn "lookup main suppress_prefixlength 0" lasa un /32 sa
-# treaca inaintea tabelei VPN (si inaintea opririi totale, "unreachable default" din tabela VPN), iar un /32 bate si jumatatile
-# /1 ale unui OpenVPN strain. Dupa "ip route replace" se verifica cu "ip -4 route get" ca iesirea e interfata directa;
-# cererea merge numai spre adresele rutate (IPv4; certificatul si SNI raman ale numelui serverului), iar rutele se scot
-# in finally. Fara interfata de tunel nu ruleaza nicio comanda: cererea e cea de pana acum.
-# Cand ocolirea nu se poate (nicio ruta implicita directa in main, "ip" cade, verificarea arata tot tunelul) cererea nu
-# pleaca: locul, fusul si limba raman cele stiute, ca sa nu se mute motorul pe orasul serverului VPN.
-# Un VPN pe routerul omului nu se vede de pe receptor si nu se poate ocoli: atunci serverul vede iesirea VPN-ului, iar
-# omul isi alege orasul din lista.
+# How: when a tunnel interface exists on the receiver (image VPN, Components/HdsVpn.py: hdsvpn0..5 and ipsec0, routed via table
+# 51830 and "ip rule" rules; or a OpenVPN/WireGuard set up differently: tun, tap, wg), the IPv4 addresses of the server receive a
+# /32 route in the main table for the duration of the request, via the default route gateway in main (the one before the VPN,
+# which HdsVpn does not touch). The HdsVpn rule "lookup main suppress_prefixlength 0" lets a /32 pass before the VPN table (and
+# before the total stop, "unreachable default" from the VPN table), and a /32 also beats the /1 halves of a foreign OpenVPN. After "ip route
+# replace", it is verified with "ip -4 route get" that the output is the direct interface; the request goes only to the routed
+# addresses (IPv4; the certificate and SNI remain those of the server name), and the routes are removed in finally. Without a tunnel
+# interface, no command runs: the request is the one used until now. When the bypass is not possible
+# (no direct default route in main, "ip" fails, the check shows the whole tunnel), the request does not leave: the location, time
+# zone, and language remain the known ones, so the engine does not move to the VPN server's city. A VPN on the
+# user's router is not visible from the receiver and cannot be bypassed: in that case, the server sees the VPN output, and the user
+# chooses their city from the list.
 
-# interfetele tunelurilor: OpenVPN tun/tap, WireGuard wg, HdsVpn hdsvpnN, strongSwan kernel-libipsec ipsec0
+# tunnel interfaces: OpenVPN tun/tap, WireGuard wg, HdsVpn hdsvpnN, strongSwan kernel-libipsec ipsec0
 PREFIXE_TUNEL = ("tun", "tap", "wg", "hdsvpn", "ipsec")
 FISIER_INTERFETE = "/proc/net/dev"
 PROGRAM_IP = "/sbin/ip"
 TIMP_IP_S = 5
 RTF_GATEWAY = 0x0002
-# cate adrese IPv4 ale serverului se ruteaza cel mult (Cloudflare da doua)
+# How many IPv4 addresses of the server are routed at most (Cloudflare gives two).
 MAX_ADRESE = 4
-# probele de pe PC: fn(argv fara /sbin/ip, timp) -> (cod, text); fn(gazda, port) -> [adrese IPv4]
+# PC probes: fn(argv without /sbin/ip, time) -> (code, text); fn(host, port) -> [IPv4 addresses].
 RULATOR = None
 REZOLVA = None
 _ZAVOR_OCOLIRE = threading.Lock()
 
 
 class FaraOcolire(IOError):
-	"""VPN pornit pe receptor, dar cererea nu poate iesi direct: nu pleaca"""
+	"""VPN turned on on the receiver, but the request cannot go out directly: it does not go out."""
 
 
 def interfeteTunel(cale=None):
-	"""numele interfetelor de tunel VPN ale receptorului (din /proc/net/dev, fara nicio conexiune)"""
+	"""Names of the receiver's VPN tunnel interfaces (from /proc/net/dev, without any connection)."""
 	rez = []
 	for rand in _citesteRanduri(cale or FISIER_INTERFETE):
 		if ":" not in rand:
@@ -217,15 +217,15 @@ def interfeteTunel(cale=None):
 
 
 def _ipDinHex(text):
-	"""adresa IPv4 din /proc/net/route (ordinea octetilor gazdei, little-endian pe toate receptoarele)"""
+	"""IPv4 address from /proc/net/route (host byte order, little-endian on all receivers)."""
 	import socket
 	import struct
 	return socket.inet_ntoa(struct.pack("<I", int(text, 16)))
 
 
 def poartaDirecta(rute4=None):
-	"""(interfata, poarta sau None) a rutei implicite IPv4 din tabela main care nu e pe un tunel, cu metrica cea mai
-	mica; None daca nu exista (de exemplu un VPN strain care a inlocuit ruta implicita)"""
+	"""(interface, gateway or None) of the IPv4 default route in the main table that is not on a tunnel, with the lowest
+	metric; None if it does not exist (e.g., a foreign VPN that replaced the default route)."""
 	bune = []
 	for rand in _citesteRanduri(rute4 or FISIER_RUTE4)[1:]:
 		c = rand.split()
@@ -261,8 +261,8 @@ def _ip(argv, timp=TIMP_IP_S):
 
 
 def iesirea(adresa):
-	"""interfata pe care pleaca acum un pachet spre `adresa` (ip -4 route get, cu regulile VPN-ului); None daca ruta
-	e refuzata (oprirea totala) sau nu se stie"""
+	"""interface on which a packet currently leaves for `adresa` (ip -4 route get, with VPN rules); None if
+	route is refused (total stop) or unknown"""
 	import re
 	cod, text = _ip(["-4", "route", "get", adresa])
 	if cod != 0:
@@ -287,7 +287,7 @@ def _rutaArgv(adresa, interfata, poarta):
 
 
 def _deschideSpre(adrese):
-	"""urlopen pe adresele IPv4 date (in ordine), cu numele serverului pastrat pentru certificat, SNI si Host"""
+	"""urlopen on the given IPv4 addresses (in order), with the server name kept for certificate, SNI, and Host."""
 	import socket
 	import http.client
 	import urllib.request
@@ -314,11 +314,11 @@ def _deschideSpre(adrese):
 
 
 def ocolesteVpn(adresa, cerere, tunele=None, rute4=None):
-	"""Ruleaza `cerere(deschide)` cu cererea spre `adresa` iesind direct, nu prin VPN-ul receptorului.
-	`deschide(Request, timeout=)` e urlopen-ul de folosit. Arunca FaraOcolire cand nu se poate iesi direct."""
+	"""Run `cerere(deschide)` with the request to `adresa` going direct, not through the receiver VPN.
+	`deschide(Request, timeout=)` is the urlopen to use. Throw FaraOcolire when direct exit is not possible."""
 	try:
 		from urllib.parse import urlsplit
-	except ImportError:  # Python 2, numai pe PC
+	except ImportError:  # Python 2, PC only
 		from urlparse import urlsplit
 	tunele = interfeteTunel() if tunele is None else tunele
 	if not tunele:
@@ -353,11 +353,11 @@ def ocolesteVpn(adresa, cerere, tunele=None, rute4=None):
 					jurnal("ruta %s/32 nu s-a scos: %s" % (ip, text.strip()[:200]))
 
 
-# ---------------------------------------------------------------- cererea si verificarea raspunsului
+# ---------------------------------------------------------------- request and response verification
 
 def _citesteUrl(adresa, timp, limita):
-	"""(cod HTTP, corp) pentru un GET; arunca numai la erorile de retea (fara raspuns, timp depasit, certificat).
-	Corpul se citeste cel mult pana la limita + 1 octeti. Cu VPN pe receptor cererea iese direct (ocolesteVpn)."""
+	"""(HTTP code, body) for a GET; throw only on network errors (no response, timeout, certificate). Read
+	body at most up to limit + 1 bytes. With VPN on the receiver, the request goes direct (ocolesteVpn)."""
 	return ocolesteVpn(adresa, lambda deschide: _citesteUrlPrin(deschide, adresa, timp, limita))
 
 
@@ -365,7 +365,7 @@ def _citesteUrlPrin(deschide, adresa, timp, limita):
 	try:
 		from urllib.request import Request, urlopen
 		from urllib.error import HTTPError
-	except ImportError:  # Python 2, numai pe PC
+	except ImportError:  # Python 2, PC only
 		from urllib2 import Request, urlopen, HTTPError
 	cerere = Request(adresa, headers={"User-Agent": AGENT, "Accept": "application/json", "Accept-Encoding": "identity"})
 	try:
@@ -392,8 +392,8 @@ def _numar(x, maxim):
 
 
 def _text(x, maxim):
-	"""un text scurt de afisat: forma NFC, fara caractere de control, fara spatii la capete; None daca lipseste sau e
-	prea lung"""
+	"""A short text to display: NFC form, no control characters, no spaces at the ends; None if missing or
+	too long."""
 	if not isinstance(x, str):
 		return None
 	x = unicodedata.normalize("NFC", x)
@@ -404,8 +404,8 @@ def _text(x, maxim):
 
 
 def verifica(corp):
-	"""Corpul raspunsului (octeti) -> {"oras", "tara", "tara_nume", "lat_mii", "lon_mii", "sursa"}; ValueError cu
-	motivul daca nu se poate folosi. Coordonatele sunt in miimi de grad, nord si est pozitive."""
+	"""Response body (bytes) -> {"city", "country", "tara_nume", "lat_mii", "lon_mii", "source"}; ValueError with reason
+	if it cannot be used. Coordinates are in thousandths of a degree, north and east positive."""
 	if not isinstance(corp, (bytes, bytearray)):
 		raise ValueError("corpul nu e octeti")
 	if len(corp) > MARIME_MAX:
@@ -433,7 +433,7 @@ def verifica(corp):
 
 
 def distantaKm(lat1, lon1, lat2, lon2):
-	"""distanta pe sfera (haversine), in km; coordonatele in grade"""
+	"""Distance on the sphere (haversine), in km; coordinates in degrees."""
 	f1, f2 = math.radians(lat1), math.radians(lat2)
 	df, dl = f2 - f1, math.radians(lon2 - lon1)
 	a = math.sin(df / 2) ** 2 + math.cos(f1) * math.cos(f2) * math.sin(dl / 2) ** 2
@@ -441,9 +441,9 @@ def distantaKm(lat1, lon1, lat2, lon2):
 
 
 def potrivesteTabel(rez, orase=None):
-	"""Orasul cel mai apropiat din tabelul imaginii, din aceeasi tara si la cel mult RAZA_KM, ia locul celui gasit
-	(numele si coordonatele din tabel, din_tabel=True); altfel raman cele de pe server, rotunjite la 0,01 grade, ca in
-	tabel. `orase` (probele): [(nume, lat_mii, lon_mii)] ale tarii."""
+	"""The nearest city from the image table, in the same country and at most RAZA_KM, replaces the found one (name and
+	coordinates from the table, din_tabel=True); otherwise, those from the server remain, rounded to 0,01 degrees, as in the
+	table. `orase` (samples): [(name, lat_mii, lon_mii)] of the country."""
 	rez = dict(rez)
 	if orase is None:
 		try:
@@ -466,8 +466,8 @@ def potrivesteTabel(rez, orase=None):
 
 
 def _celMaiAproape(lat, lon, orase):
-	"""(distanta in km, nume) al orasului din `orase` [(nume, lat_mii, lon_mii)] cel mai aproape de lat, lon (grade);
-	None cand lista e goala"""
+	"""(distance in km, name) of the city from `orase` [(name, lat_mii, lon_mii)] closest to lat, lon (degrees); None
+	when the list is empty"""
 	cel = None
 	for nume, lat_t, lon_t in orase:
 		d = distantaKm(lat, lon, lat_t / 1000.0, lon_t / 1000.0)
@@ -477,11 +477,11 @@ def _celMaiAproape(lat, lon, orase):
 
 
 def pentruLista(rez, orase=None, coduri=None):
-	"""(tara, oras) din tabelul imaginii pe care se deschide lista cand omul nu primeste locul gasit: orasul cel mai
-	apropiat de locul gasit din tara gasita, oricat de departe (potrivesteTabel il inlocuieste numai la cel mult
-	RAZA_KM). Cand tara gasita nu e in tabel: cel mai apropiat oras al oricarei tari din tabel, cel mult RAZA_LISTA_KM.
-	("", "") cand nimic nu se potriveste (lista se deschide pe locul de acum). `orase(cod)` -> [(nume, lat_mii,
-	lon_mii)] si `coduri` (codurile tarilor) se inlocuiesc in probe."""
+	"""Country/city from the image table where the list opens when the location is not found: the city closest to the
+	found location in the found country, regardless of distance (potrivesteTabel replaces it only within RAZA_KM).
+	When the found country is not in the table: the closest city of any country in the table, within RAZA_LISTA_KM.
+	("", "") when nothing matches (the list opens at the current location). `orase(cod)` -> [(name, lat_mii,
+	lon_mii)] and `coduri` (country codes) are replaced in probes."""
 	try:
 		lat, lon = rez["lat_mii"] / 1000.0, rez["lon_mii"] / 1000.0
 		din_fisier = orase is None
@@ -490,7 +490,7 @@ def pentruLista(rez, orase=None, coduri=None):
 		if cel is not None:
 			return rez["tara"], cel[1]
 		if din_fisier and coduri is None:
-			# toata lumea dintr-o singura citire a fisierului oraselor (nu cate o citire pe tara)
+			# Everyone from a single read of the city file (not one read per country)
 			for cod, nume, lat_t, lon_t in _locul().toateOrasele():
 				d = distantaKm(lat, lon, lat_t / 1000.0, lon_t / 1000.0)
 				if d <= RAZA_LISTA_KM and (cel is None or d < cel[0]):
@@ -510,7 +510,7 @@ def pentruLista(rez, orase=None, coduri=None):
 
 
 def _mesajCeas(eroare):
-	"""textul "ceasul receptorului e gresit" cand certificatul cade din cauza ceasului (Components/HdsCeasHttps.py)"""
+	"""The text "receiver clock is wrong" when the certificate fails due to the clock (Components/HdsCeasHttps.py)"""
 	try:
 		from Components import HdsCeasHttps
 		return HdsCeasHttps.mesaj(eroare)
@@ -519,8 +519,8 @@ def _mesajCeas(eroare):
 
 
 def cauta(citeste_url=None, adresa=None, timp=TIMP_S):
-	"""Cererea si verificarea. Blocanta: numai pe firul cautarii. -> (GASIT, rezultat) sau (EROARE, mesajul pentru om).
-	`citeste_url(adresa, timp, limita)` -> (cod HTTP, corp) se inlocuieste in probe."""
+	"""Request and verification. Blocking: only on the search thread. -> (FOUND, result) or (ERROR, user message).
+	`citeste_url(address, time, limit)` -> (HTTP code, body) is replaced in probes."""
 	citeste_url = citeste_url or _citesteUrl
 	try:
 		cod, corp = citeste_url(adresa or ADRESA, timp, MARIME_MAX)
@@ -530,8 +530,8 @@ def cauta(citeste_url=None, adresa=None, timp=TIMP_S):
 	if cod == 429:
 		return EROARE, _t(MESAJ_PREA_DES)
 	if cod == 404:
-		# 404 cu {"eroare": "negasit"} e raspunsul serviciului (adresa nu are oras in baza); orice alt 404 (pagina
-		# serverului web, serviciul nepus inca) inseamna ca serverul nu poate da locul
+		# 404 with {"error": "not found"} is the service response (address has no city in the database); any other 404 (web
+		# server page, service not yet deployed) means the server cannot provide the location
 		try:
 			negasit = json.loads(bytes(corp).decode("utf-8")).get("eroare") == "negasit"
 		except Exception:
@@ -548,10 +548,10 @@ def cauta(citeste_url=None, adresa=None, timp=TIMP_S):
 	return GASIT, potrivesteTabel(rez)
 
 
-# ---------------------------------------------------------------- textele pentru om
+# ---------------------------------------------------------------- human-readable texts
 
 def numeTara(rez):
-	"""numele tarii in tabelul imaginii (romanesc), altfel cel de pe server, altfel codul"""
+	"""Country name in the image table (Romanian), otherwise the one from the server, otherwise the code"""
 	try:
 		nume = _locul().numeTara(rez["tara"])
 	except Exception:
@@ -575,7 +575,7 @@ def textSursa(rez):
 
 
 def textFel():
-	"""ce face locul de acum: se afla singur dupa internet (pe motor, cu randul ca e aproximativ) sau l-a ales omul"""
+	"""What the current location does: found automatically via internet (on the motor, sequentially as it is approximate) or chosen by the user"""
 	try:
 		if _locul().automat():
 			return _t(TEXT_MOTOR_AUTOMAT) if _locul().areMotor() else _t(TEXT_AUTOMAT)
@@ -585,12 +585,12 @@ def textFel():
 
 
 def semn(rez):
-	"""semnul locului gasit: pagina web confirma exact locul pe care l-a aratat"""
+	"""Found location sign: web page confirms exactly the location shown"""
 	text = u"%s|%s|%d|%d" % (rez["tara"], rez["oras"], rez["lat_mii"], rez["lon_mii"])
 	return hashlib.sha1(text.encode("utf-8")).hexdigest()[:16]
 
 
-# ---------------------------------------------------------------- cautarea (una singura, a ecranului si a paginii web)
+# ---------------------------------------------------------------- search (single, for screen and web page)
 
 def _firDaemon(functie):
 	t = threading.Thread(target=functie, name="hds-locul-internet")
@@ -600,7 +600,7 @@ def _firDaemon(functie):
 
 
 def _peFirulPrincipal(functie):
-	"""`functie` pe firul enigma2 (locul se scrie in config si nucleu numai de acolo)"""
+	"""`functie` on thread enigma2 (the location is written to config and kernel only from there)"""
 	principal = getattr(threading, "main_thread", None)
 	if principal is not None and threading.current_thread() is principal():
 		functie()
@@ -610,8 +610,8 @@ def _peFirulPrincipal(functie):
 
 
 def laFel(rez, L=None):
-	"""True cand locul gasit e chiar locul de acum (aceleasi coordonate, aceeasi tara si acelasi oras): nu se scrie din
-	nou (seteaza ar face sec.update(), care uita pozitia motorului)"""
+	"""True when the found location is the same as the current one (same coordinates, same country and city): do not rewrite
+	(seteaza would trigger sec.update(), which forgets the motor position)"""
 	L = L or _locul()
 	try:
 		st = L.stare()
@@ -622,9 +622,9 @@ def laFel(rez, L=None):
 
 
 def aplica(rez, actualizeaza_sec=True, L=None, confirmat=True):
-	"""Locul gasit devine locul antenei, si pe motor (ANT0712A: fara intrebare; `confirmat` nu mai schimba nimic). Pe
-	firul enigma2. -> (True, "") (scris sau deja acelasi) sau (False, motivul pentru om: antena se roteste, o
-	inregistrare...)"""
+	"""The found location becomes the antenna location, and on the motor (ANT0712A: without prompt; `confirmat` no longer changes
+	anything). On thread enigma2. -> (True, "") (written or already the same) or (False, reason for the user: antenna is rotating,
+	a recording...)"""
 	L = L or _locul()
 	if laFel(rez, L):
 		jurnal("locul dupa internet ramane %s" % textLoc(rez))
@@ -637,12 +637,12 @@ def aplica(rez, actualizeaza_sec=True, L=None, confirmat=True):
 
 
 def intrebareMotor(rez):
-	"""textul vechi al intrebarii de pe motor (pana la ANT0712A); nimic nu il mai pune"""
+	"""Old prompt text on the motor (until ANT0712A); nothing triggers it anymore"""
 	return _t(INTREBARE_MOTOR) % {"loc": textLoc(rez), "coordonate": textCoordonate(rez)}
 
 
 def _alegerea(L=None):
-	"""Fotografia alegerii, inclusiv rescrierea manuala a aceluiasi loc."""
+	"""Snapshot of the choice, including manual rewriting of the same location."""
 	L = L or _locul()
 	st = L.stare()
 	return (getattr(L, "revizie", lambda: 0)(), L.automat(), st.get("stabilit"),
@@ -650,8 +650,8 @@ def _alegerea(L=None):
 
 
 class Cautare(object):
-	"""Cautarea comuna TV/web. Cu scrie=True, rezultatul ajunge pe firul principal si se aplica, cu sau fara motor
-	(ANT0712A), numai cat locul e tot cel dupa internet sau omul l-a cerut acum (la_cerere)."""
+	"""Common TV/web search. With write=True, the result reaches the main thread and is applied, with or without motor (ANT0712A), only
+	as long as the location is still the one from the internet or the user requested it now (la_cerere)."""
 
 	def __init__(self, cauta_=None, retea_=None, fir=None, ceas=None, pe_fir=None, aplica_=None):
 		self._cauta = cauta_ or cauta
@@ -677,13 +677,13 @@ class Cautare(object):
 		self._mesajScris = mesaj_scris
 		self._confirmare = confirmare
 		self._semn = (semn(rezultat) + "-%d" % self._generatie) if rezultat is not None else ""
-		# orasul din tabel pe care se deschide lista (o singura data, cand se afla locul)
+		# City from the table where the list opens (once, when the location is found)
 		self._lista = pentruLista(rezultat) if rezultat is not None else ("", "")
 		self._cand = self._ceas() if rezultat is not None else None
 
 	def porneste(self, scrie=False, actualizeaza_sec=True, la_cerere=False):
-		"""True: o cautare a pornit (sau era deja in curs). False: receptorul nu are ruta spre internet, deci nu pleaca
-		nicio cerere; stare() spune de ce. Cu `scrie`, locul gasit se aplica (si pe motor, ANT0712A)."""
+		"""True: a search started (or was already in progress). False: the receiver has no route to the internet, so no request
+		leaves; stare() says why. With `scrie`, the found location is applied (also on the motor, ANT0712A)."""
 		with self._zavor:
 			if self._confirmare and self._alegere == _alegerea() and self._cand is not None and \
 					0 <= self._ceas() - self._cand <= VALABIL_S:
@@ -692,8 +692,8 @@ class Cautare(object):
 				self._scrie = self._scrie or scrie
 				self._laCerere = self._laCerere or la_cerere
 				if la_cerere:
-					# O apasare noua poate urma unei alegeri manuale; reutilizam reteaua,
-					# dar propunerea apartine acum acestei cereri explicite.
+					# A new press can follow a manual selection; we reuse the network,
+					# but the proposal now belongs to this explicit request.
 					self._alegere = _alegerea()
 				return True
 		if not self._retea():
@@ -735,11 +735,11 @@ class Cautare(object):
 				self._pune(EROARE, mesaj=x)
 
 	def _scrieSiPune(self, generatie, rez, actualizeaza_sec):
-		# Verificarea precede orice efect, inclusiv un callback asteptat pe firul principal.
+		# Verification precedes any effect, including an expected callback on the main thread.
 		with self._zavor:
 			if generatie != self._generatie:
 				return
-		# omul a ales singur un oras sau coordonatele cat se cauta (raspunsul poate veni dupa ~12 s): alegerea lui ramane
+		# User manually chose a city or coordinates while searching (response may arrive after ~12 s): their choice remains
 		try:
 			automat = self._alegere == _alegerea() and (self._laCerere or _locul().automat())
 		except Exception:
@@ -763,8 +763,8 @@ class Cautare(object):
 			self._pune(GASIT, rezultat=rez, scris=bool(ok), mesaj_scris=text or "")
 
 	def propune(self, rez):
-		"""Rezultatul comun de la pornire, fara scriere sau cerere noua de retea. Pana la ANT0712A il cerea pornirea pe
-		motor (propunerea cu intrebare); acum nimic nu il mai cheama."""
+		"""Common result at boot, without write or new network request. Until ANT0712A, boot requested it on
+		the motor (proposal with prompt); now nothing calls it."""
 		with self._zavor:
 			if self._stare == LUCREAZA or (self._confirmare and self._alegere == _alegerea()):
 				return
@@ -773,7 +773,7 @@ class Cautare(object):
 			self._pune(GASIT, rezultat=rez, confirmare=True)
 
 	def renunta(self, semn_):
-		"""Refuzul propunerii nu scrie nici modul, nici coordonatele si invalideaza confirmarile vechi."""
+		"""Refusing the proposal does not write the mode or coordinates and invalidates old confirmations."""
 		with self._zavor:
 			if not semn_ or semn_ != self._semn or not self._confirmare:
 				return False
@@ -782,9 +782,9 @@ class Cautare(object):
 		return True
 
 	def stare(self):
-		"""{"stare", "mesaj", "semn", "gasit": {...} sau None, "scris": True/False/None, "mesaj_scris"}: o copie, buna de
-		dat ecranului si paginii. O cautare care trece de LIMITA_S devine aici eroare ("serverul nu a raspuns"); firul ei
-		nu mai schimba nimic."""
+		"""{"state", "message", "sign", "found": {...} or None, "written": True/False/None, "mesaj_scris"}: a copy, good for
+		the screen and page. A search that passes LIMITA_S becomes an error here ("server did not respond"); its thread no
+		longer changes anything."""
 		with self._zavor:
 			if self._stare == LUCREAZA and self._inceput is not None and \
 					not 0 <= self._ceas() - self._inceput <= LIMITA_S:
@@ -796,12 +796,12 @@ class Cautare(object):
 			confirmare = self._confirmare and self._alegere == _alegerea() and \
 				self._cand is not None and 0 <= self._ceas() - self._cand <= VALABIL_S
 		d = {"stare": st, "mesaj": mesaj, "semn": s, "gasit": None, "scris": scris, "mesaj_scris": mesaj_scris}
-		# ANT0712A: nicio intrebare (cheile raman, goale, pentru ecranele si paginile vechi); o propunere veche
-		# (propune) se mai poate folosi cu foloseste(semn)
+		# ANT0712A: no prompt (keys remain, empty, for old screens and pages); an old proposal
+		# (propune) can still be used with uses(sign)
 		d["confirmare"] = bool(confirmare)
 		d["intrebare"] = ""
 		if st == GASIT and rez is not None:
-			# tara_lista si oras_lista: unde se deschide lista (orasul gasit poate lipsi din tabel)
+			# tara_lista and oras_lista: where the list opens (the found city may be missing from the table)
 			d["gasit"] = {"oras": rez["oras"], "tara": rez["tara"], "tara_nume": numeTara(rez),
 				"lat": rez["lat_mii"] / 1000.0, "lon": rez["lon_mii"] / 1000.0, "coordonate": textCoordonate(rez),
 				"sursa": textSursa(rez), "loc": textLoc(rez), "din_tabel": bool(rez.get("din_tabel")),
@@ -809,8 +809,8 @@ class Cautare(object):
 		return d
 
 	def foloseste(self, semn_=None, actualizeaza_sec=True):
-		"""Confirmarea explicita a locului gasit (HdsLocul.seteaza, sursa internet). Cu `semn_`,
-		numai daca e chiar locul aratat si nu a trecut VALABIL_S. -> (True, "") sau (False, motivul)."""
+		"""Explicit confirmation of the found location (HdsLocul.set, internet source). With `semn_`, only
+		if it is indeed the shown location and VALABIL_S has not passed. -> (True, "") or (False, reason)."""
 		with self._zavor:
 			st, rez, s, cand = self._stare, self._rezultat, self._semn, self._cand
 			alegere, scris = self._alegere, self._scris
@@ -836,12 +836,12 @@ class Cautare(object):
 CAUTARE = Cautare()
 
 
-# ---------------------------------------------------------------- locul singur, la pornire (LOC2)
+# ---------------------------------------------------------------- auto-location at startup (LOC2)
 
-# de cate ori si la ce interval se mai incearca scrierea cand antena se roteste sau merge o inregistrare
+# How many times and at what interval to retry writing when the antenna is rotating or a recording is active
 REINCERCARI = 10
 PAUZA_REINCERCARE_S = 120.0
-# cat asteapta firul pornirii raspunsul fusului orar (HdsFusTara: pana la TERMEN_S, 180 s, plus asteptarea limbii)
+# How long the boot thread waits for the timezone response (HdsFusTara: until TERMEN_S, 180 s, plus language wait)
 ASTEPTARE_FUS_S = 300.0
 
 _PORNIRE = {"facut": False, "dupa_ntp": False, "lucreaza": False}
@@ -859,8 +859,8 @@ def _maiTarziu(secunde, functie):
 
 
 def _raspunsPornire(fus=None, ceas=None, dormi=None):
-	"""(cod, corp) pentru locul de la pornire: raspunsul primit de fusul orar (o singura cerere pe pornire), altfel o
-	cerere a noastra (HdsFusTara.cere: asteapta ruta, reincearca la erorile de retea)"""
+	"""(code, body) for the boot location: response received by the timezone (one request per boot), otherwise
+	our request (HdsFusTara.cere: waits for route, retries on network errors)"""
 	F = fus or _fus()
 	ceas = ceas or time.monotonic
 	dormi = dormi or time.sleep
@@ -877,7 +877,7 @@ def _raspunsPornire(fus=None, ceas=None, dormi=None):
 
 
 def _dinRaspuns(raspuns):
-	"""(cod, corp) -> rezultatul potrivit cu tabelul sau None"""
+	"""(code, body) -> result matched with the table or None"""
 	cod, corp = raspuns
 	if cod != 200:
 		jurnal("locul la pornire: serverul a raspuns %s" % (corp if cod is None else "HTTP %s" % cod))
@@ -890,15 +890,21 @@ def _dinRaspuns(raspuns):
 
 
 def _scrieLaPornire(rez, ramase, L=None, mai_tarziu=None, alegere=None):
-	"""pe firul enigma2: locul gasit, daca locul e tot cel dupa internet; cat antena se roteste sau merge o
-	inregistrare, inca o incercare peste PAUZA_REINCERCARE_S (de cel mult REINCERCARI ori)"""
+	"""On the enigma2 thread: found location, if the location is still the one from the internet; while antenna is rotating
+	or recording is active, one more attempt after PAUZA_REINCERCARE_S (at most REINCERCARI times)"""
 	L = L or _locul()
 	if not L.automat() or (alegere is not None and alegere != _alegerea(L)):
 		jurnal("locul l-a ales omul intre timp: ramane")
 		return False
-	# ANT0712A: si pe motor locul se scrie (pana atunci era numai o propunere cu intrebare)
+	# ANT0712A: location is also written on the motor (previously it was only a proposal with a prompt)
 	ok, text = aplica(rez, L=L)
 	if ok:
+		# The optional weather plugin may have loaded before the network was ready.
+		from sys import modules
+		plugin = modules.get("Plugins.Extensions.OAWeather.plugin")
+		if plugin is not None:
+			from Components.HdsAdaptariPluginuri import completeazaFavoriteMeteo
+			completeazaFavoriteMeteo(plugin)
 		return True
 	jurnal("locul dupa internet nu s-a scris acum (%s)" % text)
 	if ramase > 0:
@@ -924,8 +930,8 @@ def _lucreazaPornire(raspuns_=None, pe_fir=None, mai_tarziu=None, alegere=None):
 
 
 def porneste(fir=None, L=None, **k):
-	"""Aflarea singura, pe un fir (nu asteapta). Nimic cand omul a ales locul sau cand firul lucreaza deja. Cu VPN-ul
-	receptorului pornit cererea iese direct (ocolesteVpn)."""
+	"""Automatic discovery, on a thread (non-blocking). Nothing when the user has chosen the location or when the thread is already working.
+	With receiver VPN on, the request goes out directly (ocolesteVpn)."""
 	L = L or _locul()
 	if not L.automat():
 		jurnal("locul l-a ales omul: nu se cauta dupa internet")
@@ -940,7 +946,7 @@ def porneste(fir=None, L=None, **k):
 
 
 def laPornire(**k):
-	"""Din Components/SetupDevices.py, dupa fusul orar (HdsFusTara.laPornire). Nu arunca."""
+	"""From Components/SetupDevices.py, after timezone (HdsFusTara.laPornire). Do not discard."""
 	try:
 		return porneste(**k)
 	except Exception as e:
@@ -949,8 +955,8 @@ def laPornire(**k):
 
 
 def dupaNtp(**k):
-	"""Din Components/HdsCeas.py, dupa un NTP reusit: inca o incercare, o data pe pornire, daca locul nu s-a aflat inca
-	(internetul vine uneori abia dupa o cadere). Nu arunca."""
+	"""From Components/HdsCeas.py, after a successful NTP: one more attempt, once per boot, if the location has not been found yet
+	(internet sometimes comes only after a drop). Do not discard."""
 	try:
 		with _ZAVOR_PORNIRE:
 			if _PORNIRE["facut"] or _PORNIRE["dupa_ntp"] or _PORNIRE["lucreaza"]:

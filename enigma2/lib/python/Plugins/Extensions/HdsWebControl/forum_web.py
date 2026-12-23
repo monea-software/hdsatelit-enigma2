@@ -2,38 +2,38 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# forum_web.py: „Forumul receptorului” in interfata web (HdsWebControl).
+# forum_web.py: "Receiver forum" in the web interface (HdsWebControl).
 #
-# Perechea ecranului de pe televizor (Screens/HdsForumReceptor.py): subiectul modelului de pe forum (il citeste
-# oricine), scrierea unui mesaj cu capturi (numai beta testerii inscrisi), numele de pe forum, galeria capturilor
-# receptorului (stick / memoria receptorului), captura facuta acum si poza urcata de pe calculator. Logica:
-# Components/HdsForumReceptor.py (forumul) si Components/HdsCapturi.py (capturile).
+# The pair for the TV screen (Screens/HdsForumReceptor.py): forum model subject (readable by anyone), writing
+# a message with screenshots (only registered beta testers), forum username, receiver screenshot gallery (USB
+# stick / receiver memory), current screenshot, and photo uploaded from the computer. Logic:
+# Components/HdsForumReceptor.py (forum) and Components/HdsCapturi.py (screenshots).
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/forum-receiver                      starea locala: inscris, numele, limitele
-#   POST /api/forum-receiver-execute?fa=<ce>           citeste (inainte=), trimite (text=, poze=loc/nume,...), nume (nume=)
-#   GET  /api/forum-receiver-job?n=<nr>       rezultatul unei lucrari pornite aici (forum, captura, poza urcata)
-#   GET  /api/forum-receiver-photo?p=<id>          o poza a unui mesaj, adusa de receptor de pe forum
-#   GET  /api/captures                             locurile si capturile, cele mai noi primele
-#   GET  /api/capture-photo?nume=&loc=             o captura (numai prin HdsCapturi.cale: lista alba a numelor)
-#   POST /api/capture-execute                          captura de acum, pe un fir
-#   POST /api/capture-upload                        poza de pe calculator, octeti bruti (application/octet-stream)
-#   POST /api/capture-delete?capturi=loc/nume,..  stergerea, in doi pasi (pas=intreaba, apoi cod=)
-#   GET  /forum-receiver                          pagina
+# Routes (common gate HdsJsonResource; anything that changes something requires, with cookie, POST,
+#   same origin and CSRF header): GET /api/forum-receiver local status: registered,
+#   name, limits POST /api/forum-receiver-execute?fa=<what> reads (before=), sends (text=, photos=loc/name,...),
+#   name (name=) GET /api/forum-receiver-job?n=<nr> result of a task started here (forum, screenshot,
+#   uploaded photo) GET /api/forum-receiver-photo?p=<id> a photo of a message, fetched
+#   by the receiver from the forum GET /api/captures locations and screenshots,
+#   newest first GET /api/capture-photo?name=&loc= a screenshot (only via HdsCapturi.path:
+#   whitelist of names) POST /api/capture-execute current screenshot,
+#   on a thread POST /api/capture-upload photo from computer, raw bytes (application/octet-stream)
+#   POST /api/capture-delete?screenshots=loc/name,.. deletion, in two steps (step=ask,
+#   then code=) GET /forum-receiver page
 #
-# POZELE FORUMULUI: CSP-ul paginilor (plugin._anteteHtml) are img-src 'self', deci pozele de pe forum vin prin receptor.
-# Id-ul unei poze il face receptorul numai pentru adresele primite in raspunsul forumului si trecute de
-# HdsForumReceptor.adresaPoza (aceeasi origine cu forumul); navigatorul trimite numai id-ul, niciodata o adresa sau o
-# cale. Descarcarea merge pe un fir (HdsForumReceptor.descarcaPoza, in RAM, cu limita); pana e gata ruta raspunde 503,
-# iar pagina mai incearca.
+# FORUM PHOTOS: The page CSP (plugin._anteteHtml) has img-src 'self', so forum photos come through the receiver. A photo
+# ID is created by the receiver only for addresses received in the forum response and passed by
+# HdsForumReceptor.adresaPoza (same origin as the forum); the browser sends only the ID, never an address or path.
+# Downloading runs on a thread (HdsForumReceptor.descarcaPoza, in RAM, with limit); until it is ready, the route responds
+# 503, and the page retries.
 #
-# CORPUL CERERILOR: 64 KB peste tot (plugin.MAX_CORP_CERERE), deci textul unui mesaj are in pagina cel mult TEXT_MAX_WEB
-# semne (o litera cu diacritic, codata in formular, are 6 octeti). Poza urcata are limita ei, numai pe /api/capture-upload
+# REQUEST BODY: 64 KB everywhere (plugin.MAX_CORP_CERERE), so a message text on the page has at most TEXT_MAX_WEB characters (a
+# letter with a diacritic, encoded in the form, has 6 bytes). The uploaded photo has its own limit, only on /api/capture-upload
 # (plugin.MAX_CORP_CAPTURA).
 #
-# FIRELE: render_* ruleaza pe firul enigma2; tot ce asteapta (forumul, grab, scrierea pe stick) merge pe fire, iar
-# pagina intreaba de rezultat (/api/forum-receiver-job). Fisierul nu importa nimic din enigma2 la incarcare:
-# probele de pe PC dau modulele lor (F, C, B).
+# THREADS: render_* runs on the enigma2 thread; everything that waits (forum, grab, writing to stick) runs on threads,
+# and the page asks for the result (/api/forum-receiver-job). The file imports nothing from enigma2 on load:
+# PC tests provide their modules (F, C, B).
 
 import hashlib
 import itertools
@@ -62,7 +62,7 @@ _LOC = re.compile(r"\A[a-z]{1,16}\Z")
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -105,11 +105,11 @@ def _mc():
 	return meniu_comun_web
 
 
-# ------------------------------------------------------------------ lucrarile (fire)
+# ------------------------------------------------------------------ tasks (threads)
 
 class _Fir(threading.Thread):
-	"""O functie pe un fir, cu .gata, .reusit, .mesaj, .rezultat (ca HdsForumReceptor.Lucrare). Functia intoarce
-	(reusit, rezultat_sau_mesaj)."""
+	"""A function on a thread, with .done, .success, .message, .result (like HdsForumReceptor.Work). The function returns
+	(success, rezultat_sau_mesaj)."""
 
 	def __init__(self, functie, nume="hds-forum-web"):
 		threading.Thread.__init__(self, name=nume)
@@ -135,7 +135,7 @@ class _Fir(threading.Thread):
 
 
 def _lucrare(fel, l):
-	"""Tine lucrarea `l` (fir pornit) si intoarce numarul ei pentru /api/forum-receiver-job."""
+	"""Holds the job `l` (started thread) and returns its number for /api/forum-receiver-job."""
 	with _lacat:
 		while len(_LUCRARI) >= MAX_LUCRARI:
 			_LUCRARI.pop(min(_LUCRARI))
@@ -152,7 +152,7 @@ def _capturaInCurs():
 	return None
 
 
-# ------------------------------------------------------------------ textele mici
+# ------------------------------------------------------------------ small texts
 
 def textMax(F=None):
 	try:
@@ -162,7 +162,7 @@ def textMax(F=None):
 
 
 def textTradus(cod, F=None):
-	"""„Tradus din germană” (aceleasi fraze ca pe receptor, din Components.HdsForumReceptor), sau "" fara limba."""
+	""""Translated from German" (same phrases as on the receiver, from Components.HdsForumReceptor), or "" without language."""
 	try:
 		tradus = _f(F).textTradus
 	except (ImportError, AttributeError):
@@ -171,7 +171,7 @@ def textTradus(cod, F=None):
 
 
 def oraCapturii(secunde, acum=None):
-	"""„azi, OO:MM” / „ieri, OO:MM” / „ZZ.LL.AAAA, OO:MM” in ora receptorului (secunde UNIX)."""
+	""""today, HH:MM" / "yesterday, HH:MM" / "DD.MM.YYYY, HH:MM" in receiver time (UNIX seconds)."""
 	try:
 		t = time.localtime(int(secunde))
 	except (TypeError, ValueError, OverflowError, OSError):
@@ -190,10 +190,10 @@ def _sir(x, maxim):
 	return x[:maxim] if isinstance(x, str) else ""
 
 
-# ------------------------------------------------------------------ pozele forumului
+# ------------------------------------------------------------------ forum images
 
 def idPoza(adresa):
-	"""Id-ul unei poze a forumului (adresa deja verificata); adresa se tine numai pe receptor."""
+	"""ID of a forum photo (address already verified); the address is kept only on the receiver."""
 	i = hashlib.sha1(adresa.encode("utf-8", "replace")).hexdigest()[:20]
 	with _lacat:
 		_POZE.pop(i, None)
@@ -204,7 +204,7 @@ def idPoza(adresa):
 
 
 def _adresa(F, adresa):
-	"""Adresa absoluta a unei poze sau a subiectului, numai de pe serverul forumului (HdsForumReceptor.adresaPoza)."""
+	"""Absolute address of a photo or subject, only from the forum server (HdsForumReceptor.adresaPoza)."""
 	if not isinstance(adresa, str) or not adresa:
 		return ""
 	try:
@@ -214,7 +214,7 @@ def _adresa(F, adresa):
 
 
 def fir(r, F=None):
-	"""Raspunsul `subiect` al forumului, curatat pentru pagina: textele taiate, pozele ca id-uri, ora locala."""
+	"""Forum response `subiect`, cleaned for the page: cropped texts, images as IDs, local time."""
 	F = _f(F)
 	r = r if isinstance(r, dict) else {}
 	s = r.get("subiect") if isinstance(r.get("subiect"), dict) else {}
@@ -243,8 +243,8 @@ def fir(r, F=None):
 			"tradus": textTradus(m.get("tradus_din"), F),
 			"poze": poze,
 			"asteapta": m.get("stare") == "asteapta",
-			# pozele unui mesaj care asteapta aprobarea vin fara adresa (HdsForumReceptor.pozeAscunse): pagina spune
-			# „Pozele se văd după aprobare.” in locul lor
+			# photos of a message awaiting approval come without an address (HdsForumReceptor.pozeAscunse): the page displays
+			# "Photos visible after approval." in their place.
 			"poze_ascunse": any(isinstance(p, dict) and not p.get("adresa")
 				for p in (m.get("poze") if isinstance(m.get("poze"), list) else [])),
 		})
@@ -258,7 +258,7 @@ def fir(r, F=None):
 
 
 def pozaForum(arg, F=None):
-	"""GET /api/forum-receiver-photo?p=<id> -> ("fisier", cale, tip) sau ("json", corp, cod)."""
+	"""GET /api/forum-receiver-photo?p=<id> -> ("file", path, type) or ("json", body, code)."""
 	F = _f(F)
 	p = arg.get("p", "")
 	if not _ID_POZA.match(p):
@@ -284,7 +284,7 @@ def pozaForum(arg, F=None):
 
 
 def tipPoza(cale):
-	"""Tipul pozei dupa primii octeti (fisierele vin de la componente, dar tipul nu se ghiceste dupa nume)."""
+	"""Photo type based on the first bytes (files come from components, but the type is not guessed by name)."""
 	try:
 		with open(cale, "rb") as f:
 			cap = f.read(8)
@@ -295,7 +295,7 @@ def tipPoza(cale):
 	return "image/jpeg"
 
 
-# ------------------------------------------------------------------ starea, comenzile forumului
+# ------------------------------------------------------------------ status, forum commands
 
 def stare(F=None):
 	"""GET /api/forum-receiver."""
@@ -315,7 +315,7 @@ def stare(F=None):
 
 
 def _perechi(text, C):
-	"""„loc/nume,loc/nume” -> ([(loc, nume, cale)], None) sau (None, mesaj). Numai capturi existente
+	""""loc/name,loc/name" -> ([(loc, name, path)], None) or (None, message). Only existing captures
 	(HdsCapturi.cale)."""
 	rez = []
 	vazute = set()
@@ -397,15 +397,15 @@ def lucrare(arg, F=None, C=None):
 	fel, l = x
 	if not l.gata:
 		return {"result": True, "gata": False, "pas": _sir(getattr(l, "pas", ""), 200)}
-	# lucrarea terminata ramane (pana o scot cele mai noi, MAX_LUCRARI): o captura ceruta din doua navigatoare deodata
-	# are acelasi numar, iar al doilea afla si el rezultatul
+	# the finished job remains (until newer ones remove it, MAX_LUCRARI): a capture requested from two browsers at once has
+	# the same number, and the second one also finds the result.
 	if not l.reusit:
 		return {"result": False, "gata": True, "message": l.mesaj or _t("Nu s-a putut face."),
 			"reface_profil": getattr(l, "cod", "") == "cheie"}
 	if fel in ("citeste", "citeste-vechi"):
 		F = _f(F)
 		if fel == "citeste":
-			# ultimele mesaje sunt in pagina: insigna randului forumului (meniul testerului, /beta-tester) se sterge
+			# latest messages are on the page: the forum row badge (tester menu, /beta-tester) is deleted.
 			tineVazut = getattr(F, "tineVazut", None)
 			if tineVazut is not None:
 				tineVazut(l.rezultat)
@@ -441,7 +441,7 @@ def lucrare(arg, F=None, C=None):
 	return {"result": True, "gata": True, "nume": r.get("nume", ""), "loc": r.get("loc", ""), "message": mesaj}
 
 
-# ------------------------------------------------------------------ capturile
+# ------------------------------------------------------------------ captures
 
 def _locuri(C):
 	rez = []
@@ -452,7 +452,7 @@ def _locuri(C):
 
 
 def capturi(C=None, acum=None):
-	"""GET /api/captures: locurile (cu numarul capturilor), capturile (cele mai noi primele) si locul cu cea mai noua."""
+	"""GET /api/captures: locations (with capture count), captures (newest first), and the location with the newest one."""
 	C = _c(C)
 	locuri = _locuri(C)
 	lista = []
@@ -469,7 +469,7 @@ def capturi(C=None, acum=None):
 
 
 def pozaCaptura(arg, C=None):
-	"""GET /api/capture-photo -> ("fisier", cale, tip) sau ("json", corp, cod). Calea vine NUMAI din HdsCapturi.cale."""
+	"""GET /api/capture-photo -> ("file", path, type) or ("json", body, code). The path comes ONLY from HdsCapturi.cale."""
 	cale = _c(C).cale(arg.get("nume", ""), arg.get("loc", ""))
 	if not cale:
 		return "json", {"result": False, "message": _t("Captura nu mai există.")}, 404
@@ -477,7 +477,7 @@ def pozaCaptura(arg, C=None):
 
 
 def capturaFa(C=None):
-	"""POST /api/capture-execute: captura pe un fir (paza imaginii se citeste aici, pe firul enigma2)."""
+	"""POST /api/capture-execute: capture on a thread (image guard is read here, on the enigma2 thread)."""
 	C = _c(C)
 	motiv = C.motivRefuzCaptura()
 	if motiv:
@@ -497,7 +497,7 @@ def _felPoza(octeti):
 
 
 def capturaUrca(octeti, C=None):
-	"""POST /api/capture-upload: poza (deja micsorata de pagina) pusa intre capturi, pe un fir -> (corp, cod)."""
+	"""POST /api/capture-upload: photo (already resized by the page) placed among captures, on a thread -> (body, code)."""
 	C = _c(C)
 	if not octeti:
 		return {"result": False, "message": _t("Alege o poză.")}, 400
@@ -516,7 +516,7 @@ def capturaUrca(octeti, C=None):
 
 
 def sterge(arg, C=None, mc=None):
-	"""POST /api/capture-delete?capturi=loc/nume,...: pas=intreaba (intrebarea si codul), apoi cod= (stergerea)."""
+	"""POST /api/capture-delete?captures=loc/name,...: step=ask (question and code), then code= (deletion)."""
 	C = _c(C)
 	mc = mc or _mc()
 	perechi, eroare = _perechi(arg.get("capturi", ""), C)
@@ -546,10 +546,10 @@ def sterge(arg, C=None, mc=None):
 	return {"result": True, "message": _t("Captura s-a șters.") if len(perechi) == 1 else _t("Capturile s-au șters.")}
 
 
-# ------------------------------------------------------------------ rutele
+# ------------------------------------------------------------------ routes
 
 def trimiteFisier(request, cale, tip):
-	"""O poza de pe disc, cu twisted.web.static.File (citita pe bucati de conexiune), cu tipul dat."""
+	"""A photo from disk, with twisted.web.static.File (read in chunks by the connection), with the given type."""
 	from twisted.web import static
 	f = static.File(cale, defaultType=tip)
 	f.contentTypes = {os.path.splitext(cale)[1].lower(): tip}
@@ -562,7 +562,7 @@ def trimiteFisier(request, cale, tip):
 
 
 def rute(baza, resource, F=None, C=None, B=None, mc=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	def _m():
 		return mc or _mc()
@@ -1200,9 +1200,9 @@ setInterval(function(){ if(STARE && !document.hidden && !CITESC){ citesteFir(0, 
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 TEXTE_PAGINA = {
 	"html": (
 		N_('Contul meu HD Satelit'),
@@ -1279,10 +1279,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

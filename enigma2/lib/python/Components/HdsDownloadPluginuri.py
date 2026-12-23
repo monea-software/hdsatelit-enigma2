@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Cereri verificate fara GUI in fundal; metoda originala aplica rezultatele numai pe UI."""
+"""Verified requests without GUI in the background; the original method applies results only to the UI."""
 import hashlib
 import sys
 import threading
@@ -94,7 +94,7 @@ def _aplica(cheie, date, eroare):
 	if _adrese(e) != adrese:
 		e.process_downloads()
 		return
-	# Corpul original pastreaza toate actualizările de date si GUI; aici nu mai descarca.
+	# The original body keeps all data and GUI updates; no downloading here.
 	lipsa = object()
 	vechi = e.__dict__.get('download_url', lipsa)
 	flaguri = [(n, getattr(modul, n, lipsa)) for n in ('hasConcurrent', 'hasMultiprocessing')]

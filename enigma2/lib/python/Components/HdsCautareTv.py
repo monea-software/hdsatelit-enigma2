@@ -2,22 +2,22 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsCautareTv.py (SCN1312A, 0.8.2): televizorul in timpul cautarii de canale.
+# HdsCautareTv.py (SCN1312A, 0.8.2): the TV during channel search.
 #
-# Eduard, 13.12.2026 21:40 (Supreme SF8008): cauta pe satelit (Hotbird, tunerul de satelit) si in spate si in dreapta
-# ferestrei ramanea imaginea INGHETATA a canalului de pe cablu (alt tuner). Ecranul de cautare oprea canalul mereu
-# (nav.stopService), iar decodorul HiSilicon tine ultimul cadru (zapmode „hold”).
+# Eduard, 13.12.2026 21:40 (Supreme SF8008): search on satellite (Hotbird, satellite tuner) and behind and to the right of
+# the window remained the FROZEN image of the cable channel (other tuner). The search screen always stopped the channel
+# (nav.stopService), and the HiSilicon decoder holds the last frame (zapmode "hold").
 #
-# Acum:
-# - trebuie_oprit(): canalul se opreste numai cand tunerul lui e chiar unul din tunerele cautarii sau legat de ele
-#   (loopthrough / „equal to” / „second cable of”, Unicable legat de acelasi cablu, acelasi set FBC); la cablu si
-#   terestru, orice alt tuner de cablu/terestru (pot imparti aceeasi mufa); un flux de la serverul local (8001, 17999)
-#   tine un tuner pe care nu-l stim, deci se opreste; un canal fara tuner (IPTV, o inregistrare) merge mai departe.
-#   Ce nu se poate afla sigur = oprit, ca inainte.
-# - cand canalul s-a oprit, ecranul pune sub el fondul negru (Screens/HdsEcranNegru.HdsEcranNegruFond), ca nu se mai
-#   vada cadrul inghetat; acoperire prin OSD, fara scrieri in /proc/stb/video (aceeasi cale ca IPF1 la mesajul 4K).
+# Now:
+# - trebuie_oprit(): the channel stops only when its tuner is actually one of the search tuners or linked to them
+#   (loopthrough / "equal to" / "second cable of", Unicable linked to the same cable, same FBC set); for cable and
+#   terrestrial, any other cable/terrestrial tuner (they can share the same jack); a stream from the local server (8001,
+#   17999) holds a tuner we don't know, so it stops; a channel without a tuner (IPTV, a recording) continues. What
+#   cannot be known for sure = stopped, as before.
+# - when the channel has stopped, the screen puts a black background under it (Screens/HdsEcranNegru.HdsEcranNegruFond), so the
+#   frozen frame is no longer visible; coverage via OSD, without writes in /proc/stb/video (same path as IPF1 for the 4K message).
 #
-# Fisierul nu importa nimic din enigma la incarcare (probele de pe PC folosesc functiile cu obiecte false).
+# The file imports nothing from enigma on loading (PC tests use functions with fake objects).
 
 
 NECUNOSCUT = "necunoscut"
@@ -34,7 +34,7 @@ def _ref_text(ref):
 
 
 def _e_dvb_viu(text):
-	"""Referinta DVB a unui canal acordat pe tuner (1:...), nu o inregistrare (care are calea in campul 11)."""
+	"""DVB reference of a channel tuned on a tuner (1:...), not a recording (which has the path in field 11)."""
 	parti = text.split(":")
 	if len(parti) < 10 or parti[0] != "1":
 		return False
@@ -43,8 +43,8 @@ def _e_dvb_viu(text):
 
 
 def tunerul_canalului(nav):
-	"""Tunerul tinut de canalul care merge acum: numarul lui, None cand canalul nu tine niciun tuner (nimic pornit,
-	IPTV, o inregistrare redata) sau NECUNOSCUT (un canal DVB fara tuner_number, un flux al serverului local)."""
+	"""Tuner held by the currently running channel: its number, None when channel holds no tuner (nothing started,
+	IPTV, playing a recording) or UNKNOWN (a DVB channel without tuner_number, a local server stream)."""
 	try:
 		ref = nav.getCurrentlyPlayingServiceReference()
 	except Exception:
@@ -74,8 +74,8 @@ def _e_satelit(nimmgr, slot):
 
 
 def grupa_tunerului(nimmgr, slot):
-	"""Tunerele de satelit care impart semnalul cu `slot` (inclusiv el): legaturile din configurare in ambele sensuri
-	(loopthrough, equal, satposdepends, Unicable legat) si setul FBC. Citeste numai configurarea."""
+	"""Satellite tuners sharing signal with `slot` (including itself): links in configuration in both directions
+	(loopthrough, equal, satposdepends, Unicable linked) and FBC set. Reads configuration only."""
 	sloturi = list(range(len(getattr(nimmgr, "nim_slots", []) or [])))
 	parinte = dict((s, s) for s in sloturi)
 
@@ -133,7 +133,7 @@ def tunere_cautare(scanList):
 
 
 def trebuie_oprit(nimmgr, scanList, tuner):
-	"""True cand canalul de pe `tuner` (tunerul_canalului) trebuie oprit pentru cautarea `scanList`."""
+	"""True when the channel from `tuner` (tunerul_canalului) must be stopped for the `scanList` search."""
 	if tuner is None:
 		return False
 	if tuner == NECUNOSCUT:
@@ -155,13 +155,13 @@ def trebuie_oprit(nimmgr, scanList, tuner):
 			except Exception:
 				return True
 		elif not sat_cautare and not sat_canal:
-			# cablu / terestru: doua tunere pot fi pe aceeasi mufa (combo, cablu impartit); ca inainte
+			# cable / terrestrial: two tuners can be on the same jack (combo, shared cable); as before
 			return True
 	return False
 
 
 def hotarare(nav, nimmgr, scanList):
-	"""(opreste, tuner) pentru ecranul de cautare; orice eroare = oprit, ca inainte."""
+	"""(stop, tuner) for search screen; any error = stopped, as before."""
 	try:
 		tuner = tunerul_canalului(nav)
 		return trebuie_oprit(nimmgr, scanList, tuner), tuner
@@ -171,9 +171,9 @@ def hotarare(nav, nimmgr, scanList):
 
 
 def nota_intrerupere(slot, nimmgr=None):
-	"""Randul din pregatirea cautarii (ScanerTerestru / ScanerCablu / ScanerAtsc, si pagina web, care foloseste aceeasi
-	pregatire): „Canalul se întrerupe...” numai cand chiar se intrerupe; cand canalul de acum e pe alt tuner, spune ca
-	merge mai departe. Fara Navigation (probele de pe PC) sau la orice eroare: textul de dinainte."""
+	"""Row from search preparation (ScanerTerestru / ScanerCablu / ScanerAtsc, and web page, which uses the same
+	preparation): "Channel interrupting..." only when it actually interrupts; when current channel is on another
+	tuner, says it continues. Without Navigation (PC tests) or at any error: previous text."""
 	try:
 		import NavigationInstance
 		nav = NavigationInstance.instance
@@ -187,16 +187,16 @@ def nota_intrerupere(slot, nimmgr=None):
 	return _("Canalul se întrerupe pe durata căutării.")
 
 
-# ---- felul canalelor gasite (rezumatul, lista din ecran, panoul din dreapta) ----
-# Nucleul da numai service_type DECLARAT in SDT (EN 300 468, tabelul 87), nu rezolutia si nu fluxul video din PMT. Deci
-# rezumatul spune numai ce declara canalul, pe codec, si nimic numit HD fara dovada (Eduard 13.12 21:48: „de unde stie
-# ca sunt HD si 4K daca nu le-a scanat detaliat?”):
-#   0x11                MPEG-2 (HD)                         -> "mpeg2"
-#   0x16, 0x19, 0x1c    MPEG-4 AVC / H.264 (SD, HD, 3D)     -> "h264"
-#   0x1f                HEVC / H.265 (orice rezolutie)      -> "hevc"
-#   0x20                HEVC UHD (declarat UHD)             -> "uhd" (numarat si la HEVC; singurul „4K” cu dovada)
-#   0x01, 0x86, 0xc3    „televiziune digitala” fara codec   -> "tv" (nedeclarat: pe cablu si canalele H.264 HD au 0x01)
-# HD/4K adevarat cere rezolutia reala (PMT/fluxul video): propus ca optiune, nefacut (ar lungi cautarea).
+# ---- type of found channels (summary, list from screen, right panel) ---- The
+# kernel gives only service_type DECLARED in SDT (EN 300 468, 87 table), not resolution and not video stream from
+# PMT. So the summary says only what the channel declares, by codec, and nothing called HD without proof (Eduard
+# 13.12 21:48: "how does it know they are HD and
+#   4K if it didn't scan them in detail?"): 0x11 MPEG-2 (HD) ->
+#   "mpeg2" 0x16, 0x19, 0x1c MPEG-4 AVC / H.264 (SD, HD, 3D) ->
+#   "h264" 0x1f HEVC / H.265 (any resolution) -> "hevc" 0x20 HEVC
+#   UHD (declared UHD) -> "uhd" (counted also at HEVC; the only "4K" with proof) 0x01, 0x86, 0xc3 "digital
+#   television" without codec -> "tv" (undeclared: on cable and H.264 HD channels have 0x01) True HD/4K asks
+# for real resolution (PMT/video stream): proposed as option, not done (would lengthen search).
 
 TIPURI_TV = (0x01, 0x11, 0x16, 0x19, 0x1c, 0x1f, 0x20, 0x86, 0xc3)
 TIPURI_MPEG2 = (0x11,)
@@ -204,13 +204,13 @@ TIPURI_H264 = (0x16, 0x19, 0x1c)
 TIPURI_HEVC = (0x1f, 0x20)
 TIPURI_UHD = (0x20,)
 TIPURI_RADIO = (0x02, 0x0a)
-CODECURI = ("mpeg2", "h264", "hevc", "nedeclarat")   # galeti disjuncte: suma lor = TV
+CODECURI = ("mpeg2", "h264", "hevc", "nedeclarat")   # disjoint buckets: their sum = TV
 CHEI_NUMARARE = ("tv", "mpeg2", "h264", "hevc", "uhd", "nedeclarat", "radio")
 
 
 def felul(tip, nume=""):
-	"""„mpeg2”, „h264”, „hevc”, „uhd” (HEVC declarat UHD), „tv” (TV cu tipul fara codec), „radio” sau „date” (orice nu
-	e TV sau radio: PPV Bundle, DI622, IEPG Data, ...). Numai dupa tipul declarat; numele nu conteaza."""
+	""""mpeg2", "h264", "hevc", "uhd" (HEVC declared UHD), "tv" (TV with type without codec), "radio" or "data" (anything
+	not TV or radio: PPV Bundle, DI622, IEPG Data, ...). Only by declared type; name doesn't matter."""
 	if tip in TIPURI_RADIO:
 		return "radio"
 	if tip not in TIPURI_TV:
@@ -227,7 +227,7 @@ def felul(tip, nume=""):
 
 
 def numara_fel(n, fel):
-	"""Adauga un serviciu TV/radio de felul `fel` in numaratoarea `n` (cheile CHEI_NUMARARE); False pentru „date”."""
+	"""Adds a TV/radio service of type `fel` to the `n` count (CHEI_NUMARARE keys); False for "data"."""
 	if fel == "radio":
 		n["radio"] = n.get("radio", 0) + 1
 		return True
@@ -243,10 +243,10 @@ def numara_fel(n, fel):
 
 
 def text_codecuri(n, scurt=False, randuri=False):
-	"""„MPEG-2: 3 · MPEG-4 (H.264): 120 · HEVC (H.265): 9 (4K: 2) · tip nedeclarat: 300” (numai ce nu e 0), sau "" cand
-	nu e niciun canal TV. scurt: pentru panou si ecran cand nu e loc („H.264 120 · HEVC 9 (4K 2) · nedeclarat 300”);
-	randuri: „nedeclarat” pe randul al doilea (panoul: eticheta lunga deruleaza, nu se imparte singura). Numele
-	codecurilor nu se traduc; „tip nedeclarat” da."""
+	""""MPEG-2: 3 · MPEG-4 (H.264): 120 · HEVC (H.265): 9 (4K: 2) · undeclared type: 300" (only what is not 0), or ""
+	when there is no TV channel. short: for panel and screen when space is limited ("H.264 120 · HEVC 9 (4K 2) ·
+	undeclared 300"); rows: "undeclared" on second row (panel: long label scrolls, doesn't split itself). Codec
+	names are not translated; "undeclared type" is."""
 	parti = []
 	sep = u" " if scurt else u": "
 	for k, eticheta in (("mpeg2", u"MPEG-2"), ("h264", u"H.264" if scurt else u"MPEG-4 (H.264)"),
@@ -266,22 +266,45 @@ def text_codecuri(n, scurt=False, randuri=False):
 	return u" · ".join(parti + [nedeclarat])
 
 
-# ---- lista de dinainte, pentru „dispărute” ----
+# ---- previous list, for "missing" ----
 
 def _lamedb(dosar):
-	for nume in ("lamedb5", "lamedb"):
+	# Match the database loaded by eDVBDB. Older scans could leave a stale
+	# v5 alongside it, even when both files now have identical timestamps.
+	for nume in ("lamedb", "lamedb5"):
 		cale = "%s/%s" % (dosar, nume)
 		try:
 			with open(cale, "rb") as f:
-				return nume, f.read().decode("utf-8", "replace")
+				linii = f.read().decode("utf-8", "replace").splitlines()
 		except (IOError, OSError):
 			continue
-	return None, ""
+		if nume == "lamedb5":
+			return nume, linii, 0
+		try:
+			start = linii.index("services") + 1
+		except ValueError:
+			continue
+		# A complete empty section is valid. Only count an end marker at
+		# a record boundary, since a service name can itself be "end".
+		if any(linii[i] == "end" for i in range(start, len(linii), 3)):
+			return nume, linii, start
+	return None, None, 0
 
 
-def citeste_lamedb(dosar="/etc/enigma2"):
-	"""{(namespace, tsid, onid): {sid: (nume, tip)}} din lista de canale de pe disc (lamedb5 sau lamedb), sau None."""
-	fel, text = _lamedb(dosar)
+def _reper_satelit(repere, cheie, parametri):
+	"""Keep the original satellite tuning data, before the scan writes any new services."""
+	try:
+		ns, tsid, onid = (int(x, 16) for x in cheie.split(":"))
+		f, sr, pol, _fec, poz = map(int, parametri.split(":", 5)[:5])
+	except ValueError:
+		return
+	if -1800 <= poz < 3600 and ns >> 16 == poz % 3600:
+		repere.append((tsid, onid, poz % 3600, f, pol, sr))
+
+
+def citeste_lamedb(dosar="/etc/enigma2", repere=None):
+	"""{(namespace, tsid, onid): {sid: (name, type)}} from channel list on disk (lamedb5 or lamedb), or None."""
+	fel, linii, i = _lamedb(dosar)
 	if fel is None:
 		return None
 	rez = {}
@@ -294,7 +317,11 @@ def citeste_lamedb(dosar="/etc/enigma2"):
 			pass
 
 	if fel == "lamedb5":
-		for linie in text.splitlines():
+		for linie in linii:
+			if repere is not None and linie.startswith("t:"):
+				cheie, sep, parametri = linie[2:].partition(",s:")
+				if sep:
+					_reper_satelit(repere, cheie, parametri)
 			if not linie.startswith("s:"):
 				continue
 			antet, _v, rest = linie[2:].partition(",")
@@ -304,11 +331,12 @@ def citeste_lamedb(dosar="/etc/enigma2"):
 			nume = rest[1:rest.find('"', 1)] if rest.startswith('"') else ""
 			pune(parti[0], parti[1], parti[2], parti[3], parti[4], nume)
 		return rez
-	linii = text.splitlines()
-	try:
-		i = linii.index("services") + 1
-	except ValueError:
-		return rez
+	if repere is not None:
+		for nr, linie in enumerate(linii):
+			if linie == "end":
+				break
+			if nr and linie.lstrip().startswith("s "):
+				_reper_satelit(repere, linii[nr - 1], linie.lstrip()[2:])
 	while i + 1 < len(linii) and linii[i] != "end":
 		parti = linii[i].split(":")
 		if len(parti) >= 5:
@@ -318,10 +346,11 @@ def citeste_lamedb(dosar="/etc/enigma2"):
 
 
 class Instantaneu(object):
-	"""Lista de dinainte, citita pe un fir la inceputul cautarii (nimic pe firul enigma2); `date` None pana e gata."""
+	"""Previous list, read on a thread at the beginning of the search (nothing on the enigma2 thread); `date` None until finished."""
 
 	def __init__(self, dosar="/etc/enigma2", porneste=True):
 		self.date = None
+		self.repere = ()
 		self.dosar = dosar
 		if porneste:
 			import threading
@@ -331,15 +360,78 @@ class Instantaneu(object):
 
 	def _citeste(self):
 		try:
-			self.date = citeste_lamedb(self.dosar)
+			repere = []
+			self.date = citeste_lamedb(self.dosar, repere)
+			self.repere = repere
 		except Exception as e:
 			print("[HdsCautareTv] lista de dinainte: %r" % (e,))
 
 
+def alti_sateliti(treceri, repere, catalog):
+	"""Match actual satellite transports, never a lock or an advertised frequency alone."""
+	prinse = {}
+	for tps, _servicii, eroare, retele in treceri.values():
+		if eroare:
+			continue
+		# Index each pass separately. The same network ID can recur on another satellite.
+		nit = {}
+		for r in retele:
+			for m in r[3]:
+				if len(m) >= 9 and m[2] == 0 and 0 <= m[7] < 3600:
+					nit.setdefault((r[0], m[0], m[1]), []).append((m[7], m[3], m[8], m[4] * 1000))
+		for t in tps:
+			# getScannedTransponders: only tuned rows with an observed channel ID.
+			if len(t) < 10 or t[0] != 0 or not t[5] or not t[6] or not 0 <= t[1] < 3600:
+				continue
+			if not (0 < t[8] < 65535 and 0 < t[9] < 65535):
+				continue
+			muxuri = nit.get((t[12], t[8], t[9]), ()) if len(t) > 12 and t[12] >= 0 else ()
+			prinse.setdefault((t[8], t[9]), []).append((t, muxuri))
+	if not prinse:
+		return []
+
+	vechi, xml = {}, {}
+	for tsid, onid, poz, f, pol, sr in repere:
+		if (tsid, onid) in prinse:
+			vechi.setdefault((tsid, onid), []).append((poz, f, pol, sr))
+	# NimManager already holds satellites.xml. Ignore entries without both IDs.
+	for poz, lista in catalog.items():
+		for x in lista:
+			if len(x) >= 12 and (x[10], x[11]) in prinse:
+				xml.setdefault((x[10], x[11]), []).append((poz, x[1], x[3], x[2]))
+
+	def coincide(t, f, pol, sr):
+		return (pol == t[3] and 0 <= pol <= 3 and f > 0 and sr > 0 and
+			abs(t[2] - f) <= min(2000, sr // 2000) and abs(t[4] - sr) <= sr // 100)
+
+	def aproape(a, b):
+		return min((a - b) % 3600, (b - a) % 3600) < 5
+
+	def pozitii(t, date):
+		return {p for p, f, pol, sr in date if 0 <= p < 3600 and coincide(t, f, pol, sr)}
+
+	gasite = set()
+	for pereche, receptii in prinse.items():
+		for t, muxuri in receptii:
+			lista = pozitii(t, vechi.get(pereche, ()))
+			candidati = pozitii(t, xml.get(pereche, ()))
+			# Ignore a reversed east/west flag in the NIT, as in the tuner.
+			candidati.update(p for p in pozitii(t, muxuri) if not aproape(t[1], -p))
+			# A previous scan may have saved the same carrier under both positions.
+			# Resolve that tie only if an independent source confirms one of them.
+			if len(candidati) != 1 or not candidati.issubset(lista):
+				candidati.update(lista)
+			if len(candidati) == 1:
+				poz = next(iter(candidati))
+				if not aproape(t[1], poz):
+					gasite.add((t[1], poz))
+	return sorted(gasite)
+
+
 def disparute(vechi, transpondere, servicii):
-	"""Canalele TV si radio din lista de dinainte de pe transponderele care au dat tabele acum (transpondere: tuplurile
-	getScannedTransponders, [6] are id, [7..9] namespace/tsid/onid) si care n-au mai fost gasite (servicii: tuplurile
-	getFoundServices). [(nume, tip)] sau None cand lista de dinainte nu se stie."""
+	"""TV and radio channels from previous list on transponders that gave tables now (transponders: getScannedTransponders
+	tuples, [6] is id, [7..9] namespace/tsid/onid) and which were not found again (services: getFoundServices
+	tuples). [(name, type)] or None when previous list is unknown."""
 	if vechi is None:
 		return None
 	gasite = set()
@@ -366,7 +458,7 @@ def disparute(vechi, transpondere, servicii):
 	return lipsa
 
 
-# ---- lista canalelor gasite din ecranul de cautare ----
+# ---- list of found channels from search screen ----
 
 def _t(text):
 	try:
@@ -379,20 +471,20 @@ SEMNE = {"mpeg2": u"MPEG-2", "h264": u"H.264", "hevc": u"HEVC", "uhd": u"HEVC 4K
 
 
 class ListaGasite(object):
-	"""Ultimele `lungime` randuri ale listei din ecran (in locul numelor goale din FIFOList): serviciile de date
-	(PPV Bundle, DI622, IEPG Data, Fusion BGDL: tip 0x0C si orice nu e TV sau radio) nu intra, ci se numara;
-	acelasi nume si fel de mai multe ori (Sky Sport24 x3) e un singur rand cu „×3”, mutat la coada; la dreapta
-	numelui codecul declarat (MPEG-2, H.264, HEVC, 4K numai la HEVC declarat UHD), Radio (TV cu tipul fara codec: fara
-	semn) si „codat” cand se stie (marcheaza_codate)."""
+	"""Last `lungime` rows of the list on the screen (instead of empty names in FIFOList): data services (PPV Bundle,
+	DI622, IEPG Data, Fusion BGDL: type 0x0C and anything that is not TV or radio) do not enter, but are counted;
+	same name and type multiple times (Sky Sport24 x3) is a single row with "×3", moved to the end; to the right of
+	the name the declared codec (MPEG-2, H.264, HEVC, 4K only for declared UHD HEVC), Radio (TV with type without codec: no
+	sign) and "encoded" when known (marcheaza_codate)."""
 
 	def __init__(self, lungime=10):
 		self.lungime = lungime
-		self.randuri = []          # [nume, felul, numar]
-		self.codate = set()        # numele vazute codate (din getFoundServices, pe transponder)
+		self.randuri = []          # [name, type, number]
+		self.codate = set()        # names seen as encoded (from getFoundServices, on transponder)
 		self.date = 0
 
 	def adauga(self, nume, tip):
-		"""True daca lista din ecran s-a schimbat."""
+		"""True if screen list changed."""
 		fel = felul(tip, nume)
 		if fel == "date":
 			self.date += 1
@@ -407,7 +499,7 @@ class ListaGasite(object):
 		return True
 
 	def marcheaza_codate(self, nume_codate):
-		"""True daca s-a schimbat vreun rand din ecran."""
+		"""True if any row in screen changed."""
 		inainte = [r[0] in self.codate for r in self.randuri]
 		self.codate |= set(nume_codate)
 		return inainte != [r[0] in self.codate for r in self.randuri]
@@ -467,18 +559,18 @@ def numara_trecerea(servicii, vechi=None, cache=None, marcate=()):
 
 
 def aduna(a, b):
-	"""Numaratorile a doua treceri (None ramane None)."""
+	"""Counts of two passes (None remains None)."""
 	if a is None:
 		return dict(b)
 	return dict((k, (a.get(k) + b.get(k)) if a.get(k) is not None and b.get(k) is not None else None) for k in b)
 
 
-# ---- cautarea in fundal ----
-FUNDAL = []   # cautarile lasate in fundal (Components/ServiceScan.hdsMutaInFundal), tinute vii pana la sfarsit
+# ---- background search ----
+FUNDAL = []   # searches left in background (Components/ServiceScan.hdsMutaInFundal), kept alive until end
 
 
 class Gol(object):
-	"""Inlocuieste etichetele ecranului inchis: orice metoda chemata nu face nimic si da textul gol."""
+	"""Replaces closed screen labels: any called method does nothing and returns empty text."""
 
 	def __getattr__(self, nume):
 		if nume.startswith("__"):
@@ -487,8 +579,8 @@ class Gol(object):
 
 
 def poate_in_fundal(config_usage, scan, canal_oprit, din_asistent):
-	"""Cautarea poate trece in fundal: setarea e pornita, cautarea merge, canalul n-a fost oprit (e pe alt tuner), fara
-	alegerea rezultatelor la sfarsit (Confirma rezultatele), fara selectia operatorului si nu din asistent."""
+	"""Search can move to background: setting is on, search is running, channel was not stopped (is on another
+	tuner), no result selection at end (Confirm results), no operator selection and not from assistant."""
 	try:
 		if not config_usage.hds_scan_fundal.value:
 			return False
@@ -500,5 +592,5 @@ def poate_in_fundal(config_usage, scan, canal_oprit, din_asistent):
 		if scan.isDone():
 			return False
 	except AttributeError:
-		return False      # cautarea nu a pornit inca (starea se pune la CScan.doRun)
+		return False      # search has not started yet (status set at CScan.doRun)
 	return not getattr(scan, "confirmResults", False) and getattr(scan, "hdsOperatorCriteriu", None) is None

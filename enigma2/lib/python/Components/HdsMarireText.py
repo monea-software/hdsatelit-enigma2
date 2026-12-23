@@ -2,33 +2,33 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsMarireText.py: ecranele cu textul marit (Marimea textului, config.osd.fontscale 105-130 %, Screens/FontSetup.py).
+# HdsMarireText.py: screens with enlarged text (Text size, config.osd.fontscale 105-130 %, Screens/FontSetup.py).
 #
-# skin.py inmulteste fontul fiecarui element cu procentul (skin._hds_scaleaza), nu si caseta lui: un text de mai multe
-# randuri care la 100 % umplea caseta isi pierde ultimele randuri, iar unul pe un singur rand iese pe lat. Ecranele care
-# au loc in jur se potrivesc cu uneltele de aici, NUMAI cand textul e marit: la 100 % (si sub) totul ramane exact cum e
-# in skin.
-#   marit()                  - textul e marit (procentul trece de 100)?
-#   inaltimeText(eticheta)   - cati pixeli ocupa textul de acum al unei eLabel, de la marginea de sus a casetei;
-#   Asezare(ecran)           - dreptunghiurile din skin ale elementelor ecranului, tinute minte o data, ca orice
-#                              potrivire sa porneasca de la ele (textele se schimba de la o pagina la alta);
-#   Asezare.creste(...)      - o eticheta creste pana ii incape textul, iar ce e sub ea (sau deasupra) in aceeasi
-#                              coloana se muta cu diferenta; ce atinge marginea zonei se strange, ca marginea sa ramana;
-#   scurtatPeInaltime(...)   - textul taiat dupa ultimul cuvant care incape in inaltimea data, cu "..." la capat;
-#   scurtatPeLatime(...)     - un rand taiat la ultima litera care incape in latimea casetei, cu "..." la capat
-#                              (nu se mai foloseste pe ecrane: un rand care nu incape ramane intreg si deruleaza,
-#                              lib/gui/elabel.h, eDerulare).
-# Masurarea se face cu eticheta insasi (eLabel.calculateSize, fontul si marimea de acum). Fisierul nu importa nimic din
-# enigma2 la incarcare, ca probele de pe PC sa-l poata folosi cu etichete false.
+# skin.py multiplies the font of each element by the percentage (skin._hds_scaleaza), but not its box: a multi-line
+# text that filled the box at 100 % loses its last lines, and one on a single line goes off the side. Screens that have
+# room around them fit with the tools here, ONLY when the text is enlarged: at 100 % (and below) everything remains
+# exactly
+#   as it is in the skin. marit() - is the text enlarged (does the
+#   percentage exceed 100)? inaltimeText(label) - how many pixels the current text of a eLabel occupies, from
+#   the top edge of the box; Asezare(screen) - the rectangles from the skin of the screen elements, remembered
+#                              once, so any adjustment starts from them (texts change from one page to
+#   another); Asezare.creste(...) - a label grows until its text fits, and what is below it (or above) in the
+#                              same column moves by the difference; what touches the edge of the zone shrinks, so the
+#   edge remains; scurtatPeInaltime(...) - text cut after the last word that fits in the given height, with "..."
+#   at the end; scurtatPeLatime(...) - a line cut at the last letter that fits in the box width, with "..."
+#                              at the end (no longer used on screens: a line that doesn't fit remains whole and
+#                              scrolls, lib/gui/elabel.h,
+# eDerulare). Measurement is done with the label itself (eLabel.calculateSize, current font and size). The file
+# imports nothing from enigma2 on load, so PC tests can use it with fake labels.
 
 PUNCTE = "\u2026"
-# un element care atinge marginea zonei (cel mult atatia pixeli departe de ea) si e mai inalt de atat se strange;
-# unul mai jos (o linie de 1-2 px, chenarul de jos) ramane pe loc
+# An element touching the zone edge (at most that many pixels away) and taller than that shrinks;
+# one lower (a 1-2 px line, bottom border) stays put.
 LANGA_MARGINE = 16
 
 
 def procent():
-	"""Marimea textului aleasa (skin.getFontScalePercent), 100 fara skin (probele de pe PC)."""
+	"""Chosen text size (skin.getFontScalePercent), 100 without skin (PC tests)."""
 	try:
 		import skin
 		return int(skin.getFontScalePercent())
@@ -40,19 +40,19 @@ def marit():
 	return procent() > 100
 
 
-# Fonturile puse din cod (gFont in Python, nu din skin): skin.py mareste numai fonturile citite din skin, deci un ecran
-# care isi pune singur fontul (randuri de liste, etichete, desene pe panza) il trece prin functiile de mai jos, ca sa
-# urmeze aceeasi Marime a textului. La 100 % marimile raman exact cele date.
-#   marimeCod(marime)        - marimea fontului la procentul ales, cu formula din skin.py (_hds_scaleaza);
-#   inaltimeCod(inaltime)    - inaltimea unui rand sau a casetei textului, crescuta cu procentul NUMAI peste 100 %
-#                              (ca randurile din Components/ChoiceList.py); la 100 % si sub ramane cea data;
-#   fontCod(familie, marime) - gFont-ul gata facut: familia HD Satelit si sub un skin strain (skin.fontHds), marimeCod;
-#   randuriCod(lista, rand)  - dupa skin (onLayoutFinish sau applySkin): randul listei e cel socotit de cod, chiar daca
-#                              skinul ii da itemHeight, si lista ramane cu randuri intregi (numai cu textul marit).
+# Fonts set from code (gFont in Python, not from skin): skin.py enlarges only fonts read from skin, so a screen
+# that sets its own font (list rows, labels, canvas drawings) passes it through the functions below to follow
+# the same Text Size. At 100% sizes remain exactly as given. marimeCod(size)
+#   - font size at chosen percentage, with formula from skin.py (_hds_scaleaza); inaltimeCod(height)
+#   - height of a row or text box, increased by percentage ONLY above 100% (like rows in Components/ChoiceList.py);
+#                              at 100% and below it remains as given; fontCod(family, size) - ready-made
+#   gFont: HD Satelit family and under a foreign skin (skin.fontHds), marimeCod; randuriCod(list, row) -
+#   after skin (onLayoutFinish or applySkin): list row is the one calculated by code, even if skin gives
+#                              it itemHeight, and list remains with whole rows (only with enlarged text).
 
 def marimeCod(marime, p=None):
-	"""Marimea unui font pus din cod la Marimea textului aleasa (`p`, implicit procent()): marime * p // 100, ca
-	skin._hds_scaleaza; la 100 % exact `marime`."""
+	"""Size of a font set from code at the chosen Text size (`p`, default percentage()): size * p // 100, as
+	skin._hds_scale; at 100 % exactly `marime`."""
 	p = procent() if p is None else int(p)
 	m = int(marime)
 	if p == 100:
@@ -61,8 +61,8 @@ def marimeCod(marime, p=None):
 
 
 def inaltimeCod(inaltime, p=None):
-	"""Inaltimea unui rand (sau a casetei) care tine un font pus din cod: creste odata cu fontul cand textul e marit,
-	altfel literele mai mari se taie jos; la 100 % si sub ramane `inaltime`."""
+	"""Height of a row (or box) holding a font set from code: grows with the font when text is enlarged, otherwise larger
+	letters are cut at the bottom; at 100 % and below it remains `inaltime`."""
 	p = procent() if p is None else int(p)
 	h = int(inaltime)
 	if p <= 100:
@@ -71,7 +71,7 @@ def inaltimeCod(inaltime, p=None):
 
 
 def familieCod(familie):
-	"""Familia fontului: cea HD Satelit cu acelasi rol sub un skin strain (skin.fontHds), altfel cea data."""
+	"""Font family: HD Satelit one with same role under a foreign skin (skin.fontHds), otherwise the given one."""
 	try:
 		import skin
 		return skin.fontHds(familie)
@@ -80,15 +80,15 @@ def familieCod(familie):
 
 
 def fontCod(familie, marime, p=None):
-	"""gFont pentru un text desenat din cod, cu Marimea textului ca fonturile din skin (familieCod, marimeCod)."""
+	"""gFont for text drawn from code, with Text Size like skin fonts (familieCod, marimeCod)."""
 	from enigma import gFont
 	return gFont(familieCod(familie), marimeCod(marime, p))
 
 
 def randuriCod(componenta, rand):
-	"""Lista desenata din cod, dupa skin: randul de `rand` pixeli (socotit cu inaltimeCod) inlocuieste itemHeight din
-	skin, iar caseta listei se scurteaza la randuri intregi. Numai cu textul marit: la 100 % si sub nu schimba nimic.
-	-> True daca a schimbat ceva."""
+	"""List drawn from code, after skin: the row of `rand` pixels (calculated with inaltimeCod) replaces itemHeight from the
+	skin, and the list box is shortened to whole rows. Only with enlarged text: at 100 % and below it changes nothing. ->
+	True if it changed something."""
 	if not marit():
 		return False
 	inst = getattr(componenta, "instance", None)
@@ -106,7 +106,7 @@ def randuriCod(componenta, rand):
 
 
 def marimeFont(eticheta, implicit=24):
-	"""Marimea in pixeli a fontului unei eLabel (cu marirea aplicata)."""
+	"""Pixel size of an eLabel font (with enlargement applied)."""
 	try:
 		return int(eticheta.getFont().pointSize)
 	except Exception:
@@ -114,16 +114,16 @@ def marimeFont(eticheta, implicit=24):
 
 
 def _masoara(eticheta):
-	"""Nativa citeste toate intrarile; versiunile vechi pastreaza calculul lor."""
+	"""Native reads all entries; old versions keep their own calculation."""
 	masoara = getattr(eticheta, "calculateSizeCached", None)
 	return masoara() if callable(masoara) else eticheta.calculateSize()
 
 
 def inaltimeText(eticheta):
-	"""Pixelii ocupati de textul de acum al unei eLabel, de la marginea de sus a casetei pana sub ultimul rand. Cu valign
-	top primul rand are linia de baza la ascendentul fontului (lib/gdi/font.cpp, cursor = area.y + ascender), iar
-	calculateSize da numai dreptunghiul literelor, fara locul de deasupra lor: se adauga, socotit larg, 0,45 x marimea
-	fontului (cat lasa un rand fara majuscule). 0 fara text."""
+	"""Pixels occupied by current text of an eLabel, from top edge of box to below the last row. With valign top,
+	the first row has baseline at font ascender (lib/gdi/font.cpp, cursor = area.y + ascender), and
+	calculateSize gives only letter rectangle, without space above them: add, calculated broadly, 0.45 x font size
+	(what a row without capitals leaves). 0 if no text."""
 	try:
 		h = int(_masoara(eticheta).height())
 	except Exception:
@@ -141,8 +141,8 @@ def latimeText(eticheta):
 
 
 def _instante(ecran):
-	"""(instanta, componenta) pentru toate elementele unui ecran: componentele, elementele cu sursa (renderer) si
-	etichetele fixe din skin (additionalWidgets), fiecare o data."""
+	"""(instance, component) for all elements of a screen: components, elements with source (renderer), and
+	fixed labels from skin (additionalWidgets), each once."""
 	vazute = set()
 	rez = []
 
@@ -153,7 +153,7 @@ def _instante(ecran):
 		vazute.add(id(inst))
 		rez.append((inst, o))
 	try:
-		for _k, v in list(ecran.items()):
+		for _k, v in list(dict.items(ecran) if isinstance(ecran, dict) else ecran.items()):
 			adauga(v)
 	except Exception:
 		pass
@@ -164,9 +164,20 @@ def _instante(ecran):
 	return rez
 
 
+def _inaltimeCasetei(comp, h):
+	"""Height of the box in the skin: a ScrollLabel is shorter, cut to whole rows (applySkin), so its bottom is no longer at the edge
+	of its panel and creste would move it over the edge instead of shrinking it."""
+	if getattr(comp, "long_text", None) is not None:
+		try:
+			return max(h, int(dict(comp.skinAttributes)["size"].split(",")[1]))
+		except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+			pass
+	return h
+
+
 def _puneScrollLabel(comp, x, y, l, h):
-	"""Un ScrollLabel (Components/ScrollLabel.py) mutat si cu alta inaltime: pagina se socoteste din nou ca in
-	applySkin (randuri intregi), bara de derulare la fel, iar textul se pune din nou (numarul de pagini)."""
+	"""A ScrollLabel (Components/ScrollLabel.py) moved and with different height: page is recalculated
+	as in applySkin (whole rows), scrollbar likewise, and text is set again (number of pages)."""
 	from enigma import ePoint, eSize, fontRenderClass
 	lt = comp.long_text
 	rand = int(fontRenderClass.getInstance().getLineHeight(lt.getFont()) or 30)
@@ -181,7 +192,7 @@ def _puneScrollLabel(comp, x, y, l, h):
 
 
 class Asezare(object):
-	"""Geometria din skin a elementelor unui ecran, citita o data (dupa applySkin, de exemplu in onLayoutFinish)."""
+	"""Skin geometry of screen elements, read once (after applySkin, e.g., in onLayoutFinish)."""
 
 	def __init__(self, ecran):
 		self.elemente = []
@@ -190,7 +201,7 @@ class Asezare(object):
 		for inst, comp in _instante(ecran):
 			try:
 				p, s = inst.position(), inst.size()
-				e = (inst, p.x(), p.y(), s.width(), s.height(), comp)
+				e = (inst, p.x(), p.y(), s.width(), _inaltimeCasetei(comp, s.height()), comp)
 			except Exception:
 				continue
 			self.elemente.append(e)
@@ -199,17 +210,17 @@ class Asezare(object):
 				self._marimi[id(inst)] = marimeFont(inst, 0)
 
 	def marimeSkin(self, inst):
-		"""Marimea fontului unei etichete cand s-a citit asezarea (marita, din skin), inainte de orice potrivire."""
+		"""Font size of a label when layout was read (enlarged, from skin), before any adjustment."""
 		m = self._marimi.get(id(inst))
 		return m if m else marimeFont(inst)
 
 	def dinSkin(self, inst):
-		"""(x, y, latime, inaltime) din skin, sau None pentru o instanta necunoscuta."""
+		"""(x, y, width, height) from skin, or None for an unknown instance."""
 		e = self._dupaId.get(id(inst))
 		return e[1:5] if e else None
 
 	def cuprinde(self, inst):
-		"""(x, y, latime, inaltime) din skin al celui mai mic element care il cuprinde pe `inst` (panoul lui), sau None."""
+		"""(x, y, width, height) from skin of the smallest element containing `inst` (its panel), or None."""
 		e = self.dinSkin(inst)
 		if e is None:
 			return None
@@ -235,18 +246,19 @@ class Asezare(object):
 		inst.resize(eSize(max(1, int(l)), max(1, int(h))))
 
 	def refa(self):
-		"""Toate elementele la locul lor din skin."""
+		"""All elements at their skin positions."""
 		for e in self.elemente:
 			try:
 				self.pune(e[0], *e[1:5])
 			except Exception:
 				pass
 
-	def creste(self, inst, nevoie, margine, sus=False, maxim=None):
-		"""Eticheta `inst` creste pana la `nevoie` pixeli inaltime (in jos; cu sus=True in sus), cel mult cu `maxim`.
-		Elementele din coloana ei (care se suprapun cu ea pe orizontala) aflate intre ea si `margine` (y-ul marginii
-		zonei: jos, sau sus cu sus=True) se muta cu diferenta; cele care ating marginea se strang (marginea ramane pe
-		loc), iar liniile subtiri de la margine raman. Pleaca mereu de la geometria din skin. -> cu cat a crescut."""
+	def creste(self, inst, nevoie, margine, sus=False, maxim=None, mutat=0):
+		"""Label `inst` grows up to `nevoie` pixels height (downwards; with top=True upwards), at most by `maxim`.
+		Elements in its column (overlapping it horizontally) located between it and `margine` (y of the zone edge:
+		bottom, or top with top=True) move by the difference; those touching the edge shrink (the edge stays in place),
+		and thin lines at the edge remain. Always starts from the geometry in the skin. `mutat`: by how much a label above it in the
+		same column has just grown (what its creste gave back), added to every move here. -> by how much it grew."""
 		e = self.dinSkin(inst)
 		if e is None:
 			return 0
@@ -257,12 +269,13 @@ class Asezare(object):
 		if sus:
 			d = min(d, y - int(margine))
 		if d <= 0:
-			self.pune(inst, x, y, l, h)
+			self.pune(inst, x, y + mutat, l, h)
 			return 0
 		if sus:
 			self.pune(inst, x, y - d, l, h + d)
 		else:
-			self.pune(inst, x, y, l, h + d)
+			self.pune(inst, x, y + mutat, l, h + d)
+		jos = d + mutat
 		for o in self.elemente:
 			if o[0] is inst:
 				continue
@@ -282,14 +295,14 @@ class Asezare(object):
 					continue
 				if oy + oh >= margine - LANGA_MARGINE:
 					if oh > LANGA_MARGINE:
-						self.pune(o[0], ox, oy + d, ol, oh - d)
+						self.pune(o[0], ox, oy + jos, ol, oh - jos)
 					continue
-				self.pune(o[0], ox, oy + d, ol, oh)
+				self.pune(o[0], ox, oy + jos, ol, oh)
 		return d
 
 
 def marimeBaza(eticheta):
-	"""Marimea fontului unei eLabel la 100 % (skin._hds_scaleaza: marime * procent // 100, deci la loc rotunjit in sus)."""
+	"""Font size of an eLabel at 100% (skin._hds_scaleaza: size * percent // 100, so rounded up)."""
 	m, p = marimeFont(eticheta), procent()
 	return m if p <= 100 else (m * 100 + p - 1) // p
 
@@ -301,7 +314,7 @@ def puneMarime(eticheta, marime):
 
 
 def latimeRand(eticheta):
-	"""Latimea textului de acum al unei eLabel pe un singur rand (eticheta trece pe un rand: noWrap)."""
+	"""Width of current text of an eLabel on a single row (label switches to one row: noWrap)."""
 	try:
 		eticheta.setNoWrap(1)
 	except Exception:
@@ -310,11 +323,11 @@ def latimeRand(eticheta):
 
 
 def imparteRandul(asezare, etichete, margine=16):
-	"""Tastele colorate dintr-un rand (`etichete`: [(instanta, textul ei)], de la stanga la dreapta): latimea randului (de la marginea din stanga a
-	primei la cea din dreapta a ultimei, cu spatiile din skin intre ele) se imparte dupa textele de acum, fiecare pe un
-	rand, cu `margine` pixeli liberi; ce ramana se da in parti egale. Cand nici asa nu incap toate, fiecare primeste
-	partea ei din loc, iar textul ramane intreg si deruleaza (lib/gui/elabel.h, eDerulare). -> True daca au incaput
-	intregi."""
+	"""Colored keys in a row (`etichete`: [(instance, its text)], from left to right): row width (from the left edge of the first to the
+	right edge of the last, with skin spaces between them) is divided by current texts, each on a row, with `margine`
+	free pixels; what remains is given in equal parts. When they don't fit even then, each receives its share
+	of space, and the text remains whole and scrolls (lib/gui/elabel.h, eDerulare). -> True if they fit
+	whole."""
 	sk = [(e, asezare.dinSkin(e), t) for e, t in etichete]
 	sk = [b for b in sk if b[1] is not None]
 	if not sk:
@@ -339,9 +352,9 @@ def imparteRandul(asezare, etichete, margine=16):
 
 
 def potrivesteFont(eticheta, inaltime, marime):
-	"""Fontul etichetei pus la `marime` (marimea marita, din skin), apoi cu cate un pixel mai mic pana cand textul de acum
-	incape in `inaltime` pixeli, dar nu sub marimea de la 100 %: un text de mai multe randuri dintr-o caseta fara loc in
-	jur ramane intreg, cat de mare se poate. Se cheama din nou dupa fiecare text nou. -> marimea pusa"""
+	"""Label font set to `marime` (enlarged size, from skin), then one pixel smaller until current text fits
+	in `inaltime` pixels, but not below the size at 100 %: a multi-line text in a box without room around
+	it remains whole, as large as possible. Called again after each new text. -> set size"""
 	p = procent()
 	baza = marime if p <= 100 else (marime * 100 + p - 1) // p
 	m = int(marime)
@@ -353,9 +366,9 @@ def potrivesteFont(eticheta, inaltime, marime):
 
 
 def potrivesteFontLatime(eticheta, text, marime, latime=None):
-	"""Un rand (noWrap) cu fontul pus la `marime` (marita), apoi cu cate un pixel mai mic pana cand textul incape in
-	`latime` (implicit latimea casetei), dar nu sub marimea de la 100 %; daca nici atunci nu incape, textul ramane
-	intreg si deruleaza (lib/gui/elabel.h, eDerulare). Eticheta ramane cu textul pus. -> marimea pusa"""
+	"""A row (noWrap) with font set to `marime` (enlarged), then one pixel smaller until text fits in `latime`
+	(default box width), but not below the size at 100 %; if it still doesn't fit, text remains whole
+	and scrolls (lib/gui/elabel.h, eDerulare). Label remains with the set text. -> set size"""
 	if latime is None:
 		try:
 			latime = eticheta.size().width()
@@ -374,9 +387,9 @@ def potrivesteFontLatime(eticheta, text, marime, latime=None):
 
 
 def randuriMarite(componenta):
-	"""O lista (MenuList, ConfigList) cu inaltimea randului din skin (itemHeight, pe care skin.py nu o mareste) si fontul
-	marit: randul creste cu procentul, ca fontul, altfel textul randului se taie jos. Se cheama dupa asezare
-	(onLayoutFinish). -> True daca a schimbat ceva (la 100 % niciodata)."""
+	"""A list (MenuList, ConfigList) with row height from skin (itemHeight, which skin.py doesn't enlarge) and enlarged
+	font: row grows with percentage, like font, otherwise row text is cut at bottom. Called after layout
+	(onLayoutFinish). -> True if something changed (at 100% never)."""
 	p = procent()
 	inst = getattr(componenta, "instance", None)
 	if p <= 100 or inst is None:
@@ -393,8 +406,8 @@ def randuriMarite(componenta):
 
 
 def randuriIntregi(inst, rand):
-	"""Lista scurtata la un numar intreg de randuri de `rand` pixeli (cu randul marit, ultimul rand din caseta din skin se
-	vedea taiat pe jumatate)."""
+	"""List shortened to a whole number of `rand` pixel rows (with the enlarged row, the last row from the skin
+	box was seen half-cut)."""
 	try:
 		from enigma import eSize
 		s = inst.size()
@@ -406,20 +419,20 @@ def randuriIntregi(inst, rand):
 
 
 def potrivesteInaltimile(ecran):
-	"""Etichetele transparente ale unui ecran, cu textul marit: cand caseta e mai joasa decat literele (semnele de sus, ca
-	la "I" cu caciula, si cozile g, p, s cu virgula), caseta creste cat trebuie, fara ca textul sa se mute: cu valign
-	center la fel in sus si in jos (cu un numar par de pixeli, deci mijlocul ramane), cu valign top in jos, cu valign
-	bottom in sus. Pe un rand (noWrap) dupa marimea fontului; pe mai multe randuri dupa textul de acum: centrate cat
-	dreptunghiul literelor, aliniate sus numai cand ies doar cozile ultimului rand (un rand intreg ascuns il potriveste
-	ecranul lui). Fiind transparenta, numai locul in care se poate desena textul e mai mare. Se cheama la asezarea
-	fiecarui ecran (Components/GUISkin.py), inainte de onLayoutFinish; la 100 % nu face nimic."""
+	"""Transparent labels of a screen, with enlarged text: when box is lower than letters (top signs, like "I" with
+	cedilla, and tails of g, p, s with comma), box grows as needed, without text moving: with valign center
+	likewise up and down (with even number of pixels, so middle remains), with valign top downwards, with
+	valign bottom upwards. On a row (noWrap) by font size; on multiple rows by current text: centered like
+	letter rectangle, aligned top only when only tails of last row stick out (a whole hidden row is adjusted by
+	its screen). Being transparent, only the place where text can be drawn is larger. Called at layout of
+	each screen (Components/GUISkin.py), before onLayoutFinish; at 100% does nothing."""
 	if not marit():
 		return
 	from enigma import ePoint, eSize
 	vazute = set()
 	obiecte = list(getattr(ecran, "additionalWidgets", None) or []) + list(getattr(ecran, "renderer", None) or [])
 	try:
-		obiecte += [v for _k, v in list(ecran.items())]
+		obiecte += [v for _k, v in list(dict.items(ecran) if isinstance(ecran, dict) else ecran.items())]
 	except Exception:
 		pass
 	for o in obiecte:
@@ -456,7 +469,7 @@ def potrivesteInaltimile(ecran):
 			d = nevoie - s.height()
 			if d <= 0:
 				continue
-			# locul din skin, pentru cine potriveste mai departe (de exemplu randurile din benzi ale paginii tehnice)
+			# Place from skin, for whoever adjusts further (e.g., rows in technical page strips).
 			try:
 				o.hdsLocSkin = (p.x(), p.y(), s.width(), s.height())
 			except Exception:
@@ -472,9 +485,9 @@ def potrivesteInaltimile(ecran):
 
 
 def locPentruCozi(eticheta, maxim):
-	"""O eticheta aliniata sus, al carei text se schimba des (ajutorul randului ales, o nota), cu textul marit: caseta
-	creste in jos cu locul cozilor ultimului rand (0,45 x marimea fontului), cel mult `maxim` pixeli (cat e liber sub
-	ea); textul nu se muta. -> cu cat a crescut (0 la 100 %)."""
+	"""A label aligned top, whose text changes often (chosen row help, a note), with enlarged text: box grows
+	downwards with space for tails of last row (0.45 x font size), at most `maxim` pixels (what is free below it);
+	text does not move. -> by how much it grew (0 at 100%)."""
 	if not marit() or eticheta is None:
 		return 0
 	try:
@@ -489,12 +502,12 @@ def locPentruCozi(eticheta, maxim):
 
 
 def potrivesteEticheteleFixe(ecran):
-	"""Etichetele cu text fix ale skinului (eLabel text="..." pe un rand, noWrap, aliniate la stanga), cu textul marit:
-	fontul ramane la marimea aleasa; cand textul iese din caseta (sigla "HD SATELIT" din capul ferestrelor Pro la
-	125-130 %, legenda "Inchide" a barei Pro, eticheta "HbbTV" a barei Clasic), caseta creste spre dreapta cat ii
-	trebuie, dar numai pana la primul element din acelasi rand (vecinul ramane pe loc). Ce tot nu incape deruleaza
-	(lib/gui/elabel.h, eDerulare). Se cheama la asezarea fiecarui ecran (Components/GUISkin.py); la 100 % nu face
-	nimic."""
+	"""Skin fixed text labels (eLabel text="..." on one line, noWrap, left-aligned), with enlarged text: the font remains
+	at the chosen size; when text exceeds the box (e.g., "HD SATELIT" logo in Pro window headers at 125-130%, "Close"
+	legend of the Pro bar, "HbbTV" label of the Classic bar), the box expands to the right as needed, but only up
+	to the first element in the same row (the neighbor stays put). Text that still does not fit scrolls (lib/gui/elabel.h,
+	eDerulare). This is called during the layout of each screen (Components/GUISkin.py); at 100% it does
+	nothing."""
 	if not marit():
 		return
 	toate = None
@@ -536,12 +549,12 @@ def potrivesteEticheteleFixe(ecran):
 
 
 def potrivesteStiva(asezare, blocuri, jos, micsorabile=()):
-	"""Elementele din `blocuri`, de sus in jos in aceeasi coloana, puse unul sub altul: [(instanta, nevoie)], unde
-	nevoie() da inaltimea ceruta de textul de acum (None = cea din skin); fiecare are cel putin inaltimea din skin, iar
-	distantele dintre ele raman cele din skin. Cand ultimul ar trece de `jos`, intai casetele cu text mai scurt decat
-	locul lor din skin se strang la cat le cere textul, apoi fontul etichetelor din `micsorabile` scade cu cate un pixel
-	(niciuna sub marimea de la 100 %), pana cand totul incape: textul ramane intreg, cat de mare se poate.
-	-> True daca a incaput."""
+	"""Elements from `blocuri`, top to bottom in the same column, stacked: [(instance, need)], where need() returns
+	the height required by the current text (None = skin default); each has at least the skin height, and distances
+	between them remain as in the skin. When the last one would exceed `jos`, first the boxes with text shorter than
+	their skin space shrink to what the text requires, then the font of labels in `micsorabile` decreases by one pixel
+	(none below the size at 100 %), until everything fits: text remains intact, as large as possible.
+	-> True if it fit."""
 	sk = [(inst, nevoie, asezare.dinSkin(inst)) for inst, nevoie in blocuri]
 	sk = [b for b in sk if b[2] is not None]
 	if not sk:
@@ -588,8 +601,8 @@ def potrivesteStiva(asezare, blocuri, jos, micsorabile=()):
 
 
 def scurtatPeInaltime(eticheta, text, inaltime):
-	"""Textul care incape in `inaltime` pixeli ai etichetei (masurat cu ea): intreg, sau taiat dupa ultimul cuvant care
-	incape, cu "..." la capat. Eticheta ramane cu textul intors."""
+	"""Text that fits in `inaltime` pixels of the label (measured with it): full, or truncated after the last fitting word,
+	with "..." at the end. Label remains with the returned text."""
 	def incape(t):
 		eticheta.setText(t)
 		return inaltimeText(eticheta) <= inaltime
@@ -611,8 +624,8 @@ def scurtatPeInaltime(eticheta, text, inaltime):
 
 
 def scurtatPeLatime(eticheta, text, latime=None):
-	"""Un rand (eticheta cu noWrap) care incape in `latime` pixeli (implicit latimea casetei): intreg, sau taiat la
-	ultima litera care incape, cu "..." la capat. Eticheta ramane cu textul intors."""
+	"""A row (label with noWrap) that fits in `latime` pixels (default box width): full, or truncated at the last
+	fitting letter, with "..." at the end. Label remains with the returned text."""
 	if latime is None:
 		try:
 			latime = eticheta.size().width()
@@ -637,8 +650,8 @@ def scurtatPeLatime(eticheta, text, latime=None):
 
 
 def semneTaste(ecran):
-	"""Semnul colorat al unei taste (eticheta FixedLabel din cadrul temei, cu fundalul key_red...) se vede numai cand tasta are text. Pentru
-	ecranele cu taste Button sau Label: semnul lor nu se poate lega de text din skin."""
+	"""The colored key sign (FixedLabel within the theme, with key_red... background) is visible only when the key has text. For screens
+	with Button or Label keys: their sign cannot be linked to the text from the skin."""
 	for r in getattr(ecran, "renderer", ()) or ():
 		inst = getattr(r, "instance", None)
 		atribute = getattr(r, "skinAttributes", None)

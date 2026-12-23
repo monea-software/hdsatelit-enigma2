@@ -2,19 +2,19 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# "Interfata web pe telefon": un cod QR mare cu adresa simpla a interfetei web (http://<IP>/), aceeasi de fiecare data,
-# deci telefonul o poate scana oricand si omul o poate pune la favorite, plus adresele de scris de mana: http://<IP> si
-# numele .local, numai cand avahi il publica acum.
+# "Web interface on phone": a large QR code with the simple address of the web interface (http://<IP>/), the same every
+# time, so the phone can scan it anytime and the user can bookmark it, plus addresses to write manually: http://<IP> and
+# the .local name, only when avahi publishes it now.
 #
-# De ce: numele hdsatelit.local nu se deschide pe orice telefon (Android fara rezolvarea .local in sistem, VPN, date
-# mobile) si nici cand receptorul e pornit in alta imagine. Codul are adresa IP, deci telefonul nu mai are nevoie de nume
-# si omul nu scrie nimic. Se deschide cu tasta galbena din Meniu > Informatii > Retea (Screens/Information.py,
-# HdsNetworkInfo), ecranul in care omul cauta adresa receptorului.
+# Why: the hdsatelit.local name does not open on every phone (Android without .local resolution in system, VPN, mobile data)
+# nor when the receiver is booted in another image. The code has the IP address, so the phone no longer needs the name and the
+# user writes nothing. It opens with the yellow key from Menu > Information > Network (Screens/Information.py,
+# HdsNetworkInfo), the screen where the user looks for the receiver address.
 #
-# In reteaua de acasa interfata web nu cere nimic (fara cod, fara jeton, fara parola), deci codul nu are nimic in plus
-# fata de adresa. Numai cand omul si-a pus singur parola si a bifat interfata web, pagina cere parola lui, o data.
+# In the home network, the web interface asks for nothing (no code, no token, no password), so the code has nothing extra compared to
+# the address. Only when the user set a password themselves and checked the web interface, the page asks for their password, once.
 #
-# Perechea din web: chiar interfata web. Adresele de mai sus apar si in /information/network (acelasi text ca ecranul Retea).
+# Web counterpart: the web interface itself. The addresses above appear in /information/network too (same text as Network screen).
 
 from enigma import getDesktop
 
@@ -24,7 +24,7 @@ from Components.Sources.StaticText import StaticText
 from Components.Sources.CanvasSource import CanvasSource
 
 DESTINATIE = "/"
-FUNDAL_PANOU = 0x10141a22		# culoarea panoului (#10141a22), pentru locul codului cand nu e cod
+FUNDAL_PANOU = 0x10141a22		# panel color (#10141a22), for the code slot when there is no code
 
 
 def _scala(latime, inaltime):
@@ -58,7 +58,7 @@ def _skin(latime, inaltime):
 
 
 def adresaWeb():
-	"""http://<IP receptor>[:port] (HdsWebControl.adresaWeb), sau None fara retea"""
+	"""http://<receiver IP>[:port] (HdsWebControl.adresaWeb), or None without network"""
 	try:
 		from Plugins.Extensions.HdsWebControl.plugin import adresaWeb as adresa
 		return adresa()
@@ -68,8 +68,8 @@ def adresaWeb():
 
 
 def numeLocal():
-	"""Numele .local publicat ACUM de avahi (hdsatelit.local, hdsatelit2.local), sau "" (nescris pe ecran: un nume care
-	nu raspunde l-ar trimite pe om exact unde nu merge)"""
+	"""The .local name published NOW by avahi (hdsatelit.local, hdsatelit2.local), or "" (not written on screen: a name that does not
+	respond would send the user exactly where it does not work)"""
 	try:
 		from Components.HdsComutareRetea import nume_local_stiut
 		return nume_local_stiut()
@@ -79,12 +79,12 @@ def numeLocal():
 
 
 def textCod(baza):
-	"""Ce scrie in codul QR: adresa simpla a interfetei, http://<IP>[:port]/, fara nimic in plus (buna de favorite)."""
+	"""What is written in the QR code: simple interface address, http://<IP>[:port]/, with nothing extra (good for bookmarks)."""
 	return baza + DESTINATIE
 
 
 def adreseScrise(baza, nume):
-	"""Textul de sub cod: adresa IP intai (merge pe orice telefon din casa), apoi numele .local cand e publicat."""
+	"""Text under the code: IP address first (works on any phone in the house), then the .local name when published."""
 	if nume:
 		gazda = baza.split("//", 1)[-1]
 		port = gazda[gazda.index(":"):] if ":" in gazda else u""
@@ -93,7 +93,7 @@ def adreseScrise(baza, nume):
 
 
 def deseneazaQr(ecran, sursa, text, fundal=FUNDAL_PANOU):
-	"""Codul QR al textului pe CanvasSource-ul `sursa` (marimea din widget), sau locul gol. -> True daca s-a desenat"""
+	"""QR code of the text on CanvasSource's `sursa` (size from widget), or empty space. -> True if drawn"""
 	c = ecran[sursa]
 	latime = inaltime = 0
 	for r in getattr(ecran, "renderer", []) or []:
@@ -116,7 +116,7 @@ def deseneazaQr(ecran, sursa, text, fundal=FUNDAL_PANOU):
 
 
 class HdsWebTelefon(Screen):
-	"""Codul QR cu adresa interfetei web (aceeasi de fiecare data) si adresele scrise dedesubt."""
+	"""QR code with the web interface address (the same every time) and the addresses written below."""
 
 	def __init__(self, session, destination="/"):
 		self.destination = destination if destination.startswith("/") and not destination.startswith("//") else "/"

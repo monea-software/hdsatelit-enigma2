@@ -2,19 +2,19 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# pasi_decriptare_web.py: pasii decriptarii canalului de pe televizor in interfata web (HdsWebControl), perechea
-# randurilor vii de sub mesajul canalului criptat de pe televizor (Screens/HdsEcranNegru.py). Aceleasi randuri, din
-# aceeasi functie: Components/HdsPasiDecriptare.date_web, deci nicio a doua logica.
+# pasi_decriptare_web.py: steps of TV channel decryption in the web interface (HdsWebControl), pair of
+# live rows under the encrypted channel message on TV (Screens/HdsEcranNegru.py). Same rows, from the
+# same function: Components/HdsPasiDecriptare.date_web, so no second logic.
 #
-# Ruta (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat):
-#   GET /api/steps-decryption   {result, pornit, ref, criptat, decriptat, pasi: [{t, text, fel}]}
-# "pornit" = setarea "Arata pasii decriptarii" (config.usage.hds_pasi_decriptare, oprita din fabrica); oprita: lista
-# goala. "ref" = canalul de pe televizor caruia ii sunt pasii: pagina TV (player.js) ii arata numai cand e canalul ei,
-# iar randul Acces din panou numai cand canalul de pe televizor e criptat. Raspunsurile modulului de acces au numai
-# sistemul, CAID-ul si timpul; cititoarele, adresele si porturile nu ajung aici.
+# Route (common gate HdsJsonResource: local network, then ?token= or associated browser cookie): GET
+#   /api/steps-decryption {result, started, ref, encrypted, decrypted, steps: [{t, text, type}]}
+# "started" = setting "Show decryption steps" (config.usage.hds_pasi_decriptare, off by default); off: empty
+# list. "ref" = the TV channel whose steps these are: TV page (player.js) shows them only when it is its channel,
+# and the Access row in the panel only when the TV channel is encrypted. Access module responses only have the
+# system, CAID, and time; readers, addresses, and ports do not reach here.
 #
-# FIRUL: render_GET ruleaza pe firul enigma2 si citeste numai ce a notat urmaritorul ecranului negru (fara fisiere,
-# fara retea). Modulul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (P).
+# THREAD: render_GET runs on thread enigma2 and reads only what the black screen tracker noted (no files, no
+# network). The module imports nothing from enigma2 on load: PC tests provide their own module (P).
 
 import re
 
@@ -23,7 +23,7 @@ _CONTROL = re.compile(u"[\u0000-\u001f\u007f-\u009f\ud800-\udfff]")
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -40,7 +40,7 @@ def _p(P=None):
 
 
 def curat(text, n=200):
-	"""Text pentru JSON: fara caractere de control, taiat; pagina il pune numai ca text."""
+	"""Text for JSON: no control characters, truncated; page puts it only as text."""
 	try:
 		t = text if isinstance(text, str) else str(text)
 	except Exception:
@@ -62,7 +62,7 @@ def stare(P=None):
 
 
 def rute(baza, P=None):
-	"""Resursele de sub /api: {nume: resursa}. `baza` e HdsJsonResource din plugin.py."""
+	"""Resources under /api: {name: resource}. `baza` is HdsJsonResource from plugin.py."""
 
 	class PasiResource(baza):
 		def render_GET(self, request):

@@ -2,51 +2,53 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# asistenta_web.py: Asistenta de la distanta in interfata web (HdsWebControl), perechea ecranului de pe receptor
-# (Screens/HdsAsistenta.py), pentru oricine. Aceeasi stare, aceleasi texte si acelasi jurnal, din
-# Components/HdsAsistenta.py; in meniul web e randul /assistance din Setari (data/menu.xml).
-# Pagina de pornire are lista "Cât timp" (cele cinci durate, A.alegeriDurata, 2 ore alese la deschidere), randul scurt
-# (A.TEXT_SCURT), legatura "Termenii și condițiile" (textul intreg, A.textTermeni, intr-o fereastra peste pagina) si
-# butonul Start, care porneste cu durata aleasa. Pornita, pagina arata pana cand e pornita, lista "Schimbă durata"
-# (aceleasi cinci; alegerea o schimba pe loc, socotita de acum, perechea Verde de pe receptor), butonul Oprește si
-# jurnalul; sub pana cand, mereu, fraza ca pagina se poate inchide si receptorul folosi ca de obicei (iesireNota,
-# perechea randului EXIT de pe receptor), iar jurnalul ramane derulat la ultimul rand cat omul nu urca sa citeasca.
-# Oprește intreaba intai, in pagina, "Oprești asistența?" (Nu cu focus / "Da, opresc"), perechea intrebarii de la Rosu
-# de pe receptor (RCF, 15-16.11.2026: pe televizor Rosu "Oprește" sta dupa Start in locul lui "Înapoi" si a
-# oprit din greseala trei sesiuni); linkul Oprește din banda de sus a celorlalte pagini duce aici, cu intrebarea deschisa
-# (/assistance#opreste). Codul sesiunii nu se trimite browserului: ramane intern, intre receptor, server si echipa. Cand echipa a
-# trimis concluzii (op "concluzii"), pagina le arata sub jurnal, si dupa oprire: "Ce am găsit și ce am făcut", textul
-# si multumirile (A.stareConcluzii). Cat exista copia setarilor facuta cand a intrat echipa (A.stareCopie, si dupa
-# oprire), pagina arata ziua si ora ei si butonul "Pune înapoi cum era", perechea tastei Albastre de pe receptor: o
-# intrebare in pagina (aceeasi ca la "Copia setărilor", cu Nu / Da, pune la loc; fara fereastra browserului, ca restul
-# paginii), apoi cererea si repornirea interfetei, ca la /api/settings-backup-set; sesiunea nu se opreste.
-# Start porneste pe loc din orice browser acceptat de poarta locala, cu termenii bifati.
-# Nu cere asocierea cu codul de pe televizor. HdsAsistentaSemn.pornesteWeb anunta pe receptor
-# ca a pornit din web, fara sa ceara o apasare acolo. Exteriorul ramane respins de poarta comuna.
-# Oprirea merge din orice browser acceptat. Cat asistenta e activa, paginile web au sus
-# o banda (bandaWeb, pusa de meniu_comun_web.pagina), cu linkul Oprește spre intrebarea din pagina si, dedesubt, ultimul
-# mesaj al echipei din ultimele minute (A.ultimulMesaj); pagina /assistance il are in jurnal, intreg.
+# asistenta_web.py: Remote assistance in the web interface (HdsWebControl), the pair of the screen on the receiver
+# (Screens/HdsAsistenta.py), for anyone. Same state, same texts, and same log, from Components/HdsAsistenta.py;
+# in the web menu, it is the /assistance row in Settings (data/menu.xml). The home page has the "How
+# long" list (the five durations, A.alegeriDurata, 2 hours selected at opening), the short row (A.TEXT_SCURT), the "Terms and
+# conditions" link (full text, A.textTermeni, in a window over the page), and the Start button, which starts with the chosen
+# duration. Once started, the page shows until it is turned off, the "Change duration" list (the same five; choosing one
+# changes it on the spot, calculated from now, pair of the Green button on the receiver), the Stop button, and the log; below
+# the "until", always, the phrase that the page can be closed and the receiver used as usual (iesireNota, pair of the EXIT
+# row on the receiver), and the log remains scrolled to the last line as long as the user does not scroll up to read. Stop
+# asks first, on the page, "Stop assistance?" (No with focus / "Yes, stop"), pair of the question from the Red button on the
+# receiver (RCF, 15-16.11.2026: on TV, Red "Stop" stays after Start instead of "Back" and stopped three sessions by
+# mistake); the Stop link in the top bar of other pages leads here, with the question open (/assistance#opreste). The session code
+# is not sent to the browser: it remains internal, between the receiver, server, and team. When the team has sent conclusions (op
+# "conclusions"), the page shows them below the log, and after stopping: "What I found and what I did", the text and thanks
+# (A.stareConcluzii). As long as the copy of the settings made when the team entered exists (A.stareCopie, even after stopping),
+# the page shows its date and time and the "Restore previous settings" button, pair of the Blue button on the receiver: a
+# in-page question (same as "Copy settings", with No / Yes, restore; without browser window, like the rest of the page), then
+# the request and interface restart, like /api/settings-backup-set; the session does not stop. Start runs immediately
+# from any browser accepted by the local gate, with terms checked. Does not require pairing
+# with the code on the TV. HdsAsistentaSemn.pornesteWeb notifies the receiver that it started from
+# the web, without requiring a press there. The outside remains rejected by the common gate. Stopping
+# works from any accepted browser. As long as assistance is active, web pages have a bar at
+# the top (bandaWeb, placed by meniu_comun_web.page), with the Stop link to the in-page question and, below, the team's last
+# message from the last few minutes (A.ultimulMesaj); the /assistance page has it in the log, in full.
 #
-# Rute (poarta comuna meniu_comun_web; ce schimba ceva cere, cu cookie, POST si antetul CSRF):
-#   GET  /api/assistance            starea, pana cand e pornita, ultimele randuri din jurnal (fara cod), ultimele
-#                                  concluzii ale echipei
-#   GET  /api/assistance-catalog    lista operatiilor in limba receptorului
-#   POST /api/assistance-submit?accept=1&durata=M   Start, cu durata aleasa (minute, una din A.DURATE_MIN; lipsa: 2 ore);
-#                                       asistenta pornita e mereu completa (nivelul B)
-#   POST /api/assistance-duration?durata=M  "Schimbă durata": durata sesiunii de acum, socotita de acum (A.schimbaDurata)
-#   POST /api/assistance-stop    opreste
-#   POST /api/assistance-restore     "Pune înapoi cum era": cere punerea la loc a copiei de asistenta si reporneste
-#                                       interfata (A.cerePunereaInapoi)
-#   POST /api/assistance-reply?id=N&varianta=I   raspunsul omului la intrebarea echipei (op "intrebare", 0.7.7), perechea
-#                                       ferestrei de pe televizor: aceeasi intrebare, aceleasi variante, ca butoane in
-#                                       pagina; primul raspuns (televizor sau web) o inchide peste tot (A.raspundeIntrebare)
-#   POST /api/assistance-reply?id=N&text=T   raspunsul scris (0.7.8, intrebarea cu "*"): campul si "Trimite" din pagina,
-#                                       perechea tastaturii de pe televizor (A.raspundeIntrebareText)
-#   GET  /assistance                pagina
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (A).
+# Routes (common gateway meniu_comun_web; anything that changes requires, with cookie, POST
+#   and CSRF header): GET /api/assistance state, until it is running, last lines from log (no code), team's
+#                                  latest conclusions
+#   GET /api/assistance-catalog list of operations in receiver language
+#   POST /api/assistance-submit?accept=1&durata=M Start, with chosen duration (minutes, one of A.DURATE_MIN; missing:
+#                                       2 hours); running assistance is always complete
+#   (level B) POST /api/assistance-duration?durata=M "Change duration": current session duration, calculated now
+#   (A.schimbaDurata) POST /api/assistance-stop
+#   stops POST /api/assistance-restore "Put back as it was": requests restoration of assistance copy and
+#                                       restarts interface
+#   (A.cerePunereaInapoi) POST /api/assistance-reply?id=N&varianta=I human's answer to team's question (op "question",
+#                                       0.7.7), TV window pair: same question, same variants, as buttons in page;
+#                                       first answer (TV or web) closes it everywhere (A.raspundeIntrebare) POST
+#   /api/assistance-wake FAJ1612L (AS1032): wakes the receiver from standby (the button under the note "the
+#                                       assistance is shown on the TV; turn the receiver on"); the click is the consent
+#   POST /api/assistance-reply?id=N&text=T written answer (0.7.8, question with "*"): field and "Submit" in page
+#                                       TV keyboard pair (A.raspundeIntrebareText) GET
+#   /assistance page File imports
+# nothing from enigma2 on load: PC probes provide their module (A)
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_): textele se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_): texts are translated upon use."""
 	return text
 
 
@@ -72,11 +74,12 @@ def _internetDisponibil(A):
 
 
 def stare(request=None, A=None, B=None):
-	"""Starea pentru pagina (si pentru banda): fara codul sesiunii, care ramane intern."""
+	"""Status for the page (and for the bar): without the session code, which remains internal."""
 	A = _a(A)
 	s = A.stare()
 	return {"result": True, "stare": s.get("stare"), "disponibil": s.get("disponibil"),
 		"eroare_pornire": s.get("eroare_pornire") or "",
+		"incheiere": s.get("incheiere") or "",
 		"setari_internet": "/network" if s.get("eroare_pornire") else "",
 		"ramas_s": s.get("ramas_s", 0),
 		"jurnal": [s[k] for k in ("text_actualizari", "diagnostic_retea") if s.get(k)] + s.get("jurnal", []),
@@ -84,27 +87,62 @@ def stare(request=None, A=None, B=None):
 		"durata_implicita": s.get("durata_implicita"),
 		"internet_disponibil": _internetDisponibil(A),
 		"asteapta_internet": A.asteaptaInternet() if _internetDisponibil(A) else False,
-		# durata sesiunii de acum (minute, 0 = permanent; None cand e oprita) si cele cinci alegeri, cu textul lor
+		# session duration from now (minutes, 0 = permanent; None when stopped) and the five choices, with their text
 		"durata": s.get("durata"),
 		"alegeri_durata": [{"min": m, "text": t} for m, t in (s.get("alegeri_durata") or [])],
-		# pana cand e pornita, tradus ("Pornită până la ZZ.LL, HH:MM." / "Pornită, fără sfârșit; ...")
+		# until time, translated ("Started until DD.MM, HH:MM." / "Started, without end; ...")
 		"permanent": bool(s.get("permanent")), "pana_text": s.get("pana_text") or "",
-		# ce face echipa acum, ca pe banda de pe televizor ("lucrează acum" / "a terminat..." / "")
+		# what the team is doing now, like on the TV bar ("working now" / "finished..." / "")
 		"activitate": s.get("activitate") or "",
 		"concluzii": _concluzii(A),
-		# copia pentru "Pune înapoi cum era" ({"data_text", "text", "intrebare"}) sau None
+		# backup for "Restore previous settings" ({"data_text", "text", "intrebare"}) or None
 		"copie": s.get("copie"),
-		# intrebarea echipei care asteapta raspunsul ({"id", "text", "variante", "ramas_s", "scris"}) sau None (op
-		# "intrebare"; "scris": se poate raspunde si cu un text, 0.7.8)
+		# team's question awaiting response ({"id", "text", "variante", "ramas_s", "scris"}) or None (op
+		# "intrebare"; "scris": can also be answered with text, 0.7.8)
 		"intrebare": s.get("intrebare"),
-		# AST8: cat merge, ca pe televizor la EXIT: lucreaza in fundal, omul poate privi televizorul ("" cand e oprita)
+		# AST8: while running, like on TV at EXIT: works in the background, user can watch TV ("" when stopped)
 		"fundal": _fundal(s),
-		# RUA1312A: receptor in Rusia: sfatul cu VPN, gata tradus (limba meniului + rusa), sub Start si cat merge; "" altfel
-		"vpn_rusia": _vpnRusia()}
+		# RUA1312A: receiver in Russia: VPN advice, already translated (menu language + Russian), below Start and while running; "" otherwise
+		"vpn_rusia": _vpnRusia(),
+		# FAJ1612L (AS1032): receiver in standby: the page says the assistance is shown on the TV and offers to wake it
+		"standby": _inStandby()}
+
+
+def _inStandby(Standby=None):
+	"""The receiver is in standby (Screens.Standby.inStandby); False on any error."""
+	try:
+		if Standby is None:
+			from Screens import Standby
+		return Standby.inStandby is not None
+	except Exception:
+		return False
+
+
+TEXT_APRINS = N_("Receptorul se aprinde; asistența apare pe televizor.")
+TEXT_DEJA_APRINS = N_("Receptorul e deja aprins.")
+
+
+def aprinde(A=None, Standby=None):
+	"""POST /api/assistance-wake (FAJ1612L): leaves standby, like the Power key; the web request runs on the enigma2
+	thread (e2reactor), as in aplicatii_web.iesiStandby."""
+	try:
+		if Standby is None:
+			from Screens import Standby
+		ecran = Standby.inStandby
+	except Exception:
+		ecran = None
+	if ecran is None:
+		rez = stare(None, A)
+		rez.update({"result": True, "message": _t(TEXT_DEJA_APRINS)})
+		return rez
+	ecran.Power()
+	rez = stare(None, A)
+	rez.update({"result": True, "message": _t(TEXT_APRINS), "standby": False})
+	return rez
 
 
 def _vpnRusia():
-	"""Sfatul cu VPN (Components/HdsAsistentaRusia.textVpn) cand receptorul pare in Rusia, altfel ""."""
+	"""VPN advice (Components/HdsAsistentaRusia.textVpn) when the receiver appears to be in Russia, otherwise ""."""
 	try:
 		from Components import HdsAsistentaRusia as Rusia
 		return Rusia.textVpn() if Rusia.inRusia() else ""
@@ -113,7 +151,7 @@ def _vpnRusia():
 
 
 def _fundal(s):
-	"""Randul "Asistența lucrează..." (Screens/HdsAsistentaSemn.textIesire) cat asistenta merge, altfel ""."""
+	"""Row "Assistance is working..." (Screens/HdsAsistentaSemn.textIesire) while assistance is running, otherwise ""."""
 	if s.get("stare") in (None, "", "oprit") or not s.get("disponibil", True):
 		return ""
 	try:
@@ -124,7 +162,7 @@ def _fundal(s):
 
 
 def _concluzii(A):
-	"""Ultimele concluzii ale echipei ({"text", "ora_text"}) sau None; un modul vechi fara ele da None."""
+	"""Team's last conclusions ({"text", "ora_text"}) or None; an old module without them returns None."""
 	try:
 		return A.stareConcluzii()
 	except Exception:
@@ -142,8 +180,8 @@ def catalog(A=None):
 
 
 def cere(argumente, A=None, B=None, de_incredere=False):
-	"""Start din pagina, cu durata aleasa (argumentul durata, minute; lipsa: 2 ore). Browser de incredere: porneste pe
-	loc; altfel deschide pagina de pornire pe receptor, cu aceeasi durata pe randul "Cât timp"."""
+	"""Start from the page, with chosen duration (duration argument, minutes; missing: 2 hours). Trusted browser: starts immediately;
+	otherwise opens the home page on the receiver, with the same duration on the "How long" row."""
 	A = _a(A)
 	kw = {"durata_min": argumente["durata"]} if (argumente or {}).get("durata") else {}
 	try:
@@ -172,8 +210,8 @@ def opreste(A=None):
 
 
 def schimbaDurata(argumente, A=None):
-	"""POST /api/assistance-duration: "Schimbă durata" din pagina (perechea Verde de pe ecranul asistentei pornite), pe loc,
-	fara intrebare; mesajul e noul "Pornită până la ..."."""
+	"""POST /api/assistance-duration: "Change duration" from the page (Green pair on the started assistance screen), immediately, without
+	question; the message is the new "Started until ..."."""
 	A = _a(A)
 	reusit, mesaj = A.schimbaDurata((argumente or {}).get("durata"), "web")
 	rez = stare(None, A)
@@ -182,9 +220,9 @@ def schimbaDurata(argumente, A=None):
 
 
 def raspunde(argumente, A=None):
-	"""POST /api/assistance-reply: raspunsul omului la intrebarea echipei, din pagina: indicele variantei sau (0.7.8,
-	intrebarea cu "*") textul scris; o intrebare deja inchisa (raspuns de pe televizor, timpul trecut) nu mai primeste
-	nimic."""
+	"""POST /api/assistance-reply: user's response to the team's question, from the page: variant index or (0.7.8,
+	question with "*") written text; an already closed question (response from TV, time passed) no longer receives
+	anything."""
 	A = _a(A)
 	try:
 		ordine = int(argumente["ciorna_seq"]) if "ciorna_seq" in argumente else None
@@ -209,13 +247,13 @@ def raspunde(argumente, A=None):
 	return rez
 
 
-# cati octeti din textul scris trimis de pagina se citesc (200 de semne, cel mult 4 octeti fiecare in UTF-8)
+# how many bytes of the written text sent by the page are read (200 characters, at most 4 bytes each in UTF-8)
 RASPUNS_TEXT_OCTETI = 800
 
 
 def _argumenteRaspuns(request):
-	"""Argumentele raspunsului: id si varianta, numai cifre; textul scris (0.7.8), din UTF-8,
-	intreg (A.raspundeIntrebareText il curata: un rand, cel mult 200 de semne)."""
+	"""Response arguments: id and variant, digits only; written text (0.7.8), from UTF-8,
+	full (A.raspundeIntrebareText cleans it: one line, at most 200 characters)."""
 	args = getattr(request, "args", None) or {}
 	rez = {}
 	for nume in ("id", "varianta", "scrie", "ciorna_seq"):
@@ -235,12 +273,12 @@ def _argumenteRaspuns(request):
 
 
 def scriereSecret(C=None):
-	"""Scrierea pe receptor este disponibila si cu asistenta pornita."""
+	"""Writing on the receiver is available even with assistance started."""
 	return {"result": True, "permisa": True, "message": ""}
 
 
 def protejeazaScrierea(text):
-	"""Pagina nu adauga opriri ale scrierii din cauza asistentei."""
+	"""The page does not add write stops due to assistance."""
 	return text
 
 
@@ -256,9 +294,9 @@ def _sesiuneEnigma():
 
 
 def puneInapoi(A=None, sesiune=None):
-	"""POST /api/assistance-restore ("Pune înapoi cum era"): cererea de punere la loc a copiei facute cand a intrat
-	echipa (A.cerePunereaInapoi), apoi repornirea interfetei, ca /api/settings-backup-set; enigma2.sh pune copia la loc
-	inainte de pornirea interfetei. Sesiunea de asistenta nu se opreste. sesiune: sesiunea enigma2 (probele dau una)."""
+	"""POST /api/assistance-restore ("Restore previous settings"): request to restore the backup made when the team
+	entered (A.cerePunereaInapoi), then interface restart, like /api/settings-backup-set; enigma2.sh restores the backup
+	before the interface starts. The assistance session does not stop. session: enigma2 session (tests provide one)."""
 	A = _a(A)
 	if sesiune is None:
 		sesiune = _sesiuneEnigma()
@@ -278,16 +316,16 @@ def puneInapoi(A=None, sesiune=None):
 	return rez
 
 
-# linkul "Oprește" al benzii web: nu mai opreste pe loc (RCF, 15-16.11.2026), duce la /assistance cu intrebarea "Oprești
-# asistența?" deschisa (#opreste; Nu cu focus, "Da, opresc"), ca pe receptor; tokenul paginii (CFG.jeton), cand exista,
-# merge mai departe
+# web bar "Stop" link: no longer stops immediately (RCF, 15-16.11.2026), leads to /assistance with the "Stop assistance?"
+# question open (#opreste; No with focus, "Yes, stop"), like on the receiver; page token (CFG.jeton), when it
+# exists, continues
 _OPRESTE_BANDA = ("var c=window.CFG||{};"
 	"location.href='/assistance'+(c.jeton?'?token='+encodeURIComponent(c.jeton):'')+'#opreste';return false;")
 
 
 def bandaWeb(A=None):
-	"""Banda pusa sus pe paginile web cat asistenta e activa (HTML gata, tradus), sau "" cand nu e: ca e pornita si pana
-	cand ("până la ZZ.LL, HH:MM" / "fără sfârșit") si linkul Oprește, spre intrebarea din pagina asistentei."""
+	"""Bar placed at the top of web pages while assistance is active (HTML ready, translated), or "" when not: that it is started
+	and until when ("until DD.MM, HH:MM" / "without end") and the Stop link, to the assistance page question."""
 	import html as _html
 	try:
 		A = _a(A)
@@ -296,17 +334,17 @@ def bandaWeb(A=None):
 			return ""
 		text = A.textPana(ses, banda=True)
 		try:
-			# ce face echipa acum, ca pe banda de pe televizor (un modul vechi fara textActivitate: numai pana cand)
+			# what the team is doing now, like on the TV bar (an old module without textActivitate: only until)
 			text = A.textActivitate(ses) or text
 		except Exception:
 			pass
 		mesaj = ""
 		try:
-			# ultimul mesaj al echipei (op "mesaj", din ultimele minute), ca fereastra lui de pe televizor: pe orice pagina
+			# team's last message (op "mesaj", from the last few minutes), like its TV window: on any page
 			m = A.ultimulMesaj()
 			if m and m.get("text"):
-				# MSG1412A: din 0.8.2 mesajul are pana la 2000 de semne, cu randuri: caseta lui se deruleaza (cel mult
-				# ~6 randuri pe banda), randurile raman, iar araba se scrie de la dreapta la stanga (dir=auto)
+				# MSG1412A: from 0.8.2 the message has up to 2000 characters, with lines: its box scrolls (at
+				# most ~6 lines on the bar), lines remain, and Arabic is written right-to-left (dir=auto)
 				mesaj = ('<div dir="auto" style="font-weight:400;margin-top:4px;white-space:pre-wrap;'
 					'word-break:break-word;max-height:9em;overflow-y:auto;text-align:start;">%s</div>') % _html.escape(
 					"%s %s" % (_t("Mesaj de la HD Satelit:"), m["text"]))
@@ -320,7 +358,7 @@ def bandaWeb(A=None):
 
 
 def _argumente(request):
-	"""Argumentele lui Start si ale lui "Schimbă durata": accept si durata (minute)."""
+	"""Start and "Change duration" arguments: accept and duration (minutes)."""
 	args = getattr(request, "args", None) or {}
 	rez = {}
 	for nume in ("accept", "durata"):
@@ -353,7 +391,7 @@ def rute(baza, resource, A=None):
 
 		def render_POST(self, request):
 			try:
-				# Poarta comuna a verificat reteaua locala si cererea; Start nu mai cere codul TV.
+				# Common gateway checked the local network and request; Start no longer asks for the TV code.
 				return self._raspunde(request, cere(_argumente(request), A, de_incredere=True))
 			except Exception as eroare:
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
@@ -392,7 +430,16 @@ def rute(baza, resource, A=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
+
+	class AprindeResource(baza):
+		schimbaCeva = True
+
+		def render_POST(self, request):
+			try:
+				return self._raspunde(request, aprinde(A))
+			except Exception as eroare:
+				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class RaspundeResource(baza):
 		schimbaCeva = True
@@ -418,6 +465,7 @@ def rute(baza, resource, A=None):
 		b"assistance-duration": DurataResource(),
 		b"assistance-restore": PuneInapoiResource(),
 		b"assistance-reply": RaspundeResource(),
+		b"assistance-wake": AprindeResource(),
 	}
 	return api, {b"assistance": PaginaResource()}
 
@@ -430,7 +478,7 @@ def _drumMeniu(A=None):
 
 
 def _termeni(A=None):
-	"""Termenii si conditiile intregi (A.textTermeni), ca paragrafe HTML pentru fereastra de peste pagina."""
+	"""Full terms and conditions (A.textTermeni), as HTML paragraphs for the window over the page."""
 	import html as _html
 	try:
 		text = _a(A).textTermeni()
@@ -500,6 +548,7 @@ PAGINA = """<!DOCTYPE html>
   <p>Funcția nu e disponibilă pe această imagine.</p>
 </section>
 <section class="card ascuns" id="pornire">
+  <p class="mesaj ascuns" id="incheiere" role="status"></p>
   <p class="durata"><label for="durata">Cât timp</label><select id="durata"></select></p>
   <label class="bifa" id="optiuneInternet"><input type="checkbox" id="asteaptaInternet">Wait up to five minutes for internet when starting assistance</label>
   <p class="scurt">Echipa HD Satelit vede ecranele, setările și imaginea canalului și poate controla receptorul prin toate meniurile. Poți opri oricând.</p>
@@ -508,6 +557,11 @@ PAGINA = """<!DOCTYPE html>
   <button class="verde" id="porneste">Start</button>
   <p class="mesaj" id="mesaj"></p>
   <p class="ascuns" id="internet"><a id="setariInternet" href="/network">Setările de internet</a></p>
+</section>
+<section class="card ascuns" id="standby" role="status">
+  <p class="pana">Asistența se vede pe televizor: aprinde receptorul. Până atunci, întrebările și mesajele echipei apar și aici.</p>
+  <button class="verde" type="button" id="aprinde">Aprinde receptorul</button>
+  <p class="mesaj" id="mesajStandby"></p>
 </section>
 <section class="card echipa ascuns" id="intrebareEchipa" role="alertdialog" aria-labelledby="intrebareTitlu">
   <h2 id="intrebareTitlu">Întrebare de la HD Satelit</h2>
@@ -608,9 +662,11 @@ function arata(d){
   var activa = !!d.stare && d.stare!=="oprit";
   $("indisponibil").classList.toggle("ascuns", !!d.disponibil || activa);
   $("pornire").classList.toggle("ascuns", activa || !d.disponibil);
+  if($("incheiere").textContent !== (d.incheiere || "")){ $("incheiere").textContent = d.incheiere || ""; }
+  $("incheiere").classList.toggle("ascuns", !d.incheiere);
   // randul 170 (perechea OK-ului de pe receptor): prima data cand se vede pagina de pornire, Start primeste focusul,
   // deci Enter (sau OK din telecomanda navigatorului) porneste asistenta dintr-un pas; nu fura focusul altui camp
-  if(!activa && d.disponibil && !startCuFocus){ startCuFocus = true;
+  if(!activa && d.disponibil && !d.incheiere && !startCuFocus){ startCuFocus = true;
     if(!document.activeElement || document.activeElement===document.body){ $("porneste").focus(); } }
   $("pornita").classList.toggle("ascuns", !activa);
   puneDurate(d); arataDurata(d, activa);
@@ -643,6 +699,8 @@ function arata(d){
   $("concluzii").classList.toggle("ascuns", !(c && c.text));
   if(c && c.text){ $("concluziiText").textContent = c.text; $("concluziiOra").textContent = c.ora_text || ""; }
   arataIntrebarea(activa ? d.intrebare : null);
+  // FAJ1612L (AS1032): receiver in standby while the assistance runs: the note and the wake-up button
+  $("standby").classList.toggle("ascuns", !(activa && d.standby));
   copiaInapoi = d.copie || null;
   $("copie").classList.toggle("ascuns", !copiaInapoi);
   $("copieText").textContent = copiaInapoi ? (copiaInapoi.text || "") : "";
@@ -790,6 +848,10 @@ $("copieDa").addEventListener("click", function(){
   $("intrebareCopie").classList.add("ascuns");
   mesaj("mesajCopie", "Se cere punerea la loc...");
   cerere("/api/assistance-restore","POST", new URLSearchParams()).then(function(d){ mesaj("mesajCopie", d.message, !d.result); if(d.result){ setTimeout(function(){ location.reload(); }, 20000); } }).catch(function(){ mesaj("mesajCopie", nuRaspunde(), true); }); });
+$("aprinde").addEventListener("click", function(){ $("aprinde").disabled = true; mesaj("mesajStandby", "");
+  cerere("/api/assistance-wake","POST", new URLSearchParams()).then(function(d){ $("aprinde").disabled = false;
+    mesaj("mesajStandby", d.message, !d.result); if(d.result){ arata(d); } })
+  .catch(function(){ $("aprinde").disabled = false; mesaj("mesajStandby", nuRaspunde(), true); }); });
 citeste(); setInterval(citeste, 3000);
 </script>
 </body>
@@ -797,7 +859,7 @@ citeste(); setInterval(citeste, 3000);
 """
 
 
-# textele de ecran ale paginii (sablonul si scriptul), ca liste scrise direct: le citesc xgettext si probele
+# page screen texts (template and script), as directly written lists: xgettext and tests read them
 TEXTE_PAGINA = {
 	"html": (
 		N_("Asistență de la distanță"),
@@ -832,6 +894,8 @@ TEXTE_PAGINA = {
 		N_("Întrebare de la HD Satelit"),
 		N_("Scrie răspunsul"),
 		N_("Trimite"),
+		N_("Asistența se vede pe televizor: aprinde receptorul. Până atunci, întrebările și mesajele echipei apar și aici."),
+		N_("Aprinde receptorul"),
 	),
 	"js": (
 		N_("Receptorul nu răspunde."),

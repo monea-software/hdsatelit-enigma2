@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Ultimele apasari locale, numai in memoria procesului Enigma2."""
+"""Last local presses, only in the Enigma2 process memory."""
 from collections import deque
 from datetime import datetime
 import sys
@@ -23,8 +23,8 @@ class Istoric:
 		self._lacat = threading.Lock()
 
 	def noteaza(self, cod, flag):
-		# Make=0: repetarea, apasarea lunga si eliberarea nu sunt apasari noi.
-		# Intoarcem mereu 0, inclusiv daca diagnosticul nu se poate culege.
+		# Make=0: repeat, long press and release are not new presses. We
+		# always return 0, including if the diagnostic cannot be collected.
 		try:
 			if flag != 0 or self._echipa():
 				return 0
@@ -38,29 +38,33 @@ class Istoric:
 		return 0
 
 	def ultimele(self):
-		"""Copie cronologica independenta; citirea nu goleste inelul."""
+		"""Independent chronological copy; reading does not clear the ring."""
 		with self._lacat:
 			return [dict(rand) for rand in self._inel]
 
 
 def _context(session, control):
 	ecran = getattr(session, "current_dialog", None)
-	if ecran is None:
-		return "(pornire)", False
-	nume = type(ecran).__module__ + "." + type(ecran).__name__
-	# Navigatorul este un proces peste ecranul Enigma2. Nu citim titlul paginii,
-	# adresa, continutul campurilor sau alte valori introduse de utilizator.
+	nume = "(pornire)" if ecran is None else type(ecran).__module__ + "." + type(ecran).__name__
+	# A running browser can be hidden behind a native dialog or preloading HbbTV.
+	# Only label a visible page. Never override a native password or PIN marker.
 	nav = sys.modules.get("Plugins.Extensions.HdsNavigator.lansator")
-	if nav is not None:
-		activ = nav.activ()
-		if activ is not None:
-			return "HdsNavigator/%s (%s)" % (activ.mod, nume), False
-	secret = bool(getattr(ecran, "hdsSecret", False) or getattr(ecran, "hdsCampSecret", False)
-		or "PinInput" in control._clase(ecran))
-	# Tastatura virtuala si InputBox pot primi contextul prin titlul parolei.
-	if any(c in control._clase(ecran) for c in ("VirtualKeyBoard", "InputBox")):
+	activ = nav.activ() if nav is not None else None
+	secret = False
+	aratat = getattr(nav, "ARATAT", "aratat")
+	if activ is not None and getattr(activ, "stare", aratat) == aratat:
+		nume = "HdsNavigator/%s (%s)" % (activ.mod, nume)
+		secret = getattr(activ, "camp", None) == "parola"
+	if ecran is None or secret:
+		return nume, secret
+	clase = control._clase(ecran)
+	if getattr(ecran, "hdsSecret", False) or getattr(ecran, "hdsCampSecret", False) or "PinInput" in clase:
+		return nume, True
+	if "VirtualKeyBoard" in clase and control.tastaturaParola(ecran, control.stiva(session)):
+		return nume, True
+	if "VirtualKeyBoard" in clase or "InputBox" in clase:
 		titlu = control._titlu(ecran)
-		secret = secret or control._etichetaParola(titlu) or control.cheieSecreta(titlu)
+		secret = control._etichetaParola(titlu) or control.cheieSecreta(titlu)
 	try:
 		config = ecran["config"]
 	except (KeyError, TypeError, AttributeError):
@@ -75,7 +79,7 @@ def _context(session, control):
 
 
 def porneste(session, harta=None):
-	"""Legat devreme pe firul GUI, inaintea hartilor care consuma taste."""
+	"""Bound early on the GUI thread, before maps that consume keys."""
 	global _istoric, _harta
 	if _harta is not None:
 		return

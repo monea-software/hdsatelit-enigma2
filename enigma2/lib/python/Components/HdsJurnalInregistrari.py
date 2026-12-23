@@ -2,18 +2,18 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsJurnalInregistrari.py: jurnalul inregistrarilor si al temporizatoarelor (/home/root/logs/hds-inregistrari.log,
-# Components/HdsJurnal.py), din RecordTimerEntry.log (RecordTimer.py: un singur rand acolo).
-# Se scriu numai codurile cunoscute de mai jos; textul liber al temporizatorului (numele fisierului, titlul emisiunii,
-# descrierea) NU intra niciodata. Pornirea si oprirea: INFO, fara canal, fara titlu, cu spatiul liber de pe disc.
-# Esecurile (serviciul nu se poate inregistra, pregatirea cazuta, scrierea pe disc cazuta, fara disc, pornirea
-# refuzata): AVERT/EROARE cu canalul (numele si referinta serviciului), ca sa se afle ce nu merge.
+# HdsJurnalInregistrari.py: recording and timer log (/home/root/logs/hds-inregistrari.log,
+# Components/HdsJurnal.py), from RecordTimerEntry.log (RecordTimer.py: a single row
+# there). Only the codes known below are written; the timer's free text (file name, program title, description)
+# NEVER enters. Start and stop: INFO, no channel, no title, with free disk space. Failures (service
+# cannot record, preparation failed, disk write failed, no disk, start refused): AVERT/EROARE with
+# the channel (name and service reference), so one can find out what is not working.
 
 import os
 
 from Components import HdsJurnal
 
-# cod -> (nivel, text fix, cu canal)
+# code -> (level, fixed text, with channel)
 CODURI = {
 	1: (HdsJurnal.EROARE, "serviciul de inregistrat nu se gaseste in grup", True),
 	2: (HdsJurnal.EROARE, "pregatirea inregistrarii cazuta", True),
@@ -26,10 +26,10 @@ CODURI = {
 	14: (HdsJurnal.AVERT, "omul n-a vrut sa schimbe canalul, inregistrarea poate cadea", True),
 	17: (HdsJurnal.EROARE, "fara disc adevarat pentru inregistrare", True),
 }
-# din mesajele acestor coduri se pastreaza numai cifrele (codul de eroare, minutele), nu textul
+# from these codes' messages only digits are kept (error code, minutes), not the text
 CIFRE = (2, 10, 12, 13)
-# JRZ0112C d81cbaa8/d5405cab (pachetul 14085, 0.8.0): "pregatirea inregistrarii cazuta (-6)" nu spunea ce inseamna -6;
-# numele codurilor de pregatire din lib/dvb/dvb.h (eDVBResourceManager) si -255 din RecordTimer.py.
+# JRZ0112C d81cbaa8/d5405cab (package 14085, 0.8.0): "recording preparation failed (-6)" did not say what -6 means;
+# preparation code names from lib/dvb/dvb.h (eDVBResourceManager) and -255 from RecordTimer.py.
 PREGATIRE = {
 	-2: "fara demultiplexor liber",
 	-3: "canalul nu se gaseste",
@@ -39,7 +39,7 @@ PREGATIRE = {
 	-7: "niciun tuner potrivit",
 	-255: "informatiile nu se pot scrie",
 }
-# Numai motivele fixe ale verificarii, fara calea sau mesajul liber al temporizatorului.
+# Only fixed verification reasons, without the timer's path or free message.
 MOTIVE_DISC = ("lipsa", "ram", "intern", "imagine", "mic", "plin", "numai_citire", "scriere")
 
 
@@ -65,7 +65,7 @@ def _cifre(msg):
 def dinLog(timer, code, msg):
 	try:
 		if getattr(timer, "justplay", False):
-			return  # temporizator de schimbare a canalului, nu inregistrare
+			return  # channel change timer, not recording
 		d = CODURI.get(code)
 		if d is None:
 			return
@@ -99,7 +99,7 @@ def dinLog(timer, code, msg):
 
 
 def eroareScriere(timer):
-	"""Evenimentul evRecordWriteError (disc plin, disc scos)."""
+	"""The evRecordWriteError event (disk full, disk removed)."""
 	try:
 		ref = timer.service_ref.ref
 		canal = HdsJurnal.canalDinReferinta(ref, timer.service_ref.getServiceName())

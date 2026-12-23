@@ -81,7 +81,8 @@ python hds_smoke_final() {
                    source_repo=d.getVar('HDS_SMOKE_SOURCE_REPO'), pyc_python=d.getVar('HDS_SMOKE_PYC_PYTHON'),
                    ubi_reader=d.getVar('HDS_SMOKE_UBI_READER') or 'ubireader_extract_files',
                    jffs2_reader=d.getVar('HDS_SMOKE_JFFS2_READER') or 'jefferson',
-                   unsquashfs=d.getVar('HDS_SMOKE_UNSQUASHFS') or 'unsquashfs')
+                   unsquashfs=d.getVar('HDS_SMOKE_UNSQUASHFS') or 'unsquashfs',
+                   plugin_root=d.getVar('HDS_SMOKE_PLUGIN_ROOT'))
     except Exception as error:
         bb.fatal('smoke PC/QEMU: %s' % error)
 }

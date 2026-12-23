@@ -2,17 +2,17 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsReteaStandard.py (0.7.4): ecranele de retea cu numele familiei noi a standardului OE-Alliance, pentru temele care au
-# NUMAI forma noua (in corpusul de 300 de pachete: doua teme de azi). Celelalte teme (90 de pachete) au ecranele
-# clasice (NetworkAdapterSelection...) si le deseneaza ca pana acum; tema HD Satelit la fel.
+# HdsReteaStandard.py (0.7.4): network screens with the new OE-Alliance standard family name, for themes that have
+# ONLY the new form (in the 300 package corpus: two themes today). Other themes (90 packages) have classic
+# screens (NetworkAdapterSelection...) and draw them as before; HD Satelit theme the same.
 #
-# Nimic nou pentru om: aceleasi date si aceleasi taste ca lista clasica a placilor (Screens/NetworkSetup.py, din care
-# NetworkOverview mosteneste tot: citirea placilor, starea pe loc, OK/Verde = retele Wi-Fi sau setarile placii, MENU =
-# setarile detaliate, galben = placa implicita, albastru =
-# asistentul retelei), numai aspectul temei alese. Perechea din web e aceeasi pagina /network (aceleasi functii, HdsRetea).
+# Nothing new for the user: same data and same keys as the classic board list (Screens/NetworkSetup.py, from which
+# NetworkOverview inherits everything: board reading, live status, OK/Green = Wi-Fi networks or board settings, MENU =
+# detailed settings, yellow = default board, blue = network
+# wizard), only the appearance of the chosen theme. The web pair is the same /network page (same functions, HdsRetea).
 #
-# Contractul ecranului (documentatia standardului, network/screen-contracts): sursele adapterList si savedList (List cu
-# indexNames; randul 0 e antetul, desenat cu primul <rowtemplate>), savedLabel, key_red..key_blue, key_menu, key_info.
+# Screen contract (standard documentation, network/screen-contracts): sources adapterList and savedList (List with
+# indexNames; row 0 is the header, drawn with the first <rowtemplate>), savedLabel, key_red..key_blue, key_menu, key_info.
 from os import path as os_path
 
 from enigma import gRGB
@@ -25,7 +25,7 @@ from Components.HdsCursorLista import pune_randurile
 from Tools.Directories import resolveFilename, SCOPE_PLUGINS
 from Screens.NetworkSetup import NetworkAdapterSelection, AdapterSetupConfiguration
 
-# coloanele randului, ca in standard; ultima coloana (13) e a noastra: numele placii, pentru taste
+# row columns, as in standard; last column (13) is ours: board name, for keys
 INDEX_PLACI = {"Reserved_for_rowTemplate": 0, "AdapterGlyph": 1, "AdapterName": 2, "AdapterType": 3, "StatusText": 4,
 	"StatusColor": 5, "StatusColorSelected": 6, "MAC": 7, "IPAddress": 8, "Gateway": 9, "Speed": 10, "InternetGlyph": 11,
 	"ConnectionText": 12}
@@ -34,14 +34,14 @@ INDEX_SALVATE = {"Reserved_for_rowTemplate": 0, "SSID": 1, "BSSID": 2, "Frequenc
 	"StatusText": 6, "StatusGlyph": 7, "StatusColor": 8, "StatusColorSelected": 9}
 ANTET, RAND = 0, 1
 
-# culorile starii (verde legat, rosu fara legatura, gri oprit/salvat), ca in standard
+# status colors (green connected, red disconnected, gray off/saved), as in standard
 VERDE = gRGB(0x0000CC00).argb()
 ROSU = gRGB(0x00CC0000).argb()
 GRI = gRGB(0x00808080).argb()
 
 
 def temaCere(nou, clasic):
-	"""True cand tema straina aleasa are ecranul `nou` si nu are ecranul `clasic` (cu tema HD Satelit: False)"""
+	"""True when chosen foreign theme has `nou` screen and does not have `clasic` screen (with HD Satelit theme: False)"""
 	try:
 		import skin
 		if not getattr(skin, "dosareSkinStraine", None):
@@ -53,8 +53,8 @@ def temaCere(nou, clasic):
 
 
 class HdsListaPlaci(object):
-	"""„Network Connection Setup” din meniu (menu.xml cere o clasa): NetworkOverview cand tema aleasa il cere, altfel lista
-	clasica a placilor, cu aceleasi argumente. __new__ intoarce chiar ecranul ales (deci __init__ de aici nu ruleaza)."""
+	""""Network Connection Setup" from menu (menu.xml requires a class): NetworkOverview when chosen theme requires it, otherwise
+	classic board list, with same arguments. __new__ returns the actual chosen screen (so __init__ from here does not run)."""
 	def __new__(cls, session, *args, **kwargs):
 		if temaCere("NetworkOverview", "NetworkAdapterSelection"):
 			return NetworkOverview(session)
@@ -70,7 +70,7 @@ def _citeste(cale):
 
 
 def vitezaPlacii(placa, radacina=""):
-	"""„1000 Mbit/s” din /sys/class/net/<placa>/speed (numai cablul legat; Wi-Fi si placile oprite: "")"""
+	""""1000 Mbit/s" from /sys/class/net/<board>/speed (only cable connected; Wi-Fi and stopped boards: "")"""
 	v = _citeste(radacina + HdsRetea.SYS_NET + placa + "/speed")
 	try:
 		n = int(v)
@@ -80,7 +80,7 @@ def vitezaPlacii(placa, radacina=""):
 
 
 def criptare(bloc):
-	"""criptarea unei retele salvate, din key_mgmt al blocului ei din wpa_supplicant.conf"""
+	"""encryption of a saved network, from key_mgmt of its block in wpa_supplicant.conf"""
 	for rand in bloc.splitlines():
 		r = rand.strip().replace(" ", "")
 		if r.startswith("key_mgmt="):
@@ -98,7 +98,7 @@ def criptare(bloc):
 
 
 def randPlaca(placa, nume, st, mac="", poarta="", viteza=""):
-	"""randul unei placi in adapterList (forma standardului), din starea HdsRetea.stareAdaptor"""
+	"""row of a board in adapterList (standard form), from HdsRetea.stareAdaptor status"""
 	if not st["pornita"]:
 		culoare = GRI
 	elif st["activa"] or st["legatura"]:
@@ -120,7 +120,7 @@ def antetSalvate():
 
 
 def reteleSalvate(cale=None):
-	"""randurile savedList: retelele Wi-Fi salvate (numele si criptarea; fara parole), in ordinea din fisier"""
+	"""savedList rows: saved Wi-Fi networks (name and encryption; without passwords), in file order"""
 	from Components import WlanTools
 	text = _citeste(cale or WlanTools.SUPPLICANT_CONF)
 	if not text:
@@ -136,7 +136,7 @@ def reteleSalvate(cale=None):
 
 
 def _continut(sursa):
-	"""continutul listei desenate a unei surse (prin convertor), sau None"""
+	"""content of the drawn list of a source (via converter), or None"""
 	for c in getattr(sursa, "downstream_elements", ()):
 		if getattr(c, "content", None) is not None:
 			return c.content
@@ -152,9 +152,9 @@ def _instanta(sursa):
 
 
 class NetworkOverview(NetworkAdapterSelection):
-	"""lista placilor sub numele si contractul standardului; tastele si datele sunt ale listei clasice"""
-	# rezerva, folosita numai daca tema nu are ecranul (meniul il deschide doar cand tema il are)
-	skin = """<screen name="NetworkOverview" position="center,center" size="1100,540" title="Network Overview" resolution="1280,720">
+	"""list of boards under standard name and contract; keys and data are those of the classic list"""
+	# reserve, used only if theme does not have the screen (menu opens it only when theme has it)
+	skin = """<screen name="NetworkOverview" position="center,center" size="1100,610" title="Network Overview" resolution="1280,720">
 		<widget source="adapterList" render="Listbox" position="10,10" size="1080,250">
 			<template name="Default" fonts="Regular;24,Regular;20" itemHeight="50">
 				<rowtemplate>
@@ -179,6 +179,7 @@ class NetworkOverview(NetworkAdapterSelection):
 				<rowtemplate><text index="SSID" position="0,0" size="500,35" font="0" /><text index="Encryption" position="500,0" size="300,35" font="0" /></rowtemplate>
 			</template>
 		</widget>
+		<widget source="introduction" render="Label" position="10,486" size="1080,68" font="Regular;20" halign="center" valign="center" />
 		<widget source="key_red" render="Label" position="10,e-50" size="180,40" font="Regular;20" halign="center" valign="center" backgroundColor="#9f1313" />
 		<widget source="key_green" render="Label" position="200,e-50" size="180,40" font="Regular;20" halign="center" valign="center" backgroundColor="#1f771f" />
 		<widget source="key_yellow" render="Label" position="390,e-50" size="180,40" font="Regular;20" halign="center" valign="center" backgroundColor="#a08000" />
@@ -188,8 +189,8 @@ class NetworkOverview(NetworkAdapterSelection):
 	def __init__(self, session):
 		NetworkAdapterSelection.__init__(self, session)
 		self.skinName = ["NetworkOverview"]
-		# lista clasica nu e in contract: o tema care n-o are ar fi respinsa (skin.py, motivRezervaTema: „lista ecranului
-		# lipseste din tema”); randurile ei le face updateList de mai jos in adapterList
+		# classic list not in contract: a theme missing it would be rejected (skin.py, motivRezervaTema: "screen list
+		# missing from theme"); its rows are handled by updateList below in adapterList
 		del self["list"]
 		self["savedLabel"] = StaticText("")
 		self["key_menu"] = StaticText(_("Setările plăcii"))
@@ -200,7 +201,7 @@ class NetworkOverview(NetworkAdapterSelection):
 		self.updateList()
 
 	def hdsDupaAsezare(self):
-		# antetul (randul 0) nu se poate alege; lista retelelor salvate e numai de citit (tastele raman la placi)
+		# header (row 0) cannot be selected; saved networks list is read-only (keys remain on boards)
 		continut = _continut(self["adapterList"])
 		if continut is not None and hasattr(continut, "setSelectableFunc"):
 			continut.setSelectableFunc(lambda *rand: bool(rand) and rand[0] != ANTET)
@@ -214,11 +215,11 @@ class NetworkOverview(NetworkAdapterSelection):
 
 	def updateList(self):
 		if "adapterList" not in self:
-			return   # chemata o data din constructorul listei clasice, inainte de sursele noastre
-		# tastele, ca in lista clasica (NetworkSetup.NetworkAdapterSelection.updateList)
+			return   # called once from the classic list constructor, before our source keys,
+		# as in the classic list (NetworkSetup.NetworkAdapterSelection.updateList)
 		if len(iNetwork.getConfiguredAdapters()) >= 2:
 			self["key_yellow"].setText(_("Default"))
-			self["introduction"].setText(self.defaulttext)
+			self["introduction"].setText(self.edittext + "\n" + self.defaulttext)
 			self["DefaultInterfaceAction"].setEnabled(True)
 		else:
 			self["key_yellow"].setText("")
@@ -232,7 +233,7 @@ class NetworkOverview(NetworkAdapterSelection):
 			st = HdsRetea.stareAdaptor(placa, iNetwork.getAdapterAttribute(placa, "ip"), wifi=iNetwork.isWirelessInterface(placa))
 			randuri.append(randPlaca(placa, _(nume), st, iNetwork.getAdapterAttribute(placa, "mac"),
 				self.hdsPoarta(placa), vitezaPlacii(placa)))
-		# dupa setarile placii sau repornirea retelei cursorul ramane pe placa lui (cheia: numele placii, coloana 13)
+		# after board settings or network reboot, the cursor remains on its board (key: board name, column 13)
 		pune_randurile(self["adapterList"], randuri, cheie=PLACA)
 		salvate = reteleSalvate() if any(iNetwork.isWirelessInterface(p) for _n, p in self.adapters) else []
 		self["savedLabel"].setText(_("Rețele Wi-Fi salvate") if salvate else "")
@@ -249,7 +250,7 @@ class NetworkOverview(NetworkAdapterSelection):
 		r = self["adapterList"].getCurrent() if "adapterList" in self else None
 		return r[PLACA] if r and r[0] == RAND else None
 
-	# tastele listei clasice, cu placa aleasa din adapterList
+	# classic list keys, with board chosen from adapterList
 	def okbuttonClick(self):
 		if self.citesteAdaptoare:
 			return

@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 import os
 
 from Tools.HardwareInfo import HardwareInfo
@@ -24,7 +24,7 @@ from Tools.Unicable import readUnicableProducts
 
 
 def hdsAlegeriTunerPreferat(nimmgr):
-	"""Sloturile cu sisteme de receptie acceptate, fara presupuneri dupa litere."""
+	"""Slots with supported reception systems, without assumptions based on letters."""
 	choices = [("-1", _("Automată"))]
 	for slot in nimmgr.nim_slots:
 		if not slot.empty and slot.isSupported() and any(slot.isCompatible(t) for t in ("DVB-S", "DVB-C", "DVB-T", "ATSC")):
@@ -33,7 +33,7 @@ def hdsAlegeriTunerPreferat(nimmgr):
 
 
 def hdsConfigTunerPreferat(nimmgr):
-	"""Pastreaza vizibila preferinta disparuta, fara schimbare sau scriere."""
+	"""Keeps the missing preference visible, without change or write."""
 	choices = hdsAlegeriTunerPreferat(nimmgr)
 	if "usage" not in config.content.items:
 		config.usage = ConfigSubsection()
@@ -53,8 +53,16 @@ def hdsConfigTunerPreferat(nimmgr):
 	return element
 
 
+def _traduTunerPreferat():
+	# A live selector may still cache the previous language after a web language change.
+	try:
+		hdsConfigTunerPreferat(nimmanager)
+	except Exception as error:
+		print("[NimManager] preferred tuner translation: %s" % error)
+
+
 def hdsAplicaTunerPreferat():
-	"""Aplica numai alegerea confirmata; pluginurile nu schimba valoarea salvata."""
+	"""Applies only the confirmed choice; plugins do not change the saved value."""
 	element = config.usage.frontend_priority
 	value = element.default if element.saved_value is None else element.saved_value
 	manager = eDVBResourceManager.getInstance()
@@ -92,7 +100,7 @@ def updateUnicablePositionChoices(section):
 
 
 def initUnicableUser(section):
-	# Cheile si primele opt frecvente raman cele vechi.
+	# Keys and the first eight frequencies remain the old ones.
 	section.satcrformat = ConfigSelection(
 		[("EN50494", _("Unicable I (EN50494)")),
 		 ("EN50607", _("Unicable II (JESS, EN50607)"))], "EN50494")
@@ -129,7 +137,7 @@ def initUnicableUser(section):
 def fillUnicableConf(sectionDict, products, vco_null_check):
 	for name in products:
 		names = sorted(products[name])
-		# Adaugarea JESS nu schimba produsul implicit al listei vechi.
+		# Adding JESS does not change the default product of the old list.
 		legacy = [n for n in names if products[name][n]["format"] == "EN50494"]
 		manufacturer = ConfigSubsection()
 		manufacturer.product = ConfigSelection(
@@ -158,7 +166,7 @@ def fillUnicableConf(sectionDict, products, vco_null_check):
 				if data["format"] == "EN50607" else _("Unicable I (EN50494)"))
 			manufacturer.format[product] = ConfigSelection(
 				[(data["format"], label)], data["format"])
-			# Datele produsului vin numai din catalog.
+			# Product data comes only from the catalog.
 			manufacturer.format[product].save_disabled = True
 		sectionDict[name] = manufacturer
 
@@ -193,7 +201,7 @@ def setupUnicable(sec, section):
 
 
 def cancelUnicable(section):
-	# Formatul si numarul de pozitii refac alegerile inaintea valorilor.
+	# Format and number of positions redo choices before values.
 	for name in ("satcrformat", "satcrpositions", "satcrposition",
 			"satcruser", "satcrpinEnabled", "satcrpin"):
 		getattr(section, name).cancel()
@@ -210,6 +218,43 @@ def getConfigSatlist(orbpos, satlist):
 			break
 	return ConfigSatlist(satlist, default_orbpos)
 
+def hdsNeighborChoices(primary, position):
+	"""Other known positions within one degree of the selected satellite."""
+	base = int(position)
+	if not 0 <= base < 3600:
+		return []
+	return [(value, name) for value, name in primary.choices.choices
+		if 0 <= int(value) < 3600 and 0 < abs((int(value) - base + 1800) % 3600 - 1800) <= 10]
+
+
+def hdsResetNeighbor(primary):
+	neighbor = primary.hdsNeighbor
+	if neighbor.hdsBase != primary.value:
+		neighbor.hdsBase = primary.value
+		neighbor.value = "3601"
+		neighbor.setChoices([("3601", _("No"))] + hdsNeighborChoices(primary, primary.value))
+
+
+def hdsNeighbor(nim, port):
+	"""Create the optional selector only for a saved pair or an open tuner editor."""
+	primary = getattr(nim, "diseqc" + port)
+	if not hasattr(primary, "hdsNeighbor"):
+		neighbor = ConfigSelection([("3601", _("No"))] + hdsNeighborChoices(primary, primary.value))
+		neighbor.hdsBase = primary.value
+		setattr(nim, "diseqcNeighbor" + port, neighbor)
+		primary.hdsNeighbor = neighbor
+		primary.addNotifier(hdsResetNeighbor, initial_call=False)
+	return primary.hdsNeighbor
+
+
+def hdsPortPositions(primary):
+	positions = [primary.orbital_position]
+	neighbor = getattr(primary, "hdsNeighbor", None)
+	if neighbor is not None and neighbor.value != "3601":
+		positions.append(int(neighbor.value))
+	return positions
+
+
 def tryOpen(filename):
 	try:
 		procFile = open(filename)
@@ -219,20 +264,20 @@ def tryOpen(filename):
 
 
 def inputPowerSlotForNim(nim):
-	"""Curentul LNB este citit de nucleu dupa numarul locului tunerului.
-	Tunerele imaginii nu au o remapare a locurilor pentru aceasta masurare.
+	"""LNB current is read by the kernel according to the tuner slot
+	number. Image tuners do not have a slot remapping for this measurement.
 	"""
 	return int(nim)
 
 
 def canMeasureInputPowerForNim(slotid, nimmgr=None):
-	"""Masurarea curentului motorului (rotirea vazuta dupa curentul LNB) se foloseste numai pe aparatele care il pot citi
-	pentru tunerul acesta. Idee din OE-Alliance enigma2 (NimManager.canMeasureInputPowerForNim, GPL-2.0), cod nou: aceleasi
-	surse ca eDVBFrontend::readInputpower (lib/dvb/frontend.cpp): /proc/stb/frontend/N/lnb_sense, /proc/stb/fp/lnb_senseN
-	sau procesorul din fata /dev/dbox/fp0 (cand nucleul il poate citi). Fara ele readInputpower da -1, pornirea motorului nu
-	se vede, iar secventa sare peste asteptare: primul acord pleaca cu antena inca in drum si cade fara semnal (Octagon
-	SF8008, 14.11.2026: 19,2E -> 39,0E fara semnal dupa 7,7 s). Implicitul lui powerMeasurement e Da si ramane nescris
-	cand motorul e pus din web, din asistent sau din setarile altei imagini, deci poarta sta aici, nu numai in Satconfig."""
+	"""Motor current measurement (rotation seen via LNB current) is used only on receivers that can read it for this tuner.
+	Idea from OE-Alliance enigma2 (NimManager.canMeasureInputPowerForNim, GPL-2.0), new code: same sources as eDVBFrontend::readInputpower
+	(lib/dvb/frontend.cpp): /proc/stb/frontend/N/lnb_sense, /proc/stb/fp/lnb_senseN or the front processor /dev/dbox/fp0
+	(when the kernel can read it). Without these, readInputpower returns -1, motor start is not detected, and the sequence
+	skips the wait: the first tune starts while the dish is still moving and fails with no signal (Octagon SF8008, 14.11.2026:
+	19,2E -> 39,0E no signal after 7,7 s). The powerMeasurement default is Yes and remains unwritten when the motor
+	is set from the web, from the wizard, or from another image's settings, so the gate is here, not just in Satconfig."""
 	slot = inputPowerSlotForNim(slotid)
 	for cale in ("/proc/stb/frontend/%d/lnb_sense" % slot, "/proc/stb/fp/lnb_sense%d" % slot):
 		if os.path.exists(cale):
@@ -253,7 +298,7 @@ class SecConfigure:
 		self.configuredSatellites.add(orbpos)
 
 	def hdsLocStabilitCitit(self):
-		"""locul antenei (Components/HdsLocul.py); daca nu se poate citi, e socotit nestabilit: motorul USALS nu porneste"""
+		"""Dish location (Components/HdsLocul.py); if it cannot be read, it is considered unset: USALS motor does not start."""
 		try:
 			from Components import HdsLocul
 			return HdsLocul.stabilit()
@@ -262,8 +307,8 @@ class SecConfigure:
 			return False
 
 	def hdsFaraLoc(self, slotid, orbitale):
-		"""Satelitii care cer calculul USALS, cu locul nestabilit: nu ajung la nucleu (niciun acord nu roteste antena dupa
-		un loc inventat), dar raman in satelitii configurati, altfel Setari tuner ar propune stergerea canalelor lor."""
+		"""Satellites requiring USALS calculation with unset location: do not reach the kernel (no tune rotates the dish based on an
+		invented location), but remain in configured satellites, otherwise Tuner settings would propose deleting their channels."""
 		for orbital in orbitale:
 			self.configuredSatellites.add(orbital)
 		if slotid not in self.hdsFaraLocSloturi:
@@ -271,7 +316,7 @@ class SecConfigure:
 			print("[NimManager] locul antenei nu e stabilit: satelitii USALS ai tunerului %s nu se dau nucleului (antena nu se roteste)" % chr(ord("A") + slotid))
 
 	def hdsLocCitit(self):
-		"""(lat_mii, lon_mii) ale locului antenei (Components/HdsLocul.py) cand e stabilit, altfel None"""
+		"""(lat_mii, lon_mii) of the dish location (Components/HdsLocul.py) when set, otherwise None."""
 		try:
 			from Components import HdsLocul
 			return HdsLocul.locul() if HdsLocul.stabilit() else None
@@ -280,9 +325,9 @@ class SecConfigure:
 			return None
 
 	def hdsVizibil(self, orbital):
-		"""False numai cand locul e stabilit si satelitul e sub orizont din el (Components/HdsLocul.vizibilDinLoc, acelasi
-		calcul ca nucleul): spre el comanda USALS ar trimite antena spre capatul cursei (asistenta 681415, locul scris cu
-		emisferele schimbate: "se misca mereu", fara semnal)"""
+		"""False only when the location is set and the satellite is below the horizon from it (Components/HdsLocul.vizibilDinLoc, same calculation
+		as the kernel): towards it, the USALS command would send the dish to the end of the travel range (support 681415, location written
+		with swapped hemispheres: "always moving", no signal)."""
 		if self.hdsLoc is None:
 			return True
 		try:
@@ -293,15 +338,16 @@ class SecConfigure:
 			return True
 
 	def hdsSubOrizont(self, slotid, orbitale):
-		"""Satelitii USALS sub orizont din locul stabilit: nu ajung la nucleu (nicio comanda spre ei), dar raman in satelitii
-		configurati (canalele lor nu se propun spre stergere); zap-ul pe ei spune de ce (Components/HdsEcranNegru.py)."""
+		"""USALS satellites below the horizon from the set location: do not reach the kernel (no command sent to them), but remain in configured
+		satellites (their channels are not proposed for deletion); zapping to them explains why (Components/HdsEcranNegru.py)."""
 		for orbital in orbitale:
 			self.configuredSatellites.add(orbital)
 		lista = self.hdsSubOrizontSloturi.setdefault(slotid, [])
 		lista.extend(o for o in orbitale if o not in lista)
 
 	def addLNBSimple(self, sec, slotid, diseqcmode, toneburstmode = diseqcParam.NO, diseqcpos = diseqcParam.SENDNO, orbpos = 0, longitude = 0, latitude = 0, loDirection = 0, laDirection = 0, turningSpeed = rotorParam.FAST, useInputPower=True, inputPowerDelta=50, fastDiSEqC = False, setVoltageTone = True, diseqc13V = False):
-		if orbpos is None or orbpos == 3601:
+		positions = hdsPortPositions(orbpos) if isinstance(orbpos, ConfigSatlist) else [orbpos]
+		if positions[0] is None or positions[0] == 3601:
 			return
 		#simple defaults
 		sec.addLNB()
@@ -332,16 +378,14 @@ class SecConfigure:
 		#print "set orbpos to:" + str(orbpos)
 
 		if 0 <= diseqcmode < 3:
-			self.addSatellite(sec, orbpos)
-			if setVoltageTone:
-				if diseqc13V:
-					sec.setVoltageMode(switchParam.HV_13)
+			for position in positions:
+				self.addSatellite(sec, position)
+				if setVoltageTone:
+					sec.setVoltageMode(switchParam.HV_13 if diseqc13V else switchParam.HV)
+					sec.setToneMode(switchParam.HILO)
 				else:
-					sec.setVoltageMode(switchParam.HV)
-				sec.setToneMode(switchParam.HILO)
-			else:
-				sec.setVoltageMode(switchParam._14V)
-				sec.setToneMode(switchParam.OFF)
+					sec.setVoltageMode(switchParam._14V)
+					sec.setToneMode(switchParam.OFF)
 		elif (diseqcmode == 3): # diseqc 1.2
 			if slotid in self.satposdepends:
 				for slot in self.satposdepends[slotid]:
@@ -356,8 +400,8 @@ class SecConfigure:
 
 			for x in self.NimManager.satList:
 				if not self.hdsVizibil(int(x[0])):
-					# sub orizont din locul antenei: fara comanda USALS spre el (hdsSubOrizont); continue inaintea setarilor
-					# de mai jos, care se aplica satelitului pus ultimul in nucleu
+					# Below the horizon from the dish location: no USALS command sent to it (hdsSubOrizont); continue before the
+					# settings below, which apply to the satellite set last in the kernel.
 					self.hdsSubOrizont(slotid, [int(x[0])])
 					continue
 				print("Add sat " + str(x[0]))
@@ -384,7 +428,7 @@ class SecConfigure:
 		print("link tuner", nim1, "to tuner", nim2)
 		if nim2 == (nim1 - 1):
 			self.linkInternally(nim1)
-		# Fiecare tuner are un singur urmator in nucleu. Un set FBC se leaga in lant.
+		# Each tuner has a single next in the kernel. An FBC set is linked in a chain.
 		nod = nim2
 		pe_slot = {t.slot: t for t in self.NimManager.nim_slots}
 		sursa, tinta = pe_slot.get(nim1), pe_slot.get(nim2)
@@ -402,13 +446,13 @@ class SecConfigure:
 				return
 		legatura = sec.setTunerLinked(nim1, nod)
 		if legatura in (0, None):
-			# urmatorul din lantul nucleului (sec.cpp setTunerLinked tine un singur LINKED_NEXT_PTR pe tuner)
+			# The next in the kernel chain (sec.cpp setTunerLinked holds a single LINKED_NEXT_PTR per tuner).
 			urmator = getattr(self, "hdsUrmator", None)
 			if urmator is not None:
 				urmator[nod] = nim1
 			from Components.HdsFbc import ruteaza
 			try:
-				# mufa e a capului fizic (HdsFbc.capulLantului: se opreste la al doilea cablu, "equal to"); fara FBC, getRoot
+				# The jack belongs to the physical head (HdsFbc.capulLantului: stops at the second cable, "equal to"); without FBC, getRoot.
 				radacina = self.hdsCapFbc(nim1)
 				ruteaza(self.NimManager.nim_slots, nim1, self.getRoot(nim1, nim2) if radacina is None else radacina)
 			except (ValueError, KeyError, IndexError) as eroare:
@@ -416,7 +460,7 @@ class SecConfigure:
 					(nim1, nim2, eroare))
 
 	def hdsCapFbc(self, slotid):
-		"""Radacina FBC a carei mufa o foloseste tunerul legat `slotid` (Components/HdsFbc.capulLantului), sau None."""
+		"""FBC root whose jack is used by the linked tuner `slotid` (Components/HdsFbc.capulLantului), or None."""
 		from Components.HdsFbc import capulLantului
 
 		def mod(s):
@@ -443,18 +487,18 @@ class SecConfigure:
 		return capulLantului(self.NimManager.nim_slots, slotid, mod, legatDe, legatUnicable)
 
 	def hdsCapLegareFbc(self, slotid):
-		"""Capul de care se leaga in nucleu un demodulator legat pus "equal to" / "second cable", sau None. Nu un cap
-		"second cable of motorized LNB": legat de el, demodulatorul ar trimite comanda de motor pe al doilea cablu (in sec.cpp
-		numai tunerul cu SATPOS_DEPENDS_PTR propriu le opreste); acolo ramane ca pana acum."""
+		"""Head to which a linked demodulator set to "equal to" / "second cable" is connected in the kernel, or None. Not a
+		"second cable of motorized LNB" head: if connected to it, the demodulator would send the motor command on the second cable (in sec.cpp
+		only the tuner with its own SATPOS_DEPENDS_PTR stops them); it remains as before there."""
 		cap = self.hdsCapFbc(slotid)
 		if cap is None or self.NimManager.getNimConfig(cap).configMode.value == "satposdepends":
 			return None
 		return cap
 
 	def hdsLeagaFbc(self, sec, slotid):
-		"""Demodulatorul FBC legat `slotid` pus "equal to" / "second cable of motorized LNB" (HdsFbc.legatInNucleu): legat
-		in nucleu la coada lantului capului lui, ca un "loopthrough", apoi pus pe mufa capului. La coada, nu de cap: sec.cpp
-		tine un singur urmator pe tuner, iar canTune si closeFrontend vad lantul numai asa. Intoarce capul sau None."""
+		"""FBC demodulator linked `slotid` set to "equal to" / "second cable of motorized LNB" (HdsFbc.legatInNucleu): linked in the
+		kernel to the tail of its head's chain, like a "loopthrough", then set to the head's jack. At the tail, not the head: sec.cpp
+		holds a single next per tuner, and canTune and closeFrontend only see the chain this way. Returns the head or None."""
 		cap = self.hdsCapLegareFbc(slotid)
 		if cap is None:
 			return None
@@ -503,7 +547,7 @@ class SecConfigure:
 		for slotid in self.NimManager.getNimListOfType("DVB-S"):
 			if self.NimManager.nimInternallyConnectableTo(slotid) is not None:
 				self.NimManager.nimRemoveInternalLink(slotid)
-		# HDSatelit: clear() uita si pozitia antenei cu motor; se da inapoi la sfarsit, daca setarile motorului sunt aceleasi
+		# HDSatelit: clear() also forgets the motor dish position; it is given back at the end if the motor settings are the same.
 		from Components import HdsMotorPozitie
 		hds_perechi = HdsMotorPozitie.inainteDeReconfigurare(self.NimManager.getNimListOfType("DVB-S"))
 		sec.clear() ## this do unlinking NIMs too !!
@@ -517,7 +561,7 @@ class SecConfigure:
 		nim_slots = self.NimManager.nim_slots
 		from Components.HdsFbc import ruteazaIndependente, legatInNucleu
 		ruteazaIndependente(nim_slots)
-		# demodulatoarele FBC legate (C..H) puse "equal to" / "second cable", cu capul in acelasi set: legate in nucleu
+		# Linked FBC demodulators (C..H) set to "equal to" / "second cable", with the head in the same set: linked in the kernel.
 		hds_fbc_legate = [slot.slot for slot in nim_slots if slot.isCompatible("DVB-S")
 			and legatInNucleu(slot, slot.config.configMode.value) and self.hdsCapLegareFbc(slot.slot) is not None]
 
@@ -539,7 +583,7 @@ class SecConfigure:
 				# save what nim we link to/are equal to/satposdepends to.
 				# this is stored in the *value* (not index!) of the config list
 				if x in hds_fbc_legate:
-					# LNB-urile radacinii il primesc in masca (ca un loopthrough); legatura din nucleu se face la sfarsit
+					# Root LNBs receive it in the mask (like a loopthrough); the kernel link is made at the end.
 					connto = self.getRoot(x, int(nim.connectedTo.value))
 					if connto not in self.linked:
 						self.linked[connto] = []
@@ -580,16 +624,16 @@ class SecConfigure:
 						print("diseqcmode: ", nim.diseqcMode.value)
 						if nim.diseqcMode.value == "single":			#single
 							if nim.simpleSingleSendDiSEqC.value:
-								self.addLNBSimple(sec, slotid = x, orbpos = nim.diseqcA.orbital_position, toneburstmode = diseqcParam.NO, diseqcmode = diseqcParam.V1_0, diseqcpos = diseqcParam.AA, diseqc13V = nim.diseqc13V.value)
+								self.addLNBSimple(sec, slotid = x, orbpos = nim.diseqcA, toneburstmode = diseqcParam.NO, diseqcmode = diseqcParam.V1_0, diseqcpos = diseqcParam.AA, diseqc13V = nim.diseqc13V.value)
 							else:
-								self.addLNBSimple(sec, slotid = x, orbpos = nim.diseqcA.orbital_position, toneburstmode = diseqcParam.NO, diseqcmode = diseqcParam.NONE, diseqcpos = diseqcParam.SENDNO, diseqc13V = nim.diseqc13V.value)
+								self.addLNBSimple(sec, slotid = x, orbpos = nim.diseqcA, toneburstmode = diseqcParam.NO, diseqcmode = diseqcParam.NONE, diseqcpos = diseqcParam.SENDNO, diseqc13V = nim.diseqc13V.value)
 						elif nim.diseqcMode.value == "toneburst_a_b":		#Toneburst A/B
-							self.addLNBSimple(sec, slotid = x, orbpos = nim.diseqcA.orbital_position, toneburstmode = diseqcParam.A, diseqcmode = diseqcParam.V1_0, diseqcpos = diseqcParam.SENDNO, diseqc13V = nim.diseqc13V.value)
-							self.addLNBSimple(sec, slotid = x, orbpos = nim.diseqcB.orbital_position, toneburstmode = diseqcParam.B, diseqcmode = diseqcParam.V1_0, diseqcpos = diseqcParam.SENDNO, diseqc13V = nim.diseqc13V.value)
+							self.addLNBSimple(sec, slotid = x, orbpos = nim.diseqcA, toneburstmode = diseqcParam.A, diseqcmode = diseqcParam.V1_0, diseqcpos = diseqcParam.SENDNO, diseqc13V = nim.diseqc13V.value)
+							self.addLNBSimple(sec, slotid = x, orbpos = nim.diseqcB, toneburstmode = diseqcParam.B, diseqcmode = diseqcParam.V1_0, diseqcpos = diseqcParam.SENDNO, diseqc13V = nim.diseqc13V.value)
 						elif nim.diseqcMode.value == "diseqc_a_b":		#DiSEqC A/B
 							# Route the raw probe in SEC only. Saving settings during a tune
 							# must never persist an unverified port.
-							orb_a, orb_b = nim.diseqcA.orbital_position, nim.diseqcB.orbital_position
+							orb_a, orb_b = nim.diseqcA, nim.diseqcB
 							if probe is not None and probe[0] == x:
 								orb_a, orb_b = probe[1]
 							fastDiSEqC = nim.simpleDiSEqCOnlyOnSatChange.value
@@ -599,13 +643,13 @@ class SecConfigure:
 						elif nim.diseqcMode.value == "diseqc_a_b_c_d":		#DiSEqC A/B/C/D
 							fastDiSEqC = nim.simpleDiSEqCOnlyOnSatChange.value
 							setVoltageTone = nim.simpleDiSEqCSetVoltageTone.value
-							self.addLNBSimple(sec, slotid = x, orbpos = nim.diseqcA.orbital_position, toneburstmode = diseqcParam.NO, diseqcmode = diseqcParam.V1_0, diseqcpos = diseqcParam.AA, fastDiSEqC = fastDiSEqC, setVoltageTone = setVoltageTone, diseqc13V = nim.diseqc13V.value)
-							self.addLNBSimple(sec, slotid = x, orbpos = nim.diseqcB.orbital_position, toneburstmode = diseqcParam.NO, diseqcmode = diseqcParam.V1_0, diseqcpos = diseqcParam.AB, fastDiSEqC = fastDiSEqC, setVoltageTone = setVoltageTone, diseqc13V = nim.diseqc13V.value)
-							self.addLNBSimple(sec, slotid = x, orbpos = nim.diseqcC.orbital_position, toneburstmode = diseqcParam.NO, diseqcmode = diseqcParam.V1_0, diseqcpos = diseqcParam.BA, fastDiSEqC = fastDiSEqC, setVoltageTone = setVoltageTone, diseqc13V = nim.diseqc13V.value)
-							self.addLNBSimple(sec, slotid = x, orbpos = nim.diseqcD.orbital_position, toneburstmode = diseqcParam.NO, diseqcmode = diseqcParam.V1_0, diseqcpos = diseqcParam.BB, fastDiSEqC = fastDiSEqC, setVoltageTone = setVoltageTone, diseqc13V = nim.diseqc13V.value)
+							self.addLNBSimple(sec, slotid = x, orbpos = nim.diseqcA, toneburstmode = diseqcParam.NO, diseqcmode = diseqcParam.V1_0, diseqcpos = diseqcParam.AA, fastDiSEqC = fastDiSEqC, setVoltageTone = setVoltageTone, diseqc13V = nim.diseqc13V.value)
+							self.addLNBSimple(sec, slotid = x, orbpos = nim.diseqcB, toneburstmode = diseqcParam.NO, diseqcmode = diseqcParam.V1_0, diseqcpos = diseqcParam.AB, fastDiSEqC = fastDiSEqC, setVoltageTone = setVoltageTone, diseqc13V = nim.diseqc13V.value)
+							self.addLNBSimple(sec, slotid = x, orbpos = nim.diseqcC, toneburstmode = diseqcParam.NO, diseqcmode = diseqcParam.V1_0, diseqcpos = diseqcParam.BA, fastDiSEqC = fastDiSEqC, setVoltageTone = setVoltageTone, diseqc13V = nim.diseqc13V.value)
+							self.addLNBSimple(sec, slotid = x, orbpos = nim.diseqcD, toneburstmode = diseqcParam.NO, diseqcmode = diseqcParam.V1_0, diseqcpos = diseqcParam.BB, fastDiSEqC = fastDiSEqC, setVoltageTone = setVoltageTone, diseqc13V = nim.diseqc13V.value)
 						elif nim.diseqcMode.value == "positioner":		#Positioner
 							if not self.hdsLocStabilit:
-								# locul antenei nestabilit (Components/HdsLocul.py): modul simplu cu motor e numai USALS
+								# Dish location unset (Components/HdsLocul.py): simple motor mode is only USALS.
 								self.hdsFaraLoc(x, [int(s[0]) for s in self.NimManager.satList])
 								continue
 							if nim.latitudeOrientation.value == "north":
@@ -640,7 +684,7 @@ class SecConfigure:
 								diseqc13V = nim.diseqc13V.value)
 					elif nim.configMode.value == "advanced": #advanced config
 						self.updateAdvanced(sec, x)
-		# dupa toate legaturile omului (loopthrough, Unicable legat), ca fiecare sa intre la coada lantului, nu peste el
+		# After all user links (loopthrough, Unicable linked), so that each enters at the tail of the chain, not over it.
 		for x in hds_fbc_legate:
 			self.hdsLeagaFbc(sec, x)
 		manager = eDVBResourceManager.getInstance()
@@ -649,7 +693,7 @@ class SecConfigure:
 				roots = hdsRadaciniAuto(self.NimManager, slot.slot) if slot.config.configMode.value == 'automatic' else []
 				manager.setHdsFbcAuto(slot.slot, sum(1 << n for n in roots))
 		HdsMotorPozitie.dupaReconfigurare(hds_perechi)
-		# HDSatelit: setarile tunerelor in hds-tuner.log (Components/HdsJurnalTuner.py), numai cand s-au schimbat
+		# HDSatelit: tuner settings in hds-tuner.log (Components/HdsJurnalTuner.py), only when they have changed.
 		try:
 			from Components import HdsJurnalTuner
 			HdsJurnalTuner.configurare(self.NimManager)
@@ -695,7 +739,7 @@ class SecConfigure:
 
 		for x in self.NimManager.satList:
 			if x[0] not in config.Nims[slotid].advanced.sat:
-				# satelit nou in satellites.xml fara intrare in setarile tunerului (reincarcare de pe PC): sarit, nu KeyError
+				# New satellite in satellites.xml without an entry in tuner settings (reload from PC): skipped, not KeyError.
 				print("[NimManager] tunerul %s: pozitia %d nu are setari avansate, sarita" % (chr(ord("A") + slotid), x[0]))
 				continue
 			lnb = int(config.Nims[slotid].advanced.sat[x[0]].lnb.value)
@@ -868,13 +912,13 @@ class SecConfigure:
 						satpos = y
 					currSat = config.Nims[slotid].advanced.sat[satpos]
 					if dm == "1_2" and not self.hdsLocStabilit and (currSat.usals.value or x >= 34):
-						# calculul USALS cu locul nestabilit (Components/HdsLocul.py; aceeasi regula ca setRotorPosNum de mai
-						# jos: LNB 33 fara usals si satelitii fara usals merg pe pozitia memorata). continue inaintea
-						# setarilor de mai jos: ele se aplica satelitului pus ultimul in nucleu (sec.cpp, m_curSat), adica altuia
+						# USALS calculation with unset location (Components/HdsLocul.py; same rule as setRotorPosNum below: LNB 33
+						# without USALS and satellites without USALS go to the memorized position). continue before the
+						# settings below: they apply to the satellite set last in the kernel (sec.cpp, m_curSat), i.e., another one.
 						self.hdsFaraLoc(slotid, [y])
 						continue
 					if dm == "1_2" and (currSat.usals.value or x >= 34) and not self.hdsVizibil(y):
-						# sub orizont din locul stabilit: fara comanda USALS spre el (hdsSubOrizont), ca mai sus
+						# Below the horizon from the set location: no USALS command sent to it (hdsSubOrizont), as above.
 						self.hdsSubOrizont(slotid, [y])
 						continue
 					self.addSatellite(sec, y)
@@ -905,7 +949,7 @@ class SecConfigure:
 		self.configuredSatellites = set()
 		self.update()
 
-# tipuri raportate de nucleele noi, echivalate cu cele pe care le cunoaste motorul
+# Types reported by new kernels, equated to those the motor knows.
 NIM_TYPE_ALIASES = {
 	"DVB-S2X": "DVB-S2",
 	"DVB-T2": "DVB-T",
@@ -918,8 +962,8 @@ NIM_TYPE_ALIASES = {
 def normalizeNimType(type):
 	return NIM_TYPE_ALIASES.get(type, type)
 
-# HDSatelit (puntea vtuner, lib/dvb/hdsvtuner.cpp): tunerele DVB pe USB legate la pornirea interfetei, un rand pe tuner:
-# "<frontend virtual pe adapter0>\t<frontend USB>\t<nume>\t<sisteme>". Lipseste cand nu e niciun tuner USB in mufa.
+# HDSatelit (vtuner bridge, lib/dvb/hdsvtuner.cpp): USB DVB tuners linked at interface startup, one row per tuner:
+# "<virtual frontend on adapter0>\t<USB frontend>\t<name>\t<systems>". Missing when no USB tuner is in the jack.
 TUNERE_USB = "/tmp/hds_tunere_usb"
 
 SISTEME_CABLU = (1, 18)      # SYS_DVBC_ANNEX_A, SYS_DVBC_ANNEX_C (linux/dvb/frontend.h)
@@ -928,8 +972,8 @@ SISTEME_SATELIT = (4, 5, 6, 17)  # SYS_DSS, SYS_DVBS, SYS_DVBS2, SYS_TURBO
 
 
 def hdsMasinaMips():
-	"""True pe procesoarele MIPS (Dreambox DM820, DM7080, DM520, Vu+ Solo SE, Duo2...): acolo numerele de ioctl se
-	codeaza altfel decat pe ARM si x86. False cand masina nu se poate citi (probele de pe PC)."""
+	"""True on MIPS processors (Dreambox DM820, DM7080, DM520, Vu+ Solo SE, Duo2...): there, ioctl numbers are encoded
+	differently than on ARM and x86. False when the machine cannot be read (tests on PC)."""
 	try:
 		return str(os.uname()[4]).lower().startswith("mips")
 	except (AttributeError, OSError, IndexError):
@@ -937,36 +981,36 @@ def hdsMasinaMips():
 
 
 def hdsIoctlCitireDvb(numar, marime, mips=None):
-	"""Numarul cererii _IOR('o', numar, marime) a API-ului DVB, dupa procesor. Pe ARM si x86 directia are 2 biti de la
-	bitul 30 (citire = 2): FE_GET_INFO = 0x80A86F3D. Pe MIPS are 3 biti de la bitul 29 (citire = 2): FE_GET_INFO =
-	0x40A86F3D, iar numarul ARM e acolo o cerere de scriere, refuzata pe un frontend deschis numai pentru citire
-	(„Operation not permitted", citit pe un Dreambox DM820): raspunsul driverului nu mai ajungea la imagine."""
+	"""The request number _IOR('o', number, size) of the DVB API, by processor. On ARM and x86, the direction has 2 bits
+	from bit 30 (read = 2): FE_GET_INFO = 0x80A86F3D. On MIPS, it has 3 bits from bit 29 (read = 2): FE_GET_INFO =
+	0x40A86F3D, and the ARM number is a write request there, refused on a frontend opened only for reading ("Operation
+	not permitted", read on a Dreambox DM820): the driver's response would no longer reach the image."""
 	if mips is None:
 		mips = hdsMasinaMips()
 	return (0x40000000 if mips else 0x80000000) | (marime << 16) | (0x6f << 8) | numar
 
 
 def hdsSistemeNucleu(frontend, adaptor=0):
-	"""Sistemele de livrare ale frontendului, cum le da nucleul (FE_GET_PROPERTY cu DTV_ENUM_DELSYS, aceeasi citire ca
-	partea C++, eDVBFrontend): lista numerelor SYS_*, sau [] la orice eroare (frontend lipsa, ioctl refuzat). Deschis
-	numai pentru citire; nucleul raspunde din datele frontendului, fara acord si fara sa atinge alimentarea LNB."""
+	"""Frontend delivery systems, as provided by the kernel (FE_GET_PROPERTY with DTV_ENUM_DELSYS, same read as the
+	C++ part, eDVBFrontend): list of SYS_* numbers, or [] on any error (missing frontend, refused ioctl). Opened only
+	for reading; the kernel responds from frontend data, without tuning and without touching the LNB power."""
 	import array
 	import struct
 	try:
 		import fcntl
-	except ImportError:  # probele de pe PC (Windows)
+	except ImportError:  # Tests on PC (Windows).
 		return []
 	p = struct.calcsize("P")
-	# struct dtv_property (packed): cmd, reserved[3], uniunea u (cel mai mare membru: buffer = data[32], len,
-	# reserved1[3], pointer), result
+	# struct dtv_property (packed): cmd, reserved[3], union u (largest member: buffer = data[32], len,
+	# reserved1[3], pointer), result.
 	prop = array.array("B", bytes(4 + 12 + 32 + 4 + 12 + p + 4))
 	struct.pack_into("<I", prop, 0, 44)  # DTV_ENUM_DELSYS
-	# struct dtv_properties: num, apoi pointerul spre vectorul de proprietati (aliniat la 8 pe 64 de biti)
+	# struct dtv_properties: num, then the pointer to the properties vector (aligned to 8 on 64-bit).
 	props = bytearray(struct.pack("<I" + ("I" if p == 4 else "4xQ"), 1, prop.buffer_info()[0]))
-	# FE_GET_PROPERTY, deocamdata cu numarul de pana acum si pe MIPS (acolo cererea e refuzata si functia da []): cu
-	# numarul bun, un tuner de cablu sau terestru fara randuri "Mode" al unui receptor MIPS si-ar putea schimba tipul in
-	# DVB-C/T la pornire (hdsCabluSiTerestruDinNucleu), iar omul si-ar pierde setarile lui. Se trece pe numarul dupa
-	# procesor dupa ce se citesc /proc/bus/nim_sockets si DTV_ENUM_DELSYS pe un asemenea receptor.
+	# FE_GET_PROPERTY, for now with the number used so far and on MIPS (there the request is refused and the function
+	# returns []): with the correct number, a cable or terrestrial tuner without "Mode" rows of a MIPS receiver could change its
+	# type to DVB-C/T at startup (hdsCabluSiTerestruDinNucleu), and the user would lose their settings. Switching to the
+	# number by processor after reading /proc/bus/nim_sockets and DTV_ENUM_DELSYS on such a receiver.
 	cerere = hdsIoctlCitireDvb(83, len(props), mips=False)
 	try:
 		fd = os.open("/dev/dvb/adapter%d/frontend%d" % (adaptor, frontend), os.O_RDONLY | os.O_NONBLOCK)
@@ -986,18 +1030,18 @@ FE_CAN_MULTISTREAM = 0x4000000   # enum fe_caps (linux/dvb/frontend.h); in C++: 
 
 
 def hdsMultistreamNucleu(frontend, adaptor=0):
-	"""MST9 (0.8.0): True cand driverul spune FE_CAN_MULTISTREAM in caps (FE_GET_INFO, aceeasi citire ca eDVBFrontend in
-	C++, m_multistream). Pentru tunerele de satelit care nu scriu randul "Multistream:" in /proc/bus/nim_sockets
-	(Dreambox DM900/DM920, BCM45308X/BCM45208, si DM820, Si2166D: numai "Type: DVB-S2"). False la orice eroare. O
-	deschidere numai pentru citire si un ioctl la citirea nim_sockets (pornirea si schimbarea tipului unui tuner
-	multiType), fara acord si fara alimentarea LNB. Numarul cererii dupa procesor (hdsIoctlCitireDvb): DM820 e MIPS."""
+	"""MST9 (0.8.0): True when the driver reports FE_CAN_MULTISTREAM in caps (FE_GET_INFO, same read as eDVBFrontend
+	in C++, m_multistream). For satellite tuners that do not write the "Multistream:" row in /proc/bus/nim_sockets
+	(Dreambox DM900/DM920, BCM45308X/BCM45208, and DM820, Si2166D: only "Type: DVB-S2"). False on any error.
+	A read-only open and an ioctl at nim_sockets reading (startup and changing the type of a multiType tuner),
+	without tuning and without LNB power. Request number by processor (hdsIoctlCitireDvb): DM820 is MIPS."""
 	import struct
 	try:
 		import fcntl
-	except ImportError:  # probele de pe PC (Windows)
+	except ImportError:  # Tests on PC (Windows).
 		return False
 	# struct dvb_frontend_info: name[128], type, frequency_min/max/stepsize/tolerance, symbol_rate_min/max/tolerance,
-	# notifier_delay, caps -> 168 octeti, caps la 164; FE_GET_INFO = _IOR('o', 61, struct dvb_frontend_info)
+	# notifier_delay, caps -> 168 bytes, caps at 164; FE_GET_INFO = _IOR('o', 61, struct dvb_frontend_info)
 	cerere = hdsIoctlCitireDvb(61, 168)
 	info = bytearray(168)
 	try:
@@ -1014,17 +1058,17 @@ def hdsMultistreamNucleu(frontend, adaptor=0):
 
 
 def hdsCabluSiTerestruDinNucleu(frontend):
-	"""True cand nucleul spune ca frontendul stie si cablu (DVB-C), si terestru (DVB-T/T2), dar nu si satelit: un tuner
-	care stie si satelitul (Si2169C/D pe Dreambox) isi alege tipul prin multiType (hds_dinamic), nu de aici."""
+	"""True when the kernel says the frontend knows both cable (DVB-C) and terrestrial (DVB-T/T2), but not satellite: a tuner
+	that also knows satellite (Si2169C/D on Dreambox) chooses its type via multiType (hds_dinamic), not from here."""
 	sisteme = set(hdsSistemeNucleu(frontend))
 	return (bool(sisteme.intersection(SISTEME_CABLU)) and bool(sisteme.intersection(SISTEME_TERESTRU))
 		and not sisteme.intersection(SISTEME_SATELIT))
 
 
-def tunereUsb(cale=None):
-	"""{frontend virtual: (nume, [sisteme])} pentru tunerele USB legate de punte; {} fara ele sau la o lista stricata.
-	Numele din /proc/bus/nim_sockets al unui frontend virtual il scrie driverul vtuner al placii (difera de la placa la
-	placa, uneori numai "VTUNER"), deci numele adevarat al stickului si sistemele lui se iau de aici."""
+def tunereUsb(cale=None, split=None):
+	"""{virtual frontend: (name, [systems])} for USB tuners linked by the bridge; {} without them or with a corrupted list.
+	The name from /proc/bus/nim_sockets of a virtual frontend is written by the board's vtuner driver (differs from board
+	to board, sometimes only "VTUNER"), so the stick's real name and its systems are taken from here."""
 	rezultat = {}
 	try:
 		with open(cale or TUNERE_USB) as f:
@@ -1037,16 +1081,34 @@ def tunereUsb(cale=None):
 				except ValueError:
 					continue
 				sisteme = [x.strip() for x in campuri[3].split(",") if x.strip()]
+				# Only an explicitly paired second input can switch device nodes.
+				if split is not None and len(campuri) == 5 and "DVB-S2" in sisteme:
+					import re
+					if (re.fullmatch(r"/dev/dvb/adapter[1-9][0-9]*/frontend0", campuri[1])
+							and campuri[4] == campuri[1][:-1] + "1"):
+						split.add(fe)
 				rezultat[fe] = (campuri[2].strip(), sisteme)
 	except (IOError, OSError):
 		pass
 	return rezultat
 
+def tipDinSisteme(sisteme):
+	"""RTL2012A: tuner type from the systems of the USB stick (list of the vtuner bridge), for a vtuner driver that leaves
+	Type empty in nim_sockets (Dreambox One/Two on 0.8.0 and older: AS1287, 18.12.2026); None when nothing is known."""
+	sisteme = sisteme or []
+	for sistem, tip in (("DVB-S2", "DVB-S2"), ("DVB-S", "DVB-S"), ("DVB-T2", "DVB-T2"), ("DVB-T", "DVB-T"), ("DVB-C", "DVB-C"), ("ATSC", "ATSC")):
+		if sistem in sisteme:
+			return tip
+	return None
+
 def numeTunerUsb(nume, tip, sisteme):
-	"""(numele aratat in Setari tunere, tipul) pentru un tuner USB: numele stickului cu „(USB)”; un stick cu cablu si
-	terestru (de pilda Vu+ Turbo, DVB-T/C) devine combinat, „DVB-C/T”, ca tunerele combinate ale placii."""
+	"""(name shown in Tuner settings, type) for a USB tuner: stick name with "(USB)"; a cable and terrestrial
+	stick (e.g., Vu+ Turbo, DVB-T/C) becomes combined, "DVB-C/T", like the board's combined tuners. An empty type
+	from the vtuner driver is taken from the stick's systems (RTL2012A)."""
+	if not tip:
+		tip = tipDinSisteme(sisteme)
 	nume = (nume or "").strip()
-	if not nume or nume.lower() == "usb frontend":  # stickul nu-si spune numele (hdsvtuner.cpp pune "USB frontend")
+	if not nume or nume.lower() == "usb frontend":  # Stick does not report its name (hdsvtuner.cpp sets "USB frontend").
 		nume = "USB"
 	elif not nume.upper().endswith("(USB)"):
 		nume = "%s (USB)" % nume
@@ -1057,10 +1119,10 @@ def numeTunerUsb(nume, tip, sisteme):
 	return nume, tip
 
 def hdsLegaturaImplicita(nimmgr, slot):
-	"""Implicitul lui connectedTo ("equal to", "loopthrough to", "second cable of") pentru tunerul `slot`: la un tuner FBC,
-	prima radacina a NIM-ului lui (acelasi fbc_set_id). Vu+ Ultimo 4K cu doua NIM-uri FBC de cate 8: J..P primesc I, nu A,
-	care e pe alt NIM si alt cablu (legatura interna FBC e numai in acelasi NIM). Prima radacina insasi, tunerele obisnuite
-	si cele FBC fara fbc_set_id raman cu None: primul tuner din lista, ca pana acum (pe primul NIM acela e chiar A)."""
+	"""Default of connectedTo ("equal to", "loopthrough to", "second cable of") for tuner `slot`: for an FBC tuner, the first
+	root of its NIM (same fbc_set_id). Vu+ Ultimo 4K with two FBC NIMs of 8 each: J..P receive I, not A, which is on another
+	NIM and another cable (internal FBC link is only in the same NIM). The first root itself, ordinary tuners, and FBC
+	tuners without fbc_set_id remain with None: the first tuner in the list, as before (on the first NIM that is A)."""
 	try:
 		if not slot.isFBCTuner() or slot.fbc_set_id is None:
 			return None
@@ -1161,8 +1223,40 @@ def hdsEroareFbc(manager, slotid):
 	return ""
 
 
-HDS_MODURI_SATELIT = ("simple", "advanced", "equal", "satposdepends", "loopthrough", "automatic")  # configMode de satelit
+HDS_MODURI_SATELIT = ("simple", "advanced", "equal", "satposdepends", "loopthrough", "automatic")  # satellite configMode
 HDS_MASCA_TIP = {"DVB-S": 1, "DVB-S2": 1, "DVB-C": 2, "DVB-T": 4, "DVB-C/T": 6, "ATSC": 8}  # 1 << feSatellite/feCable/feTerrestrial/feATSC
+
+
+def hdsMastiTipuri(nim_slots, peSatelit=None):
+	"""For settings help we simulate satellite selection on a single tuner."""
+	masti = {}
+	for slot in nim_slots:
+		masca = -1
+		try:
+			if getattr(slot.config.multiType, "hds_dinamic", False):
+				tip = "DVB-S" if slot is peSatelit else slot.getType()
+				masca = HDS_MASCA_TIP.get(tip, -1)
+		except (AttributeError, KeyError, IndexError):
+			pass
+		masti[slot.slot] = masca
+	if not any(m > 0 and m & 6 for m in masti.values()):
+		return dict((slot, -1) for slot in masti)
+	return masti
+
+
+def hdsAjutorTipTuner(manager, slot):
+	"""Channels in the list can use automatic tuning, even if a scan type is selected."""
+	if not getattr(slot.config.multiType, "hds_dinamic", False) or slot.config_mode == "nothing":
+		return ""
+	tipuri = slot.getMultiTypeList().values()
+	if "DVB-T" not in tipuri and "DVB-C/T" not in tipuri:
+		return ""
+	satelit = slot.getType()
+	if satelit not in ("DVB-S2", "DVB-S"):
+		satelit = next((tip for tip in ("DVB-S2", "DVB-S") if tip in tipuri), None)
+	if not satelit or hdsMastiTipuri(manager.nim_slots, slot)[slot.slot] != -1:
+		return ""
+	return _("Poți lăsa %s și pentru canalele DVB-T din listă.") % satelit
 
 
 def hdsTrimiteTipuriAlese(nim_slots):
@@ -1187,17 +1281,7 @@ def hdsTrimiteTipuriAlese(nim_slots):
 			print("[NimManager] tipurile tunerelor: %r" % (e,))
 	if trimite is None:
 		return
-	masti = {}
-	for slot in nim_slots:
-		masca = -1
-		try:
-			if getattr(slot.config.multiType, "hds_dinamic", False):
-				masca = HDS_MASCA_TIP.get(slot.getType(), -1)
-		except (AttributeError, KeyError, IndexError):
-			pass
-		masti[slot.slot] = masca
-	if not any(m > 0 and m & 6 for m in masti.values()):
-		masti = dict((slot, -1) for slot in masti)
+	masti = hdsMastiTipuri(nim_slots)
 	print("[NimManager] tipurile tunerelor: %s" % masti)
 	for slot, masca in sorted(masti.items()):
 		try:
@@ -1219,9 +1303,25 @@ def hdsTipSalvatDeOm(manager, slotid):
 		return None
 	if not getattr(element, "hds_dinamic", False):
 		return None
+	if _otherUsbInput(element, element.value):
+		hdsSwapUsbModes(slot)
 	vechi = element.save_forced
 	element.save_forced = True
 	return vechi
+
+
+def _otherUsbInput(element, choice):
+	return getattr(element, "hds_usb_split", False) and choice != (element.saved_value or element.default)
+
+
+def hdsSwapUsbModes(slot):
+	"""Exchange the saved modes on explicit save or rollback, never on preview."""
+	stored = slot.config.content.stored_values
+	mode = slot.config.configMode
+	current = mode.saved_value
+	mode.saved_value = stored.pop("hdsOtherInputMode", None)
+	if current is not None:
+		stored["hdsOtherInputMode"] = current
 
 
 def hdsAplicaTipTuner(manager, slotid, valoare):
@@ -1236,7 +1336,20 @@ def hdsAplicaTipTuner(manager, slotid, valoare):
 	try:
 		if old != valoare:
 			element.value = valoare
-		InitNimManager(manager)
+		if _otherUsbInput(element, valoare):
+			# Build the form with the other input's mode. Unrelated settings
+			# writes must still serialize the saved type and its original mode.
+			stored = slot.config.content.stored_values
+			saved = stored.get("configMode")
+			if saved is not None or "hdsOtherInputMode" in stored:
+				stored["configMode"] = stored.get("hdsOtherInputMode")
+			try:
+				InitNimManager(manager)
+			finally:
+				slot.config.configMode.saved_value = saved
+				slot.config.saved_value
+		else:
+			InitNimManager(manager)
 	except Exception:
 		try:
 			element.value = old
@@ -1246,10 +1359,10 @@ def hdsAplicaTipTuner(manager, slotid, valoare):
 		raise
 
 
-# ATS0312A (0.8.0): listele ATSC (America de Nord, Coreea de Sud) din atsc.xml, citite aici, fara nucleu. Intai lista
-# omului (/etc/enigma2/atsc.xml), apoi cea a imaginii (/etc/tuxbox/atsc.xml), ca la OE-Alliance. Valorile: lib/dvb/hdsatsc.h
-# (frecventa in Hz; modulatia 0 Auto, 1-5 16QAM..256QAM, 6 8VSB, 7 16VSB; sistemul 0 ATSC, 1 cablul american). atsc.xml
-# n-are atributul system: sistemul se ia dupa modulatie (QAM = cablul american, anexa B), ca omul sa nu aleaga nimic.
+# ATS0312A (0.8.0): ATSC lists (North America, South Korea) from atsc.xml, read here, without kernel. First the user list
+# (/etc/enigma2/atsc.xml), then the image list (/etc/tuxbox/atsc.xml), as in OE-Alliance. Values: lib/dvb/hdsatsc.h (frequency in Hz;
+# modulation 0 Auto, 1-5 16QAM..256QAM, 6 8VSB, 7 16VSB; system 0 ATSC, 1 American cable). atsc.xml does not have the system
+# attribute: the system is taken by modulation (QAM = American cable, annex B), so the user does not have to choose anything.
 CAI_ATSC = ("/etc/enigma2/atsc.xml", "/etc/tuxbox/atsc.xml")
 ATSC_MOD_AUTO, ATSC_MOD_VSB8, ATSC_MOD_VSB16 = 0, 6, 7
 ATSC_SISTEM_ATSC, ATSC_SISTEM_ANEXA_B = 0, 1
@@ -1257,15 +1370,15 @@ ATSC_INV_AUTO = 2
 
 
 def atscSistem(sistem, modulatie):
-	"""Sistemul pastrat cand e unul stiut, altfel dupa modulatie (aceeasi regula ca hdsatsc::sistemNormalizat)."""
+	"""System kept when it is a known one, otherwise by modulation (same rule as hdsatsc::sistemNormalizat)."""
 	if sistem in (ATSC_SISTEM_ATSC, ATSC_SISTEM_ANEXA_B):
 		return sistem
 	return ATSC_SISTEM_ANEXA_B if 1 <= modulatie <= 5 else ATSC_SISTEM_ATSC
 
 
 def citesteAtsc(cai=None):
-	"""([(nume, steaguri)], {nume: [(3, frecventa, modulatie, inversare, sistem)]}) din primul atsc.xml care se poate
-	citi; ([], {}) fara fisier sau cu unul stricat. Intrarile fara frecventa se sar (nu se acordeaza la 0 Hz)."""
+	"""([(name, flags)], {name: [(3, frequency, modulation, inversion, system)]}) from the first readable atsc.xml; ([],
+	{}) without a file or with a corrupted one. Entries without frequency are skipped (does not tune to 0 Hz)."""
 	import xml.etree.ElementTree as ET
 	for cale in cai or CAI_ATSC:
 		try:
@@ -1321,13 +1434,13 @@ class NIM(object):
 
 	def __init__(self, slot, type, description, has_outputs = True, internally_connectable = None, multi_type = {}, frontend_id = None, i2c = None, is_empty = False, multistream = False, s2x = False, supports_blind_scan = False):
 		self.slot = slot
-		# RPA0612A (AS562): tunerul are cautarea oarba in driver ("Supports_Blind_Scan: yes" in /proc/bus/nim_sockets, de
-		# pilda avl62x1 pe Novaler 4K PRO); pluginul Blindscan OE-A (dmmBlindScan) cheama supportsBlindScan() la deschidere
+		# RPA0612A (AS562): tuner has blind scan in the driver ("Supports_Blind_Scan: yes" in /proc/bus/nim_sockets,
+		# e.g., avl62x1 on Novaler 4K PRO); OE-A Blindscan plugin (dmmBlindScan) calls supportsBlindScan() on open.
 		self.supports_blind_scan = bool(supports_blind_scan)
-		# filtrul de flux (ISI) si PLS-ul DVB-S2: tunerele care se anunta „DVB-S2X" sau „Multistream: yes"
+		# Stream filter (ISI) and DVB-S2 PLS: tuners that announce themselves as "DVB-S2X" or "Multistream: yes".
 		self.multistream = bool(multistream)
-		# tunerul se anunta "Type: DVB-S2X" in /proc/bus/nim_sockets (tipul ramane DVB-S2, ca in restul imaginii); numai
-		# pentru ce arata Informatii > Tunere ("Poate primi")
+		# Tuner announces itself as "Type: DVB-S2X" in /proc/bus/nim_sockets (the type remains DVB-S2, as in the rest of the image);
+		# only for what Information > Tuners shows ("Can receive").
 		self.s2x = bool(s2x)
 
 		if type not in ("DVB-S", "DVB-C", "DVB-T", "DVB-S2", "DVB-C/T", "ATSC", None):
@@ -1410,18 +1523,18 @@ class NIM(object):
 		return (len(self.multi_type) > 0)
 
 	def isMultistream(self):
-		"""Tunerul de satelit poate alege un flux (ISI) si secventa PLS a unui transponder DVB-S2 multistream."""
+		"""Satellite tuner can choose a stream (ISI) and PLS sequence of a multistream DVB-S2 transponder."""
 		return self.multistream and self.isCompatible("DVB-S2")
 
 	@staticmethod
 	def numeCuCabluSiTerestru(nume):
-		"""True cand numele tunerului din /proc/bus/nim_sockets spune si cablu si terestru. Sistemele se iau din
-		grupurile care incep cu "DVB-", despartite de "/" sau ",": "DVB-C,T/T2 NIM" (Viper 4K V20), "ATBM7821 DVB-T2/C"
-		(tunerul combinat al Octagon SF8008 si SF8008 MINI), "MXL608 DVB-C/T/T2", "DVB-C/DVB-T2". Nu: "DVB-S2 NIM",
-		"Si2166D", "Tuner DVB-T2", "DVB-C NIM".
-		De ce: driverul acestor placi (hi-dvb.ko, proc_bus_nim_sockets_read) scrie la "Type:" numai primul sistem din
-		lista lui (DVB-S2, DVB-S, DVB-T2, DVB-T, ..., DVB-C), deci tunerul combinat se anunta "Type: DVB-T2", iar
-		cablul se vede numai din nume. In "DVB-T2/C" sirul "DVB-C" nu apare, iar proba veche de mai jos il pierdea."""
+		"""True when the tuner name from /proc/bus/nim_sockets says both cable and terrestrial. Systems are taken from
+		groups starting with "DVB-", separated by "/" or ",": "DVB-C,T/T2 NIM" (Viper 4K V20), "ATBM7821 DVB-T2/C" (combined
+		tuner of Octagon SF8008 and SF8008 MINI), "MXL608 DVB-C/T/T2", "DVB-C/DVB-T2". No: "DVB-S2 NIM", "Si2166D", "Tuner
+		DVB-T2", "DVB-C NIM". Why: the driver of
+		these boards (hi-dvb.ko, proc_bus_nim_sockets_read) writes at "Type:" only the first system in its list (DVB-S2,
+		DVB-S, DVB-T2, DVB-T, ..., DVB-C), so the combined tuner announces itself as "Type: DVB-T2", and the cable is
+		only seen from the name. In "DVB-T2/C" the string "DVB-C" does not appear, and the old test below missed it."""
 		import re
 		cablu = terestru = False
 		for grup in re.findall(r"DVB-([A-Z0-9]+(?:\s*[/,]\s*(?:DVB-)?[A-Z0-9]+)*)", (nume or "").upper()):
@@ -1496,8 +1609,8 @@ class NimManager:
 	def getTranspondersTerrestrial(self, region):
 		return self.transpondersterrestrial[region]
 
-	# HDSatelit: numele cerut de scanarea terestra a altor imagini (TerrestrialScan, vazut pe un receptor): lista regiunilor din
-	# terrestrial.xml, aceeasi pe care o citeste imaginea pentru setarile tunerului
+	# HDSatelit: name required by terrestrial scan of other images (TerrestrialScan, seen on a receiver): list of regions
+	# from terrestrial.xml, the same one the image reads for tuner settings.
 	def getTerrestrialsList(self):
 		return self.terrestrialsList
 	
@@ -1513,7 +1626,7 @@ class NimManager:
 	def getTerrestrialFlags(self, nim):
 		return self.terrestrialsList[config.Nims[nim].terrestrial.index][1]
 
-	# ATS0312A: listele ATSC (atsc.xml, citesteAtsc), cu aceleasi nume ca la cablu si terestru
+	# ATS0312A: ATSC lists (atsc.xml, citesteAtsc), with the same names as for cable and terrestrial.
 	def getTranspondersATSC(self, nim):
 		try:
 			nimConfig = config.Nims[nim]
@@ -1549,8 +1662,8 @@ class NimManager:
 		self.transpondersatsc = { }
 		db = eDVBDB.getInstance()
 		if self.hasNimType("DVB-S"):
-			# HDSatelit (SXP): un satellites.xml scurtat de o lista de canale straina primeste inapoi, din lista imaginii,
-			# satelitii pe care omul are canale sau ii are la tunere (unire, nimic sters; Components/HdsSatelitiImagine.py)
+			# HDSatelit (SXP): a satellites.xml shortened by a foreign channel list receives back, from the image list, the satellites
+			# on which the user has channels or has them on tuners (union, nothing deleted; Components/HdsSatelitiImagine.py).
 			try:
 				from Components.HdsSatelitiImagine import uneste_la_pornire
 				uneste_la_pornire(la_baza_schimbata=db.reloadServicelist)
@@ -1658,20 +1771,27 @@ class NimManager:
 		nimfile.close()
 		
 		from os import path
-		usb = tunereUsb()
+		split_usb = set()
+		usb = tunereUsb(split=split_usb)
 		
 		for id, entry in list(entries.items()):
 			if not ("name" in entry and "type" in entry):
 				entry["name"] =  _("N/A")
 				entry["type"] = None
-			if entry.get("type") is not None and entry.get("frontend_device") in usb:
-				# tunerul DVB pe USB, prin puntea vtuner: numele stickului, nu cel pus de driverul vtuner
+			if entry.get("frontend_device") in split_usb:
+				# Some boards give virtual slots an empty or fixed type.
+				systems = usb[entry["frontend_device"]][1]
+				entry["type"] = "DVB-C" if "DVB-C" in systems else "DVB-T"
+				entry["isempty"] = False
+			# RTL2012A: also with an empty Type line (the driver ignored the type sent by the bridge), not with an empty slot.
+			if (entry.get("type") is not None or ("type" in entry and not entry.get("isempty"))) and entry.get("frontend_device") in usb:
+				# USB DVB tuner, via vtuner bridge: stick name, not the one set by the vtuner driver.
 				nume_usb, sisteme_usb = usb[entry["frontend_device"]]
 				entry["name"], entry["type"] = numeTunerUsb(nume_usb, entry["type"], sisteme_usb)
 				print("[NimManager] tuner USB pe slotul %d: %s (%s)" % (id, entry["name"], entry["type"]))
 			name = entry.get("name", "")
-			# Vu+ Duo 4K Lite (driverele platform-util): tunerul terestru BCM3466 si cel de cablu BCM3148/BCM3158 nu se
-			# anunta cu tipul lor; dupa nume primesc tipul si numele tunerelor Vu+ (aceleasi ca pe Duo 4K si Uno 4K SE)
+			# Vu+ Duo 4K Lite (platform-util drivers): BCM3466 terrestrial tuner and BCM3148/BCM3158 cable tuner do not announce
+			# themselves with their type; by name they receive the type and name of Vu+ tuners (same as on Duo 4K and Uno 4K SE).
 			chip = next((c for c in ("3466", "3148", "3158") if c in name), None)
 			if chip == "3466" and "DVB-T" in name:
 				entry["type"], entry["name"] = "DVB-T", "Vuplus DVB-T NIM(BCM3466)"
@@ -1682,14 +1802,14 @@ class NimManager:
 			if ("DVB-C" in name and ("DVB-T" in name or "T2" in name)) or ("DVB-C" in name and "T/T2" in name):
 				entry["type"] = "DVB-C/T"
 			elif entry["type"] in ("DVB-T", "DVB-C") and NIM.numeCuCabluSiTerestru(name):
-				# SF8008 si SF8008 MINI: "Type: DVB-T2" + "Name: ATBM7821 DVB-T2/C" (vezi NIM.numeCuCabluSiTerestru)
+				# SF8008 and SF8008 MINI: "Type: DVB-T2" + "Name: ATBM7821 DVB-T2/C" (see NIM.numeCuCabluSiTerestru).
 				entry["type"] = "DVB-C/T"
 			elif (entry["type"] in ("DVB-T", "DVB-C") and entry.get("frontend_device") is not None
 					and entry.get("frontend_device") not in usb and not entry.get("multi_type")
 					and hdsCabluSiTerestruDinNucleu(entry["frontend_device"])):
-				# ZGEMMA H8.2H Plus: "Type: DVB-T2" + "Name: m88dm6000", numele nu spune sistemele; nucleul da DVB-T2,
-				# DVB-T si DVB-C (DTV_ENUM_DELSYS). Ramas DVB-T, tunerul nu primea setarile de cablu, iar canalele de
-				# cablu nu porneau. Tunerele cu randuri "Mode" (multiType, de pilda Dreambox) raman pe alegerea lor.
+				# ZGEMMA H8.2H Plus: "Type: DVB-T2" + "Name: m88dm6000", the name does not state the systems; the kernel provides
+				# DVB-T2, DVB-T and DVB-C (DTV_ENUM_DELSYS). Remained DVB-T, the tuner did not receive cable settings, and
+				# cable channels did not start. Tuners with "Mode" rows (multiType, e.g., Dreambox) remain on their choice.
 				entry["type"] = "DVB-C/T"
 				print("[NimManager] slotul %d (%s): cablu si terestru, dupa sistemele din nucleu" % (id, name))
 			if not ("i2c" in entry):
@@ -1703,20 +1823,27 @@ class NimManager:
 					entry["internally_connectable"] = None
 			else:
 				entry["frontend_device"] = entry["internally_connectable"] = None
+			# One virtual slot, two mutually exclusive physical inputs.
+			split = entry["frontend_device"] in split_usb and entry["type"] in ("DVB-C/T", "DVB-C", "DVB-T")
+			if split:
+				entry["multi_type"] = {"0": entry["type"], "1": "DVB-S2"}
 			if not ("multi_type" in entry):
 				entry["multi_type"] = {}
 			if ("multistream" not in entry and str(entry.get("type") or "").startswith("DVB-S")
 					and entry.get("frontend_device") is not None and entry.get("frontend_device") not in usb):
-				# MST9 (0.8.0): fara randul "Multistream:" (Dreambox DM900/DM920) se intreaba driverul (FE_CAN_MULTISTREAM);
-				# altfel cautarea sarea muxurile multistream (9E 12303 PLS) si scanarea manuala spunea ca tunerul nu poate
-				# alege fluxul. Cine scrie randul (HiSilicon, Vu+) ramane pe el.
+				# MST9 (0.8.0): without the "Multistream:" row (Dreambox DM900/DM920) the driver is asked (FE_CAN_MULTISTREAM);
+				# otherwise the scan skipped multistream muxes (9E 12303 PLS) and manual scan said the tuner could not choose the
+				# stream. Whoever writes the row (HiSilicon, Vu+) remains on it.
 				entry["multistream"] = hdsMultistreamNucleu(entry["frontend_device"])
 				if entry["multistream"]:
 					print("[NimManager] slotul %d (%s): multistream dupa driver (FE_CAN_MULTISTREAM)" % (id, entry.get("name")))
 			self.nim_slots.append(NIM(slot = id, description = entry["name"], type = entry["type"], has_outputs = entry["has_outputs"], internally_connectable = entry["internally_connectable"], multi_type = entry["multi_type"], frontend_id = entry["frontend_device"], i2c = entry["i2c"], is_empty = entry["isempty"], multistream = entry.get("multistream", False), s2x = entry.get("s2x", False), supports_blind_scan = entry.get("supports_blind_scan", False)))
+			if split:
+				self.nim_slots[-1].hds_usb_split = True
 		from Components.HdsFbc import descopera
 		fbc = descopera(self.nim_slots)
 		for tuner in self.nim_slots:
+			tuner.hds_usb = tuner.frontend_id in usb
 			tuner.fbc_role, tuner.fbc_set_id = fbc.get(tuner.frontend_id, (0, None))
 
 	def hasNimType(self, chktype):
@@ -1724,7 +1851,8 @@ class NimManager:
 			if slot.isCompatible(chktype):
 				return True
 			for type in list(slot.getMultiTypeList().values()):
-				if chktype == type:
+				if chktype == type or (getattr(slot, "hds_usb_split", False) and (
+						(type == "DVB-S2" and chktype == "DVB-S") or (type == "DVB-C/T" and chktype in ("DVB-C", "DVB-T")))):
 					return True
 		return False
 	
@@ -1758,7 +1886,7 @@ class NimManager:
 		self.atscList = []
 		self.enumerateNIMs()
 		self.readTransponders()
-		# ATS0312A: intrarea Scanare > ATSC (data/menu.xml, requires="HdsTunerAtsc") numai cu un tuner ATSC in receptor
+		# ATS0312A: Scan > ATSC entry (data/menu.xml, requires="HdsTunerAtsc") only with an ATSC tuner in the receiver.
 		try:
 			from Components.SystemInfo import SystemInfo
 			SystemInfo["HdsTunerAtsc"] = self.hasNimType("ATSC")
@@ -1878,8 +2006,8 @@ class NimManager:
 				return not (configMode == "nothing")
 
 	def getNimListForSat(self, orb_pos):
-		"""Tunerele DVB-S (numerele lor) care au setat satelitul de la pozitia orb_pos (zecimi de grad); ca in OE-Alliance,
-		cerut de pluginul FastScan (tunerul pe care se poate face cautarea rapida a unui operator)."""
+		"""DVB-S tuners (their numbers) that have set the satellite at position orb_pos (tenths of a degree); as in OE-Alliance,
+		required by the FastScan plugin (the tuner on which the operator's fast scan can be performed)."""
 		lista = []
 		for nim in self.nim_slots:
 			try:
@@ -1915,17 +2043,14 @@ class NimManager:
 
 			if configMode == "simple":
 				dm = nim.diseqcMode.value
-				if dm in ("single", "toneburst_a_b", "diseqc_a_b", "diseqc_a_b_c_d"):
-					if nim.diseqcA.orbital_position != 3601:
-						list.append(self.satList[nim.diseqcA.index-1])
-				if dm in ("toneburst_a_b", "diseqc_a_b", "diseqc_a_b_c_d"):
-					if nim.diseqcB.orbital_position != 3601:
-						list.append(self.satList[nim.diseqcB.index-1])
-				if dm == "diseqc_a_b_c_d":
-					if nim.diseqcC.orbital_position != 3601:
-						list.append(self.satList[nim.diseqcC.index-1])
-					if nim.diseqcD.orbital_position != 3601:
-						list.append(self.satList[nim.diseqcD.index-1])
+				ports = {"single": "A", "toneburst_a_b": "AB", "diseqc_a_b": "AB", "diseqc_a_b_c_d": "ABCD"}
+				for port in ports.get(dm, ""):
+					primary = getattr(nim, "diseqc" + port)
+					if primary.orbital_position != 3601:
+						list.append(self.satList[primary.index-1])
+						neighbor = getattr(primary, "hdsNeighbor", None)
+						if neighbor is not None and neighbor.value != "3601":
+							list.append(self.satList[primary.choices.index(neighbor.value)-1])
 				if dm == "positioner":
 					for x in self.satList:
 						list.append(x)
@@ -2047,14 +2172,14 @@ def InitSecParams():
 # the C(++) part should can handle this
 # the configElement should be only visible when diseqc 1.2 is disabled
 
-# tunerul combinat DVB-T2/C: alegerea implicita, din lista de canale (o data pe pornire)
+# Combined DVB-T2/C tuner: default choice, from the channel list (once per startup).
 _FEL_COMBINAT = []
 
 
 def felCombinatImplicit(cale = "/etc/enigma2/lamedb"):
-	"""'terestru' sau 'cablu' pentru tunerul combinat cand omul n-a ales: ce are lista de canale (randurile
-	transponderelor terestre si de cablu din lamedb); la egalitate sau fara niciunul, terestru (antena, cum vine
-	tunerul de la fabrica). Citit o singura data pe pornire."""
+	"""'terrestrial' or 'cable' for the combined tuner when the user has not chosen: what the channel list
+	has (terrestrial and cable transponder rows from lamedb); on a tie or without any, terrestrial (antenna, as
+	the tuner comes from the factory). Read once at startup."""
 	if _FEL_COMBINAT:
 		return _FEL_COMBINAT[0]
 	ter = cab = 0
@@ -2077,7 +2202,7 @@ SATELITI_IMPLICITI = (192, 130)
 
 
 def satelitiDupaTara(tara, operatori=None):
-	"""(A, B): pozitiile orbitale (in zecimi de grad, vestul ca 3600 - x) pentru DiSEqC A si B ale tarii date."""
+	"""(A, B): orbital positions (in tenths of a degree, west as 3600 - x) for DiSEqC A and B of the given country."""
 	if operatori is None:
 		try:
 			from Components import HdsOperatoriSatelit
@@ -2104,8 +2229,8 @@ def satelitiDupaTara(tara, operatori=None):
 
 
 def limbaReceptorului():
-	"""Limba meniurilor ("ro_RO"): setarea, altfel cea scrisa in settings (setarea se face dupa NimManager), altfel
-	limba activa."""
+	"""Menu language ("ro_RO"): the setting, otherwise the one written in settings (the setting is made via NimManager), otherwise the
+	active language."""
 	try:
 		return config.osd.language.value
 	except Exception:
@@ -2124,7 +2249,7 @@ def limbaReceptorului():
 
 
 def taraReceptorului(limba=None):
-	"""Codul de tara (doua litere) din limba meniurilor; "RO" cand nu se poate afla."""
+	"""Country code (two letters) from menu language; "RO" when it cannot be found."""
 	try:
 		from Components import HdsOperatoriSatelit
 		return HdsOperatoriSatelit.tara_din_limba(limba or limbaReceptorului()) or HdsOperatoriSatelit.TARA_IMPLICITA
@@ -2134,7 +2259,7 @@ def taraReceptorului(limba=None):
 
 
 def satelitiReceptorului(satlist, limba=None):
-	"""(A, B) dupa tara receptorului, numai cu sateliti din lista receptorului (altfel implicitele vechi)."""
+	"""(A, B) by receiver country, only with satellites from the receiver's list (otherwise old defaults)."""
 	pozitii = set(x[0] for x in satlist)
 	a, b = satelitiDupaTara(taraReceptorului(limba))
 	if a not in pozitii or b not in pozitii:
@@ -2142,13 +2267,13 @@ def satelitiReceptorului(satlist, limba=None):
 	return (a, b)
 
 
-# HDSatelit (0.7.5, 15.11.2026, TNB): satelitii salvati la tunere si lipsa din satellites.xml. Alegerile lui diseqcA..D
-# (si intrarile modului avansat) se fac din nimmgr.satList; o pozitie salvata care nu e acolo la pornire era inlocuita tacut
-# cu implicitul (ConfigSelection.setValue), iar la prima salvare disparea si din settings. kegnkiwi (GigaBlue Quad 4K Pro,
-# SatWorld 3925 #5697): tunerul B fix pe 28,2E a ajuns sa arate numai 19,2E si 13,0E. Acum pozitia intra in satList cu un
-# nume care spune ca lipseste din lista satelitilor: valoarea omului ramane si nucleul primeste satelitul.
-# 0.7.7 (SAT, 16.11.2026, forum 1588 lme): pozitia nu se mai pastreaza (satelitul sters de om revenea in alegeri), ci
-# portul ei devine "nimic conectat" / LNB nefolosit, cu un mesaj pe ecran (hdsSatelitiSalvatiLipsa); implicitul nu se pune.
+# HDSatelit (0.7.5, 15.11.2026, TNB): Tuner-saved satellites missing from satellites.xml. DiSEqC A..D selections (and advanced
+# mode inputs) are handled via nimmgr.satList; a saved position missing at boot was silently replaced by the default (ConfigSelection.setValue),
+# causing it to disappear from settings upon the first save. kegnkiwi (GigaBlue Quad 4K Pro, SatWorld 3925 #5697): Tuner B fixed
+# on 28.2E started showing only 19.2E and 13.0E. Now, the position is added to satList with a name indicating it is missing from
+# the satellite list: the user's value remains and the kernel receives the satellite. 0.7.7 (SAT, 16.11.2026,
+# forum 1588 lme): The position is no longer preserved (a user-deleted satellite would return in selections); instead, its
+# port becomes "nothing connected" / unused LNB, with an on-screen message (hdsSatelitiSalvatiLipsa); the default is not applied.
 def _hdsPozitie(valoare):
 	try:
 		pozitie = int(str(valoare).strip())
@@ -2164,33 +2289,33 @@ def _hdsNumeSatelit(pozitie):
 
 
 def _hdsReferinte(salvate, mod_implicit="nothing"):
-	"""[(cheie, pozitie)] folosite cu adevarat de tuner (Components/HdsSatelitiImagine.referinte_tuner: numai cheile
-	active ale modului lui)."""
+	"""[(key, position)] actually used by the tuner (Components/HdsSatelitiImagine.referinte_tuner: only the
+	active keys of its mode)."""
 	try:
 		from Components.HdsSatelitiImagine import referinte_tuner
-	except ImportError:  # pe PC, in probe
+	except ImportError:  # on PC, in tests
 		from HdsSatelitiImagine import referinte_tuner
 	return referinte_tuner(salvate, mod_implicit)
 
 
 def hdsPozitiiSalvate(salvate, mod_implicit="simple"):
-	"""Pozitiile din valorile salvate ale unui tuner (stored_values din config.Nims[N]): porturile DiSEqC ale felului ales
-	in modul simplu si satelitii cu LNB ales in modul avansat (0.7.7, SAT: numai cheile active; diseqcA/diseqcB scrise
-	fortat la prima pornire raman in settings si dupa trecerea pe modul avansat, iar la lme aduceau inapoi 28,2E si
-	19,2E). Valorile rele si "nimic conectat" (3601) nu conteaza."""
+	"""Positions from a tuner's stored values (stored_values in config.Nims[N]): DiSEqC ports of the chosen simple mode
+	and satellites with the chosen LNB in advanced mode (0.7.7, SAT: only active keys; diseqcA/diseqcB forced at first
+	boot remain in settings even after switching to advanced mode, and in lme they would bring back 28.2E and
+	19.2E). Bad values and "nothing connected" (3601) are ignored."""
 	return set(p for _cheie, p in _hdsReferinte(salvate, mod_implicit))
 
 
 def hdsSatelitiSalvatiLipsa(nimmgr):
-	"""0.7.7 (SAT, 16.11.2026; inlocuieste pastrarea TNB din 0.7.5): o pozitie folosita de un tuner de satelit (portul
-	DiSEqC al felului ales, LNB-ul din modul avansat) care nu mai e in satellites.xml se scoate de la tuner, inaintea
-	alegerilor din InitNimManager: portul devine "nimic conectat" (3601), LNB-ul satelitului nefolosit; restul tunerului
-	ramane. Satelitul nu mai intra in satList (un satelit sters de om nu revine), iar implicitul nu se mai pune tacut in
-	locul lui (kegnkiwi, TNB). 0.8.0 (KGW9): o pozitie folosita, lipsa din lista si nestearsa de om ajunge aici numai
-	cand nici lista imaginii nu o are: inainte, in readTransponders, HdsSatelitiImagine.uneste_la_pornire o pune la loc
-	(o lista de canale instalata dintr-un plugin nu mai scoate satelitii tunerelor). Cu satList
-	gol (satellites.xml lipsa sau stricat) nu se atinge nimic. Ce s-a scos se spune pe ecran dupa pornire
-	(_hdsSpuneScoase). Intoarce [(slot, cheie, pozitie)] scoase."""
+	"""0.7.7 (SAT, 16.11.2026; replaces TNB preservation from 0.7.5): A position used by a satellite tuner (DiSEqC port of
+	the chosen type, LNB from advanced mode) that is no longer in satellites.xml is removed from the tuner before InitNimManager
+	selections: the port becomes "nothing connected" (3601), the satellite LNB unused; the rest of the tuner remains. The
+	satellite no longer enters satList (a user-deleted satellite does not return), and the default is no longer silently
+	applied (kegnkiwi, TNB). 0.8.0 (KGW9): A used position missing from the list and not deleted by the user reaches here
+	only when the image list also lacks it: previously, in readTransponders, HdsSatelitiImagine.uneste_la_pornire would
+	restore it (an installed channel list no longer removes tuner satellites). With an empty satList
+	(satellites.xml missing or corrupted), nothing is touched. Removed items are reported on screen after boot
+	(_hdsSpuneScoase). Returns [(slot, key, position)] removed."""
 	nimmgr.hdsPozitiiPastrate = []
 	try:
 		nims = config.Nims
@@ -2210,11 +2335,17 @@ def hdsSatelitiSalvatiLipsa(nimmgr):
 			if not slot.isCompatible("DVB-S"):
 				continue
 			salvate = nims[slot.slot].content.stored_values
-			for cheie, pozitie in _hdsReferinte(salvate, "simple" if slot.slot == primul else "nothing"):
+			references = _hdsReferinte(salvate, "simple" if slot.slot == primul else "nothing")
+			for cheie, pozitie in references:
 				if pozitie in cunoscute:
 					continue
 				if cheie.startswith("diseqc"):
 					salvate[cheie] = "3601"
+					if cheie in ("diseqcA", "diseqcB", "diseqcC", "diseqcD"):
+						other = dict(references).get("diseqcNeighbor" + cheie[-1])
+						if other in cunoscute:
+							salvate[cheie] = str(other)
+							salvate.pop("diseqcNeighbor" + cheie[-1], None)
 				else:
 					salvate["advanced"]["sat"][cheie.split(".", 2)[2]].pop("lnb", None)
 				scoase.append((slot.slot, cheie, pozitie))
@@ -2228,8 +2359,8 @@ def hdsSatelitiSalvatiLipsa(nimmgr):
 
 
 def _hdsSpuneScoase(nimmgr, scoase):
-	"""Mesajul scurt pe ecran, dupa pornire (coada Notifications, din bucla enigma2: la crearea NimManager ecranele nu
-	sunt gata)."""
+	"""Short on-screen message after boot (Notifications queue, from enigma2 loop: screens are not ready when NimManager is
+	created)."""
 	nimmgr.hdsScoaseLaPornire = list(scoase)
 
 	def spune():
@@ -2251,7 +2382,7 @@ def _hdsSpuneScoase(nimmgr, scoase):
 
 
 def _hdsPunePozitii(nimmgr, pozitii):
-	"""Pozitiile date, care nu sunt in satList, intra in satList (ordonat) si in nimmgr.satellites (getSatDescription)."""
+	"""Given positions not in satList are added to satList (ordered) and nimmgr.satellites (getSatDescription)."""
 	cunoscute = set(x[0] for x in nimmgr.satList)
 	puse = [p for p in sorted(pozitii) if p not in cunoscute]
 	descrieri = getattr(nimmgr, "satellites", None)
@@ -2267,9 +2398,9 @@ def _hdsPunePozitii(nimmgr, pozitii):
 
 
 def hdsPunePozitiilePastrate(nimmgr):
-	"""Dupa o recitire a satellites.xml pe loc (aplicatii_web, /web/servicelistreload?mode=3, prin
-	hdsCompleteazaSatelitiAvansati): pozitiile pastrate la pornire se pun la loc. Alegerile tunerelor (facute la pornire)
-	si getSatListForNim (dupa index in satList) raman potrivite."""
+	"""After a re-reading of satellites.xml on the spot (aplicatii_web, /web/servicelistreload?mode=3,
+	via hdsCompleteazaSatelitiAvansati): positions kept at startup are put back. Tuner choices (made at startup) and
+	getSatListForNim (by index in satList) remain matched."""
 	return _hdsPunePozitii(nimmgr, getattr(nimmgr, "hdsPozitiiPastrate", None) or ())
 
 
@@ -2320,8 +2451,18 @@ def InitNimManager(nimmgr):
 	prio_list = [ ("-1", _("Auto")) ]
 	prio_list += [(str(prio), str(prio)) for prio in [*range(65)]+[*range(14000,14065)]+[*range(19000,19065)]]
 
-	advanced_lnb_csw_choices = [("none", _("None")), ("AA", _("AA")), ("AB", _("AB")), ("BA", _("BA")), ("BB", _("BB"))]
-	advanced_lnb_csw_choices += [(str(0xF0|y), "Input " + str(y+1)) for y in range(0, 16)]
+	# Share labels across LNBs, keeping raw bytes distinct from automatic ports.
+	advanced_lnb_csw_choices = {}
+
+	def committedChoices(mode):
+		motor = mode == "1_2"
+		if motor not in advanced_lnb_csw_choices:
+			from Components.HdsLnb import COMANDA_PORT, PORTURI, textPortBrut
+			choices = [("none", _("None"))]
+			choices.extend((COMANDA_PORT[p], _("%s (port %s)") % (COMANDA_PORT[p], p)) for p in PORTURI)
+			choices.extend((str(b), textPortBrut(b, motor)) for b in range(0xF0, 0x100))
+			advanced_lnb_csw_choices[motor] = choices
+		return advanced_lnb_csw_choices[motor]
 
 	advanced_lnb_ucsw_choices = [("0", _("None"))] + [(str(y), "Input " + str(y)) for y in range(1, 17)]
 
@@ -2332,7 +2473,7 @@ def InitNimManager(nimmgr):
 
 	positioner_mode_choices = [("usals", _("USALS")), ("manual", _("manual"))]
 
-	# HDSatelit: un satelit folosit de un tuner si lipsa din satellites.xml se scoate de la tuner (hdsSatelitiSalvatiLipsa, 0.7.7)
+	# HDSatelit: A satellite used by a tuner and missing from satellites.xml is removed from the tuner (hdsSatelitiSalvatiLipsa, 0.7.7).
 	hdsSatelitiSalvatiLipsa(nimmgr)
 	diseqc_satlist_choices = [(3601, _('nothing connected'), 1)] + nimmgr.satList
 	
@@ -2343,7 +2484,7 @@ def InitNimManager(nimmgr):
 	advanced_satlist_choices = nimmgr.satList + [
 		(3601, _('All Satellites')+' 1', 1), (3602, _('All Satellites')+' 2', 1),
 		(3603, _('All Satellites')+' 3', 1), (3604, _('All Satellites')+' 4', 1)]
-	# HDSatelit: textul se traduce (modul avansat, randul LNB al unui satelit fara LNB ales)
+	# HDSatelit: Text is translated (advanced mode, LNB row of a satellite without a selected LNB).
 	advanced_lnb_choices = [("0", _("not available"))] + [(str(y), "LNB " + str(y)) for y in range(1, 33)]
 	advanced_voltage_choices = [("polarization", _("Polarization")), ("13V", _("13 V")), ("18V", _("18 V"))]
 	advanced_tonemode_choices = [("band", _("Band")), ("on", _("On")), ("off", _("Off"))]
@@ -2393,8 +2534,10 @@ def InitNimManager(nimmgr):
 	
 	def configDiSEqCModeChanged(configElement):
 		section = configElement.section
+		if "commitedDiseqcCommand" in section.content.items:
+			section.commitedDiseqcCommand.setChoices(committedChoices(configElement.value))
 		if configElement.value == "1_2" and isinstance(section.longitude, ConfigNothing):
-			# locul antenei: implicitul e neutru, valorile le scrie numai Components/HdsLocul.py (locul unic)
+			# Antenna location: default is neutral, values are written only by Components/HdsLocul.py (unique location).
 			section.longitude = ConfigFloat(default = [0,0], limits = [(0,359),(0,999)])
 			section.longitudeOrientation = ConfigSelection(longitude_orientation_choices, "east")
 			section.latitude = ConfigFloat(default = [0,0], limits = [(0,359),(0,999)])
@@ -2404,7 +2547,7 @@ def InitNimManager(nimmgr):
 			section.turningSpeed = ConfigSelection(turning_speed_choices, "fast")
 			section.fastTurningBegin = ConfigDateTime(default=advanced_lnb_fast_turning_btime, formatstring = _("%H:%M"), increment = 600)
 			section.fastTurningEnd = ConfigDateTime(default=advanced_lnb_fast_turning_etime, formatstring = _("%H:%M"), increment = 600)
-			# un LNB trecut acum pe DiSEqC 1.2 ia locul stabilit, daca nu are cheile lui in settings
+			# An LNB now switched to DiSEqC 1.2 takes the established location if it lacks its own keys in settings.
 			from Components import HdsLocul
 			HdsLocul.umpleGrup(section)
 
@@ -2438,7 +2581,7 @@ def InitNimManager(nimmgr):
 				tmp.addNotifier(configDiSEqCModeChanged)
 			tmp.save_forced = fresh_fbc and lnb > 32
 			section.diseqcMode = tmp
-			section.commitedDiseqcCommand = ConfigSelection(advanced_lnb_csw_choices)
+			section.commitedDiseqcCommand = ConfigSelection(committedChoices(tmp.value))
 			section.fastDiseqc = ConfigYesNo(False)
 			section.sequenceRepeat = ConfigYesNo(False)
 			section.commandOrder1_0 = ConfigSelection(advanced_lnb_commandOrder1_0_choices, "ct")
@@ -2457,8 +2600,8 @@ def InitNimManager(nimmgr):
 				configLOFChanged(tmp)
 
 	def hdsSatAvansat(slot_id):
-		"""intrarea unui satelit in setarile avansate ale tunerului `slot_id` (aceeasi la crearea setarilor avansate si la
-		satelitii adaugati dupa pornire, hdsCompleteazaSatelitiAvansati)"""
+		"""Entry of a satellite into the advanced tuner settings `slot_id` (same when creating advanced settings and for
+		satellites added after boot, hdsCompleteazaSatelitiAvansati)."""
 		tmp = ConfigSubsection()
 		tmp.voltage = ConfigSelection(advanced_voltage_choices, "polarization")
 		tmp.tonemode = ConfigSelection(advanced_tonemode_choices, "band")
@@ -2471,12 +2614,12 @@ def InitNimManager(nimmgr):
 		return tmp
 
 	def hdsCompleteazaSatelitiAvansati():
-		"""Dupa o reincarcare a satellites.xml cu pozitii noi (o lista de canale trimisa de pe PC si /web/servicelistreload?
-		mode=3, HdsWebControl/aplicatii_web.py) fiecare tuner cu setari avansate primeste intrarea pozitiilor noi, ca Setari
-		tuner (VERDE) si SecConfigure.updateAdvanced sa nu mai cada cu KeyError (asistenta 866218, Ustym 4K PRO, 14.11.2026:
-		2310 = 129.0W din satellites.xml-ul adus de pe PC). Valorile scrise in settings pentru ele se iau ca la pornire.
-		Intoarce cate intrari s-au adaugat."""
-		# TNB: satelitii pastrati la pornire (salvati la tunere, lipsa din satellites.xml) se pun la loc dupa recitire
+		"""After reloading satellites.xml with new positions (channel list sent from PC and /web/servicelistreload?mode=3,
+		HdsWebControl/aplicatii_web.py), each tuner with advanced settings receives the new position entry so that Tuner
+		Settings (GREEN) and SecConfigure.updateAdvanced no longer crash with KeyError (support 866218, Ustym 4K PRO, 14.11.2026:
+		2310 = 129.0W from PC-imported satellites.xml). Values written in settings for these are taken as at boot.
+		Returns the number of added entries."""
+		# TNB: Satellites preserved at boot (saved to tuners, missing from satellites.xml) are restored after reread.
 		hdsPunePozitiilePastrate(nimmgr)
 		adaugate = 0
 		for slot_id in range(len(nimmgr.nim_slots)):
@@ -2528,6 +2671,8 @@ def InitNimManager(nimmgr):
 			open("/proc/stb/frontend/%d/tone_amplitude" %(fe_id), "w").write(configElement.value)
 
 	def tunerTypeChanged(nimmgr, configElement):
+		if getattr(configElement, "hds_usb_split", False):
+			return  # The virtual slot's mode file does not select a physical USB input.
 		fe_id = configElement.fe_id
 
 		mode_file = "/proc/stb/frontend/%d/mode" % (fe_id)
@@ -2589,26 +2734,28 @@ def InitNimManager(nimmgr):
 			for id in [*slot.getMultiTypeList().keys()]:
 				type = slot.getMultiTypeList()[id]
 				typeList.append((id, type))
-			# HDSatelit: tunerele cu mai multe sisteme fara /proc/stb/frontend/N/mode (Dreambox DM920/DM900/DM7080 cu
-			# Si2169C/D: DVB-C si DVB-T2 pe acelasi frontend, ales de nucleu dupa canal) nu au un mod de scris; "Type:" din
-			# nim_sockets e numai sistemul folosit ultima data (la pornire DVB-C pe DM920, AS78). Alegerea din Setari tuner
-			# da tipul tunerului, iar implicitul e tipul spus acum de driver, deci un tuner neatins de om ramane exact
-			# cum era. O alegere scrisa deja ramane scrisa (save_forced): implicitul se muta cu driverul, iar o valoare
-			# egala cu el s-ar sterge din settings la prima salvare. Placile cu fisierul mode raman neschimbate.
+			# HDSatelit: Tuners with multiple systems without /proc/stb/frontend/N/mode (Dreambox DM920/DM900/DM7080 with Si2169C/D:
+			# DVB-C and DVB-T2 on the same frontend, chosen by the kernel based on the channel) do not have a mode to write; "Type:" in
+			# nim_sockets is only the last used system (at boot DVB-C on DM920, AS78). Selection in Tuner Settings provides the tuner
+			# type, and the default is the type currently reported by the driver, so a tuner untouched by the user remains exactly
+			# as it was. An already written selection remains written (save_forced): the default moves with the driver, and a value
+			# equal to it would be deleted from settings upon the first save. Boards with the mode file remain unchanged.
 			from os import path
-			dinamic = not path.exists("/proc/stb/frontend/%d/mode" % (x - empty_slots))
+			split = getattr(slot, "hds_usb_split", False)
+			dinamic = split or not path.exists("/proc/stb/frontend/%d/mode" % (x - empty_slots))
 			implicit = "0"
 			if dinamic:
 				implicit = next((id for id, tip in typeList if tip == slot.type), None)
 				dinamic = implicit is not None
 				implicit = implicit or "0"
-				# DMV6: "Type:" e sistemul folosit ultima data, deci se poate muta singur (DM900, AS106: tunerul A cu
-				# satelitul pus in Setari a pornit odata ca DVB-T si si-a pierdut satelitul). Un tuner neatins de om, cu o
-				# configurare de satelit salvata, ramane pe satelit; fara ea, tot dupa driver, ca pana acum.
+				# DMV6: "Type:" is the last used system, so it can move itself (DM900, AS106: tuner A with satellite set
+				# in Settings started once as DVB-T and lost its satellite). A tuner untouched by the user, with a saved
+				# satellite configuration, remains on the satellite; without it, it follows the driver as before.
 				if (dinamic and "multiType" not in nim.content.stored_values
 						and nim.content.stored_values.get("configMode") in HDS_MODURI_SATELIT):
 					implicit = next((id for id, tip in typeList if tip in ("DVB-S2", "DVB-S")), implicit)
 			nim.multiType = ConfigSelection(typeList, implicit)
+			nim.multiType.hds_usb_split = split
 			nim.multiType.hds_dinamic = dinamic
 			if dinamic and "multiType" in nim.content.stored_values:
 				nim.multiType.save_forced = True
@@ -2616,8 +2763,8 @@ def InitNimManager(nimmgr):
 			nim.multiType.fe_id = x - empty_slots
 			nim.multiType.addNotifier(boundFunction(tunerTypeChanged, nimmgr))
 
-	# HDSatelit: tipul tunerelor dinamice dupa alegerea omului (si dupa schimbarea ei, prin hdsAplicaTipTuner, care
-	# reface configuratia), pe lista curenta de tunere, inainte de setarile fiecarui tip de mai jos
+	# HDSatelit: Tuner types based on user selection (and after change, via hdsAplicaTipTuner, which rebuilds
+	# the configuration), on the current tuner list, before the settings of each type below.
 	for slot in nimmgr.nim_slots:
 		try:
 			element = config.Nims[slot.slot].multiType
@@ -2661,9 +2808,12 @@ def InitNimManager(nimmgr):
 			nim.diseqcMode.save_forced = nim.diseqcA.save_forced = nim.diseqcB.save_forced = True
 			nim.diseqcC = ConfigSatlist(list = diseqc_satlist_choices)
 			nim.diseqcD = ConfigSatlist(list = diseqc_satlist_choices)
+			for port in "ABCD":
+				if "diseqcNeighbor" + port in nim.content.stored_values:
+					hdsNeighbor(nim, port)
 			nim.positionerMode = ConfigSelection(positioner_mode_choices, "usals")
-			# locul antenei: implicitul e neutru (pana la 0.2.4 era 45,300 N / 23,270 E, folosit tacut de USALS); valorile le
-			# scrie numai Components/HdsLocul.py, din locul unic, iar migrarea pastreaza vechile valori unde era motor
+			# Antenna location: default is neutral (until 0.2.4 it was 45.300 N / 23.270 E, used silently by USALS); values are written
+			# only by Components/HdsLocul.py from the unique location, and migration preserves old values where a motor was used.
 			nim.longitude = ConfigFloat(default=[0,0], limits=[(0,359),(0,999)])
 			nim.longitudeOrientation = ConfigSelection(longitude_orientation_choices, "east")
 			nim.latitude = ConfigFloat(default=[0,0], limits=[(0,359),(0,999)])
@@ -2687,16 +2837,16 @@ def InitNimManager(nimmgr):
 			if slot.isFBCLink():
 				choices.append(('automatic', _('Automat, între intrările fixe FBC')))
 			tmp = ConfigSelection(choices, "simple" if x == primul_satelit else "nothing")
-			# pe primul tuner modul se scrie mereu in settings, si cand e cel implicit: settings ramane ca pana acum
-			# (config.Nims.0.configMode=simple), iar o copie sau o versiune mai veche, cu implicitul "nothing", il
-			# citeste la fel
+			# On the first tuner, the mode is always written to settings, even when it is the default: settings remain as
+			# before (config.Nims.0.configMode=simple), and a copy or an older version with the "nothing" default reads it
+			# the same way.
 			tmp.save_forced = x == primul_satelit
 			tmp.slot_id = x
 			tmp.addNotifier(configModeChanged, initial_call = False)
 			nim.configMode = tmp
-			# tunerul B porneste singur daca are semnal (Components/HdsTunerB.py): starea probei automate
-			# ("" neprobat, "jumatate" prins o data, "pornit", "esuat"), transponderul primei probe si semnul
-			# ca omul a salvat el ceva pentru tuner (atunci proba nu-l mai atinge)
+			# Tuner B starts automatically if it has a signal (Components/HdsTunerB.py): status of the automatic probe
+			# ("" untested, "half" caught once, "on", "failed"), transponder of the first probe, and the flag that the
+			# user saved something for the tuner (then the probe no longer touches it).
 			nim.hdsAuto = ConfigText(default = "", fixed_size = False)
 			nim.hdsTpProba = ConfigText(default = "", fixed_size = False)
 			nim.hdsAlesDeOm = ConfigYesNo(False)
@@ -2708,8 +2858,8 @@ def InitNimManager(nimmgr):
 					},
 				default = "enabled")
 			if slot.isCompatible("DVB-C"):
-				# HDSatelit: nu „list”: numele facea din list o variabila a lui InitNimManager, iar fillUnicableConf
-				# (list(...) de mai sus) dadea NameError la pornire cu Unicable pe un LNB, deci enigma2 nu mai pornea.
+				# HDSatelit: Not "list": the name made list a variable of InitNimManager, and fillUnicableConf
+				# (list(...) above) caused NameError at boot with Unicable on an LNB, preventing enigma2 from starting.
 				furnizori_cablu = [ ]
 				n = 0
 				for x in nimmgr.cablesList:
@@ -2752,19 +2902,19 @@ def InitNimManager(nimmgr):
 				nim.terrestrial = ConfigSelection(choices = regiuni_terestru)
 				nim.terrestrial_5V = ConfigOnOff()
 			if slot.isCompatible("DVB-C") and slot.isCompatible("DVB-T"):
-				# tunerul combinat (DVB-T2/C, o singura intrare): omul spune ce e legat la el, iar ecranul tunerului arata
-				# setarile potrivite. Tunerul ramane bun pentru amandoua (scanarea, acordarea), deci nimic altceva nu
-				# depinde de alegere. Implicit: ce are lista de canale (felCombinatImplicit).
+				# Combined tuner (DVB-T2/C, single input): the user specifies what is connected to it, and the tuner screen
+				# shows appropriate settings. The tuner remains good for both (scanning, tuning), so nothing else depends
+				# on the choice. Default: what the channel list has (felCombinatImplicit).
 				nim.hds_fel = ConfigSelection(choices = [
 					("terestru", _("Antenă terestră (DVB-T/T2)")),
 					("cablu", _("Cablu (DVB-C)"))],
 					default = felCombinatImplicit())
-				# Implicitul se poate schimba dupa scanare. Alegerea salvata ramane.
+				# The default can change after scanning. The saved choice remains.
 				nim.hds_fel.save_forced = True
 		elif slot.isCompatible("ATSC"):
-			# ATS0312A: tunerul ATSC (stickurile USB): pornit sau nimic conectat, ca la cablu si terestru pornit din prima.
-			# nim.atsc (lista din atsc.xml) nu se arata in Setari tuner (lista se alege in Scanare > ATSC); ramane pentru
-			# pluginurile care citesc config.Nims[x].atsc si getTranspondersATSC
+			# ATS0312A: ATSC tuner (USB sticks): enabled or nothing connected, like cable and terrestrial enabled from the
+			# start. nim.atsc (list from atsc.xml) is not shown in Tuner Settings (list is chosen in Scan > ATSC); it remains
+			# for plugins that read config.Nims[x].atsc and getTranspondersATSC.
 			nim.configMode = ConfigSelection(
 				choices = {
 					"enabled": _("enabled"),
@@ -2780,8 +2930,8 @@ def InitNimManager(nimmgr):
 				print("pls add support for this frontend type!", slot.type)
 #			assert False
 
-	# locul antenei (motorul USALS): migrarea de o data, locul luat din coordonatele scrise ale unui tuner, copiile fara
-	# chei; inainte de SecConfigure, care il citeste (Components/HdsLocul.py)
+	# Antenna location (USALS motor): one-time migration, location taken from the written coordinates of a tuner, copies
+	# without keys; before SecConfigure, which reads it (Components/HdsLocul.py).
 	try:
 		from Components import HdsLocul
 		HdsLocul.laPornire()
@@ -2793,8 +2943,13 @@ def InitNimManager(nimmgr):
 	hdsConfigTunerPreferat(nimmgr)
 	if preferinta_noua:
 		hdsAplicaTunerPreferat()
+		try:
+			from Components.Language import language
+			language.addCallback(_traduTunerPreferat)
+		except ImportError as error:
+			print("[NimManager] preferred tuner language callback: %s" % error)
 	nimmgr.sec = SecConfigure(nimmgr)
 
 nimmanager = NimManager()
-# acelasi obiect, cu numele cerut de pluginurile straine (FastScan: from Components.NimManager import nimManager)
+# Same object, with the name required by third-party plugins (FastScan: from Components.NimManager import nimManager).
 nimManager = nimmanager

@@ -2,23 +2,23 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsJurnal.py: jurnalele componentelor imaginii, aceeasi forma ca lib/base/hdsjurnal.h (C++).
+# HdsJurnal.py: image component logs, same format as lib/base/hdsjurnal.h (C++).
 #
-# FISIERUL: /home/root/logs/hds-<componenta>.log (HDS_JURNAL_DIR il schimba: emulatorul, probele de pe PC), rotit la
-# 256 KB in .log.1 si .log.2. HdsBetaTester.jurnalPermis() trimite orice hds-*.log din dosar.
-# RANDUL: "AAAA-LL-ZZTHH:MM:SSZ [NIVEL] [modul] mesaj", ora in UTC; NIVEL: INFO, AVERT, EROARE.
+# FILE: /home/root/logs/hds-<component>.log (HDS_JURNAL_DIR changes it: emulator, PC tests), rotated at 256 KB into
+# .log.1 and .log.2. HdsBetaTester.jurnalPermis() sends any hds-*.log from the folder. ROW:
+# "YYYY-MM-DDTHH:MM:SSZ [LEVEL] [module] message", time in UTC; LEVEL: INFO, WARN, ERROR.
 #
-# SCRIEREA: in enigma2 prin enigma.hdsJurnalScrie (firul C++ al jurnalelor: un singur scriitor si o singura rotatie pe
-# fisier, pentru randurile din C++ si din Python); fara el (probele de pe PC, un enigma2 mai vechi) printr-un fir Python
-# al acestui modul. Apelul nu asteapta discul in niciun caz.
+# WRITING: to enigma2 via enigma.hdsJurnalScrie (C++ log thread: single writer and single rotation per
+# file, for rows from C++ and Python); without it (PC tests, an older enigma2) via a Python thread of
+# this module. The call never waits for the disk.
 #
-# FORMA MESAJULUI:
-# - curata(): pastreaza valorile originale; numai caracterele de control devin spatii pentru un singur rand.
-# - canalul (numele, referinta serviciului, transponderul, SID-ul, PID-urile, codecul) intra NUMAI in randurile AVERT si
-#   EROARE (un esec: ca sa se afle exact canalul care nu merge), prin argumentul canal=; un rand INFO il pierde oricum.
-#   In mesaj nu se pun numele canalelor, titluri de emisiuni, nume de fisiere ale omului, nume de retele Wi-Fi.
+# MESSAGE FORMAT:
+# - clear(): keeps original values; only control characters become spaces for a single line.
+# - the channel (name, service reference, transponder, SID, PIDs, codec) enters ONLY in WARN and ERROR rows (a
+#   failure: to find exactly which channel is not working), via the channel= argument; an INFO row loses it
+#   anyway. Channel names, program titles, user filenames, Wi-Fi network names are not put in the message.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc fara receptor.
+# The file imports nothing from enigma2 on load: PC tests use it without a receiver.
 
 import os
 import re
@@ -46,7 +46,7 @@ def cale(componenta, vechi=0):
 	return "%s.%d" % (baza, vechi) if vechi else baza
 
 
-# ------------------------------------------------------------------ curatarea
+# ------------------------------------------------------------------ cleanup
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
@@ -63,8 +63,8 @@ _CAMPURI_CANAL = ("nume", "ref", "poz", "tp", "sistem", "sid", "vpid", "apid", "
 
 
 def textCanal(canal):
-	"""Partea de canal a unui rand de esec: 'canal: nume="..." ref=... poz=...'. canal = dict (cheile din
-	_CAMPURI_CANAL, in ordinea lor, apoi celelalte) sau text."""
+	"""Channel part of a failure line: 'channel: name="..." ref=... pos=...'. channel = dict (keys
+	from _CHANNEL_FIELDS, in order, then others) or text."""
 	if not canal:
 		return ""
 	if not isinstance(canal, dict):
@@ -93,9 +93,9 @@ def _modulBun(modul):
 	return m or "-"
 
 
-# ------------------------------------------------------------------ scrierea
+# ------------------------------------------------------------------ writing
 
-_scrieC = None   # enigma.hdsJurnalScrie, False daca nu exista
+_scrieC = None   # enigma.hdsJurnalScrie, False if it does not exist
 _fir = None
 _coada = None
 _lacat = threading.Lock()
@@ -115,7 +115,7 @@ def _scriitorC():
 
 
 class _FirPython(threading.Thread):
-	"""Scriitorul de rezerva (fara enigma2): aceeasi rotatie ca firul C++, fara fdatasync."""
+	"""Backup writer (without enigma2): same rotation as C++ thread, without fdatasync."""
 
 	def __init__(self, coada):
 		threading.Thread.__init__(self, name="HdsJurnal")
@@ -162,7 +162,7 @@ class _FirPython(threading.Thread):
 def _inFirPython(componenta, rand):
 	global _fir, _coada
 	if not os.environ.get("HDS_JURNAL_DIR") and not os.path.isdir("/home/root"):
-		return  # nu e receptorul (probele altor module pe PC): nimic scris
+		return  # not the receiver (other module tests on PC): nothing written
 	with _lacat:
 		if _fir is None:
 			import queue
@@ -176,7 +176,7 @@ def _inFirPython(componenta, rand):
 
 
 def scrie(componenta, nivel, modul, mesaj, canal=None):
-	"""Un rand in hds-<componenta>.log. canal (dict sau text) intra numai la AVERT si EROARE."""
+	"""A line in hds-<component>.log. channel (dict or text) enters only at WARN and ERROR."""
 	try:
 		if not _NUME_BUN.match(componenta or ""):
 			componenta = "diverse"
@@ -211,7 +211,7 @@ def eroare(componenta, modul, mesaj, canal=None):
 
 
 def asteapta(timp_s=2.0):
-	"""Pentru probe: asteapta pana cand firul Python a scris tot (cu firul C++ nu e nimic de asteptat aici)."""
+	"""For tests: wait until the Python thread has written everything (with the C++ thread there is nothing to wait for here)."""
 	if _coada is None:
 		return True
 	capat = time.time() + timp_s
@@ -223,7 +223,7 @@ def asteapta(timp_s=2.0):
 
 
 class Frana(object):
-	"""Cel mult un rand la pauza_s pentru randurile care se pot repeta des; lasa() -> (scrie?, cate s-au sarit)."""
+	"""At most one line at pauza_s for lines that can repeat often; leave() -> (write?, how many were skipped)."""
 
 	def __init__(self, pauza_s):
 		self.pauza_s = pauza_s
@@ -240,12 +240,12 @@ class Frana(object):
 
 
 def cronometru():
-	"""Ceasul monoton in ms (pentru timpii pasilor)."""
+	"""Monotonic clock in ms (for step times)."""
 	return int(time.monotonic() * 1000)
 
 
 def coada(componenta, randuri=40):
-	"""Ultimele randuri ale jurnalului (din .log si, daca nu ajung, din .log.1): lista de texte."""
+	"""Last lines of the log (from .log and, if insufficient, from .log.1): list of texts."""
 	rez = []
 	for c in (cale(componenta), cale(componenta, 1)):
 		try:
@@ -262,10 +262,10 @@ def coada(componenta, randuri=40):
 	return rez[-randuri:]
 
 
-# ------------------------------------------------------------------ ajutoare pentru canal (numai la esecuri)
+# ------------------------------------------------------------------ channel helpers (only on failures)
 
 def canalDinReferinta(ref, nume=None):
-	"""Datele canalului pentru un rand de esec, dintr-o referinta de serviciu (eServiceReference sau text)."""
+	"""Channel data for a failure line, from a service reference (eServiceReference or text)."""
 	try:
 		text = ref.toString() if hasattr(ref, "toString") else "%s" % ref
 	except Exception:

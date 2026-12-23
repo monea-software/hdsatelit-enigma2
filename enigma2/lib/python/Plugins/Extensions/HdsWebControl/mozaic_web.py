@@ -2,17 +2,17 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Pagina web "Mozaic", http://hdsatelit.local/mosaic: perechea ecranului Screens/HdsMozaic.py (regula din 24.09.2026).
-# Aceeasi grila: toate canalele TV ale transponderului canalului de pe televizor, pe 2, 4 sau 9 celule, cu pagini; in
-# fiecare celula ultima poza a canalului (dosarul comun cu HdsUltimaImagine), numele si emisiunea de acum, reimprospatate
-# singure. Clic pe o celula = canalul pe televizor. Asezarea aleasa e aceeasi cu a televizorului (tinuta minte).
-# "Deschide pe televizor" porneste ecranul mozaicului, care face pozele noi (a doua fereastra video sau runda).
+# "Mosaic" web page, http://hdsatelit.local/mosaic: counterpart of the Screens/HdsMozaic.py screen (rule from
+# 24.09.2026). Same grid: all TV channels of the transponder of the channel on the TV, on 2, 4 or 9 cells, with
+# pages; in each cell the last snapshot of the channel (folder shared with HdsUltimaImagine), the name and current program,
+# refreshed automatically. Click on a cell = channel on TV. The chosen layout is the same as the TV's
+# (remembered). "Open on TV" starts the mosaic screen, which takes new snapshots (second video window or round).
 #
-#   GET  /api/mosaic                  canalele transponderului, asezarea, canalul de pe televizor
-#   GET  /api/mosaic-photo?ref=        poza unui canal (numai din dosarul pozelor, dupa cheia referintei)
-#   POST /api/mosaic-zap?ref=         canalul pe televizor (numai un canal de pe acelasi transponder)
-#   POST /api/mosaic-layout?a=2|4|9  asezarea, tinuta minte
-#   POST /api/mosaic-open         ecranul mozaicului pe televizor
+#   GET /api/mosaic transponder channels, layout, channel on TV GET /api/mosaic-photo?ref=
+#   snapshot of a channel (only from the snapshot folder, by reference key) POST
+#   /api/mosaic-zap?ref= channel on TV (only a channel from the same transponder)
+#   POST /api/mosaic-layout?a=2|4|9 layout,
+#   remembered POST /api/mosaic-open mosaic screen on TV
 
 import os
 
@@ -43,7 +43,7 @@ def _refTv():
 
 
 def date(ref_tv=None, M=None, canale=None, emisiune=None, poza=None, asezare=None):
-	"""{"result", "canale": [{"i", "ref", "nume", "program", "poza", "v"}], "ales", "asezare", "pe_pagina"}"""
+	"""{"result", "channels": [{"i", "ref", "name", "program", "picture", "v"}], "selected", "layout", "pe_pagina"}"""
 	M = M or _M()
 	ref_tv = _refTv() if ref_tv is None else ref_tv
 	canale = M.canaleTransponder(ref_tv) if canale is None else canale
@@ -63,7 +63,7 @@ def date(ref_tv=None, M=None, canale=None, emisiune=None, poza=None, asezare=Non
 
 
 def _versiunePoza(ref):
-	"""mtime-ul pozei (intreg) sau 0 cand nu e; pagina il pune in adresa ca poza noua sa nu vina din memoria browserului"""
+	"""picture mtime (integer) or 0 when not present; page puts it in the URL so the new picture does not come from browser memory"""
 	M = _M()
 	cale = M.calePoza(ref)
 	try:
@@ -73,7 +73,7 @@ def _versiunePoza(ref):
 
 
 def permisZap(ref, ref_tv, M=None):
-	"""numai un canal TV de pe transponderul televizorului (pagina nu poate porni altceva)"""
+	"""only a TV channel from the TV transponder (page cannot start anything else)"""
 	M = M or _M()
 	if not ref or not M.eTv(ref):
 		return False
@@ -129,6 +129,8 @@ def rute(baza, resource):
 			if not permisZap(ref, _refTv()):
 				return _t("Canalul nu e pe transponderul de pe televizor."), 400
 			InfoBar.instance.session.nav.playService(eServiceReference(ref))
+			from Components.HdsLaCanal import arata
+			arata(eServiceReference(ref))
 			return {"result": True}
 
 	class AsezareResource(_Post):
@@ -290,7 +292,7 @@ TEXTE_PAGINA = {"html": (
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:

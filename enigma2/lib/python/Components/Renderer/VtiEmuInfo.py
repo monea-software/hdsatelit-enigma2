@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Numele modulului de acces, din backendul propriu al imaginii."""
+"""Access module name, from image's own backend."""
 from Components.Renderer.Label import Label
 
 

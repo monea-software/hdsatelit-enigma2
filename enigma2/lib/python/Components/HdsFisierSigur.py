@@ -1,28 +1,28 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsFisierSigur - paza unui fisier JSON de stare din /etc/enigma2 (masuratorile, pistele si accesul canalelor): un
-# fisier care nu s-a putut citi nu e scris niciodata peste.
+# HdsFisierSigur - watchdog for a state JSON file from /etc/enigma2 (measurements, tracks, and channel access):
+# a file that could not be read is never overwritten.
 #
-# Citirea da una din stari:
-#   LIPSESTE (ENOENT, ENOTDIR): memorie goala, se scrie normal;
-#   CITIT: se scrie normal;
-#   NECITIT (orice alta eroare de citire: EIO, EACCES, EMFILE, ENOMEM): memorie goala, numai citire (nicio scriere pe
-#     disc; ce se afla intre timp ramane in memorie); se citeste din nou dupa REINCERCARE_S, de cel mult
-#     REINCERCARI_MAX ori, si la urmatoarea pornire; la o citire buna memoria se uneste peste fisier;
-#   STRICAT (JSON rau, fisier taiat, forma gresita, v mai mic sau lipsa): inaintea primei scrieri fisierul se pune
-#     deoparte ca <nume>.stricat-AAAALLZZ (legatura tare, altfel redenumire; raman cel mult MAX_STRICATE), abia apoi
-#     se scrie; daca nu se poate pune deoparte: DEGRADAT;
-#   V_MAI_MARE (scris de o versiune mai noua a imaginii), PREA_MARE, DEGRADAT: numai citire pana la urmatoarea pornire.
-# Punerea deoparte se face abia la prima scriere, deci cine numai citeste nu atinge discul. Daca fisierul s-a schimbat
-# de la ultima citire sau scriere (alta amprenta: marime, mtime, inod; si un fisier aparut dupa o citire LIPSESTE), nu
-# se scrie si nu se pune deoparte ce nu s-a citit: se citeste din nou, iar memoria se uneste peste el. Copia abia pusa
-# deoparte nu se sterge la curatenie (ziua din nume vine din ceasul receptorului, care poate fi in urma); o copie care
-# e deja acelasi fisier cu cel viu (cadere intre punerea deoparte si inlocuire) se refoloseste.
-# Scrierea ramane a fiecarui modul (temporar + fsync + os.replace, apoi scris()); aici e numai poarta dinaintea ei.
+# Reading gives one of the
+#   states: MISSING (ENOENT, ENOTDIR): empty memory, writes
+#   normally; READ: writes
+#   normally; UNREADABLE (any other read error: EIO, EACCES, EMFILE, ENOMEM): empty memory, read-only (no disk writes;
+#     what is currently in memory remains); read again after REINCERCARE_S, at most REINCERCARI_MAX times,
+#     and at the next boot; upon a successful read, memory merges over the file; CORRUPT (bad JSON,
+#   truncated file, wrong shape, v smaller or missing): before the first write, the file is set aside as
+#     <name>.corrupt-YYYYMMDD (hard link, otherwise rename; at most MAX_STRICATE remain), only then is it written; if
+#     it cannot be set aside: DEGRADED; V_MAI_MARE (written
+#   by a newer image version), PREA_MARE, DEGRADED: read-only until the next boot. Setting aside is done only at the first
+# write, so those who only read do not touch the disk. If the file has changed since the last read or write (different
+# fingerprint: size, mtime, inode; and a file appearing after a MISSING read), it is not written and nothing that wasn't
+# read is set aside: it is read again, and memory merges over it. The copy just set aside is not deleted during cleanup
+# (the day in the name comes from the receiver's clock, which may be behind); a copy that is already the same file as
+# the live one (crash between setting aside and replacement) is reused. Writing remains the
+# responsibility of each module (temporary + fsync + os.replace, then written()); here is only the gate before it.
 #
-# Modul curat (fara enigma): probele pe PC in test_fisier_sigur.py
-# si in testele celor trei module care il folosesc.
+# Clean module (no enigma): PC tests in test_fisier_sigur.py and
+# in the tests of the three modules that use it.
 
 from __future__ import absolute_import
 
@@ -61,8 +61,8 @@ def _jurnal_implicit(text):
 
 
 class FisierJson(object):
-	"""Citirea si poarta scrierii pentru un fisier JSON {"v": versiune, ...}. `monoton` masoara asteptarea dintre
-	reincercari (nu sare cu ceasul receptorului), `ceas` da ziua din numele .stricat."""
+	"""Read and write gate for a JSON file {"v": version, ...}. `monoton` measures the wait between retries (does
+	not jump with the receiver clock), `ceas` provides the day in the .corrupt name."""
 
 	def __init__(self, cale, max_octeti, versiune, jurnal=None, monoton=None, ceas=None):
 		self.cale = cale
@@ -79,10 +79,10 @@ class FisierJson(object):
 		self._ultima = None
 		self._anuntat = None
 
-	# ------------------------------------------------ citirea
+	# ------------------------------------------------ reading
 
 	def citeste(self):
-		"""-> obiectul (dict cu "v" egal cu versiunea) sau None; starea ramane in self.stare. Nu arunca."""
+		"""-> the object (dict with "v" equal to the version) or None; state remains in self.state. Do not raise."""
 		self._amprenta = None
 		self.detaliu = ""
 		try:
@@ -125,16 +125,16 @@ class FisierJson(object):
 		return None
 
 	def stricat(self, detaliu):
-		"""Pentru modul: fisierul s-a citit, dar forma lui nu e cea stiuta (de ex. "c" nu e un obiect)."""
+		"""For module: the file was read, but its shape is not the known one (e.g., "c" is not an object)."""
 		self._iese(STRICAT, detaliu)
 
 	def numai_citire(self):
 		return self.stare in NUMAI_CITIRE
 
-	# ------------------------------------------------ reincercarea
+	# ------------------------------------------------ retry
 
 	def la_timp(self):
-		"""True (si o reincercare consumata) cand, dupa o citire nereusita, a venit timpul unei citiri noi."""
+		"""True (and one retry consumed) when, after an unsuccessful read, the time for a new read has come."""
 		if self.stare != NECITIT or self._reincercari >= REINCERCARI_MAX:
 			return False
 		acum = self._monoton()
@@ -144,16 +144,16 @@ class FisierJson(object):
 		self._ultima = acum
 		return True
 
-	# ------------------------------------------------ poarta scrierii
+	# ------------------------------------------------ write gate
 
 	def poate_scrie(self, reciteste):
-		"""Inaintea fiecarei scrieri. `reciteste()` e al modulului: citeste din nou (prin citeste()) si, numai daca starea
-		devine CITIT, uneste memoria peste ce e pe disc. -> True daca se poate scrie acum."""
+		"""Before every write. `reciteste()` is the module's: reads again (via read()) and, only if the state becomes
+		READ, merges memory over what is on disk. -> True if it can be written now."""
 		if self.stare == NECITIT and self.la_timp():
 			reciteste()
 		if self.stare in (STRICAT, LIPSESTE, CITIT) and self._amprenta_acum() != self._amprenta:
-			# fisierul s-a schimbat de la ultima citire sau scriere (aparut, inlocuit, pus la loc, disparut): ce e acum
-			# pe disc nu s-a citit inca
+			# the file has changed since the last read or write (appeared, replaced, put back, disappeared): what is now on
+			# disk has not been read yet
 			reciteste()
 		if self.stare == STRICAT:
 			if self._amprenta_acum() is None:
@@ -171,8 +171,8 @@ class FisierJson(object):
 		return False
 
 	def scris(self):
-		"""Dupa fiecare scriere reusita a modulului (dupa os.replace): fisierul de pe disc e chiar memoria, deci amprenta
-		lui devine cea stiuta; fara ea, urmatoarea scriere ar lua propriul fisier drept unul schimbat de altcineva."""
+		"""After each successful module write (after os.replace): the file on disk is exactly the memory, so its fingerprint
+		becomes the known one; without it, the next write would take its own file as one changed by someone else."""
 		self._amprenta = self._amprenta_acum()
 
 	def _amprenta_acum(self):
@@ -183,12 +183,12 @@ class FisierJson(object):
 		return (st.st_size, st.st_mtime_ns, st.st_ino)
 
 	def _pune_deoparte(self):
-		"""Fisierul rau devine si <nume>.stricat-AAAALLZZ, fara nicio scriere: intai o legatura tare (fisierul viu ramane
-		pe loc pana il inlocuieste scrierea atomica), numai daca legatura nu se poate, o redenumire."""
+		"""The bad file also becomes <name>.corrupt-YYYYMMDD, without any write: first a hard link (the live file remains
+		in place until the atomic write replaces it), only if the link is not possible, a rename."""
 		cale = self.cale
 		deja = self._copia_existenta()
 		if deja is not None:
-			# o punere deoparte anterioara, urmata de o cadere inaintea inlocuirii: copia e chiar fisierul viu
+			# a previous setting aside, followed by a crash before replacement: the copy is the live file itself
 			self.pus_deoparte = deja
 			self._jurnal("%s e deja pus deoparte ca %s" % (cale, os.path.basename(deja)))
 			return True
@@ -207,14 +207,14 @@ class FisierJson(object):
 				self.detaliu = "nu s-a putut pune deoparte: %s" % e2
 				self._jurnal("nu pot pune deoparte %s: %s" % (cale, e2))
 				return False
-			self._amprenta = None        # fisierul viu nu mai e pe loc
+			self._amprenta = None        # the live file is no longer in place
 		self.pus_deoparte = tinta
 		self._jurnal("%s pus deoparte ca %s" % (cale, os.path.basename(tinta)))
 		self._curata_stricate(os.path.basename(tinta))
 		return True
 
 	def _stricate(self):
-		"""-> (dosarul, numele copiilor .stricat ale fisierului); lista goala daca dosarul nu se poate citi."""
+		"""-> (folder, names of .corrupt copies of the file); empty list if the folder cannot be read."""
 		dosar = os.path.dirname(self.cale) or "."
 		inceput = os.path.basename(self.cale) + ".stricat-"
 		try:
@@ -223,7 +223,7 @@ class FisierJson(object):
 			return dosar, []
 
 	def _copia_existenta(self):
-		"""Calea copiei .stricat care e acelasi fisier (acelasi dispozitiv si inod) cu fisierul viu, sau None."""
+		"""Path of the .corrupt copy that is the same file (same device and inode) as the live file, or None."""
 		try:
 			viu = os.stat(self.cale)
 		except (IOError, OSError):
@@ -240,8 +240,8 @@ class FisierJson(object):
 		return None
 
 	def _curata_stricate(self, abia_facuta):
-		"""Raman cel mult MAX_STRICATE copii. Copia abia facuta nu se sterge niciodata: ziua din numele ei vine din ceasul
-		receptorului, care poate fi in urma, deci ordinea dupa nume nu spune sigur ca e cea mai noua."""
+		"""At most MAX_STRICATE copies remain. The newly made copy is never deleted: the day in its name comes from the
+		receiver clock, which may be behind, so the order by name does not guarantee it is the newest."""
 		dosar, stricate = self._stricate()
 		inceput = os.path.basename(self.cale) + ".stricat-"
 
@@ -258,8 +258,8 @@ class FisierJson(object):
 
 
 def uneste_peste(disc, memorie, maxim, uneste=None):
-	"""Dupa o citire buna venita tarziu: intrarile de pe disc intai, apoi cele din memorie (mai noi, deci la coada si
-	castigatoare pe aceeasi cheie; `uneste(vechi, nou)` pentru o unire pe campuri). Cele mai vechi pleaca peste maxim."""
+	"""After a good read that came late: entries from disk first, then those from memory (newer, so at the end and
+	winning on the same key; `merge(old, new)` for a field-based merge). The oldest ones leave over the maximum."""
 	rez = dict(disc)
 	for k, v in memorie.items():
 		vechi = rez.pop(k, None)

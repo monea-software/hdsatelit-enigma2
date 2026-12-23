@@ -3,46 +3,46 @@
  * SPDX-License-Identifier: GPL-2.0-only
  *
  * t2mi_decap.c
- * Decapsulator T2-MI: din pachete T2-MI (ETSI TS 102 773) purtate intr-un PID al unui flux TS
- * scoate fluxul TS al unui PLP DVB-T2 (adaptarea de mod din ETSI EN 302 755, clauza 5.1).
+ * T2-MI Decapsulator: from T2-MI packets (ETSI TS 102 773) carried in a PID of a TS stream, it
+ * extracts the TS stream of a DVB-T2 PLP (mode adaptation from ETSI EN 302 755, clause 5.1).
  *
- * Facut de hdsatelit.com. Cod propriu, scris dupa standardele ETSI.
+ * Made by hdsatelit.com. Own code, written according to ETSI standards.
  *
- * Cu -A face altceva, mai simplu: fluxurile de distributie spaniole de pe 30W (Abertis/Cellnex) poarta un TS intreg
- * direct in payload-ul unui PID privat, fara T2-MI: payload-urile pachetelor acelui PID, puse cap la cap (dupa antet si
- * campul de adaptare), sunt pachetele TS de 188 de octeti ale multiplexului terestru, cu PAT, PMT si programele lui.
- * Pachetele cu bitii de criptare pusi (flux criptat pe care modulul CAM nu l-a decriptat) se numara si se arunca.
- * Cu -A -T PID multiplexul purtat asa e el insusi un flux T2-MI (fluxurile spre emitatoarele DVB-T2, ca 8008 pe
- * 12583 V cu T2-MI pe PID-ul 4096): pachetele TS-ului interior cu PID-ul dat merg in decapsulatorul T2-MI, ca la -p,
- * iar iesirea e TS-ul PLP-ului ales (-l). Continuitatea (CC) se urmareste separat pe cele doua straturi.
+ * With -A it does something else, simpler: Spanish distribution streams on 30W (Abertis/Cellnex) carry a whole TS directly
+ * in the payload of a private PID, without T2-MI: the payloads of that PID's packets, put together (after header and adaptation
+ * field), are the 188-byte TS packets of the terrestrial multiplex, with PAT, PMT and its programs. Packets with encryption
+ * bits set (encrypted stream that the CAM module did not decrypt) are counted and discarded. With -A -T PID the
+ * multiplex carried this way is itself a T2-MI stream (streams to DVB-T2 transmitters, like 8008 on 12583 V with
+ * T2-MI on PID 4096): the packets of the inner TS with the given PID go into the T2-MI decapsulator, as with -p, and
+ * the output is the TS of the chosen PLP (-l). Continuity (CC) is tracked separately on the two layers.
  *
- * Folosire:
- *   t2mi_decap -p PID [-l PLP] [-n] [-s] [-r] [-A [-T PID]] [-i fisier|-] [-o fisier|-] [-u PORT] [-a PREFIX]
- *              [-h URL [-I SEC] [-w SEC] [-R N] [-c FISIER]] [-j FISIER] [-P FISIER]
- *     -p PID   PID-ul care poarta T2-MI (0..8191); nu trebuie cu -r
- *     -A       PID-ul poarta un TS intreg in payload (fara T2-MI); -r nu se foloseste, -l si -n numai cu -T
- *     -T PID   cu -A: TS-ul interior poarta T2-MI pe acest PID (0..8191); se scoate PLP-ul lui
- *     -l PLP   PLP-ul dorit (0..255); lipsa = primul PLP de date din L1-current
- *     -n       pune la loc pachetele nule sterse (NPD/DNP)
- *     -s       statistici pe stderr la 5 s, JSON pe o linie (ignorat cu -u)
- *     -r       intrarea e un sir de pachete T2-MI lipite, fara antete TS
- *     -i       fisier de intrare (implicit stdin)
- *     -o       fisier de iesire (implicit stdout)
- *     -u PORT  in loc de iesire, serveste HTTP pe 127.0.0.1:PORT, cel mult 8 clienti
- *     -a PREFIX  cu -u: calea acceptata (PREFIX, sau PREFIX urmat de ? . /); restul primeste 404
- *     -h URL   intrarea din HTTP (http://IPv4-sau-localhost:port/cale), cu reconectare si limita de sesiuni
- *     -I SEC   cu -u si -h: conexiunea HTTP se inchide dupa SEC secunde fara clienti (implicit 30)
- *     -w SEC   cu -h: cat se asteapta primele date (implicit 90: streamserverul poate roti antena)
- *     -R N     cu -h: cel mult N conexiuni spre sursa pe 120 s (implicit 4), oricum s-ar fi terminat
- *     -c FISIER  cu -h: un rand pe sesiune "<uptime> <epoch> t2mi_decap" (O_APPEND); la pornire randurile proprii din
- *              ultimele 120 s intra in fereastra si in pauza, ca un binar repornit sa nu ocoleasca limita
- *     -j FISIER  statistici JSON scrise atomic, cel mult o data pe secunda
- *     -P FISIER  pachetele de iesire cu PID 0 si 0x11 (PAT, SDT), cel mult 64 KB pe sesiune
+ * Usage:
+ *   t2mi_decap -p PID [-l PLP] [-n] [-s] [-r] [-A [-T PID]] [-i file|-] [-o file|-] [-u PORT] [-a PREFIX]
+ *              [-h URL [-I SEC] [-w SEC] [-R N] [-c FILE]] [-j FILE] [-P FILE]
+ *     -p PID PID carrying T2-MI (0..8191); not to be used with
+ *     -r -A PID carries a whole TS in payload (no T2-MI); -r not used, -l and -n only with -T -T PID
+ *     with -A: inner TS carries T2-MI on this PID (0..8191); extract PLP of -l PLP desired
+ *     PLP (0..255); missing = first data PLP from L1-current -n put back
+ *     deleted null packets (NPD/DNP) -s statistics on
+ *     stderr every 5 s, JSON on one line (ignored with -u) -r input is
+ *     a string of concatenated T2-MI packets, without TS headers -i
+ *     input file (default stdin) -o output file
+ *     (default stdout) -u PORT instead of output,
+ *     serve HTTP on 127.0.0.1:PORT, at most 8 clients -a PREFIX with -u: accepted
+ *     path (PREFIX, or PREFIX followed by ? . /); rest receives 404 -h URL input from
+ *     HTTP (http://IPv4-or-localhost:port/path), with reconnection and session limit -I SEC with
+ *     -u and -h: HTTP connection closes after SEC seconds without clients (default 30)
+ *     -w SEC with -h: how long to wait for first data (default 90: streamserver may rotate antenna)
+ *     -R N with -h: at most N connections to source per 120 s (default 4), however it ended -c FILE
+ *     with -h: one row per session "<uptime> <epoch> t2mi_decap" (O_APPEND); at startup own rows from the last 120
+ *              s enter the window and the pause, so a restarted binary does not bypass the limit -j
+ *     FILE JSON statistics written atomically, at most once per second
+ *     -P FILE output packets with PID 0 and 0x11 (PAT, SDT), at most 64 KB per session
  *
- * Cu -u procesul nu scrie nimic pe descriptorii 1 si 2 (il porneste un releu, cu tevi spre enigma2).
+ * With -u the process writes nothing to descriptors 1 and 2 (it is started by a relay, with pipes to enigma2).
  *
- * Reguli de lucru: buffere fixe (nicio alocare dupa pornire), citiri si scrieri in blocuri mari,
- * resincronizare pe 0x47 si pe antetul T2-MI, orice camp citit din flux se verifica inainte de folosire.
+ * Working rules: fixed buffers (no allocation after startup), reads and writes in large blocks,
+ * resynchronization on 0x47 and T2-MI header, any field read from the stream is verified before use.
  */
 
 #define _POSIX_C_SOURCE 200809L
@@ -72,23 +72,23 @@
 #endif
 
 #define TS_LEN        188
-#define BLOC_CITIRE   (256u * 1024u)        /* o citire */
-#define BLOC_IESIRE   (256u * 1024u)        /* bufferul de iesire */
-#define PRAG_SCRIERE  (64u * 1024u)         /* scriem cand se aduna atat */
-#define T2MI_MAX      (6u + 8192u + 4u)     /* antet + payload_len maxim (65535 biti) + CRC */
+#define BLOC_CITIRE   (256u * 1024u)        /* one read */
+#define BLOC_IESIRE   (256u * 1024u)        /* output buffer */
+#define PRAG_SCRIERE  (64u * 1024u)         /* write when this much is gathered */
+#define T2MI_MAX      (6u + 8192u + 4u)     /* header + max payload_len (65535 bits) + CRC */
 #define PERIOADA_STAT_MS  5000
 
 #define MAX_CLIENTI   8
-#define COADA_CLIENT  (2u * 1024u * 1024u)  /* date neplecate spre un client HTTP */
+#define COADA_CLIENT  (2u * 1024u * 1024u)  /* data not yet sent to an HTTP client */
 #define CERERE_MAX    4096u
-#define ANTET_MAX     (16u * 1024u)         /* antetul raspunsului de la sursa HTTP */
+#define ANTET_MAX     (16u * 1024u)         /* response header from HTTP source */
 #define PSI_MAX       (64u * 1024u)
 #define FEREASTRA_MS  120000
 #define SOCLU_SURSA   (1024 * 1024)
 #define JSON_MAX      16384u
-#define TERMEN_FARA_DATE_MS  90000  /* Dupa primele date, -w ramane numai pentru motor. */
+#define TERMEN_FARA_DATE_MS  90000  /* After the first data, -w remains only for the motor. */
 
-/* ------------------------------------------------------------------ CRC pe tabele */
+/* ------------------------------------------------------------------ CRC on tables */
 
 static uint32_t crc32_t0[256], crc32_t1[256], crc32_t2[256], crc32_t3[256];
 static uint8_t crc8_t[256];
@@ -113,8 +113,8 @@ static void crc_init(void)
     }
 }
 
-/* CRC-32 MPEG-2: polinom 0x04C11DB7, pornire 0xFFFFFFFF, MSB intai, fara XOR la final.
- * Peste date + CRC-ul lor rezultatul e 0. */
+/* MPEG-2 CRC-32: polynomial 0x04C11DB7, init 0xFFFFFFFF, MSB first, no XOR at the end.
+ * Over data + their CRC the result is 0. */
 static uint32_t crc32_mpeg(const uint8_t *p, size_t n)
 {
     uint32_t c = 0xFFFFFFFFu;
@@ -129,7 +129,7 @@ static uint32_t crc32_mpeg(const uint8_t *p, size_t n)
     return c;
 }
 
-/* CRC-8 din EN 302 755 anexa F: 1+x^2+x^4+x^6+x^7+x^8, pornire 0 */
+/* CRC-8 from EN 302 755 annex F: 1+x^2+x^4+x^6+x^7+x^8, init 0 */
 static uint8_t crc8_cont(uint8_t c, const uint8_t *p, size_t n)
 {
     while (n--)
@@ -137,38 +137,39 @@ static uint8_t crc8_cont(uint8_t c, const uint8_t *p, size_t n)
     return c;
 }
 
-/* ------------------------------------------------------------------ stare */
+/* ------------------------------------------------------------------ status */
 
 typedef struct {
     uint64_t ts_in, ts_pid, ts_tei, ts_cc, ts_dublu, ts_af_rau, ts_resinc, ts_pointer_rau;
     uint64_t t2_bune, t2_rele, t2_lipsa, t2_resinc;
     uint64_t bb, bb_crc, bb_rele, bb_ne_ts, up_crc, up_sinc;
     uint64_t l1, l1_rele, l1_lipsa, comun, t2_alt_flux, ts_criptate;
+    uint64_t criptate_ab, criptate_t2;
     uint64_t iesite, nule, aruncate;
-    uint64_t ab_resinc;   /* -A: pierderi de sincronizare in TS-ul interior */
-    int mod; /* -1 necunoscut, 0 NM, 1 HEM */
+    uint64_t ab_resinc;   /* -A: sync losses in the inner TS */
+    int mod; /* -1 unknown, 0 NM, 1 HEM */
 } Statistici;
 
 static Statistici st;
 
 typedef struct {
-    uint8_t part[256];     /* bucata de UP inceputa intr-un cadru anterior */
+    uint8_t part[256];     /* piece of UP started in a previous frame */
     uint16_t part_len;
-    uint16_t unit;         /* lungimea unui UP transmis, in octeti */
+    uint16_t unit;         /* length of a transmitted UP, in bytes */
     uint8_t hem, npd, issy;
-    uint8_t are_crc;       /* NM: avem CRC-8 asteptat de la UP-ul anterior */
-    uint8_t crc_a, crc_b;  /* NM: CRC-8 peste 187 octeti, respectiv peste tot UP-ul fara CRC */
+    uint8_t are_crc;       /* NM: we have CRC-8 expected from the previous UP */
+    uint8_t crc_a, crc_b;  /* NM: CRC-8 over 187 bytes, respectively over the whole UP without CRC */
     uint8_t in_l1, tip, sarcina, grup;
 } Plp;
 
 static Plp plp[256];
 static uint8_t plp_vazut[256];      /* id-uri vazute in cadre BB */
 static uint8_t l1_ids[256];
-static int l1_n = -1;               /* -1 = inca nu am primit L1-current */
+static int l1_n = -1;               /* -1 = have not received L1-current yet */
 
 static int opt_pid = -1, opt_plp = -1, opt_nule = 0, opt_stat = 0, opt_brut = 0, opt_port = -1;
 static int opt_ts_in_pid = 0;        /* -A */
-static int opt_t2mi_interior = -1;   /* -T: PID-ul T2-MI din TS-ul interior al lui -A */
+static int opt_t2mi_interior = -1;   /* -T: T2-MI PID from the inner TS of -A */
 static int plp_date = -1, plp_comun = -1;
 
 static volatile sig_atomic_t opreste = 0;
@@ -179,15 +180,15 @@ static uint8_t iesire[BLOC_IESIRE];
 static size_t iesire_len;
 static int fd_out = 1;
 static int iesire_moarta = 0;
-static int tacut = 0;               /* cu -u: nimic pe descriptorii 1 si 2 */
+static int tacut = 0;               /* with -u: nothing on descriptors 1 and 2 */
 
-/* clientii HTTP (-u): locuri fixe, fiecare cu o coada inel de COADA_CLIENT octeti */
+/* HTTP clients (-u): fixed locations, each with a ring buffer of COADA_CLIENT bytes */
 typedef struct {
     int fd;
-    int stare;                      /* 0 liber, 1 citim cererea, 2 flux */
+    int stare;                      /* 0 free, 1 reading request, 2 stream */
     int64_t de_la;
     size_t cerere_len;
-    size_t cap, len;                /* coada: primul octet la 'cap', 'len' octeti */
+    size_t cap, len;                /* queue: first byte at 'head', 'len' bytes */
     char cerere[CERERE_MAX];
 } Client;
 
@@ -197,11 +198,11 @@ static uint8_t coada_client[MAX_CLIENTI][COADA_CLIENT];
 static uint64_t cl_aruncati, cl_total, oct_trimisi;
 static const char *opt_prefix = NULL;
 
-/* -P: copia pachetelor PSI de iesire */
+/* -P: copy of output PSI packets */
 static int psi_fd = -1;
 static size_t psi_scrise;
 
-/* pachet nul (PID 0x1FFF), completat la pornire */
+/* null packet (PID 0x1FFF), completed at startup */
 static uint8_t pachet_nul[TS_LEN];
 
 static int64_t acum_ms(void)
@@ -211,7 +212,7 @@ static int64_t acum_ms(void)
     return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
 
-/* mesaje pe stderr doar in afara modului releu */
+/* messages on stderr only outside relay mode */
 static void eroare(const char *fmt, ...)
 {
     char s[512];
@@ -268,7 +269,7 @@ static int clienti_flux(void)
     return k;
 }
 
-/* trimite din coada cat primeste soclul; -1 = clientul a cazut */
+/* send from queue as the socket receives; -1 = client crashed */
 static int client_goleste_coada(Client *c)
 {
     const uint8_t *q = coada_client[c - clienti];
@@ -294,7 +295,7 @@ static int client_goleste_coada(Client *c)
     return 0;
 }
 
-/* un bloc spre un client: direct daca nu asteapta nimic, restul in coada; coada plina = clientul e aruncat */
+/* a block to a client: direct if it is waiting for nothing, rest in queue; full queue = client is dropped */
 static void client_trimite(Client *c, const uint8_t *p, size_t n)
 {
     if (c->len > 0 && client_goleste_coada(c) < 0) {
@@ -366,7 +367,7 @@ static void goleste(void)
                 struct pollfd pf = { fd_out, POLLOUT, 0 };
                 poll(&pf, 1, 1000);
             } else {
-                iesire_moarta = 1; /* cititorul a plecat */
+                iesire_moarta = 1; /* reader has left */
                 opreste = 1;
                 break;
             }
@@ -396,7 +397,7 @@ static void emite_nule(unsigned k)
     }
 }
 
-/* ------------------------------------------------------------------ adaptarea de mod (BB -> TS) */
+/* ------------------------------------------------------------------ mode adaptation (BB -> TS) */
 
 static void plp_reset(Plp *P)
 {
@@ -417,8 +418,8 @@ static inline int plp_activ(int id)
     return id == plp_date || id == plp_comun;
 }
 
-/* Coada PLP-ului comun (EN 302 755 anexa D): cu -n, pachetele comune iau locul nulelor puse la loc in
- * PLP-ul de date; nu tinem mai mult de COADA_MAX, cele mai vechi ies direct. */
+/* Common PLP queue (EN 302 755 annex D): with -n, common packets take the place of nulls put back in the
+ * data PLP; we don't keep more than COADA_MAX, the oldest ones exit directly. */
 #define COADA_MAX 256u
 static uint8_t coada[COADA_MAX * TS_LEN];
 static unsigned coada_cap, coada_n;
@@ -428,7 +429,7 @@ static void schimba_alegerea(int date, int comun)
     if (date == comun)
         comun = -1;
     if (date != plp_date)
-        psi_trunchiaza();          /* alt PLP = alt flux TS: PSI-ul vechi nu mai e valabil */
+        psi_trunchiaza();          /* other PLP = other TS stream: old PSI is no longer valid */
     if (date != plp_date && date >= 0)
         plp_reset(&plp[date]);
     if (comun != plp_comun) {
@@ -464,7 +465,7 @@ static void coada_pune(const uint8_t *p187)
     coada_n++;
 }
 
-/* un UP intreg de P->unit octeti */
+/* a whole UP of P->unit bytes */
 static void up_complet(Plp *P, const uint8_t *u)
 {
     const uint8_t *sarcina;
@@ -476,7 +477,7 @@ static void up_complet(Plp *P, const uint8_t *u)
         if (P->npd)
             dnp = u[187];
     } else {
-        /* NM: [CRC-8 al UP-ului anterior][187 octeti][ISSY 0/2/3][DNP 0/1] */
+        /* NM: [CRC-8 of previous UP][187 bytes][ISSY 0/2/3][DNP 0/1] */
         sarcina = u + 1;
         if (P->are_crc && u[0] != P->crc_a && u[0] != P->crc_b)
             st.up_crc++;
@@ -488,7 +489,7 @@ static void up_complet(Plp *P, const uint8_t *u)
             dnp = u[P->unit - 1];
     }
     if (e_comun) {
-        /* nulele PLP-ului comun nu intra in iesire; locul lor il tin nulele PLP-ului de date */
+        /* nulls of the common PLP do not enter the output; their place is taken by the nulls of the data PLP */
         if ((sarcina[0] & 0x1F) == 0x1F && sarcina[1] == 0xFF)
             return;
         if (opt_nule) {
@@ -499,7 +500,7 @@ static void up_complet(Plp *P, const uint8_t *u)
         }
         return;
     }
-    /* DNP spune cate nule s-au sters inaintea acestui UP */
+    /* DNP indicates how many nulls were deleted before this UP */
     if (opt_nule && dnp) {
         while (dnp && coada_n) {
             emite_188(coada + (size_t)coada_cap * TS_LEN);
@@ -515,7 +516,7 @@ static void up_complet(Plp *P, const uint8_t *u)
 
 static void cadru_bb_plp(const uint8_t *pl, size_t n);
 
-/* Fara -l: cadrele BB se tin pana vine L1-current, ca sa nu pierdem inceputul fluxului */
+/* Without -l: BB frames are kept until L1-current arrives, so we do not lose the beginning of the stream */
 #define ASTEAPTA_CADRE  512u
 #define ASTEAPTA_OCTETI (512u * 6733u)
 static uint8_t asteapta_buf[ASTEAPTA_OCTETI];
@@ -549,7 +550,7 @@ static void cadru_bb(const uint8_t *pl, size_t n)
             asteapta_folosit += n;
             return;
         }
-        /* L1-current nu vine: luam PLP-ul primului cadru tinut */
+        /* L1-current does not arrive: take the PLP of the first kept frame */
         st.l1_lipsa++;
         schimba_alegerea(asteapta_n ? asteapta_buf[asteapta_poz[0] + 1] : pl[1], -1);
         asteapta_goleste();
@@ -623,7 +624,7 @@ static void cadru_bb_plp(const uint8_t *pl, size_t n)
     size_t len = dfl / 8;
 
     if (syncd == 0xFFFF) {
-        /* niciun UP nu incepe aici: totul continua UP-ul inceput */
+        /* no UP starts here: everything continues the started UP */
         if (P->part_len == 0)
             return;
         size_t lipsa = unit - P->part_len;
@@ -652,7 +653,7 @@ static void cadru_bb_plp(const uint8_t *pl, size_t n)
         }
         P->part_len = 0;
     } else if (cont > 0) {
-        P->are_crc = 0; /* inceputul acestui UP s-a pierdut */
+        P->are_crc = 0; /* start of this UP was lost */
     }
     d += cont;
     len -= cont;
@@ -667,7 +668,7 @@ static void cadru_bb_plp(const uint8_t *pl, size_t n)
     }
 }
 
-/* ------------------------------------------------------------------ L1-current (lista PLP) */
+/* ------------------------------------------------------------------ L1-current (PLP list) */
 
 static uint32_t biti(const uint8_t *p, size_t poz, unsigned n)
 {
@@ -679,7 +680,7 @@ static uint32_t biti(const uint8_t *p, size_t poz, unsigned n)
 
 static void l1_curent(const uint8_t *pl, size_t n)
 {
-    /* frame_idx 8, freq_source 2 + rfu 6, L1PRE 168 biti, L1CONF_LEN 16, L1CONF ... */
+    /* frame_idx 8, freq_source 2 + rfu 6, L1PRE 168 bits, L1CONF_LEN 16, L1CONF ... */
     if (n < 2 + 21 + 2) {
         st.l1_rele++;
         return;
@@ -714,7 +715,7 @@ static void l1_curent(const uint8_t *pl, size_t n)
         unsigned id = biti(c, poz, 8);
         Plp *P = &plp[id];
         if (P->in_l1)
-            continue; /* id repetat: il pastram pe primul */
+            continue; /* repeated id: keep the first one */
         P->in_l1 = 1;
         P->tip = (uint8_t)biti(c, poz + 8, 3);
         P->sarcina = (uint8_t)biti(c, poz + 11, 5);
@@ -773,8 +774,8 @@ static inline size_t t2_lungime(const uint8_t *h)
     return 6 + (biti_sarcina + 7) / 8 + 4;
 }
 
-/* pachet T2-MI intreg, cu CRC deja verificat */
-static int t2_flux = -1; /* t2mi_stream_id: il pastram pe primul vazut */
+/* whole T2-MI packet, with CRC already verified */
+static int t2_flux = -1; /* t2mi_stream_id: keep the first one seen */
 
 static void t2_pachet(const uint8_t *p, size_t total)
 {
@@ -807,13 +808,13 @@ static void t2_pachet(const uint8_t *p, size_t total)
     }
 }
 
-/* pachet stricat sau taiat; pierderea reala se vede din salt de packet_count la urmatorul pachet bun */
+/* corrupted or cut packet; real loss is seen from packet_count jump to the next good packet */
 static void t2_pierdut(void)
 {
     st.t2_rele++;
 }
 
-/* ------------------------------------------------------------------ intrare TS */
+/* ------------------------------------------------------------------ TS input */
 
 static uint8_t asm[T2MI_MAX];
 static size_t asm_len, asm_total;
@@ -823,7 +824,7 @@ static int cc_are = 0;
 static unsigned cc_ultim;
 static uint8_t ts_ultim[TS_LEN];
 
-/* adauga octeti la pachetul T2-MI in lucru; pachetele urmeaza unul dupa altul */
+/* add bytes to the T2-MI packet in progress; packets follow one after another */
 static void asm_date(const uint8_t *d, size_t n)
 {
     while (n > 0 && asm_sinc) {
@@ -837,7 +838,7 @@ static void asm_date(const uint8_t *d, size_t n)
             n -= k;
             if (asm_len < 6)
                 return;
-            /* in TS nu cerem tip cunoscut: decide CRC-ul, iar pointerul de la PUSI repara lungimile gresite */
+            /* in TS we do not ask for known type: CRC decides, and the pointer from PUSI fixes wrong lengths */
             asm_total = t2_lungime(asm);
         }
         size_t k = asm_total - asm_len;
@@ -857,6 +858,19 @@ static void asm_date(const uint8_t *d, size_t n)
     }
 }
 
+/* Keep the lifetime total for diagnostics. A clear payload ends the current
+ * run even before output sync. Outer TS and inner T2-MI have separate PIDs. */
+static void urmareste_payload(const uint8_t *p, uint64_t *serie)
+{
+    unsigned afc = (p[3] >> 4) & 3;
+    if (!(afc & 1) || (afc == 3 && p[4] > 182))
+        return;
+    if (p[3] & 0xC0)
+        ++*serie;
+    else
+        *serie = 0;
+}
+
 static void ts_pachet_t2mi(const uint8_t *p);
 
 static void ts_pachet(const uint8_t *p)
@@ -869,7 +883,7 @@ static void ts_pachet(const uint8_t *p)
     ts_pachet_t2mi(p);
 }
 
-/* un pachet TS care poarta T2-MI: al PID-ului -p sau, cu -A -T, al PID-ului -T din TS-ul interior */
+/* a TS packet carrying T2-MI: of the -p PID or, with -A -T, of the -T PID from the inner TS */
 static void ts_pachet_t2mi(const uint8_t *p)
 {
     if (p[1] & 0x80) {
@@ -885,6 +899,7 @@ static void ts_pachet_t2mi(const uint8_t *p)
     unsigned cc = p[3] & 0x0F;
     size_t off = 4;
     int disc = 0;
+    urmareste_payload(p, &st.criptate_t2);
     if ((p[3] & 0xC0) || afc == 0) {
         if (p[3] & 0xC0)
             st.ts_criptate++;
@@ -919,7 +934,7 @@ static void ts_pachet_t2mi(const uint8_t *p)
     if (cc_are && !disc) {
         int pierdere = 0;
         if (cc == cc_ultim) {
-            /* un duplicat identic e voie (ISO 13818-1); altfel e o pierdere */
+            /* an identical duplicate is allowed (ISO 13818-1); otherwise it is a loss */
             if (memcmp(p, ts_ultim, TS_LEN) == 0) {
                 st.ts_dublu++;
                 return;
@@ -963,7 +978,7 @@ static void ts_pachet_t2mi(const uint8_t *p)
         if (asm_sinc && asm_len > 0) {
             asm_date(d, ptr);
             if (asm_len != 0) {
-                /* pachetul inceput nu se termina unde arata pointerul */
+                /* the started packet does not end where the pointer shows */
                 st.ts_pointer_rau++;
                 t2_pierdut();
             }
@@ -977,15 +992,15 @@ static void ts_pachet_t2mi(const uint8_t *p)
         asm_date(d, n);
 }
 
-/* ------------------------------------------------------------------ -A: TS intreg in payload-ul unui PID */
+/* ------------------------------------------------------------------ -A: whole TS in a PID payload */
 
-/* payload-urile puse cap la cap; dupa fiecare apel raman cel mult 188 de octeti (un pachet inceput sau o cautare), plus
- * cel mult 184 noi */
+/* payloads put together; after each call at most 188 bytes remain (a started packet or a search), plus at most
+ * 184 new ones */
 #define AB_MAX (4u * TS_LEN)
 static uint8_t ab[AB_MAX];
 static size_t ab_len;
 static int ab_sinc = 0;
-/* continuitatea PID-ului exterior; cea a lui ts_pachet_t2mi (cc_are...) ramane a PID-ului T2-MI din TS-ul interior */
+/* continuity of the external PID; that of ts_pachet_t2mi (cc_are...) remains that of the T2-MI PID from the internal TS */
 static int ab_cc_are = 0;
 static unsigned ab_cc_ultim;
 static uint8_t ab_ts_ultim[TS_LEN];
@@ -998,7 +1013,7 @@ static void ab_pierdut(void)
     ab_sinc = 0;
 }
 
-/* un pachet al TS-ului interior: iesirea, sau cu -T decapsulatorul T2-MI (numai PID-ul lui) */
+/* a packet of the inner TS: the output, or with -T the T2-MI decapsulator (only its PID) */
 static void ab_interior(const uint8_t *p)
 {
     if (opt_t2mi_interior < 0) {
@@ -1011,7 +1026,7 @@ static void ab_interior(const uint8_t *p)
 
 static void ab_date(const uint8_t *d, size_t n)
 {
-    if (ab_len + n > AB_MAX) {     /* nu se poate (vezi AB_MAX); daca totusi, o luam de la capat */
+    if (ab_len + n > AB_MAX) {     /* not possible (see AB_MAX); if it happens, start over */
         ab_pierdut();
         if (n > AB_MAX)
             return;
@@ -1031,7 +1046,7 @@ static void ab_date(const uint8_t *d, size_t n)
             ab_sinc = 0;
             st.ab_resinc++;
         }
-        /* cautare: 0x47 urmat de 0x47 dupa 188 de octeti */
+        /* search: 0x47 followed by 0x47 after 188 bytes */
         const uint8_t *q = memchr(ab + i, 0x47, ab_len - i);
         if (!q) {
             i = ab_len;
@@ -1039,7 +1054,7 @@ static void ab_date(const uint8_t *d, size_t n)
         }
         i = (size_t)(q - ab);
         if (ab_len - i < TS_LEN + 1)
-            break;                 /* asteptam inca un payload */
+            break;                 /* waiting for another payload */
         if (ab[i + TS_LEN] == 0x47) {
             ab_sinc = 1;
             continue;
@@ -1069,6 +1084,7 @@ static void ts_pachet_in_pid(const uint8_t *p)
     unsigned cc = p[3] & 0x0F;
     size_t off = 4;
     int disc = 0;
+    urmareste_payload(p, &st.criptate_ab);
     if (p[3] & 0xC0) {
         st.ts_criptate++;
         ab_cc_are = 0;
@@ -1136,7 +1152,7 @@ static void proceseaza_ts(int la_sfarsit)
             ts_sinc = 0;
             st.ts_resinc++;
         }
-        /* cautam 0x47 repetat la 188 octeti */
+        /* searching for 0x47 repeated every 188 bytes */
         if (b[i] != 0x47) {
             const uint8_t *q = memchr(b + i + 1, 0x47, len - i - 1);
             i = q ? (size_t)(q - b) : len;
@@ -1166,7 +1182,7 @@ static void proceseaza_ts(int la_sfarsit)
     }
 }
 
-/* ------------------------------------------------------------------ intrare T2-MI lipit (fara TS) */
+/* ------------------------------------------------------------------ T2-MI input glued (without TS) */
 
 static int brut_sinc = 0;
 
@@ -1176,9 +1192,9 @@ static void proceseaza_brut(int la_sfarsit)
     size_t len = intrare_len, i = 0;
     while (len - i >= 6) {
         const uint8_t *p = b + i;
-        /* cand cautam: tip cunoscut, bitii rfu din antet 0, lungime nenula, apoi CRC-32.
-         * Cand suntem sincronizati decide doar CRC-ul, ca un pachet de tip rezervat sa nu lase
-         * o gaura in packet_count. */
+        /* when searching: known type, rfu bits in header 0, non-zero length, then CRC-32.
+         * When synchronized only the CRC decides, so a reserved type packet does not leave
+         * a hole in packet_count. */
         if (!brut_sinc && (!tip_cunoscut(p[0]) || (p[2] & 0x0F) || (p[3] & 0xF8) || (p[4] | p[5]) == 0)) {
             if (brut_sinc) {
                 brut_sinc = 0;
@@ -1216,9 +1232,9 @@ static void proceseaza_brut(int la_sfarsit)
         intrare_len = 0;
 }
 
-/* ------------------------------------------------------------------ resetare intre sesiuni */
+/* ------------------------------------------------------------------ reset between sessions */
 
-/* starea decapsulatorului ca la pornire; contoarele raman */
+/* decapsulator state as at startup; counters remain */
 static void decap_reset(void)
 {
     intrare_len = 0;
@@ -1253,7 +1269,7 @@ static void proceseaza(int la_sfarsit)
         proceseaza_ts(la_sfarsit);
 }
 
-/* ------------------------------------------------------------------ intrare HTTP (-h) */
+/* ------------------------------------------------------------------ HTTP input (-h) */
 
 enum { H_ASTEAPTA_CLIENT, H_CONECTARE, H_ASTEPT_DATE, H_DATE, H_PAUZA, H_LIMITA };
 static const char *const h_nume[] = { "asteapta_client", "conectare", "astept_date", "date", "pauza", "limita" };
@@ -1269,17 +1285,17 @@ static char h_cale[1024];
 static int h_antet_gata;
 static int h_pauza_idx;
 static int64_t h_de_la, h_prima_data, h_ultima_data, h_pauza_pana;
-static int64_t h_ultim_client = -1;         /* ultimul moment cu un client in flux (-u) */
+static int64_t h_ultim_client = -1;         /* last moment with a client in stream (-u) */
 static uint64_t oct_intrare, h_sesiuni, h_conectari, h_ocupat;
-static uint64_t h_iesite_la_inceput;        /* st.iesite la inceputul datelor: sesiunea a dat pachete TS? */
-static int64_t h_fereastra[64];             /* momentele conexiunilor din ultimele 120 s, in ordine */
-static uint8_t h_fereastra_ses[64];         /* 1 = conexiunea a fost sesiune (antet 200 fara 400 in corp) */
+static uint64_t h_iesite_la_inceput;        /* st.iesite at the start of data: did the session output TS packets? */
+static int64_t h_fereastra[64];             /* connection moments from the last 120 s, in order */
+static uint8_t h_fereastra_ses[64];         /* 1 = connection was a session (header 200 without 400 in body) */
 static int h_fereastra_n;
 
-/* Pauza dupa o conexiune terminata, cu indice crescut la fiecare esec si pus la 0 doar dupa date bune.
- * Dupa o sesiune (8001 a pornit serviciul: memorie in driver) pauzele sunt mai lungi decat dupa o conexiune
- * fara sesiune (400, tuner ocupat, inchidere inainte de antet), ca zap-ul cu un 400 scurt sa nu astepte.
- * Pe un transponder fara semnal (200 si inchidere dupa ~3 s): sesiuni la 0, 8, 21, 44 s, apoi una la 60 s. */
+/* Pause after a finished connection, with index increased at each failure and set to 0 only after good
+ * data. After a session (8001 started the service: memory in driver) pauses are longer than after a connection
+ * without a session (400, tuner busy, close before header), so that zap with a short 400 does not wait.
+ * On a transponder without signal (200 and close after ~3 s): sessions at 0, 8, 21, 44 s, then one at 60 s. */
 #define PAUZE_N 6
 static const int64_t pauze_sesiune[PAUZE_N] = { 5000, 10000, 20000, 40000, 60000, 60000 };
 static const int64_t pauze_fara[PAUZE_N] = { 2000, 4000, 8000, 16000, 32000, 60000 };
@@ -1338,13 +1354,13 @@ static int url_citeste(const char *u)
     return 0;
 }
 
-/* Numele randurilor acestui binar in fisierul -c: "t2mi_decap.<fnv1a32 al adresei -h, 8 cifre hex>". Fereastra -R si
- * pauza de la pornire se socotesc numai pe randurile ACELUIASI purtator: un binar repornit pe acelasi canal nu ocoleste
- * limita, dar sesiunile altor fluxuri (invatarea dupa o cautare DVB-T2 prin satelit, cate o sesiune pe flux) nu mai
- * opresc zap-ul de dupa ea. Masurat pe SF8008 (OC2): 4 fluxuri Abertis invatate in 50 s, apoi zap-ul a asteptat in
- * H_LIMITA pana la 120 s dupa prima sesiune (45-54 s cu ecranul negru). Toate randurile raman in fisier: contorul de
- * memorie vmalloc din comun/sesiuni8001.py le numara pe toate, oricum s-ar numi. Releul (t2/motor/releu_t2.py
- * nume_contor) face acelasi nume cand scrie el randul unui binar omorat. */
+/* Names of this binary's rows in the -c file: "t2mi_decap.<fnv1a32 of -h address, 8 hex digits>". The -R window and
+ * startup pause are counted only on rows of the SAME carrier: a binary restarted on the same channel does not bypass the
+ * limit, but sessions of other streams (learning after a DVB-T2 satellite search, one session per stream) no longer stop
+ * the zap after it. Measured on SF8008 (OC2): 4 Abertis streams learned in 50 s, then the zap waited in H_LIMITA up
+ * to 120 s after the first session (45-54 s with black screen). All rows remain in the file: the vmalloc memory counter
+ * from common/sesiuni8001.py counts them all, regardless of their name. The relay (t2/motor/releu_t2.py
+ * nume_contor) makes the same name when it writes the row of a killed binary. */
 static char nume_contor[24] = "t2mi_decap";
 
 static void nume_contor_din_url(const char *url)
@@ -1357,7 +1373,7 @@ static void nume_contor_din_url(const char *url)
     snprintf(nume_contor, sizeof(nume_contor), "t2mi_decap.%08x", (unsigned)h);
 }
 
-/* un rand in fisierul -c, in formatul din comun/sesiuni8001.py */
+/* a row in the -c file, in the format from comun/sesiuni8001.py */
 static void noteaza_sesiune(void)
 {
     if (!opt_c)
@@ -1405,7 +1421,7 @@ static void fereastra_curata(int64_t t)
     h_fereastra_n = k;
 }
 
-/* un moment nou la coada ferestrei; plina = cel mai vechi pleaca */
+/* a new moment in the window queue; full = oldest leaves */
 static void fereastra_pune(int64_t t, int sesiune)
 {
     if (h_fereastra_n == FEREASTRA_LOC) {
@@ -1426,7 +1442,7 @@ static int fereastra_sesiuni(void)
     return k;
 }
 
-/* o sesiune pe sursa: raspuns 200 fara alt raspuns HTTP in corp. Conexiunea curenta e ultima din fereastra. */
+/* one session per source: 200 response without other HTTP response in body. Current connection is the last in the window. */
 static void h_sesiune_noua(int64_t t)
 {
     h_sesiuni++;
@@ -1437,7 +1453,7 @@ static void h_sesiune_noua(int64_t t)
     psi_trunchiaza();
 }
 
-/* /proc/uptime in milisecunde, fara virgula mobila; -1 daca nu se poate citi */
+/* /proc/uptime in milliseconds, no floating point; -1 if unreadable */
 static int64_t uptime_ms(void)
 {
     int fu = open("/proc/uptime", O_RDONLY);
@@ -1462,10 +1478,10 @@ static int64_t uptime_ms(void)
     return s * 1000 + frac;
 }
 
-/* La pornire cu -c: randurile "<uptime> <epoch> <nume_contor>" din ultimele 120 s (dupa uptime, care nu sare cand se
- * potriveste ceasul) intra in fereastra, iar pauza continua de unde a lasat-o binarul de dinainte pe acelasi purtator.
- * Se citeste doar coada fisierului, intr-un buffer fix. Randurile altor procese (releul DAB scrie "releu") si ale
- * binarelor altor purtatori ("t2mi_decap.<alt hash>", vechiul "t2mi_decap" fara hash) nu se iau. */
+/* At startup with -c: rows "<uptime> <epoch> <nume_contor>" from the last 120 s (after uptime, which does not jump when the
+ * clock matches) enter the window, and the pause continues from where the previous binary left off on the same carrier. Only
+ * the end of the file is read, into a fixed buffer. Rows of other processes (DAB relay writes "relay") and of other
+ * carriers' binaries ("t2mi_decap.<other hash>", the old "t2mi_decap" without hash) are not taken. */
 static char contor_buf[8193];
 
 static void h_citeste_contor(int64_t t)
@@ -1492,7 +1508,7 @@ static void h_citeste_contor(int64_t t)
         return;
     contor_buf[r] = 0;
     char *p = contor_buf;
-    if (de_la > 0) {                    /* primul rand poate fi taiat */
+    if (de_la > 0) {                    /* first row may be truncated */
         p = strchr(p, '\n');
         if (!p)
             return;
@@ -1504,7 +1520,7 @@ static void h_citeste_contor(int64_t t)
     while (*p) {
         char *sf = strchr(p, '\n');
         if (!sf)
-            break;                      /* rand neterminat: se scrie chiar acum */
+            break;                      /* unfinished row: being written right now */
         *sf = 0;
         int64_t up_rand = 0;
         int cifre = 0;
@@ -1516,9 +1532,9 @@ static void h_citeste_contor(int64_t t)
             while (*q >= '0' && *q <= '9')
                 q++;
             if (*q == ' ' && strcmp(q + 1, nume) == 0) {
-                /* uptime-ul din rand e trunchiat la secunda: momentul real e cel mult 999 ms mai tarziu */
+                /* uptime in row is truncated to the second: real moment is at most 999 ms later */
                 int64_t moment_up = up_rand * 1000 + 999;
-                if (moment_up <= up + 2000) {           /* altfel e din alta pornire a masinii */
+                if (moment_up <= up + 2000) {           /* otherwise it is from another machine boot */
                     int64_t varsta = up - moment_up;
                     if (varsta < 0)
                         varsta = 0;
@@ -1538,7 +1554,7 @@ static void h_citeste_contor(int64_t t)
     }
 }
 
-/* pauza de dupa o conexiune terminata; indicele urca pana la plafon */
+/* delay after a finished connection; index rises to the ceiling */
 static void h_pauza_dupa(int64_t t, int sesiune, int bune)
 {
     if (bune)
@@ -1555,8 +1571,8 @@ static void h_inchide_fd(void)
     h_fd = -1;
 }
 
-/* sfarsitul unei conectari (EOF, eroare, tuner ocupat, termen): golire, resetare, pauza crescatoare */
-/* inchiderea conexiunii curente: golire, resetare; -> 1 daca a fost sesiune, *bune = au iesit pachete TS */
+/* end of a connection (EOF, error, tuner busy, timeout): flush, reset, increasing delay */
+/* closing current connection: flush, reset; -> 1 if it was a session, *good = TS packets exited */
 static int h_incheie(int64_t t, int ocupat, int *bune)
 {
     int sesiune = 0;
@@ -1568,7 +1584,7 @@ static int h_incheie(int64_t t, int ocupat, int *bune)
         *bune = st.iesite > h_iesite_la_inceput;
         decap_reset();
     } else if (h_stare == H_ASTEPT_DATE && h_antet_gata && !ocupat) {
-        h_sesiune_noua(t);          /* 200 fara 400 in corp, chiar daca nu au venit date */
+        h_sesiune_noua(t);          /* 200 without 400 in body, even if no data arrived */
         sesiune = 1;
     }
     h_inchide_fd();
@@ -1576,7 +1592,7 @@ static int h_incheie(int64_t t, int ocupat, int *bune)
     return sesiune;
 }
 
-/* sfarsitul unei conectari (EOF, eroare, tuner ocupat, termen): pauza crescatoare, pusa la minim doar dupa date bune */
+/* end of a connection (EOF, error, tuner busy, timeout): increasing delay, set to minimum only after good data */
 static void h_termina(int64_t t, const char *motiv, const char *detaliu, int ocupat)
 {
     int bune;
@@ -1588,8 +1604,8 @@ static void h_termina(int64_t t, const char *motiv, const char *detaliu, int ocu
     h_stare = H_PAUZA;
 }
 
-/* fara clienti de -I secunde: conexiunea se inchide curat. Dupa date bune clientul care revine se conecteaza
- * imediat (zap inapoi); fara date bune pauza merge mai departe, ca plecarile si revenirile sa nu o ocoleasca. */
+/* no clients for -I seconds: connection closes cleanly. After good data, the returning client connects
+ * immediately (zap back); without good data, the delay continues so that departures and returns do not bypass it. */
 static void h_inchide_liniste(int64_t t)
 {
     int bune;
@@ -1626,7 +1642,7 @@ static void h_conecteaza(int64_t t)
         h_stare = H_LIMITA;
         return;
     }
-    fereastra_pune(t, 0);           /* orice conexiune intra in limita, si cele care nu ajung sesiune */
+    fereastra_pune(t, 0);           /* every connection enters the limit, even those that do not become a session */
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) {
         h_termina(t, "socket: ", strerror(errno), 0);
@@ -1680,7 +1696,7 @@ static void h_date_incep(int64_t t)
     proceseaza(0);
 }
 
-/* primii octeti din corp: alt raspuns HTTP fara " 200" = tuner ocupat. -> 1 date, 0 nehotarat, -1 terminat */
+/* first bytes of body: other HTTP response without " 200" = tuner busy. -> 1 data, 0 undecided, -1 finished */
 static int h_decide(int64_t t, int eof)
 {
     size_t n = intrare_len;
@@ -1764,8 +1780,8 @@ static void h_citeste(int64_t t)
             size_t m = linie < sizeof(d) - 1 ? linie : sizeof(d) - 1;
             memcpy(d, intrare, m);
             d[m] = 0;
-            /* SCB0212A: serverul local de flux da 503 ca raspuns (nu 400 dupa 200) cand serviciul nu porneste: tuner
-             * ocupat, ca 400 venit in corp (h_decide); 400 din antet ramane „raspuns HTTP” (cerere straina) */
+            /* SCB0212A: local stream server gives 503 as response (not 400 after 200) when service does not start: tuner
+             * busy, like 400 received in body (h_decide); 400 from header remains "HTTP response" (foreign request) */
             int ocupat = linie >= 12 && memcmp(intrare, "HTTP/1.", 7) == 0 &&
                 contine(intrare, linie < 16 ? linie : 16, " 503");
             h_termina(t, ocupat ? "tuner ocupat: " : "raspuns HTTP: ", d, ocupat);
@@ -1780,7 +1796,7 @@ static void h_citeste(int64_t t)
     h_decide(t, 0);
 }
 
-/* pornirile, pauzele si termenele sursei HTTP; chemat la fiecare trecere prin bucla */
+/* startups, delays, and timeouts of the HTTP source; called on every loop pass */
 static void h_tic(int64_t t)
 {
     int vrea = 1;
@@ -1850,7 +1866,7 @@ static size_t formateaza_stat(char *s, size_t cap, int64_t de_la_ms)
                  "\"t2mi_bune\":%llu,\"t2mi_rele\":%llu,\"t2mi_lipsa\":%llu,\"resinc_t2mi\":%llu,"
                  "\"bb\":%llu,\"bb_crc\":%llu,\"bb_rele\":%llu,\"bb_ne_ts\":%llu,\"up_crc\":%llu,\"up_sinc\":%llu,"
                  "\"l1\":%llu,\"l1_rele\":%llu,\"l1_lipsa\":%llu,\"alt_flux\":%llu,\"criptate\":%llu,"
-                 "\"mod\":\"%s\",\"plp_date\":%d,\"plp_comun\":%d,\"comun_iesite\":%llu,"
+                 "\"criptate_curent\":%llu,\"mod\":\"%s\",\"plp_date\":%d,\"plp_comun\":%d,\"comun_iesite\":%llu,"
                  "\"iesite\":%llu,\"nule\":%llu,\"aruncate\":%llu,\"ts_in_pid\":%s,\"resinc_interior\":%llu,"
                  "\"client\":%s,",
                  (long long)(acum_ms() - de_la_ms), (unsigned long long)st.ts_in, (unsigned long long)st.ts_pid,
@@ -1861,7 +1877,9 @@ static size_t formateaza_stat(char *s, size_t cap, int64_t de_la_ms)
                  (unsigned long long)st.bb_crc, (unsigned long long)st.bb_rele, (unsigned long long)st.bb_ne_ts,
                  (unsigned long long)st.up_crc, (unsigned long long)st.up_sinc, (unsigned long long)st.l1,
                  (unsigned long long)st.l1_rele, (unsigned long long)st.l1_lipsa, (unsigned long long)st.t2_alt_flux,
-                 (unsigned long long)st.ts_criptate, mod, plp_date, plp_comun, (unsigned long long)st.comun,
+                 (unsigned long long)st.ts_criptate,
+                 (unsigned long long)(st.criptate_ab > st.criptate_t2 ? st.criptate_ab : st.criptate_t2),
+                 mod, plp_date, plp_comun, (unsigned long long)st.comun,
                  (unsigned long long)st.iesite,
                  (unsigned long long)st.nule, (unsigned long long)st.aruncate,
                  opt_ts_in_pid ? "true" : "false", (unsigned long long)st.ab_resinc,
@@ -1871,7 +1889,7 @@ static size_t formateaza_stat(char *s, size_t cap, int64_t de_la_ms)
     k += (size_t)r;
     int64_t acum = acum_ms();
     fereastra_curata(acum);
-    /* cat mai asteapta sursa pana la urmatoarea conexiune (pauza sau limita), ca releul si pluginul sa stie */
+    /* how long the source waits until the next connection (delay or limit), so the relay and plugin know */
     int64_t ramas = 0;
     if (opt_url && (h_stare == H_PAUZA || h_stare == H_LIMITA || h_stare == H_ASTEAPTA_CLIENT)) {
         if (h_pauza_pana > acum)
@@ -1896,7 +1914,7 @@ static size_t formateaza_stat(char *s, size_t cap, int64_t de_la_ms)
     if (r < 0 || (size_t)r >= cap - k)
         return 0;
     k += (size_t)r;
-    /* loc pastrat pentru inchiderea obiectului, ca JSON-ul sa ramana valid oricat de lungi sunt listele */
+    /* space reserved for object closure, so JSON remains valid regardless of list length */
     size_t cap_liste = cap - 32;
     for (int i = 0; i < (l1_n < 0 ? 0 : l1_n) && k + 64 < cap_liste; i++) {
         const Plp *P = &plp[l1_ids[i]];
@@ -2017,7 +2035,7 @@ static void http_accepta(int64_t t)
     }
 }
 
-/* PREFIX exact, sau urmat de '?', '.', '/' (dar nu /servicii: acela e al releului) */
+/* exact PREFIX, or followed by '?', '.', '/' (but not /servicii: that belongs to the relay) */
 static int cale_buna(const char *cale, size_t n)
 {
     if (!opt_prefix)
@@ -2074,7 +2092,7 @@ static void client_citeste(Client *c)
         c->len = 0;
         cl_total++;
     } else if (c->stare == 2) {
-        /* clientul nu trimite nimic; citim doar ca sa aflam cand pleaca */
+        /* client sends nothing; we read only to find out when it leaves */
         char gunoi[512];
         ssize_t r = recv(c->fd, gunoi, sizeof(gunoi), 0);
         if (r == 0 || (r < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR))
@@ -2146,7 +2164,7 @@ int main(int argc, char **argv)
     for (int i = 0; i < MAX_CLIENTI; i++)
         clienti[i].fd = -1;
 
-    /* -u se afla inainte de orice mesaj: in modul releu nu se scrie nimic pe stderr */
+    /* -u is located before any message: in relay mode nothing is written to stderr */
     for (int i = 1; i < argc; i++)
         if (strncmp(argv[i], "-u", 2) == 0)
             tacut = 1;
@@ -2223,7 +2241,7 @@ int main(int argc, char **argv)
     }
     if (tacut)
         opt_stat = 0;
-    plp_date = opt_plp; /* cu -l lucram de la primul cadru; fara -l asteptam L1-current */
+    plp_date = opt_plp; /* with -l we work from the first frame; without -l we wait for L1-current */
 
     signal(SIGPIPE, SIG_IGN);
     struct sigaction sa;
@@ -2232,7 +2250,7 @@ int main(int argc, char **argv)
     sigaction(SIGINT, &sa, NULL);
     sigaction(SIGTERM, &sa, NULL);
 
-    /* pornit de un releu: moare odata cu el */
+    /* started by a relay: dies with it */
     int paza_parinte = opt_port >= 0 || opt_url != NULL;
     pid_t parinte = getppid();
     if (paza_parinte) {
@@ -2277,7 +2295,7 @@ int main(int argc, char **argv)
     int sfarsit = 0;
     if (opt_url)
         h_citeste_contor(start);
-    scrie_json(start); /* fisierul -j exista = portul asculta */
+    scrie_json(start); /* -j file exists = port is listening */
 
     while (!opreste && !sfarsit) {
         struct pollfd pf[2 + MAX_CLIENTI];
@@ -2371,10 +2389,10 @@ int main(int argc, char **argv)
         }
     }
     goleste();
-    /* oprit (SIGTERM) dupa antetul 200, inainte de date: sesiunea a costat in driver, deci are rand in -c */
+    /* stopped (SIGTERM) after 200 header, before data: session cost in driver, so it has a row in -c */
     if (opt_url && h_stare == H_ASTEPT_DATE && h_antet_gata)
         h_sesiune_noua(acum_ms());
-    /* la sfarsitul intrarii, ce mai asteapta spre clienti pleaca (cel mult 5 s) */
+    /* at the end of input, what is still waiting for clients leaves (at most 5 s) */
     int64_t pana_la = acum_ms() + 5000;
     while (!opreste && fd_asculta >= 0 && acum_ms() < pana_la) {
         struct pollfd pf[MAX_CLIENTI];

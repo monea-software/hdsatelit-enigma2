@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .Screen import Screen
 from Components.Button import Button
 from Components.ActionMap import HelpableActionMap, ActionMap
@@ -33,15 +33,15 @@ InitMovieListConfig()
 
 
 def _marime(octeti):
-	"""Marimea unui fisier pe intelesul oricui, fara zecimale: „1234 MB” sub 10 GB, „12 GB” peste."""
+	"""File size in plain language, without decimals: "1234 MB" under 10 GB, "12 GB" above."""
 	if octeti >= 10 * 1000 ** 3:
 		return _("%s GB") % int(round(octeti / 1000.0 ** 3))
 	return _("%s MB") % max(1, int(round(octeti / 1000.0 ** 2)))
 
 
 def caleDisc(cale):
-	"""Calea unui serviciu (textul UTF-8 dat de enigma2) ca nume de fisier pentru Python: enigma2 ruleaza cu locale-ul C,
-	deci un nume cu diacritice trebuie trecut prin octetii lui (os.fsdecode), altfel os.stat da UnicodeEncodeError."""
+	"""Path of a service (UTF-8 text given by enigma2) as a filename for Python: enigma2 runs with the C locale, so a name
+	with diacritics must be passed through its bytes (os.fsdecode), otherwise os.stat gives UnicodeEncodeError."""
 	try:
 		return os.fsdecode(cale.encode("utf-8", "surrogateescape"))
 	except (UnicodeError, AttributeError):
@@ -49,8 +49,8 @@ def caleDisc(cale):
 
 
 def citesteDetalii(cale):
-	"""Marimea fisierului si ultima pozitie din <film>.cuts (tipul 3), citite de pe disc; ruleaza pe firul detaliilor
-	(un disc care doarme poate tine o secunda). {"marime": octeti sau None, "loc": pts sau None}."""
+	"""File size and last position from <film>.cuts (type 3), read from disk; runs on the details thread
+	(a sleeping disk can take a second). {"size": bytes or None, "pos": pts or None}."""
 	rez = {"marime": None, "loc": None}
 	cale = caleDisc(cale)
 	try:
@@ -70,8 +70,8 @@ def citesteDetalii(cale):
 
 
 class _DetaliiFilm(object):
-	"""Detaliile filmului ales, citite pe un fir separat (numai ultima cerere conteaza) si predate firului enigma2
-	printr-un eTimer care se uita la 50 ms cat timp e ceva de predat."""
+	"""Details of the selected movie, read on a separate thread (only the last request matters) and passed to the enigma2 thread
+	through a eTimer that watches for 50 ms while there is something to pass."""
 
 	def __init__(self, gata):
 		self.gata = gata
@@ -128,7 +128,7 @@ class _DetaliiFilm(object):
 
 
 def stergeFilmul(session, csel, service, dupa):
-	"""Stergerea unui film sau a unei inregistrari din lista, cu intrebare (tasta rosie si meniul listei)."""
+	"""Deleting a movie or a recording from the list, with a prompt (red button and list menu)."""
 	serviceHandler = eServiceCenter.getInstance()
 	offline = serviceHandler.offlineOperations(service)
 	info = serviceHandler.info(service)
@@ -170,10 +170,10 @@ def getPreferredTagEditor():
 setPreferredTagEditor(None)
 
 
-# OE-Alliance (OEA10): mutarea si copierea unei inregistrari cu toate fisierele ei (partile .001..., .eit, .ap, .cuts, .meta, .sc),
-# numele cerute de MovieManager si de interfata web straina. Lucrarea ruleaza in fundal (Tools.CopyFiles: Task, mv/cp), nu pe firul interfetei.
+# OE-Alliance (OEA10): moving and copying a recording with all its files (.001... parts, .eit, .ap, .cuts, .meta, .sc), names required
+# by MovieManager and the foreign web interface. The task runs in the background (Tools.CopyFiles: Task, mv/cp), not on the interface thread.
 def createMoveList(serviceref, dest):
-	"""[(sursa, destinatie)] pentru inregistrarea data si fisierele ei; un dosar (mustDescent) se muta intreg."""
+	"""[(source, destination)] for the given recording and its files; a folder (mustDescent) is moved entirely."""
 	src = os.path.normpath(serviceref.getPath())
 	dosar, nume = os.path.split(src)
 	dest = os.path.normpath(dest)
@@ -199,7 +199,7 @@ def createMoveList(serviceref, dest):
 def _transferaInregistrarea(serviceref, dest, name, muta):
 	from Tools.CopyFiles import copyFiles, moveFiles
 	lista = createMoveList(serviceref, dest)
-	lista.reverse()  # fisierele mici intai, filmul la urma
+	lista.reverse()  # small files first, movie last
 	if name is None:
 		name = os.path.split(lista[-1][0])[1]
 	return (moveFiles if muta else copyFiles)(lista, name)
@@ -246,7 +246,7 @@ class MovieContextMenu(Screen):
 			menu.append((_("hide extended description"), boundFunction(self.showDescription, MovieList.HIDE_DESCRIPTION)))
 		else:
 			menu.append((_("show extended description"), boundFunction(self.showDescription, MovieList.SHOW_DESCRIPTION)))
-		# ce fac tastele colorate ale listei, si aici, ca sa se ajunga la ele cu sagetile si OK
+		# what the colored buttons of the list do, here too, so they can be reached with arrows and OK
 		menu.append((_("Alt dosar"), boundFunction(self.dinLista, csel.doPathSelect)))
 		if csel.tags:
 			menu.append((_("Etichete"), boundFunction(self.dinLista, csel.showTagsSelect)))
@@ -286,9 +286,9 @@ class MovieContextMenu(Screen):
 		plugin(session=self.session, service=self.service)
 
 	def dinLista(self, functie):
-		# functia deschide alt ecran (Alt dosar, Muta, Etichete): o cheama lista dupa inchiderea meniului (dupaMeniu);
-		# chemata de aici dupa close(), sesiunea nu mai avea ecran in executie si interfata se oprea cu RuntimeError
-		# "modal open are allowed only from a screen which is modal" (AS429, MOV0412A)
+		# the function opens another screen (Other folder, Move, Tags): the list calls it after closing the menu (dupaMeniu);
+		# called from here after close(), the session no longer had a screen in execution and the interface stopped with
+		# RuntimeError "modal open are allowed only from a screen which is modal" (AS429, MOV0412A)
 		self.close(functie)
 
 	def delete(self):
@@ -311,11 +311,11 @@ class SelectionEventInfo:
 		self["Service"].newService(serviceref)
 
 class MovieSelection(Screen, HelpableScreen, SelectionEventInfo):
-	"""Lista filmelor si a inregistrarilor dintr-un dosar. selectedmovie: filmul pe care sta cursorul (fara el, ultimul
-	film ales din lista); urmatorul: cursorul trece pe filmul de dupa el (dupa un film pe care receptorul nu l-a putut
-	reda, ca un OK sa nu il porneasca din nou). La dreapta: numele (la filmele fara descriere), marimea si formatul,
-	locul unde s-a ramas (din <film>.cuts) si dosarul, citite pe un fir separat. Tastele colorate: stergere, ordinea,
-	alt dosar si sortarea, cu profilul de culori anterior disponibil separat; toate sunt si in meniul listei."""
+	"""List of movies and recordings in a folder. selectedmovie: the movie the cursor is on (without it, the last movie
+	chosen from the list); next: the cursor moves to the movie after it (after a movie the receiver could not play, so an
+	OK doesn't start it again). To the right: the name (for movies without description), size and format, the position
+	where it left off (from <film>.cuts) and the folder, read on a separate thread. Colored buttons: delete, order, other
+	folder and sorting, with the previous color profile available separately; all are also in the list menu."""
 
 	def __init__(self, session, selectedmovie = None, urmatorul = False):
 		Screen.__init__(self, session)
@@ -346,7 +346,7 @@ class MovieSelection(Screen, HelpableScreen, SelectionEventInfo):
 		# create optional description border and hide immediately
 		self["DescriptionBorder"] = Pixmap()
 		self["DescriptionBorder"].hide()
-		# temele straine (numele standard): litera aleasa la saltul rapid si starea sortarii; la noi raman ascunse
+		# foreign themes (standard names): the letter chosen for quick jump and the sort state; for us they remain hidden
 		from Components.HdsNumeStandard import adauga
 		from Components.Pixmap import MultiPixmap
 		adauga(self, "chosenletter", Label, ascuns=True)
@@ -451,7 +451,7 @@ class MovieSelection(Screen, HelpableScreen, SelectionEventInfo):
 	def movieSelected(self):
 		current = self.getCurrent()
 		if current is not None and HdsDecodare.deDecodat(caleDisc(current.getPath())):
-			# o inregistrare "Decodează mai târziu" inca nedecodata: un mesaj simplu, nu ecran negru (Components/HdsDecodare.py)
+			# a "Decode later" recording not yet decoded: a simple message, not a black screen (Components/HdsDecodare.py)
 			self.session.open(MessageBox, _(HdsDecodare.TXT_PORNIRE), MessageBox.TYPE_INFO)
 			return
 		if current is not None:
@@ -465,7 +465,7 @@ class MovieSelection(Screen, HelpableScreen, SelectionEventInfo):
 		self.cereDetalii()
 
 	def cereDetalii(self):
-		"""Numele si detaliile randului ales; ce vine de pe disc (marimea, locul) vine pe firul detaliilor."""
+		"""Name and details of the selected row; what comes from the disk (size, position) comes on the details thread."""
 		ref = self.getCurrent()
 		self["hdsNume"].setText("")
 		self["hdsDetalii"].setText("")
@@ -562,7 +562,7 @@ class MovieSelection(Screen, HelpableScreen, SelectionEventInfo):
 			self.session.openWithCallback(self.dupaMeniu, MovieContextMenu, self, current)
 
 	def dupaMeniu(self, rezultat=None, *rest):
-		# meniul se inchide cu False/None/True (renuntare, sortare, stergere) sau cu functia aleasa din dinLista
+		# the menu closes with False/None/True (cancel, sort, delete) or with the function chosen from dinLista
 		if callable(rezultat):
 			rezultat()
 
@@ -606,7 +606,7 @@ class MovieSelection(Screen, HelpableScreen, SelectionEventInfo):
 				self.tag_second = tmp
 			else:
 				self.tag_second = "<"+_("Tag 2")+">"
-		# Aceeasi harta de culori este folosita de ecran, editor, web si ajutor.
+		# The same color map is used by the screen, editor, web and help.
 		if config.movielist.moviesort.value == MovieList.SORT_ALPHANUMERIC:
 			ordine = _("După dată")
 		else:
@@ -634,10 +634,10 @@ class MovieSelection(Screen, HelpableScreen, SelectionEventInfo):
 		if sel is None:
 			sel = self.getCurrent()
 		self["list"].reload(self.current_ref, self.selected_tags)
-		# filmele de pe stick sau disc si inregistrarile stau in aceeasi lista; dosarul e in detaliile din dreapta
+		# movies on the stick or disk and recordings stay in the same list; the folder is in the details on the right
 		title = _("Filme și înregistrări")
-		# selected_tags e None (fara filtru) sau lista etichetelor alese, goala dupa un film ales fara eticheta: numai o
-		# eticheta aleasa intra in titlu (altfel ramanea „Filme și înregistrări -”)
+		# selected_tags is None (no filter) or the list of chosen tags, empty after a movie chosen without a tag: only one
+		# chosen tag enters the title (otherwise it remained "Movies and recordings -")
 		if self.selected_tags:
 			title += " - " + ','.join(self.selected_tags)
 		self.setTitle(title)
@@ -716,7 +716,7 @@ class MovieSelection(Screen, HelpableScreen, SelectionEventInfo):
 	def showTagsMenu(self, tagele):
 		self.selected_tags_ele = tagele
 		list = [(tag, self.getTagDescription(tag)) for tag in self.tags ]
-		# primul rand arata iar toate filmele (tasta rosie nu mai face asta), numai cand lista e filtrata
+		# the first row shows all movies again (red button no longer does this), only when the list is filtered
 		if self.selected_tags:
 			list.insert(0, (None, _("Toate filmele")))
 		self.session.openWithCallback(self.tagChosen, ChoiceBox, title=_("Please select tag to filter..."), list = list)

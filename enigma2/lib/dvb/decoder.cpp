@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #include <vector>
 #include <atomic>
 #include <lib/base/ebase.h>
@@ -11,6 +11,7 @@
 #include <lib/dvb/hdspcsession.h>
 #endif
 #if HAVE_HISILICON
+#include <string>
 #include <lib/dvb/hdspazavideo.h>
 #endif
 #if HAVE_HISILICON_LIBREADER
@@ -102,9 +103,9 @@ static void hdsInchideCadrul(int fd)
 #endif
 #ifdef HAVE_DREAMBOX_MESON
 
-/* Dreambox One si Two (configure.ac: HAVE_DREAMBOX_MESON; numerele si aritmetica in lib/dvb/hdsdreammeson.h). Tot ce
-   e aici e o incercare: o comanda refuzata de nucleu se scrie in jurnalul decodorului (hdsjdecodor, cu pasul) si
-   canalul merge mai departe, ca pe celelalte receptoare. */
+/* Dreambox One and Two (configure.ac: HAVE_DREAMBOX_MESON; numbers and arithmetic in lib/dvb/hdsdreammeson.h). Everything
+   here is an attempt: a command refused by the kernel is written to the decoder log (hdsjdecodor, with step)
+   and the channel continues, like on other receivers. */
 #include <lib/dvb/hdsdreammeson.h>
 #include <lib/dvb/volume.h>
 #include <string.h>
@@ -141,7 +142,7 @@ static bool hdsMesonScrie(const char *cale, const char *valoare)
 	return bun;
 }
 
-/* un numar zecimal dintr-un fisier mic al driverului (sysfs, /proc/stb/vmpeg); -1 cand lipseste */
+/* a decimal number from a small driver file (sysfs, /proc/stb/vmpeg); -1 when missing */
 static int hdsMesonCiteste(const char *cale)
 {
 	char text[32];
@@ -156,7 +157,7 @@ static int hdsMesonCiteste(const char *cale)
 	return hdsdreammeson::numarZecimal(text);
 }
 #ifdef HAVE_HDS_AMLOGIC
-/* un numar hexazecimal (sau cu 0x) din /proc/stb/vmpeg al placilor GT Media; -1 cand lipseste */
+/* a hexadecimal number (or with 0x) from /proc/stb/vmpeg of GT Media boards; -1 when missing */
 static int hdsAmlogicHex(const char *cale)
 {
 	char text[32];
@@ -174,8 +175,8 @@ static int hdsAmlogicHex(const char *cale)
 }
 #endif
 
-/* ceasul tsync al nucleului pe PCR-ul canalului, inaintea pornirii decodoarelor (dreamaudiod potriveste sunetul dupa
-   el): oprirea ceasului vechi, modul pcrmaster, decalajul imaginii fata de PCR si PID-urile serviciului */
+/* kernel tsync clock on the channel PCR, before starting decoders (dreamaudiod matches audio to it):
+   stopping the old clock, pcrmaster mode, image offset relative to PCR and service PIDs */
 static void hdsMesonSincron(hdsdreammeson::Sincron ce, int vpid, int apid, int pcrpid, int demux)
 {
 	using namespace hdsdreammeson;
@@ -193,7 +194,7 @@ static void hdsMesonSincron(hdsdreammeson::Sincron ce, int vpid, int apid, int p
 		if (!hdsMesonScrie(FISIER_TSYNC_PORNIT, TSYNC_PORNIT))
 			hdsjdecodor::eroare("video", 0, "tsync enable", errno);
 #ifndef HAVE_HDS_AMLOGIC
-		/* GT Media: /proc/stb/pcr_offset este numai al nucleului Dreambox; nucleul GTX nu-l are */
+		/* GT Media: /proc/stb/pcr_offset is only for the Dreambox kernel; the GTX kernel does not have it */
 		if (!hdsMesonScrie(FISIER_PCR_DECALAJ, PCR_DECALAJ))
 			hdsjdecodor::eroare("video", 0, "pcr_offset", errno);
 		if (!hdsMesonScrie(FISIER_PCR_DECALAJ_AUTO, PCR_DECALAJ_AUTO))
@@ -312,6 +313,7 @@ int eDVBAudio::setPid(int pid, int type)
 		eDebug("failed (%m)");
 
 	dmx_pes_filter_params pes;
+	memset(&pes, 0, sizeof(pes));
 
 	pes.pid      = pid;
 	pes.input    = DMX_IN_FRONTEND;
@@ -372,6 +374,9 @@ int eDVBAudio::stopPid()
 	return 0;
 }
 
+#endif
+
+#if HAVE_DVB_API_VERSION < 3 || HAVE_HISILICON
 int eDVBAudio::setAVSync(int val)
 {
 	eDebugNoNewLine("AUDIO_SET_AV_SYNC - ");
@@ -383,7 +388,9 @@ int eDVBAudio::setAVSync(int val)
 	eDebug("ok");
 	return 0;
 }
-#else
+#endif
+
+#if HAVE_DVB_API_VERSION >= 3
 int eDVBAudio::startPid(int pid, int type)
 {
 	if ((m_fd < 0) || (m_fd_demux < 0))
@@ -393,7 +400,7 @@ int eDVBAudio::startPid(int pid, int type)
 	}
 	m_hds_start_failed = true;
 
-	// Oprim decodorul si demuxerul inainte de a schimba modul de bypass
+	// We stop the decoder and demuxer before changing the bypass mode
 	::ioctl(m_fd, AUDIO_STOP);
 	::ioctl(m_fd_demux, DMX_STOP);
 
@@ -426,7 +433,7 @@ int eDVBAudio::startPid(int pid, int type)
 #ifdef HAVE_DREAMBOX_AV
 		bypass = 7; // E-AC-3 for the Dream audio driver (configure.ac: HAVE_DREAMBOX_AV)
 #else
-		bypass = 0x22; // E-AC-3; valoarea asteptata de driver pe aparatele ne-Dreambox (u57 inclus), aceeasi in dvbmediasink
+		bypass = 0x22; // E-AC-3; value expected by the driver on non-Dreambox devices (u57 included), same in dvbmediasink
 #endif
 		break;
 	}
@@ -441,6 +448,7 @@ int eDVBAudio::startPid(int pid, int type)
 		eDebug("ok");
 
 	dmx_pes_filter_params pes;
+	memset(&pes, 0, sizeof(pes));
 
 	pes.pid      = pid;
 	pes.input    = DMX_IN_FRONTEND;
@@ -560,11 +568,46 @@ void eDVBAudio::setChannel(int channel)
 		eDebug("ok");
 }
 
+#if HAVE_HISILICON
+// The shared player may latch a silent output when AUDIO_PLAY precedes CI+
+// startup. Reapply the live mode without toggling it or saving a preference.
+bool eDVBAudio::reapplyCiAc3()
+{
+	const char *path = "/proc/stb/audio/ac3";
+	int fd = ::open(path, O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return false;
+	char mode[32];
+	auto size = ::read(fd, mode, sizeof(mode));
+	::close(fd);
+	if (size <= 0 || static_cast<size_t>(size) == sizeof(mode))
+		return false;
+	while (size && (mode[size - 1] == '\r' || mode[size - 1] == '\n'))
+		--size;
+	const std::string value(mode, size);
+	if (value != "passthrough" && value != "downmix")
+		return false;
+	fd = ::open(path, O_WRONLY | O_CLOEXEC);
+	if (fd < 0)
+		return false;
+	const bool ok = ::write(fd, mode, size) == size;
+	::close(fd);
+	return ok;
+}
+#endif
+
 int eDVBAudio::getPTS(pts_t &now)
 {
+	int result = 0;
 	if (::ioctl(m_fd, AUDIO_GET_PTS, &now) < 0)
-		eDebug("AUDIO_GET_PTS failed (%m)");
-	return 0;
+	{
+#if HAVE_HISILICON
+		// CI startup distinguishes a missing timestamp from an unsupported ioctl.
+		result = -errno;
+#endif
+		/* the log line: eTSMPEGDecoder::hdsCeas */
+	}
+	return result;
 }
 
 eDVBAudio::~eDVBAudio()
@@ -723,7 +766,7 @@ eDVBVideo::eDVBVideo(eDVBDemux *demux, int dev)
 #else
 #define VIDEO_STREAMTYPE_H265_HEVC 7
 #endif
-/* AVS / AVS+ (stream_type 0x42): 16 duce in showiframe (e2VideoType2Hisi) la tipul AVS al decodorului HiSilicon */
+/* AVS / AVS+ (stream_type 0x42): 16 leads in showiframe (e2VideoType2Hisi) to the HiSilicon decoder AVS type */
 #define VIDEO_STREAMTYPE_CAVS 16
 
 #if HAVE_DVB_API_VERSION < 3
@@ -732,6 +775,7 @@ int eDVBVideo::setPid(int pid)
 	if ((m_fd < 0) || (m_fd_demux < 0))
 		return -1;
 	dmx_pes_filter_params pes;
+	memset(&pes, 0, sizeof(pes));
 
 	pes.pid      = pid;
 	pes.input    = DMX_IN_FRONTEND;
@@ -825,12 +869,13 @@ int eDVBVideo::startPid(int pid, int type)
 	if ((m_fd < 0) || (m_fd_demux < 0))
 		return -1;
 	dmx_pes_filter_params pes;
+	memset(&pes, 0, sizeof(pes));
 
 	switch(type)
 	{
 	default:
-		/* un tip pe care nucleul nu il cunoaste ajunge pe MPEG-2, ca pana acum; pmt.cpp nu da decodorului pistele
-		   necunoscute (AV1, H.266 VVC, AVS2, AVS3), deci aici nu ar trebui sa vina niciunul */
+		/* a type the kernel does not know ends up on MPEG-2, as before; pmt.cpp does not give the decoder
+		   unknown tracks (AV1, H.266 VVC, AVS2, AVS3), so none should come here */
 		eWarning("[eDVBVideo] tip video necunoscut %d, trimis ca MPEG-2", type);
 		break;
 	case MPEG2:
@@ -870,7 +915,7 @@ int eDVBVideo::startPid(int pid, int type)
 		hdsjdecodor::eroare("video", m_dev, "VIDEO_SET_STREAMTYPE", err, hdsjdecodor::numeVideo(type));
 		errno = err;
 		eDebug("failed (%m)");
-		/* Unele drivere recunosc singure codecul si nu implementeaza acest ioctl. */
+		/* Some drivers recognize the codec themselves and do not implement this ioctl. */
 		if (err != ENOTTY && err != EOPNOTSUPP)
 			return -err;
 	}
@@ -924,7 +969,7 @@ int eDVBVideo::startPid(int pid, int type)
 		hdsjdecodor::eroare("video", m_dev, "VIDEO_PLAY", err);
 		errno = err;
 		eDebug("failed (%m)");
-		/* Filtrul pornit nu ramane activ dupa o pornire video refuzata. */
+		/* The started filter does not remain active after a refused video start. */
 		::ioctl(m_fd_demux, DMX_STOP);
 		return -err;
 	}
@@ -946,6 +991,7 @@ int eDVBVideo::startPid(int pid, int type)
 
 void eDVBVideo::stop()
 {
+	m_stopped = true;
 	if (m_fcc_video) return;
 #ifdef HAVE_HDS_AMLOGIC
 	if (m_hds_amlogic)
@@ -997,7 +1043,7 @@ void eDVBVideo::flush()
 
 void eDVBVideo::freeze()
 {
-	/* NEU1212A: pe GT Media sunt definite ambele; calea Amlogic (cand e activa) inaintea pauzei Meson de pe amvideo */
+	/* NEU1212A: on GT Media both are defined; Amlogic path (when active) before Meson pause on amvideo */
 #ifdef HAVE_HDS_AMLOGIC
 	if (m_hds_amlogic && m_hds_amlogic->activ())
 	{
@@ -1021,7 +1067,7 @@ void eDVBVideo::freeze()
 
 void eDVBVideo::unfreeze()
 {
-	/* NEU1212A: pe GT Media sunt definite ambele; calea Amlogic (cand e activa) inaintea pauzei Meson de pe amvideo */
+	/* NEU1212A: on GT Media both are defined; Amlogic path (when active) before Meson pause on amvideo */
 #ifdef HAVE_HDS_AMLOGIC
 	if (m_hds_amlogic && m_hds_amlogic->activ())
 	{
@@ -1075,6 +1121,21 @@ int eDVBVideo::setFastForward(int skip)
 	return ret;
 }
 
+long long eDVBVideo::getVideoFrameCount()
+{
+#if defined(VIDEO_GET_FRAME_COUNT) && HAVE_DVB_API_VERSION >= 3
+#ifdef HAVE_HDS_AMLOGIC
+	if (m_hds_amlogic && m_hds_amlogic->activ())
+		return -1; // The frame device bypasses this DVB video descriptor.
+#endif
+	// Some drivers accept unknown requests without filling the result.
+	unsigned long long count = ~0ULL;
+	if (m_fd >= 0 && ::ioctl(m_fd, VIDEO_GET_FRAME_COUNT, &count) == 0 && count != ~0ULL)
+		return static_cast<long long>(count);
+#endif
+	return -1;
+}
+
 int eDVBVideo::getPTS(pts_t &now)
 {
 #ifdef HAVE_HDS_AMLOGIC
@@ -1082,7 +1143,10 @@ int eDVBVideo::getPTS(pts_t &now)
 	{
 		int64_t acum = 0;
 		if (m_hds_amlogic->getPTS(acum) < 0)
+		{
+			errno = 0; /* no picture yet: not for the log */
 			return -1;
+		}
 		now = acum;
 		return 0;
 	}
@@ -1096,9 +1160,7 @@ int eDVBVideo::getPTS(pts_t &now)
 #else
 	int ret = ::ioctl(m_fd, VIDEO_GET_PTS, &now);
 #endif
-	if (ret < 0)
-		eDebug("VIDEO_GET_PTS failed(%m)");
-	return ret;
+	return ret; /* the log line: eTSMPEGDecoder::hdsCeas */
 }
 
 eDVBVideo::~eDVBVideo()
@@ -1123,14 +1185,22 @@ eDVBVideo::~eDVBVideo()
 void eDVBVideo::video_event(int)
 {
 #if HAVE_DVB_API_VERSION >= 3
+	if (m_stopped)
+		return;
+	ePtr<eDVBVideo> keep(this);
 	struct video_event evt;
 	eDebugNoNewLine("VIDEO_GET_EVENT - ");
-	/* HBC1112A: tampon mai mare decat structura (lib/dvb/hdsvideoevent.h), pentru drivere care scriu mai mult */
+	/* HBC1112A: buffer larger than the structure (lib/dvb/hdsvideoevent.h), for drivers that write more */
 	if (hdsvideoevent::citeste(evt, [this](void *tampon) { return ::ioctl(m_fd, VIDEO_GET_EVENT, tampon); }) < 0)
 		eDebug("failed (%m)");
 	else
 	{
 		eDebug("ok");
+#ifdef HAVE_DREAMBOX_MESON
+		/* PTS validity is informational. It carries no picture format. */
+		if (evt.type == 32)
+			return;
+#endif
 		if (evt.type == VIDEO_EVENT_SIZE_CHANGED)
 		{
 			struct iTSMPEGDecoder::videoEvent event;
@@ -1141,7 +1211,7 @@ void eDVBVideo::video_event(int)
 			hdsjdecodor::evenimentVideo(m_dev, 1, m_width, m_height, m_aspect);
 			/* emit */ m_event(event);
 #if HAVE_HISILICON_LIBREADER
-			if (m_hds_aspect_timer && !m_hds_aspect_timer->isActive())
+			if (!m_stopped && m_hds_aspect_timer && !m_hds_aspect_timer->isActive())
 				m_hds_aspect_timer->start(hdsaspectdvb::INTERVAL_MS, false);
 #endif
 		}
@@ -1163,8 +1233,8 @@ void eDVBVideo::video_event(int)
 		}
 		else if (evt.type == 17 /*VIDEO_EVENT_GAMMA_CHANGED*/)
 		{
-			/* dupa enigma2 (GPLv2). Valoarea vine in campul frame_rate:
-			   0 gama traditionala SDR, 1 gama traditionala HDR, 2 SMPTE ST 2084 (HDR10), 3 HLG */
+			/* after enigma2 (GPLv2). The value comes in the frame_rate field:
+			   0 traditional SDR range, 1 traditional HDR range, 2 SMPTE ST 2084 (HDR10), 3 HLG */
 			struct iTSMPEGDecoder::videoEvent event;
 			event.type = iTSMPEGDecoder::videoEvent::eventGammaChanged;
 			m_gamma = event.gamma = evt.u.frame_rate;
@@ -1187,8 +1257,8 @@ RESULT eDVBVideo::connectEvent(const sigc::slot<void(struct iTSMPEGDecoder::vide
 }
 
 #if HAVE_HISILICON
-/* xres si yres sunt scrise in hexazecimal de driver (2d0, 240); framerate e zecimal, in miimi de cadre pe secunda
-   (25000): citit cu %x ar da 0x25000 = 151552, adica 152 de cadre pe bara pana la primul eveniment de rata */
+/* xres and yres are written in hexadecimal by the driver (2d0, 240); framerate is decimal, in thousandths of frames per
+   second (25000): reading with %x would give 0x25000 = 151552, i.e., 152 frames on the bar until the first rate event */
 static int readMpegProc(const char *str, int decoder, bool hex = true)
 #else
 static int readMpegProc(const char *str, int decoder)
@@ -1272,6 +1342,11 @@ static int readApiFrameRate(int fd, int &framerate)
    reads stop once all three are known and nothing changed; until then the last step repeats. */
 void eDVBVideo::hdsMesonMarime()
 {
+	/* A synchronous format listener may stop the channel and drop the
+	   decoder's last owner. Do not send more events or rearm after stop. */
+	if (m_stopped)
+		return;
+	ePtr<eDVBVideo> keep(this);
 	using namespace hdsdreammeson;
 	char cale[64];
 	int latime = m_dev == 0 ? hdsMesonCiteste(FISIER_LATIME) : -1;
@@ -1306,6 +1381,8 @@ void eDVBVideo::hdsMesonMarime()
 		m_hds_meson_marime_trimisa = true;
 		schimbat = true;
 		/* emit */ m_event(event);
+		if (m_stopped)
+			return;
 	}
 	if (cadenta > 0 && cadenta != m_framerate)
 	{
@@ -1315,6 +1392,8 @@ void eDVBVideo::hdsMesonMarime()
 		hdsjdecodor::evenimentVideo(m_dev, 2, m_framerate, 0, 0);
 		schimbat = true;
 		/* emit */ m_event(event);
+		if (m_stopped)
+			return;
 	}
 	if ((progresiv == 0 || progresiv == 1) && progresiv != m_progressive)
 	{
@@ -1324,6 +1403,8 @@ void eDVBVideo::hdsMesonMarime()
 		hdsjdecodor::evenimentVideo(m_dev, 16, m_progressive, 0, 0);
 		schimbat = true;
 		/* emit */ m_event(event);
+		if (m_stopped)
+			return;
 	}
 	bool gata = (m_dev != 0 || m_hds_meson_marime_trimisa) && cadenta > 0 && (progresiv == 0 || progresiv == 1);
 	if (gata && !schimbat)
@@ -1404,8 +1485,8 @@ int eDVBVideo::getFrameRate()
 
 int eDVBVideo::getGamma()
 {
-	/* pana vine evenimentul 17 se citeste fisierul driverului,
-	   in hexazecimal (/proc/stb/vmpeg/0/gamma exista pe u57 si da 0 pe un canal SDR) */
+	/* until event 17 arrives, the driver file is read, in
+	   hexadecimal (/proc/stb/vmpeg/0/gamma exists on u57 and gives 0 on an SDR channel) */
 	if (m_gamma == -1)
 		m_gamma = readMpegProc("gamma", m_dev);
 	return m_gamma;
@@ -1432,6 +1513,7 @@ int eDVBPCR::setPid(int pid)
 	if (m_fd_demux < 0)
 		return -1;
 	dmx_pes_filter_params pes;
+	memset(&pes, 0, sizeof(pes));
 
 	pes.pid      = pid;
 	pes.input    = DMX_IN_FRONTEND;
@@ -1474,6 +1556,7 @@ int eDVBPCR::startPid(int pid)
 	if (m_fd_demux < 0)
 		return -1;
 	dmx_pes_filter_params pes;
+	memset(&pes, 0, sizeof(pes));
 
 	pes.pid      = pid;
 	pes.input    = DMX_IN_FRONTEND;
@@ -1493,16 +1576,18 @@ int eDVBPCR::startPid(int pid)
 	eDebugNoNewLine("DMX_SET_PES_FILTER(0x%02x) - pcr - ", pid);
 	if (::ioctl(m_fd_demux, DMX_SET_PES_FILTER, &pes) < 0)
 	{
-		eDebug("failed (%m)");
-		return -errno;
+		const int err = errno;
+		hdsjdecodor::eroare("pcr", m_dev, "DMX_SET_PES_FILTER", err);
+		return -err;
 	}
 	eDebug("ok");
 #if !defined(__sh__)
 	eDebugNoNewLine("DEMUX_START - pcr - ");
 	if (::ioctl(m_fd_demux, DMX_START) < 0)
 	{
-		eDebug("failed (%m)");
-		return -errno;
+		const int err = errno;
+		hdsjdecodor::eroare("pcr", m_dev, "DMX_START", err);
+		return -err;
 	}
 	eDebug("ok");
 #endif
@@ -1546,6 +1631,7 @@ int eDVBTText::startPid(int pid)
 	if (m_fd_demux < 0)
 		return -1;
 	dmx_pes_filter_params pes;
+	memset(&pes, 0, sizeof(pes));
 
 	pes.pid      = pid;
 	pes.input    = DMX_IN_FRONTEND;
@@ -1596,8 +1682,8 @@ DEFINE_REF(eTSMPEGDecoder);
 int eTSMPEGDecoder::setState()
 {
 #if HAVE_HDS_PCDEC
-	/* PCX1112A: calculatorul nu are placa de decodare; canalul merge prin recorderul TS spre GStreamer (lib/dvb/hdspcsession.cpp).
-	   Numai primul decodor (al doilea, PiP, ramane fara imagine). Fara pid-uri sau in oprire, sesiunea se opreste. */
+	/* PCX1112A: the computer does not have a decoding board; the channel goes through the TS recorder to GStreamer (lib/dvb/hdspcsession.cpp).
+	   Only the first decoder (the second, PiP, remains without image). Without pids or in stop, the session stops. */
 	if (m_decoder == 0 && m_demux)
 	{
 		if (!m_hds_pc)
@@ -1630,7 +1716,7 @@ int eTSMPEGDecoder::setState()
 	eDebug("decoder state: %s, vpid=%d, apid=%d", decoder_states[m_state], m_vpid, m_apid);
 
 #ifdef HAVE_DREAMBOX_MESON
-	// PCR nu continua sa avanseze in pauza sau la derulare.
+	// PCR does not continue to advance during pause or scrubbing.
 	if (m_hds_meson_state != m_state)
 	{
 		m_changed |= changePCR;
@@ -1751,6 +1837,7 @@ int eTSMPEGDecoder::setState()
 #endif
 	if (m_changed & changePCR)
 	{
+		m_changed &= ~changePCR;
 #ifdef HAVE_DREAMBOX_MESON
 		if (m_state == statePlay)
 #endif
@@ -1758,9 +1845,13 @@ int eTSMPEGDecoder::setState()
 		{
 			m_pcr = new eDVBPCR(m_demux, m_decoder);
 			if (m_pcr->startPid(m_pcrpid))
+			{
+				// Retry the same PID on the next apply, even if the PMT did not change.
+				m_pcr = 0;
+				m_changed |= changePCR;
 				res = -1;
+			}
 		}
-		m_changed &= ~changePCR;
 	}
 #if defined(__sh__)
 	if (m_changed & changeAudio)
@@ -1786,15 +1877,23 @@ int eTSMPEGDecoder::setState()
 			   is closed first (VIDEO_STOP on the picture player, source back to demux). */
 			if (hisiPictureOwner)
 				hisiPictureOwner->finishShowSinglePic();
-#endif
-#if defined(__sh__)
-			finishShowSinglePic();
+#else
+			/* A late video PID can arrive while the audio-only picture still owns
+			   video0. Its delayed VIDEO_STOP must never reach live playback. */
+			if (m_video_clip_fd >= 0)
+			{
+				m_showSinglePicTimer->stop();
+				finishShowSinglePic();
+			}
 #endif
 			m_video = new eDVBVideo(m_demux, m_decoder);
 			m_video->setFCCVideo(m_fcc_video);
 			m_video->connectEvent(sigc::mem_fun(*this, &eTSMPEGDecoder::video_event), m_video_event_conn);
 			if (m_video->startPid(m_vpid, m_vtype))
 			{
+				// Close the rejected filter now. An extra DMX_STOP is unsafe on playback demuxes.
+				m_video_event_conn = 0;
+				m_video = 0;
 				res = -1;
 				video_failed = true;
 			}
@@ -1865,16 +1964,16 @@ int eTSMPEGDecoder::setState()
 	   while this decoder has no video. Sending the same file again would only cost a VIDEO_STOP that blanks the
 	   screen and a VIDEO_PLAY on the picture player, in which the driver sleeps about 200 ms on this thread. A zap
 	   reaches this point twice (set, then play or the audio track choice), a track change or a pause once more. */
-	if (changed && !audio_failed && !m_video && m_audio && m_radio_pic.length() && !(hisiPictureOwner == this && hisiPictureFile == m_radio_pic))
+	if (changed && !audio_failed && !video_failed && !m_video && m_audio && m_radio_pic.length() && !(hisiPictureOwner == this && hisiPictureFile == m_radio_pic))
 #else
-	if (changed && !audio_failed && !m_video && m_audio && m_radio_pic.length())
+	if (changed && !audio_failed && !video_failed && !m_video && m_audio && m_radio_pic.length())
 #endif
 		showSinglePic(m_radio_pic.c_str());
 
-	/* Urmatoarea aplicare reincearca video; nu poate declara pregatit un decodor refuzat anterior. */
+	/* The next application retries video; it cannot declare a previously refused decoder ready. */
 	if (video_failed)
 		m_changed |= changeVideo;
-	/* Un PLAY audio refuzat nu este urmat de CONTINUE; urmatoarea aplicare reface decodorul si filtrul. */
+	/* A refused audio PLAY is not followed by CONTINUE; the next application rebuilds the decoder and filter. */
 	if (audio_failed)
 		m_changed |= changeAudio;
 	return res;
@@ -1976,6 +2075,19 @@ eTSMPEGDecoder::~eTSMPEGDecoder()
 #endif
 }
 
+/* A successful PLAY can leave AVPLAY stopped on the previous PID. A normal
+   PMT update skips identical PIDs. Reopen just the verified failed path,
+   using the current stream type and PID without retuning the frontend. */
+int eTSMPEGDecoder::hdsReapplyPid(bool audio)
+{
+	const int pid = audio ? m_apid : m_vpid;
+	if (m_decoder || m_fcc_video || m_state != statePlay || m_changed ||
+		pid <= 0 || pid >= 0x1fff || (audio ? !m_audio : !m_video))
+		return -1;
+	m_changed |= audio ? changeAudio : changeVideo;
+	return setState() == 0 ? 0 : 1;
+}
+
 RESULT eTSMPEGDecoder::setVideoPID(int vpid, int type)
 {
 	if ((m_vpid != vpid) || (m_vtype != type))
@@ -1997,6 +2109,32 @@ RESULT eTSMPEGDecoder::setAudioPID(int apid, int type)
 	}
 	return 0;
 }
+
+#if HAVE_HISILICON
+RESULT eTSMPEGDecoder::restartCiAudio(int pid)
+{
+	// Reopen only the selected MPEG filter, as for a real track change.
+	// Do not apply pending video, PCR or text changes on the shared player.
+	if (m_decoder || m_state != statePlay || !m_video || !m_audio || (m_changed & ~changeAudio) ||
+		pid <= 0 || pid >= 0x1fff || m_apid != pid || m_atype != eDVBAudio::aMPEG)
+		return -1;
+	m_audio->stop();
+	m_audio = 0;
+	m_audio = new eDVBAudio(m_demux, m_decoder);
+	int result = m_audio->startPid(pid, m_atype);
+	if (result)
+	{
+		m_changed |= changeAudio;
+		return result;
+	}
+	m_changed &= ~changeAudio;
+	// Re-arm sync on the fresh descriptor without ever disabling it.
+	m_audio->setAVSync(1);
+	m_audio->setChannel(getAudioChannel());
+	m_audio->unfreeze();
+	return 0;
+}
+#endif
 
 int eTSMPEGDecoder::m_audio_channel = -1;
 
@@ -2047,6 +2185,16 @@ RESULT eTSMPEGDecoder::setSyncMaster(int who)
 	return -1;
 }
 
+int eTSMPEGDecoder::hdsResumeAfterRaw(int vpid)
+{
+	if (m_decoder || m_fcc_video || !m_demux || m_state != statePlay ||
+		vpid != m_vpid || vpid <= 0 || vpid >= 0x1fff)
+		return -1;
+	// setState releases this player's old filters before opening any replacements.
+	m_changed |= changePCR | changeVideo | changeAudio;
+	return setState();
+}
+
 RESULT eTSMPEGDecoder::set()
 {
 	return setState();
@@ -2078,6 +2226,8 @@ RESULT eTSMPEGDecoder::pause()
 {
 	if (m_state == statePause)
 		return 0;
+	m_hds_pauza_video.incepe();
+	m_hds_pauza_audio.incepe();
 	m_state = statePause;
 	m_changed |= changeState;
 	return setState();
@@ -2119,6 +2269,8 @@ RESULT eTSMPEGDecoder::setTrickmode()
 
 RESULT eTSMPEGDecoder::flush()
 {
+	m_hds_pauza_video.reia(hdsPozitiePauza::SALT_MS);
+	m_hds_pauza_audio.reia(hdsPozitiePauza::SALT_MS);
 	if (m_audio)
 		m_audio->flush();
 	if (m_video)
@@ -2138,6 +2290,30 @@ void eTSMPEGDecoder::demux_event(int event)
 	}
 }
 
+long long eTSMPEGDecoder::getVideoFrameCount()
+{
+	return m_video && !(m_changed & changeVideo) ? m_video->getVideoFrameCount() : -1;
+}
+
+/* the clock of a decoder; while it is paused the driver is not asked again and again (hdspozitiepauza.h) */
+template<class T> RESULT eTSMPEGDecoder::hdsCeas(T &decodor, const char *comanda, int pid, int tip, hdsPozitiePauza &pauza, pts_t &pts)
+{
+	const bool sta = m_state == statePause;
+	int cod = 0;
+	if (sta)
+		pauza.pista(pid, tip);
+	if (sta && pauza.stiut(hdsPozitiePauza::acum(), pts, cod))
+		return cod;
+	errno = 0;
+	cod = decodor.getPTS(pts);
+	/* errno, not cod: eDVBAudio::getPTS hides a refusal, except on HiSilicon */
+	if (errno && (!sta || pauza.primulRefuz()))
+		eDebug("%s failed (%m)", comanda);
+	if (sta)
+		pauza.raspuns(hdsPozitiePauza::acum(), pts, cod);
+	return cod;
+}
+
 RESULT eTSMPEGDecoder::getPTS(int what, pts_t &pts)
 {
 	if (what == 0) /* auto */
@@ -2146,7 +2322,7 @@ RESULT eTSMPEGDecoder::getPTS(int what, pts_t &pts)
 	if (what == 1) /* video */
 	{
 		if (m_video)
-			return m_video->getPTS(pts);
+			return hdsCeas(*m_video, "VIDEO_GET_PTS", m_vpid, m_vtype, m_hds_pauza_video, pts);
 		else
 			return -1;
 	}
@@ -2154,7 +2330,7 @@ RESULT eTSMPEGDecoder::getPTS(int what, pts_t &pts)
 	if (what == 2) /* audio */
 	{
 		if (m_audio)
-			return m_audio->getPTS(pts);
+			return hdsCeas(*m_audio, "AUDIO_GET_PTS", m_apid, m_atype, m_hds_pauza_audio, pts);
 		else
 			return -1;
 	}
@@ -2438,7 +2614,7 @@ RESULT eTSMPEGDecoder::showSinglePic(const char *filename)
 							},
 							[] { usleep(5000); }, 50,
 #ifdef HAVE_HDS_AMLOGIC
-							-1 /* GT Media: fara PTS, ceasul tsync ramane pe PCR-ul sunetului */
+							-1 /* GT Media: without PTS, tsync clock remains on the audio PCR */
 #else
 							0
 #endif

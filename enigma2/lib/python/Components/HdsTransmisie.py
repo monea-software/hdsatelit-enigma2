@@ -2,142 +2,142 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsTransmisie.py: transmisia canalelor spre browser (TV in browser, pagina web /tv). Ecranul de pe televizor: Meniu
-# > Setari > Retea & Conexiuni > Transmisie in retea (Screens/HdsTransmisie.py); pereche web: HdsWebControl/tv_web.py.
+# HdsTransmisie.py: channel streaming to browser (TV in browser, web page /tv). TV screen: Menu > Settings >
+# Network & Connections > Network streaming (Screens/HdsTransmisie.py); web pair: HdsWebControl/tv_web.py.
 #
-# FLUXUL: TS-ul serviciului, fara recodare. Video H.264 (si HEVC, unde browserul il decodeaza) si sunetul canalului
-# trec ca atare; mpegts.js le reimpacheteaza in browser. Imaginea MPEG-2 / MPEG-1 (si sunetul MP2 / MP3 / AC-3 al
-# acelor canale) o decodeaza playerul wasm din pagina (HdsWebControl/hds-player.js, decodorul FFmpeg in WebAssembly),
-# cand browserul il are (wasm=1 de la pagina): receptorul trimite acelasi flux, nimic in plus pe procesorul lui. Tunerul il ia o inregistrare enigma2 facuta direct cu
-# eServiceCenter.record (alocarea obisnuita a canalului), scrisa intr-o teava a procesului (/proc/self/fd/N), nu pe
-# disc: acelasi drum ca serverul local 8001 (Hds/DabT2/server8001.py). Un fir pe sesiune muta datele din teava in
-# soclul browserului, pe pachete TS intregi, si rescrie PAT-ul si PMT-ul pentru mpegts.js (RescrierePsi: un singur
-# program, imaginea si o singura pista audio pe care browserul o poate reda). Cat nu e legat niciun browser, firul
-# citeste teava in gol (scrierea inregistrarii nu se blocheaza pe o teava plina), iar sesiunea se opreste singura dupa
-# config.hds_transmisie.asteptare secunde; o reincarcare a paginii in acest timp gaseste sesiunea vie si nu deschide
-# alta inregistrare.
+# STREAM: service TS, without recoding. Video H.264 (and HEVC, where the browser decodes it) and channel audio
+# pass through as is; mpegts.js repacks them in the browser. MPEG-2 / MPEG-1 image (and MP2 / MP3 / AC-3 audio
+# of those channels) is decoded by the wasm player in the page (HdsWebControl/hds-player.js, FFmpeg decoder in
+# WebAssembly), when the browser has it (wasm=1 from page): receiver sends the same stream, nothing extra on its processor. Tuner takes a enigma2 recording made
+# directly with eServiceCenter.record (usual channel allocation), written to a process pipe (/proc/self/fd/N), not
+# to disk: same path as local server 8001 (Hds/DabT2/server8001.py). A thread per session moves data from the
+# pipe to the browser socket, on full TS packets, and rewrites PAT and PMT for mpegts.js (RescrierePsi: single
+# program, image, and single audio track that the browser can play). As long as no browser is connected, the
+# thread reads the pipe in void (recording write does not block on a full pipe), and the session stops itself after
+# config.hds_transmisie.wait seconds; a page reload during this time finds the session alive and does not open
+# another recording.
 #
-# MEMORIA DRIVERULUI (masurat pe Amiko Viper 4K V20, HiSilicon): toti cei care inregistreaza pe acelasi demux impart
-# un singur canal de inregistrare al driverului; cand se distruge, tamponul lui (DMX_RecBuf, 4 MB de adrese
-# vmalloc) ramane neeliberat pana la repornirea receptorului. Paza demuxului (lib/dvb/hdspazademux.h, PID 0x000F) il
-# tine intre sesiuni pe demuxurile 0 si 1: il face prima inregistrare de dupa pornirea enigma2 si se distruge o data, la
-# iesirea ei (masurat pe receptor: o singura instanta, DMX_RecBuf neschimbat intre inregistrari).
-# Cand vmalloc liber scade prea mult, decodorul video (cere ~17 MB dintr-o bucata) nu mai porneste. De aceea, si ca
-# rezerva fara paza: la schimbarea canalului pe acelasi transponder inregistrarea
-# noua porneste inainte ca cea veche sa se opreasca (canalul de inregistrare ramane deschis, nu se pierde nimic), iar
-# o sesiune fara browser mai traieste `asteptare` secunde (o reincarcare a paginii o refoloseste). Oprirea nu
-# elibereaza nimic, deci paza memoriei e la pornire: o sesiune noua se refuza cand dupa ea ar ramane sub
-# sesiuni8001.PRAG_LIBER_KB liberi sau un gol mai mic de PRAG_GOL_KB (aceste doua numai pe HiSilicon, sesiuni8001.hisilicon),
-# sau cand sesiuni8001.stare() cere repornirea.
-# Fiecare inregistrare noua se numara in contorul comun cu releele DAB+ / DVB-T2 (sesiuni8001.noteaza).
+# DRIVER MEMORY (measured on Amiko Viper 4K V20, HiSilicon): all those recording on the same demux share a single
+# driver recording channel; when destroyed, its buffer (DMX_RecBuf, 4 MB of vmalloc addresses) remains
+# unreleased until receiver reboot. Demux guard (lib/dvb/hdspazademux.h, PID 0x000F) keeps it between sessions
+# on demuxes 0 and 1: it makes the first recording after enigma2 boot and is destroyed once, at its exit (measured
+# on receiver: single instance, DMX_RecBuf unchanged between recordings). When free vmalloc
+# drops too low, video decoder (requests ~17 MB in one chunk) no longer starts. Therefore, and as a reserve
+# without guard: when changing channel on the same transponder, the new recording
+# starts before the old one stops (recording channel remains open, nothing is lost), and a session without a
+# browser still lives `asteptare` seconds (page reload reuses it). Stopping releases nothing, so memory
+# guard is at boot: a new session is refused when less than sesiuni8001.PRAG_LIBER_KB free would
+# remain after it or a gap smaller than PRAG_GOL_KB (these two only on HiSilicon, sesiuni8001.hisilicon), or when
+# sesiuni8001.state() requests reboot. Each
+# new recording is counted in the common counter with DAB+ / DVB-T2 relays (sesiuni8001.note).
 #
-# ANTENA CU MOTOR: o transmisie nu porneste
-# nimic care cere alt transponder sau alta pozitie a antenei. Pe un receptor cu motor (USALS / DiSEqC 1.2) sau cu un
-# singur tuner de satelit, un canal de satelit merge NUMAI de pe transponderul televizorului (in standby, al canalului
-# de dinainte): inregistrarea imparte atunci canalul televizorului (eDVBResourceManager il refoloseste), deci nu se
-# reacordeaza tunerul si nu pleaca nicio comanda spre motor (comenzile motorului pleaca numai dintr-o acordare, sec.cpp).
-# IN STANDBY, FARA MOTOR: televizorul nu tine tunerul, iar fara motor nicio acordare nu misca antena (un comutator DiSEqC
-# nu misca nimic), deci merge orice canal, de pe orice satelit si orice frecventa, daca tunerul e liber (ca pe imaginile
-# clasice). Cu motor ramane regula de mai sus (satelitul si frecventa canalului de dinainte). La iesirea din standby
-# televizorul castiga, ca la orice zap (_laZap, cedeaza).
-# Doua porniri noi (inregistrari noi) au intre ele cel putin PAUZA_COMUTARE_S: comutarile foarte rapide nu mai ajung la
-# driver si la modulul de acces ca o rafala.
+# MOTORIZED ANTENNA: a transmission does
+# not start anything that requires another transponder or antenna position. On a receiver with motor (USALS /
+# DiSEqC 1.2) or with a single satellite tuner, a satellite channel works ONLY from the TV's transponder (in
+# standby, of the previous channel): recording then shares the TV channel (eDVBResourceManager reuses it), so
+# the tuner is not retuned and no command goes to the motor (motor commands only go from a tuning, sec.cpp). IN
+# STANDBY, WITHOUT MOTOR: TV does not hold the tuner, and without motor no tuning moves the antenna (a DiSEqC switch
+# moves nothing), so any channel works, from any satellite and any frequency, if the tuner is free (like on classic
+# images). With motor, the above rule remains (satellite and frequency of the previous channel). Upon exiting
+# standby, the TV wins, like any zap (_laZap, yields).
+# Two new starts (new recordings) have at least PAUZA_COMUTARE_S between them: very fast switches no longer reach
+# the driver and access module as a burst.
 #
-# CANALELE CRIPTATE: inregistrarea unui canal criptat face pe
-# demuxul televizorului canale noi pentru PID-urile lui, iar programul de decriptare leaga cheia si pe ele; o oprire
-# urmata repede de o pornire (record_stop, record_start dupa 11 s, cheia legata dupa inca 6 s) a blocat placa (12.10,
-# fara paza: ultima oprire distrugea canalul de inregistrare, urmatoarea pornire il facea din nou). Cu paza demuxului
-# (MEMORIA DRIVERULUI) canalul de inregistrare ramane, dar canalele noi pe PID-urile imaginii si sunetului si legarea
-# cheii pe ele vin la fiecare sesiune; comutarile criptate rapide au fost probate pe receptor (pauza si varsta 0 s,
-# 22 de sesiuni la 1-2 s, driverul curat), deci serializarea de mai jos ramane, dar cu implicite mici (varsta si
-# pauza: setari ascunse, VARSTA_CRIPTAT_S si PAUZA_CRIPTAT_S). Criptatele se transmit
-# numai cu setarea ascunsa config.hds_transmisie.criptate (implicit Da, dupa proba pe receptor; nu e pe televizor si nici in pagina) si numai
-# serializat:
-# - o sesiune criptata nu se opreste mai devreme de varsta (config.hds_transmisie.criptate_varsta, implicit
-#   VARSTA_CRIPTAT_S) de la primele date: oprirea ceruta se amana (pentru
-#   pagina sesiunea e oprita, inregistrarea mai merge, firul citeste teava in gol; ceasul face oprirea adevarata). Nu se
-#   amana: cedeaza (televizorul sau o inregistrare cer tunerul), eroarea inregistrarii, firul incheiat, schimbarea pe un
-#   canal de pe alt transponder;
-# - nicio pornire criptata cat se amana o oprire si nici mai devreme de pauza (config.hds_transmisie.criptate_pauza,
-#   implicit PAUZA_CRIPTAT_S) de la ultima oprire adevarata a unei transmisii criptate;
-# - o comutare spre un canal criptat nu se suprapune cu o sesiune criptata (intai oprirea ei, apoi pauza); o sesiune
-#   necriptata de pe acelasi transponder se opreste dupa pornire, ca pana acum;
-# - cererea care trebuie sa astepte primeste CRIPTAT_ASTEAPTA si nu porneste nimic (secundeCriptat() = cat mai e):
-#   pagina intreaba din nou numai pentru canalul ales ultimul, playerele externe asteapta in cerere (asteaptaCriptat;
-#   una noua a aceleiasi chei o inlocuieste). Ultima cerere castiga: o sesiune criptata cu oprirea inca amanata se reia
-#   daca acelasi browser cere din nou acelasi canal.
-# Necriptatele merg ca inainte; oprirea lor nu porneste pauza pornirilor criptate (numai oprirea unei sesiuni criptate,
-# sau a uneia aflate criptata dupa pornire, o porneste: _opresteInregistrarea).
+# ENCRYPTED CHANNELS: recording an encrypted channel creates
+# new channels for its PIDs on the TV demux, and the decryption program binds the key to them too; a stop followed
+# quickly by a start (record_stop, record_start after 11 s, key bound after another 6 s) blocked the card (12.10,
+# without guard: last stop destroyed the recording channel, next start made it again). With demux guard (DRIVER
+# MEMORY) the recording channel remains, but new channels on image and audio PIDs and key binding on them come
+# with every session; fast encrypted switches were tested on receiver (pause and age 0 s, 22 of sessions at 1-2
+# s, clean driver), so the serialization below remains, but with small defaults (age and pause: hidden
+# settings, VARSTA_CRIPTAT_S and PAUZA_CRIPTAT_S). Encrypted ones are transmitted
+# only with the hidden setting config.hds_transmisie.encrypted (default Yes, after test on receiver; not on TV and not in page) and only
+# serialized:
+# - an encrypted session does not stop earlier than the age (config.hds_transmisie.criptate_varsta, default
+#   VARSTA_CRIPTAT_S) from the first data: the requested stop is deferred
+#   (for the page the session is stopped, the recording continues, the thread reads the pipe in vain; the clock performs the
+#   actual stop). Not deferred: yields (TV or a recording requests the tuner), recording error, thread finished, channel
+#   change to another transponder;
+# - no encrypted start while a stop is deferred and not earlier than the pause (config.hds_transmisie.criptate_pauza,
+#   default PAUZA_CRIPTAT_S) from the last actual stop of an encrypted stream;
+# - a switch to an encrypted channel does not overlap with an encrypted session (first its stop, then pause); an
+#   unencrypted session on the same transponder stops after starting, as before;
+# - the request that must wait receives CRIPTAT_ASTEAPTA and starts nothing (secundeCriptat() = how much is left):
+#   page asks again only for the last chosen channel, external players wait in request (asteaptaCriptat; a new one
+#   of the same key replaces it). Last request wins: an encrypted session with stop still pending resumes if the same
+#   browser requests the same channel again. Unencrypted
+# ones work as before; stopping them does not start the pause of encrypted starts (only stopping an encrypted
+# session, or one found encrypted after start, starts it: _stopRecording).
 #
-# URMEAZA TELEVIZORUL: caseta live din panou (si "Vezi live" pe canalul televizorului) urmeaza ce merge pe televizor.
-# Pagina tine deschisa o cerere lunga (tv_web /api/tv-upcoming, urmaresteTv): extensia de zap (_laZap, chemata la
-# inceputul fiecarui zap, din orice parte vine) o anunta pe firul principal, dupa zap; ceasul o anunta la standby si la
-# termen (URMEAZA_S). Pagina porneste apoi canalul de ACUM al televizorului (tv_web: urmeaza=1). Nimic nu se opreste din
-# pagina inaintea unui zap: pe aceeasi frecventa porneste intai inregistrarea noua (canalul de inregistrare al demuxului
-# ramane deschis, iar o pornire criptata nu asteapta pauza), pe alta frecventa zap-ul elibereaza singur tunerul
-# (cedeaza). Opririle au un cod pentru pagina (oprite: "zap", "standby", "fara_date", "nedecriptat" ...).
-# "Vezi live" pe un canal pe care transmisia nu-l poate lua fara televizor (motor, un singur tuner de satelit):
-# mutareTv spune daca televizorul poate trece pe el; zap-ul il face pagina canalelor (/api/channels-start).
+# FOLLOW TV: live box in panel (and "Watch live" on TV channel) follows what is running on TV. Page keeps a long
+# request open (tv_web /api/tv-upcoming, urmaresteTv): zap extension (_laZap, called at the start of every
+# zap, from anywhere it comes) notifies the main thread, after zap; clock notifies it at standby and at deadline
+# (URMEAZA_S). Page then starts the NOW channel of the TV (tv_web: follows=1). Nothing stops from the page before
+# a zap: on the same frequency, the new recording starts first (demux recording channel remains open, and an
+# encrypted start does not wait for pause), on another frequency the zap releases the tuner itself (yields).
+# Stops have a code for the page (stopped: "zap", "standby", "fara_date", "undecrypted" ...).
+# "Watch live" on a channel that the transmission cannot take without TV (motor, single satellite tuner):
+# mutareTv says if TV can switch to it; zap is done by the channel page (/api/channels-start).
 #
-# DECRIPTAREA: sesiunea unui canal criptat (sau al carei flux iese criptat) are `decriptare`: "asteapta" cat camul inca
-# incearca, "merge" cand imaginea iese clara din inregistrare (bitii transport_scrambling_control ai imaginii, din
-# RescrierePsi; firul sesiunii ii citeste si fara browser legat cat nu s-a hotarat), "nu" cand camul a raspuns definitiv
-# ca nu poate (JurnalCam: "not found", "rejected", "no matching reader" pe SID-ul canalului, la doua cereri la cel putin
-# REFUZ_CICLURI_S una de alta sau dupa REFUZ_TARZIU_S) sau nu raspunde deloc (DECRIPTARE_FARA_RASPUNS_S; cu raspunsuri
-# nehotarate, cel mult DECRIPTARE_MAX_S; amandoua socotite dupa TERMENELE DECRIPTARII, de la zap-ul televizorului pe
-# canal, cu DECRIPTARE_MIN_S de la primele date; o sesiune criptata fara niciun octet nu se mai opreste ca "fara_date").
-# La "nu" sesiunea se opreste (cod "nedecriptat", textNedecriptat: TEXT_NEDECRIPTAT; cand camul a raspuns "found" si
-# imaginea a ramas totusi criptata, TEXT_GASIT_RELEU sau TEXT_GASIT, motivul adevarat). Playerele
-# externe primeau fluxul abia la "merge" (asteaptaDecriptarea); din 02.12.2026 il primesc pe loc, ca pe 8001 (PLAYERELE
-# EXTERNE CA PE 8001, mai jos), iar la "nu" sesiunea se opreste si legatura se inchide.
-# Imaginea nu e "clara" nici cand bitii de criptare sunt 0, dar inceputurile PES ale imaginii nu au 00 00 01 (pachete
-# nedecriptate sau decriptate cu alta cheie; Chrome scrie atunci "packet_start_code_prefix"): RescrierePsi, CRIPTAT.
-# ACEEASI VERIFICARE PE AMBELE CAI: "Vezi live" porneste de obicei un canal pe care televizorul l-a citit deja (canalCriptat
-# = Da, "asteapta" de la pornire); pagina care urmeaza televizorul porneste canalul la 0,5-2 s dupa zap, cand PMT-ul
-# televizorului n-a venit (sIsCrypted -1), accesul nu e tinut minte, iar lamedb il poate da FTA. Ceasul reciteste atunci
-# canalCriptat() pentru sesiunea tanara fara decriptare (_criptatTarziu, pana la DECRIPTARE_FARA_RASPUNS_S de la primele
-# date) si o trece pe "asteapta" ca la pornire; canal_criptat (amanarea opririi, serializarea) ramane cel de la pornire.
-# Proba de noapte 13-14.10: FRANCE 2, DAZN 2, 13th Street, HISTORY, Cartoon Network stateau fara imagine si fara mesaj.
+# DECRYPTION: session of an encrypted channel (or whose stream exits encrypted) has `decriptare`: "wait" while cam
+# is still trying, "running" when image exits clear from recording (transport_scrambling_control bits of image,
+# from RescrierePsi; session thread reads them even without browser connected while not decided), "no" when cam
+# answered definitely that it cannot (JurnalCam: "not found", "rejected", "no matching reader" on channel SID, at two
+# requests at least REFUZ_CICLURI_S apart or after REFUZ_TARZIU_S) or does not answer at all (DECRIPTARE_FARA_RASPUNS_S;
+# with undecided answers, at most DECRIPTARE_MAX_S; both counted after DECRYPTION DEADLINES, from TV zap on
+# channel, with DECRIPTARE_MIN_S from first data; an encrypted session without any byte no longer stops as "fara_date").
+# At "no" the session stops (code "undecrypted", textNedecriptat: TEXT_NEDECRIPTAT; when cam answered "found"
+# and image remained encrypted anyway, TEXT_GASIT_RELEU or TEXT_GASIT, the real reason). External
+# players received the stream only at "running" (asteaptaDecriptarea); from 02.12.2026 they receive it on the spot,
+# like on 8001 (EXTERNAL PLAYERS LIKE ON 8001, below), and at "no" the session stops
+# and connection closes. Image is not "clear" even when encryption bits are 0, but image PES starts do not have
+# 00 00 01 (packets undecrypted or decrypted with another key; Chrome writes then "packet_start_code_prefix"):
+# RescrierePsi, ENCRYPTED. SAME CHECK ON BOTH PATHS: "Watch live" usually starts a channel that TV has already read
+# (canalCriptat = Yes, "wait" from start); page following TV starts channel at 0,5-2 s after zap, when TV
+# PMT hasn't arrived (sIsCrypted -1), access is not remembered, and lamedb can give it FTA. Clock then re-reads
+# canalCriptat() for the young session without decryption (_encryptedLate, up to DECRIPTARE_FARA_RASPUNS_S from first data)
+# and switches it to "wait" as at start; canal_criptat (stop postponement, serialization) remains the one from start.
+# Night test 13-14.10: FRANCE 2, DAZN 2, 13th Street, HISTORY, Cartoon Network were without image and without message.
 #
-# LISTA DE CANALE SI SEMNUL: inregistrarea fiecarei sesiuni e marcata ca una care cedeaza la zap (setYieldsToZap,
-# lib/dvb/hdscedare.h): lista de canale de pe televizor intreaba managerul de tunere ca pentru un zap si nu mai face gri
-# canalele de pe alte frecvente numai din cauza transmisiei (la zap transmisia cedeaza, mai jos). O inregistrare
-# adevarata nu e marcata: ce nu se poate porni din cauza ei ramane gri. Aceleasi inregistrari dau semnul "in retea"
-# (transmise(), urmaresteTransmise): in lista de canale, in barele de informatii si in pagina canalelor din web.
+# CHANNEL LIST AND SIGN: each session recording is marked as yielding on zap (setYieldsToZap, lib/dvb/hdscedare.h):
+# the TV channel list queries the tuner manager as if for a zap and no longer grays out channels from other
+# frequencies solely due to transmission (on zap the transmission yields, see below). A true recording is
+# not marked: what cannot be started because of it remains gray. The same recordings show the "in network" sign
+# (transmise(), urmaresteTransmise): in the channel list, in the info bars, and on the web channel page.
 #
-# PRIORITATEA: televizorul si inregistrarile castiga. Navigation.playServiceExtensions si recordServiceExtensions
-# (puse numai cat exista sesiuni): inainte de un zap sau de o inregistrare adevarata (nu verificarea unui
-# temporizator) care nu poate lua un tuner, sesiunile de pe alt transponder se opresc pe loc (tunerul e liber cand se
-# intoarce functia), iar pagina primeste motivul. Pe acelasi transponder nu se opreste nimic (tunerul e impartit).
-# La un grup de alternative fara nicio alternativa libera, Navigation.grupFaraTuner (cedeazaGrup): sesiunile care nu sunt
-# pe transponderul vreunei alternative, numai cat trebuie.
+# PRIORITY: the TV and recordings win. Navigation.playServiceExtensions and recordServiceExtensions (set
+# only while sessions exist): before a zap or a true recording (not a timer check) that cannot take
+# a tuner, sessions on another transponder stop immediately (the tuner is free when the function returns), and
+# the page receives the reason. On the same transponder, nothing stops (the tuner is shared). At an alternative
+# group with no free alternative, Navigation.grupFaraTuner (cedeazaGrup): sessions that are not on the transponder
+# of any alternative, only as much as needed.
 #
-# PLAYERELE EXTERNE PLECATE (aparatele din casa: Kodi, Emby, VLC): un player care inchide legatura nu se mai intoarce
-# de obicei (oprit, alt canal cerut prin alta cerere). Sesiunea lui nu tine locul altora: de la EXTERN_PREDA_S fara
-# legatura nu mai intra in limita de sesiuni (poateIncepe), iar o pornire care are nevoie de loc o opreste (_faLoc); fara
-# nimeni se opreste singura dupa EXTERN_FARA_CLIENT_S (cel mult setarea asteptare a browserului). O reconectare scurta
-# (proba si apoi redarea unui server media, o pauza) gaseste sesiunea vie si nu porneste nimic nou pe demux.
-# ASTEPTARILE PLAYERELOR EXTERNE: o cerere care asteapta pauza dintre porniri (PREA_REPEDE) se reincearca cand trece
-# pauza; numai cea care asteapta randul unui canal criptat (CRIPTAT_ASTEAPTA) asteapta si pauza criptatelor.
-# Firul sesiunii care s-a incheiat nu mai primeste legaturi (ataseaza, sub lacatul sesiunii), iar sesiunea lui nu se
-# mai refoloseste (sesiunePentru): o legatura noua porneste o sesiune noua, nu ramane agatata.
+# EXTERNAL PLAYERS GONE (home devices: Kodi, Emby, VLC): a player that closes the connection usually does not return (stopped,
+# another channel requested via another request). Its session does not take the place of others: from EXTERN_PREDA_S
+# without a connection it no longer enters the session limit (poateIncepe), and a start that needs space stops it (_faLoc); with
+# no one, it stops itself after EXTERN_FARA_CLIENT_S (at most the browser wait setting). A short reconnection (probe and
+# then playback of a media server, a pause) finds the session alive and does not start anything new on the demux.
+# EXTERNAL PLAYER WAITS: a request waiting for the pause between starts (PREA_REPEDE) is retried when the pause passes;
+# only the one waiting for the turn of an encrypted channel (CRIPTAT_ASTEAPTA) also waits for the encrypted pause.
+# The session thread that ended no longer receives connections (attach, under the session lock), and its session is no
+# longer reused (sesiunePentru): a new connection starts a new session, it does not remain hung.
 #
-# PLAYERELE EXTERNE CA PE 8001 (STM0212A, asistenta AS351, 02.12.2026: DVBViewer cu playlistul /tv-external dadea
-# "Tuning Error" si ~30 s la schimbarea canalului; pe 8001 acelasi lucru pornea in 0,06-0,48 s). Un player extern care
-# schimba canalul (aceeasi cheie) e un singur spectator, ca un client 8001:
-# - cererea noua pe alt transponder opreste INTAI, pe loc, sesiunea lui veche (si criptata, fara amanarea varstei), apoi
-#   verifica tunerul; pana acum tunerul se verifica inainte, cu sesiunea veche inca pornita, iar isPlayable cu canalul ei
-#   ignorat nu-l da liber cand canalul are si alte folosiri: 503 "tunerul e folosit" pana o oprea ceasul (15 s);
-# - opririle si pornirile LUI nu-l mai fac sa astepte (pauza criptatelor, PAUZA_COMUTARE_S): ca pe 8001, unde nu exista
-#   nicio pauza; cele ale altor clienti (browserul, alt player) raman pentru el ca pana acum;
-# - fluxul pleaca indata ce porneste inregistrarea (tv_web.fluxExtern), ca pe 8001: primele pachete pot fi criptate
-#   (sub o secunda, cat leaga cheia modulul de acces); daca nu se decripteaza, sesiunea se opreste si legatura se inchide;
-# - sesiunea unui player plecat (fara legatura si fara una pe drum) nu mai tine tunerul cand altcineva are nevoie de el:
-#   o pornire pe alt transponder fara tuner liber (alt player, browserul, o cerere 8001: lasaTunerulPlecatilor) o opreste
-#   pe loc; altfel ramane, ca o reconectare scurta pe acelasi canal (proba si redarea unui server media) sa o gaseasca.
+# EXTERNAL PLAYERS AS ON 8001 (STM0212A, support AS351, 02.12.2026: DVBViewer with the /tv-external playlist gave
+# "Tuning Error" and ~30 s when changing the channel; on 8001 the same thing started in 0,06-0,48 s). An external player
+# that changes the channel (same key) is a single viewer, like a 8001 client:
+# - the new request on another transponder stops FIRST, immediately, its old session (and encrypted, without age deferral), then
+#   checks the tuner; until now the tuner was checked before, with the old session still running, and isPlayable with its channel
+#   ignored did not give it free when the channel had other uses: 503 "tuner in use" until the clock stopped it (15 s);
+# - ITS stops and starts no longer make it wait (encrypted pause, PAUZA_COMUTARE_S): like on 8001, where there is
+#   no pause; those of other clients (browser, other player) remain for it as before;
+# - the stream leaves as soon as the recording starts (tv_web.fluxExtern), like on 8001: the first packets can be encrypted
+#   (under a second, while the access module binds the key); if it doesn't decrypt, the session stops and the connection closes;
+# - the session of a departed player (without a connection and without one on the way) no longer holds the tuner when someone else needs it:
+#   a start on another transponder without a free tuner (another player, the browser, a 8001 request: lasaTunerulPlecatilor) stops it
+#   immediately; otherwise it remains, so that a short reconnection on the same channel (probe and playback of a media server) can find it.
 #
-# FIRELE: tot ce atinge enigma2 ruleaza pe firul principal; firele sesiunilor cer munca printr-o coada si o teava de
-# trezire (eSocketNotifier). Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau obiectele lor.
+# THREADS: everything that touches enigma2 runs on the main thread; session threads request work through a queue and
+# a wake-up pipe (eSocketNotifier). The file imports nothing from enigma2 on load: PC probes provide their objects.
 
 import binascii
 import collections
@@ -154,88 +154,88 @@ ET = "[HdsTransmisie]"
 SESIUNI_PERMISE = ("1", "2")
 SESIUNI_IMPLICIT = "1"
 ASTEPTARI_PERMISE_S = (10, 20, 60)
-ASTEPTARE_IMPLICITA_S = 60      # o reincarcare sau o pauza scurta refoloseste sesiunea (nu mai costa 4 MB)
+ASTEPTARE_IMPLICITA_S = 60      # a reload or short pause reuses the session (no longer costs 4 MB)
 
-ZONA_KB = 4096                 # un canal de inregistrare nou lasa atat in driver (DMX_RecBuf); cu paza demuxului
-                               # numai primul dupa pornirea enigma2, deci socoteala pe fiecare pornire e prudenta
-PRAG_GOL_KB = 20 * 1024        # decodorul video cere ~17 MB vmalloc dintr-o bucata
+ZONA_KB = 4096                 # a new recording channel leaves that much in the driver (DMX_RecBuf); with demux
+                               # guard only the first one after enigma2 boot, so the calculation per boot is prudent
+PRAG_GOL_KB = 20 * 1024        # video decoder requests ~17 MB vmalloc contiguously
 CEAS_MS = 1000
-MEMORIE_S = 10                 # cat de des se reciteste memoria cat exista sesiuni (numai pentru pagina)
-FARA_DATE_S = 15               # o inregistrare fara niciun octet atata timp se opreste (acord pierdut, tuner luat)
-PREGATIRE_DAB_S = 45           # controlorul DAB asteapta releul cel mult 40 s; fara asteptare in firul principal
-TRIMITERE_S = 1.5              # cat poate astepta un browser lent inainte sa fie lasat (teava s-ar umple)
+MEMORIE_S = 10                 # how often memory is re-read while sessions exist (only for the page)
+FARA_DATE_S = 15               # a recording without any bytes for this long stops (lost lock, tuner taken)
+PREGATIRE_DAB_S = 45           # DAB controller waits for the relay at most 40 s; no waiting in the main thread
+TRIMITERE_S = 1.5              # how long a slow browser can wait before being dropped (pipe would fill)
 TEAVA_OCTETI = 1024 * 1024
 F_SETPIPE_SZ = 1031
-BLOC = 188 * 1024               # citirea din teava, pachete TS intregi
+BLOC = 188 * 1024               # reading from the pipe, full TS packets
 TS = 188
 JURNAL_MAX = 20
-PREIA_S = 8                    # o sesiune cu spectator acum sau in ultimele PREIA_S secunde e "folosita" de fereastra ei
+PREIA_S = 8                    # a session with a viewer now or in the last PREIA_S seconds is "used" by its window
 ALTA_FEREASTRA = "alta_fereastra"
-PAUZA_COMUTARE_S = 2.0         # cel putin atat intre doua inregistrari noi (comutarile rapide asteapta)
-EXTERN_PREDA_S = 3.0           # un player extern plecat de atat nu mai tine locul (PLAYERELE EXTERNE PLECATE, sus)
-EXTERN_FARA_CLIENT_S = 15      # sesiunea unui player extern plecat se opreste dupa atat (browserul: setarea asteptare)
-DOAR_FRECVENTA_S = 5.0         # cat se tine minte daca receptorul are motor / un singur tuner de satelit
+PAUZA_COMUTARE_S = 2.0         # at least this much between two new recordings (fast switches wait)
+EXTERN_PREDA_S = 3.0           # an external player gone for this long no longer holds the spot (EXTERNAL PLAYERS GONE, above)
+EXTERN_FARA_CLIENT_S = 15      # the session of a departed external player stops after this long (browser: wait setting)
+DOAR_FRECVENTA_S = 5.0         # how long it is remembered if the receiver has a motor / single satellite tuner
 PREA_REPEDE = "prea_repede"
-# transmisia unui canal criptat (cheia modulului de acces legata de inregistrare pe dmx 0) a blocat
-# driverul placii, iar receptorul a repornit singur; tot asa la 18:29 (fara semnal pana la repornire). Cu setarea ascunsa
-# config.hds_transmisie.criptate pe Nu (implicit Da din) numai canalele necriptate se transmit (browser, playlisturi, playere
-# externe); cu Da, criptatele merg serializat (CANALELE CRIPTATE, sus).
+# the stream of an encrypted channel (access module key bound to recording on dmx 0) blocked the board
+# driver, and the receiver rebooted itself; same at 18:29 (no signal until reboot). With hidden setting config.hds_transmisie.criptate
+# set to No (default Yes from) only unencrypted channels are streamed (browser, playlists, external players); with
+# Yes, encrypted ones run serialized (ENCRYPTED CHANNELS, above).
 CRIPTAT_OPRIT = "criptat_oprit"
-CRIPTAT_ASTEAPTA = "criptat_asteapta"   # pornirea criptata asteapta (o oprire amanata sau pauza dupa ultima oprire)
-# o sesiune criptata nu se opreste mai devreme de atat de la primele date: prima legare a cheii pe canalele noi ale
-# inregistrarii vine la urmatorul cuvant de control (12 si 13.10: la 2, 3, 6 si 7 s dupa pornire; cel mult ~10 s)
-# masurat pe receptor (pauza 15, 10 si 0 s, varsta 0 s, 22 de sesiuni criptate la 1-2 s): paza PID 0x000F tine
-# instanta inregistrarii, driverul ramane curat; de aceea implicitele sunt mici
+CRIPTAT_ASTEAPTA = "criptat_asteapta"   # Encrypted startup waits (delayed stop or pause after last stop); an encrypted
+# session does not stop earlier than this from the first data: the first key binding on new recording channels
+# comes at the next control word (12 and 13.10: at 2, 3, 6 and 7 s after startup; at most ~10 s) measured on
+# the receiver (pause 15, 10 and 0 s, age 0 s, 22 encrypted sessions at 1-2 s): PID 0x000F guard keeps the
+# recording instance, driver remains clean; that is why defaults are small
 VARSTA_CRIPTAT_S = 2.0
-VARSTE_CRIPTAT_S = (0, 30)      # limitele setarii ascunse config.hds_transmisie.criptate_varsta
-PAUZA_CRIPTAT_S = 2             # implicit: cel putin atat intre ultima oprire criptata si o pornire criptata
-# limitele setarii ascunse config.hds_transmisie.criptate_pauza; 0 (si varsta 0) numai pentru probele cu comutari
-# rapide; implicitele au venit din probele de comutare rapida (inainte 15 s si 12 s)
+VARSTE_CRIPTAT_S = (0, 30)      # Hidden setting limits config.hds_transmisie.criptate_varsta
+PAUZA_CRIPTAT_S = 2             # Default: at least this much between last encrypted stop and an encrypted
+# startup; limits of hidden setting config.hds_transmisie.criptate_pauza; 0 (and age 0) only for quick
+# switch tests; defaults came from quick switch tests (previously 15 s and 12 s)
 PAUZE_CRIPTAT_S = (0, 120)
 LAMEDB = "/etc/enigma2/lamedb"
-URMEAZA_S = 25                 # cat ramane deschisa cererea lunga a unei pagini care urmeaza televizorul
-URMARIRE_PAUZA_S = 10          # ZAP1: o pagina fara cerere deschisa (intre doua cereri) inca urmeaza televizorul atat
-URMARITORI_MAX = 16            # cate cereri lungi odata (peste: raspuns pe loc, pagina intreaba din nou peste o secunda)
+URMEAZA_S = 25                 # How long the long request of a page following the TV remains open
+URMARIRE_PAUZA_S = 10          # ZAP1: a page without an open request (between two requests) still follows the TV that much
+URMARITORI_MAX = 16            # How many long requests at once (over: immediate response, page asks again after a second)
 DECRIPTARE_ASTEAPTA = "asteapta"
 DECRIPTARE_MERGE = "merge"
 DECRIPTARE_NU = "nu"
-# TERMENELE DECRIPTARII (proba din 14.10: mesajul venea abia la 60 s, iar un canal fara niciun octet intra in bucla):
-# mesajul de canal criptat in cel mult ~30 s de la zap, desi pauza criptatelor (PAUZA_CRIPTAT_S) poate lua primele secunde.
-# Termenele se socotesc de la primele date ale sesiunii sau, cand televizorul e pe acelasi canal, de la zap-ul lui
-# (modulul de acces lucreaza pentru televizor din clipa zap-ului), dar sesiunea are oricum DECRIPTARE_MIN_S: cheia se
-# leaga si pe PID-urile inregistrarii la ~6 s dupa pornirea ei (ProSieben HD: imaginea la ~7,6 s dupa pornire).
-DECRIPTARE_FARA_RASPUNS_S = 25  # niciun raspuns al camului pe canal (oprit, blocat, un cam fara jurnal)
-DECRIPTARE_MAX_S = 25           # raspunsuri nehotarate (timeout, "found" fara imagine clara): atat, cel mult
-DECRIPTARE_MIN_S = 12           # cel putin atat de la primele date ale sesiunii (fara date: de la pornire) inainte de "nu"
-# playerele externe (VLC, Kodi) n-au mesajul paginii: raman termenele de dinainte, de la primele date, cu 503 si
-# Retry-After cat inca se incearca (tv_web, DECRIPTAREA)
+# DECRYPTION TIMEOUTS (test from 14.10: message came only at 60 s, and a channel without any byte entered a loop):
+# encrypted channel message in at most ~30 s from zap, although encrypted pause (PAUZA_CRIPTAT_S) may take the first
+# seconds. Timeouts are counted from the first session data or, when the TV is on the same channel, from its
+# zap (CAM works for the TV from the moment of zap), but the session has DECRIPTARE_MIN_S anyway: the key
+# also binds to recording PIDs at ~6 s after its startup (ProSieben HD: image at ~7.6 s after startup).
+DECRIPTARE_FARA_RASPUNS_S = 25  # No CAM response on channel (off, blocked, a CAM without log)
+DECRIPTARE_MAX_S = 25           # Indecisive responses (timeout, "found" without clear image): that much, at most
+DECRIPTARE_MIN_S = 12           # At least this much from the first session data (no data: from startup) before "no"; external
+# players (VLC, Kodi) do not have the page message: previous timeouts remain, from the first data, with 503 and
+# Retry-After while still trying (tv_web, DECRIPTAREA)
 DECRIPTARE_EXTERN_FARA_RASPUNS_S = 30
 DECRIPTARE_EXTERN_MAX_S = 60
-REFUZ_CICLURI_S = 6             # un refuz e definitiv cand se repeta la o cerere urmatoare a camului...
-REFUZ_TARZIU_S = 20             # ...sau cand ramane singurul raspuns atata timp
-# jurnalul modulului de acces: fara nume de fisier anume, se ia cel mai nou fisier .log cu "cam" in nume din aceste dosare
+REFUZ_CICLURI_S = 6             # A refusal is definitive when it repeats at a subsequent CAM request...
+REFUZ_TARZIU_S = 20             # ...or when it remains the only response for
+# that long; CAM log: no specific filename, the newest .log file with "cam" in the name from these folders is taken
 DOSARE_JURNALE_CAM = ("/tmp", "/var/log")
 TIPAR_JURNAL_CAM = re.compile(r"^[^/]*cam[^/]*\.log$", re.I)
-JURNAL_CAM_CITIRE = 256 * 1024  # cel mult atat la o citire (numai ce s-a scris de la citirea trecuta)
+JURNAL_CAM_CITIRE = 256 * 1024  # At most this much at a read (only what was written since the last read)
 
 
 def N_(text):
-	"""marcheaza textul pentru xgettext (po/Makefile.am --keyword=N_); traducerea se face la folosire, cu _"""
+	"""Marks text for xgettext (po/Makefile.am --keyword=N_); translation is done at usage, with _"""
 	return text
 
 
 TEXT_NEDECRIPTAT = N_("Canalul e criptat și receptorul nu-l poate decripta acum (fără card sau fără drepturi pentru el).")
-# camul a raspuns "found", dar imaginea sesiunii a ramas criptata (WCR, 13.11.2026): nu e "fara card sau fara drepturi".
-# Cat releul modulului (Stream Relay) da acelasi canal altcuiva (televizorul pornit prin releu, alt aparat), modulul trimite
-# cuvintele canalului numai releului, nu si receptorului: TEXT_GASIT_RELEU. Altfel (de pilda prima cheie a venit abia dupa
-# pornirea sesiunii): TEXT_GASIT, cu butonul paginii "Pornește din nou".
+# CAM responded "found", but the session image remained encrypted (WCR, 13.11.2026): it is not "no card or no rights".
+# As long as the Stream Relay gives the same channel to someone else (TV started via relay, another device), the module sends
+# channel words only to the relay, not to the receiver: TEXT_GASIT_RELEU. Otherwise (e.g., the first key came only after
+# session startup): TEXT_GASIT, with the page button "Start again".
 TEXT_GASIT_RELEU = N_("Canalul e transmis acum prin Stream Relay (pe televizor sau pe alt aparat), iar modulul de acces dă cheile lui numai acolo, așa că aici imaginea rămâne criptată. Încearcă din nou după ce televizorul trece pe alt canal sau după ce se oprește celălalt aparat.")
 TEXT_GASIT = N_("Modulul de acces a găsit cheia canalului, dar imaginea a rămas criptată în browser. Apasă \"Pornește din nou\".")
 
 
 def releulDaCanalul(ref):
-	"""Cate sesiuni ale serverului de flux al imaginii (Hds/DabT2/server8001.py) cerute de pe receptor (127.0.0.1 sau adresa
-	lui din retea: releul modulului de acces isi ia canalele de acolo) tin acum canalul `ref`. 0 cand nu se poate afla."""
+	"""How many image stream server sessions (Hds/DabT2/server8001.py) requested from the receiver (127.0.0.1 or its network
+	address: CAM relay gets its channels from there) currently hold the `ref` channel. 0 when it cannot be determined."""
 	try:
 		from Hds.DabT2 import server8001
 		return int(server8001.sesiuni_locale(ref) or 0)
@@ -245,12 +245,12 @@ def releulDaCanalul(ref):
 
 
 def textNedecriptat(ref, raspuns=None):
-	"""Textul opririi unui canal care nu se descifreaza: TEXT_NEDECRIPTAT, sau, pentru un canal ICAM (Sky Deutschland)
-	cand SoftCSA nu e gata acum (modulul pornit nu il poate descifra), acelasi text ca pe televizor
-	(HdsSoftCsa.TEXT_ICAM_CANAL: ce modul sa aleaga omul). Canalul e ICAM dupa memoria nucleului sau dupa CAID-urile
-	din lamedb (HdsStreamRelay.citesteLamedb, numai aici, la oprire). Camul a raspuns `raspuns` == "gasit" (JurnalCam),
-	dar imaginea a ramas criptata: TEXT_GASIT_RELEU cand releul da chiar acest canal (releulDaCanalul), altfel TEXT_GASIT.
-	Orice eroare: TEXT_NEDECRIPTAT."""
+	"""The text for stopping a channel that does not decrypt: TEXT_NEDECRIPTAT, or, for an ICAM channel (Sky Deutschland) when
+	SoftCSA is not ready yet (the started module cannot decrypt it), the same text as on the TV
+	(HdsSoftCsa.TEXT_ICAM_CANAL: which module the user should choose). The channel is ICAM based on the kernel memory or the
+	CAIDs in lamedb (HdsStreamRelay.citesteLamedb, only here, at stop). The CAM replied `raspuns` == "found" (JurnalCam), but
+	the image remained encrypted: TEXT_GASIT_RELEU when the relay provides this very channel (releulDaCanalul), otherwise TEXT_GASIT.
+	Any error: TEXT_NEDECRIPTAT."""
 	try:
 		from Components import HdsSoftCsa as S
 		from Components import HdsStreamRelay as SR
@@ -264,7 +264,7 @@ def textNedecriptat(ref, raspuns=None):
 		return _(TEXT_GASIT_RELEU) if releulDaCanalul(ref) else _(TEXT_GASIT)
 	return _(TEXT_NEDECRIPTAT)
 
-# tipul video din iServiceInformation.sVideoType (lib/dvb/decoder.h)
+# Video type from iServiceInformation.sVideoType (lib/dvb/decoder.h)
 VIDEO_DIN_TIP = {0: "mpeg2", 1: "h264", 3: "vc1", 4: "mpeg4", 5: "vc1", 6: "mpeg1", 7: "h265"}
 
 
@@ -284,7 +284,7 @@ _LAMEDB_CRIPTATE = {"semn": None, "chei": frozenset()}
 
 
 def _cheieServiciu(ref):
-	"""(sid, namespace, tsid, onid) din referinta, sau None."""
+	"""(sid, namespace, tsid, onid) from reference, or None."""
 	p = str(ref or "").split(":")
 	try:
 		return int(p[3], 16), int(p[6], 16), int(p[4], 16), int(p[5], 16)
@@ -293,8 +293,8 @@ def _cheieServiciu(ref):
 
 
 def criptateDinLamedb(cale=LAMEDB):
-	"""Cheile (sid, namespace, tsid, onid) ale serviciilor cu CAID-uri in lamedb (formatul 4: trei randuri pe serviciu,
-	al treilea cu ,C:xxxx), citite din nou numai cand fisierul s-a schimbat."""
+	"""Keys (sid, namespace, tsid, onid) of services with CAIDs in lamedb (format 4: three lines per service,
+	the third with ,C:xxxx), read again only when the file has changed."""
 	try:
 		st = os.stat(cale)
 	except OSError:
@@ -322,8 +322,8 @@ def criptateDinLamedb(cale=LAMEDB):
 
 
 def canalCriptat(ref):
-	"""True cand canalul `ref` e criptat dupa oricare din: serviciul care ruleaza (sIsCrypted), accesul tinut minte
-	(HdsAccesCanale) sau CAID-urile din lamedb. Un canal despre care nu se stie nimic trece (cele mai multe sunt FTA)."""
+	"""True when the `ref` channel is encrypted according to any of: running service (sIsCrypted), remembered
+	access (HdsAccesCanale) or CAIDs in lamedb. A channel about which nothing is known passes (most are FTA)."""
 	curata = refCurata(ref) or ref
 	try:
 		import NavigationInstance
@@ -351,12 +351,12 @@ def _jurnal(text):
 	print("%s %s" % (ET, text))
 
 
-# ---------------------------------------------------------------- setarile
+# ---------------------------------------------------------------- settings
 
 def initConfig():
-	"""config.hds_transmisie: permis (Da), standby (Da, din 0.7.0), sesiuni_max (1), asteptare (60 s). Ascunse (nu sunt pe
-	televizor si nici in pagina; se schimba in /etc/enigma2/settings cu enigma2 oprit): criptate (Da), criptate_pauza
-	(PAUZA_CRIPTAT_S secunde) si criptate_varsta (VARSTA_CRIPTAT_S secunde)."""
+	"""config.hds_transmisie: enabled (Yes), standby (Yes, from 0.7.0), sesiuni_max (1), wait (60 s). Hidden (not on the TV
+	and not on the page; they change in /etc/enigma2/settings with enigma2 off): encrypted (Yes), criptate_pauza
+	(PAUZA_CRIPTAT_S seconds) and criptate_varsta (VARSTA_CRIPTAT_S seconds)."""
 	from Components.config import config
 	if "hds_transmisie" in config.content.items:
 		return
@@ -384,7 +384,7 @@ def textDurata(secunde):
 
 
 class Setari(object):
-	"""Setarile citite din config (pe receptor) sau date de probe (pe PC)."""
+	"""Settings read from config (on receiver) or test data (on PC)."""
 
 	def __init__(self, config=None):
 		self._config = config
@@ -415,18 +415,18 @@ class Setari(object):
 			return ASTEPTARE_IMPLICITA_S
 
 	def _ascunsa(self, nume):
-		# o configuratie fara cheie (probele vechi; ConfigSubsection da KeyError) inseamna valoarea implicita
+		# A configuration without a key (old tests; ConfigSubsection gives KeyError) means the default value
 		try:
 			return getattr(self._c(), nume).value
 		except (AttributeError, KeyError):
 			return None
 
 	def criptate(self):
-		"""Setarea ascunsa config.hds_transmisie.criptate: canalele criptate se transmit (implicit Da din)."""
+		"""Hidden setting config.hds_transmisie.criptate: encrypted channels are transmitted (default Yes since)."""
 		return bool(self._ascunsa("criptate"))
 
 	def pauzaCriptat(self):
-		"""Setarea ascunsa config.hds_transmisie.criptate_pauza: secundele dintre ultima oprire si o pornire criptata."""
+		"""Hidden setting config.hds_transmisie.criptate_pauza: seconds between last stop and an encrypted startup."""
 		try:
 			v = int(self._ascunsa("criptate_pauza"))
 		except (TypeError, ValueError):
@@ -434,7 +434,7 @@ class Setari(object):
 		return max(PAUZE_CRIPTAT_S[0], min(PAUZE_CRIPTAT_S[1], v))
 
 	def varstaCriptat(self):
-		"""Setarea ascunsa config.hds_transmisie.criptate_varsta: cat traieste cel putin o sesiune criptata (secunde)."""
+		"""Hidden setting config.hds_transmisie.criptate_varsta: how long at least one encrypted session lives (seconds)."""
 		try:
 			v = float(int(self._ascunsa("criptate_varsta")))
 		except (TypeError, ValueError):
@@ -442,11 +442,11 @@ class Setari(object):
 		return max(float(VARSTE_CRIPTAT_S[0]), min(float(VARSTE_CRIPTAT_S[1]), v))
 
 
-# ---------------------------------------------------------------- referinte
+# ---------------------------------------------------------------- references
 
 def campuriRef(ref):
-	"""'1:0:19:283D:3FB:1:C00000:0:0:0:' -> (tip, sid, tsid, onid, ns) ca intregi, sau None pentru altceva decat un
-	serviciu DVB (cai de fisier, grupuri, marcaje)."""
+	"""'1:0:19:283D:3FB:1:C00000:0:0:0:' -> (type, sid, tsid, onid, ns) as integers, or None for anything other than
+	a DVB service (file paths, groups, markers)."""
 	p = str(ref or "").split(":")
 	if len(p) < 10 or p[0] != "1" or p[1] != "0":
 		return None
@@ -460,7 +460,7 @@ _CALE_DAB = re.compile(r'^http%3a//127\.0\.0\.1%3a(?:8898|8888)/dab/([A-Za-z0-9_
 
 
 def referintaDab(ref):
-	"""Doar adresele releului nostru, cu SID valid. -> referinta TS fara nume, sau None."""
+	"""Only our relay addresses, with valid SID. -> TS reference without name, or None."""
 	p = str(ref or "").split(":")
 	if len(p) < 11 or p[0] not in ("1", "4097") or p[1:3] != ["0", "2"]:
 		return None
@@ -477,7 +477,7 @@ def referintaDab(ref):
 
 
 def contextDab(ref):
-	"""Controlorul instalat si purtatorul fizic. Fara pornire sau cereri HTTP."""
+	"""Installed controller and physical carrier. No startup or HTTP requests."""
 	curata = referintaDab(ref)
 	if curata is None:
 		return None
@@ -496,8 +496,8 @@ def contextDab(ref):
 		parinte = None
 	eti = str(feed.get("fel")) in profil.FELURI_ETI
 	if eti:
-		# Exact serviciul pe care controlorul il scrie si releul il cere la 8001. Identitatea DVB difera de
-		# parintele scanat chiar cand frecventa este aceeasi; managerul nu le poate imparti tunerul.
+		# Exactly the service the controller writes and the relay requests at 8001. DVB identity differs from
+		# the scanned parent even when the frequency is the same; the manager cannot share the tuner.
 		from Hds.DabT2 import lamedb
 		x = lamedb.purtator_pentru({}, tp, feed)
 		purtator = x["ref"] if x else None
@@ -515,7 +515,7 @@ def referintaTuner(ref):
 
 
 def tunerDabLiber(context):
-	"""Un frontend liber pentru EDI brut sau ETI nescris in lamedb, fara alocare sau acord."""
+	"""A free frontend for raw EDI or ETI not written in lamedb, without allocation or tuning."""
 	try:
 		from enigma import eDVBFrontendParameters, eDVBFrontendParametersSatellite, eDVBResourceManager
 		from Hds.DabT2 import tuner
@@ -530,8 +530,8 @@ def tunerDabLiber(context):
 
 
 def refCurata(ref):
-	"""Referinta DVB de serviciu cu primele 10 campuri, litere mari, ':' la sfarsit; None pentru orice altceva (cai
-	de fisier, nume adaugate, caractere straine)."""
+	"""DVB service reference with the first 10 fields, uppercase, ':' at the end; None for anything else (file
+	paths, added names, foreign characters)."""
 	dab = referintaDab(ref)
 	if dab:
 		return dab
@@ -547,14 +547,14 @@ def refCurata(ref):
 
 
 def transponder(ref):
-	"""(ns, tsid, onid) sau None."""
+	"""(ns, tsid, onid) or None."""
 	c = campuriRef(referintaTuner(ref))
 	return (c[4], c[2], c[3]) if c else None
 
 
 def familie(ref):
-	"""'sat', 'teren' (0xEEEE), 'cablu' (0xFFFF) sau None: un tuner pe familie la receptoarele cu A satelit si B
-	combinat."""
+	"""'sat', 'terrestrial' (0xEEEE), 'cable' (0xFFFF) or None: one tuner per family on receivers with A satellite and
+	B combo."""
 	c = campuriRef(ref)
 	if not c:
 		return None
@@ -567,7 +567,7 @@ def familie(ref):
 
 
 def pozitieSatelit(ref):
-	"""Pozitia orbitala din spatiul de nume (in zecimi de grad, peste 1800 = vest) sau None pentru teren / cablu."""
+	"""Orbital position from namespace (in tenths of a degree, over 1800 = west) or None for terrestrial / cable."""
 	if familie(ref) != "sat":
 		return None
 	c = campuriRef(referintaTuner(ref))
@@ -576,19 +576,19 @@ def pozitieSatelit(ref):
 
 # ---------------------------------------------------------------- ce merge in browser
 
-# DECODORUL WASM AL PAGINII (HdsWebControl/tv-wasm/hdsdec.wasm): ce decodoare are, din decodoare.txt (il scrie
-# construieste-decodor-wasm.sh langa hdsdec.wasm; un nume pe rand, # = comentariu). Fara fisier: cele de baza (MPEG-2 /
-# MPEG-1, MP2 / MP3, AC-3). Cu h264 in lista, imaginea H.264 merge si in navigatoarele fara H.264 in MediaSource (Opera
-# sau Chromium pe Linux fara codecurile sistemului): pagina trimite h264=0, iar canalul trece pe playerul wasm (peWasm);
-# cu aac in lista se aude si sunetul AAC ADTS pe playerul wasm.
+# PAGE WASM DECODER (HdsWebControl/tv-wasm/hdsdec.wasm): which decoders it has, from decodoare.txt (written by
+# construieste-decodor-wasm.sh next to hdsdec.wasm; one name per line, # = comment). Without file: basic ones (MPEG-2 /
+# MPEG-1, MP2 / MP3, AC-3). With h264 in the list, H.264 image also works in browsers without H.264 in MediaSource (Opera or
+# Chromium on Linux without system codecs): page sends h264=0, and the channel switches to the wasm player (peWasm); with aac
+# in the list, AAC ADTS sound is also heard on the wasm player.
 DECODOARE_WASM = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Plugins", "Extensions",
 	"HdsWebControl", "tv-wasm", "decodoare.txt")
 DECODOARE_WASM_BAZA = frozenset(("mpeg1video", "mpeg2video", "mp2float", "mp3float", "ac3"))
-_decodoare_wasm = None           # citite o data (probele il pun inapoi pe None)
+_decodoare_wasm = None           # Read once (tests set it back to None)
 
 
 def decodoareWasm():
-	"""Numele decodoarelor din hdsdec.wasm (frozenset)."""
+	"""Names of decoders in hdsdec.wasm (frozenset)."""
 	global _decodoare_wasm
 	if _decodoare_wasm is None:
 		try:
@@ -605,8 +605,8 @@ def wasmAre(nume):
 
 
 def peWasm(video, wasm, h264=True):
-	"""True cand imaginea canalului o decodeaza playerul wasm al paginii: MPEG-2 / MPEG-1 (pagina are playerul wasm),
-	sau H.264 cand browserul nu-l decodeaza prin MediaSource (h264 False) si decodorul wasm il are."""
+	"""True when the channel image is decoded by the page's wasm player: MPEG-2 / MPEG-1 (page has wasm player), or H.264
+	when the browser does not decode it via MediaSource (h264 False) and the wasm decoder has it."""
 	video = (video or "").lower()
 	if not wasm:
 		return False
@@ -616,30 +616,30 @@ def peWasm(video, wasm, h264=True):
 
 
 def _seAudePeWasm(felurile):
-	"""Pe playerul wasm se aud MP2 / MP3 si AC-3, iar AAC ADTS numai cand decodorul il are."""
+	"""On the wasm player, MP2 / MP3 and AC-3 are heard, and AAC ADTS only when the decoder has it."""
 	return any(f in ("MPEG", "MP2", "MP3", "AC3", "AC-3", "DD") or (f == "AAC" and wasmAre("aac")) or
 		((f.startswith("AAC-HE") or f in ("HE-AAC", "LATM")) and wasmAre("aac_latm")) or
 		(f in ("AC3+", "E-AC3", "E-AC-3", "EAC3", "DD+") and wasmAre("eac3")) for f in felurile)
 
 
 def potrivire(video, audio, hevc=False, ac3=False, wasm=False, h264=True, codor=False):
-	"""Ce se poate reda in browser fara recodare. `video` = 'h264' | 'h265' | 'mpeg2' | ... | '' (nu se stie),
-	`audio` = felurile pistelor ('MPEG', 'AAC', 'AAC-HE', 'AC3', 'AC3+', ...), `hevc` / `ac3` = browserul le decodeaza
-	(MediaSource.isTypeSupported in pagina; ac3 si cand pagina decodeaza singura AC-3 cu decodorul wasm, hds-sunet.js),
-	`wasm` = pagina are playerul wasm (imaginea MPEG-2 / MPEG-1 si sunetul MP2 / MP3 / AC-3 se decodeaza in browser;
-	E-AC-3, AAC si HE-AAC nu sunt in decodorul lui). Cu ac3 si wasm sunetul AC-3 merge sigur.
-	`h264` = browserul decodeaza H.264 prin MediaSource (pagina trimite h264=0 cand nu: Opera sau Chromium pe Linux fara
-	codecurile sistemului, missile, LinuxSat 163972 #969322; fara parametru, ca inainte, se presupune ca da). Atunci, cand
-	decodorul wasm al paginii are H.264 (decodoare.txt) si pagina are playerul wasm, canalul merge pe el (peWasm), ca la
-	MPEG-2. `codor` = receptorul recodeaza imaginea HEVC in H.264 pentru acest browser (TRANSCODAREA PENTRU BROWSER,
-	transcodareBrowser; tv_web il pune numai la HEVC fara hevc si cu h264): atunci canalul merge, recodat.
-	-> (merge, text): merge False = refuz, cu motivul; True cu text = merge, cu avertizarea de spus."""
+	"""What can be played in the browser without transcoding. `video` = 'h264' | 'h265' | 'mpeg2' | ... | ''
+	(unknown), `audio` = track types ('MPEG', 'AAC', 'AAC-HE', 'AC3', 'AC3+', ...), `hevc` / `ac3` = browser decodes them
+	(MediaSource.isTypeSupported in page; ac3 also when the page decodes AC-3 itself with the wasm decoder, hds-sunet.js),
+	`wasm` = page has wasm player (MPEG-2 / MPEG-1 image and MP2 / MP3 / AC-3 sound are decoded in browser; E-AC-3,
+	AAC and HE-AAC are not in its decoder). With ac3 and wasm, AC-3 sound works for sure. `h264`
+	= browser decodes H.264 via MediaSource (page sends h264=0 when not: Opera or Chromium on Linux without system codecs,
+	missile, LinuxSat 163972 #969322; without parameter, as before, it is assumed it does). Then, when the page's wasm
+	decoder has H.264 (decodoare.txt) and the page has the wasm player, the channel runs on it (peWasm), like MPEG-2.
+	`codor` = receiver transcodes HEVC image to H.264 for this browser (TRANSCODING FOR BROWSER, transcodareBrowser;
+	tv_web sets it only for HEVC without hevc and with h264): then the channel runs, transcoded. -> (runs,
+	text): runs False = refusal, with reason; True with text = runs, with warning to display."""
 	video = (video or "").lower()
 	felurile = [str(a or "").upper() for a in (audio or [])]
 	if video in ("mpeg2", "mpeg1"):
 		if not wasm:
 			return False, _("Acest canal trimite imaginea în MPEG-2, iar acest browser nu o poate reda (îi lipsește WebAssembly sau WebGL). Încearcă Chrome, Edge, Firefox sau Safari nou.")
-		# aceleasi alegeri ca RescrierePsi cu wasm: MP2 / MP3, (AAC cand decodorul il are), apoi AC-3
+		# Same choices as RescrierePsi with wasm: MP2 / MP3, (AAC when decoder has it), then AC-3
 		if felurile and not _seAudePeWasm(felurile):
 			return True, _cuImagine(textSunet(felurile, ac3, wasm, video))
 		return True, _("Imaginea acestui canal (MPEG-2) se decodează în browser, pe procesorul calculatorului.")
@@ -648,7 +648,7 @@ def potrivire(video, audio, hevc=False, ac3=False, wasm=False, h264=True, codor=
 	if video == "h265" and not hevc:
 		return False, _("Acest canal trimite imaginea în HEVC, iar acest browser nu o poate reda. Încearcă Chrome sau Edge pe un calculator cu placă video nouă, sau Safari.")
 	if video == "h264" and not h264 and peWasm(video, wasm, h264):
-		# browserul fara H.264 in MediaSource, decodorul wasm il are: playerul wasm, cu sunetul pe care il are el
+		# Browser without H.264 in MediaSource, wasm decoder has it: wasm player, with the sound it has
 		if felurile and not _seAudePeWasm(felurile):
 			return True, _cuImagine(textSunet(felurile, ac3, wasm, video, h264))
 		return True, _("Imaginea acestui canal (H.264) se decodează în browser, pe procesorul calculatorului.")
@@ -656,34 +656,34 @@ def potrivire(video, audio, hevc=False, ac3=False, wasm=False, h264=True, codor=
 		return False, _("Acest canal trimite imaginea în H.264, iar acest browser nu o poate decoda (de pildă Opera sau Chromium pe Linux, fără codecurile video ale sistemului). Încearcă Chrome, Edge sau Firefox, sau un player din casă.")
 	if video in ("vc1", "mpeg4"):
 		return False, _("Acest canal trimite imaginea într-un format pe care browserele nu îl redau.")
-	# aceleasi alegeri ca RescrierePsi: MP2 / MP3, AAC ADTS ("AAC"), AC-3 numai daca browserul il reda; HE-AAC LATM
-	# ("AAC-HE") si E-AC-3 ("AC3+") ies din PMT
+	# Same choices as RescrierePsi: MP2 / MP3, AAC ADTS ("AAC"), AC-3 only if browser plays it; HE-AAC LATM
+	# ("AAC-HE") and E-AC-3 ("AC3+") come from PMT
 	are_mp2 = any(f in ("MPEG", "MP2", "MP3") for f in felurile)
 	are_adts = any(f == "AAC" for f in felurile)
 	are_ac3 = any(f in ("AC3", "AC-3", "DD") for f in felurile)
 	if felurile and not (are_mp2 or are_adts):
 		if are_ac3 and ac3:
 			if wasm:
-				return True, ""   # pagina are si decodorul wasm al paginii: AC-3 se aude (nativ sau decodat acolo)
+				return True, ""   # Page also has the page's wasm decoder: AC-3 is heard (natively or decoded there)
 			return True, _("Sunetul acestui canal e AC-3. Unele browsere îl redau, altele nu.")
 		return True, _cuImagine(textSunet(felurile, ac3, wasm, video))
 	if not video:
 		if wasm:
-			return True, ""   # playerul afla formatul din flux si trece singur pe playerul wasm la MPEG-2
+			return True, ""   # Player finds format from stream and switches itself to wasm player for MPEG-2
 		return True, _("Formatul imaginii nu se știe încă. Dacă nu apare imaginea, canalul e probabil MPEG-2.")
 	return True, ""
 
 
-# felurile pistelor din RescrierePsi (PMT) in numele din potrivire()
+# Track types from RescrierePsi (PMT) in the names from potrivire()
 _FEL_POTRIVIRE = {"MP2": "MPEG", "AAC": "AAC", "AC3": "AC3", "HE-AAC": "AAC-HE", "E-AC3": "AC3+"}
 
 
 def _sunet(felurile, ac3=False, wasm=False, video="", h264=True):
-	"""(textul despre sunet, sunetul nu se aude): aceleasi alegeri ca potrivire() si RescrierePsi. Pe playerul wasm
-	(imaginea MPEG-2 / MPEG-1, sau H.264 cu h264 False si decodorul cu H.264: peWasm) se aud MP2 / MP3 si AC-3, plus AAC
-	ADTS cand decodorul il are; altfel MP2 / MP3, AAC ADTS si AC-3 numai daca browserul il reda
-	(ac3; cu wasm si ac3 il decodeaza pagina, deci se aude fara avertizare).
-	Formatul se spune cand se stie: AC-3, E-AC-3, HE-AAC LATM."""
+	"""(sound text, sound not heard): same choices as potrivire() and RescrierePsi. On the wasm player (MPEG-2 /
+	MPEG-1 image, or H.264 with h264 False and decoder with H.264: peWasm) MP2 / MP3 and AC-3 are heard, plus AAC ADTS
+	when the decoder has it; otherwise MP2 / MP3, AAC ADTS and AC-3 only if browser plays it (ac3;
+	with wasm and ac3 the page decodes it, so it is heard without warning).
+	Format is stated when known: AC-3, E-AC-3, HE-AAC LATM."""
 	felurile = [str(a or "").upper() for a in (felurile or [])]
 	if not felurile:
 		return "", False
@@ -710,12 +710,12 @@ def _sunet(felurile, ac3=False, wasm=False, video="", h264=True):
 
 
 def textSunet(felurile, ac3=False, wasm=False, video="", h264=True):
-	"""Numai ce se spune despre sunet ("" cand o pista se aude), fara nimic despre imagine."""
+	"""Only what is said about sound ("" when a track is heard), nothing about image."""
 	return _sunet(felurile, ac3, wasm, video, h264)[0]
 
 
 def _cuImagine(text):
-	"""Lista canalelor si verificarea: sunetul nu se aude, dar imaginea da (o spune dinainte, dupa format)."""
+	"""Channel list and verification: sound is not heard, but image is (stated beforehand, by format)."""
 	return text + " " + _("Imaginea merge.")
 
 
@@ -724,11 +724,11 @@ def _felurileDinPiste(piste):
 
 
 def avertizarePmt(video, piste, ac3=False, wasm=False, h264=True):
-	"""Avertizarea paginii dupa PMT-ul fluxului (RescrierePsi: imaginea si pistele audio care chiar vin). La pornire se
-	stie numai ce spune baza de canale, care poate avea alte piste decat are canalul acum (Das Erste HD: numai AC-3 in
-	baza, trei piste MP2 si una AC-3 in PMT). Numai sunetul (textSunet, cu formatul) si, la MPEG-2 pe playerul wasm,
-	decodarea in browser: "Imaginea merge." o adauga pagina abia cand vin cadre adevarate si o scoate cand se opresc
-	(player.js, sunet_lipsa); la un post de radio (PMT fara imagine) nu apare deloc (proba de noapte 13-14.10)."""
+	"""Page warning after stream PMT (RescrierePsi: image and audio tracks that actually arrive). At startup, only what the
+	channel database says is known, which may have different tracks than the channel currently has (Das Erste HD: only AC-3 in
+	database, three MP2 tracks and one AC-3 in PMT). Only sound (textSunet, with format) and, for MPEG-2 on wasm player,
+	decoding in browser: "Image is running." is added by the page only when real frames arrive and removed when they stop
+	(player.js, sunet_lipsa); for a radio station (PMT without image) it does not appear at all (night test 13-14.10)."""
 	video = (video or "").lower()
 	text = textSunet(_felurileDinPiste(piste), ac3, wasm, video, h264)
 	if text:
@@ -741,20 +741,20 @@ def avertizarePmt(video, piste, ac3=False, wasm=False, h264=True):
 
 
 def sunetLipsa(video, piste, ac3=False, wasm=False, h264=True):
-	"""True cand nicio pista din PMT nu se aude in browser (pagina adauga atunci "Imaginea merge." la cadrele adevarate)."""
+	"""True when no track from PMT is heard in browser (page then adds "Image is running." to real frames)."""
 	return _sunet(_felurileDinPiste(piste), ac3, wasm, video, h264)[1]
 
 
 def infoCanal(ref, serviciu_tv=None, ref_tv=None, baza=None):
-	"""{'video': codec, 'audio': [felurile pistelor]} pentru canalul `ref`. Canalul de pe televizor din serviciul care
-	ruleaza (sVideoType, pistele audio); celelalte din baza de canale a imaginii (Components/HdsBazaCanale: vd[6],
-	a[*][1]). Ce nu se stie ramane gol.
-	Randul dat de HdsBazaCanale.cauta() e desfacut si PLAT: grupa pistelor ("pi") sta in cheile de sus "a", "d", "x",
-	"tt" (_ORDINE_CANAL, valoare_grupa(rand, "pi")); inainte se citea rand["pi"]["a"], care nu exista,
-	deci canalele care nu erau pe televizor ieseau fara sunet (de exemplu REGIO TV, Baden TV).
-	Felul din baza poate avea dupa un spatiu asezarea canalelor ("MPEG 2.0", "AC3 MC", Components/HdsPisteCanale.py):
-	se ia numai primul cuvant, ca la canalul televizorului; altfel potrivire() nu recunostea nicio pista (arte HD:
-	"Sunetul acestui canal nu se aude in browser" in lista paginii, cu patru piste MP2)."""
+	"""{'video': codec, 'audio': [track types]} for `ref` channel. Channel from TV from running service (sVideoType,
+	audio tracks); others from image channel database (Components/HdsBazaCanale: vd[6], a[*][1]). What is unknown
+	remains empty. Row given by
+	HdsBazaCanale.cauta() is unpacked and FLAT: track group ("pi") stays in top keys "a", "d", "x", "tt" (_ORDINE_CANAL,
+	valoare_grupa(row, "pi")); previously row["pi"]["a"] was read, which does not exist, so channels
+	not on TV came out without sound (e.g., REGIO TV, Baden TV). Type from database may
+	have channel layout after a space ("MPEG 2.0", "AC3 MC", Components/HdsPisteCanale.py): only the first word
+	is taken, like for the TV channel; otherwise potrivire() did not recognize any track (arte HD: "This
+	channel's sound is not heard in browser" in page list, with four MP2 tracks)."""
 	rez = {"video": "", "audio": []}
 	if serviciu_tv is not None and ref_tv and _aceeasiRef(ref, ref_tv):
 		try:
@@ -795,12 +795,12 @@ def _aceeasiRef(a, b):
 
 
 def _acelasiTv(a, b):
-	"""Acelasi lucru pe televizor: canalele DVB dupa refCurata, restul (fisiere, adrese) ca text."""
+	"""Same thing on TV: DVB channels by refCurata, rest (files, addresses) as text."""
 	return (refCurata(a) or (a or "")) == (refCurata(b) or (b or ""))
 
 
 class _Urmaritor(object):
-	"""O pagina care urmeaza televizorul (Manager.urmaresteTv)."""
+	"""A page following the TV (Manager.urmaresteTv)."""
 	__slots__ = ("functie", "ref", "standby", "termen", "cheie")
 
 	def __init__(self, functie, ref, standby, termen, cheie):
@@ -808,12 +808,12 @@ class _Urmaritor(object):
 
 
 class JurnalCam(object):
-	"""Raspunsurile camului din jurnalul lui (numai citire; modulele de acces scriu pentru fiecare cerere
-	"(CAID@PROVID/CHID/SID/LEN:SUMA): found|not found|rejected ... (N ms)"), pe SID. Jurnalul e gasit dupa tipar, nu dupa
-	nume: cel mai nou fisier .log cu "cam" in nume din `dosare` (DOSARE_JURNALE_CAM) care are randuri de cereri, altfel
-	cel mai nou; `cai` (probe) da cai anume, luate in ordine. Se citeste numai ce s-a scris de la marcheaza() (pornirea unei sesiuni criptate) incoace, cel mult
-	JURNAL_CAM_CITIRE odata, numai cat o sesiune asteapta decriptarea. Fara jurnal (alt cam, jurnalul oprit): niciun
-	raspuns, deci hotaraste DECRIPTARE_FARA_RASPUNS_S."""
+	"""CAM responses from its log (read-only; access modules write for each request "(CAID@PROVID/CHID/SID/LEN:SUM):
+	found|not found|rejected ... (N ms)"), on SID. The log is found by pattern, not by name: the newest .log file with
+	"cam" in the name from `dosare` (DOSARE_JURNALE_CAM) that has request rows, otherwise the newest; `cai` (probes)
+	provides specific paths, taken in order. Only what has been written since marcheaza() (start of an encrypted session) is read, at most JURNAL_CAM_CITIRE
+	at a time, only while a session is waiting for decryption. Without a log (different CAM, log disabled): no
+	response, so DECRIPTARE_FARA_RASPUNS_S decides."""
 
 	RAND = re.compile(r"\(([0-9A-Fa-f]{4})[@&]([0-9A-Fa-f]{1,8})/(?:[0-9A-Fa-f]{4}/)?([0-9A-Fa-f]{4})/[0-9A-Fa-f]{1,4}:"
 		r"[0-9A-Fa-f]+\):\s*([A-Za-z][A-Za-z0-9 ]*)")
@@ -825,7 +825,7 @@ class JurnalCam(object):
 		self._cale = None
 		self._poz = None
 		self._rest = b""
-		self._evenimente = collections.deque(maxlen=2000)   # (cand, sid, fel)
+		self._evenimente = collections.deque(maxlen=2000)   # (when, sid, type)
 
 	def _gaseste(self):
 		if self.cai is not None:
@@ -853,8 +853,8 @@ class JurnalCam(object):
 				except OSError:
 					continue
 		candidati.sort(reverse=True)
-		# intai cel mai nou care are chiar randuri de cereri de decriptare (un alt jurnal cu "cam" in nume nu-l ia locul),
-		# altfel cel mai nou: jurnalul unui modul care n-a primit inca nicio cerere e gol
+		# First the newest one that actually has decryption request lines (another log with "cam" in name does not take its place),
+		# otherwise the newest: log of a module that has not received any request yet is empty
 		for _timp, cale in candidati[:5]:
 			if self._are_cereri(cale):
 				return cale
@@ -870,8 +870,8 @@ class JurnalCam(object):
 			return False
 
 	def marcheaza(self):
-		"""De aici incolo (o sesiune criptata a pornit): daca jurnalul nu se citeste acum, citirea incepe de la capatul
-		lui de acum (ce era scris inainte nu priveste sesiunea)."""
+		"""From here on (an encrypted session started): if the log is not read now, reading starts from its current end
+		(what was written before does not concern the session)."""
 		if self._poz is not None:
 			return
 		self._cale = self._gaseste()
@@ -885,7 +885,7 @@ class JurnalCam(object):
 
 	@staticmethod
 	def fel(text):
-		"""'gasit' (found, cache), 'refuzat' (not found, rejected, no matching reader) sau 'incearca' (restul: timeout,
+		"""'found' (found, cache), 'refused' (not found, rejected, no matching reader) or 'trying' (rest: timeout,
 		sleeping ...)."""
 		t = text.strip().lower()
 		if t.startswith("not found") or t.startswith("rejected") or t.startswith("no matching reader"):
@@ -895,7 +895,7 @@ class JurnalCam(object):
 		return "incearca"
 
 	def citeste(self, acum):
-		"""Randurile noi ale jurnalului (firul principal, de la ceas)."""
+		"""New log lines (main thread, from clock)."""
 		if self._poz is None:
 			self.marcheaza()
 			if self._poz is None:
@@ -906,7 +906,7 @@ class JurnalCam(object):
 			self._poz, self._cale = None, None
 			return
 		if marime < self._poz:
-			self._poz, self._rest = 0, b""      # jurnalul a fost golit sau rotit
+			self._poz, self._rest = 0, b""      # Log was cleared or rotated
 		if marime == self._poz:
 			return
 		try:
@@ -927,13 +927,13 @@ class JurnalCam(object):
 			self._evenimente.popleft()
 
 	def opreste(self):
-		"""Nicio sesiune nu mai asteapta: urmatoarea marcheaza() incepe de la capatul de atunci."""
+		"""No session is waiting anymore: next marcheaza() starts from the end at that time."""
 		self._poz, self._rest = None, b""
 
 	def raspuns(self, sid, de_la, acum, baza):
-		"""Ce a raspuns camul pentru `sid` de la `de_la` (ceasul monoton al pornirii sesiunii): 'gasit', 'refuzat'
-		(definitiv: la doua cereri la cel putin REFUZ_CICLURI_S una de alta, ori singurul raspuns de la `baza` de cel putin
-		REFUZ_TARZIU_S), 'incearca' sau None (nimic)."""
+		"""What the CAM replied for `sid` from `de_la` (the monotonic clock of session startup): 'found', 'rejected'
+		(definitively: at two requests at least REFUZ_CICLURI_S apart, or the only response from `baza` of at least
+		REFUZ_TARZIU_S), 'try' or None (nothing)."""
 		if sid is None:
 			return None
 		ev = [(t, f) for t, s, f in self._evenimente if s == sid and t >= de_la - 1.0]
@@ -948,13 +948,13 @@ class JurnalCam(object):
 
 
 def inregistrariPornite():
-	"""Referintele (text) inregistrarilor enigma2 pregatite sau pornite acum (temporizatoarele, inclusiv
-	inregistrarea pe loc); transmisiile noastre nu sunt aici (inregistrari facute direct, fara temporizator)."""
+	"""References (text) of enigma2 recordings prepared or started now (timers, including
+	instant recording); our streams are not here (recordings made directly, without timer)."""
 	try:
 		import NavigationInstance
 		rez = []
 		for t in getattr(getattr(NavigationInstance.instance, "RecordTimer", None), "timer_list", None) or []:
-			if getattr(t, "justplay", False) or getattr(t, "state", None) not in (1, 2):   # pregatita, pornita
+			if getattr(t, "justplay", False) or getattr(t, "state", None) not in (1, 2):   # prepared, started
 				continue
 			r = getattr(getattr(t, "service_ref", None), "ref", None)
 			if r is not None:
@@ -966,7 +966,7 @@ def inregistrariPornite():
 
 
 def _sincron(date):
-	"""Primul octet de unde incep trei pachete TS la rand (0x47 la 0, 188, 376), sau -1."""
+	"""First byte where three TS packets start in a row (0x47 at 0, 188, 376), or -1."""
 	n = len(date)
 	i = date.find(b"\x47")
 	while 0 <= i and i + 2 * TS < n:
@@ -976,17 +976,17 @@ def _sincron(date):
 	return -1
 
 
-# ---------------------------------------------------------------- sesiunea
+# ---------------------------------------------------------------- session
 
 class Sesiune(object):
-	"""Un canal transmis spre un browser. Firul principal: rec, w, starea. Firul sesiunii: r, clientul legat."""
+	"""A channel streamed to a browser. Main thread: rec, w, state. Session thread: r, bound client."""
 
 	def __init__(self, sid, ref, nume, cine, browser, adresa, perete, mon):
 		self.id = sid
 		self.ref = ref
 		self.nume = nume
-		self.cine = cine                 # cheia browserului (asocierea sau adresa)
-		self.browser = browser           # numele de aratat
+		self.cine = cine                 # Browser key (association or address)
+		self.browser = browser           # Name to display
 		self.adresa = adresa
 		self.inceput = perete
 		self.inceput_mon = mon
@@ -997,33 +997,33 @@ class Sesiune(object):
 		self.ultim_octet_mon = None
 		self.cu_client = False
 		self.fara_spectator_din = mon
-		self.motiv = None                # de ce s-a oprit (text pentru om)
+		self.motiv = None                # Why it stopped (text for user)
 		self.oprita = threading.Event()
 		self.fir = None
 		self.lacat = threading.Lock()
-		self.client_nou = None           # (fd, la_plecare), pus de firul principal, luat de firul sesiunii
-		self.releu = None                # 0.7.0: (gazda, port, cheie) pentru un canal din lista Stream Relay
+		self.client_nou = None           # (fd, la_plecare), set by the main thread, taken by the session thread
+		self.releu = None                # 0.7.0: (host, port, key) for a channel from the Stream Relay list
 		self.dab_controlor = None
 		self.dab_abonament = None
-		self.ac3 = False                 # browserul reda AC-3 (pista AC-3 ramane in PMT, vezi RescrierePsi)
-		self.pista = None                # PID-ul pistei audio alese din pagina (None = alegerea obisnuita)
-		self.piste = []                  # pistele audio din PMT (puse de firul sesiunii, din RescrierePsi.piste)
-		self.pmt_citit = False           # firul sesiunii a citit PMT-ul fluxului (piste si video sunt ale lui)
+		self.ac3 = False                 # Browser plays AC-3 (AC-3 track remains in PMT, see RescrierePsi)
+		self.pista = None                # PID of audio track chosen from page (None = usual choice)
+		self.piste = []                  # Audio tracks from PMT (set by session thread, from RescrierePsi.piste)
+		self.pmt_citit = False           # Session thread read stream PMT (tracks and video are its own)
 		self.extern = False              # player extern (VLC, Kodi): PMT-ul trece intreg
-		self.fereastra = ""              # fereastra (fila) browserului care a pornit sesiunea; "" = pagina veche, fara id
-		self.urmeaza_tv = None           # ZAP1: True / False = pornita cu / fara urmeaza=1 (tv_web); None = nu se stie
-		self.criptat = None              # imaginea iese criptata (RescrierePsi.criptat), None = nu se stie
-		self.wasm = False                # pagina are playerul wasm: la imagine MPEG-2 raman in PMT MP2 / MP3 si AC-3
-		self.h264 = True                 # browserul decodeaza H.264 prin MediaSource (h264=0: H.264 pe playerul wasm, peWasm)
-		self.video = ""                  # formatul imaginii din PMT (RescrierePsi.video): mpeg2, mpeg1, h264, h265
-		self.canal_criptat = False       # canalul e criptat (la pornire): oprirea se amana, pornirile se serializeaza
-		self.prim_octet_mon = None       # ceasul monoton al primelor date din teava (de aici se socoteste varsta)
-		self.reluabila = False           # oprirea amanata se anuleaza daca acelasi browser cere din nou acelasi canal
-		self.fir_gata = False            # firul sesiunii s-a incheiat: nimeni nu mai citeste teava
-		self.decriptare = None           # canalele criptate: DECRIPTARE_ASTEAPTA, _MERGE sau _NU (DECRIPTAREA); None = FTA
-		self.video_pachete = 0           # pachetele imaginii vazute de firul sesiunii (0 = nicio imagine inca)
-		self.decriptare_din = None       # de cand asteapta din nou decriptarea (cheia pierduta dupa ce a mers)
-		self.transcodare = None          # HTC0812A: {"port": n} = fluxul vine recodat in H.264 de codorul placii
+		self.fereastra = ""              # Browser window (tab) that started the session; "" = old page, without id
+		self.urmeaza_tv = None           # ZAP1: True / False = started with / without follows=1 (tv_web); None = unknown
+		self.criptat = None              # image is encrypted (RescrierePsi.criptat), None = unknown
+		self.wasm = False                # page has wasm player: for MPEG-2 image, MP2 / MP3 and AC-3 remain in PMT
+		self.h264 = True                 # browser decodes H.264 via MediaSource (h264=0: H.264 on wasm player, peWasm)
+		self.video = ""                  # image format from PMT (RescrierePsi.video): mpeg2, mpeg1, h264, h265
+		self.canal_criptat = False       # channel is encrypted (at startup): stop is delayed, startups are serialized
+		self.prim_octet_mon = None       # monotonic clock of the first data from the pipe (used to calculate age)
+		self.reluabila = False           # delayed stop is canceled if the same browser requests the same channel again
+		self.fir_gata = False            # session thread ended: no one is reading the pipe anymore
+		self.decriptare = None           # encrypted channels: DECRIPTARE_ASTEAPTA, _MERGE or _NU (DECRIPTAREA); None = FTA
+		self.video_pachete = 0           # image packets seen by the session thread (0 = no image yet)
+		self.decriptare_din = None       # time since waiting for decryption again (key lost after it was working)
+		self.transcodare = None          # HTC0812A: {"port": n} = stream comes recoded in H.264 by the board encoder
 
 	def descriere(self, acum_mon):
 		return {
@@ -1034,31 +1034,31 @@ class Sesiune(object):
 			"piste": list(self.piste or []), "pista": self.pista, "extern": bool(self.extern),
 			"fereastra": self.fereastra, "criptat": self.criptat, "video": self.video,
 			"decriptare": self.decriptare,
-			# imaginea o decodeaza playerul wasm al paginii (MPEG-2 / MPEG-1, sau H.264 cu h264=0 si decodorul cu H.264): un canal
-			# pornit cu formatul necunoscut trece singur pe wasm cand PMT-ul arata H.264 (player.js, MI8)
+			# image is decoded by the page's wasm player (MPEG-2 / MPEG-1, or H.264 with h264=0 and H.264 decoder): a channel started
+			# with unknown format switches to wasm automatically when PMT shows H.264 (player.js, MI8)
 			"pe_wasm": bool(self.video and peWasm(self.video, self.wasm, self.h264)),
-			# avertizarea paginii dupa PMT-ul fluxului (None = PMT-ul nu s-a citit inca; "" = nimic de spus)
+			# page warning after stream PMT (None = PMT not read yet; "" = nothing to say)
 			"avertizare": avertizarePmt(self.video, self.piste, self.ac3, self.wasm, self.h264) if self.pmt_citit else None,
-			# sunetul nu se aude: pagina adauga "Imaginea merge." numai cat vin cadre (player.js, paza cadrelor)
+			# sound not audible: page adds "Imaginea merge." only while frames arrive (player.js, frame watchdog)
 			"sunet_lipsa": bool(self.pmt_citit and sunetLipsa(self.video, self.piste, self.ac3, self.wasm, self.h264)),
-			# pachetele imaginii vazute de receptor: pagina deosebeste "canalul nu trimite imagine" de "browserul nu o
-			# poate reda" cand nu vin cadre
+			# image packets seen by receiver: page distinguishes "channel sends no image" from "browser cannot render
+			# it" when no frames arrive
 			"video_pachete": int(self.video_pachete),
-			# PMT-ul fluxului (citit sau facut din fluxuri, RescrierePsi, PMT-UL LIPSA): fara el pagina nu stie ce sa redea
+			# stream PMT (read or created from streams, RescrierePsi, PMT-UL LIPSA): without it the page does not know what to render
 			"pmt_citit": bool(self.pmt_citit),
-			# HTC0812A: imaginea HEVC recodata in H.264 de codorul receptorului (TRANSCODAREA PENTRU BROWSER)
+			# HTC0812A: HEVC image transcoded to H.264 by the receiver's encoder (TRANSCODING FOR BROWSER)
 			"transcodat": bool(self.transcodare),
 		}
 
 	def folositaDeAlta(self, fereastra, acum_mon):
-		"""True cand alta fereastra a aceluiasi browser se uita acum (sau s-a uitat in ultimele PREIA_S secunde)."""
+		"""True when another window of the same browser is watching now (or watched in the last PREIA_S seconds)."""
 		if not fereastra or not self.fereastra or fereastra == self.fereastra:
 			return False
 		return bool(self.cu_client) or (acum_mon - self.fara_spectator_din) < PREIA_S
 
 
 class Manager(object):
-	"""Sesiunile procesului. Toate metodele publice se cheama pe firul principal."""
+	"""Process sessions. All public methods are called on the main thread."""
 
 	def __init__(self, setari=None, memorie=None, tuner=None, inregistrare=None, programator=None, ceas=None,
 			perete=None, contor=None, tv=None, in_standby=None, navigatie=None, doar_frecventa_tv=None, criptat=None,
@@ -1066,12 +1066,12 @@ class Manager(object):
 		self.setari = setari or Setari()
 		self.sesiuni = []
 		self.jurnal = collections.deque(maxlen=JURNAL_MAX)
-		self.oprite = {}                 # cine -> (motiv, cand): ce i se spune paginii dupa o oprire
+		self.oprite = {}                 # who -> (reason, when): what the page is told after a stop
 		self._memorie = memorie or memorieDriver
 		self._tuner = tuner or tunerLiber
 		self._inregistrare = inregistrare or InregistrareSauReleu()
-		self._programator = programator  # f(functie): pune functia pe firul principal (probele o cheama pe loc)
-		self._ceas = ceas                # obiect cu start(ms) / stop(), sau None (se face un eTimer)
+		self._programator = programator  # f(function): puts function on the main thread (probes call it immediately)
+		self._ceas = ceas                # object with start(ms) / stop(), or None (an eTimer is created)
 		self._monoton = monoton
 		self._perete = perete or time.time
 		self._contor = contor or contorSesiuni
@@ -1080,12 +1080,12 @@ class Manager(object):
 		self._navigatie = navigatie
 		self._doar_frecventa_tv = doar_frecventa_tv or doarFrecventaTv
 		self._criptat = criptat or canalCriptat
-		self._doar_frecventa_citit = (None, True)   # (cand, valoare): /api/tv-channels o cere pentru fiecare canal
+		self._doar_frecventa_citit = (None, True)   # (when, value): /api/tv-channels requests it for every channel
 		self._cu_motor = cu_motor or cuMotor
 		self._cu_motor_citit = (None, True)
-		self._ultima_pornire = None      # ceasul monoton al ultimei inregistrari noi
-		# PLAYERELE EXTERNE CA PE 8001 (sus): cine a facut ultima pornire si ultima oprire criptata (si poarta de dinainte
-		# de ea), ca opririle si pornirile unui player extern sa nu-l faca pe el sa astepte
+		self._ultima_pornire = None      # monotonic clock of the last new recording
+		# EXTERNAL PLAYERS LIKE ON 8001 (above): who performed the last startup and last encrypted stop (and the gate
+		# before it), so that stops and startups of an external player do not make it wait
 		self._pornire_de = None
 		self._oprire_de = None
 		self._oprire_inainte = None
@@ -1096,22 +1096,22 @@ class Manager(object):
 		self._notificator = None
 		self._extensii = False
 		self._ultima_memorie = (None, None)
-		self._amanate = []               # sesiuni criptate oprite pentru pagina, cu inregistrarea inca pornita
-		self._ultima_oprire = None       # ceasul monoton al ultimei opriri adevarate a unei inregistrari (rec.stop)
-		self._asteptari = collections.OrderedDict()   # playerele externe care asteapta: cine -> (functie, termen)
-		self._fel_asteptare = {}         # cine -> ce asteapta (PREA_REPEDE / CRIPTAT_ASTEAPTA): ultimul refuz al pornirii
-		self._varsta_criptat_s = None    # None = din setarea ascunsa criptate_varsta (varsta_criptat_s, mai jos)
-		self.pauza_criptat_s = None      # None = din setarea ascunsa criptate_pauza (probele o pun direct)
+		self._amanate = []               # encrypted sessions stopped for the page, with recording still running
+		self._ultima_oprire = None       # monotonic clock of the last true stop of a recording (rec.stop)
+		self._asteptari = collections.OrderedDict()   # external players waiting: who -> (function, deadline)
+		self._fel_asteptare = {}         # who -> what it waits for (PREA_REPEDE / CRIPTAT_ASTEAPTA): last startup refusal
+		self._varsta_criptat_s = None    # None = from hidden setting criptate_varsta (varsta_criptat_s, below)
+		self.pauza_criptat_s = None      # None = from hidden setting criptate_pauza (probes set it directly)
 		self._inregistrari = inregistrari or inregistrariPornite
-		self._urmaritori = []            # paginile care urmeaza televizorul (cererile lungi, _Urmaritor)
+		self._urmaritori = []            # pages following the TV (long requests, _Urmaritor)
 		self._jurnal_cam = jurnal_cam if jurnal_cam is not None else JurnalCam()
-		self._asteptari_decriptare = {}  # playerele externe care asteapta decriptarea: id sesiune -> (functie, termen)
-		self._observatori = []           # cine vrea sa afle cand se schimba transmise() (lista, barele, pagina)
-		self._transmise = ()             # transmise() la ultimul anunt
-		self._zap_tv = None              # (refCurata, ceasul monoton) al ultimului zap vazut (_laZap): TERMENELE DECRIPTARII
-		self._urmaritori_vazuti = {}     # ZAP1: cheia paginii (browserul, fereastra) -> ceasul ultimei cereri de urmarire
+		self._asteptari_decriptare = {}  # external players waiting for decryption: session id -> (function, deadline)
+		self._observatori = []           # who wants to know when transmise() changes (list, bars, page)
+		self._transmise = ()             # transmise() at the last announcement
+		self._zap_tv = None              # (refCurata, monotonic clock) of the last zap seen (_atZap): DECRYPTION TIMEOUTS
+		self._urmaritori_vazuti = {}     # ZAP1: page key (browser, window) -> clock of the last tracking request
 
-	# ------------------------------------------------------------ firul principal: trezirea si ceasul
+	# ------------------------------------------------------------ main thread: wake-up and clock
 	def _pornesteTrezirea(self):
 		if self._programator is not None or self._trezire is not None:
 			return
@@ -1127,7 +1127,7 @@ class Manager(object):
 			self._conexiune_trezire = self._notificator.activated.connect(self._trezit)
 
 	def cere(self, functie, *argumente):
-		"""Din orice fir: `functie(*argumente)` ruleaza pe firul principal."""
+		"""From any thread: `function(*arguments)` runs on the main thread."""
 		if self._programator is not None:
 			self._programator(lambda: functie(*argumente))
 			return
@@ -1166,10 +1166,10 @@ class Manager(object):
 		return self._ceas
 
 	def _dupaSchimbare(self):
-		# o sesiune cu oprirea amanata tine inca tunerul (prioritatea televizorului ramane pusa) si are nevoie de ceas ca
-		# oprirea adevarata sa se faca; playerele externe care asteapta o pornire criptata au nevoie numai de ceas
+		# a session with delayed stop still holds the tuner (TV priority remains set) and needs the clock so
+		# the true stop can occur; external players waiting for an encrypted startup only need the clock
 		vii = [s for s in self.sesiuni if not s.oprita.is_set()]
-		# extensia de zap anunta si paginile care urmeaza televizorul (urmaritorii)
+		# zap extension also notifies pages following the TV (followers)
 		if vii or self._amanate or self._urmaritori:
 			self._puneExtensiile()
 		else:
@@ -1179,10 +1179,10 @@ class Manager(object):
 		elif self._ceas is not None:
 			self._ceas.stop()
 
-	# ------------------------------------------------------------ starea
+	# ------------------------------------------------------------ state
 	def memorie(self, din_nou=False):
-		"""{'liber_kb', 'gol_max_kb', 'ramase', 'trebuie_repornit', 'motiv'} sau None; citita cel mult o data la
-		MEMORIE_S secunde (fisierul /proc/vmallocinfo are sute de randuri)."""
+		"""{'liber_kb', 'gol_max_kb', 'ramase', 'trebuie_repornit', 'motiv'} or None; read at most once every
+		MEMORIE_S seconds (file /proc/vmallocinfo has hundreds of lines)."""
 		cand, valoare = self._ultima_memorie
 		acum = self._monoton()
 		if din_nou or cand is None or acum - cand >= MEMORIE_S:
@@ -1198,7 +1198,7 @@ class Manager(object):
 		return [s for s in self.sesiuni if not s.oprita.is_set()]
 
 	def sesiunePentru(self, cine):
-		# fara sesiunea al carei fir s-a incheiat (inca neaflat pe firul principal): nu mai poate trimite nimic
+		# without the session whose thread ended (not yet known on the main thread): it can no longer send anything
 		for s in self.vii():
 			if s.cine == cine and not s.fir_gata:
 				return s
@@ -1217,15 +1217,15 @@ class Manager(object):
 			"canale": folosiriCanalelor(),
 		}
 
-	# ------------------------------------------------------------ semnul "in retea" (LISTA DE CANALE SI SEMNUL, sus)
+	# ------------------------------------------------------------ "in network" sign (CHANNEL LIST AND SIGN, top)
 	def transmise(self):
-		"""Canalele transmise acum (refCurata, sortate): sesiunile cu inregistrarea pornita, vii sau cu oprirea amanata.
-		Sunt exact inregistrarile care cedeaza la zap (InregistrareInTeava.porneste, setYieldsToZap), deci semnul si
-		canalele albe din lista nu se pot desparti."""
+		"""Channels currently transmitted (refCurata, sorted): sessions with recording running, alive or with delayed stop. These
+		are exactly the recordings that yield to zap (InregistrareInTeava.porneste, setYieldsToZap), so the sign and white
+		channels in the list cannot be separated."""
 		return tuple(sorted(set(s.ref for s in list(self.sesiuni) + list(self._amanate) if s.rec is not None)))
 
 	def urmaresteTransmise(self, functie):
-		"""functie() ruleaza pe firul principal cand se schimba transmise(); aceeasi functie se tine o singura data."""
+		"""function() runs on the main thread when transmise() changes; the same function is held only once."""
 		if functie not in self._observatori:
 			self._observatori.append(functie)
 
@@ -1234,7 +1234,7 @@ class Manager(object):
 			self._observatori.remove(functie)
 
 	def _anuntaTransmise(self):
-		"""Chemata unde porneste si unde se opreste inregistrarea unei sesiuni: observatorii afla numai o schimbare."""
+		"""Called where a session's recording starts and stops: observers only learn about a change."""
 		acum = self.transmise()
 		if acum == self._transmise:
 			return
@@ -1245,9 +1245,9 @@ class Manager(object):
 			except Exception as e:
 				_jurnal("semnul transmisiei: %r" % (e,))
 
-	# ------------------------------------------------------------ canalele criptate: serializarea
+	# ------------------------------------------------------------ encrypted channels: serialization
 	def ceas(self):
-		"""Ceasul monoton al managerului (termenele asteptarilor din tv_web)."""
+		"""Manager's monotonic clock (expectations deadlines in tv_web)."""
 		return self._monoton()
 
 	def _pauzaCriptat(self):
@@ -1255,7 +1255,7 @@ class Manager(object):
 
 	@property
 	def varsta_criptat_s(self):
-		"""Varsta minima a unei sesiuni criptate: din setarea ascunsa criptate_varsta; probele o pun direct."""
+		"""Minimum age of an encrypted session: from hidden setting criptate_varsta; probes set it directly."""
 		return self._varsta_criptat_s if self._varsta_criptat_s is not None else self.setari.varstaCriptat()
 
 	@varsta_criptat_s.setter
@@ -1263,15 +1263,15 @@ class Manager(object):
 		self._varsta_criptat_s = secunde
 
 	def _capatVarsta(self, ses):
-		"""Ceasul monoton de la care sesiunea criptata se poate opri: VARSTA_CRIPTAT_S de la primele date (de la pornire
-		cat n-a venit nimic)."""
+		"""Monotonic clock from which the encrypted session can stop: VARSTA_CRIPTAT_S from the first data (from startup
+		while nothing arrived)."""
 		baza = ses.prim_octet_mon if ses.prim_octet_mon is not None else ses.inceput_mon
 		return baza + self.varsta_criptat_s
 
 	def secundeCriptat(self, extern=None):
-		"""Cate secunde mai asteapta o pornire criptata (0 = poate porni acum): cat se amana o oprire, apoi pauza dupa
-		ultima oprire adevarata a unei transmisii. `extern` = cheia unui player extern (PLAYERELE EXTERNE CA PE 8001,
-		sus): opririle sesiunilor lui nu-l fac pe el sa astepte."""
+		"""How many seconds to wait for an encrypted startup (0 = can start now): how long a stop is delayed, then pause
+		after the last true stop of a transmission. `extern` = key of an external player (EXTERNAL PLAYERS LIKE ON
+		8001, above): his session stops do not make him wait."""
 		acum = self._monoton()
 		pauza = self._pauzaCriptat()
 		amanate = [s for s in self._amanate if extern is None or s.cine != extern]
@@ -1283,19 +1283,19 @@ class Manager(object):
 			capete.append(ultima + pauza)
 		rest = (max(capete) - acum) if capete else 0
 		if amanate:
-			rest = max(rest, 1)          # cat se amana o oprire nu porneste nimic criptat
+			rest = max(rest, 1)          # how long a stop is delayed, nothing encrypted starts
 		return int(math.ceil(rest)) if rest > 0 else 0
 
 	def _opririAmanate(self):
-		"""Opririle amanate care si-au implinit varsta se fac acum (ceasul; si inaintea unei porniri)."""
+		"""Delayed stops that reached their age are performed now (clock; and before a startup)."""
 		acum = self._monoton()
 		for s in list(self._amanate):
 			if acum >= self._capatVarsta(s):
 				self._opresteInregistrarea(s)
 
 	def _reiaAmanata(self, cine, ref, fereastra="", wasm=False, ac3=None, h264=True, transcodare=None):
-		"""Ultima cerere castiga: sesiunea criptata a acestui browser pe `ref`, cu oprirea inca amanata, se reia (pe
-		demux nu porneste si nu se opreste nimic). -> sesiunea sau None."""
+		"""Last request wins: this browser's encrypted session on `ref`, with stop still delayed, resumes
+		(nothing starts or stops on demux). -> session or None."""
 		for s in list(self._amanate):
 			if (not cine or s.cine != cine or not s.reluabila or s.fir_gata or not _aceeasiRef(s.ref, ref)
 					or bool(s.transcodare) != bool(transcodare) or self._inregistrare.eroare(s)):
@@ -1317,9 +1317,9 @@ class Manager(object):
 		return None
 
 	def asteaptaCriptat(self, cine, functie, termen_s):
-		"""Playerele externe: functie(None) ruleaza pe firul principal cand o pornire criptata poate incepe sau dupa
-		`termen_s` secunde (ceasul managerului). O cerere noua a aceluiasi client o inlocuieste pe cea veche (ultima
-		castiga): functia veche primeste motivul."""
+		"""External players: function(None) runs on the main thread when an encrypted startup can begin or after
+		`termen_s` seconds (manager clock). A new request from the same client replaces the old one (last one wins):
+		the old function receives the reason."""
 		vechi = self._asteptari.pop(cine, None)
 		self._asteptari[cine] = (functie, self._monoton() + max(0, termen_s))
 		self._dupaSchimbare()
@@ -1330,7 +1330,7 @@ class Manager(object):
 				_jurnal("asteptarea inlocuita: %r" % (e,))
 
 	def renuntaAsteptarea(self, cine, functie):
-		"""Clientul a plecat inainte de pornire."""
+		"""Client left before startup."""
 		a = self._asteptari.get(cine)
 		if a is not None and a[0] is functie:
 			del self._asteptari[cine]
@@ -1338,9 +1338,9 @@ class Manager(object):
 			self._dupaSchimbare()
 
 	def _asteptariGata(self):
-		"""Ceasul: asteptarile carora le-a venit randul (sau termenul) se cheama; fiecare incearca din nou pornirea. Cea
-		care asteapta pauza dintre porniri (PREA_REPEDE) are randul cand trece pauza, cea criptata cand trece si pauza
-		criptatelor (ASTEPTARILE PLAYERELOR EXTERNE, sus)."""
+		"""Clock: expectations whose turn (or deadline) has come are called; each tries the startup again. The one waiting for
+		the pause between startups (PREA_REPEDE) has its turn when the pause passes, the encrypted one when the encrypted pause
+		also passes (EXTERNAL PLAYER EXPECTATIONS, above)."""
 		for cine, (functie, termen) in list(self._asteptari.items()):
 			if self._fel_asteptare.get(cine) == PREA_REPEDE:
 				are_randul = self.msPanaLaPornire() == 0
@@ -1356,17 +1356,17 @@ class Manager(object):
 			except Exception as e:
 				_jurnal("asteptarea unui player extern: %r" % (e,))
 
-	# ------------------------------------------------------------ urmeaza televizorul (URMEAZA TELEVIZORUL, sus)
+	# ------------------------------------------------------------ follows the TV (FOLLOWS THE TV, top)
 	def starePentruUrmarire(self):
-		"""(ce merge pe televizor, ca text sau "", in standby) acum."""
+		"""(what is running on TV, as text or "", in standby) now."""
 		return (self._tv() or "", bool(self._in_standby()))
 
 	def urmaresteTv(self, functie, ref_stiut, standby_stiut, termen_s, cheie=None):
-		"""O pagina care urmeaza televizorul: functie(ref, standby) ruleaza o data, pe firul principal, cand televizorul
-		nu mai e pe `ref_stiut` sau `standby_stiut` (zap: _laZap, dupa zap; standby: ceasul) ori la termen. Cine cheama
-		verifica inainte daca e deja altfel. `cheie` = pagina (browserul si fereastra): o cerere noua a aceleiasi pagini o
-		inlocuieste pe cea veche, care primeste starea de acum. -> intrarea (pentru renuntaUrmarirea) sau None cand sunt
-		deja URMARITORI_MAX (functia nu se cheama)."""
+		"""A page that follows the TV: function(ref, standby) runs once, on the main thread, when the TV is no longer on
+		`ref_stiut` or `standby_stiut` (zap: _atZap, after zap; standby: clock) or at the deadline. The caller checks
+		beforehand if it is already different. `cheie` = page (browser and window): a new request from the same page replaces
+		the old one, which receives the current state. -> entry (for renuntaUrmarirea) or None when they are already
+		URMARITORI_MAX (the function is not called)."""
 		ref, standby = self.starePentruUrmarire()
 		if cheie is not None:
 			acum = self._monoton()
@@ -1385,14 +1385,14 @@ class Manager(object):
 		return u
 
 	def renuntaUrmarirea(self, u):
-		"""Pagina a plecat (cererea lunga s-a inchis)."""
+		"""Page left (long request closed)."""
 		if any(x is u for x in self._urmaritori):
 			self._urmaritori = [x for x in self._urmaritori if x is not u]
 			self._dupaSchimbare()
 
 	def _anuntaUrmaritorii(self):
-		"""Urmaritorii carora televizorul li s-a schimbat (alt canal, standby) sau le-a venit termenul primesc starea de
-		acum (firul principal: dupa un zap, ceasul)."""
+		"""Followers whose TV has changed (different channel, standby) or whose deadline has arrived receive the current
+		state (main thread: after a zap, clock)."""
 		if not self._urmaritori:
 			return
 		ref, standby = self.starePentruUrmarire()
@@ -1413,18 +1413,18 @@ class Manager(object):
 			_jurnal("o pagina care urmeaza televizorul: %r" % (e,))
 
 	def msPanaLaPornire(self):
-		"""Cate milisecunde mai sunt pana cand o pornire noua nu mai e PREA_REPEDE (pagina reincearca atunci)."""
+		"""How many milliseconds until a new startup is no longer PREA_REPEDE (page retries then)."""
 		if self._ultima_pornire is None:
 			return 0
 		rest = self.pauza_comutare_s - (self._monoton() - self._ultima_pornire)
 		return int(math.ceil(rest * 1000)) if rest > 0 else 0
 
 	def mutareTv(self, ref, cine=None):
-		""""Vezi live" pe un canal de satelit pe care transmisia nu-l poate lua fara televizor (receptor cu motor sau cu
-		un singur tuner de satelit, canalul pe alta frecventa sau pe alt satelit decat televizorul): poate televizorul
-		trece pe el (zap ca din telecomanda; antena se poate roti, ca la orice zap)? -> None cand nu e cazul (canalul
-		merge asa, standby sau alt refuz: setarile, limita, memoria), (True, None), sau (False, motiv) cand o inregistrare
-		tine tunerul pe alta frecventa. Playerele externe nu muta niciodata televizorul."""
+		""""Watch live" on a satellite channel that the transmission cannot take without the TV (receiver with motor or
+		single satellite tuner, channel on different frequency or satellite than the TV): maybe the TV switches to it
+		(zap like from remote control; antenna can rotate, as with any zap)? -> None when not the case (channel works
+		like that, standby or other refusal: settings, limit, memory), (True, None), or (False, reason) when a recording
+		holds the tuner on another frequency. External players never move the TV."""
 		if referintaDab(ref):
 			return None
 		curata = refCurata(ref)
@@ -1442,11 +1442,11 @@ class Manager(object):
 			return False, _("Tunerul e ocupat de o înregistrare pe altă frecvență.")
 		return True, None
 
-	# ------------------------------------------------------------ pornirea
+	# ------------------------------------------------------------ boot
 	def poateIncepe(self, ref, cine=None, doar_general=False):
-		"""(True, None) sau (False, motiv) inainte de orice inregistrare: setarile, standby, limita, memoria, tunerul,
-		satelitul. O sesiune vie a aceluiasi browser pe acelasi canal trece (se refoloseste). `doar_general`: fara tuner
-		si antena (mutareTv)."""
+		"""(True, None) or (False, reason) before any recording: settings, standby, limit, memory, tuner, satellite.
+		An alive session of the same browser on the same channel passes (is reused). `doar_general`: without tuner and
+		antenna (mutareTv)."""
 		curata = refCurata(ref)
 		if curata is None:
 			return False, _("Alege un canal din listă.")
@@ -1457,8 +1457,8 @@ class Manager(object):
 		a_mea = self.sesiunePentru(cine) if cine is not None else None
 		if a_mea is not None and _aceeasiRef(a_mea.ref, curata):
 			return True, None
-		# sesiunea unui player extern plecat nu tine locul (PLAYERELE EXTERNE PLECATE, sus): pornirea o opreste (_faLoc)
-		# (si nici una al carei fir s-a incheiat: iese din lista la urmatorul pas al firului principal)
+		# session of a departed external player does not hold the spot (DEPARTED EXTERNAL PLAYERS, above): startup stops
+		# it (_faLoc) (nor one whose thread ended: it exits the list at the next main thread step)
 		alte = [s for s in self.vii() if s is not a_mea and not s.fir_gata and not self._cedeazaLocul(s, cine)]
 		if len(alte) >= self.setari.sesiuniMax():
 			nume = ", ".join(s.browser or s.adresa or "?" for s in alte)
@@ -1474,8 +1474,8 @@ class Manager(object):
 		return self.verificaCanal(curata, a_mea)
 
 	def verificaCanal(self, ref, ignora=None):
-		"""Numai tunerul si antena (fara setari, limita si memorie): pentru lista de canale a paginii. `ignora` =
-		sesiunea pe care pornirea ar inlocui-o (tunerul ei se socoteste liber). -> (True, None) / (False, motiv)."""
+		"""Only tuner and antenna (without settings, limit and memory): for the page's channel list. `ignora` = the
+		session that the startup would replace (its tuner is considered free). -> (True, None) / (False, reason)."""
 		curata = refCurata(ref)
 		if curata is None:
 			return False, _("Alege un canal din listă.")
@@ -1487,14 +1487,14 @@ class Manager(object):
 			if c.stare != "oprit":
 				if c.mod == "invata" or not c.feed or c.feed.get("id") != dab["feed"].get("id"):
 					return False, _("Releul DAB+ este folosit acum pentru alt flux. Oprește mai întâi acea redare.")
-				return True, None       # tunerul feed-ului deja activ este impartit
+				return True, None       # tuner of the already active feed is shared
 			curata = dab["purtator"]
-		# antena nu se roteste niciodata din browser: un canal de satelit merge numai pe pozitia canalului de pe
-		# televizor (sau, in standby, a canalului de dinainte)
+		# antenna never rotates from browser: a satellite channel works only on the TV channel position
+		# (or, in standby, the previous channel's)
 		ref_tv = self._tv()
 		poz = pozitieSatelit(curata)
 		if poz is not None and self._in_standby() and not self.cuMotor():
-			poz = None   # IN STANDBY, FARA MOTOR (sus): orice satelit si orice frecventa, daca tunerul e liber
+			poz = None   # IN STANDBY, WITHOUT MOTOR (above): any satellite and any frequency, if the tuner is free
 		if poz is not None:
 			poz_tv = pozitieSatelit(ref_tv) if ref_tv else None
 			if poz_tv is None:
@@ -1505,7 +1505,7 @@ class Manager(object):
 			if transponder(antena_ref) != transponder(ref_tv) and self.doarFrecventaTv():
 				return False, _("Pe acest receptor (antenă cu motor sau un singur tuner de satelit) transmisia merge numai cu canalele de pe frecvența televizorului: altfel tunerul s-ar reacorda și antena s-ar putea mișca. Schimbă întâi canalul pe televizor.")
 		if dab and not dab["eti"]:
-			# EDI aloca un canal brut: allocateRawChannel cere frontend nefolosit chiar pe aceeasi frecventa.
+			# EDI allocates a raw channel: allocateRawChannel requests unused frontend even on the same frequency.
 			if not tunerDabLiber(dab):
 				return False, self._mesajTunerDab()
 			return True, None
@@ -1520,14 +1520,14 @@ class Manager(object):
 		return True, None
 
 	def _mesajTunerDab(self):
-		# canAllocateFrontend numara si canalul pastrat in cache dupa stop TV (C++: cel mult 3000 ms).
-		# Nu eliberam cache-ul din verificarea paginii si nu alocam un canal brut ca proba.
+		# canAllocateFrontend also counts the channel kept in cache after TV stop (C++: at most 3000 ms). We do
+		# not release the cache from the page check and do not allocate a raw channel as a probe.
 		if self._in_standby() and not self._inregistrari() and not self.vii():
 			return _("Tunerul de satelit nu este liber încă. Încearcă din nou peste câteva secunde.")
 		return _("Tunerul de satelit este ocupat. Acest flux DAB+ are nevoie de un tuner liber.")
 
 	def doarFrecventaTv(self):
-		"""Regula antenei cu motor / a unui singur tuner de satelit, citita cel mult o data la DOAR_FRECVENTA_S."""
+		"""Motor antenna / single satellite tuner rule, read at most once every DOAR_FRECVENTA_S."""
 		cand, valoare = self._doar_frecventa_citit
 		acum = self._monoton()
 		if cand is None or acum - cand >= DOAR_FRECVENTA_S or acum < cand:
@@ -1536,7 +1536,7 @@ class Manager(object):
 		return valoare
 
 	def cuMotor(self):
-		"""Are receptorul o antena cu motor? Citit cel mult o data la DOAR_FRECVENTA_S (ca doarFrecventaTv)."""
+		"""Does the receiver have a motor antenna? Read at most once every DOAR_FRECVENTA_S (like doarFrecventaTv)."""
 		cand, valoare = self._cu_motor_citit
 		acum = self._monoton()
 		if cand is None or acum - cand >= DOAR_FRECVENTA_S or acum < cand:
@@ -1553,9 +1553,9 @@ class Manager(object):
 
 	def porneste(self, ref, nume, cine, browser="", adresa="", ac3=False, extern=False, fereastra="", preia=False,
 			wasm=False, h264=True, urmeaza=None, transcodare=None):
-		"""_porneste, plus ZAP1: `urmeaza` True / False = pagina a pornit canalul urmand televizorul (urmeaza=1) sau
-		l-a ales de mana; se tine in sesiune (urmeaza_tv), iar o alegere de mana sterge urmarirea vazuta a ferestrei, ca
-		un zap de dupa ea sa nu opreasca canalul ales. None (playerele externe, apelurile vechi): ca inainte."""
+		"""_starts, plus ZAP1: `follows` True / False = page started the channel following the TV (follows=1) or
+		chose it manually; kept in session (urmeaza_tv), and a manual choice clears the window's tracked following,
+		so a zap after it does not stop the chosen channel. None (external players, old calls): as before."""
 		if urmeaza is not None and not urmeaza and cine:
 			self._urmaritori_vazuti.pop((cine, fereastra or ""), None)
 		ses, motiv = self._porneste(ref, nume, cine, browser, adresa, ac3=ac3, extern=extern, fereastra=fereastra,
@@ -1566,36 +1566,36 @@ class Manager(object):
 
 	def _porneste(self, ref, nume, cine, browser="", adresa="", ac3=False, extern=False, fereastra="", preia=False,
 			wasm=False, h264=True, transcodare=None):
-		"""-> (sesiune, None) sau (None, motiv). Aceeasi sesiune daca browserul o are deja pe acelasi canal; altfel
-		sesiunea lui veche se opreste si porneste una noua. FERESTRELE: daca sesiunea browserului e folosita acum de alta
-		fereastra (alt `fereastra`), fara `preia` raspunsul e (None, ALTA_FEREASTRA): pagina intreaba omul, nu fura
-		transmisia pe tacute. Cu `preia`, sesiunea trece la fereastra noua, iar cea veche afla motivul. `wasm` = pagina
-		are playerul wasm (RescrierePsi pastreaza atunci sunetul pe care il decodeaza el, la imaginea MPEG-2); `h264` False =
-		browserul nu decodeaza H.264 prin MediaSource (h264=0): H.264 merge atunci pe playerul wasm, daca decodorul il are.
-		CANALELE CRIPTATE: (None, CRIPTAT_OPRIT) cu setarea ascunsa criptate pe Nu; altfel (None, CRIPTAT_ASTEAPTA) cat
-		pornirea trebuie sa astepte (secundeCriptat()), fara sa porneasca nimic. `transcodare` = {"port": n}: fluxul
-		vine recodat in H.264 de codorul placii (TRANSCODAREA PENTRU BROWSER); o sesiune a aceluiasi browser pe acelasi
-		canal, dar cu alt fel de flux (recodat / nerecodat), nu se refoloseste."""
+		"""-> (session, None) or (None, reason). Same session if the browser already has it on the same channel; otherwise
+		its old session stops and a new one starts. WINDOWS: if the browser session is currently used by another window (another
+		`fereastra`), without `preia` the response is (None, ALTA_FEREASTRA): the page asks the user, it doesn't steal the
+		transmission silently. With `preia`, the session moves to the new window, and the old one learns the reason. `wasm` =
+		page has the wasm player (RescrierePsi then keeps the audio it decodes, for MPEG-2 image); `h264` False = browser does not
+		decode H.264 via MediaSource (h264=0): H.264 then runs on the wasm player, if the decoder has it. ENCRYPTED CHANNELS:
+		(None, CRIPTAT_OPRIT) with the hidden encrypted setting on No; otherwise (None, CRIPTAT_ASTEAPTA) while the startup
+		must wait (secundeCriptat()), without starting anything. `transcodare` = {"port": n}: the stream comes transcoded
+		to H.264 by the board's encoder (TRANSCODING FOR BROWSER); a session of the same browser on the same channel, but with
+		a different type of stream (transcoded / non-transcoded), is not reused."""
 		a_mea = self.sesiunePentru(cine) if cine else None
 		if a_mea is not None and a_mea.folositaDeAlta(fereastra, self._monoton()) and not preia:
 			return None, ALTA_FEREASTRA
 		tinta = refCurata(ref)
 		if extern and cine and a_mea is not None and tinta is not None and transponder(a_mea.ref) != transponder(tinta):
-			# PLAYERELE EXTERNE CA PE 8001 (sus): playerul a trecut pe alt transponder; sesiunea lui veche se opreste
-			# inainte de verificarea tunerului, pe loc (si criptata, fara amanare), ca la un client 8001 care pleaca
+			# EXTERNAL PLAYERS LIKE ON 8001 (above): player switched to another transponder; its old session
+			# stops before tuner check, immediately (and encrypted, without delay), like an 8001 client leaving
 			_jurnal("sesiune %s %s: playerul extern a trecut pe %s, oprita inainte de pornire" % (a_mea.id, a_mea.ref,
 				tinta))
 			self._opresteAcum(a_mea, _("Ai ales alt canal."), fortat=True)
 			self.oprite.pop(cine, None)
 			a_mea = None
 		if tinta is not None:
-			# sesiunile playerelor externe plecate nu mai tin tunerul de care are nevoie cererea aceasta
+			# sessions of departed external players no longer hold the tuner this request needs
 			self.lasaTunerulPlecatilor(tinta, cine)
 		ok, motiv = self.poateIncepe(ref, cine)
 		if not ok:
 			return None, motiv
 		criptat = False if referintaDab(ref) else bool(self._criptat(ref))
-		# adresaReleu da mereu None (12.11.2026): orice canal criptat vine de la tuner, descifrat de receptor
+		# adresaReleu always gives None (12.11.2026): any encrypted channel comes from the tuner, decrypted by the receiver
 		releu = None if referintaDab(ref) else adresaReleu(refCurata(ref) or ref)
 		if criptat and not self.setari.criptate() and releu is None:
 			return None, CRIPTAT_OPRIT
@@ -1605,13 +1605,13 @@ class Manager(object):
 		if a_mea is not None and _aceeasiRef(a_mea.ref, curata) and bool(a_mea.transcodare) == bool(transcodare):
 			if fereastra:
 				a_mea.fereastra = fereastra
-			a_mea.wasm = bool(wasm)          # se aplica la urmatoarea legare a browserului (PMT-ul se rescrie atunci)
-			a_mea.ac3 = bool(ac3)            # la fel (pagina fara decodorul de sunet cere din nou cu ac3=0)
-			a_mea.h264 = bool(h264)          # la fel
+			a_mea.wasm = bool(wasm)          # applies to the next browser binding (PMT is rewritten then)
+			a_mea.ac3 = bool(ac3)            # same (page without sound decoder requests again with ac3=0)
+			a_mea.h264 = bool(h264)          # same
 			self._anuleazaAsteptarea(cine)
 			return a_mea, None
-		# ultima cerere castiga: sesiunea criptata a acestui browser pe acest canal, cu oprirea inca amanata, se reia (pe
-		# demux nu porneste si nu se opreste nimic)
+		# last request wins: this browser's encrypted session on this channel, with stop still delayed, resumes
+		# (nothing starts or stops on demux)
 		reluata = self._reiaAmanata(cine, curata, fereastra, wasm, ac3, h264, transcodare)
 		if reluata is not None:
 			if a_mea is not None:
@@ -1619,15 +1619,15 @@ class Manager(object):
 				self.oprite.pop(cine, None)
 			return reluata, None
 		self._opririAmanate()
-		# locul tinut de un player extern plecat se elibereaza INAINTEA serializarii criptatelor: oprirea lui intra in
-		# pauza pornirilor criptate (secundeCriptat), nu se trece peste ea
+		# spot held by a departed external player is released BEFORE encrypted serialization: its stop enters the
+		# encrypted startup pause (secundeCriptat), it is not skipped
 		self._faLoc(cine)
 		if criptat:
-			# serializarea (CANALELE CRIPTATE): fara suprapunere cu o sesiune criptata sau de pe alt transponder (intai
-			# oprirea ei, amanata daca e prea noua, apoi pauza); una necriptata de pe acelasi transponder se opreste dupa
-			# pornire, ca pana acum (canalul de inregistrare al demuxului ramane deschis)
+			# serialization (ENCRYPTED CHANNELS): no overlap with an encrypted session or from another transponder
+			# (first its stop, delayed if too new, then pause); a non-encrypted one from the same transponder
+			# stops after startup, as before (demux recording channel remains open)
 			if a_mea is not None and (a_mea.canal_criptat or transponder(a_mea.ref) != transponder(curata)):
-				# playerul extern: pe loc, fara amanarea varstei (PLAYERELE EXTERNE CA PE 8001, sus)
+				# external player: immediately, without age delay (EXTERNAL PLAYERS LIKE ON 8001, above)
 				self._opresteAcum(a_mea, motiv_vechi, reluabila=not extern, fortat=bool(extern))
 				self.oprite.pop(cine, None)
 				a_mea = None
@@ -1635,13 +1635,13 @@ class Manager(object):
 			if secunde > 0:
 				_jurnal("pornire criptata in asteptare %s (%s): %d s" % (curata, browser or adresa or "-", secunde))
 				if cine and extern:
-					self._fel_asteptare[cine] = CRIPTAT_ASTEAPTA   # numai playerele externe asteapta in cerere
+					self._fel_asteptare[cine] = CRIPTAT_ASTEAPTA   # only external players wait in request
 				return None, CRIPTAT_ASTEAPTA
-		# pe acelasi transponder cea veche se opreste abia dupa ce porneste cea noua (canalul de inregistrare al
-		# demux-ului ramane deschis); pe alt transponder intai cea veche (tunerul ei)
-		# comutarile foarte rapide asteapta (inainte sa se opreasca ceva, ca un refuz sa nu lase browserul fara sesiune)
+		# on the same transponder the old one stops only after the new one starts (demux recording channel
+		# remains open); on another transponder the old one first (its tuner) very
+		# fast switches wait (before anything stops, so a refusal does not leave the browser without a session)
 		acum = self._monoton()
-		# un player extern nu asteapta dupa propria lui pornire de dinainte (PLAYERELE EXTERNE CA PE 8001, sus)
+		# an external player does not wait for its own previous startup (EXTERNAL PLAYERS LIKE ON 8001, above)
 		a_lui = bool(extern and cine and self._pornire_de == cine)
 		if self._ultima_pornire is not None and acum - self._ultima_pornire < self.pauza_comutare_s and not a_lui:
 			if cine and extern:
@@ -1651,7 +1651,7 @@ class Manager(object):
 		self._pornire_de = cine
 		inainte = a_mea is not None and transponder(a_mea.ref) == transponder(curata)
 		if a_mea is not None and not inainte:
-			# tunerul ei trebuie sa fie liber pe loc (o sesiune criptata de acolo e pe alt demux decat televizorul)
+			# its tuner must be free immediately (an encrypted session there is on a different demux than the TV)
 			self._opresteAcum(a_mea, motiv_vechi, fortat=True)
 		self.oprite.pop(cine, None)
 		ses = Sesiune(binascii.hexlify(os.urandom(6)).decode("ascii"), curata, nume or curata, cine, browser, adresa,
@@ -1664,7 +1664,7 @@ class Manager(object):
 		ses.canal_criptat = criptat
 		ses.transcodare = dict(transcodare) if transcodare else None
 		if criptat:
-			# DECRIPTAREA: de aici se citesc raspunsurile camului (ce scrie el de acum incolo in jurnal)
+			# DECRYPTION: from here CAM responses are read (what it writes from now on in the log)
 			ses.decriptare = DECRIPTARE_ASTEAPTA
 			self._jurnal_cam.marcheaza()
 		self._pornesteTrezirea()
@@ -1675,8 +1675,8 @@ class Manager(object):
 			self._inchideR(ses)
 			_jurnal("sesiune refuzata %s (%s): %s" % (curata, browser or adresa, eroare))
 			return None, eroare
-		# sesiunea noua intra in lista inaintea opririi celei vechi: semnul "in retea" (transmise()) trece direct pe
-		# canalul nou, fara o clipa fara nimic
+		# new session enters the list before the old one stops: "in network" sign (transmise()) switches directly to the new
+		# channel, without a moment without anything
 		self.sesiuni.append(ses)
 		if inainte:
 			self._opresteAcum(a_mea, motiv_vechi, reluabila=True)
@@ -1694,8 +1694,8 @@ class Manager(object):
 		return ses, None
 
 	def _anuleazaAsteptarea(self, cine):
-		"""Dupa o pornire reusita a clientului `cine`: o cerere mai veche a lui care inca asteapta (alt canal) primeste
-		motivul, ca sa nu porneasca mai tarziu peste cea noua (ultima cerere castiga)."""
+		"""After a successful startup of client `cine`: an older request of his that is still waiting (different channel)
+		receives the reason, so it does not start later over the new one (last request wins)."""
 		a = self._asteptari.pop(cine, None) if cine else None
 		self._fel_asteptare.pop(cine, None)
 		if a is None:
@@ -1706,19 +1706,19 @@ class Manager(object):
 			_jurnal("asteptarea inlocuita: %r" % (e,))
 
 	def _asteptareFara(self, ses):
-		"""Cat traieste o sesiune fara nimeni legat: setarea asteptare; la un player extern cel mult EXTERN_FARA_CLIENT_S."""
+		"""How long a session lives without anyone bound: wait setting; for an external player at most EXTERN_FARA_CLIENT_S."""
 		asteptare = self.setari.asteptare()
 		return min(asteptare, EXTERN_FARA_CLIENT_S) if ses.extern else asteptare
 
 	def _cedeazaLocul(self, ses, cine=None):
-		"""Sesiunea unui player extern al altui client, fara legatura de cel putin EXTERN_PREDA_S si fara una pe drum: nu
-		tine locul altora (PLAYERELE EXTERNE PLECATE, sus)."""
+		"""Session of an external player of another client, without connection for at least EXTERN_PREDA_S and without one on the way: does not
+		hold the spot for others (DEPARTED EXTERNAL PLAYERS, above)."""
 		return (ses.extern and ses.cine != cine and not ses.cu_client and ses.client_nou is None
 			and self._monoton() - ses.fara_spectator_din >= EXTERN_PREDA_S)
 
 	def _faLoc(self, cine):
-		"""Inaintea unei porniri noi: cat limita de sesiuni e atinsa de altii, sesiunile playerelor externe plecate se
-		opresc (cea mai veche plecare intai)."""
+		"""Before a new startup: while session limit is reached by others, sessions of departed external players
+		stop (oldest departure first)."""
 		alte = [s for s in self.vii() if s.cine != cine and not s.fir_gata]
 		plecate = sorted((s for s in alte if self._cedeazaLocul(s, cine)), key=lambda s: s.fara_spectator_din)
 		while plecate and len(alte) >= self.setari.sesiuniMax():
@@ -1728,14 +1728,14 @@ class Manager(object):
 			self._opresteAcum(s, _("Nimeni nu se mai uita."), cod="fara_spectator")
 
 	def _plecat(self, s):
-		"""Sesiunea unui player extern al carui client a inchis legatura si n-are alta pe drum."""
+		"""Session of an external player whose client closed the connection and has none on the way."""
 		return bool(s.extern and not s.cu_client and s.client_nou is None)
 
 	def lasaTunerulPlecatilor(self, ref, cine=None, liber=None):
-		"""PLAYERELE EXTERNE CA PE 8001 (sus): inaintea unei porniri pe `ref` (alt player, browserul, o cerere 8001), cand
-		`ref` n-are tuner liber, sesiunile playerelor externe plecate (altele decat ale lui `cine`) de pe alt transponder se
-		opresc pe loc, cea mai veche plecare intai, pana are; si cele cu oprirea amanata. `liber()` (implicit isPlayable
-		pentru `ref`): True cand are tuner. Fara nevoie nu se opreste nimic (reconectarea scurta ramane). -> cate."""
+		"""EXTERNAL PLAYERS LIKE ON 8001 (above): before a startup on `ref` (other player, browser, 8001 request), when `ref`
+		has no free tuner, sessions of departed external players (other than `cine`'s) from another transponder stop immediately,
+		oldest departure first, until it has one; and those with delayed stop. `liber()` (implicit isPlayable for
+		`ref`): True when it has a tuner. Without need nothing stops (short reconnection remains). -> how many."""
 		tp = transponder(ref)
 		if tp is None:
 			return 0
@@ -1761,8 +1761,8 @@ class Manager(object):
 		return n
 
 	def alegePista(self, cine, pid):
-		"""Pista audio a fluxului acestui browser (PID din `piste`). Se aplica la urmatoarea legare a browserului (pagina
-		reconecteaza fluxul). -> (True, None) sau (False, motiv)."""
+		"""Audio track of this browser's stream (PID from `piste`). Applies to the next browser binding (page reconnects
+		the stream). -> (True, None) or (False, reason)."""
 		ses = self.sesiunePentru(cine) if cine else None
 		if ses is None:
 			return False, _("Nu transmite nimic spre acest browser.")
@@ -1778,15 +1778,15 @@ class Manager(object):
 				return True, None
 		return False, _("Pista audio nu există (poate s-a schimbat emisiunea).")
 
-	# ------------------------------------------------------------ browserul
+	# ------------------------------------------------------------ browser
 	def ataseaza(self, ses, fd, la_plecare):
-		"""Leaga soclul `fd` (al nostru, cu antetul HTTP deja trimis) de sesiune; un browser legat inainte e lasat
-		(`la_plecare` lui ruleaza pe firul principal). -> False daca sesiunea s-a oprit intre timp."""
+		"""Binds socket `fd` (ours, with HTTP header already sent) to session; a browser bound before is left
+		(`la_plecare` of it runs on the main thread). -> False if session stopped in the meantime."""
 		if ses.oprita.is_set() or ses not in self.sesiuni:
 			return False
 		with ses.lacat:
 			if ses.fir_gata:
-				# firul s-a incheiat (inca neaflat aici): legatura n-ar mai lua-o nimeni
+				# thread ended (not yet known here): no one would take the connection anymore
 				return False
 			vechi, ses.client_nou = ses.client_nou, (fd, la_plecare)
 		if vechi is not None:
@@ -1803,7 +1803,7 @@ class Manager(object):
 		except Exception as e:
 			_jurnal("inchiderea legaturii: %r" % (e,))
 
-	# ------------------------------------------------------------ oprirea
+	# ------------------------------------------------------------ stop
 	def opreste(self, sid, motiv=None):
 		for s in self.vii():
 			if s.id == sid:
@@ -1819,12 +1819,12 @@ class Manager(object):
 		return n
 
 	def _opresteAcum(self, ses, motiv, fortat=False, reluabila=False, cod=None):
-		"""Firul principal: inregistrarea se opreste pe loc (tunerul e liber cand se intoarce functia); firul sesiunii
-		vede teava inchisa, lasa browserul si incheie. O sesiune criptata mai noua de VARSTA_CRIPTAT_S (fara `fortat`):
-		pentru pagina e oprita acum (browserul e lasat), dar inregistrarea se opreste abia la varsta ei (ceasul,
-		_opririAmanate); pana atunci firul citeste teava in gol. `reluabila` = oprirea amanata se anuleaza daca acelasi
-		browser cere din nou acelasi canal. `cod` = de ce, pentru pagina (oprite[cine][2]: "zap", "inregistrare",
-		"standby", "setari", "tuner", "fara_date", "fara_spectator", "oprita", "nedecriptat"; None = altceva)."""
+		"""Main thread: recording stops instantly (tuner is free when the function returns); the session thread sees the
+		closed pipe, leaves the browser and finishes. An encrypted session newer than VARSTA_CRIPTAT_S (without `fortat`):
+		for the page it is stopped now (the browser is left), but the recording stops only at its age (clock,
+		_delayedStops); until then the thread reads the pipe in vain. `reluabila` = delayed stop is canceled if the same
+		browser requests the same channel again. `cod` = why, for the page (stopped[who][2]: "zap", "recording",
+		"standby", "settings", "tuner", "fara_date", "fara_spectator", "stopped", "undecrypted"; None = other)."""
 		if ses.motiv is None:
 			ses.motiv = motiv
 		if ses.cine:
@@ -1842,14 +1842,14 @@ class Manager(object):
 		self._dupaSchimbare()
 
 	def _opresteInregistrarea(self, ses):
-		"""Oprirea adevarata (rec.stop si capatul de scriere al tevii); ora ei porneste pauza pornirilor criptate."""
+		"""True stop (rec.stop and pipe write end); its time starts the encrypted startups pause."""
 		if ses in self._amanate:
 			self._amanate.remove(ses)
 		avea = ses.rec is not None
 		self._inregistrare.opreste(ses)
 		self._anuntaTransmise()
-		# numai oprirea unei sesiuni criptate (sau aflate criptata dupa pornire: decriptare stiuta) porneste pauza
-		# pornirilor criptate; o oprire necriptata nu leaga chei
+		# Only stopping an encrypted session (or one found encrypted after startup: decryption known) starts the encrypted
+		# startups pause; an unencrypted stop does not link keys.
 		if avea and (ses.canal_criptat or ses.decriptare is not None):
 			if self._oprire_de != ses.cine:
 				self._oprire_inainte = self._ultima_oprire
@@ -1858,10 +1858,10 @@ class Manager(object):
 			_jurnal("inregistrare criptata oprita %s %s" % (ses.id, ses.ref))
 
 	def _sesiuneTerminata(self, ses):
-		"""Firul principal, chemat de firul sesiunii la sfarsit."""
+		"""Main thread, called by the session thread at the end."""
 		if not ses.oprita.is_set():
 			self._opresteAcum(ses, ses.motiv or _("Transmisia s-a oprit."), fortat=True)
-		# o oprire amanata nu mai asteapta: nimeni nu mai citeste teava
+		# A delayed stop no longer waits: no one is reading the pipe anymore.
 		self._opresteInregistrarea(ses)
 		if ses in self.sesiuni:
 			self.sesiuni.remove(ses)
@@ -1873,15 +1873,15 @@ class Manager(object):
 		self._dupaSchimbare()
 
 	def verifica(self):
-		"""Ceasul (firul principal, cat exista sesiuni, opriri amanate sau asteptari): opririle amanate ajunse la varsta,
-		standby, setarea oprita, inregistrari cazute (oprire pe loc), sesiuni fara date, sesiuni fara spectator, apoi
-		playerele externe carora le-a venit randul."""
+		"""Clock (main thread, as long as sessions, delayed stops, or waits exist): delayed stops reached their age,
+		standby, setting stopped, failed recordings (immediate stop), sessions without data, sessions without viewer,
+		then external players whose turn has come."""
 		acum = self._monoton()
 		standby = self._in_standby()
 		self._opririAmanate()
 		for s in self.vii():
 			if s.id in self._asteptari_decriptare:
-				s.fara_spectator_din = acum      # un player extern asteapta decriptarea: se uita cineva
+				s.fara_spectator_din = acum      # An external player waits for decryption: someone is watching.
 			if not self.setari.permis():
 				self._opresteAcum(s, _("Transmisia în browser a fost oprită din setări."), cod="setari")
 			elif standby and not self.setari.standby():
@@ -1906,17 +1906,17 @@ class Manager(object):
 		self._anuntaUrmaritorii()
 		self._dupaSchimbare()
 
-	# ------------------------------------------------------------ decriptarea (DECRIPTAREA, sus)
+	# ------------------------------------------------------------ decryption (DECRYPTION, top)
 	def _decriptarea(self):
-		"""Ceasul: sesiunile care asteapta decriptarea. Imaginea clara = "merge"; un refuz definitiv al camului sau niciun
-		raspuns (DECRIPTARE_FARA_RASPUNS_S; cu raspunsuri nehotarate DECRIPTARE_MAX_S; amandoua dupa TERMENELE
-		DECRIPTARII, sus, cel mai devreme la DECRIPTARE_MIN_S de la primele date) = "nu" si oprirea. Un canal stiut
-		necriptat al carui flux iese criptat intra si el aici."""
+		"""Clock: sessions waiting for decryption. Clear image = "works"; a definitive CAM refusal or no response
+		(DECRIPTARE_FARA_RASPUNS_S; with inconclusive responses DECRIPTARE_MAX_S; both after DECRYPTION TIMEOUTS,
+		top, at the earliest at DECRIPTARE_MIN_S from the first data) = "no" and stop. A known unencrypted channel
+		whose stream comes out encrypted also enters here."""
 		acum = self._monoton()
 		asteapta = []
 		for s in self.vii():
 			if s.decriptare is None and s.criptat is not True and self._criptatTarziu(s, acum):
-				# ACEEASI VERIFICARE PE AMBELE CAI (sus): canalul pornit ca necriptat se arata acum criptat
+				# SAME CHECK ON BOTH PATHS (above): channel started as unencrypted now shows as encrypted.
 				s.decriptare = DECRIPTARE_ASTEAPTA
 				self._jurnal_cam.marcheaza()
 				_jurnal("sesiune %s %s: canal criptat, aflat dupa pornire" % (s.id, s.ref))
@@ -1924,7 +1924,7 @@ class Manager(object):
 				s.decriptare = DECRIPTARE_ASTEAPTA
 				self._jurnal_cam.marcheaza()
 			if s.decriptare == DECRIPTARE_MERGE and s.criptat is True:
-				s.decriptare = DECRIPTARE_ASTEAPTA      # cheia s-a pierdut (alt cuvant de control, cardul scos)
+				s.decriptare = DECRIPTARE_ASTEAPTA      # key lost (other control word, card removed)
 				s.decriptare_din = acum
 			if s.decriptare == DECRIPTARE_ASTEAPTA:
 				asteapta.append(s)
@@ -1934,7 +1934,7 @@ class Manager(object):
 		self._jurnal_cam.citeste(acum)
 		for s in asteapta:
 			if s.criptat is False or (s.criptat is None and s.piste and not s.video):
-				# imaginea iese clara (sau canalul n-are imagine: un post de radio nu se judeca dupa ea)
+				# Image comes out clear (or channel has no image: a radio station is not judged by it).
 				s.decriptare = DECRIPTARE_MERGE
 				_jurnal("sesiune %s %s: decriptata" % (s.id, s.ref))
 				self._decriptareGata(s, None)
@@ -1943,8 +1943,8 @@ class Manager(object):
 			baza = s.decriptare_din or (s.prim_octet_mon if s.prim_octet_mon is not None else s.inceput_mon)
 			trecut = acum - baza
 			raspuns = self._jurnal_cam.raspuns(c[1] if c else None, s.inceput_mon, acum, baza)
-			# TERMENELE DECRIPTARII (sus): de la zap-ul televizorului pe acest canal, cand e mai devreme; nu si cand
-			# cheia s-a pierdut dupa ce a mers (decriptare_din), atunci numai de acolo
+			# DECRYPTION TIMEOUTS (top): from the TV zap on this channel, when it is earlier; not when the
+			# key was lost after it worked (decriptare_din), then only from there
 			if s.extern:
 				tot, minim = trecut, 0
 				termen = DECRIPTARE_EXTERN_FARA_RASPUNS_S if raspuns is None else DECRIPTARE_EXTERN_MAX_S
@@ -1960,8 +1960,8 @@ class Manager(object):
 				self._opresteAcum(s, textNedecriptat(s.ref, raspuns), cod="nedecriptat")
 
 	def _bazaDecriptare(self, s, baza):
-		"""Ceasul monoton de la care se socotesc termenele decriptarii: `baza` (primele date ale sesiunii) sau zap-ul
-		televizorului pe acelasi canal, daca a fost mai devreme si televizorul e tot acolo."""
+		"""Monotonic clock from which decryption timeouts are calculated: `baza` (first session data) or the
+		TV zap on the same channel, if it was earlier and the TV is still there."""
 		zap = self._zap_tv
 		if zap is None or zap[1] >= baza or not _aceeasiRef(zap[0], s.ref):
 			return baza
@@ -1974,15 +1974,15 @@ class Manager(object):
 		return zap[1]
 
 	def _faraDateCriptat(self, s):
-		"""Sesiunea unui canal criptat la care inregistrarea n-a dat inca niciun octet (proba din 14.10: Sky Sport UHD,
-		octeti 0): nu e "Canalul nu mai trimite date." (oprire, pagina pornea din nou, iar pauza criptatelor facea o
-		bucla), ci un canal pe care receptorul nu-l poate decripta; il opreste _decriptarea, la termenele ei."""
+		"""Session of an encrypted channel where the recording has not yet yielded any bytes (test from 14.10: Sky
+		Sport UHD, 0 bytes): it is not "Channel no longer sends data." (stop, page would restart, and encrypted
+		pause would loop), but a channel the receiver cannot decrypt; _decryption stops it at its deadlines."""
 		return (s.decriptare == DECRIPTARE_ASTEAPTA and s.prim_octet_mon is None and not s.decriptare_din
 			and not s.extern)
 
 	def _criptatTarziu(self, s, acum):
-		"""Sesiunea pornita ca necriptata: canalCriptat() spune acum Da (PMT-ul televizorului a venit, accesul s-a tinut
-		minte)? Numai cat sesiunea e tanara: pana la DECRIPTARE_FARA_RASPUNS_S de la primele date (fara date: de la pornire)."""
+		"""Session started as unencrypted: canalCriptat() now says Yes (TV PMT arrived, access was remembered)? Only
+		while the session is young: up to DECRIPTARE_FARA_RASPUNS_S from the first data (without data: from startup)."""
 		baza = s.prim_octet_mon if s.prim_octet_mon is not None else s.inceput_mon
 		if acum - baza > DECRIPTARE_FARA_RASPUNS_S:
 			return False
@@ -1993,9 +1993,9 @@ class Manager(object):
 			return False
 
 	def asteaptaDecriptarea(self, ses, functie, termen_s):
-		"""Playerele externe: functie(None) cand imaginea sesiunii iese clara (fluxul poate pleca), functie(motiv) cand
-		camul nu o decripteaza, sesiunea se opreste sau trece termenul (motiv = None si la termen: atunci cine asteapta
-		hotaraste). O cerere noua pe aceeasi sesiune o inlocuieste pe cea veche."""
+		"""External players: function(None) when session image comes out clear (stream can start), function(reason)
+		when CAM does not decrypt it, session stops or deadline passes (reason = None also at deadline: then whoever
+		waits decides). A new request on the same session replaces the old one."""
 		vechi = self._asteptari_decriptare.pop(ses.id, None)
 		self._asteptari_decriptare[ses.id] = (functie, self._monoton() + max(0, termen_s))
 		self._dupaSchimbare()
@@ -2012,7 +2012,7 @@ class Manager(object):
 			self._dupaSchimbare()
 
 	def _decriptareGata(self, ses, motiv):
-		"""Asteptarea decriptarii a sesiunii se incheie: motiv None = imaginea e clara, altfel de ce nu pleaca fluxul."""
+		"""Session decryption wait ends: reason None = image is clear, otherwise why the stream doesn't start."""
 		a = self._asteptari_decriptare.pop(ses.id, None)
 		if a is None:
 			return
@@ -2032,14 +2032,14 @@ class Manager(object):
 			except Exception as e:
 				_jurnal("asteptarea decriptarii la termen: %r" % (e,))
 
-	# ------------------------------------------------------------ prioritatea televizorului si a inregistrarilor
+	# ------------------------------------------------------------ TV and recording priority
 	def cedeaza(self, ref, motiv, cod=None):
-		"""Inainte ca enigma2 sa porneasca `ref` (zap sau inregistrare): daca nu are tuner liber, sesiunile de pe alt
-		transponder se opresc pe loc. -> cate s-au oprit."""
+		"""Before enigma2 starts `ref` (zap or recording): if it has no free tuner, sessions on another
+		transponder stop immediately. -> how many stopped."""
 		tp = transponder(ref)
 		if tp is None:
 			return 0
-		# si sesiunile cu oprirea amanata: inregistrarea lor tine inca tunerul; aici nimic nu se amana
+		# And sessions with delayed stop: their recording still holds the tuner; nothing is delayed here.
 		alte = [s for s in self.vii() + self._amanate if transponder(s.ref) != tp]
 		if not alte or self._tuner(refCurata(ref) or ref, None):
 			return 0
@@ -2053,7 +2053,7 @@ class Manager(object):
 		return len(alte)
 
 	def _receptieInainteDeCriptare(self, s, acum):
-		"""Lipsa datelor nu dovedeste criptarea. Citim tunerul sesiunii, nu tunerul TV."""
+		"""Lack of data does not prove encryption. We read the session tuner, not the TV tuner."""
 		if s.releu or s.dab_abonament:
 			return True
 		stare = _stareReceptie(s.rec)
@@ -2064,7 +2064,7 @@ class Manager(object):
 			return False
 		if s.criptat is True or s.prim_octet_mon is not None:
 			return True
-		# Semnalul necunoscut nu este dovada unui refuz al cardului.
+		# Unknown signal is not proof of a card refusal.
 		from Components.HdsEcranNegru import semnal_prins
 		if semnal_prins(stare.get("tuner_locked", -1), stare.get("tuner_state")) is not True:
 			self._opresteAcum(s, _("Canalul nu trimite date. Starea semnalului nu se poate verifica acum."),
@@ -2073,12 +2073,12 @@ class Manager(object):
 		return True
 
 	def cedeazaGrup(self, alternative, liber, motiv, cod=None, tv=None):
-		"""Navigation.grupFaraTuner (0.7.7): niciuna dintre `alternative` (textele alternativelor DVB ale unui grup) n-are
-		tuner, deci zap-ul si inregistrarea nu ajung la _laZap / _laInregistrare. Ca la cedeaza, pe toate alternativele:
-		sesiunile care nu sunt pe transponderul vreuneia se opresc pe loc, intai cele cu oprirea amanata, apoi cea mai noua,
-		pana cand liber() (intrebarea Navigation) spune ca o alternativa are tuner. La o inregistrare `tv` (referinta
-		televizorului): raman si cele de pe transponderul lui (impart tunerul cu el, oprirea lor nu elibereaza nimic).
-		Fara alternative DVB nu se opreste nimic. -> cate s-au oprit."""
+		"""Navigation.grupFaraTuner (0.7.7): none of `alternative` (texts of a group's DVB alternatives) have a
+		tuner, so zap and recording do not reach _atZap / _atRecording. As with yield, on all alternatives:
+		sessions that are not on anyone's transponder stop instantly, first those with delayed stop, then the newest,
+		until free() (Navigation question) says an alternative has a tuner. For a `tv` recording (TV reference):
+		those on its transponder remain (they share the tuner with it, stopping them frees nothing). Without
+		DVB alternatives, nothing stops. -> how many stopped."""
 		tinte = set(t for t in (transponder(a) for a in alternative or ()) if t is not None)
 		if not tinte:
 			return 0
@@ -2104,8 +2104,8 @@ class Manager(object):
 		return n
 
 	def _laGrup(self, nav, grup, liber, inregistrare=False, *rest):
-		"""Navigation.grupFaraTuner: cedeazaGrup pe alternativele DVB ale grupului, cu motivele de la zap si de la
-		inregistrare. Fara sesiuni, alternativele nici nu se citesc. Nicio eroare nu opreste zap-ul sau inregistrarea."""
+		"""Navigation.grupFaraTuner: cedeazaGrup on the group's DVB alternatives, with the reasons from zap
+		and recording. Without sessions, alternatives are not even read. No error stops the zap or recording."""
 		if not (self.vii() or self._amanate):
 			return
 		try:
@@ -2120,9 +2120,9 @@ class Manager(object):
 			_jurnal("grupul de alternative: %r" % (e,))
 
 	def urmeazaTv(self, s):
-		"""ZAP1: sesiunea `s` e a unei pagini care urmeaza televizorul: marcata la pornire (urmeaza_tv True) sau pagina ei
-		(browserul si fereastra) are cererea lunga de urmarire deschisa acum ori a avut-o de curand (intre doua cereri);
-		la una pornita de mana (urmeaza_tv False) conteaza numai urmarirea ceruta dupa pornire."""
+		"""ZAP1: session `s` belongs to a page that follows the TV: marked at startup (urmeaza_tv True) or its page
+		(browser and window) has the long tracking request open now or had it recently (between two requests); for one
+		started manually (urmeaza_tv False) only the tracking requested after startup counts."""
 		marcat = getattr(s, "urmeaza_tv", None)
 		if marcat:
 			return True
@@ -2131,16 +2131,16 @@ class Manager(object):
 		proaspat = vazut is not None and self._monoton() - vazut <= URMEAZA_S + URMARIRE_PAUZA_S
 		if marcat is None:
 			return proaspat or any(u.cheie == cheie for u in self._urmaritori)
-		# pornita fara urmeaza=1, dar pagina a cerut urmarirea DUPA pornire ("Vezi live" pe canalul televizorului porneste
-		# intai canalul, apoi urmeaza televizorul); alegerea de mana a sters urmarirea de dinainte
+		# Started without follows=1, but page requested tracking AFTER startup ("Watch live" on the TV channel starts
+		# the channel first, then follows the TV); manual choice cleared previous tracking.
 		return proaspat and vazut >= (getattr(s, "inceput_mon", 0) or 0)
 
 	def lasaTunerulUrmaritorilor(self, ref, motiv, cod=None):
-		"""ZAP1 (AS69, marci70): inainte de alocarea tunerului pentru `ref` (zap), sesiunile paginilor care urmeaza
-		televizorul si sunt pe alt transponder se opresc pe loc, chiar daca exista alt tuner liber. Pagina oricum trece pe
-		canalul nou dupa zap, deci nu se pierde nimic, iar tunerul lor (de obicei cel al televizorului, A) e liber pentru
-		canalul nou; altfel acesta ajungea pe alt tuner (B), care poate sa nu prinda frecventa (Vu+ FBC, B legat de A).
-		Transmisiile pe un canal ales separat raman (cedeaza le opreste numai fara tuner liber). -> cate s-au oprit."""
+		"""ZAP1 (AS69, marci70): before tuner allocation for `ref` (zap), sessions of pages that follow the TV and
+		are on another transponder stop instantly, even if another tuner is free. The page moves to the new channel after
+		zap anyway, so nothing is lost, and their tuner (usually the TV's, A) is free for the new channel; otherwise it
+		would end up on another tuner (B), which might not catch the frequency (Vu+ FBC, B linked to A). Transmissions
+		on a separately chosen channel remain (yield stops them only without a free tuner). -> how many stopped."""
 		tp = transponder(ref)
 		if tp is None:
 			return 0
@@ -2157,7 +2157,7 @@ class Manager(object):
 
 	def _laZap(self, nav, playref, *rest):
 		try:
-			# TERMENELE DECRIPTARII: de cand e televizorul pe canal
+			# DECRYPTION_DEADLINES: since the TV has been on the channel.
 			self._zap_tv = (refCurata(_refText(playref)), self._monoton())
 		except Exception as e:
 			_jurnal("zap, ora: %r" % (e,))
@@ -2172,7 +2172,7 @@ class Manager(object):
 		except Exception as e:
 			_jurnal("zap: %r" % (e,))
 		if self._urmaritori:
-			# paginile care urmeaza televizorul afla dupa zap (pe firul principal, cand s-a intors playService)
+			# Pages following the TV find out after zap (on main thread, when playService returned).
 			self.cere(self._anuntaUrmaritorii)
 		return playref
 
@@ -2198,8 +2198,8 @@ class Manager(object):
 				from Navigation import Navigation as nav
 			except Exception:
 				return ()
-		# (lista, functia, la inceput): la zap si la inregistrare la inceput; la grupurile de alternative la coada, dupa
-		# releele DAB+ / DVB-T2 si fluxurile 8001 (ordinea din Navigation.grupFaraTuner)
+		# (list, function, at the beginning): at zap and at recording at the beginning; for alternative groups at the end,
+		# after DAB+ / DVB-T2 relays and 8001 streams (order from Navigation.grupFaraTuner)
 		return ((getattr(nav, "playServiceExtensions", None), self._laZap, True),
 			(getattr(nav, "recordServiceExtensions", None), self._laInregistrare, True),
 			(getattr(nav, "grupFaraTuner", None), self._laGrup, False))
@@ -2223,19 +2223,19 @@ class Manager(object):
 			while isinstance(lista, list) and f in lista:
 				lista.remove(f)
 
-	# ------------------------------------------------------------ firul sesiunii
+	# ------------------------------------------------------------ session thread
 	def _firSesiune(self, ses):
 		r = ses.r
 		client, la_plecare, sincron, rest = None, None, False, b""
 		c = campuriRef(ses.ref)
 		sid = c[1] if c else None
 		if ses.transcodare:
-			# codorul face un program nou (alt numar decat serviciul): RescrierePsi il ia pe primul din PAT
+			# encoder makes a new program (different number than the service): RescrierePsi takes the first one from PAT
 			sid = RescrierePsi.ORICE_PROGRAM
 		pat = RescrierePsi(sid, ses.ac3, ses.pista, ses.extern, ses.wasm, getattr(ses, "h264", True))
 		try:
 			while True:
-				# browserul nou se ia si inainte, si dupa asteptare: datele venite imediat dupa legare ajung la el
+				# New browser is taken both before and after wait: data arriving immediately after binding reaches it.
 				with ses.lacat:
 					nou, ses.client_nou = ses.client_nou, None
 				if nou is not None:
@@ -2244,7 +2244,7 @@ class Manager(object):
 					client, la_plecare = nou
 					sincron, rest = False, b""
 					ses.cu_client = True
-					# fiecare browser legat primeste PAT-ul si PMT-ul de la capat, cu pista aleasa acum
+					# Each bound browser receives PAT and PMT from the start, with the currently chosen track.
 					pat = RescrierePsi(sid, ses.ac3, ses.pista, ses.extern, ses.wasm, getattr(ses, "h264", True))
 				citite = [r] if client is None else [r, client]
 				try:
@@ -2261,15 +2261,15 @@ class Manager(object):
 					client, la_plecare = nou
 					sincron, rest = False, b""
 					ses.cu_client = True
-					# fiecare browser legat primeste PAT-ul si PMT-ul de la capat, cu pista aleasa acum
+					# Each bound browser receives PAT and PMT from the start, with the currently chosen track.
 					pat = RescrierePsi(sid, ses.ac3, ses.pista, ses.extern, ses.wasm, getattr(ses, "h264", True))
 					gata = [x for x in gata if x == r]
 				if client is not None and ses.oprita.is_set():
-					# oprita pentru pagina (oprirea criptata amanata): browserul e lasat, teava se citeste in gol
+					# Stopped for page (delayed encrypted stop): browser is kept, pipe is read in void.
 					self._lasaClientul(ses, client, la_plecare)
 					client, la_plecare = None, None
 				if client is not None and client in gata:
-					# soclul e neblocant (descriptorul copiat al Twisted-ului): EAGAIN nu inseamna plecare
+					# Socket is non-blocking (Twisted's copied descriptor): EAGAIN does not mean departure.
 					try:
 						b = os.read(client, 4096)
 					except OSError as e:
@@ -2293,8 +2293,8 @@ class Manager(object):
 				ses.ultim_octet_mon = monoton()
 				if ses.prim_octet_mon is None:
 					ses.prim_octet_mon = ses.ultim_octet_mon
-				# fara browser legat fluxul se citeste in gol; cat nu s-a hotarat decriptarea (DECRIPTAREA) se cerceteaza
-				# totusi (PMT-ul si bitii de criptare ai imaginii), ca un player extern care asteapta sa afle cand pleaca
+				# Without a bound browser the stream is read in void; as long as decryption (DECRYPTION) is not decided, it is
+				# still investigated (PMT and image encryption bits), like an external player waiting to find out when it starts.
 				if client is None and ses.decriptare != DECRIPTARE_ASTEAPTA:
 					continue
 				rest += b
@@ -2315,8 +2315,8 @@ class Manager(object):
 				if pat.video and ses.video != pat.video:
 					ses.video = pat.video
 				if pat.pmt_citit:
-					# un PMT nou: pistele adevarate ale fluxului, pentru pagina (lista pistelor si avertizarea din
-					# Sesiune.descriere; imaginea e pusa inainte)
+					# A new PMT: true stream tracks, for the page (track list and warning from
+					# Session.description; image is set before).
 					pat.pmt_citit = False
 					ses.piste = pat.piste
 					ses.pmt_citit = True
@@ -2335,7 +2335,7 @@ class Manager(object):
 		finally:
 			if client is not None:
 				self._lasaClientul(ses, client, la_plecare)
-			# sub acelasi lacat cu ataseaza: dupa el nicio legatura nu mai intra in client_nou
+			# under the same lock as attach: after it no connection enters client_nou
 			with ses.lacat:
 				nou, ses.client_nou = ses.client_nou, None
 				ses.fir_gata = True
@@ -2346,7 +2346,7 @@ class Manager(object):
 			self.cere(self._sesiuneTerminata, ses)
 
 	def _lasaClientul(self, ses, fd, la_plecare, legat_altul=False):
-		"""Firul sesiunii: soclul nostru se inchide; legatura Twisted se inchide pe firul principal."""
+		"""Session thread: our socket closes; Twisted connection closes on main thread."""
 		_inchideFd(fd)
 		with ses.lacat:
 			asteapta_altul = ses.client_nou is not None
@@ -2392,7 +2392,7 @@ def _asteaptaScriere(fd, secunde):
 
 
 def _trimiteTot(fd, date):
-	"""Soclul e neblocant (al Twisted-ului): scrie tot, asteptand cel mult TRIMITERE_S de fiecare data."""
+	"""The socket is non-blocking (Twisted's): writes everything, waiting at most TRIMITERE_S each time."""
 	vedere = memoryview(date)
 	while len(vedere):
 		try:
@@ -2411,22 +2411,22 @@ trimiteTot = _trimiteTot
 
 
 class SectiuniPsi(object):
-	"""Sectiunile PSI ale unui PID, adunate din pachetele TS. O sectiune poate trece peste mai multe pachete (PMT-ul cu
-	multe fluxuri: Das Erste HD, 19,2E, are 12 fluxuri, 191 de octeti, pe doua pachete), iar un pachet poate avea
-	sfarsitul uneia si inceputul alteia (campul pointer spune unde incepe prima sectiune noua; ce e inaintea ei incheie
-	sectiunea de dinainte). pune(pachet) -> sectiunile terminate in acest pachet, fiecare (octetii, bun): bun = CRC32-ul
-	ei e bun (o sectiune la fel cu ultima buna nu se mai socoteste; PSI-ul se repeta de cateva ori pe secunda).
-	Sectiunea inceputa se lasa deoparte (`rupte` creste) la contorul de continuitate rupt, la un pachet cu eroare de
-	transport, la indicatorul de discontinuitate si la o lungime peste SECTIUNE_MAX. Un pachet repetat (acelasi contor,
-	aceiasi octeti) nu se adauga a doua oara; pachetele fara date (numai camp de adaptare) nu schimba nimic."""
+	"""PSI sections of a PID, collected from TS packets. A section can span multiple packets (PMT with many streams:
+	Das Erste HD, 19,2E, has 12 streams, 191 bytes, on two packets), and a packet can have the end of one and
+	the beginning of another (pointer field says where the first new section starts; what is before it concludes the
+	previous section). put(packet) -> sections finished in this packet, each (bytes, good): good = its CRC32 is good
+	(a section identical to the last good one is no longer counted; PSI repeats a few times per second).
+	The started section is set aside (`rupte` increments) at broken continuity counter, at a packet with transport
+	error, at discontinuity indicator and at a length over SECTIUNE_MAX. A repeated packet (same counter, same
+	bytes) is not added a second time; packets without data (only adaptation field) change nothing."""
 
-	SECTIUNE_MAX = 1024          # PSI: section_length cel mult 1021 (ISO/IEC 13818-1)
+	SECTIUNE_MAX = 1024          # PSI: section_length at most 1021 (ISO/IEC 13818-1)
 
 	def __init__(self):
-		self._buf = None             # sectiunea inceputa (bytearray), None = niciuna
+		self._buf = None             # section started (bytearray), None = none
 		self._cc = None
-		self._ultimul = None         # ultimul pachet primit (pentru pachetele repetate)
-		self._buna = None            # ultima sectiune cu CRC-ul bun
+		self._ultimul = None         # Last packet received (for repeated packets).
+		self._buna = None            # Last section with good CRC.
 		self.rupte = 0
 
 	def _lasa(self):
@@ -2441,7 +2441,7 @@ class SectiuniPsi(object):
 			self._cc = self._ultimul = None
 			return rez
 		afc = (pachet[3] >> 4) & 0x03
-		if not afc & 0x01:                           # fara date: contorul nu creste
+		if not afc & 0x01:                           # No data: counter does not increase.
 			return rez
 		cc = pachet[3] & 0x0F
 		inceput = 4
@@ -2452,7 +2452,7 @@ class SectiuniPsi(object):
 			inceput += 1 + pachet[4]
 		if self._cc is not None and cc == self._cc:
 			if pachet == self._ultimul:
-				return rez                           # pachet repetat
+				return rez                           # repeated packet
 			self._lasa()
 		elif self._cc is not None and cc != ((self._cc + 1) & 0x0F):
 			self._lasa()
@@ -2471,7 +2471,7 @@ class SectiuniPsi(object):
 			return rez
 		if self._buf is not None:
 			self._adauga(corp[1:1 + pointer], rez)
-			self._lasa()                             # neterminata cand incepe alta: stricata
+			self._lasa()                             # Unfinished when another starts: broken.
 		rest = corp[1 + pointer:]
 		while rest and rest[0] != 0xFF:
 			self._buf = bytearray()
@@ -2479,7 +2479,7 @@ class SectiuniPsi(object):
 		return rez
 
 	def _adauga(self, octeti, rez):
-		"""Adauga la sectiunea inceputa; cand se termina, o pune in `rez` si intoarce ce urmeaza dupa ea in `octeti`."""
+		"""Add to the started section; when it finishes, it puts it in `rez` and returns what follows it in `octeti`."""
 		self._buf += octeti
 		if len(self._buf) < 3:
 			return b""
@@ -2499,59 +2499,59 @@ class SectiuniPsi(object):
 
 
 class RescrierePsi(object):
-	"""PAT-ul si PMT-ul fluxului spre browser, rescrise pentru mpegts.js.
+	"""PAT and PMT of the stream to the browser, rewritten for mpegts.js.
 
-	PAT: inregistrarea enigma2 copiaza PAT-ul intreg al transponderului (toate programele), dar numai PMT-ul serviciului
-	inregistrat; mpegts.js alege primul program din PAT si ar astepta un PMT care nu vine. Fiecare sectiune PAT buna se
-	inlocuieste cu un PAT cu un singur program, serviciul nostru, cu PID-ul PMT-ului lui (un PAT pe mai multe sectiuni:
-	PID-ul PMT se ia din sectiunea care are serviciul).
-	PMT: mpegts.js ia prima pista audio din PMT si, cat nu ii intelege cadrele, nu porneste nici imaginea (masurat: sunetul
-	HE-AAC LATM, tipul 0x11, de pe 19,2E). Raman imaginea (H.264, HEVC, MPEG-2) si o singura pista audio, in ordinea
-	MP2 / MP3, AAC ADTS, apoi AC-3 numai daca browserul il reda (`ac3`; AC-3 DVB, 0x06 cu descriptorul 0x6A, se scrie ca
-	0x81, singurul pe care mpegts.js il recunoaste). LATM, E-AC-3, subtitrarile, teletextul si datele ies din PMT (pachetele
-	lor trec mai departe, mpegts.js nu le citeste). Fara nicio pista buna ramane numai imaginea. Numai PMT-ul programului
-	nostru (program_number = serviciul): alte PMT-uri de pe acelasi PID nu mai pleaca.
-	SECTIUNILE LUNGI: PAT-ul si PMT-ul se aduna pe mai multe pachete (SectiuniPsi: contorul de continuitate, campul
-	pointer, section_length, CRC32 verificat); PMT-ul rescris se scrie pe cate pachete trebuie (de obicei unul) in locul
-	pachetului care termina sectiunea originala, iar celelalte pachete ale ei nu mai pleaca. Cat nu exista inca nimic al
-	nostru (inainte de prima sectiune buna, serviciul lipsa din PAT, playerele externe), pachetele trec cum vin: o sectiune
-	stricata nu lasa browserul fara PMT (mpegts.js isi aduna singur sectiunile si o lasa pe cea neterminata cand vine
-	inceputul alteia). Pachetele unei sectiuni stricate dupa ce avem PAT-ul / PMT-ul nostru nu pleaca.
-	PISTA ALEASA (tv-osd-suprapus): `pista` = PID-ul pistei audio cerute din pagina; daca e o pista pe care
-	browserul o poate reda, ea ramane in PMT in locul celei de mai sus. `piste` = pistele audio ale serviciului din ultimul
-	PMT citit ([{"pid", "fel", "limba", "rol", "merge", "aleasa"}], `rol`: "descriere" = descriere audio, "clar" = vorbire
-	clara, "" = obisnuita; vezi _limbaSiRol), pentru pagina; `pmt_citit` = s-a citit un PMT nou (il sterge firul sesiunii).
-	Rescrierea se face din nou la fiecare browser legat (firul sesiunii), deci o pista noua inseamna o reconectare a
-	paginii, nu o schimbare de PMT in mijlocul fluxului.
-	PMT INTREG (`intreg`, playerele externe ca VLC si Kodi): numai PAT-ul se rescrie; PMT-ul trece neschimbat, cu toate
-	pistele audio, subtitrarile si teletextul (playerul alege singur si decodeaza si MPEG-2); pistele se citesc totusi.
-	PLAYERUL WASM (`wasm`): pagina decodeaza singura imaginea MPEG-2 / MPEG-1 si sunetul MP2 / MP3
-	si AC-3 (decodorul FFmpeg in WebAssembly, fara E-AC-3, AAC si HE-AAC). Cand PMT-ul are imagine MPEG-2 / MPEG-1, raman
-	pistele MP2 / MP3, apoi AC-3 (fara `ac3`: o decodeaza pagina); la H.264 / HEVC alegerea e cea de mai sus. `video` =
-	formatul imaginii din PMT ("mpeg2", "mpeg1", "h264", "h265" sau ""), pentru pagina (trece singura pe playerul wasm
-	cand formatul nu se stia la pornire).
-	CRIPTAT: `criptat` = True cand din ultimele pachete ale imaginii (cel mult CRIPTAT_ESANTION pe bucata)
-	cele mai multe au bitii transport_scrambling_control pusi: canalul iese din inregistrare tot criptat (camul nu-l
-	decripteaza pentru transmisie), iar browserul n-ar putea arata nimic. None = nu se stie inca.
-	Si cu bitii 0, imaginea e clara numai daca inceputurile ei PES (pachetele cu payload_unit_start, toate din bucata) au
-	00 00 01: din ultimele PES_FEREASTRA (fereastra plina) cele mai multe stricate = True; PES_CLAR_MINIM la rand bune si
-	niciunul stricat = False mai devreme; altfel None (nu se stie inca). Proba de noapte 13-14.10: FRANCE 2, DAZN 2,
-	13th Street ieseau din inregistrare cu bitii 0 si imaginea stricata. Pachetele cu transport_error_indicator nu se
-	socotesc (un semnal slab nu face criptat un canal FTA). O hotarare ramane pana la urmatoarea.
-	Pana la primul PAT, sau daca serviciul nu e in PAT, datele trec neschimbate. Datele primite sunt pachete TS intregi,
-	aliniate.
-	PMT-UL LIPSA (proba din 14.10, EBS+HD pe 9,0E: PAT-ul spune PMT pe 0x1B1, dar niciun pachet 0x1B1 in inregistrare;
-	pagina n-a stiut niciodata ce sa redea): cat avem PAT-ul nostru si niciun PMT al serviciului, inceputurile PES clare
-	(fara biti de criptare, cu 00 00 01) spun ce flux e pe fiecare PID (_felFlux: imaginea MPEG-2, H.264, HEVC dupa codurile
-	de start; sunetul MPEG, AAC ADTS, LATM, AC-3, E-AC-3 dupa sincronul cadrelor, de doua ori la rand). Dupa PMT_LIPSA_S
-	secunde de flux (dupa PTS) fara PMT, PMT-ul se face din ele (`pmt_facut`) si trece prin aceeasi alegere ca unul
-	adevarat; pleaca pe loc, apoi dupa fiecare PAT al nostru. Un PMT adevarat venit mai tarziu il inlocuieste. Un flux
-	criptat nu da nimic (pagina spune atunci ca n-a primit descrierea canalului)."""
+	PAT: recording enigma2 copies the entire transponder PAT (all programs), but only the recorded service's PMT; mpegts.js
+	chooses the first program from PAT and would wait for a PMT that doesn't come. Each good PAT section is replaced with
+	a PAT with a single program, our service, with its PMT PID (a PAT on multiple sections: PMT PID is taken from the
+	section that has the service). PMT: mpegts.js takes
+	the first audio track from PMT and, as long as it doesn't understand its frames, it doesn't start the image either
+	(measured: HE-AAC LATM audio, type 0x11, from 19,2E). Image (H.264, HEVC, MPEG-2) and a single audio track remain,
+	in order MP2 / MP3, AAC ADTS, then AC-3 only if the browser plays it (`ac3`; AC-3 DVB, 0x06 with descriptor 0x6A, is
+	written as 0x81, the only one mpegts.js recognizes). LATM, E-AC-3, subtitles, teletext and data exit from PMT (their packets
+	pass through, mpegts.js does not read them). Without any good track, only the image remains. Only our program's PMT
+	(program_number = service): other PMTs on the same PID no longer leave. LONG SECTIONS:
+	PAT and PMT are collected on multiple packets (SectiuniPsi: continuity counter, pointer field, section_length,
+	CRC32 verified); the rewritten PMT is written on as many packets as needed (usually one) in place of the packet that
+	ends the original section, and its other packets no longer leave. As long as there is nothing of ours yet (before
+	the first good section, service missing from PAT, external players), packets pass as they come: a broken section does
+	not leave the browser without PMT (mpegts.js collects sections itself and leaves the unfinished one when the
+	beginning of another comes). Packets of a broken section after we have our PAT / PMT do not leave.
+	SELECTED TRACK (tv-osd-overlay): `pista` = PID of the requested audio track from the page; if it is a track
+	the browser can play, it remains in the PMT instead of the one above. `piste` = service audio tracks from the last read PMT
+	([{"pid", "type", "language", "role", "merge", "selected"}], `rol`: "description" = audio description, "clear" = clear
+	speech, "" = normal; see _languageAndRole), for the page; `pmt_citit` = a new PMT was read (the session thread clears it).
+	Rewriting is done again for each connected browser (session thread), so a new track means a page reconnection, not a
+	PMT change in the middle of the stream. FULL PMT (`intreg`,
+	external players like VLC and Kodi): only the PAT is rewritten; the PMT passes unchanged, with all audio tracks, subtitles,
+	and teletext (the player chooses by itself and also decodes MPEG-2); tracks are read nonetheless. WASM PLAYER (`wasm`):
+	the page decodes the MPEG-2 / MPEG-1 video and MP2 / MP3 and AC-3 audio by itself (FFmpeg decoder
+	in WebAssembly, without E-AC-3, AAC and HE-AAC). When the PMT has MPEG-2 / MPEG-1 video, the MP2 / MP3 tracks remain,
+	then AC-3 (without `ac3`: the page decodes it); for H.264 / HEVC, the choice is the one above. `video` = video format
+	from the PMT ("mpeg2", "mpeg1", "h264", "h265" or ""), for the page (it switches to the wasm player by itself when
+	the format was unknown at startup).
+	ENCRYPTED: `criptat` = True when from the last video packets (at most CRIPTAT_ESANTION per piece) most
+	have the transport_scrambling_control bits set: the channel exits the recording still encrypted (the CAM does not
+	decrypt it for transmission), and the browser could not show anything. None = not yet known.
+	And with the 0 bits, the image is clear only if its PES starts (packets with payload_unit_start, all from the piece)
+	have 00 00 01: from the last PES_FEREASTRA (full window) most are corrupted = True; PES_CLAR_MINIM good in a row and
+	none corrupted = False earlier; otherwise None (not yet known). Night test 13-14.10: FRANCE 2, DAZN 2, 13th Street
+	exited the recording with 0 bits and corrupted image. Packets with transport_error_indicator are not counted (a
+	weak signal does not make an FTA channel encrypted). A decision remains until the next one.
+	Until the first PAT, or if the service is not in the PAT, the data passes unchanged. Received data are whole, aligned
+	TS packets.
+	MISSING PMT (test from 14.10, EBS+HD on 9,0E: PAT says PMT on 0x1B1, but no 0x1B1 packet in the recording; the
+	page never knew what to play): as long as we have our PAT and no service PMT, clear PES starts (without encryption
+	bits, with 00 00 01) tell what stream is on each PID (_streamType: MPEG-2, H.264, HEVC video by start codes; MPEG, AAC
+	ADTS, LATM, AC-3, E-AC-3 audio by frame sync, twice in a row). After PMT_LIPSA_S seconds of stream (by PTS) without
+	a PMT, the PMT is created from them (`pmt_facut`) and goes through the same choice as a real one; it starts
+	immediately, then after each of our PATs. A real PMT arriving later replaces it. An encrypted stream gives
+	nothing (the page then says it did not receive the channel description)."""
 
 	VIDEO = (0x01, 0x02, 0x1B, 0x24)
 	VIDEO_FEL = {0x01: "mpeg1", 0x02: "mpeg2", 0x1B: "h264", 0x24: "h265"}
-	# HTC0812A: fluxul recodat de codorul placii are alt numar de program decat serviciul: `sid` = ORICE_PROGRAM ia
-	# primul program din primul PAT (apoi ramane acela)
+	# HTC0812A: the stream recoded by the board encoder has a different program number than the service: `sid` = ORICE_PROGRAM takes the
+	# first program from the first PAT (then it remains that one)
 	ORICE_PROGRAM = -1
 	MP2 = (0x03, 0x04)
 	ADTS = 0x0F
@@ -2559,19 +2559,19 @@ class RescrierePsi(object):
 
 	LATM = 0x11
 	EAC3 = 0x87
-	CRIPTAT_FEREASTRA = 300       # cate pachete ale imaginii se socotesc (cele mai noi)
-	CRIPTAT_MINIM = 100           # sub atatea pachete numarate nu se spune nimic
-	CRIPTAT_ESANTION = 64         # cel mult atatea pachete ale imaginii se cerceteaza intr-o bucata (bitii de criptare)
-	# inceputurile PES ale imaginii (un PES pe imagine: 25-50 pe secunda): fereastra plina = 1-2 s; dupa un canal criptat
-	# primele 8-20 de PES-uri pot veni inca stricate (proba de noapte 13-14.10, sectiunea 4), deci nu fac majoritatea
+	CRIPTAT_FEREASTRA = 300       # How many image packets are counted (the newest).
+	CRIPTAT_MINIM = 100           # Below this many counted packets nothing is said.
+	CRIPTAT_ESANTION = 64         # At most this many image packets are scanned in a chunk (encryption bits) for image
+	# PES headers (one PES per image: 25-50 per second): full window = 1-2 s; after an encrypted channel, the first 8-20
+	# PES packets may still arrive corrupted (night test 13-14.10, section 4), so I do not process the majority.
 	PES_FEREASTRA = 50
-	# "clar" mai devreme: atatea inceputuri cu 00 00 01 si niciunul stricat (intr-un flux stricat 00 00 01 vine din
-	# intamplare o data la 2^24 de inceputuri)
+	# "clear" earlier: this many headers with 00 00 01 and none corrupted (in a corrupted stream, 00 00 01 occurs
+	# by chance once every 2^24 headers).
 	PES_CLAR_MINIM = 8
-	# PMT-UL LIPSA (sus): cat flux (dupa PTS) se asteapta PMT-ul adevarat; un PID cu PES de imagine (0xE0-0xEF) inca
-	# nerecunoscut se mai asteapta pana la PMT_LIPSA_IMAGINE_S; dupa PMT_CAUTARI_MAX pachete cercetate fara PMT (un flux
-	# criptat nu da niciun PES clar, deci nici PTS: ~1 minut de flux la 5 Mbit/s) cautarea se lasa, ca firul sesiunii sa nu
-	# treaca prin fiecare pachet cat traieste sesiunea
+	# MISSING PMT (above): how much stream (by PTS) the real PMT is awaited; a PID with video PES (0xE0-0xEF) still
+	# unrecognized is awaited until PMT_LIPSA_IMAGINE_S; after PMT_CAUTARI_MAX packets searched without a PMT (an encrypted stream
+	# gives no clear PES, so no PTS: ~1 minute of stream at 5 Mbit/s) the search is abandoned, so the session thread does not go
+	# through every packet for the life of the session
 	PMT_LIPSA_S = 3
 	PMT_LIPSA_IMAGINE_S = 6
 	PMT_CAUTARI_MAX = 200000
@@ -2582,27 +2582,27 @@ class RescrierePsi(object):
 		self.pista = pista
 		self.intreg = bool(intreg)
 		self.wasm = bool(wasm)
-		self.h264 = bool(h264)           # False: browserul fara H.264 in MediaSource (H.264 pe playerul wasm, peWasm)
+		self.h264 = bool(h264)           # False: browser without H.264 in MediaSource (H.264 on wasm player, peWasm)
 		self.piste = []
 		self.pmt_citit = False
 		self.video = ""
 		self.pid_video = None
 		self.criptat = None
-		self.video_pachete = 0           # cate pachete ale imaginii s-au cercetat (0 = nicio imagine inca)
+		self.video_pachete = 0           # how many image packets have been scanned (0 = no image yet).
 		self._ultimele = collections.deque(maxlen=self.CRIPTAT_FEREASTRA)
-		self._pes = collections.deque(maxlen=self.PES_FEREASTRA)   # 1 = inceput PES stricat, 0 = cu 00 00 01
+		self._pes = collections.deque(maxlen=self.PES_FEREASTRA)   # 1 = corrupted PES header, 0 = with 00 00 01.
 		self.pmt_pid = None
-		self.pat_original = {}           # section_number -> ultima sectiune PAT citita
-		self.pat_sectiune = None         # section_number al sectiunii PAT cu serviciul nostru
-		self.pat_nou = None              # PAT-ul nostru (un pachet), fara contorul de continuitate
+		self.pat_original = {}           # section_number -> last PAT section read
+		self.pat_sectiune = None         # section_number of the PAT section with our service.
+		self.pat_nou = None              # Our PAT (one packet), excluding the continuity counter.
 		self.pmt_original = None
-		self.pmt_nou = None              # PMT-ul nostru: pachetele lui, fara contorul de continuitate
+		self.pmt_nou = None              # Our PMT: its packets, excluding the continuity counter.
 		self.sectiuni = {0: SectiuniPsi()}
 		self.cc = {0: 0}
-		self.pmt_facut = False           # PMT-UL LIPSA: PMT-ul de acum e facut din fluxuri, nu citit
-		self._fluxuri = {}               # PMT-UL LIPSA: PID -> {"sid", "tip", "voturi"}
-		self._pts = None                 # PMT-UL LIPSA: (primul PTS, ultimul PTS) de la PAT-ul nostru incoace
-		self._pcr = None                 # PMT-UL LIPSA: primul PID vazut cu PCR
+		self.pmt_facut = False           # MISSING PMT: the current PMT is built from streams, not read.
+		self._fluxuri = {}               # MISSING PMT: PID -> {"sid", "type", "votes"}.
+		self._pts = None                 # MISSING PMT: (first PTS, last PTS) from our PAT onwards.
+		self._pcr = None                 # MISSING PMT: first PID seen with PCR.
 		self._cautari = 0
 
 	def filtreaza(self, date):
@@ -2611,7 +2611,7 @@ class RescrierePsi(object):
 		pid_jos = date[2::TS]
 		if self.pid_video is not None:
 			self._numaraCriptate(date, pid_jos)
-		# PMT-UL LIPSA: PMT-ul facut acum pleaca inaintea bucatii (contoarele lui inaintea PAT-urilor din ea)
+		# MISSING PMT: the PMT built now starts before the chunk (its counters before the PATs within it).
 		inainte = b""
 		if self.pat_nou is not None and self.pmt_original is None and self._cautari < self.PMT_CAUTARI_MAX:
 			self._cautaFluxuri(date)
@@ -2620,8 +2620,8 @@ class RescrierePsi(object):
 		pozitii = self._pozitii(date, pid_jos)
 		if not pozitii:
 			return inainte + date
-		# intai PAT-urile bucatii: PID-ul PMT aflat din ele prinde si pachetele PMT dinaintea lor (la inceputul unei
-		# legari PMT-ul poate veni inaintea primului PAT); adunarea e pe PID, deci ordinea dintre PID-uri nu conteaza
+		# first the chunk's PATs: the PMT PID found from them also catches PMT packets preceding them (at the start of a
+		# binding, the PMT may arrive before the first PAT); the addition is by PID, so the order between PIDs does not matter.
 		inlocuiri = {}
 		pmt_inainte = self.pmt_pid
 		for i, pid in pozitii:
@@ -2641,13 +2641,13 @@ class RescrierePsi(object):
 		bucati.append(date[ultim:])
 		return inainte + b"".join(bucati)
 
-	# ------------------------------------------------------------ PMT-UL LIPSA (sus)
+	# ------------------------------------------------------------ MISSING PMT (above)
 	@staticmethod
 	def _felFlux(sid, date, a, p):
-		"""Felul fluxului dupa inceputul PES de la `p` (pachetul de la `a`): tipul de flux din PMT (0x02, 0x1B, 0x24,
-		0x03/0x04, 0x0F, 0x11, 0x81, 0x87), "" pentru un flux care nu intra in PMT (teletext, subtitrari) sau None (nu se
-		stie inca din acest pachet). Imaginea: primul cod de start hotarator (00 00 01 nu apare in interiorul datelor nici
-		la MPEG-2, nici la H.264 / HEVC); sunetul: primul antet de cadru valid din sarcina."""
+		"""Stream type after the PES header at `p` (packet at `a`): stream type from PMT (0x02, 0x1B, 0x24,
+		0x03/0x04, 0x0F, 0x11, 0x81, 0x87), "" for a stream not in the PMT (teletext, subtitles) or None (not
+		yet known from this packet). Image: first decisive start code (00 00 01 does not appear inside data
+		for MPEG-2 or H.264 / HEVC); audio: first valid frame header in payload."""
 		capat = a + TS
 		if p + 9 > capat:
 			return None
@@ -2684,7 +2684,7 @@ class RescrierePsi(object):
 			return None
 		if sid == 0xBD:
 			if 0x10 <= date[inceput] <= 0x1F or date[inceput:inceput + 2] == b"\x20\x00":
-				return ""                                        # teletext, subtitrari DVB
+				return ""                                        # teletext, DVB subtitles
 			i = date.find(b"\x0b\x77", inceput, capat - 6)
 			while i >= 0:
 				bsid = date[i + 5] >> 3
@@ -2697,9 +2697,9 @@ class RescrierePsi(object):
 		return ""
 
 	def _cautaFluxuri(self, date):
-		"""PMT-UL LIPSA: inceputurile PES clare ale bucatii (si PCR-ul), apoi, la timp, PMT-ul facut din ele."""
+		"""MISSING PMT: clear PES headers of the chunk (and PCR), then, in time, the PMT built from them."""
 		octet1 = date[1::TS]
-		self._cautari += len(octet1)            # PMT_CAUTARI_MAX: toate pachetele cercetate, si cele criptate
+		self._cautari += len(octet1)            # PMT_CAUTARI_MAX: all searched packets, including the encrypted ones
 		for k in range(len(octet1)):
 			b1 = octet1[k]
 			if b1 & 0x80:
@@ -2729,14 +2729,14 @@ class RescrierePsi(object):
 			if tip is None:
 				continue
 			f["voturi"][tip] = f["voturi"].get(tip, 0) + 1
-			# imaginea: un cod de start ajunge; sunetul: acelasi fel la doua PES-uri
+			# image: one start code is enough; audio: same type for two PES packets.
 			if tip == "" or tip in self.VIDEO or f["voturi"][tip] >= 2:
 				f["tip"] = tip
 		self._poateFacePmt()
 
 	def _notaPts(self, pts):
-		"""Cat flux a trecut, dupa PTS: (reperul, cel mai departe); un PTS dinaintea reperului (cadre B, sunetul in urma
-		imaginii) nu muta nimic, un salt de peste o ora face alt reper."""
+		"""How much stream has passed, after PTS: (reference, furthest); a PTS before the reference (B frames, audio behind image) does
+		not move anything, a jump of over an hour creates another reference."""
 		if self._pts is None:
 			self._pts = (pts, pts)
 			return
@@ -2790,8 +2790,8 @@ class RescrierePsi(object):
 				n += 1
 			i = pid_jos.find(jos, i + 1)
 		self.video_pachete += n
-		# inceputurile PES ale imaginii din toata bucata: al doilea octet = payload_unit_start, fara eroare, PID-ul de sus
-		# (transport_priority 0 sau 1); sunt putine (cate unul pe imagine), deci cautarea e ieftina
+		# image PES headers from the whole chunk: second byte = payload_unit_start, no error, PID from above
+		# (transport_priority 0 or 1); there are few (one per image), so the search is cheap.
 		octet1 = date[1::TS]
 		for cap in (0x40 | sus, 0x60 | sus):
 			i = octet1.find(cap)
@@ -2802,17 +2802,17 @@ class RescrierePsi(object):
 		self._hotaraste()
 
 	def _inceputPes(self, date, a):
-		"""Pachetul de la `a` incepe un PES al imaginii: 1 (stricat: bitii de criptare pusi sau fara 00 00 01) sau 0."""
+		"""The packet at `a` starts an image PES: 1 (corrupted: encryption bits set or missing 00 00 01) or 0."""
 		b3 = date[a + 3]
 		if not b3 & 0x10:
-			return                                   # numai camp de adaptare, fara sarcina utila
+			return                                   # adaptation field only, no payload.
 		inceput = 4 + (1 + date[a + 4] if b3 & 0x20 else 0)
 		if inceput + 3 > TS:
 			return
 		self._pes.append(1 if (b3 & 0xC0) or date[a + inceput:a + inceput + 3] != b"\x00\x00\x01" else 0)
 
 	def _hotaraste(self):
-		"""CRIPTAT (sus): bitii pusi = True; bitii 0 = False numai cand si inceputurile PES spun clar."""
+		"""ENCRYPTED (above): bits set = True; bits 0 = False only when PES headers also clearly state so."""
 		if len(self._ultimele) < self.CRIPTAT_MINIM:
 			return
 		if sum(self._ultimele) * 2 > len(self._ultimele):
@@ -2824,12 +2824,12 @@ class RescrierePsi(object):
 		elif n >= self.PES_CLAR_MINIM and not rele:
 			self.criptat = False
 		elif not n and len(self._ultimele) >= self.CRIPTAT_FEREASTRA:
-			# niciun inceput de PES intr-o fereastra plina a bitilor (un flux fara payload_unit_start pe imagine): ramane
-			# judecata bitilor, ca inainte
+			# no PES header in a full bit window (a stream without payload_unit_start per image): bit judgment
+			# remains, as before.
 			self.criptat = False
 
 	def _pozitii(self, date, pid_jos):
-		"""(index, PID) pentru pachetele PAT si PMT; intai octetul de jos al PID-ului, pe felii (rapid)."""
+		"""(index, PID) for PAT and PMT packets; first the low byte of the PID, in slices (fast)."""
 		pmt = self.pmt_pid
 		jos_pmt = pmt & 0xFF if pmt is not None else -1
 		rez = []
@@ -2841,8 +2841,8 @@ class RescrierePsi(object):
 		return rez
 
 	def _pachet(self, pachet, pid):
-		"""-> ce pleaca in locul pachetului: PAT-ul / PMT-ul nostru cand pachetul termina o sectiune buna, nimic cand
-		avem deja al nostru (bucatile sectiunilor originale nu mai pleaca), pachetul insusi cand nu avem nimic al nostru."""
+		"""-> what leaves in place of the packet: our PAT / PMT when the packet finishes a good section, nothing when we
+		already have ours (chunks of original sections no longer leave), the packet itself when we have nothing of our own."""
 		adunare = self.sectiuni.get(pid)
 		if adunare is None:
 			adunare = self.sectiuni[pid] = SectiuniPsi()
@@ -2856,14 +2856,14 @@ class RescrierePsi(object):
 					if self.pat_nou is not None:
 						iesire.append(self._cuCc(self.pat_nou, 0))
 						if self.pmt_facut and self.pmt_nou is not None:
-							# PMT-UL LIPSA: PMT-ul facut pleaca dupa fiecare PAT al nostru (altul nu vine)
+							# MISSING PMT: the built PMT leaves after each of our PATs (no other one arrives).
 							iesire.extend(self._cuCc(p, self.pmt_pid) for p in self.pmt_nou)
 			elif s[0] == 0x02 and ((s[3] << 8) | s[4]) == self.sid:
 				self._citestePmt(s)
 				if self.pmt_nou is not None:
 					iesire.extend(self._cuCc(p, pid) for p in self.pmt_nou)
 		if (self.pat_nou if pid == 0 else self.pmt_nou) is None:
-			# trece cum vine; pachetele noastre de dupa el ii continua contorul (fara ruptura la iesire)
+			# passes as it comes; our packets after it continue its counter (no break at output).
 			self.cc[pid] = ((pachet[3] & 0x0F) + 1) & 0x0F
 			return pachet
 		return b"".join(iesire)
@@ -2875,15 +2875,15 @@ class RescrierePsi(object):
 
 	@staticmethod
 	def _sectiune(pachet, partial=False):
-		"""Sectiunea PSI care incepe in pachet (dupa campul pointer), sau None daca nu incape intreaga in el (probele o
-		folosesc ca sa citeasca PAT-ul si PMT-ul rescrise). Cu partial=True: (inceputul ei din acest pachet, True daca e
-		intreaga)."""
+		"""PSI section starting in the packet (after the pointer field), or None if it does not fit entirely (tests
+		use it to read the rewritten PAT and PMT). With partial=True: (its start in this packet, True if it is
+		complete)."""
 		inceput = 4
-		if (pachet[3] >> 4) & 0x02:              # camp de adaptare
+		if (pachet[3] >> 4) & 0x02:              # adaptation field
 			inceput += 1 + pachet[4]
 		if inceput >= TS:
 			return (None, False) if partial else None
-		inceput += 1 + pachet[inceput]           # campul pointer
+		inceput += 1 + pachet[inceput]           # pointer field
 		if inceput + 3 > TS:
 			return (None, False) if partial else None
 		lungime = ((pachet[inceput + 1] & 0x0F) << 8) | pachet[inceput + 2]
@@ -2895,8 +2895,8 @@ class RescrierePsi(object):
 
 	@staticmethod
 	def _pacheteDin(pid, corp):
-		"""Sectiunea `corp` (fara CRC) cu CRC-ul ei, pe cate pachete TS trebuie: primul cu inceput de sectiune si campul
-		pointer 0, restul continuari; contorul de continuitate il pune _cuCc la trimitere."""
+		"""Section `corp` (without CRC) with its CRC, on how many TS packets it needs: the first with the section start and pointer
+		field 0, the rest continuations; the continuity counter is set by _withCc at sending."""
 		crc = crc32Mpeg(corp)
 		date = bytes(corp) + bytes([(crc >> 24) & 0xFF, (crc >> 16) & 0xFF, (crc >> 8) & 0xFF, crc & 0xFF])
 		pachete = []
@@ -2914,8 +2914,8 @@ class RescrierePsi(object):
 		return b"".join(RescrierePsi._pacheteDin(pid, corp))
 
 	def _citestePat(self, s):
-		# un PAT pe mai multe sectiuni (foarte multe programe): PID-ul PMT vine din sectiunea care are serviciul; o alta
-		# sectiune fara el nu sterge PAT-ul nostru
+		# one PAT over multiple sections (very many programs): the PMT PID comes from the section that has the service; another
+		# section without it does not delete our PAT.
 		numar = s[6]
 		if len(s) < 12 or s == self.pat_original.get(numar):
 			return
@@ -2939,14 +2939,14 @@ class RescrierePsi(object):
 			if self.pmt_pid is not None:
 				self.sectiuni.pop(self.pmt_pid, None)
 			self.pmt_pid, self.pmt_original, self.pmt_nou = pmt, None, None
-			# PMT-UL LIPSA: alt PID al PMT-ului = alta cautare
+			# MISSING PMT: different PMT PID = different search.
 			self.pmt_facut, self._fluxuri, self._pts, self._pcr, self._cautari = False, {}, None, None, 0
 		corp = bytes([0x00, 0xB0, 0x0D]) + s[3:5] + bytes([0xC1 | (s[5] & 0x3E), 0x00, 0x00,
 			(self.sid >> 8) & 0xFF, self.sid & 0xFF, 0xE0 | ((pmt >> 8) & 0x1F), pmt & 0xFF])
 		self.pat_nou = self._pacheteDin(0, corp)[0]
 
 	def _videoDin(self, s, sfarsit):
-		"""Formatul primului flux video din sectiunea PMT `s` (intrarile pana la `sfarsit`), sau ''."""
+		"""Format of the first video stream from the PMT section `s` (entries up to `sfarsit`), or ''."""
 		if len(s) < 12:
 			return ""
 		k = 12 + (((s[10] & 0x0F) << 8) | s[11])
@@ -2960,12 +2960,12 @@ class RescrierePsi(object):
 		if len(s) < 16 or s == self.pmt_original:
 			return
 		self.pmt_original = s
-		self.pmt_facut = False           # un PMT adevarat il inlocuieste pe cel facut (_poateFacePmt il pune iar)
+		self.pmt_facut = False           # a real PMT replaces the built one (_canMakePmt puts it back).
 		info = ((s[10] & 0x0F) << 8) | s[11]
 		j, sfarsit = 12 + info, len(s) - 4
 		video, audio, piste = [], [], []
-		# imaginea (primul flux video): la MPEG-2 / MPEG-1 cu playerul wasm (si la H.264 cand browserul nu-l are, iar
-		# decodorul wasm da: peWasm), sunetul il decodeaza pagina
+		# video (first video stream): for MPEG-2 / MPEG-1 with the wasm player (and for H.264 when the browser does not have it, and
+		# the wasm decoder gives: peWasm), the page decodes the audio
 		self.video = self._videoDin(s, sfarsit)
 		cu_wasm = peWasm(self.video, self.wasm, self.h264)
 		aac_wasm = cu_wasm and wasmAre("aac")
@@ -3014,7 +3014,7 @@ class RescrierePsi(object):
 		self.piste = piste
 		self.pmt_citit = True
 		if self.intreg:
-			return   # playerele externe primesc PMT-ul neschimbat (pmt_nou ramane None)
+			return   # external players receive the PMT unchanged (pmt_nou remains None)
 		intrari = b"".join(video[:1]) + (ales[1] if ales else b"")
 		corp = bytearray(s[:12 + info]) + intrari
 		lungime = len(corp) - 3 + 4
@@ -3032,7 +3032,7 @@ def _codLimba(octeti):
 
 
 def _limba(descriptori):
-	"""Limba pistei din descriptorul ISO 639 (0x0A): trei litere ('deu', 'ron'), sau ''."""
+	"""Track language from ISO 639 descriptor (0x0A): three letters ('deu', 'ron'), or ''."""
 	k = 0
 	while k + 2 <= len(descriptori):
 		if descriptori[k] == 0x0A and descriptori[k + 1] >= 3 and k + 5 <= len(descriptori):
@@ -3042,11 +3042,11 @@ def _limba(descriptori):
 
 
 def _limbaSiRol(descriptori):
-	"""(limba, rol) ale unei piste audio, din descriptorii ei. Limba: din descriptorul ISO 639 (0x0A) sau, cand o are,
-	din supplementary_audio_descriptor (0x7F cu extensia 0x06, EN 300 468), care o inlocuieste (Das Erste HD: "mis" si
-	"qks" in ISO 639, "deu" in el). Rolul: "descriere" = descriere audio pentru nevazatori (editorial_classification 1,
-	sau audio_type 3 in ISO 639), "clar" = vorbire clara pentru cei care aud greu (editorial_classification 2, sau
-	audio_type 2), "" = pista obisnuita. supplementary_audio_descriptor, cand exista, hotaraste rolul."""
+	"""(language, role) of an audio track, from its descriptors. Language: from ISO 639 descriptor (0x0A) or, when present,
+	from supplementary_audio_descriptor (0x7F with extension 0x06, EN 300 468), which replaces it (Das Erste HD: "mis" and
+	"qks" in ISO 639, "deu" in it). Role: "description" = audio description for the visually impaired (editorial_classification
+	1, or audio_type 3 in ISO 639), "clear" = clear speech for the hearing impaired (editorial_classification 2, or
+	audio_type 2), "" = regular track. supplementary_audio_descriptor, when present, determines the role."""
 	limba, rol_iso, rol_sup = _limba(descriptori), "", None
 	k = 0
 	while k + 2 <= len(descriptori):
@@ -3081,7 +3081,7 @@ def _tabelCrc():
 	return tabel
 
 
-# Tabel calculat din polinomul de mai sus; importul nu mai parcurge 2048 de pasi Python.
+# Table calculated from the polynomial above; import no longer traverses 2048 Python steps.
 _TABEL_CRC = (
 	0x00000000, 0x04C11DB7, 0x09823B6E, 0x0D4326D9, 0x130476DC, 0x17C56B6B, 0x1A864DB2, 0x1E475005,
 	0x2608EDB8, 0x22C9F00F, 0x2F8AD6D6, 0x2B4BCB61, 0x350C9B64, 0x31CD86D3, 0x3C8EA00A, 0x384FBDBD,
@@ -3119,18 +3119,18 @@ _TABEL_CRC = (
 
 
 def crc32Mpeg(date):
-	"""CRC-32/MPEG-2 al sectiunilor PSI (polinomul 0x04C11DB7, fara reflexie, initial 0xFFFFFFFF), pe tabel (un pas pe
-	octet). Peste o sectiune intreaga, cu CRC-ul ei la coada, da 0 cand sectiunea e buna."""
+	"""CRC-32/MPEG-2 of PSI sections (polynomial 0x04C11DB7, no reflection, initial 0xFFFFFFFF), on table (one step per byte).
+	Over an entire section, with its CRC at the tail, it yields 0 when the section is good."""
 	crc = 0xFFFFFFFF
 	for b in bytearray(date):
 		crc = ((crc << 8) & 0xFFFFFFFF) ^ _TABEL_CRC[(crc >> 24) ^ b]
 	return crc
 
 
-# ---------------------------------------------------------------- legaturile cu enigma2 (firul principal)
+# ---------------------------------------------------------------- connections with enigma2 (main thread)
 
 def _stareReceptie(rec):
-	"""Datele frontendului acestei sesiuni; fara memo comun cu televizorul sau alte sesiuni."""
+	"""Frontend data for this session; no shared memo with the TV or other sessions."""
 	try:
 		fe = rec.frontendInfo() if rec is not None else None
 		if fe is None:
@@ -3148,7 +3148,7 @@ def _stareReceptie(rec):
 
 
 def numeInregistrarilor():
-	"""Aceleasi nume de emisiuni ca in explicatia televizorului, fara citirea vreunui fisier."""
+	"""Same program names as in the TV explanation, without reading any file."""
 	try:
 		import NavigationInstance
 		from Components.HdsEcranNegru import _inregistrari
@@ -3158,7 +3158,7 @@ def numeInregistrarilor():
 
 
 def mesajTunerOcupat(ref):
-	"""Analiza comuna si folosirile cunoscute acum, fara a presupune care cablu este legat."""
+	"""Common analysis and known usages now, without assuming which cable is connected."""
 	from Components import HdsEcranNegru as E
 	v = diagnosticReceptie(None, ref, 0, eroare=E.E_FARA_TUNER, inregistrari=numeInregistrarilor())
 	text = v["text"] if v is not None else _("Tunerul este ocupat.")
@@ -3174,7 +3174,7 @@ def mesajTunerOcupat(ref):
 
 
 def diagnosticReceptie(rec, ref, secunde, eroare=None, inregistrari=(), stare=None):
-	"""Verdictul receptiei, din aceeasi analiza ca televizorul. Nicio presupunere despre card."""
+	"""Reception verdict, from the same analysis as the TV. No assumption about the card."""
 	from Components import HdsEcranNegru as E
 	d = _stareReceptie(rec) if stare is None else stare
 	if eroare is None:
@@ -3200,10 +3200,10 @@ def diagnosticReceptie(rec, ref, secunde, eroare=None, inregistrari=(), stare=No
 
 
 class InregistrareInTeava(object):
-	"""Inregistrarea enigma2 scrisa intr-o teava (ca Hds/DabT2/server8001.py)."""
+	"""Recording enigma2 written into a pipe (like Hds/DabT2/server8001.py)."""
 
 	def porneste(self, ses):
-		"""-> None daca merge, altfel motivul (text pentru om)."""
+		"""-> None if it works, otherwise the reason (human-readable text)."""
 		try:
 			from enigma import eServiceCenter, eServiceReference
 		except ImportError:
@@ -3223,7 +3223,7 @@ class InregistrareInTeava(object):
 			return _("Canalul nu se poate porni (nu e în lista receptorului).")
 		ses.rec = rec
 		cedeazaLaZap(rec)
-		# -255: numai fisierul .meta nu se poate face langa /proc/self/fd/N; inregistrarea e pregatita
+		# -255: only the .meta file cannot be created next to /proc/self/fd/N; recording is prepared.
 		rez = rec.prepare("/proc/self/fd/%d" % w, int(time.time()), -1, -1, "HDSatelit TV", "", "")
 		if rez not in (0, -255):
 			if rez == -5:            # lib/dvb/dvb.h: errChannelNotInList
@@ -3268,24 +3268,24 @@ class InregistrareInTeava(object):
 			return 0
 
 
-# ------------------------------------------------------------------ Stream Relay (0.7.0, scos din browser 12.11.2026)
-# 0.7.0 - 0.7.4: TV in browser, "Vezi live" si playerele externe luau canalele din lista Stream Relay
-# (Components/HdsStreamRelay.py) de la releu, nu de la tuner. De la 12.11.2026 nu mai iau: adresaReleu da mereu None,
-# fluxul oricarui canal vine de la tuner prin serverul de flux al imaginii, descifrat de receptor (canalele CSA-ALT / ICAM
-# de SoftCSA, in nucleu). Releul oprea fluxul canalelor Sky in browser, desi televizorul le descifra singur. Raman
-# _FluxReleu si FluxReleuInTeava: sursa DAB+ (FluxDabInTeava) e facuta din ele.
+# ------------------------------------------------------------------ Stream Relay (0.7.0, taken from browser 12.11.2026) 0.7.0
+# - 0.7.4: TV in browser, "Watch live" and external players took channels from the Stream Relay list
+# (Components/HdsStreamRelay.py) from the relay, not from the tuner. From 12.11.2026 they no longer do: adresaReleu always gives None,
+# the stream of any channel comes from the tuner through the video stream server, decrypted by the receiver (CSA-ALT / ICAM channels of
+# SoftCSA, in the kernel). The relay stopped the Sky channel stream in the browser, even though the TV decrypted them by itself.
+# _StreamRelay and FluxReleuInTeava remain: the DAB+ source (FluxDabInTeava) is made from them.
 
 FISIER_RELEU = "/etc/enigma2/whitelist_streamrelay"
-TERMEN_RELEU_S = 0.5              # legatura cu releul (pe receptor sau in reteaua de acasa: raspunsul vine pe loc)
-CITIRE_RELEU_S = 1.0              # recv-ul firului: atat cel mult, ca oprirea sa se vada repede
+TERMEN_RELEU_S = 0.5              # link with the relay (on receiver or home network: response comes instantly).
+CITIRE_RELEU_S = 1.0              # thread recv: at most this much, so that stopping is visible quickly.
 ANTET_RELEU_MAX = 16384
 TEXT_RELEU_OPRIT = N_("Stream Relay nu răspunde la %s:%d. Verifică adresa și portul din setările Stream Relay.")
 
 
 def motivReleuOprit(gazda, port, H=None):
-	"""Textul pentru releul care nu raspunde, acelasi ca pe televizor (HdsStreamRelay.motivReleu: niciun modul ales,
-	modulul ales oprit, modulul fara releu pe port, altfel adresa si portul). Se cheama numai pentru un canal din lista,
-	deci cand modulul listei e deja incarcat; daca nu se poate incarca, textul cu adresa si portul."""
+	"""Text for the relay that does not respond, the same as on the TV (HdsStreamRelay.motivReleu: no module selected, selected
+	module off, module without relay on port, otherwise address and port). It is called only for a channel from the list, so
+	when the list module is already loaded; if it cannot be loaded, the text with the address and port."""
 	try:
 		from Components import HdsStreamRelay as SR
 		return SR.motivReleu(gazda, port, H)
@@ -3295,16 +3295,16 @@ def motivReleuOprit(gazda, port, H=None):
 
 
 def adresaReleu(ref, fisier=FISIER_RELEU):
-	"""Mereu None (12.11.2026): browserul nu mai ia niciun canal de la Stream Relay, nici din lista omului, nici trecut
-	singur. Fluxul vine de la tuner prin serverul de flux al imaginii, descifrat de receptor (canalele CSA-ALT / ICAM de
-	SoftCSA, in nucleu, lib/service/servicedvbrecord.cpp softCsaRecord). Releul oprea fluxul canalelor Sky in browser
-	(mesajul de oprire al releului), desi televizorul le descifra singur. Functia ramane pentru apelurile
-	vechi; sursa releului (FluxReleuInTeava) ramane baza sursei DAB+ (FluxDabInTeava)."""
+	"""Always None (12.11.2026): the browser no longer takes any channel from Stream Relay, neither from the user's list, nor added
+	by itself. The stream comes from the tuner through the video stream server, decrypted by the receiver (CSA-ALT / ICAM channels
+	of SoftCSA, in the kernel, lib/service/servicedvbrecord.cpp softCsaRecord). The relay stopped the Sky channel stream in the
+	browser (relay stop message), even though the TV decrypted them by itself. The function remains for old calls;
+	the relay source (FluxReleuInTeava) remains the base of the DAB+ source (FluxDabInTeava)."""
 	return None
 
 
 def releuAsculta(adresa, termen=TERMEN_RELEU_S):
-	"""True daca releul (gazda, port, ...) primeste legaturi acum."""
+	"""True if the relay (host, port, ...) is receiving links now."""
 	s = None
 	try:
 		import socket
@@ -3320,15 +3320,15 @@ def releuAsculta(adresa, termen=TERMEN_RELEU_S):
 
 
 class _FluxReleu(object):
-	"""Locul inregistrarii pentru o sesiune prin releu (ses.rec): firul care cere canalul releului si muta raspunsul in
-	capatul de scriere al tevii. stop() si getError() ca la o inregistrare enigma2. Capatul de scriere il inchide cine
-	termina ultimul: firul (daca mai scria la oprire) sau firul principal (dupa ce firul s-a incheiat)."""
+	"""Recording location for a session via relay (ses.rec): thread that requests the relay channel and moves the response to
+	the write end of the pipe. stop() and getError() as for an enigma2 recording. The write end is closed by whoever finishes
+	last: the thread (if it was still writing at stop) or the main thread (after the thread has ended)."""
 
 	def __init__(self, sock, w, gazda, cale, port=None, abonament=None, termen_antet=None, antete=""):
 		self.sock, self.w, self.gazda, self.cale = sock, w, gazda, cale
 		self.port, self.abonament = port, abonament
-		self.antete = antete             # randuri de antet in plus ("Nume: valoare\r\n"), de pilda Authorization
-		# cat se asteapta antetul raspunsului (transtreamproxy il trimite abia dupa acord si codor: TERMEN_ANTET_TRANSCODARE_S)
+		self.antete = antete             # extra header lines ("Name: value\r\n"), for example Authorization while
+		# waiting for the response header (transtreamproxy sends it only after the agreement and encoder: TERMEN_ANTET_TRANSCODARE_S)
 		self.termen_antet = termen_antet or CITIRE_RELEU_S * 3
 		self.eroare = 0
 		self.oprit = False
@@ -3362,8 +3362,8 @@ class _FluxReleu(object):
 		return self.eroare
 
 	def predaScrierea(self, asteapta_s=0):
-		"""Dupa stop(), din firul principal: True daca firul s-a incheiat si capatul de scriere se poate inchide acum;
-		altfel il inchide firul cand iese."""
+		"""After stop(), from the main thread: True if the thread has ended and the write end can be closed now; otherwise
+		the thread closes it upon exit."""
 		if self.fir.ident is None:
 			return True
 		self.fir.join(asteapta_s)
@@ -3392,7 +3392,7 @@ class _FluxReleu(object):
 		return True
 
 	def _copiaFlux(self):
-		"""Socket local catre pipe, fara copiere prin Python cand nucleul permite."""
+		"""Local socket to pipe, without Python copying when the kernel allows."""
 		import socket
 		splice = getattr(os, "splice", None)
 		vedere = None
@@ -3416,7 +3416,7 @@ class _FluxReleu(object):
 						continue
 					if e.errno not in (errno.EINVAL, errno.ENOSYS, errno.EOPNOTSUPP, errno.EXDEV):
 						raise
-					# Un refuz nu consuma octeti. Se revine o singura data la citirea obisnuita.
+					# A refusal consumes no bytes. Reverts to normal reading only once.
 					splice = None
 			if vedere is None:
 				vedere = memoryview(bytearray(BLOC))
@@ -3488,10 +3488,10 @@ class _FluxReleu(object):
 
 
 class FluxReleuInTeava(object):
-	"""Sursa sesiunilor unui canal din lista Stream Relay (ses.releu = (gazda, port, cheie)): fluxul releului, nu tunerul."""
+	"""Source of sessions for a channel in the Stream Relay list (ses.relay = (host, port, key)): relay stream, not tuner."""
 
 	def porneste(self, ses):
-		"""-> None daca merge, altfel motivul (text pentru om)."""
+		"""-> None if it works, otherwise the reason (human-readable text)."""
 		import socket
 		gazda, port, cale = ses.releu
 		s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -3519,7 +3519,7 @@ class FluxReleuInTeava(object):
 		if rec is not None:
 			rec.stop()
 			if not rec.predaScrierea():
-				return               # capatul de scriere il inchide firul releului, cand iese
+				return               # write end is closed by the relay thread, upon exit.
 		if w is not None:
 			_inchideFd(w)
 
@@ -3530,7 +3530,7 @@ class FluxReleuInTeava(object):
 
 
 class FluxDabInTeava(FluxReleuInTeava):
-	"""Pregateste feed-ul in bucla enigma2; legatura HTTP si copierea merg numai in firul sursei."""
+	"""Prepares feed in enigma2 loop; HTTP link and copying run only in the source thread."""
 
 	def porneste(self, ses):
 		context = contextDab(ses.ref)
@@ -3561,40 +3561,40 @@ class FluxDabInTeava(FluxReleuInTeava):
 			c.elibereaza_web(abonament)
 
 
-# ------------------------------------------------------------------ TRANSCODAREA PENTRU BROWSER (HTC0812A, 08.12.2026)
-# Un canal HEVC (4K) intr-un browser fara decodor HEVC (Chrome fara placa video care il decodeaza, Edge fara HEVC Video
-# Extensions): pe receptoarele Broadcom cu codor, fluxul sesiunii vine recodat in H.264 + AAC de placa, cum il dau si
-# celelalte imagini Enigma2 telefoanelor: transtreamproxy (vuplus-transtreamproxy / gb-transtreamproxy, GPL-3, in
-# imagine pe Vu+ ARM cu codor din TRC, 15.11.2026) pe portul serviciului hds-transcodare (8002, /etc/hds-transcodare.conf).
-# transtreamproxy cere canalul de la /web/stream (flux_transcodare_web.py, care tine si acordul tunerului), il scrie in
-# /dev/bcm_enc0 si da inapoi TS-ul recodat; reglajele codorului sunt nodurile /proc/stb/encoder/0 (ca TransCodingSetup):
-# 2,5 Mbit/s, 720p, H.264 + AAC. Orice esec (serviciul oprit, codorul ocupat) duce pagina la panoul cu butonul VLC.
-# Dreambox DM900 / DM920 (DMS0812A, 08.12.2026): codorul /dev/venc0 + /dev/aenc0 nu primeste TS, codeaza ce iese dintr-un
-# decodor; acolo portul 8002 il tine hds-recodor-dm (programul nostru, GPLv2, din stratul imaginii, in locul lui
-# transtreamproxy), cu aceeasi cerere GET /<ref> si acelasi raspuns (TS H.264 + AAC, 720p, 2,5 Mbit/s, un loc pe placa,
-# aceeasi adresa preia locul), deci sursa de mai jos nu stie diferenta; reglajele /proc/stb/encoder nu exista acolo
-# (reglajeTranscodare nu scrie nimic), pe cele ale codorului le pune programul.
-# HiSilicon (SF8008, Amiko, Uclan, GigaBlue Trio, Zgemma H9) au si ele codor (/dev/encoder0, interfata "xtrend"), dar
-# la noi nu iese nimic din el: cere sunetul pe decodorul codorului (C++, servicedvb.cpp / decoder.cpp) si memorie
-# (proba HTC0812A pe SF8008: fara sunet niciun octet; cu sunetul pornit de mana, enigma2 oprit de nucleu prin lipsa de
-# memorie). De aceea transcodareBrowser() nu le da drept receptoare cu codor.
+# ------------------------------------------------------------------ TRANSCODING FOR BROWSER (HTC0812A, 08.12.2026) An HEVC
+# channel (4K) in a browser without an HEVC decoder (Chrome without a video card that decodes it, Edge without HEVC Video
+# Extensions): on Broadcom receivers with an encoder, the session stream comes recoded in H.264 + AAC by the board, as the
+# other Enigma2 images give it to phones: transtreamproxy (vuplus-transtreamproxy / gb-transtreamproxy, GPL-3, in the image
+# on Vu+ ARM with encoder from TRC, 15.11.2026) on the hds-transcodare service port (8002, /etc/hds-transcodare.conf). transtreamproxy
+# requests the channel from /web/stream (flux_transcodare_web.py, which also holds the tuner tuning), writes it to /dev/bcm_enc0
+# and returns the recoded TS; encoder settings are the /proc/stb/encoder/0 nodes (like TransCodingSetup): 2,5 Mbit/s, 720p, H.264
+# + AAC. Any failure (service stopped, encoder busy) leads the page to the panel with the VLC button. Dreambox DM900 / DM920
+# (DMS0812A, 08.12.2026): the /dev/venc0 + /dev/aenc0 encoder does not receive TS, it encodes what comes out of a decoder; there
+# the 8002 port is held by hds-recodor-dm (our program, GPLv2, from the image layer, instead of transtreamproxy), with
+# the same GET /<ref> request and the same response (TS H.264 + AAC, 720p, 2,5 Mbit/s, one slot on the board, same address takes
+# the place), so the source below does not know the difference; /proc/stb/encoder settings do not exist there (reglajeTranscodare
+# writes nothing), the program sets the encoder ones. HiSilicon (SF8008, Amiko,
+# Uclan, GigaBlue Trio, Zgemma H9) also have an encoder (/dev/encoder0, "xtrend" interface), but with us nothing comes
+# out of it: it requests audio on the encoder decoder (C++, servicedvb.cpp / decoder.cpp) and memory (test HTC0812A
+# on SF8008: without audio not a single byte; with audio turned on by hand, enigma2 stopped by the kernel through lack of
+# memory). That is why transcodareBrowser() does not give them as receivers with an encoder.
 CODOR_BCM = "/dev/bcm_enc0"
 TRANSTREAMPROXY = "/usr/bin/transtreamproxy"
-CODOR_DM = "/dev/venc0"                    # DMS0812A: codorul Dreambox DM900 / DM920
+CODOR_DM = "/dev/venc0"                    # DMS0812A: Dreambox DM900 / DM920 encoder
 RECODOR_DM = "/usr/bin/hds-recodor-dm"
 CONF_TRANSCODARE = "/etc/hds-transcodare.conf"
 PROC_CODOR_0 = "/proc/stb/encoder/0"
 TRANSCODARE_REGLAJE = (("bitrate", "2500000"), ("display_format", "720p"), ("video_codec", "h264"), ("audio_codec", "aac"))
 TEXT_TRANSCODARE = N_("Acest browser nu poate reda imaginea HEVC a canalului, așa că receptorul o recodează pentru el în H.264 (720p).")
 TEXT_TRANSCODARE_OPRITA = N_("Recodarea canalului pe receptor s-a oprit (codorul e ocupat sau nu răspunde).")
-# transtreamproxy raspunde abia dupa ce acordul tunerului (/web/stream, pana la ~3 s) si codorul (doua incercari la 3 s)
-# sunt gata; FARA_DATE_S al managerului ramane paza fluxului dupa aceea
+# transtreamproxy responds only after the tuner tuning (/web/stream, up to ~3 s) and the encoder (two attempts at 3 s) are
+# ready; FARA_DATE_S of the manager remains the stream guard after that
 TERMEN_ANTET_TRANSCODARE_S = 12
 TEXT_TRANSCODARE_NU = N_("Recodarea canalului nu pornește acum pe receptor.")
 
 
 def portTranscodare(conf=CONF_TRANSCODARE):
-	"""Portul serviciului hds-transcodare: primul camp al primului rand care nu e comentariu din conf; None fara el."""
+	"""Port of the hds-transcodare service: first field of the first non-comment line from conf; None without it."""
 	try:
 		with open(conf) as f:
 			for rand in f:
@@ -3608,9 +3608,9 @@ def portTranscodare(conf=CONF_TRANSCODARE):
 
 
 def transcodareBrowser(dev=CODOR_BCM, proxy=TRANSTREAMPROXY, conf=CONF_TRANSCODARE, dev_dm=CODOR_DM, recodor_dm=RECODOR_DM):
-	"""Portul pe care receptorul recodeaza un canal in H.264 pentru browser (transtreamproxy pe un Broadcom cu codor, sau
-	hds-recodor-dm pe Dreambox DM900 / DM920), sau None (fara codor, fara programul care il foloseste sau fara serviciul
-	hds-transcodare)."""
+	"""Port on which the receiver re-encodes a channel to H.264 for the browser (transtreamproxy on a Broadcom with
+	encoder, or hds-recodor-dm on Dreambox DM900 / DM920), or None (no encoder, no program using it, or no hds-transcodare
+	service)."""
 	bcm = os.path.exists(dev) and os.access(proxy, os.X_OK)
 	dream = os.path.exists(dev_dm) and os.access(recodor_dm, os.X_OK)
 	if not (bcm or dream):
@@ -3619,7 +3619,7 @@ def transcodareBrowser(dev=CODOR_BCM, proxy=TRANSTREAMPROXY, conf=CONF_TRANSCODA
 
 
 def codoareBcm(dev=os.path.dirname(CODOR_BCM)):
-	"""Cate codoare Broadcom are placa (/dev/bcm_enc0, /dev/bcm_enc1, ...), cel putin 1 cand exista /dev/bcm_enc0."""
+	"""How many Broadcom encoders the board has (/dev/bcm_enc0, /dev/bcm_enc1, ...), at least 1 when /dev/bcm_enc0 exists."""
 	try:
 		n = len([x for x in os.listdir(dev) if x.startswith("bcm_enc") and x[7:].isdigit()])
 	except OSError:
@@ -3628,9 +3628,9 @@ def codoareBcm(dev=os.path.dirname(CODOR_BCM)):
 
 
 def antetAutorizare():
-	"""Authorization pentru /web/stream, dat mai departe de transtreamproxy: cu parola interfetei pusa in casa, poarta
-	(aplicatii_web._poarta) cere parola; o trimitem pe cea pentru aplicatii a receptorului (aplicatii_web.parola), pe
-	care poarta o primeste. Fara parola pusa antetul nu schimba nimic. '' cand nu se poate afla."""
+	"""Authorization for /web/stream, passed on by transtreamproxy: with the interface password set at home, the gate
+	(aplicatii_web._gate) requests the password; we send the one for the receiver's applications (aplicatii_web.password), which
+	the gate receives. Without the password set, the header changes nothing. '' when it cannot be found."""
 	try:
 		from Plugins.Extensions.HdsWebControl import aplicatii_web
 		p = aplicatii_web.parola(creeaza=True)
@@ -3644,7 +3644,7 @@ def antetAutorizare():
 
 
 def citesteReglaje(proc=PROC_CODOR_0, reglaje=TRANSCODARE_REGLAJE):
-	"""{nod: valoarea de acum} pentru nodurile reglajelor (si enable), ca sa se puna la loc dupa sesiune."""
+	"""{node: current value} for settings nodes (and enable), to be restored after the session."""
 	vechi = {}
 	for nod, _v in (("enable", ""),) + tuple(reglaje):
 		cale = os.path.join(proc, nod) if nod != "enable" else os.path.join(os.path.dirname(proc), "enable")
@@ -3657,9 +3657,9 @@ def citesteReglaje(proc=PROC_CODOR_0, reglaje=TRANSCODARE_REGLAJE):
 
 
 def reglajeTranscodare(proc=PROC_CODOR_0, reglaje=TRANSCODARE_REGLAJE):
-	"""Reglajele codorului pentru browser (ca pluginul TransCodingSetup): numai nodurile care exista si numai valorile
-	pe care le are lista lor de alegeri (<nod>_choices, cand exista); `enable`, cand exista, pe enable. -> {nod: valoare}
-	scrise. `reglaje` poate fi si {nod: valoare} (punerea la loc, citesteReglaje)."""
+	"""Encoder settings for the browser (like the TransCodingSetup plugin): only the nodes that exist and only the values
+	that their list of choices has (<node>_choices, when it exists); `enable`, when it exists, on enable. -> {node: value}
+	written. `reglaje` can also be {node: value} (putting back, citesteReglaje)."""
 	scrise = {}
 	reglaje = tuple(reglaje.items()) if isinstance(reglaje, dict) else tuple(reglaje)
 	if not any(n == "enable" for n, _v in reglaje):
@@ -3683,17 +3683,17 @@ def reglajeTranscodare(proc=PROC_CODOR_0, reglaje=TRANSCODARE_REGLAJE):
 
 
 class TranscodareInTeava(FluxReleuInTeava):
-	"""Sursa sesiunilor recodate (ses.transcodare = {"port": n}): fluxul lui transtreamproxy de pe receptor (GET /<ref>),
-	cu acelasi fir ca releul (_FluxReleu). Legatura se face pe loc, ca un serviciu oprit sa duca pagina la panoul VLC.
-	LOCURILE: transtreamproxy isi alege codorul dupa adresa clientului si opreste sesiunea veche a aceleiasi adrese (la fel
-	hds-recodor-dm pe Dreambox, cu un singur codor: /dev/bcm_enc* nu exista acolo, deci codoareBcm() da 1), deci
-	fiecare sesiune recodata se leaga de pe alta adresa locala (127.0.0.11, .12, ...), cate una pe codor (codoareBcm);
-	fara loc liber pornirea raspunde pe loc (panoul VLC). Reglajele codorului locului se pun la loc la oprire.
-	SCHIMBAREA CANALULUI: pe acelasi transponder managerul porneste sesiunea noua inaintea opririi celei vechi; sesiunea
-	noua a aceluiasi browser (sau player) preia locul celei vechi (transtreamproxy opreste singur fluxul vechi al adresei),
-	cu reglajele de dinainte de prima, ca oprirea celei vechi sa nu le puna la loc peste cea noua."""
+	"""Source of recoded sessions (ses.transcoding = {"port": n}): transtreamproxy stream from the receiver (GET /<ref>), with the
+	same thread as the relay (_StreamRelay). The connection is made immediately, so that a stopped service leads the page to the
+	VLC panel. SLOTS: transtreamproxy chooses its encoder by client address and stops the old session of the same address (likewise
+	hds-recodor-dm on Dreambox, with a single encoder: /dev/bcm_enc* does not exist there, so codoareBcm() gives 1), so
+	each recoded session connects from a different local address (127.0.0.11, .12, ...), one per encoder (codoareBcm); without
+	a free slot, the startup responds immediately (VLC panel). The slot's encoder settings are put back on stop. CHANNEL
+	CHANGE: on the same transponder, the manager starts the new session before stopping the old one; the new session of the same
+	browser (or player) takes the place of the old one (transtreamproxy stops the old stream of the address by itself), with the
+	settings from before the first, so that stopping the old one does not put them back over the new one."""
 
-	_locuri = {}                         # adresa locala -> sesiunea care o tine (firul principal)
+	_locuri = {}                         # local address -> session holding it (main thread).
 
 	@classmethod
 	def _alegeLoc(cls, ses):
@@ -3721,7 +3721,7 @@ class TranscodareInTeava(FluxReleuInTeava):
 				del cls._locuri[adresa]
 
 	def porneste(self, ses):
-		"""-> None daca merge, altfel motivul (text pentru om)."""
+		"""-> None if it works, otherwise the reason (human-readable text)."""
 		import socket
 		port = int(ses.transcodare["port"])
 		i, adresa, preluat = self._alegeLoc(ses)
@@ -3741,7 +3741,7 @@ class TranscodareInTeava(FluxReleuInTeava):
 			s.close()
 			_jurnal("transcodarea: portul %d nu raspunde (de pe %s): %r" % (port, adresa, e))
 			if preluat is not None:
-				# locul (si reglajele de dinainte) se intorc la sesiunea veche, care merge mai departe
+				# slot (and previous settings) return to the old session, which continues.
 				self._locuri[adresa] = preluat
 				reglaje = ses.transcodare.pop("reglaje_vechi", None)
 				if reglaje is not None and preluat.transcodare is not None:
@@ -3773,8 +3773,8 @@ class TranscodareInTeava(FluxReleuInTeava):
 
 
 class InregistrareSauReleu(object):
-	"""Sursa implicita a managerului: releul pentru sesiunile canalelor din lista Stream Relay (ses.releu), fluxul recodat
-	pentru sesiunile cu ses.transcodare (HTC0812A), altfel inregistrarea in teava, ca pana acum."""
+	"""Default manager source: relay for Stream Relay channel sessions (ses.relay), re-encoded stream for
+	sessions with ses.transcoding (HTC0812A), otherwise recording in pipe, as before."""
 
 	def __init__(self, inregistrare=None, releu=None, dab=None, transcodare=None):
 		self.inregistrare = inregistrare or InregistrareInTeava()
@@ -3799,8 +3799,8 @@ class InregistrareSauReleu(object):
 		return self._pentru(ses).eroare(ses)
 
 	def textEroare(self, ses):
-		"""Textul opririi la o eroare a sursei: al sursei DAB+ pentru posturile DAB+, al recodarii pentru sesiunile recodate,
-		altfel None (textul tunerului)."""
+		"""Stop text on source error: DAB+ source for DAB+ stations, re-encoding for re-encoded sessions,
+		otherwise None (tuner text)."""
 		if getattr(ses, "transcodare", None):
 			return _(TEXT_TRANSCODARE_OPRITA)
 		if referintaDab(ses.ref):
@@ -3814,10 +3814,10 @@ class InregistrareSauReleu(object):
 
 
 def folosiriCanalelor():
-	"""Canalele tunerelor ocupate acum, cu folosirile lor (eDVBResourceManager.getChannelUseCounts, lib/dvb/hdscedare.h):
-	[{"tsid", "onid", "ns" (hex), "folosiri", "cedabile" (ale inregistrarilor care cedeaza la zap), "cache"}].
-	Un PMT handler tine 2 folosiri (al lui si scanarea SDT), cache-ul managerului inca 1. None fara nucleul care le da
-	(alt enigma2, probele de pe PC)."""
+	"""Tuner channels currently occupied, with their usages (eDVBResourceManager.getChannelUseCounts, lib/dvb/hdscedare.h):
+	[{"tsid", "onid", "ns" (hex), "usages", "yieldable" (of recordings that yield on zap), "cache"}]. A
+	PMT handler holds 2 usages (its own and SDT scan), manager cache another 1. None without kernel providing
+	them (other enigma2, PC tests)."""
 	try:
 		from enigma import eDVBResourceManager
 		citire = getattr(eDVBResourceManager.getInstance(), "getChannelUseCounts", None)
@@ -3830,10 +3830,10 @@ def folosiriCanalelor():
 
 
 def cedeazaLaZap(rec):
-	"""Marcheaza inregistrarea `rec` ca una care cedeaza la zap (iRecordableService.setYieldsToZap, lib/dvb/hdscedare.h),
-	inainte de prepare: lista de canale socoteste atunci tunerul ei liber pentru televizor. Numai pentru cine chiar se
-	opreste inainte de un zap care are nevoie de tuner (aici: cedeaza / _laZap; server8001: extensia de zap a releelor).
-	Cu un enigma2 fara functie nu face nimic (lista ramane ca pana acum). -> True daca s-a pus."""
+	"""Marks recording `rec` as one that yields to zap (iRecordableService.setYieldsToZap, lib/dvb/hdscedare.h),
+	before prepare: channel list then counts its tuner as free for the TV. Only for those that actually stop
+	before a zap needing a tuner (here: yields / _onZap; server8001: relay zap extension). With an enigma2
+	lacking the function, it does nothing (list remains as before). -> True if set."""
 	pune = getattr(rec, "setYieldsToZap", None)
 	if pune is None:
 		return False
@@ -3845,8 +3845,8 @@ def cedeazaLaZap(rec):
 
 
 def doarFrecventaTv():
-	"""True cand receptorul are o antena cu motor pe un tuner de satelit sau un singur tuner de satelit: atunci transmisia
-	ia numai canale de pe transponderul televizorului. Daca nu se poate afla, True (paza cea mai sigura)."""
+	"""True when the receiver has a motorized antenna on a satellite tuner or a single satellite tuner: then transmission
+	takes only channels from the TV transponder. If it cannot be determined, True (safest guard)."""
 	try:
 		from Components import HdsMotorTuner, HdsLnb
 		if HdsMotorTuner.tunereCuMotor():
@@ -3858,8 +3858,8 @@ def doarFrecventaTv():
 
 
 def cuMotor():
-	"""True cand un tuner de satelit are antena cu motor (USALS / DiSEqC 1.2). Daca nu se poate afla, True (paza cea
-	mai sigura: in standby ramane regula frecventei canalului de dinainte)."""
+	"""True when a satellite tuner has a motorized antenna (USALS / DiSEqC 1.2). If it cannot be determined, True
+	(safest guard: in standby, the previous channel frequency rule remains)."""
 	try:
 		from Components import HdsMotorTuner
 		return bool(HdsMotorTuner.tunereCuMotor())
@@ -3869,8 +3869,8 @@ def cuMotor():
 
 
 def tunerLiber(ref, ignora=None):
-	"""enigma2 poate porni `ref` acum fara sa opreasca nimic (managerul de tunere, canAllocateChannel); canalul
-	`ignora` (sesiunea pe care o inlocuieste) se socoteste liber."""
+	"""enigma2 can start `ref` now without stopping anything (tuner manager, canAllocateChannel); the `ignora`
+	channel (the session it replaces) is counted as free."""
 	try:
 		from enigma import eServiceCenter, eServiceReference
 		sref = eServiceReference(ref)
@@ -3882,7 +3882,7 @@ def tunerLiber(ref, ignora=None):
 
 
 def refTv():
-	"""Canalul de pe televizor (text) sau, in standby, canalul de dinainte; None daca nu se stie."""
+	"""Channel on TV (text) or, in standby, the previous channel; None if unknown."""
 	try:
 		import NavigationInstance
 		nav = NavigationInstance.instance
@@ -3914,16 +3914,16 @@ def inStandby():
 
 
 def memorieDriver():
-	"""Memoria vmalloc a driverului, din Hds/DabT2/sesiuni8001.py (aceleasi praguri ca releele DAB+ / DVB-T2)."""
+	"""Driver vmalloc memory, from Hds/DabT2/sesiuni8001.py (same thresholds as DAB+ / DVB-T2 relays)."""
 	from Hds.DabT2 import sesiuni8001 as S
 	st = S.stare()
 	v = st.get("vmalloc") or {}
 	liber, gol = v.get("liber_kb"), v.get("gol_max_kb")
 	ramase = None
-	# vmalloc liber si golul mare numai unde decodorul video ia memorie din vmalloc (HiSilicon, sesiuni8001.hisilicon)
+	# free vmalloc and the large gap only where the video decoder takes memory from vmalloc (HiSilicon, sesiuni8001.hisilicon)
 	if liber is not None and st.get("paza_liber", True):
 		ramase = max(0, (liber - S.PRAG_LIBER_KB) // ZONA_KB)
-		# gol 0 = adresele ascunse (kptr_restrict, unele nuclee): nu se stie, nu "plin"
+		# gap 0 = hidden addresses (kptr_restrict, some kernels): unknown, not "full".
 		if gol and gol < PRAG_GOL_KB + ZONA_KB:
 			ramase = 0
 	if st.get("scurse") is not None:
@@ -3951,9 +3951,9 @@ def manager():
 
 
 def lasaTunerulPlecatilor(ref, liber=None):
-	"""Pentru Hds/DabT2/server8001.py (firul principal), inaintea unei inregistrari 8001: sesiunile playerelor externe
-	plecate nu mai tin tunerul de care are nevoie `ref` (Manager.lasaTunerulPlecatilor). Fara manager (transmisia
-	nefolosita de la pornire) nu face nimic. -> cate s-au oprit. Nu arunca."""
+	"""For Hds/DabT2/server8001.py (main thread), before a 8001 recording: the sessions of the departed external players
+	no longer hold the tuner that `ref` needs (Manager.lasaTunerulPlecatilor). Without a manager (transmission unused
+	from startup) it does nothing. -> how many stopped. Do not discard."""
 	if not _MANAGER:
 		return 0
 	try:

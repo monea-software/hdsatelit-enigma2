@@ -1,10 +1,10 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from time import localtime, time
 from Tools.HdsFormatOra import ora12, textOra
 
 def FuzzyTime(t, inPast=False):
-	# inPast=True (cerut de pluginurile scrise pentru celelalte imagini Enigma2, de pilda listele de inregistrari): „Yesterday” si ziua
-	# saptamanii in fata datei din anul acesta; fara el, totul ca inainte
+	# inPast=True (required by plugins written for other Enigma2 images, e.g., recording lists): "Yesterday" and the day of the week
+	# before the date for this year; without it, everything as before
 	d = localtime(t)
 	nt = time()
 	n = localtime()

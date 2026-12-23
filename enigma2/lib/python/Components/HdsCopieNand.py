@@ -1,9 +1,9 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Copie UBI pentru NAND Vu+: numai citire MTD, fisierele de lucru exclusiv pe USB.
+"""UBI backup for Vu+ NAND: MTD read-only, working files exclusively on USB.
 
-Geometria curenta trebuie sa confirme profilul de imagine al placii. Nu se ghicesc
-offseturi VID sau locuri de multiboot si nu se executa niciun program de scriere MTD.
+Current geometry must confirm the board's image profile. No VID offsets
+or multiboot slots are guessed and no MTD writing program is executed.
 """
 import binascii
 import gzip
@@ -33,7 +33,7 @@ def _text(root, path):
 
 
 def plan(reguli, radacina=None, unelte=True):
-	"""O singura radacina UBIFS a NAND-ului curent, cu geometria verificata din doua ABI-uri."""
+	"""A single UBIFS root of the current NAND, with geometry verified from two ABIs."""
 	r = reguli or {}
 	model = r.get('machinebuild', '')
 	if model not in MODELE or r.get('kernel_part') != 'mtd2' or r.get('rootfs_part') != 'mtd0':
@@ -88,7 +88,7 @@ def forma(reguli):
 
 
 def _elf(data):
-	"""Limita fisierului ELF MIPS; BSS si umplutura NAND nu devin fisier de nucleu."""
+	"""MIPS ELF file limit; BSS and NAND padding do not become a kernel file."""
 	if (len(data) < 52 or data[:7] != b'\x7fELF\x01\x01\x01' or struct.unpack_from('<HHI', data, 16) != (2, 8, 1)):
 		raise NandInvalida('nucleu ELF MIPS necunoscut')
 	ph, sh = struct.unpack_from('<II', data, 28)
@@ -115,7 +115,7 @@ def _elf(data):
 
 
 def nucleu(data):
-	"""Formatul CFE este gzip al ELF-ului, ca la construirea imaginii, cu CRC verificat."""
+	"""CFE format is gzip of the ELF, as in image building, with verified CRC."""
 	if data.startswith(b'\x1f\x8b'):
 		dec = zlib.decompressobj(31)
 		try:
@@ -132,7 +132,7 @@ def nucleu(data):
 
 
 def verificaUbi(path, p):
-	"""EC/VID si CRC pentru fiecare PEB, plus superblocul UBIFS. Nu valideaza un tar ca UBI."""
+	"""EC/VID and CRC for each PEB, plus UBIFS superblock. Does not validate a tar as UBI."""
 	peb, io, leb = p['peb'], p['io'], p['leb']
 	size = os.path.getsize(path)
 	if size == 0 or size % peb or size > p['size']:
@@ -165,7 +165,7 @@ def verificaUbi(path, p):
 
 
 def _run(args, oprit, stop):
-	"""Niciun shell, diagnostic brut sau subprocess care ramane dupa anulare."""
+	"""No shell, raw diagnostic or subprocess remaining after cancellation."""
 	with tempfile.TemporaryFile() as err:
 		proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err)
 		try:
@@ -185,8 +185,20 @@ def _run(args, oprit, stop):
 					proc.wait()
 
 
+def _verificaStick(C, punct, radacina=None):
+	"""The root is unpacked on the stick, so it must keep Unix links, permissions and nodes; FAT32, exFAT and NTFS do not (ntfs-3g
+	accepts links, but not the permissions, so the copy would be a wrong system). Said before anything is read, with the file system
+	found, not as a failure without a reason (LOT2212T)."""
+	from Components.HdsAplicatiiStick import FS_FARA_LEGATURI, numeFs
+	tip = next((m['tip'] for m in C._montariCopie(radacina) if m['punct'] == punct), '')
+	if tip in FS_FARA_LEGATURI:
+		_ = C._
+		raise C.EroareCopie(_('Stickul de la %s este %s, dar trebuie ext4. Îl poți formata din %s (se șterge tot de pe el).') % (
+			punct, numeFs(tip), ' > '.join(_(x) for x in ('Menu', 'Settings', 'Recording & Storage Setup'))))
+
+
 def copie(C, punct, *, radacina=None, radacina_arhivei=None, amprenta=None, progres=None, oprit=None, acum=None):
-	"""Motorul comun TV/web. C este HdsCopieImagine; numai ZIP-ul verificat primeste numele final."""
+	"""Common TV/web engine. C is HdsCopieImagine; only the verified ZIP receives the final name."""
 	start = time.time()
 	reguli = C.P.citesteReguli(radacina)
 	p = plan(reguli, radacina)
@@ -196,17 +208,20 @@ def copie(C, punct, *, radacina=None, radacina_arhivei=None, amprenta=None, prog
 	target = os.path.join(punct, name + fel['sufix'])
 	partial = target + C.SUFIX_LUCRU
 	linked = False
+	_verificaStick(C, punct, radacina)
 	try:
 		if radacina_arhivei is None:
 			radacina_arhivei = C.legaRadacina()
 			linked = True
 		exclus = set(os.path.join(radacina_arhivei, s.lstrip('/')) for s in C._swapuri(radacina))
-		total, _ = C.numaraRadacina(radacina_arhivei, exclus)
-		if C._octetiLiberi(punct) < total * 5 + REZERVA:
-			raise NandInvalida('loc insuficient pe USB pentru copia NAND')
+		total, _intrari = C.numaraRadacina(radacina_arhivei, exclus)
+		necesar, liber = total * 5 + REZERVA, C._octetiLiberi(punct)
+		if liber < necesar:
+			raise C.EroareCopie(C._("Pe stick nu e destul loc: copia are nevoie de cam %s, iar liberi sunt %s.") % (
+				C._gb(necesar), C._gb(liber)))
 		with tempfile.TemporaryDirectory(prefix='.hds-copie-nand-', dir=punct) as temp:
 			os.chmod(temp, 0o700)
-			# Dosarul intermediar trebuie sa pastreze legaturi, drepturi si noduri Unix.
+			# Intermediate folder must preserve Unix links, permissions, and nodes.
 			link = os.path.join(temp, 'legatura-proba')
 			os.symlink('tinta-proba', link)
 			if not os.path.islink(link):
@@ -228,7 +243,7 @@ def copie(C, punct, *, radacina=None, radacina_arhivei=None, amprenta=None, prog
 			root = os.path.join(temp, 'root')
 			os.mkdir(root)
 			with tarfile.open(archive) as tar:
-				# Acesta este exclusiv tar-ul facut chiar mai sus, nu o arhiva primita.
+				# This is exclusively the tar made just above, not a received archive.
 				for member in tar:
 					if oprit and oprit():
 						raise C.Oprita()
@@ -236,8 +251,10 @@ def copie(C, punct, *, radacina=None, radacina_arhivei=None, amprenta=None, prog
 			os.unlink(archive)
 			ubifs = os.path.join(temp, 'root.ubifs')
 			ubi = os.path.join(temp, 'root.ubi')
+			# zlib like the image of the site (MKFS_EXTRA): with the default lzo the copy of a full memory would not fit back in it,
+			# and it takes twice as long (Solo2 root, the mips tool under qemu on the PC: 48 s and 99.9 MB, against 108 s and 110.7 MB).
 			_run([p['tools']['mkfs.ubifs'], '-r', root, '-o', ubifs, '-m', str(p['io']), '-e', str(p['leb']),
-				'-c', str(p['count'])], oprit, C.Oprita)
+				'-c', str(p['count']), '-x', 'zlib'], oprit, C.Oprita)
 			config = os.path.join(temp, 'ubinize.cfg')
 			with open(config, 'w', encoding='utf-8') as f:
 				f.write('[rootfs]\nmode=ubi\nimage=%s\nvol_id=0\nvol_type=dynamic\nvol_name=rootfs\n'

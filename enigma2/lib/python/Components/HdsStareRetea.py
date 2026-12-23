@@ -2,50 +2,50 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsStareRetea.py: legatura receptorului cu routerul si cu internetul. O folosesc pictograma din bare (convertorul
-# Components/Converter/HdsReteaPictograma.py), antetul paginilor web (HdsWebControl/stare_retea_web.py), pagina receptorului din
-# a doua bara si afisajul din fata (internet(): True / False / None) si mesajul de pe mijlocul ecranului la pierderea
-# internetului (Screens/HdsAnuntRetea.py). Din 0.4.4.
+# HdsStareRetea.py: receiver's connection to the router and internet. Used by the bar icon
+# (Components/Converter/HdsReteaPictograma.py converter), web page header (HdsWebControl/stare_retea_web.py), receiver page in the
+# second bar, and front display (internet(): True / False / None) and the message in the middle of the screen upon
+# internet loss (Screens/HdsAnuntRetea.py). From 0.4.4.
 #
-# Raspunsul (cod):
-#   OK             internetul merge: un rezolvor DNS public a dat un raspuns valid (sau ora a venit prin NTP de curand)
-#   FARA_INTERNET  receptorul e legat la router (poarta implicita raspunde), dar niciun rezolvor public nu raspunde:
-#                  routerul nu are internet, problema e probabil la furnizorul de internet
-#   FARA_ROUTER    receptorul nu e legat la router: cablul scos, Wi-Fi neasociat, nicio adresa, nicio ruta implicita
-#                  sau poarta implicita nu raspunde
-#   None           nu s-a aflat inca (se verifica)
+# Response (code):
+#   OK internet works: a public DNS resolver gave a valid response (or time came via NTP recently) FARA_INTERNET
+#   receiver is connected to the router (default gateway responds), but no public resolver responds: router
+#                  has no internet, problem is likely at the ISP FARA_ROUTER receiver
+#   is not connected to the router: cable unplugged, Wi-Fi not associated, no address, no default route
+#                  or default gateway does not
+#   respond None not yet found (checking)
 #
-# Cum se afla, cu cat mai putine cereri. NICIO cerere spre serverele HD Satelit (mii de receptoare nu au voie sa
-# incarce serverul nostru) si nicio cerere HTTP spre adresele de verificare ale telefoanelor sau ale altor sisteme:
-#   1. pasiv, din fisierele nucleului, fara nimic trimis: ruta implicita si poarta (/proc/net/route), adresa
-#      (/proc/net/fib_trie), cablul (/sys/class/net/<if>/carrier), Wi-Fi si puterea semnalului (/proc/net/wireless).
-#      Fara ruta, fara legatura fizica sau fara adresa: FARA_ROUTER pe loc. O sincronizare NTP reusita de curand
-#      (Components/HdsCeas) inseamna OK fara nicio cerere noua.
-#   2. o intrebare DNS mica (tip A; numele intrebat e chiar numele rezolvorului, publicat de el) spre rezolvoarele
-#      publice gratuite, facute ca sa le foloseasca oricine: Cloudflare 1.1.1.1, Quad9 9.9.9.9, Google Public DNS
-#      8.8.8.8; pe rand, UDP 53, cel mult TERMEN_DNS_S fiecare, oprire la primul raspuns valid (acelasi id, fara eroare,
-#      macar o adresa A publica: un portal care raspunde cu o adresa din reteaua locala nu trece). Rezolvoarele puse in
-#      receptor (/etc/resolv.conf) se intreaba dupa ele numai cand au adresa publica: routerul (adresa locala) raspunde
-#      din memoria lui si cand nu mai are internet.
-#   3. niciun rezolvor public nu raspunde: poarta implicita raspunde? Intrebarea DNS catre ea (orice raspuns, si "port
-#      inchis"), apoi o conectare TCP pe 80 (conectat sau refuzat), apoi intrarea ARP a portii (completa, cu adresa
-#      fizica). Da -> FARA_INTERNET, nu -> FARA_ROUTER.
+# How it is found, with as few requests as possible. NO requests to HD Satelit servers (thousands of receivers
+# are not allowed to load our server) and no HTTP requests to verification addresses of phones or other systems:
+#   1. passive, from kernel files, nothing sent: default route and gateway (/proc/net/route), address
+#      (/proc/net/fib_trie), cable (/sys/class/net/<if>/carrier), Wi-Fi and signal strength (/proc/net/wireless).
+#      Without route, without physical link or without address: FARA_ROUTER on the spot. A recent successful NTP sync
+#      (Components/HdsCeas) means OK without any new request.
+#   2. a small DNS query (type A; queried name is the resolver's own name, published by it) to free public
+#      resolvers, made for anyone to use: Cloudflare 1.1.1.1, Quad9 9.9.9.9, Google Public DNS 8.8.8.8; in turn,
+#      UDP 53, at most TERMEN_DNS_S each, stop at first valid response (same id, no error, at least one public A
+#      address: a portal responding with a local network address does not pass). Resolvers set in receiver
+#      (/etc/resolv.conf) are queried after them only when they have a public address: router (local address) responds
+#      from its memory even when it has no internet.
+#   3. no public resolver responds: does the default gateway respond? DNS question to it (any response, even "port closed"),
+#      then a TCP connection on 80 (connected or refused), then the gateway's ARP entry (complete, with physical
+#      address). Yes -> FARA_INTERNET, no -> FARA_ROUTER.
 #
-# Cand: firul enigma2 cheama tic() la TIC_MS (eTimer pornit de porneste(), din mytest.py): citirea pasiva (cateva
-# fisiere mici) si, cand e cazul, o verificare pe un fir separat: la intervalul ales (config.usage.hds_internet_interval:
-# 30 s, 1, 2 sau 5 minute; din fabrica 1 minut) si imediat la orice schimbare a retelei (interfata, poarta, adresa,
-# cablul). Firul enigma2 nu asteapta niciodata: toate raspunsurile vin din memorie.
+# When: thread enigma2 calls tic() at TIC_MS (eTimer started by porneste(), from mytest.py): passive reading (a few
+# small files) and, when applicable, a check on a separate thread: at the chosen interval (config.usage.hds_internet_interval:
+# 30 s, 1, 2 or 5 minutes; factory default 1 minute) and immediately upon any network change (interface, gateway,
+# address, cable). Thread enigma2 never waits: all responses come from memory.
 #
-# Mesajul de pe ecran: la trecerea din OK in FARA_ROUTER sau FARA_INTERNET, o singura data pe pierdere, numai cand pe
-# ecran nu se vede nicio pictograma a retelei (convertorul spune cand o arata) si receptorul nu e in standby; la
-# revenirea in OK, "Internetul merge din nou.", numai daca pierderea a fost anuntata.
+# On-screen message: when switching from OK to FARA_ROUTER or FARA_INTERNET, once per loss, only when no network
+# icon is visible on the screen (the tuner reports when it shows it) and the receiver is not in standby; upon
+# returning to OK, "Internet is working again.", only if the loss was announced.
 #
-# Setarea "Arata pictograma internetului in bare" (config.usage.hds_internet_pictograma, din fabrica da): oprita,
-# pictograma nu se mai vede in bare, in capul ferestrelor Pro si in antetul paginilor web, iar vecinii ei isi iau
-# inapoi locul (Components/HdsPictogramaBare.py). Verificarea merge mai departe; mesajul de pe ecran urmeaza regula lui
-# (fara pictograma vazuta, apare si cu bara deschisa).
+# Setting "Show internet icon in bars" (config.usage.hds_internet_pictograma, factory default yes): off, the icon
+# is no longer visible in the bars, in the Pro window headers and web page headers, and its neighbors reclaim
+# their space (Components/HdsPictogramaBare.py). The check continues; the on-screen message follows its rule (without the
+# icon visible, it appears even with the bar open).
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc direct.
+# The file does not import anything from enigma2 on load: PC tests use it directly.
 
 import errno
 import os
@@ -60,7 +60,7 @@ FARA_ROUTER = "fara_router"
 CABLU = "cablu"
 WIFI = "wifi"
 
-# rezolvoarele publice gratuite (adresa, numele lor publicat): fiecare e intrebat de propriul nume
+# free public resolvers (address, their published name): each is queried for its own name
 REZOLVOARE_PUBLICE = (
 	("1.1.1.1", "one.one.one.one"),   # Cloudflare
 	("9.9.9.9", "dns.quad9.net"),     # Quad9
@@ -79,7 +79,7 @@ CALE_ARP = "/proc/net/arp"
 CALE_RESOLV = "/etc/resolv.conf"
 SYS_NET = "/sys/class/net/"
 
-# interfete care nu sunt legatura fizica (VPN, tunel): felul se ia de la placa adevarata
+# interfaces that are not physical links (VPN, tunnel): type is taken from the real card
 VIRTUALE = ("tun", "tap", "wg", "ppp", "ipsec", "gre", "sit", "lo")
 
 
@@ -99,11 +99,11 @@ def _jurnal(text):
 	print("[HdsStareRetea] %s" % text)
 
 
-# ---------------------------------------------------------------- citirea pasiva (fara nimic trimis)
+# ---------------------------------------------------------------- passive reading (nothing sent)
 
 def _citeste(cale, maxim=65536):
-	"""PRF0212A (02.12.2026): os.open/os.read in loc de open(); firul de citire face asta la fiecare secunda (rutele,
-	adresele, legatura, Wi-Fi), iar pe ZGEMMA H8.2H Plus un open() costa ~0,6-1 ms de procesor, os.read ~0,15 ms."""
+	"""PRF0212A (02.12.2026): os.open/os.read instead of open(); the reading thread does this every second (routes,
+	addresses, link, Wi-Fi), and on ZGEMMA H8.2H Plus an open() costs ~0.6-1 ms of CPU, os.read ~0.15 ms."""
 	try:
 		fd = os.open(cale, os.O_RDONLY | getattr(os, "O_BINARY", 0))
 	except (IOError, OSError):
@@ -125,7 +125,7 @@ def _citeste(cale, maxim=65536):
 
 
 def _hex_ip(h):
-	"""Adresa IPv4 din /proc/net/route (8 cifre hex in ordinea nucleului: 0100000A = 10.0.0.1)."""
+	"""IPv4 address from /proc/net/route (8 hex digits in kernel order: 0100000A = 10.0.0.1)."""
 	try:
 		v = int(h, 16)
 	except ValueError:
@@ -146,8 +146,8 @@ def _tuplu_ip(s):
 
 
 def adresa_publica(ip):
-	"""True pentru o adresa IPv4 de pe internet; False pentru retele locale, bucla, legatura locala, CGNAT, multicast
-	si rezervate."""
+	"""True for an internet IPv4 address; False for local networks, loopback, link-local, CGNAT, multicast and
+	reserved."""
 	t = _tuplu_ip(ip)
 	if t is None:
 		return False
@@ -178,7 +178,7 @@ def _e_wifi(radacina, nume):
 
 
 def _fizic(radacina, nume):
-	"""Legatura fizica a interfetei: True (cablul bagat / Wi-Fi asociat), False, None (nu se poate citi)."""
+	"""Physical link of the interface: True (cable plugged in / Wi-Fi associated), False, None (cannot be read)."""
 	t = _citeste(radacina + SYS_NET + nume + "/carrier", 16).strip()
 	if t == "1":
 		return True
@@ -190,9 +190,35 @@ def _fizic(radacina, nume):
 	return None
 
 
+def ipv4_locala():
+	"""Select the LAN address by interface, even when a VPN owns the default route."""
+	adrese = {}
+	for placa, ip in ipv4_interfete():
+		if not _virtuala(placa) and _fizic("", placa) is not False:
+			adrese.setdefault(placa, ip)
+	if not adrese:
+		return ""
+	if len(adrese) == 1:
+		return next(iter(adrese.values()))
+	# Prefer the lowest metric, keeping kernel order on ties. A LAN may have no gateway.
+	best = None
+	aleasa = next(iter(adrese))
+	for line in _citeste(CALE_RUTE, 16384).splitlines()[1:]:
+		p = line.split()
+		if len(p) < 8 or p[0] not in adrese or p[1] != "00000000" or p[7] != "00000000":
+			continue
+		try:
+			flags, metric = int(p[3], 16), int(p[6])
+		except ValueError:
+			continue
+		if flags & 1 and not flags & 0x200 and (best is None or metric < best):
+			best, aleasa = metric, p[0]
+	return adrese[aleasa]
+
+
 def ipv4_interfete():
-	"""Perechi (placa, IPv4) prin SIOCGIFCONF, disponibil si pe nucleele cu FIB_HASH.
-	ifconf contine un pointer nativ; ifreq are 32 octeti pe 32 biti si 40 pe 64 biti pe Linux."""
+	"""Pairs (card, IPv4) via SIOCGIFCONF, also available on kernels with FIB_HASH.
+	ifconf contains a native pointer; ifreq has 32 bytes on 32-bit and 40 on 64-bit on Linux."""
 	try:
 		import array
 		import fcntl
@@ -234,7 +260,7 @@ def ipv4_interfete():
 
 
 def _local_ipv4(radacina="", fisier_fib=None):
-	"""Adresele IPv4, fara bucla locala; ioctl cand tabela FIB lipseste. Radacinile de proba raman izolate."""
+	"""IPv4 addresses, excluding local loopback; ioctl when FIB table is missing. Test roots remain isolated."""
 	text = _citeste(fisier_fib or radacina + CALE_FIB, 131072)
 	ultima = None
 	rez = []
@@ -253,8 +279,8 @@ def _local_ipv4(radacina="", fisier_fib=None):
 
 
 def treapta_wifi(radacina, nume):
-	"""Puterea semnalului Wi-Fi in 4 trepte (1..4) din /proc/net/wireless; 0 cand nu se poate citi.
-	Nivelul in dBm: >= -55 4, >= -65 3, >= -75 2, altfel 1; fara dBm, calitatea legaturii (din 70)."""
+	"""Wi-Fi signal strength in 4 levels (1..4) from /proc/net/wireless; 0 when it cannot be read.
+	Level in dBm: >= -55 4, >= -65 3, >= -75 2, otherwise 1; without dBm, link quality (out of 70)."""
 	for rand in _citeste(radacina + CALE_WIRELESS, 8192).splitlines()[2:]:
 		nume_rand, _sep, rest = rand.partition(":")
 		if nume_rand.strip() != nume:
@@ -292,8 +318,8 @@ def treapta_wifi(radacina, nume):
 
 
 def fel_fizic(radacina=""):
-	"""Felul legaturii cand nu e o ruta pe o placa adevarata (fara retea, VPN): Wi-Fi daca o placa Wi-Fi e pornita si
-	asociata sau macar pornita, altfel cablu."""
+	"""Link type when it is not a route on a real card (no network, VPN): Wi-Fi if a Wi-Fi card is on and
+	associated or at least on, otherwise cable."""
 	try:
 		nume = sorted(os.listdir(radacina + SYS_NET))
 	except OSError:
@@ -312,8 +338,8 @@ def fel_fizic(radacina=""):
 
 
 def legatura(radacina=""):
-	"""Starea pasiva, citita acum din fisierele nucleului (nimic trimis in retea):
-	{"interfata", "fel" (cablu / wifi / ""), "poarta", "ip", "fizic" (True / False / None), "treapta" (0..4)}."""
+	"""Passive state, now read from kernel files (nothing sent over network):
+	{"interface", "type" (cable / wifi / ""), "gateway", "ip", "physical" (True / False / None), "level" (0..4)}."""
 	interfata = ""
 	poarta = ""
 	poarta_oricare = ""
@@ -339,9 +365,9 @@ def legatura(radacina=""):
 			implicite.append((metrica, len(implicite), p[0], _text_ip(_hex_ip(p[2])) if steaguri & 2 else ""))
 		elif p[1] != "00000000":
 			retele.append((p[0], _hex_ip(p[1]), _hex_ip(p[7])))
-	# ruta pe care o foloseste nucleul: metrica cea mai mica, fara rutele unei placi adevarate fara legatura (cablul
-	# scos), pe care nucleul le sare (ignore_routes_with_linkdown, Components/HdsComutareRetea.py); daca toate sunt
-	# fara legatura, prima dintre ele (starea "fara router")
+	# route used by the kernel: lowest metric, excluding routes of a real card without link (cable unplugged),
+	# which the kernel skips (ignore_routes_with_linkdown, Components/HdsComutareRetea.py); if all are
+	# without link, the first one (state "no router")
 	cu_legatura = [r for r in implicite if _virtuala(r[2]) or _fizic(radacina, r[2]) is not False]
 	if implicite:
 		_m, _i, interfata, poarta = min(cu_legatura or implicite)
@@ -373,9 +399,9 @@ def legatura(radacina=""):
 
 
 def semne_citire(rez, radacina=""):
-	"""PRF0212D: semnele ieftine ale fotografiei citire_pasiva ((legatura, fel_gol)) pe care nucleul nu le anunta prin
-	rtnetlink: numai treapta semnalului Wi-Fi, cand calea e o placa Wi-Fi adevarata (aceeasi socoteala ca in legatura()).
-	Restul (rutele, adresele, legatura placilor, placile) vine cu anunturile nucleului."""
+	"""PRF0212D: cheap signals of the citire_pasiva snapshot ((link, fel_gol)) that the kernel does not announce
+	via rtnetlink: only Wi-Fi signal level, when the path is a real Wi-Fi card (same calculation as in link()). The
+	rest (routes, addresses, link of cards, cards) comes with kernel announcements."""
 	s = rez[0] if rez else None
 	if not s or s.get("fel") != WIFI:
 		return None
@@ -386,25 +412,25 @@ def semne_citire(rez, radacina=""):
 
 
 def semnatura(s):
-	"""Ce inseamna "reteaua s-a schimbat": alta interfata, alta poarta, alta adresa, cablul bagat sau scos."""
+	"""What "network changed" means: different interface, different gateway, different address, cable plugged in or unplugged."""
 	return (s.get("interfata"), s.get("poarta"), s.get("ip"), s.get("fizic"))
 
 
 def fara_router_pasiv(s):
-	"""Fara ruta implicita, fara adresa sau fara legatura fizica: nu e nimic de intrebat."""
+	"""No default route, no address or no physical link: nothing to query."""
 	return not s.get("interfata") or not s.get("ip") or s.get("fizic") is False
 
 
-# ---------------------------------------------------------------- intrebarile mici (pe firul verificarii)
+# ---------------------------------------------------------------- small questions (on the verification thread)
 
 def intrebare_dns(nume, ident):
-	"""Intrebarea DNS tip A, clasa IN, cu recursivitate ceruta."""
+	"""DNS query type A, class IN, with recursion requested."""
 	q = b"".join(struct.pack("B", len(e)) + e.encode("ascii") for e in nume.strip(".").split(".") if e)
 	return struct.pack(">HHHHHH", ident, 0x0100, 1, 0, 0, 0) + q + b"\x00" + struct.pack(">HH", 1, 1)
 
 
 def _sari_nume(date, i):
-	"""Pozitia de dupa un nume din mesajul DNS (etichete sau trimitere)."""
+	"""Position after a name in the DNS message (labels or pointer)."""
 	for _pas in range(128):
 		if i >= len(date):
 			raise ValueError("nume taiat")
@@ -418,8 +444,8 @@ def _sari_nume(date, i):
 
 
 def adrese_a(date, ident):
-	"""(id-ul se potriveste, adresele A) dintr-un raspuns DNS. Adresele sunt [] cand raspunsul nu e bun: alt id,
-	nu e raspuns, are eroare, nu are raspunsuri sau e stricat."""
+	"""(id matches, A addresses) from a DNS response. Addresses are [] when the response is not good: wrong id,
+	not a response, has error, has no answers or is corrupted."""
 	if len(date) < 12:
 		return False, []
 	rid, steaguri, qd, an, _ns, _ar = struct.unpack(">HHHHHH", date[:12])
@@ -450,8 +476,8 @@ def _ident():
 
 
 def intreaba_dns(server, nume, termen=TERMEN_DNS_S, port=53):
-	"""True daca `server` da in `termen` secunde un raspuns valid cu macar o adresa A publica. Un singur pachet UDP mic
-	(intrebarea), fara nimic despre om sau despre receptor."""
+	"""True if `server` gives a valid response with at least one public A address in `termen` seconds. A single small UDP packet
+	(the question), with nothing about the user or the receiver."""
 	import socket
 	ident = _ident()
 	s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -475,7 +501,7 @@ def intreaba_dns(server, nume, termen=TERMEN_DNS_S, port=53):
 
 
 def arp_complet(poarta, radacina=""):
-	"""Intrarea ARP a portii e completa (routerul a raspuns la ARP): steagul 0x2 si o adresa fizica."""
+	"""Gateway ARP entry is complete (router responded to ARP): flag 0x2 and a physical address."""
 	for rand in _citeste(radacina + CALE_ARP, 32768).splitlines()[1:]:
 		p = rand.split()
 		if len(p) < 4 or p[0] != poarta:
@@ -489,9 +515,9 @@ def arp_complet(poarta, radacina=""):
 
 
 def poarta_raspunde(poarta, termen=TERMEN_POARTA_S, radacina="", port_dns=53, port_tcp=80):
-	"""Routerul (poarta implicita) raspunde? Pe rand: intrebarea DNS catre el (orice raspuns cu acelasi id, si "port
-	inchis"), o conectare TCP pe portul 80 (conectat sau refuzat, fara nimic trimis), intrarea ARP completa. "Port
-	inchis" vine pe Linux ca ConnectionRefusedError (ICMP pe soclul UDP legat); pe Windows (probele) ca
+	"""Does the router (default gateway) respond? One by one: DNS query to it (any response with the same id, even
+	"port closed"), a TCP connection on port 80 (connected or refused, nothing sent), complete ARP entry. "Port
+	closed" comes on Linux as ConnectionRefusedError (ICMP on bound UDP socket); on Windows (tests) as
 	ConnectionResetError."""
 	if not _tuplu_ip(poarta):
 		return False
@@ -529,7 +555,7 @@ def poarta_raspunde(poarta, termen=TERMEN_POARTA_S, radacina="", port_dns=53, po
 
 
 def rezolvoare_proprii(radacina=""):
-	"""Rezolvoarele puse in receptor (/etc/resolv.conf) care au adresa publica si nu sunt deja in lista publica."""
+	"""Resolvers set in the receiver (/etc/resolv.conf) that have a public address and are not already in the public list."""
 	publice = set(a for a, _n in REZOLVOARE_PUBLICE)
 	rez = []
 	for rand in _citeste(radacina + CALE_RESOLV, 8192).splitlines():
@@ -540,8 +566,8 @@ def rezolvoare_proprii(radacina=""):
 
 
 def ntp_proaspat(fereastra_s):
-	"""Ora a venit prin NTP (Components/HdsCeas) in ultimele `fereastra_s` secunde: internetul a mers fara nicio cerere
-	noua. Numai daca modulul ceasului e deja incarcat (pe receptor, de la pornire)."""
+	"""Time received via NTP (Components/HdsCeas) in the last `fereastra_s` seconds: the internet worked without any new
+	request. Only if the clock module is already loaded (on the receiver, from boot)."""
 	m = sys.modules.get("Components.HdsCeas")
 	if m is None:
 		return False
@@ -554,7 +580,7 @@ def ntp_proaspat(fereastra_s):
 
 
 def verifica(s, interval_s=INTERVAL_IMPLICIT_S, dns=None, poarta=None, ntp=None, proprii=None, radacina=""):
-	"""(cod, sursa) pentru starea pasiva `s`. Ruleaza pe firul verificarii (poate astepta cateva secunde)."""
+	"""(code, source) for passive state `s`. Runs on the check thread (may wait a few seconds)."""
 	dns = dns or intreaba_dns
 	poarta = poarta or poarta_raspunde
 	ntp = ntp or ntp_proaspat
@@ -573,7 +599,7 @@ def verifica(s, interval_s=INTERVAL_IMPLICIT_S, dns=None, poarta=None, ntp=None,
 	return FARA_ROUTER, "poarta"
 
 
-# ---------------------------------------------------------------- pictograma vazuta pe ecran (convertorul HdsReteaPictograma)
+# ---------------------------------------------------------------- icon seen on screen (HdsReteaPictograma converter)
 
 _vazute = set()
 
@@ -598,12 +624,12 @@ def in_standby():
 		return False
 
 
-# ---------------------------------------------------------------- setarea
+# ---------------------------------------------------------------- setting
 
 def initConfig():
-	"""config.usage.hds_internet_interval: cat de des se verifica internetul (30 s, 1, 2 sau 5 minute; din fabrica
-	1 minut); config.usage.hds_internet_pictograma: pictograma internetului in bare (din fabrica da). Chemata din
-	Components/UsageConfig.py, ca randurile din setup.xml sa le gaseasca."""
+	"""config.usage.hds_internet_interval: how often internet is checked (30s, 1, 2 or 5 minutes; default
+	1 minute); config.usage.hds_internet_pictograma: internet icon in bars (default yes). Called from
+	Components/UsageConfig.py, so setup.xml rows can find them."""
 	from Components.config import config, ConfigSelection, ConfigYesNo
 	u = config.usage
 	if "hds_internet_pictograma" not in u.content.items:
@@ -619,8 +645,8 @@ def initConfig():
 
 
 def pictograma_aratata():
-	"""True cand pictograma internetului se arata in bare si in antetul web (setarea, din fabrica da); la orice citire
-	nereusita True."""
+	"""True when the internet icon is shown in bars and web header (setting, default yes); on any failed
+	read True."""
 	try:
 		m = sys.modules.get("Components.config")
 		return bool(m.config.usage.hds_internet_pictograma.value)
@@ -629,7 +655,7 @@ def pictograma_aratata():
 
 
 def interval_ales():
-	"""Secundele intre doua verificari, din setare; din fabrica (sau la orice citire nereusita) 60."""
+	"""Seconds between two checks, from setting; default (or on any failed read) 60."""
 	try:
 		m = sys.modules.get("Components.config")
 		v = int(m.config.usage.hds_internet_interval.value)
@@ -638,10 +664,10 @@ def interval_ales():
 		return INTERVAL_IMPLICIT_S
 
 
-# ---------------------------------------------------------------- textele
+# ---------------------------------------------------------------- texts
 
 def text_mesaj(cod, fel):
-	"""Mesajul de pe mijlocul ecranului (si ajutorul din web) pentru o pierdere sau pentru revenire."""
+	"""Center-screen message (and web help) for a loss or return."""
 	if cod == FARA_ROUTER:
 		if fel == WIFI:
 			return _("Receptorul nu e conectat la router (Wi-Fi). Verifică rețeaua Wi-Fi sau routerul.")
@@ -654,7 +680,7 @@ def text_mesaj(cod, fel):
 
 
 def text_ajutor(st):
-	"""Textul scurt la pictograma (titlul la trecerea mouse-ului in web)."""
+	"""Short text for the icon (title on mouse-over in web)."""
 	cod = st.get("cod")
 	fel = st.get("fel") or CABLU
 	if cod == OK:
@@ -670,7 +696,7 @@ def text_ajutor(st):
 
 
 def cheie_pictograma(st):
-	"""Numele pozei (fara .png) din HDSatelit/retea/ si al desenului din web pentru starea `st`."""
+	"""Picture name (without .png) from HDSatelit/retea/ and web drawing for state `st`."""
 	cod = st.get("cod")
 	fel = st.get("fel") or CABLU
 	if fel == WIFI:
@@ -698,36 +724,36 @@ PICTOGRAME = ("cablu_ok", "cablu_fara_internet", "cablu_fara_router", "cablu_ver
 	"wifi_fara_router", "wifi_verific")
 
 
-# ---------------------------------------------------------------- citirea pe fir (0.7.7, UIF)
-# Fiecare apel de fisier (open si read, os.path.exists, os.listdir) da lacatul Python; cand alt fir Python lucreaza
-# (indexul canalelor la pornire, EPG-ul IPTV etc.), firul enigma2 il ia inapoi abia dupa intervalul de comutare
-# (5 ms), la FIECARE apel, deci un tic cu 6-10 apeluri statea zeci-sute de ms (golurile buclei enigma2 la 3 s unul de
-# altul, masurate pe un SF8008). In imagine (porneste()), citirile tic-ului se fac pe un fir care tine o fotografie,
-# refacuta la PERIOADA_CITIRE_S; tic-ul ia fotografia, fara niciun apel de fisier. Aceleasi valori, citite cel mult
-# ~1 s mai devreme: o schimbare din ultima secunda dinaintea unui tic se vede la tic-ul urmator (+3 s in cel mai rau
-# caz). O fotografie mai veche de PROASPAT_S (firul nu mai citeste) nu se foloseste: citirea pe loc, ca inainte.
-# Fara porneste() (probele de pe PC, apelurile directe) totul ramane pe loc.
+# ---------------------------------------------------------------- reading on the thread (0.7.7,
+# UIF) Every file call (open and read, os.path.exists, os.listdir) gives the Python lock; when another Python thread
+# works (channel index at boot, IPTV EPG etc.), the enigma2 thread takes it back only after the switching
+# interval (5 ms), at EVERY call, so a tick with 6-10 calls would take tens-hundreds of ms (gaps of the enigma2 loop
+# at 3 s from each other, measured on a SF8008). In the image (boot()), tick readings are done on a thread that holds
+# a snapshot, remade at PERIOADA_CITIRE_S; the tick takes the snapshot, without any file call. Same values, read
+# at most ~1 s earlier: a change from the last second before a tick is seen at the next tick (+3 s in the worst
+# case). A snapshot older than PROASPAT_S (thread no longer reads) is not used: reading on the spot, as before.
+# Without boot() (PC tests, direct calls) everything remains on the spot.
 PERIOADA_CITIRE_S = 1.0
 PROASPAT_S = 2.5
-# PRF0212D (02.12.2026, Eduard 11:17: mai rapida si mai usoara decat oricare alta imagine): cele doua fire de citire
-# (aici si in Components/HdsComutareRetea.py) refaceau TOATA fotografia la fiecare secunda (rutele, adresele din
-# fib_trie, legatura placilor, fisierele de setari ale retelei): 1,7 % dintr-un nucleu pe ZGEMMA H8.2H Plus cu
-# receptorul in repaus, cand nimic nu se schimba. Acum, pe receptor, firul asculta schimbarile din nucleu (rtnetlink:
-# placile, legatura lor, adresele, rutele) si semnele ieftine date de cel care il foloseste (cheile fisierelor de
-# setari, treapta semnalului Wi-Fi cand calea e Wi-Fi). Fara nicio schimbare, fotografia de dinainte se CONFIRMA: ora
-# noua, acelasi continut (plus partile care tin de ceas, refacute de `completeaza`), deci tic-ul o ia la fel de proaspata
-# ca inainte. Citirea intreaga se face la orice schimbare, cel tarziu la REFACERE_S, si la fiecare pas cand ascultarea
-# nu se poate (PC, nucleu fara netlink) sau cand cel care foloseste firul nu da semne: purtarea de dinainte.
+# PRF0212D (02.12.2026, Eduard 11:17: faster and lighter than any other image): the two reading threads (here
+# and in Components/HdsComutareRetea.py) remade the WHOLE snapshot every second (routes, addresses from
+# fib_trie, card link, network settings files): 1,7 % of a core on ZGEMMA H8.2H Plus with the receiver
+# in standby, when nothing changes. Now, on the receiver, the thread listens for kernel changes (rtnetlink:
+# cards, their link, addresses, routes) and cheap signals given by the user (settings file keys, Wi-Fi signal
+# level when the path is Wi-Fi). Without any change, the previous snapshot is CONFIRMED: new time, same content
+# (plus parts related to the clock, remade by `completeaza`), so the tick takes it as fresh as before. The full
+# reading is done at any change, at the latest at REFACERE_S, and at every step when listening is not possible
+# (PC, kernel without netlink) or when the user of the thread gives no signals: previous behavior.
 REFACERE_S = 30.0
-# grupurile rtnetlink: RTMGRP_LINK, RTMGRP_IPV4_IFADDR, RTMGRP_IPV4_ROUTE, RTMGRP_IPV6_IFADDR, RTMGRP_IPV6_ROUTE
+# rtnetlink groups: RTMGRP_LINK, RTMGRP_IPV4_IFADDR, RTMGRP_IPV4_ROUTE, RTMGRP_IPV6_IFADDR, RTMGRP_IPV6_ROUTE
 GRUPURI_NETLINK = 0x1 | 0x10 | 0x40 | 0x100 | 0x400
 
 
 class AscultareNetlink(object):
-	"""Schimbarile retelei anuntate de nucleu (rtnetlink), citite fara blocare. schimbat() -> True daca a venit ceva de
-	la ultima intrebare (sau s-au pierdut mesaje: nucleul a umplut coada); disponibila -> False cand nu se poate asculta
-	(fara AF_NETLINK, socket refuzat, o eroare necunoscuta la citire): atunci cel care o foloseste citeste tot, ca
-	inainte."""
+	"""Network changes announced by the kernel (rtnetlink), read without blocking. changed() -> True if something
+	came since the last query (or messages were lost: kernel filled the queue); available -> False when listening is
+	not possible (no AF_NETLINK, socket refused, an unknown read error): then the user reads everything, as
+	before."""
 
 	def __init__(self, grupuri=GRUPURI_NETLINK):
 		self.s = None
@@ -764,7 +790,7 @@ class AscultareNetlink(object):
 			except (BlockingIOError, InterruptedError):
 				break
 			except OSError as e:
-				if getattr(e, "errno", None) == errno.ENOBUFS:     # mesaje pierdute, deci ceva s-a schimbat
+				if getattr(e, "errno", None) == errno.ENOBUFS:     # lost messages, so something changed
 					venit = True
 					continue
 				_jurnal("ascultarea schimbarilor retelei s-a oprit (%r): citirea intreaga la fiecare pas" % (e,))
@@ -786,7 +812,7 @@ class AscultareNetlink(object):
 
 
 def cheie_fisier(cale):
-	"""Ce se schimba cand un fisier se scrie: (ora schimbarii in ns, marimea, inodul), sau None fara fisier."""
+	"""What changes when a file is written: (change time in ns, size, inode), or None without file."""
 	try:
 		st = os.stat(cale)
 	except OSError:
@@ -795,12 +821,12 @@ def cheie_fisier(cale):
 
 
 class CitireFir(object):
-	"""functie() rulata pe un fir la fiecare `perioada` secunde; ultima() -> rezultatul ei daca e mai nou de `proaspat`
-	secunde, altfel None. Fotografia se publica dintr-o data (un tuplu nou), deci firul enigma2 o ia fara zavor si fara
-	asteptare. Folosita si de Components/HdsComutareRetea.py.
-	PRF0212D: cu `semne` (functie(rezultatul intreg de dinainte) -> o valoare comparabila, ieftina), firul citeste tot
-	numai cand nucleul anunta o schimbare a retelei, cand semnele se schimba sau la REFACERE_S; altfel confirma
-	fotografia. `completeaza(rezultatul intreg)` -> fotografia publicata (partile care tin de ceas), la fiecare pas."""
+	"""function() run on a thread every `perioada` seconds; last() -> its result if it is newer than `proaspat` seconds,
+	otherwise None. The snapshot is published all at once (a new tuple), so the enigma2 thread takes it without a lock
+	and without waiting. Also used by Components/HdsComutareRetea.py.
+	PRF0212D: with `semne` (function(previous full result) -> a comparable, cheap value), the thread reads everything
+	only when the kernel announces a network change, when signals change or at REFACERE_S; otherwise it confirms
+	the snapshot. `complete(full result)` -> published snapshot (parts related to the clock), at every step."""
 
 	def __init__(self, functie, nume, perioada=PERIOADA_CITIRE_S, proaspat=PROASPAT_S, ceas=None, semne=None,
 			completeaza=None, ascultare=None, refacere=REFACERE_S):
@@ -809,15 +835,15 @@ class CitireFir(object):
 		self.perioada = perioada
 		self.proaspat = proaspat
 		self.ceas = ceas or time.monotonic
-		# (ora monotona a confirmarii, rezultatul, ora monotona la care a inceput citirea intreaga a continutului)
+		# (monotonic confirmation time, result, monotonic time when the full content read started)
 		self.fotografie = None
-		self.citiri = 0             # citirile intregi
-		self.confirmari = 0         # pasii fara nicio schimbare (fara citirea intreaga)
+		self.citiri = 0             # integer readings
+		self.confirmari = 0         # steps without any change (without full read)
 		self.erori = 0
-		self.durata_max = 0.0       # cea mai lunga citire (pentru masuratori)
+		self.durata_max = 0.0       # longest read (for measurements)
 		self.semne = semne
 		self.completeaza = completeaza
-		self.ascultare = ascultare  # None: o face porneste() cand sunt semne (pe receptor); in probe una falsa
+		self.ascultare = ascultare  # None: done by start() when there are signs (on receiver); in tests a fake one
 		self.refacere = refacere
 		self._rez_intreg = None
 		self._semne_vechi = None
@@ -827,7 +853,7 @@ class CitireFir(object):
 
 	def porneste(self):
 		if self._fir is None:
-			# ascultarea se deschide INAINTEA primei citiri intregi: o schimbare din timpul ei se vede la pasul urmator
+			# listening opens BEFORE the first full read: a change during it is seen at the next step
 			if self.semne is not None and self.ascultare is None:
 				self.ascultare = AscultareNetlink()
 			self._fir = threading.Thread(target=self._bucla, name=self.nume)
@@ -847,8 +873,8 @@ class CitireFir(object):
 			self.erori += 1
 			if self.erori <= 3:
 				_jurnal("citirea pe fir (%s): %r" % (self.nume, e))
-			# PRF0212D: anuntul nucleului e deja consumat; pasul urmator citeste tot din nou (fotografia veche nu se
-			# confirma, deci expira dupa PROASPAT_S si tic-ul citeste pe loc, ca inainte)
+			# PRF0212D: kernel announcement is already consumed; the next step reads everything again (old snapshot is not
+			# confirmed, so it expires after PROASPAT_S and the tick reads on the spot, as before)
 			self._cere_intreaga = True
 			return False
 		self.citiri += 1
@@ -859,21 +885,21 @@ class CitireFir(object):
 		return True
 
 	def pas(self):
-		"""Un pas al firului: citirea intreaga sau confirmarea fotografiei (vezi PRF0212D mai sus)."""
+		"""A thread step: full read or snapshot confirmation (see PRF0212D above)."""
 		a = self.ascultare
 		if self.semne is None or a is None or not a.disponibila:
 			self.citeste_o_data()
 			return
 		t0 = self.ceas()
-		schimbat = a.schimbat()     # intai golita coada: o schimbare din timpul citirii de mai jos ramane pentru pasul urmator
+		schimbat = a.schimbat()     # queue emptied first: a change during the read below remains for the next step
 		f = self.fotografie
 		try:
-			# cu rezultatul intreg de dinainte (None la prima citire): semnele care nu depind de el se potrivesc de la
-			# primul pas; cele care depind (treapta Wi-Fi pe placa rutei) mai cer cel mult o citire intreaga dupa
-			# fiecare schimbare a placii
+			# with previous full result (None at first read): signs that do not depend on it match from the
+			# first step; those that depend (Wi-Fi level on route card) still require at most one full read
+			# after each card change
 			semne = self.semne(self._rez_intreg)
 		except Exception:
-			f = None                # semnele nu se pot lua: citirea intreaga
+			f = None                # signs cannot be taken: full read
 			semne = None
 		if (f is None or schimbat or self._cere_intreaga or semne != self._semne_vechi or not a.disponibila
 				or not 0.0 <= t0 - f[2] < self.refacere):
@@ -894,24 +920,24 @@ class CitireFir(object):
 			self._oprit.wait(self.perioada)
 
 	def ultima(self, acum=None, dupa=None):
-		"""Fotografia proaspata, sau None; cu `dupa` (ora monotona), numai una al carei CONTINUT a inceput sa fie citit
-		dupa acea ora (de pilda dupa ce pasii trecerii pe alta retea au schimbat rutele: una mai veche ar arata rutele de
-		dinainte, chiar confirmata dupa); atunci pasul urmator al firului citeste tot."""
+		"""Fresh photo, or None; with `dupa` (monotonic time), only one whose CONTENT started being read after that time
+		(e.g., after steps of switching to another network changed the routes: an older one would show the previous routes,
+		even if confirmed after); then the next step of the thread reads everything."""
 		f = self.fotografie
 		if f is None:
 			return None
-		if dupa is not None and f[2] <= dupa:   # la ceas egal: nu se stie, deci veche (f[2] <= f[0] mereu)
+		if dupa is not None and f[2] <= dupa:   # at equal clock: unknown, therefore old (f[2] <= f[0] always)
 			self._cere_intreaga = True
 			return None
 		acum = self.ceas() if acum is None else acum
 		return f[1] if 0.0 <= acum - f[0] < self.proaspat else None
 
 
-# ---------------------------------------------------------------- urmaritorul (pe firul enigma2)
+# ---------------------------------------------------------------- tracker (on the enigma2 thread)
 
 class Urmaritor(object):
-	"""Starea tinuta minte si hotararea cand se verifica. tic() se cheama numai pe firul enigma2; verificarea ruleaza
-	pe firul ei (sau pe loc, in probele de pe PC: porneste_fir=False)."""
+	"""State remembered and decision when to verify. tick() is called only on the enigma2 thread; verification runs on
+	its own thread (or on the spot, in PC tests: porneste_fir=False)."""
 
 	def __init__(self, citeste=None, verifica_fn=None, interval=None, ceas=None, porneste_fir=True, anunta=None,
 			vizibil=None, standby=None, fel_gol=None):
@@ -939,15 +965,15 @@ class Urmaritor(object):
 		self.pierdere = False
 		self.pierdere_anuntata = False
 		self.verificari = 0
-		self.citire = None          # CitireFir, pusa de porneste() (in imagine); None = citirea pe loc
+		self.citire = None          # CitireFir, set by boot() (in the image); None = reading on the spot
 
 	def citire_pasiva(self):
-		"""Ce citeste tic-ul din fisiere: (legatura, felul de rezerva cand legatura nu are fel, altfel None). Pe firul de
-		citire (CitireFir) sau pe loc."""
+		"""What the tick reads from files: (link, backup type when link has no type, otherwise None). On the reading thread
+		(CitireFir) or on the spot."""
 		s = self.citeste()
 		return s, (None if s.get("fel") else self.fel_gol())
 
-	# ---- starea
+	# ---- state
 
 	def stare(self):
 		with self._zavor:
@@ -977,7 +1003,7 @@ class Urmaritor(object):
 			prima = self.semn is None
 			self.semn = semn
 			if fara_router_pasiv(s):
-				# raspunsul se stie fara nicio cerere; o verificare in curs nu mai conteaza
+				# the answer is known without any request; an ongoing verification no longer matters
 				self.cod = FARA_ROUTER
 				self.sursa = "pasiv"
 				self.t_verificare = acum
@@ -987,7 +1013,7 @@ class Urmaritor(object):
 				if schimbat:
 					self.din_nou = True
 					if self.cod == FARA_ROUTER and self.sursa == "pasiv":
-						self.cod = None   # cablul bagat la loc: "se verifica" pana vine raspunsul
+						self.cod = None   # cable plugged back in: "verifying" until the answer arrives
 				datorat = prima or self.din_nou or self.t_verificare is None or \
 					not 0.0 <= acum - self.t_verificare < self.interval()
 				if datorat and not self.lucreaza:
@@ -1001,14 +1027,20 @@ class Urmaritor(object):
 			if self.porneste_fir:
 				fir = threading.Thread(target=self._verifica, args=porneste)
 				fir.daemon = True
-				fir.start()
+				try:
+					fir.start()
+				except (RuntimeError, MemoryError) as e:
+					# LOT2212A: no resources for a thread: the last answer stays, the next verification comes at its interval.
+					with self._zavor:
+						self.lucreaza = False
+					_jurnal("verificarea retelei: %r" % (e,))
 			else:
 				self._verifica(*porneste)
 		self._tranzitii()
 
 	def cere_verificare(self):
-		"""O verificare noua la urmatorul tic, inainte de interval: trecerea singura pe alta retea
-		(Components/HdsComutareRetea.py) vrea 2-3 raspunsuri la rand dupa o pierdere, nu cate unul pe minut."""
+		"""A new verification at the next tic, before the interval: automatic network switch
+		(Components/HdsComutareRetea.py) wants 2-3 consecutive answers after a loss, not one per minute."""
 		with self._zavor:
 			self.din_nou = True
 
@@ -1029,7 +1061,7 @@ class Urmaritor(object):
 				self.cod = cod
 				self.sursa = sursa
 
-	# ---- mesajul de pe ecran (numai pe firul enigma2)
+	# ---- on-screen message (only on the enigma2 thread)
 
 	def _tranzitii(self):
 		with self._zavor:
@@ -1078,8 +1110,8 @@ def urmaritor():
 
 
 def stare(acum=None):
-	"""Starea pentru pictograma si web: {"cod", "fel", "treapta", "interfata", "ip", "poarta", "sursa"}. Pe firul enigma2:
-	cand ceasul modulului nu a batut de mai mult de doua tacte (sau n-a pornit), tic() se face acum."""
+	"""State for icon and web: {"code", "type", "step", "interface", "ip", "gateway", "source"}. On enigma2 thread: when the
+	module clock hasn't ticked for more than two beats (or hasn't started), tic() is performed now."""
 	u = urmaritor()
 	acum = u.ceas() if acum is None else acum
 	if u.t_tic is None or not 0.0 <= acum - u.t_tic < 2.0 * TIC_MS / 1000.0:
@@ -1088,7 +1120,7 @@ def stare(acum=None):
 
 
 def internet(acum=None):
-	"""True / False / None (nu s-a aflat inca). Pentru pagina receptorului din a doua bara si afisajul din fata."""
+	"""True / False / None (not yet known). For the receiver page in the second bar and the front display."""
 	cod = stare(acum).get("cod")
 	if cod == OK:
 		return True
@@ -1098,16 +1130,16 @@ def internet(acum=None):
 
 
 def diagnostic(asistenta=False):
-	"""Memory-only text shared by information, assistance and web. asistenta=True (ecranul si pagina web a asistentei,
-	PZR0512A): fara paza rutei video, cu care omul nu are ce face (TODO 05.12 08:36, AS462/AS439); echipa o vede in op info
-	(HdsPazaRetea.pentru_echipa), iar Informatii si pagina retelei o arata ca pana acum."""
+	"""Memory-only text shared by information, assistance and web. assistance=True (screen and assistance web page, PZR0512A):
+	without video route guard, which the user has no use for (TODO 05.12 08:36, AS462/AS439); the team sees it in op info
+	(HdsPazaRetea.pentru_echipa), and Information and the network page show it as before."""
 	from Components import HdsDiagnosticHttps, HdsPazaRetea
 	texte = (HdsDiagnosticHttps.mesaj(),) if asistenta else (HdsDiagnosticHttps.mesaj(), HdsPazaRetea.mesaj())
 	return "\n".join(t for t in texte if t)
 
 
 def porneste(session=None):
-	"""Din mytest.py, dupa pornirea sesiunii: ceasul de TIC_MS pe firul enigma2 si fereastra mesajului."""
+	"""From mytest.py, after session start: TIC_MS clock on enigma2 thread and message window."""
 	u = urmaritor()
 	if session is not None:
 		def anunta(cod, fel):

@@ -2,69 +2,74 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsAnuntStocare.py: anuntul de pe ecran cand omul pune sau scoate un stick, un hard disk sau un card (din 0.8.0).
+# HdsAnuntStocare.py: the on-screen announcement when the user inserts or removes a stick, hard disk, or card (from 0.8.0).
 #
-# De ce: un stick nou pus in receptor era intampinat ori cu nimic (cand in fata era un meniu), ori cu o eroare rosie
-# („Pe acest mediu nu s-au gasit fisiere care pot fi afisate”), fara numele si marimea lui si fara sa spuna ce se poate
-# face cu el. La scoatere nu aparea nimic. Un stick FAT32 primea inregistrari si pauza emisiunii fara nicio vorba despre
-# limita de 4 GB a unui fisier: pauza emisiunii se oprea in tacere dupa ~40 de minute, iar inregistrarea cu „Disc plin?”.
+# Why: a new stick inserted into the receiver was met either with nothing (when a menu was in front), or with
+# a red error ("No displayable files found on this medium"), without its name and size and without saying what
+# can be done with it. On removal, nothing appeared. A FAT32 stick received recordings and timeshift without a
+# word about the 4 GB file limit: timeshift stopped silently after ~40 minutes, and recording with "Disk full?".
 #
 # Ce face:
-# - la punere (evenimentele nucleului, din Plugins/SystemPlugins/Hotplug): dupa ce receptorul a montat discul, UN anunt pe
-#   disc (nu unul pe partitie), PESTE orice ecran (Screens/HdsAnuntStocare.py, fereastra nemodala): numele si marimea, iar
-#   un rand in plus numai cand e ceva de stiut: FAT32 (limita de 4 GB), disc care nu poate fi citit, disc numai pentru
-#   citire. Tasta INFO sau EPG, cat e anuntul pe ecran, deschide pagina discului (Screens/HarddiskSetup: modelul, marimea, starea
-#   si formatarea);
-# - la scoatere: un anunt cu numele discului scos; daca pe el se salvau inregistrarile, o spune;
-# - in standby, la pornire si cu optiunea oprita (config.usage.hds_anunt_stocare, Da din fabrica) nu apare nimic pe ecran;
-#   ultimele anunturi raman pentru pagina web (/storage, cardul „Ultimele discuri puse și scoase”);
-# - cat merge formatarea sau verificarea din meniul nostru (Components/HdsDiscuri) nu se anunta nimic: partitiile dispar si
-#   apar din nou fara ca omul sa fi atins discul;
-# - FAT32 la pauza emisiunii (Screens/InfoBarGenerics.startTimeshift -> pauzaPornita): inregistratorul pauzei nu trimite
-#   niciun eveniment la eroarea de scriere (lib/service/servicedvb.cpp), deci un ceas rar citeste marimea fisierului de pauza
-#   NUMAI cand locul e FAT; la 4 GB spune ce s-a intamplat. La inregistrare (RecordTimer.gotRecordEvent ->
-#   mesajEroareScriere) textul spune cauza adevarata: limita FAT32, nu „Disc plin?”.
+# - on insertion (kernel events, from Plugins/SystemPlugins/Hotplug): after the receiver mounted the disk, ONE announcement
+#   per disk (not one per partition), OVER any screen (Screens/HdsAnuntStocare.py, non-modal window): name and size,
+#   and an extra row only when there is something to know: FAT32 (4 GB limit), unreadable disk, read-only disk.
+#   INFO or EPG key, while the announcement is on screen, opens the disk page (Screens/HarddiskSetup: model, size, status and
+#   formatting);
+# - on removal: an announcement with the name of the removed disk; if recordings were saved on it, it says so;
+# - in standby, at startup and with the option off (config.usage.hds_anunt_stocare, Yes by default) nothing appears on screen;
+#   last announcements remain for the web page (/storage, "Last disks inserted and removed" card);
+# - while formatting or checking from our menu (Components/HdsDiscuri) runs, nothing is announced: partitions disappear and appear
+#   again without the user having touched the disk;
+# - FAT32 at timeshift (Screens/InfoBarGenerics.startTimeshift -> pauzaPornita): a rare clock reads the timeshift file
+#   size ONLY when the location is FAT; at 4 GB it says what happened. On recording (RecordTimer.gotRecordEvent ->
+#   mesajEroareScriere) the text says the true cause: FAT32 limit, not "Disk full?".
+# - the service says that it does not write the timeshift any more (evHdsTimeshiftEnded, lib/service/servicedvb.cpp: storage
+#   almost full, 4 GB on FAT, disk gone) -> pauzaOprita: why, once, on screen and on the web page.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC folosesc direct functiile curate (discDin,
-# citesteDisc, textPunere, textScoatere, mesajEroareScriere), cu /sys si /proc/mounts date de ele.
+# The file imports nothing from enigma2 at load: PC tests directly use the clean functions (discDin, citesteDisc,
+# textPunere, textScoatere, mesajEroareScriere), with /sys and /proc/mounts provided by them.
 
 import os
+import re
 import time
 
-# cat se asteapta dupa ultimul eveniment al unui disc pana la anunt: sistemul monteaza, apoi enigma2 da numele stabil
-# (Hotplug.MOUNT_WAIT_MS = 2000) si citeste discul pe firul lui
+# how long to wait after the last event of a disk until announcement: system mounts, then enigma2 gives the stable name
+# (Hotplug.MOUNT_WAIT_MS = 2000) and reads the disk on its thread
 ASTEPTARE_PUNERE_MS = 5000
-# daca partitiile exista, dar niciuna nu e inca montata: inca atatea incercari, la atata timp
+# if partitions exist, but none is mounted yet: still that many attempts, at that much time
 REINCERCARI = 3
 REINCERCARE_MS = 3000
-# cat timp managerul de discuri inca lucreaza la montare (reincearca la 5, 15 si 30 s): cel mult atatea asteptari in plus
+# how long the disk manager still works on mounting (retries at 5, 15 and 30 s): at most that many extra waits
 REINCERCARI_MONTARE = 10
-# evenimentele din primele secunde ale sesiunii sunt ale discurilor care se trezesc tarziu la pornire: fara anunt
+# events from the first seconds of the session are from disks that wake up late at startup: no announcement
 LINISTE_LA_PORNIRE_S = 30
-# marginea sub limita de la care fisierul se socoteste ajuns la ea
+# margin below the limit from which the file is considered to have reached it
 MARGINE_LIMITA = 4 * 1024 * 1024
 ASTEPTARE_SCOATERE_MS = 1200
 DURATA_ANUNT_MS = 12000
 DURATA_LIMITA_MS = 30000
 MAX_ULTIMELE = 8
-# un fisier pe FAT nu trece de 4 GiB - 1
+# a file on FAT does not exceed 4 GiB - 1
 LIMITA_FAT = 4 * 1024 ** 3 - 1
 FS_FAT = ("vfat", "msdos")
 NUME_FS = {"vfat": "FAT32", "msdos": "FAT", "ntfs": "NTFS", "ntfs3": "NTFS", "fuseblk": "NTFS", "exfat": "exFAT"}
-# ceasul pauzei emisiunii pe FAT
+# timeshift clock on FAT
 PAZA_PAUZA_MS = 20000
 IGNORATE = ("loop", "ram", "mtdblock", "romblock", "zram", "dm-", "nbd", "sr")
 
 PUS, FAT, NECITIT, NUMAI_CITIRE, SCOS = "pus", "fat", "necitit", "numai_citire", "scos"
 
 _stare = {"sesiune": None, "pornit_la": 0.0}
-_ceasuri = {}       # discul -> eTimer
-_incercari = {}     # discul -> cate reincercari s-au facut
-_cunoscute = {}     # discul -> ultima citire (citesteDisc), pentru numele de la scoatere
-_ultimele = []      # cele mai noi intai: {"cand", "fel", "disc", "text"}
-_avertizate = set() # punctele FAT despre care s-a spus deja la pornirea pauzei / inregistrarii
+_ceasuri = {}       # disk -> eTimer
+_incercari = {}     # disk -> how many retries were made
+_cunoscute = {}     # disk -> last read (citesteDisc), for the name at removal
+_ultimele = []      # newest first: {"when", "type", "disk", "text"}
+_numaiCitire = set()
+_asteaptaCitire = set()
+_ceasCitire = None
+_avertizate = set() # FAT points already mentioned at timeshift/recording start
 _paza = {"ceas": None, "bara": None, "loc": None}
-_liniste = {}       # discul -> ora ultimului eveniment venit in timpul formatarii / verificarii noastre
+_liniste = {}       # disk -> time of the last event received during our formatting/checking
 LINISTE_DUPA_LUCRARE_S = 20
 
 
@@ -84,11 +89,11 @@ def _jurnal(text):
 	print("[HdsAnuntStocare] %s" % text)
 
 
-# ---------------------------------------------------------------- functii curate (probele de pe PC)
+# ---------------------------------------------------------------- clean functions (PC tests)
 
 def discDin(device):
-	"""Discul intreg al unui nume de dispozitiv: sda1 -> sda, mmcblk1p2 -> mmcblk1, nvme0n1p1 -> nvme0n1, sda -> sda.
-	"" pentru ce nu e disc (loop, ram, mtdblock, sr)."""
+	"""Full disk of a device name: sda1 -> sda, mmcblk1p2 -> mmcblk1, nvme0n1p1 -> nvme0n1, sda -> sda.
+	"" for non-disk (loop, ram, mtdblock, sr)."""
 	device = (device or "").replace("/dev/", "")
 	if not device or device.startswith(IGNORATE):
 		return ""
@@ -109,7 +114,7 @@ def _citeste(cale):
 
 
 def marime(octeti):
-	"""Marimea cum scrie pe cutia discului (zecimal): 124 GB, 2 TB, 512 MB."""
+	"""Size as written on the disk box (decimal): 124 GB, 2 TB, 512 MB."""
 	try:
 		octeti = int(octeti)
 	except (TypeError, ValueError):
@@ -125,7 +130,7 @@ def marime(octeti):
 
 
 def _montariDisc(disc, cale_mounts="/proc/mounts"):
-	"""[(partitia, punctul, felul, numai_citire)] pentru montarile discului, in ordinea din /proc/mounts."""
+	"""[(partition, mountpoint, type, numai_citire)] for disk mounts, in the order from /proc/mounts."""
 	rez = []
 	try:
 		with open(cale_mounts, "r", encoding="utf-8", errors="surrogateescape") as f:
@@ -143,7 +148,7 @@ def _montariDisc(disc, cale_mounts="/proc/mounts"):
 
 
 def citesteDisc(disc, sys_block="/sys/block", cale_mounts="/proc/mounts"):
-	"""Ce se stie despre disc fara sa fie atins (numai /sys si /proc/mounts): None cand nu mai exista."""
+	"""Disk info without touching it (only /sys and /proc/mounts): None when it no longer exists."""
 	baza = os.path.join(sys_block, disc)
 	if not disc or not os.path.isdir(baza):
 		return None
@@ -177,25 +182,25 @@ def citesteDisc(disc, sys_block="/sys/block", cale_mounts="/proc/mounts"):
 
 
 def numeAfisat(d):
-	"""„Kingston DataTraveler 3.0, 124 GB”; fara model: „disc sda, 124 GB”."""
+	"""“Kingston DataTraveler 3.0, 124 GB”; without model: “disk sda, 124 GB”."""
 	nume = d.get("nume") or _t("disc %s") % d.get("disc", "")
 	return "%s, %s" % (nume, d["marime"]) if d.get("marime") else nume
 
 
 def felPunere(d):
-	"""Cazul anuntului la punere, din citirea discului."""
+	"""Announcement case upon insertion, from disk reading."""
 	if not d.get("montari"):
 		return NECITIT
-	# FAT numai cand tot ce e montat de pe disc e FAT (un disc ext4 cu o partitie mica FAT de pornire nu e „FAT32”)
-	if all(f in FS_FAT for f in d.get("feluri", ())) and d.get("octeti", 0) > LIMITA_FAT:
-		return FAT
 	if d.get("numai_citire"):
 		return NUMAI_CITIRE
+	# FAT only when everything mounted from the disk is FAT (an ext4 disk with a small FAT boot partition is not “FAT32”)
+	if all(f in FS_FAT for f in d.get("feluri", ())) and d.get("octeti", 0) > LIMITA_FAT:
+		return FAT
 	return PUS
 
 
 def textPunere(d):
-	"""(felul, textul anuntului). O propozitie cu numele; un rand in plus numai cand e ceva de stiut."""
+	"""(type, announcement text). A sentence with the name; an extra line only when there is something to know."""
 	fel = felPunere(d)
 	text = _t("Stocare nouă: %s.") % numeAfisat(d)
 	if fel == FAT:
@@ -208,7 +213,7 @@ def textPunere(d):
 
 
 def textScoatere(d, loc_inregistrari=""):
-	"""Textul anuntului la scoatere; `loc_inregistrari`: calea inregistrarilor (un rand in plus cand era pe discul scos)."""
+	"""Announcement text upon removal; `loc_inregistrari`: recording path (an extra line when it was on the removed disk)."""
 	text = _t("Stocare scoasă: %s.") % numeAfisat(d)
 	if d.get("are_inregistrari") or (loc_inregistrari and _subPunct(loc_inregistrari, d.get("puncte") or ())):
 		text += "\n" + _t("Înregistrările și pauza emisiunii nu mai au unde se salva până o pui la loc.")
@@ -216,14 +221,16 @@ def textScoatere(d, loc_inregistrari=""):
 
 
 def textStareDisc(d):
-	"""Pentru pagina discului (Screens/HarddiskSetup): ce sistem de fisiere are acum si unde e montat; "" fara disc."""
+	"""For the disk page (Screens/HarddiskSetup): current filesystem and mount point; "" if no disk."""
 	if not d:
 		return ""
 	if not d.get("montari"):
 		return _t("Acum: receptorul nu îl poate citi (fără un sistem de fișiere cunoscut). Formatarea îl face bun de folosit.")
 	_dev, punct, fel, _ro = d["montari"][-1]
 	text = _t("Acum: %s, montat în %s.") % (NUME_FS.get(fel, fel), punct)
-	if felPunere(d) == FAT:
+	if d.get("numai_citire"):
+		text += " " + _t("Se poate numai citi, nu și scrie.")
+	elif felPunere(d) == FAT:
 		text += " " + _t("Pe FAT32 o înregistrare se oprește la 4 GB; pentru înregistrări lungi formatează-l ext4.")
 	return text
 
@@ -236,7 +243,7 @@ def _subPunct(cale, puncte):
 
 
 def felSistem(cale, cale_mounts="/proc/mounts", realpath=None):
-	"""Felul sistemului de fisiere care tine `cale` ("" cand nu se afla)."""
+	"""File system type holding `cale` ("" when not found)."""
 	try:
 		from Components import HdsStocare
 		rand = HdsStocare.montarePentru(cale, HdsStocare._montari(cale_mounts), realpath)
@@ -250,11 +257,11 @@ def atinsLimitaFat(fel, octeti_fisier):
 
 
 def discDisparut(cale_fisier, cale_mounts="/proc/mounts", cale_partitii="/proc/partitions", realpath=None):
-	"""RPA0612A (AS560, JAKITAKI, H9S SE, 05.12.2026 20:47:25Z): stickul a disparut in timpul inregistrarii (in aceeasi
-	secunda cu caderea legaturii eth0: curent sau cablu), iar fereastra spunea "Disc plin?". True cand discul pe care se
-	scria nu mai e: dosarul inregistrarii nu mai exista, sau montarea care il tine e a unui dispozitiv /dev/sdXN (sau al
-	cardului) care nu mai e in /proc/partitions (nucleul il scoate pe loc, montarea ramane pana o desface Hotplug), sau
-	inregistrarea a ajuns pe / (montarea a fost desfacuta)."""
+	"""RPA0612A (AS560, JAKITAKI, H9S SE, 05.12.2026 20:47:25Z): stick disappeared during recording (same
+	second as eth0 link drop: power or cable), and the window said "Disk full?". True when the disk being written
+	to is gone: recording folder no longer exists, or the mount holding it belongs to a /dev/sdXN device (or
+	card) no longer in /proc/partitions (kernel removes it instantly, mount remains until Hotplug unmounts),
+	or recording reached / (mount was unmounted)."""
 	dosar = os.path.dirname(cale_fisier) or "/"
 	try:
 		from Components import HdsStocare
@@ -273,17 +280,17 @@ def discDisparut(cale_fisier, cale_mounts="/proc/mounts", cale_partitii="/proc/p
 		except (OSError, IOError, IndexError):
 			return False
 		return nume not in partitii
-	# un dosar de pe stick sau disc care a ajuns pe /: montarea a fost desfacuta
+	# a folder from the stick or disk that ended up on /: mount was unmounted
 	return exterior and punct == "/"
 
 
 def mesajEroareScriere(cale_fisier, fel=None, octeti=None, liber=None, disparut=None):
-	"""Textul erorii de scriere a unei inregistrari, cu cauza adevarata cand se poate afla: discul a disparut (scos sau fara
-	curent, RPA0612A), limita de 4 GB a FAT32 (fisierul a ajuns la ea), discul plin (sub 64 MB liberi) sau, altfel, textul
-	vechi. `fel`, `octeti`, `liber`, `disparut`: date de probe."""
+	"""Recording write error text, with true cause when available: disk disappeared (removed or no power,
+	RPA0612A), 4 GB limit of FAT32 (file reached it), disk full (under 64 MB free) or, otherwise, the old text.
+	`fel`, `octeti`, `liber`, `disparut`: test data."""
 	dosar = os.path.dirname(cale_fisier) or "/"
 	if disparut is None:
-		# cu datele unei probe (fel, octeti, liber) discul e cel dat de proba, deci nu se mai cauta pe PC
+		# with test data (type, bytes, free) the disk is the one given by the test, so it is no longer searched on PC
 		disparut = fel is None and octeti is None and liber is None and discDisparut(cale_fisier)
 	if disparut:
 		return _t("Înregistrarea s-a oprit: stickul sau discul pe care se înregistra nu mai este în receptor (a fost scos sau "
@@ -314,13 +321,17 @@ def textLimitaPauza():
 		"Din Detalii îl poți formata ext4.")
 
 
+def textPauzaPlin():
+	return _t("Pauza emisiunii s-a oprit: stickul sau discul este aproape plin. Șterge înregistrări vechi sau alege alt disc.")
+
+
 def textAvertizareFat():
 	return _t("Discul este FAT32: pauza emisiunii și o înregistrare țin cel mult 4 GB (cam 40 de minute pe un canal HD).")
 
 
 def fisierPauza(loc, listdir=None, stat=None):
-	"""Marimea fisierului de pauza in care se scrie acum: cel mai nou „timeshift.XXXXXX” din `loc` (fara fisierele ajutatoare;
-	un fisier vechi de 4 GB ramas de la o cadere nu conteaza); 0 cand nu e niciunul."""
+	"""Size of the current timeshift file: newest “timeshift.XXXXXX” in `loc` (excluding helper files;
+	an old 4 GB file left from a crash does not count); 0 when none."""
 	nou = None
 	try:
 		nume = (listdir or os.listdir)(loc)
@@ -338,7 +349,7 @@ def fisierPauza(loc, listdir=None, stat=None):
 	return nou.st_size if nou is not None else 0
 
 
-# ---------------------------------------------------------------- legatura cu enigma2
+# ---------------------------------------------------------------- link with enigma2
 
 def pornit():
 	try:
@@ -357,7 +368,7 @@ def _inStandby():
 
 
 def _lucrareDisc(disc=None):
-	"""Formatarea sau verificarea din meniul nostru merge acum pe discul acesta? (alt disc pus sau scos intre timp se anunta)"""
+	"""Does the formatting or checking from our menu work on this disk now? (another disk inserted or removed in the meantime is announced)"""
 	try:
 		from Components import HdsDiscuri
 		if not HdsDiscuri.inLucru():
@@ -369,7 +380,7 @@ def _lucrareDisc(disc=None):
 
 
 def _inMontare(disc):
-	"""Managerul de discuri mai are ceva de montat de pe discul acesta (partitie in asteptare sau montare programata)?"""
+	"""Does the disk manager have anything left to mount from this disk (pending partition or scheduled mount)?"""
 	try:
 		from Components.Harddisk import harddiskmanager as hm
 		chei = list(getattr(hm, "pending", {})) + list(getattr(hm, "mount_timers", {}))
@@ -379,8 +390,8 @@ def _inMontare(disc):
 
 
 def _areInregistrari(d):
-	"""Locul inregistrarilor e pe discul acesta? Se afla cat discul e pus (drumul adevarat: /media/hdd poate fi o legatura spre
-	/media/sda1) si se tine minte pentru anuntul de la scoatere."""
+	"""Is the recording location on this disk? Determined while the disk is inserted (actual path: /media/hdd can be a link to
+	/media/sda1) and remembered for the removal announcement."""
 	try:
 		loc = _locInregistrari()
 		if _subPunct(loc, d.get("puncte") or ()):
@@ -405,7 +416,7 @@ def _noteaza(fel, disc, text):
 
 
 def _arata(text, disc, detalii, durata_ms=DURATA_ANUNT_MS):
-	"""Pe ecran, peste orice ecran; nimic in standby, fara sesiune sau cu optiunea oprita."""
+	"""On screen, over any screen; nothing in standby, without session or with option disabled."""
 	s = _stare["sesiune"]
 	if s is None or _inStandby() or not pornit():
 		return False
@@ -430,17 +441,17 @@ def _programeaza(disc, ms, functie):
 
 
 def eveniment(actiune, device):
-	"""Din Hotplug.handleEvent, pentru fiecare eveniment de disc sau de partitie al nucleului: "add" / "remove"."""
+	"""From Hotplug.handleEvent, for every kernel disk or partition event: "add" / "remove"."""
 	disc = discDin(device)
 	if not disc:
 		return
 	acum = time.monotonic()
 	if _lucrareDisc(disc):
-		# formatarea / verificarea noastra scoate si pune partitiile; discul ramane cunoscut cu ce avea
+		# our formatting / checking removes and adds partitions; disk remains known with its previous state
 		_liniste[disc] = acum
 		return
 	if acum - _liniste.get(disc, -LINISTE_DUPA_LUCRARE_S) < LINISTE_DUPA_LUCRARE_S:
-		# ultimele evenimente ale aceleiasi lucrari (recitirea tabelei de partitii): starea noua se tine minte, fara anunt
+		# last events of the same task (partition table re-read): new state is remembered, no announcement
 		d = citesteDisc(disc)
 		if d is not None:
 			d["anuntat"] = True
@@ -450,7 +461,7 @@ def eveniment(actiune, device):
 		_incercari[disc] = 0
 		_programeaza(disc, ASTEPTARE_PUNERE_MS, _laPunere)
 	elif actiune == "remove":
-		# numai disparitia discului intreg se anunta (o partitie scoasa de o formatare facuta in alta parte nu)
+		# only the disappearance of the entire disk is announced (a partition removed by external formatting is not)
 		_programeaza(disc, ASTEPTARE_SCOATERE_MS, _laScoatere)
 
 
@@ -467,55 +478,116 @@ def _laPunere(disc):
 			return
 		vechi = _cunoscute.get(disc)
 		if not d["octeti"]:
-			# cititor de carduri fara card: nu e o stocare; daca avea un card montat, cardul a fost scos (evenimentul „change”)
+			# card reader without card: not a storage; if it had a mounted card, the card was removed ("change" event)
 			if vechi is not None and vechi.get("montari"):
 				_cunoscute.pop(disc, None)
 				_anuntaScoatere(disc, vechi)
 			return
 		n = _incercari.get(disc, 0)
 		if not d["montari"] and (n < REINCERCARI or (_inMontare(disc) and n < REINCERCARI_MONTARE)):
-			# montarea inca nu e facuta: mai asteapta (discuri mari, verificarea de la montare, reincercarile managerului)
+			# mount not yet done: wait (large disks, mount check, manager retries)
 			_incercari[disc] = n + 1
 			_programeaza(disc, REINCERCARE_MS, _laPunere)
 			return
 		d["are_inregistrari"] = _areInregistrari(d)
 		_cunoscute[disc] = d
+		if d["montari"]:
+			_curataPauze()
 		if time.time() - _stare["pornit_la"] < LINISTE_LA_PORNIRE_S:
-			# discul s-a trezit tarziu la pornirea receptorului: era deja pus, nu se anunta
+			# disk woke up late at receiver boot: it was already inserted, no announcement
 			d["anuntat"] = True
 			return
 		if vechi is not None and vechi.get("anuntat") and vechi.get("montari") == d["montari"]:
-			# acelasi disc, aceeasi stare (un eveniment „change” fara schimbare): nu se repeta anuntul
+			# same disk, same state (a "change" event without change): announcement not repeated
 			d["anuntat"] = True
 			return
 		d["anuntat"] = True
 		fel, text = textPunere(d)
+		if fel == NUMAI_CITIRE:
+			# The monitor also covers boot, bind mounts and remounts without a hotplug event.
+			_verificaCitire()
+			return
 		_noteaza(fel, disc, text)
 		_arata(text, disc, True)
 	except Exception as e:
 		_jurnal("punerea %s: %r" % (disc, e))
 
 
+def _curataPauze():
+	"""the timeshift buffers an interrupted interface left on this disk go away (on a thread)"""
+	try:
+		from Components import HdsTimeshiftRamas
+		HdsTimeshiftRamas.curata()
+	except Exception as e:
+		_jurnal("pauzele ramase: %r" % (e,))
+
+
 def _laScoatere(disc):
 	_ceasuri.pop(disc, None)
 	try:
 		if citesteDisc(disc) is not None:
-			return  # discul e inca acolo: a disparut numai o partitie
+			return  # disk is still there: only one partition disappeared
 		_anuntaScoatere(disc, _cunoscute.pop(disc, None) or {"disc": disc, "nume": "", "marime": "", "puncte": []})
 	except Exception as e:
 		_jurnal("scoaterea %s: %r" % (disc, e))
 
 
 def _anuntaScoatere(disc, d):
+	_numaiCitire.difference_update([dev for dev in _numaiCitire if discDin(dev) == disc])
+	_asteaptaCitire.intersection_update(_numaiCitire)
 	text = textScoatere(d, _locInregistrari())
 	_noteaza(SCOS, disc, text)
 	_arata(text, disc, False)
 
 
+def _verificaCitire():
+	"""Read mount flags without touching sleeping disks. Group simultaneous errors on screen."""
+	try:
+		ro = set()
+		rw = set()
+		with open("/proc/mounts", encoding="utf-8", errors="replace") as f:
+			for line in f:
+				fields = line.split()
+				if len(fields) < 4 or not fields[1].startswith(("/media/", "/run/media/", "/mnt/")):
+					continue
+				if not re.fullmatch(r"/dev/(?:sd[a-z]+\d*|mmcblk\d+(?:p\d+)?|nvme\d+n\d+(?:p\d+)?)", fields[0]):
+					continue
+				if fields[2] in ("iso9660", "squashfs", "erofs"):
+					continue
+				dev = fields[0][5:]
+				(ro if "ro" in fields[3].split(",") else rw).add(dev)
+		# A read-only bind alone does not mean the underlying volume failed.
+		ro -= rw
+		_numaiCitire.intersection_update(ro)
+		new = sorted(dev for dev in ro - _numaiCitire if not _lucrareDisc(discDin(dev)))
+		for dev in new:
+			_noteaza(NUMAI_CITIRE, discDin(dev), _textCitire(dev))
+		_numaiCitire.update(new)
+		# The web history stays live in standby. Only show unresolved errors on wake.
+		_asteaptaCitire.intersection_update(ro)
+		_asteaptaCitire.update(new)
+		if _asteaptaCitire and not _inStandby():
+			devices = sorted(_asteaptaCitire)
+			_arata(_textCitire(", ".join(devices)), discDin(devices[0]), len(devices) == 1, DURATA_LIMITA_MS)
+			_asteaptaCitire.clear()
+	except Exception as e:
+		_jurnal("read-only monitor: %r" % (e,))
+
+
+def _textCitire(dev):
+	return _t("Numai citire (%s). Receptorul nu mai poate salva fișiere aici.") % dev
+
+
 def porneste(session):
-	"""La pornirea sesiunii: discurile deja puse se tin minte (numele lor, pentru scoatere), fara niciun anunt."""
+	"""At session start: already inserted disks are remembered (their names, for removal), without any announcement."""
 	_stare["sesiune"] = session
 	_stare["pornit_la"] = time.time()
+	global _ceasCitire
+	if _ceasCitire is None:
+		from enigma import eTimer
+		_ceasCitire = eTimer()
+		_ceasCitire.callback.append(_verificaCitire)
+		_ceasCitire.start(15000, False)
 	try:
 		for disc in os.listdir("/sys/block"):
 			if discDin(disc) != disc:
@@ -530,9 +602,9 @@ def porneste(session):
 
 
 def deschideDetalii(session, disc):
-	"""Tasta INFO sau EPG pe anunt: pagina discului (modelul, marimea, starea, formatarea); fara disc cunoscut, „Locul înregistrărilor”."""
+	"""INFO or EPG key on announcement: disk page (model, size, state, formatting); if no known disk, “Recording location”."""
 	try:
-		# hard diskurile si stick-urile, ca in Meniu > Formatarea discului (Components/HdsDiscuri.discuriOferite; numai /sys)
+		# hard disks and sticks, as in Menu > Disk formatting (Components/HdsDiscuri.discuriOferite; only /sys)
 		from Components import HdsDiscuri
 		from Screens.HarddiskSetup import HarddiskSetup
 		hd = HdsDiscuri.discul(disc)
@@ -548,12 +620,12 @@ def deschideDetalii(session, disc):
 
 
 def stareWeb():
-	"""Pentru /api/storage (cardul „Ultimele discuri puse și scoase” din /storage)."""
+	"""For /api/storage (the “Last disks inserted and removed” card in /storage)."""
 	return {"pornit": pornit(), "ultimele": [dict(x) for x in _ultimele]}
 
 
 def setPornit(da):
-	"""Din pagina web: optiunea „Anunț pe ecran când pui sau scoți o stocare” (aceeasi ca in meniu)."""
+	"""From web page: “On-screen announcement when inserting or removing storage” option (same as in menu)."""
 	from Components.config import config, configfile
 	config.usage.hds_anunt_stocare.value = bool(da)
 	config.usage.hds_anunt_stocare.save()
@@ -561,7 +633,7 @@ def setPornit(da):
 	return stareWeb()
 
 
-# ---------------------------------------------------------------- FAT32: pauza emisiunii si inregistrarea
+# ---------------------------------------------------------------- FAT32: broadcast pause and recording
 
 def _discPentruLoc(loc):
 	try:
@@ -573,8 +645,8 @@ def _discPentruLoc(loc):
 
 
 def avertizeazaFat(loc):
-	"""La pornirea pauzei emisiunii sau a unei inregistrari pe FAT: o data pe disc (pana la repornirea interfetei), anuntul
-	scurt cu limita de 4 GB. -> True cand locul e FAT."""
+	"""At start of timeshift or recording on FAT: once per disk (until interface restart), short announcement
+	with 4 GB limit. -> True when location is FAT."""
 	try:
 		if felSistem(loc) not in FS_FAT:
 			return False
@@ -589,7 +661,7 @@ def avertizeazaFat(loc):
 
 
 def pauzaPornita(bara, loc):
-	"""Din InfoBarTimeshift.startTimeshift, dupa ce pauza a pornit: numai pe FAT, anuntul si ceasul limitei de 4 GB."""
+	"""From InfoBarTimeshift.startTimeshift, after timeshift started: only on FAT, 4 GB limit announcement and clock."""
 	try:
 		_oprestePaza()
 		if not avertizeazaFat(loc):
@@ -627,8 +699,40 @@ def _pasPaza():
 		_oprestePaza()
 
 
+def pauzaOprita():
+	"""LOT2212C (AS1431): evHdsTimeshiftEnded, from InfoBarTimeshift. The buffer keeps what it has, so only its writing ended. A
+	disk that was removed or went read-only has its own announcement."""
+	from Components import HdsStocare, HdsTimeshiftRamas
+	cale = HdsTimeshiftRamas.alNostru()
+	if not cale or (_ultimele and _ultimele[0]["fel"] == "limita" and time.time() - _ultimele[0]["cand"] < 60):
+		return		# the clock of pauzaPornita was first
+	loc = os.path.dirname(cale)
+	liber = HdsStocare.liberOcteti(loc)
+	try:
+		octeti = os.path.getsize(cale)
+	except OSError:
+		octeti = 0
+	if atinsLimitaFat(felSistem(loc), octeti):
+		text = textLimitaPauza()
+	elif liber is not None and liber < HdsStocare.MINIM_LIBER_TIMESHIFT:
+		text = textPauzaPlin()
+	else:
+		_jurnal("pauza nu se mai scrie in %s (%d MB, liber %s)" % (cale, octeti >> 20, liber))
+		return
+	_oprestePaza()
+	disc = _discPentruLoc(loc)
+	_noteaza("limita", disc, text)
+	_arata(text, disc, bool(disc), DURATA_LIMITA_MS)
+
+
 def _reseteaza():
-	"""numai pentru probe"""
+	"""only for tests"""
+	global _ceasCitire
+	if _ceasCitire is not None:
+		_ceasCitire.stop()
+		_ceasCitire = None
+	_numaiCitire.clear()
+	_asteaptaCitire.clear()
 	_stare.update({"sesiune": None, "pornit_la": 0.0})
 	_ceasuri.clear()
 	_incercari.clear()

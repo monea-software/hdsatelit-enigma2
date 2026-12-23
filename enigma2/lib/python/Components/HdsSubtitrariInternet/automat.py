@@ -2,31 +2,31 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# automat.py: Pune singur subtitrarea când pornește un film (optiune Da/Nu, implicit Nu: purtarea veche ramane).
+# automat.py: Automatically puts the subtitle when a movie starts (Yes/No option, default No: old behavior remains).
 #
-# Cand optiunea e pornita si incepe un film din fisier sau un film IPTV (flux http cu semn de film, tv.semnFilmIptv; nu un
-# canal live, nu o inregistrare), dupa ~10 s de redare, daca filmul nu are deja o subtitrare in limba aleasa (de langa fisier
-# sau din film), cauta in fundal cu aceeasi lucrare ca tasta SUB (lucru.lucrare) si incarca singura PRIMUL rezultat cu
-# potrivire sigura in limba preferata (prima din limbi.implicite):
-#   - film din fisier: potrivirea dupa amprenta (OpenSubtitles) = rezultatul cu "potrivire";
-#   - film IPTV: ID-ul IMDb sigur din Wikidata (identificarea „sigur” cu ID), cautarea merge dupa ID.
-# Subtitrarile traduse automat si cele pentru surzi nu se pun singure. Fara potrivire sigura nu se pune nimic si nu se
-# deranjeaza omul; o singura incercare pe film; fara nicio cheie scrisa nu se face nimic. Un mesaj scurt anunta ce s-a pus.
+# When the option is on and a movie starts from a file or an IPTV movie (http stream with movie sign, tv.semnFilmIptv; not a live channel,
+# not a recording), after ~10 s of playback, if the movie does not already have a subtitle in the chosen language (from next to the file or from
+# the movie), it searches in the background with the same task as the SUB key (task.task) and automatically loads the FIRST result with
+# a sure match in the preferred language (the first in default.languages):
+#   - file movie: match by fingerprint (OpenSubtitles) = result with "match";
+#   - IPTV movie: sure IMDb ID from Wikidata (identification "sure" with ID), search works by ID. Automatically
+# translated subtitles and those for the deaf are not put automatically. Without a sure match, nothing is put and the user
+# is not disturbed; only one attempt per movie; without any key written, nothing is done. A short message announces what was put.
 #
-# Nucleul (Incercare) nu cere enigma si se probeaza pe PC; legatura cu enigma2 (ceasul de 10 s, popup) e la coada.
+# The core (Attempt) does not request enigma and is tested on the PC; the link with enigma2 (10 s clock, popup) is at the end.
 
 import json
 import os
 import time
 
 CALE = "/etc/enigma2/hdsatelit/subtitrari-automat.json"
-INTARZIERE_S = 10          # cat se lasa filmul sa porneasca inainte de cautare
-TIMP_MAX_S = 120           # dupa atat se renunta la o incercare neterminata
+INTARZIERE_S = 10          # how long to let movie start before search.
+TIMP_MAX_S = 120           # after this much an unfinished attempt is abandoned.
 MAX_VAZUTE = 50
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect."""
 	return text
 
 
@@ -44,7 +44,7 @@ MESAJ_PUS = N_("Am pus subtitrarea în %s de la %s.")
 
 
 def pornit(cale=CALE):
-	"""True daca optiunea e pornita (implicit Nu: fisier lipsit, strica sau fara cheia)."""
+	"""True if option is on (default No: missing file, corrupt or without key)."""
 	try:
 		with open(cale, "r", encoding="utf-8") as f:
 			return json.loads(f.read(4096)).get("automat") is True
@@ -53,7 +53,7 @@ def pornit(cale=CALE):
 
 
 def seteaza(valoare, cale=CALE):
-	"""Scrie optiunea (atomic). -> True/False."""
+	"""Writes the option (atomic). -> True/False."""
 	nou = cale + ".nou"
 	try:
 		d = os.path.dirname(cale)
@@ -69,7 +69,7 @@ def seteaza(valoare, cale=CALE):
 
 
 def limbaAleasa(limbi=None):
-	"""Limba preferata (prima din limbi.implicite) ca cod canonic; None daca nu se poate afla."""
+	"""Preferred language (first from languages.defaults) as canonical code; None if cannot be found."""
 	if limbi is None:
 		from . import limbi as LB
 		limbi = LB.implicite()
@@ -77,7 +77,7 @@ def limbaAleasa(limbi=None):
 
 
 def areSubtitrare(lista, limba):
-	"""True daca lista subtitrarilor serviciului (HdsPisteLimbi.subtitrari: fiecare cu "limbi") are una in limba aleasa."""
+	"""True if service subtitle list (HdsPisteLimbi.subtitles: each with "languages") has one in the chosen language."""
 	for s in lista or []:
 		if limba in (s.get("limbi") or []):
 			return True
@@ -85,10 +85,10 @@ def areSubtitrare(lista, limba):
 
 
 def alegeRezultat(rezultate, limba, id_sigur, serial=None):
-	"""Indexul primului rezultat bun sau None. Limba aleasa, nici tradusa automat, nici pentru surzi; pe un film din fisier
-	numai cu potrivire dupa amprenta, pe un film IPTV (id_sigur) cele cautate dupa ID-ul sigur. La un episod de serial
-	(serial = (ID-ul serialului, sezon, episod)): numai rezultatul care are, din campurile sursei, acelasi ID de serial,
-	acelasi sezon si acelasi episod (numele fisierului de subtitrare nu conteaza)."""
+	"""Index of the first good result or None. Chosen language, neither automatically translated, nor for deaf; on a
+	movie from file only with fingerprint match, on an IPTV movie (id_sigur) those searched by secure ID. For a
+	series episode (series = (series ID, season, episode)): only the result that has, from source fields, the same
+	series ID, same season and same episode (subtitle filename does not matter)."""
 	for r in rezultate or []:
 		if r.get("limba") != limba or r.get("automata") or r.get("surzi"):
 			continue
@@ -102,11 +102,11 @@ def alegeRezultat(rezultate, limba, id_sigur, serial=None):
 
 
 class Incercare(object):
-	"""O incercare pe un film; pas() se cheama la ~1 s pana intoarce True (terminat). Nimic nu arunca mai departe.
+	"""An attempt on a movie; step() is called at ~1s until it returns True (finished). Nothing throws further.
 
-	sit: {"fel": "fisier" | "iptv", "cale": calea filmului (fisier) sau locul de salvare (iptv), "film": FilmTv (iptv)}.
-	dep: lucrare (lucru.Lucrare), tv (modulul tv, iptv), aplica(lucrare) -> True cand subtitrarea a pornit,
-	anunta(text), ceas() -> secunde."""
+	sit: {"type": "file" | "iptv", "path": movie path (file) or save location (iptv), "movie": FilmTv (iptv)}.
+	dep: work (work.Work), tv (tv module, iptv), apply(work) -> True when subtitle started,
+	announce(text), clock() -> seconds."""
 
 	def __init__(self, sit, limba, lucrare, tv=None, aplica=None, anunta=None, ceas=time.time):
 		self.sit, self.limba, self.lucrare, self.tv = sit, limba, lucrare, tv
@@ -114,8 +114,8 @@ class Incercare(object):
 		self.faza = "start"
 		self.pornit = None
 		self.rezultat = None
-		self.serial = None            # (ID-ul serialului, sezon, episod) la un episod
-		self.serie = None             # fisier: serialul identificat dupa ce amprenta nu a dat potrivire
+		self.serial = None            # (series ID, season, episode) for an episode.
+		self.serie = None             # file: series identified after fingerprint did not give match.
 		self.inceput = ceas()
 
 	def _gata(self, motiv):
@@ -130,7 +130,7 @@ class Incercare(object):
 			if self.ceas() - self.inceput > TIMP_MAX_S:
 				return self._gata("timp")
 			return getattr(self, "_" + self.faza)()
-		except Exception as e:       # nimic nu scapa din incercarea automata
+		except Exception as e:       # nothing escapes automatic attempt.
 			print("[HdsSubtitrariAutomat] %s" % e.__class__.__name__)
 			return self._gata("eroare")
 
@@ -155,7 +155,7 @@ class Incercare(object):
 		cautare = film.pentruCautare()
 		if cautare.get("sezon") is not None:
 			self.serial = (a["imdb"], cautare["sezon"], cautare.get("episod"))
-		if self.sit["fel"] == "fisier":      # episod dintr-un fisier: dupa identificarea serialului
+		if self.sit["fel"] == "fisier":      # episode from a file: after series identification.
 			self.serie = {"imdb": a["imdb"], "tmdb": a.get("tmdb") or u"", "titlu": a.get("original") or a.get("titlu")}
 			return self._cauta_acum(None, serie=self.serie)
 		return self._cauta_acum(cautare)
@@ -178,7 +178,7 @@ class Incercare(object):
 			return False
 		i = alegeRezultat(st["rezultate"], self.limba, self.sit["fel"] == "iptv", self.serial)
 		if i is None and self.sit["fel"] == "fisier" and self.serie is None and self.sit.get("episod") is not None:
-			# episod dintr-un fisier fara potrivire dupa amprenta: se identifica serialul si se cauta cu ID-ul lui
+			# episode from a file without fingerprint match: series is identified and searched with its ID.
 			if self.tv is not None and self.sit.get("film") is not None and self.tv.identificaPeFir(self.sit["film"]):
 				self.faza = "identifica"
 				return False
@@ -205,11 +205,11 @@ class Incercare(object):
 		return self._gata("pus")
 
 
-# ------------------------------------------------------------------ legatura cu enigma2 (nu se probeaza pe PC)
+# ------------------------------------------------------------------ connection with enigma2 (not tested on PC)
 
 _CEAS_START = [None]
 _CEAS_PAS = [None]
-_VAZUTE = []            # filmele deja incercate (o singura incercare pe film)
+_VAZUTE = []            # movies already attempted (one attempt per movie).
 _IN_CURS = [None]
 _ASTEAPTA = {}
 
@@ -233,7 +233,7 @@ def _serviciu():
 
 
 def situatie(session):
-	"""Filmul de acum ca sit (vezi Incercare), sau None: nu e film, e canal live, e inregistrare."""
+	"""Current movie as sit (see Attempt), or None: not a movie, is live channel, is recording."""
 	from . import film as FILM
 	from . import lucru as LU
 	from . import tv as TV
@@ -245,7 +245,7 @@ def situatie(session):
 		sit = {"fel": "fisier", "cale": cale, "film": None, "episod": None}
 		i = FILM.informatii(cale)
 		if i.get("sezon") is not None:
-			# episod dintr-un fisier: titlul serialului pentru identificare, daca amprenta nu da potrivire
+			# episode from a file: series title for identification, if the fingerprint does not match
 			titlu = u"%s (%s)" % (i["titlu"], i["an"]) if i.get("an") else i["titlu"]
 			sit["episod"] = i["episod"]
 			sit["film"] = TV.FilmTv(u"", u"", "canal", cale, {"titlu": titlu, "sezon": i["sezon"], "episod": i["episod"]})
@@ -257,8 +257,8 @@ def situatie(session):
 
 
 def noteaza(session, ref_text):
-	"""Chemat la fiecare schimbare a listei de subtitrari (HdsPisteLimbi.aplicaSubtitrare): daca optiunea e pornita si filmul
-	nu a mai fost incercat, porneste ceasul de 10 s. Ieftin cand optiunea e oprita (un fisier mic)."""
+	"""Called on every subtitle list change (HdsPisteLimbi.aplicaSubtitrare): if the option is enabled and the movie has not
+	been tried before, it starts a 10s timer. Cheap when the option is disabled (a small file)."""
 	if not ref_text or ref_text in _VAZUTE or not pornit():
 		return False
 	_ASTEAPTA["ref"] = ref_text

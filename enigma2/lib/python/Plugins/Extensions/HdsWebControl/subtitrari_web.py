@@ -2,50 +2,50 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# subtitrari_web.py: „Aspectul subtitrărilor” in interfata web (HdsWebControl), perechea ecranului de pe televizor.
+# subtitrari_web.py: "Subtitle appearance" in the web interface (HdsWebControl), counterpart of the TV screen.
 #
-# Ecranul de pe televizor (Screens/HdsSubtitrariAspect.py, meniul Audio) alege stilul literelor subtitrarilor TEXT
-# (teletext, fisiere si textul citit din subtitrarile DVB): un stil gata facut, fontul, grosimea, marimea si culoarea
-# literelor, conturul si culoarea lui, umbra (culoarea, directia, distanta, moale sau tare), fundalul (pe fiecare rand
-# sau o cutie, culoarea, opacitatea), inaltimea fata de marginea de jos si distanta dintre randuri; si „Mărirea
-# subtitrărilor DVB" (clara sau OCR, numai cele care merg, cu nota care spune ce face). Aici sunt aceleasi
-# alegeri, grupate la fel; in plus, culorile se pot alege oricare (pe televizor numai din paleta).
+# The TV screen (Screens/HdsSubtitrariAspect.py, Audio menu) chooses the style of TEXT subtitle letters
+# (teletext, files, and text read from DVB subtitles): a preset style, font, thickness, size and color of
+# letters, outline and its color, shadow (color, direction, distance, soft or hard), background (per line or
+# box, color, opacity), height from the bottom edge and line spacing; and "DVB subtitle scaling" (clear
+# or OCR, only those that work, with a note explaining what it does). Here are the same choices,
+# grouped the same way; in addition, colors can be chosen freely (on TV only from the palette).
 #
-# Contorul OCR (randul „Recunoașterea textului” de pe televizor): cu OCR ales sau cerut de traducerea subtitrarilor
-# (HdsOcrSubtitrari.esteOcrPornit; atunci si o nota care spune asta), pagina arata cate pagini DVB s-au citit
-# ca text si cate au ramas imagine, de ce, timpul mediu, avansul paginilor trimise din timp, ultimele pagini (ora,
-# rezultat, motiv, timp, text) si ce spune serviciul (viteza masurata, opririle); butonul „Pune contorul la zero”.
-# Datele vin din Components/HdsOcrSubtitrari.py (contor(), textContorScurt(), textContorDetalii(),
-# puneContorulLaZero()), aceleasi ca pe televizor; pagina le cere din nou la CONTOR_WEB_S secunde cat se vede. Tot in
-# card, randul „Limbile recunoașterii” (ca pe televizor: „8 în imagine, 2 descărcate”) cu legatura spre pagina
-# /ocr-languages (ocr_limbi_web.py), unde se descarca sau se sterg modelele limbilor.
-# Pista DVB fara limba declarata (Components/HdsOcrLimbaGhicita.py): "Limba: Germană, ghicită după
-# sunet" (sau "nedeclarată de post, nu se poate ghici după canal"), iar detaliile au aceeasi fraza ca mesajul scurt de
-# pe televizor (HdsOcrSubtitrari.textGhicire).
+# OCR counter ("Text recognition" row on TV): with OCR chosen or requested by subtitle translation (HdsOcrSubtitrari.esteOcrPornit;
+# then also a note stating this), the page shows how many DVB pages were read as text and how many remained
+# as images, why, average time, lead time of pages sent in advance, last pages (time, result, reason, time, text),
+# and what the service says (measured speed, stops); "Reset counter" button. Data comes from Components/HdsOcrSubtitrari.py
+# (counter(), textContorScurt(), textContorDetalii(), puneContorulLaZero()), same as on the TV;
+# the page requests them again at CONTOR_WEB_S seconds while visible. Also in the card, the "Recognition languages"
+# row (like on TV: "8 in image, 2 downloaded") with a link to the /ocr-languages page (ocr_limbi_web.py),
+# where language models are downloaded or deleted. DVB track without declared
+# language (Components/HdsOcrLimbaGhicita.py): "Language: German, guessed by sound" (or "not
+# declared by station, cannot be guessed by channel"), and the details have the same phrase as the short message
+# on the TV (HdsOcrSubtitrari.textGhicire).
 #
-# O SINGURA LOGICA: valorile, alegerile, verificarea si salvarea vin din Components/HdsSubtitrariAspect.py (stare(),
-# alegeri(), seteaza(), aplicaStil(), IMPLICITE), exact ce foloseste ecranul. seteaza() schimba config.subtitles.hds_*
-# si pune stilul o singura data in eSubtitleWidget, deci o subtitrare text de pe televizor se reface pe loc.
+# SINGLE LOGIC: values, choices, verification, and saving come from Components/HdsSubtitrariAspect.py (status(),
+# choices(), set(), aplicaStil(), DEFAULTS), exactly what the screen uses. set() changes config.subtitles.hds_*
+# and sets the style once in eSubtitleWidget, so a text subtitle from the TV is redrawn on the spot.
 #
-# Rute (toate prin poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat;
-# ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/subtitles-aspect                    valorile, alegerile, stilurile gata facute si valorile de la inceput
-#   POST /api/subtitles-aspect-set?cheie=valoare&...   oricare dintre setari (cheile din „alegeri”; umbra=0|1;
-#                                                  culorile #rrggbb; marire_dvb=clara|ocr, ocr numai cand exista
-#                                                  serviciul si modelele); sau
-#                                                  stil=<cheie> pentru un stil gata facut
-#   POST /api/subtitles-aspect-defaults           toate inapoi la valorile de la inceput, salvate
-#   GET  /api/subtitles-ocr                       contorul OCR (numai citire; cere starea serviciului, fara asteptare)
-#   POST /api/subtitles-ocr-zero                  contorul OCR pus la zero (si pauza de dupa erori oprita)
-#   GET  /subtitles                               pagina
-# Contorul vine si in /api/subtitles-aspect (cheia „ocr”), deci pagina il arata si fara ultimele doua rute.
+# Routes (all through the common gateway of HdsJsonResource: local network, then ?token= or associated
+# browser cookie; anything that changes something requires cookie, POST,
+#   same origin, and panel CSRF header): GET /api/subtitles-aspect values, choices, presets, and initial
+#   values POST /api/subtitles-aspect-set?key=value&... any of the settings (keys from "choices";
+#                                                  shadow=0|1; colors #rrggbb; marire_dvb=clear|ocr, ocr
+#                                                  only when the service
+#                                                  and models exist); or style=<key>
+#   for a preset style POST /api/subtitles-aspect-defaults all back to initial saved
+#   values GET /api/subtitles-ocr OCR counter (read-only; requests service status, no waiting) POST
+#   /api/subtitles-ocr-zero OCR counter reset (and pause after errors stopped) GET
+#   /subtitles page The counter also comes in
+# /api/subtitles-aspect ("ocr" key), so the page shows it even without the last two routes.
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2 (reactorul e bucla enigma2), apelurile sunt scurte si
-# directe. Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (M).
+# THREAD: render_GET / render_POST runs on the enigma2 thread (reactor is the enigma2 loop), calls are short
+# and direct. The file imports nothing from enigma2 on load: PC tests provide their own module (M).
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (probele de pe PC)."""
+	"""Translation enigma2 (_ function from builtins), or the text itself if it doesn't exist (PC probes)."""
 	if not text:
 		return text or ""
 	try:
@@ -56,16 +56,16 @@ def _t(text):
 CONTOR_WEB_S = 5
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire, cu _t."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use with _t."""
 	return text
 
 
-# felul revenirii la imagine (Components/HdsOcrSubtitrari.FELURI_MOTIV) -> cum il scrie pagina
+# type of return to image (Components/HdsOcrSubtitrari.FELURI_MOTIV) -> how the page writes it.
 TEXT_FEL = {"termen": N_("prea târziu"), "incredere": N_("text nesigur"), "model": N_("fără model pentru limbă"),
 	"serviciu": N_("serviciul oprit"), "ocupat": N_("prea multe deodată"), "fara_text": N_("fără litere"),
 		"altele": N_("alt motiv")}
-# pista DVB fara limba declarata: dupa ce s-a ghicit limba (Components/HdsOcrLimbaGhicita.SURSE), perechea mesajului
-# scurt de pe televizor (HdsOcrSubtitrari.textGhicire, care vine si in "detalii")
+# DVB track without declared language: after the language was guessed (Components/HdsOcrLimbaGhicita.SOURCES), pair of the
+# short message on the TV (HdsOcrSubtitrari.textGhicire, which also comes in "details").
 TEXT_SURSA_GHICIRE = {"ghid": N_("după ghidul TV"), "ghid_sunet": N_("după ghidul TV"), "sunet": N_("după sunet"),
 	"transponder": N_("după celelalte canale de pe transponder")}
 
@@ -78,7 +78,7 @@ def _m(M=None):
 
 
 def _o(O=None):
-	"""Components.HdsOcrSubtitrari (sau cel dat de probe); None daca nu se incarca"""
+	"""Components.HdsOcrSubtitrari (or the one given by tests); None if it doesn't load."""
 	if O is not None:
 		return O
 	try:
@@ -93,9 +93,9 @@ def _secunde(ms):
 
 
 def contorOcr(M=None, O=None, ping=False):
-	"""Pentru GET /api/subtitles-ocr si cheia „ocr” din /api/subtitles-aspect: contorul, textele lui (aceleasi ca pe
-	televizor), ultimele pagini si ce spune serviciul. ales = OCR e alegerea de acum; pentru_traducere = OCR-ul e cerut
-	de traducerea subtitrarilor (cerutDeTraducere); lucreaza = unul din ele (esteOcrPornit): pagina arata contorul."""
+	"""For GET /api/subtitles-ocr and "ocr" key from /api/subtitles-aspect: counter, its texts (same as on the TV),
+	last pages, and what the service says. chosen = OCR is the current choice; pentru_traducere = OCR is requested
+	by subtitle translation (cerutDeTraducere); working = one of them (esteOcrPornit): page shows the counter."""
 	M, O = _m(M), _o(O)
 	ales = False
 	try:
@@ -109,7 +109,7 @@ def contorOcr(M=None, O=None, ping=False):
 	s = O.contor()
 	if ping and s is not None:
 		try:
-			O.instanta().ping()          # PONG-ul vine mai tarziu (la cererea urmatoare a paginii)
+			O.instanta().ping()          # PONG comes later (at the next page request).
 		except Exception:
 			pass
 	c = (s or {}).get("contor") or {}
@@ -142,7 +142,7 @@ def contorOcr(M=None, O=None, ping=False):
 
 
 def _numeLimbii(model):
-	"""numele limbii unui model („Germană”), nu codul lui; None fara model"""
+	"""language name of a model ("German"), not its code; None without model."""
 	if not model:
 		return None
 	try:
@@ -153,9 +153,9 @@ def _numeLimbii(model):
 
 
 def _textLimba(O, s):
-	"""Randul "Limba: ..." al cardului OCR: numele limbii modelului; la o pista DVB fara limba declarata si dupa ce s-a
-	ghicit ("Germană, ghicită după sunet", cu "fără model pe receptor" cand modelul lipseste) sau ca nu se poate ghici.
-	None cand nu e nimic de spus."""
+	""""Language: ..." row of the OCR card: model language name; for a DVB track without declared language and after it was
+	guessed ("German, guessed by sound", with "no model on receiver" when the model is missing) or that it cannot be guessed. None
+	when there is nothing to say."""
 	s = s or {}
 	if not s.get("fara_limba"):
 		return _numeLimbii(s.get("model"))
@@ -177,7 +177,7 @@ def _textLimba(O, s):
 
 
 def _cerutDeTraducere(O):
-	"""Components/HdsOcrSubtitrari.cerutDeTraducere(): OCR-ul cerut de traducerea subtitrarilor (False daca lipseste)"""
+	"""Components/HdsOcrSubtitrari.cerutDeTraducere(): OCR requested by subtitle translation (False if missing)."""
 	f = getattr(O, "cerutDeTraducere", None)
 	try:
 		return bool(f()) if f is not None else False
@@ -186,7 +186,7 @@ def _cerutDeTraducere(O):
 
 
 def _limbiOcr():
-	"""„8 în imagine, 2 descărcate” (Components/HdsOcrModele.textScurt), sau None daca modulul lipseste"""
+	""""8 in image, 2 downloaded" (Components/HdsOcrModele.textScurt), or None if the module is missing."""
 	try:
 		from Components import HdsOcrModele
 		return HdsOcrModele.textScurt()
@@ -211,8 +211,8 @@ def _vedere(M):
 
 
 def stare(M=None):
-	"""Pentru GET /api/subtitles-aspect: valorile de acum, alegerile [valoare, text], stilurile gata facute, stilul
-	care se potriveste acum si valorile de la inceput."""
+	"""For GET /api/subtitles-aspect: current values, choices [value, text], ready-made styles, the
+	style that fits now, and initial values."""
 	M = _m(M)
 	M.reimprospateazaFonturi()
 	rez = {
@@ -222,7 +222,7 @@ def stare(M=None):
 		"stiluri": [[c, t] for c, t in M.textStiluri()],
 		"stil": M.stilCurent(),
 		"implicite": dict(M.IMPLICITE),
-		# randul maririi DVB (si nota lui) numai cand are ce alege, ca pe televizor: fara OCR ramane doar „clara”
+		# DVB zoom row (and its note) only when it has something to choose, as on the TV: without OCR it remains only "clear".
 		"note": {"marire_dvb": M.textNotaMarireDvb()} if M.seAlegeMarireaDvb() else {},
 		"ascunse": [] if M.seAlegeMarireaDvb() else ["marire_dvb"],
 		"ocr": _contorSigur(M),
@@ -234,7 +234,7 @@ def stare(M=None):
 
 
 def _contorSigur(M):
-	"""contorul pentru pagina, sau None daca nu se poate citi (pagina merge oricum)"""
+	"""counter for the page, or None if it cannot be read (page works anyway)."""
 	try:
 		return contorOcr(M)
 	except Exception:
@@ -250,8 +250,8 @@ def _raspuns(M, rezultat, mesaj):
 
 
 def seteaza(argumente, M=None):
-	"""POST /api/subtitles-aspect-set: numai cheile date; o valoare necunoscuta refuza tot (nimic schimbat).
-	stil=<cheie> pune un stil gata facut (singur, fara alte chei)."""
+	"""POST /api/subtitles-aspect-set: only given keys; an unknown value refuses everything (nothing changed).
+	style=<key> sets a ready-made style (alone, without other keys)."""
 	M = _m(M)
 	if "mytranslator" in argumente:
 		bun = M.myTranslatorAplica(argumente["mytranslator"])
@@ -289,7 +289,7 @@ def seteaza(argumente, M=None):
 
 
 def implicite(M=None):
-	"""POST /api/subtitles-aspect-defaults: toate valorile de la inceput, salvate."""
+	"""POST /api/subtitles-aspect-defaults: all initial values, saved."""
 	M = _m(M)
 	respinse = M.seteaza(dict(M.IMPLICITE))
 	if respinse:
@@ -298,8 +298,8 @@ def implicite(M=None):
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token. REGULA 0 (pana dupa 1.0): toate campurile, cu valoarea
-	intreaga, fara filtru pe numele cheilor."""
+	"""Request arguments as text: {key: text}, without token. RULE 0 (until after 1.0): all fields, with integer
+	value, without filter on key names."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -314,11 +314,11 @@ def argumente(request):
 
 
 def rute(baza, resource, M=None, O=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py; M si O sunt
-	modulele date de probe (implicit Components.HdsSubtitrariAspect si Components.HdsOcrSubtitrari)."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py; M and O are
+	modules given by tests (default Components.HdsSubtitrariAspect and Components.HdsOcrSubtitrari)."""
 
 	class AspectResource(baza):
-		"""GET /api/subtitles-aspect: numai citire."""
+		"""GET /api/subtitles-aspect: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -339,7 +339,7 @@ def rute(baza, resource, M=None, O=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class SeteazaResource(_Schimba):
 		def fa(self, a):
@@ -350,7 +350,7 @@ def rute(baza, resource, M=None, O=None):
 			return implicite(M)
 
 	class ContorResource(baza):
-		"""GET /api/subtitles-ocr: numai citire."""
+		"""GET /api/subtitles-ocr: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -363,7 +363,7 @@ def rute(baza, resource, M=None, O=None):
 			return contorLaZero(M, O)
 
 	class PaginaResource(resource.Resource):
-		"""GET /subtitles: pagina „Aspectul subtitrărilor”."""
+		"""GET /subtitles: "Subtitle appearance" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -380,8 +380,8 @@ def rute(baza, resource, M=None, O=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /tracks: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser neconectat
-	primeste pagina de asociere. Pagina schimba ceva pe receptor, deci cu cookie primeste tokenul CSRF."""
+	"""Same gate as /tracks: local network, then ?token= or associated browser cookie; an unconnected browser receives the
+	association page. The page changes something on the receiver, so with cookie it receives the CSRF token."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -399,8 +399,8 @@ def pagina(request):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); modulul incarcat singur, fara pachet (probele de pe
-	PC), nu are meniul, deci ramane „Meniu”."""
+	"""Path from TV to screen (meniu_web.drumHtml); module loaded alone, without package (tests from PC),
+	has no menu, so it remains "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -414,8 +414,8 @@ def pagina_text(stil, config_pagina):
 		_drumMeniu("hds_subtitrari_aspect")).replace("__CONTOR_MS__", str(CONTOR_WEB_S * 1000))
 
 
-# Grupele si randurile, in ordinea ecranului de pe televizor; „cand” = randul se arata numai daca setarea data are
-# (sau nu are) valoarea data, ca pe televizor.
+# Groups and rows, in the order of the TV screen; "when" = row is shown only if the given setting has (or does
+# not have) the given value, as on the TV.
 PAGINA = """<!DOCTYPE html>
 <html lang="ro">
 <head>
@@ -710,9 +710,9 @@ citeste();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 TEXTE_PAGINA = {
 	"html": (
 		N_("Aspectul subtitrărilor"),
@@ -782,10 +782,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

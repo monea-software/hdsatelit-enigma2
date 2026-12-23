@@ -3,9 +3,9 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsAspectFilm.py (0.8.0): the picture of wide films with square pixels on Broadcom, for every player.
-# ASP9 (dfc8f4900) made it for Filme si seriale (Screens/HdsFilmeSeriale.HdsVodPlayer); AIP0 moved it here, unchanged, so the
+# ASP9 (dfc8f4900) made it for Movies and series (Screens/HdsFilmeSeriale.HdsVodPlayer); AIP0 moved it here, unchanged, so the
 # 4097/5001/5002 services started from the channel list (IPTV, files) get it too: leagaNavigatie(nav) puts a listener on the
-# events of the navigation (start, new info, new video size, end). One shared AspectFilm (comun()) for both, so the window and
+# events of the navigation (start, new info, new video size, end). One shared AspectFilm (common()) for both, so the window and
 # the policy to put back are kept in one place.
 
 # ---- the picture of wide films on Broadcom (0.8.0, Vu+ Solo4K)
@@ -94,28 +94,49 @@ class AspectFilm(object):
 				and "bestfit" in self._citeste("proc/stb/video/policy_choices").split()
 		return self.merge
 
+	def _ecranNativ(self, tinta):
+		"""Use the native full-screen command only for an unscaled platform-util output."""
+		if tinta != (0, 0, 720, 576):
+			return False
+		import os
+		if not os.path.isfile(self._cale("usr/share/platform/dvb_init")):
+			return False
+		# An explicit 720x576 window can collapse to zero when the numeric
+		# framebuffer size is still unset. The reset bypasses that subtraction,
+		# so it must not be used when the framebuffer has custom margins.
+		return all(self.numarDriver(self._citeste("proc/stb/fb/dst_" + name)) == value
+			for name, value in zip(("left", "top", "width", "height"), tinta))
+
 	def _pune(self, fereastra, politica):
 		geometry = _geometrie()
 		if geometry is not None:
 			fereastra = geometry.compose(fereastra)
 		tinta = tuple(v & 0xffffffff for v in fereastra)
+		# Keep the requested geometry as the comparison key even if the driver
+		# reads back four zeros after the native reset.
+		nativ = self._ecranNativ(tinta)
+		destinatie = (0, 0, 0, 0) if nativ else tinta
 		for incercare in (0, 1):
-			for nume, v in zip(("left", "top", "width", "height"), tinta):
+			for nume, v in zip(("left", "top", "width", "height"), destinatie):
 				self._scrie("proc/stb/vmpeg/0/dst_" + nume, "%08x" % v)
 			self._scrie("proc/stb/vmpeg/0/dst_apply", "1")
+			if nativ:
+				break
 			# FLK1312A: a driver may refuse a value on the first pass (DM920, AS568: top while the old height still fills the
 			# screen) and take it on the second; one more pass, never more. 0 0 0 0 is the whole screen in the driver's own form.
-			if incercare or tinta == (0, 0, 0, 0) or self._stare()[0] == tinta:
+			if incercare or tinta == (0, 0, 0, 0) or self._stare(tinta)[0] == tinta:
 				break
 		if politica:
 			self._scrie("proc/stb/video/policy", politica)
-		self.semn = (tinta, self._stare())
+		self.semn = (tinta, self._stare(tinta))
 		self.rescris = None
 
-	def _stare(self):
+	def _stare(self, tinta):
 		"""(dst_left, dst_top, dst_width, dst_height as numbers, policy) as the driver reads them now"""
-		return (tuple(self.numarDriver(self._citeste("proc/stb/vmpeg/0/dst_" + n)) for n in ("left", "top", "width", "height")),
-			self._citeste("proc/stb/video/policy").lower())
+		values = tuple(self._citeste("proc/stb/vmpeg/0/dst_" + n) for n in ("left", "top", "width", "height"))
+		parse = getattr(_geometrie(), "readRectangle", None)
+		window = parse(values, tinta) if parse else tuple(self.numarDriver(v) for v in values)
+		return window, self._citeste("proc/stb/video/policy").lower()
 
 	def pas(self, film, latime, inaltime, aspect):
 		"""film: the service is a 4097 one; called on every tick, writes only when the window has to change"""
@@ -156,11 +177,11 @@ class AspectFilm(object):
 		write, no loop). A new target (the video window adjusted in the settings) is always written."""
 		if self.ultim is None:
 			return
-		acum = self._stare()
-		fereastra, p = acum
 		geometry = _geometrie()
 		expected = geometry.compose(self.ultim) if geometry is not None else self.ultim
 		tinta = tuple(v & 0xffffffff for v in expected)
+		acum = self._stare(tinta)
+		fereastra, p = acum
 		if (tinta, acum) == self.semn or (fereastra == tinta and p == "bestfit"):
 			self.rescris = None
 			return
@@ -171,6 +192,12 @@ class AspectFilm(object):
 			return
 		if p and p != "bestfit":
 			self.politica0 = self._citeste("proc/stb/video/policy")
+		if fereastra == tinta:
+			# A policy change alone does not require reprogramming the decoder window.
+			self._scrie("proc/stb/video/policy", "bestfit")
+			self.semn = (tinta, (tinta, self._citeste("proc/stb/video/policy").lower()))
+			self.rescris = (tinta, acum)
+			return
 		self._pune(self.ultim, "bestfit")
 		self.rescris = (tinta, acum)
 		print("[HdsAspectFilm] aspect: window written again %s" % (self.ultim,))
@@ -198,6 +225,15 @@ _ceas = []
 
 def _ecranLiber():
 	"""True when a player bar (or nothing known) is in front, False under a channel list with picture or another screen."""
+	# A non-modal video window may own decoder 0 while the player
+	# is still the current dialog. Leave its rectangle alone.
+	try:
+		from enigma import eVideoWidget
+		activ = getattr(eVideoWidget, "isVideoWindowActive", None)
+		if activ is not None and activ(0):
+			return False
+	except ImportError:
+		pass
 	import sys
 	ib = getattr(sys.modules.get("Screens.InfoBar"), "InfoBar", None)
 	inst = getattr(ib, "instance", None)

@@ -2,33 +2,33 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsRdsText.py: textul radio (RDS RadioText) si piesa (RT+) ale postului care merge, pentru ecranul radio, pagina web
-# si ecranele vechi ale RDS (Screens/RdsDisplay.py, Components/Converter/RdsInfo.py).
+# HdsRdsText.py: radio text (RDS RadioText) and track (RT+) of the active station, for the radio screen, web page,
+# and old RDS screens (Screens/RdsDisplay.py, Components/Converter/RdsInfo.py).
 #
-# Doua paze, fiecare suficienta singura:
-# 1. Sursa: un text se ia numai dupa ce decodorul RDS al nucleului (lib/dvb/radiotext.cpp) a anuntat un mesaj bun
-#    (CRC verificat) pentru serviciul care merge: evUpdatedRadioText pentru textul radio, evUpdatedRtpText pentru piesa.
-#    La evStart si evEnd starea se sterge. Nucleul citeste RDS din datele auxiliare ale cadrelor MPEG, de pe un PID
-#    separat si, la posturile AAC (LATM / LOAS, ADTS), din elementele DSE ale cadrelor; un post care nu trimite RDS nu
-#    da niciun eveniment, deci nu se arata nimic, orice ar fi in memoria decodorului. Ascultatorul se pune PRIMUL in
-#    Navigation.event (inaintea ServiceEventTracker), ca ecranele care citesc textul la acelasi eveniment sa gaseasca
-#    starea pusa.
-# 2. Textul: octetii se decodeaza in setul de caractere potrivit si textul se verifica inainte de afisare; ce nu arata
-#    a text scris de om (caractere de control, simboluri fara sens, prea putine litere) nu se arata.
+# Two guards, each sufficient on its own:
+# 1. Source: a text is taken only after the kernel RDS decoder (lib/dvb/radiotext.cpp) has announced a good message
+#    (CRC verified) for the current service: evUpdatedRadioText for radio text, evUpdatedRtpText for the track. At evStart
+#    and evEnd, the state is cleared. The kernel reads RDS from auxiliary MPEG frame data, from a separate PID
+#    and, for AAC stations (LATM / LOAS, ADTS), from DSE elements of the frames; a station that does not send RDS
+#    gives no event, so nothing is shown, regardless of what is in the decoder memory. The listener is placed FIRST
+#    in Navigation.event (before ServiceEventTracker), so that screens reading the text at the same event find the
+#    set state.
+# 2. Text: bytes are decoded into the appropriate character set and the text is verified before display; what does not look
+#    like human-written text (control characters, meaningless symbols, too few letters) is not shown.
 #
-# Octetii: getText() din servicedvb.cpp trece octetii prin convertLatin1UTF8, deci fiecare octet devine caracterul cu
-# acelasi cod (0-255) si octetii se refac exact cu encode("latin-1"). Un text cu caractere peste 255 e deja decodat.
+# Bytes: getText() from servicedvb.cpp passes bytes through convertLatin1UTF8, so each byte becomes the character with the same
+# code (0-255) and the bytes are reconstructed exactly with encode("latin-1"). Text with characters above 255 is already decoded.
 #
-# Seturile de caractere: RDS scrie textul in setul EBU Latin (IEC 62106, anexa E), dar unele codoare trimit ISO-8859-1,
-# ISO-8859-15, ISO-8859-2 sau UTF-8; cu BOM, si UTF-16. Alegerea: BOM -> UTF-16; UTF-8 valid cu litere peste ASCII ->
-# UTF-8; altfel fiecare set posibil primeste un punctaj dupa literele pe care le da (literele obisnuite in limbile
-# europene castiga, simbolurile rare si caracterele de control pierd) si castiga cel mai bun. Octetii 0x80-0x9F sunt
-# caractere de control in ISO-8859, dar litere mici in EBU Latin (ä ö ü é ...), deci un text EBU iese EBU.
+# Character sets: RDS writes text in the EBU Latin set (IEC 62106, annex E), but some encoders send ISO-8859-1, ISO-8859-15,
+# ISO-8859-2, or UTF-8; with BOM, also UTF-16. Choice: BOM -> UTF-16; valid UTF-8 with letters above ASCII -> UTF-8;
+# otherwise each possible set receives a score based on the letters it provides (common letters in European
+# languages win, rare symbols and control characters lose) and the best one wins. 0x80-0x9F bytes are control
+# characters in ISO-8859, but lowercase letters in EBU Latin (ä ö ü é ...), so EBU text comes out as EBU.
 #
-# Randurile: 0x0A (rand nou dorit), 0x0B si tab devin spatiu; 0x0D (sfarsitul mesajului) taie textul; 0x1F (despartire
-# in silabe dorita) dispare; spatiile repetate se strang.
+# Lines: 0x0A (desired new line), 0x0B and tab become space; 0x0D (end of message) cuts the text; 0x1F (desired
+# hyphenation) disappears; repeated spaces are collapsed.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc direct. Merge si pe Python 2.
+# The file imports nothing from enigma2 on load: PC tests use it directly. Also works on Python 2.
 
 import unicodedata
 
@@ -38,7 +38,7 @@ except NameError:  # Python 3
 	unicode = str
 	unichr = chr
 
-# ---------------------------------------------------------------- setul EBU Latin (IEC 62106, anexa E, 0x80-0xFF)
+# ---------------------------------------------------------------- EBU Latin set (IEC 62106, annex E, 0x80-0xFF)
 
 _EBU_RANDURI = (
 	u"áàéèíìóòúùÑÇŞß¡Ĳ",  # 0x80
@@ -51,11 +51,11 @@ _EBU_RANDURI = (
 	u"ãåæœŵýõøþŋŕćśźŧ�",  # 0xF0
 )
 EBU_LATIN = u"".join(_EBU_RANDURI)
-# in partea de jos, tabelul EBU Latin are alte semne decat ASCII numai pe trei coduri (0x5E, 0x60, 0x7E); „$” (0x24)
-# e in tabel „¤”, dar codoarele trimit acolo semnul dolarului, deci ramane „$”
+# at the bottom, the EBU Latin table has different signs than ASCII only on three codes (0x5E, 0x60, 0x7E); "$" (0x24) is
+# "¤" in the table, but encoders send the dollar sign there, so it remains "$".
 _EBU_JOS = {0x5E: u"―", 0x60: u"‖", 0x7E: u"¯"}
 
-MAX_TEXT = 128     # RadioText are 64 de caractere; piesa (RT+, „titlu (artist)”) cel mult cam tot atat
+MAX_TEXT = 128     # RadioText has 64 characters; track (RT+, "title (artist)") about the same at most.
 
 
 def _ebu(octeti):
@@ -68,14 +68,14 @@ def _ebu(octeti):
 	return u"".join(rez)
 
 
-# ---------------------------------------------------------------- punctajul unui text decodat
+# ---------------------------------------------------------------- score of a decoded text
 
-# litere obisnuite in textele posturilor europene (germana, franceza, spaniola, italiana, portugheza, olandeza,
-# limbile nordice): +2
+# common letters in European station texts (German, French, Spanish, Italian, Portuguese, Dutch, Nordic
+# languages): +2
 _LITERE_DES = frozenset(u"äöüßÄÖÜéèêëàâáíìîïóòôõúùûñçãåæøœÉÈÊÀÂÁÍÎÓÔÚÇÑÅÆØ")
-# litere din Europa Centrala si de Est si din turca (romana, ceha, polona, maghiara, slovaca, croata): +1
+# letters from Central and Eastern Europe and Turkish (Romanian, Czech, Polish, Hungarian, Slovak, Croatian): +1
 _LITERE_EST = frozenset(u"ăâîșțşţĂÂÎȘȚŞŢčšžřěůýćńśźżłąęőűğıČŠŽŘĚŮÝĆŃŚŹŻŁĄĘŐŰĞİđĐ")
-# semne obisnuite in texte (si „|”, pus de multe posturi intre artist si titlu): neutre
+# common signs in texts (and "|", placed by many stations between artist and title): neutral
 _SEMNE_BUNE = frozenset(u" .,;:!?-+/&'\"()[]*#%@_=|€£$°«»„“”‘’–—…•·§")
 
 
@@ -90,7 +90,7 @@ def _punctaj_caracter(c):
 		return 1
 	cat = unicodedata.category(c)
 	if cat[0] == u"C" or c == u"�":
-		return -6          # control, nefolosit, privat: nu e text
+		return -6          # control, unused, private: not text
 	if cat[0] == u"L":
 		return -1          # litera rara (ŀ, ŷ, ŧ, Ŋ, α ...)
 	return -3              # simbol rar (¤, ¿, ³, ‰, sageti ...)
@@ -100,10 +100,10 @@ def punctaj(text):
 	return sum(_punctaj_caracter(c) for c in text)
 
 
-# ---------------------------------------------------------------- decodarea
+# ---------------------------------------------------------------- decoding
 
 def _utf8_cu_litere(octeti):
-	"""Textul UTF-8 daca octetii sunt UTF-8 valid si au macar un caracter peste ASCII, altfel None."""
+	"""UTF-8 text if bytes are valid UTF-8 and have at least one character above ASCII, otherwise None."""
 	try:
 		t = bytes(octeti).decode("utf-8")
 	except (UnicodeDecodeError, ValueError):
@@ -112,7 +112,7 @@ def _utf8_cu_litere(octeti):
 
 
 def _candidati(octeti):
-	"""[(nume, text)] in ordinea preferintei la punctaj egal."""
+	"""[(name, text)] in order of preference for equal scores."""
 	rez = [("ebu", _ebu(octeti))]
 	for nume in ("iso-8859-15", "iso-8859-1", "iso-8859-2"):
 		try:
@@ -123,14 +123,14 @@ def _candidati(octeti):
 
 
 def decodeaza_octeti(octeti):
-	"""(textul decodat, setul ales) pentru octetii unui mesaj RDS, inainte de curatare si verificare."""
+	"""(decoded text, chosen set) for the bytes of an RDS message, before cleaning and verification."""
 	octeti = bytes(bytearray(octeti))
 	if octeti[:2] in (b"\xfe\xff", b"\xff\xfe"):
 		try:
 			return octeti.decode("utf-16"), "utf-16"
 		except (UnicodeDecodeError, ValueError):
 			return u"", "utf-16"
-	# textul se termina la primul octet 0 (bufferele C sunt umplute cu 0)
+	# text ends at the first byte 0 (C buffers are filled with 0)
 	zero = octeti.find(b"\x00")
 	if zero >= 0:
 		octeti = octeti[:zero]
@@ -150,7 +150,7 @@ def decodeaza_octeti(octeti):
 
 
 def curata(text):
-	"""Randurile si spatiile: 0x0D taie, 0x0A / 0x0B / tab devin spatiu, 0x1F si semnele de evidentiere DVB dispar."""
+	"""Lines and spaces: 0x0D cuts, 0x0A / 0x0B / tab become space, 0x1F and DVB highlighting signs disappear."""
 	if not text:
 		return u""
 	cr = text.find(u"\r")
@@ -164,8 +164,8 @@ def curata(text):
 
 
 def e_text_valid(text):
-	"""True daca textul (curatat) arata a text scris de om: fara caractere de control, cu destule litere si cifre
-	(din orice alfabet: latin, chirilic, grec ...), fara prea multe semne rare (¤ ¿ ³ ‰ sageti, simboluri)."""
+	"""True if the (cleaned) text looks like human-written text: no control characters, with enough letters and digits
+	(from any alphabet: Latin, Cyrillic, Greek...), without too many rare signs (¤ ¿ ³ ‰ arrows, symbols)."""
 	if not text or len(text) > MAX_TEXT:
 		return False
 	vizibile = [c for c in text if c != u" "]
@@ -183,19 +183,19 @@ def e_text_valid(text):
 			rare += 1
 	if litere < 2:
 		return False
-	# cel putin jumatate din semnele vizibile sunt litere sau cifre; cel mult unul din zece e rar
+	# at least half of the visible signs are letters or digits; at most one in ten is rare.
 	return litere * 2 >= len(vizibile) and rare * 10 <= len(vizibile)
 
 
 def din_octeti(octeti):
-	"""Octetii unui mesaj RDS -> textul gata de aratat, sau u"" daca nu e un text valid."""
+	"""Bytes of an RDS message -> text ready to show, or u"" if it is not a valid text."""
 	text, _set = decodeaza_octeti(octeti)
 	text = curata(text)
 	return text if e_text_valid(text) else u""
 
 
 def din_nucleu(valoare):
-	"""Ce da iRdsDecoder.getText() (str / bytes / None) -> textul gata de aratat, sau u""."""
+	"""What iRdsDecoder.getText() gives (str / bytes / None) -> text ready to show, or u""."""
 	if valoare is None:
 		return u""
 	if isinstance(valoare, bytes):
@@ -212,7 +212,7 @@ def din_nucleu(valoare):
 	return text if e_text_valid(text) else u""
 
 
-# ---------------------------------------------------------------- paza sursei (evenimentele nucleului)
+# ---------------------------------------------------------------- source guard (core events)
 
 TEXT = "text"      # RadioText
 PIESA = "piesa"    # RT+
@@ -232,7 +232,7 @@ def _asculta(ev):
 
 
 def urmareste(nav, iPlayableService=None):
-	"""Porneste paza sursei pe navigatia enigma2 (o singura data). `iPlayableService` il dau probele de pe PC."""
+	"""Starts the source guard on enigma2 navigation (once). `iPlayableService` is provided by PC tests."""
 	if _STARE["urmarit"] or nav is None:
 		return _STARE["urmarit"]
 	lista = getattr(nav, "event", None)
@@ -247,8 +247,8 @@ def urmareste(nav, iPlayableService=None):
 		"text": iPlayableService.evUpdatedRadioText, "piesa": iPlayableService.evUpdatedRtpText})
 	if _asculta not in lista:
 		lista.insert(0, _asculta)
-	# serviciul care merge deja (paza pornita dupa evStart) nu are inca niciun mesaj vazut: textul vine la urmatorul
-	# eveniment al decodorului (textul radio se repeta la cateva secunde)
+	# the already running service (guard started after evStart) has not yet seen any message: text comes at
+	# the next decoder event (radio text repeats every few seconds).
 	_STARE[TEXT] = False
 	_STARE[PIESA] = False
 	_STARE["urmarit"] = True
@@ -256,21 +256,21 @@ def urmareste(nav, iPlayableService=None):
 
 
 def venit(fel):
-	"""True / False daca decodorul a anuntat un mesaj `fel` (TEXT sau PIESA) pentru serviciul care merge; None cand
-	paza nu e pornita (atunci ramane numai verificarea textului)."""
+	"""True / False if decoder announced a `fel` message (TEXT or TRACK) for the running service; None when
+	guard is not started (then only text check remains)."""
 	if not _STARE["urmarit"]:
 		return None
 	return bool(_STARE.get(fel))
 
 
 def opreste_paza():
-	"""Pentru probe: paza inapoi la inceput."""
+	"""For tests: guard back to the beginning."""
 	_STARE.update({"urmarit": False, TEXT: False, PIESA: False})
 	_EV.clear()
 
 
 def text_decodor(decodor, fel, iRdsDecoder=None):
-	"""Textul `fel` (TEXT / PIESA) din decodorul RDS al serviciului, cu ambele paze; u"" cand nu e."""
+	"""`fel` text (TEXT / TRACK) from service RDS decoder, with both guards; u"" when none."""
 	if decodor is None or venit(fel) is False:
 		return u""
 	if iRdsDecoder is None:

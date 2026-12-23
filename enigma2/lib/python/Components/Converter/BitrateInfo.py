@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Debitul masurat de motorul imaginii, partajat intre etichetele vizibile."""
+"""Bitrate measured by the image engine, shared between visible labels."""
 from enigma import eTimer, iServiceInformation
 from Components.Converter.Converter import Converter
 from Components.Element import cached
@@ -48,7 +48,7 @@ def _citeste(info, cheie):
 
 
 def debite(info):
-	"""Video si sunet in kbit/s; -1 inseamna ca motorul nu are masurarea."""
+	"""Video and audio in kbit/s; -1 means the engine does not have the measurement."""
 	video, sunet = _citeste(info, _S_VIDEO), _citeste(info, _S_AUDIO)
 	if video > 0 or sunet > 0:
 		return video, sunet

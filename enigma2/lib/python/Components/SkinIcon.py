@@ -1,13 +1,13 @@
 # Modificat de moneasoftware.com si hdsatelit.com, 2026
 # Facut dupa enigma2 OE-Alliance, lib/python/Components/SkinIcon.py (clasa SkinIcon si loadSkinIcon); GNU General
 # Public License, versiunea 2. Ale noastre: nativ, culoare, pictograma, fontPictograme si rezerva skin_default.
-"""Pictogramele listelor desenate in Python, ca in OE-Alliance (aceeasi cale de import, Components.SkinIcon).
+"""List icons drawn in Python, as in OE-Alliance (same import path, Components.SkinIcon).
 
-O tema care cere pictogramele din fontul ei (sau din enigma2icons al imaginii) scrie in <parameters>:
-  <parameter name="FileListNativeIcons" value="1"/>                (ChoiceList: ChoiceListNative, tastatura: VirtualKeyboardNative)
-  <parameter name="FileListIcon_movie" value="59765,accent,accent"/> (cod, culoare, culoare pe randul ales; culorile optionale)
-si <alias name="FileListIcons" font="enigma2icons" size="31"/> pentru font. Fara acesti parametri (temele noastre si cele vechi)
-listele deseneaza pozele de pana acum, neschimbate.
+A skin that requests icons from its font (or from the image's enigma2icons) writes in <parameters>:
+  <parameter name="FileListNativeIcons" value="1"/> (ChoiceList: ChoiceListNative, keyboard: VirtualKeyboardNative) <parameter
+  name="FileListIcon_movie" value="59765,accent,accent"/> (code, color, color on the selected row; optional colors) and
+<alias name="FileListIcons" font="enigma2icons" size="31"/> for the font. Without these parameters (our skins and old ones)
+the lists draw the previous pictures, unchanged.
 """
 from enigma import RT_HALIGN_CENTER, RT_VALIGN_CENTER
 
@@ -29,15 +29,15 @@ def _parametri():
 
 
 def nativ(cheie):
-	"""True cand tema cere desenul din font: `cheie` = ChoiceListNative, FileListNativeIcons, MovieListNativeIcons,
+	"""True when the skin requests drawing from the font: `cheie` = ChoiceListNative, FileListNativeIcons, MovieListNativeIcons,
 	VirtualKeyboardNative"""
 	valoare = _parametri().get(cheie, 0)
 	return isinstance(valoare, int) and valoare != 0
 
 
 def culoare(valoare):
-	"""o culoare din parametri: un numar (#.. sau 0x..) ramane; un nume se cauta in culorile temei; altfel None (culoarea
-	listei). Alfa FF ar fi citit de lista drept „culoarea sablonului”, deci se scoate (ca _skinColor din FileList)."""
+	"""a color from parameters: a number (#.. or 0x..) remains; a name is searched in the skin colors; otherwise None (list
+	color). Alpha FF would be read by the list as "template color", so it is removed (as _skinColor from FileList)."""
 	if valoare is None:
 		return None
 	if isinstance(valoare, str):
@@ -59,7 +59,7 @@ def codBun(cod):
 
 
 class SkinIcon:
-	"""O pictograma de lista dintr-un font; temele care nu o cer primesc mai departe pozele."""
+	"""A list icon from a font; skins that do not request it receive the pictures further."""
 
 	def __init__(self, codepoint, color=None, selectedColor=None):
 		self.text = chr(codepoint)
@@ -72,8 +72,8 @@ class SkinIcon:
 
 
 def pictograma(componenta, nume, cheieNativ=None):
-	"""SkinIcon pentru <componenta>Icon_<nume> cand tema cere desenul din font (<componenta>NativeIcons, sau `cheieNativ`);
-	altfel None"""
+	"""SkinIcon for <component>Icon_<name> when the skin requests drawing from the font (<component>NativeIcons, or `cheieNativ`);
+	otherwise None"""
 	if not nativ(cheieNativ or componenta + "NativeIcons"):
 		return None
 	valoare = _parametri().get("%sIcon_%s" % (componenta, nume))
@@ -84,8 +84,8 @@ def pictograma(componenta, nume, cheieNativ=None):
 
 
 def loadSkinIcon(component, name, filename):
-	"""ca in OE-Alliance: SkinIcon cand tema il cere, altfel poza `filename` (cale fata de dosarul temei, ca
-	"icons/folder.png"; la noi si sub skin_default/); None cand nu e nici poza"""
+	"""as in OE-Alliance: SkinIcon when the skin requests it, otherwise picture `filename` (path relative to the skin folder, like
+	"icons/folder.png"; for us also under skin_default/); None when it is not even a picture"""
 	icon = pictograma(component, name)
 	if icon is not None:
 		return icon
@@ -101,8 +101,8 @@ def loadSkinIcon(component, name, filename):
 
 
 def fontPictograme(alias, marime, maxim=None):
-	"""gFont pentru pictograme: <alias name=`alias`> al temei (fontul si marimea), altfel enigma2icons la `marime`; cel mult
-	`maxim` (cutia in care se deseneaza). Marimea literei aleasa de om (FontSetup) se aplica la fel ca la textul listei."""
+	"""gFont for icons: <alias name=`alias`> of the skin (font and size), otherwise enigma2icons at `marime`; at most `maxim`
+	(the box in which it is drawn). The letter size chosen by the user (FontSetup) applies the same as for the list text."""
 	from skin import getListFont
 	try:
 		from skin import fonts

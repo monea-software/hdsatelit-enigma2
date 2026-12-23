@@ -1,13 +1,13 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from Components.VariableValue import VariableValue
 try:
 	from Components.VariableValue import intSigur
 except ImportError:
-	# o actualizare oprita la jumatatea dezarhivarii (0.7.3 -> 0.7.4): Renderer/Progress.py e in arhiva inaintea lui
-	# VariableValue.py, deci poate fi nou langa VariableValue vechi, fara intSigur; fara copia de mai jos tema nu se
-	# incarca si interfata nu mai porneste. Aceeasi functie ca in VariableValue.
+	# an update stopped halfway through extraction (0.7.3 -> 0.7.4): Renderer/Progress.py is in the archive before
+	# VariableValue.py, so it can be new next to old VariableValue, without intSigur; without the copy below the theme
+	# does not load and the UI does not start. Same function as in VariableValue.
 	def intSigur(valoare):
-		"""valoarea ca int pe 32 de biti (strans la margini); 0 pentru ce nu e numar"""
+		"""value as 32-bit int (clamped to edges); 0 for non-numbers."""
 		try:
 			valoare = int(valoare)
 		except (TypeError, ValueError, OverflowError):
@@ -55,7 +55,7 @@ class Progress(VariableValue, Renderer):
 
 		range = intSigur(self.source.range or 100) or 100
 		value = intSigur(self.source.value)
-		# bara arata numai intre 0 si capat: o pozitie aiurea (timeshift cu PTS-ul nereparat) nu iese din ea
+		# bar shows only between 0 and end: a weird position (timeshift with unrepaired PTS) does not go out of it.
 		value = max(0, min(range, value)) if range > 0 else 0
 		(self.range, self.value) = ((0, range), value)
 

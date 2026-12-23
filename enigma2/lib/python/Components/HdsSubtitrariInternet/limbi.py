@@ -2,9 +2,9 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# limbi.py: codurile limbilor intre imagine (codul canonic ISO 639-2/T din Components/HdsPisteLimbi.py: ron, eng, deu)
-# si surse (ISO 639-1: ro, en, de), plus limbile cautate implicit: preferintele de subtitrare ale receptorului
-# („Limba sunetului și a subtitrărilor”), apoi engleza.
+# limbi.py: language codes between the image (canonical ISO 639-2/T code from Components/HdsPisteLimbi.py: ron, eng,
+# deu) and sources (ISO 639-1: ro, en, de), plus implicitly searched languages: receiver subtitle preferences
+# ("Audio and subtitle language"), then English.
 
 DOUA = {
 	"ron": "ro", "eng": "en", "deu": "de", "fra": "fr", "ita": "it", "spa": "es", "por": "pt", "hun": "hu",
@@ -27,7 +27,7 @@ def _L():
 
 
 def canonic(text):
-	"""Un cod sau nume de limba de la o sursa („ro”, „RO”, „rum”, „Romanian”, „pt-br”) -> ron, eng, ...; sau None."""
+	"""A language code or name from a source ("ro", "RO", "rum", "Romanian", "pt-br") -> ron, eng, ...; or None."""
 	if not text:
 		return None
 	t = str(text).strip().lower()
@@ -43,7 +43,7 @@ def canonic(text):
 
 
 def nume(cod):
-	"""Numele limbii pentru om (tradus), din codul canonic."""
+	"""Language name for the user (translated), from the canonical code."""
 	L = _L()
 	if L is not None and cod:
 		try:
@@ -54,7 +54,7 @@ def nume(cod):
 
 
 def implicite():
-	"""Limbile cautate implicit, coduri canonice: preferintele de subtitrare ale receptorului, apoi engleza."""
+	"""Implicitly searched languages, canonical codes: receiver's subtitle preferences, then English."""
 	rez = []
 	L = _L()
 	if L is not None:

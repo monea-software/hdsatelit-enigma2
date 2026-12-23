@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Legatura ecranelor editorului de canale de pe televizor (Screens/HdsEditorCanale*.py) cu partea comuna a editorului
-(Components/HdsEditorCanale*.py: datele, operatiile, anularea, copia de siguranta, salvarea; aceeasi si pentru pagina
-web). Ecranele cheama numai metodele de aici; numele lor sunt cele din cereri-tv.md, iar fiecare trece la functia partii
-comune care face acelasi lucru. Modulul nu importa enigma: se probeaza pe PC cu o parte comuna falsa
-(teste/test_editor_canale_tv_*.py, prin `foloseste(modul)`)."""
+"""Link of channel editor screens on TV (Screens/HdsEditorCanale*.py) with the common part of the editor
+(Components/HdsEditorCanale*.py: data, operations, undo, backup, save; same for the web page). Screens call only
+methods from here; their names are those from cereri-tv.md, and each passes to the common part function that does the
+same thing. The module does not import enigma: it is tested on PC with a fake common part
+(tests/test_editor_canale_tv_*.py, through `foloseste(modul)`)."""
 
 _MODUL = {}
 
@@ -15,12 +15,12 @@ def _jurnal(text):
 
 
 def foloseste(modul):
-	"""Partea comuna data de mana (probele de pe PC)."""
+	"""Common part provided manually (PC tests)."""
 	_MODUL['m'] = modul
 
 
 def nucleu():
-	"""Modulul partii comune, sau None cand lipseste (atunci intrarile editorului nu se arata)."""
+	"""Common part module, or None when missing (then editor entries are not shown)."""
 	if 'm' in _MODUL:
 		return _MODUL['m']
 	try:
@@ -37,8 +37,8 @@ def disponibil():
 
 
 def buchet_automat(buchet_id):
-	"""Textul pentru om cand buchetul e refacut automat de alt modul al imaginii (DAB+ / DVB-T2 din satelit, DVB-I,
-	ultima scanare), altfel ''."""
+	"""Text for the user when the bouquet is automatically rebuilt by another image module (DAB+ / DVB-T2 from satellite, DVB-I,
+	last scan), otherwise ''."""
 	m = nucleu()
 	f = getattr(m, 'buchet_automat', None) if m is not None else None
 	if f is None or not buchet_id:
@@ -61,9 +61,9 @@ def _mesaj(e):
 
 
 class Ocupat(Exception):
-	"""Lista e deschisa pentru editare in alta parte (interfata web), sau sesiunea lucreaza acum (citire, salvare).
-	mesaj: textul pentru om; nesalvate: cate schimbari nesalvate are cealalta sesiune; acum: e chiar sesiunea asta,
-	ocupata cu un lucru in fundal (citirea, salvarea)."""
+	"""List is open for editing elsewhere (web interface), or the session is working now (reading, saving).
+	message: text for the user; unsaved: how many unsaved changes the other session has; now: it is this session,
+	busy with a background task (reading, saving)."""
 
 	def __init__(self, cine=None, mesaj='', nesalvate=0, acum=False):
 		Exception.__init__(self, mesaj)
@@ -74,21 +74,21 @@ class Ocupat(Exception):
 
 
 class Eroare(Exception):
-	"""O operatie care nu se poate face; mesajul e pentru om (tradus)."""
+	"""An operation that cannot be performed; the message is for the user (translated)."""
 
 
 class Preluat(Eroare):
-	"""Sesiunea a fost preluata de interfata web: ecranul se inchide."""
+	"""The session was taken over by the web interface: the screen is closing."""
 
 
 def _ridica(e):
-	"""Exceptiile partii comune -> Ocupat / Preluat / Eroare (ale ecranelor)."""
+	"""Common part exceptions -> Busy / Taken over / Error (of screens)."""
 	m = nucleu()
 	if m is not None:
 		if isinstance(e, getattr(m, 'Ocupat', ()) or ()):
 			cine = getattr(e, 'cine', None)
-			# cine e "tv" / "web" cand lista e deschisa in cealalta parte (televizor sau web); altfel editorul de aici
-			# lucreaza acum in fundal
+			# who is "tv" / "web" when the list is open on the other side (TV or web); otherwise, the editor here is now
+			# working in the background.
 			acum = not isinstance(cine, str)
 			raise Ocupat(None if acum else cine, _mesaj(e), getattr(e, 'nesalvate', 0) or 0, acum=acum)
 		if isinstance(e, getattr(m, 'Preluat', ()) or ()):
@@ -107,7 +107,7 @@ def _transforma(e):
 
 
 def unelte():
-	"""Modulul uneltelor partii comune (Components/HdsEditorCanaleUnelte: arhivele, m3u), sau None."""
+	"""The common part tools module (Components/HdsEditorCanaleUnelte: archives, m3u), or None."""
 	m = nucleu()
 	u = getattr(m, 'U', None) if m is not None else None
 	if u is not None:
@@ -119,10 +119,10 @@ def unelte():
 	return u
 
 
-# ---------------------------------------------------------------- importul si exportul de pe stick
+# ---------------------------------------------------------------- import and export from the USB stick
 
 DOSAR_IMPORT = '/tmp/hds-editor-tv-import'
-MAX_M3U = 8 * 1024 * 1024          # octetii unui fisier m3u citit de pe stick
+MAX_M3U = 8 * 1024 * 1024          # bytes of a m3u file read from the USB stick
 EXTENSII_M3U = ('.m3u', '.m3u8')
 
 
@@ -131,7 +131,7 @@ def e_m3u(cale):
 
 
 def citeste_m3u(cale):
-	"""Textul unui m3u de pe stick (octeti; partea comuna il decodeaza); ValueError cand e prea mare."""
+	"""The text of a m3u from the USB stick (bytes; the common part decodes it); ValueError when it is too large."""
 	import os
 	if os.path.getsize(cale) > MAX_M3U:
 		raise ValueError('m3u prea mare')
@@ -140,8 +140,8 @@ def citeste_m3u(cale):
 
 
 def despacheteaza(cale):
-	"""Arhiva de pe stick despachetata in DOSAR_IMPORT (golit intai). -> dosarul cu lista (lamedb sau bouquets.tv)
-	sau None. Ridica Eroare cand arhiva nu se poate citi. Pe un fir (nu atinge sesiunea)."""
+	"""Archive from the USB stick unpacked into DOSAR_IMPORT (cleared first). -> the folder with the list (lamedb or bouquets.tv)
+	or None. Raises Error when the archive cannot be read. On a thread (does not touch the session)."""
 	import os
 	import shutil
 	u = unelte()
@@ -166,7 +166,7 @@ def despacheteaza(cale):
 
 
 def ce_are(director):
-	"""{servicii, transpondere, buchete: [(id, nume, n, radio)]} al unei liste dintr-un dosar (pe un fir)."""
+	"""{services, transponders, bouquets: [(id, name, n, radio)]} of a list from a folder (on a thread)."""
 	u = unelte()
 	if u is None:
 		raise Eroare('')
@@ -174,7 +174,7 @@ def ce_are(director):
 
 
 def gaseste_lista(director):
-	"""Dosarul cu lista (lamedb sau bouquets.tv) din `director` sau de sub el, ori None."""
+	"""The folder with the list (lamedb or bouquets.tv) from `director` or below it, or None."""
 	u = unelte()
 	return u.gaseste_lista(director) if u is not None else None
 
@@ -194,8 +194,8 @@ def _t(text):
 
 
 class Fir(object):
-	"""O functie pe un fir separat (despachetarea unei arhive, scrierea pe stick); rezultatul vine pe firul enigma2 prin
-	`ceas` (eTimer al ecranului, privit la 100 ms). sincron=True (probele de pe PC): pe loc."""
+	"""A function on a separate thread (unpacking an archive, writing to the USB stick); the result comes on the enigma2
+	thread via `ceas` (screen's eTimer, watched at 100 ms). sync=True (tests on PC): on the spot."""
 
 	def __init__(self, ceas, sincron=False):
 		self.ceas = ceas
@@ -240,8 +240,8 @@ class Fir(object):
 
 
 def deschide_fundal(la_gata, la_eroare, cine='tv', nume=''):
-	"""Sesiunea de editare, cu citirea listei pe un fir al partii comune: la_gata(Sesiune) sau la_eroare(Ocupat /
-	Eroare), amandoua pe firul enigma2."""
+	"""Editing session, with list reading on a common part thread: la_gata(Session) or la_eroare(Busy /
+	Error), both on the enigma2 thread."""
 	m = nucleu()
 	if m is None:
 		la_eroare(Eroare(''))
@@ -259,7 +259,7 @@ def deschide_fundal(la_gata, la_eroare, cine='tv', nume=''):
 
 
 def deschide(cine='tv', nume=''):
-	"""Varianta pe loc (probele de pe PC). -> Sesiune; ridica Ocupat cand interfata web editeaza acum."""
+	"""On-the-spot variant (tests on PC). -> Session; raises Busy when the web interface is currently editing."""
 	m = nucleu()
 	if m is None:
 		raise Eroare('')
@@ -270,7 +270,7 @@ def deschide(cine='tv', nume=''):
 
 
 def preia(cine='tv', nume=''):
-	"""Ia sesiunea interfetei web (dupa intrebarea omului); apoi se deschide din nou cu deschide_fundal."""
+	"""Takes the web interface session (after the user's prompt); then it opens again with deschide_fundal."""
 	m = nucleu()
 	if m is None:
 		return False
@@ -292,7 +292,7 @@ def ocupat_de():
 
 
 def asculta(functie, da=True):
-	"""functie(fel, date) dupa "salvat", "intors", "preluat" (partea comuna, E.asculta)."""
+	"""function(type, data) after "saved", "returned", "taken over" (common part, E.listen)."""
 	m = nucleu()
 	if m is None:
 		return
@@ -306,8 +306,8 @@ def asculta(functie, da=True):
 
 
 class Sesiune(object):
-	"""Sesiunea partii comune vazuta de ecrane. Fiecare metoda e o trecere; exceptiile partii comune ies ca Eroare sau
-	Ocupat."""
+	"""Common part session seen by screens. Each method is a pass; common part exceptions exit as Error or
+	Busy."""
 
 	def __init__(self, s):
 		self.s = s
@@ -321,9 +321,9 @@ class Sesiune(object):
 			_ridica(e)
 
 	def __getattr__(self, nume):
-		"""Celelalte operatii ale partii comune (alternativele, satelitii, steagurile, detaliile, comparatia...), cu
-		exceptiile ei facute Eroare / Ocupat; o operatie pe care partea comuna n-o are ridica AttributeError (ecranele
-		intreaba intai `are`)."""
+		"""Other common part operations (alternatives, satellites, flags, details, comparison...), with its
+		exceptions made Error / Busy; an operation that the common part does not have raises AttributeError (screens
+		ask `are` first)."""
 		if nume.startswith('_'):
 			raise AttributeError(nume)
 		f = getattr(self.s, nume)
@@ -335,8 +335,8 @@ class Sesiune(object):
 		return trecere
 
 	def unealta(self, functie, la_gata, la_eroare):
-		"""functie() (o unealta care numai citeste lista) pe firul uneltelor al partii comune, cand il are; rezultatul
-		vine pe firul enigma2. Fara el, pe loc."""
+		"""function() (a tool that only reads the list) on the common part tools thread, when it has one; the result comes on the
+		enigma2 thread. Without it, on the spot."""
 		fundal = getattr(self.s, '_unealta_fundal', None)
 		if fundal is not None:
 			try:
@@ -353,7 +353,7 @@ class Sesiune(object):
 		la_gata(rez)
 
 	def refs_si_nume(self):
-		"""Referintele (canalele si fluxurile din buchete) si numele canalelor din lista, pentru siglele nefolosite."""
+		"""References (channels and streams in bouquets) and channel names from the list, for unused logos."""
 		d = getattr(self.s, 'd', None)
 		if d is not None:
 			refs = [sv.ref for sv in d.lamedb.servicii.values()]
@@ -363,7 +363,7 @@ class Sesiune(object):
 		canale = self._f('toate', None)
 		return [c.ref for c in canale], [c.nume for c in canale]
 
-	# ------------------------------------------------------------ sesiunea
+	# ------------------------------------------------------------ session
 	def inchide(self):
 		try:
 			self.s.inchide()
@@ -386,9 +386,9 @@ class Sesiune(object):
 		except Exception:
 			return False
 
-	# ------------------------------------------------------------ buchetele si intrarile
+	# ------------------------------------------------------------ bouquets and entries
 	def radacina(self, radio=False):
-		"""Id-ul listei buchetelor (bouquets.tv / bouquets.radio), tratata ca un buchet ale carui intrari sunt buchetele."""
+		"""The ID of the bouquet list (bouquets.tv / bouquets.radio), treated as a bouquet whose entries are the bouquets."""
 		f = getattr(self.s, 'radacina', None)
 		if f is not None:
 			return self._f('radacina', radio)
@@ -409,7 +409,7 @@ class Sesiune(object):
 	def in_buchete(self, ref):
 		return self._f('in_buchete', ref)
 
-	# ------------------------------------------------------------ sursele
+	# ------------------------------------------------------------ sources
 	def toate(self, radio=False):
 		return self._f('toate', radio)
 
@@ -417,7 +417,7 @@ class Sesiune(object):
 		return self._f('sateliti', radio)
 
 	def nume_satelit(self, poz):
-		"""Numele satelitului din satellites.xml („Astra 1N”), sau '' cand nu se stie."""
+		"""Satellite name from satellites.xml ("Astra 1N"), or '' when unknown."""
 		f = getattr(self.s, 'nume_satelit', None)
 		try:
 			return (f(poz) or '') if f is not None else ''
@@ -437,17 +437,17 @@ class Sesiune(object):
 		return self._f('serviciu', ref)
 
 	def transpondere(self, radio=False):
-		"""Transponderele cu canale de felul listei (TV / radio), de la vest la est si dupa frecventa."""
+		"""Transponders with channels of the list type (TV / radio), from west to east and by frequency."""
 		return [t for t in self._f('transpondere', None, radio) if getattr(t, 'n', 1)]
 
 	def din_transponder(self, tp_cheie):
 		return self._f('din_transponder', tp_cheie)
 
 	def cauta(self, text, radio=False, chei=None):
-		"""Numele, furnizorul, SID-ul si frecventa (partea comuna, ca in web); chei = numai aceste servicii. Ca in web
-		si: o referinta (1:0:19:...) da canalul ei; „*” si „?” se potrivesc pe tot numele („*sport” = se termina cu
-		sport); cand nu se gaseste nimic, o litera gresita, lipsa, in plus sau doua vecine schimbate in cuvintele de 4+
-		litere. Numele care incep cu textul vin intai (HdsEditorCanaleLogica.ordine_cautare)."""
+		"""Name, provider, SID, and frequency (common part, as in web); keys = only these services. As in web and:
+		a reference (1:0:19:...) gives its channel; "*" and "?" match the whole name ("*sport" = ends with sport);
+		when nothing is found, one wrong, missing, extra letter or two adjacent swapped in words of 4+ letters.
+		Names starting with the text come first (HdsEditorCanaleLogica.ordine_cautare)."""
 		from Screens import HdsEditorCanaleLogica as L
 		t = (text or '').strip()
 		if L.e_referinta(t):
@@ -468,7 +468,7 @@ class Sesiune(object):
 	def flux_nou(self, buchet_id, la, adresa, nume):
 		return self._f('flux_nou', buchet_id, la, adresa, nume)
 
-	# ------------------------------------------------------------ operatiile (fiecare cu anulare)
+	# ------------------------------------------------------------ operations (each with undo)
 	def adauga(self, buchet_id, refs, la=None):
 		return self._f('adauga', buchet_id, list(refs), la=la)
 
@@ -527,11 +527,11 @@ class Sesiune(object):
 		return self._f('sterge_servicii', list(refs))
 
 	def are(self, nume):
-		"""Partea comuna are operatia (randurile din MENU apar numai atunci)."""
+		"""The common part has the operation (MENU rows appear only then)."""
 		return hasattr(self.s, nume)
 
 	def scoate_din_toate(self, refs):
-		"""Canalele scoase din toate buchetele (raman in lista receptorului) -> cate randuri."""
+		"""Channels removed from all bouquets (remain in the receiver list) -> how many rows."""
 		return self._f('scoate_din_toate', list(refs))
 
 	def copiaza_buchet(self, buchet_id, nume=None):
@@ -541,7 +541,7 @@ class Sesiune(object):
 		return self._f('ascunde_buchet', buchet_id, da)
 
 	def are_import(self):
-		"""Importul de pe stick (m3u, arhiva, dosar) e in partea comuna."""
+		"""Import from the USB stick (m3u, archive, folder) is in the common part."""
 		return hasattr(self.s, 'importa_m3u') and hasattr(self.s, 'importa_dosar') and unelte() is not None
 
 	def are_export(self):
@@ -552,9 +552,9 @@ class Sesiune(object):
 		return self._f('importa_m3u', text, nume, radio, pe_grupe)
 
 	def importa_alese(self, director, buchete, mod='uneste'):
-		"""Numai buchetele alese ale unei liste: canalele lor care lipsesc adaugate (lamedb unit, nimic sters) si
-		buchetele puse (mod „inlocuieste”: ca in arhiva; „uneste”: numai randurile care lipsesc). Doi pasi ai partii
-		comune; daca al doilea nu merge, primul se anuleaza (lista ramane cum era)."""
+		"""Only chosen bouquets of a list: their missing channels added (lamedb unit, nothing deleted) and
+		bouquets placed ("replace" mode: as in archive; "merge": only missing rows). Two steps of the common
+		part; if the second fails, the first is undone (list remains as it was)."""
 		inainte = self._f('nesalvate'), self._f('de_anulat')
 		self._f('importa_dosar', director, ('lamedb',), None, 'uneste')
 		facut = (self._f('nesalvate'), self._f('de_anulat')) != inainte
@@ -566,12 +566,12 @@ class Sesiune(object):
 			raise
 
 	def importa_dosar(self, director, mod='inlocuieste'):
-		"""Lista din dosar (lamedb si buchetele): mod „inlocuieste” sau „uneste” (numai ce lipseste) -> {servicii,
-		transpondere, buchete}."""
+		"""List from folder (lamedb and bouquets): "replace" or "merge" mode (only what is missing) -> {services,
+		transponders, bouquets}."""
 		return self._f('importa_dosar', director, ('lamedb', 'buchete'), None, mod)
 
 	def arhiva(self, fel='tar.gz'):
-		"""Lista de acum (cu schimbarile nesalvate) ca arhiva etc/enigma2 + etc/tuxbox, ca la exportul din web."""
+		"""Current list (with unsaved changes) as archive etc/enigma2 + etc/tuxbox, as in web export."""
 		try:
 			return unelte().arhiva_listei(self.s, fel)
 		except Exception as e:
@@ -581,7 +581,7 @@ class Sesiune(object):
 		return self._f('exporta_m3u', buchet_id, gazda, port)
 
 	def schimbari(self):
-		"""Rezumatul de dinaintea salvarii ({} cand partea comuna nu-l are sau cade)."""
+		"""Summary before saving ({} when the common part does not have it or crashes)."""
 		f = getattr(self.s, 'schimbari', None)
 		try:
 			return (f() or {}) if f is not None else {}
@@ -608,10 +608,10 @@ class Sesiune(object):
 			_jurnal('nesalvate: %r' % (e,))
 			return 0
 
-	# ------------------------------------------------------------ salvarea si copiile
+	# ------------------------------------------------------------ saving and backups
 	def salveaza_fundal(self, la_gata, la_eroare):
-		"""Copia de siguranta, scrierea, reincarcarea listelor (si a listei de pe TV) pe un fir al partii comune;
-		la_gata(Copie) / la_eroare(Eroare) pe firul enigma2."""
+		"""Backup, writing, reloading lists (and the list from the TV) on a common part thread; la_gata(Backup)
+		/ la_eroare(Error) on the enigma2 thread."""
 		try:
 			self.s.salveaza_fundal(la_gata, lambda e: la_eroare(_transforma(e)))
 		except Exception as e:
@@ -629,7 +629,7 @@ class Sesiune(object):
 		except Exception as e:
 			la_eroare(_transforma(e))
 
-	# ------------------------------------------------------------ uneltele
+	# ------------------------------------------------------------ tools
 	def canale_test(self, radio=None):
 		return self._f('canale_test', radio)
 

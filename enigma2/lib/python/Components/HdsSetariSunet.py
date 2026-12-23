@@ -2,43 +2,40 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsSetariSunet.py: volumul si intarzierea sunetului, prin driverul original al placii de sunet.
-# Pe televizor: Meniu > Audio & Sound Tracks > „Volum și întârziere” (data/setup.xml, hds_setari_sunet); intarzierea
-# pistei de acum si in ecranul AUDIO (Screens/AudioSelection.py). In web: /volume-delay (volum_intarziere_web.py). Toate
-# folosesc numai functiile de aici.
+# HdsSetariSunet.py: volume and audio delay, via the original sound card driver. On TV:
+# Menu > Audio & Sound Tracks > "Volume and delay" (data/setup.xml, hds_setari_sunet); current track delay
+# also in AUDIO screen (Screens/AudioSelection.py). In web: /volume-delay (volum_intarziere_web.py). All use
+# only the functions from here.
 #
-# Ce face (verificat pe binarele receptorului):
-# - pasul volumului (1..10): tastele de volum (Components/VolumeControl.py) urca si coboara cu el, pe calea obisnuita
-#   a volumului (AUDIO_SET_MIXER, lib/dvb/volume.cpp);
-# - cat sta bara volumului pe ecran dupa ultima apasare (1..10 s, 3 ca inainte), in Components/VolumeControl.py;
-# - VOL8 (ozgurc67, Vu+ Solo SE): locul barei de volum (Sus in dreapta, din fabrica, ca pana atunci / La mijloc: bara mare,
-#   jos la mijlocul ecranului, cu semnul de mut tot acolo) si numarul nivelului langa bara (Nu din fabrica: tema HD Satelit
-#   nu-l arata pana atunci); Screens/Volume.py, Screens/Mute.py, Components/VolumeControl.py. Cu o tema straina ramane
-#   bara temei (si numarul ei, ca pana atunci);
-# - mutul tinut minte (config.audio.hds_mut, din VolumeControl): pus la loc la primul canal dupa pornire (mutLaPornire);
-# - volumul tinut minte pe canal: la fiecare schimbare de volum (VolumeControl.volSave, si din web) volumul se noteaza
-#   pentru canalul de acum; la pornirea unui canal (evStart, inainte sa porneasca sunetul lui) se pune volumul tinut
-#   minte, daca are. Un canal fara volum tinut minte pastreaza volumul de acum. La prima pornire de canal dupa pornirea
-#   receptorului se pune volumul salvat (config.audio.volume): altfel placa ramane pe 100 pana la prima apasare;
-# - volumul egal intre canale: AVC-ul motorului de sunet al placii (comanda „avc” din /proc/msp/sound0), in doua trepte:
-#   Usor (apropie incet volumul canalelor si al reclamelor) si Puternic (si diferenta dintre tare si incet mai mica).
-#   Motorul acestui cip nu are alt compresor (DRC pe iesire lipseste), deci compresia ceruta e treapta Puternic;
-# - 0.7.7 (VOL, dorinelu forum 795 #2702/#2704, Vu+ Solo 4K): pe Broadcom (Vu+, AX HD51 si ceilalti) volumul egal e
-#   nivelarea automata a driverului (Auto Volume Level), pe calea standard OE-Alliance, ca la celelalte imagini:
-#   /proc/stb/audio/avl_choices spune iesirile („dac spdif hdmi none” pe Vu+ Solo SE, din asistenta 07.11), iar
-#   /proc/stb/audio/avl primeste iesirea aleasa sau „none” (o scriere, fara rand nou, ca la OE-Alliance). Driverul
-#   nu are trepte, deci alegerile randului sunt Oprit si iesirile lui (HDMI, Optic, Analogic), cu alt ajutor (RANDURI,
-#   cheia HdsSunetAvl). Randul se arata dupa fisierele din /proc, nu dupa model. Pe HiSilicon (dosarul /proc/msp sau
-#   /proc/hisi) fisierele avl ale lui hi_dvb nu se ating deloc: citirea lor opreste nucleul (esteHisilicon);
-# - intarzierea sunetului pe HDMI si pe optic: compensarea pe iesire a placii („HDMI0 delaycomps N”, „SPDIF0
-#   delaycomps N”, 0..500 ms), la care se aduna intarzierea pistei de acum, tinuta minte pe canal si pe pista. Suma se
-#   scrie numai cand difera de ce arata placa (DelayComps(Nms) in /proc/msp/sound0): la pornirea canalului, la
-#   schimbarea pistei si a iesirii sunetului (trecerea AC3 neschimbata opreste si reporneste pista in placa), la
-#   iesirea din standby si cand se schimba setarea.
-# Balansul nu e aici: driverul nu il primeste pe nicio cale deschisa imaginii.
-# Cu setarile din fabrica (pas 5, fara memorie, AVC oprit, intarzieri 0) nu se scrie nimic in placa.
+# What it does (verified on receiver binaries):
+# - volume step (1..10): volume keys (Components/VolumeControl.py) go up and down with it, on the usual volume
+#   path (AUDIO_SET_MIXER, lib/dvb/volume.cpp);
+# - how long the volume bar stays on screen after the last press (1..10 s, 3 as before), in Components/VolumeControl.py;
+# - Volume and mute share a position. External skins keep their own layout and number visibility.
+# - remembered mute (config.audio.hds_mut, from VolumeControl): restored on the first channel after boot (mutLaPornire);
+# - remembered volume per channel: on every volume change (VolumeControl.volSave, and from web) the volume is noted
+#   for the current channel; on channel start (evStart, before its audio starts) the remembered volume is set, if it
+#   has one. A channel without remembered volume keeps the current volume. On the first channel start after receiver
+#   boot, the saved volume (config.audio.volume) is set: otherwise the card stays at 100 until the first press;
+# - equal volume between channels: sound card engine AVC (command "avc" from /proc/msp/sound0), in two steps: Light (slowly
+#   brings channel and commercial volumes closer) and Strong (and the difference between loud and quiet smaller). This
+#   chip's engine has no other compressor (DRC on output is missing), so the requested compression is the Strong step;
+# - 0.7.7 (VOL, dorinelu forum 795 #2702/#2704, Vu+ Solo 4K): on Broadcom (Vu+, AX HD51 and others) equal volume
+#   is the driver's Auto Volume Level, on the standard OE-Alliance path, like other images: /proc/stb/audio/avl_choices
+#   tells the outputs ("dac spdif hdmi none" on Vu+ Solo SE, from support 07.11), and /proc/stb/audio/avl
+#   receives the chosen output or "none" (a write, no newline, like OE-Alliance). The driver has no steps,
+#   so row choices are Off and its outputs (HDMI, Optical, Analog), with other help (ROWS, HdsSunetAvl key).
+#   The row is shown based on files in /proc, not model. On HiSilicon (/proc/msp or /proc/hisi folder)
+#   hi_dvb's avl files are not touched at all: reading them stops the kernel (esteHisilicon);
+# - HDMI and optical audio delay: output compensation on the board ("HDMI0 delaycomps N", "SPDIF0 delaycomps
+#   N", 0..500 ms), to which the current track delay, stored per channel and track, is added. The sum is written only
+#   when it differs from the board's value (DelayComps(Nms) in /proc/msp/sound0): at channel startup, when
+#   changing the track or audio output (changing AC3 without changes stops and restarts the track on the board), at
+#   standby exit, and when settings change. Balance
+# is not included: the driver does not receive it via any path open to the image.
+# With factory settings (step 5, no memory, AVC off, 0 delays), nothing is written to the board.
 #
-# Partea de sus nu importa enigma: se probeaza pe PC cu un /proc fals (HDS_PROBA_SUNET = radacina lui, ca HdsSunet).
+# The top part does not import enigma: it is tested on PC with a fake /proc (HDS_PROBA_SUNET = its root, like HdsSunet).
 
 from __future__ import absolute_import
 
@@ -50,32 +47,32 @@ import _thread
 
 PLACA = "proc/msp/sound0"
 MAX_OCTETI_PLACA = 65536
-# iesirile reglate: (cheia setarii, numele iesirii in driver)
+# adjusted outputs: (setting key, output name in driver)
 IESIRI = (("hdmi", "HDMI0"), ("optic", "SPDIF0"))
-INTARZIERE_MAX = 500          # ms, limita driverului (ajutorul din modulul placii: 0~500, pas 1 ms)
+INTARZIERE_MAX = 500          # ms, driver limit (help from card module: 0~500, 1 ms step)
 INTARZIERE_PAS = 10
-PISTA_MIN = -250              # intarzierea pistei se aduna la cea a iesirii; suma ramane in 0..500
+PISTA_MIN = -250              # track delay is added to output delay; sum remains in 0..500
 PISTA_MAX = 250
 PAS_MIN, PAS_MAX, PAS_IMPLICIT = 1, 10, 5
-# cat sta bara volumului pe ecran dupa ultima apasare, in secunde (3 = cat statea mereu, Components/VolumeControl.py)
+# how long the volume bar stays on screen after the last press, in seconds (3 = how long it always stayed, Components/VolumeControl.py)
 AFISARE_MIN, AFISARE_MAX, AFISARE_IMPLICIT = 1, 10, 3
-# cat sta semnul de mut pe ecran, in secunde; "0" = mereu (cum statea inainte). tfrc, LinuxSat 164122 #970392: sa plece
-# singur, ca bara volumului. Afisajul din fata il arata mai departe (Components/HdsAfisaj.py asculta numai onShow).
+# how long the mute sign stays on screen, in seconds; "0" = always (as it stayed before). tfrc, LinuxSat 164122 #970392: to go
+# away by itself, like the volume bar. Front display shows it further (Components/HdsAfisaj.py only listens to onShow).
 AFISARE_MUT_IMPLICIT = 5
-# 0.7.7 (OSD, asistenta 906594): la pornirea cu mutul tinut minte (si la volumul 0) semnul de mut sta pe ecran cel putin
-# atat, chiar daca setarea de mai sus e mai scurta: televizorul se aprinde greu prin HDMI/CEC si ar rata 5 s; "Mereu"
-# ramane mereu. La tasta MUTE ramane setarea omului.
+# 0.7.7 (OSD, support 906594): on boot with remembered mute (and at volume 0) the mute sign stays on screen at least that
+# long, even if the setting above is shorter: the TV turns on slowly via HDMI/CEC and would miss 5 s; "Always" remains
+# always. At the MUTE key, the user's setting remains.
 MUT_PORNIRE_MIN_MS = 15000
 VOLUM_EGAL = ("oprit", "usor", "puternic")
-# volumul egal pe Broadcom (Auto Volume Level al driverului, calea OE-Alliance): alegerile si valoarea scrisa
+# equal volume on Broadcom (driver's Auto Volume Level, OE-Alliance path): choices and written value
 AVL_ALEGERI = "proc/stb/audio/avl_choices"
 AVL = "proc/stb/audio/avl"
 AVL_OPRIT = "none"
-AVL_IESIRI = ("hdmi", "spdif", "dac")    # ordinea din meniu, ca la OE-Alliance (Off, HDMI, S/PDIF, DAC)
+AVL_IESIRI = ("hdmi", "spdif", "dac")    # menu order, like OE-Alliance (Off, HDMI, S/PDIF, DAC)
 MAX_OCTETI_AVL = 256
-# atributele AVC pe trepte (limitele driverului: prag -39..-17 dB, castig 0..8 dB, limita -16..-6 dB, atac si revenire
-# 20..2000 ms). Ordinea scrierii: fiecare comanda schimba un atribut si le verifica pe toate, deci timpii intai, apoi
-# castigul, pragul si limita (limita ramane mereu peste prag). Valorile sunt puncte de plecare, de potrivit la ascultare.
+# AVC attributes in steps (driver limits: threshold -39..-17 dB, gain 0..8 dB, limit -16..-6 dB, attack and release
+# 20..2000 ms). Writing order: each command changes an attribute and checks them all, so times first, then gain,
+# threshold and limit (limit always remains above threshold). Values are starting points, to be adjusted by ear.
 AVC = {
 	"usor": (("attacktime", 200), ("releasetime", 2000), ("gain", 3), ("thrhd", -20), ("limit", -6)),
 	"puternic": (("attacktime", 50), ("releasetime", 500), ("gain", 6), ("thrhd", -30), ("limit", -10)),
@@ -85,7 +82,7 @@ MAX_CANALE = 3000
 MAX_OCTETI = 1024 * 1024
 MAX_CHEIE = 200
 PAUZA_SCRIERE_S = 3.0
-# verificarile intarzierii dupa un eveniment (ms): placa reporneste pista putin dupa pornirea canalului
+# delay checks after an event (ms): card restarts track shortly after channel start
 VERIFICARI_START = (400, 1500, 4000)
 VERIFICARI_PISTA = (300, 1500)
 VERIFICARI_IESIRE = (500, 2000, 5000)
@@ -101,12 +98,12 @@ _STARE = {"memorie": None, "pornit": False, "nav": None, "ceas_nav": None, "ince
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la afisare."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon display."""
 	return text
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi pe PC."""
+	"""Translation enigma2 (_ function from builtins), or the text itself on PC."""
 	if not text:
 		return text or ""
 	try:
@@ -120,7 +117,7 @@ def _jurnal(text):
 
 
 def notaVolum(si=None):
-	"""Aceeasi explicatie la prima pornire, in setari si in pagina web."""
+	"""Same explanation at first boot, in settings and on the web page."""
 	if si is None:
 		from Components.SystemInfo import SystemInfo
 		si = SystemInfo
@@ -129,9 +126,9 @@ def notaVolum(si=None):
 	return _t("Receptorul nu are egalizare automată a volumului. Poți activa «Volumul ținut minte pe canal» în Volum și întârziere și regla fiecare canal o dată.")
 
 
-# ---------------------------------------------------------------- randurile (televizor si web, aceleasi texte)
+# ---------------------------------------------------------------- rows (TV and web, same texts)
 
-# (cheia web, atributul din config.hds_setari_sunet, eticheta, ajutorul scurt, cheia SystemInfo ceruta sau None)
+# (web key, attribute from config.hds_setari_sunet, label, short help, required SystemInfo key or None)
 RANDURI = (
 	("pas", "pas_volum", N_("Pasul volumului"),
 		N_("Cât crește sau scade volumul la o apăsare pe tastele de volum (volumul merge de la 0 la 100)."), None),
@@ -142,9 +139,9 @@ RANDURI = (
 		N_("Câte secunde rămâne bara volumului pe ecran după ultima apăsare pe tastele de volum."), None),
 	("mut", "afisare_mut", N_("Cât stă semnul de mut pe ecran"),
 		N_("Câte secunde rămâne semnul de mut pe ecran după apăsarea pe MUTE. Mereu: semnul stă până pornește din nou sunetul."), None),
-	# VOL8: locul barei si numarul (Screens/Volume.py); se schimba pe loc (Components/VolumeControl.py, notificatorii)
+	# VolumeControl applies both choices immediately, including changes from the web.
 	("loc", "loc_volum", N_("Locul barei de volum"),
-		N_("Sus în dreapta: ca până acum. La mijloc: bară mare, jos, la mijlocul ecranului, de văzut de departe; semnul de mut stă și el acolo. Cu o temă străină rămâne bara temei."), None),
+		N_("Alege unde apar bara de volum și semnul de mut. Cu «La mijloc» vezi o bară mare în partea de jos a ecranului. Cu «Sus, centrat» vezi o bară compactă pe un rând. Alte teme își păstrează bara proprie."), None),
 	("numar", "numar_volum", N_("Arată numărul lângă bara de volum"),
 		N_("Da: lângă bara de volum se vede și nivelul, de la 0 la 100."), None),
 	("canal", "volum_pe_canal", N_("Volumul ținut minte pe canal"),
@@ -152,7 +149,7 @@ RANDURI = (
 	("egal", "volum_egal", N_("Volum egal între canale"),
 		N_("Placa de sunet apropie singură volumul: canalele și reclamele tari se aud mai încet, cele încete mai tare. Puternic micșorează și diferența dintre tare și încet (bun noaptea). Nu lucrează când sunetul pleacă neschimbat spre televizor."),
 		"HdsSunetAvc"),
-	# acelasi rand pe Broadcom (Auto Volume Level al driverului): alegerile sunt iesirile, deci alt ajutor
+	# same row on Broadcom (driver's Auto Volume Level): choices are outputs, so different help
 	("egal", "volum_egal", N_("Volum egal între canale"),
 		N_("Receptorul apropie singur volumul: canalele și reclamele tari se aud mai încet, cele încete mai tare. Alege pe unde asculți: HDMI, optic sau analogic. Nu lucrează când sunetul pleacă neschimbat spre televizor."),
 		"HdsSunetAvl"),
@@ -170,7 +167,7 @@ RANDURI = (
 	("pcm", "av.generalPCMdelay", N_("PCM audio delay (ms)"),
 		N_("Adjust sound timing when voices do not match lip movements."), "HdsIntarziereGenerala"),
 )
-LOC_VOLUM = (("dreapta", N_("Sus în dreapta")), ("mijloc", N_("La mijloc")))
+LOC_VOLUM = (("dreapta", N_("Sus în dreapta")), ("mijloc", N_("La mijloc")), ("sus_centrat", N_("Sus, centrat")))
 LOC_VOLUM_IMPLICIT = "dreapta"
 NUME_VOLUM_EGAL = {"oprit": N_("Oprit"), "usor": N_("Ușor"), "puternic": N_("Puternic")}
 NUME_AVL = {"hdmi": "HDMI", "spdif": N_("Optic"), "dac": N_("Analogic")}
@@ -179,7 +176,7 @@ AJUTOR_PISTA = N_("Se adună la întârzierea ieșirii, numai pentru pista de su
 
 
 def textMs(ms):
-	"""„120 ms”, „+40 ms”, „−40 ms” (minus tipografic, se citeste bine de la 3 m)."""
+	""""120 ms", "+40 ms", "−40 ms" (typographic minus, reads well from 3 m)."""
 	ms = int(ms)
 	return (u"−%d ms" % -ms) if ms < 0 else u"%d ms" % ms
 
@@ -207,16 +204,16 @@ def alegeriPasLung():
 
 
 def alegeriAfisare():
-	"""„1 s” ... „10 s”: simbolul secundei, ca „ms” la intarzieri, la fel in orice limba si fara plural."""
+	""""1 s" ... "10 s": second symbol, like "ms" for delays, same in any language and without plural."""
 	return [(str(v), "%d s" % v) for v in range(AFISARE_MIN, AFISARE_MAX + 1)]
 
 
 def alegeriAfisareMut():
-	"""Alegerile: Mereu, apoi 1 s ... 10 s (textul Mereu se traduce la afisare, ca celelalte alegeri)."""
+	"""Choices: Always, then 1 s ... 10 s (Always text is translated on display, like other choices)."""
 	return [("0", N_("Mereu"))] + alegeriAfisare()
 
 
-# ---------------------------------------------------------------- placa de sunet (curat, fara enigma)
+# ---------------------------------------------------------------- sound card (clean, without enigma)
 
 def radacina():
 	return os.environ.get("HDS_PROBA_SUNET") or "/"
@@ -227,7 +224,7 @@ def _cale(rad, relativ):
 
 
 def limiteaza(v, jos, sus):
-	"""Intregul cel mai apropiat, in jos..sus; textele rele (si „1e999”, „nan”) dau 0 adus in jos..sus."""
+	"""Nearest integer, down..up; bad texts (and "1e999", "nan") give 0 brought down..up."""
 	try:
 		v = int(round(float(v)))
 	except (TypeError, ValueError, OverflowError):
@@ -239,8 +236,8 @@ _RAND_IESIRE = re.compile(r"^\s*([A-Z]+[0-9]+):\s*Status\(([^)]*)\)(.*)$")
 
 
 def iesiriDinText(text):
-	"""Randurile iesirilor din /proc/msp/sound0 -> {"HDMI0": {"stare", "mut", "volum", "intarziere"}, ...}; valorile
-	lipsa raman None."""
+	"""Output rows from /proc/msp/sound0 -> {"HDMI0": {"state", "mute", "volume", "delay"}, ...}; missing values
+	remain None."""
 	rez = {}
 	for rand in (text or "").splitlines():
 		m = _RAND_IESIRE.match(rand)
@@ -262,8 +259,8 @@ def iesiriDinText(text):
 
 
 def _procFundal(functie, *argumente):
-	# fisierele driverului (/proc/msp, /proc/hisi), citite de pe firul principal: prin firul de fundal
-	# (Components/HdsProcFundal.py); fara modul (probele de pe PC), direct
+	# driver files (/proc/msp, /proc/hisi), read from the main thread: via background thread
+	# (Components/HdsProcFundal.py); without module (PC tests), directly.
 	try:
 		from Components import HdsProcFundal
 	except Exception:
@@ -280,7 +277,7 @@ def _citestePlacaText(cale):
 
 
 def citestePlaca(rad=None):
-	"""Iesirile placii (iesiriDinText) sau None cand /proc/msp/sound0 lipseste (alt receptor, PC)."""
+	"""Card outputs (iesiriDinText) or None when /proc/msp/sound0 is missing (other receiver, PC)."""
 	text = _procFundal(_citestePlacaText, _cale(rad, PLACA))
 	if text is None:
 		return None
@@ -288,29 +285,29 @@ def citestePlaca(rad=None):
 
 
 def areIntarziere(rad=None):
-	"""Placa arata compensarea pe iesire la HDMI sau la optic."""
+	"""Card shows output compensation on HDMI or optical."""
 	placa = citestePlaca(rad)
 	return bool(placa) and any((placa.get(n) or {}).get("intarziere") is not None for k, n in IESIRI)
 
 
 def areAvc(rad=None):
-	"""Comanda „avc” e a aceluiasi driver (hi_aiao) care face /proc/msp/sound0 (tabelul comenzilor lui); o aplica
-	motorul de sunet din software (hi_adsp, iMedia AVC)."""
+	""""avc" command belongs to the same driver (hi_aiao) that makes /proc/msp/sound0 (its command table); it is applied
+	by the software sound engine (hi_adsp, iMedia AVC)."""
 	return bool(citestePlaca(rad))
 
 
 def esteHisilicon(rad=None):
-	"""Driverul HiSilicon: dosarele /proc/msp si /proc/hisi apar cu modulele lui, inaintea lui hi_dvb (care face
-	/proc/stb) si a enigma2; acelasi semn ca HdsSunet._faraCitireDriver. Acolo hi_dvb are si /proc/stb/audio/avl si
-	avl_choices, dar citirea lor opreste nucleul (Oops in proc_audio_avl_read pe SF8008 si Viper 4K), deci calea avl nu
-	le atinge deloc, nici macar nu le cauta."""
+	"""HiSilicon driver: /proc/msp and /proc/hisi folders appear with its modules, before hi_dvb (which makes /proc/stb)
+	and enigma2; same sign as HdsSunet._faraCitireDriver. There hi_dvb also has /proc/stb/audio/avl and avl_choices,
+	but reading them stops the kernel (Oops in proc_audio_avl_read on SF8008 and Viper 4K), so the avl path does not touch
+	them at all, not even looking for them."""
 	return os.path.isdir(_cale(rad, "proc/msp")) or os.path.isdir(_cale(rad, "proc/hisi"))
 
 
 def iesiriAvl(rad=None):
-	"""Iesirile pe care driverul Broadcom le niveleaza (/proc/stb/audio/avl_choices), in ordinea din meniu: [] pe
-	HiSilicon (nu se deschide nimic), fara fisiere, fara drept de scriere in /proc/stb/audio/avl sau fara „none” in
-	alegeri (nivelarea n-ar avea cum sa se opreasca). Cuvintele necunoscute nu se arata."""
+	"""Outputs that the Broadcom driver levels (/proc/stb/audio/avl_choices), in menu order: [] on
+	HiSilicon (nothing opens), no files, no write permission in /proc/stb/audio/avl or no "none" in
+	choices (leveling would have no way to stop). Unknown words are not shown."""
 	if esteHisilicon(rad):
 		return []
 	cale = _cale(rad, AVL)
@@ -327,16 +324,16 @@ def iesiriAvl(rad=None):
 
 
 def alegeriVolumEgal(iesiri=None):
-	"""Alegerile randului „Volum egal între canale”: HiSilicon (si fara driver) Oprit, Ușor, Puternic, treptele AVC-ului;
-	Broadcom Oprit si iesirile Auto Volume Level ale driverului (iesiriAvl)."""
+	""""Equal volume between channels" row choices: HiSilicon (and without driver) Off, Light, Strong, AVC steps;
+	Broadcom Off and driver's Auto Volume Level outputs (iesiriAvl)."""
 	if iesiri:
 		return [("oprit", NUME_VOLUM_EGAL["oprit"])] + [(i, NUME_AVL[i]) for i in iesiri if i in NUME_AVL]
 	return [(k, NUME_VOLUM_EGAL[k]) for k in VOLUM_EGAL]
 
 
 def scrieAvl(valoare, rad=None):
-	"""Iesirea aleasa (sau „none”) in /proc/stb/audio/avl, o scriere fara rand nou, ca la OE-Alliance. -> True cand a
-	mers. Pe HiSilicon nu se scrie niciodata (esteHisilicon)."""
+	"""Chosen output (or "none") in /proc/stb/audio/avl, a write without newline, like OE-Alliance. -> True when it
+	worked. On HiSilicon it is never written (esteHisilicon)."""
 	if esteHisilicon(rad):
 		return False
 	try:
@@ -353,7 +350,7 @@ def scrieAvl(valoare, rad=None):
 
 
 def pePas(ms, jos=PISTA_MIN, sus=PISTA_MAX):
-	"""Intarzierea adusa la cel mai apropiat multiplu de INTARZIERE_PAS, in jos..sus."""
+	"""Delay brought to the nearest multiple of INTARZIERE_PAS, rounded down..up."""
 	ms = limiteaza(ms, jos, sus)
 	return limiteaza(int(round(ms / float(INTARZIERE_PAS))) * INTARZIERE_PAS, jos, sus)
 
@@ -363,8 +360,8 @@ def intarziereTotala(baza, adaos):
 
 
 def comenziIntarziere(dorit, placa):
-	"""dorit = {"HDMI0": ms, ...}; placa = citestePlaca(). -> comenzile pentru iesirile care arata alta valoare. Fara
-	placa (None) sau fara randul iesirii nu se scrie nimic: nu e acest driver."""
+	"""desired = {"HDMI0": ms, ...}; card = citestePlaca(). -> commands for outputs showing a different value. Without a card
+	(None) or without the output row, nothing is written: this is not this driver."""
 	rez = []
 	if not placa:
 		return rez
@@ -381,16 +378,16 @@ def comenziIntarziere(dorit, placa):
 
 
 def comenziAvc(nivel):
-	"""Comenzile pentru treapta AVC: oprit -> „avc off”; altfel atributele, apoi „avc on”."""
+	"""Commands for AVC step: off -> "avc off"; otherwise attributes, then "avc on"."""
 	if nivel not in AVC:
 		return ["avc off"]
 	return ["avc %s %d" % (nume, v) for nume, v in AVC[nivel]] + ["avc on"]
 
 
 def scrieComenzi(comenzi, rad=None, cazute=None):
-	"""Fiecare comanda intr-o scriere separata in /proc/msp/sound0 (driverul ia o comanda pe scriere). -> cate au mers.
-	O comanda refuzata de driver da eroare la scriere (si „proc cmd is fault” in jurnalul nucleului); cu `cazute` (o
-	lista), comenzile refuzate se adauga in ea."""
+	"""Each command in a separate write to /proc/msp/sound0 (the driver takes one command per write). -> how many succeeded.
+	A command refused by the driver gives a write error (and "proc cmd is fault" in the kernel log); with `cazute`
+	(a list), refused commands are added to it."""
 	bune = 0
 	cale = _cale(rad, PLACA)
 	for c in comenzi:
@@ -411,11 +408,11 @@ def scrieComenzi(comenzi, rad=None, cazute=None):
 	return bune
 
 
-# ---------------------------------------------------------------- canalele si memoria lor (curat)
+# ---------------------------------------------------------------- channels and their memory (clean)
 
 def cheieCanal(text):
-	"""Referinta unui serviciu -> cheia canalului: DVB „sid:tsid:onid:spatiu” (hexazecimal, fara tipul serviciului),
-	flux „url:” + adresa; fisierele (inregistrari, filme) nu au cheie (None)."""
+	"""Service reference -> channel key: DVB "sid:tsid:onid:space" (hexadecimal, without service type), stream
+	"url:" + address; files (recordings, movies) have no key (None)."""
 	try:
 		t = (text or u"").strip()
 	except AttributeError:
@@ -462,9 +459,9 @@ def _curataIntrare(v):
 
 
 class MemorieCanale(object):
-	"""Volumul si intarzierea pistelor tinute minte pe canal, in FISIER (JSON). Scrierea se amana PAUZA_SCRIERE_S dupa
-	ultima schimbare (apasarile repetate nu scriu de fiecare data pe memoria receptorului): .nou + fsync + os.replace.
-	Un fisier stricat nu opreste nimic (se porneste de la zero)."""
+	"""Volume and track delay remembered on the channel, in FILE (JSON). Writing is delayed PAUZA_SCRIERE_S after the
+	last change (repeated presses do not write to the receiver memory every time): .new + fsync + os.replace. A
+	corrupted file does not stop anything (it starts from zero)."""
 
 	def __init__(self, cale=FISIER, ceas=time.time, maxCanale=MAX_CANALE):
 		self.cale = cale
@@ -512,7 +509,7 @@ class MemorieCanale(object):
 		return (self._incarca().get(cheie) or {}).get("v")
 
 	def noteazaVolum(self, cheie, v):
-		"""Volumul 1..100 pentru canal (0 nu se tine minte: e mutul facut din volum). -> True daca s-a schimbat."""
+		"""Volume 1..100 for channel (0 is not remembered: it is mute made from volume). -> True if changed."""
 		if not cheie or len(cheie) > MAX_CHEIE:
 			return False
 		v = limiteaza(v, 0, 100)
@@ -532,7 +529,7 @@ class MemorieCanale(object):
 		return ((self._incarca().get(cheie) or {}).get("i") or {}).get(str(int(pid)), 0)
 
 	def noteazaIntarziere(self, cheie, pid, ms):
-		"""Intarzierea pistei `pid` a canalului (ms, -250..250, din 10 in 10; 0 o uita). -> True daca s-a schimbat."""
+		"""Delay of channel track `pid` (ms, -250..250, from 10 to 10; 0 forgets it). -> True if changed."""
 		if not cheie or pid is None or len(cheie) > MAX_CHEIE:
 			return False
 		ms = pePas(ms)
@@ -564,7 +561,7 @@ class MemorieCanale(object):
 		return sum(len(v.get("i") or {}) for v in self._incarca().values())
 
 	def uitaVolume(self):
-		"""Uita volumele tuturor canalelor (intarzierile pistelor raman). -> cate s-au uitat."""
+		"""Forgets volumes of all channels (track delays remain). -> how many were forgotten."""
 		d = self._incarca()
 		n = 0
 		for k in list(d.keys()):
@@ -578,7 +575,7 @@ class MemorieCanale(object):
 		return n
 
 	def scrieDaca(self, fortat=False):
-		"""Scrie fisierul daca a venit vremea (sau fortat si e ceva de scris). -> True daca s-a scris."""
+		"""Writes file if time has come (or forced and there is something to write). -> True if written."""
 		if self.de_scris_la is None or (not fortat and self.ceas() < self.de_scris_la):
 			return False
 		text = json.dumps({"versiune": 1, "canale": self._incarca()}, ensure_ascii=True, separators=(",", ":"),
@@ -610,18 +607,18 @@ def memorie():
 	return _STARE["memorie"]
 
 
-# ---------------------------------------------------------------- setarile (cu enigma, importuri tarzii)
+# ---------------------------------------------------------------- settings (with enigma, late imports)
 
 def initConfig():
-	"""config.hds_setari_sunet si cheile SystemInfo; din Components/AVSwitch.InitAVSwitch, inaintea meniurilor."""
+	"""config.hds_setari_sunet and SystemInfo keys; from Components/AVSwitch.InitAVSwitch, before menus."""
 	from Components.config import config, ConfigSubsection, ConfigSelection, ConfigYesNo
 	from Components.SystemInfo import SystemInfo
-	# Broadcom: iesirile Auto Volume Level ale driverului, cunoscute de la incarcarea modulelor (inaintea enigma2)
+	# Broadcom: driver's Auto Volume Level outputs, known from module loading (before enigma2)
 	iesiri = iesiriAvl()
 	if "hds_setari_sunet" not in config.content.items:
 		config.hds_setari_sunet = ConfigSubsection()
 		c = config.hds_setari_sunet
-		# textele alegerilor raman netraduse aici (limba nu e inca pusa); ConfigSelection si web-ul le traduc la afisare
+		# choice texts remain untranslated here (language not yet set); ConfigSelection and web translate them on display
 		c.pas_volum = ConfigSelection(choices=alegeriPas(), default=str(PAS_IMPLICIT))
 		c.pas_volum_lung = ConfigSelection(choices=alegeriPasLung(), default="0")
 		c.afisare_volum = ConfigSelection(choices=alegeriAfisare(), default=str(AFISARE_IMPLICIT))
@@ -652,7 +649,7 @@ def _laSoftware(el=None):
 
 
 def _opresteSoftware():
-	# Nu incarca modulul la fiecare schimbare de canal cu setarea din fabrica.
+	# Do not load module on every channel change with factory setting.
 	import sys
 	m = sys.modules.get("Components.HdsVolumMasurat")
 	if m is not None:
@@ -672,7 +669,7 @@ def _valoare(atribut, implicit=None):
 
 
 def pasVolum():
-	"""Pasul tastelor de volum (1..10); 5 fara setari."""
+	"""Volume key step (1..10); 5 without settings."""
 	return limiteaza(_valoare("pas_volum", PAS_IMPLICIT), PAS_MIN, PAS_MAX)
 
 
@@ -683,24 +680,24 @@ def pasVolumLung():
 
 
 def afisareVolumMs():
-	"""Cat sta bara volumului pe ecran (Components/VolumeControl.py), in ms; 3000 fara setari."""
+	"""How long volume bar stays on screen (Components/VolumeControl.py), in ms; 3000 without settings."""
 	return 1000 * limiteaza(_valoare("afisare_volum", AFISARE_IMPLICIT), AFISARE_MIN, AFISARE_MAX)
 
 
 def afisareMutMs():
-	"""Cat sta semnul de mut pe ecran (Components/VolumeControl.py), in ms; 0 = mereu; 5000 fara setari."""
+	"""How long mute sign stays on screen (Components/VolumeControl.py), in ms; 0 = always; 5000 without settings."""
 	v = limiteaza(_valoare("afisare_mut", AFISARE_MUT_IMPLICIT), 0, AFISARE_MAX)
 	return 1000 * v
 
 
 def locVolum():
-	"""VOL8: "dreapta" (sus in dreapta, din fabrica) sau "mijloc"; "dreapta" fara setari sau cu o valoare necunoscuta."""
+	"""Use the factory position for missing or unknown values."""
 	v = _valoare("loc_volum", LOC_VOLUM_IMPLICIT)
 	return v if v in [k for k, t in LOC_VOLUM] else LOC_VOLUM_IMPLICIT
 
 
 def numarVolum():
-	"""VOL8: numarul nivelului langa bara de volum (tema HD Satelit); False fara setari."""
+	"""VOL8: level number next to volume bar (HD Satelit theme); False without settings."""
 	return bool(_valoare("numar_volum", False))
 
 
@@ -712,7 +709,7 @@ def intarziereIesire(cheie):
 	return limiteaza(_valoare("intarziere_" + cheie, 0), 0, INTARZIERE_MAX)
 
 
-# ---------------------------------------------------------------- canalul si pista de acum
+# ---------------------------------------------------------------- current channel and track
 
 def _nav():
 	try:
@@ -723,7 +720,7 @@ def _nav():
 
 
 def canalAcum():
-	"""(cheia, numele) canalului care merge, sau (None, "")."""
+	"""(key, name) of the running channel, or (None, "")."""
 	nav = _nav()
 	try:
 		ref = nav.getCurrentlyPlayingServiceReference() if nav else None
@@ -745,7 +742,7 @@ def canalAcum():
 
 
 def pistaAcum():
-	"""(pid, descrierea) pistei de sunet care merge, sau (None, "")."""
+	"""(pid, description) of the running audio track, or (None, "")."""
 	nav = _nav()
 	try:
 		service = nav.getCurrentService() if nav else None
@@ -767,7 +764,7 @@ def pistaAcum():
 
 
 def intarzierePista():
-	"""Pentru ecranul AUDIO si web: {"cheie", "canal", "pid", "pista", "ms"} sau None (fara canal DVB sau fara pista)."""
+	"""For AUDIO screen and web: {"key", "channel", "pid", "track", "ms"} or None (no DVB channel or no track)."""
 	cheie, nume = canalAcum()
 	pid, text = pistaAcum()
 	if not cheie or pid is None:
@@ -776,7 +773,7 @@ def intarzierePista():
 
 
 def seteazaIntarzierePista(ms, cheie=None, pid=None):
-	"""Intarzierea pistei de acum (sau a celei date), tinuta minte, scrisa pe loc in placa. -> valoarea pusa sau None."""
+	"""Current track delay (or given one), remembered, written on the spot to the card. -> set value or None."""
 	if cheie is None or pid is None:
 		p = intarzierePista()
 		if p is None:
@@ -789,10 +786,10 @@ def seteazaIntarzierePista(ms, cheie=None, pid=None):
 	return ms
 
 
-# ---------------------------------------------------------------- aplicarea in placa
+# ---------------------------------------------------------------- application to the card
 
 def intarzieriDorite(adaos=None):
-	"""{"HDMI0": ms, "SPDIF0": ms} pentru pista de acum."""
+	"""{"HDMI0": ms, "SPDIF0": ms} for current track."""
 	if adaos is None:
 		p = intarzierePista()
 		adaos = p["ms"] if p else 0
@@ -800,7 +797,7 @@ def intarzieriDorite(adaos=None):
 
 
 def verifica(rad=None):
-	"""Pune intarzierile in placa unde difera. -> comenzile scrise."""
+	"""Sets delays in the card where they differ. -> written commands."""
 	try:
 		from Components.SystemInfo import SystemInfo
 		if not SystemInfo.get("HdsSunetIntarziere"):
@@ -815,7 +812,7 @@ def verifica(rad=None):
 
 
 def _caleVolumEgal():
-	"""„avl” (Broadcom, Auto Volume Level al driverului), „avc” (HiSilicon, placa gasita) sau None (fara driver)."""
+	"""“avl” (Broadcom, driver Auto Volume Level), “avc” (HiSilicon, board found), or None (no driver)."""
 	try:
 		from Components.SystemInfo import SystemInfo
 	except Exception:
@@ -826,9 +823,9 @@ def _caleVolumEgal():
 
 
 def aplicaAvc(fortat=False, rad=None):
-	"""Pune volumul egal ales: pe HiSilicon treapta AVC in /proc/msp/sound0, pe Broadcom iesirea in /proc/stb/audio/avl.
-	Placa HiSilicon nu arata AVC in /proc, iar /proc/stb/audio/avl nu se citeste, deci se scrie numai la schimbare, la
-	pornire (cand nu e oprit: oprit e starea driverului la pornire) si dupa standby (fortat)."""
+	"""Sets the volume level: on HiSilicon, AVC step in /proc/msp/sound0; on Broadcom, output in /proc/stb/audio/avl. The
+	HiSilicon board does not show AVC in /proc, and /proc/stb/audio/avl is not readable, so it is written only on change,
+	at boot (when not off: off is the driver state at boot), and after standby (forced)."""
 	cale = _caleVolumEgal()
 	if cale is None:
 		return []
@@ -851,14 +848,14 @@ def aplicaAvc(fortat=False, rad=None):
 	cazute = []
 	scrieComenzi(comenzi, rad, cazute)
 	if cazute:
-		# un atribut refuzat din cauza celorlalte (verificate toate la fiecare schimbare) trece dupa ce s-au pus ele
+		# An attribute rejected due to others (all checked on every change) is applied after they are set.
 		_jurnal("AVC: se scriu din nou %d comenzi refuzate" % len(cazute))
 		scrieComenzi(cazute, rad)
 	_STARE["avc_scris"] = nivel
 	return comenzi
 
 
-# ---------------------------------------------------------------- volumul
+# ---------------------------------------------------------------- volume
 
 def _volumControl():
 	try:
@@ -868,8 +865,53 @@ def _volumControl():
 		return None
 
 
+def volumAcum():
+	"""Read the current channel's level, which can differ from the saved startup level."""
+	vc = _volumControl()
+	if vc is not None:
+		try:
+			return {"valoare": int(vc.getVolume()), "mut": bool(vc.isMuted())}
+		except Exception:
+			pass
+	return None
+
+
+def notaVolumMic(volum):
+	if not volum or not 0 <= volum["valoare"] < 30:
+		return ""
+	if volum["mut"]:
+		return _t(N_("Sunetul receptorului e oprit. Volumul e la %d din 100.")) % volum["valoare"]
+	return _t(N_("Volumul receptorului e mic (%d din 100). Îl poți mări cu VOL+.")) % volum["valoare"]
+
+
+def ajutorVolum(text):
+	nota = notaVolumMic(volumAcum())
+	return nota + "\n" + text if nota and text else nota or text
+
+
+def urmaresteVolum(ecran):
+	"""Refresh open settings on remote and web changes without polling."""
+	from Components.config import config
+	audio = getattr(config, "audio", None)
+	if audio is None:
+		return
+
+	nota = notaVolumMic(volumAcum())
+
+	def actualizeaza(element):
+		nonlocal nota
+		noua = notaVolumMic(volumAcum())
+		if noua != nota:
+			nota = noua
+			ecran.updateDescription()
+
+	for element in (audio.volume, audio.hds_mut):
+		element.addNotifier(actualizeaza, initial_call=False)
+		ecran.onClose.append(lambda el=element: el.removeNotifier(actualizeaza))
+
+
 def _volumSalvat():
-	"""config.audio.volume (il face Components/VolumeControl.py la pornirea interfetei), sau None inca."""
+	"""config.audio.volume (set by Components/VolumeControl.py at interface boot), or None so far."""
 	try:
 		from Components.config import config
 		return limiteaza(config.audio.volume.value, 0, 100)
@@ -878,9 +920,9 @@ def _volumSalvat():
 
 
 def _mutSalvat():
-	"""Mutul tinut minte (config.audio.hds_mut, din Components/VolumeControl.py): (mut, scris), cu scris = setarea a fost
-	salvata macar o data, adica volumul salvat e nivelul ales si cat sunetul e pe mut. Setarile de dinainte nu o au:
-	acolo volumul 0 inseamna ca sunetul era pe mut, la un nivel care nu se mai stie. (False, False) fara setare."""
+	"""Mute state remembered (config.audio.hds_mut, from Components/VolumeControl.py): (mute, written), where written = setting
+	was saved at least once, meaning the saved volume is the chosen level and whether sound is muted. Previous settings
+	do not have this: there, volume 0 means sound was muted at an unknown level. (False, False) without setting."""
 	try:
 		from Components.config import config
 		el = config.audio.hds_mut
@@ -890,8 +932,8 @@ def _mutSalvat():
 
 
 def laVolumSalvat(vol):
-	"""Din VolumeControl.volSave (taste, web): volumul se tine minte pe canalul de acum, cand setarea e pe Da. Volumul
-	schimbat de om inainte de primul canal ramane cum l-a pus (nici volumul, nici mutul salvat nu mai vin peste el)."""
+	"""From VolumeControl.volSave (keys, web): volume is remembered for the current channel when the setting is Yes.
+	Volume changed by the user before the first channel remains as set (neither volume nor saved mute will override it)."""
 	_STARE["volum_initial"] = True
 	_STARE["mut_initial"] = True
 	if not volumPeCanal():
@@ -904,36 +946,36 @@ def laVolumSalvat(vol):
 
 
 def laMutSalvat():
-	"""Din VolumeControl.volMute (tasta MUTE, web): mutul pus sau scos de om inainte de primul canal ramane cum l-a pus."""
+	"""From VolumeControl.volMute (MUTE key, web): mute state set or unset by the user before the first channel remains as set."""
 	_STARE["mut_initial"] = True
 
 
 def volumLaPornireaCanalului():
-	"""Volumul de pus la pornirea canalului de acum: cel tinut minte pe canal (setarea pe Da), altfel, numai la primul
-	canal dupa pornire, cel salvat; altfel None (volumul ramane)."""
+	"""Volume to set at current channel boot: the one remembered for the channel (setting Yes), otherwise, only for the first
+	channel after boot, the saved one; otherwise None (volume remains)."""
 	v = None
 	if volumPeCanal():
 		v = memorie().volum(canalAcum()[0])
 	if v is None and not _STARE["volum_initial"]:
 		v = _volumSalvat()
 		if v is None:
-			return None           # VolumeControl inca nefacut: se incearca din nou (_aplicaVolum)
+			return None           # VolumeControl not yet initialized: retrying (_aplicaVolum).
 		_STARE["volum_initial"] = True
 		if v <= 0 and not _mutSalvat()[1]:
-			# setari de dinainte de mutul tinut minte: volSave scria 0 cand sunetul era pe mut; pornit asa, receptorul
-			# ar fi fara sunet si fara semnul de mut; ramane volumul placii, ca inainte
+			# Settings from before remembered mute: volSave wrote 0 when sound was muted; started this way, the receiver
+			# would be silent without a mute icon; board volume remains as before.
 			return None
 	return v
 
 
 def mutLaPornire(v):
-	"""La primul canal dupa pornirea receptorului (o singura data): (pune_mut, arata_semnul). Mutul tinut minte revine;
-	un volum salvat 0 fara mut (pus asa din web) e tratat ca mut, ca receptorul sa nu porneasca tacut fara niciun semn.
-	0.7.7 (OSD, asistenta 906594): semnul de mut se arata la pornire ori de cate ori mutul e pus, si la nivelul 0 (omul
-	coborase volumul la 0, iar receptorul pornea fara sunet si fara niciun semn pe ecran), ca in celelalte imagini; pe
-	ecran sta cel putin MUT_PORNIRE_MIN_MS. Cat receptorul e in standby nu se face nimic (standby-ul pune si scoate
-	singur mutul): se incearca la canalul urmator. (False, False) cand nu e nimic de facut. `v` = volumul pus acum
-	(None = ramane cel al placii)."""
+	"""On the first channel after receiver startup (only once): (pune_mut, arata_semnul). The remembered mute returns; a saved
+	volume 0 without mute (set that way from web) is treated as muted, so the receiver doesn't start silent without any sign.
+	0.7.7 (OSD, support 906594): the mute sign is shown at startup whenever mute is set, and at level 0 (the user had lowered
+	the volume to 0, and the receiver started without sound and without any sign on the screen), like in other images; it
+	stays on screen for at least MUT_PORNIRE_MIN_MS. While the receiver is in standby, nothing is done (standby sets and
+	removes mute itself): it is tried on the next channel. (False, False) when there is nothing to do. `v` = volume set
+	now (None = remains the card's)."""
 	if _STARE["mut_initial"]:
 		return False, False
 	if _inStandby():
@@ -959,14 +1001,14 @@ def _inStandby():
 def _aplicaVolum():
 	v = volumLaPornireaCanalului()
 	if v is None and not _STARE["volum_initial"]:
-		_ceasVolum(2000)          # VolumeControl inca nefacut
+		_ceasVolum(2000)          # VolumeControl not yet initialized.
 		return None
 	vc = _volumControl()
 	if vc is None:
 		return None
 	try:
 		if v is not None and vc.getVolume() != v:
-			vc.setVolume(v, v)    # mutul ramane cum era (volume.cpp: setVolume nu atinge mutul)
+			vc.setVolume(v, v)    # Mute remains as it was (volume.cpp: setVolume does not touch mute).
 			_jurnal("volumul canalului: %d" % v)
 		pune, semn = mutLaPornire(v)
 		if pune and not vc.isMuted():
@@ -980,8 +1022,8 @@ def _aplicaVolum():
 			if inst is not None:
 				inst.volumeDialog.setValue(0 if vc.isMuted() else vc.getVolume())
 				if pune and semn:
-					# semnul pleaca singur dupa setarea "Cât stă semnul de mut pe ecran", la pornire dupa cel putin
-					# MUT_PORNIRE_MIN_MS ("Mereu" ramane mereu)
+					# Icon disappears automatically after the "Mute icon duration" setting, at boot after at least
+					# MUT_PORNIRE_MIN_MS ("Always" stays forever).
 					arata = getattr(inst, "arataMut", None)
 					if arata is not None:
 						arata(MUT_PORNIRE_MIN_MS)
@@ -1013,7 +1055,7 @@ def uitaVolume():
 	return n
 
 
-# ---------------------------------------------------------------- scrierea memoriei si verificarile amanate
+# ---------------------------------------------------------------- memory writing and deferred checks
 
 def _scrieMaiTarziu():
 	try:
@@ -1037,7 +1079,7 @@ def scrieAcum():
 
 
 def programeaza(intarzieri_ms):
-	"""Verificarile intarzierii peste `intarzieri_ms` (ms de acum), printr-un singur ceas enigma2."""
+	"""Delay checks over `intarzieri_ms` (current ms), via a single enigma2 clock."""
 	try:
 		from enigma import eTimer
 	except ImportError:
@@ -1073,13 +1115,13 @@ def _laCeasVerificare():
 
 
 def laSchimbareaPistei():
-	"""Din ecranul AUDIO, dupa alegerea altei piste."""
+	"""From the AUDIO screen, after choosing another track."""
 	programeaza(VERIFICARI_PISTA)
 	_sincronRadio()
 
 
 def _sincronRadio():
-	"""Radioul care nu porneste cu sincronul placii pe PCR (placile cu libreader): Components/HdsSincronRadio.py."""
+	"""Radio that does not start with board sync on PCR (boards with libreader): Components/HdsSincronRadio.py."""
 	_STARE["radio_cerut"] = True
 	try:
 		if _STARE["radio"] is not None:
@@ -1105,7 +1147,7 @@ def _sincronRadio():
 
 
 def _incarcaSincronRadio(cerere):
-	"""Numai importul pe lucrator: citirea modulului poate astepta discul cateva secunde."""
+	"""Import only on worker: module reading may wait for the disk for a few seconds."""
 	try:
 		from Components import HdsSincronRadio
 		cerere["modul"] = HdsSincronRadio
@@ -1116,7 +1158,7 @@ def _incarcaSincronRadio(cerere):
 
 
 def _preiaSincronRadio():
-	"""Ceasul UI foloseste ultima navigare; un import terminat dupa standby nu porneste radioul."""
+	"""UI clock uses the last navigation; an import finished after standby does not start the radio."""
 	cerere = _STARE["citire_radio"]
 	if cerere is None or not cerere["gata"]:
 		return
@@ -1129,7 +1171,7 @@ def _preiaSincronRadio():
 		_sincronRadio()
 
 
-# ---------------------------------------------------------------- evenimentele
+# ---------------------------------------------------------------- events
 
 def _laEveniment(ev):
 	try:
@@ -1138,17 +1180,18 @@ def _laEveniment(ev):
 		return
 	if ev == iPlayableService.evStart:
 		_opresteSoftware()
+		# The first zap sample runs synchronously. Restore the channel volume first.
+		try:
+			_aplicaVolum()
+		except Exception as e:
+			_jurnal("volumul la pornirea canalului: %s" % e)
 		try:
 			from Components import HdsJurnalZapAudio
 			HdsJurnalZapAudio.incepe(_STARE["nav"])
 		except Exception:
 			pass
-		try:
-			_aplicaVolum()
-		except Exception as e:
-			_jurnal("volumul la pornirea canalului: %s" % e)
-		# placa se cauta din nou la prima verificare de dupa zap (VERIFICARI_START), nu aici: la evStart, inaintea
-		# acordarii, citirea lui /proc/msp/sound0 (de doua ori, prin firul de fundal) tinea ascultatorul ~11 ms pe receptorul de proba
+		# Board is searched again at the first check after zap (VERIFICARI_START), not here: at evStart, before
+		# tuning, reading /proc/msp/sound0 (twice, via background thread) held the listener for ~11 ms on the test receiver.
 		_STARE["placa_de_verificat"] = True
 		programeaza(VERIFICARI_START)
 		_sincronRadio()
@@ -1162,8 +1205,8 @@ def _laEveniment(ev):
 
 
 def _reverificaPlaca():
-	"""Placa (/proc/msp/sound0) apare cand showiframe deschide sunetul; daca la pornirea interfetei nu era inca,
-	randurile ei se arata de la primul canal care o gaseste (si AVC-ul ales se pune atunci)."""
+	"""Board (/proc/msp/sound0) appears when showiframe opens the sound; if it wasn't there at interface boot, its
+	rows are shown from the first channel that finds it (and the chosen AVC is applied then)."""
 	try:
 		from Components.SystemInfo import SystemInfo
 	except Exception:
@@ -1187,7 +1230,7 @@ def _laSchimbareaAvc(el):
 
 
 def _laSchimbareaIesirii(el):
-	# AC3 trimis neschimbat sau decodat: placa opreste si reporneste pista; intarzierea se verifica dupa
+	# AC3 sent unchanged or decoded: board stops and restarts the track; delay is checked afterwards.
 	programeaza(VERIFICARI_IESIRE)
 
 
@@ -1229,7 +1272,7 @@ def _legaNavigarea():
 		if _laEveniment not in nav.event:
 			nav.event.append(_laEveniment)
 		_STARE["nav"] = nav
-		# canalul de pornire a pornit inaintea legarii, deci evStart-ul lui s-a pierdut: volumul si mutul acum
+		# Startup channel started before binding, so its evStart was lost: volume and mute now.
 		try:
 			if nav.getCurrentlyPlayingServiceReference() is not None:
 				_aplicaVolum()
@@ -1246,8 +1289,8 @@ def _legaNavigarea():
 
 
 def porneste():
-	"""Dupa initConfig (Components/AVSwitch.InitAVSwitch): notificatorii setarilor, AVC-ul ales (daca nu e oprit),
-	legatura la pornirea canalelor si la iesirea din standby."""
+	"""After initConfig (Components/AVSwitch.InitAVSwitch): setting notifiers, chosen AVC (if not
+	off), link at channel boot and standby exit."""
 	if _STARE["pornit"]:
 		return
 	_STARE["pornit"] = True
@@ -1259,7 +1302,7 @@ def porneste():
 		c.volum_software.addNotifier(_laSoftware, initial_call=False)
 	from Components.config import config
 	try:
-		av = config.av.content.items     # o subsectiune lipsa da KeyError (ConfigSubsection.__getattr__)
+		av = config.av.content.items     # A missing subsection triggers KeyError (ConfigSubsection.__getattr__).
 	except Exception:
 		av = {}
 	for nume in ("hds_sunet_iesire", "downmix_ac3", "downmix_dts"):
@@ -1280,19 +1323,13 @@ def porneste():
 		pass
 
 
-# ---------------------------------------------------------------- starea, pentru web
+# ---------------------------------------------------------------- status, for web
 
 def stare(rad=None):
-	"""Setarile, ce arata placa, canalul si pista de acum, cate volume sunt tinute minte."""
+	"""Settings, what the board shows, current channel and track, how many volumes are remembered."""
 	placa = citestePlaca(rad)
 	rez = {"placa": None, "pista": intarzierePista(), "volume_tinute": memorie().numarVolume(),
-		"piste_tinute": memorie().numarPiste(), "volum": None}
+		"piste_tinute": memorie().numarPiste(), "volum": volumAcum()}
 	if placa:
 		rez["placa"] = dict((nume, (placa.get(nume) or {}).get("intarziere")) for k, nume in IESIRI)
-	vc = _volumControl()
-	if vc is not None:
-		try:
-			rez["volum"] = {"valoare": int(vc.getVolume()), "mut": bool(vc.isMuted())}
-		except Exception:
-			pass
 	return rez

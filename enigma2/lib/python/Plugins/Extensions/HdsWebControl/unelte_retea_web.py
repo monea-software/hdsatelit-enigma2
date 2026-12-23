@@ -2,25 +2,25 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# unelte_retea_web.py: perechea web a utilitarelor de retea de pe televizor (din 0.4.4), Meniu > Setari > Retea si
-# Internet:
-#   /wifi-channels     "Cat de aglomerat e Wi-Fi-ul" (Components/HdsWifiCanale.py; pe televizor HdsWifiCanaleScreen)
-#   /network-devices   "Ce aparate sunt in retea" (Components/HdsAparateRetea.py; pe televizor HdsAparateReteaScreen)
-# plus starea trecerii singure pe alta retea (Components/HdsComutareRetea.py), pentru cardul din /network. Setarile
-# trecerii se schimba prin pagina generica a setarilor (/settings?id=hds_retea_comutare), ca pe televizor.
-# O SINGURA LOGICA: aceleasi module ca pe televizor; ultimul rezultat se vede si aici si pe televizor.
+# unelte_retea_web.py: web pair for TV network utilities (from 0.4.4), Menu > Settings > Network and Internet:
+# /wifi-channels
+#   "How crowded is Wi-Fi" (Components/HdsWifiCanale.py; on TV HdsWifiCanaleScreen) /network-devices "What
+#   devices are on the network" (Components/HdsAparateRetea.py; on TV HdsAparateReteaScreen) plus the status
+# of auto-switching to another network (Components/HdsComutareRetea.py), for the card in /network. Switching
+# settings change via the generic settings page (/settings?id=hds_retea_comutare), as on the TV.
+# SINGLE LOGIC: same modules as on the TV; the last result is visible here and on the TV.
 #
-# Rute (poarta comuna a HdsJsonResource; cautarile pornesc numai cu POST, cookie, aceeasi origine si antetul CSRF,
-# fiindca trimit pachete in retea):
-#   GET  /api/wifi-channels                    placile Wi-Fi, cautarea in curs, ultimul rezultat (canalele 1-13, retelele,
-#                                            canalul recomandat si explicatia)
-#   POST /api/wifi-channels-search?placa=       porneste o cautare
-#   GET  /api/network-devices                  cautarea in curs sau ultimul rezultat (aparatele, reteaua)
-#   POST /api/network-devices-search            porneste o cautare (cel mult una la 10 s)
-#   GET  /api/switch-network                 trecerea pe alta retea: pornita, caile in ordine, pe ce cale e acum
-#   GET  /wifi-channels, GET /network-devices    paginile
+# Routes (common gate of HdsJsonResource; searches start only with POST, cookie, same origin and CSRF
+# header, as they send network
+#   packets): GET /api/wifi-channels Wi-Fi adapters, current search, last result (1-13 channels, networks,
+#                                            recommended channel and
+#   explanation) POST /api/wifi-channels-search?adapter=
+#   starts a search GET /api/network-devices current search or last result (devices, network)
+#   POST /api/network-devices-search starts a search (at most one every 10 s)
+#   GET /api/switch-network switch to another network: started, paths in order, current path GET
+#   /wifi-channels, GET /network-devices pages
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC pun in DEP modulele lor.
+# File imports nothing from enigma2 at load: PC tests put their modules in DEP.
 
 DEP = {}
 _STARE = {"wifi": None}
@@ -82,7 +82,7 @@ def cautaWifi(request):
 	return {"result": True, "message": x["mesaj"]}
 
 
-# ------------------------------------------------------------------ aparatele
+# ------------------------------------------------------------------ devices
 
 def stareAparate(request=None):
 	A = _dep("HdsAparateRetea")
@@ -99,7 +99,7 @@ def cautaAparate(request):
 	return {"result": bool(ok), "message": motiv or _t("Se caută aparatele din rețea...")}
 
 
-# ------------------------------------------------------------------ trecerea pe alta retea
+# ------------------------------------------------------------------ switch to another network
 
 def stareComutare(request=None):
 	try:
@@ -111,10 +111,10 @@ def stareComutare(request=None):
 	return st
 
 
-# ------------------------------------------------------------------ rutele si paginile
+# ------------------------------------------------------------------ routes and pages
 
 def rute(baza, resource):
-	"""({nume: resursa de sub /api}, {nume: resursa paginii}). `baza` e HdsJsonResource din plugin.py."""
+	"""({name: resource under /api}, {name: page resource}). `baza` is HdsJsonResource from plugin.py."""
 
 	def _eroare(self, request, eroare):
 		_mc().jurnal("unelte retea: %r" % eroare)
@@ -140,7 +140,7 @@ def rute(baza, resource):
 					return _eroare(self, request, eroare)
 
 			def render_GET(self, request):
-				return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+				return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 		return Scriere()
 
 	def _pagina(text):
@@ -356,11 +356,11 @@ setInterval(function(){ if(!document.hidden && D && D.stare === "lucreaza"){ cit
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -421,10 +421,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

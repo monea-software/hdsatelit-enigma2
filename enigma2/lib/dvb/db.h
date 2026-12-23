@@ -36,13 +36,14 @@ class eDVBDB: public iDVBChannelList
 	~eDVBDB();
 #endif
 public:
-	/* Bit privat HDS (0x40000000), persistat in f: din lamedb; numele si identitatea raman pentru regasire. */
+	/* Private HDS bit (0x40000000), persisted in f: from lamedb; name and identity remain for retrieval. */
 	enum { hdsServiciuLipsa = 1073741824 };
 // iDVBChannelList
 	RESULT removeFlags(unsigned int flagmask, int dvb_namespace=-1, int tsid=-1, int onid=-1, unsigned int orb_pos=0xFFFFFFFF);
 	RESULT removeServices(int dvb_namespace=-1, int tsid=-1, int onid=-1, unsigned int orb_pos=0xFFFFFFFF);
 	RESULT removeService(const eServiceReference &service);
-	/* Dupa inlocuirea canalelor unui satelit: scoate numai referintele DVB disparute din buchete. */
+	PyObject *hdsSatelliteServiceCounts() const;
+	/* After replacing a satellite's channels: remove only the DVB references missing from bouquets. */
 	int hdsCurataCanaleCautate(unsigned int orbpos, bool pastreazaSursele = false);
 	RESULT addFlag(const eServiceReference &service, unsigned int flagmask);
 	RESULT removeFlag(const eServiceReference &service, unsigned int flagmask);
@@ -56,6 +57,15 @@ public:
 	RESULT removeFlags(unsigned int flagmask, eDVBChannelID chid, unsigned int orb_pos);
 	RESULT removeServices(eDVBChannelID chid, unsigned int orb_pos);
 	RESULT removeServices(iDVBFrontendParameters *feparm);
+	/* The same cleaning after a search, with the list from before it (`before`) and what the search found (`found`).
+	   `onlyBefore`: a search of a few transponders drops only entries of services it took out of the list, never the
+	   rest of the satellite. A service found under another reference (same name, same satellite) keeps its place.
+	   `read`: the transponders whose PAT and SDT were read complete, with the services in them (SID). Only these can take
+	   an entry out, and only a service that is not in them any more; without an answer (rain, cable out, a transponder that
+	   was not searched) or without `read` (FastScan) the bouquets stay as they are, as in 0.8.0. */
+	typedef std::map<eServiceReferenceDVB, ePtr<eDVBService> > hdsServicii;
+	int hdsCurataCanaleCautate(unsigned int orbpos, bool pastreazaSursele, const hdsServicii &before,
+		const hdsServicii &found, bool onlyBefore, const std::map<eDVBChannelID, std::set<int> > &read);
 
 	RESULT addChannelToList(const eDVBChannelID &id, iDVBFrontendParameters *feparm);
 	RESULT removeChannel(const eDVBChannelID &id);
@@ -77,10 +87,12 @@ public:
 #endif
 	void loadServicelist(const char *filename);
 	static eDVBDB *getInstance() { return instance; }
+	unsigned int hdsNumarServicii() const { return m_services.size(); }
 	void reloadServicelist();
 	void saveServicelist();
 	void saveServicelist(const char *file);
 	void reloadBouquets();
+	PyObject *hdsSatelitiBuchete();
 	/* HDSatelit: the channel numbers of the bouquets given again (getChannelNum), as in OE-Alliance; db.cpp */
 	void renumberBouquet();
 	/* HDSatelit: the bouquet calls of the common enigma2 plugin interface, with the names and arguments the bouquet

@@ -106,13 +106,13 @@ def _fir(functie, *args):
 	threading.Thread(target=functie, args=args, daemon=True).start()
 
 
-INTARZIERE_MAX = 300      # ms, ca potrivirea TV a egalizatorului (POTRIVIRE_TV_MAX)
+INTARZIERE_MAX = 300      # ms, like the TV equalizer match (POTRIVIRE_TV_MAX)
 INTARZIERE_PAS = 20
 
 
 def _egalizator():
-	"""Canalele TV si radioul din satelit merg in casca prin motorul egalizatorului (Components/HdsEgalizator.py,
-	dispozitivBluetooth): el afla ca s-a schimbat casca."""
+	"""Satellite TV and radio channels go to the headset through the equalizer engine (Components/HdsEgalizator.py,
+	dispozitivBluetooth): it finds out that the headset has changed."""
 	try:
 		from Components import HdsEgalizator
 		HdsEgalizator.laBluetooth()
@@ -355,7 +355,7 @@ class Sunet:
 			acelasi = False
 		self.legat = True
 		if not acelasi:
-			# numai la o casca noua: motorul egalizatorului reporneste sesiunea spre ea (paznicul nu taie sunetul la fiecare tura)
+			# only for a new headset: the equalizer engine restarts the session to it (the watchdog does not cut the sound at every turn).
 			_scrie(FISIER, d)
 			_egalizator()
 

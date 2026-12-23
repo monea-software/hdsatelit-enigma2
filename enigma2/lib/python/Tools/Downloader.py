@@ -1,9 +1,9 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from twisted.internet import reactor, defer
 from twisted.python import failure
 
 class downloadWithProgress:
-	"""start() da un Deferred. Merge prin DownloadWithProgress: pe Python 3 si cu twisted de acum drumul vechi nu mai descarca (client._parse nu mai exista, status e in octeti)."""
+	"""start() returns a Deferred. It goes through DownloadWithProgress: on Python 3 and with current twisted, the old path no longer downloads (client._parse no longer exists, status is in bytes)."""
 	def __init__(self, url, outputfile, contextFactory=None, *args, **kwargs):
 		self.lucru = DownloadWithProgress(url.decode("utf-8") if isinstance(url, bytes) else url, outputfile)
 		self.deferred = defer.Deferred()
@@ -37,7 +37,7 @@ class downloadWithProgress:
 
 
 class DownloadWithProgress:
-	"""Forma ceruta de pluginuri: addProgress, addEnd, addError, setAgent, start, stop. Descarcarea merge pe un fir, callback-urile pe firul principal."""
+	"""Format required by plugins: addProgress, addEnd, addError, setAgent, start, stop. Downloading runs on one thread, callbacks on the main thread."""
 	def __init__(self, url, outputFile):
 		self.url = url
 		self.outputFile = outputFile

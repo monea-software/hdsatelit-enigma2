@@ -30,7 +30,7 @@ class Lipsa(Exception):
 
 
 def microfon(radacina="/proc/asound", executabil=None):
-	"""Nu confunda intrarea HID, iesirea Bluetooth sau sunetul canalului cu un microfon."""
+	"""Do not confuse HID input, Bluetooth output or channel sound with a microphone."""
 	arecord = executabil or shutil.which("arecord")
 	if not arecord:
 		raise Lipsa("microfon")
@@ -53,7 +53,7 @@ def microfon(radacina="/proc/asound", executabil=None):
 def wavDinPcm(pcm):
 	if not pcm or len(pcm) % 2 or len(pcm) > MAX_PCM or len(pcm) < RATA:
 		raise Lipsa("audio")
-	# Tacerea nu este o cautare vocala.
+	# Silence is not a voice search.
 	if not any(pcm):
 		raise Lipsa("audio")
 	return (b"RIFF" + struct.pack("<I", 36 + len(pcm)) + b"WAVEfmt " +
@@ -89,17 +89,19 @@ def captura(sursa, stop, popen=subprocess.Popen, ceas=time.monotonic):
 
 
 def motorDisponibil():
-	# Pe fir, numai serviciul de transcriere existent. Nu creeaza cont sau configuratie.
 	from Components import HdsTraducereSubtitrari as T
-	from Components.HdsVorbire import Motor
-	cfg = T.configuratia(serviciu="groq")
-	if not cfg.get("cheie"):
-		raise Lipsa("motor")
-	return Motor({"tinta": T.limbaMeniului(), "recunoastere": [cfg], "traducere": []})
+	from Components import HdsVorbire as V
+	order = ("nvidia", "groq") if V.initConfig().serviciu.value == "nvidia" else ("groq", "nvidia")
+	for service in order:
+		cfg = T.configuratia(serviciu=service)
+		if cfg.get("cheie"):
+			cfg["chei"] = T.chei().citeste_toate().get(service, [])
+			return V.Motor({"tinta": T.limbaMeniului(), "recunoastere": [cfg], "traducere": []})
+	raise Lipsa("motor")
 
 
 class Lucrare:
-	"""Un fir, o captura, o transcriere. Niciun obiect UI pe fir."""
+	"""One wire, one capture, one transcription. No UI object on wire."""
 	def __init__(self, gaseste=microfon, motor=motorDisponibil, inregistreaza=captura):
 		self.stop = threading.Event()
 		self.rezultate = queue.Queue(4)
@@ -134,18 +136,37 @@ def tip(d):
 	if d is None or getattr(d, "closing", True):
 		return None
 	cls = type(d)
+	# A keyboard opened for a YouTube search already provides the text fallback.
+	# Verify its owner and callback so unrelated text fields never start recording.
+	identitate = cls.__module__, cls.__name__
+	if identitate in (("Screens.VirtualKeyBoard", "VirtualKeyBoard"),
+			("Plugins.Extensions.YouTube.YouTubeSearch", "YouTubeVirtualKeyBoard")):
+		stiva = getattr(d.session, "dialog_stack", None)
+		if not stiva:
+			return None
+		parinte = stiva[-1][0]
+		if cls.__name__ == "VirtualKeyBoard":
+			origine, metoda = ("Screens.HdsYouTube", "HdsYouTube"), "_dupaTastatura"
+		else:
+			origine, metoda = ("Plugins.Extensions.YouTube.YouTubeSearch", "YouTubeSearch"), "keyBoardCallback"
+		if ((type(parinte).__module__, type(parinte).__name__) == origine
+				and not getattr(parinte, "closing", True)
+				and getattr(d, "callback", None) == getattr(parinte, metoda, None)
+				and callable(getattr(d, "callback", None))):
+			return "text"
+		return None
 	return {( "Screens.HdsYouTube", "HdsYouTube"): "hds",
 		("Plugins.Extensions.YouTube.YouTubeUi", "YouTubeMain"): "extern",
-		("Plugins.Extensions.YouTube.YouTubeSearch", "YouTubeSearch"): "text"}.get((cls.__module__, cls.__name__))
+		("Plugins.Extensions.YouTube.YouTubeSearch", "YouTubeSearch"): "text"}.get(identitate)
 
 
 def pregatesteText(session, d):
-	"""Foloseste numai intrarile publice ale ecranelor originale, fara modificarea pluginului."""
+	"""Uses only public inputs of original screens, without plugin modification."""
 	fel = tip(d)
 	if fel == "hds":
 		d.tastatura()
 	elif fel == "extern":
-		# cancel() pastreaza istoricul original. Nu rescriem yts sau callbackurile pluginului.
+		# cancel() keeps original history. We do not rewrite yts or plugin callbacks.
 		for _pas in range(64):
 			stiva = d.yts
 			if not stiva or len(stiva) > 64:
@@ -240,7 +261,7 @@ class HdsCautareVocala(Screen):
 			elif fel == "eroare":
 				self.eroare(text)
 			elif fel == "ascult":
-				self["stare"].setText(_("Ascult 4 secunde... Sunetul este transcris prin serviciul Groq deja configurat."))
+				self["stare"].setText(_("Ascult 4 secunde..."))
 			elif fel == "recunosc":
 				self["stare"].setText(_("Recunosc ce ai spus..."))
 
@@ -263,6 +284,10 @@ class Tasta:
 
 	def __call__(self, cod, steag):
 		d = self.session.current_dialog
+		# The dispatcher drops the previous release when another key is pressed.
+		if steag == 0:
+			self.inapoi = False
+			self.apasat = None
 		if cod == BACK and self.inapoi:
 			if steag == 1:
 				self.inapoi = False
@@ -273,7 +298,7 @@ class Tasta:
 				if cod == BACK:
 					d.anuleaza()
 				else:
-					# Home continua in aceeasi sesiune modala, fara close intermediar.
+					# Home continues in the same modal session, without intermediate close.
 					d.opreste()
 					d.reluare()
 			return 1 if cod == BACK else 0

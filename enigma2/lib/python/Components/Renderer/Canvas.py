@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .Renderer import Renderer
 
 from enigma import eCanvas, eRect, gRGB
@@ -10,8 +10,8 @@ class Canvas(Renderer):
 		Renderer.__init__(self)
 		self.sequence = None
 		self.draw_count = 0
-		# HDSatelit: panzele transparente se golesc la fiecare secventa noua (altfel raman urmele cadrului vechi); cele
-		# opace pastreaza desenul, fiindca golirea le-ar face transparente la fiecare cadru (vizualizatorul radio parea incadrat)
+		# HDSatelit: transparent canvases are cleared on every new sequence (otherwise traces of the old frame remain);
+		# opaque ones keep the drawing, as clearing would make them transparent on every frame (radio viewer looked framed)
 		self.goleste_secventa = False
 
 	def pull_updates(self):

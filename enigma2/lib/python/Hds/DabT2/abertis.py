@@ -1,46 +1,46 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Fluxurile de distributie de pe 30W (felul abertis: un multiplex terestru purtat intreg intr-un PID privat): ce face
-imaginea singura ca un flux criptat sa poata fi decriptat de modulul de acces al omului, cu cheile puse de el. Facut
-de hdsatelit.com.
+"""Distribution streams from 30W (abertis type: a terrestrial multiplex carried whole in a private PID): what the
+image does alone so an encrypted stream can be decrypted by the user's access module, with keys set by him. Made
+by hdsatelit.com.
 
-1. Purtatorul din lamedb e serviciul ADEVARAT al fluxului (SID-ul, ns/tsid/onid de pe satelit), cu PMT-ul citit (CA
-   PMT-ul lui pleaca spre modulul de acces) si cu PID-ul de date tinut minte (c:18, cDATAPID): serverul 8001 al
-   imaginii pune in flux si PID-urile tinute minte (lib/service/servicedvbrecord.cpp, adaugaPidTinuteMinte). Scrierea
-   o face lamedb.py (purtatori_reali); aici numai valorile.
-2. Configurarea modulului de acces al omului nu se atinge: imaginea nu scrie in ea nici reguli, nici chei. Modulul
-   primeste CA PMT-ul purtatorului ca la orice canal criptat (punctul 1) si decodeaza cu ce are pus de om; masurat pe
-   un receptor de proba: 17 fluxuri decodate fara nicio regula scrisa de noi.
-3. Automatizarile altora: desfacerea o face mereu imaginea, si cu un alt automat instalat. Unde s-ar dubla scrierile
-   imaginea se da la o parte pe fluxurile de care se ocupa ei (/etc/astra/astra.conf cu blocurile lor, purtatorii lor
-   din lamedb cu furnizorul ABERTIS): purtatorul lor ramane neatins (releul nostru cere chiar referinta lui), daca
-   tine minte PID-ul de date; altfel (o cautare l-a inlocuit cu serviciul scanat, fara PID-ul de date: ecran negru)
-   imaginea scrie purtatorul ei peste el. Adresele canalelor din listele lor (pid_din_adresa_straina) se redau prin desfacerea
-   noastra (pornire.Controlor._extensie_zap); decapsulatorul lor nu e pornit de noi si, daca asculta deja, nu e oprit.
-   Fara mesaje.
+1. The carrier from lamedb is the TRUE service of the stream (SID, ns/tsid/onid from satellite), with the PMT read (its
+   CA PMT leaves for the access module) and with the data PID remembered (c:18, cDATAPID): the image's 8001 server
+   puts into the stream the remembered PIDs as well (lib/service/servicedvbrecord.cpp, adaugaPidTinuteMinte). Writing is
+   done by lamedb.py (purtatori_reali); here only the values.
+2. User's access module configuration is not touched: the image does not write rules or keys into it. The module
+   receives the carrier's CA PMT like any encrypted channel (point 1) and decodes with what the user has set; measured
+   on a test receiver: 17 streams decoded without any rule written by us.
+3. Others' automations: unpacking is always done by the image, even with another automation installed. Where writes would
+   double, the image steps aside on streams they handle (/etc/astra/astra.conf with their blocks, their carriers in lamedb
+   with provider ABERTIS): their carrier remains untouched (our relay requests their exact reference), if it remembers
+   the data PID; otherwise (a scan replaced it with the scanned service, without data PID: black screen) the image writes
+   its carrier over it. Channel addresses from their lists (pid_din_adresa_straina) are played back through our unpacking
+   (pornire.Controlor._extensie_zap); their decapsulator is not started by us and, if it is already listening, it is not stopped.
+   No messages.
 
-Toate functiile primesc radacina sistemului de fisiere (implicit „/”), ca probele sa lucreze pe o radacina falsa.
-Merge pe Python 3 si pe Python 2.7.
+All functions receive the filesystem root (default "/"), so tests work on a fake root. Works
+on Python 3 and Python 2.7.
 """
 import io
 import os
 import re
 
 CAID_BISS = 0x2600
-# urmele automatelor altora pentru aceste fluxuri (numai citite; nimic nu se schimba la ei): fisierul de configurare al
-# decapsulatorului lor si purtatorii lor din lamedb
+# traces of others' automations for these streams (read-only; nothing changes for them): their decapsulator
+# configuration file and their carriers in lamedb.
 ASTRA_CONF = 'etc/astra/astra.conf'
 FURNIZOR_STRAIN = 'ABERTIS'
-# PID-urile din astra.conf: „scripts/abertis 301” (comanda), „abertis/pid301” (iesirea), „Abertis PID 301” (numele).
-# „abertis 301” fara „/” in fata NU: asa incep numele purtatorilor nostri („Abertis 801 Asturias TDT (BISS)”), care nu
-# sunt ale altui automat
+# PIDs from astra.conf: "scripts/abertis 301" (command), "abertis/pid301" (output), "Abertis PID 301" (name). "abertis 301"
+# without "/" at the beginning NO: that's how our carrier names start ("Abertis 801 Asturias TDT (BISS)"), which are not
+# from another automation.
 _PID_ASTRA = re.compile(r'(?:/abertis\s+|abertis/pid|Abertis PID\s+)(\d{1,4})(?!\d)', re.I)
-# adresele canalelor din listele altor automate: iesirea decapsulatorului lor (portul 9999) sau forma scrisa uneori cu
-# 8001 (intrarea lor); 127.0.0.1, localhost sau 0.0.0.0 (listele care scriu adresa pe care asculta decapsulatorul).
-# Forma aber<N>_pid<M>plp<P> are doua citiri: N numar de ordine si M fluxul (aber1_pid8008plp0), sau N fluxul
-# si M PID-ul T2-MI din TS-ul lui (aber8008_pid4096plp0, fluxurile cu T2-MI inauntru); adresa_e_a_fluxului le
-# incearca pe amandoua
+# channel addresses from other automations' lists: decapsulator output (port 9999) or the form sometimes written
+# with 8001 (their input); 127.0.0.1, localhost or 0.0.0.0 (lists that write the address they listen on). The
+# form aber<N>_pid<M>plp<P> has two readings: N sequence number and M stream (aber1_pid8008plp0), or N
+# stream and M T2-MI PID from its TS (aber8008_pid4096plp0, streams with T2-MI inside); adresa_e_a_fluxului
+# tries both.
 _ADRESA_STRAINA = re.compile(r'^https?://(?:127\.0\.0\.1|localhost|0\.0\.0\.0)(?::(?:9999|8001))?/abertis/'
                              r'(?:aber(\d{1,4})_)?pid(\d{1,4})(?:plp\d{1,3})?/?$',
                              re.I)
@@ -58,10 +58,10 @@ def _citeste(cale):
         return None
 
 
-# ---------------------------------------------------------------- purtatorul adevarat
+# ---------------------------------------------------------------- true carrier
 def sid_purtator(feed):
-    """SID-ul serviciului purtator: din lista (feed['purtator']['sid'] sau feed['sid']), altfel PID + 1000 (asa sunt
-    numerotati purtatorii pe 30W: PID 2050 -> SID 3050, PID 8002 -> SID 1002 e scris in lista)."""
+    """Carrier service SID: from list (feed['purtator']['sid'] or feed['sid']), otherwise PID + 1000 (that's how carriers
+    are numbered on 30W: PID 2050 -> SID 3050, PID 8002 -> SID 1002 is written in the list)."""
     p = feed.get('purtator') or {}
     for v in (p.get('sid'), feed.get('sid')):
         try:
@@ -72,10 +72,10 @@ def sid_purtator(feed):
     return (int(feed.get('pid') or 0) + 1000) & 0xFFFF
 
 
-# ---------------------------------------------------------------- automatele altora
+# ---------------------------------------------------------------- others' automatons
 def fluxuri_straine(radacina='/', lamedb_text=None):
-    """-> (exista_automat, set de PID-uri de care se ocupa ei). PID-urile vin din astra.conf (blocurile lor) si din
-    purtatorii lor din lamedb (furnizorul ABERTIS, numele „Abertis PID n”)."""
+    """-> (exista_automat, set of PIDs they handle). PIDs come from astra.conf (their blocks) and from
+    their carriers in lamedb (ABERTIS provider, name "Abertis PID n")."""
     exista = False
     pid_uri = set()
     text = _citeste(_cale(radacina, ASTRA_CONF))
@@ -87,7 +87,7 @@ def fluxuri_straine(radacina='/', lamedb_text=None):
     randuri = lamedb_text.split('\n')
     for i in range(1, len(randuri) - 1):
         if randuri[i + 1].startswith('p:%s' % FURNIZOR_STRAIN):
-            # „Abertis PID 301” sau „Abertis@12631V30000 PID 8002” (frecventa, polarizarea si SR in nume)
+            # "Abertis PID 301" or "Abertis@12631V30000 PID 8002" (frequency, polarization and SR in name).
             m = re.match(r'Abertis(?:@\S*)?\s+PID\s+(\d{1,4})', randuri[i].strip(), re.I)
             if m:
                 exista = True
@@ -96,9 +96,9 @@ def fluxuri_straine(radacina='/', lamedb_text=None):
 
 
 def e_strain(feed, straine):
-    """Fluxul e pomenit de alt automat. Purtatorul lor se lasa neatins numai daca tine minte PID-ul de date
-    (lamedb.purtatori); unul fara el (serviciul scanat, „DVB-S2 8PSK ...”) da ecran negru si la ei, si la noi, deci
-    imaginea scrie peste el purtatorul ei, cu c:18."""
+    """The stream is mentioned by another automation. Their carrier is left untouched only if it remembers the data
+    PID (lamedb.purtatori); one without it (scanned service, "DVB-S2 8PSK ...") gives a black screen for them and for us, so
+    the image writes its carrier over it, with c:18."""
     _exista, pid_uri = straine
     try:
         return int(feed.get('pid') or -1) in pid_uri
@@ -107,10 +107,10 @@ def e_strain(feed, straine):
 
 
 def pid_din_adresa_straina(ref):
-    """Referinta unui canal din lista altui automat pentru aceste fluxuri (1:0:<tip>:<SID>:<TSID>:<ONID>:...:
-    http%3a//localhost%3a9999/abertis/pid<N>:<nume>) -> {'pid', 'pid_aber', 'sid', 'tsid', 'onid', 'tip', 'nume'}
-    sau None. SID-ul, TSID-ul si ONID-ul sunt ale programului din multiplexul desfacut; pid_aber = N din aber<N>_
-    (sau None)."""
+    """Reference of a channel from another automation's list for these streams (1:0:<type>:<SID>:<TSID>:<ONID>:...:
+    http%3a//localhost%3a9999/abertis/pid<N>:<name>) -> {'pid', 'pid_aber', 'sid', 'tsid', 'onid', 'type',
+    'name'} or None. SID, TSID and ONID are of the program in the unpacked multiplex; pid_aber = N from aber<N>_
+    (or None)."""
     try:
         parti = str(ref or '').split(':')
         if len(parti) < 11:
@@ -130,8 +130,8 @@ def pid_din_adresa_straina(ref):
 
 
 def adresa_e_a_fluxului(feed, x):
-    """Adresa straina x (pid_din_adresa_straina) e a fluxului abertis din lista: PID-ul din adresa e al lui, sau adresa
-    e aber<PID-ul lui>_pid<T2-MI>, iar fluxul are chiar acel T2-MI inauntru (cheia t2mi_pid; ca 8008 cu 4096)."""
+    """Foreign address x (pid_din_adresa_straina) belongs to the abertis stream in the list: the PID in the address is its own, or
+    the address is aber<Its PID>_pid<T2-MI>, and the stream has that very T2-MI inside (t2mi_pid key; like 8008 with 4096)."""
     try:
         pid = int(feed.get('pid') or -1)
         if pid == x['pid']:

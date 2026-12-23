@@ -2,29 +2,29 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsForumReceptor.py: forumul modelului pe receptor (ecranele din Screens/HdsForumReceptor.py si pagina web
-# /forum-receiver). Clientul rutelor forumului pentru receptoare (SERVER_FORUM: subiect, poza, mesaj) si al jetonului de
-# forum de la serverul testerilor (forum-jeton, cu identificatorul si cheia profilului din Components/HdsBetaTester.py).
+# HdsForumReceptor.py: model forum on the receiver (screens in Screens/HdsForumReceptor.py and web
+# page /forum-receiver). Client for receiver forum routes (SERVER_FORUM: subject, picture, message) and forum
+# token from the testers' server (forum-token, with profile identifier and key from Components/HdsBetaTester.py).
 #
-# - citeste(inainte=None): subiectul modelului, cel mult 20 de mesaje; cu jetonul (numai beta testerii inscrisi) vin si
-#   mesajele lui care asteapta moderatorul si dreptul de scriere. Fara jeton (vizitator, sau jetonul refuzat) numai
-#   citirea.
-# - trimite(text, cai_poze): jetonul, fiecare poza pe bucati de cel mult BUCATA octeti (base64 in JSON comprimat gzip,
-#   o "incarcare" de 16 cifre hexa aleasa aici), apoi mesajul. Cererile spre forum au ritmul lor (_Ritm), sub limita
-#   serverului; "prea multe" de la server se reincearca dupa o pauza.
-# - jetonul se tine numai in memorie, pana cu JETON_REZERVA_S inainte de expirare. Fara profil la serverul testerilor,
-#   receptorul si-l face singur (ruta `profil`, fara nume public: forumul ii da un nume pana alege omul unul), apoi cere
-#   din nou jetonul. La trimitere, cat serverul inca nu are acordul abia dat (pleaca prin coada), jetonul se mai cere de
-#   cateva ori, la ASTEPTARE_ACORD_S.
-# - descarcaPoza(adresa): pozele mesajelor, pe un fir, in DOSAR_POZE (RAM), cu limita de marime.
+# - read(before=None): model subject, at most 20 messages; with the token (only registered beta testers) his messages
+#   waiting for the moderator and write rights also come. Without a token (visitor, or token refused) only
+#   reading.
+# - send(text, cai_poze): the token, each picture in pieces of at most PIECE bytes (base64 in gzip compressed JSON, a "load"
+#   of 16 hex digits chosen here), then the message. Requests to the forum have their own pace (_Pace), under the
+#   server limit; "too many" from the server are retried after a pause.
+# - the token is kept only in memory, until JETON_REZERVA_S before expiration. Without a profile on the tester server, the receiver
+#   creates one itself (route `profil`, without a public name: the forum gives it a name until the person chooses one), then requests the
+#   token again. Upon sending, while the server does not yet have the newly given agreement (it leaves via queue), the token is requested a
+#   few more times, at ASTEPTARE_ACORD_S.
+# - descarcaPoza(address): message images, on a thread, in DOSAR_POZE (RAM), with a size limit.
 #
-# Tot ce vorbeste cu serverele ruleaza pe fire (Lucrare); ecranele si pagina web asteapta .gata. Erorile tehnice raman
-# in jurnal; omul vede numai un text scurt (textEroare) dupa ce a cerut ceva.
+# Everything that talks to servers runs on threads (Work); screens and the web page wait for .ready. Technical errors remain in
+# the log; the user sees only a short text (textEroare) after requesting something.
 #
-# Adresa forumului: SERVER_FORUM; pentru probe un fisier in RAM (CALE_SERVER_PROBA) poate da alt server, numai http://
-# spre 127.0.0.1 sau reteaua locala (aceeasi regula ca serverul testerilor).
+# Forum address: SERVER_FORUM; for tests, a file in RAM (CALE_SERVER_PROBA) can provide another server, only http://
+# to 127.0.0.1 or the local network (same rule as the testers' server).
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc direct.
+# The file does not import anything from enigma2 on load: PC tests use it directly.
 
 import base64
 import hashlib
@@ -52,7 +52,7 @@ PAUZA_PREA_MULTE_S = 10
 ASTEPTARE_ACORD_S = 20
 INCERCARI_ACORD = 6
 
-# ritmul cererilor spre forum: serverul primeste cel mult 30 pe minut de pe o adresa, cu o rafala de 15
+# pace of requests to the forum: the server receives at most 30 per minute from one address, with a burst of 15
 RITM_PE_SECUNDA = 0.45
 RITM_RAFALA = 10
 
@@ -64,23 +64,25 @@ _HEX16 = re.compile(r"\A[0-9a-f]{16}\Z")
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la afisare."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon display."""
 	return text
 
 
-# „Tradus din ...” ca fraza intreaga pe limba sursei (numele limbii se acorda altfel in fiecare limba); aceleasi pe
-# receptor si in web
+# "Translated from ..." as a whole phrase in the source language (the language name is declined differently in each language); the same on the
+# receiver and on the web
 TRADUS_DIN = {
 	"ro": N_("Tradus din română"), "en": N_("Tradus din engleză"), "de": N_("Tradus din germană"),
 	"fr": N_("Tradus din franceză"), "es": N_("Tradus din spaniolă"), "it": N_("Tradus din italiană"),
 	"hu": N_("Tradus din maghiară"), "cs": N_("Tradus din cehă"), "pl": N_("Tradus din poloneză"),
 	"pt": N_("Tradus din portugheză"), "nl": N_("Tradus din neerlandeză"), "ru": N_("Tradus din rusă"),
 	"tr": N_("Tradus din turcă"), "uk": N_("Tradus din ucraineană"),
+	"sr": N_("Tradus din sârbă"), "hr": N_("Tradus din croată"), "sk": N_("Tradus din slovacă"),
+	"bg": N_("Tradus din bulgară"), "el": N_("Tradus din greacă"), "ar": N_("Tradus din arabă"),
 }
 
 
 def textTradus(limba):
-	"""„Tradus din engleză” pentru limba sursei a unui mesaj tradus; o limba fara fraza: „Tradus automat”; fara limba:
+	""""Translated from English" for the source language of a translated message; a language without a phrase: "Automatically translated"; without language:
 	""."""
 	limba = limba.strip().lower()[:8] if isinstance(limba, str) else ""
 	if not re.match(r"\A[a-z]{2,3}\Z", limba):
@@ -88,26 +90,26 @@ def textTradus(limba):
 	return _t(TRADUS_DIN.get(limba, N_("Tradus automat")))
 
 
-# Un mesaj care asteapta aprobarea vine cu pozele fara adresa (forumul nu le arata nimanui inca): autorul vede fraza in
-# locul lor, ca sa stie ca au plecat.
+# A message waiting for approval comes with pictures without an address (the forum does not show them to anyone yet): the author sees the phrase in
+# their place, so they know they have been sent.
 TEXT_POZE_ASCUNSE = N_("Pozele se văd după aprobare.")
 
 
 def pozeAscunse(mesaj):
-	"""Mesajul are poze pe care forumul nu le arata inca (fara adresa)."""
+	"""The message has pictures that the forum does not show yet (no address)."""
 	poze = mesaj.get("poze") if isinstance(mesaj, dict) else None
 	return isinstance(poze, list) and any(isinstance(p, dict) and not p.get("adresa") for p in poze)
 
 
 def textCuPozeAscunse(text, mesaj):
-	"""Textul mesajului, cu fraza pozelor ascunse pe un rand nou cand e cazul."""
+	"""Message text, with the hidden picture phrase on a new line when applicable."""
 	if not pozeAscunse(mesaj):
 		return text
 	return (text + "\n" if text else "") + _t(TEXT_POZE_ASCUNSE)
 
 
 def _t(text):
-	"""Traducerea enigma2, sau textul insusi (probele de pe PC)."""
+	"""Translation enigma2, or the text itself (PC tests)."""
 	if not text:
 		return text or ""
 	try:
@@ -126,7 +128,7 @@ def _beta():
 	return HdsBetaTester
 
 
-# ------------------------------------------------------------------ textele pentru om
+# ------------------------------------------------------------------ human-readable texts
 
 ERORI = {
 	"cont": N_("Verifică numele și parola contului HD Satelit, apoi încearcă din nou."),
@@ -151,20 +153,20 @@ ERORI = {
 
 
 def textEroare(cod):
-	"""Textul scurt pentru om al unui cod de eroare (al serverelor sau al clientului)."""
+	"""Short text for the user of an error code (from servers or the client)."""
 	if cod == "disc":
 		return _t(_beta().CHEIE_DISC)
 	return _t(ERORI.get(cod) or ERORI["server"])
 
 
-# ------------------------------------------------------------------ adresele
+# ------------------------------------------------------------------ the addresses
 
 def serverValid(adresa):
 	return _beta().serverValid(adresa)
 
 
 def adresaForum():
-	"""SERVER_FORUM, sau serverul de proba din CALE_SERVER_PROBA (numai http:// spre 127.0.0.1 sau reteaua locala)."""
+	"""SERVER_FORUM, or the test server from CALE_SERVER_PROBA (only http:// to 127.0.0.1 or the local network)."""
 	try:
 		with open(CALE_SERVER_PROBA, "rb") as f:
 			proba = f.read(256).decode("utf-8", "replace").strip()
@@ -181,7 +183,7 @@ def _origine(adresa):
 
 
 def adresaPoza(adresa, forum=None):
-	"""Adresa absoluta a unei poze din raspunsul `subiect`, numai de pe acelasi server cu forumul; altfel ""."""
+	"""Absolute address of a picture from the `subiect` response, only from the same server as the forum; otherwise ""."""
 	adresa = (adresa or "").strip()
 	origine = _origine(forum or adresaForum())
 	if not origine or not adresa or any(c in adresa for c in "\r\n\t <>\"'\\"):
@@ -194,25 +196,25 @@ def adresaPoza(adresa, forum=None):
 
 
 def limbaForum(limba=None):
-	"""Limba receptorului in forma forumului: doua litere mici ('ro_RO' -> 'ro')."""
+	"""Receiver language in forum format: two lowercase letters ('ro_RO' -> 'ro')."""
 	if limba is None:
 		limba = _beta().limba()
 	m = re.match(r"\A([A-Za-z]{2})", limba or "")
 	return m.group(1).lower() if m else "ro"
 
 
-# ------------------------------------------------------------------ cererile
+# ------------------------------------------------------------------ requests
 
 class EroareForum(Exception):
 	def __init__(self, cod, text=""):
 		Exception.__init__(self, cod)
 		self.cod = cod
-		self.text = text   # textul pentru om cand e altul decat ERORI[cod] (ceasul receptorului, din HdsCeasHttps)
+		self.text = text   # text for the user when it is other than ERRORS[code] (receiver clock, from HdsCeasHttps)
 
 
 def _faraInternet(e):
-	"""EroareForum pentru o cerere cazuta: daca de vina e ceasul receptorului (certificatul pare nevalabil dupa un flash),
-	textul lui HdsCeasHttps; altfel textul obisnuit al lui fara_internet."""
+	"""EroareForum for a failed request: if the receiver clock is to blame (the certificate seems invalid after a flash),
+	the text of HdsCeasHttps; otherwise the usual text of fara_internet."""
 	try:
 		from Components import HdsCeasHttps
 		text = HdsCeasHttps.mesaj(e) or ""
@@ -222,7 +224,7 @@ def _faraInternet(e):
 
 
 def _posteaza(url, corp, timp=TIMP_CERERE_S):
-	"""POST JSON comprimat gzip (ca serverul testerilor) -> (cod HTTP, dict). O eroare de retea -> EroareForum."""
+	"""POST gzip compressed JSON (like the tester server) -> (HTTP code, dict). A network error -> EroareForum."""
 	B = _beta()
 	_brut, gz = B.comprima(corp)
 	try:
@@ -234,7 +236,7 @@ def _posteaza(url, corp, timp=TIMP_CERERE_S):
 
 
 def codDinRaspuns(cod, raspuns):
-	"""Codul erorii unui raspuns care nu e 2xx: `eroare` din JSON, altfel dupa codul HTTP (nginx da HTML la 413/429)."""
+	"""Error code of a response that is not 2xx: `eroare` from JSON, otherwise by HTTP code (nginx gives HTML at 413/429)."""
 	eroare = raspuns.get("eroare") if isinstance(raspuns, dict) else None
 	if isinstance(eroare, str) and re.match(r"\A[a-z_]{1,32}\Z", eroare):
 		return eroare
@@ -246,8 +248,8 @@ def codDinRaspuns(cod, raspuns):
 
 
 class _Ritm(object):
-	"""Ritmul cererilor spre forum (o galeata care se goleste cu `pe_secunda`): cel mult `rafala` deodata, apoi
-	asteptare. Ruleaza numai pe fire."""
+	"""Pace of requests to the forum (a bucket that empties with `pe_secunda`): at most `rafala` at once,
+	then wait. Runs only on threads."""
 
 	def __init__(self, pe_secunda=RITM_PE_SECUNDA, rafala=RITM_RAFALA, ceas=None, doarme=None):
 		self.pe_secunda = pe_secunda
@@ -276,7 +278,7 @@ _ritm = _Ritm()
 
 
 def cereForum(ruta, corp, forum=None, ritm=None, doarme=None):
-	"""O cerere spre forum, cu ritmul si reincercarea la 'prea multe' -> raspunsul (dict) sau EroareForum."""
+	"""A request to the forum, with pace and retry on 'too many' -> response (dict) or EroareForum."""
 	forum = forum or adresaForum()
 	ritm = ritm or _ritm
 	doarme = doarme or time.sleep
@@ -295,7 +297,7 @@ def cereForum(ruta, corp, forum=None, ritm=None, doarme=None):
 	raise EroareForum("prea_multe")
 
 
-# ------------------------------------------------------------------ jetonul
+# ------------------------------------------------------------------ token
 
 _jeton = {"jeton": "", "id": "", "expira": 0.0, "nume": "", "cont": None}
 _lacat_jeton = threading.Lock()
@@ -303,11 +305,37 @@ _profil_refuzat = None
 INTREBARE_REINSCRIERE = N_("Refaci înscrierea cu un profil nou? Mesajele scrise și cele netrimise sunt păstrate. Va trebui să alegi din nou numele public și să legi contul de forum, dacă îl foloseai.")
 
 
+def _golesteJetonul():
+	"""Caller holds _lacat_jeton."""
+	_jeton.update({"jeton": "", "id": "", "expira": 0.0, "nume": "", "cont": None})
+
+
 def uitaJetonul():
-	"""Jetonul (si numele stiut odata cu el) se uita: urmatoarea cerere ia unul nou, cu numele de acum (dupa o
-	schimbare a numelui public, si din Aparitia publica)."""
+	"""The token (and the name known with it) is forgotten: the next request takes a new one, with the current name
+	(after a public name change, and from Public Appearance)."""
 	with _lacat_jeton:
-		_jeton.update({"jeton": "", "id": "", "expira": 0.0, "nume": "", "cont": None})
+		_golesteJetonul()
+
+
+def verificaProfil(identificator, cod, raspuns):
+	"""Discard stale forum identity after a portal change, even if the display name is identical."""
+	with _lacat_jeton:
+		if _jeton["id"] != identificator:
+			return
+		if cod == 403 and raspuns.get("eroare") == "fara_acord":
+			_golesteJetonul()
+		elif 200 <= cod < 300 and raspuns.get("ok") is True:
+			if "legat" in raspuns:
+				cont = raspuns.get("cont") if raspuns["legat"] is True else None
+				if cont != _jeton["cont"]:
+					_golesteJetonul()
+			elif "profil" in raspuns:
+				profil = raspuns["profil"] or {}
+				if not isinstance(profil, dict):
+					return
+				cont = profil.get("cont")
+				if cont != _jeton["cont"] or (cont or profil.get("nume_public") or "") != _jeton["nume"]:
+					_golesteJetonul()
 
 
 def _context():
@@ -325,7 +353,7 @@ def _identitateProfil(ctx):
 
 
 def profilDeRefacut():
-	"""Numai refuzul primit pentru inscrierea curenta permite reinscrierea."""
+	"""Only a refusal received for the current registration allows re-registration."""
 	ctx = _context()
 	with _lacat_jeton:
 		return bool(ctx["inscris"] and _profil_refuzat == _identitateProfil(ctx))
@@ -344,7 +372,7 @@ def reinscrieProfil():
 
 
 def reinscrieProfilFundal(gata=None):
-	"""Captura si finalizarea pe UI, arhivarea si settings numai pe lucrator."""
+	"""Capture and finalization on the UI, archiving and settings on the worker only."""
 	def dupa(l):
 		global _profil_refuzat
 		if l.reusit:
@@ -394,7 +422,7 @@ def _model(ctx):
 
 
 def _faProfil(ctx):
-	"""Profilul receptorului la serverul testerilor (ruta `profil`), fara nume public si fara e-mail."""
+	"""The receiver profile at the testers server (`profile` route), without public name and without e-mail."""
 	cod, raspuns = _cerereTesteri(ctx, "profil", nume_public=None, email=None)
 	if not (200 <= cod < 300):
 		eroare = codDinRaspuns(cod, raspuns)
@@ -412,9 +440,9 @@ def _marcheazaProfilRefuzat(ctx):
 
 
 def jeton(ctx, nou=False, acum=None, doarme=None):
-	"""Jetonul de forum (pe un fir): din memorie, sau cerut serverului testerilor (forum-jeton) -> jetonul sau
-	EroareForum (fara_acord, cheie, prea_multe, ...). Fara profil, il face singur si cere din nou. Cu
-	ctx["asteapta_acord"], la fara_acord mai incearca de INCERCARI_ACORD ori (acordul abia dat e inca in coada)."""
+	"""Forum token (on a thread): from memory, or requested from the tester server (forum-token) -> token or EroareForum
+	(fara_acord, key, prea_multe, ...). Without a profile, it creates one itself and requests again. With
+	ctx["asteapta_acord"], at fara_acord it tries INCERCARI_ACORD more times (the newly given agreement is still in the queue)."""
 	global _profil_refuzat
 	if not ctx.get("inscris"):
 		raise EroareForum("neinscris")
@@ -438,7 +466,7 @@ def jeton(ctx, nou=False, acum=None, doarme=None):
 		eroare = codDinRaspuns(cod, raspuns)
 		_jurnal("forum-jeton: %s %s" % (cod, eroare))
 		if eroare == "cheie" and not cu_amprenta:
-			# TAM1112A: cheia profilului s-a pierdut la o reinstalare; serverul o inlocuieste daca amprenta receptorului se potriveste
+			# TAM1112A: profile key lost on a reinstallation; server replaces it if receiver fingerprint matches
 			cu_amprenta = True
 			continue
 		if eroare == "cheie":
@@ -466,26 +494,25 @@ def jeton(ctx, nou=False, acum=None, doarme=None):
 			_profil_refuzat = None
 		_jeton.update({"jeton": raspuns["jeton"][:4096], "id": ctx["id"], "expira": acum_ + expira_s,
 			"cont": cont, "identitate": identitate})
-		if nume:
-			_jeton["nume"] = nume[:80]
+		_jeton["nume"] = nume[:80]
 		return _jeton["jeton"]
 
 
-def _tineNumeleForumului(raspuns, ctx=None):
-	"""`nume` din raspunsul `subiect` cu jeton: numele cu care apare receptorul (si cel dat de forum)."""
+def _tineNumeleForumului(raspuns, ctx, jeton_folosit):
+	"""A late topic reply must not restore a name from a previous token."""
 	nume = raspuns.get("nume") if isinstance(raspuns, dict) else None
 	if isinstance(nume, str) and nume.strip():
 		with _lacat_jeton:
-			if ctx is not None:
-				_actual(ctx)
-			_jeton["nume"] = nume.strip()[:80]
+			_actual(ctx)
+			if jeton_folosit == _jeton["jeton"]:
+				_jeton["nume"] = nume.strip()[:80]
 
 
-# ------------------------------------------------------------------ lucrarile (fire)
+# ------------------------------------------------------------------ tasks (threads)
 
 class Lucrare(threading.Thread):
-	"""O lucrare cu forumul pe un fir: .gata, .reusit, .mesaj (text pentru om la nereusita), .rezultat, .cod (codul
-	erorii, "" la reusita), .pas (ce face acum, pentru ecran), .cod_jeton (de ce n-a mers jetonul la citire, sau "")."""
+	"""A work with the forum on a thread: .ready, .success, .message (text for the user on failure), .result, .code (error
+	code, "" on success), .step (what it is doing now, for the screen), .cod_jeton (why the token failed on read, or "")."""
 
 	def __init__(self, functie, nume="hds-forum"):
 		threading.Thread.__init__(self, name=nume)
@@ -581,27 +608,27 @@ def _citeste(lucrare, ctx, inainte):
 	except EroareForum as e:
 		if e.cod != "jeton" or "jeton" not in corp:
 			raise
-		# jetonul tinut minte nu mai e bun: unul nou, o data
+		# remembered token is no longer good: a new one, once
 		uitaJetonul()
 		corp["jeton"] = jeton(ctx, nou=True)
 		r = cereForum("subiect", corp, ctx["forum"])
 	if "jeton" in corp:
 		_actual(ctx)
-		_tineNumeleForumului(r, ctx)
+		_tineNumeleForumului(r, ctx, corp["jeton"])
 	return r
 
 
 def citeste(inainte=None, porneste=True):
-	"""Subiectul modelului -> Lucrare; .rezultat = raspunsul `subiect` ({subiect, mesaje, mai_vechi, poti_scrie,
-	nume}). inainte: numarul mesajului de la care se citesc cele mai vechi."""
+	"""Model subject -> Work; .result = `subiect` response ({subject, messages, mai_vechi, poti_scrie, name}).
+	before: the message number from which the oldest ones are read."""
 	ctx = _context()
 	return _porneste(lambda l: _citeste(l, ctx, inainte), "hds-forum-citeste", porneste)
 
 
-# ------------------------------------------------------------------ mesajele noi (insigna randului forumului)
-# Cel mai mare numar de mesaj vazut in ecranul forumului sau in pagina lui, pe subiect, intr-un fisier mic langa starea
-# testerului. Meniul testerului si pagina /beta-tester arata cate mesaje au venit de atunci. Prima socoteala (sau alt
-# subiect, dupa alt model) tine ce e acum ca vazut: un tester nou nu vede tot subiectul ca nou.
+# ------------------------------------------------------------------ new messages (forum row badge) The highest
+# message number seen in the forum screen or its page, per topic, in a small file next to the tester status. The tester
+# menu and /beta-tester page show how many messages have arrived since then. The first calculation (or another topic,
+# by another model) keeps what is now as seen: a new tester doesn't see the whole topic as new.
 
 FISIER_VAZUT = "forum-vazut.json"
 VERIFICARE_WEB_S = 300
@@ -609,7 +636,7 @@ _noi = {"n": 0, "cand": None, "lucreaza": False}
 
 
 def ngettext(unu, multe, n):
-	"""Pluralul tradus (Components.HdsPlural: Forma, al carei % merge si fara numar in forma pentru 1)."""
+	"""Translated plural (Components.HdsPlural: Form, whose % also works without a number in the form for 1)."""
 	try:
 		from Components.HdsPlural import ngettext as plural
 	except ImportError:
@@ -618,7 +645,7 @@ def ngettext(unu, multe, n):
 
 
 def textMesajeNoi(n):
-	"""Insigna randului forumului: "" fara mesaje noi."""
+	"""Forum row badge: "" with no new messages."""
 	if not isinstance(n, int) or n <= 0:
 		return ""
 	return ngettext("un mesaj nou", "%d mesaje noi", n) % n
@@ -629,7 +656,7 @@ def _caleVazut():
 
 
 def _subiectSiUltimul(rezultat):
-	"""(numarul subiectului, cel mai mare numar de mesaj) dintr-o citire; (None, None) fara ele."""
+	"""(subject number, highest message number) from a read; (None, None) without them."""
 	r = rezultat if isinstance(rezultat, dict) else {}
 	s = r.get("subiect") if isinstance(r.get("subiect"), dict) else {}
 	subiect = s.get("nr")
@@ -662,7 +689,7 @@ def _scrieVazut(subiect, nr):
 
 
 def tineVazut(rezultat):
-	"""Dupa citirea ultimelor mesaje in ecranul forumului sau in pagina lui: tot ce e acolo e vazut."""
+	"""After reading the latest messages in the forum screen or its page: everything there is seen."""
 	subiect, nr = _subiectSiUltimul(rezultat)
 	if subiect is None:
 		return
@@ -674,7 +701,7 @@ def tineVazut(rezultat):
 
 
 def mesajeNoi(rezultat):
-	"""Cate mesaje din citire sunt dupa ultimul vazut; tine numarul pentru pagina web (mesajeNoiCunoscute)."""
+	"""How many messages from the read are after the last seen; keeps the number for the web page (mesajeNoiCunoscute)."""
 	subiect, nr = _subiectSiUltimul(rezultat)
 	if subiect is None:
 		return 0
@@ -692,13 +719,13 @@ def mesajeNoi(rezultat):
 
 
 def mesajeNoiCunoscute():
-	"""Ultimul numar aflat (meniul testerului sau verificaMesajeNoi), fara cerere la forum."""
+	"""Last found number (tester menu or verificaMesajeNoi), without request to the forum."""
 	return _noi["n"]
 
 
 def verificaMesajeNoi(dupa_s=VERIFICARE_WEB_S):
-	"""Pentru pagina /beta-tester, care nu asteapta forumul: o citire pe fir, cel mult una la dupa_s secunde; numarul
-	vine apoi in mesajeNoiCunoscute(). -> True daca a pornit una acum."""
+	"""For the /beta-tester page, which does not wait for the forum: a read on a thread, at most one every dupa_s seconds; the
+	number then comes in mesajeNoiCunoscute(). -> True if one started now."""
 	if _noi["lucreaza"] or (_noi["cand"] is not None and time.monotonic() - _noi["cand"] < dupa_s):
 		return False
 	_noi["lucreaza"] = True
@@ -724,7 +751,7 @@ def verificaMesajeNoi(dupa_s=VERIFICARE_WEB_S):
 
 
 def cereJetonul(porneste=True):
-	"""Jetonul, pregatit cat omul scrie (si profilul, daca lipseste) -> Lucrare; .rezultat = {nume, cont}."""
+	"""The token, prepared while the person writes (and the profile, if missing) -> Job; .result = {name, account}."""
 	ctx = _context()
 	ctx["asteapta_acord"] = True
 
@@ -742,7 +769,7 @@ def textValid(text):
 
 
 def curataText(text):
-	"""Textul scris de om: fara caractere de control (afara de rand nou si tab), fara spatii la capete."""
+	"""Text written by person: no control characters (except newline and tab), no trailing/leading spaces."""
 	text = (text or "").replace("\r\n", "\n").replace("\r", "\n")
 	return "".join(c for c in text if c >= " " or c in "\n\t").strip()
 
@@ -752,7 +779,7 @@ def _bucati(octeti):
 
 
 def _urcaPoza(ctx, cale_poza, ritm=None):
-	"""O poza pe bucati -> id-ul atasamentului de pe forum."""
+	"""A picture in chunks -> forum attachment id."""
 	try:
 		with open(cale_poza, "rb") as f:
 			octeti = f.read(POZA_MAX + 1)
@@ -813,8 +840,8 @@ def _trimite(lucrare, ctx, text, cai_poze, ritm=None):
 
 
 def trimite(text, cai_poze, porneste=True, ritm=None):
-	"""Mesajul nou -> Lucrare (jetonul, pozele pe bucati, mesajul); .rezultat = {nr, stare}; stare "asteapta" = la
-	moderator (il vede numai receptorul care l-a scris)."""
+	"""New message -> Job (token, picture chunks, message); .result = {nr, status}; status "waiting" = at
+	moderator (seen only by the receiver who wrote it)."""
 	ctx = _context()
 	ctx["asteapta_acord"] = True
 	return _porneste(lambda l: _trimite(l, ctx, text, cai_poze, ritm), "hds-forum-trimite", porneste)
@@ -832,10 +859,10 @@ def _schimbaNume(ctx, nume):
 	with _lacat_jeton:
 		_actual(ctx)
 		_jeton["nume"] = nume
-	# un jeton nou si o citire a subiectului: forumul afla numele nou pe loc (si la mesajele vechi)
+	# a new token and a subject read: the forum learns the new name on the spot (and for old messages)
 	try:
 		corp = {"v": PROTOCOL, "model": _model(ctx), "limba": ctx["limba"], "jeton": jeton(ctx, nou=True)}
-		_tineNumeleForumului(cereForum("subiect", corp, _forum(ctx)), ctx)
+		_tineNumeleForumului(cereForum("subiect", corp, _forum(ctx)), ctx, corp["jeton"])
 	except EroareForum as e:
 		_jurnal("numele nou la forum: %s" % e.cod)
 	with _lacat_jeton:
@@ -844,9 +871,9 @@ def _schimbaNume(ctx, nume):
 
 
 def schimbaNume(nume, porneste=True):
-	"""Numele public nou (ruta `profil` a serverului testerilor) -> Lucrare; .rezultat = {"nume": numele nou}. Dupa
-	reusita: jeton nou si o citire a subiectului, ca forumul sa arate numele nou pe loc. Nume nepotrivit: Lucrare
-	terminata cu .cod = "nume", fara cerere."""
+	"""New public name (testers server `profile` route) -> Job; .result = {"nume": new name}. After success: new
+	token and a subject read, so the forum shows the new name on the spot. Inappropriate name: Job finished
+	with .code = "nume", without request."""
 	B = _beta()
 	nume = B.textNume(nume, B.NUME_PUBLIC_MAX + 1)
 	if not B.numePublicValid(nume):
@@ -860,7 +887,7 @@ def schimbaNume(nume, porneste=True):
 
 
 def poateScrie():
-	"""Beta tester inscris (scrierea pe forum)."""
+	"""Beta tester registered (posting on the forum)."""
 	try:
 		return _beta().inscris()
 	except Exception:
@@ -868,10 +895,10 @@ def poateScrie():
 
 
 def numePublic():
-	"""Numele cu care apare omul pe forum: cel stiut de la jeton sau de la forum (si numele dat de forum, cand omul nu
-	si-a ales unul), altfel numele public tinut in setari; "" cand inca nu se stie."""
+	"""The name the person appears with on the forum: the one known from the token or the forum (and the name given by the forum when the
+	person hasn't chosen one), otherwise the public name kept in settings; "" when not yet known."""
 	with _lacat_jeton:
-		if _jeton["nume"]:
+		if _jeton["nume"] or _jeton["jeton"]:
 			return _jeton["nume"]
 	try:
 		return _beta().initConfig().public.value or ""
@@ -879,10 +906,10 @@ def numePublic():
 		return ""
 
 
-# ------------------------------------------------------------------ ora si pozele
+# ------------------------------------------------------------------ time and pictures
 
 def oraLocala(cand, acum=None):
-	"""'AAAA-LL-ZZTHH:MMZ' (UTC) -> 'azi, OO:MM' / 'ieri, OO:MM' / 'ZZ.LL.AAAA, OO:MM' in ora receptorului."""
+	"""'AAAA-LL-ZZTHH:MMZ' (UTC) -> 'today, HH:MM' / 'yesterday, HH:MM' / 'DD.MM.YYYY, HH:MM' in receiver time."""
 	m = re.match(r"\A(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})", cand or "")
 	if not m:
 		return ""
@@ -918,7 +945,7 @@ def _citesteHttp(url, maxim):
 
 
 def _faLoc(limita=POZE_DOSAR_MAX):
-	"""Cele mai vechi poze descarcate se sterg pana cand dosarul trece sub limita."""
+	"""Oldest downloaded pictures are deleted until the folder falls below the limit."""
 	try:
 		f = []
 		for n in os.listdir(DOSAR_POZE):
@@ -961,7 +988,7 @@ def _descarca(adresa, citeste=None):
 
 
 def descarcaPoza(adresa, porneste=True, citeste=None):
-	"""Poza unui mesaj (adresa din raspunsul `subiect`) pe un fir -> Lucrare; .rezultat = calea locala."""
+	"""Picture of a message (address from `subiect` response) on a thread -> Work; .result = local path."""
 	forum = adresaForum()
 
 	def lucru(_l):
@@ -979,7 +1006,7 @@ def descarcaPoza(adresa, porneste=True, citeste=None):
 
 
 def golestePozele():
-	"""Pozele descarcate se sterg (la inchiderea forumului)."""
+	"""Downloaded pictures are deleted (on closing the forum)."""
 	try:
 		for n in os.listdir(DOSAR_POZE):
 			try:

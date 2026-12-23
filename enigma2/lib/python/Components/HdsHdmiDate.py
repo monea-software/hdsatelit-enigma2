@@ -1,20 +1,20 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Starea iesirii HDMI, citita din fisierele driverului si scrisa pe intelesul oricui (ecranul Informatii HDMI,
-Screens/HdsHdmiInfo.py). Doar in imaginea HDSatelit.
+"""HDMI output status, read from driver files and written in plain language (HDMI Info screen,
+Screens/HdsHdmiInfo.py). Only in HDSatelit image.
 
-Sursele (toate optionale, fiecare camp poate lipsi pe alt receptor; atunci se scrie „necunoscut"):
-  /proc/msp/hdmi0       starea driverului HDMI HiSilicon (perechi „Cheie : valoare", doua pe rand, pe sectiuni)
-  /proc/msp/hdmi0_vo    imaginea trimisa (doua coloane despartite de „|": atributele iesirii | AVI InfoFrame)
-  /proc/msp/hdmi0_ao    sunetul trimis (la fel, doua coloane)
-  /proc/msp/hdmi0_sink  ce accepta televizorul (EDID: octetii bruti si ce a inteles driverul din ei)
-  /proc/msp/disp0, disp1  afisajele (cel legat la HDMI are „Interface :HDMI0")
-  /proc/stb/video/*, /proc/stb/vmpeg/0/*, /proc/stb/audio/*  fisierele Enigma2 (xres/yres in hexazecimal)
+Sources (all optional, each field may be missing on another receiver; then "unknown" is written):
+  /proc/msp/hdmi0 HiSilicon HDMI driver status ("Key : value" pairs, two per line, by section) /proc/msp/hdmi0_vo
+  sent image (two columns separated by "|": output attributes | AVI InfoFrame) /proc/msp/hdmi0_ao sent
+  audio (same, two columns) /proc/msp/hdmi0_sink what the
+  TV accepts (EDID: raw bytes and what the driver understood from them) /proc/msp/disp0,
+  disp1 displays (the one linked to HDMI has "Interface :HDMI0")
+  /proc/stb/video/*, /proc/stb/vmpeg/0/*, /proc/stb/audio/* Enigma2 files (xres/yres in hexadecimal)
 
-Fara importuri din enigma: se testeaza pe PC cu datele salvate de pe receptor (teste/test_hdmi_info.py).
-Toate caile pornesc de la `radacina` ('/' pe receptor, alt dosar la probe). Nicio functie de aici nu scrie nimic
-si niciuna nu arunca exceptii spre ecran: ce nu se poate citi sau intelege ramane None si se afiseaza „necunoscut".
+No imports from enigma: tested on PC with data saved from the receiver (tests/test_hdmi_info.py). All
+paths start from `radacina` ('/' on receiver, different folder for tests). No function here writes anything and
+none throws exceptions to the screen: what cannot be read or understood remains None and is displayed as "unknown".
 """
 import os
 import re
@@ -22,12 +22,12 @@ import time
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textul se traduce acolo unde se arata."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: text is translated where it is shown."""
 	return text
 
 
 def _t(text):
-	"""Traducerea enigma2 (_ din builtins); fara ea (probele de pe PC) textul ramane. None si '' raman la fel."""
+	"""enigma2 translation (_ from builtins); without it (PC tests) the text remains. None and '' remain the same."""
 	if not text:
 		return text
 	try:
@@ -39,7 +39,7 @@ def _t(text):
 NECUNOSCUT = N_('necunoscut')
 TITLU = N_('Informații HDMI')
 
-# fisierele care se citesc la fiecare improspatare
+# files read at every refresh
 HDMI0 = 'proc/msp/hdmi0'
 HDMI0_VO = 'proc/msp/hdmi0_vo'
 HDMI0_AO = 'proc/msp/hdmi0_ao'
@@ -49,11 +49,11 @@ STB_VIDEO = 'proc/stb/video'
 STB_VMPEG = 'proc/stb/vmpeg/0'
 STB_AUDIO = 'proc/stb/audio'
 STB_HDMI = 'proc/stb/hdmi'
-EDID_BINAR = 'proc/stb/hdmi/raw_edid'      # pe alte receptoare (EDID binar); pe HiSilicon nu exista
+EDID_BINAR = 'proc/stb/hdmi/raw_edid'      # on other receivers (binary EDID); does not exist on HiSilicon
 AMHDMI = 'sys/class/amhdmitx/amhdmitx0'
 AMMOD = 'sys/class/display/mode'
 
-# pagina pentru cunoscatori (textul brut, cu tasta albastra): (titlu, cale, dosar)
+# page for experts (raw text, with blue key): (title, path, folder)
 PAGINI_BRUTE = (
 	(N_('Starea driverului HDMI'), HDMI0, False),
 	(N_('Imaginea trimisă'), HDMI0_VO, False),
@@ -67,12 +67,12 @@ PAGINI_BRUTE = (
 	(N_('Ieșirea HDMI Enigma2'), STB_HDMI, True),
 )
 
-MAX_OCTETI = 65536          # un fisier din /proc mai mare decat atat nu e al nostru; nu citim mai mult
+MAX_OCTETI = 65536          # a /proc file larger than this is not ours; we do not read more
 
-# tonurile valorilor (culoarea o alege ecranul)
+# value tones (color chosen by the screen)
 NORMAL, BUN, ATENTIE, RAU, STINS = 'normal', 'bun', 'atentie', 'rau', 'stins'
 
-# producatorii dupa codul EDID (cele trei litere din octetii 8-9); un cod necunoscut se arata ca atare
+# manufacturers by EDID code (the three letters from bytes 8-9); an unknown code is shown as such
 PRODUCATORI = {
 	'GSM': 'LG', 'SAM': 'Samsung', 'SNY': 'Sony', 'PHL': 'Philips', 'MEI': 'Panasonic', 'SHP': 'Sharp',
 	'TSB': 'Toshiba', 'VIZ': 'Vizio', 'HEC': 'Hisense', 'DEL': 'Dell', 'ACR': 'Acer', 'AUS': 'ASUS',
@@ -80,7 +80,7 @@ PRODUCATORI = {
 	'IVM': 'iiyama', 'AOC': 'AOC', 'ONK': 'Onkyo', 'YMH': 'Yamaha', 'DON': 'Denon', 'PIO': 'Pioneer',
 }
 
-# sunetul: codul driverului -> numele obisnuit
+# audio: driver code -> common name
 FORMATE_SUNET = {
 	'L-PCM': 'PCM', 'LPCM': 'PCM', 'PCM': 'PCM', 'AC3': 'AC3', 'EAC3': 'E-AC3', 'E-AC3': 'E-AC3', 'DDP': 'E-AC3',
 	'DTS': 'DTS', 'DTS-HD': 'DTS-HD', 'DTSHD': 'DTS-HD', 'MAT': 'TrueHD', 'MLP': 'TrueHD', 'AAC': 'AAC',
@@ -88,19 +88,19 @@ FORMATE_SUNET = {
 	'ONE_BIT': 'DSD', 'DRA': 'DRA',
 }
 
-# inaltimea -> latimea obisnuita, pentru modurile scrise doar cu inaltimea (1080P_60, 720p50, pal)
+# height -> common width, for modes written only with height (1080P_60, 720p50, pal)
 LATIME = {2160: 3840, 1080: 1920, 720: 1280, 576: 720, 480: 720}
 
 
-# ---------------------------------------------------------------- citirea fisierelor
+# ---------------------------------------------------------------- file reading
 
 def cale(radacina, relativ):
 	return os.path.join(radacina or '/', relativ)
 
 
 def _procFundal(functie, *argumente):
-	# fisierele driverului (/proc/msp, /proc/hisi), citite de pe firul principal: prin firul de fundal
-	# (Components/HdsProcFundal.py); fara modul (probele de pe PC), direct
+	# driver files (/proc/msp, /proc/hisi), read from the main thread: via background thread
+	# (Components/HdsProcFundal.py); without module (PC tests), directly.
 	try:
 		from Components import HdsProcFundal
 	except Exception:
@@ -109,11 +109,11 @@ def _procFundal(functie, *argumente):
 
 
 def _noduri():
-	"""Lista comuna a fisierelor din /proc/stb care nu se citesc (Components/HdsProcFundal.py)."""
+	"""Common list of /proc/stb files that are not read (Components/HdsProcFundal.py)."""
 	try:
 		from Components import HdsProcFundal
 		return HdsProcFundal
-	except ImportError:  # probele de pe PC, cu alt pachet Components: fisierul de langa acesta
+	except ImportError:  # PC tests, with different Components package: file next to this one
 		import importlib.util
 		spec = importlib.util.spec_from_file_location("HdsProcFundal", os.path.join(os.path.dirname(os.path.abspath(__file__)), "HdsProcFundal.py"))
 		m = importlib.util.module_from_spec(spec)
@@ -122,7 +122,7 @@ def _noduri():
 
 
 def citeste_text_direct(cale_fisier):
-	"""Continutul unui fisier text (cel mult MAX_OCTETI), sau None daca lipseste ori nu se poate citi."""
+	"""Content of a text file (at most MAX_OCTETI), or None if missing or unreadable."""
 	try:
 		with open(cale_fisier, 'rb') as f:
 			date = f.read(MAX_OCTETI)
@@ -135,7 +135,7 @@ def citeste_text_direct(cale_fisier):
 
 
 def citeste_text(cale_fisier):
-	"""Ca citeste_text_direct; fisierele driverului (/proc/msp, /proc/hisi) le citeste pe firul de fundal."""
+	"""Like citeste_text_direct; reads driver files (/proc/msp, /proc/hisi) on the background thread."""
 	return _procFundal(citeste_text_direct, cale_fisier)
 
 
@@ -148,13 +148,13 @@ def citeste_binar_direct(cale_fisier):
 
 
 def citeste_binar(cale_fisier):
-	"""Ca citeste_binar_direct; fisierele driverului (/proc/msp, /proc/hisi) le citeste pe firul de fundal."""
+	"""Like citeste_binar_direct; reads driver files (/proc/msp, /proc/hisi) on the background thread."""
 	return _procFundal(citeste_binar_direct, cale_fisier)
 
 
 def citeste_dosar(cale_dosar, doar=None, fara=()):
-	"""{nume: valoare fara spatii la capete} pentru fisierele dintr-un dosar /proc/stb/... Fisierele *_apply nu se
-	citesc (pe unele receptoare scrierea sau chiar citirea lor declanseaza ceva). `doar` = numele dorite."""
+	"""{name: value without spaces at ends} for files in a /proc/stb/... folder. *_apply files are not read
+	(on some receivers writing or even reading them triggers something). `doar` = desired names."""
 	rez = {}
 	try:
 		nume = sorted(os.listdir(cale_dosar))
@@ -172,7 +172,7 @@ def citeste_dosar(cale_dosar, doar=None, fara=()):
 	return rez
 
 
-# ---------------------------------------------------------------- perechile „Cheie : valoare"
+# ---------------------------------------------------------------- "Key : value" pairs
 
 _RX_ANTET = re.compile(r'^\s*-{3,}')
 _RX_SEPARATOR = re.compile(r'\s{2,}')
@@ -188,12 +188,12 @@ def _nume_antet(text):
 
 
 def perechi_din_rand(rand):
-	"""Perechile dintr-un rand cu una sau mai multe perechi despartite de cel putin doua spatii. Cheia poate avea
-	spatiu inainte de „:" („HDMIEnable     : YES") sau nu („PreformatInTime: 2872438"); valoarea poate contine
-	„:" („16:9") si spatii simple („OPEN START"). Ce nu e pereche (randuri de octeti) se sare."""
+	"""Pairs in a line with one or more pairs separated by at least two spaces. The key may have a space
+	before ":" ("HDMIEnable : YES") or not ("PreformatInTime: 2872438"); the value may contain ":"
+	("16:9") and single spaces ("OPEN START"). What is not a pair (byte lines) is skipped."""
 	rez = []
 	cheie = None
-	cuDouaPuncte = False       # cheia in asteptare avea deja „:" (valoarea e urmatoarea bucata)
+	cuDouaPuncte = False       # the pending key already had ":" (the value is the next chunk)
 	for bucata in _RX_SEPARATOR.split(rand.strip()):
 		if not bucata:
 			continue
@@ -228,11 +228,11 @@ def perechi_din_rand(rand):
 
 
 class Perechi(object):
-	"""Perechile unui fisier, in ordine, cu sectiunea fiecareia. Aceeasi cheie apare in mai multe sectiuni
-	(HDCPEnable in APPAttr si SWStatus, TMDSMode in SWStatus si HWStatus), deci cautarea merge pe sectiuni."""
+	"""Pairs of a file, in order, with each one's section. The same key appears in multiple sections
+	(HDCPEnable in APPAttr and SWStatus, TMDSMode in SWStatus and HWStatus), so search proceeds by section."""
 
 	def __init__(self, text, doua_coloane=False, una_pe_rand=False):
-		self.intrari = []          # (sectiune normalizata, cheie normalizata, cheie, valoare)
+		self.intrari = []          # (normalized section, normalized key, key, value)
 		if not text:
 			return
 		stanga = dreapta = ''
@@ -273,7 +273,7 @@ class Perechi(object):
 	__nonzero__ = __bool__
 
 	def val(self, cheie, *sectiuni):
-		"""Valoarea cheii din prima sectiune data care o are; altfel prima aparitie oriunde; altfel None."""
+		"""Value of the key from the first section that has it; otherwise the first occurrence anywhere; otherwise None."""
 		c = _norm(cheie)
 		for s in sectiuni:
 			ns = _norm(s)
@@ -290,10 +290,10 @@ class Perechi(object):
 		return [(k, v) for sec, _n, k, v in self.intrari if sec == ns]
 
 
-# ---------------------------------------------------------------- bucatile speciale din hdmi0 si hdmi0_sink
+# ---------------------------------------------------------------- special chunks in hdmi0 and hdmi0_sink
 
 def evenimente(text):
-	"""Tabelul „CNT|ErrTotal|HPD|UnHPD|..." cu randul „WR:" (sau „RD:") -> {'HPD': 2, 'UnHPD': 1, ...}."""
+	""""CNT|ErrTotal|HPD|UnHPD|..." table with "WR:" (or "RD:") row -> {'HPD': 2, 'UnHPD': 1, ...}."""
 	rez = {}
 	if not text:
 		return rez
@@ -321,7 +321,7 @@ def evenimente(text):
 
 
 def edid_din_text(text):
-	"""Octetii EDID din sectiunea EDIDRawData a lui hdmi0_sink („/*00H:*/ 0x00,0xff,..."), sau b''."""
+	"""EDID bytes from the EDIDRawData section of hdmi0_sink ("/*00H:*/ 0x00,0xff,..."), or b''."""
 	if not text:
 		return b''
 	octeti = []
@@ -339,8 +339,8 @@ def edid_din_text(text):
 
 
 def decodeaza_edid(date):
-	"""Din primul bloc EDID: producatorul (cele trei litere), anul, numele televizorului (descriptorul 0xFC).
-	{} daca octetii nu sunt un EDID."""
+	"""From the first EDID block: manufacturer (three letters), year, TV name (0xFC descriptor).
+	{} if bytes are not an EDID."""
 	rez = {}
 	try:
 		b = bytearray(date or b'')
@@ -366,8 +366,8 @@ def decodeaza_edid(date):
 
 
 def moduri_din_formatcap(text):
-	"""Modurile din sectiunea FormatCap a lui hdmi0_sink -> lista de (latime, inaltime, 'p'|'i', frecventa),
-	fara dubluri, in ordinea din fisier. Modurile de calculator (640x480_60, V800X600_60) se sar."""
+	"""Modes from the FormatCap section of hdmi0_sink -> list of (width, height, 'p'|'i', frequency),
+	no duplicates, in file order. Computer modes (640x480_60, V800X600_60) are skipped."""
 	if not text:
 		return []
 	rez = []
@@ -378,8 +378,8 @@ def moduri_din_formatcap(text):
 			continue
 		if not inauntru:
 			continue
-		# intrarile au latime fixa, deci uneori le desparte un singur spatiu („4096X2160P60 256:135 720P_60 16:9");
-		# fiecare cuvant se incearca singur, proportiile („16:9") nu sunt moduri
+		# entries have fixed width, so sometimes they are separated by a single space ("4096X2160P60 256:135 720P_60
+		# 16:9"); each word is tried individually, proportions ("16:9") are not modes
 		for cuvant in rand.split():
 			m = mod_tv(cuvant)
 			if m and m not in rez:
@@ -388,7 +388,7 @@ def moduri_din_formatcap(text):
 
 
 def mod_tv(text):
-	"""Un mod scris de driver sau de Enigma2 -> (latime, inaltime, 'p'|'i', frecventa) sau None.
+	"""A mode written by driver or Enigma2 -> (width, height, 'p'|'i', frequency) or None.
 	3840X2160P60, 1080P_60, 1080i_50, 720p50, 2160p, 1080i, pal, ntsc, 576p"""
 	t = (text or '').strip()
 	if not t:
@@ -412,14 +412,14 @@ def mod_tv(text):
 		if m.group(3):
 			f = int(m.group(3))
 		else:
-			f = 50 if h == 576 else 60        # Enigma2: 720p, 1080i, 2160p fara frecventa = 60 Hz
+			f = 50 if h == 576 else 60        # Enigma2: 720p, 1080i, 2160p without frequency = 60 Hz
 		return (LATIME[h], h, m.group(2), f)
 	return None
 
 
 def blocuri_sunet(perechi_sink):
-	"""Formatele de sunet ale televizorului (sectiunea AudioCap, blocuri „NO.0:", „NO.1:") ->
-	[{'format': 'PCM', 'canale': 2, 'frecvente': [32000, ...]}, ...]"""
+	"""TV audio formats (AudioCap section, "NO.0:", "NO.1:" blocks) -> [{'format':
+	'PCM', 'channels': 2, 'frequencies': [32000, ...]}, ...]"""
 	rez = []
 	if not perechi_sink:
 		return rez
@@ -442,7 +442,7 @@ def blocuri_sunet(perechi_sink):
 	return [b for b in rez if b.get('format')]
 
 
-# ---------------------------------------------------------------- starea, citita o data la 2 s
+# ---------------------------------------------------------------- state, read once at 2 s
 
 def _intreg(text, baza=10):
 	try:
@@ -465,7 +465,7 @@ def _da(v):
 
 
 def are_amhdmi(radacina):
-	"""Capabilitati efective, fara presupuneri dupa numele modelului."""
+	"""Effective capabilities, no assumptions based on model name."""
 	return any(os.path.isfile(cale(radacina, AMHDMI + '/' + n))
 		for n in ('hpd_state', 'config', 'disp_cap', 'aud_cap'))
 
@@ -498,7 +498,7 @@ def _am_format(text):
 
 
 def _am_edid(text):
-	# rawedid este text hexazecimal, niciodata presupus binar.
+	# rawedid is hexadecimal text, never assumed binary.
 	t = re.sub(r'\s+', '', text or '')
 	if not re.fullmatch(r'[0-9a-fA-F]{256,2048}', t) or len(t) % 256:
 		return {}
@@ -511,9 +511,9 @@ def _am_edid(text):
 
 
 def citeste_amhdmi(radacina='/', citire=None, detalii=False):
-	"""Contract comun sysfs, numai citire. Fara cache EDID intre loturi.
-	Cititorul apelant impune termenul lotului; fiecare nod are limita MAX_OCTETI.
-	HPD/config/mod se verifica la ambele capete. Un lot schimbat nu descrie un TV.
+	"""Common sysfs contract, read-only. No EDID cache between batches.
+	The calling reader imposes the batch term; each node has a MAX_OCTETI limit.
+	HPD/config/mode are checked at both ends. A changed batch does not describe a TV.
 	"""
 	inceput = time.monotonic()
 	if citire is None:
@@ -854,7 +854,7 @@ def _supliment_am(s):
 
 
 class Stare(object):
-	"""Tot ce s-a citit la o improspatare. Campurile lipsa raman goale; `gasit` spune daca a venit ceva."""
+	"""Everything read during a refresh. Missing fields remain empty; `gasit` says if anything arrived."""
 
 	def __init__(self):
 		self.hdmi0 = Perechi(None)
@@ -869,9 +869,9 @@ class Stare(object):
 		self.video = {}
 		self.vmpeg = {}
 		self.audio = {}
-		self.texte = {}            # cale relativa -> text brut (pentru pagina bruta)
+		self.texte = {}            # relative path -> raw text (for raw page)
 		self.cheie_conectare = None
-		self.fara_msp = False        # /proc/msp lipseste de tot (driverul HDMI nu e HiSilicon msp: ZGEMMA H8.2H Plus, Broadcom)
+		self.fara_msp = False        # /proc/msp is completely missing (HDMI driver is not HiSilicon msp: ZGEMMA H8.2H Plus, Broadcom)
 		self.backend = None
 		self.amhdmi = None
 		self.sursa = None
@@ -887,15 +887,15 @@ class Stare(object):
 
 
 def _cheie_conectare(hdmi0, ev):
-	"""Se schimba doar cand se conecteaza sau se deconecteaza cablul ori televizorul; atunci se reciteste EDID."""
+	"""Changes only when the cable is connected/disconnected or the TV changes; then EDID is re-read."""
 	return (hdmi0.val('HotPlug', 'HWStatus'), hdmi0.val('Rsen', 'HWStatus'), ev.get('HPD'), ev.get('UnHPD'),
 		ev.get('RsenCon'), ev.get('RsenDis'), ev.get('EdidFail'))
 
 
 def citeste(radacina='/', anterior=None, brut=False):
-	"""Citeste starea HDMI de sub `radacina`. `anterior` = starea de la citirea trecuta: daca nu s-a conectat sau
-	deconectat nimic intre timp, ce accepta televizorul (hdmi0_sink, cel mai lung fisier) nu se mai citeste.
-	`brut` = citeste si dosarele /proc/stb intregi, pentru pagina bruta. Nu arunca exceptii."""
+	"""Reads HDMI status under `radacina`. `anterior` = status from last read: if nothing connected or
+	disconnected in the meantime, what the TV accepts (hdmi0_sink, longest file) is not read again. `brut`
+	= also reads entire /proc/stb folders, for the raw page. Does not throw exceptions."""
 	s = Stare()
 	for rel in ('proc/msp', 'proc/hisi/msp', 'proc/hisi'):
 		if any(os.path.isfile(cale(radacina, rel + '/' + n)) for n in ('hdmi0', 'hdmi0_vo', 'hdmi0_sink', 'hdmi0_ao')):
@@ -910,7 +910,7 @@ def citeste(radacina='/', anterior=None, brut=False):
 		s.texte = s.amhdmi['texte']
 		s.cheie_conectare = s.amhdmi['cheie_conectare']
 		s.edid, s.moduri, s.sunet_tv = s.amhdmi['edid'], s.amhdmi['moduri_tv'], s.amhdmi['sunet_tv']
-		# Doar setari si decodor, fara sondarea driverului unui alt backend.
+		# Settings and decoder only, no probing of another backend's driver.
 		s.video = citeste_dosar(cale(radacina, STB_VIDEO), ('videomode',))
 		s.vmpeg = citeste_dosar(cale(radacina, STB_VMPEG), ('xres', 'yres', 'progressive', 'framerate', 'gamma'))
 		_supliment_am(s)
@@ -933,7 +933,7 @@ def citeste(radacina='/', anterior=None, brut=False):
 		s.texte[HDMI0_AO] = t
 		s.ao = Perechi(t, doua_coloane=True)
 
-		# (o citire trecuta care n-a gasit nimic nu se pastreaza: se reincearca la fiecare improspatare)
+		# (a past read that found nothing is not kept: retried at every refresh)
 		if (anterior is not None and anterior.backend == s.backend and anterior.msp == s.msp
 				and anterior.sursa == s.sursa and anterior.sink and anterior.texte.get(HDMI0_SINK)
 				and s.cheie_conectare is not None and anterior.cheie_conectare == s.cheie_conectare):
@@ -954,7 +954,7 @@ def citeste(radacina='/', anterior=None, brut=False):
 				s.edid = decodeaza_edid(raw)
 				_capabilitati(s, raw)
 
-		# afisajul legat la HDMI (pe acest receptor disp1; disp0 e iesirea analogica)
+		# display linked to HDMI (on this receiver disp1; disp0 is analog output)
 		for i, rel in enumerate(DISP):
 			t = msp(rel)
 			s.texte[rel] = t
@@ -965,7 +965,7 @@ def citeste(radacina='/', anterior=None, brut=False):
 			if s.disp and not brut:
 				break
 
-		# pe unele placi SF8008 citirea acestor doua opreste nucleul (hi_dvb), ca la fisierele de sunet: pagina bruta le sare
+		# on some SF8008 boards reading these two stops the kernel (hi_dvb), like audio files: raw page skips them
 		s.video = citeste_dosar(cale(radacina, STB_VIDEO), None if brut else ('videomode', 'videomode_preferred',
 				'hdmi_colorspace', 'hdmi_colordepth', 'hdmi_colorimetry', 'hdmi_hdrtype'),
 			_noduri().VIDEO_OPRITE_HISILICON if not s.fara_msp or os.path.exists(cale(radacina, 'dev/hi_hdmi')) else ())
@@ -991,9 +991,9 @@ def _text_dosar(valori):
 
 
 def citeste_sunet(radacina, brut, msp=False):
-	"""Fisierele de sunet. Pe HiSilicon se citesc numai listele *_choices: pe unele placi SF8008 citirea celorlalte opreste
-	nucleul (proc_audio_*_read din hi_dvb, raportul 481062); ac3 si dts vin din ce a scris imaginea, cu AC3 / DTS gol
-	(„nescris”) cat nu s-a scris nimic."""
+	"""Audio files. On HiSilicon only *_choices lists are read: on some SF8008 boards reading the others stops the kernel
+	(proc_audio_*_read from hi_dvb, report 481062); ac3 and dts come from what the image wrote, with AC3 / DTS empty ("unwritten")
+	as long as nothing was written."""
 	dosar = cale(radacina, STB_AUDIO)
 	if not msp and not os.path.isdir(cale(radacina, 'proc/msp')):
 		# Never expand a native H8 audio read to all nodes on the raw page.
@@ -1014,7 +1014,7 @@ def citeste_sunet(radacina, brut, msp=False):
 
 
 def pagini_brute(stare):
-	"""[(titlu tradus, cale absoluta pe receptor, text)] pentru pagina bruta; doar sursele care exista."""
+	"""[(translated title, absolute path on receiver, text)] for raw page; only sources that exist."""
 	rez = []
 	for titlu, rel, dosar in PAGINI_BRUTE:
 		if dosar:
@@ -1027,7 +1027,7 @@ def pagini_brute(stare):
 	return rez
 
 
-# ---------------------------------------------------------------- textele pe intelesul oricui
+# ---------------------------------------------------------------- plain language texts
 
 def _nr(x, zecimale=3):
 	"""50.0 -> '50', 59.94 -> '59,94', 23.976 -> '23,976'"""
@@ -1070,7 +1070,7 @@ def text_cadre(f):
 
 
 def _rezolutie_iesire(s):
-	"""(latime, inaltime, 'p'|'i', frecventa) pentru ce iese acum pe HDMI, din sursa cea mai sigura."""
+	"""(width, height, 'p'|'i', frequency) for current HDMI output, from the most reliable source."""
 	if s.amhdmi is not None:
 		return mod_tv(s.amhdmi.get('disp')) or (None, None, None, None)
 	lat = inalt = bal = frecv = None
@@ -1087,7 +1087,7 @@ def _rezolutie_iesire(s):
 		p = _da(s.hdmi0.val('Progressive'))
 		bal = {True: 'p', False: 'i'}.get(p)
 	if lat is not None and bal == 'i' and inalt in (240, 288, 540):
-		inalt *= 2              # la intretesut driverul numara randurile unui camp
+		inalt *= 2              # for interlaced, the driver counts the lines of a field
 	if frecv is None:
 		ceas = _intreg(s.vo.val('PixelClk', 'VideoAttr'))
 		ht, vt2 = _intreg(s.hdmi0.val('HsyncTotal')), _intreg(s.hdmi0.val('VsyncTotal'))
@@ -1135,8 +1135,8 @@ def _rand(eticheta, valoare, ton=None):
 
 
 def coloane(s, ales_in_setari=None):
-	"""Cele trei coloane ale ecranului: liste de ('titlu', text) si ('valoare', eticheta, valoare, ton).
-	`ales_in_setari` = modul din Setari (config.av.hds_videomode), daca ecranul il stie."""
+	"""The three columns of the screen: lists of ('title', text) and ('value', label, value, tone).
+	`ales_in_setari` = mode from Settings (config.av.hds_videomode), if the screen knows it."""
 	try:
 		c = [_coloana_iesire(s, ales_in_setari), _coloana_legatura(s), _coloana_televizor(s)]
 	except Exception as e:
@@ -1166,7 +1166,7 @@ def coloane(s, ales_in_setari=None):
 
 
 def _faraNecunoscute(col):
-	"""Coloana fara randurile „necunoscut” si fara titlurile ramase fara niciun rand sub ele."""
+	"""Column without "unknown" lines and without titles left with no lines under them."""
 	necunoscut = _t(NECUNOSCUT)
 	randuri = [r for r in col if not (r[0] == 'valoare' and r[2] == necunoscut and r[3] == STINS)]
 	rez = []
@@ -1183,7 +1183,7 @@ def _coloana_iesire(s, ales):
 	c.append(_titlu(_t('Ieșire HDMI')))
 	c.append(_rand(_t('Rezoluție'), ('%d x %d' % (lat, inalt)) if lat and inalt else None))
 	if frecv and bal == 'i':
-		# 1080i50 = 50 de campuri pe secunda, adica 25 de cadre intregi
+		# 1080i50 = 50 fields per second, i.e., 25 full frames
 		cadre = _t('%s (%s câmpuri)') % (text_cadre(frecv / 2.0), text_cadre(frecv))
 	else:
 		cadre = text_cadre(frecv)
@@ -1192,9 +1192,9 @@ def _coloana_iesire(s, ales):
 	ales = ales or s.video.get('videomode')
 	ton = None
 	m = mod_tv(ales or '')
-	# doar rezolutia si baleiajul: frecventa (50/60 Hz) o schimba driverul singur dupa canal (videomode_50hz/60hz)
+	# resolution and scan only: frequency (50/60 Hz) is changed by the driver itself based on channel (videomode_50hz/60hz)
 	if m and inalt and bal and (m[1] != inalt or m[2] != bal):
-		ton = ATENTIE          # iesirea nu e ce s-a ales in setari
+		ton = ATENTIE          # output is not what was chosen in settings
 	c.append(_rand(_t('Ales în setări'), text_mod(ales), ton))
 	tmds = (s.hdmi0.val('TMDSMode', 'HWStatus') or '').upper().replace(' ', '')
 	mt = re.match(r'^HDMI(\d)\.?(\d)', tmds)
@@ -1245,14 +1245,14 @@ def _coloana_iesire(s, ales):
 	return c
 
 
-# gama imaginii decodate, din /proc/stb/vmpeg/0/gamma (hexazecimal, ca in decoder.cpp): aceleasi valori ca evenimentul
-# 17 al decodorului (0 gama traditionala SDR, 1 gama traditionala HDR, 2 SMPTE ST 2084 = HDR10, 3 HLG)
+# decoded image gamut, from /proc/stb/vmpeg/0/gamma (hexadecimal, as in decoder.cpp): same values as decoder
+# event 17 (0 traditional SDR gamut, 1 traditional HDR gamut, 2 SMPTE ST 2084 = HDR10, 3 HLG)
 GAMA = {0: N_('Nu (SDR)'), 1: 'HDR', 2: 'HDR10', 3: 'HLG'}
 
 
 def text_gama(v):
 	text = GAMA.get(_intreg(v, 16))
-	return _t(text) if text == GAMA[0] else text      # numai Nu (SDR) are cuvinte; HDR, HDR10 si HLG raman
+	return _t(text) if text == GAMA[0] else text      # only No (SDR) has words; HDR, HDR10 and HLG remain
 
 
 def _text_hdr_acum(s):
@@ -1368,13 +1368,13 @@ def _coloana_legatura(s):
 	return c
 
 
-# ce scrie imaginea in /proc/stb/audio/ac3 si dts (Setari A/V, tasta AUDIO)
+# what the image writes in /proc/stb/audio/ac3 and dts (A/V Settings, AUDIO key)
 SETARI_SUNET = {'downmix': N_('stereo'), 'passthrough': N_('neschimbat'), 'multichannel': N_('PCM multicanal')}
 
 
 def text_setari_sunet(audio):
-	"""AC3 si DTS intr-un singur rand (coloana a doua are deja 18 randuri, cat incap in skin): 'stereo / neschimbat';
-	un fisier gol (nescris de la pornire, cum era `dts` pe receptor) apare ca 'nescris', unul lipsa ca 'lipsă'"""
+	"""AC3 and DTS in a single line (second column already has 18 lines, as many as fit in the skin): 'stereo / unchanged'; an
+	empty file (unwritten since boot, as `dts` was on the receiver) appears as 'unwritten', a missing one as 'missing'"""
 	if 'ac3' not in audio and 'dts' not in audio:
 		return None
 	texte = []
@@ -1465,12 +1465,12 @@ def _text_culoare_tv(sk):
 
 
 def text_actualizat(secunde, interval=2.0):
-	"""Randul de jos: cat de veche e ultima citire reusita, rotunjit in sus la secunda urmatoare (ecranul il scrie
-	o data pe secunda si reciteste la 2 s, deci normal alterneaza „acum 1 s" si „acum 2 s"). Cand citirile nu mai
-	reusesc, numarul creste si se spune de ce. None = nicio citire reusita de la deschidere."""
+	"""Bottom row: how old the last successful read is, rounded up to the next second (screen writes it once
+	per second and re-reads at 2s, so it normally alternates "1s ago" and "2s ago"). When reads fail, the
+	number grows and the reason is stated. None = no successful read since opening."""
 	if secunde is None:
 		return _t('Starea HDMI nu s-a putut citi')
-	n = int(max(0.0, secunde) + 0.25) + 1       # 0,25 s toleranta pentru bataia de ceas venita putin mai devreme
+	n = int(max(0.0, secunde) + 0.25) + 1       # 0.25s tolerance for heartbeat arriving slightly early
 	if secunde > 2.5 * interval:
 		return _t('Actualizat acum %d s, starea HDMI nu se mai poate citi') % n
 	return _t('Actualizat acum %d s') % n

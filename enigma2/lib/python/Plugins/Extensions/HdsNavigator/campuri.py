@@ -2,15 +2,15 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# campuri.py: textul scris in interfata web (telefon, calculator) ajunge in campul de text activ de pe televizor.
+# campuri.py: the text written in the web interface (phone, computer) reaches the active text field on the TV.
 #
-# Unde ajunge, in ordine:
-#   1. o fereastra de text a enigma2 deschisa acum (tastatura VirtualKeyBoard, si cea cu parola a navigatorului;
-#      caseta InputBox): textul ii inlocuieste continutul, omul confirma cu OK ca de obicei;
-#   2. un ecran de setari cu o setare de text selectata (ConfigText): valoarea ei, fara salvare;
-#   3. navigatorul web, cand e pe ecran si are un camp cu focalizare: textul intra la cursor;
-#   4. altfel nimic, cu motivul.
-# Textul nu se scrie in niciun jurnal; in jurnal ajunge numai lungimea si felul campului.
+# Where it reaches, in order:
+#   1. an enigma2 text window currently open (VirtualKeyBoard, and the browser password one;
+#      InputBox): text replaces its content, user confirms with OK as usual;
+#   2. a settings screen with a selected text setting (ConfigText): its value, without saving;
+#   3. web browser, when on screen and has a focused field: text enters at cursor;
+#   4. otherwise nothing, with
+# reason. Text is not written to any log; only the length and field type reach the log.
 
 from . import lansator as L
 
@@ -25,7 +25,7 @@ def _fereastra(sesiune):
 
 
 def _setareText(d):
-	"""Setarea de text selectata intr-un ecran ConfigListScreen, sau None."""
+	"""Text setting selected in a ConfigListScreen, or None."""
 	try:
 		from Components.config import ConfigText
 		lista = d["config"]
@@ -38,7 +38,7 @@ def _setareText(d):
 
 
 def tinta(sesiune):
-	"""Unde ar ajunge textul acum: (fel, parola), fel in: tastatura, caseta, setare, navigator, None."""
+	"""Where text would reach now: (type, password), type in: keyboard, box, setting, browser, None."""
 	d = _fereastra(sesiune)
 	try:
 		from Screens.VirtualKeyBoard import VirtualKeyBoard
@@ -63,7 +63,7 @@ def tinta(sesiune):
 
 
 def trimite(sesiune, text):
-	"""(True, fel) daca textul a ajuns undeva, altfel (False, motiv)."""
+	"""(True, type) if text reached somewhere, otherwise (False, reason)."""
 	text = (text or "")[:TEXT_MAXIM]
 	if not text:
 		return False, "gol"

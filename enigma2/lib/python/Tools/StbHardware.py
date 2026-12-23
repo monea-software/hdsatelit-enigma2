@@ -1,17 +1,17 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Tools.StbHardware: numele pe care le importa pluginurile externe pentru panoul frontal si identitatea aparatului.
+"""Tools.StbHardware: names that external plugins import for the front panel and device identity.
 
-Pluginurile (de pilda EPGImport, plugin.py:35) fac `from Tools.StbHardware import ...` la incarcare; fara modul nu se
-incarca deloc. Scris de noi: panoul frontal trece prin Tools/DreamboxHardware.py, cel folosit deja de mytest.py, iar
-identitatea vine din regulile imaginii, apoi din /proc/stb.
-Nimic nu arunca si nimic nu se atinge la incarcarea modulului.
+Plugins (e.g., EPGImport, plugin.py:35) perform `from Tools.StbHardware import ...` on load; without the module, they
+fail to load entirely. Our note: the front panel goes through Tools/DreamboxHardware.py, already used by mytest.py, and
+the identity comes from image rules, then from /proc/stb..
+Nothing is thrown and nothing is touched during module loading.
 
-Ce nu exista pe aparat da o valoare sigura, aceeasi de fiecare data:
-- getFPWasTimerWakeup -> False (pornire de catre om: pluginul nu duce aparatul inapoi in oprire completa);
+What does not exist on the device returns a safe value, the same every time:
+- getFPWasTimerWakeup -> False (manual power-on: the plugin does not return the device to full shutdown);
 - getFPWakeuptime -> 0, getFPVersion -> None, getBoxProc/getBoxProcType/getBoxRCType -> "unknown",
-  getHWSerial -> "unavailable"; scrierile (setFPWakeuptime, setRTCtime, setRTCoffset) nu fac nimic.
+  getHWSerial -> "unavailable"; writes (setFPWakeuptime, setRTCtime, setRTCoffset) do nothing.
 """
 
 from os.path import exists
@@ -23,12 +23,12 @@ FARA_SERIE = "unavailable"
 _TREZIRE = "/proc/stb/fp/was_timer_wakeup"
 _RTC_OFFSET = "/proc/stb/fp/rtc_offset"
 
-# citirea initiala, din Navigation sau de la prima cerere: (trezire de la ceas, eroare de citire)
+# initial read, from Navigation or from the first request: (wake-up from timer, read error)
 _trezire = None
 
 
 def _citeste(*cai):
-	"""Primul fisier din cai care se poate citi si nu e gol, fara spatii; altfel None."""
+	"""The first file in the paths that can be read and is not empty, without spaces; otherwise None."""
 	for cale in cai:
 		try:
 			with open(cale, "r", encoding="utf-8", errors="replace") as f:
@@ -75,8 +75,8 @@ def setRTCtime(wutime):
 
 
 def setRTCoffset(forsleep=None):
-	"""Abaterea ceasului panoului fata de UTC, in secunde (fusul orar de acum), numai unde exista nodul.
-	forsleep: se accepta pentru apelanti, nodul primeste aceeasi valoare."""
+	"""Front panel clock offset from UTC, in seconds (current timezone), only where the node exists.
+	forsleep: accepted for callers, the node receives the same value."""
 	if not exists(_RTC_OFFSET):
 		return
 	try:
@@ -87,7 +87,7 @@ def setRTCoffset(forsleep=None):
 
 
 def _citesteTrezirea():
-	"""(trezire de la ceas, eroare). Nodul se citeste din procfs; pe aparatele fara el, prin dispozitivul vechi."""
+	"""(wake-up from timer, error). The node is read from procfs; on devices without it, via the old device."""
 	text = _citeste(_TREZIRE)
 	if text is not None:
 		try:
@@ -103,17 +103,17 @@ def _citesteTrezirea():
 
 
 def rememberFPWasTimerWakeup(was_timer_wakeup):
-	"""Pastreaza citirea initiala din Navigation, inainte ca acesta sa stearga semnul din driver."""
+	"""Keep the initial read from Navigation, before it clears the flag from the driver."""
 	global _trezire
 	if _trezire is None:
 		_trezire = bool(was_timer_wakeup), False
 
 
 def getFPWasTimerWakeup(check=False):
-	"""True cand aparatul a pornit singur, de la ceas. Se citeste o singura data: pluginurile intreaba si la multa vreme
-	dupa pornire. Navigation pastreaza citirea inainte de stergere; fara el, prima cerere citeste si sterge semnul.
-	O repornire a interfetei citeste semnul deja sters si nu mai conteaza ca trezire.
-	check=True da perechea (valoare, eroare de citire)."""
+	"""True when the device started by itself, from the timer. It is read only once: plugins ask even long after startup.
+	Navigation keeps the read before clearing; without it, the first request reads and clears the flag. An interface
+	restart reads the already cleared flag and it no longer counts as a wake-up.
+	check=True returns the pair (value, read error)."""
 	global _trezire
 	if _trezire is None:
 		_trezire = _citesteTrezirea()
@@ -123,7 +123,7 @@ def getFPWasTimerWakeup(check=False):
 
 
 def clearFPWasTimerWakeup():
-	"""Sterge semnul din driver; raspunsul lui getFPWasTimerWakeup pentru pornirea de acum ramane."""
+	"""Clear the flag from the driver; the getFPWasTimerWakeup response for the current startup remains."""
 	try:
 		from Tools.DreamboxHardware import clearFPWasTimerWakeup as sterge
 		sterge()
@@ -132,7 +132,7 @@ def clearFPWasTimerWakeup():
 
 
 def getBoxProc():
-	"""Modelul imaginii, apoi al placii, acelasi ca in rapoarte."""
+	"""Image model, then board model, same as in reports."""
 	from Tools.HardwareInfo import getModelName
 	return getModelName()
 
@@ -141,8 +141,24 @@ def getBoxProcType():
 	return _citeste("/proc/stb/info/type") or NECUNOSCUT
 
 
+def serieHardware(citeste):
+	"""First device series, no padding values. CPU and disk have their own series."""
+	for cale in ("/proc/stb/info/sn", "/proc/stb/info/serial", "/proc/stb/info/serial_number",
+			"/sys/class/dmi/id/product_serial"):
+		serie = (citeste(cale) or "").strip().rstrip("\x00").strip()
+		if not serie.isprintable() or "\ufffd" in serie or len(serie) > 128:
+			continue
+		text = serie.casefold()
+		if text in ("1", "unknown", "undefined", "none", "null", "n/a", FARA_SERIE,
+				"to be filled by o.e.m.", "default string", "system serial number"):
+			continue
+		if text.removeprefix("0x").strip("0 :-"):
+			return serie
+	return ""
+
+
 def getHWSerial():
-	return _citeste("/proc/stb/info/sn", "/proc/stb/info/serial", "/proc/stb/info/serial_number", "/sys/class/dmi/id/product_serial") or FARA_SERIE
+	return serieHardware(_citeste) or FARA_SERIE
 
 
 def getBoxRCType():

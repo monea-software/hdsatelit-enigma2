@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from enigma import iRdsDecoder, iPlayableService
 from Components.Converter.Converter import Converter
 from Components.Element import cached
@@ -18,8 +18,8 @@ class RdsInfo(Converter, object):
 			}[type]
 
 	def _text(self, decoder):
-		# textul radio si piesa trec prin Components/HdsRdsText.py: numai dupa un mesaj anuntat de decodor pentru
-		# serviciul care merge si numai text valid, decodat in setul lui de caractere (EBU Latin, ISO-8859, UTF-8)
+		# Radio text and track pass through Components/HdsRdsText.py: only after a message announced by the decoder
+		# for the running service and only valid text, decoded in its character set (EBU Latin, ISO-8859, UTF-8).
 		HdsRdsText.urmareste(getattr(self.source, "navcore", None))
 		fel = HdsRdsText.TEXT if self.type == self.RADIO_TEXT_CHANGED else HdsRdsText.PIESA
 		return HdsRdsText.text_decodor(decoder, fel, iRdsDecoder)

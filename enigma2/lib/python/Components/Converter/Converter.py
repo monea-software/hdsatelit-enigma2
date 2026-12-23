@@ -11,7 +11,7 @@ class Converter(Element):
 	def handleCommand(self, cmd):
 		self.source.handleCommand(cmd)
 
-	# API1 (0.8.0): ca in OE-Alliance; convertoarele temelor (AglareServName3) leaga bucatile textului cu separatorul lor
-	# (self.separator, cand il au) sau cu un spatiu
+	# API1 (0.8.0): as in OE-Alliance; theme converters (AglareServName3) link text pieces with their separator (self.separator,
+	# when they have it) or with a space.
 	def appendToStringWithSeparator(self, text, part):
 		return "%s%s%s" % (text, getattr(self, "separator", "") or " ", part) if text else part

@@ -2,25 +2,25 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsEgalizator.py: ecranul „Egalizator”. Meniu > Audio & Sound Tracks > Egalizator (si, dupa legare, tasta VERDE pe
-# ecranul radio). Setarile si motorul sunt in Components/HdsEgalizator.py; pagina web /equalizer e perechea lui.
+# HdsEgalizator.py: "Equalizer" screen. Menu > Audio & Sound Tracks > Equalizer (and, after linking, GREEN key on the
+# radio screen). Settings and engine are in Components/HdsEgalizator.py; the /equalizer web page is its pair.
 #
-# Doua zone: sase casete sus (ultima, La canalele TV: egalizatorul si la canalele TV, perechea setarii din pagina web;
-# pe HiSilicon trei alegeri: Da, Prin placa (egalizatorul placii, 5 benzi, fara intarziere), Nu),
-# separat cele 10 benzi si Nivel. OK/Jos pe Reglaj manual intra la 31 Hz.
-# In coloane, stanga/dreapta aleg, sus/jos schimba cu 1 dB, OK salveaza Manual fara inchidere, EXIT renunta.
-# Tastele colorate: ROSU renunta, VERDE pastreaza, GALBEN presetarea urmatoare, ALBASTRU pornit/oprit.
-# Cat reglezi, sunetul se schimba pe loc (HdsEgalizator.incearca). OK sau VERDE salveaza (HdsEgalizator.seteaza); ROSU
-# pune inapoi ce era; EXIT renunta la schimbarile nepastrate, la fel ca ROSU.
-# „Pentru acest post” pe Nu arata din acel moment reglajele obisnuite (HdsEgalizator.comutaPePost).
+# Two zones: six boxes at the top (last one, On TV channels: equalizer also on TV channels, pair of the setting
+# on the web page; on HiSilicon three choices: Yes, Via board (board equalizer, 5 bands, no
+# delay), No), separately the 10 bands and Level. OK/Down on Manual
+# adjustment enters at 31 Hz. In columns, left/right choose, up/down change by 1 dB, OK saves Manual
+# without closing, EXIT cancels. Colored keys: RED cancels, GREEN keeps, YELLOW next preset, BLUE
+# on/off. While adjusting, audio changes instantly (HdsEgalizator.try). OK or GREEN saves (HdsEgalizator.set); RED
+# puts back what was there; EXIT discards unsaved changes, same as RED. "For
+# this station" on No shows standard settings from that moment (HdsEgalizator.comutaPePost).
 #
-# Desenul (Canvas, marimea din skin; asezarea din HdsEgalizator.geometriePanzei): sus 6 casete pentru alegeri, jos cate
-# o coloana pe banda: sina, linia de 0 dB, bara de la 0 la valoare, butonul, valoarea deasupra si frecventa dedesubt;
-# in spatele sinei, nivelul sunetului care iese pe banda aceea (spectrul din motor, -60..0 dBFS), iar peste butoane
-# curba egalizatorului. Cu egalizatorul oprit desenul e stins. Fonturile HdsRegular / HdsBold numai pe skinul care are
-# blocul HdsEgalizator (HDSatelit); pe celelalte skinuri „Regular”, pe care il are orice skin.
-# Ceasul merge numai cat ecranul e aratat: la CEAS_MS cat vine spectrul, altfel la CEAS_RAR_MS; se redeseneaza numai
-# cand s-a schimbat ceva (alegerea, valorile sau spectrul).
+# Drawing (Canvas, size from skin; layout from HdsEgalizator.geometriePanzei): top 6 boxes for choices, bottom one
+# column per band: slider, 0 dB line, bar from 0 to value, button, value above and frequency below; behind the slider,
+# the audio level exiting on that band (spectrum from engine, -60..0 dBFS), and over the buttons the equalizer
+# curve. With the equalizer off, the drawing is off. Fonts HdsRegular / HdsBold only on the skin that has block
+# HdsEgalizator (HDSatelit); on other skins "Regular", which every skin has. The clock runs
+# only while the screen is shown: at CEAS_MS while the spectrum arrives, otherwise at CEAS_RAR_MS; it redraws only
+# when something has changed (choice, values, or spectrum).
 
 from enigma import eTimer, gFont, RT_HALIGN_CENTER, RT_HALIGN_LEFT, RT_HALIGN_RIGHT, RT_VALIGN_CENTER
 
@@ -34,7 +34,7 @@ CEAS_MS = 250
 CEAS_RAR_MS = 1000
 SPECTRU_MIN_DB = -60.0
 
-# culorile desenului (0xAARRGGBB, AA = 0 opac)
+# drawing colors (0xAARRGGBB, AA = 0 opacity)
 FUNDAL = 0x0D10162A
 CASETA = 0x00282D3F
 CASETA_ALEASA = 0x00374EA1
@@ -50,14 +50,14 @@ STINS_SPECTRU = 0x002A2F40
 TEXT = 0x00F2F4F8
 TEXT_SLAB = 0x00AEB9CC
 
-# alegerile in ordinea de pe ecran
+# choices in screen order
 POZ_PORNIT, POZ_PRESETARE, POZ_MANUAL, POZ_POST, POZ_EFECTE, POZ_TV = 0, 1, 2, 3, 4, 5
 POZ_BANDA0 = 6
 POZ_NIVEL = POZ_BANDA0 + E.BENZI
 
 
 def _culoareSelectie():
-	"""Culoarea selectiei din stilul activ, inclusiv pe teme cu alte nume de culori."""
+	"""Selection color from active style, including on themes with other color names."""
 	try:
 		import skin
 		for _cale, dom in skin.dom_skins:
@@ -72,7 +72,7 @@ def _culoareSelectie():
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_): textele din tabel se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_): table texts are translated upon use."""
 	return text
 
 
@@ -91,8 +91,8 @@ DESCRIERI_BENZI = (
 
 
 def _fonturiHds():
-	"""True cand skinul are blocul HdsEgalizator (skinul HDSatelit), deci si fonturile HdsRegular / HdsBold. Pe alt
-	skin un font lipsa ar scrie „FONT ... MISSING” in jurnal la fiecare text si textul nu s-ar vedea."""
+	"""True when skin has block HdsEgalizator (HDSatelit skin), therefore also fonts HdsRegular / HdsBold. On another skin
+	a missing font would write "FONT ... MISSING" in log for every text and text would not be visible."""
 	try:
 		import skin
 		return skin.lookupScreen("HdsEgalizator", 0)[0] is not None
@@ -101,7 +101,7 @@ def _fonturiHds():
 
 
 def _font(fata, marime, hds=True):
-	"""Fontul `fata` („HdsRegular” / „HdsBold”) la `marime` pe skinul HDSatelit; pe celelalte skinuri „Regular”."""
+	"""Font `fata` ("HdsRegular" / "HdsBold") at `marime` on HDSatelit skin; on other skins "Regular"."""
 	nume = fata if hds else "Regular"
 	try:
 		from skin import parseFont
@@ -111,9 +111,9 @@ def _font(fata, marime, hds=True):
 
 
 def _fontCaseta(text, latime, marime, obisnuit, hds=True, fata="HdsBold"):
-	"""Valoarea (si eticheta) dintr-o caseta: pe panza nu exista derulare, iar numele lungi (mai ales traduse) ar intra in
-	caseta vecina. Un text prea lung se scrie cu un font mai mic. 0.56 = latimea unei litere fata de marime, masurata pe
-	HdsBold pe textele lungi (HdsRegular e mai ingust, deci ajunge si lui)."""
+	"""Value (and label) in a box: on canvas there is no scrolling, and long names (especially translated) would enter
+	the neighbor box. A text too long is written with a smaller font. 0.56 = width of a letter versus size, measured on
+	HdsBold on long texts (HdsRegular is narrower, so it fits him too)."""
 	if 0.56 * len(text) * marime <= latime:
 		return obisnuit
 	return _font(fata, max(12, int(latime / (0.56 * len(text)))), hds)
@@ -188,7 +188,7 @@ class HdsEgalizator(Screen):
 		self.arataStarea(s)
 		self.arataDescrierea()
 
-	# ---- ceasul: numai cat ecranul e aratat; des numai cat vine spectrul ----
+	# ---- clock: only while screen is shown; often only while spectrum comes ----
 
 	def _pornesteCeasul(self):
 		self.ceas_ms = None
@@ -241,7 +241,7 @@ class HdsEgalizator(Screen):
 		self["stare_rau"].setText(text if bine is False else "")
 		self["detaliu"].setText(detaliu or "")
 
-	# ---- tastele ----
+	# ---- keys ----
 
 	def stanga(self):
 		self._muta(-1)
@@ -251,7 +251,7 @@ class HdsEgalizator(Screen):
 			self.poz = (self.poz + pas) % POZ_BANDA0
 		else:
 			self.poz = POZ_BANDA0 + (self.poz - POZ_BANDA0 + pas) % (E.BENZI + 1)
-		# dupa mutare, descrierea e a locului nou; confirmarea salvarii ramane numai pana atunci
+		# after move, description is of the new place; save confirmation remains only until then
 		self.salvat = False
 		self._dupaMutare()
 
@@ -306,11 +306,11 @@ class HdsEgalizator(Screen):
 		elif p == POZ_POST:
 			if not self.post.get("cheie"):
 				return
-			# pe Nu se vad (si se aud) reglajele obisnuite; pe Da cele de acum raman si devin ale postului
+			# on No, usual adjustments are seen (and heard); on Yes, current ones remain and become station's
 			self.v = E.comutaPePost(self.v, not self.v["pe_post"])
 		elif p == POZ_TV:
 			if self.placaPeq:
-				# Da -> Prin placa -> Nu -> Da (inapoi la pas negativ)
+				# Yes -> Through board -> No -> Yes (back to negative step)
 				stari = [(True, False), (True, True), (False, False)]
 				acum = (self.v["tv"], self.v["tv_placa"] and self.v["tv"])
 				i = stari.index(acum) if acum in stari else 0
@@ -345,7 +345,7 @@ class HdsEgalizator(Screen):
 		self.v["efect"] = "fara"
 
 	def deschideEfecte(self):
-		"""Lista nativa derulabila: selectia se asculta, OK o pastreaza, EXIT revine la intrare."""
+		"""Native scrollable list: selection is heard, OK keeps it, EXIT returns to entry."""
 		from Screens.ChoiceBox import ChoiceBox
 
 		class Efecte(ChoiceBox):
@@ -410,7 +410,7 @@ class HdsEgalizator(Screen):
 			pePost=self.v["pe_post"] if self.post.get("cheie") else None)
 		self.v.update(presetare=s["presetare"])
 		self.orig = dict(self.v, benzi=list(self.v["benzi"]))
-		# fara True: meniul (Screens/Menu.py, menuClosed) ar inchide atunci toate meniurile, nu numai ecranul
+		# without True: menu (Screens/Menu.py, menuClosed) would then close all menus, not just the screen
 		if inchide:
 			self.close()
 		else:
@@ -418,11 +418,11 @@ class HdsEgalizator(Screen):
 			self._dupaMutare()
 
 	def renunta(self):
-		"""EXIT si ROSU renunta la proba nesalvata, fara intrebare."""
+		"""EXIT and RED discard unsaved test, without question."""
 		self.puneInapoi()
 
 	def puneInapoi(self):
-		"""ROSU si EXIT: motorul primeste inapoi reglajele pastrate, fara nicio scriere."""
+		"""RED and EXIT: engine receives back kept adjustments, without any writing."""
 		if self._schimbat():
 			m = E.motor()
 			if m is not None:
@@ -431,13 +431,13 @@ class HdsEgalizator(Screen):
 			E.renuntaLaProba()
 		self.close(False)
 
-	# ---- textele ----
+	# ---- texts ----
 
 	def arataDescrierea(self):
 		p = self.poz
 		if p == POZ_PORNIT:
-			# oprit din fabrica; textul spune la ce posturi lucreaza (radio: MPEG, AAC, Dolby cand imaginea are decodoarele; TV: MPEG)
-			# si ca pe unele receptoare poate intrerupe sunetul
+			# off by default; text says on what stations it works (radio: MPEG, AAC, Dolby when image has decoders; TV: MPEG) and
+			# that on some receivers it can interrupt sound
 			t = _("Oprit din fabrică. Lucrează la posturile de radio și la canalele TV cu sunet MPEG, AAC sau Dolby (AC-3, E-AC-3). Pe unele receptoare poate produce distorsiuni sau întreruperi; atunci oprește-l.")
 		elif p == POZ_PRESETARE:
 			t = _("Presetarea pune singură toate benzile; apoi le poți potrivi una câte una. Barele din spate: cât de tare se aude acum fiecare bandă.")
@@ -465,7 +465,7 @@ class HdsEgalizator(Screen):
 		self.arataNota()
 
 	def arataNota(self):
-		"""Randul de jos: ce fac tastele acolo unde esti (OK nu face peste tot acelasi lucru)."""
+		"""Bottom row: what buttons do where you are (OK does not do the same thing everywhere)."""
 		p = self.poz
 		if p == POZ_PORNIT:
 			t = _("Stânga și dreapta: alegi. OK: pornești sau oprești. EXIT: ieși.")
@@ -483,7 +483,7 @@ class HdsEgalizator(Screen):
 			t = _("Stânga/dreapta: coloana. Sus/jos: 1 dB. OK: salvezi Manual. EXIT: renunți.")
 		self["nota"].setText(t)
 
-	# ---- desenul ----
+	# ---- drawing ----
 
 	def deseneaza(self, fortat=False):
 		if self.geom is None:
@@ -504,7 +504,7 @@ class HdsEgalizator(Screen):
 		f_bold = _font("HdsBold", g["f_bold"], self.hds)
 		pornit = self.v["pornit"]
 
-		# casetele de sus
+		# top boxes
 		h_caseta = g["h_caseta"]
 		w_caseta = g["w_caseta"]
 		tv_valoare = _("Da") if self.v["tv"] else _("Nu")
@@ -525,7 +525,7 @@ class HdsEgalizator(Screen):
 			ales = poz == self.poz
 			fond = CASETA_ALEASA if ales else CASETA
 			c.fill(x, 0, w_caseta, h_caseta, fond)
-			# sase casete: pe panza mica o eticheta lunga (tradusa) se scrie cu un font mai mic
+			# six boxes: on small canvas a long label (translated) is written with a smaller font
 			font_eticheta = _fontCaseta(eticheta, w_caseta - 24, g["f_mic"], f_mic, self.hds, "HdsRegular")
 			c.writeText(x + 12, 0, w_caseta - 24, h_caseta // 2 - 4, TEXT if ales else TEXT_SLAB, fond, font_eticheta, eticheta,
 				RT_HALIGN_LEFT | RT_VALIGN_CENTER)
@@ -533,7 +533,7 @@ class HdsEgalizator(Screen):
 			c.writeText(x + 12, h_caseta // 2 - 4, w_caseta - 24, h_caseta // 2, TEXT, fond, font_valoare, valoare,
 				RT_HALIGN_LEFT | RT_VALIGN_CENTER)
 
-		# coloanele: valoarea sus, eticheta jos, butonul intre ele, inclusiv la capetele fiecarei scale
+		# columns: value up, label down, button between them, including at the ends of each scale
 		sus = g["sus"]
 		w_scala = g["w_scala"]
 		w_col = g["w_col"]
@@ -544,7 +544,7 @@ class HdsEgalizator(Screen):
 		def y_db(db, nivel=False):
 			return E.pozitieDb(g, db, nivel)
 
-		# scala din stanga si linia de 0 dB
+		# left scale and 0 dB line
 		for db, text in ((E.DB_MAX, u"+18"), (0, u"0"), (E.DB_MIN, u"−24")):
 			c.writeText(0, y_db(db) - 16, w_scala - 12, 32, TEXT_SLAB, FUNDAL, f_mic, text, RT_HALIGN_RIGHT | RT_VALIGN_CENTER)
 
@@ -555,7 +555,7 @@ class HdsEgalizator(Screen):
 			poz = POZ_BANDA0 + k
 			ales = poz == self.poz
 			nivel = k == E.BENZI
-			# Langa sina Nivel ramane loc pentru propria scala; valorile/etichetele raman centrate pe coloana.
+			# Next to Level rail there is room for its own scale; values/labels remain centered on column.
 			cx = x0 + (w_col // 3 if nivel else w_col // 2)
 			zero = g["y_nivel_zero"] if nivel else y_zero
 			valoare = self.v["nivel"] if nivel else self.v["benzi"][k]
@@ -564,7 +564,7 @@ class HdsEgalizator(Screen):
 			fond = COLOANA_ALEASA if ales else FUNDAL
 			if nivel:
 				c.fill(x0, sus, 2, H - sus, LINIE_ZERO)
-			# spectrul, in spatele sinei
+			# spectrum, behind the rail
 			if self.spectru is not None and not nivel:
 				niv = max(SPECTRU_MIN_DB, min(0.0, float(self.spectru[k])))
 				h = int((niv - SPECTRU_MIN_DB) / -SPECTRU_MIN_DB * inalt)
@@ -594,13 +594,13 @@ class HdsEgalizator(Screen):
 				RT_HALIGN_CENTER | RT_VALIGN_CENTER)
 			if not nivel:
 				puncte.append((cx, yv))
-		# curba egalizatorului, apoi butoanele peste ea
+		# equalizer curve, then buttons over it
 		for (xa, ya), (xb, yb) in zip(puncte, puncte[1:]):
 			c.drawLine(xa, ya, xb, yb, 3, BARA if pornit else STINS)
 		for cx, yv, ales in butoane:
 			c.fillCircle(cx, yv, g["raza"], (BARA_ALEASA if ales else BUTON) if pornit else STINS)
 		if self.poz >= POZ_BANDA0:
-			# Contur comun, cu suport contrastant si culoarea selectiei din tema.
+			# Common outline, with contrasting support and selection color from theme.
 			x, y, w, h = w_scala, sus - 6, W - w_scala - 1, H - sus + 5
 			for grosime, culoare in ((5, TEXT), (3, self.selectie)):
 				c.fill(x, y, w, grosime, culoare)

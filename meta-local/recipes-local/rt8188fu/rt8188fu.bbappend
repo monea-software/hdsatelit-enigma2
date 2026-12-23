@@ -21,6 +21,9 @@ RDEPENDS:${PN}:append:ustym4kpro = " ${HDS_WIFI_PURTAT}"
 # GigaBlue UHD TRIO 4K (MACHINEBUILD gbtrio4k): la fel (nucleul linux-gigablue e tot 4.4.35)
 PR:append:gbtrio4k = ".hds1"
 RDEPENDS:${PN}:append:gbtrio4k = " ${HDS_WIFI_PURTAT}"
+# GigaBlue UHD TRIO 4K PRO (gbtrio4kpro, GBT0112A): la fel ca Trio, acelasi pachet rt8188fu_gbmv200
+PR:append:gbtrio4kpro = ".hds1"
+RDEPENDS:${PN}:append:gbtrio4kpro = " ${HDS_WIFI_PURTAT}"
 
 pkg_postinst:${PN}:sf8008 () {
 if [ -z "$D" ]; then
@@ -70,6 +73,18 @@ fi
 exit 0
 }
 
+pkg_postinst:${PN}:gbtrio4kpro () {
+if [ -z "$D" ]; then
+	depmod -a 2>/dev/null || :
+	for m in /sys/bus/usb/devices/*/modalias; do
+		if [ -e "$m" ] && [ ! -e "${m%/modalias}/driver" ]; then
+			modprobe -q "$(cat "$m")" 2>/dev/null || :
+		fi
+	done
+fi
+exit 0
+}
+
 # Amiko Viper 4K V20, V30, Protek 4K X2 (u57) si V40 (u571): rtl8188fu.ko (in imagine, pus din fabrica pe placa) cu
 # -mlong-calls, ca modulele nucleului (motivul in dinobot-kernel/linux-dinobot_%.bbappend: zona modulelor e la 32,25 MB
 # de capatul codului nucleului; modulul cade cu "relocation out of range" daca nimereste la inceputul ei). Modulul e
@@ -77,9 +92,11 @@ exit 0
 KCFLAGS:append:u57 = " -mlong-calls"
 KCFLAGS:append:u571 = " -mlong-calls"
 KCFLAGS:append:u53 = " -mlong-calls"
+KCFLAGS:append:u55 = " -mlong-calls"
 PR:append:u57 = ".hds1"
 PR:append:u571 = ".hds1"
 PR:append:u53 = ".hds1"
+PR:append:u55 = ".hds1"
 
 # ZER1: CONFIG_DEBUG era definit direct in antetul furnizorului.
 PR:append = ".hdszer1"
@@ -90,3 +107,6 @@ do_configure:append() {
         bbfatal "Depanarea rtl8188fu a ramas activa"
     fi
 }
+
+
+require recipes-local/hds-mv200/abi.inc

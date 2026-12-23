@@ -27,7 +27,7 @@ gMainDC::~gMainDC()
 }
 
 
-// HD Satelit: marimea suprafetei de desen de acum (skin.py vede asa daca driverul a refuzat rezolutia temei)
+// HD Satelit: size of the current drawing surface (skin.py sees this if the driver refused the skin resolution)
 int gMainDC::resolutionX()
 {
 	return m_pixmap ? m_pixmap->size().width() : 0;

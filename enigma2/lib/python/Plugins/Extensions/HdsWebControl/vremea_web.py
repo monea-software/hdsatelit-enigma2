@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Vremea din acelasi serviciu si aceleasi setari ca pe televizor.
+"""Weather from the same service and settings as on the TV.
 
-Citirea starii foloseste numai memoria. Cautarea oraselor lucreaza pe un fir
-separat. Salvarea trece prin poarta comuna pentru POST si CSRF.
+Reading the status uses only memory. Searching for cities works on a separate
+thread. Saving passes through the common gateway for POST and CSRF.
 """
 
 
@@ -54,7 +54,7 @@ def stare(V=None):
 def seteaza(argumente, V=None):
 	V = _v(V)
 	V.initConfig()
-	alegeri = {k: v for k, v in argumente.items() if k in ("unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi", "bara_orizontala", "zile_bara", "compact", "permanent")}
+	alegeri = {k: v for k, v in argumente.items() if k in ("unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_bara", "oras_vechi", "bara_orizontala", "zile_bara", "compact", "permanent")}
 	bun, mesaj = V.seteaza(alegeri)
 	rez = stare(V)
 	rez.update(result=bool(bun), message=_t(mesaj))
@@ -62,7 +62,7 @@ def seteaza(argumente, V=None):
 
 
 def cauta(nume, V=None):
-	"""Se cheama numai pe fir separat, niciodata direct din render_GET."""
+	"""Called only on a separate thread, never directly from render_GET."""
 	V = _v(V)
 	rezultat = V.cautaOraseRezultat(nume)
 	rez = []
@@ -75,7 +75,7 @@ def cauta(nume, V=None):
 
 
 def argumente(request):
-	chei = ("unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi", "bara_orizontala", "zile_bara", "compact", "permanent", "q")
+	chei = ("unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_bara", "oras_vechi", "bara_orizontala", "zile_bara", "compact", "permanent", "q")
 	rez = {}
 	for cheie, valori in list((getattr(request, "args", None) or {}).items()):
 		if isinstance(cheie, bytes):
@@ -90,9 +90,9 @@ def argumente(request):
 
 
 def rute(baza, resource, V=None, pe_fir=None, neterminat=None):
-	"""Rutele paginii si ale API, cu aceeasi poarta ca restul setarilor."""
+	"""Page and API routes, with the same gateway as the rest of the settings."""
 	def eroare(resursa, request, text, cod=503):
-		# text = N_("...") (sau mesajCautare): xgettext il pune in po, iar aici se traduce
+		# text = N_("...") (or mesajCautare): xgettext puts it in po, and here it is translated
 		return resursa._eroare(request, _t(text), cod)
 
 	class StareResource(baza):
@@ -247,6 +247,10 @@ PAGINA = """<!DOCTYPE html>
     </select>
   </div>
   <div class="rand">
+    <label for="oras_bara">Orașul lângă vreme</label>
+    <select id="oras_bara"><option value="nu">Nu</option><option value="da">Da</option></select>
+  </div>
+  <div class="rand">
     <label for="bara_orizontala">Bara meteo orizontală sus</label>
     <select id="bara_orizontala"><option value="nu">Nu</option><option value="da">Da</option></select>
   </div>
@@ -291,6 +295,7 @@ function arata(d){
   $("zile").value = salvate.zile || "1";
   $("scara").value = salvate.scara || "100";
   $("loc_bara").value = salvate.loc_bara || "sus";
+  $("oras_bara").value = salvate.oras_bara ? "da" : "nu";
   $("oras_vechi").value = salvate.oras_vechi ? "da" : "nu";
   $("bara_orizontala").value = salvate.bara_orizontala ? "da" : "nu";
   $("zile_bara").value = salvate.zile_bara || "3";
@@ -355,7 +360,7 @@ $("anuleaza").addEventListener("click", function(){
 $("setari").addEventListener("submit", function(e){
   e.preventDefault();
   var q = new URLSearchParams();
-  ["unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi", "bara_orizontala", "zile_bara", "compact", "permanent"].forEach(function(k){ q.set(k, $(k).value); });
+  ["unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_bara", "oras_vechi", "bara_orizontala", "zile_bara", "compact", "permanent"].forEach(function(k){ q.set(k, $(k).value); });
   $("salveaza").disabled = true; $("cauta").disabled = true; $("anuleaza").disabled = true;
   mesaj("Se salvează...");
   cerere("/api/weather-set", "POST", q).then(function(d){
@@ -404,6 +409,7 @@ TEXTE_PAGINA = {
 		N_("Prognoza din colț"),
 		N_("Scara panoului meteo"),
 		N_("Locul vremii în bara canalului"),
+		N_("Orașul lângă vreme"),
 		N_("Bara meteo orizontală sus"),
         N_("Prognoza barei orizontale"),
         N_("Panou meteo compact"),

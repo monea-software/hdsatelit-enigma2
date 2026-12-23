@@ -2,26 +2,26 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsFontInterfata: fontul interfetei, ales dintre fonturile livrate cu imaginea (toate sub SIL Open Font License 1.1,
-# neschimbate, cu licenta langa ele in /usr/share/fonts). Aceeasi logica pentru ecranul de pe televizor
-# (Screens/HdsFontInterfata.py) si pentru pagina web /font-interfata (HdsWebControl/font_interfata_web.py).
+# HdsFontInterfata: interface font, chosen from the fonts delivered with the image (all under SIL Open Font License
+# 1.1, unchanged, with the license next to them in /usr/share/fonts). Same logic for the TV screen
+# (Screens/HdsFontInterfata.py) and for the web page /interface-font (HdsWebControl/font_interfata_web.py).
 #
-# Cum se schimba fontul: skinul inregistreaza la pornire numele HdsRegular, HdsBold, HdsCond (si Regular, Bold,
-# RegularHD, Fixed) cu Open Sans. lib/gdi/font.cpp pune fiecare addFont in capul listei si cauta numele de la cap, deci
-# un addFont nou cu acelasi nume castiga pentru tot ce se deseneaza dupa el: alegerea se aplica pe loc (ecranele
-# deschise de acum) si la fiecare pornire, dupa skin (Screens/FontSetup.aplicaScalareFonturi, din
-# Components/SetupDevices). O familie fara varianta ingusta lasa HdsCond pe Open Sans Condensed.
-# Niciun fisier nu ajunge la addFont fara verificarea din Components/HdsFonturiGoogle.verificaFisierFont (un fisier
-# care nu e font face eFatal in font.cpp).
+# How to change the font: the skin registers the names HdsRegular, HdsBold, HdsCond (and Regular, Bold, RegularHD,
+# Fixed) with Open Sans at boot. lib/gdi/font.cpp puts each addFont at the head of the list and searches for the name from
+# the head, so a new addFont with the same name wins for everything drawn after it: the choice applies immediately
+# (screens opened from now on) and at every boot, after the skin (Screens/FontSetup.aplicaScalareFonturi,
+# from Components/SetupDevices). A family without a condensed variant leaves HdsCond on Open Sans
+# Condensed. No file reaches addFont without the check from Components/HdsFonturiGoogle.verificaFisierFont (a file that
+# is not a font causes eFatal in font.cpp).
 #
-# Modulul nu importa nimic din enigma2 la incarcare: probele de pe PC dau addFont, verificarea si config.
+# The module does not import anything from enigma2 on load: PC tests provide addFont, verification, and config.
 import os
 
 DIR_FONTURI = "/usr/share/fonts"
 DIR_SKIN = "/usr/share/enigma2/HDSatelit/fonts"
 IMPLICIT = "opensans"
 
-# rolul fisierului -> numele din skin pe care le ia
+# file role -> names from the skin that it takes
 NUME_SKIN = {
 	"regular": ("HdsRegular", "Regular", "RegularHD"),
 	"bold": ("HdsBold", "Bold"),
@@ -31,13 +31,13 @@ ROLURI = ("regular", "bold", "cond")
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_): textele se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_): texts are translated upon use."""
 	return text
 
 
-# Familiile, in ordinea din lista. `limbi` = limbile meniului ale caror litere le au TOATE fisierele familiei
-# (unelte/acoperire_limbi.py, cu fontTools; proba test_ecrane_vechi_2_fonturi.py le verifica pe fisierele livrate).
-# Araba se scrie oricum cu fontul de rezerva al skinului (HdsScripturi).
+# Families, in the order from the list. `limbi` = menu languages whose letters are present in ALL family files
+# (tools/acoperire_limbi.py, with fontTools; test test_ecrane_vechi_2_fonturi.py checks them against delivered files).
+# Arabic is written anyway with the skin's fallback font (HdsScripturi).
 FAMILII = (
 	{"id": "opensans", "nume": "Open Sans", "autor": "The Open Sans Project Authors",
 	 "fisiere": {"regular": "HdsRegular.ttf", "bold": "HdsBold.ttf", "cond": "HdsCond.ttf"}, "licenta": "OFL.txt",
@@ -69,10 +69,10 @@ FAMILIE_CJK = {
 	"descriere": "简体中文 · 繁體中文 · 日本語 · 한국어",
 	"limbi": "zh en ru",
 }
-# Pachetul optional nu mareste imaginea de baza si nu ofera o alegere fara fisier instalat.
+# The optional package does not increase the base image and does not offer a choice without an installed file.
 if os.path.isfile(os.path.join(DIR_FONTURI, FAMILIE_CJK["fisiere"]["regular"])):
 	FAMILII += (FAMILIE_CJK,)
-LIMBI_FARA_LITERE_PROPRII = ("ar", "ka", "zh")  # ka, zh: literele din fontul pachetului limbii (Components/HdsLimbaFont.py)
+LIMBI_FARA_LITERE_PROPRII = ("ar", "ka", "zh")  # ka, zh: letters from the language package font (Components/HdsLimbaFont.py)
 
 
 def familie(fid):
@@ -83,8 +83,8 @@ def familie(fid):
 
 
 def cale(fid, rol, dir_fonturi=DIR_FONTURI, dir_skin=DIR_SKIN):
-	"""Fisierul familiei pentru rol; None cand familia nu are rolul (atunci ramane Open Sans). Open Sans se ia din
-	dosarul skinului (cel inregistrat la pornire), altfel din /usr/share/fonts."""
+	"""Family file for role; None when the family does not have the role (then it remains Open Sans). Open Sans is taken from
+	the skin folder (the one registered at boot), otherwise from /usr/share/fonts."""
 	f = familie(fid)
 	if f is None:
 		return None
@@ -99,7 +99,7 @@ def cale(fid, rol, dir_fonturi=DIR_FONTURI, dir_skin=DIR_SKIN):
 
 
 def marime(fid, dir_fonturi=DIR_FONTURI, dir_skin=DIR_SKIN):
-	"""Octetii fisierelor familiei de pe disc (0 cand lipsesc)."""
+	"""Bytes of the family files on disk (0 when missing)."""
 	total = 0
 	vazute = set()
 	for rol in ROLURI:
@@ -116,7 +116,7 @@ def _verificare():
 
 
 def disponibil(fid, dir_fonturi=DIR_FONTURI, dir_skin=DIR_SKIN, verifica=None):
-	"""(True, "") daca fiecare fisier al familiei exista si e un font bun; altfel (False, motivul)."""
+	"""(True, "") if each family file exists and is a good font; otherwise (False, reason)."""
 	f = familie(fid)
 	if f is None:
 		return False, N_("Fontul acesta nu există în imagine.")
@@ -136,10 +136,10 @@ def disponibil(fid, dir_fonturi=DIR_FONTURI, dir_skin=DIR_SKIN, verifica=None):
 
 
 def codLimba(config=None):
-	"""Codul limbii meniului (ro din ro_RO)."""
+	"""Menu language code (ro from ro_RO)."""
 	try:
 		if config is None:
-			# limba textelor de acum (engleza cand cea aleasa nu are catalog; Components/Language.limbaInterfata)
+			# language of current texts (English when the chosen one lacks a catalog; Components/Language.limbaInterfata)
 			import sys
 			lg = sys.modules.get("Components.Language")
 			ui = lg.limbaInterfata() if lg is not None and hasattr(lg, "limbaInterfata") else ""
@@ -152,7 +152,7 @@ def codLimba(config=None):
 
 
 def potrivit(fid, limba):
-	"""True daca familia are toate literele limbii meniului."""
+	"""True if the family has all the letters of the menu language."""
 	f = familie(fid)
 	if f is None:
 		return False
@@ -182,8 +182,8 @@ def _addFont():
 
 
 def inregistreaza(fid, addFont=None, verifica=None, dir_fonturi=DIR_FONTURI, dir_skin=DIR_SKIN):
-	"""Da numele skinului (HdsRegular, HdsBold, HdsCond...) fisierelor familiei. Un rol fara fisier in familie ia
-	Open Sans (ca la trecerea inapoi de la un font cu varianta ingusta la unul fara). (True, "") sau (False, motivul)."""
+	"""Gives the skin name (HdsRegular, HdsBold, HdsCond...) to the family files. A role without a file in the family takes
+	Open Sans (like when switching back from a font with a condensed variant to one without). (True, "") or (False, reason)."""
 	bun, motiv = disponibil(fid, dir_fonturi, dir_skin, verifica)
 	if not bun:
 		return False, motiv
@@ -202,8 +202,8 @@ _proba = {}
 
 
 def aliasProba(fid, rol, addFont=None, verifica=None, dir_fonturi=DIR_FONTURI, dir_skin=DIR_SKIN):
-	"""Un nume numai pentru proba (HdsProba_<familie>_<rol>), inregistrat o singura data, ca proba sa arate familia
-	fara sa schimbe interfata. Un rol lipsa ia Open Sans; None daca fisierul nu e bun."""
+	"""A name only for testing (HdsProba_<family>_<role>), registered only once, so the test shows the family without
+	changing the interface. A missing role takes Open Sans; None if the file is not good."""
 	cheie = (fid, rol)
 	if cheie in _proba:
 		return _proba[cheie]
@@ -219,7 +219,7 @@ def aliasProba(fid, rol, addFont=None, verifica=None, dir_fonturi=DIR_FONTURI, d
 
 
 def aplicaLaPornire(config=None, addFont=None):
-	"""Dupa skin: fontul ales, daca nu e cel din fabrica (acela l-a pus skinul)."""
+	"""After skin: the chosen font, if it is not the factory one (that one was set by the skin)."""
 	fid = ales(config)
 	if fid == IMPLICIT:
 		return False
@@ -231,7 +231,7 @@ def aplicaLaPornire(config=None, addFont=None):
 
 def seteaza(fid, config=None, addFont=None, verifica=None, configfile=None, limba=None, dir_fonturi=DIR_FONTURI,
 		dir_skin=DIR_SKIN):
-	"""Alege fontul interfetei: verificat, salvat si pus pe loc. (True, numele) sau (False, motivul)."""
+	"""Choose interface font: verified, saved and put in place. (True, name) or (False, reason)."""
 	f = familie(fid)
 	if f is None:
 		return False, N_("Fontul acesta nu există în imagine.")
@@ -274,7 +274,7 @@ def textLitere(fid, traducere=None):
 
 
 def stare(config=None, traducere=None, limba=None, dir_fonturi=DIR_FONTURI, dir_skin=DIR_SKIN):
-	"""Pentru pagina web: familiile, alegerea de acum si limba meniului."""
+	"""For the web page: families, current choice and menu language."""
 	t = traducere or (lambda s: s)
 	limba = limba or codLimba(config)
 	acum = ales(config)

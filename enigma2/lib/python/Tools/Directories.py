@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 
 import re
 from os import path as os_path, mkdir, rmdir, walk, stat as os_stat, listdir, readlink, makedirs, error as os_error, symlink, access, F_OK, R_OK, W_OK
@@ -46,7 +46,7 @@ SCOPE_DEFAULTPARTITIONMOUNTDIR = 15
 SCOPE_METADIR = 16
 SCOPE_CURRENT_PLUGIN = 17
 
-# numele cerute de pluginuri
+# Names required by plugins
 SCOPE_GUISKIN = SCOPE_ACTIVE_SKIN = SCOPE_CURRENT_SKIN
 SCOPE_LCDSKIN = 21
 SCOPE_ACTIVE_LCDSKIN = SCOPE_CURRENT_LCDSKIN = 22
@@ -131,7 +131,7 @@ def _cautaSuprascriere(scope, base):
 
 
 def _cautaSuprascriereDirect(scope, base):
-	"""Ordinea standard pentru locurile pe care cautarea noastra nu le avea; "" cand fisierul nu e in niciunul."""
+	"""Standard order for locations our search didn't have; "" when the file is in none."""
 	config_dir = defaultPaths[SCOPE_CONFIG][0]
 	skin_dir = defaultPaths[SCOPE_SKIN][0]
 	skin = _dosarSkin("primary_skin")
@@ -155,7 +155,7 @@ def _cautaSuprascriereDirect(scope, base):
 		locuri += [os_path.join(config_dir, "skin_common", "fonts"), os_path.join(config_dir, "skin_common")]
 		dupa = []
 		if not fileExists(os_path.join(defaultPaths[SCOPE_FONTS][0], base)):
-			# fonturile din dosarul skin-ului numai cand fontul nu e in /usr/share/fonts (cel de azi ramane primul)
+			# fonts from the skin folder only when the font is not in /usr/share/fonts (today's remains first).
 			if skin:
 				dupa += [os_path.join(skin_dir, skin, "fonts"), os_path.join(skin_dir, skin)]
 			dupa += [os_path.join(skin_dir, "skin_default", "fonts"), os_path.join(skin_dir, "skin_default")]
@@ -183,7 +183,7 @@ def _resursaIsFile(cale):
 
 
 def _gasitDeCautareaNoastra(base):
-	"""La SCOPE_CURRENT_SKIN: fisierul e deja in skin-ul ales, in HDSatelit/ sau skin_default/ (cautarea de azi)."""
+	"""At SCOPE_CURRENT_SKIN: the file is already in the chosen skin, in HDSatelit/ or skin_default/ (today's search)."""
 	skin_dir = defaultPaths[SCOPE_SKIN][0]
 	skin = _dosarSkin("primary_skin")
 	for dosar in ([skin] if skin else []) + ["HDSatelit", "skin_default"]:
@@ -198,12 +198,12 @@ _MAX_PICTOGRAME = 128
 
 
 def golestePictograme():
-	"""Invalideaza cautarile dupa schimbari de resurse in aceeasi tura GUI."""
+	"""Invalidates searches after resource changes in the same GUI turn."""
 	_pictogrameCurente.clear()
 
 
 def _pictogramaCurenta(base):
-	"""Aceeasi ordine de cautare, memorata numai pana la urmatoarea tura GUI."""
+	"""Same search order, memorized only until the next GUI turn."""
 	cheie = None
 	try:
 		from sys import modules
@@ -245,7 +245,7 @@ def resolveFilename(scope, base = "", path_prefix = None):
 	if scope == SCOPE_LIBDIR:
 		return os_path.join(eEnv.resolve("${libdir}/"), base)
 	if scope in (SCOPE_PLUGIN_ABSOLUTE, SCOPE_PLUGIN_RELATIVE):
-		# un fisier din dosarul pluginului care intreaba, dupa cine a chemat
+		# a file from the plugin folder that asks, depending on who called.
 		from sys import _getframe
 		cine = os_path.normpath(_getframe(1).f_code.co_filename)
 		radacina = os_path.normpath(defaultPaths[SCOPE_PLUGINS][0])
@@ -257,8 +257,8 @@ def resolveFilename(scope, base = "", path_prefix = None):
 				return os_path.join(radacina, parti[0], parti[1], base)
 		return base
 	if base[0:2] == "~/":
-		# „~/” = dosarul dat in path_prefix (skin_path al ecranului). Fara el, ca in celelalte imagini Enigma2: un avertisment in jurnal
-		# si numele ramane cum e (inainte: AssertionError, iar ecranul pluginului cadea).
+		# "~/" = folder given in path_prefix (screen's skin_path). Without it, like in other images Enigma2: a warning in the log and the
+		# name remains as is (before: AssertionError, and the plugin screen would crash).
 		if path_prefix is not None:
 			base = os_path.join(path_prefix, base[2:])
 		else:
@@ -270,9 +270,9 @@ def resolveFilename(scope, base = "", path_prefix = None):
 	if scope == SCOPE_CURRENT_SKIN and base.lower().endswith((".png", ".svg", ".jpg", ".jpeg", ".gif")):
 		return _pictogramaCurenta(base)
 
-	# standard (documentatia pentru dezvoltatori, skinning/files): inaintea skin-ului ales se cauta suprascrierile
-	# omului, /etc/enigma2/<dosarul skin-ului>/ si /etc/enigma2/skin_common/ (la .xml si /etc/enigma2/); fonturile se cauta
-	# si in dosarele skin-ului. Numai cand fisierul exista acolo: altfel totul ramane cum era.
+	# standard (developer documentation, skinning/files): before the chosen skin, user overrides are searched,
+	# /etc/enigma2/<skin folder>/ and /etc/enigma2/skin_common/ (at .xml and /etc/enigma2/); fonts are also searched in the
+	# skin folders. Only when the file exists there: otherwise everything remains as it was.
 	if base and scope in (SCOPE_CURRENT_SKIN, SCOPE_FONTS, SCOPE_LCDSKIN):
 		gasit = _cautaSuprascriere(scope, base)
 		if gasit:
@@ -300,11 +300,11 @@ def resolveFilename(scope, base = "", path_prefix = None):
 			if fileExists(tmpfile):
 				path = tmp[0]+config.skin.primary_skin.value[:pos+1]
 			elif fileExists(tmp[0] + "HDSatelit/" + base):
-				# HDSatelit: cu alt skin ales, imaginile ecranelor HD Satelit pe care acela nu le are vin din skinul
-				# imaginii (incarcat dupa el ca rezerva, skin.py)
+				# HDSatelit: with another skin chosen, HD screen images Satelit that it doesn't have come from the image
+				# skin (loaded after it as a backup, skin.py).
 				path = tmp[0] + "HDSatelit/"
 			elif fileExists(tmp[0] + "skin_default/" + base):
-				# pictogramele comune cerute cu calea scurta (icons/lock_on.png), cum le cer pluginurile
+				# common icons requested with the short path (icons/lock_on.png), as requested by plugins.
 				path = tmp[0] + "skin_default/"
 			else:
 				path = tmp[0]
@@ -326,10 +326,10 @@ def resolveFilename(scope, base = "", path_prefix = None):
 		else:
 			path = tmp[0]
 	elif scope == SCOPE_SKIN_IMAGE:
-		# HDSatelit 0.7.4: temele scrise pentru alte imagini cer imaginile cu calea scurta (buttons/key_red.png) si le
-		# asteapta in dosarul temei sau in skin_default; aici calea scurta sub ${datadir}/enigma2/ nu le gasea si ecranul
-		# cadea (forumul: o tema din afara pe SF8008, „pixmap file /usr/share/enigma2/buttons/... not found”). Locul de
-		# pana acum ramane primul; numai cand fisierul nu e acolo: dosarul temei alese, HDSatelit/, skin_default/.
+		# HDSatelit 0.7.4: themes written for other images request images with the short path (buttons/key_red.png) and expect
+		# them in the theme folder or in skin_default; here the short path under ${datadir}/enigma2/ didn't find them and the screen
+		# would crash (forum: an external theme on SF8008, "pixmap file /usr/share/enigma2/buttons/... not found"). The previous
+		# location remains first; only when the file is not there: chosen theme folder, HDSatelit/, skin_default/.
 		tmp = defaultPaths[scope]
 		path = tmp[0]
 		if not fileExists(path + base):
@@ -392,7 +392,7 @@ def pathExists(path):
 	return os_path.exists(path)
 
 def isMount(path):
-	# /media/hdd si /media/usb pot fi legaturi spre /run/media/...: ismount pe legatura da False
+	# /media/hdd and /media/usb can be links to /run/media/...: ismount on the link gives False.
 	return os_path.ismount(os_path.realpath(path))
 
 def createDir(path, makeParents = False):
@@ -424,8 +424,8 @@ def fileExists(f, mode='r'):
 			gasit, rezultat = pregatite.consulta('r', f)
 			if gasit:
 				return rezultat
-	# Resursele temei se verifica o data in fiecare ecran. In afara construirii,
-	# fisierele dinamice si verificarile de scriere raman citite pe loc.
+	# Theme resources are checked once in each screen. Outside of construction,
+	# dynamic files and write checks remain read on the spot.
 	if mode == 'r' and isinstance(f, str) and f.startswith('/usr/share/enigma2/'):
 		from sys import modules
 		memorie = modules.get('Tools.HdsCautareTema')
@@ -458,9 +458,9 @@ def getRecordingFilename(basename, dirname = None):
 	if dirname is not None:
 		filename = ''.join((dirname, filename))
 
-	# 240 = limita de OCTETI a numelui pe disc; un titlu venit stricat de la emitator (sau un dosar de pe un
-	# stick FAT) are surogate U+DC80..U+DCFF, iar encode('UTF-8') strict arunca UnicodeEncodeError si
-	# inregistrarea nu mai porneste deloc. "surrogateescape" da exact octetii care ajung pe disc.
+	# 240 = BYTE limit for disk filenames; a title received corrupted from the broadcaster (or a file on a FAT
+	# stick) has surrogates U+DC80..U+DCFF, and strict encode('UTF-8') throws UnicodeEncodeError, causing
+	# the recording to fail to start. "surrogateescape" provides the exact bytes that reach the disk.
 	while len(filename.encode('UTF-8', 'surrogateescape')) > 240:
 		filename = filename[:-1]
 
@@ -566,7 +566,7 @@ def isPluginInstalled(pluginName, pluginFile='plugin', pluginType=None):
 				return True
 	return False
 
-# ---------------------------------------------------------------- numele cerute de pluginuri
+# ---------------------------------------------------------------- Names required by plugins
 def fileCheck(f, mode="r"):
 	return fileExists(f, mode) and f or ""
 
@@ -640,7 +640,7 @@ def fileReadXML(filename, default=None, *args, **kwargs):
 
 
 def sanitizeFilename(filename, maximum=255):
-	"""Un nume de fisier fara semne interzise, cat incape pe disc."""
+	"""A filename without forbidden characters, as long as it fits on the disk."""
 	import re
 	nume = re.sub(r'[\x00-\x1f\x7f/\\:*?"<>|]', "_", str(filename)).strip(" .")
 	if not nume:
@@ -657,7 +657,7 @@ copyFile = copyfile
 
 
 def moveFiles(fileList):
-	"""[(sursa, destinatie), ...]; la o eroare ce s-a mutat se pune la loc"""
+	"""[(source, destination), ...]; in case of error, what was moved is put back."""
 	import shutil
 	mutate = []
 	try:
@@ -680,14 +680,14 @@ def defaultRecordingLocation(candidate=None):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Numele cerute de pluginurile scrise pentru celelalte imagini Enigma2 (OEA4, 11.11.2026). Numai nume noi; ce exista mai sus
-# ramane neschimbat (sanitizeFilename primeste si maxlen=, cum il cheama ele).
+# Names required by plugins written for other Enigma2 images (OEA4, 11.11.2026). New names only; existing ones remain
+# unchanged (sanitizeFilename also receives maxlen=, as they call it).
 import os as _os
-from os.path import basename, dirname, exists, getsize, isdir, isfile, islink, join, normpath, splitext  # noqa: F401  (numele importate de pluginuri din acest modul)
+from os.path import basename, dirname, exists, getsize, isdir, isfile, islink, join, normpath, splitext  # noqa: F401  (names imported by plugins from this module)
 from os import sep, stat, remove, rename, link  # noqa: F401
 try:
 	from os import statvfs
-except ImportError:  # Windows (probele de pe PC): nu exista
+except ImportError:  # Windows (PC tests): does not exist.
 	statvfs = None
 
 DEFAULT_MODULE_NAME = __name__.split(".")[-1]
@@ -723,7 +723,7 @@ def InitDefaultPaths():
 
 
 class ResolveLists:
-	"""Listele de cautare tinute minte la standard; la noi cautarea nu le tine minte, deci raman goale."""
+	"""Search lists remembered by standard; our search does not remember them, so they remain empty."""
 	skin = []
 	lcdSkin = []
 	fonts = []
@@ -752,7 +752,7 @@ def fileContains(file, content, mode="r"):
 
 
 def fileUpdateLine(filename, conditionValue, replacementValue, create=False, source=DEFAULT_MODULE_NAME, debug=False):
-	"""Rescrie primul rand cu replacementValue cand incepe cu conditionValue (sau, cu create=True, cand fisierul e gol)."""
+	"""Rewrite the first row with replacementValue when it starts with conditionValue (or, with create=True, when the file is empty)."""
 	rand = fileReadLine(filename, default="", source=source, debug=debug) or ""
 	if conditionValue and rand.startswith(conditionValue):
 		return fileWriteLine(filename, replacementValue, source=source, debug=debug)
@@ -775,7 +775,7 @@ def renameDir(oldPath, newPath):
 
 
 def comparePaths(leftPath, rightPath):
-	"""Adevarat cand leftPath e rightPath sau un dosar parinte al lui."""
+	"""True when leftPath is rightPath or a parent folder of it."""
 	if leftPath.endswith(sep):
 		leftPath = leftPath[:-1]
 	stanga = leftPath.split(sep)
@@ -786,7 +786,7 @@ def comparePaths(leftPath, rightPath):
 
 
 def bestRecordingLocation(candidates):
-	"""Din [(nume, cale), ...]: calea cu cel mai mult loc (locul liber socotit de doua ori); "" cand nu e niciuna."""
+	"""From [(name, path), ...]: the path with the most space (free space counted twice); "" when none exist."""
 	cale, cel_mai_mare = "", 0
 	if statvfs is None:
 		return cale
@@ -804,7 +804,7 @@ def bestRecordingLocation(candidates):
 
 
 def hasHardLinks(path):
-	"""Daca discul de sub path stie legaturi tari (pentru inregistrarile mutate fara copiere)."""
+	"""If the disk under the path supports hard links (for recordings moved without copying)."""
 	import tempfile
 	try:
 		fd, sursa = tempfile.mkstemp(prefix="HardLink_", suffix=".test", dir=path)
@@ -830,7 +830,7 @@ def shellQuote(string):
 
 
 def lsof():
-	"""[(pid, program, fisier deschis), ...] pentru toate procesele care se pot citi."""
+	"""[(pid, program, open file), ...] for all readable processes."""
 	rezultat = []
 	try:
 		procese = listdir("/proc")
@@ -854,7 +854,7 @@ def getExtension(file):
 
 
 def mediaFilesInUse(session):
-	"""Numele fisierelor video deschise acum (fara cel pe care il reda chiar receptorul, cand e deschis o singura data)."""
+	"""Names of currently open video files (excluding the one the receiver is playing, when opened only once)."""
 	try:
 		from Components.MovieList import KNOWN_EXTENSIONS
 	except Exception:
@@ -879,7 +879,7 @@ def readPluginBlacklist():
 
 
 def prettySize(size):
-	"""Marimea cu unitatea (B, KB, MB, GB, TB), cum o arata pluginurile de fisiere."""
+	"""Size with unit (B, KB, MB, GB, TB), as shown by file plugins."""
 	try:
 		size = float(size)
 	except (TypeError, ValueError):
@@ -895,10 +895,10 @@ _sanitizeFilenameVechi = sanitizeFilename
 
 
 def sanitizeFilename(filename, maximum=255, maxlen=None):
-	"""Un nume de fisier fara semne interzise, cat incape pe disc (maxlen= e numele argumentului la standard)."""
+	"""A filename without forbidden characters, as long as it fits on the disk (maxlen= is the argument name in standard)."""
 	return _sanitizeFilenameVechi(filename, maxlen if maxlen is not None else maximum)
 
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+# Startup durations separate CPU waiting, without private texts or arguments.
 try:
 	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
 except ImportError:

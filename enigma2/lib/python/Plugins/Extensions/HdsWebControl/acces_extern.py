@@ -2,36 +2,36 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# acces_extern.py: adresele de flux pentru playerele externe din reteaua de acasa (VLC, Kodi cu PVR IPTV Simple, mai
-# tarziu Emby), folosite de playlisturile M3U descarcate din interfata web (tv_web.py: POST /api/tv-m3u, fluxul
-# GET /tv-external/<cheie>/<canal>.ts).
+# acces_extern.py: stream addresses for external players on the home network (VLC, Kodi with PVR IPTV Simple, later
+# Emby), used by M3U playlists downloaded from the web interface (tv_web.py: POST /api/tv-m3u, stream GET
+# /tv-external/<key>/<channel>.ts).
 #
-# DE CE O CHEIE IN ADRESA: un player extern nu trimite cookie-ul browserului si nici antetul CSRF, iar jetonul API
-# general (care deschide tot API-ul) nu are voie sa ajunga intr-un fisier. Fiecare playlist primeste deci o cheie a
-# lui, care deschide NUMAI fluxul canalelor din acel playlist, nimic altceva (nicio comanda, nicio setare).
+# WHY A KEY IN THE ADDRESS: an external player does not send the browser cookie or the CSRF header, and the general
+# API token (which opens the entire API) is not allowed to reach a file. Each playlist therefore receives its own
+# key, which opens ONLY the stream of channels in that playlist, nothing else (no command, no setting).
 #
 # SECURITATEA:
-# - cine: numai din reteaua locala (aceeasi poarta ca tot serverul), si numai cine are fisierul playlistului;
-# - ce: fluxul canalelor din playlist; nimic altceva. Aceleasi limite ca transmisia spre browser (cate sesiuni odata,
-#   paza memoriei driverului, televizorul si inregistrarile au prioritate), iar cu "Permite transmisia" oprit nu merge;
-# - cat timp: playlistul unui canal DURATA_CANAL_S (7 zile), un playlist exportat DURATA_LISTA_S (30 de zile); cheile
-#   "pe aparat" (pentru un server ca Emby, care are nevoie de adrese care nu expira) au durata 0 = pana la revocare;
-# - pe disc numai amprenta cheii (sha256), nu cheia: fisierul de setari copiat nu da adrese care merg;
-# - orice cheie se revoca din pagina TV in browser; cel mult MAX_CHEI chei (cea mai veche iese); o cheie gresita nu
-#   spune daca exista sau nu.
+# - who: only from the local network (same gate as the whole server), and only those who have the playlist file;
+# - what: stream of channels in the playlist; nothing else. Same limits as transmission to browser (how many sessions
+#   at once, driver memory guard, TV and recordings have priority), and with "Allow transmission" off it does not work;
+# - how long: channel playlist DURATA_CANAL_S (7 days), exported playlist DURATA_LISTA_S (30 days); "on-device"
+#   keys (for a server like Emby, which needs addresses that do not expire) have duration 0 = until revocation;
+# - on disk only key fingerprint (sha256), not the key: copied settings file does not give working addresses;
+# - any key is revoked from the TV page in the browser; at most MAX_CHEI keys (the oldest one exits); a wrong key does not
+#   say if it exists or not.
 #
-# CHEILE DE APARAT (aparate_web.py): un aparat din casa care tine o lista de canale pe
-# termen lung (un player cu lista IPTV, un server media, un televizor cu aplicatie IPTV) primeste o cheie "aparat", cu un
-# nume dat de om. Cheia nu expira; adresele ei sunt /tv-external/<cheie>/canale.m3u, /tv-external/<cheie>/ghid.xml,
-# /tv-external/<cheie>/logo/<nume>.png si fluxul oricarui canal TV (canale None). `sursa` spune de unde vine lista
-# (toate canalele TV, un buchet, un satelit sau filtrul din /channels) si se citeste din nou la fiecare cerere. Cel mult
-# MAX_APARATE aparate (al MAX_APARATE+1-lea se refuza cu motivul); cand se umple MAX_CHEI iese cea mai veche cheie care
-# NU e de aparat (un aparat nu dispare niciodata pe tacute). Ultima folosire a unui aparat se scrie pe disc cel mult o
-# data la FOLOSIT_SALVARE_S (lista aparatelor o arata si dupa repornire, fara scrieri la fiecare cerere). Secretul unei
-# chei de aparat nu se pastreaza nici el: adresele se arata o singura data, la adaugare.
+# DEVICE KEYS (aparate_web.py): a device in the house that keeps a long-term channel
+# list (a player with an IPTV list, a media server, a TV with an IPTV app) receives a "device" key, with a human-given name.
+# The key does not expire; its addresses are /tv-external/<key>/channels.m3u, /tv-external/<key>/ghid.xml,
+# /tv-external/<key>/logo/<name>.png and the stream of any TV channel (None channels). `sursa` says where the list
+# comes from (all TV channels, a bouquet, a satellite or the filter from /channels) and is read again at every request. At
+# most MAX_APARATE devices (the MAX_APARATE+1-th is refused with the reason); when MAX_CHEI is full, the oldest key that
+# is NOT a device key exits (a device never disappears silently). The last use of a device is written to disk at most
+# once every FOLOSIT_SALVARE_S (the device list shows it even after restart, without writes at every request). The secret
+# of a device key is not kept either: addresses are shown only once, upon addition.
 #
-# FIRUL: totul pe firul enigma2, apeluri scurte; scrierea fisierului numai la creare si la revocare. Fisierul nu importa
-# nimic din enigma2.
+# THREAD: everything on the enigma2 thread, short calls; file writing only at creation and revocation. The file imports
+# nothing from enigma2.
 
 import binascii
 import hashlib
@@ -47,7 +47,7 @@ DURATA_CANAL_S = 7 * 86400
 DURATA_LISTA_S = 30 * 86400
 MAX_CHEI = 64
 MAX_CANALE = 50000
-MAX_REFERINTE_CHEI = 100000  # toate playlisturile impreuna; maximum doua exporturi complete de 50.000
+MAX_REFERINTE_CHEI = 100000  # all playlists together; maximum two complete exports of 50.000
 MAX_APARATE = 16
 MAX_NUME_APARAT = 40
 FOLOSIT_SALVARE_S = 3600
@@ -57,7 +57,7 @@ _RE_NUME_FISIER = re.compile(r"[^A-Za-z0-9._-]+")
 
 
 def _t(text):
-	"""Traducerea enigma2 (builtins._) la folosire, ca in tv_web.py; pe PC, fara ea, textul asa cum e."""
+	"""Translation enigma2 (builtins._) at use, as in tv_web.py; on PC, without it, text as is."""
 	try:
 		import builtins
 		return builtins._(text)
@@ -78,15 +78,15 @@ class Cheie(object):
 		self.id = id_
 		self.amprenta = amprenta
 		self.fel = fel
-		self.canale = canale            # lista de referinte, sau None = orice canal (cheie pe aparat)
+		self.canale = canale            # reference list, or None = any channel (device key)
 		self.nume = nume
-		self.proprietar = proprietar    # cheia browserului care a facut-o ("b:<id>" sau "l:<adresa>")
+		self.proprietar = proprietar    # key of the browser that created it ("b:<id>" or "l:<address>")
 		self.proprietar_nume = proprietar_nume
 		self.creat = creat
-		self.expira = expira            # 0 = pana la revocare
-		self.sursa = sursa              # numai la aparate: de unde vine lista lui (aparate_web.py), cu "eticheta"
-		self.folosit = folosit          # ultima folosire (la aparate si pe disc, cel mult o data la FOLOSIT_SALVARE_S)
-		self.folosit_salvat = folosit   # ce e pe disc
+		self.expira = expira            # 0 = until revocation
+		self.sursa = sursa              # only for devices: where its list comes from (aparate_web.py), with "label"
+		self.folosit = folosit          # last use (for devices and on disk, at most once every FOLOSIT_SALVARE_S)
+		self.folosit_salvat = folosit   # what is on disk
 
 	def dict(self):
 		d = {"id": self.id, "amprenta": self.amprenta, "fel": self.fel, "canale": self.canale, "nume": self.nume,
@@ -98,7 +98,7 @@ class Cheie(object):
 		return d
 
 	def descriere(self):
-		"""Pentru pagina: fara amprenta si fara lista intreaga de canale."""
+		"""For page: without fingerprint and without full channel list."""
 		d = {"id": self.id, "fel": self.fel, "nume": self.nume, "canale": len(self.canale) if self.canale is not None else None,
 			"browser": self.proprietar_nume, "creat": int(self.creat), "expira": int(self.expira), "folosit": int(self.folosit)}
 		if self.fel == "aparat":
@@ -119,7 +119,7 @@ class Magazin(object):
 		self._confirmat = 0
 		self._ultima_salvare = None
 
-	# ------------------------------------------------------------ discul
+	# ------------------------------------------------------------ disk
 	def _incarca(self):
 		if self._chei is not None:
 			return
@@ -145,8 +145,8 @@ class Magazin(object):
 		date = {"versiune": 1, "chei": [c.dict() for c in self._chei.values()]}
 		self._generatie_salvare += 1
 		generatie = self._generatie_salvare
-		# Din prima lista mare, TOATE salvarile acestui magazin trec prin acelasi fir. Coada retine cel mult
-		# ultima fotografie; scrierea in curs se termina inaintea ei. Nu exista un writer sincron concurent.
+		# From the large list, ALL saves for this store pass through the same thread. The queue holds at most
+		# the last photo; the current write finishes before it. There is no concurrent synchronous writer.
 		if self._coada_salvari is not None or any(len(c.canale or ()) > 2000 for c in self._chei.values()):
 			import queue
 			if self._coada_salvari is None:
@@ -224,13 +224,13 @@ class Magazin(object):
 				c.folosit_salvat = max(c.folosit_salvat, d.get("folosit", 0))
 
 	def stare_salvare(self, generatie):
-		"""True dupa scrierea fotografiei cerute (sau uneia mai noi), False la eroare, None cat se lucreaza."""
+		"""True after writing the requested photo (or a newer one), False on error, None while working."""
 		self._confirma_salvari()
 		if self._salvat >= generatie:
 			return True
 		return False if self._esuat >= generatie else None
 
-	# ------------------------------------------------------------ cheile
+	# ------------------------------------------------------------ keys
 	def curata(self):
 		self._incarca()
 		acum = self._ceas()
@@ -240,8 +240,8 @@ class Magazin(object):
 		return bool(vechi)
 
 	def creeaza(self, fel, canale, proprietar, proprietar_nume, nume, durata_s=None, sursa=None):
-		"""-> (textul cheii pentru adresa, Cheie). `canale` = lista de referinte (curatate de cel care cheama) sau None
-		numai pentru fel "aparat" (`sursa` = de unde vine lista lui; creeazaAparat verifica numele si limita)."""
+		"""-> (key text for address, Key). `canale` = list of references (cleaned by caller) or None only for
+		type "device" (`sursa` = where its list comes from; creeazaAparat verifies name and limit)."""
 		if fel not in FELURI:
 			raise ValueError("fel necunoscut")
 		if fel != "aparat" and not canale:
@@ -249,7 +249,7 @@ class Magazin(object):
 		self._incarca()
 		self.curata()
 		while len(self._chei) >= MAX_CHEI:
-			# cea mai veche cheie care nu e de aparat (aparatele au limita lor, MAX_APARATE < MAX_CHEI)
+			# oldest key that is not a device key (devices have their limit, MAX_APARATE < MAX_CHEI)
 			altele = [c for c in self._chei.values() if c.fel != "aparat"] or list(self._chei.values())
 			cea_veche = min(altele, key=lambda c: c.creat)
 			del self._chei[cea_veche.id]
@@ -273,9 +273,9 @@ class Magazin(object):
 		return id_ + secret, c
 
 	def verifica(self, text, ref, noteaza=True):
-		"""-> (Cheie, None) daca `text` e o cheie valabila care deschide canalul `ref` (referinta curatata), altfel
-		(None, motiv). Motivul nu spune daca cheia exista. noteaza=False (cererea HEAD a unui player): fara ora folosirii,
-		pentru ca nu porneste nimic."""
+		"""-> (Key, None) if `text` is a valid key that opens the `ref` channel (cleaned reference), otherwise
+		(None, reason). The reason does not disclose if the key exists. note=False (HEAD request from a player): no usage
+		time, as it starts nothing."""
 		m = _RE_CHEIE.match(text or "")
 		if not m:
 			return None, _t("Adresa nu e bună.")
@@ -292,13 +292,13 @@ class Magazin(object):
 		return c, None
 
 	def _noteaza(self, c):
-		"""Ultima folosire: in memorie mereu; pe disc numai la aparate, cel mult o data la FOLOSIT_SALVARE_S."""
+		"""Last use: in memory always; on disk only for devices, at most once every FOLOSIT_SALVARE_S."""
 		self._confirma_salvari()
 		c.folosit = self._ceas()
 		if c.fel == "aparat" and c.folosit - c.folosit_salvat >= FOLOSIT_SALVARE_S:
 			self._salveaza()
 
-	# ------------------------------------------------------------ aparatele
+	# ------------------------------------------------------------ devices
 	def aparat(self, id_):
 		self._incarca()
 		c = self._chei.get(str(id_ or ""))
@@ -309,7 +309,7 @@ class Magazin(object):
 		return any(c.fel == "aparat" and c.id != afara_de and c.nume.casefold() == cheie for c in self._chei.values())
 
 	def creeazaAparat(self, nume, sursa, proprietar, proprietar_nume):
-		"""Cheia unui aparat din casa. -> (textul cheii, Cheie, None) sau (None, None, motivul pentru om)."""
+		"""Key of a device in the house. -> (key text, Key, None) or (None, None, reason for the user)."""
 		nume = curataNume(nume)
 		if not nume:
 			return None, None, _t("Scrie un nume pentru aparat.")
@@ -324,7 +324,7 @@ class Magazin(object):
 		return text, c, None
 
 	def redenumeste(self, id_, nume):
-		"""Numai aparatele. -> (True, None) sau (False, motivul)."""
+		"""Devices only. -> (True, None) or (False, reason)."""
 		c = self.aparat(id_)
 		if c is None:
 			return False, _t("Aparatul nu mai există.")
@@ -338,8 +338,8 @@ class Magazin(object):
 		return True, None
 
 	def verificaAparat(self, text, noteaza=True):
-		"""-> (Cheie, None) daca `text` e cheia unui aparat, altfel (None, motiv); o cheie de canal sau de lista primeste
-		acelasi motiv ca una gresita (nu se afla ce chei exista). noteaza=False (HEAD): fara ora folosirii."""
+		"""-> (Key, None) if `text` is a device key, otherwise (None, reason); a channel or list key receives the same
+		reason as an incorrect one (to avoid revealing which keys exist). note=False (HEAD): no usage time."""
 		m = _RE_CHEIE.match(text or "")
 		if not m:
 			return None, _t("Adresa nu e bună.")
@@ -380,15 +380,15 @@ class Magazin(object):
 
 
 def curataNume(text, maxim=MAX_NUME_APARAT):
-	"""Numele unui aparat dat de om: fara caractere de control, spatiile stranse, cel mult `maxim` semne."""
+	"""A device name given by the user: no control characters, spaces trimmed, at most `maximum` characters."""
 	text = "".join(ch for ch in str(text or "") if ch >= " " and not ("\x7f" <= ch <= "\x9f"))
 	return " ".join(text.split())[:maxim].strip()
 
 
-# ---------------------------------------------------------------- adresele si fisierul M3U
+# ---------------------------------------------------------------- addresses and M3U file
 
 def codCanal(ref):
-	"""Referinta in adresa: ':' -> '_' (litere, cifre si '_'). Invers: refDinCod."""
+	"""Reference in address: ':' -> '_' (letters, digits and '_'). Reverse: refDinCod."""
 	return ref.replace(":", "_")
 
 
@@ -413,13 +413,13 @@ _RE_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 
 def _curataText(text, maxim=120):
-	"""Nume si grupe pentru M3U: fara caractere de control, fara virgule (playerele taie randul la ultima) si ghilimele."""
+	"""Names and groups for M3U: no control characters, no commas (players truncate the line at the last one), and no quotes."""
 	text = _RE_CONTROL.sub("", text or "")
 	return text.replace(",", " ").replace('"', "'").strip()[:maxim]
 
 
 def textM3u(gazda, cheie_text, canale, grup=""):
-	"""`canale` = [(ref, nume)]. #EXTM3U, apoi pentru fiecare canal #EXTINF cu numele si grupul, si adresa."""
+	"""`canale` = [(ref, name)]. #EXTM3U, then for each channel #EXTINF with name and group, and address."""
 	grup = _curataText(grup, 80)
 	randuri = ["#EXTM3U"]
 	for ref, nume in canale:
@@ -436,7 +436,7 @@ _DIACRITICE = {"ă": "a", "â": "a", "î": "i", "ș": "s", "ş": "s", "ț": "t",
 
 
 def numeFisier(parti, implicit="hdsatelit"):
-	"""Numele fisierului din bucati (canalul, satelitul, filtrele): litere ASCII, cifre, '.', '-', '_', cu .m3u."""
+	"""Filename from parts (channel, satellite, filters): ASCII letters, digits, '.', '-', '_', with .m3u."""
 	bucati = []
 	for p in parti:
 		text = "".join(_DIACRITICE.get(ch, ch) for ch in (p or ""))

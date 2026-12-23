@@ -2,18 +2,18 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsPornirePC.py (PCX1112B, 11.12.2026): pornirea calculatorului pe HD Satelit OS (imaginea pentru PC x64), hotararile coordonatorului 16:12-16:17:
-#   1. „Pornire”: alegerea sistemului cu care porneste calculatorul (HD Satelit OS, Windows, alte sisteme din meniul UEFI) si „Reporneste in
-#      Windows”: o singura pornire in sistemul ales (efibootmgr --bootnext), fara sa se schimbe ordinea fixa de pornire. Pe BIOS vechi
-#      alegerea sistemului se face din meniul calculatorului, deci ecranul spune numai asta si arata sloturile.
-#   2. Doua sloturi A/B pentru HD Satelit OS (comanda hds-slot din stratul hdspc-slot-ab): lista lor si „Intoarce-te la slotul X”. Scrierea
-#      actualizarii in celalalt slot si pregatirea incercarilor: pregateste_slot.
-#   3. „Pregateste un stick pentru receptor”: modelul ales, imaginea de pe site (feed/<canal>/imagini.json), descarcata cu verificarea sumei si
-#      scrisa pe stick in forma ceruta de receptor (stick FAT32 cu continutul arhivei zip); si „Scrie HD Satelit OS pe un stick”: imaginea
-#      .img (sau .img.xz) scrisa bloc cu bloc pe stick, citita inapoi si verificata.
-# Numai stickurile detasabile sau USB care NU poarta sistemul pornit (radacina, /boot, /media/hdd) se pot scrie; alte discuri nu apar.
-# Fisierul nu importa nimic din enigma la incarcare: probele de pe PC sunt in teste/test_pcx1112b_pornire.py. Comenzile trec printr-un
-# „ruleaza” care se poate inlocui, ca proba sa nu atinga nimic.
+# HdsPornirePC.py (PCX1112B, 11.12.2026): PC boot on HD Satelit OS (x64 PC image), coordinator decisions 16:12-16:17:
+#   1. "Boot": choice of system with which computer boots (HD Satelit OS, Windows, other systems from UEFI menu) and "Reboot
+#      into Windows": a single boot in chosen system (efibootmgr --bootnext), without changing fixed boot order. On old
+#      BIOS system choice is made from computer menu, so screen only says this and shows slots.
+#   2. Two A/B slots for HD Satelit OS (hds-slot command from hdspc-slot-ab layer): their list and "Return to slot X". Writing
+#      the update to the other slot and preparing trials: pregateste_slot.
+#   3. "Prepare a stick for the receiver": selected model, image from site (feed/<channel>/imagini.json), downloaded with checksum verification and
+#      written to the stick in the format required by the receiver (stick FAT32 with zip archive content); and "Write HD Satelit OS to a stick":
+#      .img (or .img.xz) image written block by block to the stick, read back and
+# verified. Only removable or USB sticks that DO NOT carry the booted system (root, /boot, /media/hdd) can be written; other disks do not
+# appear. The file does not import anything from enigma at load: PC tests are in tests/test_pcx1112b_pornire.py. Commands pass through a
+# "run" that can be replaced, so the test does not touch anything.
 
 import hashlib
 import json
@@ -45,7 +45,7 @@ def _cale(rad, rel):
 
 
 def ruleaza_implicit(cmd, timeout=60, intrare=None):
-	"""(cod, iesire). Nu arunca nimic: o comanda care lipseste da cod 127."""
+	"""(code, output). Does not throw anything: a missing command gives code 127."""
 	try:
 		r = subprocess.run(cmd, input=intrare, capture_output=True, text=True, timeout=timeout)
 		return r.returncode, (r.stdout or "") + (r.stderr or "")
@@ -58,7 +58,7 @@ def ruleaza_implicit(cmd, timeout=60, intrare=None):
 
 
 def este_os(rad=None):
-	"""True doar pe imaginea HD Satelit OS (marcajul pus de reteta hdspc-slot-ab), nu pe receptoare si nu in programele de birou."""
+	"""True only on HD Satelit OS image (mark put by hdspc-slot-ab recipe), not on receivers and not in office programs."""
 	return os.path.exists(_cale(rad, MARCAJ_OS))
 
 
@@ -66,12 +66,12 @@ def uefi(rad=None):
 	return os.path.isdir(_cale(rad, "sys/firmware/efi"))
 
 
-# ----------------------------------------------------------------------------------------------------------- alegerea sistemului (UEFI)
+# ----------------------------------------------------------------------------------------------------------- system selection (UEFI)
 _RE_LINIE = re.compile(r"^Boot([0-9A-Fa-f]{4})(\*?)\s+(.*)$")
 
 
 def parseaza_efibootmgr(text):
-	"""Citeste iesirea lui `efibootmgr -v`: {"acum": id, "urmatoarea": id, "ordine": [id], "intrari": [{id, nume, activ, cale}]}."""
+	"""Read output of `efibootmgr -v`: {"current": id, "next": id, "order": [id], "entries": [{id, name, active, path}]}."""
 	d = {"acum": "", "urmatoarea": "", "ordine": [], "intrari": []}
 	for linie in (text or "").splitlines():
 		linie = linie.rstrip()
@@ -91,7 +91,7 @@ def parseaza_efibootmgr(text):
 
 
 def fel_intrare(nume, cale=""):
-	"""windows, hds (sistemul nostru: bootloaderul stickului) sau altul."""
+	"""windows, hds (our system: stick bootloader) or other."""
 	t = ("%s %s" % (nume, cale)).lower()
 	if "windows" in t or "bootmgfw" in t or "bootmgr" in t:
 		return "windows"
@@ -101,7 +101,7 @@ def fel_intrare(nume, cale=""):
 
 
 def intrari_pornire(rad=None, ruleaza=ruleaza_implicit):
-	"""Lista sistemelor de pornit: [{id, nume, fel, acum, urmatoarea}], sau {"eroare": text} cand nu se poate (BIOS, fara efibootmgr)."""
+	"""List of systems to boot: [{id, name, type, current, next}], or {"error": text} when not possible (BIOS, no efibootmgr)."""
 	if not uefi(rad):
 		return {"eroare": "bios"}
 	rc, out = ruleaza(["efibootmgr", "-v"])
@@ -118,7 +118,7 @@ def intrari_pornire(rad=None, ruleaza=ruleaza_implicit):
 
 
 def porneste_in(ident, rad=None, ruleaza=ruleaza_implicit):
-	"""O singura pornire in intrarea ALEASA (efibootmgr --bootnext); ordinea fixa de pornire nu se schimba. (ok, text). Repornirea o face ecranul."""
+	"""A single boot in CHOSEN entry (efibootmgr --bootnext); fixed boot order does not change. (ok, text). Reboot is done by screen."""
 	if not re.match(r"^[0-9A-Fa-f]{4}$", ident or ""):
 		return False, N_("Sistemul ales nu e valid.")
 	info = intrari_pornire(rad, ruleaza)
@@ -155,9 +155,9 @@ def text_eroare(info):
 	return N_("Nu pot citi lista sistemelor de pornire a calculatorului.")
 
 
-# ------------------------------------------------------------------------------------------------------------------------ sloturile A/B
+# ------------------------------------------------------------------------------------------------------------------------ A/B slots
 def sloturi(rad=None, ruleaza=ruleaza_implicit):
-	"""[{slot, versiune, incercari, preferat, acum}] din `hds-slot stare` si `hds-slot curent`; [] cand comanda lipseste."""
+	"""[{slot, version, attempts, preferred, current}] from `hds-slot status` and `hds-slot current`; [] when command is missing."""
 	exe = _cale(rad, HDS_SLOT)
 	if not os.path.exists(exe) and rad is None:
 		return []
@@ -179,7 +179,7 @@ def sloturi(rad=None, ruleaza=ruleaza_implicit):
 
 
 def slot_inactiv(lista, curent=None):
-	"""Slotul in care se scrie actualizarea: celalalt decat cel pornit acum."""
+	"""Slot in which update is written: other than the one booted now."""
 	acum = curent or next((s["slot"] for s in lista if s["acum"]), "a")
 	return "b" if acum == "a" else "a"
 
@@ -192,8 +192,8 @@ def revino_la_celalalt(rad=None, ruleaza=ruleaza_implicit):
 
 
 def pregateste_slot(slot, versiune, radacina_img, nucleu, rad=None, ruleaza=ruleaza_implicit, progres=None):
-	"""Scrie sistemul (fisier ext4, .xz acceptat) in partitia HDSROOT<S> a slotului INACTIV si il pregateste pentru 3 incercari.
-	NU scrie niciodata slotul pornit acum. (ok, text)"""
+	"""Write system (ext4 file, .xz accepted) in HDSROOT<S> partition of INACTIVE slot and prepares it for 3 attempts.
+	NEVER writes the slot booted now. (ok, text)."""
 	if slot not in ("a", "b"):
 		return False, N_("Slot necunoscut.")
 	lista = sloturi(rad, ruleaza)
@@ -213,8 +213,8 @@ def pregateste_slot(slot, versiune, radacina_img, nucleu, rad=None, ruleaza=rule
 
 # ------------------------------------------------------------------------------------------------------------------------- stickuri
 def parseaza_lsblk(text):
-	"""Iesirea lui `lsblk -J -b -o NAME,PATH,SIZE,RM,TRAN,TYPE,MODEL,MOUNTPOINTS,HOTPLUG`: discurile cu ce au montat ele sau copiii lor.
-	Intoarce [{dev, marime, nume, usb, montat:[puncte], sistem}]; `sistem` = poarta radacina, /boot sau /media/hdd (nu se scrie)."""
+	"""Output of `lsblk -J -b -o NAME,PATH,SIZE,RM,TRAN,TYPE,MODEL,MOUNTPOINTS,HOTPLUG`: disks with what they or their children have
+	mounted. Returns [{dev, size, name, usb, mounted:[points], system}]; `sistem` = carries root, /boot or /media/hdd (not written)."""
 	try:
 		d = json.loads(text)
 	except Exception:
@@ -243,7 +243,7 @@ def parseaza_lsblk(text):
 
 
 def stickuri(rad=None, ruleaza=ruleaza_implicit, minim=0):
-	"""Stickurile care se pot scrie: USB sau detasabile, de cel putin `minim` octeti, care nu poarta sistemul pornit."""
+	"""Writeable sticks: USB or removable, at least `minimum` bytes, not containing the running system."""
 	rc, out = ruleaza(["lsblk", "-J", "-b", "-o", "NAME,PATH,SIZE,RM,TRAN,TYPE,MODEL,MOUNTPOINTS,HOTPLUG"])
 	if rc != 0:
 		return []
@@ -255,7 +255,7 @@ def _cheie_versiune(v):
 
 
 def modele_receptoare(lista):
-	"""Din imagini.json (dict): pentru fiecare model (machine) cea mai noua versiune; fara hdspc (sistemul PC se scrie cu alta functie)."""
+	"""From imagini.json (dict): the latest version for each machine; excluding hdspc (PC system is written via a different function)."""
 	cele = {}
 	for i in lista.get("imagini", []):
 		m = i.get("masina")
@@ -267,13 +267,13 @@ def modele_receptoare(lista):
 
 
 def imagine_os(lista):
-	"""Cea mai noua imagine HD Satelit OS (masina hdspc) din lista, sau None."""
+	"""The latest HD Satelit OS image (hdspc machine) from the list, or None."""
 	cele = [i for i in lista.get("imagini", []) if i.get("masina") == "hdspc" and i.get("adresa") and i.get("sha256")]
 	return max(cele, key=lambda i: _cheie_versiune(i.get("versiune")), default=None)
 
 
 def citeste_lista(canal=CANAL_IMPLICIT, deschide=None):
-	"""Lista imaginilor de pe server. Verificarea semnaturii o face HdsImagineOnline cand e in imagine; aici sumele din lista se verifica la descarcare."""
+	"""List of images on the server. Signature verification is handled by HdsImagineOnline when inside the image; here, list checksums are verified during download."""
 	try:
 		from Components import HdsImagineOnline as IO
 		r = IO.citeste_lista(canal)
@@ -290,7 +290,7 @@ def citeste_lista(canal=CANAL_IMPLICIT, deschide=None):
 
 
 def descarca(adresa, dest, sha256, marime=0, deschide=None, progres=None):
-	"""Descarca (cu reluare Range) in `dest`.partial, verifica suma, apoi il muta la `dest`. (ok, text)."""
+	"""Download (with Range resume) to `dest`.partial, verify checksum, then move to `dest`. (ok, text)."""
 	import urllib.request
 	if not adresa.startswith("http"):
 		adresa = ADRESA_SERVER + adresa
@@ -332,8 +332,8 @@ def _suma(cale):
 
 
 def scrie_stick_receptor(dev, zip_cale, rad=None, ruleaza=ruleaza_implicit, montare=None, stickuri_sigure=None):
-	"""Stick FAT32 cu continutul arhivei zip a receptorului (forma pe care o cere pornirea de pe USB a receptoarelor: dosarul modelului
-	langa radacina stickului). `dev` trebuie sa fie unul din stickurile sigure. (ok, text)"""
+	"""FAT32 stick with the receiver's zip archive content (the format required for USB boot: model folder
+	at the stick root). `dev` must be one of the safe sticks. (ok, text)"""
 	sigure = stickuri_sigure if stickuri_sigure is not None else [d["dev"] for d in stickuri(rad, ruleaza)]
 	if dev not in sigure:
 		return False, N_("Discul ales nu e un stick care se poate scrie.")
@@ -371,8 +371,8 @@ def scrie_stick_receptor(dev, zip_cale, rad=None, ruleaza=ruleaza_implicit, mont
 
 
 def scrie_imagine(sursa, dest, progres=None, verifica=True):
-	"""Copiaza un fisier de imagine (brut sau .xz) peste un dispozitiv/fisier, bloc cu bloc, cu fsync, si il citeste inapoi comparand suma.
-	(ok, text). Dispozitivul trebuie ales de apelant dintre cele sigure."""
+	"""Copy an image file (raw or .xz) to a device/file, block by block, with fsync, and read it back to verify the checksum. (ok, text).
+	The device must be selected by the caller from the safe ones."""
 	try:
 		deschide = lzma.open if sursa.endswith(".xz") else open
 		h = hashlib.sha256()
@@ -407,7 +407,7 @@ def scrie_imagine(sursa, dest, progres=None, verifica=True):
 
 
 def scrie_os_pe_stick(dev, img_cale, rad=None, ruleaza=ruleaza_implicit, progres=None, stickuri_sigure=None):
-	"""„Scrie HD Satelit OS pe un stick”: imaginea hibrida (UEFI + BIOS) bloc cu bloc pe stick. (ok, text)"""
+	"""“Write HD Satelit OS to a stick”: hybrid image (UEFI + BIOS) block by block to the stick. (ok, text)"""
 	sigure = stickuri_sigure if stickuri_sigure is not None else [d["dev"] for d in stickuri(rad, ruleaza)]
 	if dev not in sigure:
 		return False, N_("Discul ales nu e un stick care se poate scrie.")
@@ -424,9 +424,9 @@ def marime_text(octeti):
 	return "%.1f GB" % g if g >= 1 else "%d MB" % (octeti // 1048576)
 
 
-# ------------------------------------------------------------------------------------------------------------------------ lista tastelor
-# Aceeasi lista ca TASTE_PC din lib/driver/hdsentrari.h (probele de pe PC compara cele doua liste): grup, tasta, ce face. Ecranul
-# „Setari > Intrari > Taste” o arata; tastatura, mouse-ul si controlerul comanda HD Satelit OS ca pe o telecomanda.
+# ------------------------------------------------------------------------------------------------------------------------ key list Same
+# list as TASTE_PC from lib/driver/hdsentrari.h (PC tests compare the two lists): group, key, action. The "Settings > Inputs
+# > Keys" screen shows it; keyboard, mouse, and controller control HD Satelit OS like a remote control.
 TASTE = [
 	('Navigare', 'Sageti', 'Sus / Jos / Stanga / Dreapta'),
 	('Navigare', 'Enter sau Spatiu', 'OK'),
@@ -458,5 +458,5 @@ TASTE = [
 
 
 def taste_randuri():
-	"""Randurile ecranului cu tastele: lista de texte, cu grupul in fata fiecarui rand."""
+	"""Screen rows with keys: list of texts, with the group before each row."""
 	return ["%s: %s  \u2192  %s" % (g, t, f) for g, t, f in TASTE]

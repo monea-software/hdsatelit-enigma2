@@ -2,33 +2,33 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsLamedbSalvare.py: lista de canale (/etc/enigma2/lamedb) se scrie si la intrarea in standby, nu numai la iesirea
-# curata a interfetei.
+# HdsLamedbSalvare.py: channel list (/etc/enigma2/lamedb) is also written at standby entry, not just at clean
+# interface exit.
 #
-# De ce: pentru fiecare canal vazut, enigma2 tine minte in memorie PID-urile din PMT (imagine, sunet, PCR, teletext,
-# tipul imaginii) si CAID-urile (randurile "c:" si "C:" din lamedb). La urmatorul zap pe acel canal decodorul porneste
-# din ele, fara sa astepte PAT si PMT (lib/dvb/pmt.cpp, channelStateChanged). Fisierul se scria numai la iesirea curata
-# (main/enigma.cpp, ~eMain) si dupa o cautare (eDVBDB::flush): dupa o cadere, o repornire facuta de paznic sau o taiere
-# de curent se pierdea tot ce se invatase de la ultima iesire curata, iar primul zap pe fiecare canal astepta din nou
-# PAT si PMT.
-# Cum:
-# - la intrarea in standby (config.misc.standbyCounter), dupa INTARZIERE_S secunde, numai daca receptorul e tot in
-#   standby (trezit intre timp: se lasa pe urmatorul standby);
-# - enigma2 scrie lista din memorie intai in /tmp (eDVBDB.saveServicelist(cale): in memorie, nu pe eMMC); daca e la fel
-#   cu lamedb-ul de pe disc, nu se scrie nimic pe disc;
-# - se scrie numai cand transponderele si serviciile (cheile si numele) sunt aceleasi in memorie si pe disc, iar
-#   diferentele sunt numai in randurile de date (PID-urile tinute minte, CAID-urile, steagurile, furnizorul). Altfel
-#   cineva a schimbat fisierul pe disc fara sa-l fi reincarcat inca (un import, o lista scrisa in fundal inaintea
-#   reincarcarii) si memoria l-ar strica: se lasa ca pana acum, pentru iesirea curata;
-# - dintre randurile de date, numai PID-urile tinute minte (jetoanele "c:") hotarasc scrierea. Lista CAID-urilor ("C:")
-#   se schimba singura fara niciun PID nou: la incarcare ordinea ei se intoarce (db.cpp o pune cu push_front, deci
-#   primul standby dupa fiecare pornire a interfetei ar rescrie tot fisierul), iar lungimea ei trece de la cea din PMT
-#   la cea din SDT si inapoi. Cand difera numai CAID-urile, steagurile sau furnizorul nu se scrie ("fara PID-uri noi");
-#   cand difera PID-urile se scrie toata lista din memorie, deci si celelalte intra atunci;
-# - scrierea: lamedb.nou langa lamedb, fsync, apoi os.replace peste lamedb (fisierul e intreg sau cel vechi);
-# - saveServicelist opreste enigma2 (eFatal) cand nu poate deschide fisierul, deci inainte se verifica locul liber si se
-#   deschide fisierul din /tmp de aici; lista din memorie trebuie sa se termine cu randul de sfarsit al formatului.
-# Modulul nu importa nimic din enigma la incarcare (probele de pe PC).
+# Why: for each watched channel, enigma2 remembers in memory the PIDs from PMT (image, sound, PCR, teletext, image
+# type) and CAIDs ("c:" and "C:" rows from lamedb). At the next zap on that channel the decoder starts from them,
+# without waiting for PAT and PMT (lib/dvb/pmt.cpp, channelStateChanged). The file was written only at clean exit
+# (main/enigma.cpp, ~eMain) and after a scan (eDVBDB::flush): after a crash, a watchdog reboot or a power cut,
+# everything learned since the last clean exit was lost, and the first zap on each channel waited for PAT and
+# PMT again.
+# How:
+# - at standby entry (config.misc.standbyCounter), after INTARZIERE_S seconds, only if the receiver is still in standby
+#   (woken up in the meantime: it is left for the next standby);
+# - enigma2 writes the list from memory first to /tmp (eDVBDB.saveServicelist(path): in memory, not on eMMC); if it matches
+#   the lamedb on disk, nothing is written to disk;
+# - written only when transponders and services (keys and names) are the same in memory and on disk,
+#   and differences are only in data rows (cached PIDs, CAIDs, flags, provider). Otherwise, someone
+#   changed the file on disk without reloading it yet (an import, a list written in the background before
+#   reload) and memory would corrupt it: leave as before, for clean exit;
+# - among data rows, only cached PIDs ("c:" tokens) trigger writing. The CAID list ("C:") changes itself
+#   without any new PID: on load, its order is reversed (db.cpp uses push_front, so the first standby
+#   after each interface start would rewrite the whole file), and its length changes from PMT to SDT and
+#   back. When only CAIDs, flags, or provider differ, it is not written ("no new PIDs"); when PIDs differ,
+#   the whole list from memory is written, so the others are included then;
+# - writing: lamedb.new next to lamedb, fsync, then os.replace over lamedb (file is either complete or the old one);
+# - saveServicelist stops enigma2 (eFatal) when it cannot open the file, so free space is checked beforehand
+#   and the file from /tmp is opened here; the list in memory must end with the format's end row.
+# The module imports nothing from enigma on load (PC tests).
 
 import os
 
@@ -47,8 +47,8 @@ def _jurnal(text):
 
 
 def desparte(date):
-	"""(transpondere, servicii) dintr-un lamedb in formatul 4 (octeti): transpondere = multimea cheilor, servicii =
-	{cheie: nume}. None daca nu se intelege (alt format, fisier taiat)."""
+	"""(transponders, services) from a lamedb in format 4 (bytes): transponders = set of keys, services = {key:
+	name}. None if not understood (different format, truncated file)."""
 	rez = _parcurge(date)
 	if rez is None:
 		return None
@@ -57,8 +57,8 @@ def desparte(date):
 
 
 def pid_uri(date):
-	"""{cheia serviciului: multimea jetoanelor "c:" (PID-urile tinute minte)} dintr-un lamedb in formatul 4 (octeti).
-	None daca nu se intelege. Restul randului de date ("C:", "f:", "p:") nu intra."""
+	"""{service key: set of "c:" tokens (cached PIDs)} from a lamedb in format 4 (bytes). None if not
+	understood. The rest of the data row ("C:", "f:", "p:") is not included."""
 	rez = _parcurge(date)
 	if rez is None:
 		return None
@@ -66,7 +66,7 @@ def pid_uri(date):
 
 
 def _parcurge(date):
-	"""(multimea cheilor transponderelor, {cheia serviciului: (nume, randul de date)}); None daca nu se intelege."""
+	"""(set of transponder keys, {service key: (name, data row)}); None if not understood."""
 	randuri = date.replace(b"\r", b"").split(b"\n")
 	if not randuri or randuri[0].strip() != ANTET or len(randuri) < 2 or randuri[1] != b"transponders":
 		return None
@@ -96,9 +96,9 @@ def _parcurge(date):
 
 
 def compara(disc, memorie):
-	"""Ce s-ar schimba pe disc: "la fel" (aceiasi octeti), "date" (PID-uri tinute minte noi sau schimbate, deci se
-	scrie), "fara PID-uri noi" (difera numai CAID-urile, ordinea lor, steagurile sau furnizorul: nu se scrie),
-	"structura" (alte transpondere, alte servicii sau alte nume: nu se scrie), "nu se intelege"."""
+	"""What would change on disk: "same" (same bytes), "data" (new or changed cached PIDs, so it writes),
+	"no new PIDs" (only CAIDs, their order, flags, or provider differ: no write), "structure"
+	(other transponders, other services, or other names: no write), "not understood"."""
 	if disc == memorie:
 		return "la fel"
 	a = _parcurge(disc)
@@ -118,12 +118,12 @@ def compara(disc, memorie):
 
 
 def _pid(rand):
-	"""Jetoanele "c:" ale unui rand de date (PID-urile tinute minte), ca multime."""
+	""""c:" tokens of a data row (cached PIDs), as a set."""
 	return frozenset(j for j in rand.split(b",") if j.startswith(b"c:"))
 
 
 def _loc_liber(dosar):
-	"""Octetii liberi din dosar; None cand nu se pot afla (atunci hotaraste deschiderea fisierului de mai jos)."""
+	"""Free bytes in the folder; None when they cannot be determined (then the file opening below decides)."""
 	try:
 		st = os.statvfs(dosar)
 		return st.f_bavail * st.f_frsize
@@ -132,7 +132,7 @@ def _loc_liber(dosar):
 
 
 def _scrie_sigur(cale, date):
-	"""cale.nou, fsync, os.replace peste cale; dosarul cu fsync daca se poate. Arunca la eroare (cale.nou sters)."""
+	"""path.new, fsync, os.replace over path; folder with fsync if possible. Raise on error (path.new deleted)."""
 	nou = cale + ".nou"
 	try:
 		with open(nou, "wb") as f:
@@ -157,8 +157,8 @@ def _scrie_sigur(cale, date):
 
 
 def salveaza(db=None, cale=CALE, temporar=TEMPORAR):
-	"""Lista din memorie pe disc, daca s-au schimbat PID-urile tinute minte si numai randurile de date. -> "scris",
-	"la fel", "fara PID-uri noi" sau motivul pentru care nu s-a scris. Nu arunca."""
+	"""List from memory to disk, if cached PIDs changed and only data rows. -> "written", "same", "no
+	new PIDs", or the reason why it was not written. Does not raise."""
 	try:
 		if db is None:
 			from enigma import eDVBDB
@@ -174,7 +174,7 @@ def salveaza(db=None, cale=CALE, temporar=TEMPORAR):
 			liber = _loc_liber(dosar)
 			if liber is not None and liber < nevoie:
 				return "loc putin"
-		# fopen-ul din saveServicelist nu are voie sa cada (eFatal): fisierul se face intai de aici
+		# The fopen in saveServicelist must not fail (eFatal): the file is created here first.
 		with open(temporar, "wb"):
 			pass
 		try:
@@ -211,8 +211,8 @@ def _laCeas():
 
 
 def _laStandby(element=None):
-	# config.misc.standbyCounter creste la fiecare intrare in standby; scrierea vine dupa INTARZIERE_S secunde, cand
-	# standby-ul s-a incheiat (serviciul oprit, ecranul stins)
+	# config.misc.standbyCounter increases at each standby entry; writing comes after INTARZIERE_S seconds,
+	# when standby has ended (service stopped, screen off)
 	ceas = _stare.get("ceas")
 	if ceas is None:
 		_laCeas()
@@ -221,7 +221,7 @@ def _laStandby(element=None):
 
 
 def porneste():
-	"""Scrierea listei de canale la intrarea in standby. Chemata o data, din mytest.py."""
+	"""Writing the channel list on standby entry. Called once, from mytest.py."""
 	try:
 		from enigma import eTimer
 		if _stare["ceas"] is None:

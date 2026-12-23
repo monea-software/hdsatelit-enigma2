@@ -2,65 +2,81 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsCeas.py: ceasul receptorului (NTP, ora din transponder, fake-hwclock).
+# HdsCeas.py: receiver clock (NTP, transponder time, fake-hwclock).
 #
-# De ce: fara ceas hardware, ceasul pleca la fiecare pornire de la o ora veche si ramanea asa (ore in urma).
-#   - Receptorul nu are ceas hardware (RTC): la pornire ora vine din /etc/fake-hwclock.data, adica ultima ora salvata. Ea se
-#     salva numai la oprirea curata (rc0/rc6), iar dupa o scoatere din priza ramanea ora de la construirea imaginii.
-#   - NTP nu mergea deloc: nimic nu il pornea, iar ecranul „Data si ora” chema `ntpdate`, care nu e in imagine.
-#   - Ora din transponder nu muta ceasul: lib/dvb/dvbtime.cpp credea buna ora din fake-hwclock (e dupa 2004) si salva
-#     diferenta drept „corectie”. Reparat in C++ (m_time_confirmed, hdsConfirmTime).
+# Why: without a hardware clock, the clock started from an old time at every boot and stayed that way (hours behind).
+#   - Receiver has no hardware clock (RTC): at boot time comes from /etc/fake-hwclock.data, i.e., last saved time. It
+#     was saved only at clean shutdown (rc0/rc6), and after unplugging it remained the time from image build.
+#   - NTP didn't work at all: nothing started it, and "Date and time" screen called `ntpdate`, which is not in the image.
+#   - Transponder time does not move the clock: lib/dvb/dvbtime.cpp thought the time from fake-hwclock was good (it is after 2004) and
+#     saved the difference as "correction". Fixed in C++ (m_time_confirmed, hdsConfirmTime).
 #
-# Ce face acest modul:
-#   1. Setarile (config.hds_time; aceleasi chei ca in vechiul Screens/Time.py, ca setarile salvate sa ramana):
-#        sync_mode  „auto” (implicit): Internet (NTP), iar cat NTP nu a reusit in ultimele NTP_RECENT_S secunde, ora din
-#                   transponder; „ntp”: numai Internet; „dvb”: numai transponderul. „manual” (vechi, nu facea nimic) nu
-#                   mai exista: o valoare salvata „manual” devine „auto” (ConfigSelection.setValue).
-#        ntp_server serverul NTP.
-#   2. Sincronizarea NTP la pornire si periodic, FARA sa opreasca pornirea: procesul (ntpdate daca exista, altfel ntpd din
-#      BusyBox cu -n -q) ruleaza prin eConsoleAppContainer, adica in afara firului principal, si e oprit dupa
-#      TIMP_MAXIM_NTP_S secunde (plasa: ntpd -q din BusyBox se opreste singur cu SIGALRM, adica codul 142, cand serverul
-#      nu raspunde in 10 s; networking/ntpd.c, alarm(10)). Fara retea: incercari din ce in ce mai rare (INCERCARI_S), apoi
-#      la 15 minute; dupa o reusita, la DUPA_SUCCES_S. Dupa o incercare nereusita urmatoarea merge la alt server
-#      (serverIncercare: serverul ales, apoi SERVERE_REZERVA, pe rand); dupa o reusita iar serverul ales (0.7.8, GBT:
-#      asistenta 751207, Germania, ro.pool.ntp.org fara raspuns de trei ori la rand dupa pornire).
-#   7. Dupa o oprire brusca (0.7.8, GBT): hds-jurnal lasa in SEMN_OPRIRE_BRUSCA (RAM) ora ultimului semn de viata de
-#      dinainte (ultimul rand al interfetei si al jurnalului sistemului). La prima ora sigura a pornirii, randOprireBrusca
-#      scrie in hds-caderi.log cat a stat receptorul fara nucleu pornit: pana la pornirea nucleului (ora sigura minus
-#      uptime). Dupa reset ceasul pornirii vine din fake-hwclock, deci abia acum se poate socoti; o repornire a placii
-#      (ceasul de garda, nucleul) revine in 1-2 minute, o pauza mai lunga inseamna curentul oprit, butonul de pornire sau o
-#      pornire oprita inainte de nucleu (asistenta 751207: 5 reporniri dure intr-o ora, fara nicio urma).
-#   3. Dupa o reusita: C++ afla ca ora e buna (eDVBLocalTimeHandler.hdsConfirmTime: primul transponder nu o mai muta,
-#      EPG-ul afla), ora se salveaza in fake-hwclock, iar in „auto” ora din transponder se opreste cat NTP e proaspat.
-#   4. fake-hwclock salvat periodic (SALVARE_S), dupa fiecare sincronizare si la iesirea enigma2 (mytest.py), numai cand
-#      ora e sigura (vezi mai jos), in formatul scriptului din OE (`date -u '+%Y-%m-%d %H:%M:%S'`), atomic (.nou + fsync
-#      + rename). Fara „force” nu se scrie o ora mai veche decat cea salvata (ca `fake-hwclock save`); ora sigura se
-#      scrie oricum.
-#   5. Starea pentru ecranul „Data si ora” (Screens/Time.py) si pagina web /clock (HdsWebControl/ceas_web.py).
-#   6. A treia sursa, ora prin HTTPS de la serverul nostru (din 0.7.6, CLK; greseala 1265: un Ustym 4K PRO a ramas cu ~4 h
-#      48 min in urma, fara NTP si fara satelit): dupa FIECARE incercare NTP nereusita, cat ora nu e sigura si sursa e
-#      "auto" sau "ntp", o cerere HEAD catre ADRESA_HTTPS (feedul nostru), pe un fir. Din antetul Date al raspunsului
-#      (orice cod HTTP, si 403/404 il au) plus jumatate din timpul dus-intors se afla ora serverului. Peste PRAG_HTTPS_S
-#      ceasul se muta (time.clock_settime); peste sau sub prag, ora devine sigura ca dupa NTP (hdsConfirmTime, ora sigura
-#      salvata), deci reincercarile se opresc singure. Nicio setare noua si niciun temporizator in plus: cel mult o
-#      cerere pe incercare NTP nereusita (pasii INCERCARI_S, apoi la 15 minute), niciuna dupa ce ora e sigura.
-#      Certificatul: ca ora sa poata fi citita si cu ceasul gresit cu ani, contextul (contextHttps) verifica lantul si
-#      numele serverului, dar nu si datele de valabilitate (X509_V_FLAG_NO_CHECK_TIME din OpenSSL, numai pentru cererea
-#      asta). Cand steagul nu se poate pune, sursa nu se foloseste deloc (niciodata fara verificare).
-#      Ora din transponder ramane pornita in "auto" (ora HTTPS are pasul de o secunda; transponderul o potriveste,
-#      lib/dvb/dvbtime.cpp, POTRIVIRE).
+# What this module does:
+#   1. Settings (config.hds_time; same keys as in old Screens/Time.py, so saved settings remain): sync_mode
+#        "auto" (default): Internet (NTP), and while NTP hasn't succeeded in the last NTP_RECENT_S seconds, transponder
+#                   time; "ntp": Internet only; "dvb": transponder only. "manual" (old, did nothing) no longer
+#                   exists: a saved "manual" value becomes "auto" (ConfigSelection.setValue).
+#        ntp_server the NTP server.
+#   2. NTP synchronization at startup and periodically, WITHOUT stopping startup: the process (ntpdate if it exists, otherwise ntpd
+#      from BusyBox with -n -q) runs through eConsoleAppContainer, i.e., outside the main thread, and is stopped
+#      after TIMP_MAXIM_NTP_S seconds (net: ntpd -q from BusyBox stops itself with SIGALRM, i.e., code 142, when the server does
+#      not respond in 10 s; networking/ntpd.c, alarm(10)). Without network: increasingly rare attempts (INCERCARI_S), then at 15
+#      minutes; after a success, at DUPA_SUCCES_S. After an unsuccessful attempt the next one goes to another server
+#      (serverIncercare: chosen server, then SERVERE_REZERVA, in turn); after a success again the chosen server (0.7.8, GBT:
+#      support 751207, Germany, ro.pool.ntp.org without response three times in a row after startup).
+#   7. After a sudden shutdown (0.7.8, GBT): hds-jurnal leaves in SEMN_OPRIRE_BRUSCA (RAM) the time of the last sign of
+#      life from before (last row of the interface and system log). At the first reliable startup time, randOprireBrusca
+#      writes in hds-caderi.log how long the receiver stayed without a started kernel: until kernel startup (reliable
+#      time minus uptime). After reset the startup clock comes from fake-hwclock, so only now it can be calculated;
+#      a board reboot (watchdog, kernel) returns in 1-2 minutes, a longer pause means power off, power button or a startup
+#      stopped before the kernel (support 751207: 5 hard reboots in an hour, without any trace).
+#   3. After success: C++ learns the time is valid (eDVBLocalTimeHandler.hdsConfirmTime: first transponder no longer shifts
+#      it, EPG learns), time is saved to fake-hwclock, and in "auto" mode, transponder time is disabled while NTP is fresh.
+#   4. fake-hwclock saved periodically (SALVARE_S), after each synchronization and at enigma2 exit (mytest.py), only when the
+#      time is reliable (see below), in the format of the OE script (`date -u '+%Y-%m-%d %H:%M:%S'`), atomic (.new + fsync
+#      + rename). Without "force", an older time than the saved one is not written (like `fake-hwclock save`); reliable time is written
+#      regardless.
+#   5. Status for the "Date and time" screen (Screens/Time.py) and the /clock web page (HdsWebControl/ceas_web.py).
+#   6. Third source, time via HTTPS from our server (from 0.7.6, CLK; 1265 error: a Ustym 4K PRO remained ~4 h 48 min behind,
+#      without NTP and without satellite): after EVERY failed NTP attempt, as long as the time is not secure and the
+#      source is "auto" or "ntp", a HEAD request to ADRESA_HTTPS (our feed), on a thread. From the Date header of the
+#      response (any HTTP code, and 403/404 have it) plus half the round-trip time, the server time is found. Over
+#      PRAG_HTTPS_S the clock moves (time.clock_settime); above or below the threshold, the time becomes secure as after
+#      NTP (hdsConfirmTime, saved secure time), so retries stop by themselves. No new setting and no extra timer: at
+#      most one request per failed NTP attempt (INCERCARI_S steps, then at 15 minutes), none after the time is
+#      secure. Certificate: so the time can be read even with the clock wrong by years, the context (contextHttps)
+#      verifies the chain and server name, but not the validity dates (X509_V_FLAG_NO_CHECK_TIME from OpenSSL, only for
+#      this request). When the flag cannot be set, the source is not used at all (never without
+#      verification). Transponder time remains on in "auto" (HTTPS time has a one-second step; transponder matches
+#      it, lib/dvb/dvbtime.cpp, MATCH).
+#   8. Clock that refuses to stay moved (107816 assist, Vu+ Solo 4K, Broadcom): a backward clock move is cancelled
+#      by system in a few ms (even with enigma2 stopped, so not by our code), yet ntpd -q still exits with 0.
+#      Before it wrote "NTP succeeded, clock moved by 0.0 s", and the wrong time (1045 s ahead) became safe and
+#      got saved, so it returned at every boot. Now NTP time is anchored from ntpd output ("offset -1042.39s":
+#      clock at process start plus offset plus elapsed) and tied to monotonic clock (ora_buna); move considered
+#      done only when clock reaches it (PRAG_MUTARE_S), and once more after VERIFICARE_MS (cancellation comes
+#      after first read). Otherwise: result is "failed: receiver clock could not be moved", C++ gets good time
+#      (hdsConfirmTimeAt: anchor and RTC for next boot), and all saves (fake-hwclock, safe time, periodic, on
+#      shutdown) write good time, not the lagging clock (oraBuna). Transponder time stays stopped while NTP
+#      responds. Same after HTTPS move. No prompt, no reboot: clock converges at next boot. When transponder
+#      time moves clock while ntpd runs (m_timeUpdated), offset no longer relative to clock at process start: attempt
+#      not anchored (no result, confirmation, or save), transponder time stops and NTP resumes after one second.
+#      Together with CSC1012A (module that rolls clock back, AS884): offset comes from Executor proof
+#      (abatereNtp). With proof the verdict above is given at once; a backward step over PRAG_MODUL_S then gets CSC
+#      module remedy as follow-up (_coordonare["urmare"]), which does not hold "in progress" while only waiting
+#      for its first check and, if it fails, keeps verdict and saved good time. Without proof CSC path unchanged.
 #
-# Ora sigura si ora provizorie: ora de la UN SINGUR transponder e PROVIZORIE (lib/dvb/dvbtime.cpp,
-# hdsceas::decide); devine SIGURA numai prin NTP, RTC sau doua multiplexuri diferite de acord. De aici:
-#   - fake-hwclock (si ORA SIGURA SALVATA, CALE_ORA_SIGURA, citita de C++ la pornire drept limita de jos) se scriu NUMAI
-#     cand ora e sigura: periodic, la iesire si pe loc la trecerea la ora sigura (semnalul m_timeUpdated). Cat ora e
-#     provizorie nu se scrie nimic. Imaginea nu mai are scriptul de oprire /etc/rc0.d si rc6.d/K25fake-hwclock, care
-#     scria orice ora (meta-local, fake-hwclock.bbappend), deci salvarile de aici sunt singurele. Ora sigura se scrie
-#     „fortat” (e mai buna decat orice ora salvata inainte, chiar din viitor, de exemplu una pusa cu mana cu
-#     `fake-hwclock save` sau ramasa de la o imagine mai veche).
-#   - starea (provizorie, sigura si de unde) se vede pe ecranul „Data si ora” si in /clock.
+# Secure time and provisional time: time from a SINGLE transponder is PROVISIONAL (lib/dvb/dvbtime.cpp,
+# hdsceas::decide); it becomes SECURE only via NTP, RTC, or two different tuning multiplexes. Hence:
+#   - fake-hwclock (and SAVED RELIABLE TIME, CALE_ORA_SIGURA, read by C++ at startup as the lower limit) are written ONLY when
+#     the time is reliable: periodically, at exit and on the spot upon switching to reliable time (m_timeUpdated signal).
+#     While the time is provisional nothing is written. The image no longer has the /etc/rc0.d shutdown script and
+#     rc6.d/K25fake-hwclock, which wrote any time (meta-local, fake-hwclock.bbappend), so the saves here are the only ones. Reliable
+#     time is written "forced" (it is better than any time saved before, even from the future, for example one set
+#     by hand with `fake-hwclock save` or left from an older image).
+#   - the state (provisional, secure, and from where) is visible on the "Date and time" screen and in /clock.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc direct.
+# The file does not import anything from enigma2 on load: PC tests use it directly.
 
 import calendar
 import math
@@ -72,36 +88,40 @@ import threading
 import _thread
 
 CALE_FAKE_HWCLOCK = "/etc/fake-hwclock.data"
-CALE_ORA_SIGURA = "/etc/hds-ora-sigura.data"   # aceeasi cale ca HDS_ORA_SIGURA din lib/dvb/dvbtime.cpp
+CALE_ORA_SIGURA = "/etc/hds-ora-sigura.data"   # same path as HDS_ORA_SIGURA from lib/dvb/dvbtime.cpp
 FORMAT_FAKE_HWCLOCK = "%Y-%m-%d %H:%M:%S"
 
-# starile orei, ca in lib/dvb/dvbtime.h (hdsceas::Stare, eDVBLocalTimeHandler.hdsTimeState())
+# time states, as in lib/dvb/dvbtime.h (hdsceas::Stare, eDVBLocalTimeHandler.hdsTimeState())
 NECUNOSCUTA, SALVATA, PROVIZORIE, SIGURA_INTERNET, SIGURA_TRANSPONDERE, SIGURA_RTC = range(6)
 NUME_STARI = ("necunoscuta", "salvata", "provizorie", "sigura_internet", "sigura_transpondere", "sigura_rtc")
 
 PROGRAME_NTPDATE = ("/usr/bin/ntpdate", "/usr/sbin/ntpdate")
 PROGRAME_NTPD = ("/usr/sbin/ntpd", "/usr/bin/ntpd", "/sbin/ntpd", "/bin/ntpd")
 
-PRIMA_INCERCARE_S = 0            # reteaua este deja pornita; reluarile acopera legatura intarziata
-INCERCARI_S = (20, 40, 80, 160, 300, 600, 900)   # dupa esecuri la rand; apoi la fiecare 900 s
-DUPA_SUCCES_S = 3600             # sincronizarea periodica
-NTP_RECENT_S = 3 * 3600          # in „auto”, ora din transponder sta oprita cat ultima reusita NTP e mai noua de atat
-TIMP_MAXIM_NTP_S = 30            # procesul NTP se opreste dupa atat
-COD_NTP_FARA_RASPUNS = 142       # ntpd -q din BusyBox: SIGALRM (128 + 14) dupa 10 s fara niciun raspuns
+PRIMA_INCERCARE_S = 0            # network is already up; retries cover delayed connection
+INCERCARI_S = (20, 40, 80, 160, 300, 600, 900)   # after consecutive failures; then every 900 s
+DUPA_SUCCES_S = 3600             # periodic synchronization
+NTP_RECENT_S = 3 * 3600          # in "auto", transponder time stays disabled as long as the last NTP success is newer than this
+TIMP_MAXIM_NTP_S = 30            # NTP process stops after this
+COD_NTP_FARA_RASPUNS = 142       # BusyBox ntpd -q: SIGALRM (128 + 14) after 10 s without any response
 NTP_FARA_RASPUNS_S = 10
-# dupa o incercare nereusita, pe rand (serverul ales ramane primul si revine dupa o reusita)
+# after a failed attempt, in turn (chosen server remains first and returns after a success)
 SERVERE_REZERVA = ("pool.ntp.org", "time.cloudflare.com", "time.google.com")
-SEMN_OPRIRE_BRUSCA = "/var/run/hds-oprire-brusca"   # scris de hds-jurnal (stratul) dupa o oprire necurata
+SEMN_OPRIRE_BRUSCA = "/var/run/hds-oprire-brusca"   # written by hds-jurnal (layer) after an unclean shutdown
 CADERI = "/home/root/logs/hds-caderi.log"
 SALVARE_S = 30 * 60              # fake-hwclock salvat periodic
-SALVARE_OPRIRE_S = 2.0           # discul blocat nu tine firul care inchide interfata
+SALVARE_OPRIRE_S = 2.0           # blocked disk does not hold the thread that closes the interface
+PRAG_MUTARE_S = 2.0              # Clock further than found time (NTP, HTTPS): move not done (point 8)
+VERIFICARE_MS = 1500             # Second move check (on Vu+ Solo 4K cancellation arrives at ~6 ms after move)
+VERIFICARE_PORNIRE_S = 60        # Time set by boot script (hds-ceas-pornire, does not read ntpd output) verified
+                                 # after that with NTP from here, not just after an hour (point 8)
 
 MODURI = ("auto", "ntp", "dvb")
 MOD_IMPLICIT = "auto"
 
 
 def N_(text):
-	"""Marcaj de catalog, tradus de ConfigSelection sau de pagina web la afisare."""
+	"""Catalog mark, translated by ConfigSelection or the web page on display."""
 	return text
 
 
@@ -114,15 +134,15 @@ SERVERE = (
 )
 SERVER_IMPLICIT = "ro.pool.ntp.org"
 
-# a treia sursa: ora din antetul Date al serverului nostru (punctul 6 din cap)
+# third source: time from our server's Date header (point 6 from header)
 ADRESA_HTTPS = "https://stb.hdsatelit.com/feed/"
 GAZDA_HTTPS = "stb.hdsatelit.com"
-PROGRAM_HTTPS = "https"          # ultima["program"] / https["program"]: ora a venit prin HTTPS, nu prin NTP
-AGENT_HTTPS = "hdsatelit-receptor/1"   # ca HdsLoculInternet.AGENT
-PRAG_HTTPS_S = 120               # ceasul se muta numai peste atat (ca hdsceas::TOLERANTA_S din lib/dvb/dvbtime.h)
+PROGRAM_HTTPS = "https"          # last["program"] / https["program"]: time came via HTTPS, not NTP
+AGENT_HTTPS = "hdsatelit-receptor/1"   # like HdsLoculInternet.AGENT
+PRAG_HTTPS_S = 120               # clock moves only over this much (like hdsclock::TOLERANTA_S from lib/dvb/dvbtime.h)
 TIMP_CERERE_HTTPS_S = 10
-DUS_INTORS_MAXIM_S = 10          # un raspuns mai lent nu da o ora destul de buna
-X509_V_FLAG_NO_CHECK_TIME = 0x200000   # OpenSSL >= 1.1.0: lantul si numele verificate, datele de valabilitate nu
+DUS_INTORS_MAXIM_S = 10          # a slower response does not provide a sufficiently good time
+X509_V_FLAG_NO_CHECK_TIME = 0x200000   # OpenSSL >= 1.1.0: chain and name verified, validity dates not
 
 
 def _(text):
@@ -150,13 +170,13 @@ def alegeriMod():
 
 
 def serverValid(server):
-	"""Un nume de gazda sau o adresa, fara nimic altceva: merge ca un singur argument, fara interpretor de comenzi."""
+	"""A hostname or address, nothing else: works as a single argument, without a command interpreter."""
 	import re
 	return bool(server) and re.match(r"^[A-Za-z0-9][A-Za-z0-9.:\-]{0,252}$", server) is not None
 
 
 def initConfig():
-	"""config.hds_time.sync_mode si .ntp_server (aceleasi chei ca inainte). Se poate chema de oricate ori."""
+	"""config.hds_time.sync_mode and .ntp_server (same keys as before). Can be called any number of times."""
 	from Components.config import config
 	if "hds_time" in config.content.items:
 		return
@@ -169,14 +189,14 @@ def initConfig():
 
 
 def serverTara(tara):
-	"""Pool regional dintr-un cod ISO; fara tara verificata se foloseste pool-ul global."""
+	"""Regional pool from an ISO code; without verified country, the global pool is used."""
 	if isinstance(tara, str) and len(tara) == 2 and tara.isascii() and tara.isalpha():
 		return tara.lower() + ".pool.ntp.org"
 	return "pool.ntp.org"
 
 
 def taraNtp():
-	"""Numai raspunsuri deja primite la geolocalizare; nu porneste cereri sau citiri de disc."""
+	"""Only responses already received for geolocation; does not start requests or disk reads."""
 	try:
 		from Components import HdsLimbaTara
 		tara = HdsLimbaTara.stare().get("tara")
@@ -204,9 +224,9 @@ def _config():
 # ---------------------------------------------------------------- fake-hwclock
 
 def salveazaCeas(acum=None, cale=None, forteaza=False):
-	"""Scrie ora de acum (UTC) in fake-hwclock, in formatul scriptului din OE, atomic. Fara `forteaza` nu scrie o ora
-	mai veche decat cea deja salvata (ca `fake-hwclock save`: ora salvata e limita de jos a orei reale la urmatoarea
-	pornire). Intoarce (scris, motiv)."""
+	"""Write current time (UTC) to fake-hwclock in OE script format, atomically. Without `forteaza`, do not write a time older
+	than the one already saved (like `fake-hwclock save`: the saved time is the lower bound for the real time at the next
+	boot). Returns (written, reason)."""
 	cale = cale or CALE_FAKE_HWCLOCK
 	acum = time.time() if acum is None else acum
 	text = time.strftime(FORMAT_FAKE_HWCLOCK, time.gmtime(acum))
@@ -239,7 +259,7 @@ def salveazaCeas(acum=None, cale=None, forteaza=False):
 
 
 def citesteCeasSalvat(cale=None):
-	"""Ora din fake-hwclock (secunde UTC) sau None."""
+	"""Time from fake-hwclock (UTC seconds) or None."""
 	import calendar
 	cale = cale or CALE_FAKE_HWCLOCK
 	try:
@@ -250,12 +270,12 @@ def citesteCeasSalvat(cale=None):
 		return None
 
 
-# ---------------------------------------------------------------- sincronizarea
+# ---------------------------------------------------------------- synchronization
 
 def comandaNtp(server, exista=None):
-	"""argv pentru eConsoleAppContainer.execute (programul, argv0, argumente) sau None cand nu exista niciun program.
-	ntpdate: -b muta ceasul dintr-o data, -u port neprivilegiat, -t 5 secunde pe raspuns. ntpd din BusyBox: -n in
-	prim-plan, -q iese dupa ce a pus ora (la o diferenta mare o muta dintr-o data), -p serverul."""
+	"""argv for eConsoleAppContainer.execute (program, argv0, arguments) or None when no program exists.
+	ntpdate: -b shifts clock at once, -u unprivileged port, -t 5 seconds per response. BusyBox ntpd: -n
+	foreground, -q exits after setting time (at large difference shifts at once), -p server."""
 	exista = exista or (lambda cale: os.access(cale, os.X_OK))
 	for p in PROGRAME_NTPDATE:
 		if exista(p):
@@ -266,10 +286,23 @@ def comandaNtp(server, exista=None):
 	return None
 
 
+def offsetDinIesire(text):
+	"""Last offset (seconds, NTP time minus clock) from NTP program output, or None. ntpd from BusyBox, on stderr: "ntpd:
+	setting time to 2026-12-07 20:53:59.765470 (offset -3.125072s)" (tested on SF8008 with argv from comandaNtp);
+	ntpdate: "step time server ... offset -1042.390 sec"."""
+	gasite = re.findall(r"offset[:\s]+([-+]?\d+(?:\.\d+)?)", text or "")
+	if not gasite:
+		return None
+	try:
+		return float(gasite[-1])
+	except ValueError:
+		return None
+
+
 def contextHttps(ssl_=None):
-	"""Contextul TLS al cererii de ora: certificatul cerut, lantul pana la o autoritate cunoscuta si numele serverului
-	verificate, NUMAI datele de valabilitate nu (ceasul de verificat e chiar cel gresit). Arunca cand steagul nu se poate
-	pune: atunci sursa HTTPS nu se foloseste (nu exista cale fara verificare)."""
+	"""TLS context of the time request: requested certificate, chain to a known authority, and server name
+	verified, ONLY validity dates not (the clock to be verified is the wrong one itself). Throws when flag cannot
+	be set: then HTTPS source is not used (no path without verification)."""
 	if ssl_ is None:
 		import ssl as ssl_
 	ctx = ssl_.create_default_context()
@@ -283,7 +316,7 @@ def contextHttps(ssl_=None):
 
 
 def dataDinAntet(text):
-	"""Antetul HTTP Date (RFC 7231, de pilda "Sun, 15 Nov 2026 08:43:12 GMT") in secunde UTC, sau None."""
+	"""HTTP Date header (RFC 7231, e.g., "Sun, 15 Nov 2026 08:43:12 GMT") in UTC seconds, or None."""
 	if not text:
 		return None
 	try:
@@ -294,7 +327,7 @@ def dataDinAntet(text):
 		return None
 
 
-# motivele nereusitei, pentru om (ecranul "Data si ora", /clock)
+# failure reasons, for humans ("Date and time" screen, /clock)
 def _motivHttps(cod):
 	return {
 		"context": _("Certificatul nu se poate verifica pe acest receptor fără oră."),
@@ -307,9 +340,9 @@ def _motivHttps(cod):
 
 
 def citesteDataHttps(adresa=None, timp=TIMP_CERERE_HTTPS_S, mono=None, deschide=None, context=None):
-	"""Blocanta, numai pe fir. O cerere HEAD; -> {"ok": True, "ora_server": ..., "mono": ..., "dus_intors": ...}
-	(ora serverului la clipa `mono` a ceasului monoton, cand a sosit raspunsul) sau {"ok": False, "cod": ..., "detaliu": ...}.
-	Antetul Date are pasul de o secunda (ora serverului e in [Date, Date + 1)): mijlocul, plus jumatate din dus-intors."""
+	"""Blocking, wire-only. A HEAD request; -> {"ok": True, "ora_server": ..., "mono": ..., "dus_intors": ...}
+	(server time at monotonic clock moment `mono`, when the response arrived) or {"ok": False, "code": ..., "detail": ...}.
+	The Date header has a one-second step (server time is in [Date, Date + 1)): the middle, plus half the round-trip."""
 	mono = mono or time.monotonic
 	adresa = adresa or ADRESA_HTTPS
 	try:
@@ -319,7 +352,7 @@ def citesteDataHttps(adresa=None, timp=TIMP_CERERE_HTTPS_S, mono=None, deschide=
 	try:
 		from urllib.request import Request, urlopen
 		from urllib.error import HTTPError
-	except ImportError:  # Python 2, numai pe PC
+	except ImportError:  # Python 2, PC only
 		from urllib2 import Request, urlopen, HTTPError
 	if deschide is None:
 		def deschide(cerere, timp_, ctx_):
@@ -334,7 +367,7 @@ def citesteDataHttps(adresa=None, timp=TIMP_CERERE_HTTPS_S, mono=None, deschide=
 		finally:
 			r.close()
 	except HTTPError as e:
-		# 3xx ramas, 403, 404, 5xx: raspunsul serverului are tot antetul Date
+		# 3xx left, 403, 404, 5xx: server response still has Date header
 		antet = e.headers.get("Date") if getattr(e, "headers", None) is not None else None
 	except Exception as e:
 		fel = None
@@ -355,7 +388,7 @@ def citesteDataHttps(adresa=None, timp=TIMP_CERERE_HTTPS_S, mono=None, deschide=
 
 
 def oraPornirii(cale="/run/hds-ceas-pornire.json", boot="/proc/sys/kernel/random/boot_id", mono=None, perete=None):
-	"""Numai confirmarea acestei porniri, inca proaspata si potrivita cu ceasul actual."""
+	"""Only confirmation of this boot, still fresh and matched with current clock."""
 	import json
 	try:
 		with open(cale) as f:
@@ -373,7 +406,7 @@ def oraPornirii(cale="/run/hds-ceas-pornire.json", boot="/proc/sys/kernel/random
 
 
 def puneCeas(secunde):
-	"""Muta ceasul sistemului (CLOCK_REALTIME) la `secunde` UTC. Arunca la esec."""
+	"""Move system clock (CLOCK_REALTIME) to `secunde` UTC. Raise on failure."""
 	time.clock_settime(time.CLOCK_REALTIME, float(secunde))
 
 
@@ -394,7 +427,7 @@ def _peFirulPrincipal(functie):
 	reactor.callFromThread(functie)
 
 
-# O corectie mare inapoi se verifica pe ceasul monoton inainte de confirmare.
+# A large backward correction is verified on the monotonic clock before confirmation.
 PRAG_MODUL_S = 120
 TOLERANTA_MODUL_S = 2.0
 VERIFICARE_MODUL_MS = 400
@@ -402,7 +435,7 @@ LIMITA_CITIRE_MODUL_S = 5
 
 
 def abatereNtp(text):
-	"""Numai offset-ul unei corectii anuntate de program, nu un mesaj de interogare."""
+	"""Only the offset of a correction announced by the program, not a query message."""
 	for rand in reversed(text.splitlines()):
 		if not any(x in rand.lower() for x in ("setting time", "step time", "adjust time")):
 			continue
@@ -415,9 +448,9 @@ def abatereNtp(text):
 
 
 class ExecutorModulCeas(object):
-	"""Scriptul validat de API, cu termen si recoltare, pe lucrator.
-	Nu foloseste un shell intermediar, nu citeste configurari si nu pastreaza iesire privata.
-	Callback-ul vine numai dupa iesirea scriptului: un stop vechi nu poate urma unui start.
+	"""Script validated by API, with timeout and reaping, on worker.
+	Does not use an intermediate shell, does not read settings, and does not keep private
+	output. Callback comes only after script exit: an old stop cannot follow a start.
 	"""
 	def __init__(self, fir=None, pe_fir=None, popen=None):
 		self.fir = fir or _firNou
@@ -441,12 +474,12 @@ class ExecutorModulCeas(object):
 					cod = p.wait(timeout=12)
 				except subprocess.TimeoutExpired:
 					os.killpg(p.pid, getattr(signal, "SIGKILL", 9))
-					# Niciun callback de succes inaintea recoltarii. Si wait are termen.
+					# No success callback before reaping. And wait has timeout.
 					p.wait(timeout=3)
 			except Exception as e:
 				_jurnal("scriptul modulului pentru ceas: %s" % type(e).__name__)
 				if p is not None and p.poll() is None:
-					# Nu anuntam ca a terminat un script care mai poate executa stop.
+					# We do not announce that a script has finished if it can still execute stop.
 					try:
 						p.kill()
 						p.wait(timeout=3)
@@ -461,13 +494,13 @@ class ExecutorModulCeas(object):
 
 
 def identitateProceseCeas(sistem, pids):
-	"""PID, executabil si timpul pornirii din /proc; un PID refolosit nu este acelasi modul."""
+	"""PID, executable, and boot time from /proc; a reused PID is not the same module."""
 	rezultat = []
 	try:
 		for pid in sorted(pids):
 			prefix = "/proc/%d/" % int(pid)
 			stat = sistem.citeste(prefix + "stat", 4096)
-			# comm poate contine spatii si paranteze. Dupa ultima paranteza urmeaza campul 3.
+			# comm can contain spaces and parentheses. After the last parenthesis follows field 3.
 			pornit = int(stat.rsplit(")", 1)[1].split()[19])
 			exe = sistem.legatura(prefix + "exe")
 			rezultat.append((int(pid), exe, pornit))
@@ -477,10 +510,10 @@ def identitateProceseCeas(sistem, pids):
 
 
 class ModulPentruCeas(object):
-	"""Adaptor local peste API-ul modulelor. Citirile si construirea operatiei sunt pe fir.
-	Generatia si identitatea se verifica din nou in planul operatiei, inaintea scriptului.
-	Oprirea proprie lasa marcajul existent, ca paza sa nu porneasca modulul in fereastra NTP.
-	O comanda noua a utilizatorului invalideaza revenirea, inclusiv in cazul aceleiasi alegeri.
+	"""Local adapter over module API. Reads and operation construction are on thread.
+	Generation and identity are verified again in the operation plan, before the
+	script. Own stop leaves existing mark, as guard not to start the module in NTP
+	window. A new user command invalidates return, including in case of same choice.
 	"""
 	def __init__(self, api=None, sistem=None, cititor=None, executor=None, temporizator=None):
 		if api is None:
@@ -526,8 +559,8 @@ class ModulPentruCeas(object):
 		self._anulat = True
 
 	def curataOprireaProprie(self, identitate):
-		"""Readuce intentia initiala dupa esec, fara sa stearga oprirea sau alegerea noua a omului.
-		Merge si dupa mainloop: numai legatura aleasa si marcajul RAM, prin API-ul existent.
+		"""Restores initial intent after failure, without deleting stop or new human choice.
+		Works even after mainloop: only chosen link and RAM mark, via existing API.
 		"""
 		api = self.api
 		try:
@@ -577,7 +610,7 @@ class ModulPentruCeas(object):
 				return super(OperatieCeas, op)._planifica(st)
 
 			def _cu_pcsc(op):
-				# Acesta era deja activ: revenirea nu instaleaza servicii sau pachete.
+				# This was already active: return does not install services or packages.
 				pass
 
 			def _urmatorul(op):
@@ -596,8 +629,8 @@ class ModulPentruCeas(object):
 						op._termina(False, "stare_schimbata")
 					else:
 						op._fa_pasul("script", sufix, cuvant, argv)
-				# argv_pregatit ar potrivi configurari. Revenirea ceasului foloseste
-				# numai scriptul verificat, pastrand configuratia modulului intacta.
+				# argv_pregatit would adjust settings. Clock reversion uses only
+				# the verified script, keeping the module configuration intact.
 				op._pe_fir(lambda s: api.argv_script(s, op.fel, sufix, cuvant), primit, sufix)
 
 			def _script_gata(op, pas, cod, iesire):
@@ -608,8 +641,8 @@ class ModulPentruCeas(object):
 					super(OperatieCeas, op)._script_gata(pas, cod, iesire)
 
 			def _termen(op):
-				# Executorul propriu are termen si wait. API-ul nu poate elibera
-				# rezervarea inaintea lui, altfel un stop lent ar urma unui start.
+				# Own executor has timeout and wait. API cannot release reservation
+				# before it, otherwise a slow stop would follow a start.
 				if op._pas is None:
 					super(OperatieCeas, op)._termen()
 
@@ -618,14 +651,14 @@ class ModulPentruCeas(object):
 					return
 				if (not ok and actiune == "porneste" and getattr(op, "ceas_admis", False)
 						and api.generatie() == asteptata):
-					# Stopul temporar nu devine o oprire manuala permanenta cand
-					# revenirea esueaza. Intentia initiala ramane: modulul era pornit.
+					# Temporary stop does not become a permanent manual stop
+					# when return fails. Initial intent remains: module was started.
 					api.tine_minte_oprirea({"ok": True, "fel": op.fel, "motiv": "pornit"}, op.sistem)
 				if ok and motiv in ("pornit", "ruleaza_deja"):
 					api.tine_minte_oprirea({"ok": True, "fel": op.fel, "motiv": "pornit"}, op.sistem)
 					motiv = "ceas_pornit"
 				elif motiv == "nu_a_pornit":
-					# Fara instalarea automata de biblioteci sau alta relansare.
+					# No automatic library installation or other relaunch.
 					motiv = "ceas_nu_a_pornit"
 				super(OperatieCeas, op)._termina(ok, motiv, **extra)
 
@@ -668,7 +701,7 @@ class ModulPentruCeas(object):
 
 
 class Executor(object):
-	"""porneste(argv, la_final) -> obiect cu opreste(); la_final(cod) vine pe firul enigma2. Fara interpretor de comenzi."""
+	"""start(argv, la_final) -> object with stop(); la_final(code) comes on thread enigma2. No command interpreter."""
 
 	def porneste(self, argv, la_final):
 		from enigma import eConsoleAppContainer
@@ -709,7 +742,7 @@ def _handler():
 
 
 def stareOra(h):
-	"""Starea orei din C++ (NECUNOSCUTA .. SIGURA_RTC) sau None cand nu se poate afla."""
+	"""Time state from C++ (UNKNOWN .. SIGURA_RTC) or None when it cannot be determined."""
 	if h is None:
 		return None
 	try:
@@ -720,7 +753,7 @@ def stareOra(h):
 
 
 def oraSigura(h):
-	"""Ora e sigura (NTP, doua transpondere sau RTC)? Fara raspuns de la C++: nu (nu se scrie nimic)."""
+	"""Is time reliable (NTP, two transponders, or RTC)? No response from C++: no (nothing is written)."""
 	cod = stareOra(h)
 	if cod is not None:
 		return cod >= SIGURA_INTERNET
@@ -746,8 +779,8 @@ def _ordineSalvare():
 
 
 def salveazaOraSigura(acum=None, cale_ceas=None, cale_sigura=None, _ordine=None):
-	"""Ora de acum, stiuta sigura, in fake-hwclock (ceasul de la pornire) si in CALE_ORA_SIGURA (limita de jos a lui
-	C++ la pornire), amandoua „fortat”. Intoarce (scris, motiv)."""
+	"""Current time, known safe, in fake-hwclock (boot clock) and in CALE_ORA_SIGURA (C++ lower bound
+	at boot), both "forced". Returns (written, reason)."""
 	acum = time.time() if acum is None else acum
 	cheie = (cale_ceas or CALE_FAKE_HWCLOCK, cale_sigura or CALE_ORA_SIGURA)
 	ordine = _ordineSalvare() if _ordine is None else _ordine
@@ -765,7 +798,7 @@ def salveazaOraSigura(acum=None, cale_ceas=None, cale_sigura=None, _ordine=None)
 
 
 def salveazaOraInFundal(acum, cale_ceas, cale_sigura):
-	"""O singura scriere activa; cererile repetate pastreaza ultima ora confirmata."""
+	"""A single active write; repeated requests keep the last confirmed time."""
 	global _serieSalvare, _salvareInCurs
 	cheie = (cale_ceas, cale_sigura)
 	with _lacatOrdine:
@@ -804,12 +837,12 @@ _salvareOprire = [None]
 
 
 def salveazaLaOprire(acum=None, cale_ceas=None, cale_sigura=None, suport=None):
-	"""Salvarea finala are termen; fisierele vechi raman pana la inlocuirea atomica."""
+	"""Final save has timeout; old files remain until atomic replacement."""
 	import threading
 	suport = _salvareOprire if suport is None else suport
 	stare = suport[0]
 	if stare is None:
-		# Starea orei si valoarea ei sunt deja citite pe firul interfetei.
+		# Time status and its value are already read on the interface thread.
 		argumente = (time.time() if acum is None else acum, cale_ceas, cale_sigura)
 		rezultat = [False]
 
@@ -837,14 +870,14 @@ def salveazaLaOprire(acum=None, cale_ceas=None, cale_sigura=None, suport=None):
 	return rezultat[0]
 
 
-# ---------------------------------------------------------------- oprirea brusca de dinainte (punctul 7 din cap)
+# ---------------------------------------------------------------- sudden shutdown before (point 7 in header)
 
-PRAG_REPORNIRE_PLACA_S = 120     # ceasul de garda (60 s fara hranire) plus pornirea pana la nucleu
+PRAG_REPORNIRE_PLACA_S = 120     # watchdog (60 s without feeding) plus boot until kernel
 _LUNI = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
 def citesteUptime(cale="/proc/uptime"):
-	"""Secundele de la pornirea nucleului sau None."""
+	"""Seconds from kernel boot or None."""
 	try:
 		with open(cale) as f:
 			return float(f.read().split()[0])
@@ -853,7 +886,7 @@ def citesteUptime(cale="/proc/uptime"):
 
 
 def oraIso(text):
-	"""2026-11-17T14:00:49Z (randurile interfetei, UTC) -> secunde, sau None."""
+	"""2026-11-17T14:00:49Z (interface lines, UTC) -> seconds, or None."""
 	try:
 		return calendar.timegm(time.strptime((text or "").strip(), "%Y-%m-%dT%H:%M:%SZ"))
 	except (ValueError, OverflowError):
@@ -861,8 +894,8 @@ def oraIso(text):
 
 
 def oraSyslog(text, acum):
-	"""Nov 17 15:00:53 (jurnalul sistemului: ora locala, fara an) -> secunde, sau None. Anul celui de acum; anul trecut
-	cand ar iesi mai tarziu de o zi de acum (oprirea din decembrie, ora sigura in ianuarie)."""
+	"""Nov 17 15:00:53 (system log: local time, no year) -> seconds, or None. Year of current; last year when it would
+	come out later than one day from now (December shutdown, reliable time in January)."""
 	m = re.match(r"^([A-Z][a-z]{2}) +(\d{1,2}) (\d\d):(\d\d):(\d\d)$", (text or "").strip())
 	if not m or m.group(1) not in _LUNI:
 		return None
@@ -879,7 +912,7 @@ def oraSyslog(text, acum):
 
 
 def citesteSemnOprire(cale):
-	"""Semnul lui hds-jurnal (randuri cheie=valoare: interfata=, messages=) ca dictionar, sau None cand lipseste."""
+	"""hds-jurnal mark (key=value lines: interface=, messages=) as dictionary, or None when missing."""
 	try:
 		with open(cale) as f:
 			text = f.read(4096)
@@ -894,8 +927,8 @@ def citesteSemnOprire(cale):
 
 
 def randOprireBrusca(acum, uptime, semn):
-	"""Textul randului din hds-caderi.log (fara ora din fata) sau None cand nu se poate socoti. acum = ora sigura,
-	uptime = secundele nucleului, semn = citesteSemnOprire."""
+	"""Line text from hds-caderi.log (without the leading time) or None when it cannot be calculated. now = safe
+	time, uptime = kernel seconds, sign = citesteSemnOprire."""
 	if not semn or uptime is None or uptime < 0:
 		return None
 	interfata = oraIso(semn.get("interfata"))
@@ -911,7 +944,7 @@ def randOprireBrusca(acum, uptime, semn):
 		surse.append("interfata %s UTC" % time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(interfata)))
 	if messages is not None:
 		surse.append("jurnalul sistemului %s UTC" % time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(messages)))
-	# numai un indiciu: ora ultimului semn poate fi cu pana la ~30 s inaintea opririi (randuri nescrise inca pe disc)
+	# only a hint: last mark time can be up to ~30 s before shutdown (lines not yet written to disk)
 	if pauza < 0:
 		fel = "ora ultimului semn e dupa pornire, deci ceasul de atunci mergea inainte: pauza nu se poate socoti"
 	elif pauza <= PRAG_REPORNIRE_PLACA_S:
@@ -926,8 +959,8 @@ def randOprireBrusca(acum, uptime, semn):
 
 
 def scrieOprireBrusca(acum, semn=SEMN_OPRIRE_BRUSCA, caderi=CADERI, uptime=citesteUptime):
-	"""La prima ora sigura a pornirii: daca hds-jurnal a lasat semnul opririi bruste, randul in hds-caderi.log si
-	semnul sters (o singura data, si cand nu se poate socoti). Intoarce textul scris sau None."""
+	"""At first reliable time after boot: if hds-jurnal left the abrupt shutdown mark, the line in hds-caderi.log
+	and mark deleted (only once, and when it cannot be calculated). Returns written text or None."""
 	d = citesteSemnOprire(semn)
 	if d is None:
 		return None
@@ -946,7 +979,7 @@ def scrieOprireBrusca(acum, semn=SEMN_OPRIRE_BRUSCA, caderi=CADERI, uptime=cites
 class Sincronizator(object):
 	def __init__(self, fabrica_timer=None, executor=None, mono=None, perete=None, handler=None, cale_ceas=None,
 			exista=None, config=None, cale_sigura=None, citeste_data_https=None, pune_ceas=None, fir=None, pe_fir=None, modul=None):
-		# a treia sursa (HTTPS): cererea (pe fir), mutarea ceasului, firul si intoarcerea pe firul enigma2
+		# third source (HTTPS): request (on thread), clock shift, thread, and return on enigma2 thread
 		self.citeste_data_https = citeste_data_https or citesteDataHttps
 		self.pune_ceas = pune_ceas or puneCeas
 		self.fir = fir or _firNou
@@ -965,7 +998,7 @@ class Sincronizator(object):
 		self._modul = modul
 		self.timerModul = (fabrica_timer or _timerEnigma)()
 		self.timerModul.callback.append(self._pasModul)
-		# oprirea brusca de dinainte (punctul 7 din cap); caile si uptime-ul se schimba numai in probe
+		# previous abrupt shutdown (point 7 from header); paths and uptime change only in tests
 		self.semn_oprire = SEMN_OPRIRE_BRUSCA
 		self.caderi = CADERI
 		self.uptime = citesteUptime
@@ -977,21 +1010,26 @@ class Sincronizator(object):
 		self.perete = perete or time.time
 		self._handler = handler
 		self.cale_ceas = cale_ceas or CALE_FAKE_HWCLOCK
-		# langa fake-hwclock (pe receptor: /etc/hds-ora-sigura.data, CALE_ORA_SIGURA)
+		# next to fake-hwclock (on receiver: /etc/hds-ora-sigura.data, CALE_ORA_SIGURA)
 		self.cale_sigura = cale_sigura or os.path.join(os.path.dirname(self.cale_ceas) or ".",
 			os.path.basename(CALE_ORA_SIGURA))
 		self.exista = exista
 		self._cfg = config
 		self.proces = None
-		self.inceput = None          # (perete, mono) la pornirea procesului
+		self.inceput = None          # (wall, mono) at process startup
 		self.expirat = False
 		self.esecuri = 0
 		self.ntp_reusit_mono = None
 		self.dvb_pornit = None
-		self.stare_vazuta = None     # ultima stare a orei vazuta (pentru salvarea pe loc la trecerea la ora sigura)
-		self.nesalvat_scris = None   # starea pentru care s-a scris deja „nesalvat” in jurnal
+		self.stare_vazuta = None     # last seen time status (for immediate save upon switching to reliable time)
+		self.nesalvat_scris = None   # status for which "unsaved" was already written to log
 		self.in_confirmare = False
 		self.ultima = {"rezultat": "niciuna", "ora": 0, "server": "", "program": "", "pas_s": 0.0, "motiv": ""}
+		self.ora_buna = None         # (time, monotonic): last Internet time found (NTP, HTTPS), point 8 from head
+		self.de_verificat = None     # "ntp" / "https": move to verify again after VERIFICARE_MS
+		self.mutat_de_cpp = False    # C++ moved clock (m_timeUpdated) while NTP running: offset can no longer be anchored
+		self.timerVerificare = self.fabrica_timer()
+		self.timerVerificare.callback.append(self._verificaMutarea)
 		self.timerNtp = self.fabrica_timer()
 		self.timerNtp.callback.append(self.sincronizeaza)
 		self.timerLimita = self.fabrica_timer()
@@ -1002,7 +1040,7 @@ class Sincronizator(object):
 		self.timerSursa.callback.append(self.aplicaSursa)
 		self.timerSursa.callback.append(self.verificaStare)
 
-	# ---- setari ----
+	# ---- settings ----
 
 	def cfg(self):
 		return self._cfg if self._cfg is not None else _config()
@@ -1017,8 +1055,8 @@ class Sincronizator(object):
 		return (self.cfg().ntp_server.value or "").strip()
 
 	def serverIncercare(self):
-		"""Serverul incercarii de acum: cel ales; dupa esecuri la rand, pe rand si SERVERE_REZERVA (fara cel ales), apoi
-		iar cel ales. Dupa o reusita (esecuri = 0) iar cel ales. Nicio setare noua: omul isi vede serverul ales ca inainte."""
+		"""Server of the current attempt: the chosen one; after consecutive failures, one by one and SERVERE_REZERVA (excluding the chosen one),
+		then the chosen one again. After a success (failures = 0) the chosen one again. No new settings: the user sees their chosen server as before."""
 		ales = self.server()
 		lista = [ales] + [x for x in SERVERE_REZERVA if x != ales]
 		return lista[self.esecuri % len(lista)]
@@ -1026,7 +1064,7 @@ class Sincronizator(object):
 	def handler(self):
 		return self._handler if self._handler is not None else _handler()
 
-	# ---- pornire ----
+	# ---- startup ----
 
 	def porneste(self):
 		c = self.cfg()
@@ -1050,19 +1088,19 @@ class Sincronizator(object):
 				else:
 					self._rezultatHttps("reusit")
 				self.aplicaSursa()
-			self.timerNtp.start((DUPA_SUCCES_S if r is not None else PRIMA_INCERCARE_S) * 1000, True)
+			self.timerNtp.start((VERIFICARE_PORNIRE_S if r is not None else PRIMA_INCERCARE_S) * 1000, True)
 		self.timerSalvare.start(SALVARE_S * 1000, False)
-		# in „auto”, ora din transponder porneste singura cand NTP nu mai e proaspat; tot aici, starea orei (rezerva
-		# pentru semnalul de mai jos)
+		# in "auto", transponder time starts by itself when NTP is no longer fresh; also here, time status (reserve
+		# for the signal below)
 		self.timerSursa.start(10 * 60 * 1000, False)
-		# trecerea la ora sigura (doua transpondere, NTP) se salveaza pe loc: C++ trimite m_timeUpdated
+		# switch to reliable time (two transponders, NTP) is saved immediately: C++ sends m_timeUpdated
 		h = self.handler()
 		try:
 			h.m_timeUpdated.get().append(self._laOraNoua)
 		except Exception as e:
 			_jurnal("m_timeUpdated: %r" % (e,))
 		self.verificaStare()
-		# La pornire nu asteptam expirarea UDP pentru a incerca si ora HTTPS.
+		# At boot we do not wait for UDP expiration to also try HTTPS time.
 		self._dupaEsecNtp()
 		_jurnal("pornit: sursa %s, server %s, ora %s" % (self.mod(), self.server(), self.numeStare()))
 
@@ -1079,7 +1117,7 @@ class Sincronizator(object):
 		return self.ntp_reusit_mono is not None and self.mono() - self.ntp_reusit_mono < NTP_RECENT_S
 
 	def aplicaSursa(self):
-		"""Ora din transponder: pornita in „dvb”, oprita in „ntp”; in „auto” pornita cat NTP nu a reusit de curand."""
+		"""Transponder time: enabled in "dvb", disabled in "ntp"; in "auto" enabled as long as NTP has not succeeded recently."""
 		mod = self.mod()
 		dvb = mod == "dvb" or (mod == "auto" and not self.ntpProaspat())
 		h = self.handler()
@@ -1095,14 +1133,20 @@ class Sincronizator(object):
 	# ---- NTP ----
 
 	def inCurs(self):
-		return self.proces is not None or self._coordonare is not None
+		return self.proces is not None or (self._coordonare is not None and not self._urmareInAsteptare())
+
+	def _urmareInAsteptare(self):
+		"""The CSC module remedy started after a CEA verdict (point 8) that still only waits for its first clock check:
+		nothing runs yet, so it does not count as "in progress" and a new synchronisation replaces it."""
+		c = self._coordonare
+		return c is not None and bool(c.get("urmare")) and c.get("faza") == "verifica"
 
 	def sincronizeaza(self, _reluare=False):
-		"""O incercare NTP acum (si din „Sincronizeaza acum”). Intoarce (pornit, mesaj)."""
+		"""An NTP attempt now (and from "Sync now"). Returns (started, message)."""
 		if self._inchis:
 			return False, _("Sincronizarea a fost anulată.")
 		if self._ntp_neincheiat is not None:
-			# kill() inchide tevile; numai waitpid al acestui copil confirma iesirea.
+			# kill() closes pipes; only waitpid of this child confirms exit.
 			iesit = False
 			if self._ntp_pid_asteptat > 0:
 				try:
@@ -1114,6 +1158,11 @@ class Sincronizator(object):
 			if not iesit:
 				return False, _("Programul NTP nu a pornit.")
 			self._ntp_neincheiat = None
+		if not _reluare and self._urmareInAsteptare():
+			# the follow-up has not touched the module yet; this attempt gives its own verdict (and follow-up)
+			self.timerModul.stop()
+			self._coordonare = None
+			_jurnal("coordonarea modulului cu NTP: urmarea lasata, incepe o sincronizare noua")
 		if self.proces is not None or (self._coordonare is not None and not _reluare):
 			return True, _("Sincronizarea este deja în curs.")
 		if self.mod() == "dvb":
@@ -1131,6 +1180,7 @@ class Sincronizator(object):
 			return False, self.ultima["motiv"]
 		self.timerNtp.stop()
 		self.expirat = False
+		self.mutat_de_cpp = False
 		self.inceput = (self.perete(), self.mono(), server, os.path.basename(argv[0]))
 		semn = self._ntp_semn = object()
 		try:
@@ -1138,7 +1188,7 @@ class Sincronizator(object):
 		except Exception as e:
 			_jurnal("pornirea NTP: %s" % type(e).__name__)
 			proces = None
-		# Si executorii artificiali pot incheia chiar din porneste().
+		# Even artificial executors can finish right from start().
 		if self._ntp_semn is not semn:
 			return True, _("Se sincronizează ora cu %s.") % server
 		if proces is None:
@@ -1154,13 +1204,13 @@ class Sincronizator(object):
 		return True, _("Se sincronizează ora cu %s.") % server
 
 	def _limita(self):
-		"""Procesul NTP a trecut de TIMP_MAXIM_NTP_S (plasa: ntpd -q din BusyBox iese singur dupa 10 s, ntpdate dupa -t).
-		eConsoleAppContainer.kill() (lib/base/console.cpp) inchide tevile inainte ca procesul sa iasa, deci nu mai trimite
-		niciodata appClosed si nici nu face waitpid (proces zombi): ar ramane „in curs” pe veci, fara reincercari. De aceea:
-		  1. SIGKILL direct procesului (grupului lui, ca in console.cpp), cu tevile deschise: tevile se inchid, containerul
-		     face waitpid si trimite appClosed, iar _laSfarsit ruleaza pe calea obisnuita (fara zombi);
-		  2. daca appClosed nu vine in 5 s (sau pid-ul nu se stie), kill() pe container si _laSfarsit(-1) chemat de aici.
-		Un appClosed intarziat dupa pasul 2 nu mai face nimic (_laSfarsit iese cand inceput e None)."""
+		"""The NTP process passed TIMP_MAXIM_NTP_S (net: ntpd -q from BusyBox exits by itself after 10 s, ntpdate after -t).
+		eConsoleAppContainer.kill() (lib/base/console.cpp) closes pipes before the process exits, so it never sends appClosed
+		and does not perform waitpid (zombie process): it would remain "in progress" forever, without retries. Therefore:
+		  1. SIGKILL directly to process (its group, as in console.cpp), with pipes open: pipes close, container
+		     does waitpid and sends appClosed, and _atEnd runs on the usual path (no zombies);
+		  2. if appClosed does not arrive in 5 s (or pid is unknown), kill() on container and _atEnd(-1) called from
+		here. A delayed appClosed after step 2 does nothing (_atEnd exits when start is None)."""
 		if self.proces is None:
 			return
 		if not self.expirat:
@@ -1189,8 +1239,8 @@ class Sincronizator(object):
 			self.proces.kill()
 		except Exception as e:
 			_jurnal("oprirea procesului NTP: %r" % (e,))
-		# Containerul inchide tevile fara appClosed. Nu autorizam alt NTP pana la
-		# confirmarea iesirii procesului; un rezultat vechi nu apartine unei cereri noi.
+		# Container closes pipes without appClosed. We do not authorize another NTP
+		# until process exit confirmation; an old result does not belong to a new request.
 		self._ntp_neincheiat = self._ntp_semn
 		self._laSfarsit(-1)
 
@@ -1208,6 +1258,11 @@ class Sincronizator(object):
 			return
 		p0, m0, server, program = inceput
 		pas = (self.perete() - p0) - (self.mono() - m0)
+		if isinstance(dovada, str):
+			# an executor that hands over the raw program output instead of the offset (the Executor gives the number)
+			dovada = abatereNtp(dovada)
+		if dovada is not None and not (isinstance(dovada, (int, float)) and math.isfinite(dovada)):
+			dovada = None
 		if self._inchis and self._coordonare is None:
 			self._inchidereGata()
 			return
@@ -1216,55 +1271,103 @@ class Sincronizator(object):
 			c["final"] = (cod, inceput, pas)
 			c["faza"] = "restabileste"
 			if cod == 0 and not self.expirat:
-				c["ancora"] = (self.perete(), self.mono())
+				acum = self.mono()
+				if dovada is not None:
+					# point 8: the anchor is the NTP time, so a step undone again (Broadcom) is not taken as stable
+					c["ora"] = (p0 + dovada + (acum - m0), acum)
+					c["ancora"] = c["ora"]
+				# a retry that announces no step still has to agree with the first NTP time, not with whatever the clock says now
+				if not self._oraStabila(c):
+					self._esecModul(c, "ceasul nu corespunde NTP dupa oprire")
+					return
 			else:
 				c["eroare"] = "NTP nereusit"
 			self._restabilesteModul(c)
 			return
-		corectie = dovada if dovada is not None and math.isfinite(dovada) else pas
-		if cod == 0 and not self.expirat and corectie < -PRAG_MODUL_S:
-			self._corectie_neconfirmata = True
-			# Offset-ul programului ramane dovada si daca alt proces a anulat deja pasul.
-			acum = self.mono()
-			ancora = p0 + (acum - m0) + corectie if dovada is not None else self.perete()
-			self._coordonare = {"faza": "verifica", "ancora": (ancora, acum),
-				"final": (cod, inceput, corectie), "oprit": False}
-			self.timerModul.start(VERIFICARE_MODUL_MS, True)
+		if cod == 0 and not self.expirat and self.mutat_de_cpp:
+			# Point 8: transponder time moved clock (or attempted: m_timeUpdated also after cancelled move) while
+			# ntpd running, so offset no longer relative to clock at process start. No result, no confirmation,
+			# no save: server responded, so transponder time stops and NTP resumes after one second.
+			self.ntp_reusit_mono = self.mono()
+			self.aplicaSursa()
+			_jurnal("NTP (%s, %s): ora din transponder a mutat ceasul cat rula ntpd; reiau sincronizarea" % (server, program))
+			self.timerNtp.start(1000, True)
 			return
-		self._finalNtp(cod, inceput, pas)
+		if dovada is None:
+			corectie = pas
+			if cod == 0 and not self.expirat and corectie < -PRAG_MODUL_S:
+				self._corectie_neconfirmata = True
+				# Program offset remains proof even if another process already canceled the step.
+				acum = self.mono()
+				ancora = self.perete()
+				# the offline deadline covers only the NTP request; the steps from here have their own and release the waiters
+				self.timerPornire.stop()
+				self._coordonare = {"faza": "verifica", "ancora": (ancora, acum),
+					"final": (cod, inceput, corectie), "oprit": False}
+				self.timerModul.start(VERIFICARE_MODUL_MS, True)
+				return
+			self._finalNtp(cod, inceput, pas)
+			return
+		# point 8 with the CSC proof: the NTP time is known (clock at process start + offset + elapsed), so the verdict
+		# and the good time are given now; a large backward step also gets the CSC module remedy, as a follow-up
+		acum = self.mono()
+		ora = (p0 + dovada + (acum - m0), acum) if cod == 0 and not self.expirat else None
+		urmare = (ora is not None and dovada < -PRAG_MODUL_S and not self._inchis and self._coordonare is None and
+			self.mod() != "dvb")
+		self._finalNtp(cod, inceput, pas, ora=ora, offset=dovada, elibereaza=not urmare)
+		if urmare and self._coordonare is None and self.proces is None:
+			self.timerPornire.stop()
+			self._coordonare = {"faza": "verifica", "ancora": ora, "final": (cod, inceput, dovada), "oprit": False,
+				"urmare": True}
+			self.timerModul.start(VERIFICARE_MODUL_MS, True)
+		elif urmare:
+			self._elibereazaPornirea()
 
-	def _finalNtp(self, cod, inceput, pas):
+	def _finalNtp(self, cod, inceput, pas, ora=None, offset=None, elibereaza=True):
+		"""ora: (NTP time, monotonic at that time) when the program's offset is known (point 8), else None (as before:
+		the clock is the good time)."""
 		p0, m0, server, program = inceput
 
 		if cod == 0 and not self.expirat:
 			self._corectie_neconfirmata = False
-			self.ntp_reusit_mono = self.mono()
-			self._rezultat("reusit", server, program, "", pas)
+			# Point 8: NTP time from program output mapped to monotonic. No offset (clock was good, nothing to move): as
+			# before, clock is good time.
+			ora_acum = None
+			mutat = True
+			if ora is not None:
+				ora_acum = ora[0] + (self.mono() - ora[1])
+				self.ora_buna = (ora_acum, self.mono())
+				mutat = abs(ora_acum - self.perete()) <= PRAG_MUTARE_S
+			else:
+				self.ora_buna = None
+			self.ntp_reusit_mono = self.mono()     # Server responded: transponder time stays stopped and unmoved
+			if mutat:
+				self._rezultat("reusit", server, program, "", pas)
+			else:
+				self._rezultat("esuat", server, program, _motivHttps("ceas"), pas)
 			h = self.handler()
-			if h is not None and hasattr(h, "hdsConfirmTime"):
-				self.in_confirmare = True     # m_timeUpdated vine chiar din hdsConfirmTime: salvarea e mai jos, o data
-				try:
-					h.hdsConfirmTime()
-				except Exception as e:
-					_jurnal("hdsConfirmTime: %r" % (e,))
-				finally:
-					self.in_confirmare = False
-			# ora NTP e sigura: fake-hwclock si ora sigura salvata, „fortat”
+			self._confirma(h, ora_acum, mutat)
+			# NTP time is safe: fake-hwclock and safe time saved, "forced" (good time, not lagging clock)
 			self._salveazaSigur("NTP")
 			self.stare_vazuta = stareOra(h)
 			self._reprogrameazaImport()
 			self._oprireBrusca()
 			self.aplicaSursa()
-			_jurnal("NTP reusit (%s, %s), ceasul mutat cu %.1f s" % (server, program, pas if abs(pas) >= 0.05 else 0.0))
+			if mutat:
+				_jurnal("NTP reusit (%s, %s), ceasul mutat cu %.1f s" % (server, program, pas if abs(pas) >= 0.05 else 0.0))
+				if offset is not None and abs(offset) > PRAG_MUTARE_S:
+					self._verificaDupa("ntp")
+			else:
+				_jurnal(self._textNemutat("NTP (%s, %s)" % (server, program), ora_acum))
 			self._programeaza(True)
-			# internetul merge: fusul orar dupa internet, daca nu s-a aflat inca la pornire (o data pe pornire, numai cat omul
-			# nu l-a ales; Components/HdsFusTara.py)
+			# internet works: timezone via internet, if not yet found at boot (once per boot, only as long as human hasn't
+			# chosen it; Components/HdsFusTara.py)
 			try:
 				from Components import HdsFusTara
 				HdsFusTara.dupaNtp()
 			except Exception as e:
 				_jurnal("fusul dupa NTP: %r" % (e,))
-			# si locul antenei dupa internet, daca nu s-a aflat la pornire (Components/HdsLoculInternet.py, LOC2)
+			# and antenna location via internet, if not found at boot (Components/HdsLoculInternet.py, LOC2)
 			try:
 				from Components import HdsLoculInternet
 				HdsLoculInternet.dupaNtp()
@@ -1283,7 +1386,8 @@ class Sincronizator(object):
 			self._programeaza(False)
 			self._dupaEsecNtp()
 
-		self._elibereazaPornirea()
+		if elibereaza:
+			self._elibereazaPornirea()
 
 	def _oraStabila(self, c):
 		ora, mono = c["ancora"]
@@ -1295,8 +1399,10 @@ class Sincronizator(object):
 		_jurnal("coordonarea modulului cu NTP: %s" % motiv)
 		c["final"] = (-1, c["final"][1], c["final"][2])
 		c["eroare"] = motiv
-		self.ntp_reusit_mono = None
-		self.aplicaSursa()
+		if not c.get("urmare"):
+			# a follow-up keeps the verdict of its NTP (point 8): the server did answer
+			self.ntp_reusit_mono = None
+			self.aplicaSursa()
 		if c.get("oprit") and c.get("faza") != "porneste":
 			self._restabilesteModul(c)
 		else:
@@ -1311,7 +1417,15 @@ class Sincronizator(object):
 		if self._inchis:
 			self._inchidereGata()
 			return
-		self._finalNtp(cod, inceput, pas)
+		if c.get("urmare") and (c.get("eroare") or c.get("faza") == "verifica"):
+			# follow-up of a point 8 verdict: the clock stayed (first check), or the module remedy failed. The verdict,
+			# ora_buna and the saved good time stay; only the next attempt is planned.
+			if c.get("eroare"):
+				_jurnal("coordonarea modulului cu NTP: ramane rezultatul NTP de dinainte (%s)" % self.ultima.get("rezultat"))
+			self._programeaza(True)
+			self._elibereazaPornirea()
+			return
+		self._finalNtp(cod, inceput, pas, ora=c.get("ora"))
 		if c.get("eroare"):
 			self.ultima["motiv"] = _("Corecția orei sau revenirea modulului nu a putut fi confirmată.")
 
@@ -1360,8 +1474,8 @@ class Sincronizator(object):
 			return
 		if r.get("generatie") is not None:
 			c["identitate"]["generatie"] = r["generatie"]
-		# Chiar un stop nereusit poate sa fi oprit partial modulul. Revenirea
-		# revalideaza alegerea si lipsa procesului prin acelasi API.
+		# Even a failed stop might have partially halted the module. Reverting
+		# revalidates the choice and the lack of process via the same API.
 		c["oprit"] = r.get("motiv") != "stare_schimbata"
 		if not r.get("ok") or self._inchis or self.mod() == "dvb":
 			self._esecModul(c, "oprire nereusita sau anulare")
@@ -1399,17 +1513,20 @@ class Sincronizator(object):
 
 
 	def inainteDePornireaModulului(self, gata):
-		"""Hook pentru pornirea automata: asteptare asincrona, inclusiv fara retea."""
+		"""Hook for auto-start: asynchronous wait, including offline."""
 		if self._inchis:
 			return False
-		if self.mod() == "dvb" or self.ntpProaspat():
+		# Join a running correction even when a synchronisation succeeded recently (the follow-up of point 8 too, which inCurs
+		# does not count while it only waits for its first check). After a failed attempt the clock has its own retry planned.
+		lucreaza = self.proces is not None or self._coordonare is not None
+		if self.mod() == "dvb" or (not lucreaza and (self.ntpProaspat() or self.ultima["rezultat"] == "esuat")):
 			gata()
 			return True
 		prima = not self._asteapta_pornirea
 		self._asteapta_pornirea.append(gata)
-		if prima:
+		if prima and self._coordonare is None:
 			self.timerPornire.start((TIMP_MAXIM_NTP_S + 5) * 1000, True)
-		if not self.inCurs():
+		if not lucreaza:
 			pornit, mesaj = self.sincronizeaza()
 			if not pornit:
 				self._elibereazaPornirea()
@@ -1426,8 +1543,8 @@ class Sincronizator(object):
 					_jurnal("pornirea dupa ceas: %s" % type(e).__name__)
 
 	def pregatesteOprirea(self, gata=None):
-		"""Se cheama INAINTE de quitMainloop; compensarea mai are nevoie de bucla GUI.
-		gata() vine dupa verificarea revenirii (sau dupa anularea prin alegerea omului).
+		"""Called BEFORE quitMainloop; compensation still needs the GUI loop. done()
+		comes after checking the revert (or after cancellation by user choice).
 		"""
 		self._inchis = True
 		self.timerNtp.stop()
@@ -1462,11 +1579,11 @@ class Sincronizator(object):
 				_jurnal("inchiderea dupa ceas: %s" % type(e).__name__)
 
 
-	# ---- a treia sursa: ora prin HTTPS de la serverul nostru (punctul 6 din cap) ----
+	# ---- third source: time via HTTPS from our server (point 6 in header) ----
 
 	def _dupaEsecNtp(self):
-		"""Dupa o incercare NTP nereusita: o cerere HEAD pe un fir, numai cat ora nu e sigura, sursa e "auto" sau "ntp"
-		si nu merge deja una. -> True daca a pornit-o."""
+		"""After a failed NTP attempt: a HEAD request on a thread, only while time is not secure, source is "auto" or "ntp" and
+		none is already running. -> True if it started it."""
 		if self._inchis or self._corectie_neconfirmata or self._coordonare is not None or self.mod() not in ("auto", "ntp") or self.https_in_curs or self.oraSigura():
 			return False
 		self.https_in_curs = True
@@ -1496,7 +1613,7 @@ class Sincronizator(object):
 			"pas_s": pas, "motiv": motiv, "detaliu": detaliu, "mutat": mutat}
 
 	def _dupaHttps(self, r):
-		"""Pe firul enigma2, cu raspunsul cererii HEAD."""
+		"""On the enigma2 thread, with the HEAD request response."""
 		self.https_in_curs = False
 		if self._inchis or self._corectie_neconfirmata or self._coordonare is not None:
 			return False
@@ -1506,8 +1623,8 @@ class Sincronizator(object):
 			self._rezultatHttps("esuat", _motivHttps(cod), r.get("detaliu") or "")
 			_jurnal("ora prin HTTPS (%s) nereusita: %s (%s)" % (GAZDA_HTTPS, cod, r.get("detaliu") or ""))
 			return False
-		# intre timp NTP a pornit din nou sau ora a devenit sigura (NTP, doua transpondere): raspunsul nu mai trebuie
-		# (sau omul a ales intre timp numai transponderul)
+		# meanwhile NTP started again or time became secure (NTP, two transponders): response no longer needed (or
+		# user chose only transponder in the meantime)
 		if self.mod() not in ("auto", "ntp"):
 			_jurnal("ora prin HTTPS lasata: sursa aleasa e numai transponderul")
 			return False
@@ -1517,6 +1634,7 @@ class Sincronizator(object):
 		ora_server = r["ora_server"] + (self.mono() - r["mono"])
 		pas = ora_server - self.perete()
 		mutat = abs(pas) > PRAG_HTTPS_S
+		nemutat = False
 		if mutat:
 			try:
 				self.pune_ceas(ora_server)
@@ -1524,24 +1642,25 @@ class Sincronizator(object):
 				self._rezultatHttps("esuat", _motivHttps("ceas"), "%s: %s" % (type(e).__name__, e))
 				_jurnal("ora prin HTTPS: ceasul nu a putut fi mutat cu %.0f s: %r" % (pas, e))
 				return False
+			# Point 8: move can be cancelled without error (Vu+ Solo 4K)
+			self.ora_buna = (ora_server, self.mono())
+			nemutat = abs(ora_server - self.perete()) > PRAG_MUTARE_S
 		h = self.handler()
-		if h is not None and hasattr(h, "hdsConfirmTime"):
-			self.in_confirmare = True     # m_timeUpdated vine chiar din hdsConfirmTime: salvarea e mai jos, o data
-			try:
-				h.hdsConfirmTime()
-			except Exception as e:
-				_jurnal("hdsConfirmTime: %r" % (e,))
-			finally:
-				self.in_confirmare = False
+		self._confirma(h, ora_server if mutat else None, not nemutat)
 		self._salveazaSigur("HTTPS")
 		self.stare_vazuta = stareOra(h)
 		self._reprogrameazaImport()
 		self._oprireBrusca()
-		self._rezultatHttps("reusit", pas=pas, mutat=mutat)
-		if mutat:
+		if nemutat:
+			self._rezultatHttps("esuat", _motivHttps("ceas"), pas=pas)
+			_jurnal(self._textNemutat("ora prin HTTPS (%s)" % GAZDA_HTTPS, ora_server))
+		elif mutat:
+			self._rezultatHttps("reusit", pas=pas, mutat=True)
 			_jurnal("ora prin HTTPS (%s, sursa a treia, NTP nereusit): ceasul mutat cu %.0f s (dus-intors %.2f s)" % (
 				GAZDA_HTTPS, pas, r.get("dus_intors", 0.0)))
+			self._verificaDupa("https")
 		else:
+			self._rezultatHttps("reusit", pas=pas, mutat=False)
 			_jurnal("ora prin HTTPS (%s, sursa a treia, NTP nereusit): ceasul se potriveste (%.1f s, sub pragul de %d s), "
 				"nemutat; ora sigura" % (GAZDA_HTTPS, pas, PRAG_HTTPS_S))
 		self.aplicaSursa()
@@ -1556,6 +1675,66 @@ class Sincronizator(object):
 		except Exception as e:
 			_jurnal("locul dupa HTTPS: %r" % (e,))
 		return True
+
+	# ---- Clock that refuses to stay moved (point 8 from head) ----
+
+	def _confirma(self, h, ora, mutat=True):
+		"""C++ determines time is safe (Internet). With found time (NTP with offset, HTTPS moved) and binary
+		knowing hdsConfirmTimeAt: C++ anchor is found time, RTC receives it when clock has stayed far from it. On older
+		binary: hdsConfirmTime as before, but only when clock actually moved (else wrong time would become safe)."""
+		if h is None:
+			return
+		self.in_confirmare = True     # m_timeUpdated comes from confirmation itself: save performed by caller, once
+		try:
+			if ora is not None and hasattr(h, "hdsConfirmTimeAt"):
+				h.hdsConfirmTimeAt(int(ora))
+			elif mutat and hasattr(h, "hdsConfirmTime"):
+				h.hdsConfirmTime()
+		except Exception as e:
+			_jurnal("hdsConfirmTime: %r" % (e,))
+		finally:
+			self.in_confirmare = False
+
+	def _oraAflata(self):
+		"""(last Internet time mapped to monotonic clock; True when clock far from it: over PRAG_MUTARE_S
+		plus crystal drift, 100 ppm) or (None, False)."""
+		if self.ora_buna is None:
+			return None, False
+		ora, mono = self.ora_buna
+		scurs = self.mono() - mono
+		buna = ora + scurs
+		return buna, abs(buna - self.perete()) > PRAG_MUTARE_S + abs(scurs) / 10000.0
+
+	def oraBuna(self):
+		"""Time to save: clock as before; when clock stayed far from last Internet time (ora_buna),
+		that time: clock that wouldn't move back no longer saved as safe time."""
+		buna, departe = self._oraAflata()
+		return buna if departe else self.perete()
+
+	def _textNemutat(self, sursa, ora):
+		return ("%s: ora din Internet aflata, dar ceasul NU s-a mutat la ea (ramane cu %+.0f s fata de ea; pe unele receptoare, "
+			"de pilda Vu+ Solo 4K, ceasul nu poate fi dat inapoi cat ruleaza); salvata ora buna, nu ceasul, pentru pornirea "
+			"urmatoare" % (sursa, self.perete() - ora))
+
+	def _verificaDupa(self, sursa):
+		"""Second move check after VERIFICARE_MS: cancellation can arrive after first clock read."""
+		self.de_verificat = sursa
+		self.timerVerificare.start(VERIFICARE_MS, True)
+
+	def _verificaMutarea(self):
+		sursa, self.de_verificat = self.de_verificat, None
+		buna, departe = self._oraAflata()
+		if sursa is None or not departe:
+			return
+		# Move cancelled after first read: result tells truth, C++ and files get good time
+		if sursa == "ntp" and self.ultima.get("rezultat") == "reusit":
+			self.ultima = dict(self.ultima, rezultat="esuat", motiv=_motivHttps("ceas"))
+		elif sursa == "https" and self.https.get("rezultat") == "reusit":
+			self.https = dict(self.https, rezultat="esuat", motiv=_motivHttps("ceas"), mutat=False)
+		self._confirma(self.handler(), buna, False)
+		self._salveazaSigur("verificarea mutarii")
+		self.stare_vazuta = self.stareCod()
+		_jurnal(self._textNemutat("verificarea mutarii (%s, dupa %d ms)" % (sursa, VERIFICARE_MS), buna))
 
 	def _rezultat(self, rezultat, server, program, motiv, pas=0.0):
 		self.ultima = {"rezultat": rezultat, "ora": self.perete(), "server": server, "program": program, "pas_s": pas,
@@ -1572,7 +1751,7 @@ class Sincronizator(object):
 			self.esecuri += 1
 		self.timerNtp.start(secunde * 1000, True)
 
-	# ---- fake-hwclock (numai ora sigura) ----
+	# ---- fake-hwclock (secure time only) ----
 
 	def stareCod(self):
 		return NECUNOSCUTA if self._corectie_neconfirmata else stareOra(self.handler())
@@ -1585,22 +1764,22 @@ class Sincronizator(object):
 		return not self._corectie_neconfirmata and oraSigura(self.handler())
 
 	def _salveazaSigur(self, cand):
-		"""Programeaza ora sigura pe lucrator; starea C++ si ceasul se citesc pe interfata."""
-		pornit = salveazaOraInFundal(self.perete(), self.cale_ceas, self.cale_sigura)
+		"""Schedule safe time on worker; C++ state and clock read on interface (good time, point 8)."""
+		pornit = salveazaOraInFundal(self.oraBuna(), self.cale_ceas, self.cale_sigura)
 		if not pornit:
 			_jurnal("%s: salvarea ceasului pe fir se reia la urmatoarea confirmare" % cand)
 		self.nesalvat_scris = None
 		return pornit
 
 	def _nesalvat(self, cand):
-		"""Ora nu e sigura: nu se scrie nimic; un rand in jurnal o data pe stare."""
+		"""Time not secure: nothing is written; one log line per state."""
 		cod = self.stareCod()
 		if self.nesalvat_scris != cod:
 			self.nesalvat_scris = cod
 			_jurnal("%s: fake-hwclock nescris, ora nu e sigura (%s)" % (cand, self.numeStare()))
 
 	def verificaStare(self):
-		"""La trecerea la ora sigura (sau la schimbarea sursei ei), ora se salveaza pe loc."""
+		"""Upon switching to secure time (or changing its source), time is saved immediately."""
 		if self._corectie_neconfirmata:
 			return
 		cod = self.stareCod()
@@ -1613,7 +1792,7 @@ class Sincronizator(object):
 			self._oprireBrusca()
 
 	def _reprogrameazaImport(self):
-		"""Timerul deja incarcat poate fi calculat cu fake-hwclock. Nu importa si nu porneste pluginul."""
+		"""Already loaded timer can be calculated with fake-hwclock. Does not import or start the plugin."""
 		if self._inchis or not self.oraSigura():
 			return
 		try:
@@ -1627,7 +1806,7 @@ class Sincronizator(object):
 			_jurnal('timerul importului EPG: %s' % type(e).__name__)
 
 	def _oprireBrusca(self):
-		"""La ora sigura: randul opririi bruste de dinainte in hds-caderi.log, o data (semnul din RAM se sterge)."""
+		"""At secure time: the line of the previous sudden stop in hds-caderi.log, once (the RAM flag is cleared)."""
 		try:
 			scris = scrieOprireBrusca(self.perete(), semn=self.semn_oprire, caderi=self.caderi, uptime=self.uptime)
 			if scris:
@@ -1636,9 +1815,11 @@ class Sincronizator(object):
 			_jurnal("oprirea brusca de dinainte: %r" % (e,))
 
 	def _laOraNoua(self):
-		"""Din C++ (m_timeUpdated), pe firul enigma2, dupa ce ceasul sau starea lui s-a schimbat."""
+		"""From C++ (m_timeUpdated), on the enigma2 thread, after the clock or its state has changed."""
 		if self.in_confirmare:
 			return
+		if self.proces is not None:
+			self.mutat_de_cpp = True     # Point 8: running NTP process offset no longer relative to clock at startup
 		try:
 			self.verificaStare()
 		except Exception as e:
@@ -1657,11 +1838,11 @@ class Sincronizator(object):
 		c = self._coordonare
 		if (c is not None and c["faza"] in ("ntp", "porneste") and
 				hasattr(self._modul, "curataOprireaProprie")):
-			# Daca apelantul vechi a parasit deja mainloop, nu lasam oprirea
-			# temporara sa blocheze pornirea la urmatoarea interfata.
+			# If the old caller has already left the mainloop, we do not let
+			# the temporary stop block the start at the next interface.
 			self._modul.curataOprireaProprie(c["identitate"])
 
-		for t in (self.timerNtp, self.timerLimita, self.timerSalvare, self.timerSursa):
+		for t in (self.timerNtp, self.timerLimita, self.timerSalvare, self.timerSursa, self.timerVerificare):
 			try:
 				t.stop()
 			except Exception:
@@ -1674,13 +1855,13 @@ class Sincronizator(object):
 		if self.oraSigura():
 			if not hasattr(self, "_salvareLaOprire"):
 				self._salvareLaOprire = [None]
-			if salveazaLaOprire(self.perete(), self.cale_ceas, self.cale_sigura, self._salvareLaOprire):
+			if salveazaLaOprire(self.oraBuna(), self.cale_ceas, self.cale_sigura, self._salvareLaOprire):
 				_jurnal("la oprire: ora sigura salvata (%s)" % self.numeStare())
 		else:
 			self.nesalvat_scris = None
 			self._nesalvat("la oprire")
 
-	# ---- starea, pentru ecran si web ----
+	# ---- status, for screen and web ----
 
 	def stare(self):
 		h = self.handler()
@@ -1697,7 +1878,7 @@ class Sincronizator(object):
 		u = dict(self.ultima)
 		hs = dict(self.https)
 		salvat = citesteCeasSalvat(self.cale_ceas)
-		# randul HTTPS sta langa cel NTP in ultima_text (ecranul "Data si ora", /clock si asistenta il arata fara alt camp)
+		# HTTPS line sits next to the NTP one in ultima_text ("Date and time" screen, /clock and help show it without another field)
 		ultima_text = textUltima(u, self.perete())
 		text_https = textHttps(hs, self.perete())
 		if text_https:
@@ -1722,7 +1903,7 @@ class Sincronizator(object):
 			"salvat": salvat or 0,
 			"sigura_salvata": citesteCeasSalvat(self.cale_sigura) or 0,
 			"esecuri": self.esecuri,
-			# fusul orar dupa internet (Components/HdsFusTara.py), ca asistenta sa vada daca s-a aflat si de ce nu
+			# timezone by internet (Components/HdsFusTara.py), so help can see if it was found and why not
 			"fus_automat": fusAutomat(),
 			"fus_motiv": _motivFus(),
 		}
@@ -1756,7 +1937,7 @@ def textUltima(u, acum):
 
 
 def textHttps(hs, acum):
-	"""Randul celei de-a treia surse (ora prin HTTPS de la serverul nostru) sau "" cand nu s-a cerut inca."""
+	"""Third source line (time via HTTPS from our server) or "" when not yet requested."""
 	if not hs or hs.get("rezultat") not in ("reusit", "esuat"):
 		return ""
 	cand = time.strftime("%H:%M", time.localtime(hs.get("ora") or acum))
@@ -1771,7 +1952,7 @@ def textHttps(hs, acum):
 
 
 def textStare(cod):
-	"""Starea orei pe ecranul „Data si ora” si in /clock."""
+	"""Time state on the "Date and time" screen and in /clock."""
 	if cod == SIGURA_RTC:
 		return _("Ora sigură (ceasul receptorului)")
 	if cod == SIGURA_TRANSPONDERE:
@@ -1789,7 +1970,7 @@ def textStare(cod):
 
 
 def _dinHttps(u, hs):
-	"""Ora sigura vine din HTTPS (ultima confirmare), nu din NTP?"""
+	"""Secure time comes from HTTPS (last confirmation), not from NTP?"""
 	if not hs or hs.get("rezultat") != "reusit":
 		return False
 	return not (u.get("rezultat") == "reusit" and (u.get("ora") or 0) >= (hs.get("ora") or 0))
@@ -1800,14 +1981,14 @@ def textSursa(cod, u, hs=None):
 		return _("Ora sigură (Internet, prin HTTPS de la serverul HD Satelit)")
 	if cod is not None:
 		return textStare(cod)
-	if _dinHttps(u, hs):                 # fara C++ (probe pe PC)
+	if _dinHttps(u, hs):                 # no C++ (PC probes)
 		return _("Ora sigură (Internet, prin HTTPS de la serverul HD Satelit)")
-	if u.get("rezultat") == "reusit":    # fara C++ (probe pe PC): numai ce stie Python
+	if u.get("rezultat") == "reusit":    # no C++ (PC probes): only what Python knows
 		return textStare(SIGURA_INTERNET)
 	return ""
 
 
-# ---------------------------------------------------------------- obiectul unic si ce cheama mytest.py, ecranul si web-ul
+# ---------------------------------------------------------------- unique object and what calls mytest.py, screen and web
 
 _unic = [None]
 
@@ -1819,13 +2000,13 @@ def sincronizator():
 
 
 def porneste():
-	"""Din mytest.py, dupa pornirea sesiunii."""
+	"""From mytest.py, after session start."""
 	initConfig()
 	sincronizator().porneste()
 
 
 def laOprire():
-	"""Din mytest.py, dupa iesirea din bucla principala. Ora se salveaza numai cand e sigura."""
+	"""From mytest.py, after exiting the main loop. Time is saved only when secure."""
 	if _unic[0] is not None:
 		_unic[0].laOprire()
 	elif oraSigura(_handler()):
@@ -1835,7 +2016,7 @@ def laOprire():
 
 
 def pregatesteOprirea(gata):
-	"""Apelantul amana quitMainloop pana la gata, cat GUI poate verifica compensarea."""
+	"""Caller postpones quitMainloop until done, while GUI can check compensation."""
 	if _unic[0] is None:
 		gata()
 	else:
@@ -1843,7 +2024,11 @@ def pregatesteOprirea(gata):
 
 
 def inainteDePornireaModulului(gata):
-	return sincronizator().inainteDePornireaModulului(gata)
+	"""Automatic start of a module: gata() at once without a running clock service, else when the time is known."""
+	if _unic[0] is None:
+		gata()
+		return True
+	return _unic[0].inainteDePornireaModulului(gata)
 
 
 def stare():
@@ -1854,10 +2039,10 @@ def sincronizeazaAcum():
 	return sincronizator().sincronizeaza()
 
 
-# ---------------------------------------------------------------- fusul orar (acelasi ca in ecranul „Data si ora”)
+# ---------------------------------------------------------------- time zone (same as in "Date and time" screen)
 
 def fusuri():
-	"""Numele fusurilor orare, ca in ecranul „Data si ora” (config.timezone.val, din /etc/timezone.xml)."""
+	"""Timezone names, as in "Date and time" screen (config.timezone.val, from /etc/timezone.xml)."""
 	try:
 		from Components.config import config
 		return [c for c in config.timezone.val.choices if c]
@@ -1874,7 +2059,7 @@ def fusCurent():
 
 
 def fusAutomat():
-	"""True cat fusul orar se afla dupa internet (config.timezone.automat, Components/HdsFusTara.py)"""
+	"""True while timezone is found by internet (config.timezone.automat, Components/HdsFusTara.py)"""
 	try:
 		from Components import HdsFusTara
 		return HdsFusTara.automat()
@@ -1883,7 +2068,7 @@ def fusAutomat():
 
 
 def _motivFus():
-	"""ce a facut aflarea fusului la pornirea aceasta (motivul ales sau de ce nu s-a aflat)"""
+	"""what the timezone discovery did at this boot (chosen reason or why it wasn't found)"""
 	try:
 		from Components import HdsFusTara
 		s = HdsFusTara.stare()
@@ -1893,7 +2078,7 @@ def _motivFus():
 
 
 def textFus():
-	"""randul de stare al fusului, pentru ecran si web"""
+	"""timezone status line, for screen and web"""
 	try:
 		from Components import HdsFusTara
 		return HdsFusTara.textStare()
@@ -1902,8 +2087,8 @@ def textFus():
 
 
 def seteaza(mod=None, server=None, fus=None, fus_automat=None, server_tara=None, ora_12=None):
-	"""Schimba si salveaza setarile ceasului (web). Intoarce (reusit, mesaj). O valoare straina nu schimba nimic.
-	Un fus ales de om ramane (config.timezone.automat Nu); fus_automat True il intoarce la cel aflat dupa internet."""
+	"""Changes and saves clock settings (web). Returns (success, message). A foreign value changes nothing. A user-chosen
+	timezone remains (config.timezone.automat False); fus_automat True returns it to the one found by internet."""
 	from Components.config import config, configfile
 	c = _config()
 	if mod is not None and mod not in MODURI:
@@ -1921,7 +2106,7 @@ def seteaza(mod=None, server=None, fus=None, fus_automat=None, server_tara=None,
 	if fus_automat is not None and not isinstance(fus_automat, bool):
 		return False, _("Alegerea pentru fusul orar după internet nu este una din cele permise.")
 	if fus is not None and fus != config.timezone.val.value:
-		config.timezone.val.value = fus      # notificarea din SetupDevices il aplica pe loc
+		config.timezone.val.value = fus      # notification from SetupDevices applies it immediately
 		config.timezone.val.save()
 		if not fus_automat:
 			from Components import HdsFusTara

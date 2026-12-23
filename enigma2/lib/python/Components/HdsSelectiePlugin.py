@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Leaga numele selectorului la clasa functionala furnizata de pachet."""
+"""Links the selector name to the functional class provided by the package."""
 import os
 import sys
 import threading

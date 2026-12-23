@@ -2,23 +2,23 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# CamInfo.py: ecranul „Informații despre decriptare” (meniul Acces condiționat; si tasta albastra din „Module de acces
-# condiționat”, Screens/CamSetup.py).
+# CamInfo.py: "Decryption information" screen (Conditional Access menu; and blue button in "Conditional Access
+# Modules", Screens/CamSetup.py).
 #
-# Arata modulul care ruleaza (numele scriptului <fel>.<x>, al unui modul sau al unui server de carduri), procesul care
-# lucreaza (cel care tine socketul de decriptare, CamSetup.pid_de_aratat), memoria si firele lui din
-# /proc/<pid>/status, spuse simplu (CamSetup.randuri_proces), si ce a scris modulul in /tmp/ecm.info despre canalul de acum; fara niciun modul pornit,
-# ecm.info nu se arata (un fisier ramas de la un modul oprit nu spune nimic despre canalul de acum). Deschis din meniu,
-# fara argumente, afla singur modulul pornit (Components/HdsModuleAcces), la deschidere si la fiecare citire. Citirile
-# sunt fisiere mici, o data la 3 s, pe firul enigma2; pagina derulata cu sagetile ramane la fiecare citire.
-# Tastele sunt toate tratate (WizardActions + ColorActions), ca jurnalul sa nu scrie „unknown action”.
-# 0.7.7 (MGR/PLAN-078 punctul 3): sub ce decripteaza acum, cititoarele si clientii modulului (starea, canalul, timpul de
-# raspuns) si ultimele randuri din jurnalul lui, din interfata web a modulului, pe receptor, fara parola pe reteaua de
-# acasa (Components/HdsJurnalModul.py); ecranul se deschide si din OK > Despre decriptare pe modulul care ruleaza, deci tot
-# ce arata pagina modulului se vede pe televizor dintr-o privire, fara navigator. Portul interfetei se afla o data, pe un
-# fir (HdsJurnalModul.interfata_pentru); interfata se citeste tot pe un fir, o cerere odata, la fiecare citire; dupa ce
-# interfata a cerut parola si cea din setarile modulului nu merge, nu se mai incearca pana la redeschiderea ecranului.
-# Aceleasi randuri sunt in pagina web Acces condiționat (HdsWebControl/acces_conditionat_web.py).
+# Shows the running module (script name <type>.<x>, of a module or card server), the working process (the one holding the
+# decryption socket, CamSetup.pid_de_aratat), its memory and threads from /proc/<pid>/status, stated
+# simply (CamSetup.randuri_proces), and what the module wrote in /tmp/ecm.info about the current channel; without any module running, ecm.info is not
+# shown (a file left over from a stopped module says nothing about the current channel). Opened from the menu, without
+# arguments, it finds the running module itself (Components/HdsModuleAcces), on opening and every read. Reads are small
+# files, once every 3 s, on thread enigma2; page scrolled with arrows remains at each read. Keys are all
+# handled (WizardActions + ColorActions), so the log does not write "unknown action". 0.7.7 (MGR/PLAN-078
+# point 3): under what it currently decrypts, readers and module clients (status, channel, response time) and the last
+# lines of its log, from the module's web interface, on the receiver, without password on the home network
+# (Components/HdsJurnalModul.py); the screen also opens from OK > About decryption on the running module, so everything the module
+# page shows is seen on the TV at a glance, without a browser. The interface port is found once, on a thread
+# (HdsJurnalModul.interfata_pentru); the interface is read also on a thread, one request at a time, at each read; after the
+# interface requested a password and the one in the module settings does not work, it is not tried again until the screen is
+# reopened. The same lines are on the Conditional Access web page (HdsWebControl/acces_conditionat_web.py).
 import io
 import threading
 import time
@@ -31,14 +31,14 @@ from Components.ScrollLabel import ScrollLabel
 from Components.Sources.StaticText import StaticText
 
 FISIER_ECM = "/tmp/ecm.info"
-ECM_MAXIM = 4096           # octeti cititi din FISIER_ECM
-CITIRE = 3000              # ms intre doua citiri
+ECM_MAXIM = 4096           # bytes read from FISIER_ECM
+CITIRE = 3000              # ms between two reads
 
 
 def emulatorulPornit(sistem=None):
-	"""0.7.7: (nume, pid) al modulului pornit (modulele obisnuite, apoi serverele de carduri; in fiecare, intai cel ales;
-	procesul e cel care lucreaza, CamSetup.pid_de_aratat), sau (None, None). Fara widgeturi si fara enigma, deci bun de rulat
-	pe un fir; fiecare cale se citeste o singura data (HdsModuleAcces.SistemCuMemorie)."""
+	"""0.7.7: (name, pid) of the running module (standard modules, then card servers; in each, first the chosen one; the
+	process is the one that works, CamSetup.pid_de_aratat), or (None, None). Without widgets and without enigma, so good
+	to run on a thread; each path is read only once (HdsModuleAcces.SistemCuMemorie)."""
 	from Components import HdsModuleAcces
 	from .CamSetup import pid_de_aratat
 	sistem = HdsModuleAcces.SistemCuMemorie(sistem or HdsModuleAcces.SistemAcces())
@@ -58,27 +58,34 @@ class CamInfo(Screen):
 		<widget name="text" position="40,30" size="880,480" font="Regular;22" />
 		<widget source="key_red" render="Label" position="40,540" size="200,35" zPosition="1" font="Regular;20" halign="center" valign="center" backgroundColor="#9f1313" transparent="0" />
 		<widget source="key_green" render="Label" position="260,540" size="200,35" zPosition="1" font="Regular;20" halign="center" valign="center" backgroundColor="#1f771f" transparent="0" />
-		<widget source="key_yellow" render="Label" position="480,540" size="440,35" zPosition="1" font="Regular;20" halign="center" valign="center" backgroundColor="#a08000" transparent="0" />
+		<widget source="key_yellow" render="Label" position="480,540" size="200,35" zPosition="1" font="Regular;20" halign="center" valign="center" backgroundColor="#a08000" transparent="0" />
+		<widget source="key_blue" render="Label" position="700,540" size="220,35" zPosition="1" font="Regular;20" halign="center" valign="center" backgroundColor="#174988" transparent="0" />
 	</screen>
 	"""
 
 	def __init__(self, session, daemon_name=None, pid=None):
 		Screen.__init__(self, session)
-		# fara nume (deschis din meniu): modulul pornit se afla la deschidere si la fiecare citire
+		# without name (opened from menu): running module is found at opening and at each read
 		self.automat = daemon_name is None
 		self.daemon_name = daemon_name
 		self.daemon_pid = pid
-		self.cititor = None        # 0.7.7: citirea modulului pornit pe un fir (HdsModuleAcces.CitirePeFir)
+		self.cititor = None        # 0.7.7: reading the running module on a thread (HdsModuleAcces.CitirePeFir)
 		self.citit = not self.automat
 		self.aratat = False
 		if self.automat:
 			self.aflaEmulatorul()
-		self.setTitle(_("Informații despre decriptare"))
+		try:
+			from Components import HdsJurnalModul
+			self.servere = HdsJurnalModul.servere_direct()
+		except (ImportError, AttributeError):
+			self.servere = False
 
 		self["text"] = ScrollLabel("")
 		self["key_red"] = StaticText(_("Închide"))
 		self["key_green"] = StaticText(_("Actualizează"))
 		self["key_yellow"] = StaticText(_("Repornește"))
+		self["key_blue"] = StaticText("")
+		self.titluFila()
 
 		self["actions"] = ActionMap(["WizardActions", "ColorActions"],
 		{
@@ -87,17 +94,17 @@ class CamInfo(Screen):
 			"red": self.close,
 			"green": self.refresh,
 			"yellow": self.repornesteModulul,
-			"blue": self.nimic,
+			"blue": self.schimbaFila,
 			"up": self.paginaSus,
 			"down": self.paginaJos,
 			"left": self.paginaSus,
 			"right": self.paginaJos,
 		}, -1)
 
-		self.pagina = 0            # cate pagini s-au derulat, puse la loc dupa fiecare citire (setText muta textul sus)
-		# 0.7.7: interfata web a modulului aratat (HdsJurnalModul): cheia (nume, pid), interfata gasita, ultimul rezultat
+		self.pagina = 0            # how many pages have been scrolled, reset after each read (setText moves text up)
+		# 0.7.7: web interface of the shown module (HdsJurnalModul): key (name, pid), interface found, last result
 		self.web = {"cheie": None, "cautata": False, "interfata": None, "rezultat": None, "oprit": False}
-		self.lucruWeb = None       # citirea de pe fir, in lucru
+		self.lucruWeb = None       # reading from thread, in progress
 		self.ceasWeb = eTimer()
 		self.ceasWeb.callback.append(self.verificaWeb)
 
@@ -106,8 +113,27 @@ class CamInfo(Screen):
 		self.onShown.append(self.startTimer)
 		self.onClose.append(self.stopTimer)
 
-	def nimic(self):
-		pass
+	def titluFila(self):
+		if self.servere:
+			self.setTitle(_("Servere"))
+			self["key_blue"].setText(_("Detalii"))
+		else:
+			self.setTitle(_("Informații despre decriptare"))
+			self["key_blue"].setText(_("Servere"))
+
+	def schimbaFila(self):
+		self.servere = not self.servere
+		self.pagina = 0
+		self.titluFila()
+		self.scrie()
+
+	def randuriServere(self):
+		if self.daemon_name is None:
+			return self.randuriProces()
+		if self.web["cheie"] != (self.daemon_name, self.daemon_pid) or not self.web["cautata"]:
+			return [_("citesc lista...")]
+		from Components import HdsJurnalModul
+		return HdsJurnalModul.randuri_servere(self.web["rezultat"], _)
 
 	def repornesteModulul(self):
 		from Components.HdsRepornireModul import deschide
@@ -122,7 +148,7 @@ class CamInfo(Screen):
 		self["text"].pageDown()
 
 	def _limita(self, pagina):
-		"""cel mult ultima pagina a textului (ScrollLabel.pages: None = o singura pagina)"""
+		"""at most the last page of text (ScrollLabel.pages: None = a single page)"""
 		w = self["text"]
 		if not hasattr(w, "pages"):
 			return pagina
@@ -141,14 +167,14 @@ class CamInfo(Screen):
 			self.cititor.opreste()
 
 	def aflaEmulatorul(self):
-		"""numele si procesul modulului pornit (emulatorulPornit). Niciunul pornit: nume si proces None. 0.7.7: pe receptor
-		citirea merge pe un fir (in minutele de dupa pornirea interfetei, cat alt fir Python calculeaza, citirea pe firul
-		enigma2 il tinea 2,6-10 s la fiecare 3 s), iar rezultatul vine in laEmulator; True cand s-a aflat pe loc (sistemul de
-		proba), False cand citirea merge pe fir."""
+		"""name and process of the running module (emulatorulPornit). None running: name and process None. 0.7.7: on the receiver,
+		reading runs on a thread (in the minutes after interface boot, while another Python thread calculates, reading on
+		thread enigma2 held it 2,6-10 s every 3 s), and the result comes in laEmulator; True when found on the spot (test
+		system), False when reading runs on thread."""
 		try:
 			from Components import HdsModuleAcces
 			sistem = HdsModuleAcces.SistemAcces()
-			HdsModuleAcces.pregateste_la_schimbare(sistem)   # pe firul enigma2 (emulatorulPornit nu pregateste)
+			HdsModuleAcces.pregateste_la_schimbare(sistem)   # on thread enigma2 (emulatorulPornit does not prepare)
 			if HdsModuleAcces.citire_pe_fir(sistem):
 				if self.cititor is None:
 					self.cititor = HdsModuleAcces.CitirePeFir()
@@ -164,7 +190,7 @@ class CamInfo(Screen):
 		return True
 
 	def laEmulator(self, rezultat, eroare):
-		"""0.7.7: rezultatul citirii de pe fir (aflaEmulatorul), pe firul enigma2"""
+		"""0.7.7: result of reading from thread (aflaEmulatorul), on thread enigma2"""
 		if eroare is not None:
 			print("[CamInfo] modulul pornit nu s-a putut afla: %r" % (eroare,))
 		self.daemon_name, self.daemon_pid = rezultat if rezultat is not None else (None, None)
@@ -176,7 +202,7 @@ class CamInfo(Screen):
 	def randuriProces(self):
 		lines = []
 		if self.daemon_name is None:
-			# 0.7.7: pana vine prima citire de pe fir (aflaEmulatorul) nu se stie inca
+			# 0.7.7: until the first read from thread (aflaEmulatorul) comes, it is not yet known
 			lines.append(_("Niciun modul nu rulează.") if self.citit else _("citesc lista..."))
 			return lines
 		lines.append(_("Modulul: %s") % self.daemon_name)
@@ -211,29 +237,42 @@ class CamInfo(Screen):
 		return lines
 
 	def citesteWeb(self):
-		"""0.7.7: pe un fir, portul interfetei web a modulului aratat (o data pe modul) si starea lui din interfata
-		(Components/HdsJurnalModul.citeste); o singura citire odata. Rezultatul il ia verificaWeb, pe firul enigma2."""
+		"""0.7.7: on a thread, the web interface port of the shown module (once per module) and its status from the interface
+		(Components/HdsJurnalModul.read); only one read at a time. The result is taken by verificaWeb, on thread enigma2."""
 		w = self.web
 		if self.lucruWeb is not None or self.daemon_name is None:
 			return
 		cheie = (self.daemon_name, self.daemon_pid)
 		if cheie != w["cheie"]:
 			w.update(cheie=cheie, cautata=False, interfata=None, rezultat=None, oprit=False, dvbapi=[])
-		if w["oprit"] or (w["cautata"] and not w["interfata"]):
+		numai_local = w["oprit"]
+		if numai_local and "cititoare_locale" not in (w["rezultat"] or {}):
+			return
+		if w["cautata"] and not w["interfata"]:
 			return
 		lucru = {"cheie": cheie, "cautata": w["cautata"], "interfata": w["interfata"], "rezultat": None, "gata": False}
 
 		def citeste():
 			try:
 				from Components import HdsModuleAcces
-				lucru["dvbapi"] = [x["mesaj"] for x in HdsModuleAcces.fara_dvbapi()
+				lucru["dvbapi"] = w.get("dvbapi", []) if numai_local else [x["mesaj"] for x in HdsModuleAcces.fara_dvbapi()
 					if x["sufix"] == cheie[0]]
 				from Components import HdsJurnalModul
 				if not lucru["cautata"]:
-					lucru["interfata"] = HdsJurnalModul.interfata_pentru(cheie[0], cheie[1])
+					i = HdsJurnalModul.interfata_pentru(cheie[0], cheie[1])
+					if cheie[0].lower().startswith("oscam_"):
+						i = HdsJurnalModul.sursa_adaptor(i, cheie[0], cheie[1], HdsModuleAcces)
+					lucru["interfata"] = i
 				i = lucru["interfata"]
-				if i:
+				if i and i.get("adaptor"):
+					lucru["rezultat"] = HdsJurnalModul.citeste_adaptor(i, cheie[0])
+				elif numai_local:
+					lucru["rezultat"] = {"ok": False, "eroare": HdsJurnalModul.PAROLA}
+				elif i:
 					lucru["rezultat"] = HdsJurnalModul.citeste(i["port"], i.get("protocol") or "http", cheie[0])
+				rez = lucru["rezultat"]
+				if rez and rez.get("eroare") == "parola" and hasattr(HdsJurnalModul, "completeaza_401"):
+					HdsJurnalModul.completeaza_401(rez, *cheie)
 			except Exception as e:
 				print("[CamInfo] interfata web a modulului: %s" % e.__class__.__name__)
 			lucru["gata"] = True
@@ -262,11 +301,11 @@ class CamInfo(Screen):
 		w["dvbapi"] = lucru.get("dvbapi", [])
 		w.update(cautata=True, interfata=lucru["interfata"], rezultat=rez)
 		if rez and rez.get("eroare") == "parola":
-			w["oprit"] = True    # failban: fara alte incercari pana la redeschidere
+			w["oprit"] = True    # No more HTTP attempts until the screen is reopened.
 		self.scrie()
 
 	def randuriWeb(self):
-		"""0.7.7: cititoarele, clientii si jurnalul modulului (HdsJurnalModul.randuri_text), [] pana la prima citire"""
+		"""0.7.7: readers, clients, and module log (HdsJurnalModul.randuri_text), [] until the first read"""
 		rez = self.web["rezultat"]
 		if not rez or self.web["cheie"] != (self.daemon_name, self.daemon_pid):
 			return []
@@ -278,19 +317,25 @@ class CamInfo(Screen):
 
 	def refresh(self):
 		if self.automat and not self.aflaEmulatorul():
-			self.scrie()   # cu ce s-a citit data trecuta; citirea noua vine in laEmulator
+			self.scrie()   # what was read last time; the new read comes in laEmulator
 			return
 		self.citesteWeb()
 		self.scrie()
 
 	def scrie(self):
-		lines = self.randuriProces()
-		if self.daemon_name is not None:
+		lines = self.randuriServere() if self.servere else self.randuriProces()
+		if not self.servere and self.daemon_name is not None:
 			lines += self.web.get("dvbapi", [])
 			lines.append("")
 			lines += self.randuriEcm()
 			web = self.randuriWeb()
 			if web:
+				# Keep the translated network summary above potentially long process
+				# and channel details. Individual reader rows start with two spaces.
+				if self.web["rezultat"].get("retea"):
+					first = next((i for i, row in enumerate(web) if row.startswith("  ")), len(web))
+					lines[1:1] = web[:first]
+					web = [_("Cititoarele:")] + web[first:]
 				lines.append("")
 				lines += web
 		lines.append("")

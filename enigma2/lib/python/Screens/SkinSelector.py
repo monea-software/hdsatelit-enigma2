@@ -1,7 +1,7 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Punte curata pentru apelul selectorului de skin din Meniu / Setari
+# Clean bridge for the skin selector call from Menu / Settings
 from Plugins.SystemPlugins.SkinSelector.plugin import SkinSelector as SelectorBaza
 from Components import HdsSkinuri
 from Components.config import config
@@ -12,11 +12,12 @@ class SkinSelector(SelectorBaza):
 		SelectorBaza._actualizeazaRosu(self)
 		nume, incompleta = self._curent()
 		restaurare = incompleta or HdsSkinuri._restaurareNeconfirmata(nume, self.root)
-		self['key_green'].setText(_('Restaurează') if restaurare else _('Aplică acum'))
+		partial = self.planuriStergere.get(nume, {}).get('restaurare')
+		self['key_green'].setText(_('Restaurează') if restaurare or partial else _('Aplică acum'))
 		self['key_blue'].setText('' if restaurare else _('La următoarea pornire'))
 
 	def _listaNoua(self):
-		# Alegerea ramane vizibila chiar cand a disparut intregul dosar.
+		# Selection remains visible even when the entire folder has disappeared.
 		nume = HdsSkinuri.curent(config)
 		if nume and nume != HdsSkinuri.DOSAR_IMAGINE and HdsSkinuri.caleSkin(self.root, nume) is None:
 			if nume not in self.incomplete.values():
@@ -27,7 +28,8 @@ class SkinSelector(SelectorBaza):
 
 	def ok(self, acum=True):
 		nume, incompleta = self._curent()
-		if not incompleta and not HdsSkinuri._restaurareNeconfirmata(nume, self.root):
+		partial = acum and self.planuriStergere.get(nume, {}).get('restaurare')
+		if not incompleta and not partial and not HdsSkinuri._restaurareNeconfirmata(nume, self.root):
 			return SelectorBaza.ok(self, acum)
 		if getattr(self, '_restaurareCitire', None) is not None:
 			return
@@ -36,8 +38,10 @@ class SkinSelector(SelectorBaza):
 		def citeste():
 			try:
 				return HdsSkinuri.planRestaurareTema(nume), None
-			except (OSError, ValueError) as e:
+			except ValueError as e:
 				return None, str(e)
+			except OSError:
+				return None, _('Pachetul local al temei nu a putut fi verificat.')
 		def citit(rezultat, eroare):
 			if getattr(self, '_inchisTeme', True):
 				return

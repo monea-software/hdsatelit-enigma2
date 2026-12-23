@@ -69,7 +69,7 @@ def rute(baza, resource):
 			from .traducere_pagini import traduce
 			return MC.sablon(traduce(PAGINA, TEXTE_PAGINA), P._STIL_COMUN, cfg).encode("utf-8")
 
-	# BTF1512A: controlerele de jocuri (Components/HdsControlere.py), acelasi obiect ca ecranul de pe televizor
+	# BTF1512A: game controllers (Components/HdsControlere.py), same object as the screen on the TV
 	class StareControlere(baza):
 		def render_GET(self, request):
 			from Components import HdsControlere as H
@@ -144,7 +144,8 @@ function citeste(){
     if($("tip").value === "casti"){ceas = setTimeout(citeste, s.ocupat ? 700 : 3000); return;}
     s.dispozitive.forEach(function(r){
       var p = document.createElement("p"), b = document.createElement("button"); b.type = "button";
-      b.textContent = r.nume + " - " + (r.conectata ? "legătură Bluetooth activă" : r.asociata ? "asociată" : "nouă");
+      var stare = r.fara_nume ? (r.asociata ? "asociat" : "nou") : (r.asociata ? "asociată" : "nouă");
+      b.textContent = r.nume + " - " + (r.conectata ? "legătură Bluetooth activă" : stare);
       b.disabled = s.ocupat; b.addEventListener("click", function(){comanda("asociaza", r.id);});
       p.appendChild(b);
       if(r.asociata){
@@ -254,7 +255,8 @@ TEXTE_PAGINA = {
 		N_("Controler de jocuri (PlayStation 4/5, Xbox)"), N_("Controlere de jocuri"), N_("Tastele pentru"),
 		N_("Profilul din fabrică"),
 		N_("PS4: ține apăsate SHARE și PS până clipește repede lumina. PS5: ține apăsate CREATE și PS până clipește lumina din jurul touchpad-ului. Xbox: ține apăsat butonul mic de asociere de sus până clipește repede sigla. Apoi apasă Caută și alege controlerul. Pe cablu USB merge fără asociere.")),
-	"js": (N_("legătură Bluetooth activă"), N_("asociată"), N_("nouă"), N_("Nu"), N_("Dezasociază"), N_("Conectat: "),
+	"js": (N_("legătură Bluetooth activă"), N_("asociată"), N_("nouă"), N_("asociat"), N_("nou"),
+		N_("Nu"), N_("Dezasociază"), N_("Conectat: "),
 		N_("Niciun controler conectat."), N_("cablu USB"), N_("niciun buton"), N_("Apasă butonul dorit"),
 		N_("Apasă pe controler butonul pe care îl vrei (încă ")),
 }

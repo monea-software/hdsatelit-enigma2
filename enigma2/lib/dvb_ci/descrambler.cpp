@@ -136,7 +136,7 @@ int descrambler_set_key(int &desc_fd, eDVBCISlot *slot, int parity, unsigned cha
 	return 0;
 }
 
-int descrambler_set_pid(int desc_fd, eDVBCISlot *slot, int enable, int pid)
+int descrambler_set_pid(int desc_fd, eDVBCISlot *slot, int enable, int pid, bool strict)
 {
 	struct ca_pid p = {};
 	unsigned int flags = 0x80;
@@ -156,7 +156,7 @@ int descrambler_set_pid(int desc_fd, eDVBCISlot *slot, int enable, int pid)
 	if (ioctl(desc_fd, CA_SET_PID, &p) == -1)
 	{
 		int eroare = errno;
-		if (slot->getDescramblingOptions() > 0)
+		if (!strict && slot->getDescramblingOptions() > 0)
 			return 0;
 		eWarning("[CI%d descrambler] set pid failed: %s (errno %d)", slot->getSlotID(), strerror(eroare), eroare);
 		return eroare > 0 ? -eroare : -1;
@@ -344,6 +344,59 @@ bool descrambler_oe22_incearca(eDVBCISlot *slot, int fd_curent, int ca_curent, c
 	return false;
 }
 
+bool descrambler_slot_exista(eDVBCISlot *slot)
+{
+	char cale[64];
+	struct stat st;
+	int id = slot->getSlotID();
+	return id >= 0 && !lstat(hdsCaCale(HDS_CA_NR_SLOT + id, cale, sizeof(cale)), &st) && S_ISCHR(st.st_mode);
+}
+
+/* H9 COMBO: /dev/ciplus0 si /dev/ciplus1, fara ciplus_ca0. Numele nu garanteaza ca
+   dispozitivul accepta comenzile DVB. Incercam doar slotul modulului autentificat,
+   cu PID-urile programului. Indexul negativ indica forma nativa, altfel OE 2.2. */
+int descrambler_slot_incearca(eDVBCISlot *slot, const std::vector<uint16_t> &piduri, int parity, unsigned char *data,
+	int &index, char *incercate, size_t marime)
+{
+	int id = slot->getSlotID();
+	if (piduri.empty() || !descrambler_slot_exista(slot))
+		return -1;
+	char cale[64];
+	hdsCaCale(HDS_CA_NR_SLOT + id, cale, sizeof(cale));
+	size_t l = strlen(incercate);
+	int fd = descrambler_open_ca(slot, HDS_CA_NR_SLOT + id);
+	if (fd < 0)
+	{
+		snprintf(incercate + l, marime - l, "; %s: nu se deschide", cale);
+		return -1;
+	}
+	index = -1;
+	size_t legate = 0;
+	int rc = 0;
+	for (; legate < piduri.size(); ++legate)
+	{
+		rc = descrambler_set_pid(fd, slot, 1, piduri[legate], true);
+		if (rc)
+			break;
+	}
+	if (!rc)
+		rc = descrambler_set_key(fd, slot, parity, data);
+	if (!rc)
+		return fd;
+	const char *pas = legate < piduri.size() ? "pid" : "cheie/iv";
+	while (legate)
+		descrambler_set_pid(fd, slot, 0, piduri[--legate], true);
+	snprintf(incercate + l, marime - l, "; %s %s: %s", cale, pas, strerror(-rc));
+	index = descrambler_oe22_index(fd, slot);
+	rc = descrambler_oe22_pe_dispozitiv(fd, slot, index, piduri, parity, data, &pas);
+	if (!rc)
+		return fd;
+	l = strlen(incercate);
+	snprintf(incercate + l, marime - l, "; %s OE 2.2 %s: %s", cale, pas, strerror(-rc));
+	descrambler_deinit(fd);
+	return -1;
+}
+
 /* CIP0812A: driverul are descifratorul CI+ separat (/dev/ciplus_ca0: Zgemma H7, AX HD51; neutrino il foloseste pe toate
    placile ARM/MIPS) */
 bool descrambler_ciplus_exista()
@@ -416,6 +469,8 @@ int descrambler_init(eDVBCISlot *slot, uint8_t ca_demux_id, int *ca_ales, int *f
 			*fel_ales = fel[i];
 		return desc_fd;
 	}
+	if (ca_ales)
+		*ca_ales = -1;
 	return -1;
 }
 

@@ -2,128 +2,128 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsMemorieDriver.py: cea mai mare bucata libera din memoria vmalloc a nucleului si repornirea intreaga a
-# receptorului, nevazuta, in standby, cand bucata e prea mica.
+# HdsMemorieDriver.py: the largest free chunk of kernel vmalloc memory and the full, unseen reboot of
+# the receiver, in standby, when the chunk is too small.
 #
-# De ce: la fiecare oprire a procesului enigma2 driverul video (HiSilicon) pierde o zona de 4 MB din vmalloc, pana la
-# repornirea receptorului. Demonul platformei (showiframe) cere la pornirea lui 33 MB dintr-o bucata (34611200 octeti,
-# lib/dvb/hdspazavideo.h); fara ea poza posturilor de radio si filmele nu mai merg pana la repornirea receptorului.
-# Repornirea interfetei nu ajuta (zonele raman pierdute); repornirea receptorului da.
+# Why: at every stop of the enigma2 process, the video driver (HiSilicon) loses a 4 MB zone from vmalloc, until the
+# receiver reboots. The platform daemon (showiframe) requests 33 MB in one chunk at its startup (34611200 bytes,
+# lib/dvb/hdspazavideo.h); without it, radio station pictures and movies don't work until the receiver reboots. Restarting
+# the interface doesn't help (the zones remain lost); rebooting the receiver does.
 #
-# MASURATOAREA (masoara, bucataLibera): golurile dintre zonele ocupate din /proc/vmallocinfo, numai in intervalul
-# VMALLOC al nucleului. vmallocinfo listeaza si modulele (sub lowmem; pe Viper 4K V20 0xbe800000-0xbfe00000), iar golul
-# de acolo pana la inceputul intervalului (~530 MB) nu e memorie in care se poate mapa ceva. Intervalul: sfarsitul =
-# VMALLOC_END al nucleelor ARM pe 32 de biti (0xff800000, ca in "Virtual kernel memory layout" de la pornire) sau, pe
-# alte arhitecturi ori cand o intrare trece de el, cea mai mare adresa listata; inceputul = sfarsitul - VmallocTotal
-# (/proc/meminfo). VmallocChunk nu ajuta: nucleul 4.4 il scrie 0. Zonele eliberate dar inca necuratate de nucleu nu
-# sunt listate; nucleul le curata inainte sa refuze o mapare, deci se socotesc libere. O singura citire nu se crede cand
-# iese sub prag (Esantioane): cu televizorul pornit bucata scade des pentru o clipa, asa ca sub prag se citeste la
-# fiecare bataie a paznicului si se crede numai dupa un minut de citiri sub prag la rand; peste prag o citire pe minut.
+# MEASUREMENT (masoara, bucataLibera): the gaps between occupied zones in /proc/vmallocinfo, only in the kernel VMALLOC
+# interval. vmallocinfo also lists modules (under lowmem; on Viper 4K V20 0xbe800000-0xbfe00000), and the gap from there to
+# the beginning of the interval (~530 MB) is not memory where anything can be mapped. Interval: end = VMALLOC_END of ARM
+# kernels on 32 bits (0xff800000, as in "Virtual kernel memory layout" at boot) or, on other architectures or when an entry
+# exceeds it, the largest address listed; beginning = end - VmallocTotal (/proc/meminfo). VmallocChunk doesn't help: the
+# 4.4 kernel writes it 0. Zones freed but not yet cleaned by the kernel are not listed; the kernel cleans them before
+# refusing a mapping, so they count as free. A single reading is not trusted when it comes out below the threshold (Samples):
+# with the TV on, the chunk drops often for a moment, so below the threshold it is read at every heartbeat of the watchdog
+# and trusted only after one minute of consecutive readings below the threshold; above the threshold, one reading per minute.
 #
-# PRAG_KB (40 MB): sub atat bucata nu mai ajunge sigur (showiframe cere 33 MB; restul e marja).
+# PRAG_KB (40 MB): below this, the chunk is definitely not enough (showiframe requests 33 MB; the rest is margin).
 #
-# Omul nu vede niciodata un mesaj despre aceasta memorie: valoarea apare numai in ecranul "Memorie" din informatiile
-# despre sistem, in ecranul si pagina paznicului (stare()) si in jurnalul paznicului.
+# The user never sees a message about this memory: the value appears only in the "Memory" screen in system
+# info, in the watchdog screen and page (stare()), and in the watchdog log.
 #
-# a) Dupa o actualizare (repornirea de dupa instalare din Screens/HdsActualizari.py, POST /api/updates-restart
-#    si actualizarea rapida din HdsWebControl/actualizari_web.py): codRepornireDupaActualizare() da 2 (receptorul
-#    intreg) cand memoria e sub prag si nu merge nicio inregistrare, altfel 3 (numai interfata, ca inainte; cu o
-#    inregistrare in curs TryQuitMainloop intreaba si asteapta ca pana acum). Calea e tot TryQuitMainloop.
-# b) Repornirea in standby (config.hds_paznic.repornire_noapte, Da din fabrica; numele setarii a ramas de cand se facea
-#    numai noaptea): oricand receptorul sta in standby fara intrerupere de cel putin STANDBY_MINIM_S (o iesire scurta
-#    din standby nu porneste nimic), cu memoria sub prag sau cu memoria pozelor si a filmelor lipsa (starea paznicului,
-#    memorie_es=lipsa; crezuta numai daca receptorul a fost treaz in aceasta pornire, adica exista CALE_MINIM: dupa o
-#    pornire direct in standby demonul nu are inca maparea, iar un paznic mai vechi o scrie lipsa), fara inregistrari
-#    in curs sau in urmatoarele INREGISTRARE_CURAND_S, fara intrebare de repornire
-#    pe ecran, fara lucrari in fundal si fara lucrarile imaginii (lucrariImagine), numai dupa UPTIME_MINIM_S de la
-#    pornire si cu ceasul potrivit. Paza impotriva repornirilor in lant (CALE_NOAPTE, pe memoria interna): cel mult o
-#    data pe pornire a receptorului (boot_id-ul de la cerere) si cel putin PAUZA_S intre doua reporniri de aici (un ceas
-#    in urma fata de ora scrisa = prea devreme). Valoarea folosita e cea mai mica dintre masuratoarea de acum si cea
-#    mai mica masurata in afara standby-ului in aceasta pornire a receptorului (CALE_MINIM, scrisa de bataie, pasMasuratoare):
-#    in standby decodorul isi elibereaza maparile (pe Viper 4K V20 62 MB in standby fata de 45,7 MB cu televizorul
-#    pornit, in aceeasi pornire), deci in standby masuratoarea iese mai buna decat cu televizorul pornit. Inainte de
-#    repornire se scrie in CALE_NOAPTE semnul standby; la pornirea urmatoare (porneste), cu semnul proaspat, receptorul
-#    intra in standby ca dupa un temporizator. Televizorul nu se aprinde: la pornire nu pleaca nimic pe CEC spre el, iar
-#    intrarea in standby trimite <Standby> numai cand receptorul era sursa activa (Components/HdsStandbyTv.py).
-# c) Filmul (sau canalul de pe internet) care nu porneste din lipsa memoriei decodorului (servicemp3: felul "decodor",
-#    maparea demonului platformei lipseste; Components/HdsFilmRedare.py): playerul cere refacereFilm(). Cu aceleasi paze
-#    ca b), fara cele ale standby-ului (hotarareFilm: receptorul treaz, pornit de cel putin FILM_UPTIME_MINIM_S, ceasul
-#    potrivit, o data pe pornire si PAUZA_S de la ultima repornire de aici, oricare a fost, fara inregistrari acum sau
-#    in urmatoarele INREGISTRARE_CURAND_S, fara intrebare de repornire, fara lucrari; maparea chiar lipsa, nu necitita),
-#    receptorul se reporneste intreg (TryQuitMainloop 2, dupa FILM_ARATARE_S cu fraza scurta pe ecran) si dupa pornire
-#    porneste filmul (CALE_FILM, citit o data de porneste(); filmul in playerul de filme, canalul pe locul lui), dupa ce
-#    demonul isi are maparea (cel mult FILM_ASTEPTARE_S). Cand maparea e deja la loc, filmul se porneste din nou, fara
-#    repornire. Nicio repornire care nu se poate face nu se spune ca defect: pe ecran ramane "Filmul nu poate porni acum."
-#    Setarea repornirii in standby nu opreste c): omul a cerut chiar acum filmul, iar fara repornire el nu porneste.
-# Fiecare repornire intreaga ceruta de aici scrie un rand in jurnalul paznicului (motivul si valoarea masurata).
+# a) After an update (reboot after installation from Screens/HdsActualizari.py, POST /api/updates-restart and
+#    quick update from HdsWebControl/actualizari_web.py): codRepornireDupaActualizare() gives 2 (whole receiver)
+#    when memory is below threshold and no recording is running, otherwise 3 (interface only, as before; with a
+#    recording in progress TryQuitMainloop asks and waits as before). The path is still TryQuitMainloop.
+# b) Reboot in standby (config.hds_paznic.repornire_noapte, Factory Yes; the setting name remained from when it was done
+#    only at night): whenever the receiver stays in standby without interruption for at least STANDBY_MINIM_S (a short
+#    exit from standby starts nothing), with memory below threshold or with picture and movie memory missing (watchdog
+#    status, memorie_es=missing; trusted only if the receiver was awake in this boot, i.e., CALE_MINIM exists: after
+#    a boot directly into standby the daemon doesn't have the mapping yet, and an older watchdog writes it as missing),
+#    without recordings in progress or in the next INREGISTRARE_CURAND_S, without
+#    a reboot question on screen, without background tasks and without image tasks (lucrariImagine), only after
+#    UPTIME_MINIM_S from boot and with the clock set. Guard against chain reboots (CALE_NOAPTE, on internal memory):
+#    at most once per receiver boot (the boot_id from request) and at least PAUZA_S between two reboots from here (a
+#    clock behind the written time = too early). The value used is the smallest between the current measurement
+#    and the smallest measured outside standby in this receiver boot (CALE_MINIM, written by heartbeat, pasMasuratoare):
+#    in standby the decoder releases its mappings (on Viper 4K V20 62 MB in standby vs 45,7 MB with the TV
+#    on, in the same boot), so in standby the measurement comes out better than with the TV on. Before rebooting,
+#    the standby sign is written in CALE_NOAPTE; at the next boot (starts), with the fresh sign, the receiver enters
+#    standby as if after a timer. The TV does not turn on: at boot nothing goes on CEC towards it, and entering standby
+#    sends <Standby> only when the receiver was the active source (Components/HdsStandbyTv.py). c) The movie
+# (or internet channel) that doesn't start due to lack of decoder memory (servicemp3: type "decoder", platform
+#    daemon mapping missing; Components/HdsFilmRedare.py): the player requests refacereFilm(). With the same guards
+#    as b), without the standby ones (hotarareFilm: receiver awake, on for at least FILM_UPTIME_MINIM_S, clock set,
+#    once per boot and PAUZA_S from the last reboot from here, whatever it was, no recordings now or in the next
+#    INREGISTRARE_CURAND_S, no reboot question, no tasks; mapping actually missing, not unread), the receiver reboots
+#    entirely (TryQuitMainloop 2, after FILM_ARATARE_S with a short phrase on screen) and after boot starts the
+#    movie (CALE_FILM, read once by starts(); movie in movie player, channel in its place), after the daemon has
+#    its mapping (at most FILM_ASTEPTARE_S). When the mapping is back, the movie starts again, without reboot. No
+#    reboot that cannot be done is called a failure: "The movie cannot start now." remains on screen. The standby
+#    reboot setting does not stop c): the user requested the movie right now, and without a reboot it won't
+# start. Every full reboot requested from here writes a row in the watchdog log (reason and measured value).
 #
-# Primul Amiko Viper 4K (V10, Components/HdsPlatforma.py, 0.6.3): demonul platformei nu e showiframe Dinobot si nu
-# mapeaza memoria de 34611200 o (enigma2 nici nu e construit acolo cu paza scrierilor, configure.ac). Pe V10 a), b) si
-# c) nu repornesc niciodata receptorul (dupa o actualizare se reporneste numai interfata, ca inainte de 0.5.9);
-# masuratoarea ramane, numai ca informatie. Daca driverul V10 cade si el fara o memorie a lui, se vede pe aparat
-# (lista testerului) si paza se face atunci dupa demonul lui, nu dupa acesta.
+# First Amiko Viper 4K (V10, Components/HdsPlatforma.py, 0.6.3): the platform daemon is not the Dinobot showiframe
+# and does not map 34611200 memory (enigma2 is not even built there with write protection, configure.ac). On V10 a), b)
+# and c) the receiver never reboots (after an update only the interface restarts, as before 0.5.9); the measurement
+# remains, only as information. If the V10 driver also crashes without its own memory, it is visible on the device
+# (tester list) and protection is then handled by its daemon, not this one.
 #
-# Placile care nu sunt HiSilicon (0.8.0): Dreambox DM900 si DM920, Vu+ 4K si celelalte Broadcom au decodorul cu memoria
-# lui, iar vmalloc e aproape plin din pornire de zonele mapate ale placii (DM900: VmallocChunk 36640 KB, DM920: 39308 KB
-# la odihna, sub PRAG_KB). Acolo a), b) si c) nu repornesc niciodata receptorul (_hisilicon, acelasi semn ca
-# SystemInfo["HiSilicon"]); masuratoarea ramane numai informatie.
+# Boards that are not HiSilicon (0.8.0): Dreambox DM900 and DM920, Vu+ 4K and other Broadcoms have the decoder with its own
+# memory, and vmalloc is almost full from startup due to the board's mapped zones (DM900: VmallocChunk 36640 KB, DM920: 39308
+# KB at rest, under PRAG_KB). There, a), b) and c) never reboot the receiver (_hisilicon, same sign as
+# SystemInfo["HiSilicon"]); the measurement remains only as information.
 #
-# PROBA pe receptor (fara sa se strice memoria): CALE_PROBA (/tmp, deci dispare singur la repornirea receptorului) cu
-# randuri "prag_mb=N" (pragul de proba, 1-1024), "uptime_min_s=N" (cat trebuie sa fi mers receptorul inainte de
-# repornirea in standby sau pentru un film, 0-86400), "standby_min_s=N" (cat trebuie sa stea in standby, 0-3600) si
-# "uscat=1" (proba uscata: unde s-ar reporni receptorul se scrie numai randul "PROBA uscata" in jurnalul paznicului;
-# dupa o actualizare se reporneste atunci numai interfata, iar in standby si pentru film nimic, o data pe pornirea
-# interfetei, respectiv la fiecare film). Nimic altceva.
+# TEST on receiver (without corrupting memory): CALE_PROBA (/tmp, so it disappears by itself upon receiver reboot)
+# with lines "prag_mb=N" (test threshold, 1-1024), "uptime_min_s=N" (how long the receiver must have run before
+# rebooting to standby or for a movie, 0-86400), "standby_min_s=N" (how long it must stay in standby, 0-3600) and
+# "dry=1" (dry test: where the receiver would reboot, only the line "Dry TEST" is written in the watchdog log;
+# after an update only the interface restarts then, and in standby and for a movie nothing, once per interface
+# startup, respectively for each movie). Nothing else.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc direct.
+# The file does not import anything from enigma2 on load: PC tests use it directly.
 
 import json
 import os
 import threading
 import time
 
-PRAG_KB = 40 * 1024             # sub atat bucata nu mai ajunge sigur (showiframe cere 34611200 octeti dintr-o bucata)
-MARIME_ES = 34611200            # memoria partajata a driverului video cu showiframe (lib/dvb/hdspazavideo.h)
+PRAG_KB = 40 * 1024             # below that chunk it definitely won't fit (showiframe requests 34611200 bytes in one chunk)
+MARIME_ES = 34611200            # shared memory of the video driver with showiframe (lib/dvb/hdspazavideo.h)
 VMALLOC_END_ARM32 = 0xff800000  # arch/arm/include/asm/pgtable.h; Viper 4K V20: "vmalloc : 0xe0800000 - 0xff800000"
 VARSTA_MASURATOARE_S = 60
-ESANTION_S = 60                 # peste prag: o citire pe minut (o citire a lui vmallocinfo ia ~20 ms pe Viper 4K V20)
-CONFIRMARE_S = 10               # sub prag: o citire la fiecare bataie a paznicului
-CONFIRMARI = 6                  # cate citiri sub prag la rand (un minut) pana se crede ca memoria e sub prag
+ESANTION_S = 60                 # above threshold: one reading per minute (one vmallocinfo reading takes ~20 ms on Viper 4K V20)
+CONFIRMARE_S = 10               # below threshold: one reading at every watchdog heartbeat
+CONFIRMARI = 6                  # how many consecutive readings below threshold (one minute) until memory is considered below threshold
 
 CALE_VMALLOCINFO = "/proc/vmallocinfo"
 CALE_MEMINFO = "/proc/meminfo"
 CALE_BOOT_ID = "/proc/sys/kernel/random/boot_id"
 CALE_UPTIME = "/proc/uptime"
-CALE_JURNAL = "/home/root/hds-watchdog.log"     # jurnalul paznicului (HdsPaznic.CALE_JURNAL)
-CALE_MINIM = "/tmp/hds-memorie-minim"           # "boot_id liber_kb": cea mai mica masuratoare in afara standby-ului
-CALE_NOAPTE = "/home/root/hds-repornire-noapte"  # ultima repornire in standby si semnul standby (JSON)
+CALE_JURNAL = "/home/root/hds-watchdog.log"     # watchdog log (HdsPaznic.CALE_JURNAL)
+CALE_MINIM = "/tmp/hds-memorie-minim"           # "boot_id liber_kb": the lowest measurement outside of standby
+CALE_NOAPTE = "/home/root/hds-repornire-noapte"  # last standby reboot and standby flag (JSON)
 CALE_PROBA = "/tmp/hds-memorie-proba"
 
-COD_RECEPTOR = 2                # TryQuitMainloop: repornirea receptorului (enigma2.sh: /sbin/reboot)
-COD_INTERFATA = 3               # TryQuitMainloop: repornirea interfetei
+COD_RECEPTOR = 2                # TryQuitMainloop: receiver reboot (enigma2.sh: /sbin/reboot)
+COD_INTERFATA = 3               # TryQuitMainloop: interface restart
 
-STANDBY_MINIM_S = 5 * 60        # cat sta receptorul in standby, fara intrerupere, inainte de repornire
-INREGISTRARE_CURAND_S = 30 * 60  # nicio inregistrare care incepe in atatea secunde
-UPTIME_MINIM_S = 2 * 3600       # nicio repornire in standby mai devreme de atat de la pornirea receptorului
-PAUZA_S = 6 * 3600              # cel putin atat intre doua reporniri in standby (paza impotriva repornirilor in lant)
-STANDBY_PROASPAT_S = 30 * 60    # semnul standby mai vechi de atat (ceasul de perete) nu se mai ia in seama
-CEAS_IN_URMA_S = 6 * 3600       # cu alt boot_id: cat de in urma poate fi ceasul de dupa pornire (fake-hwclock)
-SEMN_RAMAS_S = 5 * 60           # semnul standby din aceeasi pornire, mai vechi de atat: repornirea nu s-a facut
-VERIFICARE_S = 60               # cat de des se uita bataia la repornirea in standby (standby-ul se urmareste la fiecare bataie)
+STANDBY_MINIM_S = 5 * 60        # how long the receiver stays in standby, without interruption, before reboot
+INREGISTRARE_CURAND_S = 30 * 60  # no recording starting in this many seconds
+UPTIME_MINIM_S = 2 * 3600       # no standby reboot earlier than this from receiver boot
+PAUZA_S = 6 * 3600              # at least this much between two standby reboots (safeguard against chain reboots)
+STANDBY_PROASPAT_S = 30 * 60    # standby flag older than this (wall clock) is ignored
+CEAS_IN_URMA_S = 6 * 3600       # with different boot_id: how far behind the clock can be after boot (fake-hwclock)
+SEMN_RAMAS_S = 5 * 60           # standby flag from the same boot, older than this: reboot was not performed
+VERIFICARE_S = 60               # how often the heartbeat checks for standby reboot (standby is monitored at every heartbeat)
 REPORNIRE_STANDBY_IMPLICIT = True
 
-CALE_FILM = "/home/root/hds-film-dupa-repornire"  # filmul de pornit dupa repornirea pentru el (JSON)
-FILM_UPTIME_MINIM_S = 5 * 60    # c): nicio repornire pentru film mai devreme de atat de la pornirea receptorului
-FILM_ARATARE_S = 3              # cat sta fraza scurta pe ecran inainte de repornire
-FILM_ASTEPTARE_S = 90           # dupa pornire: cat se asteapta maparea demonului inainte de a porni filmul oricum
-FILM_PAS_MS = 1000              # cat de des se uita, dupa pornire, dupa mapare si dupa bara principala
-REINCERCARE_S = 60              # acelasi film pornit din nou fara repornire: cel mult o data in atat
+CALE_FILM = "/home/root/hds-film-dupa-repornire"  # movie to start after reboot for it (JSON)
+FILM_UPTIME_MINIM_S = 5 * 60    # c): no movie reboot earlier than this from receiver boot
+FILM_ARATARE_S = 3              # how long the short phrase stays on screen before reboot
+FILM_ASTEPTARE_S = 90           # after boot: how long to wait for daemon mapping before starting movie anyway
+FILM_PAS_MS = 1000              # how often to check, after boot, for mapping and main bar
+REINCERCARE_S = 60              # same movie started again without reboot: at most once in this time
 FAPTA_REPORNESTE = "reporneste"
 FAPTA_REINCEARCA = "reincearca"
 FAPTA_NIMIC = "nimic"
-MOTIV_STANDBY = "standby"       # "motiv" in CALE_NOAPTE: de ce s-a facut ultima repornire de aici (lipsa = standby)
+MOTIV_STANDBY = "standby"       # "reason" in CALE_NOAPTE: why the last reboot from here was performed (missing = standby)
 MOTIV_FILM = "film"
-MOTIV_DRIVER = "driver"     # NVR0612A: driverul placii blocat (Components/HdsPazaDriverPlaca.py)
+MOTIV_DRIVER = "driver"     # NVR0612A: board driver locked (Components/HdsPazaDriverPlaca.py)
 
 
 def _(text):
@@ -138,10 +138,10 @@ def _log(text):
 	print("[HdsMemorieDriver] %s" % text)
 
 
-# ---------------------------------------------------------------- masuratoarea
+# ---------------------------------------------------------------- the measurement
 
 def zone(date):
-	"""Zonele listate in vmallocinfo (bytes sau text): [(inceput, sfarsit)], ordonate. Randurile stricate se sar."""
+	"""Zones listed in vmallocinfo (bytes or text): [(start, end)], ordered. Corrupted lines are skipped."""
 	if isinstance(date, bytes):
 		date = date.decode("ascii", "replace")
 	rez = []
@@ -164,7 +164,7 @@ def zone(date):
 
 
 def vmallocTotalKb(date):
-	"""VmallocTotal din /proc/meminfo (kB), sau None."""
+	"""VmallocTotal from /proc/meminfo (kB), or None."""
 	if isinstance(date, bytes):
 		date = date.decode("ascii", "replace")
 	for rand in date.splitlines():
@@ -182,7 +182,7 @@ def esteArm32(masina):
 
 
 def intervalVmalloc(zone_, total_kb, masina):
-	"""(inceput, sfarsit) al intervalului VMALLOC, sau None fara zone sau fara VmallocTotal."""
+	"""(start, end) of the VMALLOC interval, or None without zones or without VmallocTotal."""
 	if not zone_ or not total_kb or total_kb <= 0:
 		return None
 	sus = max(b for a, b in zone_)
@@ -194,8 +194,8 @@ def intervalVmalloc(zone_, total_kb, masina):
 
 
 def bucataLibera(date_vmalloc, date_meminfo, masina):
-	"""Cea mai mare bucata libera din intervalul VMALLOC. -> {'liber_kb', 'inceput', 'sfarsit', 'total_kb', 'zone',
-	'es'} (es = cate mapari de MARIME_ES sunt listate) sau None cand nu se poate socoti. Nu arunca."""
+	"""The largest free chunk in the VMALLOC interval. -> {'liber_kb', 'start', 'end', 'total_kb', 'areas', 'es'} (es
+	= how many MARIME_ES mappings are listed) or None when it cannot be calculated. Do not discard."""
 	try:
 		z = zone(date_vmalloc)
 		total = vmallocTotalKb(date_meminfo)
@@ -232,7 +232,7 @@ def _citeste(cale, maxim):
 
 
 def masoara(cale_vmalloc=None, cale_meminfo=None, masina=None):
-	"""Masuratoarea de acum, citita din /proc. -> dict (bucataLibera) sau None. Nu arunca."""
+	"""Current measurement, read from /proc. -> dict (bucataLibera) or None. Do not discard."""
 	try:
 		date_v = _citeste(cale_vmalloc or CALE_VMALLOCINFO, 4 * 1024 * 1024)
 		date_m = _citeste(cale_meminfo or CALE_MEMINFO, 16384)
@@ -251,7 +251,7 @@ _cache = {"ora": None, "m": None}
 
 
 def masuratoare(ceas=None, cititor=None):
-	"""Masuratoarea, refacuta cel mult o data la VARSTA_MASURATOARE_S (ceasul monoton)."""
+	"""Measurement, redone at most once every VARSTA_MASURATOARE_S (monotonic clock)."""
 	ceas = ceas or time.monotonic
 	acum = ceas()
 	if _cache["ora"] is None or acum - _cache["ora"] >= VARSTA_MASURATOARE_S or acum < _cache["ora"]:
@@ -261,30 +261,30 @@ def masuratoare(ceas=None, cititor=None):
 
 
 class Esantioane(object):
-	"""Masuratoarea crezuta, din citirile facute la bataia paznicului. O singura citire nu ajunge: cu televizorul pornit
-	bucata cea mai mare scade des pentru o clipa (o mapare trecatoare a driverelor, sau vmallocinfo citit pe bucati cat
-	se schimba; pe Viper 4K V20 o citire din sapte, pana la jumatate). Peste prag o citire se crede pe loc si se reface
-	o data la ESANTION_S; sub prag se citeste la fiecare bataie (CONFIRMARE_S) si se crede numai dupa CONFIRMARI citiri
-	sub prag la rand (un minut), cu valoarea cea mai mare dintre ele. La trecerea in standby sau din standby totul se ia
-	de la capat (decodorul isi elibereaza sau isi reface maparile)."""
+	"""Trusted measurement, from readings taken at the watchdog tick. A single reading is not enough: with the TV on, the
+	largest chunk often drops for a moment (a transient driver mapping, or vmallocinfo read in chunks while it changes; on
+	Viper 4K V20 one reading out of seven, up to half). Above the threshold, a reading is trusted immediately and is redone
+	once every ESANTION_S; below the threshold, it is read at every tick (CONFIRMARE_S) and is trusted only after CONFIRMS
+	consecutive readings below the threshold (one minute), with the largest value among them. Upon entering or exiting standby,
+	everything starts over (the decoder frees or rebuilds its mappings)."""
 
 	def __init__(self, ceas=None, masura=None, prag_=None, pe_fir=False):
 		self.ceas = ceas or time.monotonic
 		self.masura = masura or masoara
 		self.prag = prag_ or prag
 		self.standby = None
-		self.ultima = None      # ceasul monoton al ultimei citiri
-		self.sub = []           # citirile sub prag, la rand, inca necrezute (cel mult CONFIRMARI)
-		self.buna = None        # masuratoarea crezuta in starea de acum (dict de la bucataLibera)
-		# pe_fir (paznicul de pe receptor, esantioane()): citirea se face pe un fir si se ia la bataia urmatoare. Pe Octagon
-		# SF8008 masoara() tine ~31 ms (vmallocinfo singur 24 ms, masurat), adica un cadru
-		# sarit pe firul principal la fiecare citire. Probele construiesc Esantioane fara pe_fir: citirea pe loc, ca inainte.
+		self.ultima = None      # monotonic clock of the last reading
+		self.sub = []           # readings below threshold, consecutive, not yet believed (at most CONFIRMATIONS)
+		self.buna = None        # trusted measurement in the current state (dict from bucataLibera)
+		# pe_fir (watchdog on the receiver, samples()): the reading is done on a thread and taken at the next tick. On Octagon
+		# SF8008 measure() takes ~31 ms (vmallocinfo alone 24 ms, measured), meaning one
+		# frame skipped on the main thread at every reading. Tests build Samples without pe_fir: immediate reading, as before.
 		self.pe_fir = pe_fir
 		self._fir = None
-		self._gata = None       # (standby la pornirea citirii, masuratoarea), pus de fir
+		self._gata = None       # (standby at start of reading, measurement), set by thread
 
 	def pas(self, standby):
-		"""O bataie (10 s). -> masuratoarea crezuta acum, sau None. Nu arunca."""
+		"""A heartbeat (10 s). -> believed measurement now, or None. Do not discard."""
 		try:
 			acum = self.ceas()
 			standby = bool(standby)
@@ -309,9 +309,9 @@ class Esantioane(object):
 		return self.buna
 
 	def _masoara(self, standby):
-		"""(gata, masuratoarea). Fara pe_fir: citirea pe loc. Cu pe_fir: rezultatul citirii pornite la o bataie dinainte,
-		daca e gata si din aceeasi stare (standby sau nu); altfel porneste citirea (daca nu ruleaza deja una) si da
-		(False, None): masuratoarea vine la bataia urmatoare (10 s), cu aceleasi reguli de crezare."""
+		"""(done, measurement). Without pe_fir: immediate reading. With pe_fir: result of the reading started at a previous tick, if
+		it is done and from the same state (standby or not); otherwise it starts the reading (if one is not already running)
+		and returns (False, None): the measurement comes at the next tick (10 s), with the same trust rules."""
 		if not self.pe_fir:
 			return True, self.masura()
 		gata = self._gata
@@ -335,7 +335,7 @@ class Esantioane(object):
 		return False, None
 
 	def valoare(self, standby=None):
-		"""Masuratoarea crezuta, numai daca e din starea ceruta (None = oricare)."""
+		"""Believed measurement, only if from the requested state (None = any)."""
 		if standby is not None and bool(standby) != self.standby:
 			return None
 		return self.buna
@@ -351,7 +351,7 @@ def esantioane():
 
 
 def proba(cale=None):
-	"""Valorile de proba din CALE_PROBA: {'prag_kb', 'uptime_min_s', 'standby_min_s', 'uscat'}; numai ce e bine scris."""
+	"""Test values from CALE_PROBA: {'prag_kb', 'uptime_min_s', 'standby_min_s', 'dry'}; only what is correctly written."""
 	rez = {}
 	try:
 		with open(cale or CALE_PROBA, "r", encoding="utf-8") as f:
@@ -379,7 +379,7 @@ def prag(cale_proba=None):
 
 
 def subPrag(m, prag_kb=None):
-	"""True / False; None cand nu exista masuratoare (atunci nu se face nimic)."""
+	"""True / False; None when there is no measurement (then nothing is done)."""
 	if not m or m.get("liber_kb") is None:
 		return None
 	return m["liber_kb"] < (PRAG_KB if prag_kb is None else prag_kb)
@@ -389,27 +389,27 @@ def mb(kb):
 	return int(kb) // 1024
 
 
-# ---------------------------------------------------------------- textele (numai informatie, niciun mesaj)
+# ---------------------------------------------------------------- texts (only information, no message)
 
 def textValoare(liber_kb, prag_kb):
-	"""Randul de stare (ecranul si pagina paznicului)."""
+	"""Status line (screen and watchdog page)."""
 	return _("Memoria decodorului: cea mai mare bucată liberă are %d MB (prag %d MB).") % (mb(liber_kb), mb(prag_kb))
 
 
 def textEliberare(activ):
-	"""Ce se intampla cu memoria cand nu mai ajunge: dupa setarea repornirii in standby."""
+	"""What happens to memory when it runs out: after standby reboot setting."""
 	if activ:
 		return _("Memoria decodorului se eliberează singură în standby.")
 	return _("Memoria decodorului se eliberează la o repornire a receptorului.")
 
 
 def stare(m=None, prag_kb=None, cale_proba=None, activ=None):
-	"""Pentru ecranele si paginile de informatii: {'liber_kb', 'prag_kb', 'sub_prag', 'text', 'eliberare'}. Sub prag
-	textul primeste si propozitia eliberarii. Nu arunca."""
+	"""For information screens and pages: {'liber_kb', 'prag_kb', 'sub_prag', 'text', 'release'}. Below the threshold, the
+	text also receives the release sentence. Do not discard."""
 	rez = {"liber_kb": -1, "prag_kb": PRAG_KB, "sub_prag": False, "text": "", "eliberare": ""}
 	try:
 		if m is None:
-			# masuratoarea crezuta de la bataie; fara ea (inainte de primul minut), o citire de cel mult un minut
+			# believed measurement from heartbeat; without it (before the first minute), a reading of at most one minute
 			m = esantioane().valoare() or masuratoare()
 		p = prag(cale_proba) if prag_kb is None else prag_kb
 		rez["prag_kb"] = p
@@ -426,10 +426,10 @@ def stare(m=None, prag_kb=None, cale_proba=None, activ=None):
 	return rez
 
 
-# ---------------------------------------------------------------- jurnalul paznicului
+# ---------------------------------------------------------------- watchdog log
 
 def scrieJurnal(text, cale=None, ceas=None):
-	"""Un rand in jurnalul paznicului, in formatul lui ("AAAA-LL-ZZ HH:MM:SS text"). Nu arunca."""
+	"""A line in the watchdog log, in its format ("YYYY-MM-DD HH:MM:SS text"). Do not discard."""
 	t = (ceas or time.time)()
 	rand = "%s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t)), text)
 	try:
@@ -445,8 +445,8 @@ def scrieJurnal(text, cale=None, ceas=None):
 
 
 def randJurnal(motiv, m, prag_kb, acum_kb=None, lipsa_es=False):
-	"""acum_kb: masuratoarea din standby, cand valoarea folosita e cea mai mica din afara standby-ului. lipsa_es: memoria
-	pozelor si a filmelor lipseste (starea paznicului)."""
+	"""acum_kb: measurement in standby, when the value used is the lowest from outside standby. lipsa_es: picture
+	and movie memory is missing (watchdog state)."""
 	rand = "repornesc receptorul (%s): cea mai mare bucata libera din vmalloc %d KB, prag %d KB" % (
 		motiv, int(m["liber_kb"]) if m else -1, int(prag_kb))
 	if m and acum_kb is not None and int(acum_kb) != int(m["liber_kb"]):
@@ -456,10 +456,10 @@ def randJurnal(motiv, m, prag_kb, acum_kb=None, lipsa_es=False):
 	return rand
 
 
-# ---------------------------------------------------------------- a) repornirea dupa o actualizare
+# ---------------------------------------------------------------- a) reboot after an update
 
 def hotarareActualizare(m, prag_kb, inregistrari):
-	"""COD_RECEPTOR cand memoria e sub prag si nu merge nicio inregistrare; altfel COD_INTERFATA (ca inainte)."""
+	"""COD_RECEPTOR when memory is below threshold and no recording works; otherwise COD_INTERFATA (as before)."""
 	if inregistrari:
 		return COD_INTERFATA
 	if subPrag(m, prag_kb):
@@ -468,7 +468,7 @@ def hotarareActualizare(m, prag_kb, inregistrari):
 
 
 def _inregistrariAcum(sesiune):
-	"""Cate inregistrari merg acum (sesiunea enigma2); -1 cand nu se poate citi (atunci nu se reporneste intreg)."""
+	"""How many recordings are running now (enigma2 session); -1 when it cannot be read (then it does not reboot entirely)."""
 	nav = getattr(sesiune, "nav", None)
 	if nav is None:
 		try:
@@ -488,16 +488,16 @@ _ultim = [COD_INTERFATA]
 
 
 def ultimulCod():
-	"""Codul dat de ultima chemare a lui codRepornireDupaActualizare (mesajul actualizarii rapide)."""
+	"""Code given by the last call of codRepornireDupaActualizare (quick update message)."""
 	return _ultim[0]
 
 
 def codRepornireDupaActualizare(sesiune=None, m=None, prag_kb=None, inregistrari=None, jurnal=None):
-	"""Codul pentru TryQuitMainloop dupa o actualizare instalata. Masuratoarea e citita acum (nu din cache). La
-	COD_RECEPTOR scrie randul in jurnalul paznicului. Nu arunca: la orice eroare COD_INTERFATA."""
-	# 0.7.7 (DRV): actualizarea a schimbat driverul placii (Components/HdsActualizari.SEMN_DRIVER_NOU): driverul nou se
-	# incarca numai la pornirea receptorului, deci receptorul intreg, oricare ar fi memoria (o inregistrare in curs o
-	# intreaba TryQuitMainloop, iar actualizarea rapida asteapta sfarsitul ei, ca pana acum)
+	"""Code for TryQuitMainloop after an installed update. The measurement is read now (not from cache). At
+	COD_RECEPTOR it writes the line in the watchdog log. Do not discard: at any COD_INTERFATA error."""
+	# 0.7.7 (DRV): the update changed the board driver (Components/HdsActualizari.SEMN_DRIVER_NOU): the new
+	# driver loads only at receiver startup, so the entire receiver, whatever the memory (an ongoing recording
+	# asks it TryQuitMainloop, and the quick update waits for its end, as before)
 	try:
 		if _driverNou():
 			_ultim[0] = COD_RECEPTOR
@@ -505,10 +505,13 @@ def codRepornireDupaActualizare(sesiune=None, m=None, prag_kb=None, inregistrari
 			return COD_RECEPTOR
 	except Exception as e:
 		_log("driverul placii: %r" % (e,))
+	if _dreamOaspete():
+		_ultim[0] = COD_RECEPTOR
+		return COD_RECEPTOR
 	try:
 		if m is None:
-			# masuratoarea crezuta din afara standby-ului (o clipa de memorie putina nu reporneste receptorul); fara ea,
-			# o citire acum
+			# believed measurement from outside standby (a moment of low memory does not reboot the receiver); without it,
+			# a reading now
 			m = esantioane().valoare(False) or masoara()
 		p = prag() if prag_kb is None else prag_kb
 		if inregistrari is None:
@@ -536,9 +539,17 @@ def codRepornireDupaActualizare(sesiune=None, m=None, prag_kb=None, inregistrari
 		return COD_INTERFATA
 
 
+def _dreamOaspete():
+	try:
+		from Components.HdsPlatforma import dreamOaspete
+	except ImportError:
+		return False
+	return dreamOaspete()
+
+
 def _driverNou():
-	"""True cat un driver al placii instalat la pornirea de acum asteapta repornirea receptorului (0.7.7, DRV); fara
-	modulul actualizarilor (probele de pe PC) False, fara rand in jurnal"""
+	"""True while a board driver installed at current boot awaits receiver reboot (0.7.7, DRV);
+	without update module (PC tests) False, no line in log"""
 	try:
 		from Components.HdsActualizari import repornire_receptor_ceruta
 	except ImportError:
@@ -554,11 +565,13 @@ def textRepornire(cod):
 				return text_driver_nou(numaratoare=True)
 		except Exception:
 			pass
+		if _dreamOaspete():
+			return _("Actualizarea s-a instalat.") + " " + _("Receptorul repornește...")
 		return _("Actualizarea s-a instalat. Receptorul se repornește acum, ca să elibereze memoria decodorului.")
 	return _("Actualizarea s-a instalat. Interfața se repornește acum.")
 
 
-# ---------------------------------------------------------------- cea mai mica masuratoare din afara standby-ului
+# ---------------------------------------------------------------- lowest measurement outside of standby
 
 def bootId(cale=None):
 	try:
@@ -569,7 +582,7 @@ def bootId(cale=None):
 
 
 def citesteMinim(cale=None, boot=None):
-	"""Cea mai mica masuratoare (KB) facuta in afara standby-ului in aceasta pornire a receptorului, sau None."""
+	"""Lowest measurement (KB) taken outside standby in this receiver boot, or None."""
 	try:
 		with open(cale or CALE_MINIM, "r", encoding="utf-8") as f:
 			b, liber = f.read(128).split()
@@ -579,7 +592,7 @@ def citesteMinim(cale=None, boot=None):
 
 
 def noteazaMinim(liber_kb, cale=None, boot=None):
-	"""Tine cea mai mica masuratoare din afara standby-ului (scrie numai cand scade). Nu arunca."""
+	"""Keeps the lowest measurement outside standby (writes only when it drops). Do not discard."""
 	try:
 		liber_kb = int(liber_kb)
 		if liber_kb < 0:
@@ -601,7 +614,7 @@ _minimInLucru = False
 
 
 def noteazaMinimFundal(liber_kb, cale=None, boot=None):
-	"""Scrierea minimului din bataia paznicului; reuneste valorile pana termina discul."""
+	"""Writing the minimum from watchdog heartbeat; gathers values until disk finishes."""
 	global _minimInLucru
 	cheie = (cale, boot)
 	with _minimLacat:
@@ -631,8 +644,8 @@ def noteazaMinimFundal(liber_kb, cale=None, boot=None):
 
 
 def pasMasuratoare(standby, cale_minim=None, boot=None, esant=None, pe_fir=False):
-	"""Din bataia paznicului (10 s): citirile memoriei (Esantioane, si in standby, pentru repornire) si, in afara
-	standby-ului, cea mai mica masuratoare crezuta din aceasta pornire. Nimic pe ecran. Nu arunca."""
+	"""From watchdog heartbeat (10 s): memory readings (Samples, also in standby, for reboot) and, outside
+	standby, the lowest believed measurement from this boot. Nothing on screen. Do not discard."""
 	from Components.HdsResursePC import pePC
 	if pePC():
 		return
@@ -645,10 +658,10 @@ def pasMasuratoare(standby, cale_minim=None, boot=None, esant=None, pe_fir=False
 		_log("cea mai mica masuratoare: %r" % (e,))
 
 
-# ---------------------------------------------------------------- b) repornirea in standby
+# ---------------------------------------------------------------- b) reboot to standby
 
 def initConfig():
-	"""config.hds_paznic.repornire_noapte (in subsectiunea paznicului, cu setarile lui)."""
+	"""config.hds_paznic.repornire_noapte (in the watchdog subsection, with its settings)."""
 	from Components.config import config, ConfigYesNo
 	from Components import HdsPaznic
 	HdsPaznic.initConfig()
@@ -668,10 +681,10 @@ def activaStandby():
 
 def hotarareStandby(activ, standby_s, local, acum, ultima, boot, uptime_s, m, prag_kb, inregistrari, urmatoarea,
 		intrebare, lucrari, lipsa_es=False, standby_minim=None, uptime_minim=None):
-	"""Repornirea in standby, fara efecte. standby_s = de cate secunde sta receptorul in standby fara intrerupere (None =
-	treaz); local = time.localtime(acum); ultima = randul din CALE_NOAPTE ({} fara); boot = boot_id-ul de acum;
-	lipsa_es = memoria pozelor si a filmelor lipseste, vazuta dupa ce receptorul a fost treaz in aceasta pornire.
-	-> (True, "") sau (False, motivul scurt)."""
+	"""Reboot in standby, no effects. standby_s = how many seconds the receiver has been in standby without interruption
+	(None = awake); local = time.localtime(now); last = line from CALE_NOAPTE ({} if none); boot = current
+	boot_id; lipsa_es = picture and movie memory is missing, seen after the receiver was awake in this boot.
+	-> (True, "") or (False, short reason)."""
 	if not activ:
 		return False, "oprita din setari"
 	if standby_s is None:
@@ -688,7 +701,7 @@ def hotarareStandby(activ, standby_s, local, acum, ultima, boot, uptime_s, m, pr
 	except (TypeError, ValueError):
 		ora = 0
 	if ora > 0 and acum - ora < PAUZA_S:
-		# si cu ceasul in urma fata de ora scrisa (dupa pornire, inainte de NTP): prea devreme
+		# and with clock behind written time (after boot, before NTP): too early
 		return False, "alta repornire de curand"
 	if uptime_s is None or uptime_s < (UPTIME_MINIM_S if uptime_minim is None else uptime_minim):
 		return False, "pornit de prea putin timp"
@@ -740,8 +753,8 @@ def uptime(cale=None):
 
 
 def lucrariImagine():
-	"""Lucrarile imaginii care merg acum: nume scurte. Fiecare se intreaba separat; o eroare la una nu le opreste pe
-	celelalte (si nu o socoteste in curs)."""
+	"""Image tasks running now: short names. Each is asked separately; an error in one does not stop the others
+	(and does not count it as ongoing)."""
 	rez = []
 	for nume, functie in _LUCRARI:
 		try:
@@ -753,16 +766,16 @@ def lucrariImagine():
 
 
 def _scanareDetaliata():
-	"""Scanarea detaliata (culegerea canal cu canal), pornita din meniu sau din web."""
+	"""Detailed scan (channel by channel collection), started from menu or web."""
 	from Components import HdsCulegereTotala
 	return bool(HdsCulegereTotala.in_curs())
 
 
-CALE_CULEGERE_NOAPTE = "/tmp/hds-culegere.pid"   # scanarea detaliata de noapte pornita din afara enigma2
+CALE_CULEGERE_NOAPTE = "/tmp/hds-culegere.pid"   # nightly detailed scan started from outside enigma2
 
 
 def _scanareDeNoapte(cale=None):
-	"""Programul de noapte al scanarii detaliate (proces separat): fisierul lui cu pid, cu procesul viu."""
+	"""Nightly detailed scan schedule (separate process): its file with pid, with process alive."""
 	try:
 		with open(cale or CALE_CULEGERE_NOAPTE, "r", encoding="utf-8") as f:
 			pid = int(f.read(32).split()[0])
@@ -772,29 +785,29 @@ def _scanareDeNoapte(cale=None):
 
 
 def _semnOcupat():
-	"""Semnul ocupat al paznicului: scanarea canalelor, citirea pistelor, rotirea antenei."""
+	"""Watchdog busy flag: channel scan, track reading, antenna rotation."""
 	from Components import HdsPaznic
 	motive, pana = HdsPaznic.bataie().semn()
 	return bool(motive)
 
 
 def _copiaSetarilor():
-	"""Copia setarilor (si cea automata, zilnica)."""
+	"""Settings backup (and the automatic, daily one)."""
 	from Components import HdsCopieSetari
 	return bool(HdsCopieSetari.ocupat())
 
 
 def _actualizarile():
-	"""Cautarea sau instalarea unei actualizari si actualizarea rapida (verificarea zilnica e o cautare)."""
+	"""Searching or installing an update and quick update (daily check is a search)."""
 	from Components import HdsActualizari
 	a = HdsActualizari.actualizari
 	return bool(a.ocupat() or getattr(a, "rapid", False))
 
 
-# Ghidul (Components/HdsEpgSalvare.py) se scrie la intrarea in standby si o data la 6 ore, pe firul lui, in cateva
-# secunde (STANDBY_MINIM_S il acopera pe cel de la intrare), iar enigma2 il scrie oricum la iesire: nu opreste
-# repornirea. Lucrarile din job_manager le da stareReceptor. Transmisiile spre browser si releele locale sunt
-# inregistrari enigma2 (nav.getRecordings), deci le acopera conditia inregistrarilor.
+# The guide (Components/HdsEpgSalvare.py) is written upon entering standby and once every 6 hours, on its thread, in a
+# few seconds (STANDBY_MINIM_S covers the one from entry), and enigma2 writes it anyway upon exit: it does not stop
+# the reboot. Tasks from job_manager are given by stareReceptor. Transmissions to the browser and local relays are
+# enigma2 recordings (nav.getRecordings), so they are covered by the recording condition.
 _LUCRARI = [
 	("scanarea detaliata", _scanareDetaliata),
 	("scanarea detaliata de noapte", _scanareDeNoapte),
@@ -805,21 +818,21 @@ _LUCRARI = [
 
 
 def _masuraStandby():
-	"""Masuratoarea crezuta in standby (Esantioane, de la bataie), sau None."""
+	"""Believed measurement in standby (Samples, from heartbeat), or None."""
 	return esantioane().valoare(True)
 
 
 def _cuMemorieEs():
-	"""True numai cand repornirile de aici au rost pe placa: o placa HiSilicon (_hisilicon; False pe Dreambox si celelalte
-	Broadcom) si HdsPlatforma.cuMemorieEs() (False pe V10 si ZGEMMA H8). True cand modulul platformei nu se poate incarca
-	(purtarea de pana acum)."""
+	"""True only when reboots from here make sense on the board: a HiSilicon board (_hisilicon; False on Dreambox and
+	other Broadcoms) and HdsPlatforma.cuMemorieEs() (False on V10 and ZGEMMA H8). True when the platform module cannot
+	load (previous behavior)."""
 	from Components.HdsResursePC import pePC
 	if pePC() or not _hisilicon():
 		return False
 	try:
 		try:
 			from Components import HdsPlatforma
-		except ImportError:      # probele de pe PC incarca fisierul singur, fara pachetul Components
+		except ImportError:      # PC tests load the file alone, without Components package
 			import importlib.util
 			spec = importlib.util.spec_from_file_location("HdsPlatforma", os.path.join(os.path.dirname(
 				os.path.abspath(__file__)), "HdsPlatforma.py"))
@@ -831,18 +844,18 @@ def _cuMemorieEs():
 		return True
 
 
-# semnele placilor HiSilicon, aceleasi ca SystemInfo["HiSilicon"] si Hds/DabT2/sesiuni8001.SEMNE_HISILICON (scrise si aici:
-# fisierul ajunge si singur, ca pachet de proba, pe imagini unde sesiuni8001 nu le are)
+# the signs of the HiSilicon boards, same as SystemInfo["HiSilicon"] and Hds/DabT2/sesiuni8001.SEMNE_HISILICON (also written here:
+# the file arrives alone, as a test package, on images where sesiuni8001 does not have them)
 SEMNE_HISILICON = ("proc/hisi", "proc/msp", "usr/bin/hihalt", "usr/lib/hisilicon")
 
 
 def _hisilicon(radacina=None):
-	"""True pe placile HiSilicon, singurele unde driverul video pierde zone din vmalloc (SEMNE_HISILICON). Pe Broadcom
-	(Dreambox DM900 si DM920, Vu+ 4K) decodorul are memoria lui, iar vmalloc e aproape plin din pornire de zonele mapate
-	ale placii (DM900: VmallocChunk 36640 KB la odihna): acolo masuratoarea ramane informatie, nu reporneste nimic. Fara
-	/proc/stb (emulatorul de pe PC, o stare necitita): True, ca inainte. radacina: un receptor fals (probele de pe PC;
-	implicit HDS_PAZA_RADACINA, ca HdsPlatforma). Placa nu se schimba cat merge receptorul: se citeste o data (firul
-	interfetei nu mai atinge discul)."""
+	"""True on HiSilicon boards, the only ones where the video driver loses vmalloc areas (SEMNE_HISILICON). On Broadcom
+	(Dreambox DM900 and DM920, Vu+ 4K) the decoder has its own memory, and vmalloc is almost full from startup with the board's
+	mapped areas (DM900: VmallocChunk 36640 KB at rest): there the measurement remains information, it does not reboot anything.
+	Without /proc/stb (PC emulator, an unread state): True, as before. root: a fake receiver (tests from PC; default
+	HDS_PAZA_RADACINA, like HdsPlatforma). The board does not change while the receiver is running: it is read once (the interface
+	thread no longer touches the disk)."""
 	rad = radacina or os.environ.get("HDS_PAZA_RADACINA") or "/"
 	if rad not in _placaHisi:
 		_placaHisi[rad] = (any(os.path.exists(os.path.join(rad, c)) for c in SEMNE_HISILICON) or
@@ -854,15 +867,15 @@ _placaHisi = {}
 
 
 def _memoriaEsLipsa():
-	"""Memoria pozelor si a filmelor lipseste acum (starea scrisa de paznic, de la un paznic viu)."""
+	"""Picture and movie memory is missing now (state written by watchdog, from a live watchdog)."""
 	from Components import HdsPaznic
 	s = HdsPaznic.stareEs()
 	return bool(s.get("ruleaza")) and s.get("memorie_es") == HdsPaznic.MEMORIE_ES_LIPSA
 
 
 class RepornireStandby(object):
-	"""Repornirea in standby, intrebata din bataia paznicului (HdsPaznic.Bataie.pas, la 10 s): standby-ul se urmareste
-	la fiecare bataie, restul cel mult o data la VERIFICARE_S."""
+	"""Reboot in standby, requested from the watchdog tick (HdsPaznic.Tick.step, at 10 s): standby is monitored at
+	every tick, the rest at most once every VERIFICARE_S."""
 
 	def __init__(self, ceas=None, ceas_perete=None, activ=None, standby=None, masura=None, receptor=None, lucrari=None,
 			cale_noapte=None, cale_proba=None, uptime_=None, reporneste=None, jurnal=None, minim=None, boot=None,
@@ -882,15 +895,15 @@ class RepornireStandby(object):
 		self.minim = minim or citesteMinim
 		self.boot = boot or bootId
 		self.lipsaEs = lipsa_es or _memoriaEsLipsa
-		# False pe V10, ZGEMMA H8 si pe placile care nu sunt HiSilicon (Dreambox DM900/DM920, Vu+ 4K): nicio repornire de aici
+		# False on V10, ZGEMMA H8 and on boards that are not HiSilicon (Dreambox DM900/DM920, Vu+ 4K): no reboot from here
 		self.cuMemorieEs = memorie_es or _cuMemorieEs
-		self.standbyDe = None   # ceasul monoton de la care receptorul sta in standby fara intrerupere (None = treaz)
+		self.standbyDe = None   # monotonic clock from which the receiver stays in standby without interruption (None = awake)
 		self.ultima = None
 		self.motiv = ""
-		self.ceruta = False     # repornirea (sau proba uscata) ceruta de acest proces: nimic mai mult pana la iesire
+		self.ceruta = False     # reboot (or dry run) requested by this process: nothing more until exit
 
 	def pas(self):
-		"""-> True cand a cerut repornirea. Nu arunca."""
+		"""-> True when reboot requested. Do not discard."""
 		try:
 			acum_m = self.ceas()
 			if self.standby():
@@ -908,8 +921,8 @@ class RepornireStandby(object):
 			return False
 
 	def _semnRamas(self):
-		"""Semnul standby scris in aceasta pornire, dar receptorul tot merge (TryQuitMainloop nu s-a inchis): se scoate,
-		ca o pornire de mai tarziu, facuta de om, sa nu intre in standby."""
+		"""Standby flag written in this boot, but receiver is still running (TryQuitMainloop did not close):
+		remove it, so a later, manual boot does not enter standby."""
 		d = citesteNoaptea(self.caleNoapte)
 		if d.get("standby") and d.get("boot") == self.boot() and self.ceasPerete() - float(d.get("ora", 0)) > SEMN_RAMAS_S:
 			d["standby"] = 0
@@ -923,7 +936,7 @@ class RepornireStandby(object):
 		activ = bool(self.activ())
 		standby_s = None if self.standbyDe is None else acum_m - self.standbyDe
 		standby_minim = pr.get("standby_min_s", STANDBY_MINIM_S)
-		# intrebarile scumpe (vmallocinfo, inregistrarile, lucrarile) numai cu setarea pornita, dupa minutele de standby
+		# expensive queries (vmallocinfo, recordings, tasks) only with setting enabled, after standby minutes
 		if not activ or standby_s is None or standby_s < standby_minim:
 			return False
 		acum = self.ceasPerete()
@@ -935,9 +948,9 @@ class RepornireStandby(object):
 		ziua = self.minim()
 		if m and ziua is not None and ziua < m["liber_kb"]:
 			m = dict(m, liber_kb=ziua)
-		# lipsa memoriei pozelor se crede numai daca receptorul a fost treaz in aceasta pornire (exista o masuratoare
-		# crezuta din afara standby-ului): dupa o pornire direct in standby demonul nu-si face maparea pana la primul
-		# canal, iar paznicul r6 o scria lipsa (fara paza asta: o repornire la fiecare PAUZA_S cat sta in standby)
+		# missing picture memory is trusted only if the receiver was awake in this boot (there is a trusted measurement from
+		# outside standby): after a boot directly into standby the daemon does not perform its mapping until the first channel,
+		# and the r6 watchdog would write it as missing (without this guard: a reboot every PAUZA_S while in standby)
 		lipsa = bool(self.lipsaEs()) and ziua is not None
 		p = pr.get("prag_kb", PRAG_KB)
 		r = self.receptor() or {}
@@ -951,7 +964,7 @@ class RepornireStandby(object):
 			return False
 		self.ceruta = True
 		if pr.get("uscat"):
-			# proba uscata: tot drumul, fara semn pe disc si fara repornire (o data pe pornirea interfetei)
+			# dry run: all the way, without disk flag and without reboot (once per interface boot)
 			self.jurnal("PROBA uscata: " + randJurnal("in standby", m, p, acumKb, lipsa) + "; nu repornesc")
 			_log("proba uscata: as reporni receptorul acum (%s KB, prag %d KB)" % (m["liber_kb"] if m else "?", p))
 			return True
@@ -959,7 +972,7 @@ class RepornireStandby(object):
 				"liber_kb": int(m["liber_kb"]) if m else -1, "prag_kb": int(p), "boot": boot, "lipsa_es": int(lipsa),
 					"motiv": MOTIV_STANDBY},
 				self.caleNoapte):
-			# fara semn pe disc s-ar putea reporni in lant sau s-ar trezi televizorul: nu se reporneste
+			# without disk flag it could reboot in a loop or wake the TV: do not reboot
 			self.ceruta = False
 			return False
 		self.jurnal(randJurnal("in standby", m, p, acumKb, lipsa))
@@ -974,7 +987,7 @@ def _inStandby():
 
 
 def _stareReceptor():
-	"""Inregistrarile, urmatoarea inregistrare, intrebarea de repornire si lucrarile in fundal (HdsAlimentare)."""
+	"""Recordings, next recording, reboot query, and background tasks (HdsAlimentare)."""
 	from Screens import Standby
 	s = getattr(Standby.inStandby, "session", None)
 	if s is None:
@@ -986,14 +999,14 @@ def _stareReceptor():
 
 
 def _repornesteReceptorul():
-	"""Calea sigura a imaginii (TryQuitMainloop 2, ca Repornire din meniu): in standby, fara inregistrari si lucrari,
-	se inchide singura si enigma2.sh reporneste receptorul."""
+	"""Safe image path (TryQuitMainloop 2, like Reboot from menu): in standby, without recordings and tasks, it
+	closes itself and enigma2.sh reboots the receiver."""
 	from Screens import Standby
 	s = getattr(Standby.inStandby, "session", None)
 	if s is None:
 		_log("repornirea in standby: fara sesiune")
 		return
-	# daca ecranul Standby s-ar inchide la iesire, trezirea nu trimite nimic pe CEC (ca la un temporizator)
+	# if the Standby screen were to close on exit, waking up sends nothing via CEC (like a timer)
 	try:
 		from Components import HdsStandbyTv
 		HdsStandbyTv.trezitDeTemporizator()
@@ -1011,10 +1024,10 @@ def repornireStandby():
 	return _repornire[0]
 
 
-# ---------------------------------------------------------------- c) filmul care nu porneste din lipsa memoriei
+# ---------------------------------------------------------------- c) the movie that does not start due to lack of memory
 
 def numarMapari(date_vmalloc):
-	"""Cate mapari de MARIME_ES listeaza vmallocinfo (ca hisiCountEsMaps din lib/dvb/hdspazavideo.h)."""
+	"""How many MARIME_ES mappings vmallocinfo lists (like hisiCountEsMaps from lib/dvb/hdspazavideo.h)."""
 	if isinstance(date_vmalloc, bytes):
 		date_vmalloc = date_vmalloc.decode("ascii", "replace")
 	n = 0
@@ -1026,8 +1039,8 @@ def numarMapari(date_vmalloc):
 
 
 def mapareEs(cale=None):
-	"""1 cand demonul platformei are maparea memoriei filmelor (vmallocinfo o listeaza), 0 cand nu, -1 cand vmallocinfo
-	nu se poate citi (atunci nu se stie, deci nu se reporneste nimic). Citit acum, nu din cache."""
+	"""1 when the platform daemon has the movie memory mapping (vmallocinfo lists it), 0 when not, -1 when vmallocinfo
+	cannot be read (then it is unknown, so nothing is rebooted). Read now, not from cache."""
 	try:
 		date = _citeste(cale or CALE_VMALLOCINFO, 4 * 1024 * 1024)
 	except (IOError, OSError) as e:
@@ -1040,13 +1053,13 @@ def mapareEs(cale=None):
 
 def hotarareFilm(standby, local, acum, ultima, boot, uptime_s, mapare, inregistrari, urmatoarea, intrebare, lucrari,
 		uptime_minim=None):
-	"""Ce se face pentru un film (sau canal de pe internet) refuzat din lipsa memoriei decodorului, fara efecte.
-	mapare = mapareEs() acum; ultima = randul din CALE_NOAPTE ({} fara); boot = boot_id-ul de acum.
-	-> (FAPTA_REPORNESTE | FAPTA_REINCEARCA | FAPTA_NIMIC, motivul scurt)."""
+	"""What is done for a movie (or internet channel) refused due to lack of decoder memory, without effects.
+	mapping = mapareEs() now; last = line from CALE_NOAPTE ({} if none); boot = current boot_id.
+	-> (FAPTA_REPORNESTE | FAPTA_REINCEARCA | FAPTA_NIMIC, short reason)."""
 	if standby:
 		return FAPTA_NIMIC, "receptorul e in standby"
 	if mapare == 1:
-		# maparea s-a facut intre timp (de pilda dupa o pornire direct in standby): filmul porneste din nou, fara repornire
+		# mapping was done in the meantime (e.g., after a boot directly into standby): movie starts again, without reboot
 		return FAPTA_REINCEARCA, "maparea e la loc"
 	if mapare != 0:
 		return FAPTA_NIMIC, "memoria nucleului nu se poate citi"
@@ -1062,7 +1075,7 @@ def hotarareFilm(standby, local, acum, ultima, boot, uptime_s, mapare, inregistr
 	except (TypeError, ValueError):
 		ora = 0
 	if ora > 0 and acum - ora < PAUZA_S:
-		# si cu ceasul in urma fata de ora scrisa: prea devreme (paza impotriva repornirilor in lant)
+		# and with the clock behind the written time: too early (guard against reboot loops)
 		return FAPTA_NIMIC, "alta repornire de curand"
 	if inregistrari is None or inregistrari != 0:
 		return FAPTA_NIMIC, "inregistrare in curs"
@@ -1096,7 +1109,7 @@ def stergeFilm(cale=None):
 
 
 def _stareReceptorSesiune(sesiune):
-	"""Inregistrarile, urmatoarea inregistrare, intrebarea de repornire si lucrarile in fundal, din sesiunea data."""
+	"""Recordings, next recording, reboot query, and background tasks, from the given session."""
 	from Screens import Standby
 	from Components.HdsAlimentare import stareReceptor
 	r = stareReceptor(sesiune, Standby=Standby)
@@ -1105,7 +1118,7 @@ def _stareReceptorSesiune(sesiune):
 
 
 def _programeaza(secunde, functie):
-	"""functie() dupa `secunde`, pe firul enigma2 (eTimer tinut pana se cheama)."""
+	"""function() after `secunde`, on the enigma2 thread (eTimer held until called)."""
 	from enigma import eTimer
 	t = eTimer()
 	tinut = [t]
@@ -1124,13 +1137,13 @@ programeaza = _programeaza
 
 
 def _repornesteDinSesiune(sesiune):
-	"""Calea sigura a imaginii (TryQuitMainloop 2, ca Repornire din meniu); canalul tinut minte se scrie la inchidere."""
+	"""Safe image path (TryQuitMainloop 2, like Reboot from menu); the remembered channel is written on close."""
 	from Screens import Standby
 	sesiune.open(Standby.TryQuitMainloop, COD_RECEPTOR)
 
 
 class RefacereFilm(object):
-	"""Cererea playerului pentru un film refuzat cu felul "decodor". Toate dependentele se pot da (probele de pe PC)."""
+	"""Player request for a movie refused with "decoder" type. All dependencies can be provided (tests from PC)."""
 
 	def __init__(self, ceas_perete=None, uptime_=None, boot=None, mapare=None, masura=None, receptor=None, lucrari=None,
 			standby=None, cale_noapte=None, cale_film=None, cale_proba=None, jurnal=None, programeaza=None,
@@ -1151,13 +1164,13 @@ class RefacereFilm(object):
 		self.jurnal = jurnal or scrieJurnal
 		self.programeaza = programeaza or _programeaza
 		self.reporneste = reporneste or _repornesteDinSesiune
-		self.ceruta = False     # repornirea ceruta de acest proces: nimic mai mult pana la iesire
+		self.ceruta = False     # reboot requested by this process: nothing more until exit
 		self.motiv = ""
-		self.reincercat = None  # (filmul, ceasul monoton) ultimei porniri din nou fara repornire
+		self.reincercat = None  # (movie, monotonic clock) of the last boot again without reboot
 
 	def cere(self, sesiune, ref_text, canal=False, tehnic=""):
-		"""-> FAPTA_REPORNESTE (fraza scurta pe ecran, repornirea dupa FILM_ARATARE_S), FAPTA_REINCEARCA (filmul se
-		porneste din nou acum) sau FAPTA_NIMIC (numai "Filmul nu poate porni acum."). Nu arunca."""
+		"""-> FAPTA_REPORNESTE (short phrase on screen, reboot after FILM_ARATARE_S), FAPTA_REINCEARCA (movie
+		starts again now) or FAPTA_NIMIC (only "Movie cannot start now."). Do not discard."""
 		try:
 			if self.ceruta:
 				return FAPTA_REPORNESTE
@@ -1170,7 +1183,7 @@ class RefacereFilm(object):
 			local = time.localtime(acum)
 			mapare = self.mapare()
 			if "unreadable" in (tehnic or "") and mapare != 1:
-				# servicemp3 nu a putut citi vmallocinfo: nu se stie ca memoria lipseste
+				# servicemp3 could not read vmallocinfo: it is unknown that memory is missing
 				mapare = -1
 			r = self.receptor(sesiune) or {}
 			lucrari = list(r.get("lucrari_nume") or []) + self.lucrari()
@@ -1178,7 +1191,7 @@ class RefacereFilm(object):
 				self.uptime(), mapare, r.get("inregistrari", -1), r.get("urmatoarea", 0), r.get("intrebare_pe_tv", False),
 				lucrari, pr.get("uptime_min_s"))
 			if fapta == FAPTA_REINCEARCA:
-				# o singura data pe film intr-un minut: altfel un refuz care tine ar porni filmul in bucla
+				# only once per movie in a minute: otherwise a persistent refusal would start the movie in a loop
 				m_acum = self.ceas()
 				din_nou = self.reincercat is not None and self.reincercat[0] == ref_text
 				if din_nou and 0 <= m_acum - self.reincercat[1] < REINCERCARE_S:
@@ -1202,7 +1215,7 @@ class RefacereFilm(object):
 			if not scrieNoaptea({"zi": time.strftime("%Y-%m-%d", local), "ora": int(acum), "standby": 0,
 					"liber_kb": int(m["liber_kb"]) if m else -1, "prag_kb": int(p), "boot": boot, "lipsa_es": 1,
 					"motiv": MOTIV_FILM}, self.caleNoapte):
-				# fara semn pe disc s-ar putea reporni in lant: nu se reporneste
+				# without disk flag it could reboot in a loop: do not reboot
 				return FAPTA_NIMIC
 			scrieFilm({"ref": str(ref_text or ""), "canal": int(bool(canal)), "ora": int(acum), "boot": boot},
 				self.caleFilm)
@@ -1220,15 +1233,15 @@ _refacere = [None]
 
 
 def refacereFilm(sesiune, ref_text, canal=False, tehnic=""):
-	"""Din playere (Screens/InfoBarGenerics.InfoBarFilmRefuz, MediaPlayer): un film refuzat cu felul "decodor"."""
+	"""From players (Screens/InfoBarGenerics.InfoBarFilmRefuz, MediaPlayer): a movie refused with "decoder" type."""
 	if _refacere[0] is None:
 		_refacere[0] = RefacereFilm()
 	return _refacere[0].cere(sesiune, ref_text, canal, tehnic)
 
 
 def ultimaEliberare(cale=None):
-	"""(ora, motiv) ultimei reporniri facute de aici (MOTIV_STANDBY, MOTIV_FILM sau MOTIV_DRIVER), sau None. Pentru Informatii >
-	Memorie."""
+	"""(time, reason) of the last reboot performed from here (MOTIV_STANDBY, MOTIV_FILM or MOTIV_DRIVER), or None. For Information >
+	Memory."""
 	d = citesteNoaptea(cale)
 	try:
 		ora = int(d.get("ora") or 0)
@@ -1240,7 +1253,7 @@ def ultimaEliberare(cale=None):
 
 
 def textUltimaEliberare(cale=None):
-	"""Data si ora ultimei reporniri de aici si motivul ei (pentru un film / in standby), sau "" fara niciuna."""
+	"""Date and time of the last reboot from here and its reason (for a movie / in standby), or "" if none."""
 	u = ultimaEliberare(cale)
 	if u is None:
 		return ""
@@ -1251,12 +1264,12 @@ def textUltimaEliberare(cale=None):
 	return "%s, %s" % (cand, _("pentru un film") if motiv == MOTIV_FILM else _("în standby"))
 
 
-# ---------------------------------------------------------------- pornirea
+# ---------------------------------------------------------------- boot
 
 def _semnProaspat(d, ceas_perete=None, boot=None, uptime_s=None):
-	"""Semnul scris inainte de o repornire de aici e de la pornirea de dinainte: scris acum cel mult STANDBY_PROASPAT_S
-	dupa ceasul de perete (care dupa pornire vine din fake-hwclock si poate fi in urma: o ora inapoi se primeste), sau
-	alta pornire a nucleului (boot_id schimbat), abia pornita, cu ceasul inca in urma (inainte de NTP)."""
+	"""The sign written before a reboot from here is from the previous boot: written now at most STANDBY_PROASPAT_S
+	after the wall clock (which after boot comes from fake-hwclock and can be behind: one hour back is received), or
+	another kernel boot (boot_id changed), just started, with the clock still behind (before NTP)."""
 	varsta = (ceas_perete or time.time)() - float(d.get("ora", 0))
 	if -3600 <= varsta <= STANDBY_PROASPAT_S:
 		return True
@@ -1267,9 +1280,9 @@ def _semnProaspat(d, ceas_perete=None, boot=None, uptime_s=None):
 
 
 def standbyLaPornire(cale=None, ceas_perete=None, boot=None, uptime_s=None):
-	"""Semnul standby lasat de repornirea in standby: True cand e proaspat (si il sterge). Proaspat = alta pornire a
-	nucleului (boot_id schimbat) de cel mult STANDBY_PROASPAT_S, sau scris acum cel mult STANDBY_PROASPAT_S dupa ceasul
-	de perete (care dupa pornire vine din fake-hwclock si poate fi in urma: o ora inapoi se primeste). Nu arunca."""
+	"""Standby sign left by the reboot in standby: True when it is fresh (and it deletes it). Fresh = another kernel
+	boot (boot_id changed) of at most STANDBY_PROASPAT_S, or written now at most STANDBY_PROASPAT_S after the wall clock
+	(which after boot comes from fake-hwclock and can be behind: one hour back is received). Do not discard."""
 	try:
 		d = citesteNoaptea(cale)
 		if not d.get("standby"):
@@ -1283,8 +1296,8 @@ def standbyLaPornire(cale=None, ceas_perete=None, boot=None, uptime_s=None):
 
 
 def filmLaPornire(cale=None, ceas_perete=None, boot=None, uptime_s=None):
-	"""Filmul lasat de repornirea pentru el ({'ref', 'canal'}), cand semnul e proaspat si de la alta pornire a
-	nucleului; altfel None. Semnul se sterge oricum (o singura data). Nu arunca."""
+	"""Movie left by the reboot for it ({'ref', 'channel'}), when the flag is fresh and from another kernel
+	boot; otherwise None. The flag is deleted anyway (only once). Do not discard."""
 	try:
 		d = citesteFilm(cale)
 		if not d:
@@ -1292,7 +1305,7 @@ def filmLaPornire(cale=None, ceas_perete=None, boot=None, uptime_s=None):
 		stergeFilm(cale)
 		boot = boot or bootId()
 		if not d.get("ref") or not d.get("boot") or d.get("boot") == boot:
-			# aceeasi pornire: repornirea nu s-a facut (o intrebare cu "Nu"); nimic de pornit mai tarziu
+			# same boot: reboot was not performed (a "No" query); nothing to start later
 			return None
 		if not _semnProaspat(d, ceas_perete, boot, uptime_s):
 			return None
@@ -1303,9 +1316,9 @@ def filmLaPornire(cale=None, ceas_perete=None, boot=None, uptime_s=None):
 
 
 class ReluareFilm(object):
-	"""Dupa repornirea pentru film: asteapta bara principala si maparea demonului (cel mult FILM_ASTEPTARE_S, pe ceasul
-	monoton), apoi porneste filmul in playerul de filme sau canalul pe locul lui (numai daca omul n-a ales intre timp
-	altceva). Cat asteapta, playerul nu spune nimic despre felul "decodor" (reluareInCurs)."""
+	"""After reboot for movie: waits for the main bar and daemon mapping (at most FILM_ASTEPTARE_S, on monotonic clock), then
+	starts the movie in the movie player or the channel in its place (only if the user hasn't chosen something else in the
+	meantime). While waiting, the player says nothing about the "decoder" type (reluareInCurs)."""
 
 	def __init__(self, film, ceas=None, mapare=None, bara=None, deschide=None, porneste=None, curent=None,
 			esuat=None, standby=None):
@@ -1322,7 +1335,7 @@ class ReluareFilm(object):
 		self.gata = False
 
 	def pas(self):
-		"""-> True cand a terminat (a pornit filmul, sau nu mai e nimic de facut). Nu arunca."""
+		"""-> True when finished (movie started, or nothing left to do). Do not discard."""
 		if self.gata:
 			return True
 		try:
@@ -1381,7 +1394,7 @@ def _serviciulCurent(bara):
 
 
 def _serviciulEsuat(bara):
-	"""Canalul de acum a fost refuzat de servicemp3 din lipsa memoriei decodorului."""
+	"""The current channel was refused by servicemp3 due to lack of decoder memory."""
 	from Components import HdsFilmRedare
 	s = bara.session.nav.getCurrentService()
 	return HdsFilmRedare.esteDecodor(HdsFilmRedare.verdictDinInfo(s and s.info()))
@@ -1391,7 +1404,7 @@ _reluare = [None]
 
 
 def reluareInCurs():
-	"""True cat, dupa repornirea pentru film, filmul inca nu a fost pornit din nou."""
+	"""True while, after reboot for movie, the movie has not yet been started again."""
 	r = _reluare[0]
 	return r is not None and not r.gata
 
@@ -1413,7 +1426,7 @@ def _pornesteReluarea(film):
 
 
 def porneste():
-	"""Din HdsPaznic.porneste (mytest.py, dupa pornirea sesiunii): setarea si, dupa o repornire in standby, standby."""
+	"""From HdsPaznic.start (mytest.py, after session start): setting and, after a reboot in standby, standby."""
 	from Components.HdsResursePC import pePC
 	if pePC():
 		return
@@ -1421,13 +1434,13 @@ def porneste():
 		initConfig()
 	except Exception as e:
 		_log("setarea: %r" % (e,))
-	# NVR0612A (AS535): driverul placii blocat dupa pornirea unui canal -> repornirea receptorului, o data (HdsPazaDriverPlaca)
+	# NVR0612A (AS535): board driver blocked after starting a channel -> reboot receiver, once (HdsPazaDriverPlaca)
 	try:
 		from Components import HdsPazaDriverPlaca
 		HdsPazaDriverPlaca.porneste()
 	except Exception as e:
 		_log("paza driverului placii: %r" % (e,))
-	if standbyLaPornire():
+	if standbyLaPornire() or (_dreamOaspete() and standbyLaPornire(CALE_NOAPTE + ".actualizare")):
 		_log("pornit dupa repornirea in standby: intru in standby")
 		try:
 			from Tools import Notifications

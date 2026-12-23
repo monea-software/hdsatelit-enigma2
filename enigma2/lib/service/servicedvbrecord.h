@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #ifndef __servicedvbrecord_h
 #define __servicedvbrecord_h
 
@@ -62,11 +62,11 @@ private:
 	
 	int doPrepare();
 	int doRecord();
-	/* PID-urile tinute minte in lamedb (randurile c:), pentru fluxul local in teava (serverul 8001) */
+	/* PIDs stored in lamedb (c: lines), for the local stream in the pipe (8001 server) */
 	void adaugaPidTinuteMinte(std::set<int> &pids);
 
-		/* "decodeaza mai tarziu" (setDecodareMaiTarziu): semnul, serviciul era pe televizor la pornire si ce s-a scris
-		   ultima data in <fisier>.hdsdecodare (se rescrie numai cand se schimba) */
+		/* "decode later" (setDecodareMaiTarziu): the flag, the service was on TV at boot and what was last written
+		   in <file>.hdsdecodare (it is rewritten only when it changes) */
 	bool m_decodare_mai_tarziu;
 	bool m_decodare_pe_televizor;
 		/* SoftCSA (lib/dvb/csasession.h): a recording or a stream of the stream server (8001) of a CSA-ALT service gets
@@ -74,12 +74,19 @@ private:
 		   socket (an active session without keys would turn the scrambled packets into null packets), never for
 		   "decode later" */
 	ePtr<eDVBCSASession> m_csa_session;
+	void standardCsaReady(const eServiceReferenceDVB &ref);
 	void softCsaRecord(const eDVBServicePMTHandler::program &program);
+		/* a control word of this service came: softCsaRecord again, when the PMT came before the first word */
+	void cwForRecord(eServiceReferenceDVB ref, int parity, const char *cw, uint16_t caid, uint32_t service_id);
 	std::string m_decodare_scris;
 	void scrieDecodare(const eDVBServicePMTHandler::program &program, const std::set<int> &pids);
 
 			/* events */
 	void serviceEvent(int event);
+		/* FAN1612N: depth of serviceEvent (events of m_service_handler) on the stack; stop() frees the tuner at once
+		   only outside them, so the PMT handler never loses its channel in the middle of its own event */
+	int m_in_service_event;
+	void serviceEventInner(int event);
 	sigc::signal<void(iRecordableService*, int)> m_event;
 	
 			/* recorder events */

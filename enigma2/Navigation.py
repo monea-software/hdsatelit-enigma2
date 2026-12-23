@@ -55,8 +55,53 @@ RAR_TAMPON_S = 0.5  # Eduard 23.11.2026: 2 pe secunda (IPF1 pusese 5)
 _EV_TAMPON = getattr(iPlayableService, "evBuffering", None)
 _EV_SERVICIU_NOU = tuple(e for e in (getattr(iPlayableService, "evStart", None), getattr(iPlayableService, "evEnd", None)) if e is not None)
 
+class _MainLoop:
+	"""Queue plugin callbacks on the same reactor that drives the UI."""
+	def run_in_mainloop(self, callback, *args, **kwargs):
+		from twisted.internet import reactor
+		reactor.callFromThread(callback, *args, **kwargs)
+
+
+def _playerTVGarden(ref, modul):
+	"""TV Garden 3c72c3f trimite 4097 si pentru auto. Identificam numai
+	referinta noua a canalului, nu revenirea din cleanup sau un zap din web."""
+	cadru = None
+	try:
+		# Pot exista intermediari intre extensie si playService. Nu pastram cadre.
+		cadru = sys._getframe(2)
+		while cadru is not None and cadru.f_globals is not vars(modul):
+			cadru = cadru.f_back
+		if cadru is None or cadru.f_code.co_name != "_play_url":
+			return
+		if cadru.f_locals.get("sref") is not ref or cadru.f_locals.get("player_type") != "auto":
+			return
+		import os
+		from Components.HdsIptvReconectare import eFluxDinAfara
+		from Components.HdsIptvSurse import serviceAppPornit
+		if eFluxDinAfara(ref.getPath()) and serviceAppPornit() and os.access("/usr/bin/exteplayer3", os.X_OK):
+			ref.type = 5002
+	except (AttributeError, ImportError, OSError, TypeError, ValueError):
+		pass  # o alta versiune a extensiei sau un motor indisponibil: ramane playerul cerut
+	finally:
+		del cadru
+
+
+def _hdsMarcheazaCanal(ref):
+	"""GTV1812A: the channel being started, in its small mark (RAM, no fsync). Never stops a zap."""
+	try:
+		from Components.HdsCanalBlocat import marcheaza
+		marcheaza(ref)
+	except Exception as e:
+		print("[Navigation] canalul in pornire: %s" % type(e).__name__)
+
+
 # TODO: remove pNavgation, eNavigation and rewrite this stuff in python.
 class Navigation:
+	_mainLoop = _MainLoop()
+
+	def getEventLoop(self):
+		return self._mainLoop
+
 	# Punctele de extensie ale zap-ului si ale inregistrarii (atribute de clasa; Hds/DabT2 pune aici DAB+ si DVB-T2).
 	# playServiceExtensions: f(nav, playref, event, infobar) -> (playref, asincron) sau numai playref. Se cheama dupa
 	# oprirea serviciului vechi (tunerul si playerul sunt liberi), inainte de pornirea playerului. asincron=True: extensia
@@ -220,10 +265,25 @@ class Navigation:
 		generatie = getattr(self, "_hdsGeneratiePornita", 0)
 		if i == iPlayableService.evStart:
 			self._hdsGeneratiePornita = getattr(self, "hdsGeneratieZap", 0)
+		# Plugin players may have their own screen and never reach the channel InfoBar.
+		if getattr(self, "_hdsPornire5002", None) is not None or (i == iPlayableService.evStart and
+				getattr(getattr(self, "originalPlayingServiceReference", None), "type", None) == 5002):
+			try:
+				from Components.HdsIptvReconectare import pornire5002
+				pornire5002(self, i)
+			except Exception as e:
+				print("[Navigation] 5002:", type(e).__name__)
 		# hdsCazutLa dupa evenimentul serviciului redat. La un canal pornit pe un tuner ocupat (allocate Channel: res -6)
 		# evTuneFailed vine chiar din pnav.playService, dupa evStart; dupa o acordare buna vin evTunedIn si, cu PMT-ul,
 		# evUpdatedInfo
 		P = iPlayableService
+		if i == getattr(P, "evEOF", None) and getattr(getattr(self, "currentlyPlayingServiceReference", None), "type", None) == 4097:
+			try:
+				from Components.HdsIptvReconectare import reiaHlsHevc
+				if reiaHlsHevc(self):
+					return
+			except Exception as e:
+				print("[Navigation] HLS HEVC:", type(e).__name__)
 		if i == getattr(P, "evTuneFailed", None):
 			self.hdsCazutLa = _monoton()
 		elif i in (getattr(P, "evTunedIn", None), getattr(P, "evUpdatedInfo", None), getattr(P, "evEnd", None)):
@@ -260,6 +320,9 @@ class Navigation:
 		if _imagineDupaPlayer is not None:
 			_imagineDupaPlayer(self, i)
 		if i == iPlayableService.evEnd and generatie == getattr(self, "_hdsGeneratiePornita", 0):
+			releu = getattr(self, "_hdsHlsExtensii", None)
+			if releu is not None and releu.generatie == generatie:
+				self._opresteHlsExtensii()
 			self.currentlyPlayingServiceReference = None
 			self.currentlyPlayingService = None
 
@@ -296,6 +359,21 @@ class Navigation:
 		print("[Navigation] acordarea serviciului care ruleaza a cazut: il pornesc din nou")
 		return True
 
+	def _hdsSemn(self, cale=None):
+		try:
+			bara = getattr(getattr(sys.modules.get("Screens.InfoBar"), "InfoBar", None), "instance", None)
+			legaturi = getattr(bara, "hdsIptvRedare", None)
+			if legaturi:
+				leg = legaturi[0]
+				if cale:
+					from Components.HdsIptvRedare import online
+					if online(cale) and (getattr(bara, "execing", False) or getattr(getattr(bara, "servicelist", None), "execing", False)):
+						leg.pregateste()
+				elif leg.extragere:
+					leg.laEnd()
+		except Exception as e:
+			print("[Navigation] indicator: %s" % type(e).__name__)
+
 	def playService(self, ref, checkParentalControl = True, forceRestart = False, adjust = True):
 		# Centrul media are temporar decodorul; inclusiv comenzile web asteapta revenirea.
 		if getattr(self, "hdsKodiCedeaza", False) is True:
@@ -304,6 +382,7 @@ class Navigation:
 		cerere = getattr(self, "_hdsChannelZapCerere", None)
 		if ref and not forceRestart and cerere is not None and ref == cerere:
 			return 0
+		self._hdsSemn()
 		self._hdsChannelZapCerere = None
 		runner = getattr(self, "_hdsChannelZapRunner", None)
 		if runner is not None:
@@ -312,6 +391,10 @@ class Navigation:
 		self.hdsGeneratieZap = getattr(self, "hdsGeneratieZap", 0) + 1
 		# Keep only origin metadata across delayed starts, never caller frames.
 		from sys import modules
+		if getattr(ref, "type", None) == 4097:
+			garden = modules.get("Plugins.Extensions.TVGarden.player.iptv_player")
+			if garden is not None:
+				_playerTVGarden(ref, garden)
 		radio = modules.get("Components.HdsRadioMeniu")
 		origine = getattr(radio, "origine_redare_radio", None)
 		self._hdsRadioOrigine = None
@@ -366,6 +449,11 @@ class Navigation:
 					return 0
 			else:
 				playref = ref
+			if forceRestart and playref.getPath():
+				releu = sys.modules.get("Components.HdsReleuVideo")
+				if releu:
+					releu.invalideaza(playref.getPath())
+			self._hdsSemn(playref.getPath())
 			rez = self._pluginuriChannelZap(ref, playref)
 			if rez is not None:
 				return rez
@@ -374,11 +462,49 @@ class Navigation:
 			self.stopService()
 		return 1
 
+	def _opresteHlsExtensii(self):
+		releu = getattr(self, "_hdsHlsExtensii", None)
+		if releu is not None:
+			self._hdsHlsExtensii = None
+			releu.stop()
+
+	def _hdsLinieLenta(self, ref):
+		"""Ask the external HLS selector for its lowest rendition on a playback-only copy."""
+		try:
+			from Components.config import config
+			if not config.usage.hds_iptv_linie_lenta.value or ref.getUnsignedData(7):
+				return ref
+			path = ref.getPath()
+			if not path.split("#", 1)[0].split("|", 1)[0].split("?", 1)[0].lower().endswith(".m3u8"):
+				return ref
+			from Components.HdsIptvReconectare import eFluxDinAfara
+			if not eFluxDinAfara(path):
+				return ref
+			# ServiceApp encodes a bandwidth target as 0x100 + kb/s.
+			# Zero kb/s selects the lowest advertised bitrate, even above 720p.
+			player = eServiceReference(ref.toString())
+			player.setChannelNum(ref.getChannelNum())
+			player.setUnsignedData(7, 0x100)
+			return player
+		except (ImportError, AttributeError, KeyError, TypeError, ValueError):
+			return ref
+
+	def _opresteXtream(self):
+		flux = getattr(self, "_hdsXtream", None)
+		if flux is not None:
+			self._hdsXtream = None
+			flux.opreste()
+
 	def _redaChannelZap(self, ref, playref, redirectionat=False, generatie=None):
+		self._opresteHlsExtensii()
+		# Release both sockets before ServiceApp waits for the old player to exit.
+		self._opresteXtream()
 		extensii = bool(self.pnav and (Navigation.playServiceExtensions or Navigation.playServiceUltima))
 		if extensii:
 			playref, asincron = self._extensiiZap(playref)
 			if asincron or (generatie is not None and generatie != self.hdsGeneratieZap):
+				if asincron and (generatie is None or generatie == self.hdsGeneratieZap):
+					self._hdsSemn()
 				try:
 					from enigma import eFCCServiceManager
 					eFCCServiceManager.getInstance().cleanupFCCService()
@@ -386,12 +512,61 @@ class Navigation:
 					pass
 				return 0
 		if self.pnav:
+			# (getattr: the zap tests run this method alone on small stand-in objects)
+			capturi = getattr(self, "_hdsCapturiLaZap", None)
+			if capturi is not None:
+				capturi(playref)
 			t = _monoton()
 			self.hdsCazutLa = None      # o acordare noua; evTuneFailed de acum il pune din nou
 			# evStart poate veni din apelul nativ; veghea trebuie sa cunoasca
 			# pagina originala si cand playerul primeste un manifest local.
 			self._hdsChannelZapRedirectionat = (ref, playref) if redirectionat else None
-			rez = self.pnav.playService(playref)
+			# Only the native player sees the temporary port. Keep the extension's
+			# reference intact for comparisons, restarts and recordings.
+			native = playref
+			generatieHls = getattr(self, "_hdsHlsNativ", None)
+			if generatieHls is not None and generatieHls == self.hdsGeneratieZap:
+				from Components.HdsIptvReconectare import referintaHlsNativa
+				native = referintaHlsNativa(playref)
+				if native is playref:
+					self._hdsHlsNativ = None
+			if native is playref and getattr(playref, "type", None) == 5002:
+				native = self._hdsLinieLenta(playref)
+			if native is playref and getattr(playref, "type", None) in (5002, 4097):
+				# Keep bouquet identity, EPG and automatic retries on the original URL.
+				try:
+					cale = (playref.getPath() or "").lower()
+					if cale.startswith(("http://", "https://")) and ("/live/" in cale or ".ts" in cale):
+						from Components.HdsIptvAdrese import pregatesteXtream
+						native, self._hdsXtream = pregatesteXtream(playref)
+				except Exception as e:
+					print("[Navigation] Xtream:", type(e).__name__)
+			path = playref.getPath() if hasattr(playref, "getPath") else ""
+			if native is playref and isinstance(path, str) and "/alkuds-hls/" in path:
+				try:
+					from Components.HdsHlsExtensii import prepare
+					native = prepare(self, playref)
+				except Exception as e:
+					print("[Navigation] HLS:", type(e).__name__)
+			relay = getattr(self, "_hdsHlsExtensii", None)
+			rez = 1
+			# GTV1812A: the channel asked for (list reference) is marked as starting before the native zap, so a channel that
+			# holds or crashes the interface is not started again by itself at the next start (Components/HdsCanalBlocat.py)
+			_hdsMarcheazaCanal(ref)
+			self._hdsInPornire = playref
+			intarziata = sys.modules.get("Components.HdsImagineIntarziata")
+			if intarziata is not None:
+				intarziata.inainteDeZap()
+			try:
+				rez = self.pnav.playService(native)
+			finally:
+				self._hdsInPornire = None
+				if rez and relay is not None and relay is self._hdsHlsExtensii:
+					self._opresteHlsExtensii()
+				if rez and getattr(self, "_hdsXtream", None) is not None and self._hdsXtream.ref is native:
+					self._opresteXtream()
+				if generatie is None or generatie == self.hdsGeneratieZap:
+					self._hdsSemn()
 			if _masura is not None:
 				_masura.pas("pnav.playService", t, _monoton() - t)
 			if generatie is not None and generatie != self.hdsGeneratieZap:
@@ -400,11 +575,35 @@ class Navigation:
 				self.currentlyPlayingServiceReference = playref
 				self._hdsChannelZapRedirectionat = (ref, playref) if redirectionat else None
 				self._hdsNumarCanal(ref)
+				try:
+					if playref.type == 1 and not playref.getPath():
+						from Components.SystemInfo import MACHINEBUILD
+						if MACHINEBUILD in ("dual", "dagsmv200"):
+							if getattr(self, "_hdsQviart", None) is None:
+								from Components.HdsQviartVideo import Monitor
+								self._hdsQviart = Monitor(self)
+							self._hdsQviart.watch(playref)
+				except Exception as error:
+					print("[Navigation] DVB check skipped: %s" % type(error).__name__)
 				return 0
 		if extensii:
 			self.currentlyPlayingServiceReference = None
 		self._hdsChannelZapRedirectionat = None
 		return 1
+
+	def _hdsCapturiLaZap(self, playref):
+		"""FAN1612N: a DVB channel with no free tuner first gets the tuner of the TV from the recordings without a timer
+		on it (captures of the TV channel kept by plugins), Components/HdsCapturaZap. Without recordings: one call."""
+		tuner_tv, self._hdsTunerTvLaZap = getattr(self, "_hdsTunerTvLaZap", None), None
+		try:
+			if playref.type != 1 or playref.getPath():
+				return
+			inregistrari = self.pnav.getRecordings(False)
+			if inregistrari:
+				from Components.HdsCapturaZap import elibereaza
+				elibereaza(self, playref, inregistrari, tuner_tv)
+		except Exception as e:
+			print("[Navigation] capturile la zap: %s" % type(e).__name__)
 
 	def _pluginuriChannelZap(self, ref, service):
 		"""Resolver pe fir separat; referintele si playerul raman pe principal."""
@@ -417,14 +616,22 @@ class Navigation:
 		# YTL0 (0.8.0): o pagina YouTube / Twitch / Dailymotion pusa ca adresa a canalului (si forma 127.0.0.1:8088/<adresa>
 		# a altor imagini, YT-DLP://) o rezolva numai imaginea (Components/HdsReleuVideo, yt-dlp pe acest fir): fara a doua
 		# extragere cu acelasi yt-dlp in YTDLPWrapper (resolverele ruleaza toate, castiga primul rezultat)
+		dvbi = None
 		try:
 			cale = service.getPath()
 			if cale:
 				from Components import HdsReleuVideo
 				if HdsReleuVideo.esteLink(cale):
 					functii = [HdsReleuVideo.zap]
+				elif cale.startswith(("http://", "https://")):
+					from Components import HdsDvbIDate
+					url = HdsDvbIDate.candidatZap(service.toString())
+					if url:
+						from Components import HdsDvbIIncercare
+						dvbi = HdsDvbIIncercare.Zap(url)
+						functii.insert(0, dvbi)
 		except Exception as e:
-			print("[Navigation] HdsReleuVideo: %s" % e.__class__.__name__)
+			print("[Navigation] channel resolver: %s" % e.__class__.__name__)
 		if not functii:
 			return None
 		# La esec, prefixul unei pagini nu trebuie trimis ca protocol catre player.
@@ -445,7 +652,20 @@ class Navigation:
 			if generatie != self.hdsGeneratieZap or not self.pnav:
 				return 0
 			self._hdsChannelZapCerere = None
+			if dvbi and dvbi.refuz:
+				# Keep the previous service. Retry only the original request after settings.
+				self.originalPlayingServiceReference = getattr(self, "currentlyPlayingServiceReference", None)
+
+				def reia(schimbat=False, *args):
+					if schimbat and generatie == self.hdsGeneratieZap and self.pnav:
+						self.playService(ref, forceRestart=True)
+
+				from Components import HdsDvbIRezerva
+				HdsDvbIRezerva.refuzLaZap(*dvbi.refuz, reia)
+				return 1
 			if streamlink and not url:
+				if session is not None:
+					self._hdsSemn()
 				return 1
 			nou = service
 			if url:
@@ -455,6 +675,7 @@ class Navigation:
 				except Exception:
 					print("[Navigation] adresa resolverului de zap nu a fost acceptata")
 					nou = service
+			self._hdsDvbIOriginal = ref if url and dvbi and dvbi.destinatie == url else None
 			return self._redaChannelZap(ref, nou, nou is not service, generatie)
 
 		# Descriptorul obisnuit tipareste exceptia si o trimite raportorului.
@@ -529,6 +750,14 @@ class Navigation:
 		compara mai tarziu), apoi extensiile pe rand; cat ruleaza ele, hdsRefDinainteDeZap e serviciul de dinainte.
 		-> (playref, asincron)."""
 		self.hdsRefDinainteDeZap = self.currentlyPlayingServiceReference
+		# FAN1612N: the tuner of the TV, read while the TV still plays, for _hdsCapturiLaZap after the extensions
+		self._hdsTunerTvLaZap = None
+		try:
+			if self.pnav.getRecordings(False):
+				from Components.HdsCapturaZap import tunerTv
+				self._hdsTunerTvLaZap = tunerTv(self)
+		except Exception as e:
+			print("[Navigation] tunerul televizorului la zap: %s" % type(e).__name__)
 		t = _monoton()
 		getattr(self.pnav, "stopServiceForZap", self.pnav.stopService)()
 		if _masura is not None:
@@ -585,6 +814,8 @@ class Navigation:
 	def getCurrentlyPlayingServiceOrGroup(self):
 		pereche = getattr(self, "_hdsChannelZapRedirectionat", None)
 		if pereche and self.currentlyPlayingServiceReference == pereche[1]:
+			if pereche[0] is getattr(self, "_hdsDvbIOriginal", None):
+				return pereche[0]
 			try:
 				from Components import HdsReleuVideo
 				if HdsReleuVideo.esteLink(pereche[0].getPath()):
@@ -646,6 +877,13 @@ class Navigation:
 					return service
 			if ref and Navigation.recordServiceExtensions:
 				ref = self._extensiiInregistrare(ref, simulate)
+			if ref and self.pnav and not simulate and ref.getPath() and ref.type == eServiceReference.idDVB:
+				from Components.HdsCapLista import caleInregistrareT2
+				if caleInregistrareT2(ref.getPath()):
+					from Hds.DabT2 import coordonator, profil
+					controller = coordonator.obtine().controlori.get(profil.T2.nume)
+					if controller is not None:
+						return controller.inregistreaza_t2(self, ref)
 			service = ref and self.pnav and self.pnav.recordService(ref, simulate)
 			if simulate:
 				_simulate.noteaza(service is not None)
@@ -675,8 +913,17 @@ class Navigation:
 			ret = service.stop()
 			owned.discard(service)
 			return ret
-		ret = self.pnav and self.pnav.stopRecordService(service)
-		return ret
+		# A different wrapper can refer to the same native recording.
+		leases = getattr(self, "_hdsT2Records", None)
+		if leases and service:
+			for index, (record, controller, subscription) in enumerate(leases):
+				if record.__deref__() == service.__deref__():
+					leases.pop(index)
+					try:
+						return self.pnav.stopRecordService(service)
+					finally:
+						controller.elibereaza_web(subscription)
+		return self.pnav and self.pnav.stopRecordService(service)
 
 	def getRecordings(self, simulate=False):
 		native = self.pnav and self.pnav.getRecordings(simulate)
@@ -693,14 +940,18 @@ class Navigation:
 		return self.currentlyPlayingService
 
 	def stopService(self):
+		self._opresteHlsExtensii()
 		# Release diagnostic ownership even when the backend emits no evEnd.
 		if _opresteJurnalFlux is not None:
 			_opresteJurnalFlux(self)
+		self._hdsSemn()
 		self._hdsChannelZapCerere = None
 		runner = getattr(self, "_hdsChannelZapRunner", None)
 		if runner is not None:
 			runner.anuleaza()
 		self.hdsGeneratieZap = getattr(self, "hdsGeneratieZap", 0) + 1
+		if getattr(self, "_hdsXtream", None) is not None:
+			self._opresteXtream()
 		print("stopService")
 		if self.pnav:
 			self.pnav.stopService()
@@ -714,8 +965,12 @@ class Navigation:
 		return self.pnav and self.pnav.pause(p)
 
 	def shutdown(self):
+		self._opresteHlsExtensii()
 		self._hdsShuttingDown = True
+		self._opresteXtream()
 		self.RecordTimer.shutdown()
+		for service, controller, subscription in tuple(getattr(self, "_hdsT2Records", ())):
+			self.stopRecordService(service)
 		for service in tuple(getattr(self, "_hdsRecordServices", ())):
 			service.stop()
 		self.ServiceHandler = None

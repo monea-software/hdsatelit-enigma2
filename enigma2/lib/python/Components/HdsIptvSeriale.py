@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# Catalogul se citeste pe fir separat; in memorie ramane numai pagina ceruta.
+# The catalog is read on a separate thread; only the requested page remains in memory.
 
 from collections import OrderedDict
 import copy
@@ -112,7 +112,7 @@ def _episoade(lista):
 
 
 def lucreaza(sid, serial_id="", sezon="", pagina=0, cautare=""):
-	"""O pagina publica, fara adrese, antete sau date de acces. Numai pe firul de lucru."""
+	"""A public page, without addresses, headers, or access data. Only on the worker thread."""
 	try:
 		sid, serial_id, sezon, pagina, cautare = _argumente(sid, serial_id, sezon, pagina, cautare)
 	except ValueError as e:
@@ -138,7 +138,7 @@ def lucreaza(sid, serial_id="", sezon="", pagina=0, cautare=""):
 		episoade = date["episodes"]
 		if not sezon:
 			rez["nivel"] = "sezoane"
-			# Detaliile sunt limitate la 2 MB de client; nu se pastreaza catalogul brut.
+			# Details are limited to 2 MB by the client; raw catalog is not kept.
 			sezoane = sorted((k for k in episoade if _numar(k) and isinstance(episoade[k], list)), key=int)
 			if len(sezoane) > MAX_SEZOANE:
 				rez["message"] = T_SEZOANE_LIMITA
@@ -155,7 +155,7 @@ def lucreaza(sid, serial_id="", sezon="", pagina=0, cautare=""):
 	except C.EroareIptv as e:
 		return {"result": False, "message": e.mesaj}
 	except Exception:
-		# Exceptiile HTTP pot contine parola; nu ies nici in pagina, nici in jurnal.
+		# HTTP exceptions may contain password; they do not appear in the page or the log.
 		return {"result": False, "message": C.E_NU_RASPUNDE}
 
 
@@ -182,7 +182,7 @@ def _bucla():
 
 
 def cere(sid, serial_id="", sezon="", pagina=0, cautare=""):
-	"""Intoarce imediat cheia lucrarii; rezultat(cheie) se citeste din UI/web. Gol = coada plina."""
+	"""Returns the job key immediately; result(key) is read from UI/web. Empty = queue full."""
 	global _fir
 	try:
 		argumente = _argumente(sid, serial_id, sezon, pagina, cautare)
@@ -220,7 +220,7 @@ def rezultat(cheie):
 
 
 def episodDinPagina(cheie, episod):
-	"""Redarea accepta numai un episod dintr-o pagina ceruta si inca pastrata."""
+	"""Playback accepts only one episode from a requested and still kept page."""
 	rez = rezultat(cheie)
 	if rez.get("result") and rez.get("nivel") == "episoade" and not rez.get("lucreaza"):
 		for rand in rez.get("randuri", ()):

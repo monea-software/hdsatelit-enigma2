@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .Source import Source
 from Components.Element import cached
 
@@ -18,23 +18,23 @@ to generate HTML."""
 		self.fonts = fonts
 		self.disable_callbacks = False
 		self.enableWrapAround = enableWrapAround
-		self.__style = "default" # style might be an optional string which can be used to define different visualisations in the skin
-		# listele desenate dintr-un sablon XML (temele si pluginurile scrise pentru standardul OE-Alliance, FileCommander):
-		# indexNames = numele coloanelor randului ({"PathName": 17, ...}) folosite de <template> din skin; templateName =
-		# sablonul cerut (<template name=...>, implicit "Default"); vezi Components/Converter/XmlMultiContent.py
+		self.__style = "default" # style might be an optional string which can be used to define different visualisations in the
+		# skin lists drawn from an XML template (themes and plugins written for the OE-Alliance standard, FileCommander):
+		# indexNames = row column names ({"PathName": 17, ...}) used by <template> from skin; templateName = requested
+		# template (<template name=...>, default "Default"); see Components/Converter/XmlMultiContent.py
 		self.indexNames = indexNames or {}
 		self.templateName = templateName
 		self.navigareAutomata = True
 		self.connectedGuiElement = None
 
 	def setConnectedGuiElement(self, element):
-		"""Elementul desenat, cerut de paginatoarele temelor OE-Alliance."""
+		"""Drawn element, required by OE-Alliance theme paginators."""
 		self.connectedGuiElement = element
 
 	def enableAutoNavigation(self, enabled):
-		"""In alte imagini lista desenata isi lasa atunci sagetile ecranului. La noi lista nativa nu se poate dezlega din
-		Python; sagetile ajung oricum intai la harta NavigationActions a ecranului (Components/ActionMap.py), deci aici
-		ramane numai alegerea."""
+		"""In other images, the drawn list then leaves the screen arrows. With us, the native list cannot be detached from
+		Python; arrows reach the screen's NavigationActions map (Components/ActionMap.py) first anyway, so only the
+		choice remains here."""
 		self.navigareAutomata = bool(enabled)
 
 	def setList(self, list):
@@ -68,8 +68,8 @@ to generate HTML."""
 
 	@cached
 	def getCurrent(self):
-		# HDSatelit: o tema fara lista pentru sursa (numai un convertor ca StringListSelection, care n-are current) nu mai
-		# opreste interfata la OK: nu e nimic ales
+		# HDSatelit: a theme without a list for the source (only a converter like StringListSelection, which has no current) no longer
+		# stops the interface at OK: nothing is chosen.
 		return self.master is not None and getattr(self.master, "current", None)
 
 	current = property(getCurrent)
@@ -90,23 +90,28 @@ to generate HTML."""
 
 	index = property(getIndex, setIndex)
 	
+	def _moveBy(self, step):
+		# A populated source can have only a summary or a converter waiting for its renderer.
+		count = self.count()
+		if not count:
+			return
+		index = self.getIndex()
+		if index is None:
+			return
+		target = index + step
+		if not 0 <= target < count:
+			if not self.enableWrapAround:
+				return
+			target = 0 if step > 0 else count - 1
+		self.setIndex(target)
+
 	def selectNext(self):
-		if self.getIndex() + 1 >= self.count():
-			if self.enableWrapAround:
-				self.index = 0
-		else:
-			self.index += 1
-		self.setIndex(self.index)
+		self._moveBy(1)
 
 	def selectPrevious(self):
-		if self.getIndex() - 1 < 0:
-			if self.enableWrapAround:
-				self.index = self.count() - 1
-		else:
-			self.index -= 1
-		self.setIndex(self.index)
+		self._moveBy(-1)
 
-	# la fel ca pe MenuList: pluginurile cheama self["list"].down() indiferent de felul listei
+	# Same as on MenuList: plugins call self["list"].down() regardless of list type.
 	def up(self):
 		if self.master is not None and self.count():
 			self.selectPrevious()
@@ -116,7 +121,7 @@ to generate HTML."""
 			self.selectNext()
 
 	def _instanta(self):
-		"""widgetul listei: sursa -> convertor -> render"""
+		"""List widget: source -> converter -> render."""
 		x = self.master
 		while x is not None and getattr(x, "instance", None) is None:
 			x = getattr(x, "master", None)
@@ -172,8 +177,8 @@ to generate HTML."""
 
 	style = property(getStyle, setStyle)
 
-	# HDSatelit: numele din alte imagini ale sursei: mode = style, template (sablonul cerut, pastrat), visible/show/hide pe
-	# lista desenata (elementul GUI legat de sursa), fara efect cand lista nu e inca pe ecran
+	# HDSatelit: source names from other images: mode = style, template (requested template, kept), visible/show/hide on the drawn
+	# list (GUI element linked to source), without effect when the list is not yet on screen.
 	mode = property(getStyle, setStyle)
 
 	def getMode(self):
@@ -183,7 +188,7 @@ to generate HTML."""
 		self.setStyle(mode)
 
 	def getTemplate(self):
-		"""numele <template> ales din skin (XmlMultiContent): cel pus, apoi templateName, apoi "Default" ca in standard"""
+		"""Name of <template> chosen from skin (XmlMultiContent): the one set, then templateName, then "Default" as in standard."""
 		return self.__dict__.get("_hdsSablon") or self.templateName or "Default"
 
 	def setTemplate(self, template):
@@ -194,7 +199,7 @@ to generate HTML."""
 	template = property(getTemplate, setTemplate)
 
 	def _instantaGui(self):
-		"""Primul element GUI (randatorul) legat sub sursa, prin convertoare; None cand lista nu e pe ecran."""
+		"""First GUI element (renderer) linked under the source, through converters; None when the list is not on screen."""
 		de_vazut = list(getattr(self, "downstream_elements", ()))
 		vazute = 0
 		while de_vazut and vazute < 32:
@@ -229,9 +234,9 @@ to generate HTML."""
 	visible = property(getVisible, setVisible)
 
 	def updateList(self, list):
-		"""Pastreaza selectia la aceeasi lungime; altfel inlocuieste lista."""
+		"""Keeps the selection at the same length; otherwise replaces the list."""
 		if len(list) != len(self.__list):
-			# Pluginurile pot reface meniul cu mai multe sau mai putine randuri.
+			# Plugins can rebuild the menu with more or fewer rows.
 			self.setList(list)
 			return
 		old_index = self.index

@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .Screen import Screen
 from Components.ActionMap import NumberActionMap
 from Components.config import config, ConfigNothing
@@ -6,7 +6,7 @@ from Components.SystemInfo import SystemInfo
 from Components.ConfigList import ConfigListScreen
 try:
 	from Components.ConfigList import esteTextDeScris
-except ImportError:          # un ConfigList fara tastatura (probele de pe PC cu inlocuitori)
+except ImportError:          # a ConfigList without keyboard (PC probes with substitutes)
 	def esteTextDeScris(el):
 		return False
 from Components.Label import Label
@@ -16,7 +16,7 @@ from enigma import eEnv
 import xml.etree.ElementTree
 from gettext import dgettext
 
-# HDSatelit: semnele „(în lucru)” / „(netestat)”; fara modul, numele simplu (setarile merg oricum)
+# HDSatelit: "(in progress)" / "(untested)" signs; without module, simple name (settings work anyway)
 try:
 	from Components.HdsStareMeniu import textNod as _hdsTextNod
 except ImportError:
@@ -25,8 +25,8 @@ except ImportError:
 
 # FIXME: use resolveFile!
 # read the setupmenu
-# setup.xml se deschide binar: ElementTree ia codarea din fisier (UTF-8, textele au diacritice), nu din locale;
-# in mod text, cu locale C (pornirea de pe receptor, fara LANG), citirea cadea cu UnicodeDecodeError.
+# setup.xml opens binary: ElementTree takes encoding from file (UTF-8, texts have diacritics), not from locale; in
+# text mode, with C locale (boot from receiver, without LANG), reading crashed with UnicodeDecodeError.
 try:
 	# first we search in the current path
 	setupfile = open('data/setup.xml', 'rb')
@@ -36,18 +36,18 @@ except:
 setupdom = xml.etree.ElementTree.parse(setupfile)
 setupfile.close()
 
-# HDSatelit: textul de ajutor al randului ales sta intr-o eticheta fixa
-# ("description", 1176x144 in skinul HDSatelit: 3 randuri intregi); unul mai lung se taia jos (la 130% cam 20 de texte
-# din setup.xml). Tastele sunt ale listei, deci un text care nu incape se arata pe pagini care se schimba singure la
-# AJUTOR_PAGINA_MS, cu AJUTOR_URMARE la capatul celor care continua, de la prima pagina la fiecare rand nou ales.
+# HDSatelit: help text of selected row stays in a fixed label ("description",
+# 1176x144 in skin HDSatelit: 3 whole rows); a longer one was cut at the bottom (at 130% about 20 of texts from
+# setup.xml). Keys are the list's, so text that does not fit is shown on pages that change themselves at AJUTOR_PAGINA_MS,
+# with AJUTOR_URMARE at the end of those that continue, from the first page to each newly selected row.
 AJUTOR_PAGINA_MS = 6000
 AJUTOR_URMARE = u" \u2026"
 
 
 def imparteAjutorul(text, incape, urmare=AJUTOR_URMARE):
-	"""Textul pe pagini care incap in eticheta (incape(text) -> bool, masurat de eticheta insasi): la spatii, cat mai
-	multe cuvinte pe pagina, cu `urmare` la capatul paginilor care continua. Un text care incape ramane o pagina; un
-	cuvant care nu incape nici singur ramane pe pagina lui."""
+	"""Text on pages that fit the label (fits(text) -> bool, measured by the label itself): at spaces, as many words
+	per page as possible, with `urmare` at the end of pages that continue. Text that fits remains one page; a word that
+	does not fit even by itself remains on its own page."""
 	if not text or incape(text):
 		return [text]
 	cuvinte = text.split(" ")
@@ -58,7 +58,7 @@ def imparteAjutorul(text, incape, urmare=AJUTOR_URMARE):
 		if incape(rest):
 			pagini.append(rest)
 			break
-		# cel mai mare capat cu cuvinte[i:capat] + urmare care incape (cautare binara; mai multe cuvinte, mai inalt)
+		# largest end with words[i:end] + continuation that fits (binary search; more words, taller)
 		bun, jos, sus = i + 1, i + 1, len(cuvinte) - 1
 		while jos <= sus:
 			mij = (jos + sus) // 2
@@ -72,7 +72,7 @@ def imparteAjutorul(text, incape, urmare=AJUTOR_URMARE):
 
 
 def _xmlPlugin(plugin):
-	"""Radacina setup.xml-ului din dosarul unui plugin (plugin="Extensions/Nume"), sau None cand nu se poate citi."""
+	"""Root of the setup.xml in a plugin folder (plugin="Extensions/Name"), or None when it cannot be read."""
 	from Tools.Directories import resolveFilename, SCOPE_PLUGINS
 	cale = resolveFilename(SCOPE_PLUGINS, "%s/setup.xml" % plugin.strip("/"))
 	try:
@@ -84,8 +84,8 @@ def _xmlPlugin(plugin):
 
 
 def _traducere(domeniu):
-	"""Traducerea textelor unui ecran: domeniul pluginului (PluginLanguageDomain), apoi cea a imaginii; fara domeniu,
-	numai cea a imaginii."""
+	"""Translation of screen texts: plugin domain (PluginLanguageDomain), then image domain; without domain,
+	only image domain."""
 	if not domeniu:
 		return lambda text: _(text)
 
@@ -104,7 +104,7 @@ class SetupError(Exception):
 
 
 def _iconTastatura():
-	"""Unele teme cer un widget cu nume, altele o sursa booleana cu acelasi nume."""
+	"""Some skins require a widget with a name, others a boolean source with the same name."""
 	from Components.Pixmap import Pixmap
 
 	class Icon(Pixmap):
@@ -117,19 +117,19 @@ class SetupSummary(Screen):
 	def __init__(self, session, parent):
 
 		Screen.__init__(self, session, parent = parent)
-		# un ecran de plugin nu are neaparat setup_title
+		# a plugin screen does not necessarily have a setup_title
 		titlu = getattr(parent, "setup_title", None) or (parent.getTitle() if hasattr(parent, "getTitle") else "")
 		self["SetupTitle"] = StaticText(_(titlu) if titlu else "")
 		self["SetupEntry"] = StaticText("")
 		self["SetupValue"] = StaticText("")
-		# numele din alte imagini ale acelorasi texte (skin-urile scrise pentru el au <widget source="entry"/"value">)
+		# names from other images for the same texts (skins written for it have <widget source="entry"/"value">)
 		self["entry"] = StaticText("")
 		self["value"] = StaticText("")
 		self.onShow.append(self.addWatcher)
 		self.onHide.append(self.removeWatcher)
 
 	def addWatcher(self):
-		# HDSatelit: un ecran de plugin cu SetupSummary nu are neaparat lista onChangedEntry (BitrateViewer): o primeste aici
+		# HDSatelit: a plugin screen with SetupSummary does not necessarily have a onChangedEntry list (BitrateViewer): it receives it here
 		if not isinstance(getattr(self.parent, "onChangedEntry", None), list):
 			self.parent.onChangedEntry = []
 		self.parent.onChangedEntry.append(self.selectionChanged)
@@ -172,7 +172,7 @@ class Setup(ConfigListScreen, Screen):
 		self.updateDescription()
 
 	def refill(self, list):
-		# ecranul unui plugin se cauta intai in setup.xml-ul lui, apoi in cel al imaginii
+		# a plugin screen is searched for first in its setup.xml, then in the image's
 		for xmldata in (self.xmlPlugin, setupdom.getroot()):
 			if xmldata is None:
 				continue
@@ -181,7 +181,7 @@ class Setup(ConfigListScreen, Screen):
 				if x.get("key") != self.setup:
 					continue
 				gasit = True
-				# skin= (alte imagini): numele ecranului din skin cerut de <setup>, inaintea celor implicite
+				# skin= (other images): screen name in the skin requested by <setup>, before the default ones
 				skin = x.get("skin")
 				if skin and isinstance(self.skinName, type([])) and skin not in self.skinName:
 					self.skinName.insert(0, skin)
@@ -190,7 +190,7 @@ class Setup(ConfigListScreen, Screen):
 				self.setup_title = x.get("title", "")
 			if gasit:
 				break
-		# Actiunea este numai a ecranului de volum; foloseste aceeasi memorie ca butonul din web.
+		# Action is only for the volume screen; uses the same memory as the button in the web interface.
 		if self.setup == "hds_setari_sunet":
 			from Components.HdsSetariSunet import notaVolum
 			nota = notaVolum(SystemInfo)
@@ -204,8 +204,8 @@ class Setup(ConfigListScreen, Screen):
 			self.descriptions[id(self.uitaVolumeSetare)] = _("OK: uită volumele tuturor canalelor. Întârzierile pistelor rămân.")
 
 	def createSetup(self, appendItems=None, prependItems=None):
-		"""Randurile ecranului din nou, in lista. Un plugin o suprascrie cand isi face randurile singur (ecranul i-o
-		cheama la deschidere) sau o cheama cu randuri in plus."""
+		"""Screen rows again, in the list. A plugin overwrites it when it creates its own rows (the screen
+		calls it on open) or calls it with extra rows."""
 		lista = (prependItems or [])[:]
 		self.refill(lista)
 		lista.extend(appendItems or [])
@@ -216,37 +216,37 @@ class Setup(ConfigListScreen, Screen):
 		return type(self).createSetup is not Setup.createSetup
 
 	def __init__(self, session, setup=None, plugin=None, PluginLanguageDomain=None, **altele):
-		"""setup: cheia din setup.xml; plugin ("Extensions/Nume"): pluginul cu setup.xml-ul propriu in dosarul lui;
-		PluginLanguageDomain: domeniul de traducere al textelor lui. Ecranele imaginii dau numai cheia."""
+		"""setup: key from setup.xml; plugin ("Extensions/Name"): plugin with its own setup.xml in its folder;
+		PluginLanguageDomain: translation domain for its texts. Image screens provide only the key."""
 		Screen.__init__(self, session)
 		if altele:
 			print("[Setup] parametri necunoscuti, ignorati: %s" % ", ".join(sorted(altele)))
 		# for the skin: first try a setup_<setupID>, then Setup
 		self.skinName = ["setup_" + setup, "Setup" ] if setup else ["Setup"]
-		# ca in alte imagini: o subclasa a unui plugin isi cauta intai ecranul cu numele clasei ei; „SetupX” (forma OE-Alliance
-		# a temelor) e a doua forma a lui „setup_X”: se cauta setup_X, apoi SetupX, apoi Setup (si pe ecranele noastre)
+		# as in other images: a plugin subclass searches first for the screen with its class name; "SetupX" (OE-Alliance skin
+		# format) is the second form of "setup_X": it searches for setup_X, then SetupX, then Setup (also on our screens)
 		if setup:
 			self.skinName.insert(1, "Setup" + setup)
 		if type(self) is not Setup and type(self).__name__ not in self.skinName:
 			self.skinName.insert(0, type(self).__name__)
-		getattr(self, "setImage", lambda *a: None)(setup, "setup")  # probele pe PC au un Screen fara setImage
+		getattr(self, "setImage", lambda *a: None)(setup, "setup")  # PC tests have a Screen without setImage
 		self.plugin = plugin
 		self.xmlPlugin = _xmlPlugin(plugin) if plugin else None
 		self.traducere = _traducere(PluginLanguageDomain)
 		self.setup_title = setup or ""
 
 		self.onChangedEntry = [ ]
-		# id(setare) -> textul de ajutor (atributul description din setup.xml).
-		# Nu ca al treilea element al randului: ConfigList.selectionChanged cheama onSelectionChanged numai pentru
-		# randuri de doua elemente.
+		# id(setting) -> help text (description attribute in setup.xml).
+		# Not as the third element of the row: ConfigList.selectionChanged calls onSelectionChanged only
+		# for two-element rows.
 		self.descriptions = {}
-		# randurile cu atributul conditional= (o expresie peste config) se arata numai cand
-		# expresia e adevarata; lista se reface la fiecare schimbare de valoare, daca ecranul are asemenea randuri
+		# rows with conditional= attribute (an expression over config) are shown only
+		# when the expression is true; the list is rebuilt at every value change, if the screen has such rows
 		self.conditionale = False
 
 		self.setup = setup
 		self.uitaVolumeSetare = None
-		# restart= din setup.xml (alte imagini): id(setare) -> "gui" / "system"
+		# restart= from setup.xml (other images): id(setting) -> "gui" / "system"
 		self.repornire = {}
 		self.pendingHeading = None
 		self.pluginLanguageDomain = PluginLanguageDomain
@@ -257,9 +257,9 @@ class Setup(ConfigListScreen, Screen):
 		#check for list.entries > 0 else self.close
 		self["key_red"] = StaticText(_("Cancel"))
 		self["key_green"] = StaticText(_("Save"))
-		# AS140 (0.8.0): temele straine (MERCUS-FHD) asaza in Setup si <widget name="key_yellow"> / "key_blue" (jurnalul:
-		# "component 'key_yellow' not found (Setup)"); fara ele ecranul cadea pe aspectul de rezerva. Label gol, ca la InfoBar,
-		# numai sub o tema straina si numai daca ecranul nu le are deja.
+		# AS140 (0.8.0): foreign skins (MERCUS-FHD) place in Setup and <widget name="key_yellow"> / "key_blue" (log: "component
+		# 'key_yellow' not found (Setup)"); without them the screen would fall back to the default layout. Empty label, like for InfoBar, only
+		# under a foreign skin and only if the screen does not already have them.
 		from Components.HdsNumeStandard import adauga
 		for nume in ("key_yellow", "key_blue"):
 			adauga(self, nume, Label)
@@ -280,25 +280,25 @@ class Setup(ConfigListScreen, Screen):
 			self["key_blue"].setText(_("Restore defaults"))
 			self["secDefaults"] = NumberActionMap(["ColorActions"], {"blue": self.hdsSecDefaults}, -2)
 
-		# textul de ajutor al randului curent, in zona „description” a skinului HDSatelit (HdsSetupBase); gol la
-		# randurile fara text
+		# help text of the current row, in the "description" area of the HDSatelit skin (HdsSetupBase); empty for
+		# rows without text
 		self["description"] = Label("")
-		# nota de sub ajutor a unui plugin (setFootnote); ascunsa la toate celelalte ecrane
+		# plugin help footnote (setFootnote); hidden on all other screens
 		self["footnote"] = Label("")
 		self["footnote"].visible = False
 
 		if self.faceRandurileSingur():
 			self.createSetup()
-		# ATL (forma OE-Alliance): mutarea cursorului cheama selectionChanged (al subclasei, daca il are; la noi
-		# Setup.selectionChanged = updateDescription), legat dupa createSetup; in __init__ numai changedEntry de baza.
-		# O subclasa a unui plugin (AtileHD) isi pune elementele DUPA Setup.__init__, iar changedEntry/selectionChanged
-		# ale ei le folosesc: chemate de aici, cadeau cu KeyError si ecranul nu se deschidea.
+		# ATL (OE-Alliance format): cursor movement calls selectionChanged (of the subclass, if it has one; for
+		# us Setup.selectionChanged = updateDescription), linked after createSetup; in __init__ only base changedEntry.
+		# A plugin subclass (AtileHD) puts its elements AFTER Setup.__init__, and its changedEntry/selectionChanged use
+		# them: called from here, they crashed with KeyError and the screen would not open.
 		Setup.changedEntry(self)
 		self["config"].onSelectionChanged.append(self.selectionChanged)
 		self.onLayoutFinish.append(self.layoutFinished)
-		# HDSatelit: o setare cu atributul hdsStare (o functie care da randurile starii de acum, de pilda
-		# config.usage.hds_ipv6 din Components/HdsIpv6.py) isi arata starea deasupra textului de ajutor, citita din nou
-		# la STARE_MS cat ecranul e deschis
+		# HDSatelit: a setting with the hdsStare attribute (a function that provides the current state
+		# rows, e.g., config.usage.hds_ipv6 from Components/HdsIpv6.py) shows its state above the help text, re-read at
+		# STARE_MS while the screen is open
 		self.hdsStareText = None
 		self.hdsCeasStare = None
 		if any(getattr(x[1], "hdsStare", None) is not None for x in list if len(x) > 1):
@@ -312,12 +312,15 @@ class Setup(ConfigListScreen, Screen):
 	def layoutFinished(self):
 		if self.setup_title:
 			self.setTitle(self.traducere(self.setup_title))
+		if self.setup in ("avsetup", "hds_setari_sunet"):
+			from Components.HdsSetariSunet import urmaresteVolum
+			urmaresteVolum(self)
 		self.updateDescription()
 		if self.hdsCeasStare is not None:
 			self.hdsCeasStare.start(self.STARE_MS, False)
 
 	def hdsStare(self, element):
-		"""Randurile starii de acum ale setarii (atributul hdsStare), sau []."""
+		"""Current state rows of the setting (hdsStare attribute), or []."""
 		f = getattr(element, "hdsStare", None)
 		if f is None:
 			return []
@@ -335,36 +338,39 @@ class Setup(ConfigListScreen, Screen):
 
 	def updateDescription(self):
 		if self.repornire:
-			# setarile cu restart= din setup.xml: nota de sub ajutor spune ce cere schimbarea (ca in alte imagini)
+			# settings with restart= from setup.xml: help footnote states what the change requires (as in other images)
 			cur = self["config"].getCurrent()
 			fel = self.repornire.get(id(cur[1])) if cur is not None and len(cur) > 1 else None
 			self.setFootnote(_("* = după schimbare se repornește interfața") if fel == "gui" else
 				_("# = după schimbare se repornește receptorul") if fel == "system" else None)
 		current = self["config"].getCurrent()
 		text = self.descriptions.get(id(current[1]), "") if current is not None and len(current) > 1 else ""
-		# Alte imagini: descrierea poate fi al treilea element al randului (getConfigListEntry(text, setare, descriere))
+		# Other images: description can be the third element of the row (getConfigListEntry(text, setting, description))
 		if not text and current is not None and len(current) > 2 and isinstance(current[2], str):
 			text = current[2]
 		stare = "\n".join(self.hdsStare(current[1])) if current is not None and len(current) > 1 else ""
 		self.hdsStareText = stare
 		if stare:
 			text = stare + ("\n" + text if text else "")
-		# HDSatelit: pe un camp de text, OK deschide tastatura de pe ecran (Components/ConfigList.deschideTastatura)
+		# HDSatelit: on a text field, OK opens the on-screen keyboard (Components/ConfigList.deschideTastatura)
 		if current is not None and len(current) > 1 and esteTextDeScris(current[1]):
 			text = (text + "\n" if text else "") + _("OK: tastatura")
+		if self.setup in ("avsetup", "hds_setari_sunet"):
+			from Components.HdsSetariSunet import ajutorVolum
+			text = ajutorVolum(text)
 		self.arataAjutorul(text)
 
 	def arataAjutorul(self, text):
-		"""Textul de ajutor in eticheta; cand nu incape, pe pagini care se schimba singure (imparteAjutorul), masurate
-		cu eticheta insasi (calculateSize, la latimea si fontul ei)."""
+		"""Help text in the label; when it does not fit, on pages that change automatically (imparteAjutorul), measured
+		with the label itself (calculateSize, at its width and font)."""
 		eticheta = self["description"]
 		pagini = [text]
 		inst = getattr(eticheta, "instance", None)
 		if inst is not None and text:
 			try:
 				inaltime = inst.size().height()
-				# numai randuri intregi, ca ScrollLabel: cutia literelor (calculateSize) a 4 randuri poate iesi sub
-				# inaltimea casetei, desi al patrulea rand e taiat jos (vazut in emulator)
+				# only whole rows, like ScrollLabel: the letter box (calculateSize) of 4 rows can fall below the box
+				# height, even if the fourth row is cut off at the bottom (seen in emulator)
 				try:
 					from enigma import fontRenderClass
 					rand = fontRenderClass.getInstance().getLineHeight(inst.getFont())
@@ -416,14 +422,14 @@ class Setup(ConfigListScreen, Screen):
 			x()
 
 	def refaConditionale(self):
-		"""lista din nou dupa conditional=; cursorul ramane pe aceeasi setare (randurile ascunse sunt sub ea)"""
+		"""list again after conditional=; cursor remains on the same setting (hidden rows are below it)"""
 		if self.faceRandurileSingur():
 			self.createSetup()
 			return
 		lista = []
 		self.refill(lista)
 		vechi = self["config"].list
-		# randurile de titlu (un singur element) se compara dupa text
+		# title rows (single element) are compared by text
 		cheie = lambda r: id(r[1]) if len(r) > 1 else r[0]
 		if [cheie(r) for r in lista] == [cheie(r) for r in vechi]:
 			return
@@ -438,8 +444,8 @@ class Setup(ConfigListScreen, Screen):
 
 	@staticmethod
 	def conditieAdevarata(expresie, ecran=None):
-		"""conditional= din setup.xml; o expresie care nu se poate evalua arata randul (fara mesaj cand numai setarea
-		lipseste: modulul care o face nu e instalat). In expresie, self este ecranul (setup.xml-ul unui plugin)."""
+		"""conditional= from setup.xml; an expression that cannot be evaluated shows the row (no message when only the setting is
+		missing: the module that does it is not installed). In the expression, self is the screen (a plugin's setup.xml)."""
 		try:
 			return bool(eval(expresie, globals(), {"self": ecran}))
 		except (KeyError, AttributeError):
@@ -448,19 +454,19 @@ class Setup(ConfigListScreen, Screen):
 			print("[Setup] conditional %r: %s" % (expresie, e))
 			return True
 
-	# HDSatelit: lista goala (un plugin care o umple mai tarziu, BouquetCleanup) sau un rand de titlu fara setare nu mai dau eroare;
-	# ca ConfigListScreen din Components/ConfigList.py
+	# HDSatelit: empty list (a plugin that fills it later, BouquetCleanup) or a title row without a setting no longer cause an error; like
+	# ConfigListScreen from Components/ConfigList.py
 	def getCurrentEntry(self):
 		curent = self["config"].getCurrent()
 		return curent[0] if curent else ""
 
 	def getCurrentValue(self):
-		# fara getCurrentItem: SetupSummary o cheama si pe ecrane de plugin care au numai lista (test_compat_lot6_071)
+		# without getCurrentItem: SetupSummary calls it even on plugin screens that have only the list (test_compat_lot6_071)
 		curent = self["config"].getCurrent()
 		return str(curent[1].getText()) if curent is not None and len(curent) > 1 and curent[1] is not None else ""
 
 	def getCurrentItem(self):
-		"""Setarea randului curent, sau None."""
+		"""Setting of the current row, or None."""
 		curent = self["config"].getCurrent()
 		return curent[1] if curent is not None and len(curent) > 1 else None
 
@@ -473,7 +479,7 @@ class Setup(ConfigListScreen, Screen):
 		return text
 
 	def setFootnote(self, footnote):
-		"""Nota de sub ajutor; goala sau None o ascunde."""
+		"""Help footnote; empty or None hides it."""
 		self["footnote"].setText(footnote or "")
 		self["footnote"].visible = bool(footnote)
 
@@ -481,15 +487,15 @@ class Setup(ConfigListScreen, Screen):
 		self.keySelect()
 
 	def keySelect(self):
-		"""Tasta OK; un plugin o suprascrie ca sa deschida un ecran al lui de pe un rand."""
+		"""OK key; a plugin overwrites it to open one of its screens from a row."""
 		if self.setup == "hds_setari_sunet" and self.getCurrentItem() is self.uitaVolumeSetare:
 			from Components import HdsSetariSunet
 			from Screens.MessageBox import MessageBox
 			HdsSetariSunet.uitaVolume()
 			self.session.open(MessageBox, _("Volumele ținute minte au fost uitate."), MessageBox.TYPE_INFO, timeout=5)
 			return
-		# HDSatelit: o setare cu atributul hdsDeschide (functie(session) -> True daca a deschis un ecran; de pilda
-		# config.usage.hds_piconuri, Components/HdsPiconInstalare.leaga_setarea: fara nicio sigla, OK deschide instalarea)
+		# HDSatelit: a setting with the hdsDeschide attribute (function(session) -> True if it opened a screen; e.g.,
+		# config.usage.hds_piconuri, Components/HdsPiconInstalare.leaga_setarea: without any logo, OK opens the installation)
 		f = getattr(self.getCurrentItem(), "hdsDeschide", None)
 		if f is not None:
 			try:
@@ -502,11 +508,11 @@ class Setup(ConfigListScreen, Screen):
 	def createSummary(self):
 		return SetupSummary
 
-	# HDSatelit: restul API-ului din alte imagini al ecranului Setup (pluginurile care il mostenesc il cheama)
+	# HDSatelit: the rest of the Setup screen API from other images (plugins that inherit it call it)
 	def includeElement(self, element):
-		"""Se arata elementul (<item>, <if>, <elif>)? level= (nivelul setarilor; ecranul unui plugin nu are alt drum spre
-		setarile lui, deci acolo nivelul nu ascunde), requires= (chei SystemInfo sau setari config.*, mai multe cu ';',
-		'!' in fata = negat) si conditional= (expresie)."""
+		"""Is the element shown (<item>, <if>, <elif>)? level= (settings level; a plugin screen has no other path to its
+		settings, so there the level does not hide), requires= (SystemInfo keys or config.* settings, multiple with ';', '!'
+		in front = negated) and conditional= (expression)."""
 		try:
 			nivel = int(element.get("level", 0))
 		except ValueError:
@@ -539,7 +545,7 @@ class Setup(ConfigListScreen, Screen):
 		return True
 
 	def formatItemText(self, text, data=None):
-		"""data="a,b" (alte imagini): valorile puse in locul lui %s din text, cand numarul se potriveste."""
+		"""data="a,b" (other images): values placed in place of %s in the text, when the number matches."""
 		if data:
 			valori = data.split(",") if isinstance(data, str) else list(data)
 			if text.count("%s") == len(valori):
@@ -571,7 +577,12 @@ class Setup(ConfigListScreen, Screen):
 			self["config"].setCurrentIndex(self.getIndexFromItem(item))
 
 	def keySave(self):
-		"""Ca la ConfigListScreen; in plus, o setare cu restart= (setup.xml) schimbata intreaba de repornire."""
+		"""As in ConfigListScreen; in addition, a setting with restart= (setup.xml) changed asks for a reboot."""
+		if self.setup in ("usage", "hds_osd_bara"):
+			if any(getattr(config.usage, k, None) is not None and getattr(config.usage, k).isChanged()
+					for k in ("hds_bara_reglaj", "hds_bara_margini", "hds_bara_jos")):
+				from Components.HdsTemaTv import refaBara
+				self.onClose.append(refaBara)
 		if self.setup == "hds_lista_canale":
 			if getattr(self, "hdsSalvareInCurs", False):
 				return
@@ -600,6 +611,21 @@ class Setup(ConfigListScreen, Screen):
 				fel = "system" if self.repornire[id(rand[1])] == "system" or fel == "system" else "gui"
 		if fel is None:
 			return ConfigListScreen.keySave(self)
+		if self.setup == "hds_softcsa" and isinstance(config.misc.hds_softcsa.value, str):
+			from Screens.MessageBox import MessageBox
+			def aplica(da):
+				if not da:
+					config.misc.hds_softcsa.cancel()
+					self["config"].invalidateCurrent()
+					return
+				from Components.config import configfile
+				self.saveAll()
+				configfile.save()
+				self.__repornire(True, 3)
+			self.session.openWithCallback(aplica, MessageBox, _("Interfața va reporni pentru a aplica alegerea."),
+				MessageBox.TYPE_YESNO, timeout=5, timeout_default=True,
+				list=[(_("Repornește acum"), True), (_("Anulare"), False)])
+			return
 		for notifier in list(self.__dict__.get("onSave", ())):
 			notifier()
 		self.saveAll()
@@ -618,14 +644,14 @@ class Setup(ConfigListScreen, Screen):
 		self.close()
 
 	def addIf(self, list, nod):
-		"""<if conditional="..."> randuri <else /> randuri </if>, cum scriu pluginurile in setup.xml; se pot imbrica.
-		Lista se reface la fiecare schimbare de valoare, ca la randurile cu conditional=."""
+		"""<if conditional="..."> rows <else /> rows </if>, as plugins write in setup.xml; they can be nested.
+		The list is rebuilt at every value change, like for rows with conditional=."""
 		self.conditionale = True
 		activ = self.includeElement(nod)
 		gasit = activ
 		for copil in nod:
 			if copil.tag == "elif":
-				# <elif conditional=... requires=... /> (alte imagini): ramura urmatoare, numai daca nicio ramura de dinainte n-a mers
+				# <elif conditional=... requires=... /> (other images): next branch, only if no previous branch worked
 				activ = (not gasit) and self.includeElement(copil)
 				gasit = gasit or activ
 			elif copil.tag == "else":
@@ -635,7 +661,7 @@ class Setup(ConfigListScreen, Screen):
 				self.addItems(list, [copil])
 
 	def addItems(self, list, parentNode):
-		# textele se traduc cu domeniul pluginului, cand ecranul are unul
+		# texts are translated with the plugin domain, when the screen has one
 		_ = self.traducere
 		for x in parentNode:
 			if x.tag == 'if':
@@ -650,12 +676,12 @@ class Setup(ConfigListScreen, Screen):
 				if not self.includeElement(x):
 					continue
 
-				# HDSatelit: semnul „(în lucru)” / „(netestat)” din atributul stare= (HdsStareMeniu)
+				# HDSatelit: "(in progress)" / "(untested)" sign from the status= attribute (HdsStareMeniu)
 				item_text = _hdsTextNod(x, _)
 				description = x.get("description")
 				if (x.text or "").strip() == "":
-					# Alte imagini: un <item> fara setare e titlul grupului de sub el; se arata numai daca urmeaza o
-					# setare vizibila (rand de un element: ConfigList il sare, lista il deseneaza ca titlu)
+					# Other images: an <item> without a setting is the title of the group below it; shown only if a visible
+					# setting follows (single-element row: ConfigList skips it, the list draws it as a title)
 					self.pendingHeading = (self.formatItemText(item_text, x.get("data")),)
 					continue
 				try:
@@ -697,7 +723,7 @@ MODULE_NAME = __name__.split(".")[-1]
 
 
 def setupDom(setup=None, plugin=None):
-	"""Alte imagini: radacina setup.xml-ului (al pluginului, cand e dat si exista; altfel al imaginii)."""
+	"""Other images: root of the setup.xml (of the plugin, when given and exists; otherwise the image's)."""
 	if plugin:
 		radacina = _xmlPlugin(plugin)
 		if radacina is not None:

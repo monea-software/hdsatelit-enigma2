@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# HDS-MARCA: skin HDSatelit, Monea Software pentru HD Satelit, 2026
-# Convertorul skinului HDSatelit (hdsatelit.com) pentru valori care se schimba in timp:
-# semnal, calitate, BER, tuner, stratul DVB-T2 / DAB.
-# Sursa: session.CurrentService. Se pune doar pe pagina tehnica (SecondInfoBar).
+# HDS-BRAND: skin HDSatelit, Monea Software for HD Satelit, 2026
+# Skin converter HDSatelit (hdsatelit.com) for values that change over time: signal,
+# quality, BER, tuner, DVB-T2 / DAB layer. Source:
+# session.CurrentService. Put only on the technical page (SecondInfoBar).
 #
-# Cronometrul merge DOAR cat widgetul se vede (pornit in doSuspend(0), oprit in
-# doSuspend(1) si in destroy). Placa se citeste o data la 0,5 s pentru toate
-# widgeturile la un loc, nu separat pentru fiecare.
+# The timer runs ONLY while the widget is visible (started in doSuspend(0), stopped
+# in doSuspend(1) and in destroy). The board is read once every 0,5 s for
+# all widgets together, not separately for each.
 from __future__ import absolute_import
 
 from time import monotonic
@@ -45,7 +45,7 @@ _EVENTS = _events()
 _EV_START = getattr(iPlayableService, "evStart", None) if iPlayableService is not None else None
 _EV_EPG = getattr(iPlayableService, "evUpdatedEventInfo", None) if iPlayableService is not None else None
 
-# nume -> (metoda, e boolean, interval ms)
+# name -> (method, is boolean, interval ms)
 TYPES = {
 	"Signal": ("_signal", False, 1000),
 	"Quality": ("_quality", False, 1000),
@@ -53,7 +53,7 @@ TYPES = {
 	"Tuner": ("_tuner", False, 1000),
 	"Locked": ("_locked", True, 1000),
 	"NoLock": ("_no_lock", True, 1000),
-	# textul „Fără semnal" doar cand NoLock e adevarat, altfel gol (fereastra video din lista de canale)
+	# "No signal" text only when NoLock is true, otherwise empty (video window in channel list)
 	"NoLockText": ("_no_lock_text", False, 1000),
 	"SignalGood": ("_signal_good", True, 1000),
 	"SignalWarn": ("_signal_warn", True, 1000),
@@ -66,83 +66,105 @@ TYPES = {
 	"LayerIsDab": ("_layer_dab", True, 2000),
 	"LayerTitle": ("_layer_title", False, 2000),
 	"LayerLine": ("_layer_line", False, 2000),
-	# rotirea paginilor: pus o singura data pe ecran (widget fara text); value = pagina activa
+	# page rotation: placed only once on screen (widget without text); value = active page
 	"PageTick": ("_page_tick", False, 500),
-	# semnal cinstit: dB doar pe placile cu valoare reala, altfel SNR brut % din driver
+	# honest signal: dB only on tuners with real values, otherwise raw SNR % from driver
 	"SnrHonest": ("_snr_honest", False, 1000),
 	"SnrLabel": ("_snr_label", False, 1000),
 	"SnrIsDb": ("_snr_is_db", True, 1000),
-	# 0.7.5 (LCF, baderwabas): SNR-ul in dB pe bara intai. SnrDb: numai valoarea in dB, gol cand placa nu da dB adevarat
-	# (tema Pro, langa procente); QualityDb: dB cand placa il da, altfel textul lui Quality, valoarea (bara) ramane a lui
-	# Quality (tema Clasic, in locul procentelor, unde randul tehnic nu mai are loc)
+	# 0.7.5 (LCF, baderwabas): SNR in dB on the first bar. SnrDb: only the dB value, empty when the tuner does not provide real dB
+	# (Pro theme, next to percentages); QualityDb: dB when the tuner provides it, otherwise Quality text, the value (bar) remains
+	# Quality's (Classic theme, in place of percentages, where the technical row no longer fits)
 	"SnrDb": ("_snr_db", False, 1000),
 	"QualityDb": ("_quality_db", False, 1000),
 	"TunerState": ("_tuner_state", False, 1000),
-	# motor: pozitia din setari si miscarea (doar cand tunerul are motor)
+	# motor: position from settings and movement (only when the tuner has a motor)
 	"RotorPosition": ("_rotor_position", False, 1000),
 	"RotorMoving": ("_rotor_moving", True, 1000),
-	# receptor: fisiere mici din /proc, citite rar si doar cat widgetul se vede
+	# receiver: small files from /proc, read rarely and only while the widget is visible
 	"CpuLoad": ("_cpu_load", False, 2000),
 	"MemFree": ("_mem_free", False, 5000),
 	"Temperature": ("_temperature", False, 2000),
 	"Uptime": ("_uptime", False, 30000),
 	"StreamClients": ("_stream_clients", False, 5000),
-	# 0.8.0 (FX1, tamiciav7): "CPU 23% · RAM 61% · 52 °C" in the channel bar, only with "Procesorul, memoria și
-	# temperatura în bara canalului" (config.usage.hds_bara_sistem); read only while the bar is visible
+	# 0.8.0 (FX1, tamiciav7): "CPU 23% · RAM 61% · 52 °C" in the channel bar, only with "Processor, memory and
+	# temperature in the channel bar" (config.usage.hds_bara_sistem); read only while the bar is visible
 	"SysBar": ("_sys_bar", False, 2000),
-	# SysBarOn = randul e pornit din meniu (fundalul lui in tema Pro, ca EcmLineOn); numai alegerea, fara citiri
+	"SysBarVideo": ("_sys_bar_video", False, 2000),
+	# SysBarOn = row is enabled from menu (its background in Pro theme, like EcmLineOn); selection only, no reads
 	"SysBarOn": ("_sys_bar_on", True, 2000),
 	"SysCpu": ("_sys_cpu", False, 2000),
 	"SysMem": ("_sys_mem", False, 2000),
 	"SysTemp": ("_sys_temp", False, 2000),
-	# procesorul (cpufreq, numai citire) si reteaua (ruta implicita; Internet printr-o proba pe fir separat)
+	# processor (cpufreq, read-only) and network (default route; Internet via a separate thread probe)
 	"CpuFreq": ("_cpu_freq", False, 2000),
-	# pagina 6, coloana procesorului: modul si plafonul, tensiunea, timpul pe fiecare frecventa (Components/HdsProcesor,
-	# numai pe imaginea HDSatelit: o citire memorata 2 s, aceeasi pentru ecranul Procesor si web; altundeva gol)
+	# page 6, processor column: mode and ceiling, voltage, time on each frequency (Components/HdsProcesor, only
+	# on HDSatelit image: one reading cached for 2 s, same for Processor screen and web; empty elsewhere)
 	"CpuMod": ("_cpu_mod", False, 2000),
 	"CpuVolt": ("_cpu_volt", False, 2000),
 	"CpuTrepte": ("_cpu_trepte", False, 2000),
 	"NetIp": ("_net_ip", False, 5000),
 	"NetLink": ("_net_link", False, 5000),
 	"NetInternet": ("_net_internet", False, 5000),
-	# pagina 4: lista CAID-urilor derulabila (CaSys,<n>,<randuri vazute>), sistemul decriptat acum in caseta
-	# (CaSysAct / CaSysOn), CaIds, CaCount; EcmRow,<n> = ce spune camul (HdsCommon.ecm_rows), fara cititor si fara
-	# adrese.
-	# La ceas, fiindca un ECM nou nu trimite niciun eveniment de serviciu.
+	# page 4: scrollable CAID list (CaSys,<n>,<visible rows>), currently decrypted system in box (CaSysAct
+	# / CaSysOn), CaIds, CaCount; EcmRow,<n> = what the CAM says (HdsCommon.ecm_rows), without reader and without
+	# addresses.
+	# At clock, because a new ECM does not send any service event.
 	"CaSys": ("_ca_sys", False, 2000),
 	"CaSysAct": ("_ca_sys_act", False, 2000),
 	"CaSysOn": ("_ca_sys_on", True, 2000),
 	"CaIds": ("_ca_ids", False, 2000),
 	"CaCount": ("_ca_count", False, 2000),
 	"EcmRow": ("_ecm_row", False, 2000),
-	# bara de jos: sistemul prin care se decripteaza acum, intr-o caseta (AccessBox / AccessBoxOn); celelalte ca text
-	# (AccessRest,Box cat e caseta; AccessRest,NoBox = tot accesul cand nu e nimic decriptat acum)
+	# bottom bar: system currently decrypting, in a box (AccessBox / AccessBoxOn); others as text (AccessRest,Box
+	# while in box; AccessRest,NoBox = all access when nothing is currently decrypted)
 	"AccessBox": ("_access_box", False, 2000),
+	"AccessBadge": ("_access_badge", False, 2000),
 	"AccessBoxOn": ("_access_box_on", True, 2000),
 	"AccessRest": ("_access_rest", False, 2000),
-	# bara canalului: randul ECM (HdsCommon.ecm_line: sistemul, CAID-ul, timpul ECM, protocolul), numai cu alegerea
-	# „Informația ECM în bara canalului” si cat camul decripteaza canalul; EcmLineOn = randul are text (fundalul lui)
+	# channel bar: ECM row (HdsCommon.ecm_line: system, CAID, ECM time, protocol), only with "ECM information in
+	# channel bar" selection and while the CAM is decrypting the channel; EcmLineOn = row has text (its background)
 	"EcmLine": ("_ecm_line", False, 2000),
 	"EcmLineOn": ("_ecm_line_on", True, 2000),
-	# a doua bara, pagina 1: debitul masurat pe DVB (HdsCommon.debit_text; „Debitul în a doua bară”): Debit = videoul si
-	# sunetul, Debit,Label[,Upper] = eticheta numai langa o valoare, Debit,Stat = minimul, maximul si media videoului.
-	# La ceas de 1 s: numaratorul din demux se opreste singur dupa 5 s fara intrebari
+	# second bar, page 1: bitrate measured on DVB (HdsCommon.debit_text; "Bitrate in second bar"): Debit =
+	# video and audio, Debit,Label[,Upper] = label only next to a value, Debit,Stat = video min, max and
+	# average. At 1 s clock: demux counter stops itself after 5 s without queries
 	"Debit": ("_debit", False, 1000),
-	# pagina 5: randul scurt din banda dupa o inregistrare pusa din bara
+	# page 5: short row in the band after a recording set from the bar
 	"EpgNote": ("_epg_note", False, 1000),
 }
 
-# tipurile care pot arata eticheta cititorului (HdsCommon.ecm_sursa)
+# 96 px badge uses stable names from table, independent of
+# interface language and compact ECM line option.
+_BADGE_NAMES = {
+	"Seca Mediaguard": "SECA", "Viaccess": "VIA", "Irdeto": "IRD", "NDS VideoGuard": "NDS",
+	"Nagravision": "NAGRA", "CryptoWorks": "CRW", "CryptoWorks China": "CRW", "PowerVu": "PWV",
+	"BetaCrypt": "BETA", "BISS-CA": "BISS", "DigiCipher": "DIGI", "Tongfang": "TGF",
+	"DRE-Crypt": "DRE", "DRE-Crypt 3": "DRE3", "BulCrypt": "BUL", "Panaccess": "PAN",
+	"Verimatrix": "VMX", "Cryptoguard": "CGD", "CI Plus": "CI+", "Widevine": "WDV",
+	"Latens": "LAT", "Sumavision": "SUMA", "Griffin": "GRIF", "Tandberg": "TAND",
+	"TV/Com": "TVCOM", "Crypton": "CPTN",
+}
+
+
+def _badge_name(caid):
+	name = C.caid_name(caid)
+	if not name:
+		return "%04X" % caid
+	return _BADGE_NAMES.get(name) or name.split()[0][:5].upper()
+
+
+# types that can show the reader label (HdsCommon.ecm_sursa)
 ECM_CITITOR = ("_ecm_row", "_ecm_line", "_ecm_line_on")
 
 GOOD = 55
 WARN = 30
 EMPTY = ("", False, 0)
 
-# CpuLoad: procentul e diferenta a doua citiri din /proc/stat. Prima citire se face cand se construieste ecranul. La
-# prima afisare, fara o diferenta proaspata, HdsCommon.cpu_load da masurarea pazei procesorului (imaginea HDSatelit);
-# fara ea, cat caseta n-a aratat inca un procent, citirea noua se face dupa numai CPU_PAS_SCURT_S de la cea dinainte,
-# iar sondajul urmator vine dupa CPU_SONDAJ_SCURT_MS (de cel mult CPU_SONDAJE_SCURTE ori), nu dupa 2 s.
+# CpuLoad: percentage is the difference of two reads from /proc/stat. First read is done when the screen is built. On first
+# display, without a fresh difference, HdsCommon.cpu_load gives the processor guard measurement (HDSatelit image); without
+# it, until the box has not yet shown a percentage, the new read is done after only CPU_PAS_SCURT_S from the previous one,
+# and the next poll comes after CPU_SONDAJ_SCURT_MS (at most CPU_SONDAJE_SCURTE times), not after 2 s.
 CPU_PAS_SCURT_S = 0.2
 CPU_SONDAJ_SCURT_MS = 250
 CPU_SONDAJE_SCURTE = 3
@@ -184,35 +206,39 @@ class HdsSignal(Poll, Converter):
 				self._fn, self._isbool, self._interval = spec
 			if C is not None:
 				C.refresh_lang()
-				# P<n>: gol si fara citiri cat pagina n nu se vede; OnS/OnC/OnT/OnDvb/OnIp: doar la felul acela de receptie
+				# P<n>: empty and no reads while page n is not visible; OnS/OnC/OnT/OnDvb/OnIp: only for that reception type
 				self._page, self._filters = C.parse_page_filters(self._opts)
 				if self._page:
 					C.page_subscribe(self, self._page)
 				if name == "CaSys" and len(self._opts) > 1:
 					C.ca_visible(self._opts[1])
-				# eticheta cititorului (Arată hop-urile și cititorul): redesenat pe loc inainte de o captura
+				# reader label (Show hops and reader): redrawn on the spot before a capture
 				if self._fn in ECM_CITITOR and hasattr(C, "ecm_inregistreaza"):
 					C.ecm_inregistreaza(self)
 				if name == "CpuLoad":
-					# prima citire cat se face ecranul: la aratare e deja una cu care se face diferenta
+					# first read while screen is being made: upon showing there is already one to calculate the difference
 					C.cpu_sample()
-			# doar intervalul; timerul porneste cand widgetul se vede
+			# interval only; timer starts when the widget is visible
 			self.poll_interval = self._interval
 		except Exception as e:
 			self._fn = None
 			if C is not None:
 				C.log_once("HdsSignal init", e)
 
-	# ------------------------------------------------------------ legatura cu enigma2
+	# ------------------------------------------------------------ link with enigma2
 
 	def _hidden_page(self):
-		"""Pagina lui nu se vede: alta pagina activa sau ecranul cu pagini ascuns (HdsCommon.page_hidden)."""
-		if not self._page or C is None:
+		"""Its page is not visible: another page active or the page screen hidden (HdsCommon.page_hidden)."""
+		page = self._page
+		if not page or C is None:
 			return False
-		ascunsa = getattr(C, "page_hidden", None)
-		if ascunsa is not None:
-			return ascunsa(self._page)
-		return C.page_active() != self._page
+		# VIT2112A: read directly, as in HdsInfo._pagina_ascunsa
+		try:
+			pages = C._pages
+		except AttributeError:
+			ascunsa = getattr(C, "page_hidden", None)
+			return ascunsa(page) if ascunsa is not None else C.page_active() != page
+		return not pages["shown"] or pages["active"] != page
 
 	def doSuspend(self, suspended):
 		try:
@@ -221,7 +247,7 @@ class HdsSignal(Poll, Converter):
 				if self._fn == "_page_tick" and C is not None:
 					C.page_stop()
 				if self._fn in ECM_CITITOR:
-					# ecranul ascuns nu tine eticheta cititorului in widget (un ecran ascuns se poate citi sau captura)
+					# hidden screen does not keep the reader label in the widget (a hidden screen can be read or captured)
 					self._fara_cititor = True
 					self._val = None
 					Converter.changed(self, (self.CHANGED_POLL,))
@@ -253,31 +279,33 @@ class HdsSignal(Poll, Converter):
 				self._page_events(kind, what)
 				return
 			if kind == self.CHANGED_SPECIFIC:
-				if what[1] not in _EVENTS:
+				# The upstream video converter already filters its own service events.
+				if what[1] not in _EVENTS and self._fn != "_sys_bar_video":
 					return
 				if C is not None and _eveniment_citire[0] is not what:
 					from Components.Converter.HdsInfo import invalideazaCitiriPagina
 					invalideazaCitiriPagina(what)
 					_layer_memo.update(t=-1000.0, ref=None, val=None)
 					_eveniment_citire[0] = what
+					if what[1] == _EV_START:
+						# once for the event, not for each of the ~80 converters
+						C.refresh_lang()
 				if what[1] == _EV_START:
 					self._lipsa_ref = None
 					self._lipsa_din = None
-				if what[1] == _EV_START and C is not None:
-					C.refresh_lang()
 				self._fok = None
 				self._ctx = None
 			self._what = what if kind == self.CHANGED_SPECIFIC else None
 			self._val = None
-			if self._hidden_page():
-				return  # pagina lui nu se vede: iese inainte de orice citire din placa
+			if self._page and self._hidden_page():
+				return  # its page is not visible: exits before any tuner read
 			Converter.changed(self, what)
 		except Exception as e:
 			if C is not None:
 				C.log_once("HdsSignal changed", e)
 
 	def _page_events(self, kind, what):
-		"""PageTick: la tic muta pagina cand ii vine randul; la zap reporneste de la pagina 1; la EPG nou reface lista."""
+		"""PageTick: on tick moves page when its turn comes; on zap restarts from page 1; on new EPG rebuilds list."""
 		if C is None or self.suspended:
 			return
 		if kind == self.CHANGED_POLL:
@@ -288,13 +316,13 @@ class HdsSignal(Poll, Converter):
 				C.page_start(C.Reader(self.source, None))
 			elif ev in _EVENTS or (ev is not None and ev == _EV_EPG):
 				if ev == _EV_EPG:
-					# lista ghidului se reciteste inainte de a se hotari paginile valide (convertoarele HdsInfo pot primi
-					# acelasi eveniment dupa PageTick)
+					# guide list is re-read before deciding valid pages (HdsInfo converters can receive the
+					# same event after PageTick)
 					C.epg_changed(what)
 				C.page_tick(C.Reader(self.source, what), True)
 
 	def _on_page(self):
-		"""Chemat de HdsCommon.page_set cand pagina acestui convertor intra sau iese de pe ecran."""
+		"""Called by HdsCommon.page_set when this converter's page enters or leaves the screen."""
 		try:
 			vechi = self._val
 			self._val = None
@@ -302,7 +330,7 @@ class HdsSignal(Poll, Converter):
 			self._fok = None
 			self._ctx = None
 			if self._fn == "_cpu_load":
-				# pagina intra: procentul se cere iar cu pasul scurt; pagina iese: sondajul inapoi la intervalul lui
+				# page enters: percentage requested again with short step; page exits: polling back to its interval
 				self._cpu_gol = True
 				self._cpu_scurte = 0
 				if self._hidden_page():
@@ -315,7 +343,7 @@ class HdsSignal(Poll, Converter):
 				C.log_once("page", e)
 
 	def _on_refresh(self, what):
-		"""Date comune ca HdsInfo dupa alegerea unei piste sau reimprospatare."""
+		"""Common data as HdsInfo after track selection or refresh."""
 		self._what = what
 		self._fok = None
 		self._ctx = None
@@ -346,7 +374,7 @@ class HdsSignal(Poll, Converter):
 			if C is not None:
 				C.log_once(self._fn or "HdsSignal", e)
 		finally:
-			# Cititorul poate tine serviciul nativ numai cat se calculeaza acest camp.
+			# Reader can hold the native service only while this field is calculated.
 			self._citire = None
 			self._calcul = False
 		self._val = v
@@ -400,22 +428,22 @@ class HdsSignal(Poll, Converter):
 		except Exception:
 			pass
 
-	# ------------------------------------------------------------ citiri
+	# ------------------------------------------------------------ readings
 
 	def _service_ref(self):
 		r = self._reader()
 		return r.service(), r.sref()
 
 	def _status(self, chei=None):
-		# chei: numai ce arata convertorul (pe Vu+ fiecare valoare e o citire pe I2C, vezi HdsCommon.frontend_status)
+		# keys: only what the converter shows (on Vu+ each value is an I2C read, see HdsCommon.frontend_status)
 		service, sref = self._service_ref()
 		if service is None:
 			return None, sref
 		return C.frontend_status(service, sref, chei), sref
 
 	def _pct(self, key):
-		# la un post DAB+ / program DVB-T2 prin releu frontend_status da tunerul care tine purtatorul (receptie.json),
-		# iar fara date None: bara ramane goala, nu „0%”
+		# on a DAB+ station / DVB-T2 program via relay frontend_status gives the tuner holding the carrier (receptie.json), and
+		# without data None: bar remains empty, not "0%"
 		st, sref = self._status((key,))
 		if st:
 			return C.percent16(st.get(key))
@@ -427,13 +455,10 @@ class HdsSignal(Poll, Converter):
 	def _signal(self):
 		f = self._iptv()
 		if f is not None:
-			if f.get("direct"):
-				p = f.get("buffer_pct")
-				return (u"%d%%" % p, int(p)) if p is not None else (u"", 0)
-			# timpul de raspuns al serverului, in locul semnalului: bara plina pana la 100 ms, goala la o secunda
+			# server response time, in place of signal: bar full up to 100 ms, empty at one second
 			ms = f.get("raspuns_ms")
 			if ms is None:
-				return (u"", 0)
+				return (u"-", 0)
 			return (u"%d ms" % ms, max(5, min(100, 110 - ms // 10)))
 		p = self._pct("power")
 		return (u"%d%%" % p, p) if p is not None else (u"", 0)
@@ -441,14 +466,16 @@ class HdsSignal(Poll, Converter):
 	def _quality(self):
 		f = self._iptv()
 		if f is not None:
-			# viteza, in locul calitatii; bara arata cat e in tampon (plina de la 5 secunde)
-			from Components.HdsIptvRedare import textViteza
+			# speed, in place of quality; bar shows buffer status (full from 5 seconds)
 			s = f.get("tampon_s")
-			return (textViteza(f.get("viteza")), min(100, int(s * 20)) if s is not None else int(f.get("buffer_pct", 0)))
+			return (C.debit_flux(f) or u"-", min(100, int(s * 20)) if s is not None else int(f.get("buffer_pct", 0)))
 		p = self._pct("quality")
 		return (u"%d%%" % p, p) if p is not None else (u"", 0)
 
 	def _ber(self):
+		f = self._iptv()
+		if f is not None:
+			return (C.tampon_flux(f), 0)
 		st, sref = self._status(("ber",))
 		b = C.ival(st or {}, "ber")
 		if b < 0 or not st:
@@ -474,7 +501,7 @@ class HdsSignal(Poll, Converter):
 		if self._lipsa_ref != sref or self._lipsa_din is None:
 			self._lipsa_ref = sref
 			self._lipsa_din = acum
-		# Tunerul are timp sa se acorde dupa schimbarea canalului.
+		# Tuner has time to tune after channel change.
 		return acum - self._lipsa_din >= 1.5
 
 	def _no_lock_text(self):
@@ -502,7 +529,7 @@ class HdsSignal(Poll, Converter):
 	def _quality_bad(self):
 		return self._level("quality", 0, WARN)
 
-	# ------------------------------------------------------------ stratul DVB-T2 / DAB
+	# ------------------------------------------------------------ DVB-T2 / DAB layer
 
 	def _layer(self):
 		service, sref = self._service_ref()
@@ -546,10 +573,10 @@ class HdsSignal(Poll, Converter):
 	def _page_tick(self):
 		return (u"", C.page_active())
 
-	# ------------------------------------------------------------ semnal cinstit
+	# ------------------------------------------------------------ honest signal
 
 	def _kind(self):
-		"""(fel receptie din transponder, tunerul, pozitia orbitala), tinut pana la urmatorul eveniment de serviciu."""
+		"""(reception type from transponder, tuner, orbital position), held until next service event."""
 		if self._ctx is None:
 			r = self._reader()
 			if r.info() is None:
@@ -567,6 +594,9 @@ class HdsSignal(Poll, Converter):
 		return snr, C.snr_db_honest(snr, self._kind()[0])
 
 	def _snr_honest(self):
+		f = self._iptv()
+		if f is not None:
+			return (C.tampon_flux(f) or u"-", 0)
 		snr, db = self._snr()
 		if db is not None:
 			return (C.fmt_dec(db, 1) + u" dB", min(100, int(db)))
@@ -576,6 +606,9 @@ class HdsSignal(Poll, Converter):
 		return (u"%d%%" % raw, raw)
 
 	def _snr_label(self):
+		if self._iptv() is not None:
+			t = _("Tampon")
+			return C.upper(t) if "Upper" in self._opts else t
 		snr, db = self._snr()
 		if db is not None:
 			t = C.tr("snr")
@@ -589,9 +622,9 @@ class HdsSignal(Poll, Converter):
 		return self._snr()[1] is not None
 
 	def _snr_db(self):
-		"""SNR in dB (de pilda 12,4 dB) numai cand placa da o valoare adevarata (C.snr_db_honest); altfel gol, nu procente:
-		procentele sunt deja in CALITATE, langa. Gol si cand omul a ales procentele (0.7.7, SRF: C.semnal_in_db)."""
-		if not C.semnal_in_db():
+		"""SNR in dB (e.g., 12.4 dB) only when tuner gives a true value (C.snr_db_honest); otherwise empty, not percentages: percentages
+		are already in QUALITY, next to it. Empty also when the user chose percentages (0.7.7, SRF: C.semnal_in_db)."""
+		if not C.semnal_in_db() or self._iptv() is not None:
 			return (u"", 0)
 		db = self._snr()[1]
 		if db is None:
@@ -599,9 +632,9 @@ class HdsSignal(Poll, Converter):
 		return (C.fmt_dec(db, 1) + u" dB", min(100, int(db)))
 
 	def _quality_db(self):
-		"""Valoarea de langa CALITATE: SNR in dB cand placa da o valoare adevarata, altfel procentele (si viteza la
-		canalele de internet), ca Quality; valoarea numerica ramane a lui Quality. Cu procentele alese (0.7.7, SRF:
-		C.semnal_in_db) ramane Quality, ca inainte de LCF."""
+		"""Value next to QUALITY: SNR in dB when tuner gives a true value, otherwise percentages (and speed for
+		internet channels), like Quality; numerical value remains Quality's. With percentages chosen (0.7.7, SRF:
+		C.semnal_in_db) it remains Quality, as before LCF."""
 		q = self._quality()
 		if self._iptv() is not None or not C.semnal_in_db():
 			return q
@@ -627,8 +660,8 @@ class HdsSignal(Poll, Converter):
 		return cur, moving, pos
 
 	def _rotor_position(self):
-		"""Unde e antena: satelitul si, cu USALS pe imaginea HDSatelit, unghiul motorului. Cand setarile nu au ultima
-		pozitie, dar tunerul are semnal pe satelitul cerut, antena e acolo."""
+		"""Where the antenna is: satellite and, with USALS on HDSatelit image, motor angle. When settings lack the last position,
+		but the tuner has signal on the requested satellite, the antenna is there."""
 		x = self._rotor()
 		if x is None:
 			return u""
@@ -672,11 +705,13 @@ class HdsSignal(Poll, Converter):
 		return (u"%d / %d MB" % (free, total), max(0, min(100, free * 100 // max(total, 1))))
 
 	def _temperature(self):
-		# proaspata din HdsProcesor (citirea de 2 s) unde exista; altfel senzorul citit de HdsCommon (memorat 20 s)
+		# fresh from HdsProcesor (2 s read) where it exists; otherwise sensor read by HdsCommon (cached 20 s)
 		t = C.procesor_temperatura()
 		if t is None:
 			t = C.temperature()
-		return (u"%d °C" % t, min(100, t)) if t is not None else (u"", 0)
+		if t is None:
+			return u"", 0
+		return (u"%d" if "Number" in self._opts else u"%d °C") % t, min(100, t)
 
 	def _sys_bar(self):
 		"""Processor load, used memory and temperature on one line, each part only when it can be read."""
@@ -693,6 +728,13 @@ class HdsSignal(Poll, Converter):
 		if t:
 			parti.append(t)
 		return (C.join(parti), 0)
+
+	def _sys_bar_video(self):
+		# Keep the Pro footer independent of the optional system readings.
+		system, value = self._sys_bar()
+		if C.optiune_usage("hds_rezolutie_intreaga", False):
+			system = C.join([system, self.source.text])
+		return system, value
 
 	def _sys_bar_on(self):
 		return C.optiune_usage("hds_bara_sistem", False) and not C.optiune_usage("hds_bara_sistem_compact", False)
@@ -735,6 +777,12 @@ class HdsSignal(Poll, Converter):
 		return C.procesor_camp("trepte")
 
 	def _net_ip(self):
+		if "Local" in self._opts:
+			if not self.poll_enabled:
+				return ""
+			from Components.HdsStareRetea import ipv4_locala
+			ip = ipv4_locala()
+			return "IP  " + ip if ip else ""
 		iface, ip, wifi = C.net_default()
 		return ip if iface else C.tr("net_none")
 
@@ -744,10 +792,10 @@ class HdsSignal(Poll, Converter):
 	def _net_internet(self):
 		return C.net_internet_text()
 
-	# ------------------------------------------------------------ pagina 4 si bara de jos: accesul, camul
+	# ------------------------------------------------------------ page 4 and bottom bar: access, CAM
 
 	def _reader(self):
-		"""Un cititor pe calcul; valorile Python sunt comune numai aceleiasi ture GUI."""
+		"""One reader per calculation; Python values are common only to the same GUI turn."""
 		r = self._citire
 		if r is None:
 			from Components.Converter.HdsInfo import cititorPagina
@@ -805,6 +853,28 @@ class HdsSignal(Poll, Converter):
 	def _access_box(self):
 		return C.active_system_short(self._reader())
 
+	def _access_badge(self):
+		r = self._reader()
+		# Same condition as IsCrypted background. FTA has its own label.
+		if r.kind() not in C.DVB_KINDS_ALL or r.acces() != "criptat":
+			return ""
+		active = C.ecm_active(r)
+		if active > 0:
+			return _badge_name(active)
+		# Without valid response, we show channel systems in their order.
+		# Multiple CAIDs of the same system occupy a single slot.
+		names = []
+		for caid in C._service_caids(r):
+			name = _badge_name(caid)
+			if name not in names:
+				names.append(name)
+				if len(names) == 2:
+					break
+		if not names:
+			return C.tr("flag_crypt")
+		text = "/".join(names)
+		return text if len(text) <= 7 else names[0] + "+"
+
 	def _access_box_on(self):
 		return bool(C.active_system_short(self._reader()))
 
@@ -812,8 +882,8 @@ class HdsSignal(Poll, Converter):
 		r = self._reader()
 		act = C.ecm_active(r)
 		if "Box" in self._opts:
-			# langa caseta locul e mic: Max<n> = cel mult n litere (skinul le masoara pe fontul lui); sistemele care nu
-			# incap se sar, lista intreaga e pe pagina accesului
+			# next to the box space is small: Max<n> = at most n letters (skin measures them on its font); systems that don't
+			# fit are skipped, full list is on the access page
 			n = 0
 			for o in self._opts:
 				if o.startswith("Max") and o[3:].isdigit():
@@ -824,12 +894,12 @@ class HdsSignal(Poll, Converter):
 		return C.access_short(r, act)
 
 	def _semnal_bara(self):
-		"""0.8.0 DBB0 (dorinelu, forum 795, Vu+ Solo4K): "dB si BER in bara canalului" (config.usage.hds_db_ber_bara, Nu din
-		fabrica): SNR-ul in dB (cand placa il da) si BER-ul, ca pe pagina Receptie si semnal, la coada randului ECM din
-		bara canalului; gol cu Nu, pe canalele fara tuner sau fara citire. Aceeasi citire a tunerului ca pagina."""
+		"""0.8.0 DBB0 (dorinelu, forum 795, Vu+ Solo4K): "dB and BER in channel bar" (config.usage.hds_db_ber_bara, No by
+		default): SNR in dB (when tuner provides it) and BER, like on Reception and signal page, at the end of the ECM row
+		in the channel bar; empty with No, on channels without tuner or without reading. Same tuner read as page."""
 		if not C.optiune_usage("hds_db_ber_bara", False):
 			return u""
-		# numai cu tunerul prins pe semnal: la o inregistrare redata sau fara semnal BER-ul ar fi un 0 fals
+		# only with tuner locked on signal: on a played recording or without signal BER would be a false 0
 		st, sref = self._status(("ber", "lock"))
 		if not st or C.ival(st, "lock") != 1:
 			return u""
@@ -840,19 +910,25 @@ class HdsSignal(Poll, Converter):
 		return C.join([db, u"BER %d" % ber])
 
 	def _ecm_line(self):
-		"""Semnalul ramane la coada; forma compacta se masoara cu fontul final."""
-		semnal = self._semnal_bara()
+		"""The lower row uses the same visibility and capture policy as the standard row."""
 		from Components.HdsEcmTema import compact, randBara
-		cititor = False if semnal else not self._fara_cititor
-		text = C.ecm_line(self._reader(), cititor, campuri=True) if compact() else C.ecm_line(self._reader(), cititor)
+		scurt = "Full" in getattr(self, "_opts", ())
+		semnal = "" if scurt else self._semnal_bara()
+		cititor = not semnal and not self._fara_cititor
+		if scurt or compact():
+			text = C.ecm_line(self._reader(), cititor, campuri=True, scurt=scurt)
+			if scurt:
+				return C.join(text)
+		else:
+			text = C.ecm_line(self._reader(), cititor)
 		return randBara(self, text, semnal)
 
 	def _ecm_line_on(self):
 		return bool(self._ecm_line())
 
 	def _ecm_reimprospateaza(self):
-		"""Chemat de HdsCommon cand eticheta cititorului se ascunde (o captura urmeaza): textul nou acum, si pe un ecran
-		ascuns."""
+		"""Called by HdsCommon when reader label is hidden (a capture follows): new text now, even on a hidden
+		screen."""
 		self._val = None
 		Converter.changed(self, (self.CHANGED_POLL,))
 
@@ -862,14 +938,14 @@ class HdsSignal(Poll, Converter):
 		t = C.debit_text(self._reader(), sref, fel)
 		return C.upper(t) if (t and "Upper" in self._opts) else t
 
-	# ------------------------------------------------------------ pagina 5: randul scurt din banda
+	# ------------------------------------------------------------ page 5: short row in band
 
 	def _epg_note(self):
 		t = C.epg_note()
 		if t:
 			self._note_on = True
 		elif getattr(self, "_note_on", False):
-			# randul a expirat: textele tastelor colorate (HdsInfo EpgKey) se scriu din nou
+			# row expired: colored key texts (HdsInfo EpgKey) are written again
 			self._note_on = False
 			C.page_refresh(C.EPG_PAGE)
 		return t
@@ -886,7 +962,7 @@ def _hex_or(v):
 
 
 def layer_info(r):
-	"""{'kind': 't2mi'|'dab', 'title': u'', 'line': u''} sau None."""
+	"""{'kind': 't2mi'|'dab', 'title': u'', 'line': u''} or None."""
 	if r.info() is None:
 		return None
 	d = r.rj() or {}

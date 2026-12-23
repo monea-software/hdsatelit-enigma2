@@ -2,38 +2,38 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsStocareRetea.py: locurile din reteaua de acasa (filme, muzica si inregistrari de pe un calculator cu Windows, un
-# NAS, un server FTP, WebDAV sau DLNA). O singura logica pentru ecranele de pe televizor (Screens/HdsLocuriRetea.py),
-# pentru pagina web /locations-network (Plugins/Extensions/HdsWebControl/locuri_retea_web.py), pentru playerul de filme si
-# pentru locul inregistrarilor (Components/HdsLocInregistrari.py).
+# HdsStocareRetea.py: locations on the home network (movies, music and recordings from a Windows computer, a
+# NAS, an FTP server, WebDAV or DLNA). A single logic for the TV screens (Screens/HdsLocuriRetea.py), for the
+# web page /locations-network (Plugins/Extensions/HdsWebControl/locuri_retea_web.py), for the movie player and for
+# the recording location (Components/HdsLocInregistrari.py).
 #
-# FELURILE si cum ajung la om:
-#   smb      Windows si NAS: montat de nucleu (cifs, SMB 3.0 -> 2.1 -> 2.0) in /media/net/<nume>; apare in playerul de
-#            fisiere ca orice disc si, dupa proba de scriere si viteza, poate fi locul inregistrarilor.
-#   nfs      NAS si Linux: montat de nucleu (NFS 3 fara blocari, apoi 4) in /media/net/<nume>; la fel ca smb.
-#   ftp      FTP si FTPS (TLS explicit, datele criptate): rasfoit din Python (ftplib); filmul merge prin puntea locala
-#   ftps     (Components/HdsReteaUnealta.py, numai pe 127.0.0.1), parola nu apare in adresa filmului.
-#   webdav   WebDAV pe http sau https: PROPFIND; filmul prin puntea locala (Basic sau Digest).
-#   webdavs
-#   dlna     serverele media din casa (UPnP ContentDirectory): gasite cu SSDP, rasfoite cu Browse, filmul direct de la
-#            server (fara parola); subtitrarile date de server se descarca langa film.
-# Montarea si rasfoirea pornesc NUMAI la cererea omului: nimic nu se cauta si nimic nu se monteaza singur la pornire,
-# afara de locurile la care omul a ales anume "Montat si dupa repornire" (atunci in fundal, la 30 s dupa pornire, pe
-# un fir, cu termen).
+# TYPES and how they reach the
+#   user: smb Windows and NAS: mounted by kernel (cifs, SMB 3.0 -> 2.1 -> 2.0) in /media/net/<name>; appears in the file
+#            player like any disk and, after the write and speed test, can be the recording location. nfs
+#   NAS and Linux: mounted by kernel (NFS 3 without locks, then 4) in /media/net/<name>; same as smb. ftp FTP and
+#   FTPS (explicit TLS, encrypted data): browsed from Python (ftplib); movie runs through local bridge ftps
+#   (Components/HdsReteaUnealta.py, only on 127.0.0.1), password does not appear in the movie address. webdav
+#   WebDAV on http or https: PROPFIND; movie through local bridge (Basic or Digest). webdavs dlna
+#   home media
+#   servers (UPnP ContentDirectory): found with SSDP, browsed with Browse, movie directly from server (no password); subtitles
+#            provided by server are downloaded next to the movie. Mounting and browsing
+# start ONLY at the user's request: nothing is searched and nothing is mounted automatically at boot, except for locations
+# where the user specifically chose "Mounted also after reboot" (then in the background, at 30 s after boot, on a
+# thread, with timeout).
 #
-# PAROLELE: in /etc/enigma2/hdsatelit/retea-parole.bin (0600), criptate cu acelasi plic ca cheile traducerii
-# (Components/HdsTraducereSubtitrari.cripteaza, identitatea receptorului: adresa placii si CID-ul eMMC), cu o eticheta
-# proprie; lista locurilor (fara parole) in retea-locuri.json (0600). Copia setarilor le ia pe amandoua; parolele se
-# citesc numai pe acelasi receptor (pe altul omul le scrie din nou). O parola nu se arata niciodata: nici pe televizor,
-# nici in pagina web, nici in jurnal; montarea o primeste pe intrarea standard a procesului copil.
+# PASSWORDS: in /etc/enigma2/hdsatelit/retea-parole.bin (0600), encrypted with the same envelope as the
+# translation keys (Components/HdsTraducereSubtitrari.cripteaza, receiver identity: board address and CID eMMC), with its
+# own label; list of locations (without passwords) in retea-locuri.json (0600). Settings backup takes both; passwords
+# are read only on the same receiver (on another, the user writes them again). A password is never shown: not on TV, not
+# on the web page, not in the log; the mount receives it on the child process's standard input.
 #
-# FIRELE: nimic din retea nu ruleaza pe firul enigma2. Montarea, demontarea si proba de viteza ruleaza intr-un proces
-# copil (un mount(2) blocat de un server oprit nu tine enigma2), rasfoirea si cautarea in casa pe fire cu termene
-# scurte; rezultatul il culege un eTimer pe firul enigma2 (tragere: reactor.callFromThread nu trezeste prompt bucla
-# imaginii). Un loc montat al carui server nu mai raspunde (verificat la PAZA_S secunde, numai cat e montat ceva) e
-# demontat lenes, ca un statvfs pe el sa nu blocheze ecranele.
+# THREADS: nothing from the network runs on thread enigma2. Mounting, unmounting and speed test run in a child process (a
+# mount(2) blocked by a stopped server does not hold enigma2), browsing and home searching on threads with short timeouts;
+# the result is collected by a eTimer on thread enigma2 (pull: reactor.callFromThread does not promptly wake the image loop).
+# A mounted location whose server no longer responds (checked at PAZA_S seconds, only while something is mounted) is lazily
+# unmounted, so that a statvfs on it does not block the screens.
 #
-# Partea de sus a fisierului nu cere enigma2: probele de pe PC (test_stocare_retea.py) o folosesc direct.
+# The top of the file does not require enigma2: PC tests (test_stocare_retea.py) use it directly.
 
 import errno
 import json
@@ -64,8 +64,8 @@ TERMEN_VITEZA_S = 90
 TERMEN_RETEA_S = 12
 PAZA_S = 60
 INTARZIERE_PORNIRE_S = 30
-VITEZA_MINIMA = 2.5      # MB/s la scriere: sub atat o inregistrare HD pierde bucati
-VITEZA_BUNA = 6.0        # MB/s: si un canal UHD sau doua inregistrari deodata
+VITEZA_MINIMA = 2.5      # MB/s write speed: below this, an HD recording loses chunks
+VITEZA_BUNA = 6.0        # MB/s: and one UHD channel or two simultaneous recordings
 MAX_SUBTITRARE = 4 * 1024 * 1024
 MAX_FISIERE_SUBTITRARI = 12
 
@@ -80,7 +80,7 @@ COD_SERVER = "server"
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -97,7 +97,7 @@ def _jurnal(text):
 	print("[HdsStocareRetea] %s" % text)
 
 
-# ------------------------------------------------------------------ textele
+# ------------------------------------------------------------------ texts
 
 NUME_FEL = {
 	"smb": N_("Calculator cu Windows sau NAS (SMB)"),
@@ -149,7 +149,7 @@ def poateInregistrari(fel):
 	return fel in FELURI_MONTATE
 
 
-# ------------------------------------------------------------------ locurile (fara parole)
+# ------------------------------------------------------------------ locations (without passwords)
 
 _NUME_RX = re.compile(u"^[^\x00-\x1f/\\\\]{1,60}$")
 _GAZDA_RX = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9\-\.]{0,251}[A-Za-z0-9])?$")
@@ -160,7 +160,7 @@ def _scurt(text, n=MAX_TEXT):
 
 
 def gazdaBuna(gazda):
-	"""Un nume de gazda sau o adresa IPv4 (fara schema, fara port, fara spatii)."""
+	"""A hostname or IPv4 address (no scheme, no port, no spaces)."""
 	if not gazda or len(gazda) > 253:
 		return False
 	if re.match(r"^\d{1,3}(\.\d{1,3}){3}$", gazda):
@@ -169,8 +169,8 @@ def gazdaBuna(gazda):
 
 
 def desparteGazda(text, fel):
-	"""Ce scrie omul in campul serverului -> (gazda, port, dosar): '\\\\NAS\\Filme' (Windows), 'smb://nas/filme',
-	'nas:/export' (NFS), 'ftp://server:2121/filme', 'https://server/dav/'."""
+	"""What the user writes in the server field -> (host, port, folder): '\\\\NAS\\Movies' (Windows), 'smb://nas/movies',
+	'nas:/export' (NFS), 'ftp://server:2121/movies', 'https://server/dav/'."""
 	t = (text or u"").strip()
 	port = 0
 	dosar = u""
@@ -197,9 +197,9 @@ def desparteGazda(text, fel):
 
 
 def curata(date, vechi=None):
-	"""Datele unui loc venite din ecran sau din pagina -> (loc, cod eroare sau "", text eroare sau "").
-	Campurile: nume, fel, gazda (si adresa intreaga a unui server DLNA), port, dosar, utilizator, pornire, citire,
-	tls_oricare (un certificat facut acasa la FTPS sau WebDAV HTTPS)."""
+	"""Location data coming from screen or page -> (location, error code or "", error text or
+	""). Fields: name, type, host (and full address of a DLNA server), port, folder, user, boot, read,
+	tls_oricare (a self-made certificate for FTPS or WebDAV HTTPS)."""
 	vechi = vechi or {}
 	fel = _scurt(date.get("fel", vechi.get("fel", u"")), 10)
 	if fel not in FELURI:
@@ -260,13 +260,13 @@ def curata(date, vechi=None):
 		"control": vechi.get("control") or u"",
 	}
 	if fel == "dlna":
-		# adresa ContentDirectory aflata la cautarea in casa: pastrata, daca e pe acelasi aparat ca descrierea
+		# ContentDirectory address found during home search: kept if on the same device as the description
 		from Components import HdsReteaProtocoale as P
 		from urllib.parse import urlsplit
 		control = _scurt(date.get("control") or u"", 300)
 		if control and P.adresaHttpBuna(control, urlsplit(gazda).hostname):
 			loc["control"] = control
-	# un loc mutat pe alt server sau alt dosar trebuie verificat din nou pentru inregistrari
+	# a location moved to another server or folder must be re-verified for recordings
 	if vechi and any(vechi.get(k) != loc[k] for k in ("fel", "gazda", "dosar", "port", "utilizator", "citire")):
 		loc["inregistrari"] = False
 		loc["viteza"] = 0
@@ -275,7 +275,7 @@ def curata(date, vechi=None):
 
 
 def punctPentru(loc, alte=()):
-	"""/media/net/<nume fara spatii si semne>, deosebit de punctele altor locuri."""
+	"""/media/net/<name without spaces and signs>, distinct from other location mount points."""
 	baza = re.sub(r"[^A-Za-z0-9_\-]+", "-", _faraDiacritice(loc.get("nume") or u"")).strip("-")[:32] or "loc"
 	punct = DOSAR_MONTARI + "/" + baza
 	n = 2
@@ -310,7 +310,7 @@ def _scrieAtomic(cale, octeti, mod=0o600, accepta=None):
 
 
 class Locuri(object):
-	"""Lista locurilor omului, in CALE_LOCURI (JSON, 0600, fara parole)."""
+	"""User's location list, in CALE_LOCURI (JSON, 0600, no passwords)."""
 
 	def __init__(self, cale=CALE_LOCURI):
 		self.cale = cale
@@ -356,7 +356,7 @@ class Locuri(object):
 		return None
 
 	def pune(self, loc, accepta=None):
-		"""Adauga (fara id) sau inlocuieste locul. -> locul cu id."""
+		"""Add (no id) or replace location. -> location with id."""
 		locuri = self.lista()
 		if not loc.get("id"):
 			if len(locuri) >= MAX_LOCURI:
@@ -382,14 +382,14 @@ class Locuri(object):
 		return False
 
 
-# ------------------------------------------------------------------ parolele (criptate cu identitatea receptorului)
+# ------------------------------------------------------------------ passwords (encrypted with receiver identity)
 
 ETICHETA_PAROLE = u"retea-locuri|"
 
 
 class Parole(object):
-	"""{id loc: parola} in CALE_PAROLE, cu plicul cheilor de traducere si o identitate proprie (eticheta + identitatea
-	receptorului), deci o cheie de criptare deosebita de a cheilor. `identitate` se poate da (probele)."""
+	"""{location id: password} in CALE_PAROLE, with the translation key envelope and its own identity (label + receiver
+	identity), so an encryption key different from the key keys. `identitate` can be given (tests)."""
 
 	def __init__(self, cale=CALE_PAROLE, identitate=None):
 		self.cale = cale
@@ -429,7 +429,7 @@ class Parole(object):
 		return self.citeste().get(ident)
 
 	def pune(self, ident, parola, accepta=None):
-		"""-> True daca s-a scris; False cand identitatea receptorului nu se poate citi."""
+		"""-> True if written; False if receiver identity cannot be read."""
 		ident_cripto = self.identitate()
 		if not ident_cripto:
 			return False
@@ -442,17 +442,17 @@ class Parole(object):
 		return True
 
 	def pastreaza(self, idei):
-		"""Sterge parolele locurilor care nu mai exista."""
+		"""Delete passwords for non-existent locations."""
 		date = self.citeste()
 		rest = dict((k, v) for k, v in date.items() if k in idei)
 		if len(rest) != len(date) and self.identitate():
 			_scrieAtomic(self.cale, self._modul().cripteaza(rest, self.identitate()), 0o600)
 
 
-# ------------------------------------------------------------------ montarile (citite din /proc/mounts)
+# ------------------------------------------------------------------ mounts (read from /proc/mounts)
 
 def _montari(cale="/proc/mounts"):
-	"""{punct: (sursa, fel)} pentru montarile de sub DOSAR_MONTARI."""
+	"""{mount point: (source, type)} for mounts under DOSAR_MONTARI."""
 	rez = {}
 	try:
 		with open(os.environ.get("HDS_PROBA_MOUNTS") or cale, "r", encoding="utf-8", errors="surrogateescape") as f:
@@ -476,10 +476,10 @@ def sursaAsteptata(loc):
 	return u""
 
 
-# ------------------------------------------------------------------ starea (pe firul enigma2; firele scriu sub lacat)
+# ------------------------------------------------------------------ state (on the enigma2 thread; threads write under lock)
 
 class Stare(object):
-	"""Starea in memorie: pentru fiecare loc {stare, cod, mesaj, vers, punct, timp}; lucrarile in curs."""
+	"""Memory state: for each location {state, code, message, version, point, time}; ongoing tasks."""
 	NEMONTAT = "nemontat"
 	MONTAT = "montat"
 	LUCREAZA = "lucreaza"
@@ -488,7 +488,7 @@ class Stare(object):
 	def __init__(self):
 		self.lacat = threading.RLock()
 		self.locuri = {}
-		self.puncte = {}         # punct -> id, pentru montarile facute de noi
+		self.puncte = {}         # point -> id, for our mounts
 		self.cautare = {"in_lucru": False, "gasite": [], "timp": 0, "cod": ""}
 
 	def pune(self, ident, **campuri):
@@ -527,7 +527,7 @@ def stare():
 
 
 def punctLoc(loc, montari=None):
-	"""Punctul de montare al locului: cel tinut minte, cel gasit in /proc/mounts dupa sursa, sau unul nou."""
+	"""Location mount point: the remembered one, the one found in /proc/mounts by source, or a new one."""
 	s = _STARE.a(loc["id"])
 	montari = _montari() if montari is None else montari
 	sursa = sursaAsteptata(loc)
@@ -541,7 +541,7 @@ def punctLoc(loc, montari=None):
 
 
 def esteMontat(loc, montari=None):
-	"""(montat, punct) dupa /proc/mounts (numai text, fara atingerea serverului)."""
+	"""(mounted, point) from /proc/mounts (text only, no server contact)."""
 	if loc.get("fel") not in FELURI_MONTATE:
 		return False, u""
 	montari = _montari() if montari is None else montari
@@ -556,7 +556,7 @@ def esteMontat(loc, montari=None):
 
 
 def descrie(loc, montari=None, cu_parola=None, parola_text=None):
-	"""Un loc pentru ecran si pagina: fara parola, cu starea si textele."""
+	"""A location for screen and page: no password, with state and texts."""
 	montat, punct = esteMontat(loc, montari)
 	s = _STARE.a(loc["id"])
 	if s["stare"] == Stare.LUCREAZA or loc["id"] in _SALVARI:
@@ -597,7 +597,7 @@ def descrie(loc, montari=None, cu_parola=None, parola_text=None):
 		"inregistrari": bool(loc.get("inregistrari")),
 		"viteza": loc.get("viteza") or 0,
 		"stare_text": textStare(loc, st, s),
-		# in randul listei de pe televizor: fara mesajul intreg al erorii (el sta in detalii)
+		# in the TV list row: without the full error message (it stays in details)
 		"stare_scurt": _t("Nu s-a deschis") if st == Stare.EROARE else textStare(loc, st, s),
 	}
 
@@ -635,12 +635,12 @@ def textStare(loc, st, s):
 	return _t("Gata de răsfoit")
 
 
-# ------------------------------------------------------------------ lucrarile pe fire, culese pe firul enigma2
+# ------------------------------------------------------------------ jobs on threads, collected on the enigma2 thread
 
 _rezultate = []
 _lacat_rez = threading.Lock()
 _ceas = [None]
-SINCRON = [False]       # probele de pe PC: totul pe loc, fara fire
+SINCRON = [False]       # PC tests: everything in-place, no threads
 _termene = {}
 _active = set()
 _limitate = set()
@@ -676,7 +676,7 @@ _FIRE = [0]
 
 
 def lucreaza(tinta, argumente=(), gata=None, nume="HdsStocareRetea", termen=None, cheie=None):
-	"""Ruleaza tinta(*argumente) pe un fir; gata(rezultat) se cheama pe firul enigma2 (eTimer). In probe, pe loc."""
+	"""Runs target(*args) on a thread; done(result) is called on the enigma2 thread (eTimer). In tests, in-place."""
 	if termen is not None or cheie is not None:
 		return _lucreazaLimitat(tinta, argumente, gata, nume, termen, cheie)
 	if SINCRON[0]:
@@ -699,7 +699,7 @@ def lucreaza(tinta, argumente=(), gata=None, nume="HdsStocareRetea", termen=None
 	def fir():
 		try:
 			rez = tinta(*argumente)
-		except Exception as e:      # nimic nu scapa dintr-un fir
+		except Exception as e:      # nothing escapes a thread
 			_jurnal("%s: %s" % (nume, e))
 			rez = {"ok": False, "cod": "alta"}
 		with _lacat_rez:
@@ -730,7 +730,7 @@ def lucreaza(tinta, argumente=(), gata=None, nume="HdsStocareRetea", termen=None
 
 
 def _lucreazaLimitat(tinta, argumente=(), gata=None, nume="HdsStocareRetea", termen=None, cheie=None):
-	"""Pastreaza apelul public cu patru argumente si rezerva cererea pana se termina firul ei."""
+	"""Keep public call with four arguments and reserve request until its thread finishes."""
 	if SINCRON[0]:
 		return lucreaza(tinta, argumente, gata, nume)
 	cheie_fir = cheie if cheie is not None else object()
@@ -765,7 +765,7 @@ _lacat_procese = threading.Lock()
 
 
 def _proces(mod, cerere, termen):
-	"""Ruleaza Components/HdsReteaUnealta.py intr-un proces copil, cererea (cu parola) pe intrarea standard."""
+	"""Run Components/HdsReteaUnealta.py in a child process, request (with password) on standard input."""
 	import subprocess
 	py = PYTHON if os.path.exists(PYTHON) else "python3"
 	cod = ("import sys; sys.path.insert(0, %r); from Components import HdsReteaUnealta as U; "
@@ -800,8 +800,8 @@ def _proces(mod, cerere, termen):
 	try:
 		iesire, _x = p.communicate(intrare, timeout=termen)
 	except (subprocess.TimeoutExpired, OSError) as e:
-		# un mount(2) blocat in nucleu de un server care tace nu se poate opri: copilul primeste semnalul, iar
-		# asteptarea lui ramane pe un fir separat; locul trece pe "termen", nu ramane "se monteaza" la nesfarsit
+		# a mount(2) blocked in kernel by a silent server cannot be stopped: child receives signal, its wait
+		# remains on a separate thread; location switches to "timeout", does not stay "mounting" indefinitely
 		try:
 			p.kill()
 		except OSError:
@@ -811,7 +811,7 @@ def _proces(mod, cerere, termen):
 				p.wait()
 			finally:
 				elibereaza()
-		# Copilul si firul lui raman numarate pana ies, inclusiv dupa termenul cererii.
+		# Child and its thread remain counted until exit, including after request timeout.
 		fir = threading.Thread(target=asteaptaCopil, name="HdsStocareRetea-copil")
 		fir.daemon = True
 		fir.start()
@@ -825,7 +825,7 @@ def _proces(mod, cerere, termen):
 		return {"ok": False, "cod": "alta"}
 
 
-PROCES = [_proces]      # probele inlocuiesc procesul copil
+PROCES = [_proces]      # tests replace the child process
 
 
 def _cerereMontare(loc, parola, punct):
@@ -844,8 +844,8 @@ def _cerereMontare(loc, parola, punct):
 
 
 def _adaugaInListe(punct, nume):
-	"""Locul montat apare in playerul de fisiere si in alegerea dosarelor ca orice disc (Components/Harddisk.py).
-	Fara evenimentul "add": ascultatorii lui (cautarea fisierelor media) ar parcurge tot serverul."""
+	"""Mounted location appears in file player and folder selection like any disk (Components/Harddisk.py).
+	Without "add" event: its listeners (media file search) would traverse the entire server."""
 	try:
 		from Components.Harddisk import harddiskmanager
 		harddiskmanager.addMountedPartition(punct, nume)
@@ -862,8 +862,8 @@ def _scoateDinListe(punct):
 
 
 def monteaza(ident, gata=None, _salvare=False):
-	"""Monteaza locul (smb, nfs) pe un fir, prin procesul copil. gata(rezultat) pe firul enigma2:
-	{ok, cod, mesaj, punct, vers}."""
+	"""Mount location (smb, nfs) on a thread, via child process. done(result) on enigma2 thread: {ok,
+	code, message, point, version}."""
 	loc = locuri().dupaId(ident)
 	if loc is None or loc["fel"] not in FELURI_MONTATE:
 		rez = {"ok": False, "cod": "lipsa" if loc is None else "nesuportat"}
@@ -878,7 +878,7 @@ def monteaza(ident, gata=None, _salvare=False):
 	montat, punct = esteMontat(loc)
 	if montat:
 		_STARE.pune(ident, stare=Stare.MONTAT, punct=punct, cod="", mesaj=u"")
-		# montat inainte (de pilda inaintea unei reporniri a interfetei): din nou in Player media si sub paza
+		# mounted before (e.g., before interface restart): back in Media Player and under monitoring
 		_adaugaInListe(punct, loc["nume"])
 		_pornestePaza()
 		rez = {"ok": True, "punct": punct, "deja": True}
@@ -896,7 +896,7 @@ def monteaza(ident, gata=None, _salvare=False):
 			return False
 	with _STARE.lacat:
 		if _STARE.a(ident).get("stare") == Stare.LUCREAZA:
-			# o montare, demontare sau proba pornita inainte (din ecran sau din web): raspunsul ei vine la cine a pornit-o
+			# a mount, unmount, or test started before (from screen or web): response goes to the initiator
 			if gata:
 				gata({"ok": False, "cod": "ocupat", "mesaj": _t("Se lucrează...")})
 			return False
@@ -964,8 +964,8 @@ def demonteaza(ident, gata=None, numai_liber=False, sesiune=None, _salvare=False
 
 
 def verificaInregistrari(ident, gata=None):
-	"""Proba de scriere si viteza pe locul montat (procesul copil). Bun = cel putin VITEZA_MINIMA MB/s la scriere:
-	atunci locul intra in lista discurilor pentru inregistrari (HdsLocInregistrari.candidati)."""
+	"""Write and speed test on mounted location (child process). Good = at least VITEZA_MINIMA MB/s write
+	speed: then location enters disk list for recordings (HdsLocInregistrari.candidati)."""
 	loc = locuri().dupaId(ident)
 	if loc is None or loc["fel"] not in FELURI_MONTATE:
 		if gata:
@@ -1015,7 +1015,7 @@ def verificaInregistrari(ident, gata=None):
 
 
 def folosesteInregistrari(ident, gata=None, sesiune=None):
-	"""Monteaza, verifica scrierea si viteza, apoi alege efectiv locul, fara alt ecran."""
+	"""Mount, verify write and speed, then effectively select location, without another screen."""
 	def final(rez):
 		if gata:
 			gata(rez)
@@ -1049,7 +1049,7 @@ def folosesteInregistrari(ident, gata=None, sesiune=None):
 
 
 def textViteza(v):
-	"""Fraza dupa proba de viteza (MB/s la scriere)."""
+	"""Phrase after speed test (write MB/s)."""
 	if v < VITEZA_MINIMA:
 		return _t("Locul scrie cu %s MB/s: prea încet pentru înregistrări (trebuie cel puțin %s MB/s). Încearcă un "
 			"cablu de rețea în locul Wi-Fi-ului sau alt server.") % (_numar(v), _numar(VITEZA_MINIMA))
@@ -1067,7 +1067,7 @@ numar = _numar
 
 
 def marime(n):
-	"""4,3 GB / 734 MB / 12 kB (cu virgula), sau "" pentru o marime necunoscuta."""
+	"""4.3 GB / 734 MB / 12 kB (with comma), or "" for unknown size."""
 	if n is None:
 		return u""
 	n = float(n)
@@ -1084,7 +1084,7 @@ def marime(n):
 
 
 def durata(secunde):
-	"""1:45:03 sau 3:07."""
+	"""1:45:03 or 3:07."""
 	try:
 		s = int(secunde)
 	except (TypeError, ValueError):
@@ -1095,8 +1095,8 @@ def durata(secunde):
 
 
 def pentruInregistrari(punct):
-	"""Pentru HdsLocInregistrari.candidati (numai text si memorie, pe firul enigma2): (id, nume, fel) daca punctul e un
-	loc montat de noi si verificat pentru inregistrari, altfel None."""
+	"""For HdsLocInregistrari.candidati (text and memory only, on enigma2 thread): (id, name, type) if point is a
+	location mounted by us and verified for recordings, else None."""
 	punct = (punct or u"").rstrip("/")
 	if not punct.startswith(DOSAR_MONTARI + "/"):
 		return None
@@ -1112,7 +1112,7 @@ def pentruInregistrari(punct):
 	return None
 
 
-# ------------------------------------------------------------------ paza locurilor montate
+# ------------------------------------------------------------------ mounted location guard
 
 _PAZA = [None]
 
@@ -1135,8 +1135,8 @@ _neraspuns = {}
 
 
 def _pazeste():
-	"""La PAZA_S secunde, cat e montat ceva: o legatura TCP scurta spre serverul fiecarui loc montat (pe un fir). Un
-	server care nu raspunde de doua ori la rand: locul se demonteaza lenes, cu un mesaj."""
+	"""At PAZA_S seconds, while something is mounted: a short TCP connection to each mounted location server (on a thread).
+	A server not responding twice in a row: location is lazily unmounted, with a message."""
 	montari = _montari()
 	de_verificat = []
 	for loc in locuri().lista():
@@ -1194,9 +1194,9 @@ def _anunta(text):
 
 
 def reiaMontarile(montari=None, lista=None):
-	"""Dupa o repornire a interfetei (nu a receptorului) montarile raman in nucleu, dar starea din memorie nu: locurile
-	montate se pun din nou in Player media, cu starea si paza lor. Numai text (/proc/mounts), fara atingerea serverului.
-	-> cate locuri montate."""
+	"""After interface (not receiver) restart, mounts remain in kernel, but memory state does not: mounted locations are
+	put back in Media Player, with their state and monitoring. Text only (/proc/mounts), no server contact. -> number
+	of mounted locations."""
 	montari = _montari() if montari is None else montari
 	n = 0
 	for l in (locuri().lista() if lista is None else lista):
@@ -1215,9 +1215,9 @@ def reiaMontarile(montari=None, lista=None):
 
 
 def laPornire():
-	"""Chemat o data la pornirea enigma2: locurile montate inainte (repornirea interfetei) se iau din nou in seama;
-	locurile cu "Montat si dupa repornire" se monteaza in fundal, dupa INTARZIERE_PORNIRE_S, pe rand. Nimic altceva nu
-	se monteaza si nu se cauta singur."""
+	"""Called once at enigma2 boot: previously mounted locations (interface restart) are taken into account; locations
+	with "Mount after reboot" are mounted in background, after INTARZIERE_PORNIRE_S, one by one. Nothing else is
+	mounted or searched automatically."""
 	if _pornireRetea["oprit"] or _pornireRetea["citire"]:
 		return
 	try:
@@ -1231,7 +1231,7 @@ def laPornire():
 	def lucru():
 		lista = montari = None
 		try:
-			# Cititor separat: nu inlocuieste memoria listei editate de utilizator.
+			# Separate reader: does not replace the memory of the user-edited list.
 			lista, montari = Locuri(cale).lista(), _montari()
 		except Exception as e:
 			_jurnal("citirea locurilor la pornire: %s" % type(e).__name__)
@@ -1290,14 +1290,14 @@ _revizieLocuri = 0
 _pornireRetea = {"citire": False, "oprit": False, "legat": False}
 
 
-# ------------------------------------------------------------------ cautarea in casa (pe un fir, la cerere)
+# ------------------------------------------------------------------ home search (on a thread, on request)
 
 TERMEN_CAUTARE_S = 3.5
 
 
 def cautaInCasa(gata=None):
-	"""SSDP (serverele DLNA), NetBIOS (calculatoarele cu Windows si NAS-urile cu fisiere partajate) si mDNS (_smb,
-	_nfs, _webdav, _ftp), numai in reteaua receptorului. Rezultatul: {ok, gasite: [{fel, nume, gazda, port}], cod}."""
+	"""SSDP (DLNA servers), NetBIOS (Windows PCs and NAS with shared files), and mDNS (_smb, _nfs,
+	_webdav, _ftp), only in receiver's network. Result: {ok, found: [{type, name, host, port}], code}."""
 	with _STARE.lacat:
 		if _STARE.cautare["in_lucru"]:
 			return False
@@ -1423,11 +1423,11 @@ def _descriere(locatie):
 	return P.descriereAparat(date, locatie)
 
 
-# ------------------------------------------------------------------ HTTP mic (descrierea UPnP, Browse, PROPFIND)
+# ------------------------------------------------------------------ Small HTTP (UPnP description, Browse, PROPFIND)
 
 def _http(metoda, adresa, corp=None, antete=None, termen=TERMEN_RETEA_S, maxim=4 * 1024 * 1024, tls_oricare=False,
 		stare_ok=(200, 207)):
-	"""-> (corpul, antetele raspunsului); IOError cu .stare pentru un raspuns HTTP nereusit."""
+	"""-> (body, response headers); IOError with .state for failed HTTP response."""
 	import http.client
 	from urllib.parse import urlsplit
 	p = urlsplit(adresa)
@@ -1462,7 +1462,7 @@ def _http(metoda, adresa, corp=None, antete=None, termen=TERMEN_RETEA_S, maxim=4
 
 
 def _codDinExceptie(e):
-	"""O exceptie de retea -> codul mesajului."""
+	"""A network exception -> message code."""
 	import ssl
 	stare = getattr(e, "stare", None)
 	if stare in (401, 403):
@@ -1491,7 +1491,7 @@ def _codDinExceptie(e):
 	return "alta"
 
 
-# ------------------------------------------------------------------ rasfoirea (pe un fir)
+# ------------------------------------------------------------------ browsing (on a thread)
 
 def felFisier(nume):
 	ext = os.path.splitext(nume or u"")[1].lower()
@@ -1505,7 +1505,7 @@ def felFisier(nume):
 
 
 def felIntrare(i):
-	"""film, muzica, subtitrare sau altul: dupa clasa si tipul date de serverul DLNA, altfel dupa extensie."""
+	"""movie, music, subtitle, or other: by class and type given by DLNA server, else by extension."""
 	clasa = (i.get("clasa") or u"").lower()
 	mime = (i.get("mime") or u"").lower()
 	if clasa.startswith("object.item.videoitem") or mime.startswith("video/"):
@@ -1516,9 +1516,9 @@ def felIntrare(i):
 
 
 def _ordoneaza(intrari):
-	"""Dosarele intai, apoi filmele si muzica, dupa nume (fara deosebire de litere mari); celelalte fisiere nu se
-	arata (subtitrarile se iau singure langa film)."""
-	# dosarele de subtitrari (Subs...) nu se arata: subtitrarile din ele se iau singure langa film
+	"""Folders first, then movies and music, by name (case-insensitive); other files not shown (subtitles are
+	picked up automatically next to the movie)."""
+	# subtitle folders (Subs...) not shown: subtitles inside are picked up automatically next to the movie
 	dosare = sorted([i for i in intrari if i.get("dosar") and i["nume"].lower() not in SUBDOSARE_SUBTITRARI],
 		key=lambda i: i["nume"].lower())
 	fisiere = []
@@ -1531,13 +1531,13 @@ def _ordoneaza(intrari):
 
 
 def caleBuna(cale):
-	"""O cale din interiorul locului, venita din ecran sau din pagina: fara '..', fara inceput absolut iesit din loc."""
+	"""A path inside the location, from screen or page: no '..', no absolute start outside the location."""
 	return ".." not in [p for p in (cale or u"").replace(u"\\", u"/").split(u"/")]
 
 
 def _listeazaLocal(punct, cale):
 	baza = os.path.join(punct, cale.strip("/")) if cale.strip("/") else punct
-	# o legatura simbolica de pe server (NFS) care duce in afara locului nu se urmeaza
+	# a symbolic link on server (NFS) leading outside the location is not followed
 	real = os.path.realpath(baza)
 	if real != os.path.realpath(punct) and not real.startswith(os.path.realpath(punct).rstrip("/") + "/"):
 		raise OSError(errno.ENOENT, "in afara locului")
@@ -1568,7 +1568,7 @@ def _ftp(loc, parola):
 		ftp = ftplib.FTP_TLS(timeout=TERMEN_RETEA_S, context=ctx)
 	else:
 		ftp = ftplib.FTP(timeout=TERMEN_RETEA_S)
-	ftp.encoding = "latin-1"     # numele vin ca octeti; decodate de HdsReteaProtocoale.decodeazaNume
+	ftp.encoding = "latin-1"     # names come as bytes; decoded by HdsReteaProtocoale.decodeazaNume
 	ftp.connect(loc["gazda"], int(loc.get("port") or 21))
 	ftp.login(loc.get("utilizator") or "anonymous", parola or "")
 	if loc["fel"] == "ftps":
@@ -1577,8 +1577,8 @@ def _ftp(loc, parola):
 
 
 def _caleFtp(loc, cale):
-	"""Calea pe server, ca text latin-1 (octetii trimisi asa cum au venit): dosarul scris de om in UTF-8, numele
-	primite de la server neschimbate."""
+	"""Path on server, as latin-1 text (bytes sent as received): folder written by user in UTF-8, names
+	received from server unchanged."""
 	dosar = (loc.get("dosar") or u"").encode("utf-8").decode("latin-1")
 	parti = [p for p in dosar.split(u"/") + (cale or u"").split(u"/") if p]
 	return u"/" + u"/".join(parti)
@@ -1627,7 +1627,7 @@ def _adresaWebdav(loc, cale=u"", nume=None):
 
 
 def _cerereAutentificata(loc, parola, metoda, adresa, corp=None, antete=None, maxim=4 * 1024 * 1024):
-	"""O cerere WebDAV cu Basic (pe https, sau cand serverul nu cere altceva) sau Digest dupa provocarea serverului."""
+	"""A WebDAV request with Basic (on https, or when server requires nothing else) or Digest after server challenge."""
 	from Components import HdsReteaProtocoale as P
 	from urllib.parse import urlsplit
 	a = dict(antete or {})
@@ -1660,7 +1660,7 @@ def _listeazaWebdav(loc, parola, cale):
 
 
 def controlDlna(loc):
-	"""Adresa ContentDirectory a serverului DLNA (din descrierea lui)."""
+	"""DLNA server ContentDirectory address (from its description)."""
 	d = _descriere(loc["gazda"])
 	if not d:
 		raise IOError("server media fara ContentDirectory")
@@ -1682,7 +1682,7 @@ def _listeazaDlna(loc, obiect):
 		if r is None:
 			raise IOError("raspuns Browse de neinteles")
 		text, numar, total = r
-		# adresele date de server (filmul, subtitrarile) numai spre acelasi aparat, nu spre receptor sau alta gazda
+		# addresses given by server (movie, subtitles) only to the same device, not to the receiver or another host
 		gazda = urlsplit(loc["gazda"]).hostname
 		bucata = []
 		for i in P.didl(text, control):
@@ -1703,8 +1703,8 @@ def _listeazaDlna(loc, obiect):
 
 
 def listeaza(ident, cale=u"", gata=None, _salvare=False):
-	"""Continutul unui dosar al locului, pe un fir. gata({ok, cod, mesaj, intrari: [{nume, dosar, marime, data, cale,
-	adresa, subtitrari}], cale}). La smb si nfs locul se monteaza intai, daca nu e montat."""
+	"""Contents of a location folder, on a thread. done({ok, code, message, entries: [{name, folder, size, date, path,
+	address, subtitles}], path}). For smb and nfs, location is mounted first if not already."""
 	loc = locuri().dupaId(ident)
 	if loc is None:
 		if gata:
@@ -1758,10 +1758,10 @@ def listeaza(ident, cale=u"", gata=None, _salvare=False):
 	return True
 
 
-# ------------------------------------------------------------------ exporturile NFS (pentru alegerea dosarului)
+# ------------------------------------------------------------------ NFS exports (for folder selection)
 
 def exporturiNfs(gazda, termen=5.0):
-	"""Dosarele exportate de un server NFS (RPC MOUNT EXPORT pe TCP) -> [dosar]."""
+	"""Folders exported by an NFS server (RPC MOUNT EXPORT over TCP) -> [folder]."""
 	from Components import HdsReteaProtocoale as P
 
 	def apel(port, cerere, xid):
@@ -1785,10 +1785,10 @@ def exporturiNfs(gazda, termen=5.0):
 
 
 def dosareServer(fel, gazda, utilizator=u"", ident=None, parola=None, gata=None, port=0):
-	"""Dosarele pe care le da un server (exporturile NFS; partajarile SMB prin Components/HdsReteaSmb, daca exista),
-	pe un fir. gata({ok, cod, mesaj, dosare}). port: cel scris in formular (0 = 445 la SMB), acelasi ca la montare."""
+	"""Folders provided by a server (NFS exports; SMB shares via Components/HdsReteaSmb, if exists), on a
+	thread. done({ok, code, message, folders}). port: written in form (0 = 445 for SMB), same as mounting."""
 	if parola is None and ident:
-		# parola salvata pleaca numai spre serverul ei, nu spre o gazda scrisa intre timp in formular
+		# saved password goes only to its server, not to a host written in the form in the meantime
 		vechi = locuri().dupaId(ident)
 		if vechi and vechi.get("gazda") == gazda:
 			parola = parole().parola(ident)
@@ -1805,7 +1805,7 @@ def dosareServer(fel, gazda, utilizator=u"", ident=None, parola=None, gata=None,
 				return {"ok": True, "dosare": exporturiNfs(gazda)}
 			if fel == "smb":
 				from Components import HdsReteaSmb
-				# portul numai cand omul a scris altul (cel obisnuit e implicitul lui partajari)
+				# port only when user wrote a different one (usual one is share default)
 				return {"ok": True, "dosare": HdsReteaSmb.partajari(gazda, utilizator, parola or u"",
 					**({"port": port} if port else {}))}
 		except ImportError:
@@ -1819,7 +1819,7 @@ def dosareServer(fel, gazda, utilizator=u"", ident=None, parola=None, gata=None,
 	return True
 
 
-# ------------------------------------------------------------------ redarea (filmul si subtitrarile de langa el)
+# ------------------------------------------------------------------ playback (movie and subtitles next to it)
 
 def _cheieFilm(text):
 	import hashlib
@@ -1827,8 +1827,8 @@ def _cheieFilm(text):
 
 
 def subtitrariLangaFilm(nume_film, intrari):
-	"""Din intrarile dosarului: fisierele de subtitrare cu acelasi inceput de nume ca filmul (film.srt, film.ro.srt,
-	film_en.srt) si dosarele de subtitrari (Subs, Subtitles...). -> (fisiere, dosare)."""
+	"""From folder entries: subtitle files with the same name start as the movie (movie.srt, movie.ro.srt,
+	film_en.srt) and subtitle folders (Subs, Subtitles...). -> (files, folders)."""
 	baza = os.path.splitext(nume_film)[0].lower()
 	fisiere = []
 	dosare = []
@@ -1846,7 +1846,7 @@ def subtitrariLangaFilm(nume_film, intrari):
 
 
 def _descarca(loc, parola, intrare, tinta):
-	"""Un fisier mic (subtitrare) in `tinta`, cel mult MAX_SUBTITRARE octeti."""
+	"""A small file (subtitle) in `tinta`, at most MAX_SUBTITRARE bytes."""
 	if loc["fel"] == "dlna" or intrare.get("adresa"):
 		date, _a = _http("GET", intrare["adresa"], maxim=MAX_SUBTITRARE)
 	elif loc["fel"] in ("webdav", "webdavs"):
@@ -1877,9 +1877,9 @@ def _descarca(loc, parola, intrare, tinta):
 
 
 def pregatesteSubtitrari(loc, parola, film, intrari, cale_dosar):
-	"""Pe fir: subtitrarile filmului (de langa el, din Subs, date de serverul DLNA) descarcate in
-	DOSAR_SUBTITRARI/<cheie>/, langa un nume virtual al filmului; HdsSubtitrariFilm le gaseste acolo ca pe cele de langa
-	un film de pe stick. -> calea virtuala a filmului."""
+	"""On thread: movie subtitles (next to it, from Subs, provided by DLNA server) downloaded
+	to DOSAR_SUBTITRARI/<key>/, next to a virtual movie name; HdsSubtitrariFilm finds them there like those next
+	to a USB stick movie. -> virtual movie path."""
 	cheie = _cheieFilm(loc["id"] + u"|" + (film.get("cale") or film.get("adresa") or film["nume"]))
 	dosar = os.path.join(DOSAR_SUBTITRARI, cheie)
 	nume_film = re.sub(r"[/\x00]", "_", film["nume"])
@@ -1935,7 +1935,7 @@ def _extensieDlna(film):
 
 
 class Punte(object):
-	"""Puntea locala (procesul copil HdsReteaUnealta punte) pentru filmul de acum; una singura deodata."""
+	"""Local bridge (child process HdsReteaUnealta bridge) for current movie; only one at a time."""
 
 	def __init__(self):
 		self.proces = None
@@ -1944,7 +1944,7 @@ class Punte(object):
 		self.lacat = threading.Lock()
 
 	def porneste(self, tinte):
-		"""Pe fir: porneste puntea pentru tinte (cu parola) si da (port, jeton) sau ridica IOError."""
+		"""On thread: starts bridge for targets (with password) and gives (port, token) or raises IOError."""
 		import subprocess
 		self.opreste()
 		jeton = os.urandom(12).hex()
@@ -1955,7 +1955,7 @@ class Punte(object):
 			stderr=subprocess.DEVNULL, close_fds=True)
 		p.stdin.write((json.dumps({"jeton": jeton, "tinte": tinte}) + "\n").encode("utf-8"))
 		p.stdin.flush()
-		# primul rand (portul), cu termen: citit pe un fir, ca un copil care nu raspunde sa nu tina firul acesta
+		# first line (port), with timeout: read on a thread, so a non-responding child doesn't hold this thread
 		rand = []
 		citit = threading.Event()
 
@@ -2019,8 +2019,8 @@ def _tintaPunte(loc, parola, intrare):
 
 
 def pregatesteRedarea(ident, intrare, intrari, gata):
-	"""Pe un fir: adresa de redare a fisierului si subtitrarile de langa el. gata({ok, cod, mesaj, adresa, nume,
-	virtual, marime}). smb/nfs: calea din locul montat (subtitrarile le gaseste playerul singur)."""
+	"""On thread: file playback address and subtitles next to it. done({ok, code, message, address, name, virtual,
+	size}). smb/nfs: path from mounted location (subtitles found by player automatically)."""
 	loc = locuri().dupaId(ident)
 	if loc is None:
 		gata({"ok": False, "cod": "lipsa", "mesaj": textEroare("lipsa")})
@@ -2055,11 +2055,11 @@ def pregatesteRedarea(ident, intrare, intrari, gata):
 
 
 def referinta(rez):
-	"""eServiceReference pentru filmul pregatit (inregistrarile .ts dintr-un loc montat ca inregistrari)."""
+	"""eServiceReference for prepared movie (.ts recordings from a location mounted as recordings)."""
 	from enigma import eServiceReference
 	adresa = rez["adresa"]
 	if adresa.startswith("/") and adresa.lower().endswith(".ts"):
-		# "%" si ":" codate: constructorul din text (service.cpp, decode) le citea drept %xx si sfarsitul caii (PCT0512A)
+		# "%" and ":" encoded: constructor from text (service.cpp, decode) read them as %xx and path end (PCT0512A)
 		ref = eServiceReference("1:0:0:0:0:0:0:0:0:0:" + adresa.replace("%", "%25").replace(":", "%3a"))
 	else:
 		ref = eServiceReference(4097, 0, adresa)
@@ -2074,9 +2074,9 @@ def referinta(rez):
 
 
 def deschidePeTv(sesiune, rez):
-	"""Pornit din pagina web: filmul pregatit (pregatesteRedarea) in playerul de filme de pe televizor. In playerul
-	deschis se schimba filmul; peste bara principala sau peste ecranele Locuri din retea se deschide playerul; peste
-	alt ecran nu (omul ar pierde ce face acolo). -> (reusit, text)."""
+	"""Started from web page: movie prepared (pregatesteRedarea) in the TV movie player. In the opened player the movie
+	changes; over the main bar or over Network Locations screens the player opens; over another screen it does not
+	(user would lose what they are doing there). -> (success, text)."""
 	if sesiune is None:
 		return False, _t("Receptorul nu este pregătit. Încearcă peste câteva secunde.")
 	try:
@@ -2099,7 +2099,7 @@ def deschidePeTv(sesiune, rez):
 
 
 def dupaRedare():
-	"""Filmul s-a oprit: puntea se inchide, subtitrarile descarcate se sterg."""
+	"""Movie stopped: bridge closes, downloaded subtitles deleted."""
 	PUNTE.opreste()
 	try:
 		from Components import HdsSubtitrariFilm
@@ -2116,14 +2116,14 @@ def _curataSubtitrari():
 	return {"ok": True}
 
 
-# ------------------------------------------------------------------ adaugarea, schimbarea, stergerea
+# ------------------------------------------------------------------ adding, changing, deleting
 
 _SALVARI = set()
 _LACAT_SCRIERI = threading.RLock()
 
 
 def _probaFolosita(sesiune):
-	"""Proba mare nu concureaza cu redarea si scrierea; sunt acoperite si caile care trec prin legaturi."""
+	"""Large test does not compete with playback and writing; paths passing through links are also covered."""
 	try:
 		nav = sesiune.nav
 		ref = nav.getCurrentlyPlayingServiceReference()
@@ -2144,7 +2144,7 @@ def _probaFolosita(sesiune):
 
 
 def _locFolosit(punct, sesiune=None):
-	"""Numai starea playerului si a inregistrarilor, fara citirea locului de retea."""
+	"""Only player and recordings state, no network location reading."""
 	def inauntru(cale):
 		cale = (cale or u"").rstrip("/")
 		return cale == punct or cale.startswith(punct.rstrip("/") + "/")
@@ -2176,7 +2176,7 @@ def _locFolosit(punct, sesiune=None):
 
 
 def salveazaSiConecteaza(date, parola=None, ident=None, gata=None, sesiune=None):
-	"""Salvarea ceruta de om conecteaza locul. O editare montata se aplica numai cand locul este liber."""
+	"""User-requested save connects the location. A mounted edit is applied only when location is free."""
 	cheie = ident or "nou"
 	if cheie in _SALVARI or (ident and _STARE.a(ident).get("stare") == Stare.LUCREAZA):
 		if gata:
@@ -2247,8 +2247,8 @@ def salveaza(date, parola=None, ident=None, accepta=None):
 
 
 def _salveaza(date, parola=None, ident=None, accepta=None):
-	"""Adauga (ident None) sau schimba un loc. parola: None = neschimbata, "" = stearsa, text = noua.
-	-> (loc descris sau None, text eroare)."""
+	"""Add (id None) or change a location. password: None = unchanged, "" = deleted, text = new. ->
+	(described location or None, error text)."""
 	L = locuri()
 	vechi = L.dupaId(ident) if ident else None
 	if ident and vechi is None:
@@ -2261,7 +2261,7 @@ def _salveaza(date, parola=None, ident=None, accepta=None):
 		if montat and any(vechi.get(k) != loc.get(k) for k in ("fel", "gazda", "dosar", "port", "utilizator",
 				"citire")):
 			return None, _t("Demontează întâi locul, apoi schimbă-l.")
-		# alt server: parola veche nu i se trimite, omul o scrie din nou
+		# different server: old password not sent, user re-enters it
 		if parola is None and vechi.get("gazda") != loc.get("gazda"):
 			parola = u""
 	try:
@@ -2286,7 +2286,7 @@ def _salveaza(date, parola=None, ident=None, accepta=None):
 
 
 def sterge(ident, gata=None, sesiune=None):
-	"""Demonteaza (daca e montat) si sterge locul si parola lui."""
+	"""Unmount (if mounted) and delete location and its password."""
 	loc = locuri().dupaId(ident)
 	if loc is None:
 		if gata:
@@ -2330,7 +2330,7 @@ def sterge(ident, gata=None, sesiune=None):
 
 
 def toate():
-	"""Locurile descrise, pentru ecran si pagina."""
+	"""Described locations, for screen and page."""
 	montari = _montari()
 	try:
 		cu_parola = parole().citeste()
@@ -2340,7 +2340,7 @@ def toate():
 
 
 def dinCautare(g):
-	"""Datele unui loc nou din ce a gasit cautarea in casa (pentru ecranul de adaugare)."""
+	"""Data for a new location from home search results (for add screen)."""
 	return {"fel": g.get("fel"), "nume": g.get("nume") or u"", "gazda": g.get("gazda") or u"",
 		"port": g.get("port") or 0, "dosar": u"0" if g.get("fel") == "dlna" else u"", "control": g.get("control") or u"",
 		"pornire": False}

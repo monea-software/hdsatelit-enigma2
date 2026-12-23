@@ -2,36 +2,36 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsCaruselServer.py: aplicatia HbbTV care vine numai prin caruselul DSM-CC al canalului, data navigatorului printr-un
-# server HTTP mic al receptorului. Navigatorul nu cunoaste schema dvb:, deci adresa aplicatiei
-# dvb://<onid>.<tsid>.<sid>.<component_tag>/<cale> (ETSI TS 102 851, ETSI TS 102 796 cap. 9.2) devine
-# http://127.0.0.1:<port>/<cale>: radacina serverului e radacina caruselului, deci adresele relative ale paginii si cele
-# care incep cu "/" merg ca in carusel. Adresele dvb:// intregi ramase in pagina le rescrie scriptul HbbTV din pagina
-# (Plugins/Extensions/HdsNavigator/hds-hbbtv.js), dupa "carusel" din configurarea data paginii (info()).
+# HdsCaruselServer.py: HbbTV application that comes only through the channel's DSM-CC carousel, given to the browser through
+# a small receiver HTTP server. The browser does not know the dvb: scheme, so the address
+# dvb://<onid>.<tsid>.<sid>.<component_tag>/<path> (ETSI TS 102 851, ETSI TS 102 796 ch. 9.2) becomes
+# http://127.0.0.1:<port>/<path>: the server root is the carousel root, so relative page addresses and those starting with "/" work
+# as in the carousel. Remaining full dvb:// addresses in the page are rewritten by the HbbTV script in the page
+# (Plugins/Extensions/HdsNavigator/hds-hbbtv.js), according to "carousel" from the configuration given to the page (info()).
 #
-# SESIUNEA (SesiuneCarusel): cititorul caruselului (Components/HdsCaruselDemux.CititorCarusel, pe firul lui: PMT-ul,
-# apoi pistele caruselului; arborele scris in DOSAR_CARUSEL/<onid>.<tsid>.<sid>.<tag> si tinut la zi cat ruleaza:
-# module noi, fisiere noi) si serverul, peste acelasi dosar. opreste() le opreste pe amandoua si sterge dosarul; la
-# pornirea enigma2 curata() sterge ce a ramas. Limitele de marime sunt cele din HdsCarusel.
+# SESSION (SesiuneCarusel): carousel reader (Components/HdsCaruselDemux.CititorCarusel, on its thread: PMT, then
+# carousel tracks; tree written to DOSAR_CARUSEL/<onid>.<tsid>.<sid>.<tag> and kept up to date while running:
+# new modules, new files) and the server, over the same folder. stop() stops both and deletes the folder; at
+# startup enigma2 clean() deletes what remains. Size limits are those from HdsCarusel.
 #
-# SERVERUL (ServerCarusel): numai pe 127.0.0.1, numai GET (orice alta metoda: 405); antetul Host trebuie sa fie
-# 127.0.0.1:<port> sau localhost:<port> (o pagina de pe internet nu ajunge aici printr-un nume care arata spre
-# 127.0.0.1). Calea ceruta se decodeaza, fiecare bucata trece prin HdsCarusel.nume_sigur (fara bucati goale, ".",
-# "..", "/" sau "\" codate, caractere de control, nume prea lungi), calea reala (fara legaturi simbolice pe drum) trebuie
-# sa ramana in dosar, iar fisierul se deschide cu O_NOFOLLOW si se trimite numai daca e un fisier obisnuit. Un dosar
-# da numele din el despartite prin virgula (ETSI TS 102 796 V1.2.1, Tabelul 10). Tipul MIME: content_type_descriptor-ul
-# fisierului din carusel (manifestul, dosar + ".json"), altfel dupa extensie (TIPURI); o pagina .html sau .htm fara
-# descriptor e XHTML (application/vnd.hbbtv.xhtml+xml, ca aplicatiile de pe internet) numai cand se declara asa (antetul
-# <?xml sau spatiul de nume XHTML), altfel text/html. Fiecare raspuns are Cache-Control: no-store (caruselul se schimba
-# cat ruleaza aplicatia) si X-Content-Type-Options: nosniff. Un fisier care inca nu a venit se asteapta cel mult
-# ASTEPTARE_FISIER_S, numai cat caruselul nu e complet. Cel mult MAX_CERERI cereri deodata, fiecare cu termen.
+# SERVER (ServerCarusel): only on 127.0.0.1, only GET (any other method: 405); Host header must be 127.0.0.1:<port>
+# or localhost:<port> (an internet page does not reach here through a name pointing to 127.0.0.1). The requested
+# path is decoded, each piece passes through HdsCarusel.nume_sigur (no empty pieces, ".", "..", "/" or "\" encoded,
+# control characters, names too long), the real path (no symbolic links on the way) must remain in the folder, and the
+# file is opened with O_NOFOLLOW and sent only if it is a regular file. A folder gives the names inside separated
+# by commas (ETSI TS 102 796 V1.2.1, Table 10). MIME type: content_type_descriptor of the file from the carousel
+# (manifest, folder + ".json"), otherwise by extension (TYPES); an .html or .htm page without a descriptor is XHTML
+# (application/vnd.hbbtv.xhtml+xml, like internet applications) only when declared as such (<?xml header or XHTML
+# namespace), otherwise text/html. Each response has Cache-Control: no-store (carousel changes while the application
+# runs) and X-Content-Type-Options: nosniff. A file that has not yet arrived is waited for at most ASTEPTARE_FISIER_S,
+# only while the carousel is not complete. At most MAX_CERERI requests at once, each with a timeout.
 #
-# PORTUL: PORT_BAZA + crc32(identitatea caruselului) % PORT_PLAJA, deci acelasi carusel are mereu aceeasi origine
-# (datele aplicatiei din navigator raman de la o pornire la alta), iar doua carusele au origini diferite, ca adresele
-# dvb:// la televizoare; ocupat: urmatoarele PORT_INCERCARI porturi, apoi unul dat de sistem.
+# PORT: PORT_BAZA + crc32(carousel identity) % PORT_PLAJA, so the same carousel always has the same origin
+# (browser application data remains from one startup to another), and two carousels have different origins, like
+# dvb:// addresses on TVs; occupied: next PORT_INCERCARI ports, then one given by the system.
 #
-# Partea de sus (identitate, port_pentru, imparte_cale, adresa_in_baza, din_dvb, adresa_aplicatie, cale_pe_disc,
-# tip_fisier) si ServerCarusel nu importa enigma2; SesiuneCarusel primeste sursa si ceasul in probe.
+# Top part (identity, port_pentru, imparte_cale, adresa_in_baza, din_dvb, adresa_aplicatie, cale_pe_disc, tip_fisier)
+# and ServerCarusel do not import enigma2; SesiuneCarusel receives the source and clock in tests.
 
 from __future__ import absolute_import
 
@@ -54,16 +54,16 @@ from urllib.parse import quote, unquote, urlsplit
 try:
 	from Components import HdsCarusel as C
 	from Components import HdsCaruselDemux as D
-except ImportError:  # pe PC: dosarul modulelor e in sys.path
+except ImportError:  # on PC: module folder is in sys.path
 	import HdsCarusel as C
 	import HdsCaruselDemux as D
 
 GAZDA = "127.0.0.1"
 DOSAR_CARUSEL = "/tmp/hds-carusel"
 PORT_BAZA, PORT_PLAJA, PORT_INCERCARI = 18100, 800, 8
-ASTEPTARE_FISIER_S = 8.0      # cererea unui fisier care inca nu a venit, cat caruselul nu e complet
+ASTEPTARE_FISIER_S = 8.0      # request for a file that has not yet arrived, while the carousel is not complete
 PAS_ASTEPTARE_S = 0.2
-TERMEN_CERERE_S = 15          # o legatura care nu trimite nimic in atat se inchide
+TERMEN_CERERE_S = 15          # a connection that sends nothing within this is closed
 MAX_CERERI = 16
 MAX_CALE = 2048
 BUCATA = 64 * 1024
@@ -81,7 +81,7 @@ TIPURI = {
 TIP_NECUNOSCUT = "application/octet-stream"
 _TIP_BUN = re.compile(r"^[a-z0-9][a-z0-9.+-]{0,40}/[a-z0-9][a-z0-9.+-]{0,80}$")
 _HEX = re.compile(r"^[0-9a-fA-F]{1,8}$")
-# ce ramane necodat dintr-o cale din AIT (caracterele permise intr-o cale URL si "%" deja pus)
+# what remains unencoded from an AIT path (characters allowed in a URL path and "%" already placed)
 _SIGURE = "/%:@!$&'()*+,;=-._~"
 
 
@@ -89,47 +89,47 @@ def _jurnal(text):
 	print("[HdsCaruselServer] %s" % text)
 
 
-# ---------------------------------------------------------------- adresele (curat)
+# ---------------------------------------------------------------- addresses (clean)
 
 def identitate(onid, tsid, sid, tag):
-	"""Originea caruselului in forma din ETSI TS 102 796 V1.4.1 cap. 6.3.2 (hex, litere mici): "onid.tsid.sid.tag"."""
+	"""Carousel origin in the format from ETSI TS 102 796 V1.4.1 ch. 6.3.2 (hex, lowercase): "onid.tsid.sid.tag"."""
 	return "%x.%x.%x.%x" % (onid, tsid, sid, tag)
 
 
 def port_pentru(ident):
-	"""Portul preferat al caruselului (vezi antetul): acelasi pentru aceeasi identitate."""
+	"""Preferred carousel port (see header): same for the same identity."""
 	return PORT_BAZA + (zlib.crc32(ident.encode("ascii", "replace")) & 0xFFFFFFFF) % PORT_PLAJA
 
 
 def imparte_cale(cale):
-	"""Calea initiala din AIT (simple_application_location, de pilda "index.html?x=1#y", poate incepe cu "/") ->
-	(calea fisierului fara "/" la inceput, restul "?...#..." cum e)."""
+	"""Initial path from AIT (simple_application_location, e.g., "index.html?x=1#y", can start with "/")
+	-> (file path without leading "/", rest "?...#..." as is)."""
 	cale = (cale or u"").strip()
 	m = re.match(r"^([^?#]*)(.*)$", cale, re.S)
 	return m.group(1).lstrip(u"/"), m.group(2)
 
 
 def _cod(text, sigure):
-	"""Caracterele de control si spatiile codate, restul cum e (o adresa deja codata ramane la fel)."""
+	"""Control characters and encoded spaces, rest as is (an already encoded address remains the same)."""
 	return quote(re.sub(r"[\x00-\x1f\x7f]", u"", text), safe=sigure)
 
 
 def adresa_in_baza(baza, cale):
-	"""Calea initiala din AIT pusa peste baza serverului (http://127.0.0.1:<port>/)."""
+	"""Initial path from AIT placed over the server base (http://127.0.0.1:<port>/)."""
 	fisier, rest = imparte_cale(cale)
 	return baza + _cod(fisier, _SIGURE) + _cod(rest, _SIGURE + "?#")
 
 
 def fisier_pornire(cale):
-	"""Calea pe disc (in carusel, decodata) a fisierului de pornire din calea initiala din AIT."""
+	"""Disk path (in carousel, decoded) of the startup file from the initial AIT path."""
 	return unquote(imparte_cale(cale)[0])
 
 
 def din_dvb(url, carusel):
-	"""O adresa dvb:// intreaga a caruselului servit (ETSI TS 102 851 Tabelul 1: dvb://<onid>.[<tsid>].<sid>.<tag>
-	[$<carousel_id>]<cale>, numerele in hex, tsid poate lipsi) -> adresa locala (baza + cale), sau None pentru orice
-	altceva: alt carusel, alt serviciu, dvb://current.ait/..., un canal fara component_tag. carusel = info() al
-	sesiunii: {"baza", "onid", "tsid", "sid", "tag"}."""
+	"""A full dvb:// address of the served carousel (ETSI TS 102 851 Table 1: dvb://<onid>.[<tsid>].<sid>.<tag>
+	[$<carousel_id>]<path>, numbers in hex, tsid can be missing) -> local address (base + path), or None for anything else:
+	other carousel, other service, dvb://current.ait/..., a channel without component_tag. carousel = info() of the
+	session: {"base", "onid", "tsid", "sid", "tag"}."""
 	if not carusel or not isinstance(url, str):
 		return None
 	m = re.match(r"^\s*dvb://([^/?#]*)([/?#].*)?$", url, re.I | re.S)
@@ -148,20 +148,20 @@ def din_dvb(url, carusel):
 
 
 def adresa_aplicatie(aplicatie, carusel):
-	"""createApplication(dvb://current.ait/<org>.<app>) spre o aplicatie a aceluiasi carusel -> adresa locala (baza +
-	calea ei initiala), sau None cand aplicatia nu vine prin caruselul servit (alt component_tag, alt serviciu)."""
+	"""createApplication(dvb://current.ait/<org>.<app>) to an application of the same carousel -> local address (base + its initial
+	path), or None when the application does not arrive via the served carousel (different component_tag, different service)."""
 	t = C.transport_carusel(aplicatie)
 	if not carusel or t is None or t.get("la_distanta") or t.get("tag") != carusel.get("tag"):
 		return None
 	return adresa_in_baza(carusel["baza"], (aplicatie or {}).get("cale") or u"")
 
 
-# ---------------------------------------------------------------- caile si tipurile (curat)
+# ---------------------------------------------------------------- paths and types (clean)
 
 def cale_pe_disc(radacina, cale_url):
-	"""Partea de cale a cererii (cu %xx) -> (calea reala in radacina, numele din carusel ca tuplu) sau None cand nu e
-	voie: bucati goale (afara de "/" de la capat), ".", "..", "/" sau "\\" codate, caractere de control, nume prea lungi,
-	o legatura simbolica pe drum, o cale care iese din radacina."""
+	"""Path part of the request (with %xx) -> (real path in root, names from carousel as tuple) or None when not
+	allowed: empty parts (except "/" at the end), ".", "..", encoded "/" or "\\", control characters, names too long,
+	a symbolic link on the way, a path that exits the root."""
 	if not isinstance(cale_url, str) or not cale_url.startswith(u"/") or len(cale_url) > MAX_CALE:
 		return None
 	try:
@@ -193,9 +193,9 @@ def _declarat_xhtml(inceput):
 
 
 def tip_fisier(nume, descriptor=None, inceput=b""):
-	"""Tipul MIME al unui fisier din carusel: content_type_descriptor-ul lui, cand are o forma buna; altfel dupa
-	extensie (TIPURI, necunoscut: TIP_NECUNOSCUT); o pagina .html sau .htm fara descriptor e XHTML numai cand primii ei
-	octeti (inceput) o declara asa."""
+	"""MIME type of a file from the carousel: its content_type_descriptor, when it has a good format; otherwise
+	by extension (TYPES, unknown: TIP_NECUNOSCUT); an .html or .htm page without a descriptor is XHTML only when its first
+	bytes (start) declare it so."""
 	d = (descriptor or u"").strip().lower() if isinstance(descriptor, str) else u""
 	if d and _TIP_BUN.match(d):
 		return d
@@ -205,12 +205,12 @@ def tip_fisier(nume, descriptor=None, inceput=b""):
 	return t
 
 
-# ---------------------------------------------------------------- serverul
+# ---------------------------------------------------------------- server
 
 class _Server(ThreadingMixIn, HTTPServer):
 	daemon_threads = True
-	allow_reuse_address = os.name != "nt"     # pe Windows ar lasa doua servere pe acelasi port
-	request_queue_size = 32                   # navigatorul deschide mai multe legaturi deodata (5 din clasa de baza)
+	allow_reuse_address = os.name != "nt"     # on Windows it would leave two servers on the same port
+	request_queue_size = 32                   # the browser opens multiple connections at once (5 from the base class)
 
 	def __init__(self, adresa, cereri, carusel):
 		self.carusel = carusel
@@ -219,12 +219,12 @@ class _Server(ThreadingMixIn, HTTPServer):
 		HTTPServer.__init__(self, adresa, cereri)
 
 	def server_bind(self):
-		# fara getfqdn() din HTTPServer.server_bind (o cautare de nume la pornire)
+		# without getfqdn() from HTTPServer.server_bind (a name lookup at startup)
 		socketserver.TCPServer.server_bind(self)
 		self.server_name, self.server_port = GAZDA, self.server_address[1]
 
 	def handle_error(self, cerere, adresa):
-		# o legatura rupta de navigator (pagina schimbata, aplicatia inchisa): un rand scurt, fara urma intreaga
+		# a connection broken by the browser (page changed, application closed): a short row, without the full trace
 		e = sys.exc_info()[1]
 		if not isinstance(e, (BrokenPipeError, ConnectionResetError, socket.timeout)):
 			_jurnal("cererea: %s" % e.__class__.__name__)
@@ -321,8 +321,8 @@ class _Cereri(BaseHTTPRequestHandler):
 
 
 class ServerCarusel(object):
-	"""Serverul local peste dosarul caruselului (vezi antetul). porturi: cele incercate intai (apoi unul dat de sistem);
-	complet: functie fara argumente, True cand caruselul e intreg (atunci un fisier lipsa e 404 pe loc)."""
+	"""Local server over the carousel folder (see header). ports: those tried first (then one assigned by the system); complete:
+	function with no arguments, True when the carousel is full (then a missing file is 404 immediately)."""
 
 	def __init__(self, dosar, porturi=(), complet=None, asteptare_s=ASTEPTARE_FISIER_S):
 		self.dosar = dosar
@@ -337,7 +337,7 @@ class ServerCarusel(object):
 		self._tipuri = (None, {})
 
 	def porneste(self):
-		"""Porneste ascultarea pe 127.0.0.1. -> portul."""
+		"""Start listening on 127.0.0.1. -> port."""
 		if self._srv is not None:
 			return self.port
 		srv, eroare = None, None
@@ -359,7 +359,7 @@ class ServerCarusel(object):
 		return self.port
 
 	def opreste(self):
-		"""Opreste ascultarea; cererile care asteapta un fisier se termina cu 404."""
+		"""Stop listening; requests waiting for a file end with 404."""
 		self._oprit.set()
 		srv, self._srv = self._srv, None
 		if srv is None:
@@ -387,8 +387,8 @@ class ServerCarusel(object):
 			return False
 
 	def gaseste(self, cale):
-		"""Calea ceruta -> (calea reala, numele) a unui fisier sau dosar care exista, sau None (refuzata ori lipsa). Un
-		fisier lipsa se asteapta cel mult asteptare_s cat caruselul nu e complet."""
+		"""Requested path -> (real path, name) of a file or folder that exists, or None (refused or missing). A missing
+		file is awaited at most asteptare_s while the carousel is not complete."""
 		capat = time.time() + self.asteptare_s
 		while True:
 			r = cale_pe_disc(self.dosar, cale)
@@ -401,7 +401,7 @@ class ServerCarusel(object):
 			self._oprit.wait(PAS_ASTEPTARE_S)
 
 	def _descriptori(self):
-		"""{cale din carusel: content_type_descriptor} din manifest (citit din nou numai cand s-a schimbat)."""
+		"""{path from carousel: content_type_descriptor} from manifest (read again only when changed)."""
 		cale = self.dosar + ".json"
 		try:
 			cand = os.stat(cale).st_mtime
@@ -424,7 +424,7 @@ class ServerCarusel(object):
 		return tip_fisier(nume[-1] if nume else u"", self._descriptori().get(u"/".join(nume)), inceput)
 
 
-# ---------------------------------------------------------------- sesiunea
+# ---------------------------------------------------------------- session
 
 def _sterge(cale):
 	try:
@@ -437,17 +437,17 @@ def _sterge(cale):
 
 
 def curata(radacina=DOSAR_CARUSEL):
-	"""La pornirea enigma2: ce a ramas de la o sesiune de dinainte (o cadere a interfetei) se sterge."""
+	"""At enigma2 startup: leftovers from a previous session (an interface crash) are deleted."""
 	if os.path.lexists(radacina):
 		_sterge(radacina)
 
 
 class SesiuneCarusel(object):
-	"""Caruselul aplicatiei alese pe canalul redat: cititorul (pe firul lui) si serverul, peste acelasi dosar.
+	"""Carousel of the application chosen on the played channel: reader (on its own thread) and server, over the same folder.
 
-	demux, pid_pmt: ale canalului redat (HdsAnalizaFlux.parametri); onid, tsid, sid: din referinta lui; aplicatie: din
-	AIT (forma HdsAnalizaFlux.citeste_ait), cu transportul prin carusel pe acest serviciu. sursa, ceas, porturi: in probe.
-	ValueError cand aplicatia nu are carusel pe acest serviciu sau demux-ul ori PMT-ul nu se stiu."""
+	demux, pid_pmt: of the played channel (HdsAnalizaFlux.parameters); onid, tsid, sid: from its reference; application: from
+	AIT (HdsAnalizaFlux.citeste_ait form), with transport via carousel on this service. source, clock, ports: in tests. ValueError
+	when the application does not have a carousel on this service or the demux or PMT are unknown."""
 
 	def __init__(self, demux, pid_pmt, onid, tsid, sid, aplicatie, radacina=DOSAR_CARUSEL, sursa=None, ceas=None,
 			porturi=None, asteptare_s=ASTEPTARE_FISIER_S):
@@ -474,7 +474,7 @@ class SesiuneCarusel(object):
 				_sterge(x)
 
 	def porneste(self):
-		"""Dosarul gol, serverul, apoi cititorul. O exceptie (portul, firul) lasa totul oprit."""
+		"""Empty folder, server, then reader. An exception (port, thread) leaves everything stopped."""
 		try:
 			if not os.path.isdir(self.radacina):
 				os.makedirs(self.radacina, 0o700)
@@ -492,11 +492,11 @@ class SesiuneCarusel(object):
 		return self.server.baza()
 
 	def adresa(self):
-		"""Adresa de pornire pentru navigator (calea initiala din AIT peste serverul local)."""
+		"""Start address for the browser (initial path from AIT over the local server)."""
 		return adresa_in_baza(self.baza(), self.cale)
 
 	def info(self):
-		"""Ce primeste pagina in configurare ("carusel", pentru hds-hbbtv.js)."""
+		"""What the page receives in settings ("carousel", for hds-hbbtv.js)."""
 		return {"baza": self.baza(), "onid": self.onid, "tsid": self.tsid, "sid": self.sid, "tag": self.tag}
 
 	def are_pornirea(self):
@@ -508,7 +508,7 @@ class SesiuneCarusel(object):
 		return os.path.isfile(os.path.join(self.dosar, *[C._pe_disc(x) for x in parti]))
 
 	def stare(self):
-		"""Starea cititorului (HdsCaruselDemux.CititorCarusel.stare) plus "pornire" (fisierul de pornire e pe disc) si
+		"""Reader state (HdsCaruselDemux.CititorCarusel.state) plus "startup" (startup file is on disk) and
 		"port"."""
 		st = self.cititor.stare()
 		st["pornire"] = self.are_pornirea()
@@ -516,7 +516,7 @@ class SesiuneCarusel(object):
 		return st
 
 	def opreste(self):
-		"""Serverul si cititorul se opresc (filtrele se inchid pe firul lui), dosarul se sterge."""
+		"""Server and reader stop (filters close on its thread), folder is deleted."""
 		try:
 			self.server.opreste()
 		except Exception as e:

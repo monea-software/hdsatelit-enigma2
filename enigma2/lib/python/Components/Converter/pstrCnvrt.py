@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Calea afisului emisiunii, prin cache-ul si cautarea proprii ale imaginii."""
+"""Show poster path, via the image's own cache and search."""
 import os
 import re
 from Components.Converter.Converter import Converter

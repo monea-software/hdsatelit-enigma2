@@ -2,16 +2,16 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsScreensavere.py: lista screensaverelor (protectia ecranului) si datele lor, fara enigma2 la incarcare (probele de pe PC
-# il incarca direct). Ecranele sunt in Screens/HdsScreensaver.py; pagina web in HdsWebControl/screensaver_web.py.
+# HdsScreensavere.py: list of screensavers (screen protection) and their data, without enigma2 on loading (PC tests
+# load it directly). Screens are in Screens/HdsScreensaver.py; web page in HdsWebControl/screensaver_web.py.
 #
-# Regulile tuturor screensaverelor: nimic nu ramane pe loc (blocul intreg se muta incet, cu pozitieDrift), litere mari
-# pentru canapea, usor pentru procesor (o schimbare la cateva secunde, fara animatii cu multe cadre, fara rotiri de poze).
-# Omul nu configureaza nimic aici: orasul vremii vine din setarea vremii (sau din fusul orar), tara calendarului din
-# „Locul meu” (config.hds_locul.tara) sau din fusul orar, pozele din dosarele Poze/Pictures/DCIM de pe stick sau disc.
+# Rules for all screensavers: nothing stays in place (the whole block moves slowly, with pozitieDrift), large letters
+# for the sofa, easy for the processor (a change every few seconds, no animations with many frames, no photo rotations).
+# The user configures nothing here: weather city comes from the weather setting (or timezone), calendar country
+# from "My Location" (config.hds_locul.country) or timezone, photos from Pictures/DCIM folders on stick or disk.
 #
-# Alegerea omului: config.usage.hds_screensaver (id-ul din LISTA). Pornirea dupa timp si canalele numai cu sunet sunt
-# ale mecanismului din Screens/ScreenSaver.py (InfoBarScreenSaver), care cheama Screens.HdsScreensaver.ecranAles().
+# User choice: config.usage.hds_screensaver (ID from LIST). Timed startup and audio-only channels are for the
+# mechanism in Screens/ScreenSaver.py (InfoBarScreenSaver), which calls Screens.HdsScreensaver.ecranAles().
 
 from __future__ import absolute_import
 
@@ -36,7 +36,7 @@ def _t(text):
 		return text
 
 
-# (id, nume, descriere): ordinea din lista de pe televizor si din web; primul e implicit.
+# (id, name, description): order in the TV and web list; the first is the default.
 LISTA = (
 	("automat", N_("Automat"), N_("Ziua: ora, vremea și ce urmează pe canal. Noaptea: cerul întunecat, cu ora.")),
 	("ceas", N_("Ceas"), N_("Ora mare, cu ziua și data. Se mută încet pe ecran.")),
@@ -54,13 +54,13 @@ LISTA = (
 SPECIALE = ("automat", "pe-rand")
 IDURI = tuple(i for i, _n, _d in LISTA)
 IMPLICIT = "automat"
-NOAPTEA = (23, 6)  # de la 23:00 pana la 06:00, „Automat” arata cerul de noapte
-PREVIZUALIZARI = "/usr/share/enigma2/HDSatelit/screensaver"  # din tema (stratul: receptor/skin/src)
+NOAPTEA = (23, 6)  # from 23:00 to 06:00, "Automatic" shows the night sky.
+PREVIZUALIZARI = "/usr/share/enigma2/HDSatelit/screensaver"  # from the theme (layer: receiver/skin/src)
 
 
 def initConfig():
-	"""Setarea alegerii. Cand mecanismul (Screens/ScreenSaver.py) are config.usage.screenSaverMode cu felurile de aici in
-	alegeri, omul are o singura setare si o folosim pe ea; altfel config.usage.hds_screensaver, o singura data."""
+	"""Setting the choice. When the mechanism (Screens/ScreenSaver.py) has config.usage.screenSaverMode with the types here
+	as options, the user has a single setting and we use it; otherwise config.usage.hds_screensaver, used once."""
 	from Components.config import config, ConfigSelection, ConfigSubsection
 	mod = getattr(getattr(config, "usage", None), "screenSaverMode", None)
 	try:
@@ -85,7 +85,7 @@ def ales():
 
 
 def alege(ident):
-	"""Pune screensaverul ales; intoarce True cand id-ul e cunoscut."""
+	"""Sets the chosen screensaver; returns True when the ID is known."""
 	if ident not in IDURI:
 		return False
 	c = initConfig()
@@ -101,9 +101,9 @@ def alege(ident):
 
 
 def _porneste_felul_ales(c):
-	"""0.7.5 (R075): alegerea din meniu sau din web face screensaverul si cel aratat de protectia ecranului: felul
-	config.usage.screenSaverMode trece pe „Screensaverul ales” (Components/HdsRadioSetari.PROTECTIE_FEL_ALES), ca omul
-	sa nu mai caute a doua setare. Nimic cand alegerea sta chiar in screenSaverMode sau cand mecanismul lipseste."""
+	"""0.7.5 (R075): the choice from the menu or web sets the screensaver and the one shown by the screen protection: the
+	config.usage.screenSaverMode type switches to "Chosen screensaver" (Components/HdsRadioSetari.PROTECTIE_FEL_ALES), so the user doesn't
+	have to look for a second setting. Nothing happens when the choice is already in screenSaverMode or when the mechanism is missing."""
 	try:
 		from Components.config import config
 		mod = getattr(getattr(config, "usage", None), "screenSaverMode", None)
@@ -132,30 +132,30 @@ def descriere(ident):
 
 
 def previzualizare(ident):
-	"""Calea pozei mici (PNG 576x324) a screensaverului, sau sir gol."""
+	"""Path to the small screensaver image (PNG 576x324), or empty string."""
 	cale = os.path.join(PREVIZUALIZARI, ident + ".png")
 	return cale if os.path.isfile(cale) else ""
 
 
 def automat(ora=None):
-	"""Pentru „Automat”: noaptea cerul de noapte, ziua mozaicul (ora, vremea si canalul)."""
+	"""For "Automatic": night sky at night, mosaic (time, weather, and channel) during the day."""
 	ora = time.localtime().tm_hour if ora is None else ora
 	return "cer" if ora >= NOAPTEA[0] or ora < NOAPTEA[1] else "mozaic"
 
 
 def urmatorulPeRand(curent):
-	"""Pentru „Pe rand”: urmatorul screensaver din lista (fara „automat” si „pe-rand”)."""
+	"""For "In order": the next screensaver in the list (excluding "automatic" and "in-order")."""
 	ids = [i for i in IDURI if i not in SPECIALE]
 	if curent not in ids:
 		return ids[0]
 	return ids[(ids.index(curent) + 1) % len(ids)]
 
 
-# ---------------------------------------------------------------- mutarea lenta (nimic pe loc)
+# ---------------------------------------------------------------- slow movement (nothing in place)
 
 def pozitieDrift(pas, lat_ecran, inalt_ecran, lat_bloc, inalt_bloc, margine=0.05):
-	"""Pozitia blocului la pasul dat: o curba lenta si inchisa (Lissajous) prin toata zona sigura, fara salturi mari.
-	Cu un pas la 30 s, blocul trece prin tot ecranul in cateva ore si nu sta niciodata pe loc."""
+	"""Block position at the given step: a slow, closed curve (Lissajous) through the entire safe area, without large jumps. With
+	one step every 30s, the block traverses the entire screen in a few hours and never stays in one place."""
 	mx, my = int(lat_ecran * margine), int(inalt_ecran * margine)
 	liber_x = max(0, lat_ecran - lat_bloc - 2 * mx)
 	liber_y = max(0, inalt_ecran - inalt_bloc - 2 * my)
@@ -165,7 +165,7 @@ def pozitieDrift(pas, lat_ecran, inalt_ecran, lat_bloc, inalt_bloc, margine=0.05
 
 
 def pasRicoseu(x, y, dx, dy, lat_ecran, inalt_ecran, lat_bloc, inalt_bloc):
-	"""Un pas al siglei care se loveste de margini: intoarce (x, y, dx, dy)."""
+	"""One step of the logo hitting the edges: returns (x, y, dx, dy)."""
 	x, y = x + dx, y + dy
 	if x <= 0 or x + lat_bloc >= lat_ecran:
 		dx = -dx
@@ -204,7 +204,7 @@ LUNA_NOUA_REPER = 947182440.0  # 6 ianuarie 2000, 18:14 UTC
 
 
 def fazaLunii(t=None):
-	"""(varsta in zile 0..29.5, partea luminata 0..1, numele fazei)."""
+	"""(age in days 0..29.5, illuminated part 0..1, phase name)."""
 	t = time.time() if t is None else t
 	varsta = ((t - LUNA_NOUA_REPER) / 86400.0) % LUNA_SINODICA
 	luminata = (1 - math.cos(2 * math.pi * varsta / LUNA_SINODICA)) / 2
@@ -220,15 +220,15 @@ def fazaLunii(t=None):
 
 
 def stele(numar, lat, inalt, samanta=None):
-	"""Pozitiile si marimile stelelor (x, y, marime 2..5), aceleasi pentru aceeasi samanta."""
+	"""Star positions and sizes (x, y, size 2..5), identical for the same seed."""
 	r = random.Random(samanta)
 	return [(r.randint(0, lat - 6), r.randint(0, inalt - 6), r.choice((2, 2, 2, 3, 3, 4, 5))) for _i in range(numar)]
 
 
-# ---------------------------------------------------------------- zilele libere
+# ---------------------------------------------------------------- holidays
 
 def pasteOrtodox(an):
-	"""Data Pastelui ortodox (calendarul gregorian), algoritmul lui Meeus pentru calendarul iulian + 13 zile."""
+	"""Date of Orthodox Easter (Gregorian calendar), Meeus algorithm for the Julian calendar + 13 days."""
 	a, b, c = an % 4, an % 7, an % 19
 	d = (19 * c + 15) % 30
 	e = (2 * a + 4 * b - d + 34) % 7
@@ -238,7 +238,7 @@ def pasteOrtodox(an):
 
 
 def pasteCatolic(an):
-	"""Algoritmul anonim gregorian (Meeus/Jones/Butcher)."""
+	"""Anonymous Gregorian algorithm (Meeus/Jones/Butcher)."""
 	a, b, c = an % 19, an // 100, an % 100
 	d, e = b // 4, b % 4
 	f = (b + 8) // 25
@@ -279,7 +279,7 @@ REPUBLICII = N_("Ziua Republicii")
 UNITATII = N_("Ziua Unității")
 LIBERARII = N_("Ziua Eliberării")
 
-# tara: (felul Pastelui: "o" ortodox, "c" catolic, "" fara), [(luna, zi, nume)], [(zile dupa Paste, nume)]
+# country: (Easter type: "o" orthodox, "c" catholic, "" none), [(month, day, name)], [(days after Easter, name)]
 ZILE_LIBERE = {
 	"RO": ("o", [(1, 1, ANUL_NOU), (1, 2, ANUL_NOU), (1, 6, BOBOTEAZA), (1, 7, N_("Sfântul Ioan")), (1, 24, UNIRII),
 		(5, 1, MUNCA), (6, 1, COPILULUI), (8, 15, ADORMIREA), (11, 30, ANDREI), (12, 1, NATIONALA), (12, 25, CRACIUN), (12, 26, CRACIUN2)],
@@ -343,7 +343,7 @@ ZILE_LIBERE = {
 
 
 def tara():
-	"""Tara omului (cod din doua litere): „Locul meu”, apoi fusul orar; sir gol cand nu se stie."""
+	"""User's country (two-letter code): "My Location", then timezone; empty string when unknown."""
 	try:
 		from Components.config import config
 		t = config.hds_locul.tara.value
@@ -363,14 +363,14 @@ def tara():
 	return ""
 
 
-# Tarile al caror tabel e verificat cu lista oficiala; celelalte arata calendarul fara zile libere pana la verificare
-# (ce vede omul trebuie sa fie adevarat; de pilda Marea Britanie si Turcia au si zile mobile care nu sunt inca in tabel).
+# Countries whose table is verified against the official list; others show the calendar without holidays until
+# verified (what the user sees must be true; e.g., Great Britain and Turkey have mobile days not yet in the table).
 VERIFICATE = ("RO", "MD")
 
 
 def zileLibere(cod_tara, an, toate=False):
-	"""Lista sortata (data, nume netradus) a zilelor libere legale ale tarii in anul dat; goala pentru tari necunoscute
-	sau neverificate (toate=True: si cele neverificate, pentru probe)."""
+	"""Sorted list (date, untranslated name) of legal holidays in the country for the given year; empty for unknown or
+	unverified countries (all=True: includes unverified ones, for testing)."""
 	cod_tara = (cod_tara or "").upper()
 	if not toate and cod_tara not in VERIFICATE:
 		return []
@@ -389,21 +389,21 @@ def zileLibere(cod_tara, an, toate=False):
 
 
 def zileLibereApropiate(cod_tara, azi=None, cate=3):
-	"""Urmatoarele zile libere de la azi (inclusiv), din anul acesta si urmatorul."""
+	"""Upcoming holidays from today (inclusive), for this year and the next."""
 	azi = azi or datetime.date.today()
 	toate = zileLibere(cod_tara, azi.year) + zileLibere(cod_tara, azi.year + 1)
 	return [(d, n) for d, n in toate if d >= azi][:cate]
 
 
 def grilaLunii(an, luna):
-	"""Saptamanile lunii, de luni pana duminica; 0 pentru zilele din alte luni."""
+	"""Weeks of the month, from Monday to Sunday; 0 for days from other months."""
 	return calendar.Calendar(firstweekday=0).monthdayscalendar(an, luna)
 
 
-# ---------------------------------------------------------------- stirile de pe hdsatelit.com
+# ---------------------------------------------------------------- news from hdsatelit.com
 
-# 0.7.7 (TVR, Eduard 16.11.2026 13:09: receptorul nu mai intra direct pe hdsatelit.com): titlurile vin de pe serverul nostru,
-# in limba meniului (Accept-Language; serverul trimite la /tv/<limba>/rss, titlurile traduse cand traducerea e gata)
+# 0.7.7 (TVR, Eduard 16.11.2026 13:09: receiver no longer accesses hdsatelit.com directly): titles come from our server, in the
+# menu language (Accept-Language; server sends to /tv/<language>/rss, translated titles when translation is ready)
 STIRI_ADRESA = "https://stb.hdsatelit.com/tv/rss"
 STIRI_CACHE = "/tmp/hds-screensaver-stiri.json"
 STIRI_PERIOADA = 60 * 60
@@ -411,7 +411,7 @@ STIRI_MAX_OCTETI = 512 * 1024
 
 
 def citesteRss(octeti, maxim=10):
-	"""[(titlu, ora unix sau None)] din fluxul RSS 2.0 al sitului; lista goala la orice greseala."""
+	"""[(title, unix time or None)] from the site's RSS 2.0 feed; empty list on any error."""
 	import xml.etree.ElementTree as ET
 	from email.utils import parsedate_tz, mktime_tz
 	from Components.HdsListeText import repair_label
@@ -441,7 +441,7 @@ def citesteRss(octeti, maxim=10):
 
 
 class Stiri(object):
-	"""Titlurile, cu cel mult o cerere pe ora si numai pe fir separat; ecranul citeste memoria (citeste()) pe ceasul lui."""
+	"""Titles, with at most one request per hour and only on a separate thread; the screen reads the memory (read()) on its own clock."""
 
 	def __init__(self, descarca=None, ceas=None, cale=STIRI_CACHE):
 		self._descarca = descarca or self._descarcaUrl
@@ -491,7 +491,7 @@ class Stiri(object):
 			self._fir = None
 
 	def citeste(self):
-		"""Intoarce imediat titlurile tinute minte; porneste cel mult un fir cand au trecut peste o ora."""
+		"""Returns cached titles immediately; starts at most one thread when over an hour has passed."""
 		with self._lacat:
 			vechi = self._ceas() - self._cand >= STIRI_PERIOADA
 			if vechi and self._fir is None:
@@ -501,7 +501,7 @@ class Stiri(object):
 			return list(self._titluri)
 
 
-# ---------------------------------------------------------------- galeria de poze
+# ---------------------------------------------------------------- photo gallery
 
 DOSARE_POZE = ("Poze", "poze", "Pictures", "pictures", "Photos", "photos", "DCIM", "Imagini", "imagini", "Fotografii")
 EXTENSII_POZE = (".jpg", ".jpeg", ".png")
@@ -510,7 +510,7 @@ MAX_OCTETI_POZA = 15 * 1024 * 1024
 
 
 def cautaPoze(radacini=None, maxim=MAX_POZE):
-	"""Pozele omului din dosarele Poze/Pictures/DCIM de pe stick-uri si discuri (cel mult doua niveluri sub ele)."""
+	"""User's photos from Poze/Pictures/DCIM folders on sticks and disks (at most two levels deep)."""
 	if radacini is None:
 		try:
 			radacini = [os.path.join("/media", d) for d in sorted(os.listdir("/media"))]
@@ -533,7 +533,7 @@ def cautaPoze(radacini=None, maxim=MAX_POZE):
 						p = os.path.join(cale, f)
 						try:
 							if os.path.getsize(p) > MAX_OCTETI_POZA:
-								continue  # o poza uriasa ar tine procesorul ocupat secunde intregi la fiecare schimbare
+								continue  # a huge photo would keep the CPU busy for whole seconds at every change
 						except OSError:
 							continue
 						rez.append(p)
@@ -543,7 +543,7 @@ def cautaPoze(radacini=None, maxim=MAX_POZE):
 
 
 def pozeNoastre():
-	"""Fara pozele omului: imaginile de pornire si de radio din galeria noastra, deja pe receptor."""
+	"""Without user photos: startup and radio images from our gallery, already on the receiver."""
 	rez = []
 	for d in ("/etc/enigma2/hdsatelit/sigle-pornire", "/tmp/hds-galerie-sigle"):
 		try:
@@ -555,10 +555,10 @@ def pozeNoastre():
 	return rez[:MAX_POZE]
 
 
-# ---------------------------------------------------------------- receptorul
+# ---------------------------------------------------------------- receiver
 
 def temperatura():
-	"""Temperatura receptorului in grade Celsius (int), sau None."""
+	"""Receiver temperature in degrees Celsius (int), or None."""
 	for cale in ("/proc/stb/sensors/temp0/value", "/proc/stb/fp/temp_sensor_avs", "/proc/stb/fp/temp_sensor",
 			"/sys/devices/virtual/thermal/thermal_zone0/temp", "/sys/class/thermal/thermal_zone0/temp"):
 		try:
@@ -583,7 +583,7 @@ def _jiffies():
 
 
 class Procesor(object):
-	"""Ocuparea procesorului intre doua citiri (procente), din /proc/stat."""
+	"""CPU usage between two readings (percentage), from /proc/stat."""
 
 	def __init__(self, citire=None):
 		self._citire = citire or _jiffies
@@ -599,7 +599,7 @@ class Procesor(object):
 
 
 def disc(cai=("/media/hdd", "/media/usb", "/media/mmc")):
-	"""(cale, liber in octeti, total in octeti) pentru primul disc montat, sau None."""
+	"""(path, free in bytes, total in bytes) for the first mounted disk, or None."""
 	for c in cai:
 		try:
 			if not os.path.ismount(c):

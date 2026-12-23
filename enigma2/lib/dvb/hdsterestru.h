@@ -2,22 +2,22 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsterestru.h: DVB-T si DVB-T2 pe tunerul terestru: sistemul si PLP-ul, randul `t` din lamedb, latimea de banda in
- * Hz pentru DTV_BANDWIDTH_HZ, descriptorul T2 din NIT. Numai functii pure, fara enigma2, ca sa se probeze singure, pe PC.
+ * hdsterestru.h: DVB-T and DVB-T2 on terrestrial tuner: system and PLP, row `t` from lamedb, bandwidth in
+ * Hz for DTV_BANDWIDTH_HZ, T2 descriptor from NIT. Pure functions only, no enigma2, for self-testing on PC.
  *
- * Valorile, la fel in structura eDVBFrontendParametersTerrestrial, in lamedb, in terrestrial.xml si in Python (cele
- * noi sunt adaugate dupa Auto, deci numerele vechi isi pastreaza intelesul):
- *   system             0 DVB-T, 1 DVB-T2; orice alta valoare citita devine DVB-T (asa se acordau toate pana acum);
- *   plp_id             0..255 = PLP-ul ales (numai la DVB-T2); -1 = PLP-ul implicit al multiplexului, ales de driver;
- *   bandwidth          0 8 MHz, 1 7 MHz, 2 6 MHz, 3 Auto, 4 5 MHz, 5 1,712 MHz, 6 10 MHz;
- *   modulation         0 QPSK, 1 16QAM, 2 64QAM, 3 Auto, 4 256QAM;
- *   code_rate HP/LP    0 1/2, 1 2/3, 2 3/4, 3 5/6, 4 7/8, 5 Auto, 7 8/9, 8 3/5, 9 4/5 (6 e scris diferit de liste: Auto);
- *   transmission_mode  0 2k, 1 8k, 2 Auto, 3 4k, 4 1k, 5 16k, 6 32k;
- *   guard_interval     0 1/32, 1 1/16, 2 1/8, 3 1/4, 4 Auto, 5 1/128, 6 19/128, 7 19/256;
- *   hierarchy          0 fara, 1, 2, 3 (4), 4 Auto.
- * Randul `t` din lamedb: frecventa:latime:fec_hp:fec_lp:modulatie:mod:garda:ierarhie:inversare:steaguri (10 campuri, ce
- * scria imaginea pana acum) urmat de :system:plp_id (12, forma de acum, aceeasi ordine ca listele altor receptoare).
- * Se citesc 10, 11 sau 12 campuri; un rand DVB-T are PLP-ul implicit, orice ar scrie.
+ * Values, same as in eDVBFrontendParametersTerrestrial structure, in lamedb, in terrestrial.xml and in Python
+ * (new ones added after Auto, so old numbers keep their meaning): system
+ *   0 DVB-T, 1 DVB-T2; any other read value becomes DVB-T (how all were tuned until now); plp_id 0..255 =
+ *   selected PLP (only for DVB-T2); -1 = default multiplex PLP, chosen by driver; bandwidth 0 8 MHz, 1 7 MHz, 2
+ *   6 MHz, 3 Auto, 4 5 MHz, 5 1.712 MHz, 6 10 MHz; modulation 0 QPSK, 1 16QAM, 2 64QAM,
+ *   3 Auto, 4 256QAM; code_rate HP/LP 0 1/2, 1 2/3, 2 3/4, 3 5/6,
+ *   4 7/8, 5 Auto, 7 8/9, 8 3/5, 9 4/5 (6 is written differently from lists: Auto); transmission_mode 0 2k, 1 8k,
+ *   2 Auto, 3 4k, 4 1k, 5 16k, 6 32k; guard_interval 0 1/32, 1
+ *   1/16, 2 1/8, 3 1/4, 4 Auto, 5 1/128, 6 19/128, 7 19/256; hierarchy 0 none, 1, 2,
+ *   3 (4), 4 Auto. Row `t` from lamedb:
+ * frequency:bandwidth:fec_hp:fec_lp:modulation:mod:guard:hierarchy:inversion:flags (10 fields, what the image wrote
+ * until now) followed by :system:plp_id (12, current format, same order as other receiver lists). 10, 11 or 12
+ * fields are read; a DVB-T row has the default PLP, regardless of what is written.
  */
 
 #ifndef __lib_dvb_hdsterestru_h
@@ -35,7 +35,7 @@ namespace hdster
 		SISTEM_T = 0,
 		SISTEM_T2 = 1,
 		PLP_IMPLICIT = -1,
-		/* in structura (enum-urile din frontendparms.h, aceleasi numere) */
+		/* in structure (enums from frontendparms.h, same numbers) */
 		BW_8 = 0, BW_7 = 1, BW_6 = 2, BW_AUTO = 3, BW_5 = 4, BW_1_712 = 5, BW_10 = 6,
 		MOD_AUTO = 3, MOD_256 = 4,
 		FEC_AUTO = 5,
@@ -43,7 +43,7 @@ namespace hdster
 		GI_AUTO = 4,
 		IER_AUTO = 4,
 		INV_AUTO = 2,
-		/* descriptorul T2 din NIT (extensia 0x04 a descriptorului 0x7F): frecventele sunt in unitati de 10 Hz */
+		/* T2 descriptor from NIT (extension 0x04 of descriptor 0x7F): frequencies are in 10 Hz units */
 		T2_DESCRIPTOR = 0x04,
 	};
 
@@ -57,27 +57,27 @@ namespace hdster
 		return (sistemNormalizat(sistem) == SISTEM_T2 && plp >= 0 && plp <= 255) ? plp : PLP_IMPLICIT;
 	}
 
-	/* receptoarele Vu+ (driverele proprietare Broadcom): /proc/stb/info/vumodel il scrie driverul, pe Duo 4K Lite
-	   vuplus-ddbootup. Citit o data; pe PC (probe) lipseste. */
+	/* Vu+ receivers (proprietary Broadcom drivers): /proc/stb/info/vumodel is written by the driver, on Duo 4K Lite
+	   vuplus-ddbootup. Read once; on PC (probe) it is missing. */
 	inline bool vuplus()
 	{
 		static const bool da = ::access("/proc/stb/info/vumodel", F_OK) == 0;
 		return da;
 	}
 
-	/* MN88472 din nucleele vechi scrie stream_id direct intr-un registru de 8 biti:
-	   NO_STREAM_ID_FILTER devine PLP 255. Implicitul acestui demodulator este PLP 0.
-	   Identificam driverul din FE_GET_INFO, nu din descrierea aleasa pentru interfata.
-	   VSZ1412A (14.12.2026): la fel driverele proprietare Vu+ 4K (Broadcom, BCM3466): OpenPLi si openATV trimit mereu
-	   DTV_STREAM_ID cu implicitul 0, iar imaginea oficiala Vu+ a Duo 4K Lite cauta T2 cu PLP 0 explicit; ce face
-	   driverul Vu+ cu NO_STREAM_ID_FILTER nu e dovedit. plp0 = driverul vrea PLP 0 in locul celui implicit. */
+	/* MN88472 from old kernels writes stream_id directly into an 8-bit register:
+	   NO_STREAM_ID_FILTER becomes PLP 255. This demodulator's default is PLP 0. We
+	   identify the driver from FE_GET_INFO, not from the chosen interface description.
+	   VSZ1412A (14.12.2026): same for proprietary Vu+ 4K drivers (Broadcom, BCM3466): OpenPLi and openATV always send
+	   DTV_STREAM_ID with default 0, and the official Vu+ Duo 4K Lite image explicitly looks for T2 with PLP 0; what the
+	   Vu+ driver does with NO_STREAM_ID_FILTER is unproven. plp0 = driver wants PLP 0 instead of the default. */
 	inline int plpPentruDriver(int sistem, int plp, bool plp0)
 	{
 		int ales = plpNormalizat(sistem, plp);
 		return plp0 && sistem == SISTEM_T2 && ales < 0 ? 0 : ales;
 	}
 
-	/* DTV_BANDWIDTH_HZ: Auto (si orice valoare necunoscuta) e 0, adica: driverul o afla */
+	/* DTV_BANDWIDTH_HZ: Auto (and any unknown value) is 0, meaning: driver finds it */
 	inline unsigned int latimeHz(int bandwidth)
 	{
 		switch (bandwidth)
@@ -92,7 +92,7 @@ namespace hdster
 		}
 	}
 
-	/* citirea inapoi: latimea in Hz de la driver -> valoarea din structura */
+	/* read back: bandwidth in Hz from driver -> value in structure */
 	inline int latimeDinHz(unsigned int hz)
 	{
 		switch (hz)
@@ -107,7 +107,7 @@ namespace hdster
 		}
 	}
 
-	/* valorile pe care structura le stie; orice altceva trece pe Auto (asa le si trimite prepare_terrestrial) */
+	/* values the structure knows; anything else defaults to Auto (that's how prepare_terrestrial sends them) */
 	inline int latimeValida(int v) { return (v >= BW_8 && v <= BW_10) ? v : BW_AUTO; }
 	inline int modulatieValida(int v) { return (v >= 0 && v <= MOD_256) ? v : MOD_AUTO; }
 	inline int fecValid(int v) { return ((v >= 0 && v <= FEC_AUTO) || (v >= 7 && v <= 9)) ? v : FEC_AUTO; }
@@ -122,8 +122,8 @@ namespace hdster
 			inversion, flags, system, plp_id;
 	};
 
-	/* randul `t` fara "t " in fata; intoarce cate campuri s-au citit (cel putin 1 pentru un rand bun). Campurile lipsa
-	   raman pe implicit (Auto, steaguri 0, DVB-T, PLP implicit). */
+	/* row `t` without "t " prefix; returns how many fields were read (at least 1 for a good row). Missing fields
+	   remain at default (Auto, flags 0, DVB-T, default PLP). */
 	inline int citesteLinieTerestru(const char *text, LinieTerestru &l)
 	{
 		l.frequency = 0;
@@ -149,7 +149,7 @@ namespace hdster
 		return n;
 	}
 
-	/* forma de acum: 12 campuri */
+	/* current format: 12 fields */
 	inline int scrieLinieTerestru(char *buf, size_t marime, const LinieTerestru &l)
 	{
 		int sistem = sistemNormalizat(l.system);
@@ -158,22 +158,22 @@ namespace hdster
 			sistem, plpNormalizat(sistem, l.plp_id));
 	}
 
-	/* doua acordari pe aceeasi frecventa duc la acelasi multiplex, afara de doua PLP-uri alese si diferite */
+	/* two tunings on the same frequency lead to the same multiplex, except for two chosen and different PLPs */
 	inline bool acelasiPlp(int a, int b)
 	{
 		return a < 0 || b < 0 || a == b;
 	}
 
-	/* aceeasi frecventa terestra (Hz): canalele sunt la 7 sau 8 MHz unul de altul, NIT-ul poate da un decalaj mic */
+	/* same terrestrial frequency (Hz): channels are 7 or 8 MHz apart, NIT can provide a small offset */
 	inline bool aceeasiFrecventa(unsigned int a, unsigned int b)
 	{
 		return (a > b ? a - b : b - a) < 1000000;
 	}
 
-	/* frecventa (Hz) salvata dupa cautare: cea spusa de tuner dupa prindere, afara de cazul in care e imposibila (in afara
-	 * benzii terestre de 47-862 MHz, sau la peste 2 MHz de cea ceruta, adica alt canal): atunci ramane cea ceruta. Un
-	 * tuner combinat DVB-T2/C poate spune frecventa intr-o unitate bruta (2068836 pentru 482 MHz, chiar negativa dupa o
-	 * cautare automata), iar acordarea pe ea nu mai prinde nimic. Fara frecventa ceruta (0) ramane cea spusa, daca e posibila. */
+	/* frequency (Hz) saved after search: the one reported by the tuner after locking, unless impossible (outside the 47-862
+	 * MHz terrestrial band, or more than 2 MHz from the requested one, i.e., a different channel): then the requested
+	 * one remains. A combined DVB-T2/C tuner can report frequency in a raw unit (2068836 for 482 MHz, even negative after
+	 * an auto-search), and tuning to it catches nothing. Without requested frequency (0), the reported one remains, if possible. */
 	inline unsigned int frecventaSalvata(unsigned int ceruta, long spusa)
 	{
 		if (spusa < 47000000L || spusa > 862000000L)
@@ -184,16 +184,16 @@ namespace hdster
 		return (s > ceruta ? s - ceruta : ceruta - s) > 2000000 ? ceruta : s;
 	}
 
-	/* frecventa (Hz) din datele tunerului (getTransponderData fara original, citit de cautare si de barele temelor straine
-	 * cu sursa "tuner"): aceeasi regula ca la salvare, ca datele tunerului sa spuna ce s-a salvat, nu valoarea bruta a unui
-	 * tuner combinat (2068836 pentru canalul 22, adica 2 MHz). Valoarea din driver e fara semn (__u32): peste 862 MHz e
-	 * imposibila de la inceput, deci nu mai trece prin long (pe 32 de biti ar iesi negativa). */
+	/* frequency (Hz) from tuner data (getTransponderData without original, read by search and foreign skin bars with "tuner"
+	 * source): same rule as for saving, so that tuner data reports what was saved, not the raw value of a combined tuner
+	 * (2068836 for channel 22, i.e., 2 MHz). Driver value is unsigned (__u32): over 862 MHz it is impossible from the
+	 * start, so it no longer goes through long (it would come out negative on 32 bits). */
 	inline unsigned int frecventaTunerului(unsigned int acordata, unsigned int spusa)
 	{
 		return spusa > 862000000U ? acordata : frecventaSalvata(acordata, (long)spusa);
 	}
 
-	/* descriptorul T2 (EN 300 468, 6.4.6.3) -> valorile din structura */
+	/* T2 descriptor (EN 300 468, 6.4.6.3) -> values in structure */
 	inline int latimeDinDescriptorT2(int cod)
 	{
 		switch (cod)

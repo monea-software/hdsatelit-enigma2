@@ -22,11 +22,11 @@ class Poll(object):
 	poll_enabled = property(lambda self: self.__enabled, __setEnable)
 
 	def _hdsBataie(self):
-		# HDSatelit (PRF0212C): bataia ceasului. Ceasul pornit in __init__ al convertorului merge si pe un ecran care nu s-a
-		# aratat niciodata: hide() pe un ecran inca nearatat lasa randarile suspendate cum erau, deci doSuspend(1) nu vine
-		# (pe .129: ServicePosition la 500 ms x 2 pe TimeshiftState, 4 apeluri pe secunda cu televizorul pornit). Ceasul se
-		# opreste aici; Screen.show -> Renderer.onShow -> doSuspend(0) il porneste din nou. poll() chemat direct (un
-		# convertor, o tema, o proba) trage ca inainte; un poll() propriu al subclasei e chemat tot de aici.
+		# HDSatelit (PRF0212C): clock tick. The clock started in the converter's __init__ also runs on a screen that has
+		# never been shown: hide() on a screen not yet shown leaves renders suspended as they were, so doSuspend(1) is not
+		# triggered (on .129: ServicePosition at 500 ms x 2 on TimeshiftState, 4 calls per second with the TV on). The
+		# clock stops here; Screen.show -> Renderer.onShow -> doSuspend(0) starts it again. poll() called directly
+		# (a converter, a skin, a test) pulls as before; a subclass's own poll() is also called from here.
 		if _hdsFaraPrivitor(self):
 			self.__poll_timer.stop()
 			return
@@ -41,7 +41,7 @@ class Poll(object):
 			cheama(self.changed, (self.CHANGED_POLL,))
 
 	def doSuspend(self, suspended):
-		# Un convertor poate imprumuta metoda inainte de initializarea ceasului.
+		# A converter can borrow the method before the clock initializes.
 		if getattr(self, "_Poll__enabled", False):
 			if suspended:
 				self.__poll_timer.stop()
@@ -59,16 +59,16 @@ class Poll(object):
 			self.__enabled = False
 
 
-# HDSatelit (PRF0212C): clasele randarilor si convertoarelor, aflate la prima tragere (importul lor aici ar fi circular)
+# HDSatelit (PRF0212C): render and converter classes, at the first pull (importing them here would be circular).
 _HDS_CLASE = []
 
 
 def _hdsFaraPrivitor(convertor):
-	"""True cand tot ce e legat in jos de convertor se termina in randari suspendate (Screen.show / hide le schimba
-	starea prin onShow / onHide), prin convertoare cel mult: nimic aratat nu are nevoie de tragerea lui. Se uita la
-	randari, nu la semnul convertorului: Element.setSuspend cheama doSuspend(0) inainte sa-si schimbe semnul, iar un
-	convertor cu doSuspend al lui (VtiTempFan, TrackInfo) cheama poll() atunci. Un convertor fara nimic legat in jos
-	(folosit direct din cod) sau legat de alt fel de element trage mai departe, ca inainte."""
+	"""True when everything linked down from the converter ends in suspended renders (Screen.show / hide changes
+	their state via onShow / onHide), through converters at most: nothing shown needs its pull. It looks at renders,
+	not the converter's flag: Element.setSuspend calls doSuspend(0) before changing its flag, and a converter
+	with its own doSuspend (VtiTempFan, TrackInfo) calls poll() then. A converter with nothing linked down (used
+	directly from code) or linked to another type of element pulls further, as before."""
 	jos = getattr(convertor, "downstream_elements", None)
 	if not jos:
 		return False
@@ -96,7 +96,7 @@ def _hdsToateSuspendate(jos, Renderer, Converter, adancime):
 	return True
 
 
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+# Startup durations separate CPU waiting, without private texts or arguments.
 try:
 	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
 except ImportError:

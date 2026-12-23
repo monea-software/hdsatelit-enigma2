@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # (c) 2006 Stephan Reichholf
 # This Software is Free, use it where you want, when you want for whatever you want and modify it if you want but don't remove my copyright!
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from Screens.Screen import Screen
 from Screens.Standby import TryQuitMainloop
 from Screens.MessageBox import MessageBox
@@ -18,6 +18,7 @@ from Tools.Directories import resolveFilename, SCOPE_PLUGINS
 from enigma import eEnv
 from _thread import start_new_thread as _pornesteFirTeme
 
+import os
 _citireInventarTeme = None
 
 
@@ -27,7 +28,7 @@ def _alegereaTemei():
 
 
 def _ecranStergereTema():
-	"""Acelasi ecran de confirmare; doar verificarea temei este pregatita pe lucrator."""
+	"""Same confirmation screen; only theme verification is prepared on worker."""
 	from Screens.HdsExtensii import HdsExtensiiActiune
 	from Components import HdsTemaStergere as T
 	class ActiuneTema(HdsExtensiiActiune):
@@ -77,11 +78,44 @@ def _ecranStergereTema():
 	return ActiuneTema
 
 
+# MNV1812B (coordinator 15:55-16:08, Eduard; Viper 4K V20 and Zgemma H8.2H SE 0.8.1: the theme list appeared 6.2-6.6 s
+# after EVERY opening, with only two themes): the inventory of the last reading is kept with a cheap key (folders of
+# the themes and opkg state, only stat) and given back at once when nothing changed; deleting a theme still checks its
+# plan again on a worker (HdsTemaStergere.pregateste), so a kept inventory only decides the RED label.
+_inventarTinut = [None, None]
+
+
+def _cheieInventar(root, activa, aleasa):
+	"""stat of the theme folders and of the opkg state (installing or removing a theme changes them); None on error."""
+	try:
+		from Components import HdsPachete as P
+		conf = P.citeste_configurarea("/")
+		parti = [activa, aleasa]
+		for cale in (root, P._cale("/", conf.status_file), P._cale("/", conf.info_dir), P._cale("/", conf.lists_dir)):
+			try:
+				st = os.stat(cale)
+				parti.append((cale, st.st_mtime_ns, st.st_size))
+			except OSError:
+				parti.append((cale, None))
+		for n in sorted(os.listdir(root)):
+			cale = os.path.join(root, n)
+			if os.path.isdir(cale):
+				st = os.stat(cale)
+				parti.append((n, st.st_mtime_ns))
+		return tuple(parti)
+	except Exception:
+		return None
+
+
 def _pornesteInventarTeme(root, activa, aleasa, traducere):
-	"""Un singur inventar pe proces, inclusiv la inchiderea si redeschiderea ferestrei."""
+	"""Single inventory per process, including closing and reopening the window."""
 	global _citireInventarTeme
 	if _citireInventarTeme is not None and not _citireInventarTeme["gata"]:
 		return None
+	cheie = _cheieInventar(root, activa, aleasa)
+	if cheie is not None and _inventarTinut[0] == cheie:
+		lista, incomplete, planuri = _inventarTinut[1]
+		return {"gata": True, "date": (list(lista), list(incomplete), dict(planuri)), "eroare": None, "locale": list(lista)}
 	cerere = {"gata": False, "date": None, "eroare": None}
 	_citireInventarTeme = cerere
 	def citeste():
@@ -92,6 +126,8 @@ def _pornesteInventarTeme(root, activa, aleasa, traducere):
 			incomplete = HdsTemaStergere.incomplete(root)
 			planuri = HdsTemaStergere.planuri(lista + incomplete, root, "/", activa, aleasa, traducere)
 			cerere["date"] = (lista, incomplete, planuri)
+			if cheie is not None and cheie == _cheieInventar(root, activa, aleasa):
+				_inventarTinut[:] = [cheie, (list(lista), list(incomplete), dict(planuri))]
 		except Exception as eroare:
 			cerere["eroare"] = type(eroare).__name__
 		finally:
@@ -107,18 +143,18 @@ class SkinSelector(Screen):
 	# for i18n:
 	# _("Choose your Skin")
 	skinlist = []
-	_inchisTeme = True  # Screen.doClose sterge atributele instantei; callbackul intarziat ramane inert.
+	_inchisTeme = True  # Screen.doClose deletes instance attributes; delayed callback remains inert.
 	root = eEnv.resolve("${datadir}/enigma2/")
 
 	def __init__(self, session, args = None):
 
 		Screen.__init__(self, session)
-		# HDSatelit: titlul ferestrei = numele intrarii din meniu (data/menu.xml, skin_setup) si al paginii web /skin
+		# HDSatelit: window title = name of menu entry (data/menu.xml, skin_setup) and of web page /skin
 		self.setTitle(_("Aspectul ecranelor"))
 
 		self.previewPath = ""
-		# HDSatelit 0.7.5: la coada listei, temele incomplete (dosare ramase fara skin.xml, Components/HdsTemaStergere.py),
-		# cu semnul „incompletă”; se pot numai sterge
+		# HDSatelit 0.7.5: at end of list, incomplete themes (folders left without skin.xml, Components/HdsTemaStergere.py),
+		# with "incomplete" flag; can only be deleted
 		self.incomplete = {}
 		self._oferte = {}
 		self._feedTeme = None
@@ -131,37 +167,45 @@ class SkinSelector(Screen):
 		self._eroareTeme = None
 		self.onClose.append(self._opresteCitireaTemelor)
 
-		# HDSatelit 0.7.5: ROSU sterge tema selectata (ca in Extensii); inchiderea ramane pe EXIT. Eticheta e goala pe temele
-		# care nu se pot sterge (tema imaginii, cele de care depinde alt pachet); motivul se spune la apasare
-		# (Components/HdsTemaStergere.py, aceeasi hotarare ca pagina web /skin)
+		# HDSatelit 0.7.5: RED deletes selected theme (like in Extensions); closing remains on EXIT. Label is empty on themes
+		# that cannot be deleted (image theme, those on which another package depends); reason is stated on
+		# press (Components/HdsTemaStergere.py, same decision as web page /skin)
 		self["key_red"] = StaticText("")
 		self.planuriStergere = {}
-		# Actiuni explicite: OK/VERDE aplica acum; ALBASTRU pastreaza pentru pornirea urmatoare.
+		# Explicit actions: OK/GREEN applies now; BLUE keeps for next boot.
 		self["key_green"] = StaticText(_("Aplică acum"))
 		self["key_blue"] = StaticText(_("La următoarea pornire"))
-		# HDSatelit: skinul ales se incarca la pornirea urmatoare (skin.py, Components/HdsSkinuri.py); daca n-a pornit,
-		# motivul intoarcerii pe HDSatelit sta aici pana la o alegere noua
+		# HDSatelit: chosen skin loads at next boot (skin.py, Components/HdsSkinuri.py); if it didn't start,
+		# reason for return to HDSatelit stays here until a new choice
 		refuz = HdsSkinuri.refuzDeSpus()
 		if refuz:
 			self["introduction"] = StaticText(HdsSkinuri.textRefuz(refuz, _))
 		else:
-			# tema externa de pe ecran: ce nu merge din ea, cat timp e ceva de spus
-			self["introduction"] = StaticText(HdsSkinuri.textStareTema(_) or _("Aplică acum repornește interfața. La următoarea pornire păstrează alegerea fără repornire."))
+			# Keep warnings about the running theme ahead of the normal two-line hint.
+			self["introduction"] = StaticText(HdsSkinuri.textStareTema(_) or (
+				_("Pentru HD Satelit, deschide „%s” sau „%s”.") % (_("Tema interfeței"), _("Theme settings")) +
+				"\n" + _("Aplică acum repornește interfața. La următoarea pornire păstrează alegerea fără repornire.")))
 		self["SkinList"] = MenuList(self.skinlist)
 		self["Preview"] = Pixmap()
-		# API1 (0.8.0): temele facute pentru alte imagini dau ecranul de alegere cu lista "skins" (sablon pe randuri: 1 = numele,
-		# 2 = semnul), poza "preview" si textul "description" (Aglare-FHD, Luka-FHD, MaxyPro, CreamLineFHD: ~35 de
-		# receptoare treceau pe ecranul nostru). Se tin la zi impreuna cu ale noastre; ecranul lucreaza cu lista pe care o
-		# deseneaza tema (hdsListeEchivalente, Components/HdsTemaExterna.motivEcran).
+		# API1 (0.8.0): themes designed for other images provide the selection screen with a "skins" list (row template: 1 =
+		# name, 2 = mark), "preview" image, and "description" text (Aglare-FHD, Luka-FHD, MaxyPro, CreamLineFHD:
+		# ~35 receivers switched to our screen). They are kept up to date with ours; the screen works with the list drawn
+		# by the theme (hdsListeEchivalente, Components/HdsTemaExterna.motivEcran).
 		self["skins"] = List(self._randuriTema())
 		self._sincronizeazaTeme = False
 		self._indiceTeme = 0
+		self._catalogSelectat = False
 		self["SkinList"].onSelectionChanged.append(lambda: self._selectieTemei(False))
 		self["skins"].onSelectionChanged.append(lambda: self._selectieTemei(True))
 		self["preview"] = Pixmap()
+		# MNV1812B: two pictures of the theme in the right column, the menu and the channel bar over the picture
+		# (skin: PreviewMeniu above PreviewOsd); a theme with only one picture keeps the large Preview
+		self["PreviewMeniu"] = Pixmap()
+		self["PreviewOsd"] = Pixmap()
+		self._pozeOferte = None
 		self["description"] = StaticText(self["introduction"].getText())
 		self._mesajTeme = self["introduction"].getText()
-		# HDSatelit: aspectul meniului (lista sau dale) pe tasta galbena; meniul ramane deocamdata lista (Screens/Menu.py)
+		# HDSatelit: menu layout (list or tiles) on the yellow key; the menu remains a list for now (Screens/Menu.py)
 		self["key_yellow"] = StaticText("")
 		self._actualizeazaAspectMeniu()
 
@@ -199,7 +243,7 @@ class SkinSelector(Screen):
 	hdsListeEchivalente = (("SkinList", "skins"),)
 
 	def _randuriTema(self):
-		# 0 cheia de ordine, 1 numele, 2 semnul, 3 dosarul, 4 fisierul, 5 rezolutia, 6 poza, 7 numele cu semnul (forma de acolo)
+		# 0 sort key, 1 name, 2 mark, 3 folder, 4 file, 5 resolution, 6 image, 7 name with mark (the form from there)
 		rez = []
 		activa, aleasa = _alegereaTemei()
 		for x in self.skinlist:
@@ -219,7 +263,7 @@ class SkinSelector(Screen):
 		return rez
 
 	def _widgetTema(self, element, lista=False):
-		"""GUIcreate face si rezerve fara XML. Cautam numai widgeturi desenate de tema."""
+		"""GUIcreate also creates backups without XML. We only look for widgets drawn by the theme."""
 		de_vazut, vazute = [element], set()
 		while de_vazut:
 			el = de_vazut.pop(0)
@@ -229,7 +273,7 @@ class SkinSelector(Screen):
 			inst = getattr(el, "instance", None)
 			if (inst is not None and getattr(el, "skinAttributes", None) is not None and getattr(el, "visible", True)
 					and (not lista or (hasattr(inst, "getCurrentIndex") and hasattr(inst, "moveSelection")))):
-				# In layout parintele nu este inca aratat, deci isVisible pe copil ar refuza toate listele.
+				# In the layout, the parent is not yet shown, so isVisible on the child would reject all lists.
 				parinte = getattr(self, "instance", None)
 				if parinte is None or not parinte.isVisible() or inst.isVisible():
 					marime = inst.size()
@@ -251,7 +295,9 @@ class SkinSelector(Screen):
 	def _laIndex(self, idx):
 		if not self.skinlist:
 			return
-		idx = max(0, min(idx, len(self.skinlist) - 1))
+		# Only an explicit move to the extra row should select the catalog.
+		if idx != len(self.skinlist):
+			idx = max(0, min(idx, len(self.skinlist) - 1))
 		self._indiceTeme = idx
 		self._sincronizeazaTeme = True
 		try:
@@ -280,15 +326,25 @@ class SkinSelector(Screen):
 		self["description"].setText(text)
 
 	def _listaNoua(self):
+		# The action belongs to the two views, never to the directory inventory.
+		nume = list(self.skinlist)
+		randuri = self._randuriTema()
+		if nume:
+			titlu = _("Mai multe teme")
+			nume.append(titlu)
+			randuri.append((titlu, titlu, "", "", "", "", "", titlu))
 		self._sincronizeazaTeme = True
 		try:
-			self["SkinList"].setList(self.skinlist)
-			self["skins"].setList(self._randuriTema())
+			self["SkinList"].setList(nume)
+			self["skins"].setList(randuri)
 		finally:
 			self._sincronizeazaTeme = False
 
+	def _peCatalog(self):
+		return bool(self.skinlist) and self._index() == len(self.skinlist)
+
 	def _curent(self):
-		"""(dosarul temei de pe randul ales, e incompleta)"""
+		"""(the theme folder from the chosen row is incomplete)"""
 		x = self._ales()
 		if x in self.incomplete:
 			return self.incomplete[x], True
@@ -303,8 +359,8 @@ class SkinSelector(Screen):
 		self._actualizeazaAspectMeniu()
 
 	def _ascundeDubluri(self):
-		"""API1: o tema care deseneaza ambele forme (tema HD Satelit are SkinList si skins, Preview si preview,
-		introduction si description, fiecare cu conditional) ar arata lista, poza si textul de doua ori: ramane forma noastra."""
+		"""API1: a theme that draws both forms (HD theme Satelit has SkinList and skins, Preview and preview,
+		introduction and description, each with a conditional) would show the list, image, and text twice: our form remains."""
 		def ascunde(element, vazute):
 			if id(element) in vazute:
 				return
@@ -313,7 +369,7 @@ class SkinSelector(Screen):
 				element.hide()
 			for jos in getattr(element, "downstream_elements", ()):
 				ascunde(jos, vazute)
-		# Alegerea intre doua widgeturi exista abia cand parintele se vede. onShow urmeaza dupa instance.show().
+		# The choice between two widgets exists only when the parent is visible. onShow follows after instance.show().
 		parinte = getattr(self, "instance", None)
 		if parinte is not None and not parinte.isVisible():
 			return
@@ -416,6 +472,8 @@ class SkinSelector(Screen):
 		self._inchisTeme = True
 		if getattr(self, "_feedTeme", None) is not None:
 			self._feedTeme.inchide()
+		if getattr(self, "_pozeOferte", None) is not None:
+			self._pozeOferte.inchide()
 		if self._planTema is not None:
 			self._planTema.cancel()
 			self._planTema = None
@@ -424,7 +482,7 @@ class SkinSelector(Screen):
 			self._timerTeme.callback.remove(self._preiaListaTemelor)
 		self._citireTeme = None
 
-	# ------------------------------------------------------------ stergerea temei (HDSatelit 0.7.5)
+	# ------------------------------------------------------------ deleting the theme (HDSatelit 0.7.5)
 
 	def _planuriStergere(self):
 		try:
@@ -478,7 +536,7 @@ class SkinSelector(Screen):
 			return
 		self.deSters = p
 		if p["fel"] == HdsTemaStergere.FEL_PACHET and not p["pe_ecran"]:
-			# tema din pachet: confirmarea si progresul Extensiilor (opkg remove), intr-o singura fereastra
+			# theme from the package: confirmation and progress of Extensions (opkg remove), in a single window
 			from Components import HdsExtensiiLucru as L
 			motiv = L.motivOcupat(None)
 			if motiv is not None:
@@ -505,7 +563,7 @@ class SkinSelector(Screen):
 			self._text(_(HdsTemaStergere._PLAN_SCHIMBAT))
 			return
 		if p["pe_ecran"]:
-			# tema de pe ecran: interfata trece pe tema urmatoare, iar tema se sterge la pornire (HdsTemaStergere.laPornire)
+			# theme on screen: the interface switches to the next theme, and the theme is deleted at boot (HdsTemaStergere.laPornire)
 			if not HdsTemaStergere.programeaza(p, config):
 				self._text(HdsSkinuri.textMotiv(HdsSkinuri.MOTIV_SCRIERE, "", _))
 				return
@@ -541,7 +599,7 @@ class SkinSelector(Screen):
 			self._dupaStergere("")
 
 	def _dupaStergere(self, mesaj):
-		"""lista se reface, selectia trece pe randul vecin"""
+		"""the list is rebuilt, the selection moves to the adjacent row"""
 		self._indexDupaCitire = self._index()
 		if mesaj:
 			self._mesajTeme = mesaj
@@ -551,7 +609,7 @@ class SkinSelector(Screen):
 		widget = self._widgetTema(self._lista_activa(), True)
 		if widget is None or not self.skinlist:
 			return
-		# O sursa poate avea mai multe renderere, cu masterul ascuns. Miscam chiar lista vizibila.
+		# A source can have multiple renderers, with the master hidden. We move the visible list itself.
 		widget.moveSelection(getattr(widget, directie))
 		self._laIndex(self._index())
 		self.loadPreview()
@@ -574,6 +632,12 @@ class SkinSelector(Screen):
 
 
 	def ok(self, acum=True):
+		if self._peCatalog():
+			if acum:
+				from Screens.HdsExtensii import HdsExtensii
+				self.session.openWithCallback(lambda *args: self._cereListaTemelor(), HdsExtensii, fila="disponibile", fel="skins")
+			return
+		# Offer rows (themes from the feed) open the download in Extensions.
 		pachet = getattr(self, "_oferte", {}).get(self._ales())
 		if pachet:
 			from Screens.HdsExtensii import HdsExtensii
@@ -605,7 +669,7 @@ class SkinSelector(Screen):
 		text = _("Skinul %s este păstrat pentru următoarea pornire a interfeței.") % nume
 		text = (avertisment + "\n" + text) if avertisment else text
 		self["introduction"].setText(text)
-		if "description" in self:  # API1: textul ecranului temelor altor imagini
+		if "description" in self:  # API1: text of the themes screen from other images
 			self["description"].setText(text)
 		if acum:
 			self.restartGUI(True)
@@ -617,17 +681,33 @@ class SkinSelector(Screen):
 		if not self.skinlist:
 			return
 		self._actualizeazaRosu()
-		oferta = self._ales() in self._oferte
-		self["key_green"].setText(_("Descarcă") if oferta else _("Aplică acum"))
-		self["key_blue"].setText("" if oferta else _("La următoarea pornire"))
-		pngpath = resolveFilename(SCOPE_PLUGINS, HdsSkinuri.POZA_LIPSA) if oferta else HdsSkinuri.previzualizare(self.root, self._curent()[0],
-			resolveFilename(SCOPE_PLUGINS, HdsSkinuri.POZA_LIPSA))
+		catalog = self._peCatalog()
+		oferta = not catalog and self._ales() in self._oferte
+		if catalog != self._catalogSelectat:
+			self._catalogSelectat = catalog
+			self._text(_("Apasă OK pentru a vedea temele disponibile.") if catalog else self._mesajTeme)
+		# Green/blue follow the row: catalog, offer to download, or installed theme.
+		self["key_green"].setText(_("Mai multe teme") if catalog else (_("Descarcă") if oferta else _("Aplică acum")))
+		self["key_blue"].setText("" if (catalog or oferta) else _("La următoarea pornire"))
+		lipsa = resolveFilename(SCOPE_PLUGINS, HdsSkinuri.POZA_LIPSA)
+		pngpath = lipsa if (catalog or oferta) else HdsSkinuri.previzualizare(self.root, self._curent()[0], lipsa)
+		osd = None
+		if oferta:
+			# MNV1812B: a theme not downloaded yet shows the pictures we made for it (from our server, asked once)
+			pachet = self._oferte.get(self._ales())
+			meniu, osd = HdsSkinuri.pozeOferta(pachet)
+			if meniu:
+				pngpath = meniu
+			elif not HdsSkinuri.pozeOfertaCerute(pachet):
+				self._cerePozeOferta(pachet)
+		elif not catalog:
+			osd = HdsSkinuri.previzualizareOsd(self.root, self._curent()[0])
 
 		if self.previewPath != pngpath:
 			self.previewPath = pngpath
 
-		# HDSatelit: pe un ecran care nu e 1920x1080 (alt skin ales), poza la marimea ei inmultita cu factorul ecranului,
-		# ca fereastra scalata de skin.py (skin.factorHds); pe 1920x1080 ca inainte
+		# HDSatelit: on a screen that is not 1920x1080 (another skin chosen), the image at its size multiplied by the screen
+		# factor, as a window scaled by skin.py (skin.factorHds); on 1920x1080 as before
 		poza = None
 		try:
 			import skin
@@ -637,7 +717,11 @@ class SkinSelector(Screen):
 				poza = skin.incarcaPixmapScalat(self.previewPath, max(1, int(round(m[0] * fx))), max(1, int(round(m[1] * fy))))
 		except Exception as e:
 			print("[SkinSelector] poza skinului ramane la marimea ei: %s" % e)
-		# API1: poza in fereastra pe care o are tema (Preview la noi, preview la temele altor imagini)
+		# MNV1812B: menu and channel bar one above the other, when the theme has both pictures and our skin both windows
+		if osd and self._douaPoze(poza, osd):
+			return
+		self._douaPoze(None, None)
+		# API1: image in the window the theme has (Preview for us, preview for themes of other images)
 		ordine = ("preview", "Preview") if self._peTema() else ("Preview", "preview")
 		fereastra = self._widgetTema(self[ordine[0]]) or self._widgetTema(self[ordine[1]])
 		if fereastra is None:
@@ -647,8 +731,52 @@ class SkinSelector(Screen):
 		else:
 			fereastra.setPixmapFromFile(self.previewPath)
 
+	def _douaPoze(self, poza, osd):
+		"""MNV1812B: the two pictures in PreviewMeniu and PreviewOsd (the large Preview hidden). With osd None: the two
+		windows hidden. -> True when both pictures are shown."""
+		# only windows the skin draws (skinAttributes): GUIcreate also makes windows without XML, without geometry (a theme of
+		# another image as the active skin, an older HDSatelit skin)
+		sus = self["PreviewMeniu"].instance if getattr(self["PreviewMeniu"], "skinAttributes", None) is not None else None
+		jos = self["PreviewOsd"].instance if getattr(self["PreviewOsd"], "skinAttributes", None) is not None else None
+		if osd is None or sus is None or jos is None:
+			for nume in ("PreviewMeniu", "PreviewOsd"):
+				if getattr(self[nume], "instance", None) is not None:
+					self[nume].hide()
+			# the large window hidden for two pictures comes back (only the one hidden here: _ascundeDubluri keeps its double hidden)
+			for nume in getattr(self, "_previzualizariAscunse", ()):
+				self[nume].show()
+			self._previzualizariAscunse = ()
+			return False
+		if poza is not None:
+			sus.setPixmap(poza)
+		else:
+			sus.setPixmapFromFile(self.previewPath)
+		jos.setPixmapFromFile(osd)
+		self["PreviewMeniu"].show()
+		self["PreviewOsd"].show()
+		ascunse = list(getattr(self, "_previzualizariAscunse", ()))
+		for nume in ("Preview", "preview"):
+			if getattr(self[nume], "instance", None) is not None and self[nume].visible:
+				self[nume].hide()
+				ascunse.append(nume)
+		self._previzualizariAscunse = tuple(ascunse)
+		return True
+
+	def _cerePozeOferta(self, pachet):
+		"""The pictures of a feed theme from our server, on a worker; the preview is redrawn if the row is still chosen."""
+		if self._pozeOferte is None:
+			from Components.HdsDateFundal import Citire
+			self._pozeOferte = Citire(HdsSkinuri.descarcaPozeOferta, self._pozeOfertaGata)
+		self._pozeOferte.cere(pachet)
+
+	def _pozeOfertaGata(self, rezultat, eroare):
+		if self._inchisTeme or not rezultat or not rezultat[0]:
+			return
+		if self._oferte.get(self._ales()) is not None:
+			self.loadPreview()
+
 	def restartGUI(self, answer = False):
-		# HDSatelit: intrebarea inchisa fara raspuns (de pilda de o proba) = Nu, fara TypeError in callback
+		# HDSatelit: closed question without an answer (e.g., from a test) = No, without TypeError in the callback
 		if answer is True:
 			self.session.open(TryQuitMainloop, 3)
 
@@ -663,13 +791,13 @@ class _Pornire(object):
 def _pornireReusita():
 	_Pornire.ceas = None
 	HdsSkinuri.pornireReusita()
-	# interfata 2K a temei HD Satelit a mers: semnul probei se sterge (Components/HdsRezolutieTv.py)
+	# the 2K interface of the HD Satelit theme worked: the test mark is deleted (Components/HdsRezolutieTv.py)
 	try:
 		from Components import HdsRezolutieTv
 		HdsRezolutieTv.pornireReusita()
 	except Exception as eroare:
 		print("[SkinSelector] proba 2K: %s" % eroare)
-	# tema externa: raportul si mesajul pentru ce nu s-a putut din ea, o singura data pe versiune de tema
+	# external theme: the report and message for what could not be done in it, once per theme version
 	try:
 		valoare = HdsSkinuri.skinPornit()
 		if valoare != HdsSkinuri.SKIN_IMAGINE:
@@ -678,7 +806,7 @@ def _pornireReusita():
 			HdsTemaExterna.dupaProba(HdsSkinuri.numeDinValoare(valoare) or valoare, skin.raportTema, skin.warnings)
 	except Exception as eroare:
 		print("[SkinSelector] raportul temei: %s" % eroare)
-	# tema straina cu parti la alegere (allScreens/, ca Nacht 7.0): pluginul ei de setari (AtileHD) vine singur din feedul nostru
+	# foreign theme with optional parts (allScreens/, like Nacht 7.0): its settings plugin (AtileHD) comes automatically from our feed
 	# (Components/HdsPartiTema.py, 0.7.6)
 	try:
 		from Components import HdsPartiTema
@@ -688,19 +816,19 @@ def _pornireReusita():
 
 
 def laPornireaSesiunii(reason, session = None, **kwargs):
-	"""HDSatelit: dupa pornirea interfetei. Daca skin.py s-a intors pe HDSatelit, setarea se salveaza (configfile) si
-	omul afla o data de ce; dupa HdsSkinuri.PROBA_S secunde de mers, semnul probei skinului ales se sterge (pornirea cu
-	el a reusit)."""
+	"""HDSatelit: after the interface starts. If skin.py returned to HDSatelit, the setting is saved (configfile) and the user
+	is informed once why; after HdsSkinuri.PROBA_S seconds of running, the test mark of the chosen skin is deleted (boot with
+	it succeeded)."""
 	if reason != 0:
 		return
-	# o tema stearsa din alt panou sau din linia de comanda: fisierele imaginii pe care le suprascrisese se pun la loc
-	# (Components/HdsTemeSuprascrise.py; pe un fir, numai daca exista copii)
+	# a theme deleted from another panel or command line: the image files it had overwritten are restored
+	# (Components/HdsTemeSuprascrise.py; on a thread, only if copies exist)
 	try:
 		from Components import HdsTemeSuprascrise
 		HdsTemeSuprascrise.laPornire()
 	except Exception as eroare:
 		print("[SkinSelector] fisierele imaginii suprascrise de teme: %s" % eroare)
-	# tema stearsa cand era pe ecran: interfata a pornit cu alta tema, acum se sterge (Components/HdsTemaStergere.py)
+	# theme deleted while on screen: the interface started with another theme, now it is deleted (Components/HdsTemaStergere.py)
 	try:
 		from Components import HdsTemaStergere
 		HdsTemaStergere.laPornire(traducere=_)
@@ -711,12 +839,12 @@ def laPornireaSesiunii(reason, session = None, **kwargs):
 		if refuz:
 			from Components.config import configfile
 			configfile.save()
-			# echipa afla de tema retrasa; omul vede motivul si raspunsul serverului intr-un singur mesaj
+			# the team finds out about the withdrawn theme; the user sees the reason and the server's response in a single message
 			from Components import HdsTemaExterna
 			HdsTemaExterna.dupaRefuz(refuz, HdsSkinuri.textRefuz(refuz, _))
 	except Exception as eroare:
 		print("[SkinSelector] mesajul skinului: %s" % eroare)
-	# interfata 2K intoarsa singura pe 1080p (placa a refuzat-o, driverul vechi, o oprire la pornire): o data, de ce
+	# 2K interface reverted itself to 1080p (the board rejected it, old driver, a crash at boot): once, why
 	try:
 		from Components import HdsRezolutieTv
 		HdsRezolutieTv.laPornireaSesiunii(_)
@@ -729,16 +857,43 @@ def laPornireaSesiunii(reason, session = None, **kwargs):
 		_Pornire.ceas.start(HdsSkinuri.PROBA_S * 1000, True)
 	except Exception as eroare:
 		print("[SkinSelector] ceasul probei: %s" % eroare)
+	# MNV1812B: the theme inventory read once in the background after the boot gate (Components/HdsDateFundal), so the
+	# first opening of "Aspectul ecranelor" finds it kept (_inventarTinut) instead of waiting 4-6 s for the list
+	try:
+		from Components import HdsDateFundal
+		HdsDateFundal.dupaPornire(_preincalzesteInventarul, "SkinSelector.inventar")
+	except Exception as eroare:
+		print("[SkinSelector] inventarul temelor dupa pornire: %s" % eroare)
+
+
+def _preincalzesteInventarul():
+	"""sessionstart runs before mytest starts the boot gate, so dupaPornire calls this at once: the reading waits on its
+	own thread until the gate is started and then open (at most HdsDateFundal.PORNIRE_MAX_S), never during the boot."""
+	alegere = _alegereaTemei()
+
+	def asteapta():
+		import time
+		from Components import HdsDateFundal
+		for _i in range(600):
+			if HdsDateFundal._stare.get("pornita"):
+				break
+			time.sleep(0.1)
+		HdsDateFundal.asteaptaPornirea()
+		_pornesteInventarTeme(SkinSelector.root, alegere[0], alegere[1], _)
+	try:
+		_pornesteFirTeme(asteapta, ())
+	except Exception as eroare:
+		print("[SkinSelector] inventarul temelor dupa pornire: %s" % type(eroare).__name__)
 
 
 def Plugins(**kwargs):
-	# 0.2.6: alegerea skinului e in meniu, Setari > Interfata si aspect (data/menu.xml,
-	# prin Screens/SkinSelector.py). Carligul vechi WHERE_MENU cerea meniul "system", care nu exista in menu.xml-ul
-	# imaginii, deci nu aparea nicaieri. Aici ramane numai pornirea sesiunii (pornirea sigura cu skinul ales).
+	# 0.2.6: skin selection is in the menu, Settings > Interface and appearance (data/menu.xml,
+	# via Screens/SkinSelector.py). The old WHERE_MENU hook required the "system" menu, which does not exist in the image's
+	# menu.xml, so it did not appear anywhere. Here, only the session start remains (safe boot with the chosen skin).
 	from Plugins.Plugin import PluginDescriptor
 	return [PluginDescriptor(name = "SkinSelector", where = PluginDescriptor.WHERE_SESSIONSTART, fnc = laPornireaSesiunii)]
 
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+# Startup durations separate CPU waiting, without private texts or arguments.
 try:
 	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
 except ImportError:

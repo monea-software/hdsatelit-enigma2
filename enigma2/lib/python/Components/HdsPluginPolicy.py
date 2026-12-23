@@ -54,7 +54,7 @@ def option(name, rad='/'):
 			from Components.config import config
 			return bool(getattr(config.usage, name).value)
 		except (AttributeError, ImportError, KeyError):
-			# AS540: ConfigSubsection.__getattr__ da KeyError pentru o cheie lipsa (actualizarea o citeste acum din "/")
+			# AS540: ConfigSubsection.__getattr__ raises KeyError for a missing key (the update now reads it from "/").
 			pass
 	try:
 		with open(path(rad, '/etc/enigma2/settings'), encoding='utf-8') as f:
@@ -101,11 +101,14 @@ def rememberNavigatorRemoved(rad='/'):
 	"install -d" (no install command on the receiver, set -e) before writing the marker, so NAV10 put the browser back
 	at the next GUI start or zap. True when written now."""
 	p = path(rad, NAVIGATOR_REMOVED)
-	if os.path.isfile(p):
-		return False
 	os.makedirs(os.path.dirname(p), exist_ok=True)
-	with open(p, 'a'):
-		pass
+	try:
+		with open(p, 'x'):
+			pass
+	except FileExistsError:
+		if not os.path.isfile(p):
+			raise
+		return False
 	return True
 
 

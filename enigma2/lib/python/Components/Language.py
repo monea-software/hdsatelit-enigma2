@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 import gettext
 import os
 import re
@@ -7,22 +7,25 @@ from Tools.Directories import SCOPE_LANGUAGE, resolveFilename
 
 from . import language_cache
 
-# Limbile din lista de limbi (pe televizor, in asistentul de pornire si in interfata web): numai cele traduse complet,
-# cu toate textele HD Satelit. Celelalte raman mai jos, cu catalogul lor (po/Makefile.am), dar nu se arata; o limba
-# tradusa complet se aduce inapoi scriindu-i codul aici, intr-un singur loc.
+# Languages in the language list (on TV, in the startup wizard, and web interface): only those fully translated with
+# all HD Satelit texts. The others remain below with their catalog (po/Makefile.am) but are not shown; a fully
+# translated language is brought back by entering its code here, in one place.
 LIMBI_COMPLETE = ("ro_RO", "en_EN", "de_DE", "fr_FR", "es_ES", "it_IT", "hu_HU", "cs_CZ", "pl_PL", "pt_PT", "nl_NL",
 	"ru_RU", "tr_TR",
 	"sk_SK", "hr_HR", "sr_YU", "sl_SI", "el_GR", "sv_SE", "da_DK", "no_NO", "fi_FI", "et_EE", "lt_LT", "lv_LV",
 	"ca_AD", "is_IS", "fy_x-FY", "uk_UA", "ar_AE",
-	"uz_UZ", "sq_AL", "bg_BG", "ka_GE", "zh_CN")  # UZB 14.11.2026: uzbeca (latin), a 31-a; SQI0 25.11.2026: albaneza, a 32-a;
-# BGR1 26.11.2026: bulgara, a 33-a; TRL1312A 13.12.2026: georgiana si chineza simplificata, a 34-a si a 35-a
-# Limba meniurilor cand cea salvata (config.osd.language) e ascunsa sau necunoscuta, ca in Converter/HdsLang.py
-# (limba necunoscuta: engleza). Valoarea salvata nu se schimba: tara si limba pistelor o folosesc mai departe, iar cand
-# limba ei intra in LIMBI_COMPLETE, meniurile revin singure in ea.
+	"uz_UZ", "sq_AL", "bg_BG", "ka_GE", "zh_CN")  # UZB 14.11.2026: Uzbek (Latin), the 31-th; SQI0 25.11.2026: Albanian, the
+# 32-th; BGR1 26.11.2026: Bulgarian, the 33-th; TRL1312A 13.12.2026: Georgian and Simplified Chinese, the 34-th
+# and 35-th. Menu language when saved one (config.osd.language) is hidden or unknown, as in Converter/HdsLang.py
+# (unknown language: English). Saved value does not change: country and track language use it further, and when its
+# language enters LIMBI_COMPLETE, menus return to it automatically.
 LIMBA_REZERVA = "en_EN"
+# Eduard, 22.12.2026: when neither the chosen language nor English has its catalog, the menus are in English, never in the first language
+# of the list and never in the Romanian texts of the code. This copy of the English catalog belongs to the main package.
+ENGLEZA_REZERVA = "engleza-rezerva.mo"     # in /usr/share/enigma2
 
 def _puneNgettext(sursa):
-	"""ngettext si pgettext pe langa _, ca in celelalte imagini: pluginurile le cheama fara sa le importe"""
+	"""ngettext and pgettext alongside _, as in other images: plugins call them without importing."""
 	import builtins
 	for nume in ("ngettext", "pgettext"):
 		functie = getattr(sursa, nume, None)
@@ -30,16 +33,16 @@ def _puneNgettext(sursa):
 			setattr(builtins, nume, functie)
 
 
-# Un specificator de formatare % (cu nume, stegulete, latime, precizie), ca in Python.
+# A % format specifier (with name, flags, width, precision), as in Python.
 _SPECIFICATOR = re.compile(r"%(?:\(([^)]*)\))?[#0 +-]*(\*|\d+)?(?:\.(\*|\d+))?[hlL]?(.)", re.S)
 _PROBA_FEL = {"d": 1, "i": 1, "o": 1, "u": 1, "x": 1, "X": 1, "c": 1, "e": 1.5, "E": 1.5, "f": 1.5, "F": 1.5,
 	"g": 1.5, "G": 1.5, "s": "x", "r": "x", "a": "x"}
 
 
 def _argumenteProba(text):
-	"""Argumentele de proba pentru textul romanesc `text` (o tupla sau un dictionar cu cate o valoare de felul fiecarui
-	specificator), sau None cand textul nu e unul de formatat cu % (fara specificatoare, cu specificatoare necunoscute,
-	ca formatele de data %H:%M, sau cu nume si fara nume amestecate)."""
+	"""Test arguments for the Romanian text `text` (a tuple or dictionary with one value per specifier
+	type), or None when the text is not to be formatted with % (no specifiers, unknown specifiers
+	like date formats %H:%M, or mixed named and unnamed)."""
 	pozitionale, cu_nume = [], {}
 	for m in _SPECIFICATOR.finditer(text):
 		nume, latime, precizie, fel = m.groups()
@@ -63,13 +66,13 @@ def _argumenteProba(text):
 
 
 def curataCatalog(catalog):
-	"""Scoate din catalogul unei limbi (dictionarul gettext: textul romanesc -> traducerea) traducerile care nu primesc
-	argumentele textului romanesc: alta ordine a specificatoarelor fara nume, alt fel, unul in plus sau un nume
-	necunoscut. Cu ele, `_("Cheia API %d pentru %s") % (1, "DeepL")` arunca, iar o exceptie dintr-o tasta opreste
-	interfata (in turca, „%s için API anahtarı %d”: receptorul reporneste la OK pe cheia API, forum 1589, 09.11 si
-	16.11.2026). Fara intrare, ecranul arata textul romanesc, dar merge. Intoarce textele romanesti scoase. Numai textele
-	simple (nu formele de plural) si numai cele care chiar sunt de formatat; poarta constructiei
-	(verifica_limbi_complete.py) opreste deja asemenea traduceri, aici e plasa pentru orice limba si orice catalog."""
+	"""Remove from a language catalog (gettext dictionary: Romanian text -> translation) translations that do not receive
+	the Romanian text arguments: different order of unnamed specifiers, different type, an extra one, or an unknown
+	name. With them, `_("API key %d for %s") % (1, "DeepL")` throws, and an exception from a key stops the interface
+	(in Turkish, "%s için API anahtarı %d": receiver reboots on OK on the API key, forum 1589, 09.11 and 16.11.2026).
+	Without the entry, the screen shows the Romanian text, but it works. Returns the removed Romanian texts. Only simple texts
+	(not plural forms) and only those that are actually to be formatted; the build pipeline
+	(verifica_limbi_complete.py) already stops such translations, this is a safety net for any language and any catalog."""
 	scoase = []
 	for text, traducere in list(catalog.items()):
 		if not isinstance(text, str) or "%" not in text or not isinstance(traducere, str) or traducere == text:
@@ -80,20 +83,24 @@ def curataCatalog(catalog):
 		try:
 			traducere % argumente
 		except (TypeError, ValueError, KeyError, OverflowError):
+			# Python reads "50% grey" as "% g" and "100% arată" as "% a".
+			# Only keep prose if every percent follows a digit and starts a word.
+			if "% " in text and len(re.findall(r"\d% [^\W\d_]{2}", text)) == text.count("%"):
+				continue
 			del catalog[text]
 			scoase.append(text)
 	return scoase
 
 
-# Cataloagele deja verificate (id -> dictionarul). gettext tine minte catalogul fiecarei limbi si da la fiecare activare
-# o copie cu acelasi dictionar, iar asistentul de pornire activeaza limba la fiecare STANGA / DREAPTA: verificarea se face
-# o singura data pe limba. Dictionarul tinut aici (il tine oricum si gettext) nu lasa id-ul sa fie refolosit.
+# Catalogs already verified (id -> dictionary). gettext remembers each language's catalog and provides a copy with the same
+# dictionary upon each activation, and the startup wizard activates the language on every LEFT / RIGHT: verification is done
+# once per language. The dictionary kept here (gettext keeps it anyway) prevents the id from being reused.
 _VERIFICATE = {}
 
 
 def _verificaCatalog(catalog):
-	"""curataCatalog pe catalogul gettext al limbii activate, o data pe catalog; nimic din ce se intampla aici nu opreste
-	activarea"""
+	"""curataCatalog on the activated language's gettext catalog, once per catalog; nothing happening here stops
+	activation."""
 	try:
 		intrari = catalog._catalog
 		if _VERIFICATE.get(id(intrari)) is intrari:
@@ -104,19 +111,19 @@ def _verificaCatalog(catalog):
 	except Exception as eroare:
 		print("[Language] verificarea catalogului: %s" % eroare.__class__.__name__)
 
-# PRF0312B (03.12.2026): catalogul limbii era citit de gettext in Python la fiecare pornire a interfetei (~1 s pe ZGEMMA
-# H8.2H Plus, 9 mostre ale firului principal la 10 pe secunda) si apoi verificat de curataCatalog. Acum catalogul deja
-# verificat se tine minte in RAM (/tmp, un singur fisier, pierdut la repornirea receptorului), cu semnul fisierului .mo
-# (cale, marime, data, inod), si se citeste cu marshal; intra si in memoria gettext (gettext._translations), deci orice
-# alt cititor al aceluiasi catalog in proces primeste acelasi dictionar curatat, ca inainte. Un catalog deja citit de
-# gettext in proces, un .mo schimbat (actualizare) sau mai multe cataloage pentru aceeasi limba merg pe calea veche.
-# Traducerile si formele de plural sunt aceleasi.
+# PRF0312B (03.12.2026): the language catalog was read by gettext in Python at every interface startup (~1 s on ZGEMMA
+# H8.2H Plus, 9 samples of the main thread at 10 per second) and then verified by curataCatalog. Now the already
+# verified catalog is kept in RAM (/tmp, a single file, lost on receiver reboot), with the .mo file signature (path,
+# size, date, inode), and read with marshal; it also enters gettext memory (gettext._translations), so any other reader
+# of the same catalog in the process receives the same cleaned dictionary, as before. A catalog already read by
+# gettext in the process, a changed .mo (update), or multiple catalogs for the same language follow the old path.
+# Translations and plural forms are the same.
 CATALOG_TMP = "/tmp/hds-catalog.marshal"
-_VERSIUNE_CATALOG = 1
+_VERSIUNE_CATALOG = 2
 
 
 def _pluralDinInfo(info):
-	"""Expresia formelor de plural din antetul catalogului, ca in gettext (None fara antet)."""
+	"""Plural form expression from the catalog header, as in gettext (None without header)."""
 	v = (info or {}).get("plural-forms")
 	if not v:
 		return None
@@ -127,8 +134,8 @@ def _pluralDinInfo(info):
 
 
 def _catalogTinutMinte(limba, dosar, cale=None):
-	"""(catalog, cheie): catalogul tinut minte pentru acelasi .mo, sau (None, cheie) cand trebuie citit cu gettext;
-	cheie None cand nu e nevoie sau nu se poate tine minte (deja in memoria gettext, fara .mo sau cu mai multe)."""
+	"""(catalog, key): the catalog remembered for the same .mo, or (None, key) when it must be read with gettext;
+	key None when not needed or cannot be remembered (already in gettext memory, without .mo or with multiple)."""
 	import copy
 	try:
 		gasite = gettext.find("enigma2", dosar, languages=[limba], all=True)
@@ -140,7 +147,7 @@ def _catalogTinutMinte(limba, dosar, cale=None):
 	except (OSError, TypeError, ValueError):
 		return None, None
 	if k in gettext._translations:
-		# deja citit in proces (de pilda coltul semnaturii, inaintea limbii): gettext da copia lui, ca inainte
+		# already read in the process (e.g., signature corner, before language): gettext gives its copy, as before.
 		return None, None
 	try:
 		import marshal
@@ -154,7 +161,7 @@ def _catalogTinutMinte(limba, dosar, cale=None):
 		catalog.plural = gettext.c2py(plural) if plural else (lambda n: int(n != 1))
 	except Exception:
 		return None, cheie
-	_VERIFICATE[id(catalog._catalog)] = catalog._catalog     # verificat inainte de a fi tinut minte
+	_VERIFICATE[id(catalog._catalog)] = catalog._catalog     # verified before being remembered.
 	catalog = gettext._translations.setdefault(k, catalog)
 	return copy.copy(catalog), cheie
 
@@ -176,8 +183,8 @@ def _tineMinteCatalog(limba, cheie, catalog, cale=None):
 
 
 def cataloageDisponibile():
-	"""Limbile („tr”, „ro” ...) care au catalogul (po/<lang>/LC_MESSAGES/enigma2.mo) pe receptor, sau None cand dosarul
-	nu are niciun catalog (pe PC, in probe): atunci nu se filtreaza nimic."""
+	"""Languages ("tr", "ro" ...) that have the catalog (po/<lang>/LC_MESSAGES/enigma2.mo) on the receiver, or None when
+	the folder has no catalog (on PC, in tests): then nothing is filtered."""
 	try:
 		baza = resolveFilename(SCOPE_LANGUAGE, "")
 		gasite = set(n for n in os.listdir(baza) if os.path.isfile(os.path.join(baza, n, "LC_MESSAGES", "enigma2.mo")))
@@ -187,19 +194,33 @@ def cataloageDisponibile():
 
 
 def areCatalog(lang, cataloage=None):
-	"""True cand catalogul limbii e pe receptor (sau cand nu se poate sti). Pe receptoarele cu memorie mica (Vu+ Solo SE)
-	fiecare limba e un pachet separat in feed (enigma2-hdsatelit-po-<limba>): o limba fara catalog nu se arata in liste
-	si nu se activeaza. Defectul gasit pe 07.11.2026 (primul Solo SE, Ozgur): turca aleasa fara catalog lasa traducerea
-	goala, deci textele HD Satelit ieseau in romana (cheile), cele de baza in engleza, iar tema in turca."""
+	"""True when the language catalog is on the receiver (or when it cannot be known). On receivers with low memory (Vu+ Solo SE) each
+	language is a separate package in the feed (enigma2-hdsatelit-po-<language>): a language without a catalog is not shown in lists
+	and is not activated. Defect found on 07.11.2026 (first Solo SE, Ozgur): Turkish chosen without a catalog left the translation
+	empty, so HD Satelit texts appeared in Romanian (keys), basic ones in English, and the theme in Turkish."""
 	if cataloage is None:
 		cataloage = cataloageDisponibile()
 	return cataloage is None or lang in cataloage
 
 
+def _caleRezerva():
+	return os.path.join(os.path.dirname(os.path.abspath(resolveFilename(SCOPE_LANGUAGE, ""))), ENGLEZA_REZERVA)
+
+
+def _englezaRezerva():
+	"""The English catalog kept in the main package, for a receiver whose language packages are gone."""
+	try:
+		with open(_caleRezerva(), "rb") as f:
+			return gettext.GNUTranslations(f)
+	except (OSError, ValueError, UnicodeError) as eroare:
+		print("[Language] engleza de rezerva: %s" % eroare.__class__.__name__)
+		return gettext.NullTranslations()
+
+
 def limbiPeStick():
-	"""Vu+ Solo SE cu partea a doua (Components/HdsParteaDoua.py): limbile fara catalog se pun pe stick, nu in memoria
-	interna. Pe celelalte receptoare (imaginea mica, de la 0.7.4: 15 limbi in imagine, celelalte in feed) o limba fara
-	catalog se descarca singura cand e aleasa (Components/HdsLimbaRestaurare.py)."""
+	"""Vu+ Solo SE with the second part (Components/HdsParteaDoua.py): languages without a catalog are placed on a stick, not
+	in internal memory. On other receivers (small image, from 0.7.4: 15 languages in the image, others in the feed) a language
+	without a catalog downloads itself when chosen (Components/HdsLimbaRestaurare.py)."""
 	try:
 		from Components.HdsLimbiFeed import optiuni
 		if optiuni()["hds_limbi_feed"]:
@@ -211,15 +232,15 @@ def limbiPeStick():
 
 
 def etichetaFaraCatalog():
-	"""Ce se scrie dupa numele unei limbi fara catalog in lista limbilor (meniu, asistent, web)."""
+	"""What is written after the name of a language without a catalog in the language list (menu, wizard, web)."""
 	return _("(pe stick)") if limbiPeStick() else _("(se descarcă)")
 
 
 def limbaInterfata():
-	"""Limba in care sunt textele interfetei acum („en_EN” cand cea salvata nu are catalog sau e ascunsa), "" inainte de
-	prima activare. Tema (Converter/HdsCommon), separatorul zecimal (HdsGrade) si fontul (HdsFontInterfata) o folosesc pe
-	ea, nu config.osd.language, ca tot ecranul sa fie in aceeasi limba; config.osd.language ramane alegerea omului
-	(limba pistelor, a subtitrarilor, tara)."""
+	"""Language in which interface texts are now ("en_EN" when the saved one has no catalog or is hidden), "" before the
+	first activation. The theme (Converter/HdsCommon), decimal separator (HdsGrade), and font (HdsFontInterfata) use it, not
+	config.osd.language, so the whole screen is in the same language; config.osd.language remains the user's choice
+	(track language, subtitles, country)."""
 	try:
 		a = language.activeLanguage
 	except NameError:
@@ -234,10 +255,10 @@ class Language:
 		self.activeLanguage = 0
 		self.lang = {}
 		self.langlist = []
-		# toate limbile cu catalog, si cele ascunse (pentru language_cache.py, precalcLanguageList)
+		# all languages with a catalog, and hidden ones (for language_cache.py, precalcLanguageList).
 		self.toate = {}
 		self.toatelist = []
-		# limbile cu catalog pe receptor (o singura citire a dosarului po; None = nu se filtreaza)
+		# languages with a catalog on the receiver (a single read of the po folder; None = no filtering).
 		self.cataloage = cataloageDisponibile()
 		# FIXME make list dynamically
 		# name, iso-639 language, iso-3166 country. Please don't mix language&country!
@@ -271,7 +292,7 @@ class Language:
 		self.addLanguage(_("Swedish"), "sv", "SE")
 		self.addLanguage(_("Turkish"), "tr", "TR")
 		self.addLanguage(_("Ukrainian"), "uk", "UA")
-		self.addLanguage(_("Uzbek"), "uz", "UZ")  # UZB 14.11.2026: alfabetul latin
+		self.addLanguage(_("Uzbek"), "uz", "UZ")  # UZB 14.11.2026: Latin alphabet
 		self.addLanguage(_("Albanian"), "sq", "AL")  # SQI0 25.11.2026
 		self.addLanguage(_("Bulgarian"), "bg", "BG")  # BGR1 26.11.2026 (pepi73)
 		self.addLanguage(_("Georgian"), "ka", "GE")  # TRL1312A 13.12.2026
@@ -285,7 +306,7 @@ class Language:
 			cheie = str(lang + "_" + country)
 			self.toate[cheie] = ((_(name), lang, country))
 			self.toatelist.append(cheie)
-			# numai limbile traduse complet si cu catalogul pe receptor (areCatalog)
+			# only fully translated languages with catalog on receiver (areCatalog)
 			if cheie in LIMBI_COMPLETE and (self.cataloage is None or areCatalog(lang, self.cataloage)):
 				self.lang[cheie] = self.toate[cheie]
 				self.langlist.append(cheie)
@@ -293,17 +314,19 @@ class Language:
 			print("Language " + str(name) + " not found")
 
 	def activateLanguage(self, index, catalogPregatit=None):
-		if index not in self.lang:
-			# limba ascunsa (nu e in LIMBI_COMPLETE), fara catalog pe receptor sau necunoscuta: meniurile in limba de
-			# rezerva (sau in prima limba cu catalog, daca nici ea nu e), toate, nu jumatate in cheile textelor
-			rezerva = LIMBA_REZERVA if LIMBA_REZERVA in self.lang else (self.langlist[0] if self.langlist else LIMBA_REZERVA)
+		# no catalog at all (cataloage None): on a PC nothing is filtered, on a receiver the kept English is there
+		if index not in self.lang or (self.cataloage is None and os.path.isfile(_caleRezerva())):
+			# hidden language (not in LIMBI_COMPLETE), no catalog on receiver or unknown: menus in the fallback language, all, not half
+			# in text keys. Never the first language of the list: on H8.2H SE updated from 0.8.0 (canary, 22.12.2026) the usual
+			# languages were gone and a Romanian receiver started in Arabic (_englezaRezerva).
+			rezerva = LIMBA_REZERVA
 			print("[Language] limba %r nu e in lista (ascunsa sau fara catalog), meniurile sunt in %s" % (index, rezerva))
 			index = rezerva
 		return self._activeaza(index, catalogPregatit)
 
 	def _activeaza(self, index, catalogPregatit=None):
-		# Rezultatul lucratorului apartine exact limbii si directorului cerute.
-		# Expirarea cacheului gettext nu invalideaza obiectul deja consumat acolo.
+		# The worker's result belongs exactly to the requested language and directory.
+		# gettext cache expiration does not invalidate the object already consumed there.
 		if catalogPregatit is not None:
 			lang = self.toate.get(index)
 			if (type(catalogPregatit) is not tuple or len(catalogPregatit) != 3 or
@@ -320,15 +343,21 @@ class Language:
 				_catalogTinutMinte(lang[1], dosar))
 			nou = catalog is None
 			if nou:
-				catalog = gettext.translation('enigma2', dosar, languages=[lang[1]])
-			_verificaCatalog(catalog)
+				try:
+					catalog = gettext.translation('enigma2', dosar, languages=[lang[1]])
+				except OSError:
+					if index != LIMBA_REZERVA:
+						raise
+					catalog = _englezaRezerva()
+			if isinstance(catalog, gettext.GNUTranslations):
+				_verificaCatalog(catalog)
 			if nou and cheie is not None:
 				_tineMinteCatalog(lang[1], cheie, catalog)
 			catalog.install()
 			_puneNgettext(catalog)
-			# HDS AS549 06.12.2026: limba si in mediu (LANGUAGE): pluginurile altor autori (XStreamity, WireGuard, EPGImport)
-			# isi traduc textele cu gettext.dgettext pe domeniul lor, care afla limba numai din mediu; fara ea raman in
-			# engleza desi au catalogul limbii
+			# HDS AS549 06.12.2026: language also in environment (LANGUAGE): plugins by other authors (XStreamity, WireGuard, EPGImport) translate their
+			# texts with gettext.dgettext on their domain, which finds the language only from the environment; without it, they remain in English
+			# even if they have the language catalog.
 			os.environ["LANGUAGE"] = index
 			print("[Language] LANGUAGE=%s" % index)
 			self.activeLanguage = index
@@ -345,14 +374,14 @@ class Language:
 			self.activateLanguage(self.langlist[index])
 
 	def getLanguageList(self, suplimentare=False):
-		# Un catalog nou de pe stick sau din feed apare fara a salva o limba inexistenta.
+		# A new catalog from a stick or feed appears without saving a non-existent language.
 		self.cataloage = cataloageDisponibile()
 		self.langlist = [x for x in self.toatelist if x in LIMBI_COMPLETE and
 			(self.cataloage is None or areCatalog(self.toate[x][1], self.cataloage))]
 		self.lang = {x: self.toate[x] for x in self.langlist}
 		if suplimentare:
-			# lista lunga, pe orice receptor: si limbile fara catalog (etichetaFaraCatalog), care vin din feed sau,
-			# pe Vu+ Solo SE, de pe stick
+			# long list, on any receiver: also languages without catalog (etichetaFaraCatalog), which come from feed or,
+			# on Vu+ Solo SE, from stick
 			return [(x, self.toate[x]) for x in self.toatelist if x in LIMBI_COMPLETE]
 		return [(x, self.lang[x]) for x in self.langlist]
 
@@ -369,7 +398,7 @@ class Language:
 
 	def getLanguage(self):
 		try:
-			return str(self.lang[self.activeLanguage][1]) + "_" + str(self.lang[self.activeLanguage][2])
+			return str(self.toate[self.activeLanguage][1]) + "_" + str(self.toate[self.activeLanguage][2])
 		except:
 			return ''
 
@@ -384,7 +413,7 @@ class Language:
 		l = open("language_cache.py", "w", encoding="utf-8")
 		print("# -*- coding: UTF-8 -*-", file=l)
 		print("LANG_TEXT = {", file=l)
-		# toate limbile, si cele ascunse: o limba adusa inapoi in LIMBI_COMPLETE isi are deja numele
+		# all languages, including hidden ones: a language brought back into LIMBI_COMPLETE already has its name
 		for language in self.toatelist:
 			self._activeaza(language)
 			print('"%s": {' % language, file=l)
@@ -398,7 +427,7 @@ class Language:
 
 language = Language()
 
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+# Startup durations separate CPU waiting, without private texts or arguments.
 try:
 	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
 except ImportError:

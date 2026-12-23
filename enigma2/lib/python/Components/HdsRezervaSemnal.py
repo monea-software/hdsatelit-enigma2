@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Rezerva orientativa si ultima calitate observata inaintea pierderii semnalului, pe transponder."""
+"""Indicative margin and last observed quality before signal loss, on transponder."""
 import json
 import os
 import threading
@@ -9,9 +9,9 @@ import time
 PATH = os.environ.get('HDS_PRAG_SEMNAL', '/etc/enigma2/hds-prag-semnal.json')
 FIELDS = ('orbital_position', 'frequency', 'symbol_rate', 'polarization', 'system', 'modulation',
           'fec_inner', 'is_id', 'pls_mode', 'pls_code')
-# ETSI EN 302 307 V1.1.2, tabelul 13: Es/No ideal QEF in AWGN, cadre normale.
-# https://www.etsi.org/deliver/etsi_en/302300_302399/302307/01.01.02_60/en_302307v010102p.pdf
-# Indicii sunt eDVBFrontendParametersSatellite din frontendparms.h. Nu este prag masurat pe receptor.
+# ETSI EN 302 307 V1.1.2, table 13: Ideal Es/No QEF in AWGN, normal frames.
+# https://www.etsi.org/deliver/etsi_en/302300_302399/302307/01.01.02_60/en_302307v010102p.pdf Indices
+# are eDVBFrontendParametersSatellite from frontendparms.h. Not a threshold measured on the receiver.
 IDEAL = {1: {1: 1.00, 2: 3.10, 3: 4.03, 4: 5.18, 6: 6.20, 7: 2.23, 8: 4.68, 9: 6.42},
          2: {2: 6.62, 3: 7.91, 4: 9.35, 6: 10.69, 7: 5.50, 9: 10.98}}
 
@@ -29,7 +29,7 @@ def key(tp):
 
 
 def native_db(value):
-    # 0 si santinela sunt frecvente la driverele fara masuratoare dB. Nu estimam dintr-un procent necalibrat.
+    # 0 and sentinel are frequencies on drivers without dB measurement. We do not estimate from an uncalibrated percentage.
     return round(value / 100.0, 2) if isinstance(value, (int, float)) and 0 < value <= 10000 else None
 
 

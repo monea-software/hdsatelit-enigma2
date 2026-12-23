@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Cautare de rezerva cand furnizorul afiselor unei teme nu gaseste o imagine."""
+"""Fallback search when a theme's poster provider finds no image."""
 import os
 import threading
 import time
@@ -10,7 +10,7 @@ from collections import OrderedDict
 
 
 def _(text):
-    """Traducerea mesajelor la folosire; uneltele PC pastreaza sursa."""
+    """Translation of messages upon use; PC tools keep the source."""
     try:
         from builtins import _ as translate
     except ImportError:
@@ -33,7 +33,7 @@ def _imagine(cale):
 
 
 def cautaRezerva(cale, titlu, scurt='', lung=''):
-	"""Numai pe lucratorul existent. Fara chei si fara alegere arbitrara intre filme."""
+	"""Only on existing worker. No keys and no arbitrary choice between movies."""
 	global _ultima
 	if threading.current_thread() is threading.main_thread():
 		return False
@@ -90,7 +90,7 @@ def cautaRezerva(cale, titlu, scurt='', lung=''):
 
 
 def adapteaza(modul):
-	"""Contractul MXPosterX: search_tmdb -> downloadData2, rezultat (reusit, mesaj)."""
+	"""MXPosterX contract: search_tmdb -> downloadData2, result (success, message)."""
 	clasa = getattr(modul, 'MXPosterXDownloadThread', None)
 	if clasa is None or getattr(clasa, '_hds_rezerva_afis', False):
 		return
@@ -108,7 +108,7 @@ def adapteaza(modul):
 				rez = cauta(self, cale, titlu, scurt, lung, channel)
 			except Exception:
 				rez = (False, '')
-			# Un HTTP bun poate avea zero rezultate; verdictul descarcarii are prioritate.
+			# A good HTTP can have zero results; download verdict has priority.
 			r = local.rezultat if local.rezultat is not None else rez
 			if isinstance(r, tuple) and r and r[0]:
 				return r

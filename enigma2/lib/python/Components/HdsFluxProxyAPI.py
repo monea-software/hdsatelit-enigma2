@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Contractele publice ale proxy-ului de flux, pe serviciul propriu HDSatelit."""
+"""Public contracts of the stream proxy, on the HDSatelit service itself."""
 import atexit
 from collections import OrderedDict
 from contextlib import contextmanager
@@ -26,7 +26,7 @@ _startup_navigation = None
 
 
 def startupState(request):
-    """Acelasi verdict numeric si acelasi text pentru TV si ruta web locala."""
+    """Same numeric verdict and same text for TV and local web route."""
     data = request.snapshot()
     data['text'] = ''
     if data['state'] == 'failed':
@@ -43,7 +43,7 @@ def startupState(request):
 
 
 def startupMessage(nav, text):
-    """Campul channel_error existent in statusinfo si in panoul web."""
+    """channel_error field existing in statusinfo and in the web panel."""
     runner = getattr(nav, '_hdsChannelZapRunner', None)
     if runner is None:
         from Components.HdsEnigmaCompat import ChannelZapRunner
@@ -80,7 +80,7 @@ def _observe(reference):
 
 
 def instaleazaObservare():
-    """Adaptorul imaginii pastreaza pozitia si apelul unic al extensiei originale."""
+    """Image adapter keeps the position and unique call of the original extension."""
     global _startup_enabled, _startup_navigation
     _startup_enabled = True
     try:
@@ -197,7 +197,7 @@ def registerChannel(scheme, channel_id, master_url='', url_refresher=None, heade
     if not isinstance(session_param, str) or len(session_param) > 80 or any(c in session_param for c in '\r\n\x00'):
         raise ValueError('parametru de sesiune nevalid')
     url, values = _source(master_url, headers)
-    # FFmpeg primeste adresa completa, inclusiv parametrul sesiunii; nu reconstruim query-ul.
+    # FFmpeg receives the full address, including the session parameter; we do not rebuild the query.
     return registry().register(channel_id, url, provider=scheme, refresher=url_refresher, headers=values,
         refresh_on_failure=refresh_on_failure, vod=bool(master_url))
 
@@ -389,7 +389,7 @@ def _observeExtension(nav, reference, *_args, **_kwargs):
 
 
 def recordServiceExtension(_nav, sref, *_args, **_kwargs):
-    # Navigation documenteaza variabila simulate in cadrul care cheama extensia.
+    # Navigation documents the simulate variable within the frame that calls the extension.
     if _kwargs.get('simulate', sys._getframe(1).f_locals.get('simulate', False)):
         return None
     return _rewrite(_nav, sref, record=True)

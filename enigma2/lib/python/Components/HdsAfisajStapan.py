@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Arbitraj propriu. Adaptorul extensiei foloseste numai punctele sale de intrare."""
+"""Own arbitration. Extension adapter uses only its entry points."""
 import functools
 import os
 import sys
@@ -15,6 +15,7 @@ _eroare = ""
 _extensie = None
 _generatie = 0
 MODUL = "Plugins.Extensions.LCD4linux.plugin"
+_RAME = ("SamsungDevice", "SamsungDevice2", "SamsungDevice3")
 
 
 def N_(text):
@@ -77,7 +78,7 @@ def stare():
 
 
 class _Activare:
-	"""Optiunea extensiei ramane salvata; oprirea noastra nu o suprascrie."""
+	"""Extension option remains saved; our shutdown does not overwrite it."""
 	def __init__(self, original):
 		self.original = original
 
@@ -89,11 +90,26 @@ class _Activare:
 	def value(self, v):
 		self.original.value = v
 
+	# ConfigElement defines a descriptor, so __getattr__ cannot forward the stored preference.
+	@property
+	def saved_value(self):
+		return self.original.saved_value
+
+	@saved_value.setter
+	def saved_value(self, v):
+		self.original.saved_value = v
+
 	def __getattr__(self, n):
 		return getattr(self.original, n)
 
+	def load(self):
+		self.original.load()
+
 	def save(self):
 		self.original.save()
+
+	def isChanged(self):
+		return self.original.isChanged()
 
 	def cancel(self):
 		self.original.cancel()
@@ -113,12 +129,24 @@ def _pazeste(f, gol=None):
 	return apel
 
 
+def _scriereRama(modul, scrie):
+	@functools.wraps(scrie)
+	def transfer(*args, **kwargs):
+		# Check under the same lock as disconnect. A new monitor can reuse the old USB address.
+		if not args and "dev" not in kwargs:
+			return scrie(*args, **kwargs)
+		dev = args[0] if args else kwargs["dev"]
+		if dev is not None and any(dev is getattr(modul, nume, None) for nume in _RAME):
+			return scrie(*args, **kwargs)
+	return _pazeste(transfer)
+
+
 def adapteaza(modul):
-	"""Contract pentru versiunea separata din feed, fara importul sau codul extensiei."""
+	"""Contract for the separate version from the feed, without extension import or code."""
 	global _extensie
 	if getattr(modul, "_hdsStapan", False):
 		return
-	# Referinte la API-ul extern, nu implementari preluate din extensie.
+	# References to external API, not implementations taken from the extension.
 	puncte = {"writeLCD1": None, "writeLCD2": None, "writeLCD3": None,
 		"writeHelligkeit": "", "doDPF": None, "getSamsungDevice": None,
 		"getDpfDevice": None, "TFTCheck": None, "SamsungCheck": True,
@@ -142,11 +170,12 @@ def adapteaza(modul):
 	sistem = getattr(sys.modules.get("Components.SystemInfo"), "SystemInfo", None)
 	if isinstance(sistem, dict):
 		sistem["HdsAfisaj"] = True
-	for spatiu, n, gol in ((modul, "RunShell", None),
-			(getattr(modul, "Photoframe", None), "write_jpg2frame", None)):
-		f = getattr(spatiu, n, None)
-		if callable(f):
-			setattr(spatiu, n, _pazeste(f, gol))
+	if callable(getattr(modul, "RunShell", None)):
+		modul.RunShell = _pazeste(modul.RunShell)
+	rama = getattr(modul, "Photoframe", None)
+	if callable(getattr(rama, "write_jpg2frame", None)):
+		scrie = rama.write_jpg2frame
+		rama.write_jpg2frame = _scriereRama(modul, scrie) if hasattr(modul, "SamsungDevice") else _pazeste(scrie)
 	serviciu = getattr(sys.modules.get("Components.HdsAfisajPagini"), "_serviciu", None)
 	if serviciu is not None and alegere() != "imagine":
 		schimba(alegere(), forteaza=True)
@@ -155,7 +184,7 @@ def adapteaza(modul):
 def _elibereazaExtensia():
 	if _extensie is None:
 		return
-	for i, n in enumerate(("SamsungDevice", "SamsungDevice2", "SamsungDevice3"), 1):
+	for i, n in enumerate(_RAME, 1):
 		dev = getattr(_extensie, n, None)
 		if dev is None:
 			continue
@@ -171,7 +200,7 @@ def _elibereazaExtensia():
 
 
 def schimba(nou, reactor=None, forteaza=False):
-	"""Inchide manerele pe lucrator inainte de a permite celuilalt proprietar sa scrie."""
+	"""Close handles on the worker before allowing the other owner to write."""
 	global _tranzitie, _eroare, _generatie
 	vechi = alegere()
 	if nou == vechi and not _tranzitie and not _eroare and not forteaza:

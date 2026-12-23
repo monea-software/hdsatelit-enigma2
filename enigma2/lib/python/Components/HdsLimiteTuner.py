@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Limitele SR raportate de drivere, in simboluri/s, fara asteptare in interfata.
+"""SR limits reported by drivers, in symbols/s, without waiting in the interface.
 
-FE_GET_INFO se citeste o singura data pe frontend, numai in firul de fundal.
-None inseamna margine necunoscuta sau zero raportat de driver, deci fara refuz.
-Cititorii primesc o fotografie a rezultatelor; nu asteapta nici firul, nici ioctl.
+FE_GET_INFO is read once per frontend, only in the background thread.
+None means unknown margin or zero reported by driver, so no refusal. Readers
+receive a snapshot of the results; neither the thread nor ioctl waits.
 """
 import glob
 import os
@@ -44,7 +44,7 @@ def _citeste():
         cai = sorted(glob.glob('/dev/dvb/adapter*/frontend*'))
     except (ImportError, OSError):
         return
-    # Pana la citirea tipului, orice dispozitiv poate fi un tuner satelit necitit.
+    # Until the type is read, any device can be an unread satellite tuner.
     rezultate = dict((cale, (None, None)) for cale in cai)
     if not _proba:
         _stare = rezultate.copy()
@@ -76,7 +76,7 @@ def _citeste():
 
 
 def porneste():
-    """Porneste o singura citire; descoperirea dispozitivelor ramane in fundal."""
+    """Starts a single read; device discovery remains in the background."""
     global _fir
     with _pornire:
         if _fir is None:
@@ -90,15 +90,15 @@ def _cale(nim):
 
 
 def _toate(stare):
-    """Toate frontend-urile de satelit citite (cele de alt tip au None in stare)."""
+    """All satellite frontends read (those of other types have None in state)."""
     return [c for c, limite in stare.items() if limite is not None]
 
 
 def _frontends(slot, pozitie, stare):
-    # NimManager se foloseste doar daca este deja incarcat. Importul lui ar putea
-    # descoperi hardware pe firul apelant; aici citim doar configuratia din memorie.
-    # Cand slotul nu se poate lega de un frontend (NimManager lipsa, slot fara frontend_id), se iau toate tunerele de
-    # satelit citite: pe un receptor cu un singur tuner de satelit e acelasi lucru, iar o limita stiuta nu se pierde.
+    # NimManager is used only if already loaded. Importing it could discover hardware
+    # on the calling thread; here we only read the configuration from memory. When
+    # the slot cannot be linked to a frontend (NimManager missing, slot without frontend_id), all read satellite tuners
+    # are taken: on a receiver with a single satellite tuner it is the same thing, and a known limit is not lost.
     modul = sys.modules.get('Components.NimManager')
     nim = getattr(modul, 'nimmanager', None)
     if nim is None:
@@ -117,8 +117,8 @@ def _frontends(slot, pozitie, stare):
                     for s in nim.getSatListForNim(n.slot))]
             except Exception:
                 alese = satelit
-        # Dispozitivele altor adaptoare, fara slot cunoscut, raman eligibile:
-        # configuratia lor de antena nu ne permite sa le excludem.
+        # Devices of other adapters, without a known slot, remain eligible: their
+        # antenna configuration does not allow us to exclude them.
         mapate = {_cale(n) for n in nim.nim_slots}
         cai = {_cale(n) for n in alese}
         cai.update(c for c in stare if c not in mapate)
@@ -128,10 +128,10 @@ def _frontends(slot, pozitie, stare):
 
 
 def limite_sr(slot=None, pozitie=None):
-    """(min, max) cunoscute, fiecare int sau None; pozitie restrange reuniunea.
+    """(min, max) known, each int or None; position restricts the union.
 
-    Cu slot folosim frontend_id, niciodata numarul slotului drept dispozitiv.
-    O parte necunoscuta la oricare tuner eligibil lasa reuniunea libera acolo.
+    With slot we use frontend_id, never the slot number as device. An
+    unknown part at any eligible tuner leaves the union free there.
     """
     stare = _stare
     limite = [stare.get(cale, (None, None)) for cale in _frontends(slot, pozitie, stare)]
@@ -143,19 +143,19 @@ def limite_sr(slot=None, pozitie=None):
 
 
 def sursa_limitelor(slot=None, pozitie=None):
-    """Sursa marginilor folosite acum, pentru jurnal."""
+    """Source of margins used now, for the log."""
     return 'tuner' if any(x is not None for x in limite_sr(slot, pozitie)) else 'necunoscut'
 
 
 def pune_limite_pentru_test(limite):
-    """Inlocuieste citirea cu {cale_frontend: (min, max)}, numai in probele PC."""
+    """Replaces reading with {cale_frontend: (min, max)}, only in PC probes."""
     global _stare, _proba
     _proba = True
     _stare = dict((cale, tuple(_margine(x) for x in valori)) for cale, valori in limite.items())
 
 
 def limite_camp_sr():
-    """Marginile campului de cinci cifre, in kSymb/s; nu presupun capacitati."""
+    """Margins of the five-digit field, in kSymb/s; do not assume capabilities."""
     minim, maxim = limite_sr()
     jos = min(99999, max(1, minim // 1000)) if minim is not None else 1
     sus = min(99999, max(1, maxim // 1000)) if maxim is not None else 99999

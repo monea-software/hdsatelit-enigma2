@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from enigma import ePicLoad, eTimer, getDesktop
 
 from Screens.Screen import Screen
@@ -325,7 +325,7 @@ class Pic_Exif(Screen):
 		self["key_red"] = StaticText(_("Close"))
 
 		# the labels after the file name are shared with the web interface (Components/HdsMedia.py)
-		exifdesc = [_("filename")+':'] + [e for e in ETICHETE_EXIF]   # list e numele unei variabile de mai jos
+		exifdesc = [_("filename")+':'] + [e for e in ETICHETE_EXIF]   # list is the name of a variable below
 		list = []
 
 		for x in range(len(exiflist)):
@@ -349,6 +349,26 @@ T_NAME = 3
 T_FULL = 4
 
 class Pic_Thumb(Screen):
+	def hdsGestMouse(self, fel, x=None, y=None, pasi=0, **optiuni):
+		if fel == "rotita":
+			for _i in range(min(abs(int(pasi)), 12)):
+				(self.key_right if pasi > 0 else self.key_left)()
+			return {"facut": "derulare", "ecran": type(self).__name__, "rand": self.index}
+		if fel not in ("clic", "dublu"):
+			return None
+		from Components.HdsMouseEcran import punctInWidget, _widgeturi
+		etichete = {n: c for n, c, _inst in _widgeturi(self) if n.startswith("label")}
+		for k in range(self.thumbsC):
+			if (punctInWidget(self["thumb%d" % k], x, y) is not None or
+					punctInWidget(etichete.get("label%d" % k), x, y) is not None):
+				i = self.currPage * self.thumbsC + k
+				if 0 <= i <= self.maxentry:
+					self.index = i
+					self.paintFrame()
+					self.KeyOk()
+					return {"facut": "ok", "ecran": type(self).__name__, "rand": i}
+		return {"facut": "nimic", "ecran": type(self).__name__}
+
 	def __init__(self, session, piclist, lastindex, path):
 
 		self.textcolor = config.pic.textcolor.value
@@ -853,8 +873,8 @@ def main(session, **kwargs):
 def filescan_open(list, session, **kwargs):
 	# Recreate List as expected by PicView
 	filelist = [((f.path, False), None) for f in list]
-	# 0.7.4: in Python 3 variabila din lista nu iese din ea; `file.path` de aici dadea NameError si inchidea interfata la
-	# deschiderea unei poze de pe stick (asistenta 252913, 11.11). Caile sunt intregi, deci dosarul primei poze ajunge.
+	# 0.7.4: in Python 3 the variable from the list does not exit it; `file.path` from here gave NameError and closed the interface
+	# when opening a photo from the stick (assistance 252913, 11.11). Paths are full, so the folder of the first photo arrives.
 	session.open(Pic_Full_View, filelist, 0, os.path.dirname(list[0].path) if list else "/")
 
 def filescan(**kwargs):
@@ -878,7 +898,7 @@ def filescan(**kwargs):
 		)
 
 def Plugins(**kwargs):
-	# 0.2.6: pozele se deschid din meniu, Media > Poze (data/menu.xml, prin
-	# Screens/PicturePlayer.py), nu din lista de extensii; aici ramane numai cititorul de fisiere pentru MediaScanner
+	# 0.2.6: photos are opened from the menu, Media > Photos (data/menu.xml,
+	# through Screens/PicturePlayer.py), not from the extension list; here remains only the file reader for MediaScanner
 	return \
 		[PluginDescriptor(name=_("PicturePlayer"), where = PluginDescriptor.WHERE_FILESCAN, needsRestart = False, fnc = filescan)]

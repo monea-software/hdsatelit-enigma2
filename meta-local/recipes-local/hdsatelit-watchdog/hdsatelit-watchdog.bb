@@ -146,7 +146,13 @@ PR:append = ".jrk1012a1"
 # r33 (NEU1212A grup E): si sufixul .bts1212i1 al paznicului bts1212i (bts1212i-strat) unit peste r33.
 # PZR1212A: pornire adaptata RAM-ului, fereastra activa si limita persistenta de recuperari GUI.
 # r33 (NEU1212A, 15.12): si sufixul .pzr1 al PZR1212A (pornirea adaptata RAM-ului) unit peste r33.
-PR = "r33.usb1512a.spf1.bts1212i1.pzr1"
+# r34: feed before slow logging and after a long healthy pass, track plugin progress.
+# r35: FLH2112A, the sample kept for an unclean stop is written on flash only when it says something or every 15 minutes (it
+#     was every 60 s); the interface log rows still in RAM are put in the file when the interface is silent and before a
+#     hard restart (test: teste/test_flh2112a_paznic.py)
+# r36: a main thread found in D is not hung when its own heartbeat moved since the last check (reset of a paused receiver, 22.12.2026).
+# r37: PUB2112A, the preinst and the line of opkg.conf below; the program is the one of r36.
+PR = "r37"
 
 SRC_URI = "file://hds-watchdog.py file://hds-servicii-pregateste file://hds-oprire-paza"
 S = "${UNPACKDIR}"
@@ -202,8 +208,105 @@ RDEPENDS:${PN} = "python3-core python3-misc python3-fcntl python3-netclient ipro
 # receptor ($D gol): la construirea imaginii nu ruleaza nimic, iar o imagine noua n-are un paznic vechi. Procesul se
 # gaseste dupa linia de comanda din /proc, nu dupa nume (pidof din busybox vede python3). Numai SIGTERM, niciodata
 # SIGKILL: fara 'V' (magic close), watchdogul HW ar reporni receptorul in 60 s.
+# PUB2112A (22.12.2026): what must happen BEFORE the update from 0.7.x or 0.8.0 changes the interface. It stands here because this package is
+# on every receiver since 0.7.0, is in every update and is among its first packages (hdsatelit-feed, also early, never goes in an update);
+# hdsatelit-skin-2k, enigma2-hdsatelit-afisaj-tableta and the boot screens, with files that moved, depend on this version, so it comes before.
+# 1. The update is stopped when it cannot end: a full memory in the middle leaves half an interface. The code on those receivers checks
+#    neither the internal memory (only when stare.json has the installed sizes, no feed does) nor the RAM, where the packages of the update
+#    and those opkg downloads by itself all stay. MB that must be free, only on receivers with little, measured one by one.
+#    Internal memory 110 = 73 taken by the update on H8.2H SE (145 -> 72 MB free on the receiver; on H8.2H Plus the files grow by the same
+#    117 MB before the compression of ubifs) + 11 kept by ubifs for the 16 MB not written yet (point 3) + 25 to spare.
+#    "only have ... available" are the words that code knows: the user reads "Nu mai este loc in memoria receptorului". opkg is stopped by
+#    a signal, not by "exit 1": after a failed preinst it writes this package as half-installed with the new version, and the next try would
+#    not look at the memory again. Stopped, it has written nothing in its status: the next try is the whole one.
+#    With too little RAM the update is not given up: the mark of the update stays, so at the next start of the interface the program of
+#    point 2 does it before enigma2 starts, with the memory enigma2 had. If that is not enough either, the mark and the line of opkg.conf go
+#    away, after that program has written the mark again: one try, then the old interface starts as before.
+# 2. Power lost from here on: the update is finished at the next start by /usr/bin/hds-actualizare-intrerupta.py, the one of the OLD
+#    interface until the new one is written. It installs without --force-overwrite and stops at the files that moved between our
+#    packages ("hdsatelit-skin-2k: file already provided by hdsatelit-skin"), but it takes the options of opkg.conf. The line goes away
+#    with the first of: the postinst below or that of enigma2-hdsatelit (opkg runs them at the end of the transaction), the next start of
+#    the new interface (enigma2.sh).
+# 3. On ubifs, in every update that brings this package: while opkg works, the kernel leaves at most 16 MB unwritten. ubifs keeps room for
+#    what is not written yet as if it could not be compressed, and opkg writes the interface faster than the flash takes it: on H8.2H SE
+#    (22.12.2026) / went from 145 MB free to 4 MB with 132 MB unwritten, and back to 72 MB once written. Measured with 50 MB written there:
+#    lowest 15 MB free as it was, 15 with a `sync` every 2 s, 36 with this limit, 47 at the end each time, in the same 12 s in all. Put
+#    back when opkg has ended, after 15 minutes at most, or by any restart.
+pkg_preinst:${PN}() {
+    [ -n "$D" ] && exit 0
+    if grep -q ' / ubifs ' /proc/mounts 2>/dev/null; then
+        o=$PPID
+        while [ "$o" -gt 1 ] 2>/dev/null && [ "$(cat /proc/$o/comm 2>/dev/null)" != opkg ]; do
+            o=$(sed -n 's/^PPid:[^0-9]*//p' /proc/$o/status 2>/dev/null)
+        done
+        (
+            set +e
+            cd /proc/sys/vm || exit 0
+            r=$(cat dirty_ratio)
+            b=$(cat dirty_background_ratio)
+            [ "${o:-1}" -gt 1 ] && [ "$r" -gt 0 ] && [ "$b" -gt 0 ] || exit 0
+            echo 4194304 > dirty_background_bytes
+            echo 16777216 > dirty_bytes
+            n=0
+            while [ "$(cat /proc/$o/comm)" = opkg ] && [ $n -lt 450 ]; do
+                sleep 2
+                n=$((n + 1))
+            done
+            echo $r > dirty_ratio
+            echo $b > dirty_background_ratio
+        ) > /dev/null 2>&1 < /dev/null &
+    fi
+    case "$(sed -n 's/^Version: //p' /var/lib/opkg/info/enigma2-hdsatelit.control 2>/dev/null | head -n 1)" in
+        0.7.*|0.8.0*) ;;
+        *) exit 0 ;;
+    esac
+    opreste() {
+        echo "$1"
+        sleep 1
+        p=$PPID
+        while [ "$p" -gt 1 ] 2>/dev/null; do
+            [ "$(cat /proc/$p/comm)" != opkg ] || kill -9 "$p"
+            p=$(sed -n 's/^PPid:[^0-9]*//p' /proc/$p/status)
+        done
+        exit 1
+    }
+    loc=0
+    ram=0
+    case "$(sed -n 's/^machinebuild=//p' /etc/hdsatelit-model 2>/dev/null | head -n 1)" in
+        zgemmah8se) loc=110 ;;
+        zgemmah82hplus) loc=110; ram=70 ;;
+    esac
+    l=$(df -kP / 2>/dev/null | tail -n 1 | awk '{ print int($4 / 1024) }')
+    r=$(awk '/^(MemAvailable|SwapFree):/ { s += $2 } END { print int(s / 1024) }' /proc/meminfo 2>/dev/null)
+    if [ "${l:-$loc}" -lt "$loc" ]; then
+        rm -rf /etc/enigma2/hds-actualizare.in-curs /tmp/hds-actualizare
+        opreste "hdsatelit: only have $l MB available in the internal memory, the update needs $loc MB. Stopped before the interface was changed."
+    fi
+    f=/etc/opkg/opkg.conf
+    if [ -f "$f" ] && ! grep -q '^option force_overwrite ' "$f"; then
+        if { cat "$f"; echo "option force_overwrite 1"; } > "$f.hds-nou"; then
+            mv -f "$f.hds-nou" "$f"
+            sync
+        fi
+        rm -f "$f.hds-nou"
+    fi
+    if [ "${r:-$ram}" -lt "$ram" ]; then
+        if grep -q -x enigma2 /proc/[0-9]*/comm 2>/dev/null; then
+            opreste "hdsatelit: only have $r MB available in RAM, the update needs $ram MB. It goes on by itself at the next start of the interface."
+        fi
+        ( sleep 30; rm -f /etc/enigma2/hds-actualizare.in-curs; sed -i '/^option force_overwrite 1$/d' "$f" ) > /dev/null 2>&1 < /dev/null &
+        opreste "hdsatelit: only have $r MB available in RAM even without the interface, the update needs $ram MB. Stopped before the interface was changed."
+    fi
+    exit 0
+}
+
 pkg_postinst:${PN}() {
     [ -n "$D" ] && exit 0
+    # the line of the preinst; kept while the interface is still the old one (the transaction ended half way, the next start goes on)
+    case "$(sed -n 's/^Version: //p' /var/lib/opkg/info/enigma2-hdsatelit.control 2>/dev/null | head -n 1)" in
+        0.7.*|0.8.0*) ;;
+        *) sed -i '/^option force_overwrite 1$/d' /etc/opkg/opkg.conf 2>/dev/null || true ;;
+    esac
     for p in /proc/[0-9]*; do
         c=$(tr '\0' ' ' 2>/dev/null < "$p/cmdline") || continue
         case "$c" in

@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Contractul scurt al celor doua convertoare inca necunoscute din Cobalt."""
+"""Short contract of the two converters still unknown in Cobalt."""
 import re
 from types import GetSetDescriptorType
 
@@ -22,7 +22,7 @@ def descrie(nume, argument):
 
 
 def dinWidget(widget):
-	"""Numai atribute XML deja citite; cel mult patru contracte distincte."""
+	"""Only XML attributes already read; at most four distinct contracts."""
 	rezultat = []
 	for child in widget:
 		if child.tag == "convert":
@@ -35,14 +35,14 @@ def dinWidget(widget):
 
 
 def dinStiva(stiva):
-	"""Citeste doar dictionarul de instanta; nu apeleaza codul convertorului."""
+	"""Reads only the instance dictionary; does not call the converter code."""
 	rezultat = []
 	for unused in range(64):
 		if stiva is None:
 			break
 		obiect = stiva.tb_frame.f_locals.get("self")
 		clasa = type(obiect)
-		# type.__getattribute__ evita si metaclase cu accesori proprii.
+		# type.__getattribute__ also avoids metaclasses with custom accessors.
 		nume = type.__getattribute__(clasa, "__name__")
 		modul = type.__getattribute__(clasa, "__module__")
 		if nume in NUME and modul == "Components.Converter." + nume:
@@ -50,7 +50,7 @@ def dinStiva(stiva):
 			for baza in type.__getattribute__(clasa, "__mro__"):
 				descriptor = type.__getattribute__(baza, "__dict__").get("__dict__")
 				if descriptor is not None:
-					# O proprietate __dict__ furnizata de componenta nu este apelata.
+					# A __dict__ property provided by the component is not called.
 					if type(descriptor) is GetSetDescriptorType:
 						date = descriptor.__get__(obiect, clasa)
 					break

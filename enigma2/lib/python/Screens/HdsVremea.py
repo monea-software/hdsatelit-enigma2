@@ -2,8 +2,8 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Setari comune pentru vreme si panoul de pe televizor.
-# Cautarea scrie numai in coada ei. Ceasul interfetei citeste rezultatul.
+# Common settings for weather and the panel on the TV.
+# Search writes only to its queue. Interface clock reads the result.
 
 import queue
 import threading
@@ -23,29 +23,29 @@ from Tools.ScaledSkin import scaledSkin
 
 
 def N_(text):
-	"""Marcajul textelor din tabele (xgettext --keyword=N_); traducerea se face la afisare, cu _()."""
+	"""Marking of texts in tables (xgettext --keyword=N_); translation is done at display, with _()."""
 	return text
 
 
 UNITATI = (("C", N_("Celsius")), ("F", N_("Fahrenheit")), ("K", N_("Kelvin")))
-# "Bara canalului": vremea mica in bara (pictograma si temperatura), in locul pus de tema; pe temele fara el, panoul plutitor
+# "Channel bar": small weather in the bar (icon and temperature), in the place set by theme; on themes without it, floating panel
 LOCURI = (("nu", N_("Nu")), ("bara", N_("Bara canalului")),
 	("principal", N_("Ecranul principal")), ("ambele", N_("Ambele")))
 ZILE = (("1", N_("1 zi")), ("2", N_("2 zile")), ("3", N_("3 zile")))
 SCARI = (("100", "100%"), ("85", "85%"), ("75", "75%"))
-# VRM6: unde sta vremea cand e in bara canalului (Components/HdsVremea.LOCURI_BARA); "sus" din fabrica
+# VRM6: where weather stays when in channel bar (Components/HdsVremea.LOCURI_BARA); "top" by default
 LOCURI_BARA = (("sus", N_("Sus, lângă ceas")), ("jos", N_("Jos în dreapta, mai mare")))
 ORAS_VECHI = ((False, N_("Nu")), (True, N_("Da")))
 
-# Locul vremii in bara canalului (tema HDSatelit, Clasic si Pro): doua widgeturi cu nume in ecranul InfoBar al temei, cu
-# conditional="..." (o alta clasa care ia acelasi ecran din skin nu le cere). Pictograma sta in stanga locului, temperatura
-# dupa ea; codul le aseaza la fiecare pas dupa textul vecinilor din dreapta (timpul ramas, data, REC).
+# Weather place in channel bar (HDSatelit theme, Classic and Pro): two named widgets in the theme's InfoBar screen, with conditional="..."
+# (another class taking the same screen from skin doesn't require them). Icon stays to the left of the place, temperature after
+# it; code places them at every step after the text of neighbors on the right (remaining time, date, REC).
 NUME_POZA = "hdsVremeaPoza"
 NUME_TEXT = "hdsVremeaText"
 
 
 def locOsd(mod, bara, permanent=False):
-	"""Locul panoului acum, sau nimic cand alegerea il ascunde."""
+	"""Current panel place, or nothing when choice hides it."""
 	if bara and mod in ("bara", "ambele"):
 		return "bara"
 	if bara and mod == "principal":
@@ -64,7 +64,7 @@ def _interval(date, zi, unitate):
 
 
 def _poza(widget, cale):
-	"""Poza de pe disc se citeste numai cand se schimba calea."""
+	"""Picture from disk is read only when path changes."""
 	if cale == getattr(widget, "_hds_vremea_cale", None):
 		return
 	widget._hds_vremea_cale = cale
@@ -81,7 +81,7 @@ def _poza(widget, cale):
 
 
 def _textScurt(widget, text, latime=None):
-	"""Text intreg cand incape, altfel cu trei puncte la capat."""
+	"""Full text when it fits, otherwise with three dots at the end."""
 	instanta = widget.instance
 	if instanta is None:
 		widget.setText(text)
@@ -106,7 +106,7 @@ def _cautaFir(nume, rezultat):
 
 
 def _randAlegere(widget, text, latime):
-	"""Prescurteaza eticheta lunga, pastrand valoarea aleasa la vedere."""
+	"""Shortens long label, keeping the chosen value in sight."""
 	if latime and widget.instance is not None and ": " in text:
 		eticheta, valoare = text.rsplit(": ", 1)
 		sfarsit = ": " + valoare
@@ -156,7 +156,7 @@ SKIN_SETARI = """
 
 
 class HdsVremea(Screen):
-	"""Fiecare alegere se salveaza pe loc, fara alta confirmare."""
+	"""Each choice is saved on the spot, without other confirmation."""
 
 	def __init__(self, session, cautare=""):
 		self.skin = scaledSkin(SKIN_SETARI)
@@ -235,7 +235,8 @@ class HdsVremea(Screen):
 			_("Bara meteo orizontală sus: %s") % _(dict(ORAS_VECHI)[s.get("bara_orizontala", False)]),
 			_("Prognoza barei orizontale: %s") % _(dict(ZILE).get(s.get("zile_bara", "3"), "3 zile")),
 			_("Panou meteo compact: %s") % _(dict(ORAS_VECHI)[s.get("compact", False)]),
-			_("Panoul principal rămâne vizibil: %s") % _(dict(ORAS_VECHI)[s.get("permanent", False)])]
+			_("Panoul principal rămâne vizibil: %s") % _(dict(ORAS_VECHI)[s.get("permanent", False)]),
+			_("Orașul lângă vreme: %s") % _(dict(ORAS_VECHI)[s.get("oras_bara", False)])]
 		self["lista"].setList([textOras] + [_randAlegere(self["masura"], text, latime) for text in randuri[1:]])
 		self["lista"].moveToIndex(index)
 		d = V.date()
@@ -289,7 +290,8 @@ class HdsVremea(Screen):
 		return {1: ("unitate", UNITATI), 2: ("tema", LOCURI),
 			3: ("zile", ZILE), 4: ("scara", SCARI), 5: ("loc_bara", LOCURI_BARA),
 			6: ("oras_vechi", ORAS_VECHI), 7: ("bara_orizontala", ORAS_VECHI),
-			8: ("zile_bara", ZILE), 9: ("compact", ORAS_VECHI), 10: ("permanent", ORAS_VECHI)}.get(index, ("tema", LOCURI))
+			8: ("zile_bara", ZILE), 9: ("compact", ORAS_VECHI), 10: ("permanent", ORAS_VECHI),
+			11: ("oras_bara", ORAS_VECHI)}.get(index, ("tema", LOCURI))
 
 	def schimba(self, pas):
 		if self.cautare is not None:
@@ -407,7 +409,7 @@ def skinOsd(zile, scara):
 
 
 def skinOrizontal(zile="3", compact=False):
-	"""Panou propriu la 720p, scalat de mecanismul comun al ecranelor."""
+	"""Own panel at 720p, scaled by the common screen mechanism."""
 	from xml.etree import ElementTree as ET
 	root = ET.Element("screen", name="HdsVremeaOsd", position="48,27", size="1184,312",
 		backgroundColor="#1010162A", flags="wfNoBorder", zPosition="3")
@@ -441,7 +443,7 @@ def skinOrizontal(zile="3", compact=False):
 
 
 def _skinCompact(skin):
-	"""Varianta optionala de 85%, cu toate campurile si aceeasi sursa de date."""
+	"""Optional variant of 85%, with all fields and same data source."""
 	from xml.etree import ElementTree as ET
 	root = ET.fromstring(skin)
 	for el in root.iter():
@@ -450,7 +452,7 @@ def _skinCompact(skin):
 			if el.get(atribut):
 				valori = [int(v) for v in el.get(atribut).split(",")]
 				if atribut == "size":
-					# Aceeasi margine se rotunjeste o singura data pentru doua randuri vecine.
+					# Same margin is rounded once for two neighboring rows.
 					valori = [round((p + v) * .85) - round(p * .85) for p, v in zip(pozitie, valori)]
 				else:
 					valori = [round(v * .85) for v in valori]
@@ -462,7 +464,7 @@ def _skinCompact(skin):
 
 
 class HdsVremeaOsd(Screen):
-	"""Panou mic, fara taste proprii, folosit de bara principala."""
+	"""Small panel, without own keys, used by main bar."""
 
 	def __init__(self, session, zile=None, scara=None, orizontala=False, compact=None):
 		s = V.setari()
@@ -539,12 +541,17 @@ class HdsVremeaOsd(Screen):
 			p, s = bara.instance.position(), bara.instance.size()
 			x = p.x() + s.width() - latime
 			y = p.y() - inaltime - int(8 * f)
-			if y < 0:
+			if _baraPro(bara):
+				# The Pro window covers the desktop. Anchor above the bottom strip
+				# (y=772, or 768 with the raised channel name), inside its right edge.
+				x = p.x() + s.width() * 1824 // 1920 - latime
+				y = p.y() + s.height() * 768 // 1080 - inaltime - int(8 * f)
+			elif y < 0:
 				y = p.y() + s.height() + int(8 * f)
 		x = max(0, min(x, marime.width() - latime))
 		y = max(0, min(y, marime.height() - inaltime))
-		# O temă fără loc meteo rezervat poate avea InfoBar pe tot ecranul.
-		# Încadrarea în ecran nu trebuie să pună panoul înapoi peste bară.
+		# A theme without reserved weather place can have InfoBar on the whole
+		# screen. Screen framing must not put the panel back over the bar.
 		if getattr(self, "fereste_bara", False) and bara.shown and bara.instance is not None:
 			bx, by, bw, bh = _cutie(bara.instance)
 			gap = int(8 * f)
@@ -575,12 +582,47 @@ def _atribute(element):
 		return {}
 
 
+def _pozitieBara(bara, x, y, baza=1920):
+	"""Skin attributes already include desktop scaling at layout time."""
+	f = bara.instance.size().width() / baza
+	return "%d,%d" % (round(x * f), round(y * f))
+
+
+def _baraPro(bara):
+	"""Match the built-in clock panel, including the variant with a picture."""
+	poz = _atribute(bara.get(NUME_POZA)).get("position") if hasattr(bara, "get") else None
+	return bool(poz and poz == _pozitieBara(bara, 1356, 78))
+
+
+def _textCuOras(widget, temperatura, oras, latime):
+	"""Fit the city only, keeping the complete temperature even on a busy row."""
+	cheie = (temperatura, oras, latime)
+	if getattr(widget, "_hds_vremea_text", None) == cheie:
+		return
+	widget._hds_vremea_text = cheie
+	widget.setText(temperatura + " " + oras)
+	if widget.instance.calculateSize().width() <= latime:
+		return
+	st, dr = 1, len(oras) - 1
+	ales = temperatura
+	while st <= dr:
+		mij = (st + dr) // 2
+		text = temperatura + " " + oras[:mij].rstrip() + "..."
+		widget.setText(text)
+		if widget.instance.calculateSize().width() <= latime:
+			ales = text
+			st = mij + 1
+		else:
+			dr = mij - 1
+	widget.setText(ales)
+
+
 def margineLibera(ecran, x0, y0, x1, y1, ale_mele=(), z=0):
-	"""Unde incepe, la dreapta lui x0, primul lucru desenat pe randul y0..y1 al ecranului (pixeli), sau x1.
-	Se uita la elementele care se vad si ating locul [x0, x1) pe acel rand: o eticheta transparenta conteaza cu textul
-	ei (cea aliniata la dreapta, ca timpul ramas sau data, de unde incepe textul; una goala deloc); o caseta plina (REC)
-	sau o poza conteaza intreaga, afara de fundalurile de sub vreme (zPosition sub `z`, ca fundalul casetei Pro). Ce
-	incepe inaintea lui x0 si intra in loc lasa locul fara nimic (x0)."""
+	"""Where it starts, to the right of x0, the first thing drawn on row y0..y1 of the screen (pixels), or x1. It
+	looks at elements that are visible and touch the place [x0, x1) on that row: a transparent label counts with its text (the
+	one aligned to the right, like remaining time or date, from where text starts; an empty one not at all); a full box (REC) or
+	a picture counts entirely, except backgrounds under weather (zPosition under `z`, like Pro box background). What starts
+	before x0 and enters the place leaves the place with nothing (x0)."""
 	limita = x1
 	elemente = list(getattr(ecran, "renderer", None) or []) + list(getattr(ecran, "additionalWidgets", None) or [])
 	for el in elemente:
@@ -625,13 +667,13 @@ def margineLibera(ecran, x0, y0, x1, y1, ale_mele=(), z=0):
 
 
 def asezareInBara(loc, latimeText, limita):
-	"""Ce incape din vreme in locul ei din bara, fara sa atinga vecinul din dreapta.
-	loc = (xPoza, yPoza, latimePoza, inaltimePoza, xText, yText, latimeText, inaltimeText) din skin, in pixeli;
-	latimeText = cat ocupa temperatura; limita = margineLibera(...).
-	-> (ce, xPoza, xText, latimeCasetei): ce = "tot" (pictograma si temperatura), "text" (numai temperatura) sau ""."""
+	"""What fits from weather in its place in the bar, without touching the right neighbor.
+	place = (xPoza, yPoza, latimePoza, inaltimePoza, xText, yText, latimeText, inaltimeText) from skin, in pixels;
+	latimeText = how much temperature occupies; limit = margineLibera(...).
+	-> (what, xPoza, xText, latimeCasetei): what = "all" (icon and temperature), "text" (only temperature) or ""."""
 	xp, _yp, lp, _ip, xt, _yt, lt, _it = loc
-	pas = max(2, lp // 6)       # intre pictograma si temperatura
-	aer = max(4, lp // 4)       # inaintea vecinului din dreapta
+	pas = max(2, lp // 6)       # between the icon and the temperature
+	aer = max(4, lp // 4)       # before the neighbor on the right
 	dreapta = min(xt + lt, limita - aer)
 	if latimeText <= 0:
 		return "", xp, xp, 0
@@ -643,10 +685,68 @@ def asezareInBara(loc, latimeText, limita):
 	return "", xp, xp, 0
 
 
+def _prognozaLaterala(loc):
+	if loc != "bara":
+		return False
+	try:
+		from Components.config import config
+		if getattr(getattr(config.usage, "hds_aspect_postere", None), "value", None) == "lateral":
+			from Components.HdsPostere import lateral
+			return lateral()
+	except (ImportError, AttributeError):
+		pass
+	return False
+
+
+def _asezareTemperatura(text, loc, limita):
+	"""Fit the full temperature before the next label, without resizing it on every tick."""
+	inst = text.instance
+	precedent = getattr(text, "_hds_potrivire", None)
+	if precedent:
+		instanta, familie, initial, aplicat, cheie, rezultat = precedent
+		font = inst.getFont()
+		if inst is instanta and (font.family, font.pointSize) == (familie, aplicat):
+			if cheie == (text.text, loc, limita):
+				return rezultat
+			from enigma import gFont
+			inst.setFont(gFont(familie, initial))
+		text._hds_potrivire = None
+
+	latime = inst.calculateSize().width()
+	asezare = asezareInBara(loc, latime, limita)
+	if asezare[0] or latime <= 0:
+		return asezare
+
+	# Keep a small gap even in text-only mode. Never draw over REC or the date.
+	x, _, lp, _, xt, _, lt, _ = loc
+	spatiu = min(xt + lt, limita) - x - max(2, lp // 8)
+	if spatiu <= 0:
+		return asezare
+	if latime <= spatiu:
+		return "text", x, x, spatiu
+	from enigma import gFont
+	# getFont() borrows the label's font. Copy its values before replacing it.
+	font = inst.getFont()
+	familie, initial = font.family, font.pointSize
+	minim = max(1, lp // 2)
+	marime = min(initial - 1, initial * spatiu // latime + 1)
+	while marime >= minim:
+		inst.setFont(gFont(familie, marime))
+		if inst.calculateSize().width() <= spatiu:
+			asezare = ("text", x, x, spatiu)
+			break
+		marime -= 1
+	else:
+		inst.setFont(gFont(familie, initial))
+		marime = initial
+	text._hds_potrivire = (inst, familie, initial, marime, (text.text, loc, limita), asezare)
+	return asezare
+
+
 class LegaturaVremea(object):
-	"""Vremea traieste cat bara; niciun fir de retea nu atinge fereastra. Cu "Bara canalului" (sau "Ambele", cat se vede
-	bara) vremea sta in bara, in locul pus de tema (NUME_POZA, NUME_TEXT); o tema fara loc (temele straine) primeste
-	panoul plutitor, ca inainte. Panoul din colt urmeaza prima bara."""
+	"""Weather lives as long as the bar; no network cable touches the window. With "Channel bar" (or "Both", as long as the bar is visible)
+	the weather stays in the bar, in the place set by the skin (NUME_POZA, NUME_TEXT); a skin without a slot (foreign skins) gets
+	the floating panel, as before. The corner panel follows the first bar."""
 
 	def __init__(self, bara):
 		self.bara = bara
@@ -655,8 +755,15 @@ class LegaturaVremea(object):
 		self.loc = None
 		self.inBara = None
 		self.geometrie = None
-		self.panou = bara.session.instantiateDialog(HdsVremeaOsd)
-		self.panou.hide()
+		# Most skins draw weather inside the bar and never need a separate dialog.
+		self._panou = None
+		self._adaugiri = None
+		try:
+			from Components.HdsTemaTv import optiuneAdaugiri
+			self._adaugiri = optiuneAdaugiri()
+		except ImportError:
+			pass
+		self._ceasMerge = self._adaugiri is None or self._adaugiri.value
 		self.ceas = eTimer()
 		self.ceas.callback.append(self.actualizeaza)
 		self.legaturi = []
@@ -677,18 +784,31 @@ class LegaturaVremea(object):
 			self.standby.addNotifier(self._standby, initial_call=False)
 		except (ImportError, AttributeError):
 			self.standby = None
-		self.ceas.start(1000, False)
-		self._ceasMerge = True
+		if self._ceasMerge:
+			self.ceas.start(1000, False)
+		if self._adaugiri is not None:
+			self._adaugiri.addNotifier(self._schimbaAdaugiri, initial_call=False)
 		V.observaSetari(self.actualizeaza)
+
+	@property
+	def panou(self):
+		"""Keep direct panel access lazy for integrations using the binding."""
+		if self._panou is None and self.bara is not None:
+			self._panou = self.bara.session.instantiateDialog(HdsVremeaOsd)
+			self._panou.hide()
+		return self._panou
+
+	def _schimbaAdaugiri(self, element):
+		self.actualizeaza()
 
 	def _baraAscunsa(self):
 		self.ascunde()
 		self.actualizeaza()
 
 	def _ceasDupaBara(self):
-		"""PRF0212D (02.12.2026, Eduard 11:17: mai rapida decat oricare alta imagine): ceasul de 1 s merge numai cat bara
-		se vede. Cu bara ascunsa locOsd nu da niciun loc, deci fiecare pas doar ascundea ce era deja ascuns (o trezire a
-		buclei enigma2 pe secunda in repaus); bara aratata (onShow) cheama actualizeaza si il porneste din nou."""
+		"""PRF0212D (02.12.2026, Eduard 11:17: faster than any other image): the 1 clock only runs while the bar is
+		visible. With the bar hidden locOsd it provides no slot, so every step just hid what was already hidden (a wake-up
+		of the enigma2 loop per second at rest); the shown bar (onShow) calls update and starts it again."""
 		b = self.bara
 		s = V.setari() if b is not None else {}
 		vazuta = b is not None and (bool(getattr(b, "shown", False)) or
@@ -718,7 +838,7 @@ class LegaturaVremea(object):
 			self.actualizeaza()
 
 	def _dupaSkin(self):
-		"""Locul din tema, citit o data: numai cand tema are amandoua widgeturile."""
+		"""The slot in the skin, read once: only when the skin has both widgets."""
 		self.ascunde()
 		self.loc = None
 		self.inBara = None
@@ -735,23 +855,132 @@ class LegaturaVremea(object):
 		self.loc = _cutie(poza) + _cutie(text)
 		self._ascundeInBara()
 
+	def _largestePro(self, activ):
+		"""Extend the clock panel only while the city is shown. Keep both network layouts."""
+		if activ == (getattr(self, "_planNormal", None) is not None):
+			return
+		from Components.HdsPictogramaBare import aplica, e_pictograma
+		b = self.bara
+		if activ:
+			self._planNormal = b._hdsPictogramaVecini
+			pas = round(b.instance.size().width() * 188 / 1920)
+			cadru = [_pozitieBara(b, 1288, y) for y in (54, 137, 55)]
+			fix = [_pozitieBara(b, 1344, y) for y in (54, 137, 55)]
+			debit = {_pozitieBara(b, x, y) for x, y in ((1000, 54), (1000, 137), (1000, 55), (1263, 55), (1018, 56))}
+			retea = _pozitieBara(b, 1300, 78)
+			plan = []
+			for w, cu, fara in self._planNormal:
+				poz = _atribute(w).get("position")
+				if poz in cadru:
+					plus = 0 if poz == cadru[-1] else pas
+					cu = (cu[0] - pas, cu[1] + plus)
+					fara = (fara[0] - pas, fara[1] + plus)
+				plan.append((w, cu, fara))
+			b._hdsPictogramaVecini = plan
+			# The optional bitrate box occupies the extension. Move the entire
+			# box under its own column, between the ECM and system panels.
+			self._mutate = []
+			for w in b.renderer + b.additionalWidgets:
+				if getattr(w, "instance", None) is None:
+					continue
+				poz = _atribute(w).get("position")
+				plus = 0
+				if poz == retea and e_pictograma(w):
+					dx, dy = -pas, 0
+				elif poz in fix:
+					# With the network icon on the technical row, this frame is fixed.
+					dx, dy = -pas, 0
+					plus = 0 if poz == fix[-1] else pas
+				elif poz in debit:
+					dx, dy = 0, b.instance.size().height() * 92 // 1080
+				else:
+					continue
+				inst = w.instance
+				p = inst.position()
+				m = inst.size() if plus else None
+				self._mutate.append((inst, p, m))
+				inst.move(ePoint(p.x() + dx, p.y() + dy))
+				if m is not None:
+					from enigma import eSize
+					inst.resize(eSize(m.width() + plus, m.height()))
+		else:
+			b._hdsPictogramaVecini = self._planNormal
+			self._planNormal = None
+			for inst, p, m in self._mutate:
+				inst.move(p)
+				if m is not None:
+					inst.resize(m)
+			self._mutate = []
+		aplica(b)
+
+	def _locOras(self, oras):
+		"""Use the free space above the badges on both compact InfoBars."""
+		if not oras and getattr(self, "_locCuOras", None) is None:
+			return self.loc
+		if oras and getattr(self, "_locCuOras", None) is not None:
+			return self._locCuOras
+		b = self.bara
+		pro = bool(oras and _baraPro(b) and hasattr(b, "_hdsPictogramaVecini"))
+		self._largestePro(pro)
+		xp, yp, lp, ip, xt, yt, lt, it = self.loc
+		poz = _atribute(b[NUME_POZA]).get("position")
+		compact = oras and poz and poz == _pozitieBara(b, 1512, 86, 1776)
+		if pro:
+			unitate = b.instance.size().width() / 1920
+			xp = round(1170 * unitate)
+			xt, lt = round(1212 * unitate), round(260 * unitate)
+		elif compact:
+			unitate = b.instance.size().width() / 1776
+			xp, yp, lp, ip, xt, yt, lt, it = (round(n * unitate) for n in (920, 4, 24, 24, 948, 3, 388, 26))
+		poza = b[NUME_POZA].instance
+		if (xp, yp, lp, ip) != _cutie(poza):
+			from enigma import eSize
+			poza.move(ePoint(xp, yp))
+			poza.resize(eSize(lp, ip))
+		text = b[NUME_TEXT].instance
+		if compact and getattr(self, "_fontNormal", None) is None and hasattr(text, "getFont"):
+			from enigma import gFont
+			font = text.getFont()
+			self._fontNormal = (font.family, font.pointSize)
+			text.setFont(gFont(font.family, round(22 * unitate)))
+		elif not compact and getattr(self, "_fontNormal", None) is not None:
+			from enigma import gFont
+			text.setFont(gFont(*self._fontNormal))
+			self._fontNormal = None
+		loc = xp, yp, lp, ip, xt, yt, lt, it
+		self._locCuOras = loc if oras else None
+		return loc
+
 	def _ascundeInBara(self):
+		if getattr(self, "_locCuOras", None) is not None:
+			self._locOras("")
 		if self.inBara is False or self.loc is None:
 			return
 		self.inBara = False
 		for nume in (NUME_POZA, NUME_TEXT):
 			self.bara[nume].hide()
 
+	def _stergePrognoza(self):
+		panel = getattr(self, "prognoza", None)
+		if panel is not None:
+			self.prognoza = None
+			panel.hide()
+			self.bara.session.deleteDialog(panel)
+
 	def ascunde(self):
+		self._stergePrognoza()
 		self.ceas.stop()
 		self._ceasMerge = False
-		if self.panou is not None:
-			self.panou.hide()
+		if self._panou is not None:
+			self._panou.hide()
 		if self.bara is not None:
 			self._ascundeInBara()
 
 	def inchide(self):
 		V.uitaSetari(self.actualizeaza)
+		if self._adaugiri is not None:
+			self._adaugiri.removeNotifier(self._schimbaAdaugiri)
+			self._adaugiri = None
 		self.ceas.stop()
 		self._ceasMerge = False
 		if self.actualizeaza in self.ceas.callback:
@@ -767,14 +996,17 @@ class LegaturaVremea(object):
 		if self.standby is not None:
 			self.standby.removeNotifier(self._standby)
 			self.standby = None
-		b, panou = self.bara, self.panou
+		b, panou = self.bara, self._panou
 		self.ascunde()
 		self.bara = None
-		self.panou = None
+		self._panou = None
 		if b is not None and panou is not None:
 			b.session.deleteDialog(panou)
 
 	def actualizeaza(self):
+		if self._adaugiri is not None and not self._adaugiri.value:
+			self.ascunde()
+			return
 		try:
 			self._actualizeaza()
 		except Exception:
@@ -786,7 +1018,7 @@ class LegaturaVremea(object):
 
 	def _actualizeaza(self):
 		b = self.bara
-		if b is None or self.panou is None:
+		if b is None:
 			self.ascunde()
 			return
 		s = V.setari()
@@ -807,30 +1039,42 @@ class LegaturaVremea(object):
 		if este_radio(service, ref.toString()):
 			self.ascunde()
 			return
+		if _prognozaLaterala(loc):
+			from Screens.HdsAspectLateral import Prognoza
+			self.panou.hide()
+			self._ascundeInBara()
+			if getattr(self, "prognoza", None) is None:
+				self.prognoza = b.session.instantiateDialog(Prognoza)
+			self.prognoza.afiseaza(b, V.date(6), s.get("unitate", "C"))
+			return
+		self._stergePrognoza()
 		d = V.date()
 		orizontala = bool(s.get("bara_orizontala", False))
 		if (not d or d.get("temperatura") is None) and not orizontala:
 			self.ascunde()
 			return
-		# VRM6: "Jos in dreapta, mai mare" = panoul din coltul barei (ca pe temele fara loc), nu randul din bara
+		# VRM6: "Bottom right, larger" = the bar corner panel (like on skins without a slot), not the row in the bar
 		if not orizontala and loc == "bara" and self.loc is not None and s.get("loc_bara", "sus") != "jos":
-			self.panou.hide()
-			self._arataInBara(d, s.get("unitate", "C"))
+			if self._panou is not None:
+				self._panou.hide()
+			oras = (d.get("oras") or s.get("oras_nume") or "") if s.get("oras_bara") else ""
+			self._arataInBara(d, s.get("unitate", "C"), oras.split(",", 1)[0].strip())
 			return
 		self._ascundeInBara()
 		zile = s.get("zile", "1")
 		scara = s.get("scara", "100")
 		compact = s.get("compact", False)
 		zile_bara = s.get("zile_bara", "3")
-		if (getattr(self.panou, "zile", "1"), getattr(self.panou, "scara", "100"),
-			getattr(self.panou, "orizontala", False), getattr(self.panou, "compact", False),
-			getattr(self.panou, "zile_bara", "3")) != (zile, scara, orizontala, compact, zile_bara):
-			vechi = self.panou
-			vechi.hide()
-			# A failed instantiation leaves the old panel available for a retry.
-			nou = b.session.instantiateDialog(HdsVremeaOsd, zile=zile, scara=scara, orizontala=orizontala, compact=compact)
-			self.panou = nou
-			b.session.deleteDialog(vechi)
+		vechi = self._panou
+		if (getattr(vechi, "zile", "1"), getattr(vechi, "scara", "100"),
+			getattr(vechi, "orizontala", False), getattr(vechi, "compact", False),
+			getattr(vechi, "zile_bara", "3")) != (zile, scara, orizontala, compact, zile_bara):
+			if vechi is not None:
+				vechi.hide()
+			# Build the requested layout directly, retaining the old dialog on failure.
+			self._panou = b.session.instantiateDialog(HdsVremeaOsd, zile=zile, scara=scara, orizontala=orizontala, compact=compact)
+			if vechi is not None:
+				b.session.deleteDialog(vechi)
 		self.panou.actualizeaza(d, s.get("unitate", "C"))
 		self.panou.fereste_bara = self.loc is None
 		if self.panou.aseaza(loc, b) is False:
@@ -838,22 +1082,24 @@ class LegaturaVremea(object):
 		else:
 			self.panou.show()
 
-	def _arataInBara(self, date, unitate):
-		"""Pictograma si temperatura in locul din bara; fara loc destul, intai pleaca pictograma, apoi tot."""
+	def _arataInBara(self, date, unitate, oras=""):
+		"""Fit the weather between the network icon and live neighbours."""
 		b = self.bara
 		poza, text = b[NUME_POZA], b[NUME_TEXT]
 		t = V.textTemperatura(date["temperatura"], unitate)
-		if getattr(text, "_hds_vremea_text", None) != t:
-			text.setText(t)
-			text._hds_vremea_text = t
-		latime = text.instance.calculateSize().width()
-		xp, yp, lp, ip, xt, yt, lt, it = self.loc
+		loc = self._locOras(oras)
+		xp, yp, lp, ip, xt, yt, lt, it = loc
 		try:
 			z = int(_atribute(text).get("zPosition", "0"))
 		except ValueError:
 			z = 0
 		limita = margineLibera(b, xp, min(yp, yt), xt + lt, max(yp + ip, yt + it), (id(poza), id(text)), z)
-		ce, _xPoza, xText, latimeCasetei = asezareInBara(self.loc, latime, limita)
+		if oras:
+			_textCuOras(text, t, oras, limita - max(4, lp // 4) - xp)
+		elif getattr(text, "_hds_vremea_text", None) != t:
+			text.setText(t)
+			text._hds_vremea_text = t
+		ce, _xPoza, xText, latimeCasetei = _asezareTemperatura(text, loc, limita)
 		if not ce:
 			self._ascundeInBara()
 			return

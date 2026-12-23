@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Afisaj color independent de hardware. Numai datele native raman in interfata."""
+"""Color display independent of hardware. Only native data remains in the interface."""
 import base64
 import copy
 import hashlib
@@ -39,7 +39,7 @@ _serviciu = None
 
 
 def legatura(refa=False, cale=None):
-	"""Pe lucrator. Jeton separat, numai pentru afisaj; nu apare in jurnalele HTTP."""
+	"""On the worker. Separate token, for display only; does not appear in HTTP logs."""
 	global _jeton
 	cale = cale or CALE_JETON
 	with _lacat:
@@ -71,7 +71,7 @@ def valid(v):
 
 
 def marime(w, h):
-	"""Pastreaza orientarea si raportul; plafon de memorie comun tuturor browserelor."""
+	"""Preserves orientation and ratio; memory cap common to all browsers."""
 	w, h = int(w), int(h)
 	if not 160 <= w <= 8192 or not 160 <= h <= 8192:
 		raise ValueError("rezolutie")
@@ -80,7 +80,7 @@ def marime(w, h):
 
 
 class Motor(C.Afisaj):
-	"""Aceeasi lista, teme, Personaj si evenimente, fara dispozitiv, LED sau driver."""
+	"""Same list, themes, Character and events, without device, LED or driver."""
 	def __init__(self, session, serviciu):
 		self.serviciu = serviciu
 		self.infoColor = dict(latime=800, inaltime=480)
@@ -131,7 +131,7 @@ class Motor(C.Afisaj):
 		C.Afisaj._laInregistrare(self, serviciu, eveniment)
 
 	def opreste(self):
-		# Scoate si notificarea de iesire din asteptare a acestui motor.
+		# Also removes the standby exit notification of this engine.
 		try:
 			from Screens.Standby import inStandby
 			if inStandby and self._iesiDinAsteptare in inStandby.onClose:
@@ -160,7 +160,7 @@ class Serviciu:
 		self.surse = P.Lucrator()
 		self.ultim_batai = 0
 		self.rezultat = None
-		self.incalzire = []   # marimi noi si (cale, k, fond): pozele marite de pregatit cand nu se deseneaza nimic
+		self.incalzire = []   # new sizes and (path, k, background): enlarged images to be prepared when nothing is being drawn
 		self.incalzite = set()
 		from enigma import eTimer
 		self.ceas_rezultat = eTimer()
@@ -185,7 +185,7 @@ class Serviciu:
 		self.clienti.pop(client, None)
 		active = set(self.clienti.values())
 		self.cadre = {k:v for k,v in self.cadre.items() if k in active}
-		# o marime care nu mai are tableta (rotita) se poate pregati din nou daca revine
+		# a size that no longer has a tablet (wheel) can be prepared again if it returns
 		self.incalzite &= active
 		if active:
 			try:
@@ -227,7 +227,7 @@ class Serviciu:
 				c.bate()
 		scena = copy.deepcopy(scena)
 		mod = "asteptare" if asteptare else "redare" if ctx.fisier() else "pornit"
-		# Sursele externe sunt pe alt lucrator: niciun HTTP/IMAP nu amana zap-ul.
+		# External sources are on another worker: no HTTP/IMAP delays the zap.
 		personal = (optiuni["panou_pagini"] == "da" and self.motor.mesajul is None
 			and not self.motor._vremeEcrane and not (self.motor.recEsuatLa is not None
 			and 0 <= acum - self.motor.recEsuatLa < A.REC_ESUAT_S))
@@ -243,7 +243,7 @@ class Serviciu:
 			scena = P.scena(date, optiuni, acum)
 			self.surse.cere(ctx, mod, optiuni, self.reactor, acum)
 		dimensiuni = tuple(sorted(set(self.clienti.values())))
-		# In picioare, sub ecranul de acum sta al doilea ecran color (ora, vremea sau canalul)
+		# Standing, under the current screen sits the second color screen (time, weather or channel)
 		insotitor = (self._insotitor(scena, ctx, asteptare, acum)
 			if any(h > w for w, h in dimensiuni) else None)
 		cheie = (scena, insotitor, dimensiuni)
@@ -261,15 +261,15 @@ class Serviciu:
 		self._incepe()
 
 	def _insotitor(self, scena, ctx, asteptare, acum):
-		"""Al doilea ecran color, pus sub primul cand tableta sta in picioare: sub ceas si asteptare vremea (altfel canalul
-		privit), sub orice alt ecran ora cu vremea. Numai valori din memorie, ca la LCD."""
+		"""Second color screen, placed under the first when the tablet is standing: under clock and standby the weather (otherwise the watched
+		channel), under any other screen the time with weather. Only values from memory, like on the LCD."""
 		p = scena.get("pagina")
 		if p in ("panou", "satfinder") or scena.get("stins"):
 			return None
 		from Components import HdsAfisajScena as S
 		c = A._cfg()
 		try:
-			# temele mari care au deja ora mare primesc dedesubt vremea, nu inca o data ora
+			# large themes that already have a large clock receive the weather underneath, not the time again
 			cu_ora = p == "tema_mare" and scena.get("tema") in ("text_mare", "ora_urmatoarea", "picon_ora",
 				"picon_ora_emisiune", "canal_progres_ora")
 			if cu_ora:
@@ -292,8 +292,8 @@ class Serviciu:
 		return rez
 
 	def _incalzeste(self):
-		"""Un singur pas de pregatire (o marime noua -> lista pozelor, sau o poza marita), pe acelasi lucrator ca
-		desenul si numai cand nu asteapta niciun cadru: un zap asteapta cel mult un pas."""
+		"""A single preparation step (a new size -> list of images, or an enlarged image), on the same worker as
+		the drawing and only when waiting for no frame: a zap waits at most one step."""
 		pas = self.incalzire.pop(0)
 		self.ocupat = True
 		self.ceas_rezultat.start(50, False)
@@ -304,7 +304,7 @@ class Serviciu:
 					R.pastreazaMarite(set(self.clienti.values()) | {pas})
 					self.incalzire.extend(R.deIncalzit(pas))
 				elif R.pozaMarita(pas[0], pas[1], fond=pas[2], numaiDacaIncape=True) is None:
-					# memoria pozelor marite e plina: restul se mareste numai cand trebuie
+					# enlarged image memory is full: the rest is enlarged only when needed
 					del self.incalzire[:]
 			except Exception as e:
 				A._jurnal("pozele tabletei: %s" % type(e).__name__)
@@ -322,8 +322,8 @@ class Serviciu:
 		revizie, scena, dimensiuni, prioritate, insotitor = self.cerut
 		self.cerut = None
 		self.ocupat = True
-		# Plasa nativa trezeste bucla chiar cand notificarea reactorului intarzie.
-		# Nu reciteste serviciul si nu cere alt desen.
+		# Native mesh wakes the loop even when the reactor notification is delayed. Does not re-read
+		# the service and does not request another drawing.
 		self.ceas_rezultat.start(50, False)
 		def lucru():
 			cadre = {}
@@ -331,8 +331,8 @@ class Serviciu:
 				from Components import HdsAfisajRandare as R
 				for dim in dimensiuni:
 					b = io.BytesIO()
-					# JPEG 92 fara subesantionarea culorii: pe Viper 4K V20 146 ms in loc de 595 ms (PNG 2) si 185 KB in loc
-					# de 563 KB pe cadru 1906x1087; literele raman la fel de clare (comparatia AFC1512A/pc)
+					# JPEG 92 without color subsampling: on Viper 4K V20 146 ms instead of 595 ms (PNG 2) and 185 KB instead
+					# of 563 KB per 1906x1087 frame; letters remain just as clear (AFC1512A/pc comparison)
 					R.randeazaTableta(scena, dim, insotitor=insotitor).save(b, format="JPEG", quality=92, subsampling=0)
 					png = b.getvalue()
 					cadre[dim] = hashlib.sha256(png).digest(), base64.b64encode(png)
@@ -354,8 +354,8 @@ class Serviciu:
 
 	def _gata(self, revizie, cadre, prioritate=None):
 		self.ocupat = False
-		# Un procesor lent poate termina ceasul/progresul din aceeasi emisiune.
-		# Un zap, alt eveniment sau ultima deconectare resping mereu cadrul vechi.
+		# A slow processor may finish the clock/progress from the same broadcast.
+		# A zap, another event or the last disconnection always reject the old frame.
 		if (not self.oprit and self.clienti and (revizie == self.revizie or
 				(prioritate is not None and prioritate == self.prioritate))):
 			for c, dim in list(self.clienti.items()):

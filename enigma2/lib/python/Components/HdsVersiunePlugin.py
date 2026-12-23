@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Versiunea declarata local, fara importarea sau executarea pluginului."""
+"""Version declared locally, without importing or executing the plugin."""
 import ast
 from collections import OrderedDict
 from functools import lru_cache
@@ -13,20 +13,20 @@ from threading import Thread, current_thread, main_thread
 MAXIM = 256 * 1024
 CHEI = ("PLUGIN_VERSION", "__version__")
 VERSIUNE = re.compile(r"[0-9]+(?:\.[0-9]+){1,4}(?:[-+~][a-zA-Z0-9._-]+)?\Z")
-# FIR1512A (15.12.2026): ast.parse pe tot plugin.py este un singur apel C care tine GIL-ul. Pe Zgemma H8.2H (HiSilicon,
-# ca SF8008) a tinut 0,5-1,5 s pe un plugin.py de 50-370 KB (OAWeather 549 ms, Levi45FreeServer 1229 ms, HdsWebControl
-# 1527 ms), iar firul catalogului Extensii il facea pentru fiecare plugin instalat: interfata si telecomanda stateau
-# atata. Versiunea este o atribuire din corpul modulului, deci incepe la marginea randului: se cauta numai randurile
-# acelea si ast citeste doar bucata lor (zeci de octeti). Ca inainte: numai atribuiri de text la nivelul modulului,
-# in ordinea din fisier, ultima castiga, PLUGIN_VERSION inaintea lui __version__. Diferit: un fisier care nu este
-# Python 3 valid (SyntaxError mai jos in el) isi arata acum versiunea declarata, in loc de nimic.
+# FIR1512A (15.12.2026): ast.parse on the whole plugin.py is a single C call that holds the GIL. On Zgemma H8.2H
+# (HiSilicon, like SF8008) it took 0.5-1.5 s on a 50-370 KB plugin.py (OAWeather 549 ms, Levi45FreeServer 1229 ms,
+# HdsWebControl 1527 ms), and the Extensions catalog thread did it for every installed plugin: interface and remote
+# control froze for that long. Version is an assignment in the module body, so it starts at the line margin: only
+# those lines are searched and ast reads only their chunk (tens of bytes). As before: only text assignments at
+# module level, in file order, last one wins, PLUGIN_VERSION before __version__. Different: a file that is not
+# valid Python 3 (SyntaxError further down) now shows its declared version, instead of nothing.
 _CANDIDAT = re.compile(rb"(?=[A-Za-z_])[^\n]*?\b(?:PLUGIN_VERSION|__version__)[ \t]*=")
-RANDURI_ATRIBUIRE = 8   # o valoare intre paranteze poate continua pe randurile urmatoare
+RANDURI_ATRIBUIRE = 8   # a value in parentheses can continue on the following lines
 
 
 def _randuriCandidate(data):
-    """Inceputurile randurilor (in ordinea din fisier) care pornesc de la margine si atribuie una din CHEI. Cautarea
-    cheilor cu bytes.find (memchr): o expresie regulata pe tot fisierul tinea ~80 ms pe un fisier de 250 KB pe H8."""
+    """Line starts (in file order) that start at the margin and assign one of the KEYS. Searching
+    keys with bytes.find (memchr): a regex on the whole file took ~80 ms on a 250 KB file on H8."""
     inceputuri = set()
     for cheie in CHEI:
         cheie = cheie.encode("ascii")
@@ -41,7 +41,7 @@ def _randuriCandidate(data):
 
 
 def _atribuire(data, inceput):
-    """Nodul ast.Assign de la randul care incepe la `inceput` (cu randurile lui de continuare), sau None."""
+    """ast.Assign node from the row starting at `inceput` (with its continuation rows), or None."""
     sfarsit = inceput
     for _rand in range(RANDURI_ATRIBUIRE):
         urmator = data.find(b"\n", sfarsit)
@@ -59,7 +59,7 @@ def _atribuire(data, inceput):
 
 
 def _in_text_lung(data, inceput):
-    """Randul e in interiorul unui text cu ghilimele triple (o documentatie), dupa paritatea lor pana acolo."""
+    """Line is inside a triple-quoted text (documentation), by their parity up to there."""
     return data.count(b'"""', 0, inceput) % 2 == 1 or data.count(b"'''", 0, inceput) % 2 == 1
 
 
@@ -116,7 +116,7 @@ _fir = None
 
 
 def _preda(dosar, value):
-    """Numai pe firul principal: memoria si consumatorii rezultatului."""
+    """Main thread only: memory and result consumers."""
     callbacks = _cereri.pop(dosar, ())
     _cache[dosar] = value
     _cache.move_to_end(dosar)
@@ -140,10 +140,10 @@ def _lucreaza(reactor):
 
 
 def versiune(dosar, gata=None):
-    """Pe interfata intoarce memoria si cere verificarea pe fir, inclusiv stat.
+    """On interface returns memory and requests verification on thread, including stat.
 
-    Consumatorul primeste valoarea la zi prin gata(value), pe firul principal.
-    Lucratorii catalogului citesc sincron, inainte sa predea catalogul TV/web.
+    Consumer receives up-to-date value via done(value), on main thread. Catalog
+    workers read synchronously, before handing over the catalog to TV/web.
     """
     global _fir
     if not dosar:

@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Cautarea proprie ramane disponibila cand intrarea externa este pentru alt Python."""
+"""Own search remains available when external input is for another Python."""
 import os
 import sys
 

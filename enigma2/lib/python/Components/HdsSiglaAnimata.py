@@ -1,10 +1,10 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Sigla video, proces separat inaintea interfetei. Numai modele probate.
+"""Video logo, separate process before the interface. Only tested models.
 
-Nu importa enigma/PIL/Twisted si nu modifica daemonul video al placii.
-Manifestul de constructie identifica exact modelul, cipul, playerul si proba.
-Lipsa lui sau o proba incompleta pastreaza pornirea fixa existenta.
+Does not import enigma/PIL/Twisted and does not modify the board's video
+daemon. Build manifest identifies exactly the model, chip, player, and test.
+Its absence or an incomplete test keeps the existing fixed boot.
 """
 import json
 import os
@@ -36,7 +36,7 @@ def _cale(root, cale):
 
 
 def profil(root=""):
-    """Nu deduce familia din arhitectura sau dintr-un nume de model izolat."""
+    """Do not deduce family from architecture or an isolated model name."""
     model = _citeste(_cale(root, "/proc/stb/info/boxtype"), 128)
     if not model:
         model = _citeste(_cale(root, "/proc/stb/info/model"), 128)
@@ -48,7 +48,7 @@ def profil(root=""):
         p = m["modele"][model]
         if not isinstance(p, dict) or not chip or m.get("versiune") != 1 or p.get("chip") != chip:
             return None
-        # Validarea include timpul pana la prima tasta, nu numai decodarea.
+        # Validation includes time until the first key, not just decoding.
         proba = p.get("proba")
         if p.get("validat") is not True or not isinstance(proba, dict):
             return None
@@ -97,7 +97,7 @@ def seteaza(activa, root=""):
         raise ValueError("alegere invalida")
     dest = _cale(root, SETARE)
     os.makedirs(os.path.dirname(dest), exist_ok=True)
-    # O alegere intreaga sau cea anterioara, inclusiv dupa intreruperea curentului.
+    # An entire choice or the previous one, including after power failure.
     import tempfile
     fd, temp = tempfile.mkstemp(prefix=".hds-sigla-", dir=os.path.dirname(dest))
     try:
@@ -113,13 +113,13 @@ def seteaza(activa, root=""):
 
 
 def comanda(p, root=""):
-    # -i este bucla nativa: fara procese/decodoare noi la fiecare repetare.
-    # Fisierul e local, fara audio; nu exista adrese sau argumente venite din web.
+    # -i is native loop: no new processes/decoders on each repeat.
+    # File is local, no audio; no addresses or arguments from the web.
     return [_cale(root, p["player"]), _cale(root, p["film"]), "-i", "-p", "19"]
 
 
 def _ocupat(root=""):
-    """Lacatul de durata, nu un PID refolosibil sau un socket ramas dupa crash."""
+    """Duration lock, not a reusable PID or a socket left after crash."""
     import fcntl
     dosar = os.path.dirname(_cale(root, SOCKET))
     try:
@@ -132,7 +132,7 @@ def _ocupat(root=""):
     except FileNotFoundError:
         return False
     except OSError:
-        # EIO/EMFILE/EACCES nu dovedesc eliberarea decodorului.
+        # EIO/EMFILE/EACCES do not prove decoder release.
         return True
 
 
@@ -148,10 +148,10 @@ def opreste(root="", termen=0.25):
 
 
 def _opreste(root="", termen=0.25):
-    """Predarea se incheie numai dupa iesirea procesului propriu al playerului.
+    """Handover ends only after the player's own process exits.
 
-    Fara PID salvat si fara killall: socketul nu poate omori un PID refolosit.
-    Cand nu ruleaza animatia, niciun proces nou si nicio asteptare.
+    No saved PID and no killall: socket cannot kill a reused PID. When
+    animation is not running, no new process and no waiting.
     """
     import fcntl
     import socket
@@ -162,7 +162,7 @@ def _opreste(root="", termen=0.25):
         return True
     os.makedirs(dosar, mode=0o700, exist_ok=True)
     limita = time.monotonic() + termen
-    # Bariera scurta serializeaza check(gata), bind si Popen fata de predare.
+    # Short barrier serializes check(ready), bind, and Popen against handover.
     with open(os.path.join(dosar, "bariera"), "a") as gate:
         while True:
             try:
@@ -199,8 +199,8 @@ def _inchide_player(player):
     if player.poll() is not None:
         _inchide_intrare(player)
         return True
-    # Canalul de comenzi ramane deschis. /dev/null pe stdin ar tine select()
-    # treaz continuu in player si ar consuma un nucleu in timpul pornirii.
+    # Command channel remains open. /dev/null on stdin would keep select()
+    # awake continuously in the player and consume a core during boot.
     if player.stdin is not None and not getattr(player, "_hds_quit_cerut", False):
         player._hds_quit_cerut = True
         try:
@@ -214,8 +214,8 @@ def _inchide_player(player):
             return True
         except subprocess.TimeoutExpired:
             pass
-    # Playerul nativ foloseste fire, wrapperul instalat face exec. Popen tine
-    # identitatea copilului; send_signal verifica iesirea, fara killall/PGID stale.
+    # Native player uses threads, installed wrapper does exec. Popen keeps
+    # child identity; send_signal checks exit, without killall/stale PGID.
     player.terminate()
     try:
         player.wait(timeout=0.08)
@@ -230,7 +230,7 @@ def _inchide_player(player):
 
 
 def asteaptaPredare(nav, fabrica_ceas=None, root=""):
-    """Daca oprirea nu a confirmat, tastele merg, prima redare asteapta decodorul."""
+    """If stop didn't confirm, keys work, first playback waits for the decoder."""
     if opreste(root):
         return None
     if fabrica_ceas is None:
@@ -253,7 +253,7 @@ def asteaptaPredare(nav, fabrica_ceas=None, root=""):
     try:
         ceas.callback.append(verifica)
     except AttributeError:
-        # Conexiunea trebuie tinuta pana la finalul predarii.
+        # Connection must be held until the end of handover.
         nav._hds_sigla_conexiune = ceas.timeout.connect(verifica)
     nav._hds_sigla_ceas = ceas
     ceas.start(50, False)
@@ -261,7 +261,7 @@ def asteaptaPredare(nav, fabrica_ceas=None, root=""):
 
 
 def _copil_legat(parinte):
-    """Numai in copilul single-threaded, intre fork si exec pe Linux."""
+    """Only in single-threaded child, between fork and exec on Linux."""
     import ctypes
     import signal
     if ctypes.CDLL(None).prctl(1, signal.SIGKILL, 0, 0, 0) != 0:
@@ -271,7 +271,7 @@ def _copil_legat(parinte):
 
 
 def _rezerva(root, lock_fd):
-    """Refoloseste utilitarul placii pentru cadrul fix, fara a-i opri daemonii."""
+    """Reuses board utility for fixed frame, without stopping its daemons."""
     import subprocess
     player = _cale(root, "/usr/bin/showiframe")
     film = _cale(root, "/usr/share/backdrop.mvi")
@@ -290,7 +290,7 @@ def _rezerva(root, lock_fd):
 
 
 def ruleaza(root="", durata_maxima=120):
-    """Supervizor cu prioritate mica, iesire la predare/eroare/120 s, niciun restart."""
+    """Low-priority supervisor, exit on handover/error/120 s, no restart."""
     import fcntl
     import signal
     import socket
@@ -302,7 +302,7 @@ def ruleaza(root="", durata_maxima=120):
     cale = _cale(root, SOCKET)
     dosar = os.path.dirname(cale)
     os.makedirs(dosar, mode=0o700, exist_ok=True)
-    # Lacatul ramane pana dupa iesirea playerului: doua init-uri nu iau decodorul simultan.
+    # Lock remains until after player exit: two inits do not take the decoder simultaneously.
     with open(os.path.join(dosar, "lock"), "a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -354,7 +354,7 @@ def ruleaza(root="", durata_maxima=120):
         finally:
             if player is not None:
                 while not _inchide_player(player):
-                    # Nu declara decodorul liber cat un copil blocat in driver exista.
+                    # Do not declare decoder free while a child blocked in the driver exists.
                     time.sleep(0.05)
             with open(os.path.join(dosar, "bariera"), "a") as gate:
                 fcntl.flock(gate, fcntl.LOCK_EX)

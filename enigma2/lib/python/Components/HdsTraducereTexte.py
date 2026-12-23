@@ -2,28 +2,28 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsTraducereTexte - traducerea textelor din teletext si din paginile HbbTV, prin serviciul de traducere al
-# subtitrarilor (Components/HdsTraducereSubtitrari.py: acelasi lant de servicii, aceleasi chei, aceeasi limba a
-# traducerii, din fabrica limba meniului), cu masinaria traducerii ghidului (Components/HdsTraducereEpg.TraducatorEpg:
-# memoria in RAM si pe un mediu extern, un singur fir de cereri, trecerea la rezerve, contorul, trezirea firului enigma2).
+# HdsTraducereTexte - translation of texts from teletext and HbbTV pages, via the subtitle translation
+# service (Components/HdsTraducereSubtitrari.py: same service chain, same keys, same translation language,
+# menu language by default), with the guide translation engine (Components/HdsTraducereEpg.TraducatorEpg: memory
+# in RAM and on external media, single request thread, fallback to reserves, counter, thread wake-up enigma2).
 #
-# DOUA INSTANTE, fiecare cu poarta, memoria, fisierul si contorul ei:
-#   "teletext"  setarea "Tradu teletextul" (config.hds_traducere.teletext): paginile aratate de Screens/HdsTeletext.py,
-#               prin Components/HdsTraducereTeletext.py; memoria <mediu>/hdsatelit/traducere-teletext.json
-#   "hbbtv"     setarea "Tradu HbbTV" (config.hds_traducere.hbbtv): textele vazute ale paginilor HbbTV, trimise de
-#               scriptul din pagina (Plugins/Extensions/HdsNavigator/hds-hbbtv.js) la
-#               HdsWebControl/traducere_hbbtv_web.py; memoria <mediu>/hdsatelit/traducere-hbbtv.json
-# Amandoua oprite din fabrica: fiecare cerere consuma din cota serviciului. Ca "Tradu EPG", lucreaza si cand traducerea
-# subtitrarilor e oprita; fara un serviciu cu campurile complete (cheia) nu pleaca nimic si textul ramane original.
+# TWO INSTANCES, each with its own gate, memory, file, and counter:
+#   "teletext" setting "Translate teletext" (config.hds_traducere.teletext): pages shown by Screens/HdsTeletext.py, via
+#               Components/HdsTraducereTeletext.py; memory <media>/hdsatelit/traducere-teletext.json "hbbtv"
+#   setting "Translate HbbTV" (config.hds_traducere.hbbtv): visible texts of HbbTV pages, sent by the script in
+#               the page (Plugins/Extensions/HdsNavigator/hds-hbbtv.js) to
+#               HdsWebControl/traducere_hbbtv_web.py; memory <media>/hdsatelit/traducere-hbbtv.json
+# Both disabled by default: each request consumes the service quota. Like "Translate EPG", it works even when subtitle
+# translation is disabled; without a service with complete fields (key), nothing starts and the text remains original.
 #
-# CERERILE: traduceri(texte) cere toate textele lipsa deodata (o pagina de teletext, un lot de noduri HbbTV), intr-o
-# singura punere in coada: cu cine dat (ecranul teletextului), ce ceruse inainte acelasi cine si n-a plecat inca (pagina
-# de dinainte, rasfoita repede) nu mai pleaca. Textul deja in limba tinta (dupa toate textele grupului, limbaProbabila),
-# fara litere sau intors neschimbat de serviciu nu se mai cere. Fara retea sau la o eroare: serviciul asteapta, se trece
-# la rezerva, textul ramane original; nimic pe ecran, eroarea in contor.
+# REQUESTS: translations(texts) requests all missing texts at once (a teletext page, a batch of HbbTV nodes), in a single
+# queue: with who given (teletext screen), what the same who requested before and hasn't left yet (previous page, browsed
+# quickly) is not requested again. Text already in the target language (after all group texts, limbaProbabila), without
+# letters, or returned unchanged by the service is not requested again. Without network or on error: service waits, switches
+# to reserve, text remains original; nothing on screen, error in counter.
 #
-# API: instanta(fel), activ(fel), poartaDeschisa(fel), traduceri(fel, texte, cine=None, cere=True) -> (lista, stare),
-#   stare(fel), setariSchimbate(element=None), ascultaSchimbarile(functie)
+# API: instance(type), active(type), poartaDeschisa(type), translations(type, texts, who=None, request=True) -> (list, state),
+#   state(type), setariSchimbate(element=None), ascultaSchimbarile(function)
 
 from __future__ import absolute_import
 
@@ -36,8 +36,8 @@ FELURI = ("teletext", "hbbtv")
 SETARE = {"teletext": "teletext", "hbbtv": "hbbtv"}
 FISIER = {"teletext": "traducere-teletext.json", "hbbtv": "traducere-hbbtv.json"}
 ETICHETA = {"teletext": "teletextului", "hbbtv": "HbbTV"}
-MAX_TEXTE = 400               # textele unei chemari (o pagina de teletext are cel mult cateva zeci)
-COADA = {"teletext": 120, "hbbtv": 400}     # textele care pot astepta un fir (paginile HbbTV au multe)
+MAX_TEXTE = 400               # texts of a call (a teletext page has at most a few dozen)
+COADA = {"teletext": 120, "hbbtv": 400}     # texts that can wait for a thread (HbbTV pages have many)
 
 STARE_TRADUS, STARE_LUCRU, STARE_OPRIT, STARE_DEJA = E.STARE_TRADUS, E.STARE_LUCRU, E.STARE_OPRIT, E.STARE_DEJA
 
@@ -54,7 +54,7 @@ def _element(s, fel):
 
 
 def poartaDeschisa(fel, s=None):
-	"""setarea felului ("teletext" sau "hbbtv") e pornita"""
+	"""type setting ("teletext" or "hbbtv") is enabled"""
 	try:
 		e = _element(s or T.initConfig(), fel)
 		return bool(e is not None and e.value)
@@ -63,7 +63,7 @@ def poartaDeschisa(fel, s=None):
 
 
 class TraducatorTexte(E.TraducatorEpg):
-	"""TraducatorEpg cu poarta, fisierul memoriei si felul textelor ale teletextului sau ale HbbTV"""
+	"""TraducatorEpg with gate, memory file, and text type of teletext or HbbTV"""
 
 	def __init__(self, fel, **kw):
 		if fel not in FELURI:
@@ -86,10 +86,10 @@ class TraducatorTexte(E.TraducatorEpg):
 			return False
 
 	def traduceri(self, texte, cine=None, cere=True):
-		"""texte (o pagina, un lot de noduri) -> (lista, stare). lista[i]: traducerea textului i din memorie, textul
-		insusi cand nu are ce traduce (fara litere, deja in limba tinta, intors neschimbat), None cand inca nu e.
-		stare: STARE_TRADUS (toate gata, macar una schimbata), STARE_LUCRU (lipsesc unele: au plecat la tradus, daca
-		cere), STARE_DEJA (nimic de schimbat), STARE_OPRIT (setarea oprita sau niciun serviciu complet: lista = textele)."""
+		"""texts (a page, a batch of nodes) -> (list, status). list[i]: translation of text i from memory, the text itself
+		when it has nothing to translate (no letters, already in target language, returned unchanged), None when not
+		yet. status: STARE_TRADUS (all ready, at least one changed), STARE_LUCRU (some missing: they left for translation,
+		if requested), STARE_DEJA (nothing to change), STARE_OPRIT (setting off or no complete service: list = texts)."""
 		texte = list(texte)[:MAX_TEXTE]
 		if not texte:
 			return [], STARE_DEJA
@@ -136,14 +136,14 @@ class TraducatorTexte(E.TraducatorEpg):
 		if cine is not None:
 			self._afisori[id(cine)] = cine
 		if lipsa:
-			if cere and not self._asteaptaDiscul():		# cat se citeste fisierul, textele pot fi acolo
+			if cere and not self._asteaptaDiscul():		# while reading the file, texts may be there
 				self._lant_fir = lant
 				self._cere(lipsa, tinta, cine, inlocuieste=cine is not None)
 			return rez, STARE_LUCRU
 		return rez, (STARE_TRADUS if schimbat else STARE_DEJA)
 
 	def stare(self):
-		"""ca la ghid, cu pornit = setarea acestui fel"""
+		"""like the guide, with enabled = setting of this type"""
 		st = E.TraducatorEpg.stare(self)
 		for k in ("bara", "bara_activ", "traducere_pornita"):
 			st.pop(k, None)
@@ -164,7 +164,7 @@ def instanta(fel):
 
 
 def activ(fel):
-	"""setarea pornita si un serviciu cu campurile complete"""
+	"""setting enabled and a service with complete fields"""
 	try:
 		return instanta(fel).activ()
 	except Exception:
@@ -172,7 +172,7 @@ def activ(fel):
 
 
 def traduceri(fel, texte, cine=None, cere=True):
-	"""ca TraducatorTexte.traduceri; nu arunca (la o eroare: textele, STARE_OPRIT)"""
+	"""like TraducatorTexte.translations; do not discard (on an error: texts, STARE_OPRIT)"""
 	try:
 		return instanta(fel).traduceri(texte, cine, cere)
 	except Exception as e:
@@ -185,8 +185,8 @@ def stare(fel):
 
 
 def ascultaSchimbarile(functie):
-	"""functie(element) chemata la orice setare a traducerii schimbata (paginile asezate ale teletextului se uita,
-	aplicatia HbbTV primeste setarea noua); o metoda se tine minte slab (obiectul ei poate pleca)"""
+	"""function(element) called on any translation setting changed (laid-out teletext pages are cleared, HbbTV application
+	receives new setting); a method is weakly referenced (its object can be garbage collected)"""
 	try:
 		ref = weakref.WeakMethod(functie)
 	except TypeError:
@@ -198,7 +198,7 @@ def ascultaSchimbarile(functie):
 
 
 def setariSchimbate(element=None):
-	"""din HdsTraducereSubtitrari._laSchimbare: lantul se recalculeaza; un comutator redeseneaza ce era tradus"""
+	"""from HdsTraducereSubtitrari._onChanged: chain is recalculated; a switch redraws what was translated"""
 	for t in list(_INSTANTE.values()):
 		try:
 			t.setariSchimbate(element)

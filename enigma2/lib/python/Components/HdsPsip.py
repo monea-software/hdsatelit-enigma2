@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Ghidul ATSC A/65 al canalului acordat, prin filtrele de sectiuni existente."""
+"""ATSC A/65 guide of the tuned channel, through existing section filters."""
 import threading
 import time
 
@@ -28,7 +28,7 @@ def sectiune(d):
 
 
 def text_multiplu(d):
-    """Siruri A/65 necomprimate. Compresia nesuportata nu devine un titlu inventat."""
+    """Uncompressed A/65 strings. Unsupported compression does not become an invented title."""
     if not d:
         return ''
     poz, texte = 1, []
@@ -156,7 +156,7 @@ class Cititor:
         t0=self.ceas()
         try:
             while not self.oprit.is_set():
-                # Opt EIT si opt ETT, citite pe rand cu cel mult patru filtre.
+                # Eight EIT and eight ETT, read one by one with at most four filters.
                 supl=self.ghid.piduri
                 grupa=int((self.ceas()-t0)//10)
                 bloc=supl[(grupa*3)%len(supl):][:3] if supl else []

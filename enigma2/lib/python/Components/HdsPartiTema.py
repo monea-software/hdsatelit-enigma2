@@ -2,25 +2,25 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsPartiTema.py: o tema straina cu parti la alegere (dosarul allScreens/, cu previzualizarile in preview/preview_skin_*.png) primeste
-# singura pluginul de setari pentru care e scrisa: AtileHD (enigma2-plugin-extensions-atilehd, GPL-2.0, din Enigma2-ul OE-Alliance,
-# reteta in feedul extern, agentul ATL). 0.7.6, NCP, TODO 15.11 10:27 (NCH).
+# HdsPartiTema.py: a third-party skin with optional parts (allScreens/ folder, with previews in preview/preview_skin_*.png) receives
+# only the settings plugin it is written for: AtileHD (enigma2-plugin-extensions-atilehd, GPL-2.0, from OE-Alliance Enigma2,
+# recipe in external feed, ATL agent). 0.7.6, NCP, TODO 15.11 10:27 (NCH).
 #
-# De ce: tema Nacht 7.0 (rapoartele 223310, 639656, 357083) tine sigla 'ncht', vremea de pe bara si posterul numai in partile ei la
-# alegere. Omul le alege cu pluginul de setari al temei, care leaga fisierele alese in <tema>/mySkin (mySkin -> mySkin_off); imaginea
-# citeste deja <tema>/mySkin/skin_*.xml (skin.partiTema, din 0.7.4). Fara plugin, omul nu avea de unde alege, deci nici sigla, nici vremea.
-# De la NCH (acelasi lot) ecranele temei raman ale ei si fara parti; de aici, alegerea partilor exista pe receptor fara nimic de facut.
+# Why: Nacht 7.0 skin (223310, 639656, 357083 reports) keeps the 'ncht' logo, bar weather and poster only in its optional parts. The user
+# chooses them with the skin settings plugin, which links the chosen files in <skin>/mySkin (mySkin -> mySkin_off); the image already reads
+# <skin>/mySkin/skin_*.xml (skin.partiTema, from 0.7.4). Without the plugin, the user had nowhere to choose, so neither logo nor weather. From NCH
+# (same batch) the skin screens remain as they are even without parts; hence, the choice of parts exists on the receiver without doing anything.
 #
-# Cand: dupa ce interfata a mers PROBA_S secunde cu tema (Plugins/SystemPlugins/SkinSelector/plugin.py, _pornireReusita), deci si cand
-# tema e aleasa din pagina web (/skin), si cand omul o avea dinainte de actualizare. Cum: coada din Components/HdsModuleLipsa.py
-# (cerePachet: numai din feedul HD Satelit, o incercare pe sesiune, pachetul lipsa din feed tinut minte o zi, fara opkg update la fiecare
-# pornire), in liniste. Dupa instalare, pluginul intra in liste fara repornire, iar omul afla o singura data, pe tema, unde alege partile
-# (Meniu > Setari > Sistem si dispozitive > Setup - <tema>; AtileHD isi pune singur intrarea acolo, cu id-ul de meniu "system").
+# When: after the interface has run for PROBA_S seconds with the skin (Plugins/SystemPlugins/SkinSelector/plugin.py, _successfulBoot), so both
+# when the skin is chosen from the web page (/skin), and when the user had it before the update. How: queue in Components/HdsModuleLipsa.py
+# (cerePachet: only from HD Satelit feed, one attempt per session, missing package from feed remembered for one day, no opkg update at every
+# boot), silently. After installation, the plugin enters the lists without rebooting, and the user finds out once, on the skin, where to choose
+# the parts (Menu > Setup > System and devices > Setup - <skin>; AtileHD puts its entry there by itself, with menu id "system").
 #
-# Ce NU face (regula 1f): nu face o a doua alegere a partilor in Teme sau in pagina web si nu scrie singur mySkin. Pluginul temei are
-# previzualizarile si comutatoarele autorului; doua locuri pentru acelasi lucru ar fi mai greu pentru om. Temele care isi aduc singure
-# pluginul (Nacht 8.x: skin_styles/ si NachtTool in aceeasi arhiva) nu au allScreens/, deci nu primesc nimic de aici.
-# Nu importa nimic din enigma la incarcare (probele de pe PC); RADACINA pune un dosar in fata cailor de sistem, numai la probe. Nu arunca.
+# What it does NOT do (1f rule): it does not make a second choice of parts in Skins or on the web page and does not write mySkin itself.
+# The skin plugin has the author's previews and switches; two places for the same thing would be harder for the user. Skins that bring their
+# own plugin (Nacht 8.x: skin_styles/ and NachtTool in the same archive) do not have allScreens/, so they receive nothing
+# from here. It imports nothing from enigma at load (PC tests); ROOT puts a folder in front of system paths, only for tests. Does not throw.
 import json
 import os
 
@@ -30,7 +30,7 @@ DOSAR_PLUGIN = "/usr/lib/enigma2/python/Plugins/Extensions/AtileHD"
 DOSAR_SKINURI = "/usr/share/enigma2"
 DOSAR_PARTI = "allScreens"
 SKIN_IMAGINE = "HDSatelit/skin.xml"
-# temele pe care le anuntase deja (o singura data pe tema, si dupa repornire)
+# skins that it had already announced (once per skin, and after reboot)
 ANUNTATE_FISIER = "/etc/enigma2/hds-parti-tema.json"
 DURATA_MESAJ_MS = 15000
 RESTART_ID = "hds-parti-tema-restart"
@@ -81,7 +81,7 @@ def _c(cale):
 
 
 def numeTema(valoare):
-	"""dosarul temei din config.skin.primary_skin ("Nacht/skin.xml" -> "Nacht"); None pentru tema imaginii si valorile ciudate"""
+	"""skin folder from config.skin.primary_skin ("Nacht/skin.xml" -> "Nacht"); None for image skin and strange values"""
 	valoare = valoare or ""
 	if not valoare.endswith("/skin.xml") or valoare == SKIN_IMAGINE:
 		return None
@@ -92,7 +92,7 @@ def numeTema(valoare):
 
 
 def areParti(dosar_tema):
-	"""tema are parti la alegere in forma pluginului AtileHD: allScreens/skin_*.xml, sau allScreens/<parte>/<parte>_*.xml"""
+	"""skin has optional parts in the form of the AtileHD plugin: allScreens/skin_*.xml, or allScreens/<part>/<part>_*.xml"""
 	dosar = os.path.join(dosar_tema, DOSAR_PARTI)
 	try:
 		intrari = os.listdir(dosar)
@@ -117,7 +117,7 @@ def pluginInstalat():
 
 
 def deCerut(valoare):
-	"""numele temei cand trebuie cerut pluginul de setari (tema straina cu allScreens, pluginul lipsa), altfel None"""
+	"""skin name when the settings plugin must be requested (foreign skin with allScreens, missing plugin), otherwise None"""
 	nume = numeTema(valoare)
 	if nume is None or pluginInstalat():
 		return None
@@ -144,13 +144,13 @@ def _scrieAnuntate(lista):
 
 
 def textGata(nume):
-	# intrarea din meniu cu textul pluginului ("Setup - %s"), tradus la fel ca in meniu
+	# menu entry with plugin text ("Setup - %s"), translated as in the menu
 	return _t("Tema %s are părți la alegere, de pildă sigla și vremea pe bară. Le alegi din Meniu > Setări > Sistem și dispozitive > %s.") % (
 		nume, _t("Setup - %s") % nume)
 
 
 def activeazaPlugin(session, plugins=None):
-	"""pluginul instalat acum intra in liste (si in meniu) fara repornirea interfetei"""
+	"""plugin installed now enters the lists (and menu) without interface reboot"""
 	try:
 		if plugins is None:
 			from Components.PluginComponent import plugins
@@ -163,7 +163,7 @@ def activeazaPlugin(session, plugins=None):
 
 
 def _mesaj(session, text):
-	"""True numai cand mesajul s-a aratat"""
+	"""True only when the message has been shown"""
 	if session is None:
 		return False
 	try:
@@ -186,7 +186,7 @@ def _sesiune(session=None):
 
 
 def anunta(nume, session=None):
-	"""o singura data pe tema: unde se aleg partile; tinut minte numai dupa ce mesajul s-a aratat (fara sesiune: data viitoare)"""
+	"""once per skin: where parts are chosen; remembered only after the message has been shown (no session: next time)"""
 	anuntate = _citesteAnuntate()
 	if nume in anuntate:
 		return False
@@ -198,8 +198,8 @@ def anunta(nume, session=None):
 
 
 def dupaInstalare(nume, reusit, session=None, plugins=None):
-	"""sfarsitul instalarii (din HdsModuleLipsa): pluginul pornit acum si mesajul, o singura data pe tema; n-a mers: numai jurnal
-	(tema merge si fara parti; se reincearca la o pornire viitoare)"""
+	"""end of installation (from HdsModuleLipsa): plugin started now and message, once per skin; failed: log only
+	(skin works without parts; retried at a future boot)"""
 	if not reusit:
 		_jurnal("pluginul de setari pentru %s nu s-a instalat; tema merge fara parti" % nume)
 		return
@@ -208,9 +208,9 @@ def dupaInstalare(nume, reusit, session=None, plugins=None):
 	anunta(nume, session)
 
 
-# AS140 (0.8.0): tema straina care cere sursa session.OAWeather sau convertoarele OAWeather (MERCUS-FHD, Vu+ Uno 4K, 23.11.2026):
-# fara pluginul OAWeather ecranele ei cadeau pe aspectul de rezerva ("stil amestecat"). Pluginul e in feedul extern; vine singur,
-# in liniste, prin aceeasi coada; sursa lui apare la urmatoarea pornire a interfetei.
+# AS140 (0.8.0): foreign skin requesting session.OAWeather source or OAWeather converters (MERCUS-FHD, Vu+ Uno 4K, 23.11.2026): without
+# the OAWeather plugin its screens fell back to the fallback layout ("mixed style"). The plugin is in the external feed; it comes by
+# itself, silently, through the same queue; its source appears at the next interface boot.
 PACHET_VREME = "enigma2-plugin-extensions-oaweather"
 DOSAR_VREME = "/usr/lib/enigma2/python/Plugins/Extensions/OAWeather"
 SEMN_VREME = b"OAWeather"
@@ -218,7 +218,7 @@ MAX_XML_VREME = 8 * 1024 * 1024
 
 
 def cereVremea(dosar_tema):
-	"""fisierele .xml din radacina temei (si din mySkin/) pomenesc OAWeather"""
+	""".xml files in the skin root (and mySkin/) mention OAWeather"""
 	for sub in ("", "mySkin"):
 		d = os.path.join(dosar_tema, sub)
 		try:
@@ -246,7 +246,7 @@ def vremeaInstalata():
 
 
 def dupaPornireVremea(valoare, M=None):
-	"""tema a pornit bine: pluginul OAWeather pus in coada, daca tema il cere si lipseste. Intoarce pachetul cerut sau None."""
+	"""skin started well: OAWeather plugin queued, if the skin requests it and it is missing. Returns the requested package or None."""
 	try:
 		nume = numeTema(valoare)
 		if nume is None or vremeaInstalata() or not cereVremea(os.path.join(_c(DOSAR_SKINURI), nume)):
@@ -264,9 +264,9 @@ def dupaPornireVremea(valoare, M=None):
 
 
 def dupaPornire(valoare, M=None):
-	"""tema a pornit bine: pluginul de setari pus in coada, daca tema il cere si lipseste. Intoarce pachetul cerut sau None.
-	Cu pluginul deja pe receptor (de pilda adus de alta tema): numai mesajul, o singura data pe tema. OAWeather, daca tema il
-	cere (dupaPornireVremea), separat."""
+	"""skin started well: settings plugin queued, if the skin requests it and it is missing. Returns the requested package or None.
+	With the plugin already on the receiver (e.g., brought by another skin): message only, once per skin. OAWeather, if the skin requests
+	it (dupaPornireVremea), separately."""
 	dupaPornireVremea(valoare, M)
 	try:
 		nume = deCerut(valoare)

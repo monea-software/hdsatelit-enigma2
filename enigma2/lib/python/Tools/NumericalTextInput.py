@@ -1,13 +1,13 @@
 # -*- coding: UTF-8 -*-
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from enigma import eTimer
 from Components.Language import language
 
 class NumericalTextInput:
 	def __init__(self, nextFunc=None, handleTimeout = True, search = False, mode = None):
-		# mode (pluginurile scrise pentru alte imagini; FileCommander cere "SearchUpper" pentru alegerea dupa litere):
-		# "Search"/"SearchLower" = tabelul de cautare de mai jos, "SearchUpper" = acelasi cu litere mari, "Number" = numai
-		# cifra tastei; alt nume sau nimic = tabelul obisnuit, ca pana acum
+		# mode (plugins written for other images; FileCommander requests "SearchUpper" for selection by letters):
+		# "Search"/"SearchLower" = the search table below, "SearchUpper" = same with capital letters, "Number" = only the
+		# key digit; other name or nothing = the usual table, as before
 		felul = str(mode or "").upper()
 		if felul in ("SEARCH", "SEARCHLOWER", "SEARCHUPPER"):
 			search = True

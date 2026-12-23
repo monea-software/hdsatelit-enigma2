@@ -2,66 +2,66 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsStocare.py: „e acolo un disc adevarat?” pentru inregistrari si timeshift.
+# HdsStocare.py: "is there a real disk there?" for recordings and timeshift.
 #
-# De ce: pe Viper 4K V20 /media e un tmpfs de 64 KB, deci /media/hdd (si /hdd, legatura spre el)
-# arata a disc, dar e memorie RAM. Locul implicit al inregistrarilor (/hdd/movie/, Tools/Directories.py) trecea de
-# verificarea veche (fileExists(cale, 'w'): tmpfs-ul se poate scrie), inregistrarea pornea si cadea imediat cu „Write
-# error while recording. Disk full?”. Aici locul e verificat dupa /proc/mounts: nu in RAM, nu pe memoria interna a
-# receptorului (radacina; o inregistrare ar umple-o), cu o marime minima. Cand nu e un disc adevarat, inregistrarea nu
-# porneste si omul primeste un mesaj limpede (RecordTimer.py, Screens/InfoBarGenerics.py).
+# Why: on Viper 4K V20 /media is a tmpfs of 64 KB, so /media/hdd (and /hdd, link to it) looks like
+# a disk, but it is RAM. The default recording location (/hdd/movie/, Tools/Directories.py) passed the old check
+# (fileExists(path, 'w'): tmpfs is writable), the recording started and failed immediately with "Write error while
+# recording. Disk full?". Here the location is checked after /proc/mounts: not in RAM, not on the receiver's internal
+# memory (root; a recording would fill it), with a minimum size. When it is not a real disk, the recording does not
+# start and the user receives a clear message (RecordTimer.py, Screens/InfoBarGenerics.py).
 #
-# Aceeasi regula ca in Components/HdsFonturiGoogle.py (_altaPartitie, _esteInMemorie); nu o import de acolo, pentru
-# ca acelea sunt functii interne ale altui modul, cu probele lor. De unit intr-un singur loc.
+# Same rule as in Components/HdsFonturiGoogle.py (_altaPartitie, _esteInMemorie); I do not import it from there, because
+# those are internal functions of another module, with their own tests. To be unified in one place.
 #
-# Radacina pe un disc extern (discRadacina): imaginea poate porni de pe un disc USB sau SATA (pornire multipla: root=UUID=...
-# rootsubdir=linuxrootfs14 in /proc/cmdline, /dev/sdc1 pe / in /proc/mounts). Radacina e atunci un SUBDOSAR al partitiei, pe
-# care scrierea unei imagini il sterge cu tot ce e in el (ofgwrite, flash_ext4.c: rm pe /oldroot_remount/<subdosar>). Locul care
-# ramane e varful partitiei, in afara subdosarului: Components/Harddisk.py il monteaza a doua oara pe un nume stabil. Prin acea
-# montare discul e un loc bun; prin montarea radacinii (/home/root/, /movie) locul primeste motivul imagine. Radacina in
-# memoria interna a receptorului, si cu mai multe locuri de imagini pe ea, ramane motivul intern, ca inainte.
+# Root on an external disk (discRadacina): the image can boot from a USB or SATA disk (multi-boot: root=UUID=... rootsubdir=linuxrootfs14
+# in /proc/cmdline, /dev/sdc1 on / in /proc/mounts). The root is then a SUBFOLDER of the partition, which an image write deletes
+# along with everything in it (ofgwrite, flash_ext4.c: rm on /oldroot_remount/<subfolder>). The remaining space is the top of the
+# partition, outside the subfolder: Components/Harddisk.py mounts it a second time on a stable name. Through that mount, the disk
+# is a good location; through the root mount (/home/root/, /movie) the location receives the image motive. Root in the
+# receiver's internal memory, and with multiple image locations on it, remains the internal motive, as before.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc direct.
+# The file does not import anything from enigma2 on load: PC tests use it directly.
 
 import os
 import sys
 import re
 
-# Sistemele de fisiere care stau in RAM: nu supravietuiesc nici macar unei reporniri (ca in HdsFonturiGoogle.py).
+# File systems residing in RAM: do not survive even a reboot (as in HdsFonturiGoogle.py).
 FS_IN_MEMORIE = ("tmpfs", "ramfs", "devtmpfs", "overlay", "squashfs", "rootfs")
-# Sub atat nu e un loc de inregistrari (tmpfs-ul de /media are 64 KB; un minut HD are ~50 MB).
+# Below that it's not a recording location (/media tmpfs has 64 KB; one HD minute is ~50 MB).
 MINIM_DISC = 64 * 1024 * 1024
 # Recommended capacity only; boot-device identity must never depend on this threshold.
 MINIM_RADACINA = 16 * 1000 ** 3
-# Pe discul imaginii nu se porneste o inregistrare sub atat: el tine si setarile receptorului
+# On the image disk a recording does not start below that: it also holds receiver settings
 LIBER_MINIM_RADACINA = 2 * 1024 ** 3
-# bitul de numai citire din statvfs.f_flag (os.ST_RDONLY nu exista pe PC)
+# read-only bit from statvfs.f_flag (os.ST_RDONLY does not exist on PC)
 ST_RDONLY = 1
 _ATA_RX = re.compile(r"/ata[0-9]+/")
 _DISC_SD_RX = re.compile(r"^sd[a-z]+$")
 _DISC_MMC_RX = re.compile(r"^mmcblk[0-9]+$")
-# rootsubdir=linuxrootfs14 (locurile de pe disc cu STARTUP) sau, la locurile kexec de pe USB/HDD ale Vu+ 4K, un dosar al
-# modelului in fata: rootsubdir=uno4kse/linuxrootfs5 (Components/HdsPornireMultipla.SUBDOSAR_KEXEC; USI 16.11.2026: fara el
-# partitia nu se monta intreaga, /media/hdd ajungea legat de / (dosarul locului) si inregistrarile erau refuzate ca pe
-# memoria interna, desi celelalte imagini inregistreaza pe acelasi disc, in varful partitiei)
+# rootsubdir=linuxrootfs14 (disk locations with STARTUP) or, for Vu+ 4K USB/HDD kexec locations, a model folder in front:
+# rootsubdir=uno4kse/linuxrootfs5 (Components/HdsPornireMultipla.SUBDOSAR_KEXEC; USI 16.11.2026: without it the partition
+# would not mount entirely, /media/hdd ended up linked to / (location folder) and recordings were refused as on
+# internal memory, although other images record on the same disk, at the top of the partition)
 _SUBDOSAR_RX = re.compile(r"(?:^|\s)rootsubdir=((?:[A-Za-z0-9_-]{1,40}/)?[A-Za-z0-9_]+)(?:\s|$)")
-# 0.8.0 (HDD0312A, 03.12.2026, .129 ZGEMMA H8.2H Plus pornit de pe stick): la pornirea de pe stick a ZGEMMA h8/h8se
-# (Components/HdsPornireStick) initramfs-ul nucleului din memoria interna citeste singur STARTUP de pe stick si porneste
-# <p2>/linuxrootfsN, iar /proc/cmdline ramane root=ubi0:rootfs, fara rootsubdir=. Subdosarul se vede atunci numai in
-# /proc/self/mountinfo: campul root al randului lui / (de pilda /linuxrootfs1). Numai locurile de imagini (linuxrootfsN, cu
-# dosarul modelului in fata la kexec), nu orice subdosar.
+# 0.8.0 (HDD0312A, 03.12.2026, .129 ZGEMMA H8.2H Plus booted from stick): when booting from stick on ZGEMMA h8/h8se
+# (Components/HdsPornireStick) the kernel initramfs from internal memory reads STARTUP from stick by itself and boots
+# <p2>/linuxrootfsN, and /proc/cmdline remains root=ubi0:rootfs, without rootsubdir=. The subfolder is then only
+# visible in /proc/self/mountinfo: root field of the / row (e.g., /linuxrootfs1). Only image locations (linuxrootfsN, with
+# model folder in front for kexec), not any subfolder.
 _SUBDOSAR_INFO_RX = re.compile(r"^(?:[A-Za-z0-9_-]{1,40}/)?linuxrootfs[0-9]{1,2}$")
 CALE_MOUNTINFO = "/proc/self/mountinfo"
-# Date de lucru ale imaginii USB pe intreaga partitie. /run intra gol in copia
-# completa (HdsCopieImagine.GOALE); reinstalarea sterge si acest dosar.
+# Working data of the USB image on the entire partition. /run enters empty in the
+# full copy (HdsCopieImagine.EMPTY); reinstallation deletes this folder too.
 DOSAR_DATE_IMAGINE = "/run/hds-date-imagine"
-# dosarele imaginilor si ale datelor lor, in varful unei partitii cu pornire multipla
+# image folders and their data, at the top of a multi-boot partition
 _DOSAR_IMAGINE_RX = re.compile(r"^(linuxrootfs[0-9]+|userdata[0-9]*)$")
 
 
 def _blocuri():
-	"""Tools.BlockDevices (0.8.0, MNT1: caile din sysfs si pe nucleele vechi), si cand fisierul ruleaza singur (python3
-	<fisier>.py) sau e incarcat fara pachetul Tools: fisierul din Tools de langa"""
+	"""Tools.BlockDevices (0.8.0, MNT1: paths in sysfs and on old kernels), and when the file runs alone (python3
+	<file>.py) or is loaded without the Tools package: the file from Tools nearby"""
 	import sys
 	m = sys.modules.get("hds_block_devices")
 	if m is not None:
@@ -103,8 +103,8 @@ def _montari(cale_mounts="/proc/mounts"):
 
 
 def _potrivire(cale, lista, realpath=None):
-	"""Randul din `lista` (punctul de montare primul) care tine `cale`: cel mai lung punct potrivit; la puncte egale, montarea
-	de mai tarziu, care o acopera pe cea dinainte, ca „rootfs /” urmat de „/dev/mmcblk0p10 /”. None daca nu e niciunul."""
+	"""Row from `lista` (first mount point) that holds `cale`: the longest suitable point; for equal points, the later
+	mount, which covers the previous one, like "rootfs /" followed by "/dev/mmcblk0p10 /". None if there is none."""
 	cale = (realpath or os.path.realpath)(cale)
 	potrivit = None
 	for rand in lista:
@@ -116,12 +116,12 @@ def _potrivire(cale, lista, realpath=None):
 
 
 def montarePentru(cale, montari=None, realpath=None):
-	"""(punct, fel, dispozitiv) al montarii care tine `cale`, sau None."""
+	"""(point, type, device) of the mount that holds `cale`, or None."""
 	return _potrivire(cale, montari if montari is not None else _montari(), realpath)
 
 
 def _optiuniMontari(cale_mounts="/proc/mounts"):
-	"""[(punct, multimea optiunilor)] din /proc/mounts."""
+	"""[(point, set of options)] from /proc/mounts."""
 	lista = []
 	try:
 		with open(cale_mounts, "r", encoding="utf-8", errors="surrogateescape") as f:
@@ -135,8 +135,8 @@ def _optiuniMontari(cale_mounts="/proc/mounts"):
 
 
 def montataNumaiCitire(cale, optiuni=None, realpath=None):
-	"""True cand montarea care tine `cale` are optiunea ro in /proc/mounts. Un FAT cu o eroare (errors=remount-ro) primeste de la
-	nucleu numai steagul superblocului: /proc/mounts il arata, iar statvfs.f_flag poate sa nu-l arate."""
+	"""True when the mount that holds `cale` has the ro option in /proc/mounts. A FAT with an error (errors=remount-ro) receives only
+	the superblock flag from the kernel: /proc/mounts shows it, and statvfs.f_flag might not show it."""
 	m = _potrivire(cale, optiuni if optiuni is not None else _optiuniMontari(), realpath)
 	return m is not None and "ro" in m[1]
 
@@ -154,8 +154,8 @@ def _cmdline():
 
 
 def _discExtern(disc, real, citeste):
-	"""Discul nu e memoria interna: sd* pe USB sau pe un port ATA, mmcblk numai card (device/type SD; memoria interna
-	eMMC are MMC). Orice altceva (ubi, mtd, un nume necunoscut) ramane memorie interna."""
+	"""Disk is not internal memory: sd* on USB or an ATA port, mmcblk only card (device/type SD; eMMC internal
+	memory is MMC). Anything else (ubi, mtd, an unknown name) remains internal memory."""
 	if _DISC_SD_RX.match(disc):
 		return "/usb" in real or _ATA_RX.search(real + "/") is not None
 	if _DISC_MMC_RX.match(disc):
@@ -167,13 +167,13 @@ _radacina = {}
 
 
 def uitaRadacina():
-	"""Pentru probe: discul radacinii nu se schimba cat merge receptorul, deci se afla o singura data."""
+	"""For tests: root disk does not change while receiver is running, so it is found only once."""
 	_radacina.clear()
 
 
 def dateRadacina(cmdline=None, st_dev=None, realpath=None, citeste=None, mountinfo=None):
-	"""Numai rezerva de date, niciodata destinatie sigura de backup: intreaga
-	partitie ext USB dovedita de st_dev, sysfs si mountinfo. Fara citiri de disc."""
+	"""Data backup only, never a safe backup destination: entire ext
+	USB partition proven by st_dev, sysfs and mountinfo. No disk reads."""
 	proba = cmdline is not None or st_dev is not None
 	if not proba and "date" in _radacina:
 		return _radacina["date"]
@@ -190,7 +190,7 @@ def dateRadacina(cmdline=None, st_dev=None, realpath=None, citeste=None, mountin
 
 
 def dateImagineMontate(radacina, punct, mountinfo=None):
-	"""Bindul exact al dosarului dedicat, nu alta montare a aceleiasi partitii."""
+	"""The exact bind of the dedicated folder, not another mount of the same partition."""
 	rand = None
 	for linie in (_citesteSys(CALE_MOUNTINFO) if mountinfo is None else mountinfo).splitlines():
 		campuri = linie.split()
@@ -205,8 +205,8 @@ def dateImagineMontate(radacina, punct, mountinfo=None):
 
 
 def pregatesteDateImagine(radacina, valid=lambda: True):
-	"""Pe worker: fara RAM, legaturi ori dosar strain; numai scrieri locale mici.
-	Un dosar existent trebuie sa aiba marcajul nostru. Nimic nu se sterge."""
+	"""On worker: no RAM, links or foreign folder; only small local writes.
+	An existing folder must have our mark. Nothing is deleted."""
 	if radacina.get("dosar_date") != DOSAR_DATE_IMAGINE or not valid():
 		return False
 	try:
@@ -242,10 +242,10 @@ def pregatesteDateImagine(radacina, valid=lambda: True):
 
 
 def subdosarRadacina(mountinfo, dev=None):
-	"""Subdosarul partitiei pe care sta radacina, din textul lui /proc/self/mountinfo: campul root al ultimului rand cu
-	punctul de montare / (o montare mai tarzie o acopera pe cea dinainte), fara / la inceput; "" cand radacina e toata
-	partitia, cand campul nu are forma unui loc de imagine sau cand lipseste. `dev`: "major:minor" al radacinii; atunci se
-	ia numai randul acelui dispozitiv."""
+	"""Partition subfolder where root resides, from /proc/self/mountinfo text: root field of the last row with mount
+	point / (a later mount covers the previous one), without / at the beginning; "" when root is the whole partition,
+	when the field is not in the form of an image location or when missing. `dev`: "major:minor" of root; then
+	only that device's row is taken."""
 	gasit = ""
 	for rand in (mountinfo or "").splitlines():
 		parti = rand.split(" - ", 1)[0].split()
@@ -261,13 +261,13 @@ def subdosarRadacina(mountinfo, dev=None):
 
 
 def discRadacina(cmdline=None, st_dev=None, statvfs=None, realpath=None, citeste=None, mountinfo=None):
-	"""{partitie, disc, subdosar, real} cand imaginea porneste de pe un disc extern, dintr-un subdosar al
-	partitiei, altfel None. Numele vine din numerele radacinii (stat, /sys/dev/block), nu din /proc/mounts si nici din
-	root= : acolo pot sta /dev/root sau UUID=... Numai /sys si /proc, deci merge pe firul enigma2; o singura data.
-	Subdosarul vine din rootsubdir= (/proc/cmdline); fara el, din /proc/self/mountinfo (pornirea de pe stick a ZGEMMA,
-	HDD0312A), iar atunci rezultatul are si "rezerva": True: discul de pornire ia /media/hdd numai cand nu-l ia alt disc
-	(Components/Harddisk.addSystemDisk). `mountinfo`: textul lui /proc/self/mountinfo, pentru probe; in probe (cmdline sau
-	st_dev dat) fara el nu se citeste fisierul adevarat."""
+	"""{partition, disk, subfolder, real} when image boots from an external disk, from a partition
+	subfolder, otherwise None. Name comes from root numbers (stat, /sys/dev/block), not from /proc/mounts nor from
+	root= : there can be /dev/root or UUID=... Only /sys and /proc, so it works on enigma2 thread; only once.
+	Subfolder comes from rootsubdir= (/proc/cmdline); without it, from /proc/self/mountinfo (ZGEMMA stick boot,
+	HDD0312A), and then the result also has "backup": True: boot disk takes /media/hdd only when no other disk takes
+	it (Components/Harddisk.addSystemDisk). `mountinfo`: /proc/self/mountinfo text, for tests; in tests (cmdline or st_dev
+	given) without it the actual file is not read."""
 	proba = cmdline is not None or st_dev is not None
 	if "rez" in _radacina and not proba:
 		return _radacina["rez"]
@@ -281,16 +281,16 @@ def discRadacina(cmdline=None, st_dev=None, statvfs=None, realpath=None, citeste
 	return rez
 
 
-def _afla(cmdline, st_dev, statvfs, realpath, citeste, mountinfo=None, numai_date=False):
+def _blocRadacina(st_dev, realpath, citeste):
 	citeste = citeste or _citesteSys
 	realpath = realpath or os.path.realpath
 	if st_dev is None:
 		st_dev = os.stat("/").st_dev
 	mare, mic = os.major(st_dev), os.minor(st_dev)
 	if not mare:
-		# overlay, ubifs, nfs: fara dispozitiv de bloc
+		# overlay, ubifs, nfs: no block device
 		return None
-	# 0.8.0 (MNT1): pe sysfs-ul vechi (Vu+ Duo2) legatura duce in /sys/block/sda/sda1; locul pe magistrala din .../device
+	# 0.8.0 (MNT1): on old sysfs (Vu+ Duo2) link leads to /sys/block/sda/sda1; bus location from .../device
 	real = _blocuri().physicalBlockPath(realpath("/sys/dev/block/%d:%d" % (mare, mic)), realpath)
 	parti = real.split("/")
 	if "block" not in parti or parti.index("block") + 1 >= len(parti):
@@ -298,6 +298,32 @@ def _afla(cmdline, st_dev, statvfs, realpath, citeste, mountinfo=None, numai_dat
 	disc, partitie = parti[parti.index("block") + 1], parti[-1]
 	if not _discExtern(disc, real, citeste):
 		return None
+	return disc, partitie, real, mare, mic
+
+
+def discPartajatMontat():
+	"""Only for mounting, not for image copies. When booting from a non-standard
+	subfolder, we also request mounting of the entire external partition."""
+	bloc = _blocRadacina(None, None, None)
+	if not bloc:
+		return None
+	disc, partitie, real, mare, mic = bloc
+	montari = {m[0]: m for m in _montariCuRadacina(_citesteSys(CALE_MOUNTINFO))}
+	rad = montari.get("/")
+	if not rad or rad[2] != "%d:%d" % (mare, mic) or rad[3] == "/" or rad[1] not in ("ext2", "ext3", "ext4"):
+		return None
+	for punct, fel, dev, baza, opt in montari.values():
+		if (punct.startswith("/media/") and baza == "/" and (fel, dev) == rad[1:3]
+			and "rw" in opt and "ro" not in opt):
+			return {"partitie": partitie, "disc": disc, "subdosar": rad[3][1:], "real": real, "rezerva": True}
+	return None
+
+
+def _afla(cmdline, st_dev, statvfs, realpath, citeste, mountinfo=None, numai_date=False):
+	bloc = _blocRadacina(st_dev, realpath, citeste)
+	if not bloc:
+		return None
+	disc, partitie, real, mare, mic = bloc
 	cmd = _cmdline() if cmdline is None else cmdline
 	gasit = _SUBDOSAR_RX.search(cmd or "")
 	if gasit is None:
@@ -305,11 +331,11 @@ def _afla(cmdline, st_dev, statvfs, realpath, citeste, mountinfo=None, numai_dat
 			mountinfo = _citesteSys(CALE_MOUNTINFO)
 		sub = subdosarRadacina(mountinfo, "%d:%d" % (mare, mic))
 		if sub:
-			# ZGEMMA de pe stick (HDD0312A): acelasi loc ca la rootsubdir=, dar discul tine /media/hdd numai ca rezerva
+			# ZGEMMA from stick (HDD0312A): same location as for rootsubdir=, but disk holds /media/hdd only as backup
 			return {"partitie": partitie, "disc": disc, "subdosar": sub, "real": real, "rezerva": True}
 		if numai_date and _DISC_SD_RX.match(disc) and "/usb" in real:
-			# Campul root trebuie sa fie exact /, pe dispozitivul real al lui /.
-			# Un subdosar necunoscut, NFS, NAND sau RAM nu devine rezerva.
+			# Root field must be exactly /, on the real device of /. An unknown
+			# subfolder, NFS, NAND or RAM does not become backup.
 			rand = None
 			for linie in (mountinfo or "").splitlines():
 				parti_m = linie.split()
@@ -320,16 +346,16 @@ def _afla(cmdline, st_dev, statvfs, realpath, citeste, mountinfo=None, numai_dat
 				if sep >= 6 and len(rand) > sep + 2 and rand[sep + 1] in ("ext2", "ext3", "ext4"):
 					return {"partitie": partitie, "disc": disc, "subdosar": "", "real": real,
 						"rezerva": True, "dosar_date": DOSAR_DATE_IMAGINE, "dev": "%d:%d" % (mare, mic)}
-		# imaginea ocupa toata partitia: scrierea unei imagini sterge tot de pe ea, deci acolo nu e niciun loc care ramane
+		# image occupies the whole partition: writing an image deletes everything on it, so there is no remaining location there
 		return None
-	# Identitatea discului protejeaza si montarea, si formatarea. Spatiul
-	# disponibil se verifica separat, la pornirea unei inregistrari.
+	# Disk identity protects both mounting and formatting. Available
+	# space is checked separately, when starting a recording.
 	return {"partitie": partitie, "disc": disc, "subdosar": gasit.group(1), "real": real}
 
 
 def _inDosarImagine(cale, punct, radacina, realpath=None):
-	"""Calea, vazuta prin a doua montare a partitiei, duce in dosarul imaginii de acum sau al altei imagini de pe disc. La
-	kexec (subdosar <model>/linuxrootfsN) tot dosarul <model> tine locurile imaginilor."""
+	"""Path, seen through the second partition mount, leads to the current image folder or another image on disk. At kexec
+	(subfolder <model>/linuxrootfsN) the entire <model> folder holds the image locations."""
 	cale = (realpath or os.path.realpath)(cale)
 	primul = cale[len(punct.rstrip("/")):].lstrip("/").split("/")[0]
 	al_imaginii = (radacina.get("subdosar") or "").split("/")[0]
@@ -337,7 +363,7 @@ def _inDosarImagine(cale, punct, radacina, realpath=None):
 
 
 def _montariCuRadacina(text):
-	"""Coordonatele montarii in partitie, inclusiv pentru bind si chroot."""
+	"""Mount coordinates in partition, including for bind and chroot."""
 	lista = []
 	for linie in (text or "").splitlines():
 		campuri = linie.split()
@@ -359,11 +385,11 @@ def _montariCuRadacina(text):
 
 
 def _datePersistenteLangaImagine(cale, montare, dev, realpath=None):
-	"""Verificare numai pentru inregistrari, fara a largi contractul de backup.
+	"""Check only for recordings, without expanding the backup contract.
 
-	Un dispozitiv comun nu inseamna memorie interna. Cerem dovada sysfs a
-	discului extern si subdosarul real din mountinfo. Calea este tradusa prin
-	radacina montarii ei, astfel incat nici un bind nu ascunde alta imagine.
+	A common device does not mean internal memory. We require sysfs proof
+	of the external disk and the real subfolder from mountinfo. Path is
+	translated through its mount root, so that no bind hides another image.
 	"""
 	realpath = realpath or os.path.realpath
 	try:
@@ -387,15 +413,15 @@ def _datePersistenteLangaImagine(cale, montare, dev, realpath=None):
 			or not montare or tinta[:2] != montare[:2]):
 			return False, "intern"
 		if rad[3] == "/":
-			# Imaginea ocupa intreaga partitie, fara loc persistent langa ea.
+			# Image occupies the entire partition, without a persistent location next to it.
 			return False, "imagine"
 		relativ = realpath(cale)[len(tinta[0].rstrip("/")):].lstrip("/")
 		pe_partitie = tinta[3].rstrip("/") + "/" + relativ
 		dosare = pe_partitie.lstrip("/").split("/")
 		if dosare[0] == rad[3].lstrip("/").split("/")[0] or any(_DOSAR_IMAGINE_RX.match(d) for d in dosare):
 			return False, "imagine"
-		# O alta imagine poate avea alt container. Privim numai metadatele
-		# directoarelor de sistem, printr-o montare vizibila a partitiei intregi.
+		# Another image may have a different container. We look only at system
+		# directory metadata, through a visible mount of the entire partition.
 		varfuri = [p for p in lista if p[2] == identitate and p[1] == rad[1] and p[3] == "/"
 			and _potrivire(p[0], lista, realpath) == p]
 		if not varfuri:
@@ -415,11 +441,11 @@ def _datePersistenteLangaImagine(cale, montare, dev, realpath=None):
 
 
 def verificaDisc(cale, montari=None, dev_radacina=None, statvfs=None, realpath=None, radacina=None, optiuni=None):
-	"""(bun, motiv): motiv e sir gol cand locul e un disc adevarat, altfel unul din lipsa, ram, intern, imagine, mic,
-	plin, numai_citire, scriere. `cale` e dosarul inregistrarilor (sau al timeshift-ului). Parametrii in plus sunt
-	pentru probele de pe PC (`radacina`: rezultatul lui discRadacina; False: radacina in memoria interna; `optiuni`:
-	rezultatul lui _optiuniMontari). Citirea atinge discul si se cheama pe firul de lucru; pentru culegere se
-	foloseste cereVerificare."""
+	"""(good, reason): reason is an empty string when the location is a real disk, otherwise one of missing, ram,
+	internal, image, small, full, numai_citire, write. `cale` is the recordings folder (or timeshift). Extra
+	parameters are for PC tests (`radacina`: result of discRadacina; False: root in internal memory; `optiuni`:
+	result of _mountOptions). Reading touches the disk and is called on the working thread; for collection,
+	cereVerificare is used."""
 	if not cale:
 		return False, "lipsa"
 	montare = sys.modules.get("Components.HdsMontareDiscuri")
@@ -450,11 +476,11 @@ def verificaDisc(cale, montari=None, dev_radacina=None, statvfs=None, realpath=N
 		elif radacina.get("dosar_date"):
 			return False, "imagine"
 		elif m is None or m[0] == "/" or _inDosarImagine(cale, m[0], radacina, realpath):
-			# prin montarea radacinii, sau prin a doua montare in dosarul unei imagini: scrierea unei imagini il sterge
+			# through root mount, or through second mount in an image folder: writing an image deletes it
 			return False, "imagine"
 		else:
-			# Sloturile deja cunoscute pastreaza contractul vechi cand mountinfo
-			# lipseste; cand exista, verificam si bindurile ori alte containere.
+			# Already known slots keep the old contract when mountinfo is
+			# missing; when it exists, we also check binds or other containers.
 			rez = _datePersistenteLangaImagine(cale, m, dev_radacina, realpath)
 			if rez is not None and not rez[0]:
 				return rez
@@ -469,7 +495,7 @@ def verificaDisc(cale, montari=None, dev_radacina=None, statvfs=None, realpath=N
 	if int(getattr(s, "f_flag", 0) or 0) & ST_RDONLY or montataNumaiCitire(cale, optiuni, realpath):
 		return False, "numai_citire"
 	if not os.access(cale, os.W_OK):
-		# nucleul pune singur pe numai citire un FAT cu o eroare (errors=remount-ro), iar statvfs merge mai departe
+		# kernel puts a FAT with an error (errors=remount-ro) to read-only by itself, and statvfs continues
 		if int(getattr(s, "f_flag", 0) or 0) & ST_RDONLY or montataNumaiCitire(cale, optiuni, realpath):
 			return False, "numai_citire"
 		return False, "scriere"
@@ -477,10 +503,10 @@ def verificaDisc(cale, montari=None, dev_radacina=None, statvfs=None, realpath=N
 
 
 def cereVerificare(cale):
-	"""Verificarea pentru apelanti care pot culege rezultatul ulterior.
+	"""Verification for callers that can collect the result later.
 
-	Nu schimba contractul sincron verificaDisc: o citire in curs nu inseamna
-	ca locul ales anume de om trebuie inlocuit cu altul.
+	Does not change the synchronous verificaDisc contract: an ongoing read does not mean the location
+	specifically chosen by the user must be replaced with another.
 	"""
 	from Components import HdsStocareDisc
 	return HdsStocareDisc.cere(("verifica_disc", cale), lambda: verificaDisc(cale))
@@ -513,15 +539,15 @@ def mesajTimeshift(motiv, cale):
 		"timeshift.") % textMotiv(motiv, cale)
 
 
-# ---------------------------------------------------------------- pauza (timeshift) refuzata de nucleu
+# ---------------------------------------------------------------- pause (timeshift) refused by kernel
 #
-# Nucleul nu da pauza unui serviciu fara pista video (timeshift; si la redarea unui fisier). La pornirea efectiva
-# (startTimeshift) refuza locul ales lipsa (config.usage.timeshift_path), statfs nereusit sau sub 1 GB liberi. Python
-# primeste None de la timeshift sau un cod nenul de la startTimeshift, deci cauza se cauta aici, in aceeasi ordine,
-# ca omul sa afle ce sa faca, nu ca "canalul nu poate fi pus pe pauza".
+# The kernel does not grant pause to a service without a video track (timeshift; also when playing a file). Upon actual
+# start (startTimeshift) it refuses the chosen location if missing (config.usage.timeshift_path), statfs failed or under 1 GB
+# free. Python receives None from timeshift or a non-zero code from startTimeshift, so the cause is sought here, in the same
+# order, so the user knows what to do, not just "channel cannot be paused".
 
-# Oglinda pragului din eDVBServicePlay::startTimeshift (f_bavail * f_bsize sub 1024*1024*1024 -> fara pauza); se schimba
-# numai impreuna cu el. statfs din nucleu si os.statvfs dau acelasi f_bsize (pe ext4 si FAT egal cu f_frsize).
+# Mirror of the threshold in eDVBServicePlay::startTimeshift (f_bavail * f_bsize under 1024*1024*1024 -> no pause); changes
+# only together with it. Kernel statfs and os.statvfs give the same f_bsize (on ext4 and FAT equal to f_frsize).
 MINIM_LIBER_TIMESHIFT = 1024 * 1024 * 1024
 TS_FARA_VIDEO = "fara_video"
 TS_LOC = "loc"
@@ -529,7 +555,7 @@ TS_SPATIU = "spatiu"
 
 
 def liberOcteti(cale, statvfs=None):
-	"""Octetii liberi pe locul `cale` pentru un program obisnuit (f_bavail * f_bsize, ca nucleul), sau None."""
+	"""Free bytes on the `cale` location for a regular program (f_bavail * f_bsize, like the kernel), or None."""
 	statvfs = statvfs or getattr(os, "statvfs", None)
 	try:
 		s = statvfs(cale)
@@ -538,10 +564,38 @@ def liberOcteti(cale, statvfs=None):
 		return None
 
 
+def locPornireTimeshift(usage):
+	"""Reserved for a single boot, without changing the saved path."""
+	loc = usage.timeshift_path.value
+	if not loc or loc.rstrip("/") not in ("/hdd", "/media/hdd"):
+		return loc
+	montari = _montari()
+	m = montarePentru(loc, montari)
+	if not m or (m[0] != "/" and m[1] not in FS_IN_MEMORIE):
+		return loc
+	# /media/net can even be a local partition. We do not scan networks and
+	# do not search for other disks except those allowed for timeshift.
+	try:
+		permise = usage.allowed_timeshift_paths.value
+	except (AttributeError, KeyError, OSError):
+		return loc
+	for cale in permise:
+		if not isinstance(cale, str) or not cale.startswith("/") or cale.rstrip("/") in ("/hdd", "/media/hdd"):
+			continue
+		tinta = montarePentru(cale, montari, lambda p: p.rstrip("/"))
+		if not tinta or tinta[0] == "/" or not tinta[2].startswith("/dev/"):
+			continue
+		if montarePentru(cale, montari) != tinta:
+			continue
+		if verificaDisc(cale, montari)[0] and (liberOcteti(cale) or 0) >= MINIM_LIBER_TIMESHIFT:
+			return cale
+	return loc
+
+
 def cauzaFaraTimeshift(cale, are_video, montari=None, dev_radacina=None, statvfs=None, realpath=None):
-	"""De ce nu a dat serviciul pauza: (TS_FARA_VIDEO, None) fara pista video; (TS_LOC, motiv) cand locul nu e un disc
-	adevarat (verificaDisc; si calea care lipseste, ca la statfs-ul nereusit al nucleului); (TS_SPATIU, octeti liberi)
-	sub MINIM_LIBER_TIMESHIFT; ("", None) cand nu se vede nicio cauza (redarea unui fisier, alta stare a nucleului)."""
+	"""Why the service did not give pause: (TS_FARA_VIDEO, None) without video track; (TS_LOC, reason) when the location
+	is not a real disk (verificaDisc; and the missing path, like for the kernel's failed statfs); (TS_SPATIU, free
+	bytes) under MINIM_LIBER_TIMESHIFT; ("", None) when no cause is seen (playing a file, other kernel state)."""
 	if not are_video:
 		return TS_FARA_VIDEO, None
 	bun, motiv = verificaDisc(cale, montari, dev_radacina, statvfs, realpath)
@@ -554,8 +608,8 @@ def cauzaFaraTimeshift(cale, are_video, montari=None, dev_radacina=None, statvfs
 
 
 def esteStick(cale, montari=None, realpath=None, sys_block="/sys/block"):
-	"""True cand locul `cale` e pe un stick sau un cititor de carduri (/sys/block/<disc>/removable = 1, ca in
-	Components/HdsDiscuri.py), False pe un hard disk sau cand nu se stie."""
+	"""True when the `cale` location is on a stick or card reader (/sys/block/<disk>/removable = 1, as in
+	Components/HdsDiscuri.py), False on a hard disk or when unknown."""
 	import re
 	m = montarePentru(cale, montari, realpath)
 	if m is None:
@@ -576,7 +630,7 @@ def mesajTimeshiftFaraVideo():
 
 
 def mesajTimeshiftSpatiu(cale, liber, stick=None):
-	"""Pauza nu porneste: sub 1 GB liberi pe locul ei. stick: True pe un stick, False pe un disc, None: se afla din cale."""
+	"""Pause does not start: under 1 GB free on its location. stick: True on a stick, False on a disk, None: found from path."""
 	if stick is None:
 		stick = esteStick(cale)
 	mb = max(0, int(liber) // (1024 * 1024))

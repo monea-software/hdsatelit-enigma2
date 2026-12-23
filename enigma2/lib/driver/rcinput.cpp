@@ -31,6 +31,10 @@ void eRCDeviceInputDev::handleCode(long rccode)
 {
 	struct input_event *ev = (struct input_event *)rccode;
 	eRCMapper *mapper = eRCMapper::getInstance();
+	// A scan belongs only to its evdev frame, even when no key follows.
+	if (mapper && ev->type == EV_SYN && (ev->code == SYN_REPORT || ev->code == SYN_DROPPED))
+		mapper->finishScan(this, id, ev->code == SYN_REPORT && !iskeyboard && !ismouse &&
+			!input->islocked());
 	/*
 	 * HDSatelit: a mouse (or the pointer of a keyboard with a touchpad): movement, wheel and the mouse buttons go
 	 * to eRCMapper, which hands them to Python (Components/HdsMouseUsb.py) once per EV_SYN. The buttons are no
@@ -48,7 +52,7 @@ void eRCDeviceInputDev::handleCode(long rccode)
 	if ((ev->type == EV_REL || ev->type == EV_SYN || (ev->type == EV_KEY && ev->code >= BTN_MOUSE && ev->code < BTN_JOYSTICK))
 		&& eRCInput::getInstance() && eRCInput::getInstance()->islocked())
 		return;
-	/* HDSatelit: codul brut al tastelor USB (codul HID, trimis inaintea tastei) pentru cititor */
+	// Both rc-core and USB HID can send a scan before the key.
 	if (ev->type == EV_MSC && ev->code == MSC_SCAN)
 	{
 		if (mapper)

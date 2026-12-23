@@ -2,51 +2,51 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# retea_web.py: ecranele de retea de pe televizor in interfata web (HdsWebControl), paginile /network si /dns.
+# retea_web.py: network screens from the TV in the web interface (HdsWebControl), /network and /dns pages.
 #
-# Orice ecran sau setare de pe receptor are pereche in interfata web. Pe televizor: Meniu > Setari > Retea & Internet >
-# Network Connection Setup (Screens/NetworkSetup.py: lista placilor NetworkAdapterSelection, meniul placii
-# AdapterSetupConfiguration, setarile placii AdapterSetup, proba NetworkAdapterTest; pentru o placa Wi-Fi si ecranele
-# din Screens/WlanSetup.py) si DNS Server Settings (NameserverSetup). Aici, pe /network, aceleasi lucruri:
-# - placile (numele de pe televizor, pornita, legatura, adresa, placa implicita) si, cu doua placi configurate, tasta
-#   galbena "Default" (placa implicita, apoi reteaua reporneste);
-# - setarile placii, aceleasi randuri: Use Interface, Use DHCP, IP Address, Netmask, Use a gateway, Gateway (randurile
-#   Wi-Fi ale extensiei WirelessLan nu sunt: extensia nu e in imagine), "Current settings" (adresa, masca, poarta, DNS
-#   primar si secundar) si intrebarea despre a doua placa configurata;
-# - proba retelei (placa, legatura, DHCP, adresa IP prin ping, serverele de nume prin nslookup);
+# Any screen or setting on the receiver has a pair in the web interface. On the TV: Menu > Settings > Network & Internet
+# > Network Connection Setup (Screens/NetworkSetup.py: list of NetworkAdapterSelection boards, board menu
+# AdapterSetupConfiguration, board settings AdapterSetup, NetworkAdapterTest test; for a Wi-Fi board and screens from
+# Screens/WlanSetup.py) and DNS Server Settings (NameserverSetup). Here, on /network, the same things:
+# - boards (names from TV, powered, link, address, default board) and, with two boards configured, yellow
+#   key "Default" (default board, then network restarts);
+# - board settings, same rows: Use Interface, Use DHCP, IP Address, Netmask, Use a gateway, Gateway (WirelessLan extension
+#   Wi-Fi rows are not there: extension is not in the image), "Current settings" (address, mask, gateway, primary and
+#   secondary DNS) and the question about the second configured board;
+# - network test (board, link, DHCP, IP address via ping, name servers via nslookup);
 # - Restart network;
-# - pentru o placa Wi-Fi (driver gasit, ca in meniul placii): starea legaturii (WiFi status), cautarea retelelor,
-#   conectarea cu parola (si la o retea ascunsa), cu setarile vechi puse inapoi la esec, ca pe televizor.
-#   Campul parolei e text obisnuit (se vede cat o scrii, fara stelute); parola salvata nu se
-#   trimite niciodata spre browser (lista retelelor spune numai daca reteaua cere parola).
-# Iar pe /dns lista serverelor DNS: adaugare, scoatere, salvare (/etc/resolv.conf), ca OK pe televizor.
+# - for a Wi-Fi board (driver found, like in the board menu): link status (WiFi status), network search, connection
+#   with password (and to a hidden network), with old settings put back on failure, like on the TV. The
+#   password field is plain text (seen while typing, no asterisks); the saved password is
+#   never sent to the browser (network list only says if the network requires a password).
+# And on /dns the DNS server list: add, remove, save (/etc/resolv.conf), like OK on the TV.
 #
-# O SINGURA LOGICA: Components/HdsRetea.py (placile, placa implicita, aplicarea, DNS, repornirea) si Components/HdsWlan.py
-# (textele si conectarea Wi-Fi), folosite si de ecranele de pe televizor; comenzile le dau iNetwork si WlanControl.
+# SINGLE LOGIC: Components/HdsRetea.py (boards, default board, applying, DNS, restart) and Components/HdsWlan.py (texts
+# and Wi-Fi connection), also used by the screens on the TV; commands are given by iNetwork and WlanControl.
 #
-# Aplicarea setarilor unei placi, placa implicita, repornirea retelei si conectarea Wi-Fi pot rupe legatura browserului
-# cu receptorul: se fac in doi pasi (meniu_comun_web: intrebarea cu avertismentele si adresa la care va fi pagina, apoi
-# un cod de unica folosinta), numai din browserul conectat (nu cu ?token=). La fel lista serverelor DNS (ele hotarasc
-# unde ajunge receptorul cand cauta un nume). "Renunta" nu schimba nimic.
+# Applying board settings, default board, network restart and Wi-Fi connection can break the browser's link to the receiver:
+# they are done in two steps (meniu_comun_web: question with warnings and the address where the page will be, then a
+# one-time code), only from the connected browser (not with ?token=). Same for the DNS server list (they decide where the
+# receiver ends up when searching for a name). "Cancel" changes nothing.
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/network                          placile, DNS, lucrarea in curs, proba, Wi-Fi (starea, cautarea, conectarea)
-#   POST /api/network-interface?placa=&sus=0|1&dhcp=0|1&ip=&masca=&are_poarta=0|1&poarta=&alta=0|1   (+ pas / cod)
-#   POST /api/network-default?placa=         (+ pas / cod)
-#   POST /api/network-restart               (+ pas / cod)
-#   POST /api/network-tuner-restart         (+ pas / cod) reporneste interfata dupa un tuner USB bagat din mers
-#   POST /api/network-test?placa=             porneste proba retelei
-#   POST /api/network-wifi-search?placa=        cauta retelele Wi-Fi
-#   POST /api/network-wifi-connect?placa=&ssid=<hex>|nume_ascuns=&securitate=&parola=&ascunsa=0|1   (+ pas / cod)
-#   POST /api/network-wifi-discard             opreste conectarea in curs (setarile vechi inapoi)
-#   GET  /api/dns                            serverele DNS
-#   POST /api/dns-set?servere=a.b.c.d,e.f.g.h   lista noua, scrisa ca OK pe televizor (+ pas / cod)
-#   GET  /network[?placa=], GET /dns           paginile
+# Routes (common gateway of HdsJsonResource; anything that changes requires cookie, POST, same origin
+#   and CSRF header): GET /api/network boards, DNS, ongoing work, test, Wi-Fi (status, search, connection) POST
+#   /api/network-interface?board=&up=0|1&dhcp=0|1&ip=&mask=&are_poarta=0|1&gateway=&other=0|1 (+ step /
+#   code) POST /api/network-default?board= (+ step /
+#   code) POST /api/network-restart (+ step / code)
+#   restarts interface after a USB tuner plugged in on the fly POST /api/network-tuner-restart (+ step
+#   / code) starts network test POST /api/network-test?board=
+#   searches Wi-Fi networks POST /api/network-wifi-search?board=
+#   (+ step / code) POST /api/network-wifi-connect?board=&ssid=<hex>|nume_ascuns=&security=&password=&hidden=0|1
+#   (+ step / code) POST /api/network-wifi-discard stops ongoing connection (old
+#   settings back) GET /api/dns DNS servers POST
+#   /api/dns-set?servers=a.b.c.d,e.f.g.h new list, written as OK on the TV (+ step /
+#   code) GET /network[?board=], GET /dns pages
 #
-# FIRUL: totul pe firul enigma2. Comenzile (ip, ifup, ifdown, ethtool, ping, nslookup, wpa_cli) merg pe consola enigma2
-# (iNetwork, WlanControl), fara sa astepte: sfarsitul lor schimba starea de aici, iar pagina o citeste din nou la cateva
-# secunde. Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC pun in DEP reteaua lor, modulele si
-# ceasul.
+# THREAD: everything on thread enigma2. Commands (ip, ifup, ifdown, ethtool, ping, nslookup, wpa_cli) run on console
+# enigma2 (iNetwork, WlanControl), without waiting: their end changes the status here, and the page reads it again after
+# a few seconds. The file imports nothing from enigma2 on load: PC tests put their network, modules and clock
+# in DEP.
 
 import os
 import time
@@ -57,8 +57,8 @@ WIFI_STARE_S = 2
 CHEI_PLACA = ("placa", "sus", "dhcp", "ip", "masca", "are_poarta", "poarta", "alta", "pas", "cod")
 CHEI_WIFI = ("placa", "ssid", "nume_ascuns", "securitate", "ascunsa", "pas", "cod")
 
-# ce dau probele de pe PC in locul celor de pe receptor: "retea" (iNetwork), "HdsRetea", "HdsWlan", "WlanTools",
-# "WlanControl", "ceas" (eTimer), "sysfs", "cale_implicita", "acum"
+# what PC probes return instead of receiver ones: "network" (iNetwork), "HdsRetea", "HdsWlan", "WlanTools",
+# "WlanControl", "clock" (eTimer), "sysfs", "cale_implicita", "now"
 DEP = {}
 
 _STARE = {"lucrare": None, "proba": None, "cautare": None, "conectare": None, "wifi": {}}
@@ -114,10 +114,10 @@ def _acum():
 	return _dep("acum")()
 
 
-# ------------------------------------------------------------------ adresele
+# ------------------------------------------------------------------ the addresses
 
 def ipDinText(text):
-	"""[a, b, c, d] pentru "a.b.c.d" cu numere 0..255 (ca ConfigIP pe televizor), altfel None."""
+	"""[a, b, c, d] for "a.b.c.d" with numbers 0..255 (like ConfigIP on TV), otherwise None."""
 	parti = (text or "").strip().split(".")
 	if len(parti) != 4:
 		return None
@@ -146,7 +146,7 @@ def _numar(ip):
 
 
 def prefixMasca(masca):
-	"""Lungimea prefixului pentru o masca cu bitii 1 la rand (255.255.255.0 -> 24), altfel None."""
+	"""Prefix length for a mask with bits 1 in a row (255.255.255.0 -> 24), otherwise None."""
 	n = _numar(masca)
 	if n == 0:
 		return None
@@ -157,7 +157,7 @@ def prefixMasca(masca):
 
 
 def adresaGazda(ip, prefix):
-	"""True pentru o adresa pe care o poate avea placa in reteaua cu acest prefix."""
+	"""True for an address the board can have in the network with this prefix."""
 	if ip[0] == 0 or ip[0] == 127 or ip[0] >= 224:
 		return False
 	if prefix <= 30:
@@ -171,11 +171,11 @@ def aceeasiRetea(a, b, prefix):
 	return (_numar(a) >> (32 - prefix)) == (_numar(b) >> (32 - prefix))
 
 
-# ------------------------------------------------------------------ starea
+# ------------------------------------------------------------------ state
 
 def _legatura(placa):
-	"""True / False din /sys/class/net/<placa>/carrier (aceeasi stire ca "Link detected" din ethtool), None cand placa
-	e oprita."""
+	"""True / False from /sys/class/net/<board>/carrier (same news as "Link detected" from ethtool), None when the board
+	is off."""
 	try:
 		with open(os.path.join(_dep("sysfs"), placa, "carrier"), "r", encoding="utf-8") as f:
 			v = f.read().strip()
@@ -212,7 +212,7 @@ def _placa(R, H, nume, implicita, configurate, gazda):
 		"ip": "" if ip_text == "0.0.0.0" else ip_text,
 		"masca": "" if textIp(masca or []) in ("", "0.0.0.0") else textIp(masca),
 		"poarta": "" if textIp(poarta or []) in ("", "0.0.0.0") else textIp(poarta),
-		# valorile din formularul de pe televizor (AdapterSetup.createConfig)
+		# values from the TV form (AdapterSetup.createConfig)
 		"ip_formular": textIp(ip or [0, 0, 0, 0]),
 		"masca_formular": textIp(masca or [255, 0, 0, 0]),
 		"poarta_formular": textIp(poarta or [0, 0, 0, 0]),
@@ -235,7 +235,7 @@ def _copie(x, fara=()):
 
 
 def _ipv6():
-	"""Starea IPv6 de acum (Components/HdsIpv6.stare: semnul, disable_ipv6, randurile traduse), sau None."""
+	"""Current IPv6 status (Components/HdsIpv6.status: sign, disable_ipv6, translated rows), or None."""
 	try:
 		s = _dep("HdsIpv6").stare()
 		return {"pornit": bool(s["semn"]), "pornit_acum": s["pornit_acum"], "linii": list(s["linii"])}
@@ -245,7 +245,7 @@ def _ipv6():
 
 
 def _samba():
-	"""Starea partajarii in retea (Components/HdsSamba.stare: pornita, adresa, randurile traduse), sau None."""
+	"""Network sharing status (Components/HdsSamba.status: started, address, translated rows), or None."""
 	try:
 		s = _dep("HdsSamba").stare()
 		return {"pornita": bool(s["pornita"]), "ruleaza": bool(s["ruleaza"]), "adresa": s["adresa"],
@@ -256,13 +256,13 @@ def _samba():
 
 
 def _numeLocal():
-	# ultimul nume citit de firul comutatorului: fara citire de fisier pe firul interfetei
+	# last name read by the switch thread: no file reading on the interface thread
 	from Components.HdsComutareRetea import nume_local_stiut
 	return nume_local_stiut()
 
 
 def stare(gazda=None):
-	"""Pentru GET /api/network."""
+	"""For GET /api/network."""
 	R = _dep("retea")
 	H = _dep("HdsRetea")
 	implicita = H.placaImplicita(R, _dep("cale_implicita"))
@@ -304,8 +304,8 @@ def stare(gazda=None):
 
 
 def _drivereUsb():
-	"""cardul "Adaptoare USB": driverul unui stick instalat singur din feed (Components/HdsDriverLipsa, aceleasi texte ca
-	mesajul de pe televizor); None fara componenta"""
+	""""USB Adapters" card: driver of a stick installed alone from the feed (Components/HdsDriverLipsa, same texts
+	as the TV message); None without component"""
 	try:
 		from Components import HdsDriverLipsa
 		return HdsDriverLipsa.stareWeb()
@@ -321,7 +321,7 @@ def _servereDns(R):
 	return list(servere)
 
 
-# ------------------------------------------------------------------ cele doua trepte (intrebarea, codul)
+# ------------------------------------------------------------------ the two steps (question, code)
 
 def _doiPasi(request, argumente, actiune, tinta, intrebare, buton, detalii, fapta):
 	mc = _mc()
@@ -340,7 +340,7 @@ def _doiPasi(request, argumente, actiune, tinta, intrebare, buton, detalii, fapt
 
 
 def _ocupat():
-	"""Textul refuzului cand alta schimbare a retelei inca lucreaza, altfel None."""
+	"""Refusal text when another network change is still working, otherwise None."""
 	lucrare = _STARE["lucrare"]
 	if lucrare is not None and not lucrare["gata"]:
 		return _t("O altă schimbare a rețelei încă lucrează. Așteaptă să se termine.")
@@ -375,7 +375,7 @@ def _url(gazda_port, ip_text, pagina="network"):
 
 
 def _gazda(request):
-	"""(adresa receptorului la care a venit cererea, portul), sau (None, None)."""
+	"""(receiver address where the request came from, port), or (None, None)."""
 	try:
 		h = request.getHost()
 		return str(h.host), int(h.port)
@@ -383,11 +383,11 @@ def _gazda(request):
 		return None, None
 
 
-# ------------------------------------------------------------------ setarile unei placi
+# ------------------------------------------------------------------ settings for a tuner
 
 def _citestePlaca(a, R, H):
-	"""(valorile, None) sau (None, motivul). Campurile care lipsesc iau valorile de acum, ca formularul de pe
-	televizor; un camp trimis trebuie sa fie bun."""
+	"""(values, None) or (None, reason). Missing fields take current values, like the form on the
+	TV; a submitted field must be valid."""
 	placa = a.get("placa", "")
 	if placa not in H.adaptoare(R):
 		return None, _t("Placa de rețea %s nu există pe receptor.") % placa[:20]
@@ -432,7 +432,7 @@ def _citestePlaca(a, R, H):
 
 
 def _schimbata(v, R):
-	"""Ca isChanged pe televizor: numai randurile care se vad pe ecran."""
+	"""Like isChanged on TV: only the rows visible on the screen."""
 	placa = v["placa"]
 	if v["sus"] != (R.getAdapterAttribute(placa, "up") is True):
 		return True
@@ -453,7 +453,7 @@ def _schimbata(v, R):
 
 
 def aplicaPlaca(request):
-	"""POST /api/network-interface: ca OK in "Adapter settings", cu intrebarea si codul."""
+	"""POST /api/network-interface: like OK in "Adapter settings", with the question and code."""
 	R = _dep("retea")
 	H = _dep("HdsRetea")
 	a = _mc().argumente(request, CHEI_PLACA, 40)
@@ -519,7 +519,7 @@ def aplicaPlaca(request):
 
 
 def placaImplicita(request):
-	"""POST /api/network-default: tasta galbena din lista placilor, cu intrebarea si codul."""
+	"""POST /api/network-default: yellow button in the tuner list, with the question and code."""
 	R = _dep("retea")
 	H = _dep("HdsRetea")
 	a = _mc().argumente(request, ("placa", "pas", "cod"), 40)
@@ -553,7 +553,7 @@ def placaImplicita(request):
 
 
 def reporneste(request):
-	"""POST /api/network-restart: Restart network, cu intrebarea si codul."""
+	"""POST /api/network-restart: Restart network, with the question and code."""
 	R = _dep("retea")
 	H = _dep("HdsRetea")
 	a = _mc().argumente(request, ("pas", "cod"), 40)
@@ -575,8 +575,8 @@ def reporneste(request):
 
 
 def repornesteTuner(request):
-	"""POST /api/network-tuner-restart: un tuner DVB pe USB (VU+ Turbo) bagat din mers apare in Setari tuner dupa
-	repornirea interfetei (Components/HdsDriverLipsa: aceeasi intrebare ca pe televizor), cu intrebarea si codul."""
+	"""POST /api/network-tuner-restart: a USB DVB tuner (VU+ Turbo) plugged in while running appears in Tuner
+	settings after interface restart (Components/HdsDriverLipsa: same question as on TV), with the question and code."""
 	a = _mc().argumente(request, ("pas", "cod"), 40)
 	try:
 		from Components import HdsDriverLipsa
@@ -589,10 +589,10 @@ def repornesteTuner(request):
 		"puțin de un minut.")], HdsDriverLipsa.repornesteInterfata)
 
 
-# ------------------------------------------------------------------ proba retelei
+# ------------------------------------------------------------------ network test
 
 def proba(request):
-	"""POST /api/network-test?placa=: aceiasi pasi ca "Network test" (fara pauzele de 3 s dintre ei)."""
+	"""POST /api/network-test?tuner=: same steps as "Network test" (without the 3 pauses between them)."""
 	R = _dep("retea")
 	H = _dep("HdsRetea")
 	a = _mc().argumente(request, ("placa",), 40)
@@ -637,7 +637,7 @@ def _controlStare(placa):
 
 
 def _wifiStare(placa):
-	"""Randurile ecranului "WiFi status" (citite din nou cel mult o data la WIFI_STARE_S secunde)."""
+	"""Rows of the "WiFi status" screen (re-read at most once every WIFI_STARE_S seconds)."""
 	W = _dep("HdsWlan")
 	acum = _acum()
 	s = _STARE["wifi"].setdefault(placa, {"linii": [], "t": 0, "cerut": 0, "lucreaza": False, "ssid": ""})
@@ -647,7 +647,7 @@ def _wifiStare(placa):
 		c = _controlStare(placa)
 
 		def cuSemnal(status, valori):
-			# semnalul si din /proc/net/wireless, pentru driverele care nu raspund la signal_poll (ca pe televizor)
+			# signal also from /proc/net/wireless, for drivers that do not respond to signal_poll (like on TV)
 			s.update(linii=W.statusLines(status, valori, W.nivelProc(placa)) + [_t("Parola Wi-Fi: %s") % _dep("WlanTools").savedPasswords().get(W.connectedSsid(status), "")], t=_acum(), lucreaza=False,
 				ssid=_dep("WlanTools").ssidName(W.connectedSsid(status) or b""))
 
@@ -671,7 +671,7 @@ def _placaWifi(a):
 
 
 def cautaWifi(request):
-	"""POST /api/network-wifi-search: ca "WiFi networks" (si Galben, cauta din nou)."""
+	"""POST /api/network-wifi-search: like "WiFi networks" (and Yellow, search again)."""
 	import binascii
 	W = _dep("HdsWlan")
 	T = _dep("WlanTools")
@@ -725,9 +725,9 @@ def _cheiDinAdresa(request):
 
 
 def _parola(request):
-	"""Parola exact cum a fost scrisa (fara taiere de spatii), cel mult 64 de caractere; "" daca lipseste. Numai din
-	corpul cererii: scrisa in adresa (?parola=) ar ramane in istoricul browserului, deci se ignora (pagina o trimite
-	in corp), ca PIN-urile la controlul parental."""
+	"""Password exactly as written (no trimming of spaces), at most 64 characters; "" if missing. Only from the request
+	body: written in the address (?password=) would remain in browser history, so it is ignored (the page sends it
+	in the body), like PINs for parental control."""
 	if "parola" in _cheiDinAdresa(request):
 		return ""
 	for cheie, valori in list((getattr(request, "args", None) or {}).items())[:24]:
@@ -740,8 +740,8 @@ def _parola(request):
 
 
 def conecteazaWifi(request):
-	"""POST /api/network-wifi-connect: ca alegerea unei retele (sau "Hidden network") si parola, cu intrebarea si
-	codul; conectarea e a lui HdsWlan.ConectareWlan."""
+	"""POST /api/network-wifi-connect: like choosing a network (or "Hidden network") and password, with the question and
+	code; connection is handled by HdsWlan.ConectareWlan."""
 	import binascii
 	import hashlib
 	W = _dep("HdsWlan")
@@ -819,7 +819,7 @@ def conecteazaWifi(request):
 
 
 def renuntaWifi(request):
-	"""POST /api/network-wifi-discard: Rosu cat se conecteaza (setarile vechi inapoi)."""
+	"""POST /api/network-wifi-discard: Red while connecting (old settings restored)."""
 	c = _OBIECTE["conectare"]
 	if c is None or not c.running:
 		return {"result": False, "message": _t("Nu se face nicio conectare acum.")}
@@ -830,16 +830,16 @@ def renuntaWifi(request):
 # ------------------------------------------------------------------ DNS
 
 def stareDns():
-	"""Pentru GET /api/dns."""
+	"""For GET /api/dns."""
 	R = _dep("retea")
 	return {"result": True, "servere": [textIp(x) for x in _servereDns(R)], "maxim": MAX_DNS}
 
 
 def seteazaDns(request):
-	"""POST /api/dns-set?servere=a.b.c.d,...: OK in "Nameserver settings", in doi pasi (pas=intreaba -> intrebarea
-	cu lista noua si codul legat de ea; cod= -> scrierea; pas=renunta), numai din browserul conectat: serverele de nume
-	hotarasc unde ajunge receptorul cand cauta un nume (actualizari, liste, ceas). O adresa rea nu schimba nimic si nu
-	cere confirmare."""
+	"""POST /api/dns-set?servers=a.b.c.d,...: OK in "Nameserver settings", in two steps (step=ask -> question with new
+	list and associated code; code= -> writing; step=cancel), only from the connected browser: nameservers determine where
+	the receiver goes when looking up a name (updates, lists, clock). A bad address changes nothing and does not request
+	confirmation."""
 	R = _dep("retea")
 	H = _dep("HdsRetea")
 	a = _mc().argumente(request, ("servere", "pas", "cod"), 200)
@@ -875,10 +875,10 @@ def seteazaDns(request):
 	return _doiPasi(request, a, "dns-seteaza", lista, _t("Salvezi serverele DNS?"), _t("Da, salvează"), detalii, fapta)
 
 
-# ------------------------------------------------------------------ rutele si paginile
+# ------------------------------------------------------------------ routes and pages
 
 def rute(baza, resource):
-	"""({nume: resursa de sub /api}, {nume: resursa paginii}). `baza` e HdsJsonResource din plugin.py."""
+	"""({name: resource under /api}, {name: page resource}). `baza` is HdsJsonResource from plugin.py."""
 
 	def _eroare(self, request, eroare):
 		_mc().jurnal("retea: %r" % eroare)
@@ -904,7 +904,7 @@ def rute(baza, resource):
 					return _eroare(self, request, eroare)
 
 			def render_GET(self, request):
-				return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+				return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 		return Scriere()
 
 	def _pagina(text):
@@ -1612,11 +1612,11 @@ citeste();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -1708,7 +1708,7 @@ TEXTE_PAGINA = {
 		N_("Serverul DNS transformă numele (de exemplu hdsatelit.com) în adrese. Cu DHCP, serverele le dă "
 			"de obicei routerul. Exemple: 1.1.1.1, 8.8.8.8, 9.9.9.9. Aceleași setări sunt pe televizor, în "
 			"__DRUM_MENIU__."),
-		# 0.7.4 (lotul h2 al traducerilor): textele sablonului care lipseau din lista
+		# 0.7.4 (h2 batch of translations): template texts missing from the list
 		N_("Adaptoare USB"),
 		N_("Când bagi un stick Wi-Fi sau un adaptor de rețea USB al cărui driver nu e pe receptor, "
 			"receptorul îl ia singur din feedul HD Satelit și îl pornește. Aici apar aceleași mesaje ca pe "
@@ -1792,10 +1792,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

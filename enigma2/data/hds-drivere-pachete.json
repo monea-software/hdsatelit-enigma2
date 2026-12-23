@@ -20737,15 +20737,66 @@
 "usb:v734Cp5927d*dc*dsc*dp*ic*isc*ip*in*"
 ],
 "masini": [
-"vuduo4kse"
+"vuduo4k",
+"vuduo4klite",
+"vuduo4kse",
+"vusolo4k",
+"vuultimo4k",
+"vuuno4k",
+"vuuno4kse",
+"vuzero4k"
 ],
 "vermagic": {
-"vuduo4kse": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 "
+"vuduo4k": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 ",
+"vuduo4klite": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 ",
+"vuduo4kse": "4.1.45-1.17 SMP mod_unload ARMv7 p2v8 ",
+"vusolo4k": "3.14.28-1.8 SMP mod_unload ARMv7 p2v8 ",
+"vuultimo4k": "3.14.28-1.12 SMP mod_unload ARMv7 p2v8 ",
+"vuuno4k": "3.14.28-1.12 SMP mod_unload ARMv7 p2v8 ",
+"vuuno4kse": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 ",
+"vuzero4k": "4.1.20-1.9 SMP mod_unload ARMv7 p2v8 "
 },
 "cu": [
 "firmware-dvb-usb-tbs5927",
+"tbs-kernel-module-dvb-usb-tbs5927-3.14.28-1.12",
+"tbs-kernel-module-dvb-usb-tbs5927-3.14.28-1.8",
+"tbs-kernel-module-dvb-usb-tbs5927-4.1.20-1.9",
 "tbs-kernel-module-dvb-usb-tbs5927-4.1.45-1.17"
 ],
+"cu_masini": {
+"vuduo4k": [
+"firmware-dvb-usb-tbs5927",
+"tbs-kernel-module-dvb-usb-tbs5927-4.1.45-1.17"
+],
+"vuduo4klite": [
+"firmware-dvb-usb-tbs5927",
+"tbs-kernel-module-dvb-usb-tbs5927-4.1.20-1.9"
+],
+"vuduo4kse": [
+"firmware-dvb-usb-tbs5927",
+"tbs-kernel-module-dvb-usb-tbs5927-4.1.45-1.17"
+],
+"vusolo4k": [
+"firmware-dvb-usb-tbs5927",
+"tbs-kernel-module-dvb-usb-tbs5927-3.14.28-1.8"
+],
+"vuultimo4k": [
+"firmware-dvb-usb-tbs5927",
+"tbs-kernel-module-dvb-usb-tbs5927-3.14.28-1.12"
+],
+"vuuno4k": [
+"firmware-dvb-usb-tbs5927",
+"tbs-kernel-module-dvb-usb-tbs5927-3.14.28-1.12"
+],
+"vuuno4kse": [
+"firmware-dvb-usb-tbs5927",
+"tbs-kernel-module-dvb-usb-tbs5927-4.1.20-1.9"
+],
+"vuzero4k": [
+"firmware-dvb-usb-tbs5927",
+"tbs-kernel-module-dvb-usb-tbs5927-4.1.20-1.9"
+]
+},
 "fel": "tuner"
 }
 }

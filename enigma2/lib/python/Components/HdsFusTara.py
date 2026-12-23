@@ -2,32 +2,32 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsFusTara.py: fusul orar aflat dupa adresa de internet, de pe serverul nostru, numai cat omul nu l-a ales singur.
+# HdsFusTara.py: time zone found via internet address, from our server, only as long as the user hasn't chosen it themselves.
 #
-# De ce: inainte, Timezones.autoDetectTimezone intreba un serviciu strain (ip-api.com) o singura data, la pornirea
-# interfetei, cu 2,5 s de asteptare: la prima pornire reteaua nu era inca gata, deci fusul ramanea Europe/Bucharest
-# pana la o repornire; iar la fiecare pornire cu internet suprascria fusul, si cand omul alesese altul (cu VPN: fus
-# gresit). Acum:
-#   - config.timezone.automat (Da implicit): Nu = fusul ales de om, nu se mai atinge. Devine Nu singur cand omul alege
-#     un fus pe televizor (Screens/Time.py) sau in pagina web /clock (Components/HdsCeas.seteaza); randul
-#     "Fus orar dupa internet" il intoarce la Da;
-#   - raspunsul vine de la serverul nostru (HdsLoculInternet.ADRESA, /receptor/locul): tara si coordonatele orasului.
-#     Cererea e HdsLoculInternet._citesteUrl, care iese pe langa VPN-ul receptorului (ocolesteVpn), deci fusul e al
-#     casei omului si cu VPN-ul pornit (la fel limba aleasa dupa tara, Components/HdsLimbaTara.py);
-#     Pentru UA: Europe/Kyiv sau aliasul Europe/Kiev, daca exista in lista ecranului; altfel fusul ramane neschimbat.
-#     Pentru celelalte tari: campul "fus" daca serverul il da; altfel fusul tarii din /usr/share/zoneinfo/zone.tab (pachetul
-#     tzdata-core, pe toate modelele) cel mai apropiat de coordonate (Spania: Madrid sau Canare; Rusia: 11 fusuri).
-#     Numai fusurile din /etc/timezone.xml (lista ecranului) se pot pune. Niciun serviciu strain nu e intrebat;
-#   - la prima pornire limba asistentului (Components/HdsLimbaTara.py) intreaba deja serverul: fusul foloseste acelasi
-#     raspuns (o singura cerere). La celelalte porniri un fir propriu asteapta ruta implicita (fara conexiune, numai
-#     tabelele nucleului) si reincearca pana la TERMEN_S (dupa flash certificatul poate parea nevalabil pana la NTP);
-#   - dupa primul NTP reusit al pornirii (Components/HdsCeas.py), daca fusul nu s-a aflat inca, o incercare noua: la om
-#     internetul vine uneori abia dupa o cadere, la zeci de minute;
-#   - fusul se pune pe firul enigma2 (reactor.callFromThread), nu din fir: notificarea lui config.timezone.val schimba
-#     /etc/localtime si TZ.
+# Why: before, Timezones.autoDetectTimezone asked a foreign service (ip-api.com) once, at interface boot, with 2,5 s
+# wait: at the first boot the network wasn't ready yet, so the time zone remained Europe/Bucharest until a reboot; and
+# at every boot with internet it overwrote the time zone, even when the user had chosen another one (with VPN: wrong time
+# zone). Now:
+#   - config.timezone.automat (Yes by default): No = timezone chosen by user, no longer touched. Becomes No by itself when the user
+#     chooses a timezone on the TV (Screens/Time.py) or on the web page /clock (Components/HdsCeas.seteaza); the
+#     "Timezone by internet" row turns it back to Yes.
+#   - the response comes from our server (HdsLoculInternet.ADRESA, /receptor/locul): country and city coordinates. The request
+#     is HdsLoculInternet._readUrl, which goes outside the receiver's VPN (ocolesteVpn), so the timezone is the user's local
+#     one even with the VPN on (likewise the language chosen by country, Components/HdsLimbaTara.py); For
+#     UA: Europe/Kyiv or the alias Europe/Kiev, if it exists in the screen list; otherwise the timezone remains unchanged.
+#     For other countries: the "timezone" field if the server provides it; otherwise the country's timezone from /usr/share/zoneinfo/zone.tab
+#     (the tzdata-core package, on all models) closest to the coordinates (Spain: Madrid or Canaries; Russia: 11
+#     timezones). Only timezones from /etc/timezone.xml (screen list) can be set. No foreign service is queried;
+#   - at first boot the assistant language (Components/HdsLimbaTara.py) already queries the server: the timezone uses
+#     the same response (a single request). At other boots a dedicated thread waits for the default route (no connection,
+#     only kernel tables) and retries until TERMEN_S (after flash the certificate may seem invalid until NTP);
+#   - After the first successful NTP of the boot (Components/HdsCeas.py), if the timezone has not been found yet, a new attempt: at the user's,
+#     the internet sometimes comes only after a drop, after tens of minutes.
+#   - the time zone is set on the enigma2 thread (reactor.callFromThread), not from the thread: the notification of config.timezone.val changes
+#     /etc/localtime and TZ.
 #
-# Fisierul nu importa nimic din enigma la incarcare: probele de pe PC inlocuiesc reteaua, cererea, firul, fisierele
-# si aplicarea.
+# The file does not import anything from enigma on load: PC tests replace the network, request, thread, files, and
+# application.
 
 import json
 import math
@@ -41,14 +41,14 @@ PAS_RETEA_S = 1.0
 TIMP_CERERE_S = 4.0
 PAUZA_S = 5.0
 TERMEN_S = 180.0
-# cat asteapta firul raspunsul limbii la prima pornire (HdsLimbaTara.TERMEN_S e 90 s)
+# how long the thread waits for the language response at first boot (HdsLimbaTara.TERMEN_S is 90 s)
 ASTEPTARE_LIMBA_S = 100.0
 
 NIMIC = "nimic"
 LUCREAZA = "lucreaza"
 GATA = "gata"
 
-# raspuns: ultimul (cod, corp) primit de la server, folosit si de locul antenei (HdsLoculInternet, o singura cerere)
+# Response: the last (code, body) received from the server, also used by the antenna location (HdsLoculInternet, a single request).
 _STARE = {"stare": NIMIC, "fus": "", "motiv": "", "dupa_ntp": False, "raspuns": None}
 _ZAVOR = threading.Lock()
 
@@ -83,10 +83,10 @@ def _pune(**valori):
 		_STARE.update(valori)
 
 
-# ---------------------------------------------------------------- alegerea fusului (fara efecte)
+# ---------------------------------------------------------------- timezone selection (no effects)
 
 def coordonate(text):
-	"""coordonatele din zone.tab (ISO 6709: +DDMM+DDDMM sau +DDMMSS+DDDMMSS) -> (lat, lon) in grade; None daca nu"""
+	"""Coordinates from zone.tab (ISO 6709: +DDMM+DDDMM or +DDMMSS+DDDMMSS) -> (lat, lon) in degrees; None if not."""
 	if not isinstance(text, str) or len(text) < 11 or text[0] not in "+-":
 		return None
 	for i in range(1, len(text)):
@@ -110,7 +110,7 @@ def coordonate(text):
 
 
 def citesteZone(cale=None, text=None):
-	"""zone.tab -> [(tara, lat, lon, fus)], in ordinea din fisier; [] daca lipseste"""
+	"""zone.tab -> [(country, lat, lon, timezone)], in file order; [] if missing."""
 	if text is None:
 		try:
 			with open(cale or FISIER_ZONE, "r", encoding="utf-8") as f:
@@ -141,8 +141,8 @@ def _numar(x, maxim):
 
 
 def dinRaspuns(corp):
-	"""corpul raspunsului serverului (octeti) -> {"tara", "lat", "lon", "fus"}; lat/lon None si fus "" cand lipsesc.
-	ValueError daca nu se poate folosi (fara codul tarii nu se stie nimic)."""
+	"""Server response body (bytes) -> {"country", "lat", "lon", "timezone"}; lat/lon None and timezone "" when
+	missing. ValueError if unusable (without country code nothing is known)."""
 	if not isinstance(corp, (bytes, bytearray)) or len(corp) > MARIME_MAX:
 		raise ValueError("raspuns lipsa sau prea mare")
 	try:
@@ -171,10 +171,10 @@ def distantaKm(lat1, lon1, lat2, lon2):
 
 
 def alegeFus(loc, zone, disponibile):
-	"""loc (din dinRaspuns), zone (citesteZone), disponibile (fusurile din timezone.xml) -> (fus, motiv); fus "" cand
-	nu se poate alege fara sa ghicim"""
+	"""location (from dinRaspuns), zones (citesteZone), available (timezones from timezone.xml) -> (timezone, motive); timezone "" when
+	it cannot be chosen without guessing"""
 	disponibile = set(disponibile or ())
-	# Punctele din zone.tab nu delimiteaza teritoriul unui fus orar.
+	# Points in zone.tab do not delimit the territory of a timezone.
 	if loc["tara"] == "UA":
 		for fus in ("Europe/Kyiv", "Europe/Kiev"):
 			if fus in disponibile:
@@ -193,10 +193,10 @@ def alegeFus(loc, zone, disponibile):
 	return z[3], "cel mai apropiat fus al tarii %s" % loc["tara"]
 
 
-# ---------------------------------------------------------------- semnul omului si fusurile ecranului (enigma)
+# ---------------------------------------------------------------- user sign and screen timezones (enigma)
 
 def automat():
-	"""True cat omul nu a ales singur fusul (config.timezone.automat); True si cand semnul nu exista inca"""
+	"""True as long as the user has not chosen the timezone themselves (config.timezone.automat); True also when the sign does not exist yet."""
 	try:
 		from Components.config import config
 		el = config.timezone.content.items.get("automat")
@@ -206,14 +206,14 @@ def automat():
 
 
 def _disponibile():
-	"""[(nume din ecran, fus)] din /etc/timezone.xml (Components/Timezones.py)"""
+	"""[(name from screen, timezone)] from /etc/timezone.xml (Components/Timezones.py)."""
 	from Components.Timezones import timezones
 	return list(timezones.timezones)
 
 
 def aplica(fus, motiv):
-	"""Pe firul enigma2: pune fusul in config.timezone.val (notificarea lui schimba /etc/localtime), daca omul tot nu
-	l-a ales intre timp. -> True daca s-a schimbat ceva."""
+	"""On the enigma2 thread: set the timezone in config.timezone.val (its notification changes /etc/localtime), if the user has not
+	chosen it in the meantime. -> True if something changed."""
 	if not automat():
 		jurnal("fusul %s nu se pune: omul a ales intre timp fusul" % fus)
 		return False
@@ -241,7 +241,7 @@ def _peFirulPrincipal(functie):
 	reactor.callFromThread(functie)
 
 
-# ---------------------------------------------------------------- cererea (pe fir)
+# ---------------------------------------------------------------- request (on thread)
 
 def _locul():
 	from Components import HdsLoculInternet
@@ -254,8 +254,8 @@ def _limba():
 
 
 def raspunsLimba(ceas=None, dormi=None, limba=None):
-	"""La prima pornire: raspunsul pe care l-a primit cautarea limbii (asteapta cat ea lucreaza). -> (cod, corp) sau
-	None daca limba nu a intrebat serverul (sau nu a primit raspuns)"""
+	"""At first boot: the response received by the language search (waits while it works). -> (code, body) or None if
+	the language did not query the server (or received no response)."""
 	ceas = ceas or time.monotonic
 	dormi = dormi or time.sleep
 	try:
@@ -274,7 +274,7 @@ def raspunsLimba(ceas=None, dormi=None, limba=None):
 
 
 def cere(retea_=None, citeste_url=None, ceas=None, dormi=None, adresa=None):
-	"""Blocanta, numai pe fir: -> (cod, corp) sau (None, motiv)"""
+	"""Blocking, only on thread: -> (code, body) or (None, motive)."""
 	ceas = ceas or time.monotonic
 	dormi = dormi or time.sleep
 	if retea_ is None or citeste_url is None or adresa is None:
@@ -298,7 +298,7 @@ def cere(retea_=None, citeste_url=None, ceas=None, dormi=None, adresa=None):
 
 
 def afla(raspuns=None, zone=None, disponibile=None, **k):
-	"""-> (fus, motiv). `raspuns` = (cod, corp) deja primit (prima pornire); altfel o cerere."""
+	"""-> (timezone, motive). `raspuns` = (code, body) already received (first boot); otherwise a request."""
 	cod, corp = raspuns if raspuns is not None else cere(**k)
 	if cod is None:
 		return "", corp
@@ -333,7 +333,7 @@ def _lucreaza(prima, aplica_=None, pe_fir=None, **k):
 
 
 def porneste(prima=False, fir=None, **k):
-	"""Porneste aflarea pe un fir daemon (nu asteapta). Nimic daca omul a ales fusul sau daca firul lucreaza deja."""
+	"""Starts discovery on a daemon thread (does not wait). Nothing if the user has chosen the timezone or if the thread is already working."""
 	if not automat():
 		return False
 	with _ZAVOR:
@@ -353,7 +353,7 @@ def porneste(prima=False, fir=None, **k):
 
 
 def laPornire(prima=None, **k):
-	"""Din Components/SetupDevices.py, dupa limba (HdsLimbaTara.laPornire). Nu arunca."""
+	"""From Components/SetupDevices.py, by language (HdsLimbaTara.laPornire). Do not discard."""
 	try:
 		_pune(stare=NIMIC, fus="", motiv="", dupa_ntp=False, raspuns=None)
 		if not automat():
@@ -367,8 +367,8 @@ def laPornire(prima=None, **k):
 
 
 def dupaNtp(**k):
-	"""Din Components/HdsCeas.py, pe firul enigma2, dupa un NTP reusit: o incercare noua, o data pe pornire, daca fusul
-	nu s-a aflat inca. Nu arunca."""
+	"""From Components/HdsCeas.py, on the enigma2 thread, after a successful NTP: a new attempt, once per boot, if the timezone has
+	not been found yet. Do not throw."""
 	try:
 		s = stare()
 		if s["dupa_ntp"] or s["stare"] == LUCREAZA or (s["stare"] == GATA and s["fus"]):
@@ -381,7 +381,7 @@ def dupaNtp(**k):
 
 
 def omulAAles():
-	"""Din ecran si din web, cand omul alege un fus: semnul Nu, salvat."""
+	"""From screen and web, when the user chooses a timezone: No sign, saved."""
 	try:
 		from Components.config import config
 		el = config.timezone.content.items.get("automat")
@@ -393,5 +393,5 @@ def omulAAles():
 
 
 def textStare():
-	"""randul de stare pentru ecran si web"""
+	"""Status row for screen and web."""
 	return _t(TEXT_AUTOMAT) if automat() else _t(TEXT_ALES)

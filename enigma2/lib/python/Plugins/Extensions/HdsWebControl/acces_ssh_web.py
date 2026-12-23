@@ -2,49 +2,49 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# acces_ssh_web.py: "Parola receptorului" in interfata web (HdsWebControl), perechea ecranului receptorului
-# (Screens/HdsAccesSsh.py, Setari > Retea & Conexiuni > Parola receptorului). Aceleasi date, aceleasi texte si aceleasi
-# comenzi, din aceleasi module, Components/HdsAccesSsh.py si Components/HdsParolaLocala.py: parola din reteaua de acasa
-# (una singura, numai daca o vrea omul; "pusă" / "nepusă", bifele unde se cere), cum te conectezi (FTP numai cand
-# serverul FTP merge), cheile SSH (adauga din text lipit sau de pe stick, sterge) si, ca optiune, textul brut al
-# fisierelor serverelor SSH si FTP.
+# acces_ssh_web.py: "Receiver password" in the web interface (HdsWebControl), pair of the receiver screen
+# (Screens/HdsAccesSsh.py, Settings > Network & Connections > Receiver password). Same data, same texts and same commands,
+# from the same modules, Components/HdsAccesSsh.py and Components/HdsParolaLocala.py: password from the home network (only
+# one, only if the person wants it; "set" / "not set", checkboxes where required), how you connect (FTP only when
+# the FTP server is running), SSH keys (add from pasted text or from stick, delete) and, as an option, raw
+# text of SSH and FTP server files.
 #
-# In casa nicio parola si niciun cod. Codul de pe televizor (nivelul "asociat") s-a scos:
-# pagina si comenzile ei merg din orice browser care a trecut poarta comuna a HdsJsonResource (reteaua locala; cand omul
-# si-a pus parola si a bifat interfata web, browserul a scris-o o data la intrare). Parola nu se mai arata nicaieri dupa
-# salvare: nici GET-ul, nici vreo alta ruta nu o dau. Cat o scrie, omul o vede (camp text obisnuit).
-#   GET  /api/ssh-access                          starea, fara parola si fara hash
-#   POST /api/ssh-access-set     (corp: parola=)  parola omului: orice text pe un rand; prima data se cere peste tot
-#   POST /api/ssh-access-delete-password            parola stearsa: in casa nu se mai cere nicaieri (fara confirmare)
-#   POST /api/ssh-access-location     (unde=web,ftp,...) bifele: unde se cere parola pusa (gol: nicaieri)
-#   POST /api/ssh-access-add   (corp: cheie=)  cheile publice lipite (una sau mai multe, si blocuri SSH2); acelasi
-#                                                drum si pentru "Adaugă cheia acestui calculator": pagina citeste
-#                                                fisierul .pub ales de pe calculator (input type=file, FileReader) si
-#                                                trimite textul lui ca pe o cheie lipita (aceleasi verificari)
-#   POST /api/ssh-access-stick                    cheile din dosarul hdsatelit/ssh de pe stick
-#   POST /api/ssh-access-delete?amprenta=..&confirmat=1   sterge o cheie
-#   GET  /api/ssh-access-raw?pagina=<n>          textul brut al unui fisier (fara /etc/shadow si fara parola)
-#   GET  /ssh-access                              pagina
-# Comenzile pornesc o lucrare pe firul modulului (una deodata, comuna cu televizorul) si raspund pe loc; pagina citeste
-# rezultatul din GET /api/ssh-access ("lucrare") si il arata langa butoanele casetei din care a pornit.
-# Etichetele paginii si mesajele din script trec prin _t() (ETICHETE, TEXTE_JS), iar lang e limba receptorului.
+# In the house no password and no code. The code from the TV ("associated" level) was
+# removed: the page and its commands work from any browser that passed the common gate of HdsJsonResource (local network;
+# when the person set their password and checked the web interface, the browser wrote it once at entry). The password
+# is no longer shown anywhere after saving: neither GET nor any other route gives it. While typing
+#   it, the person sees it (regular text field). GET /api/ssh-access state, without
+#   password and without hash POST /api/ssh-access-set (body: password=) person's password: any text on one line;
+#   the first time it is requested everywhere POST /api/ssh-access-delete-password password deleted: in the house
+#   it is no longer requested anywhere (without confirmation) POST /api/ssh-access-location (where=web,ftp,...)
+#   checkboxes: where the set password is required (empty: nowhere) POST /api/ssh-access-add (body: key=) pasted
+#                                                public keys (one or more, and SSH2 blocks); same path also for
+#                                                "Add this computer's key": the page reads the .pub file chosen
+#                                                from the computer (input type=file, FileReader) and sends
+#   its text as a pasted key (same checks) POST /api/ssh-access-stick keys from the
+#   hdsatelit/ssh folder on the stick POST /api/ssh-access-delete?fingerprint=..&confirmed=1
+#   deletes a key GET /api/ssh-access-raw?page=<n> raw text of a file (without /etc/shadow
+#   and without password) GET /ssh-access page
+# Commands start a job on the module thread (one at a time, common with the TV) and respond immediately; the page reads
+# the result from GET /api/ssh-access ("job") and shows it next to the box buttons from which it started.
+# Page labels and script messages pass through _t() (LABELS, TEXTE_JS), and lang is the receiver language.
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2 si citesc numai cateva fisiere mici; ce scrie sau porneste un
-# program merge pe firul lucrarilor. Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor.
+# THREAD: render_GET / render_POST runs on the enigma2 thread and reads only a few small files; what a program writes
+# or starts goes on the job thread. The file imports nothing from enigma2 at load: PC tests provide their module.
 
-# textul lipit: cateva chei publice (o cheie RSA de 4096 de biti are ~750 de semne); corpul cererii are oricum cel mult
-# 64 KB (_CerereHds din plugin.py)
+# pasted text: several public keys (a 4096-bit RSA key is ~750 characters); request body is at most 64 KB
+# (_CerereHds from plugin.py)
 MAX_TEXT_WEB = 16384
 MAX_AMPRENTA = 64
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textul se traduce la afisare cu _t()."""
+	"""Marker for xgettext (--keyword=N_), no effect: text is translated at display time with _t()."""
 	return text
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -67,18 +67,18 @@ def _arg(request, nume, maxim=200):
 	v = valori[0]
 	if isinstance(v, bytes):
 		v = v.decode("utf-8", "replace")
-	# REGULA 0, WEB8: valoarea intreaga, `maxim` nu mai taie
+	# RULE 0, WEB8: integer value, `maximum` no longer truncates
 	return str(v)
 
 
 def _lucrare(nume):
-	"""Caseta paginii in care se arata o lucrare si rezultatul ei."""
+	"""Page box where a job and its result are shown."""
 	return {"pune-parola": "parola", "sterge-parola": "parola", "unde": "parola", "adauga-chei": "chei", "stick": "chei",
 		"sterge-cheie": "chei"}.get(nume or "", "")
 
 
 def stare(A=None):
-	"""Starea pentru pagina: ce arata ecranul de pe televizor, cu textele lui, fara parola."""
+	"""Status for the page: what the TV screen shows, with its texts, without the password."""
 	A = _a(A)
 	s = A.stare()
 	lucrare = s["lucrare"]
@@ -117,7 +117,7 @@ def _pornit(A, numar, mesaj):
 
 
 def brut(request, A=None):
-	"""Textul brut al unui fisier din paginiBrute() (fara /etc/shadow si fara fisierul parolei)."""
+	"""Raw text of a file from paginiBrute() (excluding /etc/shadow and password file)."""
 	A = _a(A)
 	pagini = A.paginiBrute()
 	try:
@@ -130,7 +130,7 @@ def brut(request, A=None):
 
 
 def pune(request, A=None):
-	"""Parola omului (corp: parola=): orice text pe un rand, fara alta conditie."""
+	"""User password (body: password=): any text on one line, no other condition."""
 	A = _a(A)
 	from .descarcare_subtitrari_web import _cheiDinAdresa
 	if "parola" in _cheiDinAdresa(request):
@@ -148,7 +148,7 @@ def stergeParola(request, A=None):
 
 
 def unde(request, A=None):
-	"""Bifele (unde=web,ftp,...; gol: nicaieri)."""
+	"""Checkboxes (where=web,ftp,...; empty: nowhere)."""
 	A = _a(A)
 	servicii = [k for k, _v in A._parolaLocala().TXT_SERVICII]
 	alese = [x for x in _arg(request, "unde", 200).split(",") if x]
@@ -183,11 +183,11 @@ def sterge(request, A=None):
 
 
 def rute(baza, resource, A=None, sesiune_cerere=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py. `sesiune_cerere`
-	ramane in semnatura pentru probele de dinainte; poarta e numai cea comuna (fara nivelul codului)."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py. `sesiune_cerere`
+	remains in the signature for previous tests; the gate is only the common one (excluding code level)."""
 
 	class StareResource(baza):
-		"""GET /api/ssh-access: numai citire."""
+		"""GET /api/ssh-access: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -196,7 +196,7 @@ def rute(baza, resource, A=None, sesiune_cerere=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class BrutResource(baza):
-		"""GET /api/ssh-access-raw: numai citire."""
+		"""GET /api/ssh-access-raw: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -215,7 +215,7 @@ def rute(baza, resource, A=None, sesiune_cerere=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # poarta cere POST din browser
+			return self.render_POST(request)   # gate requires POST from browser
 
 	class PuneResource(_Comanda):
 		lucru = staticmethod(pune)
@@ -236,7 +236,7 @@ def rute(baza, resource, A=None, sesiune_cerere=None):
 		lucru = staticmethod(sterge)
 
 	class PaginaResource(resource.Resource):
-		"""GET /ssh-access: pagina "Parola receptorului"."""
+		"""GET /ssh-access: "Receiver password" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -256,7 +256,7 @@ def rute(baza, resource, A=None, sesiune_cerere=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /languages si /watchdog: reteaua locala si browserul intrat (liber sau cu parola), sau ?token=."""
+	"""Same gate as /languages and /watchdog: local network and logged-in browser (free or with password), or ?token=."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -274,7 +274,7 @@ def pagina(request):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); modulul incarcat singur (probele de pe PC) da „Meniu”."""
+	"""Path from TV to screen (meniu_web.drumHtml); module loaded alone (PC tests) gives "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -283,7 +283,7 @@ def _drumMeniu(id_intrare):
 
 
 def _limba():
-	"""Limba receptorului pentru lang (de ex. „de” din „de_DE”); „ro” fara limba citibila (probele de pe PC)."""
+	"""Receiver language for lang (e.g., "de" from "de_DE"); "ro" without readable language (PC tests)."""
 	try:
 		from Components.Language import language
 		cod = (language.getLanguage() or "").split("_")[0].lower()
@@ -295,12 +295,12 @@ def _limba():
 
 
 def _json(obiect):
-	"""JSON pentru interiorul lui <script>: fara „</” (nu poate inchide scriptul)."""
+	"""JSON for inside <script>: no "</" (cannot close the script)."""
 	import json
 	return json.dumps(obiect, ensure_ascii=False).replace("</", "<\\/")
 
 
-# etichetele fixe ale paginii: __T_<CHEIE>__ in PAGINA, traduse si scapate pentru HTML
+# fixed page labels: __T_<KEY>__ in PAGE, translated and escaped for HTML
 ETICHETE = {
 	"TITLU": N_("Parola receptorului"),
 	"INCARCARE": N_("Se citește starea..."),
@@ -330,10 +330,10 @@ ETICHETE = {
 	"FISIER": N_("Fișierul"),
 }
 
-# nota de jos: %s e drumul din meniul televizorului (HTML facut de meniu_web.drumHtml)
+# footer note: %s is the path from the TV menu (HTML made by meniu_web.drumHtml)
 NOTA_TV = N_("Aceleași lucruri sunt și în meniul receptorului, în %s.")
 
-# mesajele scriptului, traduse pe receptor si date paginii ca JSON (TXT)
+# script messages, translated on the receiver and given to the page as JSON (TXT)
 TEXTE_JS = {
 	"neasteptat": N_("Receptorul a răspuns neașteptat (HTTP %s)."),
 	"necitit": N_("Receptorul nu a putut citi starea."),
@@ -682,9 +682,9 @@ citeste().then(planifica, planifica);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 TEXTE_PAGINA = {
 	"html": (
 		N_("__T_CUM_FTP__ <span class=\"cod\" id=\"comandaFtp\">ftp://receptor</span>"),
@@ -698,10 +698,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

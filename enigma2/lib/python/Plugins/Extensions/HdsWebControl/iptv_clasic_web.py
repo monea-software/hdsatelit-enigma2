@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Lista IPTV compacta: aceleasi buchete, grila, favorite si zap ca pe receptor.
+"""Compact IPTV list: same bouquets, grid, favorites, and zap as on the receiver.
 
-Referintele cu adrese raman aici. Browserul primeste numai identificatorii opaci
-ai listei comune. Fiecare grupa se pregateste intr-o felie a buclei interfetei.
+References with addresses remain here. Browser receives only opaque identifiers
+of the common list. Each group is prepared in a slice of the interface loop.
 """
 import hashlib
 import time

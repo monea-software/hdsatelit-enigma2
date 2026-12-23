@@ -1,5 +1,5 @@
 # -*- coding: UTF-8 -*-
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from enigma import eListboxPythonMultiContent, gFont, RT_HALIGN_CENTER, RT_VALIGN_CENTER, getPrevAsciiCode
 from .Screen import Screen
 from Components.Language import language
@@ -8,7 +8,7 @@ from Components.Sources.StaticText import StaticText
 from Components.Label import Label
 from Components.HdsTextUnicode import stergeUltimaLitera
 try:
-	# HDSatelit: campul de text pe un rand (cand nu mai incape, se vede coada); fara modul, eticheta obisnuita
+	# HDSatelit: text field on one row (when it no longer fits, the tail is seen); without module, usual label
 	from Components.HdsCampText import CampText
 except ImportError:
 	CampText = Label
@@ -17,8 +17,8 @@ from Components.MenuList import MenuList
 from Components.MultiContent import MultiContentEntryText, MultiContentEntryRectangle
 from Components.SkinIcon import culoare, codBun, fontPictograme
 
-# HDSatelit: tasta Enter a tastaturii in alte imagini; pluginurile lor le dau ca style=. Aici numai numele, ca sa se
-# incarce; tastatura noastra arata Enter la fel pentru toate.
+# HDSatelit: keyboard Enter key in other images; their plugins give them as style=. Here only the name,
+# to load; our keyboard shows Enter the same for all.
 VKB_DONE_ICON = 0
 VKB_ENTER_ICON = 1
 VKB_OK_ICON = 2
@@ -32,8 +32,8 @@ VKB_SEARCH_TEXT = 9
 
 
 def antetPesteCamp(antet, camp):
-	"""True daca eticheta tastaturii (instanta ei din skin) se suprapune peste campul de text: dreptunghiurile se ating.
-	Fara una din ele (skinul nu le are), False."""
+	"""True if the keyboard label (its instance from the skin) overlaps the text field: the rectangles touch. Without one
+	of them (skin does not have them), False."""
 	if antet is None or camp is None:
 		return False
 	a, b = antet.position(), camp.position()
@@ -45,7 +45,7 @@ def antetPesteCamp(antet, camp):
 
 
 def _dinTastatura():
-	"""Citeste starea nativa deja incarcata, fara import de pe disc la desenarea tastaturii."""
+	"""Reads the native state already loaded, without disk import when drawing the keyboard."""
 	try:
 		from enigma import eRCMapper
 		mapper = eRCMapper.getInstance()
@@ -58,7 +58,7 @@ def _hdsProTastatura():
 	try:
 		from Components.config import config
 		from Components.HdsSkinuri import esteImaginii
-		# THM0112A: tema Simplu are aceleasi taste desenate (carduri rotunjite, tasta aleasa plina) ca tema Pro
+		# THM0112A: Simplu theme has the same drawn keys (rounded cards, selected key filled) as the Pro theme
 		return config.skin.tema_tv.value in ("pro", "simplu") and esteImaginii(config.skin.primary_skin.value)
 	except (AttributeError, ImportError, KeyError):
 		return False
@@ -77,8 +77,8 @@ def _inaltimeTaste():
 
 
 def _tasteSimplu():
-	"""THM0212A: tastele temei Simplu (macheta Stitch 10-tastatura-pin): taste-card mari in culorile temei. Aspectul nou al
-	tastaturii are tastele lui si ramane; Clasic, Pro si skinurile straine: False, ca pana acum."""
+	"""THM0212A: Simplu theme keys (Stitch 10-keyboard-pin layout): large key-cards in theme colors. The new keyboard
+	look has its own keys and remains; Clasic, Pro and foreign skins: False, as before."""
 	if _aspectNou():
 		return False
 	try:
@@ -89,9 +89,9 @@ def _tasteSimplu():
 
 
 def _bazaSimplu():
-	"""THM0212A: marimea tastelor in procente. Tema Simplu are taste de 1,5 ori cat cele desenate la Pro, la scara ecranului
-	(skinul vine deja rescris la rezolutia lui, deci la 720p tastele raman cat la Pro pe 1080p, intr-o lista cat a lor);
-	altfel 100, ca pana acum."""
+	"""THM0212A: key size in percent. Simplu theme has keys 1,5 times the size of those drawn in Pro, at screen scale (the skin
+	comes already rewritten at its resolution, so at 720p the keys remain as in Pro on 1080p, in a list as long as them);
+	otherwise 100, as before."""
 	if not _tasteSimplu():
 		return 100
 	try:
@@ -104,7 +104,7 @@ def _bazaSimplu():
 
 class VirtualKeyBoardList(MenuList):
 	def __init__(self, list, enableWrapAround=False, baza=100):
-		# baza: marimea tastelor in procente (_bazaSimplu; 100 = ca pana acum)
+		# base: key size in percent (_bazaSimplu; 100 = as before)
 		MenuList.__init__(self, list, enableWrapAround, eListboxPythonMultiContent)
 		self.l.setFont(0, gFont("Regular", (32 if _aspectNou() else 28) * baza // 100))
 		self.l.setFont(3, gFont("Regular", 14 * baza // 100))
@@ -116,10 +116,10 @@ class VirtualKeyBoardList(MenuList):
 		for index in (5, 6):
 			self.l.setFont(index, gFont("Regular", 16 * baza // 100))
 
-# OE-Alliance: VirtualKeyboardNative=1 in tema deseneaza tastele ca dreptunghiuri in culorile temei
-# (VirtualKeyboardNativeColors: fond, fond ales, chenar, text, rosu, verde, galben, albastru; VirtualKeyboardNativeGeometry:
-# spatiu, raza, chenar) cu glifele din VirtualKeyboardNativeIcons (13 coduri, in ordinea de mai jos), fontul
-# <alias name="VirtualKeyboardIcons"/>. Latimile si ordinea tastelor raman ale tastaturii noastre.
+# OE-Alliance: VirtualKeyboardNative=1 in theme draws keys as rectangles in theme colors
+# (VirtualKeyboardNativeColors: background, selected background, border, text, red, green, yellow, blue; VirtualKeyboardNativeGeometry:
+# space, radius, border) with glyphs from VirtualKeyboardNativeIcons (13 codes, in the order below), font <alias
+# name="VirtualKeyboardIcons"/>. The widths and order of the keys remain those of our keyboard.
 _NUME_GLIFE = ("BACKSPACEICON", "DELETEICON", "ENTERICON", "EXITICON", "FIRSTICON", "LASTICON", "LEFTICON", "LOCALEICON",
 	"RIGHTICON", "SHIFTICON", "SPACEICON", "TABICON", "CLEARICON")
 _TASTA_GLIFA = {"EXIT": "EXITICON", "BACKSPACE": "BACKSPACEICON", "CLEAR": "CLEARICON", "SHIFT": "SHIFTICON",
@@ -144,11 +144,15 @@ class _RandTaste(list):
 
 
 def _tasteNative(keys, selectedKey, shiftMode, latimi, marime=100, start=0):
+	# VIT2112A: the look and the theme are asked once for a row, not five times for each key (search in the menu draws ~55 keys at
+	# every opening)
+	aspectNou = _aspectNou()
+	tasteSimplu = _tasteSimplu()
 	culori = _parametruTastatura("VirtualKeyboardNativeColors", (0x00273349, 0x002C61BA, 0x00ffffff, 0x00ffffff, 0x00cc4444, 0x0044cc66, 0x00ddcc44, 0x004488cc))
-	if _aspectNou():
+	if aspectNou:
 		culori = (0x00272d38, 0x00515e72, 0x00c5cfdf, 0x00ffffff, 0x00ed5555, 0x0055d477, 0x00ebd65a, 0x006aafff)
-	elif _tasteSimplu():
-		# tema Simplu: tastele in culorile cardurilor temei (si ale paletei alese), tasta aleasa plina in accent, ca in macheta
+	elif tasteSimplu:
+		# Simplu theme: keys in the colors of the theme cards (and of the chosen palette), selected key filled in accent, as in the layout
 		culori = list(culori)
 		try:
 			from skin import colors
@@ -163,8 +167,8 @@ def _tasteNative(keys, selectedKey, shiftMode, latimi, marime=100, start=0):
 		spatiu, raza, grosime = [max(0, int(v)) for v in geometrie]
 	except (TypeError, ValueError):
 		spatiu, raza, grosime = 4, 6, 2
-	if _tasteSimplu():
-		# tema Simplu: spatiul dintre taste si colturile cresc cu tasta, ca in macheta (taste-card despartite)
+	if tasteSimplu:
+		# Simplu theme: space between keys and corners grow with the key, as in the layout (separated key-cards)
 		spatiu, raza = spatiu * marime // 100, raza * marime // 100
 	try:
 		from skin import parameters
@@ -175,40 +179,47 @@ def _tasteNative(keys, selectedKey, shiftMode, latimi, marime=100, start=0):
 		coduri = (coduri,)
 	glife = dict((n, c) for n, c in zip(_NUME_GLIFE, coduri) if codBun(c))
 	glife.setdefault("CLEARICON", glife.get("DELETEICON"))
-	if _aspectNou():
+	if aspectNou:
 		glife = {}
+		numeAspectNou = {"EXIT":"Exit", "OK":"Enter", "SHIFT":"Shift", "CAPS":"Caps", "TAB":"Tab", "BACKSPACE":"Bksp", "CLEAR":"Clear", "SPACE":"Space", "HOME":"Home", "LEFT":"Left", "RIGHT":"Right", "END":"End", "LANG":"Lang"}
 	sublinieri = {"EXIT": rosu, "OK": verde, "SHIFT": albastru if shiftMode else galben}
-	inaltime = _inaltimeTaste() * marime // 100
+	inaltime = (68 if aspectNou else 45) * marime // 100
+	numite = marime != 100 or aspectNou or _hdsProTastatura()
+	h = max(1, inaltime - spatiu * 2)
+	linie = max(1, grosime)
 	res = _RandTaste(keys)
 	x = start
 	for count, key in enumerate(keys):
 		latime = latimi(key)
 		res.hdsTaste.append((x, latime))
 		activ = selectedKey == count
-		w, h = max(1, latime - spatiu * 2), max(1, inaltime - spatiu * 2)
+		w = latime - spatiu * 2
+		if w < 1:
+			w = 1
 		fondTasta = ales if activ or (key == "SHIFT" and shiftMode) else fond
 		action = key in ("OK", "BACKSPACE")
 		if action:
 			fondTasta = (0x14884F if activ else 0x09683C) if key == "OK" else (0xBB3E46 if activ else 0x91323D)
 			chenar = 0xFFFFFF
 		res.append(MultiContentEntryRectangle(pos=(x + spatiu, spatiu), size=(w, h), backgroundColor=fondTasta,
-			backgroundColorSelected=fondTasta, borderWidth=grosime if activ else (1 if _aspectNou() else 0), borderColor=chenar, borderColorSelected=chenar, cornerRadius=raza))
+			backgroundColorSelected=fondTasta, borderWidth=grosime if activ else (1 if aspectNou else 0), borderColor=chenar, borderColorSelected=chenar, cornerRadius=raza))
 		if not action and key in sublinieri and sublinieri[key] is not None:
-			res.append(MultiContentEntryRectangle(pos=(x + spatiu + raza, inaltime - spatiu - grosime * 2), size=(max(1, w - raza * 2), max(1, grosime)),
+			res.append(MultiContentEntryRectangle(pos=(x + spatiu + raza, inaltime - spatiu - grosime * 2), size=(max(1, w - raza * 2), linie),
 				backgroundColor=sublinieri[key], backgroundColorSelected=sublinieri[key]))
-		cod = glife.get(_TASTA_GLIFA.get(key, "")) if key != "SPACE" else None
+		cod = glife.get(_TASTA_GLIFA[key]) if key != "SPACE" and key in _TASTA_GLIFA else None
 		if cod:
 			eticheta, font = chr(cod), 2
 		else:
 			eticheta = "\u25cc" + key if len(key) == 1 and "\u064b" <= key <= "\u0652" else key
-			if marime != 100 or _aspectNou() or _hdsProTastatura():
-				eticheta = {"EXIT": _("Ieșire"), "BACKSPACE": _("Șterge"), "CLEAR": _("Gol"),
-					"SHIFT": _("Shift"), "SPACE": _("Spațiu"), "OK": _("OK")}.get(key, eticheta)
+			if numite and key in _TASTA_GLIFA:
+				# only the name of this key is translated (before, all six at every key)
+				eticheta = _("Ieșire") if key == "EXIT" else _("Șterge") if key == "BACKSPACE" else _("Gol") if key == "CLEAR" else \
+					_("Shift") if key == "SHIFT" else _("Spațiu") if key == "SPACE" else _("OK")
 			font = 0 if len(eticheta) <= 2 else 1
-			if _aspectNou() and key in ("EXIT", "BACKSPACE", "CLEAR"):
+			if aspectNou and key in ("EXIT", "BACKSPACE", "CLEAR"):
 				font = 3
-		if _aspectNou():
-			eticheta = {"EXIT":"Exit", "OK":"Enter", "SHIFT":"Shift", "CAPS":"Caps", "TAB":"Tab", "BACKSPACE":"Bksp", "CLEAR":"Clear", "SPACE":"Space", "HOME":"Home", "LEFT":"Left", "RIGHT":"Right", "END":"End", "LANG":"Lang"}.get(key, key)
+		if aspectNou:
+			eticheta = numeAspectNou.get(key, key)
 			if key == "OK":
 				font = 1
 		if action:
@@ -220,8 +231,8 @@ def _tasteNative(keys, selectedKey, shiftMode, latimi, marime=100, start=0):
 				font = 4
 		elif key in ("SYMBOLS", "LETTERS"):
 			eticheta = _("Simboluri") if key == "SYMBOLS" else _("Litere")
-			font = 3 if _aspectNou() else 4
-		# textul pe toata tasta (ca in tastatura obisnuita), dreptunghiul cu spatiul din jur
+			font = 3 if aspectNou else 4
+		# text on the whole key (as in the usual keyboard), rectangle with the surrounding space
 		res.append(MultiContentEntryText(pos=(x, 0), size=(latime, inaltime), font=font, text=eticheta,
 			flags=RT_HALIGN_CENTER | RT_VALIGN_CENTER, color=text, color_sel=text))
 		x += latime
@@ -250,8 +261,8 @@ class VirtualKeyBoard(Screen):
 	hdsTastaturaEditabila = True
 
 	def __init__(self, session, title="", text="", *extra, **optiuni):
-		# HDSatelit: pluginurile altor imagini dau si maxSize, visible_width, type, currPos, allMarked, style, windowTitle; aici nu schimba
-		# nimic (tastatura e aceeasi), dar nu mai opresc deschiderea. windowTitle, cand vine, e titlul ferestrei.
+		# HDSatelit: other images' plugins also give maxSize, visible_width, type, currPos, allMarked, style, windowTitle; here it changes nothing
+		# (keyboard is the same), but they no longer stop the opening. windowTitle, when it comes, is the window title.
 		Screen.__init__(self, session)
 		if self.hdsNoua():
 			self.skinName = ["HdsVirtualKeyBoardNou", "VirtualKeyBoard"]
@@ -260,8 +271,8 @@ class VirtualKeyBoard(Screen):
 		titlu = optiuni.get("windowTitle")
 		self._titluFereastra = titlu
 		if titlu:
-			# o metoda, nu lambda: GUISkin.createGUIScreen cheama numai metodele, restul il ruleaza ca cod din skin (exec), deci
-			# lambda dadea "exec() arg 1 must be a string" in jurnal si titlul nu se punea (0.7.8, RSP)
+			# a method, not lambda: GUISkin.createGUIScreen calls only the methods, the rest runs as code from the skin (exec), so
+			# lambda gave "exec() arg 1 must be a string" in the log and the title was not set (0.7.8, RSP)
 			self.onLayoutFinish.append(self._puneTitlulCerut)
 		self.keys_list = []
 		self.shiftkeys_list = []
@@ -270,10 +281,10 @@ class VirtualKeyBoard(Screen):
 		self.shiftMode = False
 		self.text = text
 		self.selectedKey = 0
-		# HDSatelit: cu o tastatura adevarata tastele de pe ecran nu se arata (Components/HdsTastaturaUsb.py): ramane
-		# campul de text, Enter = gata, Esc = renunta, Backspace = sterge; o sageata de pe telecomanda le aduce inapoi
+		# HDSatelit: with a real keyboard the on-screen keys are not shown (Components/HdsTastaturaUsb.py): the text
+		# field remains, Enter = done, Esc = cancel, Backspace = delete; an arrow from the remote control brings them back
 		self.modTastatura = False
-		# locul si marimea ferestrei din skin (pozitia de dat lui move, marimea fara rama), tinute minte la prima strangere
+		# window location and size from the skin (position to give to move, size without frame), remembered at the first shrink
 		self.locSkin = None
 		self.marimeText = 100
 		self._editText = None
@@ -288,10 +299,10 @@ class VirtualKeyBoard(Screen):
 		self["locale"] = Label("")
 		self["header"] = Label(title)
 		self["prompt"] = Label(title)
-		# HDSatelit: campul pe un rand; cand textul nu mai incape, se vede coada lui, ce scrii acum
+		# HDSatelit: field on one row; when the text no longer fits, its tail is seen, what you write now
 		# (Components/HdsCampText.py)
 		self["text"] = CampText(self.text)
-		# THM0212A: marimea tastelor (tema Simplu: taste mari; altfel 100, ca pana acum)
+		# THM0212A: key size (Simplu theme: large keys; otherwise 100, as before)
 		self._hdsBaza = self.hdsBazaTaste()
 		self["list"] = VirtualKeyBoardList([], baza=self._hdsBaza) if self._hdsBaza != 100 else VirtualKeyBoardList([])
 		self._hdsNumeTemeStraine(title)
@@ -326,7 +337,7 @@ class VirtualKeyBoard(Screen):
 
 	@staticmethod
 	def hdsBazaTaste():
-		"""Marimea tastelor in procente (_bazaSimplu: tema Simplu cu taste mari); orice lipsa sau eroare: 100, ca pana acum."""
+		"""Key size in percent (_bazaSimplu: Simplu theme with large keys); any missing or error: 100, as before."""
 		try:
 			return _bazaSimplu()
 		except Exception:
@@ -500,7 +511,7 @@ class VirtualKeyBoard(Screen):
 			max(0, poz.y() - (inaltime - mar.height()) // 2)), eSize(latime, inaltime))
 		if factor == 100:
 			self.locSkin = (poz, mar)
-		# tastele: marimea aleasa peste marimea temei (_hdsBaza; 100 = ca pana acum)
+		# keys: chosen size over theme size (_hdsBaza; 100 = as before)
 		taste = factor * getattr(self, "_hdsBaza", 100) // 100
 		self["list"].l.setItemHeight(_inaltimeTaste() * taste // 100)
 		self["list"].l.setFont(0, gFont("Regular", (32 if self.hdsNoua() else 28) * taste // 100))
@@ -515,13 +526,13 @@ class VirtualKeyBoard(Screen):
 			self._arataEditare()
 
 	def _puneTitlulCerut(self):
-		"""Titlul ferestrei dat la deschidere (windowTitle: pluginurile altor imagini, intrebarea echipei in asistenta)."""
+		"""Window title given at opening (windowTitle: other images' plugins, team question in support)."""
 		self.setTitle(self._titluFereastra)
 
 	def _antetPesteCamp(self):
-		"""0.7.4 (forumul 768, JAKITAKI, o tema din afara): unele teme pun eticheta („header”) chiar peste campul de text,
-		ca indemn, iar textul scris se suprapunea peste ea. Cand cele doua dreptunghiuri se ating, eticheta se ascunde si
-		devine titlul ferestrei (daca cine a deschis tastatura n-a dat alt titlu). In tema noastra nu se ating: nimic."""
+		"""0.7.4 (768 forum, JAKITAKI, an outside theme): some themes put the label ("header") right over the text field, as
+		a prompt, and the written text overlapped it. When the two rectangles touch, the label hides and becomes the window
+		title (if whoever opened the keyboard did not give another title). In our theme they do not touch: nothing."""
 		try:
 			if not antetPesteCamp(getattr(self["header"], "instance", None), getattr(self["text"], "instance", None)):
 				return
@@ -554,9 +565,9 @@ class VirtualKeyBoard(Screen):
 		self._potrivesteFereastra()
 
 	def _josCamp(self):
-		"""Marginea de jos a campului de text in fereastra (cu fundalul si linia lui din skin, adica elementele
-		eLabel/ePixmap care stau pe aceleasi randuri cu el) plus o margine egala cu cea din stanga campului; None fara
-		camp."""
+		"""Bottom margin of the text field in the window (with the background and its line from the skin, i.e., elements
+		eLabel/ePixmap that stay on the same rows as it) plus a margin equal to the one on the left of the field; None without
+		field."""
 		text = getattr(self["text"], "instance", None)
 		if text is None:
 			return None
@@ -565,7 +576,7 @@ class VirtualKeyBoard(Screen):
 		stanga = text.position().x()
 		elemente = [getattr(w, "instance", None) for w in getattr(self, "additionalWidgets", [])]
 		elemente = [e for e in elemente if e is not None]
-		for _ in range(2):      # o linie lipita sub fundalul campului se vede abia dupa ce fundalul a crescut josul
+		for _ in range(2):      # a line glued under the field background is visible only after the background has grown the bottom
 			for e in elemente:
 				y = e.position().y()
 				h = e.size().height()
@@ -575,9 +586,9 @@ class VirtualKeyBoard(Screen):
 		return jos + max(stanga, 0)
 
 	def _potrivesteFereastra(self):
-		"""Fara tastele de pe ecran fereastra se strange pana sub camp: tastele si randurile de sub ele raman in afara
-		ei, deci sub camp nu mai ramane loc gol, pe orice skin (marimea vine din locul campului in skin). Fereastra
-		ramane pe acelasi mijloc. Cu tastele inapoi (o sageata de pe telecomanda) ia din nou locul si marimea din skin."""
+		"""Without on-screen keys, the window shrinks below the field: keys and the rows below them remain outside, so no empty
+		space is left below the field, regardless of the skin (size comes from the field's position in the skin). The
+		window remains centered. With the back keys (a remote control arrow), it regains its position and size from the skin."""
 		inst = getattr(self, "instance", None)
 		if inst is None:
 			return
@@ -586,8 +597,8 @@ class VirtualKeyBoard(Screen):
 		except ImportError:
 			return
 		if self.locSkin is None:
-			# move() adauga deplasarea ramei ferestrei (titlul), iar position() o da cu ea: pozitia de dat lui move()
-			# pentru locul din skin se afla mutand fereastra pe locul ei si vazand unde ajunge
+			# move() adds the displacement of the window frame (title), and position() sets it accordingly: the position to give to move()
+			# for the location in the skin is found by moving the window to its place and seeing where it lands.
 			p = inst.position()
 			inst.move(p)
 			q = inst.position()
@@ -602,8 +613,8 @@ class VirtualKeyBoard(Screen):
 		inst.move(ePoint(poz.x(), poz.y() + (marime.height() - h) // 2))
 
 	def _sageata(self):
-		"""In modul tastatura: True = sageata nu misca nimic (de la tastatura nu are ce misca: campul nu are cursor);
-		de la telecomanda tastele de pe ecran se arata din nou."""
+		"""In keyboard mode: True = arrow moves nothing (nothing to move from the keyboard: the field has no cursor); from
+		the remote control, the on-screen keys are shown again."""
 		if not self.modTastatura:
 			return False
 		if not _dinTastatura():
@@ -611,11 +622,11 @@ class VirtualKeyBoard(Screen):
 		return True
 	
 	def _hdsNumeTemeStraine(self, title):
-		"""Temele scrise pentru celelalte imagini (OE-Alliance) asaza pe tastatura si prompt, mode, locale (Label) si
-		key_red, key_blue (StaticText). Fara ele tastatura temei era refuzata („component 'prompt' not found”) si sub tema
-		omului se vedea tastatura noastra. Numai sub o tema straina (HdsNumeStandard), cu datele noastre: prompt = titlul,
-		locale = limba tastaturii, key_red = ce face rosu aici (sterge ultima litera); mode si key_blue goale (nu avem
-		suprascriere, albastrul nu face nimic)."""
+		"""Themes written for other images (OE-Alliance) place mode, locale (Label), and key_red, key_blue (StaticText) on
+		the keyboard and prompt. Without them, the theme's keyboard was rejected ("component 'prompt' not found") and our keyboard
+		was visible under the user's theme. Only under a foreign theme (HdsNumeStandard), with our data: prompt = title,
+		locale = keyboard language, key_red = what red does here (deletes the last letter); mode and key_blue are empty
+		(we have no override, blue does nothing)."""
 		try:
 			from Components.HdsNumeStandard import adauga
 			adauga(self, "prompt", lambda: Label(title))
@@ -639,7 +650,7 @@ class VirtualKeyBoard(Screen):
 
 	def setLang(self):
 		self._hdsSimboluri = False
-		# Codurile scurte si cele cu cratima folosesc aceeasi asezare ca limba completa.
+		# Short codes and hyphenated ones use the same layout as the full language.
 		cod = (self.lang or "en_EN").replace('-', '_').split('_', 1)[0].lower()
 		self.lang = {"pl": "pl_PL", "ar": "ar_AE", "de": "de_DE", "es": "es_ES", "fi": "fi_FI", "sv": "sv_SE",
 			"sk": "sk_SK", "cs": "cs_CZ", "uk": "uk_UA", "ru": "ru_RU", "ro": "ro_RO", "fr": "fr_FR"}.get(cod, "en_EN")
@@ -673,8 +684,8 @@ class VirtualKeyBoard(Screen):
 				["SHIFT", "SPACE", "?", "\\", "OK"]]
 			self.nextLang = 'fr_FR'
 		elif self.lang == 'fr_FR':
-			# HDSatelit (AS114, 22.11.2026): tastatura franceza (AZERTY, cu e/a/u cu accent, c cu sedila si vocalele cu
-			# circumflex); fara ea meniul in franceza pornea tastatura in engleza. Tot randuri de cel mult 12 taste.
+			# HDSatelit (AS114, 22.11.2026): French keyboard (AZERTY, with accented e/a/u, c with cedilla, and vowels with
+			# circumflex); without it, the French menu started the keyboard in English. Still rows of at most 12 keys.
 			self.keys_list = [
 				["EXIT", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "BACKSPACE"],
 				["a", "z", "e", "r", "t", "y", "u", "i", "o", "p", "é", "è"],
@@ -761,8 +772,8 @@ class VirtualKeyBoard(Screen):
 				["SHIFT", "SPACE", "?", "\\", "Č", "Ř", "Š", "Ž", "Ú", "Á", "É", "OK"]]
 			self.nextLang = 'uk_UA'
 		elif self.lang.replace('-', '_').split('_', 1)[0].lower() == 'uk':
-			# HDSatelit (cererea unui tester, 30.10.2026): tastatura ucraineana, asezarea obisnuita a tastaturilor ucrainene
-			# (ЙЦУКЕН), cu ґ, є, і, ї si apostroful; tot 5 randuri de 12 taste, ca restul
+			# HDSatelit (a tester's request, 30.10.2026): Ukrainian keyboard, the standard layout for Ukrainian keyboards (ЙЦУКЕН),
+			# with ґ, є, і, ї and the apostrophe; still 5 rows of 12 keys, like the rest.
 			self.lang = 'uk_UA'
 			self.keys_list = [
 				["EXIT", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "BACKSPACE"],
@@ -778,7 +789,7 @@ class VirtualKeyBoard(Screen):
 				["SHIFT", "SPACE", "_", "/", "+", "OK"]]
 			self.nextLang = 'ru_RU'
 		elif self.lang.replace('-', '_').split('_', 1)[0].lower() == 'ru':
-			# HDSatelit: tastatura ruseasca (ЙЦУКЕН), cu ъ, э si ё; tot 5 randuri de 12 taste
+			# HDSatelit: Russian keyboard (ЙЦУКЕН), with ъ, э and ё; still 5 rows of 12 keys.
 			self.lang = 'ru_RU'
 			self.keys_list = [
 				["EXIT", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "BACKSPACE"],
@@ -811,8 +822,8 @@ class VirtualKeyBoard(Screen):
 			]
 			self.nextLang = 'ro_RO'
 		elif self.lang == 'ro_RO':
-			# HDSatelit: tastatura romaneasca (QWERTY, cu a, i, a cu caciula, s si t cu virgula dedesubt), tot 5 randuri de
-			# 12 taste, ca restul (skinul are loc numai pentru atat)
+			# HDSatelit: Romanian keyboard (QWERTY, with a, i, a with circumflex, s and t with comma below), still 5 rows of 12
+			# keys, like the rest (the skin only has room for that much).
 			self.keys_list = [
 				["EXIT", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "BACKSPACE"],
 				["q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "\u0103", "\u00ee"],
@@ -904,13 +915,13 @@ class VirtualKeyBoard(Screen):
 
 	def buildVirtualKeyBoard(self, selectedKey=None):
 		list = []
-		# marimea aleasa (alegeMarime) peste marimea tastelor temei (tema Simplu: taste mari)
+		# chosen size (alegeMarime) over the theme's key size (Simple theme: large keys).
 		factor = getattr(self, "_factorMarime", 100) * getattr(self, "_hdsBaza", 100) // 100
 		factor, unit = self._grid(factor)
-		# YTN2 (0.8.0): un rand de taste costa ~25 ms pe ZGEMMA H8.2H (9 cautari de poze in tema), iar fiecare sageata
-		# refacea toate cele 5 randuri si redesena toata lista: 330-810 ms pe tasta. Randurile facute se tin pentru cat
-		# e deschisa tastatura (cheie: tastele, tasta aleasa, Shift, marimea), iar mai jos se redeseneaza numai randurile
-		# schimbate
+		# YTN2 (0.8.0): one row of keys costs ~25 ms on ZGEMMA H8.2H (9 image searches in the theme), and each
+		# arrow rebuilt all 5 rows and redrew the entire list: 330-810 ms per key. The created rows are kept while
+		# the keyboard is open (key: keys, chosen key, Shift, size), and below that, only the changed rows are
+		# redrawn.
 		randuri = self.__dict__.setdefault("_hdsRanduri", {})
 		def intrare(keys, selected, shift=False):
 			cheie = (tuple(keys), selected, shift, factor, unit)
@@ -927,7 +938,7 @@ class VirtualKeyBoard(Screen):
 		if selectedKey is None:
 			selectedKey = self.selectedKey
 		self.k_list = self.hdsRanduri()
-		# Limba noua poate avea mai putine taste pe rand. Selectia desenata si cea folosita la OK raman identice.
+		# A new language may have fewer keys per row. The drawn selection and the one used for OK remain identical.
 		rand, coloana = divmod(max(0, selectedKey), self.hdsColoane())
 		rand = min(rand, len(self.k_list) - 1)
 		self.selectedKey = rand * self.hdsColoane() + min(coloana, len(self.k_list[rand]) - 1)
@@ -953,7 +964,7 @@ class VirtualKeyBoard(Screen):
 			self["list"].setList(list)
 	
 	def hdsGestMouse(self, fel, x=None, y=None, **optiuni):
-		"""USB si panoul web folosesc chiar dreptunghiurile tastelor desenate."""
+		"""USB and the web panel use the actual rectangles of the drawn keys."""
 		if fel not in ("clic", "dublu") or self.modTastatura:
 			return None
 		inst = getattr(self["list"], "instance", None)
@@ -1171,8 +1182,8 @@ class VirtualKeyBoard(Screen):
 		return False
 
 	def keyGotAscii(self):
-		# caracterele vin numai de la o tastatura adevarata (consola): tastele de pe ecran se ascund si se scrie orice
-		# caracter, nu numai cele care sunt pe tastele de pe ecran
+		# characters come only from a real keyboard (console): on-screen keys are hidden and any character
+		# is typed, not just those on the on-screen keys.
 		char = chr(getPrevAsciiCode())
 		if char >= " " and self._secretOprit():
 			return
@@ -1186,5 +1197,5 @@ class VirtualKeyBoard(Screen):
 		return self.hdsCampSecret and cereOprirePentruSecret(self.session)
 
 
-# numele OE-Alliance al ecranului (tema OverlayHD il importa; lotul TOT, 12.11.2026)
+# OE-Alliance name of the screen (theme OverlayHD imports it; batch TOT, 12.11.2026).
 VirtualKeyboard = VirtualKeyBoard

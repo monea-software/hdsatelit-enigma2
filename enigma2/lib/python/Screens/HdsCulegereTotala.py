@@ -2,16 +2,16 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsCulegereTotala.py: ecranele „Scanare detaliată” (in cod: culegerea canal cu canal). Meniu > Scanare.
+# HdsCulegereTotala.py: "Detailed Scan" screens (in code: channel-by-channel collection). Menu > Scan.
 #
-# HdsCulegereTotala      alegerile (satelitii, toate canalele sau numai cele libere, numai cele neculese sau toate din
-#                        nou), ce face si cat dureaza (planul si estimarea, refacute la 300 ms dupa ultima schimbare),
-#                        reluarea unei treceri oprite; Verde porneste (sau continua), Galben o ia de la capat.
-# HdsCulegereTotalaMers  progresul, jos pe ecran, peste imagine: canalul, pozitia, rotirea antenei, cat a ramas si
-#                        numaratorile; orice tasta opreste (ascultatorul de taste al trecerii), la sfarsit rezultatul.
-# Toata logica (planul, judecata, oprirea, textele, starea) e in Components/HdsCulegereTotala.py; aceeasi pereche in
-# interfata web: /detailed-scan si adresa veche /collection-channels (HdsWebControl/culegere_canale_web.py), care
-# porneste trecerea tot pe televizor, prin porneste_pe_televizor de mai jos.
+# HdsCulegereTotala choices (satellites, all channels or only free ones, only uncollected ones or all again), what
+#                        it does and how long it takes (plan and estimate, recalculated at 300 ms after the last
+#                        change), resuming a stopped pass; Green starts (or continues), Yellow restarts it.
+# HdsCulegereTotalaMers progress, low on screen, over the image: channel, position, antenna rotation, time
+#                        remaining, and counters; any key stops it (pass key listener), at the end the result. All
+# logic (plan, judgment, stop, texts, state) is in Components/HdsCulegereTotala.py; same pair in the web interface:
+# /detailed-scan and the old address /collection-channels (HdsWebControl/culegere_canale_web.py), which
+# starts the pass on the TV as well, via porneste_pe_televizor below.
 
 import time
 
@@ -32,9 +32,9 @@ TOATE = "toate"
 FTA = "fta"
 NECUNOSCUTE = "necunoscute"
 DIN_NOU = "din_nou"
-# Tasta care inchide mesajul de la sfarsitul trecerii (OK sau EXIT) ajunge, in aceeasi apasare, si la ecranul de alegere
-# care tocmai s-a intors: OK ar porni din nou scanarea, EXIT ar inchide si ecranul. Atat timp dupa intoarcere, OK, Verde,
-# Galben, EXIT si Rosu nu fac nimic.
+# The key that closes the message at the end of the pass (OK or EXIT) reaches, in the same press, the choice screen that
+# just returned: OK would start the scan again, EXIT would close the screen. As long as it's after returning, OK, Green,
+# Yellow, EXIT and Red do nothing.
 PAUZA_INTOARCERE_S = 0.8
 
 _ecran = {"mers": None}
@@ -48,7 +48,7 @@ def _factor():
 
 
 def porneste_pe_televizor(session, optiuni, de_la_capat=False):
-	"""Din web: ecranul de progres pe televizor, cu aceleasi alegeri. -> None sau textul pentru om (tradus)."""
+	"""From web: progress screen on TV, with the same choices. -> None or text for the human (translated)."""
 	if session is None:
 		return _("Receptorul nu e gata.")
 	receptor = C.Receptor(session.nav)
@@ -63,9 +63,9 @@ def porneste_pe_televizor(session, optiuni, de_la_capat=False):
 
 
 def refuz_motor(receptor, optiuni, de_la_capat=False, rest=None):
-	"""(fel, text) cand planul are sateliti spre care antena nu se roteste (Components/HdsCulegereTotala.poarta_motor):
-	"loc" = motorul USALS cu locul antenei nestabilit, nu porneste; "orizont" = toti satelitii planului sub orizont.
-	Altfel (None, None)."""
+	"""(type, text) when the plan has satellites towards which the antenna does not rotate (Components/HdsCulegereTotala.poarta_motor):
+	"location" = USALS motor with antenna location not set, does not start; "horizon" = all plan satellites below the horizon.
+	Otherwise (None, None)."""
 	try:
 		if rest is None:
 			rest = C.plan_receptor(optiuni, de_la_capat, receptor)["rest"]
@@ -83,7 +83,7 @@ def refuz_motor(receptor, optiuni, de_la_capat=False, rest=None):
 
 
 def opreste_de_oriunde():
-	"""Din web: oprirea trecerii in curs (canalul de dinainte pus inapoi)."""
+	"""From web: stopping the current pass (previous channel restored)."""
 	return C.opreste(C.OPRIT_CERUT)
 
 
@@ -106,8 +106,8 @@ class HdsCulegereTotala(Screen, ConfigListScreen):
 		self["key_red"] = StaticText(_("Închide"))
 		self["key_green"] = StaticText(_(C.T_PORNESTE))
 		self["key_yellow"] = StaticText("")
-		# panoul HdsCadru1240 arata o tasta StaticText (cu bara ei colorata) numai pe ecranele cu ScreenPath, si numai cand
-		# textul ei nu e gol (Galben apare numai la reluare)
+		# HdsCadru1240 panel shows a StaticText key (with its colored bar) only on screens with ScreenPath, and only when its
+		# text is not empty (Yellow appears only on resume).
 		self["ScreenPath"] = StaticText("")
 		self["plan"] = StaticText(_("Se citește lista de canale…"))
 		self["reluare"] = StaticText("")
@@ -132,7 +132,7 @@ class HdsCulegereTotala(Screen, ConfigListScreen):
 		self.list = [getConfigListEntry(_(C.T_SATELITI), self.sateliti), getConfigListEntry(_(C.T_CANALE), self.canale),
 			getConfigListEntry(_(C.T_CARE), self.care)]
 		ConfigListScreen.__init__(self, self.list, session=session)
-		# OK deschide alegerile randului (ca in scanerele de satelit, cablu si terestru); pornirea numai pe Verde, ca in bara
+		# OK opens row choices (like in satellite, cable, and terrestrial scanners); start only on Green, as in the bar.
 		self["actions"] = ActionMap(["SetupActions", "ColorActions"], {
 			"ok": self.keyAlege,
 			"green": self.keyPorneste,
@@ -226,10 +226,10 @@ class HdsCulegereTotala(Screen, ConfigListScreen):
 		return None
 
 	def _textMarit(self):
-		"""Textul marit (Marimea textului peste 100 %, Components/HdsMarireText): planul (un rand), descrierea si randul
-		reluarii se pun unul sub altul, fiecare cat ii cere textul, pana deasupra tastelor (de la 120 % se pierdea ultimul
-		rand al descrierii, desi dedesubt e loc liber, iar planului i se taiau cozile literelor). La 100 % nu se schimba
-		nimic."""
+		"""Enlarged text (Text size over 100 %, Components/HdsMarireText): the plan (one row), description, and resume row are
+		placed one below the other, each as much as the text requires, up to above the keys (from 120 % the last row of the
+		description was lost, even though there is free space below, and the plan's letter tails were cut). At 100 % nothing
+		changes."""
 		try:
 			from Components import HdsMarireText as MT
 			if not MT.marit():
@@ -245,11 +245,11 @@ class HdsCulegereTotala(Screen, ConfigListScreen):
 			print("[HdsCulegereTotala] textul marit: %s" % e)
 
 	def abiaIntors(self):
-		"""Adevarat in PAUZA_INTOARCERE_S dupa intoarcerea din trecere (tasta care a inchis mesajul de sfarsit)."""
+		"""True in PAUZA_INTOARCERE_S after returning from the pass (key that closed the end message)."""
 		return time.time() - self.intors < PAUZA_INTOARCERE_S
 
 	def keyAlege(self):
-		"""OK: valorile randului luminat in fereastra de alegere a scanerelor (Screens/ScanerCablu.AlegereDinLista)."""
+		"""OK: values of the highlighted row in the scanner choice window (Screens/ScanerCablu.AlegereDinLista)."""
 		if self.abiaIntors() or not self._pregatit:
 			return
 		cur = self["config"].getCurrent()
@@ -302,7 +302,7 @@ class HdsCulegereTotala(Screen, ConfigListScreen):
 		fel, refuz = refuz_motor(self.receptor, self.optiuni(), de_la_capat,
 			None if de_la_capat else self.info["rest"])
 		if fel == "loc":
-			# motorul USALS fara locul antenei (asistenta 289712): OK deschide direct alegerea locului (regula 1f)
+			# USALS motor without antenna location (289712 assistance): OK directly opens location choice (1f rule).
 			self.session.openWithCallback(self._alegeLocul, MessageBox, refuz, MessageBox.TYPE_INFO)
 			return
 		if refuz:
@@ -325,7 +325,7 @@ class HdsCulegereTotala(Screen, ConfigListScreen):
 
 
 class HdsCulegereTotalaMers(Screen):
-	"""Progresul trecerii, jos pe ecran, peste imagine. Skinul HDSatelit nu are ecranul, deci se foloseste cel de aici."""
+	"""Pass progress, at the bottom of the screen, over the image. HDSatelit skin does not have the screen, so the one here is used."""
 	skin = """
 	<screen name="HdsCulegereTotalaMers" resolution="1920,1080" position="center,center" size="1240,190" title="Scanare detaliată" flags="wfNoBorder" backgroundColor="#1010162A">
 		<widget name="titlu" position="24,12" size="1192,44" font="HdsBold;32" foregroundColor="#00F2F4F8" backgroundColor="#1010162A" transparent="1" valign="center" noWrap="1" />
@@ -359,7 +359,7 @@ class HdsCulegereTotalaMers(Screen):
 			self.instance.move(ePoint((d.width() - s.width()) // 2, d.height() - s.height() - int(60 * _factor())))
 		except Exception:
 			pass
-		# pornirea dupa ce ecranul se vede: planul (lamedb, baza) ia o clipa
+		# start after the screen is visible: the plan (lamedb, database) takes a moment.
 		self.ceasPornire.start(200, True)
 
 	def _porneste(self):

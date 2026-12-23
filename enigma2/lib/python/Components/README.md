@@ -36,6 +36,7 @@ The first lines of every file say what it does and who calls it. The main groups
 - Conditional access: `HdsModuleAcces.py` (installed access modules), `HdsEcm.py`, `HdsPasiDecriptare.py`,
   `HdsSoftCsa.py`, `HdsStreamRelay.py`.
 - Sound, picture and display: `HdsSunet.py`, `HdsSetariSunet.py`, `HdsEgalizator.py`, `HdsCalitateImagine.py`,
+  `HdsProfilCuloare.py` (colour profile),
   `HdsAfisaj.py` (front display), `HdsAfisajColor.py` (colour LCD), `HdsRadioDate.py` (radio screen).
 - Network and storage: `HdsRetea.py`, `HdsWlan.py`, `HdsStareRetea.py`, `HdsVpn.py`, `HdsStocareRetea.py`,
   `HdsDiscuri.py`, `HdsMontareDiscuri.py`, `HdsTransmisie.py` (TV in the browser).

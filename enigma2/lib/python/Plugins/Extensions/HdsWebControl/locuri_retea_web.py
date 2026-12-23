@@ -2,31 +2,31 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# locuri_retea_web.py: "Locuri din rețea" in interfata web (HdsWebControl), perechea ecranelor de pe televizor
-# (Screens/HdsLocuriRetea.py, Media > Locuri din retea).
+# locuri_retea_web.py: "Network places" in the web interface (HdsWebControl), pair of the screens on the receiver
+# (Screens/HdsLocuriRetea.py, Media > Network places).
 #
-# O SINGURA LOGICA: locurile, parolele, montarea, cautarea in casa, rasfoirea si redarea sunt in
-# Components/HdsStocareRetea.py; textele si mesajele sunt aceleasi ca pe televizor. Aici: lista locurilor cu starea lor,
-# adaugarea si editarea (parola se scrie, nu se arata niciodata: campul ramane gol, iar gol = neschimbata), montarea si
-# demontarea, proba pentru inregistrari, stergerea, cautarea serverelor din casa, rasfoirea unui loc si pornirea unui
-# film pe televizor, cu subtitrarile de langa el.
+# SINGLE LOGIC: places, passwords, mounting, home search, browsing, and playback are in
+# Components/HdsStocareRetea.py; texts and messages are the same as on the receiver. Here: list of places with their
+# status, adding and editing (password is written, never shown: field remains empty, and empty = unchanged), mounting and
+# unmounting, test for recordings, deletion, searching for servers in the house, browsing a place and starting a movie
+# on the receiver, with subtitles next to it.
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/locations-network                    locurile (fara parole), cautarea in casa
-#   POST /api/locations-network-save           adauga (fara id) sau schimba un loc; parola: gol = neschimbata,
-#                                             sterge_parola=1 = stearsa
-#   POST /api/locations-network-execute?fa=monteaza|demonteaza|viteza|sterge&id=...
-#   POST /api/locations-network-search              porneste cautarea in casa (rezultatul in /api/locations-network)
-#   POST /api/locations-network-browse?id=&cale=   porneste citirea dosarului -> {lucrare}
-#   POST /api/locations-network-folders?fel=&gazda=&utilizator=&id=&port=   lista dosarelor serverului (NFS, SMB) -> {lucrare}
-#   POST /api/locations-network-play?lucrare=&index=   porneste pe televizor fisierul din dosarul citit de acea lucrare
-#   GET  /api/locations-network-job?lucrare=   rezultatul unei lucrari (gata sau nu)
-#   GET  /locations-network                        pagina
+# Routes (common gateway of HdsJsonResource: local network, then ?token= or the associated browser cookie;
+# anything that changes something requires, with cookie, POST, same
+#   origin and the panel's CSRF header): GET /api/locations-network places (without
+#   passwords), home search POST /api/locations-network-save add (without id) or change a place;
+#                                             password: empty = unchanged,
+#   sterge_parola=1 = deleted POST /api/locations-network-execute?fa=monteaza|demonteaza|viteza|sterge&id=...
+#   POST /api/locations-network-search start home search (result in /api/locations-network) POST
+#   /api/locations-network-browse?id=&cale= start folder reading -> {job} POST
+#   /api/locations-network-folders?fel=&gazda=&utilizator=&id=&port= list server folders (NFS, SMB) -> {job}
+#   POST /api/locations-network-play?lucrare=&index= start file from the folder read by that job on
+#   the receiver GET /api/locations-network-job?lucrare= result of a job
+#   (done or not) GET /locations-network page
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2; lucrarile din retea ruleaza pe firele componentei, iar
-# rezultatul lor se tine aici (LUCRARI, cel mult MAX_LUCRARI, cele mai vechi pleaca) pana il cere pagina.
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau componenta lor (S).
+# THREAD: render_GET / render_POST runs on the enigma2 thread; network jobs run on component threads, and their
+# result is kept here (JOBS, at most MAX_LUCRARI, oldest ones leave) until the page requests it. The
+# file imports nothing from enigma2 upon loading: PC tests provide their component (S).
 
 import os
 import time
@@ -74,7 +74,7 @@ def _gata(cheie):
 
 
 def _intrarePagina(i):
-	"""O intrare din dosar pentru pagina (fara adresele serverului)."""
+	"""A folder entry for the page (without server addresses)."""
 	return {"nume": i.get("nume") or "", "dosar": bool(i.get("dosar")), "fel": i.get("fel") or "",
 		"marime": i.get("marime"), "marime_text": _s().marime(i.get("marime")) if not i.get("dosar") else "",
 		"durata": _s().durata(i.get("durata")) if i.get("durata") else "", "cale": i.get("cale") or "",
@@ -113,7 +113,7 @@ def salveaza(a, S=None, sesiune=None):
 
 
 def fa(a, S=None, sesiune=None):
-	"""monteaza, demonteaza, viteza, sterge: pornite aici, rezultatul in starea locului (pagina intreaba din nou)."""
+	"""mount, unmount, speed, delete: started here, result in location status (page asks again)."""
 	S = _s(S)
 	ident = a.get("id") or ""
 	ce = a.get("fa") or ""
@@ -165,7 +165,7 @@ def dosare(a, S=None):
 
 
 def lucrare(a, S=None):
-	"""Rezultatul unei lucrari, pentru pagina: dosarul citit (fara adresele serverului), dosarele, un mesaj."""
+	"""Result of a job, for the page: read folder (without server addresses), folders, a message."""
 	S = _s(S)
 	l = LUCRARI.get(a.get("lucrare") or "")
 	if l is None:
@@ -187,8 +187,8 @@ def lucrare(a, S=None):
 
 
 def reda(a, sesiune=None, S=None):
-	"""Porneste pe televizor fisierul `index` din dosarul citit de lucrarea data (numai din lista citita, niciodata o
-	cale venita din cerere)."""
+	"""Starts the `index` file from the folder read by the given job on TV (only from the read list, never a path
+	coming from a request)."""
 	S = _s(S)
 	l = LUCRARI.get(a.get("lucrare") or "")
 	if l is None or l["fel"] != "rasfoieste" or not l["gata"] or not (l["rez"] or {}).get("ok"):
@@ -213,7 +213,7 @@ def reda(a, sesiune=None, S=None):
 
 
 def argumente(request):
-	"""Argumentele cererii ca text, numai cheile cunoscute; parola numai din corp, fara token."""
+	"""Request arguments as text, only known keys; password only from body, without token."""
 	from .descarcare_subtitrari_web import _cheiDinAdresa
 	din_adresa = _cheiDinAdresa(request)
 	rez = {}
@@ -230,7 +230,7 @@ def argumente(request):
 
 
 def rute(baza, resource, sesiune=None, S=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii)."""
+	"""Resources: ({name: resource under /api}, page resource)."""
 
 	def _eroare(self, request, e):
 		return self._eroare(request, _t("Eroare pe receptor: %s") % e, 500)
@@ -250,8 +250,8 @@ def rute(baza, resource, sesiune=None, S=None):
 				return _eroare(self, request, e)
 
 	def faraDeGet(functie, cuGet=True):
-		"""Resursa unei fapte: POST (din browser, cu CSRF); cuGet=True si GET cu ?token= (scripturi). Rutele care
-		primesc o parola sunt numai POST: parola nu ajunge niciodata intr-o adresa."""
+		"""Action resource: POST (from browser, with CSRF); cuGet=True and GET with ?token= (scripts). Routes
+		receiving a password are POST only: password never ends up in a URL."""
 		class R(baza):
 			schimbaCeva = True
 
@@ -285,7 +285,7 @@ def rute(baza, resource, sesiune=None, S=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /storage."""
+	"""Same gate as /storage."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -741,9 +741,9 @@ citeste();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
+# ---------------------------------------------------------------- page translation
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -840,4 +840,4 @@ def _traducePagina(sablon, fel="pagina"):
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

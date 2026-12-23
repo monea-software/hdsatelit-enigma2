@@ -1,21 +1,21 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Temele (pachetele enigma2-plugin-skins-*) se instaleaza ca in imaginile OE-Alliance, cu --force-overwrite: unele aduc un
-fisier pe care imaginea il are deja (de pilda Components/Converter/genre.py sau Components/Renderer/Pixmap.py), iar fara
-optiune opkg refuza tema. Imaginea trebuie sa ramana intreaga dupa stergerea temei.
+"""Skins (enigma2-plugin-skins-* packages) are installed as in OE-Alliance images, using --force-overwrite: some provide a
+file already present in the image (e.g., Components/Converter/genre.py or Components/Renderer/Pixmap.py), and without the
+option, opkg rejects the skin. The image must remain intact after removing the skin.
 
-Ce face opkg (masurat pe receptorul de proba, opkg 0.10.0, 12.11.2026): cu --force-overwrite fisierul devine al temei
-(randul lui dispare din <info>/enigma2-hdsatelit.list si apare in lista temei), iar la stergerea temei opkg il sterge.
-De aceea, inainte de instalare, fisierele imaginii pe care le aduce tema se copiaza aici, impreuna cu randul lor din
-lista pachetului imaginii; dupa orice lucrare opkg din Extensii si la fiecare pornire a interfetei (refa) se pun la loc
-cele pe care nu le mai tine niciun pachet:
-- tema le tine inca: raman ale ei;
-- le tine iar pachetul imaginii (de pilda dupa o actualizare a imaginii): copia nu mai trebuie, se sterge;
-- le tine alt pachet (alta tema instalata peste): copia trece la acel pachet, se pune la loc cand e sters si el;
-- nu le tine nimeni (tema stearsa, din Extensii, din alt panou sau din linia de comanda): fisierul si randul din lista
-  pachetului imaginii se pun la loc.
-Fisierele temei care erau ale altei teme nu se copiaza (copia imaginii, daca e, sta la tema dinainte)."""
+What opkg does (measured on the test receiver, opkg 0.10.0, 12.11.2026): with --force-overwrite, the file becomes the
+skin's (its row disappears from <info>/enigma2-hdsatelit.list and appears in the skin's list), and upon skin removal,
+opkg deletes it. Therefore, before installation, image files provided by the skin are copied here, along with their
+row from the image package list; after any opkg operation in Extensions and at every interface boot (refa), those no
+longer held by any package are restored:
+- the skin still holds them: they remain its own;
+- the image package holds them again (e.g., after an image update): the copy is no longer needed and is deleted;
+- another package holds them (another skin installed on top): the copy moves to that package and is restored when it is also removed;
+- no one holds them (skin removed, from Extensions, another panel, or command line): the file and the row from the image
+  package list are restored. Skin files
+that belonged to another skin are not copied (the image copy, if it exists, stays with the previous skin)."""
 
 import json
 import os
@@ -26,17 +26,17 @@ import zlib
 
 try:
 	from Components import HdsPachete as P
-except ImportError:          # probele de pe PC
+except ImportError:          # PC tests
 	import HdsPachete as P
 
 PREFIX = 'enigma2-plugin-skins-'
 OPTIUNI_INSTALARE = ('--force-overwrite',)
-OPTIUNI_REINSTALARE = ('--force-reinstall',)  # numai pentru o tema deja inregistrata
+OPTIUNI_REINSTALARE = ('--force-reinstall',)  # only for an already registered skin
 OPTIUNI_ACTUALIZARE = ('--force-overwrite',)
-DOSAR = '/var/lib/hds-teme-suprascrise'   # pe flash (/var/lib ramane la repornire; /var/volatile e in RAM)
+DOSAR = '/var/lib/hds-teme-suprascrise'   # on flash (/var/lib persists on reboot; /var/volatile is in RAM)
 NUME_LISTA = 'lista.json'
-FISIERE_MAX = 20000          # membrii cititi dintr-un .ipk
-MARIME_MAX = 64 * 1024 * 1024   # octetii dezarhivati cititi dintr-un .ipk (numai antetele; continutul se sare)
+FISIERE_MAX = 20000          # members read from an .ipk
+MARIME_MAX = 64 * 1024 * 1024   # unzipped bytes read from an .ipk (headers only; content is skipped)
 
 _ERORI = (tarfile.TarError, OSError, EOFError, ValueError, zlib.error)
 try:
@@ -51,7 +51,7 @@ def _jurnal(text):
 
 
 def eTema(nume):
-	"""numele unui pachet de tema (enigma2-plugin-skins-<nume>)"""
+	"""name of a skin package (enigma2-plugin-skins-<name>)"""
 	return isinstance(nume, str) and nume.startswith(PREFIX) and len(nume) > len(PREFIX) and P.nume_valid(nume)
 
 
@@ -66,10 +66,10 @@ def _dosarInfo(radacina):
 		return _cale(radacina, P.DOSAR_INFO)
 
 
-# ---------------------------------------------------------------- fisierele dintr-un .ipk
+# ---------------------------------------------------------------- files from an .ipk
 
 def _numeMembri(fh):
-	"""caile fisierelor obisnuite din data.tar (absolute, ca in listele opkg); fara despachetare pe disc"""
+	"""paths of regular files in data.tar (absolute, as in opkg lists); without unpacking to disk"""
 	rez = []
 	with tarfile.open(fileobj=fh, mode='r|*') as t:
 		for m in t:
@@ -83,7 +83,7 @@ def _numeMembri(fh):
 
 
 class _Bucata(object):
-	"""un membru al arhivei ar citit pe rand (tarfile in mod flux citeste numai inainte)"""
+	"""an archive member read sequentially (tarfile in stream mode reads forward only)"""
 
 	def __init__(self, fh, marime):
 		self.fh = fh
@@ -100,8 +100,8 @@ class _Bucata(object):
 
 
 def fisiereIpk(cale):
-	"""(numele pachetului, [caile fisierelor]) dintr-un .ipk (ar ca la Debian sau tar.gz ca la opkg-build vechi);
-	(nume, []) sau ('', []) daca nu se poate citi."""
+	"""(package name, [file paths]) from an .ipk (like Debian or tar.gz like old opkg-build);
+	(name, []) or ('', []) if unreadable."""
 	control = P.citeste_control_ipk(cale)
 	nume = control.get('package', '')
 	try:
@@ -129,7 +129,7 @@ def fisiereIpk(cale):
 	return nume, []
 
 
-# ---------------------------------------------------------------- listele opkg
+# ---------------------------------------------------------------- opkg lists
 
 def _randuriLista(cale):
 	try:
@@ -140,7 +140,7 @@ def _randuriLista(cale):
 
 
 def proprietari(cai, radacina='/'):
-	"""{cale: (pachet, randul din lista lui)} pentru caile date, din toate <info>/*.list"""
+	"""{path: (package, its list row)} for given paths, from all <info>/*.list"""
 	cai = set(cai)
 	rez = {}
 	if not cai:
@@ -195,11 +195,11 @@ def _dosarTema(tema, radacina):
 	return os.path.join(_cale(radacina, DOSAR), tema)
 
 
-# ---------------------------------------------------------------- inainte de instalare
+# ---------------------------------------------------------------- before installation
 
 def pastreaza(tema, fisiere, radacina='/'):
-	"""Copiaza fisierele imaginii (ale altui pachet decat o tema) pe care tema `tema` le va suprascrie, cu randul lor din
-	lista pachetului. O copie facuta deja (o actualizare a temei) ramane cea dintai. Intoarce caile copiate acum."""
+	"""Copies image files (of a package other than a skin) that skin `tema` will overwrite, with their row from the
+	package list. A copy already made (a skin update) remains the first one. Returns the paths copied now."""
 	if not eTema(tema) or not fisiere:
 		return []
 	dosar_tema = _dosarTema(tema, radacina)
@@ -240,14 +240,14 @@ def pastreaza(tema, fisiere, radacina='/'):
 
 
 def pastreazaDinIpk(cale_ipk, radacina='/'):
-	"""pastreaza() pentru un .ipk de tema; altceva nu se atinge. Intoarce caile copiate."""
+	"""pastreaza() for a skin .ipk; nothing else is touched. Returns the copied paths."""
 	nume, fisiere = fisiereIpk(cale_ipk)
 	if not eTema(nume):
 		return []
 	return pastreaza(nume, fisiere, radacina)
 
 
-# ---------------------------------------------------------------- dupa lucrare si la pornire
+# ---------------------------------------------------------------- after work and at boot
 
 def _adaugaRand(radacina, pachet, rand):
 	lista = os.path.join(_dosarInfo(radacina), pachet + '.list')
@@ -259,8 +259,8 @@ def _adaugaRand(radacina, pachet, rand):
 
 
 def refa(radacina='/'):
-	"""Pune la loc fisierele imaginii pe care nu le mai tine niciun pachet (vezi capul fisierului). Intoarce caile puse
-	la loc. Fara copii (cazul obisnuit) nu citeste nimic altceva."""
+	"""Restores image files no longer held by any package (see file header). Returns the restored paths.
+	Without copies (the usual case), it reads nothing else."""
 	baza = _cale(radacina, DOSAR)
 	try:
 		teme = sorted(n for n in os.listdir(baza) if eTema(n))
@@ -276,12 +276,12 @@ def refa(radacina='/'):
 			e = d['fisiere'][cale]
 			cine = [p for p, _r in acum.get(cale, ())]
 			if tema in cine:
-				continue                          # tema e inca instalata si il tine
+				continue                          # skin is still installed and holds it
 			copie = _copie(dosar_tema, cale)
 			if e.get('pachet') in cine or not os.path.exists(os.path.join(dosar_info, str(e.get('pachet')) + '.list')):
-				pass                              # al imaginii din nou, sau pachetul imaginii nu mai e: copia nu mai trebuie
+				pass                              # image's again, or image package is gone: copy no longer needed
 			elif cine:
-				# alta tema l-a luat peste: copia trece la ea
+				# another skin took over: the copy switches to it
 				alta = cine[0]
 				if eTema(alta):
 					dosar_alta = os.path.join(baza, alta)
@@ -315,7 +315,7 @@ def refa(radacina='/'):
 		except (IOError, OSError) as er:
 			_jurnal('lista copiilor %s: %s' % (tema, er))
 	try:
-		os.rmdir(baza)                            # gol: la pornire nu se mai porneste nimic
+		os.rmdir(baza)                            # empty: nothing starts at boot
 	except OSError:
 		pass
 	if puse:
@@ -324,7 +324,7 @@ def refa(radacina='/'):
 
 
 def laPornire():
-	"""refa() pe un fir separat, la pornirea interfetei (o tema stearsa din alt panou sau din linia de comanda)"""
+	"""refa() on a separate thread, at interface boot (a skin removed from another panel or command line)"""
 	try:
 		if not os.path.isdir(DOSAR):
 			return

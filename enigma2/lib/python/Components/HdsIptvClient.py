@@ -2,18 +2,18 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsIptvClient: vorbeste cu serverul furnizorului omului si citeste listele: playlist M3U / M3U8, cont Xtream, portal Stalker.
-# Numai un client: datele de acces le scrie omul, de la furnizorul lui. Nu se cauta portaluri, conturi sau adrese MAC si nu se
-# ocoleste nicio protectie.
+# HdsIptvClient: talks to the user's provider server and reads the lists: playlist M3U / M3U8, Xtream account, Stalker portal.
+# Client only: access data is entered by the user, from their provider. No portals, accounts, or MAC addresses are searched, and
+# no protection is bypassed.
 #
-# Tot ce vine de la server sau dintr-o lista e neincredere: margine la marime si la timp, numai http si https pentru surse,
-# numai schemele permise pentru fluxuri (HdsIptvSurse.fluxBun), numele curatate (numeCurat), fara shell, fara cai de fisier.
-# Analiza M3U e liniara: niciun regex pe partile lungi ale unui rand (un rand ostil nu poate tine firul).
+# Everything coming from the server or a list is untrusted: bounds on size and time, only http and https for sources,
+# only permitted schemes for streams (HdsIptvSurse.fluxBun), sanitized names (numeCurat), no shell, no file paths.
+# M3U parsing is linear: no regex on long parts of a line (a hostile line cannot hold the thread).
 #
-# Mesajele de eroare spun ce s-a intamplat si ce are omul de facut. Niciun text de aici nu cuprinde adresa cu parola: la
-# jurnal merge numai gazda. Ruleaza pe un fir al lui (Components/HdsIptvLucru.py), niciodata pe firul enigma2.
+# Error messages state what happened and what the user needs to do. No text here includes the address with the password: only
+# the host goes to the log. Runs on its own thread (Components/HdsIptvLucru.py), never on the enigma2 thread.
 #
-# Fisierul nu importa nimic din enigma2: probele de pe PC il folosesc ca atare, cu un server propriu pe 127.0.0.1.
+# The file imports nothing from enigma2: PC tests use it as is, with its own server on 127.0.0.1.
 
 import base64
 import hashlib
@@ -39,22 +39,22 @@ except ImportError:  # Python 2
 from Components import HdsIptvSurse as I
 from Components.HdsIptvSurse import N_
 from Components.HdsListeText import decode_internet as _text, repair_label
-from Components import HdsAdresa as A   # ADR0512A: adresa scrisa gresit de om se corecteaza singura
+from Components import HdsAdresa as A   # ADR0512A: an address mistyped by the user corrects itself.
 
-MAX_LISTA = 64 * 1024 * 1024         # un playlist sau un raspuns de server
-MAX_RAND = 8192                      # un rand de playlist mai lung e sarit
+MAX_LISTA = 64 * 1024 * 1024         # a playlist or a server response
+MAX_RAND = 8192                      # a playlist row that is too long is skipped
 MAX_STICK = MAX_LISTA
-TERMEN_S = 20                        # o cerere la server
-TERMEN_TOTAL_S = 180                 # descarcarea unei liste, cu tot cu server incet
-TERMEN_ADRESA_S = 8                  # adresa unui canal la pornire: omul asteapta in fata televizorului
+TERMEN_S = 20                        # a request to the server
+TERMEN_TOTAL_S = 180                 # downloading a list, including with a slow server
+TERMEN_ADRESA_S = 8                  # a channel address at startup: the user waits in front of the TV
 AGENT = "VLC/3.0.21 LibVLC/3.0.21"
-# 0.7.7 (FLM, FLM2): fara plafonul de 2000 de filme (pus pe 04.11 fara masura). Filmele nu mai stau in lista de canale: ale unui cont
-# Xtream se citesc de la furnizor la cerere (aplicatia IPTV, Filme si seriale), ale unui playlist merg din mers in fisierul lor
-# (HdsIptvSurse.ScriitorFilme, plafonul I.MAX_FILME_SURSA) si se rasfoiesc la fel. Lista de canale pastreaza plafonul sursei,
-# I.MAX_CANALE (masurat pe Octagon SF8008: grupele IPTV se citesc in nucleu numai la deschidere, lib/dvb/db.cpp
-# isLazyBouquet, deci reincarcarea buchetelor ramane 2-6 ms si cu 30000 de intrari).
+# 0.7.7 (FLM, FLM2): without the 2000 movie ceiling (set on 04.11 without measurement). Movies no longer stay in the channel list: those
+# of an Xtream account are read from the provider on demand (IPTV app, Movies and series), those of a playlist run on the fly in
+# their file (HdsIptvSurse.ScriitorFilme, ceiling I.MAX_FILME_SURSA) and are browsed the same way. The channel list keeps the
+# source ceiling, I.MAX_CANALE (measured on Octagon SF8008: IPTV groups are read in the core only at opening,
+# lib/dvb/db.cpp isLazyBouquet, so bouquet reloading remains 2-6 ms and with 30000 entries).
 
-# ce vede omul
+# what the user sees
 E_REFUZ = N_("Serverul a refuzat utilizatorul sau parola. Verifică-le și încearcă din nou.")
 E_EXPIRAT = N_("Abonamentul a expirat sau este oprit. Vorbește cu furnizorul tău.")
 E_EXPIRAT_DATA = N_("Abonamentul a expirat la %s. Vorbește cu furnizorul tău.")
@@ -75,8 +75,8 @@ E_FORMA_MAC = N_("Adresa MAC trebuie să aibă 12 cifre hexazecimale (0-9, A-F).
 E_PREA_MULTE = N_("Ai ajuns la numărul cel mai mare de surse. Șterge una ca să poți adăuga alta.")
 E_DEMO = N_("Lista demo nu s-a putut descărca. Verifică internetul și încearcă din nou.")
 E_DEMO_LIPSA = N_("Lista demo nu este încă în feedul imaginii. Încearcă din nou mai târziu.")
-# 0.7.7 (IPX; LinuxSat 164155 #970837, e-mailul 6520): ce inseamna, cine poate tine conexiunile (si un plugin IPTV de pe acelasi receptor,
-# cu acelasi cont; o redare abia oprita mai e socotita cateva secunde) si ce face omul; fara cauza data ca sigura
+# 0.7.7 (IPX; LinuxSat 164155 #970837, e-mail 6520): what it means, who can hold the connections (and an IPTV plugin on the same receiver, with the same
+# account; a playback just stopped is still counted for a few seconds) and what the user does; no cause given as certain.
 E_CONEXIUNI = N_("Abonamentul IPTV are toate conexiunile ocupate și nu mai permite încă o redare. Le poate folosi alt aparat (telefon, "
 	"televizor, alt receptor) sau alt program de pe acest receptor, cu același cont, iar o redare abia oprită mai contează câteva "
 	"secunde. Oprește redarea acolo, așteaptă puțin și încearcă din nou.")
@@ -90,14 +90,14 @@ E_NUME_SERVER = N_("Numele serverului nu se găsește. Verifică adresa din list
 E_ANTETE = N_("User-Agent sau Referer nu este bun. Folosește valorile primite de la furnizor, fără rânduri noi.")
 
 
-# ce raspund serverele cand contul are deja o conexiune deschisa
+# what servers respond when the account already has an open connection
 COD_CONEXIUNI = (429, 453, 456, 458, 509, 512, 513)
 COD_TEMPORAR = (500, 502, 503, 504)
 
 
 class EroareIptv(Exception):
-	"""mesaj = unul dintre textele E_*; se traduce la afisare. retea (VOD0112A): felul caderii legaturii, cand nu a venit un raspuns
-	HTTP ("timeout", "refuzat", "inchis", "ssl" sau numele exceptiei), fara adresa; il scrie jurnalul surselor (HdsIptvLucru)."""
+	"""message = one of the E_* texts; translated upon display. network (VOD0112A): type of link failure, when an HTTP response did not arrive
+	("timeout", "refused", "closed", "ssl" or the exception name), without the address; written by the source log (HdsIptvLucru)."""
 	retea = ""
 	dns = False
 
@@ -105,8 +105,8 @@ class EroareIptv(Exception):
 		Exception.__init__(self, mesaj)
 		self.mesaj = mesaj
 		self.expira = expira
-		self.cod = cod      # codul HTTP, cand a venit unul
-		self.dupa = dupa    # Retry-After, in secunde, cand serverul l-a spus
+		self.cod = cod      # the HTTP code, when one arrived
+		self.dupa = dupa    # Retry-After, in seconds, when the server stated it
 
 	def pentruOm(self):
 		if self.mesaj == E_EXPIRAT and 0 < self.expira <= time.time():
@@ -118,7 +118,7 @@ class EroareIptv(Exception):
 
 
 def felRetea(motiv):
-	"""Felul unei caderi de retea, din exceptie, fara textul ei (textul poate cuprinde adresa)."""
+	"""Type of a network failure, from the exception, without its text (the text may include the address)."""
 	if isinstance(motiv, (socket.timeout, TimeoutError)):
 		return "timeout"
 	if isinstance(motiv, ConnectionRefusedError):
@@ -148,10 +148,10 @@ def _jurnal(text):
 	print("[HdsIptv] %s" % text)
 
 
-# ------------------------------------------------------------------ descarcarea
+# ------------------------------------------------------------------ download
 
 class _Redirectionari(HTTPRedirectHandler):
-	"""Numai spre http si https: un server nu poate trimite clientul spre un fisier sau alta schema."""
+	"""Only towards http and https: a server cannot send the client to a file or another scheme."""
 	max_redirections = 5
 
 	def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -182,7 +182,7 @@ def anteteSursa(s):
 
 
 def _dupa(antete):
-	"""Retry-After: cel mult 300 s; data HTTP cere un ceas deja pus."""
+	"""Retry-After: at most 300 s; HTTP date requires an already set clock."""
 	try:
 		valoare = (antete.get("Retry-After") or "0").strip()
 		if valoare.isdigit():
@@ -197,11 +197,37 @@ def _dupa(antete):
 		return 60
 
 
-def deschide(adresa, antete=None, termen=TERMEN_S, metoda=None):
+class _UrmaresteSoclul:
+	"""Let the owner interrupt a pending HTTP response, including after a redirect."""
+
+	def do_open(self, http_class, req, **kwargs):
+		owner = self.owner
+
+		class Connection(http_class):
+			def connect(self):
+				super().connect()
+				owner(self.sock)
+
+		return super().do_open(Connection, req, **kwargs)
+
+
+class _HttpViu(_UrmaresteSoclul, HTTPHandler):
+	pass
+
+
+class _HttpsViu(_UrmaresteSoclul, HTTPSHandler):
+	pass
+
+
+def deschide(adresa, antete=None, termen=TERMEN_S, metoda=None, soclu=None):
 	if I.adresaListaBuna(adresa) is None or adresa.startswith("/"):
 		raise EroareIptv(E_ADRESA)
 	try:
 		req = Request(adresa, headers=dict({"User-Agent": AGENT, "Accept": "*/*", "Accept-Encoding": "identity"}, **(antete or {})), method=metoda)
+		if soclu is not None:
+			http, https = _HttpViu(), _HttpsViu(context=_context())
+			http.owner = https.owner = soclu
+			return build_opener(_Redirectionari(), http, https).open(req, timeout=termen)
 		return build_opener(_Redirectionari(), HTTPHandler(), HTTPSHandler(context=_context())).open(req, timeout=termen)
 	except HTTPError as e:
 		cod = e.code
@@ -216,7 +242,7 @@ def deschide(adresa, antete=None, termen=TERMEN_S, metoda=None):
 
 
 def descarca(adresa, antete=None, maxim=MAX_LISTA, termen=TERMEN_S, total=TERMEN_TOTAL_S):
-	"""GET cu margine la marime si la timp. -> octetii. Arunca EroareIptv; textul nu cuprinde adresa."""
+	"""GET with margin on size and time. -> bytes. Throws EroareIptv; the text does not include the address."""
 	if not adresa.lower().startswith(("http://", "https://")):
 		raise EroareIptv(E_ADRESA)
 	cerere = Request(adresa, headers=dict({"User-Agent": AGENT, "Accept": "*/*"}, **(antete or {})))
@@ -274,8 +300,8 @@ def _json(octeti, eroare):
 # ------------------------------------------------------------------ M3U
 
 def _atributeExtinf(text):
-	"""Atributele cheie="valoare" dintr-un rand #EXTINF. Analiza manuala, liniara: fiecare pas avanseaza indexul, niciodata nu se
-	intoarce peste ce a citit (un regex cu grupuri pe un rand ostil lua secunde)."""
+	"""Attributes key="value" from an #EXTINF row. Manual, linear analysis: each step advances the index, never goes back
+	over what it read (a regex with groups on a hostile row took seconds)."""
 	rezultat = {}
 	i, n = 0, len(text)
 	while i < n:
@@ -302,7 +328,7 @@ def _atributeExtinf(text):
 
 
 def _desparteExtinf(rand):
-	"""Rand #EXTINF:-1 a="b",Nume -> (atribute, nume). Virgula numelui e prima din afara ghilimelelor; valorile pot avea virgule."""
+	"""Row #EXTINF:-1 a="b",Name -> (attributes, name). The name's comma is the first one outside quotes; values can have commas."""
 	rest = rand[8:] if rand[:8].upper() == "#EXTINF:" else ""
 	in_ghilimele = False
 	for i, c in enumerate(rest):
@@ -369,12 +395,12 @@ def citesteM3U(text):
 
 
 def _eFilm(adresa):
-	"""Un film dintr-un playlist care le amesteca (dupa sfarsitul adresei, fara parametri; I.EXT_FILM)."""
+	"""A movie from a playlist that mixes them (after the address end, without parameters; I.EXT_FILM)."""
 	return I.eAdresaFilm(adresa)
 
 
 def _decodeazaRef(text):
-	"""Inversul lui eServiceReference::encode, pentru calea si numele dintr-un rand de buchet."""
+	"""The inverse of eServiceReference::encode, for the path and name from a bouquet row."""
 	rez = []
 	i, n = 0, len(text)
 	while i < n:
@@ -392,8 +418,8 @@ def _decodeazaRef(text):
 
 
 def citesteBuchet(text):
-	"""O lista Enigma2 de la furnizor (un fisier de buchet): randuri #SERVICE cu flux, #DESCRIPTION cu numele, marcajele sunt grupele.
-	Aceeasi forma ca citesteM3U. Canalele DVB fara adresa nu au ce cauta aici si se sar."""
+	"""An Enigma2 list from a provider (a bouquet file): #SERVICE rows with stream, #DESCRIPTION with the name, markers are groups. Same
+	form as citesteM3U. DVB channels without an address have no place here and are skipped."""
 	canale = []
 	sarite = 0
 	grupa = ""
@@ -437,8 +463,8 @@ def citesteBuchet(text):
 
 
 def canaleDinLineup(octeti, filtru=None):
-	"""Lista HTTP a unui tuner de retea, conform campurilor publice GuideNumber/GuideName/URL.
-	Pastreaza semnalizarea protectiei si codecurile; nu transforma un flux protejat in flux liber.
+	"""HTTP list of a network tuner, according to public fields GuideNumber/GuideName/URL. Keeps
+	protection signaling and codecs; does not transform a protected stream into a free stream.
 	"""
 	if len(octeti) > MAX_LISTA:
 		raise EroareIptv(E_PREA_MARE)
@@ -493,9 +519,9 @@ def _playlist_labels(c, vazute):
 
 
 def canaleDinM3U(octeti, filtru=None, filme=None):
-	"""Un playlist M3U sau o lista Enigma2. -> (canale pentru HdsIptvSurse.scrieCanale, cate s-au taiat la plafon, cate s-au sarit).
-	Filmele (dupa adresa) nu intra in canale: merg in `filme` (HdsIptvSurse.ScriitorFilme; 0.7.7, FLM2). Arunca EroareIptv daca nu
-	e lista."""
+	"""A M3U playlist or a Enigma2 list. -> (channels for HdsIptvSurse.scrieCanale, how many were capped, how many were skipped). Movies
+	(by address) do not enter channels: they go into `filme` (HdsIptvSurse.ScriitorFilme; 0.7.7, FLM2). Discard EroareIptv if it is not
+	a list."""
 	text = _text(octeti)
 	inceput = text[:256].lstrip()
 	if inceput.startswith("["):
@@ -522,7 +548,7 @@ def canaleDinM3U(octeti, filtru=None, filme=None):
 			continue
 		cheie, nume, grupa = _playlist_labels(c, vazute)
 		if _eFilm(c["adresa"]):
-			# grupele ascunse de om (Grupele) raman ascunse si la filme; grupa lor sta in catalog, ca sa se poata arata iar
+			# groups hidden by the user (Groups) remain hidden for movies too; their group stays in the catalog, so it can be shown again
 			if filtru.primeste(grupa, cheie, False, film=True):
 				filme.scrie([cheie, nume, grupa, c["adresa"], {}])
 		elif filtru.primeste(grupa, cheie, len(rez) >= I.MAX_CANALE):
@@ -534,9 +560,9 @@ def canaleDinM3U(octeti, filtru=None, filme=None):
 
 
 def _playlistFlux(flux, filtru=None, filme=None, canale_gata=None):
-	"""Playlistul citit pe bucati. 0.7.7 (FLM2, Eduard 16.11 11:01): filmele (dupa adresa) nu mai intra in lista de canale; merg
-	din mers in `filme` (HdsIptvSurse.ScriitorFilme, fisierul lor, plafonul lor) si se rasfoiesc in aplicatia IPTV, sub sursa
-	lor, si in Filme si seriale. Cheile canalelor si ale filmelor se fac impreuna (aceleasi duplicate), deci nu se calca."""
+	"""Playlist read in chunks. 0.7.7 (FLM2, Eduard 16.11 11:01): movies (by address) no longer enter the channel list; they go on the
+	fly into `filme` (HdsIptvSurse.ScriitorFilme, their file, their cap) and are browsed in the IPTV app, under their source, and in
+	Movies and series. Channel and movie keys are generated together (same duplicates), so they do not overwrite each other."""
 	info, vii, vazute = {}, [], {}
 	sarite = 0
 	filtru = filtru or I.Filtru()
@@ -555,8 +581,8 @@ def _playlistFlux(flux, filtru=None, filme=None, canale_gata=None):
 			canale_gata(vii)
 			trimise, ultima_salvare = len(vii), time.monotonic()
 		if _eFilm(c["adresa"]):
-			# grupele ascunse de om (Grupele, de pilda una pentru adulti) raman ascunse si la filme: nici in aplicatia IPTV, nici in
-			# Filme si seriale; grupa lor sta in catalogul grupelor, ca sa se poata arata iar
+			# groups hidden by the user (Groups, for example one for adults) remain hidden for movies too: neither in the IPTV application, nor
+			# in Movies and series; their group stays in the group catalog, so it can be shown again
 			if filtru.primeste(grupa, cheie, False, film=True):
 				filme.scrie([cheie, nume, grupa, c["adresa"], meta])
 			continue
@@ -575,7 +601,7 @@ def aducePlaylist(s, canale_gata=None):
 	if I.adresaListaBuna(adresa) is None:
 		raise EroareIptv(E_ADRESA)
 	filtru = I.Filtru(s)
-	# 0.7.7 (FLM2): filmele listei, in fisierul lor; puse in locul celor vechi numai dupa o citire buna
+	# 0.7.7 (FLM2): list movies, in their file; put in place of the old ones only after a good read
 	filme = I.ScriitorFilme(s.get("id"))
 	live_salvate = [0]
 	def salva_live(canale):
@@ -605,7 +631,7 @@ def aducePlaylist(s, canale_gata=None):
 				canale, info = _playlistFlux(flux, filtru, filme, salva_live if canale_gata else None)
 	except OSError as e:
 		filme.renunta()
-		# VOD0112A: felul caderii (timeout, legatura inchisa) ajunge in jurnalul surselor, fara textul ei
+		# VOD0112A: type of failure (timeout, link closed) reaches the source log, without its text
 		raise EroareIptv(E_FISIER) if adresa.startswith("/") else _eroareRetea(e)
 	except ValueError as e:
 		filme.renunta()
@@ -627,8 +653,8 @@ def aducePlaylist(s, canale_gata=None):
 # ------------------------------------------------------------------ Xtream
 
 def _baze(server):
-	"""Adresele de incercat, HTTPS intai cand omul n-a ales schema. O schema scrisa gresit („http//”, din sursele salvate
-	inainte de ADR0512A) se repara aici (HdsAdresa.pentruCamp)."""
+	"""Addresses to try, HTTPS first when the user hasn't chosen the scheme. A mistyped scheme ("http//", from sources saved
+	before ADR0512A) is repaired here (HdsAdresa.pentruCamp)."""
 	d = I.desparteServer(A.pentruCamp(server, I.desparteServer))
 	if d is None:
 		raise EroareIptv(E_ADRESA)
@@ -666,7 +692,7 @@ def listaXtream(s, actiune, parametri=None):
 
 
 def fluxXtream(s, actiune, parametri=None):
-	"""Raspunsul deschis al unei cereri player_api.php, citit din mers de cine il cheama (si inchis de el, cu with)."""
+	"""The open response of a player_api.php request, read on the fly by whoever calls it (and closed by them, with with)."""
 	return deschide(_urlXtream(s, actiune, parametri), anteteSursa(s))
 
 
@@ -675,7 +701,7 @@ def dateXtream(s, actiune, parametri=None):
 
 
 def _stareCont(s):
-	"""Ce spune contul Xtream cand un canal nu porneste: textul potrivit sau None, cand contul e bun sau nu se poate afla."""
+	"""What the Xtream account says when a channel doesn't start: the appropriate text or None, when the account is good or cannot be determined."""
 	if s.get("fel") != "xtream":
 		return None
 	try:
@@ -692,8 +718,8 @@ def _stareCont(s):
 	return None
 
 
-# 0.7.5 (IPI): starea contului Xtream aratata omului (Screens/IptvSetup.py, web /api/iptv-account). Se cere NUMAI cand omul deschide IPTV
-# pe televizor sau in web (config.usage.hds_iptv_cont), niciodata in fundal; raspunsul se tine minte un minut pe sursa.
+# 0.7.5 (IPI): Xtream account status on IPTV opening (Screens/IptvSetup.py, web /api/iptv-account). On direct
+# stream refusal, the log requests only the status separately, without storing it in source memory.
 T_CONT_ACTIV = N_("Contul e activ până la %s (%s).")
 T_CONT_ACTIV_FARA_DATA = N_("Contul e activ, fără dată de expirare.")
 T_CONT_EXPIRAT = N_("Contul a expirat la %s.")
@@ -710,7 +736,7 @@ _conturi = {}
 
 
 def stareContDinInfo(info, acum=None):
-	"""user_info (player_api.php) -> {"stare": activ|expirat|oprit|refuzat, "expira", "active", "maxim", "proba"}. Fara date de acces."""
+	"""user_info (player_api.php) -> {"status": active|expired|stopped|refused, "expires", "active", "maximum", "trial"}. Without access data."""
 	acum = time.time() if acum is None else acum
 	if not isinstance(info, dict):
 		return {"stare": "necunoscut"}
@@ -736,7 +762,7 @@ def stareContDinInfo(info, acum=None):
 
 
 def textStareCont(d, acum=None):
-	"""Propozitia pentru om (o singura linie), din stareContDinInfo; "" cand nu se stie nimic."""
+	"""The sentence for the user (a single line), from stareContDinInfo; "" when nothing is known."""
 	acum = time.time() if acum is None else acum
 	stare = (d or {}).get("stare")
 	data = time.strftime("%d.%m.%Y %H:%M", time.localtime(d["expira"])) if (d or {}).get("expira") else ""
@@ -754,7 +780,7 @@ def textStareCont(d, acum=None):
 			elif zile == 1:
 				rest = _tradus(T_CONT_O_ZI_INTREAGA)
 			else:
-				# romana: 2-19 zile, 20 de zile, 101 zile, 120 de zile
+				# Romanian: 2-19 days, 20 days, 101 days, 120 days
 				rest = _tradus(T_CONT_ZILE_DE if zile % 100 >= 20 or (zile >= 100 and zile % 100 == 0) else T_CONT_ZILE) % zile
 			parti = [_tradus(T_CONT_ACTIV) % (data, rest)]
 		else:
@@ -768,9 +794,38 @@ def textStareCont(d, acum=None):
 	return " ".join(parti)
 
 
+def contFluxXtream(cale):
+	"""Inverse of /live/ form for a direct channel. Headers and stream parameters are not retrieved."""
+	from urllib.parse import urlsplit, unquote
+	try:
+		url = urlsplit(cale.split("|", 1)[0])
+		baza = "%s://%s" % (url.scheme, url.netloc)
+		if url.scheme not in ("http", "https") or not I.desparteServer(baza):
+			return None
+		m = re.fullmatch(r"/live/([^/]+)/([^/]+)/[0-9]+(?:\.(?:ts|m3u8))?", url.path)
+		if m:
+			return baza, unquote(m[1], errors="strict"), unquote(m[2], errors="strict")
+	except (AttributeError, ValueError):
+		pass
+	return None
+
+
+def stareContFlux(cont):
+	"""On the worker thread, a single player_api request to the channel server. Only a known status reaches the screen."""
+	date = _json(_apiXtream(*cont, maxim=65536, termen=2), E_NU_E_CONT)
+	info = date.get("user_info") if isinstance(date, dict) else None
+	if not isinstance(info, dict):
+		return None
+	if str(info.get("auth", "1")) == "0":
+		return "refuzat"
+	if str(info.get("status", "")).strip().lower() not in ("active", "activ", "expired", "banned", "disabled"):
+		return None
+	return stareContDinInfo(info)["stare"]
+
+
 def stareContXtream(s, proaspat=False):
-	"""Intreaba serverul (o cerere mica, 64 KB, termenul unei adrese de canal). -> dict de mai sus sau None (nu e Xtream, oprita,
-	serverul nu raspunde). Ruleaza pe un fir al apelantului, nu pe firul TV."""
+	"""Ask the server (a small request, 64 KB, the term of a channel address). -> dict above or None (not Xtream, stopped,
+	server doesn't respond). Runs on the caller's thread, not the TV thread."""
 	if not isinstance(s, dict) or s.get("fel") != "xtream":
 		return None
 	try:
@@ -810,8 +865,8 @@ def mesajRedare(s, mesaj):
 
 
 def mesajEroareRedare(s, e):
-	"""Un canal n-a pornit: -> (ce i se spune omului, e o problema a sursei si nu a canalului). Sensul unui cod se ia cat se poate din
-	raspunsul contului: 403 singur nu inseamna parola gresita, iar 509 nu e un cod standard."""
+	"""A channel didn't start: -> (what is told to the user, it is a source problem and not a channel one). The meaning of a code is taken as much as possible
+	from the account response: 403 alone does not mean wrong password, and 509 is not a standard code."""
 	cod = e.cod
 	if getattr(e, "dns", False) and e.mesaj == E_NU_RASPUNDE:
 		return E_NUME_SERVER, True
@@ -849,7 +904,7 @@ def _verificaLogare(date):
 
 
 def xtreamConecteaza(s):
-	"""Logarea. Incearca HTTPS, apoi HTTP; dupa HTTP, portul HTTPS spus de server. -> (baza, user_info, server_info)."""
+	"""Logging. Try HTTPS, then HTTP; after HTTP, the HTTPS port stated by the server. -> (base, user_info, server_info)."""
 	server, utilizator, parola = s.get("server") or "", s.get("utilizator") or "", s.get("parola") or ""
 	eroare = None
 	for baza in _baze(server):
@@ -907,7 +962,7 @@ def _idNumeric(v):
 
 
 def _conexiuni(info):
-	"""Cate conexiuni permite contul (max_connections); 1 cand nu spune."""
+	"""How many connections the account allows (max_connections); 1 when it doesn't say."""
 	try:
 		return max(1, int(info.get("max_connections") or 1))
 	except (TypeError, ValueError):
@@ -915,11 +970,11 @@ def _conexiuni(info):
 
 
 def aduceXtream(s):
-	"""Canalele vii ale contului. -> (canale, informatii de pus in sursa). Filmele si serialele nu intra in lista de canale: stau
-	toate in 'Filme și seriale' (Components/HdsVod.SursaXtream, citite la cerere, pe categorii). Pana in 0.7.6 intrau aici cel
-	mult 2000 de filme, primele din lista furnizorului, iar cartela spunea 'Filmele: au intrat 2000 din 9000' (Eduard 16.11
-	09:28: 'de ce nu intra toate?'). Un film pus de om in Favorite merge mai departe: adresa lui se face din cheie
-	(xtreamAdresa), iar randul lui ramane in canalele sursei (HdsIptvSurse.pastreazaDinBuchete)."""
+	"""The account's live channels. -> (channels, info to put in the source). Movies and series do not enter the channel list: they all
+	stay in 'Movies and series' (Components/HdsVod.SursaXtream, read on demand, by categories). Until 0.7.6, at most 2000 movies
+	entered here, the first ones from the provider's list, and the card said 'Movies: 2000 of 9000 entered' (Eduard 16.11 09:28:
+	'why don't they all enter?'). A movie put by the user in Favorites goes further: its address is made from the key
+	(xtreamAdresa), and its row remains in the source channels (HdsIptvSurse.pastreazaDinBuchete)."""
 	baza, info, _srv = xtreamConecteaza(s)
 	utilizator, parola = s.get("utilizator") or "", s.get("parola") or ""
 	cont = dict(s, baza=baza)
@@ -957,22 +1012,22 @@ def aduceXtream(s):
 		"epg_url": "%s/xmltv.php?%s" % (baza, urlencode({"username": utilizator, "password": parola}))}
 
 
-# 0.7.7 (BQT, Ozgur e-mailul 6514, Vu+ Solo SE): cartela unei liste taiate spune exact ce a intrat, canalele TV si filmele
-# separat; pana in 0.7.6 spunea „au intrat primele 30000” si cand se taiasera numai filmele peste 2000, iar omul credea ca
-# e o greseala. Pe televizor (Screens/IptvSetup.mesajSursa) si in pagina web (internet_web.stareIptv, taiate_text).
+# 0.7.7 (BQT, Ozgur e-mail 6514, Vu+ Solo SE): the card of a cut list says exactly what entered, TV channels and movies
+# separately; until 0.7.6 it said "the first 30000 entered" even when only movies over 2000 were cut, and the user thought
+# it was a mistake. On TV (Screens/IptvSetup.mesajSursa) and on the web page (internet_web.stareIptv, taiate_text).
 T_TAIATE_CANALE = N_("Canalele TV: au intrat %(intrate)d din %(toate)d.")
 T_TAIATE_FILME = N_("Filmele: au intrat %(intrate)d din %(toate)d.")
 
 
 def textTaiate(p, tr=None):
-	"""Propozitiile despre ce n-a incaput din lista sursei `p` (HdsIptvSurse.publica), "" cand nu s-a taiat nimic. O lista
-	adusa de o versiune veche (fara campurile vii / filme / taiate_filme) primeste textul general al grupelor."""
+	"""Sentences about what did not fit from the `p` source list (HdsIptvSurse.public), "" when nothing was cut. A list
+	brought by an old version (without live / movies / taiate_filme fields) receives the general group text."""
 	tr = tr or _tradus
 	taiate = int(p.get("taiate") or 0)
 	if taiate <= 0:
 		return ""
-	# 0.7.7 (FLM): filmele unui cont Xtream nu se taie (le citeste Filme si seriale de la furnizor), deci nu se socotesc taiate; o
-	# sursa Xtream adusa de 0.7.6 (fara campuri, sau cu filmele de atunci) nu mai spune nimic de filme pana la aducerea zilnica
+	# 0.7.7 (FLM): movies of an Xtream account are not cut (Movies and series reads them from the provider), so they are not counted as cut;
+	# an Xtream source brought by 0.7.6 (without fields, or with movies from then) says nothing about movies until the daily update
 	catalog = p.get("fel") == "xtream"
 	if p.get("taiate_filme") is None:
 		if catalog:
@@ -987,7 +1042,7 @@ def textTaiate(p, tr=None):
 		if taiate <= 0:
 			return ""
 	parti = []
-	if vii or taiate > filme_taiate:   # o lista numai cu filme nu spune „Canalele TV: 0 din 0”
+	if vii or taiate > filme_taiate:   # a list with only movies does not say "TV Channels: 0 of 0"
 		parti.append(tr(T_TAIATE_CANALE) % {"intrate": vii, "toate": vii + taiate - filme_taiate})
 	if filme or filme_taiate:
 		parti.append(tr(T_TAIATE_FILME) % {"intrate": filme, "toate": filme + filme_taiate})
@@ -997,13 +1052,13 @@ def textTaiate(p, tr=None):
 def _tradus(text):
 	try:
 		return _(text)
-	except NameError:  # probele de pe PC
+	except NameError:  # PC tests
 		return text
 
 
 def xtreamAdresa(s, cheie):
-	"""Adresa unui canal sau film: <baza>/live/<utilizator>/<parola>/<id>.<format>, <baza>/movie/.../<id>.<extensie>. Cheia: l<id>,
-	v<id>.<extensie> (cheile le-a facut aduceXtream)."""
+	"""Address of a channel or movie: <base>/live/<user>/<password>/<id>.<format>, <base>/movie/.../<id>.<extension>. Key: l<id>,
+	v<id>.<extension> (keys were made by aduceXtream)."""
 	baza = s.get("baza")
 	if not baza or not cheie:
 		return None
@@ -1012,7 +1067,7 @@ def xtreamAdresa(s, cheie):
 		return "%s/live/%s/%s.%s" % (baza, cont, cheie[1:], s.get("format") or "ts")
 	arhiva = desparteArhiva(cheie)
 	if arhiva is not None:
-		# <baza>/timeshift/<utilizator>/<parola>/<minute>/<AAAA-LL-ZZ:HH-MM>/<id>.<format>; ora e cea scrisa de server (ora lui)
+		# <base>/timeshift/<user>/<password>/<minutes>/<YYYY-MM-DD:HH-MM>/<id>.<format>; time is the one written by the server (its time)
 		flux, (an, luna, zi, ora, minut), minute = arhiva
 		return "%s/timeshift/%s/%d/%s-%s-%s:%s-%s/%s.%s" % (baza, cont, minute, an, luna, zi, ora, minut, flux, s.get("format") or "ts")
 	if cheie[0] in ("v", "e"):
@@ -1022,12 +1077,12 @@ def xtreamAdresa(s, cheie):
 	return None
 
 
-# ------------------------------------------------------------------ arhiva (0.7.5, IPI): emisiunile trecute ale canalelor Xtream
-# Furnizorul tine o arhiva pe canalele cu tv_archive=1 (tv_archive_duration zile). Lista emisiunilor din arhiva se cere NUMAI cand omul
-# deschide „Emisiunile trecute” (Screens/HdsIptvArhiva.py, web /api/iptv-archive), pe un fir: get_simple_data_table da emisiunile cu
-# has_archive=1. O emisiune se reda prin releu (Components/HdsIptvAdrese.py) cu cheia a<id>-<AAAALLZZHHMM>-<minute>; adresa adevarata
-# (/timeshift/...) o face xtreamAdresa, cu ora de inceput SCRISA DE SERVER (campul „start”, ora lui), nu socotita pe receptor: altfel o
-# zona orara diferita muta emisiunea. Parola nu intra in referinta. Optional: config.usage.hds_iptv_arhiva (Da din fabrica).
+# ------------------------------------------------------------------ archive (0.7.5, IPI): past shows of Xtream channels. The provider
+# keeps an archive on channels with tv_archive=1 (tv_archive_duration days). The list of shows from the archive is requested ONLY when the user
+# opens "Past shows" (Screens/HdsIptvArhiva.py, web /api/iptv-archive), on a thread: get_simple_data_table gives shows with has_archive=1. A
+# show is played via relay (Components/HdsIptvAdrese.py) with the key a<id>-<AAAALLZZHHMM>-<minutes>; the real address (/timeshift/...) is
+# created by xtreamAdresa, with the start time WRITTEN BY SERVER (the "start" field, its time), not calculated on the receiver: otherwise a different
+# time zone moves the show. The password does not enter the reference. Optional: config.usage.hds_iptv_arhiva (Factory default).
 _CHEIE_ARHIVA = re.compile(r"^a(\d{1,12})-(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})-(\d{1,4})$")
 _START_SERVER = re.compile(r"^\s*(\d{4})-\s?(\d{1,2})-(\d{1,2})[ T:\-](\d{1,2})[:\-](\d{1,2})")
 MAX_MINUTE_ARHIVA = 1440
@@ -1035,7 +1090,7 @@ MAX_PROGRAME_ARHIVA = 400
 
 
 def zileArhiva(f):
-	"""Zilele de arhiva ale unui canal din get_live_streams (tv_archive=1 si tv_archive_duration > 0), altfel 0."""
+	"""Archive days of a channel from get_live_streams (tv_archive=1 and tv_archive_duration > 0), otherwise 0."""
 	if not isinstance(f, dict) or str(f.get("tv_archive") or "0").strip() != "1":
 		return 0
 	try:
@@ -1045,8 +1100,8 @@ def zileArhiva(f):
 
 
 def cheieArhiva(flux, start_server, minute):
-	"""Cheia unei emisiuni din arhiva. flux: id-ul canalului (fara „l”); start_server: campul „start” al serverului
-	(„2026-11-13 19:00:00”); minute: cat tine. -> cheia sau None."""
+	"""Key of a show from the archive. stream: channel ID (without "l"); start_server: server's "start" field ("2026-11-13
+	19:00:00"); minutes: how long it lasts. -> key or None."""
 	m = _START_SERVER.match(str(start_server or ""))
 	if _idNumeric(flux) is None or m is None:
 		return None
@@ -1061,7 +1116,7 @@ def cheieArhiva(flux, start_server, minute):
 
 
 def desparteArhiva(cheie):
-	"""cheia a... -> (id, (an, luna, zi, ora, minut) ca text, minute) sau None."""
+	"""key a... -> (id, (year, month, day, hour, minute) as text, minutes) or None."""
 	m = _CHEIE_ARHIVA.match(cheie or "")
 	if m is None:
 		return None
@@ -1076,7 +1131,7 @@ def eArhiva(cheie):
 
 
 def _text64(v):
-	"""Titlurile si descrierile din get_simple_data_table vin in base64; unele servere le dau direct."""
+	"""Titles and descriptions from get_simple_data_table come in base64; some servers give them directly."""
 	v = str(v or "").strip()
 	if not v:
 		return ""
@@ -1099,8 +1154,8 @@ def _ts(v):
 
 
 def programeDinTabel(date, flux, acum=None):
-	"""Raspunsul get_simple_data_table -> emisiunile din arhiva, cea mai noua intai: [{"inceput", "sfarsit" (secunde UTC), "titlu",
-	"descriere", "cheie", "acum" (emisiunea de acum, de la inceput)}]. Numai cele cu has_archive=1, inceput in trecut."""
+	"""Response of get_simple_data_table -> archive shows, newest first: [{"start", "end" (UTC seconds), "title",
+	"description", "key", "now" (current show, from start)}]. Only those with has_archive=1, start in the past."""
 	acum = time.time() if acum is None else acum
 	lista = date.get("epg_listings") if isinstance(date, dict) else None
 	rez = []
@@ -1128,8 +1183,8 @@ def arhivaActiva():
 
 
 def programeArhiva(s, cheie_canal):
-	"""Emisiunile din arhiva ale unui canal Xtream (cheia l<id>). Cere serverul: numai pe un fir, numai cand omul a deschis lista.
-	-> lista de mai sus. Arunca EroareIptv (serverul nu raspunde, contul)."""
+	"""Archive shows of an Xtream channel (key l<id>). Ask the server: only on a thread, only when the user has opened the list.
+	-> list above. Throws EroareIptv (server doesn't respond, account)."""
 	if not isinstance(s, dict) or s.get("fel") != "xtream" or not cheie_canal or cheie_canal[0] != "l":
 		return []
 	flux = _idNumeric(cheie_canal[1:])
@@ -1141,7 +1196,7 @@ def programeArhiva(s, cheie_canal):
 
 # ------------------------------------------------------------------ Stalker
 
-# Portalul raspunde numai unui client care se prezinta ca decodor: atat cere protocolul lui obisnuit, cu adresa MAC data de furnizor.
+# The portal responds only to a client that presents itself as a decoder: that's what its usual protocol asks for, with the MAC address given by the provider.
 _AGENT_PORTAL = "Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) MAG200 stbapp ver: 2 rev: 250 Safari/533.3"
 _CAI_API = ("/portal.php", "/server/load.php", "/stalker_portal/server/load.php")
 
@@ -1160,11 +1215,12 @@ def _antetePortal(s, baza, jeton=None):
 
 
 def _bazePortal(portal):
-	"""Portalul scris de om ('.../c/', '.../stalker_portal/c/', sau numai gazda) -> radacinile de incercat."""
+	"""Portal written by the user ('.../c/', '.../stalker_portal/c/', or just the host) -> roots to try."""
 	rez = []
 	for baza in _baze(portal):
 		for sfarsit in ("/c", "/stalker_portal/c", "/stalker_portal"):
-			if baza.endswith(sfarsit):
+			# Match only the path, even when the hostname itself is "c".
+			if baza.partition("://")[2].endswith(sfarsit):
 				baza = baza[:-len(sfarsit)]
 				break
 		if baza not in rez:
@@ -1191,7 +1247,7 @@ def _cerePortal(s, api, baza, parametri, jeton=None, maxim=MAX_LISTA, termen=TER
 
 
 def stalkerConecteaza(s, termen=TERMEN_S):
-	"""Strangerea de mana: gaseste calea API a portalului si cere jetonul, apoi profilul. -> (baza, api, jeton)."""
+	"""Handshake: finds the portal's API path and requests the token, then the profile. -> (base, api, token)."""
 	stare = _starePortal(s)
 	with stare["lacat"]:
 		if stare.pop("reia", False):
@@ -1209,7 +1265,14 @@ def _conecteazaPortal(s, termen, activa=None):
 		raise EroareIptv(E_MAC)
 	eroare = None
 	for baza in _bazePortal(s.get("portal") or ""):
-		for cale in _CAI_API:
+		cai = _CAI_API
+		# A saved API URL already names the script. Keep the usual fallbacks
+		# relative to its base and never append another script to it.
+		if baza.lower().endswith(".php") and "/" in baza.partition("://")[2]:
+			cale_api = next((c for c in reversed(_CAI_API) if baza.endswith(c)), baza[baza.rfind("/"):])
+			baza = baza[:-len(cale_api)]
+			cai = (cale_api,) + tuple(c for c in cai if c != cale_api)
+		for cale in cai:
 			api = baza + cale
 			try:
 				js = _cerePortal(s, api, baza, {"type": "stb", "action": "handshake", "token": ""}, termen=termen, activa=activa)
@@ -1220,7 +1283,7 @@ def _conecteazaPortal(s, termen, activa=None):
 				if s.get("stb_type"):
 					parametri["stb_type"] = s["stb_type"]
 				profil = _cerePortal(s, api, baza, parametri, jeton, termen=termen, activa=activa)
-				# Reparatia lui kreidlerboy, LinuxSat #971520: 0 si 1 pot insemna amandoua un cont activ.
+				# kreidlerboy's fix, LinuxSat #971520: 0 and 1 can both mean an active account.
 				if _profilPortalRefuzat(profil):
 					raise EroareIptv(E_MAC)
 				return baza, api, jeton
@@ -1233,7 +1296,7 @@ def _conecteazaPortal(s, termen, activa=None):
 
 
 def _profilPortalRefuzat(profil):
-	"""Numarul din status singur nu deosebeste un cont refuzat pe toate portalurile."""
+	"""The number in status alone does not distinguish an account refused on all portals."""
 	if not isinstance(profil, dict):
 		if profil is None or profil is False:
 			return True
@@ -1249,7 +1312,7 @@ def _profilPortalRefuzat(profil):
 
 
 def aduceStalker(s):
-	"""Canalele portalului. Cheia: c<id>; a patra coloana e comanda canalului, ceruta la pornire de create_link. -> (canale, informatii)."""
+	"""Portal channels. Key: c<id>; the fourth column is the channel command, requested at startup by create_link. -> (channels, info)."""
 	baza, api, jeton = stalkerConecteaza(s)
 	grupe = {}
 	js = _cerePortal(s, api, baza, {"type": "itv", "action": "get_genres"}, jeton)
@@ -1289,7 +1352,7 @@ def aduceStalker(s):
 
 
 def _adresaDinComanda(text):
-	"""Raspunsul create_link: 'ffmpeg http://...' sau numai adresa. -> adresa buna sau None."""
+	"""create_link response: 'ffmpeg http://...' or just the address. -> good address or None."""
 	if not isinstance(text, str):
 		return None
 	text = (text or "").strip()
@@ -1303,7 +1366,7 @@ _LACAT_SESIUNI = threading.Lock()
 
 
 def _starePortal(s):
-	"""Memorie numai in RAM, pe sursa; schimbarea datelor uita jetonul si forma cererii."""
+	"""Memory only in RAM, on source; changing data forgets the token and request form."""
 	date = tuple(s.get(k) or "" for k in ("portal", "mac", "user_agent", "referer", "x_user_agent", "stb_type"))
 	cheie = s.get("id") or date
 	with _LACAT_SESIUNI:
@@ -1324,11 +1387,11 @@ def _verificaPauzaPortal(stare):
 
 
 def reiaPortal(s):
-	"""Formularul TV/web cere explicit o noua incercare, fara pauza veche."""
+	"""The TV/web form explicitly requests a new attempt, without the old pause."""
 	if s.get("fel") == "stalker":
 		stare = _starePortal(s)
 		stare["pauza"] = None
-		# Si cererea deja in mers poate aduce o pauza pana ajunge formularul in coada.
+		# And the request already in progress can bring a pause until the form reaches the queue.
 		stare["reia"] = True
 
 
@@ -1338,8 +1401,8 @@ def _verificaPornirePortal(activa):
 
 
 def _streamDinComanda(comanda):
-	"""Ia valoarea stream din comanda, decodata o data, inainte de urlencode al cererii API."""
-	# Reparatia lui kreidlerboy, LinuxSat #971520.
+	"""Takes the stream value from the command, decoded once, before urlencode of the API request."""
+	# kreidlerboy's fix, LinuxSat #971520.
 	m = re.search(r"[?&]stream=([^&#\s]+)", comanda or "")
 	return parse_qsl("stream=" + m.group(1))[0][1] if m else ""
 
@@ -1363,7 +1426,7 @@ def _legaturaPortal(s, api, baza, jeton, comanda, stare, buget, activa=None):
 				return js
 		except EroareIptv as e:
 			_verificaPornirePortal(activa)
-			# Rezerva numai pentru forma incompatibila; niciun refuz de acces sau Retry-After nu se repeta aici.
+			# Reserved only for the incompatible form; no access refusal or Retry-After is repeated here.
 			if e.dupa or e.cod == 429 or (e.cod not in (400, 405, 422) and e.mesaj != E_NU_E_PORTAL):
 				raise
 			if buget[0] <= 0:
@@ -1372,15 +1435,15 @@ def _legaturaPortal(s, api, baza, jeton, comanda, stare, buget, activa=None):
 
 
 def stalkerAdresa(s, comanda, activa=None):
-	"""Adresa unui canal la pornire (create_link): se schimba de fiecare data, deci nu se tine nicaieri. Jetonul se tine in memorie
-	si se cere din nou o data, cand portalul nu-l mai primeste. Termen scurt: omul asteapta in fata televizorului."""
+	"""Address of a channel at startup (create_link): changes every time, so it is not kept anywhere. The token is kept in memory
+	and requested again once, when the portal no longer accepts it. Short term: the user waits in front of the TV."""
 	stare = _starePortal(s)
 	if not stare["lacat"].acquire(timeout=10):
 		raise EroareIptv(E_NU_RASPUNDE)
 	try:
 		_verificaPornirePortal(activa)
 		_verificaPauzaPortal(stare)
-		# Cel mult doua create_link cu jetonul vechi si unul singur dupa reinnoire.
+		# At most two create_link with the old token and one single one after renewal.
 		buget = [2]
 		for incercare in (1, 2):
 			if stare["sesiune"] is None:
@@ -1402,7 +1465,7 @@ def stalkerAdresa(s, comanda, activa=None):
 		stare["lacat"].release()
 
 
-# ------------------------------------------------------------------ ce a scris omul
+# ------------------------------------------------------------------ what the user wrote
 
 def verificaDate(fel, date, sursa_id=None):
 	publica = fel == "publica"
@@ -1416,7 +1479,7 @@ def verificaDate(fel, date, sursa_id=None):
 	s, eroare = _verificaDate(fel, date)
 	if eroare:
 		return s, eroare
-	# Editarea MAC-ului pastreaza referintele canalelor si setarile sursei.
+	# MAC editing keeps channel references and source settings.
 	if fel == "stalker" and sursa_id:
 		veche = I.sursa(sursa_id)
 		if veche and veche.get("fel") == fel and I.identitatePortal(veche.get("portal")) == I.identitatePortal(s["portal"]):
@@ -1442,13 +1505,13 @@ def verificaDate(fel, date, sursa_id=None):
 
 
 def _verificaDate(fel, date):
-	"""Datele scrise de om, verificate la fel pe televizor si in web. La o sursa care exista deja, o parola goala ramane cea veche.
-	-> (sursa, None) sau (None, textul erorii, de tradus la afisare)."""
+	"""Data written by the user, verified the same on TV and web. For a source that already exists, an empty password remains the old one. ->
+	(source, None) or (None, error text, to be translated upon display)."""
 	nume = date.get("nume") or ""
 	if not I.textBun(nume, I.MAX_NUME * 2):
 		return None, E_NUME
-	# ADR0512A: ce a scris omul, corectat singur (Components/HdsAdresa.py): „http//gazda”, „htp://”, „gazda/lista.m3u” fara
-	# schema; ce era primit pana acum ramane neschimbat
+	# ADR0512A: what the user wrote, self-corrected (Components/HdsAdresa.py): "http//host", "htp://", "host/list.m3u" without
+	# scheme; what was received until now remains unchanged
 	if fel == "m3u":
 		adresa = I.adresaListaBuna(A.pentruCamp(date.get("adresa"), I.adresaListaBuna))
 		if adresa is None:
@@ -1479,16 +1542,16 @@ def _verificaDate(fel, date):
 	return None, E_ADRESA
 
 
-# ------------------------------------------------------------------ o sursa, oricare ar fi
+# ------------------------------------------------------------------ a source, whatever it may be
 
-# lista demo: un pachet din feedul imaginii, nu sta in imagine; se ia si se actualizeaza de acolo, fara shell
+# demo list: a package from the image feed, not stored in the image; fetched and updated from there, no shell.
 CALE_DEMO = "/usr/share/enigma2/hds-lista-demo/lista.json"
 PACHET_DEMO = "enigma2-plugin-extensions-hds-lista-demo"
 TERMEN_OPKG_S = 180
 
 
-# Grupele listei demo sunt tarile (si „Uniunea Europeană”), scrise in romana in pachet; aici sunt marcate pentru po, ca imaginea sa le
-# arate in limba receptorului (tarile au deja traducerea din HdsOperatoriSatelit.NUME_TARI). O grupa noua in lista = un rand aici.
+# Demo list groups are countries (and "European Union"), written in Romanian in the package; marked here for po, so the image displays them in
+# the receiver's language (countries already have translations in HdsOperatoriSatelit.NUME_TARI). A new group in the list = one row here.
 GRUPE_DEMO = (N_("Uniunea Europeană"),)
 TARI_DEMO = (N_("Spania"), N_("Danemarca"), N_("Islanda"), N_("Suedia"), N_("Finlanda"), N_("Letonia"), N_("Cehia"), N_("Croația"),
 	N_("Bulgaria"), N_("Luxemburg"), N_("Franța"), N_("Italia"), N_("Germania"), N_("Austria"), N_("Belgia"), N_("Țările de Jos"),
@@ -1497,14 +1560,14 @@ TARI_DEMO = (N_("Spania"), N_("Danemarca"), N_("Islanda"), N_("Suedia"), N_("Fin
 
 def _tradus(text):
 	try:
-		return _(text)  # noqa: F821 (gettext-ul pus de enigma2 in builtins)
+		return _(text)  # noqa: F821 (the gettext placed by enigma2 in builtins)
 	except NameError:
 		return text
 
 
 def instaleazaDemo():
-	"""opkg update si install: pune pachetul sau il aduce la zi. O eroare lasa lista veche, daca e.
-	-> None (instalat sau la zi), "lipsa" (opkg update a mers, dar pachetul nu e in feed) sau "internet" (celelalte)."""
+	"""opkg update and install: installs the package or updates it. An error leaves the old list, if any.
+	-> None (installed or up to date), "lipsa" (opkg update succeeded, but package not in feed), or "internet" (others)."""
 	coduri = []
 	for argumente in (["opkg"] + _argumenteUpdate(), ["opkg", "install", PACHET_DEMO]):
 		try:
@@ -1513,7 +1576,7 @@ def instaleazaDemo():
 		except (OSError, subprocess.SubprocessError) as e:
 			_jurnal("lista demo: %s" % type(e).__name__)
 			coduri.append(None)
-	# 0.7.9 (BLD8): pachetele descarcate de opkg stau in /var/cache/opkg, in RAM; dupa instalare se sterg
+	# 0.7.9 (BLD8): packages downloaded by opkg reside in /var/cache/opkg, in RAM; deleted after installation.
 	try:
 		from Components import HdsCuratenie
 		HdsCuratenie.golesteCacheOpkgDupa(["opkg", "install", PACHET_DEMO])
@@ -1541,20 +1604,20 @@ def _citesteFisierDemo(cale=None):
 
 
 def citesteDemo(cale=None):
-	"""Lista demo din pachetul din feed, gata de aratat si de pus in buchete: {"versiune", "grupe": [{"nume" (tradus), "canale": [{"nume",
-	"adresa", "pagina", "citat", "atribuire", "antete"?}]}]}. In pachet: "grupe" (le citesc toate imaginile) si "grupe_cu_antete"
-	(canale care cer antetele lor, de pilda User-Agent; numai 0.7.5+), unite aici dupa numele grupei. -> dict sau None."""
+	"""Demo list from the feed package, ready to be shown and put into bouquets: {"version", "groups": [{"name" (translated), "channels":
+	[{"name", "address", "page", "quote", "assignment", "headers"?}]}]}. In package: "groups" (I read all images) and "grupe_cu_antete"
+	(channels that require their headers, e.g., User-Agent; only 0.7.5+), joined here by group name. -> dict or None."""
 	date = _citesteFisierDemo(cale)
 	if date is None:
 		return None
-	grupe = {}  # ordinea punerii (Python 3.7+)
+	grupe = {}  # insertion order (Python 3.7+)
 	for cheie in ("grupe", "grupe_cu_antete"):
 		for g in date.get(cheie) if isinstance(date.get(cheie), list) else ():
 			if not isinstance(g, dict) or not isinstance(g.get("canale"), list):
 				continue
 			nume = I.numeCurat(g.get("nume"))
 			grupe.setdefault(nume, []).extend(c for c in g["canale"] if isinstance(c, dict))
-	# un nume gol nu se traduce: gettext ar intoarce antetul catalogului
+	# an empty name is not translated: gettext would return the catalog header.
 	return {"versiune": str(date.get("versiune") or ""), "grupe": [{"nume": I.numeCurat(_tradus(n)) if n else "", "canale": c}
 		for n, c in grupe.items()]}
 
@@ -1583,7 +1646,7 @@ def aduceDemo(s, cale=None):
 
 
 def aduce(s, canale_gata=None):
-	"""Canalele sursei de la server sau din fisier. -> (canale, informatii de pus in sursa). Arunca EroareIptv."""
+	"""Source channels from server or file. -> (channels, info to put in source). Throws EroareIptv."""
 	fel = s.get("fel")
 	if fel == "m3u":
 		canale, info = aducePlaylist(s, canale_gata) if canale_gata else aducePlaylist(s)
@@ -1595,8 +1658,8 @@ def aduce(s, canale_gata=None):
 		canale, info = aduceDemo(s)
 	else:
 		raise EroareIptv(E_ADRESA)
-	# 0.7.7 (BQT): campurile textului taiatelor (textTaiate) se scriu la fiecare aducere, si cu 0, fiindca sursa se
-	# actualizeaza peste cea veche (HdsIptvSurse.actualizeazaSursa): o taiere de ieri nu ramane in cartela
+	# 0.7.7 (BQT): fields of cut texts (textTaiate) are written at each fetch, including 0, because the source updates
+	# over the old one (HdsIptvSurse.actualizeazaSursa): a cut from yesterday does not remain in the card.
 	info.setdefault("taiate_filme", 0)
 	info.setdefault("filme", 0)
 	info.setdefault("vii", len(canale) - info["filme"])
@@ -1604,7 +1667,7 @@ def aduce(s, canale_gata=None):
 	return canale, info
 
 
-# Optiunile apartin sursei; datele de acces nu trebuie rescrise pentru a le schimba.
+# Options belong to the source; access data does not need to be rewritten to change them.
 E_OPTIUNI = N_("Alege un player din listă și Da sau Nu pentru piconuri.")
 
 
@@ -1648,13 +1711,13 @@ def salveazaOptiuni(sursa_id, date):
 	return None
 
 
-# Un singur fir, independent de aducerea listelor si de firul televizorului.
-# PNG standard, pana la capatul listei (0.8.0, PCN9: plafoanele de 2048 de canale / 1 MiB de text / 64 MiB / 8192 de
-# fisiere taiau buchetele mari la jumatate); se opreste numai cand pe disc ar ramane sub pragLiber(). Siglele valide se
-# pastreaza; la urmatoarea aducere a listei (zilnic sau ceruta din meniu) continua de unde a ramas (cele scrise deja se sar).
-LIBER_PICONURI_OCTETI = 16 * 1024 * 1024    # pe stick sau disc
-LIBER_INTERN_OCTETI = 32 * 1024 * 1024      # pe memoria interna: cat cere si restul imaginii (HdsIptvFisier.LOC_LIBER_DUPA)
-REGISTRU_LA_PICONURI = 25        # registrul se scrie o data la atatea piconuri noi si la sfarsit, nu dupa fiecare
+# Single thread, independent of list fetching and the TV thread. Standard
+# PNG, until the end of the list (0.8.0, PCN9: ceilings of 2048 channels / 1 MiB text / 64 MiB / 8192 files cut
+# large bouquets in half); stops only when disk space would fall below pragLiber(). Valid logos are kept; on the
+# next list fetch (daily or requested from menu) it continues where it left off (already written ones are skipped).
+LIBER_PICONURI_OCTETI = 16 * 1024 * 1024    # on USB stick or disk
+LIBER_INTERN_OCTETI = 32 * 1024 * 1024      # on internal memory: as much as requested plus the rest of the image (HdsIptvFisier.LOC_LIBER_DUPA)
+REGISTRU_LA_PICONURI = 25        # the registry is written once every N new icons and at the end, not after each one.
 _PICON_PROPRIU = re.compile(r"^(4097|5001|5002)_0_1_[0-9A-F]+_[0-9A-F]+_[0-9A-F]+_FFFE[0-9A-F]{4}_0_0_0[.]png$")
 _picon_lacat = threading.Lock()
 _picon_coada = {}
@@ -1671,8 +1734,8 @@ def _dosarPiconuri():
 
 
 def _perechiPiconuri(s, canale):
-	"""O singura sursa: (referinta, logo, antete) pe rand, din mers (generator), pentru toate canalele; in memorie sta
-	numai canalul de acum, oricat de mare e lista."""
+	"""Single source: (reference, logo, headers) on the fly (generator), for all channels; only the current channel
+	stays in memory, regardless of list size."""
 	ascunse = frozenset(s.get("ascunse") or ())
 	for c in canale:
 		if _picon_stop.is_set():
@@ -1689,8 +1752,8 @@ def _perechiPiconuri(s, canale):
 
 
 def _canalePiconuri(sid):
-	"""Citire din mers a listei JSON proprii: un rand, tampon de maximum 64 KiB.
-	O lista incompleta sau un rand prea mare opreste numai aceasta incercare."""
+	"""On-the-fly reading of own JSON list: one row, maximum 64 KiB buffer. An
+	incomplete list or a row that is too large only stops this attempt."""
 	decodor = json.JSONDecoder()
 	try:
 		with open(I._caleCanale(sid), encoding="utf-8") as f:
@@ -1738,14 +1801,14 @@ def _piconValid(cale):
 			im.verify()
 		return True
 	except Image.DecompressionBombError:
-		# Nu interpretam o imagine enorma drept permisiune de a o sterge.
+		# We do not interpret a huge image as permission to delete it.
 		return True
 	except (OSError, ValueError, SyntaxError):
 		return False
 
 
 def _caleRegistruPiconuri(dosar):
-	# Cate un registru pentru fiecare destinatie, numai in dosarul privat IPTV.
+	# One registry for each destination, only in the private IPTV folder.
 	semn = hashlib.sha256(os.path.abspath(dosar).encode("utf-8")).hexdigest()[:16]
 	return os.path.join(I.DOSAR, "piconuri-%s.json" % semn)
 
@@ -1780,7 +1843,7 @@ def _poateScriePicon(cale, nota):
 
 
 def _identitatePicon(cale):
-	"""Dovada completa, inclusiv marime si suma; nu adoptam un fisier modificat."""
+	"""Complete proof, including size and checksum; we do not adopt a modified file."""
 	import stat
 	try:
 		st = os.lstat(cale)
@@ -1797,7 +1860,7 @@ def _identitatePicon(cale):
 
 
 def _permitePicon(s):
-	# Sub lacatul comun se consulta EXCLUSIV memoria, nici callback-uri cu disc.
+	# Under the common lock, EXCLUSIVELY memory is consulted, no disk callbacks.
 	with I._LACAT:
 		return not _picon_stop.is_set() and I._stare_piconuri.get(s["id"]) == (
 			True, I.playerSursa(s), tuple(s.get("ascunse") or ()))
@@ -1820,9 +1883,9 @@ def _curataTemporarePiconuri(dosar):
 
 
 def pragLiber(dosar):
-	"""Cat trebuie sa ramana liber pe discul dosarului dupa un picon sau o sigla: LIBER_PICONURI_OCTETI pe un stick sau disc;
-	pe memoria interna (acelasi disc cu /etc/enigma2) LIBER_INTERN_OCTETI plus loc pentru o copie noua a celei mai mari liste
-	de canale si a buchetelor (I._scrie scrie .nou langa cel vechi), ca reimprospatarea listei si actualizarile sa aiba loc."""
+	"""How much must remain free on the folder disk after an icon or logo: LIBER_PICONURI_OCTETI on a stick or disk;
+	on internal memory (same disk as /etc/enigma2) LIBER_INTERN_OCTETI plus space for a new copy of the largest
+	channel list and bouquets (I._scrie writes .new next to the old one), so list refresh and updates can occur."""
 	try:
 		if os.stat(dosar).st_dev != os.stat(I.DIRECTOR).st_dev:
 			return LIBER_PICONURI_OCTETI
@@ -1840,8 +1903,8 @@ def pragLiber(dosar):
 
 
 def _publicaPicon(nou, cale):
-	"""Exclusiv: o destinatie aparuta intre verificari ramane neatinsa.
-	Dovada vine din descriptorul nostru, niciodata din destinatia redeschisa."""
+	"""Exclusive: a destination that appeared between checks remains
+	untouched. Proof comes from our descriptor, never from the reopened destination."""
 	with open(nou, "rb") as f:
 		date = f.read(256 * 1024 + 1)
 		st = os.fstat(f.fileno())
@@ -1854,7 +1917,7 @@ def _publicaPicon(nou, cale):
 	except FileExistsError:
 		return None
 	except OSError:
-		# FAT si sisteme fara hardlink: O_EXCL arbitreaza cursa, fara rename.
+		# FAT and systems without hardlink: O_EXCL arbitrates the race, without rename.
 		try:
 			fd = os.open(cale, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
 		except FileExistsError:
@@ -1868,9 +1931,9 @@ def _publicaPicon(nou, cale):
 
 
 def descarcaPiconuri(s, canale, dosar=None, continua=None, perechi=None):
-	"""Numai pe fir de lucru. Sursa da logo-ul, numele vine din referinta buchetului.
-	PNG/JPEG mici verificate, convertite la PNG; nicio adresa in nume sau jurnal.
-	Optiunea oprita nu creeaza dosare si nu foloseste reteaua."""
+	"""Only on worker thread. Source provides the logo, name comes from the bouquet
+	reference. Small PNG/JPEG verified, converted to PNG; no address in name or log.
+	Disabled option creates no folders and uses no network."""
 	rez = {"scrise": 0}
 	if not s or s.get("piconuri") is not True:
 		return rez
@@ -1902,7 +1965,7 @@ def descarcaPiconuri(s, canale, dosar=None, continua=None, perechi=None):
 
 
 def _descarcaPerechi(s, S, dosar, registru, perechi, continua, rez, nescrise, scrieRegistrul):
-	"""Bucla descarcarii (descarcaPiconuri): toate perechile, pana se opreste cererea sau se umple discul."""
+	"""Download loop (descarcaPiconuri): all pairs, until request stops or disk fills."""
 	from PIL import Image
 	import io
 	import shutil
@@ -1947,10 +2010,10 @@ def _descarcaPerechi(s, S, dosar, registru, perechi, continua, rez, nescrise, sc
 				continue
 			if (continua and not continua()) or not _permitePicon(s):
 				break
-			# Dupa acest control poate ramane cel mult un picon suplimentar.
+			# After this check, at most one additional icon may remain.
 			if nota and not _piconValid(cale) and _identitatePicon(cale) == nota:
-				# Numai refacerea unui fisier propriu cu toate dovezile neschimbate.
-				# Verificarea completa este IMEDIAT inainte de replace, fara unlink.
+				# Only recreating an own file with all proofs unchanged. Full
+				# verification is IMMEDIATELY before replace, without unlink.
 				os.replace(nou, cale)
 				dovada = [st_propriu.st_dev, st_propriu.st_ino, len(date), hashlib.sha256(date).hexdigest()]
 			else:
@@ -1962,7 +2025,7 @@ def _descarcaPerechi(s, S, dosar, registru, perechi, continua, rez, nescrise, sc
 					scrieRegistrul()
 				rez["scrise"] += 1
 		except Exception:
-			# O sigla lipsa sau gresita nu impiedica urmatorul canal.
+			# A missing or wrong logo does not prevent the next channel.
 			pass
 		finally:
 			if nou and os.path.exists(nou):
@@ -1975,7 +2038,7 @@ def _piconBucla():
 		os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)
 	except (AttributeError, OSError):
 		pass
-	# O singura curatare pe rularea firului, fara niciun lacat comun tinut.
+	# A single cleanup per thread run, without holding any common lock.
 	I.incarcaStarePiconuri()
 	_curataTemporarePiconuri(_dosarPiconuri())
 	while True:
@@ -1988,7 +2051,7 @@ def _piconBucla():
 			sid = next(iter(_picon_coada))
 			_picon_coada.pop(sid)
 		try:
-			# Setarile cele mai noi, inclusiv oprirea facuta cat astepta in coada.
+			# Newest settings, including shutdown performed while waiting in queue.
 			s = I.sursa(sid)
 			if s and s.get("piconuri") is True:
 				perechi = _perechiPiconuri(s, _canalePiconuri(sid))
@@ -1999,8 +2062,8 @@ def _piconBucla():
 
 
 def cerePiconuri(s, canale=None):
-	"""Coada are numai identificatori. Lista de pe disc este deja salvata de apelant.
-	Parametrul vechi canale este acceptat, dar nu se retine in memorie."""
+	"""Queue contains only identifiers. The list on disk is already saved by the caller.
+	The old channels parameter is accepted but not kept in memory."""
 	global _picon_fir
 	if not s or s.get("piconuri") is not True:
 		return
@@ -2016,13 +2079,13 @@ def cerePiconuri(s, canale=None):
 
 
 def oprestePiconuri():
-	# Numai semnal: nici lacat, nici disc, nici join pe calea de iesire.
-	# Firul daemon verifica semnalul sub I._LACAT inaintea publicarii.
+	# Signal only: no lock, no disk, no join on the output path. The
+	# daemon thread checks the signal under I._LACAT before publishing.
 	_picon_stop.set()
 
 
 def pornestePiconuri():
-	"""Legat o data pe firul principal, si cand nu exista inca surse."""
+	"""Linked once on the main thread, and when no sources exist yet."""
 	global _picon_iesire_legata
 	if _picon_iesire_legata:
 		return

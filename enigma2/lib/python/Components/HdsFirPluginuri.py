@@ -2,56 +2,56 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsFirPluginuri.py: pluginurile altora care isi fac buchetele pe firul principal al interfetei (JediMakerXtream al
-# lui KiddaC; Bouquet Maker Xtream pregatit, nelegat inca) le fac aici pe un fir de lucru; interfata raspunde la taste
-# cat se fac.
+# HdsFirPluginuri.py: Third-party plugins that build bouquets on the main interface thread (KiddaC's JediMakerXtream; Bouquet Maker
+# Xtream prepared, not yet linked) are moved here to a worker thread; the interface remains responsive to remote control keys while
+# they run.
 #
-# De ce: in Enigma2 desenarea, tastele, ceasurile (eTimer) si interfata web merg toate pe firul principal. Pluginurile
-# de mai sus descarca lista IPTV, o parcurg si scriu buchetele chiar in pasii lor (ceasuri eTimer de 10-50 ms legate unul
-# de altul), deci cu o lista mare interfata nu raspunde zeci de secunde sau minute (raportul 388460: firul principal la
-# 97%, JediMakerXtream process_category si refreshBouquets). Codul care atinge ecranele, eTimer sau eDVBDB din alt fir
-# poate darama interfata, deci nu se muta orbeste nimic: numai pasii stiuti ai versiunilor verificate.
+# Why: In Enigma2, drawing, keys, timers (eTimer), and the web interface all run on the main thread. The above plugins
+# download the IPTV list, iterate through it, and write bouquets in their own steps (eTimer timers of 10-50 ms linked to each
+# other), so with a large list, the interface becomes unresponsive for tens of seconds or minutes (388460 report: main
+# thread at 97%, JediMakerXtream process_category and refreshBouquets). Code touching screens, eTimer or eDVBDB from another
+# thread can crash the interface, so nothing is moved blindly: only known steps of verified versions.
 #
-# Cum:
-#   - RETETE: pentru fiecare ecran al unui plugin, modulul, clasa, pasii grei (descarcare, parcurgere, scriere de
-#     fisiere) si amprenta fisierelor in care ruleaza codul lor (sha256, primele 16 cifre), cate una pe versiune
-#     verificata. Alta amprenta (alta versiune, fisier schimbat, numai .pyc): pluginul ramane exact cum e, cu un rand in
-#     jurnal care da amprenta (ca sa poata fi adaugata dupa verificare).
-#   - legarea se face cand pluginul isi importa singur modulul ecranului (un cautator in sys.meta_path, pus de
-#     PluginComponent.readPluginList prin instaleaza()); nimic nu se importa inainte. Pasii din reteta se inlocuiesc in
-#     clasa cu o intrare: chemata pe firul principal (din ceasul pluginului), porneste pasul original pe un fir de lucru,
-#     cu un â€žselfâ€ť inlocuitor (_EcranFir), si se intoarce pe loc.
-#   - pe firul de lucru ruleaza NUMAI corpul pasilor din reteta (si functiile modulelor chemate de ei). Orice altceva prin
-#     â€žselfâ€ť trece pe firul principal: self["eticheta"].setText/setValue/setRange (fara asteptare, in ordine),
-#     self.session.* si orice alta metoda a ecranului (cu asteptare: firul de lucru primeste rezultatul sau exceptia),
-#     self.nextjob/nextJob (pastrate pana la sfarsitul pasului, apoi chemate in ordine pe firul principal: ceasul
-#     urmatorului pas nu poate porni in mijlocul celui de acum, ca in plugin). Functiile modulelor care ating eDVBDB
-#     (refreshBouquets) sunt inlocuite: chemate de pe firul de lucru, ruleaza pe firul principal si se asteapta.
-#   - intoarcerea pe firul principal: un eTimer (PAS_POMPA_MS) facut pe firul principal cat ruleaza un pas, care goleste
-#     coada si vede cand pasul s-a terminat. Niciun eTimer nu se face pe firul de lucru.
-#   - un singur pas odata pe plugin: o intrare venita cat ruleaza un pas (alt ceas, sau alt ecran al aceluiasi plugin,
-#     deschis dupa un EXIT cat pasul celui inchis inca lucra) asteapta sfarsitul lui, ca in plugin, unde pasii nu se
-#     puteau suprapune.
-#   - o exceptie a pluginului se ridica din nou pe firul principal, din ceasul nostru, cu stiva ei (in plugin), deci
-#     Components/HdsPluginExtern.trateaza o vede ca pana acum. Ecranul inchis (EXIT) in timpul pasului: ce cere pasul de
-#     la ecran dupa inchidere se opreste (_Oprit), fara raport; un buchet inceput se termina de scris.
-#   - â€žcade inapoiâ€ť se hotaraste inainte de pas, niciodata la jumatatea lui: o greseala a stratului nostru la pornirea
-#     unui pas ruleaza pasul original pe firul principal si opreste protectia pana la repornirea interfetei.
-#   - firul de lucru are aceeasi prioritate ca firul principal (NICE_FIR = 0, fara renice): pe receptorul de proba (11.11.2026) nice 10
-#     n-a schimbat nimic masurabil (cea mai lunga oprire 0,75 s fata de 0,83 s), deci nu se mai atinge prioritatea.
-#     GIL-ul se imparte la 5 ms, deci firul principal mai asteapta cate putin cat pasul face Python greu, dar nu mai sta
-#     pe loc.
-#   - jurnal: un rand la legare, un rand la primul pas al fiecarui ecran si un rand la inchiderea lui (pasi, timpul
-#     firului de lucru, cel mai lung pas).
+# How:
+#   - RECIPES: for each screen of a plugin, the module, class, heavy steps (download, traversal, file writing) and
+#     fingerprint of the files in which their code runs (sha256, first 16 digits), one per verified version.
+#     Different fingerprint (different version, changed file, only .pyc): plugin remains exactly as is, with a row in the
+#     log giving the fingerprint (so it can be added after verification).
+#   - linking is done when the plugin imports its screen module itself (a finder in sys.meta_path, put by
+#     PluginComponent.readPluginList through instaleaza()); nothing is imported before. Recipe steps are replaced in the
+#     class with an entry: called on the main thread (from the plugin clock), starts the original step on a work thread,
+#     with a replacement "self" (_EcranFir), and returns on the spot.
+#   - Only the recipe step body (and its called module functions) runs on the worker thread. Everything else via "self"
+#     goes to the main thread: self["label"].setText/setValue/setRange (non-blocking, in order), self.session.*
+#     and any other screen method (blocking: the worker thread receives the result or exception), self.nextjob/nextJob
+#     (held until the end of the step, then called in order on the main thread: the next step timer cannot
+#     start in the middle of the current one, as in the plugin). Module functions accessing eDVBDB
+#     (refreshBouquets) are replaced: called from the worker thread, they run on the main thread and block.
+#   - Returning to the main thread: an eTimer (PAS_POMPA_MS) created on the main thread while a step runs, which clears the
+#     queue and detects when the step finishes. No eTimer is created on the worker thread.
+#   - One step at a time per plugin: an input arriving while a step is running (another timer, or another screen of the same plugin
+#     opened after an EXIT while the closed one's step was still working) waits for its completion, as in the plugin, where steps
+#     could not overlap.
+#   - A plugin exception is re-raised on the main thread, from our timer, with its stack (as in the plugin), so
+#     Components/HdsPluginExtern.trateaza sees it as before. Screen closed (EXIT) during a step: what the step requests
+#     from the screen after closing stops (_Oprit), without report; a bouquet started finishes writing.
+#   - "Fallback" is decided before the step, never halfway through: a failure of our layer at the start of a step
+#     runs the original step on the main thread and disables protection until the interface restarts.
+#   - The worker thread has the same priority as the main thread (NICE_FIR = 0, no renice): on the test receiver (11.11.2026)
+#     nice 10 changed nothing measurable (longest stall 0.75 s vs 0.83 s), so priority is no longer touched.
+#     The GIL is shared at 5 ms, so the main thread waits a little while the step does heavy Python, but does not
+#     stall.
+#   - log: one line at linking, one line at the first step of each screen, and one line at its closing (steps,
+#     worker thread time, longest step).
 #
-# Ce nu muta: eDVBDB.reloadServicelist/reloadBouquets (refreshBouquets de la sfarsit) raman pe firul principal, cat ar
-# tine la orice imagine; pentru ele ramane plasa paznicului (Components/HdsPaznic.py, punctul 9). Pasii care fac eTimer
-# singuri (JediMakerXtream_Update.checkactive, BMX start/_scheduleSeriesChunk) raman pe firul principal.
+# What is not moved: eDVBDB.reloadServicelist/reloadBouquets (refreshBouquets at the end) remain on the main thread,
+# regardless of the image; the watchdog net remains for them (Components/HdsPaznic.py, point 9). Steps that perform eTimer
+# themselves (JediMakerXtream_Update.checkactive, BMX start/_scheduleSeriesChunk) remain on the main thread.
 #
-# A doua parte (LIMITE, 0.7.8): pluginurile care isi fac singure multe fire de procesor (siglele canalelor din Bouquet
-# Maker Xtream) primesc un plafon, o prioritate mai mica si pornirea dupa ce s-a pus toata coada; vezi sectiunea
-# "firele de procesor ale pluginurilor" de la coada fisierului. Nimic nu se muta intre fire acolo.
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc direct.
+# Second part (LIMITS, 0.7.8): plugins that spawn many processor threads themselves (channel logos in Bouquet Maker
+# Xtream) receive a cap, a lower priority, and start after the entire queue is processed; see the "plugin
+# processor threads" section at the end of the file. Nothing is moved between threads there.
+# The file does not import anything from enigma2 on load: PC tests use it directly.
 
 import hashlib
 import os
@@ -60,19 +60,19 @@ import threading
 import time
 from collections import deque
 
-PAS_POMPA_MS = 20               # cat de des se uita firul principal la coada cat ruleaza un pas
-NICE_FIR = 0                    # prioritatea firului de lucru (0 = ca firul principal; vezi capul fisierului)
-ASTEPTARE_PAS_S = 0.5           # firul de lucru asteapta raspunsul firului principal in bucati de atat (verifica inchiderea)
-# Cat ruleaza un pas, GIL-ul se preda la 1 ms in loc de 5 ms (sys.setswitchinterval, pus la loc dupa pas). De ce: codul de
-# pe firul principal care face multe apeluri scurte de sistem (HdsAfisajCompat._procese citeste /proc, indexul canalelor
-# citeste fisiere) isi recapata GIL-ul dupa fiecare apel abia dupa intervalul acesta, cat firul de lucru tine procesorul.
+PAS_POMPA_MS = 20               # How often the main thread checks the queue while a step is running
+NICE_FIR = 0                    # Worker thread priority (0 = same as main thread; see file header)
+ASTEPTARE_PAS_S = 0.5           # The worker thread waits for the main thread response in chunks of this size (checks for
+# closure). While a step runs, the GIL is yielded at 1 ms instead of 5 ms (sys.setswitchinterval, reset after the step).
+# Why: code on the main thread making many short system calls (HdsAfisajCompat._procese reads /proc, channel index
+# reads files) regains the GIL after each call only after this interval, while the worker thread holds the processor.
 SCHIMB_GIL_S = 0.001
 
-# numele care nu au voie sa apara in codul unui pas mutat (le foloseste numai firul principal)
+# Names not allowed to appear in the code of a moved step (used only by the main thread)
 INTERZISE = frozenset(("eTimer", "eDVBDB", "eConsoleAppContainer", "quitMainloop", "eActionMap", "ePicLoad"))
-# metodele componentelor ecranului chemate fara asteptare (nu intorc nimic folosit)
+# Screen component methods called without waiting (return nothing used)
 FARA_ASTEPTARE = frozenset(("setText", "setValue", "setRange", "show", "hide", "setPixmapNum", "setBoolean"))
-# metodele ecranului care pun urmatorul pas: pastrate pana la sfarsitul pasului
+# Screen methods that queue the next step: held until the end of the step
 LA_SFARSIT = frozenset(("nextjob", "nextJob"))
 
 
@@ -81,29 +81,29 @@ def _jurnal(text):
 
 
 class Reteta(object):
-	"""Un ecran al unui plugin: pasii mutati pe firul de lucru si versiunile verificate."""
+	"""A plugin screen: steps moved to the worker thread and verified versions."""
 
 	def __init__(self, plugin, modul, clasa, pasi, fisiere, amprente, principal=(), ajutatoare=(), callbacks=(), generatie=None, temporar=None, importuri_principale=(), reunite=(), metode_principale=(), prinde=None):
-		self.plugin = plugin            # numele dosarului pluginului (pentru jurnal)
-		self.modul = modul              # modulul ecranului, numele intreg
+		self.plugin = plugin            # Plugin folder name (for log)
+		self.modul = modul              # Screen module, full name
 		self.clasa = clasa
 		self.pasi = frozenset(pasi)
-		# metode chemate si de pasi, si de metode ramase pe firul principal: dintr-un pas ruleaza pe loc, pe firul de
-		# lucru; de pe firul principal raman exact ca in plugin (clasa nu se schimba pentru ele)
+		# Methods called by both steps and methods remaining on the main thread: from a step they run in-place, on the worker thread;
+		# from the main thread they remain exactly as in the plugin (the class does not change for them)
 		self.ajutatoare = frozenset(ajutatoare)
-		self.fisiere = tuple(fisiere)   # fisierele din dosarul pluginului care intra in amprenta, in ordinea asta
-		self.amprente = dict(amprente)  # amprenta -> versiunea verificata
-		self.principal = tuple(principal)   # (submodul, functie): functii care raman pe firul principal
+		self.fisiere = tuple(fisiere)   # Files in the plugin folder that enter the fingerprint, in this order
+		self.amprente = dict(amprente)  # Fingerprint -> verified version
+		self.principal = tuple(principal)   # (submodule, function): functions that remain on the main thread
 		self.callbacks = frozenset(callbacks)
 		self.generatie = generatie
 		self.temporar = temporar
 		self.importuri_principale = frozenset(importuri_principale)
 		self.reunite = frozenset(reunite)
-		# (submodul, clasa, (metode,)): metodele unei clase a pluginului (de pilda legatura lui cu enigma2) care, chemate
-		# de pe firul de lucru, ruleaza pe firul principal si se asteapta, ca functiile din `principal`
+		# (submodule, class, (methods,)): methods of a plugin class (e.g., its link to enigma2) which, when called
+		# from the worker thread, run on the main thread and block, like functions in `principal`
 		self.metode_principale = tuple(metode_principale)
-		# pasul pe care pluginul il cheama intr-un try/except (o exceptie numai scrisa in jurnal): textul cu %s pentru
-		# exceptie; pe firul de lucru exceptia se prinde si se scrie la fel, deci nu iese din ceasul nostru
+		# The step the plugin calls in a try/except (an exception only logged): text with %s for the exception; on
+		# the worker thread the exception is caught and logged the same way, so it does not exit our timer
 		self.prinde = prinde
 
 	@property
@@ -115,12 +115,12 @@ _JMX_FISIERE = ("globalfunctions.py", "downloads.py", "buildxml.py")
 _JMX_PRINCIPAL = (("globalfunctions", "refreshBouquets"),)
 
 RETETE = (
-	# Initializarea si descarcarea sunt serializate impreuna; widgeturile trec prin proxy.
+	# Both 3.6 builds have identical download steps (package LF, checkout CRLF).
 	Reteta('Levi45FreeServer', 'Plugins.Extensions.Levi45FreeServer.plugin', 'Levi45FreeServerScreen',
 		pasi=('start_download',), ajutatoare=('scrape_next_url',), fisiere=('plugin.py',),
-		amprente={'b7e4a239ad80a790': '3.6'}),
-	# Enumerarea metadatelor si asteptarea comenzii raman impreuna pe lucrator.
-	# Construirea randurilor native se intoarce pe UI, ca publicarea listei.
+		amprente={'b7e4a239ad80a790': '3.6', 'b83c05c2055d22c8': '3.6'}),
+	# Metadata enumeration and command waiting remain together on the worker.
+	# Native row construction returns to the UI, like list publishing.
 	Reteta("Uninstaller", "Plugins.Extensions.Uninstaller.plugin", "Uninstaller",
 		pasi=("UploadList",), ajutatoare=("delay",), fisiere=("plugin.py",),
 		amprente={"806f3760de3b01fd": "76a74915e", "74ee3c9a9e6cba84": "76a74915e",
@@ -133,31 +133,31 @@ RETETE = (
 	Reteta("XStreamity", "Plugins.Extensions.XStreamity.server", "XStreamity_AddServer",
 		pasi=("save",), ajutatoare=("checkline",), fisiere=("server.py",),
 		amprente={"956612703bf1c315": "8353ba3c1507"}),
-	# Stergerea fisierelor temporare nu cere widgeturi si nu intoarce o valoare folosita.
+	# Temporary file deletion requires no widgets and returns no used value.
 	Reteta("XStreamity", "Plugins.Extensions.XStreamity.vod", "XStreamity_Vod_Categories",
 		pasi=("_safe_unlink",), fisiere=("vod.py",),
 		amprente={"1c1abcfc41998dfb": "8353ba3c1507"}),
-	# Numai inchiderile verificate ale alegerii sursei; sesiunea si ferestrele raman pe UI.
+	# Only verified closures of source selection; session and windows remain on the UI.
 	Reteta("CiefpOscamEditor", "Plugins.Extensions.CiefpOscamEditor.plugin", "CiefpOscamEditorMain",
 		pasi=("addFreeReader",), callbacks=("onSourceSelected",), fisiere=("plugin.py",),
 		amprente={"6a9f1b61f48d0d8e": "5bfcfca48733"}),
 	Reteta("CiefpOscamEditor", "Plugins.Extensions.CiefpOscamEditor.plugin", "CiefpOscamServerPreview",
 		pasi=("addFreeReader",), callbacks=("onSourceSelected",), fisiere=("plugin.py",),
 		amprente={"6a9f1b61f48d0d8e": "5bfcfca48733"}),
-	# Contract public verificat: citiri HTTP si date Python; widgeturile trec prin proxy.
+	# Verified public contract: HTTP reads and Python data; widgets pass through proxy.
 	Reteta("CiefpIPTVBouquets", "Plugins.Extensions.CiefpIPTVBouquets.plugin", "CiefpIPTV",
 		pasi=("load_bouquets",), fisiere=("plugin.py",),
 		amprente={"4b3cf4440bf66db8": "498b861d09c9"}),
-	# CiefpSettingsStreamrelay 1.4 (d09a9fc24, pachetul din feedul extern, CFP0212A): conversia citeste tot lamedb-ul o
-	# data pentru fiecare canal din buchete (30,6 s pe firul principal, 97300f2e, sf8008 0.8.0). Conversia si scrierea
-	# buchetului pe lucrator; etichetele si intrebarea de repornire (session) raman pe firul principal.
+	# CiefpSettingsStreamrelay 1.4 (d09a9fc24, package from external feed, CFP0212A): conversion reads the entire
+	# lamedb once for each channel in bouquets (30.6 s on main thread, 97300f2e, sf8008 0.8.0). Conversion and
+	# bouquet writing on the worker; labels and restart prompt (session) remain on the main thread.
 	Reteta("CiefpSettingsStreamrelay", "Plugins.Extensions.CiefpSettingsStreamrelay.plugin", "StreamRelayConverter",
 		pasi=("start_conversion",), ajutatoare=("convert_and_save", "get_channel_name_from_reference", "process_service_line"),
 		fisiere=("plugin.py",), amprente={"10aedff770e4fe47": "1.4-d09a9fc24"}),
-	# Ghidurile TV ale lui Ciefp facute dupa acelasi model (CFP0212A): la deschidere descarca XMLTV-ul si il parcurge
-	# cautand canalul fiecarei emisiuni prin toata lista de canale (b5ef9e2a, CiefpTvProgramSK: 23,2 s pe firul principal,
-	# vuduo4kse 0.8.0). Descarcarea si parcurgerea pe lucrator; listele (setList) si updateEPGAndPicon (sigla, ePicLoad)
-	# raman pe firul principal, chemate prin ecranul inlocuitor.
+	# Ciefp TV guides made on the same model (CFP0212A): on opening, it downloads XMLTV and traverses it searching for
+	# the channel of each program through the entire channel list (b5ef9e2a, CiefpTvProgramSK: 23.2 s on main thread, vuduo4kse
+	# 0.8.0). Download and traversal on the worker; lists (setList) and updateEPGAndPicon (logo, ePicLoad) remain on
+	# the main thread, called through the replacement screen.
 	Reteta("CiefpTvProgramSK", "Plugins.Extensions.CiefpTvProgramSK.plugin", "CiefpTvProgramSK",
 		pasi=("downloadAndParseData",), ajutatoare=("parseXMLData",), fisiere=("plugin.py",),
 		amprente={"61546c3b09e4fd70": "1.3-e638a1ffd"}),
@@ -173,26 +173,26 @@ RETETE = (
 	Reteta("CiefpEPGshare", "Plugins.Extensions.CiefpEPGshare.plugin", "CiefpEPGshare",
 		pasi=("downloadAndParseData",), ajutatoare=("parseXMLData",), fisiere=("plugin.py",),
 		amprente={"a0bfbb2096f56cd9": "1.1-e5a1cf97c"}),
-	# Actualizarea listelor live: descarcarea si materializarea generatorului nu folosesc native.
-	# loadLive si ceilalti pasi raman pe UI; nextJob ii cheama dupa sfarsitul descarcarii.
+	# Live list update: download and generator materialization do not use native. loadLive
+	# and other steps remain on the UI; nextJob calls them after download completion.
 	Reteta("BouquetMakerXtream", "Plugins.Extensions.BouquetMakerXtream.update2", "BmxUpdate",
 		pasi=("downloadXtreamLive",), fisiere=("update2.py", "globalfunctions.py"),
 		amprente={"1ef87fb682e2fa5c": "1.82-cad9baaaf"}),
-	# Diagnosticul 2.3: datele si istoricul pe lucrator; citirea serviciului nativ ramane pe UI.
+	# Diagnostic 2.3: data and history on the worker; native service reading remains on the UI.
 	Reteta("E2Doctor", "Plugins.Extensions.E2Doctor.plugin", "E2DoctorDashboard",
 		pasi=("scan",), fisiere=("plugin.py",),
 		amprente={"3288e177742813ae": "2.3-b2e3c3e", "94fa1e3358b44b70": "2.3-b2e3c3e",
 			"62e7663f351c34b7": "2.3-4bd2e8d", "e799bc072e668308": "2.3-4bd2e8d"},
 		principal=(("plugin", "check_live_tuner"),)),
 	# JediMakerXtream 6.32, 6.34 and 6.37; exact package bytes, including CRLF.
-	# buildbouquet.py la fel in amandoua (in afara de pauza, 5 / 10 ms)
+	# buildbouquet.py identical in both (except for pause, 5 / 10 ms)
 	Reteta("JediMakerXtream", "Plugins.Extensions.JediMakerXtream.buildbouquet", "JediMakerXtream_BuildBouquets",
 		pasi=("downloadrytec", "downloadLive", "downloadVod", "downloadSeries", "downloadgetfile", "deleteBouquets",
 			"buildBouquets", "process_category", "buildM3uBouquets", "m3u_process_category"),
 		fisiere=("buildbouquet.py",) + _JMX_FISIERE,
 		amprente={"9ed584f4a98f7bf6": "6.32", "6dfc44ddd30be3ff": "6.37"},
 		principal=_JMX_PRINCIPAL),
-	# actualizarea buchetelor (din meniu si automata, la ora aleasa: plugin.py o deschide singur)
+	# Bouquet update (from menu and automatic, at chosen time: plugin.py opens it itself)
 	Reteta("JediMakerXtream", "Plugins.Extensions.JediMakerXtream.update", "JediMakerXtream_Update",
 		pasi=("downloadrytec", "downloadLive", "downloadVod", "downloadSeries", "getM3uCategories", "downloadgetfile",
 			"deleteBouquets", "buildBouquets", "process_category", "buildM3uBouquets", "m3u_process_category",
@@ -200,16 +200,16 @@ RETETE = (
 		fisiere=("update.py",) + _JMX_FISIERE,
 		amprente={"29964ab32d8c04c7": "6.32", "5be22af592802934": "6.34", "7cc345ee041d946a": "6.37"},
 		principal=_JMX_PRINCIPAL),
-	# Bouquet Maker Xtream 1.82-20261108 (github.com/kiddac/Bouquet_Maker_Xtream, cad9baaaf): numai caile rulate in proba
-	# de PC (xtream live si VOD, lista M3U externa), alese dupa graful apelurilor. Serialele (downloadXtreamSeries,
-	# loadSeries, processSeriesChunk ... createSeriesBouquets), lista locala (parseLocal), finished, exit, start, nextJob,
-	# _scheduleSeriesChunk si updateJson raman pe firul principal, ca in plugin. Ajutatoarele (parsarea M3U, XMLTV,
-	# bouquets.tv grupat, clearCaches: trei os.system â€žecho N > /proc/sys/vm/drop_cachesâ€ť) ruleaza pe fir numai cand le
-	# cheama un pas mutat; chemate din finished() sau din seriale raman pe firul principal, deci calea serialelor ramane
-	# neschimbata.
-	# Amprentele 1.82: 071d2b4026598f50 = fisierele cu capete de rand LF, cum le pune pe receptor installer.sh al autorului
-	# si orice pachet (arhiva de la cad9baaaf); f96938ba9a3a231e = aceleasi fisiere cu CRLF, dintr-o copie git de pe
-	# Windows (proba de PC). Pana pe 15.11.2026 era numai cea CRLF, deci pe receptor 1.82 ramanea neatins.
+	# Bouquet Maker Xtream 1.82-20261108 (github.com/kiddac/Bouquet_Maker_Xtream, cad9baaaf): only paths run in the PC test
+	# (xtream live and VOD, external M3U list), chosen after the call graph. Series (downloadXtreamSeries, loadSeries,
+	# processSeriesChunk ... createSeriesBouquets), local list (parseLocal), finished, exit, start, nextJob, _scheduleSeriesChunk
+	# and updateJson remain on the main thread, as in the plugin. Helpers (M3U parsing, XMLTV, grouped bouquets.tv,
+	# clearCaches: three os.system "echo N > /proc/sys/vm/drop_cachesâ") run on the thread only when called by a moved
+	# step; called from finished() or from series they remain on the main thread, so the series path remains unchanged.
+	# 1.82 fingerprints:
+	# 071d2b4026598f50 = files with LF line endings, as the author's installer.sh puts them on the receiver and any
+	# package (archive from cad9baaaf); f96938ba9a3a231e = same files with CRLF, from a git copy on Windows (PC
+	# test). Until 15.11.2026 it was only the CRLF one, so on the receiver 1.82 remained untouched.
 	Reteta("BouquetMakerXtream", "Plugins.Extensions.BouquetMakerXtream.buildbouquets", "BmxBuildBouquets",
 		pasi=("downloadXtreamLive", "downloadXtreamVod", "downloadExternal", "loadLive", "loadVod"),
 		ajutatoare=("parseFullM3u8Data", "buildXmltvSource", "buildXmltvChannels", "buildBouquetTvGroupedFile",
@@ -224,16 +224,16 @@ RETETE = (
 		pasi=('checkforNotif',), ajutatoare=('deloldRecords',), fisiere=('interface.py',),
 		amprente={'251763544e69fe02': 'public-4fc66d5f'}, principal=(('interface', 'getPage'),),
 		importuri_principale=('Screens.Standby',), reunite=('checkforNotif',)),
-	# THAMER 7 Channels 2.0.0 (github.com/thamerrahem7-cyber/THAMER7, pachetul enigma2-plugin-extensions-thamer7channels,
-	# THM0512A): Monitor.tick (eTimer la 60 s) cheama background_job la 10 minute dupa pornire, apoi la fiecare ora. Acolo
-	# engine.auto_repair -> remap.build_plan compara numele fiecarei intrari de buchet fara serviciu in lamedb cu toate
-	# serviciile de pe aceeasi pozitie (difflib, Python pur): cu lista NOVALER 31 SAT din Novaler Store (355 de astfel de
-	# intrari) ~40 de minute pe firul principal pe Hi3798MV200, la fel pe orice imagine cu acelasi Python; paznicul oprea
-	# interfata la 600 s (receptorul f638dfdb, 05.12.2026, de trei ori). Pasul intreg merge pe firul de lucru: citirea
-	# listelor, planul, scrierea buchetelor si a copiilor. Legatura pluginului cu enigma2 (E2Hooks: reincarcarea listelor
-	# prin eDVBDB, temporizatoarele, mesajele pe ecran, numele serviciilor, trimiterea prin twisted) si fetch_community
-	# (twisted) raman pe firul principal; services_job (o metoda a monitorului) trece prin obiectul inlocuitor al lui
-	# self, deci tot pe firul principal, ca in plugin. Exceptia pasului se scrie ca in tick, nu iese din ceasul nostru.
+	# THAMER 7 Channels 2.0.0 (github.com/thamerrahem7-cyber/THAMER7, package enigma2-plugin-extensions-thamer7channels,
+	# THM0512A): Monitor.tick (eTimer at 60 s) calls background_job 10 minutes after startup, then every hour. There,
+	# engine.auto_repair -> remap.build_plan compares the name of each bouquet entry without a service in lamedb with
+	# all services at the same position (difflib, pure Python): with the NOVALER 31 SAT list from Novaler Store (355
+	# such entries) ~40 minutes on the main thread on Hi3798MV200, same on any image with the same Python; the guardian
+	# stopped the interface at 600 s (receiver f638dfdb, 05.12.2026, three times). The entire step goes to the worker
+	# thread: reading lists, plan, writing bouquets and copies. Plugin link to enigma2 (E2Hooks: reloading lists via
+	# eDVBDB, timers, screen messages, service names, sending via twisted) and fetch_community (twisted) remain on
+	# the main thread; services_job (a monitor method) passes through self's replacement object, so it also stays
+	# on the main thread, as in the plugin. Step exception is logged as in tick, it does not exit our timer.
 	Reteta("THAMER7CM", "Plugins.Extensions.THAMER7CM.monitor", "Monitor",
 		pasi=("background_job",),
 		fisiere=("monitor.py", "e2.py", "core/__init__.py", "core/arabic.py", "core/backup.py", "core/bouquets.py",
@@ -249,27 +249,27 @@ RETETE = (
 
 
 class LimitaFire(object):
-	"""Ecranul unui plugin care face lucru de procesor pe multe fire ale lui (sectiunea de la coada fisierului)."""
+	"""Screen of a plugin that does processor work on many of its own threads (section at the end of the file)."""
 
 	def __init__(self, plugin, modul, clasa, porneste, lucru, procesor):
-		self.plugin = plugin            # numele dosarului pluginului (jurnal)
-		self.modul = modul              # modulul ecranului, numele intreg
+		self.plugin = plugin            # Plugin folder name (log)
+		self.modul = modul              # Screen module, full name
 		self.clasa = clasa
-		self.porneste = porneste        # metoda de pe firul principal care pune tot lucrul in coada firelor
-		self.lucru = lucru              # metoda unui lucru, pe un fir al pluginului: incepe dupa ce `porneste` s-a terminat
-		self.procesor = procesor        # partea de procesor a unui lucru: plafonul si prioritatea mica
+		self.porneste = porneste        # Method on the main thread that puts all work into the thread queue
+		self.lucru = lucru              # method of a task, on a plugin thread: starts after `porneste` has finished
+		self.procesor = procesor        # Processor part of a job: cap and low priority
 
 
 LIMITE = (
-	# Bouquet Maker Xtream, siglele canalelor (Picons): buildPicons pune in ThreadPoolExecutor cate un fetch_url pe sigla;
-	# fetch_url descarca si cheama makePicon (PIL: deschidere, convert, thumbnail, PNG). Aceeasi forma in toate versiunile
-	# vazute (1.79, 1.81, sursa veche); legarea se face dupa forma, nu dupa amprenta.
+	# Bouquet Maker Xtream, channel logos (Picons): buildPicons puts a fetch_url per logo into ThreadPoolExecutor;
+	# fetch_url downloads and calls makePicon (PIL: open, convert, thumbnail, PNG). Same form in all versions seen
+	# (1.79, 1.81, old source); binding is done by form, not by fingerprint.
 	LimitaFire("BouquetMakerXtream", "Plugins.Extensions.BouquetMakerXtream.downloadpicons", "BmxDownloadPicons",
 		porneste="buildPicons", lucru="fetch_url", procesor="makePicon"),
 )
 
-# Numai functii fara argumente, rezultat sau API grafic, verificate separat de retetele ecranelor.
-# Amprenta codului ignora numarul randului si calea, nu operatiile, constantele sau versiunea Python.
+# Only functions without arguments, result, or graphical API, verified separately from screen
+# recipes. Code fingerprint ignores line number and path, not operations, constants, or Python version.
 FUNCTII_IO = {
 	'Plugins.Extensions.CacheFlush.ui': {'dropCache': frozenset((
 		'a81b6e8e07a098a904ede6462c51cbe4e2b5726e828aa4f533c4f39e7c8a43b5',
@@ -304,7 +304,7 @@ def _amprentaFunctieIO(functie):
 
 
 def _functieIO(functie):
-	"""O operatiune de intretinere: un lucrator si cel mult o cerere suplimentara."""
+	"""Maintenance operation: one worker and at most one additional request."""
 	lacat = threading.Lock()
 	executie = threading.Lock()
 	gata = threading.Event()
@@ -388,9 +388,9 @@ def _legaFunctiiDate(nume, modul):
 		date()
 		_jurnal('%s.%s: fotografia de date se citeste pe lucrator' % (nume, nume_functie))
 
-_activ = [True]                 # False dupa o greseala a stratului nostru: pana la repornirea interfetei, nimic mutat
-# plugin -> _Lucrator-ul care a pornit ultimul pas: un singur fir viu pe plugin (ecranele lui impart variabilele
-# modulelor si bouquets.tv; un ecran inchis cu EXIT in mijlocul unui pas isi termina pasul cat altul se deschide)
+_activ = [True]                 # False after a failure of our layer: until interface restart, nothing moved plugin
+# -> _Worker that started the last step: a single live thread per plugin (its screens share module variables
+# and bouquets.tv; a screen closed with EXIT in the middle of a step finishes its step while another opens)
 _firePlugin = {}
 _temporareDeSters = deque()
 _firStergere = None
@@ -432,11 +432,11 @@ def _temporarulPasului(reteta, a, k):
 	return (a[0] if a else k.get(reteta.temporar)) if getattr(reteta, 'temporar', None) else None
 
 
-_gil = {"pasi": 0, "vechi": None}     # pasii care ruleaza acum (toate pluginurile) si intervalul GIL de dinainte
+_gil = {"pasi": 0, "vechi": None}     # Steps currently running (all plugins) and previous GIL interval
 
 
 def _incepePas():
-	"""Pe firul principal, la pornirea unui pas: primul pas coboara intervalul de predare a GIL-ului."""
+	"""On the main thread, at step start: the first step lowers the GIL yielding interval."""
 	if _gil["pasi"] == 0 and SCHIMB_GIL_S:
 		try:
 			vechi = sys.getswitchinterval()
@@ -449,7 +449,7 @@ def _incepePas():
 
 
 def _terminaPas():
-	"""Pe firul principal, dupa un pas: ultimul pune intervalul la loc."""
+	"""On the main thread, after a step: the last one resets the interval."""
 	_gil["pasi"] = max(0, _gil["pasi"] - 1)
 	if _gil["pasi"] == 0 and _gil["vechi"] is not None:
 		try:
@@ -457,12 +457,12 @@ def _terminaPas():
 		except Exception:
 			pass
 		_gil["vechi"] = None
-_legate = {}                    # (modul, clasa) -> versiunea, sau None (neverificata / refuzata)
-_local = threading.local()      # .lucru: _Lucrator al pasului care ruleaza pe acest fir
+_legate = {}                    # (module, class) -> version, or None (unverified / rejected)
+_local = threading.local()      # .work: _Worker of the step running on this thread
 
 
 class _Oprit(BaseException):
-	"""Ecranul s-a inchis cat rula pasul: ce mai cere pasul de la ecran se opreste aici."""
+	"""Screen closed while step was running: what the step still requests from the screen stops here."""
 
 
 def _lucruCurent():
@@ -474,7 +474,7 @@ def _pePrincipal():
 
 
 def _cuImporturiPrincipale(original, lucrator):
-	"""Importurile native declarate de reteta se rezolva pe interfata."""
+	"""Native imports declared by the recipe are resolved on the interface."""
 	import types
 	importuri = lucrator.reteta.importuri_principale
 	if not importuri:
@@ -506,10 +506,10 @@ def _cuImporturiPrincipale(original, lucrator):
 	return f
 
 
-# ---------------------------------------------------------------- amprenta si verificarea codului
+# ---------------------------------------------------------------- fingerprint and code verification
 
 def amprenta(dosar, fisiere):
-	"""Primele 16 cifre sha256 peste (nume, continut) ale fisierelor, in ordine; None daca lipseste unul."""
+	"""First 16 sha256 digits over (name, content) of files, in order; None if one is missing."""
 	h = hashlib.sha256()
 	for nume in fisiere:
 		try:
@@ -522,7 +522,7 @@ def amprenta(dosar, fisiere):
 
 
 def _numeCod(cod, adancime=8):
-	"""Numele globale si atributele folosite de un cod, cu functiile lui interioare."""
+	"""Global names and attributes used by code, with its inner functions."""
 	nume = set(cod.co_names)
 	if adancime > 0:
 		for c in cod.co_consts:
@@ -532,7 +532,7 @@ def _numeCod(cod, adancime=8):
 
 
 def verificaPasi(clasa, pasi):
-	"""Lista problemelor (gol = bine): fiecare pas e o functie a clasei si nu foloseste nimic din INTERZISE."""
+	"""List of issues (empty = good): each step is a class function and uses nothing from FORBIDDEN."""
 	probleme = []
 	for nume in sorted(pasi):
 		f = clasa.__dict__.get(nume)
@@ -547,25 +547,25 @@ def verificaPasi(clasa, pasi):
 	return probleme
 
 
-# ---------------------------------------------------------------- legarea
+# ---------------------------------------------------------------- linking
 
 _LIPSA = object()
 
 
 def _prinsa(orig, text):
-	"""Pasul pe care pluginul il cheama intr-un try/except care numai scrie: pe firul de lucru il prindem la fel."""
+	"""The step the plugin calls in a try/except that only logs: on the worker thread we catch it the same way."""
 	def prinsa(self, *a, **k):
 		try:
 			return orig(self, *a, **k)
-		except Exception as e:      # _Oprit (ecranul inchis) e BaseException: trece mai departe, ca pana acum
+		except Exception as e:      # _Oprit (screen closed) is BaseException: passes through, as before
 			print(text % e)
 	prinsa.__name__ = getattr(orig, "__name__", "pas")
 	prinsa.__doc__ = getattr(orig, "__doc__", None)
 	return prinsa
 
 
-# Contract verificat pe octetii pachetului 1.0.64.3. Nicio sursa a extensiei nu
-# este distribuita aici: functiile instalate sunt executate numai in memorie.
+# Contract verified on package bytes 1.0.64.3. No extension source is
+# distributed here: installed functions are executed only in memory.
 _ET_MODUL = 'Plugins.Extensions.EnigmaTranslate.core'
 _ET_SHA = '0934ac0c010c705e3a9fe516612f05f8df9c0145ac8ba0ac6074b3fd112ecec8'
 _ET_TTX_SHA = 'd950c7cef6a00d53b6d7b248e5b25663117659f977bd495007587e3b656802e0'
@@ -596,7 +596,7 @@ def _etToken(om):
 
 
 def _etFotografie(om, nume, originale):
-	"""Numai pe UI. Niciun obiect nativ nu paraseste registrul local de piste."""
+	"""Only on UI. No native object leaves the local track register."""
 	from types import SimpleNamespace as Date, FunctionType, MethodType
 	assert _pePrincipal()
 	registru = {}
@@ -620,7 +620,7 @@ def _etFotografie(om, nume, originale):
 						camp(a, metoda)
 				registru[id(d)] = t
 				return d
-			# Se conserva prezenta atributelor, inclusiv valoarea None/0.
+			# Attribute presence is preserved, including None/0 value.
 			atribute = ('type', 'pid', 'page', 'language') if nume == 'detect_teletext_info' else ()
 			metode = ('getType', 'getPid', 'getPage', 'getLanguage') if nume == 'detect_teletext_info' else ()
 			if nume == 'check_native_subtitles':
@@ -712,8 +712,8 @@ def _etFotografie(om, nume, originale):
 		teletext_page=Date(value=_etPrimitiv(getattr(cfg.teletext_page, 'value', 'auto'))))
 	globale = {n: orig.__globals__[n] for n in ('subprocess', 'json', 'threading', 'os', '__name__', '__package__') if n in orig.__globals__}
 	globale['settings'] = Date(config=Date(plugins=Date(enigmatranslate=config)))
-	# Singurul import relativ al helperului este un parser pur verificat. Nu
-	# importam modulul complet al extensiei pe lucrator si nu-i mutam globalele.
+	# The helper's only relative import is a verified pure parser. We do not
+	# import the full extension module on the worker and do not move its globals.
 	builtins = dict(orig.__builtins__)
 	importa = builtins['__import__']
 	parser = originale['_hds_parser']
@@ -739,7 +739,7 @@ class _EtCerere:
 
 
 class _EtSubtitrari:
-	"""Un generator UI, un lucrator fizic si o cerere de pe lucratorul extensiei."""
+	"""A UI generator, a physical worker, and a request from the extension worker."""
 	def __init__(self, om, originale, generatoare):
 		self.om, self.originale, self.generatoare = om, originale, generatoare
 		self.flux = self.cerere = self.fir = None
@@ -751,7 +751,7 @@ class _EtSubtitrari:
 		self.ceas.start(100, True)
 
 	def anuleaza(self):
-		# stop() poate fi chiar in prefixul/sufixul generatorului curent.
+		# stop() can be right in the prefix/suffix of the current generator.
 		if not self.inPas and self.flux is not None:
 			self.flux.close()
 			self.flux = None
@@ -778,8 +778,8 @@ class _EtSubtitrari:
 			if c.eroare is not None:
 				raise c.eroare
 			return c.rezultat
-		# Apelantii instalati sunt convertiti in generatoare. Un apelant extern
-		# necunoscut isi pastreaza contractul sincron, fara presupuneri noi.
+		# Installed callers are converted to generators. An unknown external
+		# caller keeps its synchronous contract, without new assumptions.
 		return self.originale[nume](self.om, *a, **k)
 
 	def intra(self, nume, a, k):
@@ -885,7 +885,7 @@ class _EtSubtitrari:
 					_thread.start_new_thread(lucru, ())
 					self.fir = c
 				except RuntimeError as e:
-					# Refuzul nativ este recuperabil; nu executam I/O pe UI.
+					# Native refusal is recoverable; we do not execute I/O on UI.
 					if not c.reincearca:
 						_jurnal('subtitrarile asteapta un fir disponibil: %s' % type(e).__name__)
 					c.reincearca = time.monotonic() + 0.25
@@ -904,7 +904,7 @@ class _EtSubtitrari:
 
 
 def _leagaSubtitrari(modul):
-	"""Verifica octetii SI functiile incarcate inaintea oricarei adaptari."""
+	"""Verify bytes AND functions loaded before any adaptation."""
 	import ast
 	from types import FunctionType, CodeType
 	if not _pePrincipal():
@@ -939,8 +939,8 @@ def _leagaSubtitrari(modul):
 	pc = next(c for c in compile(ast.Module(body=[parser], type_ignores=[]), cale, 'exec').co_consts if isinstance(c, CodeType))
 	import builtins
 	originale['_hds_parser'] = FunctionType(pc, {'__builtins__': vars(builtins)}, parser.name)
-	# Un singleton deja creat pastreaza metoda bound in eTimer.callback.
-	# Schimbarea clasei singure nu inlocuieste acel callback vechi.
+	# An already created singleton keeps the bound method in eTimer.callback.
+	# Changing the class alone does not replace that old callback.
 	ctrl = getattr(modul, '_CONTROLLER_INSTANCE', None)
 	callbackuri, pozitii = None, []
 	if ctrl is not None:
@@ -1006,7 +1006,7 @@ def _leagaSubtitrari(modul):
 	return True
 
 def lega(reteta, modul, radacina_fisiere=None):
-	"""Leaga reteta de modulul importat. -> versiunea legata, sau None (pluginul ramane cum e)."""
+	"""Bind recipe to imported module. -> bound version, or None (plugin remains as is)."""
 	cheie = (reteta.modul, reteta.clasa)
 	if cheie in _legate:
 		return _legate[cheie]
@@ -1056,7 +1056,7 @@ def lega(reteta, modul, radacina_fisiere=None):
 			inlocuite.append((clasa, nume, orig))
 	except Exception as e:
 		for obiect, nume, orig in reversed(inlocuite):
-			if orig is _LIPSA:          # metoda mostenita: scoatem inlocuirea, ramane cea a clasei de baza
+			if orig is _LIPSA:          # Inherited method: remove replacement, base class one remains
 				delattr(obiect, nume)
 			else:
 				setattr(obiect, nume, orig)
@@ -1067,7 +1067,48 @@ def lega(reteta, modul, radacina_fisiere=None):
 	return versiune
 
 
+def _cachePotrivireNume(modul):
+	"""Reuse short text scores across plugin redraws without retaining matchers."""
+	from collections import OrderedDict
+	from functools import wraps
+
+	clasa = getattr(modul, "SequenceMatcher", None)
+	if clasa is None or getattr(clasa.ratio, "_hdsNume", False):
+		return
+	original = clasa.ratio
+	scoruri = OrderedDict()
+	zavor = threading.RLock()
+
+	@wraps(original)
+	def ratio(self):
+		# Keep custom matchers, mutable inputs and existing block lists on the native path.
+		if (type(self) is not clasa or self.isjunk is not None or self.matching_blocks is not None
+				or type(self.a) is not str or type(self.b) is not str or type(self.autojunk) is not bool
+				or len(self.a) + len(self.b) > 128
+				or "get_matching_blocks" in self.__dict__ or "find_longest_match" in self.__dict__):
+			return original(self)
+		# Argument order matters. Never hold the lock during the actual search.
+		cheie = (self.a, self.b, self.autojunk)
+		with zavor:
+			scor = scoruri.get(cheie)
+			if scor is not None:
+				scoruri.move_to_end(cheie)
+				return scor
+		scor = original(self)
+		with zavor:
+			scoruri[cheie] = scor
+			if len(scoruri) > 32768:
+				scoruri.popitem(last=False)
+		return scor
+
+	ratio._hdsNume = True
+	clasa.ratio = ratio
+
+
 def _dupaImport(nume, modul):
+	if nume == 'difflib':
+		_cachePotrivireNume(modul)
+		return
 	if nume == 'Plugins.Extensions.vavoo.vUtils':
 		from Components.HdsJurnalPluginFundal import adapteaza
 		def anunta(stare):
@@ -1172,7 +1213,7 @@ def _dupaImport(nume, modul):
 
 
 def _alegereDupaLista(clasa):
-	"""Lista afisata poate fi cea veche cat se citeste cea noua. OK asteapta publicarea, EXIT ramane disponibil."""
+	"""Displayed list can be the old one while the new one is read. OK waits for publication, EXIT remains available."""
 	orig = clasa.okClicked
 	if getattr(orig, "_hds_alegere", None) is not None:
 		return
@@ -1185,8 +1226,71 @@ def _alegereDupaLista(clasa):
 	clasa.okClicked = alege
 
 
+def _asteptariPostere(modul):
+	"""Wake idle poster workers before Python joins non-daemon threads."""
+	import builtins
+	import queue
+	import types
+	import weakref
+
+	# These renderers start workers during import. Give only this module
+	# interruptible waits, without patching shared modules or polling.
+	stop = threading.Event()
+	queues = weakref.WeakSet()
+
+	class PosterQueue(queue.LifoQueue):
+		def __init__(self, *args, **kwargs):
+			super().__init__(*args, **kwargs)
+			queues.add(self)
+
+		def get(self, block=True, timeout=None):
+			if not block or timeout is not None or threading.current_thread() is threading.main_thread():
+				return super().get(block, timeout)
+			while True:
+				with self.not_empty:
+					self.not_empty.wait_for(lambda: stop.is_set() or self._qsize())
+					if stop.is_set():
+						raise SystemExit
+				try:
+					return super().get(False)
+				except queue.Empty:
+					# Another consumer won the race. Wait for the next request.
+					continue
+
+	def sleep(seconds):
+		if seconds < 1 or threading.current_thread() is threading.main_thread():
+			return time.sleep(seconds)
+		if stop.wait(seconds):
+			raise SystemExit
+
+	def shutdown():
+		stop.set()
+		for pending in list(queues):
+			with pending.not_empty:
+				pending.not_empty.notify_all()
+
+	local = {}
+	for original, key, value in ((queue, "LifoQueue", PosterQueue), (time, "sleep", sleep)):
+		view = types.ModuleType(original.__name__)
+		vars(view).update(vars(original))
+		setattr(view, key, value)
+		local[original.__name__] = view
+
+	def import_local(name, globals=None, locals=None, fromlist=(), level=0):
+		if not level and name in local:
+			return local[name]
+		return builtins.__import__(name, globals, locals, fromlist, level)
+
+	threading._register_atexit(shutdown)
+	modul.__builtins__ = dict(vars(builtins), __import__=import_local)
+
+
+def _randatorPostere(nume):
+	return nume.startswith("Components.Renderer.") and nume.endswith("PosterX")
+
+
 class _Incarcator(object):
-	"""Incarcatorul adevarat al modulului, plus legarea dupa ce modulul s-a executat."""
+	"""True module loader, plus binding after module execution."""
 
 	def __init__(self, incarcator, nume):
 		self._incarcator = incarcator
@@ -1196,6 +1300,8 @@ class _Incarcator(object):
 		return self._incarcator.create_module(spec)
 
 	def exec_module(self, modul):
+		if _randatorPostere(self._nume) and hasattr(self._incarcator, "get_code"):
+			_asteptariPostere(modul)
 		self._incarcator.exec_module(modul)
 		_dupaImport(self._nume, modul)
 
@@ -1204,13 +1310,13 @@ class _Incarcator(object):
 
 
 class _Cautator(object):
-	"""In sys.meta_path: pentru modulele din RETETE ia specificatia de la ceilalti cautatori si ii pune _Incarcator."""
+	"""In sys.meta_path: for modules in RECIPES take spec from other finders and set _Loader."""
 
 	def __init__(self):
-		self.nume = frozenset([_ET_MODUL, 'Plugins.Extensions.DreamExplorer.plugin', 'ssl', 'Plugins.Extensions.MultiBootSelector.plugin', 'Plugins.Extensions.TiviMateE2.ui_preload', 'Plugins.Extensions.TiviMateE2.storage', 'Plugins.Extensions.UltraStalker.log', 'Plugins.Extensions.E2iPTVLab.screen2', 'Plugins.Extensions.NeoRadio.plugin', 'Plugins.Extensions.LinuxsatPanel.plugin', 'Components.Renderer.g17RefTV', 'Plugins.Extensions.UltraStalker.ui_screens_home', 'Plugins.Extensions.YouTube.compat', 'Plugins.Extensions.GTIPTVPlayerPro.opaque_row_art', 'Plugins.Extensions.GTIPTVPlayerPro.native_live_category_list', 'Plugins.Extensions.IPTVPlayer.components.iptvextmovieplayer', 'Plugins.Extensions.MOHBoot.ui'] + [r.modul for r in RETETE] + [l.modul for l in LIMITE] + list(FUNCTII_IO) + list(DOWNLOAD_MODULE) + list(FUNCTII_DATE) + list(ICON_MODULE))
+		self.nume = frozenset([_ET_MODUL, 'difflib', 'Plugins.Extensions.DreamExplorer.plugin', 'ssl', 'Plugins.Extensions.MultiBootSelector.plugin', 'Plugins.Extensions.TiviMateE2.ui_preload', 'Plugins.Extensions.TiviMateE2.storage', 'Plugins.Extensions.UltraStalker.log', 'Plugins.Extensions.E2iPTVLab.screen2', 'Plugins.Extensions.NeoRadio.plugin', 'Plugins.Extensions.LinuxsatPanel.plugin', 'Components.Renderer.g17RefTV', 'Plugins.Extensions.UltraStalker.ui_screens_home', 'Plugins.Extensions.YouTube.compat', 'Plugins.Extensions.GTIPTVPlayerPro.opaque_row_art', 'Plugins.Extensions.GTIPTVPlayerPro.native_live_category_list', 'Plugins.Extensions.IPTVPlayer.components.iptvextmovieplayer', 'Plugins.Extensions.MOHBoot.ui'] + [r.modul for r in RETETE] + [l.modul for l in LIMITE] + list(FUNCTII_IO) + list(DOWNLOAD_MODULE) + list(FUNCTII_DATE) + list(ICON_MODULE))
 
 	def find_spec(self, nume, cale=None, tinta=None):
-		if nume not in self.nume or getattr(_local, "caut", False):
+		if (nume not in self.nume and not _randatorPostere(nume)) or getattr(_local, "caut", False):
 			return None
 		_local.caut = True
 		try:
@@ -1234,7 +1340,7 @@ _cautator = [None]
 
 
 def instaleaza():
-	"""Din PluginComponent.readPluginList; de cate ori e chemat, o singura data. Nu arunca."""
+	"""From PluginComponent.readPluginList; however many times it is called, only once. Do not throw."""
 	try:
 		from Components import HdsTermenPluginuri
 		HdsTermenPluginuri.instaleaza()
@@ -1244,7 +1350,7 @@ def instaleaza():
 		if _cautator[0] is None:
 			_cautator[0] = _Cautator()
 			sys.meta_path.insert(0, _cautator[0])
-		for nume in [_ET_MODUL, 'Plugins.Extensions.DreamExplorer.plugin', 'Plugins.Extensions.MultiBootSelector.plugin', 'Plugins.Extensions.TiviMateE2.ui_preload', 'Plugins.Extensions.TiviMateE2.storage', 'Plugins.Extensions.UltraStalker.log', 'Plugins.Extensions.E2iPTVLab.screen2', 'Plugins.Extensions.NeoRadio.plugin', 'Plugins.Extensions.LinuxsatPanel.plugin', 'Components.Renderer.g17RefTV', 'Plugins.Extensions.UltraStalker.ui_screens_home', 'Plugins.Extensions.YouTube.compat', 'Plugins.Extensions.GTIPTVPlayerPro.opaque_row_art', 'Plugins.Extensions.GTIPTVPlayerPro.native_live_category_list', 'Plugins.Extensions.IPTVPlayer.components.iptvextmovieplayer', 'Plugins.Extensions.MOHBoot.ui'] + [r.modul for r in RETETE] + [l.modul for l in LIMITE] + list(FUNCTII_IO) + list(DOWNLOAD_MODULE) + list(FUNCTII_DATE) + list(ICON_MODULE):
+		for nume in [_ET_MODUL, 'difflib', 'Plugins.Extensions.DreamExplorer.plugin', 'Plugins.Extensions.MultiBootSelector.plugin', 'Plugins.Extensions.TiviMateE2.ui_preload', 'Plugins.Extensions.TiviMateE2.storage', 'Plugins.Extensions.UltraStalker.log', 'Plugins.Extensions.E2iPTVLab.screen2', 'Plugins.Extensions.NeoRadio.plugin', 'Plugins.Extensions.LinuxsatPanel.plugin', 'Components.Renderer.g17RefTV', 'Plugins.Extensions.UltraStalker.ui_screens_home', 'Plugins.Extensions.YouTube.compat', 'Plugins.Extensions.GTIPTVPlayerPro.opaque_row_art', 'Plugins.Extensions.GTIPTVPlayerPro.native_live_category_list', 'Plugins.Extensions.IPTVPlayer.components.iptvextmovieplayer', 'Plugins.Extensions.MOHBoot.ui'] + [r.modul for r in RETETE] + [l.modul for l in LIMITE] + list(FUNCTII_IO) + list(DOWNLOAD_MODULE) + list(FUNCTII_DATE) + list(ICON_MODULE):
 			m = sys.modules.get(nume)
 			if m is not None:
 				_dupaImport(nume, m)
@@ -1252,10 +1358,10 @@ def instaleaza():
 		_jurnal("instalarea: %r" % (e,))
 
 
-# ---------------------------------------------------------------- firul de lucru
+# ---------------------------------------------------------------- worker thread
 
 def _pePrincipalSiAsteapta(functie):
-	"""Functia unui modul care atinge eDVBDB: de pe firul de lucru ruleaza pe firul principal si se asteapta."""
+	"""Module function that touches eDVBDB: from worker thread it runs on the main thread and blocks."""
 	def peFirulPrincipal(*a, **k):
 		lucru = _lucruCurent()
 		if lucru is None:
@@ -1274,7 +1380,7 @@ _STERGERE_VERIFICATA = {
 
 
 def _leagaStergereaFisierului(modul):
-	"""Confirma tinta pe UI inainte de coada; metoda originala lucreaza cu o fotografie."""
+	"""Confirm target on UI before queue; original method works with a snapshot."""
 	clasa = getattr(modul, 'DreamExplorerII', None)
 	original = getattr(clasa, 'callbackExecDelete', None)
 	if original is None or getattr(original, '_hds_stergere', False):
@@ -1296,7 +1402,7 @@ def _leagaStergereaFisierului(modul):
 			return original(self, answer)
 		widget = self['filelist']
 		fotografie = {'getCurrentDirectory': widget.getCurrentDirectory(), 'getFilename': widget.getFilename()}
-		# Pastreaza inclusiv eroarea sincrona a unei selectii fara nume.
+		# Preserves even the synchronous error of a selection without a name.
 		fotografie['getCurrentDirectory'] + fotografie['getFilename']
 		lucrator = _Lucrator.al(self, reteta)
 
@@ -1326,7 +1432,7 @@ def _leagaStergereaFisierului(modul):
 def _intrare(reteta, nume, orig):
 	def intrare(self, *a, **k):
 		lucru = _lucruCurent()
-		if lucru is not None:       # chemat cu ecranul adevarat de pe firul de lucru: ramane pe el
+		if lucru is not None:       # Called with the real screen from the worker thread: remains on it
 			return orig(lucru.proxy if lucru.ecran is self else self, *a, **k)
 		if not _activ[0] or not _pePrincipal():
 			return orig(self, *a, **k)
@@ -1349,7 +1455,7 @@ def _opreste(motiv):
 
 
 def _faCeas(functie):
-	"""(ceasul, legatura): legatura trebuie tinuta cat ceasul (fara ea, connect se desface)."""
+	"""(timer, link): link must be held while timer is (without it, connect disconnects)."""
 	from enigma import eTimer
 	t = eTimer()
 	try:
@@ -1361,8 +1467,8 @@ def _faCeas(functie):
 
 
 class _Pas(object):
-	"""Un pas din reteta luat prin _EcranFir (de pilda dat lui nextjob): pe firul principal porneste pasul pe firul de
-	lucru, pe firul de lucru ruleaza pe loc."""
+	"""A recipe step taken via _ScreenThread (e.g., given to nextjob): on the main thread it starts the step on the worker thread,
+	on the worker thread it runs in-place."""
 
 	def __init__(self, lucrator, nume, orig):
 		self._l = lucrator
@@ -1377,11 +1483,11 @@ class _Pas(object):
 			if _activ[0]:
 				return l.cere(self._nume, self._orig, a, k)
 			return self._orig(l.ecran, *a, **k)
-		return self._orig(l.proxy, *a, **k)     # un fir pornit chiar de pas: tot prin â€žselfâ€ť-ul inlocuitor
+		return self._orig(l.proxy, *a, **k)     # A thread started by the step itself: also through the replacement "self"
 
 
 class _PeFirulPrincipal(object):
-	"""Un obiect al firului principal (o componenta a ecranului, sesiunea) vazut de pe firul de lucru."""
+	"""An object of the main thread (a screen component, the session) seen from the worker thread."""
 
 	def __init__(self, lucrator, obiect, fara=frozenset()):
 		self._l = lucrator
@@ -1420,7 +1526,7 @@ class _PeFirulPrincipal(object):
 
 
 class _EcranFir(object):
-	"""â€žselfâ€ť-ul pasilor mutati: datele ecranului direct, tot ce atinge interfata pe firul principal."""
+	""""self" of moved steps: screen data directly, everything touching the interface on the main thread."""
 
 	__slots__ = ("_e", "_l")
 
@@ -1467,7 +1573,7 @@ class _EcranFir(object):
 
 
 class _Lucrator(object):
-	"""Pasii unui ecran pe firul de lucru: unul odata, cu coada spre firul principal."""
+	"""Steps of a screen on the worker thread: one at a time, with queue to the main thread."""
 
 	@classmethod
 	def al(cls, ecran, reteta):
@@ -1483,9 +1589,9 @@ class _Lucrator(object):
 		self.proxy = _EcranFir(ecran, self)
 		self.fir = None
 		self.exceptie = None
-		self.coada = deque()        # (functie, a, k, eveniment sau None, cutie)
-		self.laSfarsit = []         # nextjob/nextJob ale pasului de acum
-		self.amanate = []           # intrari venite cat rula un pas
+		self.coada = deque()        # (function, a, k, event or None, box)
+		self.laSfarsit = []         # nextjob/nextJob of the current step
+		self.amanate = []           # Inputs arriving while a step was running
 		self.inchis = False
 		self.ceas, self.legatura = _faCeas(self._pompa)
 		self.pasi = 0
@@ -1494,15 +1600,16 @@ class _Lucrator(object):
 		self.inceput = 0.0
 		self.numePas = ""
 		self._generatiePas = None
+		self._reluare = None
 		onClose = getattr(ecran, "onClose", None)
 		if onClose is not None:
 			onClose.append(self._laInchidere)
 
-	# -- pe firul principal
+	# -- on the main thread
 	def _altViu(self):
-		"""True cat un pas al altui ecran al aceluiasi plugin inca ruleaza pe firul lui."""
+		"""True while a step of another screen of the same plugin is still running on its thread."""
 		alt = _firePlugin.get(self.reteta.plugin)
-		return alt is not None and alt is not self and alt.fir is not None and alt.fir.is_alive()
+		return alt is not None and alt is not self and alt.fir is not None and (alt._reluare is not None or alt.fir.is_alive())
 
 	def cere(self, nume, orig, a, k):
 		if self.inchis:
@@ -1513,7 +1620,7 @@ class _Lucrator(object):
 			if nume in self.reteta.reunite:
 				return None
 			self.amanate.append((nume, orig, a, k))
-			if self.fir is None:        # asteapta firul celuilalt ecran: pompa se uita la el
+			if self.fir is None:        # waiting for the other screen's thread: the pump is watching it
 				self.ceas.start(PAS_POMPA_MS, False)
 			return None
 		generatie = getattr(self.reteta, 'generatie', None)
@@ -1529,15 +1636,13 @@ class _Lucrator(object):
 			fir = FirFundal(target=lambda: self._ruleaza(orig, a, k), name="HdsFirPlugin")
 			self.fir = fir
 			_firePlugin[self.reteta.plugin] = self
-			_incepePas()
 			try:
 				self.ceas.start(PAS_POMPA_MS, False)
-				fir.start()
+				self._pornesteFir(_temporarulPasului(self.reteta, a, k))
 			except Exception:
 				self.ceas.stop()
-				_terminaPas()
 				raise
-		except Exception as e:      # inainte sa ruleze ceva din pas: pasul pe firul principal, ca in plugin
+		except Exception as e:      # Preserve the original plugin path for setup failures.
 			self.fir = None
 			if getattr(self.reteta, 'generatie', None):
 				self._generatiePas = None
@@ -1547,6 +1652,61 @@ class _Lucrator(object):
 			_opreste("firul de lucru nu porneste (%r)" % (e,))
 			return orig(self.ecran, *a, **k)
 		return None
+
+	def _pornesteFir(self, temporar):
+		# A refused native start leaves the worker reusable. Keep the plugin
+		# slot and retry from the existing pump, without blocking the UI.
+		_incepePas()
+		try:
+			self.fir.start()
+		except Exception as e:
+			_terminaPas()
+			if not isinstance(e, RuntimeError) or str(e) != "can't start new thread":
+				raise
+			if self._reluare is None:
+				_jurnal("%s: pasul %s asteapta un fir disponibil" % (self.reteta.clasa, self.numePas))
+			self._reluare = (time.monotonic() + .1, temporar)
+		else:
+			self._reluare = None
+
+	def _anuleazaPornire(self, eroare=None):
+		temporar = self._reluare[1]
+		generatie = self._generatiePas
+		self.ceas.stop()
+		self._reluare = self.fir = self._generatiePas = None
+		if _firePlugin.get(self.reteta.plugin) is self:
+			del _firePlugin[self.reteta.plugin]
+		if getattr(self.reteta, 'temporar', None):
+			_cereStergereTemporare([temporar] + [_temporarulPasului(self.reteta, a, k) for _n, _f, a, k in self.amanate])
+		self.amanate = []
+		if self.inchis:
+			return
+		motiv = type(eroare).__name__ if eroare is not None else "timeout"
+		_jurnal("%s: pasul %s nu a pornit (%s)" % (self.reteta.clasa, self.numePas, motiv))
+		if getattr(self.reteta, 'generatie', None):
+			if generatie is None or getattr(self.ecran, self.reteta.generatie, None) == generatie:
+				self.ecran.loadDefaultImage()
+			return
+		try:
+			from Tools.Notifications import AddPopup
+			from Screens.MessageBox import MessageBox
+			text = _("Termenul pornirii în fundal a expirat") if eroare is None else (
+				_("Extensia %s nu a putut porni: %s") % (self.reteta.plugin, motiv))
+			AddPopup(text, MessageBox.TYPE_WARNING, 10, 'HdsFirPlugin')
+		except Exception as e:
+			_jurnal("notificare: %r" % (e,))
+
+	def _reincearca(self):
+		acum = time.monotonic()
+		urmatoarea, temporar = self._reluare
+		if acum - self.inceput >= 5.:
+			self._anuleazaPornire()
+		elif acum >= urmatoarea:
+			try:
+				self._pornesteFir(temporar)
+			except Exception as e:
+				# This is a timer callback. Record the failed launch here.
+				self._anuleazaPornire(e)
 
 	def _goleste(self):
 		while self.coada:
@@ -1562,9 +1722,12 @@ class _Lucrator(object):
 				ev.set()
 
 	def _pompa(self):
+		if self._reluare is not None:
+			self._reincearca()
+			return
 		self._goleste()
 		fir = self.fir
-		if fir is None:                 # niciun pas al nostru: poate asteptam firul altui ecran al pluginului
+		if fir is None:                 # none of our steps: maybe we are waiting for another plugin screen's thread
 			if self.inchis or not self.amanate:
 				self.amanate = []
 				self.ceas.stop()
@@ -1603,6 +1766,8 @@ class _Lucrator(object):
 		if self.inchis:
 			return
 		self.inchis = True
+		if self._reluare is not None:
+			self._anuleazaPornire()
 		if getattr(self.reteta, 'temporar', None):
 			_cereStergereTemporare([_temporarulPasului(self.reteta, a, k) for _n, _f, a, k in self.amanate])
 		self.amanate = []
@@ -1612,7 +1777,7 @@ class _Lucrator(object):
 				% (self.reteta.clasa, self.pasi, self.timpFir, self.celMaiLung[1], self.celMaiLung[0],
 				", un pas inca lucreaza" if self.fir is not None else ""))
 
-	# -- pe firul de lucru
+	# -- on the worker thread
 	def _ruleaza(self, orig, a, k):
 		_local.lucru = self
 		if NICE_FIR:
@@ -1652,7 +1817,7 @@ class _Lucrator(object):
 					return original(*args, **kwargs)
 		if _pePrincipal():
 			return functie(*a, **k)
-		# firul de lucru, sau un fir pornit chiar de pas (ThreadPool): tot pe firul principal
+		# worker thread, or a thread started by the step itself (ThreadPool): still on the main thread
 		self.verificaInchis()
 		if not asteapta:
 			self.coada.append((functie, a, k, None, [None, None]))
@@ -1661,7 +1826,7 @@ class _Lucrator(object):
 		cutie = [None, None]
 		self.coada.append((functie, a, k, ev, cutie))
 		while not ev.wait(ASTEPTARE_PAS_S):
-			if self.fir is None:    # un fir ramas dupa sfarsitul pasului: nimeni nu mai goleste coada
+			if self.fir is None:    # a thread left over after the step finished: no one is clearing the queue anymore
 				return None
 		self.verificaInchis()
 		if cutie[1] is not None:
@@ -1673,39 +1838,39 @@ class _Lucrator(object):
 		self.laSfarsit.append((functie, a, k))
 
 
-# ---------------------------------------------------------------- firele de procesor ale pluginurilor (LIMITE, 0.7.8)
+# ---------------------------------------------------------------- plugin processor threads (LIMITS, 0.7.8)
 #
-# De ce: Bouquet Maker Xtream face siglele canalelor cu un ThreadPoolExecutor de cfg.max_threads fire (din fabrica 20), cate
-# un lucru pe sigla: descarcarea, apoi PIL (convert, thumbnail, paste) si scrierea PNG (zlib). PIL si zlib lasa lacatul
-# Python, deci toate firele lucreaza deodata, cu aceeasi prioritate ca firul interfetei. Pe un receptor cu 2 nuclee (Vu+ Solo
-# SE, 12 000 de sigle, pachetul de jurnale 2083) 20 de fire gata de rulare au lasat firului principal ~1/10 dintr-un nucleu
-# peste o ora: orice lucru de cateva secunde de pe el (o pagina web, bucla de mai jos) a trecut de pragul paznicului (fara
-# bataie 129 s, 20 de fire in PIL, firul principal in lucru, nu blocat). In plus buildPicons face pe firul principal cate un
-# submit pentru fiecare sigla, cu firele deja pornite alaturi: 60,8 s si 34,1 s acolo.
+# Why: Bouquet Maker Xtream creates channel logos with a ThreadPoolExecutor of cfg.max_threads threads (factory 20), one
+# task per logo: download, then PIL (convert, thumbnail, paste) and PNG writing (zlib). PIL and zlib release the
+# Python GIL, so all threads work at once, with the same priority as the interface thread. On a receiver with 2 cores (Vu+
+# Solo SE, 12 000 of logos, 2083 log package) 20 ready-to-run threads left the main thread ~1/10 of a core for over an
+# hour: any task of a few seconds on it (a web page, the loop below) exceeded the watchdog threshold (no 129 s beat,
+# 20 threads in PIL, main thread working, not blocked). Additionally, buildPicons performs one submit per logo on the
+# main thread, with threads already started alongside: 60,8 s and 34,1 s there.
 #
-# Cum (pluginul ramane al lui; nimic nu se muta intre fire, deci legarea se face dupa forma clasei, pe orice versiune):
-#   - `procesor` (makePicon): cel mult limitaProcesor() fire odata in tot procesul (numarul de nuclee, cel mult
-#     LIMITA_PROCESOR_MAX); celelalte asteapta adormite, cu sigla descarcata (fara procesor si fara lacatul Python). Locul se
-#     elibereaza si la exceptie. O chemare de pe firul principal trece direct, fara asteptare.
-#   - firele care intra in `procesor` primesc prioritatea NICE_SIGLE (o data pe fir; numai firele pluginului): cand firul
-#     interfetei cere procesorul, il primeste.
-#   - `lucru` (fetch_url) incepe pe firele pluginului numai dupa ce `porneste` (buildPicons) s-a terminat, deci bucla de
-#     submit de pe firul principal merge fara fire care lucreaza alaturi; cel mult ASTEPTARE_PORNIRE_S.
-#   - jurnal: un rand la legare (versiunea, amprenta fisierului, plafonul), un rand la fiecare `porneste` (cat a tinut).
-# Ce se pierde: cfg.max_threads al pluginului nu mai hotaraste cate sigle se prelucreaza deodata (hotaraste tot cate se
-# descarca deodata); siglele nu se fac mai repede cu mai multe fire decat nuclee, deci timpul total ramane cam acelasi.
+# How (the plugin remains its own; nothing is moved between threads, so linking is done based on class shape, on any version):
+#   - `procesor` (makePicon): at most limitaProcesor() threads at once in the whole process (number of cores, at
+#     most LIMITA_PROCESOR_MAX); the others wait asleep, with the logo downloaded (no processor and no Python lock). The spot
+#     is also freed on exception. A call from the main thread passes directly, without waiting.
+#   - threads entering `procesor` receive priority NICE_SIGLE (once per thread; only plugin threads): when the interface thread
+#     requests the processor, it receives it.
+#   - `lucru` (fetch_url) starts on plugin threads only after `porneste` (buildPicons) has finished, so the submit
+#     loop from the main thread runs without threads working alongside; at most ASTEPTARE_PORNIRE_S.
+#   - log: one line at linking (version, file fingerprint, ceiling), one line at each `porneste` (how long it took). What is
+# lost: the plugin's cfg.max_threads no longer decides how many logos are processed at once (it still decides how many are
+# downloaded at once); logos are not made faster with more threads than cores, so the total time remains about the same.
 
-LIMITA_PROCESOR = 0             # 0 = numarul de nuclee (cel mult LIMITA_PROCESOR_MAX); altfel numarul dat
+LIMITA_PROCESOR = 0             # 0 = number of cores (at most LIMITA_PROCESOR_MAX); otherwise the given number
 LIMITA_PROCESOR_MAX = 4
-NICE_SIGLE = 10                 # prioritatea firelor care fac siglele (0 = neschimbata)
-ASTEPTARE_PORNIRE_S = 300.0     # cat asteapta un lucru sfarsitul lui `porneste`, cel mult
+NICE_SIGLE = 10                 # priority of threads making picons (0 = unchanged)
+ASTEPTARE_PORNIRE_S = 300.0     # how long a task waits for its end `porneste`, at most
 
-_limitate = {}                  # (modul, clasa) -> True (legata) sau None (forma necunoscuta)
+_limitate = {}                  # (module, class) -> True (bound) or None (unknown shape)
 _plafon = {"sem": None, "n": 0}
 
 
 def limitaProcesor():
-	"""Cate fire ale pluginurilor pot face lucru de procesor odata."""
+	"""How many plugin threads can do processor work at once."""
 	if LIMITA_PROCESOR:
 		return max(1, int(LIMITA_PROCESOR))
 	try:
@@ -1723,7 +1888,7 @@ def _semafor():
 
 
 def _niceFir():
-	"""Prioritatea mai mica a firului de acum, o data pe fir. Nu arunca."""
+	"""Lower priority of the current thread, once per thread. Do not raise."""
 	if not NICE_SIGLE or getattr(_local, "nice", False):
 		return
 	_local.nice = True
@@ -1737,7 +1902,7 @@ def _niceFir():
 
 
 def _formaBuna(clasa, limita):
-	"""Lista problemelor (gol = bine): cele trei metode sunt functii ale clasei."""
+	"""List of issues (empty = good): the three methods are class functions."""
 	probleme = []
 	for nume in (limita.porneste, limita.lucru, limita.procesor):
 		f = clasa.__dict__.get(nume)
@@ -1755,7 +1920,7 @@ def _versiunePlugin(dosar):
 
 
 def limiteaza(limita, modul, radacina_fisiere=None):
-	"""Leaga limita de modulul importat. -> True, sau None (pluginul ramane cum e)."""
+	"""Bind the limit to the imported module. -> True, or None (plugin remains as is)."""
 	cheie = (limita.modul, limita.clasa)
 	if cheie in _limitate:
 		return _limitate[cheie]
@@ -1782,7 +1947,7 @@ def limiteaza(limita, modul, radacina_fisiere=None):
 		_jurnal("%s %s: limita firelor nu s-a legat (%r); firele raman cum sunt" % (limita.plugin, limita.clasa, e))
 		return None
 	_limitate[cheie] = True
-	_semafor()                  # facut aici, pe firul care importa, nu de doua fire deodata la primul lucru
+	_semafor()                  # done here, on the importing thread, not by two threads at once on the first task
 	dosar = radacina_fisiere or os.path.dirname(getattr(modul, "__file__", "") or "")
 	fisier = os.path.basename(getattr(modul, "__file__", "") or "")
 	a = amprenta(dosar, (fisier,)) if fisier.endswith(".py") else None

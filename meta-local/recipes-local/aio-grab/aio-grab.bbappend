@@ -24,7 +24,8 @@
 # PR ".hds3" (0.8.0): capturile pe Dreambox DM900/DM920 (culori, IPTV SD/HD, jurnal), mai jos.
 # PR ".hds4" (0.8.0, FFM1): HEVC, UHD si 10 biti pe DM900/DM920 din memoria decodorului, mai jos.
 MAINTAINER = "Monea Software pentru HD Satelit"
-PR:append = ".hds4.tdn3b1"
+# PR ".hds5" (0.8.2): grab-un-singur-cititor.patch, below.
+PR:append = ".hds5"
 
 # Varianta construita foloseste bibliotecile placii, inclusiv versiunea libjpeg.
 # Numai arhiva de executie este specifica placii; caile compilarii raman aceleasi.
@@ -80,5 +81,8 @@ do_install:append() {
 
 # Captura intretesuta foloseste un cadru decodat, nu memoria cu campuri.
 SRC_URI:append = " file://grab-hevc-intretesut-cu-termen.patch"
+# 0.8.2 (22.12.2026, H8.2H SE): two captures at the same time read video0 together and the second one fell in the driver with
+# a kernel Oops. The second one waits for the first. Applied last, on top of the patches above.
+SRC_URI:append = " file://grab-un-singur-cititor.patch"
 RDEPENDS:${PN}:append:dm900 = " ffmpeg"
 RDEPENDS:${PN}:append:dm920 = " ffmpeg"

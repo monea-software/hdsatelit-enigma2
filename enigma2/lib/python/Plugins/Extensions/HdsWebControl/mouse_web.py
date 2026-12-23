@@ -2,41 +2,41 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# mouse_web.py: mouse-ul pe ecranul receptorului in interfata web (HdsWebControl). Aici e numai partea web: ruta si
-# scriptul paginii. Ce se face la un clic (lista, rand, buton, bara de derulare, rotita) e in Components/HdsMouseEcran.py,
-# aceeasi logica pe care o poate folosi mai tarziu un mouse USB legat la receptor; nicio a doua logica aici.
+# mouse_web.py: mouse on the receiver screen in the web interface (HdsWebControl). Here is only the web part:
+# route and page script. What happens on a click (list, row, button, scroll bar, wheel) is in Components/HdsMouseEcran.py,
+# the same logic that a USB mouse connected to the receiver can use later; no second logic here.
 #
-# Ruta (poarta comuna a HdsJsonResource, ca /api/remotecontrol: reteaua locala, apoi ?token= sau cookie-ul browserului
-# asociat; cu cookie, numai POST, din pagina receptorului, cu antetul X-HDS-CSRF; cat ecranul "Acces SSH" e deschis pe
-# televizor, numai dintr-un browser conectat cu codul, la fel ca tastele):
-#   POST /api/mouse?fel=clic|dublu|drag|dragend|rotita|dreapta|mijloc|pagina|capat|text&xp=&yp=   (GET numai cu ?token=)
-#     xp, yp: locul in procente din ecran (0-100, cu zecimale), sau x, y in pixelii ecranului enigma2 (1920x1080);
-#     clicuri=1|2 (al catelea clic: 2 = dublu clic); drag: si x0p, y0p (sau x0, y0) = locul unde s-a apasat,
-#     nou=1 la prima miscare a trasului; clic / dublu: mod=ctrl|shift|ctrl,shift = tastele tinute la clic in pagina
-#     (Ctrl / Shift + clic in editorul de canale: bife), lipsa = nicio tasta;
-#     rotita: pasi = -12..12 (pozitiv = in jos), 3 sau mai multi = o pagina;
-#     dreapta = IESIRE, mijloc (clic pe rotita) = MENIU, ca in emulator; numele spun butonul mouse-ului, nu tasta;
-#     pagina (Page Up/Down din tastatura paginii): pasi=-1|1, o pagina in lista principala, fara lista canalul +/-;
-#     capat (Home/End): pasi=-1|1, primul sau ultimul rand al listei principale;
-#     text: text=semnele scrise (cel mult HdsMouseEcran.TEXT_MAXIM; %08 = Backspace): in campul de text deschis pe
-#     televizor, altfel tastele telecomenzii (cifre, M, I, E, T, spatiu, Backspace); vezi HdsMouseEcran.text.
-#   Tastele fara semn (sageti, Enter, Esc, F1-F4) pleaca din pagina prin /api/remotecontrol, ca tastele telecomenzii
-#   din panou (mouse-ecran.js, TASTE).
-#   -> {result, fel, facut: selectie|ok|buton|bara|derulare|tasta|nimic, ecran, lista, rand, tasta, nume, total, tras}
+# Route (common gate of HdsJsonResource, like /api/remotecontrol: local network, then ?token= or the associated browser
+# cookie; with cookie, only POST, from the receiver page, with X-HDS-CSRF header; while the "SSH Access" screen is open
+# on the TV, only from a browser connected with the code, same as keys):
+#   POST /api/mouse?type=click|double|drag|dragend|wheel|right|middle|page|end|text&xp=&yp= (GET only with ?token=) xp,
+#     yp: location in screen percentages (0-100, with decimals), or x, y in screen pixels enigma2 (1920x1080);
+#     clicks=1|2 (which click: 2 = double click); drag: also x0p, y0p (or x0, y0) = location where pressed,
+#     new=1 at the first drag movement; click / double: mode=ctrl|shift|ctrl,shift = keys held during click on the
+#     page (Ctrl / Shift + click in channel editor: checkboxes), missing = no
+#     key; wheel: steps = -12..12 (positive = down), 3 or more = one page;
+#     right = EXIT, middle (wheel click) = MENU, as in emulator; names indicate the mouse button, not the key;
+#     page (Page Up/Down from page keyboard): steps=-1|1, one page in the main list, without channel +/- list; end
+#     (Home/End): steps=-1|1, first or last row of the main list; text: text=written
+#     characters (at most HdsMouseEcran.TEXT_MAXIM; %08 = Backspace): in the text field opened on the TV, otherwise
+#     remote control keys (digits, M, I, E, T, space, Backspace); see HdsMouseEcran.text. Keys without
+#   signs (arrows, Enter, Esc, F1-F4) leave the page via /api/remotecontrol, like remote control keys from the
+#   panel (mouse-ecran.js, KEYS).
+#   -> {result, type, done: selection|ok|button|bar|scroll|key|nothing, screen, list, row, key, name, total, drag}
 #
-# Pagina: in_panou(pagina) pune in panoul principal scriptul mouse-ecran.js (fisierul de langa, citit o data), cu
-# traducerile textelor lui in limba meniurilor in locul semnului SEMN_TEXTE, inaintea scriptului panoului. Scriptul sta
-# in pagina, nu la o adresa a lui: asa merge si cu panoul deschis cu ?token= (politica paginii de acolo nu primeste
-# scripturi de la alte adrese).
+# Page: in_panou(page) puts the mouse-ecran.js script (the file next to it, read once) into the main panel, with its text
+# translations in the menu language in place of the SEMN_TEXTE sign, before the panel script. The script stays on the page, not
+# at its own address: this is how it works even with the panel opened with ?token= (the page policy there does not receive
+# scripts from other addresses).
 #
-# FIRUL: render_* ruleaza pe firul enigma2 (reactorul e bucla enigma2), deci ecranele se ating direct, ca la tastele
-# telecomenzii. Modulul nu importa nimic din enigma2 la incarcare: probele de pe PC dau sesiunea si tastele lor.
+# THREAD: render_* runs on the enigma2 thread (reactor is the enigma2 loop), so screens are accessed directly, like remote
+# control keys. The module imports nothing from enigma2 on load: PC probes provide the session and their keys.
 import json
 import os
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textul se traduce la servire cu _t()."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: text is translated at serving with _t()."""
 	return text
 
 
@@ -48,7 +48,7 @@ def _t(text):
 		return text
 
 
-# textele scriptului (mouse-ecran.js, TEXTE: aceleasi chei si aceeasi romana), traduse la servire
+# Script texts (mouse-ecran.js, TEXTE: same keys and same Romanian), translated at serving.
 TEXTE = {
 	"ajutor": N_("Mouse pe ecran: clic = alege, dublu clic = OK, clic dreapta = Ieșire, clic pe rotiță = Meniu; după un clic în casetă, rotița = sus și jos (un clic în afară o oprește)."),
 	"taste": N_("Tastatura, cu caseta activă: săgeți, Enter = OK, Esc sau Backspace = Ieșire, 0-9, PgUp/PgDn = pagină (la privit, canal), Home/End, F1-F4 = culorile, M = Meniu, I = Info, E = EPG, T = Teletext, spațiu = Pauză; într-un câmp de text deschis pe televizor, literele se scriu în el."),
@@ -66,10 +66,10 @@ TEXTE = {
 }
 SEMN_TEXTE = "/*__TEXTE__*/null"
 FISIER_JS = "mouse-ecran.js"
-# inceputul scriptului panoului (_PAGINA_PANOU, inainte de inlocuirea lui __CONFIG__): scriptul mouse-ului se pune
-# inaintea lui, deci ultimul </script> ramane al panoului (ecran_negru_web, standby_tv_web si acces_web isi pun scriptul
-# inaintea ultimului </script>). Nu are nevoie de functiile panoului la incarcare: cerere, live si grabesteCaptura le
-# cauta abia la un clic.
+# Beginning of the panel script (_PAGINA_PANOU, before its __CONFIG__ replacement): the mouse script is placed
+# before it, so the last </script> remains the panel's (ecran_negru_web, standby_tv_web, and acces_web put their script
+# before the last </script>). It does not need panel functions on load: request, live, and grabesteCaptura look for
+# them only at a click.
 ANCORA = "<script>\nvar CFG = __CONFIG__;"
 SEMN_PUS = "window.HDS_MOUSE_PLAYER = legaLive;"
 
@@ -79,8 +79,8 @@ def _caleJs():
 
 
 def scriptTradus():
-	"""mouse-ecran.js cu traducerile textelor lui in locul semnului SEMN_TEXTE (JSON numai ASCII, deci fara "</").
-	Citit la fiecare panou (ca player.js in tv_web.py): un fisier mic, iar o actualizare a lui merge fara repornire."""
+	"""mouse-ecran.js with its text translations instead of the SEMN_TEXTE sign (JSON ASCII only, so no "</").
+	Read at each panel (like player.js in tv_web.py): a small file, and an update to it works without reboot."""
 	with open(_caleJs(), "rb") as f:
 		text = f.read().decode("utf-8")
 	traduse = json.dumps(dict((k, _t(v)) for k, v in TEXTE.items()), ensure_ascii=True, sort_keys=True)
@@ -88,10 +88,10 @@ def scriptTradus():
 
 
 def in_panou(pagina):
-	"""Panoul principal cu mouse-ul pe ecran: scriptul inaintea scriptului panoului (ANCORA). Fara ancora (o singura
-	data), fara caseta ecranului sau fara fisierul scriptului, pagina ramane cum e."""
+	"""Main panel with mouse on screen: script before the panel script (ANCHOR). Without anchor (only
+	once), without screen box or script file, the page remains as is."""
 	try:
-		# semnul "pus deja" e o linie a scriptului, nu numele lui: panoul insusi cheama window.HDS_MOUSE_PLAYER
+		# The "already placed" sign is a line of the script, not its name: the panel itself calls window.HDS_MOUSE_PLAYER.
 		if pagina.count(ANCORA) != 1 or 'id="cutieCaptura"' not in pagina or SEMN_PUS in pagina:
 			return pagina
 		js = scriptTradus()
@@ -109,7 +109,7 @@ _MOUSE = {}
 
 
 def _mouse(sesiune, apasa, M=None):
-	"""Un singur MouseEcran pentru toate browserele (tine minte ultimul clic si trasul pe bara)."""
+	"""A single MouseEcran for all browsers (remembers the last click and drag on the bar)."""
 	if "m" not in _MOUSE:
 		if M is None:
 			from Components import HdsMouseEcran as M
@@ -139,7 +139,7 @@ MODURI = ("ctrl", "shift")
 
 
 def _mod(text):
-	"""mod=ctrl|shift|ctrl,shift -> multimea tastelor tinute; None cand lipseste (ecranul citeste tastatura receptorului)."""
+	"""mod=ctrl|shift|ctrl,shift -> set of held keys; None when missing (screen reads receiver keyboard)."""
 	if text is None:
 		return None
 	alese = frozenset(t.strip() for t in text.lower().split(",") if t.strip())
@@ -149,7 +149,7 @@ def _mod(text):
 
 
 def _punct(request, M, px, py, pp_x, pp_y):
-	"""(x, y) in pixelii ecranului enigma2, din x/y (pixeli) sau din procente; (None, None) cand lipsesc."""
+	"""(x, y) in enigma2 screen pixels, from x/y (pixels) or from percentages; (None, None) when missing."""
 	xp, yp = _numar(request, pp_x), _numar(request, pp_y)
 	if xp is not None and yp is not None:
 		if not (-1.0 <= xp <= 101.0 and -1.0 <= yp <= 101.0):
@@ -165,7 +165,7 @@ def _punct(request, M, px, py, pp_x, pp_y):
 
 
 def raspunde(request, sesiune, apasa, M=None, acces_ssh=None):
-	"""Lucrul rutei: (corp, cod_http). Separat de resursa, ca probele de pe PC sa-l ruleze fara twisted."""
+	"""Route work: (body, cod_http). Separate from resource, so PC tests can run it without twisted."""
 	if M is None:
 		from Components import HdsMouseEcran as M
 	fel = _arg(request, "fel") or ""
@@ -178,7 +178,7 @@ def raspunde(request, sesiune, apasa, M=None, acces_ssh=None):
 		pasi = max(-M.PASI_MAXIM, min(M.PASI_MAXIM, _numar(request, "pasi", int) or 0))
 		nou = _arg(request, "nou") == "1"
 		mod = _mod(_arg(request, "mod"))
-		# textul fara strip: spatiul e un semn
+		# Text without strip: space is a sign.
 		brut = request.args.get(b"text")
 		text = brut[0].decode("utf-8", "strict") if brut else ""
 	except (ValueError, TypeError) as eroare:
@@ -200,11 +200,11 @@ def raspunde(request, sesiune, apasa, M=None, acces_ssh=None):
 
 
 def rute(HdsJsonResource, resource, sesiune, apasa):
-	"""{b"mouse": resursa}. sesiune() da sesiunea enigma2 (ecranul de deasupra: current_dialog), apasa(cod) trimite o tasta
-	ca telecomanda din web (plugin.py, _trimiteTasta)."""
+	"""{b"mouse": resource}. session() gives the enigma2 session (screen above: current_dialog), press(code) sends a key like
+	remote control from web (plugin.py, _trimiteTasta)."""
 
 	class MouseResource(HdsJsonResource):
-		# GET ramane pentru scripturile cu ?token=; din browser, POST cu antetul CSRF (schimbaCeva, ca remotecontrol)
+		# GET remains for scripts with ?token=; from browser, POST with CSRF header (schimbaCeva, like remotecontrol).
 		schimbaCeva = True
 
 		def render_POST(self, request):

@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Localitati meteo: GeoNames reale pentru cautari noi si identificatori vechi pastrati."""
+"""Weather locations: real GeoNames for new searches and old identifiers kept."""
 import builtins
 from collections import OrderedDict
 from gettext import gettext
@@ -81,7 +81,7 @@ def _rows(query):
 
 
 def get_woeid_from_yahoo(search_string):
-    """Forma veche count/i:(ID,nume); ID-urile noi sunt explicit geonames:ID, nu WOEID fictive."""
+    """Old form count/i:(ID,name); new IDs are explicitly geonames:ID, not fictitious WOEIDs."""
     query = str(search_string or '').strip()
     if not query or len(query)>160:
         return {'error':_tr('No matching place names found')}
@@ -173,7 +173,7 @@ def _old_location(identifier):
 
 
 def resolve_location(identifier):
-    """Nume,longitudine,latitudine, numai din date geografice verificate; poate face I/O."""
+    """Name, longitude, latitude, only from verified geographic data; may perform I/O."""
     value = str(identifier or '').strip()
     if value.startswith('geonames:'):
         number = _number(value[9:])

@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Filme si seriale: unde ai ramas (pe film si pe episod), ce ai vazut, favoritele si pistele vazute la ultima redare.
+"""Movies and series: where you left off (on movie and episode), what you watched, favorites, and tracks watched at last playback.
 
-Totul sta in memorie; pe flash (/etc/enigma2/hds_vod.json) se scrie numai cand se schimba ceva si cel mult o data la
-SCRIE_LA_S in timpul redarii, plus la oprirea filmului. Un fisier mic, cu plafon (MAX_POZITII, MAX_FAVORITE).
-Cheia unui titlu: „<sursa>/<cheie>” (cheie = v<id>.<ext> la film, e<id>.<ext> la episod, s<id> la serial).
+Everything stays in memory; flash (/etc/enigma2/hds_vod.json) is written only when something changes and at most once
+every SCRIE_LA_S during playback, plus at movie stop. A small file, with a cap (MAX_POZITII, MAX_FAVORITE).
+Title key: "<source>/<key>" (key = v<id>.<ext> for movie, e<id>.<ext> for episode, s<id> for series).
 """
 import json
 import os
@@ -16,13 +16,13 @@ CALE = "/etc/enigma2/hds_vod.json"
 SCRIE_LA_S = 300
 MAX_POZITII = 300
 MAX_FAVORITE = 500
-MIN_POZITIE_S = 60              # sub un minut nu e „continua”
-VAZUT_PROCENT = 0.94            # dupa atat (sau cu mai putin de VAZUT_REST_S ramase) filmul e vazut
+MIN_POZITIE_S = 60              # under one minute is not "continue"
+VAZUT_PROCENT = 0.94            # after this much (or with less than VAZUT_REST_S remaining) the movie is watched
 VAZUT_REST_S = 240
 _lacat = threading.Lock()
 _date = None
 _schimbat = False
-_scris = time.monotonic()        # prima scriere fara „forteaza” vine abia dupa SCRIE_LA_S (nu la pornirea fiecarui film)
+_scris = time.monotonic()        # first write without "force" comes only after SCRIE_LA_S (not at the start of every movie)
 
 
 def _gol():
@@ -37,6 +37,10 @@ def _curat(d):
 		v = d.get(camp)
 		if isinstance(v, dict):
 			rez[camp] = dict((str(k)[:120], x) for k, x in v.items() if isinstance(x, dict))
+	if isinstance(d.get("sursa"), str) and len(d["sursa"]) <= 40:
+		rez["sursa"] = d["sursa"]
+	if isinstance(d.get("vederi"), dict):
+		rez["vederi"] = dict((str(k)[:400], x) for k, x in d["vederi"].items() if isinstance(x, dict))
 	return rez
 
 
@@ -51,12 +55,48 @@ def _incarca():
 	return _date
 
 
+def ultimaSursa():
+	"""The source used last in "Movies and series" (TV and web page open on it), or ""."""
+	with _lacat:
+		return _incarca().get("sursa", "")
+
+
+def puneSursa(sursa_id):
+	global _schimbat
+	with _lacat:
+		d = _incarca()
+		if sursa_id and d.get("sursa") != sursa_id:
+			d["sursa"] = str(sursa_id)[:40]
+			_schimbat = True
+
+
+MAX_VEDERI = 60
+
+
+def vedere(k):
+	"""The order and the filters chosen for a library in the grid (Components/HdsVodBiblioteca.py): {"sort", "invers", "nevazute"...}"""
+	with _lacat:
+		return dict(_incarca().get("vederi", {}).get(k) or {})
+
+
+def puneVedere(k, alese):
+	global _schimbat
+	with _lacat:
+		v = _incarca().setdefault("vederi", {})
+		v.pop(k, None)
+		if alese:
+			v[k] = dict(alese)
+		while len(v) > MAX_VEDERI:
+			del v[next(iter(v))]
+		_schimbat = True
+
+
 def cheie(sursa_id, cheie_titlu):
 	return "%s/%s" % (sursa_id, cheie_titlu)
 
 
 def _meta(meta):
-	"""Ce se tine despre titlu ca sa apara in „Continuă să vizionezi” fara retea."""
+	"""What is kept about title to appear in "Continue watching" without network."""
 	meta = meta or {}
 	rez = {}
 	for k, maxim in (("nume", 200), ("poza", 1024), ("fundal", 1024), ("tip", 10), ("serial", 20), ("serial_nume", 200), ("sezon", 6), ("numar", 6)):
@@ -67,7 +107,7 @@ def _meta(meta):
 
 
 def noteaza(k, pozitie_s, durata_s, meta=None, subtitrari=None, audio=None, forteaza=False):
-	"""Pozitia de acum (secunde). Scrie pe flash numai la forteaza (oprire) sau dupa SCRIE_LA_S de la ultima scriere."""
+	"""Current position (seconds). Writes to flash only on force (stop) or after SCRIE_LA_S from the last write."""
 	global _schimbat
 	from Components.HdsVod import activ
 	if not activ("continua"):
@@ -98,7 +138,7 @@ def noteaza(k, pozitie_s, durata_s, meta=None, subtitrari=None, audio=None, fort
 
 
 def pozitie(k):
-	"""Secunda de unde se continua, sau 0 (nou sau vazut pana la capat)."""
+	"""Second from where to continue, or 0 (new or watched to the end)."""
 	with _lacat:
 		r = _incarca()["poz"].get(k) or {}
 	p = r.get("p", 0)
@@ -109,13 +149,13 @@ def pozitie(k):
 
 
 def stare(k):
-	"""{p, d, vazut, sub, aud} sau {}."""
+	"""{p, d, watched, sub, aud} or {}."""
 	with _lacat:
 		return dict(_incarca()["poz"].get(k) or {})
 
 
 def progres(k):
-	"""0..1 pentru bara de pe poster: 1 = vazut, 0 = neinceput."""
+	"""0..1 for bar on poster: 1 = watched, 0 = not started."""
 	r = stare(k)
 	if r.get("vazut"):
 		return 1.0
@@ -125,7 +165,7 @@ def progres(k):
 
 
 def continua(sursa_id=None, maxim=30):
-	"""Ce ai inceput si n-ai terminat, cel mai recent intai: [(cheie, rand)]. La seriale ramane numai ultimul episod."""
+	"""What you started and didn't finish, most recent first: [(key, row)]. For series only the last episode remains."""
 	from Components.HdsVod import activ
 	if not activ("continua"):
 		return []
@@ -161,7 +201,7 @@ def favorit(k):
 
 
 def comutaFavorit(k, meta=None):
-	"""Adauga sau scoate; -> True daca acum e favorit. Se scrie imediat (omul a apasat o tasta)."""
+	"""Add or remove; -> True if now favorite. Written immediately (user pressed a key)."""
 	global _schimbat
 	with _lacat:
 		fav = _incarca()["fav"]
@@ -202,6 +242,6 @@ def scrie():
 
 
 def _pentruProbe():
-	"""Probele de pe PC: memoria de la zero."""
+	"""Tests on PC: memory from zero."""
 	global _date, _schimbat, _scris
 	_date, _schimbat, _scris = None, False, time.monotonic()

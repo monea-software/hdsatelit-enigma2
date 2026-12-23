@@ -2,36 +2,36 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsSamba.py: setarea "Partajare în rețea (Samba)" (Setari > Retea si Internet, sectiunea hds_samba din setup.xml; in
-# web cardul Samba din pagina /network, retea_web.py). 0.7.5/0.7.6, MA9 si SMB, TODO 15.11 06:20 (tfrc, TODO 09.11 17:30).
+# HdsSamba.py: "Network sharing (Samba)" setting (Settings > Network and Internet, hds_samba section from setup.xml; in web
+# the Samba card from the /network page, retea_web.py). 0.7.5/0.7.6, MA9 and SMB, TODO 15.11 06:20 (tfrc, TODO 09.11 17:30).
 #
-# Ce face: dosarele receptorului se vad din calculatorul sau telefonul din casa, ca \\hdsatelit.local\Harddisk.
-#   - Da/Nu (config.usage.hds_samba, din fabrica Nu) si dosarul (config.usage.hds_samba_dosar, din fabrica /media/hdd).
-#   - Pornita = merge fara alt pas (regula 1f): daca serverul Samba lipseste, se instaleaza singur din feedul imaginii
-#     (opkg update, opkg install samba; wsdd2 vine cu el, ca receptorul sa apara si in Retea in Windows); dosarul
-#     implicit; numele din retea e numele receptorului (hdsatelit.local, al doilea hdsatelit2.local).
-#   - Discul ales nu e montat (/media/hdd gol pe memoria interna): se partajeaza /media (toate stickurile si discurile),
-#     nu dosarul gol de pe memoria interna, iar starea o spune.
-#   - Parola: aceeasi ca la FTP (Components/HdsParolaLocala.py, bifa "FTP și Samba"). Cand omul si-a pus parola
-#     receptorului si o cere la FTP, Samba o cere si ea (utilizator root). Altfel root are parola goala si dosarul
-#     primeste si oaspeti (Kodi, VLC, Android). Windows 11 24H2 nu mai primeste oaspeti, deci acolo se scrie root si
-#     campul de parola ramane gol; starea arata exact ce se scrie. Din afara casei nu se primeste nimeni (hosts allow
-#     cu retelele de acasa, aceleasi ca la SSH: HdsAccesSsh.RETELE_LOCALE).
+# What it does: receiver folders are visible from the computer or phone in the house, like \\hdsatelit.local\Harddisk.
+#   - Yes/No (config.usage.hds_samba, factory No) and folder (config.usage.hds_samba_dosar, factory /media/hdd).
+#   - Enabled = works without further steps (rule 1f): if Samba server is missing, it installs itself from image
+#     feed (opkg update, opkg install samba; wsdd2 comes with it, so receiver appears in Network on Windows);
+#     default folder; network name is receiver name (hdsatelit.local, second hdsatelit2.local).
+#   - Selected disk not mounted (/media/hdd empty on internal memory): shares /media (all sticks and disks), not the
+#     empty folder on internal memory, and reports status.
+#   - Password: same as for FTP (Components/HdsParolaLocala.py, "FTP and Samba" checkbox). When the user set their receiver
+#     password and it is requested for FTP, Samba requests it too (root user). Otherwise, root has an empty password and the
+#     folder also accepts guests (Kodi, VLC, Android). Windows 11 24H2 no longer accepts guests, so root is written there and
+#     the password field remains empty; the status shows exactly what is written. No one is accepted from outside the house
+#     (hosts allow with home networks, same as for SSH: HdsAccesSsh.RETELE_LOCALE).
 #
-# Pachetul samba (OE-Alliance, citit din .ipk 4.25.0-r2): smb.conf include distro/smb-global.conf (care include
-# distro/smb-shares.conf, cu [Root] = / si [Harddisk] = /media/hdd pentru root), apoi smb-shares.conf, facut de
-# /etc/init.d/samba la start si reload din /etc/samba/shares/*.conf. Scriptul STERGE un fisier din shares/ care nu are
-# un singur rand "path =" cu un dosar existent, deci aici: un fisier pe sectiune, un singur path, rescrise la fiecare
-# aplicare. Sectiunile cu acelasi nume se unesc in Samba (valorile de mai tarziu castiga), deci [Root] si [Harddisk]
-# din pachet se opresc (available = no) cand omul a ales alt dosar, iar dosarul ales le inlocuieste valorile.
-# Parola: /etc/samba/private/smbpasswd (passdb smbpasswd), scris aici direct, 0600: hash-ul NT (MD4 pe UTF-16LE, din
-# Components/HdsReteaSmb.md4); parola nu trece prin niciun program, nu se scrie in jurnal. Oprita: smbd oprit, scos de
-# la pornire (update-rc.d -f samba remove; o actualizare a pachetului il pune la loc, deci la pornirea interfetei se
-# opreste din nou) si contul root dezactivat in smbpasswd.
+# The samba package (OE-Alliance, read from .ipk 4.25.0-r2): smb.conf includes distro/smb-global.conf (which includes
+# distro/smb-shares.conf, with [Root] = / and [Harddisk] = /media/hdd for root), then smb-shares.conf, created by
+# /etc/init.d/samba at start and reload from /etc/samba/shares/*.conf. The script DELETES a file from shares/ that does not
+# have a single "path =" line with an existing folder, so here: one file per section, one path, rewritten at each application.
+# Sections with the same name merge in Samba (later values win), so [Root] and [Harddisk] from the package stop (available
+# = no) when the user has chosen another folder, and the chosen folder replaces their values. Password:
+# /etc/samba/private/smbpasswd (passdb smbpasswd), written here directly, 0600: NT hash (MD4 on UTF-16LE, from
+# Components/HdsReteaSmb.md4); the password does not pass through any program, it is not written to the log. Stopped: smbd
+# stopped, removed from startup (update-rc.d -f samba remove; a package update puts it back, so at interface startup it
+# is stopped again) and root account disabled in smbpasswd.
 #
-# FIRUL: notificatorul setarii ia valorile pe firul enigma2 si porneste aplicarea pe un fir separat, dupa
-# ASTEPTARE_S (stanga/dreapta pe televizor nu instaleaza la fiecare apasare); un singur fir odata (_ZAVOR).
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC schimba RADACINA si PROGRAME.
+# THREAD: the setting notifier takes values on the enigma2 thread and starts the application on a
+# separate thread, after ASTEPTARE_S (left/right on TV does not install on every press); one thread at a
+# time (_LOCK). The file imports nothing from enigma2 on load: PC tests change ROOT and PROGRAMS.
 
 import os
 import subprocess
@@ -60,13 +60,13 @@ TIMP_INSTALARE_S = 900
 TIMP_INIT_S = 60
 ASTEPTARE_S = 2.0
 
-# dosarele din care alege omul: (cale, numele din retea, textul alegerii)
+# folders user chooses from: (path, network name, choice text)
 DOSAR_IMPLICIT = "/media/hdd"
 DOSAR_REZERVA = "/media"
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textele se traduc la afisare."""
+	"""Marker for xgettext (--keyword=N_), no effect: texts are translated on display."""
 	return text
 
 
@@ -82,7 +82,7 @@ DOSARE = (
 	(DOSAR_REZERVA, "Media", N_("Toate stickurile și discurile (/media)")),
 	("/", "Root", N_("Tot receptorul (/)")),
 )
-# sectiunile puse de pachet in distro/smb-shares.conf: (numele, dosarul)
+# sections placed by package in distro/smb-shares.conf: (name, folder)
 SECTIUNI_PACHET = (("Root", "/"), ("Harddisk", DOSAR_IMPLICIT))
 
 T_OPRITA = N_("Oprită: dosarele receptorului nu se văd în rețea.")
@@ -146,15 +146,15 @@ def _sterge(cale):
 		return False
 
 
-# ---------------------------------------------------------------- ce e pe receptor
+# ---------------------------------------------------------------- what is on the receiver
 
 def instalat():
-	"""True cand serverul Samba e instalat (smbd si scriptul lui de pornire)."""
+	"""True when Samba server is installed (smbd and its startup script)."""
 	return os.path.isfile(_cale(CAI["smbd"])) and os.path.isfile(_cale(CAI["init"]))
 
 
 def ruleaza():
-	"""True cand un proces smbd ruleaza (/proc/<pid>/comm)."""
+	"""True when an smbd process is running (/proc/<pid>/comm)."""
 	proc = _cale(CAI["proc"])
 	try:
 		nume = os.listdir(proc)
@@ -173,23 +173,23 @@ def ruleaza():
 
 
 def numeGazda():
-	"""Numele receptorului in retea (/etc/hostname), din fabrica hdsatelit."""
+	"""Receiver network name (/etc/hostname), factory hdsatelit."""
 	text = (_citeste(CAI["hostname"], 256) or "").strip().split("\n")[0].strip()
 	ok = text and all(c.isalnum() or c in "-." for c in text) and len(text) <= 63
 	return text if ok else "hdsatelit"
 
 
 def _montat(cale):
-	"""True cand dosarul e (sau duce la) un punct de montare: /media/hdd fara disc e un dosar gol pe memoria interna."""
+	"""True when folder is (or leads to) a mount point: /media/hdd without disk is an empty folder on internal memory."""
 	reala = os.path.realpath(_cale(cale))
 	if RADACINA:
-		# pe PC: montarea se imita cu fisierul .montat din dosar
+		# on PC: mounting is imitated with .mounted file in folder
 		return os.path.isdir(reala) and os.path.exists(os.path.join(reala, ".montat"))
 	return os.path.ismount(reala)
 
 
 def dosarEfectiv(ales):
-	"""(dosarul partajat, numele din retea, rezerva): dosarul ales, sau /media cand discul ales nu e montat."""
+	"""(shared folder, network name, reserve): chosen folder, or /media when chosen disk is not mounted."""
 	for cale, nume, _text in DOSARE:
 		if cale == ales:
 			break
@@ -205,8 +205,8 @@ def dosarEfectiv(ales):
 # ---------------------------------------------------------------- parola
 
 def parolaSamba():
-	"""(textul parolei, ceruta): parola receptorului cand e pusa si ceruta la FTP (bifa "FTP și Samba"), altfel
-	("", False): root cu parola goala, iar dosarul primeste si oaspeti."""
+	"""(password text, required): receiver password when set and required for FTP ("FTP and Samba" checkbox), otherwise
+	("", False): root with empty password, and folder accepts guests."""
 	try:
 		from Components import HdsParolaLocala as P
 	except ImportError:
@@ -224,7 +224,7 @@ def parolaSamba():
 
 
 def cuParola():
-	"""True cand Samba cere parola receptorului (pusa si ceruta la FTP). Numai citiri tinute minte (merge pe firul enigma2)."""
+	"""True when Samba requires receiver password (set and required for FTP). Only remembered reads (runs on enigma2 thread)."""
 	try:
 		from Components import HdsParolaLocala as P
 		return bool(P.ceruta(P.FTP))
@@ -233,19 +233,19 @@ def cuParola():
 
 
 def hashNt(parola):
-	"""Hash-ul NT (MD4 pe UTF-16LE), cu litere mari, ca in smbpasswd."""
+	"""NT hash (MD4 on UTF-16LE), uppercase, as in smbpasswd."""
 	from Components.HdsReteaSmb import md4
 	return md4((parola or "").encode("utf-16-le")).hex().upper()
 
 
 def randSmbpasswd(parola, activ=True, cand=None):
-	"""Randul lui root din smbpasswd: steagurile (11 semne intre paranteze) U = cont obisnuit, D = dezactivat."""
+	"""The root entry in smbpasswd: flags (11 characters in brackets). U = regular account, D = disabled."""
 	steaguri = ("U" if activ else "DU").ljust(11)
 	return "root:0:%s:%s:[%s]:LCT-%08X:\n" % ("X" * 32, hashNt(parola), steaguri, int(cand if cand is not None else time.time()))
 
 
 def scrieSmbpasswd(parola, activ=True):
-	"""Scrie randul lui root in smbpasswd (0600); conturile puse de om cu smbpasswd raman. True daca a mers."""
+	"""Writes root line in smbpasswd (0600); accounts added by user with smbpasswd remain. True if successful."""
 	altele = [r for r in (_citeste(CAI["smbpasswd"], 1 << 20) or "").splitlines(True)
 		if r.strip() and not r.startswith("root:")]
 	altele = [r.rstrip("\r\n") + "\n" for r in altele]
@@ -257,7 +257,7 @@ def scrieSmbpasswd(parola, activ=True):
 		return False
 
 
-# ---------------------------------------------------------------- dosarele partajate
+# ---------------------------------------------------------------- shared folders
 
 def hostsAllow():
 	try:
@@ -269,7 +269,7 @@ def hostsAllow():
 
 
 def textSectiune(nume, cale, cu_parola):
-	"""Sectiunea dosarului partajat. Valorile puse aici le inlocuiesc pe cele din pachet (aceeasi sectiune)."""
+	"""Shared folder section. Values set here replace those from package (same section)."""
 	randuri = [
 		"# Scris de receptor (Setari > Retea > Partajare in retea). Se rescrie la fiecare schimbare.",
 		"[%s]" % nume,
@@ -288,13 +288,13 @@ def textSectiune(nume, cale, cu_parola):
 	if cu_parola:
 		randuri += ["\tguest ok = no", "\tvalid users = root"]
 	else:
-		# fara parola: root cu parola goala si oaspetii (valid users gol = oricine a intrat)
+		# no password: root with empty password and guests (valid users empty = anyone who entered)
 		randuri += ["\tguest ok = yes", "\tvalid users ="]
 	return "\n".join(randuri) + "\n"
 
 
 def textOprita(nume, cale):
-	"""O sectiune a pachetului oprita (alt dosar ales)."""
+	"""A disabled section of the package (different folder selected)."""
 	return ("# Scris de receptor: sectiunea pachetului oprita, omul a ales alt dosar.\n"
 		"[%s]\n\tpath = %s\n\tavailable = no\n" % (nume, cale))
 
@@ -304,7 +304,7 @@ def fisierSectiune(nume):
 
 
 def fisiereleNoastre():
-	"""Fisierele scrise de noi in /etc/samba/shares (numele incep cu PREFIX)."""
+	"""Files written by us in /etc/samba/shares (names start with PREFIX)."""
 	dosar = _cale(CAI["shares"])
 	try:
 		return sorted("%s/%s" % (CAI["shares"], n) for n in os.listdir(dosar)
@@ -314,7 +314,7 @@ def fisiereleNoastre():
 
 
 def scrieSectiuni(ales, cu_parola):
-	"""Scrie dosarul partajat si opreste sectiunile pachetului care nu sunt el. (dosar, nume, rezerva)."""
+	"""Writes shared folder and stops package sections that are not it. (folder, name, reserve)."""
 	cale, nume, rezerva = dosarEfectiv(ales)
 	dorite = {fisierSectiune(nume): textSectiune(nume, cale, cu_parola)}
 	for n, c in SECTIUNI_PACHET:
@@ -330,17 +330,17 @@ def scrieSectiuni(ales, cu_parola):
 
 
 def scoateSectiuni():
-	"""Oprita: dosarul partajat se scoate; sectiunile pachetului raman oprite (daca smbd porneste totusi)."""
+	"""Disabled: shared folder removed; package sections remain stopped (if smbd starts anyway)."""
 	for f in fisiereleNoastre():
 		_sterge(f)
 	for n, c in SECTIUNI_PACHET:
 		_scrieAtomic(fisierSectiune(n), textOprita(n, c), 0o644)
 
 
-# ---------------------------------------------------------------- programele
+# ---------------------------------------------------------------- programs
 
 def _ruleaza(argv, termen, iesire=None):
-	"""(cod, None); -1 programul lipseste, -2 termenul a trecut."""
+	"""(code, None); -1 program missing, -2 deadline passed."""
 	try:
 		p = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=iesire or subprocess.DEVNULL,
 			stderr=subprocess.STDOUT if iesire else subprocess.DEVNULL, close_fds=True)
@@ -378,7 +378,7 @@ def _opkgOcupat():
 
 
 def instaleaza():
-	"""opkg update, apoi opkg install samba. (reusit, mesaj gol sau motivul pentru om)."""
+	"""opkg update, then opkg install samba. (success, empty message or reason for user)."""
 	if not os.path.isfile(_cale(PROGRAME["opkg"])) and not RADACINA:
 		return False, T_FARA_OPKG
 	if _opkgOcupat():
@@ -396,7 +396,7 @@ def instaleaza():
 	finally:
 		if iesire is not None:
 			iesire.close()
-	# 0.7.9 (BLD8): pachetele descarcate de opkg stau in /var/cache/opkg, in RAM; dupa instalare se sterg
+	# 0.7.9 (BLD8): packages downloaded by opkg reside in /var/cache/opkg, in RAM; deleted after installation.
 	try:
 		from Components import HdsCuratenie
 		HdsCuratenie.golesteCacheOpkgDupa([PROGRAME["opkg"], "install", PACHET])
@@ -408,14 +408,14 @@ def instaleaza():
 
 
 def motivInstalare(jurnal_opkg):
-	"""Motivul pentru om din jurnalul opkg: pachetul lipsa din feed sau altceva (internetul)."""
+	"""Reason for user from opkg log: package missing from feed or other (internet)."""
 	text = (jurnal_opkg or "")[-8192:].lower()
 	if "unknown package" in text or "cannot find package" in text or "no packages installed" in text:
 		return T_LIPSA_FEED
 	return T_NEINSTALAT
 
 
-# ---------------------------------------------------------------- aplicarea
+# ---------------------------------------------------------------- applying
 
 _ZAVOR = threading.Lock()
 _STARE = {"lucru": "", "eroare": "", "rezerva": False, "dosar": "", "nume": "", "cu_parola": False}
@@ -423,7 +423,7 @@ _CEAS = [None]
 
 
 def aplica(da, ales=DOSAR_IMPLICIT):
-	"""Aplica alegerea (pe un fir separat: poate instala din feed). Intoarce starea (dict)."""
+	"""Applies choice (on separate thread: can install from feed). Returns status (dict)."""
 	with _ZAVOR:
 		_STARE["eroare"] = ""
 		if not da:
@@ -456,8 +456,8 @@ def aplica(da, ales=DOSAR_IMPLICIT):
 
 
 def aplicaParola():
-	"""Parola receptorului s-a schimbat (HdsParolaLocala.aplicaTot): smbpasswd si dosarul rescrise, apoi reload, pe un
-	fir separat. Fara Samba instalat sau pornit nu face nimic."""
+	"""Receiver password changed (HdsParolaLocala.aplicaTot): smbpasswd and folder rewritten, then reload, on separate
+	thread. Without Samba installed or running, does nothing."""
 	if not instalat():
 		return False
 	ales = _ALES[0]
@@ -485,12 +485,12 @@ def _porneste(functie, *argumente):
 	return t
 
 
-# ultima alegere luata pe firul enigma2: (da, dosar)
+# last choice taken on enigma2 thread: (yes, folder)
 _ALES = [None]
 
 
 def programeaza(da, ales):
-	"""Alegerea omului (luata pe firul enigma2): aplicata dupa ASTEPTARE_S, numai ultima."""
+	"""User choice (taken on thread enigma2): applied after ASTEPTARE_S, only the last one."""
 	_ALES[0] = (bool(da), ales)
 	if _CEAS[0] is not None:
 		_CEAS[0].cancel()
@@ -503,9 +503,9 @@ def programeaza(da, ales):
 
 
 def laPornire(da, ales, atinsa=True):
-	"""La pornirea interfetei: pornita, dar lipsa sau oprita, se aduce la alegere; oprita, dar smbd ruleaza (o
-	actualizare a pachetului l-a pus la pornire), se opreste. Setarea neatinsa de om (Nu din fabrica, nesalvata) nu
-	atinge nimic: cine si-a instalat si facut singur Samba inainte de 0.7.6 il pastreaza asa, cu parolele lui."""
+	"""At interface boot: enabled, but missing or stopped, brought to choice; disabled, but smbd running
+	(package update put it at boot), stopped. Setting untouched by user (Factory No, unsaved) touches nothing:
+	whoever installed and configured Samba themselves before 0.7.6 keeps it that way, with their passwords."""
 	if not atinsa:
 		_ALES[0] = None
 		return None
@@ -515,10 +515,10 @@ def laPornire(da, ales, atinsa=True):
 	return None
 
 
-# ---------------------------------------------------------------- starea pentru ecran si web
+# ---------------------------------------------------------------- status for screen and web
 
 def adresa(nume=None):
-	"""\\\\<gazda>.local\\<nume>"""
+	"""\\\\<host>.local\\<name>"""
 	return "\\\\%s.local\\%s" % (numeGazda(), nume or _STARE.get("nume") or "Harddisk")
 
 
@@ -527,7 +527,7 @@ def adresaSmb(nume=None):
 
 
 def stare(da=None, ales=None):
-	"""{"pornita", "instalat", "ruleaza", "adresa", "adresa_smb", "cu_parola", "rezerva", "lucru", "eroare", "linii"}."""
+	"""{"started", "installed", "running", "address", "adresa_smb", "cu_parola", "reserve", "work", "error", "lines"}."""
 	if da is None or ales is None:
 		da, ales = _ALES[0] or (False, DOSAR_IMPLICIT)
 	inst = instalat()
@@ -542,7 +542,7 @@ def stare(da=None, ales=None):
 
 
 def linii(s):
-	"""Randurile starii, traduse: aceleasi pe televizor si in web."""
+	"""Status lines, translated: same on TV and web."""
 	if not s["pornita"]:
 		return [_t(T_ALTFEL)] if s["ruleaza"] else [_t(T_OPRITA)]
 	if s["lucru"]:
@@ -558,14 +558,14 @@ def linii(s):
 	return rez
 
 
-# ---------------------------------------------------------------- setarile
+# ---------------------------------------------------------------- settings
 
 def _schimbat(element=None):
 	try:
 		from Components.config import config
 		u = config.usage
 		alegere = (bool(u.hds_samba.value), u.hds_samba_dosar.value)
-		# salvarea ecranului cheama notificatorul si fara schimbare: aceeasi alegere, fara eroare, nu se aplica din nou
+		# screen save calls notifier even without change: same choice, no error, not applied again
 		if alegere == _ALES[0] and not _STARE["eroare"]:
 			return
 		programeaza(*alegere)
@@ -578,18 +578,18 @@ def _stareSetare():
 
 
 def initConfig():
-	"""Din InitUsageConfig: config.usage.hds_samba (Da/Nu, din fabrica Nu) si config.usage.hds_samba_dosar; o schimbare
-	din ecran sau din web se aplica singura ("Renunță" pune valoarea salvata inapoi, cu aplicarea ei). Apoi alegerea
-	salvata se aplica o data (laPornire)."""
+	"""From InitUsageConfig: config.usage.hds_samba (Yes/No, factory No) and config.usage.hds_samba_dosar; a change
+	from the screen or web applies itself ("Cancel" puts the saved value back, with its application). Then the saved
+	choice is applied once (laPornire)."""
 	from Components.config import config, ConfigYesNo, ConfigSelection
 	config.usage.hds_samba = ConfigYesNo(default=False)
 	config.usage.hds_samba_dosar = ConfigSelection(default=DOSAR_IMPLICIT, choices=[(c, _t(t)) for c, _n, t in DOSARE])
 	for element in (config.usage.hds_samba, config.usage.hds_samba_dosar):
-		# Nu ales de om se scrie si el (altfel arata ca neatins la pornirea urmatoare)
+		# Not chosen by user is also written (otherwise looks untouched at next boot)
 		element.save_forced = True
 		element.callNotifiersOnSaveAndCancel = True
 		element.addNotifier(_schimbat, initial_call=False)
-		element.hdsStare = _stareSetare   # starea de acum in ecranul de setari (Screens/Setup.py)
+		element.hdsStare = _stareSetare   # current status in the settings screen (Screens/Setup.py)
 	try:
 		atinsa = config.usage.hds_samba.saved_value is not None or config.usage.hds_samba_dosar.saved_value is not None
 		laPornire(bool(config.usage.hds_samba.value), config.usage.hds_samba_dosar.value, atinsa)

@@ -2,15 +2,15 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsIptvLucru: aduce listele in fundal si le pune in lista de canale, fara repornire. Aceeasi coada pentru ecranul de pe
-# televizor (Screens/IptvSetup.py), pentru pagina web /iptv si pentru improspatarea zilnica.
+# HdsIptvLucru: brings lists in the background and adds them to the channel list, without rebooting. Same queue for
+# the TV screen (Screens/IptvSetup.py), for the /iptv web page, and for daily refresh.
 #
-# FIRELE: un singur fir de lucru, cate o sursa pe rand: reteaua, citirea listei si scrierea fisierelor. Pe firul enigma2 ramane
-# numai legarea in bouquets.tv si reincarcarea buchetelor, la capat, cerute de un eTimer care se uita la rezultat (tragere:
-# reactor.callFromThread nu trezeste prompt bucla imaginii). Lista veche ramane cat timp cea noua nu e gata; o eroare nu sterge
-# nimic. Buchetele se reincarca numai daca s-a schimbat ceva si nu cat timp e deschis Editorul de canale.
+# THREADS: a single worker thread, one source at a time: network, list reading, and file writing. On the enigma2 thread, only the
+# linking in bouquets.tv and reloading of bouquets remains, at the end, requested by a eTimer that watches the result (pull:
+# reactor.callFromThread does not promptly wake the image loop). The old list remains as long as the new one is not ready; an error
+# deletes nothing. Bouquets are reloaded only if something has changed and not while the Channel Editor is open.
 #
-# Fara enigma2 (probele de pe PC) lucrarile se pot rula direct cu lucreaza().
+# Without enigma2 (PC tests), tasks can be run directly with work().
 
 import os
 import sys
@@ -22,10 +22,10 @@ from Components import HdsIptvClient as C
 
 INTERVAL_S = 24 * 3600
 PRIMA_DUPA_PORNIRE_S = 90
-PAS_S = 60              # de cat ori se uita ceasul zilnic daca a venit vremea, in secunde (ceasul receptorului poate sari)
-PAUZE_DUPA_ESEC_S = (15 * 60, 3600, 3 * 3600)   # o improspatare cazuta se reia dupa atat (prima, a doua, apoi mereu a treia), nu peste 24 h:
-                                                # serverele mari mai tac cateva zeci de secunde, iar lista si ghidul ramaneau vechi zile intregi
-_REFACERE = "*refacere"  # in coada: numai buchetele din nou, dupa o stergere
+PAS_S = 60              # How many times the daily clock looks if it is time, in seconds (receiver clock can jump).
+PAUZE_DUPA_ESEC_S = (15 * 60, 3600, 3 * 3600)   # A failed refresh resumes after this (first, second, then always third), not after 24 h: big servers
+                                                # sometimes stay silent for tens of seconds, and the list and guide remained old for whole days.
+_REFACERE = "*refacere"  # In queue: only bouquets again, after a deletion.
 
 _lacat = threading.Lock()
 _coada = []
@@ -33,8 +33,8 @@ _automate = set()
 _atasare_ceruta = False
 _fir = None
 _in_lucru = None
-_rezultate = []         # [(sursa_id, mesaj sau "", schimbat)]
-_ultimele = {}          # sursa_id -> mesajul ultimei incercari ("" = a mers): pagina web il citeste dupa ce s-a terminat
+_rezultate = []         # [(sursa_id, message or "", changed)]
+_ultimele = {}          # sursa_id -> message of the last attempt ("" = worked): web page reads it after it finished
 _de_incarcat = False
 _ascultatori = []
 _ceas = None
@@ -42,18 +42,19 @@ _ceas_zilnic = None
 _ceas_surse = None
 _surse_prezente = False
 _erori_redare = []
-_pornit = None          # time.monotonic() la porneste(): ghidul se cere o data dupa fiecare pornire a interfetei
-_ghid_cerut = set()     # sursele al caror ghid s-a cerut de la pornire (direct sau dupa lista)
-_motive = {}            # sursa_id -> motivul ultimei incercari cazute (motivCod), pentru ecranul si pagina web
+_eroare_amanata = None  # UI thread only: (translated text, display lifetime, deadline)
+_pornit = None          # time.monotonic() at porneste(): guide is requested once after each interface start.
+_ghid_cerut = set()     # Sources whose guide was requested from start (directly or after list).
+_motive = {}            # sursa_id -> reason for the last failed attempt (motivCod), for screen and web page
 
 
 def N_(text):
 	return text
 
 
-# VOD0112A (asistenta AS346, 01.12.2026, SF8008 0.8.0): trei surse noi au cazut si jurnalul spunea numai "EroareIptv", iar
-# utilizatorul vedea doar "Serverul nu raspunde". Acum jurnalul are codul si felul caderii, fara adresa si fara datele de acces,
-# iar ecranul si pagina web adauga motivul cand il stim (raspunsul HTTP, numele negasit, tacerea serverului).
+# VOD0112A (support AS346, 01.12.2026, SF8008 0.8.0): three new sources failed and the log said only "EroareIptv", and the
+# user saw only "Server does not respond". Now the log has the code and type of failure, without address and without access data,
+# and the screen and web page add the reason when we know it (HTTP response, name not found, server silence).
 T_MOTIV_ADRESA = N_("Motivul: serverul a răspuns cu codul %d, adresa nu mai există. Cere adresa nouă de la furnizor.")
 T_MOTIV_COD = N_("Motivul: serverul a răspuns cu codul %d.")
 T_MOTIV_DNS = N_("Motivul: numele serverului nu se găsește (DNS). Verifică adresa scrisă.")
@@ -63,8 +64,8 @@ T_MOTIV_INCHIS = N_("Motivul: serverul a închis legătura înainte să răspund
 
 
 def motivCod(e):
-	"""Motivul unei EroareIptv, fara adresa si fara datele de acces: ("http", cod), ("dns",), ("timeout",), ("refuzat",), ("inchis",),
-	("ssl",), ("format",), ("retea", felul exceptiei) sau ()."""
+	"""Reason for an EroareIptv, without address and without access data: ("http", code), ("dns",), ("timeout",), ("refused",), ("closed",),
+	("ssl",), ("format",), ("network", exception type) or ()."""
 	cod = getattr(e, "cod", 0) or 0
 	if cod:
 		return ("http", int(cod))
@@ -84,7 +85,7 @@ def _ascii(text):
 
 
 def textJurnal(e):
-	"""Randul din jurnal al unei surse cazute: felul, motivul si mesajul (fara diacritice), fara adresa."""
+	"""Log row of a failed source: type, reason and message (without diacritics), without address."""
 	m = motivCod(e)
 	if not m:
 		motiv = "fara alt motiv"
@@ -98,14 +99,14 @@ def textJurnal(e):
 
 
 def textMotiv(sursa_id, traduce=lambda x: x):
-	"""Motivul ultimei caderi a sursei, tradus, pentru omul care a adaugat-o sau a schimbat-o; "" cand nu stim mai mult decat mesajul."""
+	"""Reason for the last source failure, translated, for the person who added or changed it; "" when we know no more than the message."""
 	m = _motive.get(sursa_id) or ()
 	if not m:
 		return ""
 	if m[0] == "http":
 		return traduce(T_MOTIV_ADRESA if m[1] in (404, 410) else T_MOTIV_COD) % m[1]
 	text = _TEXTE_MOTIV.get(m[0])
-	# ssl, format, retea: mesajul de deasupra spune deja tot ce stim
+	# ssl, format, network: the message above already says everything we know.
 	return traduce(text) if text else ""
 
 
@@ -113,7 +114,7 @@ _TEXTE_MOTIV = {"dns": T_MOTIV_DNS, "timeout": T_MOTIV_TIMEOUT, "refuzat": T_MOT
 
 
 def textPentruOm(sursa_id, mesaj, traduce=lambda x: x):
-	"""Mesajul unei incercari cazute (tradus), cu motivul pe randul urmator cand il stim."""
+	"""Message of a failed attempt (translated), with the reason on the next line when we know it."""
 	if not mesaj:
 		return ""
 	motiv = textMotiv(sursa_id, traduce)
@@ -121,7 +122,7 @@ def textPentruOm(sursa_id, mesaj, traduce=lambda x: x):
 
 
 def eroareRedare(sid, mesaj, al_sursei=True):
-	"""Omul afla de ce n-a pornit canalul; pe cartela sursei ramane numai ce e al sursei, un canal scos nu strica toata lista."""
+	"""The person finds out why the channel did not start; on the source card remains only what belongs to the source, a removed channel does not spoil the whole list."""
 	if al_sursei:
 		I.actualizeazaSursa(sid, eroare=mesaj)
 	with _lacat:
@@ -130,18 +131,18 @@ def eroareRedare(sid, mesaj, al_sursei=True):
 	trezeste()
 
 
-# ------------------------------------------------------------------ trezirea firului enigma2 (PRF0212C)
-# Pana la 0.8.0 ceasul _laTic (400 ms) mergea cat timp exista surse IPTV, si fara nimic de facut: 2,5 treziri pe secunda
-# ale firului principal pe .129, cu televizorul pornit. Acum ceasul merge numai cat e ceva de facut (o lucrare, rezultatele
-# ei, o reincarcare amanata, ghidul de anuntat sau de importat); ce vine din alte fire (o eroare de redare, ghidul gata)
-# trezeste firul enigma2 printr-un pipe urmarit de eSocketNotifier (reactor.callFromThread nu trezeste prompt bucla
-# imaginii, vezi capul fisierului), iar trezirea porneste ceasul. Fara pipe (probele, o eroare la facerea lui) ceasul
-# merge ca inainte, cat exista surse.
-_trezire = None   # (citire, scriere, notificator), facut pe firul enigma2
+# ------------------------------------------------------------------ waking the enigma2 thread (PRF0212C)
+# Until 0.8.0 the _onTick clock (400 ms) ran as long as there were IPTV sources, even with nothing to do: 2,5 wakeups per
+# second of the main thread on .129, with TV on. Now the clock runs only while there is something to do (a job, its results, a
+# postponed reload, guide to announce or import); what comes from other threads (a playback error, guide ready) wakes the
+# enigma2 thread through a pipe watched by eSocketNotifier (reactor.callFromThread does not wake the image loop promptly,
+# see file header), and the wakeup starts the clock. Without pipe (probes, an error in making it) the clock runs as
+# before, as long as sources exist.
+_trezire = None   # (read, write, notifier), done on the enigma2 thread.
 
 
 def trezeste():
-	"""De pe orice fir: _laTic ruleaza curand pe firul enigma2, iar ceasul lui porneste."""
+	"""From any thread: _laTic runs soon on the enigma2 thread, and its clock starts."""
 	t = _trezire
 	if t is None:
 		return
@@ -152,7 +153,7 @@ def trezeste():
 
 
 def _pregatesteTrezirea():
-	"""Pe firul enigma2, o singura data."""
+	"""On the enigma2 thread, only once."""
 	global _trezire
 	if _trezire is not None or threading.current_thread() is not threading.main_thread():
 		return
@@ -160,6 +161,7 @@ def _pregatesteTrezirea():
 		from enigma import eSocketNotifier
 	except ImportError:
 		return
+	citire = scriere = notificator = None
 	try:
 		citire, scriere = os.pipe()
 		os.set_blocking(citire, False)
@@ -167,6 +169,18 @@ def _pregatesteTrezirea():
 		notificator = eSocketNotifier(citire, 1)
 		notificator.callback.append(_peTrezire)
 	except Exception as e:
+		# Release the notifier before its fd can be reused by the next attempt.
+		if notificator is not None:
+			try:
+				notificator.stop()
+			except Exception:
+				pass
+		for fd in (citire, scriere):
+			if fd is not None:
+				try:
+					os.close(fd)
+				except OSError:
+					pass
 		_jurnal("fara pipe de trezire (%s): ceasul merge cat exista surse" % type(e).__name__)
 		return
 	_trezire = (citire, scriere, notificator)
@@ -183,7 +197,7 @@ def _peTrezire(evenimente=None):
 
 
 def _ghidPePrincipal():
-	"""Ghidul are ceva de facut pe firul enigma2 (anuntul dupa un import, loturi in asteptare)."""
+	"""The guide has something to do on the enigma2 thread (announcement after an import, pending batches)."""
 	try:
 		from Components import HdsIptvEpg
 		return HdsIptvEpg.areDeLucratPePrincipal()
@@ -196,15 +210,15 @@ def _jurnal(text):
 
 
 def lucreaza(sursa_id, automat=False):
-	"""O lucrare: aduce canalele sursei si scrie fisierele. Ruleaza pe firul de lucru, nu pe firul enigma2. -> (mesaj de eroare
-	sau "", s-au schimbat buchetele)."""
+	"""A job: brings source channels and writes files. Runs on the work thread, not on the enigma2 thread. -> (error
+	message or "", bouquets changed)."""
 	if sursa_id == _REFACERE:
 		return "", _inLista() and I.scrieBuchete()
 	s = I.sursa(sursa_id)
 	if s is None:
 		return "", False
 	if s.get("neconectata"):
-		# Numai o cerere explicita pentru aceasta sursa activeaza actualizarea zilnica.
+		# Only an explicit request for this source activates the daily update.
 		I.actualizeazaSursa(sursa_id, neconectata=False)
 		s["neconectata"] = False
 	# Only a new source or an explicit refresh may attach a missing root.
@@ -246,7 +260,7 @@ def lucreaza(sursa_id, automat=False):
 		with I._LACAT:
 			return (None, False) if _portalSchimbat(s) else _aEsuat(s, e.pentruOm(), e.expira)
 	except Exception as e:
-		# felul, nu textul: textul poate cuprinde adresa
+		# Type, not text: text can contain the address.
 		_jurnal("sursa %s: %s" % (sursa_id, type(e).__name__))
 		_motive.pop(sursa_id, None)
 		with I._LACAT:
@@ -266,7 +280,7 @@ def lucreaza(sursa_id, automat=False):
 
 
 def _portalSchimbat(s):
-	"""Raspunsul inceput cu alte date nu rescrie canalele sau eroarea contului nou."""
+	"""Response started with other data does not rewrite channels or the new account error."""
 	if s.get("fel") != "stalker":
 		return False
 	acum = I.sursa(s["id"]) or {}
@@ -278,15 +292,15 @@ def _datePortal(s):
 
 
 def _aEsuat(s, mesaj, expira=0):
-	"""O sursa abia scrisa care n-a mers niciodata nu ramane in lista: omul vede de ce si corecteaza. Una care a mers isi pastreaza
-	canalele si arata eroarea."""
+	"""A newly written source that never worked does not remain in the list: the person sees why and corrects. One that worked keeps its
+	channels and shows the error."""
 	if s.get("nou"):
 		I.stergeSursa(s["id"])
 		return mesaj, False
 	info = {"expira": expira} if expira else {}
 	esecuri = int(s.get("esecuri") or 0) + 1
 	pauza = PAUZE_DUPA_ESEC_S[min(esecuri, len(PAUZE_DUPA_ESEC_S)) - 1]
-	# ceasul zilnic reia sursa cand ora_incercare are INTERVAL_S in urma; o punem asa incat sa vina dupa pauza
+	# daily clock resumes source when ora_incercare has INTERVAL_S behind; we set it so it comes after the pause
 	I.actualizeazaSursa(s["id"], eroare=mesaj, ora_incercare=I.acum() - INTERVAL_S + pauza, esecuri=esecuri, **info)
 	return mesaj, False
 
@@ -340,7 +354,7 @@ def _pornesteFirul():
 
 
 def inLucru(sursa_id=None):
-	"""Se lucreaza acum (la sursa data, sau la oricare)."""
+	"""Working now (on the given source, or any)."""
 	with _lacat:
 		if sursa_id is None:
 			return _in_lucru is not None or bool(_coada)
@@ -348,8 +362,8 @@ def inLucru(sursa_id=None):
 
 
 def cere(sursa_id, din_nou=False, automat=False):
-	"""Sursa intra in coada, o singura data. Rezultatul il afla ascultatorii. din_nou: si daca tocmai se lucreaza la ea, fiindca ce se aduce
-	acum a pornit cu setarile de dinainte."""
+	"""Source enters queue, only once. Listeners find out the result. din_nou: even if it is currently being worked on, because what is brought
+	now started with previous settings."""
 	with _lacat:
 		if (din_nou or sursa_id != _in_lucru) and sursa_id not in _coada:
 			_coada.append(sursa_id)
@@ -366,7 +380,7 @@ def ultimulMesaj(sursa_id):
 
 
 def adaugaSiCere(s):
-	"""Sursa scrisa de om: in lista, iar firul de lucru aduce canalele. -> sursa, sau None cand lista e plina."""
+	"""Source written by person: in the list, and the work thread brings the channels. -> source, or None when the list is full."""
 	with I._LACAT:
 		veche = I.sursa(s["id"])
 		portal_schimbat = bool(veche and s.get("fel") == "stalker" and _datePortal(veche) != _datePortal(s))
@@ -389,7 +403,7 @@ def adaugaSiCere(s):
 
 
 def _dupaAdaugare(sursa_id, portal_schimbat):
-	"""Ceasurile si pornirea lucrului raman pe firul interfetei."""
+	"""Clocks and work start remain on the interface thread."""
 	pornesteCeasulZilnic()
 	if portal_schimbat:
 		cere(sursa_id, din_nou=True)
@@ -398,9 +412,9 @@ def _dupaAdaugare(sursa_id, portal_schimbat):
 
 
 def verificaPlayerePortaluri():
-	"""VOD0112A: canalele portalurilor Stalker au in buchete playerul de acum (HdsIptvSurse.playerBuchet: 5002 cat ServiceApp e
-	incarcat si optiunea e Da). Dupa o pornire a interfetei in care ServiceApp a venit sau a plecat, buchetele se scriu din nou
-	(numai ce s-a schimbat). Numai citiri: surse.json si capetele buchetelor portalului. -> True daca s-au cerut buchetele din nou."""
+	"""VOD0112A: Stalker portal channels in bouquets have the current player (HdsIptvSurse.playerBuchet: 5002 when ServiceApp
+	is loaded and option is Yes). After an interface start where ServiceApp came or left, bouquets are written again
+	(only what changed). Reads only: surse.json and portal bouquet headers. -> True if bouquets were requested again."""
 	for s in I.citesteSurse():
 		if s.get("fel") != "stalker":
 			continue
@@ -413,7 +427,7 @@ def verificaPlayerePortaluri():
 
 
 def playerePortaluriSchimbate(*_argumente):
-	"""Optiunea "Portalurile Stalker prin playerul 5002" s-a schimbat (UsageConfig, notificare): buchetele portalurilor din nou."""
+	"""Option "Stalker portals via 5002 player" changed (UsageConfig, notification): portal bouquets again."""
 	try:
 		verificaPlayerePortaluri()
 	except Exception as e:
@@ -436,10 +450,10 @@ def nuAsculta(functie):
 		_ascultatori.remove(functie)
 
 
-# ------------------------------------------------------------------ pe firul enigma2
+# ------------------------------------------------------------------ on thread enigma2
 
 def _editorDeschis():
-	"""Editorul de canale tine in memorie buchetele citite: o reincarcare acum i-ar strica lista. Se asteapta inchiderea lui."""
+	"""Channel Editor keeps read bouquets in memory: a reload now would spoil its list. Waiting for it to close."""
 	try:
 		from Screens.InfoBar import InfoBar
 		sesiune = InfoBar.instance.session
@@ -450,7 +464,7 @@ def _editorDeschis():
 
 
 def reincarca():
-	"""Buchetele din nou in nucleu si indexul cautarii la zi. Pe firul enigma2."""
+	"""Bouquets again in kernel and search index up to date. On the enigma2 thread."""
 	global _atasare_ceruta
 	with _lacat:
 		attach = _atasare_ceruta
@@ -469,12 +483,45 @@ def reincarca():
 
 
 def timpCitire(text):
-	"""Cat sta fereastra de eroare: 12 s, sau mai mult la un text lung (cam 15 semne pe secunda), cel mult 25 s."""
+	"""How long the error window stays: 12 s, or more for long text (about 15 signs per second), at most 25 s."""
 	return max(12, min(25, len(text or "") // 15))
 
 
+def _arataEroare(erori, amanata):
+	"""Return at most one recent error to retry on the existing UI timer."""
+	from Screens.InfoBar import InfoBar
+	from Screens.MessageBox import MessageBox
+	s = InfoBar.instance.session
+	acum = time.monotonic()
+	if amanata is not None and acum >= amanata[2]:
+		amanata = None
+	# A popup hidden under a question will resume when the question closes.
+	ecrane = [getattr(s, "current_dialog", None)] + [d[0] for d in getattr(s, "dialog_stack", ())]
+	deschis = next((e.hdsEroareIptv for e in ecrane if hasattr(e, "hdsEroareIptv")), None)
+	for mesaj in erori:
+		text = _(mesaj)
+		if text != deschis:
+			durata = timpCitire(text)
+			amanata = (text, durata, acum + durata)
+			break
+	if amanata is None or deschis is not None:
+		return amanata
+	# A reply can switch to the keyboard or close from the web between two ticks.
+	semn = _modul("Screens.HdsAsistentaSemn")
+	if semn is not None and semn.dialogPrioritar(s):
+		return amanata
+	timer = getattr(s, "delay_timer", None)
+	if not getattr(s, "in_exec", True) or (timer is not None and timer.isActive()):
+		return amanata
+	text, durata, _termen = amanata
+	dlg = s.open(MessageBox, text, MessageBox.TYPE_ERROR, timeout=durata)
+	if dlg is not None:
+		dlg.hdsEroareIptv = text
+	return None
+
+
 def _laTic():
-	global _de_incarcat, _surse_prezente
+	global _de_incarcat, _surse_prezente, _eroare_amanata
 	try:
 		from Components import HdsIptvEpg
 		HdsIptvEpg.notifica()
@@ -491,15 +538,12 @@ def _laTic():
 		gata = _in_lucru is None and not _coada and not _de_incarcat
 	if incarc:
 		reincarca()
-	if erori:
+	if erori or _eroare_amanata is not None:
 		try:
-			from Screens.InfoBar import InfoBar
-			from Screens.MessageBox import MessageBox
-			text = _(erori[0])
-			# 0.7.7 (IPX): textul lung (de pilda conexiunile ocupate, ~300 de semne) sta mai mult, ca sa se poata citi; OK il inchide oricand
-			InfoBar.instance.session.open(MessageBox, text, MessageBox.TYPE_ERROR, timeout=timpCitire(text))
-		except Exception:
-			pass
+			_eroare_amanata = _arataEroare(erori, _eroare_amanata)
+		except Exception as e:
+			_eroare_amanata = None
+			_jurnal("playback popup: %s" % type(e).__name__)
 	if rezultate:
 		try:
 			from Components import HdsIptvAdrese
@@ -513,12 +557,12 @@ def _laTic():
 				f(sursa_id, mesaj, schimbat)
 			except Exception as e:
 				_jurnal("ascultator: %s" % type(e).__name__)
-	if gata and not rezultate and _ceas is not None and not _ghidPePrincipal():
+	if gata and not rezultate and _eroare_amanata is None and _ceas is not None and not _ghidPePrincipal():
 		if not I.areSurse():
 			_surse_prezente = False
 			_ceas.stop()
 		elif _trezire is not None:
-			# nimic de facut: ceasul porneste din nou la cere(), la trezire (eroare de redare, ghid gata) sau la paza listei
+			# Nothing to do: clock starts again at cere(), at wake (playback error, guide ready) or at list guard.
 			_ceas.stop()
 
 
@@ -538,16 +582,17 @@ def _pornesteCeasul():
 
 
 def stergeSiReface(sursa_id):
-	"""Sterge o sursa si reface buchetele pe firul de lucru; canalele ei dispar din 'IPTV'. -> True daca era."""
+	"""Deletes a source and rebuilds bouquets on the work thread; its channels disappear from 'IPTV'. -> True if it was there."""
 	if not I.stergeSursa(sursa_id):
 		return False
-	cere(_REFACERE)
+	# A running rebuild may have finished writing before this deletion.
+	cere(_REFACERE, din_nou=True)
 	return True
 
 
 def aplicaAscunse(sursa_id, ascunse):
-	"""Omul a ales ce grupe se vad: lista de canale se reface pe loc din ce e pe disc, apoi, daca reapare ceva sau daca lista fusese
-	taiata la plafon, se aduce din nou, ca sa intre ce nu era acolo."""
+	"""Person chose which groups are visible: channel list is rebuilt on the spot from what is on disk, then, if something reappears or if the list had
+	been cut at the ceiling, it is brought again, to include what was not there."""
 	s = I.sursa(sursa_id)
 	if s is None:
 		return False
@@ -563,9 +608,9 @@ def aplicaAscunse(sursa_id, ascunse):
 
 
 def _zilnic():
-	"""Fiecare sursa o data pe zi, dupa ceasul receptorului (se uita o data pe minut). Ghidul TV sta in memoria interfetei si nu
-	trece de o repornire a ei, iar el vine numai dupa lista: cand lista nu e de adus, ghidul se cere singur, o data, la
-	PRIMA_DUPA_PORNIRE_S dupa pornire (altfel ramanea gol pana la improspatarea de a doua zi)."""
+	"""Each source once a day, after receiver clock (looks once a minute). TV guide stays in interface memory and does not survive a
+	restart, and it comes only after the list: when the list is not to be brought, the guide is requested alone, once, at
+	PRIMA_DUPA_PORNIRE_S after startup (otherwise it remained empty until the next day's refresh)."""
 	acum = time.time()
 	if not _inLista():
 		I.scriePorniri()
@@ -583,13 +628,13 @@ def _zilnic():
 				continue
 			try:
 				from Components import HdsIptvEpg
-				# PRF0112C: dupa o repornire a interfetei ghidul vine intai din copia lui (HdsIptvEpg._reiaCopia)
+				# PRF0112C: after an interface restart the guide comes first from its copy (HdsIptvEpg._reiaCopia).
 				HdsIptvEpg.cere(dict(s, _din_copie=True), None)
 			except Exception as e:
 				_jurnal("ghid: %s" % type(e).__name__)
-	# timpii de pornire tinuti in memorie: pe disc cel mult o data la HdsIptvSurse.SCRIERE_PORNIRI_S
+	# Boot times kept in memory: on disk at most once at HdsIptvSurse.SCRIERE_PORNIRI_S.
 	I.scriePorniri()
-	# cautarea canalelor 4K reale, o data pe saptamana, cand omul nu se uita la un canal de internet (Components/HdsIptv4K.py)
+	# Search for real 4K channels, once a week, when the person is not watching an internet channel (Components/HdsIptv4K.py).
 	if _pornit is not None and time.monotonic() - _pornit >= 2 * PRIMA_DUPA_PORNIRE_S:
 		try:
 			from Components import HdsIptv4K as K
@@ -605,6 +650,8 @@ def _zilnic():
 
 # An absent file or index entry is a deletion, not a repair request.
 LINISTE_S = 30
+MAX_INCERCARI = 3   # rewrites of a root broken by a PC editor that did not help (memory full): no more until the next boot
+_paza = {}
 
 
 def _inLista():
@@ -612,12 +659,12 @@ def _inLista():
 
 
 def _modul(nume):
-	"""Un modul al imaginii numai daca e deja incarcat (importul sau editorul nu pot lucra fara el); nimic nou incarcat."""
+	"""An image module only if already loaded (import or editor cannot work without it); nothing new loaded."""
 	return sys.modules.get(nume)
 
 
 def _listaInLucru():
-	"""Importul imaginii (si listele de pe internet, prin zavorul lui) sau editorul de canale, pe televizor sau in web."""
+	"""Image import (and internet lists, through its lock) or channel editor, on TV or web."""
 	imp = _modul("Components.HdsImportSurse")
 	try:
 		if imp is not None and imp.ocupat():
@@ -634,28 +681,29 @@ def _listaInLucru():
 
 
 def radacinaStricata(cale):
-	"""EDC1312A (13.12.2026, EDT0712A C1/C6): radacina IPTV trecuta printr-un editor de pe PC. dreamboxEDIT nu stie buchete in
-	buchete: arunca toate randurile FROM BOUQUET "subbouquet.hdsiptv_*" si lasa numai #NAME si marcajele surselor (IPTV gol).
-	E-Channelizer le pastreaza, dar muta marcajele surselor sus, toate odata (grupele nu mai stau sub sursa lor). Imaginea
-	scrie fiecare marcaj de sursa urmat de grupele ei, iar cu o singura grupa canalele stau direct in radacina. Ca ce scrie
-	imaginea singura sa nu para stricat (surse fara canale, o sursa cu toate grupele goale): „fara grupe” numai cu grupe ramase
-	pe disc (scrieBuchete le sterge pe cele nefolosite; editorul le lasa orfane), „mutate sus” numai cu un marcaj care are numele
-	in randul SERVICE (imaginea il scrie gol, cu numele numai in #DESCRIPTION; editoarele il pun acolo). -> motivul (text scurt
-	pentru jurnal) sau "" cand radacina e in forma imaginii."""
+	"""EDC1312A (13.12.2026, EDT0712A C1/C6): IPTV root passed through a PC editor. dreamboxEDIT does not know bouquets in
+	bouquets: throws away all FROM BOUQUET "subbouquet.hdsiptv_*" lines and leaves only #NAME and source markers (empty IPTV).
+	E-Channelizer keeps them, but moves source markers up, all at once (groups no longer stay under their source). Image
+	writes each source marker followed by its groups, and with a single group channels stay directly in the root. So that what
+	the image writes alone does not look broken (sources without channels, a source with all groups empty): "without groups" only
+	with groups left on disk (scrieBuchete deletes unused ones; editor leaves them orphaned), "moved up" only with a marker that
+	has the name in the SERVICE row (image writes it empty, with name only in #DESCRIPTION; editors put it there). -> reason
+	(short text for log) or "" when root is in image form."""
 	try:
-		with open(cale, encoding="utf-8", errors="surrogateescape") as f:
-			toate = [r.strip() for r in f]
+		with open(cale, encoding="utf-8", errors="surrogateescape", newline="") as f:
+			text = f.read()
 	except (IOError, OSError):
 		return ""
+	toate = [r.strip() for r in text.split("\n")]
 	nume = next((r[6:].strip() for r in toate if r.startswith("#NAME ")), None)
 	randuri = [r for r in toate if r.startswith("#SERVICE")]
 	grupe = canale = marcaje = 0
-	despartite = False   # o grupa intre doua marcaje: sursele stau fiecare cu grupele ei
+	despartite = False   # A group between two markers: sources stay each with its groups.
 	grupa_dupa_marcaj = False
-	numite = False       # un marcaj cu numele in randul SERVICE: rescris de altcineva decat imaginea
-	# EDC1312A-3 (13.12.2026, proba cu E-Channelizer adevarat pe .133): E-Channelizer pastreaza grupele, dar scoate toate
-	# #DESCRIPTION de dupa ele (numele grupelor) si pune in #NAME numele luat din bouquets.tv. Imaginea scrie mereu
-	# „#NAME IPTV” si fiecare grupa cu #DESCRIPTION (_rand), deci grupe fara niciun nume = rescrisa de editor.
+	numite = False       # A marker with the name in the SERVICE row: rewritten by someone other than
+	# image EDC1312A-3 (13.12.2026, test with real E-Channelizer on .133): E-Channelizer keeps groups, but removes all
+	# #DESCRIPTION after them (group names) and puts in #NAME the name taken from bouquets.tv. Image always writes
+	# "#NAME IPTV" and each group with #DESCRIPTION (_row), so groups without any name = rewritten by editor.
 	cu_nume = sum(1 for i, r in enumerate(toate) if r.startswith("#SERVICE") and "FROM BOUQUET" in r
 		and i + 1 < len(toate) and toate[i + 1].startswith("#DESCRIPTION"))
 	for r in randuri:
@@ -670,6 +718,8 @@ def radacinaStricata(cale):
 		else:
 			canale += 1
 	if not grupe and not canale:
+		if not I.scrisPeCalculator(text):   # emptied on the TV or in the web editor: the user's choice
+			return ""
 		try:
 			orfane = any(n.startswith(I.PREFIX_GRUPA) for n in os.listdir(os.path.dirname(cale) or "."))
 		except OSError:
@@ -685,17 +735,30 @@ def radacinaStricata(cale):
 
 
 def pazaListei():
-	"""Clean a dangling description only while the managed root is still present."""
+	"""From the one-minute clock, on the enigma2 thread, only while the IPTV root is still in the list: its removal is the
+	user's choice (STL1612A). A root that is still linked but was rewritten by a PC editor is not a removal: dreamboxEDIT throws
+	away every group row, E-Channelizer moves the source markers and drops the group names (EDC1312A). The groups are still on
+	disk, so the root is written again (LOT2212F). -> "refacere", "legare" or "" (nothing to do, or wait)."""
 	global _de_incarcat
 	if not I.areSurse() or not _inLista() or _listaInLucru():
 		return ""
 	with _lacat:
 		if _in_lucru is not None or _coada or _de_incarcat:
 			return ""
+	radacina = os.path.join(I.DIRECTOR, I.BUCHET_RADACINA)
 	try:
 		if time.time() - os.stat(os.path.join(I.DIRECTOR, "bouquets.tv")).st_mtime < LINISTE_S:
 			return ""
-		if I.curataDescriereaIndexului():
+		curatat = I.curataDescriereaIndexului()
+		stricata = radacinaStricata(radacina)
+		if not stricata:
+			_paza.clear()
+		elif time.time() - os.stat(radacina).st_mtime >= LINISTE_S and _paza.get("incercari", 0) < MAX_INCERCARI:
+			_paza["incercari"] = _paza.get("incercari", 0) + 1
+			_jurnal("radacina IPTV rescrisa de un editor de pe PC (%s): buchetele refacute din disc" % stricata)
+			cere(_REFACERE)
+			return "refacere"
+		if curatat:
 			with _lacat:
 				_de_incarcat = True
 			_pornesteCeasul()
@@ -706,7 +769,7 @@ def pazaListei():
 
 
 def porneste():
-	"""Memoria buchetelor; cu surse, si adresa locala si ceasul zilnic."""
+	"""Bouquet memory; with sources, and local address and daily clock."""
 	global _ceas_zilnic, _pornit, _surse_prezente
 	_pornesteCeasulSurse()
 	_pornit = time.monotonic()
@@ -716,7 +779,7 @@ def porneste():
 		I.scoateSetarileVechi()
 	except Exception as e:
 		_jurnal("setarile vechi: %s" % type(e).__name__)
-	# adresele puse de om in /etc/enigma2/iptv.txt (prin FTP) se iau singure, si cand nu e inca nicio sursa
+	# Addresses put by person in /etc/enigma2/iptv.txt (via FTP) are taken automatically, even when there is no source yet.
 	try:
 		from Components import HdsIptvFisier
 		HdsIptvFisier.porneste()
@@ -733,12 +796,12 @@ def porneste():
 	_pornesteCeasul()
 	pornesteCeasulZilnic()
 	_surse_prezente = True
-	# dupa pluginuri (mytest.py le citeste inainte): ServiceApp incarcat sau nu, playerul portalurilor Stalker din buchete
+	# After plugins (mytest.py reads them before): ServiceApp loaded or not, Stalker portal player from bouquets.
 	playerePortaluriSchimbate()
 
 
 def _verificaSurse():
-	"""Descopera si un fisier pus din afara dupa pornirea fara surse."""
+	"""Detects and adds a file from an external source after booting without sources."""
 	I.verificaSurseFundal()
 	_aplicaPrezentaSurse()
 

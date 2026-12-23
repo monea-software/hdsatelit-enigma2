@@ -1,17 +1,17 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Racirea cititorilor persistenti (CPU1412A, 14.12.2026).
+"""Cooling of persistent readers (CPU1412A, 14.12.2026).
 
-Cititorii separati (HdsModuleProces, HdsDiagnosticAcces, HdsVarianteProces) pornesc un python3 nou cand copilul
-de dinainte a murit sau a fost omorat la termen. O pornire costa ~0,4 s CPU numai interpretorul si 0,8-1,1 s cu
-importurile, pe Zgemma H8.2H (2 nuclee). Pe .133 (14.12, 21:33) un copil care murea la pornire (cod din memorie
-diferit de cel de pe disc, dupa o actualizare fara repornirea interfetei) era pornit din nou la cateva secunde:
-34 de porniri in 120 s, 40 s CPU, procesorul la 98%. Dupa pornirea receptorului, sub incarcare, copilul omorat la
-termen si pornit iar de la zero isi pierdea importurile facute.
+Separate readers (HdsModuleProces, HdsDiagnosticAcces, HdsVarianteProces) start a new python3 when the
+previous child died or was killed on schedule. A start costs ~0,4 s CPU just for the interpreter and
+0,8-1,1 s with imports, on Zgemma H8.2H (2 cores). On .133 (14.12, 21:33) a child dying at startup (code
+in memory different from disk, after an update without interface restart) was started again every few
+seconds: 34 starts in 120 s, 40 s CPU, processor at 98%. After receiver boot, under load, the child killed
+on schedule and started again from scratch lost its imports.
 
-Racirea: dupa un esec, urmatoarea pornire asteapta 10, 20, 40, 80, 120 s (prima repornire a unui copil care a
-raspuns deja e imediata, ca reluarea de pana acum); un raspuns bun o sterge. Cat se raceste, cererea iese pe loc
-cu RuntimeError, la fel ca orice alta eroare a cititorului; chematorii o au deja ca pe un esec obisnuit.
+Cooling: after a failure, the next start waits 10, 20, 40, 80, 120 s (the first restart of a child that already
+responded is immediate, like resuming until now); a good response clears it. While cooling, the request exits
+immediately with RuntimeError, just like any other reader error; callers already have it as a standard failure.
 """
 import threading
 import time
@@ -37,11 +37,11 @@ class Racire(object):
 		self._raspunsuri = 0
 
 	def inainte_de_pornire(self):
-		"""Inaintea unui Popen: arunca Racita cat timp pauza dupa ultimul esec nu a trecut."""
+		"""Before a Popen: throws Cooled as long as the pause after the last failure has not passed."""
 		with self._lacat:
 			ramas = self.permis_la - self._ceas()
 			if ramas > 0:
-				# Mesaj constant: chematorii care scriu numai la schimbarea erorii nu umplu jurnalul.
+				# Constant message: callers that write only on error change do not fill the log.
 				raise Racita('Cititorul separat %s se raceste' % self.nume)
 			self.porniri += 1
 			self._pornit_la = self._ceas()
@@ -54,7 +54,7 @@ class Racire(object):
 			self.permis_la = 0.0
 
 	def esec(self, proces=None, motiv=None):
-		"""Copilul a murit, a fost omorat la termen sau a raspuns gresit."""
+		"""The child died, was killed on schedule, or responded incorrectly."""
 		with self._lacat:
 			if self._pornit_la is None:
 				return
@@ -86,7 +86,7 @@ _LACAT_RACIRI = threading.Lock()
 
 
 def racire(nume):
-	"""Una pe fel de cititor si pe proces: un obiect cititor nou (alt ecran, alt semn) pastreaza racirea."""
+	"""One per reader type and process: a new reader object (other screen, other sign) keeps the cooling."""
 	with _LACAT_RACIRI:
 		r = _RACIRI.get(nume)
 		if r is None:

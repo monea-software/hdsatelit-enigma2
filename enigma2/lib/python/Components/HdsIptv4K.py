@@ -2,25 +2,25 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsIptv4K: ce trimit de fapt canalele de internet care au 4K, UHD, HDR (si altele de acelasi fel) in nume sau in grupa. Multe
-# sunt 720p sau 1080p cu „4K” in nume. Din fiecare se citesc cateva secunde prin releul local, pe calea /proba/ (Components/
-# HdsIptvAdrese.py: aceeasi conexiune unica a contului, fara sa atinga masuratorile canalului privit), cu
-#   gst-launch-1.0 -v souphttpsrc location=<adresa locala> ! parsebin ! fakesink
-# care da capurile parsate (latimea, inaltimea, cadrele, codecul, culoarea), fara decodor: merge si pentru HEVC Main 10, si nu
-# arata nimic pe ecran.
+# HdsIptv4K: what internet channels that have 4K, UHD, HDR (and others of the same kind) in the name or group actually send. Many
+# are 720p or 1080p with "4K" in the name. From each, a few seconds are read via the local relay, on the /proba/ path
+# (Components/HdsIptvAdrese.py: same unique account connection, without touching the watched channel's metrics),
+#   with gst-launch-1.0 -v souphttpsrc location=<local_address> ! parsebin ! fakesink
+# which gives the parsed headers (width, height, frames, codec, color), without a decoder: it works for HEVC Main 10 too, and shows
+# nothing on the screen.
 #
-# REGULI: un canal odata, cu pauza; niciodata cat omul se uita la un canal de internet (releul are un flux viu): cautarea se
-# opreste singura si o ia de la capat data viitoare. Pornita din meniu (Screens/HdsIptv4K.py), din web (/iptv-4k) sau o data pe
-# saptamana (HdsIptvLucru._zilnic, numai cu config.usage.hds_iptv_4k pe Da; Nu din fabrica, 14.11.2026). Setarea opreste numai
-# cautarea din fundal: grupele si eticheta vin din rezultatele unei cautari pornite de om.
-# REZULTATUL: hds_iptv/4k.json {"ora": cand s-a terminat ultima cautare intreaga, "canale": {"<sursa>/<cheie>": [latime, inaltime,
-# codec, hdr, ora, ref, nume]}}. Din el: grupele „4K adevărat” si „HDR” din radacina IPTV (HdsIptvSurse.scrieBuchete, grupe()) si
-# eticheta din lista de canale (eticheta(): „4K HDR10”, „de fapt 1080p”).
-# PERECHILE (receptoarele Full HD, Components/HdsIptvFullHd.py): acelasi canal fara 4K in nume, din aceeasi grupa, se citeste si el, ca
-# releul sa-l aduca in locul canalului 4K numai cand chiar trimite sub 4K (pe .129 |AR| WARNER BROS 1 trimitea tot 3840x2160). Rezultatele
-# lor stau separat, in 4k.json la "perechi" (perechi()): nu intra in grupe, etichete si listele cautarii.
+# RULES: one channel at a time, with a pause; never while the user is watching an internet channel (the relay has a live stream):
+# the search stops itself and starts over next time. Started from the menu (Screens/HdsIptv4K.py), from the web (/iptv-4k), or once
+# a week (HdsIptvLucru._zilnic, only with config.usage.hds_iptv_4k set to Yes; No by default, 14.11.2026). The setting stops only
+# the background search: groups and labels come from the results of a user-started search.
+# RESULT: hds_iptv/4k.json {"time": when the last full search finished, "channels": {"<source>/<key>": [width, height, codec, hdr,
+# time, ref, name]}}. From it: "4K true" and "HDR" groups from the IPTV root (HdsIptvSurse.scrieBuchete, grupe()) and the label from
+# the channel list (eticheta(): "4K HDR10", "actually 1080p"). PAIRS (Full
+# HD receivers, Components/HdsIptvFullHd.py): the same channel without 4K in the name, from the same group, is also read, so the relay brings
+# it in place of the 4K channel only when it actually sends under 4K (on .129 |AR| WARNER BROS 1 was sending all 3840x2160). Their results
+# stay separate, in 4k.json under "pairs" (perechi()): they do not enter groups, labels, and search lists.
 #
-# Partea de sus nu importa nimic din enigma2: probele de pe PC o folosesc ca atare.
+# The top part imports nothing from enigma2: PC tests use it as is.
 
 import glob
 import json
@@ -37,13 +37,13 @@ CANDIDAT = re.compile(r"4K|UHD|2160|3840|HDR|8K|DOLBY ?VISION|\bDV\b", re.I)
 ZILE_VALABIL = 7
 SECUNDE_PROBA = 10
 PAUZA_S = 2
-LINISTE_S = 5            # releul a trimis ceva omului in ultimele atatea secunde: omul se uita, nu se verifica nimic
-SCRIE_LA = 10            # rezultatele se scriu pe disc la atatea canale verificate (si la sfarsit)
-PRIMELE_ESUATE = 10      # atatea canale la rand fara niciun raspuns la inceput: cautarea se opreste si se reia data viitoare
-# dupa o cautare in care nimic n-a raspuns (cont expirat, server sau internet cazut), cea saptamanala se reia abia dupa atat (prima,
-# a doua, apoi mereu a treia pauza), nu la fiecare pas al ceasului zilnic (60 s); pornita de om din meniu sau din web: oricand
+LINISTE_S = 5            # the relay sent something to the user in the last so many seconds: the user is watching, nothing is checked.
+SCRIE_LA = 10            # results are written to disk after so many checked channels (and at the end).
+PRIMELE_ESUATE = 10      # so many channels in a row without any response at the start: the search stops and resumes next time
+# after a search where nothing responded (expired account, server or internet down), the weekly one resumes only after that (first, second,
+# then always the third pause), not at every step of the daily clock (60 s); started by the user from the menu or web: anytime.
 PAUZE_DUPA_ESEC_S = (15 * 60, 3600, 3 * 3600)
-LATIME_4K = 3200         # 3840x1600 (film lat) e tot 4K
+LATIME_4K = 3200         # 3840x1600 (widescreen film) is also 4K.
 GRUPA_4K = "4K adevărat"
 GRUPA_HDR = "HDR"
 FISIER_4K = I.PREFIX_GRUPA + "4k_adevarat.tv"
@@ -54,14 +54,14 @@ _fir = None
 _opreste = False
 _stare = {"lucreaza": False, "facute": 0, "total": 0, "gasite": 0, "hdr": 0, "mesaj": "", "inceput": 0}
 _cache = (None, ({}, {}))
-_esecuri = [0, 0.0]      # cautari la rand in care nimic n-a raspuns, si cand s-a terminat ultima (time.monotonic)
+_esecuri = [0, 0.0]      # searches in a row where nothing responded, and when the last one finished (time.monotonic).
 
 
 def _caleRezultate():
 	return I._cale("4k.json")
 
 
-# ------------------------------------------------------------------ ce se citeste din flux
+# ------------------------------------------------------------------ what is read from the stream
 
 _W = re.compile(r"width=\(int\)(\d+)")
 _H = re.compile(r"height=\(int\)(\d+)")
@@ -71,7 +71,7 @@ _VIDEO = re.compile(r"(video/x-h265|video/x-h264|video/mpeg|video/x-av1|video/x-
 
 
 def capuri(text):
-	"""Din iesirea lui gst-launch -v: {"w", "h", "cod", "fps", "hdr"} sau None fara video."""
+	"""From gst-launch -v output: {"w", "h", "cod", "fps", "hdr"} or None without video."""
 	m = _VIDEO.search(text or "")
 	if not m:
 		return None
@@ -94,7 +94,7 @@ def capuri(text):
 
 
 def eticheta4k(r):
-	"""Textul scurt pentru un rezultat [latime, inaltime, codec, hdr, ...]: „4K HDR10”, „4K”, „de fapt 1080p”, „”."""
+	"""Short text for a result [width, height, codec, hdr, ...]: "4K HDR10", "4K", "actually 1080p", ""."""
 	if not r or not r[0]:
 		return ""
 	w, h, hdr = r[0], r[1], r[3]
@@ -106,7 +106,7 @@ def eticheta4k(r):
 
 def _t(text):
 	try:
-		return _(text)  # noqa: F821  (gettext pus de enigma2 in builtins)
+		return _(text)  # noqa: F821  (gettext placed by enigma2 in builtins)
 	except NameError:
 		return text
 
@@ -116,13 +116,13 @@ def N_(text):
 
 
 N_("de fapt %dp")
-N_("4K adevărat")  # GRUPA_4K, tradus in _tradus (marcat aici: GRUPA_4K e scrisa inaintea lui N_)
+N_("4K adevărat")  # GRUPA_4K, translated to _translated (marked here: GRUPA_4K is written before N_)
 
 
-# ------------------------------------------------------------------ candidatii si rezultatele
+# ------------------------------------------------------------------ candidates and results
 
 def candidati(dosar=None):
-	"""[(sid, cheie, ref, nume)] ale canalelor de internet cu 4K/UHD/HDR... in nume sau in grupa, fiecare o data, in ordinea listei."""
+	"""[(sid, key, ref, name)] of internet channels with 4K/UHD/HDR... in the name or group, each once, in list order."""
 	rez, vazute = [], set()
 	for f in sorted(glob.glob(os.path.join(dosar or I.DIRECTOR, I.PREFIX_GRUPA + "*.tv"))):
 		if f.endswith((FISIER_4K, FISIER_HDR)):
@@ -149,8 +149,8 @@ def candidati(dosar=None):
 
 
 def candidatiPerechi(dosar=None):
-	"""Pe receptoarele Full HD: [(sid, cheie, ref, nume)] ale canalelor fara 4K in nume care pot fi perechea unui canal cu 4K in nume din
-	aceeasi grupa (Components/HdsIptvFullHd.perechiDeMasurat), fiecare o data. Pe celelalte receptoare: []."""
+	"""On Full HD receivers: [(sid, key, ref, name)] of channels without 4K in the name that can be the pair of a channel with 4K in the
+	name from the same group (Components/HdsIptvFullHd.perechiDeMasurat), each once. On other receivers: []."""
 	try:
 		from Components import HdsIptvFullHd as F
 		if not F.placaFullHd():
@@ -185,7 +185,7 @@ def candidatiPerechi(dosar=None):
 
 
 def _citesteDoc():
-	"""(canale, perechi) din 4k.json, tinute minte dupa fisier."""
+	"""(channels, pairs) from 4k.json, remembered after the file."""
 	global _cache
 	try:
 		st = os.stat(_caleRezultate())
@@ -207,12 +207,12 @@ def _citesteDoc():
 
 
 def rezultate():
-	"""{"<sursa>/<cheie>": [latime, inaltime, codec, hdr, ora, ref, nume]} (citit din nou cand se schimba fisierul)."""
+	"""{"<source>/<key>": [width, height, codec, hdr, time, ref, name]} (read again when the file changes)."""
 	return _citesteDoc()[0]
 
 
 def perechi():
-	"""Ca rezultate(), pentru perechile citite pe receptoarele Full HD (vezi capul fisierului)."""
+	"""As results(), for pairs read on Full HD receivers (see file header)."""
 	return _citesteDoc()[1]
 
 
@@ -224,17 +224,37 @@ def _oraUltima():
 		return 0
 
 
-def _scrieRezultate(canale, ora=None, pp=None):
+def _dinSurse(date, ids):
+	return {k: v for k, v in date.items() if k.partition("/")[0] in ids}
+
+
+def curataSurse(surse):
+	"""Drop stale measurements under the source lock, including Full HD alternatives."""
+	ids = {s["id"] for s in surse}
+	canale, pp = _citesteDoc()
+	if any(k.partition("/")[0] not in ids for date in (canale, pp) for k in date):
+		_scrieRezultate(_dinSurse(canale, ids), pp=_dinSurse(pp, ids))
+
+
+def _scrieRezultate(canale, ora=None, pp=None, verifica_surse=False):
 	global _cache
-	d = {"ora": ora if ora is not None else _oraUltima(), "canale": canale, "perechi": pp if pp is not None else perechi()}
 	with I._LACAT:
+		if pp is None:
+			pp = perechi()
+		if verifica_surse:
+			# A scan can outlive a deletion, even that of the last source.
+			ids = {s["id"] for s in I.citesteSurse()}
+			if not ids:
+				return
+			canale, pp = _dinSurse(canale, ids), _dinSurse(pp, ids)
+		d = {"ora": ora if ora is not None else _oraUltima(), "canale": canale, "perechi": pp}
 		I._asiguraDosar()
 		I._scrie(_caleRezultate(), json.dumps(d, separators=(",", ":"), ensure_ascii=False).encode("utf-8"), 0o600)
-	_cache = (None, ({}, {}))
+		_cache = (None, ({}, {}))
 
 
 def eticheta(cale, verificate=None):
-	"""Eticheta din lista de canale a unui canal verificat, sau ""."""
+	"""Label from the channel list of a checked channel, or ""."""
 	sid, cheie = I.desparteCale(cale)
 	if verificate is None:
 		verificate = rezultate()
@@ -242,8 +262,8 @@ def eticheta(cale, verificate=None):
 
 
 def _tradus(text):
-	"""Numele grupei in limba receptorului (in buchet se scrie asa; la schimbarea limbii, la urmatoarea refacere a
-	listei IPTV). Fara catalog (probele de pe PC), textul insusi."""
+	"""Group name in the receiver's language (written like this in the bouquet; upon language change, at the next IPTV
+	list rebuild). Without catalog (PC probes), the text itself."""
 	try:
 		return _(text)
 	except NameError:
@@ -251,8 +271,8 @@ def _tradus(text):
 
 
 def grupe():
-	"""[(fisier, nume, [(ref, nume canal)])] pentru radacina IPTV: „4K adevărat” si „HDR”, numai cand au canale (dupa o cautare,
-	pornita de om sau cea saptamanala; setarea hds_iptv_4k opreste numai cautarea din fundal)."""
+	"""[(file, name, [(ref, channel name)])] for IPTV root: "True 4K" and "HDR", only when they have channels (after a search, started
+	by the user or the weekly one; the hds_iptv_4k setting only stops the background search)."""
 	r4k, rhdr = [], []
 	for k, v in sorted(rezultate().items(), key=lambda kv: (kv[1][6] if len(kv[1]) > 6 else "")):
 		if len(v) < 7 or not v[5]:
@@ -269,12 +289,12 @@ def grupe():
 	return rez
 
 
-# ------------------------------------------------------------------ verificarea
+# ------------------------------------------------------------------ verification
 
 def omulSeUita():
-	"""Omul se uita (sau tocmai porneste) un canal de internet: nu se verifica nimic. Adevarat cand o cerere a lui e deschisa in releu
-	(si cat se conecteaza, inainte de primul octet: primul cadru poate veni si dupa 15 s) sau cand releul i-a trimis ceva de curand
-	(la HLS segmentele vin cu cereri separate, la cateva secunde)."""
+	"""The user is watching (or just starting) an internet channel: nothing is checked. True when a request of theirs is open in the relay (and
+	while connecting, before the first byte: the first frame can come even after 15 s) or when the relay sent them something recently (for
+	HLS, segments come with separate requests, every few seconds)."""
 	try:
 		from Components import HdsIptvAdrese as A
 	except Exception:
@@ -290,8 +310,8 @@ def adresaProba(sid, cheie):
 
 
 def citesteCanal(sid, cheie, secunde=SECUNDE_PROBA):
-	"""Capurile unui canal (capuri()) sau None. gst-launch se opreste cum apar capurile video (de obicei in 2-4 s), cel mult
-	dupa `secunde`: cu ~2.000 de candidati intr-un abonament mare, cautarea tine ore, nu zile."""
+	"""Headers of a channel (headers()) or None. gst-launch stops as soon as video headers appear (usually in 2-4 s), at most after
+	`secunde`: with ~2.000 candidates in a large subscription, the search takes hours, not days."""
 	import selectors
 	cmd = ["gst-launch-1.0", "-v", "souphttpsrc", "location=" + adresaProba(sid, cheie), "!", "parsebin", "!", "fakesink"]
 	try:
@@ -330,9 +350,9 @@ def stare():
 
 
 def deContinuat(acum=None):
-	"""True cand o cautare n-a ajuns la capat: exista candidati necititi in ultimele ZILE_VALABIL zile, dar si unii cititi (oprita de
-	om, de o pauza, de o repornire). Pornirea de mana o continua de acolo (porneste(tot=False)); altfel (nimic citit inca, sau tot
-	citit de curand) o ia pe toate de la capat."""
+	"""True when a search has not reached the end: there are unread candidates in the last ZILE_VALABIL days, but also some read ones (stopped by
+	the user, by a pause, by a reboot). Manual start continues from there (start(all=False)); otherwise (nothing read yet, or everything read
+	recently) it takes everything from the start."""
 	lista = candidati()
 	if not lista:
 		return False
@@ -343,7 +363,7 @@ def deContinuat(acum=None):
 
 
 def porneste(tot=False, citeste=None, asteapta=time.sleep):
-	"""Porneste cautarea pe un fir (o singura data). tot=True: si canalele verificate de curand. -> False daca deja merge sau e oprita."""
+	"""Starts the search on a thread (only once). all=True: also channels checked recently. -> False if already running or stopped."""
 	global _fir, _opreste
 	with _lacat:
 		if _fir is not None:
@@ -362,8 +382,8 @@ def opreste():
 
 
 def deRulat(acum=None, ceas=time.monotonic):
-	"""Cautarea saptamanala e datorata (functia pornita, surse, nicio cautare intreaga de ZILE_VALABIL zile, nu in pauza de dupa o
-	cautare fara niciun raspuns)."""
+	"""Weekly search is due (function started, sources, no full search for ZILE_VALABIL days, not in the pause after a
+	search without any response)."""
 	if not I.optiune("4k") or not I.areSurse():
 		return False
 	if _esecuri[0] and ceas() - _esecuri[1] < PAUZE_DUPA_ESEC_S[min(_esecuri[0], len(PAUZE_DUPA_ESEC_S)) - 1]:
@@ -374,14 +394,16 @@ def deRulat(acum=None, ceas=time.monotonic):
 
 T_OPRITA_PRIVIRE = N_("Oprită: te uiți la un canal de internet. Continuă data viitoare.")
 T_GATA = N_("Gata.")
-T_NU_RASPUNDE = C.E_NU_RASPUNDE      # acelasi text ca la redare, deja tradus
+T_NU_RASPUNDE = C.E_NU_RASPUNDE      # same text as for playback, already translated.
 
 
 def _bucla(tot, citeste, asteapta):
 	global _fir
 	try:
+		# Standalone bouquets can also be scanned without a source registry.
+		cu_registru = os.path.isfile(I._caleSurse())
 		lista = candidati()
-		# pe receptoarele Full HD si perechile fara 4K ale canalelor 4K, dupa ele; rezultatele lor separat (vezi capul fisierului)
+		# on Full HD receivers and pairs without 4K of 4K channels, after them; their results separately (see file header).
 		in_lista = set((c[0], c[1]) for c in lista)
 		perechi_lista = [c for c in candidatiPerechi() if (c[0], c[1]) not in in_lista]
 		de_pereche = set((c[0], c[1]) for c in perechi_lista)
@@ -392,14 +414,15 @@ def _bucla(tot, citeste, asteapta):
 			return (vechi_p if (c[0], c[1]) in de_pereche else vechi).get("%s/%s" % (c[0], c[1]))
 		acum = int(time.time())
 		de_facut = [c for c in lista + perechi_lista if tot or acum - int((_vechi(c) or [0, 0, 0, 0, 0])[4]) >= ZILE_VALABIL * 86400]
-		# cele care n-au dat nimic data trecuta, la coada: un sir de canale moarte nu opreste cautarea la PRIMELE_ESUATE
+		# those that gave nothing last time, at the queue: a string of dead channels does not stop the search at PRIMELE_ESUATE
 		de_facut.sort(key=lambda c: 1 if int((_vechi(c) or [1, 0, 0, 0, 1])[0]) == 0 else 0)
 		with _lacat:
 			_stare["total"] = len(de_facut)
-		canale = dict((k, v) for k, v in vechi.items() if k.split("/")[0] in set(c[0] for c in lista))
-		pp = dict((k, v) for k, v in vechi_p.items() if k.split("/")[0] in set(c[0] for c in lista + perechi_lista))
+		ids = {c[0] for c in lista}
+		canale = _dinSurse(vechi, ids)
+		pp = _dinSurse(vechi_p, ids | {c[0] for c in perechi_lista})
 		intreaga = True
-		intrerupta = False       # oprita de om sau pentru ca omul se uita: nu e o cautare fara raspuns
+		intrerupta = False       # stopped by the user or because the user is watching: not an unanswered search
 		reusite = 0
 		for i, (sid, cheie, ref, nume) in enumerate(de_facut):
 			if _opreste:
@@ -413,18 +436,18 @@ def _bucla(tot, citeste, asteapta):
 			c = citeste(sid, cheie)
 			k = "%s/%s" % (sid, cheie)
 			if omulSeUita():
-				# omul a pornit un canal in timpul probei: proba s-a rupt, nu e un rezultat
+				# user started a channel during the test: test aborted, not a result
 				intreaga, intrerupta = False, True
 				with _lacat:
 					_stare["mesaj"] = T_OPRITA_PRIVIRE
 				break
-			# un canal care n-a dat nimic (mort, server cazut, internet cazut) ramane „nestiut”, cu ora 0: se incearca din nou data
-			# viitoare, nu se socoteste verificat pe o saptamana
+			# a channel that returned nothing (dead, server down, internet down) remains "unknown" with time 0: retried
+			# next time, not counted as verified for a week
 			tinta = pp if (sid, cheie) in de_pereche else canale
 			if c:
 				tinta[k] = [c["w"], c["h"], c["cod"], c["hdr"], int(time.time()), ref, nume]
 			elif len(tinta.get(k) or ()) > 3 and tinta[k][0]:
-				# a raspuns alta data: ramane ce s-a citit atunci (o proba cazuta nu-l scoate din „4K adevărat”), de reluat
+				# responded another time: keep what was read then (a failed test does not remove it from "True 4K"), to be retried
 				tinta[k] = list(tinta[k][:4]) + [0, ref, nume]
 			else:
 				tinta[k] = [0, 0, "", "", 0, ref, nume]
@@ -435,25 +458,25 @@ def _bucla(tot, citeste, asteapta):
 				_stare["gasite"] = sum(1 for v in canale.values() if v[0] >= LATIME_4K)
 				_stare["hdr"] = sum(1 for v in canale.values() if v[3])
 			if (i + 1) % SCRIE_LA == 0:
-				_scrieRezultate(canale, pp=pp)
+				_scrieRezultate(canale, pp=pp, verifica_surse=cu_registru)
 			if not reusite and i + 1 >= PRIMELE_ESUATE:
-				# primele toate fara raspuns (cont expirat, server sau internet cazut): nu se ia lista la rand degeaba
+				# all first attempts failed (account expired, server or internet down): do not cycle through the list in vain
 				with _lacat:
 					_stare["mesaj"] = T_NU_RASPUNDE
 				break
 			asteapta(PAUZA_S)
 		if de_facut and not reusite and not intrerupta:
-			intreaga = False      # nimic citit (internetul sau serverul cazut): cautarea saptamanala se reia, nu asteapta 7 zile
-			_esecuri[0], _esecuri[1] = _esecuri[0] + 1, time.monotonic()    # dar dupa o pauza (deRulat)
+			intreaga = False      # nothing read (internet or server down): weekly search resumes, does not wait 7 days
+			_esecuri[0], _esecuri[1] = _esecuri[0] + 1, time.monotonic()    # but after a pause (deRulat)
 		elif reusite:
 			_esecuri[0] = 0
-		_scrieRezultate(canale, int(time.time()) if intreaga else None, pp)
+		_scrieRezultate(canale, int(time.time()) if intreaga else None, pp, verifica_surse=cu_registru)
 		with _lacat:
 			if intreaga:
 				_stare["mesaj"] = T_GATA
 		try:
 			from Components import HdsIptvLucru as L
-			L.cere(L._REFACERE, True)   # grupele „4K adevărat” si „HDR” in radacina IPTV
+			L.cere(L._REFACERE, True)   # "True 4K" and "HDR" groups in the IPTV root
 		except Exception as e:
 			print("[HdsIptv4K] buchetele: %s" % type(e).__name__)
 	except Exception as e:

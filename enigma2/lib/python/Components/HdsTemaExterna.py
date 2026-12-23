@@ -2,46 +2,46 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsTemaExterna.py: ce ii trebuie unei teme scrise de altii, numai cat e aleasa una. Tema ramane a omului; daca nu merge,
-# omul afla de ce pe ecran si revine singur tema HD Satelit, fara bucle de repornire. Modulul se incarca numai la alegerea
-# unei teme externe sau cu una aleasa: cu tema HD Satelit (Clasic, Pro) nu se incarca deloc. Nu importa nimic din enigma2 la
-# incarcare (probele de pe PC).
+# HdsTemaExterna.py: what a theme written by others needs, only while one is chosen. The theme remains the user's; if it doesn't work,
+# the user finds out why on screen and the HD Satelit theme returns automatically, without reboot loops. The module loads only when
+# choosing an external theme or with one chosen: with the HD Satelit theme (Classic, Pro) it does not load at all. It imports nothing from
+# enigma2 at load (tests on PC).
 #
-# INCLUDERILE (puneIncluderile): <include filename="..." conditional="..."/> de la radacina se inlocuieste, pe locul lui, cu
-# copiii radacinii fisierului inclus. Fisierul se cauta langa cel care il include, apoi langa tema, apoi in dosarul temelor.
-# O conditie falsa lasa includerea deoparte; conditia stie BoxInfo/SystemInfo si, ca eval-ul din OE-Alliance, isfile(...) si
-# open(...).read() (numai citire). Un fisier stricat, inclus in cerc sau lipsa fara conditie e o tema stricata (EroareTema);
-# lipsa cu conditie adevarata se sare, ca in OE-Alliance.
-# Un nume de ecran scris in mai multe fisiere ale temei ramane o singura data, cel pe care il foloseste OE-Alliance
-# (ecraneCaInOeAlliance: al fisierului temei, apoi includerea de mai jos); in acelasi fisier castiga primul, iar intre tema si
-# rezerva HD Satelit castiga tema, ca pana acum.
+# INCLUDES (puneIncluderile): <include filename="..." conditional="..."/> from the root is replaced, in its place, with the children
+# of the included file's root. The file is searched near the one that includes it, then near the theme, then in the themes folder.
+# A false condition leaves the include aside; the condition knows BoxInfo/SystemInfo and, like the eval from OE-Alliance, isfile(...)
+# and open(...).read() (read only). A broken file, included in a loop or missing without a condition is a broken theme (EroareTema);
+# missing with a true condition is skipped, like in
+# OE-Alliance. A screen name written in multiple theme files remains only once, the one used by OE-Alliance
+# (ecraneCaInOeAlliance: that of the theme file, then the include below); in the same file the first one wins, and between the theme and
+# the HD Satelit backup the theme wins, as before.
 #
-# POZITIILE (rezolvaRelative): position="fill", "e-10", "c-624", "50%", "20*f" si orice expresie cu + - * / si paranteze,
-# fata de parinte (televizorul pentru un <screen>, ecranul pentru elementele lui). Se socoteste pe arborele expresiei, fara
-# eval; o forma necunoscuta ramane cum e si merge mai departe ca pana acum (un rand in jurnal).
+# POSITIONS (rezolvaRelative): position="fill", "e-10", "c-624", "50%", "20*f" and any expression with + - * / and
+# parentheses, relative to the parent (TV for a <screen>, screen for its elements). It is calculated on the expression tree,
+# without eval; an unknown form remains as is and goes further as before (a row in the log).
 #
-# FONTURILE (fontBun, fontRezerva): un fisier care nu e font opreste enigma2 din cod nativ, deci se verifica antetul si tabela
-# inainte de addFont. Un font lipsa sau stricat ia locul numelui lui cu un font al imaginii cu acelasi rol.
+# FONTS (fontBun, fontRezerva): a file that is not a font stops enigma2 from native code, so header and table are checked before
+# addFont. A missing or broken font takes the place of its name with an image font with the same role.
 #
-# VERIFICAREA (verifica): inainte de activare, fara sa ruleze nimic din tema: tot XML-ul, includerile, rezolutia, fonturile,
-# componentele cerute. Ce nu tine de ecranele esentiale nu opreste tema, ci se spune.
+# VERIFICATION (verify): before activation, without running anything from the theme: all XML, includes, resolution, fonts, required
+# components. What does not belong to essential screens does not stop the theme, but is reported.
 #
-# JURNALUL ACTIVARII (ACTIVARE): supravietuieste repornirii receptorului. Se scrie inainte de alegere si la fiecare pornire
-# cu tema in proba; fara el scris, tema nu se activeaza. Peste MAX_INCERCARI porniri fara sfarsitul probei, tema se retrage.
+# ACTIVATION LOG (ACTIVATION): survives receiver reboot. It is written before choice and at each boot with the theme in test;
+# without it written, the theme does not activate. After MAX_INCERCARI boots without finishing the test, the theme withdraws.
 #
-# CADERILE ECRANELOR (stivaDinTema): trei erori de ecran in 30 de secunde retrag tema numai daca macar una trece prin fisierele
-# temei (dosarul ei sau fisierele pachetului opkg care a pus-o: convertoare, randatoare, pluginul ei). Un plugin care cade singur
-# (constructorul lui, oricare ar fi tema) reporneste interfata ca pana acum, dar tema omului ramane (Obsidian-FHD retrasa de
+# SCREEN CRASHES (stivaDinTema): three screen errors in 30 seconds withdraw the theme only if at least one passes through the theme
+# files (its folder or files of the opkg package that installed it: converters, renderers, its plugin). A plugin that crashes by itself
+# (its constructor, whatever the theme) restarts the interface as before, but the user's theme remains (Obsidian-FHD withdrawn by
 # OAWeatherOverview, 12.11.2026).
 #
-# NUMELE CERUTE (ImportComponente, puneNumeLipsa): convertoarele si randatoarele din HdsConvertoareStraine si HdsRandatoareStraine se vad la
-# import cu numele din XML numai cand nu exista fisierul (un pachet de tema care il aduce ramane al lui si se instaleaza fara conflict).
+# REQUIRED NAMES (ImportComponente, puneNumeLipsa): converters and renderers from HdsConvertoareStraine and HdsRandatoareStraine are seen at import
+# with the name from XML only when the file does not exist (a theme package that brings it remains its own and installs without conflict).
 #
-# PANOURILE CU ASEZARE (panouFaraNume): <panel position=... size=...> fara nume e un cadru: copiii se muta fata de el; "left", "right", "top",
-# "bottom", "fill" si marimile cu "*" impart locul ramas.
+# PANELS WITH LAYOUT (panouFaraNume): <panel position=... size=...> without a name is a frame: children move relative to it; "left", "right", "top",
+# "bottom", "fill" and sizes with "*" divide the remaining space.
 #
-# RAPORTUL (trimiteRaport): pe canalul rapoartelor pluginurilor (Components/HdsPluginExtern.py), cu fisierele temei, numai pe
-# fir. Fraza despre echipa se spune numai dupa raspunsul serverului.
+# REPORT (trimiteRaport): on the plugin reports channel (Components/HdsPluginExtern.py), with theme files, only on thread. The
+# sentence about the team is said only after the server response.
 
 import copy
 import hashlib
@@ -52,33 +52,38 @@ import re
 import time
 import sys
 import xml.etree.ElementTree as ET
+from importlib.machinery import EXTENSION_SUFFIXES
 
 ACTIVARE = "/etc/enigma2/hds-tema-activare.json"
 MAX_INCERCARI = 3
 MAX_ADANCIME = 8
-# bara, lista canalelor, meniul, setarile, ferestrele: fara ele tema nu se poate folosi
+# bar, channel list, menu, settings, windows: without them the skin cannot be used
 ESENTIALE = ("InfoBar", "SecondInfoBar", "ChannelSelection", "Menu", "Setup", "MessageBox", "ChoiceBox", "EPGSelection",
 	"EventView", "Volume", "VirtualKeyBoard")
 DOSAR_FONTURI = "/usr/share/fonts"
 DOSAR_PYTHON = "/usr/lib/enigma2/python"
 FONTURI_REZERVA = ("HdsRegular.ttf", "HdsBold.ttf", "HdsCond.ttf")
-# rezerva unui ecran: cate componente lipsa fata de elementele cu sursa inseamna ca ecranul temei nu se poate folosi
+# reserve of a screen: how many missing components relative to elements with source means the skin screen cannot be used
 FRACTIE_LIPSA = 2
 MAX_ANUNTATE = 40
 
 
-# ce dau modulele noastre, cu numele din XML
-CONVERTOARE_NOASTRE = frozenset(("eCryptoInfo", "qatAccess", "qatEcmInfo", "qatServiceInfoEX", "MMTemp", "qatServiceName2", "qatReceiverInfo", "qatRouteInfo", "ExtraInfo", "E2MDBEventInfo", "RaedQuickServName2", "PinguServiceInfo", "FhromaExtra", "ClientsStreaming", "CpuUsage", "CryptoInfo", "EventInfo", "ExtendedServiceInfo", "HddState", "LayoutInfo", "MovieReference",
-	"PliExtraInfo", "RotorPosition", "ServiceName2", "ServiceOrbitalPosition", "StreamInfo", "TransponderInfo", "VAudioInfo", "VNetSpeedInfo", "VServiceInfo",
+# what our modules provide, with the name from XML
+CONVERTOARE_NOASTRE = frozenset(("CaidInfo2", "EGDescr", "EGVpn", "EMCEventName", "Status",
+	"eCryptoInfo", "qatAccess", "qatEcmInfo", "qatServiceInfoEX", "MMTemp", "qatServiceName2", "qatReceiverInfo", "qatRouteInfo", "ExtraInfo", "E2MDBEventInfo", "RaedQuickServName2", "PinguServiceInfo", "FhromaExtra", "ClientsStreaming", "CpuUsage", "CryptoInfo", "EventInfo", "ExtendedServiceInfo", "HddState", "LayoutInfo", "MovieReference",
+	"GeminiEvent", "PliExtraInfo", "RotorPosition", "ServiceName2", "ServiceOrbitalPosition", "StreamInfo", "TransponderInfo", "VAudioInfo", "VNetSpeedInfo", "VServiceInfo",
 	"SCServicePosition", "AnalogClock", "ConfigEntryTestVisible", "ConverterRotator", "TextCase", "ReceiverInfo", "YWeather", "PumServiceInfos", "AglareServiceInfoEX", "OAWeather", "XWeather", "MSNWeather", "RouteInfo", "MXRouteInfo", "MetrixHDChannelCryptoInfo", "pliCaidDisplay", "MetrixHDRefString", "EMCClockToText", "xtraInfo", "AXBlueRefString", "AXBluePrimeTime",
+	"EMCMovieInfo", "EMCServiceTime", "EventRating", "FNCpiLayInfo", "FNCpuUge", "MetrixHDServiceTime", "MetrixHDSTBinfo", "XionHDFServiceInfo",
 	"AXBlueServiceName", "AXBlueServiceNameEventNobile", "AXBlueServiceInfo", "AXBlueCryptInfo", "AXBlueEmuInfo", "AXBlueCPUInfo", "AXBlueSTBinfo", "AXBlueBlinkingClock", "AXBlueReceiverInfo",
 	"NitroAccess", "NitroBase", "NitroCPU", "NitroSpace", "NitroFHDReceiverInfo", "NitroExtra", "NitroTemp", "NitroMSNWeather", "EventName2", "MaggyEventName", "ServiceInfoEX", "PaxRefString", "PaxCaidDisplay", "pCaidInfo2", "HddSleepingState"))
-# RunningText nu e aici: imaginea il are ca fisier (Components/Renderer/RunningText.py), cu optiunile lui
-RANDATOARE_NOASTRE = frozenset(("qatRunningText", "qatNxtEvnt", "ChannelNumber", "CiModuleControl", "NextEpgInfo", "NextEvents", "PiconBg", "Rectangle", "RegularLabel",
+# RunningText is not here: the image has it as a file (Components/Renderer/RunningText.py), with its options
+RANDATOARE_NOASTRE = frozenset(("ScrollLabel", "iBackdrop", "zInfoEvents",
+	"qatRunningText", "qatNxtEvnt", "ChannelNumber", "CiModuleControl", "NextEpgInfo", "NextEvents", "PiconBg", "Rectangle", "RegularLabel",
 	"VRunningText", "VVolumeText", "VideoSize", "VolumeText", "Volume2Text", "Cover", "AudioIcon", "SingleEpgList", "AnalogClockLCD", "RatingIconLabel", "Bhclock",
-	"xtraPoster", "xtraNextEvents", "xtraNxtEvnt", "xtraBanner", "xtraBackdrop", "xtraParental", "xtraStar", "xtraStar2", "xtraLogo", "OAWeatherPixmap", "XWeatherPixmap", "MSNWeatherPixmap", "AXBlueEmptyEpg", "AXBlueNextEvents", "AXBluePrimeTime", "AXBlueRunningText", "AXBlueVolume", "NitroFHDRun", "NitroCI", "NitroRoll", "NitroPiconUni", "MaggyRunningText", "EGPoster", "PosterX", "AglarePosterX"))
+	"iPosterX", "MetrixHDXPicon",
+	"xtraPoster", "xtraNextEvents", "xtraNxtEvnt", "xtraBanner", "xtraBackdrop", "xtraParental", "xtraStar", "xtraStar2", "xtraLogo", "OAWeatherPixmap", "XWeatherPixmap", "MSNWeatherPixmap", "AXBlueEmptyEpg", "AXBlueNextEvents", "AXBluePrimeTime", "AXBlueRunningText", "AXBlueVolume", "NitroFHDRun", "NitroCI", "NitroRoll", "NitroPiconUni", "MaggyRunningText", "EGPoster", "EGPosterVod", "PosterX", "AglarePosterX"))
 MODULE_NOASTRE = {"Converter": ("HdsConvertoareStraine", CONVERTOARE_NOASTRE), "Renderer": ("HdsRandatoareStraine", RANDATOARE_NOASTRE)}
-# importuri scrise pentru Python 2 in fisierele aduse de teme ("from Poll import Poll")
+# imports written for Python 2 in files brought by skins ("from Poll import Poll")
 IMPORTURI_VECHI = {"Poll": "Components.Converter.Poll", "Converter": "Components.Converter.Converter", "Renderer": "Components.Renderer.Renderer"}
 
 
@@ -87,7 +92,7 @@ def N_(text):
 
 
 class EroareTema(Exception):
-	"""O tema care nu se poate folosi; motiv = cuvantul din HdsSkinuri (TEXT_MOTIV)."""
+	"""A skin that cannot be used; reason = the word from HdsSkinuri (TEXT_MOTIV)."""
 
 	def __init__(self, motiv, detaliu=""):
 		Exception.__init__(self, "%s: %s" % (motiv, detaliu))
@@ -98,10 +103,11 @@ class EroareTema(Exception):
 MOTIV_XML = "xml"
 MOTIV_INCLUDE = "include"
 MOTIV_REZOLUTIE = "rezolutie"
-# placa nu primeste rezolutia temei (hi_fb pe HiSilicon: cel mult 1920x1080; Fury-FHD pe 2K = 2560x1440, forum 948);
-# detaliul: "<ce a ramas pe placa>|<ce cere tema>", de pilda "1920x1080|2560x1440"
+# board does not receive skin resolution (hi_fb on HiSilicon: at most 1920x1080; Fury-FHD on 2K = 2560x1440, forum 948);
+# detail: "<what remained on board>|<what skin requests>", e.g., "1920x1080|2560x1440"
 MOTIV_REZOLUTIE_PLACA = "rezolutie_placa"
 MOTIV_SCRIERE = "scriere"
+MOTIV_DEZINSTALATA = "dezinstalata"
 MOTIV_CADERE = "cadere"
 MOTIV_ECRANE = "ecrane"
 MOTIV_NU_E_SKIN = "nu_e_skin"
@@ -124,22 +130,22 @@ def _t(text, traducere=None):
 		return text
 
 
-# ------------------------------------------------------------------ includerile
+# ------------------------------------------------------------------ includes
 
-# OE-Alliance face eval(conditional) in skin.py, unde isfile si pathExists sunt la indemana, iar open e al lui Python; temele
-# scrise pentru el isi aleg asa fisierele (Obsidian-FHD: bara vremii numai cu convertorul OAWeather pe receptor, fonturile
-# sistemului sau ale temei, stilurile alese in setarile ei). Aici se stiu numai aceste intrebari despre fisiere, cu calea
-# data ca text, si citirea unui fisier (open(cale).read(), cel mult CITIRE_CONDITIE caractere); nimic nu se scrie si nu se ruleaza.
+# OE-Alliance does eval(conditional) in skin.py, where isfile and pathExists are available, and open is Python's; skins
+# written for it choose their files this way (Obsidian-FHD: weather bar only with OAWeather converter on receiver, system
+# or skin fonts, styles chosen in its settings). Here only these questions about files are known, with the path given
+# as text, and reading a file (open(path).read(), at most CITIRE_CONDITIE characters); nothing is written and nothing is run.
 FUNCTII_FISIERE = {"isfile": os.path.isfile, "isdir": os.path.isdir, "exists": os.path.exists, "pathExists": os.path.exists,
 	"fileExists": os.path.exists}
 CITIRE_CONDITIE = 65536
-# o tema intreaba de fisierul unui convertor sau randator ca sa stie daca il are receptorul (Obsidian-FHD: linia rotorului numai
-# cu RotorPosition); cele date de modulele noastre (MODULE_NOASTRE) nu au fisier, dar sunt pe receptor
+# a skin asks for a converter or renderer file to know if the receiver has it (Obsidian-FHD: rotor line only with
+# RotorPosition); those provided by our modules (MODULE_NOASTRE) have no file, but are on the receiver
 _CALE_COMPONENTA = re.compile(r"/usr/lib/enigma2/python/Components/(Converter|Renderer)/(\w+)\.pyc?$")
 
 
 def _fisierCeruta(functie, cale):
-	"""Raspunsul la isfile(cale) & co.; True si pentru fisierul unei componente date de modulele noastre."""
+	"""Response to isfile(path) & co.; True also for the file of a component provided by our modules."""
 	if functie(cale):
 		return True
 	m = _CALE_COMPONENTA.search(cale) if functie is not os.path.isdir else None
@@ -147,7 +153,7 @@ def _fisierCeruta(functie, cale):
 
 
 def _functieFisier(func):
-	"""Functia de fisiere ceruta (isfile, os.path.isfile, pathExists...) sau None."""
+	"""The requested file function (isfile, os.path.isfile, pathExists...) or None."""
 	import ast
 	if isinstance(func, ast.Name):
 		return FUNCTII_FISIERE.get(func.id)
@@ -158,7 +164,7 @@ def _functieFisier(func):
 
 
 def _citireFisier(nod, cutie):
-	"""Textul fisierului pentru open(cale).read() sau open(cale, "r").read(); None cand nodul nu e asa."""
+	"""File text for open(path).read() or open(path, "r").read(); None when the node is not like that."""
 	import ast
 	if not (isinstance(nod, ast.Call) and isinstance(nod.func, ast.Attribute) and nod.func.attr == "read" and not nod.args
 			and not nod.keywords):
@@ -170,7 +176,7 @@ def _citireFisier(nod, cutie):
 	mod = _valoareConditie(d.args[1], cutie) if len(d.args) == 2 else "r"
 	if not isinstance(cale, str) or mod not in ("r", "rt"):
 		raise ValueError("citire nepermisa")
-	# un fisier lipsa ridica eroarea, ca in Python: conditia e atunci falsa (conditieIncludere)
+	# a missing file raises the error, as in Python: the condition is then false (conditieIncludere)
 	with open(cale, encoding="utf-8", errors="replace") as f:
 		return f.read(CITIRE_CONDITIE)
 
@@ -180,7 +186,7 @@ def _valoareConditie(nod, cutie):
 	if isinstance(nod, ast.Expression):
 		return _valoareConditie(nod.body, cutie)
 	if isinstance(nod, ast.BoolOp):
-		# ca in Python: and se opreste la primul fals, or la primul adevarat (un open() dupa un isfile fals nu se mai citeste)
+		# as in Python: and stops at the first false, or at the first true (an open() after a false isfile is not read)
 		sau = isinstance(nod.op, ast.Or)
 		for v in nod.values:
 			if bool(_valoareConditie(v, cutie)) == sau:
@@ -214,7 +220,7 @@ def _valoareConditie(nod, cutie):
 			and (nod.func.value.id, nod.func.attr) in (("BoxInfo", "getItem"), ("SystemInfo", "get"), ("BoxInfo", "get")) \
 			and not nod.keywords and 1 <= len(nod.args) <= 2:
 		return cutie.getItem(*[_valoareConditie(x, cutie) for x in nod.args])
-	# str(...), (...).startswith("7."): numai atat din apeluri; altceva nu se ruleaza
+	# str(...), (...).startswith("7."): only this much from calls; nothing else is run
 	if isinstance(nod, ast.Call) and isinstance(nod.func, ast.Name) and nod.func.id == "str" and len(nod.args) == 1 and not nod.keywords:
 		return str(_valoareConditie(nod.args[0], cutie))
 	if isinstance(nod, ast.Call) and isinstance(nod.func, ast.Attribute) and nod.func.attr in ("startswith", "endswith", "lower", "upper", "strip") and not nod.keywords:
@@ -225,8 +231,8 @@ def _valoareConditie(nod, cutie):
 
 
 def conditieIncludere(expresie, cutie=None):
-	"""True daca includerea se ia (expresia peste BoxInfo/SystemInfo si fisierele receptorului e adevarata); False pentru o
-	expresie falsa sau pe care nu o stim: fisierele facute anume pentru alte imagini raman deoparte."""
+	"""True if the include is taken (the expression over BoxInfo/SystemInfo and receiver files is true); False for a
+	false expression or one we don't know: files made specifically for other images remain aside."""
 	try:
 		import ast
 		if cutie is None:
@@ -238,7 +244,7 @@ def conditieIncludere(expresie, cutie=None):
 
 
 def verificaRezolutia(radacina):
-	"""EroareTema cand tema cere o rezolutie care nu se poate pune (zero sau negativa): ar opri afisarea."""
+	"""EroareTema when the skin requests a resolution that cannot be set (zero or negative): it would stop the display."""
 	for c in radacina.findall("output"):
 		if str(c.attrib.get("id") or "0") != "0":
 			continue
@@ -251,19 +257,19 @@ def verificaRezolutia(radacina):
 				raise EroareTema(MOTIV_REZOLUTIE, "%s x %s" % (r.attrib.get("xres"), r.attrib.get("yres")))
 
 
-# REZOLUTIA PE PLACA (R2K, 0.7.5): o tema poate cere o interfata mai mare decat primeste driverul placii (Fury-FHD cu
-# „Skin Resolution” 2K cere 2560x1440; hi_fb.ko al receptoarelor HiSilicon refuza orice latime peste 1920, masurat pe
-# Viper 4K V20 pe 13.11.2026). La pornire, inainte sa se incarce tema, skin.py cere placii rezolutia temei
-# (verificaRezolutiaPlacii, prin gMainDC); daca driverul o refuza, tema nu se incarca (ar fi desenata pe o suprafata mai
-# mica: ecran stricat), interfata ramane pe tema HD Satelit si omul afla de ce. Alegerea temei ramane: cand tema isi
-# schimba fisierul (omul pune FHD in setarile ei), porneste singura la repornirea urmatoare. Ce a ramas pe placa se tine
-# minte in REZOLUTIE_PLACA, ca selectorul si pagina web sa spuna inainte de repornire (verifica, textAvertisment).
+# RESOLUTION ON BOARD (R2K, 0.7.5): a theme can request an interface larger than what the board driver receives (Fury-FHD with
+# "Skin Resolution" 2K requests 2560x1440; hi_fb.ko of HiSilicon receivers refuses any width over 1920, measured on Viper 4K
+# V20 on 13.11.2026). At boot, before the theme loads, skin.py asks the board for the theme resolution
+# (verificaRezolutiaPlacii, through gMainDC); if the driver refuses it, the theme does not load (it would be drawn on a smaller
+# surface: corrupted screen), the interface remains on HD theme Satelit and the user finds out why. The theme choice remains:
+# when the theme changes its file (user sets FHD in its settings), it starts automatically on the next restart. What remained on
+# the board is remembered in REZOLUTIE_PLACA, so the selector and web page can say before restart (verify, textAvertisment).
 REZOLUTIE_PLACA = "/etc/enigma2/hds-rezolutie-placa.json"
 LATIME_HDS, INALTIME_HDS = 1920, 1080
 
 
 def rezolutieCeruta(radacina):
-	"""(latime, inaltime) din <output id="0"><resolution> al temei, sau None."""
+	"""(width, height) from the skin's <output id="0"><resolution>, or None."""
 	for c in radacina.findall("output"):
 		if str(c.attrib.get("id") or "0") != "0":
 			continue
@@ -280,7 +286,7 @@ def _rez(t):
 
 
 def citesteRezolutiaPlacii(cale=None):
-	"""(latime, inaltime) cea mai mare pe care a tinut-o placa la un refuz, sau None (niciun refuz pana acum)."""
+	"""(width, height) the largest the board supported at a rejection, or None (no rejections yet)."""
 	try:
 		with open(cale or REZOLUTIE_PLACA, encoding="utf-8") as f:
 			d = json.load(f)
@@ -291,9 +297,9 @@ def citesteRezolutiaPlacii(cale=None):
 
 
 def verificaRezolutiaPlacii(radacina, puneRezolutia, cale=None):
-	"""skin.py, inainte sa incarce tema aleasa: puneRezolutia(latime, inaltime) cere placii rezolutia temei si intoarce ce
-	a primit (gMainDC.resolutionX/Y). EroareTema(MOTIV_REZOLUTIE_PLACA) cand driverul a refuzat-o. Fara <output> sau cand
-	placa nu se poate intreba (puneRezolutia cade, intoarce None sau 0), tema merge mai departe ca pana acum."""
+	"""skin.py, before loading the chosen skin: puneRezolutia(width, height) requests the resolution of the skin from the tuner and
+	returns what it received (gMainDC.resolutionX/Y). EroareTema(MOTIV_REZOLUTIE_PLACA) when the driver refused it. Without <output>
+	or when the tuner cannot be queried (puneRezolutia fails, returns None or 0), the skin proceeds as before."""
 	cerut = rezolutieCeruta(radacina)
 	if cerut is None:
 		return
@@ -307,7 +313,7 @@ def verificaRezolutiaPlacii(radacina, puneRezolutia, cale=None):
 	primit = (int(primit[0]), int(primit[1]))
 	cale = cale or REZOLUTIE_PLACA
 	if primit == cerut:
-		# placa a primit-o: o limita tinuta minte mai mica nu mai e adevarata (driver nou)
+		# board received it: a stored lower limit is no longer true (new driver).
 		m = citesteRezolutiaPlacii(cale)
 		if m and (cerut[0] > m[0] or cerut[1] > m[1]):
 			try:
@@ -315,8 +321,8 @@ def verificaRezolutiaPlacii(radacina, puneRezolutia, cale=None):
 			except OSError:
 				pass
 		return
-	# la pornire placa sta inca pe modul de inceput al lui gFBDC (720x576), nu pe cel mai mare pe care il poate: se
-	# intreaba si de 1920x1080 (interfata HD Satelit, pusa oricum imediat dupa, de loadSkinData), ca omul sa afle cat poate
+	# at boot, the tuner is still in the initial mode of gFBDC (720x576), not the highest it can handle: it also queries
+	# 1920x1080 (HD interface Satelit, set anyway immediately after, by loadSkinData), so the user knows the maximum capacity.
 	if primit[0] < LATIME_HDS or primit[1] < INALTIME_HDS:
 		try:
 			p = puneRezolutia(LATIME_HDS, INALTIME_HDS)
@@ -335,8 +341,8 @@ def verificaRezolutiaPlacii(radacina, puneRezolutia, cale=None):
 
 
 def depasestePlaca(latime, inaltime, cale=None):
-	"""Detaliul refuzului ("1920x1080|2560x1440") cand o tema de latime x inaltime trece de ce a tinut placa la un refuz
-	de dinainte, altfel "". Numai un avertisment: la pornire decide placa (verificaRezolutiaPlacii)."""
+	"""The detail of the refusal ("1920x1080|2560x1440") when a skin of width x height exceeds what the tuner held from a
+	previous refusal, otherwise "". Only a warning: at boot, the tuner decides (verificaRezolutiaPlacii)."""
 	m = citesteRezolutiaPlacii(cale)
 	if not m or not latime or not inaltime or (latime <= m[0] and inaltime <= m[1]):
 		return ""
@@ -344,7 +350,7 @@ def depasestePlaca(latime, inaltime, cale=None):
 
 
 def caleInclus(fisier, dosare, dosar_teme=None):
-	"""Calea fisierului inclus sau None. `dosare`: langa cel care il include, apoi langa tema; apoi dosarul temelor."""
+	"""The path of the included file or None. `dosare`: next to the one including it, then next to the skin; then the skins folder."""
 	if fisier.startswith("/"):
 		return fisier if os.path.isfile(fisier) else None
 	for d in list(dosare) + ([dosar_teme] if dosar_teme else []):
@@ -356,8 +362,8 @@ def caleInclus(fisier, dosare, dosar_teme=None):
 
 
 def _citesteXml(cale):
-	"""ET.parse; un fisier al temei cu randuri in codarea veche a limbii (nu UTF-8) se citeste si el, ca in skin.py
-	(HdsSkinuri.citesteXml); fara modul (probe cu fisierul singur), ET.parse ca pana acum."""
+	"""ET.parse; a skin file with lines in the old language encoding (not UTF-8) is also read, as in skin.py
+	(HdsSkinuri.citesteXml); without the module (probes with the file alone), ET.parse as before."""
 	try:
 		from Components.HdsSkinuri import citesteXml
 	except ImportError:
@@ -366,9 +372,9 @@ def _citesteXml(cale):
 
 
 def puneIncluderile(radacina, dosar_tema, fisier_tema, dosar_teme=None, cutie=None, _lant=None, _vazute=None, _dosar=None, _ordine=None):
-	"""Inlocuieste <include> cu copiii fisierelor incluse (si ale includerilor lor). EroareTema la un fisier lipsa, stricat,
-	inclus in cerc sau prea adanc. Un ecran cu acelasi nume in mai multe fisiere ramane o singura data, cel pe care il
-	foloseste OE-Alliance (ecraneCaInOeAlliance); in acelasi fisier ramane primul, ca pana acum."""
+	"""Replaces <include> with the children of the included files (and their inclusions). EroareTema for a missing, broken,
+	circularly included, or too deeply nested file. A screen with the same name in multiple files remains only once, the one
+	used by OE-Alliance (ecraneCaInOeAlliance); in the same file, the first one remains, as before."""
 	lant = _lant if _lant is not None else (os.path.realpath(fisier_tema),)
 	vazute = _vazute if _vazute is not None else set(lant)
 	ordine = [] if _ordine is None else _ordine
@@ -383,7 +389,7 @@ def puneIncluderile(radacina, dosar_tema, fisier_tema, dosar_teme=None, cutie=No
 		cale = caleInclus(fisier, [_dosar, dosar_tema], dosar_teme)
 		if cale is None:
 			if conditie:
-				# cu conditie adevarata si fara fisier: se sare, ca in OE-Alliance (un rand in jurnal, tema merge mai departe)
+				# with a true condition and no file: skipped, as in OE-Alliance (a row in the log, skin proceeds).
 				_jurnal("include %s: conditia e adevarata, dar fisierul lipseste; se sare" % fisier)
 				continue
 			raise EroareTema(MOTIV_INCLUDE, fisier)
@@ -411,7 +417,7 @@ def puneIncluderile(radacina, dosar_tema, fisier_tema, dosar_teme=None, cutie=No
 
 
 def _primeleDinFisier(radacina):
-	"""Ecranele unui fisier al temei, fiecare nume (cu id-ul lui) o singura data: primul, ca pana acum la noi."""
+	"""The screens of a skin file, each name (with its id) only once: the first one, as before for us."""
 	vazute, rez = set(), []
 	for x in radacina:
 		if x.tag != "screen":
@@ -424,13 +430,13 @@ def _primeleDinFisier(radacina):
 
 
 def ecraneCaInOeAlliance(radacina, ordine):
-	"""Intre fisierele temei, ca in OE-Alliance (skin.py, loadSkin: intai ecranele fisierelor incluse, in ordinea lor, apoi ale
-	fisierului insusi, iar acelasi nume il inlocuieste pe cel de dinainte): castiga ecranul fisierului temei, apoi cel din
-	includerea de mai jos. Temele se bizuie pe asta (Obsidian-FHD: skin_weather.xml pune bara vremii peste locul gol din
-	skin_templates.xml, stilul Floating inlocuieste lista canalelor; o alta tema: meniul principal al ei, nu ecranul
-	cu acelasi nume al unui plugin dintr-un fisier inclus). In acelasi fisier ramane primul, ca pana acum. Aici, unde castiga primul
-	ecran gasit, cele care pierd se scot. `ordine`: ecranele in ordinea inregistrarii; acelasi nume cu alt id (alt afisaj)
-	ramane separat."""
+	"""Between skin files, as in OE-Alliance (skin.py, loadSkin: first the screens of the included files, in their order, then those of
+	the file itself, and the same name replaces the previous one): the screen of the skin file wins, then the one from the inclusion
+	below. Skins rely on this (Obsidian-FHD: skin_weather.xml places the weather bar over the empty space in skin_templates.xml,
+	the Floating style replaces the channel list; another skin: its main menu, not the screen with the same name of a plugin
+	from an included file). In the same file, the first one remains, as before. Here, where the first screen found wins, the ones that
+	lose are removed. `ordine`: screens in the order of registration; the same name with a different id (different display)
+	remains separate."""
 	castig = {}
 	for x in ordine:
 		if x.attrib.get("name"):
@@ -443,13 +449,13 @@ def ecraneCaInOeAlliance(radacina, ordine):
 			radacina.remove(x)
 
 
-# ------------------------------------------------------------------ pozitiile
+# ------------------------------------------------------------------ positions
 
 _FACTOR = [None]
 
 
 def factorSkin():
-	"""Scara ecranului fata de 720 de randuri (1 la 720p, 1.5 la 1080p), f din temele scrise cu ea."""
+	"""Screen scale relative to 720 lines (1 at 720p, 1.5 at 1080p), f from skins written with it."""
 	if _FACTOR[0] is None:
 		try:
 			from enigma import getDesktop
@@ -485,7 +491,7 @@ def _socoteste(nod):
 
 
 def calculeaza(text):
-	"""O expresie numai cu numere, + - * / si paranteze -> numarul ei (intreg, trunchiat), sau None."""
+	"""An expression with only numbers, + - * / and parentheses -> its number (integer, truncated), or None."""
 	if not text or any(c not in "0123456789.+-*/() " for c in text) or "**" in text or len(text) > 80:
 		return None
 	import ast
@@ -496,7 +502,7 @@ def calculeaza(text):
 
 
 def _cuvant(text, litera):
-	"""True cand `litera` e in text ca nume de sine statator (nu in alt cuvant)."""
+	"""True when `litera` is in the text as a standalone name (not inside another word)."""
 	i = text.find(litera)
 	while i != -1:
 		inainte = text[i - 1] if i else " "
@@ -533,7 +539,7 @@ def _areFactor(s):
 
 
 def coordonata(s, parinte, pozitiva=True):
-	"""O componenta ("c-624", "e-10", "50%", "20*f", "e-130*f") -> numarul ei, ca text; altceva ramane cum e."""
+	"""A component ("c-624", "e-10", "50%", "20*f", "e-130*f") -> its number, as text; otherwise remains as is."""
 	t = s.strip()
 	if not _componentaRelativa(t):
 		return s
@@ -548,7 +554,7 @@ def coordonata(s, parinte, pozitiva=True):
 
 
 def valoareCuFactor(v):
-	"""Un atribut oarecare cu f ("45*f", "Regular;20*f", "30*f,20*f", "poza.png:3*f,0") -> cu numere."""
+	"""Any attribute with f ("45*f", "Regular;20*f", "30*f,20*f", "poza.png:3*f,0") -> with numbers."""
 	if ";" in v:
 		nume, sep, rest = v.partition(";")
 		return nume + sep + valoareCuFactor(rest)
@@ -562,7 +568,7 @@ _CUVINTE_POZITIE = ("left", "right", "top", "bottom")
 
 
 def _pozitieCuCuvinte(v, latime, inaltime, marime):
-	"""position="right,9", "left,1", "10,bottom": lipit de marginea parintelui, cu marimea elementului. Altfel valoarea asa cum e."""
+	"""position="right,9", "left,1", "10,bottom": stuck to the parent's edge, with the element's size. Otherwise the value as is."""
 	parti = [p.strip() for p in v.split(",")]
 	if len(parti) != 2 or not any(p in _CUVINTE_POZITIE for p in parti):
 		return v
@@ -573,7 +579,7 @@ def _pozitieCuCuvinte(v, latime, inaltime, marime):
 
 
 def _lipitDeMargine(atribute, latime, inaltime):
-	"""position="bottom" size="*,246": lipit de o margine a parintelui, "*" = toata latura. Altfel lista primita."""
+	"""position="bottom" size="*,246": stuck to a parent edge, "*" = entire side. Otherwise the received list."""
 	p = next((v.strip() for a, v in atribute if a == "position" and isinstance(v, str)), "")
 	if p not in _CUVINTE_POZITIE:
 		return atribute
@@ -587,8 +593,8 @@ def _lipitDeMargine(atribute, latime, inaltime):
 
 
 def rezolvaRelative(atribute, latime, inaltime):
-	"""Lista (atribut, valoare) cu expresii -> aceeasi lista cu numere (pozitiile si marimile fata de un parinte latime x
-	inaltime); fara nimic de calculat, chiar lista primita."""
+	"""List (attribute, value) with expressions -> same list with numbers (positions and sizes relative to a width x height parent);
+	without anything to calculate, the received list itself."""
 	atribute = _lipitDeMargine(atribute, latime, inaltime)
 	if any(a == "position" and isinstance(v, str) and any(c in v for c in _CUVINTE_POZITIE) for a, v in atribute):
 		marime = marimeDinAtribute(rezolvaRelative([x for x in atribute if x[0] == "size"], latime, inaltime), (0, 0))
@@ -622,7 +628,7 @@ def rezolvaRelative(atribute, latime, inaltime):
 
 
 def marimeDinAtribute(atribute, implicit):
-	"""Marimea (latime, inaltime) din atributul size, daca e numerica; altfel `implicit`."""
+	"""The size (width, height) from the size attribute, if numeric; otherwise `implicit`."""
 	for a, v in atribute:
 		if a == "size" and isinstance(v, str):
 			try:
@@ -634,19 +640,19 @@ def marimeDinAtribute(atribute, implicit):
 
 
 def primaCuloare(s):
-	"""Un gradient ("#00718096,#00ffffff,horizontal", numele culorilor la fel) -> prima culoare; fara virgula, None."""
+	"""A gradient ("#00718096,#00ffffff,horizontal", color names the same) -> first color; without comma, None."""
 	if s and "," in s:
 		return s.split(",")[0].strip()
 	return None
 
 
-# ------------------------------------------------------------------ panourile cu asezare
+# ------------------------------------------------------------------ panels with layout
 
 CUVINTE_ASEZARE = ("left", "right", "top", "bottom", "fill")
 
 
 def _masura(s, parinte):
-	"""O componenta de marime: "*" sau lipsa = None (tot ce a ramas), altfel numarul ei."""
+	"""A size component: "*" or missing = None (everything remaining), otherwise its number."""
 	s = (s or "").strip()
 	if not s or s == "*":
 		return None
@@ -657,8 +663,42 @@ def _masura(s, parinte):
 		return None
 
 
+def ridicaBara(ecran, y, inaltime, activ):
+	"""Move a low window or its lower content once per toggle, in desktop pixels."""
+	from enigma import ePoint
+	pas = round(40 * inaltime / 1080)
+	if y >= pas:
+		return y - pas if activ else y
+	initial = getattr(ecran, "_hdsBaraRidicata", None)
+	if activ == (initial is not None):
+		return y
+	if activ:
+		initial = {}
+	for componenta in list(dict.values(ecran) if isinstance(ecran, dict) else ecran.values()) + ecran.renderer + ecran.additionalWidgets:
+		w = getattr(componenta, "instance", None)
+		if not hasattr(w, "position") or not hasattr(w, "move"):
+			continue
+		cheie = id(w)
+		if activ:
+			if cheie in initial:
+				continue
+			p = w.position()
+			# Keep the middle of a full-screen layout intact except for poster
+			# renderers and their captions (starting at 510 on a 1080-line screen).
+			poster = type(componenta).__name__.lower().endswith(("poster", "logo", "star", "parental", "infoevents"))
+			prag = inaltime * 45 // 100 if poster else inaltime * 2 // 3
+			if y + p.y() < prag:
+				continue
+			initial[cheie] = p.y()
+			w.move(ePoint(p.x(), p.y() - pas))
+		elif cheie in initial:
+			w.move(ePoint(w.position().x(), initial.pop(cheie)))
+	ecran._hdsBaraRidicata = initial if activ else None
+	return y
+
+
 def cadruEcran(element, latime, inaltime):
-	"""Locul in care se aseaza copiii unui ecran: (0, 0, latimea, inaltimea) ferestrei."""
+	"""The place where a screen's children are placed: (0, 0, window width, window height)."""
 	marime = (element.attrib.get("size") or "").split(",")
 	if len(marime) == 2:
 		w = _masura(marime[0], latime)
@@ -668,14 +708,14 @@ def cadruEcran(element, latime, inaltime):
 
 
 def panouFaraNume(panou, cale, cadru, cauta):
-	"""Copiii unui panou fara nume, ca lista (element, cale), cu pozitiile si marimile in coordonatele ferestrei. Elementele sunt copii,
-	originalele raman neatinse. `cauta(nume)`: (<screen>, cale) sau (None, None)."""
+	"""Children of a nameless panel, as a list (element, path), with positions and sizes in window coordinates. Elements are children,
+	originals remain untouched. `cauta(nume)`: (<screen>, path) or (None, None)."""
 	loc = _pozitieCopil(panou, cadru, cadru)[0]
 	return _aseaza(list(panou), cale, loc, cauta, panou.attrib.get("layout") == "stack", 0)
 
 
 def _centru(s, parinte, marime):
-	""""center", "center+20", "center-8" -> elementul centrat in parinte plus deplasarea, cel putin 0; None altfel"""
+	""""center", "center+20", "center-8" -> element centered in parent plus offset, at least 0; None otherwise."""
 	if not s.startswith("center"):
 		return None
 	rest = s[6:].replace(" ", "")
@@ -686,7 +726,7 @@ def _centru(s, parinte, marime):
 
 
 def _pozitieCopil(el, cadru, ramas):
-	"""(x, y, latime, inaltime) ale copilului si locul ramas dupa el."""
+	"""(x, y, width, height) of the child and the place remaining after it."""
 	x0, y0, w0, h0 = cadru
 	x, y, w, h = ramas
 	p = (el.attrib.get("position") or ("fill" if el.tag == "panel" else "")).strip()
@@ -748,10 +788,10 @@ def _aseaza(copii, cale, cadru, cauta, stiva, adancime):
 	return rez
 
 
-# ------------------------------------------------------------------ numele cerute
+# ------------------------------------------------------------------ requested names
 
 class ImportComponente(object):
-	"""La sfarsitul lui sys.meta_path, cu o tema externa aleasa: ce nu se gaseste ca fisier si dau modulele noastre."""
+	"""At the end of sys.meta_path, with an external skin chosen: what is not found as a file and our modules provide."""
 
 	@classmethod
 	def find_spec(cls, name, path=None, target=None):
@@ -780,14 +820,14 @@ class ImportComponente(object):
 
 
 def pornesteImportul():
-	"""skin.py, cand tema externa s-a incarcat."""
+	"""skin.py, when the external skin has loaded."""
 	import sys
 	if ImportComponente not in sys.meta_path:
 		sys.meta_path.append(ImportComponente)
 
 
 class _ControlImagine(object):
-	"""Ce intreaba fisierele aduse de teme despre imaginea de acum, din /proc/stb/vmpeg (fara decodor, valorile date)."""
+	"""What files brought by skins ask about the current image, from /proc/stb/vmpeg (without decoder, given values)."""
 	_unic = None
 
 	@classmethod
@@ -819,7 +859,7 @@ class _ControlImagine(object):
 		return self._citeste("aspect", 16, implicit)
 
 
-# ce cheama fisierele aduse de teme pe elementele imaginii si imaginea nu deseneaza inca (colturi, chenare, contur): primit, fara efect
+# what files brought by skins call on image elements and the image does not draw yet (corners, borders, outline): received, no effect.
 _DECOR = {
 	"eWidget": ("setCornerRadius", "setWidgetBorderColor", "setWidgetBorderWidth", "setPadding", "setBorderColor", "setBorderWidth"),
 	"eLabel": ("setUnderline", "setTabWidth", "setAlphatest"),
@@ -830,7 +870,7 @@ _DECOR = {
 }
 
 
-# constantele pe care le folosesc sabloanele si fisierele aduse de teme; imaginea le primeste si nu le deseneaza (MultiContent)
+# constants used by templates and files brought by skins; the image receives them and does not draw them (MultiContent).
 _CONSTANTE = {"BT_ALPHATEST": 1, "BT_ALPHABLEND": 2, "BT_SCALE": 4, "BT_KEEP_ASPECT_RATIO": 8, "BT_FIXRATIO": 8, "BT_HALIGN_LEFT": 0, "BT_HALIGN_CENTER": 16,
 	"BT_HALIGN_RIGHT": 32, "BT_VALIGN_TOP": 0, "BT_VALIGN_CENTER": 64, "BT_VALIGN_BOTTOM": 128, "BT_ALIGN_CENTER": 80, "RT_ELLIPSIS": 0, "RT_BLEND": 0}
 
@@ -841,7 +881,7 @@ def _puneDecor(enigma):
 	for n, v in _CONSTANTE.items():
 		if not hasattr(enigma, n):
 			setattr(enigma, n, v)
-	# un dreptunghi plin e o eticheta fara text
+	# a filled rectangle is a label without text.
 	if not hasattr(enigma, "eRectangle") and hasattr(enigma, "eLabel"):
 		enigma.eRectangle = enigma.eLabel
 	for clasa, nume in _DECOR.items():
@@ -851,8 +891,8 @@ def _puneDecor(enigma):
 		for n in nume:
 			if not hasattr(c, n):
 				setattr(c, n, nimic)
-	# API1 (0.8.0): eLabel.setWrap(n) din alte imagini (randatoarele Obsidian): 0 = un singur rand, altfel textul se rupe pe
-	# randuri; la noi aceeasi alegere e setNoWrap
+	# API1 (0.8.0): eLabel.setWrap(n) from other images (Obsidian renderers): 0 = single line, otherwise text wraps;
+	# for us the same choice is setNoWrap.
 	e = getattr(enigma, "eLabel", None)
 	if e is not None and not hasattr(e, "setWrap") and hasattr(e, "setNoWrap"):
 		e.setWrap = lambda self, n: self.setNoWrap(0 if n else 1)
@@ -868,7 +908,7 @@ def _puneDecor(enigma):
 
 
 def _lipseste(sectiune, nume):
-	"""config.<sectiune> da KeyError la un nume necunoscut, deci hasattr nu ajunge."""
+	"""config.<section> gives KeyError for an unknown name, so hasattr is not enough."""
 	try:
 		getattr(sectiune, nume)
 		return False
@@ -877,8 +917,8 @@ def _lipseste(sectiune, nume):
 
 
 def puneNumeLipsa(skin_globale=None):
-	"""skin.loadSkinData, inainte sa se incarce extensiile: numele pe care le importa fisierele aduse de teme si de extensiile lor, numai daca
-	imaginea nu le are. Numai cu tema externa aleasa; nu schimba nimic din ce exista."""
+	"""skin.loadSkinData, before extensions load: names imported by files brought by skins and their extensions, only if the image does
+	not have them. Only with external skin chosen; changes nothing existing."""
 	import sys
 	import types
 	if skin_globale is not None:
@@ -929,9 +969,9 @@ def puneNumeLipsa(skin_globale=None):
 				("swap_time_display_on_vfd", lambda: ConfigSelection(default="0", choices=[("0", "0")]))):
 			if _lipseste(u, n):
 				setattr(u, n, f())
-		# API1 (0.8.0): setarile listei de canale si ale barei pe care le citesc fisierele temelor (convertoarele, randatoarele si
-		# pluginurile lor de setari), cu valorile din fabrica de acolo. Imaginea nu le foloseste (lista noastra are
-		# setarile ei, HdsAspectLista); fara ele convertorul sau randatorul temei cadea la citire.
+		# API1 (0.8.0): channel list and bar settings read by skin files (their converters, renderers, and settings plugins),
+		# with the factory values therein. The image does not use them (our list has its own settings,
+		# HdsAspectLista); without them, the skin's converter or renderer would crash on read.
 		from Components.config import ConfigSelectionNumber
 		for n, f in (("show_infobar_channel_number", lambda: ConfigYesNo(default=False)),
 				("swap_time_remaining_on_vfd", lambda: ConfigSelection(default="0", choices=[("0", "0")])),
@@ -971,7 +1011,7 @@ def puneNumeLipsa(skin_globale=None):
 			sys.modules[nume] = m
 			import Tools
 			setattr(Tools, nume.split(".")[1], m)
-	# API1 (0.8.0): releul sub numele vechi, cerut de teme (puneReleuNumeVechi, la coada fisierului)
+	# API1 (0.8.0): the relay under the old name, requested by skins (puneReleuNumeVechi, at the end of the file)
 	try:
 		from Components.config import config
 		puneReleuNumeVechi(config)
@@ -980,14 +1020,14 @@ def puneNumeLipsa(skin_globale=None):
 
 
 class GetEcmInfo(object):
-	"""Compatibilitate amanata, fara importarea motorului la incarcarea modulului."""
+	"""Deferred compatibility, without importing the engine at module load."""
 	def __new__(cls, *args, **kwargs):
 		from Components.HdsEcmTema import GetEcmInfo as Implementare
 		return Implementare(*args, **kwargs)
 
 
 def getTextBoundarySize(instance, font, targetSize, text, nowrap=False):
-	"""Marimea pe care o ia un text cu fontul dat, intr-o caseta de targetSize, masurata de eLabel."""
+	"""Size taken by text with the given font, in a targetSize box, measured by eLabel."""
 	from enigma import eLabel
 	eticheta = eLabel(instance)
 	eticheta.setFont(font)
@@ -999,7 +1039,7 @@ def getTextBoundarySize(instance, font, targetSize, text, nowrap=False):
 
 
 def aplicaFactor(*valori):
-	"""Valorile inmultite cu factorSkin: una -> un numar intreg, mai multe -> un tuplu; ce nu e numar ramane."""
+	"""Values multiplied by factorSkin: one -> an integer, multiple -> a tuple; what is not a number remains."""
 	f = factorSkin()
 	if len(valori) == 1:
 		return int(valori[0] * f + 0.5) if isinstance(valori[0], (int, float)) else valori[0]
@@ -1007,7 +1047,7 @@ def aplicaFactor(*valori):
 
 
 def GetWithAlternative(service):
-	"""Pentru un grup de alternative (referinta "1:134:...") primul serviciu din grup, altfel referinta asa cum e."""
+	"""For a group of alternatives (reference "1:134:...") the first service in the group, otherwise the reference as is."""
 	if service.startswith("1:134:"):
 		from enigma import eServiceCenter, eServiceReference
 		lista = eServiceCenter.getInstance().list(eServiceReference(service))
@@ -1023,10 +1063,10 @@ def resolveAlternate(ref):
 	return eServiceReference(GetWithAlternative(ref.toString()))
 
 
-# ------------------------------------------------------------------ fonturile
+# ------------------------------------------------------------------ fonts
 
 def fontBun(cale):
-	"""True cand fisierul are antetul si tabela unui font TrueType/OpenType care incap in el."""
+	"""True when the file has the header and table of a TrueType/OpenType font that fit in it."""
 	try:
 		marime = os.path.getsize(cale)
 		with open(cale, "rb") as f:
@@ -1052,7 +1092,7 @@ def fontBun(cale):
 
 
 def fontRezerva(nume, dosar=None):
-	"""Calea fontului imaginii cu acelasi rol pentru un font al temei care lipseste sau e stricat, sau None."""
+	"""Path of the image font with the same role for a skin font that is missing or corrupted, or None."""
 	dosar = dosar or DOSAR_FONTURI
 	n = (nume or "").lower()
 	fel = FONTURI_REZERVA[0]
@@ -1065,7 +1105,7 @@ def fontRezerva(nume, dosar=None):
 
 
 def fontDinImagine(nume, skinuri):
-	"""True cand un alt fisier (HDSatelit, skin_default) a dat deja fontul cu numele acesta: ramane acela."""
+	"""True when another file (HDSatelit, skin_default) has already provided the font with this name: that one remains."""
 	for (_p, radacina) in skinuri:
 		for c in radacina.findall("fonts"):
 			for font in c.findall("font"):
@@ -1074,10 +1114,10 @@ def fontDinImagine(nume, skinuri):
 	return False
 
 
-# ------------------------------------------------------------------ rezerva unui ecran
+# ------------------------------------------------------------------ fallback of a screen
 
 def panouStandard(nume, latime):
-	"""Panoul de data cerut de Fury; desen propriu, sursa de timp a imaginii."""
+	"""Data panel requested by Fury; own drawing, image time source."""
 	if nume != "p700_DateMid":
 		return None
 	from xml.etree.ElementTree import Element, SubElement
@@ -1094,8 +1134,8 @@ def panouStandard(nume, latime):
 
 
 def strangeCopii(element, cautaPanou, copii, _vazute=None):
-	"""Elementele unui ecran, cu panourile puse la loc, in `copii`. Un panou care lipseste se sare, ca la expandPanels si in
-	OE-Alliance, iar strangerea merge mai departe. Intoarce numele primului panou care lipseste, sau None."""
+	"""Elements of a screen, with panels put back in place, in `copii`. A missing panel is skipped, as in expandPanels
+	and OE-Alliance, and the assembly continues. Returns the name of the first missing panel, or None."""
 	vazute = _vazute or frozenset()
 	primul = None
 	for copil in element:
@@ -1104,7 +1144,7 @@ def strangeCopii(element, cautaPanou, copii, _vazute=None):
 			continue
 		nume = copil.attrib.get("name")
 		if not nume:
-			# cadru: se uita la copiii lui
+			# frame: looks at its children.
 			lipsa = strangeCopii(copil, cautaPanou, copii, vazute)
 			primul = primul or lipsa
 			continue
@@ -1119,27 +1159,29 @@ def strangeCopii(element, cautaPanou, copii, _vazute=None):
 	return primul
 
 
+# Include the receiver's plain Linux suffix when checking a theme on a PC.
+_SUFIXE_COMPONENTE = (".py", ".pyc", ".so") + tuple(s for s in EXTENSION_SUFFIXES if s != ".so")
 _moduleVazute = {}
 
 
 def modulExista(fel, nume, dosar=None):
-	"""True cand Components/<fel>/<nume>.py (sau .pyc) exista sau il dau modulele noastre; nu importa nimic."""
+	"""Check for a built-in, Python or native component without executing theme code."""
 	if not nume or "/" in nume or "." in nume:
 		return False
 	if fel in MODULE_NOASTRE and nume in MODULE_NOASTRE[fel][1]:
 		return True
 	if dosar is None and sys.modules.get("Components.%s.%s" % (fel, nume)) is not None:
 		return True
-	# ecranele se verifica la fiecare deschidere: fisierele se cauta o singura data
+	# Check the filesystem only once per component across screen openings.
 	cheie = (fel, nume, dosar)
 	if cheie not in _moduleVazute:
 		baza = os.path.join(dosar or DOSAR_PYTHON, "Components", fel, nume)
-		_moduleVazute[cheie] = os.path.isfile(baza + ".py") or os.path.isfile(baza + ".pyc")
+		_moduleVazute[cheie] = any(os.path.isfile(baza + suffix) for suffix in _SUFIXE_COMPONENTE)
 	return _moduleVazute[cheie]
 
 
 def componenteLipsa(widget, dosar=None):
-	"""Numele convertoarelor si al randatoarelor cerute de un element care nu sunt pe receptor."""
+	"""Names of converters and renderers requested by an element that are not on the receiver."""
 	lipsa = []
 	r = widget.attrib.get("render")
 	if r and not modulExista("Renderer", r, dosar):
@@ -1152,8 +1194,8 @@ def componenteLipsa(widget, dosar=None):
 
 
 def esteLista(cheie, componenta):
-	"""True pentru o lista a ecranului, fara de care ecranul nu se poate folosi; elementele noastre (hds...) nu cer temei
-	nimic."""
+	"""True for a screen list, without which the screen cannot be used; our elements (hds...) request nothing from the
+	skin."""
 	if cheie.lower().startswith("hds"):
 		return False
 	try:
@@ -1166,10 +1208,10 @@ def esteLista(cheie, componenta):
 
 
 def numeListaEchivalent(ecran, nume, prezente=()):
-	"""Leaga numele vechi al unei liste de aceeasi lista a ecranului, fara a dubla componenta GUI.
+	"""Links the old name of a list to the same screen list, without duplicating the GUI component.
 
-	Perechile sunt contracte de ecran cunoscute, nu o alegere dupa prima lista gasita. Daca tema
-	arata deja ambele nume sau ecranul le are separat, nu se amesteca doua liste independente.
+	Pairs are known screen contracts, not a choice after the first list found. If the skin already
+	shows both names or the screen has them separately, two independent lists are not mixed.
 	"""
 	if nume in ecran:
 		return nume
@@ -1191,7 +1233,7 @@ def numeListaEchivalent(ecran, nume, prezente=()):
 
 
 def _completeazaListaLipsa(ecran, copii, element):
-	"""Aseaza lista GUI reala omisa de sabloane cunoscute, intr-un dreptunghi liber."""
+	"""Places the real GUI list omitted by known templates into a free rectangle."""
 	chei = {"MSNweatherNP": "currentData_allInfoList", "AutoBouquetsMaker_Menu": "config",
 		"AtileHD_Config": "config", "AltCamManager": "list"}
 	cheie = chei.get(ecran.__class__.__name__)
@@ -1231,8 +1273,8 @@ def _completeazaListaLipsa(ecran, copii, element):
 		return copii
 	if not (480 <= latime <= 7680 and 240 <= inaltime <= 4320):
 		return copii
-	# Marginile lasa loc titlului si decorului. Numai widgeturile ocupa loc pentru continut;
-	# imaginile/eLabel de fundal nu elimina intreaga suprafata a ferestrei.
+	# Margins leave room for title and decor. Only widgets occupy space for content;
+	# background images/eLabel do not remove the entire window surface.
 	margine = max(12, latime // 40)
 	zone = [(margine, max(40, inaltime // 12), latime - margine, inaltime - max(40, inaltime // 12))]
 	for widget, _cale in copii:
@@ -1281,7 +1323,7 @@ def _completeazaListaLipsa(ecran, copii, element):
 
 
 def _completeazaAnteteFisiere(ecran, copii, element):
-	"""Antetele cu surse distincte primesc cate un rand din propriul panou de fisiere."""
+	"""Headers with distinct sources receive one row from their own file panel."""
 	if ecran.__class__.__name__ != "FileCommanderScreen" or element is None:
 		return copii
 	try:
@@ -1352,14 +1394,14 @@ def _completeazaAnteteFisiere(ecran, copii, element):
 
 
 def potrivesteListe(ecran, copii, element=None):
-	"""Copii (widget, cale) cu listele cunoscute legate la numele real; XML-ul temei ramane neatins."""
+	"""Children (widget, path) with known lists linked to the real name; skin XML remains untouched."""
 	prezente = {w.get("name") or w.get("source") for w, _cale in copii if w.tag == "widget"}
 	rez = []
 	for widget, cale in copii:
 		w = widget
 		if widget.tag == "widget":
-			# Sablonul asistentului rezerva acelasi loc pentru lista simpla si configurare.
-			# Curatenia noastra are un singur pas, cu lista categoriilor in locul config.
+			# Wizard template reserves the same place for simple list and configuration.
+			# Our cleanup has a single step, with the category list instead of config.
 			if ecran.__class__.__name__ == "CleanupWizard" and widget.get("source") == "list" \
 					and "config" in prezente and "lista" in ecran:
 				continue
@@ -1369,7 +1411,7 @@ def potrivesteListe(ecran, copii, element=None):
 			if ecran.__class__.__name__ == "NumberZap" and atribut == "name" \
 					and nume == "cnServiceName2" and nume not in ecran \
 					and "servicename" in ecran and "servicename" not in prezente:
-				# Acelasi nume de canal actualizat la fiecare cifra, fara o a doua componenta.
+				# Same channel name updated at every digit, without a second component.
 				nou = "servicename"
 			if ecran.__class__.__name__ == "CleanupWizard" and nume == "text" \
 					and "ghid" in ecran and "ghid" not in prezente:
@@ -1384,22 +1426,57 @@ def potrivesteListe(ecran, copii, element=None):
 	return _completeazaListaLipsa(ecran, _completeazaAnteteFisiere(ecran, rez, element), element)
 
 
+def _temperaturaCuUnitateSeparata(copii):
+	"""Keep the original unit badge and fit the number in the adjacent label."""
+	for unitate, cale in copii:
+		if unitate.tag != "eLabel" or unitate.get("text") != "°C":
+			continue
+		if any(unitate.get(a) for a in ("conditional", "excludes", "objectTypes")):
+			continue
+		try:
+			x, y = map(int, unitate.get("position", "").split(","))
+			latime, inaltime = map(int, unitate.get("size", "").split(","))
+		except ValueError:
+			continue
+		if latime <= 0 or inaltime <= 0:
+			continue
+		for i, (w, sursa) in enumerate(copii):
+			if sursa != cale or w.tag != "widget" or w.get("render") != "Label" or len(w) != 1:
+				continue
+			if w[0].tag != "convert" or w[0].get("type") != "HdsSignal" or w[0].text != "Temperature":
+				continue
+			try:
+				stanga, sus = map(int, w.get("position", "").split(","))
+				latime_text, h = map(int, w.get("size", "").split(","))
+			except ValueError:
+				continue
+			# Allow a small gap on either side, but never overlapping boxes.
+			spatiu = max(stanga - (x + latime), x - (stanga + latime_text))
+			if (sus, h) == (y, inaltime) and latime_text > 0 and 0 <= spatiu <= 4:
+				# The panel and converter nodes may be shared by other screens.
+				nou = copy.deepcopy(w)
+				nou[0].text = "Temperature,Number"
+				copii[i] = (nou, sursa)
+				break
+
+
 def pregatesteDateTema(ecran, copii):
+	_temperaturaCuUnitateSeparata(copii)
 	if ecran.__class__.__name__ == "InfoBarMetrixWeather1" or hasattr(ecran, "_hdsCampuriMeteo"):
 		from Components.HdsCampuriMeteoTema import pregateste
 		pregateste(ecran, [w.get("name") for w, _cale in copii if w.tag == "widget"])
 
 
 def motivEcran(ecran, element, cautaPanou, dosar=None, detaliu=None):
-	"""De ce ecranul temei nu se poate folosi: ("panou", nume), ("lista", cheie), ("componente", [nume]) sau None. Fara sa se
-	construiasca nimic, deci fara nimic de desfacut. `detaliu` (o lista, optional) primeste textul pentru raport: ce nu are
-	tema (panoul lipsa, elementele pe care le are ecranul ei), ca raportul sa nu ramana numai cu motivul (MI8, MERCUS-FHD,
-	raportul 896135: "ecranul HdsAbout: lista 'coloana1':" fara nimic dupa).
+	"""Why the skin screen cannot be used: ("panel", name), ("list", key), ("components", [name]) or None. Without building
+	anything, so nothing to tear down. `detaliu` (a list, optional) receives the text for the report: what the skin lacks
+	(the missing panel, the elements its screen has), so the report does not remain only with the reason (MI8, MERCUS-FHD,
+	report 896135: "screen HdsAbout: list 'coloana1':" with nothing after).
 
-	Un panou lipsa se sare, ca in OE-Alliance (Nacht: sigla 'ncht' si vremea de pe bara stau in partile la alegere ale temei,
-	cerute de aproape toate ecranele). Ecranul trece pe rezerva din cauza lui numai cand o lista a ecranului ramane fara
-	element care s-o arate (nume sau sursa pe un randator de lista): panoul lipsa era chiar lista (menu_mainmenu fara menulist,
-	intr-o varianta a temei Maxy-FHD)."""
+	A missing panel is skipped, as in OE-Alliance (Nacht: 'ncht' logo and weather bar stay in the skin's optional parts, requested
+	by almost all screens). The screen switches to reserve because of it only when a screen list remains without an element
+	to show it (name or source on a list renderer): the missing panel was the list itself (menu_mainmenu without menulist, in
+	a variant of the Maxy-FHD skin)."""
 	copii = []
 	panou = strangeCopii(element, cautaPanou, copii)
 	copii = [w for w, _cale in potrivesteListe(ecran, [(w, None) for w in copii], element)]
@@ -1422,8 +1499,8 @@ def motivEcran(ecran, element, cautaPanou, dosar=None, detaliu=None):
 				lipsa += l
 				if w.attrib.get("render") == "Listbox":
 					return "componente", sorted(set(l))
-	# API1 (0.8.0): un ecran care da aceeasi lista sub doua nume (hdsListeEchivalente, de pilda SkinSelector: SkinList si skins)
-	# e bun cand tema are oricare dintre ele
+	# API1 (0.8.0): a screen that provides the same list under two names (hdsListeEchivalente, for example SkinSelector: SkinList and skins)
+	# is good when the skin has either of them
 	alternative = {}
 	for grup in getattr(ecran, "hdsListeEchivalente", ()):
 		for c in grup:
@@ -1431,7 +1508,7 @@ def motivEcran(ecran, element, cautaPanou, dosar=None, detaliu=None):
 	meteo_acoperite = set()
 	if ecran.__class__.__name__ == "MSNweatherNP" and ("currentData_allInfoList" in surseLista or
 			{"currentData_infoList", "currentData_WeatherinfoList"}.issubset(surseLista)):
-		# Cele doua forme publice ale vremii curente; prognozele au propriile ferestre in plugin.
+		# The two public forms of current weather; forecasts have their own windows in the plugin.
 		meteo_acoperite = {"currentData_infoList", "currentData_WeatherinfoList", "currentData_allInfoList",
 			"dailyData_infoList", "hourlyData_infoList"}
 	for cheie in ecran:
@@ -1464,8 +1541,8 @@ def _puneDetaliu(detaliu, text):
 
 
 def textDetaliuLista(cheie, panou, nume):
-	"""Pentru raport: lista ecranului pe care tema nu o are, panoul lipsa (de obicei lista statea in el) si primele elemente
-	cu nume pe care le are ecranul temei (se vede daca tema e facuta pentru alt aspect al ecranului)."""
+	"""For report: the screen list the skin does not have, the missing panel (usually the list was in it), and the first
+	elements with names the screen has (it shows if the skin is made for another screen aspect)."""
 	bucati = ["tema nu are elementul %s (lista ecranului)" % cheie]
 	if panou is not None:
 		bucati.append("lipseste panoul %s" % panou)
@@ -1479,7 +1556,7 @@ def textDetaliuLista(cheie, panou, nume):
 
 
 def textMotivEcran(motiv, traducere=None):
-	"""Motivul de mai sus, pentru om."""
+	"""The reason above, for the user."""
 	fel, ce = motiv
 	if fel == "cadere":
 		return _t("ecranul temei nu s-a putut construi", traducere)
@@ -1490,7 +1567,7 @@ def textMotivEcran(motiv, traducere=None):
 	return _t("lipsesc componentele %s", traducere) % ", ".join(ce[:4])
 
 
-# ------------------------------------------------------------------ verificarea dinainte de activare
+# ------------------------------------------------------------------ pre-activation check
 
 def _unFont(filename, dosar_tema, dosar_fonturi):
 	for d in (dosar_tema, dosar_fonturi):
@@ -1501,8 +1578,8 @@ def _unFont(filename, dosar_tema, dosar_fonturi):
 
 
 def verifica(cale, root=None, dosar_fonturi=None, dosar_python=None, cutie=None):
-	"""{"bun", "motiv", "detaliu", "latime", "inaltime", "fonturi": [lipsa sau stricate], "componente": [lipsa pe ecranele
-	esentiale], "ecrane": n}. Nu ruleaza nimic din tema. Numai ce face tema de nefolosit o refuza."""
+	"""{"good", "reason", "detail", "width", "height", "fonts": [missing or corrupted], "components": [missing on essential
+	screens], "screens": n}. Runs nothing from the skin. Only what makes the skin unusable rejects it."""
 	rez = {"bun": False, "motiv": "", "detaliu": "", "latime": 0, "inaltime": 0, "fonturi": [], "componente": [], "ecrane": 0,
 		"placa": ""}
 	dosar = os.path.dirname(cale)
@@ -1528,7 +1605,7 @@ def verifica(cale, root=None, dosar_fonturi=None, dosar_python=None, cutie=None)
 		if str(c.attrib.get("id") or "0") == "0":
 			for r in c.findall("resolution"):
 				rez["latime"], rez["inaltime"] = int(r.attrib.get("xres") or 720), int(r.attrib.get("yres") or 576)
-	# R2K: mai mare decat a tinut placa la un refuz de dinainte (numai avertisment; la pornire decide placa)
+	# R2K: larger than the board held at a previous rejection (warning only; at boot the board decides).
 	rez["placa"] = depasestePlaca(rez["latime"], rez["inaltime"])
 	fonturi = dosar_fonturi or DOSAR_FONTURI
 	for c in radacina.findall("fonts"):
@@ -1555,7 +1632,7 @@ def verifica(cale, root=None, dosar_fonturi=None, dosar_python=None, cutie=None)
 
 
 def textAvertisment(v, traducere=None):
-	"""Ce nu opreste tema, dar omul trebuie sa stie, sau ""."""
+	"""What does not stop the skin, but the user should know, or ""."""
 	texte = []
 	if v.get("placa"):
 		texte.append(textPlaca(v["placa"], traducere))
@@ -1566,13 +1643,13 @@ def textAvertisment(v, traducere=None):
 
 
 def textPlaca(detaliu, traducere=None):
-	"""Avertismentul din selector si din pagina web pentru o tema mai mare decat primeste placa ("1920x1080|2560x1440")."""
+	"""The warning in the selector and web page for a skin larger than the board receives ("1920x1080|2560x1440")."""
 	p = (detaliu.split("|") + ["", ""])[:2]
 	return _t("Receptorul acesta arată interfața până la %s, iar tema cere %s: la repornire rămâne tema HD Satelit. "
 		"Alege FHD (1920x1080) în setările temei.", traducere) % (p[0], p[1])
 
 
-# ------------------------------------------------------------------ jurnalul activarii
+# ------------------------------------------------------------------ activation log
 
 def citesteActivare(cale=None):
 	try:
@@ -1584,7 +1661,7 @@ def citesteActivare(cale=None):
 
 
 def noteazaPornire(aleasa, incarcata, refuz=None, mod_sigur=False, cale=None):
-	"""Ultimele doua porniri observate, cu alegerea si motivul efectiv al rezervei."""
+	"""Last two observed boots, with the choice and the actual reason for the reserve."""
 	cale = (cale or ACTIVARE) + '.porniri'
 	if not _areUndeScrie(cale):
 		return False
@@ -1594,7 +1671,7 @@ def noteazaPornire(aleasa, incarcata, refuz=None, mod_sigur=False, cale=None):
 		porniri = []
 	refuz = refuz or {}
 	motiv = 'mod_sigur' if mod_sigur else refuz.get('motiv', '')
-	# O alegere proprie sau o rezerva fara cauza observata nu devine o cadere atribuita temei.
+	# A personal choice or a reserve without an observed cause does not become a crash attributed to the skin.
 	porniri = porniri[-1:] + [{'aleasa': aleasa, 'incarcata': incarcata, 'motiv': motiv,
 		'detaliu': str(refuz.get('detaliu', ''))[:400], 'ora': int(time.time()), 'pid': os.getpid()}]
 	return scrieActivare({'porniri': porniri}, cale)
@@ -1611,7 +1688,7 @@ def actualizeazaPornire(aleasa, incarcata, motiv, detaliu='', cale=None):
 
 
 def scrieActivare(date, cale=None):
-	"""Scriere atomica, cu datele ajunse pe disc inainte de inlocuire. False cand nu se poate."""
+	"""Atomic write, with data reached on disk before replacement. False when not possible."""
 	cale = cale or ACTIVARE
 	temp = cale + ".nou"
 	try:
@@ -1645,12 +1722,12 @@ def amprentaFisier(cale):
 
 
 def _areUndeScrie(cale):
-	"""Pe PC (probele) dosarul setarilor nu exista: fara jurnal, fara refuz."""
+	"""On PC (probes) the settings folder does not exist: no log, no rejection."""
 	return os.path.isdir(os.path.dirname(cale))
 
 
 def pregatesteActivarea(valoare, cale_skin, cale=None):
-	"""La alegere, inainte sa se schimbe setarea. False: nu se poate tine minte, deci tema nu se activeaza."""
+	"""At choice, before the setting changes. False: cannot be remembered, so the skin does not activate."""
 	cale = cale or ACTIVARE
 	if not _areUndeScrie(cale):
 		return True
@@ -1658,12 +1735,12 @@ def pregatesteActivarea(valoare, cale_skin, cale=None):
 		"ora": int(time.time())}, cale)
 
 
-# 0.7.5 (MI6, 15.11.2026; raportul pluginului extern 474751, ObelixFHD 4.2, Vu+ Duo 4K SE): o tema retrasa dupa caderi
-# (MOTIV_CADERE) pleca la echipa ca "refuzata: cadere " fara motiv, fiindca refuzul se hotaraste la pornirea urmatoare, cand
-# exceptia nu mai e in mana. tools/enigma2.sh scrie cauza fiecarei iesiri neasteptate: in RAM (IESIRE, ultima iesire:
-# uptime=, fel=, cauza= ca "python: Components/X.py:12 KeyError: 'a'" sau "c++: semnalul 11, in ...") si la coada randului
-# din jurnalul mic ("; cauza: ..."). cauzaCaderii o da ca detaliu al refuzului, deci raportul, jurnalul activarii si pagina
-# temei o au; textul de pe televizor ramane cel al motivului.
+# 0.7.5 (MI6, 15.11.2026; report of external plugin 474751, ObelixFHD 4.2, Vu+ Duo 4K SE): a skin withdrawn after crashes
+# (MOTIV_CADERE) went to the team as "refused: crash" without a reason, because the refusal is decided at the next boot, when the
+# exception is no longer in hand. tools/enigma2.sh writes the cause of each unexpected exit: in RAM (EXIT, last exit:
+# uptime=, type=, cause= as "python: Components/X.py:12 KeyError: 'a'" or "c++: signal 11, in ...") and at the end of the line
+# in the small log ("; cause: ..."). cauzaCaderii gives it as a detail of the refusal, so the report, activation log, and skin
+# page have it; the text on the TV remains that of the reason.
 IESIRE = "/tmp/hds-enigma2.iesire"
 CADERI_JURNAL = "/home/root/logs/hds-caderi.log"
 CAUZA_MAXIM = 200
@@ -1680,9 +1757,9 @@ def _cauzaCurata(text):
 
 
 def cauzaCaderii(pornit=None, iesire=None, jurnal=None):
-	"""Cauza ultimei opriri neasteptate a interfetei, "" cand nu se stie. pornit: secunde de uptime de la inceputul probei
-	temei; iesirea din RAM se ia numai cand e de la sau dupa el. Intai iesirea din RAM (o iesire ceruta nu e cadere), apoi
-	ultimul rand cu cauza din jurnalul mic. Nu arunca."""
+	"""Cause of the last unexpected interface stop, "" when unknown. started: seconds of uptime from the start of the skin probe; exit
+	from RAM is taken only when it is from or after it. First the exit from RAM (a requested exit is not a crash), then the last
+	row with the cause from the small log. Does not throw."""
 	try:
 		d = {}
 		with open(iesire or IESIRE, encoding="utf-8", errors="replace") as f:
@@ -1703,10 +1780,10 @@ def cauzaCaderii(pornit=None, iesire=None, jurnal=None):
 			f.seek(max(0, f.tell() - 16384))
 			randuri = f.read().decode("utf-8", "replace").splitlines()
 		for rand in reversed(randuri):
-			# ASI7: si randul unei reporniri cerute (cauza oprire, deci "" mai jos, ca inainte)
+			# ASI7: and the row of a requested reboot (stop cause, so "" below, as before).
 			if ("s-a oprit neasteptat" in rand or "oprita la cerere" in rand) and "; cauza: " in rand:
 				try:
-					# un rand de acum mai bine de JURNAL_VECHI_S nu mai e al probei temei (ora mai noua: ceasul a sarit, se ia)
+					# a line from more than JURNAL_VECHI_S ago is no longer part of the skin test (newer time: the clock jumped, it is taken)
 					if time.time() - time.mktime(time.strptime(rand[:19], "%Y-%m-%d %H:%M:%S")) > JURNAL_VECHI_S:
 						break
 				except (ValueError, OverflowError):
@@ -1721,8 +1798,8 @@ def cauzaCaderii(pornit=None, iesire=None, jurnal=None):
 
 
 def laPornire(valoare, cale_skin, cale=None):
-	"""Inainte sa se incarce tema: None = se incarca; altfel (motiv, detaliu). Fiecare pornire in proba se tine minte, ca o
-	tema care opreste receptorul sa nu fie incarcata la nesfarsit."""
+	"""Before the skin loads: None = loads; otherwise (reason, detail). Each boot in probe is remembered, so a
+	skin that stops the receiver is not loaded endlessly."""
 	cale = cale or ACTIVARE
 	if not _areUndeScrie(cale):
 		return None
@@ -1741,18 +1818,54 @@ def laPornire(valoare, cale_skin, cale=None):
 	nou = {"skin": valoare, "stare": "proba", "incercari": incercari, "amprenta": amprenta, "ora": int(time.time()),
 		"anuntate": a.get("anuntate", []) if acelasi else []}
 	if a.get("skin") == valoare and a.get("lipsa_spusa"):
-		# TEH0212B: fisierul lipsa al acestei alegeri e spus deja; ramane spus si dupa ce tema revine (marcheazaLipsa)
+		# TEH0212B: the missing file of this choice is already stated; it remains stated even after the skin returns (marcheazaLipsa)
 		nou["lipsa_spusa"] = True
 	if not scrieActivare(nou, cale):
 		return MOTIV_SCRIERE, ""
 	return None
 
 
+def stergereConfirmata(radacina, pachet, valoare):
+	"""Recover a completed Extensions removal from older releases, including a rotated transaction."""
+	if not re.fullmatch(r"enigma2-plugin-skins-[a-z0-9][a-z0-9+.-]*", pachet):
+		return ""
+	if os.path.lexists(os.path.join(radacina, "var/lib/opkg/info", pachet + ".list")):
+		return ""
+	activare = citesteActivare() or {}
+	dupa = ""
+	if activare.get("skin") == valoare and activare.get("amprenta"):
+		dupa = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(int(activare.get("ora") or 0)))
+	jurnal = os.path.join(radacina, "home/root/logs/hds-extensii.log")
+	if not os.path.isfile(jurnal) or os.path.islink(jurnal):
+		return ""
+	inceput = rezultat = ""
+	for cale in (jurnal + ".1", jurnal):
+		if not os.path.isfile(cale) or os.path.islink(cale):
+			continue
+		with open(cale, "rb") as f:
+			# Extensions rotates at 128 KiB. Never read an unbounded log during startup.
+			f.seek(max(0, os.fstat(f.fileno()).st_size - 132 * 1024))
+			date = f.read(132 * 1024).decode("utf-8", "replace")
+		for rand in date.splitlines():
+			if rand[19:25] != " ---- " or not re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", rand[:19]):
+				continue
+			operatie = rand[25:].split()
+			if inceput and operatie[:2] == ["cod", "0"] and rand[:19] >= inceput:
+				rezultat = inceput
+			inceput = ""
+			if pachet in operatie:
+				# A later install, failed removal or incomplete transaction invalidates the older match.
+				rezultat = ""
+				if operatie[:2] == ["sterge", "remove"] and rand[:19] >= dupa:
+					inceput = rand[:19]
+	return ("%s %s" % (rezultat, pachet)) if rezultat else ""
+
+
 def marcheazaLipsa(valoare, cale=None):
-	"""TEH0212B (TODO 15.11 nr 98): skin.xml al temei alese lipseste la pornire, iar alegerea ramane (HdsSkinuri.
-	pastreazaAlegerea). True cand lipsa s-a spus deja omului si echipei pentru alegerea asta (si dupa o repornire a
-	receptorului); altfel o tine minte in jurnalul activarii si intoarce False. Starea, amprenta, incercarile si anunturile
-	temei raman neatinse, deci tema care revine porneste ca inainte. O alegere noua (pregatesteActivarea) o sterge."""
+	"""TEH0212B (TODO 15.11 no 98): skin.xml of the chosen skin is missing at boot, and the choice remains (HdsSkinuri.
+	pastreazaAlegerea). True when the absence has already been reported to the user and the team for this choice (and after
+	a receiver reboot); otherwise it remembers it in the activation log and returns False. The state, fingerprint, attempts, and skin
+	announcements remain untouched, so the returning skin starts as before. A new choice (pregatesteActivarea) clears it."""
 	cale = cale or ACTIVARE
 	if not _areUndeScrie(cale):
 		return False
@@ -1760,7 +1873,7 @@ def marcheazaLipsa(valoare, cale=None):
 	if a.get("skin") == valoare and a.get("lipsa_spusa"):
 		return True
 	if a.get("skin") != valoare:
-		# tema aleasa de un panou, fara jurnal: unul nou, in proba, fara amprenta (laPornire il ia drept prima pornire)
+		# skin chosen by a panel, without log: a new one, in test, without fingerprint (laPornire takes it as the first boot)
 		a = {"skin": valoare, "stare": "proba", "incercari": 0, "amprenta": "", "ora": int(time.time())}
 	a["lipsa_spusa"] = True
 	scrieActivare(a, cale)
@@ -1768,7 +1881,7 @@ def marcheazaLipsa(valoare, cale=None):
 
 
 def probaReusita(cale=None):
-	"""Interfata a mers tot timpul probei cu tema: nu se mai numara pornirile."""
+	"""Interface ran the entire probe time with the skin: boots are no longer counted."""
 	cale = cale or ACTIVARE
 	a = citesteActivare(cale)
 	if a and a.get("stare") == "proba":
@@ -1778,7 +1891,7 @@ def probaReusita(cale=None):
 
 
 def iesireCeruta(cale=None):
-	"""Interfata s-a oprit la cerere (repornirea interfetei, oprirea receptorului): pornirea asta nu se numara."""
+	"""Interface stopped on request (interface reboot, receiver shutdown): this boot is not counted."""
 	cale = cale or ACTIVARE
 	a = citesteActivare(cale)
 	if a and a.get("stare") == "proba" and int(a.get("incercari") or 0) > 0:
@@ -1787,9 +1900,9 @@ def iesireCeruta(cale=None):
 
 
 def marcheazaRefuz(valoare, motiv, detaliu="", cale=None, amprenta=None):
-	"""Refuzul tinut minte si dupa repornirea receptorului (fisierul din RAM se pierde). amprenta: a fisierului temei la
-	refuz (HdsSkinuri.refuza; "" cand lipseste), deci laPornire ii da o noua incercare cand fisierul se schimba (TEH0212B);
-	None = amprenta de la alegere, ca inainte."""
+	"""Refusal remembered even after receiver reboot (the file in RAM is lost). fingerprint: of the skin file at refusal
+	(HdsSkinuri.refuse; "" when missing), so laPornire gives it a new attempt when the file changes (TEH0212B); None =
+	fingerprint from the choice, as before."""
 	cale = cale or ACTIVARE
 	if not _areUndeScrie(cale):
 		return
@@ -1800,13 +1913,12 @@ def marcheazaRefuz(valoare, motiv, detaliu="", cale=None, amprenta=None):
 		"ora": int(time.time())}, cale)
 
 
-# acelasi lucru ca HdsSkinuri.FARA_VINA_TEMEI (TEH0212B): oprirea ceruta si oprirea paznicului nu se pun pe seama temei
-_FARA_VINA_TEMEI = ("oprire", "paznic")
+# Match HdsSkinuri.FARA_VINA_TEMEI for the ten-minute crash count.
+_FARA_VINA_TEMEI = ("oprire", "paznic", "plugin")
 
 
 def caderiRecente(acum, caderi, fereastra=600):
-	"""Cate opriri neasteptate in ultimele `fereastra` secunde (acelasi fisier ca modul sigur, scris de enigma2.sh), fara
-	opririle cerute si cele ale paznicului."""
+	"""Count unexplained exits in the recent window of the launcher's log."""
 	n = 0
 	try:
 		with open(caderi, encoding="utf-8", errors="replace") as f:
@@ -1819,15 +1931,15 @@ def caderiRecente(acum, caderi, fereastra=600):
 	return n
 
 
-# ------------------------------------------------------------------ raportul si mesajul
+# ------------------------------------------------------------------ report and message
 
 def numeRaport(nume):
-	"""Numele temei cum il primeste serverul (litere, cifre, _ . + -)."""
+	"""Theme name as received by the server (letters, digits, _ . + -)."""
 	return "".join(c if c.isalnum() and c.isascii() or c in "_.+-" else "_" for c in nume)[:80] or "tema"
 
 
 def textRaport(nume, motiv, ecrane, avertismente):
-	"""Sectiunea de jurnal a raportului."""
+	"""Log section of the report."""
 	randuri = ["Tema: %s" % nume, "Motivul: %s" % motiv]
 	for e in sorted(ecrane):
 		randuri.append("Ecranul %s: %r" % (e, ecrane[e]))
@@ -1839,10 +1951,10 @@ ELEMENTE_IN_MESAJ = 5
 
 
 def detaliuLipsa(ecrane, cate=ELEMENTE_IN_MESAJ):
-	"""Primele `cate` elemente lipsa din ecrane, intr-un rand scurt: componenta (calea modulului, deci se vede daca e
-	Converter sau Renderer) si ecranul ei, altfel inceputul randului; plus cate au mai ramas. "" cand nu lipseste nimic.
-	Pentru mesajul raportului si fisierul enigma2_crash_*.log (asistenta 430032, 15.11.2026: acolo ajungea numai motivul,
-	lista ramanea in jurnalul de pe server)."""
+	"""The first `cate` missing elements from screens, in a short line: component (module path, so it is visible if it is
+	a Converter or Renderer) and its screen, otherwise the beginning of the line; plus how many remain. "" when nothing is
+	missing. For the report message and file enigma2_crash_*.log (support 430032, 15.11.2026: only the reason reached there,
+	the list remained in the server log)."""
 	vazute = []
 	for ecran in sorted(ecrane or {}):
 		for r in (ecrane[ecran] or {}).get("lipsa") or []:
@@ -1860,9 +1972,9 @@ def detaliuLipsa(ecrane, cate=ELEMENTE_IN_MESAJ):
 
 
 def trimiteRaport(nume, motiv, ecrane=None, avertismente=None, acum=None, mono=None, detaliu=None):
-	"""Raportul temei, pe fir. Lucrul lui HdsPluginExtern (.gata, .ok), sau None cand acelasi raport a plecat deja.
-	Semnatura ramane pe motiv (acelasi raport nu pleaca de doua ori); mesajul are si primele elemente lipsa, sau `detaliu`
-	cand e dat (ecranul pus pe rezerva: ce nu are tema, motivEcran)."""
+	"""Skin report, on the wire. Work of HdsPluginExtern (.done, .ok), or None when the same report has already left. Signature
+	remains on the reason (the same report does not leave twice); the message also has the first missing elements, or `detaliu`
+	when given (screen put on fallback: what the skin lacks, motivEcran)."""
 	from Components import HdsPluginExtern as P
 	acum = time.time() if acum is None else acum
 	mono = time.monotonic() if mono is None else mono
@@ -1878,7 +1990,7 @@ def trimiteRaport(nume, motiv, ecrane=None, avertismente=None, acum=None, mono=N
 
 
 def dejaAnuntat(semn, cale=None):
-	"""True cand mesajul si raportul pentru `semn` au plecat la versiunea asta a temei; altfel il tine minte."""
+	"""True when the message and report for `semn` have left for this version of the skin; otherwise it remembers it."""
 	cale = cale or ACTIVARE
 	a = citesteActivare(cale)
 	if a is None:
@@ -1897,7 +2009,7 @@ def textEchipa(primit, traducere=None):
 
 
 def textStare(nume, ecrane, traducere=None):
-	"""Pentru selector si pagina web: ce nu merge din tema de pe ecran, sau ""."""
+	"""For selector and web page: what is not working from the on-screen theme, or ""."""
 	if not ecrane:
 		return ""
 	rezerve = [e for e in ecrane if ecrane[e].get("rezerva")]
@@ -1916,7 +2028,7 @@ def textStare(nume, ecrane, traducere=None):
 
 
 def mesajEcran(nume, ecran, motiv_text, traducere=None):
-	"""Mesajul de pe televizor cand un ecran al temei a fost inlocuit."""
+	"""On-screen message when a theme screen has been replaced."""
 	return _t("Tema %s nu are tot ce îi trebuie pentru ecranul %s: %s. Ecranul folosește aspectul HD Satelit. Receptorul merge "
 		"mai departe.", traducere) % (nume, ecran, motiv_text)
 
@@ -1935,7 +2047,7 @@ def _sesiune():
 
 
 def mesajeCompatibilitate():
-	"""Alegerea se citeste din memorie, inclusiv pentru un mesaj care asteapta deja raspunsul raportului."""
+	"""The choice is read from memory, including for a message already awaiting the report response."""
 	try:
 		from Components.config import config
 		return bool(config.usage.hds_teme_mesaje.value)
@@ -1944,7 +2056,7 @@ def mesajeCompatibilitate():
 
 
 def _ticAnunt():
-	"""Mesajul se arata dupa ce vine raspunsul serverului (sau dupa cel mult cat asteapta si pluginurile)."""
+	"""The message is shown after the server response arrives (or after at most how long the plugins wait)."""
 	from Components import HdsPluginExtern as P
 	acum = time.monotonic()
 	for a in list(_Anunt.lista):
@@ -1974,7 +2086,7 @@ def _ticAnunt():
 
 
 def anunta(text, lucru, fereastra=False):
-	"""Mesajul pe televizor (firul enigma2): dupa raspunsul serverului la raportul `lucru`. `fereastra`: o fereastra cu OK, nu mesajul mic."""
+	"""Message on TV (thread enigma2): after the server response to the report `lucru`. `fereastra`: a window with OK, not the small message."""
 	if not fereastra and not mesajeCompatibilitate():
 		return
 	from enigma import eTimer
@@ -1987,8 +2099,8 @@ def anunta(text, lucru, fereastra=False):
 
 
 def rezervaFolosita(nume, ecran, motiv):
-	"""skin.readSkin, pe firul enigma2: un ecran al temei a fost inlocuit. O singura data pe versiune de tema pentru fiecare
-	ecran: mesajul pe televizor si raportul, dupa ce s-a terminat lucrul ecranului."""
+	"""skin.readSkin, on the enigma2 thread: a theme screen has been replaced. Once per theme version for each
+	screen: on-screen message and report, after the screen work is finished."""
 	try:
 		from enigma import eTimer
 		_Ceasuri.lista.append((nume, ecran, motiv))
@@ -2019,7 +2131,7 @@ def _dupaRezerva():
 
 
 def detaliuRezerva(ecran):
-	"""Ce nu are tema pentru ecranul pus pe rezerva (skin.py il tine in raportTema[ecran]["detaliu"], din motivEcran), sau ""."""
+	"""What the skin lacks for the screen put on fallback (skin.py keeps it in raportTema[screen]["detail"], from motivEcran), or ""."""
 	try:
 		import skin
 		return ((getattr(skin, "raportTema", None) or {}).get(ecran) or {}).get("detaliu") or ""
@@ -2028,15 +2140,15 @@ def detaliuRezerva(ecran):
 
 
 def dupaRefuz(refuz, text):
-	"""La pornirea sesiunii, dupa ce o tema a fost retrasa: raportul, apoi un singur mesaj cu motivul si fraza despre echipa, dupa raspunsul
-	serverului. Mesajul ajunge la om si fara raport. Nu arunca."""
+	"""At session startup, after a theme was withdrawn: the report, then a single message with the reason and the phrase about the team, after the server response.
+	The message reaches the user even without the report. Do not discard."""
 	lucru = None
-	if refuz.get("motiv") == MOTIV_REZOLUTIE_PLACA:
-		# R2K: o limita cunoscuta a placii (driverul), nu o greseala a temei: fara raport si fara fraza despre echipa
+	if refuz.get("motiv") in (MOTIV_REZOLUTIE_PLACA, MOTIV_DEZINSTALATA):
+		# Neither a driver limit nor a requested uninstall is a skin error.
 		try:
 			_mesajRefuz(text)
 		except Exception as e:
-			_jurnal("mesajul rezolutiei: %r" % (e,))
+			_jurnal("skin notification: %r" % (e,))
 		return
 	try:
 		nume = (refuz.get("skin") or "").split("/")[0] or "tema"
@@ -2057,21 +2169,21 @@ def _mesajRefuz(text):
 
 
 def dupaProba(nume, ecrane, avertismente):
-	"""Dupa timpul probei, cu tema pe ecran: ce elemente nu s-au putut, o singura data pe versiune de tema. Ecranele inlocuite
-	au mesajul lor (rezervaFolosita)."""
+	"""After the test time, with the skin on screen: what elements could not be loaded, once per skin version. Replaced screens have
+	their own message (rezervaFolosita)."""
 	lipsa = set()
 	for e in ecrane.values():
 		lipsa.update(e.get("lipsa", []))
 	if not lipsa or dejaAnuntat("elemente:%d" % len(lipsa)):
 		return
 	lucru = trimiteRaport(nume, "elemente care nu se pot afisa", ecrane, avertismente)
-	# un element pe care ecranul nostru nu il are nu se vede lipsind; omul afla numai cand lipseste o componenta a temei
+	# An element that our screen does not have is not seen as missing; the user finds out only when a theme component is missing.
 	if componenteDinRaport(lipsa):
 		anunta(_t("Tema %s are elemente pe care receptorul nu le poate afișa încă. Receptorul merge mai departe.") % nume, lucru)
 
 
 def componenteDinRaport(lipsa):
-	"""Numele componentelor care nu sunt pe receptor, din randurile raportului."""
+	"""Names of components that are not on the receiver, from the report lines."""
 	rez = set()
 	for r in lipsa:
 		if "No module named" in r:
@@ -2079,14 +2191,14 @@ def componenteDinRaport(lipsa):
 	return rez
 
 
-# ------------------------------------------------------------------ caderile ecranelor: din tema sau din altceva
+# ------------------------------------------------------------------ screen crashes: from the skin or something else
 
 DOSAR_OPKG_INFO = "/var/lib/opkg/info"
 _FISIER_IN_STIVA = re.compile(r'File "([^"]+)"')
 
 
 def _faraPyc(cale):
-	"""Calea sursei pentru un .pyc (asa apare in stiva): /x/__pycache__/m.cpython-314.pyc si /x/m.pyc devin /x/m.py."""
+	"""Source path for a .pyc (as it appears in the stack): /x/__pycache__/m.cpython-314.pyc and /x/m.pyc become /x/m.py."""
 	if not cale.endswith(".pyc"):
 		return cale
 	dosar, nume = posixpath.split(cale)
@@ -2096,9 +2208,31 @@ def _faraPyc(cale):
 	return posixpath.join(dosar, nume[:-1])
 
 
+def pachetTemaDeSters(nume, tinte, radacina):
+	"""Read only the targeted manifests before opkg removes them. Package and folder names can differ."""
+	from Components import HdsPachete as P
+	rel = "usr/share/enigma2/%s/skin.xml" % nume
+	for tinta in tinte:
+		pachet = tinta["nume"]
+		if tinta.get("destinatie") == "hdsstick":
+			from Components import HdsAplicatiiStick as stick
+			info = os.path.join(stick._dosarOpkg(radacina), "info")
+			cale = stick.relDinLista
+		else:
+			info = P._cale(radacina, P.citeste_configurarea(radacina).info_dir)
+			cale = lambda r: r.split("\t", 1)[0].strip().lstrip("/")
+		try:
+			with open(os.path.join(info, pachet + ".list"), encoding="utf-8", errors="replace") as f:
+				if any(cale(r) == rel for r in f):
+					return pachet
+		except OSError:
+			continue
+	return None
+
+
 def fisierePachetTema(dosar_tema, info=None):
-	"""Fisierele pachetului opkg care a pus tema (cel care are <dosar_tema>/skin.xml), cu .pyc scris ca .py. Multime goala pentru
-	o tema pusa de mana."""
+	"""Files of the opkg package that installed the skin (the one that has <dosar_tema>/skin.xml), with .pyc written as .py. Empty set for a
+	manually installed skin."""
 	info = info or DOSAR_OPKG_INFO
 	skin_xml = dosar_tema.rstrip("/") + "/skin.xml"
 	try:
@@ -2117,7 +2251,7 @@ def fisierePachetTema(dosar_tema, info=None):
 
 
 def stivaDinTema(stiva, dosar_tema, info=None):
-	"""True cand stiva unei erori de ecran trece printr-un fisier al temei: sub dosarul ei sau din pachetul ei."""
+	"""True when the stack of a screen error passes through a theme file: under its folder or from its package."""
 	dosar = dosar_tema.rstrip("/") + "/"
 	fisiere = _FISIER_IN_STIVA.findall(stiva or "")
 	if any(f.startswith(dosar) for f in fisiere):
@@ -2133,11 +2267,11 @@ def stivaDinTema(stiva, dosar_tema, info=None):
 	return False
 
 
-# API1 (0.8.0, Eduard 28.11 11:53): releul de flux al modulului de acces sub numele de dinainte, NUMAI sub tema externa. Setarile
-# imaginii sunt config.misc.acces_streamrelay_url / _port (Components/HdsMutareSetari.py a mutat valorile vechi la ele); temele
-# scrise pentru alte imagini (convertorul Aglare ServName3, AJPanel) citesc config.misc.<numele vechi>_streamrelay_url.getHTML()
-# (gazda) si _port.value si cadeau. Elementele de aici nu se salveaza niciodata si arata mereu valoarea de acum a setarii
-# imaginii: url = gazda din adresa releului (ca lista de 4 numere cand e o adresa IPv4, ca acolo), port = portul.
+# API1 (0.8.0, Eduard 28.11 11:53): stream relay module access under the previous name, ONLY under external theme. Image
+# settings are config.misc.acces_streamrelay_url / _port (Components/HdsMutareSetari.py moved the old values to them); themes
+# written for other images (Aglare ServName3 converter, AJPanel) read config.misc.<old_name>_streamrelay_url.getHTML() (host)
+# and _port.value and crashed. Elements here are never saved and always show the current image setting value: url =
+# host from the relay address (as a list of 4 numbers when it is an IPv4 address, as there), port = port.
 PREFIX_RELEU_VECHI = "softcam"
 
 
@@ -2154,7 +2288,7 @@ def puneReleuNumeVechi(config):
 	from Components.config import ConfigElement
 
 	class ReleuNumeVechi(ConfigElement):
-		"""Setarea releului sub numele vechi: numai citire, nesalvata, valoarea de acum a setarii imaginii."""
+		"""Relay setting under the old name: read-only, not saved, current image setting value."""
 
 		def __init__(self, citeste, text):
 			ConfigElement.__init__(self)
@@ -2209,7 +2343,7 @@ def puneReleuNumeVechi(config):
 		_jurnal("releul sub numele vechi: %r" % (e,))
 		return False
 
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+# Startup durations separate CPU waiting, without private texts or arguments.
 try:
 	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
 except ImportError:

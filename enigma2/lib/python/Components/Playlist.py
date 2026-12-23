@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from ServiceReference import ServiceReference
 from enigma import eServiceReference
 import os
@@ -90,8 +90,8 @@ class PlaylistIOInternal(PlaylistIO):
 		file.close()
 		durata = time.monotonic() - inceput
 		if durata >= 2:
-			# o lista mare sau un disc lent tin iesirea din MediaPlayer; jurnalul spune cat si cate intrari (paznicul
-			# opreste interfata la 60 s de blocaj)
+			# A large list or slow disk holds up MediaPlayer output; the log states how much and how many entries (the watchdog stops
+			# the interface after 60s of freezing).
 			print("[Playlist] salvarea listei de redare: %d intrari in %.1f s" % (len(self.list), durata))
 		
 		return self.OK

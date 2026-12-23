@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .Renderer import Renderer
 from enigma import eListbox
 
@@ -10,8 +10,8 @@ _faraSursaScris = False
 
 
 def margineDerulare():
-	"""Randurile tinute vazute langa cursor, dupa setarea „Derularea listelor” (config.usage.hds_derulare_liste):
-	MARGINE_DERULARE rand cu rand, 0 pagina cu pagina."""
+	"""Rows kept visible near cursor, after setting "List scrolling" (config.usage.hds_derulare_liste):
+	MARGINE_DERULARE row by row, 0 page by page."""
 	try:
 		from Components.config import config
 		return 0 if config.usage.hds_derulare_liste.value == "pagina" else MARGINE_DERULARE

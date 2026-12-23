@@ -2,107 +2,107 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# aplicatii_web.py: rutele pentru aplicatiile de telefon, in interfata web (HdsWebControl).
+# aplicatii_web.py: routes for phone apps, in web interface (HdsWebControl).
 #
-# Aplicatiile obisnuite pentru receptoarele Enigma2 (telecomanda, lista de canale, ghidul, temporizatoarele, listele
-# m3u: dreamDroid, Kodi cu pvr.vuplus, Home Assistant, VLC si altele) vorbesc cu receptorul prin rutele lor publice:
-# /web/* in XML (setul clasic) si /api/* in JSON. Aici sunt aceleasi nume de rute, parametri, elemente XML si chei
-# JSON, scrise de la zero dupa forma publica a raspunsurilor (dupa ce citeste fiecare client), fara cod luat din alte
-# interfete web (nota de licenta din capul lui plugin.py).
-# Logica e a imaginii: buchetele si continutul lor din canale_web.py, pornirea
-# canalului si tastele din plugin.py (zapReferinta, _trimiteTasta), temporizatoarele prin Components/HdsTemporizare.py
-# si Components/HdsInregistrariProgramate.py (aceleasi reguli ca pagina /timers), captura prin
-# ScreenshotResource, siglele din caile lui Renderer/Picon.py, citite pe firul pentru fisiere al listei de canale.
+# Standard apps for Enigma2 receivers (remote control, channel list, guide, timers, m3u lists: dreamDroid, Kodi
+# with pvr.vuplus, Home Assistant, VLC and others) talk to the receiver via their public routes: /web/* in XML
+# (classic set) and /api/* in JSON. Here are the same route names, parameters, XML elements and JSON keys,
+# written from scratch based on the public form of responses (after reading each client), without code taken
+# from other web interfaces (license note at the top of
+# plugin.py). Logic is image-based: bouquets and their content from
+# canale_web.py, channel startup and keys from plugin.py (zapReferinta, _sendKey), timers via Components/HdsTemporizare.py
+# and Components/HdsInregistrariProgramate.py (same rules as /timers page), capture
+# via ScreenshotResource, logos from Renderer/Picon.py paths, read on the channel list file thread.
 #
-# Versiunea raportata (e2webifversion, webifver) e VERSIUNE_WEBIF, numai cifre: Kodi ramane pe setul clasic /web/*, iar
-# dreamDroid porneste toate functiile lui (acum/urmeaza, comenzile prin POST). Fara niciun nume in fata cifrelor.
+# Reported version (e2webifversion, webifver) is VERSIUNE_WEBIF, digits only: Kodi stays on classic set
+# /web/*, and dreamDroid starts all its functions (now/next, POST commands). No name before the digits.
 #
-# REGULA 0, WEB8: bariera de mai jos s-a scos; rutele raspund oricui, ramane
-# numai parola pusa de om (vezi _poarta). Punctele 2-6b descriu bariera de dinainte.
-# BARIERA (_poarta, pentru fiecare ruta de aici, inaintea oricarei citiri):
-# pornite din fabrica si fara parola din casa; din internet nimic, pana nu porneste omul accesul din afara casei.
-# 1. setarea „Aplicații de telefon” (config.plugins.hdswebcontrol.aplicatii) e pornita din
-#    fabrica; oprita, toate rutele de aici raspund 404;
-# 2. reteaua locala (esteReteaLocala): 10/8, 172.16/12, 192.168/16, 127/8, 169.254/16, ::1, fe80::/10, fc00::/7 si
-#    adresele IPv4 scrise in IPv6 (::ffff:a.b.c.d); NU 100.64/10 (NAT-ul operatorului: adrese impartite intre abonati)
-#    si nicio adresa publica. Din afara ei: 403 cat „Acces din afara casei” (config.plugins.hdswebcontrol.aplicatii_afara)
-#    e oprit, cum vine din fabrica;
-# 3. o cerere care vine dintr-o pagina (Origin sau Referer de alta gazda decat Host, Sec-Fetch-Site cross-site cand
-#    browserul il trimite) primeste 403, din casa si din afara; aplicatiile nu trimit aceste antete;
-# 4. DIN CASA, cu antetul Host al receptorului (IP-ul scris cu cifre, numele lui, numele lui cu terminatiile date de
-#    routere: .lan, .home, .localdomain, .home.arpa, .local; hdsatelit.local; L.gazdaProprie =
-#    asociere.gazdaPermisa cu plugin._numeAcasa, numai numele EXACT): fara parola, cum vine din fabrica. Ce are
-#    aplicatia scris in Utilizator / Parola nu se verifica si nu se numara: aplicatiile care au deja ceva scris acolo
-#    (root si 1234, admin, root, pass sau orice altceva) merg mai departe. Numai cand omul si-a pus parola din reteaua
-#    de acasa si a bifat interfata web (L.codAcasa = plugin.parolaWebCeruta, Components/HdsParolaLocala.py), si din
-#    casa se cere HTTP Basic cu utilizatorul oricare si parola lui (o singura parola
-#    pentru tot, numai daca o pune el);
-# 4b. DIN CASA, cu un nume in Host pe care receptorul nu il stie (alt nume dat de router, de exemplu cu .fritz.box, un
-#    nume pus de om in DNS-ul lui sau in fisierul hosts al calculatorului): la fel ca la punctul 4, fara parola, cand
-#    cererea nu poate veni dintr-o pagina web (_faraPagina): fara Origin, fara Referer, fara Sec-Fetch-* si cu un
-#    User-Agent care nu e al unui browser (fara Mozilla/). Aplicatiile (Kodi, VLC, Home Assistant, dreamDroid,
-#    okhttp, CFNetwork) nu trimit nimic din acestea. O pagina re-legata prin DNS (DNS rebinding) are Host-ul ei, iar
-#    Origin / Referer sunt tot ale ei, deci punctul 3 n-o opreste; o opreste User-Agent-ul de browser: masurat in
-#    Chromium 156, fetch si XMLHttpRequest trimit tot User-Agent-ul browserului cand scriptul pune altul (GET fara
-#    Origin si, cu referrerPolicy no-referrer, fara Referer; POST cu Origin). Alte browsere nemasurate: unul care ar
-#    lasa scriptul sa schimbe User-Agent-ul ar trece numai cu GET, fara Referer. O cerere care arata a browser cu un
-#    nume necunoscut trece pe punctul 5 (cu parola), ca inainte;
-# 5. DIN AFARA CASEI (cu Acces din afara casei pornit) si din casa, dintr-un browser, cu alt nume in Host:
-#    HTTP Basic, utilizatorul oricare (aplicatiile au root scris), parola = parola pentru aplicatii (12 litere si
-#    cifre in grupe de 4, facuta pe receptor, separata de parola root, aratata pe televizor in ecranul interfetei web
-#    si in /settings),
-#    sau cheia pentru scripturi (?token= merge si el); din casa merge si parola omului, cand e pusa. Fara antet: 401
-#    cu provocarea WWW-Authenticate (Kodi, VLC, libcurl trimit parola numai dupa ea). O cerere care arata a browser
-#    (User-Agent cu „Mozilla/”) primeste 401 fara provocare: browserul nu arata fereastra de parola, deci nici nu o
-#    tine minte ca s-o trimita apoi singur din paginile altora. Antetele Sec-Fetch-* nu ajuta aici: browserele nu le
-#    trimit spre o adresa http. Parola gresita de GRESELI_MAX ori de la aceeasi adresa din afara casei: 429 pentru
-#    BLOCARE_S secunde si un mesaj pe televizor (din casa, cu numele receptorului, greselile nu se numara). In casa, un
-#    Host strain dintr-un browser cere parola fiindca o pagina re-legata prin DNS (DNS rebinding) trimite Host-ul ei, iar
-#    Origin / Referer sunt tot ale ei (paza fata de internet, nevazuta de aplicatii);
-# 6. comenzile (canal, taste, volum, standby, mesaj, temporizatoare) sunt sub aceeasi bariera; oprirea completa si
-#    repornirea receptorului (powerstate 1, 2) se fac de aici cu optiunea 'Allow power off and receiver restart from
-#    apps' (config.usage.hds_powerstate_aplicatii, TDN0112S / TODO 15.11 10:05 MI2, Regula 0; Da din fabrica din 02.12.2026)
-#    se fac ca pe 8081, pe calea meniului (TryQuitMainloop 1 sau 2). Repornirea interfetei (powerstate 3) da, din
-#    0.7.6, ca pe portul 8081: pluginurile si uneltele care o cer pe portul 80 credeau ca s-a facut (TODO 13.11 11:02);
-#    se face pe calea meniului (TryQuitMainloop 3, cu intrebarea de pe televizor la o inregistrare in curs).
-# 6b. COMENZILE DINTR-UN BROWSER (din 0.7.7): din casa, fara parola pusa de om (punctele 4 si 4b), rutele care schimba
-#    ceva (COMENZI: canal, taste, volum, standby si repornirea interfetei, mesaj, temporizatoare, inregistrarea,
-#    stergerea filmelor, reincarcarea listelor, fluxul pentru transcodare /web/stream, care ia un tuner) nu primesc, cu
-#    orice metoda, o cerere care arata a browser si nu vine dintr-o pagina a receptorului
-#    (_comandaDinBrowserStrain): 403. Cu IP-ul receptorului in Host, o
-#    pagina de pe internet deschisa in browserul omului trimite <img src=".../web/moviedelete?..."
-#    referrerpolicy="no-referrer"> sau fetch(..., {mode: "no-cors", referrerPolicy: "no-referrer"}) fara Origin si fara
-#    Referer, iar Sec-Fetch-* nu pleaca spre o adresa http (punctul 3 n-o opreste). Ce nu poate ascunde pagina:
-#    User-Agent-ul browserului (in no-cors antetul pus de script se arunca; in cors Chromium trimite tot User-Agent-ul
-#    lui, iar Firefox si WebKit intreaba intai cu OPTIONS, toate cu Origin strain, deci 403 la punctul 3). Semnul de
-#    browser: orice antet Sec-Fetch-* sau un motor de browser in User-Agent
-#    (_MOTOARE_BROWSER; Mozilla/ singur nu: PowerShell si programele de pe PC facute cu Indy il au fara motor).
-#    Trec ca pana acum: aplicatiile si scripturile (Kodi, dreamDroid cu okhttp, Home Assistant cu aiohttp, VLC, curl,
-#    PowerShell: fara Sec-Fetch-* si fara motor de browser), paginile receptorului (Origin sau Referer ale lui,
-#    Sec-Fetch-Site same-origin), adresa scrisa de om in bara browserului pe https (Sec-Fetch-Site none si
-#    Sec-Fetch-Mode navigate), ?token= si parola (o pagina nu le are). Pe http, o adresa de comanda scrisa sau pusa la
-#    favorite in browser arata la fel ca a unei pagini straine, deci primeste si ea 403. Rutele care doar citesc
-#    (canale, ghid, liste m3u, /file, /picon, statusinfo, lista filmelor) raman deschise si browserului, la fel captura
-#    (/grab): fara Access-Control-Allow-Origin, o pagina straina nu poate citi poza, iar oamenii se uita la /grab din
-#    browser si il pun in paginile lor din casa.
-# Prima cerere buna a unei aplicatii noi (adresa + felul aplicatiei, dintr-un vocabular fix), cu parola sau fara, pune
-# pe televizor „Aplicație conectată”. Parola si aplicatiile vazute stau in CALE_PAROLA (0600, in afara fisierului
-# settings); copia setarilor (Components/HdsCopieSetari.py) il ia in setari.tar.gz si il pune la loc numai pe acelasi
-# receptor (FISIERE_PROPRII), deci parola ramane si dupa o versiune noua. „Parolă nouă pentru aplicații” o schimba si
-# goleste lista.
-# Antetul Host: o cerere spre o ruta de aici trece de poarta Host (gazdaPermisa, chemata din _gazdaPermisaCerere) cu
-# numele receptorului si terminatiile routerelor (L.gazdaProprie, ca la punctul 4), din casa cu orice nume cand nu vine
-# dintr-o pagina (_faraPagina, punctul 4b; cu parola omului pusa, bariera ii cere apoi parola, cu provocarea pentru
-# aplicatie) si, cu un antet Basic, cu orice alt nume; parola o verifica apoi bariera (punctul 5), cu numaratoarea
-# greselilor. Fara antet Basic, un nume strain dintr-un browser sau din afara casei primeste 403 de la poarta Host, ca
-# restul interfetei (care nu primeste terminatiile routerelor).
-# /api/statusinfo, /api/zap si /api/remotecontrol exista deja pentru panou (cookie-ul interfetei, antetul X-HDS-CSRF) si
-# scripturi (?token=): forma de aici raspunde cererilor cu Authorization: Basic si celor fara ?token=, fara X-HDS-CSRF si
-# fara cookie-ul interfetei (Home Assistant din casa, fara parola); celelalte merg ca inainte (Alege, din rute;
-# esteCerereAplicatie). Paginile receptorului trimit mereu X-HDS-CSRF sau ?token= (functia cerere din fiecare).
+# RULE 0, WEB8: the barrier below has been removed; routes respond to anyone,
+# only the human-set password remains (see _gate). Points 2-6b describe the previous
+# barrier. BARRIER (_gate, for each route here, before any reading):
+# factory default and no password at home; from the internet nothing, until the user enables outside access.
+# 1. "Phone Apps" setting (config.plugins.hdswebcontrol.apps) is enabled by default;
+#    if disabled, all routes here return 404;
+# 2. local network (esteReteaLocala): 10/8, 172.16/12, 192.168/16, 127/8, 169.254/16, ::1, fe80::/10, fc00::/7 and IPv4
+#    addresses written in IPv6 (::ffff:a.b.c.d); NOT 100.64/10 (operator NAT: addresses shared between subscribers) and no public
+#    address. From outside it: 403 as long as "Access from outside the home" (config.plugins.hdswebcontrol.aplicatii_afara) is off,
+#    as it comes from the factory;
+# 3. a request coming from a page (Origin or Referer of a host other than Host, Sec-Fetch-Site cross-site when
+#    the browser sends it) receives 403, from home and outside; apps do not send these headers;
+# 4. FROM HOME, with the receiver's Host header (IP written in digits, its name, its name with endings given by routers:
+#    .lan, .home, .localdomain, .home.arpa, .local; hdsatelit.local; L.gazdaProprie =
+#    association.gazdaPermisa with plugin._homeName, EXACT name only): no password, as it comes from the factory.
+#    What the app has written in User / Password is not checked or counted: apps that already have something written
+#    there (root and 1234, admin, root, pass or anything else) proceed. Only when the user has set a password from the
+#    home network and checked the web interface (L.codAcasa = plugin.parolaWebCeruta, Components/HdsParolaLocala.py),
+#    and from home HTTP Basic is requested with any user and their password (one password
+#    for everything, only if they set
+# it); 4b. FROM HOME, with a name in Host that the receiver does not know (another name given by the router, e.g., with
+#    .fritz.box, a name set by the user in their DNS or in the computer's hosts file): same as point 4, no password,
+#    when the request cannot come from a web page (_noPage): no Origin, no Referer, no Sec-Fetch-* and with a
+#    User-Agent that is not a browser's (no Mozilla/). Apps (Kodi, VLC, Home Assistant, dreamDroid, okhttp,
+#    CFNetwork) do not send any of these. A page re-linked via DNS (DNS rebinding) has its own Host, and Origin / Referer
+#    are also its own, so point 3 does not stop it; the browser User-Agent stops it: measured in Chromium 156,
+#    fetch and XMLHttpRequest send the whole browser User-Agent when the script sets another one (GET without Origin
+#    and, with referrerPolicy no-referrer, without Referer; POST with Origin). Other unmeasured browsers: one that
+#    lets the script change the User-Agent would pass only with GET, without Referer. A request that looks like a browser with
+#    an unknown name passes to point 5 (with password), as before;
+# 5. FROM OUTSIDE THE HOME (with Access from outside the home enabled) and from home, from a browser, with
+#    another name in Host: HTTP Basic, any user (apps have root written), password = password for apps (12 letters and
+#    digits in groups of 4, created on the receiver, separate from root password, shown on TV in the web interface screen
+#    and in /settings),
+#    or the key for scripts (?token= also works); from home the user's password also works, when set. Without header: 401
+#    with WWW-Authenticate challenge (Kodi, VLC, libcurl send password only after it). A request that looks like a
+#    browser (User-Agent with "Mozilla/") receives 401 without challenge: the browser does not show the password window,
+#    so it does not remember it to send it later by itself from other pages. Sec-Fetch-* headers do not help here: browsers
+#    do not send them to an http address. Wrong password GRESELI_MAX times from the same address outside the home:
+#    429 for BLOCARE_S seconds and a message on TV (from home, with receiver name, errors are not counted). At home, a
+#    foreign Host from a browser requests a password because a page re-linked via DNS (DNS rebinding) sends its own Host, and
+#    Origin / Referer are also its own (guard against the internet, unseen by apps);
+# 6. commands (channel, keys, volume, standby, message, timers) are under the same barrier; complete shutdown and
+#    receiver restart (powerstate 1, 2) are done from here with the 'Allow power off and receiver restart from apps'
+#    option (config.usage.hds_powerstate_aplicatii, TDN0112S / TODO 15.11 10:05 MI2, Rule 0; Yes from factory in 02.12.2026)
+#    are done as on 8081, via the menu path (TryQuitMainloop 1 or 2). Interface restart (powerstate 3) gives, from
+#    0.7.6, as on port 8081: plugins and tools that request it on port 80 thought it was done (TODO 13.11 11:02); it is
+#    done via the menu path (TryQuitMainloop 3, with the question on TV during an ongoing recording). 6b. COMMANDS
+# FROM A BROWSER (from 0.7.7): from home, without a password set by the user (points 4 and 4b), routes that change something
+#    (COMMANDS: channel, keys, volume, standby and interface restart, message, timers, recording, movie deletion,
+#    list reloading, stream for transcoding /web/stream, which takes a tuner) do not receive, by any method, a request
+#    that looks like a browser and does not come from a receiver page (_commandFromForeignBrowser):
+#    403. With the receiver's IP in Host, a page from the internet
+#    opened in the user's browser sends <img src=".../web/moviedelete?..." referrerpolicy="no-referrer">
+#    or fetch(..., {mode: "no-cors", referrerPolicy: "no-referrer"}) without Origin and without Referer, and Sec-Fetch-*
+#    does not go to an http address (point 3 does not stop it). What the page cannot hide: the browser's
+#    User-Agent (in no-cors the header set by the script is discarded; in cors Chromium sends its entire User-Agent,
+#    and Firefox and WebKit ask first with OPTIONS, all with foreign Origin, so 403 at point 3). The sign of
+#    browser: any Sec-Fetch-* header or a browser engine in User-Agent
+#    (_BROWSER_ENGINES; Mozilla/ alone no: PowerShell and PC programs made with Indy have it without engine). Pass
+#    as before: apps and scripts (Kodi, dreamDroid with okhttp, Home Assistant with aiohttp, VLC, curl, PowerShell:
+#    without Sec-Fetch-* and without browser engine), receiver pages (its own Origin or Referer, Sec-Fetch-Site
+#    same-origin), address written by the user in the browser bar on https (Sec-Fetch-Site none and Sec-Fetch-Mode
+#    navigate), ?token= and password (a page does not have them). On http, a command address written or bookmarked in
+#    the browser looks the same as that of a foreign page, so it also receives 403. Routes that only read (channels,
+#    guide, m3u lists, /file, /picon, statusinfo, movie list) remain open to the browser, as well as capture (/grab):
+#    without Access-Control-Allow-Origin, a foreign page cannot read the picture, and users look at /grab from the
+#    browser and put it in their home pages. The
+# first good request of a new app (address + app type, from a fixed vocabulary), with or without password, puts
+# "Application connected" on the TV. Password and seen apps stay in CALE_PAROLA (0600, outside the settings file);
+# the settings copy (Components/HdsCopieSetari.py) takes it into settings.tar.gz and puts it back only on the same
+# receiver (FISIERE_PROPRII), so the password remains even after a new version. "New password for apps" changes it and
+# clears the list.
+# Host header: a request to a route here passes the Host gate (gazdaPermisa, called from _allowedHostRequest) with
+# receiver name and router endings (L.gazdaProprie, as in point 4), from home with any name when not coming from a page
+# (_noPage, point 4b; with user password set, the barrier then asks for the password, with app challenge) and, with
+# a Basic header, with any other name; the barrier then verifies the password (point 5), with error counting. Without
+# Basic header, a foreign name from a browser or outside the house receives 403 from the Host gate, like the rest of
+# the interface (which does not receive router endings).
+# /api/statusinfo, /api/zap and /api/remotecontrol already exist for the panel (interface cookie, X-HDS-CSRF header) and
+# scripts (?token=): the form here responds to requests with Authorization: Basic and those without ?token=, without
+# X-HDS-CSRF and without interface cookie (Home Assistant from home, no password); others work as before (Choose,
+# from routes; esteCerereAplicatie). Receiver pages always send X-HDS-CSRF or ?token= (request function in each).
 #
-# Rute (GET, POST si HEAD la fel; 200 si pentru o comanda care nu s-a facut, starea e in corp):
-#   /web/deviceinfo, /web/about, /web/currenttime, /web/signal, /web/tunersignal, /web/settings
+# Routes (GET, POST and HEAD the same; 200 also for a command that didn't execute, status is in
+#   body): /web/deviceinfo, /web/about, /web/currenttime, /web/signal, /web/tunersignal, /web/settings
 #   /web/getservices[?sRef=], /web/getallservices[?type=tv|radio]
 #   /web/zap?sRef=, /web/remotecontrol?command=[&type=long], /web/vol?set=state|up|down|mute|setNN,
 #   /web/powerstate[?newstate=0|3|4|5], /web/message?text=[&type=&timeout=]
@@ -113,10 +113,10 @@
 #   /web/timeraddbyeventid?sRef=&eventid=[&justplay=&dirname=&tags=]
 #   /web/timerlist, /web/timeradd, /web/timerchange, /web/timerdelete, /web/timercleanup, /web/recordnow, /web/moviedelete
 #   /web/getlocations, /web/getcurrlocation, /web/movielist[?dirname=&tag=], /web/gettags
-#   /web/stream.m3u?ref=[&name=], /web/services.m3u?bRef=, /web/streamcurrentm3u (si streamm3u, servicesm3u)
-#   /web/ts.m3u?file=[&name=] (si tsm3u): lista m3u cu adresa /file a unei inregistrari
-#   /web/stream?StreamService=: canalul pentru transtreamproxy (transcodarea spre telefon pe Vu+ cu codor, portul 8002),
-#     numai de pe receptor (flux_transcodare_web.py)
+#   /web/stream.m3u?ref=[&name=], /web/services.m3u?bRef=, /web/streamcurrentm3u (and streamm3u, servicesm3u)
+#   /web/ts.m3u?file=[&name=] (and tsm3u): list m3u with /file address of a recording
+#   /web/stream?StreamService=: channel for transtreamproxy (transcoding to phone on Vu+ with encoder, port 8002),
+#     only from receiver (flux_transcodare_web.py)
 #   /api/statusinfo, /api/about, /api/deviceinfo, /api/currenttime, /api/tunersignal, /api/bouquets?stype=tv|radio,
 #   /api/getservices, /api/getallservices, /api/zap, /api/remotecontrol, /api/vol, /api/powerstate, /api/message,
 #   /api/epgnow, /api/epgnext, /api/epgnownext, /api/epgservice, /api/epgservicenow, /api/epgservicenext,
@@ -125,98 +125,98 @@
 #   /api/tsm3u?file=
 #   /api/servicelistreload, /api/subservices, /api/streamsubservices, /api/getcurrent, /api/signal, /api/settings,
 #   /api/external, /api/epgbouquet, /api/epgmulti, /api/epgsearch, /api/timeraddbyeventid, /api/getsatellites
-#   /picon/<referinta cu _>.png, /file?file=<calea unei sigle sau a unei inregistrari>[&action=stream] (REDAREA),
-#   /grab?format=&mode=&r= (captura)
-# /web/session raspunde 404 dinadins: clientii merg fara sesiune la 404.
+#   /picon/<reference with _>.png, /file?file=<path to a logo or recording>[&action=stream] (PLAYBACK),
+#   /grab?format=&mode=&r= (capture)
+# /web/session responds 404 intentionally: clients go without session to 404.
 #
-# INREGISTRARILE (/web/movielist, /api/movielist, din 0.2.5): filmele unui loc al inregistrarilor, din aceeasi lista ca
-# panoul (filme_web.citesteLista: aceleasi fisiere, aceeasi ordine ca pe televizor, cel mult filme_web.MAX_FILME), plus
-# ce citesc aplicatiile langa fiecare inregistrare: .meta (canalul, descrierea, ora, etichetele, lungimea), .eit
-# (descrierea lunga), .ap (lungimea, cand .meta nu o are la zi) si .cuts (unde s-a ramas, din lista panoului).
-# - dirname: numai un loc al inregistrarilor (_locuri, ca /web/getlocations) sau un dosar din el; fara dirname, locul de
-#   acum (/web/getcurrlocation). Pe firul enigma2 se verifica doar textul (cale absoluta, fara „..”, fara \x00 si alte
-#   caractere de control); locul se verifica pe firul pentru fisiere, cu realpath: o legatura care iese din loc nu
-#   trece, un loc care e chiar radacina discului nu se primeste. Filmele care sunt legaturi spre afara locului se sar;
-#   fisierele de langa film se deschid numai daca sunt fisiere obisnuite (nu legaturi, tevi sau dispozitive).
-# - tag: etichete despartite de spatiu; raman filmele care le au pe toate.
-# - cel mult MAX_FILME_APLICATII filme pe raspuns (in JSON, „message” o spune cand lista e taiata).
-# - discul (realpath, dosarul, fisierele) se citeste NUMAI pe firul pentru fisiere „inregistrari” al furnizorului
-#   listei de canale, separat de cel al siglelor: un disc USB adormit sau cazut nu tine nici televizorul, nici siglele.
-#   Raspunsul pleaca de pe firul enigma2, dupa cel mult TERMEN_FILME_S. Discul care nu raspunde la timp: /web/movielist
-#   da 503 cu Retry-After (Kodi pastreaza atunci lista veche; o lista goala ar sterge-o), /api/movielist da
-#   „result”: false si mesajul. La fel un dosar care exista, dar nu se poate citi (eroare de disc in timpul citirii).
-#   Un loc strain sau un dosar care lipseste (discul scos): lista goala in XML, „result”: false in JSON.
-# - moviemove si movierename nu exista (404); /file da inregistrarile numai pentru redare.
+# RECORDINGS (/web/movielist, /api/movielist, from 0.2.5): movies of a recording location, from the same list as
+# the panel (filme_web.citesteLista: same files, same order as on TV, max filme_web.MAX_FILME), plus what apps
+# read next to each recording: .meta (channel, description, time, tags, length), .eit (long description),
+# .ap (length, when .meta is not up to date) and .cuts (where playback left off, from panel list).
+# - dirname: only a recording location (_locations, like /web/getlocations) or a folder within it; without dirname,
+#   current location (/web/getcurrlocation). On enigma2 thread only text is verified (absolute path, no "..", no \x00
+#   and other control characters); location is verified on file thread, with realpath: a link exiting the location
+#   does not pass, a location that is the disk root is not accepted. Movies that are links outside the location are
+#   skipped; files next to the movie are opened only if they are regular files (not links, pipes or devices).
+# - tag: space-separated tags; only movies having all of them remain.
+# - at most MAX_FILME_APLICATII movies per response (in JSON, "message" states it when the list is truncated).
+# - the disk (realpath, folder, files) is read ONLY on the "recordings" file thread of the channel list provider,
+#   separate from the logo thread: a sleeping or failed USB disk does not hold the TV or the logos. The response leaves
+#   from thread enigma2, after at most TERMEN_FILME_S. Disk not responding in time: /web/movielist gives 503 with
+#   Retry-After (Kodi then keeps the old list; an empty list would delete it), /api/movielist gives
+#   "result": false and the message. Same for a folder that exists but cannot be read (disk error during reading).
+#   A foreign location or a missing folder (disk removed): empty list in XML, "result": false in JSON.
+# - moviemove and movierename do not exist (404); /file provides recordings only for playback.
 #
-# COMENZILE PE INREGISTRARI, cu aceeasi poarta (_poarta) ca toate rutele de aici:
-# - /web/recordnow, /api/recordnow: ca tasta RECORD (InfoBar.startInstantRecording), pana la sfarsitul emisiunii;
-#   recordnow=infinite: fara limita. Canalul de acum; canalele care nu se pot inregistra si discul se verifica inainte.
-# - /web/moviedelete, /api/moviedelete (sRef): ca stergerea din lista filmelor (offlineOperations: filmul si fisierele de
-#   langa el), numai dintr-un loc al inregistrarilor (fisierPermis), iar calea reala sta tot acolo (o legatura spre afara
-#   nu trece; pe firul FIR_INREGISTRARI, un disc adormit nu tine televizorul). O inregistrare in curs sau filmul redat
-#   acum nu se sterg.
+# COMMANDS ON RECORDINGS, with the same gate (_gate) as all routes here:
+# - /web/recordnow, /api/recordnow: like RECORD key (InfoBar.startInstantRecording), until end of show;
+#   recordnow=infinite: no limit. Current channel; channels that cannot be recorded and disk are checked beforehand.
+# - /web/moviedelete, /api/moviedelete (sRef): like deleting from the movie list (offlineOperations: movie and files next to
+#   it), only from a recording location (fisierPermis), and the real path stays there (an external link does not pass; on thread
+#   FIR_INREGISTRARI, a sleeping disk does not keep the TV on). A recording in progress or the currently playing movie
+#   cannot be deleted.
 #
-# DOSARUL INREGISTRARII (/web/timeradd, /api/timeradd: dirname): un loc al inregistrarilor (_locuri, ca
-# /web/getlocations) se ia pe loc; alt dosar (un subdosar al unui loc, alt disc) trebuie sa fie sub RADACINI_INREGISTRARI
-# (/media/, /hdd/), cale absoluta fara ".." si fara caractere de control (dosarCerut, pe firul enigma2), apoi pe firul
-# pentru fisiere FIR_INREGISTRARI (dosarInregistrare, cu TERMEN_FILME_S): exista, se poate scrie in el, iar calea lui
-# reala (legaturile urmate; pe receptor /media/hdd e o legatura spre /run/media/<disc>) sta pe un disc: punctul ei de
-# montare din /proc/mounts nu e radacina receptorului si nici o memorie (FARA_DISC: tmpfs, ca /media insusi). Asa o
-# legatura care iese spre memoria receptorului nu trece. Un dosar care nu trece: inregistrarea se pune in
-# locul obisnuit (ca enigma2 la pornirea ei, cand dosarul lipseste), iar mesajul o spune (TXT_DOSAR_RESPINS). Un
-# dirname gol sau "None" (asa il scrie /web/timerlist cand lipseste) = locul obisnuit. /timerchange ia numai locurile.
+# RECORDING FOLDER (/web/timeradd, /api/timeradd: dirname): a recording location (_locations, like
+# /web/getlocations) is taken immediately; another folder (a subfolder of a location, another disk) must be under
+# RADACINI_INREGISTRARI (/media/, /hdd/), absolute path without ".." and without control characters (dosarCerut, on thread
+# enigma2), then on the file thread FIR_INREGISTRARI (dosarInregistrare, with TERMEN_FILME_S): it exists, is writable,
+# and its real path (links followed; on receiver /media/hdd is a link to /run/media/<disk>) is on a disk: its mount point
+# from /proc/mounts is not the receiver root and not memory (FARA_DISC: tmpfs, like /media itself). Thus a link leading
+# to receiver memory does not pass. A folder that does not pass: the recording is placed in the usual location
+# (like enigma2 at startup, when the folder is missing), and the message says so (TXT_DOSAR_RESPINS). An empty
+# dirname or "None" (as /web/timerlist writes it when missing) = usual location. /timerchange takes only locations.
 #
-# DECODAREA (/web/timeradd, /api/timeradd, /timerchange: decodare=acum|maitarziu, si 0|1): alegerea "Decriptează acum" /
-# "Decodează mai târziu" a inregistrarii (Components/HdsDecodare.py), NUMAI cu programul de decodare pe receptor; fara
-# el parametrul nu se citeste. Fara parametru (aplicatiile de telefon nu il stiu) temporizatorul nou ia alegerea din
-# setari (din fabrica "Decriptează acum", deci ca inainte); o valoare necunoscuta se ignora la fel. /api/timerlist
-# adauga "decodare" la fiecare temporizator, tot numai cu programul.
+# DECODING (/web/timeradd, /api/timeradd, /timerchange: decode=now|later, and 0|1): the "Decrypt now" / "Decode later"
+# recording selection (Components/HdsDecodare.py) works ONLY with the decoding program on the receiver; without it, the
+# parameter is not read. Without the parameter (phone apps do not know it), the new timer takes the setting from the
+# configuration (factory default "Decrypt now", so same as before); an unknown value is ignored in the same way.
+# /api/timerlist adds "decoding" to every timer, also only with the program.
 #
-# REDAREA (/file?file=<cale>, din 0.2.5): o inregistrare sau un film se reda pe telefon cum il cer aplicatiile: Kodi
-# (pvr.vuplus: <adresa>/file?file=<e2filename>, cu Range la fiecare salt), dreamDroid (acelasi /file, dat playerului
-# video sau descarcat), VLC si playerele m3u (/web/ts.m3u?file=, /api/tsm3u?file=, /file?action=stream&file=: o lista
-# cu adresa /file, fara parola).
-# - pe firul enigma2 numai textul: extensie video sau sunet cunoscuta (TIPURI_REDARE), cale absoluta intr-un loc al
-#   inregistrarilor sau intr-un dosar din el (fisierPermis: fara „..”, fara caractere de control). Orice alta cale
-#   merge ca pana acum, la sigle (numai PNG din dosarele siglelor). Antetul Range se citeste tot ca text.
-# - pe firul fluxului (cate unul pentru fiecare flux; niciodata firul „inregistrari” al listei sau cel al siglelor):
-#   realpath si locul real (o legatura care iese din loc nu trece), extensia caii reale, deschiderea (O_NOFOLLOW,
-#   O_NONBLOCK; numai fisier obisnuit: nu legatura, teava sau dispozitiv) si fstat, apoi fiecare bucata (BUCATA_FLUX
-#   octeti) si inchiderea. Firul preda rezultatele firului enigma2 prin M.predaPeFir = reactor.callFromThread, care in
-#   e2reactor (din 0.1.7) trezeste bucla prin waker. Deschiderea are termen (TERMEN_DESCHIDERE_S): un disc care nu
-#   raspunde da 503 cu Retry-After, iar firul inchide fisierul cand se intoarce. Un disc USB adormit nu tine
-#   televizorul: firul enigma2 nu asteapta niciodata discul.
-# - raspunsul: 200 (tot fisierul) sau 206 (un singur interval, Content-Range), Content-Length, Accept-Ranges: bytes,
-#   tipul MIME dupa extensie; 416 cu „Content-Range: bytes */<marime>” cand intervalul nu are niciun octet in fisier;
-#   un Range scris altfel (alta unitate, mai multe intervale) sau insotit de If-Range se ignora: tot fisierul, cu 200.
-#   HEAD: aceleasi antete, fara corp. Marimea e cea din fstat la cerere: o inregistrare care se scrie acum se da pana
-#   unde a ajuns pe disc, fara asteptare; Kodi cere din nou (Range de unde a ramas) si primeste marimea noua.
-# - frana: raspunsul e un producator Twisted (push, _Flux): o singura bucata ceruta firului la un moment dat;
-#   urmatoarea se cere numai dupa ce cea dinainte a fost data conexiunii si numai cat conexiunea nu a cerut pauza
-#   (pauseProducing, cand tamponul ei trece de 64 KiB). Un telefon lent tine in memorie cel mult o bucata si tamponul.
-# - aplicatia care inchide legatura (stopProducing, notifyFinish cu eroare): fluxul se opreste pe loc si locul lui se
-#   elibereaza; firul nu mai citeste nimic si inchide fisierul (dupa citirea in curs, daca e una).
-# - cel mult MAX_FLUXURI_APARAT fluxuri de la acelasi aparat (Kodi tine doua conexiuni pe acelasi fisier dupa un salt)
-#   si MAX_FLUXURI in total (urmatorul primeste 503 cu Retry-After), cel mult MAX_FIRE_FLUX fire de citire vii (si cele
-#   ramase pe un disc care nu raspunde). Fiecare flux in jurnal: aplicatia si adresa, fisierul, cat a trimis si de ce
-#   s-a oprit (fara parole si fara antete).
-# - legatura pazita (_pazesteLegatura): un telefon iesit din Wi-Fi fara sa inchida legatura se afla in TERMEN_TCP_S
-#   (TCP_USER_TIMEOUT cat se trimite, keepalive cat sta), nu in 15-30 de minute, si locul fluxului se elibereaza; un
-#   player pus pe pauza nu e taiat, fiindca telefonul tot raspunde.
-# - bariera e aceeasi (_poarta). Oprirea: REDARE_INREGISTRARI = False (/file da atunci numai sigle, ca in 0.2.4) sau
-#   setarea „Aplicații de telefon” oprita (toate rutele de aici).
+# PLAYBACK (/file?file=<path>, from 0.2.5): a recording or movie is played on the phone as requested by the apps: Kodi
+# (pvr.vuplus: <address>/file?file=<e2filename>, with Range for each jump), dreamDroid (same /file, passed to the video player
+# or downloaded), VLC and m3u players (/web/ts.m3u?file=, /api/tsm3u?file=, /file?action=stream&file=: a list with the
+# /file address, without password).
+# - on thread enigma2 only text: known video or audio extension (TIPURI_REDARE), absolute path in a recording
+#   location or in a folder within it (fisierPermis: no "..", no control characters). Any other path works
+#   as before, for logos (only PNG from logo folders). The Range header is also read as text.
+# - on the stream thread (one for each stream; never the "recordings" thread of the list or the logo one): realpath
+#   and real location (a link exiting the location does not pass), extension of the real path, opening (O_NOFOLLOW,
+#   O_NONBLOCK; only regular file: not a link, pipe or device) and fstat, then each chunk (BUCATA_FLUX bytes) and
+#   closing. The thread hands results to thread enigma2 via M.predaPeFir = reactor.callFromThread, which in e2reactor
+#   (from 0.1.7) wakes the loop via waker. Opening has a timeout (TERMEN_DESCHIDERE_S): a disk not responding
+#   gives 503 with Retry-After, and the thread closes the file when it returns. A sleeping USB disk does not
+#   hold the TV: thread enigma2 never waits for the disk.
+# - response: 200 (full file) or 206 (single range, Content-Range), Content-Length, Accept-Ranges: bytes, MIME type
+#   by extension; 416 with "Content-Range: bytes */<size>" when the range has no bytes in the file; a Range written
+#   differently (other unit, multiple ranges) or accompanied by If-Range is ignored: full file, with 200. HEAD: same
+#   headers, no body. Size is from fstat at request time: a recording being written is served up to the current disk
+#   position without waiting; Kodi requests again (Range from where it left off) and receives the new size.
+# - throttle: the response is a Twisted producer (push, _Flux): one chunk requested to the thread at a time; the next is
+#   requested only after the previous one has been delivered to the connection and only as long as the connection has not
+#   requested a pause (pauseProducing, when its buffer exceeds 64 KiB). A slow phone keeps at most one chunk and the buffer in memory.
+# - the application closing the connection (stopProducing, notifyFinish with error): the stream stops immediately and its
+#   slot is freed; the thread stops reading and closes the file (after the current read, if any).
+# - at most MAX_FLUXURI_APARAT streams from the same device (Kodi keeps two connections on the same file after a seek) and
+#   MAX_FLUXURI in total (the next receives 503 with Retry-After), at most MAX_FIRE_FLUX live reading threads (including
+#   those stuck on an unresponsive disk). Each stream in the log: application and address, file, how much was sent and
+#   why it stopped (no passwords or headers).
+# - guarded connection (_pazesteLegatura): a phone that leaves Wi-Fi without closing the connection is kept in
+#   TERMEN_TCP_S (TCP_USER_TIMEOUT for sending, keepalive for idle), not 15-30 minutes, and the stream slot is freed;
+#   a player paused is not cut off, as the phone still responds.
+# - the barrier is the same (_gate). Stopping: REDARE_INREGISTRARI = False (/file then provides only logos, as in 0.2.4)
+#   or the "Phone apps" setting is turned off (all routes here).
 #
-# FLUXUL: listele m3u au forma obisnuita, http://<ip>:8001/<referinta>. Pe 8001 asculta serverul de flux al imaginii
-# (Hds/DabT2/server8001.py); raspunde din fabrica si aparatelor din reteaua de acasa,
-# fara parola (setarea config.misc.hds_fluxuri_retea_acasa, pornita), niciodata din internet. In listele m3u nu e nicio parola.
-# O referinta de fisier (inregistrare) nu merge pe 8001: serverul primeste numai referinte de canal fara cale (400
-# altfel), iar enigma2 nu face o inregistrare dintr-un fisier (eServiceFactoryDVB::record, lib/service/servicedvb.cpp),
-# deci nici demux, nici decodor. Inregistrarile pleaca spre telefon prin /file (REDAREA), citite de pe disc.
+# STREAM: m3u lists have the usual format, http://<ip>:8001/<reference>. On 8001 it listens to the image stream server
+# (Hds/DabT2/server8001.py); by default, it also responds to devices on the home network,
+# without a password (config.misc.hds_fluxuri_retea_acasa setting, enabled), never from the internet. In m3u lists there is no
+# password. A file reference (recording) does not work on 8001: the server receives only channel references without a
+# path (400 otherwise), and enigma2 does not create a recording from a file (eServiceFactoryDVB::record, lib/service/servicedvb.cpp),
+# so no demux, no decoder. Recordings go to the phone via /file (PLAYBACK), read from the disk.
 #
-# FIRUL: totul ruleaza pe firul enigma2, din memorie si din cache-ul EPG (C++), afara de sigle (citite pe firul pentru
-# fisiere al listei de canale, canale_web._Furnizor.in_fir), de lista inregistrarilor (firul „inregistrari” al
-# aceluiasi furnizor), de fluxurile /file (cate un fir pentru fiecare flux, vezi REDAREA) si de captura (firul ei).
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau furnizorul lor (M) si legaturile lor (L).
+# THREAD: everything runs on the enigma2 thread, from memory and the EPG cache (C++), except for logos (read on the
+# channel list file thread, canale_web._Provider.in_fir), the recording list (the "recordings" thread of the
+# same provider), the /file streams (one thread for each stream, see PLAYBACK) and capture (its thread). The file
+# does not import anything from enigma2 upon loading: PC tests provide their provider (M) and their links (L).
 
 import json
 import os
@@ -227,7 +227,7 @@ VERSIUNE_WEBIF = "1.8.0"
 NUME_IMAGINE = "HDSatelit"
 CALE_PAROLA = "/etc/enigma2/hdswebcontrol-aplicatii.json"
 PROVOCARE = b'Basic realm="HDSatelit", charset="UTF-8"'
-LITERE_PAROLA = "abcdefghjkmnpqrstuvwxyz23456789"   # fara 0/o, 1/l/i
+LITERE_PAROLA = "abcdefghjkmnpqrstuvwxyz23456789"   # no 0/o, 1/l/i
 GRUPE_PAROLA = 3
 GRESELI_MAX = 5
 BLOCARE_S = 300
@@ -235,9 +235,9 @@ FEREASTRA_GRESELI_S = 600
 MAX_ADRESE = 256
 MAX_VAZUTE = 20
 PORT_FLUX = 8001
-# Adresele semnate pot depasi 4000 de caractere; pastram prelucrarea plafonata.
+# Signed addresses can exceed 4000 characters; we keep the processing capped.
 MAX_REF = 8192
-# powerstate 3: TryQuitMainloop dupa atatea milisecunde, ca raspunsul catre aplicatie sa plece inainte (ca /power)
+# powerstate 3: TryQuitMainloop after so many milliseconds, so the response to the application leaves first (like /power)
 DUPA_REPORNIRE_MS = 1500
 MAX_ARG = 2048
 MAX_NUME = 200
@@ -251,28 +251,28 @@ DURATA_MAX_TEMPORIZATOR_S = 7 * 24 * 3600
 MAX_ETICHETE = 10
 TERMEN_SIGLA_S = 5
 MAX_SIGLA = 256 * 1024
-MAX_FILME_APLICATII = 500   # filme pe raspuns (lista panoului se opreste si ea la filme_web.MAX_FILME)
-MAX_DOSARE = 100            # subdosarele din „bookmarks”
+MAX_FILME_APLICATII = 500   # movies on response (the panel list also stops at filme_web.MAX_FILME)
+MAX_DOSARE = 100            # subfolders in "bookmarks"
 MAX_CALE = 1024
-MAX_FISIER_MIC = 4096       # .meta si .eit (enigma2 citeste tot 4096 octeti dintr-un .eit)
-TERMEN_FILME_S = 20         # ca lista panoului (filme_web.TERMEN_LISTA_S): un disc USB adormit porneste in cateva secunde
+MAX_FISIER_MIC = 4096       # .meta and .eit (enigma2 reads exactly 4096 bytes from an .eit)
+TERMEN_FILME_S = 20         # like the panel list (filme_web.TERMEN_LISTA_S): a sleeping USB disk starts in a few seconds
 FIR_INREGISTRARI = "inregistrari"
-RADACINI_INREGISTRARI = ("/media/", "/hdd/")   # unde poate fi dosarul unei inregistrari puse din aplicatii (dirname)
-# sisteme de fisiere care nu sunt un disc (dosarul unei inregistrari nu poate sta pe ele)
+RADACINI_INREGISTRARI = ("/media/", "/hdd/")   # where the folder of a recording placed from applications can be
+# (dirname) file systems that are not a disk (a recording folder cannot reside on them)
 FARA_DISC = ("tmpfs", "ramfs", "rootfs", "devtmpfs", "proc", "sysfs", "squashfs", "overlay")
 REF_INREGISTRARE = "1:0:0:0:0:0:0:0:0:0:"
 REF_FILM = "4097:0:0:0:0:0:0:0:0:0:"
-# redarea (/file, din 0.2.5); REDARE_INREGISTRARI = False o opreste (/file da atunci numai sigle, ca in 0.2.4)
+# playback (/file, since 0.2.5); REDARE_INREGISTRARI = False stops it (/file then only serves logos, as in 0.2.4)
 REDARE_INREGISTRARI = True
-MAX_FLUXURI = 4                         # fluxuri /file deodata, de la toate aparatele; urmatorul primeste 503
-MAX_FLUXURI_APARAT = 2                  # de la acelasi aparat (Kodi tine doua conexiuni pe un fisier dupa un salt)
-MAX_FIRE_FLUX = MAX_FLUXURI + 2         # fire de citire vii, cu cele ramase pe un disc care nu raspunde
-TERMEN_TCP_S = 120                      # telefonul plecat fara sa inchida legatura se afla in cel mult atat
-BUCATA_FLUX = 64 * 1024                 # octeti cititi deodata; o singura bucata in drum pe flux (frana)
-TERMEN_DESCHIDERE_S = TERMEN_FILME_S    # deschiderea si fstat; dupa atat 503 (un disc USB adormit porneste in cateva s)
-PAUZA_FLUX_S = 10                       # Retry-After cand fluxurile sunt toate ocupate
+MAX_FLUXURI = 4                         # /file streams at once, from all devices; the next receives 503
+MAX_FLUXURI_APARAT = 2                  # from the same device (Kodi keeps two connections on a file after a seek)
+MAX_FIRE_FLUX = MAX_FLUXURI + 2         # live reading threads, including those remaining on an unresponsive disk
+TERMEN_TCP_S = 120                      # the phone left without closing the connection is kept for at most this long
+BUCATA_FLUX = 64 * 1024                 # bytes read at once; one chunk in transit on the stream (throttle)
+TERMEN_DESCHIDERE_S = TERMEN_FILME_S    # opening and fstat; after this long 503 (a sleeping USB disk starts in a few s)
+PAUZA_FLUX_S = 10                       # Retry-After when all streams are occupied
 PORT_WEB = 80
-# extensiile date pentru redare: filmele listei (filme_web.EXTENSII_FILME), inregistrarile, alte video si sunetul
+# extensions allowed for playback: list movies (filme_web.EXTENSII_FILME), recordings, other video and audio
 TIPURI_REDARE = {
 	"ts": b"video/mp2t", "m2ts": b"video/mp2t", "mts": b"video/mp2t", "mkv": b"video/x-matroska", "webm": b"video/webm",
 	"mp4": b"video/mp4", "m4v": b"video/x-m4v", "mov": b"video/quicktime", "3gp": b"video/3gpp", "avi": b"video/x-msvideo",
@@ -282,12 +282,12 @@ TIPURI_REDARE = {
 	"ogg": b"audio/ogg", "oga": b"audio/ogg", "opus": b"audio/ogg", "wav": b"audio/wav", "wma": b"audio/x-ms-wma",
 	"ac3": b"audio/ac3", "mka": b"audio/x-matroska",
 }
-# setarile citite de aplicatii (Kodi cere marginile inregistrarilor), date si cand au valoarea din fabrica; REGULA 0, WEB8:
-# /web/settings da si toate celelalte setari din /etc/enigma2/settings, cu cheile si parolele, ca in fisier
+# settings read by applications (Kodi requests recording margins), given even when they have the factory value; RULE 0, WEB8:
+# /web/settings also provides all other settings from /etc/enigma2/settings, with keys and passwords, as in the file
 SETARI_PERMISE = ("config.recording.margin_before", "config.recording.margin_after", "config.usage.default_path")
 CALE_SETARI = "/etc/enigma2/settings"
 
-# steagurile referintei care nu sunt canale (eServiceReference: isDirectory, isMarker, isNumberedMarker, isInvisible)
+# reference flags that are not channels (eServiceReference: isDirectory, isMarker, isNumberedMarker, isInvisible)
 DOSAR = 1
 MARCAJ = 64
 MARCAJ_NUMEROTAT = 256
@@ -301,11 +301,11 @@ _NUME_SIGLA = re.compile(r"^[A-Za-z0-9_]{1,120}$")
 _ETICHETA = re.compile(r"^[A-Za-z0-9_.\-]{1,40}$")
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textul se traduce la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: text is translated upon use."""
 	return text
 
 
-# felul aplicatiei, dupa User-Agent, dintr-un vocabular fix (pe televizor nu ajunge niciodata text copiat din antet)
+# application type, by User-Agent, from a fixed vocabulary (text copied from the header never reaches the TV)
 _APLICATII = (
 	("kodi", "Kodi"),
 	("dreamdroid", "dreamDroid"),
@@ -324,18 +324,18 @@ _APLICATII = (
 	("mozilla/", N_("browser")),
 )
 APLICATIE = N_("aplicație")
-# lista inregistrarilor; ultimele doua sunt textele listei panoului (filme_web.py), deja traduse
+# recording list; the last two are the panel list texts (filme_web.py), already translated
 TXT_LOC_STRAIN = N_("Dosarul cerut nu este printre locurile înregistrărilor.")
 TXT_LISTA_TAIATA = N_("Lista arată cel mult %d filme dintr-un dosar.")
 TXT_DOSAR_NECITIT = N_("Dosarul filmelor nu se poate citi.")
 TXT_DISC_INCET = N_("Discul nu a răspuns la timp. Încearcă încă o dată.")
-# temporizatorul pus din aplicatii cu un dosar care nu trece (DOSARUL INREGISTRARII)
+# timer set from applications with a folder that does not pass (RECORDING FOLDER)
 TXT_DOSAR_RESPINS = N_("Dosarul cerut nu există pe un disc al receptorului, așa că înregistrarea merge în locul obișnuit.")
-# redarea (/file): toate fluxurile ocupate
+# playback (/file): all streams occupied
 TXT_FLUXURI_OCUPATE = N_("Receptorul trimite deja cât poate deodată: %d înregistrări aceluiași aparat, %d în total. "
 	"Încearcă din nou după ce se oprește una.")
 
-# rutele JSON de sub /api; primele trei exista deja in plugin.py si se aleg prin Alege
+# JSON routes under /api; the first three already exist in plugin.py and are chosen via Alege
 NUME_API_VECHI = (b"statusinfo", b"zap", b"remotecontrol")
 NUME_API = NUME_API_VECHI + (
 	b"about", b"deviceinfo", b"currenttime", b"tunersignal", b"bouquets", b"getservices", b"getallservices",
@@ -346,11 +346,11 @@ NUME_API = NUME_API_VECHI + (
 	b"epgbouquet", b"epgmulti", b"epgsearch", b"timeraddbyeventid", b"getsatellites")
 NUME_API_NOI = tuple(n for n in NUME_API if n not in NUME_API_VECHI)
 
-CEAS = time.monotonic       # probele il inlocuiesc
+CEAS = time.monotonic       # probes replace it
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -363,12 +363,12 @@ def _jurnal(text):
 	print("[HdsWebControl] aplicatii: %s" % _CONTROL.sub("?", str(text)))
 
 
-# ---------------------------------------------------------------- textele si scrierea raspunsurilor
+# ---------------------------------------------------------------- texts and response writing
 
 def curat(text, maxim=MAX_NUME, randuri=False):
-	"""Text venit din satelit sau din cerere, bun de pus in XML 1.0 si JSON: octetii ne-UTF-8 devin U+FFFD, randul nou
-	DVB (0x8A) devine rand nou, caracterele de control si cele interzise in XML se scot; fara `randuri`, randurile si
-	spatiile in sir devin un singur spatiu. Taiat la `maxim`."""
+	"""Text from satellite or request, ready to be put in XML 1.0 and JSON: non-UTF-8 bytes become U+FFFD, DVB newline (0x8A)
+	becomes newline, control characters and those forbidden in XML are removed; without `randuri`, newlines and spaces
+	in the string become a single space. Truncated at `maxim`."""
 	if text is None:
 		return u""
 	if isinstance(text, bytes):
@@ -390,7 +390,7 @@ def _scapa(text):
 
 
 def _valoare(v):
-	"""Valorile logice ca in Python (True / False), lipsa ca „None”, numerele zecimale, textele curatate si scapate."""
+	"""Logical values as in Python (True / False), missing as "None", decimal numbers, cleaned and escaped texts."""
 	if v is True:
 		return "True"
 	if v is False:
@@ -415,7 +415,7 @@ def _nod(nume, valoare, parti):
 
 
 def xml(radacina, copii):
-	"""Documentul XML: antetul UTF-8 pe primul rand, elementele (nume, valoare | [copii]), `\\n` la sfarsit."""
+	"""XML document: UTF-8 header on the first line, elements (name, value | [children]), `\\n` at the end."""
 	parti = ['<?xml version="1.0" encoding="UTF-8"?>\n']
 	_nod(radacina, copii, parti)
 	return "".join(parti).encode("utf-8")
@@ -434,13 +434,13 @@ def _xml(request, radacina, copii):
 
 
 def _json(request, obiect):
-	"""Separatorii impliciti („, ” si „: ”): Kodi cauta textul exact `"result": true`."""
+	"""Default separators (", " and ": "): Kodi looks for the exact text "result": true."""
 	_antete(request, b"application/json; charset=utf-8")
 	return json.dumps(obiect, ensure_ascii=False).encode("utf-8", "replace")
 
 
 def _simplu(request, bun, text):
-	"""Raspunsul unei comenzi in XML; textul nu are voie sa fie gol (Kodi trateaza elementul gol ca lipsa)."""
+	"""Response to a command in XML; text cannot be empty (Kodi treats empty element as missing)."""
 	return _xml(request, "e2simplexmlresult", [("e2state", bool(bun)), ("e2statetext", text or ("OK" if bun else "-"))])
 
 
@@ -470,7 +470,7 @@ def _ora(t):
 		return ""
 
 
-# ---------------------------------------------------------------- referintele
+# ---------------------------------------------------------------- references
 
 _campuriMemo = {}
 
@@ -489,7 +489,7 @@ def _campuri(ref):
 
 
 def _campuriMemorate(ref):
-	"""([tip, steaguri, 8 campuri], calea) din referinta; numele, dupa cale (al 12-lea camp), nu intra."""
+	"""([type, flags, 8 fields], path) from reference; the name, by path (12th field), is not included."""
 	parti = (ref or "").split(":")
 	if len(parti) < 11:
 		return None
@@ -500,7 +500,7 @@ def _campuriMemorate(ref):
 
 
 def ref_buna(text):
-	"""O referinta de serviciu cu forma enigma2 (tip:steaguri:8 campuri hex:...), fara caractere de control."""
+	"""A service reference in enigma2 format (type:flags:8 hex fields:...), without control characters."""
 	return bool(text) and len(text) <= MAX_REF and _REF.match(text) is not None and _CONTROL.search(text) is None
 
 
@@ -510,18 +510,18 @@ def steaguri(ref):
 
 
 def eCanal(ref):
-	"""Un canal (nu dosar, marcaj sau intrare ascunsa)."""
+	"""A channel (not a folder, marker, or hidden entry)."""
 	return ref_buna(ref) and not steaguri(ref) & (DOSAR | MARCAJ | MARCAJ_NUMEROTAT | ASCUNS)
 
 
-# Tipurile citite de eEPGCache.lookupEvent, fara schimbarea playerului ales in lista.
+# Types read by eEPGCache.lookupEvent, without changing the player chosen in the list.
 _TIPURI_EPG_IPTV = (4097, 5001, 5002)
 _SCHEME_EPG_IPTV = ("http", "https", "rtsp", "rtmp", "mms", "udp")
 
 
 def _eIptv(campuri, cale):
-	# SID/TSID/ONID sunt citite nativ pe 16 biti. Nu trunchiem o alta identitate
-	# la aceeasi cheie si nu tratam o referinta de film (tip de serviciu/SID zero) drept canal.
+	# SID/TSID/ONID are read natively as 16-bit. We do not truncate another identity
+	# to the same key and do not treat a movie reference (service type/SID zero) as a channel.
 	if campuri[0] not in _TIPURI_EPG_IPTV or not 0 < campuri[2] <= 0xFFFF or not 0 < campuri[3] <= 0xFFFF:
 		return False
 	if not all(0 <= v <= 0xFFFF for v in campuri[4:6]) or not any(campuri[4:6]):
@@ -540,15 +540,15 @@ def _eIptv(campuri, cale):
 
 
 def ref_epg(ref):
-	"""Referinta de cache fara URL/nume, cu tipul real si toate campurile identitatii
-	(inclusiv namespace), fara cereri catre flux. None pentru o intrare care nu este canal."""
+	"""Cache reference without URL/name, with the real type and all identity fields
+	(including namespace), without stream requests. None for an entry that is not a channel."""
 	if not eCanal(ref) or any(ch in ref for ch in "\t\r\n"):
 		return None
 	c = _campuri(ref)
 	if c is None:
 		return None
 	campuri, cale = c
-	if campuri[1] & (DOSAR | MARCAJ | 128):  # isGroup: nu fabricam cheia unui canal dintr-un grup
+	if campuri[1] & (DOSAR | MARCAJ | 128):  # isGroup: we do not manufacture a channel key from a group
 		return None
 	if campuri[0] == 1 and not cale:
 		return "1:0:" + ":".join("%X" % v for v in campuri[2:10]) + ":"
@@ -558,7 +558,7 @@ def ref_epg(ref):
 
 
 def caleFisier(ref):
-	"""Calea fisierului redat (inregistrare, film), din coada referintei; "" la un canal."""
+	"""Path of the played file (recording, movie), from the reference tail; "" for a channel."""
 	c = _campuri(ref)
 	if c is None:
 		return ""
@@ -569,14 +569,14 @@ _SCHEMA = re.compile(r"^([a-zA-Z][a-zA-Z0-9+.-]*)://")
 
 
 def _decodeazaCale(text):
-	"""Inversul lui _codeazaCale: fiecare %xx din cale inapoi in caracter, cum o citeste eServiceReference."""
+	"""Inverse of _codeazaCale: each %xx in the path back to character, as eServiceReference reads it."""
 	return re.sub(r"%([0-9a-fA-F]{2})", lambda m: chr(int(m.group(1), 16)), text)
 
 
 def caleLocala(ref):
-	"""Calea decodata cand referinta arata spre un fisier de pe receptor; None pentru un canal (fara cale) sau pentru o
-	adresa de flux (http://, rtsp:// ..., codata „%3a//” sau nu). O adresa file:// sau o cale care nu e absoluta se
-	intorc asa cum sunt, ca fisierPermis sa le refuze."""
+	"""The decoded path when the reference points to a file on the receiver; None for a channel (no path) or for a
+	stream address (http://, rtsp:// ..., encoded "%3a//" or not). A file:// address or a non-absolute path are
+	returned as is, so that fisierPermis rejects them."""
 	parti = (ref or "").split(":")
 	if len(parti) < 11 or not parti[10]:
 		return None
@@ -587,9 +587,9 @@ def caleLocala(ref):
 
 
 def fisierPermis(cale, locuri):
-	"""Un fisier dintr-un loc al inregistrarilor sau dintr-un subdosar al lui (stergerea filmelor, /file; /web/zap si
-	/api/zap nu il mai folosesc din ZAP7). Se verifica numai textul, fara disc (zap-ul vine pe firul enigma2): cale absoluta, fara
-	„..”, fara caractere de control, cel mult MAX_CALE."""
+	"""A file from a recording location or its subfolder (deleting movies, /file; /web/zap and /api/zap no
+	longer use it since ZAP7). Only text is checked, no disk (zap comes on the enigma2 thread): absolute path, no
+	"..", no control characters, at most MAX_CALE."""
 	if not cale or len(cale) > MAX_CALE or any(ord(ch) < 0x20 or 0x7f <= ord(ch) <= 0x9f for ch in cale):
 		return False
 	if not os.path.isabs(cale) or ".." in cale.replace("\\", "/").split("/"):
@@ -605,8 +605,8 @@ def fisierPermis(cale, locuri):
 	return False
 
 
-# /hdd e legatura imaginii spre /media/hdd: acelasi loc scris in doua feluri (o aplicatie trimite /media/hdd/movie/...,
-# locurile inregistrarilor au /hdd/movie/), fara citirea discului
+# /hdd is the image link to /media/hdd: the same location written in two ways (an app sends /media/hdd/movie/...,
+# recording locations have /hdd/movie/), without reading the disk
 _LEGATURI_LOC = (("/media/hdd", "/hdd"), ("/hdd", "/media/hdd"))
 
 
@@ -619,8 +619,8 @@ def _formeLoc(loc):
 
 
 def adresaFlux(ref, ip):
-	"""Adresa fluxului unui canal pentru listele m3u: http://<ip>:8001/<primele 10 campuri>:, sau adresa din coada
-	referintei la un canal de internet. None daca nu se poate."""
+	"""Stream address of a channel for m3u lists: http://<ip>:8001/<first 10 fields>:, or the address from the
+	reference tail for an internet channel. None if not possible."""
 	c = _campuri(ref)
 	if c is None:
 		return None
@@ -647,7 +647,7 @@ def numeAplicatie(user_agent):
 	return APLICATIE
 
 
-# ---------------------------------------------------------------- parola si aplicatiile vazute
+# ---------------------------------------------------------------- password and seen applications
 
 _DATE = {"citit": False, "d": {}}
 _VAZUTE_ACUM = set()
@@ -666,8 +666,8 @@ def _citesteFisier():
 
 
 def _salveaza(d):
-	"""Fisierul se scrie numai de proprietar (0600), prin .nou + rename. Daca scrierea cade, parola ramane in memorie
-	pana la repornire."""
+	"""The file is written only by the owner (0600), via .new + rename. If writing fails, the password remains in
+	memory until reboot."""
 	_DATE["d"] = d
 	_DATE["citit"] = True
 	nou = CALE_PAROLA + ".nou"
@@ -696,7 +696,7 @@ def _date():
 
 
 def uita():
-	"""Memoria modulului (probele)."""
+	"""Module memory (probes)."""
 	_DATE.update({"citit": False, "d": {}})
 	_VAZUTE_ACUM.clear()
 	_GRESELI.clear()
@@ -707,8 +707,8 @@ def uita():
 
 
 def formaParola(text):
-	"""Numai parola pentru aplicatii, facuta de _genereaza(): fara despartitori si majuscule, inclusiv la lipire.
-	Nu se foloseste pentru parola lui root sau una aleasa de om: acolo cratimele si celelalte semne raman literale."""
+	"""Only the password for applications, created by _genereaza(): no separators or uppercase, including when
+	concatenated. Not used for the root password or one chosen by a human: there, hyphens and other signs remain literal."""
 	return "".join(ch for ch in (text or "").lower() if ch in LITERE_PAROLA or ch.isdigit())
 
 
@@ -719,7 +719,7 @@ def _genereaza():
 
 
 def parola(creeaza=True):
-	"""Parola pentru aplicatii; prima data se face si se scrie pe disc."""
+	"""Password for applications; created and written to disk the first time."""
 	d = _date()
 	p = d.get("parola")
 	if isinstance(p, str) and len(formaParola(p)) >= 4 * GRUPE_PAROLA:
@@ -734,7 +734,7 @@ def parola(creeaza=True):
 
 
 def parolaNoua():
-	"""O parola noua; cea veche nu mai merge de la cererea urmatoare, lista aplicatiilor vazute se goleste."""
+	"""A new password; the old one no longer works from the next request, the list of seen applications is cleared."""
 	nou = {"parola": _genereaza(), "creat": int(time.time()), "vazute": []}
 	_salveaza(nou)
 	_VAZUTE_ACUM.clear()
@@ -744,8 +744,8 @@ def parolaNoua():
 
 
 def vazute():
-	"""Aplicatiile vazute de la parola de acum (din casa si fara parola): [{"nume", "adresa", "prima"}], cele mai noi la
-	sfarsit."""
+	"""Applications seen from the current password (from home and without password): [{"name", "address", "first"}], newest at
+	the end."""
 	lista = _date().get("vazute")
 	if not isinstance(lista, list):
 		return []
@@ -758,7 +758,7 @@ def vazute():
 
 
 def _parolaDinAntet(antet):
-	"""Parola (octeti) din `Authorization: Basic ...`; None daca antetul lipseste sau nu e Basic bun."""
+	"""Password (bytes) from `Authorization: Basic ...`; None if the header is missing or not valid Basic."""
 	if not antet:
 		return None
 	parti = antet.strip().split(None, 1)
@@ -777,7 +777,7 @@ def _parolaDinAntet(antet):
 
 
 def _parolaLocalaBuna(primita):
-	"""Parola omului din reteaua de acasa (Components/HdsParolaLocala.py), cand e pusa; altfel False."""
+	"""Human password from the home network (Components/HdsParolaLocala.py), when set; otherwise False."""
 	try:
 		from Components import HdsParolaLocala
 		return HdsParolaLocala.verifica(primita.decode("utf-8", "replace"))
@@ -786,7 +786,7 @@ def _parolaLocalaBuna(primita):
 
 
 def _parolaBuna(primita, jeton):
-	"""Parola pentru aplicatii (fara despartitori si majuscule) sau cheia pentru scripturi, in timp constant."""
+	"""Password for applications (no separators or uppercase) or key for scripts, in constant time."""
 	import hmac
 	asteptata = formaParola(parola(creeaza=True)).encode("ascii")
 	data = formaParola(primita.decode("utf-8", "replace")).encode("ascii", "replace")
@@ -799,7 +799,7 @@ def _parolaBuna(primita, jeton):
 # ---------------------------------------------------------------- bariera
 
 def _octetiIpv4(text):
-	"""[a, b, c, d] din „a.b.c.d” (numai cifre zecimale, 0..255), altfel None."""
+	"""[a, b, c, d] from "a.b.c.d" (only decimal digits, 0..255), otherwise None."""
 	parti = text.split(".")
 	if len(parti) != 4:
 		return None
@@ -815,12 +815,12 @@ def _octetiIpv4(text):
 
 
 def _grupeIpv6(text):
-	"""Cele 8 grupe de 16 biti ale unei adrese IPv6 scrise („fe80::1”, „::ffff:10.0.0.5”), altfel None. Fara
-	modulul ipaddress: e pachet separat in distributie, neinclus in imagine (nota de la plugin._esteAdresaLocala)."""
+	"""The 8 groups of 16 bits of a written IPv6 address ("fe80::1", "::ffff:10.0.0.5"), otherwise None. Without ipaddress
+	module: it is a separate package in the distribution, not included in the image (note from plugin._esteAdresaLocala)."""
 	if text.count("::") > 1:
 		return None
 	if "." in text:
-		# ultimele doua grupe scrise ca IPv4
+		# the last two groups written as IPv4
 		i = text.rfind(":")
 		if i < 0:
 			return None
@@ -848,24 +848,24 @@ def _grupeIpv6(text):
 
 
 def _formaAdresei(adresa):
-	"""(octetii, None) pentru o adresa IPv4 sau IPv4 scrisa in IPv6 (::ffff:a.b.c.d), (None, grupele) pentru una IPv6,
-	(None, None) pentru orice alt text."""
+	"""(bytes, None) for an IPv4 address or IPv4 written in IPv6 (::ffff:a.b.c.d), (None, groups) for an IPv6 one,
+	(None, None) for any other text."""
 	text = (adresa or "").strip().lower()
 	if text.startswith("[") and text.endswith("]"):
 		text = text[1:-1]
 	if ":" not in text:
 		return _octetiIpv4(text), None
-	g = _grupeIpv6(text.split("%", 1)[0])          # fara zona unei adrese fe80::1%eth0
+	g = _grupeIpv6(text.split("%", 1)[0])          # without the zone of an address fe80::1%eth0
 	if g is not None and g[:6] == [0, 0, 0, 0, 0, 0xffff]:
 		return [g[6] >> 8, g[6] & 0xff, g[7] >> 8, g[7] & 0xff], None
 	return None, g
 
 
 def esteReteaLocala(adresa):
-	"""True pentru adresele din casa: 10/8, 172.16/12, 192.168/16, 127/8 (receptorul insusi), 169.254/16 (legatura
-	directa, fara DHCP), ::1, fe80::/10, fc00::/7 si IPv4 scris in IPv6 (::ffff:a.b.c.d), dupa aceleasi reguli. NU
-	100.64/10: e NAT-ul operatorului (CGNAT), cu adrese impartite intre abonati, deci nu e casa omului. Orice alt text
-	(adresa publica, gol, nume): False."""
+	"""True for home addresses: 10/8, 172.16/12, 192.168/16, 127/8 (the receiver itself), 169.254/16 (direct link, no
+	DHCP), ::1, fe80::/10, fc00::/7 and IPv4 written in IPv6 (::ffff:a.b.c.d), following the same rules. NOT 100.64/10: it
+	is the operator's NAT (CGNAT), with addresses shared between subscribers, so it is not the user's home. Any other text
+	(public address, empty, name): False."""
 	o, g = _formaAdresei(adresa)
 	if o is not None:
 		return (o[0] in (10, 127) or (o[0] == 172 and 16 <= o[1] <= 31) or (o[0] == 192 and o[1] == 168)
@@ -876,14 +876,14 @@ def esteReteaLocala(adresa):
 
 
 def esteReceptorul(adresa):
-	"""True pentru o cerere a receptorului insusi (127/8, ::1): paznicul (hds-watchdog.py intreaba GET /api/statusinfo
-	pe 127.0.0.1, fara cheie) si scripturile de pe receptor nu sunt aplicatii de telefon si nu apar pe televizor."""
+	"""True for a request from the receiver itself (127/8, ::1): the watchdog (hds-watchdog.py asks GET /api/statusinfo
+	on 127.0.0.1, no key) and scripts on the receiver are not phone apps and do not appear on the TV."""
 	o, g = _formaAdresei(adresa)
 	return (o is not None and o[0] == 127) or g == [0, 0, 0, 0, 0, 0, 0, 1]
 
 
 def _dinPagina(request, L):
-	"""True daca cererea vine dintr-o pagina de alta gazda (sau, cand browserul o spune, din alt sit)."""
+	"""True if the request comes from a page of another host (or, when the browser says so, from another site)."""
 	sfs = (L.antet(request, b"sec-fetch-site") or "").strip().lower()
 	if sfs and sfs not in ("same-origin", "none"):
 		return True
@@ -900,31 +900,31 @@ def _dinPagina(request, L):
 
 
 def _faraPagina(request, L):
-	"""True cand cererea nu poate veni dintr-o pagina web deschisa intr-un browser (punctul 4b din capul fisierului):
-	fara Origin, fara Referer, fara niciun antet Sec-Fetch-* si cu un User-Agent fara Mozilla/. Asa intra din casa,
-	fara parola, aplicatiile care folosesc un nume pe care receptorul nu il stie; o pagina re-legata prin DNS ramane
-	oprita de User-Agent-ul browserului."""
+	"""True when the request cannot come from a web page opened in a browser (point 4b from the file header): no
+	Origin, no Referer, no Sec-Fetch-* header and with a User-Agent without Mozilla/. This is how apps from
+	home enter, without a password, using a name the receiver does not know; a page re-linked via DNS remains
+	stopped by the browser's User-Agent."""
 	for antet in (b"origin", b"referer", b"sec-fetch-site", b"sec-fetch-mode", b"sec-fetch-dest"):
 		if L.antet(request, antet):
 			return False
 	return "mozilla/" not in (L.antet(request, b"user-agent") or "").lower()
 
 
-# Rutele care schimba ceva pe receptor (punctul 6b din capul fisierului), din /web si din /api.
+# Routes that change something on the receiver (point 6b from the file header), from /web and /api.
 COMENZI = frozenset((b"zap", b"remotecontrol", b"vol", b"powerstate", b"message", b"timeradd", b"timerchange",
 	b"timerdelete", b"timercleanup", b"timeraddbyeventid", b"recordnow", b"moviedelete", b"servicelistreload",
 	b"stream"))
 
-# Motorul unui browser, in User-Agent cu litere mici: Chromium, Edge si Opera (AppleWebKit, like Gecko), Firefox (Gecko/),
-# Safari (AppleWebKit), Internet Explorer (MSIE, Trident), Opera veche (Presto), Konqueror (KHTML). Aplicatiile nu il au.
+# Browser engine, in lowercase User-Agent: Chromium, Edge and Opera (AppleWebKit, like Gecko), Firefox (Gecko/), Safari
+# (AppleWebKit), Internet Explorer (MSIE, Trident), old Opera (Presto), Konqueror (KHTML). Applications do not have it.
 _MOTOARE_BROWSER = ("applewebkit/", "gecko", "trident/", "presto/", "msie ", "khtml")
 _ULTIMUL_REFUZ = [-3600.0]
 REFUZ_JURNAL_S = 60
 
 
 def esteComanda(request):
-	"""True pentru o cerere spre o ruta din COMENZI (/web/<nume>, /api/<nume>, si cu ce urmeaza dupa nume), oricare ar
-	fi metoda. Bucatile caii se citesc decodate (%xx), ca la Twisted cand alege ruta (postpath): /web/%7Aap e tot zap."""
+	"""True for a request to a route in COMMANDS (/web/<name>, /api/<name>, and what follows the name), whatever the
+	method. Path parts are read decoded (%xx), as in Twisted when it chooses the route (postpath): /web/%7Aap is still zap."""
 	from urllib.parse import unquote_to_bytes
 	cale = getattr(request, "path", b"") or b""
 	if not isinstance(cale, bytes):
@@ -934,10 +934,10 @@ def esteComanda(request):
 
 
 def _comandaDinBrowserStrain(request, L):
-	"""True cand cererea arata a browser si nu vine dintr-o pagina a receptorului (punctul 6b din capul fisierului).
-	False pentru Origin / Referer ale receptorului, Sec-Fetch-Site same-origin, adresa scrisa de om in bara browserului
-	pe https (Sec-Fetch-Site none cu Sec-Fetch-Mode navigate) si pentru cererile fara semne de browser (fara Sec-Fetch-*
-	si fara motor de browser in User-Agent: aplicatiile si scripturile)."""
+	"""True when the request looks like a browser and does not come from a receiver page (point 6b from the file
+	header). False for receiver Origin / Referer, Sec-Fetch-Site same-origin, address written by a human in the browser
+	bar on https (Sec-Fetch-Site none with Sec-Fetch-Mode navigate) and for requests without browser signs (no
+	Sec-Fetch-* and no browser engine in User-Agent: apps and scripts)."""
 	origin = L.antet(request, b"origin")
 	referer = L.antet(request, b"referer")
 	if origin or referer:
@@ -960,7 +960,7 @@ def _comandaDinBrowserStrain(request, L):
 
 
 def _jurnalComandaRefuzata(request, adresa, user_agent, acum):
-	"""Cel mult un rand la REFUZ_JURNAL_S secunde: o pagina care trimite comenzi in bucla nu umple jurnalul."""
+	"""At most one line per REFUZ_JURNAL_S seconds: a page sending commands in a loop does not fill the log."""
 	if acum - _ULTIMUL_REFUZ[0] < REFUZ_JURNAL_S:
 		return
 	_ULTIMUL_REFUZ[0] = acum
@@ -979,7 +979,7 @@ def _ramasBlocat(adresa, acum):
 
 
 def _greseala(adresa, acum):
-	"""Noteaza o parola gresita; True cand adresa tocmai a ajuns la GRESELI_MAX (blocata BLOCARE_S secunde)."""
+	"""Notes a wrong password; True when the address has just reached GRESELI_MAX (blocked for BLOCARE_S seconds)."""
 	x = _GRESELI.get(adresa)
 	if x is None:
 		if len(_GRESELI) >= MAX_ADRESE:
@@ -994,7 +994,7 @@ def _greseala(adresa, acum):
 
 
 def _noteazaAplicatia(adresa, user_agent, M):
-	"""Prima cerere buna a unei aplicatii noi: in lista de pe disc si un mesaj pe televizor. Receptorul insusi nu."""
+	"""First good request of a new application: in the list on disk and a message on the TV. The receiver itself does not."""
 	if esteReceptorul(adresa):
 		return
 	nume = numeAplicatie(user_agent)
@@ -1018,11 +1018,11 @@ def _noteazaAplicatia(adresa, user_agent, M):
 
 
 def _poarta(request, L, M):
-	"""None daca cererea trece; altfel (cod HTTP, text, antete).
-	REGULA 0, WEB8: rutele raspund oricui, din casa si din afara, din aplicatii si din
-	browser, cu orice antet Host; fara refuzul cererilor din pagini, fara numaratoarea greselilor si fara blocare. Ramane
-	numai parola pusa de om pentru interfata web (L.codAcasa, din fabrica nu e pusa): atunci se cere HTTP Basic cu parola
-	lui sau cu parola pentru aplicatii (sau ?token=)."""
+	"""None if the request passes; otherwise (HTTP code, text,
+	headers). RULE 0, WEB8: routes respond to anyone, from home and outside, from apps and
+	browser, with any Host header; no refusal of requests from pages, no error counting and no blocking. Only the password set
+	by the human for the web interface remains (L.codAcasa, not set by default): then HTTP Basic is requested with his password
+	or with the application password (or ?token=)."""
 	if not L.activ():
 		return (404, "Not found", None)
 	adresa = L.adresaClient(request) or ""
@@ -1042,7 +1042,7 @@ def _poarta(request, L, M):
 	return (401, _t("Parola e greșită."), provocare)
 
 def esteCaleAplicatii(cale):
-	"""Calea (fara ?...) e a unei rute de aici."""
+	"""The path (without ?...) is of a route here."""
 	if not isinstance(cale, bytes):
 		cale = str(cale or "").encode("latin-1", "replace")
 	cale = cale.split(b"?", 1)[0]
@@ -1054,11 +1054,11 @@ def esteCaleAplicatii(cale):
 
 
 def gazdaPermisa(request):
-	"""Pentru _gazdaPermisaCerere: o cerere spre o ruta de aici, cu setarea pornita, trece cu numele receptorului si
-	terminatiile routerelor in Host (L.gazdaProprie: viper4kv20.lan, viper4kv20.home, ca IP-ul), din casa cu orice nume
-	cand nu vine dintr-o pagina web (_faraPagina: aplicatiile cu un nume pe care receptorul nu il stie) si, cu un antet
-	Basic bine scris, cu orice antet Host; parola o verifica ruta (_poarta), cu numaratoarea greselilor si blocarea. Daca
-	parola s-ar verifica aici, diferenta 403 / 200 ar lasa pe oricine sa incerce parole fara sa fie numarat."""
+	"""For _gazdaPermisaCerere: a request to a route here, with the setting enabled, passes with the receiver name and
+	router endings in Host (L.gazdaProprie: viper4kv20.lan, viper4kv20.home, like the IP), from home with any name when it
+	does not come from a web page (_faraPagina: apps with a name the receiver does not know) and, with a well-written Basic
+	header, with any Host header; the password is checked by the route (_poarta), with error counting and blocking. If the
+	password were checked here, the 403 / 200 difference would let anyone try passwords without being counted."""
 	L = _LEG["L"]
 	if L is None:
 		return False
@@ -1078,9 +1078,9 @@ def gazdaPermisa(request):
 
 
 def esteCerereAplicatie(request, L):
-	"""Pentru /api/statusinfo, /api/zap, /api/remotecontrol: forma compatibila pentru cererile cu Basic si pentru cele
-	fara ?token=, fara antetul X-HDS-CSRF si fara cookie-ul interfetei (Home Assistant din casa, fara parola). Paginile
-	receptorului trimit mereu X-HDS-CSRF sau ?token=, scripturile ?token=: ele raman pe rutele de pana acum."""
+	"""For /api/statusinfo, /api/zap, /api/remotecontrol: compatible form for requests with Basic and for those without
+	?token=, without X-HDS-CSRF header and without interface cookie (Home Assistant from home, no password). Receiver
+	pages always send X-HDS-CSRF or ?token=, scripts ?token=: they remain on the routes used so far."""
 	if b"token" in request.args or not L.activ():
 		return False
 	antet = (L.antet(request, b"authorization") or "").strip().lower()
@@ -1089,7 +1089,7 @@ def esteCerereAplicatie(request, L):
 	return not L.antet(request, b"x-hds-csrf") and not L.areCookie(request)
 
 
-# ---------------------------------------------------------------- furnizorul adevarat (numai pe receptor)
+# ---------------------------------------------------------------- the true provider (only on receiver)
 
 def _citesteMic(cale):
 	try:
@@ -1100,7 +1100,7 @@ def _citesteMic(cale):
 
 
 class _Furnizor(object):
-	"""Modulele imaginii, importate abia la prima cerere. Listele si siglele prin furnizorul listei de canale."""
+	"""Image modules, imported only at the first request. Lists and logos via the channel list provider."""
 
 	def _cw(self):
 		from . import canale_web
@@ -1109,7 +1109,7 @@ class _Furnizor(object):
 	def _cm(self):
 		return self._cw()._m()
 
-	# canalele
+	# channels
 	def surse(self, tip):
 		cw = self._cw()
 		return list(cw.ruleaza_tot(cw.gen_surse(self._cm(), tip)))
@@ -1126,9 +1126,9 @@ class _Furnizor(object):
 	def nume(self, ref):
 		return self._cm().nume(ref)
 
-	# PRF0312B (03.12.2026): canalul de acum si numele lui direct (acelasi cod ca furnizorul din canale_web), fara importul
-	# lui canale_web: prima cerere /web/getcurrent dupa pornire il importa numai pentru ele (~0,7 s pe firul interfetei pe
-	# ZGEMMA H8.2H Plus, chiar cand interfata raspunde prima data). Listele si siglele raman prin canale_web.
+	# PRF0312B (03.12.2026): current channel and its name directly (same code as the provider in canale_web), without importing
+	# canale_web: the first /web/getcurrent request after startup imports it only for them (~0.7 s on the interface thread on
+	# ZGEMMA H8.2H Plus, even when the interface responds for the first time). Lists and logos remain via canale_web.
 	def ref_acum(self):
 		import NavigationInstance
 		nav = NavigationInstance.instance
@@ -1146,7 +1146,7 @@ class _Furnizor(object):
 			return ""
 
 	def reincarcaListe(self, mod):
-		"""Citeste fisierele primite de la editor si reface listele, fara schimbarea canalului redat."""
+		"""Reads files received from the editor and rebuilds lists, without changing the played channel."""
 		if mod not in (0, 1, 2, 3, 4):
 			raise ValueError("mode")
 		from Screens.InfoBar import InfoBar
@@ -1155,7 +1155,7 @@ class _Furnizor(object):
 		if bara is not None:
 			if getattr(bara, "servicelist", None) is not None:
 				selectoare.append(bara.servicelist)
-			# Radioul clasic poate avea o lista separata, deschisa peste bara TV.
+			# Classic radio can have a separate list, opened over the TV bar.
 			dialog = getattr(getattr(bara, "session", None), "current_dialog", None)
 			if dialog is not None and dialog not in selectoare:
 				from Screens.ChannelSelection import ChannelSelectionRadio
@@ -1172,7 +1172,7 @@ class _Furnizor(object):
 				db.reloadBouquets()
 		elif mod == 3:
 			from Components.NimManager import nimmanager
-			# Cititorul nativ adauga in liste. Le golim ca doua cereri sa nu dubleze retelele.
+			# The native reader adds to lists. We clear them so two requests don't duplicate networks.
 			liste = ("satList", "cablesList", "terrestrialsList")
 			dictionare = ("satellites", "transponders", "transponderscable", "transpondersterrestrial")
 			vechi = dict((n, list(getattr(nimmanager, n))) for n in liste)
@@ -1187,8 +1187,8 @@ class _Furnizor(object):
 				for n, valori in date.items():
 					setattr(nimmanager, n, valori)
 				raise
-			# satelitii noi din fisierul adus de pe PC primesc si intrarea lor in setarile avansate ale tunerelor; altfel VERDE in
-			# Setari tuner cadea cu KeyError (NimManager.hdsCompleteazaSatelitiAvansati, asistenta 866218)
+			# New satellites from the file brought from PC also get their entry in the tuner advanced settings; otherwise GREEN in Tuner
+			# settings would crash with KeyError (NimManager.hdsCompleteazaSatelitiAvansati, support 866218).
 			completeaza = getattr(nimmanager, "hdsCompleteazaSatelitiAvansati", None)
 			if completeaza is not None:
 				completeaza()
@@ -1204,9 +1204,16 @@ class _Furnizor(object):
 				selector.setRoot(radacina)
 				if selectat is not None and selectat.valid():
 					selector.setCurrentSelection(selectat)
+		if mod in (0, 2):
+			# Editors can install a new list without opening the channel screen.
+			try:
+				from Components import HdsReparaBuchete
+				HdsReparaBuchete.dupa_reincarcare()
+			except Exception as eroare:
+				_jurnal("servicelistreload: %s" % type(eroare).__name__)
 
 	def subservicii(self, flux=False):
-		"""Subcanalele serviciului redat. Lista nativa nu include aici canalul parinte."""
+		"""Subchannels of the played service. The native list does not include the parent channel here."""
 		import NavigationInstance
 		nav = NavigationInstance.instance
 		serviciu = nav.getCurrentService() if nav is not None else None
@@ -1221,7 +1228,7 @@ class _Furnizor(object):
 		return rez
 
 	def sateliti(self, tip):
-		"""Directoarele native ale satelitilor; interogarea este facuta aici, nu primita din retea."""
+		"""Native satellite directories; the query is made here, not received from the network."""
 		radacina = "%s FROM SATELLITES ORDER BY satellitePosition" % self._cm().tipuri_servicii(tip)
 		return [(r, n) for r, n in self.continut(radacina) if "FROM PROVIDER" not in r][:MAX_SERVICII]
 
@@ -1248,7 +1255,7 @@ class _Furnizor(object):
 		from enigma import eEPGCache
 		return eEPGCache.getInstance().lookupEvent(cerere) or []
 
-	# starea
+	# state
 	def standby(self):
 		import Screens.Standby
 		return Screens.Standby.inStandby is not None
@@ -1256,19 +1263,19 @@ class _Furnizor(object):
 	def intraStandby(self):
 		import Screens.Standby
 		from Tools import Notifications
-		# 0.7.4: o singura cerere in coada (inainte fiecare apasare punea inca una, pornite apoi una dupa alta)
+		# 0.7.4: single request in queue (previously each press added another, then started one after another).
 		if Screens.Standby.inStandby is None and not self.standbyInAsteptare():
 			Notifications.AddNotification(Screens.Standby.Standby)
 
 	def anuleazaStandby(self):
-		"""0.7.4: cererile de standby inca in coada (o fereastra deschisa pe televizor) se scot: trezirea si a doua
-		comutare le anuleaza (Screens/Standby.stergeStandbyDinCoada)."""
+		"""0.7.4: standby requests still in queue (a window open on the TV) are removed: wake-up and the second
+		switch cancel them (Screens/Standby.stergeStandbyDinCoada)."""
 		import Screens.Standby
 		return Screens.Standby.stergeStandbyDinCoada()
 
 	def standbyInAsteptare(self):
-		"""Un standby cerut sta in coada notificarilor: InfoBar il deschide abia cand se inchide fereastra de deasupra
-		(un meniu, lista de canale, un mesaj)."""
+		"""A requested standby stays in the notification queue: InfoBar opens it only when the window above (a
+		menu, channel list, a message) closes."""
 		import Screens.Standby
 		from Tools import Notifications
 		return any(n[1] is Screens.Standby.Standby for n in Notifications.notifications)
@@ -1279,11 +1286,11 @@ class _Furnizor(object):
 			Screens.Standby.inStandby.Power()
 
 	def repornesteInterfata(self):
-		"""powerstate 3 (0.7.6, TODO 13.11 11:02): repornirea interfetei, ca Meniu > Standby si repornire > Reporneste
-		interfata si ca pagina /power (Components/HdsAlimentare.deschide: TryQuitMainloop 3 peste DUPA_REPORNIRE_MS,
-		ca raspunsul sa plece inainte). Intoarce (facut, intreaba): intreaba = True cand televizorul cere intai Da (o
-		inregistrare in curs sau aproape, o lucrare in fundal); facut = False cand o intrebare de oprire sau repornire
-		asteapta deja pe televizor sau nu e sesiune."""
+		"""powerstate 3 (0.7.6, TODO 13.11 11:02): interface restart, like Menu > Standby and restart > Restart
+		interface and like page /power (Components/HdsAlimentare.open: TryQuitMainloop 3 over DUPA_REPORNIRE_MS,
+		so the response leaves before). Returns (done, ask): ask = True when the TV asks for Yes first (a recording
+		in progress or near, a background task); done = False when a shutdown or restart question is already
+		waiting on the TV or there is no session."""
 		import Screens.Standby
 		from Components import HdsAlimentare
 		from . import meniu_comun_web
@@ -1296,9 +1303,9 @@ class _Furnizor(object):
 		return True, bool(intreaba)
 
 	def opresteSauReporneste(self, ce):
-		"""powerstate 1 si 2 cu optiunea 'Allow power off and receiver restart from apps' pe Da (TDN0112S): ca repornirea
-		interfetei, pe calea meniului (Components/HdsAlimentare.deschide: TryQuitMainloop 1 = 'oprire', 2 = 'receptor', cu
-		intrebarea de pe televizor la o inregistrare in curs). Intoarce (facut, intreaba), ca repornesteInterfata."""
+		"""powerstate 1 and 2 with the option 'Allow power off and receiver restart from apps' set to Yes (TDN0112S): like
+		interface restart, on the menu path (Components/HdsAlimentare.open: TryQuitMainloop 1 = 'shutdown', 2 = 'receiver',
+		with the question on the TV for a recording in progress). Returns (done, ask), like repornesteInterfata."""
 		import Screens.Standby
 		from Components import HdsAlimentare
 		from . import meniu_comun_web
@@ -1356,7 +1363,7 @@ class _Furnizor(object):
 		if vc is None:
 			return
 		if v.isMuted() and n > 0:
-			vc.volMute()                       # sunetul revine, ca la tasta de volum
+			vc.volMute()                       # Sound returns, like the volume key.
 		vc.volumeDialog.setValue(0 if v.isMuted() else v.getVolume())
 		vc.volSave()
 
@@ -1366,7 +1373,7 @@ class _Furnizor(object):
 		return bool(nav is not None and nav.RecordTimer.isRecording())
 
 	def semnal(self):
-		"""Aceeasi fotografie a tunerului ca pe bara, inclusiv purtatorul unui releu."""
+		"""The same tuner photo as on the bar, including the relay carrier."""
 		import NavigationInstance
 		from Components.Converter import HdsCommon as C
 		from Components.HdsRadioDate import ref_curenta
@@ -1413,13 +1420,25 @@ class _Furnizor(object):
 			"height": numar("sVideoHeight"), "aspect": numar("sAspect"), "vpid": numar("sVideoPID"),
 			"apid": numar("sAudioPID"), "pcrpid": numar("sPCRPID"), "pmtpid": numar("sPMTPID"), "txtpid": numar("sTXTPID"),
 			"tsid": numar("sTSID"), "onid": numar("sONID"), "sid": numar("sSID"), "namespace": numar("sNamespace")}
+		if not rez["width"] or not rez["height"]:
+			# Share the channel bar's decoder fallback for players without video metadata.
+			try:
+				from types import SimpleNamespace
+				from Components.Converter.HdsCommon import Reader
+				source = SimpleNamespace(service=serv, serviceref=nav.getCurrentlyPlayingServiceReference())
+				reader = Reader(source, None)
+				for key, field in (("width", "sVideoWidth"), ("height", "sVideoHeight")):
+					if not rez[key]:
+						rez[key] = reader.decoder_video(field)
+			except (ImportError, AttributeError):
+				pass  # Older skin packages may ship an earlier Reader.
 		try:
 			rez["provider"] = info.getInfoString(I.sProvider) or ""
 		except Exception:
 			pass
 		return rez
 
-	# receptorul
+	# receiver
 	def despre(self):
 		from Components.About import about
 		from Tools.HardwareInfo import getModelName
@@ -1433,10 +1452,10 @@ class _Furnizor(object):
 				rez[cheie] = ""
 		model = getModelName()
 		rez["boxtype"] = "" if model == "unknown" else model
-		# 0.7.5 (TODO 06.11 17:35, punctul 5): versiunea bazei OE-Alliance si a afisajului din fata, valorile reale in
-		# loc de campuri goale. "oe" e cheia citita si de pluginuri (SystemInfo: 6.0 sau oe= din /usr/lib/enigma.info);
-		# versiunea afisajului din /proc/stb/fp/version, numai cand placa o are (citita direct: getFPVersion scrie
-		# "failed" in jurnal la fiecare cerere pe placile fara ea)
+		# 0.7.5 (TODO 06.11 17:35, point 5): OE-Alliance base version and front display, real values instead of empty
+		# fields. "oe" is the key also read by plugins (SystemInfo: 6.0 or oe= from /usr/lib/enigma.info); display
+		# version from /proc/stb/fp/version, only when the board has it (read directly: getFPVersion writes "failed"
+		# in the log at every request on boards without it).
 		try:
 			from Components.SystemInfo import SystemInfo
 			rez["oe"] = str(SystemInfo.get("oe") or "")
@@ -1446,7 +1465,7 @@ class _Furnizor(object):
 		return rez
 
 	def retea(self):
-		"""Placile de retea, cea cu fir prima (Home Assistant ia MAC-ul primei ca semn al receptorului)."""
+		"""Network cards, the wired one first (Home Assistant takes the MAC of the first as the receiver sign)."""
 		try:
 			nume = os.listdir("/sys/class/net")
 		except OSError:
@@ -1535,17 +1554,19 @@ class _Furnizor(object):
 			return ""
 		return "" if not ip or ip.startswith("0.") else ip
 
-	# inregistrarile
+	# recordings
 	def inregistreazaAcum(self, fara_limita):
-		"""-> (bun, text). Ca tasta RECORD (InfoBarInstantRecord.instantRecord): inainte canalele care nu se pot inregistra
-		si discul; inregistrarea o pune startInstantRecording (decodarea, suprapunerile, mesajele de pe televizor)."""
+		"""-> (ok, text). Like the RECORD key (InfoBarInstantRecord.instantRecord): previously channels that cannot be
+		recorded and the disk; recording is started by startInstantRecording (decoding, overlays, messages on the TV)."""
 		from Screens.InfoBar import InfoBar
 		from Components import HdsInregistrariProgramate as HIP, HdsStocare
 		from Components.UsageConfig import preferredInstantRecordPath, defaultMoviePath
 		from Tools.Directories import fileExists
 		bara = InfoBar.instance
 		ref = bara.session.nav.getCurrentlyPlayingServiceReference() if bara is not None else None
-		if ref is None or not ref.valid() or ref.getPath():
+		from Components.HdsCapLista import REF_DVB, caleInregistrareT2
+		if ref is None or not ref.valid() or (ref.getPath() and
+				(ref.type != REF_DVB or not caleInregistrareT2(ref.getPath()))):
 			return False, _t("Nu rulează niciun canal.")
 		if HIP.felNeinregistrabil(ref):
 			return False, HIP.mesajNeinregistrabil(ref, _t)
@@ -1559,14 +1580,14 @@ class _Furnizor(object):
 		bara.startInstantRecording(limitEvent=not fara_limita)
 		if len(bara.recording) <= inainte:
 			return False, _t("Receptorul nu a putut porni înregistrarea.")
-		# fara ghid, startInstantRecording o numeste „instant record”: atunci numele canalului
+		# Without a guide, startInstantRecording calls it "instant record": then the channel name.
 		nume = bara.recording[-1].name
 		if nume == "instant record":
 			nume = self.nume_serviciu(ref.toString()) or nume
 		return True, _t("Înregistrarea a pornit: %s.") % curat(nume)
 
 	def filmFolosit(self, cale):
-		"""Fisierul se inregistreaza sau se reda acum (acelasi loc scris cu /hdd sau cu /media/hdd)."""
+		"""The file is currently recording or playing (same location written with /hdd or with /media/hdd)."""
 		import NavigationInstance
 		nav = NavigationInstance.instance
 		forme = _formeLoc(cale)
@@ -1577,8 +1598,8 @@ class _Furnizor(object):
 		return acum is not None and acum.getPath() in forme
 
 	def stergeFilm(self, ref):
-		"""-> numele filmului sters, sau None daca nu se poate sterge. Ca Screens/MovieSelection.stergeFilmul, fara
-		intrebare: aplicatia a intrebat omul."""
+		"""-> name of the deleted movie, or None if it cannot be deleted. Like Screens/MovieSelection.stergeFilmul, without a question:
+		the application already asked the user."""
 		from enigma import eServiceCenter, eServiceReference
 		sc = eServiceCenter.getInstance()
 		film = eServiceReference(ref)
@@ -1589,7 +1610,7 @@ class _Furnizor(object):
 			return None
 		return nume or os.path.basename(film.getPath())
 
-	# temporizatoarele
+	# timers
 	def rt(self):
 		import NavigationInstance
 		return NavigationInstance.instance.RecordTimer
@@ -1614,7 +1635,7 @@ class _Furnizor(object):
 		from Components.TimerSanityCheck import TimerSanityCheck
 		return TimerSanityCheck
 
-	# televizorul, siglele
+	# TV, picons
 	def popup(self, text, secunde, id_, tip=1):
 		from Tools import Notifications
 		from Screens.MessageBox import MessageBox
@@ -1625,32 +1646,32 @@ class _Furnizor(object):
 		return self._cm().cai_sigle()
 
 	def in_fir(self, functie, dupa, termen_s, fel="citire"):
-		"""Pe firul `fel` al furnizorului listei de canale: „citire” pentru sigle, FIR_INREGISTRARI pentru lista
-		filmelor (un disc USB adormit sau cazut nu opreste siglele)."""
+		"""On thread `fel` of the channel list provider: "read" for logos, FIR_INREGISTRARI for the movie
+		list (a sleeping or failed USB disk does not stop logos)."""
 		self._cm().in_fir(functie, dupa, fel=fel, termen_s=termen_s)
 
 	def lista_filme(self):
-		"""Citirea listei de filme a panoului (filme_web.citesteLista), cu ordinea de pe televizor. Se cheama pe firul
-		enigma2 (setarile, modulul cu textele timpului); functia intoarsa ruleaza pe firul pentru fisiere."""
+		"""Reading the panel's movie list (filme_web.citesteLista), with the order from the TV. Called on the enigma2
+		thread (settings, module with time texts); the returned function runs on the file thread."""
 		from . import filme_web
 		F = filme_web._f()
-		filme_web.dosarFilme()        # aceeasi configurare ca lista filmelor, fara ecran
+		filme_web.dosarFilme()        # Same configuration as the movie list, without screen.
 		alfabetic = filme_web._alfabetic()
 		return lambda dosar: filme_web.citesteLista(dosar, alfabetic, F)
 
 	def acum(self):
 		return time.time()
 
-	# redarea (/file): firul fiecarui flux, predarea pe firul enigma2, termenul deschiderii
+	# playback (/file): thread of each stream, handover to the enigma2 thread, opening term.
 	def predaPeFir(self, functie):
-		"""Preda functia pe firul enigma2.
-		e2reactor.callFromThread pune apelul in coada si trezeste bucla.
+		"""Hand over the function to the enigma2
+		thread. e2reactor.callFromThread puts the call in the queue and wakes the loop.
 		"""
 		from twisted.internet import reactor
 		reactor.callFromThread(functie)
 
 	def ceas(self, secunde, functie):
-		"""`functie` peste `secunde`, pe firul enigma2; intoarce un obiect cu cancel()."""
+		"""`functie` over `secunde`, on thread enigma2; returns an object with cancel()."""
 		from twisted.internet import reactor
 		return reactor.callLater(secunde, functie)
 
@@ -1660,7 +1681,7 @@ class _Furnizor(object):
 
 
 def _adresaPlaca(nume):
-	"""(ip, masca) unei placi de retea, prin ioctl; ("", "") fara adresa."""
+	"""(ip, mask) of a network card, via ioctl; ("", "") without address."""
 	try:
 		import fcntl
 		import socket
@@ -1678,7 +1699,7 @@ def _adresaPlaca(nume):
 
 
 def _poartaRetea(nume):
-	"""Poarta implicita a placii, din /proc/net/route."""
+	"""Default gateway of the card, from /proc/net/route."""
 	try:
 		import socket
 		import struct
@@ -1710,16 +1731,16 @@ def _m(M=None):
 	return _FURNIZOR[0]
 
 
-# ---------------------------------------------------------------- cererea
+# ---------------------------------------------------------------- the request
 
 class _Cerere(object):
-	"""O cerere servita: argumentele (din adresa si din corp, Twisted le pune impreuna), furnizorul si legaturile."""
+	"""A served request: arguments (from address and body, Twisted puts them together), provider and links."""
 
 	def __init__(self, request, L, M, fel):
 		self.r = request
 		self.L = L
 		self.M = M
-		self.fel = fel            # "web" (XML) sau "api" (JSON)
+		self.fel = fel            # "web" (XML) or "api" (JSON)
 
 	def arg(self, nume, implicit="", maxim=MAX_ARG):
 		v = self.r.args.get(nume.encode("ascii"))
@@ -1737,7 +1758,7 @@ class _Cerere(object):
 			return implicit
 
 
-# ---------------------------------------------------------------- receptorul: deviceinfo, about, ora, semnal, setari
+# ---------------------------------------------------------------- the receiver: deviceinfo, about, time, signal, settings
 
 def _info(M):
 	d = M.despre()
@@ -1755,7 +1776,7 @@ def _info(M):
 
 
 def _versiuneAfisaj(text):
-	"""Versiunea afisajului din fata (/proc/stb/fp/version): numarul ca text, "" cand placa nu o are sau nu e numar."""
+	"""Front display version from (/proc/stb/fp/version): number as text, "" when the board doesn't have it or it's not a number."""
 	text = curat(text, 20)
 	return str(int(text)) if text.isascii() and text.isdigit() else ""
 
@@ -1817,7 +1838,7 @@ def h_about(c):
 	prima = i["retea"][0] if i["retea"] else {"mac": "", "dhcp": False, "ip": "", "mask": "", "gw": ""}
 	disc = i["discuri"][0] if i["discuri"] else {"model": "", "capacity": "", "free": ""}
 	return _xml(c.r, "e2abouts", [("e2about", [
-		# valorile reale (TODO 06.11 17:35, punctul 5); ce nu se stie ramane gol, niciodata textul None (proba pe Supreme, 06.11)
+		# Real values (TODO 06.11 17:35, point 5); what is unknown remains empty, never the text None (test on Supreme, 06.11).
 		("e2oeversion", i["oe"]),
 		("e2enigmaversion", i["enigma"]),
 		("e2distroversion", NUME_IMAGINE),
@@ -1880,16 +1901,16 @@ def h_settings(c):
 
 
 def h_external(c):
-	# Nu anuntam extensii cu adrese proprii pe care aceasta interfata nu le ofera.
+	# We do not announce extensions with own addresses that this interface does not offer.
 	if c.fel == "api":
 		return _json(c.r, {"plugins": []})
 	return _xml(c.r, "e2webifexternals", [])
 
 
-# ---------------------------------------------------------------- starea (statusinfo), canalul, tastele, volumul
+# ---------------------------------------------------------------- the status (statusinfo), channel, keys, volume
 
 def _eveniment(t):
-	"""Tupla lookupEvent „IBDTSE” -> dict; None pentru tupla goala (canal fara date, steagul X)."""
+	"""lookupEvent tuple "IBDTSE" -> dict; None for empty tuple (channel without data, X flag)."""
 	if not t or t[0] is None:
 		return None
 	try:
@@ -1900,7 +1921,7 @@ def _eveniment(t):
 
 
 def evenimentul(M, ref, fel):
-	"""Emisiunea de acum (fel 0) sau urmatoarea (fel 1) a canalului; None fara date."""
+	"""Current show (type 0) or next (type 1) of the channel; None without data."""
 	r = ref_epg(ref)
 	if not r:
 		return None
@@ -1913,9 +1934,9 @@ def evenimentul(M, ref, fel):
 
 
 def fluxuriInRetea():
-	"""Cati clienti din retea primesc acum un canal de pe portul 8001 (enigma.eStreamServer, pus de HdsEnigmaCompat peste
-	Hds/DabT2/server8001.py; releele receptorului nu se numara). 0 fara el. Pentru isStreaming din statusinfo (0.7.8;
-	pana atunci mereu "false")."""
+	"""How many network clients are currently receiving a channel from port 8001 (enigma.eStreamServer, placed by HdsEnigmaCompat
+	over Hds/DabT2/server8001.py; receiver relays are not counted). 0 without it. For isStreaming in statusinfo (0.7.8;
+	until then always "false")."""
 	import sys
 	server = getattr(sys.modules.get("enigma"), "eStreamServer", None)
 	try:
@@ -1961,21 +1982,21 @@ def h_statusinfo(c):
 
 
 def h_zap(c):
-	# Un caracter in plus detecteaza depasirea inainte de strip si validare.
+	# An extra character detects overflow before strip and validation.
 	ref = c.arg("sRef", maxim=MAX_REF + 1)
 	if len(ref) > MAX_REF:
 		return _comanda(c, False, _t("Textul este prea lung (cel mult %d de semne).") % MAX_REF)
 	ref = ref.strip()
 	if not ref_buna(ref):
 		return _comanda(c, False, _t("Canalul nu are o referință bună."))
-	# ZAP7 (REGULA 0, 22.11.2026): orice fisier de pe receptor sau de pe stick porneste pe televizor; ce nu exista da
-	# eroarea playerului ("Canalul nu a pornit.")
+	# ZAP7 (RULE 0, 22.11.2026): any file from the receiver or stick starts on the TV; what doesn't exist gives the
+	# player error ("Channel did not start.").
 	if c.M.standby():
 		return _comanda(c, False, _t("Receptorul e în standby. Pornește-l, apoi alege canalul."))
 	try:
 		bun, text, _cod = c.L.zap(ref)
 	except Exception:
-		# Exceptia playerului poate include adresa intreaga si parametrii privati.
+		# The player exception can include the full address and private parameters.
 		_jurnal("zap: eroare la pornirea canalului")
 		bun, text = False, ""
 	if not bun:
@@ -2000,7 +2021,7 @@ def h_remotecontrol(c):
 		return raspuns(False, _t("Tasta nu e cunoscută."))
 	stare = None
 	try:
-		# type=long (ca interfata web OE-Alliance) sau lung=1 (panoul si ajutorul API al receptorului): aceeasi apasare lunga
+		# type=long (like OE-Alliance web interface) or long=1 (panel and receiver API help): same long press.
 		lung = fel == "long" or c.arg("lung").strip().lower() in ("1", "da")
 		faze = c.r.args.get(b"flag")
 		owner = c.arg("observer")
@@ -2054,8 +2075,8 @@ def h_vol(c):
 
 
 def _standbyAsteapta(M):
-	"""True cand un standby cerut sta in coada notificarilor (o fereastra deschisa pe televizor); False si cand nu se
-	poate afla."""
+	"""True when a requested standby is in the notification queue (a window open on the TV); False also when it cannot be
+	determined."""
 	f = getattr(M, "standbyInAsteptare", None)
 	if f is None:
 		return False
@@ -2066,7 +2087,7 @@ def _standbyAsteapta(M):
 
 
 def _anuleazaStandby(M):
-	"""Scoate cererile de standby din coada; nimic cand furnizorul nu stie de coada."""
+	"""Removes standby requests from the queue; nothing when the provider doesn't know about the queue."""
 	f = getattr(M, "anuleazaStandby", None)
 	if f is None:
 		return 0
@@ -2078,7 +2099,7 @@ def _anuleazaStandby(M):
 
 
 def _repornesteInterfata(M):
-	"""(bun, text) pentru powerstate 3. Furnizorul fara repornesteInterfata (cel de proba vechi) refuza ca inainte."""
+	"""(good, text) for powerstate 3. The provider without repornesteInterfata (the old test one) refuses as before."""
 	f = getattr(M, "repornesteInterfata", None)
 	if f is None:
 		return False, _t("Oprirea completă și repornirea nu se fac din aplicații. Folosește telecomanda.")
@@ -2095,7 +2116,7 @@ def _repornesteInterfata(M):
 
 
 def _powerstatePermis():
-	"""optiunea 'Allow power off and receiver restart from apps' pusa pe Da (numai True adevarat; orice altceva = Nu)"""
+	"""'Allow power off and receiver restart from apps' option set to Yes (only true True; anything else = No)."""
 	try:
 		from Components.config import config
 		return config.usage.hds_powerstate_aplicatii.value is True
@@ -2104,8 +2125,8 @@ def _powerstatePermis():
 
 
 def _opresteSauReporneste(M, stare):
-	"""(bun, text) pentru powerstate 1 (oprirea completa) si 2 (repornirea receptorului). Din fabrica refuzate, ca pana
-	acum; cu optiunea pe Da, pe calea meniului, ca repornirea interfetei (furnizorul fara metoda refuza ca inainte)."""
+	"""(ok, text) for powerstate 1 (full shutdown) and 2 (receiver restart). Refused by default, as until now; with
+	the option set to Yes, via the menu path, like interface restart (provider without method refuses as before)."""
 	f = getattr(M, "opresteSauReporneste", None)
 	if f is None or not _powerstatePermis():
 		return False, _t("Oprirea completă și repornirea nu se fac din aplicații. Folosește telecomanda.")
@@ -2122,14 +2143,14 @@ def _opresteSauReporneste(M, stare):
 
 
 def h_powerstate(c):
-	"""Standby-ul din aplicatii. Intrarea se face pe loc cand InfoBar e deasupra (notificarea deschide ecranul Standby
-	in acelasi apel); cu o fereastra deschisa pe televizor (un meniu, lista de canale, "Ce e nou") ea sta in coada pana
-	se inchide fereastra. De aceea starea de dupa intrare se citeste din nou: in coada = "instandby" false,
-	"standbypending" true si mesajul (XML: e2instandby false). Iesirea se incheie la urmatorul pas al buclei
-	(Screen.close), deci acolo "instandby" false e spus dinainte, ca pana acum.
-	0.7.4 (receptorul de probe SF8008, 11.11.2026: doua cereri ramase in coada, iar un OK dupa 12 minute a bagat receptorul in standby, desi
-	intre timp se ceruse trezirea): trezirea (newstate=4) scoate cererile de standby din coada; comutarea (newstate=0)
-	cu o cerere in coada o anuleaza, nu mai pune inca una."""
+	"""Standby from apps. Entry is made on the spot when InfoBar is on top (notification opens the Standby screen in the
+	same call); with a window open on the TV (a menu, channel list, "What's new") it stays in the queue until the window
+	closes. That's why the state after entry is read again: in queue = "instandby" false, "standbypending"
+	true and the message (XML: e2instandby false). Exit ends at the next loop step (Screen.close), so there
+	"instandby" false is stated in advance, as until now. 0.7.4 (SF8008 test
+	receiver, 11.11.2026: two requests left in queue, and an OK after 12 minutes put the receiver in standby, even though wake-up had been requested
+	in the meantime): wake-up (newstate=4) removes standby requests from the queue; switching (newstate=0) with a
+	request in the queue cancels it, no longer adds another."""
 	M = c.M
 	stare = c.intreg("newstate")
 	inainte = bool(M.standby())
@@ -2184,15 +2205,15 @@ def h_powerstate(c):
 
 
 def trimiteMesaj(M, text, tip=1, timeout=-1):
-	"""Mesajul pe televizor, pentru aplicatii (h_message: /api/message, /web/message) si pentru caseta Mesaj pe
-	televizor din panou (plugin.py, POST /api/message-tv): textul curatat (cel mult MAX_MESAJ semne, randurile
-	raman), tipul 1/2/3 (altul: 1), timeout in secunde (cel mult o ora; altfel fereastra ramane pana la OK), cel mult
-	un mesaj la PAUZA_MESAJ_S pentru toti, apoi fereastra din Notifications. -> (bun, textul raspunsului)."""
+	"""Message on TV, for applications (h_message: /api/message, /web/message) and for the Message on TV box
+	from the panel (plugin.py, POST /api/message-tv): cleaned text (at most MAX_MESAJ signs, lines remain),
+	type 1/2/3 (other: 1), timeout in seconds (at most one hour; otherwise the window remains until OK), at most one
+	message at PAUZA_MESAJ_S for everyone, then the window from Notifications. -> (good, response text)."""
 	text = curat(text, MAX_MESAJ, randuri=True)
 	if not text:
 		return False, _t("Mesajul e gol.")
 	if tip not in (1, 2, 3):
-		tip = 1              # 0 (intrebare da/nu) se arata ca informatie: raspunsul nu se intoarce in aplicatie
+		tip = 1              # 0 (yes/no question) is shown as information: the answer is not returned to the app.
 	timeout = min(timeout, 3600) if timeout and timeout > 0 else -1
 	acum = CEAS()
 	if acum - _ULTIMUL_MESAJ[0] < PAUZA_MESAJ_S:
@@ -2212,7 +2233,7 @@ def h_message(c):
 
 
 def h_servicelistreload(c):
-	# Textele fac parte din protocolul editorilor de canale si raman neschimbate.
+	# Texts are part of the channel editor protocol and remain unchanged.
 	texte = {0: "reloaded both", 1: "reloaded servicelist", 2: "reloaded bouquets",
 		3: "reloaded transponders", 4: "reloaded parentalcontrol white-/blacklist"}
 	mod = c.intreg("mode") if b"mode" in c.r.args else 0
@@ -2234,7 +2255,7 @@ def _subservicii(c, flux=False):
 		lista.append((ref, curat(c.M.nume_serviciu(ref)) or "N/A"))
 		vazute = {ref}
 		try:
-			# Subcanalele vin din serviciul curent si pentru cererile de flux.
+			# Subchannels come from the current service and for stream requests.
 			for r, n in c.M.subservicii(flux):
 				if ref_buna(r) and r not in vazute:
 					lista.append((r, curat(n)))
@@ -2258,10 +2279,10 @@ def h_streamsubservices(c):
 	return _subservicii(c, True)
 
 
-# ---------------------------------------------------------------- buchetele si canalele
+# ---------------------------------------------------------------- bouquets and channels
 
 def _buchete(M, tip):
-	"""[(ref, nume)] buchetele filei, ca lista de pe televizor; niciodata goala: „Toate canalele” la nevoie."""
+	"""[(ref, name)] file bouquets, like the list on the TV; never empty: "All channels" if needed."""
 	try:
 		surse = [(r, curat(n)) for r, n in M.surse(tip) if ref_buna(r)]
 	except Exception as eroare:
@@ -2273,7 +2294,7 @@ def _buchete(M, tip):
 			if n.endswith(coada):
 				n = n[:-len(coada)]
 		if n == "Favourites":
-			# numele implicit din fisier (engleza enigma2), tradus ca in lista de pe receptor
+			# Default name from file (enigma2 English), translated as in the list on the receiver.
 			n = _t("Favourites")
 		rez.append((r, n or r))
 	if not rez:
@@ -2282,13 +2303,13 @@ def _buchete(M, tip):
 
 
 def radacinaBuchete(tip):
-	"""Radacina buchetelor filei (bouquets.tv / bouquets.radio), ca in ChannelSelection."""
+	"""Root of the bouquet file (bouquets.tv / bouquets.radio), as in ChannelSelection."""
 	return '1:7:%d:0:0:0:0:0:0:0:FROM BOUQUET "bouquets.%s" ORDER BY bouquet' % (1 if tip == "tv" else 2, tip)
 
 
 def _buchetPermis(M, ref):
-	"""(tip, ref) daca `ref` e unul din buchetele date de noi (sau lista de pe televizor, sau „Toate canalele”); altfel
-	None. Nicio alta interogare venita din retea nu ajunge la eServiceCenter."""
+	"""(type, ref) if `ref` is one of the bouquets given by us (or the list on the TV, or "All channels"); otherwise
+	None. No other query coming from the network reaches eServiceCenter."""
 	if not ref_buna(ref):
 		return None
 	for tip in ("tv", "radio"):
@@ -2303,15 +2324,15 @@ def _buchetPermis(M, ref):
 	sateliti = getattr(M, "sateliti", None)
 	if sateliti is not None:
 		for tip in ("tv", "radio"):
-			# Numai adrese generate de receptor, niciodata interogari alese de client.
+			# Only addresses generated by the receiver, never queries chosen by the client.
 			if any(r == ref for r, _n in sateliti(tip)):
 				return tip, ref
 	return None
 
 
 def _radacinaCeruta(ref):
-	"""Fila daca `ref` e radacina buchetelor; un singur buchet (Favorite, „mai multe buchete” oprit) nu e radacina:
-	pentru el se dau canalele."""
+	"""File if `ref` is the bouquet root; a single bouquet (Favorites, "more bouquets" off) is not a root: for
+	it, channels are given."""
 	for tip in ("tv", "radio"):
 		if ref == radacinaBuchete(tip):
 			return tip
@@ -2319,7 +2340,7 @@ def _radacinaCeruta(ref):
 
 
 def _canale(M, bref, cu_marcaje=False, ascunse=False):
-	"""[(ref, nume)] din buchet, in ordinea lui; marcajele numai cu `cu_marcaje`, cele ascunse numai cu `ascunse`."""
+	"""[(ref, name)] from bouquet, in its order; markers only with `cu_marcaje`, hidden ones only with `ascunse`."""
 	rez = []
 	try:
 		continut = M.continut(bref)
@@ -2343,7 +2364,7 @@ def _canale(M, bref, cu_marcaje=False, ascunse=False):
 
 
 def _servicii(c):
-	"""getservices: fara sRef buchetele TV; cu radacina, buchetele filei; cu un buchet, canalele lui (cu marcaje)."""
+	"""getservices: without sRef TV bouquets; with root, file bouquets; with a bouquet, its channels (with markers)."""
 	M = c.M
 	ref = c.arg("sRef", maxim=MAX_REF).strip()
 	if not ref:
@@ -2386,7 +2407,7 @@ def h_bouquets(c):
 	return _json(c.r, {"result": True, "bouquets": [[r, n] for r, n in _buchete(c.M, tip)]})
 
 
-# ---------------------------------------------------------------- ghidul (EPG)
+# ---------------------------------------------------------------- the guide (EPG)
 
 def _evXml(ev, ref, nume, acum):
 	if ev is None:
@@ -2408,7 +2429,7 @@ def _evJson(ev, ref, nume, acum):
 
 
 def _lista(c, randuri):
-	"""randuri: [(ev sau None, ref, nume)] -> raspunsul XML / JSON al unei liste de emisiuni."""
+	"""rows: [(ev or None, ref, name)] -> XML / JSON response of a show list."""
 	acum = int(c.M.acum())
 	if c.fel == "api":
 		return _json(c.r, {"result": True, "events": [_evJson(ev, r, n, acum) for ev, r, n in randuri]})
@@ -2416,8 +2437,8 @@ def _lista(c, randuri):
 
 
 def _epgBuchet(M, bref, feluri):
-	"""Pentru fiecare canal din buchet, cate o emisiune pe fiecare fel (0 acum, 1 urmatoarea), in ordinea buchetului;
-	None unde nu sunt date. Un singur apel lookupEvent cu steagul X (o tupla pe cerere, si fara date)."""
+	"""For each channel in the bouquet, one show for each type (0 now, 1 next), in bouquet order; None where there
+	is no data. A single lookupEvent call with X flag (one tuple per request, and without data)."""
 	canale = _canale(M, bref)
 	cereri = ["IBDTSEX"]
 	harta = []
@@ -2435,7 +2456,7 @@ def _epgBuchet(M, bref, feluri):
 			_jurnal("EPG buchet: %s" % eroare)
 			rezultate = None
 	if rezultate is not None and len(rezultate) != len(cereri) - 1:
-		# o tupla pe cerere nu e garantata pentru orice referinta: cererile una cate una
+		# A tuple per request is not guaranteed for every reference: requests one by one.
 		rezultate = None
 	randuri = []
 	poz = 0
@@ -2490,7 +2511,7 @@ def h_epgservice(c):
 	if sfarsit is None or sfarsit <= 0:
 		minute = MINUTE_GHID
 	elif sfarsit < 100000:
-		minute = sfarsit                      # minute de la `time` (asa trimit clientii valorile mici)
+		minute = sfarsit                      # minutes from `time` (that's how clients send small values).
 	else:
 		minute = max(1, (sfarsit - inceput) // 60)
 	minute = max(1, min(minute, MINUTE_GHID))
@@ -2546,10 +2567,10 @@ def h_getcurrent(c):
 	])
 
 
-# ---------------------------------------------------------------- ghidul si navigarea folosite de clientii de telefon
+# ---------------------------------------------------------------- the guide and navigation used by phone clients
 
 def _epgLaMoment(M, canale, moment):
-	"""Cate o emisiune pe canal, inclusiv randurile goale. Steagul X pastreaza ordinea cererilor."""
+	"""One show per channel, including empty rows. X flag keeps the order of requests."""
 	harta = [(ref, nume, ref_epg(ref)) for ref, nume in canale[:MAX_EVENIMENTE]]
 	cereri = ["IBDTSEX"] + [(epgref, 0, moment) for _ref, _nume, epgref in harta if epgref]
 	try:
@@ -2590,7 +2611,7 @@ def _ghidPeBuchet(c, multi=False):
 	canale = _canale(c.M, bref)
 	if minute == 0:
 		return _lista(c, _epgLaMoment(c.M, canale, moment))
-	# endTime este un numar de minute. Fara limita ceruta, cel mult o saptamana si MAX_EVENIMENTE randuri.
+	# endTime is a number of minutes. Without a requested limit, at most one week and MAX_EVENIMENTE lines.
 	minute = MINUTE_GHID if minute == -1 else min(minute, MINUTE_GHID)
 	randuri = []
 	for ref, nume in canale[:MAX_EVENIMENTE]:
@@ -2641,7 +2662,7 @@ def h_epgsearch(c):
 
 
 def h_getsatellites(c):
-	"""Forma JSON ceruta de dreamDroid. Referintele sunt numai cele emise de lista nativa."""
+	"""JSON format requested by dreamDroid. References are only those issued by the native list."""
 	tip = "radio" if c.arg("stype").strip().lower() == "radio" else "tv"
 	lista = []
 	for ref, nume in c.M.sateliti(tip):
@@ -2653,7 +2674,7 @@ def h_getsatellites(c):
 
 
 class _CerereDinEveniment(_Cerere):
-	"""Datele EPG completeaza cererea numai pentru timeradd, fara schimbarea argumentelor HTTP."""
+	"""EPG data completes the request only for timeradd, without changing HTTP arguments."""
 	def __init__(self, baza, valori):
 		self.__dict__.update(baza.__dict__)
 		self.valori = valori
@@ -2666,7 +2687,7 @@ class _CerereDinEveniment(_Cerere):
 
 def h_timeraddbyeventid(c):
 	ref = _sref(c)
-	# canalele de internet au ghid, dar nu se pot inregistra (eServiceFactoryMP3::record): raspunsul ramane cel de dinainte
+	# Internet channels have a guide, but cannot be recorded (eServiceFactoryMP3::record): the response remains the previous one.
 	epgref = ref_epg(ref) if ref and _campuri(ref)[0][0] == 1 else None
 	eventid = c.intreg("eventid")
 	if epgref is None or eventid is None or not 0 <= eventid <= 65535:
@@ -2686,7 +2707,7 @@ def h_timeraddbyeventid(c):
 	return h_timeradd(_CerereDinEveniment(c, valori))
 
 
-# ---------------------------------------------------------------- temporizatoarele
+# ---------------------------------------------------------------- timers
 
 def _refTemporizator(t):
 	try:
@@ -2713,7 +2734,7 @@ def _numeTemporizator(t, M):
 
 
 def _decodare():
-	"""Components/HdsDecodare cand programul de decodare e pe receptor, altfel None (DECODAREA, sus)."""
+	"""Components/HdsDecodare when the decoding program is on the receiver, otherwise None (DECODING, above)."""
 	try:
 		from Components import HdsDecodare
 	except ImportError:
@@ -2794,7 +2815,7 @@ def _locuri(M):
 
 
 def _campuriTemporizator(c, t=None):
-	"""Campurile noi din cerere (sRef, begin, end, name, ...) -> (dict, None) sau (None, motivul)."""
+	"""New fields in request (sRef, begin, end, name, ...) -> (dict, None) or (None, reason)."""
 	M = c.M
 	ref = c.arg("sRef", maxim=MAX_REF).strip()
 	inceput, sfarsit = c.intreg("begin"), c.intreg("end")
@@ -2827,7 +2848,7 @@ def _campuriTemporizator(c, t=None):
 	eit = c.intreg("eit")
 	if eit is not None and eit >= 0:
 		campuri["eit"] = eit
-	# DOSARUL INREGISTRARII: un loc se ia pe loc; alt dosar il verifica h_timeradd pe firul pentru fisiere
+	# RECORDING FOLDER: a location is taken on the spot; another folder is verified by h_timeradd on the file thread.
 	loc = curat(c.arg("dirname", maxim=MAX_CALE + 1), MAX_CALE + 1).strip()
 	if loc and loc.lower() != "none":
 		cu_bara = loc if loc.endswith("/") else loc + "/"
@@ -2841,7 +2862,7 @@ def _campuriTemporizator(c, t=None):
 	etichete = [x for x in c.arg("tags").split() if _ETICHETA.match(x)][:MAX_ETICHETE]
 	if etichete:
 		campuri["tags"] = etichete
-	# DECODAREA (sus): numai cu programul de decodare; o valoare necunoscuta lasa alegerea din oficiu
+	# DECODING (above): only with the decoding program; an unknown value leaves the default choice.
 	D = _decodare()
 	if D is not None and c.arg("decodare", None) is not None:
 		mai_tarziu = D.dinCerere(c.arg("decodare"))
@@ -2851,8 +2872,8 @@ def _campuriTemporizator(c, t=None):
 
 
 def _suprapuse(lista, M):
-	"""Acelasi text ca pagina /timers (temporizatoare_web._mesajSuprapunere): cu ce se suprapune (primul din
-	lista e chiar temporizatorul nou) sau, cand e singur, ca niciun tuner nu poate prinde canalul la ora aleasa."""
+	"""Same text as /timers page (temporizatoare_web._mesajSuprapunere): what it overlaps with (the first in
+	the list is the new timer itself) or, when alone, that no tuner can catch the channel at the chosen time."""
 	from . import temporizatoare_web
 	try:
 		return temporizatoare_web._mesajSuprapunere(list(lista or []), M.H())
@@ -2862,8 +2883,8 @@ def _suprapuse(lista, M):
 
 
 def h_timeradd(c):
-	"""DOSARUL INREGISTRARII (sus): un dosar care nu e loc al inregistrarilor se verifica pe firul FIR_INREGISTRARI
-	(un disc USB adormit nu tine televizorul), iar temporizatorul se pune si raspunsul pleaca dupa, pe firul enigma2."""
+	"""RECORDING FOLDER (above): a folder that is not a recording location is verified on thread FIR_INREGISTRARI (a
+	sleeping USB disk does not hold the TV), and the timer is set and the response leaves after, on thread enigma2."""
 	M = c.M
 	campuri, motiv = _campuriTemporizator(c)
 	if motiv:
@@ -2898,7 +2919,7 @@ def h_timeradd(c):
 
 
 def _montari(cale="/proc/mounts"):
-	"""{punctul de montare: felul sistemului de fisiere}, din /proc/mounts (un spatiu din cale vine ca \\040)."""
+	"""{mount point: file system type}, from /proc/mounts (a space in the path comes as \\040)."""
 	rez = {}
 	try:
 		with open(cale, encoding="utf-8") as f:
@@ -2912,9 +2933,9 @@ def _montari(cale="/proc/mounts"):
 
 
 def dosarInregistrare(dosar):
-	"""Pe firul pentru fisiere (isdir, access, realpath si /proc/mounts). `dosar` (text verificat de dosarCerut, sub
-	RADACINI_INREGISTRARI) e un dosar existent in care se poate scrie, iar calea lui reala sta pe un disc: punctul de
-	montare al ei nu e radacina receptorului si nu e o memorie (FARA_DISC). -> `dosar` sau None."""
+	"""On the file thread (isdir, access, realpath and /proc/mounts). `dosar` (text verified by dosarCerut,
+	under RADACINI_INREGISTRARI) is an existing folder that can be written to, and its real path is on a disk:
+	its mount point is not the receiver root and not memory (FARA_DISC). -> `dosar` or None."""
 	try:
 		if not os.path.isdir(dosar) or not os.access(dosar, os.W_OK):
 			return None
@@ -2930,9 +2951,9 @@ def dosarInregistrare(dosar):
 
 
 def _puneTemporizator(c, campuri, dosar_respins=False):
-	"""Temporizatorul din `campuri` (_campuriTemporizator), pe firul enigma2. `dosar_respins`: dirname cerut nu a trecut,
-	inregistrarea merge in locul obisnuit (mesajul o spune). Cu justplay (temporizator de comutare) mesajele spun
-	comutarea, nu inregistrarea, iar dosarul nu se pomeneste (o comutare nu scrie nimic pe disc)."""
+	"""The timer from `campuri` (_timerFields), on thread enigma2. `dosar_respins`: requested dirname did not pass, the recording
+	goes to the usual location (the message states it). With justplay (switching timer) the messages state the
+	switching, not the recording, and the folder is not mentioned (a switch writes nothing to disk)."""
 	M = c.M
 	from . import temporizatoare_web
 	sr, motiv = temporizatoare_web._serviciu(campuri["ref"], M.serviciu())
@@ -3021,7 +3042,7 @@ def h_recordnow(c):
 
 
 def caleInLoc(cale, locuri):
-	"""Pe firul pentru fisiere: un fisier obisnuit (nu legatura) a carui cale reala sta sub calea reala a unui loc."""
+	"""On the file thread: a regular file (not a link) whose real path is under the real path of a location."""
 	try:
 		if os.path.islink(cale) or not os.path.isfile(cale):
 			return False
@@ -3088,8 +3109,8 @@ def h_timercleanup(c):
 
 
 def h_timerchange(c):
-	"""Temporizatorul vechi se gaseste exact dupa channelOld + beginOld + endOld; schimbarea trece prin aceeasi
-	verificare a suprapunerii ca pe televizor (HdsInregistrariProgramate.modifica)."""
+	"""The old timer is found exactly by channelOld + beginOld + endOld; the change goes through the
+	same overlap check as on the TV (HdsInregistrariProgramate.modifica)."""
 	M = c.M
 	vechi = c.arg("channelOld", maxim=MAX_REF).strip()
 	inceput, sfarsit = c.intreg("beginOld"), c.intreg("endOld")
@@ -3137,7 +3158,7 @@ def h_getlocations(c):
 
 
 def _locImplicit(M):
-	"""Locul de acum al inregistrarilor, cu „/” la coada (/web/getcurrlocation si lista filmelor fara dirname)."""
+	"""Current recording location, with "/" at the end (/web/getcurrlocation and movie list without dirname)."""
 	loc = curat(M.loc_implicit(), 500)
 	if loc and not loc.endswith("/"):
 		loc += "/"
@@ -3151,28 +3172,28 @@ def h_getcurrlocation(c):
 	return _xml(c.r, "e2locations", [("e2location", loc)])
 
 
-# ---------------------------------------------------------------- inregistrarile (movielist)
-# Ce ruleaza unde:
-#   firul enigma2: textul lui dirname (dosarCerut), locurile (_locuri, din setari), locul de acum, functia listei
-#     panoului (M.lista_filme: setarile si modulul cu textele timpului), cititorul de texte DVB, numele canalelor
-#     (M.nume_serviciu, numai cu referinta fara cale: cu cale, enigma2 ar citi iar fisierele de pe disc), raspunsul;
-#   firul pentru fisiere FIR_INREGISTRARI: realpath (_radacina), lista panoului, .meta, .eit, .ap, subdosarele.
+# ---------------------------------------------------------------- recordings (movielist) What
+# runs where: thread
+#   enigma2: text of dirname (dosarCerut), locations (_locations, from settings), current location, panel
+#     list function (M.lista_filme: settings and module with time texts), DVB text reader, channel names
+#     (M.nume_serviciu, only with reference without path: with path, enigma2 would read files from disk again),
+#   response; file thread FIR_INREGISTRARI: realpath (_root), panel list, .meta, .eit, .ap, subfolders.
 
 def _fw():
-	"""filme_web: lista de filme a panoului (aceeasi sursa de date, nu o a doua)."""
+	"""filme_web: panel movie list (same data source, not a second one)."""
 	from . import filme_web
 	return filme_web
 
 
 def _textDvb():
-	"""Cititorul de texte DVB al imaginii (Components/HdsAnalizaFlux.text_dvb), luat pe firul enigma2."""
+	"""Image DVB text reader (Components/HdsAnalizaFlux.text_dvb), taken on the enigma2 thread."""
 	from Components.HdsAnalizaFlux import text_dvb
 	return text_dvb
 
 
 def dosarCerut(text):
-	"""Dosarul cerut (dirname), verificat numai ca text, fara disc: cale absoluta, fara „..”, fara \\x00 sau alte
-	caractere de control, cel mult MAX_CALE; intors cu „/” la coada. None daca nu e bun. Locul il verifica _radacina."""
+	"""Requested folder (dirname), verified only as text, without disk: absolute path, no "..", no \\x00 or other
+	control characters, at most MAX_CALE; returned with "/" at the end. None if not good. The location is verified by _root."""
 	if not text or len(text) > MAX_CALE or any(ord(ch) < 0x20 or 0x7f <= ord(ch) <= 0x9f for ch in text):
 		return None
 	if not os.path.isabs(text) or ".." in text.replace("\\", "/").split("/"):
@@ -3181,9 +3202,9 @@ def dosarCerut(text):
 
 
 def _radacina(dosar, locuri):
-	"""Pe firul pentru fisiere (realpath citeste discul). Calea reala a locului in care sta dosarul, cu separator la
-	coada, sau None daca dosarul real nu e in niciun loc. realpath urmeaza legaturile pana la capat, deci o legatura care
-	iese din loc nu trece; un loc care e chiar radacina discului („/”) nu se primeste."""
+	"""On the file thread (realpath reads the disk). Real path of the location where the folder sits, with separator at the
+	end, or None if the real folder is not in any location. realpath follows links to the end, so a link that goes out of the
+	location doesn't pass; a location that is the disk root itself ("/") is not received."""
 	real = os.path.realpath(dosar).rstrip(os.sep) + os.sep
 	for loc in locuri:
 		r = os.path.realpath(loc)
@@ -3196,8 +3217,8 @@ def _radacina(dosar, locuri):
 
 
 def _deschide(cale):
-	"""(fd, stat) pentru un fisier obisnuit de langa film; None pentru o legatura (ar putea arata in afara locului), o
-	teava sau un dispozitiv (citirea s-ar putea bloca) si pentru orice eroare."""
+	"""(fd, stat) for a regular file next to the movie; None for a link (could point outside the location),
+	a pipe or a device (reading could block) and for any error."""
 	import stat
 	try:
 		if os.path.islink(cale):
@@ -3228,7 +3249,7 @@ def _citesteFd(fd, maxim):
 
 
 def _fisierMic(cale, maxim=MAX_FISIER_MIC):
-	"""Primii `maxim` octeti dintr-un fisier obisnuit de langa film (_deschide), sau None."""
+	"""First `maximum` bytes from a regular file next to the movie (_deschide), or None."""
 	x = _deschide(cale)
 	if x is None:
 		return None
@@ -3241,8 +3262,8 @@ def _fisierMic(cale, maxim=MAX_FISIER_MIC):
 
 
 def _lungimeAp(cale):
-	"""Secundele din <inregistrare>.ap (perechi pozitie + pts, cate 8 octeti big-endian, lib/dvb/pvrparse.cpp): ultimul
-	pts minus primul, pe 33 de biti. 0 daca nu se poate."""
+	"""Seconds from <recording>.ap (position + pts pairs, 8 bytes each big-endian, lib/dvb/pvrparse.cpp): last
+	pts minus first, on 33 bits. 0 if not possible."""
 	x = _deschide(cale)
 	if x is None:
 		return 0
@@ -3264,9 +3285,9 @@ def _lungimeAp(cale):
 
 
 def meta(octeti):
-	"""<inregistrare>.meta (lib/dvb/metaparser.cpp, un camp pe rand): referinta canalului, titlul, descrierea, ora
-	inregistrarii, etichetele, lungimea in pts (90 kHz), marimea fisierului cand s-a masurat lungimea. Ce lipseste e gol
-	sau 0."""
+	"""<recording>.meta (lib/dvb/metaparser.cpp, one field per line): channel reference, title, description,
+	recording time, tags, length in pts (90 kHz), file size when length was measured. What's missing is empty
+	or 0."""
 	randuri = (octeti or b"").decode("utf-8", "replace").split("\n")
 
 	def rand(i):
@@ -3283,16 +3304,16 @@ def meta(octeti):
 
 
 def _prefixDvb(b):
-	"""Cati octeti din fata unui text DVB aleg setul de caractere (ETSI EN 300 468, anexa A)."""
+	"""How many bytes from the front of a DVB text choose the character set (ETSI EN 300 468, annex A)."""
 	if not b or b[0] >= 0x20:
 		return 0
 	return {0x10: 3, 0x1F: 2}.get(b[0], 1)
 
 
 def eit(octeti, titlu, text_dvb):
-	"""<inregistrare>.eit (un eveniment EIT: 12 octeti de antet, apoi descriptorii; lib/service/event.cpp) -> {"titlu",
-	"scurt", "lung"}, sau None. Limba: cea in care titlul e cel din .meta (aleasa la inregistrare), altfel prima.
-	Descrierea lunga: textele descriptorilor 0x4E ai limbii, lipite, cu setul de caractere scris o singura data."""
+	"""<recording>.eit (an EIT event: 12-byte header, then descriptors; lib/service/event.cpp) -> {"title",
+	"short", "long"}, or None. Language: the one from .meta (chosen at recording), otherwise the first
+	one. Long description: concatenated 0x4E descriptor texts, with the character set written only once."""
 	b = octeti or b""
 	if len(b) <= 12:
 		return None
@@ -3337,9 +3358,9 @@ def eit(octeti, titlu, text_dvb):
 
 
 def _datePeDisc(cale, marime, text_dvb):
-	"""Pe firul pentru fisiere: ce se citeste langa o inregistrare .ts (.meta, .eit, .ap). Lungimea din .meta numai cand
-	marimea scrisa acolo e a fisierului de acum (ca enigma2, lib/service/servicedvb.cpp), altfel din .ap. Langa un film
-	(mkv, mp4...) nu e nimic de citit: lungimea ramane 0."""
+	"""On the file thread: what is read next to a .ts recording (.meta, .eit, .ap). Length from .meta only when the size written
+	there matches the current file size (like enigma2, lib/service/servicedvb.cpp), otherwise from .ap. Next to a movie (mkv,
+	mp4...) there is nothing to read: length remains 0."""
 	if not cale.lower().endswith(".ts"):
 		return {"meta": None, "eit": None, "lungime": 0}
 	m = meta(_fisierMic(cale + ".meta"))
@@ -3354,8 +3375,8 @@ def _datePeDisc(cale, marime, text_dvb):
 
 
 def _subdosare(dosar):
-	"""Pe firul pentru fisiere: numele subdosarelor (fara cele ascunse, ca .Trash, si fara legaturi), pentru
-	„bookmarks”."""
+	"""On the file thread: names of subfolders (excluding hidden ones like .Trash, and no symlinks), for
+	"bookmarks"."""
 	fw = _fw()
 	rez = []
 	try:
@@ -3377,11 +3398,11 @@ def _subdosare(dosar):
 
 
 def citesteDosar(citeste, dosar, locuri, etichete, text_dvb, maxim=None):
-	"""Pe firul pentru fisiere. `citeste` e lista panoului (M.lista_filme), `dosar` si `locuri` sunt cai de disc. ->
-	{"stare": "strain"} (dosarul real nu e intr-un loc), {"stare": "necitit"} (dosarul lipseste: discul scos),
-	{"stare": "cazut"} (dosarul exista, dar lista panoului nu l-a putut citi: eroare de disc; filme_web.citesteLista
-	prinde OSError si da None) sau {"stare": "bun", "filme": [(intrarea listei, datele de pe disc)], "dosare": [...],
-	"taiat": bool}."""
+	"""On the file thread. `citeste` is the panel list (M.lista_filme), `dosar` and `locuri` are disk paths. ->
+	{"status": "foreign"} (real folder is not in a location), {"status": "unread"} (folder missing: disk removed),
+	{"status": "failed"} (folder exists, but panel list could not read it: disk error; filme_web.citesteLista catches
+	OSError and gives None) or {"status": "good", "movies": [(list entry, data from disk)], "folders": [...],
+	"truncated": bool}."""
 	maxim = maxim or MAX_FILME_APLICATII
 	radacina = _radacina(dosar, locuri)
 	if radacina is None:
@@ -3410,13 +3431,13 @@ def citesteDosar(citeste, dosar, locuri, etichete, text_dvb, maxim=None):
 
 
 def _codeazaCale(cale):
-	"""Calea in referinta, ca eServiceReference::toString: „:”, „%” si caracterele sub 0x20 ca %xx."""
+	"""Path in reference, as per eServiceReference::toString: ":", "%" and characters below 0x20 as %xx."""
 	return "".join("%%%02x" % ord(ch) if ch in ":%" or ord(ch) < 0x20 else ch for ch in cale)
 
 
 def _canalInregistrarii(M, ref):
-	"""Numele canalului inregistrarii: din lista de canale, dupa referinta din .meta (numai primele 10 campuri, fara
-	cale), altfel numele scris in referinta, altfel „”."""
+	"""Recording channel name: from the channel list, using the reference from .meta (only the first 10 fields, no path),
+	otherwise the name written in the reference, otherwise ""."""
 	c = _campuri(ref)
 	if c is None or c[0][0] != 1:
 		return ""
@@ -3434,13 +3455,13 @@ def _canalInregistrarii(M, ref):
 
 
 def _textLungime(secunde):
-	"""„M:SS” (minutele trec de 60: „224:57”), cum citesc Kodi si dreamDroid."""
+	""""M:SS" (minutes exceeding 60: "224:57"), as read by Kodi and dreamDroid."""
 	secunde = max(0, int(secunde or 0))
 	return "%d:%02d" % (secunde // 60, secunde % 60)
 
 
 def _oraFilm(t):
-	"""„9.10., 22:15”, ora locala; „” fara ora."""
+	""""9.10., 22:15", local time; "" if no time."""
 	if not t:
 		return ""
 	try:
@@ -3451,7 +3472,7 @@ def _oraFilm(t):
 
 
 def _film(M, e, d):
-	"""Un film pentru raspuns (firul enigma2): intrarea listei panoului si datele citite langa el."""
+	"""A movie for the response (enigma2 thread): the panel list entry and the data read next to it."""
 	cale = e.get("cale") or ""
 	nume_fisier = cale.replace("\\", "/").rsplit("/", 1)[-1]
 	m = d.get("meta") or {}
@@ -3488,16 +3509,16 @@ def _filmJson(f):
 
 
 def _filmeGoale(c, dosar, mesaj):
-	"""Fara filme (loc strain, dosar care lipseste): lista goala in XML (asa arata si un dosar gol), „result”: false si
-	mesajul in JSON."""
+	"""No movies (foreign location, missing folder): empty list in XML (this is how an empty folder looks), "result": false and the
+	message in JSON."""
 	if c.fel == "web":
 		return _xml(c.r, "e2movielist", [])
 	return _json(c.r, {"result": False, "message": mesaj, "directory": dosar, "movies": [], "bookmarks": []})
 
 
 def _filmeDiscOprit(c, dosar, eroare):
-	"""Lucrul de pe fir nu s-a intors (termen depasit, fir agatat de un disc care nu raspunde) sau a cazut cu o eroare
-	de disc: 503 cu Retry-After in XML (Kodi pastreaza lista veche; una goala ar sterge-o), „result”: false in JSON."""
+	"""Thread work did not return (timeout, thread hung on an unresponsive disk) or failed with a disk error: 503
+	with Retry-After in XML (Kodi keeps the old list; an empty one would delete it), "result": false in JSON."""
 	_jurnal("lista filmelor din %s: %s %s" % (dosar, type(eroare).__name__, eroare))
 	if not (isinstance(eroare, (OSError, IOError)) or type(eroare).__name__ in ("TermenDepasit", "FirAgatat")):
 		return _refuz(c.r, (500, _t("Eroare pe receptor."), None))
@@ -3505,7 +3526,7 @@ def _filmeDiscOprit(c, dosar, eroare):
 
 
 def _filmeIndisponibile(c, dosar, mesaj):
-	"""Discul nu a dat lista (nu raspunde sau a cazut in timpul citirii): 503 cu Retry-After in XML, „result”: false in
+	"""Disk did not provide the list (unresponsive or failed during read): 503 with Retry-After in XML, "result": false in
 	JSON."""
 	if c.fel == "web":
 		return _refuz(c.r, (503, mesaj, {b"retry-after": str(TERMEN_FILME_S).encode("ascii")}))
@@ -3532,8 +3553,8 @@ def _filmeRaspuns(c, dosar, rez):
 
 
 def h_movielist(c):
-	"""/web/movielist si /api/movielist[?dirname=&tag=]: filmele unui loc al inregistrarilor (sau ale unui dosar din el).
-	Discul se citeste numai pe firul FIR_INREGISTRARI; raspunsul pleaca de aici, de pe firul enigma2, in `dupa`."""
+	"""/web/movielist and /api/movielist[?dirname=&tag=]: movies in a recording location (or a folder within it). The
+	disk is read only on thread FIR_INREGISTRARI; the response leaves from here, on thread enigma2, in `dupa`."""
 	M = c.M
 	request = c.r
 	cerut = c.arg("dirname", maxim=MAX_CALE + 1)
@@ -3570,24 +3591,24 @@ def h_movielist(c):
 	return c.NOT_DONE_YET
 
 
-# ---------------------------------------------------------------- etichetele (gettags)
-# /web/gettags si /api/gettags (0.2.8): etichetele pe care aplicatiile le arata ca filtru al listei
-# inregistrarilor (dreamDroid le ia de aici si cere apoi /web/movielist?tag=). Ca pe televizor, unde lista
-# inregistrarilor arata etichetele filmelor din dosarul deschis: etichetele din .meta ale inregistrarilor din locul de
-# acum (aceeasi lista ca /web/movielist fara dirname: lista panoului, aceleasi paze pentru loc si legaturi, cel mult
-# MAX_FILME_APLICATII filme, discul citit numai pe firul FIR_INREGISTRARI, cu TERMEN_FILME_S), plus etichetele
-# temporizatoarelor (in memorie, pe firul enigma2). Imaginea nu are fisierul movietags al altor imagini. Raspunsul:
-# alfabetic, fara dubluri, cel mult MAX_ETICHETE_LISTA; XML <e2tags><e2tag>...</e2tag></e2tags>, JSON {"result": true,
-# "tags": [...]}. Locul lipsa (disc scos) sau strain: numai etichetele temporizatoarelor. Discul care nu raspunde sau
-# cade la citire: ca la lista, XML 503 cu Retry-After (aplicatia pastreaza ce avea), JSON "result": false cu mesajul.
+# ---------------------------------------------------------------- tags (gettags)
+# /web/gettags and /api/gettags (0.2.8): tags that applications show as a filter for the recording
+# list (dreamDroid takes them from here and then requests /web/movielist?tag=). Like on the TV, where the
+# recording list shows tags of movies in the opened folder: tags from .meta of recordings in the current location
+# (same list as /web/movielist without dirname: panel list, same guards for location and links, at most MAX_FILME_APLICATII
+# movies, disk read only on thread FIR_INREGISTRARI, with TERMEN_FILME_S), plus timer tags (in memory, on
+# thread enigma2). The image does not have the movietags file of other images. Response: alphabetical, no duplicates,
+# at most MAX_ETICHETE_LISTA; XML <e2tags><e2tag>...</e2tag></e2tags>, JSON {"result": true, "tags": [...]}.
+# Missing location (disk removed) or foreign: only timer tags. Disk not responding or failing during read: like
+# for the list, XML 503 with Retry-After (application keeps what it had), JSON "result": false with the message.
 
 MAX_ETICHETE_LISTA = 200
 
 
 def citesteEtichete(citeste, dosar, locuri, maxim=None):
-	"""Pe firul pentru fisiere: etichetele din .meta ale inregistrarilor din `dosar` (cale de disc), pe lista panoului,
-	cu pazele lui citesteDosar, fara .eit si .ap. -> {"stare": "strain" | "necitit" | "cazut"} sau {"stare": "bun",
-	"etichete": [...]} (in ordinea intalnirii, fara dubluri)."""
+	"""On the file thread: tags from .meta of recordings in `dosar` (disk path), on the panel list, with citesteDosar
+	guards, without .eit and .ap. -> {"status": "foreign" | "unread" | "failed"} or {"status": "good",
+	"tags": [...]} (in order of encounter, no duplicates)."""
 	maxim = maxim or MAX_FILME_APLICATII
 	radacina = _radacina(dosar, locuri)
 	if radacina is None:
@@ -3612,7 +3633,7 @@ def citesteEtichete(citeste, dosar, locuri, maxim=None):
 
 
 def _eticheteTemporizatoare(M):
-	"""Etichetele temporizatoarelor (in asteptare si terminate), din memorie."""
+	"""Timer tags (pending and finished), from memory."""
 	rez = []
 	try:
 		lista = _temporizatoare(M)
@@ -3626,7 +3647,7 @@ def _eticheteTemporizatoare(M):
 
 
 def _eticheteRaspuns(c, etichete, mesaj=None):
-	# fara dubluri numai la etichete identice: filtrul listei (/web/movielist?tag=) deosebeste literele mari de cele mici
+	# no duplicates only for identical tags: list filter (/web/movielist?tag=) is case-sensitive.
 	vazute = set()
 	for x in etichete:
 		x = curat(x, 40)
@@ -3648,8 +3669,8 @@ def _eticheteDiscOprit(c, din_temporizatoare, mesaj):
 
 
 def h_gettags(c):
-	"""/web/gettags si /api/gettags: etichetele inregistrarilor din locul de acum si ale temporizatoarelor. Discul se
-	citeste numai pe firul FIR_INREGISTRARI; raspunsul pleaca de pe firul enigma2, in `dupa`."""
+	"""/web/gettags and /api/gettags: recording labels in the current location and timers. The disk is read
+	only on thread FIR_INREGISTRARI; the response leaves on thread enigma2, in `dupa`."""
 	M = c.M
 	request = c.r
 	din_temporizatoare = _eticheteTemporizatoare(M)
@@ -3694,10 +3715,10 @@ def h_gettags(c):
 	return c.NOT_DONE_YET
 
 
-# ---------------------------------------------------------------- listele m3u
+# ---------------------------------------------------------------- m3u lists
 
 def _m3u(request, randuri, nume_fisier):
-	"""#EXTM3U, apoi #EXTINF si adresa pentru fiecare canal; numai `\\n` (Kodi ia randul cu getline)."""
+	"""#EXTM3U, then #EXTINF and address for each channel; only `\\n` (Kodi takes the line with getline)."""
 	request.setResponseCode(200)
 	request.setHeader(b"content-type", b"audio/x-mpegurl; charset=utf-8")
 	request.setHeader(b"content-disposition", ('attachment; filename="%s"' % nume_fisier).encode("ascii"))
@@ -3709,10 +3730,10 @@ def _m3u(request, randuri, nume_fisier):
 
 
 def ipPentruFlux(c):
-	"""Adresa receptorului din listele m3u (0.7.8): cea pe care a venit cererea, daca e o adresa IPv4 din casa (clientul
-	a ajuns deja la ea, deci si VLC sau Kodi ajung). Inainte era adresa iesirii implicite, adica Wi-Fi-ul cand receptorul
-	are si cablu si Wi-Fi, chiar daca omul intrase pe cablu (sau pe o retea Wi-Fi pe care telefonul nu o vede). O cerere
-	de pe receptor (127.0.0.1), din afara casei sau fara adresa: ca pana acum, M.ip()."""
+	"""Receiver address in m3u lists (0.7.8): the one the request came on, if it is an IPv4 address in the house (the client has
+	already reached it, so VLC or Kodi will too). Previously it was the default gateway address, i.e., Wi-Fi when the receiver has
+	both cable and Wi-Fi, even if the user entered via cable (or a Wi-Fi network the phone doesn't see). A request from the
+	receiver (127.0.0.1), from outside the house, or without an address: as before, M.ip()."""
 	try:
 		h = str(c.r.getHost().host or "")
 	except Exception:
@@ -3752,10 +3773,10 @@ def h_streamcurrentm3u(c):
 	return _m3u(c.r, [(curat(M.nume_serviciu(ref)) or ref, adresa)] if adresa else [], "stream.m3u")
 
 
-# ---------------------------------------------------------------- siglele (/picon, /file), captura (/grab)
+# ---------------------------------------------------------------- logos (/picon, /file), capture (/grab)
 
 def _caleSigla(M, nume):
-	"""Calea fisierului <nume>.png in dosarele siglelor (aceleasi ca Renderer/Picon.py); None daca nu e."""
+	"""Path of the <name>.png file in the picon folders (same as Renderer/Picon.py); None if it doesn't exist."""
 	if not _NUME_SIGLA.match(nume or ""):
 		return None
 	for d in M.cai_sigle():
@@ -3766,7 +3787,7 @@ def _caleSigla(M, nume):
 
 
 def _siglaDinFisier(M, cale):
-	"""/file?file=: numai un PNG dintr-un dosar de sigle (fara .. si fara legaturi care ies din dosar)."""
+	"""/file?file=: only a PNG from a picon folder (no .. and no symlinks exiting the folder)."""
 	if not cale or "\x00" in cale or not cale.lower().endswith(".png"):
 		return None
 	reala = os.path.realpath(cale)
@@ -3778,7 +3799,7 @@ def _siglaDinFisier(M, cale):
 
 
 def _servesteSigla(c, gaseste, NOT_DONE_YET):
-	"""Cautarea si citirea pe firul pentru fisiere (un disc USB adormit nu tine televizorul); raspunsul pe firul enigma2."""
+	"""Search and read on the file thread (a sleeping USB disk does not hold up the TV); response on the enigma2 thread."""
 	request = c.r
 	cap = request.method == b"HEAD"
 
@@ -3811,17 +3832,17 @@ def _servesteSigla(c, gaseste, NOT_DONE_YET):
 	return NOT_DONE_YET
 
 
-# ---------------------------------------------------------------- redarea inregistrarilor (/file, ts.m3u)
-# Ce ruleaza unde:
-#   firul enigma2: textul caii (tipRedare) si al antetului Range (intervalCerut), locurile (din setari), limita,
-#     antetele raspunsului si fiecare scriere pe conexiune (_Flux, producatorul Twisted);
-#   firul fluxului (_Flux._fir, cate unul pentru fiecare flux, niciodata firul „inregistrari” al listei): realpath,
-#     deschiderea si fstat (_deschideFlux), fiecare bucata (_citesteBucata), inchiderea fisierului. Rezultatele ajung pe
-#     firul enigma2 prin M.predaPeFir.
+# ---------------------------------------------------------------- recording playback (/file, ts.m3u)
+# What runs where:
+#   thread enigma2: text of path (tipRedare) and Range header (intervalCerut), locations (from settings),
+#     limit, response headers and each write to connection (_Stream, Twisted producer);
+#   stream thread (_Stream._thread, one for each stream, never the "recordings" thread of the list):
+#     realpath, opening and fstat (_openStream), each chunk (_readChunk), closing the file. Results reach thread
+#     enigma2 via M.predaPeFir.
 
 _INTERVAL = re.compile(r"^\s*bytes\s*=\s*(\d{0,18})\s*-\s*(\d{0,18})\s*$", re.I)
-_FLUXURI = []           # fluxurile /file in lucru (firul enigma2); locul se elibereaza cand raspunsul se incheie
-_FIRE_FLUX = [0]        # firele de citire vii (si cele ramase pe un disc care nu raspunde)
+_FLUXURI = []           # /file streams in progress (enigma2 thread); location is released when the response ends.
+_FIRE_FLUX = [0]        # active read threads (and those remaining on an unresponsive disk).
 
 
 def _extensie(cale):
@@ -3830,9 +3851,9 @@ def _extensie(cale):
 
 
 def tipRedare(cale, locuri):
-	"""Tipul MIME al unui fisier cerut prin /file pentru redare, sau None. Numai textul, fara disc (firul enigma2):
-	extensie din TIPURI_REDARE si cale intr-un loc al inregistrarilor sau intr-un dosar din el (fisierPermis: cale
-	absoluta, fara „..”, fara caractere de control, cel mult MAX_CALE)."""
+	"""MIME type of a file requested via /file for playback, or None. Only text, without disk (thread enigma2):
+	extension from TIPURI_REDARE and path in a recording location or in a folder within it (fisierPermis:
+	absolute path, no "..", no control characters, at most MAX_CALE)."""
 	tip = TIPURI_REDARE.get(_extensie(cale))
 	if tip is None or not fisierPermis(cale, locuri):
 		return None
@@ -3840,9 +3861,9 @@ def tipRedare(cale, locuri):
 
 
 def intervalCerut(antet):
-	"""Antetul Range (text) -> (inceput, sfarsit), cu None pentru capatul lipsa: (a, None) = „bytes=a-”, (None, n) =
-	ultimii n octeti, (a, b) = de la a la b inclusiv. None fara antet si pentru unul care se ignora (atunci se da tot
-	fisierul, cu 200): alta unitate, mai multe intervale, scris altfel."""
+	"""Range header (text) -> (start, end), with None for missing end: (a, None) = "bytes=a-", (None, n) = last n bytes,
+	(a, b) = from a to b inclusive. None without header and for one that is ignored (then the whole file is given,
+	with 200): different unit, multiple intervals, written differently."""
 	m = _INTERVAL.match(antet or "")
 	if m is None or not (m.group(1) or m.group(2)):
 		return None
@@ -3850,9 +3871,9 @@ def intervalCerut(antet):
 
 
 def interval(cerut, marime):
-	"""(cod, inceput, sfarsit) pentru un fisier de `marime` octeti: 200 cu tot fisierul, 206 cu intervalul (sfarsitul
-	inclus, taiat la marime - 1) sau 416 cand intervalul nu are niciun octet in fisier (inceputul la capat sau dincolo
-	de el, sfarsitul inaintea inceputului, ultimii 0 octeti)."""
+	"""(code, start, end) for a file of `marime` bytes: 200 with the whole file, 206 with the interval
+	(end included, truncated to size - 1) or 416 when the interval has no bytes in the file (start at the
+	end or beyond it, end before start, last 0 bytes)."""
 	if cerut is None:
 		return 200, 0, marime - 1
 	a, b = cerut
@@ -3866,10 +3887,10 @@ def interval(cerut, marime):
 
 
 def _deschideFlux(cale, locuri):
-	"""Pe firul fluxului. (fd, marime) pentru fisierul de redat, sau None: calea reala (realpath, dupa toate
-	legaturile) in afara locurilor inregistrarilor, extensia caii reale necunoscuta, fisierul lipsa sau care nu e
-	obisnuit (legatura, teava, dispozitiv: _deschide, cu O_NOFOLLOW si O_NONBLOCK). Marimea e cea de acum (fstat): o
-	inregistrare care se scrie inca se da pana unde a ajuns."""
+	"""On the stream thread. (fd, size) for the file to be played, or None: real path (realpath, after
+	all links) outside recording locations, real path extension unknown, file missing or not regular (link,
+	pipe, device: _open, with O_NOFOLLOW and O_NONBLOCK). Size is the current one (fstat): a recording still
+	being written is provided up to where it has reached."""
 	reala = os.path.realpath(cale)
 	if _extensie(reala) not in TIPURI_REDARE or _radacina(os.path.dirname(reala), locuri) is None:
 		return None
@@ -3880,15 +3901,15 @@ def _deschideFlux(cale, locuri):
 
 
 def _citesteBucata(fd, pozitie, n):
-	"""Pe firul fluxului: cel mult `n` octeti de la `pozitie` (b"" la capatul fisierului)."""
+	"""On the stream thread: at most `n` bytes from `pozitie` (b"" at the end of the file)."""
 	os.lseek(fd, pozitie, 0)
 	return _citesteFd(fd, n)
 
 
 def _optiuniTcp():
-	"""(nivel, optiune, valoare) pentru legatura unui flux: TCP_USER_TIMEOUT (cat pot sta datele trimise fara
-	confirmare; acopera telefonul plecat in timp ce i se trimite) si keepalive 60 s + 6 sonde la 10 s (telefonul plecat
-	cat legatura sta), amandoua TERMEN_TCP_S. Pe Linux, numerele din nucleu cand modulul socket nu le are."""
+	"""(level, option, value) for stream link: TCP_USER_TIMEOUT (how long data sent without acknowledgment can
+	stay; covers phone disconnection while sending) and keepalive 60 s + 6 probes at 10 s (phone disconnection while
+	link is idle), both TERMEN_TCP_S. On Linux, kernel numbers when the socket module does not have them."""
 	import socket
 	import sys
 	linux = sys.platform.startswith("linux")
@@ -3904,8 +3925,8 @@ def _optiuniTcp():
 
 
 def _pazesteLegatura(request):
-	"""Legatura fluxului pazita (vezi _optiuniTcp). Fara transport TCP (probele) nu face nimic; o optiune pe care
-	nucleul nu o are se sare, fluxul merge oricum."""
+	"""Stream connection guarded (see _tcpOptions). Without TCP transport (probes) it does nothing; an option the kernel
+	doesn't have is skipped, the stream runs anyway."""
 	t = getattr(request, "transport", None)
 	if t is None or not hasattr(t, "getHandle"):
 		return
@@ -3923,11 +3944,11 @@ def _pazesteLegatura(request):
 
 
 class _Flux(object):
-	"""Un raspuns /file cu o inregistrare sau un film. Pe firul enigma2 e producatorul Twisted (push) al cererii:
-	pauseProducing, resumeProducing si stopProducing vin de la conexiune. Fisierul il tine firul fluxului (_fir), care
-	primeste prin `coada` cate o cerere de bucata (pozitie, octeti) sau None (gata: inchide fisierul si iese).
-	Frana: o singura bucata ceruta firului la un moment dat (in_lucru); urmatoarea se cere numai dupa ce cea dinainte a
-	fost data conexiunii (request.write) si numai cat conexiunea nu a cerut pauza (tamponul ei e plin)."""
+	"""A /file response with a recording or movie. On thread enigma2 is the Twisted producer (push) of the request:
+	pauseProducing, resumeProducing and stopProducing come from the connection. The file is held by the stream thread (_thread),
+	which receives via `coada` a chunk request (position, bytes) or None (done: close file and exit). Throttle: only one
+	chunk requested to the thread at a time (in_lucru); the next is requested only after the previous one has been given to the
+	connection (request.write) and only as long as the connection has not requested a pause (its buffer is full)."""
 
 	def __init__(self, c, cale_disc, cale, tip, cerut, locuri):
 		import queue
@@ -3942,21 +3963,21 @@ class _Flux(object):
 		self.coada = queue.Queue()
 		self.adresa = c.L.adresaClient(c.r) or "?"
 		self.cine = "%s (%s)" % (numeAplicatie(c.L.antet(c.r, b"user-agent")), self.adresa)
-		self.oprit = False          # raspunsul s-a incheiat (trimis, aplicatie plecata, termen, eroare)
-		self.raspuns = False        # antetele sunt hotarate
+		self.oprit = False          # response finished (sent, app left, timeout, error)
+		self.raspuns = False        # headers are decided.
 		self.pauza = False          # conexiunea a cerut pauza
-		self.in_lucru = False       # o bucata ceruta firului, inca nevenita
-		self.producator = False     # inregistrat la cerere (registerProducer)
+		self.in_lucru = False       # a chunk requested to the thread, not yet arrived.
+		self.producator = False     # registered on request (registerProducer).
 		self.termen = None
 		self.pozitie = 0
 		self.sfarsit = -1
 		self.lungime = 0
 		self.trimis = 0
 
-	# ------------------------------------------------ firul enigma2
+	# ------------------------------------------------ thread enigma2
 	def porneste(self):
-		"""Locul, termenul deschiderii si firul. True daca firul a pornit; raspunsul vine apoi din _deschis (sau din
-		_laTermen)."""
+		"""Location, open timeout and thread. True if the thread has started; response comes later from _opened (or from
+		_onTimeout)."""
 		_FLUXURI.append(self)
 		_FIRE_FLUX[0] += 1
 		_pazesteLegatura(self.r)
@@ -3974,7 +3995,7 @@ class _Flux(object):
 		return True
 
 	def _scurt(self, cod, text, antete=None):
-		"""Un raspuns fara fisier (eroare)."""
+		"""A response without a file (error)."""
 		try:
 			corp = _refuz(self.r, (cod, text, antete))
 			if not self.cap:
@@ -3984,8 +4005,8 @@ class _Flux(object):
 			_jurnal("raspunsul fluxului nu a plecat (aplicatie plecata?): %s" % e)
 
 	def _laTermen(self):
-		"""Discul nu a deschis fisierul in TERMEN_DESCHIDERE_S: 503 cu Retry-After. Firul, cand se intoarce, gaseste
-		fluxul oprit si inchide fisierul."""
+		"""The disk did not open the file in TERMEN_DESCHIDERE_S: 503 with Retry-After. The thread, when it returns, finds the
+		stream stopped and closes the file."""
 		self.termen = None
 		if self.oprit or self.raspuns:
 			return
@@ -3994,7 +4015,7 @@ class _Flux(object):
 		self._incheie("discul nu a raspuns in %d s" % TERMEN_DESCHIDERE_S)
 
 	def _deschis(self, rez):
-		"""Rezultatul deschiderii, de la fir: marimea (int), None (fisier care nu se da) sau eroarea."""
+		"""Result of opening, from the thread: size (int), None (file not provided) or the error."""
 		if self.termen is not None:
 			try:
 				self.termen.cancel()
@@ -4051,14 +4072,14 @@ class _Flux(object):
 		self._cere()
 
 	def _cere(self):
-		"""Urmatoarea bucata, daca nu e una in drum, daca nu e pauza si daca mai e ceva de trimis."""
+		"""Next chunk, if there isn't one on the way, if there is no pause and if there is still something to send."""
 		if self.oprit or self.pauza or self.in_lucru or self.pozitie > self.sfarsit:
 			return
 		self.in_lucru = True
 		self.coada.put((self.pozitie, min(BUCATA_FLUX, self.sfarsit + 1 - self.pozitie)))
 
 	def _bucata(self, b):
-		"""O bucata de la fir: pe conexiune, apoi urmatoarea (sau sfarsitul)."""
+		"""A chunk from the thread: on connection, then the next (or the end)."""
 		self.in_lucru = False
 		if self.oprit:
 			return
@@ -4069,7 +4090,7 @@ class _Flux(object):
 		self.pozitie += len(b)
 		self.trimis += len(b)
 		try:
-			self.r.write(b)         # Twisted poate chema aici pauseProducing (tamponul conexiunii plin)
+			self.r.write(b)         # Twisted can call pauseProducing here (connection buffer full).
 		except Exception as e:
 			self._taie("scrierea: %s" % e)
 			return
@@ -4080,7 +4101,7 @@ class _Flux(object):
 		else:
 			self._cere()
 
-	# producatorul (IPushProducer), chemat de conexiune
+	# producer (IPushProducer), called by connection
 	def pauseProducing(self):
 		self.pauza = True
 
@@ -4096,8 +4117,8 @@ class _Flux(object):
 		self._incheie("aplicatia a inchis legatura")
 
 	def _termina(self, motiv):
-		"""Raspunsul e intreg: producatorul scos INAINTE de finish (altfel urmatoarea cerere de pe aceeasi conexiune ar
-		gasi un producator ramas), apoi finish."""
+		"""Response is complete: producer removed BEFORE finish (otherwise the next request on the same connection would
+		find a remaining producer), then finish."""
 		if self.producator:
 			self.producator = False
 			try:
@@ -4111,8 +4132,8 @@ class _Flux(object):
 		self._incheie(motiv)
 
 	def _taie(self, motiv):
-		"""Fisierul nu mai da ce s-a promis in Content-Length (scurtat, sters, eroare de disc): conexiunea se inchide, iar
-		aplicatia vede un raspuns taiat, nu unul intreg cu alte date."""
+		"""File no longer provides what was promised in Content-Length (shortened, deleted, disk error): connection closes, and the
+		app sees a truncated response, not a complete one with other data."""
 		if self.producator:
 			self.producator = False
 			try:
@@ -4129,8 +4150,8 @@ class _Flux(object):
 		self._incheie(motiv)
 
 	def _incheie(self, motiv):
-		"""O singura data: locul se elibereaza pe loc (Kodi inchide o conexiune si deschide alta la fiecare salt), firul
-		primeste None (nu mai citeste, inchide fisierul) si fluxul intra in jurnal: cine, ce fisier, cat a trimis."""
+		"""Only once: location is released immediately (Kodi closes one connection and opens another at each jump), thread
+		receives None (stops reading, closes file) and the stream enters the log: who, what file, how much it sent."""
 		if self.oprit:
 			return
 		self.oprit = True
@@ -4152,7 +4173,7 @@ class _Flux(object):
 			pass
 
 	def _sigur(self, functie, *a):
-		"""Pe firul enigma2: o greseala neprevazuta inchide fluxul (locul se elibereaza, firul iese), nu il lasa agatat."""
+		"""On the enigma2 thread: an unforeseen error closes the stream (location is released, thread exits), does not leave it hanging."""
 		try:
 			functie(*a)
 		except Exception as e:
@@ -4162,10 +4183,10 @@ class _Flux(object):
 	def _firIesit(self):
 		_FIRE_FLUX[0] = max(0, _FIRE_FLUX[0] - 1)
 
-	# ------------------------------------------------ firul fluxului
+	# ------------------------------------------------ stream thread
 	def _fir(self):
-		"""Deschiderea, apoi cate o bucata la fiecare cerere din coada, pana la None; fisierul se inchide aici, pe acelasi
-		fir. Nu atinge cererea si nici starea de pe firul enigma2: preda totul prin M.predaPeFir."""
+		"""Opening, then one chunk for each request from the queue, until None; the file is closed here, on the same thread. It does
+		not touch the request or the state on thread enigma2: it hands everything over via M.predaPeFir."""
 		preda = self.M.predaPeFir
 		fd = None
 		try:
@@ -4198,7 +4219,7 @@ class _Flux(object):
 
 
 def _adresaFisier(c, cale):
-	"""http://<ip>[:port]/file?file=<cale codata> pentru listele m3u (fara parola), sau None fara adresa IP."""
+	"""http://<ip>[:port]/file?file=<encoded path> for m3u lists (no password), or None without IP address."""
 	from urllib.parse import quote
 	ip = c.M.ip()
 	if not ip:
@@ -4213,8 +4234,8 @@ def _adresaFisier(c, cale):
 
 
 def _listaFisier(c, cale):
-	"""/web/ts.m3u, /web/tsm3u, /api/tsm3u si /file?action=stream: lista m3u cu adresa /file a unei inregistrari (VLC,
-	playerele m3u). Numai textul; fisierul il verifica /file cand se reda."""
+	"""/web/ts.m3u, /web/tsm3u, /api/tsm3u and /file?action=stream: m3u list with the /file address of a recording (VLC,
+	m3u players). Only text; the file is verified by /file when played."""
 	adresa = None
 	if REDARE_INREGISTRARI and tipRedare(cale, _locuri(c.M)) is not None:
 		adresa = _adresaFisier(c, cale)
@@ -4229,9 +4250,9 @@ def h_tsm3u(c):
 
 
 def _servesteFisier(c, NOT_DONE_YET):
-	"""/file?file=<cale>: o inregistrare sau un film din locurile inregistrarilor (redarea, _Flux); orice alta cale
-	merge ca pana acum, la sigle (_servesteSigla: numai PNG din dosarele siglelor). Pe firul enigma2 nu se atinge
-	discul: textul caii si al lui Range, locurile din setari si limita."""
+	"""/file?file=<path>: a recording or movie from recording locations (playback, _Flux); any other path goes
+	as before, to picons (_servePicon: only PNG from picon folders). On the enigma2 thread the disk is not
+	touched: path and Range text, locations from settings and limit."""
 	request = c.r
 	M = c.M
 	cale = c.arg("file", maxim=MAX_CALE + 1)
@@ -4251,8 +4272,8 @@ def _servesteFisier(c, NOT_DONE_YET):
 	if len(_FLUXURI) >= MAX_FLUXURI or ale_lui >= MAX_FLUXURI_APARAT or _FIRE_FLUX[0] >= MAX_FIRE_FLUX:
 		_jurnal("flux refuzat: %s (%s), %s: %d fluxuri in lucru (%d ale lui), %d fire de citire" % (
 			numeAplicatie(c.L.antet(request, b"user-agent")), adresa, cale, len(_FLUXURI), ale_lui, _FIRE_FLUX[0]))
-		# fluxurile ocupate (ale aparatului sau toate), sau firele de citire ramase pe un disc care nu raspunde (se
-		# elibereaza abia cand se intoarce discul sau la repornirea enigma2): atunci mesajul e al discului
+		# occupied streams (of the device or all), or read threads remaining on an unresponsive disk (released
+		# only when the disk returns or on enigma2 restart): then the message is the disk's.
 		if len(_FLUXURI) >= MAX_FLUXURI or ale_lui >= MAX_FLUXURI_APARAT:
 			text = _t(TXT_FLUXURI_OCUPATE) % (MAX_FLUXURI_APARAT, MAX_FLUXURI)
 		else:
@@ -4268,18 +4289,18 @@ def _servesteFisier(c, NOT_DONE_YET):
 	return NOT_DONE_YET
 
 
-# ---------------------------------------------------------------- transcodarea spre telefon (/web/stream, TRC)
+# ---------------------------------------------------------------- transcoding to phone (/web/stream, TRC)
 
 def h_stream(c):
-	"""/web/stream?StreamService=: canalul pentru transtreamproxy (Vu+ cu codor, portul 8002); flux_transcodare_web.py."""
+	"""/web/stream?StreamService=: channel for transtreamproxy (Vu+ with encoder, port 8002); flux_transcodare_web.py."""
 	from . import flux_transcodare_web
 	return flux_transcodare_web.h_stream(c)
 
 
 def _fluxTranscodare(request, L, adresa):
-	"""True pentru transtreamproxy de pe receptor pe /web/stream, fara parola pusa in casa (flux_transcodare_web). Numai
-	fara antetul Host: transtreamproxy nu-l trimite, orice browser il trimite (si o pagina re-legata prin DNS la
-	127.0.0.1, deschisa in navigatorul receptorului, ar avea Host-ul ei)."""
+	"""True for transtreamproxy from receiver on /web/stream, without password set in the house (flux_transcodare_web).
+	Only without Host header: transtreamproxy doesn't send it, any browser sends it (and a page re-linked via DNS
+	to 127.0.0.1, opened in the receiver's browser, would have its Host)."""
 	cale = getattr(request, "path", b"") or b""
 	if not isinstance(cale, bytes) or not cale.startswith(b"/web/stream") or not esteReceptorul(adresa):
 		return False
@@ -4293,7 +4314,7 @@ def _fluxTranscodare(request, L, adresa):
 		return False
 
 
-# ---------------------------------------------------------------- tabelele rutelor
+# ---------------------------------------------------------------- route tables
 
 RUTE_WEB = {
 	b"deviceinfo": h_deviceinfo, b"about": h_about, b"currenttime": h_currenttime, b"signal": h_signal,
@@ -4332,10 +4353,10 @@ RUTE_API = {
 
 
 class Legaturi(object):
-	"""Ce ia modulul din plugin.py: cele doua setari (activ, afara), daca se cere parola omului si in casa (codAcasa), adresa
-	clientului, antetele, daca Host-ul numeste receptorul (gazdaProprie, cu terminatiile routerelor), daca cererea are
-	cookie-ul interfetei (areCookie), cheia pentru scripturi, tastele,
-	pornirea canalului, clasa capturii. Probele dau ale lor."""
+	"""What the module takes from plugin.py: the two settings (active, outside), if the user password is required at home
+	(codAcasa), client address, headers, if the Host names the receiver (gazdaProprie, with router suffixes), if the
+	request has the interface cookie (areCookie), key for scripts, keys,
+	channel start, capture class. Probes provide their own."""
 
 	def __init__(self, **campuri):
 		self.__dict__.update(campuri)
@@ -4346,7 +4367,7 @@ def _serveste(request, fel, nume, L, M, NOT_DONE_YET, captura):
 	if eroare is not None:
 		return _refuz(request, eroare)
 	c = _Cerere(request, L, M, fel)
-	c.NOT_DONE_YET = NOT_DONE_YET          # raspunsurile care asteapta discul (lista filmelor)
+	c.NOT_DONE_YET = NOT_DONE_YET          # responses waiting for the disk (movie list).
 	if fel == "web":
 		nume = request.postpath[0] if getattr(request, "postpath", None) else b""
 		h = RUTE_WEB.get(nume)
@@ -4377,7 +4398,7 @@ def _serveste(request, fel, nume, L, M, NOT_DONE_YET, captura):
 
 
 def _captura(c, captura):
-	"""/grab: parametrii aplicatiilor (format, mode sau o/v, r) pe cei ai capturii panoului (format, mode, width)."""
+	"""/grab: app parameters (format, mode or o/v, r) on those of the panel capture (format, mode, width)."""
 	if captura is None:
 		return _refuz(c.r, (404, "Not found", None))
 	fmt = "png" if c.arg("format").strip().lower() == "png" else "jpg"
@@ -4397,8 +4418,8 @@ def _captura(c, captura):
 
 
 def rute(resource, NOT_DONE_YET, L, M=None):
-	"""Resursele: {"web": /web, "picon": /picon, "file": /file, "grab": /grab, "api": {nume: resursa noua de sub /api},
-	"alege": functie(nume, resursa veche) pentru cele trei rute care exista deja}."""
+	"""Resources: {"web": /web, "picon": /picon, "file": /file, "grab": /grab, "api": {name: new resource under /api},
+	"choose": function(name, old resource) for the three routes that already exist}."""
 	_LEG["L"] = L
 	_LEG["M"] = M
 
@@ -4406,7 +4427,7 @@ def rute(resource, NOT_DONE_YET, L, M=None):
 	Captura = getattr(L, "captura", None)
 	if Captura is not None:
 		class _CapturaAplicatii(Captura):
-			"""Captura panoului, dupa bariera de aici (aplicatiile nu au cookie)."""
+			"""Panel capture, after the barrier here (apps don't have cookies)."""
 
 			def _poarta(self, request):
 				return "aplicatie", None
@@ -4429,8 +4450,8 @@ def rute(resource, NOT_DONE_YET, L, M=None):
 				return _refuz(request, (500, _t("Eroare pe receptor."), None))
 
 	class _Alege(resource.Resource):
-		"""/api/statusinfo, /api/zap, /api/remotecontrol: forma compatibila pentru aplicatii (Basic, fara ?token=),
-		ruta de pana acum pentru panou si scripturi."""
+		"""/api/statusinfo, /api/zap, /api/remotecontrol: compatible form for apps (Basic, without ?token=),
+		route used so far for panel and scripts."""
 		isLeaf = True
 
 		def __init__(self, vechi, nou):
@@ -4453,18 +4474,18 @@ def rute(resource, NOT_DONE_YET, L, M=None):
 	}
 
 
-# ---------------------------------------------------------------- setarile (ecranul de pe televizor si /settings)
+# ---------------------------------------------------------------- settings (the screen on the TV and /settings)
 
 def stareSetari(activ, afara=False):
-	"""Pentru GET /api/interface-web: cele doua setari si aplicatiile vazute. Parola pentru aplicatii NU: e ascunsa
-	(puncte) si o da numai POST /api/interface-web-secrets?ce=parola, la butonul "Arată" (plugin.py)."""
+	"""For GET /api/interface-web: the two settings and seen apps. Password for apps NO: it is hidden (dots) and is
+	only given by POST /api/interface-web-secrets?what=password, at the "Show" button (plugin.py)."""
 	return {"aplicatii": bool(activ), "aplicatii_afara": bool(afara), "aplicatii_vazute": vazute() if activ else []}
 
 
 def seteaza(cheie, text, aplicatii, afara, salveaza, cod_acasa=False):
-	"""POST /api/interface-web-set?aplicatii=0|1 sau ?aplicatii_afara=0|1 (`cheie`). `aplicatii` si `afara` sunt
-	config.plugins.hdswebcontrol.aplicatii si .aplicatii_afara, `salveaza` scrie setarile pe disc. `cod_acasa`: omul
-	si-a pus parola din reteaua de acasa pentru interfata web (atunci aplicatiile o cer si din casa, mesajul o spune)."""
+	"""POST /api/interface-web-set?apps=0|1 or ?aplicatii_afara=0|1 (`cheie`). `aplicatii` and `afara` are
+	config.plugins.hdswebcontrol.apps and .aplicatii_afara, `salveaza` writes settings to disk. `cod_acasa`: the user set
+	their password from the home network for the web interface (then apps require it even at home, the message says so)."""
 	element = afara if cheie == "aplicatii_afara" else aplicatii
 	if text not in ("0", "1"):
 		if element is afara:
@@ -4497,7 +4518,7 @@ def seteaza(cheie, text, aplicatii, afara, salveaza, cod_acasa=False):
 
 
 def parolaNouaWeb(activ, afara=False):
-	"""POST /api/interface-web-set?parola_aplicatii_noua=1. Raspunsul nu are parola noua (o arata butonul "Arată")."""
+	"""POST /api/interface-web-set?parola_aplicatii_noua=1. The response does not have the new password (the "Show" button shows it)."""
 	parolaNoua()
 	rez = {"result": True, "message": _t("Parola nouă pentru aplicații e făcută. O vezi cu butonul Arată; scrie-o în "
 		"aplicațiile pe care le folosești din afara casei.")}

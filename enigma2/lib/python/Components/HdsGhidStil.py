@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Atributele declarative ale ghidului, comune desenului TV si paginii web."""
+"""Declarative guide attributes, common to the TV layout and web page."""
 import time
 
 CULORI = tuple(
@@ -21,7 +21,7 @@ NUME = {n.lower(): n for n in CULORI + FONTURI + NUMERE + ('EntryFontWrap', 'Tim
 
 
 def css(culoare):
-    """Alfa Enigma2 este transparenta; CSS foloseste opacitatea."""
+    """Enigma2 alpha is transparent; CSS uses opacity."""
     return '#%06x%02x' % (culoare & 0xffffff, 255 - ((culoare >> 24) & 255))
 
 
@@ -65,18 +65,22 @@ class Stil:
         return self.valori.get(nume, implicit)
 
     def emisiune(self, inceput, durata, acum, ales=False, fel='', fond=None, text=None):
+        valori = self.valori
+        if not valori:
+            # VIT2112A: the theme sets nothing for the guide (Clasic, Cascada, Pro): the colors of the caller, for every programme block
+            return (fond, text)
         stare = 'Past' if inceput + max(0, durata) <= acum else 'Now' if inceput <= acum else ''
         selectat = 'Selected' if ales else ''
         rez = []
         for tip, implicit in (('Background', fond), ('Foreground', text)):
             candidat = implicit
             for sufix in ('', stare, selectat, stare + selectat):
-                candidat = self.culoare('Entry%sColor%s' % (tip, sufix), candidat)
+                candidat = valori.get('Entry%sColor%s' % (tip, sufix), candidat)
             if fel in ('inregistrare', 'comutare'):
                 prefix = 'Record' if fel == 'inregistrare' else 'Zap'
-                candidat = self.culoare(prefix + tip + 'Color', candidat)
+                candidat = valori.get(prefix + tip + 'Color', candidat)
                 if ales:
-                    candidat = self.culoare(prefix + tip + 'ColorSelected', candidat)
+                    candidat = valori.get(prefix + tip + 'ColorSelected', candidat)
             rez.append(candidat)
         return tuple(rez)
 
@@ -121,15 +125,19 @@ class Stil:
 
 
 def dinTema(context='grafic'):
-    """Citeste numai XML-ul temei deja incarcate; nu importa pluginul desemnat de ecran."""
+    """Read only the already loaded theme XML; do not import the screen-designated plugin."""
     stil = Stil()
     try:
         import skin
         nume = ('HdsGhidGrafic', 'GraphMultiEPG') if context == 'grafic' else ('EPGSelection',)
-        # Ecranul HDS explicit are prioritate fata de contractul grafic comun.
+        # VIT2112A: the screens of our theme come from the index kept by name while the theme is loaded (as in skin.lookupScreen);
+        # reading all of them (~900) at every opening of the guide cost 2,800 calls. A reloaded theme makes a new index.
+        ecraneNumite = getattr(skin, '_ecraneNumite', None)
+        # The explicit HDS screen takes precedence over the common graphic contract.
         for cerut in nume:
             for cale, radacina in skin.dom_skins:
-                for ecran in radacina.findall('screen'):
+                for ecran in (radacina.findall('screen') if ecraneNumite is None else
+                        ecraneNumite(radacina, cerut, skin.esteDinHds(cale))):
                     if ecran.get('name') != cerut:
                         continue
                     for widget in ecran.findall('widget'):

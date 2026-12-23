@@ -1,34 +1,34 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""ScanerCablu.py: scanerul de cablu (DVB-C) al imaginii HDSatelit.
+"""ScanerCablu.py: cable scanner (DVB-C) of the HDSatelit image.
 
-Scris de la zero.
-Deschis din meniu: Scanare -> Cablu -> unul din cele cinci feluri (data/menu.xml trimite felul ca argument):
-  "frecventa"  o frecventa aleasa din lista; rata de simbol si modulatia le incearca receptorul singur
-  "banda"      maturarea intregii benzi de cablu (122-858 MHz, pas de 8 MHz), plus retelele gasite in semnal
-  "operator"   un operator: intai cei din tara utilizatorului (in Romania: Digi, Vodafone si Nextgen din
-               data/cablu-romania.json, cu frecventa de pornire, apoi listele din cables.xml), apoi pe tari
-  "manual"     frecventa, rata de simbol si modulatia scrise de mana, un singur transponder
-  "automat"    o frecventa de pornire, apoi retelele citite din semnal (tabela NIT)
-La "frecventa" si "manual" tabela retelei (NIT) se citeste numai pentru informatie (steagul hdsNitInformativ, cel
-mult 12 s de asteptare pe transponder cand operatorul nu o trimite): numele retelei si numerele canalelor, fara alte
-frecvente in scanare.
+Written from scratch.
+Opened from menu: Scan -> Cable -> one of the five modes (data/menu.xml sends the mode as an argument):
+  "frequency" a frequency chosen from the list; the receiver tries the symbol rate and modulation itself
+  "band" sweeping the entire cable band (122-858 MHz, step of 8 MHz), plus networks found in the signal
+  "operator" an operator: first those in the user's country (in Romania: Digi, Vodafone and Nextgen from
+               data/cablu-romania.json, with start frequency, then lists from cables.xml), then by country
+  "manual" frequency, symbol rate and modulation written by hand, a single transponder
+  "automatic" a start frequency, then networks read from the signal (NIT table) In
+"frequency" and "manual" the network table (NIT) is read only for information (flag hdsNitInformativ, at most 12
+s waiting on transponder when the operator does not send it): network name and channel numbers, without other
+frequencies in the scan.
 
-Tot ce hotaraste ce se cauta sta in functia de modul pregateste(fel, valori), fara ecran, folosita si de
-interfata web; cerere_scanare(rezultat) face din rezultat lista pe care o primeste ServiceScan; alegeri(camp)
-da randurile listelor de alegere. Datele si regulile nucleului stau in Components/HdsListeCabluTerestru.py.
+Everything that decides what is searched stays in the module function prepare(mode, values), without a screen,
+also used by the web interface; cerere_scanare(result) makes the list that ServiceScan receives from the result;
+choices(field) gives the rows of the choice lists. Core data and rules stay in Components/HdsListeCabluTerestru.py.
 
-Tot aici e EcranScaner, ecranul comun al scanerelor de cablu si terestru (Screens/ScanerTerestru.py il foloseste),
-si AlegereDinLista, fereastra de alegere a tuturor scanerelor (si Screens/ScanerSatelit.py o foloseste).
+Also here is EcranScaner, the common screen for cable and terrestrial scanners (Screens/ScanerTerestru.py uses
+it), and AlegereDinLista, the choice window for all scanners (and Screens/ScanerSatelit.py uses it too).
 
-Fereastra: in skinul HDSatelit, ecranele ScanerCablu, ScanerTerestru si HdsAlegereScaner (cadrul HdsCadru1240, la
-72,40, 1240x1000, fara bara de titlu a stilului de fereastra; panoul se opreste la x 1312, deci nu intra sub
-fereastra PiP de la 1344). Pe alte skinuri, skin_rezerva() face acelasi desen, scris pe 1920 si inmultit cu latimea
-ecranului / 1920, numai cu fontul Regular si culori scrise ca numere. Randurile listei sunt (eticheta, cheie,
-valoare, culoarea valorii), desenate pe doua coloane de sablonul TemplatedMultiContent: eticheta la stanga, valoarea
-aliniata la dreapta; fiecare text e taiat la marginea coloanei lui (elistboxcontent.cpp, painter.clip), deci o
-valoare lunga nu trece peste eticheta.
+Window: in the HDSatelit skin, screens ScanerCablu, ScanerTerestru and HdsAlegereScaner (frame HdsCadru1240,
+at 72,40, 1240x1000, without the window style title bar; the panel stops at x 1312, so it does not enter
+under the PiP window from 1344). On other skins, skin_rezerva() makes the same design, written on 1920 and
+multiplied by screen width / 1920, only with the Regular font and colors written as numbers. List rows are
+(label, key, value, value color), drawn in two columns by the TemplatedMultiContent template: label to the left,
+value right-aligned; each text is clipped at its column edge (elistboxcontent.cpp, painter.clip), so a long
+value does not go over the label.
 """
 from __future__ import absolute_import, unicode_literals
 import os
@@ -39,17 +39,17 @@ from Components.Label import Label
 from Components.Sources.StaticText import StaticText
 from Screens.ChoiceBox import ChoiceBox
 
-# reload reface numele amanate, la fel cum un import nou reface tabelul de modulatii.
+# reload remakes the postponed names, just as a new import remakes the modulation table.
 _NUME_AMANATE = ('liste', 'List', 'pune_randurile', 'BANDA_MOD')
 for _nume_amanat in _NUME_AMANATE:
     globals().pop(_nume_amanat, None)
 
 CALE_CONFIG = '/etc/enigma2/hdsscaner_cablu.conf'
 FELURI = ('frecventa', 'banda', 'operator', 'manual', 'automat')
-# O estimare lunga se arata inainte de Cauta acum, fara o confirmare separata.
+# A long estimate is shown before Scan now, without a separate confirmation.
 MINUTE_CU_DURATA = 10
-# Rândul din lista de alegere care deschide alt fel de scanare, nu o valoare: cheia „fel:<felul>”. Orange nu își
-# publică frecvențele, deci rândul lui deschide „Toată banda”.
+# The row in the choice list that opens another scan mode, not a value: key "mode:<mode>". Orange does not
+# publish its frequencies, so its row opens "Whole band".
 PREFIX_FEL = 'fel:'
 
 
@@ -66,8 +66,8 @@ def nume_feluri():
 
 
 def titluri_scurte():
-    """Felul din titlul ferestrei: scurt, ca titlul să încapă și cu fonturile mărite la 130 % (HdsBold 52 în 1000 px);
-    numele întreg rămâne în rândul felului și în meniu."""
+    """Mode in window title: short, so the title fits even with fonts enlarged to 130 % (HdsBold 52 in 1000 px); the
+    full name remains in the mode row and in the menu."""
     return {'frecventa': _('După frecvență'), 'banda': _('Toată banda'), 'operator': _('După operator'),
             'manual': _('Manual'), 'automat': _('Automat')}
 
@@ -89,14 +89,14 @@ BANDA_SR = {'ambele': (6900, 6875), '6900': (6900,), '6875': (6875,)}
 
 
 def _dependenta(nume):
-    """Rezolva o singura data si respecta inlocuitorii pusi explicit de consumatorii modulului."""
+    """Resolves only once and respects the replacements explicitly set by the module consumers."""
     if nume in globals():
         return globals()[nume]
     return __getattr__(nume)
 
 
 def _modulatii_banda():
-    """Pastreaza tabelul public, dar citeste constantele backendului numai cand sunt cerute."""
+    """Keeps the public table, but reads backend constants only when requested."""
     if 'BANDA_MOD' not in globals():
         liste = _dependenta('liste')
         globals()['BANDA_MOD'] = {
@@ -110,7 +110,7 @@ def __dir__():
 
 
 def __getattr__(nume):
-    """Numele exportate raman disponibile, fara dependinte ale scanerului pe ruta ferestrei de alegere."""
+    """Exported names remain available, without scanner dependencies on the choice window path."""
     if nume == 'BANDA_MOD':
         return _modulatii_banda()
     if nume == 'liste':
@@ -125,7 +125,7 @@ def __getattr__(nume):
     return valoare
 
 
-# ---------------------------------------------------------------- configuratia (ultimii parametri folositi)
+# ---------------------------------------------------------------- configuration (last used parameters)
 def citeste_config(cale, implicit):
     c = dict(implicit)
     if not os.path.exists(cale):
@@ -161,9 +161,9 @@ def _din_tara(cale_xml=None):
 
 
 def config_implicit(cale_xml=None):
-    """Frecventa de pornire implicita: primul transponder al primului operator din tara utilizatorului (in
-    Romania: Digi, 306 MHz, 6900 kSymb/s, QAM64). Fara operator cunoscut, campul ramane gol si ecranul cere
-    frecventa."""
+    """Default start frequency: first transponder of the first operator in the user's country (in Romania: Digi,
+    306 MHz, 6900 kSymb/s, QAM64). Without a known operator, the field remains empty and the screen asks for the
+    frequency."""
     liste = _dependenta('liste')
     c = {'fel': 'manual', 'frecventa_lista': '', 'operator': '', 'frecventa': '', 'sr': '6900',
          'mod': str(liste.CAB_MOD_AUTO), 'banda_sr': 'ambele', 'banda_mod': 'ambele', 'operator_ales': ''}
@@ -176,9 +176,9 @@ def config_implicit(cale_xml=None):
     return c
 
 
-# ---------------------------------------------------------------- ce se cauta (fara ecran: ecranul si web-ul)
+# ---------------------------------------------------------------- what is searched (without screen: screen and web)
 def _frecvente_pornire(lista):
-    """'306' sau '306, 314': frecventele de pornire ale unui operator, fiecare o data, in ordinea din fisier."""
+    """'306' or '306, 314': start frequencies of an operator, each once, in the order from the file."""
     liste = _dependenta('liste')
     vazute = []
     for tp in lista['transpondere']:
@@ -189,14 +189,14 @@ def _frecvente_pornire(lista):
 
 
 def nume_operator(lista):
-    """Numele de arătat: pentru listele românești din cables.xml, numele în română (acolo sunt în engleză)."""
+    """Name to show: for Romanian lists from cables.xml, the name in Romanian (they are in English there)."""
     if lista.get('tara') == 'ROU' and lista.get('nume') == 'DIGI Bucharest':
         return _('Digi București, lista veche')
     return lista['nume']
 
 
 def _text_operator(lista):
-    """Rândul operatorului în lista de alegere, întreg (un rând care nu încape derulează, lib/gui/elabel.h)."""
+    """Operator row in the choice list, full (a row that does not fit scrolls, lib/gui/elabel.h)."""
     liste = _dependenta('liste')
     if lista.get('fel') == 'pornire':
         sufix = _(': toată rețeaua, pornind de la %s MHz') % _frecvente_pornire(lista)
@@ -207,14 +207,14 @@ def _text_operator(lista):
 
 
 def _si(parti):
-    """['QAM64', 'QAM256'] -> 'QAM64 și QAM256'; trei sau mai multe, cu virgula intre primele."""
+    """['QAM64', 'QAM256'] -> 'QAM64 and QAM256'; three or more, with comma between the first ones."""
     if len(parti) < 2:
         return ''.join(parti)
     return _('%s și %s') % (', '.join(parti[:-1]), parti[-1])
 
 
 def descriere_pornire(transpondere):
-    """'306 MHz (6900 kSymb/s, QAM64 și QAM256)': transponderele de pornire, grupate pe frecventa si rata."""
+    """'306 MHz (6900 kSymb/s, QAM64 and QAM256)': start transponders, grouped by frequency and rate."""
     liste = _dependenta('liste')
     grupe = []
     for tp in transpondere:
@@ -232,16 +232,16 @@ def descriere_pornire(transpondere):
 
 
 def nota_operator(cheie):
-    """Nota care se adauga la previzualizarea unui operator anume ('' daca nu are)."""
+    """Note added to the preview of a specific operator ('' if it has none)."""
     if cheie == 'ro:nextgen':
         return _('Rețeaua Nextgen trece pe Orange. Dacă nu găsește nimic, alege „Toată banda”.')
     return ''
 
 
 def note_tara(tara3):
-    """Randurile puse sub operatorii unei tari in lista de alegere: [(text, cheie)]. Cheia None = nota (un sfat, nu
-    se poate alege); cheia PREFIX_FEL + fel = randul deschide acel fel de scanare (Orange nu isi publica frecventele,
-    deci OK pe el deschide „Toata banda”)."""
+    """Rows placed under a country's operators in the choice list: [(text, key)]. Key None = note (a tip,
+    cannot be chosen); key PREFIX_FEL + mode = the row opens that mode (Orange does not publish its frequencies,
+    so OK on it opens "Whole band")."""
     if tara3 == 'ROU':
         return [(_('Orange: căutare pe toată banda (frecvențele nu sunt publice)'), PREFIX_FEL + 'banda'),
                 (_('INES, Moldtelecom, StarNet: televiziune prin internet, nu prin cablu.'), None)]
@@ -249,15 +249,15 @@ def note_tara(tara3):
 
 
 def text_nota_web(cheie):
-    """In pagina web /scan randul care deschide alt fel nu se poate alege din lista: devine nota, cu drumul."""
+    """In the /scan web page the row that opens another mode cannot be chosen from the list: it becomes a note, with the path."""
     if cheie == PREFIX_FEL + 'banda':
         return _('Orange: frecvențele nu sunt publice; caută cu Cablu, „Toată banda”.')
     return ''
 
 
 def _cu_note(randuri, toate):
-    """Pune notele fiecarei tari (note_tara) dupa ultimul ei operator din lista de alegere. Randurile de nota au
-    cheia None si textul tras spre dreapta (liste.este_nota), deci nu se pot alege."""
+    """Place each country's notes (note_tara) after its last operator in the selection list. Note rows have a
+    None key and right-aligned text (liste.este_nota), so they cannot be selected."""
     tara_cheii = dict((l['cheie'], l['tara']) for l in toate)
     ultimul = {}
     for i, (_text, cheie) in enumerate(randuri):
@@ -269,8 +269,8 @@ def _cu_note(randuri, toate):
 
 
 def campuri(fel):
-    """Randurile felului: [(cheie, eticheta, tip, optiuni)]. tip: 'lista' (optiuni = [(cod, text)]), 'alegere'
-    (randurile vin din alegeri(cheie)) sau 'numeric'. Aceleasi randuri in ecran si in formularul din web."""
+    """Row types: [(key, label, type, options)]. type: 'list' (options = [(code, text)]), 'selection'
+    (rows come from selections(key)) or 'numeric'. Same rows in screen and web form."""
     if fel == 'frecventa':
         return [('frecventa_lista', _('Frecvența'), 'alegere', None)]
     if fel == 'banda':
@@ -285,11 +285,11 @@ def campuri(fel):
 
 
 def alegeri(camp, cale_xml=None):
-    """Randurile listei de alegere a unui camp: [(text, cheie)]; titlurile de grupa si notele au cheia None
-    (notele se deosebesc prin textul tras spre dreapta, liste.este_nota)."""
+    """Selection list rows for a field: [(text, key)]; group titles and notes have a None key (notes
+    are distinguished by right-aligned text, liste.este_nota)."""
     liste = _dependenta('liste')
     if camp == 'operator':
-        # listele fara tara din cables.xml sunt maturari, nu operatori; maturarea are felul ei („Toata banda")
+        # Lists without a country in cables.xml are sweeps, not operators; the sweep has its own type ("Full band").
         toate = liste.liste_cablu(cale_xml)
         return _cu_note(liste.alegeri_pe_tari(toate, liste.tara_alfa3(), _text_operator, cu_generale=False), toate)
     if camp == 'frecventa_lista':
@@ -297,7 +297,7 @@ def alegeri(camp, cale_xml=None):
         for lista in _din_tara(cale_xml):
             for tp in lista['transpondere']:
                 nume = stiute.setdefault(tp['frequency'], [])
-                # o lista veche din cables.xml a aceluiasi operator („DIGI Bucharest” langa „Digi”) nu se mai scrie
+                # An old list from cables.xml for the same operator ("DIGI Bucharest" next to "Digi") is no longer written.
                 primul = lista['nume'].split()[0].lower() if lista['nume'].split() else ''
                 if lista['nume'] not in nume and not any(n.split()[0].lower() == primul for n in nume if n.split()):
                     nume.append(lista['nume'])
@@ -312,7 +312,7 @@ def alegeri(camp, cale_xml=None):
 
 
 def _fara_dubluri(transpondere):
-    """Acelasi transponder (frecventa, rata, modulatie) venit de la mai multi operatori se cauta o singura data."""
+    """The same transponder (frequency, rate, modulation) coming from multiple operators is scanned only once."""
     vazute, rez = set(), []
     for tp in transpondere:
         semn = (tp['frequency'], tp['symbol_rate'], tp['modulation'])
@@ -323,9 +323,9 @@ def _fara_dubluri(transpondere):
 
 
 def pregateste(fel, valori, nimmanager=None, cale_xml=None):
-    """Ce se cauta pentru felul ales si valorile date (aceleasi chei ca in configuratia ecranului).
-    Intoarce {'fel', 'transpondere': [dict in unitatile nucleului], 'slot', 'flags', 'text', 'intrebare'} sau
-    {'eroare': text}. Durata si intreruperea canalului se arata in text inainte de pornire."""
+    """What to scan for the chosen type and given values (same keys as in screen configuration).
+    Returns {'type', 'transponders': [dict in kernel units], 'slot', 'flags', 'text', 'question'} or {'error':
+    text}. Channel duration and interruption are shown in the text before starting."""
     liste = _dependenta('liste')
     BANDA_MOD = _modulatii_banda()
     valori = valori or {}
@@ -338,8 +338,8 @@ def pregateste(fel, valori, nimmanager=None, cale_xml=None):
         return {'eroare': eroare}
     from enigma import eComponentScan
     retea = eComponentScan.scanNetworkSearch
-    # cablu fara cautare in retea: NIT-ul (numele retelei, numerele canalelor) citit numai pentru informatie, fara alte
-    # frecvente in scanare (lib/dvb/scan.h); un nucleu fara steag da 0, ca inainte
+    # Cable without network scan: NIT (network name, channel numbers) read only for information, without other frequencies
+    # in the scan (lib/dvb/scan.h); a kernel without a flag gives 0, as before.
     informativ = getattr(eComponentScan, 'hdsNitInformativ', 0)
     flags, note = 0, []
 
@@ -348,8 +348,8 @@ def pregateste(fel, valori, nimmanager=None, cale_xml=None):
         if not khz:
             return {'eroare': _('Alege frecvența din listă (OK).')}
         flags = informativ
-        # la 306 MHz, de exemplu, Digi (QAM64 si QAM256), Vodafone (QAM256) si lista DIGI Bucharest (QAM64) dau
-        # impreuna doua transpondere diferite, nu patru
+        # At 306 MHz, for example, Digi (QAM64 and QAM256), Vodafone (QAM256) and the DIGI Bucharest list (QAM64) together
+        # provide two different transponders, not four.
         stiute = _fara_dubluri([tp for l in _din_tara(cale_xml) for tp in l['transpondere'] if tp['frequency'] == khz])
         if stiute:
             tps = stiute
@@ -375,7 +375,7 @@ def pregateste(fel, valori, nimmanager=None, cale_xml=None):
         tps = list(lista['transpondere'])
         if not tps:
             return {'eroare': _('Lista operatorului %s nu are nicio frecvență.') % lista['nume']}
-        # frecventele din fisier sunt pornirea; lista la zi a operatorului vine din tabela lui de retea (NIT)
+        # Frequencies in the file are the starting point; the operator's up-to-date list comes from its network table (NIT).
         flags = retea
         if lista.get('fel') == 'pornire':
             text = _('Operatorul %s (%s): pornire pe %s, apoi toate frecvențele anunțate de rețea în semnal.') % (
@@ -411,7 +411,7 @@ def pregateste(fel, valori, nimmanager=None, cale_xml=None):
     minute = liste.minute_maxime(len(tps))
     if minute > MINUTE_CU_DURATA and fel != 'banda':
         note.append(_('Căutarea are %d încercări și poate dura până la %d minute.') % (len(tps), minute))
-    try:  # SCN1312A: canalul de pe alt tuner merge mai departe (Components/HdsCautareTv.py)
+    try:  # SCN1312A: the channel on the other tuner continues (Components/HdsCautareTv.py)
         from Components.HdsCautareTv import nota_intrerupere
         note.append(nota_intrerupere(slot, nimmanager))
     except ImportError:
@@ -422,30 +422,30 @@ def pregateste(fel, valori, nimmanager=None, cale_xml=None):
 
 
 def cerere_scanare(rez, clasa=None):
-    """Rezultatul lui pregateste -> lista primita de Screens.ServiceScan.ServiceScan."""
+    """Result of prepare -> list received by Screens.ServiceScan.ServiceScan."""
     liste = _dependenta('liste')
     if clasa is None:
         from enigma import eDVBFrontendParametersCable as clasa
     parametri = [liste.in_parametri(clasa, tp)[0] for tp in rez['transpondere']]
-    # hds_fel: felul scanarii in /api/scan-latest (Components/HdsScanareUltima.py)
+    # hds_fel: scan mode in /api/scan-latest (Components/HdsScanareUltima.py)
     return [{"transponders": parametri, "feid": rez['slot'], "flags": rez['flags'],
              "hds_fel": "cablu/%s" % rez.get('fel', '')}]
 
 
-# ---------------------------------------------------------------- fereastra
-# Culorile ecranului pe skinurile care nu au numele hds* (aceleasi valori ca in paleta skinului HDSatelit)
+# ---------------------------------------------------------------- Screen
+# colors window for skins that do not have hds* names (same values as the HDSatelit skin palette).
 CULORI_REZERVA = {'hdsPanelDialog': '#0D10162A', 'hdsLine': '#99FFFFFF', 'hdsDivider': '#D9FFFFFF',
                   'hdsText': '#00F2F4F8', 'hdsText2': '#00C9D2E3', 'hdsAmber': '#00F5B83D', 'hdsBrand': '#00374EA1',
                   'hdsBrandLight': '#009FB4FF', 'key_red': '#00E5484D', 'key_green': '#0046B06A',
                   'key_yellow': '#00E8B93A', 'key_blue': '#003D7BE0'}
-# Cotele ferestrei, pe 1920 (aceleasi ca in skin.xml): lista (inaltimea, randul, lungimea coloanei etichetei),
-# previzualizarea si randul de stare
+# Window dimensions, on 1920 (same as in skin.xml): list (height, row, label column length),
+# preview, and status row.
 COTE_SCANER = {'lista_h': 480, 'rand': 60, 'eticheta': 440, 'linie_y': 596, 'preview_y': 608, 'preview_h': 244,
                'stare_y': 856, 'stare_h': 64}
 
 
 def factor_ecran():
-    """Latimea ecranului / 1920 (1 pe 1920x1080, 2/3 pe 1280x720)."""
+    """Screen width / 1920 (1 on 1920x1080, 2/3 on 1280x720)."""
     try:
         from enigma import getDesktop
         latime = getDesktop(0).size().width()
@@ -455,21 +455,21 @@ def factor_ecran():
 
 
 def culoare_valoare():
-    """Culoarea valorilor din lista: hdsBrandLight din paleta skinului activ, altfel aceeasi valoare ca numar."""
+    """Value color in the list: hdsBrandLight from the active skin palette, otherwise the same value as a number."""
     c = _culoare_skin('hdsBrandLight')
     return 0x9FB4FF if c is None else c
 
 
 def latime_valoare(cote=None):
-    """Latimea coloanei valorii, pe 1920: lista de 1176 px minus marginile de 16 si coloana etichetei
-    (sablon_randuri); 672 la scanere, 632 la import."""
+    """Value column width, on 1920: list of 1176 px minus margins of 16 and the label column
+    (sablon_randuri); 672 for scanners, 632 for import."""
     k = dict(COTE_SCANER)
     k.update(cote or {})
     return 1176 - 2 * 16 - (16 + k['eticheta'] + 16)
 
 
 def valoare_scurta(text, cote=None):
-    """Valoarea din coloana din dreapta, intreaga: un rand care nu incape deruleaza (lib/gui/elabel.h)."""
+    """Value in the right column, full: a row that does not fit scrolls (lib/gui/elabel.h)."""
     return text
 
 
@@ -482,11 +482,11 @@ def _procent_fonturi():
 
 
 def potriveste_textul(eticheta, font, marime, marja=4):
-    """„Mărime fonturi OSD” peste 100 % (Screens/FontSetup.py) mareste literele cutiilor de text (skin.parseFont), nu
-    si cutiile. Un text care nu mai incape in cutia lui se scrie cu litere mai mici, pana la mărimea de la 100 %
-    (`marime`, cea din skin.xml), cautata prin injumatatire: cel mult patru asezari ale textului
-    (eLabel.calculateSize, cu randurile rupte ca pe ecran). La 100 % nu face nimic. Se cheama dupa setText si dupa
-    asezarea ferestrei (instance exista abia atunci)."""
+    """"OSD font size" over 100 % (Screens/FontSetup.py) enlarges text box letters (skin.parseFont), not the boxes
+    themselves. Text that no longer fits in its box is written with smaller letters, down to the size at 100
+    % (`marime`, the one from skin.xml), searched by bisection: at most four text layouts
+    (eLabel.calculateSize, with broken rows as on screen). At 100 % it does nothing. Called after setText and
+    after window layout (instance exists only then)."""
     procent = _procent_fonturi()
     inst = getattr(eticheta, 'instance', None)
     if procent <= 100 or inst is None:
@@ -512,8 +512,8 @@ def potriveste_textul(eticheta, font, marime, marja=4):
 
 
 def fonturi_texte(nume_ecran):
-    """(font, marime la 100 %) ale previzualizarii si ale starii: cele din skin.xml cand skinul are ecranul, altfel
-    cele din skin_rezerva. Pentru potriveste_textul."""
+    """(font, size at 100 %) of the preview and status: those from skin.xml when the skin has the screen, otherwise
+    those from skin_rezerva. For potriveste_textul."""
     try:
         import skin
         din_skin = skin.lookupScreen(nume_ecran, 0)[0] is not None
@@ -529,10 +529,10 @@ _TASTATURA = []
 
 
 def tastatura():
-    """Tastatura scanerelor: VirtualKeyBoard in fereastra HdsTastaturaScaner din skinul HDSatelit (cadrul ecranelor
-    noastre, fara bara de titlu a stilului de fereastra, oprita la x 1312 ca sa nu intre sub fereastra PiP de la
-    1344); pe alte skinuri, VirtualKeyBoard-ul lor. Clasa se face la prima folosire (Screens.VirtualKeyBoard se
-    incarca abia atunci)."""
+    """Scanner keyboard: VirtualKeyBoard in the HdsTastaturaScaner window from the HDSatelit skin (our screen
+    frame, without the window style title bar, stopped at x 1312 so it doesn't go under the PiP window from
+    1344); on other skins, their VirtualKeyBoard. The class is created at first use (Screens.VirtualKeyBoard
+    is loaded only then)."""
     if not _TASTATURA:
         from Screens.VirtualKeyBoard import VirtualKeyBoard
 
@@ -548,10 +548,10 @@ def tastatura():
 
 def sablon_randuri(latime, rand, eticheta, font_eticheta, font_valoare, margine=16, nume_eticheta='Regular',
                    nume_valoare='Regular'):
-    """Sablonul TemplatedMultiContent al listei: eticheta (coloana 0 a randului) la stanga, de la 16 px, lunga de
-    `eticheta`; valoarea (coloana 2) aliniata la dreapta, de la eticheta + 32 pana la 32 px de marginea listei (bara
-    de derulare incepe la latime - 27), in culoarea din coloana 3. Aceleasi cote in skin.xml (scrise acolo de mana)
-    si in skin_rezerva."""
+    """TemplatedMultiContent list template: label (row 0 column) on the left, from 16 px, `eticheta` long;
+    value (2 column) right-aligned, from label + 32 up to 32 px from the list edge (scroll bar starts at
+    width - 27), in the color from the 3 column. Same dimensions in skin.xml (written there manually) and
+    in skin_rezerva."""
     x_valoare = margine + eticheta + margine
     return ('{"template": [MultiContentEntryText(pos=(%d, 0), size=(%d, %d), font=0, flags=RT_HALIGN_LEFT | '
             'RT_VALIGN_CENTER, text=0), MultiContentEntryText(pos=(%d, 0), size=(%d, %d), font=1, '
@@ -562,9 +562,9 @@ def sablon_randuri(latime, rand, eticheta, font_eticheta, font_valoare, margine=
 
 
 def skin_rezerva(nume, cote=None, factor=None):
-    """Skinul ferestrei pentru skinurile care nu au ecranul `nume`: desenul din skin.xml (cadrul cu titlul si ceasul
-    in placa, lista pe doua coloane, previzualizarea, starea, cele patru taste cu bara lor de culoare), scris pe 1920
-    si inmultit cu factorul ecranului; numai fontul Regular (Bold nu e sigur pe orice skin), culori ca numere."""
+    """Window skin for skins that do not have the `nume` screen: the design from skin.xml (frame with title and clock
+    in the plate, two-column list, preview, status, the four keys with their color bar), written on 1920 and multiplied
+    by the screen factor; only Regular font (Bold is not guaranteed on every skin), colors as numbers."""
     k = dict(COTE_SCANER)
     k.update(cote or {})
     f = factor_ecran() if factor is None else factor
@@ -573,7 +573,7 @@ def skin_rezerva(nume, cote=None, factor=None):
         return max(1, int(round(v * f)))
 
     def fnt(v):
-        # literele nu coboara sub 15 px (1280x720) si nici sub 22 px pe 1920
+        # Letters do not go below 15 px (1280x720) and not below 22 px on 1920.
         return max(15, int(round(v * f)))
 
     c = CULORI_REZERVA
@@ -581,7 +581,7 @@ def skin_rezerva(nume, cote=None, factor=None):
     for i, (tasta, culoare) in enumerate((('key_red', c['key_red']), ('key_green', c['key_green']),
                                           ('key_yellow', c['key_yellow']), ('key_blue', c['key_blue']))):
         x = 32 + 294 * i
-        # bara de culoare se vede numai cand tasta are text (ca in HdsCadru1240): o tasta nefolosita nu lasa o bara goala
+        # Color bar is visible only when the key has text (as in HdsCadru1240): an unused key does not leave an empty bar.
         taste += ('<widget source="%s" render="FixedLabel" position="%d,%d" size="%d,%d" backgroundColor="%s" '
                   'zPosition="1"><convert type="ConditionalShowHide" /></widget>'
                   '<widget source="%s" render="Label" position="%d,%d" size="%d,%d" font="Regular;%d" '
@@ -622,8 +622,8 @@ def skin_rezerva(nume, cote=None, factor=None):
 
 
 def _rand_din_skin(nume):
-    """(x, y, latime, inaltime) din <parameter name=nume value="x,y,latime,inaltime"> al skinului activ, cu
-    inaltimea randului listei de alegere (aliasul ChoiceList, cu marimea literelor aleasa de om), sau None."""
+    """(x, y, width, height) from <parameter name=name value="x,y,width,height"> of the active skin,
+    with the selection list row height (alias ChoiceList, with user-chosen font size), or None."""
     try:
         from skin import getParameterFromSkin, getListFont
         cote, din_skin = getParameterFromSkin(nume, (0, 0, 0, 0))
@@ -636,13 +636,13 @@ def _rand_din_skin(nume):
 
 
 class AlegereDinLista(ChoiceBox):
-    """Fereastra de alegere a tuturor scanerelor (cablu, terestru, satelit): randuri multe, cu titluri de grupa pe
-    tari si note. In fereastra asta niciun rand nu are tasta (keys=['']*n): Verde si OK aleg randul luminat, iar Rosu
-    inseamna inapoi, ca in scanere. Sagetile sar peste randurile fara cheie (titluri si note), deci numai cu sagetile
-    si OK se ajunge doar pe randuri care se pot alege.
-    In skinul HDSatelit ecranul e HdsAlegereScaner (cadrul HdsCadru1240, cu titlul in placa si tastele jos); acolo,
-    daca skinul da parametrul HdsAlegereScanerRand (x,y,latime,inaltime), randurile se deseneaza pe toata latimea
-    listei, titlurile de grupa si notele in culori proprii. Pe alte skinuri ramane ChoiceBox-ul lor."""
+    """Selection window for all scanners (cable, terrestrial, satellite): many rows, with group titles by country
+    and notes. In this window, no row has a key (keys=['']*n): Green and OK select the highlighted row, and Red means
+    back, as in scanners. Arrows skip rows without a key (titles and notes), so only with arrows and OK can you reach
+    selectable rows. In the HDSatelit skin, the screen
+    is HdsAlegereScaner (HdsCadru1240 frame, with title in the plate and keys at the bottom); there, if the skin
+    provides the HdsAlegereScanerRand parameter (x,y,width,height), the rows are drawn across the full width of the
+    list, with group titles and notes in their own colors. On other skins, their ChoiceBox remains."""
 
     def __init__(self, session, title='', list=None, selection=0):
         randuri = list or []
@@ -655,11 +655,11 @@ class AlegereDinLista(ChoiceBox):
         if cote:
             self.list = [self._rand(r, cote) for r in randuri]
             self['list'].setList(self.list)
-            # continutul pus inainte ca lista sa aiba marimea: bara de derulare apare abia la prima tasta; o mutare pe
-            # acelasi rand, dupa asezarea ferestrei, o desenaza de la inceput (lista pare altfel ca se termina)
+            # Content placed before the list has its size: scroll bar appears only at the first key; a move on the
+            # same row, after window layout, draws it from the beginning (the list seems to end differently).
             self.onLayoutFinish.append(self._arataBaraDeDerulare)
-        # stanga / dreapta dau pagina (in lista lunga se ajunge repede oriunde numai cu sagetile); tinute apasat,
-        # sagetile merg mai departe; ridicarea tastelor e legata fara efect, ca jurnalul sa nu scrie „unknown action”
+        # Left / right give page (in a long list you get anywhere quickly only with arrows); held down,
+        # arrows go further; key release is bound without effect, so the log doesn't write "unknown action".
         try:
             actiuni = getattr(self['actions'], 'actions', None)
         except KeyError:
@@ -679,8 +679,8 @@ class AlegereDinLista(ChoiceBox):
 
     @staticmethod
     def _rand(rand, cote):
-        """Randul desenat de noi: textul pe toata latimea data de skin; titlul de grupa in hdsBrandLight, nota in
-        hdsAmber, randul care se poate alege in culoarea listei. Textul e intreg: un rand care nu incape deruleaza
+        """Row drawn by us: text across the full width given by the skin; group title in hdsBrandLight,
+        note in hdsAmber, selectable row in list color. Text is full: a row that does not fit scrolls
         (lib/gui/elabel.h)."""
         from enigma import eListboxPythonMultiContent, RT_HALIGN_LEFT, RT_VALIGN_CENTER
         culoare = None
@@ -692,7 +692,7 @@ class AlegereDinLista(ChoiceBox):
                        rand[0], culoare)]
 
     def _sari(self, sus):
-        """Muta randul luminat pana la primul rand cu cheie in directia data; daca nu exista unul, ramane unde era."""
+        """Move the highlighted row to the first row with a key in the given direction; if none exists, it stays where it was."""
         lista = self['list']
         n = len(lista.list)
         if not n:
@@ -720,8 +720,8 @@ class AlegereDinLista(ChoiceBox):
         self._sari(False)
 
     def _pagina(self, sus):
-        """O pagina in sus sau in jos; daca pagina se opreste pe un titlu sau pe o nota, randul luminat trece pe
-        primul rand cu cheie de sub el (sau de deasupra, la capatul listei)."""
+        """One page up or down; if the page stops on a title or note, the highlighted row moves to the first
+        row with a key below it (or above it, at the end of the list)."""
         lista = self['list']
         if not lista.list:
             return
@@ -750,18 +750,18 @@ def _nimic():
     pass
 
 
-# ridicarea sagetilor (keymap.xml, DirectionActions, flags="b"): ajunge la orice harta legata de DirectionActions
+# Arrow release (keymap.xml, DirectionActions, flags="b"): reaches any map bound to DirectionActions.
 TASTE_RIDICATE = ('upUp', 'downUp', 'leftUp', 'rightUp')
 
-# Cheia randului de actiune de la sfarsitul listei scanerelor: OK pe el porneste cautarea (acelasi lucru ca Verde),
-# ca ecranul sa se poata folosi numai cu sagetile si OK. Randul e numai in lista ecranului, nu in campuri(fel), pe
-# care le citeste si pagina web /scan; cheia nu ajunge niciodata in configuratia salvata.
+# Key for the action row at the end of the scanner list: OK on it starts the scan (same as Green), so the
+# screen can be used only with arrows and OK. The row is only in the screen list, not in fields(type), which
+# the /scan web page also reads; the key never reaches the saved configuration.
 RAND_CAUTA = '_cauta'
 
 
 def _culoare_skin(nume):
-    """Culoarea `nume` din skinul activ, ca numar pentru o lista desenata din Python, sau None. Alfa FF ar fi citit
-    de lista ca trimitere la o coloana a randului (MultiContentTemplateColor), deci se scoate."""
+    """Color `nume` from the active skin, as a number for a list drawn from Python, or None. Alpha FF would be read
+    by the list as a reference to a row column (MultiContentTemplateColor), so it is removed."""
     try:
         import skin
         c = skin.colorNames.get(nume)
@@ -774,16 +774,16 @@ def _culoare_skin(nume):
 
 
 class EcranScaner(Screen):
-    """Randurile felului ales, schimbate cu OK, stanga si dreapta; cautarea porneste cu OK pe ultimul rand („Caută
-    acum”, RAND_CAUTA) sau cu Verde. Deschis fara fel, primul rand e felul scanarii; deschis din meniu cu felul
-    dat, randul lipseste (o singura cale spre fiecare fel).
-    Subclasa da: CALE_CONFIG, ANTET_CONFIG, FEL_IMPLICIT, CAMPURI_MHZ si metodele feluri(),
-    campuri(fel), alegeri(camp), config_implicit(), pregateste(fel, valori), cerere(rez), titlu_fel(fel),
-    preview(rez).
-    Tipurile de rand: 'lista' (stanga/dreapta prin valori), 'alegere' (OK deschide lista mare, cu titluri pe
-    tari), 'numeric' (OK deschide tastatura).
-    Tastele sunt StaticText (key_red..key_blue), desenate de cadrul HdsCadru1240 cu bara lor de culoare; ca surse,
-    pe un skin care nu le are nu lasa „skin is missing element” in jurnal."""
+    """Rows of the chosen type, changed with OK, left and right; scan starts with OK on the last row ("Scan now",
+    RAND_CAUTA) or with Green. Opened without type, the first row is the scan type; opened from the menu with the
+    type given, the row is missing (a single path to each type).
+    Subclass provides: CALE_CONFIG, ANTET_CONFIG, FEL_IMPLICIT, CAMPURI_MHZ and methods types(),
+    fields(type), selections(field), config_implicit(), prepare(type, values), request(res), titlu_fel(type),
+    preview(res).
+    Row types: 'list' (left/right through values), 'selection' (OK opens large list, with titles by country),
+    'numeric' (OK opens keyboard). Keys are
+    StaticText (key_red..key_blue), drawn by the HdsCadru1240 frame with their color bar; as sources, on a skin that
+    doesn't have them, it doesn't leave "skin is missing element" in the log."""
 
     CALE_CONFIG = CALE_CONFIG
     ANTET_CONFIG = 'Scaner'
@@ -796,8 +796,8 @@ class EcranScaner(Screen):
         Screen.__init__(self, session)
         self.skin = skin_rezerva(self.__class__.__name__, self.COTE)
         self._fonturi = fonturi_texte(self.__class__.__name__)
-        # randurile listelor de alegere nu se schimba cat ecranul e deschis: se fac o data pe camp (o sageata pe
-        # randul „Operatorul” le cerea de doua-trei ori, cu citirea listelor de fiecare data)
+        # Selection list rows do not change while the screen is open: they are made once per field (an arrow on the
+        # "Operator" row used to request them two-three times, reading the lists each time).
         self._cache_alegeri = {}
         self._config = self.potriveste_config(citeste_config(self.CALE_CONFIG, self.config_implicit()))
         for cheie, valoare in (config_initial or {}).items():
@@ -838,7 +838,7 @@ class EcranScaner(Screen):
             'leftRepeated': self._stanga,
             'rightRepeated': self._dreapta,
         }
-        # ridicarea tastelor, fara efect, ca jurnalul sa nu scrie „unknown action”
+        # Key release, without effect, so the log doesn't write "unknown action".
         actiuni.update((nume, _nimic) for nume in TASTE_RIDICATE)
         self['tastatura'] = ActionMap(['ColorActions', 'OkCancelActions', 'DirectionActions'], actiuni, -1)
         # Maumixio (Digital-Forum 224632, 26.11): on a number row the remote digits write the value directly, no
@@ -850,15 +850,15 @@ class EcranScaner(Screen):
         self.onLayoutFinish.append(self._potriveste_textele)
 
     def potriveste_config(self, c):
-        """Loc pentru subclasa: aduce la zi valorile scrise de o versiune mai veche a ecranului."""
+        """Space for subclass: updates values written by an older version of the screen."""
         return c
 
     def ajutor(self):
-        """Randul de stare cand nu e nimic de spus: ce fac tastele. Un singur rand si cu fonturile marite la 130 %
-        (Verde, „Caută acum”, se vede in bara tastelor)."""
+        """Status row when there is nothing to say: what the keys do. A single row even with fonts enlarged to 130
+        % (Green, "Scan now", is seen in the key bar)."""
         return _('Parametrii se păstrează automat. Schimbă cu OK sau săgețile.')
 
-    # ---- textele de sub lista (previzualizarea si starea) ----
+    # ---- Texts below the list (preview and status) ----
     def _potriveste_textele(self):
         for nume in ('preview', 'stare'):
             potriveste_textul(self[nume], *self._fonturi[nume])
@@ -873,11 +873,11 @@ class EcranScaner(Screen):
         return self._cache_alegeri[cheie]
 
     def _la_schimbare(self, cheie):
-        """O valoare aleasa de om: operatorul ales ramane al lui (potriveste_config nu il mai muta)."""
+        """A value chosen by the user: the chosen operator remains theirs (potriveste_config no longer moves it)."""
         if cheie == 'operator' and 'operator_ales' in self._config:
             self._config['operator_ales'] = '1'
 
-    # ---- randurile ----
+    # ---- rows ----
     def _campuri(self):
         campuri = list(self.campuri(self._config['fel']))
         if self._fel_fix:
@@ -885,7 +885,7 @@ class EcranScaner(Screen):
         return [('fel', _('Felul scanării'), 'lista', self.feluri())] + campuri
 
     def _scurt(self, text):
-        """Valoarea din lista, intreaga (valoare_scurta)."""
+        """Value from the list, full (valoare_scurta)."""
         return valoare_scurta(text, self.COTE)
 
     def _eticheta_valoare(self, cheie, tip, optiuni):
@@ -919,8 +919,8 @@ class EcranScaner(Screen):
         return rez.get('eroare') or rez.get('text', '')
 
     def _reactualizeaza(self):
-        """Randurile din nou dupa o schimbare; cursorul ramane pe randul schimbat (dupa cheie, Components/HdsCursorLista):
-        setList singur l-ar duce pe primul rand."""
+        """Rows again after a change; cursor remains on the changed row (after key, Components/HdsCursorLista): setList
+        alone would take it to the first row."""
         pune_randurile = _dependenta('pune_randurile')
         self._construieste_lista()
         pune_randurile(self['lista'], self._intrari)
@@ -936,7 +936,7 @@ class EcranScaner(Screen):
                 return camp
         return None
 
-    # ---- tastele ----
+    # ---- keys ----
     def _sus(self):
         self._cifre_camp = None
         self['lista'].selectPrevious()
@@ -967,7 +967,7 @@ class EcranScaner(Screen):
         if tip == 'lista' and optiuni:
             coduri = [str(c) for c, _t in optiuni]
         elif tip == 'alegere':
-            # randurile care deschid alt fel de scanare (PREFIX_FEL) nu sunt valori: stanga / dreapta le sar
+            # Rows that open another scan type (PREFIX_FEL) are not values: left / right skip them.
             coduri = [c for _t, c in self._alegeri(cheie) if c is not None and not str(c).startswith(PREFIX_FEL)]
         else:
             return
@@ -986,15 +986,15 @@ class EcranScaner(Screen):
         self._cicleaza(1)
 
     def _galben(self):
-        """Galben („Schimbă”) schimba numai valori; pe randul „Caută acum” nu porneste cautarea."""
+        """Yellow ("Change") changes only values; on the "Scan now" row it does not start the scan."""
         selectat = self['lista'].getCurrent()
         if selectat and selectat[1] == RAND_CAUTA:
             return
         self.schimba_valoare()
 
     def schimba_valoare(self):
-        """OK: alegerile randului luminat (fereastra de alegere; tastatura la numere); pe randul "Caută acum" porneste
-        cautarea, ca Verde."""
+        """OK: selections of the highlighted row (selection window; keyboard for numbers); on the "Scan now" row it starts
+        the scan, like Green."""
         self._cifre_camp = None
         selectat = self['lista'].getCurrent()
         if selectat and selectat[1] == RAND_CAUTA:
@@ -1005,8 +1005,8 @@ class EcranScaner(Screen):
             return
         cheie, eticheta, tip, optiuni = camp
         if tip == 'lista':
-            # aceeasi fereastra de alegere ca la randurile cu liste lungi (si ca in Scanare detaliata): OK arata
-            # valorile, nu sare la urmatoarea; stanga / dreapta le schimba pe loc
+            # Same selection window as for rows with long lists (and as in Detailed scan): OK shows values,
+            # does not jump to the next; left / right change them on the spot.
             randuri = [(text, str(c)) for c, text in optiuni or []]
             if not randuri:
                 return
@@ -1033,8 +1033,8 @@ class EcranScaner(Screen):
                                           text=self._config.get(cheie, ''))
 
     def deschide_fel(self, fel):
-        """Randul din lista de alegere care duce la alt fel de scanare (PREFIX_FEL): fereastra acelui fel, deasupra
-        acesteia (Inapoi se intoarce aici). Subclasa da clasa ei."""
+        """Row in the selection list that leads to another scan type (PREFIX_FEL): window of that type, above this
+        one (Back returns here). Subclass provides its class."""
         self.session.open(self.__class__, fel)
 
     def _dupaAlegere(self, rand=None):
@@ -1049,7 +1049,7 @@ class EcranScaner(Screen):
                 self.scrie_stare(_('Acela e un titlu de grupă. Alege un rând de sub el.'))
             return
         if str(rand[1]).startswith(PREFIX_FEL):
-            # nu e o valoare a campului (configuratia ramane cum era): deschide felul acela
+            # Not a field value (configuration remains as it was): opens that type.
             self.deschide_fel(str(rand[1])[len(PREFIX_FEL):])
             return
         self._config[cheie] = rand[1]
@@ -1074,7 +1074,7 @@ class EcranScaner(Screen):
         self.scrie_stare(self.ajutor())
         self._reactualizeaza()
 
-    # ---- cautarea ----
+    # ---- scan ----
     def cauta(self):
         scrie_config(self.CALE_CONFIG, self._config, self.ANTET_CONFIG)
         try:
@@ -1107,7 +1107,7 @@ class EcranScaner(Screen):
         except Exception as e:
             self.scrie_stare(_('Eroare: %s') % e)
             return
-        # ce se cauta ramane scris in previzualizare; la intoarcerea din cautare starea arata iar ajutorul
+        # What is being scanned remains written in the preview; upon returning from the scan, the status shows the help again.
         self.scrie_stare(self.ajutor())
         from Screens.ServiceScan import ServiceScan
         self.session.open(ServiceScan, cerere)
@@ -1123,7 +1123,7 @@ class EcranScaner(Screen):
 
 
 class ScanerCablu(EcranScaner):
-    """Scanerul de cablu: cele cinci feluri din FELURI, pe primul tuner DVB-C pornit."""
+    """Cable scanner: the five types from TYPES, on the first DVB-C tuner started."""
 
     CALE_CONFIG = CALE_CONFIG
     ANTET_CONFIG = 'Scaner de cablu HDSatelit: ultimii parametri folositi'
@@ -1143,9 +1143,9 @@ class ScanerCablu(EcranScaner):
         return config_implicit()
 
     def potriveste_config(self, c):
-        """Operatorul salvat de o versiune mai veche, cand ecranul tinea minte orice rand (operator_ales gol), si care
-        nu e din tara omului (de exemplu Ziggo, primul rand al listei vechi) trece pe primul operator din tara lui.
-        Dupa o alegere a omului (_la_schimbare), operatorul ramane oricare ar fi."""
+        """Operator saved by an older version, when the screen remembered every row (operator_ales empty), and which is not
+        from the user's country (e.g., Ziggo, the first row of the old list) switches to the first operator in their
+        country. After a user choice (_on_change), the operator remains whatever it is."""
         liste = _dependenta('liste')
         if c.get('operator_ales') == '1':
             return c
@@ -1170,5 +1170,5 @@ class ScanerCablu(EcranScaner):
         return cerere_scanare(rez)
 
 
-# Inclusiv importul cu * pastreaza numele publice disponibile inainte de amanare.
+# Including import with * keeps public names available before postponement.
 __all__ = [nume for nume in __dir__() if not nume.startswith('_')]

@@ -2,35 +2,35 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsJurnale.py: jurnalele sistemului si jurnalele de cadere. O singura logica pentru ecranele de pe televizor
-# (Screens/LogManager.py: HdsLogManager, LogInfo, HdsLogManagerViewLog; Screens/HdsCrashlogAutoSubmit.py) si pentru
-# paginile web /system-logs si /crash-logs (Plugins/Extensions/HdsWebControl/jurnale_sistem_web.py).
+# HdsJurnale.py: system logs and crash logs. A single logic for on-screen displays (Screens/LogManager.py:
+# HdsLogManager, LogInfo, HdsLogManagerViewLog; Screens/HdsCrashlogAutoSubmit.py) and for web pages
+# /system-logs and /crash-logs (Plugins/Extensions/HdsWebControl/jurnale_sistem_web.py).
 #
-# - initConfig(): config.logmanager (debugloglimit, daysloglimit), facute la prima folosire; pe televizor nu se schimba
-#   din niciun ecran, ecranul "Informatii" le arata. initConfigCadere(): config.plugins.crashlogautosubmit
-#   (sendAnonCrashlog, addNetwork), cu numele cerute de main/bsod.cpp, care le citeste direct din /etc/enigma2/settings.
-# - initConfigDetaliat(), puneJurnalDetaliat(): "Jurnal detaliat" (config.crash.enabledebug, citit de tools/enigma2.sh.in
-#   la pornirea interfetei), schimbat din Manager jurnale (VERDE) si din /system-logs; pazaDetaliat() si porneste()
-#   (din mytest.py) tin enigma2-debug.log sub PLAFON_DETALIAT.
-#   Verificarea se face in config.content.items: ConfigSubsection.__getattr__ arunca KeyError, nu AttributeError.
-# - listaJurnale(): fisierele din CALE_JURNALE, cele mai noi primele. citesteJurnal(): textul unui jurnal, cel mult
-#   MARIME_MAX_AFISATA octeti de la sfarsit (ca pe televizor). stergeFisier(): stergerea, dupa intrebarea ecranului.
-# - foldereCandidate(), cautaJurnaleCadere(): jurnalele enigma2_crash_*.log din CALE_PRINCIPALA (unde scrie bsod.cpp),
-#   din orice dosar de sub /media si /run/media, din /home/root si din /tmp.
-# - Pentru interfata web: caleJurnal(nume) si caleCadere(cale) dau calea numai pentru un fisier din lista de acum, fara
-#   legaturi simbolice si fara cai in afara dosarelor de mai sus; faraSecrete() scoate randurile cu jetonul web sau cu
-#   parole (aceeasi regula ca textul brut din modul sigur, Components/HdsModSigur.py).
+# - initConfig(): config.logmanager (debugloglimit, daysloglimit), done at first use; on the TV it cannot be changed from any
+#   screen, the "Information" screen shows them. initConfigCadere(): config.plugins.crashlogautosubmit
+#   (sendAnonCrashlog, addNetwork), with the names required by main/bsod.cpp, which reads them directly from /etc/enigma2/settings.
+# - initConfigDetaliat(), puneJurnalDetaliat(): "Detailed log" (config.crash.enabledebug, read by tools/enigma2.sh.in at
+#   interface boot), changed from Log Manager (GREEN) and from /system-logs; pazaDetaliat() and start() (from
+#   mytest.py) keep enigma2-debug.log under PLAFON_DETALIAT.
+#   The check is done in config.content.items: ConfigSubsection.__getattr__ raises KeyError, not AttributeError.
+# - listaJurnale(): files in CALE_JURNALE, newest first. citesteJurnal(): text of a log, at most
+#   MARIME_MAX_AFISATA bytes from the end (like on TV). stergeFisier(): deletion, after the screen prompt.
+# - foldereCandidate(), cautaJurnaleCadere(): enigma2_crash_*.log logs from CALE_PRINCIPALA (where bsod.cpp writes), from
+#   any folder under /media and /run/media, from /home/root and from /tmp.
+# - For the web interface: caleJurnal(name) and caleCadere(path) provide the path only for a file in the current list,
+#   without symbolic links and without paths outside the above folders; faraSecrete() removes rows with the web token
+#   or passwords (same rule as raw text in safe mode, Components/HdsModSigur.py).
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il incarca fara receptor.
+# The file imports nothing from enigma2 on load: PC tests load it without a receiver.
 
 import os
 import time
 
 CALE_JURNALE = "/home/root/logs/"
-# un jurnal mai mare se citeste numai pe ultima portiune
+# a larger log is read only at the last portion
 MARIME_MAX_AFISATA = 512 * 1024
 
-# jurnalele de cadere: bsod.cpp scrie in CRASH_LOG_DIR = /home/root/logs (mytest.py la fel, hds-watchdog.py face dosarul)
+# crash logs: bsod.cpp writes to CRASH_LOG_DIR = /home/root/logs (mytest.py same, hds-watchdog.py creates the folder)
 CALE_PRINCIPALA = "/home/root/logs"
 FOLDERE_DE_BAZA = ("/media", "/run/media")
 FOLDERE_SUPLIMENTARE = ("/home/root", "/tmp")
@@ -40,12 +40,12 @@ SUFIX_CADERE = ".log"
 LIMITA_DEPANARE_IMPLICITA = 5
 ZILE_IMPLICITE = 14
 
-# "Jurnal detaliat" (config.crash.enabledebug, citit de tools/enigma2.sh.in la pornirea interfetei): fisierul in care
-# scrie enigma2 cu ENIGMA_DEBUG_LVL=4 si paza lui (pazaDetaliat): peste PLAFON_DETALIAT raman ultimii
-# PASTREAZA_DETALIAT octeti; o citire de marime la PAZA_DETALIAT_MS. Scriptul de pornire pune un prag numai in imaginea
-# de diagnoza (HDS_DEPANARE) si numai la pornire; cu setarea, fara paza, jurnalul ar creste fara margine in memoria interna.
+# "Detailed log" (config.crash.enabledebug, read by tools/enigma2.sh.in at interface boot): the file where enigma2 writes
+# with ENIGMA_DEBUG_LVL=4 and its guard (pazaDetaliat): over PLAFON_DETALIAT only the last PASTREAZA_DETALIAT
+# bytes remain; a size read at PAZA_DETALIAT_MS. The boot script sets a threshold only in the diagnostic image
+# (HDS_DEPANARE) and only at boot; with the setting, without the guard, the log would grow without limit in internal memory.
 CALE_DETALIAT = "/home/root/logs/enigma2-debug.log"
-PLAFON_DETALIAT = 8 * 1024 * 1024   # acelasi prag ca imaginea de diagnoza in enigma2.sh.in
+PLAFON_DETALIAT = 8 * 1024 * 1024   # same threshold as the diagnostic image in enigma2.sh.in
 PASTREAZA_DETALIAT = 4 * 1024 * 1024
 PAZA_DETALIAT_MS = 5 * 60 * 1000
 
@@ -58,10 +58,10 @@ def _(text):
 		return text
 
 
-# ------------------------------------------------------------------ setarile
+# ------------------------------------------------------------------ settings
 
 def initConfig(config=None):
-	"""config.logmanager: cate jurnale de depanare se pastreaza si dupa cate zile se sterg cele vechi."""
+	"""config.logmanager: how many debug logs to keep and after how many days to delete old ones."""
 	if config is None:
 		from Components.config import config
 	if "logmanager" in config.content.items:
@@ -73,7 +73,7 @@ def initConfig(config=None):
 
 
 def initConfigCadere(config=None):
-	"""config.plugins.crashlogautosubmit: numele EXACTE cerute de bsod.cpp, nu se redenumesc."""
+	"""config.plugins.crashlogautosubmit: EXACT names required by bsod.cpp, do not rename."""
 	if config is None:
 		from Components.config import config
 	if "crashlogautosubmit" in config.plugins.content.items:
@@ -85,13 +85,13 @@ def initConfigCadere(config=None):
 
 
 def initConfigDetaliat(config=None):
-	"""config.crash.enabledebug: "Jurnal detaliat" (randul 825 din TODO, P4). Numele e cel citit de tools/enigma2.sh.in
-	(grep "^config.crash.enabledebug=true" in /etc/enigma2/settings): pornit, interfata urmatoare scrie in
-	CALE_DETALIAT cu ENIGMA_DEBUG_LVL=4. Oprit din fabrica; nu intra in copia setarilor (HdsCopieSetari.SCOT)."""
+	"""config.crash.enabledebug: "Detailed log" (line 825 from TODO, P4). The name is the one read by tools/enigma2.sh.in
+	(grep "^config.crash.enabledebug=true" in /etc/enigma2/settings): enabled, the next interface writes to
+	CALE_DETALIAT with ENIGMA_DEBUG_LVL=4. Disabled by default; does not enter the settings copy (HdsCopieSetari.SCOT)."""
 	if config is None:
 		from Components.config import config
 	try:
-		return config.crash.enabledebug          # facuta deja (ConfigSubsection da KeyError cand lipseste)
+		return config.crash.enabledebug          # already done (ConfigSubsection gives KeyError when missing)
 	except (AttributeError, KeyError):
 		pass
 	from Components.config import ConfigSubsection, ConfigYesNo
@@ -103,7 +103,7 @@ def initConfigDetaliat(config=None):
 
 
 def jurnalDetaliat(config=None):
-	"""True cand jurnalul detaliat e pornit (pentru pornirea urmatoare a interfetei)."""
+	"""True when detailed log is enabled (for next interface startup)."""
 	try:
 		return bool(initConfigDetaliat(config).value)
 	except Exception:
@@ -111,8 +111,8 @@ def jurnalDetaliat(config=None):
 
 
 def puneJurnalDetaliat(pornit, config=None, configfile=None):
-	"""Porneste sau opreste jurnalul detaliat si scrie pe loc /etc/enigma2/settings (scriptul de pornire citeste
-	fisierul, nu memoria). Intoarce noua valoare."""
+	"""Starts or stops detailed log and writes /etc/enigma2/settings immediately (startup script reads
+	the file, not memory). Returns new value."""
 	element = initConfigDetaliat(config)
 	element.value = bool(pornit)
 	element.save()
@@ -123,15 +123,15 @@ def puneJurnalDetaliat(pornit, config=None, configfile=None):
 
 
 def detaliatActiv():
-	"""True cand interfata de acum scrie jurnalul detaliat (ENIGMA_DEBUG_LVL din mediul ei, pus de enigma2.sh)."""
+	"""True when current interface writes detailed log (ENIGMA_DEBUG_LVL from its environment, set by enigma2.sh)."""
 	return bool(os.environ.get("ENIGMA_DEBUG_LVL"))
 
 
 def pazaDetaliat(cale=None, plafon=None, pastreaza=None):
-	"""Tine CALE_DETALIAT sub PLAFON_DETALIAT: peste el, raman numai ultimii PASTREAZA_DETALIAT octeti (de la un
-	inceput de rand), cu un rand in fata care spune ca inceputul s-a taiat. enigma2 scrie in fisier cu ">>" (O_APPEND):
-	dupa taiere, randurile lui noi merg la noul sfarsit; cele scrise chiar in clipa taierii se pot pierde. Intoarce
-	marimea taiata (0 cand nu s-a taiat nimic)."""
+	"""Keeps CALE_DETALIAT under PLAFON_DETALIAT: over it, only the last PASTREAZA_DETALIAT bytes remain (from a
+	line start), with a line in front saying the beginning was cut. enigma2 writes to the file with ">>" (O_APPEND):
+	after cutting, its new lines go to the new end; those written at the exact moment of cutting may be lost. Returns
+	the cut size (0 when nothing was cut)."""
 	cale = cale or CALE_DETALIAT
 	plafon = PLAFON_DETALIAT if plafon is None else plafon
 	pastreaza = PASTREAZA_DETALIAT if pastreaza is None else pastreaza
@@ -162,8 +162,8 @@ def pazaDetaliat(cale=None, plafon=None, pastreaza=None):
 
 
 class _PazaDetaliat(object):
-	"""O citire de marime la PAZA_DETALIAT_MS (si una la 20 s dupa pornire). Ruleaza mereu, si cu setarea oprita: un
-	jurnal ramas mare de la o pornire de dinainte se taie si el; costa un stat()."""
+	"""A size read at PAZA_DETALIAT_MS (and one at 20 s after boot). Always runs, even with the setting
+	off: a log left large from a previous boot is also cut; costs a stat()."""
 
 	def __init__(self):
 		from enigma import eTimer
@@ -184,13 +184,13 @@ _paza = []
 
 
 def porneste():
-	"""Din mytest.py, o singura data: paza marimii jurnalului detaliat."""
+	"""From mytest.py, once: detailed log size guard."""
 	if not _paza:
 		_paza.append(_PazaDetaliat())
 
 
 def limite(config=None):
-	"""(jurnale de depanare pastrate, zile) din config.logmanager, ca in ecranul "Informatii"."""
+	"""(debug logs kept, days) from config.logmanager, as in "Information" screen."""
 	if config is None:
 		initConfig()
 		from Components.config import config
@@ -200,11 +200,11 @@ def limite(config=None):
 		return LIMITA_DEPANARE_IMPLICITA, ZILE_IMPLICITE
 
 
-# ------------------------------------------------------------------ jurnalele sistemului
+# ------------------------------------------------------------------ system logs
 
 def listaJurnale(dosar=None):
-	"""[(mtime, nume, marime)] pentru fisierele din dosar, cele mai noi primele. Un dosar lipsa (emulator, receptor fara
-	nimic scris inca) da lista goala."""
+	"""[(mtime, name, size)] for files in folder, newest first. A missing folder (emulator, receiver with nothing
+	written yet) gives empty list."""
 	dosar = dosar or CALE_JURNALE
 	try:
 		intrari = []
@@ -219,7 +219,7 @@ def listaJurnale(dosar=None):
 
 
 def textRand(nume, marime, mtime):
-	"""Randul din lista ecranului: numele, marimea in KB si data."""
+	"""Row in screen list: name, size in KB and date."""
 	return "%s   (%.0f KB, %s)" % (nume, marime / 1024.0, time.strftime("%Y-%m-%d %H:%M", time.localtime(mtime)))
 
 
@@ -228,8 +228,15 @@ def textData(mtime):
 
 
 def citesteJurnal(cale, limita=None):
-	"""Textul unui jurnal; peste `limita` octeti numai ultima portiune, cu un semn la inceput (ca pe televizor)."""
+	"""Text of a log; over `limita` bytes only the last portion, with a mark at the beginning (like on TV)."""
 	limita = MARIME_MAX_AFISATA if limita is None else limita
+	if cale.endswith("hds-interfata.log"):
+		try:
+			# FLH2112A: the last rows of the interface log are in RAM until someone reads it
+			from Tools.HdsJurnalInterfata import pe_disc
+			pe_disc()
+		except Exception:
+			pass
 	try:
 		marime = os.path.getsize(cale)
 		with open(cale, "r", encoding="utf-8", errors="replace") as f:
@@ -244,7 +251,7 @@ def citesteJurnal(cale, limita=None):
 
 
 def stergeFisier(cale):
-	"""Sterge fisierul (dupa intrebarea ecranului); True daca nu mai exista."""
+	"""Delete file (after screen prompt); True if it no longer exists."""
 	try:
 		os.remove(cale)
 	except OSError:
@@ -253,20 +260,20 @@ def stergeFisier(cale):
 
 
 def informatii(jurnale=None, config=None):
-	"""(dosarul, cate fisiere, MB in total, jurnale de depanare pastrate, zile) pentru ecranul "Informatii"."""
+	"""(folder, how many files, MB total, debug logs kept, days) for "Information" screen."""
 	jurnale = listaJurnale() if jurnale is None else jurnale
 	total = sum(marime for _m, _n, marime in jurnale)
 	pastrate, zile = limite(config)
 	return CALE_JURNALE, len(jurnale), total / (1024.0 * 1024.0), pastrate, zile
 
 
-# ------------------------------------------------------------------ jurnalul sistemului si serviciile (0.6.7)
+# ------------------------------------------------------------------ system log and services (0.6.7)
 
 FISIER_SYSLOG = "/etc/syslog-startup.conf"
 
 
 def rotireJurnal(cale=None):
-	"""(fisierul, KB pe fisier, fisiere vechi) din /etc/syslog-startup.conf (busybox syslogd), sau None"""
+	"""(file, KB per file, old files) from /etc/syslog-startup.conf (busybox syslogd), or None"""
 	try:
 		with open(cale or FISIER_SYSLOG, encoding="utf-8", errors="replace") as f:
 			text = f.read(8192)
@@ -284,7 +291,7 @@ def rotireJurnal(cale=None):
 
 
 def textJurnalSistem(cale=None):
-	"""Unde se pastreaza jurnalul sistemului, pe intelesul omului"""
+	"""Where the system log is kept, in plain language"""
 	r = rotireJurnal(cale)
 	if not r or not r[0]:
 		return _("Jurnalul sistemului nu se păstrează pe disc în această imagine.")
@@ -294,8 +301,8 @@ def textJurnalSistem(cale=None):
 
 
 def randuriInformatii(cale_syslog=None, servicii=None):
-	"""[(eticheta, textul)] in plus fata de informatii(): jurnalul sistemului si serviciile de sistem (starea
-	paznicului, Components/HdsPaznic.stareServicii)"""
+	"""[(label, text)] in addition to information(): system log and system services (watchdog
+	status, Components/HdsPaznic.stareServicii)"""
 	if servicii is None:
 		try:
 			from Components import HdsPaznic
@@ -308,10 +315,10 @@ def randuriInformatii(cale_syslog=None, servicii=None):
 	return rez
 
 
-# ------------------------------------------------------------------ jurnalele de cadere
+# ------------------------------------------------------------------ crash logs
 
 def asiguraDirectorPrincipal():
-	"""Face CALE_PRINCIPALA daca lipseste (la deschiderea ecranului); nu cade niciodata."""
+	"""Does CALE_PRINCIPALA if missing (on screen opening); never crashes."""
 	try:
 		if not os.path.isdir(CALE_PRINCIPALA):
 			os.makedirs(CALE_PRINCIPALA, exist_ok=True)
@@ -340,8 +347,8 @@ def esteJurnalCadere(nume):
 
 
 def cautaJurnaleCadere(foldere=None):
-	"""[(cale, nume, marime, mtime)] pentru jurnalele enigma2_crash_*.log din toate dosarele candidate, cele mai noi
-	primele. Un dosar care nu se poate citi nu opreste cautarea in celelalte."""
+	"""[(path, name, size, mtime)] for enigma2_crash_*.log files in all candidate folders, newest first.
+	A folder that cannot be read does not stop searching in others."""
 	gasite = []
 	vazute = set()
 	for folder in (foldereCandidate() if foldere is None else foldere):
@@ -365,7 +372,7 @@ def cautaJurnaleCadere(foldere=None):
 	return gasite
 
 
-# ------------------------------------------------------------------ paza pentru interfata web
+# ------------------------------------------------------------------ web interface guard
 
 def _inauntru(cale, dosar):
 	real = os.path.realpath(cale)
@@ -374,8 +381,8 @@ def _inauntru(cale, dosar):
 
 
 def caleJurnal(nume, dosar=None, jurnale=None):
-	"""Calea jurnalului `nume` din CALE_JURNALE, numai daca e in lista de acum, nu e o legatura simbolica si ramane in
-	dosar; altfel None."""
+	"""Path of log `nume` from CALE_JURNALE, only if it is in the current list, is not a symbolic link and remains in the
+	folder; otherwise None."""
 	dosar = dosar or CALE_JURNALE
 	if not nume or "/" in nume or "\\" in nume or nume in (".", "..") or "\x00" in nume:
 		return None
@@ -389,8 +396,8 @@ def caleJurnal(nume, dosar=None, jurnale=None):
 
 
 def caleCadere(cale, gasite=None):
-	"""Calea unui jurnal de cadere, numai daca e in lista de acum (cautaJurnaleCadere), nu e o legatura simbolica si
-	dosarul lui e unul dintre dosarele candidate; altfel None."""
+	"""Path of a crash log, only if it is in the current list (cautaJurnaleCadere), is not a symbolic link and its
+	folder is one of the candidate folders; otherwise None."""
 	if not cale or "\x00" in cale or ".." in cale.replace(os.sep, "/").split("/"):
 		return None
 	gasite = cautaJurnaleCadere() if gasite is None else gasite
@@ -405,6 +412,6 @@ def caleCadere(cale, gasite=None):
 
 
 def faraSecrete(text):
-	"""Textul intreg al jurnalului (REGULA 0, ASI7: in imagine nu se mascheaza nimic pana dupa 1.0; inainte se scoteau
-	randurile cu jetonul web, parole, coduri PIN si chei). Numele ramane pentru pagina web care il cheama."""
+	"""Full text of the log (RULE 0, ASI7: in image nothing is masked until after 1.0; before, lines with web
+	token, passwords, PIN codes and keys were removed). Name remains for the web page calling it."""
 	return text

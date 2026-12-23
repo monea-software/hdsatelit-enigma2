@@ -1,12 +1,12 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from Screens.Screen import Screen
 from Components.ActionMap import NumberActionMap
 from Components.Label import Label
 
-# marginile ferestrei in coordonatele ecranului interfetei (ca Screens/PictureInPicture.py): cu valorile vechi
-# (720x576) o fereastra a unei teme 1920x1080 se muta numai in coltul din stanga sus
+# window margins in interface screen coordinates (like Screens/PictureInPicture.py): with old values
+# (720x576) a 1920x1080 theme window moves only to the top-left corner
 def _limite():
-	"""(MAX_X, MAX_Y, MAX_W, MAX_H, MIN_W, MIN_H) dupa marimea ecranului interfetei"""
+	"""(MAX_X, MAX_Y, MAX_W, MAX_H, MIN_W, MIN_H) according to interface screen size"""
 	try:
 		from enigma import getDesktop
 		d = getDesktop(0).size()
@@ -121,7 +121,7 @@ class PiPSetup(Screen):
 			col = (number-1) % 3
 			row = (number-1) // 3
 
-			# un sfert din latimea ecranului (180x135 pe 720x576)
+			# a quarter of the screen width (180x135 on 720x576)
 			self.size = (max_x // 4, max_y * 135 // 576)
 
 			# offset to keep center

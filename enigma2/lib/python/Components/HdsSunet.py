@@ -2,48 +2,49 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsSunet.py: iesirea sunetului AC3 si DTS spre televizor (HDMI) si spre iesirea optica: „Automat” sau „Manual”.
+# HdsSunet.py: AC3 audio output and DTS to TV (HDMI) and optical output: "Auto" or "Manual".
 #
-# Driverul are doua comutatoare, /proc/stb/audio/ac3 si /proc/stb/audio/dts, fiecare cu „downmix” (receptorul
-# decodeaza si trimite stereo PCM) si „passthrough” (fluxul pleaca neschimbat; il decodeaza televizorul sau bara de
-# sunet). Pe HiSilicon (driverele Dinobot) AC3+ (E-AC3) nu are comutator propriu: urmeaza comutatorul ac3.
+# The driver has two switches, /proc/stb/audio/ac3 and /proc/stb/audio/dts, each with "downmix" (receiver
+# decodes and sends stereo PCM) and "passthrough" (stream leaves unchanged; decoded by TV or soundbar). On
+# HiSilicon (Dinobot drivers) AC3+ (E-AC3) it has no dedicated switch: it follows the ac3 switch.
 #
-# Manual: hotarasc setarile existente config.av.downmix_ac3 si config.av.downmix_dts (Components/AVSwitch.py).
-# Automat: comutatoarele se pun dupa ce anunta aparatul legat prin HDMI (EDID), citit numai din ce arata driverul:
-#   - /proc/msp/hdmi0_sink, sectiunea AudioCap (HiSilicon: blocuri NO.x cu CodeType si MaxChannelNum);
-#   - rezerva: EDID-ul brut (EDIDRawData din acelasi fisier sau /proc/stb/hdmi/raw_edid), blocul audio CEA-861.
-#   Un format pleaca neschimbat numai daca aparatul il anunta cu mai mult de 2 canale; fara EDID valid, stereo.
-#   Cand decodorul receptorului pentru un format lipseste (sectiunea „AUD LIB” din /proc/msp/avplay00 are alte
-#   biblioteci, dar nu pe acesta), formatul pleaca neschimbat daca aparatul il primeste, altfel nu are alta cale.
-# In Automat setarile manuale nu se ating: raman pentru „Manual”. O schimbare a lor facuta de om (isChanged: valoarea
-# difera de cea salvata) trece iesirea pe „Manual”; refacerea lor (renuntare, incarcare, pornire) nu.
-# Scrierea in /proc/stb/audio trece prin AVSwitch.writeAudioChoice, numai cand valoarea difera de cea din fisier, iar pe
-# HiSilicon de ultima scrisa (showiframe poate reactiona la fiecare scriere; _faraCitireDriver spune de ce nu se citeste).
-# Reevaluarea in Automat: la pornire, la schimbarea setarii si la pornirea fiecarui canal (evStart, inainte sa
-# porneasca sunetul), cel mult o data la PAUZA_CITIRE_S dupa o citire valida; dupa o citire fara EDID (televizor
-# stins sau inca nepregatit), la fiecare pornire de canal.
-# Pe SDK-ul cu un comutator Dolby comun, formatul pistei alege intre capacitatile AC3 si E-AC3 ale aparatului.
-# evUpdatedInfo aduce informatiile initiale; selectTrack nu il emite, deci ecranele anunta explicit pista schimbata.
+# Manual: determines existing settings config.av.downmix_ac3 and config.av.downmix_dts (Components/AVSwitch.py). Auto:
+# switches are set after the device connected via HDMI announces itself (EDID), read only from what the driver shows:
+#   - /proc/msp/hdmi0_sink, AudioCap section (HiSilicon: NO.x blocks with CodeType and MaxChannelNum);
+#   - Raw CEA-861 audio data from EDIDRawData or /proc/stb/hdmi/raw_edid.
+#   - Without proc EDID, try the HiSilicon driver cache or a single connected DRM HDMI output.
+#   A format passes through unchanged only if the device announces it with more than 2 channels; without valid
+#   EDID, stereo. When the receiver's decoder for a format is missing (the "AUD LIB" section in /proc/msp/avplay00
+#   has other libraries, but not this one), the format passes through unchanged if the device receives it,
+# otherwise there is no other way. In Automatic, manual settings are not touched: they remain for "Manual". A human-made
+# change to them (isChanged: value differs from saved) switches output to "Manual"; redoing them
+# (cancel, load, boot) does not. Writing to /proc/stb/audio goes through AVSwitch.writeAudioChoice, only when the value
+# differs from the file, and on HiSilicon of the last written (showiframe may react to each write; _faraCitireDriver
+# says why not read). Reevaluation in Automatic: at boot, at setting change, and at each channel start (evStart,
+# before sound starts), at most once at PAUZA_CITIRE_S after a valid read; after a read without EDID (TV off
+# or not yet ready), at each channel start. On the SDK
+# with a common Dolby switch, the track format chooses between the device's AC3 and E-AC3 capabilities.
+# evUpdatedInfo brings initial info; selectTrack does not emit it, so screens explicitly announce track changed.
 #
-# stare(): ce se trimite pentru pista care merge si de ce (bara de informatii, ecrane, interfata web); felul pistei
-# unui film (servicemp3: „audio/x-ac3”, „E-AC-3”...) se aduce la numele de la canale (felNormal).
-# pistaPreferata(): cand AC3 pleaca efectiv neschimbat si setarea pistei e pe Da, intre pistele cu aceeasi limba ca
-# pista aleasa trece inainte AC3, apoi AC3+. O alegere facuta de mana (motivul „memorat”) nu se schimba. Randul
-# setarii se arata numai cand Components/HdsPisteLimbi.py o cheama (pistaLegata, SystemInfo["HdsSunetPista"]).
-# pastreaza(): cat lucreaza, o schimbare a randurilor AC3 / DTS se tine minte pentru Manual fara sa atinga driverul
-# (interfata web, cand aceeasi cerere pune si iesirea).
+# status(): what is sent for the running track and why (info bar, screens, web interface); the type of a movie track
+# (servicemp3: "audio/x-ac3", "E-AC-3"...) is brought to the channel names (felNormal). pistaPreferata():
+# when AC3 actually leaves unchanged and track setting is on Yes, between tracks with the same language as the
+# chosen track, AC3 passes first, then AC3+. A manual choice ("memorized" reason) does not change. The setting
+# row is shown only when Components/HdsPisteLimbi.py calls it (pistaLegata, SystemInfo["HdsSunetPista"]).
+# keep(): while working, a change of AC3 / DTS rows is remembered for Manual without touching the driver (web
+# interface, when the same request also sets the output).
 #
-# DTS recodat in AC3 (din imaginea 0.4.0): elementul GStreamer hdsdtsac3 (reteta gstreamer1.0-plugin-hds-dts-ac3)
-# primeste DTS-ul filmelor de la dcaparse si da AC3 5.1; peticul dvbaudiosink (gstreamer1.0-plugin-dvbmediasink.bbappend)
-# nu mai primeste audio/x-dts cand SETARE_DTS_AC3 incepe cu "1", deci decodebin pune elementul intre parser si sink,
-# iar AC3-ul pleaca pe calea AC3 (comutatorul ac3: neschimbat pe Automat cu un televizor care il primeste sau pe Manual
-# cu AC3 downmix pe Nu). Sink-ul citeste fisierul la negocierea formatului: schimbarea se aplica de la urmatorul film.
-# Setarea config.av.hds_dts_ac3 (oprita din fabrica: cine are DTS acum nu vede nicio schimbare) si randul ei
-# (SystemInfo["HdsSunetDtsAc3"]) exista numai cand elementul e in imagine; pe 0.3.x nu se vede nimic si nu se scrie
-# nimic. Fisierul se scrie numai cand ce spune difera de setare (eMMC).
+# DTS recoded in AC3 (from 0.4.0 image): GStreamer element hdsdtsac3 (recipe gstreamer1.0-plugin-hds-dts-ac3)
+# receives movie DTS from dcaparse and outputs AC3 5.1; the dvbaudiosink patch (gstreamer1.0-plugin-dvbmediasink.bbappend)
+# no longer receives audio/x-dts when SETARE_DTS_AC3 starts with "1", so decodebin puts the element between parser and
+# sink, and the AC3 goes on the AC3 path (ac3 switch: unchanged on Auto with a TV that receives it or on Manual with AC3
+# downmix on No). The sink reads the file at format negotiation: the change applies from the next movie. The
+# config.av.hds_dts_ac3 setting (factory off: those who have DTS now see no change) and its row
+# (SystemInfo["HdsSunetDtsAc3"]) exist only when the element is in the image; on 0.3.x nothing is seen and nothing is written.
+# The file is written only when what it says differs from the setting (eMMC).
 #
-# Partea de sus nu importa enigma: se probeaza pe PC cu arbori /proc falsi (HDS_PROBA_SUNET = radacina lor; nodurile
-# /proc/stb/audio vin din AVSwitch.audioRoot, deci din HDS_PROBA_STB_AUDIO).
+# The upper part does not import enigma: it is tested on PC with fake /proc trees (HDS_PROBA_SUNET = their root;
+# /proc/stb/audio nodes come from AVSwitch.audioRoot, so from HDS_PROBA_STB_AUDIO).
 
 from __future__ import absolute_import
 
@@ -62,50 +63,53 @@ COMUTATOARE = ("ac3", "dts")
 
 SINK = "proc/msp/hdmi0_sink"
 EDID_BINAR = "proc/stb/hdmi/raw_edid"
+HDMI_HI = "dev/hi_hdmi"
+DRM = "sys/class/drm"
 AVPLAY = ("proc/msp/avplay00", "proc/msp/avplay01")
 SOUND = "proc/msp/sound0"
 MAX_OCTETI = 65536
 PAUZA_CITIRE_S = 20.0
-PAUZA_STARE_S = 5.0          # stare() cheamata des (bara, web): fara EDID, se reciteste cel mult o data la 5 s
+PAUZA_DECODOARE_S = 600.0     # known decoders (AUD LIB) are re-read at most this often (FAH1612P)
+PAUZA_STARE_S = 5.0          # stare() called frequently (bar, web): without EDID, it is re-read at most once every 5 s
 ASTEPTARE_NAVIGARE_MS = 2000
 INCERCARI_NAVIGARE = 90
-# DTS recodat in AC3: pluginul GStreamer al elementului hdsdtsac3 si setarea citita de dvbaudiosink (fata de radacina)
+# DTS transcoded to AC3: GStreamer plugin of the hdsdtsac3 element and the setting read by dvbaudiosink (relative to root)
 ELEMENT_DTS_AC3 = "usr/lib/gstreamer-1.0/libgsthdsdtsac3.so"
 SETARE_DTS_AC3 = "etc/enigma2/hds-dts-ac3"
 
-# numele formatelor, ca in enigma (lib/service/servicedvb.cpp: MPEG, AC3, AC3+, AAC, AAC-HE, DTS, DTS-HD, LPCM)
+# format names, as in enigma (lib/service/servicedvb.cpp: MPEG, AC3, AC3+, AAC, AAC-HE, DTS, DTS-HD, LPCM)
 FORMATE_DRIVER = {
 	"L-PCM": "PCM", "LPCM": "PCM", "PCM": "PCM", "AC3": "AC3", "EAC3": "AC3+", "E-AC3": "AC3+", "DDP": "AC3+",
 	"DTS": "DTS", "DTS-HD": "DTS-HD", "DTSHD": "DTS-HD", "MAT": "TrueHD", "MLP": "TrueHD", "TRUEHD": "TrueHD",
 	"AAC": "AAC", "MP3": "MP3", "MPEG1": "MPEG", "MPEG2": "MPEG", "DRA": "DRA",
 }
-# codurile formatelor din blocul audio CEA-861 (Short Audio Descriptor)
+# format codes from the CEA-861 audio block (Short Audio Descriptor)
 FORMATE_CEA = {1: "PCM", 2: "AC3", 3: "MPEG", 4: "MP3", 5: "MPEG", 6: "AAC", 7: "DTS", 10: "AC3+", 11: "DTS-HD",
 	12: "TrueHD"}
-# formatele aparatului care deschid fiecare comutator
+# device formats that open each switch
 FORMATE_COMUTATOR = {"ac3": ("AC3",), "dts": ("DTS", "DTS-HD")}
-# bibliotecile de decodare ale driverului (libHA.AUDIO.<NUME>.decode.so) pentru fiecare comutator; cele PASSTHROUGH
-# numai impacheteaza fluxul, nu decodeaza
+# driver decoding libraries (libHA.AUDIO.<NAME>.decode.so) for each switch; PASSTHROUGH ones only
+# wrap the stream, they do not decode
 DECODOARE = {"ac3": ("AC33", "AC3", "DOLBYPLUS", "DDP", "EAC3", "MS12", "DOLBYMS12"), "dts": ("DTSS", "DTS", "DTSHD", "DTSM6")}
 
 FELURI_AC3 = ("AC3", "AC3+")
 FELURI_DTS = ("DTS", "DTS-HD")
 NUME_FEL = {"MPEG": "MP2", "AC3": "AC3", "AC3+": "AC3+", "AAC": "AAC", "AAC-HE": "HE-AAC", "DTS": "DTS",
 	"DTS-HD": "DTS-HD", "LPCM": "PCM"}
-# pistele filmelor (lib/service/servicemp3.cpp): descrierea e numele caps-ului GStreamer („audio/x-ac3”) sau eticheta
-# codecului data de demuxer („AC-3 (ATSC A/52)”, „E-AC-3”, „DTS-HD MA”); se compara inceputul, in ordinea de aici
-# (cel mai lung intai)
+# movie tracks (lib/service/servicemp3.cpp): description is the GStreamer caps name ("audio/x-ac3") or the codec label
+# given by the demuxer ("AC-3 (ATSC A/52)", "E-AC-3", "DTS-HD MA"); the beginning is compared, in the order
+# here (longest first)
 FELURI_FILM = (("AUDIO/X-EAC3", "AC3+"), ("AUDIO/X-AC3", "AC3"), ("AUDIO/X-DTS", "DTS"), ("E-AC-3", "AC3+"),
 	("E-AC3", "AC3+"), ("EAC3", "AC3+"), ("AC-3", "AC3"), ("DTS-HD", "DTS-HD"), ("DTS", "DTS"))
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la afisare."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon display."""
 	return text
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi pe PC."""
+	"""Translation enigma2 (_ function from builtins), or the text itself on PC."""
 	if not text:
 		return text or ""
 	try:
@@ -114,7 +118,7 @@ def _t(text):
 		return text
 
 
-# textele motivelor (codul motivului -> text); %(format)s = numele formatului, %(canale)s = „5.1”
+# reason texts (reason code -> text); %(format)s = format name, %(channels)s = "5.1"
 MOTIVE = {
 	"tv-primeste": N_("Televizorul primește %(format)s (până la %(canale)s) și îl decodează el."),
 	"tv-nu-primeste": N_("Televizorul nu primește %(format)s, deci receptorul îl decodează și trimite stereo."),
@@ -139,13 +143,13 @@ RAND_COMUTATOR = {"ac3": "AC3 downmix", "dts": "DTS downmix"}
 DOLBY_COMUN = N_("Dolby Digital / Dolby Digital+ în stereo")
 AJUTOR_DOLBY_COMUN = N_("Da: AC3 și E-AC3 sunt decodate în receptor și trimise stereo. Nu: pleacă neschimbate prin HDMI spre televizor sau amplificator. Dolby Atmos se verifică separat cu o sursă și un sistem audio compatibile.")
 
-# ce s-a citit si ce s-a scris (numai in memorie)
+# what was read and what was written (memory only)
 _STARE = {"tv": None, "tv_t": 0.0, "tv_valid": False, "decodoare": None, "decizie": None, "scris": {}, "nav": None,
 	"incercari": 0, "ceas": None, "aplic": False, "pornit": False, "pastreaza": False, "pista_legata": False,
 	"dolby_comun": None}
 
 
-# ---------------------------------------------------------------- citirea (curata, fara enigma)
+# ---------------------------------------------------------------- reading (clean, without enigma)
 
 def radacina():
 	return os.environ.get("HDS_PROBA_SUNET") or "/"
@@ -169,13 +173,15 @@ def _citeste(cale, binar=False):
 		return None
 
 
-# Citirile din /proc ale driverului HiSilicon (/proc/msp/avplay00 si celelalte, /proc/hisi, /proc/stb/hdmi) se fac
-# NUMAI intr-un fir de fundal: pe Octagon SF8008 citirea lui /proc/msp/avplay00 a ramas blocata in nucleu, pe firul
-# principal, iar paznicul a oprit interfata care nu mai raspundea. Firul principal asteapta citirea cel mult
-# ASTEPTARE_CITIRE_S (o citire buna din /proc ia sub o milisecunda), apoi foloseste ce s-a citit deja (None = nu se
-# stie). O citire care nu se termina in TIMP_CITIRE_S marcheaza driverul "blocat" pana la repornirea interfetei: nu se
-# mai porneste niciun fir (altfel s-ar strange fire blocate), iar sunetul se socoteste ca pana acum fara date
-# (decodorul presupus prezent). Un singur fir de citire odata.
+# /proc reads of the HiSilicon driver (/proc/msp/avplay00 and the others, /proc/hisi, /proc/stb/hdmi) are done ONLY
+# in a background thread: on Octagon SF8008 reading of /proc/msp/avplay00 remained blocked in kernel, on the main
+# thread, and the watchdog stopped the unresponsive interface. The main thread waits for the read at most
+# ASTEPTARE_CITIRE_S (a good /proc read takes under a millisecond), then uses what was already read (None = unknown).
+# A read that does not finish within TIMP_CITIRE_S marks the driver "blocked" for as long as that read is still running:
+# no new thread is started (stuck threads would pile up) and the sound is decided as without data (decoder assumed
+# present). Once the read ends, even late, the driver is read again (FAH1612P, AS1034 viper4k: one slow read under
+# boot load, 1.2 s on /proc/msp/avplay00, used to leave Automatic without the TV EDID until the interface
+# restarted; same rule as Components/HdsProcFundal.py). One read thread at a time.
 PROC_IN_FUNDAL = ("proc/msp/", "proc/hisi/", "proc/stb/hdmi/")
 ASTEPTARE_CITIRE_S = 0.2
 TIMP_CITIRE_S = 1.0
@@ -184,50 +190,63 @@ _FUNDAL_LACAT = threading.Lock()
 
 
 def citireBlocata():
-	"""True dupa o citire din /proc a driverului care n-a raspuns in TIMP_CITIRE_S (pana la repornirea interfetei)."""
+	"""True while a driver read from /proc has not answered for more than TIMP_CITIRE_S (until it ends)."""
 	_verificaFirul()
 	return _FUNDAL["blocat"]
 
 
 def _verificaFirul():
 	fir = _FUNDAL["fir"]
-	if not _FUNDAL["blocat"] and fir is not None and fir.is_alive() and time.time() - _FUNDAL["pornit_t"] > TIMP_CITIRE_S:
+	if fir is None or not fir.is_alive():
+		if _FUNDAL["blocat"]:
+			# the slow read has ended: read the driver again (FAH1612P)
+			_FUNDAL["blocat"] = False
+			print("[HdsSunet] citirea din /proc a driverului s-a terminat (%s): citesc din nou driverul"
+				% getattr(fir, "hds_cale", "?"))
+		return
+	if not _FUNDAL["blocat"] and time.time() - _FUNDAL["pornit_t"] > TIMP_CITIRE_S:
 		_FUNDAL["blocat"] = True
-		print("[HdsSunet] citirea din /proc a driverului nu raspunde de %.1f s (%s): nu mai citesc pana la repornirea "
-			"interfetei" % (time.time() - _FUNDAL["pornit_t"], getattr(fir, "hds_cale", "?")))
+		print("[HdsSunet] citirea din /proc a driverului nu raspunde de %.1f s (%s): nu mai citesc cat timp nu se termina"
+			% (time.time() - _FUNDAL["pornit_t"], getattr(fir, "hds_cale", "?")))
 
 
-def _citesteInFir(cale, binar):
+def _citesteInFir(cale, binar, cititor):
 	t0 = time.time()
-	date = _citeste(cale, binar)
+	date = cititor(cale) if cititor else _citeste(cale, binar)
 	durata = time.time() - t0
-	with _FUNDAL_LACAT:
-		_FUNDAL["citite"][(cale, binar)] = date
-	if durata > TIMP_CITIRE_S and not _FUNDAL["blocat"]:
-		_FUNDAL["blocat"] = True
-		print("[HdsSunet] citirea lui %s a durat %.1f s: nu mai citesc pana la repornirea interfetei" % (cale, durata))
+	if cititor:
+		threading.current_thread().hds_date = date
+	else:
+		with _FUNDAL_LACAT:
+			_FUNDAL["citite"][(cale, binar)] = date
+	if durata > TIMP_CITIRE_S:
+		# logged only; the driver is not blocked for the rest of the session (FAH1612P)
+		print("[HdsSunet] citirea lui %s a durat %.1f s" % (cale, durata))
 
 
-def _citesteProc(cale, binar=False):
-	"""Ca _citeste, pentru fisierele driverului (PROC_IN_FUNDAL): citirea in fundal, asteptata cel mult
-	ASTEPTARE_CITIRE_S; altfel ce s-a citit ultima data (None la inceput)."""
+def _citesteProc(cale, binar=False, cititor=None):
+	"""Share one bounded worker for driver files and the optional HDMI reader."""
 	_verificaFirul()
 	if not _FUNDAL["blocat"]:
 		fir = _FUNDAL["fir"]
 		if fir is None or not fir.is_alive():
-			fir = threading.Thread(target=_citesteInFir, args=(cale, binar), name="HdsSunetProc")
+			fir = threading.Thread(target=_citesteInFir, args=(cale, binar, cititor), name="HdsSunetProc")
 			fir.daemon = True
 			fir.hds_cale = cale
 			_FUNDAL["fir"], _FUNDAL["pornit_t"] = fir, time.time()
 			fir.start()
 			fir.join(ASTEPTARE_CITIRE_S)
 			_verificaFirul()
+			if cititor and not fir.is_alive() and not _FUNDAL["blocat"]:
+				return getattr(fir, "hds_date", None)
+	if cititor:
+		return None  # Never reuse the previous sink after a timeout.
 	with _FUNDAL_LACAT:
 		return _FUNDAL["citite"].get((cale, binar))
 
 
 def _citesteDriver(rad, relativ, binar=False):
-	"""Un fisier al arborelui /proc: cele ale driverului (PROC_IN_FUNDAL) prin firul de fundal, celelalte direct."""
+	"""A /proc tree file: driver files (PROC_IN_FUNDAL) via background thread, others directly."""
 	cale = _cale(rad, relativ)
 	if relativ.startswith(PROC_IN_FUNDAL) and threading.current_thread() is threading.main_thread():
 		return _citesteProc(cale, binar)
@@ -235,7 +254,7 @@ def _citesteDriver(rad, relativ, binar=False):
 
 
 def _sectiune(text, nume):
-	"""Textul dintre antetul „---- <nume> ----” si antetul urmator, sau None."""
+	"""Text between the "---- <name> ----" header and the next header, or None."""
 	m = re.search(r"-{3,}\s*" + re.escape(nume) + r"\s*-{3,}[^\n]*\n", text or "")
 	if not m:
 		return None
@@ -253,8 +272,8 @@ def _adauga(rez, fmt, canale):
 
 
 def formateDinSink(text):
-	"""Sectiunea AudioCap din /proc/msp/hdmi0_sink -> {"PCM": 2, "AC3": 6, "AC3+": 6}; {} cand EDID-ul e valid dar
-	fara sectiune; None cand driverul spune ca EDID-ul nu e valid sau fisierul lipseste."""
+	"""AudioCap section from /proc/msp/hdmi0_sink -> {"PCM": 2, "AC3": 6, "AC3+": 6}; {} when EDID is valid
+	but without section; None when driver says EDID is invalid or file is missing."""
 	if not text:
 		return None
 	if re.search(r"CapIsValid\s*:\s*NO\b", text) or re.search(r"CapFromSink\s*:\s*NO\b", text):
@@ -275,7 +294,7 @@ def formateDinSink(text):
 
 
 def edidDinText(text):
-	"""Octetii EDID din sectiunea EDIDRawData a lui hdmi0_sink („0x00,0xff,...”), sau b"" cand lipsesc."""
+	"""EDID bytes from the EDIDRawData section of hdmi0_sink ("0x00,0xff,..."), or b"" when missing."""
 	bloc = _sectiune(text or "", "EDIDRawData")
 	if not bloc:
 		return b""
@@ -284,8 +303,8 @@ def edidDinText(text):
 
 
 def formateDinEdid(date):
-	"""Blocul audio din extensiile CEA-861 ale unui EDID brut -> {"PCM": 2, "AC3": 6, ...}; None cand EDID-ul lipseste
-	sau nu are antetul corect; {} cand nu are extensie CEA sau bloc audio."""
+	"""Audio block from CEA-861 extensions of a raw EDID -> {"PCM": 2, "AC3": 6, ...}; None when EDID is missing or lacks
+	the correct header; {} when it lacks CEA extension or audio block."""
 	if not date or len(date) < 128:
 		return None
 	date = bytearray(date)
@@ -311,18 +330,64 @@ def formateDinEdid(date):
 	return rez
 
 
+def _edidHi(cale):
+	"""Read port zero's cached EDID without starting a session or forcing a DDC refresh."""
+	try:
+		import fcntl
+		import struct
+		# Hi3798 HDMI_READ_EDID: port, valid byte + padding, length, 512 bytes.
+		buf = bytearray(524)
+		with open(cale, "rb", buffering=0) as f:
+			if fcntl.ioctl(f.fileno(), 0xc20c2319, buf) != 0:
+				return None
+		valid, size = struct.unpack_from("<B3xI", buf, 4)
+		if valid == 1 and 128 <= size <= 512:
+			return buf[12:12 + size]
+	except (ImportError, OSError):
+		pass
+	return None
+
+
+def _edidValid(date):
+	"""Reject incomplete or corrupt blocks before considering passthrough."""
+	return (date is not None and len(date) >= 128 and date[:8] == b"\x00\xff\xff\xff\xff\xff\xff\x00"
+		and len(date) == 128 * (1 + date[126])
+		and all(sum(date[i:i + 128]) % 256 == 0 for i in range(0, len(date), 128)))
+
+
+def _edidAlternativ(rad):
+	"""Prefer the SDK cache, then try a single connected DRM HDMI output."""
+	cale = _cale(rad, HDMI_HI)
+	if os.path.exists(cale):
+		date = _edidHi(cale)
+		if _edidValid(date):
+			return date
+	drm = _cale(rad, DRM)
+	try:
+		ports = [os.path.join(drm, n) for n in os.listdir(drm)
+			if re.match(r"^card\d+-HDMI-[AB]-\d+$", n)]
+	except OSError:
+		return None
+	active = [p for p in ports if (_citeste(os.path.join(p, "status")) or "").strip() == "connected"]
+	if len(active) != 1:
+		return None
+	date = _citeste(os.path.join(active[0], "edid"), binar=True)
+	return date if _edidValid(date) else None
+
+
 def formateTv(rad=None):
-	"""Ce sunet primeste aparatul legat prin HDMI: {"PCM": 2, "AC3": 6, ...}, sau None cand nu se stie (fara HDMI,
-	televizor stins, EDID invalid, alt driver fara fisierele de mai sus)."""
+	"""Return HDMI audio formats and channel counts, or None for an unknown sink."""
 	text = _citesteDriver(rad, SINK)
 	rez = formateDinSink(text)
 	if rez:
 		return rez
 	if text is not None and rez is None:
-		return None             # driverul HiSilicon spune ca nu are EDID valid
+		return None             # HiSilicon driver says it has no valid EDID
 	edid = edidDinText(text) if text else b""
 	if not edid:
 		edid = _citesteDriver(rad, EDID_BINAR, binar=True) or b""
+	if not edid and (os.path.exists(_cale(rad, HDMI_HI)) or os.path.isdir(_cale(rad, DRM))):
+		edid = _citesteProc(rad or radacina(), binar=True, cititor=_edidAlternativ)
 	din_edid = formateDinEdid(edid)
 	if din_edid:
 		return din_edid
@@ -330,8 +395,8 @@ def formateTv(rad=None):
 
 
 def _decodoareMsp(rad=None):
-	"""{"ac3": True/False/None, "dts": ...}: daca driverul are decodorul fiecarui comutator, din „AUD LIB” (avplay00).
-	None = nu se stie (fisier lipsa, lista goala)."""
+	"""{"ac3": True/False/None, "dts": ...}: if the driver has the decoder for each switch, from "AUD LIB" (avplay00).
+	None = unknown (missing file, empty list)."""
 	rez = dict((n, None) for n in COMUTATOARE)
 	for rel in AVPLAY:
 		text = _citesteDriver(rad, rel)
@@ -356,26 +421,58 @@ def decodoare(rad=None):
 	return rez
 
 
-BIBLIOTECI_PLACA = "usr/lib/hisilicon"     # ZGEMMA H8 (h8): decodoarele platformei, fara /proc/msp
+BIBLIOTECI_PLACA = "usr/lib/hisilicon"     # ZGEMMA H8 (h8): platform decoders, without /proc/msp
 _FARA_DOLBY = {}
-# Novaler Multibox (multibox, multiboxse, multiboxpro), acelasi fisier ca in arhiva ZGEMMA H8 SE: AC-3 / E-AC-3 le decodeaza
-# libHA.AUDIO.MULTI.decode.so ("hisil decoder", prin libavcodec.so.57 al SDK-ului; tot el deschide AC3PASSTHROUGH pentru
-# trecerea directa). Procesul driverului il incarca numai daca libavformat.so.57 gaseste OpenSSL 1.0 (NEEDED libssl.so.1.0.0
-# si libcrypto.so.1.0.0): in usr/lib/hisilicon (ca in arhiva producatorului) sau in bibliotecile sistemului.
 DECODOR_MULTI = "MULTI"
 OPENSSL_10 = ("libssl.so.1.0.0", "libcrypto.so.1.0.0")
 LOCURI_OPENSSL_10 = (BIBLIOTECI_PLACA, "usr/lib", "lib")
 
 
-def multiSeIncarca(rad=None):
-	"""True cand libHA.AUDIO.MULTI.decode.so are tot ce cere: fiecare biblioteca OpenSSL 1.0 exista intr-unul din locuri
-	(o legatura rupta nu se numara)."""
-	return all(any(os.path.exists(_cale(rad, os.path.join(loc, n))) for loc in LOCURI_OPENSSL_10) for n in OPENSSL_10)
+def _stivaSDK(cale):
+	"""Check the ARM32 program headers without executing vendor code."""
+	import struct
+	try:
+		with open(cale, "rb") as f:
+			h = f.read(52)
+			if len(h) != 52 or h[:6] != b"\x7fELF\x01\x01" or struct.unpack_from("<HH", h, 16) != (3, 40):
+				return False
+			inceput, = struct.unpack_from("<I", h, 28)
+			pas, numar = struct.unpack_from("<HH", h, 42)
+			if inceput < 52 or not 32 <= pas <= 256 or not 1 <= numar <= 4096:
+				return False
+			f.seek(inceput)
+			tabel = f.read(pas * numar)
+		if len(tabel) != pas * numar:
+			return False
+		stive = [struct.unpack_from("<I", tabel, p + 24)[0] for p in range(0, len(tabel), pas)
+			if struct.unpack_from("<I", tabel, p)[0] == 0x6474e551]
+		return stive == [6]
+	except (OSError, ValueError, struct.error):
+		return False
 
 
-# Ce a incarcat de fapt procesul driverului (ascuns, /dev/exe): decodoarele HA ale placii le incarca el la pornire, deci in
-# maps-ul lui se vede daca MULTI s-a putut incarca. Pe ZGEMMA H8.2H Plus OpenSSL 1.0 al SDK-ului se numeste libssl.so /
-# libcrypto.so (fara sufix), pe H8 SE si H9 libssl.so.1.0.0: numele fisierelor nu ajung, procesul spune adevarul.
+def multiSeIncarca(rad=None, numaiOEM=False):
+	"""Respect the driver's lookup order. A bad OEM copy shadows the system copy."""
+	baza = _cale(rad, BIBLIOTECI_PLACA)
+	# The new SDK uses unversioned names in its own directory only.
+	if not os.path.isfile(os.path.join(baza, OPENSSL_10[0])) and os.path.isfile(os.path.join(baza, "libssl.so")):
+		return all(_stivaSDK(os.path.join(baza, n)) for n in ("libssl.so", "libcrypto.so"))
+	locuri = (BIBLIOTECI_PLACA,) if numaiOEM else LOCURI_OPENSSL_10
+	for nume in OPENSSL_10:
+		for loc in locuri:
+			cale = _cale(rad, os.path.join(loc, nume))
+			if os.path.isfile(cale):
+				if not _stivaSDK(cale):
+					return False
+				break
+		else:
+			return False
+	return True
+
+
+# What the driver process actually loaded (hidden, /dev/exe): it loads the board's HA decoders at startup, so its
+# maps show if MULTI could be loaded. On ZGEMMA H8.2H Plus, the SDK's OpenSSL 1.0 is named libssl.so / libcrypto.so
+# (no suffix), on H8 SE and H9 libssl.so.1.0.0: file names are not enough, the process tells the truth.
 MAPS_DECODOR_HA = "libHA.AUDIO."
 MAPS_MULTI = "libHA.AUDIO.MULTI."
 MAPS_MAX_OCTETI = 1048576
@@ -385,10 +482,10 @@ MULTI_NEVAZUT = "nevazut"
 
 
 def multiIncarcat(rad=None):
-	"""True cand un proces cu decodoare libHA.AUDIO incarcate (procesul driverului) are si MULTI in maps, False cand are
-	decodoare HA dar nu si MULTI (nu s-a putut incarca), MULTI_NEVAZUT cand sunt procese dar niciunul n-are inca decodoare HA
-	(procesul driverului nu le-a incarcat inca: nu se stie), None numai cand radacina n-are procese deloc (radacini de proba,
-	imagini despachetate)."""
+	"""True when a process with libHA.AUDIO decoders loaded (driver process) also has MULTI in maps, False when
+	it has HA decoders but not MULTI (could not load), MULTI_NEVAZUT when there are processes but none have HA decoders
+	yet (driver process hasn't loaded them yet: unknown), None only when root has no processes at all (test roots,
+	unpacked images)."""
 	proc = _cale(rad, "proc")
 	try:
 		pids = [p for p in os.listdir(proc) if p.isdigit()]
@@ -412,13 +509,13 @@ def multiIncarcat(rad=None):
 
 
 def faraDolby(rad=None):
-	"""True cand placa nu are decodor AC-3 / E-AC-3: AUD LIB (avplay00) spune ac3 False, sau, fara /proc/msp (ZGEMMA H8.2H
-	Plus, masurat la DLB1), in usr/lib/hisilicon sunt decodoare libHA.AUDIO.*.decode.so dar niciunul Dolby (numai
-	AC3PASSTHROUGH), iar MULTI lipseste sau nu s-a incarcat. Daca MULTI s-a incarcat o spune procesul driverului
-	(multiIncarcat, maps-ul lui); cat procesul inca n-a incarcat decodoarele, raspunsul e "fara Dolby" si nu se tine minte;
-	numai pe radacinile fara procese (radacini de proba, imagini despachetate) hotarasc fisierele OpenSSL 1.0
-	(multiSeIncarca). Bibliotecile se citesc numai fara /proc/msp; cu /proc/msp si AUD LIB inca necitit raspunsul e False si
-	nu se tine minte. Un raspuns sigur se afla o data pe pornire (bibliotecile nu se schimba cat merge interfata)."""
+	"""True when the board has no AC-3 / E-AC-3 decoder: AUD LIB (avplay00) says ac3 False, or, without /proc/msp (ZGEMMA
+	H8.2H Plus, measured at DLB1), in usr/lib/hisilicon there are libHA.AUDIO.*.decode.so decoders but no Dolby
+	(only AC3PASSTHROUGH), and MULTI is missing or not loaded. If MULTI loaded, the driver process says so
+	(multiIncarcat, its maps); as long as the process hasn't loaded the decoders, the answer is "no Dolby" and is not
+	remembered; only on roots without processes (test roots, unpacked images) do files OpenSSL 1.0 (multiSeIncarca)
+	decide. Libraries are read only without /proc/msp; with /proc/msp and AUD LIB not yet read, the answer is False and
+	not remembered. A certain answer is found once per boot (libraries do not change while the interface runs)."""
 	cheie = rad or radacina()
 	if cheie in _FARA_DOLBY:
 		return _FARA_DOLBY[cheie]
@@ -437,9 +534,10 @@ def faraDolby(rad=None):
 		multi = DECODOR_MULTI in dec
 		incarcat = multiIncarcat(rad) if multi else False
 		if incarcat is None:
-			incarcat = multiSeIncarca(rad)
+			# With no live process, the files may change between probes.
+			return bool(dec) and not any(x in dec for x in DECODOARE["ac3"]) and not multiSeIncarca(rad)
 		elif incarcat is MULTI_NEVAZUT:
-			# procesul driverului inca n-a incarcat decodoarele: "fara Dolby" (pista MPEG, cum e sigur), netinut minte
+			# driver process hasn't loaded decoders yet: "no Dolby" (MPEG track, as is certain), not remembered
 			return not any(x in dec for x in DECODOARE["ac3"])
 		rez = bool(dec) and not any(x in dec for x in DECODOARE["ac3"]) and not incarcat
 	_FARA_DOLBY[cheie] = rez
@@ -447,10 +545,10 @@ def faraDolby(rad=None):
 
 
 def pistaFaraDolby(piste, index, curenta, motiv=None, rad=None):
-	"""Dupa alegerea dupa limba (index None = ramane `curenta`): pe placa fara decodor Dolby, cu AC-3 decodat de receptor
-	(comutatorul ac3 nu e pe trimitere neschimbata), pista AC3 / AC3+ aleasa e muta (canalele DVB nu trec prin FFmpeg).
-	Atunci o pista care nu e Dolby, intai cu aceeasi prima limba, apoi oricare (fara descrierea audio); fara alta pista,
-	`index` neschimbat."""
+	"""After language-based selection (index None = remains `curenta`): on a board without Dolby decoder, with AC-3 decoded by the
+	receiver (switch ac3 is not on passthrough), track AC3 / AC3+ chosen is mute (DVB channels do not pass through FFmpeg). Then
+	a track that is not Dolby, first with the same primary language, then any (without audio description); without another track,
+	`index` unchanged."""
 	if not piste or not faraDolby(rad) or efectiv("ac3") == TRECERE:
 		return index
 	ales = index if index is not None else curenta
@@ -470,8 +568,8 @@ def pistaFaraDolby(piste, index, curenta, motiv=None, rad=None):
 
 
 def formatIesire(rad=None):
-	"""Ce arata driverul ca pleaca acum pe HDMI si pe optic (/proc/msp/sound0: „DataFormat(PCM)”):
-	{"hdmi": "PCM", "optic": "PCM"}, cu None unde nu se stie."""
+	"""What the driver shows is currently going out on HDMI and optical (/proc/msp/sound0: "DataFormat(PCM)"):
+	{"hdmi": "PCM", "optic": "PCM"}, with None where unknown."""
 	text = _citesteDriver(rad, SOUND) or ""
 	rez = {"hdmi": None, "optic": None}
 	for cheie, eticheta in (("hdmi", "HDMI"), ("optic", "SPDIF")):
@@ -488,7 +586,7 @@ def textCanale(n):
 
 
 def textTv(tv):
-	"""„PCM stereo, AC3 5.1, AC3+ 5.1” (numai numele formatelor si canalele anuntate de aparat)."""
+	""""PCM stereo, AC3 5.1, AC3+ 5.1" (only format names and channels announced by the device)."""
 	if not tv:
 		return u""
 	ordine = ("PCM", "AC3", "AC3+", "DTS", "DTS-HD", "TrueHD", "AAC", "MPEG", "MP3")
@@ -496,11 +594,11 @@ def textTv(tv):
 	return u", ".join((u"%s %s" % (k, textCanale(tv[k]))).strip() for k in chei)
 
 
-# ---------------------------------------------------------------- decizia (curata)
+# ---------------------------------------------------------------- the decision (clean)
 
 def decide(tv, dec=None, fel=None):
-	"""Automat: {"ac3": (valoare, motiv, format), "dts": (...)}. tv = formateTv() (None = nu se stie); dec =
-	decodoare() (None sau valori None = decodorul se presupune prezent). fel este pista controlului Dolby comun."""
+	"""Auto: {"ac3": (value, reason, format), "dts": (...)}. tv = formateTv() (None = unknown); dec =
+	decodoare() (None or None values = decoder assumed present). type is the common Dolby control track."""
 	dec = dec or {}
 	rez = {}
 	for n in COMUTATOARE:
@@ -523,7 +621,7 @@ def decide(tv, dec=None, fel=None):
 
 
 def felNormal(fel):
-	"""felul pistei cu numele de la canale (AC3, AC3+, DTS, DTS-HD...), si pentru pistele filmelor (FELURI_FILM)"""
+	"""track type with channel names (AC3, AC3+, DTS, DTS-HD...), and for movie tracks (FELURI_FILM)"""
 	fel = (fel or "").strip().upper()
 	if fel in NUME_FEL:
 		return fel
@@ -543,19 +641,19 @@ def comutatorPentru(fel):
 
 
 def areDtsAc3(rad=None):
-	"""True cand imaginea are elementul hdsdtsac3 (din 0.4.0): numai atunci exista setarea si randul ei"""
+	"""True when the image has the hdsdtsac3 element (from 0.4.0): only then the setting and its row exist"""
 	return os.path.isfile(_cale(rad, ELEMENT_DTS_AC3))
 
 
 def dtsAc3Scris(rad=None):
-	"""Ce vede dvbaudiosink acum: True cand fisierul setarii incepe cu "1" (lipsa = oprit)"""
+	"""What dvbaudiosink sees now: True when the setting file starts with "1" (missing = off)"""
 	date = _citeste(_cale(rad, SETARE_DTS_AC3), binar=True)
 	return bool(date) and date[:1] == b"1"
 
 
 def scrieDtsAc3(pornit, rad=None):
-	"""Fisierul pentru dvbaudiosink ("1" / "0"), scris (.nou, apoi mutat peste) numai cand ce spune difera de `pornit`:
-	oprit fara fisier nu scrie nimic. True daca s-a scris."""
+	"""File for dvbaudiosink ("1" / "0"), written (.new, then moved over) only when what it says differs from `pornit`:
+	stopped without file writes nothing. True if written."""
 	pornit = bool(pornit)
 	if dtsAc3Scris(rad) == pornit:
 		return False
@@ -586,7 +684,7 @@ def textMotiv(cod, fmt=u"", canale=0, rand=u""):
 		return _t(sablon)
 
 
-# ---------------------------------------------------------------- setarile si scrierea (cu enigma, importuri tarzii)
+# ---------------------------------------------------------------- settings and writing (with enigma, late imports)
 
 def _config():
 	from Components.config import config
@@ -609,8 +707,8 @@ def areComutatoare():
 
 
 def dolbyComun():
-	"""SDK HiSilicon cu un singur comutator pentru AC3/E-AC3, fara nod ac3plus distinct.
-	Detectie o data pe pornire; nodurile audio ale driverului nu se citesc."""
+	"""HiSilicon SDK with a single switch for AC3/E-AC3, without a distinct ac3plus
+	node. Detection once per boot; driver audio nodes are not read."""
 	if _STARE["dolby_comun"] is not None:
 		return _STARE["dolby_comun"]
 	try:
@@ -625,19 +723,19 @@ def dolbyComun():
 
 
 def randDolby():
-	"""Eticheta si ajutorul aceluiasi comutator, pentru AUDIO si web."""
+	"""Label and help for the same switch, for AUDIO and web."""
 	if dolbyComun():
 		return DOLBY_COMUN, AJUTOR_DOLBY_COMUN
 	return RAND_COMUTATOR["ac3"], None
 
 
 def initConfig():
-	"""Setarile noi, inainte de setarile AC3 / DTS downmix (Components/AVSwitch.InitAVSwitch), fara notificatori."""
+	"""New settings, before AC3 / DTS downmix settings (Components/AVSwitch.InitAVSwitch), without notifiers."""
 	from Components.config import config, ConfigSelection, ConfigYesNo
 	from Components.SystemInfo import SystemInfo
-	# etichete scurte (lista Setup are 1176 px si pentru literele marite); ce inseamna fiecare spune descrierea randului.
-	# Textele raman netraduse: setarea se face la pornire, inainte ca limba sa fie activa, iar ConfigSelection si
-	# pagina web le traduc la afisare.
+	# short labels (Setup list has 1176 px even for enlarged letters); what each means is told by the row description. Texts
+	# remain untranslated: setting is done at boot, before the language is active, and ConfigSelection and the web
+	# page translate them upon display.
 	config.av.hds_sunet_iesire = ConfigSelection(choices=[
 		(IESIRE_AUTO, N_("Automat")),
 		(IESIRE_MANUAL, N_("Manual"))], default=IESIRE_IMPLICIT)
@@ -647,8 +745,8 @@ def initConfig():
 	SystemInfo["HdsDolbyComun"] = dolbyComun()
 	_STARE["pista_legata"] = SystemInfo["HdsSunet"] and _pistaLegataAcum()
 	SystemInfo["HdsSunetPista"] = _STARE["pista_legata"]
-	# DTS recodat in AC3: numai cu elementul in imagine; notificatorul face fisierul ca setarea si la pornire (de pilda
-	# dupa o copie a setarilor pusa la loc), fara scriere cand e deja la fel
+	# DTS transcoded to AC3: only with the element in the image; the notifier makes the file like the setting even at boot (e.g.,
+	# after a copy of settings is restored), without writing when already the same
 	SystemInfo["HdsSunetDtsAc3"] = False
 	try:
 		if areDtsAc3():
@@ -660,8 +758,8 @@ def initConfig():
 
 
 def _pistaLegataAcum():
-	"""True cand Components/HdsPisteLimbi.py cheama pistaPreferata la alegerea pistei (functia _pista51); fara ea
-	randul „Alege singur pista AC3” n-ar avea niciun efect, deci nu se arata nici pe televizor, nici in web"""
+	"""True when Components/HdsPisteLimbi.py calls pistaPreferata during track selection (_pista51 function);
+	without it the "Choose AC3 track yourself" row would have no effect, so it is not shown on TV or web"""
 	try:
 		from Components import HdsPisteLimbi
 	except Exception:
@@ -674,9 +772,9 @@ def pistaLegata():
 
 
 class pastreaza(object):
-	"""with pastreaza(): o schimbare a randurilor AC3 / DTS downmix facuta intre timp nu scrie in driver si nu trece
-	iesirea pe Manual (laSchimbareDeMana); valoarea ramane pentru Manual. Dupa aceea comutatoarele se pun o
-	singura data (aplica sau notificatorul iesirii)."""
+	"""with pastreaza(): a change in AC3 / DTS downmix rows made in the meantime does not write to the driver and
+	does not switch output to Manual (laSchimbareDeMana); the value remains for Manual. Afterwards, switches
+	are set only once (apply or output notifier)."""
 
 	def __enter__(self):
 		_STARE["pastreaza"] = True
@@ -693,9 +791,9 @@ def automat():
 
 
 def _faraCitireDriver():
-	"""Pe HiSilicon fisierele din /proc/stb/audio nu se citesc: pe unele placi SF8008 functia de citire din hi_dvb opreste
-	nucleul (proc_audio_ac3_read, pointer NULL; raportul 481062, 0.6.26). Firul principal al enigma2 moare la pornire,
-	procesul ramane zombie si ecranul negru. Ce e in comutator e ultima valoare scrisa de imagine (AVSwitch.AUDIO_SCRIS)."""
+	"""On HiSilicon, files in /proc/stb/audio are not read: on some SF8008 boards, the hi_dvb read function stops the kernel
+	(proc_audio_ac3_read, NULL pointer; report 481062, 0.6.26). The enigma2 main thread dies at boot, the process remains
+	zombie and the screen black. What is in the switch is the last value written by the image (AVSwitch.AUDIO_SCRIS)."""
 	return os.path.isdir(_cale(None, "proc/msp"))
 
 
@@ -718,7 +816,7 @@ def _valoareNod(nume):
 
 
 def efectiv(nume):
-	"""Ce e acum in comutator: DOWNMIX, TRECERE sau None (fara comutator)."""
+	"""What is currently in the switch: DOWNMIX, PASS or None (no switch)."""
 	v = _valoareNod(nume)
 	if v in (DOWNMIX, TRECERE):
 		return v
@@ -726,7 +824,7 @@ def efectiv(nume):
 
 
 def _scrie(nume, valoare):
-	"""Scrie in comutator numai cand difera de ce e acolo. True daca s-a scris."""
+	"""Writes to the switch only when it differs from what is there. True if written."""
 	try:
 		from Components.AVSwitch import AUDIO_CHOICES, writeAudioChoice
 	except Exception:
@@ -743,7 +841,7 @@ def _scrie(nume, valoare):
 
 
 def _mesajVolum():
-	"""O singura data pe receptor: la prima trecere a sunetului AC3 pe trimitere neschimbata."""
+	"""Once per receiver: at the first pass of AC3 audio to pass-through."""
 	el = _setare("hds_sunet_mesaj")
 	if el is None or el.value:
 		return
@@ -768,23 +866,31 @@ def valoriManuale():
 
 
 def citesteTv(fortat=False, acum=None, pauzaInvalid=0.0):
-	"""Formatele aparatului, recitite cel mult o data la PAUZA_CITIRE_S dupa o citire valida si cel mult o data la
-	`pauzaInvalid` secunde dupa una fara EDID (fortat = oricum)."""
+	"""Device formats, re-read at most once every PAUZA_CITIRE_S after a valid read and at most once every
+	`pauzaInvalid` seconds after one without EDID (forced = anyway)."""
 	acum = time.time() if acum is None else acum
 	trecut = acum - _STARE["tv_t"]
 	if (fortat or not _STARE["tv_t"] or trecut < 0 or trecut >= PAUZA_CITIRE_S
 			or (not _STARE["tv_valid"] and trecut >= pauzaInvalid)):
 		tv = formateTv()
 		_STARE["tv"], _STARE["tv_t"], _STARE["tv_valid"] = tv, acum, tv is not None
-		dec = decodoare()
-		if any(v is not None for v in dec.values()) or _STARE["decodoare"] is None:
-			_STARE["decodoare"] = dec
+		# The decoders (AUD LIB in /proc/msp/avplay00) are loaded by the driver and do not change on a zap: once known,
+		# they are re-read at most every PAUZA_DECODOARE_S, not on every channel start (FAH1612P: on viper4k each zap
+		# re-read avplay00 with a 0.2 s wait on the main thread).
+		cunoscute = _STARE["decodoare"] is not None and any(v is not None for v in _STARE["decodoare"].values())
+		vechime = acum - _STARE.get("decodoare_t", 0.0)
+		if not cunoscute or vechime < 0 or vechime >= PAUZA_DECODOARE_S:
+			dec = decodoare()
+			if any(v is not None for v in dec.values()) or _STARE["decodoare"] is None:
+				_STARE["decodoare"] = dec
+				if any(v is not None for v in dec.values()):
+					_STARE["decodoare_t"] = acum
 	return _STARE["tv"]
 
 
 def aplica(fortat=False, acum=None, laPornire=False, fel=None):
-	"""Pune comutatoarele dupa setare: in Automat dupa aparatul legat, in Manual dupa randurile AC3 / DTS downmix.
-	Intoarce {nume: valoarea dorita}. La pornire (inainte de interfata) nu se pune niciun mesaj."""
+	"""Sets switches according to setting: in Auto according to connected device, in Manual according to AC3 / DTS
+	downmix rows. Returns {name: desired value}. At boot (before interface) no message is set."""
 	if not areComutatoare():
 		return {}
 	if automat():
@@ -814,13 +920,13 @@ def aplica(fortat=False, acum=None, laPornire=False, fel=None):
 
 
 def laSchimbareaPistei(service):
-	"""selectTrack nu emite evUpdatedInfo: AUDIO si web anunta explicit pista noua."""
+	"""selectTrack does not emit evUpdatedInfo: AUDIO and web explicitly announce the new track."""
 	if automat() and dolbyComun():
 		aplica(fel=felPistei(service))
 
 
 def treciPeManual():
-	"""Iesirea trece pe Manual (si se salveaza); notificatorul ei pune comutatoarele dupa randurile AC3 / DTS."""
+	"""Output switches to Manual (and is saved); its notifier sets switches according to AC3 / DTS rows."""
 	el = _setare("hds_sunet_iesire")
 	if el is None or el.value == IESIRE_MANUAL:
 		return False
@@ -832,8 +938,8 @@ def treciPeManual():
 
 
 def _redeseneazaRandul(el):
-	"""Ecranul deschis care arata randul „Ieșirea sunetului” (Setari A/V: schimbarea s-a facut pe alt rand al lui)
-	redeseneaza randul cu valoarea noua; ConfigList redeseneaza singur numai randul curent."""
+	"""The open screen showing the "Audio output" row (A/V Settings: change was made on another row of it)
+	redraws the row with the new value; ConfigList only redraws the current row by itself."""
 	try:
 		from Screens.InfoBar import InfoBar
 		sesiune = InfoBar.instance.session
@@ -851,9 +957,9 @@ def _redeseneazaRandul(el):
 
 
 def laSchimbareDeMana(nume, element):
-	"""Din notificatorii setarilor AC3 / DTS downmix (AVSwitch): True daca AVSwitch trebuie sa scrie valoarea acum.
-	In Manual: da. In Automat: o schimbare facuta de om trece iesirea pe Manual (care scrie tot); altfel comutatorul
-	e al lui Automat si nu se scrie nimic. In pastreaza(): nu se scrie nimic si iesirea ramane cum e."""
+	"""From AC3 / DTS downmix setting notifiers (AVSwitch): True if AVSwitch must write the value now. In Manual:
+	yes. In Auto: a human-made change switches output to Manual (which writes everything); otherwise the switch belongs
+	to Auto and nothing is written. In pastreaza(): nothing is written and output remains as is."""
 	if _STARE.get("pastreaza"):
 		return False
 	if not automat():
@@ -881,7 +987,7 @@ def _laEveniment(ev):
 				Notifications.RemovePopup("HdsSunetDolby")
 			except (ImportError, AttributeError):
 				pass
-		# NEU1212A: fara return dupa anuntul Dolby (AVR1212B), ca reevaluarea 082 la evUpdatedInfo cu dolbyComun() sa ramana
+		# NEU1212A: no return after Dolby announcement (AVR1212B), so that 082 re-evaluation at evUpdatedInfo with dolbyComun() remains
 		if ev == getattr(iPlayableService, "evUpdatedInfo", -1):
 			try:
 				_anuntaDolby()
@@ -900,7 +1006,7 @@ def _laEveniment(ev):
 
 
 def _legaNavigarea():
-	"""Se leaga la evenimentele serviciilor cand exista Navigation (se creeaza dupa InitAVSwitch)."""
+	"""Connects to service events when Navigation exists (created after InitAVSwitch)."""
 	try:
 		import NavigationInstance
 		nav = NavigationInstance.instance
@@ -921,8 +1027,8 @@ def _legaNavigarea():
 
 
 def porneste():
-	"""Dupa setarile AC3 / DTS downmix: notificatorul iesirii (pune comutatoarele o data acum) si legatura la
-	pornirea canalelor."""
+	"""After AC3 / DTS downmix settings: output notifier (sets switches once now) and link to
+	channel startup."""
 	el = _setare("hds_sunet_iesire")
 	if el is None:
 		return
@@ -938,11 +1044,11 @@ def porneste():
 		print("[HdsSunet] fara reevaluare la pornirea canalelor: %s" % e)
 
 
-# ---------------------------------------------------------------- pista 5.1 (pentru Components/HdsPisteLimbi.py)
+# ---------------------------------------------------------------- track 5.1 (for Components/HdsPisteLimbi.py)
 
 def prefera51():
-	"""True cand intre pistele de aceeasi limba AC3 / AC3+ trebuie sa treaca inainte: setarea e pe Da si comutatorul
-	ac3 e efectiv pe trimitere neschimbata (nu setarea manuala, care in Automat doarme)."""
+	"""True when between tracks of the same AC3 / AC3+ language it must pass forward: setting is on Yes and ac3
+	switch is effectively on pass-through (not manual setting, which sleeps in Auto)."""
 	el = _setare("hds_sunet_pista51")
 	if el is None or not el.value:
 		return False
@@ -955,9 +1061,9 @@ def _limbaPistei(p):
 
 
 def pistaPreferata(piste, index, curenta, motiv=None):
-	"""Dupa alegerea dupa limba (HdsPisteLimbi.alegePistaAudio: index, motiv; index None = ramane `curenta`):
-	indexul pistei AC3 (apoi AC3+) cu aceeasi prima limba ca pista aleasa, cand prefera51(); altfel `index`.
-	`piste` = forma comuna din HdsPisteLimbi (index, fel, limbi, descriere)."""
+	"""After language-based selection (HdsPisteLimbi.alegePistaAudio: index, reason; index None = remains `curenta`): index
+	of track AC3 (then AC3+) with the same primary language as the chosen track, when prefera51(); otherwise `index`.
+	`piste` = common form from HdsPisteLimbi (index, type, languages, description)."""
 	if motiv == "memorat" or not piste:
 		return index
 	ales = index if index is not None else curenta
@@ -983,10 +1089,10 @@ def pistaPreferata(piste, index, curenta, motiv=None):
 	return ales_nou
 
 
-# ---------------------------------------------------------------- starea, pentru bara, ecrane si web
+# ---------------------------------------------------------------- status, for bar, screens and web
 
 def felPistei(service):
-	"""Felul pistei audio care merge („AC3”, „MPEG”, ...) sau None."""
+	"""Type of the running audio track ("AC3", "MPEG", ...) or None."""
 	try:
 		audio = service and service.audioTracks()
 		if not audio:
@@ -1001,7 +1107,7 @@ def felPistei(service):
 
 
 def mesajDolby(service):
-	"""Numai decodorul DVB al placii; playerele software pot decoda singure Dolby."""
+	"""Only the board's DVB decoder; software players can decode Dolby themselves."""
 	if service is None or efectiv("ac3") == TRECERE:
 		return ""
 	try:
@@ -1013,6 +1119,13 @@ def mesajDolby(service):
 		tracks = service.audioTracks()
 		n = tracks.getNumberOfTracks() if tracks is not None else 0
 		if n and all(felNormal(tracks.getTrackInfo(i).getDescription()) in FELURI_AC3 for i in range(n)) and faraDolby():
+			# The running driver can still lack MULTI after the fix is installed.
+			import sys
+			updates = sys.modules.get("Components.HdsActualizari")
+			if updates and updates.actualizari.repornire:
+				mesaj = updates.text_driver_nou(radacina(), doar_dolby=True)
+				if mesaj:
+					return mesaj
 			return _t(TEXT_DOLBY_LIPSA)
 	except Exception:
 		pass
@@ -1035,11 +1148,11 @@ def _anuntaDolby():
 
 
 def stare(fel=None, service=None, cuDriver=False):
-	"""Ce se trimite pentru pista care merge si de ce. `fel` = felul pistei (sau din `service`). Intoarce:
-	{"iesire": auto/manual, "fel", "format" (numele pe ecran), "trimis" (True = neschimbat, False = decodat, None =
-	fara comutator), "text" („Sunet: AC3, trimis neschimbat la televizor”), "motiv", "volum" (textul despre volum,
-	numai la trimitere), "tv" (formatele aparatului sau None), "tv_text", "comutatoare" {ac3, dts}, "driver"
-	(numai cu cuDriver: {"hdmi", "optic"} din /proc/msp/sound0)}."""
+	"""What is sent for the running track and why. `fel` = track type (or from `service`). Returns:
+	{"output": auto/manual, "type", "format" (screen name), "sent" (True = unchanged, False = decoded,
+	None = no switch), "text" ("Sound: AC3, sent unchanged to TV"), "reason", "volume" (volume text, only
+	on send), "tv" (device formats or None), "tv_text", "switches" {ac3, dts}, "driver" (only with
+	cuDriver: {"hdmi", "optic"} from /proc/msp/sound0)}."""
 	if fel is None and service is not None:
 		fel = felPistei(service)
 	fel = felNormal(fel)

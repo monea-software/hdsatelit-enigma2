@@ -23,6 +23,14 @@ LIMIT = 58
 COOLDOWN = 25
 
 
+def is_jio(info, alias=""):
+    # devices lists the user alias. Name may arrive later than the HID UUID,
+    # and Modalias may be missing altogether after a reboot.
+    return bool(re.search(r"^[ \t]*Name:[ \t]+JIO BLE\b", info, re.I | re.M)
+                or "v057ap0062" in info.lower()
+                or re.search(r"\bJIO BLE\b", alias, re.I))
+
+
 def remap(path, ioctl=None):
     if ioctl is None:
         import fcntl
@@ -279,7 +287,6 @@ class Recovery:
             "phase": "idle", "cooldown": 0} for address in io.saved()}
         self.mapped = {}
         self.refresh = 0
-        self.yield_until = 0
 
     def note(self, address, phase, **values):
         now = self.clock()
@@ -293,7 +300,7 @@ class Recovery:
                 continue
             info = self.io.info(address)
             if "Paired: yes" in info and "00001812-" in info.lower():
-                self.targets[address] = {"jio": "JIO BLE" in name.upper() or "v057Ap0062" in info,
+                self.targets[address] = {"jio": is_jio(info, name),
                     "start": self.clock(), "phase": "idle", "cooldown": 0}
 
     def step(self):
@@ -305,13 +312,15 @@ class Recovery:
             self.io.remember(address, False)
         if self.io.manual():
             self.io.scan(False)
-            self.yield_until = now + 2
+            # The menu holds the radio lock throughout pairing. Rediscover new
+            # devices on the first free poll, even if discovery just ran.
+            self.refresh = 0
             for address, state in self.targets.items():
                 if state["phase"] not in ("idle", "manual"):
                     self.note(address, "meniu")
-                state["phase"] = "manual"
-            return
-        if now < self.yield_until:
+                state.update(phase="manual", connected=False, link_at=None, drop_at=None, adv=0)
+                state.pop("last_adv", None)
+                state.pop("resolved", None)
             return
         self.io.scan(True)
         if now >= self.refresh:
@@ -323,32 +332,71 @@ class Recovery:
                 continue
             address, change = match[1].upper(), match[2]
             state = self.targets.get(address)
-            if state is not None and ("RSSI:" in change or "ManufacturerData" in change or "[NEW]" in line):
+            if state is None:
+                continue
+            if "RSSI:" in change or "ManufacturerData" in change or "[NEW]" in line:
                 state["last_adv"] = now
                 if not state.get("adv"):
                     state["adv"] = now
                     self.note(address, "ADV")
-            if state is not None and "Connected: yes" in change:
-                state["saw_connected"] = True
+            if change == "Connected: yes":
+                state.update(link_at=now, drop_at=None)
+            elif change in ("Connected: no", "Paired: no"):
+                # A whole failed connection can fit between polls. BlueZ may
+                # report both edges without any RSSI change on a known device.
+                if change == "Paired: no":
+                    state.update(link_at=None, drop_at=None)
+                elif state.get("link_at") is not None and now - state["link_at"] <= 10:
+                    state["drop_at"] = now
+                state.pop("resolved", None)
+            elif change in ("ServicesResolved: yes", "ServicesResolved: no"):
+                # Some bluetoothctl versions only print this in the CHG stream.
+                state["resolved"] = change.endswith("yes")
+                if state["resolved"]:
+                    state.update(link_at=None, drop_at=None)
         evdev = self.io.evdev()
         for address, state in self.targets.items():
             if address in omitted:
                 continue
             info = self.io.info(address)
-            paired = "Paired: yes" in info
-            connected = "Connected: yes" in info
-            services = "ServicesResolved: yes" in info
+            # A failed query is not evidence that the bond or link went away.
+            paired_field = re.search(r"^\s*Paired: (yes|no)\s*$", info, re.M)
+            connected_field = re.search(r"^\s*Connected: (yes|no)\s*$", info, re.M)
+            if not paired_field or not connected_field:
+                if state["phase"] not in ("idle", "manual") and now - state["start"] >= LIMIT:
+                    self.expire(address, state, now)
+                continue
+            paired = paired_field[1] == "yes"
+            connected = connected_field[1] == "yes"
+            if not state["jio"] and is_jio(info):
+                state["jio"] = True
             current = evdev.get(address)
-            if not current:
+            if not current or not connected:
                 self.mapped.pop(address, None)
             if not connected:
-                self.mapped.pop(address, None)
-            if connected:
-                state["saw_connected"] = True
-            for key, yes, label in (("paired", paired, "pair"), ("services", services, "servicii")):
-                if yes and not state.get(key):
-                    self.note(address, label)
-                state[key] = yes
+                state.pop("resolved", None)
+            elif "ServicesResolved:" in info:
+                state["resolved"] = "ServicesResolved: yes" in info
+            # At boot or after manual pairing the scan client may have missed
+            # CHG. A matching live HID input can then prove readiness. Never
+            # override an explicit negative, and require successful readback.
+            inferred = "resolved" not in state and current is not None and paired and connected
+            services = state.get("resolved", inferred)
+            if state["phase"] == "manual":
+                state.update(start=now, attempts=0)
+            # Losing services before a normal disconnect is not a new link.
+            if services or current or "ServicesResolved: yes" in info:
+                state.update(link_at=None, drop_at=None)
+            elif connected and not state.get("connected"):
+                state.update(link_at=now, drop_at=None)
+            state["connected"] = connected
+            if paired and not state.get("paired"):
+                self.note(address, "pair")
+            state["paired"] = paired
+            if not inferred:
+                if services and not state.get("services"):
+                    self.note(address, "servicii")
+                state["services"] = services
             if current and not state.get("evdev"):
                 self.note(address, "evdev")
             state["evdev"] = bool(current)
@@ -366,28 +414,34 @@ class Recovery:
                         self.note(address, "remap_esec")
                         continue
                     self.mapped[address] = identity
+                    if inferred:
+                        self.note(address, "servicii", sursa="evdev")
+                        state["services"] = True
                     self.note(address, "remap")
                     self.io.watch(address, path, now)
                 self.io.remember(address, False)
                 if state["phase"] != "idle":
                     self.note(address, "gata", incercari=state.get("attempts", 0))
-                state.update(phase="idle", adv=0, saw_connected=False, removed=False)
+                state.update(phase="idle", adv=0, removed=False)
                 continue
             phase = state["phase"]
             if phase == "manual":
-                # Nu stergem o asociere pornita din meniu. Ii lasam servicii/evdev.
-                state.update(phase="waiting" if paired else "connect", start=now, attempts=0)
+                # Wait for a live manual link, but resume a disconnected
+                # remote after a search or pairing of another device.
+                state["phase"] = "waiting" if paired and connected else "connect"
+                if paired and not connected:
+                    self.io.command("connect", address)
                 continue
             if phase == "idle" and now >= state["cooldown"]:
                 state.update(phase="connect", start=now, attempts=0, next_pair=now)
                 self.note(address, "conectare")
-                self.io.command("connect", address)
+                if not connected:
+                    self.io.command("connect", address)
                 continue
             if phase == "idle":
                 continue
             if now - state["start"] >= LIMIT:
-                self.note(address, "expirare", incercari=state.get("attempts", 0))
-                state.update(phase="idle", cooldown=now + COOLDOWN, adv=0, saw_connected=False)
+                self.expire(address, state, now)
                 continue
             # Dupa pair reusit asteptam separat servicii si evdev, fara alta stergere.
             if phase in ("pairing", "waiting"):
@@ -398,8 +452,7 @@ class Recovery:
                         state["attempts"] += 1
                         state["next_pair"] = now + 2
                 continue
-            # Jio: numai o cadere dupa conectare fara servicii, cu ADV recent.
-            # Nu atingem /var/lib/bluetooth si nu repornim bluetoothd la esec.
+            # Confirm removal before pairing. Never restart the Bluetooth daemon.
             if phase == "removing":
                 if not paired:
                     state.update(phase="pairing", next_pair=now, attempts=0)
@@ -408,19 +461,28 @@ class Recovery:
                     and now - state["last_adv"] <= 10):
                 state.update(phase="pairing", next_pair=now, attempts=0)
                 continue
-            if (state["jio"] and state.get("last_adv") is not None and now - state["last_adv"] <= 10
-                    and state.get("saw_connected") and not connected and not services
-                    and now - state["start"] >= 6):
-                # Numai adresa, fara chei: dupa esec/repornirea helperului nu
-                # uitam telecomanda eliminata de noi din lista BlueZ Paired.
+            dropped = state.get("drop_at") is not None and now - state["drop_at"] <= 10
+            advertised = state.get("last_adv") is not None and now - state["last_adv"] <= 10
+            recent_link = state.get("link_at") is not None and now - state["link_at"] <= 10
+            if (state["jio"] and paired and not connected and not services and not current
+                    and (dropped or (recent_link and advertised and now - state["start"] >= 6))):
+                # Persist only the address so a restart can resume our removal.
                 self.io.remember(address)
                 if self.io.command("remove", address):
+                    if dropped:
+                        # Time asleep before the key press is not pairing time.
+                        state["start"] = now
                     self.note(address, "reasociere")
-                    state.update(phase="removing", next_pair=now, attempts=0, removed=True)
+                    state.update(phase="removing", next_pair=now, attempts=0, removed=True,
+                                 link_at=None, drop_at=None)
             elif now - state["start"] >= 6 and not connected and not state["jio"]:
                 state.update(phase="idle", cooldown=now + COOLDOWN)
         for address in self.io.keys(now):
             self.note(address, "prima_tasta")
+
+    def expire(self, address, state, now):
+        self.note(address, "expirare", incercari=state.get("attempts", 0))
+        state.update(phase="idle", cooldown=now + COOLDOWN, adv=0, link_at=None, drop_at=None)
 
 
 def singleton(path):

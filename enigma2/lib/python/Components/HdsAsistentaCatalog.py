@@ -2,50 +2,50 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsAsistentaCatalog.py: catalogul fix al operatiilor pe care le poate cere Asistenta de la distanta (nivelul A:
-# citiri si probe). E singura sursa a listei: ce se poate cere, ce i se arata omului in jurnal si pe pagina web vin
-# toate de aici (data/asistenta/catalog.json), deci lista vazuta de om nu poate sa difere de ce se poate face.
+# HdsAsistentaCatalog.py: the fixed catalog of operations that Remote Assistance can request (level A: reads and tests).
+# It is the only source of the list: what can be requested, what is shown to the user in the log and on the web page all
+# come from here (data/assistance/catalog.json), so the list seen by the user cannot differ from what can be done.
 #
-# O operatie are: op (numele scurt, trimis in cererea semnata), grup si text (pentru om, traduse la afisare), fel
-# („citire", „proba" sau „control"; control = numai la nivelul B, cu "Control complet" bifat de om) si args (zero sau mai multi, fiecare cu un tipar strict). Validarea
-# unei cereri (valideaza) nu ruleaza nimic: verifica numai ca op e in catalog si ca argumentele se potrivesc tiparelor.
-# Rularea insasi o face Components/HdsAsistentaBroker.py, care are cate o functie pentru fiecare op; o proba
-# (test_asistenta_broker.py) cere ca orice op din catalog sa aiba o functie si invers, ca sa nu existe o operatie
-# aratata omului fara rulare sau o rulare neanuntata.
+# An operation has: op (short name, sent in the signed request), group and text (for the user, translated at display),
+# type ("read", "test" or "control"; control = only at level B, with "Full control" checked by the user) and args (zero or more, each with a strict pattern). Validating a request
+# (validate) runs nothing: it only verifies that the op is in the catalog and that the arguments match the patterns. The execution
+# itself is done by Components/HdsAsistentaBroker.py, which has a function for each op; a test (test_asistenta_broker.py)
+# requires that any op in the catalog has a function and vice versa, so that there is no operation shown to the
+# user without execution or an unannounced execution.
 #
-# Catalogul se poate largi printr-o actualizare a pachetului (alt rand in catalog.json plus functia in broker), fara
-# flash. Fisierul nu importa nimic din enigma2: probele de pe PC il incarca asa cum e.
+# The catalog can be expanded via a package update (another row in catalog.json plus the function in the broker), without
+# flashing. The file imports nothing from enigma2: the tests on the PC load it as is.
 
 import json
 import os
 import re
 
-# calea catalogului in imagine (data/asistenta/catalog.json, pus de Makefile.am sub ${datadir}/enigma2/asistenta)
+# catalog path in the image (data/asistenta/catalog.json, placed by Makefile.am under ${datadir}/enigma2/asistenta).
 CALE_IMPLICITA = "/usr/share/enigma2/asistenta/catalog.json"
-# pe PC, in teste, langa depozit
+# on PC, in tests, next to the repository.
 CALE_PC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "data", "asistenta",
 	"catalog.json")
 
 FELURI = ("citire", "proba", "control")
-# un nume de op: litere mici, cifre si cratima; niciodata inceput cu cratima
+# an op name: lowercase letters, digits and hyphen; never starts with a hyphen.
 _OP = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
 _NUME_ARG = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
-# cel mult atatea argumente la o operatie si atatea semne intr-un argument (dincolo oricum nu trece niciun tipar); un
-# argument poate cere in catalog o margine proprie ("max_semne"), dar niciodata peste MAX_SEMNE_ARG_LUNG (textul
-# concluziilor echipei)
-MAX_ARGUMENTE = 7     # flux: POZITIE FRECVENTA POL RATA ISI PLS COD (multistream, TEH0212A)
+# at most this many arguments to an operation and this many signs in an argument (beyond that no pattern passes anyway); an
+# argument can request its own margin in the catalog ("max_semne"), but never over MAX_SEMNE_ARG_LUNG (the text of the
+# team's conclusions)
+MAX_ARGUMENTE = 7     # stream: POSITION FREQUENCY POL RATE ISI PLS CODE (multistream, TEH0212A)
 MAX_SEMNE_ARG = 256
 MAX_SEMNE_ARG_LUNG = 16384
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_): textele din catalog se traduc la afisare, nu la incarcare. TEXTE_CATALOG
-	de mai jos tine aceleasi texte ca data/asistenta/catalog.json, ca xgettext sa le vada (sunt in JSON, nu in cod); o
-	proba (test_asistenta.py) cere sa fie exact aceleasi."""
+	"""Marker for xgettext (--keyword=N_): catalog texts are translated at display, not at load. TEXTE_CATALOG below
+	holds the same texts as data/support/catalog.json, so xgettext sees them (they are in JSON, not in code); a test
+	(test_asistenta.py) requires them to be exactly the same."""
 	return text
 
 
-# aceleasi texte ca in catalog.json (grupuri si descrierea fiecarei operatii), ca sa fie traduse in cele 13 limbi
+# same texts as in catalog.json (groups and description of each operation), to be translated into the 13 languages.
 TEXTE_CATALOG = (
 	N_("starea aplicației HbbTV: vizibilitate, taste și redare"),
 	N_("Observe video PTS for a few seconds and report pauses longer than 150 ms"),
@@ -62,6 +62,7 @@ TEXTE_CATALOG = (
 	N_("memoria liberă și memoria decodorului"),
 	N_("lista jurnalelor receptorului, cu mărimile"),
 	N_("ultimele rânduri dintr-un jurnal"),
+	N_("pornește temporar jurnalul pentru canalul curent și repornește modulul de acces la începutul și la sfârșitul probei"),
 	N_("jurnalul nucleului"),
 	N_("lista proceselor (numele, fără argumente)"),
 	N_("setările receptorului"),
@@ -80,7 +81,7 @@ TEXTE_CATALOG = (
 	N_("transponderele din lista ta, cu numele canalelor"),
 	N_("pornește un canal din lista ta"),
 	N_("schimbă o setare a receptorului, inclusiv conturi"),
-	N_("instalează un pachet din sursele configurate ale receptorului"),
+	N_("instalează sau reinstalează un pachet din sursele configurate ale receptorului"),
 	N_("dezinstalează un pachet al receptorului"),
 	N_("repornește interfața sau receptorul, cu anunț pe ecran; asistența continuă după repornire"),
 	N_("termină o actualizare rămasă la jumătate: caută în feedul HD Satelit, pune din nou pachetele imaginii rămase "
@@ -103,8 +104,8 @@ _cache = {}
 
 
 def incarca(cale_=None):
-	"""Lista operatiilor din catalog.json, verificata. Pune in cache dupa calea fisierului. ValueError daca fisierul
-	nu are forma buna (un catalog stricat nu trebuie sa lase sa treaca nimic)."""
+	"""List of operations from catalog.json, verified. Caches after file path. ValueError if the file does not
+	have the correct form (a broken catalog must not let anything through)."""
 	c = cale(cale_)
 	cheie = os.path.abspath(c)
 	if cheie in _cache:
@@ -168,7 +169,7 @@ def _verifica_arg(op, a):
 
 
 def gaseste(op, cale_=None):
-	"""Intrarea unei operatii dupa nume, sau None."""
+	"""Entry of an operation by name, or None."""
 	for intrare in incarca(cale_):
 		if intrare["op"] == op:
 			return intrare
@@ -176,8 +177,8 @@ def gaseste(op, cale_=None):
 
 
 def valideaza(op, args, cale_=None):
-	"""(bun, motiv): True daca op e in catalog si args (o lista de texte) se potrivesc tiparelor. Nu ruleaza nimic.
-	motiv (pentru jurnal) cand nu e bun: op-necunoscut, prea-multe-argumente, lipseste-<nume>, argument-<nume>."""
+	"""(good, reason): True if op is in the catalog and args (a list of texts) match the patterns. Does not run
+	anything. reason (for log) when not good: unknown-op, too-many-arguments, missing-<name>, argument-<name>."""
 	intrare = gaseste(op, cale_)
 	if intrare is None:
 		return False, "op-necunoscut"
@@ -198,5 +199,5 @@ def valideaza(op, args, cale_=None):
 
 
 def pentru_afisare(cale_=None):
-	"""Lista pentru pagina web si pentru om: [(op, grup, fel, text)], cu textul marcat pentru traducere."""
+	"""List for the web page and for the user: [(op, group, type, text)], with text marked for translation."""
 	return [(i["op"], i["grup"], i["fel"], i["text"]) for i in incarca(cale_)]

@@ -2,30 +2,30 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# asociere.py: browserele intrate pe receptor (sesiunea cu cookie).
+# asociere.py: browsers logged into the receiver (session with cookie).
 #
-# Codul de 6 cifre aratat pe televizor si scris in browser s-a scos de tot. In casa interfata web merge fara nimic de
-# scris. Numai cand omul si-a pus parola din reteaua de acasa (Components/HdsParolaLocala.py) si a bifat interfata web,
-# browserul scrie o data parola (plugin.py, POST /login) si primeste aici un secret aleator (cookie HttpOnly,
-# SameSite=Strict, valabil un an, adaugaSesiune); pe disc sta DOAR amprenta lui (sha256).
+# The 6-digit code shown on the TV and written in the browser has been completely removed. At home, the web interface works without
+# anything to write. Only when the user has set a password from the home network (Components/HdsParolaLocala.py) and checked the web
+# interface, the browser writes the password once (plugin.py, POST /login) and receives a random secret here (cookie HttpOnly,
+# SameSite=Strict, valid for one year, adaugaSesiune); ONLY its fingerprint stays on the disk (sha256).
 #
-# Modulul nu importa nimic din enigma2 sau Twisted, ca sa poata fi testat pe PC. Toate apelurile vin de pe firul
-# reactorului (acelasi cu bucla enigma2) sau din ecranul de setari (acelasi fir); lacatul de mai jos e doar o plasa de
-# siguranta, nu o cerinta.
+# The module does not import anything from enigma2 or Twisted, so it can be tested on a PC. All calls come from the
+# reactor thread (same as the enigma2 loop) or from the settings screen (same thread); the lock below is just a safety
+# net, not a requirement.
 #
-# Ce ramane din paza de dinainte (apara de o pagina de pe internet deschisa in browserul omului, nu de om):
-# - secretul sesiunii nu se scrie niciodata pe disc, doar sha256(secret); fisierul are drepturi 0600 si se scrie
-#   atomic (fisier nou + os.replace);
-# - tokenul CSRF al panoului se deriva din secret cu HMAC, deci nu trebuie pastrat nicaieri;
-# - antetul Host trebuie sa fie adresa receptorului (gazdaPermisa): altfel o pagina de pe internet care isi re-leaga
-#   numele la IP-ul receptorului (DNS rebinding) trimite Origin egal cu Host si trece de verificarea Origin.
+# What remains of the previous guard (defends against an internet page opened in the user's browser, not against the user):
+# - session secret is never written to disk, only sha256(secret); the file has 0600 permissions and is written
+#   atomically (new file + os.replace);
+# - panel CSRF token is derived from the secret with HMAC, so it does not need to be kept anywhere;
+# - the Host header must be the receiver's address (gazdaPermisa): otherwise, an internet page that re-binds its
+#   name to the receiver's IP (DNS rebinding) sends Origin equal to Host and bypasses the Origin check.
 #
-# O SINGURA lista pentru toate aparatele: fiecare intrare are campul `tip` ("browser" sau "aplicatie"; intrarile
-# de tip aplicatie sunt de dinainte si raman numai ca sa nu se piarda fisierul).
+# A SINGLE list for all devices: each entry has the `tip` field ("browser" or "application"; application-type
+# entries are from before and remain only so the file is not lost).
 #
-# Codurile QR de pe televizor (interfata web pe telefon, configurarea traducerii) au adresa simpla a paginii, fara jeton:
-# in casa interfata web nu cere nimic, iar codul trebuie sa mearga oricand si sa poata fi pus la favorite. Adresele
-# vechi /t/<jeton> duc direct la prima pagina (plugin.py, JetonQrResource).
+# QR codes on the TV (web interface on phone, translation configuration) have the simple page address, without token: at
+# home, the web interface does not ask for anything, and the code must work anytime and be bookmarkable. Old addresses
+# /t/<token> lead directly to the first page (plugin.py, JetonQrResource).
 
 import hashlib
 import hmac
@@ -37,11 +37,11 @@ import time
 
 try:
 	from urllib.parse import urlsplit
-except ImportError:  # Python 2, doar ca modulul sa nu cada la import pe unelte vechi
+except ImportError:  # Python 2, just so the module does not crash on import on old tools
 	from urlparse import urlsplit
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (probele de pe PC)."""
+	"""Translation enigma2 (_ function from builtins), or the text itself if it doesn't exist (PC probes)."""
 	if not text:
 		return text or ""
 	try:
@@ -56,8 +56,8 @@ CALE_IMPLICITA = "/etc/enigma2/hdswebcontrol-browsere.json"
 DURATA_SESIUNE_S = 365 * 24 * 3600
 MAX_BROWSERE = 20
 INTERVAL_SALVARE_FOLOSIRE_S = 24 * 3600
-# sub aceasta data (01.01.2020) ceasul receptorului nu era inca potrivit cand s-a creat sesiunea
-# (receptorul porneste uneori cu ora din 1970 pana la sincronizare)
+# below this date (01.01.2020) the receiver clock was not yet set when the session was created
+# (receiver sometimes starts with 1970 time until synchronization)
 CEAS_MINIM_PLAUZIBIL = 1577836800
 
 _CARACTERE_SECRET = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
@@ -69,8 +69,8 @@ LUNGIME_MAXIMA_NUME = 40
 
 
 def numeAparat(text):
-	"""Numele trimis de aplicatie (de ex. modelul telefonului), curatat: litere, cifre, spatiu si . - _ ( ) +,
-	maxim 40 de caractere. Apare pe televizor si in ecranul de setari; nimic altceva nu trece."""
+	"""Name sent by the application (e.g., phone model), cleaned: letters, digits, space, and . - _ ( ) +,
+	maximum 40 characters. Appears on TV and in the settings screen; nothing else passes."""
 	if not text:
 		return ""
 	curat = "".join(c for c in str(text) if c.isalnum() or c in " .-_()+")
@@ -79,7 +79,7 @@ def numeAparat(text):
 
 
 def formatSecretValid(secret):
-	"""Secretul din cookie are forma lui secrets.token_urlsafe(32): 43 de caractere base64url."""
+	"""Cookie secret has the form of secrets.token_urlsafe(32): 43 base64url characters."""
 	if not secret or not isinstance(secret, str):
 		return False
 	if len(secret) < 32 or len(secret) > 100:
@@ -92,14 +92,14 @@ def amprenta(secret):
 
 
 def csrfPentru(secret):
-	"""Tokenul CSRF al panoului, derivat din secretul sesiunii. O pagina straina nu il poate afla: nu poate
-	citi cookie-ul (HttpOnly) si nici pagina panoului (fara CORS pe ea, iar SameSite=Strict nu trimite
-	cookie-ul din alt sit)."""
+	"""Panel CSRF token, derived from the session secret. A foreign page cannot find it: it cannot read the
+	cookie (HttpOnly) nor the panel page (no CORS on it, and SameSite=Strict does not send the cookie
+	from another site)."""
 	return hmac.new(secret.encode("ascii"), b"hds-csrf-v1", hashlib.sha256).hexdigest()
 
 
 def _gazdaSiPort(schema, netloc):
-	"""('http', '10.0.0.20:8080') -> ('10.0.0.20', 8080). Intoarce None la orice forma ciudata."""
+	"""('http', '10.0.0.20:8080') -> ('10.0.0.20', 8080). Returns None for any weird form."""
 	try:
 		bucati = urlsplit("//" + netloc)
 		gazda = bucati.hostname
@@ -116,11 +116,11 @@ def _gazdaSiPort(schema, netloc):
 
 
 def acelasiOrigin(antet_host, origin, referer, schema="http"):
-	"""True doar daca cererea vine dintr-o pagina servita chiar de receptor (aceeasi gazda si acelasi port
-	ca antetul Host). Se uita intai la Origin (trimis de browsere la orice POST); daca lipseste, la Referer.
-	Fara niciunul, raspunsul e False: mai bine o cerere legitima refuzata decat una straina primita.
-	`schema` e schema cererii primite ("https" pe portul HTTPS al receptorului, https_web.py): pagina trebuie sa
-	aiba aceeasi schema, deci o pagina http nu trece drept pagina https si nici invers."""
+	"""True only if the request comes from a page served by the receiver itself (same host and same port as
+	the Host header). Looks first at Origin (sent by browsers on any POST); if missing, at Referer. Without
+	either, the response is False: better a legitimate request refused than a foreign one received.
+	`schema` is the received request schema ("https" on the receiver's HTTPS port, https_web.py): the page must
+	have the same schema, so an http page does not pass as an https page and vice versa."""
 	if not antet_host or schema not in ("http", "https"):
 		return False
 	asteptat = _gazdaSiPort(schema, antet_host.strip())
@@ -147,7 +147,7 @@ def acelasiOrigin(antet_host, origin, referer, schema="http"):
 
 
 def _esteIPv4Scris(gazda):
-	"""'10.0.0.20' da, '0x7f.1', '1.2.3', '10.0.0.20.nip.io' nu: patru numere 0-255, doar cifre."""
+	"""'10.0.0.20' yes, '0x7f.1', '1.2.3', '10.0.0.20.nip.io' no: four numbers 0-255, digits only."""
 	parti = gazda.split(".")
 	if len(parti) != 4:
 		return False
@@ -160,13 +160,13 @@ def _esteIPv4Scris(gazda):
 
 
 def gazdaPermisa(antet_host, nume_proprii=()):
-	"""True daca antetul Host numeste chiar receptorul: o adresa IPv4 scrisa cu cifre, 'localhost' sau unul din
-	`nume_proprii` (numele receptorului in retea, de ex. 'viper4kv20' si 'viper4kv20.local'), cu orice port.
-	De ce (DNS rebinding): o pagina de pe internet, deschisa intr-un browser din casa, isi poate
-	re-lega numele (evil.example) la IP-ul receptorului; browserul trimite atunci Host: evil.example si Origin:
-	http://evil.example, egale, deci verificarea Origin singura nu ajunge. O adresa scrisa cu cifre nu poate fi
-	re-legata, iar numele receptorului nu e al atacatorului. Fara Host (niciun browser nu trimite asa ceva), sau
-	cu orice alt nume: False. Numele se compara exact, niciodata ca sufix."""
+	"""True if the Host header names the receiver itself: an IPv4 address written with digits, 'localhost', or
+	one of `nume_proprii` (receiver's network name, e.g., 'viper4kv20' and 'viper4kv20.local'), with any
+	port. Why (DNS rebinding): a page from the internet, opened in a home browser, can rebind its
+	name (evil.example) to the receiver's IP; the browser then sends Host: evil.example and Origin:
+	http://evil.example, equal, so the Origin check alone is not enough. An address written with digits cannot be
+	rebound, and the receiver's name is not the attacker's. Without Host (no browser sends such a thing), or with
+	any other name: False. Names are compared exactly, never as a suffix."""
 	if not antet_host:
 		return False
 	gazda_port = _gazdaSiPort("http", antet_host.strip())
@@ -174,7 +174,7 @@ def gazdaPermisa(antet_host, nume_proprii=()):
 		return False
 	gazda = gazda_port[0]
 	if gazda.endswith("."):
-		gazda = gazda[:-1]  # 'localhost.' e acelasi nume ca 'localhost'
+		gazda = gazda[:-1]  # 'localhost.' is the same name as 'localhost'
 	if _esteIPv4Scris(gazda) or gazda == "localhost":
 		return True
 	for nume in nume_proprii:
@@ -184,8 +184,8 @@ def gazdaPermisa(antet_host, nume_proprii=()):
 
 
 def numeBrowser(user_agent):
-	"""Un nume scurt si citibil, dintr-un vocabular fix (niciodata text copiat din antet, deci nimic de
-	scapat la afisare): 'Chrome pe Windows', 'Safari pe iPhone', 'Browser'."""
+	"""A short and readable name, from a fixed vocabulary (never text copied from the header, so nothing to
+	escape on display): 'Chrome on Windows', 'Safari on iPhone', 'Browser'."""
 	ua = user_agent or ""
 	if "Edg/" in ua or "EdgA/" in ua or "EdgiOS/" in ua:
 		browser = "Edge"
@@ -225,7 +225,7 @@ def numeBrowser(user_agent):
 
 
 def _adresaCurata(adresa):
-	"""Adresa IP a clientului, doar cifre, puncte si doua puncte (IPv6), maxim 45 de caractere."""
+	"""Client IP address, digits, dots, and colons only (IPv6), maximum 45 characters."""
 	if not adresa:
 		return ""
 	adresa = str(adresa)[:45]
@@ -233,7 +233,7 @@ def _adresaCurata(adresa):
 
 
 class Asociere(object):
-	"""Browserele intrate (pe disc, doar amprente)."""
+	"""Browsers that entered (on disk, fingerprints only)."""
 
 	def __init__(self, cale=CALE_IMPLICITA, ceas=time.time, ceas_monoton=time.monotonic, jurnal=None):
 		self._cale = cale
@@ -241,9 +241,9 @@ class Asociere(object):
 		self._monoton = ceas_monoton
 		self._jurnal = jurnal or (lambda text: None)
 		self._lacat = threading.RLock()
-		self._browsere = None  # lista de dictionare, incarcata la prima folosire
+		self._browsere = None  # list of dictionaries, loaded on first use
 
-	# ------------------------------------------------------------------ fisierul
+	# ------------------------------------------------------------------ file
 	def _incarca(self):
 		if self._browsere is not None:
 			return
@@ -252,7 +252,7 @@ class Asociere(object):
 			with open(self._cale, "r") as f:
 				date = json.load(f)
 		except (IOError, OSError):
-			return  # nu exista inca: niciun browser asociat
+			return  # does not exist yet: no associated browser
 		except ValueError:
 			self._jurnal("fisierul browserelor e stricat, pornesc cu lista goala")
 			return
@@ -278,7 +278,7 @@ class Asociere(object):
 		if not isinstance(intrare.get("adresa"), str):
 			intrare["adresa"] = ""
 		if intrare.get("tip") not in TIPURI:
-			intrare["tip"] = TIP_BROWSER  # intrarile scrise inainte de campul `tip` erau toate browsere
+			intrare["tip"] = TIP_BROWSER  # entries written before the `tip` field were all browsers
 		return True
 
 	def _salveaza(self):
@@ -307,16 +307,16 @@ class Asociere(object):
 				pass
 			return False
 
-	# ------------------------------------------------------------------ intrarea cu parola din reteaua de acasa
+	# ------------------------------------------------------------------ login with password from the home network
 	def adaugaSesiune(self, user_agent="", adresa=""):
-		"""Un browser a scris parola buna (plugin.py, POST /login): (secret, intrarea fara amprenta). Secretul exista in
-		clar numai acum, pentru cookie."""
+		"""A browser wrote the correct password (plugin.py, POST /login): (secret, entry without fingerprint). The secret exists in
+		plain text only now, for the cookie."""
 		with self._lacat:
 			secret = secrets.token_urlsafe(32)
 			intrare = self._adaugaBrowser(secret, numeBrowser(user_agent), _adresaCurata(adresa), TIP_BROWSER)
 			return secret, self._faraAmprenta(intrare)
 
-	# ------------------------------------------------------------------ aparatele asociate (browsere si aplicatii)
+	# ------------------------------------------------------------------ associated devices (browsers and apps)
 	def _adaugaBrowser(self, secret, nume, adresa, tip=TIP_BROWSER):
 		self._incarca()
 		acum = self._ceas()
@@ -341,14 +341,14 @@ class Asociere(object):
 	def _expirat(intrare, acum):
 		creat = intrare["creat"]
 		if acum < creat:
-			return False  # ceasul receptorului e in urma fata de momentul crearii: nu expiram pe nedrept
+			return False  # receiver clock is behind the creation moment: we do not expire unfairly
 		if creat < CEAS_MINIM_PLAUZIBIL:
-			return False  # creat cand ceasul era inca in 1970; anul incepe la prima ora corecta (_potrivesteCeasul)
+			return False  # created when the clock was still in 1970; the year starts at the first correct time (_potrivesteCeasul)
 		return acum - creat > DURATA_SESIUNE_S
 
 	def _potrivesteCeasul(self, acum):
-		"""Sesiunile facute cand ceasul receptorului era inca in 1970 primesc data de acum, de indata ce
-		ceasul e corect, ca anul de valabilitate sa curga de la o data reala. Intoarce True daca a schimbat ceva."""
+		"""Sessions made when the receiver clock was still in 1970 receive the current date, as soon as
+		the clock is correct, so the validity year runs from a real date. Returns True if it changed something."""
 		if acum < CEAS_MINIM_PLAUZIBIL:
 			return False
 		schimbat = False
@@ -362,7 +362,7 @@ class Asociere(object):
 		return schimbat
 
 	def _scoateExpirate(self, acum):
-		"""Potriveste datele facute cu ceasul gresit si scoate sesiunile expirate. True daca s-a schimbat ceva."""
+		"""Fixes dates made with the wrong clock and removes expired sessions. True if something changed."""
 		schimbat = self._potrivesteCeasul(acum)
 		inainte = len(self._browsere)
 		self._browsere = [b for b in self._browsere if not self._expirat(b, acum)]
@@ -374,14 +374,14 @@ class Asociere(object):
 		h = amprenta(secret)
 		gasit = None
 		for intrare in self._browsere:
-			# fara iesire la prima potrivire: timpul nu spune pe a cata pozitie e browserul
+			# no exit on first match: time does not say at which position the browser is
 			if secrets.compare_digest(h, intrare["hash"]):
 				gasit = intrare
 		return gasit
 
 	def sesiune(self, secret, tip=None):
-		"""Intrarea aparatului (fara amprenta) daca secretul e bun si neexpirat, altfel None. Cu `tip`, doar un
-		aparat de acel fel trece (cookie-ul primeste doar browsere: secretul unei aplicatii nu devine cookie)."""
+		"""Device entry (without fingerprint) if the secret is good and unexpired, otherwise None. With `tip`, only one
+		device of that type passes (cookie receives only browsers: an application's secret does not become a cookie)."""
 		with self._lacat:
 			self._incarca()
 			intrare = self._cauta(secret)
@@ -396,7 +396,7 @@ class Asociere(object):
 				self._salveaza()
 				return None
 			if acum - intrare["folosit"] >= INTERVAL_SALVARE_FOLOSIRE_S or acum < intrare["folosit"]:
-				# ultima folosire se scrie pe disc cel mult o data pe zi (memoria flash a receptorului)
+				# last use is written to disk at most once a day (receiver flash memory)
 				intrare["folosit"] = int(acum)
 				schimbat = True
 			if schimbat:
@@ -409,7 +409,7 @@ class Asociere(object):
 		return hmac.compare_digest(csrfPentru(secret).encode("ascii"), primit.strip().encode("utf-8", "replace"))
 
 	def deconecteaza(self, secret):
-		"""Scoate browserul cu acest secret (butonul 'Deconecteaza acest browser' din panou)."""
+		"""Remove the browser with this secret ('Disconnect this browser' button in the panel)."""
 		with self._lacat:
 			self._incarca()
 			intrare = self._cauta(secret)
@@ -420,9 +420,9 @@ class Asociere(object):
 			return True
 
 	def deconecteazaToate(self, pastreaza=None):
-		"""Scoate toate aparatele (browsere si aplicatii). `pastreaza`:
-		secretul unui browser care ramane (cel care a cerut din web cheia noua pentru panou). Intoarce cate au fost
-		scoase."""
+		"""Remove all devices (browsers and applications). `pastreaza`: secret
+		of a browser that remains (the one that requested the new key for the panel from the web). Returns how many were
+		removed."""
 		with self._lacat:
 			self._incarca()
 			ramas = self._cauta(pastreaza) if pastreaza else None
@@ -434,7 +434,7 @@ class Asociere(object):
 			return numar
 
 	def listaBrowsere(self):
-		"""Copii fara amprenta, cele folosite recent primele (pentru ecranul de setari)."""
+		"""Fingerprint-free copies, recently used ones first (for the settings screen)."""
 		with self._lacat:
 			self._incarca()
 			if self._scoateExpirate(self._ceas()):

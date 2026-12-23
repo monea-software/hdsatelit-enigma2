@@ -6,24 +6,23 @@
 #define __lib_dvb_hdsepgloc_h
 
 /*
- * HDSatelit 0.8.0 (EPG1): locul ghidului importat de pluginurile de ghid (EPGImport si celelalte, eEPGCache::importExternEvents).
+ * HDSatelit 0.8.0 (EPG1): space for guide imported by guide plugins (EPGImport and others, eEPGCache::importExternEvents).
  *
- * Pana in 0.7.9 locul era fix: 100000 de emisiuni si 64 MiB socotiti (EXTERN_TOTAL, EXTERN_OCTETI). Pe 26.11.2026 doua
- * receptoare din Italia (DM920, SF8008) l-au umplut cu 550-750 MB de memorie disponibila: "366267 peste plafon; in ghid
- * 100000" (asistentele AS226 si AS230), iar emisiunile italiene, venite dupa altele, nu mai intrau.
+ * Until 0.7.9 the location was fixed: 100000 shows and 64 MiB calculated (EXTERN_TOTAL, EXTERN_OCTETI). On 26.11.2026
+ * two receivers in Italy (DM920, SF8008) filled it with 550-750 MB of available memory: "366267 over ceiling; in guide
+ * 100000" (assistants AS226 and AS230), and Italian shows, coming after others, no longer entered.
  *
- * Acum locul se socoteste la inceputul fiecarui import, dupa receptor:
- *   ce tine deja ghidul importat + jumatate din memoria disponibila peste rezerva (MemAvailable - EXTERN_MEMORIE_MIN_KB),
- *   cel mult cat e liber pe discul fisierului ghidului (epg.dat ajunge la ~60% din octetii socotiti),
- *   niciodata sub cat era pana acum (podeaua) si nici peste tavan,
- *   si niciodata sub ce tine deja ghidul (altfel, cu discul mai plin dupa scrierea epg.dat, importul urmator ar refuza
- *   tot, si inlocuirile).
- * Numarul de emisiuni creste in aceeasi masura (aceeasi proportie ca podeaua). Fara /proc/meminfo ramane podeaua.
- * Paza de memorie de dinainte (hdsEpgMemorieBuna: sub EXTERN_MEMORIE_MIN_KB nu se mai primeste nimic, recitita la
- * 512 inserari) ramane neschimbata.
+ * Now the space is calculated at the start of each import, per receiver:
+ *   existing guide size plus half the available RAM above the current reserve, at
+ *   most what's free on the guide file's disk (epg.dat reaches ~60% of calculated bytes), never below what it
+ *   was until now (the floor) nor above the ceiling, and never below
+ *   what the guide already holds (otherwise, with the disk fuller after writing epg.dat, the next import would refuse everything,
+ *   and replacements). The
+ * number of events increases by the same amount (same proportion as the floor). Without /proc/meminfo the floor remains.
+ * The import guard checks the same adaptive reserve every 512 insertions.
  *
- * Toate socotelile in long long: pe ARM32 long are 32 de biti, iar KiB x 1024 trece peste 2 GiB.
- * Functie curata (fara fisiere, fara ceas), probata pe PC: teste/epg1_loc_proba.cpp.
+ * All calculations in long long: on ARM32 long is 32 bits, and KiB x 1024 exceeds 2 GiB.
+ * Clean function (no files, no clock), tested on PC: tests/epg1_loc_proba.cpp.
  */
 
 struct hdsEpgLoc
@@ -33,12 +32,12 @@ struct hdsEpgLoc
 };
 
 /*
- * tinuti / tinutiEvenimente: octetii socotiti si evenimentele ghidului importat de acum (eventData::ExternBytes,
+ * held / tinutiEvenimente: calculated bytes and events of the current imported guide (eventData::ExternBytes,
  *   eventData::ExternCount);
- * memorieKb: MemAvailable in KiB, < 0 cand nu se poate citi;
- * rezervaKb: memoria lasata altora (EXTERN_MEMORIE_MIN_KB);
- * discKb: KiB liberi pe sistemul de fisiere al ghidului, < 0 cand nu se stie;
- * podeaOcteti / podeaEvenimente: locul de pana in 0.7.9; tavanOcteti: cel mai mult.
+ * memorieKb: MemAvailable in KiB, < 0 when unreadable;
+ * rezervaKb: RAM reserved for other tasks in KiB. Swap is never added to
+ * memorieKb. discKb: KiB free on the guide filesystem, < 0 when unknown;
+ * podeaOcteti / podeaEvenimente: space up to 0.7.9; tavanOcteti: the most.
  */
 static inline hdsEpgLoc hdsEpgLocSocotit(long long tinuti, long long tinutiEvenimente, long long memorieKb, long long rezervaKb,
 	long long discKb, long long podeaOcteti, long long podeaEvenimente, long long tavanOcteti)
@@ -51,7 +50,7 @@ static inline hdsEpgLoc hdsEpgLocSocotit(long long tinuti, long long tinutiEveni
 		if (peste < 0)
 			peste = 0;
 		octeti = (tinuti > 0 ? tinuti : 0) + peste * 1024LL / 2;
-		if (discKb >= 0 && octeti > discKb * 1024LL / 2)  /* coordonator: epg.dat (~60%) ia cel mult ~30% din discul liber */
+		if (discKb >= 0 && octeti > discKb * 1024LL / 2)  /* coordinator: epg.dat (~60%) takes at most ~30% of free disk */
 			octeti = discKb * 1024LL / 2;
 	}
 	if (octeti > tavanOcteti)

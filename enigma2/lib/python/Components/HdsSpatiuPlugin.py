@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Alegerea stocarii unui plugin cu un candidat care nu se mai poate scrie."""
+"""Choosing the storage of a plugin with a candidate that can no longer be written."""
 import errno
 import importlib
 import os
@@ -18,7 +18,7 @@ _cautatorOverlay = [None]
 
 
 def _spatiu(cale):
-	"""Octetii liberi, numai dupa o scriere reala de proba in dosarul existent."""
+	"""Free bytes, only after a real test write in the existing folder."""
 	try:
 		cale = os.fsdecode(os.fspath(cale))
 		if not os.path.isabs(cale) or not os.path.isdir(cale):
@@ -38,7 +38,7 @@ def _spatiu(cale):
 
 
 def alegeScriibil(original, minFree, default, *candidates):
-	"""Pastreaza alegerea pluginului daca e utilizabila; altfel numai un loc real dintre argumentele lui."""
+	"""Keep the plugin choice if it is usable; otherwise only a real place among its arguments."""
 	try:
 		ales = original(minFree, default, *candidates)
 	except OSError as exc:
@@ -47,7 +47,7 @@ def alegeScriibil(original, minFree, default, *candidates):
 		ales = None
 	if _spatiu(ales) is not None:
 		return ales
-	# Pragul apartine candidatilor; default este rezerva explicita a apelantului.
+	# The threshold belongs to the candidates; default is the caller's explicit reserve.
 	bune = []
 	vazute = set()
 	for cale in candidates[:16]:
@@ -68,7 +68,7 @@ def alegeScriibil(original, minFree, default, *candidates):
 
 
 def pregateste(categorie, nume):
-	"""Inainte de plugin.py: pachetul de baza isi exporta alegerea stocarii."""
+	"""Before plugin.py: the base package exports its storage choice."""
 	if (categorie, nume) == ("Extensions", "UltraStalker"):
 		m = importlib.import_module("Plugins.Extensions.UltraStalker.persistent_cache")
 		instaleazaOverlay(m)
@@ -90,7 +90,7 @@ def pregateste(categorie, nume):
 
 
 def pregatesteTemporare(modul, temporar="/tmp", eroareScriere=False):
-	"""Numai derivatele refacubile ale sesiunii; biblioteca persistenta ramane pe discul pluginului."""
+	"""Only rebuildable session derivatives; the persistent library remains on the plugin disk."""
 	if getattr(modul, "_hdsSessionDirectory", None) is not None:
 		return False
 	vechi = getattr(modul, "VOLATILE_CACHE_ROOT", None)
@@ -130,7 +130,7 @@ def pregatesteTemporare(modul, temporar="/tmp", eroareScriere=False):
 
 
 def completeazaOverlay(modul, cache):
-	"""Reluare o singura data a generarii grafice, numai dupa EROFS in directorul ei."""
+	"""Retry graphic generation once, only after EROFS in its directory."""
 	original = getattr(modul, "premium_assets", None)
 	if not callable(original) or getattr(original, "hdsCacheScriibil", False):
 		return False
@@ -159,7 +159,7 @@ def completeazaOverlay(modul, cache):
 				if not getattr(cache, "_hdsSessionDirectory", None) or not isinstance(nou, str) or nou == vechi:
 					raise
 				modul.GENERATED = nou
-		# A doua eroare ramane reala. Nu se repeta actiunea utilizatorului sau o cerere de retea.
+		# The second error remains real. The user action or a network request is not repeated.
 		return original(*args, **kwargs)
 
 	premium_assets.hdsCacheScriibil = True
@@ -209,10 +209,10 @@ class _CautatorOverlay:
 
 
 def instaleazaOverlay(cache):
-	"""Incarcatorul real si toate verificarile lui raman active; UI nu este importat aici."""
+	"""The real loader and all its checks remain active; UI is not imported here."""
 	if _cautatorOverlay[0] is None:
 		_cautatorOverlay[0] = _CautatorOverlay(cache)
-		# Chiar inaintea cautatorilor reali; fiecare dintre ei isi pastreaza verificarile.
+		# Right before the real seekers; each of them keeps its checks.
 		sys.meta_path.insert(0, _cautatorOverlay[0])
 	else:
 		_cautatorOverlay[0].cache = cache
@@ -227,7 +227,7 @@ def instaleazaOverlay(cache):
 
 
 def stergeImaginiSalvate(radacina):
-	"""Sterge numai fisiere grafice din cele trei dosare ale bibliotecii de imagini."""
+	"""Delete only graphic files from the three image library folders."""
 	import stat
 	root = os.path.realpath(radacina)
 	if os.path.basename(root) != "UltraStalker" or not os.path.isdir(root):
@@ -253,7 +253,7 @@ def stergeImaginiSalvate(radacina):
 
 
 def completeazaSetari(modul, cache, porneste=None, interfata=None, anunta=None):
-	"""Leaga numai confirmarea absenta a versiunii verificate a ecranului."""
+	"""Link only the absent confirmation of the verified screen version."""
 	import hashlib
 	clasa = getattr(modul, "NovaSettingsScreen", None)
 	if not isinstance(clasa, type) or hasattr(clasa, "_confirm_clear_persistent_artwork") or not isinstance(getattr(cache, "ROOT", None), str):

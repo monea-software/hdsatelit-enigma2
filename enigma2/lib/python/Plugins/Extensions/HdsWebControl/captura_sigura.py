@@ -2,38 +2,38 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# captura_sigura.py: paza decodorului pentru capturile straine (si ultima poza pastrata).
-# Bariera ecranelor cu secrete s-a scos (captura arata ce e pe televizor, ca in
-# asistenta). Ramane numai paza driverului video, care nu ascunde nimic.
-# Citirea cadrului din decodor (grab fara optiune sau cu -v) loveste driverul video; cat decodorul nu e gata
-# (interfata abia pornita, canalul abia schimbat, standby,
-# niciun canal TV) captura se face numai cu afisajul OSD (grab -o), iar una cu imaginea canalului se face cel mult o
-# data la INTERVAL_VIDEO_S: cererile dese (telecomanda straina cere o captura dupa fiecare tasta) primesc ultima poza,
-# daca e mai noua de PASTRARE_S.
-# - hotarare(): functie fara efecte, cu toate intrarile date (testata pe PC);
-# - decide(): aceeasi, cu starea de acum a receptorului (pornirea interfetei, ultimul canal pornit, standby);
-# - tine() si dinPastrare(): ultima captura cu imaginea canalului.
-# Nimic nu apare pe televizor.
+# captura_sigura.py: decoder guard for external captures (and the last saved picture). The barrier
+# for screens with secrets has been removed (capture shows what is on the TV, as in
+# support). Only the video driver guard remains, which hides nothing. Reading
+# the frame from the decoder (grab without option or with -v) hits the video driver; as long as the decoder is not
+# ready (interface just started, channel just changed, standby,
+# no TV channel) capture is done only with the OSD (grab -o), and one with the channel image is done at most once every
+# INTERVAL_VIDEO_S: frequent requests (external remote requests a capture after every key) receive the last picture, if
+# it is newer than PASTRARE_S.
+# - decision(): function without side effects, with all inputs given (tested on PC);
+# - decide(): same, with current receiver state (interface startup, last started channel, standby);
+# - hold() and dinPastrare(): last capture with the channel image.
+# Nothing appears on the TV.
 
 import os
 import time
 
-PAUZA_PORNIRE_S = 120    # dupa pornirea interfetei: decodorul si driverul video isi fac memoria
-PAUZA_ZAP_S = 5          # dupa pornirea unui canal: decodorul porneste
-INTERVAL_VIDEO_S = 1.5   # cel mult o captura cu imaginea canalului atat de des
-PASTRARE_S = 2.0         # cat se mai da ultima poza unei cereri dese
-TIPURI_RADIO = ("2", "a", "A")   # tipul serviciului din referinta (al treilea camp, hex): radio
+PAUZA_PORNIRE_S = 120    # after interface startup: decoder and video driver build their memory
+PAUZA_ZAP_S = 5          # after channel startup: decoder starts
+INTERVAL_VIDEO_S = 1.5   # at most one channel image capture this often
+PASTRARE_S = 2.0         # how long the last picture is given to frequent requests
+TIPURI_RADIO = ("2", "a", "A")   # service type from reference (third field, hex): radio
 
 
 def pornireaProcesului(stat="/proc/self/stat", uptime="/proc/uptime", acum=None, tic=None):
-	"""Ceasul monoton de la pornirea procesului enigma2 (interfata), nu de la importul acestui fisier: plugin.py il
-	importa la prima captura ceruta, care poate veni si la o ora dupa pornire. Campul 22 din /proc/self/stat
-	(starttime, in tacte de la pornirea receptorului) fata de /proc/uptime; fara ele, ora de acum (pauza intreaga)."""
+	"""Monotonic clock from enigma2 process startup (interface), not from this file import: plugin.py imports
+	it at first requested capture, which can come even an hour after startup. Field 22 from /proc/self/stat
+	(starttime, in ticks from receiver startup) vs /proc/uptime; without them, current time (full pause)."""
 	acum = time.monotonic() if acum is None else acum
 	try:
 		with open(stat, "rb") as f:
 			text = f.read().decode("ascii", "replace")
-		campuri = text[text.rindex(")") + 2:].split()   # numele programului poate avea spatii si paranteze
+		campuri = text[text.rindex(")") + 2:].split()   # program name can have spaces and parentheses
 		tic = tic or os.sysconf("SC_CLK_TCK")
 		pornit = int(campuri[19]) / float(tic)
 		with open(uptime, "rb") as f:
@@ -61,8 +61,8 @@ def _laEveniment(eveniment):
 
 
 def asculta():
-	"""o singura data, la prima captura straina: ora fiecarui canal pornit (evenimentul evStart al navigatiei). Ora
-	canalului pornit inainte nu se stie: se socoteste acum (prima captura cu imaginea canalului dupa PAUZA_ZAP_S)."""
+	"""once, at the first foreign capture: time of each started channel (navigation event evStart). The time of the
+	previously started channel is unknown: it is calculated now (first capture with channel image after PAUZA_ZAP_S)."""
 	if _STARE["ascult"]:
 		return
 	try:
@@ -74,15 +74,15 @@ def asculta():
 			if _STARE["zap"] is None:
 				acum = time.monotonic()
 				pornit = getattr(nav, "hdsServiciuPornitLa", None)
-				# Navigatia urmareste serviciul si inaintea primei capturi.
-				# Un import tarziu nu inseamna o noua schimbare de canal.
+				# Navigation tracks service even before first capture.
+				# A late import does not mean a new channel change.
 				_STARE["zap"] = pornit if isinstance(pornit, (int, float)) and 0 <= pornit <= acum else acum
 	except Exception:
 		pass
 
 
 def stareReceptor():
-	"""(standby, canal TV pornit) acum"""
+	"""(standby, TV channel started) now"""
 	standby = False
 	tv = False
 	try:
@@ -102,9 +102,9 @@ def stareReceptor():
 
 
 def hotarare(mod, acum, pornire, zap, standby, tv, ultima_video):
-	"""-> (ce, motiv). ce: "da" (grab cum s-a cerut), "osd" (numai afisajul: grab -o), "refuz" (mode=video cand
-	imaginea canalului nu se poate lua acum) sau "des" (o captura cu imaginea canalului a fost facuta acum
-	INTERVAL_VIDEO_S: se da ultima, daca e, altfel se refuza). motiv: un cuvant ASCII pentru antetul raspunsului."""
+	"""-> (what, reason). what: "yes" (grab as requested), "osd" (display only: grab -o), "refuse" (mode=video when
+	channel image cannot be taken now) or "open" (a capture with the channel image was made now INTERVAL_VIDEO_S:
+	the last one is given, if any, otherwise it is refused). reason: an ASCII word for the response header."""
 	if mod == "osd":
 		return "da", ""
 	motiv = ""
@@ -131,7 +131,7 @@ def decide(mod, acum=None):
 
 
 def incepeVideo(acum=None):
-	"""o captura cu imaginea canalului porneste acum (intervalul se socoteste de aici)"""
+	"""a channel image capture starts now (interval is calculated from here)"""
 	_STARE["ultima_video"] = time.monotonic() if acum is None else acum
 
 
@@ -140,7 +140,7 @@ def tine(cheie, date, tip, acum=None):
 
 
 def dinPastrare(cheie, acum=None):
-	"""(date, tip) ale ultimei capturi cu imaginea canalului cu aceiasi parametri, mai noua de PASTRARE_S, sau None"""
+	"""(date, type) of the last capture with the channel image with the same parameters, newer than PASTRARE_S, or None"""
 	p = _STARE["pastrata"]
 	acum = time.monotonic() if acum is None else acum
 	if p is None or p[0] != cheie or not (0 <= acum - p[3] <= PASTRARE_S):

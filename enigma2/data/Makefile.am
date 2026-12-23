@@ -31,11 +31,11 @@ dist_hds_data_pkgdata_DATA = \
 	data/black.mvi data/cablu-romania.json data/contributori.json data/defaultsatlists.xml \
 	data/defaultwizard.xml data/dreampackagewizard.xml data/encoding.conf data/hds-baza-pornire.jsonl.gz \
 	data/hds-cursor-mouse.png data/hds-protectie-sigla.png data/hds-drivere-pachete.json data/hds-intrari-profiluri.json \
-	data/hds-locuri.tsv.gz data/hds-module-pachete.json data/hds-producatori-mac.txt.gz \
+	data/hds-hisi-s16.conf data/hds-locuri.tsv.gz data/hds-module-pachete.json data/hds-producatori-mac.txt.gz \
 	data/hbbtv-aplicatii.json data/jurnal-versiuni.json data/keymap.xml data/menu.xml \
 	data/multumiri-producatori.json data/multumiri-testeri.json data/nota-testeri.json \
 	data/operatori-satelit.json data/prev.png data/radio.mvi data/rcpositions.xml data/setup.xml \
-	data/skin_default.xml data/skin.xml data/telecomanda-viper.json data/telecomanda-viper.png \
+	data/skin_default.xml data/skin_rezerva.xml data/skin.xml data/telecomanda-viper.json data/telecomanda-viper.png \
 	data/telecomanda-viper.svg data/terestru-romania.json data/tutorialwizard.xml data/unicable.xml
 
 # catalogul Asistentei de la distanta (data/asistenta/catalog.json -> ${datadir}/enigma2/asistenta/catalog.json);

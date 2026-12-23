@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from enigma import eDVBFrontendParametersSatellite, eDVBFrontendParametersCable, eDVBFrontendParametersTerrestrial
 from Components.NimManager import nimmanager
 
@@ -85,8 +85,8 @@ def ConvertToHumanReadable(tp, type = None):
 			eDVBFrontendParametersCable.FEC_7_8 : "7/8",
 			eDVBFrontendParametersCable.FEC_8_9 : "8/9"})
 	elif type == "DVB-T":
-		# valorile DVB-T2 (256QAM, 1/128, 32k...) sunt in structura dupa Auto; o valoare necunoscuta se arata ca numar,
-		# nu opreste ecranul
+		# DVB-T2 values (256QAM, 1/128, 32k...) are in the structure after Auto; an unknown value is shown as a number, it does
+		# not stop the screen
 		T = eDVBFrontendParametersTerrestrial
 		t2 = tp.get("system") == T.System_DVB_T2
 		ret["tuner_type"] = _("Terrestrial")
@@ -150,8 +150,8 @@ def ConvertToHumanReadable(tp, type = None):
 			T.Inversion_On : _("On"),
 			T.Inversion_Off : _("Off")})
 	elif type == "ATSC":
-		# ATS0312A: numerele din lib/dvb/hdsatsc.h (eDVBFrontendParametersATSC), scrise aici ca modulul sa se incarce si
-		# pe un binar fara structura ATSC
+		# ATS0312A: numbers from lib/dvb/hdsatsc.h (eDVBFrontendParametersATSC), written here so the module loads even on a
+		# binary without the ATSC structure
 		ret["tuner_type"] = "ATSC"
 		ret["modulation"] = text("modulation", {0: _("Auto"), 1: "QAM16", 2: "QAM32", 3: "QAM64", 4: "QAM128",
 			5: "QAM256", 6: "8VSB", 7: "16VSB"})
@@ -168,8 +168,8 @@ def ConvertToHumanReadable(tp, type = None):
 	return ret
 
 def canalAtsc(frecventa):
-	"""ATS0312A: canalul de emisie FCC (2-69, 6 MHz) al unei frecvente in Hz, ca hdsatsc::canalDinFrecventa; None daca
-	nu e la cel mult 1 MHz de centrul unui canal."""
+	"""ATS0312A: FCC broadcast channel (2-69, 6 MHz) of a frequency in Hz, as hdsatsc::canalDinFrecventa; None if
+	it is not within 1 MHz of a channel center."""
 	try:
 		hz = int(frecventa)
 	except (TypeError, ValueError):
@@ -188,7 +188,7 @@ def canalAtsc(frecventa):
 	return None
 
 
-# numele cerute de pluginuri: canalele terestre din Europa
+# names required by plugins: terrestrial channels in Europe
 def getChannelNumber(frequency, nim):
 	mhz = frequency / 1000000.0 if frequency > 1000000 else frequency / 1000.0
 	if 174 < mhz < 230:

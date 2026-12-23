@@ -2,84 +2,84 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsTraducereEpg - traducerea automata a ghidului (EPG): titlurile si descrierile emisiunilor care sunt PE ECRAN
-# acum, prin serviciul de traducere al subtitrarilor (Components/HdsTraducereSubtitrari.py: acelasi lant de servicii,
-# aceleasi chei), cand setarea „Tradu EPG” (config.hds_traducere.epg) e pornita. Din fabrica e oprita: consuma cota.
+# HdsTraducereEpg - automatic EPG translation: titles and descriptions of programs currently ON SCREEN, via
+# the subtitle translation service (Components/HdsTraducereSubtitrari.py: same service chain, same keys), when the
+# "Translate EPG" setting (config.hds_traducere.epg) is enabled. It is disabled by default: it consumes quota.
 #
-# BARA DE JOS („Tradu bara de jos”, config.hds_traducere.bara, Da din fabrica): numai titlurile emisiunii de acum si
-# urmatoare de pe bara de jos (sursele EventInfo din Screens/SessionGlobals.py: session.Event_Now / Event_Next), pe
-# aceeasi cale (aceeasi memorie, coada, fir si contor), cat timp traducerea e pornita (config.hds_traducere.pornit).
-# Cine cere un astfel de titlu da bara=True (Converter/EventName.py); descrierile, ghidurile si listele nu. Poarta
-# (poartaDeschisa): „Tradu EPG” pornita = orice text; altfel numai titlurile barei, cu bara si traducerea pornite. Capul
-# celei de-a doua bare foloseste aceleasi surse, deci arata acelasi titlu, din memorie. Cu numai bara pornita, detaliile
-# emisiunii raman in original (INFO din bara = originalul), cu un rand care spune ca pe bara titlul e tradus
-# (titluBara, fara cerere noua).
+# BOTTOM BAR ("Translate bottom bar", config.hds_traducere.bar, Yes by default): only the titles of the current and next
+# program on the bottom bar (EventInfo sources in Screens/SessionGlobals.py: session.Event_Now / Event_Next), via the
+# same path (same memory, queue, thread, and counter), while translation is enabled (config.hds_traducere.enabled).
+# Whoever requests such a title sets bar=True (Converter/EventName.py); descriptions, guides, and lists do not. Gate
+# (poartaDeschisa): "Translate EPG" enabled = any text; otherwise only bar titles, with bar and translation enabled. The second
+# bar header uses the same sources, so it shows the same title from memory. With only the bar enabled, program details remain
+# in the original (INFO from bar = original), with a line stating the title on the bar is translated (titluBara,
+# without a new request).
 #
-# CINE CERE (numai ce se deseneaza, cand se deseneaza):
-#   Components/Converter/EventName.py          bara de jos (acum, urmeaza), capul celei de-a doua bare, panourile cu
-#                                              emisiunea aleasa din ghid si din lista de canale
-#   Components/Converter/HdsCommon.py, HdsInfo pagina ghidului din a doua bara (randurile vazute, emisiunea aleasa)
-#   Components/EpgList.py                      randurile vazute ale ghidului (lista le construieste numai pe ele)
-#   Screens/EventView.py, Screens/SecondInfoBar.py  detaliile emisiunii (titlu, descrierea scurta si lunga)
-#   HdsWebControl/ghid_web.py                  pagina /guide; canale_web.py numai din memorie (fara cereri noi)
-# Fiecare apel text() intoarce pe loc traducerea din memorie sau originalul (desenarea nu asteapta niciodata); textul
-# lipsa pleaca la traducere, iar cand vine, cine l-a cerut e chemat (metoda hdsTraducereEpg) si se redeseneaza: textul
-# original e inlocuit cu traducerea, fara ecran gol.
+# WHO REQUESTS (only what is drawn, when it is drawn):
+#   Components/Converter/EventName.py bottom bar (current, next), second bar header, panels with the selected
+#                                              program from the guide and channel list
+#   Components/Converter/HdsCommon.py, HdsInfo guide page of the second bar (visible rows, selected program)
+#   Components/EpgList.py visible guide rows (the list builds only them) Screens/EventView.py,
+#   Screens/SecondInfoBar.py program details (title, short and long description) HdsWebControl/ghid_web.py
+#   /guide page; canale_web.py only from memory (no new requests) Each text() call returns the translation
+# from memory or the original instantly (drawing never waits); missing text goes to translation, and when it
+# arrives, the requester is called (hdsTraducereEpg method) and it is redrawn: the original text is replaced
+# with the translation, without a blank screen.
 #
-# CE NU SE TRADUCE: textul deja in limba tinta (limbaProbabila: cuvinte si litere caracteristice; limba emisiunii nu e
-# data de nucleu catre Python, eServiceEvent alege singur textul in limba meniului cand canalul il trimite), textul fara
-# litere (ore, numere), textul pe care serviciul il intoarce neschimbat (tinut minte ca „acelasi”, nu se mai cere).
+# WHAT IS NOT TRANSLATED: text already in the target language (limbaProbabila: characteristic words and letters; program language
+# is not passed by the kernel to Python, eServiceEvent chooses the menu language text itself when the channel sends it), text
+# without letters (times, numbers), text that the service returns unchanged (remembered as "same", no longer requested).
 #
-# MEMORIA: traducerea fiecarei bucati de text (titlul; descrierile impartite pe paragrafe si fraze, cel mult MAX_BUCATA
-# semne), dupa serviciu, limba tinta si amprenta textului (sha1): o emisiune repetata sau acelasi titlu pe alt canal nu
-# se cere a doua oara. In RAM (MEMORIE_INTRARI); PE DISC numai pe un mediu extern montat (stick, card, disc: dispozitiv
-# bloc dupa /proc/mounts, nu o partitie a memoriei interne si nu o montare din retea), in
-# <mediu>/hdsatelit/traducere-epg.json, marginit (DISC_INTRARI) si scris rar (cel mult o data la SCRIERE_S, numai daca
-# s-a schimbat ceva, pe un fir): memoria interna a receptorului nu se scrie niciodata. Stickul cu imaginea de scris sau
-# cu rezervele ei (amiko/, rezerva-*, fisierele unei imagini) e sarit (esteStickDeImagine). Fara mediu potrivit: numai RAM.
-# La o pana de curent se pierde ce nu a apucat sa fie scris (cel mult SCRIERE_S).
-# FISIERUL (VERSIUNE_DISC 2) e pe randuri: un rand antet {"versiune": 2}, apoi cate o intrare pe rand
-# [serviciu, tinta, amprenta, traducere], de la cea mai veche la cea mai noua. Asa analiza nu e un singur apel
-# json.loads pe tot fisierul (cod C care tine GIL-ul cat dureaza, deci si firul enigma2), ci cate un apel scurt pe rand,
-# iar GIL-ul trece intre ele. Un fisier din versiunea veche (un singur JSON) se ignora: e numai o memorie, se reface.
-# Pe firul enigma2 se face numai copia intrarilor (Memorie.intrariDeScris, in C); randurile JSON si marginea
-# DISC_OCTETI se fac pe firul de scriere (octetiDin). Fisierul se citeste si se analizeaza pe un fir; intrarile se
-# adauga in memorie pe firul enigma2, cate DISC_FELIE la o trezire, ca intrari mai vechi decat cele din RAM (nu le
-# inlocuiesc). Cat se citeste, textele lipsa nu pleaca la traducere (ar putea fi in fisier): se deseneaza originalul,
-# iar convertoarele care le-au desenat sunt chemate din nou la sfarsitul citirii; dupa DISC_CITIRE_MAX_S (un stick care
-# nu mai raspunde) cererile pleaca oricum, iar intrarile venite mai tarziu intra tot ca mai vechi. O scriere cazuta
-# (stickul scos) face ca mediul sa fie cautat din nou dupa CAUTA_MEDIU_S, iar memoria sa fie scrisa acolo.
+# MEMORY: translation of each piece of text (title; descriptions split into paragraphs and sentences, at most MAX_BUCATA
+# characters), by service, target language, and text fingerprint (sha1): a repeated program or the same title on another
+# channel is not requested a second time. In RAM (MEMORIE_INTRARI); ON DISK only on a mounted external medium (stick, card,
+# disk: block device after /proc/mounts, not a partition of internal memory and not a network
+# mount), in <medium>/hdsatelit/traducere-epg.json, limited (DISC_INTRARI) and written rarely (at most once per SCRIERE_S,
+# only if something changed, on a thread): the receiver's internal memory is never written to. The stick with the image to
+# be written or its backups (amiko/, backup-*, image files) is skipped (esteStickDeImagine). Without a suitable medium: RAM only.
+# During a power outage, what hasn't been written is lost (at most SCRIERE_S). THE
+# FILE (VERSIUNE_DISC 2) is line-based: one header line {"version": 2}, then one entry per line [service,
+# target, fingerprint, translation], from oldest to newest. Such analysis is not a single json.loads call on the
+# whole file (C code that holds the GIL for the duration, thus the enigma2 thread too), but a short call per line, and the GIL
+# passes between them. A file from the old version (a single JSON) is ignored: it is just a memory, it is rebuilt. On the
+# enigma2 thread, only the copy of entries is done (Memory.intrariDeScris, in C); JSON lines and the DISC_OCTETI
+# limit are done on the write thread (octetiDin). The file is read and analyzed on one thread; entries are added to
+# memory on the enigma2 thread, DISC_FELIE at a time per wake-up, as entries older than those in RAM (they do not
+# replace them). While reading, missing texts do not go to translation (they might be in the file): the original is drawn,
+# and the converters that drew them are called again at the end of reading; after DISC_CITIRE_MAX_S (a stick that no
+# longer responds) requests go out anyway, and entries arriving later still enter as older. A failed write (stick
+# removed) causes the medium to be searched again after CAUTA_MEDIU_S, and the memory to be written there.
 #
-# CERERILE: un singur fir, o cerere deodata; textele asteapta INTARZIERE_MS dupa ultima cerere (zap rapid, derulare),
-# apoi pleaca cele mai noi intai, cel mult MAX_ELEMENTE_CERERE bucati si MAX_SEMNE_CERERE semne pe cerere (sub limitele
-# tuturor serviciilor; la modelele de limbaj raspunsul incape in maxOutputTokens). Un text cerut de un convertor si
-# inlocuit pe ecran inainte sa plece (alt canal, alta emisiune) nu mai pleaca. Coada e marginita (MAX_COADA).
-# Subtitrarile au intaietate: cat traducatorul subtitrarilor are cereri in lucru, ghidul nu trimite nimic spre un
-# server din casa; un serviciu care asteapta dupa o eroare a subtitrarilor e sarit si aici. La o eroare serviciul
-# asteapta (HdsTraducereSubtitrari.durataBlocarii, cu refuzurile cheii numarate la rand: un singur refuz nu-l opreste)
-# si cererea trece la urmatorul din lant; niciun mesaj pe televizor (ghidul ramane in original), eroarea apare in
-# contor. La pornire prima cerere asteapta reteaua si ceasul (HdsTraducereSubtitrari.asteaptaPornirea).
+# REQUESTS: a single thread, one request at a time; texts wait INTARZIERE_MS after the last request (fast zap, scrolling),
+# then the newest ones go first, at most MAX_ELEMENTE_CERERE pieces and MAX_SEMNE_CERERE characters per request (below all
+# service limits; for language models the response fits in maxOutputTokens). A text requested by a converter and replaced
+# on screen before it leaves (another channel, another program) does not leave. The queue is limited (MAX_COADA).
+# Subtitles have priority: as long as the subtitle translator has pending requests, the guide sends nothing to a home
+# server; a service waiting after a subtitle error is skipped here too. On an error, the service waits
+# (HdsTraducereSubtitrari.durataBlocarii, with key refusals counted in a row: a single refusal does not stop it) and the request
+# moves to the next in the chain; no message on the TV (the guide remains in the original), the error appears in the counter.
+# At startup, the first request waits for the network and clock (HdsTraducereSubtitrari.asteaptaPornirea).
 #
-# FIRELE: cererea HTTP pe firul ei; rezultatul trezeste firul enigma2 prin T.Trezire (pipe + eSocketNotifier); memoria,
-# contorul si chemarea celor care asteapta numai pe firul enigma2.
+# THREADS: HTTP request on its thread; the result wakes the enigma2 thread via T.Wakeup (pipe + eSocketNotifier); memory,
+# counter, and calling those waiting only on the enigma2 thread.
 #
-# ORIGINALUL: arataOriginal(True) (INFO a doua oara in detaliile emisiunii) face ca toate textele sa se deseneze in
-# original; detaliile il pun inapoi la inchidere.
+# ORIGINAL: arataOriginal(True) (INFO a second time in program details) causes all texts to be drawn in the
+# original; details set it back upon closing.
 #
-# SETARILE SCHIMBATE (setariSchimbate): lantul se recalculeaza; cand se schimba un comutator (traducerea, „Tradu EPG”,
-# „Tradu bara de jos”), cei care au desenat texte traduse se deseneaza din nou (oprit = originalul pe loc). Celelalte
-# setari (serviciul rasfoit cu stanga/dreapta in ecranul setarilor) nu redeseneaza nimic, ca sa nu plece cereri spre
-# un serviciu doar trecut in revista.
-# Schimbarea efectiva a limbii tinta redeseneaza si descrierile deja afisate; bucatile netrimise in limba veche
-# sunt retrase. Un rezultat deja plecat ramane in memoria limbii lui si nu inlocuieste textul limbii active.
+# CHANGED SETTINGS (setariSchimbate): the chain is recalculated; when a switch is changed (translation, "Translate EPG",
+# "Translate bottom bar"), those who drew translated texts are redrawn (off = original on the spot). Other settings
+# (service browsed with left/right in the settings screen) do not redraw anything, so that requests are not sent to a
+# service just reviewed. The actual
+# change of the target language also redraws descriptions already displayed; pieces not sent in the old language are
+# withdrawn. A result already sent remains in its language memory and does not replace the active language text.
 #
-# API: activ(bara=False), text(fel, original, cine=None, bara=False), traducere(fel, original, cine=None, bara=False)
-#   -> (text, stare), dinMemorie(fel, original), titluBara(original), poartaDeschisa(bara), arataOriginal(da),
-#   esteOriginal(), setariSchimbate(element=None), instanta().stare()
+# API: active(bar=False), text(type, original, who=None, bar=False), translate(type, original, who=None, bar=False) ->
+#   (text, state), dinMemorie(type, original), titluBara(original), poartaDeschisa(bar), arataOriginal(yes),
+#   esteOriginal(), setariSchimbate(element=None), instance().state()
 #
-# ALTE TEXTE: TraducatorEpg e folosit si pentru teletext si paginile HbbTV (Components/HdsTraducereTexte.py, o clasa
-# derivata): felul textelor pentru modelele de limbaj (FEL), fisierul memoriei de pe mediul extern (NUME_FISIER), numele
-# din jurnal (ETICHETA), poarta (_poartaDeschisa) si comutatoarele (_esteComutator) sunt ale fiecarei instante.
+# OTHER TEXTS: TraducatorEpg is also used for teletext and HbbTV pages (Components/HdsTraducereTexte.py, a derived
+# class): the type of texts for language models (TYPE), the memory file on the external medium (NUME_FISIER), the
+# name in the log (LABEL), the gate (_gateOpen) and the switches (_isSwitch) are those of each instance.
 
 from __future__ import absolute_import
 
@@ -98,10 +98,10 @@ from Components import HdsTraducereSubtitrari as T
 # ------------------------------------------------------------------ reglaje
 
 FELURI = ("titlu", "scurta", "lunga")
-MAX_BUCATA = 900              # semne pe bucata trimisa (o descriere lunga se imparte pe paragrafe si fraze)
+MAX_BUCATA = 900              # characters per sent chunk (a long description is split into paragraphs and sentences)
 MAX_ELEMENTE_CERERE = 24
-MAX_SEMNE_CERERE = 3000       # sub limita oricarui serviciu; la Gemini raspunsul incape in maxOutputTokens (2048)
-MAX_TEXT = 4000               # un text mai lung de atat se taie (descrierile EIT au de obicei sub 2400)
+MAX_SEMNE_CERERE = 3000       # below any service limit; for Gemini, the response fits in maxOutputTokens (2048)
+MAX_TEXT = 4000               # text longer than this is truncated (EIT descriptions are usually under 2400)
 INTARZIERE_MS = 600
 MAX_COADA = 80
 TERMEN_S = 10.0
@@ -110,16 +110,16 @@ MEMORIE_SEMNE = 800000
 DISC_INTRARI = 3000
 DISC_OCTETI = 1500000
 SCRIERE_S = 600
-CAUTA_MEDIU_S = 600           # fara mediu extern la prima cautare: se cauta din nou dupa atat (stick pus mai tarziu)
-DISC_FELIE = 300              # intrarile citite de pe disc adaugate in memorie la o trezire a firului enigma2
-DISC_CITIRE_MAX_S = 10.0      # cat asteapta cererile citirea fisierului; dupa, pleaca fara ea (stick care nu raspunde)
-VERSIUNE_DISC = 2             # fisierul pe randuri (1 = un singur JSON, din 0.1.9: ignorat)
+CAUTA_MEDIU_S = 600           # no external medium at first search: search again after this (stick inserted later)
+DISC_FELIE = 300              # entries read from disk added to memory at an enigma2 thread wake-up
+DISC_CITIRE_MAX_S = 10.0      # how long requests wait for file reading; after, they leave without it (non-responsive stick)
+VERSIUNE_DISC = 2             # line-based file (1 = single JSON, from 0.1.9: ignored)
 NUME_DOSAR = "hdsatelit"
 NUME_FISIER = "traducere-epg.json"
 ULTIMELE = 10
-LANT_S = 2.0                  # setarile si cheile recitite cel mult o data la atat (text() e chemat la fiecare desenare)
-MAX_CINE = 400                # cei tinuti minte (ce a cerut fiecare convertor); peste, cei disparuti se uita
-_ACELASI = u""                 # in memorie: serviciul a intors textul neschimbat (sau e deja in limba tinta)
+LANT_S = 2.0                  # settings and keys re-read at most once every this (text() is called at every draw)
+MAX_CINE = 400                # those remembered (what each converter requested); beyond this, missing ones are forgotten
+_ACELASI = u""                 # in memory: service returned text unchanged (or it is already in target language)
 
 STARE_TRADUS, STARE_LUCRU, STARE_ORIGINAL, STARE_OPRIT, STARE_DEJA = "tradus", "lucru", "original", "oprit", "deja"
 
@@ -129,7 +129,7 @@ def _jurnal(text):
 
 
 def _setare(s, nume, implicit):
-	"""valoarea unei setari care poate lipsi (ConfigSubsection da KeyError, nu AttributeError)"""
+	"""value of a setting that may be missing (ConfigSubsection raises KeyError, not AttributeError)"""
 	try:
 		return getattr(s, nume).value
 	except (KeyError, AttributeError):
@@ -137,8 +137,8 @@ def _setare(s, nume, implicit):
 
 
 def poartaDeschisa(bara=False, s=None):
-	"""se poate traduce: „Tradu EPG” pornita (orice text), sau bara=True (un titlu de pe bara de jos) cu „Tradu bara de
-	jos” si traducerea pornite"""
+	"""can be translated: "Translate EPG" enabled (any text), or bara=True (bottom bar title) with "Translate bottom bar"
+	and translation enabled"""
 	try:
 		s = s or T.initConfig()
 		if s.epg.value:
@@ -149,7 +149,7 @@ def poartaDeschisa(bara=False, s=None):
 
 
 def esteComutator(element, s=None):
-	"""elementul de setare e un comutator al traducerii ghidului (pornit, „Tradu EPG”, „Tradu bara de jos”)"""
+	"""setting element is a guide translation switch (enabled, "Translate EPG", "Translate bottom bar")"""
 	if element is None:
 		return False
 	try:
@@ -165,15 +165,15 @@ def esteComutator(element, s=None):
 	return False
 
 
-# ------------------------------------------------------------------ textul
+# ------------------------------------------------------------------ text
 
 _FRAZA = re.compile(u"(?<=[.!?…])\\s+")
 _LITERA = re.compile(u"[^\\W\\d_]", re.U)
 
 
 def normalizeaza(text):
-	"""paragrafele textului, fiecare cu spatiile stranse; cel mult un rand gol intre ele (descrierea scurta si cea lunga
-	raman despartite), niciunul la capete; taiat la MAX_TEXT"""
+	"""text paragraphs, each with spaces tightened; at most one empty line between them (short and long description
+	remain separated), none at ends; truncated to MAX_TEXT"""
 	if not text:
 		return u""
 	if not isinstance(text, type(u"")):
@@ -192,15 +192,15 @@ def normalizeaza(text):
 
 
 def bucati(text):
-	"""textul normalizat -> [(bucata, despartitor_dupa)], fiecare bucata pe un singur rand, cel mult MAX_BUCATA semne
-	(paragraful lung se imparte pe fraze, fraza prea lunga pe cuvinte); lipite la loc dau textul"""
+	"""normalized text -> [(chunk, despartitor_dupa)], each chunk on a single line, at most MAX_BUCATA characters (long
+	paragraph split into sentences, sentence too long into words); glued back they give the text"""
 	rez = []
 	paragrafe = text.split(u"\n")
 	for i, p in enumerate(paragrafe):
 		dupa_par = u"\n" if i < len(paragrafe) - 1 else u""
 		if not p:
 			if rez:
-				rez[-1][1] += u"\n"		# randul gol dintre paragrafe ramane dupa bucata de dinainte
+				rez[-1][1] += u"\n"		# empty line between paragraphs remains after the preceding chunk
 			continue
 		if len(p) <= MAX_BUCATA:
 			rez.append([p, dupa_par])
@@ -214,7 +214,7 @@ def bucati(text):
 				f = f[taiat:].strip()
 			if f:
 				fraze.append(f)
-		# frazele scurte lipite pana la MAX_BUCATA (mai putine elemente in cerere)
+		# short sentences joined up to MAX_BUCATA (fewer elements in request)
 		grup = []
 		for f in fraze:
 			if grup and len(u" ".join(grup)) + 1 + len(f) > MAX_BUCATA:
@@ -234,7 +234,7 @@ def areLitere(text):
 	return len(_LITERA.findall(text or u"")) >= 2
 
 
-# ------------------------------------------------------------------ limba textului (fara retea)
+# ------------------------------------------------------------------ text language (without network)
 
 _CUVINTE = {
 	"ro": u"si și in în de la cu pe din pentru este sunt un o care nu ce mai sau iar dar despre dupa după cum fost "
@@ -268,7 +268,7 @@ _CUVANT = re.compile(u"[^\\W\\d_]+", re.U)
 
 
 def limbaProbabila(text):
-	"""codul limbii textului cand se vede limpede (cuvinte frecvente, litere tipice, scrierea), altfel "" """
+	"""text language code when clearly visible (frequent words, typical letters, script), otherwise "" """
 	if not text:
 		return ""
 	litere = _LITERA.findall(text)
@@ -295,33 +295,33 @@ def limbaProbabila(text):
 	return ordine[0][0]
 
 
-# ------------------------------------------------------------------ memoria (RAM + disc)
+# ------------------------------------------------------------------ memory (RAM + disk)
 
 def mediiExterne():
-	"""punctele de montare ale mediilor externe: stick-urile si cardurile, apoi discurile, dupa /proc/mounts
-	(Components/HdsImportSurse.medii). Numai dispozitive bloc cu un sistem de fisiere cunoscut: partitiile memoriei
-	interne (acelasi disc ca radacina, si cand sunt montate la /media/hdd), montarile din retea (nfs, cifs) si cele
-	„bind” ale unui dosar intern nu sunt medii externe si nu se ating (nici os.stat)."""
+	"""mount points of external media: sticks and cards, then disks, via /proc/mounts
+	(Components/HdsImportSurse.medii). Only block devices with a known file system: internal memory partitions
+	(same disk as root, even when mounted at /media/hdd), network mounts (nfs, cifs), and "bind" mounts of an
+	internal folder are not external media and are not touched (not even os.stat)."""
 	try:
 		from Components import HdsImportSurse
-		# AS366: si stickul sau discul de pe care porneste imaginea (fara el, pornita de pe stick, totul ramanea in RAM)
+		# AS366: also the stick or disk from which the image boots (without it, booted from stick, everything would remain in RAM)
 		return [m["punct"] for m in HdsImportSurse.medii(discul_pornirii=True) if m.get("fel") in ("stick", "disc")]
 	except Exception as e:
 		_jurnal("mediile externe nu s-au putut citi: %s" % e.__class__.__name__)
 		return []
 
 
-# un mediu cu o imagine de scris sau cu rezervele ei (stickul de flash): pe el nu se scrie nimic, ca o pana de curent
-# in timpul unei scrieri sa nu lase volumul FAT32 nedemontat curat langa imaginea si rezerva de care depinde receptorul
+# a medium with an image to be flashed or its backups (flash stick): nothing is written to it, so a power outage
+# during a write does not leave the FAT32 volume unmounted cleanly next to the image and backup the receiver depends on
 DOSARE_IMAGINE = ("amiko",)
 PREFIX_REZERVA = "rezerva-"
 FISIERE_IMAGINE = ("rootfs.tar.bz2", "kernel.bin", "imageversion", "rootfs.ubi", "rootfs.tar.xz")
-MAX_DOSARE_CITITE = 40            # cate dosare se citesc pe un nivel cand se cauta fisierele unei imagini
-_SARITE_SPUSE = set()             # mediile sarite, spuse o singura data in jurnal (cautarea se repeta la CAUTA_MEDIU_S)
+MAX_DOSARE_CITITE = 40            # how many folders are read per level when searching for image files
+_SARITE_SPUSE = set()             # skipped media, reported once in the log (search repeats at CAUTA_MEDIU_S)
 
 
 def _intrari(cale):
-	"""(nume, e_dosar) din cale, fara legaturi simbolice urmarite; [] la eroare"""
+	"""(name, e_dosar) from path, without followed symbolic links; [] on error"""
 	try:
 		with os.scandir(cale) as it:
 			return [(e.name, e.is_dir(follow_symlinks=False)) for e in it]
@@ -334,9 +334,9 @@ def _intrari(cale):
 
 
 def esteStickDeImagine(punct):
-	"""True cand mediul tine o imagine de scris pe receptor sau rezervele ei: dosarul amiko/ (Maintenance Mode),
-	o intrare rezerva-* in radacina, sau fisierele unei imagini (rootfs, kernel, imageversion) in radacina ori cu
-	cel mult doua dosare mai jos (de pilda <marca>/<model>/rootfs.tar.bz2)"""
+	"""True when the medium holds an image to be flashed to the receiver or its backups: amiko/ folder
+	(Maintenance Mode), a backup-* entry in root, or image files (rootfs, kernel, imageversion) in root or
+	at most two folders down (e.g., <brand>/<model>/rootfs.tar.bz2)"""
 	nivel = _intrari(punct)
 	for nume, dosar in nivel:
 		mic = nume.lower()
@@ -354,8 +354,8 @@ def esteStickDeImagine(punct):
 
 
 def caleDisc(medii=None, nume=NUME_FISIER):
-	"""fisierul `nume` al memoriei pe primul mediu extern pe care se poate scrie si care nu e stickul unei imagini
-	(esteStickDeImagine), sau None (numai RAM)"""
+	"""file `nume` of memory on the first external medium that can be written to and is not an image stick
+	(esteStickDeImagine), or None (RAM only)"""
 	for punct in (mediiExterne() if medii is None else medii):
 		if esteStickDeImagine(punct):
 			if punct not in _SARITE_SPUSE:
@@ -374,7 +374,7 @@ def caleDisc(medii=None, nume=NUME_FISIER):
 
 
 class Memorie(object):
-	"""(serviciu, tinta, amprenta) -> traducere ("" = acelasi text); cele mai vechi folosite pleaca primele"""
+	"""(service, target, fingerprint) -> translation ("" = same text); oldest used go first"""
 
 	def __init__(self, intrari=MEMORIE_INTRARI, semne=MEMORIE_SEMNE):
 		self.intrari, self.semne = intrari, semne
@@ -407,22 +407,22 @@ class Memorie(object):
 		return len(self._d)
 
 	def intrariDeScris(self):
-		"""copia celor mai noi DISC_INTRARI intrari, pentru firul de scriere (pe firul enigma2: o copie facuta in C)"""
+		"""copy of the newest DISC_INTRARI entries, for the writing thread (on enigma2 thread: a copy made in C)"""
 		return list(self._d.items())[-DISC_INTRARI:]
 
 	def octetiDisc(self):
-		"""continutul fisierului de pe disc (octetiDin), ca octeti; pe firul enigma2 se cheama numai intrariDeScris"""
+		"""file content from disk (octetiDin), as bytes; only intrariDeScris is called on the enigma2 thread"""
 		return octetiDin(self.intrariDeScris())
 
 	def incarca(self, date):
-		"""citeste continutul fisierului (octeti); intrarile stricate se sar -> cate s-au citit"""
+		"""read file content (bytes); corrupted entries skipped -> how many read"""
 		n = self.adaugaVechi(intrariDisc(date))
 		self.schimbata = False
 		return n
 
 	def adaugaVechi(self, intrari):
-		"""intrarile citite de pe disc (de la cea mai veche la cea mai noua) puse ca mai vechi decat tot ce e in RAM; o
-		cheie deja in RAM ramane cu valoarea ei; semnul „schimbata” nu se atinge -> cate s-au adaugat"""
+		"""entries read from disk (oldest to newest) placed as older than everything in RAM; a key
+		already in RAM keeps its value; "changed" flag is not touched -> how many added"""
 		n = 0
 		for cheie, valoare in reversed(intrari):
 			if cheie in self._d:
@@ -438,8 +438,8 @@ class Memorie(object):
 
 
 def octetiDin(intrari):
-	"""continutul fisierului din intrari [(cheie, traducere)] (de la cea mai veche): antetul, apoi cate o intrare JSON
-	pe rand; cele mai noi intai, pana la DISC_OCTETI. Pe firul de scriere."""
+	"""file content from entries [(key, translation)] (from oldest): header, then one JSON entry per
+	line; newest first, up to DISC_OCTETI. On writing thread."""
 	antet = json.dumps({"versiune": VERSIUNE_DISC}).encode("ascii") + b"\n"
 	randuri = []
 	marime = len(antet)
@@ -454,10 +454,10 @@ def octetiDin(intrari):
 
 
 def intrariDisc(sursa):
-	"""continutul fisierului (octeti, sau fisierul deschis „rb”, citit rand cu rand) -> [((serviciu, tinta, amprenta),
-	traducere)], de la cea mai veche, cel mult DISC_INTRARI; randurile stricate sarite, un fisier fara antetul
-	versiunii de acum ignorat. Fara stare, deci se poate chema pe orice fir; un json.loads scurt pe fiecare rand (GIL-ul
-	trece intre ele)."""
+	"""file content (bytes, or file opened "rb", read line by line) -> [((service, target, fingerprint),
+	translation)], from oldest, at most DISC_INTRARI; corrupted lines skipped, file without current
+	version header ignored. Stateless, so can be called on any thread; short json.loads on each line (GIL passes
+	between them)."""
 	randuri = io.BytesIO(sursa) if isinstance(sursa, bytes) else sursa
 	rez = deque(maxlen=DISC_INTRARI)
 	text = type(u"")
@@ -494,69 +494,73 @@ def intrariDisc(sursa):
 	return list(rez)
 
 
-# ------------------------------------------------------------------ traducatorul ghidului
+# ------------------------------------------------------------------ guide translator
+
+class _LotAnulat(Exception):
+	"""The prepared request includes text that is no longer wanted."""
+
 
 class _Bucata(object):
-	"""un text de tradus: cheia memoriei (fara serviciu), textul, cine il asteapta"""
+	"""text to translate: memory key (without service), text, who is waiting for it"""
 
 	def __init__(self, tinta, text, acum):
 		self.tinta, self.text = tinta, text
 		self.amp = amprenta(text)
 		self.cheie = (tinta, self.amp)
 		self.cerut = acum
-		self.cine = set()			# (id, fel) ale celor care il asteapta; gol = nimeni nu-l mai vrea
-		self.liber = False			# cerut de cineva fara identitate (lista ghidului, web): pleaca oricum
-		self.bara = set()            # proprietarii care o cer ca titlu al barei
+		self.cine = set()			# (id, type) of those waiting for it; empty = no one wants it anymore
+		self.liber = False			# requested by someone without identity (guide list, web): leaves anyway
+		self.bara = set()            # owners requesting it as bar title
 
 
 class TraducatorEpg(object):
-	FEL = "epg"                  # felul textelor pentru modelele de limbaj (T.instructiuneModel)
-	NUME_FISIER = NUME_FISIER    # memoria de pe mediul extern
-	ETICHETA = "ghidului"        # in jurnal: memoria ghidului, firul ghidului
-	MAX_COADA = MAX_COADA        # textele care asteapta (o pagina HbbTV are mai multe decat un ecran al ghidului)
+	FEL = "epg"                  # text types for language models (T.instructiuneModel)
+	NUME_FISIER = NUME_FISIER    # memory on external medium
+	ETICHETA = "ghidului"        # in the log: guide memory, guide thread
+	MAX_COADA = MAX_COADA        # texts waiting (an HbbTV page has more than a guide screen)
 
 	def __init__(self, acum=time.monotonic, trimite_=None, cu_trezire=True, medii=None, cu_disc=True):
 		self._acum = acum
 		self._trimite = trimite_
 		self.memorie = Memorie()
 		self.lacat = threading.Lock()
-		self.coada = OrderedDict()			# cheie -> _Bucata (cele mai noi la sfarsit)
-		self.in_zbor = set()				# cheile trimise acum
+		self.coada = OrderedDict()			# key -> _Bucata (newest at the end)
+		self.in_zbor = {}					# key -> request, distinct across stop and restart
 		self.fir = False
 		self.rezultate = deque()
-		self.blocat = {}					# serviciu -> pana_la (None = pana la schimbarea setarilor)
+		self.blocat = {}					# service -> pana_la (None = until settings change)
 		self.caderi = {}
-		self.refuzuri = {}					# serviciu -> refuzuri ale cheii la rand (T.durataBlocarii)
+		self.refuzuri = {}					# service -> consecutive key refusals (T.durataBlocarii)
 		self.original = False
-		self._asteapta = weakref.WeakValueDictionary()	# id -> obiect care asteapta o traducere
-		self._ale = {}						# (id, fel) -> bucatile campului curent al consumatorului
-		self._afisori = weakref.WeakValueDictionary()	# cine a desenat o traducere (la schimbarea originalului)
+		self._asteapta = weakref.WeakValueDictionary()	# id -> object waiting for a translation
+		self._ale = {}						# (id, type) -> pieces of the current consumer field
+		self._afisori = weakref.WeakValueDictionary()	# who drew a translation (upon original change)
 		self._ultima_cerere = 0.0
 		self._medii = medii
 		self._cu_disc = cu_disc
-		self._disc = None					# calea fisierului, "" = fara mediu extern
-		self._disc_cautat = -CAUTA_MEDIU_S	# cand s-a cautat ultima oara un mediu extern
+		self._disc = None					# file path, "" = no external medium
+		self._disc_cautat = -CAUTA_MEDIU_S	# when an external medium was last searched
 		self._scris_la = acum()
 		self._scrie_in_lucru = False
-		self._scrie_cazut = False			# scrierea de pe fir a cazut (stickul scos): se cauta alt mediu
-		self._disc_fir = False				# firul care citeste fisierul lucreaza (sub lacat)
+		self._scrie_cazut = False			# thread write failed (stick removed): search for another medium
+		self._disc_fir = False				# thread reading the file is working (locked)
 		self._disc_cereri = OrderedDict()
 		self._disc_ruta_gata = None
-		self._disc_gata = None				# intrarile citite de fir, de luat pe firul enigma2 (sub lacat)
-		self._disc_rest = []				# intrarile citite, inca neadaugate in memorie (firul enigma2)
+		self._disc_gata = None				# entries read by thread, to be taken on enigma2 thread (locked)
+		self._disc_rest = []				# entries read, not yet added to memory (enigma2 thread)
 		self._disc_citite = 0
-		self._disc_incarcare = False		# de la pornirea citirii pana la ultima felie adaugata
-		self._disc_pornit = 0.0				# cand a pornit citirea (_acum), pentru DISC_CITIRE_MAX_S
+		self._disc_incarcare = False		# from start of reading to last added slice
+		self._disc_pornit = 0.0				# when reading started (_acum), for DISC_CITIRE_MAX_S
 		self._disc_termen_spus = False
 		self._ceas_disc = None
 		self._deja = set()
-		self._lant_memo = (-100.0, None)	# (cand, lantul): citit cel mult o data la LANT_S pe firul enigma2
-		self._lant_fir = []					# lantul dat firului (calculat pe firul enigma2)
+		self._lant_memo = (-100.0, None)	# (when, chain): read at most once every LANT_S on enigma2 thread
+		self._lant_fir = []					# chain given to thread (calculated on enigma2 thread)
 		self._tinta_folosita = None
 		self.puneContorulLaZero()
 		self.trezire = T.Trezire(self.proceseaza) if cu_trezire else None
 
-	# ------------------------------------------------------------------ contorul
+	# ------------------------------------------------------------------ counter
 	def puneContorulLaZero(self):
 		self.contor = {"cereri": 0, "bucati": 0, "semne": 0, "din_memorie": 0, "deja_in_limba": 0, "acelasi": 0,
 			"sarite": 0, "erori": dict((f, 0) for f in T.FELURI_EROARE), "ultima_eroare": None, "pe_servicii": {},
@@ -564,15 +568,15 @@ class TraducatorEpg(object):
 		self._ms = deque(maxlen=50)
 		self._deja = set()
 
-	# ------------------------------------------------------------------ setarile
+	# ------------------------------------------------------------------ settings
 	def activ(self, bara=False):
-		"""bara=True: pentru un titlu de pe bara de jos (poartaDeschisa)"""
+		"""bara=True: for a bottom bar title (poartaDeschisa)"""
 		return bool(self._lantAcum(bara))
 
 	def _lantAcum(self, bara=False):
-		"""lantul serviciilor cu campurile complete (principalul primul, daca e complet), [] cand poarta e inchisa
-		(„Tradu EPG” oprita si, pentru un titlu al barei, „Tradu bara de jos” sau traducerea oprite) sau niciun serviciu
-		nu e completat; lantul tinut LANT_S (poarta se citeste la fiecare apel: doua setari din memorie)"""
+		"""service chain with complete fields (main first, if complete), [] when gate is closed
+		("Translate EPG" off and, for a bar title, "Translate bottom bar" or translation off) or no service
+		is completed; chain held LANT_S (gate read at every call: two settings from memory)"""
 		if not self._poartaDeschisa(bara):
 			return []
 		acum = self._acum()
@@ -587,11 +591,11 @@ class TraducatorEpg(object):
 		return lant
 
 	def _poartaDeschisa(self, bara=False):
-		"""se poate traduce acum (setarile); clasele derivate au poarta lor"""
+		"""can translate now (settings); derived classes have their own gate"""
 		return poartaDeschisa(bara)
 
 	def _esteComutator(self, element):
-		"""elementul de setare porneste sau opreste aceasta traducere"""
+		"""setting element starts or stops this translation"""
 		return esteComutator(element)
 
 	def setariSchimbate(self, element=None):
@@ -608,14 +612,31 @@ class TraducatorEpg(object):
 			self.blocat.clear()
 			self.caderi.clear()
 			self.refuzuri.clear()
-			# Oprirea ghidului nu lasa descrierile deja in coada sa consume cota.
-			for k, b in list(self.coada.items()):
-				if not self._poartaDeschisa(bool(b.bara)) or (limba_noua and b.tinta != limba_noua):
-					del self.coada[k]
+			self._retrageOprite()
+			for k in list(self._disc_cereri):
+				fel, _, bara = k
+				if not self._poartaDeschisa(bara and fel == "titlu"):
+					del self._disc_cereri[k]
 					self.contor["sarite"] += 1
+			if limba_noua:
+				for k, b in list(self.coada.items()):
+					if b.tinta != limba_noua:
+						del self.coada[k]
+						self.contor["sarite"] += 1
 		if self._esteComutator(element) or limba_noua:
-			# un comutator: ce e pe ecran tradus se deseneaza din nou (oprit = originalul pe loc)
+			# a switch: what is on screen translated is redrawn (off = original on the spot)
 			self._cheama(list(self._afisori.values()))
+
+	def _retrageOprite(self):
+		"""Under lock, retire queued and extracted work, including pending replies."""
+		if self._poartaDeschisa():
+			return
+		bara = self._poartaDeschisa(True)
+		for cereri in (self.coada, self.in_zbor):
+			for k, b in list(cereri.items()):
+				if not (bara and b.bara):
+					del cereri[k]
+					self.contor["sarite"] += 1
 
 	def arataOriginal(self, da):
 		da = bool(da)
@@ -624,7 +645,7 @@ class TraducatorEpg(object):
 		self.original = da
 		self._cheama(list(self._afisori.values()) + list(self._asteapta.values()))
 
-	# ------------------------------------------------------------------ memoria pe disc
+	# ------------------------------------------------------------------ disk memory
 	def _incarcaDisc(self, fundal=False):
 		if not self._cu_disc or (self._disc is not None and (self._disc or self._acum() - self._disc_cautat < CAUTA_MEDIU_S)):
 			return
@@ -646,7 +667,7 @@ class TraducatorEpg(object):
 		self._pornesteCeasDisc()
 
 	def _pornesteCitirea(self, cale):
-		"""fisierul memoriei citit si analizat pe un fir; intrarile le ia proceseaza (firul enigma2), pe felii"""
+		"""memory file read and parsed on a thread; entries processed (enigma2 thread), in slices"""
 		with self.lacat:
 			if self._disc_fir:
 				return
@@ -689,7 +710,7 @@ class TraducatorEpg(object):
 			self.trezire.cereCeas(True)
 
 	def _asteaptaDiscul(self):
-		"""cererile asteapta citirea fisierului, dar cel mult DISC_CITIRE_MAX_S de la pornirea ei"""
+		"""requests wait for file reading, but at most DISC_CITIRE_MAX_S from its start"""
 		if not self._disc_incarcare:
 			return False
 		if 0 <= self._acum() - self._disc_pornit < DISC_CITIRE_MAX_S:
@@ -700,8 +721,8 @@ class TraducatorEpg(object):
 		return False
 
 	def _adaugaDinDisc(self):
-		"""pe firul enigma2 (proceseaza): o felie din intrarile citite; dupa ultima, cine a desenat texte e chemat din
-		nou (textele lipsa pot fi acum in memorie, altfel pleaca la traducere)"""
+		"""on enigma2 thread (process): a slice of read entries; after the last, whoever drew texts is called again
+		(missing texts might now be in memory, otherwise they go to translation)"""
 		with self.lacat:
 			gata, self._disc_gata = self._disc_gata, None
 			ruta, self._disc_ruta_gata = self._disc_ruta_gata, None
@@ -742,14 +763,14 @@ class TraducatorEpg(object):
 		self._ceas_disc.start(60 * 1000, False)
 
 	def scrieDaca(self, acum_=None, sincron=False):
-		"""pe firul enigma2: memoria scrisa pe mediul extern daca s-a schimbat si au trecut SCRIERE_S de la ultima
-		scriere; aici numai copia intrarilor, octetii (octetiDin) si scrierea pe un fir (.nou + os.replace) -> True
-		daca a pornit o scriere"""
+		"""on thread enigma2: memory written to external medium if it changed and SCRIERE_S passed since last
+		write; here only copy of entries, bytes (octetiDin) and writing on a thread (.new + os.replace) ->
+		True if a write started"""
 		cale = self._disc
 		acum = self._acum() if acum_ is None else acum_
 		if self._scrie_cazut and not self._scrie_in_lucru:
-			# mediul nu mai e (stickul scos sau montat altundeva): memoria ramane de scris, mediul se cauta din nou dupa
-			# CAUTA_MEDIU_S (_incarcaDisc), niciodata pe memoria interna
+			# medium is gone (stick removed or mounted elsewhere): memory remains to be written, medium is searched again
+			# after CAUTA_MEDIU_S (_loadDisk), never on internal memory
 			self._scrie_cazut = False
 			self.memorie.schimbata = True
 			self._disc = ""
@@ -783,9 +804,9 @@ class TraducatorEpg(object):
 			t.start()
 		return True
 
-	# ------------------------------------------------------------------ cererea unui text (firul enigma2)
+	# ------------------------------------------------------------------ request for a text (thread enigma2)
 	def _lant(self):
-		"""serviciile complete, in ordinea lantului (principalul fara cheie e sarit, lucreaza prima rezerva completa)"""
+		"""complete services, in chain order (the main one without a key is skipped, the first complete reserve works)"""
 		lant = T.lantul()
 		folosite = []
 		for c in lant:
@@ -801,16 +822,16 @@ class TraducatorEpg(object):
 		return None
 
 	def traducere(self, fel, original, cine=None, cere=True, lant=None, inlocuieste=True, bara=False):
-		"""-> (textul de desenat, stare): traducerea din memorie (STARE_TRADUS), originalul cat se traduce
-		(STARE_LUCRU), originalul fara traducere (STARE_ORIGINAL = original cerut sau fara lucru disponibil, STARE_OPRIT = functia
-		oprita, STARE_DEJA = deja in limba tinta sau intors neschimbat). cine: obiectul care se redeseneaza (metoda
-		hdsTraducereEpg) cand vine traducerea; inlocuieste=True: cine arata un singur text de fiecare fel deodata, deci
-		ce ceruse inainte in acel camp si n-a plecat inca nu mai pleaca; False pentru liste cu mai multe emisiuni.
-		cere=False: numai memoria, nicio cerere noua. bara=True: titlul vine de pe bara de jos (poartaDeschisa); se
-		ia in seama numai pentru fel „titlu”."""
+		"""-> (text to draw, state): translation from memory (STARE_TRADUS), original as much as it translates
+		(STARE_LUCRU), original without translation (STARE_ORIGINAL = original requested or no work available, STARE_OPRIT = function
+		stopped, STARE_DEJA = already in target language or returned unchanged). who: object that redraws (method
+		hdsTraducereEpg) when translation arrives; replace=True: who shows a single text of each kind at once, so what it
+		requested before in that field and hasn't left yet no longer leaves; False for lists with multiple programs.
+		request=False: memory only, no new request. bar=True: title comes from bottom bar (poartaDeschisa); taken
+		into account only for type "title"."""
 		if cine is not None and inlocuieste:
-			# Identitatea este campul, nu numai ecranul. Chiar si un camp gol,
-			# oprit sau gasit in memorie retrage cererea veche a acelui camp.
+			# Identity is the field, not just the screen. Even an empty, stopped,
+			# or memory-found field withdraws the old request for that field.
 			chei = [(c["tinta"], amprenta(b)) for c in (lant or self._lantAcum(bara and fel == "titlu"))[:1]
 				for b, dupa in bucati(normalizeaza(original))]
 			with self.lacat:
@@ -867,7 +888,7 @@ class TraducatorEpg(object):
 					return original, STARE_ORIGINAL
 				self._cere(lipsa, tinta, cine, inlocuieste, fel, bara and fel == "titlu")
 			elif cine is None:
-				# Cererea fara afisor nu are un callback care sa revina dupa disc.
+				# Request without display has no callback to return after disk.
 				cheie = (fel, original, bara)
 				self._disc_cereri[cheie] = inlocuieste
 				while len(self._disc_cereri) > self.MAX_COADA:
@@ -880,11 +901,11 @@ class TraducatorEpg(object):
 		return self.traducere(fel, original, cine, inlocuieste=inlocuieste, bara=bara)[0]
 
 	def dinMemorie(self, fel, original):
-		"""traducerea numai din memorie (fara cerere noua), sau originalul"""
+		"""translation only from memory (no new request), or the original"""
 		return self.traducere(fel, original, None, cere=False)[0]
 
 	def _inlocuieste(self, cid, chei):
-		"""Sub lacat: retrage numai bucatile campului inlocuit, pastrand ceilalti consumatori si celelalte campuri."""
+		"""Under lock: withdraws only the pieces of the replaced field, keeping other consumers and other fields."""
 		for k in self._ale.get(cid, ()):
 			if k in chei:
 				continue
@@ -928,9 +949,7 @@ class TraducatorEpg(object):
 				self._inlocuieste(cid, chei)
 			if cine is not None:
 				self._asteapta[id(cine)] = cine
-			while len(self.coada) > self.MAX_COADA:
-				self.coada.popitem(last=False)
-				self.contor["sarite"] += 1
+			self._limiteazaCoada()
 			self._ultima_cerere = acum
 			porneste = not self.fir and bool(self.coada)
 			if porneste:
@@ -942,28 +961,45 @@ class TraducatorEpg(object):
 		if self.trezire is not None:
 			self.trezire.cereCeas(True)
 
-	# ------------------------------------------------------------------ firul
+	# ------------------------------------------------------------------ thread
 	def _liber(self, serv, acum):
 		b = self.blocat.get(serv, 0)
 		return b is not None and acum >= b
 
-	def _iaLot(self):
-		"""sub lacat: cele mai noi bucati din coada, sub MAX_ELEMENTE_CERERE si MAX_SEMNE_CERERE, acelasi tinta"""
+	def _limiteazaCoada(self):
+		while len(self.coada) > self.MAX_COADA:
+			self.coada.popitem(last=False)
+			self.contor["sarite"] += 1
+
+	def _serviciiLibere(self, lant):
+		ts = T._INSTANTA[0]
+		for i, cfg in enumerate(lant):
+			serv = cfg["serviciu"]
+			with self.lacat:
+				liber = self._liber(serv, self._acum())
+			if liber and (ts is None or ts.serviciuLiber(serv)):
+				yield i, cfg
+
+	def _iaLot(self, serviciu=None):
+		"""Take the newest texts for one target under the queue lock."""
+		limita = 1 if serviciu == "propriu" else MAX_ELEMENTE_CERERE
 		lot = []
 		semne = 0
-		for k in reversed(list(self.coada.keys())):
+		for k in reversed(self.coada):
 			b = self.coada[k]
-			if lot and (b.tinta != lot[0].tinta or len(lot) >= MAX_ELEMENTE_CERERE or semne + len(b.text) > MAX_SEMNE_CERERE):
+			if lot and (b.tinta != lot[0].tinta or semne + len(b.text) > MAX_SEMNE_CERERE):
 				continue
 			lot.append(b)
 			semne += len(b.text)
+			if len(lot) >= limita:
+				break
 		for b in lot:
 			del self.coada[b.cheie]
-			self.in_zbor.add(b.cheie)
+			self.in_zbor[b.cheie] = b
 		return lot
 
 	def _subtitrarileOcupa(self, lant):
-		"""subtitrarile au cereri in lucru si primul serviciu liber e un server din casa: ghidul asteapta"""
+		"""subtitles have requests in progress and the first free service is a home server: the guide waits"""
 		try:
 			ts = T._INSTANTA[0]
 			if ts is None or not ts.ocupat():
@@ -981,6 +1017,8 @@ class TraducatorEpg(object):
 			iesire = None
 			try:
 				with self.lacat:
+					if self.coada:
+						self._retrageOprite()
 					if not self.coada:
 						self.fir = False
 						return
@@ -998,10 +1036,11 @@ class TraducatorEpg(object):
 				if self._subtitrarileOcupa(lant):
 					time.sleep(0.3)
 					continue
-				# o data pe pornire: reteaua si ceasul, ca la subtitrari (T.asteaptaPornirea, cel mult cateva secunde)
+				# once per boot: network and clock, as for subtitles (T.asteaptaPornirea, at most a few seconds)
 				T.asteaptaPornirea()
+				primul = next((cfg["serviciu"] for _, cfg in self._serviciiLibere(lant)), None)
 				with self.lacat:
-					lot = self._iaLot()
+					lot = self._iaLot(primul)
 				if not lot:
 					continue
 				iesire = self._trimite_lot(lant, lot)
@@ -1019,41 +1058,67 @@ class TraducatorEpg(object):
 				self.trezire.trezeste()
 
 	def _lantFir(self):
-		"""lantul serviciilor, calculat pe firul enigma2 la ultima cerere"""
+		"""service chain, calculated on the enigma2 thread at the last request"""
 		return list(self._lant_fir)
 
 	def _trimite_lot(self, lant, lot):
-		"""pe fir: lotul la primul serviciu liber din lant (si liber pentru subtitrari); la o eroare serviciul asteapta
-		si se incearca urmatorul -> (lot, cfg, traducerile, eroare, ms, erori)"""
-		texte = [b.text for b in lot]
+		"""on thread: batch to the first free service in the chain (and free for subtitles); on error the service waits and
+		the next one is tried -> (batch, cfg, translations, error, ms, errors)"""
+		def trimite(*args):
+			# A provider can issue multiple HTTP requests for one batch.
+			with self.lacat:
+				self._retrageOprite()
+				if any(self.in_zbor.get(b.cheie) is not b for b in lot):
+					raise _LotAnulat()
+			return (self._trimite or T.trimite)(*args)
+
 		tinta = lot[0].tinta
 		eroare = None
 		erori = []
-		ts = T._INSTANTA[0]
-		for i, cfg in enumerate(lant):
+		for i, cfg in self._serviciiLibere(lant):
 			serv = cfg["serviciu"]
 			with self.lacat:
-				liber = self._liber(serv, self._acum())
-			if not liber or (ts is not None and not ts.serviciuLiber(serv)):
-				continue
+				self._retrageOprite()
+				lot = [b for b in lot if self.in_zbor.get(b.cheie) is b]
+			if not lot:
+				break
+			# A batch provider may have failed after the queue was drained.
+			# Keep each custom response independent, including on failover.
+			if serv == "propriu" and len(lot) > 1:
+				with self.lacat:
+					for b in lot[1:]:
+						self.in_zbor.pop(b.cheie, None)
+						self.coada[b.cheie] = b
+						self.coada.move_to_end(b.cheie, last=False)
+					del lot[1:]
+					# New requests may have arrived while the first service was busy.
+					self.coada = OrderedDict(sorted(self.coada.items(), key=lambda item: item[1].cerut))
+					self._limiteazaCoada()
+			texte = [b.text for b in lot]
 			inceput = self._acum()
 			try:
-				rez = T.traduceAcum(cfg, texte, "", tinta, (), TERMEN_S, self._trimite, fel=self.FEL)
+				rez = T.traduceAcum(cfg, [b.text for b in lot], "", tinta, (), TERMEN_S, trimite, fel=self.FEL)
 				if not isinstance(rez, (list, tuple)) or len(rez) != len(lot) or any(
 						not isinstance(tr, (type(u""), type(""))) or not tr.strip() for tr in rez):
 					raise T.EroareTraducere(T.E_RASPUNS, u"")
+			except _LotAnulat:
+				continue
 			except T.EroareTraducere as e:
 				eroare = e
 			except Exception as e:
 				eroare = T.EroareTraducere(T.E_RASPUNS, str(e)[:120])
 			else:
-				with self.lacat:
+				eroare = None
+			with self.lacat:
+				self._retrageOprite()
+				if not any(self.in_zbor.get(b.cheie) is b for b in lot):
+					break
+				if eroare is None:
 					self.caderi.pop(serv, None)
 					self.blocat.pop(serv, None)
 					self.refuzuri.pop(serv, None)
-				return (lot, cfg, rez, None, int((self._acum() - inceput) * 1000), erori)
-			erori.append((cfg, eroare))
-			with self.lacat:
+					return (lot, cfg, rez, None, int((self._acum() - inceput) * 1000), erori)
+				erori.append((cfg, eroare))
 				acum = self._acum()
 				self.caderi[serv] = self.caderi.get(serv, 0) + 1
 				refuzuri = 1
@@ -1066,7 +1131,7 @@ class TraducatorEpg(object):
 					self.blocat[serv] = acum + durata
 		return (lot, None, None, eroare or T.EroareTraducere(T.E_LIPSA, u""), 0, erori)
 
-	# ------------------------------------------------------------------ rezultatele (firul enigma2)
+	# ------------------------------------------------------------------ results (thread enigma2)
 	def proceseaza(self):
 		if self._disc_incarcare:
 			self._adaugaDinDisc()
@@ -1077,8 +1142,16 @@ class TraducatorEpg(object):
 					gol = not self.coada and not self.fir and not self._disc_fir
 					break
 				lot, cfg, rez, eroare, ms, erori = self.rezultate.popleft()
+				# A late reply must not complete a new request for the same title.
+				activ = [i for i, b in enumerate(lot) if self.in_zbor.get(b.cheie) is b]
+				if not activ:
+					continue
+				if len(activ) != len(lot):
+					lot = [lot[i] for i in activ]
+					if rez is not None:
+						rez = [rez[i] for i in activ]
 				for b in lot:
-					self.in_zbor.discard(b.cheie)
+					del self.in_zbor[b.cheie]
 			for c, e in erori:
 				self._numaraEroarea(c, e)
 			if rez is not None and cfg is not None:
@@ -1091,7 +1164,7 @@ class TraducatorEpg(object):
 		self.scrieDaca()
 
 	def asteapta(self, termen_s=5.0):
-		"""probele: pana nu mai e nimic in lucru (si memoria de pe disc e toata adaugata), apoi proceseaza()"""
+		"""probes: until nothing is in progress (and disk memory is all added), then process()"""
 		sfarsit = time.monotonic() + termen_s
 		while time.monotonic() < sfarsit:
 			with self.lacat:
@@ -1103,8 +1176,8 @@ class TraducatorEpg(object):
 		self.proceseaza()
 
 	def _asteptatori(self, lot):
-		"""cine se redeseneaza cand vine un lot: cine l-a cerut, apoi toti cei care au desenat texte ale ghidului (si
-		ecranele ascunse care au acelasi text, cerut de altul, il iau din memorie)"""
+		"""who redraws when a batch arrives: who requested it, then everyone who drew guide texts (and hidden screens
+		that have the same text, requested by another, take it from memory)"""
 		ids = set()
 		for b in lot:
 			ids.update(cid[0] for cid in b.cine)
@@ -1121,7 +1194,7 @@ class TraducatorEpg(object):
 		return rez
 
 	def _cheama(self, obiecte):
-		"""cheama hdsTraducereEpg al fiecaruia; cine cade (un ecran inchis care inca n-a fost sters din memorie) se uita"""
+		"""call hdsTraducereEpg of each; who falls (a closed screen that hasn't been deleted from memory yet) looks"""
 		vazute = set()
 		for o in obiecte:
 			if id(o) in vazute:
@@ -1169,10 +1242,10 @@ class TraducatorEpg(object):
 			"ora": time.strftime("%H:%M:%S"), "serviciu": cfg["serviciu"]}
 		_jurnal("%s: eroare %s%s" % (cfg["serviciu"], fel, (" (HTTP %s)" % eroare.cod) if eroare.cod else ""))
 
-	# ------------------------------------------------------------------ starea (ecranul, web)
+	# ------------------------------------------------------------------ state (screen, web)
 	def stare(self):
-		"""pornit = „Tradu EPG”; bara = setarea „Tradu bara de jos”; bara_activ = titlurile barei se traduc acum (prin
-		bara sau prin „Tradu EPG”); traducere_pornita = traducerea subtitrarilor (bara lucreaza numai cu ea)"""
+		"""on = "Translate EPG"; bar = "Translate bottom bar" setting; bara_activ = bar titles are now translated
+		(via bar or "Translate EPG"); traducere_pornita = subtitle translation (bar only works with it)"""
 		c = self.contor
 		ms = list(self._ms)
 		try:
@@ -1215,7 +1288,7 @@ def instanta():
 
 
 def activ(bara=False):
-	"""bara=True: pentru un titlu de pe bara de jos"""
+	"""bar=True: for a title on the bottom bar"""
 	try:
 		return instanta().activ(bara)
 	except Exception:
@@ -1223,8 +1296,8 @@ def activ(bara=False):
 
 
 def text(fel, original, cine=None, inlocuieste=True, cere=True, bara=False):
-	"""textul de desenat (traducerea din memorie sau originalul); cere=False: numai memoria (ecran ascuns); bara=True:
-	un titlu de pe bara de jos; nu arunca"""
+	"""text to draw (translation from memory or original); request=False: memory only (hidden screen); bar=True: a title
+	on the bottom bar; do not discard"""
 	try:
 		return instanta().traducere(fel, original, cine, cere=cere, inlocuieste=inlocuieste, bara=bara)[0]
 	except Exception as e:
@@ -1248,8 +1321,8 @@ def dinMemorie(fel, original):
 
 
 def titluBara(original):
-	"""traducerea titlului asa cum o arata bara de jos, numai din memorie (fara cerere noua), sau "" cand bara nu-l
-	traduce (oprita, deja in limba ta, inca netradus, originalul cerut)"""
+	"""title translation as shown by the bottom bar, memory only (no new request), or "" when the bar doesn't translate it
+	(stopped, already in your language, not yet translated, requested original)"""
 	try:
 		text_, stare_ = instanta().traducere("titlu", original, None, cere=False, bara=True)
 	except Exception:

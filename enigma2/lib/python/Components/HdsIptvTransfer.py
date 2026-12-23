@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Transfer local de surse IPTV, fara acces la retea."""
+"""Local transfer of IPTV sources, without network access."""
 import io
 import tarfile
 import hashlib
@@ -22,7 +22,7 @@ from contextlib import contextmanager
 from urllib.parse import parse_qs, urlsplit, urlunsplit
 from xml.etree import ElementTree as ET
 from Components import HdsIptvSurse as I
-from Components import HdsAdresa as A   # ADR0512A: adresele scrise gresit („http//gazda/c/”) se corecteaza singure
+from Components import HdsAdresa as A   # ADR0512A: incorrectly written addresses („http//host/c/”) correct themselves.
 
 MAX_FISIER = 4 * 1024 * 1024
 MAX_PLAYLIST = 64 * 1024 * 1024
@@ -71,7 +71,7 @@ def _lista(text, nume=''):
 
 
 def _adresaImport(url):
-	# In import, o bara literala se protejeaza pentru playerul existent.
+	# In import, a literal slash is protected for the existing player.
 	if '|' in url and not re.search(r'\|(?:[^|]*&)?(?:User-Agent|Referer|Referrer)=', url, re.I):
 		url = url.replace('|', '%7C')
 	return url
@@ -83,7 +83,7 @@ def _flux(url, nume=''):
 
 
 def _optiuni(s):
-	"""Aceeasi forma implicita la import, export si comparare."""
+	"""Same default form for import, export, and comparison."""
 	rez = dict(player=I.playerSursa(s), piconuri=s.get('piconuri') is True)
 	for k in ('ascunse', 'ordine'):
 		v = s.get(k)
@@ -131,7 +131,7 @@ def _curata(d):
 
 
 def _adresa(url, nume=''):
-	# Limita precede orice despartire sau decodare a parametrilor.
+	# Limit precedes any splitting or decoding of parameters.
 	if not I.textBun(url, I.MAX_ADRESA):
 		return 'nu', T_PROTOCOL
 	url = A.corecteaza(url, adauga_schema=False)
@@ -166,7 +166,7 @@ def _adresa(url, nume=''):
 
 
 def _urlDinProza(rand, potrivire):
-	"""Numai o pereche explicita de delimitatori poate inchide o adresa."""
+	"""Only an explicit pair of delimiters can close an address."""
 	url = potrivire[0]
 	if potrivire.start():
 		inchide = {'"':'"', "'":"'", '`':'`', '“':'”', '„':'”', '‘':'’', '<':'>', '(' : ')', '[':']', '{':'}'}.get(rand[potrivire.start()-1])
@@ -176,7 +176,7 @@ def _urlDinProza(rand, potrivire):
 
 
 class _AdresaGasita:
-	"""Interval fara copierea prefixului randului."""
+	"""Interval without copying the row prefix."""
 	def __init__(self, rand, start, end):
 		self.rand, self.inceput, self.sfarsit = rand, start, end
 	def start(self): return self.inceput
@@ -188,14 +188,14 @@ class _AdresaGasita:
 
 
 def _adrese(rand):
-	"""Separatoarele dintre portal si un MAC complet sunt sintaxa de tabel.
+	"""Separators between portal and a full MAC are table syntax.
 
-	In parametri si fragmente, orice asemenea secventa ramane in adresa.
+	In parameters and fragments, any such sequence remains in the address.
 	"""
 	for m in _URL.finditer(rand):
 		url = m[0]
 		end = m.end()
-		# CSV: ghilimelele si separatorul inchid campul, nu adresa.
+		# CSV: quotes and separator close the field, not the address.
 		if m.start() and rand[m.start()-1] == '"':
 			stop = rand.find('"', m.start())
 			if stop >= 0 and (stop + 1 == len(rand) or rand[stop+1] in ',;\t'):
@@ -211,7 +211,7 @@ def _adrese(rand):
 
 
 def _valoareEticheta(text, cheie=''):
-	"""Punctuatia finala apartine valorii; ghilimelele pereche sunt sintaxa."""
+	"""Final punctuation belongs to the value; paired quotes are syntax."""
 	text = text.strip()
 	if len(text) >= 2 and (text[0], text[-1]) in (('"', '"'), ("'", "'"), ('“', '”'), ('„', '”'), ('‘', '’')):
 		return text[1:-1]
@@ -219,7 +219,7 @@ def _valoareEticheta(text, cheie=''):
 
 
 def _m3uCanale(canale, epg=''):
-	"""Formatele locale devin playlisturi native, cu nume si antete pastrate."""
+	"""Local formats become native playlists, with names and headers preserved."""
 	randuri = ['#EXTM3U' + (' url-tvg="%s"' % epg.replace('"', '') if epg else '')]
 	octeti = len(randuri[0].encode('utf-8')) + 1
 	for c in canale:
@@ -283,7 +283,7 @@ def _canaleM3U(text, transfer=False):
 
 
 def _randuriJson(text, date):
-	"""Parcurgere liniara pentru pozitiile obiectelor, fara copierea valorilor."""
+	"""Linear traversal for object positions, without copying values."""
 	linii = [m.start() for m in re.finditer('\n', text)]
 	rez, dec = {}, json.JSONDecoder()
 	def spatii(pos):
@@ -322,7 +322,7 @@ class _Limita(ValueError):
 
 
 def _verificaJson(text):
-	"""Limite inainte de json.loads, inclusiv pentru obiecte fara surse."""
+	"""Limits before json.loads, including for objects without sources."""
 	adancime = elemente = 0
 	sir = escape = atom = False
 	for c in text:
@@ -363,8 +363,32 @@ def _semnContainer(text, nume=''):
 		b'HDSIPTV' in b or re.search(rb'"(?:hdsiptv|container|versiune|registru|liste|sha256|octeti|parti)"\s*:|(?m:^[1-9][0-9]{0,7} [0-9a-f]{64}\r?$)', b) is not None))
 
 
+def _portalMultiStalker(a):
+	"""Resolve the relative PHP script used by type 1 portals in version 1.2."""
+	if a.get('type') not in (1, '1') or not ('mac' in a or 'macs' in a):
+		return None
+	if 'fel' in a or any(a.get(k) for k in ('portal', 'server', 'username', 'user', 'utilizator', 'password', 'pass', 'parola')):
+		return None
+	host, entry = a.get('host'), a.get('entrypoint')
+	parts = I.desparteServer(host) if isinstance(host, str) else None
+	if not parts or not isinstance(entry, str):
+		return None
+	# Never take a second host or a query from the entry point.
+	if not I.textBun(entry) or not re.fullmatch(r'/?(?:[\w~-][\w.~-]*/)*[\w~-][\w.~-]*\.php', entry, re.I | re.ASCII):
+		return None
+	entry = entry.lstrip('/')
+	path = parts[3]
+	if entry == 'portal.php' or path.lower().endswith('.php'):
+		return host
+	origin = host.strip().rstrip('/').removesuffix(path)
+	path = path.removesuffix('/c')
+	if entry.startswith('stalker_portal/'):
+		path = path.removesuffix('/stalker_portal')
+	return origin + path + '/' + entry
+
+
 def _citeste(text, nume=''):
-	"""Sursele si datele incomplete sunt private; rezumatul are numai numere."""
+	"""Incomplete sources and data are private; the summary has only numbers."""
 	rez = dict(surse=[], rele=[], incomplete=[], neacceptate=[])
 	if isinstance(text, bytes):
 		if text.startswith(MAGIC_EXACT):
@@ -394,8 +418,8 @@ def _citeste(text, nume=''):
 	if _semnContainer(text, nume):
 		return dict(rez, eroare=T_DETERIORATA)
 	text = text.lstrip('\ufeff')
-	# ADR0512A: „http//gazda/c/”, „htp://”, „HTTP://” din lista lipita sau din fisier, corectate pe loc; altfel adresa nu se
-	# vedea, iar MAC-urile de sub ea ajungeau la portalul de dinainte (ca in EStalker, AS446)
+	# ADR0512A: „http//host/c/”, „htp://”, „HTTP://” from pasted list or file, corrected on the spot; otherwise the address was
+	# not visible, and the MACs under it reached the previous portal (as in EStalker, AS446).
 	text = A.corecteazaInText(text)
 	if sum(1 for _ in islice(re.finditer(r'\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]', text), MAX_RANDURI)) >= MAX_RANDURI:
 		raise _Limita()
@@ -446,6 +470,12 @@ def _citeste(text, nume=''):
 		if not isinstance(d, dict):
 			return
 		a = {str(k).lower(): v for k, v in d.items()}
+		portal = _portalMultiStalker(a)
+		if portal:
+			if not I.desparteServer(portal):
+				nu(nr, T_PROTOCOL)
+				return
+			a.update(fel='stalker', portal=portal)
 		den = a.get('nume', a.get('name', a.get('title', '')))
 		url = next((a[k] for k in ('portal', 'server', 'host', 'adresa', 'url', 'stream_url', 'stream', 'link', 'playlist_url') if isinstance(a.get(k), str)), '')
 		if any(a.get(k) for k in ('drm', 'drm_scheme', 'license_url', 'license_key')):
@@ -476,13 +506,19 @@ def _citeste(text, nume=''):
 					parola=a.get('parola', a.get('password', a.get('pass', ''))), nume=den))
 			pune(s) if s else nu(nr, T_PROTOCOL)
 			return
-		# Un tip nativ recunoscut are prioritate fata de metadatele MAC.
+		# A recognized native type has priority over MAC metadata.
 		user = a.get('utilizator', a.get('username', a.get('user', '')))
 		parola = a.get('parola', a.get('password', a.get('pass', '')))
 		if a.get('fel') != 'stalker' and (user or parola):
 			s = _curata(dict(a, fel='xtream', server=url, utilizator=user, parola=parola, nume=den))
 			pune(s) if s else nu(nr, T_PROTOCOL)
 			return
+		# A type 1 host can have a custom path that looks like a media stream.
+		if 'fel' not in a and a.get('type') in (1, '1') and a.get('host') == url and ('mac' in a or 'macs' in a):
+			if url and not I.desparteServer(url):
+				nu(nr, T_PROTOCOL)
+				return
+			a['fel'] = 'stalker'
 		if a.get('fel') != 'stalker' and url:
 			tip, v = _adresa(url, den)
 			if tip == 'sursa' and v:
@@ -522,8 +558,13 @@ def _citeste(text, nume=''):
 				nu(nr, v)
 			return
 		texte = []
-		for v in d.values():
-			if isinstance(v, (list, dict)):
+		for k, v in d.items():
+			# Some exports use the URL itself as the key. Preserve its path case.
+			if isinstance(v, str) and k.lower().startswith(('http://', 'https://')) and (I.macCurat(v) or _MAC.search(v)):
+				# Never pass a malformed pair on to the free text parser as a detached MAC.
+				s = _curata(dict(portal=k, mac=v))
+				pune(s) if s else nu(randuri_json.get(id(v), nr), T_PROTOCOL)
+			elif isinstance(v, (list, dict)):
 				jsonDate(v, nr, nivel + 1)
 			elif isinstance(v, str) and ('://' in v or _MAC.search(v)):
 				texte.append(v)
@@ -537,7 +578,7 @@ def _citeste(text, nume=''):
 			date = json.loads(text)
 			randuri_json.update(_randuriJson(text, date))
 			jsonDate(date)
-			# Si obiectele JSON separate pot contine doar portalul sau doar MAC-ul.
+			# Even separate JSON objects can contain only the portal or only the MAC.
 			daca = [d for d in conturi_json if not d['complet']]
 			if any(d['portal'] for d in daca) and any(d['mac'] for d in daca) or (daca and any(d['complet'] for d in conturi_json)):
 				rez['rele'], rez['incomplete'] = [], []
@@ -642,7 +683,7 @@ def _citeste(text, nume=''):
 				nu(1, T_PROTOCOL)
 			return rez
 
-	# Conturile Xtream cu etichete si blocurile simple de trei randuri.
+	# Xtream accounts with tags and simple three-row blocks.
 	for start, brut in enumerate(brute):
 		if start + 1 in consumate:
 			continue
@@ -677,7 +718,7 @@ def _citeste(text, nume=''):
 					pune(_curata(dict(fel='xtream', server=brut.strip(), utilizator=u, parola=p)))
 					consumate.update((start+1, start+2, start+3))
 
-	# Urmatorul element de cont poate fi pe alt rand, dincolo de etichete.
+	# The next account element can be on another row, beyond the tags.
 	urmator, semn = {}, ''
 	for nr in range(len(brute), 0, -1):
 		urmator[nr] = semn
@@ -765,7 +806,7 @@ def _citeste(text, nume=''):
 
 
 def completeaza(p, text):
-	"""Corecturi numai pentru datele nepereche, fara atingerea surselor gasite."""
+	"""Corrections only for unpaired data, without touching found sources."""
 	try:
 		if isinstance(text, str):
 			_verificaText(text)
@@ -828,7 +869,7 @@ def _caleLista(text, sursa=None):
 
 
 def _scrieNou(cale, date):
-	"""Publica numai fisierul complet, fara inlocuire la o cursa externa."""
+	"""Publishes only the complete file, without replacement during an external run."""
 	fd, temporar = tempfile.mkstemp(prefix='.hds-transfer-', dir=os.path.dirname(cale))
 	try:
 		with os.fdopen(fd, 'wb') as f:
@@ -856,7 +897,7 @@ def _scrieNou(cale, date):
 
 @contextmanager
 def _deschideLocal(cale):
-	"""Nu urmeaza legaturi si nu ramane blocat pe FIFO/dispozitive."""
+	"""Does not follow links and does not get stuck on FIFO/devices."""
 	st = os.lstat(cale)
 	if not stat.S_ISREG(st.st_mode):
 		raise OSError('Not a regular playlist')
@@ -881,8 +922,21 @@ def _citesteLocal(cale):
 		return date
 
 
+def citesteMultiStalker():
+	"""Read a local JSON snapshot without loading the external extension."""
+	cale = I.fisierMultiStalker()
+	if cale:
+		try:
+			date = _citesteLocal(cale)
+			if date.lstrip(b'\xef\xbb\xbf \r\n\t').startswith((b'[', b'{')) and not _semnContainer(date):
+				return dict(citeste(date), revizie=hashlib.sha256(date).hexdigest())
+		except OSError:
+			pass
+	return dict(surse=[], rele=[], eroare=T_CITIRE)
+
+
 def _hashFlux(f, n, out=None):
-	"""Hash cu tampon fix, fara decodare si fara lista de canale."""
+	"""Hash with fixed buffer, without decoding and without channel list."""
 	h = hashlib.sha256()
 	while n:
 		b = f.read(min(n, 65536))
@@ -897,7 +951,7 @@ def _hashFlux(f, n, out=None):
 
 def _cheieCanale(canale, epg=''):
 	from Components import HdsIptvClient as C
-	# Ordinea, repetarile, ghidul si metadatele sunt continut primit de om.
+	# Order, repetitions, guide, and metadata are content received by the user.
 	h = hashlib.sha256(json.dumps(epg, ensure_ascii=False).encode('utf-8'))
 	for c in canale:
 		d = dict(adresa=c['adresa'], antete=C.anteteCurate(c.get('antete')),
@@ -910,7 +964,7 @@ def _cheieCanale(canale, epg=''):
 
 
 def _verificaListaFlux(f, n, refuzuri=None):
-	"""Transferurile native mari pastreaza octetii, fara normalizare in RAM."""
+	"""Large native transfers keep bytes, without normalization in RAM."""
 	from Components import HdsIptvClient as C
 	from Components.HdsIptvCitire import randuri
 	start = f.tell()
@@ -961,7 +1015,7 @@ def _verificaListaFlux(f, n, refuzuri=None):
 
 
 def _setariIdentitate(s):
-	# Digest incremental: previzualizarea nu pastreaza toate valorile in tupluri.
+	# Incremental digest: preview does not keep all values in tuples.
 	rez = tuple((k, s.get(k) or '') for k in ANTETE)
 	rez += (('player', I.playerSursa(s)), ('piconuri', s.get('piconuri') is True))
 	for camp in ('ascunse', 'ordine'):
@@ -977,9 +1031,9 @@ def _setariIdentitate(s):
 
 
 def _identitate(s):
-	"""Identitatea transferului, comuna citirii, dublurilor si restaurarii.
+	"""Transfer identity, common to reading, duplicates, and restoration.
 
-	Nu este ID-ul stabil al Favoritelor: acela supravietuieste editarilor.
+	Not the stable ID of Favorites: that survives edits.
 	"""
 	fel = _fel(s)
 	antete = _setariIdentitate(s)
@@ -1006,7 +1060,7 @@ def _identitate(s):
 
 
 def _surse():
-	"""Nu inlocuieste un depozit deteriorat cu lista aparent goala."""
+	"""Does not replace a damaged repository with an apparently empty list."""
 	try:
 		with open(I._caleSurse(), encoding='utf-8') as f:
 			date = json.load(f)
@@ -1052,7 +1106,7 @@ def _stareSurse():
 
 @contextmanager
 def _instantaneu(p):
-	"""Citirile de playlist sunt libere; validarea finala este scurta si atomica."""
+	"""Playlist reads are free; final validation is short and atomic."""
 	feluri = {_fel(s) for s in p['surse']}
 	if feluri.intersection(('m3u', 'xtream')):
 		feluri.update(('m3u', 'xtream'))
@@ -1083,7 +1137,7 @@ def rezumat(p):
 
 
 def adauga(p):
-	"""Copii in afara lacatului surselor, apoi recalcul si salvare atomica."""
+	"""Copies outside the source lock, then recalculation and atomic save."""
 	if '_exact' in p:
 		return _adaugaExact(p)
 	with _IMPORT_LACAT:
@@ -1148,11 +1202,11 @@ def adauga(p):
 		finally:
 			if create:
 				with I._LACAT:
-					# O sursa adaugata intre timp poate folosi aceeasi copie.
+					# A source added in the meantime can use the same copy.
 					try:
 						folosite = {s.get('adresa') for s in _surse()}
 					except OSError:
-						# La un depozit necitibil nu stergem copii posibil folosite.
+						# For an unreadable repository, we do not delete possibly used copies.
 						folosite = {cale for cale, _ in create}
 					for cale, original in create:
 						if cale in folosite:
@@ -1522,7 +1576,7 @@ def _adaugaExact(p):
 					I._scrie(I._caleSurse(), raw, 0o600)
 					I._stare_piconuri = I._starePiconuri(d['surse'] + noi)
 					I._versiune_piconuri += 1
-				# Copia exacta a publicat direct fisierele canalelor, ocolind scrieCanale.
+				# The exact copy published the channel files directly, bypassing scrieCanale.
 				for s in d['surse'] + noi:
 					I.invalideazaIdentitatiEpg(s['id'])
 				return dict(rez, adaugate=len(noi))
@@ -1641,7 +1695,7 @@ def _scrieMeta(f, d):
 
 
 class _OptiuniTransfer:
-	"""Metadate pe disc: cititorul nu aduna listele tuturor partilor in RAM."""
+	"""Metadata on disk: the reader does not aggregate lists of all parts in RAM."""
 	def __init__(self, cale):
 		self.cale, self.parti, self.total = cale, [], 0
 
@@ -1671,7 +1725,7 @@ class _OptiuniTransfer:
 
 
 class _ListaTransfer:
-	"""Referinta privata la o bucata verificata, niciodata luata din JSON."""
+	"""Private reference to a verified piece, never taken from JSON."""
 	def __init__(self, cale, start, octeti, digest, cheie):
 		self.cale, self.start, self.octeti = cale, start, octeti
 		self.digest, self.cheie = digest, cheie
@@ -1776,7 +1830,7 @@ def _inchideTransferWeb(jeton):
 
 
 def primesteBucata(arg, traduce=lambda x: x):
-	"""Un transfer privat limitat pe disc, expirat automat dupa zece minute."""
+	"""A private transfer limited on disk, automatically expired after ten minutes."""
 	global _WEB_TRANSFER
 	with _WEB_LACAT:
 		jeton = arg.get('jeton', '')
@@ -1841,7 +1895,7 @@ def primesteBucata(arg, traduce=lambda x: x):
 
 
 def exportaFisier(dosar):
-	"""Nume liber, fara a inlocui vreun fisier al omului, nici o legatura."""
+	"""Free name, without replacing any user file, nor a link."""
 	extensie = '.hdsiptv'
 	fd, temporar = tempfile.mkstemp(prefix='.hds-transfer-', dir=dosar)
 	try:
@@ -1856,7 +1910,7 @@ def exportaFisier(dosar):
 			except OSError as e:
 				if e.errno not in (errno.EPERM, errno.EXDEV, errno.ENOTSUP, errno.EACCES):
 					raise
-				# FAT nu are legaturi; numele exclusiv ramane protejat de inlocuire.
+				# FAT has no links; the exclusive name remains protected from replacement.
 				try:
 					fd = os.open(cale, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
 				except FileExistsError:

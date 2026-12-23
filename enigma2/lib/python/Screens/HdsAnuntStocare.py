@@ -2,14 +2,14 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsAnuntStocare.py: fereastra anuntului de la punerea si scoaterea unui stick, hard disk sau card (din 0.8.0).
-# Cand si ce text: Components/HdsAnuntStocare.py.
+# HdsAnuntStocare.py: notification window for inserting/removing a USB stick, hard disk, or card (from 0.8.0). When
+# and what text: Components/HdsAnuntStocare.py.
 #
-# Fereastra e nemodala (session.instantiateDialog) si sta PESTE orice ecran (zPosition 100; temele isi pun ecranele intre
-# 0 si 10): nu intra in sirul ecranelor si nu ia tastele ecranului de dedesubt. Pleaca singura dupa durata ei. Cat e pe
-# ecran, numai tasta Detaliilor e a ei: INFO sau EPG deschide pagina discului (randul de jos o spune). Celelalte taste merg mai departe la
-# ecranul de dedesubt; dupa primele TINE_LA_TASTA_S secunde (ca o tasta apasata chiar atunci sa nu stearga anuntul necitit)
-# orice alta tasta il si ascunde.
+# The window is non-modal (session.instantiateDialog) and stays ABOVE any screen (zPosition 100; themes place their screens between
+# 0 and 10): it does not enter the screen stack and does not capture keys from the screen below. It leaves on its own after its
+# duration. While on screen, only the Details key belongs to it: INFO or EPG opens the disk page (the bottom row states this). Other keys are passed
+# on to the screen below; after the first TINE_LA_TASTA_S seconds (so a key pressed right then doesn't clear the unread notification),
+# any other key also hides it.
 
 import time
 
@@ -18,7 +18,7 @@ from enigma import eActionMap, eTimer
 from Components.Label import Label
 from Screens.Screen import Screen
 
-# tastele Detaliilor: INFO sau EPG (pe unele telecomenzi e numai una dintre ele)
+# Details keys: INFO or EPG (on some remotes there is only one of them)
 KEY_INFO = 358
 KEY_EPG = 365
 TASTE_DETALII = (KEY_INFO, KEY_EPG)
@@ -56,14 +56,44 @@ class HdsAnuntStocare(Screen):
 		self.aratatLa = 0.0
 		self.infoApasat = False
 		self.deschide = False
+		self.asezare = None		# places and sizes from the skin, before the first long text
+
+	def _incape(self):
+		"""LOT2212C (CAN2212A): the window grows with its text and keeps its middle; a text of five rows lost its first and last
+		row (a longer translation, text enlarged in the settings, another theme). What is below the text goes down with it."""
+		try:
+			from enigma import ePoint, eSize, getDesktop
+			text, w = self["text"].instance, self.instance
+			if text is None or w is None:
+				return
+			restul = [x.instance for x in [self["taste"]] + list(self.additionalWidgets) if getattr(x, "instance", None) is not None]
+			if self.asezare is None:
+				def loc(i):
+					p, s = i.position(), i.size()
+					return p.x(), p.y(), s.width(), s.height()
+				self.asezare = loc(w), loc(text), [loc(i) for i in restul]
+			(wx, wy, wl, wh), (tx, ty, tl, th), locuri = self.asezare
+			ecran = getDesktop(0).size().height()
+			plus = max(0, min(text.calculateSize().height() + 16 - th, ecran - wh))
+			w.resize(eSize(wl, wh + plus))
+			w.move(ePoint(wx, max(0, min(wy - plus // 2, ecran - wh - plus))))
+			text.resize(eSize(tl, th + plus))
+			for i, (x, y, l, h) in zip(restul, locuri):
+				if y >= ty + th:
+					i.move(ePoint(x, y + plus))
+				elif h >= th:		# the bar on the side
+					i.resize(eSize(l, h + plus))
+		except Exception as e:
+			print("[HdsAnuntStocare] the size of the window: %r" % (e,))
 
 	def anunta(self, text, disc, durata_ms):
-		"""disc: numele discului pentru Detalii (None: fara tasta, de pilda la scoatere)."""
+		"""disk: disk name for Details (None: no key, for example on removal)."""
 		self.disc = disc
 		self.deschide = False
 		self["text"].setText(text)
 		self.ceasTasta.stop()
 		self["taste"].setText(_("INFO sau EPG: detalii și formatare") if disc else "")
+		self._incape()
 		self.aratatLa = time.monotonic()
 		self.show()
 		self.ceas.start(int(durata_ms), True)
@@ -72,8 +102,8 @@ class HdsAnuntStocare(Screen):
 	def ascunde(self):
 		self.ceas.stop()
 		self.ceasTasta.stop()
-		# tasta Detaliilor inca apasata (anuntul a expirat intre apasare si ridicare): legarea ramane pana la ridicare, ca
-		# ridicarea sa nu ajunga la ecranul de dedesubt, care n-a vazut apasarea
+		# Details key still pressed (announcement expired between press and release): binding remains until release, so
+		# release doesn't reach the screen below, which didn't see the press
 		if not self.infoApasat:
 			self._leaga(False)
 		self.hide()
@@ -87,10 +117,10 @@ class HdsAnuntStocare(Screen):
 			self.legat = False
 
 	def _tasta(self, tasta, steag):
-		"""INFO sau EPG (cand anuntul are Detalii) e a ferestrei, de la apasare pana la ridicare (1 = tasta oprita aici); pagina se
-		deschide la ridicare, dupa ce eActionMap a terminat. Orice alta tasta merge mai departe (0)."""
+		"""INFO or EPG (when announcement has Details) belongs to the window, from press to release (1 = key stopped here);
+		page opens on release, after eActionMap has finished. Any other key continues (0)."""
 		if not self.shown:
-			# anuntul a plecat cu tasta Detaliilor apasata: ridicarea ei se opreste aici si legarea se desface
+			# announcement left with Details key pressed: its release stops here and the binding is undone
 			if tasta in TASTE_DETALII and steag != 1:
 				return 1
 			self.infoApasat = False
@@ -126,7 +156,7 @@ _fereastra = [None]
 
 
 def arata(session, text, disc=None, durata_ms=12000):
-	"""Arata anuntul (sau il inlocuieste pe cel de pe ecran)."""
+	"""Show the announcement (or replace the one on screen)."""
 	if not text:
 		return
 	if _fereastra[0] is None:

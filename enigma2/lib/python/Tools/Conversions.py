@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# Pluginul cere viteza in octeti pe secunda; aici se formateaza cu unitati Jedec.
-# Managerul de fisiere FileCommander (scris pentru alte imagini) scrie marimile cu stilurile Si (k, M, G: puteri ale lui
-# 1000) si Iec (Ki, Mi, Gi: puteri ale lui 1024): scale(marime, style=None|"Si"|"Iec", maxNumLen=3, decimals=3).
-# style=None inseamna Si, iar prima unitate implicita e a doua din tabel (k, Ki), ca la ele; numarul se rotunjeste la
-# zecimalele cerute si trece la unitatea urmatoare cat are mai mult de maxNumLen cifre (cel putin 3).
+# The plugin requests speed in bytes per second; here it is formatted with Jedec
+# units. The FileCommander file manager (written for other images) writes sizes with SI styles (k, M, G: powers of
+# 1000) and Iec (Ki, Mi, Gi: powers of 1024): scale(size, style=None|"Si"|"Iec", maxNumLen=3, decimals=3). style=None
+# means Si, and the first default unit is the second in the table (k, Ki), as with them; the number is rounded to the
+# requested decimals and moves to the next unit when it has more than maxNumLen digits (at least 3).
 
 _UNITATI = ("B", "KB", "MB", "GB", "TB", "PB", "EB")
 
@@ -24,7 +24,7 @@ class NumberScaler:
 			return self._scaleaza(tabel, number, 1 if firstScaleIndex is None else firstScaleIndex, maxNumLen, decimals, suffix)
 		if firstScaleIndex is None:
 			firstScaleIndex = 0
-		# Dovezile cer numai Jedec si o valoare initiala exprimata in octeti.
+		# Proofs require only Jedec and an initial value expressed in bytes.
 		if style != "Jedec" or firstScaleIndex != 0:
 			raise ValueError("Conversia ceruta nu este disponibila")
 		valoare = float(number)
@@ -54,8 +54,8 @@ class NumberScaler:
 
 
 def scaleNumber(number, style="Si", suffix="B", format="%.3f"):
-	"""Numarul cu unitatea (Si: k, M, G puteri ale lui 1000; Iec: Ki, Mi puteri ale lui 1024; Jedec: K, M puteri ale lui
-	1024), cum il cer pluginurile scrise pentru celelalte imagini Enigma2: scaleNumber(1500) = "1.500 kB"."""
+	"""Number with unit (Si: k, M, G powers of 1000; Iec: Ki, Mi powers of 1024; Jedec: K, M powers of 1024),
+	as requested by plugins written for other images Enigma2: scaleNumber(1500) = "1.500 kB"."""
 	unitati = ["", "K", "M", "G", "T", "P", "E", "Z", "Y"]
 	style = (style or "Si").capitalize()
 	if style not in ("Si", "Iec", "Jedec"):

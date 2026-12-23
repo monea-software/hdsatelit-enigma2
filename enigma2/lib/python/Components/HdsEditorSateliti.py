@@ -2,40 +2,40 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsEditorSateliti.py: lista satelitilor si a transponderelor lor (satellites.xml) pentru editorul de canale (pagina
-# web /channel-editor, modul avansat): citirea, satelit nou / schimbat / sters, transponder nou / schimbat / sters,
-# scrierea cu copie de siguranta si reincarcarea in NimManager.
+# HdsEditorSateliti.py: list of satellites and their transponders (satellites.xml) for the channel editor (web
+# page /channel-editor, advanced mode): reading, new / changed / deleted satellite, new / changed / deleted
+# transponder, writing with backup and reloading in NimManager.
 #
-# LOCUL: nucleul citeste /etc/enigma2/satellites.xml cand exista, altfel /etc/tuxbox/satellites.xml (lib/dvb/db.cpp,
-# eDVBDB::readSatellites; aceeasi regula in HdsEditorCanaleDate.cale_sateliti(), deci editorul scrie fisierul citit), chemat
-# din NimManager.readTransponders la pornire. Arborele e libxml2 strict (lib/base/xmltree.h: xmlReadFile fara RECOVER):
-# un fisier rau inseamna niciun satelit, deci nimic nu se scrie fara recitirea lui si fara verificarea formei (expat).
-# Nucleul ia ca satelit orice copil al radacinii cu name si position (vestul cu minus devine 3600 + x) si ca
-# transponder orice copil al satelitului cu frequency, symbol_rate si polarization (fara unul din ele e sarit fara
-# mesaj); celelalte atribute au valori implicite (DVB-S, QPSK, FEC auto). Aici se lucreaza cu <sat> si <transponder>;
-# restul (declaratia, comentariile, alte elemente, atributele necunoscute) se pastreaza.
+# LOCATION: the kernel reads /etc/enigma2/satellites.xml when it exists, otherwise /etc/tuxbox/satellites.xml (lib/dvb/db.cpp,
+# eDVBDB::readSatellites; same rule in HdsEditorCanaleDate.cale_sateliti(), so the editor writes the read file), called from
+# NimManager.readTransponders at boot. The tree is strictly libxml2 (lib/base/xmltree.h: xmlReadFile without RECOVER): a bad
+# file means no satellites, so nothing is written without re-reading it and verifying the format (expat). The kernel takes
+# as a satellite any child of the root with name and position (west with minus becomes 3600 + x) and as a transponder
+# any child of the satellite with frequency, symbol_rate and polarization (without one of them it is skipped without
+# a message); other attributes have default values (DVB-S, QPSK, FEC auto). Here we work with <sat> and <transponder>;
+# the rest (declaration, comments, other elements, unknown attributes) are preserved.
 #
-# CITIREA SI SCRIEREA: fisierul se imparte in bucati (text, comentarii, etichete) si fiecare element tine textul lui
-# citit. La scriere un element neschimbat iese octet cu octet din textul citit; unul schimbat se face din nou, cu
-# atributele neschimbate in forma lor citita si in ordinea lor, cele noi la sfarsit, cu spatiile luate de la vecini. Un
-# fisier citit si scris fara schimbari iese identic. Codarea vine din declaratie (UTF-8 implicit); ce nu are loc in ea
-# se scrie &#N;.
+# READING AND WRITING: the file is split into pieces (text, comments, tags) and each element keeps its read text. When
+# writing, an unchanged element comes out byte by byte from the read text; a changed one is recreated, with unchanged
+# attributes in their read form and order, new ones at the end, with spaces taken from neighbors. A file read and written
+# without changes comes out identical. Encoding comes from the declaration (UTF-8 default); what does not fit in it is
+# written as &#N;.
 #
-# DUBLURILE: doua transpondere ale aceluiasi satelit sunt unul singur cand au aceeasi polarizare, frecventele la cel
-# mult DOI_MHZ si acelasi flux (is_id si t2mi_plp_id: fluxurile unui multistream stau pe aceeasi frecventa). Regula se
-# aplica numai unui transponder nou si unuia caruia i se schimba frecventa, polarizarea sau fluxul: listele obisnuite
-# au perechi apropiate (DVB-S si DVB-S2 pe aceeasi frecventa) care raman cum sunt.
+# DUPLICATES: two transponders of the same satellite are one if they have the same polarization, frequencies within at
+# most DOI_MHZ and the same stream (is_id and t2mi_plp_id: streams of a multistream are on the same frequency). The rule
+# applies only to a new transponder and one whose frequency, polarization, or stream is changed: regular lists have
+# close pairs (DVB-S and DVB-S2 on the same frequency) that remain as they are.
 #
-# REINCARCAREA (reincarca): NimManager tine lista satelitilor (satList), iar alegerile din configurarea tunerelor s-au
-# facut o data, la pornire, din ea: diseqcA..D se citesc dupa indicele din lista de la pornire (getSatListForNim:
-# satList[diseqcA.index - 1]), iar modul avansat are cate o sectiune pe pozitie (advanced.sat[pozitie] in
-# SecConfigure.update). Un satelit nou sau unul sters muta indicii sau lasa o pozitie fara sectiune, deci atunci nu se
-# atinge nimic si lista noua se vede dupa repornirea interfetei. Cand pozitiile raman aceleasi (nume, flags,
-# transpondere), lista se citeste din nou si se pune in NimManager; transponders e alt obiect, ca
-# Components/HdsMotorPlafon.py sa puna din nou transponderele motorului in nucleu. Numele din alegerile configurarii
-# tunerelor raman cele de la pornire.
+# RELOADING (reincarca): NimManager holds the list of satellites (satList), and the choices from the tuner settings were
+# made once, at boot, from it: diseqcA..D are read by the index from the list at boot (getSatListForNim:
+# satList[diseqcA.index - 1]), and the advanced mode has one section per position (advanced.sat[position] in
+# SecConfigure.update). A new or deleted satellite shifts indices or leaves a position without a section, so then nothing
+# is touched and the new list is seen after restarting the interface. When positions remain the same (name,
+# flags, transponders), the list is read again and put into NimManager; transponders is another object,
+# so Components/HdsMotorPlafon.py can put the motor's transponders back into the kernel. Names from tuner configuration
+# choices remain those from boot.
 #
-# Nimic din enigma2 la incarcare: modulul se probeaza pe PC.
+# Nothing from enigma2 during loading: module is tested on PC.
 
 import os
 import re
@@ -45,7 +45,7 @@ import zlib
 
 try:
 	from Components import HdsEditorCanaleDate as D
-except ImportError:  # pe PC, in probe
+except ImportError:  # on PC, in tests
 	import HdsEditorCanaleDate as D
 
 try:
@@ -56,32 +56,32 @@ try:
 except Exception:
 	_EroareEditor = None
 
-CALE = D.SATELITI                     # /etc/tuxbox/satellites.xml; nucleul citeste D.cale_sateliti() (intai /etc/enigma2)
+CALE = D.SATELITI                     # /etc/tuxbox/satellites.xml; kernel reads D.cale_sateliti() (first /etc/enigma2)
 DOSAR_COPII = "/etc/enigma2/hds-copii-canale"
 MAX_COPII = 5
 LOC_MINIM = 512 * 1024
 DOI_MHZ = 2000                        # kHz
 LUNGIME_NUME = 100
 
-FRECVENTA = (2000000, 30000000)       # kHz: de la banda S pana la banda Ka
-RATA = (50000, 70000000)              # simboluri pe secunda
+FRECVENTA = (2000000, 30000000)       # kHz: from S-band to Ka-band
+RATA = (50000, 70000000)              # symbols per second
 POLARIZARI = {"H": 0, "V": 1, "L": 2, "R": 3}
 LITERA_POL = {0: "H", 1: "V", 2: "L", 3: "R"}
 SISTEME = {"DVB-S": 0, "DVB-S2": 1}
 MODULATII_DVBS = (0, 1)               # Auto, QPSK
 FEC_DVBS = (0, 1, 2, 3, 4, 5)         # Auto, 1/2, 2/3, 3/4, 5/6, 7/8
-# celelalte valori citite de nucleu ca numere (lib/dvb/db.cpp), cu intervalul primit
+# other values read by kernel as numbers (lib/dvb/db.cpp), with the received interval
 INTERVALE = {
 	"fec_inner": (0, 15), "modulation": (0, 9), "rolloff": (0, 2), "pilot": (0, 2), "inversion": (0, 2),
 	"is_id": (-1, 255), "pls_mode": (0, 2), "pls_code": (0, 0x3FFFF), "t2mi_plp_id": (-1, 255),
 	"t2mi_pid": (0, 8191), "tsid": (-1, 65535), "onid": (-1, 65535)}
-# ordinea atributelor la un transponder nou (cea din listele obisnuite), apoi cele necunoscute
+# order of attributes for a new transponder (the one from regular lists), then unknown ones
 ORDINE_TP = ("frequency", "symbol_rate", "polarization", "fec_inner", "system", "modulation", "rolloff", "pilot",
 	"inversion", "is_id", "pls_mode", "pls_code", "t2mi_plp_id", "t2mi_pid", "tsid", "onid")
 OBLIGATORII = ("frequency", "symbol_rate", "polarization")
-# valorile implicite ale nucleului, scrise la un transponder nou care nu le are: FEC auto, DVB-S, QPSK
+# kernel default values, written to a new transponder that lacks them: FEC auto, DVB-S, QPSK
 IMPLICITE_TP = (("fec_inner", "0"), ("system", "0"), ("modulation", "1"))
-FLAGS_IMPLICIT = 1                    # al listelor obisnuite
+FLAGS_IMPLICIT = 1                    # of standard lists
 
 _NUME = r"[A-Za-z_:][-A-Za-z0-9_.:]*"
 _VAL = r"(?:\"[^\"]*\"|'[^']*')"
@@ -98,7 +98,7 @@ _COPIE = re.compile(r"^satellites-(\d{8}-\d{6})(?:-(\d+))?\.xml$")
 
 
 def _t(text):
-	"""Traducerea enigma2 (_ din builtins); pe PC textul asa cum e."""
+	"""Translation of enigma2 (_ from builtins); on PC text as is."""
 	try:
 		return _(text)  # noqa: F821
 	except NameError:
@@ -111,11 +111,11 @@ def _jurnal(text):
 
 if _EroareEditor is not None:
 	class Eroare(_EroareEditor):
-		"""O operatie care nu se poate face; mesaj() e textul pentru om (tradus). Copil al erorii editorului, ca
-		pagina web sa o trateze la fel."""
+		"""An operation that cannot be performed; mesaj() is the text for the user (translated). Child of the editor error,
+		so the web page treats it the same."""
 else:
 	class Eroare(Exception):
-		"""O operatie care nu se poate face; mesaj() e textul pentru om (tradus)."""
+		"""An operation that cannot be performed; message() is the text for the user (translated)."""
 
 		def __init__(self, mesaj):
 			Exception.__init__(self, mesaj)
@@ -125,10 +125,10 @@ else:
 			return self.text
 
 
-# ---------------------------------------------------------------- texte si valori
+# ---------------------------------------------------------------- texts and values
 
 def _dez(valoare):
-	"""Valoarea unui atribut asa cum o vede un parser XML: spatiile albe devin spatiu, entitatile se inlocuiesc."""
+	"""Value of an attribute as seen by an XML parser: white spaces become space, entities are replaced."""
 	valoare = valoare.replace("\r\n", " ").replace("\t", " ").replace("\n", " ").replace("\r", " ")
 
 	def inlocuieste(m):
@@ -143,7 +143,7 @@ def _dez(valoare):
 
 
 def _scapa(valoare, codare):
-	"""Valoarea scrisa intr-un atribut intre ghilimele duble."""
+	"""Value written in an attribute between double quotes."""
 	rez = []
 	for c in valoare:
 		if c == "&":
@@ -168,7 +168,7 @@ def _scapa(valoare, codare):
 
 
 def _bun_de_scris(text):
-	"""Fara caractere de control si fara jumatati de pereche (nu se pot scrie intr-un fisier XML)."""
+	"""No control characters and no half-pairs (cannot be written in an XML file)."""
 	for c in text:
 		o = ord(c)
 		if o < 32 or 0xD800 <= o <= 0xDFFF or o in (0xFFFE, 0xFFFF):
@@ -195,13 +195,13 @@ def _int_sau_none(text):
 
 
 def norm(poz):
-	"""Pozitia ca in NimManager: 0..3599 (vestul cu minus din fisier devine 3600 + x)."""
+	"""Position as in NimManager: 0..3599 (west with minus in file becomes 3600 + x)."""
 	return poz + 3600 if poz < 0 else poz
 
 
 def pozitie(valoare):
-	"""192, "192", "-300", "3300", "19.2E", "19,2°E", "30W", "30.0 W" -> pozitia scrisa in fisier: zecimi de grad,
-	vestul cu minus (192, -300). Un numar intre 1801 si 3599 e vestul scris ca in NimManager. Altfel Eroare."""
+	"""192, "192", "-300", "3300", "19.2E", "19,2°E", "30W", "30.0 W" -> position written in file: tenths of a degree, west
+	with minus (192, -300). A number between 1801 and 3599 is the west written as in NimManager. Otherwise Error."""
 	if isinstance(valoare, bool):
 		raise Eroare(_t("Poziția „%s” nu e bună. Scrie-o ca 19,2E sau 30,0W.") % (valoare,))
 	if isinstance(valoare, int):
@@ -232,12 +232,12 @@ def _text_frecventa(khz):
 	return ("%.3f" % (khz / 1000.0)).rstrip("0").rstrip(".").replace(".", ",")
 
 
-# ---------------------------------------------------------------- elementele
+# ---------------------------------------------------------------- elements
 
 class _Element(object):
-	"""Un element din fisier. atr: [[nume, valoare, brut]], cu brut = textul citit al atributului (cu spatiul
-	dinainte), None dupa o schimbare. copii: text (str) si elemente, in ordinea din fisier. coada: ce sta intre
-	ultimul atribut si ">" (" /", "/", "")."""
+	"""An element from the file. attr: [[name, value, raw]], with raw = read text of the attribute (with preceding
+	space), None after a change. children: text (str) and elements, in file order. tail: what stands between the
+	last attribute and ">" (" /", "/", "")."""
 
 	def __init__(self, tag, atr=None, gol=False, start=None, coada=None):
 		self.tag = tag
@@ -254,7 +254,7 @@ class _Element(object):
 
 	@property
 	def atribute(self):
-		"""[(nume, valoare)] ca text, in ordinea din fisier."""
+		"""[(name, value)] as text, in file order."""
 		return [(a[0], a[1]) for a in self.atr]
 
 	def get(self, nume, implicit=None):
@@ -298,7 +298,7 @@ class _Element(object):
 
 
 class Transponder(_Element):
-	"""Un <transponder>: atributele ca text (atribute, get); frequency, symbol_rate, polarization... ca text sau None."""
+	"""A <transponder>: attributes as text (attributes, get); frequency, symbol_rate, polarization... as text or None."""
 
 	def __getattr__(self, nume):
 		if nume in ORDINE_TP:
@@ -306,7 +306,7 @@ class Transponder(_Element):
 		raise AttributeError(nume)
 
 	def _identitate(self):
-		"""(polarizare, frecventa kHz, is_id, t2mi_plp_id) pentru regula dublurilor; None fara frecventa/polarizare."""
+		"""(polarization, frequency kHz, is_id, t2mi_plp_id) for the duplicate rule; None without frequency/polarization."""
 		f, p = _int_sau_none(self.get("frequency")), _int_sau_none(self.get("polarization"))
 		if f is None or p is None:
 			return None
@@ -316,7 +316,7 @@ class Transponder(_Element):
 
 
 class Satelit(_Element):
-	"""Un <sat>: name, flags (text sau None), position (intreg, ca in fisier), poz (0..3599), transpondere."""
+	"""A <sat>: name, flags (text or None), position (integer, as in file), pos (0..3599), transponders."""
 
 	@property
 	def name(self):
@@ -340,9 +340,9 @@ class Satelit(_Element):
 		return [c for c in self.copii if isinstance(c, Transponder)]
 
 	def chei(self):
-		"""[(cheie, transponder)]. Cheia vine din continut (frecventa, polarizarea si suma tuturor atributelor), deci
-		e aceeasi la o noua citire a fisierului, iar o cheie veche nu nimereste alt transponder; doua transpondere
-		identice primesc #2, #3."""
+		"""[(key, transponder)]. The key comes from content (frequency, polarization and sum of all attributes), so
+		it is the same on a new file read, and an old key does not hit another transponder; two identical
+		transponders receive #2, #3."""
 		vazute = {}
 		rez = []
 		for tp in self.transpondere:
@@ -374,10 +374,10 @@ def _fabrica(tag, parinte, radacina):
 	return _Element
 
 
-# ---------------------------------------------------------------- citirea
+# ---------------------------------------------------------------- reading
 
 def _codarea(date):
-	"""(codarea, erorile) pentru decode si encode: din declaratie, UTF-8 implicit."""
+	"""(encoding, errors) for decode and encode: from declaration, UTF-8 default."""
 	m = _DECLARATIE.match(date)
 	nume = m.group(1).decode("ascii").lower().replace("_", "-") if m else "utf-8"
 	if nume in ("utf-8", "utf8"):
@@ -388,7 +388,7 @@ def _codarea(date):
 		date.decode(nume)
 		return nume, "strict"
 	except (LookupError, UnicodeError):
-		return "latin-1", "strict"   # fiecare octet ramane el insusi
+		return "latin-1", "strict"   # each byte remains itself
 
 
 class _Stricat(Exception):
@@ -398,7 +398,7 @@ class _Stricat(Exception):
 
 
 def _analizeaza(text):
-	"""text -> (bucatile de pe primul nivel, radacina). Ridica _Stricat(rand) la o forma pe care nu o inteleg."""
+	"""text -> (first-level pieces, root). Raises _Stricat(row) to a form I don't understand."""
 	noduri = []
 	stiva = []
 	radacina = None
@@ -465,7 +465,7 @@ def _analizeaza(text):
 			gol = m.group(3).endswith("/")
 			parinte = stiva[-1] if stiva else None
 			if parinte is None and radacina is not None:
-				raise _Stricat(rand(i))      # al doilea element pe primul nivel
+				raise _Stricat(rand(i))      # second element on the first level
 			el = _fabrica(m.group(1), parinte, radacina)(m.group(1), atr, gol, m.group(0), m.group(3))
 			adauga(el)
 			if parinte is None:
@@ -479,9 +479,9 @@ def _analizeaza(text):
 
 
 class Sateliti(object):
-	"""Lista satelitilor citita dintr-un satellites.xml. lista: satelitii folositi de nucleu (<sat> cu name si position
-	intreaga), in ordinea din fisier. Operatiile schimba obiectul pe loc; o valoare gresita ridica Eroare (cu textul
-	pentru om) inainte de orice schimbare."""
+	"""List of satellites read from a satellites.xml. list: satellites used by the kernel (<sat> with name and
+	integer position), in file order. Operations change the object in place; a wrong value raises Error (with
+	text for user) before any change."""
 
 	def __init__(self, date, cale=None):
 		self.cale = cale
@@ -497,7 +497,7 @@ class Sateliti(object):
 		self._nl = "\r\n" if "\r\n" in text else "\n"
 		self.schimbari = 0
 
-	# ------------------------------------------------ vederea
+	# ------------------------------------------------ view
 
 	@property
 	def lista(self):
@@ -505,7 +505,7 @@ class Sateliti(object):
 			c.get("name") is not None]
 
 	def gaseste(self, poz):
-		"""Satelitul de pe `poz` (0..3599, ca in fisier sau ca text: 192, -300, 3300, "30W") sau None."""
+		"""Satellite from `poz` (0..3599, as in file or as text: 192, -300, 3300, "30W") or None."""
 		try:
 			p = norm(pozitie(poz))
 		except Eroare:
@@ -516,7 +516,7 @@ class Sateliti(object):
 		return None
 
 	def satelit(self, poz):
-		"""Ca gaseste, dar Eroare cand nu exista."""
+		"""As find, but Error when it does not exist."""
 		s = self.gaseste(poz)
 		if s is None:
 			try:
@@ -527,7 +527,7 @@ class Sateliti(object):
 		return s
 
 	def octeti(self):
-		"""Fisierul de acum, ca octeti."""
+		"""Current file, as bytes."""
 		out = []
 		for c in self._noduri:
 			if isinstance(c, str):
@@ -537,11 +537,11 @@ class Sateliti(object):
 		return "".join(out).encode(self.codare, self._erori)
 
 	def structura(self):
-		"""[(atributele satelitului, [atributele fiecarui transponder])] ale tuturor <sat>, pentru comparatii."""
+		"""[(satellite attributes, [attributes of each transponder])] of all <sat>, for comparisons."""
 		return [(tuple(s.atribute), [tuple(t.atribute) for t in s.transpondere])
 			for s in self._radacina.copii if isinstance(s, Satelit)]
 
-	# ------------------------------------------------ spatiile
+	# ------------------------------------------------ spaces
 
 	def _spatiu_sat(self):
 		copii = self._radacina.copii
@@ -569,7 +569,7 @@ class Sateliti(object):
 
 	@staticmethod
 	def _scoate_din(parinte, el):
-		"""Elementul si spatiul dinaintea lui."""
+		"""The element and the space before it."""
 		copii = parinte.copii
 		for i, c in enumerate(copii):
 			if c is el:
@@ -579,7 +579,7 @@ class Sateliti(object):
 
 	@staticmethod
 	def _pune_in(parinte, el, inainte_de, spatiu, spatiu_inchidere):
-		"""Elementul inaintea lui `inainte_de` (None: dupa ultimul element), cu spatiile vecinilor."""
+		"""Element before `inainte_de` (None: after the last element), with neighbor spaces."""
 		copii = parinte.copii
 		if parinte.gol:
 			parinte.gol = False
@@ -596,9 +596,9 @@ class Sateliti(object):
 			if isinstance(c, type(el)):
 				ultim = i
 		if ultim >= 0:
-			copii[ultim + 1:ultim + 1] = [spatiu, el]      # dupa ultimul frate de acelasi fel
+			copii[ultim + 1:ultim + 1] = [spatiu, el]      # after the last sibling of the same kind
 		elif copii and isinstance(copii[-1], str) and not copii[-1].strip():
-			copii[len(copii) - 1:len(copii) - 1] = [spatiu, el]   # inaintea spatiului de dinainte de inchidere
+			copii[len(copii) - 1:len(copii) - 1] = [spatiu, el]   # before the space preceding the closing
 		else:
 			copii.extend([spatiu, el, spatiu_inchidere])
 
@@ -610,7 +610,7 @@ class Sateliti(object):
 		return p - 3600 if p > 1800 else p
 
 	def _locul_satelitului(self, p):
-		"""Primul satelit de dupa pozitia p (de la vest la est, ca NimManager.sortFunc) sau None."""
+		"""First satellite after position p (from west to east, like NimManager.sortFunc) or None."""
 		cheie = self._ordine(p)
 		for s in self.lista:
 			if self._ordine(s.position) > cheie:
@@ -644,7 +644,7 @@ class Sateliti(object):
 				raise Eroare(_t("Pe %s există deja satelitul %s.") % (D.text_pozitie(norm(p)), s.name))
 
 	def satelit_nou(self, nume, poz, flags=FLAGS_IMPLICIT):
-		"""Satelit nou, fara transpondere, pus la locul lui de la vest la est (flags None = FLAGS_IMPLICIT). -> Satelit"""
+		"""New Satelit, without transponders, placed in its spot from west to east (flags None = FLAGS_IMPLICIT). -> Satelit"""
 		nume = self._verifica_nume(nume)
 		p = pozitie(poz)
 		f = self._verifica_flags(FLAGS_IMPLICIT if flags is None else flags)
@@ -658,9 +658,9 @@ class Sateliti(object):
 		return s
 
 	def adauga_satelit_din(self, alt):
-		"""Un <sat> din alta lista (lista imaginii, HdsSatelitiImagine), cu toate atributele si transponderele lui, pus la
-		locul lui de la vest la est. Elementele se fac din nou (niciunul nu ramane al celeilalte liste), in codarea si cu
-		spatiile listei acesteia; satelitii de aici raman neatinsi. Eroare cand pozitia e deja ocupata. -> Satelit"""
+		"""A <sat> from another list (image list, HdsSatelitiImagine), with all its attributes and transponders, placed in its
+		spot from west to east. Elements are recreated (none remains from the other list), in the encoding and with the
+		spaces of this list; satellites here remain untouched. Error when position is already occupied. -> Satellite"""
 		p = alt.position
 		if p is None or alt.get("name") is None:
 			raise Eroare(_t("Satelitul nu are nume sau poziție."))
@@ -678,7 +678,7 @@ class Sateliti(object):
 		return s
 
 	def schimba_satelit(self, poz, nume=None, pozitie_noua=None, flags=None):
-		"""Numele, pozitia si/sau flags (None = ramane). La alta pozitie satelitul se muta la locul ei. -> Satelit"""
+		"""Name, position and/or flags (None = remains). At a different position, the satellite moves to its place. -> Satelit"""
 		s = self.satelit(poz)
 		nume = self._verifica_nume(nume) if nume is not None else None
 		p = pozitie(pozitie_noua) if pozitie_noua is not None else None
@@ -700,17 +700,17 @@ class Sateliti(object):
 		return s
 
 	def sterge_satelit(self, poz):
-		"""Satelitul cu toate transponderele lui. -> satelitul scos"""
+		"""The satellite with all its transponders. -> removed satellite"""
 		s = self.satelit(poz)
 		self._scoate_din(self._radacina, s)
 		self.schimbari += 1
 		return s
 
-	# ------------------------------------------------ transponderele
+	# ------------------------------------------------ transponders
 
 	@staticmethod
 	def _valoare_tp(nume, valoare):
-		"""Valoarea unui atribut ca text, verificata; Eroare cu textul pentru om."""
+		"""Value of an attribute as text, verified; Error with text for user."""
 		if nume == "frequency":
 			v = _intreg(nume, valoare)
 			if v < FRECVENTA[0] and FRECVENTA[0] <= v * 1000 <= FRECVENTA[1]:
@@ -754,7 +754,7 @@ class Sateliti(object):
 
 	@staticmethod
 	def _verifica_dvbs(atr, schimbate):
-		"""DVB-S: numai QPSK (sau auto) si FEC-urile lui; se cere numai cand se pun sistemul, modulatia sau FEC-ul."""
+		"""DVB-S: only QPSK (or auto) and its FECs; requested only when setting system, modulation or FEC."""
 		if not schimbate & set(("system", "modulation", "fec_inner")):
 			return
 		valori = dict((a[0], a[1]) for a in atr)
@@ -767,7 +767,7 @@ class Sateliti(object):
 
 	@staticmethod
 	def _dublura(s, tp, exclus=None):
-		"""Transponderul lui `s` care e acelasi cu `tp` dupa regula dublurilor (vezi antetul), sau None."""
+		"""The transponder of `s` that is the same as `tp` according to the duplicate rule (see header), or None."""
 		ident = tp._identitate()
 		if ident is None:
 			return None
@@ -789,7 +789,7 @@ class Sateliti(object):
 
 	@staticmethod
 	def _locul_transponderului(s, tp):
-		"""Primul transponder cu frecventa mai mare (None: la sfarsit)."""
+		"""First transponder with higher frequency (None: at the end)."""
 		f = _int_sau_none(tp.get("frequency"))
 		for alt in s.transpondere:
 			fa = _int_sau_none(alt.get("frequency"))
@@ -798,9 +798,9 @@ class Sateliti(object):
 		return None
 
 	def transponder_nou(self, poz, valori):
-		"""valori: {atribut: valoare} (numerele ca int sau text; polarizarea si ca H/V/L/R, sistemul si ca DVB-S /
-		DVB-S2). Se cer frequency (kHz), symbol_rate (simboluri/s) si polarization; fec_inner, system si modulation
-		lipsa se scriu cu valorile implicite ale nucleului. Se pune in ordinea frecventelor. -> Transponder"""
+		"""values: {attribute: value} (numbers as int or text; polarization also as H/V/L/R, system also as DVB-S
+		/ DVB-S2). frequency (kHz), symbol_rate (symbols/s) and polarization are required; missing fec_inner,
+		system and modulation are written with kernel defaults. Placed in frequency order. -> Transponder"""
 		s = self.satelit(poz)
 		valori = dict(valori or {})
 		for nume in OBLIGATORII:
@@ -822,11 +822,11 @@ class Sateliti(object):
 		return tp
 
 	def adauga_transponder_din(self, poz, alt):
-		"""Un <transponder> din alta lista (lista imaginii, HdsSatelitiImagine: transponderele noi) pus pe satelitul de pe
-		`poz`, in ordinea frecventelor, cu toate atributele lui, facut din nou in spatiile listei acesteia; transponderele
-		de aici raman neatinse. Fara nimic (None) cand satelitul are deja acelasi transponder dupa regula dublurilor
-		(cel al omului ramane, chiar cu alta rata sau alt FEC) sau cand `alt` nu are frecventa, rata sau polarizarea.
-		Eroare cand satelitul nu exista. -> Transponder sau None"""
+		"""A <transponder> from another list (image list, HdsSatelitiImagine: new transponders) placed on the satellite at
+		`poz`, in frequency order, with all its attributes, recreated in the spaces of this list; transponders here remain
+		untouched. None if the satellite already has the same transponder according to the duplicate rule (the user's
+		remains, even with a different rate or FEC) or if `alt` lacks frequency, rate, or polarization. Error if
+		the satellite does not exist. -> Transponder or None"""
 		s = self.satelit(poz)
 		if any(alt.get(n) in (None, "") for n in OBLIGATORII) or alt._identitate() is None:
 			return None
@@ -838,9 +838,9 @@ class Sateliti(object):
 		return tp
 
 	def schimba_transponder(self, poz, cheie, valori):
-		"""valori: {atribut: valoare}; None (sau "") scoate atributul (frecventa, rata si polarizarea nu se pot scoate).
-		Atributele neschimbate raman cum erau scrise; cele noi se pun la sfarsit. La alta frecventa transponderul se
-		muta la locul ei. -> Transponder"""
+		"""values: {attribute: value}; None (or "") removes the attribute (frequency, rate, and polarization cannot be removed).
+		Unchanged attributes remain as written; new ones are added at the end. At a different frequency, the transponder
+		moves to its place. -> Transponder"""
 		s = self.satelit(poz)
 		tp = s.transponder(cheie)
 		atr = [list(a) for a in tp.atr]
@@ -878,7 +878,7 @@ class Sateliti(object):
 		return tp
 
 	def sterge_transponder(self, poz, cheie):
-		"""-> transponderul scos"""
+		"""-> transponder removed"""
 		s = self.satelit(poz)
 		tp = s.transponder(cheie)
 		self._scoate_din(s, tp)
@@ -886,11 +886,11 @@ class Sateliti(object):
 		return tp
 
 
-# ---------------------------------------------------------------- fisierul
+# ---------------------------------------------------------------- file
 
 def citeste(cale=None):
-	"""Lista satelitilor din `cale` (implicit CALE, fisierul citit de nucleu). -> Sateliti; Eroare daca lipseste sau
-	e stricat."""
+	"""List of satellites from `cale` (default PATH, file read by the kernel). -> Satellites; Error if missing
+	or broken."""
 	cale = cale or D.cale_sateliti()
 	try:
 		with open(cale, "rb") as f:
@@ -941,7 +941,7 @@ def _loc_liber(dosar):
 
 
 def _bine_format(date):
-	"""True / False dupa expat; None cand expat lipseste."""
+	"""True / False according to expat; None when expat is missing."""
 	try:
 		import xml.parsers.expat as expat
 	except ImportError:
@@ -955,14 +955,14 @@ def _bine_format(date):
 
 
 def dosar_copii(cale):
-	"""DOSAR_COPII pentru fisierul nucleului, altfel hds-copii-canale langa fisier."""
+	"""DOSAR_COPII for the kernel file, otherwise hds-copii-canale next to the file."""
 	if os.path.abspath(cale) in (os.path.abspath(CALE), os.path.abspath(D.cale_sateliti())):
 		return DOSAR_COPII
 	return os.path.join(os.path.dirname(os.path.abspath(cale)), "hds-copii-canale")
 
 
 def lista_copii(dosar):
-	"""[(nume, cale)] ale copiilor satellites-AAAAMMZZ-HHMMSS[-n].xml din `dosar`, cea mai noua intai."""
+	"""[(name, path)] of satellites-YYYYMMDD-HHMMSS[-n].xml copies from `dosar`, newest first."""
 	try:
 		nume = os.listdir(dosar)
 	except OSError:
@@ -977,8 +977,8 @@ def lista_copii(dosar):
 
 
 def _fa_copie(cale, dosar):
-	"""Copia datata a fisierului de acum; raman ultimele MAX_COPII, iar cea abia facuta nu se sterge niciodata
-	(ceasul receptorului poate fi in urma). -> calea copiei sau None (nu era fisier)."""
+	"""Dated copy of the current file; last MAX_COPII remain, and the one just made is never deleted
+	(receiver clock might be behind). -> copy path or None (no file)."""
 	try:
 		with open(cale, "rb") as f:
 			vechi = f.read()
@@ -1009,13 +1009,13 @@ def _fa_copie(cale, dosar):
 
 
 def scrie(sateliti, cale=None, copie_in=None):
-	"""Copia fisierului vechi (in `copie_in`, implicit dosar_copii(cale)), apoi scrierea sigura (.nou, fsync, rename).
-	-> calea copiei; None cand nu era fisier vechi sau cand pe disc e deja exact aceeasi lista (nu se scrie nimic).
-	Eroare cu textul pentru om cand fisierul s-a schimbat pe disc de la citire, cand nu e loc sau cand scrierea nu
-	merge; fisierul vechi ramane atunci neatins."""
+	"""Copy of the old file (in `copie_in`, default dosar_copii(path)), then safe writing (.nou, fsync, rename). -> copy
+	path; None when there was no old file or when the disk already has the exact same list (nothing is written). Error
+	with text for the user when the file changed on disk since reading, when there is no space, or when writing
+	fails; the old file then remains untouched."""
 	cale = cale or sateliti.cale or D.cale_sateliti()
 	date = sateliti.octeti()
-	# lista scrisa trebuie sa se citeasca inapoi la fel si sa fie XML bun (nucleul nu iarta nicio greseala)
+	# the written list must read back the same and be valid XML (the kernel forgives no mistakes)
 	try:
 		inapoi = Sateliti(date, cale)
 	except Eroare:
@@ -1063,19 +1063,19 @@ def scrie(sateliti, cale=None, copie_in=None):
 	return copie
 
 
-# ---------------------------------------------------------------- reincarcarea
+# ---------------------------------------------------------------- reloading
 
 def _reincarca_in(nimmanager, db):
-	"""Lista din fisier pusa in NimManager, numai cand pozitiile sunt aceleasi (vezi antetul). -> bool"""
+	"""List from file put into NimManager, only when positions are the same (see header). -> bool"""
 	if not nimmanager.hasNimType("DVB-S"):
-		return True                       # fara tuner de satelit lista nu se foloseste
+		return True                       # without a satellite tuner, the list is not used
 	lista, nume, transpondere = [], {}, {}
 	if not db.readSatellites(lista, nume, transpondere):
 		return False
 	lista.sort(key=nimmanager.sortFunc)
-	# SXP (15.11.2026): pozitiile pastrate de NimManager la pornire (salvate la un tuner, lipsa din fisier: TNB,
-	# hdsPozitiiPastrate) stau in satList fara sa fie in fisier; nu inseamna alte pozitii. Dupa recitire se pun la loc,
-	# cu numele lor, altfel ar disparea din satList la prima salvare a listei.
+	# SXP (15.11.2026): positions kept by NimManager at boot (saved to a tuner, missing from file: TNB, hdsPozitiiPastrate)
+	# stay in satList without being in the file; it does not mean other positions. After re-reading they are put back, with their
+	# names, otherwise they would disappear from satList at the first list save.
 	din_fisier = set(x[0] for x in lista)
 	pastrate = [x for x in nimmanager.satList if x[0] in set(getattr(nimmanager, "hdsPozitiiPastrate", None) or ())
 		and x[0] not in din_fisier]
@@ -1096,8 +1096,8 @@ def _reincarca_in(nimmanager, db):
 
 
 def reincarca():
-	"""Pe receptor, de pe firul enigma2, dupa scrie() pe fisierul nucleului. -> True cand lista noua e deja folosita;
-	False cand se vede numai dupa repornirea interfetei (satelit nou sau sters, alta pozitie) si pe PC."""
+	"""On the receiver, from the enigma2 thread, after write() to the kernel file. -> True when the new list is already in use; False
+	when it is only seen after restarting the interface (new or deleted satellite, different position) and on PC."""
 	try:
 		from enigma import eDVBDB
 		from Components.NimManager import nimmanager
@@ -1110,7 +1110,7 @@ def reincarca():
 		return False
 
 
-# ---------------------------------------------------------------- pentru pagina web
+# ---------------------------------------------------------------- for web page
 
 def _json_sat(s):
 	return {"poz": s.poz, "position": s.position, "text": D.text_pozitie(s.poz), "nume": s.name, "flags": s.flags,
@@ -1118,14 +1118,14 @@ def _json_sat(s):
 
 
 def json(sateliti):
-	"""[{poz (0..3599), position (ca in fisier), text (19,2°E), nume, flags (text sau None), atribute (toate, text),
-	transpondere (numarul lor)}], in ordinea din fisier."""
+	"""[{poz (0..3599), position (as in file), text (19.2°E), name, flags (text or None), attributes (all, text),
+	transponders (their count)}], in the order from the file."""
 	return [_json_sat(s) for s in sateliti.lista]
 
 
 def json_satelit(sateliti, poz):
-	"""Satelitul de pe `poz` cu transponderele lui: {poz, position, text, nume, flags, atribute, transpondere:
-	[{cheie, atribute: {nume: valoare text, in ordinea din fisier}}]}. Eroare cand nu exista."""
+	"""The satellite at `poz` with its transponders: {poz, position, text, name, flags, attributes, transponders: [{key,
+	attributes: {name: text value, in the order from the file}}]}. Error when it does not exist."""
 	s = sateliti.satelit(poz)
 	rez = _json_sat(s)
 	rez["transpondere"] = [{"cheie": k, "atribute": dict(t.atribute)} for k, t in s.chei()]

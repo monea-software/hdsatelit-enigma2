@@ -23,6 +23,12 @@ nod() {
 }
 
 grep -q "^aotom " /proc/modules 2>/dev/null && nod /dev/vfd 147 0
+# MDE1912B (19.12.2026): Fortis HS8200 (atevio7500): the nuvoton front processor driver has the display on 147:0 and the
+# remote control on 147:1 (/dev/rc, read by evremote2), like ddbootup and evremote2.sh of the Open Vision atevio7500 image
+if grep -q "^nuvoton " /proc/modules 2>/dev/null; then
+	nod /dev/vfd 147 0
+	nod /dev/rc 147 1
+fi
 # RST0812A (09.12.2026): afisajul din fata arata "boot" (scris de U-Boot) pana scrie cineva in /dev/vfd. In imaginea de pe
 # receptorul testerului modutils.sh scrie "LOAD" imediat dupa aotom, iar enigma2 lui (evfd) scrie apoi numele canalului;
 # enigma2 nostru nu scrie in /dev/vfd pe spark, deci afisajul ramanea pe "boot" si cand pornirea mergea (prima alfa, 09.12:

@@ -2,41 +2,41 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsAfisaj.py: afisajul din fata al receptorului (4 cifre de 7 segmente): ce arata, in ce ordine si cat.
+# HdsAfisaj.py: receiver front display (4 digits of 7 segments): what it shows, in what order and for how long.
 #
-# Driverul (Viper 4K V20, FD650 prin firedtv.ko): /dev/dbox/oled0 e legatura udev spre dispozitivul misc oled0. Fiecare
-# octet scris aprinde pe pozitia lui o forma fixa din tabela driverului; octetii ii da Components/HdsAfisajLitere.py
-# (octeti()), dupa tabelul nostru de litere. Se scriu mereu 4 octeti (o pozitie nescrisa nu ramane goala), niciodata
-# „:” (un sir cu „:” nu se afiseaza deloc). In asteptare, Components/HdsStandbyTv.py scrie „off” in
-# /proc/stb/hdmi/output; inainte scrie in /proc/stb/power/vfd „1” cand asteptarea arata ceva (arataInAsteptare), ca
-# driverul sa lase afisajul aprins, si „0” la „nimic” (driverul goleste afisajul si nu mai primeste texte pana la „on”).
-# La iesirea din asteptare ultimul sir se uita, deci textul se scrie din nou dupa „on”. Calea se poate schimba cu
-# HDS_AFISAJ_DISPOZITIV (emulatorul scrie intr-un fisier).
+# Driver (Viper 4K V20, FD650 via firedtv.ko): /dev/dbox/oled0 is the udev link to the misc oled0 device. Each byte written
+# lights up a fixed shape from the driver table at its position; bytes are provided by Components/HdsAfisajLitere.py (bytes()),
+# according to our letter table. 4 bytes are always written (an unwritten position does not remain empty), never ":" (a
+# string with ":" is not displayed at all). In standby, Components/HdsStandbyTv.py writes "off" in
+# /proc/stb/hdmi/output; before that, it writes "1" in /proc/stb/power/vfd when standby shows something (arataInAsteptare),
+# so the driver leaves the display on, and "0" for "nothing" (the driver clears the display and receives no more text until "on").
+# Upon exiting standby, the last string is forgotten, so the text is written again after "on". The path can be changed
+# with HDS_AFISAJ_DISPOZITIV (the emulator writes to a file).
 #
 # Ce arata (config.hds_afisaj):
-#   - lista: lista de rotire, alegeri din Components/HdsAfisajDate.py („grupa.nume:format”), fiecare cu durata ei
-#     („@secunde”; 0 = automat: 5 s un text care incape, cat tine derularea unul lung) si, optional, cu eticheta scurta
-#     inainte („+e”, 1 s). O alegere fara valoare acum (nu se inregistreaza, nu e radio) se sare; cand nicio alegere
-#     nu are valoare, afisajul arata ora. O singura alegere in lista sta pe afisaj; un text lung trece pana iese si reia.
-#   - evenimente: mesajele scurte care trec in fata listei (volumul, mut, cifrele tastate, canalul nou, REC, USB,
-#     semnalul pierdut, pornirea interfetei), fiecare cu formatul ales; in asteptare nu se arata.
-#   - asteptare: ora, ora si data pe rand, ora si urmatoarea inregistrare, sau nimic.
-#   - viteza derularii, luminozitatea (ziua si noaptea, cu orele noptii) si textul tau.
-# Setarea veche „functionare” (ora, numarul canalului, nimic), salvata, trece o data in lista (initConfig).
+#   - list: rotation list, choices from Components/HdsAfisajDate.py („group.name:format”), each with its duration („@seconds”;
+#     0 = automatic: 5 s for a text that fits, as long as scrolling takes for a long one) and, optionally, with a short label
+#     before („+e”, 1 s). A choice without value now (not recording, not radio) is skipped; when no choice has value, the
+#     display shows the time. A single choice in the list stays on display; a long text scrolls until it exits and restarts.
+#   - events: short messages passing in front of the list (volume, mute, typed digits, new channel, REC, USB, lost
+#     signal, interface startup), each with the chosen format; in standby they are not shown.
+#   - standby: time, time and date on separate lines, time and next recording, or nothing.
+#   - scroll speed, brightness (day and night, with night hours) and your text. The old
+# "operation" setting (time, channel number, nothing), if saved, migrates once to the list (initConfig).
 #
-# Modul „Personaj” (Components/HdsAfisajPersonaj.py, config.hds_afisaj.personaj*): ochi si o gura desenate din segmente.
-# O expresie trece ca un mesaj scurt cu sursa „personaj”, la evenimente (pornirea, asteptarea, zap-ul, semnalul pierdut,
-# eroarea, inregistrarea, volumul, noaptea) si la intamplare; un mesaj scurt adevarat are intaietate, iar dupa expresie
-# afisajul revine la ce arata, ca dupa orice mesaj. Planificarea o face HdsAfisajPersonaj.Personaj, pe acelasi ceas.
+# "Character" module (Components/HdsAfisajPersonaj.py, config.hds_afisaj.personaj*): eyes and a mouth drawn from segments.
+# An expression passes as a short message with source "character", at events (startup, standby, zap, signal lost, error,
+# recording, volume, night) and at random; a real short message has priority, and after the expression, the display returns
+# to what it was showing, as after any message. Scheduling is handled by HdsAfisajPersonaj.Personaj, on the same clock.
 #
-# FIRUL: un singur eTimer, pe firul enigma2. La fiecare pas: cadrul urmator al desenului (calculat o data, cand se
-# schimba valoarea), o scriere de 4 octeti numai cand difera de ultima, apoi ceasul se pune pana la urmatoarea
-# schimbare (cadrul urmator, sfarsitul alegerii, reimprospatarea valorii, cel mult DORMI_MAXIM_S). Valorile se citesc
-# numai pentru alegerea aratata acum si cel mult cu perioada din catalog; citirile de disc (Lucru) merg pe un fir
-# separat, iar afisajul ia rezultatul la pasul urmator. Nimic nu se scrie pe eMMC: setarile se salveaza numai din
-# seteaza() (ecranul si pagina web, la OK). Numarul canalului se numara o data pe zap, numai cand lista il foloseste,
-# pe lista C++ a buchetului (cel mult MAX_CANALE_NUMARATE intrari); o lista care nu e buchet nu se numara deloc.
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc direct.
+# THREAD: a single eTimer, on the enigma2 thread. At each step: the next frame of the drawing (calculated once,
+# when the value changes), a write of 4 bytes only when it differs from the last one, then the clock is set
+# until the next change (next frame, end of selection, value refresh, at most DORMI_MAXIM_S). Values are read only
+# for the currently shown selection and at most with the period from the catalog; disk reads (Work) run on a
+# separate thread, and the display takes the result at the next step. Nothing is written to eMMC: settings are
+# saved only from set() (screen and web page, on OK). Channel number is counted once per zap, only when the list uses
+# it, on the bouquet's C++ list (at most MAX_CANALE_NUMARATE entries); a list that is not a bouquet is not counted
+# at all. The file imports nothing from enigma2 at load time: PC tests use it directly.
 
 import _thread
 import errno
@@ -49,15 +49,15 @@ try:
 	from Components import HdsAfisajLitere as L
 	from Components import HdsAfisajDate as D
 	from Components import HdsAfisajPersonaj as P
-except ImportError:     # probele de pe PC incarca modulele singure
+except ImportError:     # PC tests load modules independently
 	import HdsAfisajLitere as L
 	import HdsAfisajDate as D
 	import HdsAfisajPersonaj as P
 
 DISPOZITIV = os.environ.get("HDS_AFISAJ_DISPOZITIV") or "/dev/dbox/oled0"
 LUMINOZITATE = "/proc/stb/lcd/oled_brightness"
-# primul Viper 4K (V10, driverul hi-dvb.ko): luminozitatea e in /proc/stb/fp/oled_brightness, iar lcd/oled_brightness
-# si power/vfd lipsesc
+# first Viper 4K (V10, hi-dvb.ko driver): brightness is in /proc/stb/fp/oled_brightness, while lcd/oled_brightness and
+# power/vfd are missing
 LUMINOZITATE_FP = "/proc/stb/fp/oled_brightness"
 LATIME = L.LATIME
 GOL = " " * LATIME
@@ -65,8 +65,8 @@ MAX_CANALE_NUMARATE = 5000
 MAX_LISTA = 24
 
 LISTA_IMPLICITA = "ceas.ora:24"
-# mesajele pornite implicit: volumul, mutul, cifrele tastate, canalul nou (numarul, apoi numele derulat), antena care se
-# roteste, inregistrarea care porneste, cautarea canalelor si actualizarea imaginii (procentul)
+# messages enabled by default: volume, mute, typed digits, new channel (number, then scrolled name),
+# rotating dish, starting recording, channel scan and image update (percentage)
 EVENIMENTE_IMPLICITE = ("evenimente.volum:n,evenimente.mut:mut,evenimente.cifre:cifre,evenimente.zap:numar_nume,"
 	"evenimente.motor:sageti_grade,evenimente.rec:rec,evenimente.cautare:pr,evenimente.actualizare:upd")
 ORA = "ceas.ora:24"
@@ -74,46 +74,47 @@ ASTEPTARE = ("ora", "ora_data", "rec", "stins")
 ASTEPTARE_IMPLICIT = "ora"
 ALEGERE_ASTEPTARE = {"ora": "asteptare.ora:24", "ora_data": "asteptare.ora_data:alternat",
 	"rec": "asteptare.rec:alternat", "stins": "asteptare.stins:gol"}
-# alegerile de dinainte de lista de rotire: raman pentru setarile salvate si pentru scripturi (?functionare=)
+# selections before the rotation list: remain for saved settings and scripts (?operation=)
 FUNCTIONARE = ("ora", "canal", "stins")
 FUNCTIONARE_IMPLICIT = "ora"
 LISTA_DIN_FUNCTIONARE = {"ora": "ceas.ora:24", "canal": "canal.numar:dreapta", "stins": "texte.nimic:gol"}
 VITEZE = ("200", "300", "450", "600")
 VITEZA_IMPLICITA = "300"
-DURATE = (0, 2, 3, 5, 8, 10, 15, 30)       # secunde; 0 = automat
-DURATA_FIXA_S = 5.0          # automat, pentru un text care incape
-DURATA_BUCLA_S = 4.0         # automat, cel putin atat pentru inel, sageti, alternat
+DURATE = (0, 2, 3, 5, 8, 10, 15, 30)       # seconds; 0 = automatic
+DURATA_FIXA_S = 5.0          # automatic, for text that fits
+DURATA_BUCLA_S = 4.0         # automatic, at least this much for ring, arrows, alternating
 ETICHETA_MS = 1000
 MESAJ_S = 3.0
-CIFRE_S = 3.5                # cifrele tastate raman atat dupa ultima cifra (ca fereastra NumberZap)
-CIFRE_DUPA_OK_S = 1.0        # dupa OK cifrele raman pana la zap (evStart le incheie), cel mult atat
-MOTOR_ASTEAPTA_S = 5.0       # dupa un zap, cat se urmareste daca porneste antena cu motor
-MOTOR_PAS_S = 1.0            # cat merge antena: starea ei, o data pe secunda
-MOTOR_MESAJ_S = 2.0          # mesajul antenei tine atat dupa ultima stare „se misca”
+CIFRE_S = 3.5                # typed digits remain this long after the last digit (like NumberZap window)
+CIFRE_DUPA_OK_S = 1.0        # after OK digits remain until zap (evStart ends them), at most this long
+MOTOR_ASTEAPTA_S = 5.0       # after a zap, how long to monitor if the motor dish starts
+MOTOR_PAS_S = 1.0            # while dish is moving: its status, once per second
+MOTOR_MESAJ_S = 2.0          # dish message lasts this long after the last "moving" status
 DORMI_MAXIM_S = 60.0
-TOLERANTA_S = 0.005          # un pas venit cu atat mai devreme (rotunjirea ceasului) conteaza ca la timp
-# Luminozitatea FD650: valoarea hex se imparte la 37. Prima treapta este 37 (25 hex), deci ramane aprinsa.
-# Treptele salvate 2-7 isi pastreaza valorile; stingerea are acum o alegere separata.
+TOLERANTA_S = 0.005          # a step arriving this much earlier (clock rounding) counts as on time
+# FD650 brightness: hex value is divided by 37. The first step is 37 (25 hex), so it remains lit.
+# Saved steps 2-7 keep their values; turning off now has a separate selection.
 TREPTE_LUMINA = ("25", "4a", "6f", "de", "103", "128", "21e")
-# Qviart DUAL 4K (masina dagsmv200, MACHINEBUILD dual; FD650 prin hi_keyled.ko, scris de hi_drv_intf.ko din
-# dags-dvb-modules 20230818). Nu are /dev/dbox/oled0. Citit in driver: /dev/dbox/lcd0 primeste NUMAI scrieri de exact
-# 5 octeti „HH:MM” (H 0-23, M 0-59) si atunci arata ora; orice alt text e ignorat fara eroare. Ora scrisa ultima data
-# (g_LcdTimeH/M) e cea pe care driverul o da microcontrolerului pentru oprirea completa, dar numai la ioctl-ul 0x123456
-# pe lcd0, pe care nu-l trimite nici enigma2 al nostru, nici alte imagini: efectul asupra „00:00” de dupa oprire e neprobat.
-# /proc/progress (procentul
-# pornirii, Tools/Profile.py) deseneaza „Ld”+procent pana la prima ora scrisa: „Ld99” ramas pe afisaj. Deci pe acest
-# model afisajul arata numai ora (ca alte imagini, cu tema afisajului de 7 segmente), scrisa iar la DAGS_REIMPROSPATARE_S.
+# Qviart DUAL 4K (machine dagsmv200, MACHINEBUILD dual; FD650 via hi_keyled.ko, written by hi_drv_intf.ko from
+# dags-dvb-modules 20230818). No /dev/dbox/oled0.. Read in driver: /dev/dbox/lcd0 receives ONLY writes of exactly 5
+# bytes "HH:MM" (H 0-23, M 0-59) and then shows the time; any other text is ignored without error. The last written time
+# (g_LcdTimeH/M) is what the driver gives the microcontroller for full shutdown, but only at the 0x123456 ioctl on lcd0,
+# which neither our enigma2 nor other images send: the effect on "00:00" after shutdown is untested. /proc/progress (startup
+# percentage, Tools/Profile.py)
+# draws "Ld"+percentage until the first time is written: "Ld99" left on the display. So on this model, the display
+# shows only the time (like other images, with the 7 segment display theme), written again at DAGS_REIMPROSPATARE_S.
 MASINI_DAGS = ("dual", "dagsmv200")
 DISPOZITIV_DAGS = "/dev/dbox/lcd0"
 DAGS_REIMPROSPATARE_S = 10.0
-# /proc/stb/lcd/oled_brightness pe dagsmv200: valoare hex; driverul cunoaste numai aceste sapte valori (treptele FD650
-# 1-7), „0” stinge; orice alta valoare e ignorata (din TREPTE_LUMINA numai 25 si 21e ar fi mers). Neprobat pe aparat.
+# /proc/stb/lcd/oled_brightness on dagsmv200: hex value; the driver knows only these seven values (FD650 1-7 steps), "0"
+# turns off; any other value is ignored (from TREPTE_LUMINA only 25 and 21e would have worked). Untested on device.
 TREPTE_LUMINA_DAGS = ("25", "51", "76", "102", "127", "153", "178")
-# V10: nodul din fp citeste un numar zecimal ("level=%d" in hi-dvb.ko), 0-255 ca la lib/gdi/lcd.cpp; treptele
-# luminii pe V10 se probeaza pe aparat
+# V10: node in fp reads a decimal number ("level=%d" in hi-dvb.ko), 0-255 as in lib/gdi/lcd.cpp; light
+# steps on V10 are tested on device
 TREPTE_LUMINA_FP = ("1", "42", "84", "127", "169", "212", "255")
-# LCD color: treptele 2-7 pastreaza rotunjirea folosita de API-ul LCD.
+# Color LCD: steps 2-7 keep the rounding used by the LCD API.
 TREPTE_LUMINA_COLOR = ("1", "42", "85", "128", "170", "212", "255")
+LUMINA_SALVATA = "/var/volatile/tmp/hds-afisaj-lumina-inainte"
 LUMINA_NESCHIMBATA = "neschimbat"
 LUMINA_OPRITA = "oprit"
 NOAPTE_LA_FEL = "la_fel"
@@ -124,22 +125,22 @@ NOAPTE_PANA_LA_IMPLICIT = "7"
 MAX_TEXT = 60
 MINUTAR_MINUTE = (0, 1, 2, 3, 5, 10, 15, 20, 30, 45, 60, 90, 120)
 CRONOMETRU = ("porneste", "opreste", "zero")
-RENUMARARE_S = 30.0          # pagina web: numarul canalului numarat din nou cel mult atat de des
+RENUMARARE_S = 30.0          # web page: channel number counted again at most this often
 
-# deschiderea dispozitivului: fara blocare si fara terminal de control (steagurile lipsesc pe PC, in probe)
+# device opening: without blocking and without control terminal (flags missing on PC, in tests)
 _DESCHIDERE = os.O_WRONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOCTTY", 0)
 
-# id-urile care cer numarul canalului (numararea trece prin buchet: numai cand trebuie)
+# ids that request the channel number (counting goes through bouquet: only when needed)
 _CER_NUMARUL = ("canal.numar", "canal.numar_nume", "canal.cate")
-# mesajele canalului de dinainte, incheiate la zap
+# previous channel messages, ended at zap
 _SE_INCHEIE_LA_ZAP = ("evenimente.cifre", "evenimente.zap", "evenimente.fara_semnal")
-# evenimentele serviciului dupa care informatiile lui (imaginea, sunetul, emisiunea) se citesc din nou
+# service events after which its information (image, sound, broadcast) is read again
 _EV_INFO = ("evUpdatedInfo", "evUpdatedEventInfo", "evVideoSizeChanged", "evVideoFramerateChanged",
 	"evVideoProgressiveChanged", "evVideoGammaChanged")
-# mesajele scurte care sunt si evenimente ale personajului (expresia trece dupa mesaj, cand mesajul e ales)
+# short messages that are also character events (expression passes after message, when message is chosen)
 _PERSONAJ_LA_MESAJ = {"evenimente.pornire": "pornire", "evenimente.eroare": "eroare", "evenimente.rec": "rec",
 	"evenimente.volum": "volum", "evenimente.mut": "mut"}
-# evenimentele unei inregistrari care a esuat; dupa unul, sfarsitul inregistrarii nu mai aduce zambetul
+# events of a failed recording; after one, the end of recording no longer brings the smile
 _REC_ESUAT = ("evRecordFailed", "evRecordWriteError", "evRecordAborted")
 REC_ESUAT_S = 120.0
 
@@ -148,13 +149,13 @@ def N_(text):
 	return text
 
 
-# mesajele lui skin.alegeAfisaj (in skin.py sunt siruri simple, nemarcate), traduse aici la afisare: _(mesaj_tema)
+# skin.alegeAfisaj messages (in skin.py they are simple, unmarked strings), translated here on display: _(mesaj_tema)
 N_("Tema de afisaj nu este instalata.")
 N_("Tema de afisaj nu poate fi citita.")
 N_("Tema de afisaj se aplica la repornirea interfetei.")
 
 
-# Numai controale cu valori cunoscute, sub cele doua directoare ale panoului. Nu se creeaza noduri.
+# Only controls with known values, under the two panel directories. No nodes are created.
 _LED_DESCRIERI = (
 	("ledpowercolor", N_("Culoarea LED-ului la funcționare"), "culoare"),
 	("ledstandbycolor", N_("Culoarea LED-ului în așteptare"), "culoare"),
@@ -162,11 +163,11 @@ _LED_DESCRIERI = (
 	("power4x7on", N_("Afișajul la funcționare"), "pornit"),
 	("power4x7suspend", N_("Afișajul la oprire completă"), "pornit"),
 )
-# power4x7*: alimentarea afisajului de 4 cifre (Octagon SF8008, Uclan Ustym 4K PRO, aceeasi placa), nu un LED. Driverul
-# primeste „on” / „off” si se citeste „1” / „0”: un „1” scris il lasa pe 0 (probat pe un SF8008), deci scrierea trece
-# prin _scrie4x7. power4x7standby nu e setare: urmeaza alegerea „In asteptare” (aprins cand asteptarea arata ceva, stins
-# la „nimic”), ca /proc/stb/power/vfd pe Viper 4K. Driverul il tine pe 0 de la pornire, iar fara el afisajul ramanea
-# negru in standby cu „Ora” aleasa (Ustym 4K PRO pe 0.7.3).
+# power4x7*: display power of 4 digits (Octagon SF8008, Uclan Ustym 4K PRO, same board), not an LED. The driver receives
+# "on" / "off" and reads "1" / "0": a written "1" leaves it on 0 (tested on a SF8008), so the write goes through _scrie4x7.
+# power4x7standby is not a setting: the "Standby" choice follows (lit when standby shows something, off at "nothing"), like
+# /proc/stb/power/vfd on Viper 4K. The driver keeps it on 0 from startup, and without it, the display remained black
+# in standby with the chosen "Time" (Ustym 4K PRO on 0.7.3).
 NODURI_4X7_ASTEPTARE = ["/proc/stb/fp/power4x7standby", "/proc/stb/lcd/power4x7standby"]
 _ASTEPTARE_SCRISE = {}
 LED_CONTROALE = tuple("led_%s_%s" % (dosar, nume)
@@ -177,20 +178,24 @@ _LED_DATE = {"led_%s_%s" % (dosar, nume): (titlu, fel)
 	for dosar in ("fp", "lcd") for nume, titlu, fel in _LED_DESCRIERI}
 _LED_SCRISE = {}
 _LED_ERORI = set()
-# Familia „ledpowercolor” (driverul HiSilicon al producatorului: Amiko Viper 4K V10, hi-dvb.ko; Octagon SF8008 / MINI,
-# Uclan Ustym 4K PRO, Qviart DUAL 4K si placile lor): ledul din fata arata NUMAI culoarea din /proc/stb/fp/ledpowercolor;
-# ledstandbycolor nu e luata singura in standby, iar ledsuspendledcolor merge la oprirea completa (microcontrolerul).
-# Ca in OE-Alliance (aceleasi masini), in standby se scrie in ledpowercolor culoarea „în așteptare”, iar la iesire cea „la
-# funcționare” (Wlad, forum 948 #2172: pe V10 ledul nu-si schimba culoarea in standby). Culorile au nume (1 albastru,
-# 2 rosu, 3 violet; pe DUAL numai albastru), iar din fabrica, ca in OE-Alliance: albastru la functionare, violet in
-# asteptare, rosu la oprirea completa. Cu „Neschimbată” aleasa la functionare, culoarea citita la intrarea in standby se
-# pune la loc (tinuta in LED_PUTERE_SALVAT, tmpfs: si dupa o repornire a interfetei in standby).
+# "ledpowercolor" family (manufacturer's HiSilicon driver: Amiko Viper 4K V10, hi-dvb.ko; Octagon SF8008 / MINI,
+# Uclan Ustym 4K PRO, Qviart DUAL 4K and their boards): the front LED shows ONLY the color from /proc/stb/fp/ledpowercolor;
+# ledstandbycolor is not taken alone in standby, and ledsuspendledcolor goes to full shutdown (microcontroller).
+# As in OE-Alliance (same machines), in standby, the "standby" color is written to ledpowercolor, and on exit, the
+# "operation" one (Wlad, forum 948 #2172: on V10 the LED does not change color in standby). Colors have names (1
+# blue, 2 red, 3 purple; on DUAL only blue), and from the factory, as in OE-Alliance: blue for operation, purple
+# in standby, red for full shutdown. With "Unchanged" chosen for operation, the color read at standby entry is
+# put back (kept in LED_PUTERE_SALVAT, tmpfs: even after an interface restart in standby).
 MASINI_LED_PUTERE = ("viper4k", "sf8008", "sf8008m", "ustym4kpro", "ustym4ks2ottx", "beyonwizv2", "dual", "dagsmv200",
-	"sfx6008", "sx88v2", "sx888")
-MASINI_LED_ALBASTRU = ("dual", "dagsmv200")     # panoul are numai albastru
+	"sfx6008", "sx88v2", "sx888", "og2s4k", "spiderx4k", "ironplus")
+MASINI_LED_ALBASTRU = ("dual", "dagsmv200")     # panel has only blue
 LED_IMPLICIT_FAMILIE = {"led_fp_ledpowercolor": "1", "led_fp_ledstandbycolor": "3", "led_fp_ledsuspendledcolor": "2"}
 LED_PUTERE_SALVAT = "/tmp/hds-led-putere"
 _LED_STANDBY_LEGAT = []
+
+# The panel latches the effect only after both light settings have been reapplied.
+LED_FRONTAL_NODURI = tuple("/proc/stb/fp/led_" + k for k in ("blink", "fade", "color", "brightness"))
+_EFECTE_FRONTALE = {"fix": ("00000000", "00000000"), "clipire": ("000710ff", "00000007")}
 
 
 def _(text):
@@ -206,7 +211,7 @@ def _jurnal(text):
 
 
 def satfinderScena(masurare=None):
-	"""Sursa Satfinder a panoului color, din masurarea deja pornita pe TV sau web."""
+	"""Color panel Satfinder source, from measurement already started on TV or web."""
 	if masurare is None:
 		GS = sys.modules.get("Components.HdsGasireSemnal")
 		if GS is None:
@@ -220,10 +225,10 @@ def satfinderScena(masurare=None):
 		blocat=bool(st.get("blocat")), detaliu=st.get("tp_text", ""))
 
 
-# ---------------------------------------------------------------- lista de rotire
+# ---------------------------------------------------------------- rotation list
 
 class Intrare(object):
-	"""O alegere din lista de rotire: data, formatul, durata (secunde, 0 = automat) si eticheta scurta inainte."""
+	"""A selection from the rotation list: data, format, duration (seconds, 0 = automatic) and short label before."""
 	__slots__ = ("d", "f", "durata", "eticheta")
 
 	def __init__(self, d, f, durata=0, eticheta=False):
@@ -253,7 +258,7 @@ class Intrare(object):
 
 
 def durataPotrivita(durata):
-	"""Cea mai apropiata durata dintre DURATE."""
+	"""Closest duration among DURATIONS."""
 	try:
 		durata = int(durata)
 	except (TypeError, ValueError):
@@ -262,7 +267,7 @@ def durataPotrivita(durata):
 
 
 def _parteLista(parte):
-	"""„grupa.nume:format@durata+e” -> Intrare sau None."""
+	""""group.name:format@duration+e" -> Entry or None."""
 	parte = parte.strip()
 	eticheta = parte.endswith("+e")
 	if eticheta:
@@ -275,7 +280,7 @@ def _parteLista(parte):
 
 
 def citesteLista(text):
-	"""Lista de rotire din textul salvat; ce nu se mai cunoaste se sare."""
+	"""Rotation list from saved text; what is no longer known is skipped."""
 	rez = []
 	for parte in (text or "").split(","):
 		if not parte.strip():
@@ -293,8 +298,8 @@ def scrieLista(intrari):
 
 
 def valideazaLista(text):
-	"""(lista, None) sau (None, mesajul) pentru un text venit din ecran sau din web: o alegere necunoscuta nu schimba
-	nimic."""
+	"""(list, None) or (None, message) for text coming from screen or web: an unknown selection changes
+	nothing."""
 	rez = []
 	for parte in (text or "").split(","):
 		if not parte.strip():
@@ -309,7 +314,7 @@ def valideazaLista(text):
 
 
 def citesteEvenimente(text):
-	"""{id data: Format} pentru mesajele scurte alese."""
+	"""{id data: Format} for chosen short messages."""
 	rez = {}
 	for parte in (text or "").split(","):
 		d, f = D.alegere(parte.strip())
@@ -331,7 +336,7 @@ def valideazaEvenimente(text):
 
 
 def scrieEvenimente(evenimente):
-	"""Textul salvat, in ordinea catalogului (ca doua salvari la fel sa dea acelasi text)."""
+	"""Saved text, in catalog order (so two identical saves give the same text)."""
 	return ",".join(D.idAlegere(d, evenimente[d.id]) for d in D.CATALOG if d.id in evenimente)
 
 
@@ -341,7 +346,7 @@ def textDurata(durata):
 	return _("%d s") % durata
 
 
-# ---------------------------------------------------------------- setarile
+# ---------------------------------------------------------------- settings
 
 def alegeriFunctionare():
 	return [("ora", _("Ora")), ("canal", _("Numărul canalului")), ("stins", _("Nimic (afișaj stins)"))]
@@ -367,8 +372,8 @@ def alegeriLuminozitateNoapte():
 
 
 def _masina():
-	"""Masina receptorului (SystemInfo machinebuild, din regulile imaginii: „viper4k”), sau „” cand nu se stie (PC-ul
-	probelor)."""
+	"""Receiver machine (SystemInfo machinebuild, from image rules: "viper4k"), or "" when unknown
+	(test PC)."""
 	try:
 		from Components.SystemInfo import SystemInfo
 		m = SystemInfo.get("machinebuild")
@@ -380,20 +385,20 @@ def _masina():
 
 
 def familieLedPutere():
-	"""True pe masinile la care ledul arata numai /proc/stb/fp/ledpowercolor (MASINI_LED_PUTERE)."""
+	"""True on machines where the LED shows only /proc/stb/fp/ledpowercolor (MASINI_LED_PUTERE)."""
 	return _masina() in MASINI_LED_PUTERE
 
 
 def tineCipAprins():
-	"""Panoul acestei familii poate ramane blocat dupa oprirea alimentarii lui.
-	In standby golim textul; cipul ramane alimentat pana la trezire.
+	"""This family's panel can remain locked after its power is cut. In
+	standby we empty the text; chip remains powered until wake-up.
 	"""
 	return _masina() in ("novaler4kpro", "multiboxpro")
 
 
 def ledImplicit(cheie):
-	"""Valoarea din fabrica a unui control LED: pe familia ledpowercolor albastru la functionare, violet in asteptare si
-	rosu la oprirea completa (ca in OE-Alliance), altfel „Neschimbată” (nimic scris)."""
+	"""Factory value of an LED control: on ledpowercolor family blue at operation, purple in standby and red at
+	full shutdown (as in OE-Alliance), otherwise "Unchanged" (nothing written)."""
 	m = _masina()
 	if m in MASINI_LED_PUTERE and m not in MASINI_LED_ALBASTRU:
 		return LED_IMPLICIT_FAMILIE.get(cheie, LUMINA_NESCHIMBATA)
@@ -401,7 +406,7 @@ def ledImplicit(cheie):
 
 
 def alegeriLed(cheie):
-	"""Valorile driverului, comune ecranului si paginii web. Culorile depind de panou."""
+	"""Driver values, common to screen and web page. Colors depend on panel."""
 	date = _LED_DATE.get(cheie)
 	if date is None:
 		return []
@@ -440,7 +445,7 @@ def _dupaIO(cale, inceput):
 
 
 def _jurnalNoduriPanou():
-	"""O singura data, cand niciun nod de LED cunoscut nu exista: numele nodurilor panoului, ca asistenta sa vada ce ofera driverul."""
+	"""Once, when no known LED node exists: names of panel nodes, as assistance to see what the driver offers."""
 	for dosar in ("/proc/stb/fp", "/proc/stb/lcd"):
 		try:
 			nume = sorted(n for n in os.listdir(dosar) if len(n) <= 48)[:80]
@@ -450,7 +455,7 @@ def _jurnalNoduriPanou():
 
 
 def controaleLed(citeste=True):
-	"""Numai LED-urile oferite de driverul prezent; niciun nod nu este presupus dupa model."""
+	"""Only LEDs offered by the present driver; no node is assumed by model."""
 	global _LED_VAZUTE
 	c = _cfg()
 	rez = []
@@ -493,7 +498,7 @@ def _citesteNod(nod):
 
 
 def _scrieNod(nod, text):
-	# Fara O_CREAT: un nod retras de driver intre detectie si scriere ramane absent.
+	# Without O_CREAT: a node withdrawn by the driver between detection and write remains absent.
 	inainte = _inainteIO(nod)
 	try:
 		fd = os.open(nod, _DESCHIDERE | os.O_TRUNC)
@@ -503,13 +508,50 @@ def _scrieNod(nod, text):
 		_dupaIO(nod, inainte)
 
 
+def _profilLedFrontal():
+	"""Recognize the panel protocol without assuming a model, color or brightness."""
+	profil = []
+	for nod in LED_FRONTAL_NODURI:
+		v = _citesteNod(nod)
+		if not v or len(v) != 8 or any(c not in "0123456789abcdefABCDEF" for c in v):
+			return None
+		profil.append(v.lower())
+	return tuple(profil) if tuple(profil[:2]) in _EFECTE_FRONTALE.values() else None
+
+
+def _aplicaLedFrontal(element, trezire=False):
+	if not trezire and _inAsteptareAcum():
+		return
+	from Components.HdsAfisajCompat import permite
+	if not permite("leduri"):
+		return
+	initial = _profilLedFrontal()
+	efect = _EFECTE_FRONTALE.get(element.value)
+	if not initial or not efect or initial[:2] == efect:
+		return
+	dorit = efect + initial[2:]
+	try:
+		for nod, valoare in zip(LED_FRONTAL_NODURI, dorit):
+			_scrieNod(nod, valoare + "\n")
+		if _profilLedFrontal() != dorit:
+			raise OSError("panel readback mismatch")
+	except OSError as eroare:
+		_jurnal("front LED: %s" % eroare)
+		# A failed register must not prevent restoration of the remaining ones.
+		for nod, valoare in zip(LED_FRONTAL_NODURI, initial):
+			try:
+				_scrieNod(nod, valoare + "\n")
+			except OSError as e:
+				_jurnal("front LED restore %s: %s" % (nod, e))
+
+
 def _e4x7(nod):
 	return "power4x7" in os.path.basename(nod)
 
 
 def _scrie4x7(nod, pornit):
-	"""Un nod power4x7*: intai „on” / „off” (driverul SF8008 / Ustym 4K PRO), apoi, daca citirea inapoi nu arata
-	valoarea, cifra („1” / „0”, alt driver). -> textul care s-a prins (sau ultimul incercat)."""
+	"""A power4x7* node: first "on" / "off" (SF8008 / Ustym 4K PRO driver), then, if read-back does not show the
+	value, digit ("1" / "0", other driver). -> the text that stuck (or the last one tried)."""
 	cifra = "1" if pornit else "0"
 	text = cifra
 	for text in (("on" if pornit else "off"), cifra):
@@ -536,7 +578,7 @@ def _preia4x7():
 
 
 def _scrie4x7Fundal(nod, pornit):
-	"""Un singur scriitor pentru nodurile afisajului; ultima alegere ramane in coada."""
+	"""A single writer for display nodes; last selection remains in queue."""
 	global _4x7Pornit, _4x7Activ
 	with _4x7Lacat:
 		if _4x7Activ == (nod, pornit):
@@ -575,9 +617,9 @@ def _scrie4x7Fundal(nod, pornit):
 
 
 def aplicaAfisajInAsteptare(forteaza=False):
-	"""power4x7standby dupa alegerea „In asteptare” (arataInAsteptare). Aceleasi porti ca /proc/stb/power/vfd in
-	Components/HdsStandbyTv.py: resursa „alimentare” lasata imaginii si fara ecranul producatorului pentru afisaj.
-	Se cheama la pornire, la salvare si la intrarea in standby; scrie numai cand valoarea dorita se schimba."""
+	"""power4x7standby after the "Standby" choice (arataInAsteptare). Same gates as /proc/stb/power/vfd in
+	Components/HdsStandbyTv.py: "power" resource left to the image and without the manufacturer's screen for the
+	display. Called at startup, at save, and at standby entry; writes only when the desired value changes."""
 	_preia4x7()
 	noduri = [n for n in NODURI_4X7_ASTEPTARE if os.path.exists(n)]
 	if not noduri:
@@ -590,7 +632,7 @@ def aplicaAfisajInAsteptare(forteaza=False):
 		from Components.HdsFunctiiImagine import disponibil as functieImagine
 		if functieImagine("afisaj"):
 			return True
-	except ImportError:  # probele vechi incarca numai acest modul
+	except ImportError:  # old tests load only this module
 		pass
 	pornit = arataInAsteptare()
 	reusit = True
@@ -608,7 +650,7 @@ def aplicaAfisajInAsteptare(forteaza=False):
 
 
 def aplicaLeduri(forteaza=False):
-	"""Aplica setarile LED existente, fara creare de fisiere si fara scrieri repetate; apoi afisajul in asteptare."""
+	"""Apply existing LED settings, without file creation and without repeated writes; then display in standby."""
 	asteptare = aplicaAfisajInAsteptare(forteaza)
 	from Components.HdsAfisajCompat import permite
 	if not permite("leduri"):
@@ -639,7 +681,7 @@ def aplicaLeduri(forteaza=False):
 				_jurnal("nu pot scrie LED-ul %s: %s" % (nod, eroare))
 			_LED_ERORI.add(nod)
 	if _inAsteptareAcum():
-		# setarile salvate din web cat receptorul e in standby: ledul ramane pe culoarea de asteptare
+		# settings saved from web while receiver is in standby: LED remains on standby color
 		reusit = aplicaLedInAsteptare(True) is not False and reusit
 	return reusit
 
@@ -651,9 +693,9 @@ def _inAsteptareAcum():
 
 
 def aplicaLedInAsteptare(inAsteptare):
-	"""Familia ledpowercolor (MASINI_LED_PUTERE): in standby culoarea „în așteptare” in ledpowercolor, la iesire cea „la
-	funcționare” (sau, cu „Neschimbată”, culoarea citita la intrare). Intoarce True daca a scris, None daca n-a avut ce
-	face, False la o scriere esuata. Alte masini: nimic (driverul lor isi schimba singur ledul, sau nu are noduri)."""
+	"""ledpowercolor family (MASINI_LED_PUTERE): in standby the "standby" color in ledpowercolor, on exit the "operation"
+	one (or, with "Unchanged", the color read at entry). Returns True if it wrote, None if it had nothing to do,
+	False on a failed write. Other machines: nothing (their driver changes the LED itself, or has no nodes)."""
 	if not familieLedPutere():
 		return None
 	nod = LED_NODURI.get("led_fp_ledpowercolor")
@@ -676,7 +718,7 @@ def aplicaLedInAsteptare(inAsteptare):
 					with open(LED_PUTERE_SALVAT, "w", encoding="ascii") as f:
 						f.write(inainte)
 			_scrieNod(nod, asteptare)
-			_LED_SCRISE.pop(nod, None)       # aplicaLeduri scrie din nou culoarea de functionare la iesire
+			_LED_SCRISE.pop(nod, None)       # aplicaLeduri writes the operation color again on exit
 			return True
 		valoare = putere
 		if valoare == LUMINA_NESCHIMBATA:
@@ -698,7 +740,7 @@ def aplicaLedInAsteptare(inAsteptare):
 
 
 def _laStandbyLed(element=None):
-	"""config.misc.standbyCounter: intrarea in standby (inStandby e deja pus); iesirea prin onClose."""
+	"""config.misc.standbyCounter: entry into standby (inStandby is already set); exit via onClose."""
 	import sys
 	ecran = getattr(sys.modules.get("Screens.Standby"), "inStandby", None)
 	if ecran is None:
@@ -713,17 +755,25 @@ def _laStandbyLed(element=None):
 
 def _laIesireStandbyLed():
 	aplicaLedInAsteptare(False)
+	frontal = getattr(_cfg(), "led_frontal", None)
+	if frontal is not None:
+		_aplicaLedFrontal(frontal, trezire=True)
 
 
 def legaLedInAsteptare():
-	"""O data, din porneste: ledul urmeaza standby-ul pe familia ledpowercolor (numai acolo)."""
-	if _LED_STANDBY_LEGAT or not familieLedPutere():
+	"""Subscribe once for power LEDs and panels with a separate blink controller."""
+	if _LED_STANDBY_LEGAT:
 		return False
 	from Components.config import config
+	frontal = getattr(config.hds_afisaj, "led_frontal", None)
+	if frontal is None and not familieLedPutere():
+		return False
 	config.misc.standbyCounter.addNotifier(_laStandbyLed, initial_call=False)
 	_LED_STANDBY_LEGAT.append(True)
+	if frontal is not None and _inAsteptareAcum():
+		_laStandbyLed()
 	if not _inAsteptareAcum() and os.path.exists(LED_PUTERE_SALVAT):
-		aplicaLedInAsteptare(False)      # interfata repornita in standby: culoarea de functionare la loc
+		aplicaLedInAsteptare(False)      # interface restarted in standby: operation color back
 	return True
 
 
@@ -736,7 +786,7 @@ def alegeriNoaptePanaLa():
 
 
 def alegeriOras():
-	"""Fusurile pentru „Ora din alt oraș” (lista imaginii, /etc/timezone.xml), cu „niciunul” intai."""
+	"""Timezones for "Time from another city" (image list, /etc/timezone.xml), with "none" first."""
 	return [("", _("niciunul"))] + D.fusurile()
 
 
@@ -749,7 +799,7 @@ def alegeriCronometru():
 
 
 def textMinutar(acum=None):
-	"""Starea minutarului, ca text: „oprit” sau timpul ramas."""
+	"""Timer status, as text: "off" or remaining time."""
 	s = D.minutarRamas(time.time() if acum is None else acum)
 	if s is None:
 		return _("oprit")
@@ -765,7 +815,7 @@ def textCronometru(acum=None):
 
 
 def minutar(minute):
-	"""Porneste minutarul de pe afisaj (0 = il opreste). Intoarce (reusit, mesaj)."""
+	"""Starts timer on display (0 = stops it). Returns (success, message)."""
 	try:
 		minute = int(minute)
 	except (TypeError, ValueError):
@@ -778,7 +828,7 @@ def minutar(minute):
 
 
 def cronometru(ce):
-	"""Cronometrul de pe afisaj: „porneste”, „opreste”, „zero”. Intoarce (reusit, mesaj)."""
+	"""Timer on display: "start", "stop", "zero". Returns (success, message)."""
 	if ce not in CRONOMETRU:
 		return False, _("Valoarea „%s” nu se poate alege aici.") % ("%s" % ce)[:20]
 	D.cronometru(ce)
@@ -787,8 +837,8 @@ def cronometru(ce):
 
 
 def caleLumina():
-	"""(nodul luminozitatii, treptele lui): lcd/oled_brightness cand exista (Viper 4K V20, V30, V40, ca inainte),
-	altfel fp/oled_brightness (primul Viper 4K, V10), altfel (None, None)"""
+	"""(brightness node, its steps): lcd/oled_brightness when it exists (Viper 4K V20, V30, V40, as before), otherwise
+	fp/oled_brightness (first Viper 4K, V10), otherwise (None, None)"""
 	if os.path.exists(LUMINOZITATE):
 		if profilOra():
 			return LUMINOZITATE, TREPTE_LUMINA_DAGS
@@ -798,15 +848,27 @@ def caleLumina():
 	return None, None
 
 
+def areLuminaPanou():
+	"""The text panel writes brightness directly, unlike bitmap and color LCDs."""
+	return (os.path.exists(LUMINOZITATE) or os.path.exists(LUMINOZITATE_FP)) and not esteColor() and not monocromDisponibil()
+
+
+def _luminaBruta(cale):
+	"""Preserve driver spelling (decimal or hex), including a zero level."""
+	v = _citesteNod(cale) or ""
+	cifre = v[2:] if v.lower().startswith("0x") else v
+	return v if 0 < len(cifre) <= 8 and all(c in "0123456789abcdefABCDEF" for c in cifre) else ""
+
+
 def valoareLumina(treapta, trepte):
-	"""Valoarea hardware: 0 stinge, toate cele sapte trepte au valori pozitive."""
+	"""Hardware value: 0 turns off, all seven steps have positive values."""
 	if treapta == 0:
 		return "0"
 	return trepte[max(1, min(len(trepte), int(treapta))) - 1]
 
 
 def disponibil(cale=None):
-	"""Receptorul are afisaj in fata (dispozitivul exista)."""
+	"""Receiver has front display (device exists)."""
 	if cale is None and monocromDisponibil():
 		return True
 	if cale is None:
@@ -816,10 +878,10 @@ def disponibil(cale=None):
 	if cale is None and not esteColor():
 		try:
 			from Components.HdsFunctiiImagine import disponibil as functieImagine
-		except ImportError:  # probele vechi incarca numai acest modul
+		except ImportError:  # old tests load only this module
 			functieImagine = None
 		if functieImagine is not None and functieImagine("afisaj"):
-			# Un singur controler scrie afisajul: cel al producatorului.
+			# A single controller writes the display: the manufacturer's one.
 			return False
 	if cale is None and _dagsKeyled():
 		HdsAfisajDags = _modulDags()
@@ -829,21 +891,21 @@ def disponibil(cale=None):
 
 
 def profilOra():
-	"""Qviart DUAL 4K (dagsmv200): afisajul se scrie prin /dev/dbox/lcd0 si arata numai ora „HH:MM”."""
+	"""Qviart DUAL 4K (dagsmv200): display is written via /dev/dbox/lcd0 and shows only "HH:MM" time."""
 	return _masina() in MASINI_DAGS and not os.path.exists("/dev/dbox/oled0")
 
 
 def caleDispozitiv():
-	"""Dispozitivul celor 4 cifre: /dev/dbox/lcd0 pe dagsmv200 (fara HDS_AFISAJ_DISPOZITIV), altfel DISPOZITIV."""
+	"""Device of those 4 digits: /dev/dbox/lcd0 on dagsmv200 (without HDS_AFISAJ_DISPOZITIV), otherwise DEVICE."""
 	if not os.environ.get("HDS_AFISAJ_DISPOZITIV") and profilOra():
 		return DISPOZITIV_DAGS
 	return DISPOZITIV
 
 
 def _dagsKeyled():
-	"""NEU1212A (unirea 0.8.1): Qviart DUAL 4K are doua cai, ambele neprobate pe aparat. KDS0912A: /dev/dbox/lcd0 cu
-	„HH:MM” (calea driverului producatorului, ca in alte imagini) cand exista; ASR1212Q: mastile de segmente
-	prin /dev/hi_keyled (HdsAfisajDags) numai cand lcd0 lipseste. Alegerea finala dupa proba pe receptor."""
+	"""NEU1212A (union 0.8.1): Qviart DUAL 4K has two paths, both untested on device. KDS0912A: /dev/dbox/lcd0
+	with "HH:MM" (manufacturer driver path, as in other images) when it exists; ASR1212Q: segment masks
+	via /dev/hi_keyled (HdsAfisajDags) only when lcd0 is missing. Final choice after test on receiver."""
 	return (_masina() in MASINI_DAGS and not os.environ.get("HDS_AFISAJ_DISPOZITIV")
 		and not (profilOra() and os.path.exists(DISPOZITIV_DAGS)))
 
@@ -868,7 +930,7 @@ def _lcdDuo2():
 
 
 class _PregatireColor(object):
-	"""O singura citire in fundal; numai fotografia completa paraseste lucratorul."""
+	"""A single background read; only the complete photo leaves the worker."""
 	def __init__(self):
 		self.fotografie = None
 		self.pornit = False
@@ -893,11 +955,11 @@ class _PregatireColor(object):
 
 	def _culege(self):
 		try:
-			# Importul si citirile reci raman impreuna, fara obiecte Enigma.
+			# Import and cold reads remain together, without Enigma objects.
 			from Components.HdsAfisajDetectie import pregateste
 			self.fotografie = (pregateste(),)
 		except Exception:
-			# O pregatire esuata nu inseamna ca panoul lipseste.
+			# A failed preparation does not mean the panel is missing.
 			self.reia = time.monotonic() + 1.0
 		finally:
 			self.pornit = False
@@ -919,7 +981,7 @@ def _opresteCeasColor():
 
 
 def _actualizeazaInfoColor():
-	"""Consumatorii configurati primesc rezultatul tardiv pe firul interfetei."""
+	"""Configured consumers receive the result late on the interface thread."""
 	config = getattr(sys.modules.get("Components.config"), "config", None)
 	c = getattr(config, "hds_afisaj", None)
 	info = getattr(sys.modules.get("Components.SystemInfo"), "SystemInfo", None)
@@ -963,7 +1025,7 @@ def _cereColor():
 
 
 def colorInfo():
-	"""Numai memoria pe GUI; necunoscut nu se memoreaza drept panou absent."""
+	"""Only memory on GUI; unknown is not memorized as absent panel."""
 	if "info" in _COLOR:
 		return _COLOR["info"]
 	_cereColor()
@@ -1002,16 +1064,16 @@ def alegeriColorOsdZoom():
 
 
 def alegeriColorPicon():
-	# „langa_nume” (implicit): piconul in placa din dreapta a paginii canalului; celelalte doua iau tot afisajul
+	# "langa_nume" (default): the picon in the right panel of the channel page; the other two take the whole display
 	return [("nu", _("Deloc")), ("langa_nume", _("Lângă numele canalului")),
 		("singur", _("Piconul singur")), ("nume_ora", _("Piconul cu numele si ora"))]
 
 
-# Temele afisajului color desenate de noi: „orbita” e tema HD Satelit de pana acum (lista de rotire, toate paginile);
-# celelalte arata canalul privit cu litere mari (Components/HdsAfisajRandare._temaMare), cat te uiti la televizor.
+# Color display themes drawn by us: "orbit" is the HD Satelit theme so far (rotation list, all pages); the others
+# show the watched channel with large letters (Components/HdsAfisajRandare._temaMare), while you watch TV.
 AFISAJ_HDS = "HDSatelit/display/skin_display.xml"
-# Temele cu picon (picon_*) iau piconul canalului fara alta setare; cele cu emisiunea de acum au si bara ei de progres,
-# dupa „Bara de progres colorată” (Components/HdsAfisajScena.TEME_CU_PICON, TEME_CU_BARA).
+# Themes with picon (picon_*) take the channel picon without other settings; those with the current program also have its progress
+# bar, after "Colored progress bar" (Components/HdsAfisajScena.TEME_CU_PICON, TEME_CU_BARA).
 TEME_COLOR = ("orbita", "picon_mare", "text_mare", "ora_urmatoarea", "picon_ora", "picon_emisiune", "picon_ora_emisiune", "canal_progres_ora")
 TEMA_COLOR_IMPLICITA = "orbita"
 
@@ -1026,14 +1088,14 @@ def alegeriColorTema():
 
 
 def valoareTema(fisier, tema):
-	"""Valoarea din lista „Tema afișajului”: fisierul temei de afisaj, plus „#tema” pentru temele noastre mari."""
+	"""Value from "Display theme" list: theme file, plus "#theme" for our large themes."""
 	if fisier == AFISAJ_HDS and tema in TEME_COLOR and tema != TEMA_COLOR_IMPLICITA:
 		return fisier + "#" + tema
 	return fisier
 
 
 def citesteTema(valoare):
-	"""(fisierul, tema color) dintr-o valoare a listei „Tema afișajului”; tema e None la temele din afara."""
+	"""(file, color theme) from a value of "Display theme" list; theme is None for external themes."""
 	fisier, _diez, tema = (valoare or "").partition("#")
 	if fisier == AFISAJ_HDS:
 		return fisier, tema or TEMA_COLOR_IMPLICITA
@@ -1089,8 +1151,8 @@ def monocromAles():
 
 
 def alegeriTemaAfisaj():
-	"""Lista „Tema afișajului”: pe afisajul color, temele noastre (HD Satelit si cele mari, pe loc), apoi temele de
-	afisaj din afara (skin_display*.xml, dupa repornirea interfetei)."""
+	""""Display theme" list: on the color display, our themes (HD Satelit and the large ones, in place), then external
+	display themes (skin_display*.xml, after interface restart)."""
 	try:
 		import skin
 		lista = list(skin.listaAfisaje())
@@ -1111,7 +1173,7 @@ def _temaAfisaj():
 
 
 def _afisajExternIncarcat():
-	"""Tema de afisaj din afara incarcata acum (skin.afisajExternActiv), sau ""."""
+	"""External display theme loaded now (skin.afisajExternActiv), or ""."""
 	try:
 		import skin
 		f = getattr(skin, "afisajExternActiv", None)
@@ -1121,7 +1183,7 @@ def _afisajExternIncarcat():
 
 
 def temaColor():
-	"""Tema color aleasa (TEME_COLOR); „orbita” cand setarea lipseste."""
+	"""Chosen color theme (TEME_COLOR); "orbit" when the setting is missing."""
 	try:
 		v = _cfg().color_tema.value
 	except Exception:
@@ -1130,14 +1192,14 @@ def temaColor():
 
 
 def temaAfisajAleasa():
-	"""Valoarea randului „Tema afișajului” (ecranul si pagina web): fisierul temei, cu „#tema” la temele mari."""
+	"""Value of "Display theme" row (screen and web page): theme file, with "#theme" for large themes."""
 	fisier = _temaAfisaj()
 	return valoareTema(fisier, temaColor()) if colorConfigurabil() else fisier
 
 
 def _migreaza(c):
-	"""Setarea veche „functionare”, salvata (numarul canalului sau nimic), trece o singura data in lista de rotire;
-	apoi se goleste, ca sa nu treaca din nou. Se scrie pe disc la urmatoarea salvare a setarilor."""
+	"""Old "operation" setting, saved (channel number or nothing), migrates once to the rotation list; then
+	it is cleared, so it doesn't migrate again. Written to disk at next settings save."""
 	vechi = c.functionare.saved_value
 	if c.lista.saved_value is None and vechi in LISTA_DIN_FUNCTIONARE and vechi != FUNCTIONARE_IMPLICIT:
 		c.lista.value = LISTA_DIN_FUNCTIONARE[vechi]
@@ -1149,9 +1211,9 @@ def _migreaza(c):
 	_treceRamasPeHm(c)
 
 
-# HDSatelit 0.7.5: data redare.ramas (cat mai e din film) avea numai formatul "minus" (-89). Cine o alesese trece o
-# singura data pe "hm_ms" (1H26 peste o ora, 5648 = 56:48 sub o ora; cererea unui tester), cu durata si eticheta
-# pastrate. Semnul din "trecute" se pune si cand nu era nimic de trecut, ca o alegere facuta dupa actualizare sa ramana.
+# HDSatelit 0.7.5: playback.remaining time (how much is left of the movie) had only "minus" format (-89). Whoever chose
+# it migrates once to "hm_ms" (1H26 over an hour, 5648 = 56:48 under an hour; tester's request), with duration and label
+# preserved. The sign from "elapsed" is also set when there was nothing to migrate, so a choice made after update remains.
 TRECERE_RAMAS = "ramas_hm"
 
 
@@ -1180,12 +1242,12 @@ def _treceRamasPeHm(c):
 
 
 def initConfig():
-	"""config.hds_afisaj si SystemInfo["HdsAfisaj"] (intrarea din meniu)."""
+	"""config.hds_afisaj and SystemInfo["HdsAfisaj"] (menu entry)."""
 	_cereColor()
 	from Components.config import config
 	if "hds_afisaj" in config.content.items:
-		# LCD0612A: o prima initializare cazuta la mijloc (config.hds_afisaj facut, semnalele nu) nu mai lasa meniul
-		# fara Front Panel Display pana la repornire: urmatorul apel (porneste din mytest) le pune.
+		# LCD0612A: a first initialization failed in the middle (config.hds_afisaj done, signals not) no longer leaves
+		# the menu without Front Panel Display until restart: next call (starts from mytest) sets them.
 		_semnaleLipsa(config.hds_afisaj)
 		return
 	from Components.config import ConfigSubsection, ConfigSelection, ConfigText
@@ -1199,11 +1261,12 @@ def initConfig():
 	c.evenimente = ConfigText(default=EVENIMENTE_IMPLICITE, fixed_size=False)
 	c.viteza = ConfigSelection(default=VITEZA_IMPLICITA, choices=alegeriViteza())
 	c.luminozitate = ConfigSelection(default=LUMINA_NESCHIMBATA, choices=alegeriLuminozitate())
+	c.luminozitate_asteptare = ConfigSelection(default=LUMINA_NESCHIMBATA, choices=alegeriLuminozitate())
 	c.luminozitate_noapte = ConfigSelection(default=NOAPTE_LA_FEL, choices=alegeriLuminozitateNoapte())
 	c.noapte_de_la = ConfigSelection(default=NOAPTE_DE_LA_IMPLICIT, choices=alegeriNoapteDeLa())
 	c.noapte_pana_la = ConfigSelection(default=NOAPTE_PANA_LA_IMPLICIT, choices=alegeriNoaptePanaLa())
 	c.text = ConfigText(default="", fixed_size=False)
-	c.oras = ConfigText(default="", fixed_size=False)        # fusul orei din alt oras (de ex. „Asia/Tokyo”)
+	c.oras = ConfigText(default="", fixed_size=False)        # timezone for another city (e.g., "Asia/Tokyo")
 	c.personaj = ConfigSelection(default=P.PORNIT_IMPLICIT, choices=P.alegeriPornit())
 	c.personaj_ritm = ConfigSelection(default=P.RITM_IMPLICIT, choices=P.alegeriRitm())
 	c.personaj_noaptea = ConfigSelection(default=P.NOAPTEA_IMPLICIT, choices=P.alegeriNoaptea())
@@ -1212,7 +1275,7 @@ def initConfig():
 		("osd", _("Imaginea cu OSD")), ("osd_singur", _("Numai OSD"))])
 	c.color_osd_zoom = ConfigSelection(default="100", choices=alegeriColorOsdZoom())
 	c.color_osd_canal = ConfigSelection(default="nu", choices=alegeriColorOsdCanal())
-	# piconul langa numele canalului, pornit din fabrica (forumul nostru 1013 #1597); cine a salvat alta alegere o pastreaza
+	# picon next to channel name, enabled from factory (our forum 1013 #1597); whoever saved another choice keeps it.
 	c.color_picon = ConfigSelection(default="langa_nume", choices=alegeriColorPicon())
 	c.color_tema = ConfigSelection(default=TEMA_COLOR_IMPLICITA, choices=alegeriColorTema())
 	c.color_bara = ConfigSelection(default="da", choices=alegeriColorBara())
@@ -1228,7 +1291,11 @@ def initConfig():
 	c.panou_plan = ConfigText(default="{}", fixed_size=False)
 	for cheie in LED_CONTROALE:
 		setattr(c, cheie, ConfigSelection(default=ledImplicit(cheie), choices=alegeriLed(cheie)))
-	# trecerile facute o singura data (_migreaza), despartite prin virgula; nu se arata nicaieri
+	if all(os.access(n, os.R_OK | os.W_OK) for n in LED_FRONTAL_NODURI) and _profilLedFrontal():
+		c.led_frontal = ConfigSelection(default="fix", choices=[
+			("fix", _("Lumină fixă")), ("clipire", _("Clipire"))])
+		c.led_frontal.addNotifier(_aplicaLedFrontal, initial_call=False)
+	# migrations done once (_migrate), separated by comma; shown nowhere.
 	c.trecute = ConfigText(default="", fixed_size=False)
 	try:
 		_migreaza(c)
@@ -1251,11 +1318,11 @@ def _configurabilSigur(c):
 
 
 def _tftExtern():
-	"""LCD0612A: TFT-ul color separat al Vu+ Duo2 (/dev/lcd2), pe care il deseneaza numai LCD4linux (tipul 9), cu
-	extensia pusa. Pe Duo2 HdsAfisajColor ramane fals (eDBoxLCD e VFD-ul 140x32, motorul color nu are voie pe el)."""
+	"""LCD0612A: Vu+ Duo2's separate color TFT (/dev/lcd2), which only LCD4linux draws (type 9), with extension
+	applied. On Duo2 HdsAfisajColor remains false (eDBoxLCD is the 140x32 VFD, color engine is not allowed on it)."""
 	if _lcdDuo2() is None or esteColor():
 		return False
-	# extensia incarcata, nu numai fisierele ei: o extensie care nu s-a incarcat nu are ce deschide
+	# extension loaded, not just its files: an extension that didn't load has nothing to open
 	from Components.HdsAfisajStapan import MODUL
 	return sys.modules.get(MODUL) is not None
 
@@ -1270,19 +1337,20 @@ def _semnaleLipsa(c):
 
 
 def _puneSemnale(info, c):
-	"""Semnalele afisajului pentru meniu si /menu in web, fiecare separat. LCD0612A (forum 792 #6341 si #6377, adam59,
-	Vu+ Duo2 0.8.0 A5): pana acum toate stateau intr-un singur try, cu afisajConfigurabil (nou in A5) primul; o eroare
-	acolo lasa nepuse si HdsAfisajColor/HdsAfisajSimplu, iar intrarile Front Panel Display (afisajul mic si cel color)
-	disparea; config.hds_afisaj era deja facut, deci nici un initConfig ulterior nu le mai punea."""
+	"""Menu and web /menu display signals, separated. LCD0612A (forum 792 #6341 and #6377, adam59, Vu+ Duo2 0.8.0
+	A5): previously all were in a single thread, with afisajConfigurabil (new in A5) first; an error there left
+	HdsAfisajColor/HdsAfisajSimplu unset, and Front Panel Display entries (small and color displays) disappeared;
+	config.hds_afisaj was already set, so no subsequent initConfig would set them."""
 	def pune(cheie, calcul):
 		try:
 			info[cheie] = bool(calcul())
 		except Exception as e:
 			_jurnal("semnalul %s: %r" % (cheie, e))
-	# Pe LCD color, compatibilitatea cedeaza separat lumina si desenul.
+	# On color LCD, compatibility handles light and drawing separately.
 	pune("HdsAfisajColor", esteColor)
 	pune("HdsAfisajSimplu", lambda: info.get("Display", False) and not esteColor())
 	pune("HdsAfisajTftExtern", _tftExtern)
+	pune("HdsLedFrontal", lambda: hasattr(c, "led_frontal"))
 	pune("HdsAfisaj", lambda: _configurabilSigur(c))
 	_jurnal("semnale: " + " ".join("%s=%s" % (k, info.get(k, "-")) for k in
 		("Display", "HdsAfisaj", "HdsAfisajColor", "HdsAfisajSimplu", "HdsAfisajTftExtern")))
@@ -1294,13 +1362,14 @@ def _cfg():
 	return config.hds_afisaj
 
 
-# valorile permise ale setarilor cu alegeri (ecranul si pagina web)
+# Allowed settings values for choices (screen and web page).
 VALORI = {
 	"control_afisaj": ("auto", "extern"),
 	"stapan_afisaj": ("auto", "imagine", "plugin"),
 	"asteptare": ASTEPTARE,
 	"viteza": VITEZE,
 	"luminozitate": (LUMINA_NESCHIMBATA, LUMINA_OPRITA) + tuple(str(i) for i in range(1, 8)),
+	"luminozitate_asteptare": (LUMINA_NESCHIMBATA, LUMINA_OPRITA) + tuple(str(i) for i in range(1, 8)),
 	"luminozitate_noapte": (NOAPTE_LA_FEL, LUMINA_OPRITA) + tuple(str(i) for i in range(1, 8)),
 	"noapte_de_la": ORE_NOAPTE_DE_LA,
 	"noapte_pana_la": ORE_NOAPTE_PANA_LA,
@@ -1325,10 +1394,11 @@ def seteaza(lista=None, asteptare=None, evenimente=None, viteza=None, luminozita
 		noapte_de_la=None, noapte_pana_la=None, text=None, functionare=None, oras=None, personaj=None, personaj_ritm=None,
 		personaj_noaptea=None, color_live=None, color_picon=None, color_osd_zoom=None, color_osd_canal=None,
 		color_bara=None, color_animatii=None,
-		control_afisaj=None, tema_afisaj=None, leduri=None, color_tema=None, mono_hds=None, stapan_afisaj=None, **panou):
-	"""Schimba, salveaza si aplica pe loc (ecranul si pagina web). Intoarce (reusit, mesaj); o valoare straina nu
-	schimba nimic. `tema_afisaj` e valoarea listei „Tema afișajului”: fisierul temei de afisaj, cu „#tema” la temele
-	noastre mari (aplicate pe loc); numai o tema din afara (alt fisier) cere repornirea interfetei."""
+		control_afisaj=None, tema_afisaj=None, leduri=None, color_tema=None, mono_hds=None, stapan_afisaj=None,
+		luminozitate_asteptare=None, **panou):
+	"""Change, save, and apply immediately (screen and web page). Returns (success, message); an invalid value changes
+	nothing. `tema_afisaj` is the value of the "Display theme" list: the theme file, with "#tema" for our large themes
+	(applied immediately); only an external theme (different file) requires an interface restart."""
 	from Components.config import configfile
 	c = _cfg()
 	if mono_hds is not None and mono_hds not in ("da", "nu"):
@@ -1346,9 +1416,9 @@ def seteaza(lista=None, asteptare=None, evenimente=None, viteza=None, luminozita
 		tema_fisier, tema = citesteTema(tema_afisaj)
 		if tema is not None and colorConfigurabil():
 			color_tema = tema
-		# alegerea fisierului se scrie mereu (explicita: o tema TV straina nu mai pune skin_display-ul ei peste al
-		# nostru); repornirea trebuie numai cand se schimba fisierul sau cand alegi tema noastra peste una din afara
-		# incarcata acum
+		# File selection is always written (explicit: an external TV theme no longer overwrites our skin_display);
+		# restart is only needed when the file changes or when selecting our theme over a currently loaded
+		# external one.
 		repornire = tema_fisier != _temaAfisaj() or (tema is not None and bool(_afisajExternIncarcat()))
 	noi = {}
 	if panou:
@@ -1403,6 +1473,7 @@ def seteaza(lista=None, asteptare=None, evenimente=None, viteza=None, luminozita
 			return False, eroare
 		noi["evenimente"] = scrieEvenimente(ev)
 	valori = {"asteptare": asteptare, "viteza": viteza, "luminozitate": luminozitate,
+		"luminozitate_asteptare": luminozitate_asteptare,
 		"luminozitate_noapte": luminozitate_noapte, "noapte_de_la": noapte_de_la, "noapte_pana_la": noapte_pana_la,
 		"personaj": personaj, "personaj_ritm": personaj_ritm,
 		"personaj_noaptea": personaj_noaptea, "color_live": color_live,
@@ -1476,9 +1547,9 @@ def seteaza(lista=None, asteptare=None, evenimente=None, viteza=None, luminozita
 
 
 def previzualizeaza(lista=None, asteptare=None, termen=None):
-	"""Ecranul de alegere si pagina web: afisajul adevarat arata lista de pe ecran inainte de salvare (None = inapoi la
-	cea salvata). `termen` (secunde, pagina web): previzualizarea se stinge singura daca nu vine alta cerere pana atunci
-	(o pagina inchisa fara „Salvează” sau „Renunță” nu lasa afisajul pe lista nesalvata)."""
+	"""Selection screen and web page: the actual display shows the on-screen list before saving (None = back to
+	saved). `termen` (seconds, web page): preview turns off automatically if no new request arrives (a page closed
+	without "Save" or "Cancel" does not leave the display on the unsaved list)."""
 	for motor in _motoare():
 		intrari = citesteLista(lista) if lista is not None else None
 		asteptare_ = asteptare if lista is not None else None
@@ -1493,14 +1564,14 @@ def previzualizeaza(lista=None, asteptare=None, termen=None):
 
 
 def arePrevizualizare():
-	"""Afisajul arata acum o lista nesalvata (ecranul sau pagina web)."""
+	"""The display now shows an unsaved list (screen or web page)."""
 	return any(m.previzualizare is not None for m in _motoare())
 
 
-# ---------------------------------------------------------------- numarul canalului
+# ---------------------------------------------------------------- channel number
 
 def _numarDinLista(referinte, cheie, deplasare, cheieDe, esteCanal):
-	"""Numarul canalului `cheie` intr-un buchet: deplasare + pozitia lui printre canale (1, 2, ...), sau None."""
+	"""Channel number `cheie` in a bouquet: offset + its position among channels (1, 2, ...), or None."""
 	n = 0
 	for i, r in enumerate(referinte):
 		if i >= MAX_CANALE_NUMARATE:
@@ -1514,7 +1585,7 @@ def _numarDinLista(referinte, cheie, deplasare, cheieDe, esteCanal):
 
 
 def _cateDinLista(referinte, esteCanal):
-	"""Cate canale are buchetul (fara marcaje si dosare), sau None peste MAX_CANALE_NUMARATE intrari."""
+	"""Number of channels in the bouquet (excluding markers and folders), or None over MAX_CANALE_NUMARATE entries."""
 	n = 0
 	for i, r in enumerate(referinte):
 		if i >= MAX_CANALE_NUMARATE:
@@ -1525,9 +1596,9 @@ def _cateDinLista(referinte, esteCanal):
 
 
 def esteBuchet(radacina, dosar):
-	"""Lista de pe televizor are numere numai intr-un buchet, cu aceeasi conditie ca ChannelSelection.setRoot: calea are
-	„FROM BOUQUET”, nu e lista buchetelor („FROM BOUQUET "bouquets.”) si radacina e un dosar. Toate canalele, satelitii
-	si furnizorii nu au numere."""
+	"""The TV list has numbers only in a bouquet, with the same condition as ChannelSelection.setRoot: the path has "FROM
+	BOUQUET", is not the bouquet list ("FROM BOUQUET "bouquets."), and the root is a folder. All channels, satellites, and
+	providers have no numbers."""
 	try:
 		cale = radacina.getPath()
 		return "FROM BOUQUET" in cale and 'FROM BOUQUET "bouquets.' not in cale and bool(radacina.flags & dosar)
@@ -1536,8 +1607,8 @@ def esteBuchet(radacina, dosar):
 
 
 def _serviciulRedat(session):
-	"""Referinta serviciului redat: Navigation are, dupa versiune, getCurrentlyPlayingServiceOrGroup sau numai
-	getCurrentlyPlayingServiceReference (cea din imagine)."""
+	"""Played service reference: Navigation has, depending on the version, getCurrentlyPlayingServiceOrGroup or only
+	getCurrentlyPlayingServiceReference (the one in the image)."""
 	nav = getattr(session, "nav", None)
 	citeste = getattr(nav, "getCurrentlyPlayingServiceOrGroup", None) or getattr(nav,
 		"getCurrentlyPlayingServiceReference", None)
@@ -1545,8 +1616,8 @@ def _serviciulRedat(session):
 
 
 def numarSiCate(session, cate=False):
-	"""(numarul canalului redat, cate canale are buchetul listei) din lista de canale de pe televizor; None unde nu se
-	poate afla (niciodata o exceptie: il cheama si ecranul, si afisajul). Canalele se numara numai cu cate=True."""
+	"""(played channel number, total channels in the list) from the TV channel list; None where unavailable
+	(never an exception: called by both screen and display). Channels are counted only with cate=True."""
 	try:
 		from enigma import eServiceCenter, eServiceReference
 		from Screens.InfoBar import InfoBar
@@ -1563,7 +1634,7 @@ def numarSiCate(session, cate=False):
 		return None, None
 	try:
 		radacina = lista.getRoot()
-		# lista unei retele de cablu (Components/HdsRetele.py): numarul dat de operator, ca pe bara si in lista
+		# Cable network list (Components/HdsRetele.py): number provided by the operator, as on the bar and in the list.
 		retea = getattr(lista, "hdsReteaRadacinii", None)
 		generatie = _fisierulRetelelor(radacina) if retea is not None else None
 		cheie = retea(radacina) if (retea is not None and radacina is not None) else None
@@ -1581,7 +1652,7 @@ def numarSiCate(session, cate=False):
 		return None, None
 	fara = eServiceReference.isDirectory | eServiceReference.isMarker
 	try:
-		# semnele numerotate (Fast Scan) tin locul unui numar, ca in lista si in OE-Alliance (isNumberedMarker = 256)
+		# Numbered markers (Fast Scan) act as a number, as in the list and in OE-Alliance (isNumberedMarker = 256).
 		semn = getattr(eServiceReference, "isNumberedMarker", 256)
 		esteCanal = lambda r: not (r.flags & fara) or bool(r.flags & semn)
 		numar = _numarDinLista(referinte, ref.toCompareString(), deplasare, lambda r: r.toCompareString(), esteCanal)
@@ -1592,8 +1663,8 @@ def numarSiCate(session, cate=False):
 
 
 def _fisierulRetelelor(radacina):
-	"""Versiunea fisierului retelelor (Components/HdsRetele.generatie: fisierul privit chiar acum, citit numai daca s-a
-	schimbat) cand radacina listei e lista unei retele, altfel None. Pentru celelalte liste fisierul nu se priveste."""
+	"""Network file version (Components/HdsRetele.generatie: the file currently being viewed, read only if
+	changed) when the list root is a network list, otherwise None. For other lists, the file is not checked."""
 	try:
 		from Components import HdsRetele
 		if radacina is not None and HdsRetele.e_cale_de_retea(radacina.getPath()):
@@ -1604,11 +1675,11 @@ def _fisierulRetelelor(radacina):
 
 
 def _numarInRetea(lista, cheie, ref, cate, generatie=None):
-	"""(numarul operatorului al canalului redat, cate canale cu numar are lista retelei) sau (None, ...), dupa fisierul
-	retelelor de acum (`generatie`, din _fisierulRetelelor). Un zap care ocoleste lista (din web, din ghid) dupa o
-	scanare noua sau un fisier pus de mana: numarul vine din fisierul nou, iar lista retelei, umpluta din fisierul de
-	dinainte, se umple din nou o data (hdsReteaLaZi), ca numaratoarea sa fie cea noua. Fisier neschimbat: numai
-	privirea fisierului (os.stat), fara citire si fara umplerea listei."""
+	"""(operator number of the played channel, total numbered channels in the network list) or (None, ...), based on
+	the current network file (`generatie`, from _fisierulRetelelor). A zap bypassing the list (from web, from
+	guide) after a new scan or a manually placed file: the number comes from the new file, and the network list,
+	filled from the previous file, is refilled once (hdsReteaLaZi) so the count is the new one. Unchanged
+	file: only file check (os.stat), no reading and no list filling."""
 	try:
 		from Components import HdsRetele
 		info = HdsRetele.pentru_ref(ref.toString())
@@ -1628,14 +1699,14 @@ def _numarInRetea(lista, cheie, ref, cate, generatie=None):
 
 
 def numarCanal(session):
-	"""Numarul canalului redat (cifrele telecomenzii duc la el), sau None."""
+	"""Played channel number (remote control digits lead to it), or None."""
 	return numarSiCate(session)[0]
 
 
-# ---------------------------------------------------------------- afisajul
+# ---------------------------------------------------------------- display
 
 class _Arata(object):
-	"""Ce sta pe afisaj: desenul unei alegeri, cadrul lui, cand s-a citit valoarea si pana cand sta."""
+	"""What is on the display: a choice drawing, its frame, when the value was read, and how long it stays."""
 	__slots__ = ("intrare", "desen", "cadru", "cadruLa", "pana", "cititLa", "pereche", "repeta", "sursa")
 
 	def __init__(self, intrare, desen, pereche, acum, sursa):
@@ -1662,7 +1733,7 @@ class _DataPersonaj(object):
 
 
 class _IntrarePersonaj(object):
-	"""O expresie a personajului pe afisaj, in locul alegerii unui mesaj scurt: id-ul „personaj.<expresia>”."""
+	"""A character expression on the display, instead of a short message choice: "personaj.<expression>" ID."""
 	__slots__ = ("d", "expresie")
 
 	def __init__(self, expresie):
@@ -1674,7 +1745,7 @@ class _IntrarePersonaj(object):
 
 
 def cuEticheta(d, desen):
-	"""Eticheta scurta a datei (1 s), apoi desenul valorii."""
+	"""Short date label (1 s), then the value drawing."""
 	scurt = D.SCURT.get(d.id)
 	if not scurt or desen.bucla:
 		return desen
@@ -1684,7 +1755,7 @@ def cuEticheta(d, desen):
 
 
 class Afisaj(object):
-	"""Tine afisajul la zi: rotirea, derularea, mesajele scurte, asteptarea si luminozitatea."""
+	"""Keeps the display up to date: rotation, scrolling, short messages, waiting, and brightness."""
 
 	def __init__(self, session, cale=None, ceas=None, doarOra=None):
 		self.session = session
@@ -1697,39 +1768,38 @@ class Afisaj(object):
 				self.cale = HdsAfisajDags.DISPOZITIV
 				doarOra = False
 		self.ceas = ceas or time.time
-		# dagsmv200 (profilOra): driverul primeste numai „HH:MM”; ce deseneaza motorul nu ajunge pe panou
+		# dagsmv200 (profilOra): driver receives only "HH:MM"; what the engine draws does not reach the panel.
 		self.doarOra = profilOra() if doarOra is None else doarOra
-		self.oraScrisa = None       # ultimul „HH:MM” scris cu succes
-		self.oraScrisaLa = 0.0      # time.monotonic() la acea scriere
+		self.oraScrisa = None       # Last successfully written "HH:MM".
+		self.oraScrisaLa = 0.0      # time.monotonic() at that write
 		self.ctx = D.Context(session, self.ceas)
-		self.ultim = None           # ultimul sir scris cu succes (octetii, ca text latin-1)
-		self.eroare = None          # ultima eroare de scriere (o singura data in jurnal)
+		self.ultim = None           # Last successfully written string (bytes, as latin-1 text).
+		self.eroare = None          # last write error (only once in the log)
 		self.inAsteptare = False
 		self.lista = []
 		self.evenimente = {}
-		self.previzualizare = None  # lista de pe ecranul de alegere, inainte de salvare
+		self.previzualizare = None  # List on the selection screen, before saving.
 		self.previzualizareAsteptare = None
-		self.previzualizarePana = None  # pagina web: pana cand tine previzualizarea fara o cerere noua
+		self.previzualizarePana = None  # Web page: how long to keep the preview without a new request.
 		self.index = 0
-		self.arata = None           # alegerea de pe afisaj (lista sau asteptarea)
-		self.mesajul = None         # mesajul scurt, peste lista
+		self.arata = None           # Display choice (list or waiting).
+		self.mesajul = None         # Short message, over the list.
 		self.zap = False
-		self.pierdut = False        # tunerul a pierdut semnalul (evTuneFailed)
-		self.motorPana = None       # pana cand se urmareste antena cu motor (dupa un zap), sau None
+		self.pierdut = False        # tuner lost signal (evTuneFailed)
+		self.motorPana = None       # How long to track the motor antenna (after a zap), or None.
 		self.motorMergea = False
 		self.reciteste = False
-		self.lumina = None          # treapta de luminozitate scrisa
+		self.lumina = None          # Written brightness level.
 		self.eroareLumina = False
-		self.stinsDeAsteptare = False  # 0.8.0 FX3: the light was turned off by standby with "Nimic"
-		self.lucrari = {}           # citirile de disc: cheie -> {"rezultat", "cand", "lucreaza"}
+		self.lucrari = {}           # Disk reads: key -> {"result", "when", "working"}.
 		self.zavor = threading.Lock()
-		self.firPeLoc = False       # probele de pe PC: citirea de disc pe loc, fara fir
+		self.firPeLoc = False       # PC probes: disk read on the spot, wireless.
 		self.legatVolum = False
 		self.oprit = False
-		self.pastreazaLaOprire = False  # actualizarea imaginii: „UPD” ramane pe afisaj dupa oprirea interfetei
-		self.personaj = P.Personaj()    # modul „Personaj”: ce expresie si cand (setarile in citesteSetarile)
-		self.scrisLa = None             # cand s-a scris ultima data (expresiile tin CADRU_MINIM_S intre scrieri)
-		self.recEsuatLa = None          # cand a esuat ultima data o inregistrare
+		self.pastreazaLaOprire = False  # Image update: "UPD" remains on the display after interface shutdown.
+		self.personaj = P.Personaj()    # "Character" mode: which expression and when (settings in citesteSetarile).
+		self.scrisLa = None             # When last written (expressions keep CADRU_MINIM_S between writes).
+		self.recEsuatLa = None          # When a recording last failed.
 		from enigma import eTimer
 		self.timer = eTimer()
 		self.timer.callback.append(self._laCeas)
@@ -1740,11 +1810,11 @@ class Afisaj(object):
 			if isinstance(getattr(nav, "record_event", None), list):
 				nav.record_event.append(self._laInregistrare)
 		from Components.config import config
-		# setarile nu au notificari aici: ecranul si pagina web le schimba prin seteaza(), care aplica pe loc
+		# Settings have no notifications here: screen and web page change them via seteaza(), which applies immediately.
 		config.misc.standbyCounter.addNotifier(self._intraInAsteptare, initial_call=False)
 		self._legaUsb(True)
 
-	# ---- setarile ----
+	# ---- settings ----
 
 	def citesteSetarile(self):
 		c = _cfg()
@@ -1770,7 +1840,7 @@ class Afisaj(object):
 		f = self.evenimente.get("evenimente.zap")
 		return f is not None and f.id in ("numar_nume", "numar")
 
-	# ---- oprirea ----
+	# ---- stopping ----
 
 	def opreste(self):
 		self.oprit = True
@@ -1790,7 +1860,7 @@ class Afisaj(object):
 		self._legaUsb(False)
 		if not self.pastreazaLaOprire:
 			if getattr(self, "doarOra", False):
-				# dagsmv200: ultima ora la zi in driver (g_LcdTimeH/M), pentru oprirea completa (neprobat ca ajunge acolo)
+				# dagsmv200: last updated time in driver (g_LcdTimeH/M), for full shutdown (not verified if it reaches there).
 				self.scrieOra(forteaza=True)
 			else:
 				self.scrie(GOL)
@@ -1800,10 +1870,10 @@ class Afisaj(object):
 			except OSError as e:
 				_jurnal("inchiderea panoului: %s" % e)
 
-	# ---- scrierea ----
+	# ---- writing ----
 
 	def scrie(self, sir):
-		"""Scrie sirul de LATIME octeti (text latin-1, din HdsAfisajLitere.octeti) in dispozitiv."""
+		"""Writes the WIDTH-byte string (latin-1 text, from HdsAfisajLitere.octeti) to the device."""
 		from Components.HdsAfisajCompat import permite
 		if not permite("text", color=False):
 			return False
@@ -1845,9 +1915,9 @@ class Afisaj(object):
 		return True
 
 	def scrieOra(self, forteaza=False):
-		"""dagsmv200: scrie ora locala „HH:MM” (exact 5 octeti, fara linie noua) in /dev/dbox/lcd0. Fara `forteaza`,
-		numai cand s-a schimbat minutul sau au trecut DAGS_REIMPROSPATARE_S (o scriere tarzie in /proc/progress pune
-		„Ld..” peste ora)."""
+		"""dagsmv200: writes local time "HH:MM" (exactly 5 bytes, no newline) in /dev/dbox/lcd0. Without `forteaza`,
+		only when the minute has changed or DAGS_REIMPROSPATARE_S have passed (a late write in /proc/progress puts "Ld.."
+		over the time)."""
 		from Components.HdsAfisajCompat import permite
 		if not permite("text", color=False):
 			return False
@@ -1877,14 +1947,14 @@ class Afisaj(object):
 		return True
 
 	def masti(self):
-		"""Mastile de pe afisaj acum (dupa ultimul sir scris)."""
+		"""Masks on the display now (after the last written string)."""
 		if getattr(self, "doarOra", False):
 			if self.oraScrisa is None:
 				return mastiDinSir(None)
 			return mastiDinSir(L.octetiText(self.oraScrisa.replace(":", "")).decode("latin-1"))
 		return mastiDinSir(self.ultim)
 
-	# ---- pasul ----
+	# ---- step ----
 
 	def _laCeas(self):
 		if self.oprit:
@@ -1897,23 +1967,23 @@ class Afisaj(object):
 			_jurnal("pasul afisajului: %r" % (e,))
 			ms = int(DORMI_MAXIM_S * 1000)
 		if getattr(self, "doarOra", False) and not self.oprit:
-			# dagsmv200: ora se tine pe panou si cand pasul motorului cade
+			# dagsmv200: time is kept on the panel even when the motor step fails.
 			try:
 				self.scrieOra()
 			except Exception as e:
 				_jurnal("ora pe afisaj: %r" % (e,))
-		# Vedem repede pornirea sau oprirea unui plugin de afisaj.
+		# We quickly see the start or stop of a display plugin.
 		self.timer.start(min(ms, 1000), True)
 
 	def acum(self):
-		"""Un pas pe loc (dupa o schimbare), apoi ceasul se pune din nou."""
+		"""One step on the spot (after a change), then the clock is set again."""
 		self.timer.stop()
 		self._laCeas()
 
 	actualizeaza = acum
 
 	def reporneste(self):
-		"""Alegerea de acum se ia de la capat (setarile s-au schimbat)."""
+		"""Current choice is restarted (settings changed)."""
 		self.arata = None
 		self.index = 0
 		self.acum()
@@ -1925,7 +1995,7 @@ class Afisaj(object):
 
 
 	def pas(self, acum=None):
-		"""Un pas: cadrul de acum pe afisaj; intoarce cate ms pana la pasul urmator."""
+		"""One step: current frame on the display; returns ms until the next step."""
 		if not self.permiteMotor():
 			self._cedat = True
 			return 1000
@@ -1935,7 +2005,7 @@ class Afisaj(object):
 		acum = self.ceas() if acum is None else acum
 		self._legaVolumul(True)
 		if self.previzualizarePana is not None and acum + TOLERANTA_S >= self.previzualizarePana:
-			# pagina web care a previzualizat s-a inchis fara „Salvează” sau „Renunță”: inapoi la lista salvata
+			# Web page that previewed closed without "Save" or "Cancel": back to the saved list.
 			self.previzualizare = None
 			self.previzualizareAsteptare = None
 			self.previzualizarePana = None
@@ -1949,7 +2019,7 @@ class Afisaj(object):
 			self._motorul(acum)
 		if self.mesajul is not None and acum + TOLERANTA_S >= self.mesajul.pana:
 			self.mesajul = None
-			self.arata = None      # alegerea intrerupta reia de la capat
+			self.arata = None      # Interrupted choice resumes from the start.
 		self._personajul(acum)
 		if self.mesajul is not None:
 			a = self.mesajul
@@ -1960,7 +2030,7 @@ class Afisaj(object):
 		self._avanseaza(a, acum)
 		sir = L.octeti(a.masti()).decode("latin-1")
 		compact = a.intrare.d.id in ("ceas.ora", "asteptare.ora", "asteptare.ora_data")
-		# dupa o scriere cazuta se incearca din nou, chiar daca sirul e acelasi cu ultimul scris
+		# After a failed write, it tries again, even if the string is the same as the last written one.
 		if sir != self.ultim or self.eroare is not None or compact != getattr(self, "_duoCompact", False):
 			self._duoCompact = compact
 			if self.scrie(sir):
@@ -1969,8 +2039,8 @@ class Afisaj(object):
 		return self._pana(a, acum)
 
 	def _pana(self, a, acum):
-		"""Milisecundele pana la pasul urmator: cadrul urmator, sfarsitul alegerii, recitirea valorii, cel mult
-		DORMI_MAXIM_S (luminozitatea de noapte, alegerile care reapar)."""
+		"""Milliseconds until the next step: next frame, end of choice, re-reading the value, at most
+		DORMI_MAXIM_S (night brightness, reappearing choices)."""
 		cand = [acum + DORMI_MAXIM_S]
 		ms = a.desen.durate[a.cadru]
 		if len(a.desen.cadre) > 1 and ms > 0 and (a.repeta or a.cadru + 1 < len(a.desen.cadre)):
@@ -2009,9 +2079,9 @@ class Afisaj(object):
 			a.cadruLa = sfarsit
 			pasi += 1
 		if pasi > n:
-			a.cadruLa = acum     # ceasul a intarziat mult: nu se prind din urma toti pasii
+			a.cadruLa = acum     # Clock lagged significantly: not all steps are caught up.
 
-	# ---- valorile ----
+	# ---- values ----
 
 	def _valoare(self, d):
 		v = D.citeste(d, self.ctx)
@@ -2064,13 +2134,13 @@ class Afisaj(object):
 		if p <= 0:
 			return None
 		if p == 60:
-			return (int(a.cititLa // 60) + 1) * 60.0 + 0.2     # inceputul minutului urmator
+			return (int(a.cititLa // 60) + 1) * 60.0 + 0.2     # beginning of the next minute
 		if p == 1:
 			return int(a.cititLa) + 1.05
 		return a.cititLa + p
 
 	def _fa(self, intrare, acum, singur, sursa):
-		"""Citeste valoarea si face desenul unei alegeri; None cand nu e nimic de aratat."""
+		"""Reads the value and draws a choice; None when there is nothing to show."""
 		v = self._valoare(intrare.d)
 		per = D.pereche(intrare.d, intrare.f, v)
 		desen = D.deseneaza(per, self.viteza(), singur)
@@ -2097,7 +2167,7 @@ class Afisaj(object):
 		return total
 
 	def _reciteste(self, a, acum, singur):
-		"""Valoarea alegerii de pe afisaj, citita din nou. False cand nu mai e nimic de aratat."""
+		"""Display choice value, re-read. False when there is nothing left to show."""
 		a.cititLa = acum
 		v = self._valoare(a.intrare.d)
 		per = D.pereche(a.intrare.d, a.intrare.f, v)
@@ -2123,7 +2193,7 @@ class Afisaj(object):
 		r = self._candCiteste(a)
 		return r is not None and acum + TOLERANTA_S >= r
 
-	# ---- lista si asteptarea ----
+	# ---- list and wait ----
 
 	def _rotire(self, acum):
 		lista = self.listaActiva()
@@ -2147,11 +2217,11 @@ class Afisaj(object):
 				self.index = i
 				self.arata = a
 				return a
-		# nimic de aratat acum: ora, pana la urmatoarea incercare
+		# Nothing to show now: time, until the next attempt.
 		d, f = D.alegere(ORA)
 		a = self._fa(Intrare(d, f), acum, True, "rotire")
 		a.pana = acum + DURATA_FIXA_S
-		self.index = (start - 1) % n if n else 0     # urmatoarea incercare porneste tot de la `start`
+		self.index = (start - 1) % n if n else 0     # Next attempt starts from `start` again.
 		self.arata = a
 		return a
 
@@ -2167,17 +2237,17 @@ class Afisaj(object):
 			d, f = D.alegere(ALEGERE_ASTEPTARE["ora"])
 			nou = self._fa(Intrare(d, f), acum, True, "asteptare")
 		if a is not None and a.sursa == "asteptare" and nou.desen.cadre == a.desen.cadre:
-			a.cititLa = acum       # acelasi desen: animatia (ora si data pe rand) merge mai departe
+			a.cititLa = acum       # Same drawing: animation (time and date in turn) continues.
 			return a
 		self.arata = nou
 		return nou
 
-	# ---- mesajele scurte ----
+	# ---- short messages ----
 
 	def mesaj(self, id_data, valoare, secunde=None):
-		"""Un mesaj scurt peste lista (volumul, cifrele tastate, canalul nou...), numai daca e ales si receptorul nu e
-		in asteptare. Intoarce True daca s-a aratat. Unele mesaje sunt si evenimente ale personajului: expresia lor
-		trece dupa mesaj (sau singura, cand mesajul nu e ales)."""
+		"""A short message over the list (volume, typed digits, new channel...), only if selected and receiver is not
+		in standby. Returns True if shown. Some messages are also character events: their expression passes after the
+		message (or alone, when the message is not selected)."""
 		self._personajEveniment(_PERSONAJ_LA_MESAJ.get(id_data), valoare)
 		if not self._puneMesaj(id_data, valoare, secunde):
 			return False
@@ -2194,8 +2264,8 @@ class Afisaj(object):
 		m = self.mesajul
 		if m is not None and m.intrare.d.id == id_data and m.pereche == per and per is not None and (m.desen.bucla or
 				m.desen.fix()):
-			# acelasi mesaj, aceeasi valoare, desen fix sau in bucla (antena care merge, progresul care sta): numai tine
-			# mai mult, fara sa reia animatia de la capat
+			# Same message, same value, fixed or looped drawing (moving antenna, static progress): just lasts
+			# longer, without restarting the animation.
 			m.pana = max(m.pana, acum + (secunde if secunde is not None else MESAJ_S))
 			return True
 		desen = D.deseneaza(per, self.viteza())
@@ -2212,12 +2282,12 @@ class Afisaj(object):
 		return True
 
 	def gataMesaj(self, id_data, dupa=0.0):
-		"""Mesajul `id_data` (daca e pe afisaj) se incheie acum, sau peste `dupa` secunde."""
+		"""The `id_data` message (if on display) ends now, or in `dupa` seconds."""
 		if self.mesajul is not None and self.mesajul.intrare.d.id == id_data:
 			self.mesajul.pana = min(self.mesajul.pana, self.ceas() + dupa)
 			self.acum()
 
-	# ---- evenimentele ----
+	# ---- events ----
 
 	def _laEveniment(self, ev):
 		try:
@@ -2225,12 +2295,12 @@ class Afisaj(object):
 		except ImportError:
 			return
 		if ev == iPlayableService.evStart:
-			# lista de canale e deja pe canalul nou dupa ce bucla termina zap-ul: numararea se face atunci, o data;
-			# la evEnd nu se scrie nimic (intre doua numere ar aparea ora)
+			# Channel list is already on the new channel after the loop finishes the zap: counting is done then, once; at
+			# evEnd nothing is written (time would appear between two numbers).
 			self.zap = True
 			self.timer.start(0, True)
 		elif ev == iPlayableService.evTuneFailed:
-			# semnalul s-a pierdut (la zap sau pe acelasi canal): numai „----”, daca e ales; canalul e acelasi
+			# Signal lost (at zap or on the same channel): only "----", if selected; channel is the same.
 			self.pierdut = True
 			self.timer.start(0, True)
 		elif ev is not None and ev in [getattr(iPlayableService, n, None) for n in _EV_INFO]:
@@ -2255,9 +2325,9 @@ class Afisaj(object):
 			self.ctx.cate = cate
 			self.ctx.numarAflat = True
 		if self.arata is not None and self.arata.sursa == "rotire":
-			self.arata = None          # alegerea de acum, cu valorile canalului nou
+			self.arata = None          # Current choice, with new channel values.
 		if self.mesajul is not None and self.mesajul.intrare.d.id in _SE_INCHEIE_LA_ZAP:
-			self.mesajul = None        # cifrele tastate au dus aici; numele si semnalul canalului vechi nu mai sunt
+			self.mesajul = None        # Typed digits led here; old channel name and signal are gone.
 		if "evenimente.motor" in self.evenimente:
 			self.motorPana = (self.ceas() if acum is None else acum) + MOTOR_ASTEAPTA_S
 		if "evenimente.zap" in self.evenimente:
@@ -2265,9 +2335,9 @@ class Afisaj(object):
 		self._personajEveniment("canal", pas=False)
 
 	def _motorul(self, acum):
-		"""Antena cu motor, dupa un zap: cat se misca, mesajul ei (sagetile sau pozitia); la sosire, pozitia. Starea
-		vine din Components/HdsMotorStare.py (o intrebare in nucleu), o data pe secunda, numai in fereastra de dupa zap
-		si cat merge antena."""
+		"""Motor antenna, after a zap: while moving, its message (arrows or position); upon arrival, position. Status
+		comes from Components/HdsMotorStare.py (a kernel query), once per second, only in the window after zap and while
+		the antenna moves."""
 		s = D.stareMotor()
 		if s is not None and s.get("misca"):
 			self.motorMergea = True
@@ -2286,7 +2356,7 @@ class Afisaj(object):
 			self.motorPana = None
 
 	def _dupaZap(self):
-		"""Zap-ul, pe loc (acelasi drum ca dupa evStart)."""
+		"""Zap, on the spot (same path as after evStart)."""
 		self.zap = True
 		self.acum()
 
@@ -2300,7 +2370,7 @@ class Afisaj(object):
 				self.reciteste = True
 				self.timer.start(0, True)
 		elif ev == getattr(iRecordableService, "evEnd", None):
-			# inregistrarea s-a terminat: zambetul, afara de cazul ca a esuat de curand
+			# Recording finished: smile, unless it failed recently.
 			acum = self.ceas()
 			if self.recEsuatLa is None or not 0.0 <= acum - self.recEsuatLa <= REC_ESUAT_S:
 				self._personajEveniment("rec_gata", pas=False)
@@ -2326,8 +2396,8 @@ class Afisaj(object):
 			lista.remove(self._laPartitie)
 
 	def _legaVolumul(self, leaga):
-		"""Volumul (notificatorul config.audio.volume, scris de VolumeControl la fiecare schimbare) si mutul (fereastra
-		Mute). VolumeControl apare dupa pornirea afisajului, deci legarea se incearca la fiecare pas pana reuseste."""
+		"""Volume (config.audio.volume notifier, written by VolumeControl on every change) and mute (Mute window).
+		VolumeControl appears after display startup, so binding is attempted at every step until successful."""
 		if leaga == self.legatVolum:
 			return
 		try:
@@ -2378,15 +2448,15 @@ class Afisaj(object):
 	def _iesiDinAsteptare(self):
 		self.inAsteptare = False
 		self.arata = None
-		# o scriere din asteptare poate fi aruncata de driver (vfd 0 si „off”): urmatorul sir se scrie oricum
+		# A write from standby can be discarded by the driver (vfd 0 and "off"): the next string is written anyway.
 		self.ultim = None
 		self._personajEveniment("iesire_asteptare", pas=False)
 		self.acum()
 
-	# ---- personajul ----
+	# ---- character ----
 
 	def _starePersonaj(self, acum):
-		"""Ce trebuie sa stie HdsAfisajPersonaj.Personaj la pasul de acum (HdsAfisajPersonaj.Stare)."""
+		"""What HdsAfisajPersonaj.Personaj needs to know at the current step (HdsAfisajPersonaj.Stare)."""
 		m = self.mesajul
 		stins = False
 		if self.inAsteptare:
@@ -2397,7 +2467,7 @@ class Afisaj(object):
 			scrieDe=(self.scrisLa + P.CADRU_MINIM_S) if self.scrisLa is not None else 0.0)
 
 	def _personajul(self, acum):
-		"""Expresia personajului care incepe acum (a unui eveniment sau la intamplare), ca mesaj cu sursa „personaj”."""
+		"""Character expression starting now (of an event or random), as a message with source "personaj"."""
 		if not self.personaj.pornit:
 			return
 		e = self.personaj.pas(acum, self._starePersonaj(acum))
@@ -2411,27 +2481,27 @@ class Afisaj(object):
 		self.mesajul = a
 
 	def _personajCand(self, acum):
-		"""Cand vine urmatoarea expresie (pentru ceasul motorului), sau None."""
+		"""When the next expression comes (for the motor clock), or None."""
 		if not self.personaj.pornit:
 			return None
 		return self.personaj.cand(acum, self._starePersonaj(acum))
 
 	def _personajEveniment(self, nume, valoare=None, pas=True):
-		"""Un eveniment al personajului. pas=True: in afara pasului motorului, deci pasul se face imediat dupa."""
+		"""A character event. step=True: outside the motor step, so the step is taken immediately after."""
 		if nume is None or self.oprit or not self.personaj.pornit:
 			return
 		if self.personaj.eveniment(nume, self.ceas(), valoare) and pas:
 			self.timer.start(0, True)
 
 	def arataExpresia(self, e):
-		"""Previzualizarea din ecran si din pagina web: expresia pe afisaj acum, o data (si cu modul oprit)."""
+		"""Preview from screen and web page: expression on display now, once (and with mode off)."""
 		self._puneExpresia(e, self.ceas())
 		self.acum()
 
 	# ---- luminozitatea ----
 
 	def esteNoapte(self, acum=None):
-		"""Ora de acum e in noaptea afisajului („Noaptea începe”, „Noaptea se termină”): luminozitatea si personajul."""
+		"""Current time is in the display night ("Night starts", "Night ends"): brightness and character."""
 		c = _cfg()
 		h = time.localtime(self.ceas() if acum is None else acum).tm_hour
 		try:
@@ -2441,7 +2511,7 @@ class Afisaj(object):
 		return (h >= de_la or h < pana_la) if de_la > pana_la else (de_la <= h < pana_la)
 
 	def treaptaDorita(self, acum=None):
-		"""Treapta 1-7 pentru ora de acum; 0 stinge, None nu schimba lumina."""
+		"""Level 1-7 for current time; 0 turns off, None does not change light."""
 		c = _cfg()
 		zi, noapte = c.luminozitate.value, c.luminozitate_noapte.value
 		if zi == LUMINA_NESCHIMBATA and noapte == NOAPTE_LA_FEL:
@@ -2451,14 +2521,32 @@ class Afisaj(object):
 			return 0 if noapte == LUMINA_OPRITA else int(noapte)
 		if zi == LUMINA_OPRITA:
 			return 0
-		# ziua „neschimbata” dupa o noapte mai slaba: inapoi la treapta cea mai mare
+		# Day "unchanged" after a dimmer night: back to the highest level.
 		return int(zi) if zi != LUMINA_NESCHIMBATA else len(TREPTE_LUMINA)
 
 	def stinsInAsteptare(self):
-		"""0.8.0 FX3: in standby with "Nimic (afișaj stins)" the front light goes off too (brightness 0), not only the
+		"""0.8.0 FX3: in standby with "Nothing (display off)" the front light goes off too (brightness 0), not only the
 		text. On Vu+ Zero 4K the lit logo stayed on at the day level."""
 		return (getattr(self, "inAsteptare", False) and getattr(self, "previzualizareAsteptare", None) is None
 			and _cfg().asteptare.value == "stins")
+
+	def _treaptaAsteptare(self, acum):
+		"""Return a temporary level only for real standby, never for a preview."""
+		if not getattr(self, "inAsteptare", False) or getattr(self, "previzualizareAsteptare", None) is not None:
+			return None
+		alegere = _cfg().luminozitate_asteptare.value
+		stins = self.stinsInAsteptare()
+		if not stins and alegere == LUMINA_NESCHIMBATA:
+			return None
+		protejat = tineCipAprins()
+		if stins and not protejat:
+			return 0
+		if alegere == LUMINA_OPRITA:
+			return 1 if protejat else 0
+		if alegere != LUMINA_NESCHIMBATA:
+			return int(alegere)
+		# These panels must stay powered even when the text is blank.
+		return 1 if self.treaptaDorita(acum) == 0 else None
 
 	def _lumineaza(self, acum):
 		from Components.HdsAfisajCompat import permite
@@ -2466,37 +2554,50 @@ class Afisaj(object):
 			self.lumina = None
 			return
 		cale, trepte = caleLumina()
-		if self.stinsInAsteptare() and not tineCipAprins():
-			treapta = 0
-			self.stinsDeAsteptare = True
+		if cale is None:
+			return
+		# Recover a pending restore once, including after a UI restart.
+		if not hasattr(self, "luminaInainte"):
+			self.luminaInainte = _luminaBruta(LUMINA_SALVATA) or None
+		treapta = self._treaptaAsteptare(acum)
+		if treapta is not None:
+			if self.luminaInainte is None:
+				# An empty string marks an unreadable node. Never sample it again after dimming.
+				self.luminaInainte = _luminaBruta(cale)
+				if self.luminaInainte:
+					try:
+						with open(LUMINA_SALVATA, "x", encoding="ascii") as f:
+							f.write(self.luminaInainte)
+					except OSError:
+						pass
+			restaureaza = False
 		else:
 			treapta = self.treaptaDorita(acum)
-			if getattr(self, "stinsDeAsteptare", False):
-				# out of standby: the level chosen for the hour; with the brightness left unchanged, the top step (as
-				# after a dimmer night in treaptaDorita), since the light was turned off by us
-				self.stinsDeAsteptare = False
-				if treapta is None:
-					treapta = len(trepte) if trepte else None
-		if self.stinsInAsteptare() and tineCipAprins() and treapta == 0:
-			treapta = 1
-		if treapta is None or treapta == self.lumina:
-			return
-		if cale is None:
+			restaureaza = self.luminaInainte is not None
+			if restaureaza and treapta is None and not self.luminaInainte:
+				treapta = len(trepte)
+		if not restaureaza and (treapta is None or treapta == self.lumina):
 			return
 		try:
 			with open(cale, "w", encoding="ascii") as f:
-				f.write(valoareLumina(treapta, trepte))
+				f.write(self.luminaInainte if treapta is None else valoareLumina(treapta, trepte))
 			self.lumina = treapta
+			if restaureaza:
+				self.luminaInainte = None
+				try:
+					os.remove(LUMINA_SALVATA)
+				except OSError:
+					pass
 			self.eroareLumina = False
 		except (IOError, OSError) as e:
 			if not self.eroareLumina:
 				_jurnal("nu pot scrie luminozitatea: %s" % e)
 			self.eroareLumina = True
 
-	# ---- starea, pentru ecran si web ----
+	# ---- status, for screen and web ----
 
 	def textAcum(self):
-		"""Ce arata afisajul, ca text de citit (ecranul si pagina web): textul intreg al alegerii, fara derulare."""
+		"""What the display shows, as readable text (screen and web page): full choice text, no scrolling."""
 		a = self.mesajul or self.arata
 		if a is None or not a.pereche:
 			return u""
@@ -2514,23 +2615,23 @@ class Afisaj(object):
 		return u""
 
 	def ceArata(self):
-		"""(sursa, id-ul alegerii) de pe afisaj acum: sursa e „rotire”, „asteptare” sau „mesaj”."""
+		"""(source, choice ID) on display now: source is "rotation", "waiting", or "message"."""
 		a = self.mesajul or self.arata
 		if a is None:
 			return None, None
 		return a.sursa, a.intrare.id()
 
 
-# citirile care fac diferente intre doua momente (procesorul, reteaua, debitul frecventei): o citire la deschidere, ca
-# prima valoare aratata sa aiba deja una de dinainte
+# Reads that make differences between two moments (CPU, network, frequency rate): a read at opening, so the
+# first shown value already has a previous one.
 _CU_DIFERENTA = ("receptor.incarcare", "retea.viteza", "semnal.debit")
 
 
 class Valori(object):
-	"""Valorile de acum pentru ecranul de alegere si pentru pagina web: citite cu un Context al lor (numarul canalului
-	numarat o data, la deschidere); citirile de disc raman cele tinute de afisaj (sau lipsesc, si se arata exemplul).
-	O data se citeste o singura data pe moment (cel mult o data pe secunda, sau cat perioada ei, cel mult VALOARE_S):
-	formatele aceleiasi date dintr-o grupa au aceeasi valoare, iar o citire cu diferenta nu se face de doua ori la rand."""
+	"""Current values for selection screen and web page: read with their own Context (channel number counted
+	once, at opening); disk reads remain those held by the display (or missing, and the example is shown).
+	A date is read once per moment (at most once per second, or its period, at most VALOARE_S): formats
+	of the same date in a group have the same value, and a read with difference is not done twice in a row."""
 
 	VALOARE_S = 5.0
 
@@ -2545,9 +2646,9 @@ class Valori(object):
 				D.citeste(d, self.ctx)
 
 	def reimprospateaza(self):
-		"""Inaintea unei noi citiri (pagina web, la cateva secunde): informatiile serviciului se citesc din nou, iar
-		citirile care fac diferente (procesorul, reteaua) raman legate de cea de dinainte; numarul canalului se
-		numara din nou cel mult o data la RENUMARARE_S."""
+		"""Before a new read (web page, every few seconds): service info is read again, and reads that
+		make differences (CPU, network) remain linked to the previous one; channel number is
+		recounted at most once at RENUMARARE_S."""
 		self.ctx.laInfo()
 		if self.ctx.ceas() - self.numaratLa >= RENUMARARE_S:
 			self.ctx.numarAflat = False
@@ -2555,7 +2656,7 @@ class Valori(object):
 				self._memo.pop(id_, None)
 
 	def _numara(self):
-		"""Numarul canalului si cate canale are buchetul: de la afisaj, daca le-a numarat, altfel o data aici."""
+		"""Channel number and total channels in bouquet: from display, if it counted them, otherwise once here."""
 		if self.ctx.numarAflat:
 			return
 		self.ctx.numarAflat = True
@@ -2594,7 +2695,7 @@ class Valori(object):
 		return v
 
 	def desen(self, d, f, viteza, singur=False):
-		"""(Desen, exemplu) pentru o alegere: valoarea de acum, altfel exemplul (exemplu=True)."""
+		"""(Drawing, example) for a choice: current value, otherwise example (example=True)."""
 		desen = D.deseneaza(D.pereche(d, f, self.valoare(d)), viteza, singur)
 		if desen is not None:
 			return desen, False
@@ -2602,7 +2703,7 @@ class Valori(object):
 
 
 def mastiDinSir(sir):
-	"""Mastile pe care le aprinde un sir scris in afisaj (inversul lui HdsAfisajLitere.octeti)."""
+	"""Masks lit by a string written to the display (inverse of HdsAfisajLitere.octeti)."""
 	if not sir:
 		return [L.GOL] * LATIME
 	invers = _inversOcteti()
@@ -2623,7 +2724,7 @@ _afisaj = None
 
 
 def porneste(session):
-	"""Din mytest.py, dupa ce exista sesiunea. Fara afisaj nu face nimic."""
+	"""Start the front panel, including receivers with only an LED."""
 	global _COLOR_INCHIS
 	_COLOR_INCHIS = False
 	initConfig()
@@ -2633,9 +2734,13 @@ def porneste(session):
 	AT.porneste(session)
 	aplicaLeduri(forteaza=True)
 	try:
+		from Components.config import config
+		frontal = getattr(config.hds_afisaj, "led_frontal", None)
+		if frontal is not None:
+			_aplicaLedFrontal(frontal)
 		legaLedInAsteptare()
 	except Exception as e:
-		_jurnal("ledul in asteptare: %r" % (e,))
+		_jurnal("front LED startup: %r" % (e,))
 	_pornesteAfisaj(session)
 
 
@@ -2644,12 +2749,12 @@ def _pornesteAfisaj(session):
 	if _COLOR_INCHIS or _afisaj is not None:
 		return
 	if "info" not in _COLOR:
-		# Nu alegem protocolul celor patru cifre cat timp geometria este necunoscuta.
+		# We do not choose the four-digit protocol while the geometry is unknown.
 		_COLOR_SESIUNE[:] = [session]
 		_cereColor()
 		return
 	if not disponibil() or monocromDisponibil():
-		# Panoul bitmap este scris numai de desktopul LCD, niciodata cu textul celor patru cifre.
+		# The bitmap panel is written only by the LCD desktop, never with the four-digit text.
 		return
 	info = colorInfo()
 	if info is not None:
@@ -2662,7 +2767,7 @@ def _pornesteAfisaj(session):
 
 
 def opreste():
-	"""La iesirea din enigma2: afisajul ramane gol (in oprirea completa il tine microcontrolerul)."""
+	"""On enigma2 exit: display remains empty (in full shutdown it is held by the microcontroller)."""
 	global _afisaj, _COLOR_INCHIS
 	_COLOR_INCHIS = True
 	_COLOR_SESIUNE[:] = []
@@ -2685,7 +2790,7 @@ def actualizeaza():
 
 
 def arataInAsteptare():
-	"""False numai cand asteptarea e „nimic” (stins); pentru /proc/stb/power/vfd (Components/HdsStandbyTv.py) si
+	"""False only when waiting is "nothing" (off); for /proc/stb/power/vfd (Components/HdsStandbyTv.py) and
 	power4x7standby (aplicaAfisajInAsteptare)."""
 	try:
 		return _cfg().asteptare.value != "stins"
@@ -2701,7 +2806,7 @@ def _motoare():
 
 
 def motorPornit():
-	"""Porneste urmarirea antenei si fara zap, pe fiecare afisaj activ."""
+	"""Starts antenna tracking even without zap, on every active display."""
 	for motor in _motoare():
 		try:
 			if "evenimente.motor" in motor.evenimente and not motor.inAsteptare:
@@ -2715,9 +2820,9 @@ ACTUALIZARE_S = 3600.0
 
 
 def actualizare(pornita=True, procent=None):
-	"""Actualizarea imaginii (ecranul de actualizare, inainte de scriere): „UPD” (sau U si procentul) pe afisaj, daca
-	mesajul „Actualizarea imaginii” e ales, si afisajul nu se mai goleste la oprirea interfetei (scrierea merge cu
-	enigma2 oprit, deci „UPD” ramane cat scrie). pornita=False: scrierea nu a pornit, afisajul revine. Nu arunca."""
+	"""Image update (update screen, before writing): "UPD" (or U and percentage) on display, if "Image update" message
+	is selected, and the display no longer clears on interface shutdown (writing works with enigma2 stopped,
+	so "UPD" remains while writing). started=False: writing has not started, display returns. Do not discard."""
 	reusit = False
 	for motor in _motoare():
 		try:
@@ -2735,8 +2840,8 @@ def actualizare(pornita=True, procent=None):
 
 
 def arataExpresia(id_expresie):
-	"""Ecranul si pagina web: expresia aleasa a personajului pe afisaj, acum, o data (si cu modul oprit). Intoarce
-	(reusit, mesaj)."""
+	"""Screen and web page: selected character expression on display, now, once (and with mode off). Returns
+	(success, message)."""
 	e = P.expresie(id_expresie)
 	if e is None:
 		return False, _("Valoarea „%s” nu se poate alege aici.") % ("%s" % id_expresie)[:20]
@@ -2753,7 +2858,7 @@ def arataExpresia(id_expresie):
 
 
 def mesaj(id_data, valoare, secunde=None):
-	"""Pentru alte module: un mesaj scurt pe afisaj (de ex. progresul unei cautari). Nu arunca."""
+	"""For other modules: a short message on the display (e.g., search progress). Do not discard."""
 	from Components import HdsAfisajTableta as AT
 	tableta = AT.mesaj(id_data, valoare, secunde)
 	if _afisaj is None:
@@ -2766,13 +2871,13 @@ def mesaj(id_data, valoare, secunde=None):
 
 
 def cifre(text):
-	"""Cifrele tastate pe telecomanda (fereastra NumberZap), pana la ultima + CIFRE_S."""
+	"""Digits typed on remote (NumberZap window), until the last one + CIFRE_S."""
 	return mesaj("evenimente.cifre", text, CIFRE_S)
 
 
 def cifreGata():
-	"""Fereastra NumberZap s-a inchis: cifrele raman cel mult CIFRE_DUPA_OK_S, pana la zap (evStart le incheie), ca
-	intre cifre si canalul nou sa nu apara valorile canalului vechi."""
+	"""NumberZap window closed: digits remain at most CIFRE_DUPA_OK_S, until zap (evStart ends them), so old
+	channel values do not appear between digits and the new channel."""
 	for motor in _motoare():
 		try:
 			motor.gataMesaj("evenimente.cifre", CIFRE_DUPA_OK_S)
@@ -2781,7 +2886,7 @@ def cifreGata():
 
 
 def stare():
-	"""Pentru ecran si pentru GET /api/afisaj."""
+	"""For screen and for GET /api/afisaj."""
 	from Components import HdsAfisajPagini as PP
 	c = _cfg()
 	from Components.HdsAfisajCompat import stare as stareCompat
@@ -2821,6 +2926,7 @@ def stare():
 		"asteptare": c.asteptare.value,
 		"viteza": c.viteza.value,
 		"luminozitate": c.luminozitate.value,
+		"luminozitate_asteptare": c.luminozitate_asteptare.value,
 		"luminozitate_noapte": c.luminozitate_noapte.value,
 		"leduri": controaleLed(),
 		"noapte_de_la": c.noapte_de_la.value,
@@ -2851,7 +2957,7 @@ def stare():
 		"panou_stare_rame": PP.stareRame(),
 	}
 
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+# Startup durations separate CPU waiting, without private texts or arguments.
 try:
 	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
 except ImportError:

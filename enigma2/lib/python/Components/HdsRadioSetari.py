@@ -2,32 +2,32 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsRadioSetari.py: setarile ecranului radio (config.hds_radio) si semnul „ecranul radio se vede acum”.
+# HdsRadioSetari.py: radio screen settings (config.hds_radio) and the "radio screen is now visible" flag.
 #
-# Aceleasi alegeri si aceleasi texte le folosesc ecranul de setari de pe televizor (Screens/HdsEcranRadio.py) si
-# pagina web (Plugins/Extensions/HdsWebControl/radio_web.py): tabelele de aici sunt singura sursa.
+# The same choices and texts are used by the settings screen on the TV (Screens/HdsEcranRadio.py) and the web
+# page (Plugins/Extensions/HdsWebControl/radio_web.py): the tables here are the only source.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: config.py se ia abia in initConfig(), ca probele de pe PC sa
-# poata da config-ul lor. Textele din tabele sunt marcate cu N_ (xgettext, --keyword=N_) si se traduc la folosire.
+# The file imports nothing from enigma2 on load: config.py is only retrieved in initConfig(), so that PC tests can provide
+# their own config. The texts in the tables are marked with N_ (xgettext, --keyword=N_) and are translated upon use.
 #
-# ecran_radio_vizibil(): True cat fereastra radio e aratata pe televizor. Il pot citi alte module (de exemplu
-# mesajele de ecran negru ale barei) fara sa importe ecranul; il pune numai fereastra radio. ecran_numai_sunet():
-# True cat fereastra radio e aratata pe un canal TV care trimite numai sunet (nu pe un post de radio).
+# ecran_radio_vizibil(): True while the radio window is shown on the TV. Other modules can read it (e.g., bar
+# black screen messages) without importing the screen; only the radio window sets it. ecran_numai_sunet(): True
+# while the radio window is shown on a TV channel that sends only audio (not on a radio station).
 #
-# Canalele numai cu sunet (0.7.5, cererea unui tester pe IPTV): un canal TV (DVB sau IPTV) fara pista video, dar cu
-# sunet, il recunoaste urmaritorul ecranului negru (Components/HdsEcranNegru.py, verdictul NUMAI_SUNET). Setarea
-# „numai_sunet” spune ce se vede atunci: ecranul radio, protectia ecranului (Screens/ScreenSaver.py) sau amandoua
-# (intai ecranul radio, apoi, dupa timpul ales, protectia). Timpul protectiei e setarea OE-Alliance
-# config.usage.screenSaverStartTimer (secunde; 0 = oprita), aceeasi pentru toate cazurile protectiei; aici apare ca
-# randul „protectie” (element(): randurile care nu sunt in config.hds_radio).
+# Audio-only channels (0.7.5, a tester's request on IPTV): a TV channel (DVB or IPTV) without a video track, but with
+# audio, is recognized by the black screen tracker (Components/HdsEcranNegru.py, verdict NUMAI_SUNET). The
+# "numai_sunet" setting dictates what is seen then: radio screen, screen saver (Screens/ScreenSaver.py), or both (first
+# radio screen, then, after the chosen time, the screen saver). The screen saver time is the OE-Alliance
+# setting config.usage.screenSaverStartTimer (seconds; 0 = off), the same for all screen saver cases; here it
+# appears as the "screen saver" row (element(): rows not in config.hds_radio).
 
 
 def N_(text):
-	"""Marcaj pentru xgettext, fara efect: textul se traduce la folosire."""
+	"""Marker for xgettext, no effect: text is translated upon use."""
 	return text
 
 
-# (valoare, text); ordinea e cea de pe ecran
+# (value, text); the order is the one on the screen.
 VIZUALIZATOARE = (
 	("oprit", N_("Oprit")),
 	("bare", N_("Bare pe frecvențe")),
@@ -43,7 +43,7 @@ CULORI = (
 	("foc", N_("Foc")),
 	("discret", N_("Discrete (gri)")),
 )
-# numarul de bare: cel mult cate benzi de fs/64 are sunetul, pe orice format (27 pana la 20 kHz), deci nimic inventat
+# number of bars: at most as many bands of fs/64 as the audio has, on any format (27 to 20 kHz), so nothing invented.
 BARE = (("12", "12"), ("16", "16"), ("24", "24"))
 CADRE = (
 	("10", N_("10 cadre pe secundă")),
@@ -60,13 +60,13 @@ ODIHNA = (
 	("0", N_("Niciodată")),
 )
 EPG = (("1", "1"), ("2", "2"), ("3", "3"), ("4", "4"))
-# ce se vede pe un canal TV care trimite numai sunet
+# what is seen on a TV channel that sends only audio.
 NUMAI_SUNET = (
 	("amandoua", N_("Ecranul radio, apoi protecția ecranului")),
 	("radio", N_("Ecranul radio")),
 	("protectie", N_("Protecția ecranului")),
 )
-# protectia ecranului: dupa cate secunde fara nicio tasta (valorile setarii OE-Alliance config.usage.screenSaverStartTimer)
+# screen saver: after how many seconds without any key press (OE-Alliance setting values config.usage.screenSaverStartTimer).
 PROTECTIE = (
 	(0, N_("Niciodată")),
 	(60, N_("După 1 minut fără taste")),
@@ -81,11 +81,11 @@ PROTECTIE = (
 	(3600, N_("După o oră fără taste")),
 )
 PROTECTIE_IMPLICIT = 300
-# ce arata protectia ecranului (config.usage.screenSaverMode, valorile OE-Alliance: 0 ecran negru, 1 sigla, 2 sigla
-# canalului). Alte feluri (de pilda ceasuri sau imagini) se adauga aici si in Screens/ScreenSaver.py (FELURI).
-# 3 (0.7.5, R075): screensaverul ales in meniul Screensaver (Screens/HdsScreensaver.py, Components/HdsScreensavere.py:
-# ceasul, vremea, pozele, cerul ...); alegerea unuia din meniu sau din pagina web /screensaver pune singura felul 3,
-# deci omul face un singur pas. Valoare peste cele OE-Alliance, ca pluginurile care citesc 0/1/2 sa nu fie incurcate.
+# what the screen saver shows (config.usage.screenSaverMode, OE-Alliance values: 0 black screen, 1 logo, 2 channel
+# logo). Other types (e.g., clocks or images) are added here and in Screens/ScreenSaver.py (FELURI). 3
+# (0.7.5, R075): the screensaver chosen in the Screensaver menu (Screens/HdsScreensaver.py, Components/HdsScreensavere.py:
+# clock, weather, photos, sky...); choosing one from the menu or the /screensaver web page sets type 3, so
+# the user performs a single step. Value above OE-Alliance ones, so plugins reading 0/1/2 are not confused.
 PROTECTIE_FEL_ALES = 3
 PROTECTIE_FEL = (
 	(1, N_("Sigla HD Satelit")),
@@ -93,7 +93,7 @@ PROTECTIE_FEL = (
 	(0, N_("Ecran negru")),
 	(PROTECTIE_FEL_ALES, N_("Screensaverul ales în meniul Screensaver")),
 )
-# randurile care nu stau in config.hds_radio: (sectiunea din config, numele OE-Alliance)
+# rows not in config.hds_radio: (config section, OE-Alliance name).
 EXTERNE = {"protectie": ("usage", "screenSaverStartTimer")}
 
 IMPLICITE = {
@@ -140,7 +140,7 @@ ETICHETE = {
 	"protectie": N_("Protecția ecranului"),
 }
 
-# fraza simpla intai; explicatia tehnica, daca e utila, dupa ea
+# simple phrase first; technical explanation, if useful, after it.
 DESCRIERI = {
 	"ecran": N_("Când asculți un post de radio, ecranul arată numele postului, emisiunile, piesa, sunetul și semnalul. Cu Nu rămâne ecranul obișnuit."),
 	"taste_colorate": N_("Cu Da, verde deschide egalizatorul, galben schimbă vizualizatorul și albastru paleta. Cu Nu, culorile păstrează comenzile comune de vizionare. Ecranul radio poate rămâne vizibil."),
@@ -156,8 +156,8 @@ DESCRIERI = {
 	"protectie": N_("După atâtea minute fără nicio tastă, pe ecranul întunecat rămâne numai o siglă care se mută, ca televizorul să nu se ardă. Merge la canalele numai cu sunet, la pauză și la posturile de radio fără ecranul radio. Prima tastă închide protecția și nu face altceva."),
 }
 
-# tastele colorate de pe ecranul radio (Screens/HdsEcranRadio.py) si butoanele paginii web: care setare trece la
-# alegerea urmatoare si cum se numeste pe ecran („Vizualizarea: Cerc”)
+# colored keys on the radio screen (Screens/HdsEcranRadio.py) and web page buttons: which setting switches to the
+# next choice and what it is called on screen ("Visualization: Circle").
 TASTE_ALEGERI = ("vizualizator", "culori")
 TITLURI_ALEGERE = {
 	"vizualizator": N_("Vizualizarea: %s"),
@@ -166,8 +166,8 @@ TITLURI_ALEGERE = {
 
 
 def urmatoarea(nume, valoare=None):
-	"""Alegerea de dupa `valoare` (implicit cea de acum) a setarii `nume` („vizualizator”, „culori”), in ordinea de
-	pe ecran, cu intoarcere la inceput dupa ultima."""
+	"""Choice after `valoare` (default current) of setting `nume` ("viewer", "colors"), in order on
+	screen, with return to start after last."""
 	valori = [v for v, t in ALEGERI[nume]]
 	if valoare is None:
 		valoare = valoare_setare(nume)
@@ -179,7 +179,7 @@ def urmatoarea(nume, valoare=None):
 
 
 def text_alegere(nume, valoare):
-	"""Numele alegerii `valoare` a setarii `nume`, netradus (se traduce la folosire)."""
+	"""Name of choice `valoare` of setting `nume`, untranslated (translated on use)."""
 	for v, t in ALEGERI.get(nume, ()):
 		if v == valoare:
 			return t
@@ -190,12 +190,12 @@ _VIZIBIL = [False, False]
 
 
 def ecran_radio_vizibil():
-	"""True cat fereastra radio e aratata pe televizor (si pe un canal numai cu sunet)."""
+	"""True while the radio window is shown on the TV (and on an audio-only channel)."""
 	return _VIZIBIL[0]
 
 
 def ecran_numai_sunet():
-	"""True cat fereastra radio e aratata pe un canal TV care trimite numai sunet."""
+	"""True while the radio window is shown on a TV channel that sends only audio."""
 	return _VIZIBIL[0] and _VIZIBIL[1]
 
 
@@ -205,9 +205,9 @@ def pune_vizibil(da, numai_sunet=False):
 
 
 def initProtectie(config=None):
-	"""Setarile OE-Alliance ale protectiei ecranului (config.usage.screenSaverStartTimer, screenSaverMoveTimer,
-	screenSaverMode), cu aceleasi nume si valori ca in enigma2 OE-Alliance, ca pluginurile sa le gaseasca. Puse o
-	singura data (UsageConfig si initConfig); ce exista deja nu se atinge."""
+	"""OE-Alliance screen saver settings (config.usage.screenSaverStartTimer, screenSaverMoveTimer,
+	screenSaverMode), with the same names and values as in enigma2 OE-Alliance, so plugins can find them. Set
+	once (UsageConfig and initConfig); what already exists is not touched."""
 	if config is None:
 		from Components.config import config
 	from Components.config import ConfigSelection, ConfigSubsection
@@ -226,8 +226,8 @@ def initProtectie(config=None):
 
 
 def element(nume, c=None):
-	"""Elementul de config al randului `nume`: din config.hds_radio sau, pentru randurile din EXTERNE, din alta sectiune
-	(protectia ecranului e config.usage.screenSaverStartTimer, numele OE-Alliance)."""
+	"""Config item of row `nume`: from config.hds_radio or, for EXTERNAL rows, from another section (screen
+	protection is config.usage.screenSaverStartTimer, OE-Alliance name)."""
 	if c is None:
 		c = initConfig()
 	if nume in EXTERNE:
@@ -240,12 +240,12 @@ def element(nume, c=None):
 	return getattr(c, nume)
 
 
-# radacina config-ului folosita de initConfig (probele de pe PC dau alta decat Components.config.config)
+# config root used by initConfig (PC tests provide a different one than Components.config.config).
 _RADACINA = [None]
 
 
 def initConfig(config=None):
-	"""config.hds_radio; se poate chema de oricate ori. `config` il dau probele de pe PC."""
+	"""config.hds_radio; can be called any number of times. `config` is provided by PC tests."""
 	if config is None:
 		from Components.config import config
 	_RADACINA[0] = config
@@ -261,8 +261,8 @@ def initConfig(config=None):
 		if nume in DA_NU:
 			setattr(c, nume, ConfigYesNo(default=IMPLICITE[nume]))
 		else:
-			alegeri = [(v, _tr(t)) for v, t in ALEGERI[nume]]
-			setattr(c, nume, ConfigSelection(choices=alegeri, default=IMPLICITE[nume]))
+			# UsageConfig runs before language selection. Translate labels at display time.
+			setattr(c, nume, ConfigSelection(choices=list(ALEGERI[nume]), default=IMPLICITE[nume]))
 	try:
 		c.imagini_dab.addNotifier(_semn_imagini_dab, initial_call=True, immediate_feedback=False)
 	except Exception:
@@ -270,8 +270,8 @@ def initConfig(config=None):
 	return c
 
 
-# releul DAB din satelit (proces separat, fara config): cu „Imaginile posturilor DAB” pe Nu nu mai strange imaginile (MOT).
-# Acelasi nume ca releu_dab.FARA_IMAGINI si pad.FARA_IMAGINI.
+# satellite DAB relay (separate process, no config): with "DAB station images" set to No, it no longer collects images (MOT).
+# Same name as releu_dab.FARA_IMAGINI and pad.FARA_IMAGINI.
 FARA_IMAGINI_DAB = "/tmp/hds-dab-fara-imagini"
 
 
@@ -295,7 +295,7 @@ def _tr(text):
 
 
 def valoare(nume):
-	"""Valoarea unei setari (cu implicitul, daca setarile nu se pot citi)."""
+	"""The value of a setting (with the default, if settings cannot be read)."""
 	try:
 		return element(nume).value
 	except Exception:
@@ -325,7 +325,7 @@ def numar_bare():
 
 
 def minute_odihna():
-	"""0 = niciodata."""
+	"""0 = never."""
 	try:
 		return max(0, int(valoare("odihna")))
 	except (TypeError, ValueError):
@@ -340,17 +340,17 @@ def numar_epg():
 
 
 def numai_sunet_radio():
-	"""Pe un canal numai cu sunet se arata ecranul radio (alegerea „Ecranul radio” sau „amandoua”)."""
+	"""On an audio-only channel, the radio screen is shown ("Radio screen" or "both" choice)."""
 	return valoare("numai_sunet") in ("radio", "amandoua")
 
 
 def numai_sunet_protectie():
-	"""Pe un canal numai cu sunet porneste protectia ecranului (alegerea „Protectia ecranului” sau „amandoua”)."""
+	"""On an audio-only channel, the screen saver starts ("Screen saver" or "both" choice)."""
 	return valoare("numai_sunet") in ("protectie", "amandoua")
 
 
 def secunde_protectie():
-	"""Dupa cate secunde fara taste porneste protectia ecranului; 0 = niciodata."""
+	"""After how many seconds without keys the screen saver starts; 0 = never."""
 	try:
 		return max(0, int(valoare("protectie")))
 	except (TypeError, ValueError):

@@ -2,29 +2,29 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsEpgDatLimbi.py: in ce limbi trimite fiecare canal ghidul, citit din epg.dat (numai citire), pentru asistenta.
+# HdsEpgDatLimbi.py: in which languages each channel sends the guide, read from epg.dat (read-only), for assistance.
 #
-# De ce: un om vedea ghidul unor canale numai in maghiara (asistenta 615583, 12.11.2026). Nucleul alege la fiecare citire,
-# din descrierile tinute minte, limba ghidului, apoi engleza, apoi prima venita (lib/service/event.cpp), deci raspunsul
-# e in cache: ce coduri ISO 639 au descrierile scurte (0x4D, titlul) si lungi (0x4E) ale fiecarei emisiuni. Fisierul e
-# binar (7-50 MB): asistenta nu-l poate trimite ca text, deci op „citeste” pe /home/root/epg.dat da acest rezumat
-# (Components/HdsAsistentaBroker.py, _citesteEpgDat), intr-un proces separat (python3 -c ..., cu termen), ca interfata
-# sa nu astepte. Acelasi format ca unealta de pe PC unelte/stb/limbi_epg_dat.py.
+# Why: a user saw the guide of some channels only in Hungarian (assistance 615583, 12.11.2026). The kernel chooses at each read,
+# from the cached descriptions, the guide language, then English, then the first one that comes (lib/service/event.cpp),
+# so the answer is in cache: which ISO 639 codes have the short (0x4D, title) and long (0x4E) descriptions of each program.
+# The file is binary (7-50 MB): assistance cannot send it as text, so op "read" on /home/root/epg.dat gives this
+# summary (Components/HdsAsistentaBroker.py, _readEpgDat), in a separate process (python3 -c ..., with timeout), so the
+# interface does not wait. Same format as the PC tool tools/stb/limbi_epg_dat.py.
 #
-# Formatul (lib/dvb/epgcache.cpp, eEPGCache::save, ENIGMA_EPG_V7, ordinea octetilor a receptorului, little endian pe ARM
-# si mips el): 0x98765432, „ENIGMA_EPG_V7”, numarul de servicii; pentru fiecare: sid, onid, tsid (int), numarul de
-# emisiuni; pentru fiecare emisiune: tip (1 octet), lungime (1 octet), datele (10 octeti antet EIT, apoi CRC-urile
-# descrierilor, cate 4); apoi descrierile: numarul, si pentru fiecare: CRC (4), cate emisiuni o folosesc (4), descrierea
-# (tag, lungime, continut).
+# Format (lib/dvb/epgcache.cpp, eEPGCache::save, ENIGMA_EPG_V7, receiver byte order, little endian on ARM and
+# mips el): 0x98765432, "ENIGMA_EPG_V7", number of services; for each: sid, onid, tsid (int), number of
+# programs; for each program: type (1 byte), length (1 byte), data (10 EIT header bytes, then description
+# CRCs, how many 4); then descriptions: number, and for each: CRC (4), how many programs use it (4), description
+# (tag, length, content).
 #
-# Iesirea nu are titluri de emisiuni, numai codurile limbilor si numerele. Fisierul se deschide numai pentru citire
-# (mmap), nu se scrie nimic. Nu importa nimic din enigma2 (probele de pe PC il folosesc la fel).
+# The output has no program titles, only language codes and numbers. The file is opened only for reading (mmap),
+# nothing is written. It does not import anything from enigma2 (PC tests use it the same way).
 #
-# Memoria (12.11.2026: un fisier de 64 MB, cazul cel mai rau, tinea 490 MB cu emisiunile in memorie): trei treceri prin
-# fisierul deschis cu mmap: (1) se sar emisiunile, ca sa se afle unde incep descrierile; (2) din descrieri se tine numai
-# CRC -> limba (un numar mic); (3) emisiunile se numara pe loc, fara sa fie tinute. Procesul isi pune singur un plafon de
-# memorie (PLAFON_MEMORIE, RLIMIT_AS) si se ruleaza cu prioritate mica, ca un fisier urias sa dea un mesaj, nu sa
-# goleasca memoria receptorului.
+# Memory (12.11.2026: a 64 MB file, worst case, took 490 MB with events in memory): three passes through the
+# mmap-opened file: (1) skip events to find where descriptions start; (2) from descriptions keep only CRC ->
+# language (a small number); (3) events are counted on the spot, without being kept. The process sets its own memory
+# limit (PLAFON_MEMORIE, RLIMIT_AS) and runs with low priority, so a huge file gives a message, not emptying
+# the receiver's memory.
 
 import collections
 import errno
@@ -37,8 +37,8 @@ import time
 CALE = "/home/root/epg.dat"
 MAGIC = 0x98765432
 VERSIUNE = b"ENIGMA_EPG_V7"
-MAX_CANALE = 4000          # randuri in raspuns (raspunsul asistentei are cel mult 1 MB)
-PLAFON_MEMORIE = 320 * 1024 * 1024   # spatiul de adrese al procesului (cu fisierul mapat cu tot)
+MAX_CANALE = 4000          # rows in response (support response has at most 1 MB)
+PLAFON_MEMORIE = 320 * 1024 * 1024   # process address space (including the mapped file)
 
 _SERVICIU = struct.Struct("<iiii")
 _DESCRIERE = struct.Struct("<Ii")
@@ -49,9 +49,9 @@ class EpgDatStricat(Exception):
 
 
 def numara(d):
-	"""d: octetii (bytes sau mmap). -> (canale {(sid, onid, tsid): (emisiuni, Counter titlu, Counter descriere lunga)},
-	numarul descrierilor cu limba). Cheile Counter-elor: limbile (ISO 639) ale unei emisiuni, unite cu spatiu, sau „-”.
-	EpgDatStricat la un fisier care nu e epg.dat sau e taiat."""
+	"""d: octets (bytes or mmap). -> (channels {(sid, onid, tsid[, namespace]): (events, title Counter, extended description Counter)},
+	number of descriptions with language). Counter keys: languages (ISO 639) of an event, space-joined, or "-".
+	EpgDatStricat for a file that isn't epg.dat or is truncated."""
 	try:
 		magic, = struct.unpack_from("<I", d, 0)
 		if magic != MAGIC:
@@ -61,17 +61,20 @@ def numara(d):
 		marime = len(d)
 		n, = struct.unpack_from("<i", d, 17)
 		p = 21
-		# (1) unde incepe fiecare canal si unde incep descrierile
+		# (1) where each channel starts and where descriptions start
 		canale = []
 		for _i in range(n):
 			sid, onid, tsid, cate = _SERVICIU.unpack_from(d, p)
 			p += 16
-			canale.append(((sid & 0xFFFF, onid & 0xFFFF, tsid & 0xFFFF), p, cate))
+			# V7: the two upper halves hold the IPTV stream namespace.
+			ns = (tsid & 0xFFFF0000) | ((onid >> 16) & 0xFFFF)
+			cheie = (sid & 0xFFFF, onid & 0xFFFF, tsid & 0xFFFF)
+			canale.append((cheie + (ns,) if ns else cheie, p, cate))
 			for _j in range(cate):
 				p += 2 + d[p + 1]
 		if p > marime:
 			raise EpgDatStricat("fisier taiat")
-		# (2) CRC -> cod: 2 * indexul limbii (+1 la descrierea lunga)
+		# (2) CRC -> code: 2 * language index (+1 for long description)
 		n, = struct.unpack_from("<i", d, p)
 		p += 4
 		limbi = []
@@ -92,7 +95,7 @@ def numara(d):
 					limbi.append(limba.decode("latin-1"))
 				coduri[crc] = 2 * i + (tag == 0x4E)
 			p += lung
-		# (3) emisiunile, numarate pe loc
+		# (3) events, counted on the spot
 		rezultat = {}
 		for cheie, p, cate in canale:
 			scurte = collections.Counter()
@@ -119,7 +122,7 @@ def numara(d):
 
 
 def _cuNume(numere, limbi):
-	"""Counter {masca limbilor: emisiuni} -> Counter {„hun ron”: emisiuni}."""
+	"""Counter {language mask: events} -> Counter {"hun ron": events}."""
 	rez = collections.Counter()
 	for masca, cate in numere.items():
 		nume = " ".join(sorted(limbi[i] for i in range(len(limbi)) if masca >> i & 1)) or "-"
@@ -128,8 +131,8 @@ def _cuNume(numere, limbi):
 
 
 def rezumat(canale, descrieri, marime=None, scris_la=None):
-	"""Textul pentru asistenta: un rand pe canal cu emisiuni (sid:tsid:onid in hex, ca in lamedb), limbile titlului si ale
-	descrierii lungi cu numarul emisiunilor; canalele fara emisiuni numai numarate; apoi totalul."""
+	"""Text for support: one line per channel with events (sid:tsid:onid in hex, as in lamedb), title and long description
+	languages with the number of events; channels without events only counted; then the total."""
 	randuri = []
 	cap = "epg.dat: %d canale, %d descrieri cu limba" % (len(canale), descrieri)
 	if marime is not None:
@@ -142,11 +145,15 @@ def rezumat(canale, descrieri, marime=None, scris_la=None):
 	total_lungi = collections.Counter()
 	goale = sum(1 for v in canale.values() if not v[0])
 	cu_emisiuni = sorted((k, v) for k, v in canale.items() if v[0])
-	for numar, ((sid, onid, tsid), (cate, scurte, lungi)) in enumerate(cu_emisiuni):
+	for numar, (cheie, (cate, scurte, lungi)) in enumerate(cu_emisiuni):
 		total_scurte.update(scurte)
 		total_lungi.update(lungi)
 		if numar < MAX_CANALE:
-			randuri.append("%04x:%04x:%04x: %d emisiuni; titlul: %s; descrierea lunga: %s" % (sid, tsid, onid,
+			sid, onid, tsid = cheie[:3]
+			canal = "%04x:%04x:%04x" % (sid, tsid, onid)
+			if len(cheie) == 4:
+				canal += ":%08x" % cheie[3]
+			randuri.append("%s: %d emisiuni; titlul: %s; descrierea lunga: %s" % (canal,
 				cate, _numere(scurte), _numere(lungi)))
 	if len(cu_emisiuni) > MAX_CANALE:
 		randuri.append("... inca %d canale (se arata primele %d)" % (len(cu_emisiuni) - MAX_CANALE, MAX_CANALE))
@@ -161,7 +168,7 @@ def _numere(c):
 
 
 def rezumatFisier(cale):
-	"""Textul pentru o cale; fisierul gol, stricat sau prea mare pentru memorie da un rand care spune asta."""
+	"""Text for a path; empty, corrupt, or too large file for memory gives a line stating this."""
 	with open(cale, "rb") as f:
 		st = os.fstat(f.fileno())
 		if st.st_size == 0:
@@ -183,7 +190,7 @@ def rezumatFisier(cale):
 
 
 def _plafon():
-	"""Pe receptor (Linux): spatiul de adrese al procesului plafonat; pe PC, fara."""
+	"""On receiver (Linux): process address space capped; on PC, none."""
 	try:
 		import resource
 		resource.setrlimit(resource.RLIMIT_AS, (PLAFON_MEMORIE, PLAFON_MEMORIE))

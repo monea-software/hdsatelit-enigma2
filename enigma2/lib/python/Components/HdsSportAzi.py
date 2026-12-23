@@ -1,16 +1,16 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Sport azi: meciurile, cursele si galele de azi din ghidul deja primit, cu canalul si ora, fara internet.
+"""Sports today: today's matches, races and galas from the already received guide, with channel and time, without internet.
 
-- Canalele: cele TV din toate listele omului (buchetele din bouquets.tv), fara separatori, cel mult MAX_CANALE.
-- Evenimentele: din eEPGCache, de acum pana la miezul noptii (dar cel putin ORE_MINIM ore inainte, ca seara sa se vada si
-  noaptea), cerute pe loturi.
-- Ce e sport: tot ce e pe un canal de sport (dupa nume) si, pe celelalte canale, emisiunile cu un cuvant de sport in titlu
-  (fotbal, liga, tenis, Formula 1, handbal...). Genul DVB nu e in ghidul nostru, deci dupa nume si cuvinte.
-- Aceeasi emisiune pe mai multe canale (HD, SD, alt operator) apare o data, cu celelalte canale langa.
-- "In direct" dupa cuvintele din titlu sau din textul scurt (live, direct, en vivo, (L)).
-Ecranul: Screens/HdsSportAzi.py; pagina web: /sports-today (sport_azi_web.py)."""
+- Channels: TV ones from all user lists (bouquets from bouquets.tv), without separators, at most MAX_CANALE.
+- Events: from eEPGCache, from now until midnight (but at least ORE_MINIM hours ahead, so that in the evening one can also see the
+  night), requested in batches.
+- What is sports: everything on a sports channel (by name) and, on other channels, shows with a sports word in the title
+  (football, league, tennis, Formula 1, handball...). DVB genre is not in our guide, so by name and words.
+- The same show on multiple channels (HD, SD, other operator) appears once, with the other channels next to it.
+- "Live" after words in the title or in the short text (live, direct, en vivo, (L)).
+Screen: Screens/HdsSportAzi.py; web page: /sports-today (sport_azi_web.py)."""
 import re
 import time
 from functools import lru_cache
@@ -48,7 +48,7 @@ def esteCanalSport(nume):
 
 
 def esteSport(titlu, scurt=u"", canal=u""):
-	"""Emisiunea e sport? Pe canalele de sport tot (in afara stirilor si reclamelor); pe celelalte, dupa titlu."""
+	"""Is the show sports? On sports channels everything (except news and commercials); on others, by title."""
 	titlu = titlu or u""
 	if not titlu.strip():
 		return False
@@ -64,7 +64,7 @@ def inDirect(titlu, scurt=u""):
 
 
 def sfarsitZi(acum):
-	"""Miezul noptii de azi, dar cel putin ORE_MINIM ore de acum."""
+	"""Midnight today, but at least ORE_MINIM hours from now."""
 	t = time.localtime(acum)
 	miezul = time.mktime((t.tm_year, t.tm_mon, t.tm_mday, 23, 59, 59, 0, 0, -1)) + 1
 	return int(max(miezul, acum + ORE_MINIM * 3600))
@@ -75,8 +75,8 @@ def _cheieTitlu(titlu):
 
 
 def alege(evenimente, acum, sfarsit=None):
-	"""evenimente: [(ref, canal, id, inceput, durata, titlu, scurt)] -> randurile de sport, in ordinea orei.
-	Fiecare rand: {ref, canal, id, inceput, durata, titlu, scurt, acum, direct, alte}."""
+	"""events: [(ref, channel, id, start, duration, title, short)] -> sports rows, in time order. Each
+	row: {ref, channel, id, start, duration, title, short, now, live, others}."""
 	sfarsit = sfarsit or sfarsitZi(acum)
 	unice = {}
 	for ref, canal, eid, inceput, durata, titlu, scurt in evenimente:
@@ -98,7 +98,7 @@ def alege(evenimente, acum, sfarsit=None):
 
 
 def canaleTv():
-	"""[(ref, nume)] din toate listele TV ale omului, fara dubluri si separatori."""
+	"""[(ref, name)] from all the user's TV lists, without duplicates and separators."""
 	pasi = _canaleTvPasi()
 	while True:
 		try:
@@ -108,7 +108,7 @@ def canaleTv():
 
 
 def _canaleTvPasi():
-	"""Aceeasi fotografie nativa, cu puncte de cedare intre buchete si loturi de referinte."""
+	"""The same native snapshot, with break points between bouquets and reference batches."""
 	from enigma import eServiceCenter, eServiceReference
 	sc = eServiceCenter.getInstance()
 	rez, vazute = [], set()
@@ -123,7 +123,7 @@ def _canaleTvPasi():
 			if n and n % 64 == 0:
 				yield
 			parti = ref.split(":")
-			# steagurile: 1 = dosar (buchet), 64 = separator (si cei ascunsi sau numerotati: 320, 576, 832)
+			# flags: 1 = folder (bouquet), 64 = separator (and hidden or numbered ones: 320, 576, 832)
 			steag = int(parti[1]) if len(parti) >= 10 and parti[1].isdigit() else 1
 			if steag & 65 or ref in vazute:
 				continue
@@ -135,7 +135,7 @@ def _canaleTvPasi():
 
 
 def evenimente(canale, acum, sfarsit):
-	"""Din eEPGCache, pe loturi: [(ref, canal, id, inceput, durata, titlu, scurt)]."""
+	"""From eEPGCache, in batches: [(ref, channel, id, start, duration, title, short)]."""
 	from enigma import eEPGCache
 	epg = eEPGCache.getInstance()
 	nume = dict(canale)
@@ -151,14 +151,14 @@ def evenimente(canale, acum, sfarsit):
 
 
 def sportAzi(acum=None):
-	"""Pe firul enigma2 (eEPGCache): randurile de sport de acum pana la sfarsitul zilei."""
+	"""On the enigma2 thread (eEPGCache): sports rows from now until the end of the day."""
 	acum = int(acum or time.time())
 	sfarsit = sfarsitZi(acum)
 	return alege(evenimente(canaleTv(), acum, sfarsit), acum, sfarsit)
 
 
 def cereSport(la_gata, acum=None):
-	"""Fotografia nativa in loturi pe UI, filtrarea si sortarea pe lucrator; anulabil TV/web."""
+	"""Native snapshot in batches on UI, filtering and sorting on the worker; TV/web cancellable."""
 	acum = int(acum or time.time())
 	sfarsit = sfarsitZi(acum)
 	return _FotografieSport(acum, sfarsit, la_gata)
@@ -234,7 +234,7 @@ def ora(t):
 
 
 def textRand(r):
-	"""Randul din lista: ora, semnul, titlul, canalul."""
+	"""Row from the list: time, sign, title, channel."""
 	semn = _t("ACUM") if r["acum"] else ora(r["inceput"])
 	direct = u"  " + _t("în direct") if r["direct"] else u""
 	alte = (u"  +%d" % len(r["alte"])) if r["alte"] else u""

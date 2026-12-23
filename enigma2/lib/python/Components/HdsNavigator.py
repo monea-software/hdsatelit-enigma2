@@ -38,8 +38,8 @@ MOUNTS_FILE = "/proc/mounts"
 _OCTAL = re.compile(r"\\([0-7]{3})")
 
 def _blocuri():
-	"""Tools.BlockDevices (0.8.0, MNT1: caile din sysfs si pe nucleele vechi), si cand fisierul ruleaza singur (python3
-	<fisier>.py) sau e incarcat fara pachetul Tools: fisierul din Tools de langa"""
+	"""Tools.BlockDevices (0.8.0, MNT1: paths in sysfs and on old kernels), and when the file runs alone (python3
+	<file>.py) or is loaded without the Tools package: the file from Tools nearby"""
 	import sys
 	m = sys.modules.get("hds_block_devices")
 	if m is not None:
@@ -96,7 +96,7 @@ def _usbDisk(device):
 	if not name:
 		return False
 	try:
-		# 0.8.0 (MNT1): pe sysfs-ul vechi (Vu+ Duo2) /sys/block/sda e un dosar adevarat; locul vine din .../device
+		# 0.8.0 (MNT1): on the old sysfs (Vu+ Duo2) /sys/block/sda is a real folder; the location comes from .../device
 		return "/usb" in _blocuri().physicalBlockPath(os.path.realpath("/sys/block/" + name))
 	except OSError:
 		return False

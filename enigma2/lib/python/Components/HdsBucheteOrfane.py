@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Paza buchetelor imaginii si uneltele de recuperare a indexului.
+"""Image bouquet protection and index recovery tools.
 
-La pornire si la deschiderea listei, HdsReparaBuchete cauta si recupereaza
-buchetele omului pe un fir, cu copie inainte de scriere. Nu cere reimport.
-Uneltele editorului si citirea copiilor pastreaza aici aceleasi contracte.
-Buchetele generate de imagine raman in grija modulelor care le gestioneaza.
+At boot and when opening the list, HdsReparaBuchete searches for and recovers
+user bouquets on a thread, with a copy before writing. Does not request
+re-import. Editor tools and copy reading maintain the same contracts here.
+Image-generated bouquets remain under the care of the modules that manage them.
 """
 
 import builtins
@@ -28,33 +28,33 @@ ID_NOTITA = "hds_buchete_orfane"
 ID_CLIENT = "hds-orfane"
 MAX_COPII_CITITE = 10
 
-# buchetele facute si legate de imagine (fiecare modul le leaga singur cand e pornit; ramase pe dinafara nu sunt pierderi)
+# bouquets created and linked by the image (each module links them itself when started; those left out are not lost)
 PROPRII = frozenset(("userbouquet.favourites.tv", "userbouquet.favourites.radio",
 	"userbouquet.LastScanned.tv", "userbouquet.LastScanned.radio"))
 PREFIX_PROPRII = "userbouquet.hds"           # hdsdvbi, hds_dvbi, hds_dab, hds_abertis, hds_t2, hdsiptv
 
 _FROM = re.compile(r'FROM BOUQUET "([^"/]{1,250})"')
-# buchetele imaginii (urmarit, paza de mai jos): nume ASCII. Ce se propune omului (cauta, ale_omului) se judeca din
-# 0.7.7 (UTF) cu regula importului si a editorului (_nume_sigur, mai jos): si numele cu diacritice, spatiu sau &, pe
-# care editorul le citeste acum.
+# image bouquets (tracked, protection below): ASCII name. What is proposed to the user (search, ale_omului) is judged
+# from 0.7.7 (UTF) with the import and editor rule (_nume_sigur, below): including names with diacritics, spaces, or
+# &, which the editor now reads.
 _NUME = re.compile(r"^userbouquet\.[A-Za-z0-9_.\-]{1,108}\.(tv|radio)\Z")
 
 
 def _(text):
-	"""Traducerea enigma2 (gettext pus in builtins la pornire); pe PC, in probe, textul romanesc."""
+	"""enigma2 translation (gettext put in builtins at boot); on PC, in tests, the Romanian text."""
 	tradu = getattr(builtins, "_", None)
 	return tradu(text) if callable(tradu) else text
 
 
 class _FormaSimpla(str):
-	"""Pluralul fara Components/HdsPlural (pe PC): % pune numarul numai unde forma il are."""
+	"""Plural without Components/HdsPlural (on PC): % puts the number only where the form has it."""
 
 	def __mod__(self, n):
 		return self.replace("%d", str(n))
 
 
 def ngettext(unu, multe, n):
-	"""Pluralul tradus (Components/HdsPlural, ca in HdsEditorCanale); numele e cel stiut de xgettext."""
+	"""Translated plural (Components/HdsPlural, as in HdsEditorCanale); the name is the one known by xgettext."""
 	try:
 		try:
 			from Components import HdsPlural as P
@@ -78,7 +78,7 @@ def _citeste(cale):
 
 
 def trimiteri(text):
-	"""Fisierele buchetelor spre care trimite un buchet (randurile #SERVICE cu FROM BOUQUET), in ordinea lor."""
+	"""Bouquet files to which a bouquet points (the #SERVICE lines with FROM BOUQUET), in their order."""
 	rez = []
 	for rand in (text or "").splitlines():
 		if rand.startswith("#SERVICE"):
@@ -89,7 +89,7 @@ def trimiteri(text):
 
 
 def _locuri_extensii(director):
-	"""Buchetele si prefixele locurilor extensiilor (Components/HdsLocuriLista: le leaga extensia la pornire)."""
+	"""Bouquets and extension location prefixes (Components/HdsLocuriLista: links the extension at boot)."""
 	buchete, prefixe = set(), []
 	dosar = os.path.join(director, DOSAR_LOCURI)
 	try:
@@ -112,7 +112,7 @@ def _locuri_extensii(director):
 
 
 def e_propriu(fisier, locuri=None):
-	"""True pentru buchetele imaginii si ale locurilor extensiilor (nu se numara, nu se pun inapoi de aici)."""
+	"""True for image bouquets and extension location bouquets (not counted, not put back from here)."""
 	if fisier in PROPRII or fisier.startswith(PREFIX_PROPRII):
 		return True
 	if locuri:
@@ -123,10 +123,10 @@ def e_propriu(fisier, locuri=None):
 
 
 def cauta(director=DIRECTOR):
-	"""Ce lipseste din lista. -> dict: orfane (lista fisierelor in ordinea de pus), goale (radacinile, tv / radio, care au
-	numai buchetele imaginii), aproape_gol (macar una e asa), legate_om (cate buchete ale omului sunt in radacini).
-	Fiecare radacina se judeca singura: un instalator care a sters numai bouquets.tv lasa radio intreg, iar buchetele
-	TV pierdute trebuie gasite oricum. Pe un receptor sanatos se opreste dupa radacini si numele din dosar."""
+	"""What is missing from the list. -> dict: orphans (list of files in order to be placed), empty (roots, tv / radio,
+	which have only image bouquets), aproape_gol (at least one is like this), legate_om (how many user bouquets
+	are in roots). Each root is judged alone: an installer that deleted only bouquets.tv leaves radio intact, and
+	lost TV bouquets must be found anyway. On a healthy receiver it stops after roots and folder names."""
 	locuri = _locuri_extensii(director)
 	radacini = {}
 	for mod in ("tv", "radio"):
@@ -148,7 +148,7 @@ def cauta(director=DIRECTOR):
 		and f.rsplit(".", 1)[1] in goale]
 	if not candidati:
 		return rez
-	# un buchet trimis dintr-un buchet legat (sub-buchet) se vede; unul trimis din alt candidat vine odata cu el
+	# a bouquet sent from a linked bouquet (sub-bouquet) is visible; one sent from another candidate comes with it.
 	vazute, coada = set(), list(legate)
 	while coada:
 		f = coada.pop()
@@ -168,7 +168,7 @@ def cauta(director=DIRECTOR):
 
 
 def _copii_radacina(director):
-	"""Textele radacinilor din copii, de la cea mai noua: [(text bouquets.tv, text bouquets.radio)]."""
+	"""Root texts from copies, from the newest: [(text bouquets.tv, text bouquets.radio)]."""
 	surse = []
 	for f in COPII_RADACINA:
 		cale = os.path.join(director, f)
@@ -204,8 +204,8 @@ def _copii_radacina(director):
 
 
 def ordine(fisiere, director=DIRECTOR):
-	"""Fisierele in ordinea din cea mai noua copie a listei in care apare macar unul; restul dupa nume. TV inainte de
-	radio nu conteaza: fiecare intra in radacina lui."""
+	"""Files in the order from the newest list copy in which at least one appears; the rest by name. TV before
+	radio does not matter: each enters its own root."""
 	fisiere = list(fisiere)
 	de_pus = set(fisiere)
 	if not de_pus:
@@ -224,25 +224,25 @@ def ordine(fisiere, director=DIRECTOR):
 
 
 def ale_omului(nelegate_ids, director=DIRECTOR):
-	"""Pentru butonul Pune înapoi toate din editor: din buchetele nelegate ale sesiunii raman numai userbouquet-urile
-	omului (fara ale imaginii si fara sub-buchete). Ieftin (numai hds_locuri): bun pentru numarul de pe buton."""
+	"""For the "Put back all" button in the editor: from the session's unlinked bouquets, only user bouquets remain
+	(without image ones and without sub-bouquets). Cheap (only hds_locuri): good for the number on the button."""
 	locuri = _locuri_extensii(director)
 	return [f for f in nelegate_ids if _nume_sigur(f) and not e_propriu(f, locuri)]
 
 
 def din_editor(nelegate_ids, director=DIRECTOR):
-	"""ale_omului, in ordinea din copii (citeste copiile: numai la punerea inapoi, nu la fiecare desenare)."""
+	"""ale_omului, in the order from copies (reads copies: only when putting back, not at every draw)."""
 	return ordine(ale_omului(nelegate_ids, director), director)
 
 
-# ---------------------------------------------------------------- tinut minte
+# ---------------------------------------------------------------- remembered
 
 def semnatura(fisiere):
 	return hashlib.sha1("\n".join(sorted(fisiere)).encode("utf-8")).hexdigest()
 
 
 def refuzat(fisiere, director=DIRECTOR):
-	"""True daca omul a spus deja Nu pentru exact aceste liste."""
+	"""True if the user has already said No for these exact lists."""
 	try:
 		d = json.loads(_citeste(os.path.join(director, FISIER_STARE)) or "{}")
 	except ValueError:
@@ -264,7 +264,7 @@ def tine_minte_refuzul(fisiere, director=DIRECTOR):
 
 
 def de_propus(director=DIRECTOR):
-	"""Lista de pus inapoi, daca trebuie intrebat omul acum; altfel []."""
+	"""List to be put back, if the user must be asked now; otherwise []."""
 	rez = cauta(director)
 	orfane = rez["orfane"]
 	if not orfane or not rez["aproape_gol"] or refuzat(orfane, director):
@@ -272,11 +272,11 @@ def de_propus(director=DIRECTOR):
 	return orfane
 
 
-# ---------------------------------------------------------------- punerea inapoi (prin editorul de canale)
+# ---------------------------------------------------------------- putting back (via channel editor)
 
 def pune_inapoi(fisiere, la_gata=None, la_eroare=None, director=DIRECTOR, sateliti=None):
-	"""Deschide sesiunea editorului pe un fir, leaga buchetele intr-un singur pas, salveaza (copie, scriere,
-	reincarcare). la_gata(n) / la_eroare(text) pe firul enigma2. False daca editorul e ocupat (nimic schimbat)."""
+	"""Opens the editor session on a thread, links bouquets in a single step, saves (copy, write, reload).
+	la_gata(n) / la_eroare(text) on the enigma2 thread. False if the editor is busy (nothing changed)."""
 	try:
 		from Components import HdsEditorCanale as E
 	except ImportError:
@@ -323,7 +323,7 @@ def pune_inapoi(fisiere, la_gata=None, la_eroare=None, director=DIRECTOR, sateli
 			eroare(e)
 
 	try:
-		# id_client propriu: cu acelasi cine si id_client, deschide_fundal ar inchide pe tacute editorul deschis pe televizor
+		# Own id_client: with the same who and id_client, deschide_fundal would silently close the editor opened on the TV
 		E.deschide_fundal(E.TV, _("Liste regăsite"), deschis, eroare, id_client=ID_CLIENT, director=director,
 			sateliti=sateliti)
 	except E.Ocupat as e:
@@ -332,17 +332,17 @@ def pune_inapoi(fisiere, la_gata=None, la_eroare=None, director=DIRECTOR, sateli
 	return True
 
 
-# ---------------------------------------------------------------- fereastra de la pornire
+# ---------------------------------------------------------------- boot window
 
 def texte(n):
-	"""(titlul, intrebarea) in limba interfetei."""
+	"""(title, question) in the interface language."""
 	return (_("Liste de canale care nu se văd"),
 		ngettext("Am găsit %d listă de canale care nu se vede. O pun înapoi?",
 			"Am găsit %d liste de canale care nu se văd. Le pun înapoi?", n) % n)
 
 
 def _nepotrivit(session):
-	"""True daca acum nu e momentul: standby sau un film dedesubt (ca in Components/HdsCautaSetariAnunt)."""
+	"""True if now is not the time: standby or a film underneath (as in Components/HdsCautaSetariAnunt)."""
 	try:
 		from Screens import Standby
 		if Standby.inStandby:
@@ -394,7 +394,7 @@ def _ecran(fisiere):
 
 
 def _rezultat(fisiere, raspuns, director=DIRECTOR):
-	"""Inchiderea ferestrei: Da = punerea inapoi; Nu / EXIT = tinut minte; amanat = intrebat la pornirea urmatoare."""
+	"""Closing the window: Yes = put back; No / EXIT = remembered; postponed = asked at next boot."""
 	if raspuns == AMANAT:
 		_jurnal("amanat pana la pornirea urmatoare (standby sau film)")
 		return
@@ -425,13 +425,13 @@ def _rezultat(fisiere, raspuns, director=DIRECTOR):
 
 PAS_RELUARE_MS = 10000
 RELUARI_MAX = 12
-# [reluari, ceasul]: la nivel de modul, ca eTimer-ul reluarii sa nu fie strans de colector (altfel il tine numai cercul
-# ceas -> recupereaza -> ceas, dupa ce coada portii a lasat functia)
+# [retries, clock]: at module level, so the retry eTimer is not collected by the garbage collector (otherwise it is held only by the clock
+# -> recover -> clock circle, after the gate queue has left the function).
 _RELUARI = [0, None]
 
 
 def porneste(session, director=DIRECTOR):
-	"""Porneste recuperarea automata si paza, fara citirea buchetelor in interfata."""
+	"""Starts automatic recovery and protection, without reading bouquets in the interface."""
 	pornestePaza(director)
 
 	def recupereaza():
@@ -443,12 +443,12 @@ def porneste(session, director=DIRECTOR):
 			try:
 				pornita = HdsReparaBuchete.cerere(director)
 			except ImportError:
-				# Fara Enigma2 (uneltele PC), acelasi motor sincron.
+				# Without Enigma2 (PC tools), the same synchronous engine.
 				HdsReparaBuchete.repara(director)
 				return
 			if pornita is False:
-				# rezervarea listei e luata (paza buchetelor, editorul de canale, un import): inca o data peste
-				# PAS_RELUARE_MS, de cel mult RELUARI_MAX ori; inainte cererea venea la pornire, cand n-o tinea nimeni
+				# list reservation is taken (bouquet protection, channel editor, an import): one more time after
+				# PAS_RELUARE_MS, at most RELUARI_MAX times; before, the request came at boot, when no one held it.
 				_RELUARI[0] += 1
 				if _RELUARI[0] <= RELUARI_MAX:
 					_jurnal("recuperarea buchetelor: lista e ocupata, reiau peste %d s" % (PAS_RELUARE_MS // 1000))
@@ -461,13 +461,13 @@ def porneste(session, director=DIRECTOR):
 					_jurnal("recuperarea buchetelor: lista a ramas ocupata, ramane pentru pornirea urmatoare")
 		except Exception as e:
 			_jurnal("recuperarea buchetelor: %s" % type(e).__name__)
-	# PRF0312A (03.12.2026): pe .129 (821 de fisiere in /etc/enigma2) firul recuperarii trecea prin toate numele si
-	# buchetele chiar cat se facea primul ecran (2428 de verificari de nume, lacatul Python luat tot timpul). Acum porneste
-	# dupa poarta pornirii (Components/HdsDateFundal.py); intrebarea lui vine oricum dupa celelalte mesaje de pornire.
+	# PRF0312A (03.12.2026): on .129 (821 files in /etc/enigma2) the recovery thread went through all names and
+	# bouquets even while the first screen was being made (2428 name checks, Python lock held the whole time). Now it starts
+	# after the boot gate (Components/HdsDateFundal.py); its question comes anyway after the other boot messages.
 	try:
 		from Components import HdsDateFundal
 		def pregateste():
-			# Numai definitii la import. Rezervarea si cererea raman pe GUI.
+			# Only definitions at import. Reservation and request remain on GUI.
 			from Components import HdsReparaBuchete, HdsImportSurse
 		callback = recupereaza
 		if hasattr(HdsDateFundal, "PornirePregatita"):
@@ -478,36 +478,36 @@ def porneste(session, director=DIRECTOR):
 	return False
 
 
-# ---------------------------------------------------------------- paza buchetelor imaginii dupa o lista straina
-# 0.7.7 (AST2): o lista de canale pusa de alt program sterge /etc/enigma2/*.tv si *.radio si pastreaza cel mult
-# buchetele cu 'http'. IPTV-ul se pune singur la loc (Components/HdsIptvLucru.pazaListei), DVB-I TV si Radio online la
-# pornirea interfetei (HdsDvbI, HdsLocuriLista); DVB-T2 si DAB+ din satelit, Abertis 30W si DVB-I radio nu, iar regula
-# lor ramane: un buchet scos de om nu revine. Semnul unei liste straine: dintr-odata nu mai e legat niciunul din
-# buchetele urmarite SI s-a schimbat si restul listei (lipseste si un buchet care se pune singur, sau randurile celelalte
-# nu mai sunt cele de la privirea trecuta); atunci se leaga toate la loc, la coada radacinii lor (si DVB-I TV, Radio
-# online, daca lipsesc), cu fisierele lipsa puse inapoi din copia tinuta aici. Omul care scoate buchete ale imaginii
-# (oricare, oricate, din orice meniu) nu atinge restul listei: ramane cum a ales. Editorul de canale sau importul
-# vazute lucrand intre doua priviri: tot alegerea omului.
-DOSAR_PAZA = "hds_buchete_imagine"   # langa liste; nu e *.tv / *.radio, deci o lista straina nu il sterge
+# ---------------------------------------------------------------- protecting image bouquets after a foreign list
+# 0.7.7 (AST2): a channel list put by another program deletes /etc/enigma2/*.tv and *.radio and keeps at most the
+# bouquets with 'http'. IPTV puts itself back (Components/HdsIptvLucru.pazaListei), DVB-I TV and Online Radio at interface
+# boot (HdsDvbI, HdsLocuriLista); DVB-T2 and DAB+ from satellite, Abertis 30W and DVB-I radio do not, and their rule
+# remains: a bouquet removed by the user does not return. Sign of a foreign list: suddenly none of the tracked
+# bouquets are linked AND the rest of the list has changed (a bouquet that puts itself back is missing, or the other rows are
+# no longer those from the last view); then all are linked back, at the end of their root (and DVB-I TV, Online Radio,
+# if missing), with the missing files put back from the copy kept here. The user who removes image bouquets (any, any
+# number, from any menu) does not touch the rest of the list: it remains as they chose. Channel editor or import
+# seen working between two views: still the user's choice.
+DOSAR_PAZA = "hds_buchete_imagine"   # next to lists; it is not *.tv / *.radio, so a foreign list does not delete it.
 FISIER_PAZA = "stare.json"
 INDEXURI = ("bouquets.tv", "bouquets.radio")
-SINGURE = frozenset(("userbouquet.hdsiptv.tv", "userbouquet.hdsdvbi.tv"))   # se leaga singure la loc (vezi sus)
-FARA_COPIE = frozenset(("userbouquet.hdsiptv.tv",))   # IPTV se reface din canalele lui, nu dintr-o copie
-LINISTE_S = 30           # radacinile neschimbate de atat: lista straina s-a terminat de scris
+SINGURE = frozenset(("userbouquet.hdsiptv.tv", "userbouquet.hdsdvbi.tv"))   # link themselves back (see above).
+FARA_COPIE = frozenset(("userbouquet.hdsiptv.tv",))   # IPTV is rebuilt from its channels, not from a copy.
+LINISTE_S = 30           # roots unchanged by that much: foreign list finished writing.
 PAS_PAZA_S = 60
 MAX_COPIE = 4 * 1024 * 1024
-MAX_LA_RAND = 3          # legari la loc in priviri la rand, sau erori la rand: un program care rescrie lista mereu, memoria
-                         # plina; ceasul se opreste pana la repornire
+MAX_LA_RAND = 3          # Consecutive link errors or loops: a program constantly rewrites the list, memory
+                         # full; clock stops until reboot.
 _PAZA = {"ceas": None, "director": DIRECTOR, "ultima": None, "omul": False, "la_rand": 0, "erori": 0}
 
 
 def urmarit(fisier):
-	"""Buchetele imaginii care nu se pun singure la loc: semnul listei straine si ce se leaga la loc."""
+	"""Image bouquets that do not restore themselves: foreign list marker and what links back."""
 	return fisier.startswith(PREFIX_PROPRII) and fisier not in SINGURE and bool(_NUME.match(fisier))
 
 
 def randuri_legate(director=DIRECTOR):
-	"""{(radacina, fisier): randul #SERVICE} pentru toate trimiterile din bouquets.tv si bouquets.radio."""
+	"""{(root, file): #SERVICE line} for all references in bouquets.tv and bouquets.radio."""
 	rez = {}
 	for index in INDEXURI:
 		for rand in (_citeste(os.path.join(director, index)) or "").splitlines():
@@ -544,11 +544,11 @@ def _semn(cale):
 
 
 def _tine_minte(director, legate, vechi, acum):
-	"""Starea de acum: randurile buchetelor urmarite si ale celor care se pun singure, si copia fiecarui fisier al lor
-	(scrisa numai cand fisierul s-a schimbat). Pe disc numai cand ceva s-a schimbat. -> True daca a scris."""
+	"""Current state: lines of tracked and self-restoring bouquets, and a copy of each file (written
+	only when the file has changed). On disk only when something changed. -> True if written."""
 	locuri = _locuri_extensii(director)[0]
 	urm, sing, altele = [], [], []
-	for (index, f), rand in legate.items():          # in ordinea din radacini: asa se si leaga la loc
+	for (index, f), rand in legate.items():          # In root order: this is how they link back.
 		if urmarit(f) or f in SINGURE or f in locuri:
 			if not os.path.isfile(os.path.join(director, f)):
 				continue
@@ -592,8 +592,8 @@ def _tine_minte(director, legate, vechi, acum):
 
 
 def _leaga_la_loc(director, randuri):
-	"""randuri: [[radacina, fisier, rand]]. Fisierul lipsa vine din copie; randul lipsa se adauga la coada radacinii lui,
-	cu sfarsitul de rand al ei. -> fisierele legate acum."""
+	"""lines: [[root, file, line]]. Missing file comes from copy; missing line is added to its root queue,
+	with its line ending. -> files linked now."""
 	dosar = os.path.join(director, DOSAR_PAZA)
 	de_adaugat = {}
 	for index, f, rand in randuri:
@@ -629,8 +629,8 @@ def _leaga_la_loc(director, randuri):
 
 
 def editorul_a_salvat_dupa(cand, director=DIRECTOR):
-	"""Editorul de canale face o copie a listei la fiecare salvare (Components/HdsEditorCanale.fa_copie): e una mai noua
-	decat `cand`?"""
+	"""The channel editor makes a copy of the list at every save (Components/HdsEditorCanale.fa_copie): is it newer
+	than `cand`?"""
 	if cand is None:
 		return False
 	dosar = os.path.join(director, DOSAR_COPII)
@@ -647,10 +647,17 @@ def editorul_a_salvat_dupa(cand, director=DIRECTOR):
 	return False
 
 
+def _fara_ultima_scanare(randuri):
+	# A scan can add or remove both Last Scanned links between two checks.
+	# That alone does not mean another program replaced the user's list.
+	automate = (["bouquets.tv", "userbouquet.LastScanned.tv"], ["bouquets.radio", "userbouquet.LastScanned.radio"])
+	return [r for r in randuri if r not in automate]
+
+
 def pazeste(director=DIRECTOR, acum=None, omul=False):
-	"""O privire (pe firul enigma2, din ceasul de un minut). omul: editorul sau importul au lucrat de la privirea
-	trecuta. -> (rezultat, fisierele legate): "asteapta" (lista inca in scriere), "pus" (lista straina: legate la loc),
-	"omul" sau "unul" (lipsa ramane, starea noua tinuta minte), "" (nimic de facut)."""
+	"""A look (on the enigma2 thread, from the one-minute clock). human: editor or import worked since the
+	last look. -> (result, linked files): "wait" (list still writing), "placed" (foreign list: linked back),
+	"human" or "one" (missing remains, new state remembered), "" (nothing to do)."""
 	acum = time.time() if acum is None else acum
 	for index in INDEXURI:
 		semn = _semn(os.path.join(director, index))
@@ -666,7 +673,8 @@ def pazeste(director=DIRECTOR, acum=None, omul=False):
 			and (r[0], r[1]) not in legate]
 		locuri = _locuri_extensii(director)[0]
 		altele = sorted([i, f] for (i, f) in legate if not (urmarit(f) or f in SINGURE or f in locuri))
-		restul_schimbat = bool(sing_lipsa) or ("altele" in vechi and vechi.get("altele") != altele)
+		restul_schimbat = bool(sing_lipsa) or ("altele" in vechi and
+			_fara_ultima_scanare(vechi["altele"] or []) != _fara_ultima_scanare(altele))
 		if omul:
 			rezultat = "omul"
 		elif not restul_schimbat:
@@ -678,10 +686,10 @@ def pazeste(director=DIRECTOR, acum=None, omul=False):
 			legate = randuri_legate(director)
 	if rezultat != "pus":
 		_dvbiScoaseDeOm(director, legate, vechi)
-	# BTS1212J: Editorul extern nu cheama removeBouquet: retinem aceeasi alegere pentru
-	# DVB-I inainte de a inlocui fotografia, inclusiv cand lipseste numai TV. Unirea NEU1212A cu EDC1312A
-	# (_dvbiScoaseDeOm, mai sus): fara omul, randul scos cu fisierul ramas nu e stergere (alt drum, EDC1312A C2);
-	# cu omul (editorul sau importul au lucrat), si randul scos singur e alegerea omului (BTS1212J).
+	# BTS1212J: External editor does not call removeBouquet: we keep the same choice for DVB-I
+	# before replacing the snapshot, including when only TV is missing. Merging NEU1212A with EDC1312A (_dvbiRemovedByHuman,
+	# above): without human, the removed line with the remaining file is not a deletion (different path, EDC1312A C2);
+	# with human (editor or import worked), even the self-removed line is the human's choice (BTS1212J).
 	stiute = urm + [r for r in (vechi.get("singure") or []) if isinstance(r, list) and len(r) == 3]
 	lipsa_dvbi = [r[1] for r in stiute if r[1] in ("userbouquet.hdsdvbi.tv", "userbouquet.hdsdvbi.radio")
 		and (r[0], r[1]) not in legate and (omul or not os.path.exists(os.path.join(director, r[1])))]
@@ -706,11 +714,11 @@ def pazeste(director=DIRECTOR, acum=None, omul=False):
 
 
 def _dvbiScoaseDeOm(director, legate, vechi):
-	"""EDC1312A (13.12.2026, EDT0712A C2): DVB-I TV sau Radio sters dintr-un editor de pe PC (randul din bouquets.* si fisierul,
-	cum le scot dreamboxEDIT si E-Channelizer), fara sa fie o lista straina pusa peste toata lista: e alegerea omului, ca stergerea
-	din lista imaginii. Se tine minte in hdsdvbi.scoasa, altfel reincarcarea DVB-I (sau pornirea) il punea la loc. Numai cand
-	restul listei (buchetele omului, „altele”) e neschimbat fata de privirea trecuta: o lista pusa peste toata lista (alt program,
-	alta imagine) schimba si restul, iar atunci DVB-I se leaga singur la loc, ca pana acum. -> fisierele."""
+	"""EDC1312A (13.12.2026, EDT0712A C2): DVB-I TV or Radio deleted from a PC editor (line from bouquets.* and file, as dreamboxEDIT
+	and E-Channelizer remove them), without a foreign list being placed over the entire list: it is the human's choice, like deletion
+	from the image list. It is remembered in hdsdvbi.removed, otherwise DVB-I reloading (or boot) would put it back. Only when
+	the rest of the list (human bouquets, "others") is unchanged from the last look: a list placed over the entire list (different
+	program, different image) also changes the rest, and then DVB-I links itself back, as before. -> files."""
 	scoase = []
 	if "altele" not in vechi:
 		return scoase
@@ -737,7 +745,7 @@ FISIER_AGATATE = "agatate.json"
 
 
 def servicii_lamedb(director=DIRECTOR):
-	"""{(sid, ns, tsid, onid)} din sectiunea services a lamedb (forma 4, cea pe care o citeste nucleul), sau None fara fisier."""
+	"""{(sid, ns, tsid, onid)} from the services section of lamedb (format 4, the one the kernel reads), or None without file."""
 	text = _citeste(os.path.join(director, "lamedb"))
 	if text is None:
 		return None
@@ -764,7 +772,7 @@ def servicii_lamedb(director=DIRECTOR):
 
 
 def _cheie_dvb(rand):
-	"""Randul #SERVICE al unui canal DVB (1:0:tip:sid:tsid:onid:ns:..., fara adresa) -> (sid, ns, tsid, onid), altfel None."""
+	"""#SERVICE line of a DVB channel (1:0:type:sid:tsid:onid:ns:..., without address) -> (sid, ns, tsid, onid), otherwise None."""
 	ref = rand[8:].lstrip(": ").strip() if rand.startswith("#SERVICE") else ""
 	parti = ref.split(":")
 	if len(parti) < 10 or parti[0] != "1" or parti[1] != "0" or ":".join(parti[10:]).strip():
@@ -780,8 +788,8 @@ def _ref_curat(rand):
 
 
 def _randuri_agatate(text, servicii):
-	"""[[referinta randului de dinainte sau "", randul SERVICE, randul DESCRIPTION sau ""]] pentru canalele DVB din buchet care
-	nu au serviciu in lamedb."""
+	"""[[reference of the previous line or "", SERVICE line, DESCRIPTION line or ""]] for DVB channels in the bouquet that have
+	no service in lamedb."""
 	randuri = [r.rstrip("\r") for r in text.split("\n")]
 	rez = []
 	inainte = ""
@@ -797,8 +805,8 @@ def _randuri_agatate(text, servicii):
 
 
 def _pune_agatate(text, lipsa):
-	"""Pune la loc randurile lipsa (cu DESCRIPTION) dupa randul de dinaintea lor, altfel dupa #NAME, cu sfarsitul de rand al
-	fisierului. -> textul nou."""
+	"""Restore missing lines (with DESCRIPTION) after their preceding line, otherwise after #NAME, with the file's
+	line ending. -> new text."""
 	capat = "\r\n" if "\r\n" in text else "\n"
 	randuri = [r.rstrip("\r") for r in text.split("\n")]
 	if randuri and randuri[-1] == "":
@@ -819,14 +827,14 @@ def _pune_agatate(text, lipsa):
 
 
 def agatate(director=DIRECTOR, legate=None, omul=False):
-	"""EDC1312A-3 (13.12.2026, proba cu dreamboxEDIT si E-Channelizer adevarate pe .133): un canal din favorite (sau din alt
-	buchet al omului) al carui serviciu lipseste din lamedb (cautarea DVB-T / cablu cu „sterge inainte” scoate serviciile,
-	nu si randurile din favorite: scan.cpp, ca in openATV) e aruncat de ambele editoare la salvare, chiar cu „Delete unknown
-	favorites” debifat in E-Channelizer; omul nici nu-l vede in editor, deci nu l-a sters el. Paza tine minte aceste randuri
-	si, cand un program de pe PC a rescris lista (buchetul s-a schimbat si odata cu el radacina lui, bouquets.tv/radio: o
-	stergere facuta de om pe receptor scrie numai buchetul), le pune la loc pe locul lor. Canalul revine cand o cautare
-	gaseste iar serviciul. omul: editorul sau importul imaginii au lucrat (acolo omul vede si sterge el randurile): nimic pus.
-	-> fisierele in care a pus ceva."""
+	"""EDC1312A-3 (13.12.2026, test with real dreamboxEDIT and E-Channelizer on .133): a channel from favorites (or another user
+	bouquet) whose service is missing from lamedb (DVB-T / cable search with "delete before" removes services, but not lines from
+	favorites: scan.cpp, as in openATV) is discarded by both editors upon saving, even with "Delete unknown favorites" unchecked in
+	E-Channelizer; the user doesn't even see it in the editor, so they didn't delete it. The guard remembers these lines and, when
+	a PC program has rewritten the list (the bouquet changed and with it its root, bouquets.tv/radio: a deletion made by the user
+	on the receiver writes only the bouquet), it puts them back in their place. The channel returns when a search finds the
+	service again. user: image editor or import worked (there the user sees and deletes the lines themselves): nothing placed. ->
+	files where something was placed."""
 	legate = randuri_legate(director) if legate is None else legate
 	dosar = os.path.join(director, DOSAR_PAZA)
 	cale_stare = os.path.join(dosar, FISIER_AGATATE)
@@ -883,8 +891,8 @@ def agatate(director=DIRECTOR, legate=None, omul=False):
 
 
 def _ocupat():
-	"""Importul imaginii (si listele de pe internet, prin zavorul lui) sau editorul de canale lucreaza acum. Numai
-	modulele deja incarcate: fara ele nu poate lucra niciunul."""
+	"""Image import (and internet lists, via its lock) or channel editor is working now. Only already
+	loaded modules: without them, neither can work."""
 	imp = sys.modules.get("Components.HdsImportSurse")
 	try:
 		if imp is not None and imp.ocupat():
@@ -906,6 +914,290 @@ def _ocupat():
 		return False
 
 
+# Complete channel lists, independent of the editor and import histories.
+_DOSAR_LISTE = "hds-liste-auto"
+_ARHIVA = re.compile(r"(\d{19})-([0-9a-f]{64})\.zip\Z")
+_IMPORT = re.compile(r"hds-backup-setari-(\d{8}_\d{6})(?:-\d+)?\Z")
+_LIMITA_LISTA = 64 * 1024 * 1024
+_DVBI = ("userbouquet.hdsdvbi.tv", "userbouquet.hdsdvbi.radio")
+_OFERTA = None
+
+
+def _fisier_lista(nume):
+	return (nume in INDEXURI or nume in ("lamedb", "lamedb5") or _nume_sigur(nume)
+		or (nume.startswith(("alternatives.", "subbouquet.")) and _nume_sigur("userbouquet." + nume.split(".", 1)[1])))
+
+
+def _inventar(director):
+	from Components import HdsReparaBuchete as R
+	return {n: R._semn(os.path.join(director, n)) for n in os.listdir(director) if _fisier_lista(n)}
+
+
+def _citeste_lista(director, semne):
+	from Components import HdsReparaBuchete as R
+	if sum(s[2] for s in semne.values()) > _LIMITA_LISTA:
+		raise ValueError("channel list too large")
+	date = {n: R._citeste(os.path.join(director, n)) for n in semne}
+	if _inventar(director) != semne:
+		raise OSError("channel list changed")
+	return date
+
+
+def _amprenta(date):
+	h = hashlib.sha256()
+	for n in sorted(date):
+		h.update(n.encode("utf-8") + b"\0" + hashlib.sha256(date[n]).digest())
+	return h.hexdigest()
+
+
+def _goala(date):
+	from Components.HdsEditorCanaleDate import citeste_lamedb
+	for n in ("lamedb", "lamedb5"):
+		if date.get(n) and citeste_lamedb(date[n]).servicii:
+			return False
+	for n, continut in date.items():
+		if n in _DVBI or n in ("lamedb", "lamedb5"):
+			continue
+		if n in INDEXURI:
+			for rand in continut.decode("utf-8", "replace").splitlines():
+				if rand.startswith("#SERVICE") and not any('FROM BOUQUET "%s"' % f in rand
+						for f in _DVBI + ("userbouquet.favourites.tv", "userbouquet.favourites.radio")):
+					return False
+		elif b"#SERVICE" in continut:
+			return False
+	return True
+
+
+def _are_satelit(date):
+	from Components.HdsEditorCanaleDate import citeste_lamedb
+	if not date.get("lamedb") or not date.get("bouquets.tv", b"").startswith(b"#"):
+		return False
+	db = citeste_lamedb(date["lamedb"])
+	if db.versiune not in (3, 4):
+		return False
+	sat = {k for k, tp in db.transpondere.items() if tp.fel == "s"}
+	return any(s.tp_cheie in sat for s in db.servicii.values())
+
+
+def _dosar_liste(director):
+	cale = os.path.join(director, _DOSAR_LISTE)
+	if os.path.islink(cale):
+		raise OSError("invalid backup directory")
+	return cale
+
+
+def _arhive(dosar):
+	return sorted((n for n in os.listdir(dosar) if _ARHIVA.fullmatch(n)), reverse=True) if os.path.isdir(dosar) else []
+
+
+def _salveaza_lista(director, date, semne):
+	import shutil
+	import tempfile
+	import zipfile
+	dosar = _dosar_liste(director)
+	os.makedirs(dosar, mode=0o700, exist_ok=True)
+	vechi = _arhive(dosar)
+	amprenta = _amprenta(date)
+	refuz = os.path.join(dosar, "refuz")
+	if os.path.isfile(refuz):
+		os.unlink(refuz)
+	if vechi and _ARHIVA.fullmatch(vechi[0])[2] == amprenta:
+		return
+	if shutil.disk_usage(dosar).free < sum(map(len, date.values())) + 2 * 1024 * 1024:
+		raise OSError("not enough space for channel backup")
+	nume = "%019d-%s.zip" % (time.time_ns(), amprenta)
+	with tempfile.NamedTemporaryFile(dir=dosar, delete=False) as f:
+		tmp = f.name
+	try:
+		with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
+			for n, continut in date.items():
+				z.writestr(n, continut)
+		with open(tmp, "r+b") as f:
+			os.fsync(f.fileno())
+		if _inventar(director) != semne:
+			raise OSError("channel list changed during backup")
+		os.replace(tmp, os.path.join(dosar, nume))
+	finally:
+		if os.path.exists(tmp):
+			os.unlink(tmp)
+	for n in vechi[2:]:
+		os.unlink(os.path.join(dosar, n))
+
+
+def _copii_lista(director):
+	dosar = _dosar_liste(director)
+	for n in _arhive(dosar):
+		yield int(_ARHIVA.fullmatch(n)[1]) / 1e9, os.path.join(dosar, n)
+	for n in os.listdir(director):
+		m = _IMPORT.fullmatch(n)
+		if m:
+			try:
+				yield time.mktime(time.strptime(m[1], "%Y%m%d_%H%M%S")), os.path.join(director, n)
+			except (ValueError, OverflowError):
+				continue
+
+
+def _deschide_lista(cale):
+	import zipfile
+	if os.path.islink(cale):
+		raise ValueError("invalid backup")
+	if os.path.isdir(cale):
+		date = _citeste_lista(cale, _inventar(cale))
+	else:
+		with zipfile.ZipFile(cale) as z:
+			if sum(m.file_size for m in z.infolist()) > _LIMITA_LISTA or not all(_fisier_lista(n) for n in z.namelist()):
+				raise ValueError("invalid archive")
+			date = {n: z.read(n) for n in z.namelist()}
+		if _amprenta(date) != _ARHIVA.fullmatch(os.path.basename(cale))[2]:
+			raise ValueError("invalid checksum")
+	return date
+
+
+def verifica_lista(director, pornire=False):
+	"""Called under the import reservation, off the UI thread."""
+	try:
+		semne = _inventar(director)
+		if not pornire and _PAZA.get("inventar") == (director, semne):
+			return
+		date = _citeste_lista(director, semne)
+		if _are_satelit(date):
+			_salveaza_lista(director, date, semne)
+		elif pornire and _goala(date):
+			for cand, cale in sorted(_copii_lista(director), reverse=True):
+				try:
+					copie = _deschide_lista(cale)
+					if not _are_satelit(copie):
+						continue
+					cheie = _amprenta(copie)
+					if _citeste(os.path.join(_dosar_liste(director), "refuz")) == cheie:
+						return
+					return director, cale, cheie, cand, semne
+				except Exception as e:
+					_jurnal("channel backup: %s" % type(e).__name__)
+		_PAZA["inventar"] = director, semne
+	except Exception as e:
+		_jurnal("channel snapshot: %s" % type(e).__name__)
+
+
+def _restaureaza_lista(oferta):
+	from Components import HdsReparaBuchete as R
+	director, cale, cheie, _cand, semne = oferta
+	copie = _deschide_lista(cale)
+	if _amprenta(copie) != cheie:
+		raise OSError("backup changed")
+
+	def verifica():
+		if _inventar(director) != semne:
+			raise OSError("channel list changed")
+
+	verifica()
+	date = _citeste_lista(director, semne)
+	if not _goala(date):
+		raise OSError("channel list no longer empty")
+	# Preserve the current online channels even if the snapshot predates DVB-I.
+	for n in _DVBI:
+		if n in date:
+			copie[n] = date[n]
+			index = "bouquets." + n.rsplit(".", 1)[1]
+			if n.encode() not in copie.get(index, b""):
+				for rand in date.get(index, b"").splitlines():
+					if rand.startswith(b"#SERVICE") and n.encode() in rand:
+						copie[index] = copie.get(index, b"").rstrip(b"\n") + b"\n" + rand + b"\n"
+	plan = {n: v for n, v in copie.items() if date.get(n) != v}
+	if "lamedb5" in date and "lamedb5" not in copie:
+		plan["lamedb5"] = None
+	# Publish the indexes last. Roll back our writes if another installer
+	# touched any other channel file while the restore was in progress.
+	plan = dict(sorted(plan.items(), key=lambda p: p[0] in INDEXURI))
+	initiale = {n: semne.get(n) for n in plan}
+
+	def confirma(scrise):
+		asteptat = {**semne, **scrise}
+		if _inventar(director) != {n: s for n, s in asteptat.items() if s is not None}:
+			raise OSError("channel list changed during restore")
+
+	salvare = R._scrie_schimbari(plan, date, initiale, verifica, director, revalideaza=confirma)
+	return {"schimbate": list(plan), "copie": salvare, "lista_restaurata": True}
+
+
+def oferta_web():
+	if not _OFERTA:
+		return {}
+	data = time.strftime("%d.%m.%Y %H:%M", time.localtime(_OFERTA[3]))
+	return {"copie_lista": _OFERTA[2],
+		"intrebare_lista": _("Lista de canale prin satelit e goală. Pun la loc lista din %s?") % data}
+
+
+def raspunde_copie(cheie, da):
+	global _OFERTA
+	from Components import HdsReparaBuchete as R
+	if not _OFERTA or cheie != _OFERTA[2]:
+		return False
+	oferta = _OFERTA
+	if da:
+		def gata(rez):
+			if rez is None:
+				_eroare_lista(R.mesaj_web())
+
+		if not R._porneste(lambda: _restaureaza_lista(oferta), gata,
+				eroare=_("Nu am putut pune la loc lista de canale. Verifică lista și încearcă din nou.")):
+			return False
+	else:
+		try:
+			dosar = _dosar_liste(oferta[0])
+			os.makedirs(dosar, mode=0o700, exist_ok=True)
+			_scrie_atomic(os.path.join(dosar, "refuz"), cheie.encode("ascii"))
+		except OSError as e:
+			_jurnal("channel backup refusal: %s" % type(e).__name__)
+	_OFERTA = None
+	dialog = _PAZA.pop("dialog_lista", None)
+	if dialog is not None and dialog.session.current_dialog is dialog:
+		dialog.close(AMANAT)
+	return True
+
+
+def _eroare_lista(text):
+	from Tools.Notifications import AddNotification
+	from Screens.MessageBox import MessageBox
+	AddNotification(MessageBox, text, type=MessageBox.TYPE_ERROR, timeout=10)
+
+
+def intreaba_copie(oferta):
+	global _OFERTA
+	_OFERTA = oferta
+	if not oferta or _trezitDeCeas():
+		return
+	from Tools.Notifications import AddNotificationWithCallback
+	from Screens.MessageBox import MessageBox
+	from enigma import eTimer
+	cheie = oferta[2]
+
+	class ListaGoala(MessageBox):
+		def __init__(self, session):
+			MessageBox.__init__(self, session, text, type=MessageBox.TYPE_YESNO, default=False)
+			self._ceas = eTimer()
+			self._ceas.callback.append(self._amana)
+			self.onShown.append(self._verifica)
+
+		def _verifica(self):
+			if _OFERTA is not oferta or _nepotrivit(self.session):
+				self._ceas.start(0, True)
+			else:
+				_PAZA["dialog_lista"] = self
+
+		def _amana(self):
+			self.close(AMANAT)
+
+	def raspuns(alegere):
+		if _OFERTA is oferta:
+			_PAZA.pop("dialog_lista", None)
+			if alegere not in (AMANAT, None) and not raspunde_copie(cheie, alegere is True):
+				_eroare_lista(_("Lista de canale este în lucru. Încearcă din nou peste câteva secunde."))
+
+	text = oferta_web()["intrebare_lista"]
+	AddNotificationWithCallback(raspuns, ListaGoala)
+
+
 def _privirePaza(director, acum, ultima, omul):
 	omul = omul or editorul_a_salvat_dupa(ultima, director)
 	rezultat, puse = pazeste(director, acum, omul)
@@ -918,11 +1210,20 @@ def _privirePaza(director, acum, ultima, omul):
 			HdsLocuriLista.grupeLipsa(dosar=dosar, director=director)
 		except Exception as e:
 			_jurnal("grupele goale ale locurilor: %s" % e)
+		# BQI1912A: a list written by a PC editor (dreamboxEDIT, E-Channelizer, WinSCP) brought to UTF-8; reload below
+		try:
+			from Components import HdsReparaBuchete
+			utf8 = HdsReparaBuchete.liste_in_utf8(director)
+			if utf8:
+				_PAZA["utf8"] = utf8
+		except ImportError:
+			pass
+		verifica_lista(director)
 	return acum, rezultat, puse
 
 
 def laMinut():
-	"""Ceasul pazei: asteapta cat lucreaza importul sau editorul (si tine minte ca omul a lucrat), apoi pazeste."""
+	"""Guard clock: wait while import or editor works (and remember that the human worked), then guard."""
 	director = _PAZA["director"]
 	try:
 		if _ocupat():
@@ -943,6 +1244,10 @@ def _incheiePaza(privire):
 		_PAZA["omul"] = False
 		_PAZA["ultima"] = acum
 		_PAZA["la_rand"] = _PAZA["la_rand"] + 1 if rezultat == "pus" else 0
+		utf8 = _PAZA.pop("utf8", None)
+		if utf8:
+			from Components import HdsReparaBuchete
+			HdsReparaBuchete.reincarca_utf8(utf8)
 		if _PAZA.pop("locuri_puse", False) and rezultat != "pus":
 			try:
 				from enigma import eDVBDB
@@ -972,7 +1277,7 @@ def _eroarePaza(e):
 
 
 def laMinutFundal():
-	"""O singura privire de disc; rezultatul si reincarcarea raman pe interfata."""
+	"""A single disk look; result and reload remain on the interface."""
 	if _PAZA.get("lucru") is not None:
 		return ""
 	from Components import HdsReparaBuchete
@@ -990,10 +1295,14 @@ def laMinutFundal():
 		_PAZA["lucru"] = cutie
 		_PAZA["rezervare"] = HdsImportSurse
 		args = (_PAZA["director"], time.time(), _PAZA["ultima"], _PAZA["omul"])
+		configurati = HdsReparaBuchete.sateliti_configurati()
 
 		def lucru():
 			try:
-				cutie.append((True, _privirePaza(*args)))
+				privire = _privirePaza(*args)
+				if privire[1] != "asteapta":
+					_PAZA["sateliti"] = HdsReparaBuchete.propunere_sateliti(args[0], configurati)
+				cutie.append((True, privire))
 			except Exception as eroare:
 				cutie.append((False, eroare))
 
@@ -1026,9 +1335,13 @@ def _preiaPaza():
 		return ""
 	ok, rezultat = cutie[0]
 	try:
-		return _incheiePaza(rezultat) if ok else _eroarePaza(rezultat)
+		stare = _incheiePaza(rezultat) if ok else _eroarePaza(rezultat)
 	finally:
 		_elibereazaPaza()
+	if "sateliti" in _PAZA:
+		from Components import HdsReparaBuchete
+		HdsReparaBuchete.arata_sateliti(_PAZA.pop("sateliti"))
+	return stare
 
 
 def _opresteCeasul(motiv):
@@ -1041,8 +1354,9 @@ def _opresteCeasul(motiv):
 
 
 def pornestePaza(director=DIRECTOR):
-	"""Ceasul de un minut al pazei, o singura data. Nu arunca."""
+	"""Guard's one-minute clock, once. Do not discard."""
 	_PAZA["director"] = director
+	_PAZA["pornire"] = director
 	if _PAZA["ceas"] is not None:
 		return
 	try:
@@ -1057,20 +1371,20 @@ def pornestePaza(director=DIRECTOR):
 		_jurnal("ceasul pazei: %s" % e)
 
 
-# ---------------------------------------------------------------- randurile fara fisier din index (0.7.7, BQN)
-# Importul de pana la 0.7.7 (si listele de pe internet, prin el) lua numai buchetele cu nume ASCII: cele cu diacritice,
-# spatiu sau & in numele fisierului (Türksat 42E, TurkmenÄlem 52E, CiefpSettings IPTV Bosna, Amos 3 & Dror 1) ramaneau
-# pe dinafara, iar randul lor ramanea in bouquets.tv, fara fisier (asistenta 365893). La fiecare pornire a interfetei
-# (porneste) indexul se impaca cu fisierele, numai pentru randurile care trimit la un userbouquet fara fisier:
-# - daca pe disc e un singur fisier nelegat nicaieri cu acelasi nume scris altfel (NFC sau NFD, UTF-8 citit ca cp437 sau
-#   latin-1, octeti latin-1), fisierul ia numele din rand: buchetul revine in locul lui din lista;
-# - altfel randul se scoate, numai cand numele lui e unul pe care importul vechi nu-l lua (semnul greselii); un rand ASCII
-#   fara fisier poate fi al unui plugin care isi scrie fisierul mai tarziu, deci ramane.
-# Un fisier nelegat fara rand care sa-l ceara ramane cum e: asa il lasa importul pentru lista de dinainte si editorul pentru
-# ce scoate omul. Buchetele imaginii si ale locurilor extensiilor nu se ating; nici cat lucreaza importul sau editorul, nici
-# cat un index e inca in scriere (LINISTE_S).
-_NUME_VECHI = re.compile(r"^userbouquet\.[A-Za-z0-9_.@+-]{1,120}\.(tv|radio)$")    # importul pana la 0.7.6
-# aceeasi regula ca HdsImportSurse.TIPAR_BUCHET (scrisa si aici: fisierul nu importa alte module la incarcare)
+# ---------------------------------------------------------------- rows without file from index (0.7.7, BQN)
+# Import up to 0.7.7 (and lists from the internet, through it) took only bouquets with ASCII names: those with
+# diacritics, space or & in the file name (Türksat 42E, TurkmenÄlem 52E, CiefpSettings IPTV Bosna, Amos 3 & Dror 1)
+# remained outside, and their row remained in bouquets.tv, without file (assistance 365893). At every interface boot
+# (start) the index reconciles with the files, only for rows that point to a userbouquet without a file:
+# - if there is a single file on disk not linked anywhere with the same name written differently (NFC or NFD, UTF-8 read as cp437 or
+#   latin-1, latin-1 bytes), the file takes the name from the line: the bouquet returns to its place in the list;
+# - otherwise the row is removed, only when its name is one that the old import didn't take (error sign); an ASCII row without
+#   a file can belong to a plugin that writes its file later, so it remains. An unlinked
+# file without a row requesting it remains as is: that's how the import leaves it for the previous list and the editor for what
+# the user removes. Image bouquets and extension locations are not touched; neither while the import or editor works, nor while
+# an index is still being written (LINISTE_S).
+_NUME_VECHI = re.compile(r"^userbouquet\.[A-Za-z0-9_.@+-]{1,120}\.(tv|radio)$")    # import up to 0.7.6 same
+# rule as HdsImportSurse.TIPAR_BUCHET (also written here: the file does not import other modules on load)
 _NUME_SIGUR = re.compile('^userbouquet\\.[^\\x00-\\x1f\\x7f-\\x9f/\\\\":%\\u2028\\u2029\\ud800-\\udfff]+'
 	'\\.(tv|radio)\\Z')
 MAX_OCTETI_NUME = 250
@@ -1078,7 +1392,7 @@ _FROM_RAND = re.compile(r'FROM BOUQUET "([^"]*)"')
 
 
 def _t(text):
-	"""Textul bun de pus in jurnal: octetii care nu sunt UTF-8 (surogatele) scrisi cu backslashreplace, nu o eroare."""
+	"""Text good for logging: bytes that are not UTF-8 (surrogates) written with backslashreplace, not an error."""
 	return text.encode("utf-8", "backslashreplace").decode("utf-8")
 
 
@@ -1087,8 +1401,8 @@ def _nume_sigur(nume):
 
 
 def forma_numelui(nume):
-	"""Numele adus la o singura scriere: octetii care nu sunt UTF-8 cititi ca latin-1, UTF-8 citit gresit ca cp437 sau
-	latin-1 intors la loc, apoi NFC. Doua nume cu aceeasi forma sunt acelasi nume scris altfel."""
+	"""Name brought to a single writing: bytes that are not UTF-8 read as latin-1, UTF-8 read incorrectly as cp437 or latin-1
+	turned back, then NFC. Two names with the same form are the same name written differently."""
 	import unicodedata
 	b = nume.encode("utf-8", "surrogateescape")
 	try:
@@ -1114,7 +1428,7 @@ def _nume_rand(rand):
 
 
 def _exista(director, nume):
-	"""Fisierul exista, cu numele din rand sau decodat ca la nucleu (%xx, lib/service/service.cpp)."""
+	"""File exists, with the name from the line or decoded as in the kernel (%xx, lib/service/service.cpp)."""
 	if os.path.isfile(os.path.join(director, nume)):
 		return True
 	if "%" in nume:
@@ -1124,7 +1438,7 @@ def _exista(director, nume):
 
 
 def _legate_toate(director, radacini):
-	"""Toate fisierele spre care trimite ceva legat: radacinile si, din aproape in aproape, buchetele din ele."""
+	"""All files to which something linked points: roots and, step by step, the bouquets within them."""
 	vazute, coada = set(), list(radacini)
 	while coada:
 		f = coada.pop()
@@ -1136,9 +1450,9 @@ def _legate_toate(director, radacini):
 
 
 def impaca_indexul(director=DIRECTOR, acum=None):
-	"""Randurile din bouquets.tv / bouquets.radio care trimit la un userbouquet fara fisier (vezi mai sus). -> (legate,
-	scoase): numele fisierelor puse la loc (redenumite dupa rand) si ale randurilor scoase. Dupa o schimbare, lista se
-	reincarca fara repornire (eDVBDB.reloadBouquets). Nu arunca."""
+	"""Lines from bouquets.tv / bouquets.radio that point to a userbouquet without a file (see above). -> (linked,
+	removed): names of files restored (renamed after the line) and of removed lines. After a change, the list reloads
+	without reboot (eDVBDB.reloadBouquets). Do not discard."""
 	try:
 		return _impaca(director, time.time() if acum is None else acum)
 	except Exception as e:
@@ -1173,7 +1487,7 @@ def _impaca(director, acum):
 				lipsa.append((index, nume))
 	if not lipsa:
 		return [], []
-	# fisierele de pe disc dupa forma numelui (numai numele: ieftin)
+	# files on disk by name form (name only: cheap)
 	pe_forma = {}
 	try:
 		nume_disc = os.listdir(director)

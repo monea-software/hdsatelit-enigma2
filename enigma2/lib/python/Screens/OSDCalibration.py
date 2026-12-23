@@ -2,16 +2,16 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# OSDCalibration: "Marginile ecranului" (overscan). Pe tot ecranul: cadrul de proba (patru linii groase, latura aleasa
-# in chihlimbar), zona in care stau ferestrele meniului (linie subtire) si, la mijloc, fereastra cu latura aleasa,
-# marginile, ajutorul si tastele. OK alege latura (toate, sus, dreapta, jos, stanga), sagetile o muta, Verde salveaza,
-# Galben pune marginile din fabrica (0), Rosu renunta si pune inapoi ce era.
-# Logica (marginile, limitele, scrierea in driver) e in Components/HdsMargini.py, aceeasi cu pagina web /margini-ecran.
-# Cand receptorul are driverul (/proc/stb/fb/dst_left), afisajul se micsoreaza pe loc si cadrul se deseneaza la
-# marginea ecranului (il muta driverul); fara driver (alte receptoare, emulatorul) cadrul se deseneaza intre margini,
-# ca sa se vada unde ar ajunge.
+# OSDCalibration: "Screen edges" (overscan). Full screen: the test frame (four thick lines, chosen side in amber),
+# the area where menu windows stay (thin line) and, in the middle, the window with the chosen side, edges, help
+# and keys. OK selects the side (all, top, right, bottom, left), arrows move it, Green saves, Yellow sets factory
+# edges (0), Red cancels and restores the previous state. Logic (edges,
+# limits, writing to driver) is in Components/HdsMargini.py, same as the web page /margini-ecran. When the receiver has
+# the driver (/proc/stb/fb/dst_left), the display shrinks on the spot and the frame is drawn at the screen
+# edge (the driver moves it); without the driver (other receivers, emulator) the frame is drawn between the edges,
+# to see where it would reach.
 #
-# Skinul: HdsMarginiEcran din skin.xml; pe alt skin, rezerva de mai jos, scrisa pe 1280 si scalata la ecran.
+# Skin: HdsMarginiEcran from skin.xml; on another skin, the reserve below, written on 1280 and scaled to screen.
 
 from enigma import ePoint, eSize, gRGB, getDesktop
 
@@ -27,19 +27,26 @@ def initConfigOSDCalibration():
 
 
 def aplicaCalibrarea():
-	"""Marginile salvate, scrise in driver (daca receptorul il are)."""
+	"""Saved margins, written to driver (if the receiver has it)."""
 	latime, inaltime = M.marimeEcran()
 	return M.aplica(M.citeste(latime, inaltime), latime, inaltime)
 
 
 def InitOSDCalibration():
-	"""Chemata o data la pornire, din mytest.py: pune marginile salvate; cu toate 0 nu scrie nimic."""
+	"""Apply saved margins once after video setup, including required defaults."""
+	from os.path import isfile
 	M.initConfig()
+	# On platform-util, fb/dst_* can already read 720x576 while the numeric
+	# dimensions used by vmpeg are zero. Seed them even with zero margins,
+	# or the driver subtracts a full screen from the preview and wraps.
+	if isfile("/usr/share/platform/dvb_init"):
+		aplicaCalibrarea()
+		return
 	latime, inaltime = M.marimeEcran()
 	M.aplica(M.citeste(latime, inaltime), latime, inaltime, la_pornire=True)
 
 
-# Rezerva pe 1280 (cotele de 1920 x 2/3), culorile skinului HDSatelit scrise ca numere.
+# Reserve on 1280 (1920 x 2/3 dimensions), skin colors HDSatelit written as numbers.
 SKIN_REZERVA = """
 <screen name="HdsMarginiEcran" position="0,0" size="1280,720" backgroundColor="#0010162A" flags="wfNoBorder" title="Marginile ecranului">
 	<eLabel position="48,27" size="1184,1" backgroundColor="#009FB4FF" zPosition="1" />
@@ -68,10 +75,10 @@ SKIN_REZERVA = """
 	<widget name="key_yellow" position="775,509" size="213,32" font="Regular;19" foregroundColor="#00F2F4F8" backgroundColor="#00282D3F" transparent="1" valign="center" noWrap="1" zPosition="3" />
 </screen>"""
 
-# culorile cadrului: din skinul HDSatelit, altfel aceleasi ca numere (0xRRGGBB, opac)
+# frame colors: from skin HDSatelit, otherwise the same as numbers (0xRRGGBB, opaque)
 CULOARE_ALEASA = ("hdsAmber", 0xF5B83D)
 CULOARE_LATURA = ("hdsText", 0xF2F4F8)
-GROSIME = 6      # la 1920
+GROSIME = 6      # at 1920
 
 
 def _culoare(nume, implicit):
@@ -86,7 +93,7 @@ def _culoare(nume, implicit):
 
 
 class OSDCalibration(Screen):
-	"""Marginile ecranului: OK alege latura, sagetile o muta, Verde salveaza, Galben = din fabrica, Rosu renunta."""
+	"""Screen margins: OK chooses side, arrows move it, Green saves, Yellow = factory, Red cancels."""
 
 	def __init__(self, session):
 		self.skin = scaledSkin(SKIN_REZERVA)
@@ -98,6 +105,9 @@ class OSDCalibration(Screen):
 		self.margini = dict(self.inainte)
 		self.latura = M.TOATE
 		self.driver = M.areDriver()
+		self.dinWeb = False
+		self.proba = None
+		self.timerProba = None
 
 		for l in M.LATURI:
 			self["linie_" + l] = Label("")
@@ -107,24 +117,30 @@ class OSDCalibration(Screen):
 		self["ajutor"] = Label(_("OK alege latura: toate, sus, dreapta, jos sau stânga. Săgeata spre margine duce latura "
 			"aleasă spre marginea ecranului, săgeata opusă o aduce spre mijloc. La toate laturile, Sus și Dreapta măresc "
 			"cadrul, Jos și Stânga îl micșorează. Potrivește cadrul până se vede întreg pe televizor."))
-		self["stare"] = Label(_(M.stare(latime=self.latime, inaltime=self.inaltime)["nota"]))
+		self.notaManuala = (M.ajutorPotrivire("", _) if self.driver else
+			_(M.stare(latime=self.latime, inaltime=self.inaltime)["nota"]))
+		self["stare"] = Label(self.notaManuala)
 		self["key_red"] = Label(_("Renunță"))
 		self["key_green"] = Label(_("Salvează"))
 		self["key_yellow"] = Label(_("Înapoi la implicite"))
 
+		self.ajutorManual = self["ajutor"].getText()
 		directii = {}
 		for sageata in ("up", "down", "left", "right"):
 			directii[sageata] = (lambda s=sageata: self.sageata(s))
 			directii[sageata + "Repeated"] = (lambda s=sageata: self.sageata(s))
-			directii[sageata + "Up"] = self.nimic      # ridicarea tastei: legata, ca jurnalul sa nu scrie "unknown action"
+			directii[sageata + "Up"] = self.nimic      # button release: linked, so the log doesn't write "unknown action"
 		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions", "DirectionActions"], dict(directii, **{
 			"ok": self.alegeLatura,
 			"cancel": self.renunta,
 			"red": self.renunta,
 			"green": self.salveaza,
 			"yellow": self.implicite,
+			"blue": self.potriveste,
 		}), -1)
 		self.onLayoutFinish.append(self.pregateste)
+		self.onHide.append(self._revino)
+		self.onClose.append(self._revino)
 
 	def pregateste(self):
 		try:
@@ -136,9 +152,9 @@ class OSDCalibration(Screen):
 		self.arata()
 
 	def _stareMarita(self):
-		"""Textul marit (Marimea textului peste 100 %): nota de stare e un singur rand; de la 125 % iese din caseta
-		("...unde ar ajunge margi"). Fontul ramane la marimea aleasa, iar textul care nu incape deruleaza
-		(lib/gui/elabel.h, eDerulare): nimic de facut aici."""
+		"""Enlarged text (Text size over 100 %): status note is a single line; from 125 % it exits the box ("...where
+		margins would reach"). The font remains at the chosen size, and text that doesn't fit scrolls
+		(lib/gui/elabel.h, eDerulare): nothing to do here."""
 		return
 
 	def arata(self):
@@ -171,14 +187,77 @@ class OSDCalibration(Screen):
 			self["latura"].setText("%s: %d px" % (nume, self.margini[self.latura]))
 		self["valori"].setText(M.textValori(self.margini, _))
 
+	def potriveste(self):
+		if self.proba or not self.driver:
+			return
+		from enigma import eTimer
+		self.anterior = self.margini, self.latura
+		self.proba = M.Potrivire(self.latime, self.inaltime)
+		self.timerProba = eTimer()
+		self.timerProba.callback.append(self._pasProba)
+		self.latura = M.TOATE
+		self["key_yellow"].setText("")
+		self["key_green"].setText("")
+		self["stare"].setText("")
+		# Allow time to judge an uncropped display before the first step.
+		self._previzualizare(3000)
+
+	def _previzualizare(self, interval):
+		self.margini = self.proba.margini
+		if not M.aplica(self.margini, self.latime, self.inaltime):
+			if self.dinWeb:
+				self.renunta()
+			else:
+				self._revino()
+				self["stare"].setText(M.ajutorPotrivire("error", _))
+			return
+		self.timerProba.start(interval, True)
+		self["ajutor"].setText(M.ajutorPotrivire(self.proba.faza, _))
+		self.arata()
+
+	def _pasProba(self):
+		if not self.proba:
+			return
+		if self.proba.faza != "scan":
+			self.renunta()
+			return
+		self.proba.avanseaza()
+		self._previzualizare(20000 if self.proba.faza == "limit" else 1000)
+
+	def _opresteTimer(self):
+		self.timerProba.stop()
+		self.timerProba.callback.remove(self._pasProba)
+		self.timerProba = self.proba = None
+
+	def _revino(self):
+		if not self.proba:
+			return
+		self._opresteTimer()
+		self.margini, self.latura = self.anterior
+		ok = M.aplica(self.margini, self.latime, self.inaltime)
+		self["ajutor"].setText(self.ajutorManual)
+		self["stare"].setText(self.notaManuala if ok else M.ajutorPotrivire("error", _))
+		self["key_green"].setText(_("Salvează"))
+		self["key_yellow"].setText(_("Înapoi la implicite"))
+		self.arata()
+
 	def nimic(self):
 		pass
 
 	def alegeLatura(self):
+		if self.proba:
+			if self.proba.faza != "confirm":
+				self.proba.faza = "confirm"
+				self.timerProba.start(20000, True)
+				self["key_green"].setText(_("Salvează"))
+				self["ajutor"].setText(M.ajutorPotrivire("confirm", _))
+			return
 		self.latura = M.urmatoarea(self.latura)
 		self.arata()
 
 	def sageata(self, sageata):
+		if self.proba:
+			return
 		delta = M.delta_sageata(self.latura, sageata)
 		if not delta:
 			return
@@ -189,15 +268,30 @@ class OSDCalibration(Screen):
 			self.arata()
 
 	def implicite(self):
+		if self.proba:
+			return
 		self.margini = M.implicite()
 		M.aplica(self.margini, self.latime, self.inaltime)
 		self.arata()
 
 	def salveaza(self):
+		if self.proba:
+			if self.proba.faza != "confirm":
+				return
+			# The displayed frame is already applied. Commit only after visual confirmation.
+			M.pune(self.margini, self.latime, self.inaltime, salveaza=True)
+			self._opresteTimer()
+			self.close(True)
+			return
 		M.pune(self.margini, self.latime, self.inaltime, salveaza=True)
 		M.aplica(self.margini, self.latime, self.inaltime)
 		self.close(True)
 
 	def renunta(self):
+		if self.proba:
+			if not self.dinWeb:
+				self._revino()
+				return
+			self._opresteTimer()
 		M.aplica(self.inainte, self.latime, self.inaltime)
 		self.close(False)

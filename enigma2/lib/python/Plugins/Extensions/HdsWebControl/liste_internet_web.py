@@ -2,26 +2,26 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# liste_internet_web.py: "Liste de canale de pe internet" in interfata web (HdsWebControl).
+# liste_internet_web.py: "Internet channel lists" in the web interface (HdsWebControl).
 #
-# Pereche a ecranului de pe televizor (Screens/HdsListeInternet.py: Meniu > Scanare > Liste implicite de canale,
-# randul "Descarcă o listă de canale de pe internet"). Aceleasi liste, aceeasi ordine dupa antena, aceeasi instalare
-# si aceeasi punere la loc, din acelasi modul (Components/HdsListeInternet.py), deci un singur import odata pentru
-# televizor si web (zavorul importului de canale).
+# Pair of the screen on the receiver (Screens/HdsListeInternet.py: Menu > Scan > Default channel lists,
+# row "Download an internet channel list"). The same lists, same order by tuner, same installation and same
+# restoration, from the same module (Components/HdsListeInternet.py), therefore a single import at a time
+# for receiver and web (channel import lock).
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/lists-internet[?citeste=1]       listele (citite de la autori daca nu sunt tinute minte), antena, starea
-#   POST /api/lists-internet-install?id=<id> descarca si instaleaza lista (copia de siguranta intai)
-#   POST /api/lists-internet-set-at-location        pune la loc lista de dinainte de ultima instalare
-#   GET  /lists-internet                        pagina
+# Routes (common gateway of HdsJsonResource: local network, then ?token= or the associated browser cookie;
+# anything that changes something requires, with cookie, POST, same
+#   origin and the panel's CSRF header): GET /api/lists-internet[?citeste=1] lists (read from authors if not
+#   remembered), tuner, status POST /api/lists-internet-install?id=<id> download and install
+#   list (backup first) POST /api/lists-internet-set-at-location restore list from before
+#   last installation GET /lists-internet page
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2 si raspund pe loc (citirea, descarcarea si importul merg
-# pe firul lor; pagina intreaba din nou). Fisierul nu importa nimic din enigma2 la incarcare: probele dau modulul (M).
+# THREAD: render_GET / render_POST runs on the enigma2 thread and responds immediately (reading, downloading, and importing run
+# on their own thread; page requests again). The file imports nothing from enigma2 upon loading: tests provide the module (M).
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (probele de pe PC)."""
+	"""Translation enigma2 (_ function from builtins), or the text itself if it doesn't exist (PC probes)."""
 	try:
 		return _(text)  # noqa: F821
 	except NameError:
@@ -109,7 +109,7 @@ def pune_la_loc(a, M=None):
 
 
 def rute(baza, resource, M=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	_m(M).demareaza_automat()
 
@@ -130,7 +130,7 @@ def rute(baza, resource, M=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class PuneLaLocResource(baza):
 		schimbaCeva = True
@@ -142,10 +142,10 @@ def rute(baza, resource, M=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class PaginaResource(resource.Resource):
-		"""GET /lists-internet: pagina."""
+		"""GET /lists-internet: page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -159,7 +159,7 @@ def rute(baza, resource, M=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /lists-defaults: reteaua locala, apoi ?token= sau cookie-ul browserului asociat."""
+	"""Same gate as /lists-defaults: local network, then ?token= or associated browser cookie."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -312,11 +312,11 @@ citeste(false);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -339,10 +339,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

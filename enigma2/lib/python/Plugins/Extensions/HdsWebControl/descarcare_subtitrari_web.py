@@ -2,37 +2,37 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# descarcare_subtitrari_web.py: perechea web a descarcarii subtitrarilor de pe internet. Din 0.3.2 descarcarea face
-# parte din imagine (Components/HdsSubtitrariInternet; inainte era pluginul separat HdsSubtitleDownloader, iar fisierul
-# acesta era web.py al lui), deci pagina si rutele exista mereu: HdsWebControl/plugin.py le leaga ca pe celelalte.
+# descarcare_subtitrari_web.py: web counterpart for downloading subtitles from the internet. Since 0.3.2, the download
+# is part of the image (Components/HdsSubtitrariInternet; previously it was the separate plugin HdsSubtitleDownloader, and
+# this file was its web.py), so the page and routes always exist: HdsWebControl/plugin.py links them like the others.
 #
-# Pe televizor: "Caută subtitrări pe internet" si "Descărcare subtitrări" (setarile). Aici: aceeasi cautare si
-# descarcare pentru filmul care merge (lucru.py, aceeasi lucrare ca pe televizor), si conturile: parolele si cheile
-# numai se scriu, nu se citesc inapoi (pagina arata doar "scrisă" / "nescrisă"); numele de utilizator OpenSubtitles se
-# vede. Cat le scrii, campurile parolelor si cheilor sunt text obisnuit (se vad, fara
-# stelute, fara buton Arata); dupa salvare campul ramane gol, cu indemnul "Scrie alta ca s-o schimbi".
+# On TV: "Search subtitles on internet" and "Download subtitles" (settings). Here: same search and download
+# for the playing movie (lucru.py, same work as on TV), and accounts: passwords and keys are only written,
+# not read back (page only shows "written" / "unwritten"); username OpenSubtitles is visible. While you write
+# them, password and key fields are plain text (visible, no asterisks, no Show
+# button); after saving the field remains empty, with the prompt "Write another to change it".
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/download-subtitles                      filmul, sursele, conturile (fara valori secrete), lucrarea,
-#                                                        rezultatul verificarii; numai citeste
-#   POST /api/download-subtitles-search                corpul: text=&limbi=ron,eng
-#   POST /api/download-subtitles-download             corpul: index=N
-#   POST /api/download-subtitles-apply               pune in film subtitrarea descarcata (lucru.aplica), o data
-#   POST /api/download-subtitles-check             „Verifică sursele”, pe fir; rezultatul vine in GET
-#   POST /api/download-subtitles-movie                 filmul de pe un canal TV sau din inregistrare (tv.py):
-#        fapta=identifica | alege&index=N | titlu&text=... | local&index=N (o subtitrare deja pe receptor, pusa pe canal)
-#   POST /api/download-subtitles-match            potrivirea subtitrarii de pe internet pe canal, ca bara de pe
-#        televizor: fapta=urmatoarea | dinainte | plus | minus | reclama | acum | viteza&viteza=auto|23.976|24|1 | opreste
-# Fara film din fisier, GET da in "tv" filmul de pe canal (emisiunea, identificarea, fisierele de pe receptor, potrivirea);
-# cautarea (POST -cauta) foloseste atunci filmul identificat (ID-ul IMDb), iar -aplica pune subtitrarea pe canal.
-#   POST /api/download-subtitles-accounts              corpul: os_utilizator=&os_parola=&os_cheie_aplicatie=&
-#        subsro_cheie=&subdl_cheie= (un camp gol nu schimba nimic; sterge=os sterge contul OpenSubtitles; din 0.3.0.2
-#        sterge=<camp>, de exemplu sterge=subsro_cheie, sterge numai acea parola sau cheie). Numele,
-#        parolele si cheile se iau NUMAI din corpul cererii: scrise in adresa (care poate ajunge in istoricul
-#        browserului sau in jurnale) se ignora.
-#   GET  /download-subtitles                          pagina
-# Pe firul enigma2 numai citirea starii si pornirea lucrarilor (reteaua merge pe firul lucrarii). Cand descarcarea s-a
-# terminat, pagina vede „salvat” neaplicat si cere aplicarea prin POST (un GET nu schimba nimic).
+# Routes (common gate of HdsJsonResource; anything that changes requires cookie, POST, same origin and
+#   CSRF header): GET /api/download-subtitles movie, sources, accounts (no secret values), work, check
+#                                                        result; read-only POST
+#   /api/download-subtitles-search body: text=&languages=ron,eng POST
+#   /api/download-subtitles-download body: index=N POST
+#   /api/download-subtitles-apply puts downloaded subtitle into movie (work.apply), once POST
+#   /api/download-subtitles-check "Check sources", on thread; result comes in GET POST
+#   /api/download-subtitles-movie movie from a TV channel or recording (tv.py): action=identify |
+#        choose&index=N | title&text=... | local&index=N (a subtitle already on the receiver, put on channel) POST
+#   /api/download-subtitles-match matching subtitle from internet on channel, like the bar on TV:
+#        action=next | previous | plus | minus | ad | now | speed&speed=auto|23.976|24|1 | stop Without movie from
+# file, GET gives "tv" movie from channel (show, identification, files on receiver, matching); search (POST -search)
+# then uses the identified movie (IMDb ID), and -apply puts the subtitle on the channel. POST
+#   /api/download-subtitles-accounts body: os_utilizator=&os_parola=&os_cheie_aplicatie=& subsro_cheie=&subdl_cheie=
+#        (an empty field changes nothing; delete=os deletes account OpenSubtitles; from 0.3.0.2 delete=<field>,
+#        for example delete=subsro_cheie, deletes only that password or key). Names,
+#        passwords and keys are taken ONLY from the request body: written in the address (which can
+#        end up in browser history or logs)
+#   are ignored. GET /download-subtitles page On thread
+# enigma2 only reading status and starting jobs (network runs on job thread). When download is finished,
+# page sees "saved" unapplied and asks for application via POST (a GET changes nothing).
 
 MAX_TEXT = 256
 
@@ -61,7 +61,7 @@ def _tv(TV=None):
 
 
 def _stareTv(TV, sesiune):
-	"""Filmul de pe canalul TV sau din inregistrarea de acum (tv.stare), fara nimic din conturi; {"tv": False} altfel."""
+	"""Movie from TV channel or current recording (tv.stare), without account info; {"tv": False} otherwise."""
 	try:
 		rez = _tv(TV).stare(sesiune)
 	except Exception as e:
@@ -73,9 +73,9 @@ def _stareTv(TV, sesiune):
 
 
 def stare(LU=None, sesiune=None, cale_film=None, TV=None):
-	"""Numai citeste (GET): aplicarea subtitrarii descarcate e in aplica() (POST). Conturile se citesc o singura data.
-	Fara film din fisier: "tv" = filmul de pe canalul TV sau din inregistrarea .ts (Components/HdsSubtitrariInternet/
-	tv.py): emisiunea, identificarea, fisierele de pe receptor, subtitrarea pusa si potrivirea ei."""
+	"""Read-only (GET): applying downloaded subtitle is in aplica() (POST). Accounts are read once. Without
+	file movie: "tv" = movie from TV channel or .ts recording (Components/HdsSubtitrariInternet/ tv.py):
+	show, identification, files on receiver, applied subtitle and its matching."""
 	LU = _lu(LU)
 	lucrare = LU.lucrare()
 	from Components.HdsSubtitrariInternet import limbi as LB
@@ -96,7 +96,7 @@ def stare(LU=None, sesiune=None, cale_film=None, TV=None):
 
 
 def _automat():
-	"""Optiunea Pune singur subtitrarea când pornește un film (Components/HdsSubtitrariInternet/automat.py)."""
+	"""Option Apply subtitle automatically when a movie starts (Components/HdsSubtitrariInternet/automat.py)."""
 	try:
 		from Components.HdsSubtitrariInternet import automat
 		return bool(automat.pornit())
@@ -116,7 +116,7 @@ def cauta(argumente, LU=None, sesiune=None, cale_film=None, TV=None):
 	from Components.HdsSubtitrariInternet import limbi as LB
 	limbi = [c for c in (argumente.get("limbi") or "").split(",") if c in LB.DOUA][:LB.MAX_LIMBI] or None
 	if not cale:
-		# pe un canal TV sau la o inregistrare: filmul identificat din EPG (dupa ID-ul IMDb, daca e ales)
+		# on a TV channel or recording: movie identified from EPG (by IMDb ID, if chosen)
 		f = _filmTv(TV, sesiune)
 		if f is None:
 			return _cuMesaj(LU, sesiune, cale, False, _t("Căutarea subtitrărilor merge în timpul unui film din fișier, pe un "
@@ -124,8 +124,8 @@ def cauta(argumente, LU=None, sesiune=None, cale_film=None, TV=None):
 		film_tv = dict(f.pentruCautare())
 		text = (argumente.get("text") or "").strip()
 		if text and text != film_tv.get("titlu"):
-			# alt titlu scris in "Textul căutat": cautarea merge dupa el (si anul din ghid), nu dupa ID-ul filmului
-			# identificat; filmul altfel se schimba in cardul "Filmul din ghidul programelor" (-film, fapta=titlu)
+			# other title written in "Search text": search uses it (and year from guide), not the identified
+			# movie ID; movie otherwise changes in "Movie from program guide" card (-movie, action=title)
 			film_tv.update({"titlu": text, "imdb": "", "tmdb": ""})
 		pornit = LU.lucrare().cauta(f.caleSalvare(), text or None, limbi, film=film_tv)
 		return _cuMesaj(LU, sesiune, cale, pornit, _t("Se caută subtitrări...") if pornit else
@@ -151,9 +151,9 @@ def _index(argumente):
 
 
 def film(argumente, LU=None, sesiune=None, cale_film=None, TV=None):
-	"""POST /api/download-subtitles-movie: filmul de pe canal. fapta=identifica (din nou), alege&index=N (unul dintre
-	filmele gasite), titlu&text=... (titlul scris de om, identificarea din nou), local&index=N (o subtitrare deja pe
-	receptor pusa pe canal)."""
+	"""POST /api/download-subtitles-movie: movie from channel. action=identify (again), choose&index=N (one of the found
+	movies), title&text=... (title written by user, identification again), local&index=N (a subtitle already on receiver
+	applied to channel)."""
 	LU = _lu(LU)
 	TVm = _tv(TV)
 	f = _filmTv(TV, sesiune)
@@ -183,9 +183,9 @@ def film(argumente, LU=None, sesiune=None, cale_film=None, TV=None):
 
 
 def potrivire(argumente, LU=None, sesiune=None, cale_film=None, TV=None):
-	"""POST /api/download-subtitles-match: reglajul subtitrarii de pe internet pe canal, ca bara de pe televizor.
-	fapta=urmatoarea | dinainte (replica aleasa incepe acum) | plus | minus (0,5 s) | reclama (ceasul sta / merge) |
-	acum (filmul incepe acum) | viteza&viteza=auto|23.976|24|1 | opreste."""
+	"""POST /api/download-subtitles-match: adjusting internet subtitle on channel, like TV bar. action=next
+	| previous (chosen line starts now) | plus | minus (0.5 s) | commercial (clock stops / runs) | now
+	(movie starts now) | speed&speed=auto|23.976|24|1 | stop."""
 	LU = _lu(LU)
 	TVm = _tv(TV)
 	fapta = argumente.get("fapta", "")
@@ -228,7 +228,7 @@ def descarca(argumente, LU=None, sesiune=None, cale_film=None):
 
 
 def aplica(argumente, LU=None, sesiune=None, cale_film=None):
-	"""Pe firul enigma2: subtitrarea descarcata intra in lista filmului si porneste (o singura data)."""
+	"""On enigma2 thread: downloaded subtitle enters movie list and starts (once)."""
 	LU = _lu(LU)
 	pornit = LU.lucrare().aplica(sesiune)
 	return _cuMesaj(LU, sesiune, cale_film, True, LU.lucrare().stare()["mesaj"] if pornit else "")
@@ -236,7 +236,7 @@ def aplica(argumente, LU=None, sesiune=None, cale_film=None):
 
 def verifica(argumente, LU=None, sesiune=None, cale_film=None):
 	LU = _lu(LU)
-	LU.lucrare().verifica()     # o verificare care merge deja se lasa sa se termine
+	LU.lucrare().verifica()     # a verification already running is allowed to finish
 	return _cuMesaj(LU, sesiune, cale_film, True, _t("Se verifică sursele..."))
 
 
@@ -257,7 +257,7 @@ def conturi(argumente, LU=None, sesiune=None, cale_film=None):
 		from Components.HdsSubtitrariInternet import automat
 		reusit = automat.seteaza(argumente["automat"] == "1")
 		return _cuMesaj(LU, sesiune, cale_film, reusit, _t("Salvat.") if reusit else _t("Datele nu s-au putut scrie pe receptor."))
-	# 0.3.0.2: o singura parola sau cheie stearsa (sterge=<camp>); valoarea nu se arata nici inainte, nici dupa
+	# 0.3.0.2: a single password or key deleted (delete=<field>); value is not shown before or after
 	if argumente.get("sterge") in CAMPURI:
 		camp = argumente["sterge"]
 		reusit = lucrare.conturi.schimba(**{camp: None})
@@ -282,18 +282,18 @@ def conturi(argumente, LU=None, sesiune=None, cale_film=None):
 	return _cuMesaj(LU, sesiune, cale_film, reusit, _t("Salvat.") if reusit else _t("Datele nu s-au putut scrie pe receptor."))
 
 
-# campurile conturilor: se primesc numai din corpul cererii, niciodata din adresa
+# account fields: received only from request body, never from address
 SECRETE = ("os_utilizator", "os_parola", "os_cheie_aplicatie", "subsro_cheie", "subdl_cheie")
 
 
 def _cheiDinAdresa(request):
-	"""Numele argumentelor scrise in adresa care se refuza acolo. REGULA 0, WEB8: niciunul;
-	parolele, cheile, PIN-urile si antetele merg si in adresa (?parola=...), ca in corp."""
+	"""Names of arguments written in address that are refused there. RULE 0, WEB8: none;
+	passwords, keys, PINs and headers also work in address (?password=...), as in body."""
 	return set()
 
 
 def argumente(request):
-	"""Argumentele cererii ca text, fara token; numai cheile stiute; conturile numai din corp."""
+	"""Request arguments as text, no token; only known keys; accounts only from body."""
 	permise = ("text", "limbi", "index", "sterge", "fapta", "viteza", "automat") + SECRETE
 	din_adresa = _cheiDinAdresa(request)
 	rez = {}
@@ -310,7 +310,7 @@ def argumente(request):
 
 
 def rute(baza, resource, sesiune=None, LU=None):
-	"""({nume: resursa de sub /api}, resursa paginii), ca celelalte pagini ale HdsWebControl."""
+	"""({name: resource under /api}, page resource), like other HdsWebControl pages."""
 
 	def _ses():
 		try:
@@ -379,7 +379,7 @@ def rute(baza, resource, sesiune=None, LU=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca celelalte pagini ale HdsWebControl."""
+	"""Same gate as other HdsWebControl pages."""
 	from Plugins.Extensions.HdsWebControl import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -687,11 +687,11 @@ setInterval(function(){ citeste(); }, 1500);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -786,10 +786,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

@@ -71,7 +71,7 @@ def _actiuni(dlg, cod):
 	from Components.ActionMap import ActionMap
 	from Tools.KeyBindings import queryKeyBinding
 	rez = []
-	for h in dlg.values():
+	for h in dict.values(dlg) if isinstance(dlg, dict) else dlg.values():
 		if not isinstance(h, ActionMap) or not h.enabled or not h.exec_active:
 			continue
 		for context in h.contexts:

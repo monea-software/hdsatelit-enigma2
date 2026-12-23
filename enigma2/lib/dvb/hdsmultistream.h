@@ -2,35 +2,35 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsmultistream.h: multistream DVB-S2 (fluxul ales si secventa PLS) pentru tunerul de satelit. Numai functii pure,
- * fara enigma2, ca sa se probeze singure, pe PC.
+ * hdsmultistream.h: DVB-S2 multistream (chosen stream and PLS sequence) for the satellite tuner. Pure functions only, without
+ * enigma2, so they can test themselves, on PC.
  *
- * Valorile, la fel in structura eDVBFrontendParametersSatellite, in lamedb, in satellites.xml si in Python:
- *   is_id     0..255 = fluxul ales (Input Stream Identifier); -1 = fara filtru (orice alta valoare devine -1);
- *   pls_mode  0 Root, 1 Gold, 2 Combo (Combo se acordeaza ca Gold);
- *   pls_code  18 biti. Secventa implicita are trei scrieri: Gold 0, Root 1 si Root 0 (Root 0 nu e o radacina buna,
- *             dar o scriu listele care nu au PLS); toate inseamna „fara PLS".
- * Codul Gold n si radacina sunt doua scrieri ale aceleiasi secvente x din EN 302 307 (5.5.4): x(i+18) = x(i+7) xor
- * x(i), cu x(0) = 1 si x(1..17) = 0. Radacina lui n e registrul dupa n pasi, bitul k fiind x(n+k). Perioada e 2^18 - 1.
+ * Values, same in eDVBFrontendParametersSatellite structure, in lamedb, in satellites.xml and in Python:
+ *   is_id 0..255 = chosen stream (Input Stream Identifier); -1 = no filter (any other value becomes -1);
+ *   pls_mode 0 Root, 1 Gold, 2 Combo (Combo tunes like Gold); pls_code
+ *   18 bits. The default sequence has three writes: Gold 0, Root 1 and Root 0 (Root 0 is not a good root, but
+ *             lists that don't have PLS write it); all mean "no PLS". Gold
+ * code n and root are two writes of the same sequence x from EN 302 307 (5.5.4): x(i+18) = x(i+7) xor x(i), with
+ * x(0) = 1 and x(1..17) = 0. The root of n is the register after n steps, bit k being x(n+k). The period is 2^18 - 1.
  *
- * Ce primeste driverul:
- *   - pana la DVB API 5.10 o singura proprietate, DTV_STREAM_ID = ISI | Gold << 8 | mod << 26. Modul trimis e mereu
- *     Gold (1), cu exceptia alternativei Root native pentru profilul SIS/45308X de mai jos: driverul tunerului u57
- *     nu reinitializeaza secventa cand primeste Root cu ISI 0. Valoarea
- *     0xFFFFFFFF inseamna „fara filtru si fara PLS" (pe unele drivere si 0; pe Dreambox DM820 0 e „fluxul 0, PLS
- *     Root 0", o secventa care nu prinde nimic), deci cu PLS si fara ISI se trimite ISI 0 (cu modul Gold pus, valoarea
- *     nu poate fi 0);
- *   - de la 5.11 PLS-ul are proprietatea lui (DTV_SCRAMBLING_SEQUENCE_INDEX, codul Gold), iar DTV_STREAM_ID e numai
- *     ISI-ul (sau NO_STREAM_ID_FILTER).
- * Pe un nucleu 5.10 proprietatea 70 nu exista si face sa cada tot apelul FE_SET_PROPERTY (acordul nu se mai face),
- * iar antetele din sysroot pot fi mai noi decat nucleul de pe receptor: forma se alege dupa versiunea citita din
- * frontend (DTV_API_VERSION), nu dupa antete.
+ * What the driver receives:
+ *   - up to DVB API 5.10 a single property, DTV_STREAM_ID = ISI | Gold << 8 | mode << 26. The mode sent is always Gold
+ *     (1), except for the native Root alternative for the SIS/45308X profile below: the u57 tuner driver does not
+ *     reinitialize the sequence when it receives Root with ISI 0. The
+ *     value 0xFFFFFFFF means "no filter and no PLS" (on some drivers also 0; on Dreambox DM820 0 is "stream 0, PLS
+ *     Root 0", a sequence that locks nothing), so with PLS and without ISI, ISI 0 is sent (with Gold mode set, the value
+ *     cannot be 0);
+ *   - From 5.11, PLS has its own property (DTV_SCRAMBLING_SEQUENCE_INDEX, Gold code), while DTV_STREAM_ID is only the
+ *     ISI (or NO_STREAM_ID_FILTER). On a
+ * 5.10 kernel, property 70 does not exist and causes the entire FE_SET_PROPERTY call to fail (tuning fails), and
+ * sysroot headers may be newer than the receiver kernel: the format is chosen based on the version read from the
+ * frontend (DTV_API_VERSION), not the headers.
  *
- * Transponderul obisnuit (fara flux si fara PLS cerut): de la DVB API 5.9 (Linux 3.7) DTV_CLEAR pune singur
- * NO_STREAM_ID_FILTER si nu se mai trimite nimic. Pana la 5.6 (Linux 3.6) proprietatea 42 se numea DTV_ISDBS_TS_ID si
- * DTV_CLEAR o pune pe 0; un driver cu multistream scris pentru un asemenea nucleu (Dreambox DM820: nucleu 3.4, API 5.5)
- * citeste 0 ca „fluxul 0, PLS Root 0", gaseste purtatoarea si nu se mai sincronizeaza pe niciun transponder DVB-S2.
- * Acolo se trimite anume DTV_STREAM_ID = NO_STREAM_ID_FILTER (fluxImplicitDeTrimis), ca OE-Alliance.
+ * Standard transponder (no stream and no PLS requested): from DVB API 5.9 (Linux 3.7) DTV_CLEAR sets
+ * NO_STREAM_ID_FILTER by itself and nothing else is sent. Until 5.6 (Linux 3.6) the 42 property was called DTV_ISDBS_TS_ID
+ * and DTV_CLEAR sets it to 0; a multistream driver written for such a kernel (Dreambox DM820: kernel 3.4, API 5.5) reads
+ * 0 as "stream 0, PLS Root 0", finds the carrier and no longer synchronizes on any DVB-S2 transponder. There,
+ * DTV_STREAM_ID = NO_STREAM_ID_FILTER (fluxImplicitDeTrimis) is sent specifically, as OE-Alliance.
  */
 
 #ifndef __lib_dvb_hdsmultistream_h
@@ -51,15 +51,15 @@ namespace hdsms
 		MOD_COMBO = 2,
 		PLS_MASCA = 0x3FFFF,
 		PLS_PERIOADA = 262143,           /* 2^18 - 1 */
-		API_PLS_SEPARAT = 0x050B,        /* 5.11: DTV_SCRAMBLING_SEQUENCE_INDEX exista */
-		API_CLEAR_FARA_FILTRU = 0x0509,  /* 5.9 (Linux 3.7): de aici DTV_CLEAR pune NO_STREAM_ID_FILTER in DTV_STREAM_ID */
+		API_PLS_SEPARAT = 0x050B,        /* 5.11: DTV_SCRAMBLING_SEQUENCE_INDEX exists */
+		API_CLEAR_FARA_FILTRU = 0x0509,  /* 5.9 (Linux 3.7): from here, DTV_CLEAR sets NO_STREAM_ID_FILTER in DTV_STREAM_ID. */
 		PROPRIETATE_PLS = 70,            /* DTV_SCRAMBLING_SEQUENCE_INDEX */
 		T2MI_FARA_PLP = -1,
 		T2MI_PID_IMPLICIT = 4096,
-		CAP_MULTISTREAM = 0x4000000,     /* FE_CAN_MULTISTREAM din caps (FE_GET_INFO); in antete e membru de enum */
+		CAP_MULTISTREAM = 0x4000000,     /* FE_CAN_MULTISTREAM from caps (FE_GET_INFO); it is an enum member in the headers. */
 	};
 
-	/* 0..255 raman, orice altceva (si 0xFFFFFFFF citit ca intreg) e „fara filtru" */
+	/* 0..255 remain, anything else (and 0xFFFFFFFF read as integer) is "no filter". */
 	inline int isiNormalizat(int is_id)
 	{
 		return (is_id >= 0 && is_id <= 255) ? is_id : ISI_FARA_FILTRU;
@@ -71,7 +71,7 @@ namespace hdsms
 		return (s >> 1) | (nou << 17);
 	}
 
-	/* codul Gold -> radacina; -1 pentru un cod din afara perioadei */
+	/* Gold code -> root; -1 for a code outside the period. */
 	inline int radacinaDinGold(int gold)
 	{
 		if (gold < 0 || gold >= PLS_PERIOADA)
@@ -82,7 +82,7 @@ namespace hdsms
 		return (int)s;
 	}
 
-	/* radacina -> codul Gold; -1 pentru 0 sau o valoare de peste 18 biti */
+	/* root -> Gold code; -1 for 0 or a value over 18 bits. */
 	inline int goldDinRadacina(int radacina)
 	{
 		if (radacina <= 0 || radacina > PLS_MASCA)
@@ -97,8 +97,8 @@ namespace hdsms
 		return -1;
 	}
 
-	/* codul Gold al secventei ceruta: 0 pentru secventa implicita (si pentru Root 0), -1 pentru un cod care nu se poate
-	   folosi (Root peste 18 biti, Gold peste perioada) */
+	/* Gold code of the requested sequence: 0 for default sequence (and for Root 0), -1 for an unusable
+	   code (Root over 18 bits, Gold over period). */
 	inline int codGold(int pls_mode, int pls_code)
 	{
 		if (pls_code < 0)
@@ -114,41 +114,41 @@ namespace hdsms
 		return -1;
 	}
 
-	/* secventa implicita, in oricare din scrierile ei */
+	/* default sequence, in any of its notations. */
 	inline bool plsImplicit(int pls_mode, int pls_code)
 	{
 		return codGold(pls_mode, pls_code) == 0;
 	}
 
-	/* transponderul cere filtrul de flux sau o secventa PLS: numai atunci se trimite ceva driverului */
+	/* the transponder requires a stream filter or a PLS sequence: only then is something sent to the driver. */
 	inline bool cereFlux(int is_id, int pls_mode, int pls_code)
 	{
 		return isiNormalizat(is_id) != ISI_FARA_FILTRU || !plsImplicit(pls_mode, pls_code);
 	}
 
-	/* fluxul 0 cu secventa implicita: ce scriu listele facute pe alte imagini pentru un transponder obisnuit (coada
-	   ":0:0:1" in lamedb; OE-Alliance ia ISI-ul din descriptorul 0x79 si cand multiple_input_stream_flag e 0) */
+	/* stream 0 with default sequence: what lists made on other images write for a standard transponder (suffix ":0:0:1"
+	   in lamedb; OE-Alliance takes the ISI from the 0x79 descriptor even when multiple_input_stream_flag is 0). */
 	inline bool fluxZeroImplicit(int is_id, int pls_mode, int pls_code)
 	{
 		return isiNormalizat(is_id) == 0 && plsImplicit(pls_mode, pls_code);
 	}
 
-	/* transponderul are nevoie de un tuner care alege fluxul: un flux 1..255 sau o secventa PLS aleasa. Fluxul 0 cu
-	   secventa implicita nu cere asa ceva (aceeasi regula ca OE-Alliance in isCompatibleWith): un tuner fara multistream
-	   il prinde acordat fara filtru. */
+	/* the transponder needs a tuner that selects the stream: a stream 1..255 or a chosen PLS sequence. Stream 0 with
+	   default sequence does not require this (same rule as OE-Alliance in isCompatibleWith): a non-multistream tuner catches
+	   it tuned without a filter. */
 	inline bool cereTunerMultistream(int is_id, int pls_mode, int pls_code)
 	{
 		return cereFlux(is_id, pls_mode, pls_code) && !fluxZeroImplicit(is_id, pls_mode, pls_code);
 	}
 
-	/* tunerul primeste transponderul (partea de flux a lui isCompatibleWith) */
+	/* the tuner receives the transponder (the stream part of isCompatibleWith). */
 	inline bool tunerPrimeste(int is_id, int pls_mode, int pls_code, bool tuner_multistream)
 	{
 		return tuner_multistream || !cereTunerMultistream(is_id, pls_mode, pls_code);
 	}
 
-	/* scorul tunerului dupa canTune: fluxul 0 cu secventa implicita pe un tuner fara multistream pierde un punct, ca un
-	   tuner multistream liber (care aplica fluxul 0 exact) sa fie ales intai; restul ramane cum l-a dat canTune */
+	/* tuner score after canTune: stream 0 with default sequence on a non-multistream tuner loses one point, so that a free
+	   multistream tuner (which applies stream 0 exactly) is chosen first; the rest remains as canTune provided. */
 	inline int scorTuner(int scor, int is_id, int pls_mode, int pls_code, bool tuner_multistream)
 	{
 		if (scor > 1 && !tuner_multistream && cereFlux(is_id, pls_mode, pls_code))
@@ -156,14 +156,14 @@ namespace hdsms
 		return scor;
 	}
 
-	/* se trimite fluxul driverului (DTV_STREAM_ID si PLS-ul): numai unui tuner care stie sa aleaga fluxul; un tuner fara
-	   multistream primeste aici numai fluxul 0 cu secventa implicita si se acordeaza fara filtru */
+	/* the stream is sent to the driver (DTV_STREAM_ID and PLS): only to a tuner that knows how to select the stream; a
+	   non-multistream tuner receives only stream 0 with default sequence here and tunes without a filter. */
 	inline bool trimiteFlux(int is_id, int pls_mode, int pls_code, bool tuner_multistream)
 	{
 		return cereFlux(is_id, pls_mode, pls_code) && (tuner_multistream || cereTunerMultistream(is_id, pls_mode, pls_code));
 	}
 
-	/* fluxul ca o pereche comparabila: (ISI sau -1, codul Gold sau -1 pentru un cod rau) */
+	/* the stream as a comparable pair: (ISI or -1, Gold code or -1 for a bad code). */
 	struct Cheie
 	{
 		int isi;
@@ -183,16 +183,16 @@ namespace hdsms
 		return a.isi == b.isi && a.gold == b.gold;
 	}
 
-	/* codul Gold de trimis: un cod rau (Root peste 18 biti, Gold peste perioada) cade pe secventa implicita, ca ISI-ul
-	   sa ajunga totusi la driver */
+	/* Gold code to send: a bad code (Root over 18 bits, Gold over period) falls back to the default sequence, so that the ISI
+	   still reaches the driver. */
 	inline int goldDeTrimis(int pls_mode, int pls_code)
 	{
 		int gold = codGold(pls_mode, pls_code);
 		return gold < 0 ? 0 : gold;
 	}
 
-	/* DTV_STREAM_ID pentru API 5.10: ISI | Gold << 8 | 1 << 26 (modul Gold). Fara nimic de cerut: 0xFFFFFFFF, adica
-	   fara filtru. */
+	/* DTV_STREAM_ID for API 5.10: ISI | Gold << 8 | 1 << 26 (Gold mode). With nothing to request: 0xFFFFFFFF, i.e.,
+	   no filter. */
 	inline uint32_t streamIdImpachetat(int is_id, int pls_mode, int pls_code)
 	{
 		int gold = goldDeTrimis(pls_mode, pls_code);
@@ -204,15 +204,15 @@ namespace hdsms
 		return (uint32_t)(isi & 0xFF) | ((uint32_t)(gold & PLS_MASCA) << 8) | ((uint32_t)MOD_GOLD << 26);
 	}
 
-	/* DTV_STREAM_ID pentru API 5.11 si mai nou: numai ISI-ul */
+	/* DTV_STREAM_ID for API 5.11 and newer: only the ISI. */
 	inline uint32_t streamIdSeparat(int is_id)
 	{
 		int isi = isiNormalizat(is_id);
 		return isi == ISI_FARA_FILTRU ? 0xFFFFFFFFU : (uint32_t)isi;
 	}
 
-	/* 30W 11329,5 H: TS cu o singura intrare, nu MIS sau T2-MI. Listele mai vechi au pus un ISI fictiv.
-	   Se recunoaste si frecventa rotunjita din meniul manual, dar nu purtatorii vecini sau alta rata. */
+	/* 30W 11329.5 H: single-input TS, not MIS or T2-MI. Older lists used a dummy ISI. The rounded
+	   frequency from the manual menu is also recognized, but not neighboring carriers or other rates. */
 	template<class Sat> inline bool purtatoarePlsSis(const Sat &p)
 	{
 		return (p.orbital_position == 3300 || p.orbital_position == -300) && p.polarisation == 0 &&
@@ -226,7 +226,7 @@ namespace hdsms
 			return false;
 		const int gold = codGold(p.pls_mode, p.pls_code);
 		if (gold != 0 && gold != 174526)
-			return false;  /* o secventa explicita diferita ramane a utilizatorului */
+			return false;  /* a different explicit sequence remains the user's choice. */
 		p.is_id = ISI_FARA_FILTRU;
 		p.system = 1;
 		if (gold == 0)
@@ -243,8 +243,8 @@ namespace hdsms
 			strstr(descriere, "45308X") && purtatoarePlsSis(p) && codGold(p.pls_mode, p.pls_code) == 174526;
 	}
 
-	/* Doar profilul de compatibilitate ales de frontend poate trimite Root nativ pe API-ul vechi.
-	   Restul tunerelor pastreaza conversia in Gold, inclusiv secventa implicita. */
+	/* Only the compatibility profile chosen by the frontend can send native Root on the old API.
+	   Other tuners keep the conversion to Gold, including the default sequence. */
 	inline uint32_t streamIdCompatibil(int is_id, int pls_mode, int pls_code, bool root_nativ)
 	{
 		if (root_nativ && pls_mode == MOD_ROOT && pls_code > 1 && pls_code <= PLS_MASCA)
@@ -255,8 +255,8 @@ namespace hdsms
 		return streamIdImpachetat(is_id, pls_mode, pls_code);
 	}
 
-	/* O singura alternativa, numai dupa lipsa ambelor tabele. Root-ul marcheaza alternativa deja incercata;
-	   acelasi cod se salveaza in lamedb numai daca scanarea citeste servicii. */
+	/* A single alternative, only after both tables are missing. The Root marks the alternative already
+	   tried; the same code is saved in lamedb only if the scan reads services. */
 	template<class Sat> inline bool reiaPlsSis(Sat &p, bool root_nativ, bool pat, bool sdt)
 	{
 		if (!root_nativ || pat || sdt || !purtatoarePlsSis(p) || p.pls_mode == MOD_ROOT ||
@@ -268,29 +268,41 @@ namespace hdsms
 		return true;
 	}
 
-	/* versiunea DVB API citita din frontend (major << 8 | minor); 0 = necitita, se ia forma veche */
+	/* DVB-S2X as delivery system: vendor value from the Vu+ kernels, absent from mainline headers. Own name, because in
+	   the Vu+ headers it is an enum member, which #ifndef cannot see. */
+	enum { SISTEM_S2X = 21 };
+
+	/* APK2112A: the BCM45308X driver of Vu+ rejects 16APSK and 32APSK under DVB-S2 (no carrier search at all) and locks
+	   them under DVB-S2X. Measured by kevinrossnl on Uno 4K SE, 19.2E 11817 V (openATV PR #4179, commit ac9942550, GPL-2.0).
+	   Only there and only when the driver lists DVB-S2X: any other receiver, tuner or modulation keeps DVB-S2. */
+	inline bool apskCereS2x(bool vuplus, const char *descriere, bool s2x_anuntat, bool dvbs2, bool apsk)
+	{
+		return vuplus && s2x_anuntat && dvbs2 && apsk && descriere && strstr(descriere, "45308X");
+	}
+
+	/* DVB API version read from the frontend (major << 8 | minor); 0 = unread, the old format is used. */
 	inline bool plsSeparat(int versiune_api)
 	{
 		return versiune_api >= API_PLS_SEPARAT;
 	}
 
-	/* Transponder DVB-S2 fara flux cerut: trebuie trimis anume „fara filtru" (DTV_STREAM_ID = NO_STREAM_ID_FILTER, adica
-	   streamIdImpachetat(ISI_FARA_FILTRU, MOD_GOLD, 0))? Da numai pe un tuner cu multistream (singurul care citeste
-	   proprietatea) si un nucleu cu DVB API citit si mai vechi de 5.9: acolo DTV_CLEAR lasa 0, iar driverul il ia drept
-	   „fluxul 0, PLS Root 0". Versiunea necitita (0), tunerele fara multistream si nucleele de la 5.9 in sus raman cum
-	   erau: nu se trimite nimic. Intre 5.6 (Linux 3.6) si 5.9 (Linux 3.7) nu exista nucleu publicat; acolo valoarea
-	   trimisa e aceeasi cu cea pusa de DTV_CLEAR, deci nu schimba nimic. */
+	/* DVB-S2 transponder without requested stream: must it be sent specifically "no filter" (DTV_STREAM_ID = NO_STREAM_ID_FILTER,
+	   i.e., streamIdImpachetat(ISI_FARA_FILTRU, MOD_GOLD, 0))? Yes, only on a tuner with multistream (the only one that
+	   reads the property) and a kernel with a DVB API read and older than 5.9: there DTV_CLEAR leaves 0, and the driver takes it
+	   as "0 stream, PLS Root 0". The unread version (0), tuners without multistream, and kernels from 5.9 upwards remain as
+	   they were: nothing is sent. Between 5.6 (Linux 3.6) and 5.9 (Linux 3.7) there is no published kernel; there the value
+	   sent is the same as the one set by DTV_CLEAR, so it changes nothing. */
 	inline bool fluxImplicitDeTrimis(int versiune_api, bool tuner_multistream)
 	{
 		return tuner_multistream && versiune_api > 0 && versiune_api < API_CLEAR_FARA_FILTRU;
 	}
 
-	/* Randul unui transponder de satelit din lamedb, fara „\ts " din fata:
-	     /4/  frecventa:sr:pol:fec:pozitie:inversare:steaguri[:sistem:modulatie:rolloff:pilot[:is_id:pls_code:pls_mode
+	/* Satellite transponder row from lamedb, without leading "\ts ": /4/
+	     frequency:sr:pol:fec:position:inversion:flags[:system:modulation:rolloff:pilot[:is_id:pls_code:pls_mode
 	          [:t2mi_plp_id:t2mi_pid]]]
-	     /3/  la fel, fara steaguri.
-	   Pozitia vestica e scrisa cu minus (-50 = 5,0 V), in structura 3550. Campurile T2-MI sunt numai date (lamedb,
-	   afisare): driverul nu le foloseste, iar decapsularea T2-MI se face in Hds/DabT2. */
+	     /3/ same, without flags. Western
+	   position is written with a minus (-50 = 5.0 W), in the 3550 structure. T2-MI fields are data only (lamedb,
+	   display): the driver does not use them, and T2-MI decapsulation is done in Hds/DabT2. */
 	struct LinieSatelit
 	{
 		int frequency, symbol_rate, polarisation, fec, orbital_position, inversion, flags;
@@ -307,9 +319,9 @@ namespace hdsms
 		l.t2mi_pid = T2MI_PID_IMPLICIT;
 	}
 
-	/* intoarce cate valori s-au citit (cel putin 6 pentru un rand bun); ce lipseste ramane implicit. Sistemul:
-	   0 DVB-S, 1 DVB-S2; modulatia 1 QPSK; rolloff 0 (0,35); pilot 2 (necunoscut). Un rand cu flux sau PLS si cu
-	   sistemul DVB-S trece pe DVB-S2 (multistream exista numai in DVB-S2). */
+	/* returns how many values were read (at least 6 for a good row); what is missing remains implicit. System:
+	   0 DVB-S, 1 DVB-S2; modulation 1 QPSK; rolloff 0 (0.35); pilot 2 (unknown). A row with stream or PLS and
+	   DVB-S system switches to DVB-S2 (multistream exists only in DVB-S2). */
 	inline int citesteLinieSatelit(const char *text, int versiune, LinieSatelit &l)
 	{
 		l.frequency = l.symbol_rate = l.polarisation = l.fec = l.orbital_position = l.inversion = 0;
@@ -342,8 +354,8 @@ namespace hdsms
 		return n;
 	}
 
-	/* randul /4/ (fara „\ts " si fara sfarsitul de rand); campurile DVB-S2 numai la DVB-S2, cele multistream numai
-	   cand difera de implicit sau cand urmeaza T2-MI, T2-MI numai cand are PLP. -> lungimea scrisa (snprintf). */
+	/* row /4/ (without "\ts " and without line end); DVB-S2 fields only for DVB-S2, multistream ones only when
+	   different from default or when T2-MI follows, T2-MI only when it has PLP. -> written length (snprintf). */
 	inline int scrieLinieSatelit(char *buf, size_t marime, const LinieSatelit &l)
 	{
 		int pozitie = l.orbital_position > 1800 ? l.orbital_position - 3600 : l.orbital_position;

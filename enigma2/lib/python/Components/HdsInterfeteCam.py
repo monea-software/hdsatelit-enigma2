@@ -1,44 +1,44 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Interfetele web ale cam-urilor de pe receptor, aflate la rulare. Doar in imaginea HDSatelit.
+"""Web interfaces of CAMs on the receiver, while running. Only in the HDSatelit image.
 
-Singura sursa pentru pagina „Interfețe CAM” din interfata web (HdsWebControl) si pentru orice ecran de pe televizor
-care ar arata aceeasi lista.
+The only source for the "CAM Interfaces" page in the web interface (HdsWebControl) and for any TV screen
+showing the same list.
 
-Regula de baza: in fisierul acesta nu se scrie numele niciunui cam, niciun port al vreunui cam si nicio cale care
-tine de un anumit cam. Un cam se recunoaste dupa semne pe care le are orice cam, iar numele aratat il da cam-ul insusi.
-Semnele unui proces:
-  S1  asculta pe /tmp/camd.socket: enigma2 se leaga acolo ca client ca sa ceara decriptarea (lib/dvb/pmt.cpp);
-  S2  tine deschis cititorul de card (/dev/sci*) sau /dev/dvb/adapter*/ca*, fara sa tina un frontend (un cam nu
-      acordeaza tunerul; un server de flux care acordeaza singur nu e cam);
-  S3  executabilul lui e un fisier al unui pachet instalat din categoria opkg a modulelor de acces sau al pachetului
-      care a pus un script de modul in /etc/init.d (<fel>.<x>, felurile dupa forma, vezi DOSAR_SCRIPTURI);
-  S4  executabilul lui e scris (cu variabilele simple desfacute) intr-un script de modul /etc/init.d/<fel>.<x>,
-      altul decat locul gol, si nu e al unui pachet strain de cam-uri.
-Se scot mereu: procesul in care rulam (enigma2), pid 1 si firele nucleului. Copiii unui cam intra cu el. Apar si
-cam-urile instalate, dar oprite (scripturile si pachetele de mai sus), fara interfete.
+Basic rule: this file must not contain the name of any cam, any port of any cam, or any path related to a specific
+cam. A cam is recognized by signs that every cam has, and the displayed name is given by the cam itself. Process signs:
+S1 listens on
+  /tmp/camd.socket: enigma2 connects there as a client to request decryption (lib/dvb/pmt.cpp); S2 keeps the
+  card reader open (/dev/sci*) or /dev/dvb/adapter*/ca*, without holding a frontend (a cam does not tune the
+      tuner; a stream server that tunes by itself is not a cam); S3 its
+  executable is a file of a package installed from the opkg category of access modules or the package that placed
+      a module script in /etc/init.d (<type>.<x>, types by shape, see DOSAR_SCRIPTURI); S4 its executable
+  is written (with simple variables expanded) in a module script /etc/init.d/<type>.<x>, other than the empty
+      location, and is not part of a non-cam package. Always removed:
+the process we are running in (enigma2), pid 1, and kernel threads. Children of a cam go with it. Installed
+but stopped cams also appear (the scripts and packages above), without interfaces.
 
-Porturile: /proc/net/tcp si tcp6, starea 0A (asculta), legate de proces prin inode-urile din /proc/<pid>/fd. Porturile
-procesului propriu (deci si ale interfetei noastre) nu intra.
+Ports: /proc/net/tcp and tcp6, state 0A (listening), linked to the process via inodes in /proc/<pid>/fd. The process's
+own ports (including our interface's) are not included.
 
-Proba HTTP, pe fiecare port, pe un fir al ei, numai spre adresa receptorului insusi, numai citire:
-  1. conectare cu limita de timp;
-  2. asteptare fara sa trimitem nimic: un port care vorbeste primul (partajare de card) nu e web si nu primeste
-     niciun octet de la noi (asa nu apare in jurnalul cam-ului nicio logare gresita);
-  3. un singur GET /, cel mult 16 KB, cu termen;
-  4. o reincercare TLS, cand raspunsul e o alerta TLS sau conexiunea se inchide;
-  5. cel mult o redirectionare, pe aceeasi gazda si acelasi port.
-Numele unei interfete: titlul paginii la 2xx; la 401/403 antetul Server, apoi realm (titlul unei pagini de eroare nu
-spune ce program e); altfel Server. Numele cam-ului: titlul paginii lui (2xx); apoi descrierea din scriptul lui de
-pornire sau din pachetul lui; apoi Server sau realm de la o interfata care cere parola; apoi sufixul scriptului,
-numele pachetului, numele procesului (/proc/<pid>/comm). Descrierea trece inaintea antetelor pentru ca, la o
-interfata cu parola, antetele sunt de obicei generice. E text
-venit din alt program: se arata numai ca text, niciodata ca HTML.
+HTTP test, on each port, on its own thread, only towards the receiver's own address, read-only:
+  1. connection with timeout;
+  2. wait without sending anything: a port that speaks first (card sharing) is not web and receives
+     no bytes from us (this way no wrong login appears in the CAM log);
+  3. a single GET /, at most 16 KB, with timeout;
+  4. a TLS retry, when the response is a TLS alert or the connection closes;
+  5. at most one redirect, on the same host and port. Interface
+name: page title at 2xx; at 401/403 Server header, then realm (an error page title doesn't say what program it
+is); otherwise Server. CAM name: its page title (2xx); then the description from its startup script or
+package; then Server or realm from an interface that asks for a password; then the script suffix, package
+name, process name (/proc/<pid>/comm). Description takes precedence over headers because, for an interface
+with a password, headers are usually generic. It is text
+from another program: shown only as text, never as HTML.
 
-Nu porneste si nu opreste nimic, nu scrie nimic pe disc, nu citeste fisierele de configurare ale cam-urilor si nu
-trimite nimic in afara receptorului. Tot ce e lent se face pe un fir separat (cautare()), cu limite de timp, iar
-rezultatul se tine cateva secunde. Modulul nu depinde de enigma, ca sa poata fi incercat pe PC (clasa Sistem)."""
+Does not start or stop anything, does not write anything to disk, does not read CAM configuration files, and does not
+send anything outside the receiver. Everything slow is done on a separate thread (search()), with timeouts, and the
+result is kept for a few seconds. The module does not depend on enigma, so it can be tested on a PC (System class)."""
 import copy
 import html
 import os
@@ -51,35 +51,33 @@ import threading
 import time
 try:
 	from urllib.parse import urljoin, urlsplit
-except ImportError:  # Python 2 (doar pentru teste vechi)
+except ImportError:  # Python 2 (only for old tests)
 	from urlparse import urljoin, urlsplit
 try:
 	from Components.HdsPachete import Configurare, categorie_din_nume, citeste_configurarea, nume_scurt, nume_valid, \
 		strofe_din_text
-except ImportError:  # probe pe PC: modulul incarcat singur, din dosarul Components
+except ImportError:  # probes on PC: module loaded alone, from the Components folder
 	from HdsPachete import Configurare, categorie_din_nume, citeste_configurarea, nume_scurt, nume_valid, strofe_din_text
 
-# ceasul pentru termene: ora receptorului sare la pornire (TDT, NTP)
+# clock for timeouts: receiver time jumps at startup (TDT, NTP)
 _ceas = getattr(time, 'monotonic', time.time)
 
-# ---------------------------------------------------------------- caile: ale sistemului si ale enigma2, niciuna a unui cam
+# ---------------------------------------------------------------- paths: system and enigma2, none of a cam
 
-# enigma2 se leaga aici ca client ca sa ceara decriptarea (lib/dvb/pmt.cpp); cam-ul care decripteaza asculta aici
+# enigma2 connects here as a client to request decryption (lib/dvb/pmt.cpp); the CAM that decrypts listens here
 SOCKET_DECRIPTARE = '/tmp/camd.socket'
-# exista cand un cam decripteaza acum (il scriu cam-urile; nu spune care)
+# exists when a CAM is currently decrypting (written by CAMs; doesn't say which)
 FISIER_ECM = '/tmp/ecm.info'
-# Felurile modulelor de acces (conventia OE-A), gasite dupa forma, fara niciun nume scris aici: in DOSAR_SCRIPTURI un
-# fel e un nume N pentru care imaginea a pus locul gol N.<SUFIX_GOL> sau pentru care N e legatura alegerii spre un
-# script N.<x> din acelasi dosar; modulele felului sunt scripturile N.<x> (x altul decat SUFIX_GOL), puse de pachetele
-# lor. Numele felurilor le da receptorul, la rulare (feluri, feluri_din_nume). Felul al carui nume se termina in "cam"
-# (TIPAR_FEL_PRINCIPAL, ca regula numelor din HdsImportSurse) e al modulelor obisnuite si vine primul; celelalte
-# (serverele de carduri) dupa el, in ordinea numelui.
+# OE-Alliance init layout: a category has a .None placeholder or a selection link.
+# If both disappear, only the standard categories can be recovered by name.
 DOSAR_SCRIPTURI = '/etc/init.d'
 SUFIX_GOL = 'None'
 TIPAR_FEL_PRINCIPAL = re.compile(r'cam$', re.I)
 _NUME_FEL = re.compile(r'^[A-Za-z][A-Za-z0-9_-]{0,31}$')
-# categoria pachetelor modulelor de acces (cheia data de Components/HdsPachete.py, categorie_din_nume, care o
-# recunoaste dupa forma cuvantului din numele pachetului)
+_SCRIPT_STANDARD = re.compile(r'(softcam|cardserver)\.[A-Za-z0-9][A-Za-z0-9._+-]{0,63}')
+_DATE_ACCES = ('.conf', '.server', '.user', '.key', '.keys')
+# access module package category (key given by Components/HdsPachete.py, categorie_din_nume, which
+# recognizes it by the word shape in the package name)
 CATEGORIE_ACCES = 'acces'
 PREFIX_PLUGIN = 'enigma2-plugin-'
 DOSAR_PLUGINURI = '/usr/lib/enigma2/python/Plugins/'
@@ -90,19 +88,19 @@ _FRONTEND = re.compile(r'^/dev/dvb/adapter\d+/frontend\d+$')
 
 # ---------------------------------------------------------------- limite
 
-LIMITA_CONECTARE = 0.5       # secunde, conectarea la un port
-ASTEPTARE_TACERE = 0.3       # secunde de asteptare fara sa trimitem nimic (un port care vorbeste primul nu e web)
-LIMITA_CITIRE = 1.5          # secunde pentru raspuns (si pentru reincercarea TLS, si pentru redirectionare)
-LIMITA_CAUTARE = 8.0         # secunde pentru toata cautarea; ce nu apuca sa fie verificat ramane „neverificat”
-MEMORARE = 20.0              # secunde cat se foloseste rezultatul fara o cautare noua
-OCTETI_MAXIM = 16 * 1024     # cat se citeste cel mult dintr-un raspuns
-PORTURI_MAXIM = 12           # cate porturi se verifica cel mult intr-o cautare
-NUME_MAXIM = 80              # semne intr-un nume aratat
+LIMITA_CONECTARE = 0.5       # seconds, connecting to a port
+ASTEPTARE_TACERE = 0.3       # seconds of waiting without sending anything (a port that speaks first is not web)
+LIMITA_CITIRE = 1.5          # seconds for response (and for TLS retry, and for redirect)
+LIMITA_CAUTARE = 8.0         # seconds for the entire search; what doesn't get verified remains "unverified"
+MEMORARE = 20.0              # seconds the result is used without a new search
+OCTETI_MAXIM = 16 * 1024     # maximum read from a response
+PORTURI_MAXIM = 12           # maximum ports to verify in a search
+NUME_MAXIM = 80              # signs in a displayed name
 PROCESE_MAXIM = 4000
-FD_MAXIM = 4096              # descriptori cititi cel mult pe proces
+FD_MAXIM = 4096              # maximum descriptors read per process
 SCRIPT_MAXIM = 64 * 1024
-LISTA_MAXIM = 1024 * 1024    # un fisier info/<pachet>.list
-TEXT_MAXIM = 4 * 1024 * 1024  # /proc/net/*, starea opkg
+LISTA_MAXIM = 1024 * 1024    # a file info/<pachet>.list
+TEXT_MAXIM = 4 * 1024 * 1024  # /proc/net/*, opkg status
 
 _REDIRECTARI = (301, 302, 303, 307, 308)
 _PORT_IMPLICIT = {'http': 80, 'https': 443}
@@ -116,8 +114,8 @@ def _cale(radacina, p):
 
 
 class Sistem(object):
-	"""Toate citirile din sistem trec pe aici. Pe receptor: radacina '/', pid_propriu = procesul in care rulam
-	(enigma2). La probe se inlocuieste cu un sistem fals (un /proc din dictionare)."""
+	"""All system reads pass through here. On the receiver: root '/', pid_propriu = the process we are running in
+	(enigma2). For tests, it is replaced with a fake system (a /proc from dictionaries)."""
 
 	def __init__(self, radacina='/', pid_propriu=None):
 		self.radacina = radacina or '/'
@@ -133,9 +131,9 @@ class Sistem(object):
 		return os.readlink(self.cale(p))
 
 	def citeste(self, p, maxim=TEXT_MAXIM):
-		# PRF0212A (02.12.2026): os.open/os.read in loc de open(); citirea intreaga a modulelor (firul HdsModuleCitire, la
-		# 2 min si la orice schimbare) si descoperirea lor trec prin /proc al tuturor proceselor, iar pe ZGEMMA H8.2H Plus un
-		# open() costa ~0,6-1 ms de procesor, os.read ~0,15 ms. Arunca OSError ca open().
+		# PRF0212A (02.12.2026): os.open/os.read instead of open(); full module reading (HdsModuleCitire thread, every
+		# 2 min and on any change) and discovery pass through /proc of all processes, and on ZGEMMA H8.2H Plus an open()
+		# costs ~0.6-1 ms of processor, os.read ~0.15 ms. Throws OSError like open().
 		fd = os.open(self.cale(p), os.O_RDONLY | getattr(os, 'O_BINARY', 0))
 		try:
 			parti = []
@@ -158,13 +156,13 @@ class Sistem(object):
 		return os.path.isfile(c) and os.access(c, os.X_OK)
 
 	def semn(self, p):
-		"""Identitatea continutului si dreptul de executie; destinatiile se verifica numai cand sunt folosite."""
+		"""Content identity and execution right; destinations are verified only when used."""
 		c = self.cale(p)
 		st = os.stat(c)
 		return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_mode)
 
 	def tinta(self, p):
-		"""calea fara legaturi, ca os.path.realpath, dar prin legatura(): merge si cu sistemul fals"""
+		"""path without links, like os.path.realpath, but via link(): works with the fake system too"""
 		parti = [x for x in p.split('/') if x]
 		rez = '/'
 		sarituri = 0
@@ -182,7 +180,7 @@ class Sistem(object):
 				rez = urm
 				continue
 			sarituri += 1
-			if sarituri > 32:  # bucla de legaturi
+			if sarituri > 32:  # link loop
 				return urm
 			if t.startswith('/'):
 				rez = '/'
@@ -193,8 +191,8 @@ class Sistem(object):
 # ---------------------------------------------------------------- /proc
 
 def adresa_din_hex(h, ordine=None):
-	"""Adresa din /proc/net/tcp si tcp6. Nucleul scrie fiecare cuvant de 32 de biti in ordinea procesorului
-	(pe un receptor ARM: 127.0.0.1 = 0100007F)."""
+	"""Address from /proc/net/tcp and tcp6. The kernel writes each 32-bit word in processor order (on
+	an ARM receiver: 127.0.0.1 = 0100007F)."""
 	f = '<I' if (ordine or sys.byteorder) == 'little' else '>I'
 	if len(h) == 8:
 		return socket.inet_ntop(socket.AF_INET, struct.pack(f, int(h, 16)))
@@ -205,7 +203,7 @@ def adresa_din_hex(h, ordine=None):
 
 
 def porturi_in_ascultare(sistem, ordine=None):
-	"""{inode: (adresa, port)} pentru socket-urile TCP care asculta (starea 0A), din /proc/net/tcp si tcp6"""
+	"""{inode: (address, port)} for TCP sockets that are listening (state 0A), from /proc/net/tcp and tcp6"""
 	rez = {}
 	for f in ('/proc/net/tcp', '/proc/net/tcp6'):
 		try:
@@ -227,8 +225,8 @@ def porturi_in_ascultare(sistem, ordine=None):
 
 
 def inode_decriptare(sistem):
-	"""inode-urile socket-urilor unix cu calea SOCKET_DECRIPTARE: cel care asculta si cele acceptate de la enigma2
-	(capatul enigma2 al legaturii n-are cale)"""
+	"""unix socket inodes with path SOCKET_DECRIPTARE: the one listening and those accepted from enigma2 (the
+	enigma2 end of the link has no path)"""
 	rez = set()
 	try:
 		text = sistem.citeste('/proc/net/unix')
@@ -257,7 +255,7 @@ class Proces(object):
 
 
 def _ppid(stat):
-	# /proc/<pid>/stat: "pid (comm) stare ppid ..."; comm poate avea spatii si paranteze
+	# /proc/<pid>/stat: "pid (comm) state ppid ..."; comm can have spaces and parentheses
 	try:
 		return int(stat[stat.rindex(')') + 1:].split()[1])
 	except (ValueError, IndexError):
@@ -265,7 +263,7 @@ def _ppid(stat):
 
 
 def citeste_proces(sistem, pid):
-	"""Procesul, sau None pentru firele nucleului (fara exe) si pentru procesele care au iesit intre timp."""
+	"""The process, or None for kernel threads (no exe) and for processes that exited in the meantime."""
 	baza = '/proc/%d' % pid
 	try:
 		exe = sistem.legatura(baza + '/exe')
@@ -303,7 +301,7 @@ def citeste_proces(sistem, pid):
 
 
 def citeste_procese(sistem):
-	"""{pid: Proces}, fara pid 1 si fara firele nucleului (procesul propriu e inclus: de la el se iau porturile de scos)"""
+	"""{pid: Process}, without pid 1 and without kernel threads (own process is included: ports to exclude are taken from it)"""
 	try:
 		pids = sorted(int(x) for x in sistem.listeaza('/proc') if x.isdigit())
 	except OSError:
@@ -318,7 +316,7 @@ def citeste_procese(sistem):
 	return rez
 
 
-# ---------------------------------------------------------------- felurile si scripturile modulelor (<fel>.<x>)
+# ---------------------------------------------------------------- module types and scripts (<type>.<x>)
 
 _ANTET = re.compile(r'^#[ \t]*(Short-Description|Description)[ \t]*:[ \t]*(.*)$', re.M)
 _ATRIBUIRE = re.compile(r'''^[ \t]*(?:export[ \t]+|readonly[ \t]+|local[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)=("[^"\n]*"|'[^'\n]*'|[^\s;&|#]*)''', re.M)
@@ -326,20 +324,29 @@ _VARIABILA = re.compile(r'\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9
 _CALE_ABSOLUTA = re.compile(r'(?<![A-Za-z0-9_./$-])(/[A-Za-z0-9_.+-][A-Za-z0-9_.+/-]*)')
 
 
+def fel_script_standard(nume):
+	"""Only the two init categories supplied by the image can be inferred from a script alone."""
+	m = _SCRIPT_STANDARD.fullmatch(nume)
+	if m and not nume.lower().endswith(_DATE_ACCES) and not nume.endswith('.' + SUFIX_GOL):
+		return m.group(1)
+
+
 def feluri_din_nume(nume, legatura):
-	"""Felurile modulelor de acces, in ordinea de aratat, din numele aflate in DOSAR_SCRIPTURI (vezi DOSAR_SCRIPTURI).
-	`legatura(n)`: tinta legaturii DOSAR_SCRIPTURI/n, sau None cand n nu e o legatura. Un nume N e fel cand exista
-	N.<SUFIX_GOL> sau cand N arata spre un script N.<x>; scripturile altor programe (rc.local, *.sh, inetd.busybox)
-	nu au nici locul gol, nici legatura, deci nu intra."""
+	"""Discover categories by placeholder or selection link, even for custom categories.
+	Standard scripts remain visible while both entries are missing. Never write during discovery.
+	"""
 	toate = set(nume)
 	candidati = set()
+	standard = set()
 	for n in toate:
-		c = n.split('.', 1)[0]       # prefixul unui script N.<x> sau legatura N insasi
+		c = n.split('.', 1)[0]
 		if _NUME_FEL.match(c):
 			candidati.add(c)
+			if c not in toate and c not in standard and fel_script_standard(n):
+				standard.add(c)
 	rez = []
 	for c in candidati:
-		if c + '.' + SUFIX_GOL in toate:
+		if c in standard or c + '.' + SUFIX_GOL in toate:
 			rez.append(c)
 			continue
 		t = legatura(c)
@@ -352,7 +359,7 @@ def feluri_din_nume(nume, legatura):
 
 
 def feluri(sistem):
-	"""Felurile modulelor de acces de pe receptor (feluri_din_nume pe DOSAR_SCRIPTURI); [] cand dosarul nu se citeste."""
+	"""Access module types on the receiver (feluri_din_nume on DOSAR_SCRIPTURI); [] when the folder is not read."""
 	try:
 		nume = sistem.listeaza(DOSAR_SCRIPTURI)
 	except OSError:
@@ -367,7 +374,7 @@ def feluri(sistem):
 
 
 def e_script_modul(nume, feluri_):
-	"""<fel>.<x> pentru un fel din `feluri_`, altul decat locul gol"""
+	"""<type>.<x> for a type in `feluri_`, other than the empty location"""
 	for f in feluri_:
 		if nume.startswith(f + '.') and len(nume) > len(f) + 1:
 			return nume[len(f) + 1:] != SUFIX_GOL
@@ -378,17 +385,17 @@ def _desface(text, valori):
 	return _VARIABILA.sub(lambda m: valori.get(m.group(1) or m.group(2), m.group(0)), text)
 
 
-# CAM0612A (AS545, Novaler 4K PRO 0.8.0): multe scripturi de module ale altor autori isi iau numele modulului din numele lor
-# (CAM=$(basename $0 | sed s#^softcam\.##), sau prin readlink $0), apoi DAEMON=/usr/bin/$CAM. Fara numele acesta calea
-# programului ramanea „/usr/bin/$CAM”, deci ecranul modulelor nu putea spune ca programul lipseste. Variabila luata din
-# numele scriptului primeste sufixul scriptului (<fel>.<sufix>), iar atribuirile simple de dupa ea se desfac cu el.
+# CAM0612A (AS545, Novaler 4K PRO 0.8.0): many module scripts of other authors take the module name from their own name
+# (CAM=$(basename $0 | sed s#^softcam\.##), or via readlink $0), then DAEMON=/usr/bin/$CAM. Without this name, the program
+# path remained "/usr/bin/$CAM", so the module screen couldn't say the program is missing. The variable taken from the
+# script name receives the script suffix (<type>.<suffix>), and simple assignments after it are expanded with it.
 _NUME_DIN_SCRIPT = re.compile(r'''(?:^|&&|\|\||;)[ \t]*(?:export[ \t]+|local[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)=["']?(?:\$\(|`)'''
 	r'''[^\n]*(?:\$0|\$\{0\}|basename)''', re.M)
 
 
 def variabile_script(text, sufix=None):
-	"""atribuirile simple din script (VAR=valoare, fara $( ) si fara `), cu variabilele de dinainte desfacute; cu `sufix`
-	(CAM0612A), si variabilele luate din numele scriptului (_NUME_DIN_SCRIPT) primesc sufixul"""
+	"""simple assignments in the script (VAR=value, without $( ) and without `), with previous variables expanded; with `sufix`
+	(CAM0612A), and variables taken from the script name (_NAME_FROM_SCRIPT) receive the suffix"""
 	valori = {}
 	if sufix:
 		for m in _NUME_DIN_SCRIPT.finditer(text):
@@ -404,17 +411,17 @@ def variabile_script(text, sufix=None):
 	return valori
 
 
-# CAM0612A (06.12.2026, AS543, Vu+ Solo2 0.8.0): scriptul unui modul care cheama un ajutor prin /usr/bin/python3 (sau sh,
-# bash, busybox) scria in lista programelor lui si interpretorul; /usr/bin/python3 e o legatura spre python3.14, iar
-# paznicul imaginii (hds-watchdog.py) e un proces python3 cu comm „python3”, deci era luat drept modulul pornit: modulul
-# aparea „ruleaza” cu pid-ul paznicului si alegerea altui modul cadea cu „nu s-a oprit”. Interpretoarele si uneltele cu
-# mai multe nume nu sunt programele unui modul: raman in Script.cai (ca pana acum, deci si Emulator.verificabil), dar nu
-# se potrivesc cu niciun proces (_scriptul_porneste).
+# CAM0612A (06.12.2026, AS543, Vu+ Solo2 0.8.0): A module script calling for help via /usr/bin/python3 (or sh, bash, busybox)
+# was writing the interpreter into its program list; /usr/bin/python3 is a symlink to python3.14, and the image watchdog
+# (hds-watchdog.py) is a python3 process with comm "python3", so it was mistaken for the started module: the module
+# appeared as "running" with the watchdog's PID, and selecting another module failed with "failed to stop". Interpreters
+# and multi-call binaries are not a module's programs: they remain in Script.cai (as before, thus also Emulator.verifiable),
+# but do not match any process (_script_starts).
 _INTERPRETOR = re.compile(r'^(?:python[0-9.]*|perl[0-9.]*|lua[0-9.]*|(?:a|ba|da|k|z)?sh|busybox(?:\.[a-z]+)?|toybox|env)$')
 
 
 def e_interpretor(scris, tinta=None):
-	"""True cand calea scrisa in script (sau tinta ei fara legaturi) e un interpretor sau o unealta cu mai multe nume"""
+	"""True when the path written in the script (or its target without symlinks) is an interpreter or a multi-call binary."""
 	for c in (scris, tinta):
 		if c and _INTERPRETOR.match(posixpath.basename(c)):
 			return True
@@ -429,9 +436,9 @@ class Script(object):
 		self.cale = DOSAR_SCRIPTURI + '/' + nume
 		self.sufix = nume.split('.', 1)[1]
 		self.descriere = ''
-		self.cai = {}              # calea scrisa in script (executabila) -> calea fara legaturi
-		self.interpretor = ''      # #!: calea fara legaturi
-		self.ales = False          # legatura alegerii felului lui arata spre el
+		self.cai = {}              # path written in the script (executable) -> path without symlinks.
+		self.interpretor = ''      # #!: path without symlinks.
+		self.ales = False          # the symlink of its type selection points to it.
 
 
 def _citeste_script(sistem, nume, dependente=None):
@@ -492,7 +499,7 @@ def _tintaScript(sistem, cale, dependente):
 
 
 def _copieScript(s):
-	# Fiecare cititor poate schimba alegerea sau atributele propriei liste.
+	# Each reader can change the selection or attributes of their own list.
 	c = object.__new__(Script)
 	for atribut in Script.__slots__:
 		setattr(c, atribut, dict(s.cai) if atribut == 'cai' else getattr(s, atribut))
@@ -500,14 +507,14 @@ def _copieScript(s):
 
 
 def citeste_script(sistem, nume):
-	"""O singura parsare pe fisier intre fire; schimbarile de script sau de program il invalideaza."""
+	"""A single parse per file between threads; script or program changes invalidate it."""
 	cale = DOSAR_SCRIPTURI + '/' + nume
 	semn = _semnScript(sistem, cale)
 	if semn is None:
 		return _citeste_script(sistem, nume)
 	cheie = os.path.abspath(sistem.cale(cale))
 	with _scripturi_lacat:
-		# Un alt cititor poate termina parsarea cat noi asteptam lacatul.
+		# Another reader may finish parsing while we wait for the lock.
 		semn = _semnScript(sistem, cale)
 		vechi = _scripturi_citite.get(cheie)
 		if semn is not None and vechi is not None and vechi[0] == semn and all(
@@ -524,8 +531,8 @@ def citeste_script(sistem, nume):
 
 
 def citeste_scripturi(sistem, feluri_=None):
-	"""{nume: Script} pentru scripturile modulelor /etc/init.d/<fel>.<x>, fara locul gol; `ales` dupa legatura
-	alegerii fiecarui fel. `feluri_`: feluri(sistem) cand lipseste."""
+	"""{name: Script} for module scripts /etc/init.d/<type>.<x>, without the empty location; `ales` after the
+	choice link of each type. `feluri_`: types(system) when missing."""
 	if feluri_ is None:
 		feluri_ = feluri(sistem)
 	try:
@@ -544,10 +551,10 @@ def citeste_scripturi(sistem, feluri_=None):
 
 
 def _scriptul_porneste(script, proces):
-	"""True cand procesul e unul pornit de script: executabilul lui e scris in script. O cale care e o legatura spre
-	executabil se socoteste numai cand procesul poarta numele ei (comm): o unealta cu mai multe nume (/bin/sleep ->
-	busybox) nu face din orice alt proces al ei un cam. Interpretoarele (e_interpretor) nu se socotesc niciodata: un
-	proces python3 sau sh e oricine ruleaza un script (CAM0612A)."""
+	"""True when the process is one started by a script: its executable is written in the script. A path that is a
+	link to an executable is only counted when the process bears its name (comm): a tool with multiple names (/bin/sleep
+	-> busybox) does not make any other process of it a cam. Interpreters (e_interpretor) are never counted: a
+	python3 or sh process is anyone running a script (CAM0612A)."""
 	if proces.exe == script.interpretor or e_interpretor(proces.exe, proces.exe):
 		return False
 	for scris, tinta in script.cai.items():
@@ -560,7 +567,7 @@ def _scriptul_porneste(script, proces):
 	return False
 
 
-# ---------------------------------------------------------------- pachetele (fisierele opkg, fara sa pornim opkg)
+# ---------------------------------------------------------------- packages (opkg files, without starting opkg)
 
 def _dependente(text):
 	rez = []
@@ -585,19 +592,19 @@ def _e_executabil(sistem, cale, mod):
 
 
 class Opkg(object):
-	"""Ce trebuie aici din fisierele opkg: pachetele instalate, cine tine caile cautate, pachetele de cam-uri."""
+	"""What is needed here from opkg files: installed packages, who holds the searched paths, cam packages."""
 
 	def __init__(self):
-		self.instalate = {}         # nume -> [dependente]
-		self.proprietar = {}        # cale (doar cele cautate) -> pachet
-		self.pachete_cam = set()    # din categoria modulelor de acces sau care au pus un script de modul (<fel>.<x>)
+		self.instalate = {}         # name -> [dependencies]
+		self.proprietar = {}        # path (only searched ones) -> package
+		self.pachete_cam = set()    # from the category of access modules or those that have placed a module script (<type>.<x>)
 		self.executabile = {}       # pachet cam -> {cai}
-		self.scripturi = {}         # pachet cam -> {nume de script}
-		self.dependinte_cam = set()  # pachetele de care depind pachetele de cam-uri
+		self.scripturi = {}         # cam package -> {script name}
+		self.dependinte_cam = set()  # packages that cam packages depend on
 		self.info_dir = Configurare().info_dir
 
 	def descriere(self, sistem, pachet):
-		"""primul rand din Description (info/<pachet>.control), scris de pachetul insusi"""
+		"""first line of Description (info/<package>.control), written by the package itself"""
 		try:
 			strofe = strofe_din_text(sistem.citeste(posixpath.join(self.info_dir, pachet + '.control'), 65536))
 		except (OSError, IOError):
@@ -652,11 +659,11 @@ def citeste_opkg(sistem, cautate, feluri_=None):
 	return o
 
 
-# ---------------------------------------------------------------- proba HTTP
+# ---------------------------------------------------------------- HTTP test
 
 def curata_nume(text, maxim=NUME_MAXIM):
-	"""Un nume venit de la alt program, bun de aratat: fara etichete HTML, cu entitatile desfacute, fara caractere de
-	control, cu spatiile stranse, cel mult `maxim` semne."""
+	"""A name received from another program, good for display: without HTML tags, with entities expanded, without control
+	characters, with collapsed spaces, at most `maxim` signs."""
 	text = re.sub(r'<[^>]*>', ' ', text or '')
 	text = html.unescape(text)
 	text = ''.join(ch if ch.isprintable() else ' ' for ch in text)
@@ -691,7 +698,7 @@ def titlu_pagina(corp, tip=''):
 
 
 def analizeaza_raspuns(date):
-	"""(cod, antete, corp) sau None cand nu e un raspuns HTTP. Antetele: numele cu litere mici, prima valoare."""
+	"""(code, headers, body) or None when not an HTTP response. Headers: lowercase names, first value."""
 	if not date.startswith(b'HTTP/'):
 		return None
 	cap, sep, corp = date.partition(b'\r\n\r\n')
@@ -710,8 +717,8 @@ def analizeaza_raspuns(date):
 
 
 def nume_din_raspuns(cod, antete, corp):
-	"""(nume, sursa): la 2xx titlul paginii, apoi Server; la 401/403 Server, apoi realm (titlul unei pagini de eroare
-	nu spune ce program e); altfel Server"""
+	"""(name, source): at 2xx page title, then Server; at 401/403 Server, then realm (an error page title does not say
+	what the program is); otherwise Server."""
 	server = curata_nume(antete.get('server', ''))
 	if 200 <= cod < 300:
 		t = titlu_pagina(corp, antete.get('content-type', ''))
@@ -735,9 +742,9 @@ def _gazda_antet(gazda, port):
 
 
 def _cale_redirectare(locatie, gazda, port, schema):
-	"""(schema, cale) de urmat, sau ('', '') cand redirectionarea duce in alta parte (alta gazda, alt port). Schema
-	se poate schimba: o interfata pusa numai pe TLS raspunde la http cu o redirectionare spre https pe acelasi port
-	(asa face un cam de proba)."""
+	"""(scheme, path) to follow, or ('', '') when the redirect leads elsewhere (different host, different port). The
+	scheme can change: an interface only on TLS responds to http with a redirect to https on the same port (this
+	is what a test cam does)."""
 	if not locatie:
 		return '', ''
 	try:
@@ -757,7 +764,7 @@ def _context_tls():
 	import ssl
 	ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
 	ctx.check_hostname = False
-	ctx.verify_mode = ssl.CERT_NONE   # doar titlul unei pagini de pe receptorul insusi; certificatele cam-urilor sunt facute de ele
+	ctx.verify_mode = ssl.CERT_NONE   # only the title of a page on the receiver itself; cam certificates are self-generated.
 	try:
 		ctx.set_ciphers('DEFAULT:@SECLEVEL=0')
 	except ssl.SSLError:
@@ -774,8 +781,8 @@ def _are_tls():
 
 
 def _citeste_raspuns(s, termen):
-	"""(date, motiv): citeste pana la OCTETI_MAXIM, pana se inchide conexiunea sau pana la termen. O conexiune
-	inchisa fara niciun octet de raspuns e 'inchis' (poate fi un port TLS care nu stie ce sa faca cu textul nostru)."""
+	"""(data, reason): reads until OCTETI_MAXIM, until the connection closes, or until timeout. A connection
+	closed without any response byte is 'closed' (could be a TLS port that doesn't know what to do with our text)."""
 	date = b''
 	while len(date) < OCTETI_MAXIM:
 		ramas = termen - _ceas()
@@ -795,8 +802,8 @@ def _citeste_raspuns(s, termen):
 
 
 def _o_cerere(gazda, port, cale, tls, tacere, conectare, citire):
-	"""O conexiune si cel mult un GET. (date, motiv), motiv: 'vorbeste_primul' (a trimis ceva inainte sa trimitem noi:
-	nu i-am trimis niciun octet), 'refuzat', 'inchis', 'termen', 'gata'."""
+	"""A connection and at most one GET. (data, reason), reason: 'vorbeste_primul' (sent something before we sent:
+	we didn't send any byte), 'refused', 'closed', 'timeout', 'done'."""
 	s = socket.socket(socket.AF_INET6 if ':' in gazda else socket.AF_INET, socket.SOCK_STREAM)
 	try:
 		s.settimeout(conectare)
@@ -821,7 +828,7 @@ def _o_cerere(gazda, port, cale, tls, tacere, conectare, citire):
 			s.settimeout(citire)
 			try:
 				s = _context_tls().wrap_socket(s)
-			except (OSError, ValueError):  # ssl.SSLError e tot OSError
+			except (OSError, ValueError):  # ssl.SSLError is also an OSError.
 				return b'', 'inchis'
 		cerere = ('GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: HDSatelit\r\nAccept: text/html\r\nConnection: close\r\n\r\n'
 			% (cale, _gazda_antet(gazda, port))).encode('ascii')
@@ -843,16 +850,16 @@ def _pare_tls(date):
 
 
 def _e_flux(antete):
-	"""Un port care raspunde cu imagine sau sunet (Content-Type video/ sau audio/) trimite un flux, nu o pagina: butonul
-	de deschidere ar porni un stream in browser (Eduard, 05.11.2026, portul de releu al modulului)."""
+	"""A port responding with image or sound (Content-Type video/ or audio/) sends a stream, not a page: the
+	open button would start a stream in the browser (Eduard, 05.11.2026, module relay port)."""
 	tip = antete.get('content-type', '').strip().lower()
 	return tip.startswith('video/') or tip.startswith('audio/')
 
 
 def proba_http(gazda, port, conectare=LIMITA_CONECTARE, tacere=ASTEPTARE_TACERE, citire=LIMITA_CITIRE, cerere=None):
-	"""Proba unui port. {'stare', 'schema', 'cod_http', 'nume', 'sursa_nume'}; stare: 'web', 'nu_e_web' (vorbeste
-	primul sau raspunde altceva decat HTTP), 'nu_raspunde'. `cerere`: _o_cerere, sau alta cu aceeasi forma (la
-	probe: raspunsurile citite pe receptor)."""
+	"""Port test. {'status', 'schema', 'cod_http', 'name', 'sursa_nume'}; status: 'web', 'nu_e_web' (speaks first or
+	responds something other than HTTP), 'nu_raspunde'. `cerere`: _a_request, or another with the same shape (for
+	tests: responses read on the receiver)."""
 	cerere = cerere or _o_cerere
 	rez = {'stare': 'nu_raspunde', 'schema': 'http', 'cod_http': None, 'nume': '', 'sursa_nume': ''}
 	date, motiv = cerere(gazda, port, '/', False, tacere, conectare, citire)
@@ -894,8 +901,8 @@ def proba_http(gazda, port, conectare=LIMITA_CONECTARE, tacere=ASTEPTARE_TACERE,
 
 
 def _probeaza(tinte, termen, conectare, tacere, citire, sonda=None):
-	"""Fiecare port pe firul lui, toate deodata; {cheie: rezultat} numai pentru cele terminate pana la termen.
-	`sonda`: proba_http, sau alta cu aceeasi forma (la probe: rezultatele citite pe receptor)."""
+	"""Each port on its own thread, all at once; {key: result} only for those finished before timeout. `sonda`:
+	proba_http, or another with the same shape (for tests: results read on the receiver)."""
 	sonda = sonda or proba_http
 	rezultate = {}
 	lacat = threading.Lock()
@@ -907,8 +914,8 @@ def _probeaza(tinte, termen, conectare, tacere, citire, sonda=None):
 		def lucru(cheie=cheie, gazda=gazda, port=port, rezerva=rezerva):
 			try:
 				r = sonda(gazda, port, conectare, tacere, citire)
-				# un port care asculta pe '::' (IPv6 si IPv4 pe acelasi socket) se probeaza intai pe ::1; un receptor fara
-				# adresa IPv6 de loopback ("Cannot assign requested address") ii raspunde numai pe 127.0.0.1
+				# a port listening on '::' (IPv6 and IPv4 on the same socket) is probed first on ::1; a receiver without an
+				# IPv6 loopback address ("Cannot assign requested address") responds to it only on 127.0.0.1.
 				if rezerva and r.get('stare') == 'nu_raspunde':
 					r = sonda(rezerva, port, conectare, tacere, citire)
 			except Exception:
@@ -928,11 +935,11 @@ def _probeaza(tinte, termen, conectare, tacere, citire, sonda=None):
 		return dict(rezultate)
 
 
-# ---------------------------------------------------------------- adresa receptorului
+# ---------------------------------------------------------------- receiver address
 
 def ip_receptor(sistem=None, ordine=None):
-	"""Adresa IPv4 a receptorului in reteaua locala, cea spre poarta implicita din /proc/net/route. Nu trimite nimic:
-	un socket UDP conectat doar alege adresa sursa. '' cand nu se stie."""
+	"""Receiver's IPv4 address on the local network, the one towards the default gateway from /proc/net/route. Does not send anything:
+	a connected UDP socket only chooses the source address. '' when unknown."""
 	sistem = sistem or Sistem()
 	try:
 		text = sistem.citeste('/proc/net/route')
@@ -954,8 +961,8 @@ def ip_receptor(sistem=None, ordine=None):
 
 
 def adresa(interfata, gazda):
-	"""Adresa de deschis din browser (schema://gazda:port/), sau '' cand interfata nu e web sau asculta doar pe
-	receptor. `gazda`: adresa receptorului asa cum o stie cel care deschide (pe web, cea din bara browserului)."""
+	"""Address to open from the browser (schema://host:port/), or '' when the interface is not web or only listens on
+	the receiver. `gazda`: receiver address as known by the one opening it (on the web, the one in the browser bar)."""
 	if not interfata.get('web') or interfata.get('doar_local'):
 		return ''
 	g = interfata.get('gazda') or gazda
@@ -967,7 +974,7 @@ def adresa(interfata, gazda):
 
 
 def cu_adrese(rezultat, gazda=None):
-	"""O copie a rezultatului cu 'adresa' pe fiecare interfata; gazda implicita: ip_receptor din rezultat."""
+	"""A copy of the result with 'address' on each interface; default host: ip_receptor from result."""
 	r = copy.deepcopy(rezultat)
 	g = gazda or r.get('ip_receptor') or ''
 	for c in r.get('cam_uri', ()):
@@ -976,16 +983,16 @@ def cu_adrese(rezultat, gazda=None):
 	return r
 
 
-# ---------------------------------------------------------------- cautarea
+# ---------------------------------------------------------------- search
 
 class _Cam(object):
 	def __init__(self, cheie):
-		self.cheie = cheie          # ('pachet', nume), ('script', nume) sau ('proces', exe)
+		self.cheie = cheie          # ('package', name), ('script', name) or ('process', exe)
 		self.pachet = ''
 		self.script = None
 		self.procese = []
 		self.semne = set()
-		self.porturi = {}           # port -> {adrese pe care asculta}
+		self.porturi = {}           # port -> {addresses it listens on}
 
 
 def _al(cam_uri, cheie):
@@ -1004,7 +1011,7 @@ def _fara_prefix_v4(adresa_ascultare):
 
 
 def _gazda_proba(adrese):
-	"""(gazda pentru proba, doar_local, adresa anume sau ''), din adresele pe care asculta un port"""
+	"""(host for test, doar_local, specific address or ''), from the addresses a port listens on"""
 	if '0.0.0.0' in adrese:
 		return '127.0.0.1', False, ''
 	if '::' in adrese:
@@ -1017,8 +1024,8 @@ def _gazda_proba(adrese):
 
 
 def _nume_cam(sistem, opkg, c, interfete):
-	"""(nume, sursa): titlul unei pagini (2xx); descrierea din script sau din pachet; Server sau realm; sufixul
-	scriptului; numele pachetului; numele procesului"""
+	"""(name, source): page title (2xx); description from script or package; Server or realm;
+	script suffix; package name; process name."""
 	web = [i for i in interfete if i['stare'] == 'web' and i['nume']]
 	web.sort(key=lambda i: (i['doar_local'], not (200 <= (i['cod_http'] or 0) < 300), i['port']))
 	for i in web:
@@ -1044,8 +1051,8 @@ def _nume_cam(sistem, opkg, c, interfete):
 
 
 def _fel(opkg, c):
-	"""'emulator' (in lista modulelor de acces: script de modul sau pachet de modul), 'plugin' (pachet sau dosar de
-	extensie enigma2) sau 'program'"""
+	"""'emulator' (in access module list: module script or module package), 'plugin' (enigma2 extension package
+	or folder) or 'program'."""
 	if c.script is not None or c.pachet in opkg.pachete_cam:
 		return 'emulator'
 	if c.pachet.startswith(PREFIX_PLUGIN) or any(p.exe.startswith(DOSAR_PLUGINURI) for p in c.procese):
@@ -1055,15 +1062,15 @@ def _fel(opkg, c):
 
 def cauta(sistem=None, porturi_excluse=(), limita=LIMITA_CAUTARE, conectare=LIMITA_CONECTARE,
 		tacere=ASTEPTARE_TACERE, citire=LIMITA_CITIRE, ordine=None, sonda=None):
-	"""Cautarea intreaga. Blocheaza cateva secunde: se cheama numai pe un fir separat (vezi cautare()).
+	"""Full search. Blocks for a few seconds: called only on a separate thread (see search()).
 
-	Rezultatul:
-	  {'result': True, 'cautat_la', 'durata', 'decripteaza_acum', 'ip_receptor', 'neverificate',
-	   'cam_uri': [{'nume', 'sursa_nume' (titlu|server|realm|script|pachet|proces), 'fel' (emulator|plugin|program),
-	                'pornit', 'ales', 'semne', 'pachet', 'script',
-	                'interfete': [{'port', 'schema', 'doar_local', 'gazda', 'stare' (web|nu_e_web|nu_raspunde|
-	                               neverificat), 'web', 'verificat', 'cod_http', 'cere_parola', 'nume', 'sursa_nume'}]}]}
-	Numele si porturile vin toate de la cam-uri, la rulare. Adresa de deschis: adresa() sau cu_adrese()."""
+	Result:
+	  {'result': True, 'cautat_la', 'duration', 'decripteaza_acum', 'ip_receptor', 'unverified',
+	   'cam_uri': [{'name', 'sursa_nume' (title|server|realm|script|package|process), 'type' (emulator|plugin|program),
+	                'started', 'chosen', 'signs', 'package', 'script',
+	                'interfaces': [{'port', 'schema', 'doar_local', 'host', 'status' (web|nu_e_web|nu_raspunde|
+	                               unverified), 'web', 'verified', 'cod_http', 'cere_parola', 'name', 'sursa_nume'}]}]}
+	Names and ports all come from cams, at runtime. Address to open: address() or cu_adrese()."""
 	inceput = _ceas()
 	termen = inceput + limita
 	sistem = sistem or Sistem()
@@ -1084,8 +1091,8 @@ def cauta(sistem=None, porturi_excluse=(), limita=LIMITA_CAUTARE, conectare=LIMI
 	opkg = citeste_opkg(sistem, cautate, feluri_)
 
 	cam_uri = {}
-	# 1. scripturile: ale unui pachet de cam-uri (cel care a pus scriptul sau cel care tine executabilul scris in el)
-	#    sau puse de mana
+	# 1. scripts: of a cam package (the one that installed the script or the one holding the executable written in it) or
+	#    manually placed.
 	cheie_script = {}
 	for s in sorted(scripturi.values(), key=lambda s: (not s.ales, s.nume)):
 		prop = opkg.proprietar.get(s.cale)
@@ -1104,11 +1111,11 @@ def cauta(sistem=None, porturi_excluse=(), limita=LIMITA_CAUTARE, conectare=LIMI
 		if cam.script is None:
 			cam.script = s
 		cheie_script[s.nume] = cheie
-	# 2. pachetele de cam-uri care au ceva de pornit (un executabil sau un script); cele numai cu date nu
+	# 2. cam packages that have something to start (an executable or a script); those with only data do not.
 	for n in sorted(opkg.pachete_cam):
 		if opkg.executabile.get(n) or opkg.scripturi.get(n):
 			_al(cam_uri, ('pachet', n)).pachet = n
-	# 3. procesele cu semne
+	# 3. processes with signs.
 	pe_proces = {}
 	for p in sorted(procese.values(), key=lambda p: p.pid):
 		semne = set()
@@ -1141,7 +1148,7 @@ def cauta(sistem=None, porturi_excluse=(), limita=LIMITA_CAUTARE, conectare=LIMI
 		cam.procese.append(p)
 		cam.semne |= semne
 		pe_proces[p.pid] = cheie
-	# 4. copiii unui cam si celelalte procese cu acelasi executabil intra cu el
+	# 4. children of a cam and other processes with the same executable enter with it.
 	for _runda in range(8):
 		exe_cam = dict((procese[pid].exe, cheie) for pid, cheie in pe_proces.items())
 		adaugat = False
@@ -1156,7 +1163,7 @@ def cauta(sistem=None, porturi_excluse=(), limita=LIMITA_CAUTARE, conectare=LIMI
 		if not adaugat:
 			break
 
-	# 5. porturile pe care asculta; fara cele ale procesului propriu si fara cele cerute
+	# 5. ports it listens on; excluding those of the process itself and those requested.
 	excluse = set(porturi_excluse or ())
 	if propriu is not None:
 		for i in propriu.socketuri:
@@ -1222,11 +1229,11 @@ def cauta(sistem=None, porturi_excluse=(), limita=LIMITA_CAUTARE, conectare=LIMI
 	}
 
 
-# ---------------------------------------------------------------- pe fir separat, o singura cautare deodata
+# ---------------------------------------------------------------- on a separate thread, only one search at a time
 
 class CautareCam(object):
-	"""O cautare pe un fir separat. Firul nu atinge nimic din interfata: la sfarsit pune `rezultat` si apoi semnalul
-	`gata`. Pe televizor se citeste cu un eTimer; pe web, firul cererii asteapta cu asteapta()."""
+	"""A search on a separate thread. The thread does not touch anything in the interface: at the end it sets `rezultat` and then
+	the `gata` signal. On the TV it is read with a eTimer; on the web, the request thread waits with wait()."""
 
 	def __init__(self, **argumente):
 		self.argumente = argumente
@@ -1250,7 +1257,7 @@ class CautareCam(object):
 		try:
 			if os.name == 'posix' and not any(k in self.argumente for k in ('sistem', 'sonda')):
 				from Tools.HdsProcesLent import ruleaza
-				# Copilul exclude tot procesul interfetei, nu doar propriul PID.
+				# The child excludes the entire interface process, not just its own PID.
 				self.rezultat = ruleaza('Components.HdsInterfeteCam',
 					{'argumente': self.argumente, 'pid_propriu': os.getpid()},
 					timeout=max(30, self.argumente.get('limita', LIMITA_CAUTARE) + 10))
@@ -1263,7 +1270,7 @@ class CautareCam(object):
 		self._gata.set()
 
 	def asteapta(self, secunde=None):
-		"""rezultatul, dupa cel mult `secunde`; None daca nu s-a terminat"""
+		"""the result, after at most `secunde`; None if not finished"""
 		self._gata.wait(secunde)
 		return self.rezultat if self.gata else None
 
@@ -1273,9 +1280,9 @@ _ultima = [None]
 
 
 def cautare(reincarca=False, memorare=MEMORARE, **argumente):
-	"""Cautarea de folosit acum, fara sa astepte: cea in curs (una singura deodata: doua browsere care cer in acelasi
-	timp primesc aceeasi), cea terminata de cel mult `memorare` secunde (cand nu se cere reincarcarea), altfel una
-	noua, pornita acum pe un fir separat."""
+	"""Search to use now, without waiting: the one in progress (only one at a time: two browsers requesting at the same time
+	receive the same), the one finished at most `memorare` seconds ago (when reload is not requested), otherwise a new
+	one, started now on a separate thread."""
 	with _lacat:
 		c = _ultima[0]
 		if c is not None:
@@ -1288,8 +1295,8 @@ def cautare(reincarca=False, memorare=MEMORARE, **argumente):
 
 
 def rezultat(reincarca=False, asteptare=LIMITA_CAUTARE + 2, **argumente):
-	"""Pentru un fir de lucru (cererea web): rezultatul, dupa cel mult `asteptare` secunde; None daca nu s-a terminat.
-	Nu se cheama pe firul principal al enigma2."""
+	"""For a work thread (web request): the result, after at most `asteptare` seconds; None if not finished. Not
+	called on the main thread of enigma2."""
 	return cautare(reincarca, **argumente).asteapta(asteptare)
 
 

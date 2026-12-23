@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from Components.Converter.StringList import StringList
 
 class TemplatedMultiContent(StringList):
@@ -15,7 +15,7 @@ class TemplatedMultiContent(StringList):
 		del l["args"]
 
 		self.active_style = None
-		# Functiile din sablon cauta constantele in globals, nu in locals al expresiei exterioare.
+		# Template functions look for constants in globals, not in the outer expression's locals.
 		self.template = eval(args, l, l)
 		assert "fonts" in self.template
 		assert "itemHeight" in self.template

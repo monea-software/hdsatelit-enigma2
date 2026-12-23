@@ -2,31 +2,31 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsteletext.h: paginile intregi de teletext (ETSI EN 300 706, nivelul 1 si partea de caractere a nivelului 1.5),
- * pentru vizualizatorul de pe tasta TEXT (Screens/HdsTeletext.py, lib/gui/ehdsteletext.cpp) si pagina web /teletext.
+ * hdsteletext.h: full teletext pages (ETSI EN 300 706, level 1 and the character part of level 1.5), for
+ * the viewer on the TEXT key (Screens/HdsTeletext.py, lib/gui/ehdsteletext.cpp) and the /teletext web page.
  *
- * Parserul vechi (lib/dvb/teletext.cpp) urmareste o singura pagina, pe cea a subtitrarii, si da numai textul ei. Aici
- * se culeg toate paginile serviciului care merge, cu subpaginile lor, intr-o memorie marginita (cele mai vechi pleaca
- * primele): parserul vechi da fiecare pachet si mai departe, fara sa-si schimbe drumul subtitrarilor.
+ * The old parser (lib/dvb/teletext.cpp) tracks a single page, the subtitle one, and provides only its text. Here
+ * all pages of the running service are collected, with their subpages, in a limited memory (the oldest ones
+ * leave first): the old parser gives each packet further, without changing its subtitle path.
  *
- * Ce se pastreaza dintr-o subpagina: octetii randurilor 0-25 asa cum au venit (cu bitul de paritate, ca sa se poata
- * citi si paginile codate Hamming, de pilda tabelul TOP 1F0), bitii de control din antet, tripletii X/26, X/28/0 si
- * legaturile FastText X/27/0. Pe magazie: M/29/0 si ultimul antet (ceasul care merge). Din 8/30: pagina de pornire
- * si numele serviciului.
+ * What is kept from a subpage: bytes of rows 0-25 as they arrived (with parity bit, so that Hamming-coded
+ * pages can also be read, e.g., the TOP 1F0 table), control bits from the header, X/26, X/28/0 triplets and
+ * FastText X/27/0 links. On magazine: M/29/0 and the last header (the running clock). From 8/30: start page
+ * and service name.
  *
- * Randarea face din subpagina 25 x 40 de celule: litera (Unicode) sau mozaicul (6 sextante), culoarea literei si a
- * fundalului si atributele (dubla inaltime / latime, mozaic separat, ascuns, intermitent, cutie). Seturile de litere:
- * G0 latin cu cele 13 subseturi nationale (alese din antet, din X/28/0 sau M/29/0), al doilea set G0 prin ESC, iar din
- * X/26 literele cu semne diacritice si cele din G2 latin. Seturile chirilic, grec, arab si ebraic nu sunt inca: se arata
- * cu setul latin englezesc.
+ * Rendering makes 25 x 40 cells from the subpage: letter (Unicode) or mosaic (6 sextants), letter and background
+ * color and attributes (double height / width, separated mosaic, hidden, intermittent, box). Letter sets: G0 Latin
+ * with the 13 national subsets (chosen from header, from X/28/0 or M/29/0), second G0 set via ESC, and from X/26
+ * letters with diacritics and those from G2 Latin. Cyrillic, Greek, Arabic and Hebrew sets are not yet: shown with
+ * the English Latin set.
  *
- * Compunerea face din celule o poza ARGB (0xAARRGGBB, alfa 0xFF = opac): fundalurile, mozaicul ca blocuri pline,
- * literele luate de la un furnizor de glife (fontul imaginii, in lib/gui). La teletextul neted (numele intern: hd)
- * fundalurile si mozaicul legat se netezesc pe toata pagina. Conturul negru (numai in jurul a ce
- * e deschis la culoare), umbra literelor si formele in relief (numai la neted) sunt optiuni, oprite din fabrica.
+ * Composition makes an ARGB picture from cells (0xAARRGGBB, alpha 0xFF = opaque): backgrounds, mosaic as full
+ * blocks, letters taken from a glyph provider (image font, in lib/gui). In smooth teletext (internal name: hd)
+ * backgrounds and linked mosaic are smoothed on the whole page. Black contour (only around
+ * what is light in color), letter shadow and relief shapes (only in smooth) are options, disabled by default.
  *
- * Tot ce e in namespace hdsttx e cod curat, fara antete enigma2: se compileaza si se proba pe PC (teste/
- * teletext_1_proba.cpp, teste/teletext_hd_2_proba.cpp). Clasa eHdsTeletext (pentru Python, prin SWIG) sta numai in
+ * Everything in the hdsttx namespace is clean code, without enigma2 headers: it is compiled and tested on PC
+ * (tests/teletext_1_proba.cpp, tests/teletext_hd_2_proba.cpp). The eHdsTeletext class (for Python, via SWIG) resides only in
  * enigma2.
  */
 
@@ -46,68 +46,68 @@ namespace hdsttx
 	enum
 	{
 		COLOANE = 40,
-		RANDURI = 25,               /* randurile aratate: antetul (0), corpul (1-23), randul FastText (24) */
-		RANDURI_PACHETE = 26,       /* randurile pastrate: 0-25 */
-		TRIPLETI_X26 = 13,          /* tripleti intr-un pachet X/26 */
-		LEGATURI = 6,               /* rosu, verde, galben, albastru, a cincea (index), a sasea */
-		MAX_SUBPAGINI = 1500,       /* memoria implicita: cam 1,6 MB */
-		PAGINA_FARA = 0             /* numar de pagina care nu exista */
+		RANDURI = 25,               /* shown rows: header (0), body (1-23), FastText row (24) */
+		RANDURI_PACHETE = 26,       /* kept rows: 0-25 */
+		TRIPLETI_X26 = 13,          /* triplets in an X/26 packet */
+		LEGATURI = 6,               /* red, green, yellow, blue, fifth (index), sixth */
+		MAX_SUBPAGINI = 1500,       /* default memory: about 1.6 MB */
+		PAGINA_FARA = 0             /* page number that does not exist */
 	};
 
-	/* bitii de control din antet, la pozitia lor din standard (C4 = bitul 4 ... C14 = bitul 14) */
+	/* control bits from the header, at their position in the standard (C4 = bit 4 ... C14 = bit 14) */
 	enum
 	{
 		C4_STERGE = 1 << 4, C5_STIRE = 1 << 5, C6_SUBTITRARE = 1 << 6, C7_FARA_ANTET = 1 << 7,
 		C8_ACTUALIZARE = 1 << 8, C9_INTRERUPT = 1 << 9, C10_FARA_AFISARE = 1 << 10, C11_SERIAL = 1 << 11
 	};
 
-	/* atributele unei celule randate */
+	/* attributes of a rendered cell */
 	enum
 	{
 		A_DUBLA_INALTIME = 1,
 		A_DUBLA_LATIME = 2,
-		A_SEPARAT = 4,              /* mozaic separat (blocuri cu rost) */
-		A_ASCUNS = 8,               /* continut ascuns (se arata la cerere) */
+		A_SEPARAT = 4,              /* separated mosaic (blocks with gaps) */
+		A_ASCUNS = 8,               /* hidden content (shown on request) */
 		A_INTERMITENT = 16,
 		A_CUTIE = 32,
-		A_JUMATATE_JOS = 64,        /* sub o celula cu dubla inaltime: o deseneaza celula de sus */
-		A_JUMATATE_DREAPTA = 128    /* langa o celula cu dubla latime: o deseneaza celula din stanga */
+		A_JUMATATE_JOS = 64,        /* under a double-height cell: it is drawn by the cell above */
+		A_JUMATATE_DREAPTA = 128    /* next to a double-width cell: it is drawn by the cell to the left */
 	};
 
 	struct Celula
 	{
-		uint32_t cod;               /* litera, ca punct Unicode (0x20 = spatiu) */
-		uint8_t mozaic;             /* 0 = litera; altfel 0x40 | sextantele (bitul 0 sus-stanga ... bitul 5 jos-dreapta) */
-		uint8_t fata;               /* culoarea literei sau a mozaicului, 0..7 (negru, rosu, verde, galben, albastru,
-		                               magenta, cyan, alb) */
-		uint8_t fundal;             /* culoarea fundalului, 0..7 */
+		uint32_t cod;               /* letter, as Unicode point (0x20 = space) */
+		uint8_t mozaic;             /* 0 = character; otherwise 0x40 | sextants (bit 0 top-left ... bit 5 bottom-right) */
+		uint8_t fata;               /* character or mosaic color, 0..7 (black, red, green, yellow, blue, magenta,
+		                               cyan, white) */
+		uint8_t fundal;             /* background color, 0..7 */
 		uint8_t atribute;           /* A_* */
 	};
 
-	/* decodari; octetii se dau asa cum vin in PES (primul bit transmis in bitul 7) */
-	uint8_t intoarce(uint8_t b);                    /* bitii in ordinea transmisiei: primul in bitul 0 */
-	int hamming84(uint8_t intors);                  /* 0..15, -1 = doua erori */
-	int hamming2418(const uint8_t *intorsi);        /* trei octeti -> 18 biti, -1 = doua erori */
-	int paritate(uint8_t intors);                   /* 7 biti, -1 = paritate gresita */
+	/* decodings; bytes are provided as they arrive in the PES (first transmitted bit in bit 7) */
+	uint8_t intoarce(uint8_t b);                    /* bits in transmission order: first in bit 0 */
+	int hamming84(uint8_t intors);                  /* 0..15, -1 = two errors */
+	int hamming2418(const uint8_t *intorsi);        /* three bytes -> 18 bits, -1 = two errors */
+	int paritate(uint8_t intors);                   /* 7 bits, -1 = bad parity */
 
-	/* numerele paginilor: intern magazia (1..8) * 0x100 + numarul hexa din antet (0x00..0xFF); afisabile sunt
-	   cele cu ambele cifre zecimale. Pentru om: 100..899. */
-	int paginaDinZecimal(int numar);                /* 100..899 -> 0x100..0x899, altfel PAGINA_FARA */
-	int zecimalDinPagina(int pagina);               /* 0x100..0x899 cu cifre zecimale -> 100..899, altfel 0 */
+	/* page numbers: internally magazine (1..8) * 0x100 + hex number from header (0x00..0xFF); displayable are
+	   those with both decimal digits. For humans: 100..899. */
+	int paginaDinZecimal(int numar);                /* 100..899 -> 0x100..0x899, otherwise PAGINA_FARA */
+	int zecimalDinPagina(int pagina);               /* 0x100..0x899 with decimal digits -> 100..899, otherwise 0 */
 
 	struct Subpagina
 	{
-		uint16_t subcod;            /* S4 S3 S2 S1 din antet (13 biti) */
+		uint16_t subcod;            /* S4 S3 S2 S1 from header (13 bits) */
 		uint16_t control;           /* C4..C14 */
-		uint8_t text[RANDURI_PACHETE][COLOANE];     /* octetii intorsi, cu paritatea in bitul 7 */
-		uint32_t randuri;           /* randurile primite (bitul 0 = antetul) */
-		std::vector<uint32_t> x26;  /* tripletii X/26, la codul de desemnare * 13 + i; 0xFFFFFFFF = lipsa */
+		uint8_t text[RANDURI_PACHETE][COLOANE];     /* returned bytes, with parity in bit 7 */
+		uint32_t randuri;           /* received rows (bit 0 = header) */
+		std::vector<uint32_t> x26;  /* X/26 triplets, at designation code * 13 + i; 0xFFFFFFFF = missing */
 		uint32_t x28[2];
 		bool are_x28;
-		int legaturi[LEGATURI];     /* paginile FastText (intern), PAGINA_FARA = fara */
+		int legaturi[LEGATURI];     /* pages FastText (internal), PAGINA_FARA = without */
 		bool are_legaturi;
-		uint32_t ordine;            /* cand s-a primit ultima oara (pentru memoria marginita) */
-		uint32_t versiune;          /* creste la fiecare schimbare */
+		uint32_t ordine;            /* when last received (for limited memory) */
+		uint32_t versiune;          /* increments on every change */
 		Subpagina();
 		void stergeCorpul();
 	};
@@ -119,23 +119,23 @@ namespace hdsttx
 		void reseteaza();
 		void setMaxSubpagini(size_t n);
 
-		/* un pachet: 2 octeti de adresa si 40 de date, asa cum vin in unitatea de date EBU (dupa line_offset si
-		   framing_code); fals = pachet aruncat (adresa sau antet stricat) */
+		/* a packet: 2 address bytes and 40 data bytes, as they arrive in the EBU data unit (after line_offset and
+		   framing_code); false = packet dropped (corrupt address or header) */
 		bool adaugaPachet(const uint8_t *adresa_si_date);
 
-		/* subpagina cu subcodul cerut; subcod < 0 = cea primita cel mai recent; NULL = lipsa */
+		/* subpage with requested subcode; subcode < 0 = most recently received; NULL = missing */
 		const Subpagina *gaseste(int pagina, int subcod) const;
 		std::vector<int> subcoduri(int pagina) const;   /* in ordine crescatoare */
-		std::vector<int> pagini() const;                /* paginile din memorie (intern), in ordine */
-		uint32_t versiunePagina(int pagina) const;      /* suma versiunilor subpaginilor, 0 = lipsa */
+		std::vector<int> pagini() const;                /* pages in memory (internal), in order */
+		uint32_t versiunePagina(int pagina) const;      /* sum of subpage versions, 0 = missing */
 
-		/* ultimul antet al magaziei (coloanele 8..39, intorse) si controlul lui; NULL = niciunul */
+		/* last magazine header (columns 8..39, reversed) and its control; NULL = none */
 		const uint8_t *antetRulant(int magazie, uint16_t *control) const;
 		uint32_t versiuneAntet(int magazie) const;
 		bool m29(int magazie, uint32_t t[2]) const;
 
-		int paginaInitiala() const;                     /* din 8/30, intern; PAGINA_FARA = nespusa */
-		std::string numeServiciu() const;               /* din 8/30 (20 de litere, fara spatiile de la capete) */
+		int paginaInitiala() const;                     /* from 8/30, internal; PAGINA_FARA = unspoken */
+		std::string numeServiciu() const;               /* from 8/30 (20 characters, excluding end spaces) */
 		size_t numarSubpagini() const { return m_numar; }
 		size_t numarPagini() const { return m_pagini.size(); }
 		size_t octeti() const;
@@ -143,24 +143,24 @@ namespace hdsttx
 		uint32_t pacheteBune() const { return m_bune; }
 		uint32_t pacheteRele() const { return m_rele; }
 
-		/* TOP: tipul paginii 100..899 din tabelul de baza (pagina 1F0), -1 fara tabel; 0 = nu se transmite */
+		/* TOP: page type 100..899 from base table (page 1F0), -1 no table; 0 = not transmitted */
 		int topTip(int pagina) const;
 
-		/* copia intreaga (subpaginile, M/29, antetele magaziilor, pagina de pornire, numele) ca sir de octeti, fara
-		   compresie (o face Python); pid = al serviciului, pus in copie */
+		/* full copy (subpages, M/29, magazine headers, start page, name) as byte string, without compression
+		   (Python handles it); pid = service pid, included in copy */
 		std::string exporta(int pid) const;
-		/* din copie; -1 = format gresit (memoria ramane goala), altfel PID-ul din copie */
+		/* from copy; -1 = wrong format (memory remains empty), otherwise PID from copy */
 		int incarca(const uint8_t *date, size_t n);
 
 	private:
-		typedef std::map<int, Subpagina> Subpagini;     /* dupa subcod */
-		std::map<int, Subpagini> m_pagini;              /* dupa pagina (intern) */
+		typedef std::map<int, Subpagina> Subpagini;     /* by subcode */
+		std::map<int, Subpagini> m_pagini;              /* by page (internal) */
 		size_t m_max;
 		size_t m_numar;
 		uint32_t m_ceas;
 		uint32_t m_versiune;
 		uint32_t m_bune, m_rele;
-		int m_curenta[9];                               /* pagina primita acum, pe magazie (1..8) */
+		int m_curenta[9];                               /* page currently received, per magazine (1..8) */
 		int m_subcod_curent[9];
 		uint8_t m_antet[9][32];
 		uint16_t m_antet_control[9];
@@ -177,74 +177,74 @@ namespace hdsttx
 		void faLoc();
 	};
 
-	/* randarea unei subpagini (sau numai a antetului, cand sp e NULL) in celule.
-	   stare: cel mult 8 litere ASCII pentru coloanele 0-7 ale antetului (numarul paginii, cifrele tastate);
-	   antet: ultimul antet al magaziei (din antetRulant): ceasul (coloanele 32-39) vine de acolo, iar fara pagina tot
-	   antetul. */
+	/* rendering a subpage (or only the header, when sp is NULL) into cells. state:
+	   at most 8 ASCII letters for the 0-7 columns of the header (page number, typed digits); header: last
+	   header of the magazine (from antetRulant): clock (32-39 columns) comes from there, and without page the whole
+	   header. */
 	void randeaza(const Colector &col, const Subpagina *sp, int pagina, const char *stare, const uint8_t *antet,
 		uint16_t antet_control, Celula iesire[RANDURI][COLOANE]);
 
-	/* legaturile FastText ale subpaginii, ca numere zecimale (0 = fara) */
+	/* FastText links of the subpage, as decimal numbers (0 = none) */
 	void legaturiZecimale(const Subpagina &sp, int iesire[LEGATURI]);
 
-	/* compunerea in pixeli */
+	/* pixel composition */
 	class Glife
 	{
 	public:
 		virtual ~Glife() {}
-		/* acoperirea literei `cod` intr-un dreptunghi latime x inaltime (o celula, sau dublu pe o directie), randuri
-		   de cate `latime` octeti, 0..255; NULL = nimic de desenat */
+		/* coverage of letter `cod` in a rectangle width x height (one cell, or double in one direction), rows of
+		   `latime` bytes each, 0..255; NULL = nothing to draw */
 		virtual const uint8_t *acoperire(uint32_t cod, int latime, int inaltime) = 0;
 	};
 
 	struct Aspect
 	{
-		int l, i;                   /* latimea si inaltimea unei celule, in pixeli */
-		bool peste;                 /* peste imagine: fundalul negru transparent, celelalte pe jumatate */
-		bool hd;                    /* teletextul neted (numele intern a ramas hd): fundalurile si mozaicul legat netezite
-		                               pe toata grila de sextante (laturi drepte, scarile ca linii oblice, colturile reale
-		                               rotunjite; vezi hdsteletext.cpp, stratul HD), blocurile separate rotunjite */
-		bool cu_contur;             /* conturul negru, numai in jurul a ce e deschis la culoare (luminanta de cel putin
-		                               PRAG_DESCHIS): pe tot ecranul literele, peste imagine si formele; oprit din fabrica */
-		bool cu_umbra;              /* umbra moale a literelor (jos-dreapta); oprita din fabrica */
-		bool relief;                /* numai la neted: formele (mozaicul, casetele colorate; nu literele) cu o fata
-		                               laterala spre dreapta-jos, ca niste forme in relief; oprit din fabrica */
-		int contur;                 /* grosimea conturului peste imagine, pixeli (0 = fara); pe tot ecranul 1 */
-		uint8_t alfa_fundal;        /* opacitatea fundalurilor colorate peste imagine */
-		bool stinge_intermitente;   /* faza in care literele intermitente nu se vad */
+		int l, i;                   /* width and height of a cell, in pixels */
+		bool peste;                 /* over image: black background transparent, others half-transparent */
+		bool hd;                    /* smooth teletext (internal name remained hd): backgrounds and linked mosaic smoothed
+		                               over the entire sextant grid (straight sides, stairs as slanted lines, real
+		                               corners rounded; see hdsteletext.cpp, HD layer), separate blocks rounded */
+		bool cu_contur;             /* black outline, only around what is light in color (luminance of at least
+		                               PRAG_DESCHIS): on the whole screen letters, over the image and shapes; factory disabled */
+		bool cu_umbra;              /* soft letter shadow (bottom-right); disabled by default */
+		bool relief;                /* only for smooth: shapes (mosaic, colored boxes; not letters) with a side
+		                               face towards bottom-right, like embossed shapes; disabled by default */
+		int contur;                 /* outline thickness over image, pixels (0 = none); 1 for full screen */
+		uint8_t alfa_fundal;        /* opacity of colored backgrounds over image */
+		bool stinge_intermitente;   /* phase during which blinking letters are invisible */
 		bool arata_ascuns;
 		Aspect();
 	};
 
-	/* luminanta relativa (Rec. 709, x 256: 54 r + 183 g + 19 b) de la care o culoare e "deschisa" si primeste contur:
-	   alb, galben, cyan, verde da; magenta, rosu, albastru, negru nu */
+	/* relative luminance (Rec. 709, x 256: 54 r + 183 g + 19 b) from which a color is "light" and receives an outline:
+	   white, yellow, cyan, green yes; magenta, red, blue, black no */
 	enum { PRAG_DESCHIS = 128 };
 	inline int luminanta(uint32_t rgb)
 	{
 		return (int)((54u * ((rgb >> 16) & 0xFF) + 183u * ((rgb >> 8) & 0xFF) + 19u * (rgb & 0xFF) + 128u) >> 8);
 	}
 
-	/* culoarea teletext 0..7 ca 0xRRGGBB */
+	/* teletext color 0..7 as 0xRRGGBB */
 	uint32_t culoare(int index);
 
-	/* randurile [rand0, rand1) ale paginii, in poza de 40*l x (rand1-rand0)*i pixeli, cu `pas` uint32 pe rand;
-	   intoarce 1 daca pe randuri sunt celule intermitente */
+	/* rows [rand0, rand1) of the page, in image of 40*l x (rand1-rand0)*i pixels, with `pas` uint32 per row;
+	   returns 1 if there are intermittent cells on the rows */
 	int compune(const Celula pagina[RANDURI][COLOANE], int rand0, int rand1, const Aspect &a, Glife &glife,
 		uint32_t *pixeli, int pas);
 
-	/* faza stinsa a corpului (randurile 1-24, a.stinge_intermitente) din faza aprinsa deja compusa (`aprinsa`, aceeasi
-	   marime si acelasi `pas`): se copiaza, apoi se recompun numai benzile de randuri cu celule intermitente (cu un rand
-	   de margine, pentru umbra si contur); iese la fel ca o compunere intreaga. false = nu s-a scris nimic, trebuie
-	   compusa intreaga (mozaic intermitent: in HD schimba formele netezite si dincolo de randul lui) */
+	/* off phase of the body (rows 1-24, a.stinge_intermitente) from the on phase already composed (`aprinsa`, same size
+	   and same `pas`): it is copied, then only the bands of rows with intermittent cells are recomposed (with a margin row,
+	   for shadow and outline); it comes out the same as a full composition. false = nothing was written, must be
+	   composed entirely (intermittent mosaic: in HD it changes the smoothed shapes even beyond its row) */
 	bool compuneStinsa(const Celula pagina[RANDURI][COLOANE], const Aspect &a, Glife &glife, const uint32_t *aprinsa,
 		uint32_t *stinsa, int pas);
 }
 #endif
 
 #ifndef HDS_TELETEXT_FARA_PYTHON
-/* Pentru Python (SWIG) si pentru parser: paginile serviciului care merge, o singura memorie pentru tot procesul.
-   Parserul serviciului primar (lib/dvb/teletext.cpp) o porneste si ii da pachetele; ecranul, widgetul si pagina web
-   citesc din ea. Totul pe firul principal. Numerele paginilor, pentru Python: 100..899. */
+/* For Python (SWIG) and parser: pages of the running service, one memory for the whole process. Primary
+   service parser (lib/dvb/teletext.cpp) starts it and feeds it packets; screen, widget and web page read
+   from it. Everything on the main thread. Page numbers, for Python: 100..899. */
 class eHdsTeletext
 {
 #ifdef SWIG
@@ -253,27 +253,27 @@ class eHdsTeletext
 #endif
 public:
 	static eHdsTeletext *getInstance();
-	/* o copie incarcata din fisier, fara tuner: locul 0 pentru televizor, 1 pentru pagina web */
+	/* a copy loaded from file, without tuner: slot 0 for TV, 1 for web page */
 	static eHdsTeletext *copie(int loc);
-	/* copia paginilor de acum (bytes, necomprimat; Components/HdsTeletextCopie.py o comprima) */
+	/* copy of current pages (bytes, uncompressed; Components/HdsTeletextCopie.py compresses it) */
 	PyObject *exporta();
-	/* incarca o copie (bytes necomprimat) in locul ei: PID-ul din copie, -1 = copie stricata */
+	/* load a copy (uncompressed bytes) into its slot: PID from copy, -1 = corrupt copy */
 	int incarca(PyObject *date);
-	/* (pid, pagini, subpagini, octeti, versiune, pachete bune, pachete rele); pid -1 = niciun serviciu cu teletext */
+	/* (pid, pages, subpages, bytes, version, good packets, bad packets); pid -1 = no teletext service */
 	PyObject *stare();
-	/* paginile afisabile din memorie, 100..899, crescator */
+	/* displayable pages from memory, 100..899, ascending */
 	PyObject *pagini();
-	/* subcodurile paginii, crescator */
+	/* page subcodes, ascending */
 	PyObject *subpagini(int pagina);
-	/* contorul paginii (0 = nu e in memorie): se schimba la fiecare pachet primit pentru ea */
+	/* page counter (0 = not in memory): changes on every packet received for it */
 	int versiune(int pagina);
-	/* pagina randata: None daca lipseste, altfel (pagina, subcod, versiune, celule); subcod -1 = cea primita cel mai
-	   recent; celule = 1000 x 8 octeti: cod (uint32, little endian), mozaic, culoarea, fundalul, atributele. Cu
-	   pagina lipsa: aratAntet = 1 da totusi (pagina, -1, 0, celule) cu antetul magaziei si randurile goale. */
+	/* rendered page: None if missing, otherwise (page, subcode, version, cells); subcode -1 = the one received most
+	   recently; cells = 1000 x 8 bytes: code (uint32, little endian), mosaic, color, background, attributes. With
+	   missing page: aratAntet = 1 still gives (page, -1, 0, cells) with the magazine header and empty rows. */
 	PyObject *pagina(int pagina, int subcod, const char *stare, int aratAntet);
-	/* legaturile FastText ale subpaginii: lista de 6 numere (0 = fara), sau None */
+	/* FastText links of the subpage: list of 6 numbers (0 = none), or None */
 	PyObject *legaturi(int pagina, int subcod);
-	/* tabelul TOP: bytes de 800 (tipul paginilor 100..899) sau None */
+	/* TOP table: 800 bytes (type of pages 100..899) or None */
 	PyObject *top();
 	int paginaInitiala();
 	std::string numeServiciu();
@@ -281,7 +281,7 @@ public:
 #ifndef SWIG
 	eHdsTeletext();
 	hdsttx::Colector &colector() { return m_colector; }
-	/* parserul serviciului primar: start(pid), pachetele, distrugerea */
+	/* primary service parser: start(pid), packets, destruction */
 	void porneste(const void *proprietar, int pid);
 	void opreste(const void *proprietar);
 	void adauga(const void *proprietar, const uint8_t *adresa_si_date);

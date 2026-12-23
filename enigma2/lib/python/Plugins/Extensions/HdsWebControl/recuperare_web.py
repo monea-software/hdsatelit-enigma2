@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Recuperarea Dreambox: cookie, POST, origine si CSRF, apoi cod unic comun.
+"""Dreambox recovery: cookie, POST, origin and CSRF, then common unique code.
 
-Executia trece prin aceeasi fereastra TV si backend ca intrarea meniului.
-GET citeste starea/pagina; nu pregateste niciodata boot_mode.
+Execution passes through the same TV window and backend as the menu entry.
+GET reads the status/page; it never prepares boot_mode.
 """
 from html import escape
 
@@ -22,7 +22,7 @@ def _mc():
 
 
 def poarta(request, P):
-	"""Poarta explicita a acestei actiuni, inclusiv daca baza permite scripturi."""
+	"""Explicit gate for this action, including whether the base allows scripts."""
 	if request.method != b"POST":
 		return None, (405, _("Folosește POST pentru cererea de recuperare."))
 	if P.PARAM_JETON in request.args:
@@ -45,7 +45,7 @@ def fa(argumente, sesiune, browser, R=None, MC=None, A=None):
 	if A is None:
 		from Components import HdsAlimentare as A
 	s = R.stare()
-	# Codul este legat si de browser, si de model, fara a pastra cookie-ul.
+	# The code is linked to both the browser and the model, without keeping the cookie.
 	tinta = browser + ":" + s["model"]
 	pas = argumente.get("pas", "")
 	if pas == "renunta":
@@ -112,8 +112,8 @@ def rute(baza, resource, sesiune=None, P=None, R=None, MC=None):
 			secret, browser = P._sesiuneDinCerere(request)
 			if browser is None:
 				return MC.pagina(request, pagina_text)
-			# Accesul local fara parola primeste automat un cookie propriu.
-			# Nu cere utilizatorului o setare suplimentara pentru aceeasi actiune.
+			# Local access without a password automatically receives its own cookie.
+			# It does not ask the user for an additional setting for the same action.
 			if browser.get("liber"):
 				secret, browser = P.obtineAsociere().adaugaSesiune(P._antet(request, b"user-agent") or "",
 					P._adresaClient(request) or "")

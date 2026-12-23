@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# Compozitii native din poze. Numai literele sunt rasterizate aici.
+# Native compositions from pictures. Only letters are rasterized here.
 
 import ctypes
 import hashlib
@@ -20,12 +20,12 @@ from PIL import Image, ImageDraw, ImageFont
 
 MARIMI = ((240, 80), (96, 64), (400, 240), (480, 320), (800, 480))
 T, S, C, G, R = "#DCE9F4", "#A5B9CE", "#42DDE5", "#F2BD68", "#FF7D8D"
-# Temele mari (alese la „Tema afișajului”): literele cele mai mari care incap, citite de la cativa metri.
+# Large themes (chosen in "Display theme"): the largest letters that fit, readable from a few meters away.
 TEME_MARI = ("picon_mare", "text_mare", "ora_urmatoarea", "picon_ora", "picon_emisiune", "picon_ora_emisiune", "canal_progres_ora")
-PISTA_BARA = "#2B3D52"   # pista barei de progres din temele mari cu emisiunea de acum (plinul e C)
-PAS_MARE = 1.06          # distanta dintre randurile unui text mare, fata de corpul literei
-REF_MARE = 100           # corpul la care se masoara textele mari (restul marimilor se socotesc proportional)
-UNUL_DIN_DOUA = 0.85     # un rand ramane un rand cat timp e macar atat de mare cat varianta pe mai multe randuri
+PISTA_BARA = "#2B3D52"   # progress bar track in large themes with the current program (full is C)
+PAS_MARE = 1.06          # distance between rows of large text, relative to the letter body
+REF_MARE = 100           # body size at which large texts are measured (other sizes are calculated proportionally)
+UNUL_DIN_DOUA = 0.85     # a row remains a row as long as it is at least as large as the multi-row variant
 _CADRE = OrderedDict()
 _TEMP = None
 _LIVE = None
@@ -34,7 +34,7 @@ _RESURSE_CADRU = threading.local()
 
 
 def _semnResursa(cale):
-	"""Identitate si versiune, inclusiv disparitia unei resurse optionale."""
+	"""Identity and version, including the disappearance of an optional resource."""
 	try:
 		st = os.stat(cale)
 	except (OSError, ValueError):
@@ -88,18 +88,18 @@ def _manifest(cale, versiune):
 		return json.load(f)["screens"]
 
 
-# Textul de la dreapta la stanga (araba, persana, ebraica). Pillow leaga literele si le asaza de la dreapta numai cu
-# libraqm, pe care imaginea nu il are (Layout.BASIC: fiecare litera izolata, de la stanga la dreapta). Facem ce face
-# enigma2 pentru ecranul televizorului (lib/gdi/font.cpp, fribidi_log2vis): libfribidi (exista pe orice receptor) leaga
-# literele arabe in formele lor de prezentare si da sirul in ordinea vizuala, pe care Pillow il deseneaza asa cum e.
+# Right-to-left text (Arabic, Persian, Hebrew). Pillow binds letters and arranges them from the right only
+# with libraqm, which the image lacks (Layout.BASIC: each letter isolated, left to right). We do what enigma2
+# does for the TV screen (lib/gdi/font.cpp, fribidi_log2vis): libfribidi (exists on any receiver) binds Arabic
+# letters into their presentation forms and provides the string in visual order, which Pillow draws as is.
 _RTL = re.compile("[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]")
-# semnele de control bidi, ZWNJ/ZWJ si umplutura lam-alef (U+FEFF) nu au glife: dupa ordonare (legarea e hotarata)
-# nu se mai deseneaza
+# bidi control characters, ZWNJ/ZWJ, and lam-alef filler (U+FEFF) have no glyphs: after ordering (binding is decided) they
+# are no longer drawn
 _CONTROL = re.compile("[\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
-# numarul cu unitatea (grade C/F) ramane intreg, de la stanga la dreapta, si in textul de la dreapta
+# the number with the unit (degrees C/F) remains whole, left to right, even in right-to-left text
 _UNITATE = re.compile(r"[-+]?[0-9]+(?:[.,][0-9]+)?\s?\u00b0[CF]")
-# semnele pe care le are ae_AlMateen.ttf (fontul "arab": araba, ASCII, Latin-1, "..."); persana si celelalte
-# alfabete merg pe DejaVuSansMono-Bold (spatiere fixa, mai rara la araba)
+# signs that ae_AlMateen.ttf has (the "Arabic" font: Arabic, ASCII, Latin-1, "..."); Persian and other
+# alphabets use DejaVuSansMono-Bold (fixed spacing, rarer in Arabic)
 _AE_ALMATEEN = re.compile("^[ -~\u00a0-\u00ff\u060c\u061b\u061f\u0621-\u063a\u0640-\u0652\u0660-\u066a\u066d\u2026"
 	"\u2066-\u2069]*$")
 _LATIN = re.compile("[A-Za-z\u00c0-\u024f\u0370-\u052f]")
@@ -121,8 +121,8 @@ def _fribidi():
 
 @lru_cache(maxsize=512)
 def vizual(text):
-	"""(sirul de desenat, de_la_dreapta): literele legate si in ordinea vizuala, ca pe ecranul televizorului; un text
-	fara litere de la dreapta ramane neschimbat. Fara libfribidi textul ramane in ordinea lui, fara semnele de control."""
+	"""(string to draw, de_la_dreapta): letters linked and in visual order, as on the TV screen; text without
+	right-to-left letters remains unchanged. Without libfribidi, the text remains in its order, without control signs."""
 	text = str(text or "")
 	if not _RTL.search(text):
 		return text, False
@@ -137,7 +137,7 @@ def vizual(text):
 			text = "".join(chr(c) for c in iesire)
 			rtl = directie.value == FRIBIDI_PAR_RTL
 	if rtl is None:
-		# prima litera tare hotaraste directia, ca la fribidi
+		# the first strong letter decides the direction, like in fribidi
 		for c in text:
 			if _RTL.match(c) or _LATIN.match(c):
 				rtl = bool(_RTL.match(c))
@@ -163,9 +163,9 @@ def izoleazaUnitatea(text):
 	return _UNITATE.sub(lambda m: "⁦" + m.group(0) + "⁩", text)
 
 
-# Masuratorile si mastile sunt independente de fundal si de pozitia intreaga.
-# Argumentele Pillow (inclusiv ancora, limba, cerneala si fractiunea pozitiei)
-# raman in cheie. Referinta slaba nu tine deschis un font iesit din cache.
+# Measurements and masks are independent of the background and integer position.
+# Pillow arguments (including anchor, language, ink, and position fraction) remain
+# in the key. A weak reference does not keep a font out of the cache open.
 _TEXT_FONT = OrderedDict()
 _TEXT_FONT_INTRARI = 512
 _TEXT_FONT_LIMITA = 2 * 1024 * 1024
@@ -177,8 +177,8 @@ def _rezultatFont(f, operatie, text, a, k):
 	global _TEXT_FONT_OCTETI
 	text = vizual(text)[0]
 	metoda = getattr(ImageFont.FreeTypeFont, operatie)
-	# Textele neobisnuit de lungi si argumentele mutabile isi pastreaza calea
-	# Pillow, fara a pastra date nelimitate sau a schimba erorile sale.
+	# Unusually long texts and mutable arguments keep their Pillow path,
+	# without keeping unlimited data or changing its errors.
 	if len(text) > 512:
 		return metoda(f, text, *a, **k)
 	cheie = (ref(f), operatie, text, a, tuple(sorted(k.items())))
@@ -197,7 +197,7 @@ def _rezultatFont(f, operatie, text, a, k):
 		octeti = masca.size[0] * masca.size[1] * (4 if masca.mode == "RGBA" else 1)
 	if octeti <= _TEXT_FONT_LIMITA:
 		with _LACAT_TEXT_FONT:
-			# Doua randari pot termina aceeasi masca simultan.
+			# Two renders can finish the same mask simultaneously.
 			vechi = _TEXT_FONT.pop(cheie, None)
 			if vechi is not None:
 				_TEXT_FONT_OCTETI -= vechi[1]
@@ -210,7 +210,7 @@ def _rezultatFont(f, operatie, text, a, k):
 
 
 class _Font(ImageFont.FreeTypeFont):
-	"""FreeTypeFont care masoara si deseneaza sirul vizual (vizual); restul randarii lucreaza cu textul logic."""
+	"""FreeTypeFont that measures and draws the visual string (visual); the rest of the rendering works with logical text."""
 
 	def getlength(self, text, *a, **k):
 		return _rezultatFont(self, "getlength", text, a, k)
@@ -226,7 +226,7 @@ class _Font(ImageFont.FreeTypeFont):
 
 
 def _incarca(cale, marime):
-	# Layout.BASIC si cand Pillow are libraqm: textul vine deja ordonat, raqm l-ar intoarce a doua oara
+	# Layout.BASIC and when Pillow has libraqm: text comes already ordered, raqm would reverse it a second time
 	return _Font(cale, int(marime), layout_engine=ImageFont.Layout.BASIC)
 
 
@@ -243,8 +243,8 @@ def font(familie, marime):
 
 
 def _familie(text, familie):
-	# ae_AlMateen are formele de prezentare (literele legate) ale arabei si latina de baza; ce nu are (persana,
-	# chirilica, alt alfabet din titlul EPG) merge pe DejaVuSansMono-Bold.
+	# ae_AlMateen has the presentation forms (bound letters) of Arabic and basic Latin; what it lacks (Persian,
+	# Cyrillic, other alphabet from the EPG title) goes to DejaVuSansMono-Bold.
 	text = str(text)
 	if _RTL.search(text):
 		return "arab" if _AE_ALMATEEN.match(text) else "arab_mixt"
@@ -253,7 +253,7 @@ def _familie(text, familie):
 
 @lru_cache(maxsize=96)
 def _marimeText(text, familie, size, latime, inaltime):
-	# Numai etichetele se adapteaza; cifrele raman la marimea nativa.
+	# Only labels adapt; digits remain at native size.
 	def incape(marime):
 		f = font(familie, marime)
 		b = f.getbbox(text)
@@ -280,13 +280,13 @@ def _poza(cale, versiune):
 		return im.convert("RGBA")
 
 
-# Pozele ecranelor color marite pentru tableta (AFC1512A): marite o singura data, tinute dupa marime in octeti, nu dupa
-# numar (un fond marit la 1920x1152 are ~8,8 MB), ca receptorul sa nu-si umple memoria cu cadrele tabletei.
+# Color screen pictures enlarged for tablet (AFC1512A): enlarged once, kept by size in bytes, not by number (a
+# background enlarged to 1920x1152 is ~8.8 MB), so the receiver does not fill its memory with tablet frames.
 _MARITE = OrderedDict()
 _MARITE_OCTETI = 0
 def _limitaMarite():
-	"""Plafonul pozelor marite dupa memoria receptorului: 1/16 din MemTotal, intre 16 si 64 MB (Viper 4K V20, 822 MB: ~51 MB;
-	receptoarele de 256-512 MB: 16-32 MB). Ce nu incape se mareste la nevoie, fara pregatire dinainte."""
+	"""Ceiling for enlarged pictures based on receiver memory: 1/16 of MemTotal, between 16 and 64 MB (Viper 4K V20, 822 MB: ~51
+	MB; 256-512 MB receivers: 16-32 MB). What doesn't fit is enlarged as needed, without pre-preparation."""
 	try:
 		with open("/proc/meminfo") as f:
 			for rand in f:
@@ -297,7 +297,7 @@ def _limitaMarite():
 	return 32 << 20
 
 
-_MARITE_LIMITA = _limitaMarite()   # numai cat e legata o tableta (golesteMarite la ultima deconectare)
+_MARITE_LIMITA = _limitaMarite()   # only while a tablet is connected (golesteMarite at the last disconnection)
 _LACAT_MARITE = threading.Lock()
 
 
@@ -306,9 +306,9 @@ def _octeti(im):
 
 
 def pozaMarita(cale, k, fond=False, numaiDacaIncape=False):
-	"""Poza ecranului color marita de k ori (LANCZOS); k = 1 este poza nativa, neschimbata. `fond`: fondul intreg al
-	ecranului, tinut RGB (3 octeti pe pixel, nu 4), Compozitie il face RGBA o data pe cadru. `numaiDacaIncape`: pregatirea
-	dinainte nu scoate din memorie alte poze; intoarce None cand n-ar mai incapea."""
+	"""Color screen image enlarged k times (LANCZOS); k = 1 is the native image, unchanged. `fond`: entire screen background,
+	kept RGB (3 bytes per pixel, not 4), Composition makes it RGBA once per frame. `numaiDacaIncape`: preparation beforehand does
+	not remove other images from memory; returns None when it wouldn't fit anymore."""
 	global _MARITE_OCTETI
 	versiune = _urmaresteResursa(cale)
 	im = _poza(cale, versiune)
@@ -338,8 +338,8 @@ def pozaMarita(cale, k, fond=False, numaiDacaIncape=False):
 
 
 def pastreazaMarite(marimi):
-	"""Pastreaza numai pozele marite pentru tabletele legate acum (`marimi`): dupa ce o tableta se roteste, pozele marimii
-	vechi nu mai ocupa memoria de care au nevoie cele noi (altfel primul zap dupa rotire astepta secunde, .122 15.12)."""
+	"""Keep only the enlarged images for the tablets currently connected (`marimi`): after a tablet rotates, the old size images no
+	longer occupy the memory needed by the new ones (otherwise the first zap after rotation would wait seconds, .122 15.12)."""
 	global _MARITE_OCTETI
 	kuri = set(round(_asezareTableta(m, 2 if m[1] > m[0] else 1)[0], 4) for m in marimi)
 	with _LACAT_MARITE:
@@ -348,7 +348,7 @@ def pastreazaMarite(marimi):
 
 
 def golesteMarite():
-	"""Elibereaza pozele marite (ultima tableta s-a deconectat)."""
+	"""Release enlarged pictures (last tablet disconnected)."""
 	global _MARITE_OCTETI
 	with _LACAT_MARITE:
 		_MARITE.clear()
@@ -361,8 +361,8 @@ def _fontMarit(cale, marime):
 
 
 class _DesenMarit:
-	"""Desenul unui ecran color pe cadrul marit al tabletei: coordonatele si masuratorile raman ale ecranului LCD
-	(manifestul 800x480), iar literele se rasterizeaza direct la marimea finala, deci raman clare."""
+	"""Drawing a color screen on the tablet's enlarged frame: coordinates and measurements remain those of the LCD screen
+	(800x480 manifest), and letters are rasterized directly at the final size, so they remain clear."""
 
 	def __init__(self, d, k):
 		self.d, self.k = d, k
@@ -371,14 +371,14 @@ class _DesenMarit:
 		return [v * self.k for v in xy]
 
 	def textbbox(self, xy, text, font=None, anchor=None, **kw):
-		# numai masurare, in coordonatele ecranului LCD
+		# measurement only, in LCD screen coordinates
 		return self.d.textbbox(xy, text, font=font, anchor=anchor, **kw)
 
 	def text(self, xy, text, font=None, fill=None, anchor=None, **kw):
 		lat = font.getlength(text) * self.k
 		n = max(1, int(round(font.size * self.k)))
 		f = _fontMarit(font.path, n)
-		# rotunjirea literelor mari poate da un pixel in plus: textul nu iese din caseta lui
+		# rounding of large letters can give an extra pixel: text does not exit its box
 		while n > 1 and f.getlength(text) > lat + 1:
 			n -= 1
 			f = _fontMarit(font.path, n)
@@ -424,7 +424,7 @@ def _scurt(text, f, latime):
 
 
 def _randuri(text, f, latime, linii):
-	"""Cuvintele pe randuri (fara sa taie un cuvant); None cand nu incap pe `linii` randuri."""
+	"""Words on lines (without cutting a word); None when they don't fit on `linii` lines."""
 	rez, rest = [], text.split()
 	while rest:
 		linie = rest.pop(0)
@@ -439,8 +439,8 @@ def _randuri(text, f, latime, linii):
 
 
 def _cerneala(randuri, f, marime):
-	"""(urcarea, coborarea, inaltimea) blocului: de la cea mai inalta litera a primului rand pana la cea mai joasa a
-	ultimului, cu PAS_MARE intre randuri."""
+	"""(ascent, descent, height) of the block: from the highest letter of the first line to the lowest of the
+	last, with PAS_MARE between lines."""
 	urca = max(-f.getbbox(l, anchor="ls")[1] for l in randuri)
 	coboara = max(f.getbbox(l, anchor="ls")[3] for l in randuri)
 	return urca, coboara, (len(randuri) - 1) * marime * PAS_MARE + urca + coboara
@@ -448,12 +448,12 @@ def _cerneala(randuri, f, marime):
 
 @lru_cache(maxsize=96)
 def _asezareMare(text, familie, latime, inaltime, maxim, minim, linii):
-	"""(marimea, randurile): cel mai mare corp de litera cu care textul incape intreg in caseta, pe cel mult `linii`
-	randuri. Un singur rand e preferat cand e aproape la fel de mare. Daca nici la `minim` nu incape, ramane `minim`,
-	cu ultimul rand scurtat cu „…”.
-	Cautarea masoara cu un singur font, la REF_MARE, si socoteste proportional (latimea si inaltimea literelor cresc
-	odata cu corpul); fontul adevarat se incarca numai pentru marimea gasita, ca sa fie sigur ca incape. Altfel la un
-	zap se incarcau 15-22 de marimi de font pe firul interfetei (masurat pe PC: pana la 220 ms)."""
+	"""(size, lines): the largest font size with which the text fits entirely in the box, on at most `linii` lines. A
+	single line is preferred when it is almost the same size. If it doesn't fit even at `minim`, it remains `minim`,
+	with the last line shortened with
+	"...". The search measures with a single font, at REF_MARE, and calculates proportionally (letter width and height
+	increase with the size); the actual font is loaded only for the found size, to be sure it fits. Otherwise, at a
+	zap, 15-22 font sizes were loaded on the interface thread (measured on PC: up to 220 ms)."""
 	fam = _familie(text, familie)
 	ref = font(fam, REF_MARE)
 	cuvinte = text.split()
@@ -502,12 +502,12 @@ def _asezareMare(text, familie, latime, inaltime, maxim, minim, linii):
 		for marime, n in cele_mai_mari:
 			if marime < mare * UNUL_DIN_DOUA:
 				continue
-			# proba cu fontul adevarat (rotunjirile lui pot da cativa pixeli in plus)
+			# test with the true font (its rounding can give a few extra pixels)
 			for m in range(marime, max(int(minim), marime - 6) - 1, -1):
 				r = potrivit(m, n)
 				if r is not None:
 					return m, tuple(r)
-	# nici la minim: randurile care incap, ultimul scurtat
+	# not even at minimum: rows that fit, the last one shortened
 	f = font(fam, int(minim))
 	cuvinte, rez = text.split(), []
 	while cuvinte and len(rez) < max(1, linii) - 1:
@@ -525,7 +525,7 @@ def _asezareMare(text, familie, latime, inaltime, maxim, minim, linii):
 
 class Compozitie:
 	def __init__(self, scena, marime, sablon, k=1):
-		# k > 1: acelasi ecran color, desenat marit pe tableta (randeazaTableta); marime ramane cea a LCD-ului
+		# k > 1: same color screen, drawn enlarged on the tablet (randeazaTableta); size remains that of the LCD
 		self.s, self.marime, self.k = scena, marime, k
 		self.e = manifest(marime)[sablon]
 		self.root = os.path.join(dosar(), "orbita", "%dx%d" % marime)
@@ -534,7 +534,7 @@ class Compozitie:
 			if not scena.get("canal", {}).get("sigla"):
 				fond = self.e.get("background_no_picon", fond)
 		elif scena.get("pagina") == "tema_mare":
-			# fondul Orbita fara placa piconului: tot afisajul ramane pentru litere
+			# Orbita background without picon plate: the entire display remains for letters
 			fond = self.e.get("background_no_picon", fond)
 		self.im = (pozaMarita(os.path.join(self.root, fond), k, fond=True).convert("RGBA") if k != 1
 			else pozaMarita(os.path.join(self.root, fond), k).copy())
@@ -550,7 +550,7 @@ class Compozitie:
 		if _RTL.search(text):
 			text = izoleazaUnitatea(text)
 			if align in ALINIERE_DUPA_TEXT and deLaDreapta(text):
-				# textul de la dreapta se aliniaza la dreapta, ca pe ecranul televizorului
+				# right-to-left text aligns to the right, like on the TV screen
 				align = "right"
 		x, y, w, h = [int(round(v)) for v in box]
 		familie = _familie(text, familie)
@@ -599,7 +599,7 @@ class Compozitie:
 
 	def mare(self, text, box, familie="condensed", maxim=None, minim=None, linii=1, color=T,
 			align="center", valign="center", principal=False):
-		"""Textul cu cel mai mare corp care incape in caseta (_asezareMare); intoarce caseta cernelii sau None."""
+		"""Text with the largest body that fits in the box (_largeLayout); returns the ink box or None."""
 		text = " ".join(str(text or "").split()).replace("\u2212", "-")
 		if not text:
 			return None
@@ -680,7 +680,7 @@ class Compozitie:
 		x, y, w, h = [round(v * self.k) for v in box]
 		k = min(w / im.width, h / im.height)
 		if not mareste:
-			# „nemarit” inseamna marimea de pe LCD; pe tableta cat ar avea pe LCD, marit cu ecranul
+			# "un-enlarged" means the size on the LCD; on the tablet, what it would have on the LCD, enlarged with the screen
 			k = min(k, self.k)
 		im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.Resampling.LANCZOS)
 		self.im.alpha_composite(im, (x + (w - im.width) // 2, y + (h - im.height) // 2))
@@ -700,7 +700,7 @@ class Compozitie:
 			elif role == "progress-fill" and p > 0:
 				im = pozaMarita(os.path.join(self.root, a["file"]), self.k)
 				cx, cy, w, h = a["content_box"]
-				# Taiem fotografia barei, fara a intinde gradientul.
+				# We cut the bar photograph, without stretching the gradient.
 				im = im.crop((0, 0, min(im.width, round((cx + w * p) * self.k)), im.height))
 				self.im.alpha_composite(im, (round(a["box"][0] * self.k), round(a["box"][1] * self.k)))
 			elif role == "progress-cap" and p > 0:
@@ -765,7 +765,7 @@ def _sablon(s, w):
 
 
 def _weather_icon(c, cod, box, original=""):
-	# Folosim simbolul starii reale, niciodata prognoza dintr-un exemplu.
+	# We use the real status symbol, never the forecast from an example.
 	k = None
 	if cod in (1, 2):
 		k = "partial"
@@ -831,7 +831,7 @@ def _vreme(c):
 			b = c.grupe[5 + 2 * i][0]["box"]
 			text = _("Fără date")
 			familie = _familie(text, "sans")
-			# Cuvintele incap intregi pe doua randuri; temperaturile nu se micsoreaza.
+			# Words fit entirely on two rows; temperatures do not shrink.
 			size = min(_marimeText(cuvant, familie,
 				{400: 14, 480: 16, 800: 24}[w], b[2], b[3])
 				for cuvant in text.split())
@@ -840,12 +840,12 @@ def _vreme(c):
 
 
 def _temaMare(c):
-	"""Temele mari: numele canalului, piconul si ora cu literele cele mai mari care incap (citite de la 3 m pe
-	afisajele de 480x320). Fara bara si fara secunde: cadrul se schimba numai cu ora, canalul sau emisiunea."""
+	"""Large themes: channel name, picon, and time with the largest letters that fit (read from 3 m on 480x320
+	displays). Without bar and without seconds: the frame changes only with the time, channel, or program."""
 	s, (w, h) = c.s, c.marime
 	m = {400: 12, 480: 16, 800: 32}[w]
-	# randul de sus ramane al semnelor MUT si REC (si al punctului din fondul Orbita): literele mari incep sub el,
-	# la fel cu semnele sau fara ele, ca pagina sa nu sara cand apare un semn
+	# top row remains for MUTE and REC signs (and the dot from the Orbita background): large letters start below it, the
+	# same with or without the signs, so the page doesn't jump when a sign appears
 	_stanga, _mut, fs, _m, sus_st = c._locStari()
 	sus = int(sus_st + fs * 1.5)
 	lat = w - 2 * m
@@ -867,7 +867,7 @@ def _temaMare(c):
 		ceasul((m + int(lat * .35), jos - inaltime, int(lat * .65), inaltime))
 		return
 	if not nume and tema != "ora_urmatoarea":
-		# fara canal (filme, redare): numai ora, cat tot afisajul
+		# no channel (movies, playback): time only, as the whole display
 		ceasul((m, sus, lat, jos - sus))
 		return
 	if tema in ("picon_ora", "picon_emisiune", "picon_ora_emisiune"):
@@ -877,12 +877,12 @@ def _temaMare(c):
 		hn, linii = int(h * .30), 1
 		fam = _familie(nume, "condensed")
 		if _asezareMare(nume, fam, lat, hn, int(hn * 1.2), int(h * .11), 1)[0] < h * .17:
-			# numele lung: doua randuri, piconul ceva mai mic
+			# long name: two rows, picon somewhat smaller
 			hn, linii = int(h * .40), 2
 		if ch.get("sigla") and c.imagine(ch["sigla"], (m, sus, lat, jos - hn - int(h * .03) - sus)):
 			c.mare(nume, (m, jos - hn, lat, hn), maxim=hn * 1.2, minim=int(h * .11), linii=linii)
 			return
-		# fara picon: numai numele, cat tot afisajul
+		# no picon: name only, as the whole display
 		c.mare(nume, (m, sus, lat, jos - sus), maxim=h * .42, minim=int(h * .11), linii=3)
 		return
 	if tema == "text_mare":
@@ -891,7 +891,7 @@ def _temaMare(c):
 		c.mare(nume, (m, sus + hc + int(h * .04), lat, jos - sus - hc - int(h * .04)),
 			maxim=h * .40, minim=int(h * .11), linii=2)
 		return
-	# ora_urmatoarea: ora mare, apoi emisiunea urmatoare (ora ei si titlul), toate citite de departe
+	# ora_urmatoarea: large time, then the next program (its time and title), all readable from a distance
 	urm, e = ch.get("urmatoarea") or {}, ch.get("emisiune") or {}
 	if urm.get("titlu"):
 		eticheta = _("Urmează") + " " + (urm.get("interval") or "").split(" - ")[0]
@@ -913,8 +913,8 @@ def _temaMare(c):
 
 
 def _baraEmisiune(c, box):
-	"""Bara de progres a emisiunii de acum in temele cu picon: pista si plinul, cu capete rotunde; numai cu
-	„Bara de progres colorată” (scena["bara"]) si cand emisiunea are progres (ora sigura, emisiunea in desfasurare)."""
+	"""Progress bar of the current program in themes with picon: track and fill, with rounded ends; only with
+	"Colored progress bar" (scene["bar"]) and when the program has progress (certain time, program in progress)."""
 	p = c.s.get("progres")
 	if not c.s.get("bara") or p is None:
 		return False
@@ -930,9 +930,9 @@ def _baraEmisiune(c, box):
 
 
 def _temaPicon(c, tema, m, sus, lat, jos, ceasul):
-	"""Temele cu picon alese de om: piconul si ora (picon_ora), piconul si emisiunea de acum (picon_emisiune), piconul,
-	ora si emisiunea de acum (picon_ora_emisiune); sub emisiune bara ei de progres (_baraEmisiune). Fara picon: textele
-	iau si locul lui; fara emisiune: numele canalului in locul titlului."""
+	"""Themes with picon chosen by the user: picon and time (picon_ora), picon and current program (picon_emisiune), picon,
+	time, and current program (picon_ora_emisiune); below the program its progress bar (_baraEmisiune). Without picon:
+	texts take its place; without program: channel name instead of title."""
 	s, (w, h) = c.s, c.marime
 	ch = s.get("canal") or {}
 	nume = ch.get("nume", "")
@@ -957,7 +957,7 @@ def _temaPicon(c, tema, m, sus, lat, jos, ceasul):
 		if not are:
 			sus_text = sus
 	else:
-		# randul de sus: piconul in stanga, ora in dreapta; fara picon, ora pe tot randul
+		# top row: picon on the left, time on the right; without picon, time on the whole row
 		hr = sus_text - g - sus
 		lp = int(lat * .46)
 		if sigla and c.imagine(sigla, (m, sus, lp, hr)):
@@ -1028,7 +1028,7 @@ def _compact(scena):
 
 
 def randeazaSatfinder(scena, marime, audit=None):
-	"""Doua bare mari cu aceleasi procente ca Satfinder, inclusiv valoarea indisponibila."""
+	"""Two large bars with the same percentages as Satfinder, including unavailable value."""
 	w, h = marime
 	im = Image.new("RGB", marime, "#0C1828")
 	d = ImageDraw.Draw(im)
@@ -1054,8 +1054,8 @@ def randeazaSatfinder(scena, marime, audit=None):
 
 
 def randeaza(scena, marime=(480, 320), audit=None, k=1):
-	"""Ecranul color al LCD-ului de `marime`. k > 1: acelasi ecran, marit pe tableta (randeazaTableta); cadrul are atunci
-	marimea LCD-ului inmultita cu k, iar `audit` ramane in coordonatele LCD-ului."""
+	"""LCD color screen of `marime`. k > 1: same screen, enlarged on the tablet (randeazaTableta); the frame then
+	has the LCD size multiplied by k, and `audit` remains in LCD coordinates."""
 	marime = tuple(marime)
 	if scena.get("pagina") == "satfinder":
 		return randeazaSatfinder(scena, marime, audit)
@@ -1128,7 +1128,7 @@ def randeaza(scena, marime=(480, 320), audit=None, k=1):
 		urm = ""
 		if n.get("titlu"):
 			urm = _("Urmează") + " " + n.get("interval", "").split(" - ")[0] + " · " + n["titlu"]
-		# La 400, singurul rand de jos da prioritate programului urmator.
+		# At 400, the only bottom row gives priority to the next program.
 		c.grup(4, urm if w == 400 and urm else e.get("interval", ""))
 		if w != 400 and urm:
 			c.grup(5, urm)
@@ -1213,7 +1213,7 @@ def randeaza(scena, marime=(480, 320), audit=None, k=1):
 
 
 def randeazaPanou(scena, marime, audit=None):
-	"""Casete independente, decupate inainte de lipire; acelasi desen pe toate iesirile."""
+	"""Independent boxes, cropped before pasting; same drawing on all outputs."""
 	from PIL import ImageOps
 	import math
 	import datetime
@@ -1345,16 +1345,16 @@ def randeazaPanou(scena, marime, audit=None):
 	return im
 
 
-# Tableta sau telefonul ca afisaj color (AFC1512A, Eduard 30.11 22:58: „un fel de afisaj color ca la Dreambox si altele,
-# cu grafica marita ca la acelea”): ACELEASI ecrane color ale LCD-ului (manifestul cel mai mare, 800x480), desenate marit
-# la rezolutia tabletei. Culcat: un ecran cat tot ecranul. In picioare: ecranul de acum sus si, sub el, al doilea ecran
-# color (ora, vremea sau canalul), ca tableta sa fie plina si totul sa se vada dintr-o privire.
+# Tablet or phone as color display (AFC1512A, Eduard 30.11 22:58: "a kind of color display like on Dreambox and others, with
+# graphics enlarged like those"): THE SAME color screens of the LCD (largest manifest, 800x480), drawn enlarged to the tablet's
+# resolution. Landscape: one screen as the whole display. Portrait: current screen on top and, below it, the second color
+# screen (time, weather, or channel), so the tablet is full and everything can be seen at a glance.
 TABLETA_BAZA = (800, 480)
 TABLETA_FOND = "#0C1828"
 
 
 def _asezareTableta(marime, n):
-	"""(k, latimea, inaltimea, x, y, golul) pentru n ecrane 800x480 asezate unul sub altul, cat mai mari."""
+	"""(k, width, height, x, y, gap) for n 800x480 screens placed one below the other, as large as possible."""
 	w, h = marime
 	bw, bh = TABLETA_BAZA
 	gol = int(round(min(w, h) * .025)) if n > 1 else 0
@@ -1363,15 +1363,15 @@ def _asezareTableta(marime, n):
 	return k, pw, ph, (w - pw) // 2, (h - n * ph - (n - 1) * gol) // 2, gol
 
 
-# Ecranele care apar cel mai des pe tableta (canalul la zap, ceasul, volumul, asteptarea): pozele lor marite se pregatesc
-# dupa legarea tabletei, cate una, cand nu se deseneaza nimic, ca primul zap sa nu astepte marirea fondului (0,45-0,85 s pe
-# Viper 4K V20, masurat 15.12).
+# Screens that appear most often on the tablet (channel at zap, clock, volume, waiting): their enlarged pictures are prepared after
+# connecting the tablet, one by one, when nothing is being drawn, so the first zap doesn't wait for background enlargement (0.45-0.85 s on
+# Viper 4K V20, measured 15.12).
 INCALZITE = ("03-canal", "03-canal-fara-epg", "06-schimbare-canal", "01-ceas", "02-ceas-vreme", "05-volum", "08-asteptare")
 
 
 def deIncalzit(marime):
-	"""(cale, k, fond) pentru pozele ecranelor INCALZITE la marimea tabletei (doua ecrane cand sta in picioare), in
-	ordinea lor; pregatirea se opreste cand memoria pozelor marite e plina (numaiDacaIncape)."""
+	"""(path, k, font) for the images of screens HEATED to the tablet size (two screens when standing vertically), in
+	their order; preparation stops when the memory of enlarged images is full (numaiDacaIncape)."""
 	w, h = marime
 	k = _asezareTableta(marime, 2 if h > w else 1)[0]
 	root = os.path.join(dosar(), "orbita", "%dx%d" % TABLETA_BAZA)
@@ -1389,9 +1389,9 @@ def deIncalzit(marime):
 
 
 def randeazaTableta(scena, marime, audit=None, insotitor=None):
-	"""Ecranele color ale LCD-ului, marite la `marime` (latimea, inaltimea tabletei). `insotitor`: al doilea ecran color,
-	pus sub primul numai cand tableta sta in picioare. Paginile personale si Satfinder se aseaza direct la marimea
-	tabletei, ca pe orice afisaj."""
+	"""LCD color screens, enlarged to `marime` (tablet width, height). `insotitor`: second color screen, placed under the
+	first only when the tablet is standing vertically. Personal pages and Satfinder are placed directly at the tablet
+	size, like on any display."""
 	w, h = marime
 	if not (160 <= w <= 1920 and 160 <= h <= 1920 and w * h <= 2073600):
 		raise ValueError("Rezolutie nevalida")
@@ -1417,20 +1417,20 @@ def randeazaTableta(scena, marime, audit=None, insotitor=None):
 				e["ink"] = [x + e["ink"][0] * k, sus + e["ink"][1] * k, x + e["ink"][2] * k, sus + e["ink"][3] * k]
 				e["box"] = [x + e["box"][0] * k, sus + e["box"][1] * k, e["box"][2] * k, e["box"][3] * k]
 				if "marime" in e:
-					e["marime"] = e["marime"] * k   # corpul literei pe tableta
+					e["marime"] = e["marime"] * k   # letter body on the tablet
 				audit.append(e)
 	return im
 
 
 def cadru(scena, marime=(480, 320)):
-	"""PNG in memorie si un fisier temporar pentru incarcatorul nativ Enigma2."""
+	"""PNG in memory and a temporary file for the native Enigma2 loader."""
 	global _TEMP
 	marime = tuple(marime)
 	cheie = json.dumps([marime, scena, dosar()], sort_keys=True, ensure_ascii=False, default=str)
 	with _LACAT_CADRE:
 		retinut = _CADRE.get(cheie)
-	# Stat si traduceri numai pentru dependentele consultate efectiv la randare.
-	# Nici verificarea lor, nici citirea/decodarea resurselor nu tin lacatul.
+	# State and translations only for dependencies actually consulted during rendering.
+	# Neither their verification nor reading/decoding resources hold the lock.
 	if retinut is not None and _resurseValide(retinut[1]):
 		with _LACAT_CADRE:
 			if _CADRE.get(cheie) is retinut:
@@ -1443,14 +1443,14 @@ def cadru(scena, marime=(480, 320)):
 		im = randeaza(scena, marime)
 	finally:
 		_RESURSE_CADRU.curent = anterior
-	# O resursa schimbata in timpul citirii nu certifica un hit ulterior.
+	# A resource changed during reading does not certify a subsequent hit.
 	resurse[2] = _resurseValide(resurse)
 	b = io.BytesIO()
 	im.save(b, format="PNG", compress_level=1)
 	date = b.getvalue()
 	hash_ = hashlib.sha256(date).hexdigest()
-	# Numai memoria si fisierele temporare locale sunt sub lacat. Citirea
-	# imaginilor, fonturilor si randarea PIL de mai sus nu tin lacatul.
+	# Only memory and local temporary files are under lock. Reading
+	# images, fonts, and PIL rendering above do not hold the lock.
 	with _LACAT_CADRE:
 		if _TEMP is None:
 			_TEMP = tempfile.TemporaryDirectory(prefix="hds-afisaj-")
@@ -1476,7 +1476,7 @@ def cadru(scena, marime=(480, 320)):
 
 
 def pastreaza(cale):
-	"""Cadrul LCD ramane disponibil cand meniul cere multe previzualizari."""
+	"""LCD frame remains available when the menu requests many previews."""
 	global _LIVE
 	with _LACAT_CADRE:
 		vechi, _LIVE = _LIVE, cale

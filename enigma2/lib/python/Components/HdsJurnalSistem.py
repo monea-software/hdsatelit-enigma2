@@ -2,20 +2,21 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsJurnalSistem.py: jurnalul retelei (/home/root/logs/hds-retea.log) si al discurilor (/home/root/logs/hds-discuri.log),
-# forma din Components/HdsJurnal.py. porneste() din mytest.py (o data, dupa pornirea interfetei): un ceas de PAUZA_S
-# secunde citeste numai fisiere din /sys si /proc si scrie doar ce s-a schimbat:
-# - reteaua: fiecare interfata (fara lo): legatura sus/jos, viteza si duplexul pe cablu, daca are adresa IPv4 (da/nu,
-#   fara adresa), la Wi-Fi nivelul semnalului in dBm (scris la legatura noua si la o schimbare de cel putin PRAG_DBM),
-#   numarul de reconectari. FARA adrese IP sau MAC, FARA numele retelei Wi-Fi.
-# - discurile: montarea si demontarea sub /media si /run/media (dispozitivul, sistemul de fisiere, marimea, cat e
-#   liber), spatiul sub PRAG_LIBER_PROCENTE (cel mult un rand pe ora pe disc). Numele dosarului de montare se scrie numai
-#   daca e unul obisnuit (hdd, usb, usb1, sdcard, mmc, net...), altfel "eticheta".
-# Ceasul e pe firul principal, dar citirile merg pe un fir separat (FRD, pachetul 2186: listdir pe /sys/class/net a tinut
-# interfata 3,7 s; citirile retelei din /sys asteapta lacatul retelei din nucleu cat lucreaza driverul, iar statvfs un
-# disc care se trezeste). O verificare noua nu porneste cat cea de dinainte inca lucreaza. HdsJurnal scrie din orice fir.
+# HdsJurnalSistem.py: network log (/home/root/logs/hds-retea.log) and disk log (/home/root/logs/hds-discuri.log), format
+# from Components/HdsJurnal.py. porneste() from mytest.py (once, after interface startup): a clock of PAUZA_S
+# seconds reads only files from /sys and /proc and writes only what has changed:
+# - network: each interface (excluding lo): link up/down, speed and duplex on cable, if it has an IPv4 address
+#   (yes/no, without address), for Wi-Fi signal level in dBm (written at new link and at a change of at least PRAG_DBM),
+#   number of reconnects. NO IP or MAC addresses, NO Wi-Fi network name.
+# - disks: mounting and unmounting under /media and /run/media (device, file system, size, free space), space
+#   under PRAG_LIBER_PROCENTE (at most one row per hour per disk). Mount folder name is written only if it is a
+#   standard one (hdd, usb, usb1, sdcard, mmc, net...), otherwise "label". Clock
+# is on main thread, but reads run on a separate thread (FRD, packet 2186: listdir on /sys/class/net held interface
+# for 3.7 s; network reads from /sys wait for kernel network lock while driver works, and statvfs a disk that is
+# waking up). A new check does not start while the previous one is still working. HdsJurnal writes from any thread.
 
 import os
+from _thread import allocate_lock
 import re
 import time
 
@@ -63,7 +64,7 @@ def _wifi_dbm(iface, proc="/proc/net/wireless"):
 
 
 def _wifi_calitate(iface, proc="/proc/net/wireless"):
-	"""Calitatea data de driver, fara conversie presupusa in dBm."""
+	"""Quality given by driver, without assumed conversion to dBm."""
 	for rand in _citeste(proc).splitlines()[2:]:
 		p = rand.replace(":", " ").split()
 		if len(p) >= 3 and p[0] == iface:
@@ -76,7 +77,7 @@ def _wifi_calitate(iface, proc="/proc/net/wireless"):
 
 
 def _are_ipv4(iface):
-	"""da/nu: interfata are o adresa IPv4 (citita din /proc/net/route: o ruta pe ea)."""
+	"""yes/no: interface has an IPv4 address (read from /proc/net/route: a route on it)."""
 	text = _citeste("/proc/net/route")
 	return any(r.split()[0] == iface for r in text.splitlines()[1:] if r.split())
 
@@ -91,11 +92,13 @@ def stareRetea(sys_net="/sys/class/net"):
 		_citire_retea_cazuta[0] = True
 		return None
 	_citire_retea_cazuta[0] = False
+	from Components.HdsPazaWifi import wifiDinProc
+	wext = wifiDinProc(_citeste("/proc/net/wireless"))
 	for i in ifaces:
 		if i == "lo" or i.startswith(("sit", "ip6tnl", "tun", "dummy")):
 			continue
 		d = os.path.join(sys_net, i)
-		wifi = os.path.isdir(os.path.join(d, "wireless"))
+		wifi = i in wext or os.path.isdir(os.path.join(d, "wireless")) or os.path.exists(os.path.join(d, "phy80211"))
 		sus = _citeste(os.path.join(d, "operstate")) == "up" or _citeste(os.path.join(d, "carrier")) == "1"
 		s = {"wifi": wifi, "sus": sus}
 		if sus and not wifi:
@@ -127,12 +130,24 @@ def _text_iface(i, s):
 	return " ".join(p.strip() for p in parti)
 
 
+def _jurnalPlacaWifi(iface):
+	"""Identify each adapter on discovery, without logging its MAC, SSID or USB serial."""
+	event = _citeste("/sys/class/net/%s/device/uevent" % iface)
+	driver = re.search(r"^DRIVER=([\w.-]+)$", event, re.M)
+	product = re.search(r"^PRODUCT=([0-9a-fA-F]{1,4})/([0-9a-fA-F]{1,4})/", event, re.M)
+	if driver or product:
+		usb = " USB %04x:%04x" % (int(product[1], 16), int(product[2], 16)) if product else ""
+		HdsJurnal.info("retea", "wifi", "%s driver=%s%s" % (iface, driver[1] if driver else "?", usb))
+
+
 def verificaReteaua(stare=None):
 	stare = stareRetea() if stare is None else stare
 	if stare is None:
 		return
 	for i, s in stare.items():
 		v = _retea.get(i)
+		if s.get("wifi") and not (v and v.get("wifi")):
+			_jurnalPlacaWifi(i)
 		if v is None:
 			if i in _reconectari:
 				_reconectari[i] += 1
@@ -153,7 +168,7 @@ def verificaReteaua(stare=None):
 			HdsJurnal.info("retea", "wifi", "%s calitate Wi-Fi %d%% (era %d%%)" % (i, s["calitate"], v["calitate"]))
 		else:
 			if s.get("dbm") is not None and v.get("dbm") is not None:
-				s["dbm"] = v["dbm"]  # se compara cu ultimul scris
+				s["dbm"] = v["dbm"]  # compared with the last written
 			if s.get("calitate") is not None and v.get("calitate") is not None:
 				s["calitate"] = v["calitate"]
 		_retea[i] = s
@@ -183,7 +198,7 @@ def stareDiscuri(mounts="/proc/mounts"):
 		punct = p[1].replace("\\040", " ")
 		total = liber = 0
 		if p[2] not in FS_LOCALE:
-			# un disc de retea cazut ar opri firul principal in statvfs: numai felul lui
+			# a dead network disk would stop the main thread in statvfs: only its type
 			stare[punct] = {"dispozitiv": "retea", "fs": p[2], "total": 0, "liber": 0}
 			continue
 		try:
@@ -208,7 +223,7 @@ def verificaDiscurile(stare=None, acum=None):
 		if punct not in _discuri:
 			HdsJurnal.info("discuri", "montare", "%s montat: %s %s, %s, liber %s" % (nume, d["dispozitiv"], d["fs"],
 				_gb(d["total"]), _gb(d["liber"])))
-		# ISO are continut fix: zero spatiu de adaugat fisiere nu inseamna un disc umplut.
+		# ISO has fixed content: zero space to add files does not mean a filled disk.
 		if not pePC() and d["fs"] != "iso9660" and d["total"] and d["liber"] * 100 < d["total"] * PRAG_LIBER_PROCENTE:
 			if punct not in _avertizat_liber or acum - _avertizat_liber[punct] >= 3600:
 				_avertizat_liber[punct] = acum
@@ -221,18 +236,42 @@ def verificaDiscurile(stare=None, acum=None):
 			del _discuri[punct]
 
 
-# Embedded receivers show low space only on the memory page, after reclamation.
-LIBER_MINIM_MB = 10
+# Embedded receivers show low space only on the memory page, after reclamation (MEM1612B). Small flash (under
+# MARE_MB) keeps the 10 MB limit; larger root storage, often shared by multiboot slots, uses the 5% and 100 MB
+# limits of FAO1612B. The status is shared by the TV and web. Nothing is deleted automatically.
+LIBER_MINIM_MB = 100
+LIBER_MINIM_MIC_MB = 10
+MARE_MB = 1000
 _urmatoareaCuratare = 0.0
+
+
+def _pragLiber(total):
+	"""Free-space limit in bytes for a root filesystem of the given size."""
+	return (LIBER_MINIM_MB if total >= MARE_MB * 1000000 else LIBER_MINIM_MIC_MB) * 1000000
+
+
+def _putinLoc(total, liber):
+	if not total:
+		return False
+	if total >= MARE_MB * 1000000 and liber * 100 < total * PRAG_LIBER_PROCENTE:
+		return True
+	return liber < _pragLiber(total)
+
+
+# FAQ1612J (AS1061): under this free space the memory pages (TV and web) point to the optional move to a card,
+# stick or disk. Only a hint on pages the user opens; it does not change the status limits above (MEM1612B, FAO1612B).
+LIBER_OFERTA_MB = 100
+
+
 DURATA_ANUNT_MS = 15000
 
 
 def N_(text):
-	"""Numai marcajul pentru traduceri; textul se traduce la afisare (_t)."""
+	"""Only the marker for translations; text is translated at display (_t)."""
 	return text
 
 
-# locurile pe care omul le poate curata singur, cu numele lor pentru anunt (cele mai mari trei intra in text)
+# locations that the user can clean by themselves, with their names for the notice (the largest three go into the text)
 LOCURI_MARI = (
 	("/usr/lib/enigma2/python/Plugins/Extensions", N_("pluginurile")),
 	("/usr/share/enigma2/picon", N_("siglele canalelor")),
@@ -247,6 +286,11 @@ _spatiu_intern = {"zi": None, "de_aratat": None, "text": None, "avertizat": 0}
 _spatiu_partajat = {"cand": None, "text": ""}
 TEXT_PARTAJAT = N_("Storage on %s is shared with other multiboot slots and their userdata directories. The percentage includes all of them.")
 TEXT_LOCURI_PARTAJATE = N_("Largest multiboot directories: %s.")
+TEXT_MENIU_LOCURI = N_("Locurile de pornire împart același spațiu. În meniul Repornește în altă imagine vezi cât ocupă fiecare și poți șterge un loc nefolosit.")
+# AS1033 (vuduo4klite 0.8.0): every image of the shared partition with its size, biggest first.
+TEXT_LOCURI_IMAGINI = N_("Ce ocupă fiecare loc: %s.")
+TEXT_LOC_PORNIT = N_("pornită")
+TEXT_STERGE_LOC = N_("Alegi în meniu locul de care nu mai ai nevoie și apeși ALBASTRU (Șterge locul).")
 
 
 def _t(text):
@@ -260,28 +304,42 @@ def _mb(octeti):
 	return ("%.0f MB" % (octeti / 1e6)) if octeti < 1e9 else ("%.1f GB" % (octeti / 1e9))
 
 
-# Numai procesul cu prioritate mica parcurge discul; rezultatele traiesc cel mult o zi.
+# Only the low-priority process traverses the disk; results live at most one day.
 _marimi_dosare = {}
 MARIMI_VALABILE_S = 24 * 3600
 
 
 def _marimeDosar(cale, maxim=200000):
-	"""Marimea ocupata pe acelasi sistem de fisiere, fara traversare Python."""
+	"""Share slot sizes between background checks and the list, even across temporary mounts."""
+	cheie = cale
+	if re.fullmatch(r"linuxrootfs[0-9]+", os.path.basename(cale)):
+		try:
+			info = os.lstat(cale)
+			cheie = (info.st_dev, info.st_ino, info.st_ctime_ns)
+		except OSError:
+			return 0
 	acum = time.monotonic()
-	vechi = _marimi_dosare.get(cale)
+	vechi = _marimi_dosare.get(cheie)
 	if vechi is not None and 0 <= acum - vechi[0] < MARIMI_VALABILE_S:
 		return vechi[1]
 	total = 0
 	if not os.path.islink(cale) and os.path.isdir(cale) and not os.path.ismount(cale):
 		import subprocess
 		try:
-			rez = subprocess.run(['nice', '-n', '19', 'ionice', '-c3', 'du', '-sxk', '--', cale],
-				stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120, check=False)
-			if rez.returncode == 0:
-				total = max(0, int(rez.stdout.split(None, 1)[0])) * 1024
+			# Small images may ship du without one or both scheduling tools.
+			for prefix in (['nice', '-n', '19', 'ionice', '-c3'], []):
+				try:
+					rez = subprocess.run(prefix + ['du', '-sxk', '--', cale],
+						stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30, check=False)
+				except FileNotFoundError:
+					continue
+				if rez.returncode == 0:
+					total = max(0, int(rez.stdout.split(None, 1)[0])) * 1024
+					break
 		except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
 			pass
-	_marimi_dosare[cale] = (time.monotonic(), total)
+	if total:
+		_marimi_dosare[cheie] = (time.monotonic(), total)
 	return total
 
 
@@ -298,11 +356,11 @@ def spatiuPartajat(mountinfo, marime=None):
 		if len(parts) < 10 or '-' not in parts[6:]:
 			continue
 		sep = parts.index('-', 6)
-		if sep + 2 >= len(parts):
+		if sep + 2 >= len(parts) or parts[sep + 1] == 'rootfs':
 			continue
 		decode = lambda s: re.sub(r'\\([0-7]{3})', lambda m: chr(int(m.group(1), 8)), s)
 		monturi.append((parts[2], decode(parts[3]), decode(parts[4]), decode(parts[sep + 2])))
-	root = next((m for m in monturi if m[2] == '/'), None)
+	root = next((m for m in reversed(monturi) if m[2] == '/'), None)
 	if not root or not re.fullmatch(r'/(?:[A-Za-z0-9_-]+/)?linuxrootfs[0-9]+', root[1]):
 		return None
 	rez = {'partitie': root[3], 'loc': root[1].lstrip('/'), 'locuri': []}
@@ -326,28 +384,107 @@ def spatiuPartajat(mountinfo, marime=None):
 	return rez
 
 
+def _locuriImagini(date):
+	"""[(slot, image name, bytes, running)] of every slot on the shared partition, biggest first. Called only below the
+	threshold, on the check worker. AS1033 (vuduo4klite): nothing mounted the whole partition, so the directory listing
+	of spatiuPartajat stayed empty and the warning showed no sizes.
+	1. With the boot directory already mounted: the same list as "Reboot to another image" (HdsPornireMultipla.locuri
+	   + locuriCuSpatiu), which mounts the data partition only for the measurement.
+	2. Otherwise (AS1033: /proc/mounts had only /), or when the list has no sizes: the partition of / is mounted a second
+	   time (plain mount of an ext4 already mounted rw, nothing new is written), the linuxrootfsN directories beside the
+	   running one are measured, then it is unmounted. A boot partition is never mounted from here."""
+	try:
+		from Components import HdsPornireMultipla as P
+	except Exception as e:
+		HdsJurnal.avert("discuri", "spatiu", "slot sizes for the warning: %r" % (e,))
+		return []
+	rez = []
+	try:
+		if P.dosarBoot() or P._dosarKexec():
+			for l in P.locuriCuSpatiu(P.locuri()).get("locuri", []):
+				octeti = int(l.get("mb") or 0) * 1000000
+				if octeti:
+					rez.append((str(l.get("loc", "")), l.get("imagine") or "", octeti, bool(l.get("acum"))))
+	except Exception as e:
+		HdsJurnal.avert("discuri", "spatiu", "slot list for the warning: %r" % (e,))
+		rez = []
+	if not rez:
+		try:
+			rez = _locuriDinPartitie(P, date)
+		except Exception as e:
+			HdsJurnal.avert("discuri", "spatiu", "slot directories for the warning: %r" % (e,))
+			rez = []
+	rez.sort(key=lambda x: (-x[2], x[0]))
+	return rez
+
+
+def _locuriDinPartitie(P, date):
+	"""Fallback of _locuriImagini: measure the linuxrootfsN directories of the partition of / on a temporary mount."""
+	dev = date.get('partitie', '')
+	if dev == '/dev/root':
+		dev = P.parametri(P.linieComanda()).get('root', '')
+	if not re.fullmatch(r'/dev/(?:mmcblk[0-9]+p|sd[a-z]+)[0-9]+', dev or ''):
+		return []
+	dosar, inchide = P._monteazaReal(dev, 'ext4')
+	if not dosar:
+		return []
+	rez = []
+	try:
+		prefix = os.path.dirname(date['loc'])
+		baza = os.path.join(dosar, prefix) if prefix else dosar
+		if os.path.islink(baza):
+			return []
+		for nume in os.listdir(baza):
+			m = re.fullmatch(r'linuxrootfs([0-9]+)', nume)
+			cale = os.path.join(baza, nume)
+			if not m or os.path.islink(cale) or not os.path.isdir(cale) or os.path.ismount(cale):
+				continue
+			octeti = _marimeDosar(cale)
+			if octeti:
+				rez.append((m.group(1), P.numeImagine(cale), octeti, nume == os.path.basename(date['loc'])))
+	finally:
+		if inchide:
+			inchide()
+	return rez
+
+
 def textSpatiuPartajat(date):
 	if not date:
 		return ''
+	imagini = date.get('imagini')
+	if imagini:
+		pornit = _t(TEXT_LOC_PORNIT)
+		parti = ['#%s %s%s %s' % (n, nume, ' (%s)' % pornit if acum else '', _mb(o)) for n, nume, o, acum in imagini]
+		return _t(TEXT_LOCURI_IMAGINI) % ', '.join(parti) + ' ' + _t(TEXT_STERGE_LOC)
 	text = _t(TEXT_PARTAJAT) % date['partitie']
-	locuri = ['%s %s' % (n, _mb(o)) for n, o in date['locuri'][:3] if o >= 1000000]
+	locuri = ['%s %s' % (n.replace('linuxrootfs', '#'), _mb(o)) for n, o in date['locuri'] if o >= 1000000]
 	if locuri:
 		text += ' ' + _t(TEXT_LOCURI_PARTAJATE) % ', '.join(locuri)
 	return text
 
 
 def verificaSpatiuPartajat(acum=None, cu_marimi=False):
-	"""Pe lucrator: identificare usoara, marimi numai sub prag, tinute cel mult 24 h."""
+	"""On worker: easy identification, sizes only under threshold, kept at most 24 h."""
 	acum = time.time() if acum is None else acum
 	if _spatiu_partajat['cand'] is not None and 0 <= acum - _spatiu_partajat['cand'] < MARIMI_VALABILE_S and _spatiu_partajat.get('cu_marimi') == cu_marimi:
 		return _spatiu_partajat['text']
 	try:
 		with open('/proc/self/mountinfo', encoding='utf-8') as f:
-			text = textSpatiuPartajat(spatiuPartajat(f.read(), marime=_marimeDosar if cu_marimi else None))
+			date = spatiuPartajat(f.read(), marime=_marimeDosar if cu_marimi else None)
 	except OSError:
-		text = ''
+		date = None
+	if date is not None and cu_marimi:
+		date['imagini'] = _locuriImagini(date)
+	text = textSpatiuPartajat(date)
 	_spatiu_partajat.update(cand=acum, text=text, cu_marimi=cu_marimi)
 	return text
+
+
+def invalideazaSpatiu():
+	"""Refresh both the cached banner and the measurements on the next check."""
+	_marimi_dosare.clear()
+	_spatiu_partajat.update(cand=None, text="")
+	_spatiu_intern.update(text=None, de_aratat=None)
 
 
 def anuntSpatiuPartajat():
@@ -356,7 +493,7 @@ def anuntSpatiuPartajat():
 
 
 def textAnuntSpatiu(liber, total, locuri):
-	"""locuri = [(nume tradus, octeti)], cele mai mari intai."""
+	"""locations = [(translated name, bytes)], largest first."""
 	text = _t(TEXT_ANUNT_SPATIU) % (_mb(liber), _mb(total))
 	mari = ["%s %s" % (nume, _mb(oct_)) for nume, oct_ in locuri[:3] if oct_ >= 1e6]
 	if mari:
@@ -368,7 +505,7 @@ TEXT_ANUNT_PC = N_("Discul %s are puțin spațiu liber: mai sunt liberi %s din %
 
 
 def verificaDisculProgramului(acum=None):
-	"""Prag fix de 5 GB, aceeasi stare pentru anuntul de pe ecran si banda web."""
+	"""Fixed threshold of 5 GB, same status for screen notice and web banner."""
 	acum = time.time() if acum is None else acum
 	try:
 		disc, total, liber = discProgram()
@@ -410,8 +547,10 @@ def _curataIntern(liber):
 
 
 def verificaMemoriaInterna(acum=None, statvfs=None, marime=None, punct="/"):
-	"""Refresh the status without opening a dialog over live TV."""
+	"""Refresh the status on a worker without opening a dialog over live TV (MEM1612B); a critical shortage
+	still refreshes the status once per day after an earlier 5% warning (FAO1612B)."""
 	if pePC():
+		_spatiu_intern["liber"] = None
 		return verificaDisculProgramului(acum)
 	acum = time.time() if acum is None else acum
 	statvfs = statvfs or os.statvfs
@@ -423,8 +562,11 @@ def verificaMemoriaInterna(acum=None, statvfs=None, marime=None, punct="/"):
 		total = st.f_blocks * st.f_frsize
 		liber = st.f_bavail * st.f_frsize
 	except (OSError, AttributeError):
+		_spatiu_intern["liber"] = None
 		return None
-	putin = bool(total and liber < LIBER_MINIM_MB * 1000000)
+	# Sample for the move hint and the cleanup offer, refreshed on every check, independent of the daily status.
+	_tineLiber(total, liber)
+	putin = _putinLoc(total, liber)
 	partajat = verificaSpatiuPartajat(acum, cu_marimi=putin)
 	if not putin:
 		_spatiu_intern["text"] = None
@@ -434,43 +576,149 @@ def verificaMemoriaInterna(acum=None, statvfs=None, marime=None, punct="/"):
 		_spatiu_intern["avertizat"] = acum
 		HdsJurnal.avert("discuri", "spatiu", "memoria interna (/) aproape plina: liber %s din %s" % (_mb(liber), _mb(total)))
 	zi = time.strftime("%Y-%m-%d", time.localtime(acum))
-	if _spatiu_intern["zi"] == zi and _spatiu_intern["text"]:
+	# A 5% warning on a large partition must not hide a later critical shortage.
+	critic = liber < _pragLiber(total)
+	primaCritica = critic and _spatiu_intern.get("zi_critica") != zi
+	if _spatiu_intern["zi"] == zi and _spatiu_intern["text"] and not primaCritica and not partajat:
 		return None
-	locuri = {}
-	for cale, nume in LOCURI_MARI:
-		if marime is _marimeDosar:
-			try:
-				if os.stat(cale).st_dev != os.stat(punct).st_dev:
-					continue
-			except OSError:
-				continue
-		locuri[nume] = locuri.get(nume, 0) + marime(cale)
-	ordonate = sorted(((_t(n), o) for n, o in locuri.items()), key=lambda x: -x[1])
-	text = textAnuntSpatiu(liber, total, ordonate)
 	if partajat:
-		text += ' ' + partajat
-	if _spatiu_intern["zi"] == zi:
+		text = _t(TEXT_ANUNT_SPATIU) % (_mb(liber), _mb(total)) + " " + _t(TEXT_MENIU_LOCURI) + " " + partajat
+	else:
+		locuri = {}
+		for cale, nume in LOCURI_MARI:
+			if marime is _marimeDosar:
+				try:
+					if os.stat(cale).st_dev != os.stat(punct).st_dev:
+						continue
+				except OSError:
+					continue
+			locuri[nume] = locuri.get(nume, 0) + marime(cale)
+		ordonate = sorted(((_t(n), o) for n, o in locuri.items()), key=lambda x: -x[1])
+		text = textAnuntSpatiu(liber, total, ordonate)
+	if _spatiu_intern["zi"] == zi and not primaCritica:
 		# Refresh the existing memory status after a second low-space event.
 		_spatiu_intern["text"] = text
+		if _spatiu_intern["de_aratat"]:
+			_spatiu_intern["de_aratat"] = text
 		return None
+	if critic:
+		_spatiu_intern["zi_critica"] = zi
+	# Receivers never open a dialog for this (MEM1612B); the status page and the web banner show it.
 	_spatiu_intern.update(zi=zi, text=text, de_aratat=None)
 	return text
 
 
+def _tineLiber(total, liber):
+	_spatiu_intern["liber"] = liber if total > 0 and 0 <= liber < LIBER_OFERTA_MB * 1000000 else None
+
+
+def _mbLiber(liber):
+	"""Round down so a value below the limit never reads as 100 MB."""
+	return "%d,%d MB" % (liber // 1000000, liber // 100000 % 10)
+
+
+def ofertaSpatiu():
+	"""(hint, Setup key) for the memory pages while / has under LIBER_OFERTA_MB free, else None. Reads the latest
+	worker sample only, so the UI thread never touches the disks."""
+	liber = _spatiu_intern.get("liber")
+	if liber is None:
+		return None
+	from Components.config import config
+	usage = config.usage
+	if not hasattr(usage, "hds_spatiu_automat"):
+		return None
+	grupat = getattr(getattr(usage, "hds_preferinte_grupate", None), "value", False)
+	text = _t(N_("Spațiu intern redus. Mai ai %s liberi.")) % _mbLiber(liber)
+	return text, "hds_osd_sistem" if grupat else "usage"
+
+
 def anuntSpatiu():
-	"""Textul anuntului cat / e sub prag (banda din web, fara citiri de disc: starea verificarii de la 30 s), altfel ""."""
+	"""Notice text while / is under threshold (web banner, without disk reads: check status from 30 s), otherwise ""."""
 	return _spatiu_intern["text"] or ""
 
 
+# FAS1612G (AS1117): under PRAG_CURATENIE free on /, the memory pages (TV: yellow in Informatii > Memorie; web:
+# /information/memory) offer to delete optional translation sources (.po of other languages in extensions) and the
+# downloaded packages in the opkg cache. Only on request from a page the user opened: no dialog over live TV (MEM1612B).
+PRAG_CURATENIE = 50 * 1000000
+CURATARE_VIZIBILA_S = 600
+_curatare = allocate_lock()
+_curatare_rezultat = {"cand": None, "text": ""}
+TEXT_CURATENIE = N_("Ștergi fișierele sursă de traducere nefolosite ale extensiilor și pachetele din cache? Traducerile instalate se păstrează.")
+TEXT_EROARE_CURATENIE = N_("Nu am putut curăța memoria internă.")
+
+
+def intrebareCuratenie():
+	"""The cleanup offer while the latest worker sample is under PRAG_CURATENIE, else "" (no disk access)."""
+	liber = _spatiu_intern.get("liber")
+	return _t(TEXT_CURATENIE) if liber is not None and liber < PRAG_CURATENIE else ""
+
+
+def curatareInCurs():
+	return _curatare.locked()
+
+
+def mesajCuratenie(acum=None):
+	"""Result of the last cleanup, shown for CURATARE_VIZIBILA_S on the TV and web memory pages."""
+	cand = _curatare_rezultat["cand"]
+	acum = time.monotonic() if acum is None else acum
+	if cand is None or acum - cand > CURATARE_VIZIBILA_S:
+		return ""
+	return _curatare_rezultat["text"]
+
+
+def curataMemoria():
+	"""Shared TV/web worker. Recheck the actual free space even for an old page."""
+	if not _curatare.acquire(False):
+		return {"result": False, "message": _t("Curățarea este deja în curs.")}
+	try:
+		rezultat = _curataMemoria()
+	except Exception as e:
+		HdsJurnal.avert("discuri", "spatiu", "curatarea memoriei interne: %r" % (e,))
+		rezultat = {"result": False, "message": _t(TEXT_EROARE_CURATENIE)}
+	finally:
+		_curatare.release()
+	_curatare_rezultat.update(cand=time.monotonic(), text=rezultat["message"])
+	return rezultat
+
+
+def _curataMemoria():
+	from Components import HdsCuratenie
+	if pePC():
+		return {"result": False, "message": _t(TEXT_EROARE_CURATENIE)}
+	st = os.statvfs("/")
+	if not st.f_blocks or not st.f_frsize or st.f_bavail * st.f_frsize >= PRAG_CURATENIE:
+		# An old page: refresh the sample so the offer goes away at once, not at the next worker check.
+		_tineLiber(st.f_blocks * st.f_frsize, st.f_bavail * st.f_frsize)
+		return {"result": False, "message": _t("Curățarea nu mai este necesară.")}
+	from Components.Language import language
+	rezultat = HdsCuratenie.curataSurseSiCache(language.getLanguage())
+	if rezultat is None:
+		return {"result": False, "ocupat": True, "message": _t("Așteaptă să se încheie instalarea pachetelor și încearcă din nou.")}
+	sterse, erori = rezultat
+	st = os.statvfs("/")
+	total = st.f_blocks * st.f_frsize
+	liber = st.f_bavail * st.f_frsize
+	# The next worker check measures again; until then the pages show the new figure.
+	invalideazaSpatiu()
+	_tineLiber(total, liber)
+	text = _t("Fișiere șterse: %d. Spațiu liber acum: %s.") % (sterse, _mb(liber))
+	if erori:
+		text += " " + _t("Unele fișiere nu au putut fi șterse.")
+	if liber < PRAG_CURATENIE:
+		text += " " + _t(TEXT_ANUNT_STERGE)
+	return {"result": not erori, "message": text, "sterse": sterse, "liber": liber}
+
+
 def anuntSpatiuDeAratat():
-	"""Pe firul interfetei: anuntul datorat azi (o singura data), apoi None."""
+	"""On interface thread: notice due today (only once), then None."""
 	text = _spatiu_intern["de_aratat"]
 	_spatiu_intern["de_aratat"] = None
 	return text
 
 
 def _arataAnuntSpatiu():
-	"""Din ceasul firului principal: anuntul pe ecran, ca anunturile retelei (Screens/HdsAnuntRetea), nu in standby."""
+	"""From main thread clock: notice on screen, like network notices (Screens/HdsAnuntRetea), not in standby."""
 	if not _spatiu_intern["de_aratat"]:
 		return
 	try:
@@ -495,14 +743,14 @@ def _tic():
 			verificaReteaua(stare)
 	except Exception:
 		pass
-	# paznicul Wi-Fi (Components/HdsPazaWifi.py): o placa Wi-Fi USB ramasa fara legatura isi porneste cipul din nou; cu
-	# starea citita deja aici, pe acest fir
+	# Wi-Fi watchdog (Components/HdsPazaWifi.py): a USB Wi-Fi card left without link starts its chip again; with status
+	# already read here, on this thread
 	if stare is not None:
 		try:
 			from Components import HdsPazaWifi
 			HdsPazaWifi.tic(stare)
 		except Exception as e:
-			# o data: un paznic stricat nu trebuie sa arate in jurnal la fel ca unul care nu are nimic de facut
+			# once: a broken watchdog must not show in log like one that has nothing to do
 			if not _paza_cazuta[0]:
 				_paza_cazuta[0] = True
 				HdsJurnal.avert("retea", "wifi", "paznicul Wi-Fi a cazut: %r" % (e,))
@@ -517,7 +765,7 @@ def _tic():
 
 
 def _porneste_fir(tinta):
-	"""Un fir nou, fara asteptarea pornirii lui (ca Hds/DabT2/fundal.py). Probele il pot inlocui."""
+	"""A new thread, without waiting for its start (like Hds/DabT2/fundal.py). Probes can replace it."""
 	try:
 		import _thread as fire
 	except ImportError:  # Python 2.7

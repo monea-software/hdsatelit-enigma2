@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #ifndef __lib_service_listboxservice_h
 #define __lib_service_listboxservice_h
 
@@ -31,6 +31,7 @@ public:
 	void setRoot(const eServiceReference &ref, bool justSet=false);
 	void getCurrent(eServiceReference &ref);
 	PyObject *getList();
+	PyObject *hdsServiceWindow(int limit);
 	
 	int getNextBeginningWithChar(char c);
 	int getPrevMarkerPos();
@@ -186,6 +187,7 @@ public:
 		   the picons in percent of their usual place (70..160); the column where the event begins on every row (0 =
 		   right after the name, as before) */
 	void setProgressPercent(bool percent);
+	void setEventTitleColor(int rgb);
 	void setNameCentered(bool centered);
 	void setPiconScale(int percent);
 	void setInfoColumn(int x);
@@ -198,6 +200,7 @@ public:
 		   flags: the row* values below. None = the classic row again. */
 	enum { rowSelected = 1, rowMarked = 2, rowMarker = 4, rowNumberedMarker = 8, rowPlayable = 16, rowFolder = 32,
 		rowRecorded = 64, rowStreamed = 128, rowNotAvailable = 256 };
+	void setEventTitleFunc(SWIG_PYOBJECT(ePyObject) func);
 	void setTemplateBuildFunc(SWIG_PYOBJECT(ePyObject) func);
 	void setTemplateFont(int index, gFont *font);
 protected:
@@ -285,6 +288,7 @@ private:
 	bool m_progress_percent;
 	bool m_name_centered;
 	int m_picon_scale, m_info_column, m_column_width;
+	int m_event_title_color = -1; // Inherit the skin's normal and selected colours.
 	std::string serviceTypeLabel(const eServiceReference &ref) const;
 	std::string serviceMarks(const eServiceReference &ref) const;
 	bool m_picons_enabled;
@@ -293,6 +297,7 @@ private:
 	unsigned long m_picon_clock;
 	std::set<std::string> m_picon_requests;
 	ePyObject m_picon_resolver;
+	ePyObject m_event_title_func;
 	ePyObject m_template_build;
 	ePtr<eListboxPythonMultiContent> m_template_row;
 	std::string numberText();

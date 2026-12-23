@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Compatibilitate HTTP pentru extensii, cu finalizare unica inclusiv la anulare."""
+"""HTTP compatibility for extensions, with unique finalization including on cancel."""
 from collections import namedtuple
 from io import BytesIO
 import os
@@ -25,7 +25,7 @@ class _Corp(protocol.Protocol):
 		self.rezultat = defer.Deferred(self._anuleaza)
 
 	def _anuleaza(self, rezultat):
-		# Transportul poate chema connectionLost chiar din abortConnection.
+		# Transport can call connectionLost even from abortConnection.
 		self.incheiat = True
 		self.bucati.clear()
 		opreste = getattr(self.transport, 'abortConnection', None)
@@ -51,7 +51,7 @@ class _Corp(protocol.Protocol):
 
 
 def _citesteCorp(raspuns):
-	"""Contractul readBody: octeti, erori de transport si anulare care inchide conexiunea."""
+	"""readBody contract: bytes, transport errors and cancellation that closes the connection."""
 	corp = _Corp(raspuns)
 	raspuns.deliverBody(corp)
 	return corp.rezultat
@@ -62,14 +62,14 @@ def _octeti(valoare):
 
 
 def _parse(url, defaultPort=None):
-	# URI ramane parserul Twisted; forma veche pastreaza si fragmentul in cale.
+	# URI remains Twisted parser; old form also keeps the fragment in the path.
 	uri = client.URI.fromBytes(_octeti(url), defaultPort)
 	if uri.netloc.count(b":") > 1:
 		raise ValueError("Adresa veche nu accepta mai multe separatoare de port")
 	gazda = uri.netloc.partition(b":")[0]
 	port = uri.port
 	if defaultPort is None and uri.scheme == b"wss":
-		# URI modern stie si wss; contractul vechi avea 443 numai pentru https.
+		# Modern URI also knows wss; old contract had 443 only for https.
 		try:
 			port = int(uri.netloc.partition(b":")[2])
 		except ValueError:
@@ -268,9 +268,69 @@ def downloadPage(url, file, method=b"GET", postdata=None, headers=None,
 	return rezultat
 
 
+def _tlsVechi():
+	"""ClientTLSOptions(hostname, ctx), the order used by extensions until Twisted 26.
+
+	The class now takes (createConnection, hostname). With the old order the exception came out inside the reactor
+	and the Deferred of the download never ended (AS1430: PlutoTV stayed at "Wait for Channel"). The object built the
+	old way does again what it did: sends the server name through the info callback of the context, which a subclass
+	may replace, and its connections keep the verification set by the extension on ctx. -> True if completed now."""
+	try:
+		from OpenSSL import SSL
+		from twisted.internet import _sslverify
+	except ImportError:
+		return False  # images without pyOpenSSL have no TLS in Twisted
+	clasa = _sslverify.ClientTLSOptions
+	initial, conexiuneNoua = clasa.__init__, clasa.clientConnectionForTLS
+	if getattr(initial, "_ordineVeche", False) or hasattr(clasa, "_identityVerifyingInfoCallback"):
+		return False
+
+	def init(self, *args, **kwargs):
+		ctx = kwargs.get("ctx", args[1] if len(args) == 2 else None)
+		if not isinstance(ctx, SSL.Context):
+			return initial(self, *args, **kwargs)
+		gazda = args[0] if args else kwargs["hostname"]
+		if isinstance(gazda, bytes):
+			gazda = gazda.decode("ascii")
+		initial(self, lambda protocol: SSL.Connection(ctx, None), gazda)
+		self._ctx = ctx
+		# pyOpenSSL 26 refuses changes on a context already used, so on a shared context the callback is set once
+		# and follows the last object, the one whose connection starts right away.
+		nou = not hasattr(ctx, "_optiuniVechi")
+		ctx._optiuniVechi = self
+		if nou:
+			try:
+				ctx.set_info_callback(lambda conexiune, unde, rezultat:
+					ctx._optiuniVechi._identityVerifyingInfoCallback(conexiune, unde, rezultat))
+			except ValueError:
+				pass  # used before without us: the download goes on without the server name
+
+	def _identityVerifyingInfoCallback(self, conexiune, unde, rezultat):
+		if unde & SSL.SSL_CB_HANDSHAKE_START and self._sendServerName:
+			conexiune.set_tlsext_host_name(self._hostnameBytes)
+
+	def clientConnectionForTLS(self, tlsProtocol):
+		if getattr(self, "_ctx", None) is None:
+			return conexiuneNoua(self, tlsProtocol)
+		conexiune = self._createConnection(tlsProtocol)
+		conexiune.set_app_data(tlsProtocol)
+		return conexiune
+
+	init._ordineVeche = True
+	clasa._identityVerifyingInfoCallback = _identityVerifyingInfoCallback
+	clasa.clientConnectionForTLS = clientConnectionForTLS
+	clasa.__init__ = init
+	return True
+
+
 def completeaza():
-	"""Nume disparute, descarcare fara disc pe UI si corp HTTP anulabil; Agent si URI raman intacte."""
+	"""Disappeared names, diskless download on UI and cancellable HTTP body; Agent and URI remain intact."""
 	puse = []
+	try:
+		if _tlsVechi():
+			puse.append('ClientTLSOptions.ordine')
+	except Exception as eroare:
+		print("[HdsTwistedCompat] ClientTLSOptions: %r" % (eroare,))
 	if getattr(getattr(client, 'readBody', None), '__module__', None) == 'twisted.web.client':
 		client.readBody = _citesteCorp
 		puse.append('readBody.anulare')
@@ -283,8 +343,8 @@ def completeaza():
 			puse.append(nume)
 	vechi = getattr(client, 'downloadPage', None)
 	if getattr(vechi, '__module__', None) == 'twisted.web.client':
-		# API-ul vechi scria fiecare bucata direct din pagePart, pe UI.
-		# Optiunile speciale si reluarea partiala raman la implementarea lor.
+		# Old API wrote each piece directly from pagePart, on UI. Special
+		# options and partial resumption remain at their implementation.
 		def descarca(url, file, *args, **kwargs):
 			acceptate = {'method', 'postdata', 'headers', 'agent', 'supportPartial', 'timeout', 'cookies',
 				'followRedirect', 'redirectLimit', 'afterFoundGet', 'contextFactory'}

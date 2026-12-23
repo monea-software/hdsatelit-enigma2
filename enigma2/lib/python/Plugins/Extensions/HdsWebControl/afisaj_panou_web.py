@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Editorul si al doilea ecran, sub poarta autentificata /display."""
+"""Editor and second screen, under the authenticated /display gate."""
 import json
 import html
 import time
@@ -45,7 +45,7 @@ def raspunde(request, config_pagina, stil):
 		plan = P.implicit()
 	from Components import HdsAfisajTableta as AT
 	c = A._cfg()
-	# AFC1512A: tema si pictograma ecranelor color, aceleasi ca in meniul „Afișaj pe telefon sau tabletă”
+	# AFC1512A: theme and icon for color screens, same as in the "Display on phone or tablet" menu
 	culori = dict(teme=[(k, _(v)) for k, v in A.alegeriColorTema()], picoane=[(k, _(v)) for k, v in A.alegeriColorPicon()],
 		tema=A.temaColor(), picon=getattr(getattr(c, "color_picon", None), "value", "langa_nume"),
 		eticheta_tema=_("Tema afișajului"), eticheta_picon=_("Pictograma canalului"))

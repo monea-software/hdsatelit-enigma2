@@ -2,38 +2,38 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsRetele.py - retelele citite la scanare din tabela NIT, pastrate pe receptor: numele retelei, frecventele anuntate
-# si numerele canalelor date de operator. Le folosesc ecranele, nu numai rezultatul pentru programatori
-# (/api/scan-latest, Components/HdsScanareUltima.py, care tine numai ultima scanare si numai in /tmp):
-#   - sfarsitul scanarii (Components/ServiceScan.py): reteaua gasita, cate frecvente anunta, cate canale au numar;
-#   - lista de canale (Screens/ChannelSelection.py): lista retelei in ordinea numerelor operatorului, cu numarul lui
-#     langa canal, iar cifrele de pe telecomanda duc la el; listele omului (bouquets.tv, userbouquet.*) nu se ating;
-#   - bara de informatii si informatiile canalului (Components/Converter/HdsInfo.py, Components/HdsInformatiiCanal.py):
-#     numele retelei si numarul operatorului;
-#   - interfata web (rezultatul scanarii, lista de canale, informatiile canalului).
+# HdsRetele.py - networks read during scan from NIT table, kept on the receiver: network name, announced frequencies,
+# and channel numbers given by the operator. Used by screens, not just the result for programmers
+# (/api/scan-latest, Components/HdsScanareUltima.py, which keeps only the last scan and only in /tmp):
+#   - end of scan (Components/ServiceScan.py): network found, how many frequencies it announces, how many channels have a number;
+#   - channel list (Screens/ChannelSelection.py): network list in operator number order, with its number next to
+#     the channel, and remote control digits lead to it; user lists (bouquets.tv, userbouquet.*) are not touched;
+#   - info bar and channel info (Components/Converter/HdsInfo.py, Components/HdsInformatiiCanal.py):
+#     network name and operator number;
+#   - web interface (scan result, channel list, channel info).
 #
-# Fisierul FISIER se scrie la sfarsitul unei scanari terminate care a citit NIT-ul (cablu dupa operator, automat, toata
-# banda si, numai pentru informatie, pe o frecventa; satelit si terestru cu cautarea in retea). O scanare noua a
-# aceleiasi retele (acelasi fel de receptie, acelasi ID de retea si, la satelit, aceeasi pozitie) o aduce la zi;
-# celelalte retele raman. O scanare cu cautare in retea (completa) inlocuieste reteaua; una fara (cablu pe o frecventa,
-# NIT citit numai pentru informatie) a vazut numai multiplexul ales si se UNESTE cu ce era (_uneste): nimic nu se pierde,
-# numele si numerele vin din NIT-ul nou, canalele multiplexului scanat din scanarea noua. Scris in .nou, fsync, apoi
-# os.replace: dupa o cadere a curentului ramane fisierul vechi sau cel nou, niciodata unul pe jumatate. Numai ASCII
-# (pe receptor Python-ul ruleaza cu locale ASCII). Un fisier stricat se citeste ca gol si se scrie din nou la
-# urmatoarea scanare (datele vin oricand din semnal); unul care nu se poate citi din alt motiv nu se scrie peste.
-# Forma:
-#   {"v": 1, "retele": [{
-#     "cheie": "cablu:53" | "terestru:N" | "satelit:<pozitia>:<nid>", "sistem": "cablu" | "terestru" | "satelit",
-#     "nid": ID-ul retelei, "poz": pozitia orbitala in zecimi (satelit) sau null, "nume": numele din NIT,
-#     "actualizat": ora scanarii (locala, ISO), "pds": [private_data_specifier], "numere": cate numere a anuntat
-#     reteaua, "fara_canal": cate numere n-au avut canalul in scanare,
-#     "multiplexuri": [{"tsid", "onid", "f_khz", ...}] (frecventele anuntate, ca in /api/scan-latest),
-#     "canale": [{"lcn", "cheie": "sid:ns:tsid:onid" (hexa), "nume", "tip"(, "ascuns": true)}] (in ordinea numerelor),
-#     "fara_numar": [{"cheie", "nume", "tip"}] (canalele retelei fara numar; numai cand reteaua are numere)}]}
-# Lista retelei in lista de canale are radacina o cerere a nucleului cu un semn al retelei (cale_lista,
-# retea_din_cale): nucleul o poate citi oricand (canalele locului, dupa nume), iar lista de canale o umple in ordinea
-# numerelor.
-# La import nu se atinge nimic din enigma.
+# The FILE file is written at the end of a finished scan that read the NIT (cable by operator, automatic, full band and,
+# for info only, on a frequency; satellite and terrestrial with network search). A new scan of the same network
+# (same reception type, same network ID and, for satellite, same position) updates it; other networks remain. A
+# scan with network search (complete) replaces the network; one without (cable on a frequency, NIT read for info only)
+# saw only the chosen multiplex and MERGES with what was there (_merge): nothing is lost, names and numbers come from the
+# new NIT, channels of the scanned multiplex from the new scan. Written to .new, fsync, then os.replace: after a power
+# failure, either the old or the new file remains, never a half-written one. ASCII only (on the receiver, Python runs
+# with ASCII locale). A corrupted file is read as empty and rewritten on the next scan (data comes anytime from
+# the signal); one that cannot be read for another reason is not overwritten. Format: {"v": 1, "networks": [{
+# "key":
+#   "cable:53" | "terrestrial:N"
+#     | "satellite:<position>:<nid>", "system": "cable" | "terrestrial" | "satellite", "nid": network ID, "pos":
+#     orbital position in tenths (satellite) or null, "name": name from NIT, "updated": scan time (local,
+#     ISO), "pds": [private_data_specifier], "numbers": how many numbers the network announced, "fara_canal":
+#     how many numbers did not have the channel in the scan,
+#     "multiplexes": [{"tsid", "onid", "f_khz", ...}] (announced frequencies, as in /api/scan-latest),
+#     "channels": [{"lcn", "key": "sid:ns:tsid:onid" (hex), "name", "type"(, "hidden": true)}] (in number order), "fara_numar":
+#     [{"key", "name", "type"}] (network channels without a number; only when the network has numbers)}]} The
+# network list in the channel list is rooted in a kernel request with a network sign (cale_lista,
+# retea_din_cale): the kernel can read it anytime (location channels, by name), and the channel list fills it in number
+# order. Nothing
+# from enigma is touched during import.
 import json
 import os
 import re
@@ -41,18 +41,18 @@ import time
 
 FISIER = "/etc/enigma2/hds-retele.json"
 V = 1
-MAX_RETELE = 32            # cele mai vechi pleaca primele
-MAX_CANALE = 4096          # pe retea, numerotate si fara numar
+MAX_RETELE = 32            # oldest go first
+MAX_CANALE = 4096          # on network, numbered and without number
 MAX_MULTIPLEXURI = 512
 MAX_OCTETI = 4 * 1024 * 1024
-VERIFICARE_S = 2.0         # cat de des se uita la fisier citirea din cache (bara il cere la fiecare schimbare)
+VERIFICARE_S = 2.0         # how often cache reading looks at the file (bar requests it on every change)
 
 POZ_CABLU, POZ_TERESTRU = 0xFFFF, 0xEEEE
-TIPURI_TV = (1, 17, 22, 25, 31, 32, 134, 195)     # ca service_types_tv din Screens/ChannelSelection.py
+TIPURI_TV = (1, 17, 22, 25, 31, 32, 134, 195)     # as service_types_tv from Screens/ChannelSelection.py
 TIPURI_RADIO = (2, 10)
-SEMN = "hdsretea"                                 # semnul retelei in calea listei (cuvant intreg, numai litere si cifre)
+SEMN = "hdsretea"                                 # network sign in list path (whole word, letters and digits only)
 
-# generatie: creste la fiecare citire a unui fisier schimbat (lista retelei o compara cu cea de la umplere, generatie())
+# generation: increments on every read of a changed file (network list compared to the one at load, generation())
 _CACHE = {"cale": None, "semn": None, "date": None, "verificat": 0.0, "index": None, "eroare": False, "generatie": 0}
 
 
@@ -76,7 +76,7 @@ def ora(secunde=None):
 
 
 def loc_din_ns(ns):
-	"""Locul unui namespace DVB: "cablu", "terestru" sau pozitia orbitala in zecimi (0..3599), ca in nucleu."""
+	"""DVB namespace location: "cable", "terrestrial" or orbital position in tenths (0..3599), as in the kernel."""
 	sus = (_int(ns) & 0xFFFFFFFF) >> 16
 	if sus == POZ_CABLU:
 		return "cablu"
@@ -90,7 +90,7 @@ def sistem_din_loc(loc):
 
 
 def parti_cheie(cheie):
-	"""Cheia unui serviciu ("sid:ns:tsid:onid", hexa) -> (sid, ns, tsid, onid), sau None."""
+	"""Service key ("sid:ns:tsid:onid", hex) -> (sid, ns, tsid, onid), or None."""
 	try:
 		sid, ns, tsid, onid = (int(x, 16) for x in str(cheie).split(":"))
 	except (ValueError, TypeError):
@@ -99,8 +99,8 @@ def parti_cheie(cheie):
 
 
 def din_ref(ref):
-	"""O referinta DVB (text "1:0:tip:sid:tsid:onid:ns:..." sau eServiceReference) -> (sid, ns, tsid, onid), sau None
-	(flux, dosar, marcaj)."""
+	"""DVB reference (text "1:0:type:sid:tsid:onid:ns:..." or eServiceReference) -> (sid, ns, tsid, onid), or None
+	(stream, folder, marker)."""
 	if ref is None:
 		return None
 	text = ref if isinstance(ref, str) else None
@@ -124,7 +124,7 @@ def din_ref(ref):
 
 
 def refstr(canal):
-	"""Referinta unui canal din fisier, ca in lamedb: "1:0:<tip>:<sid>:<tsid>:<onid>:<ns>:0:0:0:"."""
+	"""Channel reference from file, as in lamedb: "1:0:<type>:<sid>:<tsid>:<onid>:<ns>:0:0:0:"."""
 	p = parti_cheie(canal.get("cheie"))
 	if p is None:
 		return None
@@ -132,7 +132,7 @@ def refstr(canal):
 	return "1:0:%X:%X:%X:%X:%X:0:0:0:" % (_int(canal.get("tip"), 1) or 1, sid, tsid, onid, ns)
 
 
-# ------------------------------------------------------------------ din rezultatul scanarii
+# ------------------------------------------------------------------ from scan result
 
 def _cheie_retea(sistem, nid, poz):
 	if sistem == "satelit":
@@ -141,7 +141,7 @@ def _cheie_retea(sistem, nid, poz):
 
 
 def _locuri_pe_nid(transpondere):
-	"""RCZ1412A: {nid: {loc: cate transpondere}} din transponderele scanate, o singura trecere (ca in _locul_retelei)."""
+	"""RCZ1412A: {nid: {location: number of transponders}} from scanned transponders, single pass (as in _network_location)."""
 	rez = {}
 	for t in transpondere:
 		if not t.get("tp"):
@@ -156,8 +156,8 @@ def _locuri_pe_nid(transpondere):
 
 
 def _locul_retelei(r, transpondere, pe_nid=None):
-	"""Locul retelei: din transponderele scanate care au citit-o (nid), altfel din frecventele anuntate.
-	pe_nid: _locuri_pe_nid(transpondere), gata facut (din_scanare il face o data pentru toate retelele)."""
+	"""Network location: from scanned transponders that read it (nid), otherwise from announced frequencies.
+	pe_nid: _locations_by_nid(transponders), already done (din_scanare does it once for all networks)."""
 	if pe_nid is not None:
 		numar = pe_nid.get(r.get("nid")) or {}
 	else:
@@ -186,23 +186,23 @@ def _locul_retelei(r, transpondere, pe_nid=None):
 
 
 def din_scanare(corp, acum=None):
-	"""Rezultatul unei scanari (forma din Components/HdsScanareUltima.py: "retele", "servicii", "transpondere") ->
-	retelele de pastrat, in forma fisierului. Canalele cu numar sunt serviciile cu "lcn" (numarul ales de
-	HdsScanareUltima dupa descriptori) care apar in numerele acelei retele; "lcn_vizibil" false = ascuns."""
+	"""Result of a scan (format from Components/HdsScanareUltima.py: "networks", "services", "transponders") ->
+	networks to keep, in file format. Channels with numbers are services with "lcn" (number chosen by
+	HdsScanareUltima after descriptors) that appear in that network's numbers; "lcn_vizibil" false = hidden."""
 	if not isinstance(corp, dict):
 		return []
 	transpondere = [t for t in corp.get("transpondere") or [] if isinstance(t, dict)]
 	servicii = [s for s in corp.get("servicii") or [] if isinstance(s, dict)]
 	actualizat = corp.get("sfarsit") or ora(acum)
-	# RCZ1412A (rapoartele receptoarelor 0.8.0: firul interfetei ocupat la sfarsitul cautarii, mediana 6,9 s,
-	# pana la 27,7 s, 45 de receptoare, cel mai des in parti_cheie/<genexpr> si loc_din_ns de aici): cheia fiecarui
-	# serviciu si locul fiecarui transponder se desfaceau din nou pentru FIECARE retea din NIT (retele x servicii; pe
-	# 19,2E zeci de retele si mii de servicii), iar functia e chemata de doua ori (rezumat si actualizeaza). Acum o data,
-	# grupate pe loc / nid; ordinea serviciilor ramane cea din corp, deci rezultatul e acelasi.
+	# RCZ1412A (receiver reports 0.8.0: interface thread busy at end of search, median 6,9 s, up to 27,7 s,
+	# 45 of receivers, most often in parti_cheie/<genexpr> and loc_din_ns here): the key of each service and the
+	# location of each transponder were unpacked again for EVERY network in the NIT (networks x services; on 19,2E
+	# tens of networks and thousands of services), and the function is called twice (summary and update). Now once, grouped
+	# by location / nid; service order remains that of the body, so the result is the same.
 	try:
 		pe_nid = _locuri_pe_nid(transpondere)
 	except (TypeError, AttributeError):
-		# un transponder cu forma neasteptata: locul se cauta ca inainte, retea cu retea
+		# a transponder with unexpected format: location is searched as before, network by network
 		pe_nid = None
 	pe_loc = {}
 	for s in servicii:
@@ -236,7 +236,7 @@ def din_scanare(corp, acum=None):
 		canale, fara, gasite = [], [], set()
 		for p, s, lcn in pe_loc.get(loc, ()):
 			sid, ns, tsid, onid = p
-			# randul se face numai pentru serviciile care intra in retea (canal cu numar sau multiplexul ei)
+			# row is created only for services entering the network (numbered channel or its multiplex)
 			cu_numar = lcn > 0 and (sid, tsid, onid) in triplete
 			if not cu_numar and (tsid, onid) not in tps:
 				continue
@@ -263,10 +263,10 @@ def din_scanare(corp, acum=None):
 	return rez
 
 
-# ------------------------------------------------------------------ fisierul
+# ------------------------------------------------------------------ file
 
 def _citeste_fisier(cale):
-	"""-> (date, se_poate_scrie). Lipsa sau stricat: gol, se scrie; alta eroare de citire: gol, NU se scrie peste."""
+	"""-> (data, se_poate_scrie). Missing or corrupted: empty, it is written; other read error: empty, NOT overwritten."""
 	try:
 		with open(cale, "rb") as f:
 			octeti = f.read(MAX_OCTETI + 1)
@@ -311,7 +311,7 @@ def _scrie_fisier(cale, date):
 
 
 def _scanate(corp):
-	"""(tsid, onid) ale transponderelor care au dat tabele in scanarea `corp` (au "tp")."""
+	"""(tsid, onid) of transponders that gave tables in scan `corp` (have "tp")."""
 	rez = set()
 	for t in corp.get("transpondere") or []:
 		if isinstance(t, dict) and t.get("tp"):
@@ -324,8 +324,8 @@ def _scanate(corp):
 
 
 def _numere_nit(corp, nid):
-	"""(sid, tsid, onid) -> (numarul, vizibil sau None) din NIT-ul retelei `nid` al scanarii, ales ca pentru serviciile
-	scanate (Components/HdsScanareUltima.py, aceeasi ordine a descriptorilor)."""
+	"""(sid, tsid, onid) -> (number, visible or None) from the `nid` network NIT of the scan, chosen as for scanned
+	services (Components/HdsScanareUltima.py, same descriptor order)."""
 	from Components import HdsScanareUltima
 	retele = [dict(r, lcn=r.get("lcn") or []) for r in corp.get("retele") or []
 		if isinstance(r, dict) and _int(r.get("nid"), -1) == nid]
@@ -333,14 +333,14 @@ def _numere_nit(corp, nid):
 
 
 def _uneste(vechi, nou, scanate, numere):
-	"""Reteaua `nou` (din_scanare, dupa o scanare FARA cautare in retea, deci numai multiplexul ales) unita cu `vechi`
-	(aceeasi cheie, din fisier, de pilda de la o cautare in retea de dinainte). Nimic din ce era nu se pierde:
-	  - numele, PDS-urile si numerele anuntate vin din NIT-ul nou (NIT-ul e acelasi pe toata reteaua); nume gol = cel vechi;
-	  - multiplexurile: cele din NIT-ul nou, plus cele vechi care lipsesc din el;
-	  - canalele multiplexurilor scanate acum (`scanate`, (tsid, onid)) sunt cele noi (SDT-ul lor e la zi); canalele
-	    vechi de pe celelalte multiplexuri raman, cu numarul si semnul de ascuns din NIT-ul nou cand NIT-ul are serviciul
-	    (`numere`), altfel cum erau. Un canal care primeste numar trece intre cele numerotate.
-	Canale noi fara serviciu nu apar: randurile vin numai din servicii scanate (acum sau inainte)."""
+	"""Network `nou` (din_scanare, after a scan WITHOUT network search, so only the chosen multiplex) merged with
+	`vechi` (same key, from file, e.g., from a previous network search). Nothing that was there is lost:
+	  - names, PDSs and announced numbers come from the new NIT (NIT is the same across the network); empty name = the old one;
+	  - multiplexes: those from the new NIT, plus old ones missing from it;
+	  - channels of multiplexes scanned now (`scanate`, (tsid, onid)) are the new ones (their SDT is up to date); old channels
+	    from other multiplexes remain, with the number and hidden sign from the new NIT when the NIT has the service (`numere`),
+	    otherwise as they were. A channel that receives a number moves among the numbered ones.
+	New channels without service do not appear: rows come only from scanned services (now or before)."""
 	rez = dict(nou)
 	if not rez.get("nume"):
 		rez["nume"] = (vechi.get("nume") or u"").strip()
@@ -390,9 +390,9 @@ def _uneste(vechi, nou, scanate, numere):
 
 
 def actualizeaza(corp, cale=None, acum=None, completa=True):
-	"""Retelele scanarii `corp` intra in fisier, celelalte retele raman. `completa` (scanare cu cautare in retea):
-	fiecare inlocuieste reteaua cu aceeasi cheie; altfel (cablu pe o frecventa, NIT numai pentru informatie) se uneste
-	cu ea (_uneste). -> cheile scrise (lista goala: nicio retea in scanare sau fisierul nu s-a putut scrie). Nu arunca."""
+	"""Scan networks `corp` enter the file, other networks remain. `completa` (scan with network search): each
+	replaces the network with the same key; otherwise (cable on a frequency, NIT for info only) it merges with
+	it (_merge). -> written keys (empty list: no network in scan or file could not be written). Do not discard."""
 	try:
 		noi = din_scanare(corp, acum)
 	except Exception as e:
@@ -411,7 +411,7 @@ def actualizeaza(corp, cale=None, acum=None, completa=True):
 			noi = [_uneste(dupa_cheie[r["cheie"]], r, scanate, _numere_nit(corp, r["nid"]))
 				if isinstance(dupa_cheie.get(r["cheie"]), dict) else r for r in noi]
 		except Exception as e:
-			# o retea veche cu forma neasteptata: fisierul ramane cum era, datele vin din nou la scanarea urmatoare
+			# an old network with unexpected format: file remains as it was, data comes again at next scan
 			_jurnal("unirea cu reteaua de dinainte: %r" % (e,))
 			return []
 	chei = set(r["cheie"] for r in noi)
@@ -429,14 +429,14 @@ def actualizeaza(corp, cale=None, acum=None, completa=True):
 
 
 def uita():
-	"""Citirea urmatoare merge din nou la fisier (dupa o scriere, in probe)."""
+	"""Next read goes to file again (after a write, in probes)."""
 	_CACHE.update(cale=None, semn=None, date=None, verificat=0.0, index=None)
 
 
 def semn_fisier(cale=None):
-	"""Semnul fisierului de acum, sau None (lipseste): marimea, ora scrierii si ora inodului (in ns), inodul si
-	discul. Un fisier pus peste cel vechi (copiat in .nou, apoi mv; os.replace) are alt inod; unul scris pe loc are
-	alta ora a inodului, chiar cu aceeasi marime si cu ora scrierii pusa inapoi (cp -p, scp -p, touch -r)."""
+	"""Current file signature, or None (missing): size, write time and inode time (in ns), inode and disk. A
+	file placed over the old one (copied to .new, then mv; os.replace) has a different inode; one written in-place
+	has a different inode time, even with the same size and write time set back (cp -p, scp -p, touch -r)."""
 	try:
 		st = os.stat(cale or FISIER)
 	except OSError:
@@ -446,8 +446,8 @@ def semn_fisier(cale=None):
 
 
 def citeste(cale=None, acum_la_fisier=False):
-	"""Datele fisierului ({"v", "retele"}), tinute in memorie; fisierul se priveste din nou cel mult o data la
-	VERIFICARE_S (semn_fisier), sau chiar acum (acum_la_fisier). Fara fisier: retele goale."""
+	"""File data ({"v", "networks"}), kept in memory; the file is looked at again at most once at
+	VERIFICARE_S (semn_fisier), or even now (acum_la_fisier). No file: empty networks."""
 	cale = cale or FISIER
 	acum = _monoton()
 	if (not acum_la_fisier and _CACHE["cale"] == cale and _CACHE["date"] is not None and
@@ -464,9 +464,9 @@ def citeste(cale=None, acum_la_fisier=False):
 
 
 def generatie(cale=None):
-	"""Versiunea datelor citite din fisier, dupa ce fisierul a fost privit chiar acum: alt numar = alt fisier de la
-	citirea de dinainte (o scanare noua, un fisier pus de mana, unul sters). Lista retelei (Screens/ChannelSelection.py,
-	hdsReteaLaZi) o tine pe cea de la umplere: alta generatie = lista se umple din nou."""
+	"""Version of data read from file, after the file was checked just now: different number = different file
+	from previous read (a new scan, a manually placed file, one deleted). Network list (Screens/ChannelSelection.py,
+	hdsReteaLaZi) keeps the one from load: different generation = list is reloaded."""
 	citeste(cale, acum_la_fisier=True)
 	return _CACHE["generatie"]
 
@@ -483,7 +483,7 @@ def retea(cheie, cale=None):
 
 
 def _index(cale=None):
-	"""(serviciu (sid, tsid, onid, loc) -> (retea, canal), multiplex (tsid, onid, loc) -> retea), din cache."""
+	"""(service (sid, tsid, onid, location) -> (network, channel), multiplex (tsid, onid, location) -> network), from cache."""
 	date = citeste(cale)
 	if _CACHE["index"] is not None and _CACHE["index"][0] is date:
 		return _CACHE["index"][1], _CACHE["index"][2]
@@ -504,9 +504,9 @@ def _index(cale=None):
 
 
 def pentru_ref(ref, cale=None):
-	"""Ce se stie despre canalul `ref` (text sau eServiceReference): {"retea": numele retelei, "nid", "cheie_retea",
-	"sistem", "lcn": numarul operatorului sau None, "sid", "tsid", "onid", "ns"}, sau None (canal din afara
-	retelelor pastrate, flux, dosar)."""
+	"""What is known about channel `ref` (text or eServiceReference): {"network": network name, "nid", "cheie_retea",
+	"system", "lcn": operator number or None, "sid", "tsid", "onid", "ns"}, or None (channel outside
+	kept networks, stream, folder)."""
 	p = din_ref(ref)
 	if p is None:
 		return None
@@ -526,20 +526,20 @@ def pentru_ref(ref, cale=None):
 		"lcn": lcn if lcn else None, "sid": sid, "tsid": tsid, "onid": onid, "ns": ns}
 
 
-# ------------------------------------------------------------------ lista retelei (lista de canale)
+# ------------------------------------------------------------------ network list (channel list)
 
 def are_lista(r):
-	"""Reteaua are lista ei in lista de canale: macar un canal cu numar."""
+	"""The network has its list in the channel list: at least one numbered channel."""
 	return bool(r and any(not c.get("ascuns") for c in r.get("canale") or []))
 
 
 def liste_ascunse(cale=None):
-	"""Alegerile utilizatorului, dupa cheia retelei, independente de datele scanarii."""
+	"""User choices, by network key, independent of scan data."""
 	return set(x for x in citeste(cale).get("liste_ascunse", []) if isinstance(x, str))
 
 
 def ascunde_lista(cheie, ascunde=True, cale=None):
-	"""Ascunde/arata numai dosarul retelei. Canalele si numerele operatorului raman intacte."""
+	"""Hide/show only the network folder. Channels and operator numbers remain intact."""
 	cale = cale or FISIER
 	date, se_poate = _citeste_fisier(cale)
 	if not se_poate or not any(r.get("cheie") == cheie for r in date.get("retele", []) if isinstance(r, dict)):
@@ -556,7 +556,7 @@ def ascunde_lista(cheie, ascunde=True, cale=None):
 
 
 def retele_cu_lista(loc=None, cale=None):
-	"""Retelele cu lista, toate sau numai ale unui loc ("cablu", "terestru", pozitia), in ordinea fisierului."""
+	"""Networks with list, all or only those of a location ("cable", "terrestrial", position), in file order."""
 	rez = []
 	ascunse = liste_ascunse(cale)
 	for r in retele(cale):
@@ -573,9 +573,9 @@ def _de_felul(c, radio):
 
 
 def randuri_lista(cheie, radio=False, cale=None):
-	"""Randurile listei retelei: [(numarul sau 0, referinta text, nume)]: intai canalele cu numar, in ordinea
-	numerelor (golurile raman goale; doua canale cu acelasi numar raman amandoua), apoi canalele retelei fara numar,
-	dupa nume. Ascunsele de operator nu intra. Numai TV sau numai radio."""
+	"""Network list rows: [(number or 0, text reference, name)]: first numbered channels, in number order
+	(gaps remain empty; two channels with the same number both remain), then network channels without number, by
+	name. Operator-hidden ones do not enter. TV only or radio only."""
 	r = retea(cheie, cale)
 	if r is None:
 		return []
@@ -594,7 +594,7 @@ def randuri_lista(cheie, radio=False, cale=None):
 
 
 def ref_pentru_numar(cheie, numar, radio=False, cale=None):
-	"""Canalul cu numarul operatorului `numar` din lista retelei (primul, cand sunt doua), sau None."""
+	"""Channel with operator number `numar` from the network list (the first, when there are two), or None."""
 	for n, s, _nume in randuri_lista(cheie, radio, cale):
 		if n == numar:
 			return s
@@ -602,14 +602,14 @@ def ref_pentru_numar(cheie, numar, radio=False, cale=None):
 
 
 def semn(cheie):
-	"""Cheia retelei ca un singur cuvant al cererii nucleului (numai litere si cifre): "hdsreteacablu53"."""
+	"""Network key as a single kernel request word (letters and digits only): "hdsreteacablu53"."""
 	return SEMN + re.sub(r"[^a-z0-9]", "x", str(cheie).lower())
 
 
 def cale_lista(r, service_types):
-	"""Calea radacinii listei retelei `r`, dupa felurile de servicii ale listei (service_types din lista de canale,
-	"1:7:1:0:0:0:0:0:0:0:(type == 1) || ..."): canalele locului retelei cu semnul ei, o cerere pe care nucleul o stie
-	(numele unui serviciu nu poate fi semnul, deci conditia e mereu adevarata)."""
+	"""Root path of network list `r`, by service types of the list (service_types from channel list,
+	"1:7:1:0:0:0:0:0:0:0:(type == 1) || ..."): channels of the network location with its flag, a request the kernel
+	knows (a service name cannot be the flag, so the condition is always true)."""
 	i = service_types.rfind(":")
 	loc = POZ_CABLU if r.get("sistem") == "cablu" else POZ_TERESTRU if r.get("sistem") == "terestru" else _int(r.get("poz"))
 	return "%s(satellitePosition == %d) && (name != %s) && %s ORDER BY name" % (service_types[:i + 1], loc,
@@ -620,7 +620,7 @@ _SEMN_IN_CALE = re.compile(r"\(name != (" + SEMN + r"[a-z0-9]+)\)")
 
 
 def retea_din_cale(cale, fisier=None):
-	"""Cheia retelei a carei lista e radacina cu calea `cale`, sau None (alta lista; retea care nu mai e in fisier)."""
+	"""Network key whose list is the root with path `cale`, or None (other list; network no longer in file)."""
 	m = _SEMN_IN_CALE.search(cale or "")
 	if m is None:
 		return None
@@ -631,15 +631,15 @@ def retea_din_cale(cale, fisier=None):
 
 
 def e_cale_de_retea(cale):
-	"""Calea are semnul unei liste de retea (chiar daca reteaua nu mai e in fisier)."""
+	"""Path has the flag of a network list (even if the network is no longer in file)."""
 	return _SEMN_IN_CALE.search(cale or "") is not None
 
 
-# ------------------------------------------------------------------ rezumatul de la sfarsitul scanarii
+# ------------------------------------------------------------------ summary at the end of the scan
 
 def rezumat(corp):
-	"""Retelele unei scanari, pentru ecranul de scanare si web: [{"nume", "nid", "sistem", "frecvente": cate
-	multiplexuri anunta, "cu_numar": canale cu numar gasite, "tv", "radio": dintre ele, "fara_canal"}]."""
+	"""Networks of a scan, for scan screen and web: [{"name", "nid", "system", "frequencies": how many multiplexes
+	announced, "cu_numar": channels with number found, "tv", "radio": among them, "fara_canal"}]."""
 	rez = []
 	for r in din_scanare(corp):
 		vazute = [c for c in r["canale"] if not c.get("ascuns")]

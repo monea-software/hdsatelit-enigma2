@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Asociere directa cu afisajul color, inclusiv pe modele fara LCD."""
+"""Direct association with the color display, including on models without an LCD."""
 from Screens.Screen import Screen
 from Components.ActionMap import ActionMap
 from Components.ConfigList import ConfigListScreen
@@ -38,14 +38,14 @@ class HdsAfisajTableta(Screen, ConfigListScreen):
 		self["key_green"] = Label(_(T.TEXTE["porneste"]))
 		self["key_yellow"] = Label(_(T.TEXTE["refa"]))
 		self["key_blue"] = Label(_(P.TITLU))
-		# AFC1512A: tableta arata ecranele color ale afisajului (aceeasi tema si pictograma ca LCD-ul, cand exista);
-		# stanga/dreapta schimba pe loc, fara salvare separata
+		# AFC1512A: the tablet shows the color screens of the display (same theme and icon as the LCD, when present);
+		# left/right switches on the fly, without separate saving
 		self.tema = ConfigSelection(default=A.temaColor(), choices=A.alegeriColorTema())
 		self.picon = ConfigSelection(default=getattr(getattr(A._cfg(), "color_picon", None), "value", "langa_nume"),
 			choices=A.alegeriColorPicon())
 		ConfigListScreen.__init__(self, [getConfigListEntry(_("Tema afișajului"), self.tema),
 			getConfigListEntry(_("Pictograma canalului"), self.picon)], session=session, on_change=self._schimbat)
-		# alegerea se aplica dupa o clipa fara apasari: stanga/dreapta raman imediate, scrierea setarilor o data
+		# the choice is applied after a moment without presses: left/right remain immediate, settings written once
 		from enigma import eTimer
 		self.amanare = eTimer()
 		self.amanare.callback.append(self._alegere)
@@ -61,7 +61,7 @@ class HdsAfisajTableta(Screen, ConfigListScreen):
 	def _inchide(self):
 		self.inchis = True
 		if self.deAplicat:
-			# alegerea facuta chiar inainte de iesire nu se pierde
+			# the choice made just before exit is not lost
 			self.amanare.stop()
 			self._alegere()
 
@@ -70,8 +70,8 @@ class HdsAfisajTableta(Screen, ConfigListScreen):
 		self.amanare.start(700, True)
 
 	def _alegere(self):
-		"""Tema si pictograma, aplicate pe loc pe tableta (si pe LCD-ul color, cand exista): aceeasi cale ca ecranul
-		afisajului si pagina web (A.seteaza)."""
+		"""Theme and icon, applied on the fly on the tablet (and on the color LCD, when present): same path as the
+		display screen and web page (A.set)."""
 		self.deAplicat = False
 		alese = {}
 		if self.tema.value != A.temaColor():
@@ -118,7 +118,7 @@ class HdsAfisajTableta(Screen, ConfigListScreen):
 	def _salveaza(self, valoare):
 		from twisted.internet import threads
 		self.ocupat = True
-		# Configurarea se valideaza in interfata; scrierea pe disc ramane pe lucrator.
+		# Configuration is validated in the interface; writing to disk remains on the worker.
 		def lucru():
 			c = A._cfg().panou_ecran_browser
 			c.value = valoare

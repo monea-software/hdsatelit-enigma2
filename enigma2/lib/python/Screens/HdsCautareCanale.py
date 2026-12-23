@@ -1,38 +1,38 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Cautarea de canale din lista de canale (tasta TEXT, OK tinut, randul „Caută canal…”, MENU > Cauta canale). Doar in
-imaginea HDSatelit.
+"""Channel search from the channel list (TEXT key, long press OK, "Search channel..." row, MENU > Search channels). Only
+in HDSatelit image.
 
-Ecranul: randul „Nume" (tastele 0-9 ca la SMS, tastatura de pe ecran, tastatura USB), filtrele pe doua coloane (in
-stanga grupurile cu optiuni scurte, in dreapta cele lungi; comutatoare alese cu Stanga/Dreapta si pornite/oprite cu OK;
-Sus/Jos in aceeasi coloana, Stanga de pe prima optiune sau Dreapta de pe ultima trec in cealalta coloana), numarul de
-canale gasite si lista de rezultate (OK porneste canalul). Pe un ecran ingust (alt skin) filtrele raman pe o coloana.
-Datele si regulile filtrelor sunt in Components/HdsIndexCanale.py.
+Screen: "Name" row (0-9 keys like SMS, on-screen keyboard, USB keyboard), two-column filters (left: groups
+with short options, right: long ones; switches selected with Left/Right and toggled with OK; Up/Down in the same
+column, Left from the first option or Right from the last switch to the other column), number of channels found
+and results list (OK starts the channel). On a narrow screen (different skin) filters remain in one column.
+Filter data and rules are in Components/HdsIndexCanale.py.
 
-Tot aici: pornirea culegerii la vizionare (Components/HdsCulegereCanale.py: rezolutia exacta si codecul, accesul, pistele,
-in baza unica Components/HdsBazaCanale.py), o singura data, din ChannelSelection.__init__ prin porneste_masuratori(session).
+Also here: starting collection on viewing (Components/HdsCulegereCanale.py: exact resolution and codec, access, tracks, in
+the unique database Components/HdsBazaCanale.py), once, from ChannelSelection.__init__ via porneste_masuratori(session).
 
-Randurile pistelor: „Are” (teletext, subtitrari DVB / teletext, HbbTV), „Format sunet”, „Sunet” (mono, stereo,
-multicanal), „Piste sunet”, „Limbă sunet” si „Subtitrare”, din baza pistelor (Components/HdsPisteCanale.py), si MENU =
-„Actualizeaza pistele” (trecerea prin transpondere, ecranul HdsActualizarePiste). Cand se cauta numai radio, randurile
-imaginii (rezolutia, codarea video) se ascund. Fara palpaire: filtrele se redeseneaza rand cu rand (_puneFiltre),
-rezultatele numai cand s-au schimbat; gol, numarul, titlul si textele se pun numai cand chiar se schimba.
-„Actualizeaza pistele” se atinge si fara MENU: butonul din capatul randului „Nume” (Dreapta pe „Nume”, apoi OK).
-O trecere oprita sau intrerupta in ultimele 24 de ore (starea din Components/HdsPisteCanale.py, CALE_STARE) se poate
-continua: inaintea intrebarii obisnuite, „Continui de unde a rămas?” cu Continuă / De la capăt (si in pagina web).
+Track rows: "Has" (teletext, DVB subtitles / teletext, HbbTV), "Audio format", "Audio" (mono, stereo,
+multichannel), "Audio tracks", "Audio language" and "Subtitle", from the tracks database (Components/HdsPisteCanale.py),
+and MENU = "Update tracks" (transponder pass, HdsActualizarePiste screen). When searching only radio, image rows
+(resolution, video encoding) are hidden. No flickering: filters are redrawn row by row (_putFilters), results
+only when changed; empty, number, title and texts are set only when they actually change. "Update tracks"
+can also be reached without MENU: button at the end of the "Name" row (Right on "Name", then OK). A pass
+stopped or interrupted in the last 24 hours (status in Components/HdsPisteCanale.py, CALE_STARE) can be resumed:
+before the usual question, "Continue where left off?" with Continue / From scratch (also on the web page).
 
-Firul enigma2: indexul (citirea lamedb-ului si a buchetelor, cam 1-2 s pe receptor cu 8000 de canale) se face pe un
-fir, iar masuratorile si pistele se aplica pe firul enigma2 in felii de cel mult FELIE_S (pregatirea in fundal, mai
-jos); ecranul arata „Se pregătește lista de canale…” pana atunci, iar un index vechi din memorie se foloseste pe loc si
-se inlocuieste cand vine cel nou. Dupa pornire indexul se pregateste singur, la INCALZIRE_MS. Cautarea dupa text ruleaza
-cel mult o data la AMANARE_TEXT_MS: o litera noua o inlocuieste pe cea care astepta.
+enigma2 thread: index (reading lamedb and bouquets, about 1-2 s on receiver with 8000 channels) is done on one
+thread, while measurements and tracks are applied on the enigma2 thread in slices of at most FELIE_S (background
+preparation, below); the screen shows "Preparing channel list..." until then, and an old index from memory is used
+on the spot and replaced when the new one arrives. After boot, the index prepares itself at INCALZIRE_MS. Text search
+runs at most once at AMANARE_TEXT_MS: a new letter replaces the one waiting.
 
-Memoria cautarii (cat merge interfata, una pentru lista TV si una pentru lista radio): textul, filtrele, randul cu
-focus si canalul de sub cursor raman dupa inchiderea ecranului; la deschiderea urmatoare (TEXT, OK tinut, „Caută
-canal…”) cautarea revine la fel, cu cursorul pe canalul pornit acum daca e printre rezultate. Dupa un canal pornit din
-rezultate, lista de canale redeschide singura cautarea la deschiderea ei urmatoare (dupa_zap / de_redeschis, chemate din
-ChannelSelection). Rosu („Șterge filtrele”) sterge si memoria: cautare noua, lista obisnuita.
+Search memory (as long as the interface runs, one for TV list and one for radio list): text, filters, focused row and
+channel under the cursor remain after closing the screen; at the next opening (TEXT, long press OK, "Search channel...")
+the search returns the same, with the cursor on the currently playing channel if it is among the results. After a channel
+is started from results, the channel list automatically reopens the search on its next opening (dupa_zap / de_redeschis,
+called from ChannelSelection). Red ("Clear filters") also clears memory: new search, regular list.
 """
 from enigma import eListboxPythonMultiContent, eTimer, eRCInput, getPrevAsciiCode, getDesktop, gFont, \
 	RT_HALIGN_LEFT, RT_HALIGN_RIGHT, RT_HALIGN_CENTER, RT_VALIGN_CENTER
@@ -55,29 +55,29 @@ from Tools.BoundFunction import boundFunction
 from Tools.NumericalTextInput import NumericalTextInput
 
 TITLU = 'Căutare canale'
-# titlul ecranului (1536 px, HdsBold 40): cam 80 de caractere. Titlul se scrie intreg, cu toate filtrele (un rand
-# care nu incape deruleaza, lib/gui/elabel.h); MAX_TITLU si _incapeTitlu raman numai pentru masurare.
+# screen title (1536 px, HdsBold 40): about 80 characters. Title is written in full, with all filters (a row
+# that doesn't fit scrolls, lib/gui/elabel.h); MAX_TITLU and _fitsTitle remain only for measurement.
 MAX_TITLU = 74
-# pregatirea indexului in fundal (vezi mai jos); False: pe loc, ca inainte (probele de pe PC, fara bucla enigma2)
+# background index preparation (see below); False: on the spot, as before (PC tests, without enigma2 loop)
 IN_FUNDAL = True
-FELIE_S = 0.002            # lasa loc citirii tastelor si desenarii in acelasi cadru
-# 0.7.7 (UIF): cate canale face un pas al feliilor (Index.aplica_treptat; o felie are cel putin un pas). Cu pasul obisnuit
-# (HdsIndexCanale.PAS_TREPTAT, 250) o felie tinea firul enigma2 pana la 170-280 ms pe un SF8008 cu 23.920 de servicii
-# (canalele cu randuri in baza desfac fiecare doua randuri); cu 25, 32-135 ms, la aceeasi suma
+FELIE_S = 0.002            # leaves room for key reading and drawing in the same 0.7.7
+# frame (UIF): how many channels per slice step (Index.aplica_treptat; a slice has at least one step). With the usual step
+# (HdsIndexCanale.PAS_TREPTAT, 250) a slice held the enigma2 thread for up to 170-280 ms on a SF8008 with 23.920 services
+# (channels with rows in the database expand two rows each); with 25, 32-135 ms, at the same sum
 PAS_FELIE = 25
-# PRF0112C: cat asteapta firul enigma2 cand Index.aplica_treptat spune ASTEPTARE_INDEX (lucratorul HdsIndexAplicare sau
-# citirea bazei inca lucreaza). Inainte, _tic chema next() iar si iar pana la FELIE_S: pe ZGEMMA H8.2H Plus .129 (31552
-# de canale) firul enigma2 se invartea 12 ms din 16 si tinea lacatul Python de care avea nevoie lucratorul; pregatirea
-# lua 250-690 s dupa pornire, cu rotita si API-ul web fara raspuns. Acum o singura privire, apoi bucla doarme.
+# PRF0112C: how long the enigma2 thread waits when Index.aplica_treptat says ASTEPTARE_INDEX (worker HdsIndexAplicare or
+# database reading is still working). Before, _tick called next() again and again until FELIE_S: on ZGEMMA H8.2H Plus
+# .129 (31552 channels) the enigma2 thread spun 12 ms out of 16 and held the Python lock needed by the worker; preparation
+# took 250-690 s after boot, with the spinner and web API unresponsive. Now one look, then the loop sleeps.
 ASTEPTARE_MS = 50
-INCALZIRE_MS = 1000       # dupa pornirea interfetei: indexul gata inainte de prima cautare
-AMANARE_TEXT_MS = 180      # cautarea dupa text, cel mult o data in atat; 0 = pe loc
-MAX_RANDURI_GATA = 600     # randurile rezultatelor tinute gata construite (vezi HdsCautareCanale._randRezultat)
-# cifrele: litere mici si cifra (numele se compara fara spatii si semne, deci nu e nevoie de spatiu); 0 si 1 scriu
-# direct cifra
+INCALZIRE_MS = 1000       # after interface boot: index ready before the first search
+AMANARE_TEXT_MS = 180      # text search, at most once in that time; 0 = on the spot
+MAX_RANDURI_GATA = 600     # result rows kept pre-built (see HdsCautareCanale._resultRow) digits: lowercase
+# letters and digit (names are compared without spaces and signs, so no space needed); 0 and 1 write the digit
+# directly
 LITERE_SMS = ('0', '1', 'abc2', 'def3', 'ghi4', 'jkl5', 'mno6', 'pqrs7', 'tuv8', 'wxyz9')
 
-# culorile din skinul HDSatelit si rezerva pentru un alt skin (0xRRGGBB, opac)
+# colors from the HDSatelit skin and reserve for another skin (0xRRGGBB, opaque)
 CULORI = {
 	'text': ('hdsText', 0xF2F4F8),
 	'text2': ('hdsText2', 0xC9D2E3),
@@ -93,16 +93,16 @@ CULORI = {
 }
 
 
-_NIMIC = object()          # „nimic pus inca pe ecran” (vezi HdsCautareCanale._pune)
-ngettext = X.ngettext      # pluralele traduse (numele scurt, ca xgettext sa gaseasca apelurile)
+_NIMIC = object()          # "nothing on screen yet" (see HdsCautareCanale._put)
+ngettext = X.ngettext      # translated plurals (short name, so xgettext finds the calls)
 
-# filtrele pe doua coloane (Components/HdsIndexCanale.py, aceleasi si in pagina /search): randul k are grupul k din
-# stanga si grupul k din dreapta (dintre cele vizibile)
+# two-column filters (Components/HdsIndexCanale.py, same in /search page): row k has group k on the left
+# and group k on the right (among visible ones)
 COLOANA_STANGA = X.COLOANA_STANGA
 COLOANA_DREAPTA = X.COLOANA_DREAPTA
-# sub aceasta latime a listei de filtre (la scara 1920) filtrele stau pe o singura coloana, ca inainte
+# below this filter list width (at 1920 scale) filters stay in one column, as before
 LATIME_DOUA_COLOANE = 1300
-# partea din latime a coloanei din stanga (1712 px in skinul HDSatelit: 800 in stanga, 896 in dreapta)
+# part of the width of the left column (1712 px in skin HDSatelit: 800 on the left, 896 on the right)
 PARTE_STANGA = 800.0 / 1712
 
 
@@ -117,7 +117,7 @@ def _culoare(cheie):
 		c = skin.colorNames.get(nume)
 		if c is not None:
 			v = c.argb()
-			# alfa FF ar fi citit de lista ca „culoare din sablon"; o culoare complet transparenta nu are rost aici
+			# alpha FF would be read by the list as "template color"; a fully transparent color makes no sense here
 			return v & 0xFFFFFF if (v >> 24) == 0xFF else v
 	except Exception:
 		pass
@@ -132,10 +132,10 @@ def _factor():
 
 
 def _font(alias, nume, marime, inaltime):
-	"""(gFont, marimea, inaltimea randului) din aliasul skinului (<alias name="HdsCautare..."/>), altfel rezerva
-	scalata dupa latimea ecranului. Marimea textului (config.osd.fontscale, skin._hds_scaleaza) se aplica la toate
-	trei, ca la skin.getListFont: inainte se marea numai fontul, iar marimea si inaltimea randului ramaneau cele din
-	skin, deci textul casutelor (asezat cu ele) cobora si se taia jos de la 110 %. La 100 % nu se schimba nimic."""
+	"""(gFont, size, row height) from skin alias (<alias name="HdsCautare..."/>), otherwise scaled reserve
+	based on screen width. Text size (config.osd.fontscale, skin._hds_scale) applies to all three, like
+	skin.getListFont: before, only the font was scaled, and the row size and height remained those from the skin, so
+	box text (positioned with them) would drop and get cut off at the bottom by 110 %. At 100 % nothing changes."""
 	try:
 		import skin
 		scaleaza = getattr(skin, "_hds_scaleaza", int)
@@ -148,21 +148,21 @@ def _font(alias, nume, marime, inaltime):
 	return gFont(nume, scaleaza(int(marime * f))), scaleaza(int(marime * f)), scaleaza(int(inaltime * f))
 
 
-# ---------------------------------------------------------------- culegerea la vizionare
+# ---------------------------------------------------------------- collection on viewing
 
 _culegator = None
 
 
 def porneste_masuratori(session):
-	"""Pornita o singura data, din ChannelSelection.__init__ (numele ramane pentru apelantii de dinainte). Tot de aici
-	pleaca pregatirea indexului dupa pornire (INCALZIRE_MS), ca prima cautare sa nu astepte."""
+	"""Started once, from ChannelSelection.__init__ (name remains for previous callers). Also from here starts
+	index preparation after boot (INCALZIRE_MS), so the first search doesn't wait."""
 	porneste_culegator(session)
 	_incalzeste()
 
 
 def porneste_culegator(session):
-	"""Culegerea unita (Components/HdsCulegereCanale.py): rezolutia si codecul, accesul, PID-urile si pistele
-	canalului privit, in baza unica, cu ceasurile bazei. Daca nu porneste, ramane culegerea pistelor de dinainte."""
+	"""Unified collection (Components/HdsCulegereCanale.py): resolution and codec, access, PIDs and tracks of the watched
+	channel, in the unique database, with database clocks. If it doesn't start, the previous track collection remains."""
 	global _culegator
 	if _culegator is None:
 		try:
@@ -177,19 +177,19 @@ def porneste_culegator(session):
 
 
 def index_cu_piste(fortat=False):
-	"""Indexul cautarii cu masuratorile si cu pistele din baza (acelasi pentru ecran si pentru pagina web), facut pe
-	loc, pe firul care cheama (pentru apelantii care il vor imediat, de ex. pagina Canale; ecranul si /search folosesc
+	"""Search index with measurements and database tracks (same for screen and web page), done on the spot,
+	on the calling thread (for callers who want it immediately, e.g., Channels page; screen and /search use
 	cere_index / index_pentru_web)."""
 	b = P.baza()
 	return X.incarca(X.DIRECTOR, _pozitii_feed(), masurari_curente(), fortat, piste=b.trasaturi(),
 		versiune_piste=b.versiune, limba_receptor=P.limba_receptor(), nume_limba=P.nume_limba)
 
 
-# ---------------------------------------------------------------- pregatirea indexului in fundal
+# ---------------------------------------------------------------- background index preparation
 
 def index_la_zi():
-	"""Indexul din memorie, daca e la zi fata de fisiere, masuratori si piste; altfel None. Cateva os.stat si doua
-	versiuni, deci se poate chema la fiecare deschidere a cautarii si la fiecare cerere web."""
+	"""Index from memory, if up to date with files, measurements and tracks; otherwise None. A few os.stat
+	and two versions, so it can be called at every search opening and every web request."""
 	index = X.din_memorie(X.semnatura(X.DIRECTOR, _pozitii_feed()))
 	if index is None:
 		return None
@@ -200,16 +200,16 @@ def index_la_zi():
 
 
 class _Pregatire(object):
-	"""Un index nou: citirea lamedb-ului si a buchetelor si Index(...) pe un fir (HdsIndexCanale.construieste, numai
-	fisiere si obiecte noi); apoi, pe firul enigma2, masuratorile si pistele (priviri peste baza unica, care se citesc
-	numai de aici) in felii de cel mult FELIE_S (Index.aplica_treptat). La sfarsit indexul intra in memorie si merge la
-	ascultatori. Indexul vechi din memorie nu se atinge cat timp se pregateste cel nou. Firul face pauze (HdsIndexCanale.Ritm)
-	inclusiv cand il asteapta un ascultator sau pagina /search."""
+	"""A new index: reading lamedb and bouquets and Index(...) on a thread (HdsIndexCanale.build, only new files and
+	objects); then, on the enigma2 thread, measurements and tracks (looks over the unique database, read only from
+	here) in slices of at most FELIE_S (Index.aplica_treptat). At the end, the index enters memory and goes to listeners.
+	The old index in memory is not touched while the new one is being prepared. The thread pauses (HdsIndexCanale.Rhythm)
+	including when a listener or the /search page waits for it."""
 
 	def __init__(self, fir=None, ceas=None):
 		self.ascultatori = []
-		# 0.7.7 (EPG3): o cerere din pagina /search (index_pentru_web) care a gasit pregatirea in lucru; ca un ecran care
-		# asteapta; pauzele firului raman active (HdsIndexCanale.Ritm)
+		# 0.7.7 (EPG3): a request from the /search page (index_pentru_web) that found preparation in progress; like a screen
+		# waiting; thread pauses remain active (HdsIndexCanale.Rhythm)
 		self.grabita = False
 		self.gata = False
 		self._rez = {}
@@ -238,11 +238,15 @@ class _Pregatire(object):
 		t0 = _timp()
 		self._inceput = t0
 		self._fir = fir or _fir_implicit
-		self._fir(self._construieste)
+		try:
+			self._fir(self._construieste)
+		except (RuntimeError, MemoryError) as e:
+			# LOT2212A: no resources for a thread: the same end as for an index that could not be made.
+			self._rez.update(eroare=e, gata=True)
 		self._ceas.start(40, False)
 
 	def _construieste(self):
-		# Chiar si verificarea semnaturii poate astepta discul; niciun stat al buchetelor pe interfata.
+		# Even signature verification can wait for the disk; no bouquet stat on the interface.
 		try:
 			if X.din_memorie() is not None:
 				sem = X.semnatura(X.DIRECTOR, self._pozitii)
@@ -256,8 +260,8 @@ class _Pregatire(object):
 		self._construiesteComplet()
 
 	def _construiesteComplet(self):
-		# pe fir: nimic din enigma2, nimic comun. 0.7.7 (EPG3): cu pauze (HdsIndexCanale.Ritm), ca firul enigma2 sa nu
-		# astepte lacatul Python cat se face indexul dupa pornire (INCALZIRE_MS)
+		# on thread: nothing from enigma2, nothing common. 0.7.7 (EPG3): with pauses (HdsIndexCanale.Rhythm), so the enigma2 thread
+		# doesn't wait for the Python lock while the index is made after boot (INCALZIRE_MS)
 		try:
 			if self._separat:
 				self._rez['index'] = X.index_din_proces(X.DIRECTOR, self._pozitii,
@@ -272,7 +276,7 @@ class _Pregatire(object):
 		self._rez["gata"] = True
 
 	def _cu_pauze(self):
-		"""Firul cedeaza si cand lista sau pagina web asteapta rezultatul."""
+		"""The thread yields even when the list or web page waits for the result."""
 		return True
 
 	def _tic(self):
@@ -309,14 +313,14 @@ class _Pregatire(object):
 				b = P.baza()
 				self._lucru = self.index.aplica_treptat(masurari_curente(), b.trasaturi(), b.versiune,
 					P.limba_receptor(), P.nume_limba, pas=min(PAS_FELIE, X.PAS_TREPTAT))
-				# 0.7.5 (PRN): feliile la cativa ms una de alta, fiecare pornita abia DUPA ce s-a terminat cea dinainte
-				# (ceas cu o singura bataie, pornit din nou mai jos). Un ceas repetat de 4 ms cu felii de 12 ms ramanea
-				# mereu in urma (lib/base/ebase.cpp, eTimer::activate: nextActivation += interval), iar bucla enigma2 il
-				# chema iar si iar fara sa mai citeasca tastele: cu 39120 de canale, 6,5 s fara telecomanda la
-				# 82 s dupa pornire, masurat de HdsPaznic punctul 10. Acum intre felii bucla ia tastele si deseneaza.
+				# 0.7.5 (PRN): slices a few ms apart, each started only AFTER the previous one finished (single-beat
+				# clock, started again below). A clock repeated by 4 ms with slices of 12 ms always lagged behind
+				# (lib/base/ebase.cpp, eTimer::activate: nextActivation += interval), and the enigma2 loop called it
+				# again and again without reading keys: with 39120 channels, 6,5 s without remote control at
+				# 82 s after boot, measured by HdsPaznic point 10. Now between slices the loop takes keys and draws.
 				self._ceas.stop()
-			# cel putin o bucata pe bataie, apoi cat mai incape in FELIE_S; cat lucratorul inca lucreaza (ASTEPTARE_INDEX),
-			# bucla doarme ASTEPTARE_MS in loc sa se invarta (PRF0112C)
+			# at least one piece per beat, then as much as fits in FELIE_S; while the worker is still working (ASTEPTARE_INDEX),
+			# the loop sleeps ASTEPTARE_MS instead of spinning (PRF0112C)
 			capat = _timp() + limita_s(FELIE_S, .006)
 			while True:
 				if next(self._lucru) is X.ASTEPTARE_INDEX:
@@ -360,14 +364,14 @@ _ceasIncalzire = []
 
 
 def _timp():
-	# 0.7.5 (PRN): ceasul monoton; ora de perete sare la NTP (SF8008 n-are ceas cu baterie) si o felie intinsa pe o
-	# sarire inapoi ar tine firul principal pana se termina tot indexul
+	# 0.7.5 (PRN): monotonic clock; wall clock jumps to NTP (SF8008 has no battery clock) and a slice stretched over a
+	# jump back would hold the main thread until the whole index finishes
 	import time
 	return time.monotonic()
 
 
 def _dormi(secunde):
-	# pauzele firului indexului (HdsIndexCanale.Ritm); inlocuita in probe
+	# index thread pauses (HdsIndexCanale.Rhythm); replaced in tests
 	import time
 	time.sleep(secunde)
 
@@ -378,8 +382,8 @@ def _fir_implicit(functie):
 
 
 def porneste_pregatirea(la_gata=None):
-	"""Pregateste un index nou in fundal (o singura pregatire odata; cererile care vin intre timp o asteapta pe
-	aceeasi). la_gata(index sau None) se cheama pe firul enigma2."""
+	"""Prepares a new index in the background (only one preparation at a time; requests coming in between wait for the
+	same one). la_gata(index or None) is called on the enigma2 thread."""
 	lucrare = _pregatire[0]
 	if lucrare is None:
 		lucrare = _pregatire[0] = _Pregatire()
@@ -395,9 +399,9 @@ def nu_mai_astepta(la_gata):
 
 
 def cere_index(la_gata):
-	"""Indexul la zi pentru ecran: fisierele se verifica in fundal, la_gata(index) vine pe interfata dupa verificare
-	(sau pe loc cu IN_FUNDAL = False). -> indexul vechi din memorie, de folosit pana atunci,
-	sau None (niciunul inca: „Se pregătește lista de canale…”)."""
+	"""Up-to-date index for the screen: files are checked in the background, la_gata(index) comes to the interface after
+	verification (or on the spot with IN_FUNDAL = False). -> old index from memory, to be used
+	until then, or None (none yet: "Preparing channel list...")."""
 	if not IN_FUNDAL:
 		index = index_cu_piste()
 		la_gata(index)
@@ -407,8 +411,8 @@ def cere_index(la_gata):
 
 
 def index_pentru_web():
-	"""Indexul pentru pagina /search: cel din memorie, pe loc (la zi sau vechi, iar cel vechi porneste pregatirea unuia
-	nou); None cat inca nu exista niciunul (pagina intreaba din nou peste putin)."""
+	"""Index for /search page: the one in memory, on the spot (up to date or old, and the old one starts preparation
+	of a new one); None while none exists yet (page asks again shortly)."""
 	if not IN_FUNDAL:
 		return index_cu_piste()
 	porneste_pregatirea().grabita = True
@@ -423,8 +427,8 @@ def _incalzeste():
 	try:
 		ceas = eTimer()
 		def dupa_prima_interfata():
-			# Ceasul poate veni in timp ce prima bara inca se construieste.
-			# Cererile explicite ale cautarii raman disponibile intre timp.
+			# The clock can arrive while the first bar is still building.
+			# Explicit search requests remain available in the meantime.
 			from Components.HdsDateFundal import dupaPornire
 			dupaPornire(porneste_pregatirea, 'index canale')
 		ceas.callback.append(dupa_prima_interfata)
@@ -435,17 +439,17 @@ def _incalzeste():
 
 
 def canale_de_citit(canale):
-	"""Numai canalele DVB (din lamedb): fluxurile nu au PMT de citit."""
+	"""Only DVB channels (from lamedb): streams have no PMT to read."""
 	return [c for c in canale if P.transponder_din_ref(c.ref) is not None]
 
 
 def fara_piste(c):
-	"""Canalul nu are inregistrare in baza pistelor (un canal citit fara nicio pista nu mai e „fara piste”)."""
+	"""Channel has no record in the tracks database (a channel read without any track is no longer "without tracks")."""
 	return not c.stiut
 
 
 def _protejat(ref):
-	"""Canalul e sub controlul parental? Atunci „Actualizeaza” nu il porneste (Components/ParentalControl.py 143)."""
+	"""Is the channel under parental control? Then "Update" does not start it (Components/ParentalControl.py 143)."""
 	try:
 		from Components.config import config
 		pc = config.ParentalControl
@@ -468,7 +472,7 @@ def _inregistrari(session):
 		return False
 
 
-# actualizarea in curs (una singura) si ultima stare, pentru pagina web
+# update in progress (only one) and last status, for the web page
 _actualizare = {'ecran': None, 'ultima': None}
 
 
@@ -488,8 +492,8 @@ def opreste_actualizare():
 
 
 def sari_pozitia_actualizare():
-	"""„Sari peste satelitul acesta” (tasta GALBEN pe televizor, butonul din /search). -> textul pozitiei lasate, sau
-	None (nicio trecere in lucru)."""
+	""""Skip this satellite" (YELLOW key on TV, button in /search). -> text of the skipped position, or
+	None (no pass in progress)."""
 	ecran = _actualizare['ecran']
 	if ecran is not None:
 		return ecran.keySari()
@@ -497,7 +501,7 @@ def sari_pozitia_actualizare():
 
 
 def text_ramas(secunde):
-	"""„mai durează cam N minute”, dupa timpii masurati; sub un minut, „mai e mai puțin de un minut”."""
+	""""takes about N more minutes", based on measured times; under a minute, "less than a minute left"."""
 	if secunde < 60:
 		return _('mai e mai puțin de un minut')
 	minute = (int(secunde) + 30) // 60
@@ -505,10 +509,10 @@ def text_ramas(secunde):
 
 
 def porneste_actualizare(session, grupuri, motor=None, la_gata=None, facute=None, inainte=0, neprinse=None, lasate=None):
-	"""Porneste trecerea prin transpondere, cu ecranul de progres pe televizor. -> None, sau textul pentru om cand nu se
-	poate (merge deja, o inregistrare tine tunerul, nimic de citit). facute / inainte: reluarea unei treceri oprite
-	(P.reluare): cheile transponderelor terminate atunci si cate sunt din planul de acum. neprinse: pozitiile fara
-	semnal niciodata incercate la cererea omului; lasate: cele scoase din plan (Components/HdsIstoricSemnal.py)."""
+	"""Starts transponder pass, with progress screen on TV. -> None, or text for the human when not possible (already
+	running, a recording holds the tuner, nothing to read). done / before: resuming a stopped pass (P.resume):
+	transponder keys finished then and how many are in the current plan. uncaptured: positions without signal
+	never attempted at human request; skipped: those removed from the plan (Components/HdsIstoricSemnal.py)."""
 	if _actualizare['ecran'] is not None:
 		return _('Actualizarea pistelor merge deja.')
 	if not grupuri:
@@ -531,11 +535,11 @@ def porneste_actualizare(session, grupuri, motor=None, la_gata=None, facute=None
 
 _ceasuriDupaScanare = []
 _ultimaScanarePiste = None
-INTREBARE_DUPA_SCANARE_S = 30     # fara raspuns: „Nu” (de ex. scanarea pornita din web, cu nimeni la televizor)
+INTREBARE_DUPA_SCANARE_S = 30     # no response: "No" (e.g., scan started from web, with no one at the TV)
 
 
 def noteaza_dupa_scanare(scanat):
-	"""Oferta din rezultat si din web ramane limitata la scanarea terminata."""
+	"""Offer from result and web remains limited to the finished scan."""
 	global _ultimaScanarePiste
 	_ultimaScanarePiste = scanat
 	_noteazaScanarea(scanat)
@@ -548,12 +552,12 @@ def canale_ultima_scanare(index):
 
 
 def intreaba_dupa_scanare(session, intarziere_ms=500, scanat=None):
-	"""Chemata la alegerea explicita a citirii pistelor din rezultatul scanarii. Nu face nimic pe loc:
-	ecranul de scanare se inchide fara sa astepte. Dupa `intarziere_ms`, cand stiva de ecrane s-a asezat, indexul se
-	citeste din nou (lamedb tocmai s-a scris) si, daca sunt canale fara piste stiute, omul e intrebat daca le citeste
-	acum, cu aceeasi trecere ca "Actualizeaza". Orice eroare ramane aici (jurnal), nu ajunge la scanare.
-	scanat: ce a trecut prin scanare (Components/ServiceScan.hdsCeAScanat): intrebarea cuprinde numai canalele de
-	acolo (canale_dupa_scanare); None = tot indexul."""
+	"""Called on explicit choice of reading tracks from scan result. Does nothing on the spot: scan screen
+	closes without waiting. After `intarziere_ms`, when the stack of screens has settled, the index is read again (lamedb
+	was just written) and, if there are channels without known tracks, the human is asked if they want to read them
+	now, with the same pass as "Update". Any error remains here (log), does not reach the scan. scanned:
+	what passed through the scan (Components/ServiceScan.hdsCeAScanat): the question includes only channels from
+	there (canale_dupa_scanare); None = whole index."""
 	try:
 		ceas = eTimer()
 		_ceasuriDupaScanare.append(ceas)
@@ -572,8 +576,8 @@ def intreaba_dupa_scanare(session, intarziere_ms=500, scanat=None):
 
 
 def _noteazaScanarea(scanat):
-	"""Transponderele care au dat tabele in scanare au avut semnal: intra in istoricul semnalului
-	(Components/HdsIstoricSemnal.py; calitatea nu se stie aici)."""
+	"""Transponders that gave tables in the scan had signal: enter signal history
+	(Components/HdsIstoricSemnal.py; quality is not known here)."""
 	transpondere = (scanat or {}).get('transpondere')
 	if not transpondere:
 		return
@@ -582,7 +586,7 @@ def _noteazaScanarea(scanat):
 		ist = I.istoric()
 		for ns, tsid, onid in transpondere:
 			ist.noteaza(ns, tsid, onid)
-		# o scanare intreaga = o scriere (numai cand a adus ceva nou fata de ce era scris)
+		# one full scan = one write (only when it brought something new compared to what was written)
 		if ist.nou:
 			ist.salveaza()
 	except Exception as e:
@@ -593,14 +597,14 @@ def _intreabaDupaScanare(session, scanat=None):
 	_noteazaScanarea(scanat)
 	if _actualizare['ecran'] is not None or _inregistrari(session):
 		return
-	# lamedb tocmai s-a scris: indexul nou se pregateste in fundal (1-2 s pe receptor), apoi intrebarea
+	# lamedb was just written: new index is prepared in the background (1-2 s on receiver), then the question
 	cere_index(lambda index: index is not None and _intreabaDupaScanareCu(session, index, scanat))
 
 
 def din_scanare(c, scanat):
-	"""Canalul a trecut prin scanarea `scanat`? Pozitia lui (din index: pozitia orbitala, "cablu", "terestru") e printre
-	pozitiile scanarii si, cand nucleul a dat transponderele scanate, transponderul lui (namespace, tsid, onid) e unul
-	dintre ele. scanat None: orice canal."""
+	"""Did the channel pass through the `scanat` scan? Its position (from index: orbital position, "cable", "terrestrial") is
+	among the scan positions and, when the kernel gave the scanned transponders, its transponder (namespace, tsid, onid) is
+	one of them. scanned None: any channel."""
 	if scanat is None:
 		return True
 	pozitii = scanat.get('pozitii')
@@ -615,12 +619,12 @@ def din_scanare(c, scanat):
 
 
 def canale_dupa_scanare(index, scanat=None):
-	"""Canalele DVB fara piste stiute care au trecut prin scanarea `scanat` (pentru intrebarea de dupa scanare)."""
+	"""DVB channels without known tracks that passed through the `scanat` scan (for the question after the scan)."""
 	return [c for c in canale_de_citit(index.canale) if fara_piste(c) and din_scanare(c, scanat)]
 
 
 def are_motor_pentru(grupuri):
-	"""Antena cu motor conteaza numai cand trecerea are si canale de satelit (cablul si terestrul nu o misca)."""
+	"""Motorized antenna matters only when the pass also has satellite channels (cable and terrestrial do not move it)."""
 	return any(isinstance(g.poz, int) for g in grupuri) and P.are_motor()
 
 
@@ -647,8 +651,8 @@ def _intreabaDupaScanareCu(session, index, scanat=None):
 
 
 class HdsActualizarePiste(Screen):
-	"""Progresul trecerii prin transpondere („Actualizeaza pistele”). EXIT opreste si revine la canalul de dinainte.
-	Sta jos pe ecran, peste imagine; skinul HDSatelit nu are ecranul, deci se foloseste cel de aici."""
+	"""Transponder pass progress ("Update tracks"). EXIT stops and returns to the previous channel. Stays at the bottom
+	of the screen, over the image; HDSatelit skin doesn't have the screen, so the one here is used."""
 	skin = """
 	<screen name="HdsActualizarePiste" resolution="1920,1080" position="center,center" size="1100,190" title="Pistele canalelor" flags="wfNoBorder" backgroundColor="#1010162A">
 		<widget name="titlu" position="24,12" size="1052,44" font="Regular;30" foregroundColor="#00F2F4F8" backgroundColor="#1010162A" transparent="1" valign="center" noWrap="1" />
@@ -673,7 +677,7 @@ class HdsActualizarePiste(Screen):
 		self['indiciu'] = Label(_('EXIT oprește și revine la canalul de dinainte'))
 		self['actiuni'] = ActionMap(['OkCancelActions', 'ColorActions'], {'cancel': self.keyOpreste, 'ok': self._nimic,
 			'yellow': self.keySari}, -1)
-		# pornirea dupa ce ecranul se vede (nu din onLayoutFinish: o trecere fara nimic de facut s-ar inchide acolo)
+		# start after the screen is visible (not from onLayoutFinish: a pass with nothing to do would close there)
 		self.ceasPornire = eTimer()
 		self.ceasPornire.callback.append(self._porneste)
 		self.onLayoutFinish.append(self._laLayout)
@@ -705,22 +709,22 @@ class HdsActualizarePiste(Screen):
 	def _pas(self, stare):
 		text = _('Transponderul %d din %d') % (stare['pas'], stare['total'])
 		if stare.get('rotire') and stare['pozitie']:
-			# numai cand nucleul spune ca motorul merge (P.Actualizare.stare); semnalul se asteapta abia dupa, deci nu e
-			# o blocare
+			# only when the kernel says the motor is running (P.Update.status); signal is expected only after, so it's not
+			# a block
 			text += ' · ' + _('Antena se rotește spre %s') % stare['pozitie']
 		elif stare.get('astept_semnal'):
-			# dupa comanda de mutare, fara dovada ca motorul merge, cat tunerul nu a prins inca semnal: numai ce se stie
-			# sigur, frecventa si secundele ramase pana la transponderul urmator
+			# after move command, without proof that the motor is running, while the tuner hasn't caught a signal yet: only what is
+			# known for sure, frequency and seconds remaining until the next transponder
 			text += (' · ' + stare['pozitie'] if stare['pozitie'] else '') + ' · ' + P.text_asteptare_semnal(stare)
 		else:
 			text += (' · ' + stare['pozitie'] if stare['pozitie'] else '') + (' · ' + stare['canal'] if stare['canal'] else '')
 		self['stare'].setText(text)
-		# la zero alta fraza: text_numar(0) e „Niciun canal”, facut pentru inceput de rand
+		# at zero another phrase: text_numar(0) is "No channel", made for the beginning of a row
 		detalii = _('Pistele citite la %s') % X.text_numar(stare['citite']) if stare['citite'] > 0 else 			_('Nicio pistă citită încă')
 		if stare.get('ramas_s') is not None and stare.get('activ'):
 			detalii += ' · ' + text_ramas(stare['ramas_s'])
 		self['detalii'].setText(detalii)
-		# GALBEN numai cand e ceva de sarit; pozitia lasata se spune pana la pasul urmator al altei pozitii
+		# YELLOW only when there is something to skip; skipped position is stated until the next step of another position
 		indiciu = _('EXIT oprește și revine la canalul de dinainte')
 		if stare.get('poate_sari') and stare.get('pozitie'):
 			indiciu += ' · ' + (_('GALBEN: sari peste satelitul acesta') if stare.get('satelit') else
@@ -736,7 +740,7 @@ class HdsActualizarePiste(Screen):
 		self.close(stare)
 
 	def keySari(self):
-		"""GALBEN: transponderele ramase de pe pozitia de acum se lasa, trecerea merge la pozitia urmatoare."""
+		"""YELLOW: remaining transponders from the current position are skipped, the pass goes to the next position."""
 		if self.actualizare is None:
 			return None
 		return self.actualizare.sari_pozitia()
@@ -751,8 +755,8 @@ class HdsActualizarePiste(Screen):
 
 
 def masurari_curente():
-	"""Rezolutia si codecul masurate, {cheie: [inaltime, progresiv, cod]}, din baza unica (privire desfacuta la
-	cerere; aceeasi baza pe care o scrie culegerea, deci ce s-a masurat acum se vede imediat)."""
+	"""Resolution and codec measured, {key: [height, progressive, code]}, from the unique database (view expanded on
+	request; same database that the collection writes, so what was measured now is seen immediately)."""
 	return X.masuratori().toate()
 
 
@@ -760,10 +764,10 @@ def _curata_id(feed_id):
 	return ''.join(ch for ch in str(feed_id) if ch.isalnum() or ch in '_-.')[:64]
 
 
-# buchetele DAB+ / DVB-T2 si semnul (adresa releului) care arata ca buchetul are cel putin un post
+# DAB+ / DVB-T2 bouquets and the sign (relay address) showing that the bouquet has at least one station
 _BUCHETE_FEED = (('dab', 'userbouquet.hds_dab.radio', b'/dab/'), ('t2', 'userbouquet.hds_t2.tv', b'/t2/'))
-# rezultatul ultimei citiri, tinut dupa semnatura buchetelor (mtime, marime): listele (zeci de KB de JSON) nu se mai
-# citesc pe firul enigma2 la fiecare index_la_zi
+# result of the last read, kept after bouquet signature (mtime, size): lists (tens of KB of JSON) are no longer read
+# on the enigma2 thread at every index_la_zi
 _POZITII = {'semn': None, 'rez': {}}
 
 
@@ -780,7 +784,7 @@ def _semn_buchete():
 
 
 def _buchet_cu_posturi(cale, prefix):
-	"""Buchetul are cel putin o intrare a releului (cateva KB, citit numai cand i s-a schimbat semnatura)."""
+	"""The bouquet has at least one relay entry (a few KB, read only when its signature has changed)."""
 	try:
 		with open(cale, 'rb') as f:
 			return prefix in f.read(262144)
@@ -789,8 +793,8 @@ def _buchet_cu_posturi(cale, prefix):
 
 
 def _pozitii_feed():
-	"""{('dab'|'t2', feed): pozitie} din listele DAB+ / DVB-T2, numai pentru buchetele care au posturi. Un buchet
-	gol (pus la pornire, inainte de prima scanare) nu are pozitii de cautat, deci listele nu se citesc."""
+	"""{('dab'|'t2', feed): position} from DAB+ / DVB-T2 lists, only for bouquets that have stations. An empty
+	bouquet (set at boot, before the first scan) has no positions to search, so the lists are not read."""
 	import os
 	semn = _semn_buchete()
 	if semn == _POZITII['semn']:
@@ -814,16 +818,16 @@ def _pozitii_feed():
 	return rez
 
 
-# ---------------------------------------------------------------- memoria cautarii
+# ---------------------------------------------------------------- search memory
 
-# {False: lista TV, True: lista radio} -> starea ecranului la inchidere (vezi HdsCautareCanale._tineMinte), plus
-# „ales” (cheia canalului pornit din rezultate) si „redeschide” (pus de dupa_zap, consumat de de_redeschis)
+# {False: TV list, True: radio list} -> screen state at closing (see HdsCautareCanale._tineMinte), plus "chosen"
+# (key of the channel started from results) and "reopen" (set by dupa_zap, consumed by de_redeschis)
 _memorie = {}
 
 
 def cheie_canal(ref):
-	"""Cheia de comparat a unei referinte text: aceeasi pentru Canal.ref (hex cu litere mari, din lamedb) si pentru
-	referinta canalului pornit (HdsIndexCanale.cheie_din_ref; o referinta pe care nu o intelege ramane ea insasi)."""
+	"""Comparison key for a text reference: the same for Canal.ref (hex with uppercase letters, from lamedb) and for the
+	reference of the started channel (HdsIndexCanale.cheie_din_ref; a reference it does not understand remains as is)."""
 	if not ref:
 		return None
 	return X.cheie_din_ref(ref) or ref
@@ -834,12 +838,12 @@ def _cheie(canal):
 
 
 def memoria(radio):
-	"""Starea tinuta minte a cautarii listei TV (radio False) sau radio, ori None."""
+	"""The remembered state of the TV search (radio False) or radio, or None."""
 	return _memorie.get(bool(radio))
 
 
 def uita_cautarea(radio=None):
-	"""Sterge memoria unei liste (sau a amandurora, radio None)."""
+	"""Clears the memory of a list (or both, radio None)."""
 	if radio is None:
 		_memorie.clear()
 	else:
@@ -847,12 +851,12 @@ def uita_cautarea(radio=None):
 
 
 def _implicita(radio, g, valori):
-	# alegerea cu care se deschide cautarea din lista radio (Radio + DAB+ in „Tip”) nu e un filtru pus de om
+	# the choice with which the search opens from the radio list (Radio + DAB+ in "Type") is not a user-defined filter
 	return radio and g == 'tip' and set(valori) <= X.TIPURI_NUMAI_RADIO
 
 
 def are_criterii(m, radio=False):
-	"""Memoria are un nume cautat sau un filtru pus de om (altfel rezultatele sunt lista obisnuita)."""
+	"""The memory has a searched name or a user-defined filter (otherwise the results are the usual list)."""
 	if not m:
 		return False
 	if m.get('text'):
@@ -861,8 +865,8 @@ def are_criterii(m, radio=False):
 
 
 def dupa_zap(radio, ref):
-	"""Lista de canale a pornit canalul `ref`, ales in rezultatele cautarii ei: la deschiderea urmatoare a listei
-	cautarea se redeschide (de_redeschis), cu cursorul pe el."""
+	"""The channel list started channel `ref`, chosen in its search results: at the next opening of the list, the
+	search reopens (de_redeschis), with the cursor on it."""
 	m = _memorie.get(bool(radio))
 	if m is not None:
 		m['redeschide'] = True
@@ -870,10 +874,10 @@ def dupa_zap(radio, ref):
 
 
 def de_redeschis(radio, ref_curent):
-	"""Chemata la fiecare deschidere a listei de canale. -> True o singura data dupa dupa_zap, daca memoria are
-	criterii si canalul de acum e tot cel pornit din rezultate; dupa P+/P-, cifre sau ghid lista se deschide obisnuit,
-	acolo unde e canalul de acum (TEXT aduce tot cautarea tinuta minte). Semnul se sterge oricum, deci intoarcerea in
-	lista dupa inchiderea cautarii nu o mai redeschide."""
+	"""Called at every opening of the channel list. -> True only once after dupa_zap, if the memory has criteria and
+	the current channel is still the one started from the results; after P+/P-, digits or guide, the list opens normally,
+	where the current channel is (TEXT brings back the remembered search). The flag is cleared anyway, so returning to
+	the list after closing the search does not reopen it."""
 	m = _memorie.get(bool(radio))
 	if not m or not m.get('redeschide'):
 		return False
@@ -882,10 +886,10 @@ def de_redeschis(radio, ref_curent):
 	return bool(cheie) and cheie == m.get('ales') and are_criterii(m, radio)
 
 
-# ---------------------------------------------------------------- ecranul
+# ---------------------------------------------------------------- the screen
 
 class HdsCautareCanale(Screen, HelpableScreen):
-	# rezerva pentru un skin fara acest ecran (skinul HDSatelit il are, cu aliasurile de fonturi HdsCautare*)
+	# reserve for a skin without this screen (the HDSatelit skin has it, with font aliases HdsCautare*)
 	skin = """
 	<screen name="HdsCautareCanale" position="center,center" size="1200,660" title="Căutare canale">
 		<widget name="filtre" position="10,10" size="1180,231" itemHeight="33" selectionDisabled="1" scrollbarMode="showNever" transparent="1" zPosition="2" />
@@ -901,55 +905,55 @@ class HdsCautareCanale(Screen, HelpableScreen):
 	</screen>"""
 
 	def __init__(self, session, radio=False, refCurent=None, redeschisa=False):
-		"""refCurent: referinta canalului pornit acum (cursorul merge pe el daca e printre rezultate); redeschisa: lista
-		de canale redeschide cautarea dupa un canal pornit din ea (focusul in lista de rezultate)."""
+		"""refCurent: reference of the currently started channel (the cursor moves to it if it is among the results); reopened:
+		the channel list reopens the search after a channel started from it (focus in the results list)."""
 		Screen.__init__(self, session)
 		HelpableScreen.__init__(self)
 		self.setTitle(_(TITLU))
 
 		self.index = None
 		self.text = ''
-		self.inAsteptare = ''          # litera SMS inca neconfirmata (se mai poate schimba cu aceeasi tasta)
+		self.inAsteptare = ''          # SMS letter not yet confirmed (can still be changed with same key)
 		self.selectie = dict((g, set()) for g in X.GRUPURI)
 		if radio:
 			self.selectie['tip'] = set(('radio', 'dab'))
 		self.radio = radio
-		self.randuri = ['nume']    # „nume” si grupurile vizibile, in ordinea randurilor de pe ecran (stanga, dreapta)
-		self.rand = 0              # focusul: pozitia grupului in self.randuri
-		self.asezare = [('nume', None)]   # randurile de pe ecran: (grupul din stanga, grupul din dreapta sau None)
-		self.locuri = {'nume': (0, 0)}    # grup -> (randul de pe ecran, coloana 0 stanga / 1 dreapta)
-		self.parte = 0             # coloana in care se intra de pe „Nume” cu Jos
+		self.randuri = ['nume']    # "name" and visible groups, in the order of the rows on the screen (left, right)
+		self.rand = 0              # focus: group position in self.randuri
+		self.asezare = [('nume', None)]   # rows on the screen: (left group, right group or None)
+		self.locuri = {'nume': (0, 0)}    # group -> (row on screen, column 0 left / 1 right)
+		self.parte = 0             # column entered from "Name" with Down
 		self.douaColoane = False
 		self.inLista = False
 		self.coloana = dict((g, 0) for g in X.GRUPURI)
 		self.decalaj = dict((g, 0) for g in X.GRUPURI)
 		self.rezultate = []
-		# cate canale ar ramane cu fiecare optiune bifata (Index.numara_fatetat), dupa filtrele alese si numele cautat;
-		# None fara filtre si fara text.
-		# Optiunea cu 0 se deseneaza estompata (ca in paginile web Canale si Cautare, unde se vede si numarul)
+		# how many channels would remain with each checked option (Index.numara_fatetat), after the chosen filters and searched name;
+		# None without filters and without
+		# text. The option with 0 is drawn dimmed (as in the Channels and Search web pages, where the number is also visible)
 		self.fatete = None
 		self.sms = NumericalTextInput(nextFunc=self._literaConfirmata)
 		self.sms.mapping = list(LITERE_SMS)
 		self.modTastatura = None
-		self.peButon = False       # pe randul „Nume”, focusul pe butonul „Actualizează pistele canalelor”
-		self.ceasText = None       # cautarea dupa text amanata (AMANARE_TEXT_MS)
+		self.peButon = False       # on the "Name" row, focus on the "Update channel tracks" button
+		self.ceasText = None       # text search deferred (AMANARE_TEXT_MS)
 		self._ceasFiltrare = None
 		self._lucruFiltrare = None
 		self.inchis = False
-		self.reface = False        # dupa „Actualizeaza pistele”: indexul se pune din nou chiar daca e acelasi obiect
-		self.intrariFiltre = []    # randurile de pe ecran (vezi _puneFiltre)
-		self._randuriRez = {}      # randurile rezultatelor gata construite, pe canal (vezi _randRezultat)
-		self._generatieRez = None  # indexul, masuratorile si pistele cu care s-au construit
-		self.randuriRez = 7        # cate randuri de rezultate incap in lista din skin (vezi _pregateste)
-		self.masuraNume = None     # latimea numelui scris (Components/HdsCampText.Masura), pusa in _pregateste
-		self.masuraTitlu = None    # latimea titlului ferestrei, cu fontul lui din skin (vezi _incapeTitlu)
+		self.reface = False        # after "Update tracks": the index is set again even if it is the same object
+		self.intrariFiltre = []    # rows on the screen (see _puneFiltre)
+		self._randuriRez = {}      # already built result rows, by channel (see _randRezultat)
+		self._generatieRez = None  # the index, measurements and tracks with which they were built
+		self.randuriRez = 7        # how many result rows fit in the list in the skin (see _pregateste)
+		self.masuraNume = None     # width of the written name (Components/HdsCampText.Masura), set in _pregateste
+		self.masuraTitlu = None    # width of the window title, with its font from the skin (see _incapeTitlu)
 		self.latimeTitlu = 0
-		self.randuriVazute = 7     # cate randuri de filtre incap in lista din skin (vezi _paginaFiltre)
-		self._pagina = None        # (lista de pe ecran, pagina ei), vezi _paginaFiltre
-		self._afisat = {}          # ce e deja pe ecran (texte, gol vizibil, selectia listei), vezi _pune
-		self._focusDorit = None    # grupul cu focus din memorie, pus la primul index (_randuriDinIndex)
-		# cheile canalelor pe care se pune cursorul la primul index, in ordine (canalul de acum, cel de sub cursor la
-		# inchidere); se golesc cand unul a fost gasit (_puneIndex)
+		self.randuriVazute = 7     # how many filter rows fit in the list in the skin (see _paginaFiltre)
+		self._pagina = None        # (list on screen, its page), see _paginaFiltre
+		self._afisat = {}          # what is already on screen (texts, visible empty, list selection), see _pune
+		self._focusDorit = None    # the group with focus from memory, set at the first index (_randuriDinIndex)
+		# channel keys on which the cursor is placed at the first index, in order (current channel, the one under the cursor at
+		# closing); they are cleared when one has been found (_puneIndex)
 		self.tinte = (cheie_canal(refCurent),) if refCurent else ()
 		self._dinMemorie(redeschisa)
 
@@ -963,7 +967,7 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		self['key_yellow'] = Button(_('Șterge litera'))
 		self['key_blue'] = Button(_('La listă'))
 
-		# textele de ajutor (tasta HELP) sunt scurte: lista de ajutor a imaginii taie randurile lungi
+		# help texts (HELP key) are short: image help list cuts long rows
 		self['actiuni'] = HelpableActionMap(self, 'OkCancelActions', {
 			'ok': (self.keyOk, _('Pornește filtrul sau canalul')),
 			'cancel': (self.keyCancel, _('Înapoi la lista de canale')),
@@ -975,10 +979,10 @@ class HdsCautareCanale(Screen, HelpableScreen):
 			'right': (self.keyRight, _('Opțiunea din dreapta')),
 			'upRepeated': self.keyUp,
 			'downRepeated': self.keyDown,
-			# tinuta apasat, sageata parcurge optiunile randului, dar nu sare in cealalta coloana
+			# held down, the arrow scrolls through the row options, but does not jump to the other column
 			'leftRepeated': self.keyLeftRepetat,
 			'rightRepeated': self.keyRightRepetat,
-			# ridicarea tastei: nimic de facut, dar legata, ca jurnalul sa nu scrie „unknown action"
+			# key release: nothing to do, but bound, so log doesn't write "unknown action"
 			'upUp': self._nimic,
 			'downUp': self._nimic,
 			'leftUp': self._nimic,
@@ -997,7 +1001,7 @@ class HdsCautareCanale(Screen, HelpableScreen):
 			'cautare': (self.keyTastatura, _('Tastatura de pe ecran')),
 		}, -1)
 		self['ascii'] = ActionMap(['InputAsciiActions'], {'gotAsciiCode': self.keyAscii}, -1)
-		# Backspace de pe o tastatura USB sterge ultima litera (data/keymap.xml; consola nu trimite caracterul lui)
+		# Backspace from a USB keyboard deletes last letter (data/keymap.xml; console doesn't send its character)
 		self['sterge'] = ActionMap(['HdsTastaturaStergeActions'], {'deleteBackward': self.keyStergeLitera}, -1)
 		self['meniu'] = HelpableActionMap(self, 'MenuActions', {
 			'menu': (self.keyMeniu, _('Actualizează pistele canalelor')),
@@ -1007,12 +1011,12 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		self.onExecBegin.append(self._modAscii)
 		self.onClose.append(self._laInchidere)
 
-	# ------------------------------------------------------------ memoria
+	# ------------------------------------------------------------ memory
 
 	def _dinMemorie(self, redeschisa):
-		"""Starea de la inchiderea de dinainte (textul, filtrele, coloanele, focusul); filtrele care nu mai exista in
-		index se scot la primul index (_randuriDinIndex). Redeschisa dupa un canal pornit din rezultate: focusul in
-		lista, cursorul pe canalul pornit."""
+		"""State from the previous closing (text, filters, columns, focus); filters that no longer exist in the index are
+		removed at the first index (_randuriDinIndex). Reopened after a channel started from results: focus in the
+		list, cursor on the started channel."""
 		m = _memorie.get(bool(self.radio))
 		if m is None:
 			return
@@ -1027,9 +1031,9 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		self.tinte = tuple(k for k in self.tinte + ((m.get('ales'),) if redeschisa else ()) + (m.get('cursor'),) if k)
 
 	def _tineMinte(self):
-		"""Starea de acum in memoria listei (la inchidere, si cand se inchide cu un canal ales). Fara nume si fara
-		filtre puse de om memoria se sterge: deschiderea urmatoare e o cautare noua (in lista radio cu Radio + DAB+
-		alese, ca inainte), nu una cu „Tip” golit de rosu."""
+		"""Current state in the list memory (at closing, and when it closes with a chosen channel). Without a name and without
+		user-defined filters, the memory is cleared: the next opening is a new search (in the radio list with Radio + DAB+
+		chosen, as before), not one with "Type" cleared of red."""
 		vechi = _memorie.get(bool(self.radio)) or {}
 		cur = self['rezultate'].getCurrent() if self.rezultate else None
 		m = {
@@ -1050,7 +1054,7 @@ class HdsCautareCanale(Screen, HelpableScreen):
 			_memorie.pop(bool(self.radio), None)
 
 	def _laTinta(self, chei):
-		"""Cursorul listei pe primul canal gasit dintre chei, in ordinea lor. -> True daca l-a gasit."""
+		"""List cursor on the first channel found among the keys, in their order. -> True if it found it."""
 		if not self.rezultate:
 			return False
 		memo = getattr(self, '_pozitiiRezultate', None)
@@ -1066,7 +1070,7 @@ class HdsCautareCanale(Screen, HelpableScreen):
 				return True
 		return False
 
-	# ------------------------------------------------------------ pregatire
+	# ------------------------------------------------------------ preparation
 
 	def _pregateste(self):
 		fontRand, self.marimeRand, self.inaltimeRand = _font('HdsCautareRand', 'Regular', 28, 50)
@@ -1076,9 +1080,9 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		f.l.setFont(0, fontRand)
 		f.l.setItemHeight(self.inaltimeRand)
 		f.selectionEnabled(False)
-		# latimea numelui scris, in fontul randurilor (casuta „Nume”: cand nu mai incape, se vede coada lui)
+		# width of the written name, in the row font ("Name" box: when it no longer fits, its tail is visible)
 		self.masuraNume = Masura(getattr(self, 'instance', None), fontRand)
-		# latimea reala a titlului ferestrei, cu fontul etichetei de titlu din skin (_incapeTitlu)
+		# actual width of the window title, with the font of the title label in the skin (_incapeTitlu)
 		eticheta = self._etichetaTitlului()
 		if eticheta is not None:
 			try:
@@ -1101,13 +1105,13 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		except Exception:
 			self.latimeFiltre = self.latimeRez = int(1712 * _factor())
 		self.douaColoane = self.latimeFiltre >= int(LATIME_DOUA_COLOANE * _factor())
-		# etichetele randurilor cu un font mai mic (loc pentru optiuni in doua coloane), aliasul HdsCautareEticheta
+		# row labels with a smaller font (space for options in two columns), alias HdsCautareEticheta
 		fontEticheta, self.marimeEticheta, _h = _font('HdsCautareEticheta', 'Regular', 24, self.inaltimeRand)
 		f.l.setFont(1, fontEticheta)
 		self.c = dict((k, _culoare(k)) for k in CULORI)
 		self._coloaneRez()
-		# textul casutelor de sus, nu centrat dupa conturul literelor (altfel „HD 720p” sta mai sus decat „SD”): un y
-		# socotit o data din marimea fontului
+		# text of the top boxes, not centered by letter outline (otherwise "HD 720p" sits higher than "SD"): a y
+		# calculated once from the font size
 		self.susOptiune = max(0, (self.inaltimeRand - 2 * max(4, self.inaltimeRand // 10) - int(self.marimeRand * 1.2)) // 2)
 		self.susEticheta = max(0, (self.inaltimeRand - int(self.marimeEticheta * 1.2)) // 2)
 		self.index = None
@@ -1118,15 +1122,15 @@ class HdsCautareCanale(Screen, HelpableScreen):
 			vechi = X.Index([])
 		if self.index is None:
 			if vechi is not None:
-				# indexul din memorie, putin vechi (masuratori sau piste noi): pe loc; cel nou il inlocuieste
+				# index from memory, slightly old (new measurements or tracks): in place; the new one replaces it
 				self._puneIndex(vechi)
 			else:
 				self._arataPregatire()
 
 	@staticmethod
 	def _randuriIntregi(lista, inaltime):
-		"""Cu textul marit (randul creste cu procentul, _font), lista din skin nu mai are un numar intreg de randuri, iar
-		ultimul rand se vedea taiat pe jumatate: lista se scurteaza la randuri intregi. La 100 % nu se schimba nimic."""
+		"""With enlarged text (the row grows by the percentage, _font), the list in the skin no longer has an integer number
+		of rows, and the last row was seen cut in half: the list is shortened to full rows. At 100 % nothing changes."""
 		try:
 			import skin
 			if skin.getFontScalePercent() <= 100 or lista.instance is None or inaltime <= 0:
@@ -1150,8 +1154,8 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		self._puneIndex(index)
 
 	def _puneIndex(self, index):
-		"""Indexul (primul sau unul mai nou): randurile si rezultatele din el, cu filtrele, textul si focusul pastrate;
-		in lista de rezultate cursorul ramane pe acelasi canal."""
+		"""The Index (first or a newer one): rows and results in it, with filters, text and focus preserved; in the
+		results list, the cursor remains on the same channel."""
 		if index is self.index and not self.reface:
 			return
 		self.reface = False
@@ -1166,15 +1170,15 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		if IN_FUNDAL:
 			self._aleasaDupaFiltrare = aleasa
 			return
-		# canalul de acum sau cel din memorie, pana cand e gasit o data; apoi cel de sub cursor
+		# current channel or the one from memory, until it is found once; then the one under the cursor
 		if self.tinte and self._laTinta(self.tinte):
 			self.tinte = ()
 		elif aleasa:
 			self._laTinta((aleasa,))
 
 	def _arataPregatire(self):
-		"""Inainte de primul index: numai randul „Nume” si textul de asteptare."""
-		# alta valoare decat True / False: primul rezultat (si unul gol) pune textul lui peste cel de asteptare
+		"""Before the first index: only the "Name" row and the waiting text."""
+		# value other than True / False: the first result (and an empty one) puts its text over the waiting one
 		self._afisat['gol'] = 'pregatire'
 		self['gol'].setText(_('Se pregătește lista de canale…'))
 		self['gol'].show()
@@ -1182,13 +1186,13 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		self._focusLista()
 
 	def _randuriDinIndex(self):
-		"""Randurile de aratat, dupa optiunile care exista (fara cele ale imaginii cand se cauta numai radio); focusul
-		ramane pe acelasi grup daca mai exista, altfel pe acelasi rand de pe ecran."""
+		"""Rows to show, according to existing options (without image ones when searching only radio); focus remains on
+		the same group if it still exists, otherwise on the same row on the screen."""
 		vechi = self.randuri[self.rand] if 0 <= self.rand < len(self.randuri) else 'nume'
 		if self._focusDorit is not None:
 			vechi, self._focusDorit = self._focusDorit, None
 		randVechi = self.locuri.get(vechi, (0, 0))[0]
-		# o optiune aleasa dinainte (radio) care nu exista in lista nu ramane ascunsa si activa
+		# a previously chosen option (radio) that does not exist in the list does not remain hidden and active
 		for g in X.GRUPURI:
 			existente = set(v for v, _e, _n in self.index.optiuni.get(g, ()))
 			self.selectie[g] &= existente
@@ -1204,8 +1208,8 @@ class HdsCautareCanale(Screen, HelpableScreen):
 			self.rand = self.randuri.index(self._grupPeRand(r, self.parte))
 
 	def _aseaza(self, vizibile):
-		"""self.asezare, self.locuri si self.randuri din grupurile vizibile: doua coloane (COLOANA_STANGA / DREAPTA) sau,
-		pe un ecran ingust, o coloana (fiecare grup pe randul lui, in ordinea din GRUPURI)."""
+		"""self.asezare, self.locuri and self.randuri from visible groups: two columns (COLOANA_STANGA / RIGHT) or, on a
+		narrow screen, one column (each group on its own row, in the order from GROUPS)."""
 		if self.douaColoane:
 			stanga = [g for g in COLOANA_STANGA if g in vizibile]
 			dreapta = [g for g in COLOANA_DREAPTA if g in vizibile] + \
@@ -1225,7 +1229,7 @@ class HdsCautareCanale(Screen, HelpableScreen):
 					self.randuri.append(g)
 
 	def _grupPeRand(self, r, parte):
-		"""Grupul din randul r de pe ecran, in coloana dorita, altfel cel din cealalta coloana."""
+		"""Group in row r on the screen, in the desired column, otherwise the one in the other column."""
 		s, d = self.asezare[r]
 		if parte == 1 and d is not None:
 			return d
@@ -1235,7 +1239,7 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		return self.locuri.get(self.randuri[self.rand], (0, 0))[0]
 
 	def _coloaneRez(self):
-		# la dreapta raman ~48 px pentru bara de derulare (desenata peste rand, nu langa el)
+		# to the right remain ~48 px for the scrollbar (drawn over the row, not next to it)
 		w = self.latimeRez
 		f = w / 1712.0
 		x = int(16 * f)
@@ -1264,7 +1268,7 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		nu_mai_astepta(self._indexGata)
 		if self.ceasText is not None:
 			self.ceasText.stop()
-		self.sms.nextKey()         # litera SMS inca in asteptare intra in text, apoi in memorie
+		self.sms.nextKey()         # SMS letter still waiting enters the text, then into memory
 		try:
 			self._tineMinte()
 		except Exception as e:
@@ -1275,15 +1279,15 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		except Exception:
 			pass
 
-	# ------------------------------------------------------------ filtrare si desen
+	# ------------------------------------------------------------ filtering and drawing
 
 	def _textCautat(self):
 		return self.text + self.inAsteptare
 
 	def _pune(self, cheie, valoare, fa):
-		"""Schimba ceva pe ecran numai daca difera de ce e deja acolo. Nucleul ignora si el un text sau o vizibilitate
-		neschimbata (elabel.cpp 139, ewidget.cpp 105 si 146, elistbox.cpp 396, ewindow.cpp 44); garda de aici tine
-		evidenta in Python, iar testul numara apelurile."""
+		"""Changes something on the screen only if it differs from what is already there. The core also ignores unchanged text
+		or visibility (elabel.cpp 139, ewidget.cpp 105 and 146, elistbox.cpp 396, ewindow.cpp 44); the guard here keeps
+		track in Python, and the test counts the calls."""
 		if self._afisat.get(cheie, _NIMIC) != valoare:
 			self._afisat[cheie] = valoare
 			fa(valoare)
@@ -1340,11 +1344,11 @@ class HdsCautareCanale(Screen, HelpableScreen):
 			_jurnal('cautarea in felii: %s' % e)
 
 	def _aplicaFiltrare(self, rezultate, fatete, randuri=None):
-		# aceleasi canale (de ex. o litera SMS inca in asteptare care nu schimba nimic): lista ramane pe ecran
-		# neatinsa, cu cursorul unde era; altfel setList o redeseneaza toata (vezi _puneFiltre)
+		# same channels (e.g., an SMS letter still waiting that changes nothing): the list remains on screen
+		# untouched, with the cursor where it was; otherwise setList redraws it all (see _puneFiltre)
 		if rezultate != self.rezultate:
 			self.rezultate = rezultate
-			# randurile primei pagini se construiesc acum, nu in timpul desenului (vezi _randRezultat)
+			# rows of the first page are built now, not during drawing (see _randRezultat)
 			self._pregatesteRanduri(0, self.randuriRez + 1)
 			self['rezultate'].setList(randuri if randuri is not None else [(c,) for c in rezultate])
 			if rezultate:
@@ -1359,14 +1363,14 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		self._focusLista()
 
 	def _fatete(self):
-		"""Numaratoarea „fatetata” a optiunilor cu filtrele alese (Components/HdsIndexCanale.Index.numara_fatetat):
-		optiunea X din randul G = canalele care au X si trec de toate celelalte randuri alese; None fara filtre."""
+		""""Faceted" count of options with chosen filters (Components/HdsIndexCanale.Index.numara_fatetat):
+		option X in row G = channels that have X and pass all other chosen rows; None without filters."""
 		text = self._textCautat()
 		q = X.normalizeaza(text)
 		if self.index is None or (not any(self.selectie.values()) and not q):
 			return None
-		# numerele tin cont si de numele cautat: se numara numai canalele care se potrivesc cu el (o lista mai mica decat
-		# tot indexul); _filtreaza, care le cere, vine cel mult o data in AMANARE_TEXT_MS cat se scrie
+		# numbers also take into account the searched name: only channels that match it are counted (a list smaller than the
+		# whole index); _filtreaza, which requests them, comes at most once in AMANARE_TEXT_MS while writing
 		cheie = (id(self.index), self.index.masurari_marcaj[1], self.index.piste_aplicate, q,
 			tuple(sorted((g, tuple(sorted(map(str, v)))) for g, v in self.selectie.items() if v)))
 		vechi = getattr(self, '_fateteMemorie', None)
@@ -1381,12 +1385,12 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		return rez
 
 	def _optiuneGoala(self, g, v):
-		"""Cu optiunea bifata nu ar ramane niciun canal (tinand cont de celelalte randuri alese)."""
+		"""With the option checked, no channel would remain (taking into account the other chosen rows)."""
 		return self.fatete is not None and self.fatete.get(g, {}).get(v, 1) == 0
 
 	def _filtreazaText(self):
-		"""Textul cautat s-a schimbat: randul „Nume” se redeseneaza pe loc, cautarea cel mult o data in
-		AMANARE_TEXT_MS (o litera noua amana din nou cautarea care astepta)."""
+		"""Searched text has changed: "Name" row is redrawn on the spot, search at most once in
+		AMANARE_TEXT_MS (a new letter again defers the search that was waiting)."""
 		if IN_FUNDAL:
 			self._anuleazaFiltrare()
 		if self.index is None:
@@ -1403,7 +1407,7 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		self._deseneazaFiltre()
 
 	def _arataGol(self, gol):
-		"""Mesajul „niciun canal”: show/hide numai cand lista trece din goala in plina sau invers."""
+		""""No channel" message: show/hide only when the list goes from empty to full or vice versa."""
 		if self._afisat.get('gol') == gol:
 			return
 		self._afisat['gol'] = gol
@@ -1417,13 +1421,13 @@ class HdsCautareCanale(Screen, HelpableScreen):
 	def _titlu(self):
 		if self.index is None:
 			return
-		# titlul intreg, cu toate filtrele: cand nu incape pe un rand, deruleaza (lib/gui/elabel.h)
+		# full title, with all filters: when it doesn't fit on a row, it scrolls (lib/gui/elabel.h)
 		titlu = X.titlu_cautare(_(TITLU), self._textCautat(), self.index.parti_titlu(self.selectie))
 		self._pune('titlu', titlu, self.setTitle)
 
 	def _etichetaTitlului(self):
-		"""Eticheta din skin care arata titlul ferestrei (widget source="Title" render="Label"; cea mai lata, celelalte
-		cu sursa Title sunt semnele colorate de langa taste), sau None (alt skin: titlul in rama ferestrei)."""
+		"""Label in the skin that shows the window title (widget source="Title" render="Label"; the widest one, the others with
+		source Title are the colored signs next to the keys), or None (other skin: title in the window frame)."""
 		try:
 			sursa = self['Title']
 		except Exception:
@@ -1439,9 +1443,9 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		return max(bune, key=lambda x: x[0])[1] if bune else None
 
 	def _incapeTitlu(self):
-		"""(text) -> True cand textul incape in eticheta de titlu (latimea masurata cu fontul ei: un titlu cu litere late,
-		ca „Â”, se taie cu „…” inainte de capatul ei, deci nu ajunge langa CALITATE din tema Pro); None fara eticheta de
-		masurat: atunci titlul se taie dupa numarul de semne (MAX_TITLU), ca inainte."""
+		"""(text) -> True when the text fits in the title label (width measured with its font: a title with wide letters, like
+		"Â", is cut with "…" before its end, so it doesn't reach next to QUALITY in the Pro theme); None without label to
+		measure: then the title is cut after the number of signs (MAX_TITLU), as before."""
 		m = self.masuraTitlu
 		if m is None or m.eticheta is None or self.latimeTitlu <= 0:
 			return None
@@ -1464,13 +1468,13 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		elif self.randuri[self.rand] == 'nume':
 			indiciu = _('0-9 scrii numele, ca la SMS · OK tastatura · Dreapta: Actualizează pistele · Jos la filtre')
 		elif self.randuri[self.rand] == 'msunet':
-			# mono / stereo / multicanal: din PMT (la „Actualizeaza pistele”) si din EIT (la vizionare)
+			# mono / stereo / multichannel: from PMT (at "Update tracks") and from EIT (at viewing)
 			n, toate = self.index.cu_optiuni.get('msunet', 0), len(self.index.canale)
 			indiciu = X.semnPiste(_('Mono, stereo sau 5.1 se știe la %s din %d · se află privind canalele sau cu Actualizează pistele') %
 				(X.text_numar(n), toate))
 		elif self.randuri[self.rand] in X.GRUPURI_PISTE:
 			cu_piste, toate = self.index.canale_cu_piste(), len(self.index.canale)
-			# la zero alta fraza: „la niciun canal”, nu „la Niciun canal” (text_numar e facut pentru inceput de rand)
+			# at zero another phrase: "at no channel", not "at No channel" (text_numar is made for the beginning of a row)
 			if cu_piste > 0:
 				text = _('Pistele se știu la %s din %d · butonul Actualizează pistele e sus, lângă Nume') % (
 					X.text_numar(cu_piste), toate)
@@ -1487,13 +1491,13 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		return max(int(self.marimeRand * 3.2), int(len(text) * self.marimeRand * 0.56) + int(self.marimeRand * 1.2))
 
 	def _geometrie(self):
-		"""(x-ul etichetei, latimea ei, fontul ei, x-ul optiunilor fata de inceputul celulei, x-ul coloanei din dreapta,
-		x-ul liniei dintre coloane), la scara listei (1712 px in skinul HDSatelit)."""
+		"""(label x, its width, its font, option x relative to cell start, right column x, line x
+		between columns), at list scale (1712 px in the HDSatelit skin)."""
 		w = self.latimeFiltre
 		f = w / 1712.0
 		if self.douaColoane:
-			# eticheta de 168 px (15-16 litere mici, si in alte limbi); in stanga raman 594 px pentru optiuni, destul
-			# pentru cel mai lat rand (Rezolutie: SD, HD 720p, Full HD 1080, 4K = 577 px)
+			# label of 168 px (15-16 lowercase letters, and in other languages); on the left remain 594 px for options,
+			# enough for the widest row (Resolution: SD, HD 720p, Full HD 1080, 4K = 577 px)
 			xs = int(w * PARTE_STANGA)
 			return int(16 * f), int(168 * f), 1, int(190 * f), xs + int(16 * f), xs + int(7 * f)
 		return int(20 * f), int(196 * f), 0, int(228 * f), w, w
@@ -1512,7 +1516,7 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		for stanga, dreapta in self.asezare:
 			e = [None]
 			if dreapta is not None or (self.douaColoane and stanga != 'nume'):
-				# linia subtire dintre coloane, pe fiecare rand de filtre
+				# thin line between columns, on each filter row
 				e.append(MultiContentEntryText(pos=(xLinie, margine), size=(max(1, int(2 * f)), inaltimeCutie), font=0,
 					text='', backcolor=c['pista'], backcolor_sel=c['pista']))
 			for x0, x1, g in ((0, xDreapta - int(16 * f) if xDreapta < w else w, stanga), (xDreapta, w, dreapta)):
@@ -1534,7 +1538,7 @@ class HdsCautareCanale(Screen, HelpableScreen):
 						arata, culoare = text + ('_' if focusText else ''), c['text']
 					else:
 						arata, culoare = ('_ ' if focusText else '') + _('Scrie cu tastele 0-9 sau apasă OK pentru tastatură'), c['stins']
-					# butonul „Actualizează pistele canalelor” in capatul randului (Dreapta de pe „Nume”, OK)
+					# "Update channel tracks" button at the end of the row (Right from "Name", OK)
 					buton = _('Actualizează pistele canalelor') if self.index is not None else ''
 					latButon = self._latimeOptiune(buton) if buton else 0
 					xButon = w - int(16 * f) - latButon
@@ -1542,9 +1546,9 @@ class HdsCautareCanale(Screen, HelpableScreen):
 					latCaseta = capatText - xOptiuni
 					chenarCaseta = c['alb'] if focusText else c['pista']
 					if text and self._numePreaLung('  ' + arata, latCaseta - 2 * chenar):
-						# numele nu mai incape: tot randul se muta spre stanga si se vede coada lui (ce scrii acum, cu
-						# „_”), taiat la marginea casetei. Casuta cu chenarul, apoi textul aliniat la dreapta, cu o margine
-						# cat cele doua spatii din stanga si de o parte si de alta (Components/HdsCampText.py)
+						# name no longer fits: the whole row moves to the left and its tail is visible (what you write
+						# now, with "_"), cut at the box edge. Box with border, then text aligned to the right, with a
+						# margin like the two spaces on the left and on either side (Components/HdsCampText.py)
 						spatiu = max(chenar, int(self.marimeRand * 0.5))
 						e.append(MultiContentEntryText(pos=(xOptiuni, margine), size=(latCaseta, inaltimeCutie), font=0,
 							flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER, text='', backcolor=c['pista'], backcolor_sel=c['pista'],
@@ -1557,7 +1561,7 @@ class HdsCautareCanale(Screen, HelpableScreen):
 							font=0, flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER, text='  ' + arata, color=culoare, color_sel=culoare,
 							backcolor=c['pista'], backcolor_sel=c['pista'], border_width=chenar, border_color=chenarCaseta))
 					if buton:
-						# casuta cu chenarul, apoi textul de sus, ca la optiuni
+						# box with border, then top text, as for options
 						peEl = focus and self.peButon
 						e.append(MultiContentEntryText(pos=(xButon, margine), size=(latButon, inaltimeCutie), font=0,
 							flags=RT_HALIGN_CENTER | RT_VALIGN_CENTER, text='', backcolor=c['pista'],
@@ -1572,17 +1576,17 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		self._paginaFiltre()
 
 	def _numePreaLung(self, scris, latime):
-		"""Numele scris (cum se deseneaza, cu spatiile din fata si „_”) nu incape in `latime` pixeli? Fara masurare
-		(alt nucleu, probele de pe PC): False, adica desenul de pana acum."""
+		"""Written name (how it is drawn, with leading spaces and "_") does not fit in `latime` pixels? Without measurement
+		(other core, tests on PC): False, meaning the drawing so far."""
 		m = self.masuraNume
 		return m is not None and m.preaLat(scris, latime)
 
 	def _puneFiltre(self, intrari):
-		"""Pe ecran se redeseneaza numai randurile schimbate (la OK pe o optiune: un singur rand).
+		"""On the screen, only the changed rows are redrawn (at OK on an option: a single row).
 
-		Receptorul deseneaza direct in imaginea care se vede (fara a doua pagina): setList ar sterge toata lista
-		si ar scrie randurile abia dupa, iar stergerea s-ar vedea ca o clipire neagra. invalidateEntry reface
-		doar banda randului schimbat. Lista data la setList ramane acelasi obiect, schimbat pe loc."""
+		The receiver draws directly into the visible image (without a second page): setList would clear the whole list
+		and write the rows only after, and the clearing would be seen as a black flicker. invalidateEntry only refreshes
+		the changed row band. The list given to setList remains the same object, changed on the spot."""
 		vechi = self.intrariFiltre
 		if len(vechi) != len(intrari) or self['filtre'].list is not vechi:
 			self.intrariFiltre = intrari
@@ -1594,9 +1598,9 @@ class HdsCautareCanale(Screen, HelpableScreen):
 				self['filtre'].l.invalidateEntry(i)
 
 	def _paginaFiltre(self):
-		"""Randurile de filtre pot fi mai multe decat incap (pe o coloana, 13 cu pistele; skinul HDSatelit are loc de 7):
-		lista trece la pagina randului cu focus, pagina cu pagina, ca orice lista enigma2 (moveSelectionTo, elistbox.cpp
-		203-225); in aceeasi pagina nu se misca nimic. Dupa un setList (alta lista) pagina se pune din nou."""
+		"""Filter rows can be more than fit (on one column, 13 with tracks; HDSatelit skin has room for 7): the list
+		moves to the page of the row with focus, page by page, like any enigma2 list (moveSelectionTo, elistbox.cpp
+		203-225); on the same page nothing moves. After a setList (other list) the page is set again."""
 		if self.inLista:
 			return
 		r = self._randCurent()
@@ -1614,7 +1618,7 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		self.coloana[g] = col
 		spatiu = max(6, int(self.marimeRand * 0.45))
 		sageata = int(self.marimeRand * 1.1)
-		# decalajul: optiunea cu focus trebuie sa se vada
+		# offset: the option with focus must be visible
 		start = min(self.decalaj[g], col)
 		while True:
 			x = x0 + (sageata if start > 0 else 0)
@@ -1642,8 +1646,8 @@ class HdsCautareCanale(Screen, HelpableScreen):
 			cursor = focus and k == col
 			fundal = c['ales'] if ales else c['pista']
 			culoare = c['alesText'] if ales else (c['stins'] if self._optiuneGoala(g, v) else c['text'])
-			# textul de sus, la acelasi y in toate casutele (centrat dupa conturul literelor, „HD 720p” ar sta mai sus
-			# decat „SD”); chenarul ramane cel al casutei intregi
+			# top text, at the same y in all boxes (centered by letter outline, "HD 720p" would sit higher than
+			# "SD"); the border remains that of the whole box
 			e.append(MultiContentEntryText(pos=(x, margine), size=(lat, h), font=0,
 				flags=RT_HALIGN_CENTER | RT_VALIGN_CENTER, text='', backcolor=fundal, backcolor_sel=fundal,
 				border_width=chenar, border_color=c['alb'] if cursor else fundal))
@@ -1660,12 +1664,12 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		return None if i is None else (id(i), i.masurari_marcaj[1], i.piste_aplicate)
 
 	def _randRezultat(self, canal):
-		"""Randul unui canal din lista de rezultate (functia de constructie a listei), din memorie cand e gata.
+		"""Row of a channel from the results list (list construction function), from memory when ready.
 
-		Nucleul o cheama in timpul desenului, dupa ce a sters banda randului; pe receptor desenul se vede pe loc, deci cat
-		lucreaza Python-ul aici banda ramane goala (palpairea de la bifarea unui filtru). Randurile care urmeaza sa se
-		vada se construiesc inainte (_pregatesteRanduri), iar aici raman citiri din memorie. Memoria se goleste la alt
-		index sau cand s-au aplicat alte masuratori ori piste (alte etichete pe randuri)."""
+		The core calls it during drawing, after it has cleared the row band; on the receiver the drawing is seen on the spot,
+		so while Python works here the band remains empty (flicker from checking a filter). The rows that are to be seen
+		are built before (_pregatesteRanduri), and here remain reads from memory. Memory is cleared at another index
+		or when other measurements or tracks have been applied (other labels on rows)."""
 		gen = self._generatie()
 		if gen != self._generatieRez:
 			self._generatieRez = gen
@@ -1678,13 +1682,13 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		return r[1]
 
 	def _pregatesteRanduri(self, de_la, pana_la):
-		"""Randurile rezultatelor [de_la, pana_la) construite in memorie, inainte ca lista sa le deseneze."""
+		"""Result rows [de_la, pana_la) built in memory, before the list draws them."""
 		for canal in (self.rezultate or ())[max(0, de_la):max(0, pana_la)]:
 			self._randRezultat(canal)
 
 	def _pregatesteInJurul(self, pas):
-		"""Inainte de o miscare in lista de rezultate: randurile paginii in care poate ajunge cursorul (pas = cate
-		randuri sare: 1 la Sus/Jos, o pagina la Stanga/Dreapta; negativ in sus)."""
+		"""Before a movement in the results list: rows of the page where the cursor can reach (step = how many
+		rows it jumps: 1 at Up/Down, one page at Left/Right; negative upwards)."""
 		i = self['rezultate'].getSelectionIndex() or 0
 		n = self.randuriRez + 1
 		if pas > 0:
@@ -1701,13 +1705,13 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		rez, cod = canal.rez_eticheta, canal.eticheta_cod()
 		culoareRez = c['text']
 		if canal.radio and not cod:
-			# un post de radio nu are imagine: in coloanele imaginii, sunetul (daca se stie), in culoarea felului
-			# („Radio”), ca „MPEG” sa nu se citeasca drept codarea imaginii („MPEG-2” la canalele TV)
+			# a radio station has no image: in the image columns, sound (if known), in the type color
+			# ("Radio"), so "MPEG" is not read as image encoding ("MPEG-2" at TV channels)
 			rez, cod = X.eticheta_mod_sunet(canal), X.eticheta_format_sunet(canal)
 			culoareCod = culoareRez = c['focus']
 		colRez = self.colRez
 		if not rez and not cod and getattr(canal, 'ansamblu', ''):
-			# un post DAB+ / DVB-T2 din satelit fara date de sunet: ansamblul lui, pe coloanele imaginii si ale codarii
+			# a DAB+ / DVB-T2 satellite station without sound data: its ensemble, on the image and encoding columns
 			rez = canal.ansamblu
 			colRez = (self.colRez[0], self.colCod[0] + self.colCod[1] - self.colRez[0])
 			culoareRez = c['text2']
@@ -1727,7 +1731,7 @@ class HdsCautareCanale(Screen, HelpableScreen):
 				text=acces, color=culoareAcces, color_sel=c['alb']),
 		]
 
-	# ------------------------------------------------------------ taste
+	# ------------------------------------------------------------ keys
 
 	def _nimic(self):
 		pass
@@ -1741,7 +1745,7 @@ class HdsCautareCanale(Screen, HelpableScreen):
 			self.parte = parte
 
 	def keyUp(self):
-		"""Randul de sus, in aceeasi coloana (in cealalta, daca aceasta nu are grup acolo); din lista, ultimul rand."""
+		"""Top row, in the same column (in the other, if this one has no group there); from the list, the last row."""
 		if self.index is None:
 			return
 		if self.inLista:
@@ -1760,7 +1764,7 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		self._focusLista()
 
 	def keyDown(self):
-		"""Randul de jos, in aceeasi coloana (de pe „Nume”, in coloana folosita ultima); de pe ultimul rand, lista."""
+		"""Bottom row, in the same column (from "Name", in the last used column); from the last row, the list."""
 		if self.inLista:
 			self._pregatesteInJurul(1)
 			self['rezultate'].down()
@@ -1769,7 +1773,7 @@ class HdsCautareCanale(Screen, HelpableScreen):
 			return
 		r = self._randCurent()
 		if r == 0 and self.peButon:
-			# de pe buton, Jos intra in coloana din dreapta (butonul sta deasupra ei)
+			# from the button, Down enters the right column (the button sits above it)
 			self.peButon = False
 			self.parte = 1
 		if r < len(self.asezare) - 1:
@@ -1794,8 +1798,8 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		self._muta(1, False)
 
 	def _muta(self, pas, sare=False):
-		"""Optiunea vecina din rand. La capatul randului, o apasare noua (sare) trece in cealalta coloana: Dreapta de pe
-		ultima optiune din stanga duce pe prima optiune din dreapta, Stanga de pe prima din dreapta pe ultima din stanga."""
+		"""Neighboring option in the row. At the end of the row, a new press (jump) goes to the other column: Right from the
+		last option on the left leads to the first option on the right, Left from the first on the right to the last on the left."""
 		if self.inLista:
 			self._pregatesteInJurul(pas * self.randuriRez)
 			if pas < 0:
@@ -1805,7 +1809,7 @@ class HdsCautareCanale(Screen, HelpableScreen):
 			return
 		g = self.randuri[self.rand]
 		if g == 'nume':
-			# pe „Nume”: Dreapta trece pe butonul „Actualizează pistele canalelor”, Stanga inapoi pe nume
+			# on "Name": Right goes to "Update channel tracks" button, Left back to name
 			if self.index is not None and sare and self.peButon != (pas > 0):
 				self.peButon = pas > 0
 				self._deseneazaFiltre()
@@ -1856,14 +1860,14 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		else:
 			self.selectie[g].add(v)
 		if X.numai_radio(self.selectie) != radio:
-			# numai radio (sau nu mai): randurile imaginii se ascund sau apar
+			# only radio (or no longer): image rows hide or appear
 			self._randuriDinIndex()
 		self._filtreaza()
 
 	def keyCancel(self):
 		self.close(None)
 
-	# ------------------------------------------------------------ „Actualizeaza pistele” (MENU sau butonul de sus)
+	# ------------------------------------------------------------ "Update tracks" (MENU or top button)
 
 	def keyMeniu(self):
 		if self.index is None:
@@ -1872,7 +1876,7 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		gasite = canale_de_citit(self.rezultate or [])
 		fara = [c for c in toate if fara_piste(c)]
 		lista = []
-		# randuri scurte, cu numarul la vedere (titlul alegerii spune ce se actualizeaza)
+		# short rows, with number visible (choice title says what is updated)
 		if gasite and len(gasite) < len(toate):
 			lista.append((_('Canalele găsite acum (%d)') % len(gasite), gasite))
 		if fara:
@@ -1914,12 +1918,12 @@ class HdsCautareCanale(Screen, HelpableScreen):
 			list=[(_('Continuă'), 'continua'), (_('De la capăt'), 'capat')])
 
 	def _intreaba(self, grupuri, motor, facute=None, inainte=0):
-		# pozitiile pe care receptorul n-a prins niciodata semnal (Components/HdsIstoricSemnal.py): lasate, sau incercate
-		# la alegere (atunci lasate dupa P.Actualizare.PRAG_NEPRINSA transpondere fara acord)
+		# positions where the receiver never caught a signal (Components/HdsIstoricSemnal.py): left, or tried at
+		# choice (then left after P.Update.PRAG_NEPRINSA transponders without tuning)
 		neprinse = P.pozitii_neprinse(grupuri)
 		fara = P.fara_pozitii(grupuri, neprinse)
 		if neprinse and fara:
-			# intai daca se incearca si ele (NU, implicit: lasate), apoi intrebarea obisnuita, cu durata planului ales
+			# first if they are also tried (NO, default: left), then the usual question, with the duration of the chosen plan
 			def ales(da=None):
 				if da:
 					self._confirma(grupuri, motor, facute, inainte, neprinse=neprinse)
@@ -1932,15 +1936,15 @@ class HdsCautareCanale(Screen, HelpableScreen):
 
 	def _confirma(self, grupuri, motor, facute=None, inainte=0, neprinse=None, lasate=None):
 		if motor:
-			# ANT0712A (cererea: "Pe receptor nu mișcă nicio antenă fără un «Da». Mișcă ce vrei"): pe antena cu
-			# motor trecerea porneste direct, iar planul (durata, pozitiile spre care pleaca motorul) e un rand de cateva
-			# secunde; alegerea pozitiilor neprinse (_intreaba) ramane, fiindca alege planul
+			# ANT0712A (request: "No antenna moves on the receiver without a «Yes». Move what you want"): on the motor antenna
+			# the transition starts directly, and the plan (duration, positions towards which the motor moves) is a row of a few seconds;
+			# the choice of unreached positions (_intreaba) remains, because it chooses the plan
 			info = P.text_confirmare(grupuri, motor, intrebare=False)
 			if self._porneste(grupuri, motor, facute, inainte, neprinse, lasate):
-				return    # n-a pornit: fereastra spune de ce, fara randul planului
+				return    # did not start: window says why, without the plan row
 			try:
 				from Tools import Notifications
-				# peste ecranul trecerii, acum (AddPopup ar astepta intoarcerea la program)
+				# over the transition screen, now (AddPopup would wait for return to program)
 				Notifications.AddPopupAcum(self.session, info, MessageBox.TYPE_INFO, 8)
 			except Exception as e:
 				print("[HdsCautareCanale] randul planului: %r" % (e,))
@@ -1956,9 +1960,9 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		return eroare
 
 	def _dupaActualizare(self, stare=None):
-		"""Pistele noi intra in filtre: indexul nou (pregatit in fundal) inlocuieste pe cel de acum, randurile se refac
-		(pot aparea randuri si limbi noi), rezultatele o data (_puneIndex)."""
-		# acelasi obiect (indexul din memorie refacut pe loc) se pune si el din nou
+		"""New tracks enter filters: new index (prepared in background) replaces the current one, rows are rebuilt
+		(new rows and languages may appear), results once (_puneIndex)."""
+		# same object (index from memory rebuilt on the spot) is also set again
 		self.reface = True
 		try:
 			cere_index(self._indexGata)
@@ -1969,8 +1973,8 @@ class HdsCautareCanale(Screen, HelpableScreen):
 			self.session.open(MessageBox, P.text_rezultat(stare), MessageBox.TYPE_INFO, timeout=10)
 
 	def keyRosu(self):
-		"""„Șterge filtrele”: cautare noua. Numele si toate filtrele sterse, memoria listei uitata (lista de canale nu
-		mai redeschide cautarea), rezultatele = lista obisnuita (cursorul sus cand s-au schimbat), focusul pe „Nume”."""
+		""""Clear filters": new search. Name and all filters cleared, list memory forgotten (channel list
+		no longer reopens search), results = usual list (cursor up when they changed), focus on "Name"."""
 		if self.index is None:
 			return
 		self.sms.nextKey()
@@ -2009,11 +2013,11 @@ class HdsCautareCanale(Screen, HelpableScreen):
 		return 1
 
 	def keyCifra(self, n):
-		litera = self.sms.getKey(n)      # alta tasta decat inainte: litera veche se confirma (_literaConfirmata)
+		litera = self.sms.getKey(n)      # different key than before: old letter is confirmed (_letterConfirmed)
 		if litera is None:
 			return
 		self.inAsteptare = litera
-		if len(LITERE_SMS[n]) == 1:      # 0 si 1: o singura valoare, se confirma pe loc
+		if len(LITERE_SMS[n]) == 1:      # 0 and 1: a single value, confirmed on the spot
 			self.sms.nextChar()
 		self._filtreazaText()
 
@@ -2025,8 +2029,8 @@ class HdsCautareCanale(Screen, HelpableScreen):
 				self._deseneazaFiltre()
 
 	def keyAscii(self):
-		"""O tastatura USB (sau tastatura PC-ului in emulator). Ce nu e litera sau semn (Enter, Esc) nu se
-		consuma (0), ca OK si EXIT sa ajunga la harta lor."""
+		"""A USB keyboard (or PC keyboard in emulator). Anything that is not a letter or sign (Enter, Esc) is
+		not consumed (0), so OK and EXIT reach their map."""
 		try:
 			cod = getPrevAsciiCode()
 		except Exception:

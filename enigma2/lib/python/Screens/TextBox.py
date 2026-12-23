@@ -6,9 +6,9 @@ from Components.ScrollLabel import ScrollLabel
 
 class TextBox(Screen):
 	def __init__(self, session, text = "", title = None, widget = None, skinName = None, label = None, skin_name = None, **altele):
-		# HDSatelit: argumentele din alte imagini (pluginurile scrise pentru ele): title = titlul ferestrei, skinName/skin_name =
-		# numele ecranului din skin; label sau widget = numele elementului de text (OE-Alliance; WanIP il cere ca „AboutScrollLabel”
-		# si il citeste dupa nume). Cu alt nume decat „text”, ecranul TextBox al temei nu se mai ia ca rezerva (are elementul „text”).
+		# HDSatelit: arguments from other images (plugins written for them): title = window title, skinName/skin_name = screen
+		# name from skin; label or widget = text element name (OE-Alliance; WanIP requests it as "AboutScrollLabel" and reads it by
+		# name). With a name other than "text", the theme's TextBox screen is no longer taken as fallback (it has the "text" element).
 		Screen.__init__(self, session)
 		element = widget or label or "text"
 		nume = skinName or skin_name

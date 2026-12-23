@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Harti HID verificate pe modele Bluetooth, fara adrese personale."""
+"""HID maps verified on Bluetooth models, without personal addresses."""
 import glob
 import os
 import struct
@@ -15,8 +15,8 @@ HARTA = {
     0x0c0097: 393, 0x0c0221: 385, 0x0c00b7: 128,
 }
 
-# Coduri confirmate prin EVIOCGKEYCODE. Back ramane 158 pentru istoric si editare;
-# iesirea este aleasa de ecran, nu global prin remaparea telecomenzii la EXIT.
+# Codes confirmed via EVIOCGKEYCODE. Back remains 158 for history and editing; exit
+# is chosen by the screen, not globally via remote control remapping to EXIT.
 HARTA_JIO = {0x0c0224: 158, 0x0c0223: 172, 0x0c0221: 217}
 HARTI = {"VUPLUS-BLE-RCU": ("vuplus_ble", HARTA), "JIO BLE Remote": ("jio_ble", HARTA_JIO)}
 

@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 import codecs
 
 from .Screen import Screen
@@ -6,7 +6,7 @@ from Screens.DefaultWizard import DefaultWizard
 from .ServiceScan import ServiceScan
 from Components.config import config, ConfigSubsection, ConfigSelection, \
 	ConfigYesNo, ConfigInteger, getConfigListEntry, ConfigSlider, ConfigEnableDisable
-# ActionMap nu e importat: il folosea numai clasa ScanSimple, scoasa (vezi sfarsitul fisierului).
+# ActionMap is not imported: it was only used by the ScanSimple class, which was removed (see end of file).
 from Components.ActionMap import NumberActionMap
 from Components.ConfigList import ConfigListScreen
 from Components.NimManager import nimmanager, getConfigSatlist
@@ -34,16 +34,20 @@ def buildTerTransponder(frequency,
 	parm.transmission_mode = transmission
 	parm.guard_interval = guard
 	parm.hierarchy = hierarchy
-	# DVB-T (0) sau DVB-T2 (1) si PLP-ul (-1 = implicit); fara ele raman cele din structura: DVB-T, PLP implicit
+	# DVB-T (0) or DVB-T2 (1) and PLP (-1 = default); without them, the ones from the structure remain: DVB-T, default PLP
 	if system is not None:
 		parm.system = system
 	if plp_id is not None:
 		parm.plp_id = plp_id
 	return parm
 
-def getInitialTransponderList(tlist, pos):
-	list = nimmanager.getTransponders(pos)
-	for x in list:
+def getInitialTransponderList(tlist, pos, slot=None):
+	if slot is None:
+		rows = nimmanager.getTransponders(pos)
+	else:
+		from Screens.ScanerSatelit import lista_scanare_satelit
+		rows = lista_scanare_satelit(nimmanager, slot, pos)
+	for x in rows:
 		if x[0] == 0:		#SAT
 			parm = eDVBFrontendParametersSatellite()
 			parm.frequency = x[1]
@@ -52,13 +56,13 @@ def getInitialTransponderList(tlist, pos):
 			parm.fec = x[4]
 			parm.inversion = x[7]
 			parm.orbital_position = pos
-			# DVB-S2X din lista foloseste acordul DVB-S2, ca scanerul de satelit si nucleul.
+			# DVB-S2X from the list uses the DVB-S2 tuning, like the satellite scanner and the core.
 			parm.system = eDVBFrontendParametersSatellite.System_DVB_S2 if x[5] == 2 else x[5]
 			parm.modulation = x[6]
 			parm.rolloff = x[8]
 			parm.pilot = x[9]
 			if len(x) > 14:
-				# multistream din satellites.xml (lib/dvb/db.cpp readSatellites): 12 is_id, 13 pls_mode, 14 pls_code
+				# multistream from satellites.xml (lib/dvb/db.cpp readSatellites): 12 is_id, 13 pls_mode, 14 pls_code
 				parm.is_id = x[12]
 				parm.pls_mode = x[13]
 				parm.pls_code = x[14]
@@ -91,8 +95,8 @@ def getInitialTerrestrialTransponderList(tlist, region):
 
 	for x in list:
 		if x[0] == 2: #TERRESTRIAL
-			# x[10] = system din terrestrial.xml (-1 = lipsa: intai DVB-T2, apoi DVB-T; lib/dvb/scan.cpp nu mai
-			# incearca a doua oara o frecventa prinsa), x[11] = plp_id
+			# x[10] = system from terrestrial.xml (-1 = missing: first DVB-T2, then DVB-T; lib/dvb/scan.cpp no longer
+			# tries a locked frequency a second time), x[11] = plp_id
 			sistem = x[10] if len(x) > 10 else 0
 			plp = x[11] if len(x) > 11 else -1
 			for s in ((1, 0) if sistem not in (0, 1) else (sistem,)):
@@ -297,7 +301,7 @@ class CableTransponderSearchSupport:
 		self.cable_search_session = self.session.openWithCallback(self.cableTransponderSearchSessionClosed, MessageBox, tmpstr, MessageBox.TYPE_INFO)
 
 def operatoriCabluRomania():
-	"""Operatorii de cablu din data/cablu-romania.json (cu transponderele de pornire), sau [] daca lipsesc."""
+	"""Cable operators from data/cablu-romania.json (with start transponders), or [] if missing."""
 	try:
 		from Components import HdsListeCabluTerestru
 		return HdsListeCabluTerestru.citeste_cablu_romania() or []
@@ -330,8 +334,8 @@ class DefaultSatLists(DefaultWizard):
 			self.disableKeys = False	
 
 class ScanSetup(ConfigListScreen, Screen, CableTransponderSearchSupport):
-	# In ecranul de scanare manuala nu se arata "Multisat" (vezi createConfig). Ecranele care au nevoie de el il
-	# aprind punand permiteMultisat = True.
+	# In the manual scan screen, "Multisat" is not shown (see createConfig). Screens that need it turn it on
+	# by setting permiteMultisat = True.
 	permiteMultisat = False
 
 	def __init__(self, session):
@@ -355,10 +359,10 @@ class ScanSetup(ConfigListScreen, Screen, CableTransponderSearchSupport):
 		self["key_red"] = StaticText(_("Cancel"))
 		self["key_green"] = StaticText(_("Scanare"))
 
-		# Harta nu e abonata la SetupActions: la prioritatea -2 ar primi inaintea listei (ConfigListScreen, -1) si
-		# stanga/dreapta/verde (save)/cifrele, pe care nu le are („unknown action SetupActions/right! typo in
-		# keymap?” in jurnal la fiecare tasta). ok/cancel sunt in OkCancelActions, rosu/verde in ColorActions;
-		# stanga/dreapta/cifrele raman la ConfigListScreen.
+		# The map is not subscribed to SetupActions: at priority -2 it would receive before the list (ConfigListScreen,
+		# -1) and left/right/green (save)/digits, which it doesn't have ("unknown action SetupActions/right!
+		# typo in keymap?" in log at every key press). ok/cancel are in OkCancelActions, red/green in ColorActions;
+		# left/right/digits remain at ConfigListScreen.
 		self["actions"] = NumberActionMap(["OkCancelActions", "ColorActions"],
 		{
 			"ok": self.keyGo,
@@ -403,8 +407,8 @@ class ScanSetup(ConfigListScreen, Screen, CableTransponderSearchSupport):
 		self.modulationEntry = None
 		self.t2miEntry = None
 		self.inputEntry = None
-		# pe satelit linia "Tip de scanare" nu se adauga, iar newConfig() o compara cu asta la fiecare
-		# stanga/dreapta; fara initializare ar cadea cu AttributeError.
+		# on satellite the "Scan type" line is not added, and newConfig() compares it with this at every
+		# left/right; without initialization it would crash with AttributeError.
 		self.typeOfScanEntry = None
 		nim = nimmanager.nim_slots[index_to_scan]
 
@@ -417,11 +421,11 @@ class ScanSetup(ConfigListScreen, Screen, CableTransponderSearchSupport):
 			use_cable = nim.isCompatible("DVB-C")
 
 		if nim.isCompatible("DVB-S"):
-			# "Scanare manuala transponder" face numai scanarea unui transponder. Cu permiteMultisat = False
-			# (ecranul obisnuit) nu se arata alegerea "Tip de scanare", deci nici "Un satelit", nici
-			# "Multisat": tipul ramane fixat pe transponder si se vad numai parametrii lui. Ecranele care
-			# scaneaza satelit dupa satelit pun permiteMultisat = True si primesc alegerea intreaga. Cablul
-			# si terestrul nu sunt atinse de regula asta.
+			# "Manual transponder scan" only performs a single transponder scan. With permiteMultisat = False
+			# (standard screen) the "Scan type" choice is not shown, so neither "One satellite" nor
+			# "Multisat": the type remains fixed on transponder and only its parameters are visible. Screens
+			# that scan satellite by satellite set permiteMultisat = True and receive the full choice. Cable and
+			# terrestrial are not affected by this rule.
 			if self.permiteMultisat:
 				self.typeOfScanEntry = getConfigListEntry(_("Type of scan"), self.scan_type)
 				self.list.append(self.typeOfScanEntry)
@@ -474,7 +478,7 @@ class ScanSetup(ConfigListScreen, Screen, CableTransponderSearchSupport):
 					if self.Satexists(tlist, x[0]) == 0:
 						tlist.append(x[0])
 						sat = ConfigEnableDisable(default = self.scan_type.value.find("_yes") != -1 and True or False)
-						# numele cu pozitia in fata, scrisa ca in restul imaginii (Components/HdsGrade.numeSatelit)
+						# name with position in front, written as in the rest of the image (Components/HdsGrade.numeSatelit)
 						nume = nimmanager.getSatDescription(x[0])
 						try:
 							from Components.HdsGrade import numeSatelit
@@ -631,12 +635,12 @@ class ScanSetup(ConfigListScreen, Screen, CableTransponderSearchSupport):
 			self.scan_cab = ConfigSubsection()
 			self.scan_ter = ConfigSubsection()
 
-			# aici raman doar acordarile pe mana, fara "Multisat". Cu motor pe antena, "Multisat" ar insemna
-			# toata lista din satellites.xml (206 sateliti, 3350 de transpondere) intr-o singura pornire, cu
-			# rotorul plimbat si pe pozitii pe care antena nu le vede. Pentru un satelit intreg exista
-			# "Scanare satelit" (ScanerSatelit).
-			# Mecanismul ramane in cod (vezi createSetup si keyGo) si e folosit de ecranele care
-			# pun permiteMultisat = True.
+			# here only manual tunings remain, without "Multisat". With a motor on the antenna, "Multisat" would
+			# mean the entire list from satellites.xml (206 satellites, 3350 transponders) in a single run, with
+			# the rotor moved even to positions the antenna cannot see. For an entire satellite there is
+			# "Satellite scan" (ScanerSatelit). The
+			# mechanism remains in the code (see createSetup and keyGo) and is used by screens that
+			# set permiteMultisat = True.
 			alegeri_tip_scanare = [
 				("single_transponder", _("Single transponder")),
 				("single_satellite", _("Single satellite"))
@@ -647,13 +651,13 @@ class ScanSetup(ConfigListScreen, Screen, CableTransponderSearchSupport):
 					("multisat_yes", _("Multisat"))
 				]
 			self.scan_type = ConfigSelection(default = "single_transponder", choices = alegeri_tip_scanare)
-			# pachetele de operator (Focus Sat, Digi TV Satelit, radiourile DAB+, pachetele DVB-T2 prin satelit)
-			# nu stau aici: randul "Tip de scanare" nu se arata pe satelit in acest ecran. Operatorii de satelit
-			# sunt in data/operatori-satelit.json si se scaneaza din Screens/ScanerSatelit.py, felul „După
-			# operator” (proba: teste/test_pachete_dth.py).
-			# La cablu, implicit e "single_transponder": "operator" foloseste operatorii romanesti din
-			# data/cablu-romania.json (operatoriCabluRomania), deci nu e un implicit bun pentru alta retea;
-			# ramane o optiune.
+			# operator packages (Focus Sat, Digi TV Satelit, DAB+ radios, DVB-T2 satellite packages) are not here:
+			# the "Scan type" row is not shown on satellite in this screen. Satellite operators are in
+			# data/operatori-satelit.json and are scanned from Screens/ScanerSatelit.py, "By operator" mode
+			# (test: tests/test_pachete_dth.py). For cable,
+			# the default is "single_transponder": "operator" uses the Romanian operators from
+			# data/cablu-romania.json (operatoriCabluRomania), so it is not a good default for another network; it
+			# remains an option.
 			self.scan_typecable = ConfigSelection(default = "single_transponder", choices = [
 				("single_transponder", _("Single transponder")),
 				("operator", _("Operator Cablu (Căutare Automată Rețea NIT)")),
@@ -667,8 +671,8 @@ class ScanSetup(ConfigListScreen, Screen, CableTransponderSearchSupport):
 				("NLD", _("Olanda")),
 				("ALL", _("Toate țările"))
 			])
-			# operatorii de cablu din Romania: aceleasi date verificate ca in Scanare > Cablu > Dupa operator
-			# (data/cablu-romania.json, citit de Components/HdsListeCabluTerestru.citeste_cablu_romania)
+			# cable operators in Romania: same verified data as in Scan > Cable > By operator
+			# (data/cablu-romania.json, read by Components/HdsListeCabluTerestru.citeste_cablu_romania)
 			self.cable_operatori_ro = operatoriCabluRomania()
 			self.scan_cable_operator_ro = ConfigSelection(choices = [(o["cheie"], o["nume"]) for o in self.cable_operatori_ro]
 				or [("", _("nicio listă"))])
@@ -925,22 +929,22 @@ class ScanSetup(ConfigListScreen, Screen, CableTransponderSearchSupport):
 						tlist[-1].t2mi_plp_id = self.scan_sat.t2mi_plp.value
 						tlist[-1].t2mi_pid = self.scan_sat.t2mi_pid.value
 				removeAll = False
-			# transponderele operatorilor de satelit (DTH) nu sunt aici: se scaneaza din
-			# Screens/ScanerSatelit.py, felul „După operator”.
+			# satellite operator (DTH) transponders are not here: they are scanned from
+			# Screens/ScanerSatelit.py, "By operator" mode.
 			elif self.scan_type.value == "single_satellite":
 				sat = self.satList[index_to_scan][self.scan_satselection[index_to_scan].index]
-				getInitialTransponderList(tlist, sat[0])
+				getInitialTransponderList(tlist, sat[0], index_to_scan)
 			elif self.scan_type.value.find("multisat") != -1:
 				SatList = nimmanager.getSatListForNim(index_to_scan)
 				for x in self.multiscanlist:
 					if x[1].value:
 						print("   " + str(x[0]))
-						getInitialTransponderList(tlist, x[0])
+						getInitialTransponderList(tlist, x[0], index_to_scan)
 
 		elif use_cable:
 			if self.scan_typecable.value == "operator":
-				# addCabTransponder() inmulteste el insusi frecventa si rata cu 1000: se trimit MHz si kSymb/s
-				# (tp_cablu tine kHz si simboluri/s)
+				# addCabTransponder() multiplies the frequency and rate by 1000 itself: MHz and kSymb/s are sent
+				# (tp_cablu holds kHz and symbols/s)
 				for op in self.cable_operatori_ro:
 					if op["cheie"] == self.scan_cable_operator_ro.value:
 						for tp in op["transpondere"]:
@@ -1017,7 +1021,7 @@ class ScanSetup(ConfigListScreen, Screen, CableTransponderSearchSupport):
 			from Components import HdsSatbaseContributii as SB
 			SB.pune_trimite(SB.trimite_pornit())
 			lista = [{"transponders": tlist, "feid": feid, "flags": flags}]
-			# HDSatelit: felul scanarii pentru /api/scan-latest (Components/HdsScanareUltima.py), cand ecranul il are
+			# HDSatelit: scan mode for /api/scan-latest (Components/HdsScanareUltima.py), when the screen has it
 			if getattr(self, "hdsFel", None):
 				lista[0]["hds_fel"] = self.hdsFel
 			if self.finished_cb:
@@ -1036,7 +1040,7 @@ class ScanSetup(ConfigListScreen, Screen, CableTransponderSearchSupport):
 		self.close()
 
 
-# Clasa ScanSimple (ecranul vechi "Auto Channel Scan") nu mai exista: cu motor pe antena cerea dintr-o singura
-# apasare toata lista din satellites.xml (206 sateliti, 3350 de transpondere) si plimba rotorul si pe pozitii pe
-# care antena nu le vede. Scanarea unui satelit intreg se face din "Scanare satelit" (Screens/ScanerSatelit.py),
-# iar terestrul din "Scanare terestru" (Screens/ScanerTerestru.py).
+# The ScanSimple class (the old "Auto Channel Scan" screen) no longer exists: with a motor on the antenna, it requested
+# the entire list from satellites.xml (206 satellites, 3350 transponders) in a single press and moved the rotor even to
+# positions the antenna cannot see. Scanning an entire satellite is done from "Satellite scan" (Screens/ScanerSatelit.py),
+# and terrestrial from "Terrestrial scan" (Screens/ScanerTerestru.py).

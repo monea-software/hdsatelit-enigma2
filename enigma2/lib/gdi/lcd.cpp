@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #include <lib/gdi/lcd.h>
 
 #include <stdio.h>
@@ -59,7 +59,7 @@ void eLCD::unlock()
 	locked=0;
 }
 
-// Geometria trebuie sa fie intreaga si plauzibila inainte de desen.
+// Geometry must be whole and plausible before drawing.
 static bool hdsLcdGeometry(int &xres, int &yres, int &bpp, bool *littleEndian = 0, bool *duo2 = 0)
 {
 	if (duo2)
@@ -172,11 +172,11 @@ eDBoxLCD::eDBoxLCD()
 	bool littleEndian = false;
 	bool color = hdsLcdGeometry(xres, yres, bpp, &littleEndian, &hds_duo2);
 #ifdef NO_LCD
-	// Fara antetele mono, folosim geometria cunoscuta a panoului.
+	// Without mono headers, we use the known panel geometry.
 	if (color || hdsDm7080Oled())
 #endif
 	{
-	// Afisajul ramane al interfetei; programele pornite de ea nu il mostenesc.
+	// The display remains owned by the interface; programs launched by it do not inherit it.
 	lcdfd = open("/dev/dbox/oled0", O_RDWR | O_CLOEXEC | (hds_duo2 ? O_NONBLOCK : 0));
 	if (lcdfd < 0)
 	{
@@ -314,7 +314,7 @@ int eDBoxLCD::writeHdsDuo2(int first, int second, int third, int fourth, bool cl
 		for (int bit = 0; bit < 8; ++bit)
 			if (masks[digit] & (1 << bit))
 			{
-				// Ceas de 18 px, centrat; numele canalului pastreaza cei 22 px.
+				// 18 px clock, centered; the channel name keeps the 22 px.
 				int top = rects[bit][1], bottom = rects[bit][3];
 				if (clock)
 				{

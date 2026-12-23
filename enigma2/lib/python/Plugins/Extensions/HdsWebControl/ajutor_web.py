@@ -2,25 +2,25 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# ajutor_web.py: „Ajutor” in interfata web (HdsWebControl), din 0.6.8.
+# ajutor_web.py: "Help" in the web interface (HdsWebControl), from 0.6.8.
 #
-# Pe televizor: Meniu > Ajutor si tasta HELP pe orice ecran (Screens/HdsAjutor.py). Aici, aceleasi pagini, din aceleasi
-# date (Components/HdsAjutor.py, pachetul hdsatelit-ajutor): capitolele, paginile cu partile lor, cautarea, legaturile
-# intre pagini, adresa paginii cu poze de pe site si paginile web ale ecranului. In plus fata de televizor: butonul
-# „Pagina ecranului de pe televizor” (pagina ecranului deschis acum pe televizor, cu aceleasi reguli ca tasta HELP).
-# Textele din jurul paginilor vin din datele ajutorului, in limba interfetei (13 limbi); sablonul paginii nu are niciun
-# text de ecran al lui (numai semnele __T_...__ si textele primite de la /api/help), deci TEXTE_PAGINA e gol.
+# On TV: Menu > Help and HELP key on any screen (Screens/HdsAjutor.py). Here, same pages, from the same data
+# (Components/HdsAjutor.py, hdsatelit-ajutor package): chapters, pages with their parts, search, links between
+# pages, address of the page with photos from the site and web pages of the screen. In addition to the TV: "TV
+# screen page" button (page of the screen currently open on the TV, with the same rules as the HELP key). Texts
+# around the pages come from help data, in the interface language (13 languages); the page template has no screen
+# text of its own (only __T_...__ signs and texts received from /api/help), so TEXTE_PAGINA is empty.
 #
-# Rute (poarta comuna a HdsJsonResource):
-#   GET /api/help                    capitolele cu paginile lor, textele din jur, versiunea, limba paginilor
-#   GET /api/help-page?p=<cheie>   o pagina („capitol/pagina”, ca adresa de pe site), cu titlurile paginilor legate
-#   GET /api/help-search?q=<text>     paginile gasite (cel mult HdsAjutor.CAUTARE_MAXIM)
-#   GET /api/help-screen              cheia paginii ecranului de pe televizor ("" cand nu are)
-#   GET /help                        pagina (adresa din menu.xml); #p=<cheie> deschide o pagina, #q=<text> cauta
+# Routes (common gateway of
+#   HdsJsonResource): GET /api/help chapters with their pages, surrounding texts, version,
+#   page language GET /api/help-page?p=<key> a page ("chapter/page", like site address), with linked
+#   page titles GET /api/help-search?q=<text> found pages (at most
+#   HdsAjutor.CAUTARE_MAXIM) GET /api/help-screen key of the TV screen page (""
+#   when none) GET /help page (address from menu.xml); #p=<key> opens a page, #q=<text> searches
 #
-# FIRUL: render_GET ruleaza pe firul enigma2; o cerere citeste cel mult o pagina (cateva KB) sau textul de cautare al
-# unei limbi (~90 KB comprimat), fara nimic tinut in memorie. Fisierul nu importa nimic din enigma2 la incarcare:
-# probele de pe PC dau modulul lor (A).
+# THREAD: render_GET runs on thread enigma2; a request reads at most one page (a few KB) or search text of one
+# language (~90 KB compressed), with nothing held in memory. The file imports nothing from enigma2 on load: PC
+# tests provide their own module (A).
 
 import json
 import re
@@ -33,7 +33,7 @@ except ImportError:  # Python 2
 MAX_CAUTARE = 100
 MAX_CHEIE = 160
 CHEIE = re.compile(r"^[a-z0-9-]+/[a-z0-9-]+$")
-# textele din jur de care are nevoie scriptul paginii (din datele ajutorului)
+# Surrounding texts needed by page script (from help data).
 CHEI_TEXTE = ("ajutor", "cuprins", "capitol", "pagini_n", "cauta_titlu", "cauta_rezultate", "gasite_n", "nimic_gasit",
 	"in_engleza", "online", "versiune", "inapoi_cuprins", "se_citeste", "nu_raspunde", "pagina_lipsa", "ecran_tv",
 	"web_pereche", "fara_pagina", "valori", "din_fabrica", "cand", "la_ce_foloseste", "cum_ajungi", "ce_vezi",
@@ -41,7 +41,7 @@ CHEI_TEXTE = ("ajutor", "cuprins", "capitol", "pagini_n", "cauta_titlu", "cauta_
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -133,7 +133,7 @@ def cauta_api(text, A=None):
 
 
 def ecran_api(sesiune=None, A=None):
-	"""GET /api/help-screen: pagina ecranului de sus de pe televizor (aceleasi reguli ca tasta HELP)"""
+	"""GET /api/help-screen: top screen page on TV (same rules as HELP key)."""
 	A = _a(A)
 	s = sesiune() if callable(sesiune) else sesiune
 	d = getattr(s, "current_dialog", None) if s is not None else None
@@ -204,7 +204,7 @@ def pagina(request):
 		secret, browser = P._sesiuneDinCerere(request)
 		if browser is None:
 			return P._PAGINA_ASOCIERE.encode("utf-8")
-		config_pagina = P._configPanou("", "", browser.get("nume", ""))   # numai citire: fara tokenul CSRF
+		config_pagina = P._configPanou("", "", browser.get("nume", ""))   # Read-only: no CSRF token.
 	return pagina_text(P._STIL_COMUN, config_pagina, _limba()).encode("utf-8", "replace")
 
 
@@ -214,15 +214,15 @@ def _e(text):
 
 def pagina_text(stil, config_pagina, limba="ro", A=None):
 	A = _a(A)
-	# titlul trece prin traducerea receptorului (msgid-ul „Ajutor” e in toate cele 13 limbi); celelalte texte le pune
-	# scriptul, din /api/help (datele ajutorului, in limba interfetei)
+	# Title goes through receiver translation ("Help" msgid is in all 13 languages); other texts are inserted by
+	# script, from /api/help (help data, in interface language).
 	valori = {
 		"__STIL_COMUN__": stil,
 		"__LIMBA__": _e(limba or "ro"),
 		"__CONFIG__": config_pagina,
 		"__T_TITLU__": _e(_t("Ajutor")),
 	}
-	# o singura trecere: un text venit din browser (in __CONFIG__) nu poate fi luat drept semn __X__
+	# Single pass: a text coming from browser (in __CONFIG__) cannot be taken as __X__ sign.
 	return re.sub(r"__[A-Z_]+__", lambda m: valori.get(m.group(0), m.group(0)), _traducePagina(PAGINA))
 
 
@@ -477,10 +477,10 @@ porneste();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Sablonul nu are niciun text de ecran al lui: toate vin din datele ajutorului (/api/help, in limba interfetei).
+# ---------------------------------------------------------------- page translation
+# Template has no screen text of its own: all come from help data (/api/help, in interface language).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -493,10 +493,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

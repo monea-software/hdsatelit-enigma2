@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #include <lib/base/nconfig.h> // access to python config
 #include <lib/base/eerror.h>
 #include <lib/base/hdsjurnal.h>
@@ -32,12 +32,14 @@ namespace
 {
 	struct StareJurnalPat
 	{
+		int tsidFaraSid = -1;
 		std::string rand;
 		std::vector<uint32_t> crc;
+		int tsidAltPachet = -1;	// complete PAT with programs, none of them ours
 	};
 
-	/* Numai ultima stare a fiecarui handler viu; free() si un nou inceput de
-	   tabele o elimina. Nu amestecam jurnalul televizorului cu PiP/inregistrari. */
+	/* Only the last state of each live handler; free() and a new start
+	   of tables removes it. We do not mix the TV log with PiP/recordings. */
 	std::map<const void *, StareJurnalPat> &stariJurnalPat()
 	{
 		static std::map<const void *, StareJurnalPat> stari;
@@ -86,10 +88,14 @@ namespace
 			}
 		}
 		bool completa = coerenta && ultima >= 0 && primite == (unsigned)(ultima + 1);
+		if (completa && actuala && !gasit)
+			stare.tsidFaraSid = tsid;
+		// Keep the evidence with this handler's PAT, invalidated on retune or a new table.
+		stare.tsidAltPachet = completa && actuala && programe && !gasit ? tsid : -1;
 		const char *motiv = !tabela ? "lipsa" : !coerenta ? "incoerenta" : !completa ? "incompleta" :
 			!actuala ? "viitoare" : !programe ? "goala" : gasit ? "sid-prezent" : "sid-absent";
 		if (!completa)
-			programe = nit = -1; // nu prezentam o sectiune drept tabela intreaga
+			programe = nit = -1; // we do not present a section as a whole table
 		char rand[256];
 		std::snprintf(rand, sizeof(rand), "PATready tsid=%d versiune=%d current_next=%d sectiuni=%u/%d programe=%d nit=%d sid=%04x stare=%s",
 			tsid, versiune, actuala, primite, ultima + 1, programe, nit, sid, motiv);
@@ -117,9 +123,10 @@ eDVBServicePMTHandler::eDVBServicePMTHandler()
 	m_hds_alocare = 0;
 	eDVBResourceManager::getInstance(m_resourceManager);
 	CONNECT(m_PMT.tableReady, eDVBServicePMTHandler::PMTready);
-	CONNECT(m_PMT.tableReady, eDVBServicePMTHandler::hdsPmtSosit);  /* PMT0412A, dupa PMTready */
+	CONNECT(m_PMT.tableReady, eDVBServicePMTHandler::hdsPmtSosit);  /* PMT0412A, after PMTready */
 	CONNECT(m_PAT.tableReady, eDVBServicePMTHandler::PATready);
-	CONNECT(m_no_pat_entry_delay->timeout, eDVBServicePMTHandler::sendEventNoPatEntry);
+	CONNECT(m_PAT.tableReady, eDVBServicePMTHandler::hdsVerificaSdt);
+	CONNECT(m_no_pat_entry_delay->timeout, eDVBServicePMTHandler::hdsTermenSdt);
 	CONNECT(m_AIT.tableReady, eDVBServicePMTHandler::AITready);
 	CONNECT(m_ait_retry->timeout, eDVBServicePMTHandler::AITretry);
 	CONNECT(m_ait_signal->timeout, eDVBServicePMTHandler::AITsignal);
@@ -132,8 +139,8 @@ eDVBServicePMTHandler::~eDVBServicePMTHandler()
 
 namespace
 {
-	/* PID-uri de pornit decodorul tinute minte: orice intrare din cache, in afara de PID-ul PMT (cPMTPID). Un serviciu
-	   care tine minte numai PID-ul PMT (privit pana la PAT, fara decodor) nu porneste din memorie un program gol. */
+	/* PIDs to start the decoder remembered: any entry from cache, except the PMT PID (cPMTPID). A service that
+	   remembers only the PMT PID (watched until PAT, without decoder) does not start an empty program from memory. */
 	bool purtatorDateCuPmt(eDVBService *s, uint32_t usage)
 	{
 		if (!s || !s->usePMT() || !(usage & (1u << 7)))
@@ -170,12 +177,12 @@ void eDVBServicePMTHandler::pornesteTabele(bool rapid)
 	m_PAT.begin(eApp, eDVBPATSpec(), m_demux);
 	if (m_pvr_init)
 		m_pvr_init->advance(eFilePushStartup::pat);
-	/* HDSatelit (0.7.4, viteza zap): PMT-ul nu mai asteapta PAT-ul (o repetare a lui, plus trecerea buclei principale pana
-	   la PATready, pe receptorul de probe SF8008 parte din cele 400-760 ms intre semnal si PMT). Filtrul porneste pe PID-ul tinut minte; PATready
-	   il lasa daca PAT-ul da acelasi PID si acelasi serviciu, altfel il porneste pe cel bun (sau il opreste, fara intrare in
-	   PAT), deci un PID schimbat de televiziune costa numai timpul de pana acum. Ajuta mai ales canalele criptate vazute
-	   prima oara de la pornire (CA PMT-ul, ECM-ul), modulele CI (primesc PMT-ul abia la PMTready) si canalele fara PID-uri
-	   tinute minte. */
+	/* HDSatelit (0.7.4, zap speed): PMT no longer waits for PAT (a repetition of it, plus the main loop pass until PATready,
+	   on the SF8008 test receiver part of the 400-760 ms between signal and PMT). The filter starts on the remembered PID; PATready leaves it
+	   if the PAT gives the same PID and service, otherwise it starts the correct one (or stops it, without entry in PAT),
+	   so a PID changed by the station costs only the time until now. Helps especially encrypted channels watched for
+	   the first time from boot (CA PMT, ECM), CI modules (receive PMT only at PMTready), and channels without
+	   remembered PIDs. */
 	if (rapid && m_service)
 	{
 		int pid = m_service->getCacheEntry(eDVBService::cPMTPID);
@@ -206,9 +213,9 @@ void eDVBServicePMTHandler::channelStateChanged(iDVBChannel *channel)
 				eDebug("Allocating %s-decoding a demux for now tuned-in channel failed.", m_use_decode_demux ? "" : "non-");
 		}
 
-		/* canalul viu din fereastra principala: PAT-ul (si PMT-ul din PID-ul tinut minte) pornesc inaintea lui evTunedIn,
-		   ale carui ascultatori Python ruleaza aici, pe loc. Initializarea din fisier porneste si ea filtrele inaintea
-		   ascultatorilor; celelalte cai (inregistrari, PiP, timeshift din cache) raman ca inainte. */
+		/* live channel in the main window: PAT (and PMT from remembered PID) start before evTunedIn, whose
+		   Python listeners run here, on the spot. Initialization from file also starts filters before
+		   listeners; other paths (recordings, PiP, timeshift from cache) remain as before. */
 		bool hds_rapid = m_demux && m_ca_din_memorie && !m_pvr_channel && eDVBFrontend::hdsZapRapid();
 		bool tabele_devreme = hds_rapid || (m_demux && m_pvr_channel && m_pvr_init);
 		if (tabele_devreme)
@@ -225,14 +232,14 @@ void eDVBServicePMTHandler::channelStateChanged(iDVBChannel *channel)
 
 			if ( m_service && !m_service->cacheEmpty() )
 			{
-				/* numai PID-ul PMT tinut minte (cPMTPID) nu e un program de pornit: decodorul asteapta PMT-ul */
-				/* PID-ul privat si PCR-ul din cache nu dovedesc PMT/CA PMT.
-				   Recorderul purtatorului asteapta PMTready, inclusiv dupa un zap cald. */
+				/* only the remembered PMT PID (cPMTPID) is not a program to start: the decoder waits for the PMT */
+				/* private PID and PCR from cache do not prove PMT/CA PMT.
+				   The carrier recorder waits for PMTready, including after a warm zap. */
 				if (arePidTinute(m_service) && !purtatorDateCuPmt(m_service, m_access_usage))
 				{
 					serviceEvent(eventNewProgramInfo);
-					/* decodorul a pornit din PID-urile tinute minte (si demuxul lui e stiut): la un canal criptat cu PMT-ul
-					   tinut minte, CA PMT-ul pleaca acum, nu dupa PAT si PMT */
+					/* decoder started from remembered PIDs (and its demux is known): for an encrypted channel with remembered
+					   PMT, the CA PMT now leaves, not after PAT and PMT */
 					trimiteCaDinMemorie();
 					notificaInfoLive();
 				}
@@ -270,13 +277,15 @@ void eDVBServicePMTHandler::PMTready(int error)
 		serviceEvent(eventNoPMT);
 	else
 	{
+		m_hds_sdt_zap = 0;
+		m_hds_sid_in_sdt = false;
 		if (m_ca_din_memorie && !m_pvr_channel)
 			etapaZap(zapPmtPrimit, hdsjurnal::monotonMs());
 		m_have_cached_program = false;
 		std::shared_ptr<eFilePushStartup> startup = m_pvr_init;
-		/* Un flux de date transmis de recorder nu aloca un decodor TV din aceasta
-		   notificare. Pregatim CA PMT inainte ca PID-ul privat sa ajunga la releu.
-		   TV/PiP isi afla demuxul decodorului prin eveniment si pastreaza ordinea. */
+		/* A data stream transmitted by the recorder does not allocate a TV decoder from
+		   this notification. We prepare CA PMT before the private PID reaches the
+		   relay. TV/PiP finds its decoder demux through the event and keeps the order. */
 		int pid_date = m_service ? m_service->getCacheEntry(eDVBService::cDATAPID) : -1;
 		bool ca_inainte_de_date = !m_pvr_channel && !m_decodare_mai_tarziu &&
 			purtatorDateCuPmt(m_service, m_access_usage);
@@ -292,15 +301,15 @@ void eDVBServicePMTHandler::PMTready(int error)
 		bool ca_inscris = true;
 		if (m_decodare_mai_tarziu && !m_pvr_channel)
 		{
-			/* inregistrarea "decodeaza mai tarziu": fara CA PMT spre modulul de acces si fara CI; ghidul vede PMT-ul */
+			/* recording "decodes later": without CA PMT to the access module and without CI; the guide sees the PMT */
 			if (eEPGCache *epg = eEPGCache::getInstance())
 				epg->PMTready(this);
 		}
 		else if (!m_pvr_channel) // don't send campmt to camd.socket for playbacked services
 		{
-			/* un canal pe o singura cale (lib/dvb_ci/hdscicale.h): cu optiunea pornita, intai se afla daca un modul CI
-			   ia serviciul; daca il ia, serviciul nu se inscrie (sau se scoate) de la modulul de acces. Cu optiunea
-			   oprita (din fabrica) hotararea e cea veche: inscriere cand nu e inscris. */
+			/* a channel on a single path (lib/dvb_ci/hdscicale.h): with the option on, it is first determined if a CI module takes
+			   the service; if it takes it, the service is not registered (or is removed) from the access module. With the option
+			   off (factory default), the decision is the old one: register when not registered. */
 			bool numai_ci = hdsNumaiCi();
 			if (numai_ci && !m_ca_servicePtr)
 				eDVBCIInterfaces::getInstance()->recheckPMTHandlers();
@@ -328,7 +337,7 @@ void eDVBServicePMTHandler::PMTready(int error)
 				renuntaLaModululDeAcces();
 			else if (m_ca_din_memorie_trimis)
 			{
-				/* inscrierea s-a facut la zap, cu CA PMT-ul din memorie: CI-ul se reverifica acum, ca la prima inscriere */
+				/* registration was done at zap, with CA PMT from memory: CI is now re-verified, like at the first registration */
 				m_ca_din_memorie_trimis = false;
 				eDVBCIInterfaces::getInstance()->recheckPMTHandlers();
 			}
@@ -357,12 +366,12 @@ void eDVBServicePMTHandler::PMTready(int error)
 			if (startup)
 				startup->advance(eFilePushStartup::ready);
 		}
-		/* Ghidul poate porni alte filtre sau notificari; nu tine CA PMT-ul in asteptare. Inregistrarea cu
-		   decodare mai tarziu a notificat deja ghidul pe ramura ei, fara inscriere la modulul de acces. */
+		/* The guide can start other filters or notifications; it does not hold the CA PMT in wait. Recording with
+		   later decoding has already notified the guide on its branch, without registration to the access module. */
 		if (!m_pvr_channel && !m_decodare_mai_tarziu)
 			if (eEPGCache *epg = eEPGCache::getInstance())
 				epg->PMTready(this);
-		/* dupa decodor si dupa camuri: AIT-ul nu intarzie pornirea canalului */
+		/* after decoder and after CAMs: AIT does not delay channel start */
 		updateAIT();
 		notificaInfoLive();
 	}
@@ -370,10 +379,10 @@ void eDVBServicePMTHandler::PMTready(int error)
 
 namespace
 {
-	/* ultimul PMT al serviciilor criptate vazute pe televizor, numai in memorie (cel mult PMT_TINUTE_MAX: la un
-	   serviciu nou peste numar se scoate primul din harta). Tabelele terminate nu mai tin cititorul de sectiuni si
-	   demuxul (eGTable::sectionRead le elibereaza la sfarsit). Harta nu se distruge la iesire: tabelele au ceasuri
-	   ale buclei principale, care s-ar opri dupa ea. */
+	/* last PMT of encrypted services seen on TV, only in memory (at most PMT_TINUTE_MAX: for a new service
+	   over the number, the first one is removed from the map). Finished tables no longer hold the section reader
+	   and demux (eGTable::sectionRead releases them at the end). Map is not destroyed on exit: tables have
+	   main loop clocks, which would stop after it. */
 	const size_t PMT_TINUTE_MAX = 64;
 	typedef std::map<eServiceReferenceDVB, ePtr<eTable<ProgramMapSection> > > PmtTinute;
 
@@ -383,7 +392,7 @@ namespace
 		return *harta;
 	}
 
-	/* PMT-ul are cel putin un descriptor CA (al programului sau al unei piste) */
+	/* PMT has at least one CA descriptor (of the program or a track) */
 	bool areCa(eTable<ProgramMapSection> *ptr)
 	{
 		std::vector<ProgramMapSection*>::const_iterator i;
@@ -405,30 +414,40 @@ namespace
 
 void eDVBServicePMTHandler::tinePmtMinte(eTable<ProgramMapSection> *ptr)
 {
-	if (!m_ca_din_memorie || m_pvr_channel || !ptr || !areCa(ptr))
+	if (m_pvr_channel || !ptr)
 		return;
 	PmtTinute &harta = pmtTinute();
-	if (harta.find(m_reference) == harta.end() && harta.size() >= PMT_TINUTE_MAX)
+	// A recording or PiP may see a newer PMT before live TV returns.
+	// Refresh existing entries only, so a warm tune cannot roll back that service.
+	const bool cached = harta.find(m_reference) != harta.end();
+	if (!m_ca_din_memorie && !cached)
+		return;
+	if (!areCa(ptr))
+	{
+		harta.erase(m_reference);
+		return;
+	}
+	if (!cached && harta.size() >= PMT_TINUTE_MAX)
 		harta.erase(harta.begin());
 	harta[m_reference] = ptr;
 }
 
 void eDVBServicePMTHandler::trimiteCaDinMemorie()
 {
-	/* numai canalul viu din fereastra principala, inainte de prima inscriere a lui, la un serviciu criptat */
+	/* only the live channel in the main window, before its first registration, on an encrypted service */
 	if (!m_ca_din_memorie || m_pvr_channel || m_ca_servicePtr || !m_demux || !m_service || m_service->m_ca.empty())
 		return;
-	/* demuxul decodorului se afla la pornirea decodorului (getDecodeDemux, din eventNewProgramInfo); fara el masca
-	   demuxurilor ar iesi alta decat cea a PMT-ului adevarat, iar inscrierea nu s-ar mai reface */
+	/* decoder demux is found at decoder start (getDecodeDemux, from eventNewProgramInfo); without it, the demux mask
+	   would come out different from that of the true PMT, and the registration would not be redone */
 	if (m_decode_demux_num == 0xFF)
 		return;
-	/* un modul CI a luat deja serviciul (alocat la tune) si canalul merge numai prin CI (lib/dvb_ci/hdscicale.h) */
+	/* a CI module has already taken the service (allocated at tune) and the channel runs only through CI (lib/dvb_ci/hdscicale.h) */
 	if (hdsNumaiCi() && eDVBCIInterfaces::getInstance()->isHandlerAssigned(this))
 	{
 		m_ca_prin_ci = true;
 		return;
 	}
-	/* PMT-ul adevarat a venit deja: drumul obisnuit (PMTready) */
+	/* true PMT has already arrived: the usual path (PMTready) */
 	ePtr<eTable<ProgramMapSection> > curent;
 	if (!m_PMT.getCurrent(curent))
 		return;
@@ -471,12 +490,12 @@ void eDVBServicePMTHandler::renuntaLaModululDeAcces()
 	m_demux->getCADemuxID(tmp);
 	demuxes[0] = tmp;
 	demuxes[1] = m_decode_demux_num != 0xFF ? m_decode_demux_num : demuxes[0];
-	/* daca serviciul ramane si la altcineva (o inregistrare a lui), acela primeste CA PMT-ul fara demuxul acesta */
+	/* if the service remains with someone else (a recording of it), that one receives the CA PMT without this demux */
 	ePtr<eTable<ProgramMapSection> > ptr;
 	if (m_PMT.getCurrent(ptr))
 	{
 		ptr = 0;
-		/* inscris din memorie, inainte de PMT-ul adevarat: CA PMT-ul pentru ceilalti se face din PMT-ul tinut minte */
+		/* registered from memory, before the true PMT: CA PMT for others is made from the remembered PMT */
 		if (m_ca_din_memorie_trimis)
 		{
 			PmtTinute::iterator it = pmtTinute().find(m_reference);
@@ -511,7 +530,7 @@ void eDVBServicePMTHandler::ciALuatCanalul()
 
 void eDVBServicePMTHandler::ciAPlecat()
 {
-	/* numai serviciul tinut departe de modulul de acces din cauza CI-ului; fara PMT il inscrie PMTready */
+	/* only the service kept away from the access module due to CI; without PMT, PMTready registers it */
 	if (!m_ca_prin_ci || m_ca_servicePtr || m_pvr_channel || m_decodare_mai_tarziu || !m_demux)
 		return;
 	ePtr<eTable<ProgramMapSection> > ptr;
@@ -540,14 +559,72 @@ void eDVBServicePMTHandler::notificaInfoLive()
 	infoLiveReady();
 }
 
+/* Run after PATready, only while the missing-SID timer is armed. The background
+   scan may include SDT-other or be skipped when reusing a tuned transponder. */
+void eDVBServicePMTHandler::hdsVerificaSdt(int error)
+{
+	int tsid = m_reference.getTransportStreamID().get();
+	if (error || m_pvr_channel || !m_demux || tsid < 0 ||
+		stariJurnalPat()[this].tsidFaraSid != tsid)
+	{
+		m_hds_sdt_zap = 0;
+		m_hds_sid_in_sdt = false;
+		return;
+	}
+	if (!m_no_pat_entry_delay->isActive() || m_hds_sdt_zap)
+		return;
+	m_hds_asteapta_sdt = false;
+	eDVBSDTSpec spec(tsid);
+	spec.m_spec.timeout = 2500;
+	m_hds_sdt_zap = new eTable<ServiceDescriptionSection>(false);
+	m_hds_sdt_zap->ready = 0;
+	if (m_hds_sdt_zap->start(m_demux, spec))
+		m_hds_sdt_zap = 0;
+}
+
+void eDVBServicePMTHandler::hdsTermenSdt()
+{
+	/* Allow one more SDT cycle. A valid PAT or a recovered PMT still cancels
+	   this same timer. Never infer service presence from the saved list. */
+	if (m_hds_sdt_zap && !m_hds_sdt_zap->ready && !m_hds_asteapta_sdt)
+	{
+		m_hds_asteapta_sdt = true;
+		m_no_pat_entry_delay->start(1500, true);
+		return;
+	}
+	m_hds_sid_in_sdt = false;
+	if (m_hds_sdt_zap && m_hds_sdt_zap->ready && !m_hds_sdt_zap->error)
+	{
+		for (const auto *section : m_hds_sdt_zap->getSections())
+		{
+			if (!section || section->getTableId() != 0x42 || !section->getCurrentNextIndicator() ||
+				section->getTransportStreamId() != m_reference.getTransportStreamID().get() ||
+				section->getOriginalNetworkId() != m_reference.getOriginalNetworkID().get())
+				continue;
+			for (const auto *service : *section->getDescriptions())
+				if (service->getServiceId() == m_reference.getServiceID().get())
+					m_hds_sid_in_sdt = true;
+		}
+	}
+	m_hds_sdt_zap = 0;
+	sendEventNoPatEntry();
+}
+
+int eDVBServicePMTHandler::hdsPatTsid() const
+{
+	const auto &states = stariJurnalPat();
+	auto it = states.find(this);
+	return it != states.end() && !m_pvr_channel ? it->second.tsidAltPachet : -1;
+}
+
 void eDVBServicePMTHandler::sendEventNoPatEntry()
 {
 	serviceEvent(eventNoPATEntry);
 }
 
-/* PMT0412A: PMT-ul venit de pe PID-ul tinut minte, cu PAT-ul fara SID, are SID-ul serviciului (filtrul cere si
-   table_id_extension), deci canalul merge si mesajul "serviciul lipseste din PAT" nu mai pleaca. Al doilea ascultator al
-   lui m_PMT.tableReady (dupa PMTready, care ramane neatins). */
+/* PMT0412A: PMT arrived from the remembered PID, with PAT without SID, has the service SID (filter also requests
+   table_id_extension), so the channel works and the "service missing from PAT" message no longer leaves. Second listener of
+   m_PMT.tableReady (after PMTready, which remains untouched). */
 void eDVBServicePMTHandler::hdsPmtSosit(int error)
 {
 	if (error || m_hds_pmt_rezerva == -1)
@@ -556,9 +633,9 @@ void eDVBServicePMTHandler::hdsPmtSosit(int error)
 	eDebug("PMT received on the remembered pid %04x (SID missing from PAT)", m_hds_pmt_rezerva);
 }
 
-/* PMT0412A: PID-ul PMT tinut minte al serviciului (cPMTPID, scris de PATready la un PAT bun si de cautare), bun pentru
-   citirea PMT-ului cand PAT-ul nu are SID-ul: numai pe un canal adevarat (nu fisiere, nu timeshift), intre 0x0010 si
-   0x1FFE, cu setarea pornita (din fabrica Da). Se intreaba numai cand PAT-ul nu are SID-ul. */
+/* PMT0412A: remembered PMT PID of the service (cPMTPID, written by PATready at a good PAT and by scan), good for
+   reading PMT when PAT does not have the SID: only on a real channel (not files, not timeshift), between 0x0010 and
+   0x1FFE, with setting on (factory Yes). It is asked only when PAT does not have the SID. */
 int eDVBServicePMTHandler::pidPmtRezerva()
 {
 	if (!m_service || m_pvr_channel)
@@ -611,13 +688,13 @@ void eDVBServicePMTHandler::PATready(int)
 			pmtpid = pmtpid_single;
 			hds_alt_serviciu = true;
 		}
-		/* PMT-ul pornit la semnal pe PID-ul tinut minte (pornesteTabele): numai primul PAT dupa acordare il verifica;
-		   actualizarile PAT-ului de mai tarziu merg ca inainte */
+		/* PMT started on signal on the remembered PID (pornesteTabele): only the first PAT after tuning
+		   verifies it; later PAT updates proceed as before */
 		int hds_devreme = m_hds_pmt_devreme;
 		m_hds_pmt_devreme = -1;
 		int hds_rezerva_veche = m_hds_pmt_rezerva;
-		/* PMT0412A: PAT-ul fara SID (si fara singura intrare de mai sus): PID-ul tinut minte, numai acum; un PAT bun nu
-		   intreaba nimic in plus */
+		/* PMT0412A: PAT without SID (and without the single entry above): remembered PID, only now; a good PAT
+		   asks nothing extra */
 		int hds_rezerva = pmtpid == -1 ? pidPmtRezerva() : -1;
 		if (pmtpid == -1 && hds_rezerva != -1) {
 			m_hds_pmt_rezerva = hds_rezerva;
@@ -631,8 +708,8 @@ void eDVBServicePMTHandler::PATready(int)
 				eDebug("SID %04x missing from PAT, PMT from the remembered pid %04x", m_reference.getServiceID().get(), hds_rezerva);
 				if (hds_devreme != hds_rezerva)
 					m_PMT.begin(eApp, eDVBPMTSpec(hds_rezerva, m_reference.getServiceID().get()), m_demux);
-				/* PMT-ul inca nevenit: dupa o secunda fara el, "serviciul lipseste din PAT", ca inainte (filtrul ramane
-				   pornit: un PMT venit mai tarziu porneste canalul) */
+				/* PMT not yet arrived: after one second without it, "service missing from PAT", as before (filter remains
+				   started: a PMT arrived later starts the channel) */
 				ePtr<eTable<ProgramMapSection> > hds_pmt;
 				if (m_PMT.getCurrent(hds_pmt))
 					m_no_pat_entry_delay->start(1000, true);
@@ -643,7 +720,7 @@ void eDVBServicePMTHandler::PATready(int)
 				eDebug("no PAT entry found.. start delay");
 			m_hds_pmt_rezerva = -1;
 			if (hds_devreme != -1 || hds_rezerva_veche != -1)
-				m_PMT.stop(); /* ca inainte: fara PMT pornit, "serviciul lipseste din PAT" dupa o secunda */
+				m_PMT.stop(); /* as before: without PMT started, "service missing from PAT" after one second */
 			m_no_pat_entry_delay->start(1000, true);
 		}
 		else {
@@ -651,7 +728,7 @@ void eDVBServicePMTHandler::PATready(int)
 				eDebug("use pmtpid %04x for service_id %04x", pmtpid, m_reference.getServiceID().get());
 			m_no_pat_entry_delay->stop();
 			m_hds_pmt_rezerva = -1;
-			/* PID-ul PMT tinut minte pentru zap-ul urmator (si in lamedb, "c:19", cu celelalte PID-uri) */
+			/* remembered PMT PID for the next zap (and in lamedb, "c:19", with other PIDs) */
 			if (m_service && !m_pvr_channel && !hds_alt_serviciu &&
 				m_service->getCacheEntry(eDVBService::cPMTPID) != pmtpid)
 				m_service->setCacheEntry(eDVBService::cPMTPID, pmtpid);
@@ -710,7 +787,7 @@ PyObject *eDVBServicePMTHandler::getCaIds(bool pair)
 int eDVBServicePMTHandler::getProgramInfo(program &program)
 {
 	ePtr<eTable<ProgramMapSection> > ptr;
-	/* pista de sunet tinuta minte (cel mult una, in orice format: lib/dvb/db.cpp, getCachedAudio) si felul ei */
+	/* remembered audio track (at most one, in any format: lib/dvb/db.cpp, getCachedAudio) and its type */
 	int cached_apid = -1, cached_apid_type = -1;
 	int cached_vpid = -1;
 	int cached_tpid = -1;
@@ -748,7 +825,7 @@ int eDVBServicePMTHandler::getProgramInfo(program &program)
 			ptr->getSpec(table_spec);
 			program.pmtPid = table_spec.pid < 0x1fff ? table_spec.pid : -1;
 			program.aitPid = 0;
-			int ait_fel = 0;  /* pista AIT aleasa: 2 cu tipul 0x0010, 1 fara niciun tip in 0x6F */
+			int ait_fel = 0;  /* chosen AIT track: 2 with type 0x0010, 1 without any type in 0x6F */
 			std::vector<ProgramMapSection*>::const_iterator i;
 			for (i = ptr->getSections().begin(); i != ptr->getSections().end(); ++i)
 			{
@@ -788,8 +865,8 @@ int eDVBServicePMTHandler::getProgramInfo(program &program)
 					audio.type = audioStream::atMPEG;
 					audio.rdsPid = -1;
 
-					/* AIT HbbTV pusa de post pe o pista cu alt stream_type (0x00 rezervat, privat): se ia numai cand
-					   pista are application_signalling_descriptor cu tipul 0x0010; o pista audio sau video nu-l are */
+					/* HbbTV AIT put by the station on a track with another stream_type (0x00 reserved, private): taken only when
+					   the track has application_signalling_descriptor with type 0x0010; an audio or video track does not have it */
 					bool ait_alt_tip = false;
 					if (streamtype == 0x00 || streamtype == 0x06 || streamtype >= 0x80)
 					{
@@ -810,10 +887,10 @@ int eDVBServicePMTHandler::getProgramInfo(program &program)
 
 					if (streamtype == 0x05 || ait_alt_tip)
 					{
-						/* AIT (ETSI TS 102 809 cap. 5.3.5): sectiuni private cu application_signalling_descriptor
-						   (0x6F); HbbTV cand descriptorul are tipul 0x0010. Un 0x6F gol nu ajunge aici (libdvbsi++ il
-						   arunca), deci o pista 0x05 fara niciun tip e luata drept AIT posibil, dupa cea cu 0x0010;
-						   filtrul AIT (updateAIT) cere oricum table_id_extension 0x0010. */
+						/* AIT (ETSI TS 102 809 ch. 5.3.5): private sections with application_signalling_descriptor (0x6F);
+						   HbbTV when descriptor has type 0x0010. An empty 0x6F does not reach here (libdvbsi++ discards
+						   it), so a 0x05 track without any type is taken as a possible AIT, after the one with 0x0010;
+						   AIT filter (updateAIT) requests table_id_extension 0x0010 anyway. */
 						int fel = 1;
 						for (DescriptorConstIterator desc = (*es)->getDescriptors()->begin();
 							desc != (*es)->getDescriptors()->end(); ++desc)
@@ -851,14 +928,14 @@ int eDVBServicePMTHandler::getProgramInfo(program &program)
 							video.type = videoStream::vtH265_HEVC;
 							isvideo = 1;
 						}
-						//break; fall through (pana la 0x02, care pune forced_video)
-					case 0x42: // AVS / AVS+ (GB/T 20090.2): tipul AVS al decodorului placii (16, tabela din showiframe)
+						//break; fall through (to 0x02, which sets forced_video)
+					case 0x42: // AVS / AVS+ (GB/T 20090.2): board decoder AVS type (16, table from showiframe)
 						if (!isvideo)
 						{
 							video.type = videoStream::vtCAVS;
 							isvideo = 1;
 						}
-						//break; fall through (pana la 0x02, care pune forced_video, apoi descriptorii CA si limba)
+						//break; fall through (to 0x02, which sets forced_video, then CA descriptors and language)
 					case 0x10: // MPEG 4 Part 2
 						if (!isvideo)
 						{
@@ -912,14 +989,14 @@ int eDVBServicePMTHandler::getProgramInfo(program &program)
 							isaudio = 1;
 							audio.type = audioStream::atLPCM;
 						}
-					case 0x81: // AC3: ATSC/SCTE (America de Nord) si bluray
+					case 0x81: // AC3: ATSC/SCTE (North America) and bluray
 					case 0xA1: // bluray secondary AC3
-						/* HDSatelit (0.7.5, TC308, LinuxSat 164155: feedurile de pe 101W fara sunet): 0x81 e AC3 si fara
-						   HDMV si fara descriptorul AC3 (0x6A) sau cel de inregistrare 'AC-3', ca in enigma2 OE-Alliance
-						   (lib/dvb/pmtparse.cpp). Inainte, fluxul ajungea la pistele necunoscute: 0 piste de sunet, fara
-						   sunet pana la PID-ul AC3 pus de mana in lamedb. Descriptorii de mai jos pot inca preciza felul. Numai
-						   0x81 insusi: 0x80 (LPCM pe bluray, video DigiCipher II pe feedurile americane) cade tot aici si
-						   ramane cum era. */
+						/* HDSatelit (0.7.5, TC308, LinuxSat 164155: feeds on 101W without audio): 0x81 is AC3 and without
+						   HDMV and without AC3 descriptor (0x6A) or the 'AC-3' recording one, as in enigma2 OE-Alliance
+						   (lib/dvb/pmtparse.cpp). Before, the stream reached unknown tracks: 0 audio tracks, no audio
+						   until the AC3 PID manually put in lamedb. The descriptors below can still specify the type. Only 0x81
+						   itself: 0x80 (LPCM on bluray, DigiCipher II video on American feeds) falls here too and remains
+						   as it was. */
 						if (!isvideo && !isaudio && (is_hdmv || streamtype == 0x81))
 						{
 							isaudio = 1;
@@ -943,11 +1020,11 @@ int eDVBServicePMTHandler::getProgramInfo(program &program)
 					case 0xEA: // TS_PSI_ST_SMPTE_VC1
 					{
 						int num_descriptors = 0;
-						/* HDSatelit (0.7.5, TC308, 101W): descriptorii ATSC A/52 din bucla pistei, AC-3 (eticheta 0x81) si
-						   E-AC-3 (0xCC), pe un flux 0x06/0x81/0x87 care nu are descriptorul DVB AC3 (0x6A) sau 'AC-3'. Pe DVB
-						   0x80-0xFE sunt etichete private ale operatorului, deci se iau numai cand pista n-are
-						   private_data_specifier (0x5F, cautat inainte: ordinea descriptorilor nu e fixa). OE-Alliance nu le
-						   citeste deloc (fluxul ramane necunoscut, fara sunet). */
+						/* HDSatelit (0.7.5, TC308, 101W): ATSC A/52 descriptors in the track loop, AC-3 (label 0x81) and E-AC-3
+						   (0xCC), on a 0x06/0x81/0x87 stream that does not have the DVB AC3 descriptor (0x6A) or 'AC-3'. On DVB
+						   0x80-0xFE are private operator labels, so they are taken only when the track does not
+						   have private_data_specifier (0x5F, searched before: descriptor order is not fixed). OE-Alliance does
+						   not read them at all (stream remains unknown, no audio). */
 						bool hds_atsc = (streamtype == 0x06 || streamtype == 0x81 || streamtype == 0x87);
 						for (DescriptorConstIterator desc = (*es)->getDescriptors()->begin();
 							hds_atsc && desc != (*es)->getDescriptors()->end(); ++desc)
@@ -1210,8 +1287,8 @@ int eDVBServicePMTHandler::getProgramInfo(program &program)
 					}
 					else
 					{
-						/* pista necunoscuta (AV1, H.266 VVC, AVS2, AVS3, date...): numai notata, pentru mesajul cu
-						   numele formatului; nu devine niciodata pista video, deci nu ajunge la decodor */
+						/* unknown track (AV1, H.266 VVC, AVS2, AVS3, data...): only noted, for the message with the
+						   format name; never becomes a video track, so it does not reach the decoder */
 						if (!isteletext && program.pisteNecunoscute.size() < program::MAX_PISTE_NECUNOSCUTE)
 						{
 							program::pistaNecunoscuta necunoscuta;
@@ -1222,8 +1299,8 @@ int eDVBServicePMTHandler::getProgramInfo(program &program)
 							for (DescriptorConstIterator desc = (*es)->getDescriptors()->begin();
 								desc != (*es)->getDescriptors()->end(); ++desc)
 							{
-								/* etichetele descriptorilor pistei, numai pentru randul din jurnal (servicedvb.cpp,
-								   updateDecoder): asa se vede din prima ce semnaleaza postul (de pilda 0x81 ATSC, 0x5F) */
+								/* track descriptor labels, only for the log row (servicedvb.cpp, updateDecoder):
+								   this is how one sees immediately what the station signals (e.g., 0x81 ATSC, 0x5F) */
 								if (necunoscuta.nr_etichete < program::pistaNecunoscuta::MAX_ETICHETE)
 									necunoscuta.etichete[necunoscuta.nr_etichete++] = (*desc)->getTag();
 								if ((*desc)->getTag() == REGISTRATION_DESCRIPTOR && !necunoscuta.inregistrare)
@@ -1237,12 +1314,12 @@ int eDVBServicePMTHandler::getProgramInfo(program &program)
 			}
 			ret = 0;
 
-			/* HDSatelit (0.7.5, TC308, 101W): PMT-ul citit nu are NICIO pista de sunet recunoscuta, dar canalul are una
-			   tinuta minte (lamedb c:01/c:04/..., pusa de om sau aleasa inainte). Atunci pista din cache ramane in
-			   program, in felul ei, ca sa nu se piarda sunetul cand soseste PMT-ul (Toons ET: intai 00b8 din cache, apoi
-			   PMT fara sunet si apid -1). Numai cand PMT-ul n-are niciun sunet: un canal cu piste in PMT ramane exact ca
-			   inainte. Nu se ia un PID care in PMT e imagine, teletext, subtitrare sau AIT. OE-Alliance tine cache-ul
-			   numai cu steagul dxNoDVB (PMT-ul ignorat de tot); aici PMT-ul ramane folosit pentru restul. */
+			/* HDSatelit (0.7.5, TC308, 101W): the read PMT has NO recognized audio track, but the channel has one remembered
+			   (lamedb c:01/c:04/..., put by human or chosen before). Then the cache track remains in the program, in
+			   its way, so that audio is not lost when the PMT arrives (Toons ET: first 00b8 from cache, then PMT without
+			   audio and apid -1). Only when the PMT has no audio: a channel with tracks in PMT remains exactly as before.
+			   A PID that is image, teletext, subtitle, or AIT in the PMT is not taken. OE-Alliance keeps the cache
+			   only with the dxNoDVB flag (PMT completely ignored); here the PMT remains used for the rest. */
 			if (program.audioStreams.empty() && cached_apid != -1 && cached_apid_type != -1)
 			{
 				bool hds_ocupat = (cached_apid == program.textPid || cached_apid == program.aitPid);
@@ -1284,8 +1361,8 @@ int eDVBServicePMTHandler::getProgramInfo(program &program)
 		}
 	} else if ( m_service && !m_service->cacheEmpty() )
 	{
-		/* start() poate cere programul dupa un acord deja sincron, fara alt
-		   eveniment. Nici aceasta cale nu porneste PID-ul privat doar din cache. */
+		/* start() may request the program after a sync agreement, without another
+		   event. This path also does not start the private PID from cache alone. */
 		if (purtatorDateCuPmt(m_service, m_access_usage))
 			return ret;
 		int cached_pcrpid = m_service->getCacheEntry(eDVBService::cPCRPID),
@@ -1301,7 +1378,7 @@ int eDVBServicePMTHandler::getProgramInfo(program &program)
 			program.videoStreams.push_back(s);
 			++cnt;
 		}
-		/* sunetul tinut minte, in formatul lui (MPEG, AC3, DD+, HE-AAC, AAC, DTS): porneste odata cu imaginea */
+		/* Audio remembered in its format (MPEG, AC3, DD+, HE-AAC, AAC, DTS): starts with the image. */
 		if ( cached_apid != -1 )
 		{
 			audioStream s;
@@ -1417,12 +1494,12 @@ void eDVBServicePMTHandler::SDTScanEvent(int event)
 				m_reference.getChannelID(chid);
 				if (chid == m_dvb_scan->getCurrentChannelID())
 				{
-					/* HDSatelit (0.7.4): setarea 'Actualizeaza lista de canale la privit' (config.usage.hds_actualizare_lista,
-					   data/setup.xml, sectiunea usage), pornita din fabrica. Oprita, ce a gasit scanarea transponderului nu
-					   intra in lista: canalele sterse de om nu mai revin, iar cele noi apar numai dupa o scanare. Scanarea se
-					   face mai departe in tuneExt: socoteala tunerului (lib/dvb/hdscedare.h, LIVE_USES = 2, dvb.cpp
-					   canAllocateChannel) numara si folosirea ei. Citita aici, la fiecare sfarsit de scanare, setarea se
-					   aplica pe loc; o cheie lipsa sau necitita lasa actualizarea pornita, ca din fabrica. */
+					/* HDSatelit (0.7.4): 'Update channel list on view' setting (config.usage.hds_actualizare_lista,
+					   data/setup.xml, usage section), enabled by default. If disabled, scan results are not added to the
+					   list: deleted channels do not return, and new ones appear only after a scan. Scanning continues in
+					   tuneExt: the tuner calculation (lib/dvb/hdscedare.h, LIVE_USES = 2, dvb.cpp canAllocateChannel)
+					   also counts its usage. Read here at the end of each scan, the setting is applied immediately;
+					   a missing or unread key leaves the update enabled, as per factory settings. */
 					std::string actualizare;
 					bool actualizare_lista = ePythonConfigQuery::getConfigValue("config.usage.hds_actualizare_lista", actualizare) != 0
 						|| actualizare != "False";
@@ -1430,6 +1507,7 @@ void eDVBServicePMTHandler::SDTScanEvent(int event)
 					{
 						m_dvb_scan->insertInto(db, true);
 						eDebug("sdt update done!");
+						sdtApplied();
 					}
 					else
 						eDebug("sdt update skipped (config.usage.hds_actualizare_lista off)");
@@ -1465,6 +1543,8 @@ int eDVBServicePMTHandler::tuneExt(eServiceReferenceDVB &ref, int use_decode_dem
 	m_reference = ref;
 	m_use_decode_demux = use_decode_demux;
 	m_no_pat_entry_delay->stop();
+	m_hds_sdt_zap = 0;
+	m_hds_sid_in_sdt = false;
 
 		/* use given service as backup. This is used for timeshift where we want to clone the live stream using the cache, but in fact have a PVR channel */
 	m_service = service;
@@ -1482,7 +1562,7 @@ int eDVBServicePMTHandler::tuneExt(eServiceReferenceDVB &ref, int use_decode_dem
 		if (!m_resourceManager->getChannelList(db))
 			db->getService((eServiceReferenceDVB&)m_reference, m_service);
 
-		/* inregistrarea "decodeaza mai tarziu" nu se da modulelor CI (le-ar decripta pe loc) */
+		/* "Decode later" recording is not passed to CI modules (they would decrypt it immediately). */
 		if (!res && !simulate && !m_decodare_mai_tarziu)
 			eDVBCIInterfaces::getInstance()->addPMTHandler(this);
 	} else if (!simulate) // no simulation of playback services
@@ -1634,6 +1714,8 @@ void eDVBServicePMTHandler::free()
 	clearPvrInit();
 	m_info_live_amana = false;
 	m_no_pat_entry_delay->stop();
+	m_hds_sdt_zap = 0;
+	m_hds_sid_in_sdt = false;
 	m_hds_pmt_devreme = -1;
 	m_hds_pmt_rezerva = -1;
 	m_ca_timpi_connection.disconnect();
@@ -1655,8 +1737,8 @@ void eDVBServicePMTHandler::free()
 		ePtr<eTable<ProgramMapSection> > ptr;
 		if (m_PMT.getCurrent(ptr) && m_ca_din_memorie_trimis)
 		{
-			/* inscris din memorie si plecat inainte de PMT-ul adevarat: daca serviciul ramane la altcineva (o
-			   inregistrare a lui), CA PMT-ul fara demuxul televizorului se face din PMT-ul tinut minte */
+			/* Registered from memory and started before the actual PMT: if the service remains with another owner
+			   (a recording of it), the CA PMT without the TV demux is created from the remembered PMT. */
 			PmtTinute::iterator it = pmtTinute().find(m_reference);
 			if (it != pmtTinute().end())
 				ptr = it->second;
@@ -1685,7 +1767,7 @@ void eDVBServicePMTHandler::free()
 	m_PMT.stop();
 	m_PAT.stop();
 	m_service = 0;
-	/* Legaturile tin canalul viu si dupa golirea lui m_channel. */
+	/* References keep the channel alive even after clearing m_channel. */
 	m_channelStateChanged_connection = 0;
 	m_channelEvent_connection = 0;
 	m_channel = 0;
@@ -1699,11 +1781,12 @@ void eDVBServicePMTHandler::updateAIT()
 {
 	if (!m_ait_wanted)
 	{
-		/* HBC1112A: HbbTV oprit (sau modul sigur): un filtru AIT deja pornit se opreste, nu ramane in lucru */
-		if (m_ait_pid > 0 || m_ait_version >= 0)
+		/* Cancel deferred updates as well as the current and next table. */
+		if (m_ait_pid >= 0 || m_ait_version >= 0)
 		{
 			m_AIT.stop();
 			m_ait_retry->stop();
+			m_ait_signal->stop();
 			m_ait_apps.clear();
 			m_ait_pid = m_ait_version = -1;
 		}
@@ -1716,7 +1799,7 @@ void eDVBServicePMTHandler::updateAIT()
 	if (!getProgramInfo(p) && p.aitPid > 0)
 		pid = p.aitPid;
 	if (pid == m_ait_pid)
-		return; /* acelasi PID (si la o versiune noua a PMT-ului): tabela urmareste singura versiunile AIT */
+		return; /* Same PID (even with a new PMT version): the table tracks AIT versions automatically. */
 	bool aveam = m_ait_version >= 0;
 	m_AIT.stop();
 	m_ait_retry->stop();
@@ -1734,9 +1817,11 @@ void eDVBServicePMTHandler::updateAIT()
 
 void eDVBServicePMTHandler::AITready(int error)
 {
+	if (!m_ait_wanted || m_ait_pid <= 0)
+		return;
 	if (error)
 	{
-		/* vine numai la prima citire (eAUTable): nicio tabela intreaga; din nou cat PID-ul ramane acelasi */
+		/* Comes only on the first read (eAUTable): no full table; again as long as the PID remains the same. */
 		eDebug("[eDVBServicePMTHandler] AIT necitit pe PID %04x, din nou peste 5 s", m_ait_pid);
 		m_ait_retry->start(5000, true);
 		return;
@@ -1788,8 +1873,9 @@ void eDVBServicePMTHandler::AITretry()
 
 void eDVBServicePMTHandler::AITsignal()
 {
-	/* din bucla principala, nu din apelul tabelei: cine asculta poate opri canalul fara sa strice tabela in lucru */
-	serviceEvent(eventHBBTVInfo);
+	/* Listeners can stop playback. Only notify from the main loop. */
+	if (m_ait_wanted)
+		serviceEvent(eventHBBTVInfo);
 }
 
 CAServiceMap eDVBCAService::exist;
@@ -1816,8 +1902,8 @@ RESULT eDVBCAService::register_service( const eServiceReferenceDVB &ref, int dem
 	CAServiceMap::iterator it = exist.find(ref);
 	eDVBCAService *service = it != exist.end() ? it->second : 0;
 	int loops = demux_nums[0] != demux_nums[1] ? 2 : 1;
-	/* Fiecare inscriere tine propria pereche, inclusiv demuxurile folosite si de alti owneri.
-	   Refuzul pastreaza registrul si pointerul primit, fara o inscriere partiala. */
+	/* Each registration holds its own pair, including demuxes used by other owners. Refusal
+	   keeps the registry and the received pointer, without partial registration. */
 	if (service)
 	{
 		int free_slots = 0;
@@ -2186,15 +2272,11 @@ void eDVBCAService::buildCAPMT(eTable<ProgramMapSection> *ptr)
 	build_hash |= (demux_mask << 8);
 	build_hash |= (pmt_version&0xFF);
 
-	if ( build_hash == m_prev_build_hash && usageMask() == m_previous_usage )
-	{
-		eDebug("[eDVBCAService] don't build/send the same CA PMT twice");
-		return;
-	}
 	bool isUpdate = m_prev_build_hash != 0;
 
 	std::vector<ProgramMapSection*>::const_iterator i=ptr->getSections().begin();
-	if ( i != ptr->getSections().end() )
+	if (i == ptr->getSections().end())
+		return;
 	{
 		CaProgramMapSection capmt(*i++, m_prev_build_hash ? 0x05 /*update*/ : 0x03 /*only*/, 0x01 );
 
@@ -2231,7 +2313,31 @@ void eDVBCAService::buildCAPMT(eTable<ProgramMapSection> *ptr)
 		tmp[9]=m_service.getOriginalNetworkID().get()&0xFF;
 		capmt.injectDescriptor(tmp, false);
 
-		capmt.writeToBuffer(m_capmt);
+		// The serializer has no capacity argument. Include the program command
+		// and the BER header before writing to either fixed-size buffer.
+		size_t body = 7;
+		for (const auto *desc : *capmt.getDescriptors())
+			body += 2 + desc->getLength();
+		for (const auto *stream : *capmt.getEsInfo())
+			body += stream->getLength();
+		const size_t header = body < 128 ? 4 : body < 256 ? 5 : 6;
+		if (header + body > sizeof(m_capmt))
+			return;
+
+		// A cached PMT can have the same five-bit version as the live PMT.
+		// Compare the actual CA data, ignoring only list management (ONLY vs UPDATE).
+		if (isUpdate && build_hash == m_prev_build_hash && usageMask() == m_previous_usage)
+		{
+			uint8_t candidate[sizeof(m_capmt)];
+			const size_t size = capmt.writeToBuffer(candidate);
+			if (!memcmp(candidate, m_capmt, header) &&
+				!memcmp(candidate + header + 1, m_capmt + header + 1, size - header - 1))
+				return;
+			memcpy(m_capmt, candidate, size);
+			eDebug("[eDVBCAService] CA PMT changed at same version %d for %s", pmt_version, m_service.toString().c_str());
+		}
+		else
+			capmt.writeToBuffer(m_capmt);
 		m_version = pmt_version;
 	}
 

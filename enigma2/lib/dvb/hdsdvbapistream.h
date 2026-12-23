@@ -46,6 +46,56 @@ inline std::vector<uint8_t> withUsage(const uint8_t *p, size_t n, uint32_t mask)
 	return out;
 }
 
+/* Only on the private protocol 3 copy, after withUsage has validated
+ * the envelope. The PC interface addresses local filters by demux and
+ * adapter, whereas the receiver interface uses CA mask and demux. */
+inline bool pcDemux(uint8_t *p, size_t n)
+{
+	if (n < 11 || p[0] != 0x9f || p[1] != 0x80 || p[2] != 0x32) return false;
+	size_t pos = 4;
+	size_t len = p[3];
+	if (len & 128)
+	{
+		size_t count = len & 127;
+		if (!count || count > 3 || n < pos + count + 7) return false;
+		len = 0;
+		while (count--) len = (len << 8) | p[pos++];
+	}
+	if (pos + len != n) return false;
+	size_t info = ((p[pos + 4] & 15) << 8) | p[pos + 5];
+	pos += 6;
+	if (!info || pos + info > n) return false;
+	size_t end = pos + info;
+	++pos; // ca_pmt_cmd_id
+	while (pos + 2 <= end)
+	{
+		size_t next = pos + 2 + p[pos + 1];
+		if (next > end) return false;
+		if (p[pos] == 0x82)
+		{
+			if (p[pos + 1] != 2) return false;
+			p[pos + 2] = p[pos + 3];
+			p[pos + 3] = 0; // the integrated SM1 tuners share adapter0
+			return true;
+		}
+		pos = next;
+	}
+	return false;
+}
+
+/* Per service and connection. A handshake or a word for another
+ * descrambler slot is not evidence that the module selected DVB-CSA. */
+struct StandardMode {
+	uint32_t slot = 0;
+	bool standard = false;
+	void set(const uint8_t *mode)
+	{
+		slot = word(mode + 1);
+		standard = mode[0] == 0 && word(mode + 5) == 0;
+	}
+	bool accepts(uint32_t index) const { return standard && slot == index; }
+};
+
 /* 0: incomplete, -1: unknown/malformed, positive: complete frame length.
  * SERVER_INFO can be unwrapped before protocol 3 has been negotiated. */
 inline int frameSize(const uint8_t *p, size_t n, int protocol, size_t &header, uint32_t &tag)

@@ -212,7 +212,9 @@ class HdsCalibrare(Screen):
 	def failed(self):
 		if not self.closed and self.ownsVideo():
 			self.stopMedia();self.key = "ebu";self.draw()
-			self.session.open(MessageBox, _("The receiver could not decode this calibration video. Select another test or check the installed media packages."), MessageBox.TYPE_INFO)
+			# LOT2212A: the player event may come while another window closes; Session.open would stop enigma2 then.
+			from Components.HdsDeschidereAmanata import deschide
+			deschide(self.session, MessageBox, _("The receiver could not decode this calibration video. Select another test or check the installed media packages."), MessageBox.TYPE_INFO)
 
 	def stopMedia(self):
 		if self.ownsVideo():

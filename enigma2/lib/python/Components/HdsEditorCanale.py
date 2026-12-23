@@ -2,36 +2,36 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsEditorCanale.py: editorul de canale, partea comuna a ecranelor de pe televizor (Screens/HdsEditorCanale*.py) si a
-# paginii web /channel-editor (Plugins/Extensions/HdsWebControl/editor_canale_web.py).
+# HdsEditorCanale.py: channel editor, the common part of the TV screens (Screens/HdsEditorCanale*.py) and the
+# /channel-editor web page (Plugins/Extensions/HdsWebControl/editor_canale_web.py).
 #
-# SESIUNEA: o singura editare odata, a televizorului sau a unui browser (zavorul _ZAVOR). Cine vine al doilea primeste
-# Ocupat (cine, nume, de cand, cate schimbari nesalvate) si poate prelua sesiunea; sesiunea luata ridica Preluat la
-# urmatoarea operatie. Sesiunea web se elibereaza singura dupa VIATA_WEB_S fara bataie, numai fara schimbari nesalvate.
+# SESSION: one edit at a time, of the TV or a browser (lock _ZAVOR). Whoever comes second receives Busy (who, name,
+# since when, how many unsaved changes) and can take over the session; the taken session raises Taken at the
+# next operation. The web session releases itself after VIATA_WEB_S without a beat, only without unsaved changes.
 #
-# DATELE (Components/HdsEditorCanaleDate.py) se citesc din /etc/enigma2, cu lista de servicii luata din memoria enigma2
-# (saveServicelist intr-un fisier din /tmp: are PID-urile invatate de la ultima scriere). Obiectele datelor nu se
-# schimba pe loc: o operatie face obiecte noi, deci anularea tine numai obiectele vechi ale celor atinse (pasul: buchetele,
-# serviciile, transponderele, listele parentale, asa cum erau inainte). Refacerea e anularea anularii.
+# DATA (Components/HdsEditorCanaleDate.py) are read from /etc/enigma2, with the service list taken from enigma2 memory
+# (saveServicelist in a file in /tmp: it has the PIDs learned from the last write). Data objects do not change
+# on the spot: an operation makes new objects, so undoing keeps only the old objects of those touched (step: bouquets,
+# services, transponders, parental lists, as they were before). Redoing is undoing the undo.
 #
-# SALVAREA (salveaza_fundal), in ordine:
-#  1. pe firul enigma2: lista de canale de pe televizor nu e in modul de mutare sau de editare (eDVBServiceList din
-#     startEdit tine un eBouquet* in harta pe care reloadBouquets o goleste), apoi lista din memorie scrisa in /tmp;
-#  2. pe un fir: unirea cu ce s-a schimbat intre timp pe receptor (o cautare de canale, FAV de pe bara): un serviciu
-#     neatins de editor se ia din memorie (PID-urile invatate), unul nou din memorie intra, unul atins de editor ramane al
-#     editorului; un buchet neatins nu se scrie; unul atins si schimbat si pe disc ramane al editorului (avertisment);
-#     copia de siguranta datata a fisierelor de acum (ultimele MAX_COPII); scrierea sigura (.nou, fsync, rename);
-#  3. pe firul enigma2: lib/dvb/db.cpp al imaginii nu goleste serviciile la reloadServicelist si addService nu
-#     suprascrie un serviciu existent, deci serviciile sterse sau schimbate se scot intai din memorie (removeService),
-#     transponderele sterse cu removeServices; apoi reloadServicelist, reloadBouquets, controlul parental recitit,
-#     memoriile indexului de cautare si ale paginilor web uitate, lista de canale a barii citita din nou;
-#  4. verificarea: lista din memorie scrisa din nou in /tmp si comparata (pe un fir) cu ce s-a scris.
+# SAVING (salveaza_fundal), in order:
+#  1. on the enigma2 thread: TV channel list is not in move or edit mode (eDVBServiceList from startEdit holds
+#     an eBouquet* in the map that reloadBouquets clears), then the list from memory is written to /tmp;
+#  2. on a thread: merging with changes made in the meantime on the receiver (a channel scan, FAV from the bar): a
+#     service untouched by the editor is taken from memory (learned PIDs), a new one from memory is added, one touched by
+#     the editor remains the editor's; an untouched bouquet is not written; one touched and changed and on disk remains
+#     the editor's (warning); dated backup of current files (last MAX_COPII); safe writing (.nou, fsync, rename);
+#  3. on the enigma2 thread: image's lib/dvb/db.cpp does not clear services on reloadServicelist and
+#     addService does not overwrite an existing service, so deleted or changed services are first removed from memory
+#     (removeService), transponders deleted with removeServices; then reloadServicelist, reloadBouquets,
+#     parental control re-read, search index and forgotten web page memories, bar channel list re-read;
+#  4. verification: list from memory written again to /tmp and compared (on a thread) with what was written.
 #
-# FIRUL: toate metodele se cheama de pe firul enigma2; lucrul greu (citirea, unirea, scrierea, copiile) merge pe un fir
-# separat (_Fir), iar rezultatul se preda inapoi printr-un eTimer. Cat lucreaza firul, sesiunea e ocupata.
+# THREAD: all methods are called from the enigma2 thread; heavy work (reading, merging, writing, copies) runs on a separate
+# thread (_Fir), and the result is handed back through a eTimer. While the thread is working, the session is busy.
 #
-# Nimic din enigma2 la incarcare: legatura cu nucleul e in clasa Nucleu (importurile in metode); probele de pe PC dau
-# alt nucleu (pune_nucleu).
+# Nothing from enigma2 at load: the link with the kernel is in the Nucleu class (imports in methods); PC tests provide
+# another kernel (pune_nucleu).
 
 import json
 import os
@@ -43,7 +43,7 @@ import time
 
 try:
 	from Components import HdsEditorCanaleDate as D
-except ImportError:  # pe PC, in probe
+except ImportError:  # on PC, in tests
 	import HdsEditorCanaleDate as D
 try:
 	from Components import HdsEditorCanaleUnelte as U
@@ -59,8 +59,8 @@ VIATA_WEB_S = 120
 LOC_MINIM = 2 * 1024 * 1024
 FISIERE_COPIE = ("lamedb", "lamedb5", "bouquets.tv", "bouquets.radio", "blacklist", "whitelist", "hds_buchete_orfane.json",
 	"hdsdvbi.scoasa")
-# buchetele refacute de alte module ale imaginii (schimbarile facute in editor se pot pierde): cautarea DAB+ / DVB-T2
-# din satelit (Hds/DabT2), canalele de pe internet (Plugins/SystemPlugins/HdsDvbI), ultima scanare (enigma2)
+# bouquets rebuilt by other image modules (changes made in the editor may be lost): DAB+ / DVB-T2 scan from
+# satellite (Hds/DabT2), internet channels (Plugins/SystemPlugins/HdsDvbI), last scan (enigma2)
 BUCHETE_AUTOMATE = {"userbouquet.hds_dab.radio": "dabt2", "userbouquet.hds_t2.tv": "dabt2",
 	"userbouquet.hdsdvbi.tv": "dvbi", "userbouquet.hdsdvbi.radio": "dvbi",
 	"userbouquet.LastScanned.tv": "scanare", "userbouquet.LastScanned.radio": "scanare"}
@@ -76,14 +76,14 @@ def _t(text):
 		return text
 
 
-# buchetele Favorite (TV si radio) si numele lor implicite din fisier: aratate _t("Favourites"), ca in lista buchetelor
-# (Components/ServiceList.py, NUME_FAVORITE) si in titlu; un nume ales de om ramane al lui; fisierul nu se schimba
+# Favorite bouquets (TV and radio) and their default names from file: shown as _t("Favourites"), as in the bouquet list
+# (Components/ServiceList.py, NUME_FAVORITE) and in the title; a name chosen by the user remains theirs; the file does not change
 FAVORITE = ("userbouquet.favourites.tv", "userbouquet.favourites.radio")
 NUME_FAVORITE = ("Favourites (TV)", "Favourites (Radio)", "Favourites", "")
 
 
 def nume_favorite_aratat(buchet_id, nume_fisier):
-	"""Numele implicit tradus al unui buchet al imaginii, altfel None."""
+	"""Translated default name of an image bouquet, otherwise None."""
 	try:
 		try:
 			from Components.HdsFavorite import nume_buchet
@@ -99,15 +99,15 @@ def nume_favorite_aratat(buchet_id, nume_fisier):
 
 
 class _FormaSimpla(str):
-	"""Pluralul fara Components/HdsPlural: % pune numarul numai unde forma il are (forma de 1 poate fi fara cifra)."""
+	"""Plural without Components/HdsPlural: % puts the number only where the form has it (the 1-form can be without the digit)."""
 
 	def __mod__(self, n):
 		return self.replace("%d", str(n))
 
 
 def ngettext(unu, multe, n):
-	"""Pluralul tradus (Components/HdsPlural.ngettext: o Forma, al carei % merge si cand forma de 1 nu are numarul).
-	Numele e cel stiut de xgettext (msgid si msgid_plural ajung in enigma2.pot)."""
+	"""Translated plural (Components/HdsPlural.ngettext: a Form, whose % works even when the 1-form does not have the number).
+	The name is the one known to xgettext (msgid and msgid_plural end up in enigma2.pot)."""
 	try:
 		try:
 			from Components import HdsPlural as P
@@ -123,7 +123,7 @@ def _jurnal(text):
 
 
 def _furnizori():
-	"""Components/HdsFurnizori.py (numele furnizorilor aratate omului), sau None fara el."""
+	"""Components/HdsFurnizori.py (provider names shown to the user), or None without it."""
 	try:
 		try:
 			from Components import HdsFurnizori as F
@@ -137,7 +137,7 @@ def _furnizori():
 # ---------------------------------------------------------------- erorile
 
 class Eroare(Exception):
-	"""O operatie care nu se poate face; mesaj() e textul pentru om (tradus)."""
+	"""An operation that cannot be performed; message() is the text for the user (translated)."""
 
 	def __init__(self, mesaj):
 		Exception.__init__(self, mesaj)
@@ -175,14 +175,14 @@ class Preluat(Eroare):
 			% _cine_text(cine, nume))
 
 
-# ---------------------------------------------------------------- nucleul (numai pe receptor)
+# ---------------------------------------------------------------- kernel (receiver only)
 
 class Nucleu(object):
-	"""Legatura cu enigma2. Probele dau un nucleu fals cu aceleasi metode."""
+	"""Link with enigma2. Tests provide a fake kernel with the same methods."""
 
 	def memorie_lamedb(self, temporar=TEMPORAR):
-		"""Lista de servicii din memorie (octeti), sau None. saveServicelist opreste enigma2 (eFatal) cand nu poate
-		deschide fisierul: se verifica locul liber si fisierul se face intai de aici."""
+		"""Service list from memory (bytes), or None. saveServicelist stops enigma2 (eFatal) when it cannot
+		open the file: free space is checked and the file is created here first."""
 		try:
 			from enigma import eDVBDB
 			db = eDVBDB.getInstance()
@@ -213,7 +213,7 @@ class Nucleu(object):
 			return None
 
 	def lista_tv_ocupata(self):
-		"""Motivul pentru care listele nu se pot reincarca acum (lista barii in mutare sau editare), sau None."""
+		"""Reason why lists cannot be reloaded now (bar list in move or edit mode), or None."""
 		try:
 			from Screens.InfoBar import InfoBar
 			csel = InfoBar.instance and InfoBar.instance.servicelist
@@ -227,7 +227,7 @@ class Nucleu(object):
 		return None
 
 	def aplica(self, de_scos, tp_de_scos):
-		"""Scoaterea din memorie (servicii, transpondere), apoi reincarcarea listei si a buchetelor."""
+		"""Removal from memory (services, transponders), then reloading the list and bouquets."""
 		from enigma import eDVBDB, eServiceReference
 		db = eDVBDB.getInstance()
 		for ref in de_scos:
@@ -243,8 +243,13 @@ class Nucleu(object):
 		db.reloadServicelist()
 		db.reloadBouquets()
 
+	def reincarca_buchete(self):
+		from enigma import eDVBDB
+		eDVBDB.getInstance().reloadBouquets()
+		self.dupa_reincarcare()
+
 	def dupa_reincarcare(self):
-		"""Controlul parental, memoriile celorlalte module si lista de canale a barii, la zi."""
+		"""Parental control, other module memories, and bar channel list, up to date."""
 		try:
 			from Components import ParentalControl
 			pc = getattr(ParentalControl, "parentalControl", None)
@@ -284,7 +289,7 @@ class Nucleu(object):
 			return "blacklist"
 
 	def ceas(self, functie):
-		"""Un ceas care cheama functie() pe firul enigma2 (None pe PC)."""
+		"""A clock that calls function() on the enigma2 thread (None on PC)."""
 		try:
 			from enigma import eTimer
 		except ImportError:
@@ -301,7 +306,7 @@ _NUCLEU = [None]
 
 
 def pune_nucleu(n):
-	"""Probele: alt nucleu (None = cel adevarat)."""
+	"""Tests: different kernel (None = the real one)."""
 	_NUCLEU[0] = n
 
 
@@ -311,11 +316,11 @@ def _nucleu():
 	return _NUCLEU[0]
 
 
-# ---------------------------------------------------------------- firul
+# ---------------------------------------------------------------- thread
 
 
 def termina_pasi(pasi):
-	"""API sincron pentru unelte si apelantii care cer rezultatul pe loc."""
+	"""Synchronous API for tools and callers requesting the result immediately."""
 	while True:
 		try:
 			next(pasi)
@@ -324,7 +329,7 @@ def termina_pasi(pasi):
 
 
 class CitirePasi:
-	"""Citire pe firul interfetei: cel mult 256 pasi sau 8 ms, cu anulare."""
+	"""Read on interface thread: at most 256 steps or 8 ms, with cancellation."""
 	def __init__(self, pasi, la_gata, la_eroare, verifica=None):
 		from enigma import eTimer
 		self.pasi, self.la_gata, self.la_eroare = pasi, la_gata, la_eroare
@@ -368,8 +373,8 @@ class CitirePasi:
 
 
 class _Fir(object):
-	"""functie() pe un fir; la_gata(rezultat) sau la_eroare(Eroare) pe firul enigma2 (printr-un eTimer). Fara eTimer
-	(pe PC) totul ruleaza pe loc."""
+	"""function() on a thread; la_gata(result) or la_eroare(Error) on the enigma2 thread (via a eTimer). Without eTimer (on
+	PC) everything runs in place."""
 
 	def __init__(self, functie, la_gata, la_eroare):
 		self.functie, self.la_gata, self.la_eroare = functie, la_gata, la_eroare
@@ -414,13 +419,13 @@ class _Fir(object):
 
 
 def _pe_fir(tinta, functie, la_gata, la_eroare=None):
-	"""Firul pus in tinta._lucru INAINTE de pornire (pe PC la_gata vine pe loc si il face None)."""
+	"""Thread set in target._work BEFORE boot (on PC la_gata comes immediately and sets it to None)."""
 	f = _Fir(functie, la_gata, la_eroare)
 	tinta._lucru = f
 	f.porneste()
 
 
-# ---------------------------------------------------------------- zavorul
+# ---------------------------------------------------------------- the lock
 
 _ZAVOR = {"s": None}
 _ASCULTATORI = []
@@ -438,7 +443,7 @@ def asteapta_deschidere(cine=TV, id_client=""):
 
 
 def _asteapta_reparatia(cine, nume, la_gata, la_eroare, id_client, director, sateliti, preia):
-	"""Lista revine din meniul contextual si porneste verificarea buchetelor. Editorul o asteapta pe UI."""
+	"""List returns from context menu and starts bouquet verification. Editor waits for UI."""
 	import sys
 	r = sys.modules.get("Components.HdsReparaBuchete")
 	if r is None or not r.lucreaza():
@@ -468,7 +473,7 @@ def _asteapta_reparatia(cine, nume, la_gata, la_eroare, id_client, director, sat
 
 
 def asculta(functie):
-	"""functie(fel, date) dupa "salvat", "intors", "preluat", "inchis"."""
+	"""function(type, data) after "saved", "returned", "taken", "closed"."""
 	if functie not in _ASCULTATORI:
 		_ASCULTATORI.append(functie)
 
@@ -523,7 +528,7 @@ def _citeste_tot(director, memorie, sateliti):
 
 
 def deschide(cine=TV, nume="", id_client="", director=DIRECTOR, sateliti=None, preia=False):
-	"""Sesiunea, pe loc (probe si scripturi; pe 9000 de servicii tine firul o secunda)."""
+	"""Session, immediate (tests and scripts; on 9000 services it holds the thread for a second)."""
 	if preia:
 		_ia_de_la_celalalt(cine, nume)
 	_verifica_liber(cine, id_client)
@@ -534,7 +539,7 @@ def deschide(cine=TV, nume="", id_client="", director=DIRECTOR, sateliti=None, p
 
 def deschide_fundal(cine=TV, nume="", la_gata=None, la_eroare=None, id_client="", director=DIRECTOR,
 		sateliti=None, preia=False, _asteapta=True):
-	"""Sesiunea, cu citirea pe un fir. Zavorul se ia pe loc (cine vine intre timp vede „lucreaza”)."""
+	"""Session, with reading on a thread. Lock is taken immediately (anyone coming in the meantime sees "busy")."""
 	if _asteapta and _asteapta_reparatia(cine, nume, la_gata, la_eroare, id_client, director, sateliti, preia):
 		return
 	anuleaza_deschidere(cine, id_client)
@@ -546,7 +551,7 @@ def deschide_fundal(cine=TV, nume="", la_gata=None, la_eroare=None, id_client=""
 
 	def citeste():
 		d = _citeste_tot(director, memorie, sateliti)
-		# pe acelasi fir: vederile tuturor serviciilor (cea mai lunga parte a primei liste), cat sesiunea e ocupata
+		# on the same thread: views of all services (the longest part of the first list), while the session is busy
 		s._incarca(d)
 		s._toate_canalele()
 		s._numere()
@@ -570,7 +575,7 @@ def deschide_fundal(cine=TV, nume="", la_gata=None, la_eroare=None, id_client=""
 
 
 def preia(cine=TV, nume=""):
-	"""Sesiunea celuilalt se inchide (schimbarile ei nesalvate se pierd); urmeaza deschide*."""
+	"""The other's session is closed (its unsaved changes are lost); open* follows."""
 	_ia_de_la_celalalt(cine, nume)
 
 
@@ -584,7 +589,7 @@ def _ia_de_la_celalalt(cine, nume):
 	s._elibereaza("preluat")
 
 
-# ---------------------------------------------------------------- vederile (ce primesc ecranele)
+# ---------------------------------------------------------------- views (what screens receive)
 
 class BuchetInfo(object):
 	__slots__ = ("id", "nume", "n", "radio", "ascuns", "favorite", "parinte", "blocat", "nume_intreg")
@@ -600,22 +605,22 @@ class TransponderInfo(object):
 
 
 class CanalInfo(object):
-	"""Un serviciu din lamedb, cu ce trebuie aratat (pozitia, transponderul, blocarea)."""
+	"""A service from lamedb, with what needs to be shown (position, transponder, lock)."""
 	__slots__ = ("ref", "cheie", "nume", "furnizor", "poz", "poz_text", "frecv", "pol", "sr", "sid", "tip", "hd", "acces",
 		"ascuns", "blocat", "are_video", "are_sunet", "tp_cheie", "tp_text", "k5", "stype", "steaguri", "ordine")
 
 
-# ---------------------------------------------------------------- pasii (anularea)
+# ---------------------------------------------------------------- steps (cancellation)
 
 class _Pas(object):
 	__slots__ = ("nume", "b", "s", "t", "p")
 
 	def __init__(self, nume):
 		self.nume = nume
-		self.b = {}      # id buchet -> Buchet sau None (nu exista)
-		self.s = {}      # k5 -> Serviciu sau None
-		self.t = {}      # cheie transponder -> Transponder sau None
-		self.p = None    # (blacklist, whitelist) de dinainte
+		self.b = {}      # bouquet id -> Bouquet or None (does not exist)
+		self.s = {}      # k5 -> Service or None
+		self.t = {}      # transponder key -> Transponder or None
+		self.p = None    # (blacklist, whitelist) from before
 
 	def gol(self):
 		return not (self.b or self.s or self.t or self.p is not None)
@@ -640,7 +645,7 @@ class _InPas(object):
 			self.s._restabileste(pas)
 			return False
 		if self.s._salvat_poz > len(self.s._anulare):
-			self.s._salvat_poz = -1     # starea salvata era pe drumul refacerii, care se pierde acum
+			self.s._salvat_poz = -1     # saved state was on the way to redo, which is now lost
 		self.s._anulare.append(pas)
 		if len(self.s._anulare) > MAX_ANULARI:
 			del self.s._anulare[0]
@@ -651,7 +656,74 @@ class _InPas(object):
 		return False
 
 
-# ---------------------------------------------------------------- sesiunea
+# ---------------------------------------------------------------- session
+
+def _titlu_satelit(poz, sateliti):
+	"""Use the advertised orbit, including catalogues with a separate C-band namespace."""
+	orbita = D.text_pozitie(poz).replace(",", ".")
+	nume = sateliti.get(poz, "")
+	if not nume:
+		# Some C-band entries have a namespace offset by one tenth. Require an exact label.
+		banda_c = sateliti.get(poz + (1 if poz < 1800 else -1), "")
+		if banda_c.upper().replace("°", "").replace(",", ".").startswith(orbita.replace("°", "") + " C-BAND "):
+			nume = banda_c
+	m = re.search(r"(?<!\d)(\d{1,3})(?:[.,](\d))?\s*°?\s*([EW])\b", nume, re.I)
+	if m:
+		if abs(int(m[1]) * 10 + int(m[2] or 0) - min(poz, 3600 - poz)) <= 1 and m[3].upper() == orbita[-1]:
+			orbita = "%d.%s°%s" % (int(m[1]), m[2] or "0", orbita[-1])
+		nume = nume[:m.start()] + " " + nume[m.end():]
+	nume = re.sub(r"\b(?:C|Ku|Ka)[ -]band\b", "", nume, flags=re.I)
+	nume = re.split(r"\s+&\s+|\s+\d", nume)[0].strip(" \t-()[]")
+	if not re.search("[a-zA-Z]", nume) or not D.fara_diacritice(nume).isascii():
+		nume = "Satellite"
+	return "%s %s" % (D.curat_nume(nume, 80), orbita)
+
+
+def _titlu_buchet_satelit(b, sateliti):
+	"""Require a satellite identifier. A single DVB position alone also fits thematic bouquets."""
+	id_ = b.id.lower()
+	if not id_.startswith("userbouquet.") or b.id in BUCHETE_AUTOMATE or id_.startswith("userbouquet.favourites."):
+		return None
+	fisier = id_.split(".", 1)[1].rsplit(".", 1)[0]
+	fisier = re.sub(r"_c[0-9a-f]{8}", "_", fisier)
+	# Try the unnumbered format first so sat_19_2e means 19.2 rather than entry 19 at 2E.
+	coada = re.split(r"(?:^|[_.-])sat(?:ellite)?[_.-]", fisier)[-1]
+	sat = re.fullmatch(r"(\d{1,3})(?:[_.-](\d))?_?([ew])", coada)
+	if not sat and coada != fisier:
+		sat = re.fullmatch(r"\d+[_.-](\d{1,3})[_.-](\d)_?([ew])", coada)
+	explicit = sat or fisier in ("sat", "satellite")
+	if not explicit:
+		# A decorated file may include both "13_0_e" and "hotbird_13e".
+		sat = re.search(r"(?:^|[_.-])(\d{1,3})(?:[_.-](\d))?_?([ew])(?=_|$)", fisier)
+		if not sat:
+			return None
+	poz = None
+	if sat:
+		poz = int(sat[1]) * 10 + int(sat[2] or 0)
+		if poz > 1800:
+			return None
+		if sat[3] == "w":
+			poz = (-poz) % 3600
+	for i in b.intrari:
+		if i.fel in ("marcaj", "spatiu"):
+			continue
+		if i.fel != "canal":
+			return None
+		p = D.poz_din_ns(i.r.date[4])
+		if not isinstance(p, int) or (poz is not None and p != poz):
+			return None
+		poz = p
+	if poz is None:
+		return None
+	titlu = _titlu_satelit(poz, sateliti)
+	if not explicit:
+		# Decorated titles may encode a colour, a list index and the orbit twice.
+		rest = re.sub(r"\d{1,3}(?:[_.]\d)?_?[ew](?=_|$)", "", fisier)
+		litere = re.sub("[^a-z]", "", rest)
+		if litere and litere != re.sub("[^a-z]", "", titlu.rsplit(" ", 1)[0].lower()):
+			return None
+	return titlu
+
 
 class Sesiune(object):
 
@@ -660,7 +732,7 @@ class Sesiune(object):
 		self.de_la = time.time()
 		self.bataie = time.time()
 		self._lucru = None
-		self._unealta = None    # firul unei unelte (numai citeste): operatiile asteapta, citirile si inchiderea nu
+		self._unealta = None    # thread of a tool (read-only): operations wait, reads and closing do not
 		self._valida = True
 		self._preluata = None
 		self._pas = None
@@ -668,10 +740,10 @@ class Sesiune(object):
 		self._refacere = []
 		self._salvat_poz = 0
 		self._versiune = 1
-		self._cache = {}        # ce se trage din buchete: se uita la fiecare schimbare
-		self._cc = {}           # k5 -> (Serviciu, Transponder, versiunea parentala, CanalInfo): ramane
-		self._ctp = {}          # cheie transponder -> (Transponder, (poz, poz_text, frecv, pol, sr, text))
-		self._toate = None      # (versiunea lamedb, versiunea parentala, [CanalInfo] dupa nume)
+		self._cache = {}        # what is pulled from bouquets: watches every change
+		self._cc = {}           # k5 -> (Service, Transponder, parental version, CanalInfo): remains
+		self._ctp = {}          # transponder key -> (Transponder, (pos, poz_text, freq, pol, sr, text))
+		self._toate = None      # (lamedb version, parental version, [CanalInfo] by name)
 		self._v_par = 0
 		self._mod_par = None
 		self.d = date
@@ -681,9 +753,10 @@ class Sesiune(object):
 		if gata:
 			self._incarca(date)
 
-	# ------------------------------------------------ starea
+	# ------------------------------------------------ state
 
 	def _incarca(self, d):
+		self._mutari = {}
 		self.d = d
 		self._baza = (d.lamedb.copie(), dict(d.buchete), d.blacklist, d.whitelist)
 		self._anulare, self._refacere, self._salvat_poz = [], [], 0
@@ -704,15 +777,15 @@ class Sesiune(object):
 		return self._valida and _ZAVOR["s"] is self
 
 	def lucreaza(self):
-		"""Citirea, salvarea sau intoarcerea la o copie merg pe fir: nimic altceva nu se face pe sesiune."""
+		"""Reading, saving, or returning to a copy run on a thread: nothing else is done on the session."""
 		return self._lucru is not None
 
 	def unealta_merge(self):
-		"""O unealta (canalele de test, dublurile...) citeste pe fir: citirile merg, operatiile asteapta."""
+		"""A tool (test channels, duplicates...) reads on a thread: reads proceed, operations wait."""
 		return self._unealta is not None
 
 	def atinge(self):
-		"""Bataia sesiunii web (pagina e deschisa)."""
+		"""Web session heartbeat (page is open)."""
 		self.bataie = time.time()
 
 	def _expirata(self):
@@ -751,7 +824,7 @@ class Sesiune(object):
 	def de_refacut(self):
 		return self._refacere[-1].nume if self._refacere else None
 
-	# ------------------------------------------------ pasii
+	# ------------------------------------------------ steps
 
 	def _in_pas(self, nume):
 		return _InPas(self, nume)
@@ -805,7 +878,7 @@ class Sesiune(object):
 		return pas.p is not None and pas.p != (self.d.blacklist, self.d.whitelist)
 
 	def _restabileste(self, pas):
-		"""Pune inapoi ce a tinut pasul; intoarce pasul invers (pentru refacere)."""
+		"""Puts back what the step held; reverses the step (for redo)."""
 		inv = _Pas(pas.nume)
 		for k, v in pas.b.items():
 			inv.b[k] = self.d.buchete.get(k)
@@ -851,7 +924,7 @@ class Sesiune(object):
 		self._schimbat()
 		return pas.nume
 
-	# ------------------------------------------------ citirea: buchetele
+	# ------------------------------------------------ reading: bouquets
 
 	def radacina(self, radio=False):
 		return "bouquets.radio" if radio else "bouquets.tv"
@@ -863,7 +936,7 @@ class Sesiune(object):
 		return b
 
 	def _parinti(self):
-		"""{id buchet: id-ul listei in care sta (prima gasita)}."""
+		"""{bouquet id: id of the list it resides in (first found)}."""
 		c = self._cache.get("parinti")
 		if c is None:
 			c = {}
@@ -911,7 +984,7 @@ class Sesiune(object):
 		return self._info_buchet(b) if b is not None else None
 
 	def toate_buchetele(self, radio=None):
-		"""Toate buchetele legate (si sub-buchetele), pentru „Mută în...” / „Copiază în...": [(BuchetInfo, adancime)]."""
+		"""All linked bouquets (and sub-bouquets), for "Move to..." / "Copy to...": [(BuchetInfo, depth)]."""
 		rez = []
 		vazute = set()
 
@@ -946,7 +1019,7 @@ class Sesiune(object):
 		return termina_pasi(self._numere_pasi())
 
 	def _numere_pasi(self):
-		"""{id intrare: numarul de pe telecomanda}, inclusiv locurile tinute de marcajele numerotate."""
+		"""{entry id: number on remote control}, including slots held by numbered markers."""
 		c = self._cache.get("numere")
 		if c is None:
 			c = {}
@@ -1018,13 +1091,13 @@ class Sesiune(object):
 		return x
 
 	def indici(self, buchet_id, ids):
-		"""Id-urile intrarilor (web) -> indicii lor in buchet; cele care nu mai sunt acolo se sar."""
+		"""Entry IDs (web) -> their indices in the bouquet; those no longer there are skipped."""
 		b = self._b(buchet_id)
 		poz = dict((i.id, k) for k, i in enumerate(b.intrari))
 		return [poz[x] for x in ids if x in poz]
 
 	def grupa_marcaj(self, buchet_id, indice):
-		"""Indicii randurilor de sub marcajul `indice`, pana la marcajul urmator (bifarea grupei)."""
+		"""Row indices under the `indice` marker, up to the next marker (group selection)."""
 		b = self._b(buchet_id)
 		rez = []
 		for k in range(indice + 1, len(b.intrari)):
@@ -1033,7 +1106,7 @@ class Sesiune(object):
 			rez.append(k)
 		return rez
 
-	# ------------------------------------------------ citirea: serviciile
+	# ------------------------------------------------ reading: services
 
 	def _tp(self, s):
 		return self.d.lamedb.transpondere.get(s.tp_cheie)
@@ -1127,8 +1200,8 @@ class Sesiune(object):
 		return [v for v in self.toate(radio) if v.poz == poz]
 
 	def furnizori(self, radio=False):
-		"""[(furnizorul din lamedb, cate canale)], in ordinea listei "Furnizor" de pe receptor: furnizorii dupa nume,
-		transponderele fara operator de la vest la est, la urma fara furnizor (Components/HdsFurnizori.py)."""
+		"""[(provider from lamedb, number of channels)], in the order of the "Provider" list on the receiver: providers by name,
+		transponders without operator from west to east, finally without provider (Components/HdsFurnizori.py)."""
 		n = {}
 		for v in self.toate(radio):
 			n[v.furnizor] = n.get(v.furnizor, 0) + 1
@@ -1138,7 +1211,7 @@ class Sesiune(object):
 		return sorted(n.items(), key=lambda x: (F.cheie_ordine(x[0])[:4], D.cheie_sortare(F.nume_aratat(x[0]))))
 
 	def furnizor_aratat(self, nume):
-		"""Numele aratat al unui furnizor, ca in lista "Furnizor" de pe receptor."""
+		"""Shown name of a provider, as in the "Provider" list on the receiver."""
 		F = _furnizori()
 		return F.nume_aratat(nume) if F is not None else (nume or _t("Fără furnizor"))
 
@@ -1146,7 +1219,7 @@ class Sesiune(object):
 		return [v for v in self.toate(radio) if v.furnizor == nume]
 
 	def transpondere(self, poz=None, radio=None):
-		"""[TransponderInfo] (toate sau ale unei pozitii), cu numarul serviciilor (TV, radio sau toate)."""
+		"""[TransponderInfo] (all or of a position), with number of services (TV, radio, or all)."""
 		n = {}
 		for v in self.toate(radio):
 			n[v.tp_cheie] = n.get(v.tp_cheie, 0) + 1
@@ -1172,7 +1245,7 @@ class Sesiune(object):
 		return U.cauta(self.toate(radio), text, chei)
 
 	def in_buchete(self, ref):
-		"""[id buchet] in care e canalul (dupa cheie)."""
+		"""[bouquet id] in which the channel is (by key)."""
 		k = D.cheie_din_ref(ref)
 		harta = self._harta_buchete()
 		return list(harta.get(k, ())) if k else [b.id for b in self.d.buchete.values()
@@ -1182,8 +1255,8 @@ class Sesiune(object):
 		return termina_pasi(self._harta_buchete_pasi())
 
 	def _harta_buchete_pasi(self):
-		"""{cheie canal: [id buchet]} (fara radacini si fara buchetele nelegate, care nu se vad pe televizor: un canal
-		numai intr-un buchet nelegat e „în niciun buchet”)."""
+		"""{channel key: [bouquet id]} (without roots and unlinked bouquets, which are not seen on TV: a channel
+		only in an unlinked bouquet is "in no bouquet")."""
 		c = self._cache.get("in_buchete")
 		if c is None:
 			c = {}
@@ -1202,10 +1275,10 @@ class Sesiune(object):
 			self._cache["in_buchete"] = c
 		return c
 
-	# ------------------------------------------------ controlul parental
+	# ------------------------------------------------ parental control
 
 	def _alb(self):
-		"""Controlul parental pe lista alba (citit o data pe sesiune: setarea se schimba numai din meniul ei)."""
+		"""Parental control on whitelist (read once per session: setting only changes from its menu)."""
 		if self._mod_par is None:
 			try:
 				self._mod_par = _nucleu().mod_parental() or "blacklist"
@@ -1241,7 +1314,7 @@ class Sesiune(object):
 		return (not inauntru) if self._alb() and self._lista_parentala() else inauntru
 
 	def _schimba_parental(self, randuri_noi, sterse):
-		"""Randurile adaugate / scoase din lista activa."""
+		"""Rows added / removed from the active list."""
 		self._tine_p()
 		alb = self._alb()
 		lista = list(self.d.whitelist if alb else self.d.blacklist)
@@ -1255,7 +1328,7 @@ class Sesiune(object):
 			self.d.blacklist = tuple(lista)
 		self._parental_schimbat()
 
-	# ------------------------------------------------ operatiile pe buchete
+	# ------------------------------------------------ bouquet operations
 
 	def _intrare_noua(self, ref, descriere=None):
 		return D.Intrare(self.d.id_nou(), ref, descriere)
@@ -1264,7 +1337,7 @@ class Sesiune(object):
 		return self._info_intrare(intrare).nume or _t("fără nume")
 
 	def adauga(self, buchet_id, refs, la=None):
-		"""Canalele (referinte) puse in buchet inaintea randului `la` (None = la sfarsit); cele deja in buchet se sar."""
+		"""Channels (references) placed in the bouquet before row `at` (None = at the end); those already in the bouquet are skipped."""
 		b = self._b(buchet_id)
 		existente = set(D.identitate_din_ref(i.ref) for i in b.intrari)
 		noi = []
@@ -1319,7 +1392,7 @@ class Sesiune(object):
 		return self.muta(buchet_id, ind, ind[0] + 1)
 
 	def _verifica_tinta(self, din_id, bloc, in_id):
-		"""Un buchet nu intra in el insusi sau intr-un sub-buchet al lui."""
+		"""A bouquet does not enter itself or one of its sub-bouquets."""
 		pentru = set(i.fisier for i in bloc if i.fel == "subbuchet")
 		if not pentru:
 			return
@@ -1384,7 +1457,7 @@ class Sesiune(object):
 		return nume
 
 	def scoate(self, buchet_id, indici):
-		"""„Șterge” din buchet: canalele raman in receptor. Un sub-buchet scos din lista lui ramane nelegat."""
+		""""Delete" from bouquet: channels remain in the receiver. A sub-bouquet removed from its list remains unlinked."""
 		b = self._b(buchet_id)
 		ind = set(self._bloc(b, indici))
 		primul = b.intrari[min(ind)]
@@ -1395,7 +1468,7 @@ class Sesiune(object):
 		return nume
 
 	def scoate_din_toate(self, refs):
-		"""Canalele scoase din toate buchetele (raman in receptor)."""
+		"""Channels removed from all bouquets (remain in receiver)."""
 		chei = set(D.identitate_din_ref(r) for r in refs)
 		n = 0
 		with self._in_pas(_t("Scos din toate buchetele")) as pas:
@@ -1409,7 +1482,7 @@ class Sesiune(object):
 		return n
 
 	def redenumeste(self, buchet_id, indice, nume):
-		"""Numele unui rand din buchet: canal (#DESCRIPTION), marcaj (numele din referinta), sub-buchet (#NAME lui)."""
+		"""Name of a row in the bouquet: channel (#DESCRIPTION), marker (name from reference), sub-bouquet (#NAME of it)."""
 		b = self._b(buchet_id)
 		if not 0 <= indice < len(b.intrari):
 			raise Eroare(_t("Nu e ales niciun rând."))
@@ -1437,7 +1510,7 @@ class Sesiune(object):
 		return nume
 
 	def redenumeste_serviciu(self, ref, nume):
-		"""Numele din lamedb, cu steagul HoldName (scanarea nu-l mai schimba)."""
+		"""Name from lamedb, with HoldName flag (scan no longer changes it)."""
 		sv = self._servicii_din([ref])
 		if not sv:
 			raise Eroare(_t("Canalul nu mai există în lista receptorului."))
@@ -1464,12 +1537,38 @@ class Sesiune(object):
 			return None
 		with self._in_pas(_t("Buchet redenumit: %s") % (vechi or buchet_id)):
 			self._pune_b(b.cu(nume=nou))
-			# randurile care il arata cu #DESCRIPTION in parinte (rar): numele nou
+			# rows that show it with #DESCRIPTION in parent (rare): new name
 			for p in list(self.d.buchete.values()):
 				if any(i.fisier == buchet_id and i.descriere for i in p.intrari):
 					self._pune_b(p.cu(intrari=[i.cu(descriere=nume) if i.fisier == buchet_id and i.descriere else i
 						for i in p.intrari]))
 		return nume
+
+	def nume_buchete_sateliti(self, radio=False):
+		"""Stage all satellite names in root order as one undoable editor operation."""
+		rad = self._b(self.radacina(radio))
+		nume = {}
+		numere = {}
+		for i in rad.intrari:
+			if i.fel != "subbuchet" or i.fisier in nume:
+				continue
+			b = self.d.buchete.get(i.fisier)
+			if b is None or b.radio != radio:
+				continue
+			titlu = _titlu_buchet_satelit(b, self.d.sateliti)
+			if titlu:
+				n = numere[titlu] = numere.get(titlu, 0) + 1
+				nume[b.id] = titlu if n == 1 else "%s (%d)" % (titlu, n)
+		schimbate = {bid: t for bid, t in nume.items() if self.d.buchete[bid].nume != t}
+		aliasuri = {i.fisier for i in rad.intrari if i.descriere and i.fisier in nume and i.descriere != nume[i.fisier]}
+		if schimbate or aliasuri:
+			with self._in_pas(_t("Numele buchetelor de sateliți în engleză cu poziția")):
+				for bid, t in schimbate.items():
+					self._pune_b(self._b(bid).cu(nume=t))
+				if aliasuri:
+					self._pune_b(rad.cu(intrari=[i.cu(descriere=nume[i.fisier])
+						if i.descriere and i.fisier in aliasuri else i for i in rad.intrari]))
+		return len(schimbate.keys() | aliasuri)
 
 	def _numar_marcaj(self, b):
 		folosite = set()
@@ -1505,7 +1604,7 @@ class Sesiune(object):
 		return poz
 
 	def flux_nou(self, buchet_id, la, adresa, nume, tip=4097):
-		"""Un flux (adresa de internet) in buchet."""
+		"""A stream (internet address) in the bouquet."""
 		b = self._b(buchet_id)
 		adresa = (adresa or "").strip()
 		nume = D.curat_nume(nume) or adresa
@@ -1551,7 +1650,7 @@ class Sesiune(object):
 		return id_
 
 	def _pune_buchet_nou(self, nume, radio, parinte, la, intrari):
-		"""Buchetul nou si randul lui in lista parintelui, in pasul deschis de cel care cheama."""
+		"""New bouquet and its row in the parent's list, in the step opened by the caller."""
 		p = self._b(parinte)
 		sub = parinte not in ("bouquets.tv", "bouquets.radio")
 		radio = p.radio if sub else radio
@@ -1564,7 +1663,7 @@ class Sesiune(object):
 		return id_
 
 	def copiaza_buchet(self, buchet_id, nume=None):
-		"""O copie a buchetului (cu marcajele si numele din el), pusa dupa el in aceeasi lista."""
+		"""A copy of the bouquet (with markers and names in it), placed after it in the same list."""
 		b = self._b(buchet_id)
 		nume = nume or (_t("%s (copie)") % D.fara_mod(b.nume))
 		parinte = self._parinti().get(buchet_id) or self.radacina(b.radio)
@@ -1591,7 +1690,7 @@ class Sesiune(object):
 				return
 			for i in x.intrari:
 				if i.fel in ("subbuchet", "alternative") and i.fisier in self.d.buchete:
-					# un sub-buchet legat si din alt loc ramane
+					# a sub-bouquet linked from elsewhere remains
 					altii = [p for p in self.d.buchete.values() if p.id != id_ and p.id not in de_sters
 						and any(j.fisier == i.fisier for j in p.intrari)]
 					if not altii:
@@ -1624,9 +1723,9 @@ class Sesiune(object):
 		return buchet_id
 
 	def leaga_toate(self, buchete_ids):
-		"""Buchetele nelegate date puse inapoi la coada listei lor (TV sau radio), in ordinea data, intr-un singur pas
-		(o singura anulare). Lista orfana (Components/HdsBucheteOrfane.py): sute de buchete gasite pe disc, unul cate
-		unul nu se poate. Cele deja legate sau inexistente se sar. -> cate s-au pus."""
+		"""Unlinked bouquets given, put back at the end of their list (TV or radio), in the given order, in a single step
+		(one undo). Orphan list (Components/HdsBucheteOrfane.py): hundreds of bouquets found on disk, one by one is not
+		possible. Those already linked or non-existent are skipped. -> how many were placed."""
 		nelegate = set(b.id for b in self.nelegate())
 		ids = []
 		for f in buchete_ids:
@@ -1656,7 +1755,7 @@ class Sesiune(object):
 		return buchet_id
 
 	def ascunde_buchet(self, buchet_id, da=True):
-		"""Buchetul ascuns in lista buchetelor (steagul 512 pe randul lui)."""
+		"""Bouquet hidden in the bouquet list (flag 512 on its row)."""
 		parinte = self._parinti().get(buchet_id)
 		if parinte is None:
 			raise Eroare(_t("Buchetul nu mai există."))
@@ -1707,7 +1806,7 @@ class Sesiune(object):
 			return D.cheie_sortare(x.nume)
 		return cheie
 
-	# ------------------------------------------------ operatiile pe servicii
+	# ------------------------------------------------ service operations
 
 	def _servicii_din(self, refs):
 		rez = []
@@ -1783,7 +1882,7 @@ class Sesiune(object):
 		return nume
 
 	def sterge_servicii(self, refs):
-		"""Numai serviciile alese, inclusiv tipul lor, din lamedb, buchete si listele parentale."""
+		"""Only chosen services, including their type, from lamedb, bouquets, and parental lists."""
 		refs = list(refs)
 		sv = self._servicii_din(refs)
 		chei = set(k for k in (D.k5_din_ref(r) for r in refs) if k)
@@ -1812,11 +1911,11 @@ class Sesiune(object):
 		return n
 
 	def sterge_transponder(self, tp_cheie):
-		"""Transponderul si serviciile lui (si randurile lor din buchete); numarul serviciilor sterse."""
+		"""Transponder and its services (and their rows in bouquets); number of deleted services."""
 		return self.sterge_transpondere([tp_cheie])
 
 	def sterge_transpondere(self, chei_tp, nume=None):
-		"""Mai multe transpondere cu serviciile lor, intr-un singur pas de anulare; numarul serviciilor sterse."""
+		"""Multiple transponders with their services, in a single undo step; number of deleted services."""
 		chei_tp = [tuple(k) for k in chei_tp]
 		lipsa = [k for k in chei_tp if k not in self.d.lamedb.transpondere]
 		if lipsa or not chei_tp:
@@ -1831,7 +1930,7 @@ class Sesiune(object):
 		else:
 			nume = ngettext("Un transponder șters", "%d transpondere șterse", len(alese)) % len(alese)
 		with self._in_pas(nume):
-			# serviciile, randurile lor din buchete si transponderele, in acelasi pas (se anuleaza impreuna)
+			# services, their rows in bouquets, and transponders, in the same step (undo together)
 			sv = self._servicii_din(refs)
 			chei = set(s.cheie for s in sv)
 			for s in sv:
@@ -1848,7 +1947,7 @@ class Sesiune(object):
 		return len(refs)
 
 	def buchet_din(self, fel, valoare, radio=False, nume=None):
-		"""Buchet facut din toate canalele unui satelit (poz), furnizor (nume) sau transponder (cheie)."""
+		"""Bouquet made from all channels of a satellite (pos), provider (name), or transponder (key)."""
 		if fel == "satelit":
 			canale = self.din_satelit(valoare, radio)
 			nume = nume or self.nume_satelit(valoare) or self._text_poz(valoare)
@@ -1870,11 +1969,11 @@ class Sesiune(object):
 			raise Eroare(_t("Nu e niciun canal de pus în buchet."))
 		return self.buchet_nou(nume, radio, None, None, [c.ref for c in canale])
 
-	# ------------------------------------------------ alternativele (acelasi canal din mai multe locuri)
+	# ------------------------------------------------ alternatives (same channel from multiple locations)
 
 	def alternative_noi(self, buchet_id, indici, nume=None):
-		"""Canalele de pe randurile `indici` devin o grupa de alternative (fisierul alternatives.*, ca lista de pe
-		televizor: #NAME fara „ (TV)”, randul 1:134 in buchet), pusa in locul primului; -> indicele randului nou."""
+		"""Channels on `indici` rows become an alternatives group (alternatives.* file, like the list on the
+		TV: #NAME without "(TV)", 1:134 row in bouquet), placed in the first one's spot; -> new row index."""
 		b = self._b(buchet_id)
 		ind = sorted(set(k for k in indici if 0 <= k < len(b.intrari) and b.intrari[k].fel == "canal"))
 		if not ind:
@@ -1896,8 +1995,8 @@ class Sesiune(object):
 		return b, b.intrari[indice]
 
 	def alternative_adauga(self, buchet_id, indice, refs):
-		"""Canalele (referinte) puse la sfarsitul grupei de alternative de pe randul `indice`; cele deja in ea se
-		sar. -> cate s-au pus."""
+		"""Channels (references) placed at the end of the alternatives group on `indice` row; those already in it are skipped.
+		-> how many were added."""
 		b, x = self._alternativa(buchet_id, indice)
 		a = self._b(x.fisier)
 		existente = set(D.identitate_din_ref(i.ref) for i in a.intrari)
@@ -1916,8 +2015,8 @@ class Sesiune(object):
 		return len(noi)
 
 	def alternative_desface(self, buchet_id, indice):
-		"""Grupa de alternative de pe randul `indice` inlocuita cu canalele ei, in ordine; fisierul ei pleaca daca
-		nu mai e folosit in alt buchet. -> numele schimbarii."""
+		"""Alternatives group on `indice` row replaced with its channels, in order; its file is removed if
+		no longer used in another bouquet. -> change name."""
 		b, x = self._alternativa(buchet_id, indice)
 		a = self.d.buchete.get(x.fisier)
 		canale = [self._intrare_noua(i.ref, i.descriere) for i in (a.intrari if a is not None else ()) if
@@ -1931,11 +2030,11 @@ class Sesiune(object):
 				self._scoate_b(a.id)
 		return nume
 
-	# ------------------------------------------------ satelitii, transponderele, steagurile, detaliile (Mod avansat)
+	# ------------------------------------------------ satellites, transponders, flags, details (Advanced mode)
 
 	def sterge_sateliti(self, pozitii, pastreaza=False):
-		"""Toate serviciile (TV, radio, date) si transponderele pozitiilor date, sau, cu pastreaza=True, ale tuturor
-		celorlalte; randurile lor din buchete pleaca si ele. Un singur pas. -> numarul serviciilor sterse."""
+		"""All services (TV, radio, data) and transponders of given positions, or, with keep=True, of all
+		others; their rows in bouquets are also removed. A single step. -> number of deleted services."""
 		alese = set(pozitii)
 		tp = [k for k, t in self.d.lamedb.transpondere.items() if (t.poz in alese) != bool(pastreaza)]
 		if not tp:
@@ -1946,9 +2045,9 @@ class Sesiune(object):
 		return self.sterge_transpondere(tp, nume)
 
 	def muta_satelit(self, din_poz, la_poz, copiaza=False):
-		"""Transponderele si serviciile unei pozitii de satelit mutate (sau copiate) pe alta pozitie: namespace-ul
-		(pozitia in cei 16 biti de sus), pozitia din randul transponderului si, la mutare, referintele din buchete si
-		din listele parentale. Un singur pas. -> cate servicii."""
+		"""Transponders and services of a satellite position moved (or copied) to another position: namespace
+		(position in the top 16 bits), position from the transponder row and, when moving, references in bouquets and
+		parental lists. A single step. -> how many services."""
 		for p in (din_poz, la_poz):
 			if not isinstance(p, int) or not 0 <= p < 3600:
 				raise Eroare(_t("Poziția satelitului nu e bună."))
@@ -2014,7 +2113,7 @@ class Sesiune(object):
 		return len(sv)
 
 	def transponder(self, tp_cheie):
-		"""{cheie, fel, poz, text, campuri} pentru foaia de editare (campuri numai la satelit)."""
+		"""{key, type, pos, text, fields} for the edit sheet (fields only for satellite)."""
 		t = self.d.lamedb.transpondere.get(tuple(tp_cheie))
 		if t is None:
 			raise Eroare(_t("Transponderul nu mai există."))
@@ -2035,8 +2134,8 @@ class Sesiune(object):
 				raise Eroare(_t("O valoare a transponderului nu e bună: %s.") % nume)
 
 	def schimba_transponder(self, tp_cheie, valori):
-		"""Parametrii unui transponder de satelit (frecventa, rata de simbol, polarizarea, FEC, sistemul, modulatia,
-		rolloff, pilot, MIS / PLS); cheia si serviciile lui raman. -> numele schimbarii."""
+		"""Parameters of a satellite transponder (frequency, symbol rate, polarization, FEC, system, modulation,
+		rolloff, pilot, MIS / PLS); its key and services remain. -> name of change."""
 		k = tuple(tp_cheie)
 		t = self.d.lamedb.transpondere.get(k)
 		if t is None:
@@ -2057,7 +2156,7 @@ class Sesiune(object):
 		return nume
 
 	def transponder_nou(self, poz, valori, tsid, onid):
-		"""Un transponder de satelit nou in lamedb (fara servicii: o cautare pe el le aduce). -> cheia ca text."""
+		"""A new satellite transponder in lamedb (no services: a scan on it brings them). -> key as text."""
 		if not isinstance(poz, int) or not 0 <= poz < 3600:
 			raise Eroare(_t("Poziția satelitului nu e bună."))
 		valori = dict((n, int(x)) for n, x in valori.items() if n in D.Transponder.CAMPURI_S and x is not None)
@@ -2083,8 +2182,8 @@ class Sesiune(object):
 		return t.cheie_text()
 
 	def curata_steaguri(self, fel):
-		"""fel: "ascunse" (toate canalele ascunse aratate), "blocate" (toate deblocate), "noi" (semnul nou gasit
-		scos de pe toate). -> cate canale s-au schimbat."""
+		"""type: "hidden" (all hidden channels shown), "locked" (all unlocked), "new" (new found sign removed
+		from all). -> how many channels changed."""
 		sv = list(self.d.lamedb.servicii.values())
 		if fel == "ascunse":
 			return self.ascunde([s.ref for s in sv if s.ascuns], False)
@@ -2095,7 +2194,7 @@ class Sesiune(object):
 		raise Eroare(_t("Operația nu e cunoscută."))
 
 	def scoate_nou(self, refs):
-		"""Semnul nou gasit (dxNewFound) scos de pe canale. -> cate."""
+		"""New found sign (dxNewFound) removed from channels. -> how many."""
 		sv = [s for s in self._servicii_din(refs) if s.steaguri & D.DX_NOU]
 		if not sv:
 			return 0
@@ -2108,8 +2207,8 @@ class Sesiune(object):
 	STEAGURI_EDITABILE = (D.DX_NOSDT, D.DX_ASCUNS, D.DX_NODVB, D.DX_PASTREAZA_NUMELE, D.DX_NOU)
 
 	def detalii(self, ref):
-		"""Tot ce stie lamedb despre canal: referinta, SID / TSID / ONID / namespace, tipul, furnizorul, steagurile,
-		PID-urile tinute minte (c:), CAID-urile, transponderul, buchetele."""
+		"""Everything lamedb knows about the channel: reference, SID / TSID / ONID / namespace, type, provider,
+		flags, cached PIDs (c:), CAIDs, transponder, bouquets."""
 		sv = self._servicii_din([ref])
 		if not sv:
 			raise Eroare(_t("Canalul nu mai există în lista receptorului."))
@@ -2124,8 +2223,8 @@ class Sesiune(object):
 			"dubluri": len(self.d.lamedb.dupa_cheie(s.cheie))}
 
 	def schimba_serviciu(self, ref, furnizor=None, steaguri=None, pids=None):
-		"""Mod avansat: furnizorul, steagurile (numai cele din STEAGURI_EDITABILE) si PID-urile tinute minte (c:)
-		ale unui canal. SID-ul si tipul nu se schimba aici (ar strica referintele din buchete). -> numele schimbarii."""
+		"""Advanced mode: provider, flags (only those from STEAGURI_EDITABILE) and remembered PIDs (c:)
+		of a channel. SID and type do not change here (it would break bouquet references). -> change name."""
 		sv = self._servicii_din([ref])
 		if not sv:
 			raise Eroare(_t("Canalul nu mai există în lista receptorului."))
@@ -2157,10 +2256,10 @@ class Sesiune(object):
 				self._pune_s(s)
 		return nume
 
-	# ------------------------------------------------ randurile buchetelor: scoaterea dintr-un buchet ales, fluxurile
+	# ------------------------------------------------ bouquet rows: removal from a selected bouquet, streams
 
 	def scoate_canale(self, buchet_id, refs):
-		"""Canalele (dupa cheie) scoase dintr-un singur buchet (raman in receptor si in celelalte)."""
+		"""Channels (by key) removed from a single bouquet (remain in the receiver and other bouquets)."""
 		b = self._b(buchet_id)
 		chei = set(D.identitate_din_ref(r) for r in refs)
 		ind = [k for k, i in enumerate(b.intrari) if D.identitate_din_ref(i.ref) in chei]
@@ -2169,8 +2268,8 @@ class Sesiune(object):
 		return self.scoate(buchet_id, ind)
 
 	def schimba_flux(self, buchet_id, indice, adresa=None, tip=None, sid=None, tsid=None, onid=None, ns=None):
-		"""Adresa, tipul (1, 4097, 5001, 5002) si numerele DVB ale unui flux (cu ele imaginea ii gaseste sigla dupa
-		referinta). Numele ramane (Redenumeste). -> numele schimbarii."""
+		"""Address, type (1, 4097, 5001, 5002), and DVB numbers of a stream (used by the image to find the logo
+		by reference). Name remains (Rename). -> number of changes."""
 		b = self._b(buchet_id)
 		if not 0 <= indice < len(b.intrari) or b.intrari[indice].fel != "flux":
 			raise Eroare(_t("Rândul ales nu e un flux."))
@@ -2205,10 +2304,10 @@ class Sesiune(object):
 			self._pune_b(b.cu(intrari=l))
 		return nume
 
-	# ------------------------------------------------ sortarea in mai multe buchete, ordinea unui model, inlocuirea
+	# ------------------------------------------------ sorting in multiple bouquets, model order, replacement
 
 	def sorteaza_buchete(self, buchete, dupa="nume", invers=False):
-		"""Fiecare buchet dat sortat (pe grupe intre marcaje), intr-un singur pas. -> cate s-au schimbat."""
+		"""Each given bouquet sorted (in groups between markers), in a single step. -> number of changes."""
 		noi = []
 		for bid in buchete:
 			b = self._b(bid)
@@ -2223,8 +2322,8 @@ class Sesiune(object):
 		return len(noi)
 
 	def aranjeaza_dupa(self, buchet_id, model_id):
-		"""Canalele buchetului puse in ordinea din buchetul-model (cele care nu sunt in model raman dupa ele, in
-		ordinea lor); marcajele si celelalte randuri stau pe loc. -> True sau None (nimic schimbat)."""
+		"""Bouquet channels ordered as in the model bouquet (those not in the model remain after them, in their
+		original order); markers and other lines stay in place. -> True or None (nothing changed)."""
 		b, m = self._b(buchet_id), self._b(model_id)
 		ordine = {}
 		for k, i in enumerate(m.intrari):
@@ -2242,8 +2341,8 @@ class Sesiune(object):
 		return True
 
 	def inlocuieste_nume(self, cauta, cu, refs=(), buchete=()):
-		"""Textul `cauta` (fara deosebire intre litere mari si mici) inlocuit cu `cu` in numele canalelor date (din
-		lamedb, cu HoldName) si ale buchetelor date. Un singur pas. -> cate nume s-au schimbat."""
+		"""`cauta` text (case-insensitive) replaced with `cu` in given channel names (from lamedb, with
+		HoldName) and given bouquet names. Single step. -> how many names changed."""
 		if not cauta:
 			raise Eroare(_t("Scrie textul de căutat."))
 		tipar = re.compile(re.escape(cauta), re.I)
@@ -2272,8 +2371,8 @@ class Sesiune(object):
 		return n
 
 	def readu_din_copie(self, copie_id, chei):
-		"""Canalele (dupa cheie) din copia de siguranta puse inapoi in lista (cu transponderele lor, daca lipsesc);
-		cele care exista deja se sar. Un singur pas. -> cate."""
+		"""Channels (by key) from the backup put back into the list (with their transponders, if missing);
+		existing ones are skipped. A single step. -> count."""
 		d = citeste_copia(copie_id, self.director)
 		alese = set(chei)
 		sv = [s for s in d.lamedb.servicii.values() if
@@ -2292,12 +2391,12 @@ class Sesiune(object):
 		return len(sv)
 
 	def verifica(self):
-		"""Grupele uneltei „Verifică lista” (U.verifica)."""
+		"""Groups of the "Check list" tool (U.check)."""
 		return U.verifica(self)
 
 	def buchete_din(self, fel, valori, radio=False):
-		"""Cate un buchet din fiecare satelit (poz) sau furnizor (nume) ales, intr-un singur pas de anulare:
-		[id buchet]. Cei fara niciun canal de pus (toate ascunse) se sar; niciunul = Eroare."""
+		"""One bouquet from each chosen satellite (pos) or provider (name), in a single deletion step: [bouquet
+		id]. Those without any channels to place (all hidden) are skipped; none = Error."""
 		if fel not in ("satelit", "furnizor"):
 			raise Eroare(_t("Nu știu din ce să fac buchetul."))
 		de_facut = []
@@ -2326,8 +2425,45 @@ class Sesiune(object):
 					[self._intrare_noua(r) for r in refs]))
 		return rez
 
+	def canale_mutate(self):
+		scan = U.ultima_scanare()
+		rows = []
+		for b, i, tp, new in U.mutari(self.d.lamedb, self.d.buchete, scan):
+			rows.append(U.Rand(ref=i.ref, nume=new.nume, poz_text=D.text_pozitie(tp.poz),
+				tp_text=tp.text(), buchet_id=b.id, buchet_nume=D.fara_mod(b.nume), id_intrare=i.id,
+				inlocuire=self._canal(new), grup=new.ref))
+		self._cache["mutate"] = (scan, {(r.buchet_id, r.id_intrare, r.ref, r.grup) for r in rows})
+		return [U.Grupa("mutate", _t("Canale mutate"), _t("După scanarea satelitului, alege canalele de pe "
+			"frecvențe fără semnal pe care vrei să le actualizezi."), rows)]
+
+	def actualizeaza_mutate(self, randuri):
+		"""Accept only the displayed pairs, invalidated by any editor change or new scan."""
+		self._verifica()
+		scan, offered = self._cache.get("mutate", (None, set()))
+		if not randuri or scan != U.ultima_scanare() or not offered.issuperset(randuri):
+			raise _lista_schimbata()
+		by_file = {}
+		for bid, row, old, new in randuri:
+			by_file.setdefault(bid, {})[row] = (old, new)
+		with self._in_pas(_t("Canale mutate")):
+			for bid, pairs in by_file.items():
+				b = self.d.buchete[bid]
+				items = []
+				for i in b.intrari:
+					if i.id in pairs:
+						old, new = pairs[i.id]
+						if i.ref != old:
+							raise _lista_schimbata()
+						# Preserve the original inline label, even when it contains more colons.
+						fields = i._ref_brut.split(":", 11)
+						i = i.cu(ref=new + (":" + fields[11] if len(fields) == 12 else ""))
+						self._mutari[i.id] = (scan, old, i.ref, new)
+					items.append(i)
+				self._pune_b(b.cu(intrari=items))
+		return sum(len(pairs) for pairs in by_file.values())
+
 	def repara_moarte(self, randuri):
-		"""Randurile cu .inlocuire (CanalInfo) sunt legate la serviciul nou, restul scoase din buchet."""
+		"""Rows with .replacement (CanalInfo) are linked to the new service, the rest removed from the bouquet."""
 		pe_buchet = {}
 		for r in randuri:
 			pe_buchet.setdefault(r.buchet_id, {})[r.id_intrare] = getattr(r, "inlocuire", None)
@@ -2352,15 +2488,15 @@ class Sesiune(object):
 				pas.nume = None
 		return n
 
-	# ------------------------------------------------ uneltele
+	# ------------------------------------------------ tools
 
 	def canale_test(self, radio=None):
 		return U.canale_test(self, radio)
 
 	def _unealta_fundal(self, functie, la_gata, la_eroare):
-		"""Unealta pe un fir. Ea numai citeste, deci cat merge sesiunea nu e „ocupata” pentru citiri si inchidere
-		(pagina web isi deschide buchetele, omul poate iesi), dar operatiile si alta unealta asteapta (Ocupat).
-		Rezultatul vine si dupa inchiderea sesiunii (cererea web care il asteapta trebuie sa primeasca raspuns)."""
+		"""Single-threaded tool. It only reads, so the session is not "busy" for reading and closing while running
+		(the web page opens its bouquets, the user can exit), but operations and other tools wait (Busy). The
+		result arrives even after the session closes (the web request waiting for it must receive a response)."""
 		self._verifica()
 
 		def gata(r):
@@ -2396,7 +2532,7 @@ class Sesiune(object):
 	def probleme(self):
 		return U.probleme(self)
 
-	# ------------------------------------------------ importul
+	# ------------------------------------------------ import
 
 	def importa_m3u(self, text, nume, radio=False, pe_grupe=False):
 		bucati = U.citeste_m3u(text)
@@ -2445,10 +2581,10 @@ class Sesiune(object):
 		return id_
 
 	def importa_dosar(self, director, ce=("lamedb", "buchete"), buchete=None, mod="inlocuieste"):
-		"""O lista din alt dosar (arhiva despachetata): lamedb si / sau buchetele (toate sau cele din `buchete`).
-		mod "inlocuieste": lista de acum se inlocuieste; "uneste" („Adaugă numai ce lipsește”): serviciile si
-		transponderele noi se adauga, buchetele noi se adauga, iar intr-un buchet care exista deja (acelasi fisier) se
-		adauga la sfarsit numai randurile care lipsesc (nimic din ce are omul nu se pierde)."""
+		"""A list from another folder (unpacked archive): lamedb and/or bouquets (all or those from
+		`buchete`). "replace" mode: current list is replaced; "merge" ("Add only what is missing"): new
+		services and transponders are added, new bouquets are added, and in a bouquet that already exists (same
+		file) only missing rows are added to the end (nothing the user has is lost)."""
 		alta = D.citeste_dosar(director, None, "/nu-exista")
 		from Components import HdsImportCopii as copii
 		if copii.activ():
@@ -2514,7 +2650,7 @@ class Sesiune(object):
 		return rez
 
 	def _uneste_arbore(self, alta, fisier, vazute=None):
-		"""Buchetul `fisier` din lista importata: nou = copiat; existent = randurile care lipsesc puse la sfarsit."""
+		"""`fisier` bouquet from imported list: new = copied; existing = missing rows added to the end."""
 		vazute = vazute if vazute is not None else set()
 		al_meu = self.d.buchete.get(fisier)
 		if al_meu is None:
@@ -2543,10 +2679,10 @@ class Sesiune(object):
 			if i.fel in ("subbuchet", "alternative") and i.fisier in alta.buchete:
 				self._copiaza_arbore(alta, i.fisier, vazute)
 
-	# ------------------------------------------------ exportul
+	# ------------------------------------------------ export
 
 	def text_fisiere(self):
-		"""{nume fisier: octeti} ale listei de acum (pentru export si pentru salvare)."""
+		"""{file name: bytes} of the current list (for export and saving)."""
 		rez = {"lamedb": self.d.lamedb.text().encode("utf-8", "surrogateescape")}
 		for b in self.d.buchete.values():
 			rez[b.id] = b.text().encode("utf-8", "surrogateescape")
@@ -2559,10 +2695,10 @@ class Sesiune(object):
 	def exporta_m3u(self, buchet_id, gazda="", port=8001):
 		return U.exporta_m3u(self, buchet_id, gazda, port)
 
-	# ------------------------------------------------ salvarea
+	# ------------------------------------------------ save
 
 	def schimbari(self):
-		"""Rezumatul de dinaintea salvarii: canale adaugate / sterse / schimbate, buchete schimbate."""
+		"""Summary before saving: channels added / deleted / changed, bouquets changed."""
 		baza_db, baza_b = self._baza[0], self._baza[1]
 		noi = sum(1 for k in self.d.lamedb.servicii if k not in baza_db.servicii)
 		sterse = sum(1 for k in baza_db.servicii if k not in self.d.lamedb.servicii)
@@ -2574,7 +2710,7 @@ class Sesiune(object):
 			"nesalvate": self.nesalvate()}
 
 	def salveaza(self, descriere=""):
-		"""Pe loc (probe)."""
+		"""In-place (tests)."""
 		rez = []
 		err = []
 		self.salveaza_fundal(rez.append, err.append, descriere)
@@ -2597,11 +2733,36 @@ class Sesiune(object):
 		desc = descriere or _t("înainte de salvare")
 
 		def pe_fir():
+			if self._mutari:
+				plan = _plan_mutari(stare, baza, originale, memorie, director, self._mutari)
+				if plan is not None:
+					_scrie_mutari(plan, director, desc, cine)
+					return plan
 			plan = pregateste_salvarea(stare, baza, originale, memorie, director)
 			scrie_planul(plan, director, copie=(desc, cine))
 			return plan
 
+		def restaurat(_rez):
+			try:
+				N.reincarca_buchete()
+			except Exception as e:
+				_jurnal("reincarcarea: %r" % (e,))
+			eroare(Eroare(_t("Buchetele nu s-au putut reîncărca. Verifică lista de canale.")))
+
 		def gata(plan):
+			if "originale" in plan:
+				try:
+					N.reincarca_buchete()
+				except Exception as e:
+					_jurnal("reincarcarea: %r" % (e,))
+					_pe_fir(self, lambda: _revino_mutari(plan, director), restaurat, eroare)
+					return
+				self._lucru = None
+				self._dupa_salvare(plan)
+				self.ultima_copie = plan["copie"]
+				_anunta("salvat", self.ultima_copie)
+				la_gata(self.ultima_copie)
+				return
 			try:
 				N.aplica(plan["de_scos"], plan["tp_de_scos"])
 				N.dupa_reincarcare()
@@ -2631,7 +2792,7 @@ class Sesiune(object):
 			_pe_fir(self, verifica, verificat, eroare)
 
 		def eroare(e):
-			# si la pasul verificarii: sesiunea nu ramane „ocupata” dupa o eroare
+			# and at the verification step: session does not remain "busy" after an error
 			self._lucru = None
 			if la_eroare:
 				la_eroare(e)
@@ -2639,7 +2800,8 @@ class Sesiune(object):
 		_pe_fir(self, pe_fir, gata, eroare)
 
 	def _dupa_salvare(self, plan):
-		"""Datele sesiunii = ce s-a scris (cu ce a venit din memorie); baza noua; anularea ramane."""
+		"""Refresh the editor baseline while keeping undo history."""
+		self._mutari.clear()
 		db = plan["lamedb"]
 		for k5, s in list(self.d.lamedb.servicii.items()):
 			if k5 not in db.servicii:
@@ -2658,14 +2820,14 @@ class Sesiune(object):
 		self._salvat_poz = len(self._anulare)
 		self._schimbat()
 
-	# ------------------------------------------------ copiile de siguranta
+	# ------------------------------------------------ backups
 
 	def copii(self):
 		return lista_copii(self.director)
 
 	def compara(self, copie_id):
-		"""Lista de acum (cu schimbarile nesalvate) fata de o copie de siguranta: [Grupa] (canale noi, care nu mai
-		sunt, redenumite; buchete noi, care nu mai sunt, schimbate). Numai citeste (merge pe firul uneltelor)."""
+		"""Current list (with unsaved changes) versus a backup: [Group] (new channels, missing ones,
+		renamed; new bouquets, missing ones, changed). Read-only (runs on the tool thread)."""
 		return U.compara(self, citeste_copia(copie_id, self.director))
 
 	def intoarce(self, copie_id):
@@ -2709,7 +2871,7 @@ class Sesiune(object):
 			_pe_fir(self, citeste, citit, eroare)
 
 		def eroare(e):
-			# si la recitirea de dupa intoarcere: sesiunea nu ramane „ocupata” dupa o eroare
+			# and at re-reading after return: session does not remain "busy" after an error
 			self._lucru = None
 			if la_eroare:
 				la_eroare(e)
@@ -2721,10 +2883,10 @@ def _text_lista(randuri):
 	return "".join(r + "\n" for r in randuri).encode("utf-8", "surrogateescape")
 
 
-# ---------------------------------------------------------------- salvarea, fara sesiune (se probeaza singura)
+# ---------------------------------------------------------------- save, no session (testing itself)
 
 def uneste_lamedb(baza, noi, memorie):
-	"""Lista de scris: ce a schimbat editorul (noi fata de baza) peste lista din memorie. -> (Lamedb, avertismente)."""
+	"""List to write: what the editor changed (new vs base) over the list in memory. -> (Lamedb, warnings)."""
 	rez = D.Lamedb()
 	if memorie is None:
 		memorie = baza
@@ -2745,7 +2907,7 @@ def uneste_lamedb(baza, noi, memorie):
 		if b is s:
 			m = memorie.servicii.get(k)
 			if m is not None:
-				# acelasi continut: ramane obiectul editorului (memoriile vederilor nu se refac)
+				# same content: editor object remains (view memories are not rebuilt)
 				rez.servicii[k] = s if (m.nume == s.nume and m.date == s.date) else m
 			continue
 		rez.servicii[k] = s
@@ -2755,8 +2917,109 @@ def uneste_lamedb(baza, noi, memorie):
 	return rez, []
 
 
+def _lista_schimbata():
+	return Eroare(_t("Lista sau scanarea s-a schimbat. Verifică din nou canalele mutate."))
+
+
+def _text_mutat(original, before, after):
+	"""Patch only the reference bytes, preserving unknown lines, aliases and line endings."""
+	if before.nume != after.nume or len(before.intrari) != len(after.intrari):
+		return None
+	lines = original.split(b"\n")
+	n = 0
+	for index, line in enumerate(lines):
+		if not line.rstrip(b"\r") or n == len(before.intrari):
+			break
+		if not line.startswith(b"#SERVICE"):
+			continue
+		start = 10 if line.startswith(b"#SERVICE:") else 9
+		raw = line[start:].strip()
+		old, new = before.intrari[n], after.intrari[n]
+		if raw != old._ref_brut.encode("utf-8", "surrogateescape"):
+			if D.Referinta(raw.decode("utf-8", "surrogateescape")).valida:
+				raise _lista_schimbata()
+			continue
+		if old.id != new.id or old.descriere != new.descriere:
+			return None
+		if old.ref != new.ref:
+			lines[index] = line[:start] + line[start:].replace(raw, new._ref_brut.encode("utf-8", "surrogateescape"), 1)
+		n += 1
+	if n != len(before.intrari):
+		raise _lista_schimbata()
+	return b"\n".join(lines)
+
+
+def _plan_mutari(stare, baza, originale, memorie, director, mutari):
+	db, bouquets, bl, wl = stare
+	base, previous, old_bl, old_wl = baza
+	changed = {k: b for k, b in bouquets.items() if b is not previous.get(k)}
+	planned = {(k, i.id): mutari[i.id] for k, b in changed.items() for i in b.intrari
+		if i.id in mutari and i.ref == mutari[i.id][2]}
+	if not planned:
+		return None
+	scan = U.ultima_scanare()
+	live = D.citeste_lamedb(memorie or D._citeste_fisier(os.path.join(director, "lamedb")))
+	valid = {(b.id, i.id, i.ref, new.ref) for b, i, tp, new in U.mutari(live, previous, scan)}
+	for (bid, row), (stamp, old, ref, new) in planned.items():
+		if stamp != scan or (bid, row, old, new) not in valid or D.k5_din_ref(new) not in db.servicii:
+			raise _lista_schimbata()
+		if D._citeste_fisier(os.path.join(director, bid)) != originale.get(bid):
+			raise _lista_schimbata()
+
+	# Mixed edits still use the full editor save. A migration alone never rewrites lamedb.
+	if (db.servicii != base.servicii or db.transpondere != base.transpondere or bl != old_bl or wl != old_wl
+			or bouquets.keys() != previous.keys() or set(changed) != {k for k, row in planned}):
+		return None
+	texts = {}
+	for bid, b in changed.items():
+		text = _text_mutat(originale[bid], previous[bid], b)
+		if text is None:
+			return None
+		texts[bid] = text
+	return {"scris": texts, "sterse": [], "texte_buchete": texts, "lamedb": db, "avertismente": [],
+		"originale": {k: originale[k] for k in texts}, "scan": scan}
+
+
+def _revino_mutari(plan, director):
+	error = None
+	for bid in plan["aplicate"]:
+		path = os.path.join(director, bid)
+		if not os.path.islink(path) and D._citeste_fisier(path) == plan["scris"][bid]:
+			try:
+				_scrie_sigur(path, plan["originale"][bid])
+			except OSError as exc:
+				error = exc
+	_sincronizeaza_dosarul(director)
+	if error:
+		raise error
+
+
+def _scrie_mutari(plan, director, desc, cine):
+	free = _loc_liber(director)
+	if free is not None and free < LOC_MINIM + sum(len(t) for t in plan["scris"].values()):
+		raise Eroare(_t("Nu e loc destul în memoria receptorului pentru lista de canale."))
+	plan["aplicate"] = []
+	plan["copie"] = fa_copie(director, desc, cine)
+	if not plan["copie"] or U.ultima_scanare() != plan["scan"]:
+		raise _lista_schimbata()
+	try:
+		for bid, text in plan["scris"].items():
+			path = os.path.join(director, bid)
+			if os.path.islink(path) or D._citeste_fisier(path) != plan["originale"][bid]:
+				raise _lista_schimbata()
+			_scrie_sigur(path, text)
+			plan["aplicate"].append(bid)
+		if plan["scan"] != U.ultima_scanare() or any(
+				D._citeste_fisier(os.path.join(director, bid)) != text for bid, text in plan["scris"].items()):
+			raise _lista_schimbata()
+		_sincronizeaza_dosarul(director)
+	except Exception:
+		_revino_mutari(plan, director)
+		raise
+
+
 def pregateste_salvarea(stare, baza, originale, memorie, director):
-	"""Ce se scrie, ce se sterge si ce se scoate din memorie. stare / baza = (Lamedb, {buchete}, blacklist, whitelist)."""
+	"""What is written, what is deleted, and what is removed from memory. state / base = (Lamedb, {bouquets}, blacklist, whitelist)."""
 	noi_db, noi_b, bl, wl = stare
 	baza_db, baza_b, baza_bl, baza_wl = baza
 	mem = None
@@ -2779,7 +3042,17 @@ def pregateste_salvarea(stare, baza, originale, memorie, director):
 		if b is None:
 			sterse.append(id_)
 		else:
-			texte[id_] = b.text().encode("utf-8", "surrogateescape")
+			# A title-only edit must preserve vendor comments and non-standard service lines.
+			brut = originale.get(id_)
+			if (vechi is not None and b.intrari is vechi.intrari and brut and brut.startswith(b"#NAME ")
+					and b.nume != vechi.nume and b"\n#NAME " not in brut):
+				sf = brut.find(b"\n")
+				sf = len(brut) if sf < 0 else sf
+				if brut[sf - 1:sf] == b"\r":
+					sf -= 1
+				texte[id_] = b"#NAME " + b.nume.encode("utf-8", "surrogateescape") + brut[sf:]
+			else:
+				texte[id_] = b.text().encode("utf-8", "surrogateescape")
 	text_db = db.text().encode("utf-8", "surrogateescape")
 	scris = {"lamedb": text_db}
 	scris.update(texte)
@@ -2794,7 +3067,7 @@ def pregateste_salvarea(stare, baza, originale, memorie, director):
 		scris["blacklist"] = _text_lista(bl)
 	if wl != baza_wl:
 		scris["whitelist"] = _text_lista(wl)
-	# ce se scoate din memorie: serviciile care nu mai sunt sau care s-au schimbat
+	# what is removed from memory: services that no longer exist or have changed
 	de_scos, tp_de_scos = [], []
 	if mem is not None:
 		for k5, s in mem.servicii.items():
@@ -2810,7 +3083,7 @@ def pregateste_salvarea(stare, baza, originale, memorie, director):
 
 
 def _schimbari_dvbi(baza, noi):
-	"""Numai schimbarea salvata a prezentei listei, inclusiv printr-un parinte."""
+	"""Only the saved change of the list's presence, including through a parent."""
 	def legate(buchete):
 		vazute, coada = set(), ["bouquets.tv", "bouquets.radio"]
 		while coada:
@@ -2859,14 +3132,14 @@ def _loc_liber(dosar):
 
 
 def scrie_planul(plan, director, copie=None):
-	"""Semnul DVB-I se schimba ultimul; o eroare recupereaza si indexul, si buchetul."""
+	"""DVB-I flag is changed last; an error recovers both the index and the bouquet."""
 	schimbari = plan.get("dvbi", {})
 	semn = "hdsdvbi.scoasa"
 	if not schimbari and semn not in plan["scris"] and semn not in plan["sterse"]:
 		if copie is not None:
 			plan["copie"] = fa_copie(director, *copie)
 		return _scrie_planul(plan, director)
-	# Un generator deja pornit poate fi trecut de citirea semnului. Asteptam pe firul de disc.
+	# An already started generator can be passed by the flag reading. We wait on the disk thread.
 	import sys
 	from contextlib import nullcontext
 	plugin = sys.modules.get("Plugins.SystemPlugins.HdsDvbI.plugin")
@@ -2879,10 +3152,10 @@ def scrie_planul(plan, director, copie=None):
 
 
 def _scrie_planul_dvbi(plan, director):
-	"""Fisierele si semnul apartin aceleiasi salvari; nu schimba alte buchete automate."""
+	"""Files and flag belong to the same save; does not change other automatic bouquets."""
 	schimbari = plan.get("dvbi", {})
 	semn = "hdsdvbi.scoasa"
-	# Citire stricta: o eroare de acces nu inseamna fisier absent.
+	# Strict reading: an access error does not mean the file is missing.
 	def citeste(nume):
 		try:
 			with open(os.path.join(director, nume), "rb") as f:
@@ -2902,7 +3175,7 @@ def _scrie_planul_dvbi(plan, director):
 				feluri = {S.felBuchet(n) for n, da in schimbari.items() if da == scoasa}
 				if feluri:
 					S.tineMinteScoasa(feluri, scoasa, cale=cale)
-					# False poate insemna si "deja asa", si eroare: verificam rezultatul.
+					# False can mean "already like this" or an error: we check the result.
 					citite = S.listeScoase(cale)
 					if (scoasa and not feluri <= citite) or (not scoasa and feluri & citite):
 						raise Eroare(_t("Lista DVB-I nu s-a putut salva. Încearcă din nou."))
@@ -2912,7 +3185,7 @@ def _scrie_planul_dvbi(plan, director):
 			_sincronizeaza_dosarul(director)
 	except Exception:
 		erori = []
-		# Fisierele inaintea indexurilor: niciun rand spre un buchet inca nerecuperat.
+		# Files before indexes: no lines to a bouquet not yet recovered.
 		for nume in sorted(vechi, key=lambda n: (n == semn, n in ("bouquets.tv", "bouquets.radio"))):
 			try:
 				date = vechi[nume]
@@ -2930,12 +3203,16 @@ def _scrie_planul_dvbi(plan, director):
 
 
 def _scrie_planul(plan, director, strict=False):
-	"""Fisierele scrise (lamedb ultimul: o cadere la jumatate lasa buchetele noi pe lista veche, nu invers)."""
+	"""Files written (lamedb last: a crash halfway leaves new bouquets on the old list, not vice versa)."""
 	marime = sum(len(v) for v in plan["scris"].values())
 	liber = _loc_liber(director)
 	if liber is not None and liber < marime + LOC_MINIM:
 		raise Eroare(_t("Nu e loc destul în memoria receptorului pentru lista de canale."))
-	# Alegerea omului precede dezlegarea, inclusiv daca scrierea se intrerupe.
+	# Record existing satellite bouquets before their index entries disappear.
+	for nume in plan["sterse"]:
+		if nume.startswith("userbouquet.hds_"):
+			from Hds.DabT2.buchete import marcheaza_inainte_de_stergere
+			marcheaza_inainte_de_stergere(director, nume)
 	semn = "hdsdvbi.scoasa"
 	for nume, date in sorted(plan["scris"].items(), key=lambda x: (x[0] != "hds_buchete_orfane.json", x[0] == "lamedb")):
 		if nume == semn:
@@ -2966,7 +3243,7 @@ def _sincronizeaza_dosarul(director):
 
 
 def verifica_scrierea(scris, memorie):
-	"""(ok, diferente): lista din memorie dupa reincarcare are aceleasi servicii si aceleasi nume ca ce s-a scris."""
+	"""(ok, differences): list in memory after reload has the same services and names as what was written."""
 	if memorie is None:
 		return (None, {})
 	try:
@@ -2981,7 +3258,7 @@ def verifica_scrierea(scris, memorie):
 	return (not any(dif.values()), dif)
 
 
-# ---------------------------------------------------------------- copiile de siguranta
+# ---------------------------------------------------------------- backups
 
 class Copie(object):
 	__slots__ = ("id", "cand", "descriere", "marime", "cine", "servicii", "buchete", "avertismente", "verificat",
@@ -3013,8 +3290,8 @@ def _dosar_copii(director):
 
 
 def fa_copie(director=DIRECTOR, descriere="", cine=""):
-	"""Copia datata a fisierelor de acum (tar.gz + descrierea .json); se pastreaza ultimele MAX_COPII. -> Copie sau
-	None (nimic de copiat)."""
+	"""Dated copy of current files (tar.gz + .json description); last MAX_COPII are kept. -> Copy or None
+	(nothing to copy)."""
 	dosar = _dosar_copii(director)
 	fisiere = _fisiere_de_copiat(director)
 	if not fisiere:
@@ -3103,10 +3380,10 @@ def lista_copii(director=DIRECTOR):
 
 
 def buchet_automat(buchet_id):
-	"""Textul pentru om cand buchetul e refacut de alt modul al imaginii (BUCHETE_AUTOMATE), altfel ""."""
+	"""Text for the user when the bouquet is rebuilt by another image module (BUCHETE_AUTOMATE), otherwise ""."""
 	fel = BUCHETE_AUTOMATE.get(buchet_id)
 	if fel == "dabt2":
-		# BEP0612A (07.12.2026): ce scoate, muta sau redenumeste omul ramane (Hds/DabT2/buchete.compune, buchete-scrise.json)
+		# BEP0612A (07.12.2026): what the user removes, moves, or renames remains (Hds/DabT2/bouquets.compose, buchete-scrise.json)
 		return _t("Buchetul e ținut la zi de căutarea DAB+ / DVB-T2 din satelit: canalele noi se adaugă singure, iar ce "
 			"scoți, muți sau redenumești aici rămâne așa. Toate canalele revin numai cu Refă buchetele.")
 	if fel == "dvbi":
@@ -3118,7 +3395,7 @@ def buchet_automat(buchet_id):
 
 
 def citeste_copia(copie_id, director=DIRECTOR):
-	"""Fisierele unei copii de siguranta citite intr-un Date (despachetate intr-un dosar temporar, sters dupa)."""
+	"""Files of a backup read into a Date (unpacked into a temporary folder, deleted after)."""
 	if not _id_bun(copie_id):
 		raise Eroare(_t("Copia nu mai există."))
 	dosar = _dosar_copii(director)
@@ -3140,7 +3417,7 @@ def _id_bun(copie_id):
 
 
 def despacheteaza(cale, dest):
-	"""Numai fisierele de lista (fara cai, fara legaturi) din arhiva in dest."""
+	"""Only list files (no paths, no links) from the archive to dest."""
 	with tarfile.open(cale, "r:*") as t:
 		for m in t.getmembers():
 			nume = os.path.basename(m.name)
@@ -3154,8 +3431,8 @@ def despacheteaza(cale, dest):
 
 
 def pregateste_intoarcerea(copie_id, memorie, director=DIRECTOR, cine=""):
-	"""Copia de acum, apoi fisierele copiei puse in locul celor de acum (si cele de lista care nu sunt in copie,
-	sterse). -> plan pentru Nucleu.aplica."""
+	"""Current copy, then copy files put in place of current ones (and list files not in the copy,
+	deleted). -> plan for Core.apply."""
 	if not _id_bun(copie_id):
 		raise Eroare(_t("Copia nu mai există."))
 	dosar = _dosar_copii(director)
@@ -3173,7 +3450,7 @@ def pregateste_intoarcerea(copie_id, memorie, director=DIRECTOR, cine=""):
 		din_copie = set(os.listdir(tmp))
 		sterse = [f for f in _fisiere_de_copiat(director) if f not in din_copie and f != "lamedb5"]
 		if "hdsdvbi.scoasa" in din_copie or "hdsdvbi.scoasa" in sterse:
-			# Copia recupereaza aceeasi alegere DVB-I, impreuna cu fisierele si indexurile.
+			# Copy recovers the same DVB-I choice, along with files and indexes.
 			scris = {}
 			for f in din_copie:
 				with open(os.path.join(tmp, f), "rb") as g:

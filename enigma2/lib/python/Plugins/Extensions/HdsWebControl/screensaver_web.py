@@ -2,20 +2,20 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# screensaver_web.py: „Screensaver” in interfata web (HdsWebControl), perechea ecranului de pe televizor
-# (Screens/HdsScreensaver.py, HdsScreensaverAlegere). Aceleasi date si aceleasi comenzi, din Components/HdsScreensavere.py.
-# Pagina: cartele cu poza mica a fiecarui screensaver, numele si descrierea; apasarea cartelei il alege pe loc (fara
-# „Salveaza”), „Probeaza pe televizor” il deschide pe televizor (prima tasta il inchide), iar „Porneste dupa” schimba
-# timpul mecanismului (Screens/ScreenSaver.py, cand exista setarea lui).
+# screensaver_web.py: "Screensaver" in the web interface (HdsWebControl), the counterpart of the TV
+# screen (Screens/HdsScreensaver.py, HdsScreensaverAlegere). Same data and same commands, from Components/HdsScreensavere.py.
+# Page: cards with a small picture of each screensaver, name, and description; pressing the card selects it
+# immediately (without "Save"), "Test on TV" opens it on the TV (first key closes it), and "Start after" changes
+# the mechanism time (Screens/ScreenSaver.py, when its setting exists).
 #
-# Rute (prin poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST + CSRF):
-#   GET  /api/screensaver                    lista, cel ales, timpul de pornire (valoarea si alegerile)
-#   GET  /api/screensaver-photo?id=..         poza mica (PNG), base64
-#   POST /api/screensaver-select?id=..        il alege
-#   POST /api/screensaver-test?id=..        il deschide pe televizor
-#   POST /api/screensaver-after?valoare=..    timpul de pornire
-#   GET  /screensaver                        pagina
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau furnizori falsi.
+# Routes (via common gateway of HdsJsonResource; anything that changes something
+#   requires cookie, POST + CSRF): GET /api/screensaver list, selected one, start time (value
+#   and choices) GET /api/screensaver-photo?id=.. small picture
+#   (PNG), base64 POST /api/screensaver-select?id=..
+#   selects it POST /api/screensaver-test?id=.. opens it
+#   on TV POST /api/screensaver-after?valoare=.. start
+#   time GET /screensaver page The file
+# imports nothing from enigma2 on load: PC tests provide fake providers.
 
 import base64
 
@@ -45,7 +45,7 @@ def _timp():
 
 
 def _alegeri(c):
-	"""[(cheie, text)] din alegerile unei setari ConfigSelection (perechi sau simple siruri)."""
+	"""[(key, text)] from the choices of a ConfigSelection setting (pairs or simple strings)."""
 	rez = []
 	for x in getattr(getattr(c, "choices", None), "choices", None) or []:
 		k, v = x if isinstance(x, (tuple, list)) else (x, x)
@@ -369,7 +369,7 @@ def N_(text):
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:

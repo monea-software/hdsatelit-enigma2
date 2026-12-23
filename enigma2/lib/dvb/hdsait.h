@@ -2,18 +2,18 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsait.h: tabela aplicatiilor (AIT, table_id 0x74, ETSI TS 102 809 cap. 5.3) citita pentru HbbTV (ETSI TS 102 796):
- * aplicatiile cu organizatia, id-ul, codul de control, numele, transporturile (HTTP si caruselul de obiecte), calea de
- * pornire, profilul cu versiunea, vizibilitatea si prioritatea.
+ * hdsait.h: Application Information Table (AIT, table_id 0x74, ETSI TS 102 809 clause 5.3) parsed for HbbTV (ETSI
+ * TS 102 796): applications with org id, app id, control code, name, transports (HTTP and object carousel),
+ * base path, profile with version, visibility, and priority.
  *
- * Scris de la zero, fara clasele AIT din libdvbsi++ (acolo vizibilitatea se citeste cu masca 0x02 in loc de 0x03, iar
- * transportul HTTP stricat poate duce citirea in afara tamponului). Numai functii pure, fara enigma2: lib/dvb/pmt.cpp
- * le foloseste pentru canalul redat, iar probele de pe PC le compileaza singure (aceleasi reguli ca
- * Components/HdsAnalizaFlux.citeste_ait, care citeste aceleasi sectiuni in Python).
+ * Written from scratch without libdvbsi++ AIT classes (there visibility uses mask 0x02 instead of 0x03, and
+ * malformed HTTP transport can cause out-of-bounds reads). Pure functions only, no enigma2 dependency: lib/dvb/pmt.cpp
+ * uses them for the playing channel, and PC tests compile standalone (same rules as
+ * Components/HdsAnalizaFlux.citeste_ait, which parses the same sections in Python).
  *
- * Paza: fiecare lungime se verifica fata de capatul buclei ei. O bucla care trece de capat (descriptorii comuni, bucla
- * aplicatiilor, descriptorii unei aplicatii, un descriptor) strica sectiunea intreaga: nicio aplicatie din ea. Un camp
- * gresit inauntrul unui descriptor strica numai descriptorul acela (sau, la nume si la adrese, restul lui).
+ * Bound checks: every length is validated against its loop boundary. A loop exceeding boundaries (common descriptors,
+ * application loop, application descriptors, single descriptor) invalidates the whole section: no applications returned. An
+ * invalid field within a descriptor invalidates only that descriptor (or, for names and URLs, the remainder of it).
  */
 
 #ifndef __lib_dvb_hdsait_h
@@ -32,17 +32,17 @@ namespace hdsait
 	{
 		TID = 0x74,
 		TIP_HBBTV = 0x0010,
-		/* application_control_code (TS 102 809, tabelul 4; HbbTV: TS 102 796 cap. 7.2.3.1) */
+		/* application_control_code (TS 102 809, table 4; HbbTV: TS 102 796 ch. 7.2.3.1) */
 		COD_AUTOSTART = 0x01,
 		COD_PRESENT = 0x02,
 		COD_DESTROY = 0x03,
 		COD_KILL = 0x04,
 		COD_DISABLED = 0x07,
-		/* protocol_id din transport_protocol_descriptor (TS 102 809 tabelul 18) */
+		/* protocol_id from transport_protocol_descriptor (TS 102 809 Table 18) */
 		PROTOCOL_CARUSEL = 0x0001,
 		PROTOCOL_IP = 0x0002,
 		PROTOCOL_HTTP = 0x0003,
-		/* marginile unei sectiuni citite (o sectiune AIT are cel mult 1024 de octeti) */
+		/* parsed section boundaries (AIT section max size is 1024 bytes) */
 		MAX_SECTIUNE = 4096,
 		MAX_APLICATII = 64,
 		MAX_TRANSPORTURI = 8,
@@ -57,10 +57,10 @@ namespace hdsait
 	enum
 	{
 		BUN = 0,
-		E_SCURTA = -1,      /* mai putin de 16 octeti sau lungimea din antet trece de date */
-		E_ANTET = -2,       /* alt table_id, fara section_syntax_indicator sau current_next_indicator = 0 */
+		E_SCURTA = -1,      /* fewer than 16 bytes or header length exceeds data */
+		E_ANTET = -2,       /* mismatched table_id, section_syntax_indicator missing, or current_next_indicator = 0 */
 		E_CRC = -3,
-		E_STRUCTURA = -4,   /* o bucla sau un descriptor trece de capatul lui */
+		E_STRUCTURA = -4,   /* loop or descriptor exceeds boundary */
 	};
 
 	struct Profil
@@ -70,13 +70,13 @@ namespace hdsait
 
 	struct Transport
 	{
-		unsigned protocol;                  /* PROTOCOL_CARUSEL, PROTOCOL_HTTP, altul pastrat fara selector */
+		unsigned protocol;                  /* PROTOCOL_CARUSEL, PROTOCOL_HTTP, or other preserved without selector */
 		unsigned eticheta;                  /* transport_protocol_label */
-		int la_distanta;                    /* carusel: 1 = pe alt serviciu (onid, tsid, sid de mai jos) */
+		int la_distanta;                    /* carousel: 1 = on another service (onid, tsid, sid below) */
 		unsigned onid, tsid, sid;
-		int tag;                            /* carusel: component_tag; -1 la celelalte */
-		std::vector<std::string> adrese;    /* HTTP: URL_base, in ordinea din descriptor */
-		std::vector<std::string> extensii;  /* HTTP: URL_extension ale primei adrese */
+		int tag;                            /* carousel: component_tag; -1 for others */
+		std::vector<std::string> adrese;    /* HTTP: URL_base, in descriptor order */
+		std::vector<std::string> extensii;  /* HTTP: URL_extension of the first address */
 	};
 
 	struct Aplicatie
@@ -84,15 +84,15 @@ namespace hdsait
 		uint32_t org;
 		unsigned id;
 		unsigned cod;                       /* application_control_code */
-		int prioritate;                     /* din application_descriptor; -1 fara el */
-		int vizibilitate;                   /* 0..3; -1 fara application_descriptor */
-		int legat;                          /* service_bound_flag; -1 fara application_descriptor */
+		int prioritate;                     /* from application_descriptor; -1 if missing */
+		int vizibilitate;                   /* 0..3; -1 without application_descriptor */
+		int legat;                          /* service_bound_flag; -1 without application_descriptor */
 		std::vector<Profil> profile;
-		std::vector<unsigned> etichete;     /* transport_protocol_label, in ordinea de preferinta */
-		std::string nume, limba;            /* primul nume: octetii DVB (cu prefixul de codare), limba ISO 639 */
-		std::vector<Transport> transporturi;/* dupa etichete; fara etichete, ale aplicatiei sau, fara ele, cele comune */
+		std::vector<unsigned> etichete;     /* transport_protocol_label, in order of preference */
+		std::string nume, limba;            /* first name: DVB bytes (with encoding prefix), ISO 639 language code */
+		std::vector<Transport> transporturi;/* by tags; if untagged, application transports or fallback to common transports */
 		std::string cale;                   /* simple_application_location_descriptor (0x15) */
-		int utilizare;                      /* application_usage_descriptor (0x16); -1 fara el */
+		int utilizare;                      /* application_usage_descriptor (0x16); -1 if missing */
 		std::vector<std::string> limite;    /* simple_application_boundary_descriptor (0x17) */
 		std::vector<std::pair<std::string, unsigned> > varste;  /* parental_rating_descriptor (0x55): tara, nota */
 	};
@@ -105,16 +105,16 @@ namespace hdsait
 		std::vector<Aplicatie> aplicatii;
 	};
 
-	/* CRC-32/MPEG-2 (polinomul 0x04C11DB7, pornit din 0xFFFFFFFF); peste o sectiune intreaga, cu CRC-ul ei, da 0 */
+	/* CRC-32/MPEG-2 (polynomial 0x04C11DB7, init 0xFFFFFFFF); yields 0 over full section including CRC */
 	uint32_t crc32(const uint8_t *date, size_t n);
-	/* 3 + section_length, sau 0 cand n < 3 */
+	/* 3 + section_length, or 0 when n < 3 */
 	size_t lungime(const uint8_t *date, size_t n);
-	/* o sectiune AIT (cel putin `lungime` octeti in date) -> BUN si s completat, sau o eroare (s gol) */
+	/* AIT section (at least `lungime` bytes in buffer) -> VALID and s populated, or error (s empty) */
 	int citeste(const uint8_t *date, size_t n, Sectiune &s);
 }
 
-/* O sectiune pentru eTable (lib/dvb/esection.h): constructorul primeste tamponul lui eDVBSectionReader (MAX_SECTIUNE
-   octeti) si citeste sectiunea pe loc. */
+/* Section for eTable (lib/dvb/esection.h): constructor receives eDVBSectionReader buffer (MAX_SECTIUNE bytes)
+   and parses section immediately. */
 class eHdsAitSection
 {
 	hdsait::Sectiune m_sectiune;

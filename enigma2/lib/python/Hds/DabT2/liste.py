@@ -1,40 +1,40 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Listele de frecvente pentru HdsDab (tip 'dab') si HdsT2mi (tip 't2'). Facut de hdsatelit.com.
+"""Frequency lists for HdsDab ('dab' type) and HdsT2mi ('t2' type). Made by hdsatelit.com.
 
-Surse, in ordinea prioritatii (prima castiga la aceeasi cheie):
-    manual     /etc/enigma2/<plugin>/manual.json      scris de utilizator
-    scanat     /etc/enigma2/<plugin>/scanate.json     scris dupa detector
-    descarcat  /etc/enigma2/<plugin>/frecvente.json   actualizat de pe stb.hdsatelit.com
-    incorporat <plugin>/date/frecvente.json           venit cu pachetul
-Alaturi de lista se descarca servicii.json (posturile invatate pe receptorul de proba, pe feed-uri), scris in
-/etc/enigma2/<plugin>/servicii-stb.json: buchete.py il foloseste numai pentru feed-urile pe care receptorul le prinde
-si numai unde receptorul n-a invatat el insusi posturile.
+Sources, in order of priority (first wins on same key): manual
+    /etc/enigma2/<plugin>/manual.json written by user, scanned
+    /etc/enigma2/<plugin>/scanate.json written after detector, downloaded
+    /etc/enigma2/<plugin>/frecvente.json updated from stb.hdsatelit.com, embedded
+    <plugin>/date/frecvente.json came with the package. Along with
+the list, servicii.json is downloaded (stations learned on the test receiver, on feeds), written to
+/etc/enigma2/<plugin>/servicii-stb.json: buchete.py uses it only for feeds that the receiver catches and only
+where the receiver hasn't learned the stations itself.
 
-Adresele: https://stb.hdsatelit.com/receptor/{dab,t2mi}/ (URL_IMPLICIT); daca stb nu da o lista buna, adresa veche de
-pe www.hdsatelit.com (URL_REZERVA), care trimite tot spre stb. Descarcarea zilnica (Zilnic) merge numai cu setarea
-„Ia listele DAB+ si DVB-T2 de pe stb.hdsatelit.com in fiecare zi” pornita (config.plugins.hdscomun.liste_zilnic,
-oprita din fabrica); butonul „Actualizeaza lista” descarca oricand, de mana.
-Toate au acelasi format (versiune, actualizat, transpondere[feeduri]).
+Addresses: https://stb.hdsatelit.com/receiver/{dab,t2mi}/ (URL_IMPLICIT); if stb does not provide a good list, the old
+address on www.hdsatelit.com (URL_REZERVA), which also points to stb. Daily download (Daily) works only with the
+setting "Get DAB+ and DVB-T2 lists from stb.hdsatelit.com every day" turned on (config.plugins.hdscomun.liste_zilnic,
+off by default); the "Update list" button downloads anytime, manually.
+All have the same format (version, updated, transponders[feeds]).
 
-Cheia unui feed: pozitie + frecventa (toleranta 2 MHz) + pol + is_id + pid + ip + port (dab edi) sau plp (t2).
-is_id intra in cheie: pe 5.0W acelasi 12564 V poarta doua fluxuri multistream diferite.
+Key of a feed: position + frequency (2 MHz tolerance) + pol + is_id + pid + ip + port (dab edi) or plp (t2).
+is_id enters the key: on 5.0W the same 12564 V carries two different multistream streams.
 
-Descarcarea (descarca) e blocanta si trebuie chemata din fir separat sau din procesul motorului, niciodata din
-firul principal enigma2. Nu arunca exceptii: intoarce (ok, mesaj).
+The download (download) is blocking and must be called from a separate thread or from the engine process, never from
+the main thread enigma2. Do not throw exceptions: return (ok, message).
 
-Verificarea descarcarii:
-  - HTTPS cu certificatul verificat (contextul implicit ssl), timeout 10 s, cel mult 1 MB, JSON valid,
-    versiune de format cunoscuta, fiecare transponder si feed verificat; intrarile rele se sar, fisierul fara
-    niciun feed bun se respinge; scriere atomica (fisier temporar + fsync + os.replace).
-  - Suma sha256 publicata alaturi (<url>.sha256, 64 de caractere hex). Mod 'obligatoriu' (implicit: stb publica
-    mereu suma): fara ea nu se primeste lista; 'daca_exista': daca fisierul .sha256 exista trebuie sa se potriveasca;
-    'nu'.
-    De ce doar sha256: prinde fisierele taiate, stricate pe drum sau o memorie tampon veche care da lista noua
-    cu suma veche (sau invers). NU apara de cineva care controleaza serverul, fiindca ar schimba ambele fisiere.
-    O semnatura adevarata (Ed25519) cere o biblioteca straina pe receptor, iar un HMAC cu cheie in plugin nu
-    apara nimic (cheia e publica in pachet). HTTPS verificat acopera drumul; sha256 acopera integritatea.
+Download verification:
+  - HTTPS with verified certificate (default ssl context), 10s timeout, at most 1 MB, valid JSON,
+    known format version, each transponder and feed verified; bad entries are skipped, file without
+    any good feed is rejected; atomic write (temporary file + fsync + os.replace).
+  - sha256 sum published alongside (<url>.sha256, 64 hex characters). 'Mandatory' mode (default: stb always publishes
+    the sum): without it the list is not received; 'daca_exista': if the .sha256 file exists it must match; 'no'. Why only
+    sha256:
+    catches files that are truncated, corrupted in transit, or an old buffer memory that provides a new list with an
+    old sum (or vice versa). Does NOT protect against someone controlling the server, because they would change both files.
+    A real signature (Ed25519) requires a foreign library on the receiver, and an HMAC with a key in the plugin
+    protects nothing (the key is public in the package). Verified HTTPS covers the path; sha256 covers integrity.
 """
 import errno
 import hashlib
@@ -44,14 +44,14 @@ import sys
 import tempfile
 
 try:
-    from . import compat                 # din pachetul comun (enigma2)
+    from . import compat                 # from the common package (enigma2)
 except (ImportError, ValueError):
-    import compat                        # rulat ca modul de sine statator (detector, probe)
+    import compat                        # run as a standalone module (detector, probes)
 
 
 
 def _(text):
-    """Traducerea mesajelor la folosire; uneltele PC pastreaza sursa."""
+    """Translation of messages upon use; PC tools keep the source."""
     try:
         from builtins import _ as translate
     except ImportError:
@@ -66,14 +66,14 @@ TOLERANTA_KHZ = 2000
 
 URL_IMPLICIT = {'dab': 'https://stb.hdsatelit.com/receptor/dab/frecvente.json',
                 't2': 'https://stb.hdsatelit.com/receptor/t2mi/frecvente.json'}
-# adresa de pana la 0.2.1; situl o trimite spre stb (301), deci ramane buna daca stb nu se poate atinge direct
+# address from up to 0.2.1; the site redirects it to stb (301), so it remains good if stb cannot be reached directly.
 URL_REZERVA = {'dab': 'https://www.hdsatelit.com/receptor/dab/frecvente.json',
                't2': 'https://www.hdsatelit.com/receptor/t2mi/frecvente.json'}
 MARIME_SERVICII_MAX = 2 * 1024 * 1024
-FISIER_SERVICII_STB = 'servicii-stb.json'          # acelasi nume ca buchete.FISIER_SERVICII_STB
+FISIER_SERVICII_STB = 'servicii-stb.json'          # same name as buchete.FISIER_SERVICII_STB
 DIR_IMPLICIT = {'dab': '/etc/enigma2/hdsdab', 't2': '/etc/enigma2/hdst2mi'}
-# t2: t2mi (DVB-T2 prin T2-MI) si abertis (un TS terestru intreg in payload-ul unui PID privat, fara T2-MI: fluxurile
-# de distributie spaniole de pe 30W; desfacut de t2mi_decap -A)
+# t2: t2mi (DVB-T2 via T2-MI) and abertis (an entire terrestrial TS in the payload of a private PID, without T2-MI:
+# Spanish distribution streams on 30W; unpacked by t2mi_decap -A).
 FEL = {'dab': ('edi', 'ts2na', 'ts2na12', 'tsniv2ni'), 't2': ('t2mi', 'abertis')}
 PRIORITATE = ('manual', 'scanat', 'descarcat', 'incorporat')
 FISIER = {'manual': 'manual.json', 'scanat': 'scanate.json', 'descarcat': 'frecvente.json'}
@@ -93,8 +93,8 @@ def _int(v, mn, mx):
 
 
 def _nativ(x):
-    """JSON adus la textul nativ al fiecarui Python (pe 2.7 json da unicode; enigma2 si gettext folosesc octeti UTF-8,
-    iar amestecul da UnicodeDecodeError). Pe Python 3 nu schimba nimic."""
+    """JSON brought to the native text of each Python (on 2.7 json gives unicode; enigma2 and gettext use UTF-8 bytes, and
+    the mix gives UnicodeDecodeError). On Python 3 it changes nothing."""
     if isinstance(x, dict):
         return dict((_nativ(k), _nativ(v)) for k, v in x.items())
     if isinstance(x, list):
@@ -115,7 +115,7 @@ def _text(v, n=120):
     return compat.e_text(v) and len(v) <= n
 
 
-# ---------------------------------------------------------------- verificare
+# ---------------------------------------------------------------- verification
 def verifica_feed(f, tip=None):
     if not isinstance(f, dict):
         return None
@@ -134,7 +134,7 @@ def verifica_feed(f, tip=None):
 
 
 def verifica_transponder(t, tip=None):
-    """-> transponder curatat (doar feed-urile bune de tipul cerut) sau None."""
+    """-> cleaned transponder (only good feeds of the requested type) or None."""
     if not isinstance(t, dict):
         return None
     if not (_int(t.get('pozitie'), 0, 3599) and _int(t.get('frecventa'), 2000000, 40000000)
@@ -160,7 +160,7 @@ def verifica_transponder(t, tip=None):
 
 
 def verifica_lista(date, tip=None):
-    """-> (lista curatata sau None, mesaj)."""
+    """-> (cleaned list or None, message)."""
     if not isinstance(date, dict):
         return None, _('nu e obiect JSON')
     v = date.get('versiune')
@@ -179,16 +179,16 @@ def verifica_lista(date, tip=None):
             _('%d feed-uri bune din %d') % (n_bune, n_total))
 
 
-# ---------------------------------------------------------------- fisiere
+# ---------------------------------------------------------------- files
 def citeste_json(cale, tip=None):
-    """Citeste si verifica o lista locala; fisier lipsa sau stricat -> None (se scrie in jurnal)."""
+    """Reads and verifies a local list; missing or corrupted file -> None (written to log)."""
     try:
         if os.path.getsize(cale) > MARIME_MAX:
             _jurnal('%s prea mare' % cale)
             return None
         with open(cale, 'rb') as f:
             date = _nativ(json.loads(f.read().decode('utf-8')))
-    except (IOError, OSError) as e:           # FileNotFoundError nu exista pe Python 2.7
+    except (IOError, OSError) as e:           # FileNotFoundError does not exist on Python 2.7
         if getattr(e, 'errno', None) != errno.ENOENT:
             _jurnal('%s stricat: %s' % (cale, e))
         return None
@@ -203,7 +203,7 @@ def citeste_json(cale, tip=None):
 
 def scrie_atomic(cale, octeti):
     d = os.path.dirname(cale) or '.'
-    if not os.path.isdir(d):                  # exist_ok nu exista pe Python 2.7
+    if not os.path.isdir(d):                  # exist_ok does not exist on Python 2.7
         try:
             os.makedirs(d)
         except OSError:
@@ -226,7 +226,7 @@ def scrie_atomic(cale, octeti):
 
 def salveaza_lista(cale, lista):
     if sys.version_info[0] < 3:
-        # pe 2.7 textele sunt octeti UTF-8: iesirea ASCII (cu \\u) evita amestecul octeti / unicode; JSON-ul e acelasi
+        # on 2.7 texts are UTF-8 bytes: ASCII output (with \u) avoids byte/unicode mixing; JSON is the same.
         text = json.dumps(lista, ensure_ascii=True, indent=1) + '\n'
         scrie_atomic(cale, text if isinstance(text, bytes) else text.encode('utf-8'))
     else:
@@ -234,10 +234,10 @@ def salveaza_lista(cale, lista):
 
 
 def cale_incorporata(tip):
-    """Lista venita cu codul. Ca plugin pe alte imagini: Extensions/<plugin>/date/frecvente.json (modulul comun sta
-    in Plugins/SystemPlugins/HdsComun, deci la ../../Extensions/<plugin>/date). In imaginea HDSatelit: langa modul,
-    in <tip>/date (Hds/DabT2/dab/date, Hds/DabT2/t2/date). Se cauta si langa modul si un nivel mai sus (asezarea
-    veche, comun copiat in plugin sau in motor/), apoi in sursele de pe PC."""
+    """List came with the code. As a plugin on other images: Extensions/<plugin>/date/frecvente.json (common module stays
+    in Plugins/SystemPlugins/HdsComun, so at ../../Extensions/<plugin>/date). In HDSatelit image: next to the module, in
+    <type>/date (Hds/DabT2/dab/date, Hds/DabT2/t2/date). It searches next to the module and one level higher (old
+    layout, common copied into plugin or engine/), then in the sources on PC."""
     aici = os.path.dirname(os.path.abspath(__file__))
     nume = {'dab': 'HdsDab', 't2': 'HdsT2mi'}[tip]
     for c in (os.path.join(aici, '..', '..', 'Extensions', nume, 'date', 'frecvente.json'),
@@ -248,15 +248,15 @@ def cale_incorporata(tip):
     return os.path.normpath(os.path.join(aici, '..', 'plugin', nume, 'date', 'frecvente.json'))
 
 
-# ---------------------------------------------------------------- descarcare
-# 0.2.5: textul ultimei descarcari cazute din cauza ceasului receptorului (Components/HdsCeasHttps.py), pentru mesajul de
-# pe televizor si din web (ecrane.text_actualizare_esuata); se goleste la fiecare actualizeaza()
+# ---------------------------------------------------------------- 0.2.5
+# download: text of the last download failed due to the receiver clock (Components/HdsCeasHttps.py), for the
+# message on the TV and web (screens.text_actualizare_esuata); it clears at every update()
 _ULTIMA_EROARE_CEAS = [None]
 
 
 def _mesaj_ceas(e):
-    """Textul comun „ceasul e în urmă” cand certificatul cade din cauza ceasului, altfel None. In afara imaginii
-    (pluginul pe alta imagine, detectorul) modulul lipseste: None, mesajul obisnuit."""
+    """Common text "clock is behind" when certificate fails due to clock, otherwise None. Outside the image (plugin
+    on another image, detector) the module is missing: None, the usual message."""
     try:
         from Components import HdsCeasHttps
     except ImportError:
@@ -266,12 +266,12 @@ def _mesaj_ceas(e):
     except Exception:
         return None
     if text and _ULTIMA_EROARE_CEAS[0] is None:
-        _ULTIMA_EROARE_CEAS[0] = text        # primul din actualizare (cu „Ora se sincronizează acum...”, cand e cazul)
+        _ULTIMA_EROARE_CEAS[0] = text        # first from update (with "Time is synchronizing now...", when applicable)
     return text
 
 
 def ultima_eroare_ceas():
-    """Textul „ceasul e în urmă” al ultimei actualizari, sau None."""
+    """Text "clock is behind" of the last update, or None."""
     return _ULTIMA_EROARE_CEAS[0]
 
 
@@ -282,7 +282,7 @@ def _citeste_url(url, timp, limita):
         from urllib2 import Request, urlopen
     cerere = Request(url, headers={'User-Agent': 'hdsatelit-receptor/1', 'Accept-Encoding': 'identity'})
     r = urlopen(cerere, timeout=timp)
-    try:                              # pe Python 2.7 raspunsul nu e manager de context: se inchide explicit
+    try:                              # on Python 2.7 response is not a context manager: it is closed explicitly.
         antete = getattr(r, 'headers', None) or r.info()
         lung = antete.get('Content-Length')
         if lung and lung.isdigit() and int(lung) > limita:
@@ -298,7 +298,7 @@ def _citeste_url(url, timp, limita):
 
 
 def _cu_suma(url, timp, limita, sha256, citeste_url):
-    """Corpul de la url, verificat cu <url>.sha256 dupa modul sha256. -> (corp, None) sau (None, mesaj)."""
+    """Body from url, verified with <url>.sha256 after sha256 module. -> (body, None) or (None, message)."""
     try:
         corp = citeste_url(url, timp, limita)
     except Exception as e:
@@ -323,8 +323,8 @@ def _cu_suma(url, timp, limita, sha256, citeste_url):
 
 
 def descarca(tip, url=None, director=None, timp=TIMP_DESCARCARE, sha256='obligatoriu', citeste_url=None):
-    """Descarca lista si o scrie atomic in <director>/frecvente.json. -> (ok, mesaj). Blocant: fir separat.
-    Fara url: intai stb.hdsatelit.com, apoi adresa veche de pe www (daca stb nu da o lista buna)."""
+    """Downloads the list and writes it atomically to <directory>/frecvente.json. -> (ok, message). Blocking: separate
+    thread. Without url: first stb.hdsatelit.com, then old address from www (if stb doesn't give a good list)."""
     if tip not in TIPURI:
         return False, _('tip necunoscut')
     if url is None:
@@ -355,13 +355,13 @@ def descarca(tip, url=None, director=None, timp=TIMP_DESCARCARE, sha256='obligat
 
 
 def url_servicii(url_frecvente):
-    """servicii.json sta langa frecvente.json, in acelasi dosar de pe server."""
+    """servicii.json stays next to frecvente.json, in the same folder on the server."""
     return url_frecvente.rsplit('/', 1)[0] + '/servicii.json'
 
 
 def verifica_servicii(date, tip):
-    """servicii.json publicat -> (dictionarul feed-urilor curatat sau None, mesaj). Formatul: {versiune 1, tip,
-    actualizat, feeduri: {id: {actualizat, servicii: [...], cheie: {...}}}}; feed-urile fara servicii se sar."""
+    """servicii.json published -> (cleaned feed dictionary or None, message). Format: {version 1, type,
+    updated, feeds: {id: {updated, services: [...], key: {...}}}}; feeds without services are skipped."""
     if not isinstance(date, dict) or not _int(date.get('versiune'), 1, FORMAT_MAX):
         return None, _('format necunoscut')
     if date.get('tip') != tip:
@@ -384,8 +384,8 @@ def verifica_servicii(date, tip):
 
 def descarca_servicii(tip, url_frecvente=None, director=None, timp=TIMP_DESCARCARE, sha256='obligatoriu',
                       citeste_url=None):
-    """servicii.json de langa lista (posturile publicate), scris atomic in <director>/servicii-stb.json.
-    -> (ok, mesaj). Blocant: fir separat. Fara url: stb, apoi adresa veche."""
+    """servicii.json next to the list (published stations), written atomically to <directory>/servicii-stb.json. ->
+    (ok, message). Blocking: separate thread. Without url: stb, then old address."""
     if tip not in TIPURI:
         return False, _('tip necunoscut')
     if url_frecvente is None:
@@ -416,8 +416,8 @@ def descarca_servicii(tip, url_frecvente=None, director=None, timp=TIMP_DESCARCA
 
 
 def actualizeaza(tip, director=None, citeste_url=None):
-    """Lista si posturile publicate, cu sha256 obligatoriu. -> (ok, mesaj); ok = lista a venit (posturile pot lipsi,
-    mesajul o spune). Blocant: fir separat."""
+    """List and published stations, with mandatory sha256. -> (ok, message); ok = list arrived (stations may be missing, the
+    message says so). Blocking: separate thread."""
     _ULTIMA_EROARE_CEAS[0] = None
     ok, mesaj = descarca(tip, None, director, citeste_url=citeste_url)
     if not ok:
@@ -426,16 +426,16 @@ def actualizeaza(tip, director=None, citeste_url=None):
     return True, '%s; %s' % (mesaj, mesaj_s if ok_s else _('posturile nu au venit (%s)') % mesaj_s)
 
 
-# ---------------------------------------------------------------- descarcarea zilnica
+# ---------------------------------------------------------------- daily download
 STARE_ZILNIC = '/etc/enigma2/hdsdab/liste-zilnic.json'
-PRIMA_VERIFICARE_S = 300        # dupa pornire, prima privire la ceas (pornirea receptorului are destula treaba)
+PRIMA_VERIFICARE_S = 300        # after boot, first look at the clock (receiver boot has enough to do)
 PAS_ZILNIC_S = 1800
 INTERVAL_ZILNIC_S = 24 * 3600
-REINCERCARE_ZILNIC_S = 3 * 3600  # dupa o descarcare cazuta (fara retea, stb oprit)
+REINCERCARE_ZILNIC_S = 3 * 3600  # after a failed download (no network, stb off)
 
 
 def zilnic_activ():
-    """Setarea „Ia listele DAB+ si DVB-T2 de pe stb.hdsatelit.com in fiecare zi” (oprita din fabrica)."""
+    """Setting "Get DAB+ and DVB-T2 lists from stb.hdsatelit.com every day" (off by default)."""
     try:
         from . import captura
         return bool(captura.configureaza().liste_zilnic.value)
@@ -444,7 +444,7 @@ def zilnic_activ():
 
 
 def citeste_stare_zilnic(cale=None):
-    """{'la': secunde, 'ok': bool, 'mesaj': text} al ultimei descarcari zilnice, sau {}."""
+    """{'at': seconds, 'ok': bool, 'message': text} of the last daily download, or {}."""
     try:
         with open(cale or STARE_ZILNIC, 'rb') as f:
             d = json.loads(f.read(8192).decode('utf-8'))
@@ -454,8 +454,8 @@ def citeste_stare_zilnic(cale=None):
 
 
 def e_timpul(stare, acum):
-    """Descarcarea zilnica e de facut acum? Niciodata facuta; 24 de ore dupa una buna; 3 ore dupa una cazuta; sau
-    ceasul a sarit inapoi fata de ultima descarcare (ora gresita de dinainte de NTP)."""
+    """Is the daily download to be done now? Never done; 24 hours after a good one; 3 hours after a failed one; or
+    the clock jumped back compared to the last download (wrong time from before NTP)."""
     la = stare.get('la') if stare else None
     if not isinstance(la, (int, float)):
         return True
@@ -465,7 +465,7 @@ def e_timpul(stare, acum):
 
 
 def descarca_toate(directoare=None, citeste_url=None, cale_stare=None):
-    """In fir: listele si posturile pentru DAB+ si DVB-T2, apoi starea scrisa. -> {tip: (ok, mesaj)}."""
+    """In thread: lists and stations for DAB+ and DVB-T2, then written state. -> {type: (ok, message)}."""
     import time
     rez = {}
     for tip in TIPURI:
@@ -485,9 +485,9 @@ def descarca_toate(directoare=None, citeste_url=None, cale_stare=None):
 
 
 class Zilnic(object):
-    """Descarcarea zilnica, o singura data pe proces (zilnic()). Un eTimer in firul principal se uita din PAS_ZILNIC_S
-    in PAS_ZILNIC_S daca setarea e pornita si daca e timpul (e_timpul); descarcarea merge intr-un fir (fundal), iar
-    listele noi ajung la controlori (lista citita din nou, buchetul refacut in fundal) in firul principal."""
+    """Daily download, once per process (daily()). A eTimer in the main thread checks from PAS_ZILNIC_S in PAS_ZILNIC_S
+    if the setting is on and if it is time (e_timpul); the download runs in a thread (background), and the new
+    lists reach the controllers (list re-read, bouquet rebuilt in the background) in the main thread."""
 
     def __init__(self):
         self._timer = None
@@ -552,7 +552,7 @@ _zilnic = []
 
 
 def zilnic():
-    """Descarcarea zilnica a procesului (aceeasi pentru DAB+ si DVB-T2)."""
+    """Process daily download (same for DAB+ and DVB-T2)."""
     if not _zilnic:
         _zilnic.append(Zilnic())
     return _zilnic[0]
@@ -600,8 +600,53 @@ def _completeaza_purtator(tinta, sursa, actualizeaza=False):
     tinta['purtator'] = vechi
 
 
+def copie_fta_abertis(catalog, servicii):
+    """Same services as in the catalog, in the same order, just without BISS marking."""
+    programe = catalog.get('programe')
+    if (catalog.get('fel') != 'abertis' or catalog.get('acces') != 'BISS'
+            or not isinstance(programe, list) or not isinstance(servicii, list)
+            or not servicii or len(programe) != len(servicii)):
+        return False
+    for p, s in zip(programe, servicii):
+        if not isinstance(p, dict) or not isinstance(s, dict) or not _text(s.get('nume')):
+            return False
+        # In servicii.json, TSID and ONID fields absent from the list are set to zero.
+        vechi = dict(s, nume=s['nume'] + ' (BISS)')
+        for camp in ('tsid', 'onid'):
+            if camp not in p and vechi.get(camp) == 0:
+                del vechi[camp]
+        if vechi != p:
+            return False
+    return True
+
+
+def _actualizeaza_acces_abertis(tp, scanat, tp_catalog, catalog):
+    """A copy from scanate.json may retain FTA access after stream encryption. We
+    retain the identifier, learned carrier, and programs read from the stream."""
+    if (scanat.get('sursa') != 'scanat' or scanat.get('fel') != 'abertis'
+            or scanat.get('acces') not in (None, 'FTA')
+            or catalog.get('fel') != 'abertis' or catalog.get('acces') != 'BISS'
+            or catalog.get('stare_verificare') != 'criptat'
+            or str(catalog.get('verificat_pe_receptor') or '') <= str(scanat.get('verificat_pe_receptor') or '')):
+        return
+    for k in ('acces', 'stare_verificare', 'verificat_pe_receptor', 'confirmat'):
+        if k in catalog:
+            scanat[k] = catalog[k]
+    if 'antena_verificare' in catalog:
+        scanat['antena_verificare'] = catalog['antena_verificare']
+    else:
+        scanat.pop('antena_verificare', None)
+    if tp.get('sursa') == 'scanat' and tp_catalog.get('acces') == 'BISS':
+        tp['acces'] = 'BISS'
+    if scanat['id'] == catalog['id']:
+        if catalog.get('nume') and catalog['nume'].replace(', BISS)', ')') == scanat.get('nume'):
+            scanat['nume'] = catalog['nume']
+        if copie_fta_abertis(catalog, scanat.get('programe')):
+            scanat['programe'] = [dict(p) for p in catalog['programe']]
+
+
 def uneste(liste):
-    """liste: [(sursa, lista)] in ordinea prioritatii. -> lista unita, fiecare feed cu campul 'sursa'."""
+    """lists: [(source, list)] in order of priority. -> merged list, each feed with 'source' field."""
     rez = []
     ids = set()
     for sursa, lista in liste:
@@ -615,8 +660,8 @@ def uneste(liste):
                 tinta['feeduri'] = []
                 rez.append(tinta)
             else:
-                # campurile pe care sursa mai buna nu le are (de pilda fasciculul, scris numai in lista din pachet) se
-                # iau din sursa urmatoare; ce are deja ramane neschimbat
+                # Fields missing from the better source (e.g., beam, only written in the package list) are taken from
+                # the next source; existing data remains unchanged.
                 for k, v in t.items():
                     if k != 'feeduri' and k not in tinta:
                         tinta[k] = v
@@ -626,6 +671,8 @@ def uneste(liste):
                 if k in chei:
                     g = chei[k]
                     _completeaza_purtator(g, f)
+                    if sursa in ('descarcat', 'incorporat'):
+                        _actualizeaza_acces_abertis(tinta, g, t, f)
                     # An older downloaded list can lack the program catalogue.
                     # Fill missing metadata only; an explicit local list wins,
                     # including an empty one chosen by the user.
@@ -647,7 +694,7 @@ def uneste(liste):
 
 
 def incarca(tip, director=None, incorporat=None):
-    """Lista unita pentru un plugin. Nu arunca exceptii pentru fisiere lipsa sau stricate."""
+    """Merged list for a plugin. Do not raise exceptions for missing or corrupted files."""
     if tip not in TIPURI:
         raise ValueError('tip trebuie sa fie dab sau t2')
     director = director or DIR_IMPLICIT[tip]
@@ -665,10 +712,10 @@ def incarca(tip, director=None, incorporat=None):
 
 
 def fara_abertis_vechi(transpondere):
-    """Un flux de pe 30W (felul abertis) pe care o lista il are cu un PLP (pachetul, cea descarcata sau o scanare noua),
-    iar o copie scanata sau descarcata inainte fara PLP (8008 pe 12583 V: din 0.7.7 PLP 0 si t2mi_pid 4096, T2-MI in T2-MI; copiile
-    vechi fara ele), ramane numai cu intrarea cu PLP: copia veche ar intra in buchet langa ea, cu acelasi PID, si s-ar
-    reda fara stratul T2-MI. Intrarile puse de mana raman. Schimba lista primita si o intoarce."""
+    """A stream from 30W (Abertis type) that a list has with a PLP (the package, either downloaded or a new scan), and a copy
+    scanned or downloaded before without PLP (8008 on 12583 V: from 0.7.7 PLP 0 and t2mi_pid 4096, T2-MI in T2-MI; old copies without them),
+    remains only with the PLP entry: the old copy would enter the bouquet next to it, with the same PID, and would play without
+    the T2-MI layer. Manually added entries remain. Modifies the received list and returns it."""
     for t in transpondere:
         cu_plp = set(f.get('pid') for f in t.get('feeduri', [])
                      if f.get('fel') == 'abertis' and f.get('plp') is not None)
@@ -683,8 +730,8 @@ STARE_NEDECODABIL = 'nu_se_decodeaza'
 
 
 def fara_nedecodabile(lista):
-    """Lista fara feed-urile verificate ca „nu_se_decodeaza" (ascunse implicit in plugin; setarea le arata).
-    Transponderele ramase fara feed-uri ies si ele. Nu schimba lista primita."""
+    """List without feeds verified as "nu_se_decodeaza" (hidden by default in the plugin; the setting shows them).
+    Transponders left without feeds also exit. Do not change the received list."""
     if not isinstance(lista, dict):
         return lista
     rez = dict((k, v) for k, v in lista.items() if k != 'transpondere')
@@ -700,7 +747,7 @@ def fara_nedecodabile(lista):
 
 
 def adauga_scanat(tip, transponder, feeduri, director=None):
-    """Pune feed-urile confirmate de detector in scanate.json (unire, fara dubluri). -> numarul adaugat."""
+    """Adds feeds confirmed by the detector to scanate.json (merge, no duplicates). -> number added."""
     director = director or DIR_IMPLICIT[tip]
     cale = os.path.join(director, FISIER['scanat'])
     vechi = citeste_json(cale, tip) or {'versiune': 1, 'actualizat': '', 'transpondere': []}
@@ -729,8 +776,8 @@ def adauga_scanat(tip, transponder, feeduri, director=None):
 
 
 def scoate_scanat(tip, feed_id, director=None):
-    """Scoate din scanate.json feed-ul cu id-ul dat (un candidat pus acolo inaintea invatarii, care n-a dat nimic);
-    transponderele ramase fara feed-uri ies si ele. Nu scrie nimic daca feed-ul nu e acolo. -> True daca a scris."""
+    """Removes the feed with the given ID from scanate.json (a candidate placed there before learning, which yielded nothing);
+    transponders left without feeds are also removed. Writes nothing if the feed is not there. -> True if written."""
     director = director or DIR_IMPLICIT[tip]
     cale = os.path.join(director, FISIER['scanat'])
     vechi = citeste_json(cale, tip)

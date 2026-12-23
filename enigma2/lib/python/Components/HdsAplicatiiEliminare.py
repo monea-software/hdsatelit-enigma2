@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Planul aplicatiei elimina numai pachete atribuite prin evidenta opkg.
+"""App plan removes only packages assigned via opkg records.
 
-Nu sterge fisiere. Dependentele comune raman instalate, fara autoremove.
-Radacina alternativa este exclusiv pentru probele PC.
+Does not delete files. Common dependencies remain installed, without
+autoremove. Alternative root is exclusively for PC tests.
 """
 import hashlib
 import json
@@ -33,18 +33,23 @@ def _citeste(cale):
 		return text
 
 
-def _cheie(radacina, cale):
+def _cheie(radacina, cale, dosare=None):
 	local = _cale(radacina, cale)
-	# O legatura finala este ea insasi fisierul pachetului. Parintii pot fi aliasuri.
-	return os.path.join(os.path.realpath(os.path.dirname(local)), os.path.basename(local))
+	# A final link is the package file itself. Parents can be aliases.
+	dosar, nume = os.path.split(local)
+	if dosare is None:
+		return os.path.join(os.path.realpath(dosar), nume)
+	if dosar not in dosare:
+		dosare[dosar] = os.path.realpath(dosar)
+	return os.path.join(dosare[dosar], nume)
 
 
 def _nume(text):
 	return re.findall(r'(?<![a-z0-9+.-])[a-z0-9][a-z0-9+.-]*(?![a-z0-9+.-])', re.sub(r'\([^)]*\)', '', text))
 
 
-# Programe de pornire verificate in retetele/lansatoarele proprii. Proprietarul
-# efectiv se afla din .list, niciodata din numele comercial ori al modelului.
+# Startup programs verified in their own recipes/launchers. The effective
+# owner is found from .list, never from the commercial or model name.
 PROGRAME_PROPRII = {'media-center': '/usr/bin/kodi', 'hdsatelit-browser': '/usr/bin/hds-chromium',
 	'navigator-mic': '/usr/bin/netsurf-fb'}
 PROGRAME_COMUNE = frozenset(('/usr/bin/hds-navigator', '/usr/bin/hds-chromium'))
@@ -62,7 +67,7 @@ def explicatie(a, A):
 
 
 def plan(a, catalog, A, L=None, argumente=None, radacina='/', aplicatii=None):
-	"""(plan oficial imbogatit, eroare). Nicio lucrare si nicio scriere aici."""
+	"""(official plan enriched, error). No work and no writing here."""
 	if L is None:
 		from Components import HdsExtensiiLucru as L
 	if argumente is None:
@@ -88,18 +93,19 @@ def plan(a, catalog, A, L=None, argumente=None, radacina='/', aplicatii=None):
 			if s.get('status', '').split()[-1:] == ['installed'] and s.get('package')}
 		if nume not in stari or stari[nume].get('version', '') != p.versiune_instalata:
 			return refuz(_t('Evidența pachetelor s-a schimbat. Reîncarcă lista și verifică noul plan.'))
-		liste, proprietari = {}, {}
+		liste, proprietari, dosare = {}, {}, {}
 		for n in stari:
 			try:
-				cai = set(_citeste(_cale(radacina, posixpath.join(conf.info_dir, n + '.list'))).splitlines())
+				# opkg writes "path<TAB>mode" (and older lists only the path)
+				cai = {r.split('\t', 1)[0] for r in _citeste(_cale(radacina, posixpath.join(conf.info_dir, n + '.list'))).splitlines() if r.strip()}
 			except (OSError, UnicodeError):
-				# Evidenta incompleta nu poate demonstra ca un fisier este exclusiv.
+				# Incomplete record cannot prove that a file is exclusive.
 				return refuz(_t('Lipsește lista fișierelor unui pachet instalat. Eliminarea nu este încă verificată.'))
 			if any(not c.startswith('/') or posixpath.normpath(c) != c.rstrip('/') and c != '/' for c in cai):
 				return refuz(_t('Lista fișierelor opkg conține căi nevalide.'))
 			liste[n] = cai
 			for c in cai:
-				proprietari.setdefault(_cheie(radacina, c), set()).add(n)
+				proprietari.setdefault(_cheie(radacina, c, dosare), set()).add(n)
 		ancora = '/usr/lib/enigma2/python/Plugins/' + a.get('dosar', '') + '/plugin.py'
 		if a.get('id') == 'youtube':
 			ancora = '/usr/lib/enigma2/python/Screens/HdsYouTube.py'
@@ -116,7 +122,7 @@ def plan(a, catalog, A, L=None, argumente=None, radacina='/', aplicatii=None):
 			if backend != nume and not identificatori.intersection(_nume(stari[nume].get('depends', ''))):
 				return refuz(_t('Programul nu este o dependență dovedită a aplicației. Nu se elimină.'))
 			tinte.update(owner)
-		# Un browser cerut de alte scurtaturi nu se scoate implicit odata cu cardul sau.
+		# A browser required by other shortcuts is not removed implicitly with its card.
 		aplicatii = list(A.toate() if aplicatii is None else aplicatii)
 		for alt in aplicatii:
 			if alt.get('id') == a.get('id'):
@@ -136,7 +142,8 @@ def plan(a, catalog, A, L=None, argumente=None, radacina='/', aplicatii=None):
 		propriu = (os.path.realpath(_cale(radacina, '/usr/lib/enigma2/python/Plugins/' + a['dosar'])) + os.sep) if a.get('dosar') else None
 		protejate = {_cheie(radacina, c) for c in FISIERE_SISTEM}
 		comune = {_cheie(radacina, c) for c in PROGRAME_COMUNE}
-		personale = [os.path.realpath(_cale(radacina, c)) + os.sep for c in ('/home', '/root', '/media', '/etc')]
+		# Not /etc: Legal Online TV delivers its own bouquet there; opkg removes it, as it does from Extensions.
+		personale = [os.path.realpath(_cale(radacina, c)) + os.sep for c in ('/home', '/root', '/media')]
 		for n in tinte:
 			for c in liste[n]:
 				cheie = _cheie(radacina, c)
@@ -169,7 +176,7 @@ def plan(a, catalog, A, L=None, argumente=None, radacina='/', aplicatii=None):
 				vazute.add(cheie)
 				bytes_ += s.st_size
 				blocks += getattr(s, 'st_blocks', 0) * 512
-		# Folosim pachetele reale pentru toate tintele, inclusiv executabilul separat.
+		# We use real packages for all targets, including the separate executable.
 		obiecte = dict(getattr(catalog, '_toate', {}), **catalog.pachete)
 		planuri = []
 		for n in sorted(tinte):
@@ -183,7 +190,7 @@ def plan(a, catalog, A, L=None, argumente=None, radacina='/', aplicatii=None):
 			if q is None:
 				return q, err
 			planuri.append(q)
-		optiuni = ()  # fara autoremove: bibliotecile si celelalte carduri raman
+		optiuni = ()  # no autoremove: libraries and other cards remain.
 		args = argumente('remove', sorted(tinte), optiuni)
 		if args is None:
 			return refuz(_t('Tranzacția opkg a refuzat pachetele aplicației.'))
@@ -200,7 +207,7 @@ def plan(a, catalog, A, L=None, argumente=None, radacina='/', aplicatii=None):
 				(_t('Dependențe păstrate'), ', '.join(pastrate) or _t('Niciuna'))],
 			nota=_t('Profilurile personale se păstrează. Bibliotecile comune nu se elimină automat.'),
 			ade_estimare={'octeti': bytes_, 'blocuri_octeti': blocks, 'sursa': sursa}, ade_id=a['id'])
-		# Amprenta acopera versiuni, dependente, proprietari, cai si estimare.
+		# Fingerprint covers versions, dependencies, owners, paths, and estimate.
 		identitate = {k: a.get(k, '') for k in ('id', 'fel', 'pachet', 'dosar', 'pornire')}
 		identitate['pachet'] = A.numePachet(a)
 		q['ade_amprenta'] = hashlib.sha256(json.dumps([identitate, stari, {n: sorted(v) for n, v in liste.items()},
@@ -209,35 +216,3 @@ def plan(a, catalog, A, L=None, argumente=None, radacina='/', aplicatii=None):
 		return q, None
 	except (OSError, UnicodeError, ValueError, KeyError, AttributeError) as e:
 		return refuz(_t('Evidența opkg nu poate fi verificată: %s') % type(e).__name__)
-
-
-def pazesteLucrarea(lucrare, A, L):
-	"""Revalideaza la frontiera procesului, dupa pregatirea pe fir a tranzactiei.
-
-	Adaptor numai pe instanta acestei aplicatii; nu schimba managerul comun.
-	Lacatul opkg ramane responsabil de excluderea proceselor concurente.
-	"""
-	if getattr(lucrare, '_ade_pazit', False):
-		return
-	lucrare._ade_pazit = True
-	original = lucrare.ipkg.runCmd
-	folosit = [False]
-
-	def ruleaza(argumente):
-		if folosit[0]:
-			return
-		folosit[0] = True
-		a = A.gaseste(lucrare.plan.get('ade_id'))
-		nou, err = A.planDezinstalare(a, L.incarcaCatalog()) if a else (None, None)
-		if nou is not None and nou['ade_amprenta'] == lucrare.plan['ade_amprenta'] and argumente == nou['argumente']:
-			return original(argumente)
-		text = err[0] if err else _t('Planul s-a schimbat. Verifică noul plan înainte de dezinstalare.')
-		lucrare.faza, lucrare.cod = 'gata', -1
-		lucrare._scrie('eroare', text)
-		lucrare.rezultat = {'reusit': False, 'titlu': _t('Dezinstalarea nu a pornit.'), 'stare': text,
-			'culoare': 'rau', 'butoane': [_t('Închide')], 'ales': 0, 'repornire': False,
-			'imagine_schimbata': False, 'cod_opkg': None, 'cod_efectiv': -1}
-		L.catalogVechi()
-		lucrare._anunta('gata', -1)
-
-	lucrare.ipkg.runCmd = ruleaza

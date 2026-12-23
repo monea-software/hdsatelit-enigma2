@@ -2,60 +2,60 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsegalizator.h: egalizatorul in procesor pentru posturile de radio (Meniu > Audio > Egalizator,
- * lib/python/Components/HdsEgalizator.py, pagina web /egalizator).
+ * hdsegalizator.h: equalizer in processor for radio stations (Menu > Audio > Equalizer,
+ * lib/python/Components/HdsEgalizator.py, web page /equalizer).
  *
- * Placa de sunet a receptorului nu are egalizator, deci cat egalizatorul e pornit, sunetul unui post de radio nu mai
- * trece prin decodorul placii: fluxul audio al postului se citeste din demultiplexor (filtru PES, ca cititorul de RDS),
- * se decodeaza in procesor cu GStreamer (MPEG audio cu mpg123; AAC, si HE-AAC, cu decodorul care exista in imagine, LATM
- * prin ADTS: hdsegalizator_flux.h; AC-3 si E-AC-3 la radio cu avdec_ac3 / avdec_eac3, numai cand imaginea le are si
- * comutatorul AC3 nu e pe trecere spre amplificator: setDolbyDecodat), trece prin prelucrarea din hdsegalizator_dsp.h (10 benzi, efect, Noapte, nivel, limitator) si iese
- * pe placa ALSA a receptorului (biblioteca libasound se incarca la pornire, cu dlopen).
- * Canalele TV: imaginea o arata placa dupa ceasul ei, deci sunetul din procesor se tine dupa PTS-ul
- * imaginii aratate. Pe HiSilicon (exista /proc/msp/sync00) il da sincronul placii (VidLocalTime, in ms), citit de firul
- * cititor la 100 ms; pe celelalte placi PTS-ul citit de servicedvb la 100 ms (VIDEO_GET_PTS, ceasImagine). Pe SF8008
- * VIDEO_GET_PTS e cu 0,7-1,2 s inaintea imaginii de pe ecran: sincronul nu se potrivea niciodata, arunca de 3-4 ori pe
- * secunda timp de 8 s (franturi de sunet la fiecare schimbare de canal), apoi trecea pe placa. Acum VIDEO_GET_PTS se
- * tine acolo numai pentru comparatie (stare(): ceas_decodor_fata_de_placa_ms).
- * PTS-ul fiecarui PES audio merge prin GStreamer pana la cadrele din tampon, iar firul placii aseaza sunetul cu tacere,
- * aruncare sau raportul tamponului (hdsegalizator_dsp.h: CeasImagine, SincronImagine). Nimic nu iese pana nu se
- * hotaraste pe primul esantion; orice tacere, gol sau corectie trece prin rampa iesirii (RampaIesire). Numai sunetul
- * MPEG, AAC (LATM numai cu decodorul LATM, prin aacparse) si AC-3 / E-AC-3 (ac3parse), cu PTS-ul fiecarui PES; setarea „tv” il opreste, „potrivire” il muta fata de imagine. Fara ceasul imaginii in
- * SincronTv::FARA_CEAS_MS, fara primul sunet potrivit in SincronTv::NEPOTRIVIT_MS sau cu prea multe corectii mari la rand,
- * sunetul se intoarce pe placa (stare(): „tv-fara-ceas”, „tv-nepotrivit”), in liniste.
- * Pornirea la canalele TV (0.7.5, sunetul MP2 aparea abia la 2-3 s dupa schimbarea canalului): placa canta sunetul din
- * primul cadru, ca fara egalizator, iar drumul din procesor porneste alaturi, tacut (in umbra); cand sincronul hotaraste
- * primul esantion, sunetul de aici urca intr-o rampa si firul placii trimite MESAJ_PRELUARE, care alege din nou pista:
- * preiaSunetul() raspunde atunci true si decodorul placii primeste PID-ul -1 (Preluare in hdsegalizator_dsp.h). O cadere
- * inainte de preluare lasa placa sa cante, fara nicio schimbare auzita. stare(): preluat 0/1. Cu setarea „tv” oprita, la
- * canalele TV motorul citeste o data ceasul demultiplexorului (numai citire) si spune in stare() („ceas_tv”) daca driverul
- * il da.
+ * Receiver sound card has no equalizer, so while equalizer is on, radio station audio does not pass through
+ * card decoder: station audio stream is read from demuxer (PES filter, like RDS reader), decoded in processor
+ * with GStreamer (MPEG audio with mpg123; AAC, and HE-AAC, with decoder existing in image, LATM via ADTS:
+ * hdsegalizator_flux.h; AC-3 and E-AC-3 at radio with avdec_ac3 / avdec_eac3, only when image has them and
+ * AC3 switch is not on passthrough to amplifier: setDolbyDecodat), passes through processing from hdsegalizator_dsp.h (10 bands, effect, Night, level, limiter)
+ * and outputs to receiver ALSA card (libasound library loads at startup, with
+ * dlopen). TV channels: image shown by card according to its clock, so processor audio follows
+ * shown image PTS. On HiSilicon (there is /proc/msp/sync00) it is provided by card sync (VidLocalTime, in ms),
+ * read by reader thread at 100 ms; on other cards PTS read by servicedvb at 100 ms (VIDEO_GET_PTS, ceasImagine).
+ * On SF8008 VIDEO_GET_PTS it is with 0,7-1,2 s ahead of image on screen: sync never matched, dropped 3-4 times
+ * per second for 8 s (audio fragments at every channel change), then switched to card. Now VIDEO_GET_PTS is
+ * kept there only for comparison (state(): ceas_decodor_fata_de_placa_ms).
+ * Each audio PES PTS goes through GStreamer to buffer frames, and card thread places audio with silence, drop
+ * or buffer ratio (hdsegalizator_dsp.h: CeasImagine, SincronImagine). Nothing outputs until first sample
+ * is decided; any silence, gap or correction passes through output ramp (RampaIesire). Only MPEG audio, AAC
+ * (LATM only with LATM decoder, via aacparse) and AC-3 / E-AC-3 (ac3parse), with each PES PTS; "tv" setting stops it, "match" moves it relative to image. Without image clock in
+ * SincronTv::FARA_CEAS_MS, without first audio matched in SincronTv::NEPOTRIVIT_MS or with too many large consecutive
+ * corrections, audio returns to card (state(): "tv-no-clock", "tv-unfit"), in
+ * silence. Startup on TV channels (0.7.5, MP2 audio appeared only at 2-3 s after channel change): card plays
+ * audio from first frame, like without equalizer, and processor path starts alongside, silent (in shadow); when
+ * sync decides first sample, audio from here ramps up and card thread sends MESAJ_PRELUARE, which chooses track
+ * again: preiaSunetul() then returns true and card decoder receives PID -1 (Takeover in hdsegalizator_dsp.h). A
+ * crash before takeover leaves card playing, without any audible change. state(): taken over 0/1. With "tv" setting
+ * off, on TV channels engine reads demuxer clock once (read-only) and says in state() ("ceas_tv") if driver provides
+ * it.
  *
- * Fara ceasul placii probat (/proc/msp/sync00), TV ramane de proba: la primul esec revenirea este anuntata
- * inainte de curatarea sesiunii, iar alte incercari TV se opresc pana la repornirea interfetei. Radio si ceasul
- * HiSilicon isi pastreaza purtarea. ALSA la TV de proba este neblocant, cu asteptare marginita numai pe firul iesirii.
- * Starea comuna TV/web expune tv_de_proba si tv_oprit_pornire; setarile omului nu se schimba.
+ * Without card clock tested (/proc/msp/sync00), TV remains for testing: on first failure return is
+ * announced before session cleanup, and other TV attempts stop until interface restart. Radio and HiSilicon
+ * clock keep their behavior. ALSA on test TV is non-blocking, with wait limited only on output thread. Common
+ * TV/web state exposes tv_de_proba and tv_oprit_pornire; user settings do not change.
  *
- * Legatura cu redarea (lib/service/servicedvb.cpp): la fiecare alegere a pistei de sunet a serviciului principal,
- * preiaSunetul() spune daca sunetul trece pe aici; atunci decodorul placii primeste PID-ul -1 (fara sunet), iar RDS,
- * lista de piste si memoria PID-ului raman pe PID-ul adevarat. Oprirea serviciului cheama serviciuOprit(). O schimbare
- * a setarii „pornit” sau o cadere a drumului din procesor cheama functia de reaplicare data de serviciu (alegerea din
- * nou a pistei de acum), deci sunetul trece inapoi pe placa fara sa ramana liniste.
+ * Link with playback (lib/service/servicedvb.cpp): on each main service audio track choice,
+ * preiaSunetul() says if audio passes through here; then card decoder receives PID -1 (no audio), and
+ * RDS, track list and PID memory remain on the true PID. Service stop calls serviciuOprit(). A change of
+ * "on" setting or a processor path crash calls the re-apply function provided by service (re-choosing
+ * current track), so audio passes back to card without remaining silent.
  *
- * Firul enigma2 nu asteapta niciodata: preiaSunetul() si setarile doar noteaza; pornirea si oprirea drumului (GStreamer,
- * ALSA, demultiplexorul) le face firul „hds-egal”. Firele: „hds-egal” (comenzi, stare, volum), „hds-egal-cit”
- * (demultiplexorul sau fisierul), firul GStreamer (decodarea si prelucrarea), „hds-egal-ies” (placa de sunet). Fiecare
- * isi masoara timpul de procesor (CLOCK_THREAD_CPUTIME_ID); stare() da suma, in procente dintr-un nucleu.
+ * enigma2 thread never waits: preiaSunetul() and settings only note; path startup and stop (GStreamer, ALSA,
+ * demuxer) are done by "hds-egal" thread. Threads: "hds-egal" (commands, state, volume), "hds-egal-cit"
+ * (demuxer or file), GStreamer thread (decoding and processing), "hds-egal-ies" (sound card). Each measures
+ * its CPU time (CLOCK_THREAD_CPUTIME_ID); state() gives sum, in percentage of one core.
  *
- * Posturile de radio de pe internet (lib/service/servicemp3.cpp, referinte radio pe flux): decodarea o face playbin-ul
- * serviciului, iar sunetul lui ajunge aici prin sinkFlux() (appsink cu F32, 48 kHz, stereo). Sesiunea nu are alt pipeline si
- * nici cititor: numai Lant si placa. Ceasul il da placa: firul GStreamer al serviciului asteapta cand tamponul e plin, deci
- * reteaua e franata de TCP si nu e nevoie de potrivirea ceasurilor. preiaFlux() are acelasi rost ca preiaSunetul(); schimbarea
- * setarii „pornit” sau o cadere cheama reaplicarea serviciului, care schimba sink-ul (READY, sink nou, PLAYING). Un flux fara
- * decodor in procesor (AAC, pe receptor) se tine minte pana la repornire, ca data viitoare sa porneasca direct pe placa.
+ * Internet radio stations (lib/service/servicemp3.cpp, stream radio references): decoding is done by service
+ * playbin, and its audio reaches here via sinkFlux() (appsink with F32, 48 kHz, stereo). Session has no other pipeline
+ * and no reader: only Chain and card. Clock is provided by card: service GStreamer thread waits when buffer is full,
+ * so network is throttled by TCP and there is no need for clock matching. preiaFlux() has same purpose as preiaSunetul();
+ * "on" setting change or crash calls service re-apply, which changes sink (READY, new sink, PLAYING). A stream without
+ * processor decoder (AAC, on receiver) is remembered until restart, so next time it starts directly on card.
  *
- * Proba fara receptor (emulator, PC): pornesteDinFisier() trece un fisier TS sau un flux audio pe acelasi drum, cu
- * iesirea intr-un fisier WAV. setIesireFlux() trimite la fel intr-un WAV sesiunile de flux.
+ * Test without receiver (emulator, PC): pornesteDinFisier() passes a TS file or audio stream on the same path,
+ * with output to a WAV file. setIesireFlux() sends stream sessions similarly into a WAV.
  */
 
 #ifndef __lib_service_hdsegalizator_h
@@ -88,96 +88,96 @@ public:
 	~eHdsEgalizator();
 #endif
 	static eHdsEgalizator *getInstance();
-	/* motorul, numai daca exista deja (fara sa-l porneasca): pentru oprirea serviciilor */
+	/* engine, only if it already exists (without starting it): for service stopping */
 	static eHdsEgalizator *existent() { return instance; }
 
-	/* felul fluxului audio (acelasi numar ca eDVBAudio: 0 MPEG, 1 AC-3, 3 AAC in ADTS, 4 AAC in LATM, 7 E-AC-3) */
+	/* audio stream type (same number as eDVBAudio: 0 MPEG, 1 AC-3, 3 AAC in ADTS, 4 AAC in LATM, 7 E-AC-3) */
 	enum { felMpeg = 0, felAc3 = 1, felAacAdts = 3, felAacLatm = 4, felEac3 = 7, felDinFisier = -1 };
 
-	/* setarile (firul enigma2): egalizatorul pornit de om, castigul benzii i (0..9) in dB, modul Noapte, potrivirea
-	   tariei in dB, volumul aplicat aici (0 = singur, dupa placa; 1 = da; 2 = nu), placa ALSA (implicit „default”) */
+	/* settings (enigma2 thread): equalizer turned on by user, band i gain (0..9) in dB, Night mode, loudness
+	   matching in dB, volume applied here (0 = alone, after card; 1 = yes; 2 = no), ALSA card (default "default") */
 	void setPornit(int pornit);
 	void setBanda(int banda, double db);
 	void setNoapte(int noapte);
-	/* 0 fara efect; 1..15: ecou, ping-pong, camere, modulatii, stereo, radio, telefon, karaoke. */
+	/* 0 no effect; 1..15: echo, ping-pong, rooms, modulations, stereo, radio, phone, karaoke. */
 	void setEfect(int efect);
 	void setNivel(double db);
 	void setVolumAici(int mod);
 	void setPlacaAlsa(const char *nume);
-	/* canalele TV: egalizatorul si la ele (1, implicit) sau numai la radio (0); sunetul mai tarziu (+) sau mai devreme
-	   (-) fata de imagine, in ms (-300..300) */
+	/* TV channels: equalizer for them too (1, default) or only for radio (0); audio later (+) or earlier (-)
+	   relative to image, in ms (-300..300) */
 	void setTv(int da);
 	void setPotrivireTv(int ms);
-	/* sunetul Dolby (AC-3, E-AC-3): 1 = comutatorul AC3 nu e pe trecere spre amplificator, deci egalizatorul il poate
-	   decoda in procesor (cand imaginea are decodorul); 0 (implicit) = ramane pe placa, neschimbat. Il pune Python
-	   (Components/HdsEgalizator.py, dupa HdsSunet.efectiv("ac3")): motorul nu citeste /proc/stb/audio (pe HiSilicon
-	   citirea opreste nucleul). */
+	/* Dolby audio (AC-3, E-AC-3): 1 = AC3 switch is not on passthrough to amplifier, so equalizer can decode it
+	   in processor (when image has decoder); 0 (default) = stays on card, unchanged. Set by Python
+	   (Components/HdsEgalizator.py, after HdsSunet.effective("ac3")): engine does not read /proc/stb/audio (on HiSilicon
+	   reading stops core). */
 	void setDolbyDecodat(int da);
 
-	/* serviciul care merge alege din nou pista de sunet (dupa o schimbare a setarii „pornit”) */
+	/* running service re-chooses audio track (after "on" setting change) */
 	void reaplica();
 
-	/* -> dictionar: pornit, stare, motiv, post, placa, ceas_tv, ceas_imagine_sursa (placa / decodor), volum_aici, tv,
-	   potrivire_tv_ms si, cat merge o sesiune: codec, decodor, latm_prin_adts, esantionare, canale, debit, debit_aprox,
-	   procesor, procesor_fire, tampon_ms, goluri, aruncate, abatere_ppm, spectru, castig_inainte_db, benzi_active,
-	   limitari, iesire, fisier, secunde, cadre, la TV si sesiune_tv, sincron_tv_ms, ceas_imagine (1 ms, 90 kHz, 0 inca
-	   nu), ceas_decodor_fata_de_placa_ms (numai pe HiSilicon), taceri_tv, aruncari_tv */
+	/* -> dictionary: on, state, reason, station, card, ceas_tv, ceas_imagine_sursa (card / decoder), volum_aici, tv,
+	   potrivire_tv_ms and, while a session runs: codec, decoder, latm_prin_adts, sampling, channels, bitrate, debit_aprox,
+	   processor, procesor_fire, tampon_ms, gaps, dropped, abatere_ppm, spectrum, castig_inainte_db, benzi_active,
+	   limits, output, file, seconds, frames, at TV and sesiune_tv, sincron_tv_ms, ceas_imagine (1 ms, 90 kHz, 0 not
+	   yet), ceas_decodor_fata_de_placa_ms (only on HiSilicon), taceri_tv, aruncari_tv */
 	PyObject *stare();
-	/* -> dictionar: gstreamer (0/1), mpeg, aac_adts, aac_latm, ac3, eac3 (numele decodorului sau None), latm_prin_adts
-	   (0/1: LATM merge prin decodorul ADTS), alsa (0/1) */
+	/* -> dictionary: gstreamer (0/1), mpeg, aac_adts, aac_latm, ac3, eac3 (decoder name or None), latm_prin_adts
+	   (0/1: LATM runs through ADTS decoder), alsa (0/1) */
 	PyObject *decodoare();
 
-	/* proba: fisierul (TS cu `pid`, sau fluxul audio insusi; pid -1 = primul PID cu sunet) pe acelasi drum; iesirea e
-	   fisierul WAV `iesire` (cat de repede merge) sau, cu iesire = „alsa”, placa de sunet, in timp real;
-	   -> 0 pornit, altfel motivul se vede in stare() */
+	/* test: file (TS with `pid`, or audio stream itself; pid -1 = first PID with audio) on same path; output is
+	   WAV file `iesire` (how fast it runs) or, with output = "alsa", sound card, in real time; ->
+	   0 on, otherwise reason is seen in state() */
 	int pornesteDinFisier(const char *cale, int pid, const char *iesire);
 	void opresteFisier();
-	/* proba: sesiunile de flux scriu in fisierul WAV `cale`, cat de repede vin datele (gol: placa de sunet) */
+	/* test: stream sessions write to WAV file `cale`, as fast as data comes (gap: sound card) */
 	void setIesireFlux(const char *cale);
-	/* 1: cat merge o sesiune de flux, audio0 sta deschis. Implicit 0: la radio pe DVB, cu sunetul prin procesor, nici decodorul placii nu
-	   deschide audio0 (PID -1, lib/dvb/decoder.cpp), iar ALSA merge asa. Rezerva, daca vreun receptor tace fara el. */
+	/* 1: while a stream session runs, audio0 stays open. Default 0: at radio on DVB, with audio through processor, even card decoder does not open
+	   audio0 (PID -1, lib/dvb/decoder.cpp), and ALSA runs like this. Backup, if any receiver stays silent without it. */
 	void setFluxAudio0(int da);
 
-	/* starea s-a schimbat (pe firul enigma2): 1 merge, 2 oprit, 3 eroare (sunetul s-a intors pe placa), 4 fara date,
-	   5 proba din fisier gata, 6 canal TV: sunetul a trecut de pe placa in egalizator */
+	/* state changed (on enigma2 thread): 1 running, 2 stopped, 3 error (audio returned to card), 4 no data,
+	   5 file test done, 6 TV channel: audio switched from card to equalizer */
 	PSignal1<void, int> schimbare;
 
 #ifndef SWIG
-	/* True pana cand un flux anterior a eliberat ALSA si audio0, inclusiv o pornire inca in coada.
-	   Citire atomica: servicedvb amana pornirea decodorului cu timer, fara asteptare pe firul enigma2. */
+	/* True until a previous stream released ALSA and audio0, including a startup still in queue.
+	   Atomic read: servicedvb defers decoder startup with timer, without waiting on enigma2 thread. */
 	static bool asteaptaEliberareaFluxului();
-	/* din servicedvb.cpp (firul enigma2), la fiecare alegere a pistei de sunet a serviciului principal: demux = numarul
-	   demultiplexorului de date (-1 la inregistrari, timeshift, fisiere), radio = serviciul nu are imagine.
-	   -> true cand sunetul trece prin procesor (decodorul placii nu-l mai porneste). La un canal TV raspunsul e false
-	   pana preia drumul din procesor (placa canta intre timp), apoi, la reaplicarea din MESAJ_PRELUARE, true. */
+	/* from servicedvb.cpp (thread enigma2), on each audio track selection of the main service: demux = data demultiplexer
+	   number (-1 for recordings, timeshift, files), radio = service has no image. -> true when audio passes
+	   through the processor (board decoder no longer starts it). On a TV channel the response is false until it takes the
+	   path from the processor (board plays in the meantime), then, upon reapplication from MESAJ_PRELUARE, true. */
 	bool preiaSunetul(const void *proprietar, int demux, int pid, int fel, bool radio, const sigc::slot<void()> &reaplica);
-	/* canal TV al serviciului `proprietar` pe drumul din procesor (si cat placa mai canta, inainte de preluare):
-	   servicedvb trimite ceasul imaginii (ceasImagine) */
+	/* TV channel of service `proprietar` on the path from the processor (and while the board is still playing, before
+	   takeover): servicedvb sends the image clock (ceasImagine) */
 	bool vreaCeasImagine(const void *proprietar);
-	/* din servicemp3.cpp (firul enigma2), la pornirea unui post de radio pe flux si la fiecare reaplicare.
-	   -> true cand sunetul trece prin procesor: atunci serviciul pune sinkFlux() in loc de sink-ul placii. */
+	/* from servicemp3.cpp (thread enigma2), on starting a radio station on stream and on each reapplication. ->
+	   true when audio passes through the processor: then the service puts sinkFlux() instead of the board sink. */
 	bool preiaFlux(const void *proprietar, const std::string &adresa, const sigc::slot<void()> &reaplica,
 		unsigned long long *pregatire = 0);
-	/* Cu pregatire, preiaFlux doar noteaza intentia. FirFilm confirma dupa READY al sinkului vechi.
-	   Tokenul expirat de stop/alta intentie nu porneste nimic; metoda poate veni de pe worker. */
+	/* With preparation, preiaFlux only notes the intention. FirFilm confirms after the old sink's READY.
+	   The token expired by stop/other intention starts nothing; the method can come from the worker. */
 	void fluxPregatit(unsigned long long pregatire);
-	/* elementul pentru „audio-sink” al lui playbin; NULL fara GStreamer. Mostrele ajung la sesiunea de flux, oricare ar fi ea. */
+	/* the element for playbin's "audio-sink"; NULL without GStreamer. Samples reach the stream session, whatever it may be. */
 	GstElement *sinkFlux();
-	/* playbin n-are decodor pentru sunetul acestei adrese; se tine minte. aac: textul AAC fara decodor, altfel „nu s-a recunoscut” */
+	/* playbin has no decoder for this address's audio; it is remembered. aac: AAC text without decoder, otherwise "not recognized" */
 	void fluxFaraDecodor(const std::string &adresa, bool aac);
-	/* decodorul a cazut pe aceasta adresa, poate numai o bucata stricata: sunetul trece pe placa pana cand postul porneste din nou */
+	/* the decoder crashed on this address, maybe just a broken piece: audio switches to the board until the station starts again */
 	void fluxEroareDecodare(const std::string &adresa);
-	/* ce a aflat playbin despre sunet: numele din etichete, debitul in kbit/s (0: nu se stie) */
+	/* what playbin found out about audio: name from tags, bitrate in kbit/s (0: unknown) */
 	void fluxInfo(const std::string &codec, int kbit);
-	/* serviciul principal se opreste */
+	/* main service stops */
 	void serviciuOprit(const void *proprietar);
-	/* serviciul principal e pus pe pauza sau porneste din nou (pause() / unpause()): sunetul din procesor se opreste
-	   odata cu decodorul placii, iar la pornire pista se alege din nou */
+	/* main service is paused or starts again (pause() / unpause()): audio from the processor stops along with
+	   the board decoder, and on start the track is selected again */
 	void pauza(const void *proprietar, bool pauza);
-	/* pe firul enigma2, din pompa de mesaje */
+	/* on thread enigma2, from the message pump */
 	void mesaj(const int &cod);
-	/* din servicedvb.cpp (firul enigma2), la ~100 ms cat sunetul unui canal TV trece prin procesor: PTS-ul imaginii
-	   cum il da decodorul (getPTS) */
+	/* from servicedvb.cpp (thread enigma2), at ~100 ms while a TV channel's audio passes through the processor: image PTS as
+	   given by the decoder (getPTS) */
 	void ceasImagine(long long pts);
 private:
 	eHdsEgalizatorMotor *m_motor;

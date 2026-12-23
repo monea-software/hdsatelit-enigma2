@@ -2,18 +2,18 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 """
-HDSatelit Pre-Flight Checker — rulat înainte de enigma2
+HDSatelit Pre-Flight Checker — run before enigma2
 
-Verifică TOATE fișierele .py din /usr/lib/enigma2/python/ recursiv.
-Cache per-fișier (mtime + size): fișierele neschimbate sunt sărite automat.
+Checks ALL .py files in /usr/lib/enigma2/python/ recursively.
+Per-file cache (mtime + size): unchanged files are skipped automatically.
 
-Comportament la erori:
-  - Fișiere critice corupte  → restaurare din backup automat
-  - Plugin cu eroare          → dezactivat temporar (stub gol)
-  - Helper de plugin corupt   → dezactivează întreg pluginul
-  - Alt fișier core corupt    → restaurare din backup sau marcat critic
+Error behavior:
+  - Corrupted critical files → restore from automatic backup
+  - Plugin with error → temporarily disabled (empty stub)
+  - Corrupted plugin helper → disables entire plugin
+  - Corrupt core file → restore from backup or mark as critical
 
-Exit codes: 0 = OK, 1 = erori critice fără recuperare
+Exit codes: 0 = OK, 1 = critical errors without recovery
 """
 import sys
 import os
@@ -29,7 +29,7 @@ DISABLED_FILE  = "/tmp/hds_disabled_plugins.json"
 CACHE_FILE     = "/etc/enigma2/hds_preflight_cache.json"
 LOG_PREFIX     = "[HDSatelit PreFlight]"
 
-# Fișiere verificate PRIORITAR (cu logging explicit + backup obligatoriu)
+# Files verified with PRIORITY (with explicit logging + mandatory backup)
 CRITICAL_FILES = [
     "mytest.py",
     "Components/config.py",
@@ -40,9 +40,9 @@ CRITICAL_FILES = [
     "Screens/LogManager.py",
 ]
 
-# Directoare și fișiere sărite complet
+# Directories and files skipped entirely
 SKIP_DIRS  = {"__pycache__", ".git"}
-SKIP_FILES = {"HdsPreFlight.py"}  # scriptul acesta nu se auto-validează
+SKIP_FILES = {"HdsPreFlight.py"}  # this script does not self-validate
 
 errors_critical  = []
 disabled_plugins = []
@@ -112,13 +112,13 @@ def try_restore(filepath):
     return False
 
 def disable_plugin(plugin_dir, reason_file, err_msg, cache):
-    """Dezactivează pluginul din plugin_dir scriind un stub gol."""
+    """Disable the plugin in plugin_dir by writing an empty stub."""
     plugin_py = plugin_dir / "plugin.py"
     if not plugin_py.exists():
         return
     stub = str(plugin_py) + ".disabled"
     if os.path.isfile(stub):
-        return  # deja dezactivat
+        return  # already disabled
     try:
         os.rename(str(plugin_py), stub)
         with open(str(plugin_py), "w", encoding="utf-8") as f:
@@ -138,7 +138,7 @@ cache_hits  = 0
 n_checked   = 0
 n_errors    = 0
 
-# ── PASUL 1: Fișiere critice (cu logging detaliat) ───────────────────────────
+# ── STEP 1: Critical files (with detailed logging) ───────────────────────────
 log("=== Fișiere critice ===")
 for rel_path in CRITICAL_FILES:
     full = os.path.join(ENIGMA2_PYTHON, rel_path)
@@ -167,11 +167,11 @@ for rel_path in CRITICAL_FILES:
         else:
             errors_critical.append(rel_path)
 
-# ── PASUL 2 + 3: TOATE celelalte fișiere .py din enigma2 python/ ─────────────
+# ── STEP 2 + 3: ALL other .py files in enigma2 python/ ─────────────
 log("")
 log("=== Scanare completă python/ (toate subdirectoarele) ===")
 
-# Restaurăm plugin-uri dezactivate anterior dacă helper-ul s-a reparat
+# Restoring previously disabled plugins if the helper has been repaired
 for stub in Path(PLUGINS_DIR).rglob("plugin.py.disabled"):
     ok_stub, _ = check_syntax(str(stub))
     if ok_stub:
@@ -189,11 +189,11 @@ for py_file in sorted(Path(ENIGMA2_PYTHON).rglob("*.py")):
     # Sari directoare blacklistate
     if any(part in SKIP_DIRS for part in py_file.parts):
         continue
-    # Sari fișiere blacklistate
+    # Skip blacklisted files
     if py_file.name in SKIP_FILES:
         continue
     rel = str(py_file.relative_to(ENIGMA2_PYTHON))
-    # Sari critice (deja verificate)
+    # Skip critical (already verified)
     if rel in CRITICAL_FILES:
         continue
 
@@ -216,7 +216,7 @@ for py_file in sorted(Path(ENIGMA2_PYTHON).rglob("*.py")):
         is_plugin_file = "Plugins" in py_file.parts
 
         if is_plugin_file:
-            # Găsim directorul rădăcină al pluginului (cel care conține plugin.py)
+            # Find the plugin root directory (the one containing plugin.py)
             plugin_root = py_file.parent
             while plugin_root != Path(PLUGINS_DIR) and not (plugin_root / "plugin.py").exists():
                 plugin_root = plugin_root.parent
@@ -225,7 +225,7 @@ for py_file in sorted(Path(ENIGMA2_PYTHON).rglob("*.py")):
             else:
                 log(f"    → Helper orfan — ignorat")
         else:
-            # Fișier core non-plugin → restaurare din backup
+            # Non-plugin core file → restore from backup
             if try_restore(full):
                 log(f"    → Restaurat din backup ✓")
                 update_cache(cache, full, True)
@@ -234,10 +234,10 @@ for py_file in sorted(Path(ENIGMA2_PYTHON).rglob("*.py")):
 
 log(f"  Verificate: {n_checked} | Sărite (cache): {cache_hits} | Erori: {n_errors}")
 
-# ── Salvare cache ─────────────────────────────────────────────────────────────
+# ── Cache save ─────────────────────────────────────────────────────────────
 save_cache(cache)
 
-# ── Plugin-uri dezactivate ────────────────────────────────────────────────────
+# ── Disabled plugins ────────────────────────────────────────────────────
 if disabled_plugins:
     try:
         with open(DISABLED_FILE, "w") as f:

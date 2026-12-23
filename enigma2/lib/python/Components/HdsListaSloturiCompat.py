@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Listarea externa a sloturilor: program pe lucrator, ecran original pe UI."""
+"""External listing of slots: program on worker, original screen on UI."""
 import hashlib
 import subprocess
 import threading
@@ -40,8 +40,8 @@ def adapteaza(modul):
 	observator = []
 
 	def schimbat(*args):
-		# Observatorul nu retine ecrane inchise. Ramane activ si intre doua
-		# deschideri, ca un USB schimbat atunci sa nu reapara din cache.
+		# Observer does not retain closed screens. Remains active between two
+		# openings, so a USB changed then does not reappear from cache.
 		cache['generatie'] += 1
 		cache['rezultat'] = None
 		for asculta in ascultatori[:]:
@@ -56,7 +56,7 @@ def adapteaza(modul):
 			return None
 		p = pop([program, 'list'], stdout=modul.PIPE, universal_newlines=True, start_new_session=True)
 		def opreste_procesul():
-			# Pe lucrator: si comenzile copil ale enumeratorului trebuie eliberate.
+			# On worker: child commands of the enumerator must also be released.
 			import os
 			import signal
 			try:
@@ -65,7 +65,7 @@ def adapteaza(modul):
 				try:
 					p.kill()
 				except OSError:
-					pass  # Procesul se poate termina intre anulare si semnal.
+					pass  # Process can finish between cancel and signal.
 			p.communicate(timeout=1)
 		try:
 			termen = time.monotonic() + 8
@@ -129,8 +129,8 @@ def adapteaza(modul):
 			return citeste(stop)
 
 		def aplica(rezultat, eroare):
-			# Cursorul se fotografiaza acum, nu la pornirea citirii: utilizatorul
-			# poate alege alt rand cat timp discul lucreaza.
+			# Cursor is photographed now, not at read start: user can
+			# choose another row while disk works.
 			ales = None
 			eticheta_goala = None
 			try:
@@ -185,8 +185,8 @@ def adapteaza(modul):
 				cache.update(rezultat=rezultat, cand=time.monotonic())
 			aplica(rezultat, eroare)
 
-		# O redeschidere poate desena ultima lista completa imediat. Validarea
-		# ramane pe lucrator; hotplug elimina fotografia inaintea altui desen.
+		# A reopening can draw the last complete list immediately. Validation
+		# remains on worker; hotplug removes photo before another draw.
 		if cache['rezultat'] is not None and time.monotonic() - cache['cand'] < 2:
 			aplica(cache['rezultat'], None)
 		from Components.HdsPazaModel import LucrareFundal

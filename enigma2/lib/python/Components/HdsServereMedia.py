@@ -1,25 +1,25 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Servere media (JLF1312A, 0.8.2; Eduard 13.12.2026 22:18-22:20: „Emby server ... sa il compilam pentru toate cutiile si
-receptoarele noastre?”, „si ce alte servere, Jellyfin etc., gratuite open source?”).
+"""Media servers (JLF1312A, 0.8.2; Eduard 13.12.2026 22:18-22:20: "Emby server ... should we compile it for all our
+boxes and receivers?", "and what other servers, Jellyfin etc., free open source?").
 
-Receptorul poate fi el insusi serverul filmelor si al muzicii din casa. Trei servere optionale, fiecare din feed, pornit
-numai cand il alege omul (Meniu > Setari > Retea > Servere media, Screens/HdsServereMedia.py; in web /media-servers):
-- „DLNA (televizor și telefon)”: MiniDLNA (implicit) sau Gerbera, ales din MENU. Televizorul, telefonul si calculatorul
-  vad singure filmele, muzica si pozele de pe disc (UPnP/DLNA), fara nicio adresa de scris. Merge pe toate receptoarele.
-- „Muzică (Navidrome)”: muzica in navigator (http://hdsatelit.local:4533) si in aplicatiile Subsonic.
-- „Filme (Jellyfin)”: filmele in navigator (http://hdsatelit.local:8096) si in aplicatiile Jellyfin; pe ARM pe 64 de biti si
-  pe ARM pe 32 de biti cu NEON si 32 de registre VFP (Jellyfin 12.4 construit de noi cu .NET 10 pentru linux-arm, masurat pe
-  14.12.2026 pe .122: porneste, 250 MB in gol), cu cel putin 1 GB de memorie. Pe procesoarele ARM fara NEON/VFP-D32 (Zgemma
-  H8.2H) runtime-ul .NET cade la prima instructiune pe registrele d16-d31 (masurat in qemu si pe .133), iar MIPS si SH4 nu au
-  .NET. Clientul pentru serverele Emby si Jellyfin din casa e in Filme si seriale (Components/HdsVodServere.py) si merge pe
-  toate receptoarele.
+The receiver can be the server itself for movies and music in the house. Three optional servers, each from feed, started only
+when chosen by the user (Menu > Settings > Network > Media servers, Screens/HdsServereMedia.py; in web /media-servers):
+- "DLNA (TV and phone)": MiniDLNA (default) or Gerbera, chosen from MENU. The TV, phone, and computer automatically
+  see movies, music, and photos from the disk (UPnP/DLNA), without writing any address. Works on all receivers.
+- "Music (Navidrome)": music in browser (http://hdsatelit.local:4533) and Subsonic apps.
+- "Movies (Jellyfin)": movies in browser (http://hdsatelit.local:8096) and Jellyfin apps; on 64-bit ARM and 32-bit ARM with
+  NEON and 32 VFP registers (Jellyfin 12.4 built by us with .NET 10 for linux-arm, measured on 14.12.2026 on .122: starts,
+  250 MB idle), with at least 1 GB of memory. On ARM processors without NEON/VFP-D32 (Zgemma H8.2H) the .NET runtime
+  crashes at the first instruction on d16-d31 registers (measured in qemu and on .133), and MIPS and SH4 do not have .NET.
+  The client for Emby and Jellyfin servers in the house is in Movies and series (Components/HdsVodServere.py) and works
+  on all receivers.
 
-Programele sunt pachetele lor din feed; pornirea, oprirea, dosarele si locul datelor le face /usr/bin/hds-servere-media
-(pachetul hds-servere-media, adus ca dependinta). Aici: lista, starea citita de la el, alegerile omului si instalarea din
-feed pe drumul Extensiilor (fara intrebari: OK pe un server oprit care lipseste il aduce si il porneste; pe stick cand nu
-incape, Components/HdsAplicatiiStick). Modulul nu importa nimic din enigma2 la incarcare (probele de pe PC).
+Programs are their packages from the feed; startup, shutdown, folders, and data location are handled by /usr/bin/hds-servere-media
+(hds-servere-media package, brought as dependency). Here: list, status read from it, user choices, and installation from
+feed via Extensions path (no questions: OK on a stopped server that is missing brings it and starts it; on stick when it
+doesn't fit, Components/HdsAplicatiiStick). The module imports nothing from enigma2 on load (tests on PC).
 """
 import os
 import subprocess
@@ -79,7 +79,7 @@ T_EROARE = N_("Serverul nu a pornit. Detaliile sunt în jurnalul lui, pe disc, �
 
 # ---------------------------------------------------------------- arhitectura
 
-MEMORIE_MIN_KB = 600 * 1024   # 1 GB fizic apare ca ~800-950 MB in MemTotal; 512 MB apare ca ~400 MB
+MEMORIE_MIN_KB = 600 * 1024   # 1 GB physical appears as ~800-950 MB in MemTotal; 512 MB appears as ~400 MB
 
 
 def _citesteProc(cale):
@@ -91,7 +91,7 @@ def _citesteProc(cale):
 
 
 def masinaCurenta():
-	"""(masina, trasaturile procesorului, memoria in kB) ale receptorului, citite o data pe apel."""
+	"""(machine, processor features, memory in kB) of the receiver, read once per call."""
 	try:
 		masina = os.uname()[4]
 	except (AttributeError, OSError):
@@ -111,10 +111,10 @@ def masinaCurenta():
 
 
 def merge_dotnet(masina=None, trasaturi=None, mem_kb=None):
-	"""True unde porneste Jellyfin (.NET 10): ARM pe 64 de biti; ARM pe 32 de biti numai cu NEON si VFP cu 32 de registre
-	(runtime-ul .NET pentru linux-arm foloseste d16-d31: fara ele „Illegal instruction”, masurat pe .133 si in qemu,
-	14.12.2026); plus cel putin MEMORIE_MIN_KB (Jellyfin tine ~250 MB in gol, masurat pe .122). MIPS si SH4 nu au .NET.
-	Argumentele lipsa se citesc de pe receptor."""
+	"""True where Jellyfin starts (.NET 10): ARM on 64-bit; ARM on 32-bit only with NEON and VFP with 32 registers (.NET
+	runtime for linux-arm uses d16-d31: without them "Illegal instruction", measured on .133 and in qemu, 14.12.2026);
+	plus at least MEMORIE_MIN_KB (Jellyfin holds ~250 MB at idle, measured on .122). MIPS and SH4 do not have .NET.
+	Missing arguments are read from the receiver."""
 	if masina is None or trasaturi is None or mem_kb is None:
 		m, t, k = masinaCurenta()
 		masina = m if masina is None else masina
@@ -140,7 +140,7 @@ def disponibil(s, masina=None, trasaturi=None, mem_kb=None):
 	return not (s.get("cere_dotnet") and not merge_dotnet(masina, trasaturi, mem_kb))
 
 
-# ---------------------------------------------------------------- alegerile omului (/etc/hds-servere-media)
+# ---------------------------------------------------------------- user choices (/etc/hds-servere-media)
 
 def _citeste(nume, etc=ETC):
 	try:
@@ -171,7 +171,7 @@ def puneMotorDlna(motor, etc=ETC):
 
 
 def dosareAlese(fel, etc=ETC):
-	"""Dosarele alese de om pentru fel (video, muzica, poze); [] = gasite singure."""
+	"""Folders chosen by the user for type (video, music, photos); [] = auto-found."""
 	if fel not in FELURI_DOSARE:
 		raise ValueError(fel)
 	return [r.strip() for r in _citeste("dosare-" + fel, etc).splitlines() if r.strip()]
@@ -199,13 +199,13 @@ def portPentru(s, etc=ETC):
 
 
 def adresa(s, etc=ETC):
-	"""Adresa de deschis pe telefon (cu numele local, niciodata IP-ul), sau None pentru DLNA (se gaseste singur)."""
+	"""Address to open on phone (with local name, never IP), or None for DLNA (auto-found)."""
 	if not s.get("web"):
 		return None
 	return "http://%s:%d" % (NUME_LOCAL, portPentru(s, etc))
 
 
-# ---------------------------------------------------------------- starea (de la hds-servere-media)
+# ---------------------------------------------------------------- status (from hds-servere-media)
 
 def _ruleaza(argumente, termen=TERMEN_S):
 	p = subprocess.Popen([AJUTOR] + list(argumente), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -219,7 +219,7 @@ def _ruleaza(argumente, termen=TERMEN_S):
 
 
 def citesteStare(text):
-	"""Iesirea lui `hds-servere-media stare`: {id: {"stare", "pid", "port", "program"}}."""
+	"""Output of `hds-servere-media status`: {id: {"status", "pid", "port", "program"}}."""
 	rez = {}
 	for rand in (text or "").splitlines():
 		c = rand.split("\t")
@@ -235,7 +235,7 @@ def citesteStare(text):
 
 
 def stareProgram(ruleaza=None, exista=os.path.exists):
-	"""Starea fiecarui server; fara hds-servere-media (niciun server instalat inca) toate sunt „lipsa”."""
+	"""Status of each server; without hds-servere-media (no server installed yet) all are "missing"."""
 	if not exista(AJUTOR):
 		return dict((s["id"], {"stare": "lipsa", "pid": "", "port": 0, "program": ""}) for s in SERVERE)
 	cod, iesire, _e = (ruleaza or _ruleaza)(["stare"])
@@ -250,9 +250,9 @@ VECHIME_S = 2.0
 
 
 def stareRecenta(acum=None, citeste=None, pe_fir=True):
-	"""Starea citita cel mult acum VECHIME_S secunde. `hds-servere-media stare` tine ~250 ms pe un Zgemma H8 (masurat pe .133,
-	13.12.2026), deci pagina web nu o cere pe firul interfetei: intoarce starea de acum si o reciteste pe un fir; numai prima
-	data (nimic citit inca) asteapta citirea."""
+	"""Status read at most VECHIME_S seconds ago. `hds-servere-media status` takes ~250 ms on a Zgemma H8 (measured on .133, 13.12.2026), so
+	the web page does not request it on the interface thread: it returns the current status and re-reads it on a thread; only the first time
+	(nothing read yet) does it wait for the read."""
 	import time
 	acum = time.time() if acum is None else acum
 	citeste = citeste or stareProgram
@@ -273,18 +273,18 @@ def stareRecenta(acum=None, citeste=None, pe_fir=True):
 	return r["stari"]
 
 
-# ---------------------------------------------------------------- lucrarea (pornire/oprire/instalare), una odata
+# ---------------------------------------------------------------- task (start/stop/install), one at a time
 
 class Lucrare(object):
-	"""O singura actiune odata (pornire, oprire, instalare), pe un fir; ecranul si pagina web citesc starePublica()."""
+	"""A single action at a time (start, stop, install), on a thread; the screen and web page read starePublica()."""
 
 	def __init__(self, ruleaza=None, pe_fir=None, instalator=None, exista=None):
 		self._ruleaza = ruleaza or _ruleaza
 		self._exista = exista or os.path.exists
 		self._pe_fir = pe_fir or _fir
 		self._instalator = instalator
-		self.ocupat = None          # id-ul serverului la care se lucreaza
-		self.faza = ""              # "lucru" sau "instalare"
+		self.ocupat = None          # id of the server being worked on
+		self.faza = ""              # "task" or "install"
 		self.mesaj = ""
 		self.eroare = False
 
@@ -293,13 +293,13 @@ class Lucrare(object):
 		self.faza = ""
 		self.mesaj = mesaj
 		self.eroare = eroare
-		_RECENTA["cand"] = 0.0      # starea se reciteste la urmatoarea cerere
+		_RECENTA["cand"] = 0.0      # status is re-read at the next request
 
 	def _stare(self, id_):
 		return stareProgram(ruleaza=self._ruleaza, exista=self._exista).get(id_, {}).get("stare", "lipsa")
 
 	def _dupaFir(self, id_, pachet, session):
-		"""gata(rez, eroare) comun: rez = (fel, rezultatul comenzii) cu fel stop/start/gata/instaleaza."""
+		"""done(res, error) common: res = (type, command result) with type stop/start/done/install."""
 		def gata(rez, eroare):
 			if eroare is not None or not rez:
 				return self._gata(_t(T_EROARE), True)
@@ -318,8 +318,8 @@ class Lucrare(object):
 		return gata
 
 	def comutaServer(self, id_, pachet, session=None):
-		"""OK pe un server: starea se citeste PROASPAT pe fir (nu cea tinuta minte); pornit -> stop, oprit/cazut -> start,
-		lipsa -> instalare din feed (pe firul interfetei), apoi pornire. False daca alta lucrare e in curs."""
+		"""OK on a server: status is read FRESH on thread (not the cached one); started -> stop, stopped/crashed -> start,
+		missing -> install from feed (on interface thread), then start. False if another task is in progress."""
 		if self.ocupat or not server(id_):
 			return False
 		self.ocupat, self.faza, self.mesaj, self.eroare = id_, "lucru", "", False
@@ -335,7 +335,7 @@ class Lucrare(object):
 		return True
 
 	def schimbaMotor(self, motor, etc=ETC, session=None):
-		"""Alt motor DLNA, pe fir: DLNA pornit se opreste pe cel vechi si porneste pe cel nou (instalat la nevoie)."""
+		"""Other DLNA engine, on thread: started DLNA stops on the old one and starts on the new one (installed if needed)."""
 		if self.ocupat:
 			return False
 		self.ocupat, self.faza, self.mesaj, self.eroare = "dlna", "lucru", "", False
@@ -354,7 +354,7 @@ class Lucrare(object):
 		return True
 
 	def comanda(self, id_, actiune):
-		"""start/stop/restart pe fir; False daca alta lucrare e in curs."""
+		"""start/stop/restart on thread; False if another task is in progress."""
 		if self.ocupat or actiune not in ("start", "stop", "restart") or not server(id_):
 			return False
 		self.ocupat, self.faza, self.mesaj, self.eroare = id_, "lucru", "", False
@@ -372,7 +372,7 @@ class Lucrare(object):
 		return True
 
 	def instaleazaSiPorneste(self, id_, pachet, session=None):
-		"""Aduce pachetul din feed (calea Extensiilor, fara intrebari), apoi il porneste."""
+		"""Brings package from feed (Extensions path, no questions), then starts it."""
 		if self.ocupat:
 			return False
 		i = self._instalator() if self._instalator else instalator(pachet)
@@ -400,7 +400,7 @@ class Lucrare(object):
 
 
 def _fir(lucru, gata):
-	"""lucru() pe un fir, gata(rezultat, eroare) pe firul interfetei (reactorul twisted) sau pe loc fara el."""
+	"""task() on a thread, done(result, error) on interface thread (twisted reactor) or on the spot without it."""
 	def alearga():
 		rez, err = None, None
 		try:
@@ -421,8 +421,8 @@ _INSTALATOARE = {}
 
 
 def instalator(pachet):
-	"""Instalarea unui pachet al serverelor (o singura data per pachet), pe masina de stari a programului Vu+ din
-	cautarea oarba (Components/HdsCautareOarba.InstalareVuplus: catalogul, lista de pe internet, lucrarea opkg)."""
+	"""Installation of a server package (once per package), on the Vu+ program state machine from
+	blind scan (Components/HdsCautareOarba.InstalareVuplus: catalog, internet list, opkg task)."""
 	if pachet not in PACHETE:
 		raise ValueError(pachet)
 	if pachet not in _INSTALATOARE:
@@ -504,11 +504,11 @@ def _clasaInstalare():
 lucrare = Lucrare()
 
 
-# ---------------------------------------------------------------- ce vede omul (ecranul si pagina web)
+# ---------------------------------------------------------------- what the user sees (screen and web page)
 
 def comuta(id_, session=None, stari=None, etc=ETC, L=None):
-	"""OK pe un server: pornit -> oprit; oprit/cazut -> pornit; lipsa -> instalare din feed, apoi pornit.
-	Intoarce (pornit_lucrarea, mesaj)."""
+	"""OK on a server: started -> stopped; stopped/crashed -> started; missing -> install from feed, then started.
+	Returns (pornit_lucrarea, message)."""
 	L = L or lucrare
 	s = server(id_)
 	if s is None:
@@ -523,7 +523,7 @@ def comuta(id_, session=None, stari=None, etc=ETC, L=None):
 
 
 def schimbaMotorDlna(motor, stari=None, etc=ETC, L=None):
-	"""Alt motor DLNA: DLNA pornit se opreste pe cel vechi si porneste pe cel nou (instalat la nevoie)."""
+	"""Other DLNA engine: started DLNA stops on the old one and starts on the new one (installed if needed)."""
 	L = L or lucrare
 	if motor not in MOTOARE_DLNA or motor == motorDlna(etc):
 		return False
@@ -531,11 +531,11 @@ def schimbaMotorDlna(motor, stari=None, etc=ETC, L=None):
 
 
 LISTE_OPKG = "/var/lib/opkg/lists"
-_IN_FEED = {}      # semnul listelor (nume, mtime, marime) -> set-ul pachetelor serverelor gasite in ele
+_IN_FEED = {}      # list sign (name, mtime, size) -> set of server packages found in them
 
 
 def pacheteInFeed(dosar=None):
-	"""Pachetele serverelor (PACHETE) prezente in listele opkg descarcate; citite o data pe semnul listelor."""
+	"""Server packages (PACKAGES) present in downloaded opkg lists; read once per list sign."""
 	dosar = dosar or LISTE_OPKG
 	try:
 		nume = sorted(os.listdir(dosar))
@@ -568,10 +568,10 @@ def pacheteInFeed(dosar=None):
 
 
 def randuri(stari=None, masina=None, etc=ETC, L=None, in_feed=None, trasaturi=None, mem_kb=None):
-	"""Randurile ecranului si ale paginii web: id, titlu, descriere, stare (cheie si text), adresa, nota (stari None = starea recenta).
-	Un server care nu e instalat si nu e nici in lista de programe (de pilda Navidrome, pana vine pachetul lui) nu se arata;
-	Jellyfin unde .NET nu merge (ARM fara NEON, MIPS, SH4, sub 1 GB) se arata, cu explicatia (omul afla de ce nu merge si ce
-	merge in loc)."""
+	"""Screen and web page rows: id, title, description, status (key and text), address, note (None status = recent status). A server that
+	is not installed and not in the program list (e.g., Navidrome, until its package arrives) is not shown; Jellyfin where .NET
+	doesn't work (ARM without NEON, MIPS, SH4, under 1 GB) is shown, with explanation (user learns why it doesn't work and what
+	works instead)."""
 	if masina is None or trasaturi is None or mem_kb is None:
 		m, t, k = masinaCurenta()
 		masina = m if masina is None else masina

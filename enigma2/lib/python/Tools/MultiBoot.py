@@ -2,11 +2,11 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Tools/MultiBoot.py: numele cerut de pluginurile scrise pentru celelalte imagini Enigma2 (`from Tools.MultiBoot import
-# MultiBoot`; interfetele web straine, pluginurile de pornire multipla, copiile de imagine) ca sa afle daca receptorul porneste mai multe imagini si din ce loc
-# ruleaza acum (OEA4, 11.11.2026). NUMAI CITIRE: locurile le stie Components/HdsPornireMultipla.py (acelasi lucru il
-# arata ecranul nostru Standby si repornire > Alte imagini); alegerea si scrierea unui loc raman numai in ecranul nostru,
-# deci aici nu exista nicio functie care scrie pe partitia de pornire.
+# Tools/MultiBoot.py: the name requested by plugins written for other Enigma2 images (`from Tools.MultiBoot import
+# MultiBoot`; foreign web interfaces, multi-boot plugins, image copies) to find out if the receiver boots multiple images and from which location it is currently
+# running (OEA4, 11.11.2026). READ ONLY: locations are known by Components/HdsPornireMultipla.py (the same thing
+# is shown by our Standby and reboot > Other images screen); choosing and writing a location remains only in our screen,
+# so there is no function here that writes to the boot partition.
 import os
 import sys
 import threading
@@ -29,7 +29,7 @@ class MultiBootClass:
 		return HdsPornireMultipla
 
 	def canMultiBoot(self):
-		# SystemInfo pregateste capacitatea; consultarea ei de catre extensii nu reciteste discul.
+		# SystemInfo prepares the capacity; consulting it by extensions does not re-read the disk.
 		modul = sys.modules.get("Components.SystemInfo")
 		info = getattr(modul, "SystemInfo", {})
 		if "HdsMultiboot" in info:
@@ -51,7 +51,7 @@ class MultiBootClass:
 		return None, (inventar or {}).get("lista")
 
 	def _citesteInventar(self, dupa=0):
-		"""Numai pe lucrator: o citire comuna, inclusiv pentru SystemInfo; None difera de lista goala."""
+		"""Only on the worker: a common read, including for SystemInfo; None differs from the empty list."""
 		with self._zavor:
 			if self._citire:
 				while self._citire:
@@ -70,7 +70,7 @@ class MultiBootClass:
 			else:
 				rez["lista"], rez["sloturi"] = lista, {}
 				cmd = modul.parametri(modul.linieComanda())
-				# Pe chkroot linia de comanda ramane cea a incarcatorului.
+				# On chkroot, the command line remains that of the bootloader.
 				montare = getattr(modul, "montareRadacina", None)
 				if montare:
 					dev, sub = montare()
@@ -89,8 +89,8 @@ class MultiBootClass:
 				if len(potrivite) == 1:
 					rez["loc"] = potrivite[0]
 				rez["mod"] = modul.modPornire()
-				# STARTUP si Recovery nu fac parte din contractul startupuriCitite.
-				# Se consulta numai daca sunt deja accesibile, fara alta montare.
+				# STARTUP and Recovery are not part of the startupuriCitite contract. They are
+				# consulted only if they are already accessible, without another mount.
 				dosar = self.getBootDevice()
 				if dosar:
 					rez["recovery"] = os.path.isfile(os.path.join(dosar, STARTUP_RECOVERY))
@@ -113,12 +113,12 @@ class MultiBootClass:
 		return rez
 
 	def _fotografie(self):
-		"""Accesul extensiilor nu asteapta discul; primul rezultat este pregatit in fundal."""
+		"""Extension access does not wait for the disk; the first result is prepared in the background."""
 		with self._zavor:
 			rez = self._inventar
 			if not self._citire and not self._programat and \
 				(rez is None or (rez["sloturi"] is None and time.monotonic() - self._cand >= 2)):
-				# Rezerva pornirea firului ca apelurile vecine sa nu porneasca alte fire.
+				# Reserves the thread start so that neighboring calls do not start other threads.
 				self._programat = True
 				def citeste():
 					try:
@@ -133,12 +133,12 @@ class MultiBootClass:
 			return rez
 
 	def getBootSlots(self):
-		"""Inventarul pregatit numai prin citire, cu aceleasi campuri ca SystemInfo."""
+		"""Inventory prepared only by reading, with the same fields as SystemInfo."""
 		sloturi = (self._fotografie() or {}).get("sloturi") or {}
 		return dict((loc, dict(date)) for loc, date in sloturi.items())
 
 	def getCurrentSlotCode(self):
-		"""Locul pornit, din parametri si montarea radacinii; sir gol cand nu e dovedit."""
+		"""The booted location, from parameters and root mount; empty string when not proven."""
 		return (self._fotografie() or {}).get("loc", "")
 
 	def getCurrentSlotAndBootCodes(self):
@@ -155,7 +155,7 @@ class MultiBootClass:
 		return ""
 
 	def getStartupFile(self, slotCode=None):
-		"""Numele real al fisierului locului (STARTUP_N sau, pe AX HD51, STARTUP_LINUX_N_BOXMODE_M)."""
+		"""The real name of the location file (STARTUP_N or, on AX HD51, STARTUP_LINUX_N_BOXMODE_M)."""
 		loc = str(self.getCurrentSlotCode() if slotCode in (None, "") else slotCode)
 		dosar, lista = self._startupuri()
 		for (n, nume, date) in lista or ():
@@ -168,7 +168,7 @@ class MultiBootClass:
 		return bool(self.getBootSlots().get(loc, {}).get("rootsubdir"))
 
 	def getSlotImageList(self, callback):
-		"""Lista imaginilor din locuri o arata ecranul nostru; aici raspunsul e lista goala, imediat."""
+		"""The list of images from locations is shown by our screen; here the response is the empty list, immediately."""
 		if callback:
 			callback({})
 

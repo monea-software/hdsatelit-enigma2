@@ -1,6 +1,6 @@
 /* Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
- * Mutarea unei singure folosiri CA cand FCC primeste decodorul vizibil.
+ * Moving a single CA usage when FCC receives the visible decoder.
  */
 #ifndef HDS_CA_DEMUX_H
 #define HDS_CA_DEMUX_H

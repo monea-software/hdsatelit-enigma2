@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# Datele comune pentru LCD si previzualizare. Fara Pillow, ecran sau scrieri.
+# Common data for LCD and preview. No Pillow, screen or writes.
 
 import math
 import time
@@ -93,8 +93,8 @@ def _epg(ctx, i, acum, sincronizat):
 	durata = _numar(_apel(e, "getDuration"), 0)
 	sfarsit = inceput + durata if inceput is not None and durata is not None and durata > 0 else None
 	valid = sfarsit is not None and math.isfinite(sfarsit)
-	# Un titlu poate exista fara interval valabil. Bara nu apare in acel caz,
-	# nici pentru un eveniment ramas in cache dupa sfarsit sau inainte de inceput.
+	# A title can exist without a valid interval. The bar does not appear in that
+	# case, nor for an event remaining in cache after the end or before the start.
 	progres = None
 	if valid and sincronizat and inceput <= acum < sfarsit:
 		progres = (acum - inceput) / durata
@@ -104,7 +104,7 @@ def _epg(ctx, i, acum, sincronizat):
 
 
 def _canal(ctx, detalii, acum, sincronizat, confirmat=True):
-	# Cifrele cerute nu apartin inca serviciului redat: nicio sigla sau EPG vechi.
+	# Requested digits do not belong to the rendered service yet: no logo or old EPG.
 	if not confirmat:
 		return dict(numar=_text(detalii.get("valoare")), nume="", sigla="",
 			confirmat=False, emisiune=None, urmatoarea=None)
@@ -125,7 +125,7 @@ def _sonor(detalii):
 		try:
 			from enigma import eDVBVolumecontrol
 			v = eDVBVolumecontrol.getInstance()
-			# getVolume conserveaza valoarea si cand isMuted este adevarat.
+			# getVolume preserves the value even when isMuted is true.
 			volum, mut = v.getVolume(), bool(v.isMuted())
 		except Exception:
 			pass
@@ -146,14 +146,14 @@ def _inregistrari(ctx, detalii):
 
 
 def _inregistrare(ctx, detalii, acum, sincronizat):
-	# Serviciul inregistrat poate fi altul decat canalul vazut pe televizor.
+	# The recorded service can be different from the channel watched on the TV.
 	timere = _catalog()._timereCareMerg(ctx)
 	serviciu = detalii.get("serviciu_inregistrare")
 	if serviciu is not None:
 		timere = [t for t in timere if getattr(t, "record_service", None) == serviciu]
 	if not timere:
 		return None
-	# Mesajul REC anunta pornirea; luam cea mai recenta inregistrare cunoscuta.
+	# REC message announces start; we take the most recent known recording.
 	t = max(timere, key=lambda t: _numar(getattr(t, "begin", None), 1) or 0)
 	ref = getattr(t, "service_ref", None)
 	nume_canal = _text(_apel(ref, "getServiceName"))
@@ -208,7 +208,7 @@ def _vreme(detalii, acum, sincronizat):
 		cod = V._codPrognoza(z.get("cod", v.get(nume + "_cod")))
 		mini = _numar(z.get("min", v.get(nume + "_min")), -150, 100)
 		maxi = _numar(z.get("max", v.get(nume + "_max")), -150, 100)
-		# Fara data nu atribuim temperaturile unei zile presupuse.
+		# Without a date, we do not attribute temperatures to a presumed day.
 		if data is None:
 			cod, mini, maxi = None, None, None
 		eticheta = _("Fără date")
@@ -227,12 +227,12 @@ def _vreme(detalii, acum, sincronizat):
 
 
 def scena(ctx, id_data="ceas.ora", text="", pereche=None, acum=None, detalii=None):
-	"""Snapshot de valori pentru randare, fara acces la dispozitiv sau retea sincrona.
+	"""Snapshot of values for rendering, without access to the device or synchronous network.
 
-	`acum` este timpul UNIX, nu monotonic. `detalii` accepta valoare (evenimentul
-	brut), imagine, format, titlu, stins, picon_mode, confirmat, asteptare si
-	personaj. Probele pot injecta sincronizat, mut, volum, inregistrari, vreme,
-	unitate. Progresul este fractie 0..1 sau None; lipsa nu devine zero.
+	`acum` is UNIX time, not monotonic. `detalii` accepts value (raw event),
+	image, format, title, off, picon_mode, confirmed, standby, and character.
+	Probes can inject synchronized, mute, volume, recordings, weather, unit.
+	Progress is a fraction 0..1 or None; missing does not become zero.
 	"""
 	detalii = dict(detalii or {})
 	acum = _numar(acum if acum is not None else _apel(ctx, "acum"))
@@ -321,7 +321,7 @@ def scena(ctx, id_data="ceas.ora", text="", pereche=None, acum=None, detalii=Non
 		c = _canal(ctx, detalii, acum, sincronizat)
 		rez.update(pagina="lipsa_semnal", titlu=_("Lipsă semnal"), valoare="!", canal=c, detaliu=c["nume"])
 	elif id_data == "evenimente.actualizare":
-		# True este semnalul de pornire fara procent, nu valoarea numerica 1.
+		# True is the start signal without percentage, not the numerical value 1.
 		n = _numar(val, 0, 100)
 		rez.update(pagina="actualizare", titlu=_("Actualizare"),
 			valoare=("%d" % n) if n is not None else "", progres=n / 100.0 if n is not None else None,
@@ -339,24 +339,24 @@ def scena(ctx, id_data="ceas.ora", text="", pereche=None, acum=None, detalii=Non
 	elif pereche and pereche[0] == "bara":
 		rez["progres"] = _numar(pereche[1], 0, 1)
 	if not sincronizat and id_data in ORE_CALENDAR + DATE_CALENDAR:
-		# Duratele si sursa orei raman utile; numai calendarul cere ora sigura.
+		# Durations and time source remain useful; only the calendar requires certain time.
 		rez["valoare"] = "--:--" if id_data in ORE_CALENDAR else ""
 		rez["progres"] = None
 	return rez
 
 
-# Temele mari de la „Tema afișajului” (randarea: HdsAfisajRandare._temaMare).
+# Large themes from "Display theme" (rendering: HdsAfisajRandare._temaMare).
 TEME_MARI = ("picon_mare", "text_mare", "ora_urmatoarea", "picon_ora", "picon_emisiune", "picon_ora_emisiune", "canal_progres_ora")
-# temele mari care arata piconul canalului; cele cu emisiunea de acum si cu bara ei de progres (rotunjita la 1%, ca
-# cadrul sa nu se refaca la fiecare secunda; se vede dupa „Bara de progres colorată”)
+# large themes that show the channel picon; those with the current program and its progress bar (rounded to 1%,
+# so the frame doesn't refresh every second; visible after "Colored progress bar")
 TEME_CU_PICON = ("picon_mare", "picon_ora", "picon_emisiune", "picon_ora_emisiune")
 TEME_CU_BARA = ("picon_emisiune", "picon_ora_emisiune", "canal_progres_ora")
 
 
 def scenaTema(ctx, tema, acum=None, detalii=None):
-	"""Pagina unei teme mari: canalul privit (numele, piconul, emisiunea de acum si urmatoarea) si ora. Fara
-	progresul emisiunii, cadrul se schimba numai cu ora, canalul sau emisiunea; temele cu bara (TEME_CU_BARA) il au
-	rotunjit la 1%, deci cadrul se reface cel mult o data la 1% din emisiune."""
+	"""Page of a large theme: watched channel (name, picon, current and next program) and time. Without program
+	progress, the frame changes only with the time, channel, or program; themes with a bar (TEME_CU_BARA) have it
+	rounded to 1%, so the frame refreshes at most once per 1% of the program."""
 	if tema not in TEME_MARI:
 		raise ValueError("Tema necunoscuta")
 	detalii = dict(detalii or {})

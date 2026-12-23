@@ -2,15 +2,15 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsCopieImagine: ecranul „Copia completă a imaginii” (Meniu > Setări > Software & Firmware, langa „Copia setărilor”).
-# Logica e in Components/HdsCopieImagine.py, aceeasi pentru pagina web /image-backup (HdsWebControl/copie_imagine_web.py).
+# HdsCopieImagine: "Full Image Backup" screen (Menu > Settings > Software & Firmware, next to "Settings Backup").
+# Logic is in Components/HdsCopieImagine.py, same for the /image-backup web page (HdsWebControl/copie_imagine_web.py).
 #
-# Cat mai putini pasi: stickul cu cel mai mult loc e ales singur, OK (sau VERDE) pe „Fă copia acum” o porneste, fara
-# intrebari (copia numai citeste de pe receptor). Copia merge pe firul ei: pasul, procentul si timpul ramas se vad aici
-# si in web; EXIT inchide ecranul si copia continua (la sfarsit un mesaj pe televizor), GALBEN o opreste. Copia se pune
-# inapoi cu „Imagine nouă de pe stick”, ca orice imagine de pe site.
+# As few steps as possible: the stick with the most space is chosen automatically, OK (or GREEN) on "Make backup now" starts it,
+# without questions (backup only reads from the receiver). The backup runs on its own thread: step, percentage, and time remaining are
+# visible here and on the web; EXIT closes the screen and the backup continues (at the end a message on the TV), YELLOW stops it. The
+# backup is restored with "New image from stick", like any image from the site.
 #
-# Skinul: cel de rezerva al scanerelor (Screens/ScanerCablu.skin_rezerva), pe orice tema, ca HdsCopieSetariScreen.
+# Skin: the fallback for scanners (Screens/ScanerCablu.skin_rezerva), on any theme, like HdsCopieSetariScreen.
 
 from Components.ActionMap import ActionMap
 from Components.Label import Label
@@ -29,7 +29,7 @@ def _nimic():
 
 
 class HdsCopieImagineScreen(Screen):
-	"""Randurile: „Fă copia acum”, „Locul copiei”, „Caută din nou”."""
+	"""Rows: "Backup now", "Backup location", "Search again"."""
 
 	def __init__(self, session):
 		Screen.__init__(self, session)
@@ -95,7 +95,7 @@ class HdsCopieImagineScreen(Screen):
 		self.onLayoutFinish.append(self._laInceput)
 		C.ecrane.append(self)
 
-	# ---- starea ----
+	# ---- status ----
 	def _laInceput(self):
 		self.cautaDinNou()
 		if C.ocupat() or self._surse().get("pending"):
@@ -147,7 +147,7 @@ class HdsCopieImagineScreen(Screen):
 				return m
 		return None
 
-	# ---- desenul ----
+	# ---- drawing ----
 	def _surse(self):
 		return getattr(C, "locuriCopie", lambda: {})()
 
@@ -195,14 +195,14 @@ class HdsCopieImagineScreen(Screen):
 		sursa = (_("Imaginea sursă: %s") % self._numeSursa(surse) + ". ") if surse.get('enabled') else ""
 		if self.mediu() is None:
 			return sursa + self._text_medii
+		punere = C.textPunere()
 		if self._text_medii:
-			return (self._text_medii + "\n" + C.textParole() + "\n" + sursa
+			return ((punere + "\n" if punere else "") + self._text_medii + "\n" + C.textParole() + "\n" + sursa
 				+ _("Copia merge pe %s.") % self.mediu()["nume"])
 		despre = C.textDespre() + "\n" + C.textParole() + "\n"
 		partitii = getattr(C, "textPartitii", lambda: "")()
 		if partitii:
 			despre += partitii + "\n"
-		punere = C.textPunere()
 		if punere:
 			despre += punere + "\n"
 		copii = C.textCopii(self.mediu()["id"])
@@ -240,7 +240,7 @@ class HdsCopieImagineScreen(Screen):
 		curent = self["lista"].getCurrent()
 		return curent[1] if curent else None
 
-	# ---- tastele ----
+	# ---- keys ----
 	def sus(self):
 		self["lista"].selectPrevious()
 		self._arata()
@@ -311,7 +311,7 @@ class HdsCopieImagineScreen(Screen):
 			return
 		try:
 			from Components.config import configfile
-			configfile.save()  # setarile de acum intra in copie
+			configfile.save()  # current settings are included in the backup.
 		except Exception as eroare:
 			print("[HdsCopieImagine] setarile: %r" % (eroare,))
 		self._mesaj = ""

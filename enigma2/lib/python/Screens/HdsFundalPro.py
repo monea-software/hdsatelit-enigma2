@@ -2,13 +2,13 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsFundalPro: "Fundalul temei Pro" (Meniu > Interfata si aspect), fundalurile tematice puse peste tema Pro (TPR, Eduard
-# 04.11 si 08.11). Lista: "Pro, cum e acum, fara fundal", temele din receptor, apoi cele de pe serverul nostru (citite pe un
-# fir, cu previzualizare). Un singur pas: Sus / Jos alege, OK sau Verde pune fundalul; tema de pe server se descarca singura,
-# apoi interfata reporneste singura (skinul se citeste numai la pornire). Rosu sau EXIT inchide. Logica, dosarele si
-# descarcarea: Components/HdsFundalPro.py, aceeasi cu sectiunea "Fundalul temei Pro" de pe pagina web /tema-tv.
+# HdsFundalPro: "Pro theme background" (Menu > Interface and appearance), thematic backgrounds placed over the Pro theme (TPR,
+# Eduard 04.11 and 08.11). List: "Pro, as it is now, no background", themes from the receiver, then those from our server (read
+# on a thread, with preview). A single step: Up / Down chooses, OK or Green applies the background; the theme from the server
+# downloads itself, then the interface restarts itself (skin is read only at boot). Red or EXIT closes. Logic, folders,
+# and download: Components/HdsFundalPro.py, same as the "Pro theme background" section on the /tema-tv web page.
 #
-# Skinul: HdsFundalPro din skin.xml / skin_pro.xml daca exista; altfel rezerva de mai jos, pe 1280.
+# Skin: HdsFundalPro from skin.xml / skin_pro.xml if it exists; otherwise fallback below, on 1280.
 
 from Screens.Screen import Screen
 from Components.ActionMap import ActionMap
@@ -40,7 +40,7 @@ SKIN_REZERVA = """
 
 
 class HdsFundalPro(Screen):
-	"""Fundalul temei Pro: Sus / Jos alege, OK sau Verde pune fundalul (descarcarea si repornirea singure)."""
+	"""Pro theme background: Up / Down selects, OK or Green sets the background (download and restart automatic)."""
 
 	def __init__(self, session):
 		self.skin = scaledSkin(SKIN_REZERVA)

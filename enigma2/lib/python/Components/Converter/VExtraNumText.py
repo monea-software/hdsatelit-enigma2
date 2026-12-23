@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Masuratorile sursei si timpul ei, in unitatile cerute de temele numerice."""
+"""Source measurements and its time, in units required by numeric skins."""
 import math
 import time
 from Components.Converter.Converter import Converter

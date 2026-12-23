@@ -2,53 +2,53 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsMozaic.py: mozaicul, adica toate canalele TV ale transponderului canalului de acum pe ecran deodata, pe 2, 4 sau 9
-# celule, cu pagini (cererea lui Eduard din 01.11.2026 12:57 si precizarea din 14.11.2026 21:06: o tasta cand esti pe
-# canal deschide mozaicul cu toate canalele de pe transponderul lui; de acolo treci pe 2, 4 sau 9, fiecare cu pagini).
+# HdsMozaic.py: mosaic, i.e., all TV channels of the current channel's transponder on screen at once, on 2, 4 or 9
+# cells, with pages (Eduard request from 01.11.2026 12:57 and specification from 14.11.2026 21:06: a key when on a
+# channel opens the mosaic with all channels on its transponder; from there you switch to 2, 4 or 9, each with pages).
 #
-# Cum se vad celulele (toate canalele unui transponder vin pe acelasi tuner, deci mozaicul nu ocupa alt tuner):
-# - celula aleasa e VIE, cu sunet: decodorul 0 (canalul principal) cu fereastra video mutata pe celula;
-# - a doua imagine vie, unde placa are a doua fereastra video (/proc/stb/vmpeg/1, PiP): pe 2 sta pe cealalta celula
-#   (amandoua vii); pe 4 si 9 trece pe rand prin celelalte celule ale paginii, cate PE_CELULA_S, si lasa in urma o poza;
-# - celelalte celule arata ultima poza a canalului (dosarul pozelor din Components/HdsUltimaImagine.py, aceeasi cheie,
-#   deci pozele facute aici folosesc si la schimbarea canalului, si invers), cu numele canalului si emisiunea de acum;
-# - pe placile cu o singura fereastra video, decodorul 0 face la deschidere o runda prin canalele paginii fara poza,
-#   apoi revine pe celula aleasa (orice tasta opreste runda).
-# Pozele: decodorul 0 cu grab -v; a doua fereastra din captura compusa (grab fara -v; pe HiSilicon "composed DISP
-# snapshot" contine si fereastra PiP, masurat pe Octagon SF8008 14.11.2026; grab -i 1 acolo da tot decodorul 0),
-# decupata cu PIL pe un fir. Fara PIL: fara poza, celula ramane cu numele si emisiunea. Decodarea pe procesor nu e o
-# cale: FFmpeg-ul imaginii nu are decodoare video (recipes-local/ffmpeg).
+# How cells are viewed (all channels of a transponder come on the same tuner, so the mosaic does not occupy another tuner):
+# - chosen cell is LIVE, with sound: decoder 0 (main channel) with video window moved to the cell;
+# - second live image, where the board has a second video window (/proc/stb/vmpeg/1, PiP): on 2 it stays on the other cell
+#   (both live); on 4 and 9 it cycles through the other cells of the page, PE_CELULA_S at a time, leaving a snapshot behind;
+# - other cells show the last snapshot of the channel (snapshots folder from Components/HdsUltimaImagine.py, same key, so
+#   snapshots taken here are also used for channel switching, and vice versa), with the channel name and current program;
+# - on boards with a single video window, the 0 decoder makes a round through the page channels without picture upon opening,
+#   then returns to the chosen cell (any key stops the round).
+# Pictures: decoder 0 with grab -v; second window in the composed capture (grab without -v; on HiSilicon "composed DISP
+# snapshot" also contains the PiP window, measured on Octagon SF8008 14.11.2026; grab -i 1 there gives the whole decoder 0),
+# cropped with PIL on a thread. Without PIL: no picture, the cell remains with the name and show. Decoding on the processor is not
+# a way: the image FFmpeg does not have video decoders (recipes-local/ffmpeg).
 #
-# Partea de sus (pana la "efecte") nu importa nimic din enigma: o probeaza teste/test_moz_*.py pe PC.
+# The top part (up to "effects") imports nothing from enigma: it is tested by tests/test_moz_*.py on PC.
 
 import os
 
-ASEZARI = {2: (2, 1), 4: (2, 2), 9: (3, 3)}   # celule pe pagina -> (coloane, randuri)
+ASEZARI = {2: (2, 1), 4: (2, 2), 9: (3, 3)}   # cells per page -> (columns, rows)
 ALEGERI = (2, 4, 9)
 IMPLICIT = 9
-PE_CELULA_S = 5.0        # cat sta a doua imagine vie pe o celula inainte de poza (pe HiSilicon grab nu e sigur mai
-                         # devreme de ~5 s dupa pornirea unui canal: STADIU-K2C, paza capturilor PAUZA_ZAP_S)
-RUNDA_UNU_S = 5.0        # pe placile cu un decodor: cat sta decodorul 0 pe un canal in runda de la deschidere
-LATIME_COMPUS = 960      # latimea capturii compuse din care se decupeaza celula
+PE_CELULA_S = 5.0        # how long the second live image stays on a cell before the snapshot (on HiSilicon grab is not
+                         # reliable earlier than ~5 s after starting a channel: STADIU-K2C, capture pause PAUZA_ZAP_S)
+RUNDA_UNU_S = 5.0        # on boards with one decoder: how long decoder 0 stays on a channel in the round at opening
+LATIME_COMPUS = 960      # width of the composed capture from which the cell is cropped
 CALITATE = 70
-MIN_OCTETI = 2500        # ca HdsUltimaImagine: o poza mai mica e ecran negru sau canal nedecriptat
-TIPURI_TV = ("1", "11", "16", "19", "1F", "20", "86", "C3")   # tipurile din service_types_tv, hex ca in referinta
+MIN_OCTETI = 2500        # like HdsUltimaImagine: a smaller snapshot is a black screen or unencrypted channel
+TIPURI_TV = ("1", "11", "16", "19", "1F", "20", "86", "C3")   # types from service_types_tv, hex as in reference
 SERVICE_TYPES_TV = ("(type == 1) || (type == 17) || (type == 22) || (type == 25) || (type == 31) || (type == 32) || "
 	"(type == 134) || (type == 195)")
 
-# geometria la 1920x1080 (se scaleaza dupa ecranul interfetei)
+# geometry at 1920x1080 (scales according to the interface screen)
 BAZA_L, BAZA_H = 1920, 1080
-SUS = 84          # titlul si pagina
-JOS = 64          # bara tastelor
+SUS = 84          # title and page
+JOS = 64          # button bar
 MARGINE = 48
 SPATIU = 18
-ETICHETA = 64     # sub imagine: numarul si numele, apoi emisiunea
+ETICHETA = 64     # below image: number and name, then program
 CHENAR = 4
 
 
 def asezareEfectiva(aleasa, n):
-	"""-> 2, 4 sau 9: asezarea aleasa, dar cea mai mica in care incap toate canalele cand sunt mai putine
-	(3 canale cu 9 aleasa -> 4); n = numarul canalelor."""
+	"""-> 2, 4 or 9: chosen layout, but the smallest one that fits all channels when there are fewer (3
+	channels with 9 chosen -> 4); n = number of channels."""
 	try:
 		aleasa = int(aleasa)
 	except (TypeError, ValueError):
@@ -75,14 +75,14 @@ def paginaIndexului(i, pe_pagina):
 
 
 def celulelePaginii(pagina, pe_pagina, n):
-	"""indicii canalelor de pe pagina (cel mult pe_pagina)"""
+	"""channel indices on the page (at most pe_pagina)"""
 	inceput = pagina * pe_pagina
 	return list(range(inceput, min(n, inceput + pe_pagina)))
 
 
 def muta(i, directie, n, pe_pagina):
-	"""Noua celula aleasa dupa o sageata. stanga/dreapta: canalul de dinainte/urmator, si peste pagina (de pe ultimul
-	canal pe primul); sus/jos: randul de deasupra/dedesubt, cu trecere pe pagina vecina."""
+	"""New chosen cell after an arrow. left/right: previous/next channel, and across pages (from last to
+	first); up/down: row above/below, with transition to the neighboring page."""
 	if n <= 0:
 		return 0
 	coloane = coloaneRanduri(pe_pagina)[0]
@@ -93,13 +93,13 @@ def muta(i, directie, n, pe_pagina):
 		return (i - 1) % n
 	randuri = coloaneRanduri(pe_pagina)[1]
 	if randuri == 1 and directie in ("sus", "jos"):
-		# pe 1x2 nu sunt randuri: sus/jos = pagina vecina
+		# on 1x2 there are no rows: up/down = neighboring page
 		return paginaVecina(i, 1 if directie == "jos" else -1, n, pe_pagina)
 	if directie == "jos":
 		j = i + coloane
 		if j < n:
 			return j
-		# sub ultimul rand: ultima celula daca e pe alta pagina sau pe acelasi rand mai in stanga, altfel sus pe prima pagina
+		# below the last row: last cell if it's on another page or on the same row further to the left, otherwise up to the first page
 		if paginaIndexului(n - 1, pe_pagina) != paginaIndexului(i, pe_pagina) or (n - 1) // coloane > i // coloane:
 			return n - 1
 		return i % coloane
@@ -110,7 +110,7 @@ def muta(i, directie, n, pe_pagina):
 
 
 def paginaVecina(i, pas, n, pe_pagina):
-	"""P+ (pas 1) / P- (pas -1): acelasi loc pe pagina urmatoare/anterioara (circular); pe o pagina mai scurta, ultima celula"""
+	"""P+ (step 1) / P- (step -1): same position on next/previous page (circular); on a shorter page, the last cell"""
 	if n <= 0:
 		return 0
 	total = pagini(n, pe_pagina)
@@ -119,8 +119,8 @@ def paginaVecina(i, pas, n, pe_pagina):
 
 
 def urmatoareaDeVizitat(celule, vii, ultima):
-	"""Celula (indicele canalului) pe care merge a doua imagine vie dupa `ultima`: pe rand, prin celulele paginii care
-	nu sunt deja vii; None cand nu e niciuna."""
+	"""Cell (channel index) on which the second live image runs after `ultima`: in order, through the page cells that are
+	not already live; None when there is none."""
 	ramase = [c for c in celule if c not in vii]
 	if not ramase:
 		return None
@@ -137,8 +137,8 @@ def _scala(v, f):
 
 
 def geometrie(latime, inaltime, pe_pagina):
-	"""-> lista de pe_pagina celule, fiecare dict cu "video" (x, y, l, h; 16:9, centrata), "eticheta" (sub imagine) si
-	"chenar" (imaginea si eticheta, cu marginea selectiei), in pixelii ecranului interfetei."""
+	"""-> list of pe_pagina cells, each a dict with "video" (x, y, w, h; 16:9, centered), "label" (below image)
+	and "border" (image and label, with selection margin), in interface screen pixels."""
 	coloane, randuri = coloaneRanduri(pe_pagina)
 	f = float(latime) / BAZA_L
 	fy = float(inaltime) / BAZA_H
@@ -152,7 +152,7 @@ def geometrie(latime, inaltime, pe_pagina):
 	vid_l -= vid_l % 2
 	vid_h = int(vid_l * 9 / 16)
 	vid_h -= vid_h % 2
-	# grila centrata pe ecran
+	# grid centered on screen
 	tot_l = coloane * cel_l + (coloane - 1) * spatiu
 	tot_h = randuri * cel_h + (randuri - 1) * spatiu
 	x0 = (latime - tot_l) // 2
@@ -174,25 +174,25 @@ def geometrie(latime, inaltime, pe_pagina):
 
 
 def dreptunghiDecupare(video, latime_ecran, latime_captura=LATIME_COMPUS):
-	"""dreptunghiul celulei in captura compusa (latimea latime_captura): (stanga, sus, dreapta, jos) pentru PIL"""
+	"""cell rectangle in the composed capture (width latime_captura): (left, top, right, bottom) for PIL"""
 	f = float(latime_captura) / max(1, latime_ecran)
 	x, y, l, h = video
 	return (int(x * f), int(y * f), int((x + l) * f), int((y + h) * f))
 
 
 def interogareTransponder(namespace, tsid, onid):
-	"""referinta listei cu canalele TV ale transponderului (aceeasi forma ca "Transponder curent" din ChannelSelection)"""
+	"""reference list with TV channels of the transponder (same format as "Current Transponder" from ChannelSelection)"""
 	return "1:7:1:0:0:0:0:0:0:0:(channelID == %08x%04x%04x) && %s ORDER BY name" % (
 		namespace & 0xffffffff, tsid & 0xffff, onid & 0xffff, SERVICE_TYPES_TV)
 
 
 def campuriTransponder(ref_text):
-	"""(namespace, tsid, onid) din referinta unui canal DVB (campurile 7, 5, 6, hex), sau None (fisier, IPTV, gol)"""
+	"""(namespace, tsid, onid) from a DVB channel reference (fields 7, 5, 6, hex), or None (file, IPTV, empty)"""
 	campuri = (ref_text or "").split(":")
 	if len(campuri) < 10 or campuri[0] != "1":
 		return None
 	if len(campuri) > 10 and campuri[10].strip():
-		return None   # fisier sau flux din retea
+		return None   # file or network stream
 	try:
 		ns, tsid, onid = int(campuri[6], 16), int(campuri[4], 16), int(campuri[5], 16)
 	except ValueError:
@@ -208,36 +208,36 @@ def eTv(ref_text):
 
 
 def curata(ref_text):
-	"""referinta fara nume (primele 10 campuri + ':'), cum o asteapta playService si web-ul"""
+	"""reference without name (first 10 fields + ':'), as expected by playService and the web interface"""
 	campuri = (ref_text or "").split(":")
 	return ":".join(campuri[:10]) + ":" if len(campuri) >= 10 else ref_text
 
 
 def metodaPozeiDoi(exista=os.path.exists):
-	"""cum se ia poza celei de-a doua ferestre video: "compus" (HiSilicon: captura compusa a afisajului, cu fereastra PiP
-	la locul ei, decupata; grab -i e ignorat acolo, masurat pe SF8008 si citit in sursa aio-grab: getvideo_hisi nu
-	foloseste indicele) sau None (Broadcom si restul: captura completa pune numai decodorul 0 peste OSD; getvideo2 citeste
-	/dev/dvb/adapter0/video1 cu -i 1 pe cipurile 7376/7444/7252S/7278, dar neprobat pe un Vu+, deci nefolosit). Fara
-	metoda, pozele vin numai din decodorul 0 (runda de la deschidere)."""
+	"""how the second video window snapshot is taken: "composed" (HiSilicon: composed display capture, with PiP window
+	in place, cropped; grab -i is ignored there, measured on SF8008 and read in aio-grab source: getvideo_hisi
+	does not use the index) or None (Broadcom and others: full capture puts only decoder 0 over OSD; getvideo2 reads
+	/dev/dvb/adapter0/video1 with -i 1 on 7376/7444/7252S/7278 chips, but untested on a Vu+, so unused). Without
+	a method, snapshots come only from decoder 0 (round at opening)."""
 	return "compus" if exista("/proc/msp") or exista("/proc/hisi") else None
 
 
 def aDouaFereastra(numar_decodoare, exista=os.path.exists):
-	"""True cand placa poate arata a doua imagine vie: un al doilea decodor si fereastra lui (/proc/stb/vmpeg/1).
-	Pe SF8008 sunt 5 dispozitive video, dar numai 2 ferestre, deci niciodata setTarget(2+)."""
+	"""True when the board can show a second live image: a second decoder and its window (/proc/stb/vmpeg/1).
+	On SF8008 there are 5 video devices, but only 2 windows, so never setTarget(2+)."""
 	return (numar_decodoare or 1) > 1 and exista("/proc/stb/vmpeg/1")
 
 
 def fereastraDoiActiva(text):
-	"""HiSilicon: True cand /proc/msp/win0101 spune ca a doua fereastra arata imagine ("Enable : True"). Pe Octagon SF8008
-	(14.11.2026) ea a ramas "Enable: False" cu PiP pornit: atunci nu se face captura (ar iesi un dreptunghi negru)."""
+	"""HiSilicon: True when /proc/msp/win0101 says the second window shows an image ("Enable : True"). On Octagon SF8008
+	(14.11.2026) it remained "Enable: False" with PiP on: then no capture is made (it would result in a black rectangle)."""
 	for rand in (text or "").splitlines():
 		if rand.strip().startswith("Enable"):
 			return rand.split("|")[0].split(":", 1)[-1].strip().lower() == "true"
 	return False
 
 
-# ---------------------------------------------------------------- setarea (fara UsageConfig: se face la cerere)
+# ---------------------------------------------------------------- setting (without UsageConfig: done on demand)
 
 def initConfig():
 	from Components.config import config, ConfigSelection, ConfigSubsection
@@ -267,10 +267,10 @@ def tineMinteAsezarea(a):
 		pass
 
 
-# ---------------------------------------------------------------- efecte (pe receptor)
+# ---------------------------------------------------------------- effects (on receiver)
 
 def canaleTransponder(ref_text):
-	"""[(referinta curata, nume)] ale canalelor TV de pe transponderul canalului ref_text, in ordinea numelui"""
+	"""[(clean reference, name)] of TV channels on the ref_text channel's transponder, in name order"""
 	tp = campuriTransponder(ref_text)
 	if tp is None:
 		return []
@@ -289,8 +289,8 @@ def canaleTransponder(ref_text):
 
 
 def criptat(ref_text):
-	"""True cand lamedb stie canalul criptat, sau cand nu se poate afla. A doua fereastra porneste NUMAI canale necriptate:
-	pe Octagon (Sky, 14.11.2026), un al doilea canal criptat a luat decriptarea si imaginea cu sunet s-a facut neagra."""
+	"""True when lamedb knows the channel is encrypted, or when it cannot be determined. The second window starts ONLY unencrypted
+	channels: on Octagon (Sky, 14.11.2026), a second encrypted channel took the decryption and the image with sound went black."""
 	try:
 		from enigma import eDVBDB, eServiceReference
 		return bool(eDVBDB.getInstance().isCrypted(eServiceReference(ref_text)))
@@ -299,7 +299,7 @@ def criptat(ref_text):
 
 
 def aDouaFereastraArata(cale="/proc/msp/win0101"):
-	"""pe HiSilicon: a doua fereastra are imagine acum? (pe celelalte placi: True, nu se poate citi)"""
+	"""on HiSilicon: does the second window have an image now? (on other boards: True, cannot be read)"""
 	if not os.path.exists(cale):
 		return True
 	try:
@@ -319,7 +319,7 @@ def emisiuneaDeAcum(ref_text):
 
 
 def calePoza(ref_text):
-	"""calea pozei canalului in dosarul comun cu HdsUltimaImagine, sau None"""
+	"""path of the channel snapshot in the shared folder with HdsUltimaImagine, or None"""
 	from Components import HdsUltimaImagine as U
 	k = U.cheie(ref_text)
 	return U.calePoza(k) if k else None
@@ -334,7 +334,7 @@ def pozaExista(ref_text):
 
 
 def _pastreaza(tmp, ref_text):
-	"""muta poza temporara la locul canalului daca nu e aproape goala; curatenia dosarului ca HdsUltimaImagine"""
+	"""move temporary snapshot to channel location if not nearly empty; folder cleanup like HdsUltimaImagine"""
 	from Components import HdsUltimaImagine as U
 	cale = calePoza(ref_text)
 	try:
@@ -358,7 +358,7 @@ def _pastreaza(tmp, ref_text):
 
 
 def pozaDecodor0(ref_text, timp_max=8):
-	"""pe un fir: grab -v (decodorul 0, canalul cu sunet) -> poza canalului; True daca s-a pastrat"""
+	"""on a thread: grab -v (decoder 0, channel with sound) -> channel snapshot; True if saved"""
 	import subprocess
 	from Components import HdsUltimaImagine as U
 	os.makedirs(U.DOSAR, exist_ok=True)
@@ -372,7 +372,7 @@ def pozaDecodor0(ref_text, timp_max=8):
 
 
 def pozaFereastraDoi(ref_text, video, latime_ecran, metoda=None, timp_max=8):
-	"""pe un fir: poza celei de-a doua ferestre video (dreptunghiul `video` in pixelii interfetei); True daca s-a pastrat"""
+	"""on a thread: snapshot of the second video window (`video` rectangle in interface pixels); True if saved"""
 	import subprocess
 	from Components import HdsUltimaImagine as U
 	os.makedirs(U.DOSAR, exist_ok=True)

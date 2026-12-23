@@ -2,37 +2,37 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsCodorMpeg2.py: codorul de ecrane de pornire al imaginii, vazut din Python.
+# HdsCodorMpeg2.py: image boot screen encoder, seen from Python.
 #
-# Components/HdsEcranePornire.py face conversia NUMAI prin acest modul: converteste() cheama faceEcranPornire de mai
-# jos, fara nicio unealta de rezerva (gst-launch/mpeg2enc/ffmpeg nu au poarta de marime).
-# faceEcranPornire cheama functia din enigma2 (lib/gdi/ecranpornire.cpp), care:
-#   - citeste marimea pozei din antet si o opreste daca e prea mare, INAINTE de a cere memorie;
-#   - decodeaza JPG sau PNG cu libjpeg / libpng (amandoua deja in imagine);
-#   - intoarce poza dupa eticheta EXIF (poza de telefon tinut vertical);
-#   - o aduce la 1920x1080 fara deformare, taind simetric ce depaseste;
-#   - scrie un rand jos numai daca i se da unul (imaginea da textul gol: randul cu siturile si versiunea il scrie
-#     interfata peste poza, la pornire, Components/HdsSemnaturaPornire.py);
-#   - o codeaza ca un cadru I MPEG-2 (lib/gdi/mpeg2intra.cpp) si scrie fisierul cerut.
-# Deci receptorul nu are nevoie de nicio unealta din afara imaginii pentru poza omului.
+# Components/HdsEcranePornire.py performs the conversion ONLY through this module: converteste() calls faceEcranPornire
+# below, without any backup tool (gst-launch/mpeg2enc/ffmpeg do not have a size gate).
+# faceEcranPornire calls the function from enigma2 (lib/gdi/ecranpornire.cpp), which:
+#   - reads image size from header and stops if too large, BEFORE requesting memory;
+#   - decodes JPG or PNG with libjpeg / libpng (both already in image);
+#   - rotates image by EXIF tag (phone photo held vertically);
+#   - brings it to 1920x1080 without distortion, cropping symmetrically what exceeds;
+#   - writes a bottom row only if provided one (image gives empty text: the row with sites and version is written by the
+#     interface over the photo, at boot, Components/HdsSemnaturaPornire.py);
+#   - encodes it as an MPEG-2 I-frame (lib/gdi/mpeg2intra.cpp) and writes the requested
+# file. So the receiver does not need any tool outside the image for the user's picture.
 #
-# Fisierul care merge (/usr/share/backdrop.mvi) nu se atinge de aici: scriem fisierul cerut, iar HdsEcranePornire il
-# muta la locul lui (scrie in .nou si face os.replace).
+# The working file (/usr/share/backdrop.mvi) is not touched here: we write the requested file, and HdsEcranePornire moves
+# it to its place (writes to .nou and does os.replace).
 
 from enigma import faEcranPornire
 
-# Codul de cuantizare de pornire (1..31; mai mic = poza mai buna si fisier mai mare). 4 e cel din galeria retetei si
-# da fisiere sub 350 KB la poze obisnuite. Daca fisierul iese prea mare, functia din enigma2 reia singura cu o
-# cuantizare mai aspra.
+# Boot quantization code (1..31; lower = better photo and larger file). 4 is the one from the recipe gallery and gives files
+# under 350 KB for ordinary photos. If the file turns out too large, the enigma2 function retries on its own with
+# harsher quantization.
 CUANTIZARE = 4
 
 
 def N_(text):
-    """Marcheaza un text pentru xgettext (--keyword=N_) fara sa-l traduca acum: tabelul se traduce la folosire."""
+    """Marks a text for xgettext (--keyword=N_) without translating it now: table is translated at use."""
     return text
 
 
-# Ce a raspuns codorul, in vorbe pentru om (codurile sunt scrise in lib/gdi/ecranpornire.h); traduse la folosire
+# What the encoder replied, in human words (codes are written in lib/gdi/ecranpornire.h); translated at use.
 MESAJE = {
     -1: N_("poza nu mai există sau nu poate fi citită"),
     -2: N_("fișierul ales nu este o poză JPG sau PNG"),
@@ -46,7 +46,7 @@ MESAJE = {
 
 
 def _t(text):
-    """Traducerea enigma2 (functia _ din builtins), sau textul insusi pe PC."""
+    """Translation enigma2 (_ function from builtins), or the text itself on PC."""
     try:
         return _(text)  # noqa: F821
     except NameError:
@@ -54,10 +54,10 @@ def _t(text):
 
 
 def faceEcranPornire(cale_poza, cale_mvi, rand_jos=""):
-    """Poza omului -> cadru I MPEG-2 de 1920x1080, fara text (rand_jos gol) sau cu randul dat scris jos.
+    """User picture -> MPEG-2 I-frame of 1920x1080, without text (rand_jos empty) or with the given line written below.
 
-    Asa il cheama HdsEcranePornire.converteste(): intoarce ceva adevarat daca a scris fisierul, si arunca o exceptie
-    cu motivul daca nu (motivul ajunge in mesajul aratat omului).
+    That's how HdsEcranePornire.converteste() calls it: returns true if it wrote the file, and throws an exception with the
+    reason if not (reason reaches the message shown to the user).
     """
     cod = faEcranPornire(cale_poza, cale_mvi, rand_jos or "", CUANTIZARE)
     if cod:

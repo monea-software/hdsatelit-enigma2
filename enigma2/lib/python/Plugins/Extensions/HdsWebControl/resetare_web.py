@@ -2,28 +2,28 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# resetare_web.py: doua intrari din Meniu > Setari > Sistem & Dispozitive in interfata web (HdsWebControl):
-# - /reset-factory: Revenire la setarile din fabrica (factory_reset; pe televizor codul din data/menu.xml, cu
-#   intrebarea din Screens/FactoryReset.py). Aici: ce se pierde si ce ramane, o bifa obligatorie (Inteleg ca se pierd
-#   toate setarile, verificata si aici, nu numai in pagina), confirmarea in doi pasi, apoi aceiasi pasi ca pe televizor
-#   (Components/HdsResetareFabrica.reseteaza), pornit dupa 1,5 s ca raspunsul sa plece inainte de iesirea interfetei.
-# - /cleanup: Curatenia discului (hds_cleanup_wizard, Screens/CleanupWizard.py): aceleasi doua categorii, cu dosarul si
-#   marimea, golirea uneia cu confirmare in doi pasi si rezultatul (fisiere sterse, spatiu eliberat), din aceeasi logica
+# resetare_web.py: two entries from Menu > Settings > System & Devices in the web interface (HdsWebControl):
+# - /reset-factory: Return to factory settings (factory_reset; on TV the code from data/menu.xml, with the
+#   question from Screens/FactoryReset.py). Here: what is lost and what remains, a mandatory checkbox (I understand that
+#   all settings are lost, verified here, not just on the page), two-step confirmation, then the same steps as on the TV
+#   (Components/HdsResetareFabrica.reseteaza), started after 1.5s so the response leaves before the interface exits.
+# - /cleanup: Disk cleanup (hds_cleanup_wizard, Screens/CleanupWizard.py): same two categories, with folder and size,
+#   emptying one with two-step confirmation and result (deleted files, freed space), from the same logic
 #   (Components/HdsCuratenie.py).
-# Ambele actiuni se fac numai din browserul conectat (nu cu ?token=).
+# Both actions are done only from the connected browser (not with ?token=).
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/reset-factory                              daca exista valorile din fabrica, inregistrarile in curs
-#   POST /api/reset-factory-execute?inteleg=1&pas=intreaba    intrebarea si codul
-#   POST /api/reset-factory-execute?inteleg=1&cod=<cod>       resetarea (peste 1,5 s; interfata iese si porneste din nou)
-#   POST /api/reset-factory-execute?pas=renunta               codul nu mai e bun
-#   GET  /api/cleanup                                     categoriile cu marimile (pe un fir)
-#   POST /api/cleanup-clear?categorie=tmp|opkg_cache&pas=intreaba|renunta, sau &cod=<cod> (golirea, pe un fir)
-#   GET  /reset-factory, GET /cleanup                  paginile
+# Routes (common gateway of HdsJsonResource; anything that changes requires cookie, POST, same
+#   origin and CSRF header): GET /api/reset-factory if factory values exist, ongoing recordings
+#   POST /api/reset-factory-execute?understand=1&step=ask question and
+#   code POST /api/reset-factory-execute?understand=1&code=<code> reset (over 1,5 s; interface exits and
+#   starts again) POST /api/reset-factory-execute?step=cancel code
+#   no longer good GET /api/cleanup categories with sizes (on a thread) POST
+#   /api/cleanup-clear?category=tmp|opkg_cache&step=ask|cancel, or &code=<code> (emptying, on
+#   a thread) GET /reset-factory, GET /cleanup pages
 #
-# FIRUL: marimile si golirea citesc dosare intregi, deci merg pe un fir (meniu_comun_web.peFir), cate una odata;
-# raspunsul pleaca din firul enigma2. Resetarea ruleaza pe firul enigma2, ca pe televizor (ea opreste interfata).
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulele lor (R, Cu, A) si dosarele.
+# THREAD: sizes and emptying read entire folders, so they run on a thread (meniu_comun_web.peFir), one at a time;
+# the response leaves from thread enigma2. Reset runs on thread enigma2, like on the TV (it stops the interface).
+# The file imports nothing from enigma2 on load: PC tests provide their modules (R, Cu, A) and folders.
 
 CONFIRMARE_RESETARE = "resetare-fabrica"
 CONFIRMARE_CURATENIE = "curatenie"
@@ -32,7 +32,7 @@ TIMP_FIR_S = 300
 CHEI_RESETARE = ("inteleg", "pas", "cod", "antena")
 CHEI_CURATENIE = ("categorie", "pas", "cod")
 
-# cate o singura lucrare pe disc odata, in tot procesul (marimile sau golirea)
+# only one disk job at a time, in the whole process (sizes or emptying)
 _FIR = {"marimi": [False], "golire": [False]}
 
 
@@ -73,10 +73,10 @@ def _inregistrari(sesiune):
 		return 0
 
 
-# ------------------------------------------------------------------ revenirea la setarile din fabrica
+# ------------------------------------------------------------------ return to factory settings
 
 def stareResetare(R=None, sesiune=None):
-	"""Pentru GET /api/reset-factory."""
+	"""For GET /api/reset-factory."""
 	return {"result": True, "implicite": bool(_r(R).implicitele()), "inregistrari": _inregistrari(sesiune)}
 
 
@@ -94,7 +94,7 @@ def _detaliiResetare(R, sesiune):
 
 
 def reseteaza(argumente, R=None, A=None, sesiune=None, fabrica_ceas=None, iesire=None):
-	"""POST /api/reset-factory-execute, in doi pasi si numai cu bifa (inteleg=1). Refuzul pentru ?token= il da resursa."""
+	"""POST /api/reset-factory-execute, in two steps and only with the checkbox (understand=1). The refusal for ?token= is given by the resource."""
 	R = _r(R)
 	MC = _mc()
 	pas = argumente.get("pas", "")
@@ -125,10 +125,10 @@ def reseteaza(argumente, R=None, A=None, sesiune=None, fabrica_ceas=None, iesire
 		"pornește din nou; pagina se reîncarcă singură când receptorul răspunde și cere conectarea browserului.")}
 
 
-# ------------------------------------------------------------------ curatenia discului
+# ------------------------------------------------------------------ disk cleanup
 
 def marimi(Cu=None):
-	"""Pentru GET /api/cleanup (pe un fir: citeste dosare intregi)."""
+	"""For GET /api/cleanup (on a thread: reads entire folders)."""
 	return {"result": True, "categorii": _cu(Cu).marimi()}
 
 
@@ -138,8 +138,8 @@ def _ocupatDisc():
 
 
 def golesteIntrebare(argumente, Cu=None):
-	"""Pasii fara fir ai lui POST /api/cleanup-clear: cheia, renuntarea, intrebarea, codul. -> (raspuns, None) sau
-	(None, cheia) cand codul e bun si golirea poate porni."""
+	"""Non-threaded steps of POST /api/cleanup-clear: key, discard, question, code. -> (response, None) or (None,
+	key) when the code is good and emptying can start."""
 	Cu = _cu(Cu)
 	MC = _mc()
 	cheie = argumente.get("categorie", "")
@@ -163,7 +163,7 @@ def golesteIntrebare(argumente, Cu=None):
 
 
 def goleste(cheie, Cu=None):
-	"""Golirea propriu-zisa (pe un fir), ca Da pe ecran: rezultatul si marimile noi."""
+	"""Actual emptying (on a thread), like Yes on screen: result and new sizes."""
 	Cu = _cu(Cu)
 	_cheie, eticheta, cale, _excluse = Cu.categorie(cheie)
 	exista, sterse, eliberati = Cu.goleste(cheie)
@@ -177,7 +177,7 @@ def goleste(cheie, Cu=None):
 
 
 def _sigur(lucru):
-	"""lucru() pe fir; o exceptie devine raspuns de eroare (nu textul comun al firului)."""
+	"""work() on thread; an exception becomes an error response (not the common thread text)."""
 	def f():
 		try:
 			return lucru()
@@ -186,11 +186,11 @@ def _sigur(lucru):
 	return f
 
 
-# ------------------------------------------------------------------ rutele
+# ------------------------------------------------------------------ routes
 
 def rute(baza, resource, R=None, Cu=None, A=None, sesiune=None, fabrica_ceas=None, iesire=None):
-	"""({nume: resursa de sub /api}, {nume: resursa paginii}). `baza` e HdsJsonResource din plugin.py; `sesiune` e o
-	functie care intoarce sesiunea enigma2 (implicit cea tinuta de plugin.py)."""
+	"""({name: resource under /api}, {name: page resource}). `baza` is HdsJsonResource from plugin.py; `sesiune` is a
+	function that returns the enigma2 session (implicitly the one held by plugin.py)."""
 	MC = _mc()
 
 	def _ses():
@@ -200,7 +200,7 @@ def rute(baza, resource, R=None, Cu=None, A=None, sesiune=None, fabrica_ceas=Non
 			return None
 
 	class StareResetareResource(baza):
-		"""GET /api/reset-factory: numai citire."""
+		"""GET /api/reset-factory: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -222,10 +222,10 @@ def rute(baza, resource, R=None, Cu=None, A=None, sesiune=None, fabrica_ceas=Non
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # cu ?token= refuzat; din browser poarta cere POST
+			return self.render_POST(request)   # with ?token= refused; from browser port requires POST.
 
 	class CuratenieResource(baza):
-		"""GET /api/cleanup: numai citire, pe un fir."""
+		"""GET /api/cleanup: read-only, on a thread."""
 
 		def render_GET(self, request):
 			if _FIR["marimi"][0] or _FIR["golire"][0]:
@@ -240,7 +240,15 @@ def rute(baza, resource, R=None, Cu=None, A=None, sesiune=None, fabrica_ceas=Non
 			if refuz:
 				return self._eroare(request, refuz, 403)
 			try:
-				raspuns, cheie = golesteIntrebare(MC.argumente(request, CHEI_CURATENIE, 40), Cu)
+				args = MC.argumente(request, CHEI_CURATENIE, 40)
+				if args.get("categorie") == "memorie" and args.get("pas") == "curata":
+					if request.method != b"POST":
+						return self._eroare(request, "POST", 405)
+					if _FIR["golire"][0] or _FIR["marimi"][0]:
+						return self._raspunde(request, _ocupatDisc())
+					from Components import HdsJurnalSistem
+					return MC.peFir(request, _sigur(HdsJurnalSistem.curataMemoria), _FIR["golire"], TIMP_FIR_S, fabrica_ceas)
+				raspuns, cheie = golesteIntrebare(args, Cu)
 			except Exception as eroare:
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 			if raspuns is not None:
@@ -249,7 +257,7 @@ def rute(baza, resource, R=None, Cu=None, A=None, sesiune=None, fabrica_ceas=Non
 			return MC.peFir(request, _sigur(lambda: goleste(cheie, Cu)), _FIR["golire"], TIMP_FIR_S, fabrica_ceas)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # cu ?token= refuzat; din browser poarta cere POST
+			return self.render_POST(request)   # with ?token= refused; from browser port requires POST.
 
 	class AutomataResource(baza):
 		schimbaCeva = True
@@ -462,11 +470,11 @@ citeste();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -516,10 +524,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

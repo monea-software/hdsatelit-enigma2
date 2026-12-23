@@ -2,18 +2,18 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 """
-LogManager.py: Manager si vizualizator jurnale Enigma2.
+LogManager.py: Log manager and viewer Enigma2.
 
-STARE: clasele de ecran (LogManager,
-LogManagerViewLog, LogInfo) erau complet goale (doar "pass", nici macar
-mostenite din Screen) -- inaccesibile si nefunctionale.
-Scrise acum de la zero, cod propriu.
-De asemenea, comentariul vechi "config.logmanager e initializat in config.py" era
-fals -- config.logmanager nu exista nicaieri; acum il face Components/HdsJurnale.initConfig(), chemat la incarcarea
-acestui fisier (si de pagina web /system-logs).
-Si AutoLogManager/LogManagerPoller de mai jos nu sunt apelate de nicaieri -- raman
-scrise, gata de folosit cand cineva le adauga in mytest.py, dar nu pornesc
-singure la pornirea reala a receptorului inca.
+STATUS: screen classes (LogManager,
+LogManagerViewLog, LogInfo) were completely empty (just "pass", not even
+inherited from Screen) -- inaccessible and non-functional.
+Written now from scratch, own code.
+Also, the old comment "config.logmanager is initialized in config.py" was false
+-- config.logmanager didn't exist anywhere; now Components/HdsJurnale.initConfig() creates it, called on file
+load (and by /system-logs web page). And
+AutoLogManager/LogManagerPoller below are not called by anyone -- they remain
+written, ready to use when someone adds them to mytest.py, but they don't
+start automatically on actual receiver boot yet.
 """
 import os
 import time
@@ -28,18 +28,18 @@ from Components.ScrollLabel import ScrollLabel
 from Components.config import config
 from Components import HdsJurnale
 
-# Logica (lista, citirea, stergerea, setarile config.logmanager) e in Components/HdsJurnale.py, folosita si de pagina
-# web /system-logs (HdsWebControl/jurnale_sistem_web.py).
+# Logic (list, reading, deleting, config.logmanager settings) is in Components/HdsJurnale.py, also used by the
+# /system-logs web page (HdsWebControl/jurnale_sistem_web.py).
 CALE_JURNALE = HdsJurnale.CALE_JURNALE
-MARIME_MAX_AFISATA = HdsJurnale.MARIME_MAX_AFISATA  # un jurnal mai mare se citeste doar pe ultima portiune
+MARIME_MAX_AFISATA = HdsJurnale.MARIME_MAX_AFISATA  # a larger log is read only on the last portion.
 
-# config.logmanager se face la incarcare, ca inainte; HdsJurnale.initConfig verifica in config.content.items
-# (ConfigSubsection.__getattr__ arunca KeyError, nu AttributeError, pentru o cheie lipsa).
+# config.logmanager is created on load, as before; HdsJurnale.initConfig checks in config.content.items
+# (ConfigSubsection.__getattr__ throws KeyError, not AttributeError, for a missing key).
 HdsJurnale.initConfig()
 
 
 class AutoLogManager:
-    """Porneste pollerul de log-uri automat."""
+    """Starts the log poller automatically."""
     def __init__(self):
         try:
             LogManagerPoller()
@@ -48,7 +48,7 @@ class AutoLogManager:
 
 
 class LogManagerPoller:
-    """Poller pentru curatarea log-urilor periodica."""
+    """Poller for periodic log cleaning."""
     def __init__(self):
         from enigma import eTimer
         self._trim_timer = eTimer()
@@ -110,14 +110,14 @@ class LogManagerPoller:
             print(f"[LogManager] JobTrash error: {e}")
 
 
-# ------------------------------------------------------------------ ecrane reale
+# ------------------------------------------------------------------ real screens.
 def _listaJurnale():
-    """Fisierele din CALE_JURNALE, cele mai noi primele (Components/HdsJurnale.listaJurnale)."""
+    """Files from CALE_JURNALE, newest first (Components/HdsJurnale.listaJurnale)."""
     return HdsJurnale.listaJurnale()
 
 
 class LogInfo(Screen):
-    """Informatii generale: cate jurnale, cat spatiu ocupa, setarile de curatare automata."""
+    """General information: how many logs, how much space they occupy, automatic cleaning settings."""
     skin = """
     <screen name="LogInfo" resolution="1920,1080" position="center,center" size="900,420" title="Informații jurnale">
         <widget name="text" position="30,30" size="840,320" font="Regular;22" />
@@ -136,7 +136,7 @@ class LogInfo(Screen):
             "Păstrează cel mult %d jurnale de depanare, șterge tot ce e mai vechi de %d zile "
             "(curățare automată, rulează doar dacă AutoLogManager e pornit din codul principal)."
         ) % (dosar, numar, total_mb, pastrate, zile)
-        # jurnalul sistemului (unde se pastreaza) si serviciile de sistem (paznicul): randuri in plus, cu pagini (Sus/Jos)
+        # system log (where it is kept) and system services (the watchdog): extra rows, with pages (Up/Down).
         try:
             for eticheta, valoare in HdsJurnale.randuriInformatii():
                 text += "\n\n%s: %s" % (eticheta, valoare)
@@ -150,17 +150,17 @@ class LogInfo(Screen):
 
 
 class HdsLogManagerViewLog(Screen):
-    """Continutul unui singur fisier de jurnal, cu derulare."""
-    # HDSatelit (gasit la testare reala, live, in emulator -- blocaj real reprodus, "main
-    # thread is non-idle! display spinner!", capcana deja cunoscuta in acest depozit
-    # -- vezi HdsSoftwareUpdate/TempFanControl): clasa se numea `LogManagerViewLog`, nume care COLIDA cu
-    # `<screen name="LogManagerViewLog">` deja existent in skin.xml (pregatit pentru echivalentul
-    # altor imagini, cu un widget "list", nu "text") -- Enigma2 cauta INTAI dupa numele clasei in skin.xml
-    # INCARCAT, inaintea atributului `skin` din clasa Python (cf. `skin.py:readSkin()`). Ecranul se deschidea
-    # fara Traceback, dar widget-ul "text" nu exista in skinul GRESIT gasit ("warning, skin is missing
-    # element text"), skinAttributes ramanea None, iar ScrollLabel calcula un pageHeight NEGATIV -> bucla de
-    # paginare din ScrollLabel.setText() nu se mai oprea (blocaj real). Redenumit `Hds...`, consistent cu
-    # restul codului propriu, ca sa nu mai colideze cu nimic din skin.xml.
+    """Content of a single log file, with scrolling."""
+    # HDSatelit (found during real, live testing in emulator -- real freeze reproduced, "main
+    # thread is non-idle! display spinner!", trap already known in this repository --
+    # see HdsSoftwareUpdate/TempFanControl): the class was named `LogManagerViewLog`, a name that COLLIDED
+    # with `<screen name="LogManagerViewLog">` already existing in skin.xml (prepared for the equivalent
+    # of other images, with a "list" widget, not "text") -- Enigma2 searches FIRST by class name in LOADED
+    # skin.xml, before the `skin` attribute in the Python class (cf. `skin.py:readSkin()`). The screen opened
+    # without Traceback, but the "text" widget didn't exist in the WRONG skin found ("warning, skin is missing
+    # element text"), skinAttributes remained None, and ScrollLabel calculated a NEGATIVE pageHeight -> pagination
+    # loop in ScrollLabel.setText() didn't stop (real freeze). Renamed `Hds...`, consistent with the rest
+    # of the own code, so it no longer collides with anything in skin.xml.
     skin = """
     <screen name="HdsLogManagerViewLog" resolution="1920,1080" position="center,center" size="1600,900" title="Jurnal">
         <widget name="text" position="20,20" size="1560,820" font="Regular;20" scrollbarMode="showOnDemand" />
@@ -172,13 +172,13 @@ class HdsLogManagerViewLog(Screen):
         Screen.__init__(self, session)
         self._cale = cale_fisier
         self.setTitle(_("Jurnal: %s") % os.path.basename(cale_fisier))
-        # Continutul se citeste in constructor si se da direct la ScrollLabel(), tiparul folosit si de
-        # `HdsAbout` (Information.py) -- mai simplu si mai robust decat text gol + setText() mai tarziu.
+        # Content is read in the constructor and passed directly to ScrollLabel(), the pattern used by
+        # `HdsAbout` (Information.py) as well -- simpler and more robust than empty text + setText() later.
         continut = self._citesteJurnal(cale_fisier)
         self["text"] = ScrollLabel(continut)
         self["key_red"] = Button(_("Înapoi"))
-        # Sus, Jos, Stanga, Dreapta dau pagina (si tinute apasat); ridicarea tastei nu face nimic, dar e legata, ca
-        # jurnalul enigma2 sa nu scrie „unknown action”
+        # Up, Down, Left, Right page (and held down); releasing the key does nothing, but it is bound, so the
+        # enigma2 log doesn't write "unknown action".
         text = self["text"]
         directii = {"up": text.pageUp, "down": text.pageDown, "left": text.pageUp, "right": text.pageDown}
         for s in ("up", "down", "left", "right"):
@@ -186,8 +186,8 @@ class HdsLogManagerViewLog(Screen):
             directii[s + "Up"] = self._nimic
         directii.update({"cancel": self.close, "red": self.close})
         self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions", "DirectionActions"], directii, -2)
-        # CH+ si CH- (si |<< >>|) dau si ele pagina, ca in „Informatii despre sistem”; tastele colorate din acelasi
-        # context: rosu inchide, celelalte nimic (altfel jurnalul scrie „unknown action”)
+        # CH+ and CH- (and |<< >>|) also page, like in "System Information"; colored keys in the same context:
+        # red closes, others nothing (otherwise the log writes "unknown action").
         self["pagini"] = ActionMap(["ChannelSelectBaseActions"], {
             "nextBouquet": text.pageUp,
             "prevBouquet": text.pageDown,
@@ -206,16 +206,16 @@ class HdsLogManagerViewLog(Screen):
         return HdsJurnale.citesteJurnal(cale_fisier)
 
 
-# Numele cerut de pluginuri pastreaza clasa si skinul propriu al vizualizatorului.
+# Name requested by plugins keeps the viewer's own class and skin.
 LogManagerViewLog = HdsLogManagerViewLog
 
 
 class HdsLogManager(Screen):
-    """Lista jurnalelor din CALE_JURNALE; OK deschide jurnalul selectat, Verde porneste sau opreste "Jurnal detaliat"
-    (config.crash.enabledebug, cu intrebarea repornirii interfetei), Galben sterge, Albastru arata info."""
-    # HDSatelit: redenumit din `LogManager` -- acelasi motiv ca `HdsLogManagerViewLog` de mai
-    # sus, `<screen name="LogManager">` exista deja in skin.xml (widget "list"/"LogsSize", nu "lista"/
-    # butoanele proprii) -- fara redenumire, ecranul ar fi luat skinul gresit la fel de tacut.
+    """List of logs from CALE_JURNALE; OK opens the selected log, Green starts or stops "Detailed log"
+    (config.crash.enabledebug, with the interface restart question), Yellow deletes, Blue shows info."""
+    # HDSatelit: renamed from `LogManager` -- same reason as `HdsLogManagerViewLog` above,
+    # `<screen name="LogManager">` already existed in skin.xml (widget "list"/"LogsSize", not "list"/own
+    # buttons) -- without renaming, the screen would have taken the wrong skin just as silently.
     skin = """
     <screen name="HdsLogManager" resolution="1920,1080" position="center,center" size="1200,700" title="Manager jurnale">
         <widget name="lista" position="30,30" size="1140,560" font="Regular;22" itemHeight="40" scrollbarMode="showOnDemand" />
@@ -243,12 +243,12 @@ class HdsLogManager(Screen):
                 "yellow": self._sterge,
                 "blue": self._informatii,
             }, -2)
-        # HDSatelit (gasit la proba in emulator, cu 2 jurnale false):
-        # `MenuList` se creeaza O SINGURA DATA aici, in constructor; `_reincarca()` foloseste `.setList()`,
-        # NU mai reasigneaza `self["lista"]` la un obiect nou. Reasignarea dupa ce ecranul e deja construit
-        # nu re-leaga widget-ul C++ -- lista vizibila ramanea NESCHIMBATA dupa o stergere (jurnalul disparea
-        # de pe disc, dar tot aparea in lista, cu riscul real ca urmatoarea stergere sa loveasca alt fisier
-        # decat cel aratat userului). Tiparul corect e deja folosit in HdsCrashlogAutoSubmit.
+        # HDSatelit (found during test in emulator, with 2 false logs):
+        # `MenuList` is created ONLY ONCE here, in the constructor; `_reincarca()` uses `.setList()`, NO LONGER
+        # reassigns `self["list"]` to a new object. Reassigning after the screen is already built does not re-bind
+        # the C++ widget -- the visible list remained UNCHANGED after a deletion (the log disappeared from disk, but
+        # still appeared in the list, with the real risk that the next deletion would hit a different file than
+        # the one shown to the user). The correct pattern is already used in HdsCrashlogAutoSubmit.
         self["lista"] = MenuList([])
         self._jurnale = []
         self._reincarca()
@@ -273,8 +273,8 @@ class HdsLogManager(Screen):
         cale = self._selectat()
         if not cale:
             return
-        # HDSatelit: adaugata confirmarea, care lipsea (ca la `HdsCrashlogAutoSubmit`/`CleanupWizard`, care
-        # confirma). Tiparul e identic.
+        # HDSatelit: added confirmation, which was missing (like in `HdsCrashlogAutoSubmit`/`CleanupWizard`, which
+        # confirms). The pattern is identical.
         self.session.openWithCallback(
             lambda raspuns: self._dupaConfirmareStergere(raspuns, cale),
             MessageBox,
@@ -292,7 +292,7 @@ class HdsLogManager(Screen):
     def _informatii(self):
         self.session.open(LogInfo)
 
-    # ---- "Jurnal detaliat" (randul 825 din TODO, P4; perechea web: /system-logs)
+    # ---- "Detailed log" (825 row in TODO, P4; web pair: /system-logs).
     @staticmethod
     def _textVerde():
         return _("Detaliat: Da") if HdsJurnale.jurnalDetaliat() else _("Detaliat: Nu")
@@ -301,7 +301,7 @@ class HdsLogManager(Screen):
         pornit = HdsJurnale.puneJurnalDetaliat(not HdsJurnale.jurnalDetaliat())
         self["key_green"].setText(self._textVerde())
         if pornit == HdsJurnale.detaliatActiv():
-            # interfata de acum scrie deja asa (o schimbare intoarsa): nimic de repornit
+            # current interface already writes like this (a reverted change): nothing to restart.
             return
         if pornit:
             text = _("Jurnalul detaliat scrie tot ce face interfața, pentru găsirea unei probleme, în %s "

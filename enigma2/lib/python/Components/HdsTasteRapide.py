@@ -2,9 +2,9 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Setarile comune ale ecranului si paginii /shortcuts.
-# Functia obisnuita lasa tasta pe hartile barei, dupa telecomanda si canal.
-# Numele setarilor vechi raman valabile. Nicio dependenta nativa la import.
+# Common settings for the screen and /shortcuts page. The
+# usual function leaves the key on the bar maps, according to the remote and
+# channel. Old setting names remain valid. No native dependency on import.
 
 try:
 	_
@@ -14,11 +14,11 @@ except NameError:
 
 
 def text_tasta(cheie, text, traducere=None):
-	"""Textul unui rand din BUTOANE, SCURTE sau PROFIL_SETARI in limba de acum.
+	"""The text of a row from BUTTONS, SHORTCUTS or PROFIL_SETARI in the current language.
 
-	Listele se fac la import, uneori inainte sa fie pusa traducerea enigma2; atunci _ e cel de rezerva de mai sus si
-	randurile raman in romana (ecranul tastelor in turca pe Solo SE, Ozgur, 11.11.2026). De aceea se traduc din nou la
-	afisare; un text deja tradus trece neschimbat. traducere: functia paginii web (altfel cea a enigma2)."""
+	Lists are made at import, sometimes before the enigma2 translation is applied; then _ is the fallback from above and
+	rows remain in Romanian (key screen in Turkish on Solo SE, Ozgur, 11.11.2026). That is why they are translated again at
+	display; an already translated text passes unchanged. translation: web page function (otherwise enigma2's)."""
 	t = traducere
 	if t is None:
 		try:
@@ -35,17 +35,17 @@ def text_tasta(cheie, text, traducere=None):
 
 
 def _tr(text):
-	"""Traducerea enigma2 de acum (alegerile si textele actiunilor, facute la import; vezi text_tasta)."""
+	"""Current enigma2 translation (choices and action texts, made at import; see text_tasta)."""
 	return text_tasta("", text)
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textele date lui _tr se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_), no effect: texts given to _tr are translated upon use."""
 	return text
 
 
 def comuta_traducere():
-	"""Opreste ambele surse; la reluare readuce numai ce era pornit."""
+	"""Stops both sources; upon resume it only brings back what was enabled."""
 	import json
 	from Components.config import config, configfile, ConfigText
 	from Components import HdsTraducereSubtitrari as T, HdsVorbire as V
@@ -61,7 +61,7 @@ def comuta_traducere():
 		try:
 			valori = json.loads(semn.value)
 		except (ValueError, TypeError):
-			# Preia numai preferintele pluginului de proba, daca a fost oprit inaintea actualizarii.
+			# Takes only the test plugin preferences, if it was stopped before the update.
 			try:
 				with open("/etc/enigma2/hdsatelit/traducere-comuta.json") as f:
 					vechi = json.load(f)
@@ -73,7 +73,7 @@ def comuta_traducere():
 	for element, valoare in ((v.pornit, valori[1]), (t.pornit, valori[0])):
 		element.value = valoare
 		element.save()
-	# Invalideaza si cererile deja pornite, chiar daca notificatorii nu au fost legati inca.
+	# Invalidates even already started requests, even if notifiers have not been bound yet.
 	V.setariSchimbate()
 	T.instanta().setariSchimbate()
 	T.puneLegatura()
@@ -84,38 +84,40 @@ def comuta_traducere():
 ACTIUNI_DISPONIBILE = [
 	("default", _("Funcția obișnuită")),
 	("none", _("Nimic")),
-	# Ozgur (Solo SE, 11.11.2026): SUS/JOS schimba canalul, STANGA/DREAPTA volumul. Aceleasi texte ca in TEXTE_ACTIUNI.
+	# Ozgur (Solo SE, 11.11.2026): UP/DOWN changes channel, LEFT/RIGHT volume. Same texts as in TEXTE_ACTIUNI.
 	("zap_next", _("Canalul următor")),
 	("zap_previous", _("Canalul anterior")),
 	("volume_up", _("Mai tare")),
 	("volume_down", _("Mai încet")),
+	("hds_microfon", _("Comenzi vocale")),
 	("epg", _("Alegerea tipului de ghid (EPG)")),
 	("epg_multi", _("Ghidul buchetului curent")),
 	("epg_single", _("Ghidul canalului curent")),
 	("epg_grafic", _("Ghid grafic")),
 	("eventinfo", _("Detaliile emisiunii")),
 	("subtitle_toggle", _("Pornește sau oprește ultima subtitrare")),
+	("vorbire_canal", _("Comută subtitrarea din vorbire pe canalul curent")),
 	("traducere_comuta", _("Traducere și subtitrări din vorbire: pornit/oprit")),
 	("portal", _("Portal")),
 	("menu", _("Meniu principal")),
 	("plugins", _("Plugins")),
 	("extensions", _("Lista extensiilor (ca ALBASTRU)")),
 	("info", _("Informații sistem")),
-	# ecranul VPN (Screens/HdsVpn.py, Setari > Retea & Internet > VPN) dintr-o tasta (tamiciav7, LinuxSat 164122
-	# #970724); eticheta randului din meniu, deja tradusa
+	# VPN screen (Screens/HdsVpn.py, Settings > Network & Internet > VPN) via one key (tamiciav7, LinuxSat
+	# #164122 970724); menu row label, already translated
 	("vpn", _("VPN")),
 	("audio", _("Selectare pistă audio")),
 	("subtitle", _("Subtitrări")),
 	("channellist", _("Lista de canale")),
 	("favourites", _("Favorite")),
-	# lista deschisa direct in dosarul transponderului canalului de acum (tfrc, LinuxSat 164122 #970392); textul
-	# OE-Alliance al randului din lista, deja tradus in toate limbile
+	# list opened directly to the current channel's transponder folder (tfrc, LinuxSat 164122 #970392);
+	# OE-Alliance list row text, already translated in all languages
 	("current_transponder", _("Current Transponder")),
-	# lista ultimelor canale vazute, din care alegi direct (Screens/HdsIstoricCanale.py); din fabrica pe < tinut apasat
+	# list of recently watched channels, for direct selection (Screens/HdsIstoricCanale.py); factory default on long-press <
 	("channel_history", _("Canale recente")),
-	# toate canalele TV ale transponderului canalului de acum pe 2, 4 sau 9 celule (Screens/HdsMozaic.py); din fabrica pe
-	# 0 tinut apasat (Eduard 14.11.2026 21:06: o tasta cand esti pe canal)
-	# prima bara de informatii fixa pe ecran pana la a doua apasare a aceleiasi taste (tfrc, LinuxSat 164191, CR4 0.7.8)
+	# all TV channels of the current channel's transponder in 2, 4, or 9 cells (Screens/HdsMozaic.py); factory default
+	# on long-press 0 (Eduard 14.11.2026 21:06: one key while on a
+	# channel) first info bar fixed on screen until second press of the same key (tfrc, LinuxSat 164191, CR4 0.7.8)
 	("infobar_fixed", _("Bara de informații fixă (a doua apăsare o ascunde)")),
 	("mozaic", _("Mozaic: toate canalele transponderului")),
 	("movies", _("Înregistrări")),
@@ -130,7 +132,7 @@ ACTIUNI_DISPONIBILE = [
 	("shutdown", _("Oprire receptor")),
 	("reboot", _("Repornire receptor")),
 	("restart", _("Repornire interfață")),
-	# RLS6 (tfrc, LinuxSat 164126): fisierele temei (si skin_user*.xml) citite din nou, fara repornirea interfetei (skin.py)
+	# RLS6 (tfrc, LinuxSat 164126): skin files (and skin_user*.xml) reloaded without restarting the interface (skin.py)
 	("reload_skin", _("Reîncarcă tema")),
 	("captura", _("Captură de ecran")),
 ]
@@ -181,33 +183,34 @@ SCURTE = [
 	("portal_short", _("PORTAL")),
 	("tv_short", _("TV")),
 	("radio_short", _("RADIO")),
+	("recall_short", "BACK/RECALL"),
 	("previous_short", _("Canalul anterior (<)")),
 	("next_short", _("Canalul următor (>)")),
 ]
 
-# VERDE scurt deschide din fabrica Extensii si aplicatii (PluginBrowser), ca in celelalte imagini Enigma2; subcanalele
-# raman in Lista extensiilor (ALBASTRU) cand canalul le are. Cine a ales altceva pentru VERDE isi pastreaza alegerea
-# (config salveaza numai valorile diferite de fabrica). Aceeasi valoare pe televizor, in web (/shortcuts) si in ajutor.
+# Short GREEN opens Extensions and applications (PluginBrowser) by default, as in other Enigma2 images; subchannels
+# remain in the Extensions List (BLUE) when the channel has them. Those who chose something else for GREEN keep
+# their choice (config saves only values different from factory). Same value on TV, in web (/shortcuts) and in help.
 VALORI_IMPLICITE = dict((k, "default") for k, _text in SCURTE + BUTOANE)
 VALORI_IMPLICITE.update(red="none", green="none", yellow="none",
 	blue="none", green_short="plugins", yellow_short="audio", blue_short="extensions")
 
-# Sensul functiei obisnuite se pastreaza intr-un singur loc.
+# The meaning of the usual function is kept in one place.
 FUNCTII_OBISNUITE = {
 	"info_short": "eventinfo", "info_long": "epg",
 	"epg_short": "epg_multi", "epg_long": "epg",
 	"subtitle_short": "subtitle", "subtitle_long": "subtitle_toggle",
 	"green_short": "plugins", "yellow_short": "audio", "blue_short": "extensions",
 	"red": "none", "green": "none", "yellow": "none", "blue": "none",
-	# < tinut apasat: lista canalelor recente; < scurt ramane canalul de dinainte din istoric, la eliberare
+	# Long-press <: list of recent channels; short < remains on the previous channel from history, upon release
 	"previous_long": "channel_history",
-	# 0 tinut apasat: mozaicul canalelor transponderului (Eduard 14.11.2026 21:06: o tasta cand esti pe canal); 0 scurt
-	# ramane canalul de dinainte, la eliberare. Culorile lungi raman fara alocare din fabrica (fisa 73, P7).
+	# Long-press 0: transponder channel mosaic (Eduard 14.11.2026 21:06: one key while on a channel); short 0 remains
+	# on the previous channel, upon release. Long colors remain unassigned by factory (sheet 73, P7).
 	"number_0_long": "mozaic",
 }
 
-# Tasta fizica, setarea scurta, setarea lunga, scurta la eliberare.
-# Numerele pastreaza selectia canalului la apasare pana li se aloca ceva lung.
+# Physical key, short setting, long setting, short on release.
+# Numbers keep channel selection on press until assigned a long action.
 LEGATURI_TASTE = [
 	("red", "red_short", "red", True),
 	("green", "green_short", "green", True),
@@ -233,12 +236,13 @@ def _config(config=None):
 	return config
 
 
-# Setarile gesturilor din liste si meniuri. Nu se face migrare.
+# Gesture settings in lists and menus. No migration performed.
 PROFIL_SETARI = (
 	("hds_program_epg", False, _("Use PROGRAM as an additional EPG key")),
 	("hds_asezare_taste", "obisnuita", _("Așezarea tastelor")),
 	("hds_neutrino_ok_bara", False, _("OK shows the info bar in the Neutrino key layout")),
 	("hds_info_cauta_canale", False, _("INFO searches channels while watching TV")),
+	("hds_recall_istoric", False, _("BACK/RECALL deschide lista canalelor recente")),
 	("hds_rosu_rotire_antena", False, _("RED opens dish rotation while watching TV")),
 	("hds_fav_scurt_adauga", False, _("FAV scurt adaugă sau scoate canalul din Favorite")),
 	("hds_ok_lung_cauta", False, _("OK lung caută în lista de canale")),
@@ -247,20 +251,23 @@ PROFIL_SETARI = (
 	("hds_meniu_text_cauta", False, _("TEXT caută setări în meniu")),
 	("hds_filme_culori_vechi", False, _("Culorile vechi în lista de filme")),
 	("hds_ch_privire", "device", _("CH+ și CH- la privit")),
-	# NEU9 (skovemi, LinuxSat 164248 #972834): EXIT la privit, fara nimic pe ecran, arata bara (pentru asezarea Neutrino);
-	# din fabrica o ascunde, ca pana acum (Screens/InfoBarGenerics.hdsIesirePrivire)
+	# NEU9 (skovemi, LinuxSat 164248 #972834): EXIT while watching, with nothing on screen, shows bar (for Neutrino layout);
+	# hidden by default, as before (Screens/InfoBarGenerics.hdsIesirePrivire)
 	("hds_exit_privire", "hide", _("EXIT cât te uiți la TV")),
 	("hds_exit_film", "hide", _("EXIT în timpul filmului")),
-	# 0.7.7: mouse-ul pus in receptor tine loc de telecomanda (Components/HdsMouseEcran: setareMouse, TASTE_MOUSE;
-	# forumul 795 #2940): rotita la privit = volumul, clicul pe rotita = MENIU, butoanele laterale = Inapoi si Sunet
-	# oprit, toate la alegere
+	# LST (tamiciav7, LinuxSat 164182 #970755): EXIT in the channel list; also in Channel list settings (data/setup.xml
+	# hds_lista_canale). One level back by default (Screens/ChannelSelection.hdsTastaExit)
+	("hds_exit_lista", "up", _("EXIT în lista de canale")),
+	# 0.7.7: mouse connected to receiver acts as remote control (Components/HdsMouseEcran: setareMouse,
+	# TASTE_MOUSE; forum 795 #2940): wheel while watching = volume, click on wheel = MENU, side buttons = Back and
+	# Mute, all selectable
 	("hds_mouse_rotita", "volum", _("Rotița mouse-ului cât te uiți la TV")),
 	("hds_mouse_mijloc", "meniu", _("Clicul pe rotița mouse-ului")),
 	("hds_mouse_spate", "inapoi", _("Butonul lateral din spate al mouse-ului")),
 	("hds_mouse_fata", "mut", _("Butonul lateral din față al mouse-ului")),
 )
-# alegerile se traduc la afisare (initConfigProfil, cand se deschide ecranul sau pagina /shortcuts), nu la import:
-# atunci limba poate lipsi inca si alegerile ramaneau in romana (asistenta 946155, 14.11.2026)
+# choices are translated upon display (initConfigProfil, when screen or /shortcuts page opens), not at import: at that time
+# the language might still be missing and choices would remain in Romanian (support 946155, 14.11.2026)
 ALEGERI_CH = (("device", N_("După telecomandă")),
 	("zap", N_("Schimbă canalul")), ("list", N_("Deschide lista de canale")))
 ALEGERI_PROFIL = {"hds_ch_privire": ALEGERI_CH,
@@ -269,14 +276,17 @@ ALEGERI_PROFIL = {"hds_ch_privire": ALEGERI_CH,
 	"hds_exit_privire": (("hide", N_("Ascunde bara de informații")), ("arata", N_("Arată bara când nu e nimic pe ecran"))),
 	"hds_exit_film": (("hide", N_("Întâi bara, apoi lista")), ("ask", N_("Ask user")),
 		("movielist", N_("Return to movie list")), ("quit", N_("Return to previous service"))),
-	# mouse-ul: numai texte care exista deja (volumul, meniul, inapoi, sunetul oprit, nimic)
+	# up: from a bouquet or a folder EXIT goes up one level and the top list closes; close: EXIT closes the list from any
+	# level, as in OE-Alliance (going up stays on the 0 key)
+	"hds_exit_lista": (("up", N_("Înapoi un nivel")), ("close", N_("Închide lista"))),
+	# mouse: only texts that already exist (volume, menu, back, mute, nothing)
 	"hds_mouse_rotita": (("volum", N_("Volumul")), ("obisnuit", N_("Funcția obișnuită"))),
 	"hds_mouse_mijloc": (("meniu", N_("Meniu")), ("mut", N_("Sunet oprit")), ("inapoi", N_("Înapoi")), ("nimic", N_("Nimic"))),
 	"hds_mouse_spate": (("inapoi", N_("Înapoi")), ("mut", N_("Sunet oprit")), ("meniu", N_("Meniu")), ("nimic", N_("Nimic"))),
 	"hds_mouse_fata": (("mut", N_("Sunet oprit")), ("inapoi", N_("Înapoi")), ("meniu", N_("Meniu")), ("nimic", N_("Nimic")))}
 
-# KEY1 (tamiciav7): cat se tine tasta pentru randurile de apasare lunga; apasarea lunga vine dupa 4 repetari
-# (main/enigma.cpp), cam o secunda. Acelasi text sub lista din Butoane colorate si in pagina web /shortcuts.
+# KEY1 (tamiciav7): duration for long-press rows; long press comes after 4 repeats (main/enigma.cpp),
+# about one second. Same text under the list in Colored Buttons and on the /shortcuts web page.
 NOTA_APASARE_LUNGA = _("Apăsare lungă: ține tasta apăsată ~1 s.")
 
 ASEZARE_AJUTOR = _("Felul Neutrino: sus/jos schimbă canalul, stânga/dreapta volumul, OK deschide lista. "
@@ -290,18 +300,18 @@ def initConfigProfil(config=None):
 		config.usage = ConfigSubsection()
 	u = config.usage
 	for k, implicit, _text in PROFIL_SETARI:
-		# alegerile in limba de acum (la pornire poate inca fara limba; la ecran si in web se traduc din nou)
+		# choices in current language (at boot might still be without language; at screen and in web they are translated again)
 		alegeri = None if isinstance(implicit, bool) else [(v, _tr(t)) for v, t in ALEGERI_PROFIL[k]]
 		if k not in u.content.items:
 			setattr(u, k, ConfigYesNo(default=implicit) if alegeri is None
 				else ConfigSelection(default=implicit, choices=alegeri))
 		elif alegeri is not None:
-			getattr(u, k).setChoices(alegeri, default=implicit)   # valoarea aleasa ramane
+			getattr(u, k).setChoices(alegeri, default=implicit)   # chosen value remains
 	return u
 
 
 def optiune(nume, config=None):
-	"""Valoarea curenta sau fabrica, inclusiv inainte de initializarea interfetei."""
+	"""Current or factory value, including before interface initialization."""
 	try:
 		return getattr(_config(config).usage, nume).value
 	except (AttributeError, KeyError, ImportError):
@@ -309,12 +319,12 @@ def optiune(nume, config=None):
 
 
 def asezare_neutrino(config=None):
-	"""Un strat peste preferinte: nicio valoare personala nu se rescrie."""
+	"""A layer over preferences: no personal value is overwritten."""
 	return optiune("hds_asezare_taste", config) in ("neutrino", "neutrino_buchete")
 
 
 def schimba_buchet_la_zap(config=None, aplica_asezare=True):
-	"""In asezarea Neutrino sagetile raman in buchetul curent."""
+	"""In the Neutrino layout, the arrows remain in the current bouquet."""
 	return not (aplica_asezare and asezare_neutrino(config)) and _valoare(config, "usage", "quickzap_bouquet_change", False)
 
 
@@ -335,6 +345,8 @@ def actiune_efectiva(buton, config=None, aplica_asezare=True):
 	if asezare is not None:
 		return asezare
 	valoare = actiune_aleasa(buton, config)
+	if buton == "recall_short" and valoare == "default" and optiune("hds_recall_istoric", config):
+		return "channel_history"
 	if buton == "red_short" and valoare == "default":
 		return "portal"
 	return FUNCTII_OBISNUITE.get(buton, "default") if valoare == "default" else valoare
@@ -356,6 +368,7 @@ TEXTE_ACTIUNI = {
 	"epg_single": _("Ghidul canalului curent"), "epg": _("Alegerea tipului de ghid (EPG)"),
 	"epg_grafic": _("Ghid grafic"),
 	"subtitle_toggle": _("Pornește sau oprește ultima subtitrare"), "subtitle": _("Lista subtitrărilor"),
+	"vorbire_canal": _("Comută subtitrarea din vorbire pe canalul curent"),
 	"traducere_comuta": _("Traducere și subtitrări din vorbire: pornit/oprit"),
 	"subservices": _("Subcanale"), "audio": _("Selectare pistă audio"),
 	"extensions": _("Lista extensiilor"), "portal": _("Portal"),
@@ -388,6 +401,9 @@ TEXTE_ACTIUNI = {
 	"radio_palette": _("Culorile următoare"),
 	"epg_previous": _("Emisiunile anterioare"), "epg_next": _("Emisiunile următoare"),
 	"epg_timer": _("Adaugă sau șterge programarea"), "epg_zap": _("Pornește canalul ales"),
+	"epg_zap_close": _("Pornește canalul ales și închide ghidul"),
+	"epg_ok": _("Pornește canalul ales sau închide ghidul dacă urmărești deja canalul"),
+	"epg_remind": _("Amintește-mi"), "epg_search": _("Caută"),
 	"back": _("Înapoi"),
 	"channel_history": _("Canale recente"),
 	"mozaic": _("Mozaic: toate canalele transponderului"),
@@ -398,7 +414,7 @@ TEXTE_ACTIUNI = {
 	"my_key_profiles": _("Profilurile mele"), "key_defaults": _("Valori implicite"),
 }
 
-# EXIT in lista de canale (sens_tasta, alegerea hds_exit_lista): aceleasi texte ca alegerile setarii
+# EXIT in channel list (sens_tasta, hds_exit_lista choice): same texts as setting choices
 TEXTE_ACTIUNI["back_level"] = _("Înapoi un nivel")
 TEXTE_ACTIUNI["close_list"] = _("Închide lista")
 
@@ -410,7 +426,7 @@ def text_actiune(actiune):
 	return _tr(TEXTE_ACTIUNI.get(actiune, dict(ACTIUNI_DISPONIBILE).get(actiune, actiune)))
 
 
-# Actiunile care se repeta cat tii tasta (faza "r"), ca tastele VOL. Canalul se schimba o data pe apasare.
+# Actions that repeat while holding the key (phase "r"), like VOL keys. Channel changes once per press.
 ACTIUNI_REPETATE = ("volume_up", "volume_down")
 
 
@@ -422,7 +438,7 @@ def _valoare(config, sectiune, nume, implicit):
 
 
 def sens_tasta(context, key, lung=False, config=None, **stare):
-	"""Sensul folosit de executie, editor, web si ajutor. key este numele fizic."""
+	"""Meaning used by execution, editor, web, and help. key is the physical name."""
 	if key == "help":
 		return "none" if lung else "help"
 	if key == "power":
@@ -430,6 +446,8 @@ def sens_tasta(context, key, lung=False, config=None, **stare):
 			"show_menu" if lung else "standby")
 		return "shutdown_menu" if x == "show_menu" else x
 	if context in ("live", "radio", "timeshift"):
+		if key == "recall" and not lung and context == "timeshift":
+			return "previous_channel"
 		shortcut = scurtatura_privire(key + "_short", config) if not lung and context != "timeshift" else None
 		if shortcut is not None:
 			return shortcut
@@ -446,7 +464,7 @@ def sens_tasta(context, key, lung=False, config=None, **stare):
 				return "default"
 		setting = next((x[2 if lung else 1] for x in LEGATURI_TASTE if x[0] == key), None)
 		if setting:
-			# Timeshift pastreaza tastele derularii, inclusiv alocarile manuale.
+			# Timeshift keeps scroll keys, including manual assignments.
 			if context == "timeshift":
 				a = actiune_aleasa(setting, config)
 				if a == "default":
@@ -476,7 +494,7 @@ def sens_tasta(context, key, lung=False, config=None, **stare):
 			if _valoare(config, "usage", "hds_stanga_dreapta_privire", "actual") == "volum":
 				return "volume_up" if key == "right" else "volume_down"
 			return "zap_next" if key == "right" else "zap_previous"
-		return {"red": "default", "fav": "bouquets", "text": "teletext", "audio": "audio",
+		return {"red": "default", "fav": "bouquets", "text": "teletext", "audio": "audio", "recall": "previous_channel",
 			"exit": "pip_close" if stare.get("pip") else ("exit_arata" if optiune("hds_exit_privire", config) == "arata" else "hide"),
 			"play": "play",
 			"pause": "pause" if context == "timeshift" else "timeshift",
@@ -497,8 +515,8 @@ def sens_tasta(context, key, lung=False, config=None, **stare):
 			return "none"
 		return {"text": "search_channels" if optiune("hds_text_lista_cauta", config) else "teletext",
 			"channelup": "next_bouquet", "channeldown": "previous_bouquet",
-			# EXIT: Screens/ChannelSelection.hdsTastaExit (in mutare si in editare EXIT termina numai mutarea/editarea)
-			"exit": "back_level"}.get(key, "default")
+			# EXIT: Screens/ChannelSelection.hdsTastaExit (in move and edit mode EXIT only ends move/edit)
+			"exit": "close_list" if optiune("hds_exit_lista", config) == "close" else "back_level"}.get(key, "default")
 	if context == "movie_list":
 		if lung:
 			return "none"
@@ -513,10 +531,18 @@ def sens_tasta(context, key, lung=False, config=None, **stare):
 		return {"stop": _valoare(config, "usage", "on_movie_stop", "movielist"),
 			"exit": optiune("hds_exit_film", config), "number_0": "bookmark", "audio": "audio", "text": "teletext",
 			"pause": "pause", "play": "play"}.get(key, "default")
-	if context == "epg":
+	if context in ("epg", "epg_grid"):
 		if lung:
 			return "none"
 		multi = stare.get("epg_multi", True)
+		if key == "ok" and stare.get("epg_empty"):
+			return "none"
+		if key == "ok" and multi and stare.get("epg_can_zap", True):
+			return "epg_zap_close" if _valoare(config, "usage", "hds_ghid_ok_inchide", False) else "epg_ok"
+		if context == "epg_grid":
+			return {"ok": "eventinfo", "info": "eventinfo", "red": "record", "green": "epg_remind",
+				"yellow": "epg_search", "blue": "bouquets", "channelup": "page_up",
+				"channeldown": "page_down", "epg": "back", "exit": "back"}.get(key, "default")
 		return {"ok": "eventinfo", "info": "eventinfo", "green": "epg_timer",
 			"red": "epg_zap" if multi else "none",
 			"yellow": "epg_previous" if multi else "sort_recordings",
@@ -541,14 +567,23 @@ def sens_tasta(context, key, lung=False, config=None, **stare):
 
 TASTE_PROFIL = ("up", "down", "left", "right", "ok", "fav", "info", "epg", "red", "green", "yellow",
 	"blue", "audio", "subtitle", "text", "channelup", "channeldown", "play", "pause", "stop", "number_0",
-	"exit", "menu", "portal", "help", "power")
+	"recall", "exit", "menu", "portal", "help", "power")
 
 ETICHETE_TASTE = {"up": _("SUS"), "down": _("JOS"), "left": _("STÂNGA"), "right": _("DREAPTA"),
 	"red": _("ROȘU"), "green": _("VERDE"), "yellow": _("GALBEN"), "blue": _("ALBASTRU"),
-	"channelup": "CH+", "channeldown": "CH-", "number_0": "0"}
+	"channelup": "CH+", "channeldown": "CH-", "number_0": "0", "recall": "BACK/RECALL"}
 
 
 def profil_context(context, config=None, **stare):
+	screen = stare.pop("epg_screen", None)
+	if context == "epg" and screen is not None:
+		# EPG_TYPE_MULTI is 1. Keep the shortcuts module independent of native EPG widgets.
+		stare["epg_multi"] = getattr(screen, "type", None) == 1
+		stare["epg_can_zap"] = (bool(getattr(screen, "zapFunc", None))
+			and getattr(screen, "key_red_choice", None) == getattr(screen, "ZAP", 1))
+	elif context == "epg_grid" and screen is not None:
+		stare["epg_empty"] = screen._randCurent()[2] is None
+		stare["epg_can_zap"] = not stare["epg_empty"] and screen.canZapSelection()
 	rez = []
 	for key in TASTE_PROFIL:
 		a, b = [sens_tasta(context, key, lung=l, config=config, **stare) for l in (False, True)]
@@ -562,7 +597,7 @@ CONTEXTE_ECRANE = {
 	"ChannelSelection": "channel_list", "ChannelSelectionRadio": "channel_list",
 	"HdsListaCanaleRadio": "channel_list", "MovieSelection": "movie_list", "MoviePlayer": "movie",
 	"Menu": "menu", "MainMenu": "menu", "Setup": "setup", "HdsButtonSetup": "button_setup",
-	"EPGSelection": "epg", "SecondInfoBar": "technical",
+	"EPGSelection": "epg", "HdsGhidGrafic": "epg_grid", "SecondInfoBar": "technical",
 	"ConfigListScreen": "setup", "HdsEcranRadioOdihna": "radio",
 }
 
@@ -582,7 +617,7 @@ def context_ecran(dialog):
 
 
 def taste_ajutor(context, config=None, **stare):
-	"""Aceleasi descrieri scurt/lung pe prima pagina HELP si in web."""
+	"""Same short/long descriptions on the first HELP page and in web."""
 	rez = []
 	for row in profil_context(context, config, **stare):
 		key = ETICHETE_TASTE.get(row["key"], row["key"].upper())
@@ -594,8 +629,8 @@ def taste_ajutor(context, config=None, **stare):
 		if are_scurta and row["long"] != "default" and row["key"] in ("info", "epg", "subtitle", "red", "green", "yellow", "blue", "fav", "ok", "power", "menu"):
 			rez.append([key + " " + _("(apăsare lungă)"), row["text_long"], -1])
 	if context == "live":
-		# < tinut apasat (lista canalelor recente, Screens/HdsIstoricCanale.py): < nu e in TASTE_PROFIL (profilele), deci
-		# randul de ajutor se pune aici, numai pe bara
+		# Long-press < (recent channel list, Screens/HdsIstoricCanale.py): < is not in TASTE_PROFIL (profiles), so the
+		# help row is placed here, only on the bar
 		lunga = actiune_efectiva("previous_long", config)
 		if lunga not in ("default", "none"):
 			rez.append(["< " + _("(apăsare lungă)"), text_actiune(lunga), -1])
@@ -603,7 +638,7 @@ def taste_ajutor(context, config=None, **stare):
 
 
 def config_fabrica():
-	"""Profilul documentatiei citite pe PC, fara initializarea receptorului."""
+	"""Documentation profile read on PC, without receiver initialization."""
 	class Valori(object):
 		pass
 	c, b = Valori(), Valori()
@@ -621,14 +656,17 @@ def config_fabrica():
 	return c
 
 
-# id(config) -> subsectiunea hds_buttons gasita completa. Pagina web (/api/statusinfo, profilTaste) cheama functia de
-# ~30 de ori la fiecare cerere, la cateva secunde cat panoul e deschis; verificarea celor ~50 de chei costa ~1 ms pe
-# Octagon SF8008 de fiecare data (masurat in proces). Se crede numai cat config are tot aceeasi subsectiune.
+# id(config) -> hds_buttons subsection found complete. Web page (/api/statusinfo, profilTaste) calls the
+# function ~30 times per request, every few seconds while the panel is open; checking ~50 keys costs ~1 ms on
+# Octagon SF8008 each time (measured in process). Trusted only while config has the same subsection.
 _COMPLETE = {}
+
+# Stable pluginuri_alocabile ID for Extensions/HdsTraducereComuta, plugin.main.
+_PLUGIN_TRADUCERE_PROBA = "plugin:47e1489fc27da290338d7c0f477405564458b390451f0d19170ed5402f880568"
 
 
 def initConfigButtonSetup(config=None):
-	# Verificam dictionarul: unele versiuni de ConfigSubsection arunca KeyError.
+	# Checking dictionary: some ConfigSubsection versions throw KeyError.
 	config = _config(config)
 	b = _COMPLETE.get(id(config))
 	if b is not None and config.content.items.get("hds_buttons") is b:
@@ -647,8 +685,10 @@ def initConfigButtonSetup(config=None):
 	b = config.hds_buttons
 	for cheie, _text in SCURTE + BUTOANE:
 		if cheie not in b.content.items:
-			# Alegerea unui plugin lipsa trebuie pastrata si la pornire.
+			# Migrate the trial binding before ConfigSubsection loads the selection. Keep other missing plugins.
 			veche = b.content.stored_values.get(cheie, "")
+			if veche == _PLUGIN_TRADUCERE_PROBA:
+				veche = b.content.stored_values[cheie] = "traducere_comuta"
 			alegeri = _cu_indisponibile(ACTIUNI_DISPONIBILE, [veche])
 			setattr(b, cheie, ConfigSelection(
 				default=VALORI_IMPLICITE[cheie], choices=alegeri))
@@ -656,7 +696,7 @@ def initConfigButtonSetup(config=None):
 
 
 def pluginuri_alocabile(pluginuri=None):
-	"""Identificatori fara pozitia pluginului in inventar."""
+	"""Identifiers without plugin position in inventory."""
 	from hashlib import sha256
 	if pluginuri is None:
 		from Components.PluginComponent import plugins
@@ -666,7 +706,7 @@ def pluginuri_alocabile(pluginuri=None):
 		f = p.fnc
 		f = getattr(f, "func", f)
 		cale = (p.path or "").replace("\\", "/").split("/Plugins/")[-1]
-		# Unele apelabile native au __module__ sau __qualname__ explicit None.
+		# Some native callables have explicit None __module__ or __qualname__.
 		ident = "\n".join((cale, str(getattr(f, "__module__", "") or ""),
 			str(getattr(f, "__qualname__", getattr(f, "__name__", "")) or "")))
 		grupe.setdefault(ident, []).append(p)
@@ -674,15 +714,42 @@ def pluginuri_alocabile(pluginuri=None):
 	ambigue = set()
 	for ident, grupa in grupe.items():
 		for p in grupa:
-			# Unele pluginuri expun mai multe actiuni prin aceeasi functie.
-			# Numai acolo folosim si eticheta, ca fiecare sa poata fi aleasa.
+			# Some plugins expose multiple actions through the same function.
+			# Only there do we use the label, so each can be chosen.
 			text = ident if len(grupa) == 1 else ident + "\n" + str(p.name)
 			cheie = "plugin:" + sha256(text.encode("utf-8")).hexdigest()
 			if cheie in rez and rez[cheie] != p:
 				ambigue.add(cheie)
 			rez[cheie] = p
-	# Nu pornim alt plugin daca doi descriptori au aceeasi identitate.
+	# Do not start another plugin if two descriptors have the same identity.
 	return dict((k, p) for k, p in rez.items() if k not in ambigue)
+
+
+# In old copies, colors without suffix were short presses.
+CHEI_VECHI = {tasta + sufix: cheie for tasta, scurta, lunga, _elib in LEGATURI_TASTE
+	for sufix, cheie in (("", scurta), ("_long", lunga)) if cheie}
+
+
+def taste_vechi(config):
+	# Uninitialized subsection remains in stored_values. Do not
+	# modify settings managed by a plugin that registered its own section.
+	misc = config.misc.content
+	valori = misc.stored_values.get("ButtonSetup")
+	return valori if isinstance(valori, dict) and "ButtonSetup" not in misc.items else {}
+
+
+def separa_tinte(valoare, pluginuri):
+	"""Preserve order and unknown actions. Do not interpret path as code."""
+	import re
+	prezente = {(p.path or "").replace("\\", "/").rstrip("/").split("/Plugins/")[-1] for p in pluginuri}
+	pastrate, lipsa = [], []
+	for actiune in valoare.split(","):
+		m = re.fullmatch(r"Plugins/([\w+-]+)/([\w.+-]+)(?:/[0-9]+)?", actiune.strip())
+		if m and "%s/%s" % m.groups() not in prezente:
+			lipsa.append(m.group(2))
+		elif actiune.strip():
+			pastrate.append(actiune)
+	return ",".join(pastrate), lipsa
 
 
 def _cu_indisponibile(alegeri, valori):
@@ -694,10 +761,10 @@ def _cu_indisponibile(alegeri, valori):
 
 
 def actualizeaza_alegeri(config=None, pluginuri=None):
-	"""La deschiderea ecranului sau paginii, cu inventarul instalat acum."""
+	"""Upon opening the screen or page, with the inventory installed now."""
 	b = initConfigButtonSetup(config)
 	lista = pluginuri_alocabile(pluginuri)
-	# traduse acum: lista s-a facut la import, uneori inainte de limba aleasa (ar fi ramas in romana)
+	# translated now: list was made at import, sometimes before chosen language (would have remained in Romanian)
 	alegeri = [(k, _tr(text)) for k, text in ACTIUNI_DISPONIBILE] + [
 		(k, _tr(N_("Plugin: %s")) % p.name) for k, p in sorted(
 			lista.items(), key=lambda x: (str(x[1].name).lower(), x[0]))]
@@ -709,13 +776,13 @@ def actualizeaza_alegeri(config=None, pluginuri=None):
 
 
 def salveaza(config=None):
-	"""Aceeasi salvare pe televizor si in web."""
+	"""Same save on TV and in web."""
 	b = initConfigButtonSetup(config)
 	for cheie, _text in BUTOANE + SCURTE:
 		getattr(b, cheie).save()
 
 
-# Profilurile sunt copii ale setarilor existente, fara un strat nou de alocare.
+# Profiles are copies of existing settings, without a new assignment layer.
 CALE_PROFILURI = "/etc/enigma2/hds-taste-profiluri.json"
 MAX_PROFILURI = 100
 MAX_PROFIL = 64 * 1024
@@ -751,7 +818,7 @@ def poza_profil(nume, config=None):
 
 
 def verifica_profil(p):
-	"""Valideaza tot profilul inainte de schimbarea setarilor sau fisierului omului."""
+	"""Validate entire profile before changing settings or user file."""
 	import re
 	if not isinstance(p, dict) or p.get("format") != "hds-taste":
 		raise ValueError(_tr(N_("Fișierul nu este un profil de taste HD Satelit.")))
@@ -773,7 +840,7 @@ def verifica_profil(p):
 	for k, v in p["buttons"].items():
 		if not isinstance(v, str) or (v not in dict(ACTIUNI_DISPONIBILE) and not re.fullmatch(r"plugin:[0-9a-f]{64}", v)):
 			raise ValueError(_tr(N_("Profilul conține o acțiune necunoscută.")))
-	# Valideaza si setarile cunoscute care lipsesc de pe receptorul de aici.
+	# Validate also known settings missing from the local receiver.
 	choices = dict(ALEGERI_PROFIL)
 	choices.update(hds_sageata_sus=[(v, v) for v in ("current", "radio", "tv_radio", "tv", "radio_radio", "zap", "zap_invers")],
 		hds_ok_privire=[(v, v) for v in ("bara", "lista")],
@@ -849,7 +916,7 @@ def _scrie_profiluri(lista):
 			f.flush()
 			os.fsync(f.fileno())
 		os.replace(temporar, CALE_PROFILURI)
-		# Pastreaza redenumirea pe sistemele de fisiere care permit fsync pe dosar.
+		# Keep renaming on file systems that allow fsync on directory.
 		try:
 			d = os.open(dosar, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
 			try:
@@ -1120,6 +1187,8 @@ def _aplica_profil(p, config, configfile, disponibile):
 			if k not in elemente[grup] or (grup == "buttons" and disponibile is not None and fizice.get(k) not in disponibile):
 				sarite += 1
 				continue
+			if grup == "buttons" and v == _PLUGIN_TRADUCERE_PROBA:
+				v = "traducere_comuta"
 			el = elemente[grup][k]
 			if grup != "buttons" and hasattr(el, "choices") and v not in el.choices:
 				raise ValueError(_tr(N_("Profilul conține o valoare neacceptată pe acest receptor.")))
@@ -1225,7 +1294,7 @@ def operatie_profil(actiune, config=None, configfile=None, ident="", nume="", co
 
 
 def actiune_aleasa(buton, config=None):
-	"""Valoarea curenta, fara recitirea pluginurilor la fiecare tasta."""
+	"""Current value, without re-reading plugins at every key."""
 	if buton not in dict(BUTOANE + SCURTE):
 		return "none"
 	try:
@@ -1242,8 +1311,8 @@ def actiuni_harta(trateaza):
 
 
 def rabdare_tasta_ms(config=None):
-	"""Eliberarea pierduta nu se decide inaintea celei de-a doua repetari posibile."""
-	# Prima repetare este filtrata de harta nativa. Nu facem I/O la apasare.
+	"""Lost release is not decided before the second possible repeat."""
+	# First repeat is filtered by native map. No I/O on press.
 	limita = 700 + 2 * 100 + 250
 	try:
 		intrari = _config(config).inputDevices.content.items.values()
@@ -1262,9 +1331,9 @@ def rabdare_tasta_ms(config=None):
 
 
 class AlocareTaste(object):
-	"""0 lasa tasta mai departe, 1 o consuma."""
+	"""0 leaves key to continue, 1 consumes it."""
 
-	# Termenul de recuperare include prima repetare filtrata si urmatoarea.
+	# Recovery term includes the first filtered repeat and the next one.
 	FARA_SEMN_MS = 1150
 
 	PRAG_LUNG_S = 0.350
@@ -1308,7 +1377,7 @@ class AlocareTaste(object):
 		return self.porneste(tasta, actiune)
 
 	def anuleaza(self):
-		"""Bara a ramas in spatele altui ecran: nicio actiune amanata."""
+		"""Bar remained behind another screen: no deferred action."""
 		if self.asteptata is not None:
 			self.incheiate.add(self.asteptata[0])
 		self._opreste_asteptarea()
@@ -1349,7 +1418,7 @@ class AlocareTaste(object):
 			tasta = "epg"
 		avea_asteptare = self.asteptata is not None
 		if faza == "m":
-			# O alta apasare poate ascunde eliberarea celei dinainte.
+			# Another press can hide the release of the previous one.
 			self._scurta_asteptata("apasare noua")
 			self.incheiate.discard(tasta)
 			self.lungi.discard(tasta)
@@ -1360,8 +1429,8 @@ class AlocareTaste(object):
 			return 1
 		if not self.disponibila(tasta):
 			self.anuleaza()
-			# Actiunea recuperata poate deschide deja alt ecran.
-			# Nu mai chemam hartile vechi cu aceeasi apasare.
+			# Recovered action might already open another screen.
+			# Do not call old maps with the same press.
 			return int(faza == "m" and avea_asteptare)
 		scurta, lunga, la_eliberare = self.legaturi[tasta]
 		alege = self.actiune or actiune_efectiva
@@ -1375,7 +1444,7 @@ class AlocareTaste(object):
 		numeric = tasta.startswith("number_") and l != "default"
 		if faza == "m":
 			if l == "none":
-				# Fara alternativa lunga, asteptarea eliberarii nu decide nimic.
+				# Without long alternative, waiting for release decides nothing.
 				if numeric:
 					self.incheiate.add(tasta)
 					self.numar(int(tasta[7:]))
@@ -1398,7 +1467,7 @@ class AlocareTaste(object):
 			return 0
 		if faza == "l":
 			if lunga and l != "default":
-				# Nimic la culori pastreaza sensul vechi: fara actiune lunga.
+				# Nothing on colors keeps old meaning: no long action.
 				if l == "none":
 					self._opreste_asteptarea()
 					self.incheiate.add(tasta)
@@ -1422,21 +1491,21 @@ class AlocareTaste(object):
 				self.lungi.discard(tasta)
 				return 1
 		if faza == "r" and self.asteptata is not None and self.asteptata[0] == tasta:
-			# O repetare confirma tinerea. Nu inventam o apasare lunga doar dintr-un timer fara eliberare.
+			# A repeat confirms holding. We do not invent a long press just from a timer without release.
 			if lunga and l not in ("default", "none") and self.apasat_la is not None and self.monotonic() - self.apasat_la >= self.PRAG_LUNG_S:
 				return self.eveniment(tasta, "l")
 			self._asteapta()
 		if faza == "r" and proprie and not la_eliberare and a in ACTIUNI_REPETATE:
-			# volumul tinut apasat merge mai departe, ca VOL+ si VOL-
+			# volume long-press continues, like VOL+ and VOL-
 			self.porneste(tasta, a)
 			return 1
 		return int(numeric or proprie)
 
 
 def cauta_meniu(radacina, id_meniu):
-	"""Primul <menu> din tot arborele lui menu.xml (radacina = mdom.getroot()) care are copilul <id val="id_meniu"/>,
-	sau None. Nu numai copiii directi ai radacinii: in menu.xml radacina e <menuxml> si toate meniile sunt in meniul
-	principal (de aceea POWER lung nu gasea meniul "shutdown" si nu deschidea nimic)."""
+	"""First <menu> in the entire menu.xml tree (root = mdom.getroot()) that has child <id val="id_meniu"/>,
+	or None. Not only direct children of root: in menu.xml root is <menuxml> and all menus are in the main
+	menu (that's why long POWER didn't find "shutdown" menu and opened nothing)."""
 	if radacina is None:
 		return None
 	for meniu in radacina.iter("menu"):
@@ -1447,10 +1516,10 @@ def cauta_meniu(radacina, id_meniu):
 
 
 class ApasareLunga(object):
-	"""Apasarea lunga a celor patru butoane colorate, pentru o harta cu trei actiuni pe buton (apasat "m", lung "l",
-	eliberat "b"). porneste(buton, actiune) face actiunea si intoarce True; False cand butonul nu e al barei acum
-	(aplicatia HbbTV a luat ROSU, ecranul radio ia tastele colorate): atunci totul merge ca pana acum.
-	Rezultatele sunt cele ale hartilor (Components/ActionMap.py): 0 = tasta merge mai departe, 1 = oprita aici."""
+	"""Long press of the four colored buttons, for a map with three actions per button (pressed "m", long "l",
+	released "b"). start(button, action) performs the action and returns True; False when button is not for
+	the bar now (HbbTV app took RED, radio screen takes colored keys): then everything works as
+	before. Results are those of the maps (Components/ActionMap.py): 0 = key continues, 1 = stopped here."""
 
 	def __init__(self, porneste, config=None):
 		self.porneste = porneste
@@ -1479,29 +1548,29 @@ class ApasareLunga(object):
 		return 0
 
 
-# ---------------------------------------------------------------- lista tastei ALBASTRE, la alegerea omului
-# Cererea lui tamiciav7 (LinuxSat 232449 #500990, 22.11.2026): mai multe randuri in lista butonului ALBASTRU (Lista
-# extensiilor, Screens/InfoBarGenerics.InfoBarExtensions), cu scurtaturi gata facute (actualizarea softului, informatiile
-# de sistem, procesorul, repornirea retelei, testul de viteza) si alegerea omului dintre meniuri, functii si pluginuri.
-# Pe televizor: Butoane colorate si taste rapide > Lista butonului albastru (Screens/ButtonSetup.HdsListaAlbastra); in web:
-# /list-blue (Plugins/Extensions/HdsWebControl/intrari_web.py). Aceeasi logica pentru amandoua, aici.
+# ---------------------------------------------------------------- BLUE key list, at user's choice
+# tamiciav7 request (LinuxSat 232449 #500990, 22.11.2026): multiple rows in the BLUE button list
+# (Extensions list, Screens/InfoBarGenerics.InfoBarExtensions), with ready-made shortcuts (software update,
+# system info, processor, network restart, speed test) and user choice between menus, functions and plugins.
+# On TV: Colored buttons and shortcuts > Blue button list (Screens/ButtonSetup.HdsListaAlbastra); in web:
+# /list-blue (Plugins/Extensions/HdsWebControl/intrari_web.py). Same logic for both, here.
 #
-# Doua setari text, goale din fabrica: config.hds_albastru.randuri (randurile puse sau mutate de om, in ordinea lor) si
-# config.hds_albastru.ascunse (randurile care se pun singure, scoase de om). Cat amandoua sunt goale, sursa_listei intoarce
-# lista neatinsa: ALBASTRU arata exact ce arata si inainte. Identificatorii randurilor:
-#   gata:<nume>   scurtaturile gata facute (SCURTATURI_ALBASTRU)
-#   m:<entryID>   o intrare sau un grup din menu.xml, ca in Cauta setari (Components/HdsCautaSetari.index)
-#   plugin:<..>   un plugin, aceeasi cheie ca la alocarea tastelor (pluginuri_alocabile)
-#   tasta:<act>   o functie a tastelor (ACTIUNI_DISPONIBILE, pornita de Screens/InfoBar.hdsFaActiuneaLunga)
-#   imagine:<..>  randurile pe care imaginea le pune singura (Acces conditionat, Subcanale, PiP, editorul de marcaje)
-# Pluginurile care se inscriu singure in lista extensiilor (WHERE_EXTENSIONSMENU) se pun singure si ele, deci un plugin
-# instalat dupa alegere apare tot singur, dupa randurile alese. Un rand ales care nu se poate deschide acum (plugin scos,
-# meniu care nu se vede pe nivelul de acum) nu apare in lista, dar ramane in setare.
+# Two text settings, empty from factory: config.hds_albastru.rows (rows added or moved by user, in their order) and
+# config.hds_albastru.hidden (rows that add themselves, removed by user). As long as both are empty, sursa_listei returns
+# the untouched list: BLUE shows exactly what it showed before. Row identifiers:
+#   ready:<name> ready-made shortcuts (SCURTATURI_ALBASTRU)
+#   m:<entryID> an entry or a group from menu.xml, as in Search settings (Components/HdsCautaSetari.index)
+#   plugin:<..> a plugin, same key as for key mapping (pluginuri_alocabile) key:<act>
+#   a key function (ACTIUNI_DISPONIBILE, started by Screens/InfoBar.hdsFaActiuneaLunga) image:<..> rows
+#   that the image adds itself (Conditional access, Subchannels, PiP, bookmark editor) Plugins that register
+# themselves in the extensions list (WHERE_EXTENSIONSMENU) add themselves too, so a plugin installed after the choice
+# also appears by itself, after the chosen rows. A chosen row that cannot be opened now (plugin removed, menu not
+# visible at current level) does not appear in the list, but remains in the setting.
 
 MAX_RANDURI_ALBASTRU = 60
 _ID_ALBASTRU = __import__("re").compile(r"^(gata|m|plugin|tasta|imagine):[A-Za-z0-9_.:-]{1,80}$")
 
-# (identificator, textul randului, intrarea din menu.xml deschisa, SystemInfo cerut)
+# (identifier, row text, opened menu.xml entry, requested SystemInfo)
 SCURTATURI_ALBASTRU = (
 	("gata:actualizare", N_("Actualizare software"), "m:hds_actualizari", None),
 	("gata:informatii", N_("Informații sistem"), "m:info_screen", None),
@@ -1510,11 +1579,11 @@ SCURTATURI_ALBASTRU = (
 	("gata:viteza", N_("Testul de viteză al internetului"), None, None),
 )
 
-# functiile tastelor care n-au sens intr-o lista: lista insasi, nimic, schimbarea canalului si volumul (tinute apasat),
-# "Informatii sistem" (e scurtatura gata:informatii)
+# key functions that make no sense in a list: the list itself, nothing, channel change and volume (long-press),
+# "System Info" (is ready shortcut:informatii)
 _ACTIUNI_FARA_LISTA = ("default", "none", "extensions", "zap_next", "zap_previous", "volume_up", "volume_down", "info")
 
-# randurile imaginii, dupa numele functiei pe care o pornesc (InfoBarGenerics, InfoBar.py)
+# image rows, by the name of the function they start (InfoBarGenerics, InfoBar.py)
 _RANDURI_IMAGINE = {"hdsAccesConditionat": "imagine:acces", "showPiP": "imagine:pip", "movePiP": "imagine:pip",
 	"swapPiP": "imagine:pip", "hdsEditorMarcaje": "imagine:marcaje"}
 
@@ -1533,7 +1602,7 @@ def initConfigAlbastru(config=None):
 
 
 def ids_albastru(text):
-	"""Identificatorii dintr-o setare sau dintr-o cerere: bune, fara repetari, cel mult MAX_RANDURI_ALBASTRU."""
+	"""Identifiers from a setting or request: valid, no repeats, at most MAX_RANDURI_ALBASTRU."""
 	rez = []
 	for x in (text or "").split(","):
 		x = x.strip()
@@ -1545,13 +1614,13 @@ def ids_albastru(text):
 
 
 def alegere_albastru(config=None):
-	"""(randuri, ascunse): ce a ales omul; ([], []) din fabrica."""
+	"""(rows, hidden): what the user chose; ([], []) by default."""
 	a = initConfigAlbastru(config)
 	return ids_albastru(a.randuri.value), ids_albastru(a.ascunse.value)
 
 
 def salveaza_albastru(randuri, ascunse, config=None, configfile=None):
-	"""Aceeasi salvare pe televizor si in web, pe loc."""
+	"""Same save on TV and in web, on the spot."""
 	a = initConfigAlbastru(config)
 	a.randuri.value = ",".join(ids_albastru(",".join(randuri)))
 	a.ascunse.value = ",".join(ids_albastru(",".join(ascunse)))
@@ -1567,13 +1636,13 @@ def salveaza_albastru(randuri, ascunse, config=None, configfile=None):
 
 
 def in_lista_albastra(randuri, ascunse, automate):
-	"""Randurile bifate, in ordinea din lista: cele alese de om, apoi cele care se pun singure si n-au fost scoase."""
+	"""Checked rows, in list order: those chosen by user, then those that add themselves and were not removed."""
 	return [r for r in randuri if r not in ascunse] + [a for a in automate if a not in ascunse and a not in randuri]
 
 
 def comuta_albastru(randuri, ascunse, automate, ident):
-	"""OK pe un rand (sau bifa din web): (randuri, ascunse) noi. Un rand care se pune singur se ascunde sau se arata din
-	nou; celelalte intra la coada randurilor alese sau ies din ele."""
+	"""OK on a row (or web checkbox): new (rows, hidden). A row that adds itself is hidden or shown again;
+	others go to the end of chosen rows or exit them."""
 	randuri, ascunse = list(randuri), list(ascunse)
 	if ident in in_lista_albastra(randuri, ascunse, automate):
 		if ident in randuri:
@@ -1589,7 +1658,7 @@ def comuta_albastru(randuri, ascunse, automate, ident):
 
 
 def muta_albastru(randuri, ascunse, automate, ident, pas):
-	"""Muta un rand bifat cu `pas` locuri (-1 sus, 1 jos). Din acel moment ordinea tuturor randurilor bifate e a omului."""
+	"""Moves a checked row `pas` places (-1 up, 1 down). From that moment the order of all checked rows is the user's."""
 	lista = in_lista_albastra(randuri, ascunse, automate)
 	if ident not in lista:
 		return list(randuri), list(ascunse)
@@ -1600,7 +1669,7 @@ def muta_albastru(randuri, ascunse, automate, ident, pas):
 
 
 def _plugin_din_rand(ext):
-	"""Pluginul unui rand din InfoBarPlugins.getPluginList (boundFunction(self.runPlugin, p)), sau None."""
+	"""Plugin of a row from InfoBarPlugins.getPluginList (boundFunction(self.runPlugin, p)), or None."""
 	args = getattr(ext[1], "args", None)
 	if args and hasattr(args[0], "fnc") and hasattr(args[0], "path"):
 		return args[0]
@@ -1608,7 +1677,7 @@ def _plugin_din_rand(ext):
 
 
 def id_rand_imagine(ext):
-	"""Identificatorul unui rand pus de imagine (addExtension), dupa functia lui; None pentru cele necunoscute."""
+	"""Identifier of a row added by image (addExtension), by its function; None for unknown ones."""
 	nume = getattr(ext[1], "__name__", "")
 	if nume in _RANDURI_IMAGINE:
 		return _RANDURI_IMAGINE[nume]
@@ -1639,7 +1708,7 @@ def _mesaj(sesiune, text):
 
 
 def _porneste_sigur(ecran, functie):
-	"""Un rand ales care nu merge pe ecranul acesta (de pilda in playerul de filme) spune asta, nu opreste interfata."""
+	"""A chosen row that doesn't work on this screen (e.g., in movie player) says so, does not stop the interface."""
 	def porneste():
 		try:
 			functie()
@@ -1660,17 +1729,17 @@ def deschide_meniu_albastru(ecran, cheie):
 
 
 def _mesaj_amanat(text, ident):
-	"""Un mesaj cerut de un ceas sau de sfarsitul unei lucrari: in coada notificarilor enigma2 (Tools/Notifications.AddPopup),
-	care il arata cand bara e iar ecranul de sus. Un Session.open direct de aici ar putea cadea cu "modal open are allowed
-	only from a screen which is modal" daca tocmai se inchide alt ecran."""
+	"""A message requested by a timer or end of a task: in enigma2 notification queue (Tools/Notifications.AddPopup), which shows
+	it when the bar is the top screen again. A direct Session.open from here could crash with "modal open are allowed only
+	from a screen which is modal" if another screen is just closing."""
 	from Tools import Notifications
 	from Screens.MessageBox import MessageBox
 	Notifications.AddPopup(text, MessageBox.TYPE_INFO, 8, ident)
 
 
 def reporneste_reteaua(sesiune):
-	"""Ca "Restart network" din ecranul placii de retea (Components/HdsRetea.reporneste), cu un mesaj la inceput (din
-	randul ales, ecranul de sus e bara) si unul la sfarsit, prin coada notificarilor."""
+	"""Like "Restart network" from network board screen (Components/HdsRetea.reporneste), with a message at the start
+	(from chosen row, top screen is bar) and one at the end, via notification queue."""
 	from Components import HdsRetea
 	_mesaj(sesiune, _tr(N_("Repornesc rețeaua. Durează câteva secunde.")))
 	HdsRetea.reporneste(lambda *a: _mesaj_amanat(_tr(N_("Rețeaua a repornit.")), "hds_albastru_retea"))
@@ -1680,10 +1749,10 @@ _CEASURI_VITEZA = []
 
 
 def testul_de_viteza(sesiune, V=None, ceas=None):
-	"""Testul de viteza din ecranul VPN (Components/HdsVpn.testViteza: prin VPN cand e pornit, altfel direct), pe firul
-	lucrarilor lui; aici se asteapta rezultatul cu un ceas pe firul enigma2. Fereastra de asteptare se inchide numai cand
-	e chiar ecranul de sus (altfel o inchide omul), iar rezultatul merge in coada notificarilor (_mesaj_amanat): din ceas
-	nu se deschide niciun ecran direct."""
+	"""Speed test from VPN screen (Components/HdsVpn.testViteza: via VPN when on, otherwise direct), on its task
+	thread; here the result is awaited with a timer on the enigma2 thread. Waiting window closes only when it is
+	actually the top screen (otherwise user closes it), and result goes to notification queue (_mesaj_amanat): no screen
+	is opened directly from timer."""
 	from Screens.MessageBox import MessageBox
 	if V is None:
 		from Components import HdsVpn as V
@@ -1729,8 +1798,8 @@ def _cu_lista_canale(ecran):
 
 
 def rand_ales(ecran, ident, pluginuri=None):
-	"""(numele, porneste, disponibil) pentru un rand ales de om, ca randurile puse cu addExtension; None cand nu se
-	poate deschide acum."""
+	"""(name, start, available) for a row chosen by user, like rows added with addExtension; None when it
+	cannot be opened now."""
 	s = _scurtatura(ident)
 	if s is not None:
 		_id, text, cheie, cere = s
@@ -1778,15 +1847,15 @@ def _disponibil(ext):
 
 
 def sursa_listei(ecran, lista, config=None):
-	"""Lista din care InfoBarExtensions.updateExtensions face randurile si tastele lor. Fara alegerea omului: `lista`
-	insasi, neatinsa. Cu alegere: intai randurile alese, in ordinea lor (fara tasta proprie, deci cu cifrele 1, 2, ... in
-	ordine), apoi restul listei de pana acum fara cele ascunse si fara cele deja mutate sus. Elementele: (fel, rand,
-	tasta), ca in addExtension; 0 = un rand, altfel o functie care da randurile (pluginurile, lucrarile)."""
+	"""The list from which InfoBarExtensions.updateExtensions makes the rows and their keys. Without user choice: `lista`
+	itself, untouched. With choice: first the chosen rows, in their order (without own key, so with digits 1, 2, ... in order),
+	then the rest of the list so far without the hidden ones and without those already moved up. Elements: (type, row,
+	key), as in addExtension; 0 = a row, otherwise a function that provides the rows (plugins, tasks)."""
 	randuri, ascunse = alegere_albastru(config)
 	if not randuri and not ascunse:
 		return lista
 	cheiPluginuri = None
-	gasite = []        # (identificatorul sau None, elementul)
+	gasite = []        # (identifier or None, element)
 	for x in lista:
 		if x[0] == 0:
 			gasite.append((id_rand_imagine(x[1]), x))
@@ -1806,8 +1875,8 @@ def sursa_listei(ecran, lista, config=None):
 			continue
 		ale = [x for i, x in gasite if i == ident]
 		if ale:
-			# mutate in ordinea omului, fara tasta lor (ALBASTRU la PiP): numai cele care se pot deschide acum, ca un
-			# rand ascuns sa nu tina o cifra
+			# moved in user's order, without their key (BLUE at PiP): only those that can be opened now, so a
+			# hidden row doesn't hold a digit
 			rez.extend((0, x[1], None) for x in ale if _disponibil(x[1]))
 			continue
 		try:
@@ -1825,9 +1894,9 @@ def sursa_listei(ecran, lista, config=None):
 
 
 def catalog_albastru(config=None, pluginuri=None, SystemInfo=None, index=None, tr=None):
-	"""Tot ce se poate pune in lista ALBASTRA, pentru ecranul de alegere si pagina web: [{id, nume, grupa, automat}], in
-	ordinea: randurile care se pun singure (ca in lista de acum), scurtaturile gata, functiile tastelor, meniurile,
-	pluginurile. tr: functia de traducere a paginii web (altfel cea a enigma2)."""
+	"""Everything that can be put in the BLUE list, for choice screen and web page: [{id, name, group, automatic}],
+	in order: rows that add themselves (as in current list), ready shortcuts, key functions, menus,
+	plugins. tr: web page translation function (otherwise enigma2's)."""
 	t = (lambda x: text_tasta("", x, tr)) if tr is not None else _tr
 	if SystemInfo is None:
 		try:
@@ -1878,7 +1947,7 @@ def catalog_albastru(config=None, pluginuri=None, SystemInfo=None, index=None, t
 
 
 def stare_albastru(config=None, catalog=None, **optiuni):
-	"""{randuri, ascunse, automate, lista (bifate, in ordine), catalog}: ce arata ecranul de alegere si pagina web."""
+	"""{rows, hidden, automatic, list (checked, in order), catalog}: what the choice screen and web page show."""
 	catalog = catalog if catalog is not None else catalog_albastru(config, **optiuni)
 	randuri, ascunse = alegere_albastru(config)
 	automate = [x["id"] for x in catalog if x["automat"]]
@@ -1887,8 +1956,8 @@ def stare_albastru(config=None, catalog=None, **optiuni):
 
 
 def schimba_albastru(actiune, ident="", config=None, configfile=None, catalog=None, **optiuni):
-	"""O schimbare a omului, salvata pe loc: actiune = comuta | sus | jos | fabrica. Intoarce starea noua, sau None
-	pentru o cerere necunoscuta (un rand care nu e in catalog si nici in alegere)."""
+	"""A user change, saved on the spot: action = toggle | up | down | factory. Returns new state, or
+	None for an unknown request (a row not in catalog and not in choice)."""
 	st = stare_albastru(config, catalog, **optiuni)
 	randuri, ascunse, automate = st["randuri"], st["ascunse"], st["automate"]
 	cunoscute = set(x["id"] for x in st["catalog"]) | set(randuri) | set(ascunse)

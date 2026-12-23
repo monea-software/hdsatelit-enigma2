@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Aceeasi lista cron ca pe receptor, prin resursele web existente."""
+"""Same cron list as on the receiver, via existing web resources."""
 import html
 import json
 from Components import HdsCron as C

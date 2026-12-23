@@ -2,14 +2,14 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsMozaic.py (ecranul): toate canalele TV ale transponderului canalului de acum, pe 2, 4 sau 9 celule, cu pagini.
-# Se deschide cu o tasta din bara (actiunea "mozaic" din Components/HdsTasteRapide.py, din fabrica 0 tinut apasat).
-# Celula aleasa e vie, cu sunet (decodorul 0); a doua fereastra video, unde exista, arata viu inca o celula si, pe
-# HiSilicon, lasa poze in urma (Components/HdsMozaic.py). Tastele: sagetile muta celula (si canalul cu sunet), CH+/CH- si
-# PAGE+/PAGE- schimba pagina, HOME/END primul/ultimul canal, ROSU 2, VERDE 4, GALBEN 9 (tinut minte), OK pune canalul ales pe tot ecranul, EXIT
-# intoarce canalul de dinainte. Perechea web: Plugins/Extensions/HdsWebControl/mozaic_web.py.
-# Desenul: celule pe fond inchis, chenar albastru pe celula aleasa, numarul si numele canalului sub imagine, emisiunea de
-# acum dedesubt, bara tastelor jos; acelasi desen in pagina web.
+# HdsMozaic.py (screen): all TV channels of the current channel's transponder, on 2, 4 or 9 cells, with pages. Opens
+# with a key from the bar ("mosaic" action from Components/HdsTasteRapide.py, factory 0 held down). The chosen cell
+# is live, with sound (decoder 0); the second video window, where it exists, shows another cell live and, on HiSilicon,
+# leaves pictures behind (Components/HdsMozaic.py). Keys: arrows move the cell (and the channel with sound), CH+/CH- and
+# PAGE+/PAGE- change page, HOME/END first/last channel, RED 2, GREEN 4, YELLOW 9 (remembered), OK puts the chosen channel full-screen, EXIT
+# returns to the previous channel. Web pair: Plugins/Extensions/HdsWebControl/mozaic_web.py.
+# Drawing: cells on dark background, blue border on chosen cell, channel number and name under the image, current program
+# below, key bar at the bottom; same drawing on the web page.
 
 import threading
 
@@ -24,7 +24,7 @@ from Components import HdsMozaic as M
 from Screens.Screen import Screen
 
 MAX = max(M.ALEGERI)
-INCERCARI = 2      # pozele incercate pe un canal intr-o sesiune a mozaicului (negru, nedecriptat: nu la nesfarsit)
+INCERCARI = 2      # pictures attempted on a channel in a mosaic session (black, unencrypted: not endlessly)
 FUNDAL = "#0b1422"
 CELULA = "#16233a"
 ACCENT = "#2e8bff"
@@ -95,15 +95,15 @@ class HdsMozaic(Screen):
 		self.pipRef = None
 		self.pipCelula = None
 		self.pipPornit = 0
-		self.runda = []           # pe placile fara poze din fereastra a doua: canalele de trecut pe decodorul 0
+		self.runda = []           # on boards without pictures in the second window: channels to switch to decoder 0
 		self.inRunda = False
 		self.firPoza = None
 		self.geo = []
-		self.pornit = None        # canalul pornit acum pe decodorul 0
-		self.cript = {}           # indice -> canalul e criptat (a doua fereastra numai pe cele necriptate)
-		self.areVideo = False     # decodorul 0 a aratat primul cadru al canalului pornit (altfel grab -v ia cadrul vechi)
-		self.rundeFacute = set()  # (pagina, asezare) pe care runda decodorului 0 s-a facut deja: o singura data
-		self.incercari = {}       # referinta -> pozele incercate (cel mult INCERCARI pe sesiune, si pe a doua fereastra)
+		self.pornit = None        # channel currently started on decoder 0
+		self.cript = {}           # index -> channel is encrypted (second window only on unencrypted ones)
+		self.areVideo = False     # decoder 0 showed the first frame of the started channel (otherwise grab -v takes the old frame)
+		self.rundeFacute = set()  # (page, layout) on which the decoder 0 round was already done: only once
+		self.incercari = {}       # reference -> pictures attempted (at most ATTEMPTS per session, and on the second window)
 		self.pornitLa = 0
 		self["selectie"] = Label("")
 		for i in range(MAX):
@@ -156,14 +156,14 @@ class HdsMozaic(Screen):
 		self.session.nav.playService(eServiceReference(ref))
 
 	def _maiIncearca(self, ref):
-		"""True daca pentru canal se mai poate incerca o poza (cel mult INCERCARI); numara incercarea"""
+		"""True if another picture can be attempted for the channel (at most ATTEMPTS); counts the attempt"""
 		n = self.incercari.get(ref, 0)
 		if n >= INCERCARI:
 			return False
 		self.incercari[ref] = n + 1
 		return True
 
-	# ---------------------------------------------------------------- desenul
+	# ---------------------------------------------------------------- drawing
 
 	def _pune(self, nume, r):
 		w = self[nume].instance
@@ -173,7 +173,7 @@ class HdsMozaic(Screen):
 
 	def porneste(self):
 		if self.pip is None and getattr(self.session, "pipshown", False):
-			# PiP-ul omului ocupa a doua fereastra: il inchidem (mozaicul o foloseste)
+			# The user's PiP occupies the second window: we close it (mosaic uses it)
 			try:
 				self.session.pipshown = False
 				del self.session.pip
@@ -195,7 +195,7 @@ class HdsMozaic(Screen):
 		self.ceas.start(500, False)
 
 	def deseneaza(self):
-		"""pune celulele paginii celulei alese; pornesc canalul ales (sunet) si a doua fereastra"""
+		"""sets the cells of the chosen cell's page; start the chosen channel (sound) and the second window"""
 		self.geo = M.geometrie(self.latime, self.inaltime, self.pe)
 		n = len(self.canale)
 		p = M.paginaIndexului(self.ales, self.pe)
@@ -239,7 +239,7 @@ class HdsMozaic(Screen):
 		self["gol%d" % k].setText(_("imaginea apare în câteva secunde"))
 
 	def _celula(self, i):
-		"""locul pe pagina (0..pe-1) al canalului i, sau None daca nu e pe pagina de acum"""
+		"""position on the page (0..pe-1) of channel i, or None if it's not on the current page"""
 		p = M.paginaIndexului(self.ales, self.pe)
 		return (i - p * self.pe) if M.paginaIndexului(i, self.pe) == p else None
 
@@ -256,15 +256,15 @@ class HdsMozaic(Screen):
 			self._zap(ref)
 		self.planificaDoi(nou=True)
 
-	# ---------------------------------------------------------------- a doua fereastra si pozele
+	# ---------------------------------------------------------------- the second window and the pictures
 
 	def planificaDoi(self, nou=False):
 		n = len(self.canale)
 		celule = M.celulelePaginii(M.paginaIndexului(self.ales, self.pe), self.pe, n)
 		if nou:
 			self.pipCelula = None
-			# fara poze din a doua fereastra: o runda pe decodorul 0 prin canalele paginii fara poza
-			# o singura data pe (pagina, asezare): altfel canalele fara poza (negre, nedecriptate) ar intoarce runda la nesfarsit
+			# without pictures from the second window: a round on decoder 0 through the page channels without
+			# picture only once per (page, layout): otherwise channels without picture (black, unencrypted) would turn the round endlessly
 			cheie = (M.paginaIndexului(self.ales, self.pe), self.pe)
 			if self.metoda is None and self.pe > 2 and cheie not in self.rundeFacute:
 				self.rundeFacute.add(cheie)
@@ -278,7 +278,7 @@ class HdsMozaic(Screen):
 			self.opresteDoi()
 			return
 		if self.pe == 2 or self.metoda is None:
-			# pe 2 amandoua vii; fara poze din a doua fereastra, ea sta pe celula urmatoare celei alese
+			# on 2 both live; without pictures from the second window, it stays on the cell following the chosen one
 			urm = M.urmatoareaDeVizitat(celule, (self.ales,), self.ales)
 		self.pornesteDoi(urm)
 
@@ -327,7 +327,7 @@ class HdsMozaic(Screen):
 		self["video1"].hide()
 
 	def tic(self):
-		"""la 0,5 s: poza celulei de pe a doua fereastra dupa PE_CELULA_S, apoi celula urmatoare; runda pe decodorul 0"""
+		"""at 0,5 s: picture of the cell from the second window after PE_CELULA_S, then the next cell; round on decoder 0"""
 		import time
 		acum = time.time()
 		if self.firPoza is not None and self.firPoza.is_alive():
@@ -347,7 +347,7 @@ class HdsMozaic(Screen):
 				if self.areVideo and self._maiIncearca(self.pornit):
 					self._pozaDecodor0()
 				elif acum - self.pornitLa >= M.RUNDA_UNU_S + 4:
-					# fara imagine (fara semnal, nedecriptat): canalul urmator din runda
+					# no image (no signal, unencrypted): next channel in the round
 					self.inRunda = False
 					self.urmatorulDinRunda()
 			elif not self.inRunda:
@@ -356,7 +356,7 @@ class HdsMozaic(Screen):
 		if self.pip is not None and self.pe > 2 and self.metoda and acum - self.pipPornit >= M.PE_CELULA_S:
 			self._maiIncearca("2:" + (self.pipRef or ""))
 			if not M.aDouaFereastraArata():
-				# fara imagine in a doua fereastra (SF8008, 14.11): fara captura, mai departe
+				# no image in the second window (SF8008, 14.11): no capture, move on
 				self.planificaDoi()
 			elif self._paza():
 				ref, k = self.pipRef, self._celula(self.pipCelula)
@@ -365,7 +365,7 @@ class HdsMozaic(Screen):
 						args=(ref, self.geo[k]["video"], self.latime, self.metoda), name="HdsMozaic")
 					self.firPoza.start()
 		elif self.pornit and self.areVideo and acum - self.pornitLa >= M.PE_CELULA_S + 3 and not M.pozaExista(self.pornit) and self._maiIncearca(self.pornit):
-			# canalul cu sunet isi lasa si el poza (folosita cand pleci de pe el)
+			# the channel with sound also leaves its picture (used when you leave it)
 			self._pozaDecodor0()
 
 	def _paza(self):
@@ -385,8 +385,8 @@ class HdsMozaic(Screen):
 			self.firPoza.start()
 
 	def urmatorulDinRunda(self):
-		"""pe placile fara poze din a doua fereastra: decodorul 0 trece pe canalul urmator fara poza (fara sunet stabil cat
-		dureaza runda), apoi revine pe celula aleasa"""
+		"""on boards without pictures in the second window: decoder 0 switches to the next channel without picture (no stable sound while
+		the round lasts), then returns to the chosen cell"""
 		import time
 		k_ales = self._celula(self.ales)
 		while self.runda:
@@ -409,7 +409,7 @@ class HdsMozaic(Screen):
 		for k, i in enumerate(celule):
 			self.arataPoza(k, self.canale[i][0])
 
-	# ---------------------------------------------------------------- tastele
+	# ---------------------------------------------------------------- keys
 
 	def _opresteRunda(self):
 		if self.runda or self.inRunda:
@@ -429,7 +429,7 @@ class HdsMozaic(Screen):
 			self.alegeCelula()
 
 	def capat(self, ultimul):
-		"""HOME/END (HdsPaginiActions moveTop/moveEnd): primul sau ultimul canal, pe aceeasi cale ca sagetile"""
+		"""HOME/END (HdsPaginiActions moveTop/moveEnd): first or last channel, on the same path as arrows"""
 		if not self.canale:
 			return
 		self._opresteRunda()
@@ -463,7 +463,7 @@ class HdsMozaic(Screen):
 		self._pune("video0", (0, 0, self.latime, self.inaltime))
 
 	def peTotEcranul(self):
-		"""canalul ales ramane pornit (fara zap nou), pe tot ecranul; intra in istoric si ramane ultimul canal, ca un zap"""
+		"""the chosen channel remains started (no new zap), full-screen; enters history and remains the last channel, like a zap"""
 		if not self.canale:
 			self.close()
 			return

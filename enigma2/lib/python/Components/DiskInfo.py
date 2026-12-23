@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .GUIComponent import GUIComponent
 from .VariableText import VariableText
 from os import statvfs

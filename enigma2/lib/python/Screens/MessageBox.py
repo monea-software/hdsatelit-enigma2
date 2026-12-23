@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .Screen import Screen
 from Components.ActionMap import ActionMap
 from Components.Label import Label
@@ -7,33 +7,33 @@ from Components.Sources.StaticText import StaticText
 from Components.MenuList import MenuList
 from enigma import eTimer
 
-# parametrul list al constructorului ascunde numele
+# the list parameter of the constructor hides the name
 type_list = list
 
-# fara raspunsuri, un text lung face fereastra mai inalta (centrata), pana la atatea randuri, cat incape pe ecran
+# without answers, a long text makes the window taller (centered), up to so many rows, as much as fits on the screen
 RANDURI_MAXIME_FARA_RASPUNS = 9
-# cu raspunsuri (DA / NU), la fel: textul creste pana la atatea randuri, iar lista coboara sub el (de exemplu intrebarea
-# de dupa instalare, 3 randuri intr-o caseta de skin de 2 randuri si jumatate, era taiata)
+# with answers (YES / NO), the same: the text grows up to so many rows, and the list goes down under it (for example
+# the question after installation, 3 rows in a skin box of 2 and a half rows, it was cut)
 RANDURI_MAXIME_CU_RASPUNS = 9
-# un text care nu incape nici in fereastra crescuta se arata pe pagini (CH+ si
-# CH-, iar fara raspunsuri si sagetile); capatul paginilor care continua
+# a text that does not fit even in the grown window is shown on pages (CH+ and CH-,
+# and without answers and the arrows); the end of the pages that continues
 URMARE_PAGINA = u" \u2026"
 
-# Fereastra din tema HDSatelit (design-web-stitch/skin-pro/mesaje, Pro si Clasic; Eduard, 04.11.2026): bara si semnul colorate dupa
-# fel, titlul, secundele ramase, textul, randurile cu semn in fata (puncte), raspunsurile si randul de jos cu tastele. Skinul o
-# cere avand widgetul felBara; un alt skin ramane la asezarea veche (_potrivesteInaltimea), cu punctele scrise in text.
+# Window from theme HDSatelit (design-web-stitch/skin-pro/messages, Pro and Classic; Eduard, 04.11.2026): bar and sign colored by
+# type, title, remaining seconds, text, rows with sign in front (dots), answers and the bottom row with keys. The skin asks for
+# it having the widget felBara; another skin remains at the old layout (_fitHeight), with the dots written in the text.
 FEL_INFORMARE = "informare"
 FEL_SUCCES = "succes"
 FEL_AVERTISMENT = "avertisment"
 FEL_EROARE = "eroare"
 FEL_INTREBARE = "intrebare"
-# numai pentru un rand din puncte: nota de sub lista, cu o linie deasupra, cu text mai sters
+# only for a row of dots: note under the list, with a line above, with lighter text
 FEL_NOTA = "nota"
-# rolurile din <colors> ale skinului, deci urmeaza si paleta aleasa
+# the roles from the skin's <colors>, so the chosen palette follows
 CULORI_FEL = {FEL_INFORMARE: "hdsBrand", FEL_SUCCES: "hdsGood", FEL_AVERTISMENT: "hdsWarn", FEL_EROARE: "hdsBad",
 	FEL_INTREBARE: "hdsBrandLight", FEL_NOTA: "hdsBrand"}
 PUNCTE_MAXIME = 8
-# distantele ferestrei din tema, in px la 1080 de randuri
+# window distances from the theme, in px at 1080 of rows
 SPATIU = 16
 SPATIU_NOTE = 14
 PADDING_RAND = 5
@@ -41,13 +41,13 @@ MARGINE_ECRAN = 20
 
 
 def titluFel(fel):
-	"""Titlul ferestrei cand cine o deschide nu da altul"""
+	"""Window title when whoever opens it does not give another"""
 	return {FEL_SUCCES: _("Gata"), FEL_AVERTISMENT: _("Atenție"), FEL_EROARE: _("Error"),
 		FEL_INTREBARE: _("Întrebare")}.get(fel) or _("Message")
 
 
 def puncteCurate(puncte, fel):
-	"""Randurile cu semn: [(fel, text)]; un rand dat numai ca text ia felul ferestrei. Randurile goale se sar."""
+	"""Rows with sign: [(type, text)]; a row given only as text takes the window type. Empty rows are skipped."""
 	rez = []
 	for p in puncte or []:
 		f, t = p if isinstance(p, (tuple, list)) else (fel, p)
@@ -57,13 +57,43 @@ def puncteCurate(puncte, fel):
 
 
 def textCuPuncte(text, puncte):
-	"""Tot textul, cu randurile dupa el, cu semn in fata: pentru un skin fara locul lor, un rezumat sau o pagina web."""
+	"""All the text, with the rows after it, with sign in front: for a skin without their place, a summary or a web page."""
 	return "\n".join(([text] if text else []) + ["\u2022 " + t for _f, t in puncte])
 
 
+def _eroareListaIptv(text):
+	"""Summarize the extension's failed list request, before any stream exists."""
+	if not isinstance(text, str) or not text.startswith("Unable to load the selected free source:"):
+		return ""
+	incercari = text.partition(" is unreachable. Tried ")[2].partition(". Check the internet connection")[0]
+	if not incercari:
+		return ""
+	# Count attempts, not nested exception names. Never forward a URL or the raw exception to the panel.
+	refuz = dns = altele = 0
+	for incercare in incercari.split("; "):
+		motiv = incercare.partition(": ")[2].strip().rstrip(".")
+		if motiv == "Cloudflare blocked":
+			refuz += 1
+		elif motiv.startswith(("NameResolutionError(", "Failed to resolve ")) or "(Caused by NameResolutionError(" in motiv:
+			dns += 1
+		else:
+			altele += 1
+	if not (refuz or dns):
+		return ""
+	randuri = ["IPTV · " + _("Lista nu a fost descărcată")]
+	if refuz:
+		randuri.append(_("Serverul a refuzat cererea (%s).") % "Cloudflare" + " × %d" % refuz)
+	if dns:
+		randuri.append("%s %s (DNS) × %d" % (_("Server"), _("negăsit"), dns))
+	if altele:
+		randuri.append(_("Altele") + " × %d" % altele)
+	randuri.append(_("Redarea nu a pornit. Încearcă din nou."))
+	return "\n".join(randuri)
+
+
 class _HartaPagini(ActionMap):
-	"""CH+ si CH- (si |<< >>|, contextul listei de canale) pentru paginile textului. Tastele din context pe care nu le
-	foloseste (rosu, verde, galben, albastru) merg mai departe, la harta ferestrei, fara „unknown action” in jurnal."""
+	"""CH+ and CH- (and |<< >>|, channel list context) for text pages. Keys from the context that it does not
+	use (red, green, yellow, blue) go further, to the window map, without "unknown action" in the log."""
 
 	def action(self, context, action):
 		fn = self.actions.get(action)
@@ -74,8 +104,8 @@ class _HartaPagini(ActionMap):
 
 
 def raspunsDinRand(valoare, dinApel=False):
-	"""Ce intoarce OK pe un rand din raspunsuri. Randurile noastre au codurile 0 (Da) si 1 (Nu); o subclasa poate pune True si False, iar o
-	lista data la apel (parametrul list) isi intoarce valorile ei, oricare ar fi."""
+	"""What OK returns on a row from the answers. Our rows have codes 0 (Yes) and 1 (No); a subclass can put True and False, and a
+	list given at call (list parameter) returns its values, whatever they are."""
 	if dinApel or isinstance(valoare, bool):
 		return valoare
 	if valoare == 0:
@@ -86,8 +116,8 @@ def raspunsDinRand(valoare, dinApel=False):
 
 
 def secundeAsteptare(timeout):
-	"""Timeout-ul dat de apelant -> secunde (int). Ce nu e numar (None, un text fara cifre, o functie) = fara numaratoare (-1):
-	in OE-Alliance ecranul cadea la `timeout > 0` (asistenta 743109, 12.11.2026)."""
+	"""Timeout given by the caller -> seconds (int). What is not a number (None, a text without digits, a function) = no counter (-1): in
+	OE-Alliance the screen would crash at `timeout > 0` (support 743109, 12.11.2026)."""
 	try:
 		return int(timeout)
 	except (TypeError, ValueError, OverflowError):
@@ -95,14 +125,14 @@ def secundeAsteptare(timeout):
 
 
 def inaltimeText(continut, rand, inaltimeSkin, inaltimeMaxima):
-	"""Inaltimea casetei de text a unei ferestre de mesaj, pentru `continut` px de text in randuri de `rand` px.
-	Textul care incape in caseta din skin primeste numai randurile lui. Unul mai lung primeste cel mult
-	`inaltimeMaxima` (fara raspunsuri: pana la marginea de jos a ferestrei), numai randuri intregi, ca sa nu fie taiat
-	dupa randurile din skin; cu raspunsuri `inaltimeMaxima` = caseta din skin, deci ramane ca in skin. Fara inaltimea
-	randului: textul + 8 px, cel mult caseta din skin."""
+	"""Height of the text box of a message window, for `continut` px of text in rows of `rand` px. Text
+	that fits in the skin box receives only its rows. A longer one receives at most `inaltimeMaxima`
+	(without answers: up to the bottom edge of the window), only whole rows, so it is not cut after the
+	rows from the skin; with answers `inaltimeMaxima` = skin box, so it remains as in the skin. Without
+	row height: text + 8 px, at most skin box."""
 	if rand <= 0:
 		return min(inaltimeSkin, continut + 8)
-	# calculateSize da marginea desenului, fara coada literelor de pe ultimul rand: se ia numarul de randuri
+	# calculateSize gives the drawing edge, without the tail of the letters on the last row: the number of rows is taken
 	nevoie = max(1, -(-(continut - 2) // rand)) * rand
 	if nevoie <= inaltimeSkin:
 		return nevoie
@@ -112,7 +142,7 @@ def inaltimeText(continut, rand, inaltimeSkin, inaltimeMaxima):
 
 
 class _PiesaTema(Label):
-	"""Decoratia exista pe ecran numai daca tema ii declara geometria."""
+	"""The decoration exists on the screen only if the theme declares its geometry."""
 
 	def GUIcreate(self, parent):
 		if self.skinAttributes is not None:
@@ -129,23 +159,23 @@ class MessageBox(Screen):
 	TYPE_INFO = 1
 	TYPE_WARNING = 2
 	TYPE_ERROR = 3
-	# felurile fara semn ale altor imagini: se arata ca o informare
+	# types without sign of other images: shown as an information
 	TYPE_MESSAGE = 4
 	TYPE_NOICON = 5
 	secundeInText = False
 
-	# Parametrii pana la title au ordinea din celelalte imagini (pluginurile lor ii dau si pozitional); ai nostri si celelalte nume ale lor
-	# se dau numai cu nume, ca o valoare pozitionala straina sa nu ajunga in ei.
-	# titlu: titlul ferestrei (altfel cel al felului). fel: FEL_SUCCES pentru un mesaj de reusita (altfel felul vine din type).
-	# puncte: randurile cu semn in fata, cate un lucru pe rand, texte sau (fel, text); textul ramane deasupra lor.
-	# picon, typeIcon: semnul aratat de skinurile care au semne (False: niciunul). simple, wizard, skin_name, skinName: numele ecranului din skin.
-	# list: randurile de raspuns [(text, valoare)], iar OK intoarce valoarea. timeout_default: raspunsul cand se termina timpul.
-	# showYESNO: raspunsurile Da si Nu si la alte feluri decat TYPE_YESNO.
+	# Parameters up to title have the order from other images (their plugins give them positionally too); ours and their other names
+	# are given only by name, so a foreign positional value does not reach
+	# them. title: window title (otherwise the type's). type: FEL_SUCCES for a success message (otherwise the type comes
+	# from type). dots: rows with sign in front, one thing per row, texts or (type, text); text remains
+	# above them. picon, typeIcon: sign shown by skins that have signs (False: none). simple, wizard, skin_name, skinName: screen name
+	# from skin. list: answer rows [(text, value)], and OK returns the value. timeout_default: answer when time ends.
+	# showYESNO: Yes and No answers and for other types than TYPE_YESNO.
 	def __init__(self, session, text, type = TYPE_YESNO, timeout = -1, close_on_any_key = False, default = True, enable_input = True, msgBoxID = None,
 			picon = None, simple = False, list = None, timeout_default = None, title = None, *, randuri = None, titlu = None, fel = None, puncte = None,
 			wizard = False, skin_name = None, windowTitle = None, showYESNO = False, typeIcon = None, timeoutDefault = None, skinName = None,
 			closeOnAnyKey = None, enableInput = None, hdsMeniu = False, actiuneGalbena = None, textGalben = None):
-		# ordinea altor imagini: lista pe locul al cincilea
+		# order of other images: list in the fifth place
 		if isinstance(close_on_any_key, (type_list, tuple)):
 			list, close_on_any_key = close_on_any_key, False
 		if closeOnAnyKey is not None:
@@ -157,7 +187,7 @@ class MessageBox(Screen):
 		if hdsMeniu and type != self.TYPE_YESNO and not list and not showYESNO:
 			from Tools.HdsMeniuMesaj import leaga
 			leaga(self)
-		# numele din skin: cel cerut, apoi ecranul nostru, ca o subclasa straina fara ecran propriu sa nu ramana goala
+		# name from skin: the requested one, then our screen, so a foreign subclass without its own screen does not remain empty
 		nume = skin_name or skinName
 		nume = [nume] if isinstance(nume, str) else type_list(nume or [])
 		if wizard:
@@ -171,11 +201,15 @@ class MessageBox(Screen):
 		self.fel = fel or {self.TYPE_YESNO: FEL_INTREBARE, self.TYPE_WARNING: FEL_AVERTISMENT,
 			self.TYPE_ERROR: FEL_EROARE}.get(type, FEL_INFORMARE)
 		self.puncte = puncteCurate(puncte, self.fel)
-		# textSus: textul de deasupra randurilor; text: tot, cu randurile in el, cat nu se stie daca skinul are loc pentru ele
+		if type == self.TYPE_ERROR and not (list or showYESNO or self.puncte):
+			diagnostic = _eroareListaIptv(text)
+			if diagnostic:
+				self.hdsEroareListaIptv = text = diagnostic
+		# textSus: text above the rows; text: all, with the rows in it, as long as it is not known if the skin has room for them
 		self.textSus = text
 		if self.puncte:
 			text = textCuPuncte(text, self.puncte)
-		# textul etichetei numai cat randurile stau separat (_aseazaCuTema); altfel e self.text, pe care il poate schimba si o subclasa
+		# label text only while rows stay separate (_layoutWithTheme); otherwise it is self.text, which a subclass can also change
 		self.textEticheta = None
 		self.cuTema = False
 		self.cuSecunde = False
@@ -196,8 +230,8 @@ class MessageBox(Screen):
 		self.setTitle(titlu or title or windowTitle or titluFel(self.fel))
 
 		self.msgBoxID = msgBoxID
-		# cate randuri poate creste textul cu raspunsuri (DA / NU) inainte sa treaca pe pagini; un mesaj lung pe care
-		# omul trebuie sa-l citeasca intreg inainte sa raspunda cere mai multe decat RANDURI_MAXIME_CU_RASPUNS
+		# how many rows the text can grow with answers (YES / NO) before it goes to pages; a long message that
+		# the user must read entirely before answering requires more than RANDURI_MAXIME_CU_RASPUNS
 		self.randuriCuRaspuns = randuri or RANDURI_MAXIME_CU_RASPUNS
 
 		self["text"] = Label(text)
@@ -212,9 +246,9 @@ class MessageBox(Screen):
 		self["InfoPixmap"] = Pixmap()
 		self["WarningPixmap"] = Pixmap()
 		self.timerRunning = False
-		# un plugin care voia openWithCallback pune functia raspunsului pe locul lui timeout (CI+ Helper:
-		# open(MessageBox, text, TYPE_YESNO, self.restart_gui)): fara numaratoare, iar functia primeste raspunsul ca la
-		# openWithCallback. Session.open pune callback = None dupa __init__, deci legatura se face la prima pornire.
+		# a plugin that wanted openWithCallback puts the answer function in the timeout place (CI+ Helper:
+		# open(MessageBox, text, TYPE_YESNO, self.restart_gui)): no counter, and the function receives the answer as at
+		# openWithCallback. Session.open puts callback = None after __init__, so the link is made at the first boot.
 		if callable(timeout):
 			print("[MessageBox] functia raspunsului (%s) data pe locul lui timeout: primeste raspunsul" %
 				getattr(timeout, "__qualname__", type(timeout).__name__))
@@ -224,7 +258,7 @@ class MessageBox(Screen):
 		self.initTimeout(timeout)
 
 		self.list = []
-		# semnul: felul ferestrei, altul daca e cerut, niciunul la False
+		# sign: window type, another if requested, none at False
 		semn = typeIcon if typeIcon is not None else picon
 		if semn is None or semn is True:
 			semn = type
@@ -238,12 +272,12 @@ class MessageBox(Screen):
 		for valoare, poza in ((self.TYPE_ERROR, "ErrorPixmap"), (self.TYPE_YESNO, "QuestionPixmap"), (self.TYPE_INFO, "InfoPixmap"), (self.TYPE_WARNING, "WarningPixmap")):
 			if semn is False or semn != valoare:
 				self[poza].hide()
-		# temele straine (numele standard): o singura poza „icon” cu pozele in ordinea intrebare, informatie,
-		# avertisment, eroare, mesaj (pixmaps="..."), aleasa dupa fel; numai sub alta tema decat HD Satelit
+		# foreign themes (standard names): a single "icon" picture with the pictures in the order question, information,
+		# warning, error, message (pixmaps="..."), chosen by type; only under a theme other than HD Satelit
 		from Components.HdsNumeStandard import adauga
 		from Components.Pixmap import MultiPixmap
 		if adauga(self, "icon", MultiPixmap) is not None:
-			# fara poza ceruta (picon/typeIcon False): False == 0 in Python, deci intai self.picon
+			# without requested picture (picon/typeIcon False): False == 0 in Python, so first self.picon
 			self._semnOea = semn if self.picon and semn in (self.TYPE_YESNO, self.TYPE_INFO, self.TYPE_WARNING, self.TYPE_ERROR, self.TYPE_MESSAGE) else None
 			self.onLayoutFinish.append(self._puneSemnOea)
 
@@ -256,8 +290,8 @@ class MessageBox(Screen):
 			elif default is not True and isinstance(default, int):
 				self.randInceput = default
 		elif type == self.TYPE_YESNO or showYESNO:
-			# HDSatelit: raspunsurile cu litera mare ("Da" / "Nu"), ca in restul ferestrelor; "da" / "nu" mici raman
-			# valorile setarilor (ConfigYesNo)
+			# HDSatelit: answers with capital letter ("Yes" / "No"), as in the rest of the windows; small "yes" / "no" remain
+			# the setting values (ConfigYesNo)
 			if default == True:
 				self.list = [ (_("Yes"), 0), (_("No"), 1) ]
 			else:
@@ -267,7 +301,7 @@ class MessageBox(Screen):
 			self["selectedChoice"].setText(self.list[0][0])
 		self["list"] = MenuList(self.list)
 
-		# paginile textului, cand nu incape (_imparteInPagini, dupa asezarea ferestrei); harta lor se porneste numai atunci
+		# text pages, when it does not fit (_splitIntoPages, after window layout); their map is started only then
 		self.paginiText = []
 		self.paginaText = 0
 		self.cuTaste = enable_input
@@ -297,7 +331,7 @@ class MessageBox(Screen):
 					"downRepeated": self.down,
 					"leftRepeated": self.left,
 					"rightRepeated": self.right,
-					# ridicarea sagetii: nimic de facut, dar legata, ca jurnalul sa nu scrie „unknown action”
+					# arrow lift: nothing to do, but linked, so the log does not write "unknown action"
 					"upUp": self._nimic,
 					"downUp": self._nimic,
 					"leftUp": self._nimic,
@@ -308,13 +342,14 @@ class MessageBox(Screen):
 		pass
 
 	def galben(self):
-		"""Numai apelantul care cere o actiune galbena o poate folosi."""
+		"""Only the caller that requests a yellow action can use it."""
 		if self.actiuneGalbena is not None:
+			self._logAnswer("yellow", True)
 			self.actiuneGalbena()
 			self.close(True)
 
 	def _puneSemnOea(self):
-		"""poza „icon” a temelor straine: indexul = felul ferestrei (0 intrebare ... 4 mesaj); fara fel, ascunsa"""
+		"""foreign themes "icon" picture: index = window type (0 question ... 4 message); without type, hidden"""
 		if self._semnOea is None:
 			self["icon"].hide()
 		else:
@@ -326,7 +361,7 @@ class MessageBox(Screen):
 			if self["list"].getCurrent():
 				self["selectedChoice"].setText(self["list"].getCurrent()[0])
 		try:
-			# orice componenta are instanta; numai cele din skin au atribute
+			# every component has an instance; only those in the skin have attributes
 			if self["felBara"].skinAttributes is not None:
 				self.cuTema = True
 				self.cuSecunde = any(getattr(r, "source", None) is self["secunde"] for r in self.renderer)
@@ -341,17 +376,17 @@ class MessageBox(Screen):
 			print("[MessageBox] paginile textului: %s" % eroare)
 
 	def _imparteInPagini(self):
-		"""Un text care nu incape in caseta lui (cat a ajuns dupa _potrivesteInaltimea: pana la 9 randuri, cat ecranul)
-		se imparte pe pagini masurate cu eticheta insasi (Screens/Setup.imparteAjutorul: la spatii, cat mai multe
-		cuvinte pe pagina, cu „…” la capatul celor care continua). Ultimul rand al fiecarei pagini spune pagina si
-		tastele (_semnPagina; locul lui se masoara cu cele mai mari numere de pagina). Numai randuri intregi, ca la
-		ScrollLabel. Un text care incape ramane exact ca inainte."""
+		"""A text that does not fit in its box (as much as it reached after _fitHeight: up to 9 rows, as the screen) is
+		split into pages measured with the label itself (Screens/Setup.imparteAjutorul: at spaces, as many words
+		as possible per page, with "..." at the end of those that continue). The last row of each page says the
+		page and the keys (_pageSign; its place is measured with the largest page numbers). Only whole rows, as at
+		ScrollLabel. A text that fits remains exactly as before."""
 		from enigma import fontRenderClass
 		eticheta = self["text"].instance
 		text = getattr(self, "textEticheta", None)
 		if text is None:
 			text = self.text
-		# fara taste (enable_input=False) nimic n-ar putea schimba pagina: ramane ca inainte
+		# without keys (enable_input=False) nothing could change the page: it remains as before
 		if eticheta is None or not text or not isinstance(text, str) or not self.cuTaste:
 			return
 		caseta = eticheta.size().height()
@@ -364,7 +399,7 @@ class MessageBox(Screen):
 			eticheta.setText(t)
 			return eticheta.calculateSize().height()
 
-		# calculateSize da cutia literelor: 2 px de toleranta, ca in inaltimeText
+		# calculateSize gives the letter box: 2 px of tolerance, as in inaltimeText
 		if inaltimea(text) - 2 <= caseta:
 			eticheta.setText(text)
 			return
@@ -395,7 +430,7 @@ class MessageBox(Screen):
 	def _schimbaPagina(self, pas):
 		if len(self.paginiText) < 2:
 			return
-		# omul citeste: fereastra nu se mai inchide singura
+		# the user is reading: the window no longer closes by itself
 		self.stopTimer()
 		p = max(0, min(len(self.paginiText) - 1, self.paginaText + pas))
 		if p != self.paginaText:
@@ -409,18 +444,18 @@ class MessageBox(Screen):
 		self._schimbaPagina(-1)
 
 	def _sageataPeText(self, pas):
-		"""Fara raspunsuri, sagetile dau pagina textului impartit; cu raspunsuri raman ale listei."""
+		"""Without answers, the arrows give the page of the split text; with answers they remain the list's."""
 		if len(self.paginiText) > 1 and not self.list:
 			self._schimbaPagina(pas)
 			return True
 		return False
 
 	def _aseazaCuTema(self):
-		"""Fereastra din tema, de sus in jos: titlul si linia lui, textul cat are nevoie, randurile cu semn (fiecare cu randurile
-		lui, sub prima litera, nu sub semn), raspunsurile, randul de jos cu tastele; bara felului si marginile tin toata
-		inaltimea, iar fereastra ramane pe acelasi centru. Etichetele pe un rand stau sus in caseta lor, iar caseta e pusa dupa
-		inaltimea randului fontului: asa se aliniaza literele, indiferent de semnele din text (centrarea din skin se ia dupa
-		literele din text). Ce nu incape pe ecran trece pe pagini (_imparteInPagini); randurile prea multe trec in text."""
+		"""Window from theme, from top to bottom: title and its line, text as much as it needs, rows with sign (each with its rows,
+		under the first letter, not under the sign), answers, bottom row with keys; type bar and margins hold the whole
+		height, and the window remains on the same center. Labels on a row stay up in their box, and the box is put after the
+		font row height: that is how letters align, regardless of the signs in the text (centering from skin is taken after
+		letters in text). What does not fit on screen goes to pages (_splitIntoPages); too many rows go into text."""
 		from enigma import eSize, ePoint, fontRenderClass, getDesktop
 		from skin import parseColor
 		ecran = getDesktop(0).size().height()
@@ -441,7 +476,7 @@ class MessageBox(Screen):
 		for nume in ("felBara", "felSemn"):
 			if self[nume].instance is not None:
 				self[nume].instance.setBackgroundColor(culoare)
-		# titlul si secundele: pe mijlocul semnului
+		# title and seconds: in the middle of the sign
 		semnFel = self["felSemn"].instance
 		if semnFel is not None:
 			centru = semnFel.position().y() + semnFel.size().height() // 2
@@ -457,9 +492,9 @@ class MessageBox(Screen):
 
 		lista = self["list"].instance
 		cuLista = lista is not None and len(self.list) > 0
-		# THM0112B: cu spatiu intre raspunsuri (itemSpacing al temei Simplu, randuri-card) lista are nevoie de el intre
-		# randuri, altfel ultimul raspuns trecea pe pagina urmatoare: si Da/Nu (lista din skin) creste cu el. Fara spatiu,
-		# ca pana acum (numai lista data de apel se potriveste la randurile ei).
+		# THM0112B: with space between answers (itemSpacing of Simple theme, card-rows) the list needs it between rows,
+		# otherwise the last answer went to the next page: and Yes/No (list from skin) grows with it. Without space,
+		# as until now (only the list given by the caller fits to its rows).
 		spatiuRaspunsuri = self._spatiuRaspunsuri() if cuLista else 0
 		if cuLista and (self.listaDinApel or spatiuRaspunsuri):
 			n = min(len(self.list), 8)
@@ -471,7 +506,7 @@ class MessageBox(Screen):
 		sub += (spatiu + 1 + px(12) + inaltimeTasta + px(14)) if cuBanda else px(16)
 		locEcran = ecran - 2 * px(MARGINE_ECRAN) - y - sub
 
-		# randurile cu semn: masurate cu eticheta fiecaruia; prea multe sau prea inalte raman in text, pe pagini
+		# rows with sign: measured with each one's label; too many or too high remain in text, on pages
 		randuri, inaltimi = [], []
 		if self["punct0"].skinAttributes is not None and len(self.puncte) <= PUNCTE_MAXIME:
 			for i, (fel, text) in enumerate(self.puncte):
@@ -498,7 +533,7 @@ class MessageBox(Screen):
 		if not any(f == FEL_NOTA for f, _t in randuri):
 			self["linieNote"].hide()
 
-		# textul: randuri intregi, cat are nevoie si cat incape pe ecran
+		# text: whole rows, as much as it needs and as much as fits on screen
 		if self.textEticheta if self.textEticheta is not None else self.text:
 			randuriMaxime = (getattr(self, "randuriCuRaspuns", None) or RANDURI_MAXIME_CU_RASPUNS) if cuLista else RANDURI_MAXIME_FARA_RASPUNS
 			maxima = max(rand, min(randuriMaxime * rand, locEcran))
@@ -537,7 +572,7 @@ class MessageBox(Screen):
 			linieJos.move(ePoint(linieJos.position().x(), y))
 			y += 1 + px(12)
 			if cuLista:
-				# la o intrebare, tastele se spun intr-o fraza, pe tot randul
+				# at a question, keys are said in a sentence, on the whole row
 				self["tastaOk"].hide()
 				indiciu.move(ePoint(pt.x(), y))
 				indiciu.resize(eSize(mt.width(), indiciu.size().height()))
@@ -572,8 +607,8 @@ class MessageBox(Screen):
 		self.instance.move(ePoint(pozitie.x(), sus))
 
 	def _spatiuRaspunsuri(self):
-		"""Spatiul dintre raspunsuri pe ecran: itemSpacing="x,y" al listei din skin, cu scara ecranului, ca in skin.py (la
-		720p skinul vine deja rescris la rezolutia ecranului, iar scara e 1); 0 fara el."""
+		"""Space between answers on screen: itemSpacing="x,y" of the list from skin, with screen scale, as in skin.py (at 720p
+		the skin comes already rewritten at screen resolution, and scale is 1); 0 without it."""
 		try:
 			v = dict(self["list"].skinAttributes or ()).get("itemSpacing")
 			if not v:
@@ -589,16 +624,16 @@ class MessageBox(Screen):
 			return y
 
 	def _potrivesteInaltimea(self):
-		"""Fereastra cat textul: un skin cu marime fixa (loc pentru cateva randuri si doua raspunsuri) lasa un gol
-		mare sub un mesaj scurt. Numai cand skinul cere, cu parametrul MessageBoxDupaText (marginea de jos, in px,
-		din <hdsparameters>). Textul se strange la inaltimea lui (cel putin un rand), lista urca sub el si ramane cum
-		e in skin, iar fara raspunsuri dispare; fereastra se micsoreaza si ramane pe acelasi centru. Fara raspunsuri,
-		un text mai lung decat caseta din skin coboara in locul listei (inaltimeText) si, cand nici asa nu incape,
-		fereastra creste in sus si in jos, pe acelasi centru, pana la RANDURI_MAXIME_FARA_RASPUNS randuri (cel mult cat
-		ecranul), in loc ca textul sa fie taiat. Cu raspunsuri, un text mai lung decat caseta din skin o face mai inalta (pana
-		la RANDURI_MAXIME_CU_RASPUNS randuri sau cate cere parametrul `randuri`, cat incape pe ecran cu lista sub el), lista coboara cu aceeasi diferenta, iar
-		fereastra creste pe acelasi centru. La micsorare nu se schimba nimic daca alt element al ferestrei ar ramane in
-		afara ei."""
+		"""Text window: a fixed-size skin (space for a few lines and two answers) leaves a large gap under a short
+		message. Only when the skin requests it, with the MessageBoxDupaText parameter (bottom margin, in px, from
+		<hdsparameters>). The text shrinks to its height (at least one line), the list moves up under it and remains
+		as in the skin, and without answers it disappears; the window shrinks and stays centered. Without answers,
+		text longer than the skin box moves down into the list area (inaltimeText) and, when it still does not fit,
+		the window grows up and down, centered, up to RANDURI_MAXIME_FARA_RASPUNS lines (at most the screen height),
+		instead of the text being truncated. With answers, text longer than the skin box makes it taller (up to RANDURI_MAXIME_CU_RASPUNS
+		lines or as requested by the `randuri` parameter, as much as fits on screen with the list below), the list moves down by the same difference,
+		and the window grows centered. When shrinking, nothing changes if another window element would remain
+		outside it."""
 		from skin import getParameterFromSkin
 		from enigma import eSize, ePoint, fontRenderClass, getDesktop
 		marja, dinSkin = getParameterFromSkin("MessageBoxDupaText", 0)
@@ -619,7 +654,7 @@ class MessageBox(Screen):
 			if not cuLista:
 				maxima = max(maxima, min(RANDURI_MAXIME_FARA_RASPUNS * rand, ecran - margini))
 			else:
-				# sub text raman spatiul de pana la lista si lista, cum sunt in skin
+				# below the text remain the space up to the list and the list, as they are in the skin
 				pl, ml = lista.position(), lista.size()
 				sub = max(0, pl.y() - pt.y() - mt.height()) + ml.height()
 				randuri = getattr(self, "randuriCuRaspuns", None) or RANDURI_MAXIME_CU_RASPUNS
@@ -658,7 +693,7 @@ class MessageBox(Screen):
 		self.instance.move(ePoint(pozitie.x(), y))
 
 	def __legaRaspunsul(self):
-		# openWithCallback (dupa open) pune propria functie peste aceasta; altfel raspunsul merge la cea data ca timeout
+		# openWithCallback (after open) places its own function over this; otherwise the answer goes to the one given as timeout
 		if getattr(self, "callback", None) is None:
 			self.callback = self.raspunsDinTimeout
 
@@ -699,7 +734,7 @@ class MessageBox(Screen):
 		if self.execing:
 			self.timeout -= 1
 			if self.cuTema and self.cuSecunde:
-				# secundele au locul lor, la dreapta titlului; ModeQuestion le scrie in text, ca pana acum
+				# the seconds have their place, to the right of the title; ModeQuestion writes them in the text, as before
 				if not self.secundeInText:
 					self["secunde"].setText(_("Se închide în %d s") % self.timeout)
 			else:
@@ -711,33 +746,68 @@ class MessageBox(Screen):
 				self.timerRunning = False
 				self.timeoutCallback()
 
+	def _logAnswer(self, action, value, label=None):
+		try:
+			if not self.list:
+				return
+			from Tools.HdsJurnalInterfata import logDialog
+			if action == "yellow":
+				label = self["indiciuGalben"].getText() or "yellow"
+			if label is None:
+				# A timeout can return a different value from the highlighted row.
+				# Do not compare arbitrary callback objects or confuse False with 0.
+				scalar = type(value) in (str, bytes, int, float)
+				for row in self.list:
+					result = raspunsDinRand(row[1], self.listaDinApel)
+					if result is value or (scalar and type(result) is type(value) and result == value):
+						label = row[0]
+						break
+				else:
+					label = str(value) if isinstance(value, bool) else "default"
+			logDialog("MessageBox", action, self.text, label)
+		except Exception:
+			# Diagnostics must not change the result of the dialog.
+			pass
+
 	def timeoutCallback(self):
 		print("Timeout!")
 		if self.timeout_default is not None:
+			self._logAnswer("timeout", self.timeout_default)
 			self.close(self.timeout_default)
 		else:
-			self.ok()
+			self._answerTimedOut = True
+			try:
+				self.ok()
+			finally:
+				self._answerTimedOut = False
 
 	def cancel(self):
+		self._logAnswer("exit", False, "cancel")
 		self.close(False)
 
 	def ok(self):
 		if self.list:
-			self.close(raspunsDinRand(self["list"].getCurrent()[1], self.listaDinApel))
+			row = self["list"].getCurrent()
+			result = raspunsDinRand(row[1], self.listaDinApel)
+			self._logAnswer("timeout" if getattr(self, "_answerTimedOut", False) else "select", result, row[0])
+			self.close(result)
 		else:
 			self.close(True)
 
 	def yes(self):
+		self._logAnswer("yes", True)
 		self.close(True)
 
 	def no(self):
+		self._logAnswer("no", False)
 		self.close(False)
 
 	def autoResize(self):
-		"""Pentru skinurile care o cheama dintr-un applet: fereastra se potriveste singura, dupa asezare (_marimeDupaText)."""
+		"""For skins calling it from an applet: the window fits itself, after positioning (_sizeByText)."""
 		pass
 
 	def alwaysOK(self):
+		self._logAnswer("alwaysOK", True)
 		self.close(True)
 
 	def up(self):
@@ -762,6 +832,7 @@ class MessageBox(Screen):
 
 	def move(self, direction):
 		if self.close_on_any_key:
+			self._logAnswer("anyKey", True)
 			self.close(True)
 		self["list"].instance.moveSelection(direction)
 		if self.list:

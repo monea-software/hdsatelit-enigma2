@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Program zilnic VPN. Executia foloseste exclusiv lucratorul VPN existent."""
+"""Daily VPN schedule. Execution uses exclusively the existing VPN worker."""
 import datetime
 import json
 import os
@@ -51,7 +51,7 @@ class Program:
                 porneste = False
             elif activ and (st.get('interval') != activ or (st.get('detinut') and not s.get('pornit') and not self.vpn.vpnViu())):
                 if s.get('pornit') or self.vpn.vpnViu():
-                    # Un VPN pornit de utilizator nu este oprit de program.
+                    # A user-started VPN is not stopped by the program.
                     self.scrie({'interval': activ, 'detinut': False})
                     return
                 porneste = True
@@ -71,8 +71,8 @@ class Program:
                     rez = self.vpn._jobPorneste() if porneste else self.vpn._jobOpreste()
                     with self.lacat:
                         if rez[0] and generatie == self.generatie:
-                            # Pastreaza proprietarul chiar daca optiunea a fost schimbata in timpul pornirii.
-                            # Pasul urmator elibereaza numai tunelul pornit de acest program.
+                            # Keeps the owner even if the option was changed during startup. The next
+                            # step only releases the tunnel started by this program.
                             self.scrie({'interval': activ if porneste else st.get('interval'), 'detinut': porneste})
                     return rez
                 finally:

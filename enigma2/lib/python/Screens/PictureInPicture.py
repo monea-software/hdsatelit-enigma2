@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from Screens.Screen import Screen
 from enigma import ePoint, eSize, eServiceCenter, getBestPlayableServiceReference, eServiceReference, getDesktop
 from Components.VideoWindow import VideoWindow
@@ -8,7 +8,7 @@ pip_config_initialized = False
 
 
 def _desktop():
-	"""(latimea, inaltimea) ecranului interfetei (1920x1080 in tema noastra); 720x576 cand nu se poate citi"""
+	"""(width, height) of the interface screen (1920x1080 in our theme); 720x576 when it cannot be read"""
 	try:
 		d = getDesktop(0).size()
 		if d.width() > 0 and d.height() > 0:
@@ -21,9 +21,9 @@ class PictureInPicture(Screen):
 	def __init__(self, session):
 		global pip_config_initialized
 		Screen.__init__(self, session)
-		# fereastra video in coordonatele ecranului interfetei: cu marimea veche (720x576) o fereastra a unei teme
-		# 1920x1080 iesea in afara si ajungea cu latimea 0 (/proc/stb/vmpeg/1/dst_width = 0, imaginea in imagine
-		# pornea fara sa se vada)
+		# video window in interface screen coordinates: with old size (720x576) a 1920x1080 theme window went
+		# outside and ended up with width 0 (/proc/stb/vmpeg/1/dst_width = 0, picture-in-picture started
+		# without being visible)
 		latime, inaltime = _desktop()
 		self["video"] = VideoWindow(fb_width=latime, fb_height=inaltime)
 		self.currentService = None
@@ -69,8 +69,8 @@ class PictureInPicture(Screen):
 		else:
 			ref = service
 		if ref:
-			# FCS0412A: canalele pregatite de FCC (Components/HdsFcc.py) cedeaza tunerele inaintea PiP-ului, care nu trece prin
-			# eNavigation (acolo nucleul le elibereaza singur, ca la inregistrare); cu FCC oprit nu face nimic
+			# FCS0412A: channels prepared by FCC (Components/HdsFcc.py) yield tuners before PiP, which does not go through
+			# eNavigation (there the kernel releases them itself, like for recording); with FCC off it does nothing
 			try:
 				from Components import HdsFcc
 				HdsFcc.elibereaza()

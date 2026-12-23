@@ -1,5 +1,5 @@
 # Modificat de moneasoftware.com si hdsatelit.com, 2026
-AC_INIT([enigma2],[0.8.1],[https://hdsatelit.com])
+AC_INIT([enigma2],[0.8.2],[https://hdsatelit.com])
 AM_INIT_AUTOMAKE([dist-bzip2 no-define tar-pax -Wno-portability])
 AC_CONFIG_HEADERS([enigma2_config.h])
 
@@ -86,6 +86,7 @@ dnl are HiSilicon boards like h8se; without this entry they were built on the ge
 AC_ARG_WITH(boxtype,
 	AS_HELP_STRING([--with-boxtype=NAME],[machine name (MACHINE), used to select the HiSilicon decoder path; nobox for a PC build]),
 	[BOXTYPE="$withval"],[BOXTYPE="none"])
+AC_SUBST([BOXTYPE])
 dnl Only these boards install the model-specific remote module and key map.
 AM_CONDITIONAL(HDS_ZGEMMA, test "$BOXTYPE" = "h8" || test "$BOXTYPE" = "h8se")
 AC_MSG_CHECKING([whether boxtype $BOXTYPE uses the HiSilicon still picture path])
@@ -114,10 +115,12 @@ esac
 dnl PCX1112A: the HD Satelit image for x86-64 PCs (machine hdspc, MACHINE_FEATURES hdspcdec): no decoder board, so the
 dnl channel goes through the TS recorder into a GStreamer software (or VA-API) decoder and the picture is a layer of
 dnl the SDL window (lib/dvb/hdspcsession.cpp, lib/gdi/sdl.cpp). Needs SDL and --with-gstreamer.
+dnl RBX2012A: the HK1 RBOX R1 TV box (machine hk1rboxr1, Rockchip RK3318, mainline kernel, no Enigma2 decoder devices)
+dnl takes the same path on aarch64.
 hds_pcdec=no
-if test "$BOXTYPE" = "hdspc"; then
+if test "$BOXTYPE" = "hdspc" || test "$BOXTYPE" = "hk1rboxr1"; then
 	if test "$with_libsdl" != "yes" || test "$with_gstreamer" != "yes"; then
-		AC_MSG_ERROR([--with-boxtype=hdspc needs --with-libsdl=yes and --with-gstreamer=yes])
+		AC_MSG_ERROR([--with-boxtype=$BOXTYPE needs --with-libsdl=yes and --with-gstreamer=yes])
 	fi
 	PKG_CHECK_MODULES(GSTPC, [gstreamer-app-1.0 gstreamer-video-1.0])
 	GSTREAMER_CFLAGS="$GSTREAMER_CFLAGS $GSTPC_CFLAGS"
@@ -246,6 +249,7 @@ AC_MSG_CHECKING([whether boxtype $BOXTYPE is a Dreambox with the Amlogic meson64
 case "$BOXTYPE" in
 	dreamone|dreamtwo)
 		AC_DEFINE([HAVE_DREAMBOX_MESON],[1],[Define to 1 on Dreambox One and Two (dreamone, dreamtwo; meson64): dreamaudio sound, tsync clock, ALSA volume, meson64 stream types, VIDEO_SET_FRAME pictures, sysfs video output])
+		AC_DEFINE([HAVE_HDS_DREAM_VTUNER],[1],[Define to 1 on Dreambox One and Two only: the aml_vtuner of the Dream BSP takes the plain vtuner commands 1..8 (lib/dvb/hdsvtuner.h, RTL2012A); not on the GT Media boards, which also define HAVE_DREAMBOX_MESON])
 		AC_MSG_RESULT([yes])
 		;;
 	*)
@@ -259,9 +263,16 @@ dnl the tsync clock, the ALSA control "Master", /sys/class/display/mode), so HAV
 dnl Their video0 is only a player of file frames: the picture of a channel goes frame by frame into the Amlogic frame
 dnl device (/dev/amstream_vframe, /dev/amstream_hevc_frame), fed from the demux by lib/dvb/hdsamlogicvideo.cpp
 dnl (HAVE_HDS_AMLOGIC; numbers and arithmetic in lib/dvb/hdsamlogicframe.h). Every other machine: nothing.
+dnl xcyber = XCONN X-CYBER, a GTX Combo board with its own device tree and the same BSP (AML1312A, 13.12.2026).
+dnl hk1box = HK1 BOX S905X3, an Android TV box without tuner on the GT Combo kernel and media modules, booted from
+dnl an SD card or USB stick (AML1312A, 13.12.2026); USB and network tuners feed the same decoder path.
+dnl mecoolk5 = Mecool K5 (S905X3), an Android TV box with a built-in AVL6862 + R848 tuner on the Amlogic demux, same
+dnl kernel, media modules and SD/USB start as hk1box (MCK1312A, 13.12.2026).
+dnl starnet-twin4000 = STARNET Twin 4000 (S905X3), a GT Combo C20 board with the M88RS6060 satellite tuner and our device
+dnl tree, booted only from a USB stick like hk1box, same kernel and media modules (TWF1712A, 17.12.2026).
 AC_MSG_CHECKING([whether boxtype $BOXTYPE is a GT Media board with the Amlogic frame decoder])
 case "$BOXTYPE" in
-	gtcombo|gtxcombo)
+	gtcombo|gtxcombo|xcyber|hk1box|mecoolk5|starnet-twin4000)
 		AC_DEFINE([HAVE_DREAMBOX_MESON],[1],[Define to 1 on Dreambox One and Two (dreamone, dreamtwo; meson64): dreamaudio sound, tsync clock, ALSA volume, meson64 stream types, VIDEO_SET_FRAME pictures, sysfs video output])
 		AC_DEFINE([HAVE_HDS_AMLOGIC],[1],[Define to 1 on GT Media GT Combo and GTX Combo (gtcombo, gtxcombo; Amlogic SM1): the live picture of the main decoder through the Amlogic frame device])
 		AC_MSG_RESULT([yes])
@@ -273,8 +284,8 @@ esac
 
 AC_MSG_CHECKING([whether boxtype $BOXTYPE is a board with libreader])
 case "$BOXTYPE" in
-	viper4k|sf8008|sf8008m|ustym4kpro|gbmv200|sx88v2|sx988)
-		AC_DEFINE([HAVE_HISILICON_LIBREADER],[1],[Define to 1 on the HiSilicon boards with libreader (viper4k, sf8008, sf8008m, ustym4kpro, gbmv200, sx88v2, sx988): a decoder selects the demux source when it is opened])
+	viper4k|sf8008|sf8008m|ustym4kpro|gbmv200|sx88v2|sx988|og2s4k|ustym4ks2ottx)
+		AC_DEFINE([HAVE_HISILICON_LIBREADER],[1],[Define to 1 on the HiSilicon boards with libreader (viper4k, sf8008, sf8008m, ustym4kpro, gbmv200, sx88v2, sx988, og2s4k, ustym4ks2ottx; the Qviart OG 2S 4K and Uclan Ustym 4K S2 OTT X showiframe archives are the SF8008 one, sha256 8c691126): a decoder selects the demux source when it is opened])
 		AC_MSG_RESULT([yes])
 		;;
 	*)

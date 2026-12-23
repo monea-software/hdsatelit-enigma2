@@ -2,17 +2,17 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# PositionerSetup.py — Calculator unghiuri satelit + asistent aliniere motor.
-# Cod 100% propriu, scris de la zero. Formulele de azimut/elevatie/skew pentru
-# sateliti geostationari sunt matematica publica standard (geometrie sferica),
-# comuna oricarui calculator de acest fel, nu cod copiat din vreo distributie
-# Enigma2. Verificate contra valorii masurate pe receptorul Amiko
-# Viper 4K (Bucuresti approx 45.300N/23.270E
-# spre Astra 19.2E -> Azimut asteptat 185.72 grade; formula de mai jos da 185.72).
+# PositionerSetup.py — Satellite angle calculator + motor alignment assistant.
+# Own 100% code, written from scratch. Azimuth/elevation/skew formulas for
+# geostationary satellites are standard public math (spherical geometry), common
+# to any such calculator, not code copied from any Enigma2 distribution. Verified
+# against the value measured on the Amiko Viper 4K receiver
+# (Bucharest approx 45.300N/23.270E towards
+# Astra 19.2E -> Expected azimuth 185.72 degrees; the formula below gives 185.72).
 #
-# Acest ecran NU miscă nimic — e doar calculator si ghid text. Miscarea reala
-# a motorului (DiSEqC 1.2/USALS) ramane in NimManager/sec.cpp, ca pana acum;
-# bannerul OSD cu antena care se roteste e deja Dish.py (InfoBarDish).
+# This screen moves NOTHING — it is just a calculator and text guide. Real motor
+# movement (DiSEqC 1.2/USALS) remains in NimManager/sec.cpp, as before; the OSD
+# banner with the rotating antenna is already Dish.py (InfoBarDish).
 
 from math import radians, degrees, sin, cos, tan, atan, sqrt
 
@@ -28,12 +28,12 @@ RAZA_ORBITA_GEO_KM = 42164.0
 
 
 def initConfigPositioner():
-	# HDSatelit: hasattr(config, ...) NU e sigur -- ConfigSubsection.__getattr__
-	# arunca KeyError (nu AttributeError) pentru o cheie lipsa, iar hasattr() din Python 3
-	# prinde doar AttributeError. Vezi HdsWebControl/plugin.py pentru explicatia completa.
+	# HDSatelit: hasattr(config, ...) is NOT safe -- ConfigSubsection.__getattr__
+	# throws KeyError (not AttributeError) for a missing key, and hasattr() from Python 3
+	# catches only AttributeError. See HdsWebControl/plugin.py for the full explanation.
 	if "hds_positioner" not in config.content.items:
 		config.hds_positioner = ConfigSubsection()
-		# Implicit Romania (aceleasi valori ca implicitul USALS din NimManager).
+		# Default Romania (same values as USALS default in NimManager).
 		config.hds_positioner.lat = ConfigInteger(default=453, limits=(-900, 900))   # grade * 10 (45.3N)
 		config.hds_positioner.lon = ConfigInteger(default=233, limits=(-1800, 1800))  # grade * 10 (23.3E)
 	if "satelit" not in config.hds_positioner.content.items:
@@ -41,7 +41,7 @@ def initConfigPositioner():
 
 
 def satelitiCalculator(loc=None):
-	"""Lista utila calculatorului: satelitii vizibili sau configurati pe tunere."""
+	"""List useful to the calculator: satellites visible or configured on tuners."""
 	if loc is None:
 		from Components import HdsLocul
 		loc = HdsLocul.grade()
@@ -63,7 +63,7 @@ def satelitiCalculator(loc=None):
 
 
 def satelitCalculator(lista, loc=None):
-	"""Ultima alegere, apoi serviciul curent/antena, apoi longitudinea locului."""
+	"""Last choice, then current service/antenna, then location longitude."""
 	initConfigPositioner()
 	pozitii = [int(round(g * 10)) % 3600 for g, _n in lista]
 	ales = config.hds_positioner.satelit.value
@@ -107,14 +107,14 @@ def memoreazaSatelitCalculator(orbital):
 
 
 def orbpozToGrade(orbpos):
-	"""Converteste orbpos-ul Enigma2 (zecimi de grad, 0-3599, Est 0-1800, Vest 1801-3599) in grade semnate (Est +, Vest -)."""
+	"""Converts orbpos Enigma2 (tenths of degree, 0-3599, East 0-1800, West 1801-3599) into signed degrees (East +, West -)."""
 	if orbpos > 1800:
 		return -(3600 - orbpos) / 10.0
 	return orbpos / 10.0
 
 
 def calculeazaUnghiuri(lat_grade, lon_grade, sat_lon_grade):
-	"""Azimut (0=Nord, 90=Est, 180=Sud, 270=Vest), Elevatie si Skew (grade), pentru satelit geostationar."""
+	"""Azimuth (0=North, 90=East, 180=South, 270=West), Elevation and Skew (degrees), for geostationary satellite."""
 	lat = radians(lat_grade)
 	dlon = radians(sat_lon_grade - lon_grade)
 
@@ -123,7 +123,7 @@ def calculeazaUnghiuri(lat_grade, lon_grade, sat_lon_grade):
 	numitor = sqrt(max(1e-9, 1 - cos_el * cos_el))
 	elevatie = degrees(atan((cos_el - RAZA_PAMANT_KM / RAZA_ORBITA_GEO_KM) / numitor))
 
-	# Azimut (formula standard pentru emisfera de referinta a observatorului)
+	# Azimuth (standard formula for observer's reference hemisphere)
 	if lat == 0:
 		azimut = 90.0 if dlon > 0 else 270.0
 	else:
@@ -133,7 +133,7 @@ def calculeazaUnghiuri(lat_grade, lon_grade, sat_lon_grade):
 		else:  # emisfera sudica
 			azimut = a if sat_lon_grade > lon_grade else (360 - a)
 
-	# Skew LNB (aproximare standard, unghi de rotatie a capului LNB fata de vertical)
+	# LNB Skew (standard approximation, LNB head rotation angle relative to vertical)
 	skew = 0.0 if lat == 0 else degrees(atan(sin(dlon) / tan(lat)))
 
 	return azimut, elevatie, skew
@@ -143,7 +143,7 @@ def N_(text):
 	return text
 
 
-# cele 16 directii ale busolei, din 22,5 in 22,5 grade, pornind de la nord: (prescurtarea, cuvantul)
+# the 16 compass directions, from 22,5 in 22,5 degrees, starting from north: (abbreviation, word)
 DIRECTII = (
 	(N_("N"), N_("nord")), (N_("NNE"), N_("nord-nord-est")), (N_("NE"), N_("nord-est")), (N_("ENE"), N_("est-nord-est")),
 	(N_("E"), N_("est")), (N_("ESE"), N_("est-sud-est")), (N_("SE"), N_("sud-est")), (N_("SSE"), N_("sud-sud-est")),
@@ -153,19 +153,19 @@ DIRECTII = (
 
 
 def directie(azimut):
-	"""Azimutul (grade, 0 = nord) -> (prescurtarea, cuvantul) traduse, pentru busola."""
+	"""Azimuth (degrees, 0 = north) -> (abbreviation, word) translated, for compass."""
 	i = int(((azimut % 360) + 11.25) // 22.5) % 16
 	return _(DIRECTII[i][0]), _(DIRECTII[i][1])
 
 
 def puncteCardinale():
-	"""N, E, S, V in limba meniului (busola din pagina web)."""
+	"""N, E, S, W in menu language (web page compass)."""
 	return [_(DIRECTII[i][0]) for i in (0, 4, 8, 12)]
 
 
 def directieInCuvinte(azimut, elevatie, numar=None):
-	"""Ce face omul cu antena, intr-o fraza: spre ce parte a lumii si cat de sus. `numar` scrie unghiul in limba
-	meniului (Components.HdsGrade.numar); fara el, cu o zecimala."""
+	"""What the user does with the dish, in one sentence: direction and elevation. `numar` writes the angle in the menu
+	language (Components.HdsGrade.numar); without it, one decimal place."""
 	if elevatie <= 0:
 		return _("Satelitul e sub orizont din locul acesta: nu se poate prinde.")
 	prescurtare, cuvant = directie(azimut)
@@ -174,9 +174,9 @@ def directieInCuvinte(azimut, elevatie, numar=None):
 		cuvant, prescurtare, scrie(azimut, 0), scrie(elevatie, 0))
 
 
-# Busola desenata pe televizor (INB, 15.11.2026; TODO 14.11 22:14): aceeasi busola ca in pagina web /antenna/calculator
-# (scanare_web.py, busola()): nordul sus, sageata spre satelit; langa ea elevatia (sfertul de cerc de la orizont in sus)
-# si rotirea LNB-ului vazut din spatele antenei. Culorile, opace, din tema HDSatelit (hdsPanelDialog, hdsText, hdsText2).
+# Compass drawn on the TV (INB, 15.11.2026; TODO 14.11 22:14): same compass as on web page /antenna/calculator (scanare_web.py,
+# busola()): north at the top, arrow pointing to the satellite; next to it, elevation (quarter-circle from horizon
+# upwards) and LNB skew seen from behind the dish. Opaque colors from theme HDSatelit (hdsPanelDialog, hdsText, hdsText2).
 BUSOLA_CULORI = {
 	"fond": 0x10162A, "inel": 0x5A6478, "liniute": 0x8A94A8, "text": 0xF2F4F8, "text2": 0xC9D2E3,
 	"sageata": 0x2E8BFF, "orizont": 0x6B7A90, "lnb": 0xF5C518,
@@ -184,18 +184,18 @@ BUSOLA_CULORI = {
 
 
 def _peBusola(cx, cy, azimut, raza):
-	"""punctul de pe busola la `azimut` (0 = nord, sus; 90 = est, dreapta), ca x/y din SVG-ul paginii web"""
+	"""compass point at `azimut` (0 = north, top; 90 = east, right), as x/y from the web page SVG"""
 	u = radians(azimut)
 	return cx + sin(u) * raza, cy - cos(u) * raza
 
 
 def deseneazaBusola(panza, latime, inaltime, azimut=None, elevatie=None, skew=None, puncte=None, font=None,
 		numar=None, aliniere=0, culori=BUSOLA_CULORI):
-	"""Deseneaza pe `panza` (CanvasSource sau o panza de proba cu aceleasi metode) busola, elevatia si rotirea LNB-ului.
-	`latime` si `inaltime` = marimea reala a panzei, in pixeli. `azimut` None = numai fondul (locul nu e stabilit).
-	`font(marime)` da fontul pentru litere si etichete (None = desenul fara litere); `numar(x, zecimale)` scrie unghiul in
-	limba meniului (Components.HdsGrade.numar); `aliniere` = steagurile writeText pentru textul centrat.
-	Satelitul sub orizont: busola fara sageata, fara elevatie si fara LNB (ca in pagina web, care nu deseneaza busola)."""
+	"""Draws the compass, elevation, and LNB skew on `panza` (CanvasSource or a test canvas with the same methods). `latime`
+	and `inaltime` = actual canvas size in pixels. `azimut` None = background only (location not set). `font(marime)`
+	provides the font for letters and labels (None = drawing without letters); `numar(x, zecimale)` writes the angle in
+	the menu language (Components.HdsGrade.numar); `aliniere` = writeText flags for centered text. Satellite
+	below horizon: compass without arrow, elevation, or LNB (like the web page, which does not draw the compass)."""
 	c = culori
 	scrie = numar or (lambda x, z: "%.*f" % (z, x))
 	panza.clear()
@@ -209,7 +209,7 @@ def deseneazaBusola(panza, latime, inaltime, azimut=None, elevatie=None, skew=No
 		if f is not None and sir:
 			panza.writeText(int(round(x)), int(round(y)), int(round(l)), int(round(i)), culoare, c["fond"], f, sir, aliniere)
 
-	# busola: un patrat in stanga, cat inaltimea panzei
+	# compass: a square on the left, equal to the canvas height
 	zona = min(float(inaltime), latime * 0.4)
 	cx, cy = zona / 2.0, inaltime / 2.0
 	r = zona / 2.0 - max(4.0, zona * 0.04)
@@ -235,7 +235,7 @@ def deseneazaBusola(panza, latime, inaltime, azimut=None, elevatie=None, skew=No
 		panza.flush()
 		return
 
-	# elevatia: sfertul de cerc din coltul de jos, orizontul pe jos, raza spre satelit
+	# elevation: quarter-circle in the bottom corner, horizon at the bottom, radius towards the satellite
 	rest = latime - zona
 	lz = rest / 2.0
 	eticheta = inaltime * 0.26
@@ -253,8 +253,8 @@ def deseneazaBusola(panza, latime, inaltime, azimut=None, elevatie=None, skew=No
 	text(zona, oy + inaltime * 0.02, lz, marime * 1.3, c["text2"], _("Elevație"), marime)
 	text(zona, oy + inaltime * 0.02 + marime * 1.3, lz, marime * 1.3, c["text"], scrie(elevatie, 1) + "°", marime)
 
-	# LNB-ul vazut din spatele antenei: cercul capului si bara lui, rotita cu skew-ul (pozitiv = in sens invers acelor de
-	# ceas, cum se vede din spatele antenei spre un satelit aflat la est); linia subtire = pozitia fara rotire
+	# LNB seen from behind the dish: head circle and its bar, rotated with the skew (positive = counter-clockwise, as seen
+	# from behind the dish towards a satellite located to the east); thin line = position without rotation
 	lx = zona + lz + lz / 2.0
 	ly = (inaltime - eticheta) / 2.0 + inaltime * 0.04
 	rl = max(4.0, min(lz * 0.22, (inaltime - eticheta) * 0.3))
@@ -271,11 +271,11 @@ def deseneazaBusola(panza, latime, inaltime, azimut=None, elevatie=None, skew=No
 
 
 class HdsPositionerSetup(Screen, ConfigListScreen):
-	# HDSatelit (gasit printr-un grep pe `<screen name="..."` din skin.xml):
-	# clasa se numea `PositionerSetup`,
-	# nume care COLIDA cu `<screen name="PositionerSetup">` deja existent in skin.xml (widget-uri "list"/
-	# "Lock"/"lock_off", ecranul STOCK de control motor DiSEqC -- nimic din ce foloseste calculatorul propriu,
-	# "config"/"rezultat"/"ghid"/"key_red"/"key_green"). Redenumit `Hds...`, acelasi tipar ca
+	# HDSatelit (found via grep on `<screen name="..."` in skin.xml): class
+	# was named `PositionerSetup`, a
+	# name that COLLIDED with `<screen name="PositionerSetup">` already existing in skin.xml
+	# ("list"/"Lock"/"lock_off" widgets, STOCK motor control screen DiSEqC -- nothing that uses the custom calculator,
+	# "config"/"result"/"guide"/"key_red"/"key_green"). Renamed `Hds...`, same pattern as
 	# HdsSoftwareUpdate/TempFanControl/HdsLogManager/HdsButtonSetup.
 	skin = """
 	<screen name="HdsPositionerSetup" resolution="1920,1080" position="center,center" size="1000,820" title="Calculator de unghiuri">
@@ -291,12 +291,12 @@ class HdsPositionerSetup(Screen, ConfigListScreen):
 	def __init__(self, session):
 		Screen.__init__(self, session)
 		ConfigListScreen.__init__(self, [], session=session)
-		# titlul ca randul din meniu (Calculator de unghiuri, tradus in toate limbile)
+		# title as the menu row (Angle calculator, translated into all languages)
 		self.setTitle(_("Calculator de unghiuri"))
 		initConfigPositioner()
 
-		# Lista de sateliti reala, din lamedb/satellites.xml deja incarcat de nimmanager (fara date proprii inventate).
-		# intrarile din nimmanager.satList au mai mult de doua campuri (pozitia, numele, steagurile): se iau primele doua
+		# Actual satellite list from lamedb/satellites.xml already loaded by nimmanager (no invented custom data).
+		# Entries in nimmanager.satList have more than two fields (position, name, flags): take the first two
 		self._sateliti = satelitiCalculator()
 		if not self._sateliti:
 			self._sateliti = [(19.2, _("Astra (implicit, nicio listă de sateliți încărcată)"))]
@@ -304,11 +304,11 @@ class HdsPositionerSetup(Screen, ConfigListScreen):
 		self.onClose.append(self._memoreazaSatelit)
 
 		self["rezultat"] = StaticText("")
-		# busola desenata (deseneazaBusola): panza eCanvas, redesenata la fiecare calcul
+		# drawn compass (deseneazaBusola): eCanvas canvas, redrawn at every calculation
 		from Components.Sources.CanvasSource import CanvasSource
 		self["busola"] = CanvasSource()
-		# al doilea rand deschide Rotirea antenei (cererea AS535, 06.12.2026: omul cu motor a ajuns aici, nu acolo, iar in
-		# araba ghidul numea ecranul altfel decat meniul)
+		# second row opens Antenna setup (request AS535, 06.12.2026: the user with a motor arrived here, not there, and in Arabic the
+		# guide named the screen differently than the menu)
 		self["ghid"] = StaticText(_(
 			"Locul tău e locul antenei, același pentru motorul USALS: OK pe primul rând îl schimbă (țara și orașul "
 			"sau coordonatele). Satelitul se alege cu Galben/Albastru, iar azimutul, elevația și skew-ul se calculează "
@@ -327,8 +327,8 @@ class HdsPositionerSetup(Screen, ConfigListScreen):
 				"blue": self._satelitUrmator,
 			}, -2)
 
-		# locul: cel unic al antenei (Components/HdsLocul.py), nu o copie a calculatorului; randul doar il arata, OK il schimba.
-		# Importul aici: pagina web /antenna (scanare_web) incarca modulul numai pentru calculeazaUnghiuri.
+		# location: the unique dish location (Components/HdsLocul.py), not a copy of the calculator; the row only shows it, OK changes
+		# it. Import here: /antenna web page (scanare_web) loads the module only for calculeazaUnghiuri.
 		from Components.config import ConfigSelection, NoSave
 		self._loc = NoSave(ConfigSelection([("loc", "")], "loc"))
 		self._motor = NoSave(ConfigSelection([("motor", _("Deschide"))], "motor"))
@@ -349,7 +349,7 @@ class HdsPositionerSetup(Screen, ConfigListScreen):
 	def _alegeLocul(self):
 		curent = self["config"].getCurrent()
 		if curent is not None and curent[1] is getattr(self, "_motor", None):
-			# randul „Rotirea antenei": ecranul care misca motorul (pas, pozitia 0, pozitii memorate, limite, semnalul)
+			# „Antenna setup" row: the screen that moves the motor (step, 0 position, stored positions, limits, signal)
 			from Screens.HdsDishMotor import HdsDishMotorEcran
 			self.session.open(HdsDishMotorEcran)
 			return
@@ -375,7 +375,7 @@ class HdsPositionerSetup(Screen, ConfigListScreen):
 			self._recalculeaza()
 
 	def _recalculeaza(self):
-		# pozitia satelitului si unghiurile in limba meniului (literele si separatorul zecimal): Components/HdsGrade.py
+		# satellite position and angles in the menu language (letters and decimal separator): Components/HdsGrade.py
 		from Components import HdsGrade, HdsLocul
 		sat_lon, sat_nume = self._sateliti[self._index_sat]
 		loc = HdsLocul.grade()
@@ -394,7 +394,7 @@ class HdsPositionerSetup(Screen, ConfigListScreen):
 		self._deseneazaBusola(az, el, skew)
 
 	def _marimePanza(self):
-		"""marimea reala a panzei busolei (dupa skin si scalarea lui), sau None inainte de asezare"""
+		"""actual size of the compass canvas (after skin and its scaling), or None before placement"""
 		for e in getattr(self["busola"], "downstream_elements", ()):
 			inst = getattr(e, "instance", None)
 			if inst is not None:
@@ -404,7 +404,7 @@ class HdsPositionerSetup(Screen, ConfigListScreen):
 		return None
 
 	def _deseneazaBusola(self, az, el, skew):
-		"""busola, elevatia si LNB-ul pe panza; fontul pus din cod urmeaza Marimea textului (Components/HdsMarireText)"""
+		"""compass, elevation, and LNB on the canvas; font set from code follows Text size (Components/HdsMarireText)"""
 		m = self._marimePanza()
 		if m is None:
 			return

@@ -1,28 +1,28 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Un mesaj scurt, o singura data, despre „Caută în meniu” (Screens/HdsCautaSetari.py).
+"""A short, one-time message about "Search in menu" (Screens/HdsCautaSetari.py).
 
-Eduard, 13.11.2026 21:36: oamenii nu gasesc setarile (de pilda subtitrarile), fiindca meniul e altfel decat la alte
-imagini; la pornire imaginea trebuie sa le spuna ca exista cautarea setarilor.
+Eduard, 13.11.2026 21:36: people don't find settings (e.g., subtitles) because the menu is different from other
+images; at startup, the image must tell them that settings search exists.
 
-Cum merge:
-- mytest.py cheama porneste(session) imediat dupa „Ce e nou” (Screens/HdsJurnalVersiuni.arata_la_pornire), deci
-  mesajul intra in coada de notificari dupa el si se deschide dupa asistentul de pornire, peste bara TV, nu peste el.
-- Se tine minte in config.hdsatelit.cautaSetariAnuntat (Da/Nu). Cheia nu exista inainte de 0.7.5, deci mesajul apare o
-  data la prima pornire dupa actualizarea la 0.7.5 si o data la prima pornire dupa o scriere noua a receptorului
-  (setari noi); dupa OK sau EXIT nu mai apare. Fara setare de oprit si fara intrebare: omul apasa numai OK.
-- Coada se goleste numai cand bara TV e activa: in standby mesajul asteapta trezirea. Paza in plus: daca la aratare
-  receptorul e in standby sau dedesubt e un film, mesajul se inchide singur, nemarcat, si revine la pornirea urmatoare.
-- Cand receptorul a pornit singur, de la ceas (o inregistrare programata), mesajul nu se pune deloc: fara timp de
-  inchidere, ar tine coada pe loc si cererea de standby de dupa inregistrare ar astepta un OK. Apare la urmatoarea
-  pornire facuta de om.
-- Drumul din mesaj se scrie din numele traduse (MENU > Caută în meniu, primul rand din orice meniu, Screens/Menu.py),
-  deci e corect in orice limba.
-Pornirea receptorului nu depinde de modul: orice eroare ramane doar in jurnal."""
+How it works:
+- mytest.py calls start(session) immediately after "What's new" (Screens/HdsJurnalVersiuni.arata_la_pornire), so
+  the message enters the notification queue after it and opens after the startup wizard, over the TV bar, not over it.
+- Remembered in config.hdsatelit.cautaSetariAnuntat (Yes/No). The key does not exist before 0.7.5, so the message appears
+  once at the first startup after updating to 0.7.5 and once at the first startup after a new receiver flash (new
+  settings); after OK or EXIT it no longer appears. No off setting and no question: the user only presses OK.
+- Queue clears only when the TV bar is active: in standby, the message waits for wake-up. Extra guard: if the receiver is
+  in standby or a movie is playing underneath when shown, the message closes itself, unmarked, and returns at the next startup.
+- When the receiver started by itself, from a timer (scheduled recording), the message is not queued at all: without a
+  closing time, it would hold the queue and the standby request after recording would wait for an OK. Appears at the next
+  human-initiated startup.
+- The path in the message is written from translated names (MENU > Search in menu, first row of any menu, Screens/Menu.py),
+  so it is correct in any language.
+Receiver startup does not depend on the mode: any error remains only in the log."""
 
 ID_NOTITA = 'hds_cauta_setari_anunt'
-# ce intoarce mesajul cand s-a inchis singur (standby sau film dedesubt): nu se marcheaza ca vazut
+# what the message returns when it closed itself (standby or movie underneath): not marked as seen.
 AMANAT = 'amanat'
 
 
@@ -30,7 +30,7 @@ import builtins
 
 
 def _(text):
-	"""Traducerea enigma2 (gettext pus in builtins la pornire); pe PC, in probe, textul romanesc."""
+	"""enigma2 translation (gettext put in builtins at boot); on PC, in tests, the Romanian text."""
 	tradu = getattr(builtins, '_', None)
 	return tradu(text) if callable(tradu) else text
 
@@ -40,14 +40,14 @@ def _jurnal(text):
 
 
 def _setare():
-	"""config.hdsatelit.cautaSetariAnuntat, creata la prima cerere (ca in Components/HdsJurnalVersiuni._config_jurnal).
-	None in afara interfetei (PC, teste)."""
+	"""config.hdsatelit.cautaSetariAnuntat, created at the first request (as in Components/HdsJurnalVersiuni._config_jurnal).
+	None outside the interface (PC, tests)."""
 	try:
 		from Components.config import config, ConfigSubsection, ConfigYesNo
 	except Exception:
 		return None
 	try:
-		# hasattr() nu e sigur pe ConfigSubsection (arunca KeyError, nu AttributeError): se cauta in content.items
+		# hasattr() is not safe on ConfigSubsection (throws KeyError, not AttributeError): search in content.items.
 		if 'hdsatelit' not in config.content.items:
 			config.hdsatelit = ConfigSubsection()
 		if 'cautaSetariAnuntat' not in config.hdsatelit.content.items:
@@ -58,19 +58,19 @@ def _setare():
 
 
 def drum():
-	"""Drumul spre cautare, cu numele tradus: „MENU > Caută în meniu” (primul rand din orice meniu)."""
+	"""Path to search, with translated name: "MENU > Search in menu" (first row of any menu)."""
 	return ' > '.join(('MENU', _('Caută în meniu')))
 
 
 def texte():
-	"""(titlul, textul, randul cu drumul) ale mesajului, in limba interfetei."""
+	"""(title, text, row with path) of the message, in the interface language."""
 	return (_('Nu găsești o setare?'),
 		_('Scrie numele ei în „Caută în meniu”, de exemplu „subtitrări”, și ajungi direct la ea.'),
 		_('%s (primul rând)') % drum())
 
 
 def de_aratat(setare=None):
-	"""True cat timp omul n-a vazut inca mesajul."""
+	"""True as long as the user has not yet seen the message."""
 	if setare is None:
 		setare = _setare()
 	if setare is None:
@@ -82,7 +82,7 @@ def de_aratat(setare=None):
 
 
 def marcheaza(rezultat=None, setare=None):
-	"""Chemata la inchiderea mesajului: il tine minte ca vazut (in afara de inchiderea singura, AMANAT)."""
+	"""Called on message close: remembers it as seen (except for self-closing, POSTPONED)."""
 	if rezultat == AMANAT:
 		_jurnal('amanat pana la pornirea urmatoare (standby sau film)')
 		return False
@@ -93,7 +93,7 @@ def marcheaza(rezultat=None, setare=None):
 	try:
 		setare.value = True
 		setare.save()
-		# Scriitorul existent pastreaza marcajul fara a astepta flashul in dialog.
+		# Existing writer keeps the mark without waiting for the dialog flash.
 		from Components.config import configfile
 		configfile.saveInBackground()
 		return True
@@ -103,7 +103,7 @@ def marcheaza(rezultat=None, setare=None):
 
 
 def _nepotrivit(session):
-	"""True daca acum nu e momentul: receptorul e in standby sau dedesubt e un film (playerul)."""
+	"""True if now is not the time: receiver is in standby or a movie is playing underneath (player)."""
 	try:
 		from Screens import Standby
 		if Standby.inStandby:
@@ -121,7 +121,7 @@ def _nepotrivit(session):
 
 
 def _ecran():
-	"""Clasa mesajului: fereastra obisnuita a temei (MessageBox, felul informare), cu paza de standby si film."""
+	"""Message class: standard theme window (MessageBox, info type), with standby and movie guard."""
 	from Screens.MessageBox import MessageBox
 	from enigma import eTimer
 
@@ -145,7 +145,7 @@ def _ecran():
 
 
 def _trezitDeCeas():
-	"""True cand receptorul a pornit singur, de la ceas (citirea pastrata de Navigation in Tools.StbHardware)."""
+	"""True when the receiver started by itself, from a timer (reading kept by Navigation in Tools.StbHardware)."""
 	try:
 		from Tools.StbHardware import getFPWasTimerWakeup
 		return bool(getFPWasTimerWakeup())
@@ -154,7 +154,7 @@ def _trezitDeCeas():
 
 
 def porneste(session):
-	"""Pune mesajul in coada de notificari, daca omul nu l-a vazut inca. True daca l-a pus. Nu arunca niciodata."""
+	"""Puts the message in the notification queue, if the user hasn't seen it yet. True if it queued it. Never throws."""
 	try:
 		if not de_aratat():
 			return False

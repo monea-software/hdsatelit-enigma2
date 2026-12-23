@@ -2,15 +2,15 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HDSatelit: semnul „$” din lista de canale ia si ce stie baza canalelor (Components/HdsBazaCanale.py, grupa „ca”,
-# pozitia 0: 1 = criptat), umpluta de comutari si de „Scanare detaliata” (cererea din 02.11.2026: scanarile detaliate spun
-# deja care canale sunt codate). Masurat pe receptorul de proba la 0.6.21: baza stia 4616 canale codate, lista arata „$” la 1094.
+# HDSatelit: the "$" sign in the channel list also takes what the channel database knows (Components/HdsBazaCanale.py, group
+# "ca", position 0: 1 = encrypted), filled by switching and by "Detailed scan" (request from 02.11.2026: detailed scans already say
+# which channels are coded). Measured on the test receiver at 0.6.21: the database knew 4616 coded channels, the list showed "$" at 1094.
 #
-# La pornire (o singura trecere, la PORNIRE_S dupa sesiune, pe firul enigma2) se pune steagul dxIsScrambledPMT (1024,
-# lib/dvb/idvb.h) pe serviciile din lamedb pe care baza le stie codate si care n-au inca nici steagul, nici CAID-uri
-# (C:): listboxservice.cpp il deseneaza ca „$”, dupa setarea „Semnele din lista de canale”. Steagul ajunge in lamedb la
-# urmatoarea salvare a listei (f:400), in forma citita si de alte imagini. Baza nu se schimba si niciun canal nu se scoate;
-# un canal pe care baza il stie FTA nu pierde semnul pus de cautare sau de PMT.
+# At boot (a single pass, at PORNIRE_S after session, on enigma2 thread) the dxIsScrambledPMT flag (1024, lib/dvb/idvb.h)
+# is set on services in lamedb that the database knows are coded and which have neither the flag nor CAIDs (C:):
+# listboxservice.cpp draws it as "$", according to the "Channel list signs" setting. The flag reaches lamedb at the next
+# list save (f:400), in the format read by other images too. The database does not change and no channel is removed; a channel
+# that the database knows is FTA does not lose the sign put by search or PMT.
 
 from __future__ import absolute_import
 
@@ -36,12 +36,12 @@ def _cale_baza():
 
 
 def _cheie(parti):
-	"""(sid, ns, tsid, onid) ca numere -> cheia bazei, „sid:ns:tsid:onid" hex fara zerouri in fata."""
+	"""(sid, ns, tsid, onid) as numbers -> database key, "sid:ns:tsid:onid" hex without leading zeros."""
 	return "%x:%x:%x:%x" % tuple(parti)
 
 
 def chei_codate(cale=None):
-	"""Cheile canalelor pe care baza le stie codate (grupa ca, pozitia 0 = 1). Randurile stricate se sar."""
+	"""Keys of channels the database knows are encrypted (ca group, position 0 = 1). Corrupted lines are skipped."""
 	rez = set()
 	try:
 		f = open(cale or _cale_baza(), "r")
@@ -65,9 +65,9 @@ def chei_codate(cale=None):
 
 
 def servicii_lamedb(cale=CALE_LAMEDB):
-	"""(sid, ns, tsid, onid, tip, semnat) pentru fiecare serviciu din lamedb (versiunea 4); semnat = are deja CAID-uri
-	(C:) sau steagul 1024, deci „$" se vede si fara baza. In cheie primele patru campuri sunt hex, tipul e ZECIMAL
-	(lib/dvb/db.cpp: "%x:%x:%x:%x:%d:%d"; 25 = H.264 HD, in referinta 19)."""
+	"""(sid, ns, tsid, onid, type, signed) for each service in lamedb (version 4); signed = already has CAIDs (C:) or flag
+	1024, so "$" is visible even without the database. In the key, the first four fields are hex, type is DECIMAL
+	(lib/dvb/db.cpp: "%x:%x:%x:%x:%d:%d"; 25 = H.264 HD, in reference 19)."""
 	try:
 		f = open(cale, "rb")
 	except (IOError, OSError):
@@ -96,7 +96,7 @@ def servicii_lamedb(cale=CALE_LAMEDB):
 
 
 def de_marcat(cale_baza=None, cale_lamedb=CALE_LAMEDB):
-	"""Referintele serviciilor de marcat: codate in baza, fara „$" in lista."""
+	"""References of services to be marked: encrypted in database, without "$" in the list."""
 	codate = chei_codate(cale_baza)
 	if not codate:
 		return []
@@ -108,7 +108,7 @@ def de_marcat(cale_baza=None, cale_lamedb=CALE_LAMEDB):
 
 
 def marcheaza(cale_baza=None, cale_lamedb=CALE_LAMEDB, refs=None):
-	"""Pune steagul 1024 pe serviciile de marcat (refs, daca sunt date deja), in lista din memorie. -> cate."""
+	"""Set flag 1024 on marked services (refs, if already given), in the memory list. -> count."""
 	from enigma import eDVBDB, eServiceReference
 	db = eDVBDB.getInstance()
 	n = 0
@@ -118,8 +118,8 @@ def marcheaza(cale_baza=None, cale_lamedb=CALE_LAMEDB, refs=None):
 	return n
 
 
-# Citirea bazei si a lamedb (~1,5 s pe V20 cu 9578 de canale) merge pe un fir separat, ca interfata sa nu stea; steagurile
-# le pune firul enigma2 (eDVBDB nu se atinge din alt fir), cand rezultatul e gata (un ceas care se uita o data pe secunda).
+# Reading the database and lamedb (~1.5 s on V20 with 9578 channels) runs on a separate thread, so the interface does not hang; flags are
+# set by the enigma2 thread (eDVBDB is not touched from another thread), when the result is ready (a timer that checks once per second).
 _stare = {"refs": None, "eroare": None}
 _timer = []
 
@@ -173,8 +173,8 @@ def _verifica():
 
 
 def _jurnal(mesaj, eroare=False):
-	"""Pe consola si in /home/root/logs/hds-zap.log (Components/HdsJurnal.py), ca rezultatul sa se vada si de la
-	distanta."""
+	"""On console and in /home/root/logs/hds-zap.log (Components/HdsJurnal.py), so the result can be seen
+	remotely."""
 	print("[HdsSemneBaza] %s" % mesaj)
 	try:
 		from Components import HdsJurnal
@@ -198,12 +198,12 @@ def _incepe():
 	v = eTimer()
 	v.callback.append(_verifica)
 	v.start(1000, False)
-	# ceasul de pornire ramane in lista: el ruleaza chiar acum functia asta si nu se elibereaza din propriul apel
+	# startup timer remains in the list: it is currently running this function and is not released from its own call
 	_timer.append(v)
 
 
 def porneste():
-	"""Din mytest.py, dupa pornirea sesiunii: o singura trecere, la PORNIRE_S secunde."""
+	"""From mytest.py, after session startup: a single pass, at PORNIRE_S seconds."""
 	from enigma import eTimer
 	t = eTimer()
 	t.callback.append(_incepe)

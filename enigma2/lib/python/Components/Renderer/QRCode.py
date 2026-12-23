@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Textul sursei ca QR real, cu codarea proprie a imaginii."""
+"""Source text as real QR, with image's own encoding."""
 from Components.Renderer.Renderer import Renderer
 from Components.HdsQrCanvas import CodQrCanvas
 

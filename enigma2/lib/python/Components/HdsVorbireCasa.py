@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Descoperire mDNS limitata si transcriere numai in reteaua casei."""
+"""mDNS discovery limited and transcription only on the home network."""
 import http.client
 import ipaddress
 import json

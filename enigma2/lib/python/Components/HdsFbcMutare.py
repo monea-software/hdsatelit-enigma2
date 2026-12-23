@@ -2,75 +2,75 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsFbcMutare.py - Vu+ 4K cu tunere FBC: dupa actualizarea la 0.7.4, setarile tunerului B trec singure pe tunerul A,
-# o singura data, numai cand receptorul a dovedit ca antena e in mufa A.
+# HdsFbcMutare.py - Vu+ 4K with FBC tuners: after updating to 0.7.4, tuner B settings move by themselves to tuner A, only
+# once, only when the receiver has proven that the antenna is in jack A.
 #
-# De ce: pana la 0.7.3 Components/HdsFbc._radacini nu citea forma „0=A, 1=B” a lui fbc_connect_choices (driverele
-# Vu+ 4K, de pilda Duo4K cu 45308X FBC). Nicio intrare nu era radacina, rutarea nu pornea si toate demodulatoarele
-# ramaneau pe mufa A. Cine avea cablul in mufa A si numai tunerul B configurat vedea canalele. Din 0.7.4 tunerul B e
-# legat la mufa lui, B, unde nu e cablu: fara semnal pana se configureaza A.
+# Why: until 0.7.3 Components/HdsFbc._roots did not read the "0=A, 1=B" form of fbc_connect_choices (Vu+ 4K drivers,
+# for example Duo4K with 45308X FBC). No entry was a root, routing did not start and all demodulators remained on
+# jack A. Whoever had the cable in jack A and only tuner B configured saw the channels. From 0.7.4 tuner B is linked
+# to its jack, B, where there is no cable: no signal until A is configured.
 #
-# Poarta (citita fara niciun acord): perechea A, B = primele doua radacini ale aceluiasi set FBC, cu alegerile in
-# forma cu litere (numai acolo era greseala; forma „0 1” era citita bine si inainte). A „nimic conectat”, B simplu
-# sau avansat. Altfel nu e cazul: se scrie semnul si nu se mai verifica nimic. Fara FBC: nimic, nici semn.
-# Cand alt tuner e legat de B (la fel cu, legat la, al doilea cablu, Unicable legat), nu se muta nimic: numai mesajul.
+# Gate (read without any tuning): pair A, B = the first two roots of the same FBC set, with choices in letter form (only
+# there was the mistake; the "0 1" form was read correctly even before). A "nothing connected", B simple or advanced.
+# Otherwise it is not the case: the flag is written and nothing else is checked. Without FBC: nothing, not even a
+# flag. When another tuner is linked to B (same as, linked to, second cable, Unicable linked), nothing moves: only the message.
 #
-# Proba (in fundal, pe eTimer, cu proba tunerului B din Components/HdsTunerB.py, rolurile intoarse): canalul de
-# satelit care merge pe B, fara semnal la doua citiri la rand. Daca B il prinde vreodata, cablul e in mufa B: semn,
-# nimic schimbat. Altfel A se pune NUMAI IN MEMORIE „la fel ca B” si se acordeaza pe transponderul acelui canal, cu
-# setarile lui B, pe mufa A. Canalul de pe B ramane pornit si se citeste la fiecare pas: daca B prinde in timpul
-# probei, sau omul schimba canalul, nu se muta nimic.
+# Test (in the background, on eTimer, with tuner B test from Components/HdsTunerB.py, roles reversed): the satellite
+# channel that works on B, without signal for two consecutive reads. If B ever catches it, the cable is in jack B:
+# flag, nothing changed. Otherwise A is set ONLY IN MEMORY "same as B" and tunes to that channel's transponder, with
+# B's settings, on jack A. The channel from B remains on and is read at every step: if B catches during the test,
+# or the user changes the channel, nothing moves.
 #
-# Mutarea (A a prins, B nu): canalul se opreste, valorile tunerului B trec pe A cu HdsLnbAplicare.scrieValori (in
-# ordinea in care notificarile din NimManager fac sectiunile modului avansat, cu recitire), B trece pe „nimic
-# conectat”, se salveaza, sec.update(), iar canalul porneste din nou dupa 3,5 s (nucleul tine canalul 3 s dupa
-# oprire, lib/dvb/dvb.cpp). Randurile de dinainte si de dupa ale ambelor tunere se scriu in hds-tuner.log, ca mutarea
-# sa se poata desface de mana. Un mesaj pe televizor (se inchide singur) si un rand in pagina web a tunerelor spun ce
-# s-a intamplat. B ramane „ales de om” (hdsAlesDeOm), ca inainte: proba automata a tunerului B nu il mai atinge.
+# Moving (A caught, B did not): the channel stops, tuner B values move to A with HdsLnbAplicare.scrieValori (in
+# the order in which notifications from NimManager make advanced mode sections, with re-reading), B switches
+# to "nothing connected", it saves, sec.update(), and the channel starts again after 3,5 s (the kernel holds
+# the channel 3 s after stop, lib/dvb/dvb.cpp). The rows before and after for both tuners are written to hds-tuner.log,
+# so the move can be undone manually. A message on the TV (closes itself) and a row on the tuner web page say what
+# happened. B remains "user chosen" (hdsAlesDeOm), as before: the automatic tuner B test no longer touches it.
 #
-# Nesigur (nici A nu prinde, alt tuner e legat de B, copierea nu s-a potrivit, sau proba nu porneste deloc pe A de
-# ESECURI_LA_PORNIRE ori: canalul brut nu se da, acordul e refuzat): nimic mutat; un mesaj pe televizor, o data, si
-# randul din pagina web (cat timp A ramane neconfigurat si B configurat) spun ce e de facut.
-# O proba care nu se poate face acum (standby, inregistrare, transmisie in retea, PiP, ecranul tunerului deschis,
-# niciun canal de satelit pe B) se reia mai tarziu, fara semn. Canalul de pe B se poate citi si fara semnal: la un
-# acord cazut nucleul pastreaza canalul (lib/dvb/pmt.cpp, state_failed), deci tunerul si parametrii ceruti raman.
+# Unsure (A doesn't catch either, another tuner is linked to B, copying didn't match, or the test doesn't start at all
+# on A due to ESECURI_LA_PORNIRE or: raw channel not given, tuning refused): nothing moved; a message on the TV, once,
+# and the row on the web page (as long as A remains unconfigured and B configured) say what is
+# to be done. A test that cannot be done now (standby, recording, network streaming, PiP, tuner screen open, no satellite
+# channel on B) is resumed later, without a flag. The channel from B can be read even without signal: on a failed
+# tuning the kernel keeps the channel (lib/dvb/pmt.cpp, state_failed), so the tuner and requested parameters remain.
 #
-# Semnul „o singura data”: config.misc.hds_fbc_mutare in settings, un cuvant pe pereche („1>0:mutat:<ora>”). O copie
-# a setarilor de dinainte (fara semn) se judeca din nou. Logica de alegere e in functii fara enigma (probe pe PC).
+# The "only once" flag: config.misc.hds_fbc_mutare in settings, one word per pair ("1>0:moved:<time>"). A copy of the
+# settings from before (without flag) is judged again. The choice logic is in functions without enigma (PC tests).
 #
-# Perechea inversa (FB4, 15.11.2026; monuser, Vu+ Duo 4K Lite, si Dervis, GigaBlue UHD Quad 4K Pro, LinuxSat 164155):
-# tunerul A configurat (asa vine din fabrica si din asistentul primei porniri), B nimic conectat, iar cablul in mufa B.
-# A citeste mufa lui, unde nu e nimic: Tuning failed pe toti satelitii. HdsTunerB probeaza si radacinile FBC (B pe mufa
-# lui, cu doua cabluri porneste singur; proba test_fbb_tuner_b_fbc_075), dar numai cand A prinde un canal, deci aici nu
-# ajuta. Aceeasi masinarie, cu rolurile schimbate: destinatia e B, sursa A, cheia 0>1. Diferentele, pentru ca aici nu e o
-# actualizare care a stricat ceva, ci un cablu pus in cealalta mufa, oricand:
-#  - merge pe orice set FBC cu doua radacini, nu numai cu forma cu litere a alegerilor;
-#  - nu_e_cazul nu se scrie la pornire (omul poate configura A mai tarziu): perechea se judeca la fiecare pornire,
-#    pana A prinde (gata, nimic schimbat) sau B prinde in locul lui (mutat, mesajul o data);
-#  - nici B nu prinde (transponder mort, antena nelegata sau prost indreptata): nimic scris, niciun mesaj, se reia la
-#    pornirea urmatoare; la fel cand proba nu poate porni pe B;
-#  - dupa o mutare B -> A (perechea obisnuita), antena e dovedit in mufa A: perechea inversa nu se mai judeca.
+# Reverse pair (FB4, 15.11.2026; monuser, Vu+ Duo 4K Lite, and Dervis, GigaBlue UHD Quad 4K Pro, LinuxSat 164155): tuner
+# A configured (that's how it comes from factory and first boot wizard), B nothing connected, and cable in jack B. A reads
+# its jack, where there is nothing: Tuning failed on all satellites. HdsTunerB tests FBC roots (B on its jack, with two
+# cables it starts by itself; test_fbb_tuner_b_fbc_075 test), but only when A catches a channel, so it doesn't help here.
+# The same machinery, with roles swapped: destination is B, source A, key 0>1. The differences, because here it's not an
+# update that broke something, but a cable put in the other jack, anytime:
+#  - works on any FBC set with two roots, not just with the letter-based choice format;
+#  - nu_e_cazul is not written at startup (user can configure A later): the pair is judged at each startup, until
+#    A catches (done, nothing changed) or B catches in its place (moved, message once);
+#  - B doesn't lock either (dead transponder, antenna disconnected or poorly aligned): nothing written, no message,
+#    resumes at next boot; same when test cannot start on B;
+#  - after a B -> A move (usual pair), antenna is proven to be in jack A: inverse pair is no longer judged.
 
 import time
 
-PRIMA_S = 20                  # dupa pornirea interfetei: canalul de pe B a avut timp sa prinda, daca poate
-PAS_S = 15                    # citirea canalului de pe B, pana la proba
-CITIRI_FARA_SEMNAL = 2        # canalul de pe B fara semnal la atatea citiri la rand
+PRIMA_S = 20                  # after interface boot: channel on B had time to lock, if it can
+PAS_S = 15                    # reading the channel from B, until the test
+CITIRI_FARA_SEMNAL = 2        # channel on B without signal for so many consecutive reads
 PROBA_S = 15                  # cat incearca A
-PROBA_MOTOR_S = 90            # cu motor antena poate avea de rotit
-MS_ELIBERARE = 3500           # nucleul tine canalul 3 s dupa oprire
-ZILE_RAND_WEB = 14            # cat ramane in pagina web randul „mutat”
-INCERCARI_PE_PORNIRE = 8      # probe incepute si nehotarate (omul schimba canalul): apoi abia la pornirea
-                              # urmatoare, ca jurnalul sa nu se umple
-ESECURI_LA_PORNIRE = 3        # proba care nu poate porni pe A (canalul brut nu se da, acordul e refuzat): dupa atatea
-                              # pe o pornire, „nesigur” cu mesajul, ca omul sa nu ramana fara semnal si fara stire
+PROBA_MOTOR_S = 90            # with motor, antenna may have to rotate
+MS_ELIBERARE = 3500           # kernel holds the channel 3s after stop
+ZILE_RAND_WEB = 14            # how long the "moved" line remains on the web page
+INCERCARI_PE_PORNIRE = 8      # tests started and undecided (user changes channel): then only at the next
+                              # boot, so the log doesn't fill up
+ESECURI_LA_PORNIRE = 3        # test that cannot start on A (raw channel not provided, tuning refused): after so many on one
+                              # boot, "unsure" with the message, so the user isn't left without signal and without notice
 
 MUTAT, B_ARE_SEMNAL, NESIGUR, NU_E_CAZUL = "mutat", "b_are_semnal", "nesigur", "nu_e_cazul"
 LEGAT_AUTO, FARA_CABLU = "legat_auto", "fara_cablu"
 FINALE = (MUTAT, B_ARE_SEMNAL, NESIGUR, NU_E_CAZUL, LEGAT_AUTO)
 CANDIDAT, LEGAT = "candidat", "legat"
 LEGATURI = ("equal", "loopthrough", "satposdepends")
-# valorile care tin de tunerul insusi, nu de antena: nu trec de pe B pe A
+# values related to the tuner itself, not the antenna: do not move from B to A
 CHEI_PROPRII = ("connectedTo", "hdsAuto", "hdsTpProba", "hdsAlesDeOm", "toneAmplitude", "multiType",
 	"advanced.unicableconnected", "advanced.unicableconnectedTo")
 
@@ -78,13 +78,13 @@ _sesiune = None
 _ceas = None
 _ceas_pornire = None
 _proba = None
-_citiri = {}                  # perechea -> (referinta canalului, cate citiri la rand fara semnal)
-_incercari = 0                # probe incepute la pornirea de acum
-_esecuri = 0                  # probe cazute chiar la pornire (in HdsTunerB.Proba.porneste), la pornirea de acum
-_in_pornire = False           # proba e in porneste(): un „cedat” acum e un esec al probei, nu o intrerupere
-_ultimul_motiv = ""           # ultimul motiv de amanare scris in jurnal (fiecare motiv o data)
-_amanate = set()              # cheile perechilor inverse fara raspuns la pornirea de acum (nici B nu prinde, sau
-                              # proba nu porneste pe B): se judeca din nou abia la pornirea urmatoare
+_citiri = {}                  # pair -> (channel reference, how many consecutive reads without signal)
+_incercari = 0                # tests started at current boot
+_esecuri = 0                  # tests failed right at boot (in HdsTunerB.Proba.starts), at current boot
+_in_pornire = False           # test is in starts(): a "yielded" now is a test failure, not an interruption
+_ultimul_motiv = ""           # last postponement reason written to log (each reason once)
+_amanate = set()              # inverse pair keys without response at current boot (B doesn't lock either,
+                              # or test doesn't start on B): judged again only at next boot
 
 
 def _jurnal(text):
@@ -92,7 +92,7 @@ def _jurnal(text):
 
 
 def _jurnal_tuner(text):
-	"""hds-tuner.log (Components/HdsJurnal.py), langa randurile [configurare] ale tunerelor"""
+	"""hds-tuner.log (Components/HdsJurnal.py), next to the [configuration] lines of the tuners"""
 	_jurnal(text)
 	try:
 		from Components import HdsJurnal
@@ -112,10 +112,10 @@ def _int(text):
 		return None
 
 
-# ---------------------------------------------------------------- reguli (fara enigma)
+# ---------------------------------------------------------------- rules (no enigma)
 def perechi_fbc(tunere, citeste):
-	"""[(A, B)]: sloturile primelor doua radacini ale fiecarui set FBC, numai cand alegerile sunt in forma cu litere
-	(„0=A, 1=B”), singura citita gresit pana la 0.7.3. `citeste(frontend, cheie)` = HdsFbc._citeste."""
+	"""[(A, B)]: slots of the first two roots of each FBC set, only when choices are in letter format ("0=A,
+	1=B"), the only one read incorrectly until 0.7.3. `read(frontend, key)` = HdsFbc._read."""
 	from Components.HdsFbc import RADACINA
 	grupe = {}
 	for t in tunere:
@@ -136,8 +136,8 @@ def perechi_fbc(tunere, citeste):
 
 
 def perechi_inverse(tunere):
-	"""[(B, A)]: pentru fiecare set FBC cu cel putin doua radacini, a doua radacina ca destinatie si prima ca sursa
-	(cablul in mufa B, setarile pe A). Orice forma a alegerilor: cablul pus in cealalta mufa nu tine de versiune."""
+	"""[(B, A)]: for each FBC set with at least two roots, the second root as destination and the first as source
+	(cable in jack B, settings on A). Any choice format: cable put in the other jack is not version-dependent."""
 	from Components.HdsFbc import RADACINA
 	grupe = {}
 	for t in tunere:
@@ -155,7 +155,7 @@ def perechi_inverse(tunere):
 
 
 def invers(a, b):
-	"""perechea inversa: destinatia (unde se cauta antena) e dupa sursa (tunerul cu setarile)"""
+	"""inverse pair: destination (where antenna is searched) is after source (tuner with settings)"""
 	return a > b
 
 
@@ -175,8 +175,8 @@ def _unicable_legat(cfg):
 
 
 def poarta(a, b, cfg_de, altii):
-	"""None (nu e cazul), CANDIDAT sau LEGAT (alt tuner tine de B: se probeaza, dar nu se muta). `cfg_de(slot)` =
-	config.Nims[slot]; `altii` = sloturile celorlalti tuneri de satelit."""
+	"""None (not the case), CANDIDATE or LINKED (another tuner depends on B: it is tested, but not moved). `cfg_de(slot)`
+	= config.Nims[slot]; `altii` = slots of other satellite tuners."""
 	cfg_a, cfg_b = cfg_de(a), cfg_de(b)
 	if _valoare(cfg_a, "configMode") != "nothing":
 		return None
@@ -197,7 +197,7 @@ def poarta(a, b, cfg_de, altii):
 
 
 def poartaFaraCablu(a, b, cfg_de):
-	"""Doua radacini fizice: B egal cu A, A independent cu LNB universal. Nu schimba SCR sau demodulatoare interne."""
+	"""Two physical roots: B equal to A, A independent with universal LNB. Does not change SCR or internal demodulators."""
 	ca, cb = cfg_de(a), cfg_de(b)
 	if _valoare(cb, "configMode") != "equal" or _int(_valoare(cb, "connectedTo")) != a:
 		return False
@@ -218,12 +218,12 @@ def text_legat(a, b):
 
 
 def cheie(a, b):
-	"""cheia perechii in semn: de unde („1”) si unde („0”) se muta"""
+	"""pair key in flag: from where ("1") and where ("0") it moves"""
 	return "%d>%d" % (b, a)
 
 
 def citeste_semn(text):
-	"""{"1>0": (rezultat, ora)} din valoarea semnului; cuvintele necunoscute nu conteaza"""
+	"""{"1>0": (result, time)} from the flag value; unknown words don't matter"""
 	rez = {}
 	for cuvant in (text or "").split():
 		parti = cuvant.split(":")
@@ -249,7 +249,7 @@ def text_nesigur(a, b):
 
 
 def text_nesigur_invers(a, b):
-	"""perechea inversa: B a prins cu setarile lui A (antena e in mufa B), dar mutarea nu s-a putut face singura"""
+	"""inverse pair: B locked with A's settings (antenna is in jack B), but the move could not be done automatically"""
 	return _("Antena este în mufa %(a)s, dar setările sunt pe tunerul %(b)s. Meniu > Orientarea și setarea antenei > "
 		"Setări tuner: configurează tunerul %(a)s la fel ca tunerul %(b)s, apoi pune pe „nimic conectat” tunerul %(b)s "
 		"și tunerele legate de el.") % {"a": litera(a), "b": litera(b)}
@@ -260,21 +260,21 @@ def text_nesigur_pereche(a, b):
 
 
 def frunze_de_mutat(cfg_b):
-	"""[(cale, text)]: valorile tunerului B care trec pe A (fara ConfigNothing si fara cheile proprii tunerului)"""
+	"""[(path, text)]: tuner B values that move to A (without ConfigNothing and without tuner-specific keys)"""
 	from Components import HdsLnbAplicare
 	frunze = HdsLnbAplicare.instantaneu(cfg_b)[0]
 	return sorted((cale, text) for cale, text in frunze.items() if cale not in CHEI_PROPRII)
 
 
 def muta_in_memorie(cfg_a, cfg_b, verifica=None):
-	"""Valorile lui B pe A si B pe „nimic conectat”, numai in `value` (nimic salvat). None daca s-a potrivit tot
-	(recitirea din scrieValori si `verifica()`), altfel textul greselii, cu A si B puse la loc."""
+	"""B's values on A and B on "nothing connected", only in `value` (nothing saved). None if everything matched
+	(rereading from scrieValori and `verifica()`), otherwise the error text, with A and B put back."""
 	from Components import HdsLnbAplicare as LA
 	perechi = frunze_de_mutat(cfg_b)
 	frunze_a = LA.instantaneu(cfg_a)[0]
 	nimic = LA._pastreazaNimic(cfg_a)
-	# resturile vechi ale modului avansat al lui A (din settings) nu se amesteca peste setarile lui B: sectiunea
-	# `advanced` facuta acum de NimManager.configModeChanged porneste goala
+	# old remnants of A's advanced mode (from settings) do not mix over B's settings: `advanced`
+	# section created now by NimManager.configModeChanged starts empty
 	avansat_vechi = cfg_a.content.stored_values.pop("advanced", None)
 	mod_b = cfg_b.configMode.value
 	try:
@@ -299,7 +299,7 @@ def muta_in_memorie(cfg_a, cfg_b, verifica=None):
 
 
 def salveaza(cfg_a, cfg_b):
-	"""A intreg, modul lui B si „ales de om” pe B, apoi settings pe disc"""
+	"""A whole, B's mode and "user selected" on B, then settings to disk"""
 	cfg_a.save()
 	cfg_b.configMode.save()
 	if "hdsAlesDeOm" in cfg_b.content.items:
@@ -309,7 +309,7 @@ def salveaza(cfg_a, cfg_b):
 	configfile.save()
 
 
-# ---------------------------------------------------------------- starea pe receptor
+# ---------------------------------------------------------------- status on receiver
 def _nm():
 	from Components.NimManager import nimmanager
 	return nimmanager
@@ -346,9 +346,9 @@ def _satelit_sloturi(nm):
 
 
 def de_judecat(scrie=False):
-	"""[(A, B, CANDIDAT|LEGAT)]: perechile care asteapta proba. Cu `scrie` (numai la pornire, din valorile citite din
-	settings), cele care nu sunt cazul primesc semnul; mai tarziu doar nu se mai probeaza (o valoare schimbata in
-	ecranul tunerului si nesalvata nu lasa semn)."""
+	"""[(A, B, CANDIDATE|LINKED)]: pairs waiting for test. With `scrie` (only at startup, from values read from settings),
+	those that are not the case receive the sign; later they just aren't tested anymore (a value changed in the
+	tuner screen and not saved leaves no sign)."""
 	nm = _nm()
 	from Components import HdsFbc
 	perechi = perechi_fbc(nm.nim_slots, HdsFbc._citeste) + perechi_inverse(nm.nim_slots)
@@ -362,7 +362,7 @@ def de_judecat(scrie=False):
 		if k in semne:
 			continue
 		if invers(a, b):
-			# antena dovedit in mufa sursei (mutarea obisnuita s-a facut), sau fara raspuns la pornirea de acum
+			# antenna proven in source jack (usual move was done), or no response at current boot
 			if k in _amanate or semne.get(cheie(b, a), ("",))[0] == MUTAT:
 				continue
 			fel = poarta(a, b, _cfg, sloturi)
@@ -376,7 +376,7 @@ def de_judecat(scrie=False):
 			_jurnal("%s: nu e cazul (tunerul %s configurat sau %s neconfigurat)" % (k, litera(a), litera(b)))
 		elif fel is not None:
 			rez.append((a, b, fel))
-	# O configurare equal-to-A salvata inainte de corectia rutarii poate avea un singur cablu.
+	# An equal-to-A configuration saved before routing correction may have a single cable.
 	for b, a in perechi_inverse(nm.nim_slots):
 		k = cheie(a, b)
 		if (poartaFaraCablu(a, b, _cfg) and k not in _amanate and
@@ -389,8 +389,8 @@ def de_judecat(scrie=False):
 
 
 def stare_web(acum=None):
-	"""{slot: text} pentru pagina web a tunerelor: „mutat” pe tunerul A (ZILE_RAND_WEB zile), „nesigur” pe tunerul B
-	cat timp A e tot neconfigurat si B configurat. Aceleasi texte ca pe televizor."""
+	"""{slot: text} for the tuner web page: "moved" on tuner A (ZILE_RAND_WEB days), "uncertain" on tuner B as
+	long as A is still unconfigured and B configured. Same texts as on the TV."""
 	if acum is None:
 		acum = time.time()
 	rez = {}
@@ -416,7 +416,7 @@ def stare_web(acum=None):
 	return rez
 
 
-# ---------------------------------------------------------------- legaturile cu enigma2
+# ---------------------------------------------------------------- links with enigma2
 def _nav():
 	import NavigationInstance
 	return NavigationInstance.instance
@@ -432,8 +432,8 @@ def _ref_text(ref):
 
 
 def citeste_canalul():
-	"""(prins, tuner, referinta ca text, serviciu) pentru canalul care merge, daca e de satelit si are tuner, altfel
-	None. getFrontendStatus() fara argument intoarce dictionarul (lib/service/iservice.h)."""
+	"""(locked, tuner, reference as text, service) for the channel that works, if it is satellite and has a tuner, otherwise
+	None. getFrontendStatus() without argument returns the dictionary (lib/service/iservice.h)."""
 	nav = _nav()
 	serviciu = nav.getCurrentService() if nav is not None else None
 	info = serviciu.frontendInfo() if serviciu is not None else None
@@ -452,7 +452,7 @@ def citeste_canalul():
 
 
 def _motiv_ocupat():
-	"""de ce nu se poate proba acum (text pentru jurnal), sau "" """
+	"""why it cannot be tested now (text for log), or "" """
 	from Components import HdsTunerB
 	if HdsTunerB._ecran_standby() is not None:
 		return "standby"
@@ -471,9 +471,9 @@ def _clasa_proba(fara_cablu=False):
 	from Components import HdsTunerB
 
 	class ProbaA(HdsTunerB.Proba):
-		"""A pus in memorie „la fel ca B”, pe transponderul canalului de pe B (HdsTunerB.Proba, faza 1, cu rolurile
-		intoarse: acolo `a` da setarile si `b` e tunerul probat). In plus: termenul ei (cu motor, mai lung) si canalul
-		de pe B citit la fiecare pas: B prinde -> „b_prins”; alt canal sau alt tuner -> „cedat”."""
+		"""Put in memory "same as B", on the transponder of the channel on B (HdsTunerB.Test, phase 1, with roles reversed:
+		there `a` gives the settings and `b` is the tested tuner). In addition: its term (with motor, longer) and the channel
+		on B read at each step: B catches -> "b_prins"; other channel or other tuner -> "yielded"."""
 
 		def __init__(self, a, b, tp, ref, secunde, la_sfarsit):
 			HdsTunerB.Proba.__init__(self, 1, b, a, "equal", tp, (), la_sfarsit)
@@ -482,7 +482,7 @@ def _clasa_proba(fara_cablu=False):
 		def porneste(self):
 			if not fara_cablu:
 				return HdsTunerB.Proba.porneste(self)
-			# A ramane independent. A egal cu B ar face un ciclu cu B egal cu A.
+			# A remains independent. A equal to B would create a cycle with B equal to A.
 			from enigma import eTimer
 			self.ceas = eTimer()
 			self.ceas.callback.append(self._pas)
@@ -523,7 +523,7 @@ def _hotaraste(a, b, rezultat, motiv=""):
 	_scrie_semn(semne)
 	_citiri.pop(cheie(a, b), None)
 	if rezultat == B_ARE_SEMNAL:
-		# MI7 (15.11.2026): tunerul are semnal pe mufa lui; randul vechi ("fara semnal, antena cautata") era derutant
+		# MI7 (15.11.2026): tuner has signal on its jack; old line ("no signal, antenna searched") was confusing
 		_jurnal_tuner("tunerul %s are semnal pe mufa lui: nimic schimbat (perechea cu mufa %s, %s)%s" % (litera(b),
 			litera(a), rezultat, (" (%s)" % motiv) if motiv else ""))
 	else:
@@ -534,7 +534,7 @@ def _hotaraste(a, b, rezultat, motiv=""):
 
 
 def _amana(a, b, motiv):
-	"""perechea inversa fara raspuns: nimic scris, niciun mesaj; se judeca din nou la pornirea urmatoare"""
+	"""inverse pair without response: nothing written, no message; judged again at next boot"""
 	_amanate.add(cheie(a, b))
 	_citiri.pop(cheie(a, b), None)
 	_jurnal_tuner("tunerul %s fara semnal, nici mufa %s nu prinde cu setarile lui (%s): reluat la pornirea urmatoare"
@@ -550,8 +550,8 @@ def _rand_tuner(slot):
 
 
 def _reporneste(ref):
-	"""canalul oprit pentru mutare porneste din nou dupa MS_ELIBERARE, daca omul n-a pornit altul intre timp; in
-	standby il ia ecranul Standby, la trezire"""
+	"""the channel stopped for moving starts again after MS_ELIBERARE, if the user hasn't started another one in the meantime; in
+	standby the Standby screen takes it, upon wake-up"""
 	global _ceas_pornire
 	if ref is None:
 		return
@@ -579,7 +579,7 @@ def _reporneste(ref):
 
 
 def _muta(a, b):
-	"""A a prins cu setarile lui B, B nu: mutarea, o data. Intoarce rezultatul scris in semn."""
+	"""A locked with B's settings, B didn't: the move, once. Returns the result written in the flag."""
 	nm, nav = _nm(), _nav()
 	cfg_a, cfg_b = _cfg(a), _cfg(b)
 	ref = nav.getCurrentlyPlayingServiceReference() if nav is not None else None
@@ -614,7 +614,7 @@ def _muta(a, b):
 
 
 def _leagaFaraCablu(a, b):
-	"""A a prins, B nu. Se schimba numai modul lui B, cu revenire la orice eroare."""
+	"""A locked, B didn't. Only B's mode is changed, with revert on any error."""
 	if not poartaFaraCablu(a, b, _cfg) or _motiv_ocupat():
 		return NESIGUR, "configurare schimbata sau receptor ocupat"
 	citire = citeste_canalul()
@@ -680,7 +680,7 @@ def _gata(a, b, fel, rezultat, asteptat=None):
 			else:
 				_hotaraste(a, b, NESIGUR, "nici %s nu prinde" % litera(a))
 		elif _in_pornire:
-			# proba n-a pornit deloc pe A (canalul brut sau acordul): de cateva ori -> nesigur, cu mesajul
+			# test didn't start at all on A (raw channel or tuning): a few times -> unsure, with the message
 			_esecuri += 1
 			_citiri.pop(cheie(a, b), None)
 			if _esecuri >= ESECURI_LA_PORNIRE:
@@ -689,7 +689,7 @@ def _gata(a, b, fel, rezultat, asteptat=None):
 				else:
 					_hotaraste(a, b, NESIGUR, "proba n-a putut porni pe %s" % litera(a))
 		else:
-			_citiri.pop(cheie(a, b), None)     # intrerupta (alt canal, inregistrare): se reia de la capat
+			_citiri.pop(cheie(a, b), None)     # interrupted (other channel, recording): resumes from the beginning
 	except Exception as e:
 		_jurnal("dupa proba: %r" % (e,))
 	_programeaza()
@@ -724,8 +724,8 @@ def _porneste_proba(a, b, fel, citire):
 
 
 def bataie():
-	"""O citire: canalul de pe B prinde -> B are semnal; fara semnal de CITIRI_FARA_SEMNAL ori la rand (acelasi canal)
-	-> proba lui A. Intoarce True cat mai e ceva de judecat."""
+	"""A read: channel on B catches -> B has signal; no signal for CITIRI_FARA_SEMNAL or in a row (same channel) -> A's
+	test. Returns True while there is still something to judge."""
 	global _ultimul_motiv
 	if _proba is not None:
 		return True
@@ -770,7 +770,7 @@ def _bataie():
 	try:
 		mai_e = bataie()
 	except Exception as e:
-		# o greseala neasteptata nu se repeta la fiecare bataie: se reia la pornirea urmatoare
+		# an unexpected error is not repeated at every beat: resumes at next boot
 		_jurnal("bataie: %r" % (e,))
 		mai_e = False
 	if mai_e and _proba is None:
@@ -783,7 +783,7 @@ def _programeaza():
 
 
 def porneste(session):
-	"""Din mytest.py. Fara FBC, sau fara nicio pereche de judecat (semnul, poarta), nu face nimic."""
+	"""From mytest.py. Without FBC, or without any pair to judge (flag, gate), does nothing."""
 	global _sesiune, _ceas
 	_sesiune = session
 	if not de_judecat(scrie=True):

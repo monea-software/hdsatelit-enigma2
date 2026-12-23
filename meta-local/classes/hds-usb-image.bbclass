@@ -18,7 +18,7 @@
 # de pe stick modulele lui la prima pornire (/etc/.guest). Arhiva: dosarul <masina>/ cu rootfs.tar.bz2, uImage (nucleul
 # acestei constructii, numai pentru recunoastere, NU se scrie), STARTUP_1 si STARTUP_FLASH (sabloanele), imageversion in
 # radacina zipului. Pe stick: tools/zgemma-h8-stick/pregateste-stick-h8.sh din depozitul uneltelor (runda-0013/USB1).
-HDS_USB_MASINI = "vusolose h8 h8se"
+HDS_USB_MASINI = "vusolose vusolo2 vuzero h8 h8se"
 # DHD0412A (04.12.2026): Dreambox DM500HD, sistemul intreg pe discul eSATA, pornit de pornirea mica a noastra din NAND
 # (HDS_MASINI_STICK_PROPRIU din conf/distro/hdsatelit.conf). Arhiva: hdsatelit-<masina>/{rootfs.tar.bz2, imageversion}
 # (_stick.zip), forma pe care o cauta recipes-local/hdsatelit-pornire-stick/files/hds-pornire-stick pe orice volum sd*.
@@ -26,7 +26,14 @@ HDS_USB_MASINI:append:dm500hd = " dm500hd"
 # DSE0512A (05.12.2026): Dreambox DM800SE V1, la fel (hdsatelit-dm800se/ pe stick sau disc, pornirea mica V21B in NAND);
 # pe masina (RZC0512A), ca lista sa ramana aceeasi pe celelalte masini
 HDS_USB_MASINI:append:dm800se = " dm800se"
+# DMO2012A (20.12.2026): Dreambox DM8000HD, the same (hdsatelit-dm8000/ on a stick or disk, V21B small boot in NAND). The
+# machine is UBI in OE-Alliance (dreambox-ubi.inc, no dreambox-tar.inc): IMAGE_FSTYPES:hdsusb makes the tar.bz2 directly.
+HDS_USB_MASINI:append:dm8000 = " dm8000"
 HDS_USB_MASINI:append:vusolo = " vusolo"
+# MDC1912B (19.12.2026): Miraclebox Premium Mini (inihde, MACHINEBUILD mbmini), like H8: the OE-Alliance kernel in mtd2
+# (linux-ini-hde 3.12.1 with initramfs-mipsel.cpio.xz built in) reads STARTUP on a FAT sdX1 and starts the ext4 sdX2 with
+# label rootfs (rootsubdir=linuxrootfsN); without a stick it starts the NAND. Nothing is written on the boot partitions.
+HDS_USB_MASINI:append:inihde = " inihde"
 IMAGE_FSTYPES:hdsusb = "tar.bz2"
 IMAGE_ROOTFS_MAXSIZE:hdsusb = ""
 IMAGE_POSTPROCESS_COMMAND:append:hdsusb = " hds_usb_transport "
@@ -34,9 +41,12 @@ ROOTFS_POSTPROCESS_COMMAND:append:hdsusb = " hds_usb_marcaj_rootfs "
 # VSU1312A (13.12.2026): portile smoke si vendor leaga raportul de DEPLOY_DIR_IMAGE/HDS_MARCAJ_ZIP. Pe vusolose, h8 si h8se
 # arhiva variantei usb e ${IMAGE_NAME}_multiboot.zip (hds_usb_transport, mai jos), nu _usb.zip-ul NAND din hdsatelit-image.bb
 # (HDS_MARCAJ_ZIP:vusolose), si nici _mmc.zip-ul implicit; ca HDS_MARCAJ_ZIP:vusolo:hdsusb din recipes-vusolo.
+HDS_MARCAJ_ZIP:vusolo2:hdsusb = "${IMAGE_NAME}_multiboot.zip"
+HDS_MARCAJ_ZIP:vuzero:hdsusb = "${IMAGE_NAME}_multiboot.zip"
 HDS_MARCAJ_ZIP:vusolose:hdsusb = "${IMAGE_NAME}_multiboot.zip"
 HDS_MARCAJ_ZIP:h8:hdsusb = "${IMAGE_NAME}_multiboot.zip"
 HDS_MARCAJ_ZIP:h8se:hdsusb = "${IMAGE_NAME}_multiboot.zip"
+HDS_MARCAJ_ZIP:inihde:hdsusb = "${IMAGE_NAME}_multiboot.zip"
 
 python () {
     varianta = d.getVar('HDS_VARIANTA') or 'nand'
@@ -59,7 +69,9 @@ hds_usb_marcaj_rootfs() {
 	case "${MACHINE}" in
 	# VSO0512A: pe Vu+ Solo radacina e radacina.ext4 de pe stick, montata prin loop de hds-pornire-stick; nucleul vusolo
 	# (linux-vuplus 3.9.6) are acelasi pkg_postinst care sterge si rescrie mtd1 (nucleul din NAND)
-	h8|h8se|vusolo)
+	# MDC1912B: Miraclebox Premium Mini (inihde): the root is the ext4 of the stick too; the kernel-image of linux-ini-hde has
+	# the pkg_postinst that erases and rewrites mtd2 (flash_erase, nandwrite), so it is held like on H8
+	h8|h8se|vusolo|inihde)
 		# radacina o monteaza initramfs-ul nucleului (ext4 de pe stick): fstab nu mai spune ubifs
 		sed -i 's#^rootfs\([[:space:]]\+\)/\([[:space:]]\+\)ubifs\([[:space:]]\+\)[^[:space:]]\+#rootfs\1/\2auto\3defaults,noatime#' "${IMAGE_ROOTFS}${sysconfdir}/fstab"
 		grep -Eq '^rootfs[[:space:]]+/[[:space:]]+auto[[:space:]]' "${IMAGE_ROOTFS}${sysconfdir}/fstab" || bbfatal "USB H8: randul radacinii din fstab nu s-a schimbat"
@@ -120,9 +132,14 @@ python hds_usb_transport() {
 
     masina = d.getVar('MACHINE')
     mb = d.getVar('MACHINEBUILD')
-    perechi = {'vusolose': 'vusolose', 'h8': 'zgemmah82hplus', 'h8se': 'zgemmah8se', 'dm500hd': 'dm500hd', 'dm800': 'dm800', 'dm800se': 'dm800se', 'vusolo': 'vusolo'}
+    perechi = {'vusolo2': 'vusolo2', 'vuzero': 'vuzero', 'vusolose': 'vusolose', 'h8': 'zgemmah82hplus', 'h8se': 'zgemmah8se', 'dm500hd': 'dm500hd', 'dm800': 'dm800', 'dm800se': 'dm800se', 'vusolo': 'vusolo', 'inihde': 'mbmini'}
+    # MDE1912B (19.12.2026): Fortis HS8200 (conf/machine/atevio7500.conf), only from a USB stick
+    perechi['atevio7500'] = 'atevio7500'
+    perechi['skylink7111'] = 'skylink7111'
+    # DMO2012A (20.12.2026): Dreambox DM8000HD
+    perechi['dm8000'] = 'dm8000'
     if d.getVar('HDS_VARIANTA') != 'usb' or perechi.get(masina) != mb:
-        bb.fatal('Transportul USB este pregatit numai pentru vusolose, zgemmah82hplus (h8), zgemmah8se (h8se), dm500hd, dm800, dm800se si vusolo')
+        bb.fatal('Transportul USB este pregatit numai pentru vusolose, vusolo2, vuzero, zgemmah82hplus (h8), zgemmah8se (h8se), dm500hd, dm800, dm800se, dm8000, vusolo, mbmini (inihde), atevio7500 si skylink7111')
     deploy = d.getVar('IMGDEPLOYDIR')
     nume = d.getVar('IMAGE_NAME')
     asteptat = '%s-%s-%s-%s' % (d.getVar('DISTRO_NAME'), d.getVar('DISTRO_VERSION'), mb, d.getVar('DATE'))
@@ -148,15 +165,44 @@ python hds_usb_transport() {
     os.makedirs(d.getVar('DEPLOY_DIR_IMAGE'), exist_ok=True)
     iesire = os.path.join(d.getVar('DEPLOY_DIR_IMAGE'), nume + '_multiboot.zip')
     temporar = iesire + '.partial'
-    if masina == 'vusolose':
+    if masina in ('vusolose', 'vusolo2', 'vuzero'):
         # Nucleul din aceeasi constructie, comprimat ca kernel_cfe_auto.bin din arhiva NAND.
         vmlinux = os.path.join(d.getVar('DEPLOY_DIR_IMAGE'), 'vmlinux-%s.bin' % masina)
         if not os.path.isfile(vmlinux):
             bb.fatal('USB: lipseste nucleul %s' % vmlinux)
         with open(vmlinux, 'rb') as f:
             nucleu = gzip.compress(f.read(), compresslevel=9, mtime=0)
-        fisiere = [('smallbox/vusolose/kernel_cfe_auto.bin', nucleu)]
-        tar = 'smallbox/vusolose/rootfs.tar.bz2'
+        fisiere = [('smallbox/%s/kernel_cfe_auto.bin' % masina, nucleu)]
+        tar = 'smallbox/%s/rootfs.tar.bz2' % masina
+    elif masina == 'inihde':
+        # MDC1912B: Miraclebox Premium Mini, like H8 but MIPS: kernel.bin = vmlinux gzip of this build (only for recognition,
+        # it is NOT written: the kernel stays the one in mtd2) and the STARTUP templates read by the initramfs of the kernel
+        vmlinux = os.path.join(d.getVar('DEPLOY_DIR_IMAGE'), 'vmlinux-%s.bin' % masina)
+        if not os.path.isfile(vmlinux):
+            bb.fatal('USB: lipseste nucleul %s' % vmlinux)
+        with open(vmlinux, 'rb') as f:
+            nucleu = gzip.compress(f.read(), compresslevel=9, mtime=0)
+        mtd = d.getVar('MTD_KERNEL') or 'mtd2'
+        fisiere = [
+            ('%s/kernel.bin' % masina, nucleu),
+            ('%s/STARTUP_1' % masina, 'kernel=/dev/%s root=LABEL=rootfs rootsubdir=linuxrootfs1 rootfstype=ext4\n' % mtd),
+            ('%s/STARTUP_FLASH' % masina, 'kernel=/dev/%s ubi.mtd=rootfs root=ubi0:rootfs flash=1 rootfstype=ubifs\n' % mtd),
+        ]
+        tar = '%s/rootfs.tar.bz2' % masina
+    elif masina == 'atevio7500':
+        # MDE1912B (19.12.2026): Fortis HS8200. The receiver's loader reads the kernel from boot/uImage of the stick root
+        # (kernel-image carries it, recipes-spark/linux) and starts the root from the stick: the user unpacks rootfs.tar.bz2
+        # on an ext2/ext3 stick, as with the Open Vision and Audioniek stick images. uImage next to it is the same kernel,
+        # for recognition and checks only; nothing is written to the NOR flash.
+        uimage = os.path.join(d.getVar('DEPLOY_DIR_IMAGE'), 'uImage')
+        if not os.path.isfile(uimage):
+            bb.fatal('USB: lipseste nucleul %s' % uimage)
+        with open(uimage, 'rb') as f:
+            nucleu = f.read()
+        if nucleu[:4] != b'\x27\x05\x19\x56' or len(nucleu) > 8388608:
+            bb.fatal('USB HS8200: uImage fara antet sau peste 8 MiB')
+        fisiere = [('atevio7500/uImage', nucleu)]
+        tar = 'atevio7500/rootfs.tar.bz2'
     else:
         uimage = os.path.join(d.getVar('DEPLOY_DIR_IMAGE'), 'uImage')
         if not os.path.isfile(uimage):

@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# Pluginul cere prognoza redusa, datele pentru detalii si cautarea localitatilor.
-# Toate modurile folosesc Open-Meteo pe un fir de lucru, fara cheie.
-# Prognoza redusa are forma Weatherinfo-ului OE-Alliance: valorile ca text (vezi _textNumar), aceleasi chei, start(..., cityID).
+# The plugin requests the reduced forecast, data for details, and location search.
+# All modes use Open-Meteo on a worker thread, without a key. The
+# reduced forecast has the form of the OE-Alliance Weatherinfo: values as text (see _textNumber), same keys, start(..., cityID).
 
 import builtins
 import copy
@@ -41,8 +41,8 @@ _ORAR = (
 	"weather_code",
 )
 
-# Corespondenta proprie, cu tinte prezente in comutarile zi/noapte din dovezi.
-# Mai multe coduri WMO impart o tinta; aspectul fontului nu apare in dovezi.
+# Own correspondence, with targets present in day/night switches in evidence.
+# Multiple WMO codes share a target; font appearance does not appear in evidence.
 _WMO_ICON = {
 	0: ("32", "B"), 1: ("34", "B"), 2: ("30", "H"),
 	3: ("28", "H"), 45: ("28", "H"), 48: ("28", "H"),
@@ -111,14 +111,14 @@ _WMO_TEXT = {
 }
 
 
-# Memoria vremii pe loc (latitudine, longitudine, unitati), comuna tuturor pluginurilor care folosesc acest modul.
-# De ce: un plugin cu pauza 0 intre cereri (OAWeather cu "Refresh interval" 0, darog69, AX HD51, forum 479, 14.11.2026)
-# cerea vremea pentru acelasi oras de cateva ori pe secunda, pana cand serviciul meteo a refuzat adresa omului si vremea
-# a disparut pentru toata ziua. Acum, oricat de des ar cere un plugin:
-# - doua raspunsuri pentru acelasi loc vin la cel putin _SPATIERE_S secunde unul de altul (firul de lucru asteapta);
-# - un raspuns bun se da din memorie timp de _PROASPAT_S secunde (Open-Meteo isi innoieste datele la 15 minute);
-# - cand cererea cade, se da raspunsul bun cel mai nou, daca nu e mai vechi de _VECHI_S secunde; altfel cade ca inainte.
-# Un loc nou (alt oras, alte unitati) se cere imediat.
+# Weather memory on the spot (latitude, longitude, units), common to all plugins using this module. Why: a plugin with
+# a 0 pause between requests (OAWeather with "Refresh interval" 0, darog69, AX HD51, forum 479, 14.11.2026) requested weather
+# for the same city several times per second, until the weather service refused the user's address and the weather disappeared
+# for the whole day. Now, no matter how often a plugin requests:
+# - two responses for the same location come at least _SPACING_S seconds apart (the worker thread waits);
+# - a good response is given from memory for _FRESH_S seconds (Open-Meteo updates its data every 15 minutes);
+# - when the request fails, the newest good response is given, if it is not older than _OLD_S seconds; otherwise it fails as before. A new location
+# (different city, different units) is requested immediately.
 _PROASPAT_S = 10 * 60
 _SPATIERE_S = 60
 _VECHI_S = 6 * 60 * 60
@@ -129,16 +129,16 @@ _ceas = time.monotonic
 _dormi = time.sleep
 _perete = time.time
 
-# 0.7.7 (DRG, darog69, forum 1455 #2572: "429 Too Many Requests" de la Open-Meteo pe ambele receptoare, care ies in internet
-# pe aceeasi adresa). Limitele gratuite sunt pe adresa: 600 de cereri pe minut, 5.000 pe ora, 10.000 pe zi, iar o cerere cu
-# peste 10 variabile se socoteste ca mai multe (cererea noastra are 37, deci ~3,7). Memoria de mai sus tine cererile rare,
-# dar era numai in procesul interfetei (o repornire a interfetei cerea din nou) si dupa un refuz se incerca iar la fiecare
-# minut. Acum:
-# - dupa un refuz al serviciului (HTTP 429 sau 503) nu mai pleaca nicio cerere de prognoza pana la sfarsitul pauzei:
-#   Retry-After cand vine; altfel dupa motivul din raspuns (minutul, ora sau ziua depasite); altfel 15, 30, 60, 120 de
-#   minute; refuzurile la rand lungesc pauza. In pauza se da raspunsul bun cel mai nou (sub _VECHI_S), altfel eroarea;
-# - raspunsurile bune si pauza se tin si in _FISIER_MEMORIE (in memoria RAM a receptorului, /var/volatile), deci raman
-#   peste repornirile interfetei (nu si peste repornirea receptorului). Fara dosarul acela (probele de pe PC) nu se scrie.
+# 0.7.7 (DRG, darog69, forum 1455 #2572: "429 Too Many Requests" from Open-Meteo on both receivers, which go out to the internet
+# on the same address). Free limits are per address: 600 requests per minute, 5.000 per hour, 10.000 per day, and a request
+# with over 10 variables counts as multiple (our request has 37, so ~3,7). The memory above keeps rare requests, but it
+# was only in the interface process (an interface restart requested again) and after a refusal it tried again every
+# minute. Now:
+# - after a service refusal (HTTP 429 or 503) no forecast request leaves until the end of the pause: Retry-After when it comes;
+#   otherwise after the reason in the response (minute, hour, or day exceeded); otherwise 15, 30, 60, 120 minutes; consecutive
+#   refusals lengthen the pause. During the pause, the newest good response is given (under _OLD_S), otherwise the error;
+# - good responses and the pause are also kept in _MEMORY_FILE (in the receiver's RAM, /var/volatile), so they remain
+#   across interface restarts (not across receiver restarts). Without that folder (tests on PC) it is not written.
 _FISIER_MEMORIE = "/var/volatile/tmp/hds-vremea-memorie.json"
 _PAUZA_INCEPUT_S = 15 * 60
 _PAUZA_TREPTE = 3
@@ -151,12 +151,12 @@ _LACAT_DISC = threading.Lock()
 
 
 class PauzaServiciu(ValueError):
-	"""Cererea nu pleaca: serviciul meteo a refuzat adresa receptorului si pauza nu s-a terminat."""
+	"""Request does not leave: the weather service refused the receiver's address and the pause has not ended."""
 	_hds_scris = True
 
 
 def _corpEroare(esec):
-	"""Corpul raspunsului unei erori HTTP (Open-Meteo pune motivul acolo), citit o singura data."""
+	"""Body of an HTTP error response (Open-Meteo puts the reason there), read only once."""
 	if not hasattr(esec, "_hds_corp"):
 		corp = ""
 		if callable(getattr(esec, "read", None)):
@@ -184,7 +184,7 @@ def _retryAfter(esec):
 
 
 def durataPauzei(retry_after, motiv, pas, perete):
-	"""Secundele pauzei dupa al `pas`-lea refuz la rand (0 = primul). `perete`: ora de acum (time.time)."""
+	"""Seconds of pause after the `pas`-th consecutive refusal (0 = first). `perete`: current time (time.time)."""
 	motiv = (motiv or "").lower()
 	trepte = _PAUZA_INCEPUT_S * (2 ** min(pas, _PAUZA_TREPTE))
 	if retry_after is not None and retry_after > 0:
@@ -198,7 +198,7 @@ def durataPauzei(retry_after, motiv, pas, perete):
 	else:
 		secunde = trepte
 	if pas >= 2:
-		# refuzat iar dupa pauza ceruta: serviciul numara altfel decat credem; nu-l mai intrebam des
+		# refused again after the requested pause: the service counts differently than we think; we no longer ask it often
 		secunde = max(secunde, _PAUZA_INCEPUT_S * (2 ** min(pas - 2, _PAUZA_TREPTE)))
 	return max(_PAUZA_MIN_S, min(int(secunde), _PAUZA_MAX_S))
 
@@ -217,7 +217,7 @@ def _inPauza():
 
 
 def _citesteDisc():
-	"""O singura data: raspunsurile bune si pauza din _FISIER_MEMORIE (scrise de interfata de dinainte de repornire)."""
+	"""Only once: good responses and the pause from _MEMORY_FILE (written by the interface before restart)."""
 	with _LACAT_DISC:
 		if _disc["citit"]:
 			return
@@ -251,7 +251,7 @@ def _citesteDisc():
 
 
 def _scrieDisc():
-	"""Raspunsurile bune (cele mai noi _LOCURI_PE_DISC locuri) si pauza, in _FISIER_MEMORIE; scrierea e atomica."""
+	"""Good responses (the newest _LOCATIONS_ON_DISK locations) and the pause, in _MEMORY_FILE; the write is atomic."""
 	try:
 		import os
 		dosar = os.path.dirname(_FISIER_MEMORIE)
@@ -299,10 +299,10 @@ def _valoare(valoare, implicit=""):
 
 
 def _textNumar(valoare, zecimale=0, implicit=""):
-	"""Un numar al prognozei reduse ca TEXT, cum il da Weatherinfo-ul OE-Alliance ("{:.0f}"): pluginurile si temele scrise
-	pentru el il pun direct pe o eticheta (eLabel.setText primeste numai text: cu un numar ecranul cadea ziua, cand indicele UV
-	trece de 0) sau fac int() pe vant cand il arata in m/s (cu "12.9" vantul ramanea gol). Fara "-0" (iarna, "-0 °C");
-	cu zecimale (precipitatiile in mm sau inch), fara zerourile de la coada. O valoare lipsa da `implicit`."""
+	"""A reduced forecast number as TEXT, as given by the OE-Alliance Weatherinfo ("{:.0f}"): plugins and themes written for it put
+	it directly on a label (eLabel.setText receives only text: with a number the screen crashed during the day, when the UV index exceeds
+	0) or perform int() on wind when showing it in m/s (with "12.9" the wind remained empty). Without "-0" (winter, "-0
+	°C"); with decimals (precipitation in mm or inch), without trailing zeros. A missing value gives `implicit`."""
 	valoare = _valoare(valoare, None)
 	if valoare is None:
 		return implicit
@@ -344,8 +344,8 @@ def _direction(grade):
 
 
 def _perioada():
-	# Toate valorile sunt text (vezi _textNumar), afara de isNight; cheile ProviderCode, dayText, daySummary1 si nightSummary1
-	# le da si Weatherinfo-ul OE-Alliance (o tema care le cere vedea "n/a").
+	# All values are text (see _textNumber), except isNight; keys ProviderCode, dayText, daySummary1 and nightSummary1 are also given
+	# by the OE-Alliance Weatherinfo (a theme that requests them saw "n/a").
 	date = dict.fromkeys((
 		"date", "day", "shortDay", "dayText", "text", "daySummary0", "nightSummary0",
 		"daySummary1", "nightSummary1",
@@ -355,7 +355,7 @@ def _perioada():
 		"maxFeelsLike", "minFeelsLike", "domWindDir", "maxUvIndex",
 		"maxVisibility", "precipitation", "umbrellaIndex", "ProviderCode", "yahooCode", "meteoCode",
 	), "")
-	# vantul: "0" cand lipseste, fiindca pluginul face int() pe el cand il arata in m/s
+	# wind: "0" when missing, because the plugin performs int() on it when showing it in m/s
 	date.update(dict.fromkeys(("windSpeed", "windGusts", "maxWindSpeed", "maxWindGusts"), "0"))
 	date.update({"isNight": False, "windDirSign": " ", "domWindDirSign": " "})
 	return date
@@ -388,8 +388,8 @@ def _detalii_ready(info, mode):
 
 
 def _redus(native, geodata, units):
-	# Prognoza redusa pentru pluginuri (OAWeather si temele cu convertorul lui), cu valorile ca TEXT, ca Weatherinfo-ul
-	# OE-Alliance: intregi rotunjite ("{:.0f}"), precipitatiile in mm (inch) cu o zecimala (doua), isNight bool.
+	# Reduced forecast for plugins (OAWeather and themes with its converter), with values as TEXT, like the OE-Alliance
+	# Weatherinfo: rounded integers ("{:.0f}"), precipitation in mm (inch) with one decimal (two), isNight bool.
 	curent, zilnic, orar = native["current"], native["daily"], native["hourly"]
 	imperial = units == "imperial"
 	divizor = 1609.344 if imperial else 1000
@@ -400,7 +400,7 @@ def _redus(native, geodata, units):
 		return _textNumar(val / divizor) if val is not None else ""
 
 	def ziText(moment, scurt):
-		# ca "%a, %d." din OE-Alliance, cu ziua tradusa
+		# like "%a, %d." from OE-Alliance, with the day translated
 		return "%s, %02d." % (scurt, moment.day)
 
 	def agregat(cheie, data, functie):
@@ -475,19 +475,19 @@ def _redus(native, geodata, units):
 
 
 def _scrieEroarea(esec):
-	"""Motivul unei cereri cazute, in jurnalul interfetei: tipul, mesajul (scurtat, fara adresa cererii, care are
-	coordonatele orasului) si locul din cod. Pluginurile (OAWeather) tin numai numele tipului si nu-l scriu, asa ca fara
-	acest rand cauza nu se vedea nici in asistenta (darog69, AX HD51, forum 479 #2242: „paused 5 mins” la fiecare
-	cerere, fara motiv). O greseala de aici nu schimba rezultatul cererii."""
+	"""Reason for a failed request, in the interface log: type, message (shortened, without the request address, which has
+	the city coordinates) and the place in the code. Plugins (OAWeather) keep only the type name and do not write it, so without
+	this line the cause was not visible even in support (darog69, AX HD51, forum 479 #2242: "paused 5 mins" at every
+	request, without reason). A mistake here does not change the request result."""
 	if getattr(esec, "_hds_scris", False):
-		# pauza dupa refuzul serviciului: motivul s-a scris o data, la refuz (_punePauza)
+		# pause after service refusal: the reason was written once, at refusal (_setPause)
 		return
 	try:
 		import traceback
 		mesaj = " ".join(str(esec).split())
 		if "?" in mesaj:
 			mesaj = mesaj.split("?", 1)[0] + "?..."
-		# HTTPError: Open-Meteo spune motivul in corpul raspunsului ({"error": true, "reason": "..."})
+		# HTTPError: Open-Meteo states the reason in the response body ({"error": true, "reason": "..."})
 		corp = _corpEroare(esec)
 		if corp:
 			mesaj += " | " + corp
@@ -520,7 +520,7 @@ def _coordonate(latitude, longitude):
 
 
 def _gol():
-	# Forma nativa este pastrata separat de dictionarul redus al pluginului.
+	# Native form is kept separately from the plugin's reduced dictionary.
 	return {
 		"latitude": "", "longitude": "", "timezone": "",
 		"current": dict.fromkeys(("time",) + _CURENT, ""),
@@ -532,7 +532,7 @@ def _gol():
 
 
 def _full_info(native, mode, geodata, units):
-	# Detaliile citesc forma serviciului, pastrand separat datele Open-Meteo.
+	# Details read the service form, keeping Open-Meteo data separately.
 	from datetime import timedelta, timezone
 	info = copy.deepcopy(native)
 	info["open_meteo"] = copy.deepcopy(native)
@@ -571,8 +571,8 @@ def _full_info(native, mode, geodata, units):
 		hourunits["windspeed_10m"] = windunit
 		hourunits["wind_gusts_10m"] = windunit
 	info["hourly"] = hourly
-	# Parserul itereaza rasaritul si indexeaza apusul cu acelasi indice.
-	# Orele absente raman goale, fara evenimente astronomice inventate.
+	# The parser iterates sunrise and indexes sunset with the same index.
+	# Absent times remain empty, without invented astronomical events.
 	for key in ("sunrise", "sunset"):
 		info["daily"][key] = [
 			_data_iso(_element(native["daily"], key, index))
@@ -681,7 +681,7 @@ def _full_info(native, mode, geodata, units):
 				"sunset": iso(_element(daily, "sunset", index)),
 				"moonrise": "", "moonset": "",
 			}
-			# Fara ora curenta nu exista o comparatie corecta cu rasaritul.
+			# Without the current time there is no correct comparison with sunrise.
 			if index == 0 and not weather_current["created"]:
 				almanac["sunrise"] = almanac["sunset"] = ""
 			hours = []
@@ -745,7 +745,7 @@ def _full_info(native, mode, geodata, units):
 
 class Weatherinfo:
 	def __init__(self, mode="omw", apikey=""):
-		# Toate modurile observate folosesc aici acelasi serviciu fara cheie.
+		# All observed modes use the same service here without a key.
 		self._lock = threading.RLock()
 		self._generation = 0
 		self._thread = None
@@ -754,7 +754,7 @@ class Weatherinfo:
 		self.set_mode(mode, apikey)
 
 	def stop(self):
-		# Cererea HTTP are timeout; oprirea nu asteapta firul si nu mai publica datele.
+		# HTTP request has timeout; shutdown does not wait for the thread and no longer publishes data.
 		with self._lock:
 			self._generation += 1
 			self._thread = None
@@ -772,7 +772,7 @@ class Weatherinfo:
 	def get_data_ready(self):
 		return self._ready and not self.error
 
-	# Acelasi contract folosit de versiunile mai vechi ale pluginurilor meteo.
+	# Same contract used by older versions of weather plugins.
 	setmode = set_mode
 
 	@staticmethod
@@ -781,15 +781,15 @@ class Weatherinfo:
 
 	@staticmethod
 	def convert2icon(source, code):
-		# MSN/OWM sunt aici adaptoare locale; nu pretindem coduri ale altui serviciu.
+		# MSN/OWM are local adapters here; we do not claim codes of another service.
 		if isinstance(code, str) and code.startswith("hds-wmo:"):
 			return _icons(code.split(":", 1)[1])
 		return _icons(code) if str(source).upper() == "OMW" else _icons(None)
 
 	def start(self, geodata=None, units="metric", scheme="en-GB", reduced=True, callback=None, cityID=None):
-		# Resetarea vine si de pe worker. Callbackul poate cere o noua localitate.
-		# cityID: primit si lasat deoparte, ca in Weatherinfo-ul OE-Alliance ("left only for compatibility"); versiunile mai
-		# vechi ale pluginului OAWeather il trimit, iar fara el fiecare improspatare cadea cu TypeError si vremea nu venea.
+		# Reset also comes from the worker. The callback can request a new location.
+		# cityID: received and set aside, as in the OE-Alliance Weatherinfo ("left only for compatibility"); older versions of
+		# the OAWeather plugin send it, and without it every refresh crashed with TypeError and the weather did not come.
 		with self._lock:
 			if callback is not None:
 				return self._start(geodata, units, scheme, reduced, callback)
@@ -797,8 +797,8 @@ class Weatherinfo:
 			generatie, mode = self._generation, self.mode
 			self.callback = None
 			self.info, self.error = {}, None
-		# Apelantul fara callback cere rezultatul pe loc. Nu tinem zavorul
-		# peste retea: stop() sau o cerere noua pot anula publicarea veche.
+		# Caller without callback requests the result on the spot. We do not hold the
+		# lock over the network: stop() or a new request can cancel the old publication.
 		try:
 			rezultat, eroare = self._dateCerute(mode, geodata, units), None
 		except Exception as esec:
@@ -830,7 +830,7 @@ class Weatherinfo:
 		mode = self.mode
 
 		def lucru():
-			# Selectia pluginului pastreaza ordinea nume, longitudine, latitudine.
+			# Plugin selection keeps the order name, longitude, latitude.
 			return self._dateCerute(mode, geodata, units)
 
 		def incheie(rezultat, eroare):
@@ -841,21 +841,22 @@ class Weatherinfo:
 			if self.callback is not None:
 				self.callback(date, eroare)
 
-		# scheme este limba ceruta; Open-Meteo da coduri, textele trec prin _().
+		# scheme is the requested language; Open-Meteo gives codes, texts go through _().
 		return self._lanseaza(lucru, incheie, None)
 
-	def _citylist(self, weathercity, language, count):
+	def _cities(self, weathercity, language, count, country=None):
 		count = max(1, min(100, int(count)))
 		limba = str(language or "en").replace("_", "-").split("-")[0].lower()
-		url = _GEOCODARE + "?" + urlencode({
+		params = {
 			"name": str(weathercity), "language": limba, "count": count,
 			"format": "json",
-		})
-		date = _json(url)
+		}
+		if country:
+			params["countryCode"] = country
+		date = _json(_GEOCODARE + "?" + urlencode(params))
 		intrari = date.get("results", [])
 		if not isinstance(intrari, list):
 			raise ValueError("lista de localitati invalida")
-		lista = []
 		for intrare in intrari[:count]:
 			if not isinstance(intrare, dict):
 				continue
@@ -863,6 +864,11 @@ class Weatherinfo:
 				lat, lon = _coordonate(intrare["latitude"], intrare["longitude"])
 			except (KeyError, ValueError, TypeError, OverflowError):
 				continue
+			yield intrare, lon, lat
+
+	def _citylist(self, weathercity, language, count):
+		lista = []
+		for intrare, lon, lat in self._cities(weathercity, language, count):
 			nume = ", ".join(dict.fromkeys(
 				_sir(intrare.get(camp)) for camp in ("name", "admin1", "country") if intrare.get(camp)
 			))
@@ -870,9 +876,23 @@ class Weatherinfo:
 				lista.append((nume, str(lon), str(lat)))
 		return lista
 
+	def request_unique_city(self, name, country, callback):
+		"""Only accept a single exact match for a town without coordinates."""
+		def lookup():
+			match = None
+			for row, lon, lat in self._cities(name, "en", 20, country):
+				if (row.get("country_code") != country or not isinstance(row.get("name"), str)
+						or row["name"].casefold() != name.casefold() or (lat, lon) == (0, 0)):
+					continue
+				if match is not None:
+					return None
+				match = (name + ", " + country, lon, lat)
+			return match
+		return self._request(lookup, callback, None, None)
+
 	def get_citylist(self, weathercity, language, count=15):
-		# Apelul observat asteapta imediat o lista, fara callback.
-		# Pe firul principal nu putem astepta reteaua; intoarcem esecul gol.
+		# The observed call waits immediately for a list, without callback.
+		# On the main thread we cannot wait for the network; we return an empty failure.
 		if threading.current_thread() is threading.main_thread():
 			self.error = "cautarea localitatilor necesita fir de lucru"
 			return []
@@ -885,8 +905,8 @@ class Weatherinfo:
 			return []
 
 	def _weather(self, latitude, longitude, units="metric"):
-		"""Vremea pentru un loc, prin memoria de mai sus (_MEMORIE): cel mult o cerere spre serviciu la _SPATIERE_S
-		secunde si niciuna cat raspunsul bun e mai nou de _PROASPAT_S. Ruleaza pe firul de lucru (poate astepta)."""
+		"""Weather for a location, via the memory above (_MEMORY): at most one request to the service at _SPACING_S
+		seconds and none while the good response is newer than _FRESH_S. Runs on the worker thread (can wait)."""
 		lat, lon = _coordonate(latitude, longitude)
 		cheie = (round(lat, 4), round(lon, 4), units)
 		_citesteDisc()
@@ -902,7 +922,7 @@ class Weatherinfo:
 			if intrare["date"] is not None and acum - intrare["primit"] < _PROASPAT_S:
 				return copy.deepcopy(intrare["date"])
 			if _inPauza():
-				# 0.7.7: serviciul a refuzat adresa; nicio cerere pana la sfarsitul pauzei (vezi _FISIER_MEMORIE mai sus)
+				# 0.7.7: the service refused the address; no request until the end of the pause (see _MEMORY_FILE above)
 				if intrare["date"] is not None and acum - intrare["primit"] < _VECHI_S:
 					return copy.deepcopy(intrare["date"])
 				raise PauzaServiciu("serviciul meteo a limitat cererile acestei adrese; incearca singur din nou peste %d minute"
@@ -985,7 +1005,7 @@ class Weatherinfo:
 			return None
 
 		def lucreaza():
-			# TID-ul lucratorului Linux, fara a schimba prioritatea interfetei.
+			# Linux worker TID, without changing the interface priority.
 			import os
 			try:
 				os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)
@@ -1030,14 +1050,14 @@ class Weatherinfo:
 		return self._lanseaza(lucru, incheie, gol)
 
 	def request_citylist(self, weathercity, language, callback, error_callback=None, count=15):
-		# Extensie proprie: callback(lista), error_callback(), pe firul principal.
+		# Own extension: callback(list), error_callback(), on the main thread.
 		return self._request(
 			lambda: self._citylist(weathercity, language, count),
 			callback, error_callback, [],
 		)
 
 	def request_weather(self, latitude, longitude, callback, error_callback=None):
-		# Extensie proprie: date Open-Meteo native; codurile vremii raman WMO.
+		# Own extension: native Open-Meteo data; weather codes remain WMO.
 		return self._request(
 			lambda: self._weather(latitude, longitude),
 			callback, error_callback, _gol(),

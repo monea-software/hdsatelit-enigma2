@@ -297,6 +297,8 @@ class FisiereCore:
 
     def _write_allowed(self, path):
         path = clean_path(path)
+        if _under(path, "/usr/softcams"):
+            raise FisiereError("protected", _("Dosarul /usr/softcams este doar pentru citire."), 403)
         if any(_under(path, base) for base in _PSEUDO):
             raise FisiereError("protected", _("Scrierea în /proc, /sys și /dev nu este permisă."), 403)
         return path
@@ -618,6 +620,7 @@ class FisiereCore:
             destination = self._write_allowed(destination)
             name = _name(name)
             path = posixpath.join(destination, name)
+            self._write_allowed(path)
             with self._directory(destination, write=True) as parent:
                 if action == "mkdir":
                     parent.mkdir(name)
@@ -1180,8 +1183,8 @@ class FisiereCore:
 
     def _default_shortcuts(self):
         recording = self.recordings_path() if callable(self.recordings_path) else self.recordings_path
-        # fisierul citit de nucleu (lib/dvb/db.cpp): /etc/enigma2/satellites.xml cand se poate citi si e XML bine
-        # format, altfel /etc/tuxbox; aceeasi alegere ca editorul de canale si convertoarele
+        # File read by the core (lib/dvb/db.cpp): /etc/enigma2/satellites.xml when readable and well-formed
+        # XML, otherwise /etc/tuxbox; same selection as the channel editor and converters.
         try:
             from Components.HdsEditorCanaleDate import cale_sateliti
             satellites = cale_sateliti()

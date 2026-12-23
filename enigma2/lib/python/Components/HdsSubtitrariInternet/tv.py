@@ -2,31 +2,31 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# tv.py: subtitrari de pe internet pe un canal TV in direct si pe o inregistrare .ts (serviciul DVB,
-# lib/service/servicedvb.cpp), pentru filmele date fara subtitrare.
+# tv.py: subtitles from the internet on a live TV channel and on a .ts recording (DVB service,
+# lib/service/servicedvb.cpp), for movies shown without subtitles.
 #
-# DRUMUL (tasta SUB > "Caută subtitrări pe internet", sau pagina web /download-subtitles):
-# 1. filmul de acum din EIT (canal: emisiunea care merge; inregistrare: emisiunea din .eit), identificat in Wikidata
-#    fara cheie (identificare.py): ID-ul IMDb, titlul original, anul; omul alege cand nu e sigur sau scrie titlul;
-# 2. cautarea la sursele imaginii dupa ID (lucru.py, surse/*), plus fisierele deja pe receptor (descarcate inainte pentru
-#    acelasi film, sau langa inregistrare): o reluare a filmului nu mai cere o descarcare;
-# 3. salvarea: langa inregistrare; pe canal in DOSARE (discul, altfel /tmp), cu ID-ul IMDb in nume;
-# 4. incarcarea in serviciu (incarca): replicile citite cu Components/HdsSubtitrariFilm.py (formatele, codarea), date
-#    serviciului ca fisier 100 (setExternalSubtitles / Cues) si pornite; viteza automata din fps-ul subtitrarii (de la
-#    sursa, altfel 23,976) si al canalului (25 sau 50: x 23,976 / 25); pozitia de pornire: pe canal ora de inceput din EPG,
-#    la inregistrare inceputul emisiunii fata de pornirea inregistrarii;
-# 5. reglajul (bara "Potrivirea subtitrării" din ecrane.py si pagina web): replica urmatoare / dinainte (replica aleasa
-#    incepe acum), +/- 0,5 s, "Reclamă" (ceasul subtitrarii sta cat tine pauza si merge din acelasi loc), "Acum începe
-#    filmul", viteza.
-# Ceasul e al serviciului (PTS-ul decodorului pe canal, pozitia la inregistrare), deci timeshift-ul si derularea
-# inregistrarii merg singure. O schimbare de canal pierde subtitrarea din serviciu (serviciul nou nu o are); ea se tine
-# minte pe canal (memoria de mai jos, numai in RAM) si, la intoarcerea pe acelasi canal in aceeasi emisiune (sau pe
-# aceeasi inregistrare), revine singura, cu viteza si potrivirea de dinainte (reia, chemata de
-# Components/HdsPisteLimbi.aplicaSubtitrare la serviciul nou). Fisierul ramane pe receptor si apare primul la cautarea
-# urmatoare a aceluiasi film.
+# THE PATH (SUB key > "Search for subtitles on the internet", or web page /download-subtitles):
+# 1. current movie from EIT (channel: current program; recording: program from .eit), identified in Wikidata without
+#    a key (identificare.py): IMDb ID, original title, year; user chooses when unsure or enters the title;
+# 2. search image sources by ID (lucru.py, surse/*), plus files already on the receiver (downloaded previously for the
+#    same movie, or next to the recording): a movie replay no longer triggers a download;
+# 3. saving: next to the recording; on channel in FOLDERS (disk, otherwise /tmp), with IMDb ID in the name;
+# 4. loading into service (incarca): subtitles read with Components/HdsSubtitrariFilm.py (formats, encoding), passed
+#    to the service as file 100 (setExternalSubtitles / Cues) and started; automatic speed from subtitle fps (from
+#    source, otherwise 23.976) and channel fps (25 or 50: x 23.976 / 25); start position: on channel start time from
+#    EPG, on recording program start relative to recording start;
+# 5. adjustment ("Subtitle matching" bar in ecrane.py and web page): next / previous line (chosen line starts now), +/- 0,5
+#    s, "Commercial" (subtitle clock stays as long as the break lasts and runs from the same place), "Movie starts now",
+#    speed. The clock
+# is the service's (decoder PTS on channel, position on recording), so timeshift and recording playback work automatically.
+# A channel change loses the subtitle from the service (the new service does not have it); it is remembered on the channel
+# (memory below, only in RAM) and, upon returning to the same channel in the same broadcast (or on the same recording),
+# it returns automatically, with the previous speed and matching (resumes, called by
+# Components/HdsPisteLimbi.aplicaSubtitrare to the new service). The file remains on the receiver and appears first at the next
+# search for that same movie.
 #
-# FIRELE: identificarea, cautarea, listarea dosarelor si citirea fisierului merg pe fire; serviciul se atinge numai pe
-# firul enigma2 (eTimer). Partea de sus (pana la "legatura cu enigma2") nu cere enigma: se probeaza pe PC.
+# THREADS: identification, searching, listing folders and reading files run on threads; the service is only accessed on the
+# enigma2 thread (eTimer). The upper part (up to "link with enigma2") does not require enigma: it is tested on PC.
 
 import os
 import re
@@ -39,7 +39,7 @@ from . import identificare as ID
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele din tabele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: table texts are translated upon use."""
 	return text
 
 
@@ -52,20 +52,20 @@ def _t(text):
 		return text
 
 
-INDEX = 100                 # numarul subtitrarii in lista serviciului (una singura pe serviciu)
+INDEX = 100                 # subtitle number in the service list (only one per service)
 PAS_MS = 500                # "+/- 0,5 s"
-FPS_IMPLICIT = 23.976       # fps-ul unei subtitrari fara fps de la sursa (copiile WEB si Blu-ray)
-# (dosarul, punctul de montare care trebuie sa existe sau None), ca salvare.DOSARE_REZERVA
+FPS_IMPLICIT = 23.976       # fps of a subtitle without source fps (WEB and Blu-ray copies)
+# (folder, mount point that must exist or None), as salvare.DOSARE_REZERVA
 DOSARE = (("/media/hdd/subtitrari", "/media/hdd"), ("/tmp/hds-subtitrari", None))
 MAX_LOCALE = 20
-# vitezele: fps-ul copiei pe care s-a facut subtitrarea; "auto" = de la sursa, altfel 23,976
+# speeds: fps of the copy the subtitle was made for; "auto" = from source, otherwise 23.976
 VITEZE = ("auto", "23.976", "24", "1")
 EXTENSII_SUB = (".srt", ".sub", ".ass", ".ssa", ".vtt", ".smi", ".sami", ".txt", ".mpl")
 
 
 def familieCanal(fps_canal):
-	"""Cadrele pe secunda in care merge un film pe canal: 25 (canalele de 25 si 50), 23,976 pe canalele de 29,97 / 59,94
-	(acolo filmul ramane la viteza lui, prin 3:2), altfel fps-ul canalului; fara fps (-1, radio, emulator): 25."""
+	"""Frames per second for a movie on channel: 25 (25 and 50 channels), 23.976 on 29.97 / 59.94 channels (there
+	the movie stays at its speed, via 3:2), otherwise channel fps; no fps (-1, radio, emulator): 25."""
 	try:
 		f = float(fps_canal)
 	except (TypeError, ValueError):
@@ -82,7 +82,7 @@ def familieCanal(fps_canal):
 
 
 def fpsSubtitrare(cod, fps_sursa):
-	"""fps-ul copiei subtitrarii dupa alegerea omului (VITEZE) si ce a dat sursa; None la "1" (fara schimbare)."""
+	"""fps of the subtitle copy after user choice (SPEEDS) and what the source provided; None for "1" (no change)."""
 	if cod == "1":
 		return None
 	if cod in ("23.976", "24"):
@@ -97,8 +97,8 @@ def fpsSubtitrare(cod, fps_sursa):
 
 
 def factorViteza(cod, fps_sursa, fps_canal):
-	"""Factorul de viteza pentru serviciu (setSubtitleSpeed): timpii fisierului x factor. 23,976 pe un canal de 25 ->
-	0,95904; aceeasi viteza -> 1; o subtitrare de 29,97 / 30 (seriale americane) ramane la 1."""
+	"""Speed factor for service (setSubtitleSpeed): file times x factor. 23.976 on a 25 channel ->
+	0.95904; same speed -> 1; a 29.97 / 30 subtitle (US series) remains at 1."""
 	s = fpsSubtitrare(cod, fps_sursa)
 	if s is None or not (23.0 <= s <= 25.5):
 		return 1.0
@@ -107,7 +107,7 @@ def factorViteza(cod, fps_sursa, fps_canal):
 
 
 def textViteza(cod, fps_sursa, fps_canal):
-	"""de la 23,976 la 25 cadre/s / Fără schimbare (pentru ecrane si web; sagetile nu sunt in fontul skinului)."""
+	"""from 23.976 to 25 fps / No change (for screens and web; arrows are not in the skin font)."""
 	s = fpsSubtitrare(cod, fps_sursa)
 	c = familieCanal(fps_canal)
 	f = factorViteza(cod, fps_sursa, fps_canal)
@@ -122,7 +122,7 @@ def _numar(f):
 
 
 def textPozitie(ms):
-	"""Pozitia in film: 1:23:45 / 12:05 / -0:30 (inainte de inceput)."""
+	"""Position in movie: 1:23:45 / 12:05 / -0:30 (before start)."""
 	try:
 		ms = int(ms)
 	except (TypeError, ValueError):
@@ -135,9 +135,9 @@ def textPozitie(ms):
 
 
 def intarziereInitiala(fel, ceas_ms, acum_s, inceput_s, durata_s, creata_s=0):
-	"""Intarzierea de pornire (ceasul serviciului la inceputul filmului).
-	canal: filmul a inceput la ora din EPG, deci la ceasul de acum minus timpul trecut de atunci (in afara emisiunii:
-	acum incepe); inregistrare: inceputul emisiunii fata de pornirea inregistrarii (ceasul = pozitia in fisier)."""
+	"""Start delay (service clock at movie start). channel:
+	movie started at EPG time, so current clock minus time elapsed since then (outside program: starts
+	now); recording: program start relative to recording start (clock = position in file)."""
 	if fel == "inregistrare":
 		if inceput_s and creata_s and abs(inceput_s - creata_s) <= 3 * 3600:
 			return int(max(0, inceput_s - creata_s) * 1000)
@@ -148,7 +148,7 @@ def intarziereInitiala(fel, ceas_ms, acum_s, inceput_s, durata_s, creata_s=0):
 
 
 def slug(text):
-	"""Un nume de fisier din titlu: litere fara diacritice, cifre si cratime."""
+	"""A filename from title: letters without diacritics, digits, and hyphens."""
 	t = unicodedata.normalize("NFKD", u"%s" % (text or u""))
 	t = u"".join(c for c in t if not unicodedata.combining(c))
 	t = re.sub(r"[^A-Za-z0-9]+", u"-", t).strip(u"-")
@@ -156,7 +156,7 @@ def slug(text):
 
 
 def bazaNume(film):
-	"""Numele (fara extensie) al subtitrarii salvate pentru un film de pe canal: tt0133093-The-Matrix-1999."""
+	"""Name (without extension) of the subtitle saved for a movie on channel: tt0133093-The-Matrix-1999."""
 	parti = []
 	if film.get("imdb"):
 		parti.append(film["imdb"])
@@ -167,7 +167,7 @@ def bazaNume(film):
 
 
 def dosarCanal(este_montat=None):
-	"""Dosarul subtitrarilor de pe canale: /media/hdd/subtitrari daca discul e montat, altfel /tmp/hds-subtitrari."""
+	"""Subtitle folder on channels: /media/hdd/subtitrari if disk is mounted, otherwise /tmp/hds-subtitrari."""
 	if este_montat is None:
 		from .salvare import montat as este_montat
 	for dosar, montare in DOSARE:
@@ -178,8 +178,8 @@ def dosarCanal(este_montat=None):
 
 
 def fisiereLocale(film, dosare=None, listeaza=os.listdir):
-	"""Subtitrarile deja pe receptor pentru filmul de pe canal: in DOSARE, cele care incep cu ID-ul IMDb (sau cu numele
-	facut din titlu, fara ID). -> [{"cale", "nume"}], cele mai noi intai (dupa nume)."""
+	"""Subtitles already on receiver for the movie on channel: in FOLDERS, those starting with IMDb ID (or name
+	made from title, without ID). -> [{"path", "name"}], newest first (by name)."""
 	rez = []
 	cheie = film.get("imdb") or u""
 	baza = bazaNume(dict(film, imdb=u"")) if not cheie else u""
@@ -199,36 +199,36 @@ def fisiereLocale(film, dosare=None, listeaza=os.listdir):
 
 
 class FilmTv(object):
-	"""Filmul de pe serviciul DVB de acum: emisiunea din EIT, identificarea, subtitrarea pusa, viteza aleasa."""
+	"""Movie from current DVB service: program from EIT, identification, subtitle applied, chosen speed."""
 
 	def __init__(self, ref, ptr, fel, cale, eveniment):
 		self.ref = ref
 		self.ptr = ptr
-		self.fel = fel                # "canal" sau "inregistrare"
-		self.cale = cale              # calea inregistrarii ("" pe canal)
+		self.fel = fel                # "channel" or "recording"
+		self.cale = cale              # recording path ("" on channel)
 		self.eveniment = eveniment    # {"titlu", "scurt", "extins", "inceput", "durata", "creata", "canal"}
 		self.info = ID.dinEveniment(eveniment.get("titlu"), eveniment.get("scurt"), eveniment.get("extins"),
 			eveniment.get("inceput"), eveniment.get("durata"))
-		self.info["sezon"] = eveniment.get("sezon")     # numai la filmele IPTV (S01E02 din numele serviciului)
+		self.info["sezon"] = eveniment.get("sezon")     # only for IPTV movies (S01E02 from service name)
 		self.info["episod"] = eveniment.get("episod")
 		self.lacat = threading.Lock()
 		self.identificare = {"stare": "nepornita", "candidati": [], "mesaj": u""}
-		self.ales = None              # candidatul ales (dict din identificare) sau None
-		self.text_om = None           # titlul scris de om
-		self.locale = []              # fisierele deja pe receptor
-		self.subtitrare = None        # {"cale", "nume", "fps", "limba", "replici"} pusa in serviciu
+		self.ales = None              # chosen candidate (dict from identification) or None
+		self.text_om = None           # title entered by user
+		self.locale = []              # files already on receiver
+		self.subtitrare = None        # {"path", "name", "fps", "language", "subtitles"} applied to service
 		self.viteza = "auto"
 		self.mesaj = u""
 		self.lucreaza = False
 
 	def pentruCautare(self):
 		rez = self._pentruCautare()
-		if self.info.get("sezon") is not None:        # numai la episoadele de serial (filme IPTV)
+		if self.info.get("sezon") is not None:        # only for series episodes (IPTV movies)
 			rez.update({"sezon": self.info.get("sezon"), "episod": self.info.get("episod"), "serial": True})
 		return rez
 
 	def _pentruCautare(self):
-		"""Filmul pentru lucru.cauta: {"titlu", "an", "imdb", "tmdb"}."""
+		"""Movie for lucru.cauta: {"title", "year", "imdb", "tmdb"}."""
 		with self.lacat:
 			a = self.ales
 			text = self.text_om
@@ -239,10 +239,10 @@ class FilmTv(object):
 			"imdb": u"", "tmdb": u""}
 
 	def caleSalvare(self, este_montat=None):
-		"""Unde se salveaza: langa inregistrare (calea ei), pe canal un nume in dosarul subtitrarilor."""
+		"""Where to save: next to recording (its path), on channel a name in the subtitle folder."""
 		if self.fel == "inregistrare" and self.cale:
 			return self.cale
-		# cai de receptor (Linux), si in probele de pe PC
+		# receiver paths (Linux), and in PC tests
 		return dosarCanal(este_montat).rstrip(u"/") + u"/" + bazaNume(self.pentruCautare()) + u".ts"
 
 	def stareIdentificare(self):
@@ -256,7 +256,7 @@ class FilmTv(object):
 
 
 def identificaPeFir(f, limbi=None, wd=None, gata=None):
-	"""Porneste identificarea filmului f pe un fir; la sfarsit, sigur = ales singur. Fisierele locale se cauta tot aici."""
+	"""Starts movie identification f on a thread; at the end, sure = chosen automatically. Local files are also searched here."""
 	with f.lacat:
 		if f.lucreaza:
 			return False
@@ -269,13 +269,13 @@ def identificaPeFir(f, limbi=None, wd=None, gata=None):
 	def lucru():
 		try:
 			if info.get("sezon") is not None and info.get("titlu"):
-				# episod de serial (S01E02 din nume): se cauta serialul in Wikidata (ID-ul serialului), nu un film
+				# series episode (S01E02 from name): search for series in Wikidata (series ID), not a movie
 				rez = ID.identificaSerial(info, limbi, wd)
 			elif not info.get("titlu") and not info.get("original"):
 				rez = {"stare": "niciunul", "candidati": [], "mesaj": _t("Emisiunea de acum nu are titlu în ghid. Scrie titlul.")}
 			else:
 				rez = ID.identifica(info, limbi, wd)
-		except Exception as e:      # nimic nu scapa dintr-un fir
+		except Exception as e:      # nothing escapes a thread
 			rez = {"stare": "eroare", "candidati": [], "mesaj": _t("Identificarea nu a mers: %s") % e.__class__.__name__}
 		with f.lacat:
 			f.identificare = rez
@@ -291,7 +291,7 @@ def identificaPeFir(f, limbi=None, wd=None, gata=None):
 
 
 def listeazaLocale(f):
-	"""Pe fir: fisierele de pe receptor pentru filmul ales (langa inregistrare, sau in DOSARE dupa ID / titlu)."""
+	"""On thread: files on receiver for the chosen movie (next to recording, or in FOLDERS by ID / title)."""
 	try:
 		if f.fel == "inregistrare" and f.cale:
 			from Components import HdsSubtitrariFilm as SF
@@ -317,7 +317,7 @@ def alegeCandidat(f, i):
 
 
 def scrieTitlu(f, text, limbi=None, wd=None, gata=None):
-	"""Titlul scris de om: identificarea din nou cu el (anul din EIT ramane)."""
+	"""Title entered by user: identification again with it (year from EIT remains)."""
 	text = (text or u"").strip()[:120]
 	if not text:
 		return False
@@ -327,20 +327,20 @@ def scrieTitlu(f, text, limbi=None, wd=None, gata=None):
 	return identificaPeFir(f, limbi, wd, gata)
 
 
-# ------------------------------------------------------------------ memoria pe canal (intoarcerea pe canal)
-# Ce trebuie ca subtitrarea sa revina pe un serviciu nou (al carui ceas porneste de la 0) se tine minte pe referinta
-# serviciului, numai in RAM: fisierul, fps-ul de la sursa, viteza aleasa, emisiunea, lungimea filmului dupa replici si
-# potrivirea. Potrivirea se noteaza la punere si dupa fiecare reglaj (Navigation nu anunta nimic inainte sa opreasca
-# serviciul): pe canal, timpul real trecut din film (ceasul minus intarzierea) la o ora de ceas; la intoarcere filmul a
-# mers mai departe cat a trecut de atunci, afara de pauza 'Reclamă' (atunci ceasul subtitrarii sta si revine oprit).
-# Pe o inregistrare ceasul e pozitia in fisier, deci intarzierea notata ramane buna.
+# ------------------------------------------------------------------ Channel memory (returning to channel)
+# What is needed for the subtitle to return to a new service (whose clock starts from 0) is kept in the service
+# reference, in RAM only: file, source fps, chosen speed, show, movie length by lines and match. Match is noted
+# at start and after every adjustment (Navigation announces nothing before stopping the service): on channel,
+# real time elapsed from movie (clock minus delay) at a clock time; upon return, the movie has progressed by
+# the elapsed time, except for 'Commercial' pause (then subtitle clock stops and returns paused). On a
+# recording, the clock is the file position, so the noted delay remains valid.
 
-MAX_MEMORIE = 8             # cate servicii se tin minte; pleaca cel notat cel mai demult
+MAX_MEMORIE = 8             # how many services are remembered; the oldest noted one is removed
 _MEMORIE = {}
 
 
 def lungimeReplici(replici):
-	"""Sfarsitul ultimei replici (ms, in timpul fisierului): pana acolo tine filmul dupa subtitrare; 0 fara replici."""
+	"""End of last subtitle (ms, in file time): movie duration after subtitle; 0 if no subtitles."""
 	try:
 		return max(int(r[1]) for r in replici) if replici else 0
 	except (TypeError, ValueError, IndexError):
@@ -348,9 +348,9 @@ def lungimeReplici(replici):
 
 
 def noteaza(memorie, cheie, date, ceas_ms, intarziere_ms, factor, pauza, acum):
-	"""Tine minte subtitrarea serviciului `cheie` (referinta ca text). date: {"fel", "cale", "fps", "viteza", "inceput",
-	"durata", "lungime_ms", "ales", "text_om"}; o emisiune necunoscuta acum (ghidul inca necitit dupa intoarcere) nu o
-	sterge pe cea notata inainte. -> intrarea, sau None fara ceas."""
+	"""Remember the subtitle of service `cheie` (reference as text). data: {"type", "path", "fps", "speed", "start",
+	"duration", "lungime_ms", "chosen", "text_om"}; a show unknown now (guide not yet read after return) does not
+	delete the one noted before. -> entry, or None without clock."""
 	if not cheie or ceas_ms is None or int(ceas_ms) < 0:
 		return None
 	intrare = dict(date)
@@ -366,7 +366,7 @@ def noteaza(memorie, cheie, date, ceas_ms, intarziere_ms, factor, pauza, acum):
 
 
 def trecutMs(intrare, acum):
-	"""Timpul real trecut din film acum (ms, pe ceasul serviciului), dupa potrivirea notata."""
+	"""Real time elapsed in movie now (ms, on service clock), after noted sync."""
 	trecut = int(intrare["pozitie_ms"])
 	if not intrare.get("pauza"):
 		trecut += int((acum - intrare["timp"]) * 1000)
@@ -374,9 +374,9 @@ def trecutMs(intrare, acum):
 
 
 def deRefacut(memorie, cheie, inceput_acum, acum):
-	"""Intrarea de pus la loc pe serviciul `cheie`, sau None (si intrarea se uita cand nu mai tine de ce merge). Pe o
-	inregistrare: mereu. Pe un canal: aceeasi emisiune dupa ghid (inceputul ei, cand il stiu amandoua); fara ghid de o
-	parte, cat timp filmul nu s-a terminat dupa subtitrare (sfarsitul ultimei replici, la viteza aleasa)."""
+	"""Entry to restore on service `cheie`, or None (and the entry looks when it no longer depends on what is
+	running). On a recording: always. On a channel: same show by guide (its start, when both know it); without guide
+	on one side, as long as the movie has not ended by subtitle (end of last line, at chosen speed)."""
 	intrare = memorie.get(cheie)
 	if intrare is None:
 		return None
@@ -395,15 +395,15 @@ def deRefacut(memorie, cheie, inceput_acum, acum):
 
 
 def intarziereRefacuta(intrare, ceas_ms, acum):
-	"""Intarzierea pe serviciul nou: pe canal ceasul de acum minus timpul real trecut din film; pe inregistrare cea
-	notata (ceasul e pozitia in fisier)."""
+	"""Delay on new service: on channel current clock minus real time elapsed in movie; on recording the noted
+	one (clock is position in file)."""
 	if intrare.get("fel") == "inregistrare":
 		return int(intrare["intarziere_ms"])
 	return int(ceas_ms) - trecutMs(intrare, acum)
 
 
 def uita(cheie=None, memorie=None):
-	"""Uita subtitrarea tinuta minte a serviciului `cheie` (a tuturor, cu cheie None)."""
+	"""Forget the remembered subtitle of service `cheie` (of all, with None key)."""
 	memorie = _MEMORIE if memorie is None else memorie
 	if cheie is None:
 		memorie.clear()
@@ -411,12 +411,12 @@ def uita(cheie=None, memorie=None):
 		memorie.pop(cheie, None)
 
 
-# ================================================================== legatura cu enigma2 (importuri tarzii)
+# ================================================================== connection with enigma2 (late imports)
 
 _FILM = [None]
 _CEAS = [None]
 _COADA = []
-_REIA = [None]              # serviciul (getPtrString) pentru care s-a hotarat deja punerea la loc
+_REIA = [None]              # service (getPtrString) for which restoration has already been decided
 MESAJ_REVENIRE_S = 5
 TXT_REVENITA = N_("Subtitrarea de pe internet a revenit, potrivită ca înainte.")
 TXT_REVENITA_OPRITA = N_("Subtitrarea de pe internet a revenit, cu ceasul oprit (Reclamă). Pornește-l când reîncepe filmul.")
@@ -448,7 +448,7 @@ def _serviciu():
 
 
 def felServiciu(service, ref):
-	"""("canal" | "inregistrare", calea inregistrarii) pentru un serviciu DVB cu imagine, altfel (None, "")."""
+	"""("channel" | "recording", recording path) for a DVB service with image, otherwise (None, "")."""
 	if service is None or ref is None:
 		return None, u""
 	try:
@@ -465,7 +465,7 @@ def felServiciu(service, ref):
 		from enigma import iServiceInformation
 		info = service.info()
 		if info is not None and info.getInfo(iServiceInformation.sVideoPID) == -1:
-			return None, u""       # radio: fara film
+			return None, u""       # radio: no movie
 	except Exception:
 		pass
 	if not cale or cale.startswith("http"):
@@ -476,18 +476,18 @@ def felServiciu(service, ref):
 
 
 def peServiciuDvb():
-	"""Merge acum un canal TV cu imagine sau o inregistrare .ts (tasta SUB arata atunci cautarea pe internet)."""
+	"""A TV channel with image or a .ts recording is currently running (SUB key then shows internet search)."""
 	service, ref = _serviciu()
 	return felServiciu(service, ref)[0] is not None
 
 
-# ------------------------------------------------------------------ filme IPTV (flux http fara ghid)
-# Un film din lista IPTV (Stalker, Xtream) e un flux http: serviciul il numara drept "canal", dar nu are ghid, deci titlul
-# lipsea si omul era intrebat de fiecare data. Numele serviciului (numele filmului din lista IPTV) devine titlu, curatat
-# ca numele unui fisier (film.informatii: titlul, anul, S01E02), dar numai cand fluxul pare film VOD si nu canal live.
-# Semne de film (cel putin unul; „/live/” in cale il exclude): calea are /movie/, /movies/, /series/ sau /vod/ (Xtream),
-# numele are an in paranteza sau S01E02 / 1x02, sau serviciul raporteaza durata (>= 5 minute: un VOD are lungime, un
-# canal live de obicei nu). Fara semn, ramane cererea „scrie titlul”.
+# ------------------------------------------------------------------ IPTV movies (http stream without
+# guide) A movie from the IPTV list (Stalker, Xtream) is an http stream: the service counts it as a "channel", but it has no guide,
+# so the title was missing and the user was asked every time. The service name (movie name from IPTV list) becomes the title,
+# cleaned like a filename (movie.info: title, year, S01E02), but only when the stream looks like a VOD movie and not a live
+# channel. Movie signs (at least one; "/live/" in path excludes it): path has /movie/, /movies/, /series/ or /vod/ (Xtream),
+# name has year in parentheses or S01E02 / 1x02, or service reports duration (>= 5 minutes: a VOD has length, a live channel
+# usually does not). Without a sign, the request "write title" remains.
 
 DURATA_MIN_VOD_S = 300
 _CALE_VOD = ("/movie/", "/movies/", "/series/", "/vod/")
@@ -499,7 +499,7 @@ _AN_SAU_EPISOD = re.compile(r"\((19[2-9]\d|20[0-4]\d)\)|(?i:\bS\d{1,2}[ ._-]?E\d
 
 
 def curataNumeIptv(nume):
-	"""Numele din lista IPTV fara prefixele de tara si calitate („RO: ”, „|RO| ”, „[4K] ”, „VOD - ”)."""
+	"""Name from IPTV list without country and quality prefixes ("RO: ", "|RO| ", "[4K] ", "VOD - ")."""
 	t = u"%s" % (nume or u"")
 	for _ in range(6):
 		nou = _PREFIX_NUME.sub(u"", t, count=1)
@@ -510,7 +510,7 @@ def curataNumeIptv(nume):
 
 
 def semnFilmIptv(nume, cale, lungime_s=0):
-	"""Semnul care arata ca fluxul http e un film VOD, nu un canal live: "cale", "nume", "durata" sau None."""
+	"""Sign indicating http stream is a VOD movie, not a live channel: "path", "name", "duration" or None."""
 	c = (cale or u"").lower()
 	if "/live/" in c:
 		return None
@@ -527,8 +527,8 @@ def semnFilmIptv(nume, cale, lungime_s=0):
 
 
 def titluIptv(nume, cale, lungime_s=0):
-	"""Pentru un flux http fara ghid: {"titlu", "an", "sezon", "episod", "semn"} din numele serviciului, sau None cand
-	fluxul nu pare film sau dupa curatare nu ramane niciun titlu."""
+	"""For an http stream without guide: {"title", "year", "season", "episode", "sign"} from service name, or None when stream
+	does not look like a movie or no title remains after cleaning."""
 	if not (cale or u"").lower().startswith("http"):
 		return None
 	semn = semnFilmIptv(nume, cale, lungime_s)
@@ -537,7 +537,7 @@ def titluIptv(nume, cale, lungime_s=0):
 	curat = curataNumeIptv(nume).replace(u"/", u" ")
 	if not curat:
 		return None
-	i = FILM.informatii(curat + u".iptv")        # ".iptv": numele nu pierde o bucata dupa un punct din titlu
+	i = FILM.informatii(curat + u".iptv")        # ".iptv": name does not lose a part after a dot in the title
 	titlu = (i.get("titlu") or u"").strip()
 	if not titlu or not re.search(r"\w", titlu):
 		return None
@@ -580,8 +580,8 @@ def _eveniment(service, ref, fel, cale):
 	if not d["titlu"] and fel == "inregistrare":
 		d["titlu"] = d["canal"] or os.path.splitext(os.path.basename(cale))[0]
 	elif not d["titlu"] and fel == "canal":
-		# film IPTV (flux http fara ghid): titlul vine din numele serviciului; ghidul are intaietate, iar un canal live
-		# fara semn de film ramane fara titlu (omul il scrie)
+		# IPTV movie (http stream without guide): title comes from service name; guide has priority, and a live channel without
+		# movie sign remains without title (user enters it)
 		try:
 			cale_http = ref.getPath() or u""
 		except Exception:
@@ -594,8 +594,8 @@ def _eveniment(service, ref, fel, cale):
 
 
 def filmulDeAcum(session=None, creeaza=True):
-	"""FilmTv pentru serviciul DVB de acum (canal cu imagine sau inregistrare .ts), sau None. Acelasi obiect cat
-	merge acelasi serviciu si aceeasi emisiune (pe canal, o emisiune noua = alt film)."""
+	"""FilmTv for current DVB service (channel with image or .ts recording), or None. Same object while same
+	service and same program run (on channel, a new program = different movie)."""
 	service, ref = _serviciu()
 	fel, cale = felServiciu(service, ref)
 	if fel is None:
@@ -621,7 +621,7 @@ def filmulDeAcum(session=None, creeaza=True):
 
 
 def _sub(f=None):
-	"""iSubtitleOutput al serviciului de acum, numai daca e serviciul filmului f."""
+	"""iSubtitleOutput of current service, only if it is the service of movie f."""
 	service, ref = _serviciu()
 	if service is None or (f is not None and _ptr(service) != f.ptr):
 		return None
@@ -650,7 +650,7 @@ def _infobar(session=None):
 
 
 def tuplu(sub):
-	"""Tuplul subtitrarii noastre din lista serviciului, sau None."""
+	"""Tuple of our subtitle from service list, or None."""
 	try:
 		for t in sub.getSubtitleList() or []:
 			if len(t) > 1 and int(t[0]) == 2 and int(t[1]) == INDEX:
@@ -661,7 +661,7 @@ def tuplu(sub):
 
 
 def activ(session=None, f=None):
-	"""Subtitrarea de pe internet merge acum pe serviciul DVB (pornita in fereastra subtitrarilor)."""
+	"""Internet subtitle is currently running on DVB service (started in subtitle window)."""
 	f = f or filmulDeAcum(session, creeaza=False)
 	if f is None or f.subtitrare is None:
 		return False
@@ -694,7 +694,7 @@ def _bate():
 
 
 def citesteFisier(cale):
-	"""Pe fir: fisierul de subtitrare -> (intrarea cercetata, replicile pentru serviciu) sau (None, mesaj)."""
+	"""On thread: subtitle file -> (searched entry, subtitles for service) or (None, message)."""
 	from Components import HdsSubtitrariFilm as SF
 	date = SF.citesteOcteti(cale)
 	if not date:
@@ -717,14 +717,14 @@ def citesteFisier(cale):
 
 
 def incarca(session, cale, fps=None, gata=None, refacere=None):
-	"""Pe firul enigma2: subtitrarea `cale` intra in serviciul DVB de acum (citita pe un fir, pusa pe firul enigma2) si
-	porneste, cu viteza automata si pozitia de pornire. -> (True, mesaj) cand citirea a pornit, (False, mesaj) altfel.
-	`gata(reusit, mesaj)` pe firul enigma2, dupa punere. `refacere`: intrarea din memorie (reia), cu viteza, potrivirea
-	si pauza de dinainte in locul celor de pornire."""
+	"""On wire enigma2: subtitle `cale` enters the current DVB service (read on a wire, put on wire enigma2) and starts,
+	with automatic speed and start position. -> (True, message) when reading started, (False, message) otherwise.
+	`ready(success, message)` on wire enigma2, after placement. `refacere`: entry from memory (resume), with speed, match
+	and pause from before instead of start ones."""
 	f = filmulDeAcum(session)
 	if f is None:
 		return False, _t("Acum nu merge un canal TV sau o înregistrare.")
-	# pana la punere nu e nicio subtitrare "pusa" (ecranul cautarii asteapta pe cea noua, nu pe cea veche)
+	# until application there is no "applied" subtitle (search screen waits for new one, not old one)
 	f.subtitrare = None
 	f.mesaj = _t("Se încarcă subtitrarea...")
 
@@ -741,8 +741,8 @@ def incarca(session, cale, fps=None, gata=None, refacere=None):
 
 
 def _pune(session, f, cale, fps, e, replici, gata=None, refacere=None):
-	"""Pe firul enigma2: fisierul citit intra in serviciu si porneste (cu `refacere`: ca inainte de schimbarea
-	canalului)."""
+	"""On wire enigma2: the read file enters the service and starts (with `refacere`: as before channel
+	change)."""
 	def gata_(reusit, mesaj):
 		f.mesaj = mesaj
 		print("[HdsSubtitrariTv] %s" % mesaj)
@@ -773,8 +773,8 @@ def _pune(session, f, cale, fps, e, replici, gata=None, refacere=None):
 	if L is not None and ib is not None:
 		pornita = L.subtitrare_pornita(ib)
 		if pornita and len(pornita) > 1 and int(pornita[0]) == 2 and int(pornita[1]) == INDEX:
-			# a doua subtitrare pe acelasi canal: are acelasi tuplu (2, 100, ...), deci fara oprire alegerea n-ar porni-o
-			# din nou, iar serviciul a lasat-o pe cea veche (alt nume) si nu arata nimic
+			# second subtitle on same channel: has same tuple (2, 100, ...), so without stopping the choice would not start
+			# it again, and service left the old one (different name) and shows nothing
 			L.alege_subtitrare(ib, None, manual=False)
 	if t is None or L is None or ib is None or not L.alege_subtitrare(ib, t, manual=False):
 		return gata_(False, _t("Subtitrarea nu s-a putut porni."))
@@ -790,7 +790,7 @@ def _pune(session, f, cale, fps, e, replici, gata=None, refacere=None):
 
 
 def _noteazaAcum(f, sub):
-	"""Potrivirea de acum a subtitrarii filmului f, tinuta minte pe serviciu (pentru intoarcerea pe el)."""
+	"""Current sync of movie f subtitle, remembered on service (for returning to it)."""
 	if f is None or sub is None or f.subtitrare is None:
 		return None
 	try:
@@ -811,7 +811,7 @@ def _noteazaAcum(f, sub):
 
 
 def _anunta(text):
-	"""Un mesaj scurt pe televizor, care pleaca singur."""
+	"""A short message on TV, which disappears automatically."""
 	try:
 		from Tools import Notifications
 		from Screens.MessageBox import MessageBox
@@ -821,9 +821,9 @@ def _anunta(text):
 
 
 def reia(session=None):
-	"""Pe firul enigma2, la un serviciu nou (Components/HdsPisteLimbi.aplicaSubtitrare): subtitrarea de pe internet
-	tinuta minte pentru acest canal (aceeasi emisiune) sau pentru aceasta inregistrare revine singura, cu viteza si
-	potrivirea de dinainte. O singura data pe serviciu. -> True daca a pornit punerea."""
+	"""On enigma2 thread, on a new service (Components/HdsPisteLimbi.aplicaSubtitrare): internet subtitle
+	remembered for this channel (same program) or for this recording returns automatically, with previous
+	speed and sync. Only once per service. -> True if application started."""
 	if not _MEMORIE:
 		return False
 	service, ref = _serviciu()
@@ -869,14 +869,14 @@ def reia(session=None):
 
 
 def uitaRef(ref):
-	"""Omul a ales alta subtitrare (sau niciuna) pe serviciul `ref`: cea de pe internet nu mai revine la intoarcere."""
+	"""User chose another subtitle (or none) on service `ref`: the internet one no longer returns upon return."""
 	try:
 		uita(ref.toString())
 	except Exception:
 		pass
 
 
-# ------------------------------------------------------------------ reglajul (bara de potrivire si web)
+# ------------------------------------------------------------------ adjustment (match bar and web)
 
 def _subActiv(session=None):
 	f = filmulDeAcum(session, creeaza=False)
@@ -886,7 +886,7 @@ def _subActiv(session=None):
 
 
 def salt(session, directie):
-	"""Replica urmatoare (1) sau dinainte (-1) incepe acum. -> True/False"""
+	"""Next (1) or previous (-1) subtitle starts now. -> True/False"""
 	f, sub = _subActiv(session)
 	if not sub or sub.jumpSubtitle(1 if directie > 0 else -1) != 0:
 		return False
@@ -895,7 +895,7 @@ def salt(session, directie):
 
 
 def muta(session, ms):
-	"""+ms: subtitrarea mai tarziu; -ms: mai devreme."""
+	"""+ms: subtitle later; -ms: earlier."""
 	f, sub = _subActiv(session)
 	if sub is None or sub.setSubtitleDelay(int(sub.getSubtitleDelay()) + int(ms)) != 0:
 		return False
@@ -904,7 +904,7 @@ def muta(session, ms):
 
 
 def reclama(session, pornita=None):
-	"""Tasta "Reclamă": ceasul subtitrarii sta (si nimic pe ecran) sau merge din acelasi loc. -> starea noua sau None."""
+	""""Ad" key: subtitle clock pauses (and nothing on screen) or resumes from same place. -> new state or None."""
 	f, sub = _subActiv(session)
 	if sub is None:
 		return None
@@ -916,7 +916,7 @@ def reclama(session, pornita=None):
 
 
 def acumIncepe(session):
-	"""Filmul incepe acum (inceputul fisierului = acum)."""
+	"""Movie starts now (file start = now)."""
 	f, sub = _subActiv(session)
 	if sub is None:
 		return False
@@ -941,8 +941,8 @@ def alegeViteza(session, cod):
 
 
 def opreste(session):
-	"""Subtitrarea de pe internet se opreste (fisierul ramane in serviciu: din tasta SUB se poate porni din nou) si nu
-	mai revine la intoarcerea pe canal."""
+	"""Internet subtitle stops (file remains in service: can be started again via SUB key) and does not
+	return upon channel return."""
 	f = filmulDeAcum(session, creeaza=False)
 	if f is not None:
 		uita(f.ref)
@@ -951,7 +951,7 @@ def opreste(session):
 
 
 def stare(session=None):
-	"""Pentru ecrane si web: filmul, identificarea, fisierele locale, subtitrarea pusa si potrivirea."""
+	"""For screens and web: movie, identification, local files, applied subtitle and sync."""
 	f = filmulDeAcum(session)
 	if f is None:
 		return {"tv": False}
@@ -978,7 +978,7 @@ def stare(session=None):
 
 
 def textVitezaCod(cod, fps_sursa, fps_canal):
-	"""Textul unei alegeri de viteza: "Automat (de la 23,976 la 25 cadre/s)", "de la 24 la 25 cadre/s", "Fără schimbare"."""
+	"""Text of a speed choice: "Automatic (from 23.976 to 25 fps)", "from 24 to 25 fps", "No change"."""
 	if cod == "auto":
 		return _t("Automat (%s)") % textViteza(cod, fps_sursa, fps_canal)
 	return textViteza(cod, fps_sursa, fps_canal)

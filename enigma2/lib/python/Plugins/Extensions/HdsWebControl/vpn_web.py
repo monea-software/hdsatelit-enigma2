@@ -2,54 +2,54 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# vpn_web.py: "VPN" in interfata web (HdsWebControl), perechea ecranului de pe televizor (Screens/HdsVpn.py, Setari >
-# Retea & Internet > VPN). Aceleasi date, aceleasi texte si aceleasi comenzi, din Components/HdsVpn.py: starea si
-# adresa vazuta pe internet, pornirea si oprirea, furnizorul (HMA, OpenVPN, WireGuard), serverul, numele si parola
-# (scrise aici, niciodata aratate inapoi; campul parolei e text obisnuit, se vede cat
-# o scrii, fara stelute, iar dupa salvare pagina spune numai "salvate" si pune in camp indemnul de schimbare), importul
-# fisierelor din telefon sau de pe stick, ce trece prin VPN (tot sau numai IPTV si adresele scrise aici), oprirea totala,
-# pornirea odata cu receptorul, instalarea programelor si stergerile. Legat din meniu_pagini_web.MODULE (plugin.py nu
-# se schimba). Numai cu programele VPN in imagine (SystemInfo["HdsVpn"], ca intrarea din meniu): altfel modulul nu da
-# nicio ruta.
+# vpn_web.py: "VPN" in the web interface (HdsWebControl), pair of the TV screen (Screens/HdsVpn.py, Settings >
+# Network & Internet > VPN). Same data, same texts and same commands, from Components/HdsVpn.py: status and
+# address seen on the internet, start and stop, provider (HMA, OpenVPN, WireGuard), server, name and password
+# (written here, never shown back; password field is plain text, visible while typing,
+# no asterisks, and after saving the page says only "saved" and puts the change prompt in the field), importing files
+# from phone or stick, what goes through VPN (all or only IPTV and addresses written here), total stop, start with
+# receiver, program installation and deletions. Linked from meniu_pagini_web.MODULE (plugin.py does not change).
+# Only with VPN programs in the image (SystemInfo["HdsVpn"], like the menu entry): otherwise the module provides
+# no route.
 #
-# Cine are voie: poarta comuna a HdsJsonResource lasa sa treaca reteaua locala cu ?token= sau cu cookie-ul
-# browserului. Starea (GET) o vede oricine trece de poarta: nu are secrete. Orice schimbare (POST) cere un browser
-# (cel din casa, intrat liber sau cu parola omului), nu cheia pentru scripturi. Codul de
-# pe televizor (fostul nivel "asociat" numai cu cod) s-a scos; in casa nu se cere nimic.
-#   GET  /api/vpn                         starea (fara nume, parola sau chei)
-#   POST /api/vpn-start, /api/vpn-stop, /api/vpn-ip, /api/vpn-stick
-#   POST /api/vpn-stick-search             cate servere VPN sunt pe stick si intrebarea "Le adaug pe toate?" (pagina
-#                                         intreaba cu confirm, apoi /api/vpn-stick le adauga pe cele numarate)
-#   POST /api/vpn-restart              aceeasi legatura facuta din nou (numai cu VPN-ul pornit)
-#   POST /api/vpn-speed                  testul de viteza (cel mult 10 secunde; prin VPN cand e pornit)
-#   POST /api/vpn-dns                    testul DNS (VPN0112A): pe ce interfata pleaca cererile DNS, prin tunel sau pe
-#                                         langa el; cand il ocolesc, pagina arata butonul "Foloseste DNS-ul tunelului"
-# Cu servere din mai multe tari, pagina arata si alegerea tarii (valoarea = primul server al tarii), iar lista
-# serverelor numai pe cele ale tarii alese, ca pe televizor.
-#   POST /api/vpn-settings                  furnizor=, profil=, mod=tot|ales, oprire_totala=0|1, la_pornire=0|1,
-#                                         iptv=0|1, dns_tunel=0|1, fixeaza_gazde=0|1, adrese= (numai cheile date se
-#                                         schimba)
-#   POST /api/vpn-account  (corp: nume=, parola=)   /api/vpn-account-delete?confirmat=1
-#   POST /api/vpn-import (corp: nume=, text=, de mai multe ori: fisierele alese in telefon, cel mult 60 KB odata)
-#   POST /api/vpn-add  (corp: nume_fisier= si b64= de mai multe ori, fisierele in base64, si .zip, toate ale
-#                         furnizorului intr-o cerere, cel mult MAX_URCARE (plugin.MAX_CORP_VPN); lipit= textul
-#                         lipit; sau fel=, server=, nume=, parola=, psk=, protocol=, metoda=, grup_oc=, id_server=,
-#                         scrise de mana) -> Adauga VPN, felul recunoscut dupa continut; raspunsul spune ce lipseste
-#   POST /api/vpn-secrets (corp: id=, nume=, parola=, psk=)   datele de acces ale serverului ales (protocoalele noi)
-#   POST /api/vpn-certificate?confirmat=1   pastreaza certificatul necunoscut al serverului OpenConnect
-#   POST /api/vpn-delete?id=..&confirmat=1, /api/vpn-delete-all?confirmat=1, /api/vpn-install?confirmat=1
-#   GET  /vpn                             pagina
-# Etichetele paginii si mesajele din script trec prin _t() (ETICHETE, TEXTE_JS); lang e limba receptorului.
+# Who is allowed: common gate of HdsJsonResource lets the local network pass with ?token= or the browser
+# cookie. Status (GET) is seen by anyone who passes the gate: it has no secrets. Any change (POST) requires a
+# browser (the one at home, entered freely or with the user's password), not the key
+# for scripts. The code from the TV (former "associated" level only with code) was
+#   removed; at home nothing is requested. GET /api/vpn status (no name,
+#   password or keys) POST /api/vpn-start, /api/vpn-stop, /api/vpn-ip,
+#   /api/vpn-stick POST /api/vpn-stick-search how many VPN servers are on the stick and the prompt "Add them
+#                                         all?" (page asks with confirm, then /api/vpn-stick adds the counted
+#   ones) POST /api/vpn-restart same connection made again (only with VPN started) POST
+#   /api/vpn-speed speed test (at most 10 seconds; through VPN when started) POST /api/vpn-dns DNS
+#   test (VPN0112A): on which interface DNS requests leave, through the tunnel or bypassing it; when they bypass
+#                                         it, the page shows the "Use tunnel DNS" button With servers from multiple
+# countries, the page also shows the country choice (value = first server of the country), and the server
+# list only those of the chosen country, like on the TV.
+#   POST /api/vpn-settings provider=, profile=, mode=all|chosen, oprire_totala=0|1, la_pornire=0|1, iptv=0|1,
+#                                         dns_tunel=0|1, fixeaza_gazde=0|1, addresses= (only given keys are
+#                                         POST
+#   /api/vpn-account (body: name=, password=) /api/vpn-account-delete?confirmed=1
+#   POST /api/vpn-import (body: name=, text=, multiple times: files selected on phone, max 60 KB at once)
+#   POST /api/vpn-add (body: nume_fisier= and b64= multiple times, files in base64, and .zip, all from
+#                         the provider in one request, max MAX_URCARE (plugin.MAX_CORP_VPN); pasted= pasted
+#                         text; or type=, server=, name=, password=, psk=, protocol=, method=, grup_oc=,
+#                         id_server=, handwritten) -> Add VPN, type recognized by content; response states what
+#   is missing POST /api/vpn-secrets (body: id=, name=, password=, psk=) access data of the chosen server
+#   (new protocols) POST /api/vpn-certificate?confirmed=1 keep the unknown certificate of server
+#   OpenConnect POST /api/vpn-delete?id=..&confirmed=1, /api/vpn-delete-all?confirmed=1,
+#   /api/vpn-install?confirmed=1 GET /vpn page
+# Page labels and script messages pass through _t() (LABELS, TEXTE_JS); lang is the receiver language.
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2 si citesc numai fisiere mici (importul unui fisier se
-# verifica pe loc, e text mic); ce porneste un program merge pe firul lucrarilor din Components/HdsVpn.py. Fisierul nu
-# importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor.
+# THREAD: render_GET / render_POST runs on thread enigma2 and only reads small files (importing a file is verified
+# on the spot, it is small text); what starts a program runs on the worker thread in Components/HdsVpn.py. The file
+# imports nothing from enigma2 on load: PC tests provide their own module.
 
 MAX_TEXT_FISIER = 61440
-# toate fisierele unui furnizor deodata (tamiciav7, 14.11.2026): cate fisiere primeste importul (HdsVpn.MAX_MEMBRI)
+# all files of a provider at once (tamiciav7, 14.11.2026): how many files the import receives (HdsVpn.MAX_MEMBRI)
 MAX_FISIERE = 2000
-# octetii fisierelor dintr-o cerere /api/vpn-add (arhiva .zip a furnizorului, zeci de .conf); corpul acestei cai
-# are plugin.MAX_CORP_VPN (base64 creste cu 4/3, codarea in corp inca putin); pagina citeste limita din stare
+# bytes of files in a /api/vpn-add request (.zip archive of the provider, dozens of .conf); the body of this path has
+# plugin.MAX_CORP_VPN (base64 increases with 4/3, encoding in body a little more); the page reads the limit from status
 MAX_URCARE = 6 * 1024 * 1024
 MAX_B64 = MAX_URCARE * 4 // 3 + 4 * MAX_FISIERE
 CAMPURI_ADAUGA = ("fel", "server", "nume", "parola", "psk", "protocol", "metoda", "grup_oc", "id_server", "port")
@@ -57,7 +57,7 @@ CHEI_SETARI = ("program", "program_ora", "program_minute", "furnizor", "profil",
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textul se traduce la afisare cu _t()."""
+	"""Marker for xgettext (--keyword=N_), no effect: text is translated at display time with _t()."""
 	return text
 
 
@@ -78,8 +78,8 @@ def _v(V=None):
 
 
 def disponibil(V=None):
-	"""True cand programele VPN sunt in imagine (SystemInfo["HdsVpn"], aceeasi hotarare ca intrarea din menu.xml;
-	cu modulul dat, V.disponibil()). Fara ele pagina nu exista: nici starea, nici instalarea."""
+	"""True when VPN programs are in the image (SystemInfo["HdsVpn"], same decision as the entry in menu.xml; with the given
+	module, V.available()). Without them the page does not exist: neither the status nor the installation."""
 	if V is not None:
 		return bool(V.disponibil())
 	try:
@@ -115,8 +115,8 @@ def _sesiunePlugin(request):
 
 
 def nivel(request, sesiune_cerere=None):
-	""""jeton" (?token=) sau "asociat" (orice browser care a trecut poarta: din casa liber sau cu parola omului). Numele
-	ramane din istoric; "liber" numai fara browser."""
+	""""token" (?token=) or "associated" (any browser that passed the gateway: from home freely or with the user's password). The name
+	remains from history; "free" only without a browser."""
 	if _cuJeton(request):
 		return "jeton"
 	_secret, browser = (sesiune_cerere or _sesiunePlugin)(request)
@@ -129,7 +129,7 @@ NEASOCIAT = N_("VPN-ul se schimbă numai din pagina VPN, dintr-un browser (nu cu
 
 
 def stare(V=None, nivel_cerere="asociat"):
-	"""Starea pentru pagina: ce arata ecranul de pe televizor, cu textele lui, fara secrete."""
+	"""Status for the page: what the TV screen shows, with its texts, without secrets."""
 	V = _v(V)
 	s = V.stare()
 	l = s["lucrare"]
@@ -199,7 +199,7 @@ def stick(request, V=None):
 
 
 def stickCauta(request, V=None):
-	"""Cate servere VPN sunt pe stick (HdsVpn.cautaStick) si intrebarea; adaugarea o face apoi /api/vpn-stick."""
+	"""How many VPN servers are on the stick (HdsVpn.cautaStick) and the question; adding is done afterwards by /api/vpn-stick."""
 	V = _v(V)
 	g = V.cautaStick()
 	if not g["servere"]:
@@ -292,7 +292,7 @@ def importa(request, V=None):
 
 
 def adauga(request, V=None):
-	"""Adauga VPN din pagina: fisierele (base64, si arhivele .zip), textul lipit sau datele scrise de mana."""
+	"""Add VPN from page: files (base64, and .zip archives), pasted text, or handwritten data."""
 	V = _v(V)
 	import base64
 	import binascii
@@ -325,7 +325,7 @@ def adauga(request, V=None):
 
 
 def secrete(request, V=None):
-	"""Datele de acces (numele, parola, cheia comuna) ale unui server al protocoalelor noi; numai din corp."""
+	"""Access data (name, password, common key) of a server of the new protocols; only from body."""
 	V = _v(V)
 	from .descarcare_subtitrari_web import _cheiDinAdresa
 	if {"nume", "parola", "psk"}.intersection(_cheiDinAdresa(request)):
@@ -363,8 +363,8 @@ def stergeToate(request, V=None):
 
 
 def rute(baza, resource, V=None, sesiune_cerere=None, pe_fir=False):
-	"""({nume: resursa de sub /api}, {nume: resursa paginii}); `baza` e HdsJsonResource din plugin.py. Fara
-	programele VPN in imagine: ({}, {})."""
+	"""({name: resource under /api}, {name: page resource}); `baza` is HdsJsonResource from plugin.py. Without
+	VPN programs in the image: ({}, {})."""
 	if not disponibil(V):
 		return {}, {}
 
@@ -374,7 +374,7 @@ def rute(baza, resource, V=None, sesiune_cerere=None, pe_fir=False):
 		return {"result": False, "trebuie_cod": True, "message": _t(NEASOCIAT)}
 
 	class StareResource(baza):
-		"""GET /api/vpn: numai citire."""
+		"""GET /api/vpn: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -420,13 +420,13 @@ def rute(baza, resource, V=None, sesiune_cerere=None, pe_fir=False):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # poarta cere POST din browser; cu ?token= raspunsul e refuzul
+			return self.render_POST(request)   # The browser must use POST. With ?token= the response is a rejection.
 
 	def comanda(functie):
 		return type("Comanda", (_Comanda,), {"lucru": staticmethod(functie)})()
 
 	class PaginaResource(resource.Resource):
-		"""GET /vpn: pagina VPN."""
+		"""GET /vpn: VPN page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -500,7 +500,7 @@ ETICHETE = {
 	"ADAUGA_NOTA": N_("Un fișier de la furnizor (.ovpn, .conf, .sswan, .mobileconfig, .zip, cu certificatele alături), "
 		"un text lipit (ss://, adresa https:// a serverului, fișierul WireGuard) sau datele scrise de mână. Felul se "
 		"recunoaște singur; apoi se cere numai ce lipsește."),
-	# 0.7.6 (tamiciav7, TODO 13.11 20:39): omul cauta unde se scrie un token; fisierul WireGuard are cheia in el
+	# 0.7.6 (tamiciav7, TODO 13.11 20:39): user is looking for where a token is written; file WireGuard has the key in it
 	"CONF_FARA_CONT": N_("Fișierul WireGuard (.conf) are totul înăuntru: nu cere cont, nume, parolă sau token."),
 	"ALEGE_FISIERE": N_("Fișierele"),
 	"LIPESTE": N_("Sau lipește aici textul"),
@@ -651,7 +651,7 @@ __STIL_PAGINI__
 	<button type="button" id="masoara">__T_MASOARA__</button>
     <p class="nota" id="cumIei"></p>
     <p><a href="/vpn-provider">__T_FARA_FISIERE__</a> · <a href="/vpn-nord">NordVPN recommended servers</a></p>
-    <p><label><input type="checkbox" id="warpTerms"> __T_WARP_TERMS__</label>
+    <p id="warpRand"><label><input type="checkbox" id="warpTerms"> __T_WARP_TERMS__</label>
       <a href="https://www.cloudflare.com/application/terms" target="_blank" rel="noopener">__T_WARP_BRAND__</a></p>
     <button type="button" id="warp">__T_WARP__</button>
     <div class="butoane">
@@ -844,6 +844,8 @@ function arata(d){
   });
   var l = d.lucrare || {};
   if(l.lucreaza){ mesaj(d.text_lucreaza); }
+  var areWarp = (d.furnizori || []).some(function(x){ return x[0] === "warp"; });
+  $("warp").style.display = $("warpRand").style.display = areWarp ? "" : "none";
   $("warp").disabled = !schimba || !!l.lucreaza || !$("warpTerms").checked;
   if(l.ultima && l.ultima.id !== VAZUTA){
     var noua = VAZUTA !== null || ASTEPT !== null;
@@ -995,13 +997,13 @@ if(CFG.csrf){ var nordOpen = new URLSearchParams(); nordOpen.set("action", "open
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 TEXTE_PAGINA = {
 	"html": (
 		N_("exemplu.ro"),
-		# felurile de servere OpenConnect (nume de produse; raman la fel in traduceri)
+		# server types OpenConnect (product names; remain the same in translations)
 		N_("Cisco AnyConnect, ocserv"),
 		N_("GlobalProtect (Palo Alto)"),
 		N_("Pulse Secure (Ivanti)"),
@@ -1015,10 +1017,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

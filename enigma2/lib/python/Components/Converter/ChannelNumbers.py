@@ -1,9 +1,9 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Canalele RF terestre pe planurile publice european si australian."""
+"""Terrestrial RF channels on the European and Australian public plans."""
 import math
 
-# Centrele VHF publicate de ACMA; 9A are un loc separat in numerotare.
+# VHF centers published by ACMA; 9A has a separate place in the numbering.
 _AU_VHF={'6':177500000,'7':184500000,'8':191500000,'9':198500000,
 	'9A':205500000,'10':212500000,'11':219500000,'12':226500000}
 _EU={str(n):177500000+(n-5)*7000000 for n in range(5,13)}
@@ -53,8 +53,8 @@ class ChannelNumbers:
 		value=_hz(frequency);plan=self._plan(nim)
 		if value is None or not plan:return ''
 		key,center=min(plan.items(),key=lambda item:(abs(value-item[1]),-item[1]))
-		# Nu traversa golurile dintre benzi sau marginile lor. Marcajele sunt
-		# abateri de peste jumatate de MHz, contractul etichetei istorice.
+		# Do not cross gaps between bands or their edges. Markers are
+		# deviations of over half a MHz, the historical label contract.
 		width=7000000 if center<230000000 or plan is _AU else 8000000
 		if not center-width/2<=value<center+width/2:return ''
 		delta=value-center

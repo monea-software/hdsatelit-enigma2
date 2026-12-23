@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Afisul furnizat de convertor, independent pentru fiecare emisiune si fereastra."""
+"""Poster provided by converter, independent for each program and window."""
 import os
 from Components.Renderer.Renderer import Renderer
 from enigma import ePixmap

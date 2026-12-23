@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #ifndef __grc_h
 #define __grc_h
 
@@ -68,8 +68,8 @@ struct gOpcode
 		
 		setCompositing,
 
-		desenNetezit,	/* HDSatelit: forma cu margini netede (lib/gdi/desennetezit.h); tinut ultimul in lista */
-		hdsAnimatie,	/* HDSatelit 0.7.4: animatia unei ferestre (lib/gdi/hdsanimatie.h), dupa desenNetezit */
+		desenNetezit,	/* HDSatelit: shape with smooth edges (lib/gdi/desennetezit.h); kept last in the list */
+		hdsAnimatie,	/* HDSatelit 0.7.4: window animation (lib/gdi/hdsanimatie.h), after desenNetezit */
 	} opcode;
 
 	gDC *dc;
@@ -242,6 +242,16 @@ public:
 		   outline passes of eLabel (lib/gdi/font.cpp, eTextPara::blit) */
 		RT_EMOJI_MONO = 0x100000
 	};
+	/* Both rectangles use paragraph coordinates, before the painter offset. */
+	static int textVerticalOffset(const eRect &area, const eRect &box, int flags)
+	{
+		if (flags & RT_VALIGN_CENTER)
+			return area.top() + (area.height() - box.height()) / 2 - box.top();
+		if (flags & RT_VALIGN_BOTTOM)
+			return area.bottom() - box.bottom();
+		return 0;
+	}
+
 	void renderText(const eRect &position, const std::string &string, int flags=0);
 	
 	void renderPara(eTextPara *para, ePoint offset=ePoint(0, 0));
@@ -269,11 +279,11 @@ public:
 	
 	void line(ePoint start, ePoint end);
 
-		/* forma cu margini netede, desenata pe firul gRC in ordine cu restul comenzilor */
+		/* shape with smooth edges, drawn on the gRC thread in order with the rest of the commands */
 	void desenNetezit(const gDesenNetezit &forma);
 
-		/* animatia unei ferestre (lib/gdi/hdsanimatie.h): de la „inainte” la „dupa” in zona data, pe firul gRC; cele doua
-		   imagini sunt de marimea ecranului, in RAM, pe 32 de biti; zona e in coordonatele ecranului (fara offset si taiere) */
+		/* window animation (lib/gdi/hdsanimatie.h): from "before" to "after" in the given area, on the gRC thread; the
+		   two images are screen-sized, in RAM, 32-bit; the area is in screen coordinates (without offset and clipping) */
 	void hdsAnimatie(gPixmap *inainte, gPixmap *dupa, const eRect &zona, int fel, int inchidere, int durata_ms);
 
 	void setOffset(ePoint abs);

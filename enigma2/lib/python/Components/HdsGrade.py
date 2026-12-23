@@ -2,29 +2,29 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsGrade.py - pozitia orbitala a satelitilor si coordonatele locului antenei, scrise in limba meniului.
+# HdsGrade.py - satellite orbital position and antenna location coordinates, written in the menu language.
 #
-# Pana la 0.2.5 fiecare ecran isi scria singur pozitiile: cu literele romanesti (E / V) si cu virgula in orice limba,
-# altele cu W englezesc sau cu punct. Cine avea meniul in engleza vedea „26,11 V" langa „19,2°E" si „30,0°V". Acum
-# ecranele, bara de informatii si paginile web iau textul de aici, deci aceeasi pozitie se scrie peste tot la fel:
-#   - literele trec prin traduceri: pozitia orbitala prin tiparele „%s E" / „%s V" (traduse deja in cele 13 limbi,
-#     aceleasi ca in listele DAB+ / DVB-T2: „%s°E", „%s°W", „%s°O"...), coordonatele locului prin cele patru tipare
-#     TIPAR_NORD ... TIPAR_LON_VEST de mai jos;
-#   - separatorul zecimal e al limbii meniului, din acelasi tabel ca bara de informatii
-#     (Components/Converter/HdsLang.py, cheia _dec): punct in engleza, virgula in romana si in celelalte 11 limbi;
-#   - un tipar netradus (limbile fara traducere) sau stricat (altceva decat un singur %s) nu ajunge pe ecran: in
-#     romana ramane forma romaneasca („19,2°E", „5,0°V", „44,43 N, 26,11 E"), in celelalte limbi literele
-#     internationale N, S, E, W;
-#   - ce scrie omul (de pilda emisfera din pagina DAB+ / DVB-T2) se citeste cu emisfera(): E si V ca pana acum, plus W
-#     si literele limbii meniului.
-# Numai textul aratat se schimba: settings, lamedb, satellites.xml, fisierele listelor si comenzile motorului lucreaza
-# cu numere, ca inainte.
+# Until 0.2.5, each screen wrote its own positions: with Romanian letters (E / V) and a comma in any language, others
+# with an English W or a dot. Those with the menu in English saw "26,11 V" next to "19,2°E" and "30,0°V". Now the
+# screens, info bar, and web pages take the text from here, so the same position is written the same way everywhere:
+#   - letters pass through translations: orbital position through the patterns "%s E" / "%s V" (already translated into the
+#     13 languages, the same as in DAB+ / DVB-T2 lists: "%s°E", "%s°W", "%s°O"...), location coordinates through the four
+#     patterns TIPAR_NORD ... TIPAR_LON_VEST below;
+#   - the decimal separator belongs to the menu language, from the same table as the info
+#     bar (Components/Converter/HdsLang.py, key _dec): dot in English, comma in Romanian and the other 11 languages;
+#   - an untranslated pattern (languages without translation) or broken one (anything other than a single %s) does not reach the
+#     screen: in Romanian the Romanian form remains ("19,2°E", "5,0°V", "44,43 N, 26,11 E"), in other languages the
+#     international letters N, S, E, W;
+#   - what the user writes (e.g., the hemisphere in the DAB+ / DVB-T2 page) is read with hemisphere(): E and V as before,
+#     plus W and the menu language
+# letters. Only the displayed text changes: settings, lamedb, satellites.xml, list files, and motor commands work with
+# numbers, as before.
 #
-# Limba: config.osd.language, citita din modulul deja incarcat (ca bara de informatii, Converter/HdsCommon.py); pe PC,
-# fara setari, „ro" (implicitul imaginii, Components/SetupDevices.py). Traducerea: functia _ din builtins, cautata la
-# fiecare apel (la schimbarea limbii Components/Language.py pune alta).
+# Language: config.osd.language, read from the already loaded module (like the info bar, Converter/HdsCommon.py); on PC,
+# without settings, "ro" (image default, Components/SetupDevices.py). Translation: _ function from builtins, searched at
+# each call (when changing language, Components/Language.py sets another).
 #
-# Se compileaza pe Python 2.7 si 3.x (bara de informatii il cheama); nicio functie publica nu arunca exceptie.
+# Compiles on Python 2.7 and 3.x (info bar calls it); no public function throws an exception.
 import re
 import sys
 
@@ -35,16 +35,16 @@ def N_(text):
 	return text
 
 
-# pozitia orbitala: aceleasi msgid ca in Hds/DabT2/tuner.py („19,2°E", „5,0°V"; in engleza „5.0°W")
+# orbital position: same msgid as in Hds/DabT2/tuner.py ("19,2°E", "5,0°V"; in English "5.0°W")
 TIPAR_EST = N_("%s E")
 TIPAR_VEST = N_("%s V")
-# coordonatele locului antenei („44,43 N, 26,11 E"); paranteza e numai pentru traducator: se traduce doar tiparul
+# antenna location coordinates ("44,43 N, 26,11 E"); parentheses are only for the translator: only the pattern is translated
 TIPAR_NORD = N_("%s N (latitudine nordică)")
 TIPAR_SUD = N_("%s S (latitudine sudică)")
 TIPAR_LON_EST = N_("%s E (longitudine estică)")
 TIPAR_LON_VEST = N_("%s V (longitudine vestică)")
 
-# formele de rezerva, cand tiparul nu e tradus sau traducerea e stricata
+# fallback forms, when the pattern is not translated or the translation is broken
 ROMANA = {
 	TIPAR_EST: u"%s°E", TIPAR_VEST: u"%s°V",
 	TIPAR_NORD: u"%s N", TIPAR_SUD: u"%s S", TIPAR_LON_EST: u"%s E", TIPAR_LON_VEST: u"%s V",
@@ -61,7 +61,7 @@ try:
 except NameError:
 	_text = str
 
-# separatorul zecimal pe codul limbii; tabelul limbii se incarca o singura data
+# decimal separator based on language code; language table is loaded only once
 _SEPARATOARE = {}
 
 
@@ -73,24 +73,24 @@ def _u(s):
 	return _text(s)
 
 
-# ---------------------------------------------------------------- limba
+# ---------------------------------------------------------------- language
 
 def _hdsLang():
-	"""tabelele de limba ale barei de informatii (Components/Converter/HdsLang.py); None daca nu se pot incarca"""
+	"""info bar language tables (Components/Converter/HdsLang.py); None if they cannot be loaded"""
 	try:
 		from Components.Converter import HdsLang
 		return HdsLang
 	except ImportError:
 		pass
 	try:
-		from Converter import HdsLang  # pe PC, in teste, Components e chiar dosarul modulului
+		from Converter import HdsLang  # on PC, in tests, Components is actually the module folder.
 		return HdsLang
 	except ImportError:
 		return None
 
 
 def codLimba(valoare):
-	"""valoarea din config.osd.language („ro_RO", „en_EN", „pt_PT") -> codul din HdsLang („ro", „en", „pt")"""
+	"""value from config.osd.language ("ro_RO", "en_EN", "pt_PT") -> code from HdsLang ("ro", "en", "pt")"""
 	try:
 		return _hdsLang().cod_limba(valoare)
 	except Exception:
@@ -102,12 +102,12 @@ def codLimba(valoare):
 
 
 def limba():
-	"""codul limbii meniului; „ro" cand setarile nu sunt incarcate (pe PC, in probe)"""
+	"""menu language code; "ro" when settings are not loaded (on PC, in tests)"""
 	try:
 		valoare = sys.modules["Components.config"].config.osd.language.value
 	except Exception:
 		return LIMBA_IMPLICITA
-	# limba textelor de acum (engleza cand cea aleasa nu are catalog; Components/Language.limbaInterfata)
+	# language of current texts (English when the chosen one lacks a catalog; Components/Language.limbaInterfata)
 	try:
 		lg = sys.modules.get("Components.Language")
 		ui = lg.limbaInterfata() if lg is not None and hasattr(lg, "limbaInterfata") else ""
@@ -120,7 +120,7 @@ def limba():
 
 
 def separator(cod=None):
-	"""separatorul zecimal al limbii („," sau „."), acelasi ca in bara de informatii"""
+	"""language decimal separator ("," or "."), same as in the info bar"""
 	try:
 		cod = cod or limba()
 		sep = _SEPARATOARE.get(cod)
@@ -134,8 +134,8 @@ def separator(cod=None):
 
 
 def _separatorDinTabel(cod):
-	"""ca HdsCommon.tr("_dec"): tabelul limbii, iar pentru o limba pe care tabelele nu o au, cel englezesc. Cand
-	tabelele nu se pot incarca: punct in engleza, virgula in rest."""
+	"""like HdsCommon.tr("_dec"): the language table, and for a language the tables do not have, the English one.
+	When tables cannot be loaded: dot in English, comma otherwise."""
 	try:
 		HdsLang = _hdsLang()
 		if cod == "en" or cod not in HdsLang.LANGS:
@@ -149,7 +149,7 @@ def _separatorDinTabel(cod):
 	return u"." if cod == "en" else u","
 
 
-# ---------------------------------------------------------------- tiparele
+# ---------------------------------------------------------------- patterns
 
 def _tradu(msgid):
 	try:
@@ -170,7 +170,7 @@ def _bun(tipar):
 
 
 def tipar(msgid, cod=None):
-	"""tiparul tradus („%s°E", „%s° в. д."...), sau cel de rezerva al limbii"""
+	"""translated pattern ("%s°E", "%s° в. д."...), or the language fallback"""
 	t = _tradu(msgid)
 	if t != _u(msgid) and _bun(t):
 		return t
@@ -185,11 +185,11 @@ def _pune(tipar_, numar_):
 	return tipar_.replace(u"%s", numar_, 1)
 
 
-# ---------------------------------------------------------------- numerele
+# ---------------------------------------------------------------- numbers
 
 def numar(x, zecimale=1, cod=None):
-	"""x cu `zecimale` zecimale si separatorul limbii („185,7"; in engleza „185.7"); semnul ramane, fara „-0,0";
-	u"" daca x nu e un numar"""
+	"""x with `zecimale` decimals and language separator ("185.7" in English, "185,7"); sign remains, without "-0,0";
+	u"" if x is not a number"""
 	try:
 		x = float(x)
 		if x != x or x in (float("inf"), float("-inf")):
@@ -212,11 +212,11 @@ def _grade(x):
 	return x
 
 
-# ---------------------------------------------------------------- pozitia orbitala
+# ---------------------------------------------------------------- orbital position
 
 def pozitie(grade, zecimale=1, cod=None):
-	"""grade semnate (est +, vest -) -> „19,2°E" / „5,0°V" (in engleza „5.0°W", in germana „19,2°O"); directia dupa
-	semnul valorii primite (0 si mai mult = est), ca pana acum; u"" daca nu e un numar"""
+	"""signed degrees (east +, west -) -> "19,2°E" / "5,0°V" (in English "5.0°W", in German "19,2°O"); direction based on
+	the sign of the received value (0 and above = east), as before; u"" if not a number"""
 	g = _grade(grade)
 	if g is None:
 		return u""
@@ -224,9 +224,9 @@ def pozitie(grade, zecimale=1, cod=None):
 
 
 def pozitieOrbitala(orbital, cod=None):
-	"""pozitia bruta a nucleului (zecimi de grad, 0..3599, vestul ca 3600 - x): 192 -> „19,2°E", 3550 -> „5,0°V",
-	1800 -> „180,0°E"; cu cifre intregi, fara rotunjiri. u"" daca nu e o pozitie: fiecare ecran isi pune semnul lui
-	(„?" sau gol)."""
+	"""raw core position (tenths of a degree, 0..3599, west as 3600 - x): 192 -> "19,2°E", 3550 -> "5,0°V", 1800
+	-> "180,0°E"; with whole digits, without rounding. u"" if not a position: each screen sets its own sign ("?"
+	or blank)."""
 	try:
 		if isinstance(orbital, bool):
 			return u""
@@ -244,17 +244,17 @@ def pozitieOrbitala(orbital, cod=None):
 	return _pune(tipar(TIPAR_VEST if vest else TIPAR_EST, cod), text)
 
 
-# ---------------------------------------------------------------- numele satelitilor
+# ---------------------------------------------------------------- satellite names
 
-# pozitia de la inceputul numelui din lista satelitilor: '19.2E Astra 1N/1P', '0.8W Thor 5/6/7', '177.0W C-band NSS 9'
+# position from the beginning of the name in the satellite list: '19.2E Astra 1N/1P', '0.8W Thor 5/6/7', '177.0W C-band NSS 9'
 _POZITIE_LA_INCEPUT = re.compile(u"^\\s*(\\d{1,3})(?:[.,](\\d))?\\s*" + GRAD + u"?\\s*([EeWw])(?:\\s*[-:]?\\s+|\\s*$)")
-# o pozitie in alta parte a numelui ('Astra 19.2E', 'Astra 1N (19.2E)')
+# a position elsewhere in the name ('Astra 19.2E', 'Astra 1N (19.2E)')
 _POZITIE_IN_NUME = re.compile(u"(?:^|[\\s(])\\d{1,3}[.,]\\d\\s*" + GRAD + u"?\\s*[EeWw](?:$|[\\s)])")
 
 
 def pozitieDinNume(nume):
-	"""(pozitia bruta 0..3599 de la inceputul numelui, restul numelui): '19.2E Astra 1N/1P' -> (192, 'Astra 1N/1P'),
-	'0.8W Thor 5/6/7' -> (3592, 'Thor 5/6/7'); (None, numele) cand numele nu incepe cu o pozitie."""
+	"""(raw position 0..3599 from the beginning of the name, rest of the name): '19.2E Astra 1N/1P' -> (192, 'Astra 1N/1P'),
+	'0.8W Thor 5/6/7' -> (3592, 'Thor 5/6/7'); (None, name) when the name does not start with a position."""
 	try:
 		text = _u(nume or u"").strip()
 		m = _POZITIE_LA_INCEPUT.match(text)
@@ -270,11 +270,11 @@ def pozitieDinNume(nume):
 
 
 def numeSatelit(orbital, nume, cod=None):
-	"""Numele unui satelit pentru om, cu pozitia in fata, scrisa ca peste tot: '19.2E Astra 1N/1P' -> '19,2°E Astra
-	1N/1P'. Pozitia e cea din nume, cand numele incepe cu ea: lista satelitilor muta unii sateliti C-band si Ka-band cu o
-	zecime, ca sa nu aiba aceeasi pozitie cu cei obisnuiti ('177.0W C-band NSS 9' are position -1771), iar omul ii stie
-	dupa nume. Un nume care are pozitia in alta parte ('Astra 19.2E') ramane cum e; un nume fara pozitie primeste
-	pozitia `orbital` (bruta, 0..3599); fara nume, numai pozitia. u"" cand nu e nici nume, nici pozitie."""
+	"""A human-readable satellite name, with the position in front, written like everywhere else: '19.2E Astra 1N/1P' -> '19,2°E
+	Astra 1N/1P'. The position is the one from the name when the name starts with it: the satellite list shifts some C-band and Ka-band
+	satellites by a tenth so they do not have the same position as regular ones ('177.0W C-band NSS 9' has position -1771), and people
+	know them by name. A name that has the position elsewhere ('Astra 19.2E') remains as is; a name without a position gets the
+	`orbital` position (raw, 0..3599); without a name, only the position. u"" when there is neither name nor position."""
 	try:
 		p, rest = pozitieDinNume(nume)
 		if p is None and rest and _POZITIE_IN_NUME.search(rest):
@@ -288,10 +288,10 @@ def numeSatelit(orbital, nume, cod=None):
 			return u""
 
 
-# ---------------------------------------------------------------- coordonatele locului
+# ---------------------------------------------------------------- location coordinates
 
 def latitudine(grade, zecimale=2, cod=None):
-	"""44.43 -> „44,43 N"; -33.925 -> „33,925 S" (cu 3 zecimale); u"" daca nu e un numar"""
+	"""44.43 -> "44,43 N"; -33.925 -> "33,925 S" (with 3 decimals); u"" if not a number"""
 	g = _grade(grade)
 	if g is None:
 		return u""
@@ -299,7 +299,7 @@ def latitudine(grade, zecimale=2, cod=None):
 
 
 def longitudine(grade, zecimale=2, cod=None):
-	"""26.11 -> „26,11 E"; -18.424 -> „18,42 V" (in engleza „18.42 W", in germana „26,11 O")"""
+	"""26.11 -> "26,11 E"; -18.424 -> "18,42 V" (in English "18.42 W", in German "26,11 O")"""
 	g = _grade(grade)
 	if g is None:
 		return u""
@@ -307,14 +307,14 @@ def longitudine(grade, zecimale=2, cod=None):
 
 
 def coordonate(lat, lon, zecimale=2, cod=None):
-	"""„44,43 N, 26,11 E" (in engleza „44.43 N, 26.11 E"); u"" daca una lipseste"""
+	""""44,43 N, 26,11 E" (in English "44.43 N, 26.11 E"); u"" if one is missing"""
 	a, b = latitudine(lat, zecimale, cod), longitudine(lon, zecimale, cod)
 	if not a or not b:
 		return u""
 	return u"%s, %s" % (a, b)
 
 
-# ---------------------------------------------------------------- literele (listele de alegere si ce scrie omul)
+# ---------------------------------------------------------------- letters (selection lists and what the user writes)
 
 def _curata(text):
 	try:
@@ -327,21 +327,21 @@ def _curata(text):
 
 
 def litera(msgid, cod=None):
-	"""litera (sau prescurtarea) din tipar: „%s°E" -> „E", „%s° в. д." -> „в. д.", fara grad si fara spatiile de margine"""
+	"""letter (or abbreviation) from the pattern: "%s°E" -> "E", "%s° в. д." -> "в. д.", without degree and edge spaces"""
 	t = tipar(msgid, cod).replace(u"%s", u"", 1).replace(GRAD, u"")
 	return t.strip(u"    ") or u"?"
 
 
 def litereEstVest(cod=None):
-	"""(litera estului, litera vestului) a limbii meniului, pentru listele E / V din pagini"""
+	"""(east letter, west letter) of the menu language, for E / W lists in pages"""
 	return litera(TIPAR_EST, cod), litera(TIPAR_VEST, cod)
 
 
 def emisfera(text, cod=None):
-	"""„E" sau „V" (codurile care se salveaza) din ce trimite omul sau pagina: E si V ca pana acum, W pentru vest si
-	literele limbii meniului (O = est in germana si olandeza, O = vest in franceza, spaniola, italiana si
-	portugheza, Ny = vest in maghiara...). E si V isi pastreaza sensul vechi: o litera a limbii egala cu ele, dar cu
-	alt sens (V = est in ceha), nu schimba nimic. None daca nu se intelege."""
+	""""E" or "V" (saved codes) from what the user or page sends: E and V as before, W for west and menu language
+	letters (O = east in German and Dutch, O = west in French, Spanish, Italian, and Portuguese, Ny =
+	west in Hungarian...). E and V keep their old meaning: a language letter equal to them but with a different
+	meaning (V = Czech east), changes nothing. None if not understood."""
 	s = _curata(text)
 	if not s:
 		return None

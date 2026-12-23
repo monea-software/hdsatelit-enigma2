@@ -1,8 +1,8 @@
 /* Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
- * Tap de observare al redarii existente. Nu deschide reteaua, ALSA sau un sink si nu tine serviciul in viata.
- * Streaming: numai caps, ref buffer si coada marginita, cu try_lock. Un fir separat citeste cadrele/PCM.
- * Interfata: snapshot numai cu numere si nume fixe de codec; fara caps arbitrare, URL, taguri sau date personale.
+ * Observation tap for existing playback. Does not open network, ALSA or a sink and does not keep service alive.
+ * Streaming: caps only, ref buffer and bounded queue, with try_lock. A separate thread reads frames/PCM.
+ * Interface: snapshot only with fixed codec numbers and names; no arbitrary caps, URL, tags or personal data.
  */
 #ifndef __lib_service_hdsradioonline_h
 #define __lib_service_hdsradioonline_h
@@ -20,7 +20,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
-#include <thread>
+#include <lib/base/hdsfir.h>
 #include <vector>
 
 class HdsRadioOnline: public std::enable_shared_from_this<HdsRadioOnline>
@@ -38,7 +38,10 @@ public:
 	static std::shared_ptr<HdsRadioOnline> creeaza()
 	{
 		std::shared_ptr<HdsRadioOnline> p(new HdsRadioOnline());
-		std::thread([p] { p->lucreaza(); }).detach();
+		eHdsFir fir;
+		if (!fir.porneste([p] { p->lucreaza(); }))
+			p->merge = false;	/* the radio plays without the levels */
+		fir.detach();
 		return p;
 	}
 	void opreste() { merge = false; semnal.notify_one(); }
@@ -47,8 +50,8 @@ public:
 		cerere = acum();
 		return std::atomic_load(&publicat);
 	}
-	/* Cate un pad la intrarea decodorului si la iesirea PCM: acelasi sunet, fara decodare AAC noua.
-	   user_data detine numai observatorul, niciodata eServiceMP3/Poarta. */
+	/* One pad each at decoder input and PCM output: same sound, no new AAC decoding.
+	   user_data owns only the observer, never eServiceMP3/Gate. */
 	void leaga(GstPad *pad)
 	{
 		if (!pad)
@@ -70,7 +73,7 @@ private:
 	std::mutex lacat;
 	std::condition_variable semnal;
 	std::deque<Pachet> coada;
-	GstPad *pad_comprimat = NULL, *pad_pcm = NULL; /* numai identitati; probele detin padurile */
+	GstPad *pad_comprimat = NULL, *pad_pcm = NULL; /* identities only; tests own the pads */
 	std::atomic<GstPad *> pad_numarat{NULL};
 	std::atomic<uint64_t> octeti_primiti{0};
 	uint64_t ultim_comprimat = 0, ultim_pcm_pad = 0;
@@ -89,8 +92,8 @@ private:
 	GstClockTime ultim_pts = GST_CLOCK_TIME_NONE;
 	std::string tip_comprimat;
 	std::vector<uint8_t> rest;
-	/* API stabil libmpg123, incarcat numai pe firul de observare si numai pentru MPEG.
-	   Valori ABI publice: SIGNED_16=0xd0, NEW_FORMAT=-11, NEED_MORE=-10. */
+	/* Stable API libmpg123, loaded only on observer thread and only for MPEG. Public
+	   ABI values: SIGNED_16=0xd0, NEW_FORMAT=-11, NEED_MORE=-10. */
 	void *lib = NULL, *mpg = NULL;
 	bool mpg_incercat = false;
 	void *(*mpg_new)(const char *, int *) = NULL;
@@ -118,7 +121,7 @@ private:
 		const char *n = gst_structure_get_name(gst_caps_get_structure(caps, 0));
 		if (pad == r.pad_numarat.load() && !strncmp(n, "audio/", 6) && strcmp(n,"audio/x-raw"))
 		{
-			/* Masura debitului nu pierde octetii cand coada de analiza este plina. */
+			/* Bitrate measure does not lose bytes when analysis queue is full. */
 			if (GST_PAD_PROBE_INFO_TYPE(info) & GST_PAD_PROBE_TYPE_BUFFER)
 			{
 				GstBuffer *b = GST_PAD_PROBE_INFO_BUFFER(info);
@@ -143,8 +146,8 @@ private:
 			GstPad *&ales = raw ? r.pad_pcm : r.pad_comprimat;
 			uint64_t &ultima = raw ? r.ultim_pcm_pad : r.ultim_comprimat;
 			uint64_t t = acum();
-			/* O singura intrare comprimata si o singura iesire PCM din lant. La schimbarea
-			   pistei, padul nou preia dupa expirarea celui vechi; nu numaram acelasi sunet de doua ori. */
+			/* A single compressed input and a single PCM output from the chain. On track change,
+			   the new pad takes over after the old one expires; we do not count the same sound twice. */
 			if (ales && ales != pad && t - ultima < 1500)
 			{
 				gst_caps_unref(caps);
@@ -173,7 +176,7 @@ private:
 	}
 	void pune(GstBuffer *b, GstCaps *caps)
 	{
-		/* Nu pastram o bucata uriasa sau o coada de sunet vechi; redarea nu asteapta analiza. */
+		/* We do not keep a huge chunk or an old sound queue; playback does not wait for analysis. */
 		if (b && gst_buffer_get_size(b) <= 65536 && coada.size() < 4)
 			coada.emplace_back(b, caps);
 	}
@@ -207,8 +210,8 @@ private:
 	{
 		uint64_t t = acum();
 		bool config_latm = fel == hdsspectru::FEL_LATM && n > 3 && !(b[3] & 128);
-		/* Configuratia LATM trebuie invatata chiar intre cadrele alese. In mod obisnuit
-		   numai nivelele se citesc la 12,5 Hz; o bucata nu poate depasi bugetul firului. */
+		/* LATM configuration must be learned even between chosen frames. Usually
+		   only levels are read at 12,5 Hz; a chunk cannot exceed thread budget. */
 		if (t > limita_analiza || (!config_latm && t - ultim_nucleu < 80)) return;
 		ultim_nucleu = t;
 		int mono = 0;
@@ -219,7 +222,7 @@ private:
 			date.nivel_ms = acum();
 			hdsspectru::Info i;
 			hdsspectru::info(nucleu, &i);
-			/* caps-urile dau rata nucleului AAC; cu SBR se aude dublul ei: dupa primul cadru citit raman datele nucleului */
+			/* caps give AAC core rate; with SBR it sounds double: after first frame read, core data remains */
 			din_nucleu = true;
 			if (i.esantionare > 0) date.rata = i.esantionare;
 			if (i.canale > 0) date.canale = i.canale + i.lfe;
@@ -227,8 +230,8 @@ private:
 				date.codec = i.ps ? "HE-AAC v2" : (i.sbr ? "HE-AAC" : "AAC");
 		}
 	}
-	/* FFT scurta la cel mult 12,5 Hz, cu fereastra Hann. Puterea a doua linii -> o banda fs/64.
-	   Din nivel dBFS in aceeasi scara 0..63 folosita de analizorul DVB. */
+	/* Short FFT at most 12,5 Hz, with Hann window. Power of two lines -> one fs/64 band.
+	   From level dBFS in the same 0..63 scale used by DVB analyzer. */
 	template<class T> void pcm(const T *p, size_t cadre, int canale, double factor)
 	{
 		uint64_t t = acum();
@@ -267,7 +270,7 @@ private:
 	}
 	void mpeg(const uint8_t *b, size_t n)
 	{
-		/* Antet MPEG-1/2/2.5, toate cele trei straturi; debitul este al fluxului comprimat. */
+		/* MPEG-1/2/2.5 header, all three layers; bitrate is of the compressed stream. */
 		static const int kb[2][3][15] = {
 			{{0,32,64,96,128,160,192,224,256,288,320,352,384,416,448}, {0,32,48,56,64,80,96,112,128,160,192,224,256,320,384}, {0,32,40,48,56,64,80,96,112,128,160,192,224,256,320}},
 			{{0,32,48,56,64,80,96,112,128,144,160,176,192,224,256}, {0,8,16,24,32,40,48,56,64,80,96,112,128,144,160}, {0,8,16,24,32,40,48,56,64,80,96,112,128,144,160}}};
@@ -278,7 +281,7 @@ private:
 			if (v == 1 || !layer || r == 3 || !k || k == 15) continue;
 			static const int rates[] = {44100,48000,32000};
 			int esantion = rates[r] / (v == 3 ? 1 : (v == 2 ? 2 : 4)), debit_cadru = kb[v == 3 ? 0 : 1][3-layer][k];
-			/* Antet adevarat: bucata e chiar cadrul lui sau urmatorul cadru incepe la fel; altfel e un 0xFFE din mijlocul datelor. */
+			/* True header: chunk is its frame or the next frame starts the same; otherwise it is a 0xFFE from the middle of data. */
 			int umplut = (b[i+2] >> 1) & 1;
 			size_t lung = layer == 3 ? (size_t)(12000 * debit_cadru / esantion + umplut) * 4 :
 				(size_t)((v == 3 || layer == 2 ? 144000 : 72000) * debit_cadru / esantion + umplut);
@@ -294,7 +297,7 @@ private:
 			date.codec = layer == 1 ? "MP3" : (layer == 2 ? "MP2" : "MP1");
 			break;
 		}
-		/* La EQ pornit folosim PCM-ul decodorului deja activ, fara a dubla decodarea MPEG. */
+		/* With EQ on we use the already active decoder PCM, without doubling MPEG decoding. */
 		if (acum() - ultim_pcm.load() < 1500) return;
 		if (!mpg_incercat)
 		{
@@ -325,7 +328,7 @@ private:
 		}
 		if (!mpg) return;
 		int16_t iesire[8192];
-		/* Cel mult 16 citiri / 256 KiB PCM pe bucata, buget de 8 ms; excesul se arunca, nu franeaza redarea. */
+		/* At most 16 readings / 256 KiB PCM per chunk, 8 ms budget; excess is discarded, does not slow down playback. */
 		uint64_t sf = acum() + 8;
 		bool terminat = false;
 		for (int j = 0; j < 16 && merge && acum() <= sf; ++j)
@@ -337,7 +340,7 @@ private:
 				pcm(iesire, scris / (2 * canale), canale, 1.0 / 32768);
 			if (r == -10 || (r != 0 && r != -11)) { terminat = true; break; }
 		}
-		/* Nu lasam date vechi sa creasca in tamponul intern al bibliotecii cand procesorul este ocupat. */
+		/* We do not let old data grow in the library's internal buffer when the processor is busy. */
 		if (!terminat)
 		{
 			mpg_delete(mpg); mpg = NULL;
@@ -359,7 +362,7 @@ private:
 			{
 				if (!strcmp(fmt,"F32LE") && n % (4 * canale) == 0) pcm((const float *)b, n/(4*canale), canale, 1.0);
 				else if (!strcmp(fmt,"S16LE") && n % (2 * canale) == 0) pcm((const int16_t *)b, n/(2*canale), canale, 1.0/32768);
-				/* FLAC de 24 de biti da S24_32LE sau S32LE */
+				/* FLAC of 24 bits gives S24_32LE or S32LE */
 				else if (!strcmp(fmt,"S32LE") && n % (4 * canale) == 0) pcm((const int32_t *)b, n/(4*canale), canale, 1.0/2147483648.0);
 				else if (!strcmp(fmt,"S24_32LE") && n % (4 * canale) == 0) pcm((const int32_t *)b, n/(4*canale), canale, 1.0/8388608);
 			}
@@ -419,13 +422,13 @@ private:
 		}
 		else
 		{
-			/* Unele sinkuri hardware nu dau PTS/durata: media octetilor comprimati primiti,
-			   pe ceas monoton, numai dupa o fereastra reala de cel putin doua secunde. */
+			/* Some hardware sinks do not give PTS/duration: average of received compressed
+			   bytes, on monotonic clock, only after a real window of at least two seconds. */
 			uint64_t primiti = octeti_primiti.load();
 			if (!inceput_octeti_ms) { inceput_octeti_ms = t; baza_octeti = primiti >= n ? primiti - n : 0; }
 			octeti_fara_ceas = primiti - baza_octeti;
 			uint64_t ms = t - inceput_octeti_ms;
-			/* La conectare serverul trimite pe nerasuflate cateva secunde de sunet: nu intra in masura. */
+			/* On connection the server sends several seconds of sound breathlessly: does not enter the measure. */
 			if (!rafala_trecuta && ms >= 3000) { rafala_trecuta = true; inceput_octeti_ms = t; baza_octeti = primiti; octeti_fara_ceas = 0; ms = 0; }
 			if (rafala_trecuta && ms >= 2000)
 			{
@@ -438,7 +441,7 @@ private:
 		}
 		if (fel == hdsspectru::FEL_ADTS && format && !strcmp(format,"raw"))
 		{
-			/* AAC LC brut in MP4/HLS: ASC descrie nucleul; cititorul ADTS existent poate citi si SBR/PS. */
+			/* Raw AAC LC in MP4/HLS: ASC describes the core; existing ADTS reader can also read SBR/PS. */
 			const GValue *v = gst_structure_get_value(s,"codec_data");
 			GstBuffer *cfg = v && GST_VALUE_HOLDS_BUFFER(v) ? gst_value_get_buffer(v) : NULL;
 			GstMapInfo h;
@@ -480,7 +483,7 @@ private:
 				if (i+lung > rest.size()) break;
 				if (fel == hdsspectru::FEL_ADTS)
 				{
-					/* Debitul din cadre: durata lor nu depinde de cat de repede trimite serverul. */
+					/* Bitrate from frames: their duration does not depend on how fast the server sends. */
 					static const int rate_adts[13] = {96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000,7350};
 					adts_octeti += lung;
 					adts_secunde += 1024.0 * ((rest[i+6] & 3) + 1) / rate_adts[(rest[i+2] >> 2) & 15];

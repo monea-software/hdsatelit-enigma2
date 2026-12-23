@@ -17,6 +17,14 @@ HDS_XBOX_MASINI:append:h9se = " h9se"
 # identic). Tot cu :append pe masina (RZC0512A, la unirea in r10): in valoarea listei ar fi schimbat semnaturile tuturor
 # masinilor (do_hds_xbox_config din hds-xbox-kernel.bbclass, hdsatelit-base, hdsatelit-drivere-feed), deci nucleele seriei r10.
 HDS_XBOX_MASINI:append:multibox = " multibox"
+# DTU1812A (18.12.2026): Dreambox One/Two (linux-dreambox-meson64 4.9.269). The kernel gets the Xbox modules from
+# xbox-linux-49-meson64.patch and xbox-usb-meson64.cfg (dynamic-layers/dream-layer/linux-meson64); with
+# MEDIA_SUBDRV_AUTOSELECT=y TDA18250 comes out as a module from the select of DVB_USB_DIB0700, so both machines are in
+# HDS_XBOX_TDA_MODUL too. With :append on the machine, so the list value and the signatures of the other machines stay.
+HDS_XBOX_MASINI:append:dreamone = " dreamone"
+HDS_XBOX_MASINI:append:dreamtwo = " dreamtwo"
+HDS_XBOX_TDA_MODUL:append:dreamone = " dreamone"
+HDS_XBOX_TDA_MODUL:append:dreamtwo = " dreamtwo"
 HDS_XBOX_DISPONIBIL = "${@'1' if d.getVar('MACHINE') in (d.getVar('HDS_XBOX_MASINI') or '').split() else '0'}"
 HDS_XBOX_IN_IMAGINE = "${@' hdsatelit-tunere-usb' if d.getVar('HDS_XBOX_DISPONIBIL') == '1' else ''}"
 # ZHS0512A (05.12.2026, 08:20): pe nucleul linux-airdigital 4.10.12 (h7, h17) defconfig-ul are MEDIA_SUBDRV_AUTOSELECT=y, deci
@@ -41,6 +49,15 @@ HDS_XBOX_TDA_MODUL:append:h17 = " h17"
 HDS_XBOX_MASINI:append:dagsmv200 = " dagsmv200"
 HDS_XBOX_MASINI:append:et1x000 = " et1x000"
 HDS_XBOX_TDA_MODUL:append:et1x000 = " et1x000"
+# ZGK1612A: the 4.4.176 airdigital kernels get TDA18250 as a module from the H8 tuner patch (linux-airdigital_4.4.176.bbappend).
+HDS_XBOX_TDA_MODUL:append:h8se = " h8se"
+HDS_XBOX_TDA_MODUL:append:h9se = " h9se"
+HDS_XBOX_TDA_MODUL:append:h9combo = " h9combo"
+HDS_XBOX_TDA_MODUL:append:h9combose = " h9combose"
+# PXB2012: the abcom 4.4.176 kernel (pulse4k, pulse4kmini, also moved by ZGK1612A) gets TDA18250 as a module from the same
+# H8 tuner patch (recipes-local/abcom-kernel/linux-abcom_4.4.176.bb).
+HDS_XBOX_TDA_MODUL:append:pulse4k = " pulse4k"
+HDS_XBOX_TDA_MODUL:append:pulse4kmini = " pulse4kmini"
 
 # Dinobot loads a private DVB stack. Keep the firmware package required by
 # the image catalog and feed, without claiming Linux Xbox driver support.
@@ -50,3 +67,10 @@ HDS_XBOX_TDA_MODUL:remove:u57 = "u57"
 HDS_XBOX_TDA_MODUL:remove:u571 = "u571"
 HDS_XBOX_IN_IMAGINE:u57 = " hdsatelit-tunere-usb"
 HDS_XBOX_IN_IMAGINE:u571 = " hdsatelit-tunere-usb"
+
+# DTU1812A (18.12.2026): Qviart OG 2S 4K (linux-qviart 4.4.176). The kernel gets the H8 tuner patch and fragment
+# (recipes-local/qviart-kernel), so TDA18250 is a module and the machine joins both lists, instead of the feed-only
+# COMPATIBLE_MACHINE:og2s4k of hdsatelit-tunere-usb (OGS1712A). With :append on the machine, so the list value and the
+# signatures of the other machines stay.
+HDS_XBOX_MASINI:append:og2s4k = " og2s4k"
+HDS_XBOX_TDA_MODUL:append:og2s4k = " og2s4k"

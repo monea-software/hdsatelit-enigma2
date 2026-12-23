@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Desen compact pentru lista clasica, fara decodari sau retea in randuri."""
+"""Compact design for classic list, no decoding or network in rows."""
 import math
 import unicodedata
 
@@ -63,7 +63,7 @@ class Desen:
 		return self.spatii[nr]
 
 	def pas(self, nr):
-		"""Inaltimea unui rand de text in fontul nr (distanta dintre doua randuri)."""
+		"""Height of a text row in font nr (distance between two rows)."""
 		if nr not in self.pasi:
 			f = self.fontul(nr)
 			def inalt(t):
@@ -72,9 +72,9 @@ class Desen:
 		return self.pasi[nr]
 
 	def linii(self, text, nr, w):
-		"""Randuri intregi care incap in w, rupte intre cuvinte; un cuvant mai lung decat randul se rupe pe litere.
-		Numarul de cuvinte al unui rand se cauta prin dublare, apoi binar: se masoara numai bucati cat un rand sau
-		doua, nu tot restul textului."""
+		"""Whole rows that fit in w, broken between words; a word longer than the row is broken by letters. Number
+		of words in a row is searched by doubling, then binary: only chunks the size of a row or two are
+		measured, not the whole text."""
 		cheie = (text, nr, w)
 		if cheie in self.randuri:
 			return self.randuri[cheie]
@@ -111,7 +111,7 @@ class Desen:
 		return rez
 
 	def scurt(self, text, nr, w):
-		"""Masurare in fontul desenat; nu lasam jumatati de litere sau semne compuse."""
+		"""Measurement in drawn font; we don't leave half-letters or compound signs."""
 		cheie = (text, nr, w)
 		if cheie in self.masuri:
 			return self.masuri[cheie]
@@ -142,15 +142,15 @@ class Desen:
 		if text and not centru and not _dreaptaStanga(text):
 			s = self.spatiu(nr)
 			if 0 < s <= x:
-				# Derularea randului ales (lib/gui/elabel.cpp, eDerulare::drawLine) numara drept depasire si cerneala
-				# primei litere care iese putin in stanga originii ei (J la fonturile imaginii): un titlu care incape
-				# era mutat cu cativa pixeli si J-ul taiat. Cu un spatiu in fata, prima litera ramane in dreptunghi;
-				# dreptunghiul porneste cu latimea spatiului mai la stanga, deci textul se vede in acelasi loc.
+				# Scrolling the selected row (lib/gui/elabel.cpp, eDerulare::drawLine) counts as overflow and the ink of the
+				# first letter protruding slightly to the left of its origin (J in image fonts): a title that fits was shifted by
+				# a few pixels and the J was cut. With a space in front, the first letter remains in the rectangle; the rectangle
+				# starts with the width of the space further to the left, so the text is visible in the same place.
 				text, x, w = " " + text, x - s, w + s
 		steaguri = RT_VALIGN_CENTER | RT_HALIGN_CENTER
 		if not centru:
-			# Acelasi rand de baza in toate celulele: randul fontului e centrat, nu conturul literelor (altfel
-			# "Actualitate…" sta mai jos decat "Povești și călătorii", care are virgule sub litere).
+			# Same baseline in all cells: the font row is centered, not the letter outline (otherwise
+			# "Actualitate…" sits lower than "Povești și călătorii", which has commas below letters).
 			steaguri, rand = 0, self.pas(nr)
 			if rand < h:
 				dy = (h - rand) // 2
@@ -161,7 +161,7 @@ class Desen:
 		return (M.TYPE_TEXT, x, y, max(1, w), max(1, h), 0, 0, "", None, None, c, c)
 
 	def card(self, x, y, w, h, c, chenar=None):
-		"""Benzi native cu colturi rotunde. Fara fisiere temporare sau pixmapi mari."""
+		"""Native strips with rounded corners. No temporary files or large pixmaps."""
 		if w < 4 or h < 4:
 			return []
 		r = min(self.px(8), w // 2, h // 2)
@@ -183,7 +183,7 @@ class Desen:
 	def sigla(self, x, y, l, pix, nume):
 		rez = self.card(x, y, l, l, self.c("hdsTrack", 0x002A3350))
 		if pix is not None:
-			# ePicLoad a pastrat raportul imaginii in patratul cerut.
+			# ePicLoad kept the image aspect ratio in the required square.
 			rez.append((M.TYPE_PIXMAP_ALPHABLEND, x, y, l, l, pix))
 		else:
 			rez.append(self.text(x, y, l, l, initiale(nume), 2, activ=True, centru=True))

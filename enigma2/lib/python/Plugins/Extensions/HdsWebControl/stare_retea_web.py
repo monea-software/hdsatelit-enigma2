@@ -2,21 +2,21 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# stare_retea_web.py: pictograma retelei in antetul paginilor web (HdsWebControl), perechea pictogramei din barele de
-# pe televizor (din 0.4.4). Aceeasi stare, prin aceeasi functie: Components/HdsStareRetea.stare().
+# stare_retea_web.py: network icon in the web page header (HdsWebControl), counterpart of the icon in the TV
+# bars (from 0.4.4). Same status, via the same function: Components/HdsStareRetea.status().
 #
-#   GET /api/state-network   (poarta comuna a HdsJsonResource: retea locala, apoi cookie-ul browserului sau ?token=)
-#       -> {"result": true, "cod": "ok"|"fara_internet"|"fara_router"|"verific", "fel": "cablu"|"wifi",
-#           "treapta": 0..4, "pictograma": <cheia>, "titlu": <textul la trecerea mouse-ului>, "svg": <desenul>}
+#   GET /api/state-network (common gateway of HdsJsonResource: local network, then browser cookie or ?token=)
+#       -> {"result": true, "code": "ok"|"fara_internet"|"fara_router"|"verifying", "type":
+#           "cable"|"wifi", "level": 0..4, "icon": <key>, "title": <tooltip text>, "svg": <drawing>}
 #
-# Desenele sunt SVG-urile din Google Stitch (proiectul "HD Satelit - interfata web receptor", sistemul de design
-# "HD Satelit Control", ecranul "Pictograme retea - bara de informatii"), la 40x30: cablu = monitor cu mufa de retea si
-# cablul in jos; Wi-Fi = trei arce si un punct, treptele stinse la 30%; insigna jos-dreapta: verde cu bifa (internetul
-# merge), chihlimbar cu glob taiat (routerul nu are internet), rosu cu X (fara legatura cu routerul); "se verifica" fara
-# insigna, la 60%. Din aceleasi desene unealta skinului (skin/tools/fa_pictograme_retea.py) face pozele
-# HDSatelit/retea/<cheie>.png (48x36) si <cheie>@2x.png (96x72) pentru televizor.
+# The drawings are the SVGs from Google Stitch ("HD Satelit - receiver web interface" project, "HD Satelit
+# Control" design system, "Network icons - info bar" screen), at 40x30: cable = monitor with network jack and cable
+# pointing down; Wi-Fi = three arcs and a dot, levels off at 30%; bottom-right badge: green with checkmark (internet
+# works), amber with crossed globe (router has no internet), red with X (no connection to router); "verifying" without
+# badge, at 60%. From the same drawings, the skin tool (skin/tools/fa_pictograme_retea.py) creates
+# HDSatelit/network/<key>.png (48x36) and <key>@2x.png (96x72) images for the TV.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare (unealta skinului si probele de pe PC il citesc direct).
+# The file imports nothing from enigma2 on load (the skin tool and PC tests read it directly).
 
 ALB = "#FFFFFF"
 INEL = "#0E1323"
@@ -24,7 +24,7 @@ VERDE = "#10B981"
 CHIHLIMBAR = "#F59E0B"
 ROSU = "#EF4444"
 
-# aceleasi chei ca Components/HdsStareRetea.PICTOGRAME
+# same keys as Components/HdsStareRetea.PICTOGRAME
 CHEI = ("cablu_ok", "cablu_fara_internet", "cablu_fara_router", "cablu_verific",
 	"wifi1_ok", "wifi2_ok", "wifi3_ok", "wifi4_ok",
 	"wifi1_fara_internet", "wifi2_fara_internet", "wifi3_fara_internet", "wifi4_fara_internet",
@@ -32,7 +32,7 @@ CHEI = ("cablu_ok", "cablu_fara_internet", "cablu_fara_router", "cablu_verific",
 
 
 def _t(text):
-	"""Traducerea enigma2; un text gol ramane gol."""
+	"""Translation enigma2; an empty text remains empty."""
 	if not text:
 		return text or ""
 	try:
@@ -50,7 +50,7 @@ def _linie(d, latime, op=None):
 
 
 def _cablu(op=None, scos=False):
-	"""Monitorul cu piciorul, mufa si cablul (Stitch, 40x30). scos: mufa trasa in jos, departe de picior."""
+	"""Monitor with stand, jack, and cable (Stitch, 40x30). unplugged: jack pulled down, away from the stand."""
 	parti = ['<rect x="8" y="4" width="24" height="15" rx="2" stroke="%s"%s stroke-width="1.6" fill="none"/>'
 		% (ALB, _op("stroke-opacity", op))]
 	if scos:
@@ -68,8 +68,8 @@ ARCE_CENTRU = ("M16 19C18 17 22 17 24 19", "M12.5 15C16.5 11.5 23.5 11.5 27.5 15
 
 
 def _wifi(aprinse, op_aprins=None, centrat=False):
-	"""Punctul si cele trei arce (Stitch, 40x30). aprinse = cate trepte sunt pline (1 = numai punctul, 4 = tot);
-	celelalte la 30%. centrat: fara loc pentru insigna (starea "se verifica")."""
+	"""Dot and three arcs (Stitch, 40x30). lit = how many levels are full (1 = dot only, 4 = all);
+	others at 30%. centered: no room for badge ("verifying" status)."""
 	cx = 20 if centrat else 16
 	op_punct = op_aprins if aprinse >= 1 else 0.3
 	parti = ['<circle cx="%d" cy="23" r="1.5" fill="%s"%s/>' % (cx, ALB, _op("fill-opacity", op_punct))]
@@ -91,7 +91,7 @@ def _insigna(fel):
 
 
 def corp_svg(cheie):
-	"""Elementele desenului (fara <svg>) pentru o cheie din CHEI; "" pentru o cheie necunoscuta."""
+	"""Drawing elements (without <svg>) for a key in KEYS; "" for an unknown key."""
 	if cheie == "cablu_ok":
 		return _cablu() + _insigna("ok")
 	if cheie == "cablu_fara_internet":
@@ -124,7 +124,7 @@ SVG = dict((k, svg(k)) for k in CHEI)
 
 
 def stare(R=None):
-	"""Raspunsul pentru GET /api/state-network (si pentru antetul facut pe receptor). `R` = HdsStareRetea (probele)."""
+	"""Response for GET /api/state-network (and for the header created on the receiver). `R` = HdsStareRetea (tests)."""
 	if R is None:
 		from Components import HdsStareRetea as R
 	st = R.stare()
@@ -146,7 +146,7 @@ def stare(R=None):
 
 
 def aratata(R):
-	"""Setarea "Arata pictograma internetului in bare" (HdsStareRetea.pictograma_aratata); la orice eroare da."""
+	"""Setting "Show internet icon in bars" (HdsStareRetea.pictograma_aratata); on any error it gives."""
 	try:
 		return bool(R.pictograma_aratata())
 	except Exception:
@@ -154,7 +154,7 @@ def aratata(R):
 
 
 def rute(baza):
-	"""Resursele de sub /api: {nume: resursa}. `baza` e HdsJsonResource din plugin.py."""
+	"""Resources under /api: {name: resource}. `baza` is HdsJsonResource from plugin.py."""
 
 	class StareReteaResource(baza):
 		def render_GET(self, request):
@@ -167,17 +167,17 @@ def rute(baza):
 	return {b"state-network": StareReteaResource()}
 
 
-# ---------------------------------------------------------------- antetul paginilor (cadru_web.antetHtml)
-# Desenele stau o singura data in pagina, ca <symbol id="hr-<cheie>"> (langa iconitele cadrului); pictograma din antet
-# si cea din cardul paginii /network sunt un <svg><use href="#hr-<cheie>"/></svg>, iar scriptul schimba numai href-ul
-# (fara innerHTML).
+# ---------------------------------------------------------------- page header (cadru_web.antetHtml) Drawings
+# stay only once in the page, as <symbol id="hr-<key>"> (next to frame icons); the icon in the header and the one
+# in the /network page card are an <svg><use href="#hr-<key>"/></svg>, and the script only changes the href (without
+# innerHTML).
 
 SIMBOLURI = ('<svg class="hds-simboluri" aria-hidden="true" focusable="false" width="0" height="0" fill="none">%s</svg>'
 	% "".join('<symbol id="hr-%s" viewBox="0 0 40 30">%s</symbol>' % (k, corp_svg(k)) for k in CHEI))
 
 
 def folosire_svg(cheie, latime=40, inaltime=30):
-	"""Pictograma ca trimitere la simbolul ei (cheie necunoscuta: "se verifica" pe cablu)."""
+	"""Icon as a reference to its symbol (unknown key: "verifying" on cable)."""
 	if cheie not in CHEI:
 		cheie = "cablu_verific"
 	return ('<svg width="%d" height="%d" viewBox="0 0 40 30" aria-hidden="true" focusable="false"><use href="#hr-%s"/>'
@@ -185,8 +185,8 @@ def folosire_svg(cheie, latime=40, inaltime=30):
 
 
 def antet_html():
-	"""Simbolurile si pictograma din antet, cu starea de acum (fara sa astepte prima cerere a paginii); "" la orice
-	eroare."""
+	"""Symbols and icon in the header, with current status (without waiting for the first page request); "" on any
+	error."""
 	try:
 		d = stare()
 	except Exception as eroare:
@@ -196,8 +196,8 @@ def antet_html():
 
 
 def pictograma_html(d):
-	"""Pictograma din antet; cu setarea oprita ramane in pagina, ascunsa (hidden), ca scriptul antetului s-o arate cand
-	setarea se porneste din nou."""
+	"""Header icon; with the setting off, it remains on the page, hidden, so the header script can show it when the
+	setting is turned on again."""
 	titlu = (d.get("titlu") or "").replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;").replace(">", "&gt;")
 	return ('<span class="hds-retea" id="hdsRetea" role="img" title="%s" aria-label="%s" data-cod="%s"%s>%s</span>'
 		% (titlu, titlu, d.get("cod") or "verific", "" if d.get("aratata", True) else " hidden",

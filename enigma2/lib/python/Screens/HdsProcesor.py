@@ -2,34 +2,34 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsProcesor.py: ecranul „Procesor”. Meniu > Sistem & Dispozitive.
+# HdsProcesor.py: "Processor" screen. Menu > System & Devices.
 #
-# Doua randuri (sus/jos intre ele):
-# - „Modul de lucru” (config.hds_procesor.mod din Components/HdsProcesor.py): stanga/dreapta (si tastele < > ale
-#   telecomenzii, home/end) schimba alegerea si descrierea ei, fara sa aplice nimic; OK sau Verde salveaza si aplica pe
-#   loc (seteazaMod, aceeasi functie ca pagina web /cpu); EXIT sau Rosu renunta;
-# - „Graficul”: stanga/dreapta sau OK alege ultima ora sau ultimele 30 de minute; graficul se schimba pe loc. Alegerea
-#   sta numai in RAM cat merge enigma2 (nu e o setare, nu se scrie nimic). Verde salveaza modul si de pe randul acesta.
-# Descrierea de sub randuri e a randului ales.
+# Two rows (top/bottom between them):
+# - "Working mode" (config.hds_procesor.mod from Components/HdsProcesor.py): left/right (and remote < > keys,
+#   home/end) change the choice and its description, without applying anything; OK or Green saves and applies on the
+#   spot (seteazaMod, same function as /cpu web page); EXIT or Red cancels;
+# - "Graph": left/right or OK selects the last hour or the last 30 minutes; the graph changes immediately. The selection stays only
+#   in RAM while enigma2 runs (it is not a setting, nothing is written). Green saves the mode from this row as well. The description
+# below the rows belongs to the selected row.
 #
-# Citirile vii (HdsProcesor.citire), in stanga: frecventa setata (plafonul; modul e pe primul rand) si cea de acum,
-# temperatura (galbena de la 80 °C, rosie de la 95 °C), tensiunea, procentul folosit si timpul pe fiecare treapta de la
-# pornire (procentul si durata), plus motivul pentru care plafonul e mai jos (caldura, racirea, pornirea sigura, alt
-# program), cu galben, iar cateva minute dupa revenirea plafonului, cu verde, ca receptorul s-a racit (stare_bine).
-# Cand nu e nimic de spus despre plafon, in acelasi loc, cu gri, nota: paza driverului si, fara semnul probei de
-# caldura, cand apare modul Performanta (HdsProcesor.textNotaEcran).
-# In dreapta, graficul temperaturii pe minute (HdsProcesor.istoricGrafic, desenat de HdsProcesor.desenGrafic pe un
-# eCanvas): cea mai mare temperatura din minut, banda frecventei, liniile pragurilor pe bucata de timp a modului lor,
-# cu valorile intr-o coloana in dreapta; sub el legenda si de cand exista istoricul. Istoricul il tine firul pazei si
-# cand ecranul e inchis; ecranul numai il citeste. Panza se redeseneaza numai cand se schimba ce se vede (minut nou,
-# temperatura sau frecventa minutului de acum, modul, alegerea, marimea: Istoric.semnatura), deci de 1-3 ori pe minut,
-# nu la fiecare citire; desenul il face firul gRC, nu firul enigma2. O exceptie in desen nu iese din ecran: panza se
-# umple cu fundalul (nu ramane imaginea veche).
+# Live readings (HdsProcesor.reading), on the left: set frequency (ceiling; mode is on the first row) and current one,
+# temperature (yellow from 80 °C, red from 95 °C), voltage, percentage used and time on each step since boot (percentage and
+# duration), plus the reason why the ceiling is lower (heat, cooling, safe boot, other program), in yellow, and a few minutes
+# after the ceiling returns, in green, that the receiver has cooled down (stare_bine). When there is nothing to say about
+# the ceiling, in the same place, in gray, a note: driver guard and, without the heat probe sign, when Performance mode
+# appears (HdsProcesor.textNotaEcran). On the right, the temperature graph
+# by minutes (HdsProcesor.istoricGrafic, drawn by HdsProcesor.desenGrafic on a eCanvas): highest temperature of the
+# minute, frequency band, threshold lines for the time piece of their mode, with values in a column on the right; below it
+# the legend and since when the history exists. The history is kept by the guard thread even when the screen is closed; the
+# screen only reads it. The canvas is redrawn only when the view changes (new minute, current minute temperature or frequency,
+# mode, selection, size: History.signature), so 1-3 times per minute, not at every reading; the drawing is done by the gRC
+# thread, not the enigma2 thread. An exception in the drawing does not exit the screen: the canvas is filled with the
+# background (the old image does not remain).
 #
-# Ceasul de 1,5 s merge numai cat ecranul e aratat. Un OK refuzat pune randul la loc si tine mesajul pana la tasta
-# urmatoare (cel mult EROARE_S secunde), peste improspatarea citirilor. Fara cpufreq (si daca dispare cat ecranul e
-# deschis) randurile de setare, tasta Verde, graficul si linia despartitoare se ascund, iar ecranul spune ca frecventa
-# nu se poate citi sau schimba.
+# 1,5 clock runs only while screen is shown. A refused OK restores the row and keeps the message until
+# the next key (at most EROARE_S seconds), over the reading refresh. Without cpufreq (and if it disappears
+# while screen is open) setting rows, Green key, graph and separator line hide, and screen says frequency
+# cannot be read or changed.
 
 import time
 
@@ -49,7 +49,7 @@ TREPTE_ARATATE = 5
 CEAS_MS = 1500
 EROARE_S = 8
 
-# alegerea graficului (minute, ca text), tinuta cat merge enigma2; nu se salveaza
+# graph choice (minutes, as text), kept while running enigma2; not saved
 _grafic_ales = [str(P.GRAFIC_MINUTE[0])]
 
 
@@ -116,14 +116,14 @@ class HdsProcesor(Screen, ConfigListScreen):
 		self["stare"] = StaticText("")
 		self["stare_bine"] = StaticText("")
 		self["nota"] = StaticText("")
-		self["despartitor"] = Label("")     # linia dintre citiri si grafic (in skinul HDSatelit)
+		self["despartitor"] = Label("")     # line between readings and graph (in HDSatelit skin)
 		self["grafic"] = CanvasSource()
 		self["titlu_grafic"] = StaticText("")
 		self["legenda"] = StaticText("")
 		self["istoric"] = StaticText("")
-		self.eroare = None          # (text, ceasul monoton): mesajul unui OK refuzat, tinut peste improspatare
-		self.desenat = None         # (semnatura istoricului, minute, marimea panzei, paza pornita, modul) desenate
-		self.marime = None          # marimea panzei graficului, din skin (dupa asezare)
+		self.eroare = None          # (text, monotonous clock): message of a refused OK, kept over refresh
+		self.desenat = None         # (history signature, minutes, canvas size, guard on, mode) drawn
+		self.marime = None          # graph canvas size, from skin (after layout)
 		self.culori = None
 		self.grafic = ConfigSelection(default=_grafic_ales[0],
 			choices=[(str(m), P.NUME_GRAFIC[m]) for m in P.GRAFIC_MINUTE])
@@ -151,7 +151,7 @@ class HdsProcesor(Screen, ConfigListScreen):
 		self._aplicaDisponibil(P.disponibil())
 		self.arataDescriere()
 
-	# ---- ceasul: numai cat ecranul e aratat ----
+	# ---- clock: only while screen is shown ----
 
 	def _pornesteCeasul(self):
 		self.actualizeaza()
@@ -160,10 +160,10 @@ class HdsProcesor(Screen, ConfigListScreen):
 	def _opresteCeasul(self):
 		self.ceas.stop()
 
-	# ---- setarea ----
+	# ---- setting ----
 
 	def _aplicaDisponibil(self, disp):
-		"""Fara cpufreq nu e nimic de ales: randurile de setare, tasta Verde, graficul si linia despartitoare dispar."""
+		"""Without cpufreq there is nothing to choose: setting rows, Green key, graph and separator line disappear."""
 		disp = bool(disp)
 		if disp == self.disponibil:
 			return
@@ -181,7 +181,7 @@ class HdsProcesor(Screen, ConfigListScreen):
 		self.arataDescriere()
 
 	def _randGrafic(self):
-		"""Randul ales e „Graficul”."""
+		"""Selected row is "Graph"."""
 		try:
 			rand = self["config"].getCurrent()
 		except (AttributeError, KeyError):
@@ -225,7 +225,7 @@ class HdsProcesor(Screen, ConfigListScreen):
 		self._dupaTasta()
 
 	def keyOk(self):
-		"""Pe randul „Graficul” OK trece la cealalta alegere (ca dreapta); pe primul rand salveaza modul, ca Verde."""
+		"""On "Graph" row OK switches to the other choice (like right); on the first row saves mode, like Green."""
 		if self.disponibil and self._randGrafic():
 			self.keyRight()
 			return
@@ -245,7 +245,7 @@ class HdsProcesor(Screen, ConfigListScreen):
 		if not reusit:
 			element.cancel()
 			try:
-				self["config"].invalidateCurrent()      # randul arata iar valoarea care ramane
+				self["config"].invalidateCurrent()      # row shows the remaining value again
 			except AttributeError:
 				pass
 			self._aplicaDisponibil(P.disponibil())
@@ -261,10 +261,10 @@ class HdsProcesor(Screen, ConfigListScreen):
 		config.hds_procesor.mod.cancel()
 		self.close()
 
-	# ---- graficul ----
+	# ---- graph ----
 
 	def _rendererGrafic(self):
-		"""Renderer-ul Canvas al graficului (marimea panzei vine din skin), sau None."""
+		"""Canvas renderer of the graph (canvas size comes from skin), or None."""
 		for r in getattr(self, "renderer", None) or ():
 			if getattr(r, "source", None) is self["grafic"] and getattr(r, "instance", None) is not None:
 				return r
@@ -302,21 +302,21 @@ class HdsProcesor(Screen, ConfigListScreen):
 			self.desenat = None
 
 	def _font(self, marime):
-		"""(font pentru eCanvas.writeText, marimea folosita la asezare): „Regular” la marimea data, marita de
-		Marimea textului ca textele skinului, cu functia comuna a fonturilor puse din cod (Components/HdsMarireText:
-		fontul HD Satelit si sub un skin strain; cu HDSatelit ales ramane "Regular")."""
+		"""(font for eCanvas.writeText, size used for layout): "Regular" at given size, enlarged by Text size
+		like skin texts, with the common function of fonts set from code (Components/HdsMarireText: HD Satelit
+		font and under a foreign skin; with HDSatelit chosen it remains "Regular")."""
 		from Components import HdsMarireText as MT
 		return MT.fontCod("Regular", marime), MT.marimeCod(marime)
 
 	def _text(self, nume, text):
-		"""setText numai la schimbare (eticheta nu se redeseneaza degeaba la fiecare improspatare)."""
+		"""setText only on change (label is not redrawn unnecessarily at every refresh)."""
 		if self[nume].getText() != text:
 			self[nume].setText(text)
 
 	def deseneazaGrafic(self):
-		"""Redeseneaza panza numai cand se schimba ce se vede (Istoric.semnatura: minut nou, temperatura, frecventa,
-		caldura sau modul minutului de acum; alegerea, marimea, modul, paza pornita). O exceptie nu iese din ecran: se
-		scrie in jurnal, iar panza se umple cu fundalul (nu ramane desenul vechi, care ar minti)."""
+		"""Redraws canvas only when what is visible changes (History.signature: new minute, temperature, frequency, heat
+		or mode of current minute; choice, size, mode, guard on). An exception does not go out of screen: it is written to
+		log, and canvas is filled with background (old drawing does not remain, which would be false)."""
 		if not self.disponibil or not self.marime:
 			return
 		try:
@@ -368,7 +368,7 @@ class HdsProcesor(Screen, ConfigListScreen):
 					aliniere.get(op[7], RT_HALIGN_LEFT) | RT_VALIGN_CENTER)
 		panza.flush()
 
-	# ---- citirile vii ----
+	# ---- live readings ----
 
 	def actualizeaza(self):
 		try:
@@ -410,8 +410,8 @@ class HdsProcesor(Screen, ConfigListScreen):
 					self[w % i].hide()
 		eroare = self._eroareActiva()
 		text = eroare if eroare else P.textMotivCitire(d)
-		bine = not eroare and P.racitCitire(d)       # „s-a racit”: vestea buna, cu verde
+		bine = not eroare and P.racitCitire(d)       # "cooled down": good news, in green
 		self["stare"].setText("" if bine else text)
 		self["stare_bine"].setText(text if bine else "")
-		# nota gri sta in acelasi loc: numai cand nu e nimic de spus despre plafon
+		# gray note stays in the same place: only when there is nothing to say about the ceiling
 		self._text("nota", "" if text else P.textNotaEcran(d.get("paza_driver"), bool(disp)))

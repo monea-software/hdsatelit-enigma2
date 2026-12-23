@@ -2,33 +2,33 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsDosareInregistrari.py: dosarele inregistrarilor ("Recording Locations"). O singura logica pentru ecranul de pe
-# televizor (Screens/RecordPaths.py, RecordPathsSettings; entryID RecordPaths) si pentru pagina web
-# /recording-locations (Plugins/Extensions/HdsWebControl/disc_web.py).
+# HdsDosareInregistrari.py: recording folders ("Recording Locations"). Single logic for the TV screen
+# (Screens/RecordPaths.py, RecordPathsSettings; entryID RecordPaths) and for the /recording-locations
+# web page (Plugins/Extensions/HdsWebControl/disc_web.py).
 #
-# Randurile ecranului (dupa config.usage.setup_level, ca pe televizor):
+# Screen rows (after config.usage.setup_level, as on TV):
 #   - Expert: "Default movie location" (config.usage.default_path), "Timer record location" (timer_path), "Instant
-#     record location" (instantrec_path); altfel numai "Movie location" (default_path);
-#   - mereu "Timeshift location" (timeshift_path).
-# Alegerile fiecarui rand: dosarele tinute minte (config.movielist.videodirs, la timeshift
-# config.usage.allowed_timeshift_paths) plus valoarea de acum; la temporizator si la inregistrarea imediata, inainte, si
-# cele trei stiluri <Default movie location>, <Current movielist location>, <Last timer location>.
-# Un dosar nou se alege navigand (Screens/LocationBox.py, MovieLocationBox si TimeshiftLocationBox): radacina e lista
-# discurilor montate (harddiskmanager.getMountedPartitions, ca FileList), fara dosarele sistemului (DOSARE_OPRITE,
-# aceleasi ca inhibitDirs din LocationBox); dosarul ales se adauga in lista tinuta minte (autoAdd). La timeshift, sub
-# MIN_LIBER_TIMESHIFT_MB liberi se cere o confirmare (minFree din TimeshiftLocationBox, aceeasi limita ca in
-# servicedvb.cpp). Un dosar in care nu se poate scrie nu se pune (checkReadWriteDir). Salvarea: valorile puse in
-# config.usage.* si save() fiecare (RecordPathsSettings.save).
-# Din meniul navigatorului (editDir): dosar nou in dosarul de acum (numai un nume, fara cale), stergerea unui dosar gol
-# si scoaterea unui dosar din lista tinuta minte, ambele dupa o intrebare.
+#     record location" (instantrec_path); otherwise only "Movie location" (default_path);
+#   - always "Timeshift location" (timeshift_path).
+# Choices for each row: remembered folders (config.movielist.videodirs, for timeshift
+# config.usage.allowed_timeshift_paths) plus the current value; for timer and immediate recording, previously, and the
+# three styles <Default movie location>, <Current movielist location>, <Last timer location>. A new
+# folder is chosen by navigating (Screens/LocationBox.py, MovieLocationBox and TimeshiftLocationBox): the root is the
+# list of mounted disks (harddiskmanager.getMountedPartitions, like FileList), without system folders (DOSARE_OPRITE,
+# same as inhibitDirs from LocationBox); the chosen folder is added to the remembered list (autoAdd). For timeshift,
+# under MIN_LIBER_TIMESHIFT_MB free, a confirmation is requested (minFree from TimeshiftLocationBox, same
+# limit as in servicedvb.cpp). A folder that is not writable is not added (checkReadWriteDir). Saving: values set
+# in config.usage.* and save() each (RecordPathsSettings.save).
+# From the navigator menu (editDir): new folder in the current folder (only a name, no path), deleting an empty folder
+# and removing a folder from the remembered list, both after a prompt.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau setarile, discurile si navigatorul lor.
+# File imports nothing from enigma2 on load: PC tests provide settings, disks, and their navigator.
 
 import os
 
-# Screens/LocationBox.py: inhibitDirs din MovieLocationBox si TimeshiftLocationBox (testul le compara)
+# Screens/LocationBox.py: inhibitDirs from MovieLocationBox and TimeshiftLocationBox (test compares them).
 DOSARE_OPRITE = ("/bin", "/boot", "/dev", "/etc", "/lib", "/proc", "/sbin", "/sys", "/usr", "/var")
-# TimeshiftLocationBox: minFree (MB, 1 MB = 1000000 octeti, ca LocationBox.select)
+# TimeshiftLocationBox: minFree (MB, 1 MB = 1000000 bytes, like LocationBox.select)
 MIN_LIBER_TIMESHIFT_MB = 1024
 
 RAND_IMPLICIT = "implicit"
@@ -47,7 +47,7 @@ def _(text):
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -66,7 +66,7 @@ def _config(config=None):
 
 
 def stiluri():
-	"""Stilurile ca alegeri ConfigSelection: (cheie, text tradus)."""
+	"""Styles as ConfigSelection choices: (key, translated text)."""
 	return [(k, _(t)) for k, t in STILURI]
 
 
@@ -74,7 +74,7 @@ def expert(config=None):
 	return _config(config).usage.setup_level.index >= 2
 
 
-# ------------------------------------------------------------------ alegerile (RecordPathsSettings.initConfigList)
+# ------------------------------------------------------------------ choices (RecordPathsSettings.initConfigList)
 
 def _cuNumeDiscuri(values):
 	try:
@@ -92,7 +92,7 @@ def _cuNumeDiscuri(values):
 
 
 def alegeriImplicit(config=None, valoare=None):
-	"""Dosarele tinute minte, plus valoarea de acum a locului implicit, daca lipseste din ele."""
+	"""Remembered folders, plus current value of default location, if missing from them."""
 	config = _config(config)
 	tmp = config.movielist.videodirs.value
 	valoare = config.usage.default_path.value if valoare is None else valoare
@@ -103,7 +103,7 @@ def alegeriImplicit(config=None, valoare=None):
 
 
 def alegeriCuStiluri(valoare, config=None):
-	"""Pentru temporizator si inregistrarea imediata: stilurile, apoi dosarele tinute minte (si valoarea de acum)."""
+	"""For timer and instant recording: styles, then remembered folders (and current value)."""
 	config = _config(config)
 	tmp = config.movielist.videodirs.value
 	if valoare not in tmp and valoare not in CHEI_STILURI:
@@ -113,7 +113,7 @@ def alegeriCuStiluri(valoare, config=None):
 
 
 def alegeriTimeshift(valoare, config=None):
-	"""Dosarele permise pentru timeshift, plus valoarea de acum."""
+	"""Allowed folders for timeshift, plus current value."""
 	config = _config(config)
 	tmp = config.usage.allowed_timeshift_paths.value
 	if valoare not in tmp:
@@ -137,14 +137,14 @@ def alegeri(rand, valoare, config=None):
 
 
 def randuriVazute(config=None):
-	"""Randurile ecranului, in ordine, dupa nivelul utilizatorului."""
+	"""Screen rows, in order, by user level."""
 	if expert(config):
 		return (RAND_IMPLICIT, RAND_TEMPORIZATOR, RAND_IMEDIAT, RAND_TIMESHIFT)
 	return (RAND_IMPLICIT, RAND_TIMESHIFT)
 
 
 def eticheta(rand, config=None):
-	"""Textul randului pe televizor."""
+	"""Text of the row on TV."""
 	if rand == RAND_IMPLICIT:
 		return _("Default movie location") if expert(config) else _("Movie location")
 	return {RAND_TEMPORIZATOR: _("Timer record location"), RAND_IMEDIAT: _("Instant record location"),
@@ -152,7 +152,7 @@ def eticheta(rand, config=None):
 
 
 def titluAlegere(rand, config=None):
-	"""Textul de sus al ecranului de alegere a dosarului (LocationBox), pentru acel rand."""
+	"""Top text of the folder selection screen (LocationBox), for that row."""
 	if rand == RAND_IMPLICIT:
 		return eticheta(rand, config)
 	return {RAND_TEMPORIZATOR: _("Initial location in new timers"),
@@ -161,14 +161,14 @@ def titluAlegere(rand, config=None):
 
 
 def textAlegere(alegere):
-	"""(cheie, text) pentru o alegere: stilurile au textul lor, dosarele se arata ca atare."""
+	"""(key, text) for a choice: styles have their own text, folders are displayed as such."""
 	if isinstance(alegere, tuple):
 		return alegere[0], alegere[1]
 	return alegere, alegere
 
 
 def randuri(config=None):
-	"""[{cheie, text, valoare, alegeri: [[cheie, text]], titlu_alegere}] pentru ecran si pagina."""
+	"""[{key, text, value, choices: [[key, text]], titlu_alegere}] for screen and page."""
 	config = _config(config)
 	rez = []
 	for rand in randuriVazute(config):
@@ -183,10 +183,10 @@ def randuri(config=None):
 	return rez
 
 
-# ------------------------------------------------------------------ verificarea si salvarea
+# ------------------------------------------------------------------ verification and saving
 
 def poateScrie(valoare):
-	"""RecordPathsSettings.checkReadWriteDir: un stil sau un dosar in care se poate scrie (fileExists(x, "w"))."""
+	"""RecordPathsSettings.checkReadWriteDir: a style or a folder that is writable (fileExists(x, "w"))."""
 	if valoare in CHEI_STILURI:
 		return True
 	try:
@@ -200,7 +200,7 @@ def textNuSePoateScrie(dosar):
 
 
 def salveaza(implicit, temporizator, imediat, timeshift, config=None):
-	"""RecordPathsSettings.save: cele patru valori puse si salvate (save() fiecare)."""
+	"""RecordPathsSettings.save: the four values set and saved (save() each)."""
 	u = _config(config).usage
 	u.default_path.value = implicit
 	u.timer_path.value = temporizator
@@ -219,13 +219,13 @@ def valori(config=None):
 
 
 def listaTinuta(rand, config=None):
-	"""Lista tinuta minte a randului (bookmarks in LocationBox): videodirs, la timeshift allowed_timeshift_paths."""
+	"""The remembered list of the row (bookmarks in LocationBox): videodirs, for timeshift allowed_timeshift_paths."""
 	config = _config(config)
 	return config.usage.allowed_timeshift_paths if rand == RAND_TIMESHIFT else config.movielist.videodirs
 
 
 def adaugaInLista(element, dosar):
-	"""LocationBox.selectConfirmed cu autoAdd: dosarul ales intra in lista, ordonata, si lista se salveaza."""
+	"""LocationBox.selectConfirmed with autoAdd: the chosen folder is added to the list, sorted, and the list is saved."""
 	semne = element.value[:]
 	if dosar not in semne:
 		semne.append(dosar)
@@ -236,7 +236,7 @@ def adaugaInLista(element, dosar):
 
 
 def scoateDinLista(element, dosar):
-	"""Scoaterea unui dosar din lista tinuta minte (LocationBox.removeBookmark, apoi salvarea listei)."""
+	"""Removing a folder from the remembered list (LocationBox.removeBookmark, then saving the list)."""
 	semne = [x for x in element.value if x != dosar]
 	if semne != element.value:
 		element.value = semne
@@ -245,10 +245,10 @@ def scoateDinLista(element, dosar):
 	return False
 
 
-# ------------------------------------------------------------------ navigarea (LocationBox, FileList)
+# ------------------------------------------------------------------ navigation (LocationBox, FileList)
 
 def dosarOprit(cale):
-	"""FileList.inParentDirs(cale, inhibitDirs): calea reala incepe cu unul dintre dosarele sistemului."""
+	"""FileList.inParentDirs(path, inhibitDirs): the real path starts with one of the system folders."""
 	real = os.path.realpath(cale)
 	return any(real.startswith(p) for p in DOSARE_OPRITE)
 
@@ -258,8 +258,8 @@ def _cuBara(cale):
 
 
 def radacini(hm=None, navigator=None, ordine=None, tabel=None):
-	"""Discurile montate, ca prima pagina a navigatorului (FileList.changeDir(None)): [{cale, nume, fel}], cele
-	detasabile primele, memoria interna ultima."""
+	"""Mounted disks, as the first page of the navigator (FileList.changeDir(None)): [{path, name, type}],
+	removable ones first, internal memory last."""
 	if hm is None:
 		from Components.Harddisk import harddiskmanager as hm
 	if navigator is None:
@@ -287,8 +287,8 @@ def _sub(cale, baza):
 
 
 def dosarPermis(cale, radacini_=None, **k):
-	"""Calea (cu separatorul la sfarsit) daca e un dosar la care se ajunge navigand: sub unul dintre discurile montate
-	(si dupa legaturi), nu un dosar al sistemului, fara "..", fara caractere de control; altfel None."""
+	"""The path (with the separator at the end) if it is a folder reached by navigating: under one of the mounted
+	disks (and after links), not a system folder, no "..", no control characters; otherwise None."""
 	if not cale or not os.path.isabs(cale) or any(c in cale for c in "\x00\r\n"):
 		return None
 	if ".." in cale.replace("\\", "/").split("/"):
@@ -311,8 +311,8 @@ def cheieSortare(nume):
 
 
 def dosare(cale, radacini_):
-	"""Dosarele din `cale` (fara fisiere), ca FileList cu showFiles=False: [{cale, nume}], fara cele ale sistemului, si
-	parintele: o cale, sau None cand parintele e lista discurilor (din radacina unui disc)."""
+	"""Folders in `cale` (no files), like FileList with showFiles=False: [{path, name}], without system ones, and
+	parent: a path, or None when parent is the list of disks (from the root of a disk)."""
 	try:
 		nume = os.listdir(cale)
 	except OSError:
@@ -339,13 +339,13 @@ def liberMB(cale):
 
 
 def destulLocTimeshift(cale):
-	"""TimeshiftLocationBox.select: fara intrebare numai cu mai mult de MIN_LIBER_TIMESHIFT_MB liberi."""
+	"""TimeshiftLocationBox.select: no prompt only with more than MIN_LIBER_TIMESHIFT_MB free."""
 	liber = liberMB(cale)
 	return liber is not None and liber > MIN_LIBER_TIMESHIFT_MB
 
 
 def faDosar(parinte, nume, esteNumeBun=None):
-	"""LocationBox.createDirCallback: un singur nume nou in dosarul de acum. (True, cale) sau (False, motivul)."""
+	"""LocationBox.createDirCallback: a single new name in the current folder. (True, path) or (False, reason)."""
 	if esteNumeBun is None:
 		from Components.HdsNavigator import isSafeName as esteNumeBun
 	if not esteNumeBun(nume):
@@ -365,7 +365,7 @@ def faDosar(parinte, nume, esteNumeBun=None):
 
 
 def stergeDosar(cale, config=None):
-	"""LocationBox.removeDirCallback: numai un dosar gol (rmdir); scos si din lista dosarelor tinute minte."""
+	"""LocationBox.removeDirCallback: only an empty folder (rmdir); also removed from the remembered folder list."""
 	try:
 		os.rmdir(cale)
 	except OSError:

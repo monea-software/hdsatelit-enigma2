@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# /media-servers (JLF1312A, 0.8.2): perechea ecranului Meniu > Setari > Retea > Servere media (Screens/HdsServereMedia.py),
-# cu aceeasi logica (Components/HdsServereMedia.py): starea serverelor, pornit/oprit (prima pornire aduce pachetul din
-# feed), motorul DLNA si dosarele. Poarta JSON comuna cere POST si CSRF pentru schimbari.
+# /media-servers (JLF1312A, 0.8.2): pair of the Menu > Settings > Network > Media servers screen (Screens/HdsServereMedia.py),
+# with the same logic (Components/HdsServereMedia.py): server status, start/stop (first start brings the package from
+# the feed), DLNA engine and folders. Common JSON gate requires POST and CSRF for changes.
 
 
 def N_(text):
@@ -133,7 +133,7 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:

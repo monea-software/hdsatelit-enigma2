@@ -95,6 +95,7 @@ hds_lib_python_Plugins_Extensions_HdsWebControl_install_PYTHON = \
 	lib/python/Plugins/Extensions/HdsWebControl/intrari_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/fisiere_core.py \
 	lib/python/Plugins/Extensions/HdsWebControl/fisiere_web.py \
+	lib/python/Plugins/Extensions/HdsWebControl/ftp_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/https_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/fisiere_pagina.py \
 	lib/python/Plugins/Extensions/HdsWebControl/media_web.py \
@@ -151,7 +152,9 @@ hds_lib_python_Plugins_Extensions_HdsWebControl_install_PYTHON = \
 	lib/python/Plugins/Extensions/HdsWebControl/asistenta_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/subtitrari_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/traducere_subtitrari_web.py \
+	lib/python/Plugins/Extensions/HdsWebControl/dublaj_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/vorbire_web.py \
+	lib/python/Plugins/Extensions/HdsWebControl/cititor_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/traducere_configurare_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/traducere_hbbtv_web.py
 
@@ -191,4 +194,8 @@ hds_lib_python_Plugins_Extensions_HdsWebControl_install_PYTHON += \
 	lib/python/Plugins/Extensions/HdsWebControl/calibration_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/infrared_web.py
 hds_lib_python_Plugins_Extensions_HdsWebControl_install_PYTHON += lib/python/Plugins/Extensions/HdsWebControl/tailscale_web.py
+hds_lib_python_Plugins_Extensions_HdsWebControl_install_PYTHON += lib/python/Plugins/Extensions/HdsWebControl/zerotier_web.py
+hds_lib_python_Plugins_Extensions_HdsWebControl_install_PYTHON += lib/python/Plugins/Extensions/HdsWebControl/retea_privata_web.py
+hds_lib_python_Plugins_Extensions_HdsWebControl_install_PYTHON += lib/python/Plugins/Extensions/HdsWebControl/completari_web.py
+hds_lib_python_Plugins_Extensions_HdsWebControl_install_PYTHON += lib/python/Plugins/Extensions/HdsWebControl/retea_wifi_web.py
 hds_lib_python_Plugins_Extensions_HdsWebControl_install_PYTHON += lib/python/Plugins/Extensions/HdsWebControl/cron_web.py

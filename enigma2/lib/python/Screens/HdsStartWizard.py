@@ -20,7 +20,7 @@ try:
 except Exception:
     VideoOutputModule = None
 
-# secunde pentru confirmarea rezolutiei (ca in Setari > Video): fara raspuns revine setarea de dinainte
+# seconds for resolution confirmation (like in Settings > Video): without response it reverts to the previous setting
 VIDEO_CONFIRM_SECONDS = 20
 
 
@@ -28,7 +28,7 @@ def N_(text):
     return text
 
 
-# Prezentarea este optionala. Textele schimbate urmeaza cataloagele comune.
+# Presentation is optional. Changed texts follow common catalogs.
 TEXTE_PORNIRE_SIMPLA = {
     "page1_desc": N_("Cu SUS / JOS alegi rândul, cu STÂNGA / DREAPTA sau OK schimbi valoarea.\n"
         "VERDE salvează și deschide meniul principal. ALBASTRU arată funcțiile receptorului."),
@@ -40,8 +40,8 @@ TEXTE_PORNIRE_SIMPLA = {
         "Prezentarea rămâne disponibilă în Informații, Despre imagine."),
 }
 
-# lista rezolutiilor cand iesirea video lipseste (probele de pe PC): aceleasi 8 ca pe un televizor Full HD / 4K, in
-# ordinea din Setari > Video, cu etichetele din VideoOutput.modeLabel, si modul luminat
+# resolution list when video output is missing (tests on PC): same 8 as on a Full HD TV / 4K, in the order from
+# Settings > Video, with labels from VideoOutput.modeLabel, and highlighted mode
 REZOLUTII_REZERVA = (
     ("2160p50", "2160p 4K UHD 50 Hz"),
     ("2160p", "2160p 4K UHD 60 Hz"),
@@ -56,18 +56,18 @@ REZOLUTIE_IMPLICITA = "1080p50"
 
 
 def cheieSortare(nume):
-    """cheia listei limbilor: fara semnele diacritice (NFKD, fara categoriile Mn si Cf) si fara majuscule, ca
-    „Čeština” sa stea langa „Català”, nu dupa „Türkçe”; scrierile nelatine raman la coada"""
+    """language list key: without diacritics (NFKD, without Mn and Cf categories) and without uppercase, so
+    "Čeština" stays next to "Català", not after "Türkçe"; non-Latin scripts remain at the end"""
     descompus = unicodedata.normalize("NFKD", nume)
     return "".join(c for c in descompus if unicodedata.category(c) not in ("Mn", "Cf")).casefold()
 
 
-# Dictionar multilingv integrat pentru asistentul HD Satelit
-# Textele spun numai ce face acum imaginea, verificat in cod. Asistentul are doua pagini, configurarea si prezentarea
-# imaginii.
-# Din 0.2.8 lista de pe pagina 2 nu mai sta aici. Functiile principale
-# ale receptorului sunt o singura lista, in Components/HdsFunctii.py, tradusa prin po in 13 limbi si folosita la fel de
-# "Despre imagine" si de interfata web (vezi listaFunctii mai jos).
+# Integrated multilingual dictionary for HD assistant Satelit
+# Texts only say what the image is doing now, verified in code. Assistant has two pages, configuration and image
+# presentation.
+# From 0.2.8 the list on page 2 is no longer here. Main receiver
+# functions are a single list, in Components/HdsFunctii.py, translated via po in 13 languages and used the same by
+# "About image" and the web interface (see listaFunctii below).
 WIZARD_TRANSLATIONS = {
     "ro_RO": {
         "title": "Asistent Configurare HD Satelit",
@@ -629,17 +629,157 @@ WIZARD_TRANSLATIONS = {
         "page2_help_title": "Wat der no komt",
         "page2_help_desc": "De keazen ynstellings binne bewarre op de untfanger.\n\nGRIEN of OK iepenet it haadmenu. De earste yngongen:\n„Kanaalsykjen” (toets 1), om satellyt-, kabel- of ierdske kanalen te sykjen;\n„Skûtel rjochtsje en ynstelle” (toets 2).\n\nDe assistint begjint net wer; taal en resolúsje wurde feroare fanút it menu.",
     },
+    "ar_AE": {
+        "title": "مساعد إعداد HD Satelit",
+        "step_counter": "الصفحة {0} من {1}",
+        "btn_back": "رجوع",
+        "btn_next": "متابعة",
+        "btn_finish": "القائمة الرئيسية",
+        "box_info": "جهاز الاستقبال: {0}\nمجموعة الشرائح: {1}\nالنظام: HD Satelit\n{2}\nالتنسيق: HD Satelit، البرمجة: Monea Software.",
+        "page1_title": "الإعداد: اللغة والدقة",
+        "page1_desc": "مرحبًا بك في نظام HD Satelit الجديد.\nأعلى / أسفل لاختيار السطر، يسار / يمين أو OK لتغيير القيمة.\nثم اضغط الزر الأخضر للمتابعة.",
+        "entry_lang": "اللغة",
+        "entry_video": "دقة فيديو HDMI",
+        "page1_help_title": "اللغة والدقة",
+        "page1_help_desc": "تمت ترجمة القوائم والمساعد بالكامل إلى جميع اللغات الموجودة في القائمة.\n\nتعرض القائمة فقط الدقات التي يقبلها تلفزيونك. الموصى به: 1080p 50 Hz (Full HD) أو 2160p 50 Hz (4K UHD)؛ القنوات في أوروبا تستخدم 50 Hz.\n\nلا تبقى الدقة الجديدة إلا بعد التأكيد؛ ومن دون رد، تعود الدقة السابقة بعد 20 ثانية.",
+        "page1_feature_title": "بعد الإعداد",
+        "page1_feature_desc": "تعرض الصفحة التالية الوظائف الرئيسية لجهاز الاستقبال.\n\nبعد ذلك يُغلق المساعد وتُفتح القائمة الرئيسية لجهاز الاستقبال. أول ما تجده في القائمة هو «البحث عن القنوات» (الزر 1) للعثور على القنوات، و«توجيه الهوائي وإعداده» (الزر 2).\n\nيمكنك تغيير اللغة والدقة وباقي الإعدادات في أي وقت من القائمة.",
+        "page2_title": "وظائف جهاز الاستقبال HD Satelit",
+        "page2_desc": "الوظائف الرئيسية حسب المجموعة: تنقّل باستخدام CH+ / CH- أو أعلى / أسفل.\nالأخضر أو OK: يُغلق المساعد وتُفتح القائمة الرئيسية.\nEXIT: رجوع إلى اللغة والدقة.",
+        "page2_help_title": "الخطوة التالية",
+        "page2_help_desc": "تم حفظ الإعدادات المختارة على جهاز الاستقبال.\n\nالأخضر أو OK يفتح القائمة الرئيسية. أول العناصر:\n«البحث عن القنوات» (الزر 1)، للقنوات الفضائية أو الكابلية أو الأرضية؛\n«توجيه الهوائي وإعداده» (الزر 2).\n\nلن يبدأ المساعد مرة أخرى؛ يمكن تغيير اللغة والدقة من القائمة.",
+    },
+    "bg_BG": {
+        "title": "Съветник за настройка HD Satelit",
+        "step_counter": "Страница {0} от {1}",
+        "btn_back": "Назад",
+        "btn_next": "Продължи",
+        "btn_finish": "Главно меню",
+        "box_info": "Приемник: {0}\nЧипсет: {1}\nСистема: HD Satelit\n{2}\nКоординация: HD Satelit, програмиране: Monea Software.",
+        "page1_title": "Настройка: език и резолюция",
+        "page1_desc": "Добре дошли в новата система HD Satelit.\nНАГОРЕ / НАДОЛУ избира реда, НАЛЯВО / НАДЯСНО или OK променя стойността.\nСлед това натиснете ЗЕЛЕНИЯ бутон, за да продължите.",
+        "entry_lang": "Език",
+        "entry_video": "Видео резолюция HDMI",
+        "page1_help_title": "Език и резолюция",
+        "page1_help_desc": "Менютата и съветникът са напълно преведени на всички езици от списъка.\n\nСписъкът показва само резолюциите, които телевизорът ви приема. Препоръчително: 1080p 50 Hz (Full HD) или 2160p 50 Hz (4K UHD); каналите в Европа са на 50 Hz.\n\nНовата резолюция остава само след потвърждение; без отговор предишната се връща след 20 секунди.",
+        "page1_feature_title": "СЛЕД НАСТРОЙКАТА",
+        "page1_feature_desc": "Следващата страница показва основните функции на приемника.\n\nСлед това съветникът се затваря и се отваря главното меню на приемника. Първи в менюто са „Търсене на канали“ (бутон 1), за да намерите каналите, и „Насочване и настройка на антената“ (бутон 2).\n\nЕзикът, резолюцията и другите настройки могат да се променят по всяко време от менюто.",
+        "page2_title": "Функции на приемника HD Satelit",
+        "page2_desc": "Основните функции по групи: превъртане с CH+ / CH- или НАГОРЕ / НАДОЛУ.\nЗЕЛЕН или OK: съветникът се затваря и се отваря главното меню.\nEXIT: назад към езика и резолюцията.",
+        "page2_help_title": "Какво следва",
+        "page2_help_desc": "Избраните настройки са запазени на приемника.\n\nЗЕЛЕН или OK отваря главното меню. Първи в менюто са:\n„Търсене на канали“ (бутон 1), за сателитни, кабелни или ефирни канали;\n„Насочване и настройка на антената“ (бутон 2).\n\nСъветникът не се стартира отново; езикът и резолюцията се променят от менюто.",
+    },
+    "ka_GE": {
+        "title": "HD Satelit-ის დაყენების ასისტენტი",
+        "step_counter": "გვერდი {0} ({1}-დან)",
+        "btn_back": "უკან",
+        "btn_next": "გაგრძელება",
+        "btn_finish": "მთავარი მენიუ",
+        "box_info": "მიმღები: {0}\nჩიპსეტი: {1}\nსისტემა: HD Satelit\n{2}\nკოორდინაცია: HD Satelit, პროგრამირება: Monea Software.",
+        "page1_title": "დაყენება: ენა და გარჩევადობა",
+        "page1_desc": "კეთილი იყოს თქვენი მობრძანება HD Satelit-ის ახალ სისტემაში.\nზემოთ / ქვემოთ ირჩევს სტრიქონს, მარცხნივ / მარჯვნივ ან OK ცვლის მნიშვნელობას.\nშემდეგ, გასაგრძელებლად, დააჭირეთ მწვანე ღილაკს.",
+        "entry_lang": "ენა",
+        "entry_video": "HDMI ვიდეოს გარჩევადობა",
+        "page1_help_title": "ენა და გარჩევადობა",
+        "page1_help_desc": "მენიუ და ასისტენტი სრულად არის თარგმნილი სიის ყველა ენაზე.\n\nსიაში ნაჩვენებია მხოლოდ ის გარჩევადობები, რომლებსაც თქვენი ტელევიზორი უჭერს მხარს. რეკომენდებული: 1080p 50 Hz (Full HD) ან 2160p 50 Hz (4K UHD); ევროპული არხები იყენებენ 50 Hz-ს.\n\nახალი გარჩევადობა რჩება მხოლოდ დადასტურების შემდეგ; პასუხის გარეშე, 20 წამის შემდეგ წინა ბრუნდება.",
+        "page1_feature_title": "დაყენების შემდეგ",
+        "page1_feature_desc": "მომდევნო გვერდზე ნაჩვენებია მიმღების ძირითადი ფუნქციები.\n\nამის შემდეგ ასისტენტი დაიხურება და გაიხსნება მიმღების მთავარი მენიუ. მენიუში პირველია „სკანირება“ (ღილაკი 1), არხების მოსაძებნად, და „ანტენის ორიენტაცია და დაყენება“ (ღილაკი 2).\n\nენის, გარჩევადობისა და სხვა პარამეტრების შეცვლა მენიუდან ნებისმიერ დროს შეგიძლიათ.",
+        "page2_title": "HD Satelit მიმღების ფუნქციები",
+        "page2_desc": "ძირითადი ფუნქციები ჯგუფების მიხედვით: გადაფურცლეთ CH+ / CH- ან ზემოთ / ქვემოთ ღილაკებით.\nმწვანე ან OK: ასისტენტი დაიხურება და გაიხსნება მთავარი მენიუ.\nEXIT: დაბრუნება ენასა და გარჩევადობაზე.",
+        "page2_help_title": "რა იქნება შემდეგ",
+        "page2_help_desc": "არჩეული პარამეტრები შენახულია მიმღებში.\n\nმწვანე ან OK ხსნის მთავარ მენიუს. პირველი პუნქტები:\n„სკანირება“ (ღილაკი 1), სატელიტური, საკაბელო ან მიწისზედა არხებისთვის;\n„ანტენის ორიენტაცია და დაყენება“ (ღილაკი 2).\n\nასისტენტი ხელახლა აღარ გაეშვება; ენა და გარჩევადობა მენიუდან იცვლება.",
+    },
+    "sq_AL": {
+        "title": "Asistenti i konfigurimit HD Satelit",
+        "step_counter": "Faqja {0} nga {1}",
+        "btn_back": "Mbrapa",
+        "btn_next": "Vazhdo",
+        "btn_finish": "Menyja kryesore",
+        "box_info": "Marrësi: {0}\nChipset: {1}\nSistemi: HD Satelit\n{2}\nKoordinuar nga HD Satelit, programuar nga Monea Software.",
+        "page1_title": "Konfigurimi: gjuha dhe rezolucioni",
+        "page1_desc": "Mirë se erdhe në sistemin e ri HD Satelit.\nLART / POSHTË zgjedh rreshtin, MAJTAS / DJATHTAS ose OK ndryshon vlerën.\nPastaj shtyp butonin E GJELBËR për të vazhduar.",
+        "entry_lang": "Gjuha",
+        "entry_video": "Rezolucioni i videos HDMI",
+        "page1_help_title": "Gjuha dhe rezolucioni",
+        "page1_help_desc": "Menytë dhe asistenti janë përkthyer plotësisht në të gjitha gjuhët e listës.\n\nLista tregon vetëm rezolucionet që pranon televizori yt. Rekomandohet: 1080p 50 Hz (Full HD) ose 2160p 50 Hz (4K UHD); kanalet në Evropë kanë 50 Hz.\n\nNjë rezolucion i ri mbetet vetëm pas konfirmimit; pa përgjigje, i mëparshmi kthehet pas 20 sekondash.",
+        "page1_feature_title": "PAS KONFIGURIMIT",
+        "page1_feature_desc": "Faqja tjetër tregon funksionet kryesore të marrësit.\n\nPastaj asistenti mbyllet dhe hapet menyja kryesore e marrësit. Të parat në meny janë „Kërkimi i kanaleve” (butoni 1), për të gjetur kanalet, dhe „Drejtimi dhe konfigurimi i antenës” (butoni 2).\n\nGjuha, rezolucioni dhe cilësimet e tjera mund të ndryshohen në çdo kohë nga menyja.",
+        "page2_title": "Funksionet e marrësit HD Satelit",
+        "page2_desc": "Funksionet kryesore, sipas grupeve: lëviz me CH+ / CH- ose LART / POSHTË.\nE GJELBËR ose OK: asistenti mbyllet dhe hapet menyja kryesore.\nEXIT: mbrapa te gjuha dhe rezolucioni.",
+        "page2_help_title": "Çfarë vjen më pas",
+        "page2_help_desc": "Cilësimet e zgjedhura janë ruajtur në marrës.\n\nE GJELBËR ose OK hap menynë kryesore. Të parat në meny janë:\n„Kërkimi i kanaleve” (butoni 1), për kanale satelitore, kabllore ose tokësore;\n„Drejtimi dhe konfigurimi i antenës” (butoni 2).\n\nAsistenti nuk niset më; gjuha dhe rezolucioni ndryshohen nga menyja.",
+    },
+    "uk_UA": {
+        "title": "Майстер налаштування HD Satelit",
+        "step_counter": "Сторінка {0} з {1}",
+        "btn_back": "Назад",
+        "btn_next": "Продовжити",
+        "btn_finish": "Головне меню",
+        "box_info": "Ресивер: {0}\nЧипсет: {1}\nСистема: HD Satelit\n{2}\nКоординація: HD Satelit, програмування: Monea Software.",
+        "page1_title": "Налаштування: мова та роздільність",
+        "page1_desc": "Ласкаво просимо до нової системи HD Satelit.\nУГОРУ / УНИЗ вибирає рядок, ЛІВОРУЧ / ПРАВОРУЧ або OK змінює значення.\nПотім натисни ЗЕЛЕНУ кнопку, щоб продовжити.",
+        "entry_lang": "Мова",
+        "entry_video": "Роздільність відео HDMI",
+        "page1_help_title": "Мова та роздільність",
+        "page1_help_desc": "Меню та майстер повністю перекладено всіма мовами зі списку.\n\nУ списку лише ті роздільності, які приймає твій телевізор. Рекомендовано: 1080p 50 Гц (Full HD) або 2160p 50 Гц (4K UHD); канали в Європі мають 50 Гц.\n\nНова роздільність залишається лише після підтвердження; без відповіді через 20 секунд повертається попередня.",
+        "page1_feature_title": "ПІСЛЯ НАЛАШТУВАННЯ",
+        "page1_feature_desc": "На наступній сторінці показано основні функції ресивера.\n\nПотім майстер закриється й відкриється головне меню ресивера. Перші пункти меню: «Пошук каналів» (кнопка 1), щоб знайти канали, і «Наведення та налаштування антени» (кнопка 2).\n\nМову, роздільність та інші параметри можна будь-коли змінити в меню.",
+        "page2_title": "Функції ресивера HD Satelit",
+        "page2_desc": "Основні функції за групами: гортай кнопками CH+ / CH- або УГОРУ / УНИЗ.\nЗЕЛЕНА або OK: майстер закриється й відкриється головне меню.\nEXIT: назад до мови та роздільності.",
+        "page2_help_title": "Що далі",
+        "page2_help_desc": "Вибрані параметри збережено на ресивері.\n\nЗЕЛЕНА або OK відкриває головне меню. Перші пункти:\n«Пошук каналів» (кнопка 1), щоб знайти супутникові, кабельні або ефірні канали;\n«Наведення та налаштування антени» (кнопка 2).\n\nМайстер більше не запускається; мову та роздільність можна змінити в меню.",
+    },
+    "uz_UZ": {
+        "title": "HD Satelit sozlash ustasi",
+        "step_counter": "{0}-sahifa, jami {1}",
+        "btn_back": "Orqaga",
+        "btn_next": "Davom etish",
+        "btn_finish": "Bosh menyu",
+        "box_info": "Resiver: {0}\nChipset: {1}\nTizim: HD Satelit\n{2}\nMuvofiqlashtirish: HD Satelit, dasturlash: Monea Software.",
+        "page1_title": "Sozlash: til va ruxsat",
+        "page1_desc": "Yangi HD Satelit tizimiga xush kelibsiz.\nTEPAGA / PASTGA qatorni tanlaydi, CHAPGA / O‘NGGA yoki OK qiymatni o‘zgartiradi.\nKeyin davom etish uchun YASHIL tugmani bosing.",
+        "entry_lang": "Til",
+        "entry_video": "HDMI video ruxsati",
+        "page1_help_title": "Til va ruxsat",
+        "page1_help_desc": "Menyular va sozlash ustasi ro‘yxatdagi barcha tillarga to‘liq tarjima qilingan.\n\nRo‘yxatda faqat televizoringiz qabul qiladigan ruxsatlar ko‘rsatiladi. Tavsiya etiladi: 1080p 50 Hz (Full HD) yoki 2160p 50 Hz (4K UHD); Yevropa kanallari 50 Hz chastotadan foydalanadi.\n\nYangi ruxsat faqat tasdiqlangandan keyin saqlanib qoladi; javob berilmasa, 20 soniyadan keyin avvalgisi qaytadi.",
+        "page1_feature_title": "SOZLASHDAN KEYIN",
+        "page1_feature_desc": "Keyingi sahifada resiverning asosiy imkoniyatlari ko‘rsatiladi.\n\nShundan so‘ng sozlash ustasi yopiladi va resiverning bosh menyusi ochiladi. Menyuning birinchi bandlari: «Kanallarni qidirish» (1 tugmasi), kanallarni topish uchun, va «Antennani yo‘naltirish va sozlash» (2 tugmasi).\n\nTil, ruxsat va boshqa sozlamalarni istalgan vaqtda menyudan o‘zgartirish mumkin.",
+        "page2_title": "HD Satelit resiveri imkoniyatlari",
+        "page2_desc": "Asosiy imkoniyatlar guruhlar bo‘yicha: CH+ / CH- yoki TEPAGA / PASTGA bilan varaqlang.\nYASHIL yoki OK: sozlash ustasi yopiladi va bosh menyu ochiladi.\nEXIT: til va ruxsatga qaytish.",
+        "page2_help_title": "Keyin nima bo‘ladi",
+        "page2_help_desc": "Tanlangan sozlamalar resiverda saqlandi.\n\nYASHIL yoki OK bosh menyuni ochadi. Birinchi bandlar:\n«Kanallarni qidirish» (1 tugmasi): sun’iy yo‘ldosh, kabel yoki efir kanallari uchun;\n«Antennani yo‘naltirish va sozlash» (2 tugmasi).\n\nSozlash ustasi qayta ishga tushmaydi; til va ruxsat menyudan o‘zgartiriladi.",
+    },
+    "zh_CN": {
+        "title": "HD Satelit 设置向导",
+        "step_counter": "第 {0} 页，共 {1} 页",
+        "btn_back": "返回",
+        "btn_next": "继续",
+        "btn_finish": "主菜单",
+        "box_info": "接收机：{0}\n芯片组：{1}\n系统：HD Satelit\n{2}\n由 HD Satelit 协调，Monea Software 编程。",
+        "page1_title": "设置：语言和分辨率",
+        "page1_desc": "欢迎使用全新的 HD Satelit 系统。\n上 / 下选择行，左 / 右或确定键更改数值。\n然后按绿色键继续。",
+        "entry_lang": "语言",
+        "entry_video": "HDMI 视频分辨率",
+        "page1_help_title": "语言和分辨率",
+        "page1_help_desc": "菜单和向导已全部译成列表中的语言。\n\n列表仅显示您的电视支持的分辨率。\n推荐：1080p 50 Hz（Full HD）\n或 2160p 50 Hz（4K UHD）；\n欧洲的频道使用 50 Hz。\n\n新分辨率仅在确认后才会保留；\n若无回应，20 秒后恢复原分辨率。",
+        "page1_feature_title": "设置完成后",
+        "page1_feature_desc": "下一页显示接收机的主要功能。\n\n随后向导关闭，并打开接收机的主菜单。菜单中的前两项是“搜台”（按 1 键），用于搜索频道，以及“天线对准与设置”（按 2 键）。\n\n语言、分辨率和其他设置可随时在菜单中更改。",
+        "page2_title": "HD Satelit 接收机功能",
+        "page2_desc": "按组列出主要功能：用 CH+ / CH- 或上 / 下键滚动。\n绿色键或确定键：向导关闭，主菜单打开。\n退出键：返回语言和分辨率。",
+        "page2_help_title": "接下来",
+        "page2_help_desc": "所选设置已保存到接收机。\n\n按绿色键或确定键打开主菜单。前两项是：\n“搜台”（按 1 键），用于搜索卫星、有线或地面频道；\n“天线对准与设置”（按 2 键）。\n\n向导不会再次启动；语言和分辨率可在菜单中更改。",
+    },
 }
 
 
-# asistentul are doua pagini, configurarea (limba si rezolutia) si prezentarea imaginii;
-# la VERDE pe a doua se inchide si interfata deschide meniul principal. Id-ul notificarii cu meniul principal:
+# assistant has two pages, configuration (language and resolution) and image presentation;
+# at GREEN on the second it closes and the interface opens the main menu. Notification ID with main menu:
 ID_MENIU_PRINCIPAL = "HdsStartWizardMeniuPrincipal"
 
 
 def radacinaMeniuluiPrincipal():
-    """nodul meniului principal din menu.xml, gasit ca in InfoBarMenu.mainMenu (Screens/InfoBarGenerics.py), deci
-    acelasi meniu ca la tasta MENU"""
+    """main menu node from menu.xml, found as in InfoBarMenu.mainMenu (Screens/InfoBarGenerics.py), so the
+    same menu as the MENU button"""
     from Screens.Menu import mdom
     menu = mdom.getroot()
     if menu.tag == "menuxml":
@@ -653,10 +793,10 @@ def radacinaMeniuluiPrincipal():
 
 
 def deschideMeniulPrincipal():
-    """Pune meniul principal (acelasi ecran ca la tasta MENU) in coada de notificari. Asistentul ruleaza inaintea
-    interfetei (mytest.py, screensToRun), iar interfata goleste coada cand porneste (InfoBarNotifications), ca la
-    „Ce e nou” (Screens/HdsJurnalVersiuni.py): meniul apare peste imaginea TV, iar EXIT din el duce la TV.
-    Intoarce True daca meniul a intrat in coada; o eroare ramane in jurnal si nu opreste inchiderea asistentului."""
+    """Puts the main menu (same screen as MENU button) in the notification queue. Assistant runs before the interface
+    (mytest.py, screensToRun), and the interface clears the queue when it starts (InfoBarNotifications), like for "What's
+    new" (Screens/HdsJurnalVersiuni.py): menu appears over the TV image, and EXIT from it leads to TV. Returns
+    True if the menu entered the queue; an error remains in the log and does not stop the assistant from closing."""
     try:
         from Screens.Menu import MainMenu
         from Tools.Notifications import AddNotificationWithID
@@ -669,10 +809,52 @@ def deschideMeniulPrincipal():
 
 
 
+RAND_NOU_RTL = "\u200f\x8a\u200f"
+
+
+def randuriIntregi(eticheta, text):
+    """`text` broken into rows that fit in the label, for Arabic. The drawing (lib/gdi/font.cpp, renderString) turns the whole text from
+    right to left at once: after the first \\n FriBidi goes back to left to right, and Latin words (resolutions, the receiver's name)
+    broken over two rows change places, so the rows came out mixed. Whole rows, ended by the other row sign of the drawing (U+008A,
+    not a paragraph end) between two right-to-left marks, are drawn in their order."""
+    from Components import HdsMarireText as M
+    latime = eticheta.size().width()
+
+    def incape(rand):
+        eticheta.setText(rand)
+        return M.latimeRand(eticheta) <= latime
+    randuri = []
+    for paragraf in text.split("\n"):
+        if not paragraf or incape(paragraf):
+            randuri.append(paragraf)
+            continue
+        rand = ""
+        for cuvant in paragraf.split(" "):
+            nou = rand + " " + cuvant if rand else cuvant
+            if rand and not incape(nou):
+                randuri.append(rand)
+                nou = cuvant
+            rand = nou
+        randuri.append(rand)
+    eticheta.setNoWrap(0)
+    return RAND_NOU_RTL.join(randuri)
+
+
+def areFontulLimbii(lang):
+    """Chinese and Georgian letters come in the language package (po/<code>/HdsLimba.ttf, Components/HdsLimbaFont.py). With small
+    memory it is downloaded only after GREEN: until the font is on the receiver, the texts are in English, which can be read."""
+    try:
+        from Components import HdsLimbaFont
+        return HdsLimbaFont.cale(lang) is not None
+    except Exception as e:
+        print("[HdsStartWizard] fontul limbii: %r" % (e,))
+        return False
+
+
 def listaFunctii():
-    """(titlul, textul) listei de pe pagina 2: functiile principale ale receptorului din Components/HdsFunctii.py
-    (aceeasi lista ca in "Despre imagine" si in web), in limba activa, titlul cu majuscule. Modulul se incarca abia aici,
-    ca probele care incarca asistentul fara Components sa mearga; o eroare lasa chenarul gol si ramane in jurnal."""
+    """(title, text) of the list on page 2: main receiver functions from Components/HdsFunctii.py (same list
+    as in "About image" and web), in active language, title in uppercase. Module loads only here, so tests that
+    load the assistant without Components work; an error leaves the border empty and remains in the log."""
     try:
         from Components import HdsFunctii
         return HdsFunctii.majuscule(HdsFunctii.titlu()), HdsFunctii.text()
@@ -682,10 +864,10 @@ def listaFunctii():
 
 
 def _listaAlegerilor():
-    """ChoiceBox pentru listele asistentului (limba, modul video): toate actiunile hartilor lui tratate (ChoiceBox leaga
-    si DirectionActions, dar trateaza numai up / down, deci fiecare eliberare a unei sageti scria „unknown action” in
-    jurnal) si bara de derulare aratata de la deschidere (eListbox o potriveste la prima mutare a selectiei; o lista
-    lunga deschisa pe primul rand parea ca nu mai are nimic dedesubt)."""
+    """ChoiceBox for assistant lists (language, video mode): all map actions treated (ChoiceBox links and
+    DirectionActions, but treats only up / down, so each release of an arrow wrote "unknown action" in the
+    log) and scroll bar shown from opening (eListbox fits it at the first move of the selection; a long
+    list opened on the first row seemed to have nothing below)."""
     from Screens.ChoiceBox import ChoiceBox
 
     class ListaAlegerilor(ChoiceBox):
@@ -716,17 +898,17 @@ def _listaAlegerilor():
 
 class HdsStartWizard(Screen, ConfigListScreen):
     """
-    Asistentul HD Satelit de la prima pornire (Full HD 1080p nativ):
-    1. Configurare: sus limba (de la inceput limba tarii aflate la pornire, engleza cand tara nu se stie, romana numai
-       pentru Romania si Moldova: Components/HdsLimbaTara.py; textele asistentului se schimba pe loc), jos rezolutia
-       (numai modurile acceptate de televizor, cand le anunta; un mod nou ramane numai dupa confirmare, altfel revine
-       dupa 20 s). VERDE termina.
-    2. Functiile principale ale receptorului (Components/HdsFunctii.py, aceeasi lista ca in "Despre imagine" si in web),
-       optional pe ALBASTRU, pe grupe, derulate cu CH+/CH-, sus/jos sau stanga/dreapta.
-       VERDE sau OK termina: config.misc.firstrun=False pe disc, asistentul se inchide si interfata deschide meniul
-       principal (deschideMeniulPrincipal). EXIT sau ROSU: inapoi la pagina 1.
-    Pe pagina 1, EXIT nu inchide asistentul: VERDE termina cu limba salvata. Asistentul nu scrie nimic
-    in setarile tunerului; antena, canalele si reteaua se fac din meniul principal.
+    HD Assistant Satelit from first boot (Full HD 1080p native):
+    1. Configuration: top language (from the beginning the language of the country at boot, English when country is unknown,
+       Romanian only for Romania and Moldova: Components/HdsLimbaTara.py; assistant texts change on the spot), bottom resolution
+       (only modes accepted by the TV, when it announces them; a new mode remains only after confirmation, otherwise it reverts
+       after 20 s). GREEN finishes.
+    2. Main receiver functions (Components/HdsFunctii.py, same list as in "About" and web), optional on BLUE,
+       grouped, scrollable with CH+/CH-, up/down or left/right. GREEN or OK
+       finishes: config.misc.firstrun=False to disk, wizard closes and interface opens main menu
+       (deschideMeniulPrincipal). EXIT or RED: back to 1 page. On 1 page,
+    EXIT does not close wizard: GREEN finishes with language saved. Wizard does not write to tuner
+    settings; antenna, channels and network are configured from the main menu.
     """
     skinName = "HdsStartWizard"
 
@@ -755,7 +937,7 @@ class HdsStartWizard(Screen, ConfigListScreen):
 
         <widget name="FeatureTitle" position="96,488" size="1100,36" font="Bold;26" foregroundColor="#60a5fa" backgroundColor="#101522" transparent="1" valign="center" zPosition="2" />
         <eLabel position="96,528" size="1100,1" backgroundColor="#1e293b" zPosition="2" />
-        <widget name="FeatureText" position="96,538" size="1100,395" font="Regular;22" foregroundColor="#f1f5f9" backgroundColor="#101522" transparent="1" zPosition="2" />
+        <widget name="FeatureText" position="96,538" size="1100,396" font="Regular;22" foregroundColor="#f1f5f9" backgroundColor="#101522" transparent="1" zPosition="2" />
 
         <!-- Panou informativ de asistenta (dreapta) -->
         <eLabel position="1250,140" size="1,810" backgroundColor="#1e2430" zPosition="1" />
@@ -790,70 +972,70 @@ class HdsStartWizard(Screen, ConfigListScreen):
     def __init__(self, session):
         Screen.__init__(self, session)
 
-        # Componente grafice cerute de skin-ul Full HD
+        # Graphic components required by the Full HD skin
         self["Title"] = StaticText(self.tr("title"))
         self["ScreenPath"] = StaticText("")
         self["StepCounter"] = Label("")
         self["StepTitle"] = Label("")
         self["StepDesc"] = Label("")
 
-        # Panou informativ de asistenta (dreapta)
+        # Help info panel (right)
         self["HelpTitle"] = Label("")
         self["HelpDesc"] = Label("")
-        # HDSatelit: era text FIX, "Amiko Viper 4K /
-        # HiSilicon Hi3798MV200", indiferent de hardware-ul real -- pe un al doilea model ar fi aratat
-        # informatie GRESITA, nu doar generica. `Components.About.about` are deja detectie reala, testata
-        # (`getReceiverName()`/`getChipset()`, cu fallback-uri corecte pentru orice alt model/emulator) --
-        # refolosita aici, nu reinventata.
-        # HDSatelit (continuare):
-        # "HDR10" era ALT text fix, in aceeasi eticheta -- dar `hdmi_hdrtype_choices` NU
-        # exista pe driverul acestui SoC (confirmat direct pe receptor), deci HDR nu e disponibil
-        # niciodata aici -- afirmatia era falsa, nu doar negenerica. Verificat dinamic, cu acelasi mecanism
-        # deja folosit de `VideoSetup.py`/`Components.VideoOutput` ("un buton apare doar daca driverul chiar
-        # il ofera") -- daca driverul (acest SoC sau un altul, viitor) chiar expune HDR, textul il arata din
-        # nou automat, fara alta interventie manuala.
+        # HDSatelit: was FIXED text, "Amiko Viper 4K /
+        # HiSilicon Hi3798MV200", regardless of actual hardware -- on a second model it would have shown
+        # WRONG information, not just generic. `Components.About.about` already has real detection, tested
+        # (`getReceiverName()`/`getChipset()`, with correct fallbacks for any other model/emulator) -- reused
+        # here, not reinvented. HDSatelit
+        # (continuation): "HDR10"
+        # was ANOTHER fixed text, in the same label -- but `hdmi_hdrtype_choices` DOES NOT exist
+        # on this SoC driver (confirmed directly on the receiver), so HDR is never available here -- the
+        # statement was false, not just non-generic. Dynamically verified, with the same mechanism already used
+        # by `VideoSetup.py`/`Components.VideoOutput` ("a button appears only if the driver actually offers it")
+        # -- if the driver (this SoC or another, future one) actually exposes HDR, the text shows it again
+        # automatically, without further manual intervention.
         try:
             from Components.VideoOutput import VideoOutput as _VideoOutputProba
             _are_hdr = _VideoOutputProba().available("hdrtype")
         except Exception:
             _are_hdr = False
-        # Fara „60 FPS”: iesirea ramane pe frecventa modului ales (lista ofera 50 si 60 Hz, implicit 1080p 50 Hz),
-        # iar „Frecventa dupa canal” nu se ofera aici (VideoOutput.InitVideoOutput, implicit Nu).
-        # „4K” numai daca driverul ofera un mod 2160p (inainte:
-        # pe orice receptor), textul in limba aleasa (inainte numai romaneste) si creditele dupa regula casei (HD Satelit
-        # coordoneaza, Monea Software programeaza), nu „Dezvoltat de hdsatelit.com”. Se rescrie la schimbarea limbii.
+        # Without "60 FPS": output remains at the frequency of the chosen mode (list offers 50 and 60 Hz, default 1080p
+        # 50 Hz), and "Frequency by channel" is not offered here (VideoOutput.InitVideoOutput, default
+        # No). "4K" only if the driver offers a 2160p mode (before:
+        # on any receiver), text in the chosen language (before only Romanian) and credits according to house rules (HD Satelit
+        # coordinates, Monea Software programs), not "Developed by hdsatelit.com". Rewritten upon language change.
         self._are_hdr = _are_hdr
         self["BoxInfo"] = Label(self.textBoxInfo())
 
-        # Chenarul de jos: pe pagina 1 ce urmeaza dupa configurare, pe pagina 2 functiile receptorului (derulare ScrollLabel)
+        # Bottom border: on 1 page following configuration, on 2 page receiver functions (ScrollLabel scroll)
         self["FeatureTitle"] = Label("")
         self["FeatureText"] = ScrollLabel("")
 
-        # Telecomanda HD Satelit si indicatoare de taste active
+        # HD Satelit remote control and active key indicators
         self["rc"] = Pixmap()
         self["rc_glow_dpad"] = Pixmap()
         self["rc_glow_ok"] = Pixmap()
         self["rc_glow_colors"] = Pixmap()
 
-        # ROSU revine din prezentare, VERDE termina, ALBASTRU deschide prezentarea optionala.
+        # RED returns from presentation, GREEN finishes, BLUE opens optional presentation.
         self["key_red"] = StaticText("")
         self["key_green"] = StaticText("")
         self["key_yellow"] = StaticText("")
         self["key_blue"] = StaticText("")
 
-        # ConfigListScreen: pe pagina 1 limba si rezolutia, pe pagina 2 ce s-a ales (doar de citit)
+        # ConfigListScreen: on 1 page language and resolution, on 2 page what was chosen (read-only)
         self.list = []
         ConfigListScreen.__init__(self, self.list, session=session)
 
-        # pagina curenta (inainte de initWizardConfigs: notificarea limbii o citeste)
+        # current page (before initWizardConfigs: reads language notification)
         self.currentStep = self.STEP_CONFIG
-        # limba tarii venita dupa deschidere (verificaLimbaTarii) se pune numai cat omul nu a atins randul limbii
+        # country language arrived after boot (verificaLimbaTarii) is set only as long as the user has not touched the language row
         self._limbaAtinsa = False
         self._limbaAutomata = False
         self._ceasLimba = None
         self.initWizardConfigs()
 
-        # Taste
+        # Keys
         self["actions"] = ActionMap(
             ["SetupActions", "ColorActions", "DirectionActions", "OkCancelActions", "WizardActions", "ChannelSelectBaseActions"],
             {
@@ -869,7 +1051,7 @@ class HdsStartWizard(Screen, ConfigListScreen):
                 "down": self.keyDown,
                 "upRepeated": self.keyUp,
                 "downRepeated": self.keyDown,
-                # ridicarea tastelor: nimic de facut, dar legate, ca jurnalul sa nu scrie „unknown action”
+                # key release: nothing to do, but linked, so the log does not write "unknown action"
                 "upUp": self.keyNimic,
                 "downUp": self.keyNimic,
                 "leftUp": self.keyNimic,
@@ -888,7 +1070,7 @@ class HdsStartWizard(Screen, ConfigListScreen):
         self.onLayoutFinish.append(self.startWizard)
 
     def are4K(self):
-        """Driverul ofera un mod 2160p (videomode_choices, prin Components/VideoOutput)."""
+        """The driver offers a 2160p mode (videomode_choices, via Components/VideoOutput)."""
         try:
             vo = VideoOutputModule.videoOutput if VideoOutputModule is not None else None
             return bool(vo is not None and any(str(m).startswith("2160") for m in vo.choices.get("videomode", [])))
@@ -896,7 +1078,7 @@ class HdsStartWizard(Screen, ConfigListScreen):
             return False
 
     def textBoxInfo(self):
-        """Panoul „Receptor / Chipset / Sistem”, in limba aleasa; video: HDR10 si 4K numai unde exista."""
+        """"Receiver / Chipset / System" panel, in the chosen language; video: HDR10 and 4K only where they exist."""
         video = " | ".join((["HDR10"] if getattr(self, "_are_hdr", False) else []) +
             ["H.265 4K" if self.are4K() else "H.265"])
         return self.tr("box_info", about.getReceiverName(), about.getChipset(), video)
@@ -907,6 +1089,8 @@ class HdsStartWizard(Screen, ConfigListScreen):
         if key in TEXTE_PORNIRE_SIMPLA:
             return _(TEXTE_PORNIRE_SIMPLA[key])
         lang = getattr(self, "selected_lang", "ro_RO")
+        if lang in ("ka_GE", "zh_CN") and not areFontulLimbii(lang):
+            lang = "en_EN"
         texts = WIZARD_TRANSLATIONS.get(lang, WIZARD_TRANSLATIONS.get("en_EN", WIZARD_TRANSLATIONS["ro_RO"]))
         txt = texts.get(key, WIZARD_TRANSLATIONS["ro_RO"].get(key, key))
         if args:
@@ -928,8 +1112,8 @@ class HdsStartWizard(Screen, ConfigListScreen):
         self["key_blue"].setText(_("Funcțiile receptorului") if self.currentStep == self.STEP_CONFIG else "")
 
     def onLanguageChanged(self, configElement):
-        """notificarea lui cfg_lang (la STANGA / DREAPTA si la alegerea din lista): limba se aplica pe loc, iar pagina
-        se scrie din nou in limba aleasa"""
+        """cfg_lang notification (on LEFT / RIGHT and on selection from the list): language is applied on the spot, and the page
+        is rewritten in the chosen language"""
         self.selected_lang = configElement.value
         if not getattr(self, "_limbaAutomata", False):
             self._limbaAtinsa = True
@@ -943,7 +1127,7 @@ class HdsStartWizard(Screen, ConfigListScreen):
             self.updateBottomButtons()
 
     def initWizardConfigs(self):
-        # 1. Toate limbile Enigma2 disponibile in sistem, cu Romana pe prima pozitie
+        # 1. All Enigma2 languages available in the system, with Romanian in the first position
         current_lang = language.getActiveLanguage()
         native_map = {
             "ro_RO": "Română (România)",
@@ -964,7 +1148,7 @@ class HdsStartWizard(Screen, ConfigListScreen):
             "sr_YU": "Srpski (Srbija)",
             "bg_BG": "Български (България)",
             "ka_GE": "ქართული (საქართველო)",
-            "zh_CN": "Chinese (中文)",  # ca araba: partea latina intai, citibila si fara fontul ideogramelor
+            "zh_CN": "Chinese (中文)",  # like Arabic: Latin part first, readable and without ideogram font
             "uk_UA": "Українська (Україна)",
             "uz_UZ": "O‘zbekcha (O‘zbekiston)",
             "sq_AL": "Shqip (Shqipëri)",
@@ -973,8 +1157,8 @@ class HdsStartWizard(Screen, ConfigListScreen):
             "sv_SE": "Svenska (Sverige)",
             "no_NO": "Norsk (Norge)",
             "fi_FI": "Suomi (Suomi)",
-            # numele latin intai: prima litera tare e stanga-dreapta, deci randul se aliniaza la stanga ca celelalte
-            # (un paragraf care incepe cu o litera araba e aliniat la dreapta de lib/gdi/font.cpp)
+            # Latin name first: first strong letter is left-to-right, so the row aligns to the left like the others
+            # (a paragraph starting with an Arabic letter is right-aligned by lib/gdi/font.cpp)
             "ar_AE": "Arabic (العربية)",
             "ca_AD": "Català (Andorra)",
             "et_EE": "Eesti (Eesti)",
@@ -984,11 +1168,13 @@ class HdsStartWizard(Screen, ConfigListScreen):
             "lt_LT": "Lietuvių (Lietuva)",
             "sl_SI": "Slovenščina (Slovenija)",
         }
+        if current_lang != "zh_CN" or not areFontulLimbii("zh_CN"):
+            native_map["zh_CN"] = "Chinese"  # its font is in use only while the menu is in Chinese; otherwise "Chinese ()"
 
         lang_choices = []
         try:
-            # si limbile din feed (imaginea mica: 15 in imagine), cu eticheta lor; alegerea uneia o descarca singura
-            # (salveazaLimba), inclusiv pe receptoarele cu flash mic fara stick.
+            # and languages from the feed (small image: 15 in image), with their label; choosing one downloads it alone
+            # (salveazaLimba), including on receivers with small flash without a stick.
             try:
                 from Components.Language import etichetaFaraCatalog, limbiPeStick
                 raw_langs = language.getLanguageList(suplimentare=True)
@@ -1013,8 +1199,8 @@ class HdsStartWizard(Screen, ConfigListScreen):
         lang_choices.sort(key=lambda x: cheieSortare(x[1]))
         lang_choices.insert(0, ("ro_RO", native_map["ro_RO"]))
 
-        # limba de inceput: cea aleasa deja de om (setari), altfel limba tarii aflate la pornire, altfel engleza
-        # (Components/HdsLimbaTara.py; romana numai pentru Romania si Moldova); omul o schimba din randul ei
+        # start language: the one already chosen by the user (settings), otherwise the country language at boot, otherwise
+        # English (Components/HdsLimbaTara.py; Romanian only for Romania and Moldova); user changes it from its row
         self._coduriLimbi = [c for c, _n in lang_choices]
         chosen_default = self.limbaDeInceput(self._coduriLimbi)
         self.selected_lang = chosen_default
@@ -1025,11 +1211,11 @@ class HdsStartWizard(Screen, ConfigListScreen):
         self.cfg_lang = ConfigSelection(default=chosen_default, choices=lang_choices)
         self.cfg_lang.addNotifier(self.onLanguageChanged, initial_call=False)
 
-        # 2. Video: 2160p, 1080p, 1080i si 720p la 50 si 60 Hz, numai cele oferite de driver si acceptate de televizor
-        # (screenModes, cu videomode_preferred citit din nou: televizorul poate fi pornit dupa receptor), in ordinea
-        # din Setari > Video, plus modul deja ales acolo (config.av.hds_videomode), care e si cel luminat; alegerea se
-        # salveaza in config si ramane dupa zap si dupa repornire. Etichetele sunt aceleasi in orice limba
-        # (VideoOutput.modeLabel); „Recomandat” e in ajutor. Fara iesire video (probele de pe PC): lista de rezerva.
+        # 2. Video: 2160p, 1080p, 1080i and 720p at 50 and 60 Hz, only those offered by the driver and accepted by the
+        # TV (screenModes, with videomode_preferred read again: TV can be turned on after the receiver), in the order
+        # from Settings > Video, plus the mode already chosen there (config.av.hds_videomode), which is also highlighted;
+        # selection is saved to config and remains after zap and reboot. Labels are the same in any language
+        # (VideoOutput.modeLabel); "Recommended" is in help. Without video output (PC tests): fallback list.
         video_current = None
         video_choices = []
         vo = VideoOutputModule.videoOutput if VideoOutputModule is not None else None
@@ -1064,7 +1250,7 @@ class HdsStartWizard(Screen, ConfigListScreen):
 
     @staticmethod
     def modulLimbaTara():
-        """Components/HdsLimbaTara.py, sau None (probele de pe PC fara el)"""
+        """Components/HdsLimbaTara.py, or None (PC tests without it)"""
         try:
             from Components import HdsLimbaTara
             return HdsLimbaTara
@@ -1072,14 +1258,14 @@ class HdsStartWizard(Screen, ConfigListScreen):
             return None
 
     def limbaDeInceput(self, coduri):
-        """limba cu care se deschide pagina 1, dintre `coduri` (Components/HdsLimbaTara.limbaDeInceput)"""
+        """language with which 1 page opens, from `coduri` (Components/HdsLimbaTara.limbaDeInceput)"""
         M = self.modulLimbaTara()
         if M is None:
             return "en_EN" if "en_EN" in coduri else coduri[0]
         return M.limbaDeInceput(coduri)
 
     def pornesteCeasulLimbii(self):
-        """cat se cauta inca tara, un ceas la INTERVAL_MS (verificaLimbaTarii); fara eTimer (PC), nimic"""
+        """while country is still being searched, a clock at INTERVAL_MS (verificaLimbaTarii); without eTimer (PC), nothing"""
         M = self.modulLimbaTara()
         if M is None or not M.inLucru() or self._ceasLimba is not None:
             return
@@ -1101,13 +1287,13 @@ class HdsStartWizard(Screen, ConfigListScreen):
             self._ceasLimba = None
 
     def verificaLimbaTarii(self):
-        """Dupa ce s-a aflat tara (Components/HdsLimbaTara.py), limba ei pe loc, cu un rand in jurnal, numai daca omul nu
-        a atins randul limbii si e inca pe pagina 1; altfel ramane limba lui."""
+        """After country is found (Components/HdsLimbaTara.py), its language on the spot, with a log entry, only if the user has not touched
+        the language row and is still on 1 page; otherwise their language remains."""
         M = self.modulLimbaTara()
         if M is not None and M.inLucru():
             return
         if not getattr(self, "execing", True):
-            # alt ecran deasupra (lista limbilor sau a rezolutiilor, intrebarea rezolutiei): ceasul se uita din nou
+            # another screen on top (list of languages or resolutions, resolution prompt): clock looks again
             return
         self.opresteCeasulLimbii()
         limba = M.limbaDupaTara(self._coduriLimbi) if M is not None else None
@@ -1121,8 +1307,8 @@ class HdsStartWizard(Screen, ConfigListScreen):
             M.jurnal("limba ramane %s: %s" % (limba, de_ce))
             return
         M.jurnal("limba schimbata pe loc in %s: %s" % (limba, de_ce))
-        # notificarea lui cfg_lang (onLanguageChanged) aplica limba si rescrie pagina; nu se socoteste alegerea omului;
-        # randul pe care sta omul ramane luminat (setStep il muta pe primul)
+        # cfg_lang notification (onLanguageChanged) applies language and rewrites page; user choice is not counted; row
+        # where user is stays highlighted (setStep moves it to the first)
         try:
             rand = self["config"].getCurrentIndex()
         except Exception:
@@ -1137,15 +1323,16 @@ class HdsStartWizard(Screen, ConfigListScreen):
 
     @staticmethod
     def valoareFixa(cfg):
-        """rand doar de citit pentru pagina 2: o alegere cu o singura valoare, cea aleasa (STANGA / DREAPTA nu schimba nimic)"""
+        """read-only row for 2 page: a choice with a single value, the chosen one (LEFT / RIGHT changes nothing)"""
         return ConfigSelection(choices=[(cfg.value, cfg.getText())])
 
     def setStep(self, step):
-        """scrie pagina `step` (STEP_CONFIG sau STEP_PREZENTARE) in limba aleasa"""
+        """writes `step` page (STEP_CONFIG or STEP_PREZENTARE) in the chosen language"""
         self.currentStep = step
         self.updateBottomButtons()
         pagina = "page%d_" % step
-        self["StepCounter"].setText(_("Prezentare opțională") if step == self.STEP_PREZENTARE else "")
+        # not in Arabic: the title is drawn from the right, over it
+        self["StepCounter"].setText(_("Prezentare opțională") if step == self.STEP_PREZENTARE and self.selected_lang != "ar_AE" else "")
         self["StepTitle"].setText(self.tr(pagina + "title"))
         self["StepDesc"].setText(self.tr(pagina + "desc"))
         self["HelpTitle"].setText(self.tr(pagina + "help_title"))
@@ -1154,10 +1341,12 @@ class HdsStartWizard(Screen, ConfigListScreen):
         self.setGlow(dpad=True, ok=True, colors=True)
 
         if step == self.STEP_CONFIG:
-            # sus limba, jos rezolutia; OK deschide lista valorilor, STANGA / DREAPTA trece la valoarea urmatoare
+            from Components import HdsCititor
+            self.cititor = HdsCititor.setare()
             self.list = [
                 getConfigListEntry(self.tr("entry_lang"), self.cfg_lang),
                 getConfigListEntry(self.tr("entry_video"), self.cfg_videomode),
+                getConfigListEntry(_("Cititor de ecran"), self.cititor),
             ]
             self.hdsAntenaEntry = None
             self.hdsScanEntry = None
@@ -1169,11 +1358,11 @@ class HdsStartWizard(Screen, ConfigListScreen):
             self["FeatureTitle"].setText(self.tr("page1_feature_title"))
             from Components.HdsSetariSunet import notaVolum
             nota = notaVolum()
-            self["FeatureText"].setText((nota + "\n\n" if nota else "") + self.tr("page1_feature_desc"))
+            self["FeatureText"].setText(HdsCititor.indiciu() + "\n" + (nota + "\n\n" if nota else "") + self.tr("page1_feature_desc"))
         else:
-            # ce s-a ales, fara rand luminat, si functiile principale ale receptorului, de la inceputul listei.
-            # 0.2.8: lista unica din Components/HdsFunctii.py (aceeasi in "Despre imagine" si in web), pe grupe, in
-            # limba aleasa (po); fara semne de stare, "in lucru" ascunse dupa data/menu.xml; fara acolade (nu trece prin
+            # what was chosen, without highlighted row, and main receiver functions, from the beginning of the list.
+            # 0.2.8: unique list from Components/HdsFunctii.py (same in "About" and web), grouped, in the chosen language
+            # (po); without status signs, "in progress" hidden after date/menu.xml; without braces (does not pass through
             # .format()).
             self.list = [
                 getConfigListEntry(self.tr("entry_lang"), self.valoareFixa(self.cfg_lang)),
@@ -1187,57 +1376,85 @@ class HdsStartWizard(Screen, ConfigListScreen):
         self["config"].l.setList(self.list)
         if hasattr(self["config"].l, "setSeperation"):
             self["config"].l.setSeperation(400)
+        self.potrivesteTextulMarit()
         if self["config"].instance is not None:
-            if step == self.STEP_CONFIG and len(self.list) > 2:
-                # Temele existente au loc pentru doua randuri de 60 px. Al treilea ramane vizibil in aceeasi caseta.
-                self["config"].l.setItemHeight(min(45, self["config"].instance.size().height() // len(self.list)))
-                if len(self.list) > 3:
-                    from enigma import gFont
-                    marime = max(14, min(30, self["config"].instance.size().height() // len(self.list) - 9))
-                    self["config"].instance.setFont(gFont('Regular', marime))
-                    self["config"].instance.setSecondFont(gFont('Regular', marime))
             self["config"].instance.setSelectionEnable(1 if step == self.STEP_CONFIG else 0)
             self["config"].instance.moveSelectionTo(0)
-        self.potrivesteTextulMarit()
 
     def potrivesteTextulMarit(self):
-        """Cu textul marit (Marimea textului peste 100 %, Components/HdsMarireText): descrierea pasului creste cat ii
-        trebuie (al treilea rand se taia jos de la 110 %), iar lista si chenarul de jos coboara (chenarul se strange, textul
-        lui se deruleaza); in dreapta, ajutorul creste cat ii trebuie si caseta receptorului coboara, dar ii raman cel
-        putin trei randuri; cand ajutorul tot nu incape, fontul lui scade (nu sub marimea de la 100 %), iar ce nu mai
-        incape in caseta receptorului se taie dupa ultimul cuvant, cu "...". La 100 % nu se schimba nimic."""
+        """The rows keep the font of the theme and 45 px (at 1080p), as many as they are. Three fit above the bottom border; a receiver
+        with a satellite tuner has five on 1 page, so the list grows and the border moves down and shrinks (its text scrolls). The
+        step description grows the same way when its text needs it (three rows in Georgian, and in others from 110 %).
+        On the right, with enlarged text (Text size over 100 %, Components/HdsMarireText) or a help one row too long (Greek): help
+        grows as needed and receiver box moves down, but at least three rows remain; when help still doesn't fit, its font decreases
+        (not below size at 100 %), and what no longer fits in the receiver box is cut after the last word, with "..."."""
         try:
             from Components import HdsMarireText as M
-            if not M.marit() or self.instance is None:
+            if self.instance is None:
                 return
             if getattr(self, "_asezare", None) is None:
                 self._asezare = M.Asezare(self)
             a = self._asezare
             a.refa()
+            if self.selected_lang == "ar_AE":
+                for nume in ("StepDesc", "HelpDesc", "BoxInfo"):
+                    e = self[nume].instance
+                    M.puneMarime(e, a.marimeSkin(e))
+                    self[nume].setText(randuriIntregi(e, self[nume].getText()))
+                sl = self["FeatureText"]
+                sl.setText(randuriIntregi(sl.long_text, sl.message))
+            contor = self["StepCounter"].instance
+            sk = a.dinSkin(contor)
+            nevoie = M.latimeRand(contor) + 4 if self["StepCounter"].getText() else 0
+            if sk and nevoie > sk[2]:
+                # "Optional tour" longer than its box (Bulgarian, Georgian): the box grows to the left, up to the title before it
+                stanga = max([0] + [e[1] + min(e[3], M.latimeText(e[0])) + 24 for e in a.elemente if e[0] is not contor and
+                    e[1] < sk[0] and e[2] < sk[1] + sk[3] and e[2] + e[4] > sk[1] and hasattr(e[0], "calculateSize")])
+                stanga = min(sk[0], max(stanga, sk[0] + sk[2] - nevoie))
+                a.pune(contor, stanga, sk[1], sk[0] + sk[2] - stanga, sk[3])
             desc = self["StepDesc"].instance
             jos = a.cuprinde(self["FeatureText"].instance) or a.dinSkin(self["FeatureText"].instance)
             sk = a.dinSkin(desc)
+            lista = self["config"].instance
+            skL = a.dinSkin(lista)
+            coborat = 0
             if jos and sk:
-                a.creste(desc, M.inaltimeText(desc), jos[1] + jos[3], maxim=jos[3] // 3)
+                nevoie = M.inaltimeText(desc)
+                # at 100 % only for a whole row that does not fit: a pixel of the broad measure moves nothing
+                if M.marit() or nevoie > sk[3] + M.marimeFont(desc) // 2:
+                    coborat = a.creste(desc, nevoie, jos[1] + jos[3], maxim=jos[3] // 3)
+            if jos and skL:
+                # The place of the list, down to the border, holds three rows (45 px at 1080p, 30 at 720p). What the rows need beyond it
+                # moves the border; 8 px stay free above it, so that with five rows 11 rows of its text remain (all of it in most languages).
+                loc = jos[1] - skL[1]
+                rand = M.inaltimeCod((loc - loc // 12) // 3)
+                loc -= loc // 18
+                nevoie = rand * len(self.list)
+                lipsa = max(0, min(nevoie - loc, jos[3] * 2 // 3 - coborat))
+                a.creste(lista, skL[3] + lipsa, jos[1] + jos[3], mutat=coborat)
+                a.pune(lista, skL[0], skL[1] + coborat, skL[2], max(skL[3], min(nevoie, loc + lipsa)))
+                self["config"].l.setItemHeight(rand)
             ajutor, info = self["HelpDesc"].instance, self["BoxInfo"].instance
             skA, skI, panou = a.dinSkin(ajutor), a.dinSkin(info), a.cuprinde(info)
+            if skA and not M.marit() and M.inaltimeText(ajutor) <= skA[3] + M.marimeFont(ajutor) // 2:
+                return
             if skA and skI:
                 if panou is None or panou[3] > 2 * skI[3]:
-                    panou = skI     # fara panou propriu (cel gasit e fundalul ferestrei)
+                    panou = skI     # without own panel (the one found is the window background)
                 margine = panou[1] + panou[3]
                 rest = (skI[1] - panou[1]) + (margine - skI[1] - skI[3]) + (panou[1] - skA[1] - skA[3])
-                textInfo = self.textBoxInfo()
-                self["BoxInfo"].setText(textInfo)
+                textInfo = self["BoxInfo"].getText()
                 minimInfo = min(M.inaltimeText(info), M.marimeFont(info) * 3 * 14 // 10 + 4)
                 loc = margine - skA[1] - rest - minimInfo
+                M.puneMarime(ajutor, a.marimeSkin(ajutor))      # the other page may have left it smaller
                 d = a.creste(ajutor, min(M.inaltimeText(ajutor), loc), margine)
-                # cand nici asa nu incape (125-130 %), fontul ajutorului scade, dar nu sub marimea de la 100 %
+                # when it still doesn't fit (125-130 %), help font decreases, but not below size at 100 %
                 M.potrivesteFont(ajutor, skA[3] + d, a.marimeSkin(ajutor))
                 textAjutor = self["HelpDesc"].getText()
                 self["HelpDesc"].setText(M.scurtatPeInaltime(ajutor, textAjutor, skA[3] + d))
                 self["BoxInfo"].setText(M.scurtatPeInaltime(info, textInfo, skI[3] - d))
         except Exception as e:
-            print("[HdsStartWizard] textul marit: %s" % e)
+            print("[HdsStartWizard] asezarea paginii: %s" % e)
 
     def setGlow(self, dpad=False, ok=False, colors=False):
         try:
@@ -1262,7 +1479,7 @@ class HdsStartWizard(Screen, ConfigListScreen):
             print("[HdsStartWizard] setGlow error:", e)
 
     def salveazaLimba(self):
-        """limba aleasa pe pagina 1: activata si scrisa pe disc (config.osd.language)"""
+        """language chosen on 1 page: activated and written to disk (config.osd.language)"""
         chosen = self.cfg_lang.value
         try:
             language.activateLanguage(chosen)
@@ -1273,8 +1490,8 @@ class HdsStartWizard(Screen, ConfigListScreen):
         configfile.save()
         cu_catalog = getattr(language, "lang", None)
         if cu_catalog is not None and chosen not in cu_catalog:
-            # limba din feed: asistentul ramane in engleza, iar receptorul o descarca si o instaleaza singur, pe loc
-            # (Components/HdsLimbaRestaurare.py); fara internet, cand vine reteaua
+            # language from feed: wizard remains in English, and receiver downloads and installs it itself, on the spot
+            # (Components/HdsLimbaRestaurare.py); without internet, when network comes
             try:
                 from Components import HdsLimbaRestaurare
                 HdsLimbaRestaurare.cereAcum(self.session)
@@ -1291,10 +1508,10 @@ class HdsStartWizard(Screen, ConfigListScreen):
                 print("[HdsStartWizard] completarile limbii:", e)
 
     def salveazaVideo(self):
-        """rezolutia aleasa pe pagina 1 (confirmata sau neschimbata): in config.av.hds_videomode si pe disc"""
-        # prin config.av.hds_videomode: modul intra in cele trei fisiere videomode_50hz/60hz/24hz (videomode
-        # doar ca rezerva), se salveaza (configfile.save() mai jos) si se aplica din nou la
-        # fiecare pornire. „Frecventa dupa canal” nu se ofera aici: ramane cum e (implicit Nu)
+        """resolution chosen on 1 page (confirmed or unchanged): in config.av.hds_videomode and on disk"""
+        # via config.av.hds_videomode: mode enters the three files videomode_50hz/60hz/24hz (videomode
+        # only as fallback), is saved (configfile.save() below) and applied again at every
+        # boot. "Frequency by channel" is not offered here: it remains as is (default No)
         mode = self.cfg_videomode.value
         vo = VideoOutputModule.videoOutput if VideoOutputModule is not None else None
         try:
@@ -1315,6 +1532,9 @@ class HdsStartWizard(Screen, ConfigListScreen):
             self.keyGreen()
             return
         cur = self["config"].getCurrent()
+        if cur and cur[1] is self.cititor:
+            self.keyRight()
+            return
         if cur and cur == getattr(self, "hdsAntenaEntry", None):
             self.keyAntena()
             return
@@ -1356,7 +1576,7 @@ class HdsStartWizard(Screen, ConfigListScreen):
         def onSelected(choice):
             if choice:
                 val = choice[1]
-                # limba: notificarea lui cfg_lang (onLanguageChanged) aplica limba si rescrie pagina
+                # language: cfg_lang notification (onLanguageChanged) applies language and rewrites page
                 cfg.setValue(val)
                 self["config"].invalidateCurrent()
 
@@ -1371,13 +1591,17 @@ class HdsStartWizard(Screen, ConfigListScreen):
     def keyLeft(self):
         if self.currentStep == self.STEP_PREZENTARE:
             self.scrollFeatureUp()
+        elif self.getCurrentItem() is self.cititor:
+            self.session.hdsCititor.comuta()
         else:
-            # limba: notificarea lui cfg_lang (onLanguageChanged) aplica limba si rescrie pagina
+            # language: cfg_lang notification (onLanguageChanged) applies language and rewrites page
             ConfigListScreen.keyLeft(self)
 
     def keyRight(self):
         if self.currentStep == self.STEP_PREZENTARE:
             self.scrollFeatureDown()
+        elif self.getCurrentItem() is self.cititor:
+            self.session.hdsCititor.comuta()
         else:
             ConfigListScreen.keyRight(self)
 
@@ -1394,8 +1618,8 @@ class HdsStartWizard(Screen, ConfigListScreen):
             self["config"].instance.moveSelection(self["config"].instance.moveDown)
 
     def keyGreen(self):
-        # pagina 1: limba se salveaza oricum; o rezolutie noua numai dupa confirmare (continua in videoConfirmed). Cu
-        # VERDE omul a primit limba de pe ecran: limba tarii venita mai tarziu nu o mai schimba (verificaLimbaTarii)
+        # 1 page: language is saved anyway; a new resolution only after confirmation (continues in videoConfirmed). With
+        # GREEN user received screen language: country language arrived later does not change it (verificaLimbaTarii)
         self._limbaAtinsa = True
         self.salveazaLimba()
         if self.askVideoMode():
@@ -1413,7 +1637,7 @@ class HdsStartWizard(Screen, ConfigListScreen):
             if not n.empty and n.isSupported() and n.isCompatible("DVB-S") and not n.isFBCLink()]
 
     def keyAntena(self):
-        """Setarile existente; EXIT revine aici fara a termina asistentul."""
+        """Existing settings; EXIT returns here without finishing wizard."""
         if getattr(self, "hdsDetectie", None):
             self.hdsDetectie.opreste()
         from Screens.Satconfig import NimSetup, NimSelection
@@ -1424,7 +1648,7 @@ class HdsStartWizard(Screen, ConfigListScreen):
             self.session.open(NimSelection)
 
     def keyPrezentare(self):
-        """Citire optionala; nu salveaza si nu ocoleste proba video."""
+        """Optional reading; does not save and does not bypass video test."""
         if self.currentStep == self.STEP_CONFIG:
             self.setStep(self.STEP_PREZENTARE)
 
@@ -1437,7 +1661,7 @@ class HdsStartWizard(Screen, ConfigListScreen):
             return False
 
     def keyWifi(self):
-        # Nu terminam asistentul si nu salvam limba, tunerele sau reteaua aici.
+        # We do not finish wizard and do not save language, tuners or network here.
         if self.currentStep != self.STEP_CONFIG or not self.wifiLaPornire():
             return
         try:
@@ -1457,14 +1681,14 @@ class HdsStartWizard(Screen, ConfigListScreen):
         pass
 
     def keyExit(self):
-        """EXIT si ROSU: din prezentare inapoi la configurare; VERDE termina asistentul."""
+        """EXIT and RED: from presentation back to configuration; GREEN finishes wizard."""
         if self.currentStep == self.STEP_PREZENTARE:
             self.setStep(self.STEP_CONFIG)
 
     def askVideoMode(self):
-        """un mod nou se incearca pe televizor si se pastreaza doar cu Da (ca in Setari > Video): un televizor
-        care nu accepta modul ramane negru, iar modul salvat s-ar aplica din nou la fiecare pornire.
-        True daca s-a deschis intrebarea sau mesajul ca driverul a refuzat modul (pasul ramane pe ecran)."""
+        """a new mode is tried on the TV and kept only with Yes (as in Settings > Video): a TV that does
+        not accept the mode remains black, and the saved mode would apply again at every boot. True
+        if the prompt or message that the driver refused the mode opened (step remains on screen)."""
         vo = VideoOutputModule.videoOutput if VideoOutputModule is not None else None
         el = VideoOutputModule.configElement("hds_videomode") if vo is not None else None
         mode = self.cfg_videomode.value
@@ -1475,17 +1699,17 @@ class HdsStartWizard(Screen, ConfigListScreen):
         self.videoPrevious = vo.snapshot()
         vo.apply({"videomode": mode, "rate_by_channel": rate is not None and rate.value})
         if vo.lastModeReached is False:
-            # driverul a refuzat fisierele: imaginea nu s-a schimbat, deci nu se intreaba (un Da ar salva un mod
-            # nevazut); fisierele revin, pasul ramane pe ecran
+            # driver refused files: image did not change, so no prompt (a Yes would save an unseen
+            # mode); files revert, step remains on screen
             vo.restore(self.videoPrevious)
             if el.value in self.cfg_videomode.choices:
                 self.cfg_videomode.value = el.value
             self["config"].invalidateCurrent()
             self.session.open(MessageBox, _("The receiver did not accept the new video mode. The previous setting is back."), MessageBox.TYPE_INFO, timeout=5)
             return True
-        # driverul foloseste fisierele noi abia la pornirea unui video: canalul care ruleaza porneste din nou,
-        # ca modul nou sa se vada in timpul intrebarii; fara canal, intrebarea spune ca modul se aplica la
-        # pornirea unui canal (si tot nu se salveaza fara Da)
+        # driver uses new files only when starting a video: running channel starts again, so new mode
+        # is visible during prompt; without channel, prompt says mode applies when starting a
+        # channel (and still doesn't save without Yes)
         if VideoOutputModule.applyNow(self.session.nav, vo):
             text = _("Is the picture shown correctly?\nWithout an answer the previous setting comes back.")
         else:
@@ -1498,17 +1722,17 @@ class HdsStartWizard(Screen, ConfigListScreen):
         vo = VideoOutputModule.videoOutput
         el = VideoOutputModule.configElement("hds_videomode")
         if answer:
-            # deja aplicat: doar in config si pe disc (salveazaVideo), apoi terminare
+            # already applied: only in config and on disk (salveazaVideo), then finish
             mode = self.cfg_videomode.value
             if mode not in el.choices:
-                # lista din Setari > Video tine doar ce accepta televizorul; modul ales intra in ea
+                # list in Settings > Video holds only what TV accepts; chosen mode enters it
                 VideoOutputModule.updateModeChoices(False, (mode,), vo)
             el.value = mode
             self.salveazaVideo()
             self.finishWizard()
             return
         vo.restore(self.videoPrevious)
-        # modul de dinainte se vede imediat (canalul porneste din nou)
+        # previous mode is seen immediately (channel starts again)
         VideoOutputModule.applyNow(self.session.nav, vo)
         if el.value in self.cfg_videomode.choices:
             self.cfg_videomode.value = el.value
@@ -1525,11 +1749,11 @@ class HdsStartWizard(Screen, ConfigListScreen):
             self["FeatureText"].pageDown()
 
     def finishWizard(self):
-        """Terminare: semnele de prima pornire pe disc (asistentul nu mai porneste: StartWizard.py il
-        inregistreaza pe config.misc.firstrun), apoi asistentul se inchide si interfata deschide meniul principal"""
+        """Finish: first boot signs on disk (wizard no longer starts: StartWizard.py
+        registers it on config.misc.firstrun), then wizard closes and interface opens main menu"""
         print("[HdsStartWizard] asistent terminat: firstrun=False, se deschide meniul principal")
         self.opresteCeasulLimbii()
-        # ConfigSubsection.__getattr__ arunca KeyError pentru o cheie lipsa, deci se cauta in content.items
+        # ConfigSubsection.__getattr__ throws KeyError for a missing key, so it searches in content.items
         for key in ("firstrun", "languageselected", "defaultchosen", "videowizardenabled"):
             item = config.misc.content.items.get(key)
             if item is not None:
@@ -1537,5 +1761,10 @@ class HdsStartWizard(Screen, ConfigListScreen):
                 item.save()
         configfile.save()
         deschideMeniulPrincipal()
-        # fara valoare de intoarcere: runNextScreen din mytest.py ar opri interfata (quitMainloop) cu ea
+        # CAN2112B: what this image keeps for the stick and there is no stick: told once, here, before the first channel
+        from Components import HdsCompletariAutomate
+        if HdsCompletariAutomate.deAratat():
+            HdsCompletariAutomate.arata(self.session, inchis=self.close)
+            return
+        # without return value: runNextScreen from mytest.py would stop interface (quitMainloop) with it
         self.close()

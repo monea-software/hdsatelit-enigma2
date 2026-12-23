@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .HTMLComponent import HTMLComponent
 from .GUIComponent import GUIComponent
 
@@ -12,7 +12,7 @@ from skin import getListFont, getParameterFromSkin, getListPixmap, centerPixmap,
 
 
 def _nuPoate(timer):
-	"""Inregistrarea care trebuia sa fi pornit si nu poate (aceeasi regula ca detaliile de sub lista si pagina web:
+	"""The recording that should have started and cannot (same rule as details below the list and web page:
 	Components/HdsInregistrariProgramate.stare)."""
 	try:
 		from Components import HdsInregistrariProgramate as HIP
@@ -37,8 +37,8 @@ class TimerList(HTMLComponent, GUIComponent, object):
 	def buildTimerEntry(self, timer, processed):
 		width = self.l.getItemSize().width()
 		res = [ None ]
-		# THM0212A: cu tema Simplu sigla canalului intr-un card in stanga randului (HdsSigleRand); textele care incep din
-		# stanga se muta dupa ea, cele asezate de la marginea din dreapta raman pe loc
+		# THM0212A: with the Simple theme, the channel logo in a card to the left of the row (HdsSigleRand); texts starting
+		# from the left move after it, those aligned from the right edge remain in place.
 		dx = 0
 		sigle = self.hdsSigle()
 		if sigle is not None:
@@ -57,7 +57,7 @@ class TimerList(HTMLComponent, GUIComponent, object):
 		x, y, w, h = loc(getParameterFromSkin("TimerListTime", (0, 50, -150, 20))[0], width)
 
 		repeatedtext = ""
-		# comutarea spusa in cuvinte, ca in detaliile de sub lista (HdsInregistrariProgramate.textCe)
+		# switching described in words, as in the details below the list (HdsInregistrariProgramate.textCe).
 		zap = _("doar schimbă canalul")
 		days = ( _("Mon"), _("Tue"), _("Wed"), _("Thu"), _("Fri"), _("Sat"), _("Sun") )
 		if timer.repeated:
@@ -111,7 +111,7 @@ class TimerList(HTMLComponent, GUIComponent, object):
 		if timer.disabled:
 			state = _("disabled")
 		elif not processed and _nuPoate(timer):
-			# ora a trecut, iar incercarea a cazut (fara disc, fara tuner): nu „în așteptare”
+			# time has passed, and the attempt failed (no disk, no tuner): not "pending".
 			state = _("nu pornește")
 
 		x, y, w, h = loc(getParameterFromSkin("TimerListState", (-150, 50, 150, 20))[0], width)
@@ -143,8 +143,8 @@ class TimerList(HTMLComponent, GUIComponent, object):
 		self._hdsSigle = None
 
 	def hdsSigle(self):
-		"""Siglele randurilor cu tema Simplu (Components/HdsSigleRand), facute la primul rand desenat, la inaltimea
-		randului; None cu Clasic si Pro."""
+		"""Row logos with the Simple theme (Components/HdsSigleRand), created at the first drawn row, at row
+		height; None with Classic and Pro."""
 		if self._hdsSigle is None:
 			from Components.HdsSigleRand import esteSimplu, masuri, SigleRand
 			if not esteSimplu():

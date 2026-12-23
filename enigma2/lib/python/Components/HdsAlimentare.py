@@ -2,27 +2,27 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsAlimentare.py: logica grupului Meniu > Standby si repornire, aceeasi pentru televizor si pentru pagina web
-# /power (HdsWebControl/alimentare_web.py).
+# HdsAlimentare.py: logic of the Menu > Standby and restart group, same for the TV and for the /power web
+# page (HdsWebControl/alimentare_web.py).
 #
-# - Oprirea programata (Screens/SleepTimerEdit.py): setarile config.SleepTimer.action si ask (SleepTimer.py) si
-#   defaulttime (aici, initConfig: inainte se facea la importul ecranului, deci nu exista pana la prima deschidere a
-#   lui); pornirea (porneste: minutele raman propunerea de data viitoare, actiunea si intrebarea se salveaza, apoi
-#   nav.SleepTimer.setSleepTime), oprirea (opreste: nav.SleepTimer.clear), minutele ramase si minutele pana la
-#   sfarsitul emisiunii sau al filmului de acum (minuteCanal, tasta albastra a ecranului). Codul e cel al ecranului,
-#   mutat aici; ecranul il cheama, deci se poarta la fel.
-# - Standby, repornirile si oprirea (deschide): acelasi ecran ca intrarea din meniu (Screens/Standby.py: Standby,
-#   TryQuitMainloop cu acelasi numar ca in data/menu.xml), deschis dupa `dupa_ms` milisecunde, ca raspunsul unei cereri
-#   web sa plece inainte. TryQuitMainloop intreaba pe televizor cand o inregistrare e in curs sau incepe in mai putin de
-#   6 minute sau cand lucreaza ceva in fundal (Components/HdsModSigur.repornireCuIntrebare o spune dinainte).
-# - stareReceptor: standby, inregistrarile, urmatoarea inregistrare, lucrarile din fundal, pentru pagina web.
+# - Sleep timer (Screens/SleepTimerEdit.py): config.SleepTimer.action and ask settings (SleepTimer.py)
+#   and defaulttime (here, initConfig: previously done at screen import, so it didn't exist until first
+#   opening); start (porneste: minutes remain next time's proposal, action and ask are saved, then
+#   nav.SleepTimer.setSleepTime), stop (opreste: nav.SleepTimer.clear), remaining minutes and minutes
+#   until end of current broadcast or movie (minuteCanal, screen blue key). Code is that of the screen, moved
+#   here; screen calls it, so it behaves the same.
+# - Standby, reboots and shutdown (deschide): same screen as menu entry (Screens/Standby.py: Standby,
+#   TryQuitMainloop with same number as in data/menu.xml), opened after `dupa_ms` milliseconds, so web request response
+#   can leave first. TryQuitMainloop asks TV when a recording is in progress or starts in less than 6 minutes or when
+#   something is working in background (Components/HdsModSigur.repornireCuIntrebare says it beforehand).
+# - stareReceptor: standby, recordings, next recording, background tasks, for the web page.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau sesiunea, navigatia si config.
+# The file imports nothing from enigma2 at load: PC tests provide the session, navigation, and config.
 
 import time
 
-# ce -> (entryID din data/menu.xml, numarul dat lui TryQuitMainloop; None = ecranul Standby). Porneste alte imagini
-# (return_to_flash) nu e aici: alegerea imaginii si repornirea in ea sunt in Components/HdsPornireMultipla.py.
+# ce -> (entryID from data/menu.xml, number given to TryQuitMainloop; None = Standby screen). Starting other images
+# (return_to_flash) is not here: image choice and reboot into it are in Components/HdsPornireMultipla.py.
 ACTIUNI = (
 	("standby", "standby", None),
 	("interfata", "restart_enigma", 3),
@@ -32,7 +32,7 @@ ACTIUNI = (
 CHEI = tuple(a[0] for a in ACTIUNI)
 MINUTE_IMPLICITE = 30
 DURATE_UZUALE = (30, 60, 90)
-# cel putin un minut din web: 0 minute ar opri receptorul pe loc, fara confirmare (oprirea pe loc are cardul ei)
+# at least one minute from web: 0 minutes would shut down receiver immediately, without confirmation (immediate shutdown has its own card)
 MINUTE_MINIM_WEB = 1
 INREGISTRARE_CURAND_S = 360
 
@@ -45,7 +45,7 @@ def oprireDupaInregistrareActiva():
 
 
 def anuleazaOprireaDupaInregistrare():
-	"""Comanda este a sesiunii curente; nu este o preferinta salvata la repornire."""
+	"""Command belongs to current session; it is not a preference saved on reboot."""
 	veche = dict(_dupaInregistrare)
 	_dupaInregistrare.clear()
 	if veche.get("ceas") is not None:
@@ -57,7 +57,7 @@ def anuleazaOprireaDupaInregistrare():
 
 
 def opresteDupaInregistrare(sesiune, Standby=None, fabrica_ceas=None, evenimente=None):
-	"""Oprire completa dupa ultima inregistrare, comuna telecomenzii si paginii web."""
+	"""Full shutdown after last recording, common to remote control and web page."""
 	if sesiune is None or not sesiune.nav.getRecordings():
 		return False
 	anuleazaOprireaDupaInregistrare()
@@ -88,8 +88,8 @@ def opresteDupaInregistrare(sesiune, Standby=None, fabrica_ceas=None, evenimente
 		sesiune.open(Standby.TryQuitMainloop, 1)
 
 	def eveniment(serviciu, cod):
-		# Lista Navigation poate fi actualizata dupa evEnd. Citirea se face
-		# la urmatorul pas al buclei, niciodata din interiorul evenimentului.
+		# Navigation list can be updated after evEnd. Reading is
+		# done at next loop step, never from inside the event.
 		if cod in (evenimente.evEnd, evenimente.evStart) and _dupaInregistrare.get("semn") is semn:
 			t.start(1000, False)
 
@@ -104,7 +104,7 @@ def opresteDupaInregistrare(sesiune, Standby=None, fabrica_ceas=None, evenimente
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi pe PC."""
+	"""Translation enigma2 (_ function from builtins), or the text itself on PC."""
 	if not text:
 		return text or ""
 	try:
@@ -125,30 +125,30 @@ def entryID(ce):
 
 
 def numar(ce):
-	"""Numarul dat lui TryQuitMainloop pentru `ce`; None pentru standby. KeyError pentru o actiune necunoscuta."""
+	"""Number given to TryQuitMainloop for `ce`; None for standby. KeyError for unknown action."""
 	for cheie, _intrare, n in ACTIUNI:
 		if cheie == ce:
 			return n
 	raise KeyError(ce)
 
 
-# ------------------------------------------------------------------ oprirea programata
+# ------------------------------------------------------------------ scheduled shutdown
 
 def initConfig(config=None):
-	"""config.SleepTimer cu defaulttime (minutele propuse, implicit 30), facut o singura data. action si ask le face
-	SleepTimer.py (importat de Navigation la pornire)."""
+	"""config.SleepTimer with defaulttime (proposed minutes, default 30), done once. action and ask are done by
+	SleepTimer.py (imported by Navigation at boot)."""
 	if config is None:
 		from Components.config import config
 	from Components.config import ConfigInteger
 	if "SleepTimer" not in config.dict():
-		import SleepTimer  # noqa: F401  (face config.SleepTimer.action si ask)
+		import SleepTimer  # noqa: F401  (does config.SleepTimer.action and ask)
 	if "defaulttime" not in config.SleepTimer.dict():
 		config.SleepTimer.defaulttime = ConfigInteger(default=MINUTE_IMPLICITE)
 	return config.SleepTimer
 
 
 def textActiune(valoare, SystemInfo=None):
-	"""Textul actiunii ca pe butonul verde al ecranului: Deep Standby / Shutdown / Standby."""
+	"""Action text as on screen green button: Deep Standby / Shutdown / Standby."""
 	if valoare == "shutdown":
 		if SystemInfo is None:
 			from Components.SystemInfo import SystemInfo
@@ -161,20 +161,20 @@ def textActiune(valoare, SystemInfo=None):
 
 
 def alegeriActiune(config=None, SystemInfo=None):
-	"""[[valoare, text]] din alegerile lui config.SleepTimer.action, cu textele ecranului."""
+	"""[[value, text]] from config.SleepTimer.action choices, with screen texts."""
 	c = initConfig(config)
 	return [[str(v), textActiune(v, SystemInfo)] for v in c.action.choices]
 
 
 def limiteMinute(config=None):
-	"""(minim, maxim) pentru minutele din web: limitele lui config.SleepTimer.defaulttime, cel putin MINUTE_MINIM_WEB."""
+	"""(minimum, maximum) for minutes from web: limits of config.SleepTimer.defaulttime, at least MINUTE_MINIM_WEB."""
 	c = initConfig(config)
 	minim, maxim = c.defaulttime.limits[0]
 	return max(MINUTE_MINIM_WEB, int(minim)), int(maxim)
 
 
 def minuteValide(valoare, config=None):
-	"""Aceeasi durata intreaga si pozitiva pe televizor si in pagina web."""
+	"""Same full and positive duration on TV and web page."""
 	text = str(valoare)
 	if not (0 < len(text) <= 12 and all(ch in "0123456789" for ch in text)):
 		return None
@@ -184,8 +184,8 @@ def minuteValide(valoare, config=None):
 
 
 def stareSomn(nav, config=None):
-	"""Starea opririi programate: activ, minutele ramase (ca ecranul: getCurrentSleepTime), ora opririi, actiunea,
-	intrebarea si minutele propuse."""
+	"""Sleep timer status: active, remaining minutes (like screen: getCurrentSleepTime), shutdown time, action,
+	ask and proposed minutes."""
 	c = initConfig(config)
 	st = nav.SleepTimer
 	activ = bool(st.isActive())
@@ -204,8 +204,8 @@ def stareSomn(nav, config=None):
 
 
 def porneste(nav, minute, config=None):
-	"""Ca OK pe ecran cu Enable timer: minutele raman propunerea de data viitoare, actiunea si intrebarea se salveaza,
-	temporizatorul porneste de la zero."""
+	"""Like OK on screen with Enable timer: minutes remain next time's proposal, action and ask are
+	saved, timer starts from zero."""
 	minute = minuteValide(minute, config)
 	if minute is None:
 		raise ValueError(_t("Durata opririi nu este validă."))
@@ -218,13 +218,13 @@ def porneste(nav, minute, config=None):
 
 
 def opreste(nav):
-	"""Ca OK pe ecran cu Disable timer."""
+	"""Like OK on screen with Disable timer."""
 	nav.SleepTimer.clear()
 
 
 def minuteCanal(nav, epg=None, acum=None):
-	"""Tasta albastra a ecranului (Use time of currently running service): minutele pana la sfarsitul filmului sau
-	al emisiunii de acum, plus 2; None cand nu se poate afla."""
+	"""Screen blue key (Use time of currently running service): minutes until end of current movie or
+	broadcast, plus 2; None when it cannot be determined."""
 	remaining = None
 	ref = nav.getCurrentlyPlayingServiceReference()
 	if ref:
@@ -258,10 +258,10 @@ def minuteCanal(nav, epg=None, acum=None):
 	return None
 
 
-# ------------------------------------------------------------------ standby, repornirile, oprirea
+# ------------------------------------------------------------------ standby, restarts, shutdown
 
 def programeaza(functie, dupa_ms, fabrica_ceas=None, nume="t"):
-	"""functie() pe firul enigma2 peste `dupa_ms` milisecunde (eTimer pastrat aici, altfel ar disparea inainte)."""
+	"""function() on enigma2 thread after `dupa_ms` milliseconds (eTimer kept here, otherwise it would disappear before)."""
 	if fabrica_ceas is None:
 		from enigma import eTimer as fabrica_ceas
 	t = fabrica_ceas()
@@ -275,8 +275,8 @@ def programeaza(functie, dupa_ms, fabrica_ceas=None, nume="t"):
 
 
 def deschide(sesiune, ce, dupa_ms=0, Standby=None, fabrica_ceas=None):
-	"""Ecranul intrarii `ce` pe televizor, ca din meniu: Standby (numai daca nu e deja in standby) sau
-	TryQuitMainloop(numar). Cu `dupa_ms` se deschide dupa atatea milisecunde. False fara sesiune."""
+	"""Screen of `ce` entry on TV, as from menu: Standby (only if not already in standby) or
+	TryQuitMainloop(number). With `dupa_ms` it opens after that many milliseconds. False without session."""
 	n = numar(ce)
 	if sesiune is None:
 		return False
@@ -297,13 +297,13 @@ def deschide(sesiune, ce, dupa_ms=0, Standby=None, fabrica_ceas=None):
 	if dupa_ms <= 0:
 		acum()
 	else:
-		# un ceas pe actiune: o a doua actiune in cele 1,5 s nu o pierde pe prima
+		# a clock on action: a second action in the 1.5 s does not lose the first
 		programeaza(acum, dupa_ms, fabrica_ceas, nume="deschide-" + ce)
 	return True
 
 
 def vaIntreba(sesiune):
-	"""True cand TryQuitMainloop va intreba pe televizor (aceeasi regula ca ecranul, din HdsModSigur)."""
+	"""True when TryQuitMainloop will ask on TV (same rule as screen, from HdsModSigur)."""
 	if sesiune is None:
 		return False
 	from Components.HdsModSigur import repornireCuIntrebare
@@ -311,7 +311,7 @@ def vaIntreba(sesiune):
 
 
 def stareReceptor(sesiune, Standby=None, job_manager=None):
-	"""{standby, intrebare_pe_tv, inregistrari, urmatoarea (ora, 0 = niciuna), curand, lucrari, va_intreba}."""
+	"""{standby, intrebare_pe_tv, inregistrari, urmatoarea (time, 0 = none), curand, lucrari, va_intreba}."""
 	if Standby is None:
 		from Screens import Standby
 	rez = {"standby": Standby.inStandby is not None, "intrebare_pe_tv": bool(getattr(Standby, "inTryQuitMainloop", False)),

@@ -2,24 +2,24 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# scanare_liste_web.py: „Liste implicite de canale” în interfața web (HdsWebControl).
+# scanare_liste_web.py: "Default channel lists" in the web interface (HdsWebControl).
 #
-# Orice ecran de pe receptor are pereche în interfața web. Pe televizor: Meniu > Scanare > Liste implicite de canale
-# (Screens/HdsListeImplicite.py, modul avansat). Aici: același text și aceleași rânduri, din aceleași funcții
-# (HdsListeImplicite.actiuni, are_liste), fiecare cu pagina ei din web: scanarea pe satelit, prin cablu, terestru
-# (numai pentru tunerele receptorului) și importul (/import). Asistentul vechi al pachetelor de liste nu are pagină web;
-# când imaginea are pachete, rândul lui spune că se deschide de pe televizor.
+# Every screen on the receiver has a counterpart in the web interface. On TV: Menu > Scan > Default channel
+# lists (Screens/HdsListeImplicite.py, advanced mode). Here: same text and same rows, from the same
+# functions (HdsListeImplicite.actiuni, are_liste), each with its own web page: satellite, cable,
+# terrestrial scan (only for receiver tuners) and import (/import). The old list package wizard has no web
+# page; when the image has packages, its row says it opens from the TV.
 #
-# Rute (poarta comuna a HdsJsonResource):
-#   GET  /api/lists-defaults      textul, rândurile (cheia, textul, explicația, pagina web)
-#   GET  /lists-defaults          pagina
+# Routes (common gateway of
+#   HdsJsonResource): GET /api/lists-defaults text, rows (key, text, explanation, web
+#   page) GET /lists-defaults page
 #
-# FIRUL: render_GET rulează pe firul enigma2; citește cel mult câteva fișiere .info mici. Fișierul nu importă nimic din
-# enigma2 la încărcare: probele de pe PC dau modulul lor (M).
+# THREAD: render_GET runs on the enigma2 thread; it reads at most a few small .info files. The file imports nothing from
+# enigma2 on load: PC tests provide their own module (M).
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (probele de pe PC)."""
+	"""Translation enigma2 (_ function from builtins), or the text itself if it doesn't exist (PC probes)."""
 	if not text:
 		return text or ""
 	try:
@@ -49,10 +49,10 @@ def stare(M=None):
 
 
 def rute(baza, resource, M=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	class StareResource(baza):
-		"""GET /api/lists-defaults: numai citire."""
+		"""GET /api/lists-defaults: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -61,7 +61,7 @@ def rute(baza, resource, M=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class PaginaResource(resource.Resource):
-		"""GET /lists-defaults: pagina."""
+		"""GET /lists-defaults: page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -71,7 +71,7 @@ def rute(baza, resource, M=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /settings-from-backup: reteaua locala, apoi ?token= sau cookie-ul browserului asociat."""
+	"""Same gate as /settings-from-backup: local network, then ?token= or associated browser cookie."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -150,11 +150,11 @@ fetch(adresa("/api/lists-defaults"), {cache: "no-store", credentials: "same-orig
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -174,10 +174,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

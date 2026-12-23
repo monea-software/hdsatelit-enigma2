@@ -2,35 +2,35 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsAfisajDate.py: ce poate arata afisajul din fata (Components/HdsAfisaj.py): grupele, datele, formatele fiecarei
-# date, de unde se citeste fiecare pe receptor, cat costa citirea si desenul ei pe cele 4 cifre.
+# HdsAfisajDate.py: what the front display can show (Components/HdsAfisaj.py): groups, data, formats for each piece of
+# data, where each is read from on the receiver, the cost of reading and drawing it on the 4 digits.
 #
-# O data are un id stabil „grupa.nume”, o eticheta (tradusa la afisare), costul citirii, perioada de reimprospatare
-# (cat timp afisajul chiar o arata; 0 = numai cand alegerea ajunge pe afisaj) si formatele ei. O alegere e
-# „grupa.nume:format” (de ex. „ceas.ora:24”); ecranul, pagina web si afisajul folosesc aceleasi id-uri.
+# A piece of data has a stable "group.name" id, a label (translated on display), reading cost, refresh period (how long
+# the display actually shows it; 0 = only when the selection reaches the display) and its formats. A selection
+# is "group.name:format" (e.g., "clock.time:24"); the screen, web page, and display use the same ids.
 #
-# Costul unei citiri (pe receptor, ARM A53, Python de 10-20 de ori mai incet decat pe PC):
-#   GRATIS     in memorie: ceasul, o setare, o valoare tinuta de alt modul
-#   PROC       o citire mica din /proc sau /sys (sub 1 ms)
-#   TUNER      starea tunerului (I2C, cateva ms), prin HdsCommon.frontend_status (tinuta minte 0,5 s)
-#   GHID       evenimentul din ghid (EIT, in memorie)
-#   FIR        disc: citeste() intoarce un Lucru, pe care afisajul il da firului lui (niciodata pe firul enigma2)
-#   EVENIMENT  informatiile serviciului, schimbate la zap; tinute minte in Context pana la zap sau la evUpdatedInfo
+# Cost of a read (on receiver, ARM A53, Python 10-20 times slower than on PC):
+#   FREE in memory: clock, a setting, a value held by another module
+#   PROC a small read from /proc or /sys (under 1
+#   ms) TUNER tuner state (I2C, a few ms), via HdsCommon.frontend_status (remembered 0,5
+#   s) GUIDE guide event (EIT, in memory) THREAD
+#   disk: read() returns a Work object, which the display gives to its thread (never on the enigma2
+#   thread) EVENT service info, changed on zap; remembered in Context until zap or evUpdatedInfo
 #
-# citeste(ctx) intoarce valoarea sau None (nimic de aratat acum: afisajul sare alegerea). Formatul face din valoare
-# ce se deseneaza, ca pereche (fel, continut):
-#   ("fix", text)       aliniat la stanga, taiat la 4 pozitii
-#   ("dreapta", text)   aliniat la dreapta (numere)
-#   ("derulat", text)   derulat cand nu incape
-#   ("punct", text)     numar cu punct zecimal (punctul numai pe pozitiile 1-2); altfel fara punct, la dreapta
-#   ("bara", fractie)   bara de nivel, 0..1
-#   ("inel", None)      segmentul care inconjoara afisajul
-#   ("sageti", "est" | "vest")  sageata care trece peste afisaj in directia data
-#   ("alternat", [texte])       pe rand, cate ALTERNAT_MS
-#   ("secventa", [(fel, continut, ms), ...])  bucatile una dupa alta (ms 0 = cat tine derularea)
-# deseneaza() face din pereche cadrele de masti (Components/HdsAfisajLitere.py) si duratele lor.
+# read(ctx) returns the value or None (nothing to show now: display skips the selection). The format turns the value
+# into what is drawn, as a pair (type, content):
+#   ("fix", text) left-aligned, truncated at 4 positions
+#   ("right", text) right-aligned (numbers) ("scrolled",
+#   text) scrolled when it doesn't fit ("dot",
+#   text) number with decimal point (point only on 1-2 positions); otherwise without point, right-aligned
+#   ("bar", fraction) level bar, 0..1 ("ring",
+#   None) segment surrounding the display ("arrows", "east"
+#   | "west") arrow passing over the display in the given direction ("alternated",
+#   [texts]) in turn, every ALTERNAT_MS ("sequence",
+#   [(type, content, ms), ...]) pieces one after another (ms 0 = how long scrolling lasts)
+# draw() turns the pair into mask frames (Components/HdsAfisajLitere.py) and their durations.
 #
-# Nicio functie publica nu arunca: o citire cazuta da None. Fisierul nu importa nimic din enigma2 la incarcare.
+# No public function throws: a failed read returns None. The file imports nothing from enigma2 at load time.
 
 import bisect
 import os
@@ -40,7 +40,7 @@ import unicodedata
 
 try:
 	from Components import HdsAfisajLitere as L
-except ImportError:     # probele de pe PC incarca modulul singur
+except ImportError:     # PC tests load the module alone
 	import HdsAfisajLitere as L
 
 GRATIS = "gratis"
@@ -50,20 +50,20 @@ GHID = "ghid"
 FIR = "fir"
 EVENIMENT = "eveniment"
 
-# duratele desenelor, in milisecunde
-PRIMUL_CADRU_MS = 1500      # inceputul unui text derulat sta mai mult, ca sa fie prins
+# draw durations, in milliseconds
+PRIMUL_CADRU_MS = 1500      # the beginning of a scrolled text stays longer, so it is caught
 ULTIMUL_CADRU_MS = 1000
 ALTERNAT_MS = 2000
 VITEZA_IMPLICITA_MS = 300
 
-CAPETE_TEMPERATURA = (30.0, 95.0)       # capetele barei de temperatura, in °C
+CAPETE_TEMPERATURA = (30.0, 95.0)       # temperature bar ends, in °C
 VITEZA_BARA_MBIT = 100.0
-GB_PE_ORA = 4.0                         # o ora de inregistrare HD, cam atat
+GB_PE_ORA = 4.0                         # one hour of HD recording, about that much
 MAX_FILME_NUMARATE = 20000
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_): textul se traduce la afisare."""
+	"""Marker for xgettext (--keyword=N_): the text is translated on display."""
 	return text
 
 
@@ -80,14 +80,14 @@ def _jurnal(text):
 
 
 def pareOras(text):
-	"""O propunere de cautare, numai pentru un nume plauzibil, fara potriviri in catalog."""
+	"""A search proposal, only for a plausible name, without matches in the catalog."""
 	text = (text or "").strip()
 	return 2 <= len(text) <= 60 and any(c.isalpha() for c in text) and all(
 		c.isalpha() or unicodedata.category(c).startswith("M") or c in " -'," for c in text)
 
 
 def presetari(color=False):
-	"""Liste scurte comune televizorului si paginii web. Alegerea nu salveaza nimic."""
+	"""Short lists common to the TV and web page. The selection saves nothing."""
 	canal = "canal.nume:derulat" if color else "canal.numar:dreapta"
 	vremea = "vremea.acum:derulat" if color else "vremea.temperatura:patru"
 	return [
@@ -97,7 +97,7 @@ def presetari(color=False):
 	]
 
 
-# ---------------------------------------------------------------- catalogul
+# ---------------------------------------------------------------- catalog
 
 GRUPE = [
 	("ceas", N_("Ora și data")),
@@ -154,8 +154,8 @@ class Data(object):
 
 
 class Lucru(object):
-	"""O citire de facut pe firul afisajului (disc): `functie` nu atinge nimic din enigma2; `transforma` face din
-	rezultat valoarea (pe firul enigma2). `cheie` spune ce se citeste: doua date cu aceeasi cheie impart citirea."""
+	"""A read to be done on the display thread (disk): `functie` touches nothing from enigma2; `transforma` makes the
+	result the value (on the enigma2 thread). `cheie` says what is being read: two data with the same key share the read."""
 	__slots__ = ("cheie", "functie", "transforma")
 
 	def __init__(self, cheie, functie, transforma=None):
@@ -164,10 +164,10 @@ class Lucru(object):
 		self.transforma = transforma or (lambda x: x)
 
 
-# ---------------------------------------------------------------- contextul citirilor
+# ---------------------------------------------------------------- reading context
 
 def curatNume(text):
-	"""Un nume de serviciu sau de emisiune fara semnele de evidentiere DVB (0x80-0x9F) si fara spatii la capete."""
+	"""A service or program name without DVB highlighting signs (0x80-0x9F) and without spaces at the ends."""
 	if text is None:
 		return u""
 	if isinstance(text, bytes):
@@ -176,18 +176,18 @@ def curatNume(text):
 
 
 class Context(object):
-	"""Ce au nevoie citirile: sesiunea, serviciul redat si informatiile lui, tinute minte pana la urmatorul zap sau
-	pana la urmatoarea schimbare a informatiilor (laZap, laInfo). Numarul canalului il pune afisajul (numararea trece
-	prin buchet, deci se face numai cand trebuie)."""
+	"""What the reads need: the session, the played service, and its information, remembered until the next zap or
+	until the next information change (laZap, laInfo). The channel number is set by the display (counting goes through
+	the bouquet, so it is done only when needed)."""
 
 	def __init__(self, session=None, ceas=None):
 		self.session = session
 		self.ceas = ceas or time.time
-		self.numar = None           # numarul canalului redat
-		self.cate = None            # cate canale are buchetul listei
+		self.numar = None           # number of the played channel
+		self.cate = None            # how many channels the list bouquet has
 		self.numarAflat = False
 		self._memo = {}
-		self.stariProc = {}         # starea citirilor care fac diferente (procesorul, reteaua)
+		self.stariProc = {}         # state of readings that make differences (processor, network)
 
 	def acum(self):
 		return self.ceas()
@@ -236,7 +236,7 @@ class Context(object):
 		return self._m("info", f)
 
 	def getInfo(self, nume):
-		"""iServiceInformation.<nume> ca numar; None cand lipseste sau nu se stie (-1, -2)."""
+		"""iServiceInformation.<name> as number; None when missing or unknown (-1, -2)."""
 		def f():
 			from enigma import iServiceInformation
 			i = self.info()
@@ -273,7 +273,7 @@ class Context(object):
 		return self._m("cale", f) or ""
 
 	def tp(self):
-		"""Datele transponderului (dict) sau {}."""
+		"""Transponder data (dict) or {}."""
 		def f():
 			from enigma import iServiceInformation
 			d = None
@@ -300,8 +300,8 @@ class Context(object):
 		return self._m("tp", f) or {}
 
 	def fe(self, chei=None):
-		"""Starea tunerului {'power','quality','ber','lock','number'} (HdsCommon, tinuta minte 0,5 s); chei: numai cele
-		aratate (pe Vu+ fiecare valoare e o citire pe I2C)."""
+		"""Tuner state {'power','quality','ber','lock','number'} (HdsCommon, remembered 0.5 s); keys: only
+		those shown (on Vu+ each value is an I2C read)."""
 		try:
 			from Components.Converter import HdsCommon as C
 			ref = self.ref()
@@ -311,7 +311,7 @@ class Context(object):
 			return {}
 
 	def feDict(self):
-		"""Starea completa a tunerului (getFrontendStatus), pentru raportul semnal/zgomot."""
+		"""Full tuner state (getFrontendStatus), for signal/noise ratio."""
 		try:
 			s = self.serviciu()
 			fe = s.frontendInfo() if s is not None else None
@@ -327,7 +327,7 @@ class Context(object):
 		return self._m("ev%d" % i, f)
 
 	def radio(self):
-		"""Serviciul redat e un post de radio (tipul din referinta: 2, 10) sau DAB."""
+		"""The played service is a radio station (type from reference: 2, 10) or DAB."""
 		def f():
 			ref = self.ref()
 			if ref is None:
@@ -338,7 +338,7 @@ class Context(object):
 		return bool(self._m("radio", f))
 
 	def fisier(self):
-		"""Se reda un fisier (film, inregistrare), nu un canal."""
+		"""A file (movie, recording) is being played, not a channel."""
 		return self.caleServiciu().startswith("/")
 
 	def seek(self):
@@ -356,7 +356,7 @@ class Context(object):
 			return None
 
 
-# ---------------------------------------------------------------- textele de timp
+# ---------------------------------------------------------------- time texts
 
 def _hm(t):
 	return "%02d%02d" % (t.tm_hour, t.tm_min)
@@ -381,12 +381,12 @@ def _luna(t):
 
 
 def _minute(secunde):
-	"""Minutele intregi dintr-un numar de secunde (in jos), niciodata negative."""
+	"""Whole minutes from a number of seconds (downwards), never negative."""
 	return max(0, int(secunde) // 60)
 
 
 def _hMin(secunde):
-	"""„1H05” (ore si minute), „36H” de la 10 ore, zile („45d”) de la 1000 de ore."""
+	""""1H05" (hours and minutes), "36H" from 10 hours, days ("45d") from 1000 hours."""
 	h, m = divmod(_minute(secunde), 60)
 	if h < 10:
 		return ("fix", "%dH%02d" % (h, m))
@@ -408,7 +408,7 @@ def _txtOra(ts):
 	return _hm(time.localtime(ts))
 
 
-# ---------------------------------------------------------------- citirile: ceasul
+# ---------------------------------------------------------------- readings: clock
 
 def _ceas(ctx):
 	return time.localtime(ctx.acum())
@@ -419,7 +419,7 @@ def _utc(ctx):
 
 
 def _oprire(ctx):
-	"""Minutele pana la oprirea programata (SleepTimer), None cand nu e pusa."""
+	"""Minutes until the scheduled shutdown (SleepTimer), None when not set."""
 	nav = getattr(ctx.session, "nav", None)
 	st = getattr(nav, "SleepTimer", None)
 	if st is None or not st.isActive():
@@ -430,10 +430,10 @@ def _oprire(ctx):
 	return _minute(max(0, lista[0].begin - ctx.acum()) + 59)
 
 
-# ---------------------------------------------------------------- vremea
+# ---------------------------------------------------------------- weather
 
 def _vremeCamp(cheie):
-	"""Citeste numai datele tinute in memorie de serviciul vremii."""
+	"""Reads only the data held in memory by the weather service."""
 	def citeste(ctx):
 		from Components import HdsVremea
 		v = HdsVremea.date().get(cheie)
@@ -472,7 +472,7 @@ def _formateVreme():
 	]
 
 
-# ---------------------------------------------------------------- ora din alt oras (fusurile din /usr/share/zoneinfo)
+# ---------------------------------------------------------------- time in another city (time zones in /usr/share/zoneinfo)
 
 ZONEINFO = "/usr/share/zoneinfo"
 MAX_TZIF = 256 * 1024
@@ -480,7 +480,7 @@ _FUSURI = {}
 
 
 def _desparteDecalaj(text, i):
-	"""[+-]hh[:mm[:ss]] de la pozitia i -> (secunde, pozitia de dupa) sau (None, i)."""
+	"""[+-]hh[:mm[:ss]] from position i -> (seconds, position after) or (None, i)."""
 	semn = 1
 	if i < len(text) and text[i] in "+-":
 		semn = -1 if text[i] == "-" else 1
@@ -513,15 +513,15 @@ def _numeFus(text, i):
 
 
 def regulaPosix(text):
-	"""Regula din coada unui fisier TZif („EET-2EEST,M3.5.0/3,M10.5.0/4”) -> (decalajul iernii, al verii, inceputul,
-	sfarsitul) in secunde fata de UTC; fara ora de vara: (decalaj, None, None, None). Inceputul si sfarsitul:
-	(luna, saptamana, ziua, ora locala in secunde), numai forma „M”. None pentru o regula necunoscuta."""
+	"""Rule from the tail of a TZif file ("EET-2EEST,M3.5.0/3,M10.5.0/4") -> (winter offset, summer,
+	start, end) in seconds from UTC; without summer time: (offset, None, None, None). Start and
+	end: (month, week, day, local time in seconds), only "M" form. None for an unknown rule."""
 	try:
 		i = _numeFus(text, 0)
 		dec, i = _desparteDecalaj(text, i)
 		if dec is None:
 			return None
-		iarna = -dec                      # in POSIX decalajul are semnul intors
+		iarna = -dec                      # in POSIX the offset has the sign reversed
 		if i >= len(text):
 			return (iarna, None, None, None)
 		j = _numeFus(text, i)
@@ -551,7 +551,7 @@ def regulaPosix(text):
 
 
 def _ziuaRegulii(an, luna, sapt, zi):
-	"""Ziua lunii pentru „a `sapt`-a zi `zi` (0 = duminica) din luna”; saptamana 5 = ultima."""
+	"""Day of the month for "the `sapt`-th day `zi` (0 = Sunday) of the month"; week 5 = last."""
 	import calendar
 	prima = (calendar.weekday(an, luna, 1) + 1) % 7    # 0 = duminica
 	d = 1 + (zi - prima) % 7 + (sapt - 1) * 7
@@ -574,12 +574,12 @@ def _decalajRegula(regula, t):
 	a, b = moment(inceput, iarna), moment(sfarsit, vara)
 	if a < b:
 		return vara if a <= t < b else iarna
-	return iarna if b <= t < a else vara           # emisfera sudica: vara trece peste anul nou
+	return iarna if b <= t < a else vara           # southern hemisphere: summer crosses the new year
 
 
 def citesteTzif(date):
-	"""Octetii unui fisier TZif -> (tranzitiile, tipul dupa fiecare, decalajele tipurilor, primul tip de iarna,
-	regula din coada) sau None."""
+	"""Bytes of a TZif file -> (transitions, type after each, type offsets, first winter type, rule
+	from the tail) or None."""
 	if len(date) < 44 or date[:4] != b"TZif":
 		return None
 	versiune = date[4:5]
@@ -618,8 +618,8 @@ def citesteTzif(date):
 
 
 def decalajFus(fus, t, citeste=None):
-	"""Secundele fata de UTC ale fusului `fus` (de ex. „Asia/Tokyo”) la momentul t, sau None. Fisierul se citeste o
-	singura data."""
+	"""Seconds relative to UTC of the `fus` timezone (e.g., "Asia/Tokyo") at time t, or None. The file is read
+	only once."""
 	if not fus or ".." in fus or fus.startswith("/"):
 		return None
 	if fus not in _FUSURI:
@@ -645,7 +645,7 @@ def decalajFus(fus, t, citeste=None):
 
 
 def fusurile():
-	"""[(fus, numele)] din lista imaginii (Components/Timezones.py, /etc/timezone.xml), fiecare fus o data."""
+	"""[(timezone, name)] from the image list (Components/Timezones.py, /etc/timezone.xml), each timezone once."""
 	try:
 		from Components.Timezones import timezones
 		lista = timezones.timezones
@@ -686,20 +686,20 @@ def _altFus(ctx):
 	return {"ora": time.gmtime(acum + dec), "oras": orasDinNume(nume)}
 
 
-# ---------------------------------------------------------------- minutarul si cronometrul (in memorie, fara disc)
+# ---------------------------------------------------------------- timer and stopwatch (in memory, no disk)
 
 _CEASURI = {"minutar_pana": None, "cronometru_de_la": None, "cronometru_s": 0.0}
-MINUTAR_ZERO_S = 60          # dupa ce ajunge la zero, minutarul clipeste atat, apoi dispare
+MINUTAR_ZERO_S = 60          # after it reaches zero, the timer blinks for this long, then disappears
 
 
 def pornesteMinutar(minute, acum=None):
-	"""Minutarul numara invers de la `minute` (0 = oprit)."""
+	"""The timer counts down from `minutes` (0 = off)."""
 	acum = time.time() if acum is None else acum
 	_CEASURI["minutar_pana"] = (acum + 60 * int(minute)) if int(minute) > 0 else None
 
 
 def cronometru(ce, acum=None):
-	"""„porneste”, „opreste” sau „zero”."""
+	""""start", "stop" or "zero"."""
 	acum = time.time() if acum is None else acum
 	if ce == "porneste" and _CEASURI["cronometru_de_la"] is None:
 		_CEASURI["cronometru_de_la"] = acum
@@ -713,7 +713,7 @@ def cronometru(ce, acum=None):
 
 
 def minutarRamas(acum):
-	"""Secundele ramase (0 cat clipeste la sfarsit), sau None cand minutarul e oprit."""
+	"""Remaining seconds (0 while blinking at the end), or None when the timer is off."""
 	pana = _CEASURI["minutar_pana"]
 	if pana is None:
 		return None
@@ -724,7 +724,7 @@ def minutarRamas(acum):
 
 
 def cronometruScurs(acum):
-	"""(secundele, merge) sau None cand cronometrul e la zero si oprit."""
+	"""(seconds, running) or None when the stopwatch is at zero and off."""
 	s = _CEASURI["cronometru_s"]
 	merge = _CEASURI["cronometru_de_la"] is not None
 	if merge:
@@ -743,9 +743,9 @@ def _cronometru(ctx):
 	return v[0] if v is not None else None
 
 
-# ---------------------------------------------------------------- ora sigura (Components/HdsCeas.py)
+# ---------------------------------------------------------------- secure time (Components/HdsCeas.py)
 
-# codurile din HdsCeas.stareOra: NECUNOSCUTA, SALVATA, PROVIZORIE, SIGURA_INTERNET, SIGURA_TRANSPONDERE, SIGURA_RTC
+# codes from HdsCeas.stareOra: UNKNOWN, SAVED, PROVISIONAL, SIGURA_INTERNET, SIGURA_TRANSPONDERE, SIGURA_RTC
 SURSE_ORA = {2: "PROV", 3: "NTP", 4: "SAT", 5: "RTC"}
 
 
@@ -758,11 +758,11 @@ def _sincronizat(ctx):
 	return cod if cod is not None and cod >= 0 else None
 
 
-# ---------------------------------------------------------------- citirile: receptorul
+# ---------------------------------------------------------------- readings: receiver
 
 def _procFundal(functie, *argumente):
-	# fisierele driverului (/proc/msp, /proc/hisi), citite de pe firul principal: prin firul de fundal
-	# (Components/HdsProcFundal.py); fara modul (probele de pe PC), direct
+	# driver files (/proc/msp, /proc/hisi), read from the main thread: via background thread
+	# (Components/HdsProcFundal.py); without module (PC tests), directly.
 	try:
 		from Components import HdsProcFundal
 	except Exception:
@@ -779,7 +779,7 @@ def _citesteMic_direct(cale, maxim=4096):
 
 
 def _citesteMic(cale, maxim=4096):
-	"""Ca _citesteMic_direct; fisierele driverului (/proc/msp, /proc/hisi) le citeste pe firul de fundal."""
+	"""Like _citesteMic_direct; driver files (/proc/msp, /proc/hisi) are read on the background thread."""
 	return _procFundal(_citesteMic_direct, cale, maxim)
 
 
@@ -792,7 +792,7 @@ def _procesor():
 
 
 def _temperatura(ctx):
-	"""Temperatura tinuta de paza procesorului (citita oricum la 5 s); fara paza, o citire din pm_cpu."""
+	"""Temperature held by the processor watchdog (read anyway every 5 s); without watchdog, a read from pm_cpu."""
 	P = _procesor()
 	if P is None:
 		return None
@@ -846,7 +846,7 @@ def _modProcesor(ctx):
 
 
 def _incarcare(ctx):
-	"""Procentul folosit al procesorului intre doua citiri ale /proc/stat; prima citire nu are inca diferenta."""
+	"""Processor percentage used between two reads of /proc/stat; the first read does not have the difference yet."""
 	text = _citesteMic("/proc/stat", 512)
 	if not text:
 		return None
@@ -908,21 +908,21 @@ _VERSIUNE_INTERVAL = 5
 
 
 def _citesteVersiune():
-	"""Numai pe lucrator: identitatea mica a buildului, fara catalogul jurnalului."""
+	"""Only on worker: small build identity, without the log catalog."""
 	from Components import HdsJurnalVersiuni as J
 	v = J.versiune_din_build(J.build_curent())
 	return tuple(v.split(".")) if v else None
 
 
 def _preiaVersiune(valoare, eroare):
-	"""Citire preda pe timerul interfetei, inclusiv necunoscut dupa stergere/eroare."""
+	"""Reading handed over on the interface timer, including unknown after deletion/error."""
 	global _VERSIUNE_LA
 	_VERSIUNE[0] = valoare if eroare is None else None
 	_VERSIUNE_LA = time.monotonic() + _VERSIUNE_INTERVAL
 
 
 def _versiune(ctx):
-	"""Tuple de cifre sau None pana la predare; metadatele se reverifica pe lucrator."""
+	"""Tuple of digits or None until handover; metadata is re-verified on the worker."""
 	global _VERSIUNE_CITIRE, _VERSIUNE_LA
 	acum = time.monotonic()
 	if acum >= _VERSIUNE_LA:
@@ -948,7 +948,7 @@ def _caldura(ctx):
 	return True if getattr(P.procesor(), "in_caldura", False) else None
 
 
-# ---------------------------------------------------------------- citirile: discul
+# ---------------------------------------------------------------- readings: disk
 
 def _locInregistrari():
 	try:
@@ -991,7 +991,7 @@ def _inregistrari(ctx):
 
 
 def _usb(ctx):
-	"""Un dispozitiv legat din mers (memorie USB) e montat."""
+	"""A device connected on the fly (USB memory) is mounted."""
 	try:
 		from Components.Harddisk import harddiskmanager
 		return True if harddiskmanager.getMountedPartitions(True) else None
@@ -999,7 +999,7 @@ def _usb(ctx):
 		return None
 
 
-# ---------------------------------------------------------------- citirile: reteaua
+# ---------------------------------------------------------------- readings: network
 
 def _adaptor():
 	try:
@@ -1030,7 +1030,7 @@ def _legatura(ctx):
 
 
 def _internet(ctx):
-	"""HdsStareRetea: raspunsul tinut minte; proba (pe firul ei) porneste cel mult o data pe minut."""
+	"""HdsStareRetea: remembered response; test (on its thread) starts at most once per minute."""
 	try:
 		from Components import HdsStareRetea
 		return HdsStareRetea.internet()
@@ -1039,7 +1039,7 @@ def _internet(ctx):
 
 
 def _vitezaRetea(ctx):
-	"""Mbit/s primiti pe toate placile (fara lo), din diferenta octetilor intre doua citiri ale /proc/net/dev."""
+	"""Mbit/s received on all boards (except lo), from the difference of bytes between two reads of /proc/net/dev."""
 	text = _citesteMic("/proc/net/dev", 8192)
 	if not text:
 		return None
@@ -1083,7 +1083,7 @@ def _clienti(ctx):
 		return None
 
 
-# ---------------------------------------------------------------- citirile: canalul
+# ---------------------------------------------------------------- readings: channel
 
 def _numarCanal(ctx):
 	return ctx.numar
@@ -1122,8 +1122,8 @@ def _cate(ctx):
 
 def _felCanal(ctx):
 	cale = ctx.caleServiciu()
-	# posturile DAB+ / DVB-T2 din satelit vin tot prin http (releele locale), dar nu sunt IPTV: DAB, iar un program
-	# DVB-T2 e TV sau RAD, ca un canal de satelit
+	# DAB+ / DVB-T2 stations from satellite also come via http (local relays), but they are not IPTV: DAB, and a DVB-T2
+	# program is TV or RAD, like a satellite channel
 	try:
 		from Components.HdsCapLista import fel_flux
 		fel = fel_flux(cale)
@@ -1168,7 +1168,7 @@ def _info(nume):
 	return f
 
 
-# ---------------------------------------------------------------- citirile: transponderul si semnalul
+# ---------------------------------------------------------------- readings: transponder and signal
 
 def _C():
 	from Components.Converter import HdsCommon
@@ -1249,7 +1249,7 @@ def _pozitieOrbitala(ctx):
 
 
 def textPozitie(zecimi):
-	"""Pozitia in zecimi de grad: 192 -> „192E”, 3592 -> „08W” (fara punct: pe pozitia a treia nu se aprinde)."""
+	"""Position in tenths of a degree: 192 -> "192E", 3592 -> "08W" (without point: it does not light up on the third position)."""
 	if zecimi > 1800:
 		return "%02dW" % (3600 - zecimi)
 	return "%02dE" % zecimi
@@ -1311,8 +1311,8 @@ def _faraSemnal(ctx):
 
 
 def stareMotor():
-	"""Antena cu motor: {'misca', 'directie', 'grade'} din Components/HdsMotorStare.py (o intrebare in nucleu), sau None
-	cand nu se misca si nici n-a ajuns de curand. `grade`: pozitia estimata cat merge, tinta la sosire (est pozitiv)."""
+	"""Motorized antenna: {'move', 'direction', 'degrees'} from Components/HdsMotorStare.py (a kernel query), or None when not
+	moving and hasn't arrived recently. `grade`: estimated position while moving, target upon arrival (positive east)."""
 	try:
 		from Components import HdsMotorStare as M
 		s = M.stareMotor()
@@ -1334,7 +1334,7 @@ def _motor(ctx):
 	return {"directie": s["directie"], "grade": s["grade"]}
 
 
-# ---------------------------------------------------------------- citirile: imaginea si sunetul
+# ---------------------------------------------------------------- readings: image and sound
 
 def _cadre(ctx):
 	v = ctx.getInfo("sFrameRate")
@@ -1373,7 +1373,7 @@ def _hdr(ctx):
 
 
 def _iesire(ctx):
-	"""Modul trimis la televizor (/proc/stb/video/videomode, de ex. „1080p50”, „2160p60”) -> {'linii', 'hz'}."""
+	"""Mode sent to the TV (/proc/stb/video/videomode, e.g., "1080p50", "2160p60") -> {'lines', 'hz'}."""
 	text = (_citesteMic("/proc/stb/video/videomode", 64) or "").strip().lower()
 	if not text:
 		return None
@@ -1413,7 +1413,7 @@ def _mut(ctx):
 
 
 def _pista(ctx):
-	"""(indicele pistei alese, cate piste, descrierea, limba) sau None."""
+	"""(index of chosen track, how many tracks, description, language) or None."""
 	def f():
 		s = ctx.serviciu()
 		at = s.audioTracks() if s is not None else None
@@ -1465,13 +1465,13 @@ def _pistaDin(ctx):
 
 
 def _subtitrare(ctx):
-	"""Subtitrarile pornite: {'limba'} (limba pistei, cand o are), sau None."""
+	"""Subtitles on: {'language'} (track language, when it has one), or None."""
 	ib = ctx.infobar()
 	s = getattr(ib, "selected_subtitle", None) if ib is not None else None
 	if not s:
 		return None
 	limba = u""
-	# subtitrarea din InfoBar: (felul, pid, pagina, magazia, limba); limba e al cincilea camp, codul ISO 639
+	# subtitle from InfoBar: (type, pid, page, magazine, language); language is the fifth field, ISO 639 code
 	if isinstance(s, (tuple, list)) and len(s) > 4 and isinstance(s[4], str):
 		limba = curatNume(s[4])
 	return {"limba": limba}
@@ -1481,7 +1481,7 @@ def _teletext(ctx):
 	return True if ctx.getInfo("sTXTPID") else None
 
 
-# ---------------------------------------------------------------- citirile: emisiunea
+# ---------------------------------------------------------------- readings: broadcast
 
 def _ev(ctx, i=0):
 	e = ctx.eveniment(i)
@@ -1527,14 +1527,14 @@ def _varsta(ctx):
 	return r + 3 if 0 < r < 0x10 else None
 
 
-# ---------------------------------------------------------------- citirile: radio
+# ---------------------------------------------------------------- readings: radio
 
 def _post(ctx):
 	return (ctx.numeServiciu() or None) if ctx.radio() else None
 
 
 def despartePiesa(text):
-	"""Piesa din RT+ asa cum o da nucleul, „titlu (artist)” (lib/dvb/radiotext.cpp) -> (titlu, artist); fara artist
+	"""Track from RT+ as the kernel gives it, "title (artist)" (lib/dvb/radiotext.cpp) -> (title, artist); without artist
 	(text, "")."""
 	t = (text or u"").strip()
 	if t.endswith(u")") and u" (" in t:
@@ -1566,8 +1566,8 @@ def _rds(fel):
 
 
 def _dab(ctx):
-	"""Datele postului DAB+ ascultat (ansamblul, kbit/s), din /tmp/hdsatelit/receptie.json scris de HdsDab
-	(HdsCommon.receptie: cel mult un os.stat la 2 s, fisierul in RAM), sau None pentru alt serviciu."""
+	"""Data of the DAB+ station listened to (ensemble, kbit/s), from /tmp/hdsatelit/receptie.json written by
+	HdsDab (HdsCommon.receptie: at most one os.stat every 2 s, file in RAM), or None for another service."""
 	ref = ctx.ref()
 	if ref is None or "/dab/" not in ctx.caleServiciu().replace("%3A", "%3a"):
 		return None
@@ -1582,7 +1582,7 @@ def _ansamblu(ctx):
 	return curatNume((_dab(ctx) or {}).get("ansamblu")) or None
 
 
-# ---------------------------------------------------------------- citirile: inregistrarile
+# ---------------------------------------------------------------- readings: recordings
 
 def _rt(ctx):
 	return getattr(getattr(ctx.session, "nav", None), "RecordTimer", None)
@@ -1622,7 +1622,7 @@ def _numeRec(ctx):
 
 
 def _urmatoareaInregistrare(ctx):
-	"""{'inceput', 'nume', 'acum'} pentru urmatoarea inregistrare programata, sau None."""
+	"""{'start', 'name', 'now'} for the next scheduled recording, or None."""
 	rt = _rt(ctx)
 	if rt is None:
 		return None
@@ -1649,7 +1649,7 @@ def _programari(ctx):
 
 
 def _timeshift(ctx):
-	"""Pauza in direct merge: {'urma'} = cate secunde e imaginea in urma emisiei (None cand nu se afla), sau None."""
+	"""Live pause running: {'behind'} = how many seconds the image is behind the broadcast (None when not found), or None."""
 	ib = ctx.infobar()
 	if ib is None or not getattr(ib, "timeshift_enabled", 0):
 		return None
@@ -1664,10 +1664,10 @@ def _timeshift(ctx):
 	return {"urma": urma}
 
 
-# ---------------------------------------------------------------- citirile: redarea
+# ---------------------------------------------------------------- readings: playback
 
 def _redare(ctx):
-	"""{'poz', 'lung'} in secunde pentru un fisier redat, sau None."""
+	"""{'pos', 'len'} in seconds for a played file, or None."""
 	if not ctx.fisier():
 		return None
 	s = ctx.seek()
@@ -1705,11 +1705,11 @@ def _numeFilm(ctx):
 	return (ctx.numeServiciu() or None) if ctx.fisier() else None
 
 
-# ---------------------------------------------------------------- citirile: accesul conditionat
+# ---------------------------------------------------------------- readings: conditional access
 
 def _ecm(ctx):
-	"""Randurile ECM ale modulului de acces (HdsEcm: numai numere, fara nume sau adrese), citite cel mult o data pe
-	secunda."""
+	"""ECM rows of the access module (HdsEcm: only numbers, without names or addresses), read at most once per
+	second."""
 	try:
 		from Components import HdsEcm
 		d = HdsEcm.stare(acum=ctx.acum())
@@ -1730,7 +1730,7 @@ def _numeSistem(ctx):
 		return None
 
 
-# ---------------------------------------------------------------- citirile: debitul, HDMI, sunetul radio, genul, CI
+# ---------------------------------------------------------------- readings: bitrate, HDMI, radio sound, genre, CI
 
 def _flux():
 	try:
@@ -1741,7 +1741,7 @@ def _flux():
 
 
 def _demuxServiciu(ctx):
-	"""Demultiplexorul serviciului redat (getStreamingData), 0 cand nu se afla."""
+	"""Demultiplexer of the played service (getStreamingData), 0 when not found."""
 	def f():
 		s = ctx.serviciu()
 		st = s.stream() if s is not None else None
@@ -1753,8 +1753,8 @@ def _demuxServiciu(ctx):
 
 
 def _debitFrecventa(ctx):
-	"""Mbit/s ai intregii frecvente: pachetele portului tunerului (/proc/hisi/msp/demux_main si demux_port, numai
-	HiSilicon, doua citiri mici din /proc), intre doua citiri; prima nu are inca diferenta."""
+	"""Mbit/s of the entire frequency: tuner port packets (/proc/hisi/msp/demux_main and demux_port, HiSilicon only,
+	two small reads from /proc), between two reads; the first does not have the difference yet."""
 	if ctx.fisier():
 		return None
 	F = _flux()
@@ -1775,8 +1775,8 @@ def _debitFrecventa(ctx):
 
 
 def _debitVideo(ctx):
-	"""Mbit/s ai pistei video din analiza fluxului (Components/HdsAnalizaFlux.py), numai cand s-a facut una pentru
-	canalul acesta (la cerere, din mesajul de ecran negru sau din web); altfel None."""
+	"""Mbit/s of the video track from stream analysis (Components/HdsAnalizaFlux.py), only when one was done for
+	this channel (on demand, from the black screen message or web); otherwise None."""
 	ref = ctx.ref()
 	F = _flux()
 	if ref is None or F is None:
@@ -1795,7 +1795,7 @@ HDMI0 = "/proc/msp/hdmi0"
 
 
 def _hdmi(ctx):
-	"""Televizorul legat (HotPlug) si protectia HDCP pornita, din starea driverului HDMI (Components/HdsHdmiDate.py)."""
+	"""Connected TV (HotPlug) and HDCP protection on, from the HDMI driver state (Components/HdsHdmiDate.py)."""
 	try:
 		from Components import HdsHdmiDate as H
 	except Exception:
@@ -1811,7 +1811,7 @@ def _hdmi(ctx):
 
 
 def _analizaRadio(ctx):
-	"""Datele sunetului postului de radio (ecranul radio, Screens/HdsEcranRadio.py: analiza()), sau None."""
+	"""Radio sound data (radio screen, Screens/HdsEcranRadio.py: analyze()), or None."""
 	ib = ctx.infobar()
 	leg = getattr(ib, "hdsRadio", None) if ib is not None else None
 	fn = getattr(leg, "analiza", None)
@@ -1832,7 +1832,7 @@ def _esantionare(ctx):
 
 
 def _debitSunet(ctx):
-	"""kbit/s: masurat de analizorul ecranului radio cand merge, altfel cel anuntat de postul DAB+."""
+	"""kbit/s: measured by the radio screen analyzer when running, otherwise announced by the DAB+ station."""
 	d = _analizaRadio(ctx) or {}
 	try:
 		v = int(d.get("debit_masurat") or d.get("debit") or 0)
@@ -1844,7 +1844,7 @@ def _debitSunet(ctx):
 
 
 def _gen(ctx):
-	"""Genul emisiunii (primul nivel din descriptorul DVB, cu numele din HdsCommon), sau None."""
+	"""Program genre (first level of the DVB descriptor, with names from HdsCommon), or None."""
 	e = ctx.eveniment(0)
 	if e is None:
 		return None
@@ -1856,7 +1856,7 @@ def _gen(ctx):
 
 
 def _ci(ctx):
-	"""Un modul CI gata intr-un slot: numele lui (dat de modul), sau None (API-ul CI al enigma2, prin HdsCommon)."""
+	"""A CI module ready in a slot: its name (provided by the module), or None (enigma2 CI API, via HdsCommon)."""
 	try:
 		C = _C()
 		n = C.cam_slots()
@@ -1871,7 +1871,7 @@ def _ci(ctx):
 	return None
 
 
-# ---------------------------------------------------------------- citirile: textele
+# ---------------------------------------------------------------- readings: texts
 
 def _textTau(ctx):
 	try:
@@ -1885,7 +1885,7 @@ def _mereu(ctx):
 	return True
 
 
-# ---------------------------------------------------------------- formatele
+# ---------------------------------------------------------------- formats
 
 def _txt(fel, sablon="%s"):
 	def f(v):
@@ -1910,8 +1910,8 @@ def _procent(v):
 
 
 def _cuPunct(v, zecimale=1, sufix=""):
-	"""Un numar cu punct („0.45”, „1.6G”) daca punctul cade pe pozitiile 1-2 si totul incape; altfel intreg, la
-	dreapta."""
+	"""A number with a decimal point ("0.45", "1.6G") if the point falls on positions 1-2 and everything fits; otherwise integer,
+	right-aligned."""
 	for z in range(zecimale, 0, -1):
 		t = ("%." + str(z) + "f") % v + sufix
 		if L.potrivitCuPunct(t) is not None:
@@ -1980,7 +1980,7 @@ def _motorGrade(v):
 
 
 def _motorMesaj(fel):
-	"""Mesajul antenei: cat merge, sagetile (sau pozitia, sau inelul); la sosire, pozitia (sau nimic)."""
+	"""Antenna message: while moving, arrows (or position, or ring); upon arrival, position (or nothing)."""
 	def f(v):
 		if v.get("misca"):
 			if fel in ("sageti", "sageti_grade"):
@@ -2074,7 +2074,7 @@ def _oraImplicita(t):
 
 def _minutarMs(s):
 	if s <= 0:
-		return ("alternat", ["0000", ""])        # la zero clipeste
+		return ("alternat", ["0000", ""])        # blinks at zero
 	return _hMin(s) if s >= 6000 else _minSec(s)
 
 
@@ -2083,8 +2083,8 @@ def _cronometruMs(s):
 
 
 def _ramasHmMs(s):
-	"""Cat mai e din film: ore si minute de la o ora in sus („1H26”), sub o ora minute si secunde („5648”, cu doua
-	puncte pe afisajul color: 56:48)."""
+	"""Remaining movie time: hours and minutes for one hour or more ("1H26"), minutes and seconds for under an hour ("5648", with
+	a colon on the color display: 56:48)."""
 	s = max(0, int(s))
 	return _hMin(s) if s >= 3600 else _minSec(s)
 
@@ -2122,7 +2122,7 @@ _ORA = [
 	("ore", N_("numai ora"), lambda t: ("fix", "%d H" % t.tm_hour)),
 ]
 
-# ---------------------------------------------------------------- lista datelor
+# ---------------------------------------------------------------- data list
 
 D = Data
 
@@ -2179,7 +2179,7 @@ CATALOG = [
 	D("ceas.sincronizat", N_("De unde vine ora"), GRATIS, 60, _sincronizat, 3, [
 		("sursa", N_("NTP, SAT, RTC sau PROV"), lambda c: ("fix", SURSE_ORA.get(c, "----"))),
 	], N_("NTP: prin Internet; SAT: de la două transpondere; RTC: ceasul receptorului; PROV: provizorie.")),
-	# ------------------------------------------------------------ vremea
+	# ------------------------------------------------------------ weather
 	D("vremea.acum", N_("Vremea acum"), GRATIS, 60, _vremeAcum,
 		{"temperatura": 12, "oras": u"București", "stare": u"Noros",
 			"pictograma": "/usr/share/enigma2/vremea/nori.png"}, [
@@ -2266,7 +2266,7 @@ CATALOG = [
 	D("stocare.usb", N_("Memoria USB e legată"), PROC, 10, _usb, True, [
 		("usb", N_("USB cât e legată"), _fixText("USB")),
 	]),
-	# ------------------------------------------------------------ retea
+	# ------------------------------------------------------------ network
 	D("retea.ip", N_("Adresa IP"), GRATIS, 60, _ip, [192, 168, 1, 122], [
 		("derulat", N_("întreagă, derulată"), _ipDerulat),
 		("ultim", N_("ultimul număr, cu punct"), lambda v: ("punct", ".%d" % v[3])),
@@ -2330,7 +2330,7 @@ CATALOG = [
 		N_("Pentru pasionați.")),
 	D("canal.pid_audio", N_("PID-ul audio"), EVENIMENT, 0, _info("sAudioPID"), 102, [("dec", N_("zecimal"), _numar())],
 		N_("Pentru pasionați.")),
-	# ------------------------------------------------------------ semnal
+	# ------------------------------------------------------------ signal
 	D("semnal.frecventa", N_("Frecvența transponderului"), EVENIMENT, 0, _frecventaTp, {"mhz": 11052, "pol": "H"}, [
 		("derulat", N_("cu polarizarea, derulat"), _frecventaDerulat),
 		("mhz", N_("MHz (cablu, terestru)"), _frecventaMhz),
@@ -2393,7 +2393,7 @@ CATALOG = [
 		("grade", N_("poziția antenei"), _motorGrade),
 		("inel", N_("segmentul care se rotește"), lambda v: ("inel", None)),
 	], N_("Se arată numai cât antena se rotește.")),
-	# ------------------------------------------------------------ imagine
+	# ------------------------------------------------------------ image
 	D("imagine.rezolutie", N_("Rezoluția canalului"), EVENIMENT, 0, _info("sVideoHeight"), 1080, [
 		("linii", N_("liniile"), _numar()),
 	]),
@@ -2522,7 +2522,7 @@ CATALOG = [
 	D("radio.dab", N_("Ansamblul DAB+"), EVENIMENT, 5, _ansamblu, u"DAB Italia", [
 		("derulat", N_("derulat"), _txt("derulat")),
 	], N_("Numai la posturile DAB+ din satelit.")),
-	# ------------------------------------------------------------ inregistrari
+	# ------------------------------------------------------------ recordings
 	D("inregistrari.rec", N_("Se înregistrează"), EVENIMENT, 10, _rec, 1, [
 		("rec", N_("REC"), _fixText("REC")),
 		("rec_n", N_("REC și câte"), lambda v: ("fix", "REC%d" % v if v < 10 else "REC")),
@@ -2551,13 +2551,13 @@ CATALOG = [
 		("ts", N_("TS cât merge"), _fixText("TS")),
 		("urma", N_("cât ești în urmă"), _urma),
 	]),
-	# ------------------------------------------------------------ redare
+	# ------------------------------------------------------------ playback
 	D("redare.pozitie", N_("Poziția în film"), GRATIS, 1, _redare, {"poz": 83 * 60.0, "lung": 7200.0}, [
 		("hm", N_("ore și minute"), lambda v: _hMin(v["poz"])),
 		("ms", N_("minute și secunde"), lambda v: _minSec(v["poz"])),
 	], N_("Se arată numai când se redă un film sau o înregistrare.")),
 	D("redare.ramas", N_("Cât mai e din film"), GRATIS, 1, _redare, {"poz": 83 * 60.0, "lung": 7200.0}, [
-		# primul format e cel ales cand omul ia data (cererea unui tester: „1H26” peste o ora, „5648” = 56:48 sub o ora)
+		# the first format is the one chosen when the user selects the data (tester request: "1H26" over an hour, "5648" = 56:48 under an hour)
 		("hm_ms", N_("ore și minute, sub o oră minute și secunde"), lambda v: _ramasHmMs(v["lung"] - v["poz"])),
 		("minus", N_("minute, cu minus"), lambda v: _minus(_minute(max(0.0, v["lung"] - v["poz"])))),
 	]),
@@ -2591,7 +2591,7 @@ CATALOG = [
 		("ci", N_("CI cât e gata"), _fixText("CI")),
 		("nume", N_("numele modulului, derulat"), _txt("derulat")),
 	], N_("Numai cât un modul CI e în slot și gata.")),
-	# ------------------------------------------------------------ texte
+	# ------------------------------------------------------------ texts
 	D("texte.liber", N_("Textul tău"), GRATIS, 0, _textTau, u"Bună seara", [
 		("derulat", N_("derulat"), _txt("derulat")),
 		("fix", N_("fix, primele patru"), _txt("fix")),
@@ -2609,7 +2609,7 @@ CATALOG = [
 	D("texte.nimic", N_("Nimic (afișaj stins)"), GRATIS, 0, _mereu, True, [
 		("gol", N_("gol"), _fixText("")),
 	]),
-	# ------------------------------------------------------------ evenimente (mesajele scurte; valoarea o da afisajul)
+	# ------------------------------------------------------------ events (short messages; value provided by display)
 	D("evenimente.volum", N_("Volumul, la schimbare"), EVENIMENT, 0, None, 45, [
 		("n", N_("numărul, 3 s"), _numar()),
 		("bara", N_("bara, 3 s"), _bara()),
@@ -2655,7 +2655,7 @@ CATALOG = [
 	D("evenimente.fara_semnal", N_("Semnalul s-a pierdut"), EVENIMENT, 0, None, True, [
 		("liniute", N_("patru liniuțe, 3 s"), _fixText("----")),
 	]),
-	# ------------------------------------------------------------ asteptare (o singura alegere)
+	# ------------------------------------------------------------ wait (single choice)
 	D("asteptare.ora", N_("Ora"), GRATIS, 60, _ceas, None, [
 		("24", N_("24 de ore"), lambda t: ("fix", _hm(t))),
 	]),
@@ -2672,8 +2672,8 @@ CATALOG = [
 
 DUPA_ID = dict((d.id, d) for d in CATALOG)
 
-# Etichetele scurte (cel mult 4 pozitii) care pot trece inainte de valoare in lista de rotire („+e”), ca sa se stie ce
-# inseamna un numar. Numai prescurtari tehnice, la fel in orice limba.
+# Short labels (max 4 positions) that can precede the value in the rotation list ("+e"), to identify the
+# number. Technical abbreviations only, same in any language.
 SCURT = {
 	"vremea.acum": "MET",
 	"ceas.secunde": "SEC",
@@ -2734,18 +2734,18 @@ SCURT = {
 	"acces.caid": "CAID",
 }
 
-# momentul exemplelor (ora, emisiunea): ziua de azi la 21:05:33, ca previzualizarea sa nu depinda de ceas
+# example timestamp (time, program): today at 21:05:33, so the preview does not depend on the clock
 MOMENT_EXEMPLU = time.mktime(tuple(time.localtime()[:3]) + (21, 5, 33, 0, 0, -1))
 
 
-# exemplele unui singur format, cand exemplul datei nu i se potriveste (frecventa de satelit nu are loc pe 4 cifre)
+# examples of a single format, when the data example does not fit (satellite frequency does not fit in 4 digits)
 EXEMPLE_FORMAT = {
 	"semnal.frecventa:mhz": {"mhz": 474, "pol": u""},
 }
 
 
 def exemplu(d, f=None):
-	"""Valoarea de exemplu a unei date (previzualizarea cand valoarea de acum lipseste), pentru formatul `f`."""
+	"""Example value of a data point (preview when current value is missing), for format `f`."""
 	if f is not None:
 		v = EXEMPLE_FORMAT.get(idAlegere(d, f))
 		if v is not None:
@@ -2766,13 +2766,13 @@ def exemplu(d, f=None):
 	return None
 
 
-# ---------------------------------------------------------------- alegerile
+# ---------------------------------------------------------------- selections
 
 SEP_ALEGERE = ":"
 
 
 def alegere(id_alegere):
-	"""„grupa.nume:format” -> (Data, Format) sau (None, None). Fara format: primul format al datei."""
+	""""group.name:format" -> (Data, Format) or (None, None). Without format: first data format."""
 	id_data, _sep, id_format = (id_alegere or "").partition(SEP_ALEGERE)
 	d = DUPA_ID.get(id_data.strip())
 	if d is None:
@@ -2788,7 +2788,7 @@ def idAlegere(d, f):
 
 
 def alegeriGrupa(grupa):
-	"""Toate alegerile unei grupe, in ordinea catalogului: [(Data, Format)]."""
+	"""All choices of a group, in catalog order: [(Data, Format)]."""
 	return [(d, f) for d in CATALOG if d.grupa == grupa for f in d.formate]
 
 
@@ -2804,19 +2804,19 @@ def numeGrupa(grupa):
 
 
 def textAlegere(d, f):
-	"""„Temperatura procesorului: grade Celsius” (tradus); datele cu un singur format au numai numele."""
+	""""CPU temperature: degrees Celsius" (translated); single-format data only have the name."""
 	if len(d.formate) == 1:
 		return _(d.eticheta)
 	return u"%s: %s" % (_(d.eticheta), _(f.eticheta))
 
 
 def _pentruCautare(text):
-	"""Textul fara diacritice, cu litere mici (aceeasi transcriere ca afisajul: „Ș” si „S” se potrivesc)."""
+	"""Text without diacritics, lowercase (same transcription as the display: "Ș" and "S" match)."""
 	return L.transcrie(text).lower()
 
 
 def cauta(text, alegeri=None):
-	"""Alegerile al caror nume (data, format sau grupa) contine toate cuvintele din `text`, fara diacritice."""
+	"""Choices whose name (data, format, or group) contains all words from `text`, without diacritics."""
 	cuvinte = _pentruCautare(text).split()
 	if not cuvinte:
 		return []
@@ -2829,11 +2829,11 @@ def cauta(text, alegeri=None):
 	return rez
 
 
-# ---------------------------------------------------------------- desenul
+# ---------------------------------------------------------------- drawing
 
 class Desen(object):
-	"""Cadrele (fiecare o lista de LATIME masti) si durata fiecaruia in ms. Un singur cadru = desen fix.
-	`derulat`: textul trece o data (durata „cat tine derularea”); `bucla`: cadrele se reiau oricat (inel, alternat)."""
+	"""Frames (each a list of WIDTH masks) and the duration of each in ms. A single frame = static drawing.
+	`derulat`: text scrolls once (duration "scroll length"); `bucla`: frames repeat indefinitely (loop, alternating)."""
 	__slots__ = ("cadre", "durate", "derulat", "bucla")
 
 	def __init__(self, cadre, durate=None, derulat=False, bucla=False):
@@ -2869,7 +2869,7 @@ def _desenDerulat(text, viteza, pana_iese):
 
 
 def _sageti(directie, viteza):
-	"""Sageata („>” spre est, „<” spre vest) care trece peste cele 4 pozitii in directia rotirii."""
+	"""Arrow (">" east, "<" west) passing over the 4 positions in the rotation direction."""
 	semn = L.masca("efg") if directie == "est" else L.masca("bcg")
 	pozitii = range(L.LATIME) if directie == "est" else range(L.LATIME - 1, -1, -1)
 	cadre = []
@@ -2881,8 +2881,8 @@ def _sageti(directie, viteza):
 
 
 def deseneaza(pereche, viteza=VITEZA_IMPLICITA_MS, singur=False):
-	"""(fel, continut) -> Desen, sau None cand nu e nimic de desenat. `singur`: alegerea e singura pe afisaj, deci
-	textul derulat trece de tot, pana la afisajul gol, si reia de la capat."""
+	"""(type, content) -> Drawing, or None when there is nothing to draw. `singur`: the choice is unique on the display, so the scrolling
+	text passes completely, until the display is empty, and restarts from the beginning."""
 	if not pereche:
 		return None
 	try:
@@ -2937,7 +2937,7 @@ def deseneaza(pereche, viteza=VITEZA_IMPLICITA_MS, singur=False):
 
 
 def pereche(d, f, valoare):
-	"""Formatul `f` al datei `d` aplicat valorii: (fel, continut) sau None. Nu arunca."""
+	"""Format `f` of data `d` applied to the value: (type, content) or None. Do not discard."""
 	if valoare is None:
 		return None
 	try:
@@ -2948,12 +2948,12 @@ def pereche(d, f, valoare):
 
 
 def desenExemplu(d, f, viteza=VITEZA_IMPLICITA_MS, singur=False):
-	"""Desenul valorii de exemplu (previzualizarea cand valoarea de acum lipseste)."""
+	"""Drawing of the example value (preview when current value is missing)."""
 	return deseneaza(pereche(d, f, exemplu(d, f)), viteza, singur)
 
 
 def notaCost(d):
-	"""Cat costa citirea datei, pe intelesul omului (nota de pe televizor si din pagina web), sau ""."""
+	"""Data reading cost, in human-readable terms (note on TV and web page), or ""."""
 	if d.cost == TUNER:
 		return _("Citită din tuner la %d s, numai cât se vede pe afișaj.") % d.perioada
 	if d.cost == FIR:
@@ -2962,8 +2962,8 @@ def notaCost(d):
 
 
 def areEticheta(d, f):
-	"""Formatul poate primi eticheta scurta inainte („+e”): data are una, iar formatul nu o scrie deja (de ex. „CPU 37%”
-	are CPU in el)."""
+	"""The format can receive a short label beforehand ("+e"): the data has one, and the format does not already write it (e.g., "CPU 37%"
+	has CPU in it)."""
 	scurt = SCURT.get(d.id)
 	if not scurt:
 		return False
@@ -2974,7 +2974,7 @@ def areEticheta(d, f):
 
 
 def citeste(d, ctx):
-	"""Valoarea de acum a unei date (sau un Lucru pentru firul afisajului); None cand nu e nimic de aratat."""
+	"""Current value of a data point (or a Thing for the display thread); None when there is nothing to show."""
 	if d.citeste is None:
 		return None
 	try:
@@ -2985,7 +2985,7 @@ def citeste(d, ctx):
 
 
 def instantaneuPanou(ctx, mod, acum):
-	"""Numai date din memorie; fisierele, reteaua si tunerul sunt citite de lucrator."""
+	"""Memory data only; files, network, and tuner are read by the worker."""
 	from Components import HdsAfisajScena as S
 	sincronizat = S._sigur()
 	canal = S._canal(ctx, {}, acum, sincronizat)
@@ -3005,7 +3005,7 @@ def instantaneuPanou(ctx, mod, acum):
 
 
 def calePanou(cale):
-	"""Continut ales de utilizator, numai pe media sau in dosarul dedicat."""
+	"""User-selected content, only on media or in the dedicated folder."""
 	if not isinstance(cale, str) or not cale.startswith("/") or "\x00" in cale:
 		return ""
 	real = os.path.realpath(cale)
@@ -3052,7 +3052,7 @@ def fotografiiPanou(dosar):
 
 
 def citestePanou(baza, setari, memo, acum):
-	"""Pe lucrator: citiri limitate, cache separat si esec izolat pe fiecare sursa."""
+	"""On the worker: limited reads, separate cache, and isolated failure for each source."""
 	import calendar
 	from Components import HdsAfisajPagini as P
 	from Components import HdsVremea as V
@@ -3158,7 +3158,7 @@ def citestePanou(baza, setari, memo, acum):
 				rez.setdefault("revizii_imagini", []).append((st.st_mtime_ns, st.st_size))
 			except OSError:
 				pass
-	# Cache mic chiar daca utilizatorul schimba des adresa sau dosarul.
+	# Small cache even if the user frequently changes the address or folder.
 	while len(memo) > 24:
 		memo.pop(next(k for k in memo if k not in ("procesor_context", "apeluri", "dosar_imagini", "erori")))
 	return rez
@@ -3175,7 +3175,7 @@ def citireSiglaPanou(ref, nume, memo, acum, cauta):
 
 
 def paginaTextPanou(text, acum):
-	"""Textele lungi trec pe bucati lizibile, fara o animatie care cere cadre dese."""
+	"""Long texts pass in readable chunks, without an animation requiring high frame rates."""
 	import textwrap
 	pagini = textwrap.wrap(" ".join(text.split()), width=96) or [""]
 	return pagini[int(acum // 10) % len(pagini)]

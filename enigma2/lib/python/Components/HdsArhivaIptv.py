@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Arhiva optionala a buchetelor IPTV la instalarea unei liste de canale."""
+"""Optional archive of IPTV bouquets when installing a channel list."""
 import os
 import stat
 import sys
@@ -100,7 +100,7 @@ class ArhivaIptv:
 				if date and not date.endswith(b"\n"):
 					date += b"\n"
 				date += b"#SERVICE 1:7:1:0:0:0:0:0:0:0:" + ref + b"\n"
-		# Lista devine vizibila numai dupa restaurarea fisierelor reale.
+		# The list becomes visible only after restoring the real files.
 		_atomic(index, date, 0o644)
 		return None
 
@@ -127,7 +127,7 @@ def pregatesteModul(modul, radacina="/etc/enigma2"):
 
 
 def adapteaza(plugin):
-	"""Dupa importul normal: si numele deja importate in plugin trimit la aceeasi arhiva."""
+	"""After normal import: names already imported in the plugin also point to the same archive."""
 	modul = sys.modules.get("Plugins.Extensions.LinuxsatPanel.LCNScanner.Lcn")
 	if modul is None:
 		return False

@@ -2,42 +2,42 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsMotorViteza.py - cat se roteste cu adevarat motorul si cat ii ia, invatat din mutarile lui.
+# HdsMotorViteza.py - how much the motor actually rotates and how long it takes, learned from its movements.
 #
-# De ce: desenul rotirii ajungea pe la jumatate cand antena sosise, spunea ca mai e cam tot atat, apoi sarea la capat,
-# si nu invata nimic din mutarile facute. Cauzele, din cod:
-#   - ecranul presupunea 0,5 grade pe secunda, adica plafonul nucleului (sec.cpp:864: „un motor foarte incet”, ca
-#     nucleul sa nu renunte prea devreme), nu viteza unui motor obisnuit (~1-2 grade pe secunda);
-#   - gradele erau diferenta pozitiilor orbitale; motorul se roteste insa cu unghiul orar USALS (din latitudinea si
-#     longitudinea locului), care e mai mare (13,0E dintr-un loc din Romania: 13,1 grade orbitale, 14,7 grade de motor);
-#   - timpul adevarat al fiecarei mutari se pierdea, deci nimic nu se invata;
-#   - la sosire procentul sarea pe 100.
+# Why: the rotation drawing reached about halfway when the antenna had arrived, it said there was about as much left, then it jumped to the end, and
+# it learned nothing from the movements made. The causes, from the code:
+#   - the screen assumed 0.5 degrees per second, i.e., the kernel ceiling (sec.cpp:864: "a very slow motor", so the
+#     kernel doesn't give up too early), not the speed of a standard motor (~1-2 degrees per second);
+#   - degrees were the difference in orbital positions; however, the motor rotates by the USALS hour angle (from the location's
+#     latitude and longitude), which is larger (13.0E from a location in Romania: 13.1 orbital degrees, 14.7 motor degrees);
+#   - the actual time of each movement was lost, so nothing was learned;
+#   - upon arrival the percentage jumped to 100.
 #
-# Ce face modulul:
-#   - unghiul de rotire al motorului intre doi sateliti, din coordonatele USALS ale tunerului (aceleasi cu care nucleul
-#     calculeaza comanda 6E, Components/DishMath.py). Fara coordonate: diferenta orbitala, spusa ca atare in stare
-#     (niciodata un loc inventat);
-#   - modelul timpului unei mutari: T = t0 + A / v. `A` = gradele de motor, `v` = viteza pe directie (est, vest),
-#     `t0` = ce nu e mers (pornirea si confirmarea semnalului: frontend.cpp cere semnal de 5 ori la rand, la 250 ms,
-#     dupa o secunda de la comanda), comun pe motor. Potrivit prin cele mai mici patrate pe ultimele mutari, cu doua
-#     presupuneri slabe (1,2 grade pe secunda si 2 s) care conteaza numai pana se strang masuratori;
-#   - invatarea numai din sosiri adevarate: semnul pus de SET_ROTOR_STOPPED (sec.cpp, hdsRotorArrived), sub timpul
-#     maxim al nucleului, drumuri de cel putin GRADE_MIN_INVATARE; o oprire din standby, dintr-un zap in mers sau din
-#     comenzile manuale nu se invata, nici mutarea trimisa din nou de plasa de sosire (faraInvatare);
-#   - prezicerea se ingheata la inceputul fiecarei mutari, ca o masuratoare noua sa nu mute desenul in mers; dupa
-#     sosire, desenul si bara ajung la capat lin, in ALUNECARE_S, fara salt; cand semnalul intarzie, se apropie de
-#     capat din ce in ce mai incet, fara sa spuna „gata”.
-# Duratele se masoara numai cu ceasul monoton (hdsNowMs din sec.cpp e CLOCK_MONOTONIC, ca time.monotonic): o potrivire
-# a orei prin NTP in timpul unei mutari nu strica nimic.
-# Pastrare: /etc/enigma2/hds-motor-viteza.json (dosarul setarilor, ca hds-motor-pozitie.json), scris numai cand se
-# invata o mutare, in .nou si apoi os.replace. La import nu se atinge nimic din enigma.
+# What the module does:
+#   - motor rotation angle between two satellites, from the tuner's USALS coordinates (the same ones the kernel uses to calculate
+#     the 6E command, Components/DishMath.py). Without coordinates: orbital difference, stated as such in the state
+#     (never an invented location);
+#   - movement time model: T = t0 + A / v. `A` = motor degrees, `v` = speed per direction (east, west), `t0` =
+#     non-travel time (startup and signal confirmation: frontend.cpp requests signal 5 times in a row, at 250 ms, one
+#     second after the command), common to the motor. Fitted via least squares on the last movements, with two weak
+#     assumptions (1.2 degrees per second and 2 s) that only matter until measurements are gathered;
+#   - learning only from actual arrivals: the flag set by SET_ROTOR_STOPPED (sec.cpp, hdsRotorArrived), under the
+#     kernel's maximum time, paths of at least GRADE_MIN_INVATARE; a stop from standby, from a zap during movement, or
+#     from manual commands is not learned, nor is a movement resent by the arrival net (faraInvatare);
+#   - the prediction is frozen at the beginning of each movement, so a new measurement does not move the drawing while in motion;
+#     after arrival, the drawing and bar reach the end smoothly, in ALUNECARE_S, without jumping; when the signal is delayed,
+#     it approaches the end slower and slower, without saying
+# "done". Durations are measured only with the monotonic clock (hdsNowMs from sec.cpp is CLOCK_MONOTONIC, like time.monotonic): a
+# time adjustment via NTP during a movement does not break
+# anything. Storage: /etc/enigma2/hds-motor-viteza.json (settings folder, like hds-motor-pozitie.json), written only when a
+# movement is learned, in .new and then os.replace. During import, nothing from enigma is touched.
 #
-# Motorul pe 18 V (lib/dvb/hdsrotire.h): pe tunerele care nu masoara curentul, sec.cpp roteste motorul pe 18 V; spre o
-# tinta pe 13 V tine 18 V cat dureaza mutarea estimata (hdsRotorTinereMs) si abia apoi pune tensiunea tintei, deci
-# semnalul nu poate veni inainte de capatul tinerii. O asemenea sosire, sub tinere + TINERE_PRAG_MS, nu spune viteza
-# motorului (a ajuns undeva in timpul tinerii) si nu se invata; prezicerea afisata e cel putin
-# tinerea + SEMNAL_DUPA_TINERE_S.
-# Mutarile vechi invatate erau mai ales pe 13 V (mai incete); cele noi, pe 18 V, le inlocuiesc treptat.
+# Motor on 18 V (lib/dvb/hdsrotire.h): on tuners that do not measure current, sec.cpp rotates the motor on 18 V; towards a target
+# on 13 V it holds 18 V for the duration of the estimated movement (hdsRotorTinereMs) and only then applies the target
+# voltage, so the signal cannot come before the end of the hold. Such an arrival, under hold + TINERE_PRAG_MS, does not indicate
+# motor speed (it arrived somewhere during the hold) and is not learned; the displayed prediction is
+# at least the hold + SEMNAL_DUPA_TINERE_S.
+# Old learned movements were mostly on 13 V (slower); new ones, on 18 V, gradually replace them.
 import json
 import math
 import os
@@ -46,51 +46,51 @@ import time
 from Components import DishMath
 try:
 	from Components import HdsGrade
-except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+except ImportError:  # on PC, in tests, Components is actually the module folder.
 	import HdsGrade
 
 FISIER = "/etc/enigma2/hds-motor-viteza.json"
-# presupunerile de dinainte de prima mutare masurata: un motor obisnuit pe 13 V si ce nu e mers intr-o mutare cu semnal
+# assumptions before the first measured movement: a standard motor on 13 V and the non-travel time in a signal movement
 VITEZA_PRESUPUSA = 1.2
 T0_PRESUPUS = 2.0
-# de la SET_ROTOR_MOVING pana cand motorul chiar se invarte (comanda DiSEqC pleaca imediat dupa, sec.cpp:879-880)
+# from SET_ROTOR_MOVING until the motor actually turns (DiSEqC command leaves immediately after, sec.cpp:879-880)
 PORNIRE_S = 0.3
-# cate mutari se tin minte pe motor si cat de repede se uita cele vechi (cea mai noua are greutatea 1)
+# how many movements are remembered per motor and how quickly old ones are forgotten (the newest has weight 1)
 ESANTIOANE_MAX = 12
 UITARE = 0.8
-# drumurile scurte nu se invata: acolo timpul e mai mult pornire si confirmarea semnalului decat mers
+# short paths are not learned: there, the time is more about startup and signal confirmation than travel
 GRADE_MIN_INVATARE = 3.0
 VITEZA_MIN = 0.3
 VITEZA_MAX = 6.0
 T0_MAX = 6.0
-# greutatea presupunerilor (t0 ca o masuratoare; viteza ca o mutare de ~3 grade) si legatura dintre directii: o
-# directie fara masuratori ia viteza celeilalte, nu presupunerea
+# weight of assumptions (t0 as a measurement; speed as a ~3-degree movement) and the link between directions: a direction
+# without measurements takes the speed of the other, not the assumption
 GREUTATE_T0 = 1.0
 GREUTATE_VITEZA = 10.0
 GREUTATE_LEGATURA = 60.0
-# o masuratoare prea departe de model (dupa cel putin 4) se pune deoparte; 3 la rand = motorul s-a schimbat, se reia
+# Two observations anchor the fit. Only a consistent run of outliers can replace it.
 ABATERE_MIN_S = 4.0
 ABATERE_PARTE = 0.5
 RESPINSE_PENTRU_RELUARE = 3
-# afisajul: pana la PRAG_LINIAR merge drept, apoi se apropie de PLAFON fara sa-l atinga cat motorul merge
+# display: up to PRAG_LINIAR it goes straight, then approaches the CEILING without touching it while the motor is running
 PRAG_LINIAR = 0.9
 PLAFON = 0.99
-# cat tine trecerea lina pana la capat dupa sosire
+# duration of the smooth transition to the end after arrival
 ALUNECARE_S = 1.2
-# aceeasi mutare: aceeasi cheie si pornirea la cel mult atatea milisecunde
+# same movement: same key and start within at most this many milliseconds
 POTRIVIRE_MS = 1500
-# dupa capatul tinerii pe 18 V, tensiunea tintei, tonul, acordarea si 5 citiri bune la 250 ms (~1,5 s);
-# o sosire mai devreme de tinere + TINERE_PRAG_MS a fost tinuta de 18 V
+# after the 18 V hold ends, target voltage, tone, tuning, and 5 good readings at 250 ms (~1.5 s);
+# an arrival earlier than hold + TINERE_PRAG_MS was held by 18 V
 SEMNAL_DUPA_TINERE_S = 1.5
 TINERE_PRAG_MS = 3000
-# mutarea trimisa din nou de plasa de sosire (Components/HdsMotorPozitie.py, cu plecarea dovedita) dupa una care n-a
-# adus semnalul: antena putea fi deja pe drum (motorul ramas pe 13 V), deci timpul ei nu spune viteza; se tine minte
-# (tinta, ora) pe slot si se potriveste cu urmatoarea mutare spre aceeasi tinta pornita in atatea milisecunde
+# movement resent by the arrival net (Components/HdsMotorPozitie.py, with proven departure) after one that didn't bring the signal:
+# the antenna could have already been on its way (motor remained on 13 V), so its time doesn't indicate speed; it is remembered
+# (target, time) on the slot and matched with the next movement towards the same target started within this many milliseconds
 FARA_INVATARE_MS = 120000
 
 
 def acumMs():
-	"""ceasul monoton, in milisecunde (acelasi ceas ca hdsNowMs din sec.cpp). Probele de pe PC il inlocuiesc."""
+	"""monotonic clock, in milliseconds (same clock as hdsNowMs in sec.cpp). PC tests replace it."""
 	return time.monotonic() * 1000.0
 
 
@@ -98,12 +98,12 @@ def jurnal(text):
 	print("[HdsMotorViteza] %s" % text)
 
 
-# ------------------------------------------------------------------ unghiul motorului
+# ------------------------------------------------------------------ motor angle
 
 def unghiMotor(sat_grade, lat, lon):
-	"""unghiul orar al motorului (grade, est pozitiv) pentru satelitul de la `sat_grade` (est pozitiv), din locul
-	(lat nord pozitiv, lon est pozitiv); aceeasi formula ca DishMath.gotoAngleValue, fara rotunjirea la zecimi.
-	None daca nu se poate calcula (satelit sub orizont, numere stricate)."""
+	"""motor hour angle (degrees, east positive) for the satellite at `sat_grade` (east positive), from the location
+	(lat north positive, lon east positive); same formula as DishMath.gotoAngleValue, without rounding to tenths. None
+	if it cannot be calculated (satellite below horizon, broken numbers)."""
 	try:
 		unghi_orar = DishMath.hourAngle(sat_grade % 360.0, float(lat), float(lon) % 360.0)
 	except (ValueError, ZeroDivisionError, TypeError):
@@ -116,7 +116,7 @@ def unghiMotor(sat_grade, lat, lon):
 
 
 def diferentaScurta(de_la, la):
-	"""drumul cel mai scurt intre doua pozitii orbitale (zecimi), semnat: pozitiv = spre est"""
+	"""shortest path between two orbital positions (tenths), signed: positive = towards east"""
 	diferenta = (la - de_la) % 3600
 	if diferenta > 1800:
 		diferenta -= 3600
@@ -124,9 +124,9 @@ def diferentaScurta(de_la, la):
 
 
 def drumMotor(de_la, la, coordonate):
-	"""(grade de motor, directie, unghiuri) pentru mutarea de la pozitia orbitala `de_la` la `la` (zecimi). Cu
-	coordonate: unghiul real de rotire, iar `unghiuri` = (unghiul de plecare, unghiul tintei). Fara coordonate:
-	diferenta orbitala, iar `unghiuri` = None."""
+	"""(motor degrees, direction, angles) for move from orbital position `de_la` to `la` (tenths). With
+	coordinates: real rotation angle, and `unghiuri` = (departure angle, target angle). Without coordinates:
+	orbital difference, and `unghiuri` = None."""
 	diferenta = diferentaScurta(de_la, la)
 	de_la_grade = DishMath.orbitalToDegrees(de_la)
 	if coordonate:
@@ -147,9 +147,9 @@ def _normalizeaza(grade):
 
 
 def orbitalLa(de_la, la, coordonate, unghiuri, parte):
-	"""unde e indreptata antena (grade orbitale, est pozitiv) cand s-a facut `parte` din rotirea motorului. Cu unghiuri:
-	unghiul motorului se imparte liniar, iar satelitul spre care arata se afla prin injumatatire (unghiul creste cu
-	longitudinea). Fara: impartire liniara in grade orbitale."""
+	"""where the antenna is pointed (orbital degrees, east positive) when `parte` was done from motor rotation. With
+	angles: motor angle is divided linearly, and satellite it points to is found by halving (angle increases with
+	longitude). Without: linear division in orbital degrees."""
 	diferenta = diferentaScurta(de_la, la) / 10.0
 	start = DishMath.orbitalToDegrees(de_la)
 	if unghiuri is None or not coordonate or parte <= 0.0:
@@ -172,10 +172,10 @@ def orbitalLa(de_la, la, coordonate, unghiuri, parte):
 	return _normalizeaza((jos + sus) / 2.0)
 
 
-# ------------------------------------------------------------------ modelul si invatarea
+# ------------------------------------------------------------------ model and learning
 
 def _rezolva(m, b):
-	"""sistem liniar mic (eliminare Gauss cu pivot); None daca e singular"""
+	"""small linear system (Gaussian elimination with pivot); None if singular"""
 	n = len(b)
 	a = [list(m[i]) + [b[i]] for i in range(n)]
 	for c in range(n):
@@ -192,9 +192,9 @@ def _rezolva(m, b):
 
 
 def potriveste(esantioane):
-	"""Modelul T = t0 + A / v din mutarile masurate [(directie, grade, secunde)], cea mai noua la sfarsit. Necunoscutele
-	sunt t0 si 1/v pe fiecare directie; presupunerile slabe si legatura dintre directii tin sistemul rezolvabil si cu o
-	singura masuratoare. Intoarce {"t0", "viteza": {"est", "vest"}, "masurate": {"est", "vest"}}."""
+	"""Model T = t0 + A / v from measured movements [(direction, degrees, seconds)], newest at the end. Unknowns are t0
+	and 1/v for each direction; weak assumptions and the link between directions keep the system solvable even with a
+	single measurement. Returns {"t0", "speed": {"east", "west"}, "measured": {"east", "west"}}."""
 	k0 = 1.0 / VITEZA_PRESUPUSA
 	m = [[0.0] * 3 for _i in range(3)]
 	b = [0.0] * 3
@@ -219,7 +219,7 @@ def potriveste(esantioane):
 	x = _rezolva(m, b) or [T0_PRESUPUS, k0, k0]
 	t0 = x[0]
 	if not 0.0 <= t0 <= T0_MAX:
-		# t0 in afara marginilor: se fixeaza la margine si se potrivesc din nou numai vitezele
+		# t0 outside bounds: fixed to the bound and only speeds are refitted
 		t0 = min(T0_MAX, max(0.0, t0))
 		m2 = [[m[1][1], m[1][2]], [m[2][1], m[2][2]]]
 		b2 = [b[1] - m[1][0] * t0, b[2] - m[2][0] * t0]
@@ -232,7 +232,7 @@ def potriveste(esantioane):
 
 
 class Calibrare(object):
-	"""mutarile masurate si modelul fiecarui motor (cheia = slotul tunerului), pastrate in `fisier`"""
+	"""measured moves and model of each motor (key = tuner slot), kept in `fisier`"""
 
 	def __init__(self, fisier=FISIER):
 		self.fisier = fisier
@@ -254,8 +254,12 @@ class Calibrare(object):
 		sloturi = {}
 		for cheie, valoare in (date.get("sloturi") or {}).items():
 			if isinstance(valoare, dict):
-				sloturi[str(cheie)] = {"esantioane": self._curata(valoare.get("esantioane")),
-					"respinse": self._curata(valoare.get("respinse"))}
+				# Replay older files before the first tune. They contain durations, not arrival flags.
+				date_slot = {"esantioane": [], "respinse": []}
+				for proba in self._curata(valoare.get("esantioane")):
+					self._adauga(date_slot, proba)
+				date_slot["respinse"] = self._curata(valoare.get("respinse"))[-(RESPINSE_PENTRU_RELUARE - 1):]
+				sloturi[str(cheie)] = date_slot
 		return sloturi
 
 	@staticmethod
@@ -270,7 +274,8 @@ class Calibrare(object):
 				directie, grade, secunde = e[0], float(e[1]), float(e[2])
 			except (TypeError, ValueError, IndexError, OverflowError):
 				continue
-			if directie in ("est", "vest") and math.isfinite(grade) and math.isfinite(secunde) and grade > 0 and secunde > 0:
+			if (directie in ("est", "vest") and GRADE_MIN_INVATARE <= grade <= 180.0
+					and grade / VITEZA_MAX <= secunde <= T0_MAX + grade / VITEZA_MIN):
 				bune.append((directie, grade, secunde))
 		return bune[-ESANTIOANE_MAX:]
 
@@ -303,7 +308,7 @@ class Calibrare(object):
 		return self._modele[cheie]
 
 	def prezice(self, slot, grade, directie):
-		"""durata asteptata a unei mutari, din modelul de acum: {T, mers, pornire, viteza, t0, invatata, masurate}"""
+		"""expected duration of a movement, from the current model: {T, travel, startup, speed, t0, learned, measured}"""
 		model = self.model(slot)
 		directie = directie if directie in ("est", "vest") else "est"
 		viteza = model["viteza"][directie]
@@ -313,31 +318,34 @@ class Calibrare(object):
 		return {"T": t0 + mers, "mers": mers, "pornire": min(PORNIRE_S, t0), "viteza": viteza, "t0": t0,
 			"invatata": masurate["est"] + masurate["vest"] > 0, "masurate": masurate[directie], "directie": directie}
 
+	@staticmethod
+	def _adauga(date, proba):
+		directie, grade, secunde = proba
+		if len(date["esantioane"]) >= 2:
+			model = potriveste(date["esantioane"])
+			asteptat = model["t0"] + grade / model["viteza"][directie]
+			if abs(secunde - asteptat) > max(ABATERE_MIN_S, ABATERE_PARTE * asteptat):
+				respinse = (date["respinse"] + [proba])[-RESPINSE_PENTRU_RELUARE:]
+				date["respinse"] = respinse
+				if len(respinse) == RESPINSE_PENTRU_RELUARE:
+					# Compare travel times per degree, not raw times on different arcs.
+					ritm = [max(PORNIRE_S, s - T0_PRESUPUS) / g for _, g, s in respinse]
+					if max(ritm) <= min(ritm) * (1.0 + ABATERE_PARTE):
+						date["esantioane"], date["respinse"] = respinse, []
+						return "reluata"
+				return "respinsa"
+		date["respinse"] = []
+		date["esantioane"] = (date["esantioane"] + [proba])[-ESANTIOANE_MAX:]
+		return "invatata"
+
 	def invata(self, slot, directie, grade, secunde):
-		"""o mutare masurata; intoarce „invatata”, „respinsa” sau „reluata” (3 respinse la rand = alt motor)"""
 		curata = self._curata([(directie, grade, secunde)])
 		if not curata:
 			return "respinsa"
-		directie, grade, secunde = curata[0]
-		date = self._slot(slot)
-		model = self.model(slot)
-		if len(date["esantioane"]) >= 4:
-			asteptat = model["t0"] + grade / model["viteza"][directie]
-			if abs(secunde - asteptat) > max(ABATERE_MIN_S, ABATERE_PARTE * asteptat):
-				date["respinse"] = (date["respinse"] + [(directie, grade, secunde)])[-RESPINSE_PENTRU_RELUARE:]
-				if len(date["respinse"]) >= RESPINSE_PENTRU_RELUARE:
-					date["esantioane"], date["respinse"] = list(date["respinse"]), []
-					rezultat = "reluata"
-				else:
-					rezultat = "respinsa"
-				self._modele.pop(str(slot), None)
-				self._scrie()
-				return rezultat
-		date["respinse"] = []
-		date["esantioane"] = (date["esantioane"] + [(directie, grade, secunde)])[-ESANTIOANE_MAX:]
+		rezultat = self._adauga(self._slot(slot), curata[0])
 		self._modele.pop(str(slot), None)
 		self._scrie()
-		return "invatata"
+		return rezultat
 
 
 _calibrare = None
@@ -350,22 +358,22 @@ def calibrare():
 	return _calibrare
 
 
-# ------------------------------------------------------------------ o mutare: prezicerea inghetata si afisajul
+# ------------------------------------------------------------------ a move: frozen prediction and display
 
 _miscari = {}
 _fara_invatare = {}
 
 
 def faraInvatare(slot, la):
-	"""urmatoarea mutare spre `la` pe slot, pornita in FARA_INVATARE_MS de acum, nu se invata (reluarea plasei)"""
+	"""next movement towards `la` on the slot, started within FARA_INVATARE_MS from now, is not learned (net restart)"""
 	_fara_invatare[slot] = (la, acumMs())
 
 
 def miscare(slot, de_la, la, cmd, gotoxx, secunde_max, trecut_ms, oprit_de_ms, coordonate, tinere_ms=0):
-	"""Intrarea mutarii curente a slotului, cu prezicerea inghetata la prima vedere. Aceeasi mutare = aceeasi pereche
-	plecare/tinta/comanda si aceeasi pornire (ceasul monoton minus cat a trecut). `coordonate` = functie(slot) sau
-	None; se cheama o singura data pe mutare. `tinere_ms` = cat tine nucleul 18 V dupa comanda, 0 =
-	deloc."""
+	"""Current move entry of the slot, with prediction frozen at first sight. Same move = same departure/target/command
+	pair and same start (monotonic clock minus how much passed). `coordonate` = function(slot) or None;
+	called once per move. `tinere_ms` = how long kernel 18 V holds after command, 0 = not at
+	all."""
 	acum = acumMs()
 	pornire = acum - max(0, trecut_ms) - (oprit_de_ms if oprit_de_ms is not None and oprit_de_ms >= 0 else 0)
 	cheie = (de_la, la, cmd, gotoxx, secunde_max)
@@ -382,7 +390,7 @@ def miscare(slot, de_la, la, cmd, gotoxx, secunde_max, trecut_ms, oprit_de_ms, c
 	prezis = calibrare().prezice(slot, grade, directie)
 	tinere_ms = max(0, int(tinere_ms or 0))
 	if tinere_ms > 0:
-		# semnalul vine abia dupa tinerea pe 18 V
+		# signal arrives only after the 18 V hold
 		prezis = dict(prezis, T=max(prezis["T"], tinere_ms / 1000.0 + SEMNAL_DUPA_TINERE_S))
 	f = _fara_invatare.get(slot)
 	fara = f is not None and f[0] == la and f[1] - POTRIVIRE_MS <= pornire <= f[1] + FARA_INVATARE_MS
@@ -395,36 +403,31 @@ def miscare(slot, de_la, la, cmd, gotoxx, secunde_max, trecut_ms, oprit_de_ms, c
 	return e
 
 
-def esteSosire(semn, trecut_ms, secunde_max):
-	"""True daca oprirea e o sosire din care se poate invata. `semn` = hdsRotorArrived: 2 = dupa semnal; 1 = fara
-	semnal (motorul oprit dupa curent, sau timpul maxim trecut); 0 = standby, zap in mers, oprirea noastra; None = o
-	imagine fara semn (nu se invata nimic: fara el o oprire nu se poate deosebi de o sosire). La timpul maxim nucleul
-	renunta cu motorul poate inca in mers, deci nu e o masuratoare."""
-	if semn is None or semn <= 0:
+def esteSosire(semn, trecut_ms, secunde_max, tinere_ms=0):
+	"""A positive hold identifies the signal loop, never the current sensor.
+	The loop timeout can precede its rounded-up deadline by almost a second."""
+	if trecut_ms <= 0 or (secunde_max and secunde_max > 0 and trecut_ms >= secunde_max * 1000):
 		return False
-	if semn == 2:
-		return True
-	return secunde_max is None or secunde_max <= 0 or trecut_ms < secunde_max * 1000
+	return semn == 2 or (semn == 1 and not tinere_ms and secunde_max is not None and secunde_max > 0)
 
 
 def judeca(e, semn, trecut_ms, secunde_max):
-	"""o singura data pe mutare, dupa oprire: se invata din ea sau nu. Intoarce motivul, pentru jurnal si probe."""
+	"""once per movement, after stop: learn from it or not. Returns the reason, for log and tests."""
 	if e["judecata"]:
 		return e["rezultat"]
 	e["judecata"] = True
 	secunde = trecut_ms / 1000.0
 	if e.get("fara_invatare"):
-		# reluarea plasei de sosire: antena putea fi deja pe drum, timpul nu spune viteza
+		# arrival net restart: antenna could have already been on its way, time doesn't indicate speed
 		e["rezultat"] = "reluare dupa o mutare fara semnal"
-	elif not esteSosire(semn, trecut_ms, secunde_max):
+	elif not (0 <= e["de_la"] < 3600 and 0 <= e["la"] < 3600) or not esteSosire(
+			semn, trecut_ms, secunde_max, e.get("tinere_ms", 0)):
 		e["rezultat"] = "nu e sosire"
 	elif e.get("tinere_ms", 0) > 0 and trecut_ms < e["tinere_ms"] + TINERE_PRAG_MS:
-		# a ajuns cat tinea 18 V: timpul e al tinerii, nu al motorului
+		# arrived while 18 V was held: time belongs to the hold, not the motor
 		e["rezultat"] = "tinuta pe 18 V"
 	elif e["directie"] not in ("est", "vest") or e["grade"] < GRADE_MIN_INVATARE:
 		e["rezultat"] = "drum scurt"
-	elif not VITEZA_MIN / 2.0 <= e["grade"] / max(secunde, 0.001) <= VITEZA_MAX:
-		e["rezultat"] = "timp nepotrivit"
 	else:
 		e["rezultat"] = calibrare().invata(e["slot"], e["directie"], e["grade"], secunde)
 		jurnal("mutare de %.1f grade spre %s in %.1f s: %s" % (e["grade"], e["directie"], secunde, e["rezultat"]))
@@ -432,7 +435,7 @@ def judeca(e, semn, trecut_ms, secunde_max):
 
 
 def _aproape(parte):
-	"""drept pana la PRAG_LINIAR, apoi tot mai incet spre PLAFON, fara sa-l atinga (derivata continua)"""
+	"""straight up to PRAG_LINIAR, then slower towards CEILING, without touching it (continuous derivative)"""
 	if parte <= PRAG_LINIAR:
 		return max(0.0, parte)
 	loc = PLAFON - PRAG_LINIAR
@@ -440,16 +443,16 @@ def _aproape(parte):
 
 
 def _lin(pornire, parte):
-	"""de la `pornire` spre 1, incetinind la capat (fara salt la inceput si fara oprire bruta la sfarsit)"""
+	"""from `pornire` towards 1, slowing down at the end (without jump at start and without abrupt stop at end)"""
 	g = min(1.0, max(0.0, parte))
 	return pornire + (1.0 - pornire) * (1.0 - (1.0 - g) * (1.0 - g))
 
 
 def parti(prezis, trecut_s, oprit_de_s=None):
-	"""Afisajul unei mutari dupa prezicerea ei inghetata. `trecut_s` = cat a mers (la oprire: tot drumul), `oprit_de_s`
-	= None cat merge, altfel de cand s-a oprit. Intoarce {drum, timp, secunde_ramase, intarziat, alunecare}:
-	`drum` = cat din rotire s-a facut (pentru antena desenata si gradele ramase), `timp` = cat din asteptare (bara);
-	amandoua sub PLAFON cat motorul merge si 1 la capatul alunecarii."""
+	"""Display of a move after its frozen prediction. `trecut_s` = how much it moved (at stop: whole path), `oprit_de_s` =
+	None while moving, otherwise since it stopped. Returns {path, time, secunde_ramase, delayed, sliding}: `drum`
+	= how much of rotation was done (for antenna drawn and degrees remaining), `timp` = how much of waiting (bar);
+	both under CEILING while motor moves and 1 at the end of sliding."""
 	total = max(0.1, prezis["T"])
 	mers = max(0.1, prezis["mers"])
 	pornire = prezis.get("pornire", 0.0)
@@ -465,7 +468,7 @@ def parti(prezis, trecut_s, oprit_de_s=None):
 
 
 def vitezaText(prezis):
-	"""randul cu viteza motorului, pe ecran si in web (acelasi text)"""
+	"""motor speed row, on screen and in web (same text)"""
 	viteza = HdsGrade.numar(prezis["viteza"], 1)
 	if not prezis["invatata"]:
 		return _("Viteza motorului: %s grade/s, presupusă până la prima mutare măsurată") % viteza

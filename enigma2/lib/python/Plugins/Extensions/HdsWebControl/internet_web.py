@@ -2,68 +2,68 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# internet_web.py: perechile web ale ecranelor din Meniu > Setari > Surse Internet (HdsWebControl). Orice ecran de pe
-# receptor are pereche in interfata web, cu aceleasi setari si actiuni.
+# internet_web.py: web pairs for the screens in Menu > Settings > Internet Sources (HdsWebControl). Any screen on the receiver
+# has a pair in the web interface, with the same settings and actions.
 #
-#   /dvb-i          DVB-I Setup (Screens/HdsDvbI.py HdsDvbISetup): DVB-I activ, listele predefinite bifate, adresele
-#                   proprii (adaugare, stergere cu confirmare); /dvb-i?f=reincarca = DVB-I Reload Now (HdsDvbIReloadNow):
-#                   reincarcarea porneste singura, cu starea si rezultatul ca pe televizor. Logica: Components/HdsDvbISetari.
-#   DVB-MABR retains its configuration API for existing clients. No setup page is registered.
-#   /iptv           IPTV (Screens/IptvSetup.py): listele si conturile omului, adaugare (playlist, cont, portal, lista demo),
-#                   actualizare, stergere cu confirmare. Parola merge numai de la browser la receptor, niciodata inapoi.
-#                   Parola Xtream numai se scrie sau se sterge, nu se trimite inapoi, si se primeste numai din corpul
-#                   cererii. Parola si adresa M3U (care poate avea contul in ea) sunt
-#                   campuri text obisnuite, se vad cat le scrii, fara stelute si fara buton Arata / Ascunde; dupa
-#                   adaugare campurile se golesc, iar lista surselor nu are nici parola, nici adresa cu parola.
-#                   Logica si verificarea textelor: Components/HdsIptvSurse (aceleasi pe televizor).
-#   /interface-web  Interfata web (Screens/HdsWebControlSetup.py): pornirea si portul (oprirea si mutarea cu confirmare
-#                   si avertismentul ca pagina se pierde sau se muta), browserele intrate cu parola (deconectarea, cu
-#                   confirmare), cheia pentru scripturi (nu se arata pana la butonul Arata cheia, care o cere
-#                   intreaga prin POST /api/interface-web-secrets?ce=cheie, din plugin.py; tasta Cheie noua pentru
-#                   panoul web cu confirmare: cheie noua si toate aparatele asociate deconectate, in afara de browserul
-#                   care cere, ca pe televizor, cheieNouaPanou). Parola pentru aplicatii la fel: nu se arata pana la butonul
-#                   Arata parola (?ce=parola); nici HTML-ul, nici GET-urile paginii nu au parola sau cheia.
-#                   Randurile aplicatii, aplicatii_afara, captura_interval (la cate secunde cere prima pagina imaginea
-#                   ecranului) si parola pentru aplicatii merg prin rutele care exista deja (plugin.py: /api/interface-web, /api/interface-web-set).
+#   /dvb-i DVB-I Setup (Screens/HdsDvbI.py HdsDvbISetup): DVB-I active, predefined lists checked, own addresses
+#                   (add, delete with confirmation); /dvb-i?f=reincarca = DVB-I Reload Now (HdsDvbIReloadNow):
+#                   reload starts automatically, with status and result as on TV. Logic: Components/HdsDvbISetari.
+#   DVB-MABR retains its configuration API for existing clients. No setup page is
+#   registered. /iptv IPTV (Screens/IptvSetup.py): human's lists and accounts, add (playlist, account, portal, demo
+#                   list), update, delete with confirmation. Password only goes from browser to receiver, never
+#                   back. Xtream password only written or deleted, not sent back, and received only from request
+#                   body. Password and M3U address (which may contain account)
+#                   are regular text fields, visible as typed, no asterisks and no Show/Hide button; after
+#                   adding fields clear, and source list has neither password nor address with password.
+#                   Logic and text validation: Components/HdsIptvSurse (same as on TV).
+#   /interface-web Web interface (Screens/HdsWebControlSetup.py): startup and port (stop and move with confirmation
+#                   and warning that page is lost or moves), logged-in browsers (disconnect, with confirmation),
+#                   key for scripts (not shown until Show key button, which requests entire key via
+#                   POST /api/interface-web-secrets?ce=cheie, from plugin.py; New key button for web
+#                   panel with confirmation: new key and all associated devices disconnected, except browser
+#                   that requests, as on TV, cheieNouaPanou). App password same: not shown until Show password
+#                   button (?ce=parola); neither HTML nor page GETs have password or key. App
+#                   lines, aplicatii_afara, captura_interval (after how many seconds first page requests
+#                   screen image) and app password go through existing routes (plugin.py: /api/interface-web, /api/interface-web-set).
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/dvb-i                 starea
-#   GET  /api/dvb-i-logo?id=        sigla din lista, prin receptor, pe fire proprii, cache mic in /tmp
-#   POST /api/dvb-i-set         activ=0|1 | predefinita=<cheie>&bifata=0|1 | adauga_url=<adresa>
-#   POST /api/dvb-i-delete          index=N, in doi pasi (pas=intreaba, cod=..., pas=renunta)
-#   POST /api/dvb-i-reload       reincarcarea acum
-#   POST /api/dvb-i-search           cele mai noi liste acum: registrele, apoi reincarcarea (buchetul DVB-I gol din Canale)
-#   GET  /api/mabr                  starea
-#   POST /api/mabr-set          activ=0|1 | autodiscover=0|1 | adauga=<adresa:port>
-#   POST /api/mabr-delete           index=N, in doi pasi
-#   POST /api/mabr-search            cautarea SAP (5 secunde, pe fir); rezultatul vine in GET
-#   GET  /api/iptv-4k               cautarea canalelor 4K reale (Components/HdsIptv4K.py): starea, textul de sus, canalele 4K
-#   POST /api/iptv-4k-start      porneste cautarea (toti candidatii); /api/iptv-4k-stop o opreste. Pagina: /iptv-4k
-#   GET  /api/iptv                  sursele si starea lor (fara parole si fara adrese cu parola)
-#   GET  /api/iptv-account             id=<sursa Xtream>: starea contului (expira, conexiunile, proba), ceruta pe un fir numai cand pagina
-#                                   e deschisa (0.7.5, IPI; config.usage.hds_iptv_cont); {"asteapta": true} cat se asteapta serverul
-#   GET  /api/iptv-archive           emisiunile trecute ale canalului de pe televizor, cand furnizorul tine arhiva (0.7.5, IPI;
-#                                   Screens/HdsIptvArhiva.py; config.usage.hds_iptv_arhiva): {"canal": ""} fara arhiva, {"asteapta": true}
-#   POST /api/iptv-archive-start  canal=<sursa/cheie>, i=<randul>: porneste emisiunea pe televizor (numai din lista data mai sus)
-#   GET  /api/iptv-groups            id=<sursa>: tarile si grupele, cu ce se vede
-#   POST /api/iptv-groups-change    id=<sursa>, cheie=<rand> sau tot=ascunde|arata
-#   POST /api/iptv-add           fel=m3u|xtream|stalker|demo, nume, adresa | server, utilizator, parola (numai din corp) |
-#                                   portal, mac; lista se aduce pe firul de lucru, rezultatul vine in GET
-#   POST /api/iptv-update     [id=<sursa>] o sursa sau toate
-#   POST /api/iptv-file           text=<continutul unui fisier cu adrese, cate una pe rand> (fisierul ales in browser; aceeasi
-#                                   citire ca /etc/enigma2/iptv.txt pus prin FTP, Components/HdsIptvFisier.py)
-#   POST /api/iptv-delete           id=<sursa>, in doi pasi
-#   GET  /api/iptv-source-channels     id=<sursa>[&grupa=<n>&de_la=<n>]: grupele sursei sau canalele unei grupe (butonul Deschide, FLM2
-#                                   0.7.7; fisierul se citeste pe un fir, primul raspuns poate fi {"asteapta": true})
-#   POST /api/iptv-source-start   id=<sursa>&cheie=<canal>: canalul porneste pe televizor (filmele si serialele: /api/vod*)
-#   GET  /api/interface-web-details pornirea, portul, browserele (fara cheie)
-#   POST /api/interface-web-action fapta=activ&valoare=0|1 | fapta=port&valoare=N | fapta=deconecteaza |
-#                                   fapta=cheie; cele periculoase in doi pasi (browser_nou, codul de pe televizor, s-a scos)
-#   GET  /dvb-i, /iptv, /interface-web   pages
-# Actiunile in doi pasi se refuza cand vin cu ?token= (meniu_comun_web.numaiBrowser).
+# Routes (common gateway of HdsJsonResource; anything that changes something requires cookie, POST,
+#   same origin and CSRF header): GET
+#   /api/dvb-i status GET /api/dvb-i-logo?id= logo from list, via receiver, on own threads,
+#   small cache in /tmp POST /api/dvb-i-set active=0|1 | default=<key>&checked=0|1 |
+#   adauga_url=<address> POST /api/dvb-i-delete index=N, in two steps (step=ask,
+#   code=..., step=cancel) POST /api/dvb-i-reload
+#   reload now POST /api/dvb-i-search latest lists now: registers, then reload (empty DVB-I bouquet from Channels)
+#   GET /api/mabr status POST /api/mabr-set
+#   active=0|1 | autodiscover=0|1 | add=<address:port> POST /api/mabr-delete
+#   index=N, in two steps POST /api/mabr-search SAP
+#   search (5 seconds, on thread); result comes in GET GET /api/iptv-4k real 4K
+#   channel search (Components/HdsIptv4K.py): status, top text, 4K channels POST /api/iptv-4k-start starts search
+#   (all candidates); /api/iptv-4k-stop stops it. Page: /iptv-4k GET /api/iptv sources and their status
+#   (without passwords and without addresses with password) GET /api/iptv-account
+#   id=<Xtream source>: account status (expires, connections, trial), requested on a thread only when the page is open
+#                                   (0.7.5, IPI; config.usage.hds_iptv_cont); {"wait": true} while waiting for server
+#   GET /api/iptv-archive past channel broadcasts from TV, when provider keeps archive (0.7.5, IPI; Screens/HdsIptvArhiva.py;
+#                                   config.usage.hds_iptv_arhiva): {"channel": ""} without archive, {"wait": true} POST
+#   /api/iptv-archive-start channel=<source/key>, i=<row>: starts broadcast on TV (only from the list given above) GET
+#   /api/iptv-groups id=<source>: countries and groups, with what is visible
+#   POST /api/iptv-groups-change id=<source>, key=<row> or all=hide|show POST
+#   /api/iptv-add type=m3u|xtream|stalker|demo, name, address | server, user, password (only from body) | portal,
+#                                   mac; list is brought on working thread, result comes in GET POST
+#   /api/iptv-update [id=<source>] one source or all POST
+#   /api/iptv-file text=<content of a file with addresses, one per line> (file chosen in browser; same reading as
+#                                   /etc/enigma2/iptv.txt placed via FTP, Components/HdsIptvFisier.py)
+#   POST /api/iptv-delete id=<source>, in two steps GET
+#   /api/iptv-source-channels id=<source>[&group=<n>&de_la=<n>]: source groups or channels of a group (Open button, FLM2 0.7.7;
+#                                   file is read on a thread, first response can be {"wait": true}) POST
+#   /api/iptv-source-start id=<source>&key=<channel>: channel starts on TV (movies and series: /api/vod*) GET
+#   /api/interface-web-details startup, port, browsers (without key) POST
+#   /api/interface-web-action action=active&value=0|1 | action=port&value=N | action=disconnect |
+#                                   fapta=key; dangerous ones in two steps (browser_nou, code from TV, removed) GET
+#   /dvb-i, /iptv, /interface-web pages Two-step
+# actions refused when they come with ?token= (meniu_comun_web.numaiBrowser).
 #
-# FIRUL: totul ruleaza pe firul enigma2 si e scurt (fisiere mici); reincarcarea DVB-I si cautarea SAP merg pe firele
-# lor (Components), iar pagina citeste starea din nou. Fisierul nu importa nimic din enigma2 la incarcare.
+# THREAD: everything runs on thread enigma2 and is short (small files); DVB-I reload and SAP search run on their own
+# threads (Components), and the page reads the status again. The file imports nothing from enigma2 on load.
 
 import os
 import time
@@ -74,12 +74,12 @@ MAX_SIGLE = 64
 MAX_OCTETI_SIGLA = 2 * 1024 * 1024
 MAX_OCTETI_SIGLE = 4 * 1024 * 1024
 VALABIL_SIGLA = 24 * 3600
-_adreseSigle = {}  # numai siglele ultimei liste de canale publicate, fara plafon de canale
+_adreseSigle = {}  # Only logos of the last published channel list, without channel cap.
 _sigle = {"cache": None, "fire": None}
 
 
 def siglaDvbiWeb(adresa):
-	"""Identitate locala pentru sigla data de lista; browserul nu cere gazda externa."""
+	"""Local identity for the logo given by the list; the browser does not request external host."""
 	import hashlib
 	if not isinstance(adresa, str) or not adresa.lower().startswith(("http://", "https://")):
 		return ""
@@ -101,7 +101,7 @@ def _tipSigla(date):
 
 
 def _aduceSigla(adresa):
-	"""Numai pe lucrator: citire mica, inclusiv cand serverul nu da Content-Length."""
+	"""Only on worker: small read, including when the server does not give Content-Length."""
 	from urllib.request import Request, urlopen
 	inceput = time.monotonic()
 	with urlopen(Request(adresa, headers={"User-Agent": "HdsWebControl"}), timeout=5) as r:
@@ -120,7 +120,7 @@ def _aduceSigla(adresa):
 
 
 class CacheSigleDvbi(object):
-	"""Cache mic in /tmp, separat de piconurile utilizatorului; toate operatiile pe fire."""
+	"""Small cache in /tmp, separate from user picons; all operations on threads."""
 	def __init__(self, dosar=None, http=None):
 		import tempfile
 		import threading
@@ -133,7 +133,7 @@ class CacheSigleDvbi(object):
 	def poza(self, adresa):
 		import hashlib
 		cheie = hashlib.sha256(adresa.encode("utf-8")).hexdigest()
-		# Cererile simultane pentru aceeasi sigla descarca o singura data.
+		# Simultaneous requests for the same logo download only once.
 		with self.lucrari[int(cheie[:2], 16) % len(self.lucrari)]:
 			try:
 				with self.lacat:
@@ -226,8 +226,8 @@ def _index(text):
 
 
 def _doiPasi(arg, actiune, tinta, intrebare, buton, detalii, fapta):
-	"""Confirmarea in doi pasi (meniu_comun_web): pas=intreaba -> intrebarea si codul; pas=renunta -> codul uitat;
-	cod=<cod> -> fapta(), numai cu codul cerut pentru aceeasi actiune si tinta."""
+	"""Two-step confirmation (meniu_comun_web): step=ask -> question and code; step=give_up -> code forgotten; code=<code
+	> -> action(), only with the code requested for the same action and target."""
 	M = _M()
 	pas = arg.get("pas", "")
 	if pas == "intreaba":
@@ -258,7 +258,7 @@ def _reincarcare(D):
 	if st["in_curs"]:
 		mesaj = _t("Se reîncarcă listele DVB-I configurate...")
 	elif st["gata"] and st["succes"] and st.get("fara_liste"):
-		# 0.6.2: nicio lista de descarcat (fara tara, liste sau adrese), ca pe televizor (HdsDvbIReloadNow)
+		# 0.6.2: no list to download (no country, lists or addresses), like on the TV (HdsDvbIReloadNow).
 		mesaj = _t(D.TEXT_FARA_LISTE)
 	elif st["gata"] and st["succes"]:
 		mesaj = _t("Reîncărcare terminată cu succes.")
@@ -289,7 +289,7 @@ def _pluginDvbi():
 
 
 def _vpnDvbi():
-	"""{disponibil, conectat, mod} pentru nota canalelor oprite pe tara (fara secrete)"""
+	"""{available, connected, mode} for the note of channels stopped by country (without secrets)."""
 	try:
 		from Components.SystemInfo import SystemInfo
 		if not SystemInfo.get("HdsVpn"):
@@ -302,8 +302,8 @@ def _vpnDvbi():
 
 
 def _canaleDvbi(DD):
-	"""randurile tabelului de canale din pagina: numarul din lista (LCN), locul din buchet, starea incercarii din casa"""
-	# Fotografia curenta; nu retinem adrese iesite din liste. Listele mari isi pastreaza toate siglele.
+	"""Rows of the channel table on the page: number from the list (LCN), place in the bouquet, status of the attempt from home."""
+	# Current photo; we do not keep addresses that left the lists. Large lists keep all their logos.
 	_adreseSigle.clear()
 	if DD is None:
 		return [], {}
@@ -313,7 +313,7 @@ def _canaleDvbi(DD):
 	for c in DD.canale():
 		st, cod, ora = DD.stareUrl(c.get("url", ""))
 		n[st] = n.get(st, 0) + 1
-		# DVI2: oprit pentru tara, cu tara listei cand se stie: eticheta gata tradusa, ca in lista de canale
+		# DVI2: stopped for country, with the list's country when known: label already translated, as in the channel list.
 		tara = doar(c.get("url", ""), stare=st, cod=cod) if doar is not None and st == "oprit_tara" else ""
 		rez.append({"id": c.get("id"), "nr": c.get("nr"), "lcn": c.get("lcn"), "nume": c.get("nume", ""),
 			"tip": c.get("tip", "tv"), "url": c.get("url", ""), "sat": bool(c.get("sat")), "stare": st, "cod": cod,
@@ -333,12 +333,12 @@ def stareDvbi(D=None, cale=None, DD=None, registru=None):
 		"predefinite": [{"cheie": c, "descriere": d, "tara": t, "bifata": c in bifate}
 			for c, d, _a, t in D.listePredefinite()],
 		"url_uri": list(cfg.get("url_uri", [])), "reincarcare": _reincarcare(D)}
-	# DVK (15.11.2026): listele care nu raspund (Components/HdsDvbISurse, prin HdsDvbISetari): "nu_raspunde" la fiecare
-	# lista si "adrese_nu_raspund" {adresa: text} pentru adresele proprii (url_uri ramane lista de adrese)
+	# DVK (15.11.2026): lists that do not respond (Components/HdsDvbISurse, via HdsDvbISetari): "nu_raspunde" for each
+	# list and "adrese_nu_raspund" {address: text} for own addresses (url_uri remains the address list)
 	su = D._surse() if hasattr(D, "textNuRaspunde") else None
 	nu = (lambda a: D.textNuRaspunde(a, su)) if su is not None else (lambda a: "")
 	rez["adrese_nu_raspund"] = D.stariAdrese(rez["url_uri"], su) if su is not None else {}
-	# DVB-I: tara si regiunea din registre, listele tarii, trecerea pe internet, canalele incercate din casa
+	# DVB-I: country and region from registries, country lists, internet switch, channels attempted from home.
 	if not hasattr(D, "listeleTarii"):
 		return rez
 	DD = _dateDvbi(DD)
@@ -367,15 +367,15 @@ def stareDvbi(D=None, cale=None, DD=None, registru=None):
 
 		"liste_publice": D.publicePornit(cfg),
 		"toate_tarile": D.toateTarilePornit(cfg) if hasattr(D, "toateTarilePornit") else None,
-		# DVI2: si listele de proba ale registrelor, din toate tarile (ca randul de pe televizor)
+		# DVI2: and registry trial lists, from all countries (like the row on the TV).
 		"liste_proba": D.probaPornit(cfg) if hasattr(D, "probaPornit") else None,
-		# lista DVB-I in lista de canale (scoasa de om, nu mai revine singura), ca randul de pe televizor
+		# DVB-I list in the channel list (removed by user, does not return by itself), like the row on the TV.
 		"in_lista": D.inListaDeCanale() if hasattr(D, "inListaDeCanale") else None,
 		"liste_alte_tari": [dict(l, canale=D.canaleLista(stare, l["adresa"]), nu_raspunde=nu(l["adresa"]),
 			tara_nume=D.numeTara(l["tara"]) if l["tara"] else "") for l in D.listeleAltorTari(cfg, reg)] if hasattr(D, "listeleAltorTari") and cfg.get("tara") else [],
 		"stare": {"culoare": culoare, "text": text, "detalii": detalii},
 		"canale": canale, "rezumat": n,
-		# EPG2: cate canale nu sunt in buchet pana merg din nou si cate adrese (clipuri, imagini de proba) s-au scos
+		# EPG2: how many channels are not in the bouquet until they work again and how many addresses (clips, trial images) were removed.
 		"ascunse": sum(1 for c in canale if c.get("ascuns")),
 		"scoase": sum(int(v) for v in (stare.get("scoase") or {}).values()) if isinstance(stare.get("scoase"), dict) else 0,
 		"incercare": {"in_curs": bool(incercare.get("in_curs")), "facute": int(incercare.get("facute", 0) or 0),
@@ -386,8 +386,8 @@ def stareDvbi(D=None, cale=None, DD=None, registru=None):
 
 
 def dvbiPanou(ref, DD=None):
-	"""Randul "Acum pe receptor" din panou (plugin.py StatusInfoResource): {"are", "prin_internet", "retea"}, ca eticheta
-	DVB-I si "prin internet" din bara de pe televizor (Converter/HdsInfo HasDvbI / ViaInternet)."""
+	""""Now on receiver" row in the panel (plugin.py StatusInfoResource): {"are", "prin_internet", "network"}, like DVB-I
+	label and "via internet" from the bar on the TV (Converter/HdsInfo HasDvbI / ViaInternet)."""
 	DD = _dateDvbi(DD)
 	rez = {"are": False, "prin_internet": False, "retea": ""}
 	if DD is None or not ref:
@@ -412,7 +412,7 @@ def _registruDvbi():
 
 
 def seteazaDvbi(arg, D=None, cale=None):
-	"""POST /api/dvb-i-set: o singura schimbare pe cerere; o valoare straina nu schimba nimic."""
+	"""POST /api/dvb-i-set: a single change per request; a strange value changes nothing."""
 	D = _dvbi(D)
 	cfg = D.citeste(cale)
 	reincarca = False
@@ -460,7 +460,7 @@ def seteazaDvbi(arg, D=None, cale=None):
 		mesaj = _t("Salvat. Listele se descarcă din nou.")
 		reincarca = True
 	elif "toate_tarile" in arg and hasattr(D, "comutaToateTarile"):
-		# TODO 1883: listele din toate tarile (ca pe televizor, randul "Liste din toate țările")
+		# TODO 1883: lists from all countries (like on the TV, row "Lists from all countries").
 		v = _bool(arg["toate_tarile"])
 		if v is None:
 			return _cuMesaj(stareDvbi(D, cale), False, _t("Se alege cu toate_tarile=0 sau 1."))
@@ -475,7 +475,7 @@ def seteazaDvbi(arg, D=None, cale=None):
 		if v != D.mediasetLocalePornit(cfg):
 			D.comutaMediasetLocale(cfg)
 		mesaj = _t('Salvat. Listele se descarcă din nou.')
-		# REP0112A (G5): ca pe receptor (Screens/HdsDvbI.py), listele se reincarca; unirea 9a38216d1 il mutase la liste_publice
+		# REP0112A (G5): as on the receiver (Screens/HdsDvbI.py), lists reload; 9a38216d1 merge moved it to liste_publice
 		reincarca = True
 	elif "liste_publice" in arg:
 		v = _bool(arg["liste_publice"])
@@ -494,7 +494,7 @@ def seteazaDvbi(arg, D=None, cale=None):
 		mesaj = _t("Salvat. Listele se descarcă din nou.")
 		reincarca = True
 	elif "liste_proba" in arg and hasattr(D, "comutaProba"):
-		# DVI2: listele de proba ale registrelor, din toate tarile (randul "Și listele de probă" de pe televizor)
+		# DVI2: register test lists from all countries (the "And test lists" row on the TV)
 		v = _bool(arg["liste_proba"])
 		if v is None:
 			return _cuMesaj(stareDvbi(D, cale), False, _t("Nu s-a trimis nicio setare."))
@@ -503,7 +503,7 @@ def seteazaDvbi(arg, D=None, cale=None):
 		mesaj = _t("Salvat. Listele se descarcă din nou.")
 		reincarca = True
 	elif "in_lista" in arg and hasattr(D, "puneInLista"):
-		# randul "Arată lista în lista de canale": semnul listei scoase si legarea, pe loc; hdsdvbi.conf nu se rescrie
+		# "Show list in channel list" row: list sign removed and linked, on the spot; hdsdvbi.conf is not rewritten
 		v = _bool(arg["in_lista"])
 		if v is None:
 			return _cuMesaj(stareDvbi(D, cale), False, _t("Nu s-a trimis nicio setare."))
@@ -526,7 +526,7 @@ def seteazaDvbi(arg, D=None, cale=None):
 
 
 def incearcaDvbi(D=None, cale=None, P=None):
-	"""POST /api/dvb-i-try: canalele incercate din nou din casa (Galben pe televizor)"""
+	"""POST /api/dvb-i-try: channels retried from home (Yellow on TV)"""
 	D = _dvbi(D)
 	P = P if P is not None else _pluginDvbi()
 	if P is None or not P.incearca_acum(forteaza=True):
@@ -535,7 +535,7 @@ def incearcaDvbi(D=None, cale=None, P=None):
 
 
 def registreDvbi(D=None, cale=None):
-	"""POST /api/dvb-i-registers: registrele DVB-I intrebate din nou (tarile si listele lor)"""
+	"""POST /api/dvb-i-registers: DVB-I registers queried again (countries and their lists)"""
 	D = _dvbi(D)
 	if not D.intreabaRegistrele():
 		return _cuMesaj(stareDvbi(D, cale), False, _t("Registrele se întreabă deja."))
@@ -543,7 +543,7 @@ def registreDvbi(D=None, cale=None):
 
 
 def stergeDvbi(arg, D=None, cale=None):
-	"""POST /api/dvb-i-delete?index=N: o adresa proprie scoasa, in doi pasi (tinta = adresa insasi)."""
+	"""POST /api/dvb-i-delete?index=N: a custom address removed, in two steps (target = the address itself)."""
 	D = _dvbi(D)
 	cfg = D.citeste(cale)
 	url_uri = cfg.get("url_uri", [])
@@ -562,8 +562,8 @@ def stergeDvbi(arg, D=None, cale=None):
 
 
 def cautaDvbi(D=None, cale=None):
-	"""POST /api/dvb-i-search: cele mai noi liste DVB-I acum (registrele intrebate din nou, apoi reincarcarea), ca OK in
-	buchetul DVB-I gol din lista de canale; rezultatul se vede in GET /api/dvb-i si in lista."""
+	"""POST /api/dvb-i-search: latest DVB-I lists now (registers queried again, then reload), like OK in the empty
+	DVB-I bouquet in the channel list; result visible in GET /api/dvb-i and in the list"""
 	D = _dvbi(D)
 	if not D.cautaAcum():
 		return _cuMesaj(stareDvbi(D, cale), False, _t("O reîncărcare e deja în curs."))
@@ -571,7 +571,7 @@ def cautaDvbi(D=None, cale=None):
 
 
 def reincarcaDvbi(D=None, cale=None):
-	"""POST /api/dvb-i-reload: ca DVB-I Reload Now; rezultatul se vede in GET /api/dvb-i."""
+	"""POST /api/dvb-i-reload: like DVB-I Reload Now; result visible in GET /api/dvb-i"""
 	D = _dvbi(D)
 	if not D.reincarca():
 		return _cuMesaj(stareDvbi(D, cale), False, _t("O reîncărcare e deja în curs."))
@@ -605,7 +605,7 @@ def stareMabr(S=None, cale=None):
 
 
 def seteazaMabr(arg, S=None, cale=None):
-	"""POST /api/mabr-set: o singura schimbare pe cerere."""
+	"""POST /api/mabr-set: one change per request"""
 	S = _mabr(S)
 	cfg = S.citeste(cale)
 	cheie = "activ" if "activ" in arg else ("autodiscover" if "autodiscover" in arg else None)
@@ -628,7 +628,7 @@ def seteazaMabr(arg, S=None, cale=None):
 
 
 def stergeMabr(arg, S=None, cale=None):
-	"""POST /api/mabr-delete?index=N: un grup scos, in doi pasi (tinta = adresa:port)."""
+	"""POST /api/mabr-delete?index=N: one group removed, in two steps (target = address:port)"""
 	S = _mabr(S)
 	cfg = S.citeste(cale)
 	grupuri = cfg.get("grupuri", [])
@@ -647,7 +647,7 @@ def stergeMabr(arg, S=None, cale=None):
 
 
 def cautaMabr(S=None, cale=None):
-	"""POST /api/mabr-search: ca Albastru (Cauta SAP) pe televizor."""
+	"""POST /api/mabr-search: like Blue (Search SAP) on TV"""
 	S = _mabr(S)
 	cfg = S.citeste(cale)
 	if not S.cauta(cfg.get("interfata", "")):
@@ -659,7 +659,7 @@ def cautaMabr(S=None, cale=None):
 
 
 def _iptv(I=None):
-	"""(HdsIptvSurse, HdsIptvClient, HdsIptvLucru); probele de pe PC dau alt obiect cu aceleasi trei."""
+	"""(HdsIptvSurse, HdsIptvClient, HdsIptvLucru); PC tests return a different object with the same three"""
 	if I is not None:
 		return I
 	from Components import HdsIptvSurse, HdsIptvClient, HdsIptvLucru
@@ -689,12 +689,12 @@ def _textExpirare(ora):
 		return ""
 
 
-_cont_web = {}       # sursa -> None (se asteapta serverul) | dict | False (nu se stie)
+_cont_web = {}       # source -> None (waiting for server) | dict | False (unknown)
 
 
 def stareContIptv(arg, I=None, fir=None):
-	"""GET /api/iptv-account: starea contului Xtream (HdsIptvClient.stareContXtream), fara date de acces. Cererea spre server merge pe
-	un fir (termen 8 s), ca serverul web sa nu stea: primul raspuns e {"asteapta": true}, pagina intreaba din nou."""
+	"""GET /api/iptv-account: Xtream account status (HdsIptvClient.stareContXtream), without access credentials. Request to server runs on
+	a thread (8s timeout) so the web server doesn't hang: first response is {"asteapta": true}, page queries again"""
 	S, C, L = _iptv(I)
 	sid = arg.get("id", "")
 	s = S.sursa(sid)
@@ -720,11 +720,11 @@ def stareContIptv(arg, I=None, fir=None):
 	v = _cont_web.get(sid)
 	if v is None:
 		return {"result": True, "asteapta": True}
-	del _cont_web[sid]          # data viitoare se intreaba din nou (HdsIptvClient tine minte raspunsul un minut)
+	del _cont_web[sid]          # next time it queries again (HdsIptvClient caches the response for one minute)
 	return {"result": True, "text": C.textStareCont(v) if v else "", "stare": v.get("stare", "") if v else ""}
 
 
-_arhiva_web = {}     # "sursa/cheie" -> [ora, None (se asteapta) | lista | text de eroare, canalul, referinta canalului]
+_arhiva_web = {}     # "source/key" -> [time, None (waiting) | list | error text, channel, channel reference]
 PASTRARE_ARHIVA_S = 120
 
 
@@ -739,8 +739,8 @@ def _refTv():
 
 
 def arhivaIptv(arg, ref_text=None, fir=None):
-	"""GET /api/iptv-archive: emisiunile trecute ale canalului de pe televizor (Screens/HdsIptvArhiva.py). Serverul se intreaba pe un fir,
-	numai cand pagina e deschisa; primul raspuns e {"asteapta": true}. Fara date de acces si fara adrese."""
+	"""GET /api/iptv-archive: past programs of the channel from the TV (Screens/HdsIptvArhiva.py). Server is queried on a thread, only
+	when the page is open; first response is {"asteapta": true}. No access credentials and no addresses"""
 	from Screens import HdsIptvArhiva as H
 	from Components import HdsIptvClient as C
 	ref_text = _refTv() if ref_text is None else ref_text
@@ -778,8 +778,8 @@ def arhivaIptv(arg, ref_text=None, fir=None):
 
 
 def pornesteArhivaIptv(arg, nav=None):
-	"""POST /api/iptv-archive-start: emisiunea aleasa din lista data de /api/iptv-archive porneste pe televizor (fara sa fie tinuta minte
-	ca ultimul canal: dupa o repornire receptorul porneste pe canalul in direct)."""
+	"""POST /api/iptv-archive-start: program chosen from the list provided by /api/iptv-archive starts on TV (not remembered as
+	the last channel: after a reboot the receiver starts on the live channel)"""
 	from Screens import HdsIptvArhiva as H
 	v = _arhiva_web.get(arg.get("canal", ""))
 	try:
@@ -797,6 +797,8 @@ def pornesteArhivaIptv(arg, nav=None):
 			import NavigationInstance
 			nav = NavigationInstance.instance
 		nav.playService(eServiceReference(ref))
+		from Components.HdsLaCanal import arata
+		arata(eServiceReference(ref))
 	except Exception as e:
 		_jurnal("arhiva, pornirea: %s" % type(e).__name__)
 		return {"result": False, "message": _t(N_("Emisiunea nu a pornit. Încearcă din nou."))}
@@ -804,8 +806,8 @@ def pornesteArhivaIptv(arg, nav=None):
 
 
 def stareIptv(I=None):
-	"""GET /api/iptv: sursele, fara parole si fara adrese cu parola (HdsIptvSurse.publica), plus lista demo, publica, cu acordul
-	fiecarui canal, numai daca e pusa."""
+	"""GET /api/iptv: sources, without passwords and without addresses containing passwords (HdsIptvSurse.publica), plus demo list, public, with
+	each channel's consent, only if added"""
 	S, C, L = _iptv(I)
 	surse = []
 	for p in S.citesteSursePublic():
@@ -815,15 +817,15 @@ def stareIptv(I=None):
 		p["nume"] = p["nume"] or p["fel_text"]
 		p["canale_text"] = _textCanale(p["canale"]) if p["canale"] else ""
 		p["eroare"] = _t(p["eroare"]) if p["eroare"] else ""
-		# 0.7.7 (IPX, e-mailurile 6514 si 6520): pagina pune "Merge." in fata notei (JS stareSursa), ca pe televizor eticheta verde
+		# 0.7.7 (IPX, emails 6514 and 6520): page adds "Merge." before the note (JS stareSursa), like the green label on TV
 		p["fara_https_text"] = _t(S.T_FARA_HTTPS) if p["fara_https"] else ""
-		# 0.7.7 (BQT, Ozgur e-mailul 6514): ce n-a incaput, canalele TV si filmele separat, acelasi text ca pe televizor
+		# 0.7.7 (BQT, Ozgur email 6514): what didn't fit, TV channels and movies separately, same text as on TV
 		# (Screens/IptvSetup.mesajSursa, HdsIptvClient.textTaiate)
 		p["taiate_text"] = C.textTaiate(p, _t) if p.get("taiate") else ""
 		p["expira_text"] = _textExpirare(p.get("expira"))
-		# 0.7.7 (FLM2): cate filme are un playlist in fisierul lor (randul Filme din pagina sursei, butonul Deschide)
+		# 0.7.7 (FLM2): how many movies a playlist has in their file (Movies row on the source page, Open button)
 		p["filme_sursa"] = S.numarFilme(p) if p["fel"] == "m3u" else 0
-		# VOD0112A: filmele si serialele unui portal Stalker stau in /api/vod sub alt id (HdsVod.idSursaVod), canalele sub id-ul lui
+		# VOD0112A: movies and series of a Stalker portal reside in /api/vod under a different ID (HdsVod.idSursaVod), channels under its own ID
 		p["vod_id"] = _idVod(p)
 		p["epg_text"] = _t(N_("Se încarcă ghidul TV...")) if p.get("epg_stare") == "lucreaza" else _t(p.get("epg_mesaj") or "")
 		if p.get("epg_evenimente") and p.get("epg_stare") != "lucreaza":
@@ -834,9 +836,9 @@ def stareIptv(I=None):
 		"maxim_surse": S.MAX_SURSE, "numar_surse": len(surse)}
 	from Components import HdsIptvBucheteExistente as B
 	rez['buchete_existente'] = B.stare()
-	rez['nota_fara_surse'] = _t(B.T_ZERO) if not surse else ''
-	rez['nota_buchete'] = _t(B.T_CITESTE if not rez['buchete_existente']['gata'] else
-		(B.T_DESCHIDE if rez['buchete_existente']['buchete'] else B.T_GOL))
+	rez['multistalker'] = bool(S.fisierMultiStalker())
+	rez['nota_fara_surse'] = B.faraSurse(_t) if not surse else ''
+	rez['nota_buchete'] = B.rezumat(rez['buchete_existente'], _t)
 	if rez['buchete_existente'].get('incomplet'):
 		rez['nota_buchete'] += ' ' + _t(B.T_LIMITA)
 	if any(p["fel"] == "demo" for p in surse):
@@ -845,20 +847,20 @@ def stareIptv(I=None):
 
 
 def rezultatIptv(arg, I=None):
-	"""Ce s-a intamplat cu o sursa ceruta din pagina (dupa ce nu se mai lucreaza la ea)."""
+	"""What happened with a source requested from the page (after it is no longer being processed)"""
 	S, C, L = _iptv(I)
 	sid = arg.get("id", "")
 	mesaj = L.ultimulMesaj(sid)
 	s = S.sursa(sid)
-	# VOD0112A: cu motivul caderii pe randul urmator, cand il stim (ca pe televizor)
+	# VOD0112A: with the reason for failure on the next row, when known (like on TV)
 	text = (L.textPentruOm(sid, mesaj, _t) if hasattr(L, "textPentruOm") else _t(mesaj)) if mesaj else ""
 	return {"result": not mesaj and s is not None, "lucreaza": L.inLucru(sid), "message": text,
 		"sursa": S.publica(s) if s else None}
 
 
 def stareListeM3u(F=None):
-	"""GET /api/iptv?liste_m3u=1: preluarea automata a listelor M3U gasite si cererile in asteptare (space71, 19.11.2026).
-	Numai memorie (Components/HdsIptvFisier.stareListe): numele listei, fara cale sau adresa."""
+	"""GET /api/iptv?liste_m3u=1: automatic retrieval of found M3U lists and pending requests (space71, 19.11.2026).
+	Memory only (Components/HdsIptvFisier.stareListe): list name, without path or address"""
 	if F is None:
 		from Components import HdsIptvFisier as F
 	rez = {"result": True}
@@ -867,8 +869,8 @@ def stareListeM3u(F=None):
 
 
 def schimbaListeM3u(arg, F=None):
-	"""POST /api/iptv-options cu liste_m3u=1: automat=0/1 (aceeasi setare ca pe televizor) sau jeton + da=0/1 (raspunsul la o
-	cerere). Raspunsul e numai memorie: verificarea fisierului se face pe firul de fundal al listelor."""
+	"""POST /api/iptv-options with liste_m3u=1: auto=0/1 (same setting as on TV) or token + yes=0/1 (response to a
+	request). Response is memory only: file verification is done on the lists background thread"""
 	if F is None:
 		from Components import HdsIptvFisier as F
 	if "automat" in arg and "jeton" not in arg:
@@ -885,23 +887,32 @@ def schimbaListeM3u(arg, F=None):
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
-# XTP0 (0.8.0): "player" (4097/5001/5002) se alege si la adaugare, ca pe televizor (HdsIptvClient.verificaOptiuni)
+# XTP0 (0.8.0): "player" (4097/5001/5002) is also chosen during addition, like on TV (HdsIptvClient.verificaOptiuni)
 CHEI_IPTV = ("epg_personal", "fel", "tara", "nume", "adresa", "server", "utilizator", "parola", "portal", "mac", "user_agent", "referer", "x_user_agent", "stb_type",
 	"player")
 
 
 def macNouIptv():
-	"""Propunere pentru formular; nu atinge sursele si nu cere nimic portalului."""
+	"""Proposal for the form; does not touch sources and does not request anything from the portal"""
 	from Components import HdsIptvSurse as S
 	return {"result": True, "mac": S.macNouaStalker()}
 
 
+def _adaugaSursa(S, L, sursa):
+	"""Why the source was not saved, "" when it was (LOT2212Q: also with the internal memory full, as Screens/IptvSetup.py)"""
+	try:
+		return "" if L.adaugaSiCere(sursa) is not None else S.textSursePline(_t)
+	except OSError as e:
+		print("[HdsWebControl] sursa IPTV: %s" % e)
+		return _t(N_("Sursele nu s-au putut salva. Verifică spațiul liber."))
+
+
 def macIptv(arg, I=None):
-	"""MAC-ul scris de om pentru un portal existent; ID-ul sursei ramane acelasi."""
+	"""MAC address entered by the user for an existing portal; source ID remains the same"""
 	S, C, L = _iptv(I)
 	s = S.sursa(arg.get("id", ""))
 	if not s or s.get("fel") != "stalker":
@@ -909,16 +920,17 @@ def macIptv(arg, I=None):
 	sursa, eroare = C.verificaDate("stalker", dict(s, mac=arg.get("mac", "")), sursa_id=s["id"])
 	if eroare:
 		return {"result": False, "message": _t(eroare)}
-	if L.adaugaSiCere(sursa) is None:
-		return {"result": False, "message": S.textSursePline(_t)}
+	refuz = _adaugaSursa(S, L, sursa)
+	if refuz:
+		return {"result": False, "message": refuz}
 	rez = _cuMesaj(stareIptv(I), True, _t("Se verifică legătura cu serverul..."))
 	rez["id"] = s["id"]
 	return rez
 
 
 def adaugaIptv(arg, din_adresa=(), I=None):
-	"""POST /api/iptv-add. Parola si adresa M3U se iau numai din corp, niciodata din URL. Se intoarce imediat: lista o aduce firul de
-	lucru, iar pagina urmareste rezultatul."""
+	"""POST /api/iptv-add. Password and M3U address are taken only from the body, never from the URL. Returns immediately: the worker thread brings
+	the list, and the page tracks the result"""
 	S, C, L = _iptv(I)
 	fel = arg.get("fel", "")
 	if fel == "demo":
@@ -928,32 +940,37 @@ def adaugaIptv(arg, din_adresa=(), I=None):
 		sursa, eroare = C.verificaDate(fel, date)
 		if eroare:
 			return _cuMesaj(stareIptv(I), False, _t(eroare))
-	if L.adaugaSiCere(sursa) is None:
-		return _cuMesaj(stareIptv(I), False, S.textSursePline(_t))
+	refuz = _adaugaSursa(S, L, sursa)
+	if refuz:
+		return _cuMesaj(stareIptv(I), False, refuz)
 	rez = _cuMesaj(stareIptv(I), True, _t("Se verifică legătura cu serverul..."))
 	rez["id"] = sursa["id"]
 	return rez
 
 
-# fisierul ales in pagina, cel mult atatea caractere: o lista de canale obisnuita are cateva sute de KB (inainte 40 KB, cat
-# incapea in corpul obisnuit de 64 KB, deci listele de canale nu treceau; CRF, TODO 15.11 02:20). Corpul cererii are limita lui
-# (plugin.MAX_CORP_IPTV_FISIER: de trei ori atat, fiindca formularul codeaza octetii ca %XX). O lista mai mare merge pe stick sau
-# prin FTP in /etc/enigma2 (HdsIptvFisier, cel mult MAX_PLAYLIST_COPIAT); pagina spune asta si nu mai trimite nimic.
+# file chosen on the page, at most this many characters: a regular channel list has a few hundred KB (previously 40 KB, as
+# much as fit in the standard 64 KB body, so channel lists didn't pass; CRF, TODO 15.11 02:20). Request body has its limit
+# (plugin.MAX_CORP_IPTV_FISIER: three times that, because the form encodes bytes as %XX). A larger list goes on a USB stick or
+# via FTP to /etc/enigma2 (HdsIptvFisier, at most MAX_PLAYLIST_COPIAT); the page says this and sends nothing else
 MAX_FISIER = 4 * 1024 * 1024
 
 
 def fisierIptv(arg, I=None):
-	"""POST /api/iptv-file: adresele din fisierul ales in browser, ca la /etc/enigma2/iptv.txt pus prin FTP. Sursele noi intra in
-	lista si firul de lucru le aduce canalele, ca la Adauga. Un fisier care e chiar o lista de canale (#EXTINF, sub MAX_FISIER) se pune
-	in IPTV din copia lui de pe receptor (HdsIptvFisier.preiaPlaylistText, CRF, forum 1274)."""
+	"""POST /api/iptv-file: addresses from the file chosen in the browser, like /etc/enigma2/iptv.txt uploaded via FTP. New sources enter
+	the list and the worker thread fetches their channels, like in Add. A file that is actually a channel list (#EXTINF, under MAX_FISIER) is
+	placed in IPTV from its copy on the receiver (HdsIptvFisier.preiaPlaylistText, CRF, forum 1274)"""
 	S, C, L = _iptv(I)
 	if arg.get('tip') == 'transfer_bucata':
 		from Components import HdsIptvTransfer as F
 		return F.primesteBucata(arg, _t)
 	from Components import HdsIptvTransfer as Transfer
-	if arg.get("tip") in ("stalker", "surse", "transfer_lista") or Transfer._semnContainer(arg.get("text", ""), arg.get("nume", "")):
+	if arg.get("tip") in ("stalker", "surse", "transfer_lista", "multistalker") or Transfer._semnContainer(arg.get("text", ""), arg.get("nume", "")):
 		F = Transfer
-		p = F.citeste(arg.get("text", ""), arg.get("nume", ""))
+		local = arg.get("tip") == "multistalker"
+		p = F.citesteMultiStalker() if local else F.citeste(arg.get("text", ""), arg.get("nume", ""))
+		revizie = p.get("revizie")
+		if local and arg.get("pas") == "adauga" and (not revizie or revizie != arg.get("jeton")):
+			return {"result": False, "message": _t(N_("Verifică din nou sursele din MultiStalkerPro."))}
 		if arg.get("tip") == "transfer_lista":
 			import json
 			try:
@@ -982,7 +999,9 @@ def fisierIptv(arg, I=None):
 			return {"result": False, "message": _t(N_("Sursele nu s-au putut salva. Verifică spațiul liber."))}
 		raspuns = {"result": not rez.get("eroare"), "import_stalker": rez, "message": F.textRezumat(rez, _t),
 			"incomplete": [{"rand": d["rand"], "indice": d.get("indice", i), "portal": not bool(d["portal"]), "mac": not bool(d["mac"])} for i, d in enumerate(p.get("incomplete", []))]}
-		if arg.get('meta') and len(p['surse']) == 1:
+		if local:
+			raspuns['revizie'] = revizie
+		elif arg.get('meta') and len(p['surse']) == 1:
 			import hashlib
 			raspuns['amprenta_transfer'] = hashlib.sha256(repr(F._identitate(p['surse'][0])).encode('utf-8')).hexdigest()
 		return raspuns
@@ -990,7 +1009,7 @@ def fisierIptv(arg, I=None):
 	text = arg.get("text") or ""
 	nume = S.numeCurat(arg.get("nume") or "", "iptv.txt")
 	if len(text) > MAX_FISIER:
-		# o lista de canale mai mare decat pagina: acelasi sfat ca pe stick (numai scripturile ajung aici, pagina opreste inainte)
+		# a channel list larger than the page: same advice as for the USB stick (only scripts reach here, the page stops before)
 		mesaj = _t(F.T_PLAYLIST_PREA_MARE) % nume if F.ePlaylist(text) else _t(F.T_PREA_MARE)
 		return _cuMesaj(stareIptv(I), False, mesaj)
 	rez = F.preiaText(text, nume, verifica=C.verificaDate, adauga=L.adaugaSiCere, dosar=S.DOSAR, e_plin=lambda: S.textSursePline(_t),
@@ -1001,13 +1020,13 @@ def fisierIptv(arg, I=None):
 
 
 def exportaStalkerIptv():
-	"""Export cerut explicit, numai din POST, fara stare privata in GET-ul paginii."""
+	"""Export explicitly requested, POST only, no private state in the page's GET"""
 	from Components import HdsIptvTransfer as F
 	return {"result": True, "text": F.exporta(), "nume": "surse-iptv.json"}
 
 
 def _exportaTransferWeb(request):
-	"""Pregatire pe disc in fir separat, apoi transfer cu contrapresiune."""
+	"""Preparation on disk in a separate thread, then transfer with backpressure"""
 	import os
 	import tempfile
 	from twisted.internet.threads import deferToThread
@@ -1066,7 +1085,7 @@ def _exportaTransferWeb(request):
 
 
 def actualizeazaIptv(arg, I=None):
-	"""POST /api/iptv-update: o sursa (id=) sau toate."""
+	"""POST /api/iptv-update: one source (id=) or all"""
 	S, C, L = _iptv(I)
 	sid = arg.get("id", "")
 	if sid:
@@ -1078,11 +1097,11 @@ def actualizeazaIptv(arg, I=None):
 	return _cuMesaj(stareIptv(I), True, _t("Se actualizează..."))
 
 
-# 0.7.7 (FLM2, Eduard 16.11 11:01): butonul "Deschide" de pe o sursa din /iptv, perechea paginii sursei de pe televizor
-# (Screens/IptvSetup.IptvCont): canalele, pe grupe, si pornirea lor pe televizor; filmele si serialele vin prin /api/vod si
-# /api/vod-play (HdsWebControl/filme_seriale_web.py, aceleasi ca in Filme si seriale)
+# 0.7.7 (FLM2, Eduard 16.11 11:01): "Open" button on a source in /iptv, the counterpart of the source page on TV
+# (Screens/IptvSetup.IptvCont): channels, by groups, and starting them on TV; movies and series come via /api/vod and
+# /api/vod-play (HdsWebControl/filme_seriale_web.py, same as in Movies and series)
 PE_PAGINA_WEB = 300
-_canale_web = {}     # sursa -> [semnul fisierului, None (se citeste) | grupele (HdsIptvSurse.grupeCanale)]
+_canale_web = {}     # source -> [file sign, None (reading) | groups (HdsIptvSurse.grupeCanale)]
 
 
 def _pornesteFir(lucru):
@@ -1091,8 +1110,8 @@ def _pornesteFir(lucru):
 
 
 def _grupeWeb(S, s, fir=None):
-	"""Grupele de canale ale sursei, citite pe un fir (fisierul poate avea 30000 de canale) si tinute minte cat nu se schimba
-	fisierul sau grupele ascunse. -> lista sau None (inca se citeste)."""
+	"""Channel groups of the source, read on a thread (file can have 30000 channels) and cached as long as the file or
+	hidden groups don't change. -> list or None (still reading)"""
 	import os
 	try:
 		st = os.stat(os.path.join(S.DOSAR, "canale-%s.json" % s["id"]))
@@ -1101,7 +1120,7 @@ def _grupeWeb(S, s, fir=None):
 		semn = None
 	v = _canale_web.get(s["id"])
 	if v is None or v[0] != semn:
-		_canale_web.clear()          # o singura sursa in memorie
+		_canale_web.clear()          # a single source in memory
 		v = _canale_web[s["id"]] = [semn, None]
 
 		def lucru(v=v):
@@ -1115,8 +1134,8 @@ def _grupeWeb(S, s, fir=None):
 
 
 def canaleSursaIptv(arg, I=None, fir=None):
-	"""GET /api/iptv-source-channels?id=<sursa>[&grupa=<numarul grupei>&de_la=<n>]: grupele sursei cu cate canale au, sau canalele
-	unei grupe (cate PE_PAGINA_WEB: cheie si nume, fara adrese). Primul raspuns poate fi {"asteapta": true}."""
+	"""GET /api/iptv-source-channels?id=<source>[&group=<group number>&de_la=<n>]: source groups with how many channels they have, or channels
+	of a group (how many PE_PAGINA_WEB: key and name, without addresses). First response can be {"wait": true}."""
 	S, C, L = _iptv(I)
 	s = S.sursa(arg.get("id", ""))
 	if s is None:
@@ -1142,7 +1161,7 @@ def canaleSursaIptv(arg, I=None, fir=None):
 
 
 def pornesteCanalSursaIptv(arg, I=None, nav=None):
-	"""POST /api/iptv-source-start?id=<sursa>&cheie=<canal>: canalul porneste pe televizor (ca OK pe el in pagina sursei)."""
+	"""POST /api/iptv-source-start?id=<source>&key=<channel>: channel starts on TV (like OK on it in the source page)"""
 	S, C, L = _iptv(I)
 	sid, cheie = arg.get("id", ""), arg.get("cheie", "")
 	v = _canale_web.get(sid)
@@ -1158,11 +1177,13 @@ def pornesteCanalSursaIptv(arg, I=None, nav=None):
 		if nav is None:
 			import NavigationInstance
 			nav = NavigationInstance.instance
-		# VOD0112A: acelasi player ca in buchete (ales la sursa; 5002 la un portal Stalker, cand ServiceApp e incarcat)
+		# VOD0112A: same player as in bouquets (chosen at source; 5002 for a Stalker portal, when ServiceApp is loaded)
 		player = S.playerBuchet(S.sursa(sid) or {}) if hasattr(S, "playerBuchet") else "4097"
 		r = eServiceReference(S.refCanal(sid, gasit[0], gasit[2], player=player))
 		r.setName(gasit[1])
 		nav.playService(r)
+		from Components.HdsLaCanal import arata
+		arata(r)
 	except Exception as e:
 		_jurnal("canalul sursei, pornirea: %s" % type(e).__name__)
 		return {"result": False, "message": _t(N_("Canalul nu a pornit. Încearcă din nou."))}
@@ -1170,7 +1191,7 @@ def pornesteCanalSursaIptv(arg, I=None, nav=None):
 
 
 def stergeIptv(arg, I=None):
-	"""POST /api/iptv-delete?id=<sursa>: o sursa scoasa, in doi pasi (tinta = identificatorul ei)."""
+	"""POST /api/iptv-delete?id=<source>: one source removed, in two steps (target = its identifier)"""
 	S, C, L = _iptv(I)
 	sid = arg.get("id", "")
 	s = S.sursa(sid)
@@ -1186,7 +1207,7 @@ def stergeIptv(arg, I=None):
 
 
 def grupeIptv(arg, I=None):
-	"""GET /api/iptv-groups?id=<sursa>: tarile si grupele, cu ce se vede; aceeasi lista ca ecranul Grupele de pe televizor."""
+	"""GET /api/iptv-groups?id=<source>: countries and groups, with visibility; same list as the Groups screen on TV"""
 	S, C, L = _iptv(I)
 	s = S.sursa(arg.get("id", ""))
 	if not s:
@@ -1201,7 +1222,7 @@ def grupeIptv(arg, I=None):
 
 
 def schimbaGrupeIptv(arg, I=None):
-	"""POST /api/iptv-groups: id=<sursa> si cheie=<randul> (schimba bifa) sau tot=ascunde|arata. Se aplica pe loc, ca pe televizor."""
+	"""POST /api/iptv-groups: id=<source> and key=<row> (toggles checkmark) or all=hide|show. Applies on the spot, like on TV"""
 	S, C, L = _iptv(I)
 	s = S.sursa(arg.get("id", ""))
 	if not s:
@@ -1229,7 +1250,7 @@ def optiuniIptv(arg, I=None):
 
 
 def anteteIptv(arg, din_adresa=(), I=None):
-	"""Antetele sunt numai de scris: nu se intorc in sursa publica."""
+	"""Headers are for writing only: they are not returned in the public source"""
 	S, C, L = _iptv(I)
 	s = S.sursa(arg.get("id", ""))
 	if not s or s.get("fel") == "demo":
@@ -1246,8 +1267,9 @@ def anteteIptv(arg, din_adresa=(), I=None):
 		sursa, eroare = C.verificaDate(s["fel"], date)
 	if eroare:
 		return {"result": False, "message": _t(eroare)}
-	if L.adaugaSiCere(sursa) is None:
-		return {"result": False, "message": S.textSursePline(_t)}
+	refuz = _adaugaSursa(S, L, sursa)
+	if refuz:
+		return {"result": False, "message": refuz}
 	return _cuMesaj(stareIptv(I), True, _t(N_("Antetele au fost salvate. Se actualizează sursa...")))
 
 
@@ -1280,7 +1302,7 @@ def redaSerial(arg, Seriale=None, P=None):
 	return {"result": bool(merge), "message": _t(N_("Episodul pornește pe televizor.")) if merge else _t(N_("Episodul nu a pornit. Încearcă din nou."))}
 
 
-# ================================================================== interfata web (HdsWebControlSetup)
+# ================================================================== web interface (HdsWebControlSetup)
 PORT_MIN = 80
 PORT_MAX = 65535
 
@@ -1298,8 +1320,8 @@ def _cfgWeb(P):
 
 
 def cheieNoua(config=None, configfile=None):
-	"""Cheie noua pentru scripturi (config.plugins.hdswebcontrol.token), salvata pe disc: aceeasi pentru ecranul de pe
-	televizor (Albastru > Alte optiuni > Cheie noua pentru scripturi) si pentru pagina web."""
+	"""New key for scripts (config.plugins.hdswebcontrol.token), saved to disk: same for the TV
+	screen (Blue > Other options > New key for scripts) and for the web page"""
 	import secrets
 	if config is None:
 		from Components.config import config
@@ -1311,12 +1333,12 @@ def cheieNoua(config=None, configfile=None):
 
 
 def cheieNouaPanou(config=None, configfile=None, asociere=None, pastreaza=None):
-	"""Tasta Cheie noua pentru panoul web, aceeasi pe televizor (Albastru > Alte optiuni) si in web (/interface-web): cheie
-	noua (cheieNoua: secrets, salvata pe disc; cheia veche e refuzata la cererea urmatoare, fiindca poarta citeste
-	setarea la fiecare cerere) si toate aparatele asociate deconectate, fiindca cine avea cheia veche putea cere capturi
-	de ecran, deci putea citi codul de asociere si asocia un aparat. `pastreaza`: secretul browserului care a cerut
-	schimbarea din web (ramane conectat). Cheia nu se scrie nicaieri in afara setarii. Intoarce cate aparate au fost
-	deconectate."""
+	"""New key key for the web panel, same on the TV (Blue > Other options) and in web (/interface-web): new key (cheieNoua:
+	secrets, saved to disk; old key is refused at the next request, because the gate reads the setting at each request)
+	and all associated devices disconnected, because whoever had the old key could request screen captures, so they could
+	read the association code and associate a device. `pastreaza`: secret of the browser that requested the change
+	from web (remains connected). The key is not written anywhere outside the setting. Returns how many devices were
+	disconnected."""
 	cheieNoua(config, configfile)
 	if asociere is None:
 		return 0
@@ -1324,7 +1346,7 @@ def cheieNouaPanou(config=None, configfile=None, asociere=None, pastreaza=None):
 
 
 def inceputCheie(cheie):
-	"""Numai primele 4 caractere ale cheii: cheia intreaga nu pleaca spre browser."""
+	"""Only the first 4 characters of the key: the full key does not go to the browser"""
 	return (cheie[:4] + "...") if len(cheie) > 4 else "..."
 
 
@@ -1334,13 +1356,13 @@ def _browsere(P):
 	except Exception as eroare:
 		_jurnal("lista browserelor: %s" % eroare)
 		lista = []
-	# numai ce arata si televizorul; nimic din secretul sau amprenta lor
+	# only what the TV shows; nothing of their secret or fingerprint
 	return [{"nume": str(b.get("nume", "")), "tip": str(b.get("tip", "")), "adresa": str(b.get("adresa", "")),
 		"creat": int(b.get("creat", 0) or 0)} for b in lista]
 
 
 def _adresaPePort(adresa, port):
-	"""Adresa interfetei pe alt port: 'http://10.0.0.20' -> 'http://10.0.0.20:8081'."""
+	"""Interface address on a different port: 'http://10.0.0.20' -> 'http://10.0.0.20:8081'"""
 	if not adresa:
 		return ""
 	gazda = adresa.split("://", 1)[-1].split("/", 1)[0]
@@ -1360,7 +1382,7 @@ def _drumText(id_intrare):
 
 
 def stareInterfataWeb(P=None):
-	"""GET /api/interface-web-details: ce arata ecranul de pe televizor, in afara randurilor din /api/interface-web."""
+	"""GET /api/interface-web-details: what the TV screen shows, besides the rows in /api/interface-web"""
 	P = _plugin(P)
 	c = _cfgWeb(P)
 	return {"result": True, "activ": bool(c.activ.value), "port": int(c.port.value), "port_folosit": int(P.portFolosit()),
@@ -1375,8 +1397,8 @@ def _salveazaElement(el, valoare, configfile=None):
 
 
 def actiuneInterfataWeb(arg, P=None, configfile=None, adresa_client="", secret_cerere=None):
-	"""POST /api/interface-web-action. Oprirea, portul nou, deconectarea, cheia noua si codul nou: in doi pasi.
-	`secret_cerere`: secretul browserului asociat care a trimis cererea (la cheia noua ramane conectat)."""
+	"""POST /api/interface-web-action. Stopping, new port, disconnection, new key and new code: in two steps.
+	`secret_cerere`: secret of the associated browser that sent the request (at new key it remains connected)."""
 	P = _plugin(P)
 	c = _cfgWeb(P)
 	fapta = arg.get("fapta", "")
@@ -1431,8 +1453,8 @@ def actiuneInterfataWeb(arg, P=None, configfile=None, adresa_client="", secret_c
 		def cheie():
 			numar = cheieNouaPanou(P.config, configfile, P.obtineAsociere(), secret_cerere)
 			_jurnal("cheie noua pentru panoul web, din web; aparate deconectate: %d" % numar)
-			# pagina se incarca din nou: browserul intrat liber primeste tokenul CSRF facut din cheia noua; cel intrat cu parola
-			# isi pastreaza cookie-ul
+			# page reloads: browser entered freely receives the CSRF token made from the new key; the one entered with
+			# password keeps its cookie
 			rez = _cuMesaj(stareInterfataWeb(P), True, _t("Cheia nouă pentru panoul web e făcută. Pagina se încarcă din nou."))
 			rez["reincarca"] = True
 			return rez
@@ -1445,7 +1467,7 @@ def actiuneInterfataWeb(arg, P=None, configfile=None, adresa_client="", secret_c
 	return _cuMesaj(stareInterfataWeb(P), False, _t("Acțiunea cerută nu există."))
 
 
-# ================================================================== resursele
+# ================================================================== resources
 def _argumente(request, chei, lung=MAX_TEXT):
 	return _M().argumente(request, chei, lung)
 
@@ -1465,8 +1487,8 @@ def _adresaClient(request):
 
 def rute(baza, resource, D=None, S=None, I=None, P=None, config=None, configfile=None, cale_dvbi=None,
 		cale_mabr=None, cale_iptv=None):
-	"""({nume: resursa de sub /api}, {nume: resursa pagina}). `baza` e HdsJsonResource din plugin.py; restul sunt
-	pentru probele de pe PC."""
+	"""({name: resource under /api}, {name: page resource}). `baza` is HdsJsonResource from plugin.py; the
+	rest are for PC tests."""
 
 	def _citire(functie):
 		class Citire(baza):
@@ -1494,7 +1516,7 @@ def rute(baza, resource, D=None, S=None, I=None, P=None, config=None, configfile
 					return self._eroare(request, _t("Eroare pe receptor."), 500)
 
 			def render_GET(self, request):
-				return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+				return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 		return Schimbare()
 
 	CHEI_PASI = ("pas", "cod", "index")
@@ -1562,7 +1584,7 @@ def rute(baza, resource, D=None, S=None, I=None, P=None, config=None, configfile
 		return cautaMabr(S, cale_mabr)
 
 	def iptv(request):
-		# GET /api/iptv?liste_m3u=1: numai preluarea listelor M3U gasite (space71), din memorie
+		# GET /api/iptv?liste_m3u=1: only retrieval of found M3U lists (space71), from memory
 		if _argumente(request, ("liste_m3u",), 1).get("liste_m3u") == "1":
 			return stareListeM3u()
 		rez = stareIptv(I)
@@ -1596,12 +1618,12 @@ def rute(baza, resource, D=None, S=None, I=None, P=None, config=None, configfile
 		return macIptv(_argumente(request, ("id", "mac"), 64), I)
 
 	def iptv_fisier(request):
-		# Continutul fisierului nu se accepta din URL.
+		# File content is not accepted from URL
 		if getattr(request, "method", b"POST") != b"POST" or {"text", "completari", "meta", "jeton", "pozitie"}.intersection(_dinAdresa(request)):
 			return {"result": False, "message": _t(N_("Alege fișierul din pagină."))}
 		arg = _argumente(request, ("text", "nume", "tip", "pas", "completari", "meta", "jeton", "pozitie"), MAX_FISIER + 1)
 		if arg.get('tip') == 'transfer_lista':
-			# Hashul priveste exact octetii, inclusiv newline-ul final.
+			# The hash concerns exactly the bytes, including the final newline.
 			args = getattr(request, 'args', {}) or {}
 			text = (args.get(b'text') or args.get('text') or [b''])[0]
 			try:
@@ -1621,7 +1643,8 @@ def rute(baza, resource, D=None, S=None, I=None, P=None, config=None, configfile
 			tip = (args.get(b'tip') or args.get('tip') or [b''])[0]
 			if {'text', 'completari', 'meta', 'jeton', 'pozitie'}.intersection(_dinAdresa(request)):
 				return self._raspunde(request, dict(result=False, message=_t(N_('Alege fișierul din pagină.'))))
-			if getattr(request, 'method', b'POST') != b'POST' or tip not in ('surse', 'stalker', 'transfer_lista', 'transfer_bucata', b'surse', b'stalker', b'transfer_lista', b'transfer_bucata'):
+			if getattr(request, 'method', b'POST') != b'POST' or tip not in ('surse', 'stalker', 'transfer_lista', 'transfer_bucata', 'multistalker',
+					b'surse', b'stalker', b'transfer_lista', b'transfer_bucata', b'multistalker'):
 				return _schimbare(iptv_fisier).render_POST(request)
 			from twisted.internet.threads import deferToThread
 			from twisted.web.server import NOT_DONE_YET
@@ -1693,7 +1716,7 @@ def rute(baza, resource, D=None, S=None, I=None, P=None, config=None, configfile
 		return anteteIptv(_argumente(request, ("id", "user_agent", "referer", "x_user_agent", "stb_type"), 2048), _dinAdresa(request), I)
 
 	def iptv_optiuni(request):
-		# POST /api/iptv-options cu liste_m3u=1: setarea Da/Nu sau raspunsul la o cerere, numai din pagina (nu din adresa)
+		# POST /api/iptv-options with liste_m3u=1: Yes/No setting or response to a request, only from the page (not from the address)
 		if _argumente(request, ("liste_m3u",), 1).get("liste_m3u") == "1":
 			if {"automat", "jeton", "da"}.intersection(_dinAdresa(request)):
 				return {"result": False, "message": _t(N_("Trimite răspunsul din pagină."))}
@@ -1725,7 +1748,7 @@ def rute(baza, resource, D=None, S=None, I=None, P=None, config=None, configfile
 		return opresteIptv4k()
 
 	def interfata_web_actiune(request):
-		# browserul asociat care cere (cookie-ul lui), nu cel intrat fara cod: numai el are o intrare de pastrat
+		# the associated browser that requests (its cookie), not the one entered without code: only it has an entry to keep
 		sesiune = getattr(_plugin(P), "_sesiuneDinCerere", None)
 		secret, browser = sesiune(request) if sesiune is not None else (None, None)
 		if browser is None or browser.get("liber"):
@@ -1791,7 +1814,7 @@ def rute(baza, resource, D=None, S=None, I=None, P=None, config=None, configfile
 	return api, pagini
 
 
-# ================================================================== paginile
+# ================================================================== pages
 def _sablon(text, stil, config_pagina, id_intrare):
 	M = _M()
 	return M.sablon(text, stil, config_pagina, {"__DRUM_MENIU__": M.drumHtml(id_intrare)})
@@ -1821,9 +1844,9 @@ def pagina_iptv_4k(stil, config_pagina):
 	return _sablon(_traducePagina(PAGINA_IPTV_4K), stil, config_pagina, "hds_iptv_4k")
 
 
-# ------------------------------------------------------------------ cautarea canalelor 4K reale (pereche: Screens/HdsIptv4K.py)
+# ------------------------------------------------------------------ real 4K channel search (pair: Screens/HdsIptv4K.py)
 def stareIptv4k(K=None, I=None):
-	"""Starea cautarii, textul de sus (acelasi ca pe televizor) si canalele verificate, fara adrese (numai numele si ce trimit)."""
+	"""Search status, top text (same as on TV) and verified channels, without addresses (only names and what they send)"""
 	if K is None:
 		from Components import HdsIptv4K as K
 	if I is None:
@@ -1858,7 +1881,7 @@ def pornesteIptv4k(K=None, I=None):
 		return {"result": False, "message": _("Nu ai nicio sursă de televiziune prin internet.")}
 	if K.omulSeUita():
 		return {"result": False, "message": _(K.T_OPRITA_PRIVIRE)}
-	# o cautare neterminata (oprita, pauza, repornire) continua de unde a ramas; altfel toate canalele de la capat
+	# an unfinished search (stopped, paused, rebooted) continues from where it left off; otherwise all channels from the start
 	K.porneste(tot=not K.deContinuat())
 	rez = stareIptv4k(K, I)
 	rez["message"] = _("Căutarea a pornit.")
@@ -1878,8 +1901,8 @@ def pagina_interfata_web(stil, config_pagina):
 	return _sablon(_traducePagina(PAGINA_INTERFATA_WEB), stil, config_pagina, "hds_webcontrol_setup")
 
 
-# Paginile se lipesc din bucati constante (cu +, nu cu functii), ca probele care cauta toate sabloanele de pagini sa le
-# gaseasca (teste/web_meniu_teme_comun.pagini_html).
+# Pages are concatenated from constant pieces (with +, not functions), so tests that search for all page templates can
+# find them (tests/web_meniu_teme_comun.pagini_html)
 _CAP = """
 <html lang="ro">
 <head>
@@ -2203,9 +2226,9 @@ citeste();
 setInterval(function(){ if(!CEAS){ citeste(); } }, 15000);""" + _SFARSIT
 
 
-# "Priveste" din /dvb-i: fluxul canalului deschis in browser, direct de la televiziune (nu trece prin receptor). Browserul
-# reda singur HLS (.m3u8) unde il stie (Safari, telefoanele) si fluxurile simple; DASH (.mpd) numai unde il stie: altfel
-# pagina spune asta si da adresa, de deschis intr-un player. Fara biblioteci straine incarcate de pe internet.
+# "Watch" from /dvb-i: stream of the channel opened in the browser, directly from the broadcaster (does not pass through the receiver).
+# Browser plays HLS (.m3u8) on its own where supported (Safari, phones) and simple streams; DASH (.mpd) only where supported: otherwise
+# the page says so and provides the address to open in a player. No third-party libraries loaded from the internet
 PAGINA_DVBI_PRIVESTE = "<!DOCTYPE html>" + _CAP + "DVB-I: Privește" + _STIL + """<h1 id="titlu">Privește canalul</h1>
 <p class="mesaj" id="incarcare">Se citește canalul...</p>
 <div id="continut" class="ascuns">
@@ -2350,6 +2373,7 @@ PAGINA_IPTV = "<!DOCTYPE html>" + _CAP + "IPTV" + _STIL + """<h1>IPTV</h1>
   </section>
   <section class="card">
     <h2>Listele și conturile tale</h2>
+    <p id="ofertaDemo" class="ascuns"><button type="button" class="principal" id="adaugaDemo">Adaugă</button> <span>Listă demo: canale gratuite care permit asta</span></p>
     <p><a href="/tv-apps">Legal Online TV Channels</a>: <span>Canale gratuite din Aplicații, verificate la două zile.</span></p>
     <div id="surse"></div>
     <p class="nota">Canalele apar singure în lista de canale, la Sateliți, pe rândul IPTV. Le poți pune în Favorite și în orice buchet, ca pe celelalte.</p>
@@ -2414,6 +2438,7 @@ PAGINA_IPTV = "<!DOCTYPE html>" + _CAP + "IPTV" + _STIL + """<h1>IPTV</h1>
   <section class="card">
     <h2>Importă surse IPTV</h2>
     <p class="nota" id="numarSurse"></p>
+    <button type="button" id="multiStalker" hidden>Importă din MultiStalkerPro</button>
     <div class="rand"><label for="stalkerFisier">Fișier text, JSON sau HD Satelit</label>
       <input type="file" id="stalkerFisier" accept=".hdsiptv,.txt,.json,.csv,.conf,.m3u,.m3u8,.tv,.pls,.xspf,.strm,text/plain,application/json"></div>
     <div class="rand"><label for="stalkerText">Sau lipește textul aici</label>
@@ -2650,6 +2675,7 @@ document.addEventListener("keydown", function(e){ if(e.key === "Escape" && BUC_E
 $("mac").addEventListener("input", function(){ MAC_IMPLICIT_PUS = true; });
 function arata(d){
   DATE = d;
+  $("ofertaDemo").classList.toggle("ascuns", d.numar_surse !== 0);
   arataBucheteExistente(d);
   if(!MAC_IMPLICIT_PUS && d.mac_receptor !== undefined){
     if(!$("mac").value){ $("mac").value = d.mac_receptor; }
@@ -2657,7 +2683,8 @@ function arata(d){
   }
   var s = (d.surse || []).map(randSursa);
   $("numarSurse").textContent = "Surse: %d din %d.".replace("%d", d.numar_surse).replace("%d", d.maxim_surse);
-  pune("surse", s.length ? s : [gol("Încă nu ai adăugat nimic.")]);
+  $("multiStalker").hidden = !d.multistalker;
+  pune("surse", s.length ? s : [gol(d.nota_fara_surse)]);
   $("actualizeaza").classList.toggle("ascuns", !s.length);
   arataDemo(d.demo);
   urmareste();
@@ -2676,7 +2703,14 @@ function urmareste(){
       var r = d.rezultat;
       if(ASTEPT && r && !r.lucreaza){
         ASTEPT = null;
-        if(r.result){ mesaj("Gata. Canalele sunt în lista de canale, la Sateliți, pe rândul IPTV."); MAC_NOU_REV++; $("macVechi").textContent = ""; ["epg_personal", "adresa", "server", "utilizator", "parola", "portal", "mac", "nume", "user_agent", "referer", "x_user_agent", "stb_type"].forEach(function(c){ $(c).value = ""; }); $("mac").value = d.mac_receptor || ""; $("playerNou").value = "4097"; }
+        if(r.result){
+          mesaj("Gata. Canalele sunt în lista de canale, la Sateliți, pe rândul IPTV.");
+          if(!r.sursa || r.sursa.fel !== "demo"){
+            MAC_NOU_REV++; $("macVechi").textContent = "";
+            ["epg_personal", "adresa", "server", "utilizator", "parola", "portal", "mac", "nume", "user_agent", "referer", "x_user_agent", "stb_type"].forEach(function(c){ $(c).value = ""; });
+            $("mac").value = d.mac_receptor || ""; $("playerNou").value = "4097";
+          }
+        }
         else { mesaj(r.message || "Sursa nu a putut fi salvată. Verifică adresa și datele contului.", true); }
       }
       dupa(d);
@@ -2731,6 +2765,14 @@ function citeste(){
 }
 $("fel").addEventListener("change", function(){ MAC_NOU_REV++; arataCampuri(); });
 $("actualizeaza").addEventListener("click", function(){ trimite("/api/iptv-update", new URLSearchParams()); });
+$("adaugaDemo").addEventListener("click", function(){
+  var button = this;
+  button.disabled = true;
+  trimite("/api/iptv-add", new URLSearchParams({fel:"demo"})).then(function(d){
+    button.disabled = false;
+    if(d && d.result && d.id){ ASTEPT = d.id; urmareste(); }
+  });
+});
 $("adauga").addEventListener("click", function(){
   MAC_NOU_REV++;
   var f = $("fel").value, q = new URLSearchParams();
@@ -2753,7 +2795,7 @@ $("fisierAdrese").addEventListener("change", function(){
 });
 var STALKER_TEXT = null, STALKER_TURA = 0;
 var STALKER_NUME = "", STALKER_TIMER = null, STALKER_OCUPAT = false;
-var STALKER_CORECTURI = {}, STALKER_TRANSFER = null;
+var STALKER_CORECTURI = {}, STALKER_TRANSFER = null, STALKER_REVIZIE = "";
 function corecturiStalker(){
   var date = [];
   $("stalkerCompletari").querySelectorAll(".completare").forEach(function(r){
@@ -2778,26 +2820,32 @@ function formularStalker(date){
     zona.appendChild(rand);
   });
 }
-function pregatesteStalker(text, nume, tura){
-  var q = new URLSearchParams(); q.set("tip", "surse"); q.set("pas", "citeste"); q.set("text", text); q.set("nume", nume);
+function pregatesteStalker(text, nume, tura, local){
+  var q = new URLSearchParams(); q.set("tip", local ? "multistalker" : "surse"); q.set("pas", "citeste"); q.set("text", text); q.set("nume", nume);
   cerere("/api/iptv-file", "POST", q).then(function(d){
     if(tura !== STALKER_TURA){ return; }
-    if(d.ocupat){ STALKER_TIMER=setTimeout(function(){ if(tura === STALKER_TURA){ pregatesteStalker(text,nume,tura); } },500); return; }
+    if(d.ocupat){ STALKER_TIMER=setTimeout(function(){ if(tura === STALKER_TURA){ pregatesteStalker(text,nume,tura,local); } },500); return; }
     $("stalkerRezumat").textContent = d.message || "";
     formularStalker(d.incomplete);
     if(d.result){
       STALKER_TEXT = text; STALKER_NUME = nume;
+      STALKER_REVIZIE = local ? d.revizie : "";
       $("stalkerAdauga").disabled = STALKER_OCUPAT || !(d.import_stalker && d.import_stalker.noi);
     }
   }).catch(nimicNuRaspunde);
 }
 function curataStalker(){
-  STALKER_CORECTURI = {}; STALKER_TRANSFER = null;
+  STALKER_CORECTURI = {}; STALKER_TRANSFER = null; STALKER_REVIZIE = "";
   STALKER_TEXT = null; $("stalkerAdauga").disabled = true; $("stalkerRezumat").textContent = "";
   $("stalkerCompletari").textContent = "";
   clearTimeout(STALKER_TIMER);
   return ++STALKER_TURA;
 }
+$("multiStalker").addEventListener("click", function(){
+  if(STALKER_OCUPAT){ return; }
+  $("stalkerFisier").value = ""; $("stalkerText").value = "";
+  pregatesteStalker("", "", curataStalker(), true);
+});
 $("stalkerText").addEventListener("input", function(){
   var text = this.value, tura = curataStalker(); $("stalkerFisier").value = "";
   if(!text.trim()){ return; }
@@ -2838,6 +2886,7 @@ $("stalkerAdauga").addEventListener("click", function(){
   if(STALKER_TEXT === null || this.disabled || STALKER_OCUPAT){ return; }
   var tura = STALKER_TURA, q = new URLSearchParams(); this.disabled = true; STALKER_OCUPAT = true;
   q.set("tip", "surse"); q.set("pas", "adauga"); q.set("text", STALKER_TEXT); q.set("nume", STALKER_NUME);
+  if(STALKER_REVIZIE){ q.set("tip", "multistalker"); q.set("jeton", STALKER_REVIZIE); }
   q.set("completari", corecturiStalker());
   function gata(d){
     if(d.ocupat && tura === STALKER_TURA){
@@ -3381,20 +3430,21 @@ $("cheieNoua").addEventListener("click", function(){ cuConfirmare("/api/interfac
 citeste();""" + _SFARSIT
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 TEXTE_PAGINA = {
 	"html": (
-		# UNI runda 4 (REV0112D D2): linkul pus de pagina_iptv spre lista IPTV clasica
+		# UNI round 4 (REV0112D D2): link placed by pagina_iptv to the classic IPTV list
 		N_("Deschide lista IPTV"),
-		# 0.8.0 DVI2: listele de proba din toate tarile, pornite din fabrica
+		# 0.8.0 DVI2: test lists from all countries, started from factory
 		N_("Și listele de probă"),
 		N_("Listele de probă ale registrelor, din toate țările, intră și ele: canalele lor pot să nu meargă."),
 		N_("Toate listele țării sunt bifate singure, și cele de probă cât timp sunt pornite listele de probă; bifele rămân și când schimbi țara."),
 		N_("Preia automat listele M3U găsite"),
 		N_("Pe Nu, o listă de canale nouă găsită în /etc/enigma2 sau pe un stick așteaptă acordul tău pe televizor sau în pagina IPTV."),
 		N_("Importă surse IPTV"),
+		N_("Importă din MultiStalkerPro"),
 		N_("Fișier text, JSON sau HD Satelit"),
 		N_("Găsite: %d. Deja prezente sau repetate: %d. De adăugat: %d. Rânduri necitibile: %d."),
 		N_("Surse adăugate: %d. Deschide o sursă sau apasă Actualizează pe ea ca să te conectezi."),
@@ -3447,7 +3497,7 @@ TEXTE_PAGINA = {
 		N_("Canalele"),
 		N_("Încearcă din nou"),
 		N_("Setări VPN"),
-		# DRL0412A: nota canalelor protejate (aceeasi propozitie ca in explicatia de pe televizor, HdsDvbISetari.TEXT_DRM_LICENTA)
+		# DRL0412A: note on protected channels (same sentence as in the explanation on TV, HdsDvbISetari.TEXT_DRM_LICENTA)
 		N_("Canalele protejate (DRM) nu se pot reda pe receptor: de obicei, licența lor PlayReady este contra cost și se "
 			"dă numai producătorilor de receptoare."),
 		N_("Adrese puse de mână și liste predefinite (avansat)"),
@@ -3547,7 +3597,7 @@ TEXTE_PAGINA = {
 		N_("Enable the web interface"),
 		N_("Port TCP"),
 		N_("Schimbă portul"),
-		# 0.7.5 (SCR): la cate secunde cere prima pagina imaginea ecranului (1-10 s raman "N s")
+		# 0.7.5 (SCR): at how many seconds the first page requests the screen image (1-10 s remain "N s")
 		N_("Actualizarea imaginii pe prima pagină web"),
 		N_("Oprită"),
 		N_("Acces"),
@@ -3572,7 +3622,7 @@ TEXTE_PAGINA = {
 		N_("Cheie nouă pentru panoul web"),
 		N_("Aceleași setări sunt pe televizor, în __DRUM_MENIU__. Tema și culorile paginilor web sunt în "
 			"pagina Setări."),
-		# 0.7.5 (PRB, 14.11.2026): textele sablonului care lipseau din lista
+		# 0.7.5 (PRB, 14.11.2026): template texts missing from the list
 		N_("Găsește canalele 4K reale"),
 		N_("Se citește starea..."),
 		N_("Căutarea"),
@@ -3605,11 +3655,11 @@ TEXTE_PAGINA = {
 		N_("Adresă moartă"),
 		N_("Nu răspunde"),
 		N_("Neîncercat"),
-		# 0.8.0 DRM1: canalele DVB-I criptate cu DRM
+		# 0.8.0 DRM1: DVB-I channels encrypted with DRM
 		N_("Protejat (DRM)"),
 		N_("protejate (DRM)"),
 		N_("Canal protejat (DRM)"),
-		# DRL0412A: de ce canalul protejat nu se poate reda (pagina Priveste), acelasi text ca pe televizor
+		# DRL0412A: why the protected channel cannot be played (Watch page), same text as on TV
 		N_("De obicei, protecția este PlayReady, de la Microsoft. Licența lui este contra cost și se dă numai "
 			"producătorilor de receptoare, așa că o imagine gratuită ca a noastră nu o poate include."),
 		N_("Nicio țară (numai adresele puse de mână)"),
@@ -3662,10 +3712,9 @@ TEXTE_PAGINA = {
 		N_("fără nume"),
 		N_("Apasă Caută SAP pentru a descoperi sesiuni MABR în rețea."),
 		N_("Niciun grup adăugat de mână."),
-		N_("Încă nu ai adăugat nimic."),
 		N_("Fișierul e prea mare pentru pagina web. Pune-l pe un stick sau prin FTP în /etc/enigma2: receptorul îl ia singur."),
 		N_("Fișierul nu s-a putut citi."),
-		# 0.7.7 (FLM2): pagina sursei (butonul Deschide): randurile si titlul
+		# 0.7.7 (FLM2): source page (Open button): rows and title
 		N_("Deschide"),
 		N_("Canale TV"),
 		N_("Filme"),
@@ -3702,7 +3751,7 @@ TEXTE_PAGINA = {
 		N_("Ascunde parola"),
 		N_("Arată cheia"),
 		N_("Ascunde cheia"),
-		# 0.7.4 (lotul h2 al traducerilor): textele sablonului care lipseau din lista
+		# 0.7.4 (h2 batch of translations): template texts missing from the list
 		N_("(se arată la buton)"),
 		N_("Ai pus parolă pentru interfața web: browserele și aplicațiile din casă o cer. O scoți sau o "
 			"schimbi în Parola receptorului (/ssh-access)."),
@@ -3710,7 +3759,7 @@ TEXTE_PAGINA = {
 			"numai dacă vrei, în Parola receptorului (/ssh-access)."),
 		N_("Aplicații de telefon: și acasă scrii utilizatorul root și parola ta (pusă în Parola "
 			"receptorului)."),
-		# 0.7.5 (PRB, 14.11.2026): textele sablonului care lipseau din lista
+		# 0.7.5 (PRB, 14.11.2026): template texts missing from the list
 		N_("Niciunul încă."),
 		N_("Niciunul."),
 		N_("Receptorul nu a putut citi starea."),
@@ -3775,10 +3824,10 @@ citeste();""" + _SFARSIT
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

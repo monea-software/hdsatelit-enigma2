@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 import codecs
 
 from enigma import eConsoleAppContainer
@@ -7,16 +7,16 @@ from Components.ActionMap import ActionMap
 from Components.ScrollLabel import ScrollLabel
 from Components.Console import PregatireInstalare, instalareExterna, eroareSalvareInstalare
 
-# OPT1 (0.8.0, Eduard 28.11.2026 08:58): dataAvail punea tot textul de la capat in eticheta la fiecare bucata venita de la
-# comanda (asezarea in C++ si calculateSize pe tot textul), deci o instalare lunga cu mii de randuri tinea firul interfetei tot
-# mai mult (jurnalele receptoarelor: ScrollLabel.setText din Console.dataAvail, 26 de receptoare, pana la 48 s). Acum bucatile
-# venite intr-un pas scurt (PAS_AFISARE_MS) se aseaza o singura data. Textul (getText) are bucatile pe loc, iar derularea si
-# sfarsitul comenzii le aseaza intai, deci se vede acelasi text, cel mult PAS_AFISARE_MS mai tarziu.
+# OPT1 (0.8.0, Eduard 28.11.2026 08:58): dataAvail put all the text from the beginning into the label for each piece coming from
+# the command (layout in C++ and calculateSize on all text), so a long installation with thousands of rows held the interface thread
+# longer and longer (receiver logs: ScrollLabel.setText from Console.dataAvail, 26 of receivers, up to 48 s). Now the pieces
+# arriving in a short step (PAS_AFISARE_MS) are placed only once. The text (getText) has the pieces in place, and the scrolling
+# and the end of the command place them first, so the same text is seen, at most PAS_AFISARE_MS later.
 PAS_AFISARE_MS = 150
 
 
 class _TextConsola(ScrollLabel):
-	"""Eticheta consolei: adauga() strange bucatile si le aseaza o data la PAS_AFISARE_MS (un eTimer); fara eTimer, pe loc."""
+	"""Console label: add() gathers the pieces and places them once at PAS_AFISARE_MS (a eTimer); without eTimer, on the spot."""
 
 	def __init__(self, text=""):
 		ScrollLabel.__init__(self, text)
@@ -84,16 +84,16 @@ class Console(Screen):
 		
 	def __init__(self, session, title = "Console", cmdlist = None, finishedCallback = None, closeOnSuccess = False,
 			cmdList = None, showScripts = True, windowTitle = None, installation = False, **altele):
-		# HDSatelit: numele din alte imagini (pluginurile scrise pentru ele): cmdList = cmdlist, windowTitle = titlul;
-		# showScripts se tine (la noi comenzile se arata oricum)
-		# API1 (0.8.0): in alte imagini al saselea argument pozitional e showStartStopText (adevarat/fals), nu lista de
-		# comenzi; un bool pe locul lui cmdList nu e o comanda. showStartStopText, skin si errorColored se primesc fara mesaj
-		# (la noi textul de inceput/sfarsit si culorile raman ale imaginii).
+		# HDSatelit: names from other images (plugins written for them): cmdList = cmdlist, windowTitle = title; showScripts
+		# is kept (for us the commands are shown anyway) API1
+		# (0.8.0): in other images the sixth positional argument is showStartStopText (true/false), not the command list;
+		# a bool in its place cmdList is not a command. showStartStopText, skin and errorColored are received without a message
+		# (for us the start/end text and colors remain those of the image).
 		if isinstance(cmdList, bool):
 			cmdList = None
-		if isinstance(windowTitle, bool):  # al optulea pozitional de acolo: errorColored
+		if isinstance(windowTitle, bool):  # the eighth positional from there: errorColored.
 			windowTitle = None
-		if isinstance(showScripts, str):  # al saptelea pozitional de acolo: skin (un nume)
+		if isinstance(showScripts, str):  # the seventh positional from there: skin (a name).
 			showScripts = True
 		for nume in ("showStartStopText", "skin", "errorColored"):
 			altele.pop(nume, None)
@@ -126,7 +126,7 @@ class Console(Screen):
 		}, -1)
 		
 		self.cmdlist = cmdlist
-		self.cmdList = cmdlist  # numele din alte imagini
+		self.cmdList = cmdlist  # names from other images.
 		self.newtitle = title
 		
 		self.onShown.append(self.updateTitle)
@@ -226,7 +226,7 @@ class Console(Screen):
 			if callback in signal:
 				signal.remove(callback)
 
-	# numele din alte imagini ale tastelor (subclasele pluginurilor le cheama)
+	# names from other images of the keys (plugin subclasses call them).
 	def keyCancel(self):
 		self.cancel()
 
@@ -246,5 +246,5 @@ class Console(Screen):
 			if isinstance(eticheta, _TextConsola):
 				eticheta.adauga(data)
 			else:
-				# o subclasa a unui plugin cu eticheta ei: ca inainte
+				# a subclass of a plugin with its label: as before.
 				eticheta.setText(eticheta.getText() + data)

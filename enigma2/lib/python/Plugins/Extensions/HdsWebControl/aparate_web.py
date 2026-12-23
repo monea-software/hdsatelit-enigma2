@@ -2,62 +2,62 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# aparate_web.py: aparatele din casa care tin o lista de canale pe termen lung (Kodi cu PVR IPTV Simple, Emby,
-# Jellyfin, Plex, VLC, televizoare cu aplicatii IPTV) folosesc receptorul ca sursa de canale si de ghid TV.
-# Fiecare aparat are cheia lui (acces_extern.py, fel "aparat", cu nume dat de om, fara termen,
-# revocabila) si adrese care nu se schimba:
-#   GET|HEAD /tv-external/<cheie>/channels.m3u          playlistul: canalele TV ale sursei, citite din nou la fiecare cerere
-#   GET|HEAD /tv-external/<cheie>/guide.xml            ghidul XMLTV al acelorasi canale (gzip cand clientul il accepta)
-#   GET|HEAD /tv-external/<cheie>/logo/<nume>.png    sigla unui canal (numai cele gasite pe disc de canale_web)
-#   GET|HEAD /tv-external/<cheie>/<canal>.ts          fluxul (tv_web.fluxExtern, aceleasi reguli ca la playlisturi)
-# Rutele de mai sus le leaga tv_web.ruteExterne (numai din reteaua locala, cheia in adresa, fara jetonul API); API-ul
-# paginii (tv_web.rute, poarta comuna; ce schimba cere POST, aceeasi origine si antetul CSRF, nu ?token=):
-#   POST /api/tv-device-add       nume=&sursa=toate|buchet|grupa|filtru&id=&buchet=&text=&filtre=&eticheta=
-#   POST /api/tv-device-rename  id=&nume=
-#   GET  /api/tv-access               playlisturile si aparatele (fara chei); revocarea: POST /api/tv-access-revoke?id=
+# aparate_web.py: home devices that maintain a long-term channel list (Kodi with PVR IPTV Simple,
+# Emby, Jellyfin, Plex, VLC, TVs with IPTV apps) use the receiver as a source for channels and EPG.
+# Each device has its own key (acces_extern.py, type "device", human-readable name, no
+# expiration, revocable) and static
+#   addresses: GET|HEAD /tv-external/<key>/channels.m3u playlist: TV channels of the source, re-read on every
+#   GET|HEAD request /tv-external/<key>/guide.xml XMLTV guide for the same channels (gzip if the client accepts
+#   it) GET|HEAD /tv-external/<key>/logo/<name>.png channel logo (only those found on disk by canale_web)
+#   GET|HEAD /tv-external/<key>/<channel>.ts stream (tv_web.fluxExtern, same rules as playlists) The routes
+# above are linked by tv_web.ruteExterne (local network only, key in address, no API token); page API
+# (tv_web.routes, common gate; changes require POST, same origin and CSRF header, not ?token=):
+#   POST /api/tv-device-add name=&source=all|bouquet|group|filter&id=&bouquet=&text=&filters=&label=
+#   POST /api/tv-device-rename id=&name=
+#   GET /api/tv-access playlists and devices (no keys); revocation: POST /api/tv-access-revoke?id=
 #
-# SURSA LISTEI (cheia.sursa): {"fel": "toate"} toate canalele TV, pe sateliti (group-title = satelitul); {"fel":
-# "buchet", "id": fisierul buchetului} o lista de pe televizor, de pilda Favorite (group-title = numele listei); {"fel":
-# "grupa", "id": "192"} un satelit din "Toate canalele"; {"fel": "filtru", "buchet": .., "text": .., "filtre": {grup:
-# [valori]}} lista si filtrele din /channels; {"fel": "selectie", "filtre": {grup: [valori]}, "furnizor": .., "grupa":
-# ..} o categorie din pagina /playlists (playlisturi_web.py): trasaturile indexului (aceleasi reguli ca filtrele de
-# pe televizor, Index.conditii), furnizorul canalului si / sau un satelit. "toate", "grupa" si "selectie" se iau direct
-# din indexul de canale (gen_brute), pe grupe in ordineAparat: satelitul canalului de pe televizor primul, apoi ceilalti
-# dupa pozitia orbitala, cablul si terestrul la sfarsit; "buchet" si "filtru" din listele paginii /channels
-# (canale_web.gen_lista, gen_filtreaza).
-# "eticheta" e numele aratat omului. Un buchet sters da un playlist gol, nu o eroare.
+# LIST SOURCE (key.source): {"type": "all"} all TV channels, by satellite (group-title = satellite); {"type":
+# "bouquet", "id": bouquet file} a list from the TV, e.g., Favorites (group-title = list name); {"type": "group",
+# "id": "192"} a satellite from "All channels"; {"type": "filter", "bouquet": .., "text": .., "filters": {group:
+# [values]}} list and filters from /channels; {"type": "selection", "filters": {group: [values]}, "provider": ..,
+# "group": ..} a category from the /playlists page (playlisturi_web.py): index features (same rules as TV filters,
+# Index.conditions), channel provider and/or satellite. "all", "group" and "selection" are taken directly from the
+# channel index (gen_brute), grouped in ordineAparat: TV channel satellite first, then others by orbital position,
+# cable and terrestrial last; "bouquet" and "filter" from /channels page lists (canale_web.gen_lista,
+# gen_filtreaza). "label" is the
+# human-readable name. A deleted bouquet results in an empty playlist, not an error.
 #
-# PLAYLISTUL: tvg-id = codul canalului din adresa fluxului (acces_extern.codCanal pe referinta curatata), acelasi cu
-# id-ul canalului din XMLTV; tvg-name, tvg-chno (numarul telecomenzii, la buchete), tvg-logo numai pentru siglele gasite
-# pe disc, group-title (virgula zecimala a pozitiei devine punct: unele playere taie randul la virgula). Antetul
-# #EXTM3U are adresa ghidului (x-tvg-url, url-tvg). Cel mult MAX_CANALE_APARAT canale; o lista taiata are dupa antet
-# un comentariu "# HD Satelit: Canale în listă: N din M...", iar pagina /tv il arata in randul aparatului.
-# MEMORIA (masurat pe receptor: 10-11 s la fiecare cerere, construirea listei, nu numarul canalelor):
-# playlistul unei surse se tine ca text cu BAZA in locul adresei (ListaAparat, _LISTE), cel mult VIATA_PLAYLIST_S si
-# numai cat fisierele listelor de canale (lamedb, bouquets.*, userbouquet.*) sunt aceleasi; o cerere din memorie face
-# un os.stat pe fisiere si un str.replace. Facerea lui: pe firul enigma2 numai copia indexului (sau listele /channels) si
-# siglele, iar curatarea, gruparea si textul pe firul "aparate" al furnizorului (gen_pe_fir): interfata nu sta.
-# Antetele X-HDS-Lista (memorie / noua), X-HDS-Canale (N/M) si X-HDS-Ms dau masuratorile fara jurnal.
+# PLAYLIST: tvg-id = channel code from the stream address (acces_extern.codCanal on cleaned reference), same as channel
+# ID in XMLTV; tvg-name, tvg-chno (remote control number, for bouquets), tvg-logo only for logos found on disk, group-title
+# (decimal comma of position becomes a dot: some players cut the line at the comma). Header EXTM3U contains the
+# #guide address (x-tvg-url, url-tvg). Max MAX_CANALE_APARAT channels; a truncated list has a comment after the header
+# "# HD Satelit: Channels in list: N of M...", and the /tv page shows it in the device row. MEMORY (measured
+# on receiver: 10-11 s per request, list construction, not channel count): a source's playlist is
+# kept as text with BASE instead of the address (ListaAparat, _LISTS), max VIATA_PLAYLIST_S and only as long as
+# channel list files (lamedb, bouquets.*, userbouquet.*) remain the same; a memory request performs an os.stat on
+# files and a str.replace. Creation: on thread enigma2 only the index copy (or /channels lists) and logos, while cleaning,
+# grouping and text on the provider's "devices" thread (gen_pe_fir): the interface does not hang. Headers
+# X-HDS-List (memory / new), X-HDS-Channels (N/M) and X-HDS-Ms provide measurements without logging.
 #
-# GHIDUL: din eEPGCache (lookupEvent, o cerere pe canal, ZILE_GHID zile de acum), titlul, subtitlul (descrierea scurta),
-# descrierea, orele "AAAALLZZhhmmss +hhmm" cu fusul receptorului. Se face pe felii pe firul enigma2 (planificatorul din
-# canale_web: un singur eTimer, felii de BUGET_S, poll() intre ele), comprimat pe masura (zlib, gzip) si tinut numai
-# comprimat. UN SINGUR generator odata (celelalte surse asteapta la coada); lucrarea merge mai departe si daca playerul
-# care a cerut-o pleaca. Memoria: cel mult MAX_GHIDURI ghiduri; unul mai nou de VIATA_GHID_S se da pe loc; pana la
-# VIATA_MAXIMA_S se da cel vechi si se face altul in fundal. Limite: MAX_EMISIUNI_CANAL emisiuni pe canal, MAX_OCTETI_XML
-# octeti necomprimati (peste: restul canalelor fara emisiuni, scris in jurnal). Fara gzip in Accept-Encoding, ghidul se
-# dezarhiveaza pe felii. Raspunsul pleaca pe bucati, cu ritmul legaturii (Ritm, request.registerProducer): un player
-# care citeste incet nu face sa stea tot textul in memoria legaturii.
+# GUIDE: from eEPGCache (lookupEvent, one request per channel, ZILE_GHID days from now), title, subtitle (short description),
+# description, times "YYYYMMDDhhmmss +hhmm" with receiver timezone. Processed in slices on thread enigma2 (scheduler in
+# canale_web: a single eTimer, slices of BUGET_S, poll() between them), compressed as needed (zlib, gzip) and kept only
+# compressed. ONLY ONE generator at a time (other sources wait in queue); the work continues even if the requesting player
+# leaves. Memory: max MAX_GHIDURI guides; one newer than VIATA_GHID_S is served immediately; up to VIATA_MAXIMA_S the old
+# one is served while a new one is made in the background. Limits: MAX_EMISIUNI_CANAL events per channel, MAX_OCTETI_XML
+# uncompressed bytes (above: remaining channels without events, written to log). Without gzip in Accept-Encoding, the guide is
+# decompressed in slices. The response is sent in chunks, at the connection speed (Rate, request.registerProducer): a
+# slow-reading player does not keep the entire text in the connection memory.
 #
-# PAGINILE: cardul "Aparate din casa" din /tv (adaugarea, lista cu ultima folosire, redenumirea, revocarea cu intrebare,
-# ajutorul pentru playere) si fereastra "Adresa fixa pentru un aparat" din /channels (lista si filtrele de acum) si din
-# /search (cautarea de acum, cand se potriveste cu sursa "filtru": cautare_web.aparat_din); deschiderea ei si adaugarea
-# sunt in scriptul comun (aparatDeschide). Textele lor trec prin traducere la servire (TEXTE, N_). Pe televizor:
-# Screens/HdsTransmisie.py, tasta GALBEN.
+# PAGES: "Home devices" card in /tv (adding, list with last use, renaming, revocation with prompt, player
+# help) and "Fixed address for a device" window in /channels (current list and filters) and /search (current
+# search, when matching "filter" source: cautare_web.aparat_din); opening it and adding are in the common
+# script (aparatDeschide). Their texts are translated upon serving (TEXTS, N_). On TV:
+# Screens/HdsTransmisie.py, YELLOW button.
 #
-# FIRUL: totul pe firul enigma2; listele si ghidul pe felii (canale_web.PeBucati), siglele citite pe firul de citire al
-# paginii /channels. Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau furnizorul lor (F), modulul
-# canale_web (C), acces_extern (A) si plugin.py (P).
+# THREAD: everything on the enigma2 thread; lists and guide in slices (canale_web.PeBucati), logos read on the /channels
+# page reading thread. The file imports nothing from enigma2 on load: PC probes provide their provider (F), canale_web
+# module (C), acces_extern (A) and plugin.py (P).
 
 import calendar
 import collections
@@ -69,7 +69,7 @@ import zlib
 
 
 def N_(text):
-	"""marcheaza textul pentru xgettext (po/Makefile.am --keyword=N_); traducerea se face la folosire, cu _t"""
+	"""marks text for xgettext (po/Makefile.am --keyword=N_); translation is done at use, with _t"""
 	return text
 
 
@@ -81,38 +81,38 @@ def _t(text):
 		return text
 
 
-# ZILE_GHID: fereastra ghidului, de acum. eEPGCache tine tot ce trimit satelitii (de obicei 7-8 zile, la unele programe
-# mai mult) si nu are o setare a zilelor; fereastra le cuprinde pe toate, deci ghidul are zilele cate are receptorul.
-# MAX_EMISIUNI_CANAL ajunge pentru ZILE_GHID zile cu emisiuni de 30 de minute.
+# ZILE_GHID: guide window, from now. eEPGCache keeps everything satellites send (usually 7-8 days, some programs
+# more) and has no days setting; the window covers them all, so the guide has as many days as the receiver has.
+# MAX_EMISIUNI_CANAL is enough for ZILE_GHID days with 30-minute programs.
 ZILE_GHID = 14
 VIATA_GHID_S = 300
 VIATA_MAXIMA_S = 3600
 MAX_GHIDURI = 2
-TERMEN_GHID_S = 240           # lucrarea care face un ghid (pe felii)
-ASTEAPTA_GHID_S = 90          # cat asteapta o cerere un ghid in lucru; apoi 503 cu Retry-After
+TERMEN_GHID_S = 240           # the job that makes a guide (in slices)
+ASTEAPTA_GHID_S = 90          # how long a request waits for a guide in progress; then 503 with Retry-After
 REVINO_GHID_S = 30
 TERMEN_LISTA_S = 30
-# PLAYLISTUL IN MEMORIE (masurat pe receptor: 10-11 s la fiecare cerere, oricate canale): cel mult
-# MAX_LISTE_APARAT playlisturi, fiecare cel mult VIATA_PLAYLIST_S si numai cat fisierele listelor nu s-au schimbat
+# PLAYLIST IN MEMORY (measured on receiver: 10-11s per request, any number of channels): at most
+# MAX_LISTE_APARAT playlists, each at most VIATA_PLAYLIST_S and only as long as list files have not changed
 VIATA_PLAYLIST_S = 300
 MAX_LISTE_APARAT = 4
-TERMEN_FIR_S = 60             # partea de pe fir a unui playlist (copia indexului -> text)
-PAS_INDEX = 500               # canale din index citite pe firul enigma2 intre doua cedari
-# Plafon de protectie pentru liste mari. Copierea indexului este segmentata, iar sortarea, M3U si aplicarea adresei
-# ruleaza pe firul de lucru. Memoria ramane limitata la MAX_LISTE_APARAT playlisturi si MAX_GHIDURI ghiduri gzip;
-# ghidul pastreaza toate canalele listei, dar emisiunile raman limitate de MAX_OCTETI_XML.
+TERMEN_FIR_S = 60             # the thread-side part of a playlist (index copy -> text)
+PAS_INDEX = 500               # channels from index read on enigma2 thread between two
+# yields. Protection ceiling for large lists. Index copy is segmented, and sorting, M3U, and address application
+# run on the worker thread. Memory remains limited to MAX_LISTE_APARAT playlists and MAX_GHIDURI gzip guides;
+# guide keeps all list channels, but programs remain limited by MAX_OCTETI_XML.
 MAX_CANALE_APARAT = 50000
 MAX_EMISIUNI_CANAL = 700
 MAX_TITLU = 200
 MAX_SUBTITLU = 200
 MAX_DESC = 1500
 MAX_OCTETI_XML = 40 * 1024 * 1024
-PAS_EMISIUNI = 40             # emisiuni formatate intre doua cedari ale firului
+PAS_EMISIUNI = 40             # programs formatted between two thread yields
 PAS_CANALE = 50
-BUCATA_GZ = 64 * 1024         # cat din forma comprimata se da odata dezarhivarii (fara gzip in Accept-Encoding)
-BUCATA_IESIRE = 256 * 1024    # cel mult atat text dezarhivat pe un pas
-BUCATA_SCRIERE = 128 * 1024   # forma comprimata se scrie pe bucati atat de mari, cu ritmul legaturii
-TERMEN_TRIMITERE_S = 600      # cat poate dura trimiterea ghidului spre un player care citeste incet
+BUCATA_GZ = 64 * 1024         # how much of the compressed form is given at once to decompression (without gzip in Accept-Encoding)
+BUCATA_IESIRE = 256 * 1024    # at most this much decompressed text per step
+BUCATA_SCRIERE = 128 * 1024   # compressed form is written in chunks this large, at link pace
+TERMEN_TRIMITERE_S = 600      # how long sending the guide to a slowly reading player can take
 MAX_TEXT_SURSA = 40
 MAX_ETICHETA = 80
 MAX_FILTRE = 12
@@ -122,8 +122,8 @@ MAX_FURNIZOR = 80
 RUTE = ("channels.m3u", "guide.xml", "logo")
 _RE_GRUPA = re.compile(r"^[A-Za-z0-9_.-]{1,16}$")
 _RE_GRUP_FILTRU = re.compile(r"^[a-z_]{1,12}$")
-# XML 1.0 nu primeste caracterele de control (afara de tab si rand nou), surogatele si U+FFFE / U+FFFF; din EPG-ul DVB
-# vin si codurile C1 (0x86 / 0x87 sublinierea, 0x8A randul nou)
+# XML 1.0 does not accept control characters (except tab and newline), surrogates, and U+FFFE / U+FFFF; C1 codes
+# also come from DVB EPG (0x86 / 0x87 underline, 0x8A newline)
 _XML_RAU = re.compile(u"[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\ud800-\udfff￾￿]")
 
 TEXTE = {
@@ -173,7 +173,7 @@ TEXTE = {
 
 
 def texte():
-	"""{cheie: textul tradus in limba interfetei}"""
+	"""{key: text translated in interface language}"""
 	return dict((k, _t(v)) for k, v in TEXTE.items())
 
 
@@ -209,7 +209,7 @@ def _jurnal(text):
 	print("[HdsWebControl] aparate: %s" % text)
 
 
-# ---------------------------------------------------------------- sursa listei
+# ---------------------------------------------------------------- list source
 
 def curataEticheta(text, maxim=MAX_ETICHETA):
 	text = "".join(ch for ch in str(text or "") if ch >= " " and not ("\x7f" <= ch <= "\x9f"))
@@ -217,7 +217,7 @@ def curataEticheta(text, maxim=MAX_ETICHETA):
 
 
 def _filtre(text):
-	"""filtre= (JSON {grup: [valori]}, din pagina /channels) -> {grup: [valori text]}; ce nu are forma buna se lasa."""
+	"""filters= (JSON {group: [values]}, from /channels page) -> {group: [text values]}; what does not have the right form is left as is."""
 	try:
 		d = json.loads(text or "{}")
 	except ValueError:
@@ -235,7 +235,7 @@ def _filtre(text):
 
 
 def sursaDin(campuri, C=None):
-	"""Campurile cererii -> (sursa, None) sau (None, motivul). Filtrul fara text si fara filtre devine lista lui."""
+	"""Request fields -> (source, None) or (None, reason). Filter without text and without filters becomes its list."""
 	C = _c(C)
 	fel = campuri.get("sursa") or ""
 	eticheta = curataEticheta(campuri.get("eticheta"))
@@ -287,20 +287,20 @@ def sursaDin(campuri, C=None):
 
 
 def semnSursa(sursa):
-	"""Ce deosebeste doua liste (fara eticheta): cheia ghidului din memorie."""
+	"""What distinguishes two lists (without label): the guide key in memory."""
 	return json.dumps(dict((k, v) for k, v in (sursa or {}).items() if k != "eticheta"), sort_keys=True,
 		ensure_ascii=True)
 
 
 def textGrup(text, A=None):
-	"""group-title: virgula zecimala a pozitiei ("19,2°E") devine punct; fara ghilimele si caractere de control."""
+	"""group-title: decimal comma of position ("19,2°E") becomes a dot; no quotes and control characters."""
 	return _a(A)._curataText((text or "").replace(",", "."), 80)
 
 
 class ListaAparat(object):
-	"""Playlistul unei surse, tinut in memorie (_LISTE): canalele [(ref curata, nume, grup, sigla, numar)], cate canale
-	TV avea sursa (`total`; mai multe decat canalele = lista taiata la MAX_CANALE_APARAT), textul M3U cu BAZA in locul
-	adresei (o cerere pune adresa ei cu un singur str.replace) si cat a durat facerea lui."""
+	"""A source's playlist, kept in memory (_LISTE): channels [(clean ref, name, group, logo, number)], how many TV channels
+	the source had (`total`; more than channels = list truncated to MAX_CANALE_APARAT), M3U text with BASE instead of address
+	(a request puts its address with a single str.replace) and how long its creation took."""
 	__slots__ = ("semn", "sem", "ora", "canale", "total", "sablon", "ms", "nr")
 
 	def __init__(self, semn, sem, canale, total, sablon, ms):
@@ -312,7 +312,7 @@ class ListaAparat(object):
 		self.sablon = sablon
 		self.ms = ms
 		_NUMAR[0] += 1
-		self.nr = _NUMAR[0]       # al catelea playlist facut (o cerere afla asa daca l-a facut ea sau era in memorie)
+		self.nr = _NUMAR[0]       # which playlist number created (a request finds out this way if it created it or it was in memory)
 
 	def taiata(self):
 		return self.total > len(self.canale)
@@ -323,15 +323,15 @@ _NUMAR = [0]
 
 
 def uita_listele():
-	"""Goleste playlisturile din memorie (probele)."""
+	"""Clears playlists from memory (tests)."""
 	_LISTE.clear()
 
 
 def ordineAparat(cheie, tv_poz, X):
-	"""Locul unei grupe din "Toate canalele" in playlistul aparatului: satelitul canalului de pe televizor primul (pe el
-	se aduna EPG-ul si pe el merge transmisia pe receptoarele cu motor), apoi ceilalti sateliti dupa pozitia orbitala
-	(de la vest la est, ca lista Sateliti de pe televizor), apoi cablul, terestrul, posturile DVB-T2 / DAB+ din satelit
-	si restul. Asa, cand lista se taie la MAX_CANALE_APARAT, pleaca intai ce e departe de antena de acum."""
+	"""Location of a group from "All channels" in the device playlist: channel's satellite from TV first (EPG is gathered
+	on it and transmission goes on it on receivers with motor), then other satellites by orbital position (west to east,
+	like Satellites list on TV), then cable, terrestrial, DVB-T2 / DAB+ stations from satellite and the rest. This way,
+	when the list is truncated to MAX_CANALE_APARAT, what is far from the current antenna leaves first."""
 	if tv_poz is not None and cheie == str(tv_poz):
 		return (0, 0)
 	try:
@@ -347,7 +347,7 @@ def ordineAparat(cheie, tv_poz, X):
 
 
 def pozitieTv(F, H):
-	"""Pozitia satelitului canalului de pe televizor (zecimi de grad, ca in referinta), sau None (cablu, terestru, nimic)."""
+	"""Satellite position of the channel from TV (tenths of a degree, as in reference), or None (cable, terrestrial, nothing)."""
 	try:
 		ref = F.ref_acum()
 		return H.pozitieSatelit(ref) if ref else None
@@ -356,14 +356,14 @@ def pozitieTv(F, H):
 
 
 def semnaturaListelor(F, C):
-	"""Ce schimba listele de canale: fisierele lor (lamedb, bouquets.*, userbouquet.*: data si marimea) si alegerea
-	"mai multe buchete". Cateva os.stat, la fiecare cerere."""
+	"""What changes channel lists: their files (lamedb, bouquets.*, userbouquet.*: date and size) and "more
+	bouquets" selection. A few os.stat, on every request."""
 	return (C.semnatura(F.director()), bool(F.multibuchet()))
 
 
 def gen_pe_fir(F, functie, fel="aparate"):
-	"""Generator: functie() pe firul `fel` al furnizorului; firul enigma2 nu asteapta (pasi de 20 ms pana vine
-	rezultatul). -> rezultatul; eroarea de pe fir se ridica aici."""
+	"""Generator: function() on the provider's `fel` thread; thread enigma2 does not wait (steps of 20 ms until
+	result arrives). -> result; thread error is raised here."""
 	cutie = {}
 	F.in_fir(functie, lambda r, e: cutie.update(r=r, e=e), fel=fel, termen_s=TERMEN_FIR_S)
 	while not cutie:
@@ -374,10 +374,10 @@ def gen_pe_fir(F, functie, fel="aparate"):
 
 
 def gen_brute(sursa, F, C, tv_poz):
-	"""Generator (pe firul enigma2, pasi scurti): -> functie fara argumente care da, pe fir, canalele sursei in ordinea
-	playlistului [(ref, nume, grup, sigla sau None, numar)], inca necuratate. "toate" si "grupa": direct din indexul
-	de canale, fara lista paginii /channels (pe receptor, peste 8000 de canale, construirea ei tinea secunde): pe firul
-	enigma2 numai copia listei indexului si numele grupelor; "buchet" si "filtru": listele paginii /channels."""
+	"""Generator (on enigma2 thread, short steps): -> function without arguments that gives, on thread, source channels
+	in playlist order [(ref, name, group, logo or None, number)], not yet cleaned. "all" and "group": directly
+	from channel index, without /channels page list (on receiver, over 8000 channels, building it took seconds): on
+	enigma2 thread only copy of index list and group names; "bouquet" and "filter": /channels page lists."""
 	X = F.X
 	fel = (sursa or {}).get("fel")
 	if fel in ("toate", "grupa", "selectie"):
@@ -396,7 +396,7 @@ def gen_brute(sursa, F, C, tv_poz):
 			if k not in nume:
 				nume[k] = C.nume_grupa(k, c, X)
 		if fel == "selectie":
-			# conditiile se fac aici, pe firul enigma2 (bitii indexului); pe fir numai mastile canalelor
+			# conditions are made here, on enigma2 thread (index bits); on thread only channel masks
 			cond = conditiiSelectie(index, sursa.get("filtre"))
 			grupa, furnizor = sursa.get("grupa") or None, sursa.get("furnizor") or ""
 			return lambda: bruteIndex(canale, nume, grupa, tv_poz, C, X, cond=cond, masca=index.masca,
@@ -435,9 +435,9 @@ def gen_brute(sursa, F, C, tv_poz):
 
 
 def conditiiSelectie(index, filtre):
-	"""filtre {grup: [valori ca text]} (sursa "selectie") -> conditiile indexului (Index.conditii: SAU in grup, SI intre
-	grupuri); None cand un grup sau toate valorile lui nu exista in index (nimic nu se potriveste: playlistul e gol, nu
-	toata lista)."""
+	"""filters {group: [text values]} (source "selection") -> index conditions (Index.conditions: OR within groups, AND
+	between groups); None if a group or all its values are missing from the index (no match: playlist is empty, not the
+	whole list)."""
 	sel = {}
 	for g, valori in (filtre or {}).items():
 		biti = (getattr(index, "biti", None) or {}).get(g)
@@ -452,7 +452,7 @@ def conditiiSelectie(index, filtre):
 
 
 def numeFurnizor(c):
-	"""Furnizorul canalului (din SDT, lamedb), curatat: cheia categoriilor "furnizor" din /playlists."""
+	"""Channel provider (from SDT, lamedb), cleaned: "provider" category key from /playlists."""
 	return curataEticheta(getattr(c, "furnizor", "") or "", MAX_FURNIZOR)
 
 
@@ -465,9 +465,9 @@ def potrivesteSelectia(c, cond, masca, furnizor):
 
 
 def bruteIndex(canale, nume_grupe, grupa, tv_poz, C, X, cond=(), masca=None, furnizor=""):
-	"""Pe fir: canalele TV din copia indexului, pe grupe in ordineAparat (sau numai `grupa`), in ordinea indexului in
-	fiecare grupa -> [(ref, nume, grup, None, None)]. Sursa "selectie": numai canalele care trec de conditiile `cond`
-	(conditiiSelectie; None = niciunul) si au furnizorul `furnizor`."""
+	"""On thread: TV channels from the index copy, grouped in ordineAparat (or only `grupa`), in index order within
+	each group -> [(ref, name, group, None, None)]. "selection" source: only channels that pass `cond` conditions
+	(conditiiSelectie; None = none) and have provider `furnizor`."""
 	selectie = cond is None or bool(cond) or bool(furnizor)
 	pe_grupe = {}
 	for c in canale:
@@ -488,13 +488,13 @@ def bruteIndex(canale, nume_grupe, grupa, tv_poz, C, X, cond=(), masca=None, fur
 
 
 def faLista(brute, sigle, A, H, C, limita=None):
-	"""Pe fir (numai text si obiecte noi): canalele DVB, fiecare o data, cel mult `limita` (MAX_CANALE_APARAT) ->
-	(canale, cate erau, sablonul M3U)."""
+	"""On thread (text and new objects only): DVB channels, each once, at most `limita` (MAX_CANALE_APARAT) -> (channels,
+	how many there were, template M3U)."""
 	limita = limita or MAX_CANALE_APARAT
 	canale, vazute, total, grupe = [], set(), 0, {}
 	for ref, nume, grup, sigla, numar in brute:
-		# numai serviciile DVB (fara fluxuri de internet si marcaje); felul serviciului ramane cel din lista TV (si UHD
-		# / HEVC cu tipurile noi, pe care un player extern le reda)
+		# DVB services only (no internet streams or markers); service type remains as in the TV list (and UHD /
+		# HEVC with new types, which an external player plays).
 		curata = H.refCurata(ref)
 		if curata is None or curata in vazute:
 			continue
@@ -509,9 +509,9 @@ def faLista(brute, sigle, A, H, C, limita=None):
 
 
 def gen_lista_aparat(sursa, F, C=None, H=None, A=None):
-	"""Generator (pe felii): playlistul sursei (ListaAparat) din memorie, cat timp fisierele listelor de canale nu s-au
-	schimbat si nu e mai vechi de VIATA_PLAYLIST_S; altfel facut din nou, o singura constructie pe sursa odata (a doua
-	cerere o asteapta pe prima). La "toate" ordinea tine de satelitul televizorului, deci si memoria."""
+	"""Generator (on slices): source playlist (ListaAparat) from memory, as long as channel list files have not changed and
+	it is not older than VIATA_PLAYLIST_S; otherwise rebuilt, one construction per source at a time (second request waits
+	for the first). For "all", the order depends on the TV satellite, therefore so does the memory."""
 	C = _c(C)
 	H = _h(H)
 	A = _a(A)
@@ -543,13 +543,13 @@ def _gen_fa_lista(sursa, F, C, H, A, semn, sem, tv_poz):
 
 
 def gen_canale(sursa, F, C=None, H=None, A=None):
-	"""Generator (pe felii): canalele playlistului sursei [(ref curata, nume, grup, sigla, numar)] (gen_lista_aparat)."""
+	"""Generator (on slices): source playlist channels [(clean ref, name, group, logo, number)] (gen_lista_aparat)."""
 	lista = yield from gen_lista_aparat(sursa, F, C, H, A)
 	return lista.canale
 
 
 def starePlaylist(sursa):
-	"""(canale in playlist, canale in sursa) din cel mai nou playlist al sursei aflat in memorie, sau None."""
+	"""(channels in playlist, channels in source) from the newest source playlist in memory, or None."""
 	semn = semnSursa(sursa)
 	for k in reversed(_LISTE):
 		if k == semn or k.startswith(semn + "|"):
@@ -558,14 +558,14 @@ def starePlaylist(sursa):
 	return None
 
 
-# ---------------------------------------------------------------- playlistul
+# ---------------------------------------------------------------- the playlist
 
-BAZA = "\x00"     # locul adresei http://<gazda>/tv-external/<cheie>/ in sablon (_curataText scoate din nume orice < " ")
+BAZA = "\x00"     # location of http://<host>/tv-external/<key>/ address in template (_cleanText removes any < " " from names).
 
 
 def sablonM3u(canale, sigle, A=None, total=None):
-	"""#EXTM3U cu adresa ghidului (si un comentariu cand lista e taiata), apoi pentru fiecare canal #EXTINF (tvg-id,
-	tvg-name, tvg-chno, tvg-logo, group-title) si adresa fluxului; BAZA in locul inceputului adreselor."""
+	"""#EXTM3U with guide address (and a comment when the list is truncated), then for each channel #EXTINF (tvg-id,
+	tvg-name, tvg-chno, tvg-logo, group-title) and stream address; BASE replacing the start of addresses."""
 	A = _a(A)
 	randuri = ['#EXTM3U x-tvg-url="%sguide.xml" url-tvg="%sguide.xml"' % (BAZA, BAZA)]
 	if total is not None and total > len(canale):
@@ -591,15 +591,15 @@ def aplicaSablon(sablon, gazda, cheie_text):
 
 
 def textM3u(gazda, cheie_text, canale, sigle, A=None, total=None):
-	"""Playlistul intreg pentru o cerere (sablonM3u cu adresa ei)."""
+	"""The entire playlist for a request (sablonM3u with its address)."""
 	return aplicaSablon(sablonM3u(canale, sigle, A, total), gazda, cheie_text)
 
 
-# ---------------------------------------------------------------- ghidul (XMLTV)
+# ---------------------------------------------------------------- the guide (XMLTV)
 
 def oraXmltv(t):
-	"""Secundele Unix -> "AAAALLZZhhmmss +hhmm" in ora receptorului, cu fusul ei (tm_gmtoff; fara el, din diferenta fata
-	de UTC). Nu strftime("%z"), care pe unele sisteme da numele fusului."""
+	"""Unix seconds -> "YYYYMMDDhhmmss +hhmm" in receiver time, with its timezone (tm_gmtoff; without it, from UTC offset).
+	Not strftime("%z"), which returns timezone names on some systems."""
 	t = int(t)
 	lt = time.localtime(t)
 	dif = getattr(lt, "tm_gmtoff", None)
@@ -612,8 +612,8 @@ def oraXmltv(t):
 
 
 def curatXml(text, maxim):
-	"""Text din EPG pentru XML: randul nou DVB (0x8A) devine rand nou, fara caracterele pe care XML 1.0 nu le primeste,
-	taiat la `maxim` semne (inainte de escape)."""
+	"""Text from EPG for XML: DVB new line (0x8A) becomes a new line, without characters that XML 1.0 does not accept,
+	truncated to `maxim` signs (before escape)."""
 	if text is None:
 		return ""
 	if isinstance(text, bytes):
@@ -631,7 +631,7 @@ def _xa(text):
 
 
 def textEmisiune(ev, cod):
-	"""Tupla lookupEvent "IBDTSE" -> <programme> sau "" (fara inceput, durata sau titlu)."""
+	"""lookupEvent "IBDTSE" tuple -> <programme> or "" (without start, duration, or title)."""
 	if not ev or len(ev) < 6:
 		return ""
 	_id, inceput, durata, titlu, scurta, lunga = ev[:6]
@@ -664,14 +664,14 @@ def textEmisiune(ev, cod):
 
 
 def epgReceptor(ref, acum, minute):
-	"""Emisiunile canalului `ref` de la `acum` (cea in curs inclusiv) pe `minute` minute: [(I, B, D, T, S, E)]."""
+	"""Programs of channel `ref` from `acum` (including current one) for `minute` minutes: [(I, B, D, T, S, E)]."""
 	from enigma import eEPGCache
 	return eEPGCache.getInstance().lookupEvent(["IBDTSE", (ref, 0, int(acum), int(minute))]) or []
 
 
 def gen_xmltv(canale, epg, acum, zile=ZILE_GHID, maxim=MAX_OCTETI_XML, A=None):
-	"""Generator (pe felii): ghidul XMLTV al canalelor, comprimat pe masura (gzip). Intai toate <channel>, apoi
-	<programme> canal dupa canal (ordinea din DTD). -> (octetii gzip, octetii XML, emisiuni, canale cu emisiuni)."""
+	"""Generator (sliced): XMLTV guide for channels, compressed (gzip). First all <channel> tags, then
+	<programme> channel by channel (DTD order). -> (gzip bytes, XML bytes, programs, channels with programs)."""
 	A = _a(A)
 	z = zlib.compressobj(6, zlib.DEFLATED, 31)
 	bucati = []
@@ -743,7 +743,7 @@ _GHID = {"memorie": collections.OrderedDict(), "curent": None, "coada": collecti
 
 
 def uita():
-	"""Goleste memoria ghidurilor, coada lor si playlisturile din memorie (probele)."""
+	"""Clear guide memory, guide queue, and in-memory playlists (probes)."""
 	_LISTE.clear()
 	_GHID["memorie"].clear()
 	_GHID["coada"].clear()
@@ -766,7 +766,7 @@ def _cere(semn, sursa, F, C, H, A):
 
 
 def _urmatorul(F, C, H, A):
-	"""Porneste urmatoarea lucrare din coada, daca nu e alta in curs (un singur generator odata)."""
+	"""Start next job in queue if none is currently running (one generator at a time)."""
 	if _GHID["curent"] is not None or not _GHID["coada"]:
 		return
 	semn, sursa = _GHID["coada"].popitem(last=False)
@@ -795,8 +795,8 @@ def _urmatorul(F, C, H, A):
 
 
 def gen_ghid(sursa, F, C=None, H=None, A=None):
-	"""Generator (pe felii) pentru o cerere: ghidul sursei din memorie, sau dupa lucrarea lui (asteptata cel mult
-	ASTEAPTA_GHID_S). -> Ghid sau None (lucrarea a cazut sau nu a terminat la timp)."""
+	"""Generator (on slices) for a request: source guide from memory, or after its work (waited at most
+	ASTEAPTA_GHID_S). -> Guide or None (work failed or did not finish in time)."""
 	C = _c(C)
 	H = _h(H)
 	A = _a(A)
@@ -810,7 +810,7 @@ def gen_ghid(sursa, F, C=None, H=None, A=None):
 			if varsta < VIATA_GHID_S:
 				return g
 			if varsta < VIATA_MAXIMA_S:
-				_cere(semn, sursa, F, C, H, A)   # cel vechi acum, altul in fundal
+				_cere(semn, sursa, F, C, H, A)   # the old one now, another in the background
 				return g
 		esec = _GHID["esec"].get(semn)
 		if esec is not None and esec >= inceput:
@@ -821,7 +821,7 @@ def gen_ghid(sursa, F, C=None, H=None, A=None):
 		yield 200
 
 
-# ---------------------------------------------------------------- raspunsurile /tv-external/<cheie>/...
+# ---------------------------------------------------------------- responses /tv-external/<key>/...
 
 def scrieText(request, cod, text, cap=False):
 	request.setResponseCode(cod)
@@ -843,7 +843,7 @@ def esteRutaAparat(request):
 
 
 def acceptaGzip(antet):
-	"""Accept-Encoding cu gzip (fara q=0)."""
+	"""Accept-Encoding with gzip (no q=0)."""
 	for parte in (antet or "").lower().split(","):
 		bucati = [b.strip() for b in parte.split(";")]
 		if bucati[0] in ("gzip", "x-gzip", "*"):
@@ -852,9 +852,9 @@ def acceptaGzip(antet):
 
 
 def raspundeExtern(request, amanat, cap=False, F=None, C=None, A=None, P=None, H=None):
-	"""GET / HEAD pe /tv-external/<cheie>/channels.m3u | guide.xml | logo/<nume>.png. Aceleasi verificari pentru HEAD si
-	GET; HEAD nu face nimic si nu noteaza folosirea. 403 din afara retelei locale si pentru orice cheie care nu e a unui
-	aparat (gresita, inventata, revocata, de playlist: acelasi raspuns), 404 pentru o adresa gresita."""
+	"""GET / HEAD on /tv-external/<key>/channels.m3u | guide.xml | logo/<name>.png. Same checks for HEAD and
+	GET; HEAD does nothing and does not log usage. 403 from outside local network and for any key that is not a
+	device key (wrong, invented, revoked, playlist: same response), 404 for a wrong address."""
 	P = _p(P)
 	A = _a(A)
 	adresa = P._adresaClient(request) or ""
@@ -876,7 +876,7 @@ def raspundeExtern(request, amanat, cap=False, F=None, C=None, A=None, P=None, H
 
 
 def _porneste(request, gen, gata, F, C, termen_s):
-	"""Un raspuns pe felii; playerul care pleaca opreste numai cererea lui (lucrarea ghidului merge mai departe)."""
+	"""A sliced response; the player that leaves stops only its request (guide job continues)."""
 	Fx = C._m(F)
 	if C._planificator(Fx).numar() >= C.MAX_LUCRARI:
 		request.hds_retry = 5
@@ -900,7 +900,7 @@ def _scrieSiTermina(request, corp):
 
 
 def _gataText(request):
-	"""gata(cod, corp) al lui PeBucati pentru un raspuns care a scris deja (cod None) sau un refuz text."""
+	"""done(code, body) of PeBucati for a response that has already written (code None) or a text refusal."""
 	def gata(cod, corp):
 		if cod is None:
 			_scrieSiTermina(request, b"")
@@ -934,7 +934,7 @@ def _m3u(request, amanat, cheie_text, cheie, cap, F, C, A, P, H):
 		request.setHeader(b"x-content-type-options", b"nosniff")
 		request.setHeader(b"content-disposition", b'inline; filename="channels.m3u"')
 		request.setHeader(b"content-length", str(len(text)).encode("ascii"))
-		# pentru masuratori (curl -D -): din memorie sau facut acum, cate canale din cate, cat a durat pe receptor
+		# for measurements (curl -D -): from memory or built now, how many channels out of how many, how long it took on the receiver.
 		request.setHeader(b"x-hds-lista", b"noua" if lista.nr > facute else b"memorie")
 		request.setHeader(b"x-hds-canale", ("%d/%d" % (len(lista.canale), lista.total)).encode("ascii"))
 		request.setHeader(b"x-hds-ms", str(int((time.monotonic() - inceput) * 1000)).encode("ascii"))
@@ -989,9 +989,9 @@ def _ghid(request, amanat, cheie, cap, F, C, A, P, H):
 
 
 class Ritm(object):
-	"""Producatorul raspunsului (IPushProducer pentru request.registerProducer): Twisted cheama pauseProducing cand
-	bufferul legaturii e plin si resumeProducing cand s-a golit; scrierea asteapta intre ele, deci un ghid mare nu
-	sta intreg in memoria legaturii cand playerul citeste incet."""
+	"""Response producer (IPushProducer for request.registerProducer): Twisted calls pauseProducing when the link
+	buffer is full and resumeProducing when it's empty; writing waits between them, so a large guide doesn't
+	stay entirely in link memory when the player reads slowly."""
 
 	def __init__(self):
 		self.oprit = False
@@ -1008,7 +1008,7 @@ class Ritm(object):
 
 
 def bucatiDezarhivate(gz):
-	"""Textul ghidului din forma comprimata, pe bucati de cel mult BUCATA_IESIRE octeti (fara gzip in Accept-Encoding)."""
+	"""Guide text from compressed form, in chunks of at most BUCATA_IESIRE bytes (no gzip in Accept-Encoding)."""
 	d = zlib.decompressobj(31)
 	for i in range(0, len(gz), BUCATA_GZ):
 		rest = gz[i:i + BUCATA_GZ]
@@ -1023,8 +1023,8 @@ def bucatiDezarhivate(gz):
 
 
 def gen_scrie(request, bucati):
-	"""Generator (pe felii): scrie bucatile in raspuns, una pe pas, cu ritmul legaturii (Ritm). -> True daca a scris
-	tot, False daca playerul a plecat."""
+	"""Generator (sliced): writes chunks to response, one per step, at link speed (Rate). -> True if all
+	written, False if player left."""
 	ritm = Ritm()
 	inregistrat = False
 	try:
@@ -1087,10 +1087,10 @@ def _sigla(request, amanat, fisier, cap, F, C):
 	return png(rez)
 
 
-# ---------------------------------------------------------------- API-ul paginii
+# ---------------------------------------------------------------- Page API
 
 def campuriCerere(request):
-	"""Campurile POST /api/tv-aparat-*, luate direct din request.args, fiecare cu limita lui."""
+	"""POST fields /api/tv-aparat-*, taken directly from request.args, each with its limit."""
 	rez = {}
 	for cheie, maxim in ((b"nume", 200), (b"sursa", 16), (b"id", 128), (b"buchet", 128), (b"text", 120),
 			(b"filtre", 8 * 1024), (b"eticheta", 300), (b"furnizor", 300), (b"grupa", 32)):
@@ -1107,7 +1107,7 @@ def adresePentru(gazda, cheie_text):
 
 
 def adauga(campuri, cine, browser_nume, gazda, A=None, C=None):
-	"""POST /api/tv-device-add -> (cod, raspuns). Adresele (cu cheia) se dau numai acum."""
+	"""POST /api/tv-device-add -> (code, response). Addresses (with key) are provided only now."""
 	A = _a(A)
 	if not A.gazdaBuna(gazda):
 		return 400, {"result": False, "message": _t("Adresa receptorului din cerere nu e bună.")}
@@ -1131,7 +1131,7 @@ def redenumeste(campuri, A=None):
 	return 200, {"result": True, "message": _t("Aparatul a fost redenumit.")}
 
 
-# ---------------------------------------------------------------- bucatile de pagina
+# ---------------------------------------------------------------- page chunks
 
 def _inlocuieste(sablon, valori):
 	for k, v in valori.items():
@@ -1140,15 +1140,15 @@ def _inlocuieste(sablon, valori):
 
 
 def texteJs():
-	"""Textele scriptului, ca JSON sigur in <script>."""
+	"""Script texts, as safe JSON in <script>."""
 	text = json.dumps(texte(), ensure_ascii=False)
 	return text.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 
 def inPagina(pagina):
-	"""Bucatile paginii (/tv: __APARATE_CARD__, /channels: __APARATE_DIALOG__; amandoua: __APARATE_STIL__,
-	__APARATE_JS__, __APARATE_TEXTE__, __APARATE_MAX__) si textele __A_<cheie>__, traduse in limba interfetei. Se cheama
-	inaintea datelor omului (configuratia paginii), ca un nume de browser sa nu poata fi luat drept loc de text."""
+	"""Page chunks (/tv: __DEVICE_CARD__, /channels: __DEVICE_DIALOG__; both: __DEVICE_STYLE__,
+	__DEVICE_JS__, __DEVICE_TEXTS__, __DEVICE_MAX__) and __A_<key>__ texts, translated to interface language.
+	Called before user data (page config), so a browser name cannot be mistaken for a text location."""
 	pagina = (pagina.replace("__APARATE_STIL__", STIL).replace("__APARATE_CARD__", CARD)
 		.replace("__APARATE_DIALOG__", DIALOG).replace("__APARATE_JS__", JS).replace("__APARATE_TEXTE__", texteJs())
 		.replace("__APARATE_MAX__", str(int(MAX_CANALE_APARAT))))
@@ -1223,8 +1223,8 @@ DIALOG = """<div id="dialogAparat" class="dialog-live ascuns" role="dialog" aria
   </div>
 </div>"""
 
-# Scriptul comun al celor doua pagini: cererea de adaugare si caseta cu adresele (copierea merge si fara HTTPS, unde
-# navigator.clipboard lipseste: textul se selecteaza si se copiaza cu execCommand; altfel omul il copiaza singur).
+# Common script for both pages: add request and address box (copying works even without HTTPS, where navigator.clipboard
+# is missing: text is selected and copied with execCommand; otherwise the user copies it manually).
 JS = """
 function aparatStare(radacina, text, eroare){
   var e = radacina.querySelector(".aparat-stare");

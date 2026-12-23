@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #include <lib/dvb/dvb.h>
 #include <lib/dvb/sec.h>
 #include <lib/dvb/rotor_calc.h>
@@ -36,7 +36,7 @@ eDVBSatelliteEquipmentControl *eDVBSatelliteEquipmentControl::instance;
 
 int eDVBSatelliteEquipmentControl::m_params[MAX_PARAMS];
 
-/* Separat si pentru simulator: o proba de alocare nu modifica memoria antenei. */
+/* Separate also for simulator: an allocation test does not modify antenna memory. */
 static hdsmotorpozitie::Memorie<hdsrotire::Zona> s_hds_motoare[2][HDS_MAX_ROTOR_SLOTS];
 static hdsmotorpozitie::Cheie hdsCheieMotor(const eDVBSatelliteLNBParameters &lnb)
 {
@@ -298,6 +298,46 @@ int eDVBSatelliteEquipmentControl::canTune(const eDVBFrontendParametersSatellite
 	return score;
 }
 
+bool eDVBSatelliteEquipmentControl::hdsMayMove(const eDVBFrontendParametersSatellite &sat, eDVBFrontend *fe, int slot_mask)
+{
+	// A fixed LNB and a positioner may cover the same satellite on this input.
+	// Check the actual route selected by prepare(), without updating rotor memory.
+	if (sat.no_rotor_command_on_tune)
+		return false;
+	// Most inputs are fixed. Avoid a second scoring pass for those.
+	int idx = 0;
+	while (idx <= m_lnbidx && (!(m_lnbs[idx].m_slot_mask & slot_mask) ||
+		m_lnbs[idx].m_diseqc_parameters.m_diseqc_mode != eDVBSatelliteDiseqcParameters::V1_2))
+		++idx;
+	if (idx > m_lnbidx)
+		return false;
+	int lnb = -1;
+	if (!canTune(sat, fe, slot_mask, &lnb) || lnb < 0 ||
+		m_lnbs[lnb].m_diseqc_parameters.m_diseqc_mode != eDVBSatelliteDiseqcParameters::V1_2)
+		return false;
+
+	long prev = -1, pos = -1;
+	if (!(m_not_linked_slot_mask & slot_mask))
+	{
+		long depends = -1;
+		fe->getData(eDVBFrontend::SATPOS_DEPENDS_PTR, depends);
+		if (depends != -1)
+			return false; // The secondary output cannot send a rotor command.
+	}
+	fe->getData(eDVBFrontend::LINKED_PREV_PTR, prev);
+	while (prev != -1)
+	{
+		fe = reinterpret_cast<eDVBRegisteredFrontend*>(prev)->m_frontend;
+		fe->getData(eDVBFrontend::LINKED_PREV_PTR, prev);
+	}
+	fe->getData(eDVBFrontend::ROTOR_POS, pos);
+	const int root = fe->getSlotID();
+	if (root >= 0 && root < HDS_MAX_ROTOR_SLOTS && hdsMultipleRotors(slot_mask))
+		pos = s_hds_motoare[fe->is_simulate() ? 1 : 0][root].citeste(hdsCheieMotor(m_lnbs[lnb]),
+			hdsmotorpozitie::Pozitie<hdsrotire::Zona>(pos)).orbital;
+	return pos != sat.orbital_position;
+}
+
 bool need_turn_fast(int turn_speed)
 {
 	if (turn_speed == eDVBSatelliteRotorParameters::FAST)
@@ -322,16 +362,16 @@ bool need_turn_fast(int turn_speed)
 	return false;
 }
 
-#define VOLTAGE(x) (lnb_param.m_increased_voltage ? iDVBFrontend::voltage##x##_5 : iDVBFrontend::voltage##x)
+#define VOLTAGE(x) (lnb_param.m_increased_voltage && !sat.lnbProbeVoltage ? iDVBFrontend::voltage##x##_5 : iDVBFrontend::voltage##x)
 
-/* HDSatelit (lib/dvb/hdsrotire.h): modelul motorului pus din Python (cheia = slotul tunerului) si
-   zona in care poate fi antena cand nucleul nu-i stie pozitia (capetele unei mutari intrerupte; cheia = slotul
-   radacinii lantului de tunere, unde stau ROTOR_POS si ROTOR_CMD). Nucleul are un singur
+/* HDSatelit (lib/dvb/hdsrotire.h): motor model set from Python (key = tuner slot) and the area
+   where the antenna might be when the core does not know its position (ends of an interrupted move; key = root
+   slot of the tuner chain, where ROTOR_POS and ROTOR_CMD reside). The core has a single
    eDVBSatelliteEquipmentControl. */
 static hdsrotire::Model s_hds_model[HDS_MAX_ROTOR_SLOTS];
 static hdsrotire::Zona s_hds_zona[HDS_MAX_ROTOR_SLOTS];
-/* transponderele satelitilor motorului, puse din Python (cheia = slotul tunerului; raman si dupa clear(), ca
-   satellites.xml), si ceasul probei de semnal in curs (cheia = slotul tunerului care acordeaza) */
+/* transponders of the motor satellites, set from Python (key = tuner slot; persist even after clear(),
+   like satellites.xml), and the clock of the ongoing signal test (key = tuner slot tuning) */
 static hdsrotire::Transpondere s_hds_tp[HDS_MAX_ROTOR_SLOTS];
 static long long s_hds_proba_ms[HDS_MAX_ROTOR_SLOTS];
 
@@ -404,6 +444,24 @@ RESULT eDVBSatelliteEquipmentControl::prepare(iDVBFrontend &frontend, FRONTENDPA
 			eDVBSatelliteSwitchParameters::t_voltage_mode voltage_mode = sw_param.m_voltage_mode;
 			bool diseqc13V = voltage_mode == eDVBSatelliteSwitchParameters::HV_13;
 			bool is_unicable = lnb_param.SatCR_idx != -1;
+			if (sat.lnbProbeVoltage)
+			{
+				// canTune allows sharing a band, but a probe can change either output.
+				if (is_unicable)
+					return -EINVAL;
+				for (int direction : {eDVBFrontend::LINKED_PREV_PTR, eDVBFrontend::LINKED_NEXT_PTR})
+				{
+					iDVBFrontend *other = &frontend;
+					long link = -1;
+					while (!other->getData(direction, link) && link != -1)
+					{
+						eDVBRegisteredFrontend *peer = (eDVBRegisteredFrontend*)link;
+						if (peer->m_inuse)
+							return -EBUSY;
+						other = peer->m_frontend;
+					}
+				}
+			}
 			hdsunicable::Comanda unicable_cmd;
 
 			bool useGotoXX = false;
@@ -434,7 +492,7 @@ RESULT eDVBSatelliteEquipmentControl::prepare(iDVBFrontend &frontend, FRONTENDPA
 					// so we must resend all diseqc stuff (voltage is disabled when the frontend is closed)
 					int state;
 					sec_fe->getState(state);
-					// Aceeasi exceptie FBC ca la executarea secventei din frontend.cpp.
+					// Same FBC exception as when executing the sequence from frontend.cpp.
 					if (!linked_fe->m_inuse && state != eDVBFrontend::stateIdle
 						&& !static_cast<eDVBFrontend&>(frontend).hdsSameFbcSet(
 							static_cast<eDVBFrontend&>(*sec_fe)))
@@ -447,8 +505,8 @@ RESULT eDVBSatelliteEquipmentControl::prepare(iDVBFrontend &frontend, FRONTENDPA
 			sec_fe->getData(eDVBFrontend::TONEBURST, lastToneburst);
 			sec_fe->getData(eDVBFrontend::ROTOR_CMD, lastRotorCmd);
 			sec_fe->getData(eDVBFrontend::ROTOR_POS, curRotorPos);
-			/* Pe un singur traseu de motor ramane exact memoria de pana acum.
-			   Pe mai multe trasee, frontendul arata numai motorul selectat. */
+			/* On a single motor path, exactly the memory so far remains. On
+			   multiple paths, the frontend shows only the selected motor. */
 			int hds_root = static_cast<eDVBFrontend*>(sec_fe)->getSlotID();
 			if (diseqc_mode == eDVBSatelliteDiseqcParameters::V1_2 &&
 				hds_root >= 0 && hds_root < HDS_MAX_ROTOR_SLOTS && hdsMultipleRotors(slot_id))
@@ -480,8 +538,8 @@ RESULT eDVBSatelliteEquipmentControl::prepare(iDVBFrontend &frontend, FRONTENDPA
 				int local= abs((int)sat.frequency
 					- lof);
 				parm.FREQUENCY = ((((local * 2) / 125) + 1) / 2) * 125;
-				/* RPA0612A (AS562): in banda C (semnalul sub oscilator) f = LO - IF, deci frecventa citita dupa prindere
-				   scade IF-ul (lib/dvb/hdsfrecventaif.h); Ku ramane sat.frequency - IF, ca pana acum */
+				/* RPA0612A (AS562): in C band (signal below oscillator) f = LO - IF, so the frequency read after lock
+				   decreases the IF (lib/dvb/hdsfrecventaif.h); Ku remains sat.frequency - IF, as before */
 				bool hds_inversat = hdsfrecventaif::inversat(lof, (long)sat.frequency);
 				frontend.setData(eDVBFrontend::FREQ_OFFSET,
 					hdsfrecventaif::deplasare(lof, (long)sat.frequency, (long)parm.FREQUENCY, hds_inversat));
@@ -513,7 +571,7 @@ RESULT eDVBSatelliteEquipmentControl::prepare(iDVBFrontend &frontend, FRONTENDPA
 				parm.FREQUENCY = unicable_cmd.frecventa_tuner;
 				frontend.setData(eDVBFrontend::FREQ_INVERSAT, 0);
 				lnb_param.UnicableTuningWord = unicable_cmd.tuning_word;
-				/* Formula veche ramane identica pentru EN50494. */
+				/* Old formula remains identical for EN50494. */
 				frontend.setData(eDVBFrontend::FREQ_OFFSET,
 					lnb_param.SatCR_format == hdsunicable::EN50607 ? sat.frequency - parm.FREQUENCY :
 					(unicable_cmd.tuning_word & 0x3FF) * 4000 + 1400000 + lof - 2 * parm.FREQUENCY);
@@ -521,6 +579,18 @@ RESULT eDVBSatelliteEquipmentControl::prepare(iDVBFrontend &frontend, FRONTENDPA
 			}
 			frontend.setData(eDVBFrontend::SATCR, is_unicable ? hdsunicable::memoreaza(
 				lnb_param.SatCR_format, lnb_param.SatCR_idx, lnb_param.SatCR_pin) : -1);
+
+			// Invalidated ports require fresh selection, but an already powered fixed
+			// switch may have lost the previous selection during its reset.
+			if (needDiSEqCReset && !forceChanged && !is_unicable &&
+				(diseqc_mode == eDVBSatelliteDiseqcParameters::V1_0 || diseqc_mode == eDVBSatelliteDiseqcParameters::V1_1) &&
+				static_cast<eDVBFrontend&>(frontend).m_hds_direct_retry)
+			{
+				long supply = -1;
+				sec_fe->getData(eDVBFrontend::CUR_VOLTAGE, supply);
+				if (supply > iDVBFrontend::voltageOff)
+					needDiSEqCReset = false;
+			}
 
 			if (diseqc_mode >= eDVBSatelliteDiseqcParameters::V1_0)
 			{
@@ -675,6 +745,13 @@ RESULT eDVBSatelliteEquipmentControl::prepare(iDVBFrontend &frontend, FRONTENDPA
 						vlt = voltage;
 
 					// check if voltage is already correct..
+					// For a fixed cascade compare and drive the bus at the command voltage
+					// through reset and repeats. Keep CSW and the final tune voltage vertical.
+					if (vlt == VOLTAGE(13) && sw_param.m_voltage_mode == eDVBSatelliteSwitchParameters::HV
+						&& diseqc_mode == eDVBSatelliteDiseqcParameters::V1_1 && !is_unicable
+						&& send_ucsw && di_param.m_committed_cmd < eDVBSatelliteDiseqcParameters::SENDNO
+						&& (send_mask & 3))
+						vlt = VOLTAGE(18);
 					compare.voltage = vlt;
 					compare.steps = +7;
 					sec_sequence.push_back( eSecCommand(eSecCommand::IF_VOLTAGE_GOTO, compare) );
@@ -689,13 +766,21 @@ RESULT eDVBSatelliteEquipmentControl::prepare(iDVBFrontend &frontend, FRONTENDPA
 					sec_sequence.push_back( eSecCommand(eSecCommand::SLEEP, m_params[DELAY_AFTER_VOLTAGE_CHANGE_BEFORE_SWITCH_CMDS]) );
 					sec_sequence.push_back( eSecCommand(eSecCommand::GOTO, +3) );
 
-					// voltage was disabled.. use DELAY_AFTER_ENABLE_VOLTAGE_BEFORE_SWITCH_CMDS
+					// Allow one default power-up interval per switch on a cold cascade.
+					// Keep explicit timings and the jump offsets of both warm paths.
+					int powerUpMs = m_params[DELAY_AFTER_ENABLE_VOLTAGE_BEFORE_SWITCH_CMDS];
+					if (powerUpMs == 200 && !is_unicable && diseqc_mode == eDVBSatelliteDiseqcParameters::V1_1 &&
+						di_param.m_uncommitted_cmd && di_param.m_committed_cmd < eDVBSatelliteDiseqcParameters::SENDNO)
+						powerUpMs *= 2;
 					sec_sequence.push_back( eSecCommand(eSecCommand::SET_VOLTAGE, vlt) );
-					sec_sequence.push_back( eSecCommand(eSecCommand::SLEEP, m_params[DELAY_AFTER_ENABLE_VOLTAGE_BEFORE_SWITCH_CMDS]) );
+					sec_sequence.push_back( eSecCommand(eSecCommand::SLEEP, powerUpMs) );
 
-					/* UNR1: si pornirea prin comutator respecta timpul ramas al ODU. */
+					/* UNR1: switch startup also respects the remaining ODU time. */
 					if (is_unicable)
 						sec_sequence.push_back( eSecCommand(eSecCommand::HDS_UNICABLE_PORNIRE, m_params[DELAY_AFTER_ENABLE_VOLTAGE_BEFORE_SWITCH_CMDS]) );
+					else if (diseqc_mode == eDVBSatelliteDiseqcParameters::V1_0 || diseqc_mode == eDVBSatelliteDiseqcParameters::V1_1)
+						// A replacement tune can skip the cancelled sequence's power-up sleep.
+						sec_sequence.push_back( eSecCommand(eSecCommand::HDS_SWITCH_POWER_WAIT, m_params[DELAY_AFTER_ENABLE_VOLTAGE_BEFORE_SWITCH_CMDS]) );
 					sec_sequence.push_back( eSecCommand(eSecCommand::INVALIDATE_CURRENT_SWITCHPARMS) );
 					if (needDiSEqCReset)
 					{
@@ -801,6 +886,14 @@ RESULT eDVBSatelliteEquipmentControl::prepare(iDVBFrontend &frontend, FRONTENDPA
 				csw = band;
 			}
 
+			// Keep the original IF, switch commands and orbital target. Both the
+			// motor lock check and the ordinary final tune need the probe settings.
+			if (sat.lnbProbeVoltage)
+			{
+				voltage = sat.lnbProbeVoltage == 13 ? iDVBFrontend::voltage13 : iDVBFrontend::voltage18;
+				tone = sat.lnbProbeTone ? iDVBFrontend::toneOn : iDVBFrontend::toneOff;
+			}
+
 			/* Capture the cached SEC state before publishing the next switch state. */
 			if (!simulate && !is_unicable && diseqc_mode == eDVBSatelliteDiseqcParameters::V1_0)
 			{
@@ -833,11 +926,11 @@ RESULT eDVBSatelliteEquipmentControl::prepare(iDVBFrontend &frontend, FRONTENDPA
 				sec_sequence.push_back( eSecCommand(eSecCommand::SET_VOLTAGE, VOLTAGE(13)) );
 				sec_sequence.push_back( eSecCommand(eSecCommand::SLEEP, m_params[DELAY_AFTER_ENABLE_VOLTAGE_BEFORE_SWITCH_CMDS] ) );
 
-				/* UNR1: un zap nou nu poate scurta pornirea inceputa de cel anulat. */
+				/* UNR1: a new zap cannot shorten the startup initiated by the canceled one. */
 				sec_sequence.push_back( eSecCommand(eSecCommand::HDS_UNICABLE_PORNIRE, m_params[DELAY_AFTER_ENABLE_VOLTAGE_BEFORE_SWITCH_CMDS]) );
 				sec_sequence.push_back( eSecCommand(eSecCommand::SET_VOLTAGE, VOLTAGE(18)) );
 				sec_sequence.push_back( eSecCommand(eSecCommand::SET_TONE, iDVBFrontend::toneOff) );
-				/* UNI1: 18 V cel putin 75 ms inainte de comanda si cel putin 150 ms dupa ea (lib/dvb/hdsunicable.h) */
+				/* UNI1: 18 V at least 75 ms before the command and at least 150 ms after it (lib/dvb/hdsunicable.h) */
 				sec_sequence.push_back( eSecCommand(eSecCommand::SLEEP, hdsunicable::pauza18V(m_params[DELAY_AFTER_VOLTAGE_CHANGE_BEFORE_SWITCH_CMDS])) );
 
 				eDVBDiseqcCommand diseqc;
@@ -853,16 +946,31 @@ RESULT eDVBSatelliteEquipmentControl::prepare(iDVBFrontend &frontend, FRONTENDPA
 			}
 
 			eDebugNoSimulate("RotorCmd %02x, lastRotorCmd %02lx", RotorCmd, lastRotorCmd);
-			/* HDSatelit (urma motorului): hotararea pentru motor intra in acordarea tunerului (comenzile secventei o poarta
-			   cu ele), iar o acordare pe satelitul pe care nucleul crede ca e deja antena se noteaza: atunci nu pleaca
-			   nimic spre motor, oricat ar fi de departe antena in realitate (la reacordare mereu, altfel rar) */
+			// A tune replaces the SEC sequence, not necessarily the physical move.
+			// Never treat a pending destination as a confirmed rotor position.
+			int slot = static_cast<eDVBFrontend&>(frontend).getSlotID();
+			hdsRotorMove *move = !simulate && slot >= 0 && slot < HDS_MAX_ROTOR_SLOTS
+				&& (m_rotorMoving & (1U << slot)) ? &m_hds_rotor[slot] : 0;
+			long long elapsed = move ? hdsNowMs() - move->start_ms : 0;
+			if (move && (!move->valid || !move->start_ms || move->stop_ms || elapsed < 0 ||
+				elapsed >= move->seconds * 1000LL || move->root != hds_root || move->lnb != lnb_idx ||
+				move->measured != rotor_param.m_inputpower_parameters.m_use ||
+				RotorCmd == -1 || RotorCmd == lastRotorCmd || move->to_orbital != sat.orbital_position ||
+				move->rotor_cmd != RotorCmd || move->uses_gotoxx != useGotoXX))
+			{
+				setRotorMoving(slot, false);
+				move = 0;
+			}
+			/* HDSatelit (motor trace): motor decision enters tuner tuning (sequence commands carry it along), and tuning
+			   to the satellite where the core believes the antenna already is is logged: nothing is sent to the
+			   motor then, no matter how far the antenna actually is (always on retuning, otherwise rarely) */
 			if (!simulate)
 			{
 				hdsurma::Acordare &hds_a = ((eDVBFrontend*)&frontend)->hdsAcordare();
 				hds_a.rotor_de_la = (int)curRotorPos;
 				hds_a.rotor_cmd = RotorCmd;
 				hds_a.rotor_cmd_vechi = (int)lastRotorCmd;
-				if (RotorCmd != -1 && RotorCmd != lastRotorCmd)
+				if (!move && RotorCmd != -1 && RotorCmd != lastRotorCmd)
 					hdsjurnal::scrief("motor-secventa", hdsjurnal::INFO, "asociere",
 						"acord_mono=%.3f tuner=%d radacina=%d lnb=%d masca=%d ruta=%d/%d/%d/%d sat=%d memorie=%d cmd=%d usals=%d; plan, nu confirmare de trimitere sau receptie",
 						hds_a.mono_s, ((eDVBFrontend*)&frontend)->getSlotID(), ((eDVBFrontend*)sec_fe)->getSlotID(),
@@ -872,12 +980,35 @@ RESULT eDVBSatelliteEquipmentControl::prepare(iDVBFrontend &frontend, FRONTENDPA
 				if (RotorCmd != -1 && RotorCmd == lastRotorCmd)
 					hdsurma::gotoOmis(((eDVBFrontend*)&frontend)->getSlotID(), hds_a, lastRotorCmd);
 			}
+			if (move)
+			{
+				const int remaining = move->seconds * 1000 - (int)elapsed;
+				if (move->measured)
+					hdsrotire::continuaMasurarea(sec_sequence, remaining, rotor_param.m_inputpower_parameters.m_delta);
+				else
+				{
+					hdsrotire::Secventa resume;
+					resume.tensiune = voltage;
+					resume.v18 = VOLTAGE(18);
+					resume.ton = tone;
+					resume.diseqc13v = diseqc13V;
+					resume.dupa_diseqc_ms = m_params[DELAY_AFTER_LAST_DISEQC_CMD];
+					resume.dupa_tensiune_ms = m_params[DELAY_AFTER_FINAL_VOLTAGE_CHANGE];
+					resume.dupa_ton_ms = m_params[DELAY_AFTER_FINAL_CONT_TONE_CHANGE];
+					resume.tunetimeout = tunetimeout;
+					hdsrotire::continuaRotirea(sec_sequence, resume, (int)elapsed, remaining,
+						move->rotire == 1 ? move->tinere_ms : 0);
+					doSetVoltageToneFrontend = doSetFrontend = false;
+				}
+				sec_sequence.rotorSent = true;
+			}
+			else
 			if ( RotorCmd != -1 && RotorCmd != lastRotorCmd )
 			{
 				int mrt = m_params[MOTOR_RUNNING_TIMEOUT]; // in seconds!
-				/* HDSatelit (lib/dvb/hdsrotire.h): pe ramura fara masurarea curentului (si fara Unicable)
-				   motorul se roteste pe 18 V cand mutarea nu e de 0 grade; aici: de unde pleaca antena, cat are de mers si,
-				   spre o tinta pe 13 V, cat se tine 18 V (plafonat mai jos cu mrt). Ramura cu masurare nu foloseste nimic. */
+				/* HDSatelit (lib/dvb/hdsrotire.h): on the branch without current measurement (and without Unicable),
+				   the motor rotates at 18 V when the move is not 0 degrees; here: where the antenna starts, how far it has to travel,
+				   and, towards a 13 V target, how long 18 V is held (capped lower with mrt). The measurement branch uses nothing. */
 				hdsrotire::Plan hds_plan;
 				int hds_proba = hdsrotire::PROBA_NECERUTA;
 				int hds_slot = ((eDVBFrontend*)&frontend)->getSlotID();
@@ -892,11 +1023,22 @@ RESULT eDVBSatelliteEquipmentControl::prepare(iDVBFrontend &frontend, FRONTENDPA
 						rotor_param.m_gotoxx_parameters.m_lo_direction == eDVBSatelliteRotorParameters::WEST);
 					hds_plan = hdsrotire::planifica((int)curRotorPos, sat.orbital_position, voltage == VOLTAGE(18) ? 1 : 0,
 						hds_loc, hdsModelMotor(hds_slot, hds_radacina), hds_zona_ok ? s_hds_zona[hds_radacina] : hds_fara_zona);
+					if (useGotoXX && hds_plan.plecare == hdsrotire::PLECARE_ZONA &&
+						hds_zona_ok && s_hds_zona[hds_radacina].motor)
+					{
+						// After an interrupted move, allow travel from the farthest possible
+						// motor angle at the slowest supported speed, then a full lock window.
+						const double travel = hdsrotire::MARJA * hds_plan.grade / hdsrotire::VITEZA_MIN
+							+ hdsrotire::REZERVA_MS / 1000.0;
+						const int limit = static_cast<int>(travel) + 1 + hdsrotire::BUCLA_MIN_S;
+						if (limit < mrt)
+							mrt = limit;
+					}
 					if (!simulate && hds_zona_ok)
 						s_hds_zona[hds_radacina] = hdsrotire::zonaDupa((int)curRotorPos, sat.orbital_position, hds_loc,
 							s_hds_zona[hds_radacina]);
-					/* plecarea necunoscuta spre o tinta pe 13 V: intai semnalul tintei cu antena pe loc, numai daca
-					   transponderul nu are geaman pe alt satelit al motorului (lib/dvb/hdsrotire.h) */
+					/* unknown departure towards a 13 V target: first the target signal with antenna in place, only if
+					   the transponder has no twin on another motor satellite (lib/dvb/hdsrotire.h) */
 					if (hdsrotire::probaPosibila(hds_plan))
 					{
 						int hds_geaman = hdsrotire::areGeaman(hdsTranspondereMotor(hds_slot, hds_radacina), sat.orbital_position,
@@ -923,7 +1065,7 @@ RESULT eDVBSatelliteEquipmentControl::prepare(iDVBFrontend &frontend, FRONTENDPA
 					if (rotor_param.m_inputpower_parameters.m_use)
 						sec_sequence.push_back( eSecCommand(eSecCommand::SET_VOLTAGE, VOLTAGE(18)) ); // set 18V for measure input power
 					else if (hds_plan.pe18 && !diseqc13V)
-						sec_sequence.push_back( eSecCommand(eSecCommand::SET_VOLTAGE, VOLTAGE(18)) ); // HDSatelit (motor-18v): motorul pe 18 V
+						sec_sequence.push_back( eSecCommand(eSecCommand::SET_VOLTAGE, VOLTAGE(18)) ); // HDSatelit (motor-18v): motor at 18 V
 					else
 						sec_sequence.push_back( eSecCommand(eSecCommand::SET_VOLTAGE, VOLTAGE(13)) ); // in normal mode start turning with 13V
 
@@ -1036,12 +1178,23 @@ RESULT eDVBSatelliteEquipmentControl::prepare(iDVBFrontend &frontend, FRONTENDPA
 						mrt *= 2000;  // (we assume a very slow rotor with just 0.5 degree per second here)
 						mrt /= 10000;
 						mrt += 3; // a little bit overhead
+						// Stored positions can be farther apart mechanically than in orbit.
+						// At 18 V the lock loop runs during travel. At 13 V it gets its
+						// own minimum window after the hold in secventaFaraMasurare.
+						if (!useGotoXX && hds_plan.pe18)
+						{
+							const int travel = (hds_plan.drum_ms + 999) / 1000;
+							const int required = travel + (hds_plan.tinta18 ? 3 : 0);
+							const int limit = m_params[MOTOR_RUNNING_TIMEOUT];
+							if (required > mrt && limit > mrt)
+								mrt = required < limit ? required : limit;
+						}
 					}
 					doSetVoltageToneFrontend=false;
 					doSetFrontend=false;
-					/* HDSatelit (lib/dvb/hdsrotire.h): aceeasi secventa, cu motorul pe 18 V cand mutarea nu e
-					   de 0 grade; spre o tinta pe 13 V, 18 V se tine cat dureaza mutarea estimata, apoi tensiunea si tonul tintei
-					   si bucla de semnal. Fara 18 V (0 grade) secventa e exact cea de dinainte. */
+					/* HDSatelit (lib/dvb/hdsrotire.h): same sequence, with motor at 18 V when the move is not 0
+					   degrees; towards a 13 V target, 18 V is held for the duration of the estimated move, then target voltage, tone, and
+					   signal loop. Without 18 V (0 degrees) the sequence is exactly the previous one. */
 					hdsrotire::plafoneaza(hds_plan, mrt);
 					hdsrotire::Secventa hds_s;
 					hds_s.comanda = &diseqc;
@@ -1064,7 +1217,7 @@ RESULT eDVBSatelliteEquipmentControl::prepare(iDVBFrontend &frontend, FRONTENDPA
 							hds_plan.grade, hds_plan.plecare, hds_plan.tinta18 ? 18 : 13, hds_plan.tinere_ms, hds_total_s, hds_proba);
 					if (!simulate)
 					{
-						/* urma motorului: tensiunea de rotire intra in randul comenzii de motor */
+						/* motor trace: rotation voltage enters the motor command row */
 						hdsurma::Acordare &hds_r = ((eDVBFrontend*)&frontend)->hdsAcordare();
 						hds_r.rotire_tensiune = hds_plan.pe18 ? 18 : 13;
 						hds_r.rotire_tinta = voltage == VOLTAGE(18) ? 18 : 13;
@@ -1077,17 +1230,22 @@ RESULT eDVBSatelliteEquipmentControl::prepare(iDVBFrontend &frontend, FRONTENDPA
 				}
 				sec_fe->setData(eDVBFrontend::NEW_ROTOR_CMD, RotorCmd);
 				sec_fe->setData(eDVBFrontend::NEW_ROTOR_POS, sat.orbital_position);
-				/* HDSatelit: aici stim tot ce ii trebuie ecranului de rotire: de unde plecam
-				   (curRotorPos, ultima pozitie confirmata, -1 daca nu s-a confirmat niciuna de la pornire),
-				   unde mergem, ce comanda am pus pe fir si cat da sec.cpp ca timp maxim. Nu se noteaza
-				   nimic pentru frontendurile simulate, ca o simpla verificare de alocare sa nu stearga
-				   informatia despre o miscare adevarata aflata in curs. */
+				/* HDSatelit: here we know everything the rotation screen needs: where we start
+				   (curRotorPos, last confirmed position, -1 if none confirmed since startup), where we are
+				   going, what command we placed on the wire, and what sec.cpp gives as maximum time.
+				   Nothing is logged for simulated frontends, so a simple allocation check does not
+				   erase information about a true movement in progress. */
 				if (!simulate)
 					hdsNoteRotorMovement(((eDVBFrontend*)&frontend)->getSlotID(), curRotorPos, sat.orbital_position, RotorCmd, useGotoXX ? 1 : 0, mrt);
-				/* HDSatelit: cat se tine 18 V dupa comanda, pentru urma si pentru Components/HdsMotorViteza.py
-				   (o sosire tinuta de 18 V nu spune viteza motorului) */
+				/* HDSatelit: how long 18 V is held after the command, for the trace and for Components/HdsMotorViteza.py
+				   (an arrival held by 18 V does not tell motor speed) */
 				if (!simulate && hds_slot >= 0 && hds_slot < HDS_MAX_ROTOR_SLOTS)
+				{
+					m_hds_rotor[hds_slot].root = hds_root;
+					m_hds_rotor[hds_slot].lnb = lnb_idx;
+					m_hds_rotor[hds_slot].measured = rotor_param.m_inputpower_parameters.m_use;
 					m_hds_rotor[hds_slot].tinere_ms = (hds_plan.pe18 && !hds_plan.tinta18) ? hds_plan.tinere_ms : 0;
+				}
 			}
 
 			if (doSetVoltageToneFrontend && !is_unicable)
@@ -1152,7 +1310,7 @@ void eDVBSatelliteEquipmentControl::prepareTurnOffSatCR(iDVBFrontend &frontend, 
 
 	sec_sequence.push_back( eSecCommand(eSecCommand::SET_VOLTAGE, iDVBFrontend::voltage18_5) );
 	sec_sequence.push_back( eSecCommand(eSecCommand::SET_TONE, iDVBFrontend::toneOff) );
-	/* UNI1: aceiasi timpi ca la comanda de acordare (lib/dvb/hdsunicable.h) */
+	/* UNI1: same timings as for the tuning command (lib/dvb/hdsunicable.h) */
 	sec_sequence.push_back( eSecCommand(eSecCommand::SLEEP, hdsunicable::pauza18V(m_params[DELAY_AFTER_VOLTAGE_CHANGE_BEFORE_SWITCH_CMDS])) );
 
 	eDVBDiseqcCommand diseqc;
@@ -1188,9 +1346,10 @@ RESULT eDVBSatelliteEquipmentControl::clear()
 
 	m_not_linked_slot_mask=0;
 
-	/* HDSatelit: pozitiile se uita mai jos, iar locul antenei se poate schimba: nicio zona */
+	/* HDSatelit: positions are forgotten below, and antenna location may change: no zone */
 	for (int i = 0; i < HDS_MAX_ROTOR_SLOTS; ++i)
 	{
+		m_hds_rotor[i].lnb = -1;
 		s_hds_zona[i] = hdsrotire::Zona();
 		for (int j = 0; j < 2; ++j)
 			s_hds_motoare[j][i] = hdsmotorpozitie::Memorie<hdsrotire::Zona>();
@@ -1632,7 +1791,7 @@ RESULT eDVBSatelliteEquipmentControl::setToneMode(int mode)
 RESULT eDVBSatelliteEquipmentControl::setRotorPosNum(int rotor_pos_num)
 {
 	eSecDebug("eDVBSatelliteEquipmentControl::setRotorPosNum(%d)", rotor_pos_num);
-	// Zero este marcajul calculului angular; memoriile au un singur octet.
+	// Zero is the angular calculation mark; memories have a single byte.
 	if (rotor_pos_num < 0 || rotor_pos_num > 255)
 		return -EINVAL;
 	if ( currentLNBValid() )
@@ -1782,14 +1941,13 @@ bool eDVBSatelliteEquipmentControl::hdsVreunSatelitSetat()
 	return false;
 }
 
-bool eDVBSatelliteEquipmentControl::hdsSatelitCuMotor(int orbital_position, int slot_mask) const
+bool eDVBSatelliteEquipmentControl::hdsSatelitCuMotor(const eDVBFrontendParametersSatellite &sat, iDVBFrontend *fe, int slot_mask)
 {
-	for (int i = 0; i <= m_lnbidx && i < (int)(sizeof(m_lnbs) / sizeof(m_lnbs[0])); ++i)
-		if ((m_lnbs[i].m_slot_mask & slot_mask) &&
-			m_lnbs[i].m_diseqc_parameters.m_diseqc_mode == eDVBSatelliteDiseqcParameters::V1_2 &&
-			m_lnbs[i].m_satellites.find(orbital_position) != m_lnbs[i].m_satellites.end())
-			return true;
-	return false;
+	// A motor covering all positions can overlap an explicitly assigned fixed LNB.
+	// Score the original request before restricting the retry to motor routes.
+	int lnb = -1;
+	return canTune(sat, fe, slot_mask, &lnb) && lnb >= 0 &&
+		m_lnbs[lnb].m_diseqc_parameters.m_diseqc_mode == eDVBSatelliteDiseqcParameters::V1_2;
 }
 
 bool eDVBSatelliteEquipmentControl::isRotorMoving()
@@ -1803,10 +1961,10 @@ void eDVBSatelliteEquipmentControl::setRotorMoving(int slot_no, bool b)
 		m_rotorMoving |= (1 << slot_no);
 	else
 		m_rotorMoving &= ~(1 << slot_no);
-	/* HDSatelit: ceasul miscarii. Pornim cand frontendul spune ca motorul chiar se invarte
-	   (pe ramura cu masurare de curent asta se intampla abia dupa ce curentul confirma pornirea),
-	   si oprim cand spune ca s-a terminat. Inregistrarea se pastreaza dupa oprire, ca ecranul sa poata
-	   arata inca vreo doua secunde ca antena a ajuns. */
+	/* HDSatelit: movement clock. We start when the frontend says the motor is actually spinning
+	   (on the current measurement branch this happens only after current confirms start), and stop
+	   when it says it ended. The record is kept after stopping, so the screen can show for another
+	   couple of seconds that the antenna has arrived. */
 	if (slot_no >= 0 && slot_no < HDS_MAX_ROTOR_SLOTS && m_hds_rotor[slot_no].valid)
 	{
 		if (b)
@@ -1815,13 +1973,13 @@ void eDVBSatelliteEquipmentControl::setRotorMoving(int slot_no, bool b)
 				m_hds_rotor[slot_no].start_ms = hdsNowMs();
 			m_hds_rotor[slot_no].stop_ms = 0;
 			m_hds_rotor[slot_no].arrived = 0;
-			/* tinerea pe 18 V incepe odata cu mersul */
+			/* 18 V hold starts together with movement */
 			if (m_hds_rotor[slot_no].tinere_ms > 0 && !m_hds_rotor[slot_no].rotire)
 				m_hds_rotor[slot_no].rotire = 1;
 		}
 		else
 		{
-			/* mersul oprit in timpul tinerii pe 18 V (zap, standby, oprirea din Python) */
+			/* movement stopped during 18 V hold (zap, standby, Python shutdown) */
 			if (m_hds_rotor[slot_no].rotire == 1)
 			{
 				m_hds_rotor[slot_no].rotire = 2;
@@ -1835,7 +1993,7 @@ void eDVBSatelliteEquipmentControl::setRotorMoving(int slot_no, bool b)
 	}
 }
 
-/* --- HDSatelit: starea miscarii motorului, pentru ecranul de pe televizor si ruta web --- */
+/* --- HDSatelit: motor movement status, for TV screen and web route --- */
 
 long long eDVBSatelliteEquipmentControl::hdsNowMs()
 {
@@ -1850,6 +2008,8 @@ void eDVBSatelliteEquipmentControl::hdsNoteRotorMovement(int slot, int from_orbi
 		return;
 	hdsRotorMove &m = m_hds_rotor[slot];
 	m.valid = 1;
+	m.root = m.lnb = -1;
+	m.measured = false;
 	m.from_orbital = from_orbital;
 	m.to_orbital = to_orbital;
 	m.rotor_cmd = rotor_cmd;
@@ -1862,8 +2022,8 @@ void eDVBSatelliteEquipmentControl::hdsNoteRotorMovement(int slot, int from_orbi
 	m.rotire = 0;
 }
 
-/* HDSatelit: chemata de frontend.cpp la SET_ROTOR_STOPPED in locul lui setRotorMoving(slot, false). Semnul
-   se pune numai daca miscarea era in mers chiar acum (oprirea e a ei, nu o oprire mai veche venita pe alt drum). */
+/* HDSatelit: called by frontend.cpp at SET_ROTOR_STOPPED instead of setRotorMoving(slot, false). The flag is
+   set only if the movement was ongoing just now (the stop is its own, not an older stop coming from another path). */
 void eDVBSatelliteEquipmentControl::hdsNoteRotorArrived(int slot, int locked)
 {
 	if (slot < 0 || slot >= HDS_MAX_ROTOR_SLOTS)
@@ -1937,10 +2097,10 @@ int eDVBSatelliteEquipmentControl::hdsRotorStoppedMs(int slot)
 	return value < 0 ? 0 : (int)value;
 }
 
-/* --- HDSatelit: pozitia motorului tinuta de nucleu --- */
+/* --- HDSatelit: motor position held by core --- */
 
-/* frontendul slotului dintr-o lista si radacina lantului lui de tunere, pe acelasi drum ca prepare() (sec.cpp:343-351):
-   un tuner legat (loopthrough) trimite comenzile prin radacina, deci acolo stau ROTOR_POS si ROTOR_CMD */
+/* slot frontend from a list and its tuner chain root, on the same path as prepare() (sec.cpp:343-351): a
+   loopthrough tuner sends commands through the root, so ROTOR_POS and ROTOR_CMD reside there */
 static eDVBFrontend *hdsSlotFrontend(eSmartPtrList<eDVBRegisteredFrontend> &list, int slot, int not_linked_mask, eDVBFrontend **root)
 {
 	for (eSmartPtrList<eDVBRegisteredFrontend>::iterator it(list.begin()); it != list.end(); ++it)
@@ -1972,10 +2132,10 @@ int eDVBSatelliteEquipmentControl::hdsRestoreRotorPosition(int slot, int orbital
 	if (slot < 0 || slot >= HDS_MAX_ROTOR_SLOTS)
 		return 0;
 	int found = 0;
-	/* pozitia pusa sau uitata din Python (miscari manuale, readucerea, pozitia redata): zona unei
-	   mutari intrerupte nu mai spune unde e antena */
+	/* position set or forgotten from Python (manual moves, recall, played position): the zone of an interrupted
+	   move no longer tells where the antenna is */
 	s_hds_zona[slot] = hdsrotire::Zona();
-	/* urma motorului: pozitia crezuta de dinainte, ca randul sa arate schimbarea */
+	/* motor trace: previous believed position, for the row to show the change */
 	int hds_de_la = hdsKnownRotorPosition(slot), hds_de_la_cmd = hdsKnownRotorCmd(slot);
 	eSmartPtrList<eDVBRegisteredFrontend> *lists[2] = { &m_avail_frontends, &m_avail_simulate_frontends };
 	for (int i = 0; i < 2; ++i)
@@ -2037,7 +2197,7 @@ int eDVBSatelliteEquipmentControl::hdsReaduceAntena(int slot, int orbital)
 			return 0;
 		if (!fe->hdsPoateReacorda(orbital))
 			return -2;
-		/* pozitia uitata (ROTOR_POS si ROTOR_CMD = -1, cu randul ei in urma): prepare() trimite atunci comanda */
+		/* forgotten position (ROTOR_POS and ROTOR_CMD = -1, with its row behind): prepare() then sends the command */
 		hdsurma::Motiv hds_motiv("readucere dupa pierderea semnalului");
 		hdsRestoreRotorPosition(slot, -1, -1);
 		return fe->hdsReacordeaza(orbital, "readucere dupa pierderea semnalului") ? -3 : 1;
@@ -2052,7 +2212,7 @@ void eDVBSatelliteEquipmentControl::hdsMotorReaducere(int slot, const char *faza
 		urmatoarea_s, cod);
 }
 
-/* --- HDSatelit (lib/dvb/hdsrotire.h): motorul pe 18 V pe tunerele fara masurarea curentului --- */
+/* --- HDSatelit (lib/dvb/hdsrotire.h): motor at 18 V on tuners without current measurement --- */
 
 void eDVBSatelliteEquipmentControl::hdsSetRotorModel(int slot, int viteza_est_mgrade, int viteza_vest_mgrade)
 {
@@ -2085,7 +2245,7 @@ int eDVBSatelliteEquipmentControl::hdsRotireLa18V(int slot)
 		eDVBSatelliteLNBParameters &lnb = m_lnbs[i];
 		if (!(lnb.m_slot_mask & (1 << slot)) || lnb.m_diseqc_parameters.m_diseqc_mode != eDVBSatelliteDiseqcParameters::V1_2)
 			continue;
-		/* masurarea curentului sau Unicable/JESS: motorul ramane pe drumul vechi */
+		/* current measurement or Unicable/JESS: motor stays on the old path */
 		if (lnb.m_rotor_parameters.m_inputpower_parameters.m_use || lnb.SatCR_idx != -1)
 			return 0;
 		gasit = 1;
@@ -2119,9 +2279,9 @@ int eDVBSatelliteEquipmentControl::hdsRotorTransponders(int slot)
 	return (int)s_hds_tp[slot].lista.size();
 }
 
-/* proba de semnal dinaintea comenzii (lib/dvb/hdsrotire.h): pornita = numai ceasul; prinsa si fara semnal = randul
-   "proba_semnal" din urma, cu cat a durat. Prinsa: nicio comanda de motor nu pleaca, pozitia crezuta devine tinta
-   (UPDATE_CURRENT_ROTORPARAMS urmeaza in secventa). */
+/* signal probe before command (lib/dvb/hdsrotire.h): started = clock only; caught and no signal = previous
+   "proba_semnal" row, with duration. Caught: no motor command sent, assumed position becomes target
+   (UPDATE_CURRENT_ROTORPARAMS follows in sequence). */
 void eDVBSatelliteEquipmentControl::hdsProbaSemnal(int slot, int faza, const hdsurma::Acordare *acordare)
 {
 	if (slot < 0 || slot >= HDS_MAX_ROTOR_SLOTS)

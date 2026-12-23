@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #ifndef __dvb_dvb_h
 #define __dvb_dvb_h
 
@@ -87,6 +87,7 @@ public:
 	eDVBAllocatedFrontend(eDVBRegisteredFrontend *fe, eDVBRegisteredFrontend *root=0, int root_index=-1);
 	~eDVBAllocatedFrontend();
 	bool hdsReady() const { return m_fe != 0; }
+	bool m_hds_raw = false;
 	eDVBFrontend &get() { return *m_fe->m_frontend; }
 	operator eDVBRegisteredFrontend*() { return m_fe; }
 	operator eDVBFrontend*() { return m_fe->m_frontend; }
@@ -126,7 +127,7 @@ class eDVBAdapterLinux: public iDVBAdapter
 {
 	DECLARE_REF(eDVBAdapterLinux);
 public:
-		/* scan = false: fara frontend-uri si demuxuri (puntea vtuner, eDVBUsbAdapter) */
+		/* scan = false: no frontends and demuxes (vtuner bridge, eDVBUsbAdapter) */
 	eDVBAdapterLinux(int nr, bool scan = true);
 
 	int getNumDemux();
@@ -136,8 +137,8 @@ public:
 	RESULT getFrontend(ePtr<eDVBFrontend> &fe, int nr, bool simulate=false);
 	
 	static int exist(int nr);
-		/* puntea vtuner (lib/dvb/hdsvtuner.cpp): adaptorul e un tuner pe USB; frontend-ul virtual al placii ->
-		   frontend-ul USB adevarat, pe care enigma2 il acordeaza */
+		/* vtuner bridge (lib/dvb/hdsvtuner.cpp): the adapter is a USB tuner; the board's virtual frontend
+		   -> the actual USB frontend, which enigma2 tunes */
 	static bool isusb(int nr);
 	static std::map<std::string, std::string> mappedFrontendName;
 private:
@@ -147,19 +148,20 @@ private:
 	void scanDevices();
 };
 
-	/* puntea vtuner (ca in enigma2 OE-Alliance; lib/dvb/hdsvtuner.cpp): un tuner DVB pe USB legat de un /dev/misc/vtunerN al
-	   placii. Nu are frontend-uri si demuxuri in enigma2: frontend-ul lui apare pe adapter0, ca frontend virtual */
+	/* vtuner bridge (as in enigma2 OE-Alliance; lib/dvb/hdsvtuner.cpp): a USB DVB tuner linked to a /dev/misc/vtunerN of the
+	   board. It has no frontends and demuxes in enigma2: its frontend appears on adapter0 as a virtual frontend */
 class eDVBUsbAdapter: public eDVBAdapterLinux
 {
 	DECLARE_REF(eDVBUsbAdapter);
 public:
 	eDVBUsbAdapter(int nr);
 	virtual ~eDVBUsbAdapter();
-		/* scrie /tmp/hds_tunere_usb cu legaturile facute (sau o sterge, daca nu e niciuna) */
+		/* writes /tmp/hds_tunere_usb with the established links (or deletes it if there are none) */
 	static void scrieLista();
-		/* ATS0612A: enigma2 a deschis (sau a inchis) frontend-ul USB usb (eDVBFrontend::openFrontend/closeFrontend);
-		   pompa cu flux intreg tine stickul pornit numai cu tunerul deschis. Numai din firul principal. */
+		/* ATS0612A: enigma2 opened (or closed) the USB frontend (eDVBFrontend::openFrontend/closeFrontend); the
+		   full-stream pump keeps the stick on only with the tuner open. Only from the main thread. */
 	static void tunerDeschis(const char *usb, bool deschis);
+	static std::string satelliteInput(const char *usb);
 private:
 	std::atomic<bool> m_running;
 	pthread_t m_pumpThread;
@@ -168,12 +170,13 @@ private:
 	int m_demuxFd;
 	int m_vtunerFd;
 	int m_vtunerId;
-	bool m_fluxIntreg;                  /* ATS0612A: vtunerc 1.x (HiSilicon): tot fluxul stickului, nu PID-urile cerute */
-	std::atomic<bool> m_tunerDeschis;   /* ATS0612A: enigma2 tine deschis frontend-ul USB */
+	bool m_fluxIntreg;                  /* ATS0612A: vtunerc 1.x (HiSilicon): the entire stick stream, not just the requested PIDs */
+	std::atomic<bool> m_tunerDeschis;   /* ATS0612A: enigma2 keeps the USB frontend open */
 	unsigned short m_pidList[30];
 	unsigned char m_buffer[(188 / 4) * 4096];
 	std::string m_virtualFrontendName;
 	std::string m_usbFrontendName;
+	std::string m_usbSatelliteName;
 	static std::vector<hdsvtuner::Legatura> s_legaturi;
 	static std::vector<eDVBUsbAdapter *> s_adaptoare;
 	static void *threadproc(void *arg);
@@ -257,6 +260,7 @@ public:
 	RESULT allocateChannel(const eDVBChannelID &channelid, eUsePtr<iDVBChannel> &channel, bool simulate=false);
 	RESULT allocatePVRChannel(eUsePtr<iDVBPVRChannel> &channel);
 	static RESULT getInstance(ePtr<eDVBResourceManager> &);
+	static int adapterForDemux(const iDVBDemux *demux);
 
 			/* allocates a frontend able to tune to frontend paramters 'feperm'.
 			   the frontend must be tuned lateron. there is no guarante
@@ -276,16 +280,17 @@ public:
 public:
 #endif
 	int canAllocateFrontend(ePtr<iDVBFrontendParameters> &feparm, bool simulate=false);
-	/* Preferinta de slot in memorie; negativ = automat. Nu rezerva si nu reacordeaza. */
+	/* Slot preference in memory; negative = automatic. Does not reserve and does not retune. */
 	void setPreferredTuner(int slot) { m_preferred_tuner.store(slot < 0 ? -1 : slot); }
 	int getPreferredTuner() const { return m_preferred_tuner.load(); }
-	/* Tipurile alese in Python pentru tunerul din slot (bitii 1 << feSatellite/feCable/feTerrestrial), numai pe tunerele
-	   cu mai multe sisteme fara fisierul mode; negativ = nespus, alegerea ramane ca pana acum (lib/dvb/hdstipales.h). */
+	/* Types chosen in Python for the tuner in the slot (bits 1 << feSatellite/feCable/feTerrestrial), only on multi-system
+	   tuners without the mode file; negative = unspecified, the choice remains as before (lib/dvb/hdstipales.h). */
 	void setHdsTipuriAlese(int slot, int masca);
 	void setHdsFbcAuto(int slot, int roots);
 	bool hdsFbcAutoOcupat();
 	bool canMeasureFrontendInputPower();
 	PSignal1<void,int> frontendUseMaskChanged;
+	PSignal1<void,int> hdsSecRejected;
 	SWIG_VOID(RESULT) allocateRawChannel(eUsePtr<iDVBChannel> &SWIG_OUTPUT, int slot_index);
 	PyObject *setFrontendSlotInformations(SWIG_PYOBJECT(ePyObject) list);
 		/* the active channels and their uses, for checks on the box (lib/dvb/hdscedare.h):
@@ -396,10 +401,11 @@ private:
 	void AddUse();
 	void ReleaseUse();
 	int m_yielding_use_count;
-		/* UNI1: reacordarile Unicable/JESS facute dupa un esec, pentru acordarea curenta (lib/dvb/hdsunicable.h) */
+		/* UNI1: Unicable/JESS retunes performed after a failure, for the current tune (lib/dvb/hdsunicable.h) */
 	int m_hds_unicable_reacordari;
 	ePtr<eTimer> m_hds_reacordare;
 	int m_hds_reacordari;
+	bool m_hds_sec_rejected = false;
 	void hdsPlanificaReacordare();
 	void hdsReincearcaAcordarea();
 	bool hdsNumaiInMemorie();

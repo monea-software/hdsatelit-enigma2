@@ -2,34 +2,34 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# playlisturi_web.py: pagina /playlists a interfetei web: liste de canale gata facute pentru playerele din casa (VLC,
-# Kodi, Emby, Jellyfin, televizoare cu aplicatii IPTV), pe satelit, pe furnizor, dupa caracteristici (4K, HD, HEVC,
-# sunetul si subtitrarea in limba receptorului, teletext, HbbTV, 5.1, necriptate), listele de pe televizor si radioul.
-# Fiecare categorie se descarca ca fisier M3U sau devine sursa unui aparat din casa (adresa fixa, aparate_web.py).
-# Legata prin aspect_web.MODULE (plugin.py nu se schimba); in /channels un buton duce aici.
+# playlisturi_web.py: /playlists page of the web interface: ready-made channel lists for home players (VLC,
+# Kodi, Emby, Jellyfin, IPTV app TVs), by satellite, by provider, by features (4K, HD, HEVC, sound and
+# subtitle in receiver language, teletext, HbbTV, 5.1, unencrypted), TV lists and radio. Each category downloads
+# as a M3U file or becomes a source for a home device (fixed address, aparate_web.py). Linked via
+# aspect_web.MODULE (plugin.py does not change); in /channels a button leads here.
 #
-# Rute (poarta comuna a HdsJsonResource; ce face o cheie cere POST, cookie, aceeasi origine si antetul CSRF):
-#   GET  /api/playlists?grupa=<satelit>   categoriile cu numarul de canale (grupa = un satelit din "Toate canalele":
-#                                           furnizorii, caracteristicile si radioul se numara numai pe el)
-#   POST /api/playlists-m3u               fisierul M3U al unei categorii: sursa=grupa|buchet|selectie|radio, id=,
-#                                           filtre= (JSON {grup: [valori]}), furnizor=, grupa=, eticheta=
-#   GET  /playlists                       pagina
+# Routes (common HdsJsonResource gate; anything that performs an action requires POST, cookie, same
+#   origin and CSRF header): GET /api/playlists?group=<satellite> categories with channel count (group = a
+#                                           satellite from "All channels": providers, features, and
+#   radio are counted only on it) POST /api/playlists-m3u M3U file of a category: source=group|bouquet|selection|radio,
+#                                           id=, filters= (JSON {group: [values]}), provider=,
+#   group=, label= GET /playlists page
 #
-# O SINGURA LOGICA: categoriile se numara pe aceleasi liste ca /channels si /search (canale_web: "Toate canalele",
-# grupele pe sateliti, indexul cautarii cu trasaturile canalelor, Index.conditii), iar continutul lor vine din acelasi
-# loc ca playlistul unui aparat (aparate_web.gen_lista_aparat, sursele "grupa", "buchet" si "selectie"): numarul din
-# pagina, fisierul si adresa fixa au aceleasi canale. Se numara numai canalele DVB (cele pe care le poate transmite
-# receptorul; fluxurile de internet si releele locale nu intra). Radioul nu se da aparatelor (playlistul unui aparat are
-# numai canale TV), deci are numai descarcarea.
+# SINGLE LOGIC: categories are counted on the same lists as /channels and /search (canale_web: "All channels", satellite
+# groups, search index with channel features, Index.conditions), and their content comes from the same place as a device's
+# playlist (aparate_web.gen_lista_aparat, "group", "bouquet" and "selection" sources): the number on the page, the
+# file, and the fixed address have the same channels. Only DVB channels are counted (those the receiver can transmit;
+# internet streams and local relays are not included). Radio is not provided to devices (a device's playlist has only
+# TV channels), so it only has the download.
 #
-# FISIERUL DESCARCAT: o cheie de lista (acces_extern, DURATA_LISTA_S, cel mult MAX_CANALE canale, numai reteaua de acasa,
-# revocabila din pagina TV in browser), fara jetonul web; numele canalului, numarul de pe telecomanda (la liste),
-# group-title (satelitul sau lista). O categorie mai mare se taie la MAX_CANALE, cu un comentariu in fisier si cu nota in
-# pagina. Adresa fixa a unui aparat nu expira (aparate_web.py).
+# DOWNLOADED FILE: a list key (acces_extern, DURATA_LISTA_S, max MAX_CANALE channels, home network only, revocable
+# from TV page in browser), without the web token; channel name, remote control number (for lists), group-title
+# (satellite or list). A larger category is cut at MAX_CANALE, with a comment in the file and a note on the page. A
+# device's fixed address does not expire (aparate_web.py).
 #
-# FIRUL: totul pe firul enigma2, pe felii (canale_web.PeBucati); numaratoarea se tine in memorie cat aceeasi lista si
-# acelasi index (VIATA_REZUMAT_S). Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau furnizorul
-# canale_web (C), aparate_web (AW), acces_extern (A) si HdsTransmisie (H).
+# THREAD: everything on thread enigma2, in slices (canale_web.PeBucati); count is kept in memory as long as the list
+# and index are the same (VIATA_REZUMAT_S). File imports nothing from enigma2 on load: PC tests give provider
+# canale_web (C), aparate_web (AW), acces_extern (A) and HdsTransmisie (H).
 
 import html
 import json
@@ -38,11 +38,11 @@ import time
 VIATA_REZUMAT_S = 120
 TERMEN_S = 90
 MAX_FURNIZORI = 400
-LIMBA = object()          # locul limbii receptorului in filtrele caracteristicilor
+LIMBA = object()          # receiver language location in feature filters
 
 
 def N_(text):
-	"""marcheaza textul pentru xgettext (po/Makefile.am --keyword=N_); traducerea se face la folosire, cu _t"""
+	"""marks text for xgettext (po/Makefile.am --keyword=N_); translation is done at use, with _t"""
 	return text
 
 
@@ -54,7 +54,7 @@ def _t(text):
 		return text
 
 
-# (id, eticheta, filtrele indexului): aceleasi grupe si valori ca filtrele din /channels si /search (HdsIndexCanale)
+# (id, label, index filters): same groups and values as filters in /channels and /search (HdsIndexCanale)
 CARACTERISTICI = (
 	("4k", N_("4K (UHD)"), {"rez": ["4k"]}),
 	("hd", N_("HD (720p și 1080)"), {"rez": ["720", "1080"]}),
@@ -102,7 +102,7 @@ TEXTE = {
 
 
 def texte():
-	"""{cheie: textul tradus in limba interfetei}"""
+	"""{key: text translated in interface language}"""
 	return dict((k, _t(v)) for k, v in TEXTE.items())
 
 
@@ -138,15 +138,15 @@ def _jurnal(text):
 	print("[HdsWebControl] playlisturi: %s" % text)
 
 
-# ---------------------------------------------------------------- numaratoarea
+# ---------------------------------------------------------------- counter
 
 def filtreCaracteristica(filtre, limba):
-	"""Filtrele unei caracteristici cu limba receptorului pusa in locul lui LIMBA, ca text (sursa "selectie")."""
+	"""Filters of a feature with receiver language substituted for LANGUAGE, as text ("selection" source)."""
 	return dict((g, [limba if v is LIMBA else str(v) for v in valori]) for g, valori in filtre.items())
 
 
 def numeLimba(index, cod):
-	"""Numele limbii `cod` cum il arata filtrele (optiunile indexului), altfel codul cu litere mari."""
+	"""Language name `cod` as shown by filters (index options), otherwise uppercase code."""
 	for g in ("lsunet", "lsub"):
 		for v, eticheta, _n in (getattr(index, "optiuni", None) or {}).get(g, ()):
 			if v == cod and eticheta:
@@ -162,7 +162,7 @@ def uita():
 
 
 def _unice(randuri, C, H, grupa=None):
-	"""Canalele DVB ale randurilor (fiecare o data), eventual numai cele din grupa `grupa`; generator."""
+	"""DVB channels of rows (each one data), possibly only those in group `grupa`; generator."""
 	vazute = set()
 	rez = []
 	for j, r in enumerate(randuri):
@@ -181,7 +181,7 @@ def _unice(randuri, C, H, grupa=None):
 
 
 def gen_rezumat(argumente_, F, C=None, AW=None, A=None, H=None):
-	"""Generator (pe felii): GET /api/playlists -> (cod, raspuns)."""
+	"""Generator (sliced): GET /api/playlists -> (code, response)."""
 	C, AW, A, H = _c(C), _aw(AW), _a(A), _h(H)
 	X = F.X
 	grupa = (argumente_ or {}).get("grupa") or ""
@@ -249,10 +249,10 @@ def gen_rezumat(argumente_, F, C=None, AW=None, A=None, H=None):
 	return 200, rez
 
 
-# ---------------------------------------------------------------- fisierul M3U
+# ---------------------------------------------------------------- file M3U
 
 def campuriCerere(request):
-	"""Campurile POST /api/playlists-m3u, luate direct din request.args, fiecare cu limita lui."""
+	"""POST /api/playlists-m3u fields, taken directly from request.args, each with its own limit."""
 	rez = {}
 	for cheie, maxim in ((b"sursa", 16), (b"id", 128), (b"filtre", 8 * 1024), (b"furnizor", 300), (b"grupa", 32),
 			(b"eticheta", 300)):
@@ -264,8 +264,8 @@ def campuriCerere(request):
 
 
 def textM3u(gazda, cheie_text, canale, total, A):
-	"""#EXTM3U (cu un comentariu cand lista e taiata), apoi pentru fiecare canal #EXTINF (tvg-id, tvg-name, tvg-chno,
-	group-title) si adresa fluxului. `canale` = [(ref curata, nume, grup, numar)]."""
+	"""#EXTM3U (with a comment when the list is truncated), then for each channel #EXTINF (tvg-id, tvg-name, tvg-chno,
+	group-title) and stream address. `canale` = [(clean ref, name, group, number)]."""
 	randuri = ["#EXTM3U"]
 	if total > len(canale):
 		randuri.append("# HD Satelit: " + _t(TEXTE["taiat"]) % (len(canale), total))
@@ -284,7 +284,7 @@ def textM3u(gazda, cheie_text, canale, total, A):
 
 
 def gen_fisier(campuri, cine, browser_nume, gazda, F, C=None, AW=None, A=None, H=None):
-	"""Generator (pe felii): POST /api/playlists-m3u -> (cod, (text, numele fisierului, canale, total)) sau (cod, eroare)."""
+	"""Generator (sliced): POST /api/playlists-m3u -> (code, (text, filename, channels, total)) or (code, error)."""
 	C, AW, A, H = _c(C), _aw(AW), _a(A), _h(H)
 	if not A.gazdaBuna(gazda):
 		return 400, {"result": False, "message": _t("Adresa receptorului din cerere nu e bună.")}
@@ -298,7 +298,7 @@ def gen_fisier(campuri, cine, browser_nume, gazda, F, C=None, AW=None, A=None, H
 		X = F.X
 		nume_grupe = {}
 		canale = []
-		# pe grupe, in ordinea listei de pe televizor (cablul, terestrul, satelitii de la vest la est)
+		# by groups, in the order of the TV list (cable, terrestrial, satellites from west to east)
 		for c in sorted(radio, key=lambda c: C.ordine_grupa(C.cheie_grupa(c), X)):
 			k = C.cheie_grupa(c)
 			if k not in nume_grupe:
@@ -324,11 +324,11 @@ def gen_fisier(campuri, cine, browser_nume, gazda, F, C=None, AW=None, A=None, H
 	return 200, (text, A.numeFisier(["hdsatelit", eticheta or "canale"]), len(canale), total)
 
 
-# ---------------------------------------------------------------- rutele
+# ---------------------------------------------------------------- routes
 
 def rute(baza, resource, M=None, C=None, AW=None, A=None, H=None):
-	"""({nume: resursa de sub /api}, {nume: resursa paginii}). `baza` e HdsJsonResource din plugin.py; probele de pe PC
-	dau furnizorul canale_web (M) si modulele lor."""
+	"""({name: resource under /api}, {name: page resource}). `baza` is HdsJsonResource from plugin.py; PC tests provide
+	provider canale_web (M) and their modules."""
 
 	def _amanat():
 		from twisted.web.server import NOT_DONE_YET
@@ -355,7 +355,7 @@ def rute(baza, resource, M=None, C=None, AW=None, A=None, H=None):
 			_jurnal("raspunsul nu a plecat (browser plecat?): %r" % (e,))
 
 	class Rezumat(baza):
-		"""GET /api/playlists: numai citire."""
+		"""GET /api/playlists: read-only."""
 
 		def render_GET(self, request):
 			a = {}
@@ -366,7 +366,7 @@ def rute(baza, resource, M=None, C=None, AW=None, A=None, H=None):
 				lambda cod, corp: _trimite(self, request, cod, corp))
 
 	class Fisier(baza):
-		"""POST /api/playlists-m3u: fisierul (descarcat de pagina prin fetch); numai din browser, nu cu ?token=."""
+		"""POST /api/playlists-m3u: the file (downloaded by the page via fetch); browser only, not with ?token=."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -409,7 +409,7 @@ def rute(baza, resource, M=None, C=None, AW=None, A=None, H=None):
 	return {b"playlists": Rezumat(), b"playlists-m3u": Fisier()}, {b"playlists": Pagina()}
 
 
-# ---------------------------------------------------------------- pagina
+# ---------------------------------------------------------------- page
 
 def _inlocuieste(sablon, valori):
 	for k, v in valori.items():
@@ -423,7 +423,7 @@ def texteJs():
 
 
 def pagina_text(stil, config_pagina, AW=None, mc=None):
-	"""Pagina, cu fereastra aparatului (aparate_web.inPagina) si textele traduse in limba interfetei."""
+	"""Page, with receiver window (aparate_web.inPagina) and texts translated into the interface language."""
 	if mc is None:
 		from . import meniu_comun_web as mc
 	AW = _aw(AW)

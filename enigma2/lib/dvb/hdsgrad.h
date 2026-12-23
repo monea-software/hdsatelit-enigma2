@@ -2,21 +2,21 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsgrad.h: furnizorul pus de scanare unui serviciu de satelit gasit numai in PAT (fara SDT) si repararea semnului
- * de grad stricat in acest furnizor, la citirea lamedb. Numai functii pure, fara enigma2, ca sa se probeze singure,
- * pe PC. Fisierul e scris numai cu caractere ASCII: octetii din afara ASCII apar ca secvente \x.
+ * hdsgrad.h: provider added by scan to a satellite service found only in PAT (without SDT) and repairing the broken
+ * degree sign in this provider, when reading lamedb. Pure functions only, without enigma2, to be self-tested on PC.
+ * The file is written only with ASCII characters: bytes outside ASCII appear as \x sequences.
  *
- * Furnizorul: de forma "DVB-S2 8PSK 12271H 39.0<grad>E", in UTF-8 (gradul = octetii C2 B0), ca toate numele din lamedb.
- * Se pune in m_provider_name asa cum e, fara convertDVBUTF8 (care ar lua fiecare octet ca ISO-8859-1).
+ * Provider: of the form "DVB-S2 8PSK 12271H 39.0<degree>E", in UTF-8 (degree = bytes C2 B0), like all names in lamedb. It
+ * is put in m_provider_name as is, without convertDVBUTF8 (which would take each byte as ISO-8859-1).
  *
- * Stricarea pe care o repara: gradul era in sursa octetul 0xB0 din ISO-8859-1, trecut apoi prin convertDVBUTF8
- * (tabelul 1, ISO-8859-1), care il facea C2 B0. Cand fisierul sursa a fost salvat ca UTF-8, octetul 0xB0 (nevalid in
- * UTF-8) a devenit U+FFFD (EF BF BD), iar convertDVBUTF8 a luat fiecare din cei trei octeti ca ISO-8859-1:
- * C3 AF C2 BF C2 BD (GRAD_STRICAT). Asa a ajuns in lamedb.
+ * The corruption it repairs: the degree was in the source byte 0xB0 from ISO-8859-1, then passed through convertDVBUTF8
+ * (table 1, ISO-8859-1), which made it C2 B0. When the source file was saved as UTF-8, the byte 0xB0 (invalid in UTF-8)
+ * became U+FFFD (EF BF BD), and convertDVBUTF8 took each of the three bytes as ISO-8859-1: C3 AF C2 BF C2
+ * BD (GRAD_STRICAT). That is how it ended up in lamedb.
  *
- * Repararea e ingusta: numai un nume intreg de forma "DVB-S[2] <QPSK|8PSK> <cifre><H|V> <cifre>.<cifra>"
- * + GRAD_STRICAT + "E" sau "W" (exact ce scria scanarea), iar in el se inlocuiesc numai cei 6 octeti cu C2 B0.
- * Orice alt nume ramane neatins, chiar daca are aceeasi secventa.
+ * The repair is narrow: only a full name of the form "DVB-S[2] <QPSK|8PSK> <digits><H|V> <digits>.<digit>"
+ * + GRAD_STRICAT + "E" or "W" (exactly what the scan wrote), and only the 6 bytes are replaced in it with C2 B0. Any
+ * other name remains untouched, even if it has the same sequence.
  */
 
 #ifndef __lib_dvb_hdsgrad_h
@@ -28,16 +28,16 @@
 
 namespace hdsgrad
 {
-	/* semnul de grad in UTF-8 */
+	/* degree sign in UTF-8 */
 	static const char GRAD[] = "\xc2\xb0";
-	/* U+FFFD in UTF-8 (EF BF BD), fiecare octet trecut inca o data prin ISO-8859-1 */
+	/* U+FFFD in UTF-8 (EF BF BD), each byte passed once more through ISO-8859-1 */
 	static const char GRAD_STRICAT[] = "\xc3\xaf\xc2\xbf\xc2\xbd";
 	enum { GRAD_STRICAT_LUNG = 6 };
 
-	/* Furnizorul unui serviciu de satelit fara SDT: system 0 "DVB-S", altfel "DVB-S2"; modulation 1 "QPSK", altfel
-	   "8PSK"; frecventa in kHz (scrisa in MHz, lipita de polarizare); polarisation 0 "H", altfel "V"; orbital_position
-	   in zecimi de grad (0..3599, vestul ca 3600 - x): pana la 180,0 "E", peste "W" cu pozitia vestica (3300 ->
-	   "30.0" + grad + "W", nu "330.0...E"). 0 ramane "0.0...W", ca inainte. */
+	/* Provider of a satellite service without SDT: system 0 "DVB-S", otherwise "DVB-S2"; modulation 1 "QPSK", otherwise
+	   "8PSK"; frequency in kHz (written in MHz, attached to polarization); polarisation 0 "H", otherwise "V"; orbital_position
+	   in tenths of a degree (0..3599, west as 3600 - x): up to 180.0 "E", over "W" with the western position (3300 ->
+	   "30.0" + degree + "W", not "330.0...E"). 0 remains "0.0...W", as before. */
 	inline std::string furnizorScanare(int system, int modulation, unsigned int frequency, int polarisation,
 		int orbital_position)
 	{
@@ -71,7 +71,7 @@ namespace hdsgrad
 		return c >= '0' && c <= '9';
 	}
 
-	/* true daca nume e intreg un furnizor de scanare cu gradul stricat (forma din antet) */
+	/* true if name is entirely a scan provider with the broken degree (header form) */
 	inline bool furnizorStricat(const std::string &nume)
 	{
 		const size_t n = nume.size();
@@ -86,7 +86,7 @@ namespace hdsgrad
 		if (n - i < 5 || (nume.compare(i, 5, "QPSK ") != 0 && nume.compare(i, 5, "8PSK ") != 0))
 			return false;
 		i += 5;
-		/* frecventa, lipita de polarizare, apoi un spatiu */
+		/* frequency, attached to polarization, then a space */
 		size_t inceput = i;
 		while (i < n && _cifra(nume[i]))
 			++i;
@@ -96,7 +96,7 @@ namespace hdsgrad
 		if (i >= n || nume[i] != ' ')
 			return false;
 		++i;
-		/* pozitia: cifre, punct, o cifra */
+		/* position: digits, dot, a digit */
 		inceput = i;
 		while (i < n && _cifra(nume[i]))
 			++i;
@@ -106,14 +106,14 @@ namespace hdsgrad
 		if (i >= n || !_cifra(nume[i]))
 			return false;
 		++i;
-		/* gradul stricat, apoi E sau W si sfarsitul numelui */
+		/* broken degree, then E or W and end of name */
 		if (n - i != (size_t)GRAD_STRICAT_LUNG + 1 || nume.compare(i, GRAD_STRICAT_LUNG, GRAD_STRICAT) != 0)
 			return false;
 		const char directia = nume[n - 1];
 		return directia == 'E' || directia == 'W';
 	}
 
-	/* Repara pe loc gradul stricat dintr-un furnizor de scanare (numai forma din antet). true daca l-a schimbat. */
+	/* Repairs the broken degree in a scan provider on the spot (header form only). true if it changed it. */
 	inline bool reparaGradStricat(std::string &nume)
 	{
 		if (!furnizorStricat(nume))

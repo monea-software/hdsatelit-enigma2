@@ -2,8 +2,8 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Lista si poza reala vin din acelasi modul folosit de pagina web.
-# Firele citesc reteaua. Numai eTimer si ePicLoad ating widgeturile.
+# List and real photo come from the same module used by the web page.
+# Threads read the network. Only eTimer and ePicLoad touch widgets.
 
 from __future__ import absolute_import
 
@@ -29,7 +29,7 @@ def numeRol(rol):
 
 
 class HdsGalerieSigle(Screen):
-	"""Sagetile aleg sigla si locul; OK o pune fara alta intrebare."""
+	"""Arrows select logo and place; OK sets it without further questions."""
 
 	SKIN_REZERVA = """
 	<screen name="HdsGalerieSigle" position="48,27" size="1184,666"

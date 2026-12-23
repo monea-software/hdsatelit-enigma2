@@ -2,44 +2,44 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsCarusel.py: cititorul caruselului de obiecte DSM-CC, prin care unele canale isi trimit aplicatia HbbTV numai in
-# semnal (fara adresa pe internet). Din sectiunile DSM-CC ale serviciului (table_id 0x3B: DSI si DII, 0x3C: DDB, 0x3D:
-# evenimentele de flux) reface modulele cu versiunile lor (decomprimate cu zlib cand DII-ul o cere), desface mesajele
-# BIOP (poarta serviciului, dosarele, fisierele, fluxurile si evenimentele de flux) si scrie arborele de fisiere intr-un
-# dosar, cu un fisier JSON alaturi: ce s-a citit, ce lipseste si de ce.
+# HdsCarusel.py: DSM-CC object carousel reader, through which some channels send their HbbTV application only in the
+# signal (without an internet address). From the service's DSM-CC sections (table_id 0x3B: DSI and DII, 0x3C: DDB, 0x3D:
+# stream events) it reconstructs modules with their versions (decompressed with zlib when the DII requires it), unpacks
+# BIOP messages (service gateway, folders, files, streams, and stream events) and writes the file tree to a folder,
+# with a JSON file alongside: what was read, what is missing, and why.
 #
-# Standardele: ISO/IEC 13818-6 (DSM-CC: DSI, DII, DDB, sectiunile lor, transactionId), ETSI EN 301 192 (caruselul de
-# obiecte in DVB, data_broadcast_id, pistele 0x0B / 0x0C), ETSI TR 101 202 (BIOP in DVB: IOR, ObjectLocation,
-# ConnBinder, tap-urile, ModuleInfo, compressed_module_descriptor, mesajele File / Directory / ServiceGateway / Stream /
-# StreamEvent), ETSI TS 102 809 si TS 102 796 (transport_protocol_descriptor 0x0001 din AIT: component_tag-ul pistei cu
-# DSI-ul). Cod scris de la zero. Partea comuna cu analiza fluxului (sectiunile, PMT, AIT, antetul mesajelor DSM-CC,
-# DDB, filtrele de demux) vine din Components/HdsAnalizaFlux.py, nu se copiaza aici.
+# Standards: ISO/IEC 13818-6 (DSM-CC: DSI, DII, DDB, their sections, transactionId), ETSI EN 301 192 (object carousel
+# in DVB, data_broadcast_id, tracks 0x0B / 0x0C), ETSI TR 101 202 (BIOP in DVB: IOR, ObjectLocation, ConnBinder,
+# taps, ModuleInfo, compressed_module_descriptor, File / Directory / ServiceGateway / Stream / StreamEvent messages),
+# ETSI TS 102 809 and TS 102 796 (transport_protocol_descriptor 0x0001 from AIT: component_tag of the track with the
+# DSI). Code written from scratch. The common part with stream analysis (sections, PMT, AIT, DSM-CC message header,
+# DDB, demux filters) comes from Components/HdsAnalizaFlux.py, not copied here.
 #
-# Pistele: association_tag din tap-uri se cauta in association_tag_descriptor (0x14) din PMT, apoi octetul lui de jos
-# in component_tag-urile din stream_identifier_descriptor (0x52). Un tag care nu e in PMT (se intampla: un carusel
-# adevarat are tag-ul 9 in DSI si DII, iar pista lui are component_tag 42) se cauta pe pista DSI-ului; la fel un tag din
-# deferred_association_tags_descriptor (0x15, pista altui serviciu, nefolosita aici). Blocurile DDB se potrivesc dupa
-# (downloadId, moduleId, moduleVersion), oricare ar fi pista pe care vin. Un DII se recunoaste dupa downloadId si
-# bitii 1-15 ai transactionId-ului (partea "identification"), care nu se schimba la actualizari.
+# Tracks: association_tag from taps are searched in association_tag_descriptor (0x14) from PMT, then its low byte in
+# component_tags from stream_identifier_descriptor (0x52). A tag that is not in the PMT (it happens: a true carousel
+# has the 9 tag in DSI and DII, and its track has component_tag 42) is searched on the DSI track; likewise a tag from
+# deferred_association_tags_descriptor (0x15, another service's track, unused here). DDB blocks match by (downloadId,
+# moduleId, moduleVersion), regardless of the track they arrive on. A DII is recognized by downloadId and the 1-15
+# bits of the transactionId (the "identification" part), which do not change during updates.
 #
-# Versiunile: un modul se tine dupa (downloadId, moduleId). Un DII cu alta versiune a modulului (sau alta marime)
-# incepe culegerea versiunii noi; versiunea veche, intreaga, ramane in arbore pana e gata cea noua. Un DSI nou (alt
-# transactionId sau alta poarta) inseamna arbore refacut de la poarta; fisierele care nu mai sunt in carusel dispar la
-# scrierea urmatoare (scrie_arbore face mereu dosarul intreg din nou). `versiune` creste la fiecare schimbare care cere
-# arborele din nou.
+# Versions: a module is kept by (downloadId, moduleId). A DII with a different module version (or different size) starts
+# collecting the new version; the old, complete version remains in the tree until the new one is ready. A new DSI (different
+# transactionId or different gateway) means the tree is rebuilt from the gateway; files no longer in the carousel disappear
+# at the next write (scrie_arbore always recreates the entire folder). `versiune` increases with every change that requires
+# the tree again.
 #
-# Limitele (memoria receptorului e mica, iar datele vin din satelit, deci nu sunt de incredere): MAX_MODUL octeti pe
-# modul asa cum vine, MAX_MODUL_DESFACUT dupa decomprimare (si niciodata peste original_size din DII), MAX_CARUSEL pe
-# tot ce se tine in memorie, MAX_ASTEPTARE blocuri venite inaintea DII-ului lor, MAX_FISIERE, MAX_ADANCIME si
-# MAX_ARBORE_OCTETI in arbore. Numele din carusel nu ies niciodata din dosar: numele goale, "." si "..", "/", "\",
-# caracterele de control si numele prea lungi se resping (nume_sigur); arborele se scrie intr-un dosar nou, cu O_EXCL.
+# Limits (receiver memory is small, and data comes from satellite, so it is unreliable): MAX_MODUL bytes per module as
+# it arrives, MAX_MODUL_DESFACUT after decompression (and never over original_size from DII), MAX_CARUSEL on everything
+# kept in memory, MAX_ASTEPTARE blocks arriving before their DII, MAX_FISIERE, MAX_ADANCIME and MAX_ARBORE_OCTETI
+# in the tree. Names from the carousel never leave the folder: empty names, "." and "..", "/", "\", control
+# characters and names that are too long are rejected (nume_sigur); the tree is written to a new folder, with O_EXCL.
 #
 # Trei parti:
-# - partea curata (fara enigma2, se probeaza pe PC): CRC-ul rapid, DSI, DII, IOR, BIOP, evenimentele de flux, Carusel
-#   (starea), arbore() si scrie_arbore(), legarea cu PMT si AIT (harta_pmt, pid_dsi);
-# - fisierul de captura (sectiunile salvate pe receptor de unealta de captura): citeste_captura, din_captura;
-# - rularea pe PC: python3 HdsCarusel.py CAPTURA DOSAR (arborele din captura, rezumatul pe ecran).
-# Citirea din demux-ul receptorului e in Components/HdsCaruselDemux.py.
+# - clean part (without enigma2, tested on PC): fast CRC, DSI, DII, IOR, BIOP, stream events, Carousel (state),
+#   tree() and scrie_arbore(), linking with PMT and AIT (harta_pmt, pid_dsi);
+# - capture file (sections saved on receiver by capture tool): citeste_captura, din_captura;
+# - running on PC: python3 HdsCarusel.py CAPTURE FOLDER (tree from capture, summary on screen).
+# Reading from receiver demux is in Components/HdsCaruselDemux.py.
 
 from __future__ import absolute_import
 
@@ -52,10 +52,10 @@ import zlib
 
 try:
 	from Components import HdsAnalizaFlux as A
-except ImportError:  # pe PC (teste, linia de comanda): dosarul modulului e in sys.path
+except ImportError:  # on PC (tests, command line): module folder is in sys.path
 	import HdsAnalizaFlux as A
 
-# ---------------------------------------------------------------- numerele din standarde
+# ---------------------------------------------------------------- numbers from standards
 
 TID_DSI_DII, TID_DDB, TID_EVENIMENTE = 0x3B, 0x3C, 0x3D
 MSG_DSI, MSG_DII, MSG_DDB = 0x1006, 0x1002, 0x1003
@@ -65,10 +65,10 @@ FOLOSIRE_NPT, FOLOSIRE_STARE_EVENIMENTE = 0x000B, 0x000C   # STR_NPT_USE, STR_ST
 FOLOSIRE_EVENIMENTE, FOLOSIRE_STARE = 0x000D, 0x000E       # STR_EVENT_USE, STR_STATUS_USE
 FOLOSIRE_DII, FOLOSIRE_OBIECT = 0x0016, 0x0017             # BIOP_DELIVERY_PARA_USE, BIOP_OBJECT_USE
 FOLOSIRE_ES, FOLOSIRE_PROGRAM = 0x0018, 0x0019             # BIOP_ES_USE, BIOP_PROGRAM_USE
-D_COMPRIMAT = 0x09        # compressed_module_descriptor (userInfo din ModuleInfo)
+D_COMPRIMAT = 0x09        # compressed_module_descriptor (userInfo from ModuleInfo)
 D_NPT = 0x17              # NPT_reference_descriptor (0x3D)
 D_EVENIMENT = 0x1A        # stream_event_descriptor (0x3D)
-D_TIP_CONTINUT = 0x72     # content_type_descriptor (objectInfo al fisierului)
+D_TIP_CONTINUT = 0x72     # content_type_descriptor (file objectInfo)
 D_ASOCIERE = 0x14         # association_tag_descriptor (PMT)
 D_COMPONENTA = 0x52       # stream_identifier_descriptor (PMT)
 D_CARUSEL = 0x13          # carousel_identifier_descriptor (PMT)
@@ -80,39 +80,39 @@ _TIPURI_LUNGI = {"DSM::File": FISIER, "DSM::Directory": DOSAR, "DSM::ServiceGate
 	"BIOP::StreamEvent": EVENIMENT, "DSM::StreamEvent": EVENIMENT}
 _DOSARE = (DOSAR, POARTA)
 
-# pistele de carusel din PMT: stream_type (ISO/IEC 13818-6 tipurile B, C, D) si data_broadcast_id (EN 301 192 si
-# registrul DVB: 0x0007 carusel de obiecte, 0x00F0 MHP, 0x0123 HbbTV)
+# carousel tracks from PMT: stream_type (ISO/IEC 13818-6 types B, C, D) and data_broadcast_id (EN 301 192 and
+# DVB registry: 0x0007 object carousel, 0x00F0 MHP, 0x0123 HbbTV)
 TIPURI_DSMCC = (0x0B, 0x0C, 0x0D)
 DATE_CARUSEL = (0x0007, 0x00F0, 0x0123)
 
-# ---------------------------------------------------------------- limitele
+# ---------------------------------------------------------------- limits
 
 MAX_SECTIUNE = 4096
-MAX_MODUL = 4 * 1024 * 1024            # un modul asa cum vine (inainte de decomprimare)
-MAX_MODUL_DESFACUT = 8 * 1024 * 1024   # un modul decomprimat
-MAX_CARUSEL = 16 * 1024 * 1024         # tot ce tine un carusel in memorie (blocuri, module intregi, asteptare)
-MAX_MODULE = 512                       # module intr-un DII
-MAX_DII = 16                           # DII-uri tinute (fiecare cu downloadId si transactionId-ul lui)
-MAX_ASTEPTARE = 256                    # blocuri DDB venite inaintea DII-ului lor
+MAX_MODUL = 4 * 1024 * 1024            # a module as it arrives (before decompression)
+MAX_MODUL_DESFACUT = 8 * 1024 * 1024   # a decompressed module
+MAX_CARUSEL = 16 * 1024 * 1024         # everything a carousel holds in memory (blocks, whole modules, waiting)
+MAX_MODULE = 512                       # modules in a DII
+MAX_DII = 16                           # DIIs kept (each with its downloadId and transactionId)
+MAX_ASTEPTARE = 256                    # DDB blocks arrived before their DII
 MAX_ASTEPTARE_OCTETI = 1024 * 1024
-MAX_OBIECTE = 4096                     # mesaje BIOP intr-un modul
-MAX_LEGATURI = 4096                    # legaturi intr-un dosar
+MAX_OBIECTE = 4096                     # BIOP messages in a module
+MAX_LEGATURI = 4096                    # links in a directory
 MAX_TAPS = 16
-MAX_FISIERE = 4096                     # fisiere in arbore
-MAX_ADANCIME = 24                      # dosare unul in altul
-MAX_ARBORE_OCTETI = 32 * 1024 * 1024   # octetii tuturor fisierelor scrise (un fisier poate fi legat de mai multe ori)
-MAX_NUME = 255                         # octetii unui nume
-MAX_EVENIMENTE = 64                    # evenimentele de flux tinute minte
+MAX_FISIERE = 4096                     # files in the tree
+MAX_ADANCIME = 24                      # nested directories
+MAX_ARBORE_OCTETI = 32 * 1024 * 1024   # bytes of all written files (a file can be linked multiple times)
+MAX_NUME = 255                         # bytes of a name
+MAX_EVENIMENTE = 64                    # remembered stream events
 MAX_ERORI = 64
-MAX_REPETARI = 512                     # amprentele sectiunilor 0x3B / 0x3D deja desfacute
+MAX_REPETARI = 512                     # fingerprints of already unpacked 0x3B / 0x3D sections
 
-# ---------------------------------------------------------------- unelte mici
+# ---------------------------------------------------------------- small tools
 
 _u16, _u32 = A._u16, A._u32
 
 
 def _tip(octeti):
-	"""objectKind / type_id ("fil\\0" sau forma lunga "DSM::File") -> FISIER, DOSAR, POARTA, FLUX, EVENIMENT sau textul."""
+	"""objectKind / type_id ("fil\\0" or long form "DSM::File") -> FILE, DIRECTORY, GATEWAY, STREAM, EVENT or the text."""
 	t = bytes(octeti).split(b"\0")[0].decode("latin-1")
 	return _TIPURI_LUNGI.get(t, t)
 
@@ -121,23 +121,23 @@ _INVERS = bytes(int("{0:08b}".format(i)[::-1], 2) for i in range(256))
 
 
 def crc_bun(s):
-	"""Sectiunea, cu CRC_32 la capat, are CRC-ul bun (CRC-32/MPEG-2). Acelasi raspuns ca HdsAnalizaFlux.crc32_mpeg(s) == 0,
-	dar facut de zlib: CRC-ul MPEG-2 (fara reflexie) al octetilor e oglinda CRC-ului zlib (cu reflexie) al acelorasi
-	octeti cu bitii intorsi; restul 0 al unuia e restul 0xFFFFFFFF al celuilalt. O sectiune de 4 KiB costa microsecunde,
-	nu milisecunde ca bucla in Python."""
+	"""The section, with CRC_32 at the end, has a good CRC (CRC-32/MPEG-2). Same answer as HdsAnalizaFlux.crc32_mpeg(s) == 0,
+	but done by zlib: MPEG-2 CRC (non-reflected) of bytes is the mirror of zlib CRC (reflected) of the same bytes with
+	bits flipped; the 0 remainder of one is the 0xFFFFFFFF remainder of the other. A 4 KiB section costs microseconds, not
+	milliseconds like a Python loop."""
 	return (zlib.crc32(bytes(s).translate(_INVERS)) & 0xFFFFFFFF) == 0xFFFFFFFF
 
 
 def crc32_mpeg(date):
-	"""CRC-32/MPEG-2 al octetilor (pentru sectiunile facute de unelte si de probe), prin zlib."""
+	"""CRC-32/MPEG-2 of bytes (for sections made by tools and tests), via zlib."""
 	c = (zlib.crc32(bytes(date).translate(_INVERS)) & 0xFFFFFFFF) ^ 0xFFFFFFFF
 	return int("{0:032b}".format(c)[::-1], 2)
 
 
 def _taps(b, i, capat, n):
-	"""n tap-uri BIOP de la i (id, use, association_tag, selector) -> ([{"id", "folosire", "asociere", "tranzactie",
-	"termen"}], pozitia de dupa), sau (None, capat) la o taietura. Selectorul de tip 0x0001 (al unui DII) da
-	transactionId si timeout."""
+	"""n BIOP taps from i (id, use, association_tag, selector) -> ([{"id", "use", "association", "transaction",
+	"timeout"}], position after), or (None, end) at a cut. Selector type 0x0001 (of a DII) gives
+	transactionId and timeout."""
 	rez = []
 	for _k in range(n):
 		if i + 7 > capat:
@@ -157,10 +157,10 @@ def _taps(b, i, capat, n):
 # ---------------------------------------------------------------- IOR, DSI, DII
 
 def citeste_ior(b, i, capat):
-	"""IOP::IOR (TR 101 202: type_id aliniat la 4 octeti, taggedProfiles) -> ({"tip", "carusel", "modul", "versiune",
-	"cheie", "taps", "alt_carusel"}, pozitia de dupa), sau (None, capat). Din BIOPProfileBody: ObjectLocation (carouselId,
-	moduleId, versiunea, objectKey) si ConnBinder (tap-urile); un LiteOptionsProfileBody (obiect in alt carusel, pe alt
-	serviciu) se noteaza in "alt_carusel"."""
+	"""IOP::IOR (TR 101 202: type_id aligned to 4 bytes, taggedProfiles) -> ({"type", "carousel", "module", "version",
+	"key", "taps", "alt_carusel"}, position after), or (None, end). From BIOPProfileBody: ObjectLocation (carouselId,
+	moduleId, version, objectKey) and ConnBinder (taps); a LiteOptionsProfileBody (object in another carousel, on another
+	service) is noted in "alt_carusel"."""
 	if i + 4 > capat:
 		return None, capat
 	n = _u32(b, i)
@@ -195,8 +195,8 @@ def citeste_ior(b, i, capat):
 
 
 def _profil_biop(b, i, capat, rez):
-	"""BIOPProfileBody: profile_data_byte_order (0 = big-endian), liteComponents (ObjectLocation, ConnBinder, altele
-	sarite)."""
+	"""BIOPProfileBody: profile_data_byte_order (0 = big-endian), liteComponents (ObjectLocation, ConnBinder, others
+	skipped)."""
 	if i + 2 > capat or b[i] != 0:
 		return False
 	j = i + 2
@@ -223,9 +223,9 @@ def _profil_biop(b, i, capat, rez):
 
 
 def citeste_dsi(s):
-	"""Sectiunea DSI (0x3B, messageId 0x1006) a unui carusel de obiecte -> {"tranzactie", "srg": IOR-ul portii
-	serviciului}, sau None (alt mesaj, carusel de date, forma stricata). privateData = ServiceGatewayInfo, care incepe
-	cu IOR-ul portii (tip "srg" sau "DSM::ServiceGateway")."""
+	"""DSI section (0x3B, messageId 0x1006) of an object carousel -> {"transaction", "srg": service gateway
+	IOR}, or None (other message, data carousel, corrupted form). privateData = ServiceGatewayInfo, which starts with
+	the gateway IOR (type "srg" or "DSM::ServiceGateway")."""
 	m = A.mesaj_dsmcc(s)
 	if m is None or m[0] != MSG_DSI:
 		return None
@@ -245,9 +245,9 @@ def citeste_dsi(s):
 
 
 def citeste_dii(s):
-	"""Sectiunea DII (0x3B, messageId 0x1002) -> {"tranzactie", "descarcare", "bloc", "module": [{"id", "marime",
-	"versiune", "taps", "eticheta", "comprimat", "metoda", "marime_desfacuta"}]}, sau None. "eticheta" = association_tag
-	al tap-ului BIOP_OBJECT_USE (pista blocurilor)."""
+	"""DII section (0x3B, messageId 0x1002) -> {"transaction", "download", "block", "modules": [{"id",
+	"size", "version", "taps", "label", "compressed", "method", "marime_desfacuta"}]}, or None. "label" = association_tag
+	of tap BIOP_OBJECT_USE (block track)."""
 	m = A.mesaj_dsmcc(s)
 	if m is None or m[0] != MSG_DII:
 		return None
@@ -277,7 +277,7 @@ def citeste_dii(s):
 
 
 def _info_modul(mod, info):
-	"""BIOP::ModuleInfo: moduleTimeOut, blockTimeOut, minBlockTime (cate 4 octeti), tap-urile, userInfo cu descriptorii
+	"""BIOP::ModuleInfo: moduleTimeOut, blockTimeOut, minBlockTime (4 bytes each), taps, userInfo with descriptors
 	(compressed_module_descriptor 0x09: compression_method, original_size)."""
 	if len(info) < 13:
 		return
@@ -295,9 +295,9 @@ def _info_modul(mod, info):
 
 
 def desfa(date, metoda, marime_desfacuta, maxim=MAX_MODUL_DESFACUT):
-	"""Modulul comprimat -> octetii desfacuti, sau None. compression_method cu bitii de jos 8 = deflate (ca in primul
-	octet al antetului zlib, RFC 1950; un carusel adevarat pune chiar 0x78). Se citeste ca flux zlib, apoi ca deflate fara
-	antet; niciodata peste original_size (cand e dat) si peste maxim; un flux care nu se incheie e stricat."""
+	"""Compressed module -> unpacked bytes, or None. compression_method with low 8 bits = deflate (as in the first
+	byte of zlib header, RFC 1950; a real carousel puts 0x78). Read as zlib stream, then as deflate without header;
+	never over original_size (when given) and over maximum; a stream that does not end is corrupted."""
 	if metoda is not None and (metoda & 0x0F) != 8:
 		return None
 	limita = min(maxim, marime_desfacuta) if marime_desfacuta else maxim
@@ -315,9 +315,9 @@ def desfa(date, metoda, marime_desfacuta, maxim=MAX_MODUL_DESFACUT):
 
 
 def citeste_evenimente(s):
-	"""Sectiunea 0x3D (DSMCC_descriptor_list) -> [{"id", "npt", "date"}] din stream_event_descriptor (0x1A: eventId,
-	31 de biti rezervati, eventNPT pe 33 de biti, privateDataByte). Ceilalti descriptori (NPT_reference 0x17 si altii)
-	se sar. None cand sectiunea nu e 0x3D."""
+	"""Section 0x3D (DSMCC_descriptor_list) -> [{"id", "npt", "date"}] from stream_event_descriptor (0x1A: eventId,
+	31 reserved bits, 33-bit eventNPT, privateDataByte). Other descriptors (NPT_reference 0x17 and others) are
+	skipped. None when section is not 0x3D."""
 	if not s or s[0] != TID_EVENIMENTE or len(s) < 12:
 		return None
 	rez = []
@@ -330,10 +330,10 @@ def citeste_evenimente(s):
 # ---------------------------------------------------------------- BIOP
 
 def mesaje_biop(date, maxim=MAX_OBIECTE):
-	"""Mesajele BIOP ale unui modul intreg -> ({objectKey: obiect}, eroarea sau None). obiect = {"cheie", "tip",
-	"continut" (fisier, memoryview din modul, fara copie), "tip_continut", "legaturi" (dosar, poarta: [{"nume": [octetii
-	fiecarei componente], "tip", "legare", "ior"}]), "descriere", "taps", "evenimente" (flux, eveniment)}. Primul
-	mesaj stricat opreste citirea modulului (restul nu se mai poate gasi)."""
+	"""BIOP messages of an entire module -> ({objectKey: object}, error or None). object = {"key", "type",
+	"content" (file, memoryview from module, no copy), "tip_continut", "links" (folder, gate: [{"name": [bytes of
+	each component], "type", "binding", "ior"}]), "description", "taps", "events" (stream, event)}. The first
+	corrupted message stops module reading (the rest cannot be found)."""
 	b = memoryview(bytes(date))
 	rez = {}
 	i, n = 0, len(b)
@@ -351,8 +351,8 @@ def mesaje_biop(date, maxim=MAX_OBIECTE):
 
 
 def _mesaj(b, i, n):
-	"""Un mesaj BIOP de la i: magic "BIOP", versiunea 1.0, big-endian, message_type 0, message_size; objectKey, objectKind,
-	objectInfo, serviceContextList, messageBody. -> (obiect, pozitia de dupa) sau (None, i)."""
+	"""A BIOP message from i: magic "BIOP", version 1.0, big-endian, message_type 0, message_size; objectKey, objectKind,
+	objectInfo, serviceContextList, messageBody. -> (object, position after) or (None, i)."""
 	if i + 12 > n or bytes(b[i:i + 4]) != b"BIOP" or b[i + 4] != 1 or b[i + 6] != 0 or b[i + 7] != 0:
 		return None, i
 	capat = i + 12 + _u32(b, i + 8)
@@ -398,8 +398,8 @@ def _mesaj(b, i, n):
 
 
 def _legaturi(b, j, capat):
-	"""Corpul unui dosar sau al portii: bindings_count, apoi fiecare legatura (componentele numelui id/kind,
-	bindingType, IOR, objectInfo) -> lista, sau None la o taietura."""
+	"""Body of a directory or gateway: bindings_count, then each link (name components id/kind,
+	bindingType, IOR, objectInfo) -> list, or None at a cut."""
 	n = _u16(b, j)
 	j += 2
 	rez = []
@@ -418,7 +418,7 @@ def _legaturi(b, j, capat):
 		ior, j = citeste_ior(b, j + 1, capat)
 		if ior is None or j + 2 > capat:
 			return None
-		j += 2 + _u16(b, j)                   # objectInfo al legaturii (fisier: ContentSize pe 8 octeti)
+		j += 2 + _u16(b, j)                   # objectInfo of the link (file: ContentSize on 8 bytes)
 		if j > capat:
 			return None
 		rez.append({"nume": nume, "tip": tip or ior["tip"], "legare": legare, "ior": ior})
@@ -426,8 +426,8 @@ def _legaturi(b, j, capat):
 
 
 def _info_flux(info, cu_nume, micro):
-	"""Stream::Info_T (aDescription, aDuration = aSeconds pe 4 octeti si aMicroSeconds pe `micro` octeti, audio, video,
-	data) si, la eveniment, EventList_T (eventNames_count, numele) -> (descrierea, [numele]), sau None la o taietura."""
+	"""Stream::Info_T (aDescription, aDuration = aSeconds on 4 bytes and aMicroSeconds on `micro` bytes, audio,
+	video, data) and, at event, EventList_T (eventNames_count, names) -> (description, [names]), or None at a cut."""
 	if len(info) < 1 or 1 + info[0] > len(info):
 		return None
 	descriere = bytes(info[1:1 + info[0]]).split(b"\0")[0].decode("latin-1")
@@ -449,9 +449,9 @@ def _info_flux(info, cu_nume, micro):
 
 
 def _flux(o, info, b, j, capat):
-	"""Flux (DSM::Stream) si eveniment de flux (BIOP::StreamEvent): objectInfo = Stream::Info_T, la eveniment urmat de
-	numele evenimentelor; corpul = tap-urile, la eveniment urmate de eventIds. aMicroSeconds are 32 de biti in TS 102
-	809 si 16 in TR 101 202: se incearca 32, apoi 16, si se alege forma la care numarul numelor e cel al eventIds."""
+	"""Stream (DSM::Stream) and stream event (BIOP::StreamEvent): objectInfo = Stream::Info_T, at event followed
+	by event names; body = taps, at event followed by eventIds. aMicroSeconds has 32 bits in TS 102 809 and
+	16 in TR 101 202: try 32, then 16, and choose the form where the number of names is that of eventIds."""
 	ids = []
 	if j < capat:
 		taps, j = _taps(b, j + 1, capat, b[j])
@@ -474,9 +474,9 @@ def _flux(o, info, b, j, capat):
 
 
 def nume_sigur(octeti):
-	"""Un nume din carusel -> textul folosit pe disc, sau None cand nu se poate folosi fara risc: gol, "." sau "..", cu
-	"/" sau "\\", cu caractere de control sau NUL in mijloc, mai lung de MAX_NUME octeti. Terminatorul NUL de la capat
-	(unele carusele il pun) se scoate. UTF-8, altfel Latin-1."""
+	"""A name from the carousel -> the text used on disk, or None when it cannot be used safely: empty, "." or "..", with "/"
+	or "\\", with control characters or NUL in the middle, longer than MAX_NUME bytes. The NUL terminator at the end (some
+	carousels include it) is removed. UTF-8, otherwise Latin-1."""
 	b = bytes(octeti).rstrip(b"\0")
 	if not b or len(b) > MAX_NUME:
 		return None
@@ -489,11 +489,11 @@ def nume_sigur(octeti):
 	return t
 
 
-# ---------------------------------------------------------------- modulul si caruselul
+# ---------------------------------------------------------------- module and carousel
 
 class Modul(object):
-	"""Un modul (downloadId, moduleId) in versiunea anuntata de DII: blocurile (cate `bloc` octeti, ultimul mai scurt),
-	apoi, intreg, datele (decomprimate daca DII-ul o cere) si obiectele BIOP. `octeti` = cat tine in memorie."""
+	"""A module (downloadId, moduleId) in the version announced by DII: blocks (how many `bloc` bytes, the last one shorter),
+	then, whole, the data (decompressed if the DII requires it) and BIOP objects. `octeti` = how much fits in memory."""
 
 	def __init__(self, descarcare, info, bloc):
 		self.descarcare = descarcare
@@ -513,13 +513,13 @@ class Modul(object):
 		return self.bloc if nr < self.n - 1 else self.marime - self.bloc * (self.n - 1)
 
 	def pune(self, nr, date):
-		"""Un bloc DDB. -> True cand modulul s-a umplut (atunci se cheama incheie())."""
+		"""A DDB block. -> True when the module is filled (then finish() is called)."""
 		self.blocuri[nr] = date
 		self.octeti += len(date)
 		return len(self.blocuri) == self.n
 
 	def incheie(self):
-		"""Blocurile -> datele si obiectele BIOP; blocurile se elibereaza. -> True daca modulul e bun."""
+		"""Blocks -> data and BIOP objects; blocks are released. -> True if the module is good."""
 		date = b"".join(self.blocuri[k] for k in range(self.n))
 		self.blocuri = {}
 		self.octeti = 0
@@ -550,24 +550,24 @@ class Modul(object):
 
 
 class Carusel(object):
-	"""Starea unui carusel de obiecte, hranita cu sectiuni (sectiune(s, pid)), de pe un singur fir. Nu citeste nimic
-	singura si nu scrie nimic pe disc: arbore() da arborele de acum, scrie_arbore() il pune pe disc.
+	"""State of an object carousel, fed with sections (section(s, pid)), from a single thread. It does not read anything by
+	itself and does not write anything to disk: tree() gives the current tree, scrie_arbore() saves it to disk.
 
-	verifica_crc: CRC-ul se verifica in Python (rapid, prin zlib) pe fiecare sectiune folosita; o sectiune care repeta
-	una deja desfacuta (acelasi antet si acelasi CRC) sau un bloc pe care il avem deja se sar inainte de verificare."""
+	verifica_crc: CRC is verified in Python (fast, via zlib) on each used section; a section that repeats one
+	already unpacked (same header and same CRC) or a block we already have is skipped before verification."""
 
 	def __init__(self, verifica_crc=True, maxim=MAX_CARUSEL):
 		self.verifica_crc = verifica_crc
 		self.maxim = maxim
 		self.dsi = None
 		self.pid_dsi = None
-		self.dii = {}             # (downloadId, extensia sectiunii) -> DII-ul citit, cu "pid" si "ordine"
-		self.module = {}          # (downloadId, moduleId) -> Modul in versiunea ultimului DII
-		self.vechi = {}           # (downloadId, moduleId) -> Modul intreg de dinainte, pana e gata cel nou
-		self.asteptare = []       # (downloadId, moduleId, versiunea, nr, datele) venite inaintea DII-ului
+		self.dii = {}             # (downloadId, section extension) -> DII read, with "pid" and "order"
+		self.module = {}          # (downloadId, moduleId) -> Module in the version of the last DII
+		self.vechi = {}           # (downloadId, moduleId) -> Whole module from before, until the new one is ready
+		self.asteptare = []       # (downloadId, moduleId, version, nr, data) arrived before their DII
 		self.asteptare_octeti = 0
-		self.evenimente = []      # evenimentele de flux (0x3D), cele mai noi la coada
-		self.tinuti = 0           # octetii tinuti in module (blocuri si date)
+		self.evenimente = []      # stream events (0x3D), newest at the queue
+		self.tinuti = 0           # bytes held in modules (blocks and data)
 		self.versiune = 0
 		self.erori = []
 		self._repetari = {}
@@ -575,11 +575,11 @@ class Carusel(object):
 		self.contoare = {"sectiuni": 0, "alte": 0, "stricate": 0, "crc": 0, "dsi": 0, "dii": 0, "ddb": 0, "blocuri": 0,
 			"dubluri": 0, "asteptare": 0, "evenimente": 0, "actualizari": 0, "prea_mult": 0, "module_gata": 0}
 
-	# ------------------------------------------------ intrarea
+	# ------------------------------------------------ input
 
 	def sectiune(self, s, pid=None):
-		"""O sectiune citita din demux sau din captura (cu sau fara umplutura dupa ea). -> True cand arborele s-a schimbat
-		(un modul nou intreg, alt DSI)."""
+		"""A section read from the demux or capture (with or without padding). -> True when the tree has changed (a new
+		complete module, different DSI)."""
 		self.contoare["sectiuni"] += 1
 		b = bytes(s or b"")
 		if len(b) < 12 or b[0] not in (TID_DSI_DII, TID_DDB, TID_EVENIMENTE):
@@ -642,8 +642,8 @@ class Carusel(object):
 			self._eroare("DII stricat")
 			return False
 		self.contoare["dii"] += 1
-		# un DII se recunoaste dupa downloadId si partea "identification" a transactionId-ului (bitii 1-15, TS 102 809
-		# B.2.5.2): bitul 0 si bitii de sus se schimba la fiecare actualizare a lui
+		# A DII is recognized by downloadId and the "identification" part of the transactionId (bits 1-15, TS
+		# 102 809 B.2.5.2): bit 0 and the upper bits change with every update.
 		cheie_dii = (d["descarcare"], d["tranzactie"] & 0xFFFE)
 		vechi = self.dii.get(cheie_dii)
 		if vechi is not None and vechi["tranzactie"] != d["tranzactie"]:
@@ -771,10 +771,10 @@ class Carusel(object):
 		del self.evenimente[:-MAX_EVENIMENTE]
 		return False
 
-	# ------------------------------------------------ iesirea
+	# ------------------------------------------------ output
 
 	def modul_gata(self, descarcare, modul):
-		"""Versiunea intreaga cea mai noua a modulului, sau None."""
+		"""The newest complete version of the module, or None."""
 		cheie = (descarcare, modul)
 		m = self.module.get(cheie)
 		if m is not None and m.gata():
@@ -782,7 +782,7 @@ class Carusel(object):
 		return self.vechi.get(cheie)
 
 	def obiect(self, ior):
-		"""Obiectul la care trimite un IOR -> (obiectul, None) sau (None, ce lipseste)."""
+		"""The object an IOR points to -> (object, None) or (None, missing part)."""
 		if ior is None or ior.get("modul") is None:
 			return None, "fara locatie"
 		m = self.modul_gata(ior["carusel"], ior["modul"])
@@ -794,14 +794,14 @@ class Carusel(object):
 		return o, None
 
 	def module_lipsa(self):
-		"""Modulele ultimului DII care nu sunt inca intregi (nici in versiunea veche)."""
+		"""Modules of the last DII that are not yet complete (nor in the old version)."""
 		return sorted(m.id for k, m in self.module.items() if self.modul_gata(*k) is None)
 
 	def arbore(self, maxim_fisiere=MAX_FISIERE, maxim_octeti=MAX_ARBORE_OCTETI, maxim_adancime=MAX_ADANCIME):
-		"""Arborele de acum, pornit din poarta serviciului (DSI) -> {"complet", "fisiere": [(calea ca tuplu de nume,
-		obiectul)], "dosare": [cai, parintii inaintea copiilor], "fluxuri": [(cale, obiect)], "lipsa": [ce lipseste],
-		"erori": [...], "octeti"}. Fiecare dosar se deschide o singura data (buclele si dosarele legate de doua ori se
-		opresc si se spun); numele respinse de nume_sigur nu intra."""
+		"""The current tree, started from the service gate (DSI) -> {"complete", "files": [(path as tuple of names,
+		object)], "folders": [paths, parents before children], "streams": [(path, object)], "missing": [what is missing],
+		"errors": [...], "bytes"}. Each folder is opened only once (loops and folders linked twice are stopped and
+		reported); names rejected by nume_sigur are not included."""
 		rez = {"complet": False, "fisiere": [], "dosare": [], "fluxuri": [], "lipsa": [], "erori": [], "octeti": 0}
 		if self.dsi is None:
 			rez["lipsa"].append("DSI")
@@ -867,14 +867,14 @@ class Carusel(object):
 		return rez
 
 
-# ---------------------------------------------------------------- arborele pe disc
+# ---------------------------------------------------------------- disk tree
 
 _INTERZISE_WINDOWS = u'<>:"|?*'
 
 
 def _pe_disc(nume):
-	"""Numele (deja trecut prin nume_sigur) pe sistemul de fisiere de aici: pe Windows (rularea pe PC) caracterele pe
-	care Windows nu le primeste devin "_"; pe receptor numele ramane cum e."""
+	"""The name (already passed through nume_sigur) on the local file system: on Windows (running on PC) characters that
+	Windows does not accept become "_"; on the receiver the name remains as is."""
 	if os.name == "nt":
 		return u"".join(u"_" if ch in _INTERZISE_WINDOWS else ch for ch in nume)
 	return nume
@@ -888,9 +888,9 @@ def _sterge(cale):
 
 
 def scrie_arbore(arbore, dosar):
-	"""Arborele -> dosar. Se scrie intai in dosar + ".nou" (sters inainte, deci nou si gol), cu O_EXCL si fara a urma
-	legaturi simbolice; apoi dosarul vechi devine dosar + ".vechi", cel nou ia locul lui, iar cel vechi se sterge. ->
-	(fisiere scrise, erori)."""
+	"""Tree -> folder. Written first to folder + ".new" (deleted beforehand, so new and empty), with O_EXCL and without following
+	symbolic links; then the old folder becomes folder + ".old", the new one takes its place, and the old one is deleted. ->
+	(files written, errors)."""
 	nou, vechi = dosar + ".nou", dosar + ".vechi"
 	_sterge(nou)
 	_sterge(vechi)
@@ -925,8 +925,8 @@ def scrie_arbore(arbore, dosar):
 
 
 def manifest(carusel, arbore, extra=None):
-	"""Ce se scrie langa arbore (dosar + ".json"): DSI-ul, modulele, fisierele (cu tipul continutului), fluxurile si
-	evenimentele lor, ce lipseste, erorile, contoarele, ultimele evenimente de flux."""
+	"""What is written next to the tree (folder + ".json"): the DSI, modules, files (with content type), streams
+	and their events, missing parts, errors, counters, last stream events."""
 	m = {"complet": arbore["complet"], "dsi": None, "module": [], "fisiere": [], "dosare": [], "fluxuri": [],
 		"lipsa": list(arbore["lipsa"]), "erori": list(carusel.erori) + list(arbore["erori"]),
 		"contoare": dict(carusel.contoare), "octeti_tinuti": carusel.tinuti, "versiune": carusel.versiune,
@@ -953,13 +953,13 @@ def scrie_json(cale, date):
 	os.replace(cale + ".nou", cale)
 
 
-# ---------------------------------------------------------------- PMT, AIT si pista DSI-ului
+# ---------------------------------------------------------------- PMT, AIT and DSI track
 
 def harta_pmt(s):
-	"""Sectiunea PMT -> {"program", "etichete": {component_tag (0x52): PID}, "asocieri": {association_tag (0x14): PID},
-	"amanate": [association_tag-urile din deferred_association_tags_descriptor (0x15), pe alt serviciu], "carusele":
-	[PID-urile pistelor de carusel, in ordinea din PMT], "ait": PID-ul AIT sau None, "carusel_id": din prima bucla,
-	"piste": [{"pid", "tip", "tag", "carusel_id", "date"}]}, sau None."""
+	"""PMT section -> {"program", "labels": {component_tag (0x52): PID}, "associations": {association_tag (0x14): PID},
+	"deferred": [association_tags from deferred_association_tags_descriptor (0x15), on another service], "carousels":
+	[PIDs of carousel tracks, in the order from PMT], "ait": AIT PID or None, "carusel_id": from the first loop,
+	"tracks": [{"pid", "type", "tag", "carusel_id", "data"}]}, or None."""
 	s = A.sectiune(s)
 	if s is None or s[0] != 0x02 or len(s) < 16:
 		return None
@@ -998,7 +998,7 @@ def harta_pmt(s):
 
 
 def transport_carusel(aplicatie):
-	"""Primul transport prin carusel (protocol 0x0001) al aplicatiei din AIT (forma HdsAnalizaFlux.citeste_ait), sau
+	"""First transport via carousel (0x0001 protocol) of the application from AIT (HdsAnalizaFlux.citeste_ait form), or
 	None."""
 	for t in (aplicatie or {}).get("transporturi") or ():
 		if t.get("protocol") == PROTOCOL_CARUSEL:
@@ -1007,9 +1007,9 @@ def transport_carusel(aplicatie):
 
 
 def pid_dsi(harta, aplicatie=None):
-	"""PID-ul pistei cu DSI-ul: pentru o aplicatie din AIT, pista cu component_tag-ul transportului ei prin carusel
-	(numai pe acest serviciu: un transport cu remote_connection = 1 da None); fara aplicatie, prima pista de carusel de
-	obiecte din PMT (0x0B sau data_broadcast_id de carusel). -> (PID sau None, motivul)."""
+	"""DSI track PID: for an AIT application, the track with the component_tag of its carousel transport (only on
+	this service: a transport with remote_connection = 1 returns None); without an application, the first object carousel
+	track from the PMT (0x0B or carousel data_broadcast_id). -> (PID or None, reason)."""
 	if not harta:
 		return None, "fara PMT"
 	if aplicatie is not None:
@@ -1029,9 +1029,9 @@ def pid_dsi(harta, aplicatie=None):
 
 
 def pid_pentru_eticheta(harta, eticheta, pid_rezerva):
-	"""association_tag dintr-un tap -> PID-ul pistei: intai association_tag_descriptor (0x14), apoi octetul de jos =
-	component_tag (TS 102 809 B.3.2, TR 101 202 4.7.7.3); altfel pid_rezerva (pista DSI-ului). Un tag din
-	deferred_association_tags_descriptor (pe alt serviciu) nu se urmeaza: tot pid_rezerva."""
+	"""association_tag from a tap -> track PID: first association_tag_descriptor (0x14), then the low byte =
+	component_tag (TS 102 809 B.3.2, TR 101 202 4.7.7.3); otherwise pid_rezerva (DSI track). A tag from
+	deferred_association_tags_descriptor (on another service) is not followed: all pid_rezerva."""
 	if harta and eticheta is not None:
 		if eticheta in harta.get("asocieri", {}):
 			return harta["asocieri"][eticheta]
@@ -1041,7 +1041,7 @@ def pid_pentru_eticheta(harta, eticheta, pid_rezerva):
 
 
 def piste_module(carusel, harta):
-	"""PID-urile pe care vin blocurile modulelor de acum (din tap-urile BIOP_OBJECT_USE), fara pista DSI-ului."""
+	"""PIDs on which current module blocks arrive (from BIOP_OBJECT_USE taps), excluding the DSI track."""
 	rez = []
 	for m in carusel.module.values():
 		pid = pid_pentru_eticheta(harta, m.info.get("eticheta"), carusel.pid_dsi)
@@ -1050,19 +1050,19 @@ def piste_module(carusel, harta):
 	return rez
 
 
-# ---------------------------------------------------------------- fisierul de captura
+# ---------------------------------------------------------------- capture file
 
-# Forma fisierului (o scrie unealta de captura de pe receptor): MAGIC, apoi inregistrari: tipul (1 octet) si lungimea
-# (4 octeti, big-endian), apoi continutul. R_ANTET si R_SFARSIT: JSON in UTF-8 (canalul, PID-urile, demux-ul, starea
-# demux-ului inainte si dupa, contoarele). R_SECTIUNE: milisecundele de la inceput (4 octeti), PID-ul (2 octeti), apoi
-# sectiunea asa cum a dat-o demux-ul. O captura oprita la mijloc se citeste pana la ultima inregistrare intreaga.
+# File format (written by the capture tool on the receiver): MAGIC, then records: type (1 byte) and length (4
+# bytes, big-endian), then content. R_ANTET and R_SFARSIT: JSON in UTF-8 (channel, PIDs, demux, demux state
+# before and after, counters). R_SECTIUNE: milliseconds from the start (4 bytes), PID (2 bytes), then the
+# section as provided by the demux. A capture stopped in the middle is read until the last complete record.
 MAGIC = b"HDSCAR1\n"
 R_ANTET, R_SECTIUNE, R_SFARSIT = 1, 2, 3
 MAX_INREGISTRARE = 1024 * 1024
 
 
 def citeste_captura(cale):
-	"""Fisierul de captura -> ("antet", dict) / ("sectiune", ms, pid, octeti) / ("sfarsit", dict), in ordine."""
+	"""Capture file -> ("header", dict) / ("section", ms, pid, bytes) / ("end", dict), in order."""
 	with open(cale, "rb") as f:
 		if f.read(len(MAGIC)) != MAGIC:
 			raise ValueError("nu e o captura de carusel")
@@ -1087,7 +1087,7 @@ def citeste_captura(cale):
 
 
 def din_captura(cale, dosar, verifica_crc=True):
-	"""Captura de pe receptor -> arborele in `dosar` si manifestul in dosar + ".json". -> manifestul."""
+	"""Capture from the receiver -> tree in `dosar` and manifest in folder + ".json". -> the manifest."""
 	antet, sfarsit = {}, {}
 	car = Carusel(verifica_crc=verifica_crc)
 	harta, ait = None, None
@@ -1136,7 +1136,7 @@ def main(argv=None):
 	p.add_argument("--fara-crc", action="store_true", help="nu verifica CRC-ul sectiunilor")
 	a = p.parse_args(argv)
 	try:
-		sys.stdout.reconfigure(errors="replace")   # o consola care nu stie un caracter din nume nu opreste rezumatul
+		sys.stdout.reconfigure(errors="replace")   # a console that does not recognize a character in a name does not stop the summary
 	except (AttributeError, ValueError):
 		pass
 	m = din_captura(a.captura, a.dosar, verifica_crc=not a.fara_crc)

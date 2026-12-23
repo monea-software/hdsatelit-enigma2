@@ -2,62 +2,62 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsMotorPlafon.py - cat asteapta nucleul semnalul dupa comanda de motor cand nu stie de unde pleaca antena.
+# HdsMotorPlafon.py - how long the kernel waits for the signal after a motor command when it doesn't know where the antenna is starting from.
 #
-# De ce (prima pornire dupa flash-ul 0.3.0): pozitia antenei nu se reda dupa flash (Components/
-# HdsMotorPozitie.py), deci la primul acord nucleul nu stie plecarea (curRotorPos = -1). In ramura obisnuita a motorului
-# (lib/dvb/sec.cpp:855-910) timpul maxim ramane atunci config.sec.motor_running_timeout = 360 s (NimManager.py:1103),
-# iar bucla asteapta semnalul pana la el: ecranul a stat ~6 minute pe rotire, fara semnal. Cu plecarea stiuta nucleul
-# isi calculeaza singur timpul (0,5 grade pe secunda, sec.cpp:857-866) si parametrul nu conteaza.
+# Why (first startup after 0.3.0 flash): antenna position is not restored after flash (Components/
+# HdsMotorPozitie.py), so at the first tune the kernel doesn't know the departure (curRotorPos = -1). In the usual motor branch
+# (lib/dvb/sec.cpp:855-910) the maximum time remains then config.sec.motor_running_timeout = 360 s (NimManager.py:1103), and the loop
+# waits for the signal until then: the screen stayed ~6 minutes on rotation, without signal. With the departure known the kernel
+# calculates the time by itself (0,5 degrees per second, sec.cpp:857-866) and the parameter doesn't matter.
 #
-# Ce face: pune in nucleu (eDVBSatelliteEquipmentControl.setParam(MOTOR_RUNNING_TIMEOUT)) un plafon calculat:
-#   - arcul: gradele de motor (unghiul orar USALS, Components/HdsMotorViteza.unghiMotor) de la marginea arcului vizibil
-#     cea mai departata (elevatia ELEVATIE_MIN) pana la tinta, pentru cea mai rea tinta din lista tunerului. Parametrul e
-#     unul singur pentru toate tunerele si toate tintele (tinta se afla abia in sec.cpp, la acord), deci se ia cel mai
-#     lung drum posibil; fara sateliti vizibili in lista, tot arcul vizibil;
-#   - viteza: cea mai mica dintre cele doua directii ale modelului invatat din mutarile adevarate ale motorului
-#     (Components/HdsMotorViteza.Calibrare); pana la prima mutare masurata modelul da presupunerea lui (1,2 grade pe
-#     secunda), care tine loc de valoarea prudenta;
-#   - plafonul = t0 (pornirea si confirmarea semnalului, din acelasi model) + MARJA * arc / viteza + REZERVA_S, rotunjit
-#     in sus, intre PLAFON_MIN_S si valoarea din setari. O asteptare prea scurta costa putin: motorul isi termina drumul
-#     oricum (comanda 6E e un drum pana la un unghi), iar Components/HdsMotorPozitie.py trimite comanda o data din nou
-#     cand mutarea s-a terminat fara semnal.
-# Ramura cu masurarea curentului (sec.cpp:841) foloseste acelasi parametru la FIECARE mutare, si cu plecarea stiuta: de
-# aceea plafonul acopera tot drumul posibil, nu o mutare obisnuita.
+# What it does: puts in the kernel (eDVBSatelliteEquipmentControl.setParam(MOTOR_RUNNING_TIMEOUT)) a calculated ceiling:
+#   - arc: motor degrees (USALS hour angle, Components/HdsMotorViteza.unghiMotor) from the furthest edge of the visible
+#     arc (elevation ELEVATIE_MIN) to the target, for the worst target in the tuner list. The parameter is one for
+#     all tuners and all targets (target is found only in sec.cpp, at tuning), so the longest possible path is
+#     taken; without visible satellites in the list, the whole visible arc;
+#   - speed: the smallest of the two directions of the model learned from actual motor moves
+#     (Components/HdsMotorViteza.Calibration); until the first measured move, the model gives its assumption (1,2 degrees
+#     per second), which acts as a prudent value;
+#   - ceiling = t0 (startup and signal confirmation, from the same model) + MARGIN * arc / speed + REZERVA_S, rounded up,
+#     between PLAFON_MIN_S and the value in settings. A too short wait costs little: the motor finishes its path anyway (6E
+#     command is a path to an angle), and Components/HdsMotorPozitie.py sends the command once again when the move
+#     finished without signal. The branch with
+# current measurement (sec.cpp:841) uses the same parameter at EVERY move, even with the departure known: that is why the
+# ceiling covers the entire possible path, not an ordinary move.
 #
-# Setarea omului: plafonul se pune numai cat config.sec.motor_running_timeout are valoarea implicita (360). Daca omul a
-# schimbat-o, valoarea lui ramane in nucleu (o pune notificatorul din NimManager.py:1104) si aici nu se atinge nimic.
-# Fara coordonatele locului (locul antenei nestabilit, Components/HdsLocul.py) arcul nu se poate calcula: ramane valoarea
-# din setari.
+# The man's setting: the ceiling is set only as long as config.sec.motor_running_timeout has the default value (360). If the man changed
+# it, his value remains in the kernel (it is set by the notifier from NimManager.py:1104) and nothing is touched here. Without the
+# location coordinates (antenna location not established, Components/HdsLocul.py) the arc cannot be calculated: the value from settings
+# remains.
 #
-# Cand se calculeaza: la pornire, inaintea primului zap (HdsMotorPozitie.restaureaza) si din bataia de 2 s a aceluiasi
-# modul; calculul se reface numai cand se schimba amprenta (tunerele cu motor, coordonatele, modelul vitezei), deci si
-# dupa fiecare mutare invatata si dupa schimbarea locului. La import nu se atinge nimic din enigma.
+# When it is calculated: at startup, before the first zap (HdsMotorPozitie.restore) and from the 2 s beat of the same module;
+# the calculation is redone only when the fingerprint changes (motors with tuners, coordinates, speed model), so also
+# after each learned move and after changing the location. At import nothing from enigma is touched.
 #
-# Motorul pe 18 V (lib/dvb/hdsrotire.h): pe tunerele care nu masoara curentul motorului, sec.cpp roteste motorul pe
-# 18 V si, spre o tinta pe 13 V, tine 18 V cat dureaza mutarea estimata. Tot de aici (aceeasi bataie, aceeasi amprenta)
-# primeste nucleul viteza invatata a fiecarui motor pe cele doua directii (hdsSetRotorModel) si marginile arcului vizibil
-# in unghiuri de motor (hdsSetRotorArc, pentru plecarea necunoscuta), indiferent de setarea timpului maxim.
+# Motor on 18 V (lib/dvb/hdsrotire.h): on tuners that do not measure motor current, sec.cpp rotates the motor on 18 V
+# and, towards a target on 13 V, keeps 18 V for the duration of the estimated move. Also from here (same beat, same fingerprint)
+# the kernel receives the learned speed of each motor on the two directions (hdsSetRotorModel) and the edges of the visible
+# arc in motor angles (hdsSetRotorArc, for unknown departure), regardless of the maximum time setting.
 #
-# Proba de semnal dinaintea comenzii (lib/dvb/hdsrotire.h): cu plecarea necunoscuta si tinta pe 13 V, nucleul incearca
-# intai transponderul tintei cu antena pe loc si, daca il prinde, nu mai trimite comanda. O blocare pe acelasi
-# transponder al altui satelit ar lasa antena acolo cu pozitia crezuta gresita, de aceea proba se face numai pe un
-# transponder fara geaman pe alt satelit al motorului. Lista transponderelor satelitilor motorului (satellites.xml, fara
-# satelitii de sub orizont cand locul se stie) o pune tot de aici (hdsSetRotorTransponders), din aceeasi bataie, numai
-# cand se schimba satelitii motorului, locul sau lista citita de NimManager. Fara lista nucleul nu face proba.
+# Signal test before command (lib/dvb/hdsrotire.h): with unknown departure and target on 13 V, the kernel first tries the target
+# transponder with the antenna in place and, if it catches it, it doesn't send the command. A lock on the same transponder
+# of another satellite would leave the antenna there with the wrong believed position, that is why the test is done only on a
+# transponder without a twin on another motor satellite. The list of motor satellite transponders (satellites.xml, without satellites
+# below the horizon when the location is known) is also put from here (hdsSetRotorTransponders), from the same beat, only when the motor
+# satellites, the location or the list read by NimManager changes. Without the list the kernel does not perform the test.
 import math
 
 from Components import DishMath
 from Components import HdsMotorTuner as T
 from Components import HdsMotorViteza as V
 
-# marginea arcului vizibil: satelitul la orizont (elevatia observata, cu refractia, ca in DishMath)
+# edge of the visible arc: satellite at the horizon (observed elevation, with refraction, as in DishMath)
 ELEVATIE_MIN = 0.0
-# cat se adauga peste drumul la viteza invatata (a fost masurata pe mutari adevarate, in directia cea mai inceata)
+# how much to add over the travel at learned speed (measured on real moves, in the slowest direction)
 MARJA = 1.1
 REZERVA_S = 3.0
 PLAFON_MIN_S = 30
-# config.sec.motor_running_timeout implicit (NimManager.py:1103), cand setarea nu se poate citi
+# default config.sec.motor_running_timeout (NimManager.py:1103), when the setting cannot be read
 IMPLICIT_S = 360
 
 
@@ -65,7 +65,7 @@ def jurnal(text):
 	print("[HdsMotorPlafon] %s" % text)
 
 
-# ------------------------------------------------------------------ geometria
+# ------------------------------------------------------------------ geometry
 
 def _elevatie(sat_grade, lat, lon):
 	try:
@@ -75,13 +75,13 @@ def _elevatie(sat_grade, lat, lon):
 
 
 def vizibil(sat_grade, lat, lon):
-	"""True daca satelitul de la `sat_grade` (est pozitiv) e deasupra orizontului din locul (lat, lon)"""
+	"""True if the satellite at `sat_grade` (east positive) is above the horizon from the location (lat, lon)"""
 	return _elevatie(sat_grade, lat, lon) >= ELEVATIE_MIN
 
 
 def margini(lat, lon):
-	"""(unghiul motorului la marginea de vest, la marginea de est) ale arcului vizibil din locul (lat nord pozitiv, lon
-	est pozitiv), in grade de motor, est pozitiv; None daca din acest loc nu se vede niciun satelit"""
+	"""(motor angle at the west edge, at the east edge) of the visible arc from the location (lat north positive, lon east
+	positive), in motor degrees, east positive; None if no satellite is visible from this location"""
 	if not vizibil(lon, lat, lon):
 		return None
 	unghiuri = []
@@ -101,9 +101,9 @@ def margini(lat, lon):
 
 
 def arcMaxim(lat, lon, tinte):
-	"""gradele de motor ale celui mai lung drum posibil cand plecarea nu se stie: de la marginea arcului vizibil cea mai
-	departata pana la tinta, pentru cea mai rea dintre `tinte` (grade, est pozitiv) aflate deasupra orizontului; fara
-	nicio tinta vizibila, tot arcul. None daca locul nu vede niciun satelit."""
+	"""motor degrees of the longest possible path when departure is unknown: from the furthest edge of the visible
+	arc to the target, for the worst of `tinte` (degrees, east positive) located above the horizon; without any
+	visible target, the whole arc. None if the location sees no satellite."""
 	m = margini(lat, lon)
 	if m is None:
 		return None
@@ -122,13 +122,13 @@ def arcMaxim(lat, lon, tinte):
 
 
 def secunde(arc, viteza, t0):
-	"""plafonul in secunde intregi (in sus) pentru drumul `arc` (grade de motor) la `viteza` (grade pe secunda)"""
+	"""ceiling in whole seconds (upwards) for path `arc` (motor degrees) at `viteza` (degrees per second)"""
 	viteza = max(V.VITEZA_MIN, float(viteza))
 	return int(math.ceil(max(0.0, t0) + MARJA * max(0.0, arc) / viteza + REZERVA_S))
 
 
 def plafonSlot(slot):
-	"""{"secunde", "arc", "viteza", "t0", "invatata"} pentru tunerul cu motor `slot`, sau None cand locul nu se stie"""
+	"""{"seconds", "arc", "speed", "t0", "learned"} for the motor tuner `slot`, or None when the location is unknown"""
 	loc = T.coordonateUsalsNumere(slot)
 	if loc is None:
 		return None
@@ -144,7 +144,7 @@ def plafonSlot(slot):
 
 
 def calculeaza():
-	"""(secunde, {slot: detalii}) cu cel mai mare plafon dintre tunerele cu motor, sau (None, {}) cand nu se poate"""
+	"""(seconds, {slot: details}) with the largest ceiling among motor tuners, or (None, {}) when not possible"""
 	detalii = {}
 	for slot, _nume in T.tunereCuMotor():
 		try:
@@ -159,7 +159,7 @@ def calculeaza():
 	return max(d["secunde"] for d in detalii.values()), detalii
 
 
-# ------------------------------------------------------------------ punerea in nucleu
+# ------------------------------------------------------------------ putting into kernel
 
 def _clasaSec():
 	try:
@@ -173,7 +173,7 @@ def _clasaSec():
 
 
 def setareOm():
-	"""(valoarea, valoarea implicita) din config.sec.motor_running_timeout, sau None cand nu se poate citi"""
+	"""(value, default value) from config.sec.motor_running_timeout, or None when it cannot be read"""
 	try:
 		from Components.config import config
 		element = config.sec.motor_running_timeout
@@ -187,7 +187,7 @@ class Plafon(object):
 		self.amprenta = None
 		self.calculat = None
 		self.detalii = {}
-		# ce am pus noi in nucleu (secunde), None = nimic
+		# what we put in the kernel (seconds), None = nothing
 		self.aplicat = None
 		self._lasat_omului = None
 
@@ -200,7 +200,7 @@ class Plafon(object):
 		return tuple(parti)
 
 	def aplica(self):
-		"""pune plafonul in nucleu (sau lasa valoarea omului); intoarce secundele puse de noi, sau None"""
+		"""sets the ceiling in the core (or leaves the user's value); returns the seconds set by us, or None"""
 		clasa = _clasaSec()
 		setare = setareOm()
 		if clasa is None or setare is None:
@@ -210,7 +210,7 @@ class Plafon(object):
 			if self._lasat_omului != valoare:
 				self._lasat_omului = valoare
 				jurnal("timpul maxim al motorului e ales in setari (%d s); plafonul calculat nu se foloseste" % valoare)
-			# valoarea omului e deja in nucleu: notificatorul din NimManager.py:1104 a pus-o la schimbare
+			# user's value is already in the core: the notifier in NimManager.py:1104 set it upon change
 			self.aplicat = None
 			return None
 		self._lasat_omului = None
@@ -225,7 +225,7 @@ class Plafon(object):
 			self.aplicat = None
 			return None
 		bun = max(PLAFON_MIN_S, min(valoare, self.calculat))
-		# la fiecare bataie: o atribuire in nucleu; notificatorul setarii o poate fi rescris intre timp
+		# at every heartbeat: an assignment in the core; the setting notifier might have overwritten it in the meantime
 		clasa.setParam(clasa.MOTOR_RUNNING_TIMEOUT, bun)
 		if bun != self.aplicat:
 			self.aplicat = bun
@@ -247,7 +247,7 @@ def plafon():
 	return _unic
 
 
-# ------------------------------------------------------------------ modelul motorului in nucleu
+# ------------------------------------------------------------------ motor model in kernel
 
 _margini_cache = {}
 
@@ -260,7 +260,7 @@ def _marginiLoc(lat, lon):
 
 
 def _secCuModel():
-	"""nucleul, daca stie de modelul motorului (lib/dvb/hdsrotire.h); altfel None (imagine veche)"""
+	"""the core, if it knows the motor model (lib/dvb/hdsrotire.h); otherwise None (old image)"""
 	sec = T.controlSec()
 	if sec is None or not hasattr(sec, "hdsSetRotorModel") or not hasattr(sec, "hdsSetRotorArc"):
 		return None
@@ -268,8 +268,8 @@ def _secCuModel():
 
 
 def valoriModel():
-	"""[(slot, viteza spre est, viteza spre vest (miimi de grad de motor pe secunda), marginea de vest, marginea de est
-	(zecimi de grad de motor; 0, 0 = locul nu se stie))] pentru tunerele cu motor"""
+	"""[(slot, speed east, speed west (thousandths of a motor degree per second), west edge, east edge
+	(tenths of a motor degree; 0, 0 = location unknown))] for motor tuners"""
 	valori = []
 	for slot, _orbitali, loc in _intrariMotor():
 		model = V.calibrare().model(slot)
@@ -281,7 +281,7 @@ def valoriModel():
 
 
 class ModelNucleu(object):
-	"""pune modelul motorului in nucleu numai cand se schimba (amprenta = valorile puse)"""
+	"""sets the motor model in the core only when it changes (footprint = set values)"""
 
 	def __init__(self):
 		self.amprenta = None
@@ -315,7 +315,7 @@ def modelNucleu():
 
 
 def aplicaModelul():
-	"""modelul motorului in nucleu (nu arunca; aceeasi eroare se scrie o singura data)"""
+	"""motor model in the core (do not throw; the same error is written only once)"""
 	try:
 		rezultat = modelNucleu().aplica()
 		_ultima_eroare_model[0] = None
@@ -327,7 +327,7 @@ def aplicaModelul():
 		return None
 
 
-# ------------------------------------------------------------------ transponderele motorului in nucleu
+# ------------------------------------------------------------------ motor transponders in kernel
 
 def _nimmanager():
 	try:
@@ -338,8 +338,8 @@ def _nimmanager():
 
 
 def transpondereMotor(slot):
-	"""[(orbital, polarizare, frecventa kHz, rata simboluri/s)] ale satelitilor motorului de pe `slot`, din
-	satellites.xml asa cum il are NimManager, fara satelitii de sub orizont cand locul se stie"""
+	"""[(orbital, polarization, frequency kHz, symbol rate/s)] of the motor satellites on `slot`, from satellites.xml
+	as held by NimManager, excluding satellites below the horizon when the location is known"""
 	nm = _nimmanager()
 	if nm is None:
 		return []
@@ -365,38 +365,38 @@ def transpondereMotor(slot):
 
 
 def textTranspondere(lista):
-	"""lista ca text pentru hdsSetRotorTransponders: "orbital polarizare frecventa rata" despartite prin ';'"""
+	"""list as text for hdsSetRotorTransponders: "orbital polarization frequency rate" separated by ';'"""
 	return ";".join("%d %d %d %d" % x for x in lista)
 
 
 def _amprentaTranspondere():
-	"""ce schimba lista: tunerele cu motor, satelitii si locul fiecaruia, lista citita de NimManager (alt obiect la
-	recitirea satellites.xml)"""
+	"""what changes the list: motor tuners, satellites and the location of each, the list read by NimManager (different object upon
+	re-reading satellites.xml)"""
 	nm = _nimmanager()
 	parti = [id(getattr(nm, "transponders", None)) if nm is not None else None]
 	parti.extend(_intrariMotor())
 	return tuple(parti)
 
 
-# ------------------------------------------------------------------ intrarile amprentelor, tinute intre reconfigurari (PRF0212C)
-# Pe .129 (profilul firului principal in repaus) bataia de 2 s a pozitiei motorului facea de fiecare data cele trei
-# amprente de mai sus din setarile tunerelor: lista satelitilor motorului (NimManager.getRotorSatListForNim, care citeste
-# LNB-ul fiecarui satelit din satellites.xml in modul avansat), tunerele cu motor si locul antenei, adica ~60 % din
-# timpul bataii. Ele se schimba numai cand nucleul primeste alte setari: SecConfigure.update (dupa salvarea setarilor
-# tunerelor, a locului antenei, a LNB-ului) anunta reconfigurat() prin Components/HdsMotorPozitie, iar satellites.xml
-# recitit da alt obiect NimManager.transponders. Cheia: generatia reconfigurarilor, acel obiect si locul stabilit sau nu.
+# ------------------------------------------------------------------ footprint entries, kept between reconfigurations (PRF0212C)
+# On .129 (main thread profile at rest) the 2 s beat of the motor position made the three footprints above from tuner
+# settings every time: motor satellite list (NimManager.getRotorSatListForNim, which reads the LNB of each satellite from
+# satellites.xml in advanced mode), tuners with motor and antenna location, i.e., ~60 % of the beat time. They change
+# only when the kernel receives other settings: SecConfigure.update (after saving tuner settings, antenna location,
+# LNB) announces reconfigured() through Components/HdsMotorPozitie, and satellites.xml reread gives another object
+# NimManager.transponders. Key: generation of reconfigurations, that object and whether the location is established or not.
 _generatie = [0]
-_intrari = [None, ()]   # (cheia, intrarile)
+_intrari = [None, ()]   # (key, entries)
 
 
 def reconfigurat():
-	"""din SecConfigure.update (Components/HdsMotorPozitie.inainteDeReconfigurare / dupaReconfigurare): setarile tunerelor
-	din nucleu s-au schimbat, intrarile amprentelor se fac din nou la urmatoarea bataie"""
+	"""from SecConfigure.update (Components/HdsMotorPozitie.inainteDeReconfigurare / dupaReconfigurare): tuner settings
+	in the kernel have changed, footprint entries are made again at the next beat"""
 	_generatie[0] += 1
 
 
 def _intrariMotor():
-	"""((slot, (orbitalii satelitilor motorului), (latitudine, longitudine) sau None), ...) pentru tunerele cu motor"""
+	"""((slot, (motor satellite orbitals), (latitude, longitude) or None), ...) for motor tuners"""
 	nm = _nimmanager()
 	cheie = (_generatie[0], id(getattr(nm, "transponders", None)) if nm is not None else None, T._locStabilit())
 	if _intrari[0] != cheie:
@@ -407,7 +407,7 @@ def _intrariMotor():
 
 
 class TranspondereNucleu(object):
-	"""pune transponderele satelitilor motorului in nucleu numai cand se schimba amprenta"""
+	"""sets the motor satellite transponders in the core only when the footprint changes"""
 
 	def __init__(self):
 		self.amprenta = None
@@ -442,7 +442,7 @@ def transpondereNucleu():
 
 
 def aplicaTranspondere():
-	"""transponderele motorului in nucleu (nu arunca; aceeasi eroare se scrie o singura data)"""
+	"""motor transponders in the core (do not throw; the same error is written only once)"""
 	try:
 		rezultat = transpondereNucleu().aplica()
 		_ultima_eroare_tp[0] = None
@@ -455,8 +455,8 @@ def aplicaTranspondere():
 
 
 def aplica():
-	"""chemata de Components/HdsMotorPozitie.py (redarea si bataia de 2 s); nu arunca, iar aceeasi eroare se scrie in
-	jurnal o singura data (nu la fiecare bataie). Pune si modelul motorului si transponderele lui in nucleu."""
+	"""called by Components/HdsMotorPozitie.py (playback and 2s heartbeat); do not throw, and the same error is written
+	to the log only once (not at every heartbeat). Also sets the motor model and its transponders in the core."""
 	aplicaModelul()
 	aplicaTranspondere()
 	try:

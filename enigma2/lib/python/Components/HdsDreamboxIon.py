@@ -2,26 +2,26 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsDreamboxIon.py: setarea "Memoria ecranului si accelerarea (Dreambox)" (ION1, forum 529).
+# HdsDreamboxIon.py: setting "Screen memory and acceleration (Dreambox)" (ION1, forum 529).
 #
-# Numai pe Dreambox DM7080, DM820, DM900, DM920 si DM520 (configure.ac: HAVE_DREAMBOX_ION). Partea din C++
-# (lib/gdi/fb.cpp) hotaraste la pornirea interfetei, dupa fisierul /etc/enigma2/hds-dreambox-ion:
-#   - mereu, cu sau fara fisier (FBD5): daca memoria ecranului de la pornire e mai mica decat doua pagini
-#     1920x1080, C++ o cere driverului inainte de singura mapare (prima pornire a interfetei dupa pornirea
-#     receptorului nu se mai opreste);
-#   - fara fisier (din fabrica): nimic altceva;
-#   - cu fisier: ia memoria motorului 2D din /dev/ion si opreste curat interfata daca driverul muta memoria
-#     ecranului; orice esec lasa purtarea de fara fisier;
-#   - semnul /etc/enigma2/hds-dreambox-ion.pornire se scrie la pornire si se sterge de aici dupa 2 minute de
-#     interfata vie (sau de C++ la iesirea curata); gasit la pornirea urmatoare = pornirea cu optiunea nu a
-#     trait, iar C++ sterge singur fisierul setarii (fara bucla de reporniri pe un receptor la care nu se uita
-#     nimeni);
-#   - starea pornirii in /tmp/hds-dreambox-ion.stare: "pornit"/"oprit", un cod si detalii (jurnalul si asistenta).
-# Randul se arata numai unde C++ a scris starea (SystemInfo["HdsDreamboxIon"]), deci numai pe aceste Dreambox-uri.
-# Perechea web: randul e in ecranul "usage" din setup.xml, deci apare singur la /settings?id=usage (setari_web.py).
-# Schimbarea se vede la urmatoarea pornire a interfetei.
+# Only on Dreambox DM7080, DM820, DM900, DM920 and DM520 (configure.ac: HAVE_DREAMBOX_ION). The C++ part
+# (lib/gdi/fb.cpp) decides at interface startup, after file /etc/enigma2/hds-dreambox-ion:
+#   - always, with or without file (FBD5): if the boot screen memory is smaller than two 1920x1080 pages,
+#     C++ requests it from the driver before the single mapping (the first interface boot after receiver
+#     boot does not stop anymore);
+#   - without file (factory default): nothing else;
+#   - with file: takes the 2D engine memory from /dev/ion and cleanly stops the interface if the driver moves the screen
+#     memory; any failure leaves the behavior as without file;
+#   - sign /etc/enigma2/hds-dreambox-ion.pornire is written at boot and deleted from here after 2
+#     minutes of live interface (or by C++ at clean exit); found at next boot = boot with the option
+#     did not live, and C++ deletes the setting file itself (no reboot loop on a receiver no one is
+#     watching);
+#   - startup status in /tmp/hds-dreambox-ion.stare: "on"/"off", a code and details (log and support). The row is
+# shown only where C++ wrote the status (SystemInfo["HdsDreamboxIon"]), so only on these Dreamboxs. Web pair: the
+# row is in the "usage" screen from setup.xml, so it appears by itself at /settings?id=usage (setari_web.py).
+# The change is visible at the next interface startup.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc direct.
+# The file does not import anything from enigma2 on load: PC tests use it directly.
 
 import os
 
@@ -32,15 +32,15 @@ FEREASTRA_MS = 2 * 60 * 1000
 
 
 def pornita_in_setari():
-	"""True daca la urmatoarea pornire a interfetei calea noua are voie sa porneasca. Implicit: False."""
+	"""True if the new path is allowed to boot at the next interface boot. Default: False."""
 	return os.path.exists(FISIER_PORNIT)
 
 
 def seteaza(pornita):
-	"""Pune (pornita=True) sau scoate fisierul setarii. Pornirea scoate intai semnul vechi (alegerea omului porneste de
-	la capat), apoi scrie fisierul atomic: intr-un fisier alaturat, golit pe disc, mutat peste nume; o scriere cazuta nu
-	lasa niciodata fisierul setarii (pentru C++ simpla lui existenta inseamna Da). Intoarce True numai daca pe disc a
-	ramas exact alegerea ceruta."""
+	"""Sets (started=True) or removes the setting file. Booting first removes the old flag (human choice starts
+	over), then writes the file atomically: in a side file, flushed to disk, moved over the name; a failed write never
+	leaves the setting file (for C++ its mere existence means Yes). Returns True only if exactly the requested
+	choice remained on disk."""
 	nou = FISIER_PORNIT + '.nou'
 	try:
 		if pornita:
@@ -65,7 +65,7 @@ def seteaza(pornita):
 
 
 def stare(cale=None):
-	"""Ce a hotarat interfata la pornire: {'stare': 'pornit'|'oprit'|None, 'cod', 'detalii'}."""
+	"""What the interface decided at boot: {'status': 'started'|'stopped'|None, 'code', 'details'}."""
 	try:
 		with open(cale or FISIER_STARE) as f:
 			randuri = f.read(1000).split('\n')
@@ -80,12 +80,12 @@ def stare(cale=None):
 
 
 def disponibila(cale=None):
-	"""True numai unde C++ (construit cu HAVE_DREAMBOX_ION) a scris starea la pornire."""
+	"""True only where C++ (built with HAVE_DREAMBOX_ION) wrote the status at boot."""
 	return stare(cale)['stare'] is not None
 
 
 def inchideFereastra():
-	"""Interfata a trait 2 minute cu optiunea pornita: semnul se sterge, pornirea a mers."""
+	"""Interface lived for 2 minutes with the option started: flag is deleted, boot worked."""
 	try:
 		if os.path.exists(FISIER_SEMN):
 			os.remove(FISIER_SEMN)
@@ -100,9 +100,9 @@ TEXT_NESALVAT = 'Nu s-a putut salva setarea. Verifică spațiul liber și încea
 
 
 def _din_web():
-	"""True cand salvarea vine din pagina web de setari (setari_web.seteaza): acolo un OSError din save() e prins,
-	setarea se pune la loc si pagina spune ca nu s-a salvat. Pe televizor (ConfigListScreen.saveAll) un OSError ar
-	opri interfata, deci acolo se arata un mesaj."""
+	"""True when the save comes from the web settings page (setari_web.seteaza): there an OSError from save() is caught,
+	the setting is put back and the page says it was not saved. On TV (ConfigListScreen.saveAll) an OSError would stop
+	the interface, so a message is shown there."""
 	import sys
 	f = sys._getframe(1)
 	while f is not None:
@@ -113,7 +113,7 @@ def _din_web():
 
 
 def _esec():
-	"""Salvarea pe disc a cazut: in web OSError (raspunsul spune ca nu s-a salvat), altfel un mesaj pe televizor."""
+	"""Disk save failed: in web OSError (response says it was not saved), otherwise a message on TV."""
 	if _din_web():
 		raise OSError(TEXT_NESALVAT)
 	try:
@@ -125,8 +125,8 @@ def _esec():
 
 
 def salveaza(element, salveaza_valoarea):
-	"""save() al setarii: fisierul de pe disc e adevarul. Daca valoarea aleasa difera de fisier, se scrie fisierul; daca
-	scrierea cade, valoarea revine la ce e pe disc (si se salveaza asa), apoi esecul ajunge la om (_esec)."""
+	"""Setting's save(): the file on disk is the truth. If the chosen value differs from the file, the file is written; if the write
+	fails, the value reverts to what is on disk (and is saved as such), then the failure reaches the user (_esec)."""
 	ok = True
 	if bool(element.value) != pornita_in_setari():
 		ok = seteaza(bool(element.value))
@@ -138,7 +138,7 @@ def salveaza(element, salveaza_valoarea):
 
 
 def pornesteFereastra():
-	"""Daca C++ a scris semnul la aceasta pornire, il sterge dupa 2 minute (un ceas al buclei principale)."""
+	"""If C++ wrote the flag at this boot, it deletes it after 2 minutes (a main loop clock)."""
 	del _fereastra[:]
 	if not os.path.exists(FISIER_SEMN):
 		return False
@@ -155,9 +155,9 @@ def pornesteFereastra():
 
 
 def initConfig():
-	"""Din InitUsageConfig: config.usage.hds_dreambox_ion urmeaza fisierul (implicit Nu); salvarea din ecranul de setari
-	sau din web pune ori scoate fisierul (salveaza). SystemInfo["HdsDreamboxIon"] arata randul numai pe Dreambox-urile
-	cu aceasta cale."""
+	"""From InitUsageConfig: config.usage.hds_dreambox_ion follows the file (default No); saving from the settings
+	screen or web puts or removes the file (saves). SystemInfo["HdsDreamboxIon"] shows the row only on Dreamboxes
+	with this path."""
 	from Components.config import config, ConfigYesNo
 
 	class ConfigDreamboxIon(ConfigYesNo):

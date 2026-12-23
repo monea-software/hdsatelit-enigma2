@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from enigma import eRCInput, getPrevAsciiCode
 from Screens.Screen import Screen
 from Screens.MessageBox import MessageBox
@@ -49,8 +49,8 @@ class InputBox(Screen):
 
 		if self["input"].type == Input.TEXT:
 			self.onExecBegin.append(self.setKeyboardModeAscii)
-			# HDSatelit: tasta TEXT deschide tastatura de pe ecran cu textul de acum (OK ramane confirmarea casetei);
-			# scrierea cu cifrele, ca la SMS, ramane
+			# HDSatelit: TEXT key opens the on-screen keyboard with the current text (OK remains box confirmation);
+			# writing with digits, like SMS, remains
 			from Components.ActionMap import ActionMap
 			self["VirtualKB"] = ActionMap(["VirtualKeyboardActions"], {"showVirtualKeyboard": self.keyText}, -2)
 		else:
@@ -71,6 +71,32 @@ class InputBox(Screen):
 				self["input"].end()
 			except Exception:
 				pass
+
+	def hdsGestMouse(self, fel, x=None, y=None, **optiuni):
+		"""MOU1512A (Eduard 15.12 19:09: all mouse-driven): box has no list or OK button, so mouse entry and
+		confirmation were not possible. Click anywhere in box opens on-screen keyboard with current text (also
+		for numbers and PIN: keyboard digits); OK on keyboard enters text and auto-confirms box (like OK).
+		Right-click = cancel (common engine, EXIT)."""
+		if fel not in ("clic", "dublu"):
+			return None
+		from Screens.VirtualKeyBoard import VirtualKeyBoard
+		tip = self["input"].type
+		text = "" if tip == Input.PIN else self["input"].getText().strip()
+		self.session.openWithCallback(self._dinTastaturaMouse, VirtualKeyBoard, title=self["text"].getText(),
+			text=text, hdsSecret=self.hdsCampSecret)
+		return {"facut": "tastatura", "ecran": type(self).__name__}
+
+	def _dinTastaturaMouse(self, text=None):
+		if text is None:
+			return
+		if self["input"].type in (Input.PIN, Input.NUMBER):
+			text = "".join(c for c in text if c.isdigit())
+		self["input"].setText(text)
+		try:
+			self["input"].end()
+		except Exception:
+			pass
+		self.go()
 
 	def keyLeft(self):
 		self["input"].left()
@@ -130,10 +156,10 @@ class PinInput(InputBox):
 		self._hdsCasute()
 
 	def _hdsCasute(self):
-		"""THM0212A: cu tema Simplu PIN-ul se scrie in patru casute (macheta 10-tastatura-pin; skin_simplu.xml le pune in
-		locul campului): fiecare casuta arata cifra ei, vizibila ca in campul de pana acum, iar cea in care se scrie are
-		chenarul de accent. Casutele sunt marcate ca secrete (hdsSecret), ca si campul, deci asistenta nu le vede cifrele.
-		Alt numar de cifre decat patru sau alta tema: campul de pana acum, neschimbat."""
+		"""THM0212A: with Simple theme the PIN is written in four boxes (template 10-tastatura-pin; skin_simplu.xml puts them
+		in the field's place): each box shows its digit, visible as in the field until now, and the one being written in has
+		the accent border. Boxes are marked as secret (hdsSecret), like the field, so the assistant doesn't see their digits.
+		Number of digits other than four or another theme: field until now, unchanged."""
 		self.hdsCasute = False
 		try:
 			from Components.HdsTemaTv import esteSimplu
@@ -157,7 +183,7 @@ class PinInput(InputBox):
 
 	def _hdsArataCasute(self):
 		if self["casuta0"].instance is None:
-			# skinul nu are casutele (alta tema peste Simplu): campul ramane
+			# skin doesn't have the boxes (another theme over Simple): field remains
 			return
 		self["input"].hide()
 		self._hdsUmpleCasute()

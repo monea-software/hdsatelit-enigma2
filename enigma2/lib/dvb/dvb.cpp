@@ -1,5 +1,6 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #include <lib/base/eerror.h>
+#include <lib/base/hdsjurnal.h>
 #include <lib/base/filepush.h>
 #include <lib/dvb/idvb.h>
 #include <lib/dvb/dvb.h>
@@ -8,6 +9,7 @@
 #include <lib/dvb/specs.h>
 #include <lib/dvb/hdscedare.h>
 #include <lib/dvb/hdsunicable.h>
+#include <lib/dvb/hdsvtuner.h>
 
 #include <algorithm>
 #include <vector>
@@ -104,6 +106,8 @@ eDVBAllocatedFrontend::eDVBAllocatedFrontend(eDVBRegisteredFrontend *fe, eDVBReg
 eDVBAllocatedFrontend::~eDVBAllocatedFrontend()
 {
 	if (!m_fe) return;
+	if (m_hds_raw)
+		get().hdsRawReleased(hdsjurnal::monotonMs());
 	if (m_hds_root) {
 		HdsFbcProc io; HdsFbcChain chain;
 		m_fe->m_frontend->hdsFbcLeaseStop();
@@ -143,6 +147,16 @@ RESULT eDVBResourceManager::getInstance(ePtr<eDVBResourceManager> &ptr)
 	return -1;
 }
 
+int eDVBResourceManager::adapterForDemux(const iDVBDemux *demux)
+{
+	// Demux numbers are local to each adapter. Match the actual device without downcasting.
+	if (instance && demux)
+		for (auto i = instance->m_demux.begin(); i != instance->m_demux.end(); ++i)
+			if (i->m_demux == demux)
+				return i->m_demux->getAdapterNumber();
+	return -1;
+}
+
 ePtr<eDVBResourceManager> NewResourceManagerPtr(void)
 {
 	ePtr<eDVBResourceManager> ptr;
@@ -166,9 +180,9 @@ eDVBResourceManager::eDVBResourceManager()
 #if defined(__sh__)
 	hdsSparkPrimeDemux();
 #endif
-		/* puntea vtuner (lib/dvb/hdsvtuner.cpp, ca in enigma2 OE-Alliance): intai tunerele pe USB (adapter1..N), legate de vtuner,
-		   care fac frontend-uri virtuale pe adapter0; abia apoi adapter0, cu frontend-urile placii si cele virtuale.
-		   Fara stick in mufa ordinea si adaptoarele raman cele de dinainte (adapter0, apoi 1..N care nu sunt USB). */
+		/* vtuner bridge (lib/dvb/hdsvtuner.cpp, as in enigma2 OE-Alliance): first USB tuners (adapter1..N), linked to vtuner, which
+		   create virtual frontends on adapter0; only then adapter0, with the board's frontends and the virtual ones.
+		   Without a stick in the port, the order and adapters remain as before (adapter0, then 1..N which are not USB). */
 	if (eDVBAdapterLinux::exist(0))
 	{
 		std::vector<int> other_adapters;
@@ -259,14 +273,14 @@ void eDVBAdapterLinux::scanDevices()
 		if (stat(filename, &s))
 			break;
 #else
-		/* nodul din /dev sau intrarea din /sys: frontend-ul virtual facut chiar acum de vtuner (puntea USB) poate sa
-		   nu aiba inca nodul */
+		/* node in /dev or entry in /sys: the virtual frontend created just now by vtuner (USB bridge) might not
+		   have the node yet */
 		if (!hdsvtuner::frontendExista("", m_nr, num_fe))
 			break;
 		sprintf(filename, "/dev/dvb/adapter%d/frontend%d", m_nr, num_fe);
 #endif
 		eDVBFrontend *fe;
-			/* puntea vtuner: frontend-ul virtual se acordeaza prin frontend-ul USB adevarat */
+			/* vtuner bridge: the virtual frontend is tuned via the real USB frontend */
 		const char *device = NULL;
 		std::map<std::string, std::string>::iterator mapped = mappedFrontendName.find(filename);
 		if (mapped != mappedFrontendName.end())
@@ -290,7 +304,7 @@ void eDVBAdapterLinux::scanDevices()
 		}
 		++num_fe;
 	}
-		/* puntea vtuner: driverul vtuner al placii a pus frontend-ul virtual pe alt indice decat cel asteptat */
+		/* vtuner bridge: the board's vtuner driver put the virtual frontend on a different index than expected */
 	for (std::map<std::string, std::string>::iterator m = mappedFrontendName.begin(); m != mappedFrontendName.end(); ++m)
 	{
 		int a = -1, f = -1;
@@ -565,6 +579,12 @@ RESULT eDVBResourceManager::allocateFrontend(ePtr<eDVBAllocatedFrontend> &fe, eP
 	int foundone = 0;
 	bool best_preferred = false;
 	const int preferred_tuner = getPreferredTuner();
+	eDVBFrontendParametersSatellite sat;
+	eDVBSatelliteEquipmentControl *sec = frontends.size() > 1 && !feparm->getDVBS(sat)
+		? eDVBSatelliteEquipmentControl::getInstance() : 0;
+	bool best_move = false, any_move = false;
+	int busy = 0, available = 0;
+	unsigned int busy_mask = 0;
 
 	for (eSmartPtrList<eDVBRegisteredFrontend>::iterator i(frontends.begin()); i != frontends.end(); ++i)
 	{
@@ -575,28 +595,65 @@ RESULT eDVBResourceManager::allocateFrontend(ePtr<eDVBAllocatedFrontend> &fe, eP
 		if (c)	/* if we have at least one frontend which is compatible with the source, flag this. */
 			foundone = 1;
 
-		if (!i->m_inuse)
+		const int slot = i->m_frontend->getSlotID();
+		if (i->m_inuse)
 		{
-//			eDebug("Slot %d, score %d", i->m_frontend->getSlotID(), c);
-			// Preferinta conteaza numai pentru un tuner compatibil si liber.
-			bool preferred = c > 0 && i->m_frontend->getSlotID() == preferred_tuner;
-			if ((preferred && !best_preferred) || (preferred == best_preferred && c > bestval))
+			++busy;
+			if (slot >= 0 && slot < 32)
+				busy_mask |= 1U << slot;
+			continue;
+		}
+		if (c <= 0)
+			continue;
+
+		++available;
+		const bool preferred = slot == preferred_tuner;
+		bool move = false;
+		if (sec)
+		{
+			// Recreate the temporary link used for scoring, never a hardware lease.
+			HdsFbcChain chain;
+			eDVBRegisteredFrontend *candidate = *i;
+			const int input = root ? chain.slot(root) : slot;
+			if (input >= 0 && input < 32 && (!root || hdsfbclease::attach(candidate, root, chain)))
 			{
-				bestval = c;
-				best = i;
-				best_root = root;
-				best_root_index = root_index;
-				best_preferred = preferred;
+				move = sec->hdsMayMove(sat, i->m_frontend, 1U << input);
+				if (root)
+					hdsfbclease::detach(candidate, chain);
 			}
 		}
-//		else
-//			eDebug("Slot %d, score %d... but BUSY!!!!!!!!!!!", i->m_frontend->getSlotID(), c);
+		any_move |= move;
+		// Prefer a stationary route. Keep the existing preference and score within each group.
+		const bool better = preferred != best_preferred ? preferred : c > bestval;
+		if (!best || (move != best_move ? !move : better))
+		{
+			bestval = c;
+			best = i;
+			best_root = root;
+			best_root_index = root_index;
+			best_preferred = preferred;
+			best_move = move;
+		}
 	}
 
 	if (best)
 	{
 		fe = new eDVBAllocatedFrontend(best, best_root, best_root_index);
-		if (fe->hdsReady()) return 0;
+		if (fe->hdsReady())
+		{
+			if (!simulate && sec)
+			{
+				const int slot = best->m_frontend->getSlotID();
+				const char *reason = available == 1 ? "unic" : best_preferred ? "preferat" : "scor";
+				if (any_move && !best_move)
+					reason = "evita_rotirea";
+				hdsjurnal::scrief("zap", hdsjurnal::INFO, "alocare",
+					"slot=%d intrare=%d sat=%d motiv=%s preferat=%d scor=%d libere_compatibile=%d ocupate=%d masca_ocupate=0x%x",
+					slot, best_root ? best_root->m_frontend->getSlotID() : slot,
+					sat.orbital_position, reason, preferred_tuner, bestval, available, busy, busy_mask);
+			}
+			return 0;
+		}
 		fe = 0;
 		return errAllSourcesBusy;
 	}
@@ -866,6 +923,52 @@ RESULT eDVBResourceManager::allocateDemux(eDVBRegisteredFrontend *fe, ePtr<eDVBA
 	}
 #endif
 
+#if HAVE_HDS_AMLOGIC
+	/* GT Media and Amlogic TV boxes (AML1312A, 13.12.2026): USB and SAT>IP tuners arrive via gtx_vtuner, which assigns them the
+	   software demux on adapter 0 (/sys/class/misc/vtunerN/route). Amlogic demuxes reject a virtual frontend source
+	   (DMX_SET_SOURCE: ENODEV), and the rejection is ignored downstream, so without this the external tuner receives a data-less
+	   demux; likewise, a vtuner's demux isn't assigned to another frontend. Without vtuners (empty routes) nothing changes. */
+	{
+		std::vector<std::pair<int, int> > rute = hdsvtuner::ruteVtuner("");
+		if (!rute.empty())
+		{
+			int fe_id = fe ? fe->m_frontend->getDVBID() : -1;
+			uint8_t id = 0;
+			int al_lui = fe ? hdsvtuner::demuxPentruFrontend(rute, fe_id, -1) : -1;
+			if (al_lui >= 0)
+			{
+				unused = 0;
+				for (i = m_demux.begin(); i != m_demux.end(); ++i)
+				{
+					if (i->m_hds_speech || i->m_adapter != fe->m_adapter || i->m_demux->getCADemuxID(id) || id != al_lui)
+						continue;
+					if (i->m_inuse)
+					{
+						demux = new eDVBAllocatedDemux(i);
+						return 0;
+					}
+					unused = i;
+					break;
+				}
+				eDebug("[eDVBResourceManager] frontend%d (vtuner): demux%d%s", fe_id, al_lui, unused ? "" : " ocupat sau lipsa");
+			}
+			else if (unused && !unused->m_demux->getCADemuxID(id) && hdsvtuner::demuxPentruFrontend(rute, fe_id, id) == -2)
+			{
+				unused = 0;
+				for (i = m_demux.begin(); i != m_demux.end(); ++i)
+				{
+					if (i->m_inuse || i->m_hds_speech || (fe && i->m_adapter != fe->m_adapter) || i->m_demux->getCADemuxID(id))
+						continue;
+					if (hdsvtuner::demuxPentruFrontend(rute, fe_id, id) == -2)
+						continue;
+					unused = i;
+					break;
+				}
+			}
+		}
+	}
+#endif
+
 	if (unused)
 	{
 		demux = new eDVBAllocatedDemux(unused);
@@ -936,7 +1039,10 @@ RESULT eDVBResourceManager::allocateChannel(const eDVBChannelID &channelid, eUse
 	if (!simulate && m_cached_channel)
 	{
 		eDVBChannel *cache_chan = (eDVBChannel*)&(*m_cached_channel);
-		if(channelid==cache_chan->getChannelID())
+		// A same-service restart must allocate a fresh route after SEC rejection.
+		// Keep the channel while any other service still owns it.
+		if(channelid==cache_chan->getChannelID() &&
+			!(cache_chan->m_hds_sec_rejected && cache_chan->getUseCount() == 1))
 		{
 			eDebug("use cached_channel");
 			channel = m_cached_channel;
@@ -1049,6 +1155,7 @@ RESULT eDVBResourceManager::allocateRawChannel(eUsePtr<iDVBChannel> &channel, in
 	if (err)
 		return err;
 
+	fe->m_hds_raw = true;
 	channel = new eDVBChannel(this, fe);
 	return 0;
 }
@@ -1501,6 +1608,8 @@ void eDVBChannel::frontendStateChanged(iDVBFrontend*fe)
 	if (fe->getState(state))
 		return;
 
+	if (state == iDVBFrontend::stateLock || state == iDVBFrontend::stateTuning)
+		m_hds_sec_rejected = false;
 	if (state == iDVBFrontend::stateLock)
 	{
 		m_hds_reacordare->stop();
@@ -1519,7 +1628,7 @@ void eDVBChannel::frontendStateChanged(iDVBFrontend*fe)
 		if (m_current_frontend_parameters)
 		{
 			eDebug("OURSTATE: lost lock, trying to retune");
-			// Un refuz al acordarii nu porneste ceasul de asteptare.
+			// A tuning refusal does not start the wait clock.
 			ourstate = m_frontend->get().tune(*m_current_frontend_parameters)
 				? state_failed : state_tuning;
 		} else
@@ -1530,10 +1639,10 @@ void eDVBChannel::frontendStateChanged(iDVBFrontend*fe)
 		}
 	} else if (state == iDVBFrontend::stateFailed)
 	{
-		/* UNI1 (lib/dvb/hdsunicable.h): pe Unicable/JESS comanda se poate pierde pe cablu (alt receptor pe acelasi
-		   convertor, LNB-ul inca ocupat); o acordare gestionata esuata se mai incearca o data, cu comanda trimisa din nou,
-		   ca reacordarea dupa pierderea semnalului de mai sus (fara "tune failed" catre serviciu cat se incearca) */
-		/* numai cand acordarea curenta e de satelit: SATCR ramas de la o acordare Unicable nu conteaza pe cablu/terestru */
+		/* UNI1 (lib/dvb/hdsunicable.h): on Unicable/JESS, the command may be lost on the cable (another receiver
+		   on the same converter, LNB still busy); a failed managed tune is retried once, with the command sent again,
+		   like retuning after the signal loss above (without "tune failed" to the service while retrying) */
+		/* only when the current tune is satellite: SATCR left over from a Unicable tune does not matter on cable/terrestrial */
 		int hds_tip = -1;
 		bool hds_satelit = m_current_frontend_parameters && !m_current_frontend_parameters->getSystem(hds_tip)
 			&& hds_tip == iDVBFrontend::feSatellite;
@@ -1564,8 +1673,8 @@ void eDVBChannel::frontendStateChanged(iDVBFrontend*fe)
 	}
 }
 
-/* Numai canalul gestionat: cautarea si ecranele antenei isi hotarasc singure pasii. Dupa o pierdere lunga,
-   driverul poate renunta la cautare. Ceasul reia acordarea fara oprirea consumatorilor si fara miscarea antenei. */
+/* Managed channel only: search and antenna screens decide their own steps. After a long loss, the driver
+   may give up on the search. The clock resumes tuning without stopping consumers and without moving the antenna. */
 void eDVBChannel::hdsPlanificaReacordare()
 {
 	if (!m_frontend || !m_current_frontend_parameters || !m_channel_id ||
@@ -1573,9 +1682,21 @@ void eDVBChannel::hdsPlanificaReacordare()
 		!m_frontend->get().hdsComandaAcceptata())
 		return;
 	const int pauze[] = { 5000, 15000, 30000, 60000 };
-	int ms = pauze[m_hds_reacordari];
+	// Keep the long outage recovery window (590 seconds plus tuning time).
+	// A failed satellite channel must not keep driving the switch indefinitely.
+	const int maxRetries = 12;
+	int system;
+	if (m_hds_reacordari >= maxRetries && !m_current_frontend_parameters->getSystem(system) && system == iDVBFrontend::feSatellite)
+	{
+		if (m_frontend->get().m_hds_reincercare_s != -1)
+			hdsjurnal::scrief("tuner", hdsjurnal::INFO, "recuperare", "slot=%d no satellite lock after %d retries",
+				m_frontend->get().getSlotID(), m_hds_reacordari);
+		m_frontend->get().m_hds_reincercare_s = -1;
+		return;
+	}
+	int ms = pauze[m_hds_reacordari < 3 ? m_hds_reacordari : 3];
 	m_frontend->get().m_hds_reincercare_s = ms / 1000;
-	if (m_hds_reacordari < 3)
+	if (m_hds_reacordari < maxRetries)
 		++m_hds_reacordari;
 	hdsjurnal::scrief("tuner", hdsjurnal::INFO, "recuperare", "slot=%d acordarea nu a prins; reincearc in %d s, fara comanda de motor",
 		m_frontend->get().getSlotID(), ms / 1000);
@@ -1590,38 +1711,47 @@ void eDVBChannel::hdsReincearcaAcordarea()
 		(m_state != state_failed && m_state != state_last_instance))
 		return;
 	int stare;
-	if (m_frontend->get().getState(stare) || stare != iDVBFrontend::stateFailed)
+	// A synchronous refusal leaves the frontend in LostLock, without a tune timeout.
+	if (m_frontend->get().getState(stare) ||
+		(stare != iDVBFrontend::stateFailed && stare != iDVBFrontend::stateLostLock))
 		return;
 	ePtr<eDVBChannel> tine = this;
-	/* O comanda de comutator acceptata de ioctl se poate pierde pe cablu. Urmatoarea secventa o retrimite;
-	   pozitia motorului si banda Unicable raman cele alocate acestui canal. */
-	eDVBFrontend *sec_fe = m_frontend->operator eDVBFrontend*();
-	long precedent;
-	sec_fe->getData(eDVBFrontend::LINKED_PREV_PTR, precedent);
-	while (precedent != -1)
+	// canTune needs the root switch state to validate a shared route.
+	// Force a DiSEqC reset only when no other frontend uses the chain.
+	auto idleChainEnd = [this](int direction) -> eDVBFrontend *
 	{
-		sec_fe = ((eDVBRegisteredFrontend*)precedent)->m_frontend;
-		sec_fe->getData(eDVBFrontend::LINKED_PREV_PTR, precedent);
+		eDVBFrontend *fe = &m_frontend->get();
+		while (true)
+		{
+			long link = -1;
+			fe->getData(direction, link);
+			if (link == -1)
+				return fe;
+			auto *peer = reinterpret_cast<eDVBRegisteredFrontend *>(link);
+			if (peer->m_inuse)
+				return nullptr;
+			fe = peer->m_frontend;
+		}
+	};
+	eDVBFrontend *root = idleChainEnd(eDVBFrontend::LINKED_PREV_PTR);
+	if (root && idleChainEnd(eDVBFrontend::LINKED_NEXT_PTR))
+	{
+		root->setData(eDVBFrontend::CSW, -1);
+		root->setData(eDVBFrontend::UCSW, -1);
+		root->setData(eDVBFrontend::TONEBURST, -1);
 	}
-	sec_fe->setData(eDVBFrontend::CSW, -1);
-	sec_fe->setData(eDVBFrontend::UCSW, -1);
-	sec_fe->setData(eDVBFrontend::TONEBURST, -1);
 	eDVBFrontendParametersSatellite sat;
 	eDVBFrontendParameters fara_motor;
 	const iDVBFrontendParameters *parametri = m_current_frontend_parameters;
 	bool antena_fixa = false;
-	if (!parametri->getDVBS(sat))
+	const bool satelit = !parametri->getDVBS(sat);
+	if (satelit)
 	{
-		/* WEB0512A (TODO 05.12 12:42 AS470 si 04.12 14:20 AS427): "fara comanda de motor" (no_rotor_command_on_tune) numai
-		   cand satelitul are un LNB pe motor; pe o antena fixa semnul face canTune (sec.cpp) sa sara LNB-ul fara motor
-		   ("no rotor but no_rotor_command_on_tune is set.. ignore lnb"), iar prepare() intoarce -1 la fiecare reincercare
-		   ("reacordare refuzata, cod=-1" la 5/15/30/60 s). Fara motor nu exista nicio comanda de motor de trimis, deci
-		   parametrii acordarii de dinainte raman neschimbati. */
+		// The no-motion flag also excludes fixed LNBs. Use the same route as a normal zap.
 		eDVBSatelliteEquipmentControl *sec = eDVBSatelliteEquipmentControl::getInstance();
-		/* aceeasi masca de tuner ca eDVBFrontend::prepare_sat (radacina FBC, altfel slotul): un motor pe ALT tuner nu conteaza */
 		eDVBFrontend &fe_acord = m_frontend->get();
 		int masca = 1 << (fe_acord.hdsFbcRootSlot >= 0 ? fe_acord.hdsFbcRootSlot : fe_acord.getSlotID());
-		if (!sec || sec->hdsSatelitCuMotor(sat.orbital_position, masca))
+		if (!sec || sec->hdsSatelitCuMotor(sat, &fe_acord, masca))
 		{
 			fara_motor.setDVBS(sat, true);
 			parametri = &fara_motor;
@@ -1629,6 +1759,8 @@ void eDVBChannel::hdsReincearcaAcordarea()
 		else
 			antena_fixa = true;
 	}
+	// Try port selection on the live bus once. Later retries keep the full reset.
+	m_frontend->get().m_hds_direct_retry = antena_fixa && m_hds_reacordari == 1;
 	if (antena_fixa)
 		hdsjurnal::scrief("tuner", hdsjurnal::INFO, "recuperare", "slot=%d reiau acordarea aceluiasi transponder (antena fixa, fara motor)",
 			m_frontend->get().getSlotID());
@@ -1638,9 +1770,23 @@ void eDVBChannel::hdsReincearcaAcordarea()
 	int res = m_frontend->get().tune(*parametri);
 	if (res)
 	{
-		hdsjurnal::scrief("tuner", hdsjurnal::AVERT, "recuperare", "slot=%d reacordare refuzata, cod=%d",
-			m_frontend->get().getSlotID(), res);
+		// SEC returns -1 before issuing a tune command. errno would describe an unrelated call.
+		hdsjurnal::scrief("tuner", hdsjurnal::AVERT, "recuperare", "slot=%d reacordare refuzata, cod=%d%s",
+			m_frontend->get().getSlotID(), res, satelit && res == -1 ? " (SEC: no usable LNB route)" : "");
 		hdsPlanificaReacordare();
+		// A synchronous SEC refusal produces no frontend state change. Notify live
+		// playback once, leaving the native retry timer in charge of shared channels.
+		if (res == -1 && antena_fixa && !m_hds_sec_rejected && m_mgr)
+		{
+			long satcr = -1;
+			m_frontend->get().getData(eDVBFrontend::SATCR, satcr);
+			bool cached = m_mgr->m_cached_channel.operator->() == this;
+			if (satcr == -1 && hdscedare::liveOnly(getUseCount(), 0, cached, false))
+			{
+				m_hds_sec_rejected = true;
+				m_mgr->hdsSecRejected(m_frontend->get().getSlotID());
+			}
+		}
 	}
 }
 
@@ -2015,7 +2161,7 @@ void eDVBChannel::AddUse()
 	if (++m_use_count > 1 && m_state == state_last_instance)
 	{
 		m_state = state_ok;
-		/* Memoria canalului nu este dovada de prindere. Tunerul putea pierde semnalul cat nu avea consumatori. */
+		/* Channel memory is not proof of lock. The tuner could have lost the signal while it had no consumers. */
 		if (m_frontend)
 		{
 			int stare;
@@ -2030,7 +2176,12 @@ void eDVBChannel::AddUse()
 				default: m_state = state_unavailable; break;
 				}
 			if (m_state == state_failed)
+			{
+				// A new viewer of a cache-only channel can request a fresh attempt.
+				if (m_mgr && m_mgr->m_cached_channel.operator->() == this && m_frontend->get().m_hds_reincercare_s < 0)
+					m_hds_reacordari = 0;
 				hdsPlanificaReacordare();
+			}
 		}
 		m_stateChanged(this);
 	}
@@ -2048,8 +2199,8 @@ void eDVBChannel::ReleaseUse()
 	}
 	else if (m_use_count == 1)
 	{
-		/* Un consumator poate fi o inregistrare dupa eliberarea memoriei. Ceasul verifica proprietarul la executie;
-		   cand a ramas numai memoria, nu acordeaza, iar distrugerea canalului il opreste. */
+		/* A consumer can be a recording after memory release. The clock checks the owner at execution; when
+		   only memory remains, it does not tune, and destroying the channel stops it. */
 		m_state = state_last_instance;
 		m_stateChanged(this);
 	}
@@ -2076,7 +2227,7 @@ RESULT eDVBChannel::setChannel(const eDVBChannelID &channelid, ePtr<iDVBFrontend
 	m_channel_id = channelid;
 	m_mgr->addChannel(channelid, this);
 	m_state = state_tuning;
-	m_hds_unicable_reacordari = 0; /* UNI1: acordare noua, reacordarea Unicable din nou permisa */
+	m_hds_unicable_reacordari = 0; /* UNI1: new tune, Unicable/JESS retuning allowed again */
 			/* if tuning fails, shutdown the channel immediately. */
 	int res;
 	res = m_frontend->get().tune(*feparm);
@@ -2133,7 +2284,7 @@ void eDVBChannel::SDTready(int result)
 	args = ok ? Py_BuildValue("(ii)", tsid, onid) : PyTuple_Pack(2, Py_None, Py_None);
 	if (args)
 		ret = PyObject_CallObject(m_tsid_onid_callback, args);
-	/* Notificarea e consumata aici, inclusiv daca functia Python esueaza. */
+	/* The notification is consumed here, including if the Python function fails. */
 	if (!ret)
 		PyErr_Print();
 	if (ret)
@@ -2143,6 +2294,16 @@ void eDVBChannel::SDTready(int result)
 	m_tsid_onid_callback = ePyObject();
 	m_tsid_onid_demux = 0;
 	m_SDT = 0;
+}
+
+int iDVBChannel::hdsMotorDemux()
+{
+	ePtr<iDVBDemux> data;
+	uint8_t id;
+	if (getDemux(data, 0) || !data || data->getCADemuxID(id))
+		return -1;
+	int adapter = static_cast<eDVBDemux*>(data.operator->())->getAdapterNumber();
+	return adapter < 0 ? -1 : (adapter << 8) | id;
 }
 
 int eDVBChannel::reserveDemux()

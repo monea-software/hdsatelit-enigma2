@@ -1,7 +1,7 @@
 /* Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
- * Interfata driverului FCC. Numerele comenzilor sunt ABI, argumentele sunt valori,
- * nu adrese. Pregatirea nu atinge decodoarele audio/video ale canalului afisat.
+ * FCC driver interface. Command numbers are ABI, arguments are values, not addresses.
+ * Preparation does not touch the audio/video decoders of the displayed channel.
  */
 #ifndef HDS_FCC_DRIVER_H
 #define HDS_FCC_DRIVER_H

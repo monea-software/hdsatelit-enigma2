@@ -1,29 +1,29 @@
 # -*- coding: utf-8 -*-
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 #
-# TimerEntry.py: fereastra unei inregistrari programate (noua sau modificata) si jurnalul ei (TimerLog).
+# TimerEntry.py: window for a scheduled recording (new or modified) and its log (TimerLog).
 #
-# TimerEntry(session, temporizator) se inchide cu (True, temporizator) la salvare si cu (False,) la renuntare; o
-# deschid lista inregistrarilor (TimerEdit.py), ghidul (EpgSelection.py, EventView.py) si a doua bara
-# (Components/HdsTemporizare.py). Titlul spune daca e noua sau modificata; sub lista, ajutorul randului ales si locul
-# inregistrarii cu spatiul liber (citite pe un fir, Components/HdsInregistrariProgramate.py). Tastele: Verde salveaza,
-# Rosu sau EXIT renunta; OK pe Nume sau Descriere deschide tastatura, pe Canal lista de canale, pe Locul inregistrarii
-# alegerea dosarului, pe Etichete editorul lor, pe celelalte randuri salveaza. HELP le arata pe toate. Ziua se arata cu
-# numele zilei si cifre (strftime ar da numele lunii in engleza). Ajutorul tastelor cu cifre al randurilor cu text
-# (NumericalTextInputHelpDialog) se muta langa fereastra, in dreapta ei, cand incape pe ecran: altfel panoul l-ar
-# acoperi pe jumatate.
+# TimerEntry(session, timer) closes with (True, timer) on save and with (False,) on cancel; it is opened by the
+# recording list (TimerEdit.py), the guide (EpgSelection.py, EventView.py), and the second bar
+# (Components/HdsTemporizare.py). The title indicates if it is new or modified; below the list, the help for the selected row
+# and the recording location with free space (read on a thread, Components/HdsInregistrariProgramate.py). Buttons: Green saves,
+# Red or EXIT cancels; OK on Name or Description opens the keyboard, on Channel the channel list, on Recording location the
+# folder selection, on Tags their editor, on other rows it saves. HELP shows them all. The day is shown with the day name and
+# digits (strftime would give the month name in English). The help for the digit buttons of the rows with text
+# (NumericalTextInputHelpDialog) moves next to the window, to its right, when it fits on the screen: otherwise, the panel
+# would half-cover it.
 #
-# TimerLog: jurnalul inregistrarii, cu ora „ZZ.LL.AAAA HH:MM” si fiecare rand pe intelesul oricui
-# (HdsInregistrariProgramate.textJurnal); mesajul tehnic original ramane dedesubt, mai mic. OK deschide lista scurta
-# (Șterge rândul, Golește jurnalul, Închide), ca totul sa se atinga numai cu sagetile si OK.
+# TimerLog: recording log, with time "DD.MM.YYYY HH:MM" and each row in plain language
+# (HdsInregistrariProgramate.textJurnal); the original technical message remains underneath, smaller. OK opens the
+# short list (Delete row, Clear log, Close), so everything is handled only with arrows and OK.
 #
-# Randul "Decriptarea" ("Decriptează acum" / "Decodează mai târziu", Components/HdsDecodare.py) apare numai la o
-# inregistrare (nu la "Doar schimbă canalul") si numai cu programul de decodare pe receptor; fara el temporizatorul isi
-# pastreaza alegerea neatinsa.
+# The "Decryption" row ("Decrypt now" / "Decode later", Components/HdsDecodare.py) appears only for a recording
+# (not for "Just change channel") and only with the decoding program on the receiver; without it, the timer
+# keeps its choice untouched.
 #
-# skinulHds / areEcran / tasta / puneText: tastele colorate ale ecranelor temporizatoarelor (si TimerEdit.py). Cu skinul
-# HDSatelit sunt StaticText, iar bara colorata a unei taste fara text nu se deseneaza; pe alte skinuri raman ce asteapta
-# ele.
+# skinulHds / areEcran / button / puneText: colored buttons of the timer screens (and TimerEdit.py). With the HDSatelit skin
+# they are StaticText, and the colored bar of a button without text is not drawn; on other skins, they remain as expected by
+# them.
 
 from .Screen import Screen
 from . import ChannelSelection
@@ -49,17 +49,17 @@ from time import localtime, mktime, time, strftime
 from datetime import datetime
 import copy
 
-# ecranul din skinul HDSatelit dupa care se recunoaste skinul (blocul listei inregistrarilor programate)
+# the screen from skin HDSatelit by which the skin is recognized (the scheduled recording list block)
 ECRAN_HDS = "HdsTimerEditList"
-# cat de des (ms) se uita fereastra dupa citirea locului si cat asteapta cel mult (s)
+# how often (ms) the window checks for the location reading and how long it waits at most (s)
 CEAS_LOC_MS = 250
 ASTEPTARE_LOC_S = 15
-# distanta (px) dintre fereastra si ajutorul tastelor cu cifre mutat langa ea
+# distance (px) between the window and the numeric key help moved next to it
 MARGINE_AJUTOR = 16
 
 
 def getPreferredTagEditor():
-	"""Editorul se cauta la folosire, nu la importul ghidului din bara."""
+	"""The editor is checked upon use, not when importing the guide from the bar."""
 	from Screens.MovieSelection import getPreferredTagEditor as editor
 	return editor()
 
@@ -72,7 +72,7 @@ def __getattr__(nume):
 
 
 def areEcran(nume):
-	"""Skinul activ are ecranul `nume` (lookupScreen cauta numai numele, fara disc)."""
+	"""The active skin has screen `nume` (lookupScreen searches only the name, without disk)."""
 	try:
 		import skin
 		return skin.lookupScreen(nume, 0)[0] is not None
@@ -81,12 +81,12 @@ def areEcran(nume):
 
 
 def skinulHds():
-	"""Skinul activ are ecranele HDSatelit ale temporizatoarelor."""
+	"""The active skin has the timer screens HDSatelit."""
 	return areEcran(ECRAN_HDS)
 
 
 def tasta(hds, text=""):
-	"""Tasta colorata: StaticText pe skinul HDSatelit, Button (text cu cel putin un spatiu) pe celelalte."""
+	"""Colored key: StaticText on skin HDSatelit, Button (text with at least one space) on the others."""
 	if hds:
 		return StaticText(text)
 	return Button(text or " ")
@@ -104,7 +104,7 @@ def cuMajuscula(text):
 
 
 class ZiConfig(ConfigDateTime):
-	"""Ziua cu numele zilei si cifre („Sâmbătă, ZZ.LL.AAAA”), tradusa; stanga / dreapta ca la ConfigDateTime."""
+	"""Day with day name and digits ("Saturday, DD.MM.YYYY"), translated; left / right as in ConfigDateTime."""
 
 	def getText(self):
 		return HIP.ziText(self.value)
@@ -114,7 +114,7 @@ class ZiConfig(ConfigDateTime):
 
 
 class GhidTimer:
-	"""Programarea directa si editarea separata din lista ghidului si detaliile emisiunii."""
+	"""Direct programming and separate editing from the guide list and event details."""
 	CAMPURI = HIP.CAMPURI + ("tags", "disabled")
 
 	def __init__(self, session, actualizeaza):
@@ -154,7 +154,7 @@ class GhidTimer:
 		from RecordTimer import RecordTimerEntry, parseEvent
 		from Components.UsageConfig import preferredTimerPath
 		entry = RecordTimerEntry(service, checkOldTimers=True, dirname=preferredTimerPath(), *parseEvent(event))
-		# Unele emisiuni au subservicii reale. Alegerea lor nu este un formular de confirmare.
+		# Some events have real subservices. Choosing them is not a confirmation form.
 		numar = event.getNumOfLinkageServices()
 		if numar > 1:
 			lista = []
@@ -180,7 +180,7 @@ class GhidTimer:
 		rt = self.session.nav.RecordTimer
 		if not self._bun(entry.service_ref):
 			return
-		# Un alt client poate programa aceeasi emisiune cat alegem subserviciul sau corectam un conflict.
+		# Another client can program the same event while we choose the subservice or correct a conflict.
 		existent = HIP.cautaEmisiune(rt, parinte, event) or HIP.cautaEmisiune(rt, entry.service_ref, event)
 		if existent is not None:
 			self.actualizeaza()
@@ -215,7 +215,7 @@ class GhidTimer:
 			entry = RecordTimerEntry(service, checkOldTimers=True, dirname=preferredTimerPath(), *parseEvent(event))
 			self.session.openWithCallback(lambda a: self._pune(a, event, service), TimerEntry, entry)
 			return
-		# Formularul modifica o copie. EXIT, refuzul conflictului sau un alt client nu pierd datele salvate.
+		# The form modifies a copy. EXIT, refusing the conflict or another client do not lose saved data.
 		inainte = self._campuri(existent)
 		ciorna = copy.copy(existent)
 		ciorna.tags = list(existent.tags)
@@ -278,7 +278,7 @@ class TimerEntry(Screen, ConfigListScreen, HelpableScreen):
 		self["canceltext"] = Label(_("Cancel"))
 		self["ok"] = Pixmap()
 		self["cancel"] = Pixmap()
-		# tastele si textele de sub lista (StaticText: pe skinurile care nu le au nu se scrie nimic in jurnal)
+		# the keys and texts below the list (StaticText: on skins that do not have them nothing is written in the log)
 		self["key_red"] = StaticText(_("Cancel"))
 		self["key_green"] = StaticText(_("Save"))
 		self["description"] = StaticText("")
@@ -287,7 +287,7 @@ class TimerEntry(Screen, ConfigListScreen, HelpableScreen):
 
 		self.createConfig()
 
-		# prioritatea -2: inaintea hartii lui ConfigListScreen (-1), ca OK, stanga si dreapta sa treaca pe aici
+		# priority -2: before ConfigListScreen's map (-1), so that OK, left and right pass through here
 		self["actions"] = HelpableActionMap(self, "SetupActions", {
 			"ok": (self.keySelect, _("Scrie numele, alege canalul sau dosarul; altfel salvează")),
 			"save": (self.keyGo, _("Salvează înregistrarea")),
@@ -411,7 +411,7 @@ class TimerEntry(Screen, ConfigListScreen, HelpableScreen):
 			for x in (0, 1, 2, 3, 4, 5, 6):
 				self.timerentry_day.append(ConfigYesNo(default = day[x]))
 
-			# numele canalului; fara canal pornit (sau cu o referinta straina) randul spune cum se alege unul
+			# channel name; without a running channel (or with a foreign reference) the row says how to choose one
 			servicename = ""
 			try:
 				servicename = str(self.timer.service_ref.getServiceName())
@@ -422,13 +422,13 @@ class TimerEntry(Screen, ConfigListScreen, HelpableScreen):
 			self.timerentry_service_ref = self.timer.service_ref
 			self.timerentry_service = ConfigSelection([servicename])
 
-			# "Decodează mai târziu" numai cu programul de decodare (Components/HdsDecodare.py)
+			# "Decode later" only with the decryption program (Components/HdsDecodare.py)
 			self.hdsDecodare = HdsDecodare.exista()
 			self.timerentry_decodare = ConfigSelection(choices = HdsDecodare.alegeri(),
 				default = HdsDecodare.text(getattr(self.timer, "hdsDecodareMaiTarziu", False)))
 
 	def createSetup(self, widget):
-		# ajutorul fiecarui rand: {element config: text}
+		# help for each row: {config element: text}
 		self.ajutor = {}
 
 		def rand(eticheta, element, ajutor):
@@ -488,7 +488,7 @@ class TimerEntry(Screen, ConfigListScreen, HelpableScreen):
 			_("Dosarul în care se salvează înregistrarea. OK deschide alegerea dosarului."))
 		self.tagsSet = rand(_("Tags"), self.timerentry_tagsset, _("Cuvinte după care găsești înregistrarea în lista filmelor. OK le alege."))
 		if self.timerentry_justplay.value != "zap":
-			# locul se arata la orice nivel al meniului: fara el nu se vede unde merge inregistrarea
+			# the location is shown at any menu level: without it you cannot see where the recording goes
 			self.list.append(self.dirname)
 			if getPreferredTagEditor():
 				self.list.append(self.tagsSet)
@@ -510,9 +510,9 @@ class TimerEntry(Screen, ConfigListScreen, HelpableScreen):
 		self._mutaAjutorulCifrelor()
 
 	def _mutaAjutorulCifrelor(self):
-		"""Ajutorul tastelor cu cifre al randului cu text (NumericalTextInputHelpDialog, facut de ConfigText.onSelect)
-		trece in dreapta ferestrei, cand incape pe ecran; asezat de skin peste marginea panoului, i s-ar vedea numai o
-		parte."""
+		"""The numeric key help for the row with text (NumericalTextInputHelpDialog, made by ConfigText.onSelect) moves to the
+		right of the window when it fits on the screen; placed by the skin over the panel edge, only a part of it would be
+		visible."""
 		cur = self["config"].getCurrent()
 		fereastra = getattr(cur[1], "help_window", None) if cur is not None and len(cur) > 1 else None
 		if fereastra is None or getattr(fereastra, "instance", None) is None or self.instance is None:
@@ -525,10 +525,10 @@ class TimerEntry(Screen, ConfigListScreen, HelpableScreen):
 		except Exception as eroare:
 			print("[TimerEntry] ajutorul tastelor cu cifre: %s" % eroare)
 
-	# ------------------------------------------------------------------ locul si spatiul liber
+	# ------------------------------------------------------------------ location and free space
 
 	def citesteLocul(self):
-		"""Locul ales si spatiul liber (numai la inregistrare), citite pe un fir; fereastra se uita dupa rezultat."""
+		"""Chosen location and free space (only for recording), read on a thread; the window watches for the result."""
 		if self._inchis:
 			return
 		if self.timerentry_justplay.value == "zap":
@@ -556,7 +556,7 @@ class TimerEntry(Screen, ConfigListScreen, HelpableScreen):
 			self._ceasLoc.stop()
 			self._arataLocul(rez)
 		elif time() - self._locCerutLa > ASTEPTARE_LOC_S:
-			# fara rezultat nou in timp util (disc lent, ceas mutat intre timp): ce se stie, altfel mesajul
+			# without a new result in due time (slow disk, clock moved in the meantime): what is known, otherwise the message
 			self._ceasLoc.stop()
 			if rez is not None:
 				self._arataLocul(rez)
@@ -572,7 +572,7 @@ class TimerEntry(Screen, ConfigListScreen, HelpableScreen):
 			self["footnote"].setText("")
 			self["status"].setText(rez.get("text", ""))
 
-	# ------------------------------------------------------------------ tastele
+	# ------------------------------------------------------------------ keys
 
 	def newConfig(self):
 		if self["config"].getCurrent() in (self.timerTypeEntry, self.timerJustplayEntry, self.frequencyEntry, self.entryShowEndTime):
@@ -619,13 +619,13 @@ class TimerEntry(Screen, ConfigListScreen, HelpableScreen):
 				self.timerentry_tags
 			)
 		elif cur is not None and len(cur) > 1 and cur[1] in (self.timerentry_name, self.timerentry_description):
-			# numai cu sagetile si OK: textul se scrie pe tastatura de pe ecran; ajutorul tastelor cu cifre al randului
-			# (NumericalTextInputHelpDialog) s-ar suprapune peste ea, deci se ascunde cat e deschisa
+			# only with arrows and OK: text is written on the on-screen keyboard; the row's numeric key help
+			# (NumericalTextInputHelpDialog) would overlap it, so it is hidden while open
 			from Screens.VirtualKeyBoard import VirtualKeyBoard
 			if getattr(cur[1], "help_window", None):
 				cur[1].help_window.hide()
 			tastatura = self.session.openWithCallback(self.textScris, VirtualKeyBoard, title = cur[0], text = cur[1].getValue())
-			# titlul ferestrei tastaturii (banda de sus): numele randului
+			# keyboard window title (top bar): row name
 			tastatura.setTitle(cur[0])
 		else:
 			self.keyGo()
@@ -640,7 +640,7 @@ class TimerEntry(Screen, ConfigListScreen, HelpableScreen):
 				fereastra.hide()
 
 	def showHelp(self):
-		# lista HELP acopera fereastra; ajutorul tastelor cu cifre (alt dialog) ar ramane peste ea
+		# HELP list covers the window; the numeric key help (another dialog) would remain over it
 		self._ajutorCifre(False)
 		HelpableScreen.showHelp(self)
 
@@ -696,8 +696,8 @@ class TimerEntry(Screen, ConfigListScreen, HelpableScreen):
 
 	def keyGo(self, result = None):
 		if not self.timerentry_service_ref.isRecordable():
-			# HDSatelit 0.3.0: un program DVB-T2 / post DAB+ din satelit ales (sau venit din ghid, referinta pastrata de
-			# RecordTimerEntry in hdsRefNeinregistrabila): limita spusa pe intelesul oricui, apoi alegerea altui canal
+			# HDSatelit 0.3.0: a DVB-T2 program / DAB+ station from satellite chosen (or from the guide, reference kept by
+			# RecordTimerEntry in hdsRefNeinregistrabila): limit stated in plain language, then choosing another channel
 			ref = self.timerentry_service_ref
 			if ref is self.timer.service_ref:
 				ref = getattr(self.timer, "hdsRefNeinregistrabila", None) or ref
@@ -755,7 +755,7 @@ class TimerEntry(Screen, ConfigListScreen, HelpableScreen):
 				self.timer.begin = self.getTimestamp(self.timerentry_repeatedbegindate.value, self.timerentry_starttime.value)
 				self.timer.end = self.getTimestamp(self.timerentry_repeatedbegindate.value, self.timerentry_endtime.value)
 			else:
-				# „time” e functia importata din modulul time (from time import time), nu modulul insusi
+				# "time" is the function imported from the time module (from time import time), not the module itself
 				self.timer.begin = self.getTimestamp(time(), self.timerentry_starttime.value)
 				self.timer.end = self.getTimestamp(time(), self.timerentry_endtime.value)
 
@@ -843,7 +843,7 @@ class TimerLog(Screen, HelpableScreen):
 
 		self["loglist"] = MenuList(self.list)
 		self["logentry"] = Label()
-		# mesajul tehnic original al randului ales, mai mic (numai skinurile care au widgetul il arata)
+		# original technical message of the selected row, smaller (only skins that have the widget show it)
 		self["original"] = StaticText("")
 
 		hds = skinulHds()
@@ -864,7 +864,7 @@ class TimerLog(Screen, HelpableScreen):
 			"down": (self.down, _("Rândul de dedesubt")),
 			"left": (self.left, _("Pagina de deasupra")),
 			"right": (self.right, _("Pagina de dedesubt")),
-			# tasta tinuta apasata merge mai departe; ridicarea ei nu face nimic (fara „unknown action” in jurnal)
+			# button held down continues; releasing it does nothing (no "unknown action" in log)
 			"upRepeated": self.up,
 			"downRepeated": self.down,
 			"leftRepeated": self.left,

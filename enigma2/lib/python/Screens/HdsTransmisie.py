@@ -2,19 +2,19 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsTransmisie.py: ecranul "Transmisie in retea". Meniu > Setari > Retea & Conexiuni (menu.xml: "Network &
+# HdsTransmisie.py: "Network streaming" screen. Menu > Settings > Network & Connections (menu.xml: "Network &
 # Internet").
 #
-# Transmisiile canalelor spre browser (pagina web /tv, Components/HdsTransmisie.py): cine se uita, la ce canal, de
-# cand, cat s-a trimis; ROSU opreste toate transmisiile. Setarile: transmisia permisa (implicit Da), permisa si in
-# standby (implicit Da, din 0.7.0), cel mult cate transmisii odata (1 sau 2, implicit 1), oprirea cand nu se mai uita nimeni (10
-# s, 20 s, 1 minut; implicit 1 minut). Dedesubt: cate canale noi se mai pot deschide pana la repornirea receptorului
-# (memoria driverului video) si ultimele transmisii incheiate, cu motivul. Aceleasi setari, aceeasi lista si acelasi
-# buton in interfata web: /tv (HdsWebControl/tv_web.py).
+# Channel streaming to browser (/tv web page, Components/HdsTransmisie.py): who is watching, which channel,
+# since when, how much was sent; RED stops all streams. Settings: streaming allowed (default Yes), allowed
+# in standby (default Yes, from 0.7.0), max streams at once (1 or 2, default 1), stop when no one is watching (10 s,
+# 20 s, 1 minute; default 1 minute). Below: how many new channels can be opened until receiver reboot (video
+# driver memory) and last finished streams, with reason. Same settings, same list and same button in the
+# web interface: /tv (HdsWebControl/tv_web.py).
 #
-# GALBEN: aparatele din casa care au adrese fixe (lista de canale si ghidul TV, HdsWebControl/aparate_web.py): numele,
-# canalele, ultima folosire; alegerea unuia intreaba daca se revoca ("Nu" ales). Revocarea opreste si transmisia lui in
-# curs. Aparatele se adauga din interfata web (pagina /tv), unde se dau adresele.
+# YELLOW: household devices with fixed addresses (channel list and TV guide, HdsWebControl/aparate_web.py): name, channels,
+# last used; selecting one asks if it should be revoked ("No" selected). Revoking also stops its current stream. Devices
+# are added from the web interface (/tv page), where addresses are provided.
 
 import time
 
@@ -48,7 +48,7 @@ def textDurata(s):
 
 
 def textAdresa():
-	"""Adresa paginii pentru browser (http://<ip>/tv), sau un text fara adresa daca nu se stie."""
+	"""Browser page address (http://<ip>/tv), or a text without address if unknown."""
 	try:
 		from Plugins.Extensions.HdsWebControl.plugin import adresaWeb
 		a = adresaWeb()
@@ -60,7 +60,7 @@ def textAdresa():
 
 
 def _magazinAparate():
-	"""Cheile playerelor externe (HdsWebControl/acces_extern.py: nu importa nimic din enigma2)."""
+	"""External player keys (HdsWebControl/acces_extern.py: imports nothing from enigma2)."""
 	from Plugins.Extensions.HdsWebControl import acces_extern
 	return acces_extern.magazin()
 
@@ -70,7 +70,7 @@ def textData(t):
 
 
 def textAparat(a):
-	"""Un rand din lista aparatelor: numele, canalele si ultima folosire."""
+	"""A row from the device list: name, channels and last use."""
 	if a.get("folosit"):
 		return _("%s (canale: %s; folosit ultima dată %s)") % (a.get("nume", ""), a.get("sursa") or "?",
 			textData(a["folosit"]))
@@ -78,7 +78,7 @@ def textAparat(a):
 
 
 def textEcran(st, adresa_text, aparate=0):
-	"""Textul de sub setari: transmisiile, memoria si ultimele transmisii incheiate."""
+	"""Text under settings: transmissions, memory and last finished transmissions."""
 	randuri = [adresa_text]
 	if aparate:
 		randuri.append(_("Aparate din casă cu adrese fixe: %d. Tasta galbenă: lista și revocarea.") % aparate)
@@ -136,8 +136,8 @@ class HdsTransmisie(Screen, ConfigListScreen):
 		self.adresa = textAdresa()
 		self.list = []
 		ConfigListScreen.__init__(self, self.list, session=session)
-		# left / right tot aici: harta cu SetupActions are prioritate fata de cea a listei, iar o actiune lipsa din ea
-		# lasa in jurnal "unknown action SetupActions/left"
+		# left / right still here: map with SetupActions has priority over the list's, and an action missing from it
+		# leaves "unknown action SetupActions/left" in the log
 		self["actions"] = ActionMap(["SetupActions", "ColorActions"], {
 			"ok": self.keySave,
 			"green": self.keySave,
@@ -146,10 +146,10 @@ class HdsTransmisie(Screen, ConfigListScreen):
 			"left": self.keyLeft,
 			"right": self.keyRight,
 		}, -2)
-		# ROSU = "Opreste transmisiile", ca pe eticheta. In data/keymap.xml SetupActions da KEY_RED -> "cancel" (in toate
-		# ecranele de setari ROSU inchide fara salvare), iar eActionMap ia legaturile dupa prioritate, apoi in ordinea
-		# contextelor: in harta de mai sus ROSU ar fi "cancel" (ecranul se inchidea, transmisia mergea mai departe; proba
-		# din 14.10). Harta lui ROSU are deci prioritatea inaintea ei; keymap.xml ramane neschimbat.
+		# RED = "Stop transmissions", as per label. In data/keymap.xml SetupActions it returns KEY_RED -> "cancel" (in
+		# all settings screens RED closes without saving), and eActionMap takes the links by priority, then in
+		# context order: in the map above RED would be "cancel" (the screen closed, transmission continued; test from
+		# 14.10). The map of RED therefore has priority before it; keymap.xml remains unchanged.
 		self["actiuni_rosu"] = ActionMap(["ColorActions"], {
 			"red": self.opresteToate,
 		}, -3)
@@ -170,9 +170,9 @@ class HdsTransmisie(Screen, ConfigListScreen):
 		return None
 
 	def _textMarit(self):
-		"""Textul marit (Marimea textului peste 100 %, Components/HdsMarireText): descrierea de sub lista creste cat ii
-		cere textul, iar starea de sub ea coboara si se scurteaza (marginea ei de jos ramane deasupra tastelor); de la
-		120 % se pierdea ultimul rand al descrierii. La 100 % nu se schimba nimic."""
+		"""Enlarged text (Text size over 100 %, Components/HdsMarireText): description below the list grows as the text
+		requires, and the status below it moves down and shortens (its bottom edge remains above the keys); from 120
+		% the last row of the description was lost. At 100 % nothing changes."""
 		try:
 			from Components import HdsMarireText as MT
 			if not MT.marit():
@@ -218,8 +218,8 @@ class HdsTransmisie(Screen, ConfigListScreen):
 			self["stare"].setText(textEcran(self.manager.stare(), self.adresa, self.numarAparate()))
 		except Exception as e:
 			print("[HdsTransmisie] starea: %r" % (e,))
-		# o setare schimbata din pagina web (aceleasi elemente config) se vede si aici; randurile ascunse sau aratate
-		# de "Permite" se refac numai cand se schimba
+		# a setting changed from the web page (same config elements) is also visible here; rows hidden or shown
+		# by "Allow" are rebuilt only when changed
 		try:
 			if (len(self.list) > 1) != bool(config.hds_transmisie.permis.value):
 				self.creeaza()
@@ -235,7 +235,7 @@ class HdsTransmisie(Screen, ConfigListScreen):
 			self.actualizeaza()
 
 	def aparate(self):
-		"""GALBEN: lista aparatelor din casa; unul ales se revoca dupa intrebare."""
+		"""YELLOW: list of devices in the house; a chosen one is revoked after confirmation."""
 		try:
 			lista = _magazinAparate().aparate()
 		except Exception as e:

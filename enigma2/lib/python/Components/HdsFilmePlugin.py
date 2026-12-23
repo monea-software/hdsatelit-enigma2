@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Inventarele optionale de fisiere nu impiedica deschiderea configurarii."""
+"""Keep optional file inventories and temporary download caches usable."""
 import builtins
 import errno
 import os
@@ -8,8 +8,12 @@ import sys
 import threading
 
 _MODUL = 'Plugins.Extensions.xtraEvent.xtra'
+_DESCARCARE = 'Plugins.Extensions.xtraEvent.download'
+_CACHE_XTRA = '/tmp/xtraEvent'
+_DOSARE_XTRA = ('poster', 'backdrop', 'banner', 'infos', 'logo', 'casts',
+	'noinfos', 'infosomdb', 'infossterne', 'infosomdbsterne', 'infosomdbrated')
 _M3U = 'Plugins.Extensions.m2b.plugin'
-_TINTE = {('Extensions', 'xtraEvent'): _MODUL, ('Extensions', 'm2b'): _M3U}
+_TINTE = {('Extensions', 'xtraEvent'): (_MODUL, _DESCARCARE), ('Extensions', 'm2b'): (_M3U,)}
 _cautator = [None]
 
 
@@ -33,6 +37,28 @@ def _acelasiDirector(cale, globale, nume=_MODUL):
 		return False
 
 
+def _refaceCacheXtra(cale):
+	# The download worker can run before setup or after a temporary cache purge.
+	parinte, dosar = os.path.split(os.fsdecode(cale).rstrip('/' + os.sep))
+	if parinte != _CACHE_XTRA or dosar not in _DOSARE_XTRA:
+		return False
+	if os.mkdir not in os.supports_dir_fd:
+		if os.path.islink(parinte):
+			return False
+		os.makedirs(os.path.join(parinte, dosar), exist_ok=True)
+		return True
+	# Bind creation to the actual cache directory even if its path changes.
+	os.makedirs(parinte, exist_ok=True)
+	fd = os.open(parinte, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+	try:
+		os.mkdir(dosar, dir_fd=fd)
+	except FileExistsError:
+		pass  # Another worker may have created it. The caller lists it again.
+	finally:
+		os.close(fd)
+	return True
+
+
 class _OsLocal:
 	def __init__(self, original, globale, nume=_MODUL):
 		self.original, self.globale, self.nume = original, globale, nume
@@ -44,7 +70,11 @@ class _OsLocal:
 		try:
 			return self.original.listdir(cale)
 		except OSError as exc:
-			if exc.errno == errno.ENOENT and _acelasiDirector(cale, self.globale, self.nume):
+			if exc.errno != errno.ENOENT:
+				raise
+			if self.nume == _DESCARCARE and _refaceCacheXtra(cale):
+				return self.original.listdir(cale)
+			if _acelasiDirector(cale, self.globale, self.nume):
 				return []
 			raise
 
@@ -68,7 +98,7 @@ def _dupaImport(modul, nume):
 		camp.removeNotifier(vechi)
 
 	def actualizeaza(element):
-		# Constructorul ecranului poate inlocui campul, de aceea nu-l retinem aici.
+		# Screen constructor can replace the field, that is why we do not retain it here.
 		lista = getattr(cfg, 'm3ufile', None)
 		if callable(getattr(lista, 'setChoices', None)):
 			try:
@@ -140,16 +170,18 @@ class _Cautator:
 
 
 def pregateste(categorie, nume, cale):
-	modulNume = _TINTE.get((categorie, nume))
-	if modulNume is None or not isinstance(cale, str) or not os.path.isabs(cale) or \
+	module = _TINTE.get((categorie, nume))
+	if module is None or not isinstance(cale, str) or not os.path.isabs(cale) or \
 			not cale.replace('\\', '/').rstrip('/').endswith('/Plugins/Extensions/' + nume):
 		return False
 	if _cautator[0] is None:
 		_cautator[0] = _Cautator()
-	_cautator[0].radacini[modulNume] = cale
+	for modulNume in module:
+		_cautator[0].radacini[modulNume] = cale
 	if _cautator[0] not in sys.meta_path:
 		sys.meta_path.insert(0, _cautator[0])
-	modul = sys.modules.get(modulNume)
-	if modul is not None and os.path.realpath(os.path.dirname(getattr(modul, '__file__', ''))) == os.path.realpath(cale):
-		_dupaImport(modul, modulNume)
+	for modulNume in module:
+		modul = sys.modules.get(modulNume)
+		if modul is not None and os.path.realpath(os.path.dirname(getattr(modul, '__file__', ''))) == os.path.realpath(cale):
+			_dupaImport(modul, modulNume)
 	return True

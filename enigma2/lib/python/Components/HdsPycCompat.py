@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Adaptarea automata a bytecode-ului extern, fara lucru lent pe firul interfetei.
+"""Automatic adaptation of external bytecode, without slow work on the interface thread.
 
-Sursele recuperate raman langa bytecode, cu amprente pentru actualizari. Importul
-real, pe firul interfetei, este ultima verificare; nu executam pluginul in proba
-si nu raportam succesul doar fiindca textul s-a compilat.
+Recovered sources remain next to bytecode, with fingerprints for updates. Real import,
+on the interface thread, is the final check; we do not execute the plugin in the probe
+and do not report success just because the text compiled.
 """
 import ast
 import hashlib
@@ -23,8 +23,8 @@ import threading
 import time
 
 DECOMPILATOR = "/usr/bin/hds-pycdc"
-# In interpretorul inglobat, sys.executable poate fi enigma2. Lansatorul
-# trebuie sa porneasca Python, nu inca o interfata Enigma2.
+# In the embedded interpreter, sys.executable can be enigma2. The
+# launcher must start Python, not another Enigma2 interface.
 PYTHON = "/usr/bin/python3" if os.name == "posix" else sys.executable
 MAX_FISIER = 2 * 1024 * 1024
 MAX_FISIERE = 256
@@ -39,8 +39,8 @@ _zavor = threading.Lock()
 _fir = None
 _timer = None
 _session = None
-# PRF0212D: trezirea firului interfetei de catre lucrator (un capat de pipe + eSocketNotifier), in locul ceasului de 1 s
-_trezire = None             # (citire, scriere, notificatorul)
+# PRF0212D: waking the interface thread by the worker (a pipe end + eSocketNotifier), instead of the 1 s clock
+_trezire = None             # (read, write, notifier)
 _plugins = None
 _motorInfo = (None, None)
 
@@ -72,7 +72,7 @@ def suma(date):
 
 
 def amprentaMotor():
-    """SHA memorat pana la schimbarea executabilului; nu citeste pluginul."""
+    """SHA memorized until executable change; does not read the plugin."""
     global _motorInfo
     try:
         cale = os.path.realpath(DECOMPILATOR)
@@ -130,7 +130,7 @@ def sursa(cale):
 
 
 def refuzProvizoriu(eroare):
-    """Versiunea citita din antet, pentru o functie proprie disponibila intre timp."""
+    """Version read from header, for a custom function available in the meantime."""
     if not isinstance(eroare, AdaptareInCurs):
         return None
     cale = getattr(eroare, "path", None)
@@ -154,7 +154,7 @@ def _motivOriginal(eroare):
 
 
 def refuzRecuperat(cale, eroare):
-    """Numai sursa generata neschimbata care apare chiar in stiva importului."""
+    """Only unchanged generated source that appears right in the import stack."""
     if not isinstance(cale, str) or not os.path.isabs(cale):
         return None
     root, candidat, vazute = os.path.realpath(cale), None, set()
@@ -198,7 +198,7 @@ def refuzRecuperat(cale, eroare):
 
 
 def _dosar(cale):
-    """Granita pluginului, sau dosarul convertorului/randatorului extern."""
+    """Plugin boundary, or external converter/renderer folder."""
     cale = os.path.realpath(cale)
     parti = cale.replace("\\", "/").split("/")
     for i, p in enumerate(parti):
@@ -213,12 +213,12 @@ def _extern(nume):
     return nume.startswith(("Plugins.", "Components.Converter.", "Components.Renderer."))
 
 
-# PRF0312A (03.12.2026): pe ZGEMMA H8.2H Plus paznicul prindea firul principal la facerea ecranelor in "_path_stat <-
-# HdsPycCompat find_spec" (8 din 18 priviri): pentru fiecare import Plugins.*, Converter.*, Renderer.* cautatorul facea o
-# cautare PathFinder in plus si un stat al marcajului .hds-pyc.json, iar pentru numele care nu exista inca 4 stat si 2
-# listdir. Acum lista fiecarui dosar se tine in memorie (verificata dupa mtime cel mult o data pe PAS_LISTARE_S, stearsa la
-# scrierea unui marcaj): cand primul dosar care are modulul il are ca sursa .py fara marcaj (cazul obisnuit), sau cand
-# niciun dosar nu are nimic de adaptat pentru el, cautatorul raspunde None pe loc, ca inainte, fara apeluri de sistem.
+# PRF0312A (03.12.2026): on ZGEMMA H8.2H Plus the watchdog was catching the main thread during screen creation in
+# "_path_stat <- HdsPycCompat find_spec" (8 from 18 views): for each import Plugins.*, Converter.*, Renderer.* the finder
+# was doing an extra PathFinder search and a stat of the .hds-pyc.json marker, and for names that don't exist yet 4 stat
+# and 2 listdir. Now each folder's list is kept in memory (verified by mtime at most once per PAS_LISTARE_S, cleared upon
+# marker write): when the first folder containing the module has it as a .py source without a marker (the usual case),
+# or when no folder has anything to adapt for it, the finder answers None immediately, as before, without system calls.
 PAS_LISTARE_S = 1.0
 _LISTARI = {}
 
@@ -246,12 +246,12 @@ def _listareDirect(dosar, verifica=False):
         if v is not None and v[1] == mt:
             _LISTARI[dosar] = (acum, mt, v[2])
             return v[2]
-    # Un bytecode poate aparea imediat, inclusiv cu acelasi mtime al
-    # directorului. In afara fotografiei ecranului citim cache-ul proaspat.
+    # A bytecode can appear immediately, including with the same
+    # directory mtime. Outside the screen snapshot we read the fresh cache.
     try:
-        # PathFinder a citit deja acelasi director. Pe POSIX numele lui sunt
-        # neschimbate; refolosim lista numai pentru exact acelasi mtime.
-        # Windows normalizeaza sufixele, deci acolo citim numele originale.
+        # PathFinder already read the same directory. On POSIX its names are
+        # unchanged; we reuse the list only for the exact same mtime.
+        # Windows normalizes suffixes, so there we read the original names.
         cautator = sys.path_importer_cache.get(dosar)
         if (not verifica and os.name == 'posix' and type(cautator) is machinery.FileFinder
                 and mt is not None and getattr(cautator, '_path_mtime', None) == info.st_mtime):
@@ -265,8 +265,8 @@ def _listareDirect(dosar, verifica=False):
 
 
 def _nimicDeAdaptat(fullname, path):
-    """Adevarat cand cautarea de mai jos ar da sigur None: primul dosar din path care are modulul il are ca sursa .py (sau
-    pachet cu __init__.py) fara marcajul .hds-pyc.json, ori niciun dosar n-are nici sursa, nici bytecode, nici __pycache__."""
+    """True when the search below would certainly yield None: the first folder in path that has the module has it as a .py
+    source (or package with __init__.py) without the .hds-pyc.json marker, or no folder has source, bytecode, or __pycache__."""
     simplu = fullname.rsplit(".", 1)[-1]
     for dosar in path:
         if not isinstance(dosar, str):
@@ -301,8 +301,8 @@ def _areBytecode(lista, simplu, dosar):
     cache = _listare(os.path.join(dosar, "__pycache__"), True)
     if cache is None:
         return True
-    # Numai formele recunoscute de _candidati pot necesita adaptarea. Un cache
-    # al altui modul nu cere nici o cautare PathFinder in plus, nici scanare.
+    # Only recognized candidate forms may require adaptation. A cache from
+    # another module requires no additional PathFinder search or scanning.
     return any(simplu + ".cpython-3%d%s.pyc" % (v, opt) in cache
         for v in (8, 9, 10, 11, 12, 13) for opt in ("", ".opt-1", ".opt-2"))
 
@@ -317,7 +317,7 @@ def _stareSursa(cale):
 
 
 def actuala(cale):
-    """O sursa a utilizatorului are intaietate; una generata urmareste .pyc nou."""
+    """A user source takes precedence; a generated one follows the new .pyc."""
     py = sursa(cale)
     if not os.path.isfile(py):
         return False
@@ -325,7 +325,7 @@ def actuala(cale):
     if not st:
         return True
     try:
-        # Sursa editata ulterior nu se suprascrie.
+        # A subsequently edited source is not overwritten.
         if suma(citeste(py)) != st.get("sursa"):
             return True
         if suma(citeste(cale)) != st.get("bytecode"):
@@ -354,7 +354,7 @@ def _scrie(cale, date):
 
 
 def verificaText(date, cale):
-    """compile() foloseste chiar Python-ul imaginii, fara importuri cu efecte."""
+    """compile() uses the image's own Python, without side-effect imports."""
     compile(date, cale, "exec", dont_inherit=True)
     return date
 
@@ -366,9 +366,9 @@ def lipsa(modul, functie):
 
 
 def partiRecuperate(text, cale):
-    """Un marker al motorului opreste numai functia afectata, cu numele exact.
+    """An engine marker stops only the affected function, by exact name.
 
-    La nivel de modul/clasa nu ascundem instructiuni pierdute sub un succes.
+    At the module/class level, we do not hide lost instructions under a success.
     """
     arbore = ast.parse(text, filename=cale)
     if not arbore.body:
@@ -378,9 +378,9 @@ def partiRecuperate(text, cale):
     for rand in markeri:
         functii = [n for n in ast.walk(arbore) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.lineno < rand <= n.end_lineno]
         probleme.append((rand, min(functii, key=lambda n: n.end_lineno - n.lineno) if functii else None))
-    # Unele apeluri pierdute de motor sunt emise drept None(...), fara marker.
-    # Argumentele initiale/decoratorii nu sunt corpul functiei: la nivel de
-    # modul trebuie refuzati, iar intr-o functie exterioara o opresc pe aceasta.
+    # Some calls missed by the engine are emitted as None(...), without a marker.
+    # Initial arguments/decorators are not the function body: they must be
+    # rejected at the module level, and in an outer function, they stop it.
     parinti = {copil: parinte for parinte in ast.walk(arbore) for copil in ast.iter_child_nodes(parinte)}
     for apel in ast.walk(arbore):
         if not isinstance(apel, ast.Call) or not isinstance(apel.func, ast.Constant):
@@ -411,9 +411,9 @@ def partiRecuperate(text, cale):
 
 
 def decompileaza(cale):
-    """Proces separat cu timp, memorie si iesire limitate. Niciun shell."""
-    # Limitele se aplica numai copilului, printr-un mic lansator Python; nu
-    # folosim preexec_fn intr-un proces Enigma2 cu mai multe fire.
+    """Separate process with limited time, memory, and output. No shell."""
+    # Limits apply only to the child, via a small Python launcher; we do
+    # not use preexec_fn in a multi-threaded Enigma2 process.
     lansator = ("import os,resource,sys; "
         "resource.setrlimit(resource.RLIMIT_AS,(268435456,268435456)); "
         "resource.setrlimit(resource.RLIMIT_CPU,(15,15)); "
@@ -453,7 +453,7 @@ def inventar(dosar):
 
 
 def adapteaza(dosar):
-    """Lucrator pur pentru PC si imagine; nicio functie din plugin executata."""
+    """Pure worker for PC and image; no plugin function executed."""
     from Components import HdsPycSurse
     cai = inventar(dosar)
     initiale = {c: suma(citeste(c)) for c in cai}
@@ -483,8 +483,8 @@ def adapteaza(dosar):
             if actuala(cale):
                 continue
             py = sursa(cale)
-            # Marcajul se scrie primul: la o intrerupere nu ramane o sursa
-            # generata luata drept sursa originala dupa urmatorul update.
+            # The marker is written first: upon interruption, a generated source is
+            # not left to be taken as the original source after the next update.
             meta = {"bytecode": initiale[cale], "sursa": suma(date), "cale": cale, "metoda": metoda, "lipsesc": lipsesc}
             if metoda == 'bytecode':
                 meta['motor'] = motor
@@ -523,8 +523,8 @@ def _lucreaza():
         try:
             dosar = _coada.get_nowait()
         except queue.Empty:
-            # Un singur lucrator pe sesiune; coada poate primi in acelasi
-            # moment cu iesirea, de aceea decizia se ia sub acelasi zavor.
+            # Single worker per session; the queue may receive at the same moment
+            # as the output, which is why the decision is made under the same lock.
             with _zavor:
                 if _coada.empty():
                     global _fir
@@ -564,7 +564,7 @@ def _mesaj(text):
 
 
 def pompa():
-    """Numai firul interfetei importa si activeaza descriptorii recuperati."""
+    """Only the interface thread imports and activates retrieved descriptors."""
     if _plugins is None:
         return
     rezultate = []
@@ -590,8 +590,8 @@ def pompa():
         dosar = r["dosar"]
         st = _lucrari[dosar]
         if st["stare"] == "lucru":
-            # Intre recuperare si recitire a venit o alta versiune a
-            # pachetului. Rezultatul vechi nu schimba lucrarea noua.
+            # Between retrieval and re-reading, another version of the
+            # package arrived. The old result does not change the new work.
             continue
         if dosar in erori:
             st["erori"] = r["erori"] + [erori[dosar].get("mesaj", "import")]
@@ -609,7 +609,7 @@ def pompa():
                 st.update(stare="eroare", erori=[str(exc)[:350]])
         else:
             st["stare"] = "eroare"
-        # Descrierea este citita de aceleasi inventare pe ecran si in web.
+        # The description is read by the same inventories on the screen and on the web.
         if st["stare"] == "gata":
             for p in _plugins.pluginList:
                 if p.path and os.path.realpath(p.path) == dosar:
@@ -623,13 +623,13 @@ def pompa():
 
 
 def _trezeste():
-    """Pe firul lucratorului, dupa fiecare rezultat: un octet in pipe trezeste firul interfetei (pompa)."""
+    """On the worker thread, after each result: a byte in the pipe wakes the interface thread (pump)."""
     t = _trezire
     if t is not None:
         try:
             os.write(t[1], b"x")
         except OSError:
-            pass                # pipe plin: firul interfetei are deja de citit
+            pass                # Pipe full: the interface thread already has data to read.
 
 
 def _laTrezire(_ce=None):
@@ -644,11 +644,11 @@ def _laTrezire(_ce=None):
 
 
 def porneste(session):
-    """PRF0212D (02.12.2026, Eduard 11:17: mai rapida decat oricare alta imagine): pompa nu mai ruleaza la fiecare
-    secunda cat merge interfata (o trezire a buclei enigma2 in repaus), ci cand lucratorul are un rezultat: el scrie un
-    octet intr-un pipe, iar un eSocketNotifier pe celalalt capat cheama pompa pe firul interfetei. O data, la 1 s dupa
-    pornire, pompa ruleaza oricum (rezultatele venite inaintea pipe-ului), ca primul pas al ceasului de dinainte. Fara
-    pipe (nu se poate face), ceasul de 1 s, ca inainte."""
+    """PRF0212D (02.12.2026, Eduard 11:17: faster than any other image): the pump no longer runs every second while
+    the interface is running (a wake-up of the enigma2 loop in standby), but when the worker has a result: it writes a
+    byte into a pipe, and an eSocketNotifier on the other end calls the pump on the interface thread. Once, 1s after
+    startup, the pump runs anyway (results arriving before the pipe), as the first step of the previous clock. Without
+    a pipe (not possible), the 1s clock, as before."""
     global _timer, _session, _trezire
     _session = session
     if _timer is None:
@@ -694,8 +694,8 @@ def _candidati(nume, path):
             for ext in (".pyc", ".pyo"):
                 yield baza + ext, pachet
             cache = os.path.join(os.path.dirname(baza), "__pycache__")
-            # JRZ0112C c0c6eb8a: aceleasi versiuni ca strain() (3.8-3.13); numai 3.11/3.12 lasa ModuleNotFoundError
-            # pentru un submodul adus doar ca __pycache__/<nume>.cpython-310.pyc.
+            # JRZ0112C c0c6eb8a: same versions as strain() (3.8-3.13); only 3.11/3.12 leave ModuleNotFoundError for
+            # a submodule brought only as __pycache__/<name>.cpython-310.pyc.
             try:
                 for n in sorted(_listare(cache, True) or ()):
                     if re.fullmatch(re.escape(os.path.basename(baza)) + r"\.cpython-3(?:8|9|10|11|12|13)(?:\.opt-[12])?\.pyc", n):
@@ -732,19 +732,19 @@ class Cautator:
             if not os.path.isfile(cale):
                 continue
             if not strain(cale):
-                # O actualizare poate aduce deja bytecode pentru Python-ul
-                # imaginii. Sursa generata din versiunea veche nu-l umbreste.
+                # An update may already bring bytecode for the image's Python.
+                # The source generated from the old version does not shadow it.
                 if existent and isinstance(existent.loader, machinery.SourceFileLoader) and sursa(cale) == existent.origin and not actuala(cale):
                     loader = machinery.SourcelessFileLoader(fullname, cale)
                     return util.spec_from_file_location(fullname, cale, loader=loader,
                         submodule_search_locations=[os.path.dirname(sursa(cale))] if pachet else None)
                 continue
             if actuala(cale):
-                # Python prefera singur .py; inclusiv pentru un cache strain.
+                # Python prefers .py alone; including for a foreign cache.
                 return util.spec_from_file_location(fullname, sursa(cale), submodule_search_locations=[os.path.dirname(sursa(cale))] if pachet else None)
             if fullname.rpartition(".")[0] in ("Components.Converter", "Components.Renderer"):
-                # Contractul implementat de imagine ramane disponibil imediat.
-                # Numele necunoscute merg in continuare la adaptarea bytecode-ului.
+                # The contract implemented by the image remains available
+                # immediately. Unknown names continue to go to bytecode adaptation.
                 from Components import Converter
                 cautator = getattr(Converter, "NumeOea", None)
                 if cautator is not None:

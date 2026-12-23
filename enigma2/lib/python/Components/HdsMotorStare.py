@@ -2,54 +2,54 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsMotorStare.py - starea rotirii motorului de antena, intr-un singur loc.
+# HdsMotorStare.py - antenna motor rotation state, in a single place.
 #
-# Acelasi dictionar il foloseste si ecranul de pe televizor (Screens/HdsDishMotor.py) si ruta din interfata
-# web (Plugins/Extensions/HdsWebControl), ca sa nu existe doua adevaruri despre acelasi motor.
+# The same dictionary is used by the TV screen (Screens/HdsDishMotor.py) and the web interface route
+# (Plugins/Extensions/HdsWebControl), so there are no two truths about the same motor.
 #
-# De unde vine fiecare cifra (nimic nu e inventat):
-#   - se misca / nu se misca        eDVBSatelliteEquipmentControl.isRotorMoving() (lib/dvb/sec.cpp:1503)
-#   - slotul care se misca          hdsRotorMovingSlot()      (adaugat de noi in sec.cpp)
-#   - pozitia de plecare            hdsRotorFromOrbital()  = curRotorPos din sec.cpp:366 (ROTOR_POS,
-#                                   ultima pozitie CONFIRMATA; -1 cand inca nu a fost confirmata niciuna)
-#   - pozitia tinta                 hdsRotorToOrbital()    = sat.orbital_position din sec.cpp:913
-#   - comanda pusa pe fir           hdsRotorCmd() + hdsRotorUsesGotoxx() (6E unghi / 6B pozitie memorata)
-#   - timpul maxim al motorului     hdsRotorSeconds()      = mrt din sec.cpp:854-863
-#   - cat a trecut de la pornire    hdsRotorElapsedMs()    (ceasul porneste la SET_ROTOR_MOVING)
-#   - numele satelitilor            nimmanager.getSatName() (satellites.xml)
-#   - semnalul la sosire            frontendInfo().getFrontendStatus() al serviciului curent
-#   - comenzile manuale             Components/HdsMotorComenzi.stareComenzi() (pas, miscare, pozitie memorata):
-#                                   directia, octetii pusi pe fir si oprirea automata vin de acolo, pentru ca la
-#                                   ele nucleul nu stie nici tinta, nici octetii
+# Where each figure comes from (nothing is invented):
+#   - moving / not moving eDVBSatelliteEquipmentControl.isRotorMoving() (lib/dvb/sec.cpp:1503)
+#   - slot that is moving hdsRotorMovingSlot() (added by us in sec.cpp)
+#   - start position hdsRotorFromOrbital() = curRotorPos from sec.cpp:366 (ROTOR_POS,
+#                                   last CONFIRMED position; -1 when none has been confirmed yet)
+#   - target position hdsRotorToOrbital() = sat.orbital_position from sec.cpp:913
+#   - command on the wire hdsRotorCmd() + hdsRotorUsesGotoxx() (6E angle / 6B stored position)
+#   - maximum motor time hdsRotorSeconds() = mrt from sec.cpp:854-863
+#   - time elapsed since start hdsRotorElapsedMs() (clock starts at SET_ROTOR_MOVING)
+#   - satellite names nimmanager.getSatName() (satellites.xml)
+#   - signal upon arrival frontendInfo().getFrontendStatus() of the current service
+#   - manual commands Components/HdsMotorComenzi.stareComenzi() (step, movement, stored position): direction, bytes
+#                                   put on the wire, and automatic stop come from there, because for these, the
+#                                   kernel knows neither the target nor the bytes.
 #
-# Ce NU se poate sti: pozitia din timpul mersului. Motorul nu o raporteaza (comanda de stare 64 cere un canal
-# de intoarcere pe care receptoarele nu il citesc). De aceea pozitia curenta e ESTIMATA intre plecare si
-# sosire, iar campul `estimat` e adevarat: pe ecran si in web se scrie „estimat", niciodata ca fapt.
+# What CANNOT be known: the position during movement. The motor does not report it (status command 64 requires a return
+# channel that receivers do not read). Therefore, the current position is ESTIMATED between departure and arrival,
+# and the `estimat` field is true: on screen and in web it is written as "estimated", never as a fact.
 
 #
-# Timpul
-# si drumul nu mai vin din 0,5 grade pe secunda (plafonul nucleului, sec.cpp:864, nu viteza motorului) si din diferenta
-# pozitiilor orbitale, ci din Components/HdsMotorViteza.py: unghiul real de rotire (USALS, din coordonatele tunerului),
-# viteza invatata din mutarile adevarate ale motorului, prezicerea inghetata pe mutare si alunecarea lina la sosire.
-# Plafonul nucleului (mrt) ramane neatins: se schimba numai ce se arata.
+# Time and
+# distance no longer come from 0, 5 degrees per second (kernel ceiling, sec.cpp:864, not motor speed) and from the
+# difference in orbital positions, but from Components/HdsMotorViteza.py: actual rotation angle (USALS, from tuner
+# coordinates), speed learned from actual motor movements, prediction frozen on movement, and smooth sliding upon arrival.
+# The kernel ceiling (mrt) remains untouched: only what is shown changes.
 #
-# dupa flash ecranul a scris ~6 minute "Antena se roteste", cu plecarea
-# nestiuta, apoi "Antena a ajuns, inca fara semnal"; nimic masurat nu spunea ca antena se misca sau ca a ajuns. Acum:
-#   - plecarea nestiuta (`plecare_nestiuta`): se spune ce se stie: comanda a plecat spre motor, de unde pleaca antena nu
-#     se stie, iar timpul e o estimare (cel mult cat mai e pana la timpul maxim al nucleului, hdsRotorSeconds; il pune
-#     Components/HdsMotorPlafon.py din viteza invatata);
-#   - timpul maxim trecut fara semnal (`asteptare_trecuta`: hdsRotorArrived = 1 si tot timpul maxim trecut): numai
-#     faptele masurate (cat s-a asteptat, ca semnalul nu a venit), fara "a ajuns", fara antena desenata pe tinta;
-#   - `ramas_text`: randul de sub bara, acelasi pe televizor si in web, cand cifrele obisnuite nu se pot spune.
-#   - MOT1 (0.8.0, 26.11 22:29: fereastra de dupa repornire "pare eroare"): titlul spune calm "Antena se muta pe
-#     19,2°E", iar randul de jos "Pozitia de dinainte nu e cunoscuta; mutarea poate dura pana la ...". Ultima pozitie
-#     prinsa cu semnal (HdsMotorPozitie.pozitieConfirmata, tinuta minte si cand readucerea uita pozitia) da: tinta egala
-#     cu ea = mutare tacuta (`tacut`, fara panou automat); alta = plecarea estimata, cu antena animata dupa viteza; fara
-#     ea, bara dupa timp (`procent_estimat`). Cheile vechi raman "nu se stie" (-1 / null).
-# CABLUL: comanda spre motor nu are raspuns, deci fara cablu antena pare ca se roteste, iar nucleul asteapta degeaba
-# semnalul (~90 s). Cand tot timpul maxim trece fara semnal (`asteptare_trecuta`; oprirea dupa curent inseamna ca
-# motorul raspunde, deci cablul e), titlul panoului (acelasi pe televizor si in web) spune o data pe
-# canal sa se verifice cablul (`indemn_cablu`), iar panoul ramane MILISECUNDE_INDEMN_CABLU ca sa se poata citi.
+# after flash the screen wrote ~6 minutes "Antenna is rotating", with unknown
+# departure, then "Antenna arrived, still no signal"; nothing measured said the antenna was moving or had arrived. Now:
+#   - unknown departure (`plecare_nestiuta`): state what is known: command sent to motor, where the antenna leaves
+#     from is unknown, and time is an estimate (at most until the kernel's maximum time, hdsRotorSeconds; it puts
+#     Components/HdsMotorPlafon.py from learned speed);
+#   - maximum time passed without signal (`asteptare_trecuta`: hdsRotorArrived = 1 and all maximum time passed): only
+#     measured facts (how long we waited, that the signal did not come), no "arrived", no antenna drawn on target;
+#   - `ramas_text`: the line below the bar, identical on TV and web, when standard digits cannot be displayed.
+#   - MOT1 (0.8.0, 26.11 22:29: window after reboot "looks like error"): the title calmly says "Antenna moving
+#     to 19.2°E", and the bottom line "Previous position unknown; move may take up to ...". Last position with signal
+#     (HdsMotorPozitie.pozitieConfirmata, remembered even when reset forgets position) yields: target equals it =
+#     silent move (`tacut`, no automatic panel); otherwise = estimated departure, with antenna animated by speed;
+#     without it, bar by time (`procent_estimat`). Old keys remain "unknown" (-1 / null).
+# CABLE: motor command has no response, so without cable the antenna appears to rotate, while the core waits in
+# vain for signal (~90 s). When the full maximum time passes without signal (`asteptare_trecuta`; power-off
+# means motor responds, so cable is fine), the panel title (same on TV and web) says once per channel
+# to check the cable (`indemn_cablu`), and the panel remains MILISECUNDE_INDEMN_CABLU so it can be read.
 
 import os
 import sys
@@ -60,28 +60,28 @@ from Components.DishMath import orbitalToDegrees
 from Components import HdsMotorViteza as V
 try:
 	from Components import HdsGrade
-except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+except ImportError:  # on PC, in tests, Components is actually the module folder.
 	import HdsGrade
 
-# cat timp ramane ecranul dupa ce motorul s-a oprit, ca utilizatorul sa apuce sa vada ca a ajuns
+# how long the screen remains after the motor stops, so the user can see it has arrived
 MILISECUNDE_DUPA_SOSIRE = 6000
-# cat ramane panoul dupa o mutare terminata fara semnal, cand spune sa se verifice cablul (o data pe canal)
+# how long the panel remains after a move finished without signal, when it says to check the cable (once per channel)
 MILISECUNDE_INDEMN_CABLU = 15000
-# aceeasi mutare, citita de mai multe ori: ora opririi (acum - de cand s-a oprit) se misca cel mult cu atat
+# the same move, read multiple times: the stop time (now - since it stopped) moves by at most this much
 MARJA_INDEMN_MS = 2000
-# canalul (sau, fara canal, tunerul si pozitia) -> ora opririi mutarii la care s-a spus de cablu
+# the channel (or, without channel, the tuner and position) -> the stop time of the move where the cable was mentioned
 _INDEMNURI = {}
-# cat poate fi notata oprirea in nucleu dupa oprirea trimisa de comenzi si sa fie tot a ei (setRotorMoving(false) e chemat
-# chiar inainte de ora opririi tinuta de comenzi; doua ceasuri, deci o marja)
+# how long the stop can be noted in the core after the stop sent by commands and still be its own (setRotorMoving(false) is
+# called just before the stop time kept by commands; two clocks, hence a margin)
 MARJA_OPRIRE_MS = 200
 
-# Cine a cerut ca panoul automat (HdsDishMotor, pus peste program de InfoBar) sa stea ascuns: ecranul „Rotirea antenei"
-# (altfel acelasi desen ar aparea de doua ori, unul peste altul) si „Gasire semnal" (revizia semnal 4.5).
+# Who requested that the automatic panel (HdsDishMotor, placed over the InfoBar program) stay hidden: "Antenna rotating" screen
+# (otherwise the same drawing would appear twice, one over the other) and "Finding signal" (signal revision 4.5).
 _ascuns_de = set()
 
 
 def panou_automat_oprit(cine, da_nu):
-	"""`cine` (un nume) cere ca panoul automat sa stea ascuns (da_nu=True) sau renunta la cerere (False)"""
+	"""`cine` (a name) requests the automatic panel to stay hidden (da_nu=True) or cancels the request (False)"""
 	if da_nu:
 		_ascuns_de.add(cine)
 	else:
@@ -93,13 +93,13 @@ def panouAutomatAscuns():
 
 
 def readucereInCurs():
-	"""True cat merge mutarea pornita de readucerea antenei (Components/HdsMotorPozitie.py): pe
-	televizor nu se spune nimic despre ea"""
+	"""True while the move started by the antenna reset is running (Components/HdsMotorPozitie.py):
+	nothing is said about it on TV"""
 	return "readucere" in _ascuns_de
 
 
 def _readucere():
-	"""starea readucerii (Components/HdsMotorPozitie.stareReaducere) pentru /api/motor; fara import"""
+	"""reset state (Components/HdsMotorPozitie.stareReaducere) for /api/motor; without import"""
 	m = sys.modules.get("Components.HdsMotorPozitie")
 	f = getattr(m, "stareReaducere", None) if m is not None else None
 	if f is None:
@@ -130,11 +130,11 @@ def _numeSatelit(orbital):
 
 
 def gradeText(grade):
-	"""13.0 -> „13,0 grade Est"; -5.0 -> „5,0 grade Vest"; None -> „necunoscut"; separatorul zecimal al limbii meniului
-	(„13.0 degrees East" in engleza, Components/HdsGrade.py)"""
+	"""13.0 -> "13.0 degrees East"; -5.0 -> "5.0 degrees West"; None -> "unknown"; decimal separator of the menu language
+	("13.0 degrees East" in English, Components/HdsGrade.py)"""
 	if grade is None:
 		return _("necunoscut")
-	# „grade” se traduce si el
+	# “degrees” is also translated
 	return _("%s grade %s") % (HdsGrade.numar(abs(grade), 1), _("Est") if grade >= 0 else _("Vest"))
 
 
@@ -142,40 +142,56 @@ _diferentaScurta = V.diferentaScurta
 
 
 def _semnalPrins():
-	"""(are_semnal, se_stie): semnalul serviciului care ruleaza, fara sa deschidem noi vreun tuner.
-	Se ia din NavigationInstance, nu dintr-o sesiune anume, ca sa mearga la fel si din interfata web.
-	La serviciu getFrontendStatus() nu are argument si intoarce dictionarul (iservice.h:452, servicedvb.cpp:2061);
-	forma veche, cu dictionarul de umplut, ramane numai pentru imagini vechi (inainte, apelul cu argument
-	arunca TypeError, inghitit mai jos, deci „semnal prins" nu aparea niciodata)."""
+	"""Return (RF lock, known) for the live service, without allocating a tuner."""
 	try:
 		import NavigationInstance
+		from Components import HdsMotorTuner as T
 		nav = NavigationInstance.instance
 		serviciu = nav and nav.getCurrentService()
 		info = serviciu and serviciu.frontendInfo()
 		if info is None:
 			return False, False
+		referinta = nav.getCurrentlyPlayingServiceReference()
 		try:
-			stare = info.getFrontendStatus()
+			stare = info.getFrontendStatus() or {}
 		except TypeError:
 			stare = {}
 			info.getFrontendStatus(stare)
-		stare = stare or {}
-		if "tuner_locked" not in stare:
+			# Some older output-parameter APIs supply only the hardware bit.
+			if "tuner_state" not in stare and not hasattr(info, "getFrontendData") and stare.get("tuner_locked") in (0, 1):
+				return bool(stare["tuner_locked"]), True
+		lock = stare.get("tuner_locked")
+		if not isinstance(lock, int) or lock not in (0, 1) or referinta != nav.getCurrentlyPlayingServiceReference():
 			return False, False
-		return bool(stare.get("tuner_locked")), True
+		if not T.semnalConfirmat(stare):
+			return False, stare.get("tuner_state") in ("FAILED", "LOSTLOCK", "IDLE", "LOCKED")
+		return True, True
 	except Exception:
 		return False, False
 
 
-# lista satelitilor tunerului cu motor, pentru punctele de pe bolta (ecranul si pagina web); tinuta minte pe tuner
+def _serviciuPeTinta(slot, tinta):
+	"""Reject RF from another tuner or a service requested on a different orbit."""
+	try:
+		import NavigationInstance
+		info = NavigationInstance.instance.getCurrentService().frontendInfo()
+		if (info.getFrontendData() or {}).get("tuner_number") != slot:
+			return False
+		orbital = (info.getTransponderData(True) or {}).get("orbital_position")
+		return tinta < 0 or orbital is None or orbital == tinta
+	except Exception:
+		return False
+
+
+# list of satellites for the tuner with motor, for points on the arc (screen and web page); remembered on the tuner
 SATELITI_TINUTI_S = 30.0
 _sateliti_tinuti = {}
 
 
 def desenDinSpate():
-	"""(din_spate, sud) pentru desenul rotirii (Screens/HdsDishMotor.py si pagina web /motor): setarea
-	config.usage.hds_motor_din_spate (Da, ca implicitul din 0.7.7, cand nu se poate citi) si longitudinea locului antenei in grade (Components/
-	HdsLocul.py; None cand locul nu e stabilit: atunci desenul e numai oglindit, fara sudul in varf)"""
+	"""(from_behind, south) for the rotation drawing (Screens/HdsDishMotor.py and /motor web page): setting
+	config.usage.hds_motor_din_spate (Yes, as the 0.7.7 default, when it cannot be read) and the longitude of the antenna location in degrees (Components/HdsLocul.py;
+	None when location is not set: then the drawing is only mirrored, without south at the top)"""
 	try:
 		from Components.config import config
 		din_spate = bool(config.usage.hds_motor_din_spate.value)
@@ -193,20 +209,20 @@ def desenDinSpate():
 	return din_spate, sud
 
 
-# ------------------------------------------------------------------ bolta intreaga (dorinelu, forum 795, 14.11.2026)
-# Cu locul antenei stabilit, desenul rotirii (televizor si web) arata tot arcul vazut din loc: capetele sunt orizontul din vest
-# si din est, sudul locului (unghiul motorului 0, "pozitia 0" USALS) e in varful curbei, iar punctele stau dupa unghiul motorului
-# (Components/HdsMotorViteza.unghiMotor), adica dupa cum se roteste antena. Marginile vin din Components/HdsMotorPlafon.margini
-# (acelasi calcul ca nucleul, DishMath). O limita a motorului pusa din "Rotirea antenei", cu pozitia stiuta (HdsMotorComenzi,
-# jurnalul limitelor), se marcheaza pe bolta; satelitii de dincolo de ea sau de sub orizont sunt "in afara".
+# ------------------------------------------------------------------ entire arc (dorinelu, forum 795, 14.11.2026) With
+# the antenna location established, the rotation drawing (TV and web) shows the entire arc seen from the location: the ends are the
+# horizon in the west and east, the south of the location (motor angle 0, "position 0" USALS) is at the peak of the curve, and the points
+# are based on the motor angle (Components/HdsMotorViteza.unghiMotor), meaning how the antenna rotates. Edges come from
+# Components/HdsMotorPlafon.margins (same calculation as the kernel, DishMath). A motor limit set from "Antenna rotation", with known
+# position (HdsMotorComenzi, limits log), is marked on the arc; satellites beyond it or below the horizon are "outside".
 CALE_LAMEDB = "/etc/enigma2/lamedb"
 class _PozitiiLamedb:
-	"""Un singur cititor de fisiere, fara acces la enigma sau la obiectele interfetei.
+	"""A single file reader, without access to enigma or interface objects.
 
-	GUI cere verificarea si primeste ultimul snapshot imutabil. Nicio operatie
-	de disc si nicio asteptare dupa cititor nu se fac in cere(), in afara de
-	cererea exacta (asteapta > 0) a listelor de scanare, care asteapta o
-	verificare pornita dupa ea, cel mult asteapta secunde (FSD0412A).
+	GUI requests verification and receives the latest immutable snapshot. No disk
+	operations and no waiting for the reader are performed in cere(), except
+	for the exact request (wait > 0) of scan lists, which waits for a
+	verification started after it, at most waits seconds (FSD0412A).
 	"""
 	def __init__(self, interval=1.0):
 		self._conditie = threading.Condition()
@@ -220,7 +236,7 @@ class _PozitiiLamedb:
 		self._interval = interval
 		self._cheie = None
 		self._pozitii = frozenset()
-		# cererile exacte: numarul ultimei cereri si al ultimei acoperite de o verificare terminata
+		# exact requests: number of the last request and the last one covered by a finished verification
 		self._exacte = 0
 		self._acoperite = 0
 
@@ -238,8 +254,8 @@ class _PozitiiLamedb:
 				self._cerut = True
 			numar = None
 			if asteapta and asteapta > 0:
-				# Lista de scanare vrea fisierul de acum: o verificare noua, chiar daca cea curenta
-				# a inceput inainte de cerere, fara intervalul dintre verificari.
+				# Scan list wants the current file: a new verification, even if the current one started
+				# before the request, without the interval between verifications.
 				self._exacte += 1
 				numar = self._exacte
 				self._cerut = True
@@ -247,8 +263,8 @@ class _PozitiiLamedb:
 				self._fir = threading.Thread(target=self._lucreaza, name="hds-pozitii-lamedb", daemon=True)
 				self._fir.start()
 			if self._cerut:
-				# Pe aceeasi conditie asteapta si cererile exacte: notify() ar putea trezi una din ele
-				# in locul lucratorului.
+				# Exact requests also wait on the same condition: notify() could wake one of them
+				# instead of the worker.
 				self._conditie.notify_all()
 			if numar is not None:
 				termen = time.monotonic() + asteapta
@@ -262,7 +278,7 @@ class _PozitiiLamedb:
 			return self._pozitii
 
 	def close(self):
-		"""Anuleaza publicarea unui rezultat tardiv, fara join pe firul GUI."""
+		"""Cancels the publication of a late result, without join on the GUI thread."""
 		with self._conditie:
 			self._inchis = True
 			self._generatie += 1
@@ -270,8 +286,8 @@ class _PozitiiLamedb:
 
 	@staticmethod
 	def _amprenta(st):
-		# Inlocuirea atomica poate pastra data si marimea. Identitatea si ctime
-		# deosebesc noul fisier; nanosecundele prind si modificarile rapide.
+		# Atomic replacement can keep date and size. Identity and ctime
+		# distinguish the new file; nanoseconds catch even rapid changes.
 		return (st.st_dev, st.st_ino, st.st_size,
 			getattr(st, "st_mtime_ns", st.st_mtime),
 			getattr(st, "st_ctime_ns", st.st_ctime))
@@ -283,14 +299,14 @@ class _PozitiiLamedb:
 		pozitii = set()
 		with open(cale, encoding="utf-8", errors="replace") as f:
 			deschis = self._amprenta(os.fstat(f.fileno()))
-			# Compara ctime pe aceeasi sursa: stat si fstat pot folosi
-			# semantici diferite pentru el pe platforma probelor PC.
+			# Compare ctime on the same source: stat and fstat may use
+			# different semantics for it on the PC test platform.
 			if deschis[:-1] != inainte[:-1]:
 				raise OSError("lamedb schimbat la deschidere")
 			in_transpondere = False
 			for numar, rand in enumerate(f):
-				# Cedeaza periodic GIL-ul si verifica anularea, inclusiv pe liste
-				# mari. Nu tine lacatul in timpul citirii sau parcurgerii.
+				# Periodically yields the GIL and checks for cancellation, including on
+				# large lists. Does not hold the lock during reading or traversal.
 				if numar % 128 == 0:
 					time.sleep(0)
 					with self._conditie:
@@ -332,8 +348,8 @@ class _PozitiiLamedb:
 			try:
 				noua_cheie, pozitii = self._citeste(cale, cheie)
 			except (IOError, OSError):
-				# Pastreaza ultimul rezultat bun, dar nu memora esecul drept
-				# lista goala valida. Urmatoarea cerere va reincerca automat.
+				# Keeps the last good result, but do not store failure as a
+				# valid empty list. The next request will retry automatically.
 				noua_cheie, pozitii = None, None
 			with self._conditie:
 				self._ocupat = False
@@ -342,8 +358,8 @@ class _PozitiiLamedb:
 					if pozitii is not None and pozitii != self._pozitii:
 						self._pozitii = pozitii
 					self._urmatoarea = time.monotonic() + self._interval
-					# Si o eroare de citire raspunde cererii exacte: primeste ultimul rezultat bun (sau
-					# nimic, la un fisier care lipseste), ca inainte.
+					# A read error also responds to the exact request: receives the last good result
+					# (or nothing, for a missing file), as before.
 					if acopera > self._acoperite:
 						self._acoperite = acopera
 						self._conditie.notify_all()
@@ -353,29 +369,29 @@ _pozitii_lamedb = _PozitiiLamedb()
 
 
 def pozitiiCuCanale(cale=None, asteapta=0):
-	"""Snapshot imutabil al pozitiilor cu transpondere (lamedb 4/5).
+	"""Immutable snapshot of positions with transponders (lamedb 4/5).
 
-	Verificarea si citirea se pregatesc intr-un singur lucrator. Pana la prima
-	citire se intoarce un snapshot gol provizoriu; apelurile ulterioare primesc
-	ultima generatie completa. Obiectele native raman pe firul apelantului.
-	Desenul rotirii (TV, web) nu asteapta niciodata: se redeseneaza singur cand
-	vine snapshotul. asteapta > 0 (numai listele de scanare, care bifeaza o data,
-	la deschidere): rezultatul unei verificari pornite dupa cerere, cel mult
-	asteapta secunde; altfel ultimul snapshot bun.
+	Verification and reading are prepared in a single worker. Until the first
+	read, a temporary empty snapshot is returned; subsequent calls receive the
+	last complete generation. Native objects remain on the caller's thread.
+	The rotation drawing (TV, web) never waits: it redraws itself when the
+	snapshot arrives. wait > 0 (only scan lists, which tick once, at opening):
+	the result of a verification started after the request, at most waits
+	seconds; otherwise the last good snapshot.
 	"""
 	return _pozitii_lamedb.cere(cale or CALE_LAMEDB, asteapta)
 
 
-# Limitele practice (0.7.7, SCN; dorinelu, forum 795 #2676, Berlin, antena de 90 cm: "prinde pana pe la 56E si 30V"): cu
-# setarea config.usage.hds_motor_elevatie_min (Elevatia minima in desenul rotirii, 0-30 grade) capetele boltii sunt unde
-# satelitii ajung la acea elevatie, nu la orizontul geometric; din Berlin 18 grade dau ~56E si ~30V (DishMath). 0 = orizontul,
-# ca pana acum. Numai desenul (televizor si web): rotirea, plafonul de timp al nucleului si listele scanarii raman pe orizont
-# (Components/HdsMotorPlafon.py neatins). Satelitii dintre capat si orizont se deseneaza "in afara", ca cei sub orizont.
+# Practical limits (0.7.7, SCN; dorinelu, forum 795 #2676, Berlin, 90 cm antenna: "catches up to 56E and 30V"): with setting
+# config.usage.hds_motor_elevatie_min (Minimum elevation in rotation drawing, 0-30 degrees) the arc ends are where satellites
+# reach that elevation, not the geometric horizon; from Berlin 18 degrees give ~56E and ~30V (DishMath). 0 = horizon, as before.
+# Only the drawing (TV and web): rotation, kernel time ceiling and scan lists remain on the horizon (Components/HdsMotorPlafon.py
+# untouched). Satellites between the end and the horizon are drawn "outside", like those below the horizon.
 ELEVATIE_DESEN_MAX = 30
 
 
 def elevatieDesen():
-	"""Elevatia minima a desenului rotirii, in grade (0..ELEVATIE_DESEN_MAX); 0 cand setarea nu se poate citi."""
+	"""Minimum elevation of the rotation drawing, in degrees (0..ELEVATIE_DESEN_MAX); 0 when the setting cannot be read."""
 	try:
 		from Components.config import config
 		return max(0.0, min(float(ELEVATIE_DESEN_MAX), float(config.usage.hds_motor_elevatie_min.value)))
@@ -384,8 +400,8 @@ def elevatieDesen():
 
 
 def _vizibilDesen(grade, lat, lon, elevatie=0.0):
-	"""Satelitul de la `grade` (est pozitiv) e in desen: deasupra orizontului (elevatie 0, HdsMotorPlafon.vizibil) sau cel
-	putin la `elevatie` grade deasupra lui"""
+	"""Satellite from `grade` (east positive) is in the drawing: above the horizon (elevation 0, HdsMotorPlafon.visible) or
+	at least at `elevatie` degrees above it"""
 	from Components import HdsMotorPlafon as P
 	if elevatie <= 0.0:
 		return P.vizibil(grade, lat, lon)
@@ -397,8 +413,8 @@ def _vizibilDesen(grade, lat, lon, elevatie=0.0):
 
 
 def _capeteGrade(lat, lon, elevatie=0.0):
-	"""(gradele satelitului de la capatul din vest, din est), est pozitiv, din locul (lat, lon): orizontul (elevatie 0) sau
-	elevatia data; None fara arc"""
+	"""(degrees of the satellite at the west end, at the east end), east positive, from the location (lat, lon): horizon (elevation 0) or
+	given elevation; None without arc"""
 	if not _vizibilDesen(lon, lat, lon, elevatie):
 		return None
 	capete = []
@@ -416,8 +432,8 @@ def _capeteGrade(lat, lon, elevatie=0.0):
 
 
 def _marginiDesen(lat, lon, elevatie):
-	"""(unghiul motorului la capatul de vest, la cel de est) ale arcului de la elevatia data; la 0 chiar
-	HdsMotorPlafon.margini (orizontul). None fara arc."""
+	"""(motor angle at the west end, at the east end) of the arc at the given elevation; at 0 exactly
+	HdsMotorPlafon.margini (horizon). None without arc."""
 	from Components import HdsMotorPlafon as P
 	if elevatie <= 0.0:
 		return P.margini(lat, lon)
@@ -431,11 +447,11 @@ def _marginiDesen(lat, lon, elevatie):
 
 
 def boltaVizibila(slot=None):
-	"""Bolta intreaga pentru locul stabilit, sau None (locul nestabilit, nimic vizibil, eroare): {"a": unghiul motorului la
-	capatul cel mai departat (scara desenului), "unghi_vest", "unghi_est", "grade_vest", "grade_est" (satelitul de la capat:
-	orizontul sau elevatia minima aleasa, elevatieDesen), "elevatie" (cea folosita), "sud" (longitudinea locului = satelitul
-	din sud), "lat", "limita_vest", "limita_est" (unghiul motorului al limitei puse, sau None)}. Cand din loc niciun satelit
-	nu ajunge la elevatia aleasa (de pilda 30 de grade din nordul Scandinaviei), capetele raman la orizont."""
+	"""Entire arc for the established location, or None (location not established, nothing visible, error): {"a": motor angle
+	at the farthest end (drawing scale), "unghi_vest", "unghi_est", "grade_vest", "grade_est" (satellite at the end: horizon
+	or chosen minimum elevation, elevatieDesen), "elevation" (the one used), "south" (location longitude = south satellite),
+	"lat", "limita_vest", "limita_est" (motor angle of the set limit, or None)}. When no satellite from the location reaches
+	the chosen elevation (e.g. 30 degrees from northern Scandinavia), the ends remain at the horizon."""
 	try:
 		from Components import HdsLocul
 		loc = HdsLocul.locul() if HdsLocul.stabilit() else None
@@ -470,13 +486,13 @@ def boltaVizibila(slot=None):
 
 
 def unghiPeBolta(grade, bolta):
-	"""(unghiul motorului, in_afara) pentru satelitul de la `grade` (est pozitiv): in_afara = sub orizont, sub elevatia minima
-	a desenului (bolta["elevatie"]) sau dincolo de o limita a motorului. Departe sub orizont (fara unghi in formula) unghiul
-	e pus dincolo de capatul boltii, de partea lui."""
+	"""(motor angle, in_afara) for the satellite from `grade` (east positive): in_afara = below horizon, below drawing
+	minimum elevation (arc["elevation"]) or beyond a motor limit. Far below horizon (no angle in formula) the angle
+	is placed beyond the arc end, on its side."""
 	unghi = V.unghiMotor(grade, bolta["lat"], bolta["sud"])
 	afara = unghi is None or not _vizibilDesen(grade, bolta["lat"], bolta["sud"], bolta.get("elevatie", 0.0))
 	if unghi is None:
-		# departe sub orizont (formula nu da unghi): dincolo de capatul boltii, de partea lui, ca sa fie totusi marcat
+		# far below horizon (formula gives no angle): beyond the arc end, on its side, so it is still marked
 		diferenta = ((grade - bolta["sud"] + 540.0) % 360.0) - 180.0
 		unghi = (bolta["a"] + 30.0) * (1.0 if diferenta >= 0 else -1.0)
 	if unghi is not None:
@@ -488,10 +504,10 @@ def unghiPeBolta(grade, bolta):
 
 
 def satelitiPeArc(slot):
-	"""[(orbital, grade)] pentru satelitii din lista tunerului cu motor (Components/HdsMotorTuner.sateliti: setarile
-	tunerului si satellites.xml), ca puncte pe bolta in ecranul de rotire si in pagina web. Se cer prin modul (nu prin
-	functia importata), deci lista se poate inlocui la probe. Tinuta minte SATELITI_TINUTI_S secunde pe tuner, ca
-	pagina web sa nu o ceara din nou la fiecare citire. Goala daca nu se poate citi (niciun tuner, imagine veche)."""
+	"""[(orbital, degrees)] for satellites in the tuner's motor list (Components/HdsMotorTuner.sateliti: tuner settings
+	and satellites.xml), as points on the arc in the rotation screen and web page. Requested by module (not by imported
+	function), so the list can be replaced during tests. Remembered for SATELITI_TINUTI_S seconds on the tuner,
+	so the web page does not request it again on every read. Empty if it cannot be read (no tuner, old image)."""
 	if slot is None or slot < 0:
 		return []
 	acum = time.monotonic()
@@ -508,15 +524,34 @@ def satelitiPeArc(slot):
 
 
 def stareMotor():
-	"""dictionarul complet al rotirii. `activ` spune daca merita aratat ceva."""
-	return _suprapuneComenzile(_stareNucleu())
+	"""complete rotation dictionary. `active` says if it is worth showing anything."""
+	stare = _suprapuneComenzile(_stareNucleu())
+	# a_ajuns is the end of the SEC sequence, also used to stop the animation.
+	if stare["a_ajuns"] and not stare.get("manual") and stare["la_orbital"] >= 0:
+		slot = stare["slot"]
+		c = stare.get("comenzi") or {}
+		if c.get("slot") == slot and c.get("stare") != "liber":
+			real = c.get("pozitie_stiuta", -1)
+		else:
+			m = sys.modules.get("Components.HdsMotorPozitie")
+			real = getattr(m, "orbitalReceptionat", lambda slot: None)(slot)
+		stare["pozitie_confirmata"] = real == stare["la_orbital"]
+		if not stare["pozitie_confirmata"] and not stare.get("fara_semnal_la_sosire"):
+			text = _("Motorul s-a oprit. Poziția antenei nu este confirmată.")
+			if real is not None and real >= 0:
+				text = _("Ai ales %(tinta)s, dar semnalul primit este de la %(real)s.") % {
+					"tinta": gradeText(stare["la_grade"]), "real": gradeText(orbitalToDegrees(real))}
+			stare["stare_text"] = stare["ramas_text"] = text
+			stare["pozitie_grade"] = None
+			stare["curent_text"] = _("Poziția antenei nu se știe")
+	return stare
 
 
 def seMisca():
-	"""PRF0212C: `se_misca` din stareMotor(), fara textele si fara restul starii cand nimic nu se misca: nucleul spune ca
-	motorul sta si comenzile motorului sunt libere (atunci stareMotor() da sigur se_misca False: suprapunerea comenzilor
-	pune True numai la oprirea lui „Mergi la satelit”, cu comenzile in lucru). HdsIstoricSemnal il cere la fiecare 2 s;
-	stareMotor() facea si textele limitelor (gettext) si cauta ultimul slot oprit."""
+	"""PRF0212C: `se_misca` from stareMotor(), without texts and without the rest of the state when nothing moves: kernel
+	says motor is stopped and motor commands are free (then stareMotor() surely gives se_misca False: command overlap sets
+	True only when stopping "Go to satellite", with commands in progress). HdsIstoricSemnal requests it every 2 s;
+	stareMotor() also did limit texts (gettext) and searched for the last stopped slot."""
 	sec = _sec()
 	if sec is None:
 		return False
@@ -529,10 +564,10 @@ def seMisca():
 
 
 def repaus():
-	"""PRF0212C: True cand stareMotor() ar da sigur starea de repaus (nimic de aratat: nu se misca, nicio oprire in ultimele
-	max(MILISECUNDE_DUPA_SOSIRE, MILISECUNDE_INDEMN_CABLU) ms, comenzile motorului libere), fara textele si restul starii.
-	Panoul automat (Screens/HdsDishMotor) il intreaba la fiecare secunda inainte de stareMotor(). La orice nesiguranta
-	(nucleu vechi, eroare): False, deci stareMotor() ca inainte."""
+	"""PRF0212C: True when stareMotor() would definitely give the idle state (nothing to show: not moving, no stop in the
+	last max(MILISECUNDE_DUPA_SOSIRE, MILISECUNDE_INDEMN_CABLU) ms, motor commands free), without texts and the rest
+	of the state. Automatic panel (Screens/HdsDishMotor) asks it every second before stareMotor(). At any uncertainty
+	(old core, error): False, so stareMotor() as before."""
 	sec = _sec()
 	if sec is None:
 		return False
@@ -558,10 +593,10 @@ def _comenziInLucru():
 
 
 def _suprapuneComenzile(stare):
-	"""La o miscare manuala (pas, miscare fara oprire, pozitie memorata) nucleul stie numai ca motorul se misca: tinta
-	lipseste, iar la pas si la miscare nici octetii nu ii are. Directia, octetii, oprirea automata si textul vin atunci
-	de la comenzi. Cheile noi (`manual`, `actiune`, `oprire_automata_s`, `comenzi`, `curent_text`) sunt mereu prezente;
-	nimic vechi nu se scoate si nu se redenumeste (ruta /api/motor si test_motor_web.py raman la fel)."""
+	"""During a manual movement (step, movement without stop, memorized position) the kernel only knows the motor is
+	moving: target is missing, and for step and movement it doesn't even have the bytes. Direction, bytes, auto-stop and
+	text then come from commands. New keys (`manual`, `actiune`, `oprire_automata_s`, `comenzi`, `curent_text`) are always
+	present; nothing old is removed or renamed (path /api/motor and test_motor_web.py remain the same)."""
 	try:
 		from Components.HdsMotorComenzi import stareComenzi
 		c = stareComenzi()
@@ -573,10 +608,10 @@ def _suprapuneComenzile(stare):
 	if stare["slot"] < 0 or c.get("slot") != stare["slot"]:
 		return stare
 	if c.get("actiune") == "satelit" and c.get("stare") == "oprire":
-		# „Mergi la satelit" oprit, cat se trimite oprirea: acordul de referinta (HdsMotorComenzi._opreste, revizia M1)
-		# a pus deja setRotorMoving(false) in nucleu (frontend.cpp:2471-2472), deci nucleul spune „a ajuns", cu
-		# pozitia tintei si bara plina. De fapt motorul merge pana pleaca oprirea dubla (cel mult ~1,6 s), iar unde se
-		# opreste nu stie nimeni.
+		# "Go to satellite" stopped, while the stop is being sent: reference agreement (HdsMotorComenzi._opreste, revision
+		# M1) already put setRotorMoving(false) in the core (frontend.cpp:2471-2472), so the core says "arrived",
+		# with target position and full bar. In fact, the motor runs until the double stop leaves (at most ~1.6 s), and no
+		# one knows where it stops.
 		stare["se_misca"] = True
 		stare["a_ajuns"] = False
 		stare["actiune"] = "satelit"
@@ -620,10 +655,10 @@ def _suprapuneComenzile(stare):
 			else:
 				stare["ramas_text"] = _("Maxim estimat: %s; se așteaptă semnalul.") % ramas
 	elif stare["a_ajuns"] and _opritaDeComenzi(stare, c):
-		# o miscare oprita de noi (OK, plafonul, o eroare, cedarea tunerului; manuala sau „Mergi la satelit"): „a ajuns"
-		# ar minti, antena s-a oprit unde a oprit-o comanda. `a_ajuns` ramane adevarat (miscarea s-a terminat, iar pagina
-		# web scrie atunci stare_text), `manual` spune ca ce se arata vine de la comenzi, nu de la nucleu: ecranul nu mai
-		# scrie „Drumul s-a terminat la" si nu mai deseneaza antena pe tinta
+		# a movement stopped by us (OK, ceiling, an error, tuner yielding; manual or "Go to satellite"): "arrived" would be
+		# a lie, the antenna stopped where the command stopped it. `a_ajuns` remains true (movement finished, and web page
+		# then writes stare_text), `manual` says that what is shown comes from commands, not from the kernel: screen no longer
+		# writes "Path finished at" and no longer draws antenna on target
 		stare["manual"] = True
 		_faraFapteleNucleului(stare)
 		stare["stare_text"] = _("Motorul s-a oprit")
@@ -635,9 +670,9 @@ def _suprapuneComenzile(stare):
 
 
 def _opritaDeComenzi(stare, c):
-	"""True daca oprirea pe care o arata nucleul e cea trimisa de comenzi. Nucleul o noteaza cel tarziu odata cu ele (la
-	„Mergi la satelit" chiar mai devreme, la acordul de referinta); o oprire notata mai tarziu e a unei miscari noi a
-	nucleului (de exemplu programul pus la loc la iesire), care a ajuns cu adevarat si ramane „a ajuns"."""
+	"""True if the stop shown by the core is the one sent by commands. The core notes it at the latest with
+	them (at "Go to satellite" even earlier, at the reference agreement); a stop noted later belongs to a
+	new core move (e.g., program put back on exit), which truly arrived and remains "arrived"."""
 	oprire_ms = c.get("ultima_oprire_ms", -1)
 	if not 0 <= oprire_ms <= MILISECUNDE_DUPA_SOSIRE + 1000:
 		return False
@@ -649,8 +684,8 @@ def _opritaDeComenzi(stare, c):
 
 
 def _pozitiaNestiuta(stare, text):
-	"""Pozitia nu mai rezulta din plecare si tinta (motorul a fost oprit sau miscat de mana): fara pozitie estimata,
-	fara procent, fara grade si secunde ramase; `curent_text` spune de ce, iar ecranul si pagina scriu „necunoscut"."""
+	"""Position no longer results from departure and target (motor was stopped or moved by hand): no estimated position,
+	no percentage, no degrees and seconds remaining; `curent_text` says why, and screen and page write "unknown"."""
 	stare["pozitie_grade"] = None
 	stare["procent"] = -1
 	stare["grade_ramase"] = None
@@ -692,30 +727,30 @@ def _stareNucleu():
 		"oprire_automata_s": None,
 		"comenzi": {},
 		"curent_text": "",
-		# de unde vin gradele si timpul
-		"unghi_real": False,          # True = grade de motor (USALS, din coordonatele tunerului); False = orbitale
-		"grade_orbitale": None,       # diferenta pozitiilor orbitale, pentru comparatie
-		"unghi_motor_de_la": None,    # unghiul motorului la plecare (grade, est pozitiv), cand se stie
-		"viteza": None,               # grade de motor pe secunda folosite la aceasta mutare
-		"viteza_invatata": False,     # False = presupusa (inca nicio mutare masurata pe acest motor)
-		"mutari_masurate": 0,         # cate mutari masurate in directia acestei mutari
+		# where degrees and time come from
+		"unghi_real": False,          # True = motor degrees (USALS, from tuner coordinates); False = orbital
+		"grade_orbitale": None,       # difference of orbital positions, for comparison
+		"unghi_motor_de_la": None,    # motor angle at departure (degrees, east positive), when known
+		"viteza": None,               # motor degrees per second used for this move
+		"viteza_invatata": False,     # False = assumed (no move measured yet on this motor)
+		"mutari_masurate": 0,         # how many movements measured in the direction of this movement
 		"viteza_text": "",
-		"intarziat": False,           # timpul prezis a trecut si semnalul inca nu a venit
-		"alunecare": False,           # dupa sosire, cat bara si antena ajung lin la capat (ecranul bate mai des)
-		"sosire": "",                 # „semnal”, „fara semnal”, „alta” (oprire care nu e sosire) sau „” (nu se stie)
-		# plecarea nestiuta si asteptarea nucleului
-		"plecare_nestiuta": False,    # tinta se stie, plecarea nu (dupa pornire, flash, o pozitie uitata)
-		"secunde_maxime": None,       # timpul maxim al nucleului pentru aceasta mutare (mrt), cand se stie
-		"fara_semnal_la_sosire": False,  # oprita fara semnal (hdsRotorArrived = 1) si semnalul tot nu e
-		"asteptare_trecuta": False,   # nucleul a asteptat tot timpul maxim si semnalul nu a venit
-		"ramas_text": "",             # randul de sub bara, cand nu se pot spune gradele si secundele ramase
-		# plecarea nestiuta, estimata (MOT1, 0.8.0): cheile de mai sus raman -1 / null ("nu se stie"), iar desenul si bara
-		# folosesc acestea, marcate estimat
-		"plecare_estimata_orbital": -1,  # ultima pozitie prinsa cu semnal (HdsMotorPozitie.pozitieConfirmata), -1 = nu e
+		"intarziat": False,           # predicted time has passed and signal has not yet arrived
+		"alunecare": False,           # after arrival, how the bar and antenna smoothly reach the end (screen beats more often)
+		"sosire": "",                 # “signal”, “no signal”, “other” (stop that is not arrival) or “” (unknown)
+		# unknown departure and core waiting
+		"plecare_nestiuta": False,    # target is known, departure is not (after startup, flash, a forgotten position)
+		"secunde_maxime": None,       # core's maximum time for this move (mrt), when known
+		"fara_semnal_la_sosire": False,  # stopped without signal (hdsRotorArrived = 1) and signal is still not there
+		"asteptare_trecuta": False,   # core waited the full maximum time and signal did not arrive
+		"ramas_text": "",             # line below the bar, when degrees and seconds remaining cannot be said
+		# unknown departure, estimated (MOT1, 0.8.0): keys above remain -1 / null ("unknown"), and the drawing and bar
+		# use these, marked as estimated
+		"plecare_estimata_orbital": -1,  # last position caught with signal (HdsMotorPozitie.pozitieConfirmata), -1 = none
 		"plecare_estimata_grade": None,
-		"pozitie_estimata_grade": None,  # pozitia din drum, de la plecarea estimata spre tinta, dupa viteza motorului
-		"procent_estimat": -1,           # bara: din drumul estimat sau, fara plecare, din timp (cel mult timpul maxim)
-		"tacut": False,                  # tinta = ultima pozitie confirmata: mutare de siguranta, fara panou automat
+		"pozitie_estimata_grade": None,  # position on the path, from estimated departure to target, by motor speed
+		"procent_estimat": -1,           # bar: from estimated path or, without departure, from time (at most maximum time)
+		"tacut": False,                  # target = last confirmed position: safety move, no automatic panel
 	}
 	sec = _sec()
 	if sec is None:
@@ -729,7 +764,7 @@ def _stareNucleu():
 	try:
 		slot = int(sec.hdsRotorMovingSlot())
 	except Exception:
-		# motor de imagine veche, fara functiile noastre: aratam macar ca se misca
+		# old image motor, without our functions: we show at least that it is moving
 		stare["se_misca"] = se_misca
 		stare["activ"] = se_misca
 		stare["stare_text"] = _("Antena se roteste") if se_misca else ""
@@ -737,7 +772,7 @@ def _stareNucleu():
 
 	de_cand = -1
 	if slot < 0:
-		# nu se misca acum: mai aratam cateva secunde ultima miscare, ca sa se vada ca a ajuns
+		# not moving now: we show the last move for a few more seconds, so it can be seen that it arrived
 		slot = _ultimulSlot(sec)
 		if slot < 0:
 			return stare
@@ -788,14 +823,16 @@ def _stareNucleu():
 	if de_la >= 0 and la >= 0:
 		_miscareCunoscuta(sec, stare, slot, de_la, la, comanda, gotoxx, trecut_ms, de_cand)
 	elif la >= 0:
-		# plecarea nu e cunoscuta (dupa pornirea receptorului, dupa flash, dupa o pozitie uitata): nu desenam intre doua
-		# puncte, nu inventam un procent si nu spunem ca antena se roteste
+		# departure is not known (after receiver startup, after flash, after a forgotten position): we do not draw between two points,
+		# we do not invent a percentage and we do not say the antenna is rotating
 		stare["pozitie_grade"] = None
 		stare["plecare_nestiuta"] = True
 		if stare["a_ajuns"]:
 			stare["sosire"] = {0: "alta", 1: "fara semnal", 2: "semnal"}.get(_semnSosire(sec, slot), "")
 
 	stare["semnal_prins"], stare["semnal_stiut"] = _semnalPrins()
+	if stare["semnal_prins"] and not _serviciuPeTinta(slot, la):
+		stare["semnal_prins"], stare["semnal_stiut"] = False, False
 
 	_faptele(stare, trecut_ms)
 	if stare["plecare_nestiuta"]:
@@ -817,8 +854,8 @@ def _canalTv():
 
 
 def indemnCablu(stare, de_cand, acum_ms=None, canal=None):
-	"""CABLUL (sus): dupa tot timpul maxim fara semnal, o singura data pe canal, titlul spune sa se verifice cablul
-	(`indemn_cablu` = True). Aceeasi mutare citita din nou (televizorul si pagina web) pastreaza indemnul."""
+	"""CABLE (top): after full maximum time without signal, once per channel, the title says to check the
+	cable (`indemn_cablu` = True). The same move read again (TV and web page) keeps the reminder."""
 	stare["indemn_cablu"] = False
 	if not (stare.get("a_ajuns") and stare.get("asteptare_trecuta")) or de_cand is None or de_cand < 0:
 		return
@@ -837,44 +874,49 @@ def indemnCablu(stare, de_cand, acum_ms=None, canal=None):
 
 
 def _faptele(stare, trecut_ms):
-	"""Ce se poate spune fara presupuneri:
-	- oprita fara semnal (hdsRotorArrived = 1) si semnalul tot nu e: unde e antena nu se stie; daca a trecut tot timpul
-	  maxim al nucleului, `asteptare_trecuta`. Fara procent, fara antena desenata, numai cat s-a asteptat;
-	- in mers cu plecarea nestiuta: comanda a plecat, plecarea nu se stie, deci nici cat mai dureaza (procentul -1,
-	  timpul None); se spune numai plafonul: cel mult cat mai e pana la timpul maxim al nucleului (calculat din viteza
-	  invatata, Components/HdsMotorPlafon.py)."""
+	"""What can be said without assumptions:
+	- stopped without signal (hdsRotorArrived = 1) and signal is still not there: where the antenna is is unknown; if the full
+	  core maximum time has passed, `asteptare_trecuta`. No percentage, no antenna drawn, only how long it waited;
+	- moving with unknown departure: command has left, departure is unknown, so neither is how long it takes (percentage
+	  -1, time None); only the ceiling is said: at most how much is left until the core's maximum time (calculated from learned
+	  speed, Components/HdsMotorPlafon.py)."""
 	maxim = stare["secunde_maxime"]
 	if stare["a_ajuns"]:
-		if stare["sosire"] == "fara semnal" and not (stare["semnal_stiut"] and stare["semnal_prins"]):
+		if stare["sosire"] == "alta":
+			# A zap or standby interrupted the move. No timeout or cable warning.
+			stare["semnal_prins"], stare["semnal_stiut"] = False, False
+			stare["fara_semnal_la_sosire"] = True
+			_pozitiaNestiuta(stare, _("Poziția nu se știe după oprire"))
+		elif stare["sosire"] == "fara semnal" and not (stare["semnal_stiut"] and stare["semnal_prins"]):
 			stare["fara_semnal_la_sosire"] = True
 			stare["asteptare_trecuta"] = maxim is not None and trecut_ms >= maxim * 1000
 			_pozitiaNestiuta(stare, _("Poziția antenei nu se știe"))
 			stare["ramas_text"] = _("Fără semnal după %s de așteptare") % secundeText(max(0, trecut_ms) / 1000.0)
 		return
 	if stare["plecare_nestiuta"]:
-		# fara plecare nu exista drum: niciun procent, niciun timp estimat si nicio pozitie din drum, oricum s-ar fi ajuns
-		# aici (/api/motor trebuie sa spuna "nu se stie", -1 / null)
+		# without departure there is no path: no percentage, no estimated time and no position on the path, however it might
+		# have arrived here (/api/motor must say "unknown", -1 / null)
 		stare["procent"] = -1
 		stare["secunde_estimate"] = None
 		stare["secunde_ramase"] = None
 		stare["grade_ramase"] = None
 		stare["pozitie_grade"] = None
 	if stare["plecare_nestiuta"] and stare["se_misca"]:
-		# o singura fraza calma (MOT1, 26.11 22:29: "pare eroare"); randul "Acum" il umple plecarea estimata, daca e
+		# a single calm sentence (MOT1, 26.11 22:29: "looks like error"); the "Now" line is filled by the estimated departure, if any
 		ramase = None if maxim is None else maxim - stare["secunde_trecute"]
-		# cat mai dureaza nu se stie; se spune numai plafonul nucleului (timpul maxim al mutarii), cand il are
+		# how long it takes is unknown; only the core ceiling (maximum move time) is said, when it has it
 		if ramase is not None and ramase >= 1:
 			stare["ramas_text"] = _("Poziția de dinainte nu e cunoscută; mutarea poate dura până la %s") % secundeText(ramase)
 		else:
 			stare["ramas_text"] = _("Poziția de dinainte nu e cunoscută; se așteaptă semnalul")
 
 
-# tinta egala cu ultima pozitie confirmata: mutarea e tacuta pana la capat (pe .129, 26.11, semnalul a venit la 15-77 s
-# dupa comenzile spre pozitia pe care antena era deja); daca se termina fara semnal, apare mesajul obisnuit (cablul)
+# target equals last confirmed position: move is silent until the end (on .129, 26.11, signal arrived 15-77 s after
+# commands to the position where the antenna already was); if it ends without signal, the usual message (cable) appears
 
 
 def _pozitieConfirmata(slot):
-	"""HdsMotorPozitie.pozitieConfirmata fara import (modulul il incarca panoul automat); -1 cand lipseste"""
+	"""HdsMotorPozitie.pozitieConfirmata without import (module is loaded by automatic panel); -1 when missing"""
 	m = sys.modules.get("Components.HdsMotorPozitie")
 	f = getattr(m, "pozitieConfirmata", None) if m is not None else None
 	try:
@@ -884,18 +926,18 @@ def _pozitieConfirmata(slot):
 
 
 def _plecareEstimata(stare, slot):
-	"""Plecarea nestiuta (MOT1): cheile vechi raman "nu se stie"; aici se pune ce se poate estima, marcat estimat.
-	- tinta = ultima pozitie prinsa cu semnal: mutare de siguranta, `tacut` toata mutarea (si la sosirea cu semnal);
-	- alta pozitie confirmata: plecarea estimata de acolo, pozitia din drum si bara dupa viteza motorului
-	  (HdsMotorViteza: drumMotor, prezice, parti; fara invatare, mutarea nu intra in viteza);
-	- nimic stiut (sau presupunerea cazuta): bara dupa timp, din timpul maxim al nucleului (secunde_maxime)."""
+	"""Unknown departure (MOT1): old keys remain "unknown"; here we put what can be estimated, marked as estimated.
+	- target = last position caught with signal: safety move, `tacut` the whole move (and upon arrival with signal);
+	- another confirmed position: estimated departure from there, position on the path and bar based on motor speed
+	  (HdsMotorViteza: drumMotor, predicts, parts; without learning, the move does not enter speed);
+	- nothing known (or assumption failed): bar based on time, from kernel maximum time (secunde_maxime)."""
 	la = stare["la_orbital"]
 	trecut = stare["secunde_trecute"]
 	confirmat = _pozitieConfirmata(slot)
 	if confirmat >= 0 and confirmat == la:
 		if not stare.get("fara_semnal_la_sosire"):
 			stare["tacut"] = True
-		confirmat = -1   # plecarea = tinta nu da niciun drum de desenat
+		confirmat = -1   # departure = target yields no path to draw
 	if confirmat >= 0 and stare["se_misca"]:
 		try:
 			loc = _coordonate(slot)
@@ -918,7 +960,7 @@ def _plecareEstimata(stare, slot):
 
 
 def _faraFapteleNucleului(stare):
-	"""o miscare a comenzilor (pas, oprire, pozitie memorata): textele de mai sus erau ale ultimei miscari a nucleului"""
+	"""a command movement (step, stop, memorized position): the texts above were those of the last kernel movement"""
 	stare["plecare_nestiuta"] = False
 	stare["tacut"] = False
 	stare["plecare_estimata_orbital"] = -1
@@ -931,7 +973,7 @@ def _faraFapteleNucleului(stare):
 
 
 def _secundeMaxime(sec, slot):
-	"""timpul maxim al nucleului pentru miscarea slotului (mrt, sec.cpp:852-866), -1 daca nu se stie"""
+	"""kernel maximum time for slot movement (mrt, sec.cpp:852-866), -1 if unknown"""
 	try:
 		return int(sec.hdsRotorSeconds(slot))
 	except Exception:
@@ -939,7 +981,7 @@ def _secundeMaxime(sec, slot):
 
 
 def _tinereMs(sec, slot):
-	"""cat tine nucleul 18 V dupa comanda (tinta pe 13 V), 0 = deloc sau o imagine fara functie"""
+	"""how long the kernel keeps 18 V after command (target on 13 V), 0 = none or an image without function"""
 	try:
 		return max(0, int(sec.hdsRotorTinereMs(slot)))
 	except Exception:
@@ -947,9 +989,9 @@ def _tinereMs(sec, slot):
 
 
 def _semnSosire(sec, slot):
-	"""hdsRotorArrived: 2 = oprita dupa semnal, 1 = oprita de secventa fara semnal, 0 = oprita
-	altfel (standby, zap in mers, oprirea noastra, inclusiv comenzile manuale din „Rotirea antenei”, care opresc prin
-	setRotorMoving); None la o imagine fara functia asta (atunci nu se invata nimic)"""
+	"""hdsRotorArrived: 2 = stopped after signal, 1 = stopped by sequence without signal, 0 =
+	stopped otherwise (standby, zap in progress, our stop, including manual commands from "Antenna rotation", which stop via
+	setRotorMoving); None on an image without this function (then nothing is learned)"""
 	try:
 		return int(sec.hdsRotorArrived(slot))
 	except Exception:
@@ -962,9 +1004,9 @@ def _coordonate(slot):
 
 
 def _miscareCunoscuta(sec, stare, slot, de_la, la, comanda, gotoxx, trecut_ms, oprit_ms):
-	"""Plecarea si tinta se stiu: drumul in grade de motor, prezicerea inghetata a mutarii (HdsMotorViteza.miscare),
-	invatarea o singura data dupa oprire (HdsMotorViteza.judeca) si ce se arata: procentul din timp, pozitia din drum,
-	cat mai e, alunecarea lina de dupa sosire. Aceleasi cifre ajung pe ecran si in web."""
+	"""Departure and target are known: path in motor degrees, frozen prediction of the move (HdsMotorViteza.movement),
+	learning once after stop (HdsMotorViteza.judge) and what is shown: percentage of time, position in path, remaining,
+	smooth sliding after arrival. The same figures reach the screen and the web."""
 	secunde_max = _secundeMaxime(sec, slot)
 	oprit = stare["a_ajuns"]
 	tinere_ms = _tinereMs(sec, slot)
@@ -991,7 +1033,7 @@ def _miscareCunoscuta(sec, stare, slot, de_la, la, comanda, gotoxx, trecut_ms, o
 	p = V.parti(prezis, stare["secunde_trecute"], oprit_ms / 1000.0 if oprit else None)
 	procent = int(round(p["timp"] * 100))
 	if stare["se_misca"]:
-		procent = min(procent, 99)   # cat timp motorul se misca nu spunem niciodata „gata"
+		procent = min(procent, 99)   # while the motor is moving we never say "ready"
 	stare["procent"] = max(0, min(100, procent))
 	stare["pozitie_grade"] = round(V.orbitalLa(de_la, la, e["coordonate"], e["unghiuri"], p["drum"]), 3)
 	stare["grade_ramase"] = round(e["grade"] * (1.0 - p["drum"]), 1)
@@ -1001,7 +1043,7 @@ def _miscareCunoscuta(sec, stare, slot, de_la, la, comanda, gotoxx, trecut_ms, o
 
 
 def _ultimulSlot(sec):
-	"""slotul care s-a miscat cel mai recent (cel mai mic timp de la oprire)"""
+	"""the slot that moved most recently (shortest time since stop)"""
 	gasit, cel_mai_recent = -1, None
 	for slot in range(_numarSloturi()):
 		try:
@@ -1018,9 +1060,9 @@ def _ultimulSlot(sec):
 
 
 def _numarSloturi():
-	"""PRF0212C: tunerele receptorului (NimManager.nim_slots); nucleul tine starea motorului numai pentru ele. Pana acum
-	_ultimulSlot intreba nucleul de 32 de ori (doua apeluri pe slot) la fiecare stareMotor() fara miscare; fara
-	NimManager, 32 ca inainte."""
+	"""PRF0212C: receiver tuners (NimManager.nim_slots); kernel keeps motor state only for them. Until now
+	_lastSlot asked kernel 32 times (two calls per slot) at every stareMotor() without movement; without
+	NimManager, 32 as before."""
 	try:
 		from Components.NimManager import nimmanager
 		n = len(nimmanager.nim_slots)
@@ -1030,7 +1072,7 @@ def _numarSloturi():
 
 
 def _unghiDinComanda(valoare):
-	"""unghiul motorului din valoarea comenzii 6E, cu tabelul din sec.cpp (zecimi in saisprezecimi)"""
+	"""motor angle from command 6E value, with the table from sec.cpp (tenths in sixteenths)"""
 	from Components.DishMath import GOTOX_TABLE
 	intreg = (valoare >> 4) & 0xFF
 	jos = valoare & 0x0F
@@ -1041,9 +1083,11 @@ def _unghiDinComanda(valoare):
 
 def _textStare(stare):
 	if stare["a_ajuns"]:
+		if stare.get("sosire") == "alta":
+			return _("Motorul s-a oprit")
 		if stare.get("fara_semnal_la_sosire"):
-			# numai ce s-a masurat: nucleul a asteptat tot timpul maxim (sau motorul s-a oprit dupa curent) si semnalul
-			# nu a venit; ca antena a ajuns nu se stie
+			# only what was measured: the kernel waited the entire maximum time (or the motor stopped due to current) and the signal did not
+			# arrive; whether the antenna reached it is unknown
 			if stare.get("asteptare_trecuta"):
 				return _("Timpul de așteptare a trecut, fără semnal")
 			return _("Motorul s-a oprit, fără semnal")
@@ -1051,7 +1095,7 @@ def _textStare(stare):
 			return _("Antena a ajuns, semnal recepționat") if stare["semnal_prins"] else _("Antena a ajuns, inca fara semnal")
 		return _("Antena a ajuns")
 	if stare.get("plecare_nestiuta"):
-		# plecarea nu se stie: se spune calm unde merge antena (MOT1), fara "comanda" si fara "necunoscut"
+		# departure is unknown: we calmly state where the antenna is going (MOT1), without "command" and without "unknown"
 		if stare.get("la_grade") is not None:
 			return _("Antena se mută pe %s") % HdsGrade.pozitie(stare["la_grade"])
 		return _("Antena se mută")
@@ -1072,8 +1116,8 @@ def secundeText(secunde):
 
 
 def istoricTinta(stare):
-	"""Ultimul semnal prins de acest receptor pe pozitia spre care merge antena (Components/HdsIstoricSemnal.py), pentru
-	ecranul motorului si pagina antenei; u"" cand pozitia nu se stie sau istoricul e gol."""
+	"""Last signal caught by this receiver on the position the antenna is moving towards (Components/HdsIstoricSemnal.py), for
+	the motor screen and antenna page; u"" when the position is unknown or history is empty."""
 	grade = stare.get("la_grade")
 	if grade is None:
 		grade = stare.get("pozitie_grade")
@@ -1091,8 +1135,8 @@ def istoricTinta(stare):
 
 
 def boltaJson(stare):
-	"""bolta intreaga pentru pagina web /motor, sau None: scara, capetele (unghi si eticheta), sudul, limitele si unghiurile
-	plecarii, tintei, pozitiei de acum si ale satelitilor cu canale (cu "afara")"""
+	"""entire arc for the /motor web page, or None: scale, ends (angle and label), south, limits and angles of departure,
+	target, current position and satellites with channels (with "outside")"""
 	b = boltaVizibila(stare.get("slot"))
 	if b is None:
 		return None
@@ -1117,7 +1161,7 @@ def boltaJson(stare):
 		"limita_vest": round(b["limita_vest"], 2) if b["limita_vest"] is not None else None,
 		"limita_est": round(b["limita_est"], 2) if b["limita_est"] is not None else None,
 		"de_la": unghi(stare.get("de_la_grade")), "la": unghi(stare.get("la_grade")), "acum": unghi(stare.get("pozitie_grade")),
-		# plecarea nestiuta: plecarea si pozitia estimate (MOT1), pentru desenul animat al paginii
+		# unknown departure: estimated departure and position (MOT1), for the page's animation
 		"de_la_estimat": unghi(stare.get("plecare_estimata_grade")), "acum_estimat": unghi(stare.get("pozitie_estimata_grade")),
 		"sateliti": sateliti}
 
@@ -1178,7 +1222,7 @@ def desenRepaus():
 
 
 def stareJson():
-	"""aceeasi stare, cu numere simple, pentru interfata web (fara obiecte enigma)"""
+	"""same state, with simple numbers, for the web interface (no enigma objects)"""
 	stare = stareMotor()
 	iesire = {}
 	for cheie, valoare in stare.items():
@@ -1189,28 +1233,28 @@ def stareJson():
 	iesire["de_la_text"] = gradeText(stare["de_la_grade"])
 	iesire["la_text"] = gradeText(stare["la_grade"])
 	iesire["pozitie_text"] = gradeText(stare["pozitie_grade"])
-	# etichetele de langa punctele de pe bolta, aceleasi ca pe televizor (Screens/HdsDishMotor.py, gradeScurt): pagina
-	# nu le mai scrie singura
+	# labels next to points on the arc, same as on TV (Screens/HdsDishMotor.py, gradeScurt): page no longer
+	# writes them alone
 	iesire["de_la_scurt"] = HdsGrade.pozitie(stare["de_la_grade"]) if stare["de_la_grade"] is not None else ""
 	iesire["la_scurt"] = HdsGrade.pozitie(stare["la_grade"]) if stare["la_grade"] is not None else ""
-	# plecarea nestiuta, estimata (MOT1): textele gata facute, ca pe televizor
+	# unknown departure, estimated (MOT1): ready-made texts, as on the TV
 	pe = stare.get("plecare_estimata_grade")
 	iesire["plecare_estimata_text"] = gradeText(pe) if pe is not None else ""
 	iesire["plecare_estimata_scurt"] = HdsGrade.pozitie(pe) if pe is not None else ""
 	ae = stare.get("pozitie_estimata_grade")
 	iesire["pozitie_estimata_text"] = gradeText(ae) if ae is not None else ""
-	# satelitii tunerului, pentru punctele de pe bolta din desenul paginii (numai cifre, fara nume)
+	# tuner satellites, for the points on the arc in the page drawing (digits only, no names)
 	iesire["sateliti"] = [{"orbital": o, "grade": g} for o, g in satelitiPeArc(stare["slot"])] if stare["activ"] else []
-	# desenul vazut din spatele antenei (aceeasi setare ca pe televizor) si sudul (longitudinea locului) pentru varful curbei
+	# drawing seen from behind the antenna (same setting as on the TV) and south (location longitude) for the curve peak
 	iesire["din_spate"], iesire["sud_grade"] = desenDinSpate()
-	# bolta intreaga (aceeasi ca pe televizor, Screens/HdsDishMotor.py): unghiurile motorului, gata socotite, ca pagina sa nu
-	# repete formulele USALS
+	# entire arc (same as on the TV, Screens/HdsDishMotor.py): motor angles, pre-calculated, so the page does not
+	# repeat USALS formulas
 	iesire["bolta"] = boltaJson(stare) if stare.get("activ") else None
 	if not stare.get("activ"):
 		iesire["repaus"] = desenRepaus()
-	# numai aici (pagina web a antenei), nu in stareMotor (televizorul)
+	# only here (antenna web page), not in stareMotor (TV)
 	iesire["readucere"] = _readucere()
-	# istoricul semnalului pe pozitia tinta, acelasi rand ca pe televizor (Screens/HdsDishMotor.py)
+	# signal history on the target position, same row as on the TV (Screens/HdsDishMotor.py)
 	iesire["istoric_text"] = istoricTinta(stare) if stare.get("activ") else u""
 	if iesire["readucere"].get("activa"):
 		iesire["readucere"]["sat_text"] = gradeText(orbitalToDegrees(iesire["readucere"]["sat"]))

@@ -2,17 +2,17 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsDabUsb.py: ce stie imaginea despre radioul DAB+ terestru printr-un stick USB. Partea mare (receptia, cautarea, lista de posturi) e
-# pluginul DabTerestru din feed; aici ramane numai ce trebuie sa mearga si fara el:
-# - inventarul stickurilor, numai citire din sysfs: stickul nu se deschide, deci nu se ia nimanui si nu cere procesor;
-# - starea pentru om: stick lipsa, stick nesuportat, port USB prea lent, stick folosit de DVB-T, stick bun;
-# - pregatirea: gaseste pachetul in feed si il instaleaza din acelasi ecran, prin aceeasi lucrare opkg ca Extensiile.
+# HdsDabUsb.py: what the image knows about terrestrial DAB+ radio via a USB stick. The bulk (reception, scanning, station list) is the
+# DabTerestru plugin from the feed; here remains only what must work without it:
+# - stick inventory, read-only from sysfs: the stick is not opened, so it is not taken from anyone and does not request processor;
+# - state for the human: stick missing, stick unsupported, USB port too slow, stick used by DVB-T, good stick;
+# - preparation: finds the package in the feed and installs it from the same screen, through the same opkg work as Extensions.
 #
-# Driverul nucleului: nu se pune niciun blacklist si nu se descarca niciun modul. Un alt stick poate fi chiar tunerul DVB-T al omului.
-# Daca dvb_usb_rtl28xxu tine stickul ales, librtlsdr (construita cu DETACH_KERNEL_DRIVER) il desprinde numai pe acela, la deschidere,
-# si il reataseaza la inchidere. Numai cand interfata chiar foloseste acum tunerul acelui stick se spune „folosit de DVB-T” si nu se atinge.
+# Kernel driver: no blacklist is set and no module is unloaded. Another stick can even be the user's DVB-T tuner. If dvb_usb_rtl28xxu
+# holds the chosen stick, librtlsdr (built with DETACH_KERNEL_DRIVER) detaches only that one, upon opening, and reattaches
+# it upon closing. Only when the interface is actually using that stick's tuner is it said "used by DVB-T" and it is not touched.
 #
-# Fara enigma2 la incarcare: probele de pe PC dau dosarele prin parametri.
+# No enigma2 on load: tests on PC provide folders via parameters.
 import os
 import threading
 
@@ -21,25 +21,25 @@ PACHET = "enigma2-plugin-extensions-dabterestru"
 SYSFS_USB = "/sys/bus/usb/devices"
 SYSFS_DVB = "/sys/class/dvb"
 FD_PROCES = "/proc/self/fd"
-VITEZA_MINIMA = 480          # Mbit/s: 2,048 MS/s pe doi octeti cer cam 33 Mbit/s, deci numai High Speed
+VITEZA_MINIMA = 480          # Mbit/s: 2.048 MS/s on two bytes require about 33 Mbit/s, so only High Speed
 
 LIPSA, NESUPORTAT, VITEZA, DVB, BUN = "lipsa", "nesuportat", "viteza", "dvb", "bun"
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textul se traduce la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: text is translated upon use."""
 	return text
 
 
 def _t(text):
-	"""Traducerea enigma2 (_ din builtins), sau textul insusi (pe PC, fara traduceri)."""
+	"""Translation enigma2 (_ from builtins), or the text itself (on PC, without translations)."""
 	try:
 		return _(text)  # noqa: F821
 	except NameError:
 		return text
 
 
-# stickurile cu RTL2832U pe care le deschide librtlsdr (lista ei de identificatori USB)
+# sticks with RTL2832U that librtlsdr opens (its list of USB identifiers)
 STICKURI = {
 	(0x0bda, 0x2832): "RTL2832U",
 	(0x0bda, 0x2838): "RTL2832U",
@@ -86,7 +86,7 @@ STICKURI = {
 	(0x1f4d, 0xd803): "PROlectrix DV107669",
 }
 
-# alte stickuri de radio sau de televiziune, cu alt cip: omul afla de ce nu merg, nu ramane cu „stickul nu este conectat”
+# other radio or TV sticks, with a different chip: the user finds out why they don't work, doesn't stay with "stick is not connected"
 ALTE_STICKURI = {
 	(0x1d50, 0x60a1): "Airspy",
 	(0x1d50, 0x6089): "HackRF One",
@@ -98,7 +98,7 @@ ALTE_STICKURI = {
 	(0x187f, 0x0202): "Siano",
 }
 ALTE_FIRME = {0x1df7: "SDRplay", 0x2013: "PCTV", 0x2040: "Hauppauge", 0x734c: "TBS"}
-# driverele de tuner care arata ca dispozitivul e un stick DVB, chiar cand nu e in tabelele de sus
+# tuner drivers that show the device is a DVB stick, even when not in the tables above
 PREFIXE_DRIVER = ("dvb", "smsusb", "em28xx", "cx231xx", "dib0700", "af9015", "af9035", "as102")
 
 
@@ -118,7 +118,7 @@ def _hex(text):
 
 
 def _driver(rad, dev):
-	"""Numele driverului care tine prima interfata a dispozitivului, sau „”."""
+	"""Name of the driver holding the first interface of the device, or ""."""
 	try:
 		return os.path.basename(os.readlink(os.path.join(rad, dev, dev + ":1.0", "driver")))
 	except OSError:
@@ -126,7 +126,7 @@ def _driver(rad, dev):
 
 
 def _frontend_folosit(rad, dev, rad_dvb=SYSFS_DVB, fd_proces=FD_PROCES):
-	"""True cand interfata tine deschis acum tunerul DVB al acestui stick (un descriptor spre /dev/dvb/adapterN/frontendM)."""
+	"""True when the interface is currently keeping the DVB tuner of this stick open (a descriptor to /dev/dvb/adapterN/frontendM)."""
 	try:
 		nume = os.listdir(rad_dvb)
 	except OSError:
@@ -154,7 +154,7 @@ def _frontend_folosit(rad, dev, rad_dvb=SYSFS_DVB, fd_proces=FD_PROCES):
 
 
 def _nume_stick(vid, pid, rad, dev, tabel):
-	"""Numele pe care il scrie stickul despre el („NESDR SMArt v5”), cu fabricantul; altfel cel din tabel."""
+	"""Name the stick writes about itself ("NESDR SMArt v5"), with the manufacturer; otherwise the one from the table."""
 	produs = _citeste(os.path.join(rad, dev, "product"))
 	firma = _citeste(os.path.join(rad, dev, "manufacturer"))
 	if produs and not produs.upper().startswith("RTL28"):
@@ -163,8 +163,8 @@ def _nume_stick(vid, pid, rad, dev, tabel):
 
 
 def inventar(rad=SYSFS_USB, rad_dvb=SYSFS_DVB, fd_proces=FD_PROCES):
-	"""[stick]: toate stickurile de radio sau TV de pe USB, cele bune primele, in ordine stabila. Citeste numai sysfs; nu deschide nimic.
-	Un stick: cale (portul USB, de exemplu 1-1.2), vid, pid, nume, serial, viteza (Mbit/s), driver, compatibil, folosit."""
+	"""[stick]: all radio or TV sticks on USB, the good ones first, in stable order. Reads only sysfs; opens nothing. A
+	stick: path (USB port, e.g., 1-1.2), vid, pid, name, serial, speed (Mbit/s), driver, compatible, used."""
 	try:
 		nume = sorted(os.listdir(rad))
 	except OSError:
@@ -198,7 +198,7 @@ def inventar(rad=SYSFS_USB, rad_dvb=SYSFS_DVB, fd_proces=FD_PROCES):
 
 
 def alege(inv, cale_aleasa=""):
-	"""Stickul cu care se lucreaza: cel ales de om, daca e conectat; altfel primul compatibil. None cand nu e niciunul."""
+	"""The stick being worked with: the one chosen by the user, if connected; otherwise the first compatible one. None when there is none."""
 	bune = [s for s in inv if s["compatibil"]]
 	for s in bune:
 		if s["cale"] == cale_aleasa:
@@ -207,7 +207,7 @@ def alege(inv, cale_aleasa=""):
 
 
 def fel_stare(inv, cale_aleasa=""):
-	"""(fel, stickul): LIPSA, NESUPORTAT, VITEZA, DVB sau BUN."""
+	"""(type, stick): MISSING, UNSUPPORTED, SPEED, DVB, or GOOD."""
 	s = alege(inv, cale_aleasa)
 	if s is None:
 		return (NESUPORTAT, inv[0]) if inv else (LIPSA, None)
@@ -219,7 +219,7 @@ def fel_stare(inv, cale_aleasa=""):
 
 
 def text_stare(fel, stick):
-	"""Ce vede omul, la fel pe televizor si in web: {fel, titlu, rand, eticheta, culoare, nume}. Culoare: bun, galben sau rau."""
+	"""What the user sees, the same on TV and web: {type, title, row, label, color, name}. Color: good, yellow, or bad."""
 	nume = stick["nume"] if stick else ""
 	if fel == LIPSA:
 		return {"fel": fel, "nume": "", "titlu": _t("Stickul nu este conectat"), "culoare": "rau", "eticheta": _t("Lipsește"),
@@ -247,7 +247,7 @@ def _X():
 
 
 def _pe_fir(lucru, gata):
-	"""lucru() pe un fir separat, gata(rezultat, eroare) pe firul interfetei."""
+	"""work() on a separate thread, done(result, error) on the interface thread."""
 	from twisted.internet import reactor
 
 	def alearga():
@@ -261,8 +261,8 @@ def _pe_fir(lucru, gata):
 
 
 class Pregatire(object):
-	"""Instalarea pluginului din feed, una singura pe receptor: ce porneste pagina vede si televizorul, si invers. Numai pe firul interfetei.
-	Faze: nimic, citesc, lista (opkg update), de_instalat, instalare, gata, lipsa (nu e in feed), eroare."""
+	"""Plugin installation from feed, only one on the receiver: what starts the page sees both the TV and vice versa. Only on the interface thread.
+	Phases: nothing, reading, list (opkg update), de_instalat, installation, done, missing (not in feed), error."""
 
 	def __init__(self, X=None, pe_fir=_pe_fir, instalat=plugin_instalat):
 		self._x = X
@@ -285,7 +285,7 @@ class Pregatire(object):
 		self.text = text
 
 	def verifica(self, instaleaza=False):
-		"""Afla din feed marimea. Cu instaleaza=True, porneste si instalarea, fara alta intrebare: omul a apasat „Pregateste”."""
+		"""Finds the size from the feed. With instaleaza=True, it also starts the installation, without another question: the user pressed "Prepare"."""
 		if instaleaza:
 			self.vrea_instalare = True
 		if self.instalat():
@@ -319,7 +319,7 @@ class Pregatire(object):
 			self.instaleaza()
 
 	def _cere_lista(self):
-		"""opkg update, pe drumul Extensiilor; urmat de stare()."""
+		"""opkg update, on the Extensions path; followed by stare()."""
 		X = self.X()
 		self._pune("lista", _t("Descarc lista de programe..."))
 		if not X.descarcareInCurs():
@@ -362,7 +362,7 @@ class Pregatire(object):
 		print("[HdsDabUsb] instalarea: codul %s" % cod)
 
 	def stare(self):
-		"""{faza, text, marime (octeti), pas}. Se poate chema oricand; urmareste descarcarea listei."""
+		"""{phase, text, size (bytes), step}. Can be called anytime; tracks list download."""
 		if self.faza == "lista" and not self.X().descarcareInCurs():
 			self._pune("citesc", _t("Caut programul de recepție..."))
 			self.pe_fir(self.X().incarcaCatalog, self._catalog_citit)

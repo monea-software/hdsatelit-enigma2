@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Pregatirea Radio online, comuna televizorului si paginii web.
+"""Online Radio preparation, shared by the TV and web page.
 
-Catalogul se citeste pe un fir separat. Descarcarea listei si instalarea trec
-numai prin HdsExtensiiLucru; starea ramane vie si dupa inchiderea ecranului.
-Metodele Pregatire se cheama pe firul interfetei.
+The catalog is read on a separate thread. List download and installation go only
+through HdsExtensiiLucru; the state remains alive even after closing the screen.
+Preparation methods are called on the interface thread.
 """
 import builtins
 import os
@@ -36,7 +36,7 @@ def _X():
 
 
 def _pe_fir(lucru, gata):
-	"""lucru() pe un fir separat, gata(rezultat, eroare) pe firul interfetei."""
+	"""work() on a separate thread, done(result, error) on the interface thread."""
 	from twisted.internet import reactor
 
 	def alearga():
@@ -56,7 +56,7 @@ def _ceas():
 
 
 def _motiv_scurt(date, implicit):
-	"""Doar motive pentru om; iesirea integrala ramane in jurnalul Extensiilor."""
+	"""Only reasons for the user; the full output remains in the Extensions log."""
 	text = "\n".join(str(x) for x in (date or ())).lower()
 	if "no space left" in text or "only have" in text and "available" in text or "nu mai este loc" in text:
 		return _("Nu mai este loc în memoria receptorului.")
@@ -78,10 +78,10 @@ def _motiv_scurt(date, implicit):
 
 
 class Pregatire(object):
-	"""O singura instalare pentru TV si web, fara asteptarea retelei pe firul lor.
+	"""A single installation for TV and web, without waiting for the network on their threads.
 
-	Faze: nimic, citesc, lista, de_instalat, instalare, gata, lipsa, eroare.
-	Progresul este None cand instalatorul nu ofera un procent masurat.
+	Phases: nothing, reading, list, de_instalat, installation, ready, missing, error.
+	Progress is None when the installer does not offer a measured percentage.
 	"""
 
 	def __init__(self, X=None, pe_fir=_pe_fir, instalat=plugin_instalat, ceas=None, plugins=None):
@@ -124,7 +124,7 @@ class Pregatire(object):
 		self._ceas.start(250)
 
 	def verifica(self, instaleaza=False):
-		"""Fara argument: doar verificare. True: verificare si instalare dupa Da."""
+		"""No argument: check only. True: check and install after Yes."""
 		if instaleaza:
 			self.vrea_instalare = True
 		if self.faza == "instalare":
@@ -193,7 +193,7 @@ class Pregatire(object):
 			self._eroare(_("Lista de programe nu s-a putut descărca. Verifică legătura la internet."))
 
 	def instaleaza(self):
-		"""Porneste numai dupa acord; apelurile repetate urmaresc aceeasi lucrare."""
+		"""Starts only after agreement; repeated calls track the same task."""
 		if self.faza == "instalare":
 			return
 		if self.instalat() and not self._instalare_esuat:
@@ -224,7 +224,7 @@ class Pregatire(object):
 			self._pune("instalare", _("Se instalează Radio online..."))
 			self.lucrare = X.pornesteLucrarea(plan, plugins=plugins, din_web=False)
 			self.lucrare.asculta(self._lucrare)
-			# Pornirea poate esua sincron, inainte de inregistrarea ascultatorului.
+			# Startup may fail synchronously, before the listener is registered.
 			self._urmareste()
 			self._sondeaza()
 		except Exception as e:
@@ -263,7 +263,7 @@ class Pregatire(object):
 			self._lucrare("gata", getattr(self.lucrare, "cod", None))
 
 	def stare(self):
-		"""{faza, text, marime (octeti), pas, progres (None sau 100)}; fara pornire implicita."""
+		"""{phase, text, size (bytes), step, progress (None or 100)}; no implicit startup."""
 		self._sondeaza()
 		instalat = self.instalat()
 		if self.faza == "gata" and not instalat:

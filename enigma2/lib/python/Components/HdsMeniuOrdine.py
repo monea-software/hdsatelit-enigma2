@@ -2,21 +2,21 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsMeniuOrdine: ordinea si ascunderea intrarilor din meniurile receptorului (tasta MENU), aceeasi pentru televizor
-# (Screens/Menu.py) si pentru interfata web (HdsWebControl/meniu_web.py: /menu si fila Aranjeaza, /menus).
-# Cerut pe LinuxSat (tamiciav7, 14.11.2026 20:03), dupa ordonarea pluginurilor din Extensii (EXD, hoolman).
+# HdsMeniuOrdine: ordering and hiding entries in receiver menus (MENU button), same for TV (Screens/Menu.py)
+# and web interface (HdsWebControl/meniu_web.py: /menu and Arrange tab, /menus). Requested on LinuxSat
+# (tamiciav7, 14.11.2026 20:03), following the ordering of plugins in Extensions (EXD, hoolman).
 #
-# - Fiecare meniu are ordinea lui, dupa key-ul nodului <menu> din menu.xml (mainmenu, setup, gui_menu...): aceeasi
-#   intrare pusa in doua meniuri (copie= din MST) se muta si se ascunde separat in fiecare.
-# - O intrare e cunoscuta dupa entryID; intrarile fara entryID (randurile adaugate de MenuUpdater au "undefined") dupa
-#   numele lor ("t:" + nume), ca ascunderea uneia sa nu le ascunda pe toate.
-# - Ordinea salvata e lista cheilor in ordinea omului. O intrare noua (venita cu o actualizare sau cu un plugin) sta
-#   dupa vecina ei de fabrica, nu la coada; fara ordine salvata ramane ordinea de fabrica (weight), nimic schimbat.
-# - Randul "Cauta in meniu" (pus de Menu.py deasupra) nu intra aici: nu se muta si nu se ascunde.
-# - Setarile: config.plugins.hdsmeniuri.ordine (JSON {meniu: [chei]}) si .ascunse (JSON {meniu: [chei]}), salvate pe
-#   loc. Fara setari (probele de pe PC fara Components.config adevarat) totul ramane ca din fabrica.
-# - "Arata intrarile ascunse" tine pana la repornirea interfetei (aratAscunse): intrarile ascunse apar in meniu cu
-#   semnul lor, ca sa poata fi aratate din nou. Cautarea in meniu le gaseste oricum.
+# - Each menu has its order, by <menu> node key from menu.xml (mainmenu, setup, gui_menu...): same entry
+#   put in two menus (copy= from MST) is moved and hidden separately in each.
+# - An entry is known by entryID; entries without entryID (rows added by MenuUpdater have "undefined") by
+#   their name ("t:" + name), so hiding one does not hide them all.
+# - Saved order is the list of keys in user's order. A new entry (arrived with an update or plugin) stays after
+#   its factory neighbor, not at the end; without saved order, factory order (weight) remains, nothing changed.
+# - Row "Search in menu" (put by Menu.py above) does not enter here: it is not moved and not hidden.
+# - Settings: config.plugins.hdsmeniuri.ordine (JSON {menu: [keys]}) and .ascunse (JSON {menu: [keys]}), saved on the
+#   spot. Without settings (PC tests without real Components.config) everything remains factory default.
+# - "Show hidden entries" lasts until interface restart (aratAscunse): hidden entries appear in the menu with
+#   their sign, so they can be shown again. Searching in the menu finds them anyway.
 
 import json
 import unicodedata
@@ -31,7 +31,7 @@ _STARE = {"arata": False}
 
 
 def setari():
-	"""config.plugins.hdsmeniuri (ordine, ascunse), facuta o singura data; None fara setari adevarate (probele)."""
+	"""config.plugins.hdsmeniuri (order, hidden), made only once; None without real settings (tests)."""
 	if _SETARI:
 		return _SETARI[0]
 	try:
@@ -94,7 +94,7 @@ def ascunse(meniu):
 
 
 def copieAscunsa(nod, radacina, systeminfo=None):
-	"""Optiunea comuna TV/web ascunde copia numai cand exista destinatia disponibila."""
+	"""Common TV/web option hides the copy only when the destination is available."""
 	try:
 		from Components.config import config
 		if not config.usage.hds_meniu_unic.value:
@@ -119,7 +119,7 @@ def copieAscunsa(nod, radacina, systeminfo=None):
 
 
 def personalizat(meniu=None):
-	"""Are meniul (sau oricare, cu None) o ordine sau intrari ascunse puse de om?"""
+	"""Does the menu (or any, with None) have an order or hidden entries set by the user?"""
 	o, a = _toate("ordine"), _toate("ascunse")
 	if meniu is None:
 		return bool(o or a)
@@ -127,7 +127,7 @@ def personalizat(meniu=None):
 
 
 def cheieMeniu(nod):
-	"""Cheia meniului: key-ul nodului <menu>, altfel <id val>, entryID sau titlul."""
+	"""Menu key: <menu> node key, otherwise <id val>, entryID or title."""
 	if nod is None:
 		return ""
 	cheie = nod.get("key")
@@ -138,23 +138,23 @@ def cheieMeniu(nod):
 
 
 def cheieIntrare(entryID, nume=""):
-	"""Cheia unei intrari: entryID, sau "t:" + numele cand nu are (MenuUpdater pune "undefined")."""
+	"""Entry key: entryID, or "t:" + name when it doesn't have one (MenuUpdater puts "undefined")."""
 	if entryID and entryID != "undefined":
 		return str(entryID)[:MAX_CHEIE]
 	return ("t:" + (nume or ""))[:MAX_CHEIE]
 
 
 def cheieTuplu(t):
-	"""Cheia tuplului de meniu din Menu.py: (titlu, functie, entryID, greutate, titlu_simplu, stare, glif[, cheie]);
-	a opta valoare o pune Menu._cuSemnAscuns (numele aratat are atunci semnul "ascunsa")."""
+	"""Key of the menu tuple from Menu.py: (title, function, entryID, weight, titlu_simplu, state, glyph[, key]); the
+	eighth value is set by Menu._withHiddenSign (the shown name then has the "hidden" sign)."""
 	if len(t) > 7 and t[7]:
 		return t[7]
 	return cheieIntrare(t[2] if len(t) > 2 else None, t[4] if len(t) > 4 else (t[0] if t else ""))
 
 
 def ordoneaza(chei, salvata):
-	"""Indicii lui `chei` (ordinea de fabrica) in ordinea omului: cele din `salvata` in ordinea ei; una noua sta imediat
-	dupa vecina ei de fabrica (sau la inceput, daca nu are vecina in ordine)."""
+	"""Indices of `chei` (factory order) in user order: those from `salvata` in its order; a new one stays immediately after
+	its factory neighbor (or at the beginning, if it has no neighbor in order)."""
 	loc = dict((k, i) for i, k in enumerate(salvata))
 	if not loc:
 		return list(range(len(chei)))
@@ -180,9 +180,9 @@ def numeTuplu(t):
 	return t[0] if t and isinstance(t[0], str) else ""
 
 
-# 0.8.0 FX3: "Sortare automată A-Z" for every menu (Nu from the factory): the
-# entries in alphabetical order of their shown name, in place of the person's order (kept, it comes back with Nu);
-# hidden entries stay hidden. The same on TV (MENU in a menu) and on the web page /menu (fila Aranjează).
+# 0.8.0 FX3: "Automatic A-Z sorting" for every menu (No from the factory): the
+# entries in alphabetical order of their shown name, in place of the person's order (kept, it comes back with No);
+# hidden entries stay hidden. The same on TV (MENU in a menu) and on the web page /menu (Arrange tab).
 def _sortare():
 	c = setari()
 	if c is None:
@@ -217,9 +217,9 @@ def ordineaAZ(nume):
 
 
 def aplica(meniu, intrari, cheie=cheieTuplu, aratate=(), nume=numeTuplu):
-	"""(intrarile in ordinea omului, lista lui ascunsa_sau_nu pentru fiecare). Fara "Arata intrarile ascunse" si in
-	afara de cele din `aratate`, intrarile ascunse lipsesc din prima lista. Cu Sortare automata A-Z, ordinea e dupa
-	nume (nume(x) = numele aratat)."""
+	"""(entries in user order, ascunsa_sau_nu list for each). Without "Show hidden entries" and besides those
+	from `aratate`, hidden entries are missing from the first list. With Automatic A-Z sorting, the order is by
+	name (name(x) = shown name)."""
 	chei = [cheie(x) for x in intrari]
 	if sortareAZ():
 		ordinea = ordineaAZ([nume(x) for x in intrari])
@@ -239,8 +239,8 @@ def aplica(meniu, intrari, cheie=cheieTuplu, aratate=(), nume=numeTuplu):
 
 
 def salveazaOrdinea(meniu, chei_noi):
-	"""Ordinea noua a meniului (cheile in ordinea vazuta). Cheile din ordinea veche care nu se vad acum (ascunse) isi
-	pastreaza locul dupa vecina lor de dinainte."""
+	"""New menu order (keys in seen order). Keys from old order that are not seen now (hidden) keep their
+	place after their previous neighbor."""
 	if setari() is None or not meniu:
 		return False
 	toate = _toate("ordine")
@@ -312,8 +312,8 @@ def salveazaAranjarea(meniu, chei, asc, baza, fabrica=False):
 
 
 def muta(meniu, chei, cheie_, pas):
-	"""Muta intrarea `cheie_` cu `pas` locuri intre `chei` (ordinea vazuta acum) si salveaza. Intoarce lista noua,
-	sau None cand nu se poate (margine, cheie necunoscuta, fara setari). pas mare = pana la capat."""
+	"""Move entry `cheie_` with `pas` places between `chei` (order seen now) and save. Returns the new
+	list, or None when not possible (edge, unknown key, no settings). big step = to the end."""
 	chei = [k for k in chei if k != ID_CAUTARE]
 	if cheie_ not in chei:
 		return None
@@ -342,7 +342,7 @@ def ascunde(meniu, cheie_, da=True):
 
 
 def fabrica(meniu=None):
-	"""Ordinea din fabrica si nimic ascuns: pentru un meniu, sau pentru toate cu None."""
+	"""Factory order and nothing hidden: for a menu, or for all with None."""
 	c = setari()
 	if c is None:
 		return False
@@ -367,7 +367,7 @@ def comutaAratAscunse(da=None):
 
 
 def nrAscunse(meniu, chei=None):
-	"""Cate intrari ale meniului sunt ascunse (numai dintre `chei`, cand e dat: cele care exista acum)."""
+	"""How many menu entries are hidden (only among `chei`, when given: those that exist now)."""
 	a = ascunse(meniu)
 	if chei is not None:
 		a = a & set(chei)
@@ -375,7 +375,7 @@ def nrAscunse(meniu, chei=None):
 
 
 def _configSortareExtensii(lucru):
-	"""Completeaza setarile existente, fara sa atinga ordinea manuala."""
+	"""Complete existing settings, without touching manual order."""
 	c = lucru.configExtensii()
 	if c is None:
 		return None
@@ -394,7 +394,7 @@ def sortareExtensii(lucru):
 
 
 def identitateExtensie(lucru, rand, pluginuri):
-	"""Identitatea intrarii; ordinea si ascunderea raman pe dosarul pluginului."""
+	"""Entry identity; order and hiding remain on the plugin folder."""
 	id_ = lucru.idRand(rand)
 	if not id_ or rand[0] != 'plugin':
 		return id_
@@ -414,7 +414,7 @@ def identitateExtensie(lucru, rand, pluginuri):
 
 
 def _scrieSortareExtensii(cale, da, scrie):
-	"""Worker: schimba numai cheia proprie, atomic, apoi verifica octetii de pe disc."""
+	"""Worker: change only own key, atomically, then check bytes on disk."""
 	exista = True
 	try:
 		with open(cale, 'rb') as f:
@@ -440,7 +440,7 @@ def _scrieSortareExtensii(cale, da, scrie):
 
 
 def _cacheSortareExtensii(cale, functie, *args):
-	"""Worker: intoarce si textul citit, fara obiecte config."""
+	"""Worker: return read text too, without config objects."""
 	try:
 		ok = functie(*args)
 	except Exception:
@@ -456,7 +456,7 @@ def _cacheSortareExtensii(cale, functie, *args):
 
 
 def salveazaSortareExtensii(lucru, da):
-	"""Intoarce Deferred(bool); config numai pe main, IO numai pe worker."""
+	"""Return Deferred(bool); config only on main, IO only on worker."""
 	from twisted.internet.defer import Deferred, succeed
 	from twisted.internet.threads import deferToThread
 	from Components import config as C
@@ -528,14 +528,14 @@ def salveazaSortareExtensii(lucru, da):
 
 
 def _cheieAlfabeticaExtensie(nume):
-	"""Comparare Unicode fara diferente de majuscule, cu accente secundare, fara locale."""
+	"""Unicode comparison without case differences, with secondary accents, without locale."""
 	nume = unicodedata.normalize('NFKD', (nume or '').casefold())
 	baza = ''.join(c for c in nume if not unicodedata.combining(c))
 	return baza, nume
 
 
 def aplicaSortareExtensii(lucru, randuri, fila, az=None):
-	"""Sorteaza doar locurile pluginurilor obisnuite; actualizarile si restul raman."""
+	"""Sort only common plugin places; updates and the rest remain."""
 	if fila != 'instalate' or not (sortareExtensii(lucru) if az is None else az):
 		return randuri
 	locuri = [i for i, r in enumerate(randuri) if r[0] == 'plugin' and not lucru._areActualizare(r)]

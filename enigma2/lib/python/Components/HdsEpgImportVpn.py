@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""VPN-ul ales pentru import si explicatia timeoutului, comune TV/web."""
+"""VPN chosen for import and timeout explanation, common to TV/web."""
 import sys
 import time
 
@@ -31,7 +31,7 @@ def esteTimeout(eroare):
 
 
 def inainteDeImport(valabil, configurat=False, vpn=None, dormi=time.sleep, acum=time.monotonic):
-	"""Numai pe lucrator. Managerul VPN existent serializeaza pornirea; importul nu e oprit la esec."""
+	"""Worker only. Existing VPN manager serializes startup; import is not stopped on failure."""
 	if vpn is None:
 		if not configurat and 'Components.HdsVpn' not in sys.modules:
 			return ''
@@ -41,7 +41,7 @@ def inainteDeImport(valabil, configurat=False, vpn=None, dormi=time.sleep, acum=
 	if not valabil():
 		return ''
 	inceput = acum()
-	# O alta lucrare VPN nu este intrerupta si nici dublata.
+	# Another VPN job is not interrupted or duplicated.
 	while vpn.LUCRARI.stare().get('lucreaza'):
 		if not valabil():
 			return ''
@@ -52,7 +52,11 @@ def inainteDeImport(valabil, configurat=False, vpn=None, dormi=time.sleep, acum=
 		return ''
 	if not valabil():
 		return ''
-	vpn.pornesteVpn()
+	if vpn.setari().get('pornit'):
+		# Asked by the user and dropped now: the try of the guard, which does not turn the VPN off when it fails.
+		vpn.LUCRARI.porneste(vpn.LUCRARE_PORNESTE, vpn._repornesteDupaCadere)
+	else:
+		vpn.pornesteVpn()
 	while vpn.LUCRARI.stare().get('lucreaza'):
 		if not valabil():
 			return ''

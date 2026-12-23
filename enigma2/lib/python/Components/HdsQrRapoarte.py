@@ -1,24 +1,24 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Rapoartele trimise prin coduri QR cand receptorul nu ajunge la serverul nostru (TODO 1860 b; Eduard 29.10.2026
-16:04-16:26): in meniul Beta tester, un rand mic jos „Nu ai internet? Trimite prin cod QR”, aratat NUMAI cand serverul
-testerilor nu raspunde; ecranul are codul general „Raport complet (dacă nu știi ce să alegi)” si codurile specifice,
-numite dupa problema omului. Fiecare cod scanat cu telefonul deschide stb.hdsatelit.com/q/, care trimite singur
-raportul (serverul si pagina sunt publicate din 29.10.2026).
+"""Reports sent via QR codes when the receiver cannot reach our server (TODO 1860 b; Eduard 29.10.2026 16:04-16:26):
+in the Beta tester menu, a small footer "No internet? Send via QR code", shown ONLY when the tester server is
+unreachable; the screen has the general code "Full report (if you don't know what to choose)" and specific codes named
+after the user's issue. Each code scanned with a phone opens stb.hdsatelit.com/q/, which automatically submits
+the report (server and page published since 29.10.2026).
 
-Forma codurilor: CONTRACT-QR.md (lucru-sesiune/pilot-26-09/pornire-poza-eroare), sectiunile 1-2:
+Code format: CONTRACT-QR.md (work-session/pilot-26-09/boot-error-pic), sections 1-2:
     https://stb.hdsatelit.com/q/#<F><S>.<i>.<n>.<D>
-F = litera felului, S = CRC-32 (8 hexa mici) al blobului B, i/n = al catelea cod din cate, D = bucata i din base64url
-(fara „=”) al lui B, B = DEFLATE brut (wbits=-15) al textului T in UTF-8. T = antetul „cheie=valoare” pana la primul
-rand gol, apoi sectiunile „== nume”.
+F = type letter, S = CRC-32 (8 lowercase hex) of blob B, i/n = current code index out of total, D = chunk i of
+base64url (no "=") of B, B = raw DEFLATE (wbits=-15) of text T in UTF-8. T = "key=value" header until first
+empty line, then "== name" sections.
 
-Fara date personale: textul trece prin curatarea jurnalelor testerilor (HdsBetaTester.curata: fara accesul conditionat,
-parole, chei, jetoane, Wi-Fi; IP, MAC, e-mailuri, adrese web si caile filmelor inlocuite) si prin
-HdsDiagnostic.faraDatePersonale. Fara numele canalelor, fara listele de canale, fara setari. Amprenta receptorului
-pleaca numai la beta testerul inscris (nota >= 2), ca la raportul automat.
+No personal data: text passes through tester log cleaning (HdsBetaTester.curata: no conditional access, passwords,
+keys, tokens, Wi-Fi; IP, MAC, emails, web addresses, and movie paths replaced) and
+HdsDiagnostic.faraDatePersonale. No channel names, no channel lists, no settings. Receiver fingerprint is only sent
+to the registered beta tester (rating >= 2), same as automatic reporting.
 
-Modulul se incarca si pe PC (probele): radacina sistemului se da la fiecare functie."""
+Module also loads on PC (tests): system root is provided to every function."""
 import base64
 import os
 import random
@@ -28,16 +28,16 @@ import zlib
 
 try:
 	from Components import HdsBetaTester as B
-except ImportError:  # probe pe PC
+except ImportError:  # probes on PC
 	import HdsBetaTester as B
 
 PREFIX = "https://stb.hdsatelit.com/q/#"
-# codul general e mereu unul singur; un cod specific prea mare devine o secventa scurta
+# general code is always unique; a specific code that is too large becomes a short sequence
 CODURI_GENERAL = 1
 CODURI_SPECIFIC = 4
-# semne base64 pe cod: cu prefixul (~44 de semne) incape in versiunea 20 a codului QR (666 octeti, Components/HdsQr)
+# base64 signs on code: with prefix (~44 signs) it fits in QR version 20 (666 bytes, Components/HdsQr)
 BUCATA = 600
-# textul unui raport, inainte de comprimare (cel mult; se taie de la coada sectiunilor)
+# report text, before compression (max; truncated from the end of sections)
 TEXT_MAX = 16 * 1024
 RANDURI_JURNAL = 25
 
@@ -65,7 +65,7 @@ def _t(text):
 	return B._t(text)
 
 
-# ------------------------------------------------------------------ citirile (numai fisiere mici, fara comenzi)
+# ------------------------------------------------------------------ readings (only small files, no commands)
 
 def _citeste(radacina, cale, maxim=65536):
 	return B._citesteText(B._cale(radacina, cale), maxim) or ""
@@ -105,7 +105,7 @@ def _stare(radacina):
 
 
 def _retea(radacina):
-	"""Placile, legatura si daca au adresa (fara adresa insasi), ruta implicita, cate servere DNS."""
+	"""Disks, link, and whether they have an address (excluding the address itself), default route, number of DNS servers."""
 	r = []
 	for p in B._retea(radacina):
 		r.append("%s %s %s %s" % (p.get("fel"), p.get("magistrala"), p.get("nume") or p.get("id"), p.get("driver")))
@@ -149,11 +149,11 @@ def _stocare(radacina):
 
 
 def _phiTinut(radacina):
-	"""True cand /proc/stb/audio/ac3 se poate citi: nu exista /dev/phi (alt driver) sau un proces il tine deschis numai
-	pentru citire. Pe HiSilicon (hi_dvb al familiei SF8008) citirea lui ac3 ia valoarea dintr-o zona care exista numai
-	cat demonul platformei (libreader) tine /dev/phi; fara el citirea opreste nucleul. Aceeasi paza ca scrierea
-	intarzierii sunetului in enigma2 (lib/dvb/hdspazaphi.h): legatura /proc/<pid>/fd/<n> spre /dev/phi si, in
-	fdinfo/<n>, modul de acces O_RDONLY."""
+	"""True when /proc/stb/audio/ac3 is readable: /dev/phi (different driver) does not exist or a process keeps it open
+	for reading only. On HiSilicon (hi_dvb of SF8008 family) reading ac3 gets the value from an area that exists only
+	while the platform daemon (libreader) holds /dev/phi; without it, reading halts the kernel. Same guard
+	as writing audio delay in enigma2 (lib/dvb/hdspazaphi.h): link /proc/<pid>/fd/<n> to /dev/phi and, in
+	fdinfo/<n>, access mode O_RDONLY."""
 	if not os.path.exists(B._cale(radacina, "/dev/phi")):
 		return True
 	proc = B._cale(radacina, "/proc")
@@ -194,7 +194,14 @@ def _imagine(radacina):
 
 
 def _jurnale(radacina, nume):
-	"""Coada jurnalelor imaginii cu numele dat (din /home/root/logs), curatata."""
+	"""Image log queue with the given name (from /home/root/logs), cleaned."""
+	if "hds-interfata.log" in nume:
+		try:
+			# FLH2112A: the last rows of the interface log are in RAM until someone reads it
+			from Tools.HdsJurnalInterfata import pe_disc
+			pe_disc()
+		except Exception:
+			pass
 	r = []
 	for n in nume:
 		text = _coada(radacina, os.path.join(B.CALE_LOGS, n))
@@ -220,12 +227,12 @@ def _paznic(radacina):
 	return _curat(_coada(radacina, B.CALE_PAZNIC, 15)).splitlines()
 
 
-# ce sectiuni are fiecare fel (nume, functie); codul general le ia pe scurt pe toate
+# sections per type (name, function); general code takes them all in short form
 def _sectiuni(fel, radacina):
 	if fel == "i":
 		return [("retea", _retea(radacina)), ("jurnale", _jurnale(radacina, ("hds-retea.log", "hds-wifi.log")))]
 	if fel == "r":
-		# fara hds-zap.log si jurnalul scanarii: au numele canalelor (CONTRACT-QR 2: fara canale)
+		# no hds-zap.log and scan log: they contain channel names (CONTRACT-QR 2: no channels)
 		return [("tunere", _tunere(radacina)), ("jurnale", _jurnale(radacina, ("hds-tuner.log", "hds-motor.log")))]
 	if fel == "s":
 		return [("stocare", _stocare(radacina)), ("jurnale", _jurnale(radacina, ("hds-discuri.log", "hds-mountall.log",
@@ -238,19 +245,19 @@ def _sectiuni(fel, radacina):
 	if fel == "a":
 		return [("stare", _stare(radacina)), ("jurnale", _jurnale(radacina, ("hds-actualizare.log",
 			"hds-actualizari.log", "hds-extensii.log", "hds-interfata.log"))), ("cadere", _cadere())]
-	# g: scurt din toate
+	# g: short from all
 	return [("stare", _stare(radacina)), ("retea", _retea(radacina)), ("tunere", _tunere(radacina)),
 		("stocare", _stocare(radacina)[:8]), ("paznic", _paznic(radacina)[-5:]), ("cadere", _cadere()[-8:])]
 
 
-# ------------------------------------------------------------------ textul si codurile
+# ------------------------------------------------------------------ text and codes
 
 def cheieNoua():
 	return "%012x" % random.getrandbits(48)
 
 
 def antet(fel, cheie, b=None, radacina="", acum=None, grupe=()):
-	"""Antetul raportului (CONTRACT-QR 2), ca randuri „cheie=valoare”."""
+	"""Report header (CONTRACT-QR 2), as "key=value" lines."""
 	model, paza = "", {}
 	try:
 		model, paza = B.modelSiPaza(radacina or None)
@@ -283,7 +290,7 @@ def _limba():
 
 
 def textRaport(fel, cheie=None, b=None, radacina="", acum=None, maxim=TEXT_MAX):
-	"""Textul T al raportului felului `fel` (CONTRACT-QR 2), taiat la `maxim` octeti."""
+	"""Report text T of type `fel` (CONTRACT-QR 2), truncated to `maxim` bytes."""
 	cheie = cheie or cheieNoua()
 	grupe = [f for f in FELURI if f != "g"] if fel == "g" else ()
 	r = antet(fel, cheie, b, radacina, acum, grupe)
@@ -306,8 +313,8 @@ def blob(text):
 
 
 def adrese(fel, text, bucata=BUCATA, n_max=None):
-	"""Adresele codurilor QR pentru textul T (CONTRACT-QR 1). Cu `n_max`: textul se scurteaza de la coada pana incape
-	in atatea coduri (codul general: unul singur)."""
+	"""QR code URLs for text T (CONTRACT-QR 1). With `n_max`: text is shortened from the end until it fits into
+	that many codes (general code: only one)."""
 	while True:
 		b = blob(text)
 		d = base64.urlsafe_b64encode(b).decode("ascii").rstrip("=")
@@ -318,7 +325,7 @@ def adrese(fel, text, bucata=BUCATA, n_max=None):
 		if len(randuri) <= 12:
 			bucati = bucati[:n_max]
 			break
-		# se taie din coada, cate un sfert din ce prisoseste, pana incape
+		# truncated from the end, one quarter of the excess at a time, until it fits
 		taie = max(1, (len(randuri) * (len(bucati) - n_max)) // (len(bucati) * 2))
 		text = "\n".join(randuri[:-taie]) + "\n"
 	s = "%08x" % (zlib.crc32(b) & 0xFFFFFFFF)
@@ -327,14 +334,14 @@ def adrese(fel, text, bucata=BUCATA, n_max=None):
 
 
 def coduri(fel, b=None, radacina="", cheie=None, acum=None):
-	"""Adresele codurilor QR ale felului: unul pentru codul general, cel mult CODURI_SPECIFIC pentru celelalte."""
+	"""Type QR code URLs: one for the general code, max CODURI_SPECIFIC for the others."""
 	text = textRaport(fel, cheie, b, radacina, acum)
 	return adrese(fel, text, n_max=CODURI_GENERAL if fel == "g" else CODURI_SPECIFIC)
 
 
 def legatura(fel, b=None, radacina="", cheie=None, acum=None):
-	"""Pentru interfata web (telefonul care o deschide are de obicei internet): UN singur link cu raportul intreg
-	(n = 1, fara limita codului QR); pagina /q/ il trimite la deschidere."""
+	"""For web interface (phone opening it usually has internet): ONE link with the full report (n
+	= 1, no QR code limit); /q/ page submits it upon opening."""
 	return adrese(fel, textRaport(fel, cheie, b, radacina, acum), bucata=10 ** 9)[0]
 
 

@@ -2,23 +2,23 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsImportSetari: ecranul „Import canale și setări” (meniul Scanare, din data/menu.xml). Aduce canalele, buchetele,
-# înregistrările programate, setările antenei, rețeaua și Wi-Fi-ul, piconurile, setările generale sigure și modulele de
-# acces (fișierele lor copiate ca atare, pachetele instalate din nou, modulul ales) dintr-o copie și oferă pluginurile
-# ei aflate în sursele receptorului (instaleaza_pluginuri, câte unul, cu confirmarea de la Extensii);
-# skinul nu. Copia vine: de pe un stick sau un disc (dosarul etc/enigma2 al
-# altei imagini, o copie plată, o arhivă .tar.gz), din altă partiție a memoriei interne sau dintr-o copie de siguranță
-# a receptorului. Sursele, dezarhivarea și importul stau în Components/HdsImportSurse.py, folosit și de pagina web
+# HdsImportSetari: the "Import channels and settings" screen (Scan menu, from data/menu.xml). It brings channels,
+# bouquets, scheduled recordings, antenna settings, network and Wi-Fi, picons, safe general settings and access modules
+# (their files copied as is, packages installed again, chosen module) from a copy and offers its plugins found in the
+# receiver's sources (instaleaza_pluginuri, one by one, with confirmation from Extensions); skin
+# does not. The copy comes: from a stick or disk (etc/enigma2 folder of
+# another image, a flat copy, a .tar.gz archive), from another partition of the internal memory or from a receiver
+# backup. Sources, decompression and import reside in Components/HdsImportSurse.py, also used by the web page
 # /import (HdsWebControl/scanare_import_web.py).
 #
-# Ecranul: rândurile ca la scanere (sursa List, două coloane: eticheta și valoarea), în skinul HDSatelit ecranul
-# HdsImportSetariScreen, pe alte skinuri skinul de rezervă al scanerelor (Screens/ScanerCablu.skin_rezerva). Sursa se
-# alege cu stânga / dreapta sau cu OK dintr-o listă (AlegereDinLista, cu titlul fiecărui mediu); „Importă acum” și
-# „Caută din nou” sunt și rânduri, deci totul merge numai cu săgețile și OK. Căutarea surselor și dezarhivarea merg pe
-# un fir separat (un stick poate fi lent); importul (câteva fișiere mici și reîncărcarea listei) pe firul enigma2.
-# Înainte de import: confirmarea, cu „Nu” ales, și copia de siguranță a fișierelor de acum (HdsImportSurse.importa).
-# Setările nu se scriu în settings cât enigma2 rulează: merg în settings.din-copie (Components/HdsSetariDinCopie.py)
-# și intră la următoarea pornire a interfeței.
+# The screen: rows like in scanners (List source, two columns: label and value), in skin HDSatelit screen
+# HdsImportSetariScreen, on other skins the scanner backup skin (Screens/ScanerCablu.skin_rezerva). The source is chosen
+# with left/right or with OK from a list (AlegereDinLista, with the title of each medium); "Import now" and "Search
+# again" are also rows, so everything works only with arrows and OK. Searching for sources and decompression run on a
+# separate thread (a stick can be slow); import (a few small files and reloading the list) on the enigma2 thread.
+# Before import: confirmation, with "No" chosen, and backup of current files (HdsImportSurse.import). Settings are
+# not written to settings while enigma2 is running: they go to settings.from-copy (Components/HdsSetariDinCopie.py)
+# and enter at the next interface start.
 
 import threading
 
@@ -34,7 +34,7 @@ from Components import HdsSetariDinCopie
 
 ALEGERI = surse_import.ALEGERI
 alegeri_efective = surse_import.alegeri_efective
-# coloana etichetei (480 la 1920, ca în skin.xml); valoarea are 632 px (HdsBold 30)
+# label column (480 to 1920, as in skin.xml); value has 632 px (HdsBold 30)
 COTE = {"eticheta": 480}
 LATIME_SURSA = 632
 
@@ -44,7 +44,7 @@ ajutor_alegere = surse_import.ajutor_alegere
 
 
 def _nota_surse(catalog):
-	"""Nota despre sursele pachetelor din confirmare (ca pe pagina web a extensiilor)."""
+	"""Note about package sources in confirmation (like on the extensions web page)."""
 	from Components import HdsExtensiiLucru as L
 
 	def nota(pachete):
@@ -58,12 +58,12 @@ def _nota_surse(catalog):
 
 
 def deschide_cand_se_poate(session, la_inchidere, ecran, *argumente):
-	"""Deschide `ecran` acum dacă deasupra e un ecran în execuție, altfel imediat ce este (coada din
-	Components/HdsDeschidereAmanata, cea a pluginurilor străine). De ce: următorul plugin se deschide din răspunsul de
-	închidere al celui dinainte, iar fereastra rămasă dedesubt poate fi una marcată de închis cât era acoperită (un anunț
-	cu id înlocuit între timp, de pildă „canalul nu se prinde”): Screen.execBegin o închide pe loc, sesiunea rămâne fără
-	ecran în execuție și session.open aruncă „modal open are allowed only from a screen which is modal!”, adică
-	interfața cădea în mijlocul instalării pluginurilor din copie."""
+	"""Open `ecran` now if a screen is running on top, otherwise as soon as it is (queue in
+	Components/HdsDeschidereAmanata, the one for foreign plugins). Why: the next plugin opens from the closing response of the
+	previous one, and the window left underneath might be one marked for closing while it was covered (an announcement with an id
+	replaced in the meantime, for example "channel not found"): Screen.execBegin closes it on the spot, the session remains without
+	a running screen and session.open throws "modal open are allowed only from a screen which is modal!", meaning the
+	interface crashed in the middle of plugin installation from the copy."""
 	from Components import HdsDeschidereAmanata as A
 	if A.poateDeschide(session):
 		return session.openWithCallback(la_inchidere, ecran, *argumente)
@@ -71,9 +71,9 @@ def deschide_cand_se_poate(session, la_inchidere, ecran, *argumente):
 
 
 def instaleaza_pluginuri(session, nume, la_sfarsit=None):
-	"""Pluginurile `nume` (din copie, aflate în sursele receptorului), câte unul, fiecare cu confirmarea și lucrarea de
-	la Extensii (Screens/HdsExtensii.HdsExtensiiActiune); la_sfarsit() după ultimul. Catalogul se citește
-	pe un fir (fișierele opkg pot avea câțiva MB). Fiecare ecran se deschide cu deschide_cand_se_poate."""
+	"""`nume` plugins (from the copy, located in the receiver sources), one by one, each with confirmation and work from
+	Extensions (Screens/HdsExtensii.HdsExtensiiActiune); la_sfarsit() after the last one. The catalog
+	is read on a thread (opkg files can be a few MB). Each screen opens with deschide_cand_se_poate."""
 	from Components import HdsExtensiiLucru as L
 	from Components import HdsPachete as P
 	from Components.Ipkg import opkgArguments
@@ -112,9 +112,9 @@ def instaleaza_pluginuri(session, nume, la_sfarsit=None):
 
 
 def scurt(text, latime=LATIME_SURSA):
-	"""Valoarea din rândul „Sursa”, după lățimea măsurată (Components/HdsLatimeText.py, HdsBold 30): întreagă dacă
-	încape, altfel fără paranteza de la sfârșit, apoi numai ultimul nume din cale, apoi tăiată la dreapta cu „…”
-	(începutul numelui copiei rămâne); textul întreg e în descrierea de sub listă."""
+	"""Value in the "Source" row, based on measured width (Components/HdsLatimeText.py, HdsBold 30): full if it fits, otherwise
+	without the trailing parenthesis, then only the last path name, then truncated to the right with "..." (the beginning
+	of the backup name remains); full text is in the description below the list."""
 	from Components.HdsLatimeText import incape, scurteaza
 	if incape(text, latime, "HdsBold", 30):
 		return text
@@ -130,8 +130,8 @@ def _nimic():
 
 
 class HdsImportSetariScreen(Screen):
-	"""Rândurile: Sursa, cele opt alegeri (ALEGERI: Da / Nu, sau „lipsește din copie”), „Importă acum”,
-	„Instalează pluginurile din copie” (după un import cu pluginuri de oferit), „Caută din nou”."""
+	"""Rows: Source, the eight choices (CHOICES: Yes / No, or "missing from backup"), "Import now",
+	"Install plugins from backup" (after an import with plugins to offer), "Search again"."""
 
 	def __init__(self, session):
 		Screen.__init__(self, session)
@@ -153,13 +153,13 @@ class HdsImportSetariScreen(Screen):
 		self.id_sursa = self.surse[0]["id"] if self.surse else None
 		self._cand = st["cand"]
 		self._cauta = True
-		self._lucrare = None     # importul pornit de pe acest ecran, până la capătul lui
-		self._anulat = None      # threading.Event al acelui import: pus la închiderea ecranului
+		self._lucrare = None     # import started from this screen, until its end
+		self._anulat = None      # threading.Event of that import: set at screen closure
 		self._importat = False
 		self._inchis = False
 		self._stare_setari = {}
-		self._rezultat = []    # mesajele ultimului import, arătate sub listă până la următoarea schimbare
-		self._oferite = []     # pluginurile copiei aflate în sursele receptorului, după import
+		self._rezultat = []    # messages of the last import, shown below the list until the next change
+		self._oferite = []     # backup plugins found in receiver sources, after import
 		self["lista"] = List([], enableWrapAround=True)
 		self["preview"] = Label("")
 		self["stare"] = Label("")
@@ -196,9 +196,9 @@ class HdsImportSetariScreen(Screen):
 		self.onFirstExecBegin.append(self.cautaDinNou)
 		self.onLayoutFinish.append(self._potrivesteTextele)
 
-	# ---- sursele ----
+	# ---- sources ----
 	def cautaDinNou(self):
-		"""Pornește căutarea (dacă nu merge deja una, de exemplu din web) și urmărește starea comună."""
+		"""Starts the search (if one isn't already running, e.g., from web) and tracks the common state."""
 		if self._lucrare is not None:
 			return
 		self._cauta = True
@@ -222,11 +222,11 @@ class HdsImportSetariScreen(Screen):
 	def sursa(self):
 		return surse_import.sursa_dupa_id(self.id_sursa, self.surse)
 
-	# ---- desenul ----
+	# ---- drawing ----
 	def _randuri(self):
 		s = self.sursa()
 		if s is not None:
-			# intreaga: un rand care nu incape deruleaza (lib/gui/elabel.h)
+			# full: a row that doesn't fit scrolls (lib/gui/elabel.h)
 			valoare, culoare = surse_import.text_sursa(s), self._culoare
 		elif self._cauta:
 			valoare, culoare = _("Se caută…"), self._culoare_stinsa
@@ -248,7 +248,7 @@ class HdsImportSetariScreen(Screen):
 		return randuri
 
 	def _citesteStareaSetarilor(self):
-		"""Setările importate care intră abia la repornirea interfeței (settings.din-copie), citite o dată pe desen."""
+		"""Imported settings that apply only upon interface reboot (settings.din-copie), read once per draw."""
 		try:
 			self._stare_setari = HdsSetariDinCopie.stare()
 		except Exception as eroare:
@@ -256,7 +256,7 @@ class HdsImportSetariScreen(Screen):
 			self._stare_setari = {}
 
 	def _textPreview(self):
-		"""Textul de sub listă; citește și starea setărilor importate (o dată pe desen, pentru rândul repornirii)."""
+		"""Text below the list; also reads the state of imported settings (once per draw, for the reboot row)."""
 		self._citesteStareaSetarilor()
 		if self._rezultat:
 			return "\n".join(self._rezultat)
@@ -268,7 +268,7 @@ class HdsImportSetariScreen(Screen):
 		else:
 			text = surse_import.text_fara_surse()
 		if not self._cauta:
-			# arhivele de copie sărite la căutare (nu se pot citi): omul află de ce copia lui nu apare în listă
+			# backup archives skipped during search (cannot be read): the user finds out why their backup doesn't appear in the list
 			try:
 				necitite = surse_import.text_necitite(surse_import.stare().get("necitite"))
 			except Exception as eroare:
@@ -284,7 +284,7 @@ class HdsImportSetariScreen(Screen):
 		return "\n".join([text] + randuri)
 
 	def _ajutor(self):
-		"""Rândul de stare: ce înseamnă rândul luminat și ce fac tastele."""
+		"""Status row: what the highlighted row means and what the keys do."""
 		if self._cauta and not self.surse:
 			return _("Se caută…")
 		if not self.surse:
@@ -311,13 +311,13 @@ class HdsImportSetariScreen(Screen):
 		self._potrivesteTextele()
 		self["key_green"].setText(_("Importă") if self.sursa() is not None else "")
 
-	# ---- tastele ----
+	# ---- keys ----
 	def _cheie(self):
 		curent = self["lista"].getCurrent()
 		return curent[1] if curent else None
 
 	def _potrivesteTextele(self, nume=("preview", "stare")):
-		"""Cu fonturile mărite (Mărime fonturi OSD peste 100 %), textul care nu mai încape se scrie mai mic."""
+		"""With enlarged fonts (OSD font size over 100%), text that no longer fits is written smaller."""
 		for n in nume:
 			self._potriveste(self[n], *self._fonturi[n])
 
@@ -394,7 +394,7 @@ class HdsImportSetariScreen(Screen):
 			self.id_sursa = rand[1]
 		self._arata()
 
-	# ---- importul ----
+	# ---- import ----
 	def importa(self):
 		s = self.sursa()
 		if s is None:
@@ -406,7 +406,7 @@ class HdsImportSetariScreen(Screen):
 		if self._lucrare is not None or surse_import.ocupat():
 			self._arata(_("Un import e deja în curs. Așteaptă să se termine."))
 			return
-		# caseta de mesaj are loc pentru trei rânduri: numele scurt al copiei, calea întreagă e sub listă
+		# message box has room for three rows: short backup name, full path is below the list
 		text = _("Canalele și setările alese se înlocuiesc cu cele din „%s”. Cele de acum rămân într-o copie de "
 			"siguranță pe receptor. Continui?") % scurt(surse_import.text_sursa(s))
 		if alegeri_efective(self.alegeri, s).get("retea"):
@@ -421,8 +421,8 @@ class HdsImportSetariScreen(Screen):
 			return
 		alegeri = alegeri_efective(self.alegeri, s)
 		self._anulat = threading.Event()
-		# pregătirea, copia de siguranță și scrierea fișierelor merg pe firul importului; aici rămân textul settings
-		# de acum (înainte) și reîncărcarea listei de canale (după), în HdsImportSurse.porneste_importul
+		# preparation, backup, and file writing run on the import thread; here remain the current settings
+		# text (before) and channel list reload (after), in HdsImportSurse.porneste_importul
 		self._importat = False
 		lucrare = surse_import.porneste_importul(s, alegeri, self._dupaImport, self._anulat)
 		if lucrare is None:
@@ -432,13 +432,13 @@ class HdsImportSetariScreen(Screen):
 			self._arata(_("Se pregătește copia…"))
 
 	def _dupaImport(self, rezultat):
-		"""Pe firul enigma2, la capătul importului (zăvorul e deja dat înapoi). Un ecran închis între timp nu mai
-		desenează nimic; rezultatul rămâne în starea comună (și în /import)."""
+		"""On the enigma2 thread, at the end of the import (lock is already released). A screen closed in the meantime
+		draws nothing; result remains in the common state (and in /import)."""
 		self._importat = True
 		self._lucrare = None
 		if self._inchis:
 			return
-		# mesajele (copia de siguranță, fișierele, setările) nu încap într-o casetă de mesaj: rămân sub listă
+		# messages (backup, files, settings) don't fit in a message box: they remain below the list
 		self._rezultat = list(rezultat.get("mesaje") or [])
 		self._oferite = list((rezultat.get("pachete") or {}).get("oferite") or [])
 		if (rezultat.get("pachete") or {}).get("fara_lista"):
@@ -447,8 +447,8 @@ class HdsImportSetariScreen(Screen):
 		self._arata(_("Import terminat.") if rezultat.get("ok") else _("Importul nu s-a făcut."))
 
 	def _laInchidere(self):
-		"""Firul importului nu se oprește la jumătate: dacă încă pregătea copia, nu mai scrie nimic pe receptor
-		(anulat); dacă scria deja, termină. Zăvorul îl dă înapoi capătul firului (porneste_importul)."""
+		"""Import thread does not stop halfway: if it was still preparing the backup, it writes nothing to the receiver (cancelled);
+		if it was already writing, it finishes. The lock is released by the end of the thread (porneste_importul)."""
 		self._inchis = True
 		self._ceas.stop()
 		if self._anulat is not None:
@@ -460,7 +460,7 @@ def main(session, **kwargs):
 
 
 def Plugins(**kwargs):
-	"""0.2.6: ecranul e al imaginii si se deschide numai din meniu, Scanare > „Import
-	canale și setări” (data/menu.xml, entryID hds_import_setari, prin Screens/HdsImportSetari.py; in web /import).
-	Fara descriptori: nu mai apare in lista de extensii, la tasta albastra si nici agatat de meniul „scan”."""
+	"""0.2.6: the screen belongs to the image and opens only from the menu, Scan > "Import
+	channels and settings" (data/menu.xml, entryID hds_import_setari, via Screens/HdsImportSetari.py; in web /import). No
+	descriptors: it no longer appears in the extensions list, on the blue button, or attached to the "scan" menu."""
 	return []

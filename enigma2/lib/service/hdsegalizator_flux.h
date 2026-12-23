@@ -2,19 +2,19 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsegalizator_flux.h: citirea fluxurilor audio pentru egalizatorul din procesor (lib/service/hdsegalizator.cpp).
- * Fisierul nu depinde de enigma2, de GStreamer sau de ALSA, ca sa se poata proba singur pe PC.
+ * hdsegalizator_flux.h: reading audio streams for the processor equalizer (lib/service/hdsegalizator.cpp). The
+ * file does not depend on enigma2, GStreamer, or ALSA, so it can be tested standalone on PC.
  *
- * - debitMpeg(): debitul unui flux MPEG audio (MP1/MP2/MP3) din antetul cadrelor (indicele de debit), numai cand dupa
- *   cadru urmeaza alt antet la distanta lungimii lui (un 0xFFF oarecare din date nu se ia drept antet).
- * - LatmLaAdts: un cadru LOAS (sincronizarea 0x2B7 + AudioMuxElement cu configuratia in flux, ISO/IEC 14496-3 1.7.3)
- *   -> cadre ADTS. Configuratia (StreamMuxConfig cu AudioSpecificConfig) se citeste cand vine si se tine minte pentru
- *   cadrele cu useSameStreamMux; fiecare subcadru (AAC brut, care nu incepe neaparat la margine de octet) primeste un
- *   antet ADTS de 7 octeti, fara CRC. Asa un decodor care stie numai ADTS (faad) decodeaza si posturile LATM.
- *   Se primeste: un singur program cu un singur strat, frameLengthType 0, obiectul audio al miezului 1..4 (Main, LC,
- *   SSR, LTP), cadre de 1024 de esantioane, configuratia de canale 1..7. HE-AAC (SBR / PS semnalate explicit) trece
- *   cu obiectul miezului, iar decodorul gaseste SBR in cadre (semnalarea implicita). Altfel nesuportat() spune de ce
- *   nu (atunci ramane decodorul LATM, daca imaginea il are).
+ * - debitMpeg(): bitrate of an MPEG audio stream (MP1/MP2/MP3) from frame headers (bitrate index), only when another header
+ *   follows the frame at the distance of its length (a random 0xFFF in data is not taken as a header).
+ * - LatmLaAdts: a LOAS frame (synchronization 0x2B7 + AudioMuxElement with configuration in stream, ISO/IEC 14496-3
+ *   1.7.3) -> ADTS frames. Configuration (StreamMuxConfig with AudioSpecificConfig) is read when it arrives and
+ *   remembered for frames with useSameStreamMux; each subframe (raw AAC, not necessarily starting at byte boundary)
+ *   receives an ADTS header of 7 bytes, without CRC. Thus a decoder that knows only ADTS (faad) also decodes
+ *   LATM stations. Received: a single program with a single layer, frameLengthType 0, core audio object 1..4 (Main,
+ *   LC, SSR, LTP), frames of 1024 samples, channel configuration 1..7. HE-AAC (SBR / PS signaled explicitly) passes
+ *   with the core object, and the decoder finds SBR in frames (implicit signaling). Otherwise nesuportat() says why
+ *   not (then the LATM decoder remains, if the image has it).
  */
 
 #ifndef __lib_service_hdsegalizator_flux_h
@@ -26,24 +26,24 @@
 
 namespace hdsegal
 {
-	/* ---------------------------------------------------------------- MPEG audio: debitul din antet */
+	/* ---------------------------------------------------------------- MPEG audio: bitrate from header */
 
-	/* un antet MPEG audio la d[0..3] -> debitul (kbit/s) si lungimea cadrului (octeti), sau false */
+	/* an MPEG audio header at d[0..3] -> bitrate (kbit/s) and frame length (bytes), or false */
 	inline bool antetMpeg(const uint8_t *d, int &kbit, int &lungime)
 	{
 		static const short debite[2][3][15] = {
-			/* MPEG-1: stratul I, II, III */
+			/* MPEG-1: layer I, II, III */
 			{ { 0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448 },
 			  { 0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384 },
 			  { 0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320 } },
-			/* MPEG-2 si 2.5 (esantionarea injumatatita): stratul I, II, III */
+			/* MPEG-2 and 2.5 (halved sampling): layer I, II, III */
 			{ { 0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256 },
 			  { 0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160 },
 			  { 0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160 } } };
 		static const int esantionari[3] = { 44100, 48000, 32000 };
 		if (d[0] != 0xFF || (d[1] & 0xE0) != 0xE0)
 			return false;
-		int versiune = (d[1] >> 3) & 3;     /* 0 = 2.5, 1 = rezervat, 2 = MPEG-2, 3 = MPEG-1 */
+		int versiune = (d[1] >> 3) & 3;     /* 0 = 2.5, 1 = reserved, 2 = MPEG-2, 3 = MPEG-1 */
 		int strat = (d[1] >> 1) & 3;        /* 1 = III, 2 = II, 3 = I */
 		int idx = d[2] >> 4, sr = (d[2] >> 2) & 3, umplere = (d[2] >> 1) & 1;
 		if (versiune == 1 || strat == 0 || idx == 0 || idx == 15 || sr == 3)
@@ -61,7 +61,7 @@ namespace hdsegal
 		return lungime > 4;
 	}
 
-	/* debitul (kbit/s) al primului cadru confirmat de antetul cadrului urmator, sau 0 */
+	/* bitrate (kbit/s) of the first frame confirmed by the next frame's header, or 0 */
 	inline int debitMpeg(const uint8_t *d, size_t n)
 	{
 		for (size_t i = 0; i + 4 <= n; i++)
@@ -77,7 +77,7 @@ namespace hdsegal
 		return 0;
 	}
 
-	/* ---------------------------------------------------------------- citirea pe biti */
+	/* ---------------------------------------------------------------- bit reading */
 	class Biti
 	{
 	public:
@@ -122,10 +122,10 @@ namespace hdsegal
 
 	/* ---------------------------------------------------------------- LOAS / LATM -> ADTS */
 
-	/* ce ia antetul ADTS din AudioSpecificConfig */
+	/* what the ADTS header takes from AudioSpecificConfig */
 	struct ConfigAac
 	{
-		int profil;          /* obiectul audio al miezului - 1 (0 Main, 1 LC, 2 SSR, 3 LTP) */
+		int profil;          /* core audio object - 1 (0 Main, 1 LC, 2 SSR, 3 LTP) */
 		int idx_esantionare; /* 0..12 */
 		int canale;          /* 1..7 */
 		bool sbr, ps;        /* semnalate explicit */
@@ -137,8 +137,8 @@ namespace hdsegal
 	public:
 		LatmLaAdts(): m_are_config(false), m_nesuportat(false), m_subcadre(0), m_cadre_facute(0) {}
 
-		/* un cadru LOAS intreg (cu cei 3 octeti de sincronizare si lungime) -> cadrele ADTS adaugate in `adts`;
-		   -> numarul de cadre ADTS scrise (0: fara configuratie inca, sau configuratie nesuportata) */
+		/* a whole LOAS frame (with the 3 sync and length bytes) -> ADTS frames added in `adts`; -> number
+		   of ADTS frames written (0: no configuration yet, or unsupported configuration) */
 		int cadru(const uint8_t *loas, size_t n, std::vector<uint8_t> &adts)
 		{
 			if (n < 4 || loas[0] != 0x56 || (loas[1] & 0xE0) != 0xE0)
@@ -147,8 +147,8 @@ namespace hdsegal
 			if (lungime + 3 > n)
 				return 0;
 			Biti b(loas + 3, lungime);
-			/* useSameStreamMux = 0: configuratia vine in cadru. Un cadru stricat se sare si configuratia de dinainte
-			   ramane; una nesuportata o uita. */
+			/* useSameStreamMux = 0: configuration comes in frame. A corrupted frame is skipped and the previous configuration remains;
+			   an unsupported one is forgotten. */
 			if (!b.ia(1) && !citesteConfig(b))
 			{
 				if (m_nesuportat)
@@ -160,7 +160,7 @@ namespace hdsegal
 			int scrise = 0;
 			for (int sub = 0; sub <= m_subcadre; sub++)
 			{
-				/* PayloadLengthInfo (allStreamsSameTimeFraming, frameLengthType 0): octeti adunati cat sunt 255 */
+				/* PayloadLengthInfo (allStreamsSameTimeFraming, frameLengthType 0): bytes collected while 255 */
 				size_t octeti = 0;
 				uint32_t t;
 				do
@@ -182,7 +182,7 @@ namespace hdsegal
 		}
 
 		bool areConfig() const { return m_are_config; }
-		/* s-a vazut o configuratie pe care ADTS nu o poate duce */
+		/* a configuration was seen that ADTS cannot handle */
 		bool nesuportat() const { return m_nesuportat; }
 		const ConfigAac &config() const { return m_asc; }
 		unsigned long cadreFacute() const { return m_cadre_facute; }
@@ -203,7 +203,7 @@ namespace hdsegal
 			return o == 31 ? 32 + (int)b.ia(6) : o;
 		}
 
-		/* AudioSpecificConfig pana la sfarsitul GASpecificConfig; ce urmeaza (daca e) sare cel care stie lungimea */
+		/* AudioSpecificConfig until the end of GASpecificConfig; what follows (if any) is skipped by the one who knows the length */
 		static bool citesteAsc(Biti &b, ConfigAac &c)
 		{
 			c = ConfigAac();
@@ -216,14 +216,14 @@ namespace hdsegal
 			{
 				c.sbr = true;
 				c.ps = obiect == 29;
-				if (b.ia(4) == 15)           /* esantionarea de dupa SBR */
+				if (b.ia(4) == 15)           /* sampling after SBR */
 					b.ia(24);
 				obiect = obiectAudio(b);
 			}
 			if (obiect < 1 || obiect > 4 || idx > 12 || canale < 1 || canale > 7)
 				return false;
-			/* GASpecificConfig: frameLengthFlag (cadrele de 960 nu se pot spune in ADTS), dependsOnCoreCoder,
-			   extensionFlag (numai la obiectele ER, care nu merg in ADTS) */
+			/* GASpecificConfig: frameLengthFlag (frames of 960 cannot be told in ADTS), dependsOnCoreCoder,
+			   extensionFlag (only for ER objects, which don't work in ADTS) */
 			if (b.ia(1))
 				return false;
 			if (b.ia(1))
@@ -236,7 +236,7 @@ namespace hdsegal
 			return true;
 		}
 
-		/* StreamMuxConfig -> false la o configuratie care nu se poate duce in ADTS (m_nesuportat) sau la un cadru stricat */
+		/* StreamMuxConfig -> false for a configuration that cannot be handled in ADTS (m_nesuportat) or for a corrupted frame */
 		bool citesteConfig(Biti &b)
 		{
 			m_nesuportat = false;
@@ -310,12 +310,12 @@ namespace hdsegal
 		void antetAdts(uint8_t *h, size_t lungime) const
 		{
 			h[0] = 0xFF;
-			h[1] = 0xF1;                      /* MPEG-4, stratul 0, fara CRC */
+			h[1] = 0xF1;                      /* MPEG-4, layer 0, no CRC */
 			h[2] = (uint8_t)((m_asc.profil << 6) | (m_asc.idx_esantionare << 2) | ((m_asc.canale >> 2) & 1));
 			h[3] = (uint8_t)(((m_asc.canale & 3) << 6) | ((lungime >> 11) & 3));
 			h[4] = (uint8_t)((lungime >> 3) & 0xFF);
-			h[5] = (uint8_t)(((lungime & 7) << 5) | 0x1F);   /* plinul tamponului 0x7FF (debit variabil) */
-			h[6] = 0xFC;                                     /* ... si un singur bloc de date in cadru */
+			h[5] = (uint8_t)(((lungime & 7) << 5) | 0x1F);   /* buffer fullness 0x7FF (variable bitrate) */
+			h[6] = 0xFC;                                     /* ... and a single data block in frame */
 		}
 
 		ConfigAac m_asc;

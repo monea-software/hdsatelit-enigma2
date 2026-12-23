@@ -2,50 +2,50 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# teletext_web.py: teletextul in interfata web (HdsWebControl); perechea ecranului de pe tasta TEXT din bara
-# (Screens/HdsTeletext.py) si a meniului lui (copiile salvate, teletextul clasic sau neted, conturul literelor, umbra
-# literelor, formele in relief, copia automata).
+# teletext_web.py: teletext in the web interface (HdsWebControl); the screen pair of the TEXT key in the
+# bar (Screens/HdsTeletext.py) and its menu (saved copies, classic or smooth teletext, letter outline, letter
+# shadow, embossed shapes, automatic copy).
 #
-# Aceeasi memorie a nucleului (lib/dvb/hdsteletext.cpp, eHdsTeletext) si acelasi modul comun (Components/HdsTeletext.py)
-# ca pe televizor: numarul paginii, paginile vecine dintre cele primite, subpaginile (tinute sau lasate sa mearga),
-# tintele tastelor colorate (FastText, altfel TOP, altfel -1 / +1 / +100 / pagina de pornire) si ce e ascuns, la cerere.
-# Sursa paginilor: canalul care merge (eHdsTeletext.getInstance()) sau copia salvata a unui canal (Components/
-# HdsTeletextCopie.py), incarcata in locul 1 al nucleului (eHdsTeletext.copie(1), al paginii web; locul 0 e al
-# televizorului), fara tuner. Copia se reincarca numai cand se cere alt canal sau cand copia s-a refacut (alta data).
-# Browserul deseneaza pagina pe un canvas, din celule (25 de randuri a cate 40). Textul fix al paginii si al paginii
-# descarcate e in limba receptorului (ETICHETE si TEXTE_JS, traduse la fiecare cerere, ca la celelalte pagini traduse).
+# Same kernel memory (lib/dvb/hdsteletext.cpp, eHdsTeletext) and same common module (Components/HdsTeletext.py) as on
+# TV: page number, neighboring pages among those received, subpages (held or left to run), colored key targets
+# (FastText, otherwise TOP, otherwise -1 / +1 / +100 / home page) and what is hidden, on request. Page source: the running
+# channel (eHdsTeletext.getInstance()) or the saved copy of a channel (Components/HdsTeletextCopie.py), loaded
+# in place of the kernel's 1 (eHdsTeletext.copy(1), of the web page; 0 place is the TV's), without tuner. The
+# copy is reloaded only when another channel is requested or when the copy has been remade (different date). The
+# browser draws the page on a canvas, from cells (25 rows of 40). The fixed text of the page and the downloaded page
+# is in the receiver's language (LABELS and TEXTE_JS, translated at each request, like the other translated pages).
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/teletext?pagina=N&sub=S&ascuns=0|1&copie=<ref>   pagina N (100-899), subpagina S (-1 = cea mai noua),
-#            ce e ascuns (1 = se arata), copia canalului <ref> (fara: canalul de acum); fara ?pagina: pagina de pe
-#            televizor cand ecranul e deschis, altfel pagina de pornire a serviciului
-#   GET  /api/teletext-backups[?canale=1]       copiile, dosarul, spatiul, urmaritorul, setarile; cu canale=1 si canalele
-#            care au teletext (din lamedb; lista poate fi mare)
-#   POST /api/teletext-save               copia canalului de acum
-#   POST /api/teletext-delete?ref=            sterge copia unui canal
-#   POST /api/teletext-refresh?ref=   zap pe canal, o trecere completa a caruselului, copia, inapoi la canalul
-#            de dinainte; raspunde pe loc, starea se vede apoi in /api/teletext-backups (urmaritor.reimprospatare)
-#   POST /api/teletext-settings?hd=0|1&contur=0|1&umbra=0|1&relief=0|1&copie_automata=0|1&spatiu=N   setarile (hd =
-#            teletextul neted; o valoare gresita nu schimba nimic)
-#   GET  /api/teletext-download?ref=<ref>&fel=html|date   copia (fara ref: canalul de acum): fel=date fisierul .ttx
-#            (comprimat zlib, ca pe disc), fel=html o singura pagina HTML care se citeste fara receptor (toate paginile
-#            si subpaginile, desenatorul, navigarea; nicio cerere spre retea)
-#   GET  /teletext                            pagina
+# Routes (common gate of HdsJsonResource: local network, then ?token= or the associated browser cookie; what
+# changes something requires, with cookie, POST, same origin and panel
+#   CSRF header): GET /api/teletext?page=N&sub=S&hidden=0|1&copy=<ref> page N (100-899), subpage S (-1 =
+#            newest), what is hidden (1 = shown), channel copy <ref> (without: current channel); without
+#            ?page: page on TV when screen is open, otherwise service home page
+#   GET /api/teletext-backups[?channels=1] copies, folder, space, tracker, settings; with channels=1 and channels
+#            that have teletext (from lamedb; list can be
+#   large) POST /api/teletext-save current channel copy POST
+#   /api/teletext-delete?ref= delete a channel copy POST
+#   /api/teletext-refresh?ref= zap to channel, a full carousel pass, the copy, back to previous channel;
+#            responds on the spot, status is seen then in /api/teletext-backups (tracker.refresh) POST
+#   /api/teletext-settings?hd=0|1&outline=0|1&shadow=0|1&emboss=0|1&copie_automata=0|1&space=N settings (hd =
+#            smooth teletext; a wrong value changes nothing) GET
+#   /api/teletext-download?ref=<ref>&type=html|date copy (without ref: current channel): type=date the .ttx
+#            file (zlib compressed, as on disk), type=html a single HTML page that is read without receiver (all
+#            pages and subpages, renderer, navigation; no network requests)
+#   GET /teletext page
 #
-# Desenatorul (DESENATOR, JavaScript) e unul singur, pentru /teletext si pentru pagina descarcata, clasic si neted
-# (numele intern: hd), dupa compunerea din nucleu (lib/dvb/hdsteletext.cpp, compune cu a.hd): la neted fundalurile si
-# mozaicul legat netezite pe toata grila de sextante 80 x 75 cu aceeasi logica (ttxStratHd, stratul HD din nucleu:
-# laturi drepte, scarile ca linii oblice, colturile reale rotunjite) si blocurile separate rotunjite. Optiunile, ca pe
-# televizor si oprite din fabrica: conturul de 1 px numai la literele deschise la culoare, umbra moale a literelor si,
-# numai la neted, formele in relief.
+# The renderer (RENDERER, JavaScript) is unique, for /teletext and for the downloaded page, classic and smooth
+# (internal name: hd), after composition from the kernel (lib/dvb/hdsteletext.cpp, composes with a.hd): for smooth,
+# backgrounds and linked mosaic smoothed over the entire grid of 80 x 75 sextants with the same logic (ttxStratHd,
+# HD layer from kernel: straight sides, stairs as oblique lines, real rounded corners) and separate rounded blocks.
+# Options, as on TV and off by default: 1 px outline only for light-colored letters, soft letter shadow and,
+# only for smooth, embossed shapes.
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2. O pagina se randeaza de doua ori cel mult (a doua oara cu
-# pozitia subpaginii in antet); lista copiilor citeste index.json. Pagina descarcata randeaza toate subpaginile: pe
-# receptor pe felii de cel mult BUGET_S, cu un eTimer pus din nou dupa fiecare felie (intre felii se citesc tastele si
-# soclurile, ca la canale_web.py), iar raspunsul pleaca la sfarsit (NOT_DONE_YET); fara NOT_DONE_YET (probele de pe PC)
-# dintr-o bucata. Fisierul nu importa nimic din enigma2 la incarcare: probele dau modulele, nucleele, setarile,
-# urmaritorul si dosarul lor (Mediu).
+# THREAD: render_GET / render_POST runs on thread enigma2. A page is rendered twice at most (the second time with the
+# subpage position in the header); the copy list reads index.json. The downloaded page renders all subpages: on the
+# receiver in slices of at most BUGET_S, with a eTimer placed again after each slice (between slices keys and sockets are
+# read, like in canale_web.py), and the response leaves at the end (NOT_DONE_YET); without NOT_DONE_YET (PC probes) in
+# one piece. The file imports nothing from enigma2 on load: probes provide the modules, kernels, settings, tracker,
+# and their folder (Environment).
 import json
 import re
 import time
@@ -54,17 +54,17 @@ MAX_TEXT = 12
 MAX_REF = 512
 SUBCOD_MAX = 0xFFFF
 CIFRE = "0123456789"
-LOC_WEB = 1               # locul paginii web in eHdsTeletext.copie(); 0 e al televizorului
-BUGET_S = 0.04            # o felie a paginii descarcate
-PAUZA_MS = 2              # intre felii
-FELIE = 8                 # subpagini intre doua verificari ale bugetului
-MAX_LUCRARI = 2           # pagini descarcate in lucru deodata
+LOC_WEB = 1               # web page slot in eHdsTeletext.copie(); 0 is the TV's
+BUGET_S = 0.04            # a slice of the downloaded page
+PAUZA_MS = 2              # Between slices
+FELIE = 8                 # Subpages between two budget checks
+MAX_LUCRARI = 2           # Pages downloaded in work at once
 LUCRARI = set()
 _INCARCATA = {"ref": None, "data": None, "nucleu": None}
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -74,12 +74,12 @@ def _t(text):
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textele paginii se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_), no effect: page texts are translated upon use."""
 	return text
 
 
 def _limba():
-	"""Limba receptorului pentru <html lang> (de pilda "de" din "de_DE"); "ro" fara limba citibila (probele de pe PC)."""
+	"""Receiver language for <html lang> (e.g., "de" from "de_DE"); "ro" without readable language (PC tests)."""
 	try:
 		from Components.Language import language
 		cod = (language.getLanguage() or "").split("_")[0].lower()
@@ -90,9 +90,9 @@ def _limba():
 	return "ro"
 
 
-# Textul fix al paginii /teletext si al paginii descarcate, in limba receptorului (ca la celelalte pagini traduse, de
-# pilda calitate_imagine_web.py): etichetele __T_<CHEIE>__ din sabloane, traduse si scapate pentru HTML, si textele
-# scriptului, traduse si date paginii ca JSON (TXT; %s si %d se inlocuiesc in ordine, cu fmt).
+# Fixed text of /teletext page and downloaded page, in receiver language (like other translated pages, e.g.,
+# calitate_imagine_web.py): __T_<KEY>__ labels from templates, translated and escaped for HTML, and script texts,
+# translated and given to the page as JSON (TXT; %s and %d are replaced in order, with fmt).
 ETICHETE = {
 	"T_TITLU": N_("Teletext"),
 	"T_SURSA": N_("Sursa"),
@@ -193,7 +193,7 @@ TEXTE_JS = {
 
 
 def _texte_pagina():
-	"""{CHEIE: text}: etichetele traduse si scapate pentru HTML (si pentru atribute), LIMBA si TEXTE_JS (JSON)."""
+	"""{KEY: text}: translated and escaped labels for HTML (and attributes), LANGUAGE and TEXTE_JS (JSON)."""
 	import html
 	valori = dict((cheie, html.escape(_t(text), quote=True)) for cheie, text in ETICHETE.items())
 	valori["LIMBA"] = _limba()
@@ -209,14 +209,14 @@ def _m(M=None):
 
 
 class Mediu(object):
-	"""Ce foloseste pagina. None = ce e pe receptor (enigma2); probele de pe PC dau modulul comun (M), modulul copiilor
-	(K), nucleul viu si pe cel al copiei, setarile, urmaritorul, dosarul copiilor, configfile si ceasul lor."""
+	"""What the page uses. None = what is on the receiver (enigma2); PC tests give common module (M), copy module
+	(K), live kernel and copy kernel, settings, tracker, copy folder, configfile and their clock."""
 
 	def __init__(self, M=None, K=None, nucleu=None, nucleu_copie=None, setari=None, urmaritor=None, dosar=None,
 			configfile=None, ceas=None):
 		self._M = M
 		self._K = K
-		self.nucleu = nucleu            # None = canalul care merge (modulul comun il ia singur)
+		self.nucleu = nucleu            # None = current channel (common module takes it itself)
 		self._nucleu_copie = nucleu_copie
 		self._setari = setari
 		self._urmaritor = urmaritor
@@ -237,8 +237,8 @@ class Mediu(object):
 		return self.nucleu if self.nucleu is not None else self.M().nucleu()
 
 	def nucleu_copie(self):
-		"""eHdsTeletext.copie(1), tinut minte: SWIG da un obiect Python nou la fiecare chemare, iar _copie() compara
-		nucleul dupa identitate (altfel copia s-ar reincarca la fiecare cerere)."""
+		"""eHdsTeletext.copy(1), remembered: SWIG gives a new Python object at each call, and _copy() compares the
+		kernel by identity (otherwise the copy would reload at each request)."""
 		if self._nucleu_copie is None:
 			try:
 				from enigma import eHdsTeletext
@@ -276,10 +276,10 @@ class Mediu(object):
 			return None
 
 
-# ---------------------------------------------------------------- celulele
+# ---------------------------------------------------------------- the cells
 
 def _litera(cod):
-	"""Litera unei celule ca sir; codurile de control, surogatele si ce nu e punct Unicode raman spatiu."""
+	"""Letter of a cell as string; control codes, surrogates and what is not a Unicode point remain space."""
 	try:
 		cod = int(cod)
 	except (TypeError, ValueError):
@@ -290,9 +290,9 @@ def _litera(cod):
 
 
 def _celule(M, randuri, arata_ascuns):
-	"""Randurile din M.decodeaza -> (25 de randuri de [text, culoare, fundal, mozaic, atribute], are_ascuns). Celulele de
-	sub sau din dreapta unei litere duble si cele ascunse (fara ascuns=1) raman numai cu fundalul; are_ascuns = pagina are
-	ceva ascuns (o litera sau un mozaic, nu doar spatii)."""
+	"""Rows from M.decode -> (25 of rows of [text, color, background, mosaic, attributes], are_ascuns). Cells below or to
+	the right of a double letter and hidden ones (without hidden=1) remain only with the background; are_ascuns = page has
+	something hidden (a letter or mosaic, not just spaces)."""
 	jumatate = M.A_JUMATATE_JOS | M.A_JUMATATE_DREAPTA
 	iesire = []
 	are_ascuns = False
@@ -311,13 +311,13 @@ def _celule(M, randuri, arata_ascuns):
 
 
 def _goale(M):
-	"""Pagina fara nimic: spatii albe pe negru."""
+	"""Page with nothing: white spaces on black."""
 	return [[(0x20, 0, 7, 0, 0)] * M.COLOANE for _ in range(M.RANDURI)]
 
 
 def _compact(M, randuri):
-	"""O subpagina pentru pagina descarcata: [text (1000 de litere, mozaicul si jumatatile ca spatiu, ce e ascuns
-	ramane), [n, culoare, fundal, mozaic, atribute, ...] (fugi de celule cu aceleasi atribute)]."""
+	"""A subpage for the downloaded page: [text (1000 of letters, mosaic and halves as space, what is hidden
+	remains), [n, color, background, mosaic, attributes, ...] (avoid cells with same attributes)]."""
 	jumatate = M.A_JUMATATE_JOS | M.A_JUMATATE_DREAPTA
 	text = []
 	fugi = []
@@ -338,10 +338,10 @@ def _compact(M, randuri):
 	return ["".join(text), fugi]
 
 
-# ---------------------------------------------------------------- argumentele
+# ---------------------------------------------------------------- arguments
 
 def _numar(M, text):
-	"""Numarul paginii din adresa: trei cifre, 100-899; altfel None."""
+	"""Page number from address: three digits, 100-899; otherwise None."""
 	text = (text or "").strip()
 	if len(text) != 3 or any(c not in CIFRE for c in text):
 		return None
@@ -349,7 +349,7 @@ def _numar(M, text):
 
 
 def _subcod(text):
-	"""Subpagina din adresa: -1 (sau nimic) = cea mai noua, altfel subcodul (0-65535); None = gresit."""
+	"""Subpage from address: -1 (or nothing) = newest, otherwise subcode (0-65535); None = wrong."""
 	text = (text or "").strip()
 	if text in ("", "-1"):
 		return -1
@@ -364,7 +364,7 @@ def _gresit(mesaj):
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token; numai cheile cunoscute."""
+	"""Request arguments as text: {key: text}, no token; only known keys."""
 	permise = ("pagina", "sub", "ascuns", "copie", "ref", "fel", "canale", "hd", "contur", "umbra", "relief", "copie_automata",
 		"spatiu")
 	rez = {}
@@ -380,11 +380,11 @@ def argumente(request):
 	return rez
 
 
-# ---------------------------------------------------------------- copiile si setarile
+# ---------------------------------------------------------------- Copies and settings
 
 def _copie(E, ref):
-	"""Copia canalului `ref` in locul paginii web: (informatiile copiei, nucleul) sau (None, None). Se reincarca numai la
-	alt canal, la alta data a copiei sau la alt nucleu."""
+	"""Channel copy `ref` in place of web page: (copy info, kernel) or (None, None). Reloads only at another
+	channel, another copy date or another kernel."""
 	K = E.K()
 	d = E.dosar()
 	info = K.copia(ref, d)
@@ -412,14 +412,14 @@ def _valoare(s, cheie, implicit):
 
 
 def _hd(E):
-	return bool(_valoare(E.setari(), "hd", False))     # neted oprit din fabrica (0.3.0)
+	return bool(_valoare(E.setari(), "hd", False))     # Smooth off by default (0.3.0)
 
 
-OPTIUNI = ("contur", "umbra", "relief")     # oprite din fabrica
+OPTIUNI = ("contur", "umbra", "relief")     # Off by default
 
 
 def _optiuni(E):
-	"""Conturul, umbra si relieful, ca pe televizor: {nume: bool}."""
+	"""Outline, shadow and relief, like on TV: {name: bool}."""
 	s = E.setari()
 	return dict((nume, bool(_valoare(s, nume, False))) for nume in OPTIUNI)
 
@@ -456,7 +456,7 @@ def _stare_urmaritor(u, K=None):
 	if r:
 		r = dict((k, r[k]) for k in ("ref", "inapoi", "inceput", "gata", "rezultat") if k in r)
 		if isinstance(r.get("rezultat"), dict) and not r["rezultat"].get("ok"):
-			# motivul pentru om (ce s-a intamplat, cate pagini s-au strans), acelasi text ca pe televizor
+			# Reason for human (what happened, how many pages gathered), same text as on TV
 			r["rezultat"] = dict(r["rezultat"])
 			r["rezultat"]["text"] = _text_rezultat(r["rezultat"], K)
 	return {"ref": st.get("ref"), "nume": st.get("nume") or "", "complet": bool(st.get("complet")),
@@ -464,7 +464,7 @@ def _stare_urmaritor(u, K=None):
 
 
 def copii(argumente, E=None):
-	"""GET /api/teletext-backups: numai citire."""
+	"""GET /api/teletext-backups: read-only."""
 	E = E or Mediu()
 	K = E.K()
 	d = E.dosar()
@@ -489,7 +489,7 @@ def _cu_copii(E, reusit, mesaj, **altele):
 
 
 def salveaza(argumente, E=None):
-	"""POST /api/teletext-save: copia canalului de acum, ca "Salveaza acum copia canalului" de pe televizor."""
+	"""POST /api/teletext-save: current channel copy, like "Save channel copy now" from TV."""
 	E = E or Mediu()
 	K = E.K()
 	u = E.urmaritor()
@@ -506,7 +506,7 @@ def salveaza(argumente, E=None):
 
 
 def sterge(argumente, E=None):
-	"""POST /api/teletext-delete?ref=: sterge copia unui canal."""
+	"""POST /api/teletext-delete?ref=: delete a channel copy."""
 	E = E or Mediu()
 	ref = argumente.get("ref", "")
 	if not ref or not E.K().sterge(ref, E.dosar()):
@@ -517,7 +517,7 @@ def sterge(argumente, E=None):
 
 
 def reimprospateaza(argumente, E=None):
-	"""POST /api/teletext-refresh?ref=: porneste reimprospatarea si raspunde pe loc."""
+	"""POST /api/teletext-refresh?ref=: start refresh and respond on the spot."""
 	E = E or Mediu()
 	ref = argumente.get("ref", "")
 	if not ref or not E.K().ref_salvabila(ref):
@@ -538,8 +538,8 @@ def reimprospateaza(argumente, E=None):
 
 
 def seteaza(argumente, E=None):
-	"""POST /api/teletext-settings: hd (teletextul neted), contur, umbra, relief, copie_automata, spatiu; o valoare
-	gresita nu schimba nimic."""
+	"""POST /api/teletext-settings: hd (smooth teletext), outline, shadow, relief, copie_automata, space; a wrong
+	value changes nothing."""
 	E = E or Mediu()
 	s = E.setari()
 	if s is None:
@@ -565,10 +565,10 @@ def seteaza(argumente, E=None):
 	return _cu_copii(E, True, _t("Setările s-au salvat."))
 
 
-# ---------------------------------------------------------------- pagina
+# ---------------------------------------------------------------- page
 
 def stare(argumente, E=None):
-	"""GET /api/teletext: numai citire. `argumente` ca la argumente(request)."""
+	"""GET /api/teletext: read-only. `argumente` as in arguments(request)."""
 	E = E or Mediu()
 	M = E.M()
 	ref_copie = argumente.get("copie", "")
@@ -619,7 +619,7 @@ def stare(argumente, E=None):
 	else:
 		toate = M.subpagini(numar, nucleu_dat=nucleu)
 		if sub >= 0 and sub not in toate:
-			sub = -1     # subpagina tinuta a iesit din memorie: cea mai noua
+			sub = -1     # Held subpage went out of memory: newest
 		text_antet = M.text_stare(numar)
 		pg = M.pagina(numar, sub, text_antet, cu_antet=True, nucleu_dat=nucleu)
 		if pg is not None:
@@ -639,10 +639,10 @@ def stare(argumente, E=None):
 	return rez
 
 
-# ---------------------------------------------------------------- descarcarea
+# ---------------------------------------------------------------- download
 
 def nume_fisier(nume, data, extensie):
-	"""teletext-<canal>-<AAAA-LL-ZZ-HHMM>.<extensie>, numai litere ASCII, cifre si cratime."""
+	"""teletext-<channel>-<YYYY-MM-DD-HHMM>.<extension>, only ASCII letters, digits and hyphens."""
 	import unicodedata
 	s = unicodedata.normalize("NFKD", nume or "").encode("ascii", "ignore").decode("ascii").lower()
 	s = re.sub(r"[^a-z0-9]+", "-", s).strip("-")[:40] or "canal"
@@ -654,7 +654,7 @@ def nume_fisier(nume, data, extensie):
 
 
 def _sursa_descarcare(argumente, E):
-	"""(eroare, nucleu, nume, data, info copie). Fara ref: canalul de acum."""
+	"""(error, kernel, name, date, copy info). Without ref: current channel."""
 	M = E.M()
 	ref = argumente.get("ref", "")
 	if ref:
@@ -676,7 +676,7 @@ def _sursa_descarcare(argumente, E):
 
 
 def descarca_date(argumente, E=None):
-	"""fel=date: (nume fisier, tip, octeti) sau eroarea. Copia asa cum e pe disc; canalul de acum comprimat la fel."""
+	"""type=date: (filename, type, bytes) or error. Copy as it is on disk; current channel compressed the same."""
 	import os
 	import zlib
 	E = E or Mediu()
@@ -705,9 +705,9 @@ def _html(text):
 
 
 def gen_descarcare_html(argumente, E=None):
-	"""fel=html, ca generator: cedeaza dupa fiecare FELIE subpagini; la sfarsit intoarce (nume fisier, tip, octeti) sau
-	eroarea. Fiecare subpagina: textul si fugile celulelor (_compact) si tintele tastelor colorate (FastText ale
-	subpaginii, altfel TOP sau -1 / +1 / +100 / pornire, o data pe pagina)."""
+	"""type=html, as generator: yields after each subpage SLICE; at the end returns (filename, type, bytes)
+	or error. Each subpage: text and cell runs (_compact) and colored key targets (FastText of
+	subpage, otherwise TOP or -1 / +1 / +100 / home, once per page)."""
 	E = E or Mediu()
 	M = E.M()
 	K = E.K()
@@ -744,7 +744,7 @@ def gen_descarcare_html(argumente, E=None):
 			if facute % FELIE == 0:
 				yield
 				if ref:
-					# intre felii pagina /teletext poate fi incarcat alta copie in acelasi loc: se pune la loc
+					# Between slices /teletext page can have another copy loaded in the same place: put back
 					info2, n = _copie(E, ref)
 					if info2 is None:
 						return _gresit(_t("Copia nu se poate citi."))
@@ -756,14 +756,14 @@ def gen_descarcare_html(argumente, E=None):
 
 
 def pagina_descarcata(titlu, date):
-	"""Fisierul HTML al paginii descarcate: titlul, datele copiei si textul fix in limba receptorului."""
+	"""HTML file of downloaded page: title, copy data and fixed text in receiver language."""
 	valori = _texte_pagina()
 	valori.update({"TITLU": _html(titlu), "DESENATOR": _traducePagina(DESENATOR, "js"), "DATE": _json_in_script(date)})
 	return inlocuieste(_traducePagina(PAGINA_DESCARCATA), valori)
 
 
 def pana_la_capat(gen):
-	"""Un generator de felii rulat dintr-o bucata (probele, sau fara NOT_DONE_YET)."""
+	"""A slice generator run in one piece (tests, or without NOT_DONE_YET)."""
 	try:
 		while True:
 			next(gen)
@@ -772,8 +772,8 @@ def pana_la_capat(gen):
 
 
 class PeFelii(object):
-	"""Generatorul pe firul enigma2: o felie (cel mult BUGET_S) la o bataie de eTimer, apoi ceasul se pune din nou la
-	PAUZA_MS, ca intre felii bucla enigma2 sa citeasca tastele si soclurile. `gata(rezultat)` la sfarsit."""
+	"""Generator on enigma2 thread: one slice (at most BUGET_S) per eTimer beat, then clock is set again to
+	PAUZA_MS, so between slices the enigma2 loop can read keys and sockets. `gata(rezultat)` at the end."""
 
 	def __init__(self, gen, gata):
 		from enigma import eTimer
@@ -797,7 +797,7 @@ class PeFelii(object):
 			return
 		inceput = time.time()
 		try:
-			while True:            # cel putin un pas pe felie, apoi cat tine bugetul
+			while True:            # At least one step per slice, then as long as the budget lasts
 				next(self.gen)
 				if time.time() - inceput >= BUGET_S:
 					break
@@ -812,16 +812,16 @@ class PeFelii(object):
 		self.ceas.start(PAUZA_MS, True)
 
 
-# ---------------------------------------------------------------- resursele
+# ---------------------------------------------------------------- resources
 
 def rute(baza, resource, NOT_DONE_YET=None, mediu=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py; `resource` e
-	twisted.web.resource; cu NOT_DONE_YET (twisted.web.server) pagina descarcata se face pe felii. `mediu` numai pentru
-	probe."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py; `resource` is
+	twisted.web.resource; with NOT_DONE_YET (twisted.web.server) downloaded page is made in slices. `mediu` only for
+	tests."""
 	E = mediu or Mediu()
 
 	class TeletextResource(baza):
-		"""GET /api/teletext: numai citire."""
+		"""GET /api/teletext: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -831,7 +831,7 @@ def rute(baza, resource, NOT_DONE_YET=None, mediu=None):
 			return self._raspunde(request, rez, 200 if rez["result"] else 400)
 
 	class CopiiResource(baza):
-		"""GET /api/teletext-backups: numai citire."""
+		"""GET /api/teletext-backups: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -850,7 +850,7 @@ def rute(baza, resource, NOT_DONE_YET=None, mediu=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class SalveazaResource(_Schimba):
 		lucru = staticmethod(salveaza)
@@ -865,7 +865,7 @@ def rute(baza, resource, NOT_DONE_YET=None, mediu=None):
 		lucru = staticmethod(seteaza)
 
 	class DescarcaResource(baza):
-		"""GET /api/teletext-download: fisierul (attachment); erorile in JSON."""
+		"""GET /api/teletext-download: file (attachment); errors in JSON."""
 
 		def _fisier(self, request, rez):
 			if isinstance(rez, dict):
@@ -910,7 +910,7 @@ def rute(baza, resource, NOT_DONE_YET=None, mediu=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class PaginaResource(resource.Resource):
-		"""GET /teletext: pagina Teletext."""
+		"""GET /teletext: Teletext page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -929,7 +929,7 @@ def rute(baza, resource, NOT_DONE_YET=None, mediu=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /tracks si /subtitles-movie."""
+	"""Same gate as /tracks and /subtitles-movie."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -947,7 +947,7 @@ def pagina(request):
 
 
 def inlocuieste(sablon, valori):
-	"""__NUME__ -> valori["NUME"], dintr-o singura trecere (ce se pune nu mai e cautat din nou)."""
+	"""__NAME__ -> values["NAME"], in a single pass (what is put is not searched again)."""
 	return re.sub(r"__([A-Z_]+?)__", lambda m: valori.get(m.group(1), m.group(0)), sablon)
 
 
@@ -957,21 +957,21 @@ def pagina_text(stil, config_pagina):
 	return inlocuieste(_traducePagina(PAGINA), valori)
 
 
-# Desenatorul, comun pentru /teletext si pentru pagina descarcata. ttxDeseneaza(canvas, randuri, {hd, contur, umbra,
-# relief, faza, ascuns}) -> {intermitente, ms}; randuri = 25 x 40 de [text, culoare, fundal, mozaic, atribute]; hd =
-# teletextul neted.
-# Canvasul are celule intregi de l x i pixeli, cu l = 5k si i = 6k: 40 x l pe 25 x i e exact 4:3 si nu raman rosturi
-# intre celule; k vine din latimea pe ecran inmultita cu densitatea pixelilor (cel mult 2). Ordinea, ca in nucleu:
-# fundalurile si mozaicul legat (neted: cu relieful, daca e pornit), literele (cu umbra si conturul, daca sunt
-# pornite), mozaicul separat. Litera fontului monospatiat e mai ingusta decat celula: se lateste (M adus la 84% din
-# celula, intre 1 si 1,6). Impartirea mozaicului in sextante si rostul separatului (o treime din bloc, in stanga si jos)
-# sunt cele din nucleu. Neted: separatul cu colturi rotunde (raza 0,6 din jumatatea laturii mici); fundalurile si
-# mozaicul legat din ttxStratHd, aceeasi logica pas cu pas ca stratul HD din lib/dvb/hdsteletext.cpp (stratHd: grila de
-# culori 80 x 75, lanturile granitelor, poligonul fiecarui lant cu scarile ca linii oblice si colturile reale rotunjite,
-# apoi numai diferenta fata de sextante, cu acoperirea exacta a pixelilor), comparata pixel cu pixel cu nucleul
-# (teste/test_teletext_hd_2_web.py). Umbra literelor deplasata max(1, i / 20), estompata max(1, i / 12) (shadowBlur =
-# 2 sigma; o medie pe 2r + 1 are sigma de cam r / 1,73), opacitate 0,75. Conturul de 1 px numai la literele deschise
-# la culoare (luminanta Rec. 709 de cel putin TTX_PRAG_DESCHIS, ca PRAG_DESCHIS din nucleu).
+# Renderer, shared for /teletext and downloaded page. ttxDeseneaza(canvas, rows, {hd, outline, shadow, relief, phase,
+# hidden}) -> {blinking, ms}; rows = 25 x 40 of [text, color, background, mosaic, attributes]; hd = smooth teletext.
+# The canvas has full
+# cells of l x i pixels, with l = 5k and i = 6k: 40 x l by 25 x i is exactly 4:3 and no gaps remain between cells; k
+# comes from the screen width multiplied by pixel density (at most 2). Order, as in the kernel: backgrounds and linked
+# mosaic (smooth: with relief, if enabled), letters (with shadow and outline, if enabled), separate mosaic. The
+# monospaced font letter is narrower than the cell: it is widened (M brought to 84% of the cell, between 1 and 1,6).
+# The division of the mosaic into sextants and the gap of the separate one (one third of the block, to the left and bottom)
+# are those from the kernel. Smooth: separator with rounded corners (radius 0,6 from half of the small side);
+# backgrounds and linked mosaic from ttxStratHd, same step-by-step logic as the HD layer in lib/dvb/hdsteletext.cpp
+# (stratHd: color grid 80 x 75, border chains, polygon of each chain with stairs as oblique lines and real rounded corners,
+# then only the difference from the sextants, with exact pixel coverage), compared pixel by pixel with the kernel
+# (tests/test_teletext_hd_2_web.py). Letter shadow offset max(1, i / 20), blurred max(1, i / 12) (shadowBlur = 2
+# sigma; an average on 2r + 1 has a sigma of about r / 1,73), opacity 0,75. 1 px outline only for light-colored letters
+# (Rec. 709 luminance of at least TTX_PRAG_DESCHIS, like PRAG_DESCHIS from the kernel).
 DESENATOR = r"""
 var TTX_CULORI = ["#000000", "#ff0000", "#00ff00", "#ffff00", "#0000ff", "#ff00ff", "#00ffff", "#ffffff"];
 var TTX_RGB = [[0, 0, 0], [255, 0, 0], [0, 255, 0], [255, 255, 0], [0, 0, 255], [255, 0, 255], [0, 255, 255], [255, 255, 255]];
@@ -2065,9 +2065,9 @@ citesteCopii(false);
 </html>
 """
 
-# Pagina descarcata: un singur fisier, fara receptor si fara retea. DATE = {nume, data_text, sursa, initiala, hd,
-# optiuni: {contur, umbra, relief}, pagini: {"100": [[text, fugi, tinte, subcod], ...]}}; desenatorul e acelasi ca in
-# /teletext, cu setarile receptorului din momentul descarcarii.
+# Downloaded page: a single file, without receiver and without network. DATA = {name, data_text, source, initial, hd,
+# options: {outline, shadow, relief}, pages: {"100": [[text, run, targets, subcode], ...]}}; the renderer is the same as in
+# /teletext, with the receiver settings from the moment of download.
 PAGINA_DESCARCATA = r"""<!DOCTYPE html>
 <html lang="__LIMBA__">
 <head>
@@ -2259,9 +2259,9 @@ arata();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 TEXTE_PAGINA = {
 	"html": (
 	),
@@ -2272,10 +2272,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

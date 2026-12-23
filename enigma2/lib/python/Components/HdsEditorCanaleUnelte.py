@@ -2,17 +2,17 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsEditorCanaleUnelte.py: uneltele editorului de canale (Components/HdsEditorCanale.py), aceleasi pe televizor si in
-# pagina web: cautarea, sortarea, canalele de test si cele fara nume, dublurile, canalele care nu mai exista (randuri
-# de buchet fara serviciu in lamedb), problemele gasite la deschidere, fluxurile m3u, arhivele (import si export).
+# HdsEditorCanaleUnelte.py: channel editor tools (Components/HdsEditorCanale.py), same on TV and web page:
+# search, sorting, test channels and those without names, duplicates, channels that no longer exist (bouquet
+# rows without service in lamedb), problems found at opening, m3u streams, archives (import and export).
 #
-# Canalele de test: doua grupe, niciuna bifata de aici. „Fara nume”: numele gol sau numai semne („.”, „-”, „_”,
-# spatii). „Nume de test”: TIPARE_TEST (Test, Test42, ARD-Test-1, Service 13233 = numele pus cand lipseste SDT,
-# Ch-5590, „SID 0x...”, numele facut la scanare „12271H SID 0x200”, N/A, Unknown). Fiecare rand are frecventa,
-# polarizarea, SID-ul si daca are imagine / sunet (din PID-urile tinute minte), ca omul sa judece: un canal cu „.” poate
-# fi un flux care porneste uneori.
+# Test channels: two groups, neither checked here. "No name": empty name or only symbols (".", "-", "_", spaces).
+# "Test name": TIPARE_TEST (Test, Test42, ARD-Test-1, Service 13233 = name set when SDT is missing, Ch-5590,
+# "SID 0x...", name created during scan "12271H SID 0x200", N/A, Unknown). Each row has frequency, polarization,
+# SID, and whether it has image / sound (from cached PIDs), so the user can judge: a channel with "." might be a
+# stream that starts occasionally.
 #
-# Nimic din enigma2 la incarcare: probele pe PC.
+# Nothing from enigma2 on load: tests on PC.
 
 import io
 import os
@@ -27,7 +27,7 @@ try:
 except ImportError:
 	import HdsEditorCanaleDate as D
 
-MAX_ARHIVA = 64 * 1024 * 1024        # octetii despachetati dintr-o arhiva
+MAX_ARHIVA = 64 * 1024 * 1024        # bytes unpacked from an archive
 MAX_FISIERE_ARHIVA = 5000
 
 TIPARE_TEST = (
@@ -54,7 +54,7 @@ def _t(text):
 
 
 def fara_nume(nume):
-	"""Numele gol sau numai semne si spatii (fara nicio litera sau cifra)."""
+	"""Empty name or only signs and spaces (without any letter or digit)."""
 	return not any(c.isalnum() for c in (nume or ""))
 
 
@@ -70,7 +70,7 @@ def normalizeaza(text):
 	return " ".join(re.sub(r"[^0-9a-z+]+", " ", t).split())
 
 
-# ---------------------------------------------------------------- grupele uneltelor
+# ---------------------------------------------------------------- tool groups
 
 class Grupa(object):
 	__slots__ = ("id", "titlu", "explicatie", "randuri")
@@ -96,7 +96,7 @@ def _rand_canal(s, c, harta):
 
 
 def canale_test(s, radio=None):
-	"""[Grupa "fara_nume", Grupa "test"] din toate serviciile din lamedb (si cele ascunse)."""
+	"""[Group "fara_nume", Group "test"] from all services in lamedb (and hidden ones)."""
 	harta = s._harta_buchete()
 	goale, test = [], []
 	for c in s.toate(radio):
@@ -166,8 +166,8 @@ def dubluri(s):
 
 
 def _candidat(s, i, x, pe_sid, pe_nume):
-	"""Serviciul la care se poate lega un rand fara serviciu: acelasi SID, TSID, ONID sub alt spatiu de nume (o lista
-	cautata din nou), altfel acelasi nume pe aceeasi pozitie."""
+	"""The service to which a row without a service can be linked: same SID, TSID, ONID under a different namespace (a list
+	searched again), otherwise the same name at the same position."""
 	r = i.r
 	d = r.date
 	cand = pe_sid.get((d[1], d[2], d[3]))
@@ -204,6 +204,88 @@ def referinte_moarte(s):
 		"„Repară” îl leagă din nou; altfel rândul se scoate."), rez)]
 
 
+def ultima_scanare():
+	try:
+		from Components import HdsScanareUltima
+	except ImportError:
+		import HdsScanareUltima
+	return HdsScanareUltima.raspuns()
+
+
+def _nume_exact(text):
+	return " ".join(unicodedata.normalize("NFC", text or "").casefold().split())
+
+
+def _purtatoare(tp):
+	return tp.poz, tp.frecv, tp.pol, tp.sr
+
+
+def mutari(db, buchete, scanare):
+	"""Join failed carriers to unique SDT services. Never infer failure from absence in a scan."""
+	import json
+	corp = json.loads(scanare) if scanare else {}
+	if corp.get("stare") != "terminata" or corp.get("eroare") or corp.get("doar_libere"):
+		return
+	fara, cu, verificate = set(), set(), set()
+	for t in corp.get("transpondere", ()):
+		if t.get("poz") is None or not t.get("pol") or not t.get("sr") or not t.get("f_khz"):
+			continue
+		p = (t["poz"], (t["f_khz"] + 500) // 1000, t["pol"], t["sr"])
+		if t.get("semnal") is False:
+			fara.add(p)
+		elif t.get("semnal") is True:
+			cu.add(p)
+			if t.get("tp"):
+				verificate.add((t["tp"], p))
+	fara.difference_update(cu)
+	if not fara or not verificate:
+		return
+
+	# Count homonyms even if the second service was not saved in lamedb.
+	candidati, gasite = {}, set()
+	for r in corp.get("servicii", ()):
+		gasite.add(r["cheie"])
+		tip = r["tip"]
+		if tip not in D.TIPURI_TV and tip not in D.TIPURI_RADIO:
+			continue
+		sid, ns, ts, on = (int(x, 16) for x in r["cheie"].split(":"))
+		key = (ns >> 16, tip in D.TIPURI_RADIO, _nume_exact(r["nume"]))
+		candidati.setdefault(key, []).append(((sid, ns, ts, on, tip), r))
+
+	for b in buchete.values():
+		if not b.id.startswith(("userbouquet.", "subbouquet.")) or b.id in (
+				"userbouquet.LastScanned.tv", "userbouquet.LastScanned.radio"):
+			continue
+		prezente = {i.cheie for i in b.intrari}
+		for i in b.intrari:
+			if i.fel != "canal" or i.r.steaguri or i.cheie in gasite or any(i.r.date[5:]):
+				continue
+			k = i.r.k5()
+			tp = db.transpondere.get(k[1:4])
+			if not tp or tp.fel != "s" or tp.poz != k[1] >> 16 or _purtatoare(tp) not in fara:
+				continue
+			if k[4] not in (D.TIPURI_RADIO if b.radio else D.TIPURI_TV):
+				continue
+			old = db.servicii.get(k)
+			name = old.nume if old else i.descriere
+			if fara_nume(name) or nume_de_test(name):
+				continue
+			matches = candidati.get((tp.poz, b.radio, _nume_exact(name)), ())
+			if len(matches) != 1:
+				continue
+			k5, sdt = matches[0]
+			new = db.servicii.get(k5)
+			if not new or new.cheie in prezente or _nume_exact(new.nume) != _nume_exact(name):
+				continue
+			target = db.transpondere.get(new.tp_cheie)
+			if not target or target.fel != "s" or ("%x:%x:%x" % new.tp_cheie, _purtatoare(target)) not in verificate:
+				continue
+			providers = {_nume_exact(v) for v in (old and old.furnizor, new.furnizor, sdt.get("furnizor")) if v}
+			if len(providers) > 1:
+				continue
+			yield b, i, tp, new
+
+
 def buchete_goale(s):
 	rez = []
 	for b in s.d.buchete.values():
@@ -216,8 +298,8 @@ def buchete_goale(s):
 
 
 def transpondere_goale(s):
-	"""Transponderele din lamedb fara niciun serviciu (raman dupa stergeri sau dupa cautari pe frecvente goale).
-	Randul: nume = textul transponderului, cheie = cheia lui ca text (ns:tsid:onid)."""
+	"""Transponders in lamedb without any service (remain after deletions or searches on empty frequencies).
+	Row: name = transponder text, key = its key as text (ns:tsid:onid)."""
 	folosite = set(sv.tp_cheie for sv in s.d.lamedb.servicii.values())
 	rez = []
 	for k, t in s.d.lamedb.transpondere.items():
@@ -235,8 +317,8 @@ MAX_RANDURI_COMPARARE = 1000
 
 
 def compara(s, vechi, acum=None, fel="copie"):
-	"""Lista sesiunii (s.d, cu schimbarile nesalvate) fata de `vechi` (Date, de obicei o copie de siguranta).
-	Cu acum=Date si fel="import": ce s-ar schimba daca `acum` (lista din arhiva) ar inlocui lista de acum (`vechi`)."""
+	"""Session list (s.d, with unsaved changes) versus `vechi` (Date, usually a backup). With current=Date
+	and type="import": what would change if `acum` (list from archive) replaced the current list (`vechi`)."""
 	acum = acum if acum is not None else s.d
 
 	def rand_sv(sv, db, inainte=None):
@@ -318,7 +400,7 @@ def compara(s, vechi, acum=None, fel="copie"):
 
 
 def compara_import(s, dosar):
-	"""Ce s-ar schimba daca lista din dosarul despachetat al unei arhive ar inlocui lista de acum."""
+	"""What would change if the list from the unpacked archive folder replaced the current list."""
 	arhiva = D.citeste_dosar(dosar, sateliti=os.path.join(dosar, "satellites.xml"))
 	return compara(s, s.d, acum=arhiva, fel="import")
 
@@ -327,17 +409,17 @@ _HD_NUME = re.compile(r"(^|[^0-9a-z])(hd|fhd|uhd|4k|8k)([^0-9a-z]|$)", re.I)
 
 
 def hd_in_nume_sd(nume, tip):
-	"""Numele spune HD / UHD / 4K, dar tipul serviciului din lamedb e unul SD (filtrul HD al listei nu-l prinde)."""
+	"""The name says HD / UHD / 4K, but the service type in lamedb is SD (the list's HD filter does not catch it)."""
 	return bool(_HD_NUME.search(nume or "")) and tip in D.TIPURI_TV and tip not in D.TIPURI_HD and \
 		tip not in D.TIPURI_UHD
 
 
 def verifica(s):
-	"""Unealta Verifica lista: ce s-ar scrie altfel decat se vede (nume prea lungi, randuri care nu s-ar citi la fel), canalele
-	al caror satelit lipseste din satellites.xml, marcajele fara canale sub ele, canalele cu HD in nume si tip SD,
-	serviciile de date. Nimic nu se schimba aici."""
+	"""Check list tool: what would be written differently than what is seen (names too long, rows that would not read the same), channels
+	whose satellite is missing from satellites.xml, markers without channels under them, channels with HD in the name and
+	SD type, data services. Nothing changes here."""
 	harta = s._harta_buchete()
-	# 1. scrierea: lamedb si fiecare buchet scrise si citite din nou
+	# 1. writing: lamedb and each bouquet written and read again
 	scriere = []
 	try:
 		db2 = D.citeste_lamedb(s.d.lamedb.text().encode("utf-8", "surrogateescape"))
@@ -352,18 +434,18 @@ def verifica(s):
 				raise ValueError()
 		except Exception:
 			scriere.append(Rand(nume=D.fara_mod(b.nume) or b.id, buchet_id=b.id, buchet_nume=_t("nu se citește la fel")))
-	# 2. nume prea lungi (se scurteaza la scriere: tamponul de 256 de octeti al imaginii)
+	# 2. names too long (shortened on write: image's 256-byte buffer)
 	lungi = []
 	for sv in s.d.lamedb.servicii.values():
 		if len(sv.nume.encode("utf-8", "surrogateescape")) > D.LUNGIME_MAXIMA:
 			lungi.append(_rand_canal(s, s._canal(sv), harta))
-	# 3. pozitii de satelit fara satelit in satellites.xml (numai cand fisierul a fost citit)
+	# 3. satellite positions without a satellite in satellites.xml (only when the file was read)
 	fara_sat = []
 	if s.d.sateliti:
 		for c in s.toate(None):
 			if isinstance(c.poz, int) and c.poz not in s.d.sateliti:
 				fara_sat.append(_rand_canal(s, c, harta))
-	# 4. marcaje fara niciun canal sub ele (pana la marcajul urmator sau la sfarsit)
+	# 4. markers without any channel under them (until the next marker or the end)
 	goale = []
 	for b in s.d.buchete.values():
 		if b.id in ("bouquets.tv", "bouquets.radio"):
@@ -379,7 +461,7 @@ def verifica(s):
 				x = s._info_intrare(i)
 				goale.append(Rand(nume=x.nume or _t("fără nume"), buchet_id=b.id, id_intrare=i.id, indice=k,
 					buchet_nume=D.fara_mod(b.nume)))
-	# 5. HD in nume, tip SD; 6. serviciile de date (nu se pot porni pe televizor)
+	# 5. HD in name, SD type; 6. data services (cannot be started on the TV)
 	hd, date = [], []
 	for c in s.toate(None):
 		if c.tip == "date":
@@ -407,13 +489,13 @@ def verifica(s):
 	]
 
 
-MAX_FLUXURI = 300           # cate adrese de fluxuri se incearca la o verificare
+MAX_FLUXURI = 300           # how many stream addresses are attempted during a check
 SECUNDE_FLUX = 5
 
 
 def _raspunde_fluxul(adresa):
-	"""None cand fluxul raspunde (cod HTTP sub 400 sau un raspuns oarecare la rtsp / rtmp / udp), altfel textul
-	motivului pentru om. Se citesc cel mult cateva sute de octeti."""
+	"""None when the stream responds (HTTP code under 400 or any response to rtsp / rtmp / udp), otherwise the
+	reason text for the user. At most a few hundred bytes are read."""
 	if not adresa.lower().startswith(("http://", "https://")):
 		return None
 	try:
@@ -435,8 +517,8 @@ def _raspunde_fluxul(adresa):
 
 
 def fluxuri_care_nu_raspund(s):
-	"""Fluxurile (adrese de internet) din buchete care nu raspund acum; se incearca pe 8 fire, cel mult
-	MAX_FLUXURI adrese, fiecare cel mult SECUNDE_FLUX secunde. Randurile se pot scoate din buchete."""
+	"""Streams (internet addresses) in bouquets that are not responding now; retried on 8 threads, at most
+	MAX_FLUXURI addresses, each at most SECUNDE_FLUX seconds. Rows can be removed from bouquets."""
 	import threading
 	pe_adresa = {}
 	locale = 0
@@ -448,7 +530,7 @@ def fluxuri_care_nu_raspund(s):
 			gazda = adresa.split("://", 1)[-1].split("/", 1)[0].rsplit("@", 1)[-1]
 			gazda = (gazda[1:].split("]", 1)[0] if gazda.startswith("[") else gazda.rsplit(":", 1)[0]).lower()
 			if gazda in ("127.0.0.1", "localhost", "::1", "0.0.0.0"):
-				# releele receptorului (DVB-T2 si DAB+ din satelit, DVB-I): merg numai cand sunt pornite
+				# receiver relays (DVB-T2 and DAB+ from satellite, DVB-I): work only when turned on
 				locale += 1
 				continue
 			pe_adresa.setdefault(adresa, []).append((b, i))
@@ -490,7 +572,7 @@ def fluxuri_care_nu_raspund(s):
 
 
 def probleme(s):
-	"""Ce merita aratat la deschidere: {fel: numar}, numai felurile cu ceva gasit."""
+	"""What is worth showing at opening: {type: number}, only types with something found."""
 	rez = {}
 	for g in canale_test(s):
 		if g.randuri:
@@ -510,10 +592,10 @@ def probleme(s):
 	return rez
 
 
-# ---------------------------------------------------------------- cautarea si sortarea
+# ---------------------------------------------------------------- search and sort
 
 def rang_cautare(nume, q):
-	"""0 = numele incepe cu textul cautat (normalizat), 1 = un cuvant din nume incepe cu el, 2 = restul."""
+	"""0 = name starts with the searched text (normalized), 1 = a word in the name starts with it, 2 = the rest."""
 	n = normalizeaza(nume)
 	if not q or n.startswith(q):
 		return 0
@@ -521,8 +603,8 @@ def rang_cautare(nume, q):
 
 
 def cauta(canale, text, chei=None):
-	"""Canalele care se potrivesc cu textul: in nume si furnizor (fara diacritice, cuvant cu cuvant), SID (zecimal
-	sau 0x hex), frecventa (MHz). chei: numai canalele cu aceste chei (filtrele bazei)."""
+	"""Channels matching the text: in name and provider (no diacritics, word by word), SID (decimal or 0x
+	hex), frequency (MHz). keys: only channels with these keys (database filters)."""
 	q = normalizeaza(text)
 	if chei is not None:
 		canale = [c for c in canale if c.cheie in chei]
@@ -542,14 +624,14 @@ def cauta(canale, text, chei=None):
 			rez.append(c)
 		elif numar is not None and (c.sid == numar or c.frecv == numar):
 			rez.append(c)
-	# intai numele care incep cu textul, apoi cele cu un cuvant care incepe cu el, apoi restul (ordinea data ramane in
-	# fiecare grupa: sortarea e stabila)
+	# first names starting with the text, then those with a word starting with it, then the rest (the given order remains
+	# in each group: sorting is stable)
 	return sorted(rez, key=lambda c: rang_cautare(c.nume, q))
 
 
 def sorteaza(intrari, cheie, indici=None, invers=False):
-	"""Intrarile sortate: indici=None -> fiecare portiune dintre doua marcaje separat (marcajele si randurile goale stau
-	pe loc); altfel numai pozitiile date, intre ele."""
+	"""Sorted entries: indices=None -> each portion between two markers separately (markers and empty rows stay in place);
+	otherwise only the given positions, between them."""
 	l = list(intrari)
 	if indici is not None:
 		poz = sorted(set(k for k in indici if 0 <= k < len(l)))
@@ -577,7 +659,7 @@ _GRUP = re.compile(r'group-title="([^"]*)"', re.I)
 
 
 def citeste_m3u(text):
-	"""[(grupa, nume, adresa)] dintr-un m3u / m3u8 (EXTINF, EXTGRP)."""
+	"""[(group, name, address)] from an m3u / m3u8 (EXTINF, EXTGRP)."""
 	text = D.text_lista(text)
 	rez = []
 	nume, grupa, grupa_ext = None, "", ""
@@ -601,8 +683,8 @@ def citeste_m3u(text):
 
 
 def exporta_m3u(s, buchet_id, gazda="", port=8001):
-	"""Buchetul ca m3u: canalele DVB prin serverul de flux al receptorului (http://gazda:8001/<ref>), fluxurile cu
-	adresa lor."""
+	"""Bouquet as m3u: DVB channels via the receiver's stream server (http://host:8001/<ref>), streams with their
+	address."""
 	b = s._b(buchet_id)
 	r = ["#EXTM3U"]
 	grupa = ""
@@ -626,7 +708,7 @@ def exporta_m3u(s, buchet_id, gazda="", port=8001):
 	return "\n".join(r) + "\n"
 
 
-# ---------------------------------------------------------------- arhivele
+# ---------------------------------------------------------------- archives
 
 def _nume_sigur(nume):
 	n = nume.replace("\\", "/")
@@ -636,8 +718,8 @@ def _nume_sigur(nume):
 
 
 def despacheteaza_arhiva(date, dest, nume=""):
-	"""Arhiva (tar, tar.gz, tar.bz2, tar.xz, zip) din octeti in dest, numai fisiere obisnuite, fara cai periculoase,
-	cel mult MAX_ARHIVA octeti. -> dosarul cu lista (cel care are lamedb sau bouquets.tv), sau None."""
+	"""Archive (tar, tar.gz, tar.bz2, tar.xz, zip) from bytes to dest, only regular files, no dangerous paths, at
+	most MAX_ARHIVA bytes. -> folder with the list (the one that has lamedb or bouquets.tv), or None."""
 	total = [0]
 
 	def scrie(cale, octeti):
@@ -684,7 +766,7 @@ def despacheteaza_arhiva(date, dest, nume=""):
 
 
 def gaseste_lista(dest):
-	"""Dosarul (cel mai putin adanc) care are lamedb sau bouquets.tv."""
+	"""The folder (shallowest) containing lamedb or bouquets.tv."""
 	cel_mai_bun = None
 	for rad, dosare, fisiere in os.walk(dest):
 		if "lamedb" in fisiere or "bouquets.tv" in fisiere or "lamedb5" in fisiere:
@@ -695,7 +777,7 @@ def gaseste_lista(dest):
 		return None
 	rad = cel_mai_bun[1]
 	if "lamedb" not in os.listdir(rad) and "lamedb5" in os.listdir(rad):
-		# o lista numai cu lamedb5: se citeste la fel (parserul formatului 5)
+		# a list with lamedb5 only: read the same way (format 5 parser)
 		with open(os.path.join(rad, "lamedb5"), "rb") as f:
 			date = f.read()
 		with open(os.path.join(rad, "lamedb"), "wb") as f:
@@ -704,7 +786,7 @@ def gaseste_lista(dest):
 
 
 def ce_are_arhiva(director):
-	"""Ce se poate importa dintr-un dosar: {"servicii": n, "transpondere": n, "buchete": [(id, nume, n, radio)]}."""
+	"""What can be imported from a folder: {"services": n, "transponders": n, "bouquets": [(id, name, n, radio)]}."""
 	d = D.citeste_dosar(director, None, "/nu-exista")
 	buchete = []
 	for rad in ("bouquets.tv", "bouquets.radio"):
@@ -720,8 +802,8 @@ def ce_are_arhiva(director):
 
 
 def arhiva_listei(s, fel="tar.gz", sateliti=None):
-	"""Lista de acum (din editor, cu schimbarile nesalvate) ca arhiva cu etc/enigma2 si etc/tuxbox/satellites.xml,
-	cum o citesc programele de pe calculator. -> octeti."""
+	"""Current list (from editor, with unsaved changes) as archive with etc/enigma2 and etc/tuxbox/satellites.xml,
+	as read by computer programs. -> bytes."""
 	fisiere = s.text_fisiere()
 	extra = {}
 	try:

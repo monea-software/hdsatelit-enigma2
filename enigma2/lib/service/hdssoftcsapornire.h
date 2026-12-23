@@ -2,30 +2,30 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdssoftcsapornire.h: hotararea pornirii devreme a buclei SoftCSA (0.7.4), fara nimic din enigma2, ca sa se poata
- * proba pe PC (teste/test_softcsa_pornire_074.py o compileaza si o ruleaza).
+ * hdssoftcsapornire.h: decision for early start of SoftCSA loop (0.7.4), without anything from enigma2, so it can
+ * be tested on PC (tests/test_softcsa_pornire_074.py compiles and runs it).
  *
- * DE CE: pe un canal CSA-ALT drumul obisnuit porneste intai decodorul pe placa (cu PID-urile tinute minte, la acordare),
- * asteapta PMT-ul si ECM-ul, apoi elibereaza decodorul si face altul pe demuxul buclei (servicedvb.cpp, softCsaSwitch).
- * Masurat pe Octagon SF8008 (11.11.2026): Sky Nature cu imagine la 1432 ms, fata de 794 ms pe un canal descifrat de placa.
- * Cand nucleul stie deja canalul CSA-ALT (ECM-ul lui analizat de la pornirea interfetei, cu modul ECM tinut minte:
- * eDVBCSASession::cachedCsaAlt = 1), bucla porneste odata cu primul program si decodorul se face direct pe ea.
+ * WHY: on a CSA-ALT channel the usual path starts the decoder on the board first (with PIDs remembered, at tuning), waits for
+ * PMT and ECM, then releases the decoder and makes another one on the loop demux (servicedvb.cpp, softCsaSwitch). Measured
+ * on Octagon SF8008 (11.11.2026): Sky Nature with image at 1432 ms, compared to 794 ms on a board-decrypted channel. When the
+ * kernel already knows the CSA-ALT channel (its ECM analyzed from interface startup, with ECM mode remembered:
+ * eDVBCSASession::cachedCsaAlt = 1), the loop starts with the first program and the decoder is made directly on it.
  *
- * CAND DA (toate): canalul viu al ferestrei principale (nu fisier, nu flux, nu timeshift), inca fara decodor si fara
- * sesiune, stiut CSA-ALT din ECM (1; nu 2 = numai cuvinte venite fara ECM analizat, nici -1 sau 0), cu un CAID VideoGuard
- * in program, descifrarea in software gata (biblioteca, modulul cu protocolul 3 si cuvintele extinse), niciun modul CI
- * pus pe serviciu si un receptor pe care pornirea devreme e voie (placa). Altfel ramane drumul de azi.
+ * WHEN IT GIVES (all): live channel of main window (not file, not stream, not timeshift), still without decoder and
+ * without session, known CSA-ALT from ECM (1; not 2 = only words arrived without analyzed ECM, nor -1 or 0), with a VideoGuard
+ * CAID in program, software decryption ready (library, module with 3 protocol and extended words), no CI module placed on
+ * service and a receiver on which early start is allowed (board). Otherwise the current path remains.
  *
- * SCS0612A (06.12.2026, asistenta AS559, Vu+ Solo2 cu 0.8.0): pornirea devreme numai pe HiSilicon (placa = true numai sub
- * HAVE_HISILICON, in servicedvb.cpp). Pe Broadcom receptorul a cazut la fiecare trezire din standby pe un canal CSA-ALT
- * stiut (3 din 3): Oops in driverul Vu+ (NEXUS_Playpump_ClosePidChannel <- bcm7335_demux_release_priv, memorie eliberata)
- * la 0,27 s dupa ce decodorul a pornit (dedus din jurnal: pornirea devreme, canalul era stiut CSA-ALT in acelasi proces si
- * decodorul a pornit o data, fara VIDEO_STOP inainte). Drumul obisnuit (decodorul intai pe placa, oprit cu VIDEO_STOP si
- * AUDIO_STOP, apoi bucla) a mers pe acelasi receptor la fiecare zap; pornirea devreme n-a fost vazuta niciodata mergand pe
- * un Broadcom. Acolo bucla isi elibereaza decodorul fara opriri (iTSMPEGDecoder::freeDecoder), iar driverul pare sa ramana
- * cu urma playpump-ului vechi; cauza exacta din driver nu e dovedita, deci garda e pe tot Broadcom-ul.
+ * SCS0612A (06.12.2026, AS559 support, Vu+ Solo2 with 0.8.0): early start only on HiSilicon (board = true only under
+ * HAVE_HISILICON, in servicedvb.cpp). On Broadcom the receiver crashed at every wake from standby on a known CSA-ALT
+ * channel (3 from 3): Oops in Vu+ driver (NEXUS_Playpump_ClosePidChannel <- bcm7335_demux_release_priv, memory freed) at
+ * 0,27 s after the decoder started (deduced from log: early start, channel was known CSA-ALT in the same process and decoder
+ * started once, without VIDEO_STOP before). The usual path (decoder first on board, stopped with VIDEO_STOP and AUDIO_STOP,
+ * then loop) worked on the same receiver at every zap; early start was never seen working on a Broadcom. There the loop
+ * releases its decoder without stops (iTSMPEGDecoder::freeDecoder), and the driver seems to remain with the trace of the
+ * old playpump; the exact cause in the driver is not proven, so the guard is on the entire Broadcom.
  *
- * Scris de la zero pentru imaginea HD Satelit.
+ * Written from scratch for the HD Satelit image.
  */
 #ifndef __lib_service_hdssoftcsapornire_h
 #define __lib_service_hdssoftcsapornire_h
@@ -35,13 +35,13 @@
 namespace hdssoftcsa
 {
 
-/* CSA-ALT exista numai la VideoGuard (CAID 0x09xx) */
+/* CSA-ALT exists only at VideoGuard (CAID 0x09xx) */
 inline bool videoGuard(uint16_t caid)
 {
 	return (caid >> 8) == 0x09;
 }
 
-/* PID-ul ECM din PMT; in programul din PID-urile tinute minte nu se stie (-1) */
+/* ECM PID from PMT; in the program from cached PIDs it is unknown (-1) */
 inline bool pidEcmBun(int pid)
 {
 	return pid > 0 && pid < 0x1fff;
@@ -49,30 +49,30 @@ inline bool pidEcmBun(int pid)
 
 struct Pornire
 {
-	bool principal;   /* fereastra principala */
-	bool fisier;      /* inregistrare sau fisier */
+	bool principal;   /* main window */
+	bool fisier;      /* recording or file */
 	bool flux;        /* flux http */
-	bool timeshift;   /* bufferul timeshift se reda */
-	bool decodor;     /* decodorul exista deja */
-	bool sesiune;     /* sesiunea SoftCSA exista deja */
-	int csa_alt;      /* eDVBCSASession::cachedCsaAlt: -1 nestiut, 0 nu, 1 CSA-ALT */
-	bool videoguard;  /* programul are un CAID VideoGuard (din PMT sau din lista de canale) */
+	bool timeshift;   /* timeshift buffer is playing */
+	bool decodor;     /* decoder already exists */
+	bool sesiune;     /* session SoftCSA already exists */
+	int csa_alt;      /* eDVBCSASession::cachedCsaAlt: -1 unknown, 0 no, 1 CSA-ALT */
+	bool videoguard;  /* program has a CAID VideoGuard (from PMT or channel list) */
 	bool gata;        /* eDVBCAHandler::softCsaReady */
-	bool ci;          /* un modul CI e pus pe serviciu (eDVBCIInterfaces::isHandlerAssigned) */
-	bool placa;       /* receptorul primeste pornirea devreme (SCS0612A: numai HiSilicon) */
+	bool ci;          /* a CI module is assigned to the service (eDVBCIInterfaces::isHandlerAssigned) */
+	bool placa;       /* receiver receives early start (SCS0612A: only HiSilicon) */
 	Pornire(): principal(false), fisier(false), flux(false), timeshift(false), decodor(false), sesiune(false),
 		csa_alt(-1), videoguard(false), gata(false), ci(false), placa(false) {}
 };
 
-/* bucla porneste inaintea decodorului, fara PMT si fara ECM */
+/* loop starts before the decoder, without PMT and without ECM */
 inline bool pornesteDevreme(const Pornire &p)
 {
 	return p.principal && !p.fisier && !p.flux && !p.timeshift && !p.decodor && !p.sesiune && p.csa_alt == 1
 		&& p.videoguard && p.gata && !p.ci && p.placa;
 }
 
-/* toate celelalte conditii sunt indeplinite, dar receptorul nu primeste pornirea devreme: un rand in jurnal spune ca
-   serviciul ia drumul obisnuit din cauza garzii (proba pe Vu+ dupa constructie) */
+/* all other conditions are met, but the receiver does not receive early start: a line in the log says the
+   service takes the usual path due to guard (test on Vu+ after build) */
 inline bool opritaDePlaca(const Pornire &p)
 {
 	if (p.placa)
@@ -82,9 +82,9 @@ inline bool opritaDePlaca(const Pornire &p)
 	return pornesteDevreme(q);
 }
 
-/* bucla pornita devreme (din memoria canalului, fara niciun ECM al acestui zap) se opreste cand PMT-ul venit nu are niciun
-   ECM VideoGuard: canalul nu poate fi CSA-ALT acum, decodorul trece inapoi pe demuxul viu. O bucla pornita din ECM-ul
-   acestui zap ramane ca pana acum. */
+/* early started loop (from channel memory, without any ECM of this zap) stops when the incoming PMT has no ECM
+   VideoGuard: channel cannot be CSA-ALT now, decoder switches back to live demux. A loop started from this
+   zap's ECM remains as before. */
 inline bool inapoiPePlaca(bool pmt_venit, bool bucla_devreme, bool are_ecm_videoguard)
 {
 	return pmt_venit && bucla_devreme && !are_ecm_videoguard;

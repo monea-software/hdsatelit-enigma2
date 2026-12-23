@@ -1,16 +1,16 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Fereastra grilelor proprii: bara proportionala si semnele continutului ascuns.
+"""Custom grid window: proportional bar and hidden content markers.
 
-Calculele nu cer Enigma2. Componenta nativa se creeaza numai pe firul interfetei,
-are ciclul de viata GUIComponent si nu foloseste ceasuri sau imagini externe.
+Calculations do not require Enigma2. The native component is created only on the interface
+thread, has the GUIComponent lifecycle, and uses no external clocks or images.
 """
 
 
 def stare(total, vizibile, inceput=0):
 	total, vizibile = max(0, int(total)), max(1, int(vizibile))
-	# Grilele native pot avea o ultima pagina incompleta.
+	# Native grids can have an incomplete last page.
 	inceput = max(0, min(int(inceput), max(0, total - 1)))
 	if total <= vizibile:
 		inceput = 0
@@ -51,7 +51,7 @@ def componenta():
 			instance.hide()
 
 		def applySkin(self, desktop, parent):
-			# Geometria vine din grila masurata, inclusiv sub o tema cu alt ecran.
+			# Geometry comes from the measured grid, including under a theme with a different screen.
 			return True
 
 		def actualizeaza(self, total, vizibile, inceput, zona, activ=True):
@@ -92,6 +92,6 @@ def componenta():
 
 
 def zonaLanga(instanta, latime):
-	"""Banda din dreapta listei, in coordonatele ecranului parinte."""
+	"""Band to the right of the list, in parent screen coordinates."""
 	p, s = instanta.position(), instanta.size()
 	return p.x() + s.width(), p.y(), int(latime), s.height()

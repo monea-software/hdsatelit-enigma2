@@ -2,38 +2,38 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsPiconInstalare.py: siglele canalelor (piconurile) puse pe receptor din telecomanda sau din web, fara FTP si fara SSH
-# (cererea dorinelu, forumul 795 #2463 si #2474; 0.7.5). Ecranul: Screens/HdsPiconuri.py; pagina web: /picons
+# HdsPiconInstalare.py: channel logos (picons) put on the receiver from remote control or web, without FTP and without SSH
+# (dorinelu request, 795 forum #2463 and #2474; 0.7.5). Screen: Screens/HdsPiconuri.py; web page: /picons
 # (Plugins/Extensions/HdsWebControl/piconuri_web.py).
 #
-# SURSA o alege omul: o adresa scrisa de el (arhiva zip, tar, tar.gz, tar.bz2, tar.xz sau pachet ipk), o arhiva sau un
-# dosar de pe un stick sau disc, ori (in web) o arhiva trimisa din calculator. Imaginea nu are si nu propune nicio sursa.
+# SOURCE is chosen by human: an address written by him (zip, tar, tar.gz, tar.bz2, tar.xz archive or ipk package), an archive or
+# folder from a stick or disk, or (in web) an archive sent from the computer. The image does not have and does not propose any source.
 #
-# LOCUL: dosarul picon din memoria receptorului sau de pe un disc montat (Tools/PiconResolver.py cauta pe toate). Locul
-# ales singur: cel care are deja sigle puse de noi, altfel discul cu cel mai mult loc liber, altfel memoria.
+# LOCATION: the picon folder in receiver memory or on a mounted disk (Tools/PiconResolver.py searches all). Self-chosen
+# location: the one that already has logos put by us, otherwise the disk with the most free space, otherwise memory.
 #
-# NUMAI CANALELE DIN LISTA (din fabrica da): din arhiva se scriu numai siglele canalelor din buchetele receptorului
-# (fara buchete: toate serviciile din lamedb), dupa referinta (PiconResolver.nume_sigle, ca toString: tipul si steagurile
-# in zecimal, restul in hex mare) si dupa numele canalului (nume_cautate_canal). Numele se potrivesc fara litere mari sau
-# mici; fisierul se scrie cu numele cautat de imagine. Arhiva intreaga se descarca (nu se poate altfel), dar pe disc
-# raman numai siglele alese.
+# ONLY CHANNELS FROM LIST (factory default): from the archive, only logos of channels from receiver bouquets are written
+# (without bouquets: all services from lamedb), by reference (PiconResolver.nume_sigle, like toString: type and flags in
+# decimal, rest in large hex) and by channel name (nume_cautate_canal). Names match without case sensitivity; the file is
+# written with the name searched by the image. The whole archive is downloaded (it cannot be otherwise), but only the
+# chosen logos remain on disk.
 #
-# SIGURANTA: din arhiva se iau numai fisiere .png (numele de baza, deci nicio cale nu iese din dosarul ales), cel mult
-# MAX_PNG fiecare, cu semnatura PNG verificata; picon_default*.png nu se atinge (e sigla lipsei din tema). Legaturile din
-# arhiva (seturile leaga multe referinte de un singur desen) se rezolva in arhiva si se scriu ca fisiere adevarate (un
-# stick FAT nu tine legaturi); acelasi desen scris de mai multe ori se leaga tare cand discul poate, altfel se copiaza.
-# Fiecare fisier: <nume>.nou, apoi os.replace (o sigla pe jumatate nu se vede). O sigla a omului peste care scriem se muta
-# intai in DOSAR_VECHI si se pune la loc la dezinstalare.
+# SAFETY: only .png files are taken from the archive (base name, so no path goes out of the chosen folder), at most MAX_PNG
+# each, with verified PNG signature; picon_default*.png is not touched (it is the missing logo from the theme). Links from
+# the archive (sets link many references to a single drawing) are resolved in the archive and written as real files (a
+# FAT stick does not hold links); the same drawing written multiple times is hard-linked when the disk can, otherwise it
+# is copied. Each file: <name>.new, then os.replace (a half-written logo is not seen). A human logo over which we write is
+# first moved to DOSAR_VECHI and put back on uninstall.
 #
-# JURNALUL (<loc>/.hds-piconuri.json): sursa, felul ei, optiunea, data, fisierele scrise de noi si cele inlocuite.
-# Actualizarea foloseste aceeasi sursa si acelasi loc; fisierele noastre care nu mai sunt in arhiva se sterg. Dezinstalarea
-# sterge numai fisierele din jurnal si pune la loc siglele omului.
+# LOG (<loc>/.hds-piconuri.json): source, its type, option, date, files written by us and those replaced. The
+# update uses the same source and the same location; our files that are no longer in the archive are deleted. Uninstall
+# deletes only files from the log and puts back the human logos.
 #
-# DESCARCAREA: numai http si https, fara proxy, cel mult 5 redirectari, MAX_ARHIVA; fisierul temporar pe discul cu cel mai
-# mult loc liber sau langa locul ales (nu in /tmp, care e in memoria RAM), sters la sfarsit. Spatiul se verifica inainte
-# (Content-Length) si in timpul descarcarii. .ipk = arhiva ar citita aici (fara opkg, care ar scrie numai in memorie).
+# DOWNLOAD: only http and https, no proxy, at most 5 redirects, MAX_ARHIVA; temporary file on the disk with the most free
+# space or next to the chosen location (not in /tmp, which is in RAM), deleted at the end. Space is checked before
+# (Content-Length) and during download. .ipk = archive read here (without opkg, which would write only to memory).
 #
-# Fara enigma la incarcare: probele de pe PC (teste/test_pic_*.py) folosesc functiile cu dosare temporare.
+# No enigma on load: PC tests (tests/test_pic_*.py) use functions with temporary folders.
 
 import io
 import json
@@ -51,11 +51,11 @@ TEMP = ".hds-piconuri-descarcare"
 MAX_ARHIVA = 2 * 1024 * 1024 * 1024
 MAX_PNG = 1024 * 1024
 MAX_FISIERE = 200000
-REZERVA = 20 * 1024 * 1024          # loc lasat liber pe discul ales (si in memorie)
+REZERVA = 20 * 1024 * 1024          # space left free on the chosen disk (and in memory)
 TIMP_RETEA = 30
 SEMNATURA_PNG = b"\x89PNG\r\n\x1a\n"
 
-# locurile; in probe se inlocuiesc cu dosare temporare
+# locations; in tests they are replaced with temporary folders
 DOSAR_MEMORIE = "/usr/share/enigma2/picon"
 DOSAR_SETARI = "/etc/enigma2"
 RADACINI_MEDIA = ("/media",)
@@ -70,13 +70,13 @@ def _t(text):
 
 
 class Eroare(Exception):
-	"""O oprire cu un mesaj pentru om (deja tradus)."""
+	"""A stop with a message for the user (already translated)."""
 
 
-# ------------------------------------------------------------------------------------------------ locurile
+# ------------------------------------------------------------------------------------------------ locations
 
 def _liber(cale):
-	"""Octetii liberi pe sistemul de fisiere al caii (sau al primului parinte care exista)."""
+	"""Free bytes on the path's file system (or the first parent that exists)."""
 	while cale and not os.path.exists(cale):
 		parinte = os.path.dirname(cale.rstrip("/"))
 		if parinte == cale:
@@ -105,7 +105,7 @@ def _numara_sigle(dosar):
 
 
 def _montari():
-	"""Discurile montate sub /media (fara retea), in care se poate scrie."""
+	"""Disks mounted under /media (no network), where writing is possible."""
 	gasite = []
 	for radacina in RADACINI_MEDIA:
 		try:
@@ -139,8 +139,8 @@ class _Locuri(object):
 
 
 def locuri(proaspete=False):
-	"""Locurile posibile: [{cale, nume, liber, sigle, ale_noastre}]; intai memoria, apoi discurile. Tinute minte 5 s
-	(numararea siglelor parcurge dosarele); dupa o instalare sau dezinstalare se citesc din nou."""
+	"""Possible locations: [{path, name, free, icons, ale_noastre}]; first memory, then disks. Remembered 5 s
+	(icon counting traverses folders); after an install or uninstall they are read again."""
 	acum = time.time()
 	if not proaspete and _Locuri.rez is not None and 0 <= acum - _Locuri.cand < 5:
 		return [dict(l) for l in _Locuri.rez]
@@ -155,7 +155,7 @@ def locuri(proaspete=False):
 
 
 def loc_implicit(lista=None):
-	"""Locul cu sigle puse de noi; altfel discul cu cel mai mult loc liber; altfel memoria."""
+	"""Location with logos placed by us; otherwise the disk with the most free space; otherwise memory."""
 	lista = locuri() if lista is None else lista
 	for l in lista:
 		if l["ale_noastre"]:
@@ -174,7 +174,7 @@ def marime_text(octeti):
 	return "%d kB" % max(1, octeti // 1024)
 
 
-# ------------------------------------------------------------------------------------------------ canalele din lista
+# ------------------------------------------------------------------------------------------------ channels in the list
 
 def _hex(c):
 	try:
@@ -184,7 +184,7 @@ def _hex(c):
 
 
 def normalizeaza_ref(sref):
-	"""Referinta ca toString: tipul si steagurile in zecimal, campurile 2-9 in hex mare fara zerouri in fata."""
+	"""Reference as toString: type and flags in decimal, fields 2-9 in uppercase hex without leading zeros."""
 	c = str(sref or "").strip().split(":")
 	if len(c) < 10:
 		return ""
@@ -198,7 +198,7 @@ def normalizeaza_ref(sref):
 
 
 def _citeste_lamedb(dosar):
-	"""{referinta: nume} din lamedb (formatul 4), altfel din lamedb5."""
+	"""{reference: name} from lamedb (format 4), otherwise from lamedb5."""
 	rez = {}
 	try:
 		with open(os.path.join(dosar, "lamedb"), "r", encoding="utf-8", errors="replace") as f:
@@ -257,12 +257,12 @@ def _servicii_buchet(dosar, fisier, vazute, rez):
 			if len(c) < 10:
 				continue
 			try:
-				if int(c[1]) & 0x40 or int(c[1]) & 0x02:   # marcaj sau dosar
+				if int(c[1]) & 0x40 or int(c[1]) & 0x02:   # marker or folder
 					continue
 			except ValueError:
 				continue
 			nume = ""
-			if len(c) > 11:          # fluxurile au numele la coada
+			if len(c) > 11:          # streams have the name at the end
 				try:
 					from urllib.parse import unquote
 				except ImportError:
@@ -275,7 +275,7 @@ def _servicii_buchet(dosar, fisier, vazute, rez):
 
 
 def servicii_receptor(dosar=None):
-	"""[(referinta, nume)] ale canalelor din buchete; fara buchete, toate din lamedb."""
+	"""[(reference, name)] of channels in bouquets; without bouquets, all from lamedb."""
 	dosar = dosar or DOSAR_SETARI
 	lamedb = _citeste_lamedb(dosar)
 	lista = []
@@ -297,7 +297,7 @@ def _resolver():
 
 
 def nume_dorite(servicii):
-	"""{nume mic: nume de scris} pentru siglele cautate de imagine pentru aceste canale."""
+	"""{small name: name to write} for logos sought by the image for these channels."""
 	R = _resolver()
 	dorite = {}
 	for sref, nume in servicii:
@@ -309,10 +309,10 @@ def nume_dorite(servicii):
 	return dorite
 
 
-# ------------------------------------------------------------------------------------------------ arhivele
+# ------------------------------------------------------------------------------------------------ archives
 
 class _Fereastra(io.RawIOBase):
-	"""O bucata dintr-un fisier deschis, ca fisier (membrul data.tar.* din .ipk), fara copiere."""
+	"""A piece of an open file, as a file (member data.tar.* from .ipk), without copying."""
 
 	def __init__(self, f, start, marime):
 		self._f, self._start, self._marime, self._poz = f, start, marime, 0
@@ -343,7 +343,7 @@ class _Fereastra(io.RawIOBase):
 
 
 def _membru_ipk(f):
-	"""(start, marime) al lui data.tar.* dintr-o arhiva ar (.ipk/.deb)."""
+	"""(start, size) of data.tar.* from an ar archive (.ipk/.deb)."""
 	f.seek(8)
 	while True:
 		antet = f.read(60)
@@ -383,17 +383,17 @@ def _nume_bun(baza):
 
 
 def _scor_dosar(cale):
-	"""Intre doua desene cu acelasi nume, cel din dosarul numit picon castiga."""
+	"""Between two drawings with the same name, the one in the folder named picon wins."""
 	parinte = os.path.basename(os.path.dirname(cale)).lower()
 	return 0 if parinte == "picon" else 1
 
 
 class _Sursa(object):
-	"""Membrii PNG ai unei surse: {nume_baza: cheie}, unde cheie spune ce desen se citeste (legaturile rezolvate)."""
+	"""PNG members of a source: {nume_baza: key}, where key says which drawing is read (resolved links)."""
 
 	def __init__(self):
-		self.pnguri = {}     # nume de baza -> (scor, cheie)
-		self.marimi = {}     # cheie -> marime
+		self.pnguri = {}     # base name -> (score, key)
+		self.marimi = {}     # key -> size
 
 	def adauga(self, cale, cheie, marime):
 		baza = cale.replace("\\", "/").rsplit("/", 1)[-1]
@@ -433,7 +433,7 @@ class _SursaTar(_Sursa):
 				self.adauga(m.name, tinta.name, tinta.size)
 
 	def _rezolva(self, m, adancime=0):
-		"""Membrul obisnuit spre care duce m (legatura simbolica sau tare), sau None."""
+		"""The regular member to which m points (symbolic or hard link), or None."""
 		if adancime > 10:
 			return None
 		if m.isfile():
@@ -450,7 +450,7 @@ class _SursaTar(_Sursa):
 		return self._rezolva(t, adancime + 1) if t is not None else None
 
 	def ordine(self, chei):
-		"""Cheile in ordinea din arhiva (o arhiva comprimata se citeste inainte, fara intoarceri)."""
+		"""Keys in the order from the archive (a compressed archive is read forward, without seeking back)."""
 		return sorted(chei, key=lambda c: self._dupa_nume[c.lstrip("./")].offset_data)
 
 	def citeste(self, cheie):
@@ -526,7 +526,7 @@ class _SursaDosar(_Sursa):
 
 
 def deschide_sursa(cale):
-	"""Sursa de sigle dintr-un dosar sau o arhiva (zip, tar*, ipk)."""
+	"""Logo source from a folder or an archive (zip, tar*, ipk)."""
 	if os.path.isdir(cale):
 		return _SursaDosar(cale)
 	fel = fel_arhiva(cale)
@@ -546,10 +546,10 @@ def deschide_sursa(cale):
 	raise Eroare(_t("Fișierul nu e o arhivă cunoscută (zip, tar, tar.gz, tar.xz, ipk)."))
 
 
-# ------------------------------------------------------------------------------------------------ instalarea
+# ------------------------------------------------------------------------------------------------ installation
 
 def _reimprospateaza():
-	"""Ecranele vad pe loc siglele noi (memoria cautarilor din Tools/PiconResolver.py uitata)."""
+	"""Screens see new logos immediately (memory of searches from Tools/PiconResolver.py forgotten)."""
 	try:
 		_resolver().resetPiconPath()
 	except Exception:
@@ -584,7 +584,7 @@ def _anunta(progres, text):
 
 def instaleaza_din_cale(cale, dosar, numai_lista=True, servicii=None, progres=None, oprire=None,
 		sursa=None, fel="fisier"):
-	"""Pune siglele dintr-un dosar sau o arhiva in dosarul ales. Intoarce {scrise, sarite, sterse, mesaj}."""
+	"""Put logos from a folder or archive into the chosen folder. Returns {written, skipped, deleted, message}."""
 	if not cale or not os.path.exists(cale):
 		raise Eroare(_t("Nu găsesc fișierul sau dosarul ales."))
 	if os.path.isdir(cale) and os.path.realpath(cale) == os.path.realpath(dosar):
@@ -600,7 +600,7 @@ def instaleaza_din_cale(cale, dosar, numai_lista=True, servicii=None, progres=No
 def _instaleaza(src, dosar, numai_lista, servicii, progres, oprire, sursa, fel):
 	if not src.pnguri:
 		raise Eroare(_t("În arhivă nu e nicio siglă (fișiere .png)."))
-	plan = {}                                   # nume de scris -> cheie
+	plan = {}                                   # name to write -> key
 	if numai_lista:
 		servicii = list(servicii if servicii is not None else servicii_receptor())
 		dorite = nume_dorite(servicii)
@@ -610,8 +610,8 @@ def _instaleaza(src, dosar, numai_lista, servicii, progres, oprire, sursa, fel):
 			nume = dorite.get(baza[:-4].lower())
 			if nume is not None:
 				plan.setdefault(nume + ".png", cheie)
-		# O sigla dupa nume se leaga de fiecare referinta exacta a acelui canal.
-		# Niciun catalog de satelit nu stabileste identitatea unui canal de cablu.
+		# A logo by name is linked to every exact reference of that channel.
+		# No satellite catalog establishes the identity of a cable channel.
 		R = _resolver()
 		dupa_nume = dict((baza[:-4].lower(), cheie) for baza, (_s, cheie) in src.pnguri.items())
 		for ref, nume in servicii:
@@ -627,7 +627,7 @@ def _instaleaza(src, dosar, numai_lista, servicii, progres, oprire, sursa, fel):
 			raise Eroare(_t("Arhiva are %d sigle, dar niciuna nu se potrivește cu canalele din lista ta.") % len(src.pnguri))
 	else:
 		plan = dict((baza, cheie) for baza, (_s, cheie) in src.pnguri.items())
-	# locul: desenele diferite, o singura data (restul se leaga tare cand se poate)
+	# location: different drawings, only once (the rest are hard-linked when possible)
 	unice = set(plan.values())
 	nevoie = sum(src.marimi.get(c, 0) for c in unice)
 	try:
@@ -660,7 +660,7 @@ def _instaleaza(src, dosar, numai_lista, servicii, progres, oprire, sursa, fel):
 		for nume in pe_cheie[cheie]:
 			tinta = os.path.join(dosar, nume)
 			if os.path.lexists(tinta) and nume not in ale_noastre and nume not in inlocuite:
-				# sigla omului: o pastram pentru dezinstalare
+				# user logo: we keep it for uninstallation
 				try:
 					os.makedirs(os.path.join(dosar, DOSAR_VECHI), exist_ok=True)
 					os.replace(tinta, os.path.join(dosar, DOSAR_VECHI, nume))
@@ -690,7 +690,7 @@ def _instaleaza(src, dosar, numai_lista, servicii, progres, oprire, sursa, fel):
 		if time.time() - ultim > 0.5:
 			ultim = time.time()
 			_anunta(progres, _t("Se scriu siglele: %d din %d") % (gata, total))
-	# siglele noastre de data trecuta care nu mai sunt in sursa
+	# our logos from last time that are no longer in the source
 	sterse = 0
 	noi = set(scrise)
 	if oprire is None or not oprire.is_set():
@@ -731,7 +731,7 @@ def _adresa_buna(adresa):
 
 
 def dosar_temporar(dosar):
-	"""Unde se descarca arhiva: discul cu cel mai mult loc liber, altfel langa locul ales."""
+	"""Where the archive is downloaded: disk with the most free space, otherwise next to the chosen location."""
 	discuri = _montari()
 	if discuri:
 		return os.path.join(max(discuri, key=_liber), TEMP)
@@ -739,7 +739,7 @@ def dosar_temporar(dosar):
 
 
 def descarca(adresa, tinta, progres=None, oprire=None, deschide=None):
-	"""Descarca adresa in fisierul tinta. deschide(adresa) -> raspuns (in probe)."""
+	"""Download address to target file. open(address) -> response (in tests)."""
 	adresa = _adresa_buna(adresa)
 	if deschide is None:
 		import ssl
@@ -805,18 +805,18 @@ def instaleaza_din_adresa(adresa, dosar, numai_lista=True, servicii=None, progre
 		shutil.rmtree(temp, ignore_errors=True)
 
 
-# arhiva trimisa din calculator (pagina web /picons): pe bucati, scrisa in fisierul temporar al locului ales
+# archive sent from computer (web page /picons): in pieces, written to the temporary file of the chosen location
 MAX_BUCATA = 4 * 1024 * 1024
 
 
 class Incarcare(object):
-	"""O singura arhiva trimisa odata: {id, cale, primit, total, nume, dosar, numai_lista}."""
+	"""A single archive sent at once: {id, path, received, total, name, folder, numai_lista}."""
 	curenta = None
 	_zavor = threading.Lock()
 
 
 def scrie_bucata(ident, pozitie, total, octeti, dosar, nume="", numai_lista=True):
-	"""Scrie o bucata. Intoarce True cand arhiva e intreaga (si porneste instalarea), False cand mai vin bucati."""
+	"""Write a piece. Returns True when the archive is complete (and starts installation), False when more pieces are coming."""
 	if not ident or len(ident) > 40 or not ident.replace("-", "").isalnum():
 		raise Eroare(_t("Trimiterea nu are un nume bun. Încearcă din nou."))
 	if total <= 0 or total > MAX_ARHIVA or len(octeti) > MAX_BUCATA or pozitie < 0 or pozitie + len(octeti) > total:
@@ -859,7 +859,7 @@ def instaleaza_incarcata(cale, dosar, numai_lista=True, nume="", servicii=None, 
 
 
 def loc_permis(cale):
-	"""Numai locurile din locuri() (pagina web nu poate alege alta cale)."""
+	"""Only locations from locations() (web page cannot choose another path)."""
 	for l in locuri():
 		if l["cale"] == cale:
 			return cale
@@ -867,7 +867,7 @@ def loc_permis(cale):
 
 
 def actualizeaza(dosar, servicii=None, progres=None, oprire=None, deschide=None):
-	"""Aceeasi sursa, acelasi loc, aceeasi optiune ca data trecuta."""
+	"""Same source, same location, same option as last time."""
 	j = citeste_jurnal(dosar)
 	if not j or not j.get("sursa"):
 		raise Eroare(_t("Aici nu sunt sigle puse din acest ecran. Instalează întâi un set."))
@@ -880,7 +880,7 @@ def actualizeaza(dosar, servicii=None, progres=None, oprire=None, deschide=None)
 
 
 def dezinstaleaza(dosar):
-	"""Sterge numai siglele puse de noi si pune la loc siglele omului. Intoarce cate au fost sterse."""
+	"""Delete only logos placed by us and restore user logos. Returns how many were deleted."""
 	j = citeste_jurnal(dosar)
 	if not j:
 		raise Eroare(_t("Aici nu sunt sigle puse din acest ecran."))
@@ -913,7 +913,7 @@ def dezinstaleaza(dosar):
 	return sterse
 
 
-# ------------------------------------------------------------------------------------------------ semnul "Nu ai inca sigle"
+# ------------------------------------------------------------------------------------------------ flag "You don't have icons yet"
 
 class _Semn(object):
 	cand = 0
@@ -921,7 +921,7 @@ class _Semn(object):
 
 
 def exista_sigle():
-	"""Este macar o sigla in dosarele imaginii (memorie si orice disc)? Tinut minte 60 s."""
+	"""Is there at least one logo in the image folders (memory and any disk)? Remembered for 60 s."""
 	acum = time.time()
 	if 0 <= acum - _Semn.cand < 60:
 		return _Semn.are
@@ -939,7 +939,7 @@ def exista_sigle():
 
 
 def _fara_sigle():
-	"""Setarea pornita (sau necunoscuta, pe PC) si nicio sigla pe receptor."""
+	"""Setting on (or unknown, on PC) and no logo on the receiver."""
 	try:
 		from Components.config import config
 		if not config.usage.hds_piconuri.value:
@@ -950,14 +950,14 @@ def _fara_sigle():
 
 
 def stare_setare():
-	"""Randurile de stare ale setarii Siglele canalelor (Screens/Setup.py, hdsStare)."""
+	"""Status rows of the Channel logos setting (Screens/Setup.py, hdsStare)."""
 	if not _fara_sigle():
 		return []
 	return [_t("Nu ai încă sigle. Apasă OK ca să instalezi un set.")]
 
 
 def deschide_ecranul(session):
-	"""OK pe setarea Siglele canalelor, pornita si fara nicio sigla (Screens/Setup.py, hdsDeschide)."""
+	"""OK on Channel logos setting, on and without any logo (Screens/Setup.py, hdsDeschide)."""
 	if not _fara_sigle():
 		return False
 	from Screens.HdsPiconuri import HdsPiconuri
@@ -966,15 +966,15 @@ def deschide_ecranul(session):
 
 
 def leaga_setarea(element):
-	"""Din Components/UsageConfig.py, dupa config.usage.hds_piconuri."""
+	"""From Components/UsageConfig.py, by config.usage.hds_piconuri."""
 	element.hdsStare = stare_setare
 	element.hdsDeschide = deschide_ecranul
 
 
-# ------------------------------------------------------------------------------------------------ lucrul pe fir
+# ------------------------------------------------------------------------------------------------ thread work
 
 class Lucru(object):
-	"""O singura instalare odata (ecranul si pagina web o impart). stare(): {ocupat, text, rezultat, eroare}."""
+	"""One installation at a time (screen and web page share it). state(): {busy, text, result, error}."""
 	_zavor = threading.Lock()
 	ocupat = False
 	text = ""

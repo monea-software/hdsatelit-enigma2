@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from Components.Converter.Converter import Converter
 from Components.Element import cached
 
@@ -96,7 +96,9 @@ class EventName(Converter, object):
 
 	@cached
 	def getText(self):
-		event = self.source.event
+		return self._textForEvent(self.source.event)
+
+	def _textForEvent(self, event):
 		if event is None:
 			return ""
 
@@ -123,5 +125,28 @@ class EventName(Converter, object):
 			except Exception:
 				return ""
 		return ""
+
+	text = property(getText)
+
+
+class ThemeEventDescription(EventName):
+	"""Translate a theme converter's output using the normal EPG display lifecycle."""
+
+	@classmethod
+	def attach(cls, source, field):
+		if isinstance(source, EventName):
+			return source
+		for child in source.downstream_elements:
+			if isinstance(child, cls):
+				return child
+		adapter = cls("Description" if field.lower() == "shortdescription" else "FullDescription")
+		adapter.connect(source)
+		return adapter
+
+	@cached
+	def getText(self):
+		text = self.source.text
+		field = "scurta" if self.type == self.SHORT_DESCRIPTION else "lunga"
+		return self._tr(field, text) if isinstance(text, str) else text
 
 	text = property(getText)

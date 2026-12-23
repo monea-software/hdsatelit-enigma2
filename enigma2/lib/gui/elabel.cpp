@@ -245,12 +245,7 @@ static void hdsRenderColorText(gPainter &painter, gFont *font, const eRect &rect
 	para->setFont(font);
 	para->renderString(text.text.c_str(), (flags & gPainter::RT_WRAP) ? RS_WRAP : 0);
 	hdsAlignText(para, flags);
-	int dy = 0;
-	if (flags & gPainter::RT_VALIGN_CENTER)
-	{
-		eRect box = para->getBoundBox();
-		dy = rect.top() + (rect.height() - box.height()) / 2 - box.top();
-	}
+	const int dy = gPainter::textVerticalOffset(rect, para->getBoundBox(), flags);
 	hdsRenderColorPara(painter, font, rect, text, flags, para, ePoint(0, dy));
 }
 
@@ -435,6 +430,10 @@ int eDerulare::drawLine(gPainter &painter, gFont *font, const eRect &rect, const
 	int overflowLeft = rect.left() - bounds.left();
 	int overflowRight = bounds.right() - rect.right();
 	int overflow = (overflowLeft > 0 ? overflowLeft : 0) + (overflowRight > 0 ? overflowRight : 0);
+		/* the first letter may start left of its origin ("J" in many fonts): that alone is not a text too wide for the
+		   place, which was drawn at the left edge and scrolled ("Jellyfin" in a centered row, FLM2112B 21.12.2026) */
+	if (overflowRight <= scrollTolerancePx && bounds.width() <= rect.width())
+		overflow = 0;
 	if (overflow <= scrollTolerancePx)
 	{
 			/* it fits: the same drawing as renderText (lib/gdi/grc.cpp), with the line measured here */
@@ -450,12 +449,7 @@ int eDerulare::drawLine(gPainter &painter, gFont *font, const eRect &rect, const
 	}
 	else
 		para->realign(para->isRightToLeft() ? eTextPara::dirRight : eTextPara::dirLeft);
-	int dy = 0;
-	if (flags & gPainter::RT_VALIGN_CENTER)
-	{
-		eRect bbox = para->getBoundBox();
-		dy = rect.top() + (rect.height() - bbox.height()) / 2 - bbox.top();
-	}
+	const int dy = gPainter::textVerticalOffset(rect, para->getBoundBox(), flags);
 	if (!overflow)
 	{
 		if (textColors)
@@ -566,11 +560,7 @@ void eLabel::paintUnderline(gPainter &painter, const eSize &area, const std::str
 	eRect box = para->getBoundBox();
 	if (box.empty())
 		return;
-	int dy = 0;
-	if (flags & gPainter::RT_VALIGN_CENTER)
-		dy = (area.height() - box.height()) / 2 - box.top();
-	else if (flags & gPainter::RT_VALIGN_BOTTOM)
-		dy = area.height() - box.height() - box.top();
+	const int dy = gPainter::textVerticalOffset(eRect(ePoint(0, 0), area), box, flags);
 	int y = box.bottom() + dy + 1;
 	if (y >= area.height())
 		y = area.height() - 1;
@@ -757,12 +747,7 @@ int eLabel::event(int event, void *data, void *data2)
 				int dx = m_derulare.shift(m_overflow);
 				if (!m_line->isRightToLeft())
 					dx = -dx;
-				int dy = 0;
-				if (m_valign == alignCenter)
-				{
-					eRect bbox = m_line->getBoundBox();
-					dy = (tsize.height() - bbox.height()) / 2 - bbox.top();
-				}
+				const int dy = gPainter::textVerticalOffset(eRect(ePoint(0, 0), tsize), m_line->getBoundBox(), flags);
 				/* HDSatelit: the shadow and outline passes draw the colour emoji as masks in their colour */
 				if (m_have_shadow_color)
 					painter.renderPara(m_line, ePoint(dx - m_shadow_offset.x(), dy - m_shadow_offset.y()), gPainter::RT_EMOJI_MONO);

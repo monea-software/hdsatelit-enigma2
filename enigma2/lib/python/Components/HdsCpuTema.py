@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Procente CPU totale si pe nuclee, citite o data pe secunda pentru toate etichetele."""
+"""Total and per-core CPU percentages, read once per second for all labels."""
 import time
 
 CALE = "/proc/stat"

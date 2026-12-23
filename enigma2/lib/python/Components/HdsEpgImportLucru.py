@@ -1,9 +1,9 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Pregatirea importului din date locale, fara simulari de inregistrare pe canal.
+"""Preparing import from local data, without channel recording simulations.
 
-Adaptor propriu al imaginii. Originalul importatorului ramane nemodificat.
-Numai fotografii Python ajung pe firul lui de conversie.
+Image's own adapter. Importer original remains unmodified.
+Only Python photos reach its conversion thread.
 """
 from functools import wraps
 import os
@@ -52,6 +52,24 @@ def _filtru(plugin, fotografie, cunoscute):
 	return accepta
 
 
+def _omiteRecuperarea(plugin):
+	"""Boot recovery follows the daily schedule and skips recent successful imports."""
+	try:
+		plugins = plugin.config.plugins
+		ep = plugins.epgimport
+		if ep.hds_boot_policy.value != 'auto' or ep.runboot.value != 1:
+			return False
+		if not ep.enabled.value:
+			return True
+		# The plugin stores local asctime and the event count, separated by a comma.
+		from email.utils import parsedate
+		from time import mktime, time
+		when, count = plugins.extra_epgimport.last_import.value.rsplit(',', 1)
+		return int(count) > 0 and 0 <= time() - mktime(parsedate(when)) < 20 * 3600
+	except (AttributeError, TypeError, ValueError, OverflowError, OSError):
+		return False
+
+
 def _boot_curent(cale=BOOT):
 	try:
 		with open(cale, encoding='ascii') as f:
@@ -74,7 +92,7 @@ def noteazaPornire(cale=SEMN_BOOT, boot=BOOT):
 	if not curent:
 		return
 	try:
-		# /run este RAM. Niciun fsync al memoriei interne in firul interfetei.
+		# /run is RAM. No fsync of internal memory in the interface thread.
 		with open(cale + '.nou', 'w', encoding='ascii') as f:
 			f.write(curent + '\n')
 		os.replace(cale + '.nou', cale)
@@ -82,8 +100,42 @@ def noteazaPornire(cale=SEMN_BOOT, boot=BOOT):
 		print('[HdsEpgImportLucru] semnul importului la pornire nu s-a putut scrie')
 
 
+def _dupaPolska(imp, stare, cale_lamedb, continua, esec):
+	# Eleven and custom sources can use the same URL with a different map.
+	from Components.HdsGhidInternet import DOSAR_SURSE, POLSKA
+	sursa = imp.source
+	harta = getattr(sursa, 'channels', None)
+	cale = os.path.join(DOSAR_SURSE, 'hds-completari-polska.channels.xml')
+	if getattr(sursa, 'description', None) != POLSKA or getattr(harta, 'name', '') != cale:
+		return continua
+	generatie = stare['generatie']
+
+	def actual():
+		return _ACTIV is imp and generatie == stare['generatie'] and imp.source is sursa
+
+	def descarcat(filename, deleteFile=False):
+		if not actual():
+			return
+		try:
+			from Components.HdsGhidCompletari import hartaPolska
+			hartaPolska(filename, cale_lamedb, cale, actual)
+		except Exception as e:
+			if actual():
+				if deleteFile:
+					try:
+						os.unlink(filename)
+					except OSError:
+						pass
+				return esec(e)
+			return
+		if actual():
+			harta.items = harta.mtime = None
+			return continua(filename, deleteFile=deleteFile)
+	return descarcat
+
+
 def instaleaza(plugin, reactor=None, cale_lamedb=LAMEDB, semn_boot=SEMN_BOOT, boot=BOOT):
-	"""Se leaga dupa importul pluginului, inaintea descriptorilor/autostartului."""
+	"""Links after plugin import, before descriptors/autostart."""
 	global _ACTIV
 	if getattr(plugin, '__name__', '') != 'Plugins.Extensions.EPGImport.plugin':
 		return False
@@ -100,6 +152,26 @@ def instaleaza(plugin, reactor=None, cale_lamedb=LAMEDB, semn_boot=SEMN_BOOT, bo
 	_ACTIV = imp
 	stare = {'generatie': 0, 'pregatesc': False}
 	imp._hdsLucru = True
+
+	original_iterator = getattr(imp, 'createIterator', None)
+	if callable(original_iterator):
+		@wraps(original_iterator)
+		def iterator(*args, **kwargs):
+			rezultat = original_iterator(*args, **kwargs)
+			if getattr(imp.source, 'parser', None) != 'gen_xmltv':
+				return rezultat
+			from Components import HdsGhidCompletari as ghid
+			harta = getattr(getattr(imp.source, 'channels', None), 'items', None)
+			if not ghid._POTRIVIRI or not isinstance(harta, dict):
+				return rezultat
+			filtru = getattr(getattr(plugin, 'EPGConfig', None), 'set_channel_id_filter', None)
+			try:
+				exclude = filtru() if callable(filtru) else None
+			except Exception:
+				return rezultat
+			return ghid.cuAlternative(rezultat, harta, imp.channelFilter, exclude)
+
+		imp.createIterator = iterator
 
 	def filtru_original(ref):
 		if threading.get_ident() == ui:
@@ -174,7 +246,40 @@ def instaleaza(plugin, reactor=None, cale_lamedb=LAMEDB, semn_boot=SEMN_BOOT, bo
 	if callable(descarca):
 		@wraps(descarca)
 		def descarcare(sourcefile, afterDownload, downloadFail):
+			from Components.HdsGhidInternet import URL_POLSKA
+			if sourcefile == URL_POLSKA:
+				afterDownload = _dupaPolska(imp, stare, cale_lamedb, afterDownload, downloadFail)
 			generatie = stare['generatie']
+			from Components import HdsGhidInternet as G
+			harta = os.path.join(G.DOSAR_SURSE, G.HARTA_GOLF)
+			canale = getattr(getattr(imp, 'source', None), 'channels', None)
+			succes = afterDownload
+			if sourcefile == G.URL_GOLF and getattr(canale, 'name', None) == harta:
+				# The download worker still owns the gzip here. Build the map before
+				# the importer opens it, reusing the same download on scheduled runs.
+				def activ():
+					return _ACTIV is imp and generatie == stare['generatie']
+
+				def succes(filename, deleteFile=False):
+					eroare = None
+					try:
+						from Components.HdsGhidCompletari import hartaGolf
+						if activ():
+							hartaGolf(filename, cale_lamedb, harta, activ)
+					except Exception as e:
+						eroare = e
+					if activ() and eroare is None:
+						# The importer otherwise appends new references to its old cache.
+						canale.items = canale.mtime = None
+						return afterDownload(filename, deleteFile=deleteFile)
+					if deleteFile:
+						try:
+							os.unlink(filename)
+						except OSError:
+							pass
+					if activ():
+						return downloadFail(eroare)
+
 			@wraps(downloadFail)
 			def esec(*args, **kwargs):
 				from Components import HdsEpgImportVpn as V
@@ -184,7 +289,7 @@ def instaleaza(plugin, reactor=None, cale_lamedb=LAMEDB, semn_boot=SEMN_BOOT, bo
 							V.propune()
 					reactor.callFromThread(anunta)
 				return downloadFail(*args, **kwargs)
-			return descarca(sourcefile, afterDownload, esec)
+			return descarca(sourcefile, succes, esec)
 		imp.urlDownload = descarcare
 	config_ecran = getattr(plugin, 'EPGImportConfig', None)
 	actualizeaza = getattr(config_ecran, 'updateStatus', None)
@@ -208,6 +313,9 @@ def instaleaza(plugin, reactor=None, cale_lamedb=LAMEDB, semn_boot=SEMN_BOOT, bo
 		def la_pornire(*args, **kwargs):
 			if pornireFacuta(semn_boot, boot):
 				print('[HdsEpgImportLucru] importul la pornire a inceput deja in acest nucleu')
+				return
+			if _omiteRecuperarea(plugin):
+				noteazaPornire(semn_boot, boot)
 				return
 			inainte = imp.isImportRunning()
 			rez = automat(*args, **kwargs)

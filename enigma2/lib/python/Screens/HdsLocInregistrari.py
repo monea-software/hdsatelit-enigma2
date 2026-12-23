@@ -2,40 +2,40 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsLocInregistrari.py: ecranul „Locul înregistrărilor”: unde se salveaza inregistrarile si ce discuri sunt
-# conectate. Se deschide:
-# - de la tasta rosie (scop „inregistrare”) si de la timeshift (scop „timeshift”), cand locul nu e un disc bun, si din
-#   notificari (scop „temporizator”: o inregistrare programata care nu poate porni; scop „programare”: una tocmai pusa
-#   din ghid, din lista sau din web). Aici ecranul lucreaza singur, dupa Components/HdsLocInregistrari.decizie: cauta
-#   discurile; discul tinut minte sau singurul disc bun se pregateste fara intrebare (dosarul movie, setarile), cu un
-#   mesaj scurt, apoi ecranul se inchide cu True, iar cine l-a deschis porneste din nou inregistrarea; cu mai multe
-#   discuri intreaba o data pe care (numele, locul liber si marimea pe rand); fara niciun disc spune sa conectezi un
-#   stick sau un hard disk, iar unul pus cat e deschis ecranul duce mai departe singur;
-# - din meniu (scop „meniu”): locul de acum sau discul care va fi folosit la prima inregistrare, spatiul liber si
-#   discurile; nu face nimic singur; ramane deschis dupa o alegere;
-# - din meniu arata si ce e fiecare disc (felul, legatura, sistemul de fisiere, locul liber, de pe care porneste imaginea), cate
-#   un rand in caseta de detalii; un stick pus de nucleu pe numai citire are un rand de reparat: un singur OK, verificarea existenta;
-# - numai cu un mesaj (`mesaj` = (text, detaliu)): ce a ales receptorul in fundal (Components/HdsLocInregistrari
-#   .anuntaScurt), cu randul „Închide”; se inchide singur dupa MESAJ_FUNDAL_S, fara nicio citire.
-# Numai sagetile si OK. Logica si textele sunt in Components/HdsLocInregistrari.py (aceleasi in pagina web /storage):
-# citirea discurilor si pregatirea discului ales merg pe fire, ecranul le culege dintr-un eTimer. Un disc pus sau scos
-# cat timp ecranul e deschis se vede pe loc (harddiskmanager.on_partition_list_change).
+# HdsLocInregistrari.py: "Recording location" screen: where recordings are saved and what disks
+# are connected. Opens:
+# - from the red key (purpose "recording") and from timeshift (purpose "timeshift"), when the location is not a good disk,
+#   and from notifications (purpose "timer": a scheduled recording that cannot start; purpose "scheduling": one just set
+#   from the guide, list, or web). Here the screen works on its own, according to Components/HdsLocInregistrari.decision:
+#   searches for disks; the remembered disk or the only good disk is prepared without asking (movie folder, settings),
+#   with a short message, then the screen closes with True, and whoever opened it starts the recording again; with
+#   multiple disks it asks once which one (name, free space, and size on the row); without any disk it says to connect a
+#   stick or hard disk, and one inserted while the screen is open leads further on its own;
+# - from the menu (purpose "menu"): current location or the disk that will be used for the first recording, free space,
+#   and disks; does nothing on its own; remains open after a choice;
+# - from the menu it also shows what each disk is (type, connection, file system, free space, from which the image
+#   starts), one row in the details box; a stick put by the kernel on read-only has a repair row: a single OK, existing check;
+# - only with a message (`mesaj` = (text, detail)): what the receiver chose in the background (Components/HdsLocInregistrari
+#   .anuntaScurt), with "Close" row; it closes itself after MESAJ_FUNDAL_S, without any reading.
+# Arrows and OK only. Logic and texts are in Components/HdsLocInregistrari.py (same in /storage web page): disk reading
+# and preparation of the chosen disk run on threads, the screen collects them from a eTimer. A disk inserted or removed
+# while the screen is open is seen immediately (harddiskmanager.on_partition_list_change).
 #
-# Ecranul care lucreaza singur ia decizia numai dupa o citire terminata, pornita dupa deschidere (sau dupa un disc pus
-# ori scos): citirea tinuta de dinainte poate spune altceva decat verificarea care a deschis ecranul.
+# The screen working autonomously makes the decision only after a finished read, started after opening (or after a disk is inserted
+# or removed): a previously held read might say something different than the check that opened the screen.
 #
-# Mesajele scurte (refuzul, eroarea pregatirii, „Gata” din meniu) raman pe ecran peste citirile care urmeaza, pana la
-# o sageata, un OK sau MESAJ_MS: fara asta, citirea noua pornita dupa ele le-ar rescrie la bataia urmatoare a ceasului.
-# Dupa o alegere din meniu, cursorul ramane pe discul ales. Din meniu, la prima aratare a discurilor, cursorul sta pe
-# randul locului de acum („aici se salvează acum”) sau al discului ales singur („aici se vor salva”), niciodata pe un
-# rand care muta inregistrarile pe alt disc: un OK dat din reflex nu schimba nimic.
+# Short messages (refusal, preparation error, "Done" from menu) remain on screen over subsequent reads, until an
+# arrow, OK, or MESAJ_MS: without this, a new read started after them would overwrite them at the next clock tick. After
+# a menu selection, the cursor remains on the chosen disk. From the menu, at the first display of disks, the cursor
+# stays on the current location row ("saved here now") or the auto-chosen disk ("will be saved here"), never on a
+# row that moves recordings to another disk: an accidental OK changes nothing.
 #
-# Ecranul care lucreaza singur nu are rand „Închide” cat cauta discurile sau pregateste discul ales, in primele
-# FARA_IESIRE_S secunde: OK-ul dat din reflex dupa tasta rosie nu renunta la inregistrare. Dupa atat (o citire care
-# tine mult) randul apare, ca iesirea sa se poata alege cu sagetile si OK; EXIT renunta oricand.
+# The screen working autonomously has no "Close" row while searching for disks or preparing the chosen disk, in
+# the first FARA_IESIRE_S seconds: an accidental OK after the red button does not cancel recording. After that (a long
+# read), the row appears so that exit can be chosen with arrows and OK; EXIT cancels anytime.
 #
-# Skinul: blocul <screen name="HdsLocInregistrari"> din skinul HDSatelit (1920x1080). Pentru alte skinuri, skinul de
-# rezerva de mai jos, facut la deschidere dupa marimea ecranului, numai cu fontul „Regular” si culori scrise direct.
+# Skin: <screen name="HdsLocInregistrari"> block from HDSatelit skin (1920x1080). For other skins, the fallback
+# skin below, created at opening based on screen size, only with "Regular" font and hardcoded colors.
 
 from time import time
 
@@ -47,21 +47,21 @@ from Components.MenuList import MenuList
 from Components.Sources.StaticText import StaticText
 from Components import HdsLocInregistrari as L
 
-# cat de des se culege citirea discurilor sau pregatirea discului ales
+# how often disk reading or preparation of the chosen disk is collected
 PAS_MS = 250
-# cat ramane pe ecran „Gata. ...” inainte ca ecranul sa se inchida singur
+# how long "Done. ..." remains on screen before the screen closes itself
 GATA_MS = 1500
-# cat ramane pe ecran mesajul de dupa o alegere facuta singur sau la intrebare (unde se salveaza, de ce, unde se
-# schimba): se citeste mai mult decat „Gata”; OK il inchide imediat
+# how long the message after a choice made on its own or upon asking remains on screen (where it is saved, why, where
+# it changes): it reads more than "Done"; OK closes it immediately
 AUTOMAT_MS = 4000
-# cat ramane pe ecran un mesaj scurt (refuz, eroare, „Gata” din meniu) daca nu se apasa nicio tasta
+# how long a short message remains on screen (refusal, error, "Done" from menu) if no key is pressed
 MESAJ_MS = 10000
-# cat timp (secunde) ecranul care lucreaza singur nu are rand „Închide” cat cauta sau pregateste un disc
+# how long (seconds) the screen that works on its own does not have a "Close" row while searching or preparing a disk
 FARA_IESIRE_S = 5
 
-# asezarea din skinul HDSatelit (1920x1080), aceeasi in skinul de rezerva: text 3 randuri de 34 px, detaliu 5 randuri
-# de 26 px (textele cele mai lungi, in germana si rusa, au 5 randuri), lista 5 randuri de 48 px cu textul la 16 px de
-# marginea barei, explicatia randului ales 2 randuri de 26 px
+# layout from the HDSatelit skin (1920x1080), same in the fallback skin: text 3 lines of 34 px, detail 5 lines of
+# 26 px (longest texts, in German and Russian, have 5 lines), list 5 lines of 48 px with text at 16 px from the bar
+# edge, explanation of the selected row 2 lines of 26 px
 ASEZARE = {
 	"pl": 1200, "ph": 764, "linie": 2,
 	"mx": 40, "cl": 1120,
@@ -74,14 +74,14 @@ ASEZARE = {
 
 
 def skinRezerva(latime, inaltime):
-	"""Skinul folosit cand skinul ales nu are blocul HdsLocInregistrari: aceeasi asezare ca in skinul HDSatelit,
-	micsorata cu un singur factor pentru latimi, inaltimi si fonturi (textele se rup pe aceleasi randuri ca la
-	1920x1080), fereastra in mijloc. Factorul e dat de inaltime (1080 de randuri), cat timp fereastra de 1200 incape in
-	latimea ecranului cu 20 de puncte de fiecare parte: la 1280x720 0,667, la 720x576 0,533 (fereastra de 640, fonturi de
-	18 si 14 puncte; cu latimea/1920 ar fi fost 0,375 si fonturi de 10 puncte)."""
+	"""Skin used when the chosen skin does not have the HdsLocInregistrari block: same layout as in the HDSatelit
+	skin, scaled down by a single factor for widths, heights, and fonts (texts break on the same lines as at
+	1920x1080), window centered. The factor is given by height (1080 of lines), as long as the 1200 window fits in
+	the screen width with 20 points on each side: at 1280x720 0,667, at 720x576 0,533 (640 window, fonts of 18 and 14
+	points; with width/1920 it would have been 0,375 and fonts of 10 points)."""
 	f = min(inaltime / 1080.0, (latime - 40) / 1200.0)
 	valori = dict((k, max(1, int(round(v * f)))) for k, v in ASEZARE.items())
-	# lista are exact 5 randuri dupa rotunjire (altfel apare bara de derulare la 5 randuri), restul se aseaza sub ea
+	# list has exactly 5 lines after rounding (otherwise the scrollbar appears at 5 lines), the rest is placed below it
 	valori["lh"] = valori["li"] * 5
 	valori["ry"] = valori["ly"] + valori["lh"] + max(1, int(round(8 * f)))
 	valori["ph"] = valori["ry"] + valori["rh"] + max(1, int(round(16 * f)))
@@ -97,9 +97,9 @@ def skinRezerva(latime, inaltime):
 
 
 def pornesteReparare(session, disc, mesaj, dupa):
-	"""Randul 'Repară' al unui stick pus pe numai citire: un singur OK, explicatia e deja pe ecran. Lucrarea existenta
-	(Components/HdsDiscuri.verifica, cu ecranul de asteptare HarddiskWait); un stick folosit acum nu se atinge. `mesaj(text)`: de ce nu
-	porneste; `dupa(reusit)`: la sfarsit (textDupaReparare). Il foloseste si ecranul Imagine noua de pe stick."""
+	"""'Repair' row for a read-only stick: a single OK, the explanation is already on screen. Existing work
+	(Components/HdsDiscuri.verifica, with the HarddiskWait wait screen); a currently used stick is not touched. `mesaj(text)`: why it
+	does not start; `dupa(reusit)`: at the end (textDupaReparare). Also used by the New image on stick screen."""
 	from Components import HdsDiscuri
 	from Screens.HarddiskSetup import HarddiskSetup, HarddiskWait
 	hdd = HdsDiscuri.discul(disc) if disc else None
@@ -117,7 +117,7 @@ def pornesteReparare(session, disc, mesaj, dupa):
 
 
 def textDupaReparare(reusit):
-	"""Ce i se spune omului dupa verificare; „” cand a mers."""
+	"""What the user is told after verification; "" when it worked."""
 	if reusit is None:
 		return _("Se lucrează deja la un disc. Așteaptă să se termine.")
 	if not reusit:
@@ -127,9 +127,9 @@ def textDupaReparare(reusit):
 
 
 class HdsLocInregistrari(Screen):
-	"""cale: dosarul inregistrarilor care nu a mers (None din meniu: locul de acum); motiv: ce a spus
-	HdsStocare.verificaDisc despre el; scop: unul din Components.HdsLocInregistrari.SCOPURI; mesaj: (text, detaliu)
-	pentru ecranul care numai spune ce s-a ales in fundal."""
+	"""path: recording folder that didn't work (None from menu: current location); reason: what
+	HdsStocare.verificaDisc said about it; purpose: one from Components.HdsLocInregistrari.PURPOSES; message: (text, detail) for
+	the screen that only says what was chosen in the background."""
 
 	def __init__(self, session, cale=None, motiv=None, scop=None, mesaj=None):
 		marime = getDesktop(0).size()
@@ -138,7 +138,7 @@ class HdsLocInregistrari(Screen):
 		if scop not in L.SCOPURI:
 			scop = L.SCOP_INREGISTRARE if cale else L.SCOP_MENIU
 		self._scop = scop
-		# in afara meniului ecranul alege singur (discul tinut minte sau singurul disc bun)
+		# outside the menu the screen chooses on its own (remembered disk or the only good disk)
 		self._singur = scop != L.SCOP_MENIU
 		self._cale = cale
 		self._motiv = motiv
@@ -148,16 +148,16 @@ class HdsLocInregistrari(Screen):
 		self._randuri = []
 		self._lucreaza = False
 		self._ales = False
-		# pregatirea pornita singur a cazut: de acum alege omul (toate discurile bune in lista)
+		# self-started preparation failed: from now on the user chooses (all good disks in the list)
 		self._automatOprit = False
-		# textele ultimei citiri (pentru reafisare dupa un mesaj), mesajul tinut (text, detaliu), discul ales cu OK
-		# (cursorul ramane pe el) si discul pe care se salveaza acum dupa o alegere din meniu, cat se citeste din nou
+		# texts of the last read (for redisplay after a message), held message (text, detail), disk chosen with
+		# OK (cursor remains on it), and the disk where it is saved now after a menu choice, while reading again
 		self._ultimele = None
 		self._mesaj = None
 		self._punctAles = None
 		self._folositAcum = None
-		# omul a mutat cursorul (din meniu, cursorul nu se mai pune singur pe randul locului de acum); de cand se cauta sau
-		# se pregateste un disc (randul „Închide” lipseste FARA_IESIRE_S secunde)
+		# user moved the cursor (from the menu, the cursor no longer places itself on the current location row); since searching
+		# or preparing a disk (the "Close" row is missing for FARA_IESIRE_S seconds)
 		self._mutat = False
 		self._asteaptaDin = time()
 		titlu = _("Locul înregistrărilor")
@@ -167,12 +167,12 @@ class HdsLocInregistrari(Screen):
 		self["detaliu"] = StaticText("")
 		self["list"] = MenuList([])
 		self["rand"] = StaticText("")
-		# piesele ferestrei din tema (numai in skinul HDSatelit)
+		# window parts from the theme (only in the HDSatelit skin)
 		try:
 			from Components.Label import Label
 			for nume in ("felBara", "ramaDr", "ramaJos", "cardDetaliu", "semnRand"):
 				self[nume] = Label("")
-		except ImportError:  # probele de pe PC, fara Label
+		except ImportError:  # tests on PC, without Label
 			pass
 		self["actiuni"] = ActionMap(["OkCancelActions", "DirectionActions"], {
 			"ok": self.ok,
@@ -190,7 +190,7 @@ class HdsLocInregistrari(Screen):
 		self.onLayoutFinish.append(self._porneste)
 		self.onClose.append(self._laInchidere)
 
-	# ------------------------------------------------------------------ citirea
+	# ------------------------------------------------------------------ reading
 
 	def _loc(self):
 		if self._cale:
@@ -204,8 +204,8 @@ class HdsLocInregistrari(Screen):
 		self._necit = L.necitite()
 
 	def _porneste(self):
-		# textul marit (Marimea textului peste 100 %): randul listei (48 px) creste cu procentul, ca fontul (de la 120 %
-		# literele randului se taiau jos); la 100 % nimic
+		# scaled text (Text size over 100 %): list row (48 px) grows with the percentage, like the font (from 120 % the row
+		# letters were cut at the bottom); at 100 % nothing
 		try:
 			from Components import HdsMarireText as MT
 			MT.randuriMarite(self["list"])
@@ -213,7 +213,7 @@ class HdsLocInregistrari(Screen):
 			print("[HdsLocInregistrari] textul marit: %s" % e)
 		self._asteaptaDin = time()
 		if self._doarMesaj is not None:
-			# ce s-a ales in fundal: fraza, explicatia, „Închide”; fara citiri, se inchide singur
+			# what was chosen in the background: phrase, explanation, "Close"; without reads, it closes itself
 			self._ales = True
 			text, detaliu = self._doarMesaj
 			self._puneText(text)
@@ -238,10 +238,10 @@ class HdsLocInregistrari(Screen):
 			self._cand = stare["cand"]
 			self._necit = stare.get("necit") or []
 		if self._singur and se_citeste:
-			# ecranul care alege singur asteapta citirea noua: cea tinuta poate fi de dinainte ca discul sa fie pus sau scos
+			# the screen that chooses on its own waits for the new read: the held one might be from before the disk was inserted or removed
 			stare = None
 		if stare is not None:
-			# citirea noua spune singura unde se salveaza
+			# the new read says on its own where it is saved
 			self._folositAcum = None
 			if self._singur and not self._automatOprit and not self._lucreaza and not self._ales:
 				if self._actioneaza(stare, cale):
@@ -252,13 +252,13 @@ class HdsLocInregistrari(Screen):
 			self._ceas.start(PAS_MS, True)
 
 	def _actioneaza(self, stare, cale):
-		"""Decizia de dupa o citire noua, in afara meniului. True daca ecranul a facut ceva (s-a inchis sau pregateste
-		un disc); False: se arata textele (intrebarea sau „niciun disc”)."""
+		"""Decision after a new read, outside the menu. True if the screen did something (closed or is preparing
+		a disk); False: texts are shown (question or "no disk")."""
 		dec = L.decizie(stare, L.discRetinut(), self._scop)
 		if dec is None:
 			return False
 		if dec["fel"] == L.DEC_BUN:
-			# locul a devenit bun (un disc pus chiar atunci): cine a deschis ecranul merge mai departe
+			# location became good (a disk inserted right then): whoever opened the screen proceeds
 			if L.inchidereBunPermisa(cale):
 				self.close(True)
 				return True
@@ -268,7 +268,7 @@ class HdsLocInregistrari(Screen):
 		d = dec["disc"]
 		pornit, mesaj = L.foloseste(d["punct"], self._cand, self._scop, de_ce=dec["de_ce"])
 		if not pornit:
-			# alt disc se pregateste chiar acum (din pagina web): se citeste din nou dupa el
+			# another disk is being prepared right now (from the web page): it reads again after it
 			self._puneText(mesaj)
 			self._puneDetaliu("")
 			self._ceas.start(PAS_MS * 4, True)
@@ -287,12 +287,12 @@ class HdsLocInregistrari(Screen):
 		self._ceas.start(PAS_MS, True)
 
 	def _faraIesire(self):
-		"""Ecranul care lucreaza singur, in primele FARA_IESIRE_S secunde ale unei cautari sau pregatiri."""
+		"""The screen that works on its own, in the first FARA_IESIRE_S seconds of a search or preparation."""
 		return self._singur and self._doarMesaj is None and time() - self._asteaptaDin < FARA_IESIRE_S
 
 	def _randuriLucru(self):
-		"""Randurile ecranului care lucreaza singur cat se pregateste discul: niciunul la inceput (OK nu face nimic),
-		apoi „Închide”. Din meniu raman randurile discurilor, iar OK asteapta pregatirea."""
+		"""Rows of the screen that works on its own while the disk is being prepared: none at the beginning (OK does nothing),
+		then "Close". From the menu, the disk rows remain, and OK waits for the preparation."""
 		if not self._singur:
 			return
 		if self._faraIesire():
@@ -308,9 +308,9 @@ class HdsLocInregistrari(Screen):
 		if self._lucreaza or self._ales:
 			return
 		if self._scop == L.SCOP_MENIU:
-			# din meniu locul nu se stie pana la citirea noua (discul lui poate fi cel scos)
+			# from the menu the location is not known until the new read (its disk might be the one removed)
 			self._motiv = None
-		# alt disc pus: se poate alege din nou singur
+		# another disk inserted: it can be chosen again on its own
 		self._automatOprit = False
 		self._folositAcum = None
 		self._asteaptaDin = time()
@@ -331,7 +331,7 @@ class HdsLocInregistrari(Screen):
 		else:
 			self._citeste()
 
-	# ------------------------------------------------------------------ afisarea
+	# ------------------------------------------------------------------ display
 
 	def _arata(self, t=None):
 		if t is not None:
@@ -341,7 +341,7 @@ class HdsLocInregistrari(Screen):
 			return
 		text, detaliu = self._mesaj if self._mesaj is not None else (t["text"], t["detaliu"])
 		if t.get("fise") and self._mesaj is None:
-			# din meniu: un rand pentru fiecare disc, sub explicatiile locului (nu si sub un mesaj scurt, care isi are detaliul lui)
+			# from menu: one row per disk, below the location explanations (not below a short message, which has its own detail)
 			detaliu = "\n".join([detaliu] + t["fise"]) if detaliu else "\n".join(t["fise"])
 		self._puneText(text)
 		self._puneDetaliu(detaliu)
@@ -353,21 +353,21 @@ class HdsLocInregistrari(Screen):
 		continua = any(r["actiune"] == L.ACT_CONTINUA for r in self._randuri)
 		self._randuri = t["randuri"]
 		if t.get("cauta") and self._faraIesire():
-			# cat se cauta: fara „Închide” (OK-ul dat din reflex dupa tasta rosie nu renunta la inregistrare)
+			# while searching: no "Close" (OK pressed by reflex after the red button does not cancel the recording)
 			self._randuri = [r for r in self._randuri if r["actiune"] != L.ACT_INCHIDE]
 		self["list"].setList([r["text"] for r in self._randuri])
 		if not continua and self._randuri and self._randuri[0]["actiune"] == L.ACT_CONTINUA:
-			# locul tocmai a devenit bun: „Continuă” e ales, un OK duce mai departe
+			# location just became valid: "Continue" is selected, an OK leads further
 			self["list"].moveToIndex(0)
 		elif ales is None and not self._mutat and self._scop == L.SCOP_MENIU:
-			# din meniu, prima aratare a discurilor: cursorul pe locul de acum sau pe discul ales singur, nu pe un rand care
-			# muta inregistrarile pe alt disc
+			# from menu, first display of disks: cursor on the current location or on the self-selected disk, not on a row that
+			# moves recordings to another disk
 			for i, r in enumerate(self._randuri):
 				if r["actiune"] == L.ACT_ACTUAL or (t.get("automat") and r["punct"] == t["automat"]):
 					self["list"].moveToIndex(i)
 					break
 		else:
-			# ramane ales acelasi disc dupa o citire noua (dupa o alegere: discul ales, pe randul lui „aici se salveaza”)
+			# the same disk remains selected after a new read (after a choice: the selected disk, on its "save here" row)
 			for i, r in enumerate(self._randuri):
 				if rand_ales.get("actiune") == L.ACT_NUME_MEDIA and self._punctAles is None:
 					potrivit = r["actiune"] == L.ACT_NUME_MEDIA and r.get("dispozitiv") == rand_ales.get("dispozitiv")
@@ -403,10 +403,10 @@ class HdsLocInregistrari(Screen):
 		return None
 
 	def _aseaza(self):
-		"""Fereastra din tema (design-web-stitch/skin-pro/anoste/loc-inregistrari): fraza, cartela cu explicatia, lista si randul
-		ales, una sub alta, cat cere textul, fara goluri, iar fereastra ramane pe acelasi centru. Skinul o cere cu widgetul
-		cardDetaliu; skinul de rezerva ramane asezat fix."""
-		# orice componenta are instanta; numai cele din skin au atribute
+		"""Window from the skin (design-web-stitch/skin-pro/anoste/loc-inregistrari): phrase, explanation card, list and selected row,
+		one below the other, as the text requires, without gaps, and the window remains centered. The skin requires it with the
+		cardDetaliu widget; the backup skin remains fixed."""
+		# every component has an instance; only those in the skin have attributes
 		if "cardDetaliu" not in self or self["cardDetaliu"].skinAttributes is None or self.instance is None:
 			return
 		try:
@@ -479,7 +479,7 @@ class HdsLocInregistrari(Screen):
 		self.instance.move(ePoint(self.instance.position().x(), max(0, (ecran - y) // 2)))
 
 	def _mesajNou(self, text, detaliu=""):
-		"""Un mesaj tinut peste textele citirilor pana la o tasta sau MESAJ_MS."""
+		"""A message held over the reading texts until a key or MESAJ_MS."""
 		self._mesaj = (text, detaliu)
 		self._ceasMesaj.start(MESAJ_MS, True)
 		self._puneText(text)
@@ -496,7 +496,7 @@ class HdsLocInregistrari(Screen):
 		self._arata()
 
 	def _sus(self):
-		# omul muta singur cursorul: nu mai e nevoie sa ramana pe discul ales inainte
+		# the user moves the cursor manually: no need to remain on the previously selected disk
 		self._punctAles = None
 		self._mutat = True
 		self._stergeMesaj()
@@ -508,7 +508,7 @@ class HdsLocInregistrari(Screen):
 		self._stergeMesaj()
 		self["list"].down()
 
-	# ------------------------------------------------------------------ alegerea
+	# ------------------------------------------------------------------ the choice
 
 	def ok(self):
 		if self._ales:
@@ -517,8 +517,8 @@ class HdsLocInregistrari(Screen):
 		index = self["list"].getSelectionIndex()
 		r = self._randuri[index] if 0 <= index < len(self._randuri) else None
 		if self._lucreaza:
-			# cat se pregateste discul, numai „Închide” (dupa FARA_IESIRE_S): pregatirea merge mai departe, dar ecranul
-			# renunta (tasta rosie nu mai porneste inregistrarea)
+			# while the disk is being prepared, only "Close" (after FARA_IESIRE_S): preparation continues, but the screen
+			# exits (the red button no longer starts the recording)
 			if r is not None and r["actiune"] == L.ACT_INCHIDE:
 				self.inchide()
 			return
@@ -539,14 +539,14 @@ class HdsLocInregistrari(Screen):
 			if self._scop == L.SCOP_MENIU:
 				self._mesajNou(_("Înregistrările se salvează deja aici."))
 			else:
-				# locul e bun: ca „Continuă”
+				# location is valid: like "Continue"
 				self.close(True)
 		elif r["actiune"] == L.ACT_FOLOSESTE:
-			# in afara meniului, o alegere la intrebare se tine minte si se spune ca atare; din meniu, „Gata”
+			# outside the menu, a choice to a prompt is remembered and stated as such; from the menu, "Done"
 			de_ce = None if self._scop == L.SCOP_MENIU else L.DE_CE_ALES
 			pornit, mesaj = L.foloseste(r["punct"], self._cand, self._scop, de_ce=de_ce)
 			if not pornit:
-				# lista din nou (discul poate sa fi fost scos), apoi refuzul, tinut peste ea
+				# list again (the disk may have been removed), then the refusal, held over it
 				self._punctAles = None
 				self._discuri()
 				self._citeste(True)
@@ -578,10 +578,10 @@ class HdsLocInregistrari(Screen):
 		self._mesajNou(rez.get("message") or _("Numele nu se poate schimba acum."))
 
 	def _formateaza(self, disc):
-		"""Randul 'Formatează' al unui stick necitit: ecranul de formatare existent (Screens/HarddiskSetup.py) pentru
-		discul lui, cu alegerea sistemului de fisiere si intrebarea care spune ce se sterge; fara discul in lista de
-		formatare, lista tuturor discurilor. La intoarcere discurile se citesc din nou (un stick formatat se monteaza
-		singur, iar ecranul care lucreaza singur merge mai departe cu el)."""
+		"""'Format' row of an unreadable stick: existing formatting screen (Screens/HarddiskSetup.py) for its
+		disk, with file system selection and the prompt stating what will be deleted; without the disk in the
+		format list, the list of all disks. Upon return, disks are read again (a formatted stick mounts itself,
+		and the screen that works automatically proceeds with it)."""
 		from Screens.HarddiskSetup import HarddiskSetup, HarddiskSelection
 		hdd = None
 		if disc:
@@ -614,7 +614,7 @@ class HdsLocInregistrari(Screen):
 		self._citeste(True)
 
 	def _urmaresteLucrul(self):
-		# culegerea o face si ceasul modulului; aici se culege imediat, ca raspunsul sa nu astepte un pas in plus
+		# the module clock also performs the collection; here it is collected immediately, so the response does not wait for an extra step
 		lucru = L.culege()
 		if lucru is None:
 			self._lucreaza = False
@@ -629,8 +629,8 @@ class HdsLocInregistrari(Screen):
 		self._lucreaza = False
 		if lucru["stare"] == L.LUCRU_GATA:
 			if self._scop == L.SCOP_MENIU:
-				# locul e bun acum, pe discul ales: cat se citeste din nou, lista il arata „aici se salveaza”, iar
-				# confirmarea ramane pe ecran
+				# location is valid now, on the selected disk: while reading again, the list shows it "save here", and the
+				# confirmation remains on the screen
 				self._motiv = ""
 				self._folositAcum = lucru.get("punct")
 				self._discuri()
@@ -643,10 +643,10 @@ class HdsLocInregistrari(Screen):
 			self._randuri = [{"text": _("Continuă"), "actiune": L.ACT_INCHIDE, "punct": None, "detaliu": ""}]
 			self["list"].setList([r["text"] for r in self._randuri])
 			self._randAles()
-			# dupa o alegere facuta singur sau la intrebare, textul spune si unde se schimba locul: mai mult timp
+			# after a choice made manually or at a prompt, the text also states where the location changes: more time
 			self._ceasGata.start(AUTOMAT_MS if lucru.get("de_ce") else GATA_MS, True)
 			return
-		# nu a mers: lista din nou (discul poate sa fi fost scos), cu mesajul tinut peste ea; de acum alege omul
+		# failed: list again (the disk may have been removed), with the message held over it; from now on the user chooses
 		self._automatOprit = True
 		self._discuri()
 		self._citeste(True)

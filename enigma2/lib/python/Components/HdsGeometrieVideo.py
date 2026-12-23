@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Saved video-only geometry; OSD, PiG and browser windows retain their owners."""
 import os
+from functools import lru_cache
 
 
 NAMES = ('left', 'top', 'width', 'height')
@@ -23,22 +24,50 @@ def number(value):
         return text
 
 
-def _read_numbers(root):
+def readRectangle(values, wanted):
+    """Prefer hex. Accept plain decimal only for an exact, unambiguous rectangle."""
+    read = tuple(number(value) for value in values)
+    if read == wanted or not all(isinstance(v, int) for v in read):
+        return read
+    # A digit-only hex dimension can look decimal. Keep it if it fits
+    # the 200% video window range, and never mix bases across fields.
+    if read[2] <= 2 * 720 and read[3] <= 2 * 576:
+        return read
+    for value, target in zip(values, wanted):
+        if target >= 0x80000000 and value.startswith('-'):
+            target -= 0x100000000
+        if value != str(target):
+            return read
+    return wanted
+
+
+def _read_numbers(root, wanted):
     result = []
     for name in NAMES:
         with open(os.path.join(root, BASE + name)) as stream:
-            result.append(number(stream.read()))
-    return tuple(result)
+            result.append(stream.read().strip())
+    return readRectangle(result, wanted)
+
+
+@lru_cache(maxsize=4)
+def _driver(root):
+    """Only the node layout is stable. Always read live coordinates when adjusting."""
+    for name in NAMES:
+        if not os.path.exists(os.path.join(root, BASE + name)):
+            return False, None
+    commit = os.path.join(root, BASE + 'apply')
+    return True, commit if os.path.exists(commit) else None
 
 
 def supported(root='/'):
-    return all(os.path.exists(os.path.join(root, BASE + name)) for name in NAMES)
+    return _driver(root)[0]
 
 
 def initConfig(video_root='/proc/stb/video/'):
     from Components.config import config, ConfigYesNo, ConfigInteger
     from Components.SystemInfo import SystemInfo
     root = os.path.abspath(os.path.join(video_root, '..', '..', '..'))
+    _driver.cache_clear()
     SystemInfo['HdsVideoWindow'] = supported(root)
     for name, element in (
             ('hds_video_window', ConfigYesNo(default=False)),
@@ -82,10 +111,13 @@ def compose(window, base=None):
 
 def apply(root='/', wide_film=False):
     global _applied, _error, _readback
-    if wide_film or not supported(root):
+    if wide_film:
         return False
     base = settings()
     if base is None and not _applied:
+        return False
+    available, commit = _driver(root)
+    if not available:
         return False
     rectangle = base or (0, 0, 0, 0)
     # Driver coordinates are 32-bit hexadecimal, including negative translations.
@@ -97,7 +129,7 @@ def apply(root='/', wide_film=False):
             with open(os.path.join(root, BASE + name)) as stream:
                 current.append(stream.read().strip().lower())
         # FLK1312A: compared as numbers; what the driver read right after our write of this rectangle counts as done
-        read = tuple(number(value) for value in current)
+        read = readRectangle(current, wanted)
         if read != wanted and _readback != (wanted, read):
             # A driver may refuse a value on the first pass (DM920: top while the old
             # height still fills the screen); one more pass, never more.
@@ -105,12 +137,11 @@ def apply(root='/', wide_film=False):
                 for name, value in zip(NAMES, values):
                     with open(os.path.join(root, BASE + name), 'w') as stream:
                         stream.write(value)
-                commit = os.path.join(root, BASE + 'apply')
-                if os.path.exists(commit):
+                if commit:
                     with open(commit, 'w') as stream:
                         stream.write('1')
                 try:
-                    _readback = (wanted, _read_numbers(root))
+                    _readback = (wanted, _read_numbers(root, wanted))
                 except OSError:
                     _readback = None
                     break
@@ -129,8 +160,7 @@ def apply(root='/', wide_film=False):
                 except OSError:
                     pass
             try:
-                commit = os.path.join(root, BASE + 'apply')
-                if os.path.exists(commit):
+                if commit:
                     with open(commit, 'w') as stream:
                         stream.write('1')
             except OSError:

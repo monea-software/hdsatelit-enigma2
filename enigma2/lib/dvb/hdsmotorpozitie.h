@@ -1,7 +1,7 @@
 /*
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
- * Memoria motoarelor de pe intrari diferite ale aceluiasi comutator.
+ * Memory of motors on different inputs of the same switch.
  */
 #ifndef __lib_dvb_hdsmotorpozitie_h
 #define __lib_dvb_hdsmotorpozitie_h
@@ -11,7 +11,7 @@
 
 namespace hdsmotorpozitie
 {
-/* Comenzile configurate, fara bitii de banda si polarizare ai transponderului. */
+/* Configured commands, without the transponder's band and polarization bits. */
 typedef std::tuple<int, int, int, int> Cheie;
 
 template <class Zona> struct Pozitie
@@ -38,8 +38,8 @@ public:
 	}
 	Pozitie<Zona> alege(const Cheie &cheie, const Pozitie<Zona> &curenta)
 	{
-		/* Numai starea executata de frontend se memoreaza. O tinta planificata
-		   nu devine pozitie cunoscuta; o mutare intrerupta ramane necunoscuta. */
+		/* Only the state executed by the frontend is memorized. A planned target
+		   does not become a known position; an interrupted move remains unknown. */
 		if (aleasa)
 			pozitii[activa] = curenta;
 		Pozitie<Zona> rez = citeste(cheie, curenta);

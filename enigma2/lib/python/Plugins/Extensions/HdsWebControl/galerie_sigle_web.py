@@ -2,8 +2,8 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Aceeasi galerie si aceleasi comenzi ca pe televizor.
-# Cererile lente folosesc firul si ceasul deja folosite la ecrane.
+# Same gallery and commands as on the TV. Slow
+# requests use the thread and clock already used for screens.
 
 import base64
 
@@ -50,7 +50,7 @@ def date(modul=None, rez=None):
 
 
 def poza(ident, modul=None):
-	"""Poza verificata trece prin receptor, fara adrese alese de client."""
+	"""Verified photo passes through the receiver, without client-chosen addresses."""
 	M = modul or _modul()
 	r = M.preview(ident)
 	if not r.get("ok"):
@@ -326,7 +326,7 @@ TEXTE_PAGINA = {"html": (
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:

@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Datele dispozitivului de intrare conectat, prin API-ul nativ Dreambox."""
+"""Connected input device data, via the native Dreambox API."""
 from Components.Converter.Converter import Converter
 from Components.Element import cached
 

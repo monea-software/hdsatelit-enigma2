@@ -1,9 +1,9 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Pozele si fisele locale ale emisiunilor, pentru adaptoarele temelor.
+"""Pictures and local show sheets, for theme adapters.
 
-Citirea discului este pe doi lucratori; firul interfetei primeste numai texte/cai.
-Nu importa pluginul care a produs cache-ul si nu trimite cereri de retea.
+Disk reading is on two workers; the interface thread receives only texts/paths. It does not
+import the plugin that produced the cache and does not send network requests.
 """
 from collections import OrderedDict
 import json
@@ -56,7 +56,7 @@ def baze():
 
 
 def titlu(source, index=0):
-	"""Numai pe firul principal: nu trimite obiecte enigma2 lucratorului de disc."""
+	"""Only on the main thread: do not send enigma2 objects to the disk worker."""
 	if source is None:
 		return ""
 	if index == 0:
@@ -82,7 +82,7 @@ def titlu(source, index=0):
 def _gaseste(dosar, nume, extensii):
 	if not nume or not os.path.isdir(dosar):
 		return None
-	# Mai intai numele literal fara separatori de cale, apoi comparatia Unicode.
+	# First the literal name without path separators, then Unicode comparison.
 	literal = str(nume).replace("/", " ").replace("\\", " ").strip()
 	for ext in extensii:
 		cale = os.path.join(dosar, literal + ext)
@@ -115,7 +115,7 @@ def _infoCurat(date):
 
 
 def citeste(nume, dosare=None):
-	"""Citire limitata de pe disc, fara enigma2; rezultatul este un dictionar Python simplu."""
+	"""Limited disk read, without enigma2; the result is a simple Python dictionary."""
 	rez = {"titlu": str(nume or "")[:512], "info": {}, "poze": {}, "semne": {}}
 	if not normaliza(nume):
 		return rez
@@ -151,7 +151,7 @@ def citeste(nume, dosare=None):
 
 
 def proceseaza():
-	"""Predarea rezultatelor se cheama pe firul principal, inclusiv fara reactor in probe."""
+	"""Result delivery is called on the main thread, including without reactor in tests."""
 	global _octeti
 	with _lacat:
 		gata, _gata[:] = list(_gata), []
@@ -186,8 +186,8 @@ def _terminat(cheie, date):
 	with _lacat:
 		_gata.append((cheie, date))
 	try:
-		# Reactorul este instalat de pornirea interfetei. Un lucrator nu il importa si nu
-		# incearca sa initializeze bucla sau modulele ei; fara el predarea ramane la tic.
+		# The reactor is installed by the interface startup. A worker does not import it and does
+		# not try to initialize the loop or its modules; without it, delivery remains at tick.
 		reactor = sys.modules.get("twisted.internet.reactor")
 		if reactor is not None:
 			reactor.callFromThread(proceseaza)
@@ -209,7 +209,7 @@ def _lucrator():
 
 
 def solicita(nume, consumator=None):
-	"""Intoarce cache-ul imediat; actualizarea discului si notificarea sunt asincrone."""
+	"""Return cache immediately; disk update and notification are asynchronous."""
 	proceseaza()
 	if not normaliza(nume):
 		if consumator is not None:

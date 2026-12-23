@@ -2,7 +2,7 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * Animatiile ferestrelor desenate de enigma2: vezi lib/gdi/hdsanimatie.h.
+ * Window animations drawn by enigma2: see lib/gdi/hdsanimatie.h.
  */
 #include <lib/gdi/hdsanimatie.h>
 #include <string.h>
@@ -29,10 +29,10 @@ uint32_t hdsAnimatieAmesteca(uint32_t a, uint32_t b, unsigned f)
 	{
 		if (!(b >> 24))
 			return f < 128 ? a : b;
-		a = b & 0x00FFFFFF;	/* transparent inainte: culoarea de dupa, numai opacitatea creste */
+		a = b & 0x00FFFFFF;	/* transparent before: color from after, only opacity increases */
 	}
 	else if (!(b >> 24))
-		b = a & 0x00FFFFFF;	/* transparent dupa: culoarea de inainte, numai opacitatea scade */
+		b = a & 0x00FFFFFF;	/* transparent after: color from before, only opacity decreases */
 	unsigned g = 256 - f;
 	uint32_t rb = (((a & 0x00FF00FF) * g + (b & 0x00FF00FF) * f) >> 8) & 0x00FF00FF;
 	uint32_t ag = (((a >> 8) & 0x00FF00FF) * g + ((b >> 8) & 0x00FF00FF) * f) & 0xFF00FF00;
@@ -45,10 +45,10 @@ uint32_t hdsAnimatieAmesteca(uint32_t a, uint32_t b, unsigned f)
 #endif
 
 /*
- * Randul amestecat a doi vectori (aparitia treptata, randurile alunecarii si ale maririi). Pe ARM cu NEON (toate receptoarele
- * ARM ale noastre) 16 pixeli odata: pe receptorul de proba calculul pixel cu pixel al unui meniu 1776x1000 lua 45-180 ms pe cadru, iar
- * copierea in memoria video numai ~5 ms. Aceeasi regula ca hdsAnimatieAmesteca (transparentul ia culoarea celuilalt), cu
- * ponderi f8 = 0..255 si impartirea exacta la 255: capetele ies exact (f = 0: „inainte” pentru ochi; f = 256: exact „dupa”).
+ * Blended row of two vectors (fade-in, slide rows, and scaling rows). On ARM with NEON (all our ARM receivers) 16 pixels
+ * at a time: on the test receiver the pixel-by-pixel calculation of a 1776x1000 menu took 45-180 ms per frame, while copying to
+ * video memory took only ~5 ms. Same rule as hdsAnimatieAmesteca (transparent takes the color of the other), with weights
+ * f8 = 0..255 and exact division by 255: ends come out exact (f = 0: "before" to the eye; f = 256: exactly "after").
  */
 static void amestecaRand(uint32_t *d, const uint32_t *a, const uint32_t *b, int w, unsigned f)
 {
@@ -74,12 +74,12 @@ static void amestecaRand(uint32_t *d, const uint32_t *a, const uint32_t *b, int 
 			uint8x16_t ca = pa.val[c], cb = pb.val[c];
 			if (c < 3)
 			{
-				ca = vbslq_u8(ta, pb.val[c], pa.val[c]);	/* transparent inainte: culoarea de dupa */
-				cb = vbslq_u8(numai_b, pa.val[c], pb.val[c]);	/* transparent dupa: culoarea de inainte */
+				ca = vbslq_u8(ta, pb.val[c], pa.val[c]);	/* transparent before: color from after */
+				cb = vbslq_u8(numai_b, pa.val[c], pb.val[c]);	/* transparent after: color from before */
 			}
 			uint16x8_t lo = vmlal_u8(vmull_u8(vget_low_u8(ca), vg), vget_low_u8(cb), vf);
 			uint16x8_t hi = vmlal_u8(vmull_u8(vget_high_u8(ca), vg), vget_high_u8(cb), vf);
-			/* x / 255 exact pentru x <= 255 * 255: (x + 128 + ((x + 128) >> 8)) >> 8 */
+			/* x / 255 exact for x <= 255 * 255: (x + 128 + ((x + 128) >> 8)) >> 8 */
 			lo = vaddq_u16(lo, vdupq_n_u16(128));
 			hi = vaddq_u16(hi, vdupq_n_u16(128));
 			r.val[c] = vcombine_u8(vshrn_n_u16(vsraq_n_u16(lo, lo, 8), 8), vshrn_n_u16(vsraq_n_u16(hi, hi, 8), 8));
@@ -199,13 +199,13 @@ void hdsAnimatieCadru(uint32_t *dst, int pas_dst, const uint32_t *inainte, const
 
 	if (fel == gHdsAnimatie::alunecare)
 	{
-		/* distanta: 1/24 din inaltimea zonei, intre 12 si 48 de pixeli */
+		/* distance: 1/24 of the area height, between 12 and 48 pixels */
 		int d = h / 24;
 		if (d < 12)
 			d = 12;
 		if (d > 48)
 			d = 48;
-		/* deschidere: „dupa” vine de jos (deplasarea scade spre 0); inchidere: „inainte” coboara (creste de la 0) */
+		/* opening: "after" comes from below (displacement decreases toward 0); closing: "before" goes down (increases from 0) */
 		int dep = inchidere ? (d * p + 128) >> 8 : (d * (256 - p) + 128) >> 8;
 		uint32_t *gol_rand = (uint32_t *)(tabel + w + h);
 		memset(gol_rand, 0, (size_t)w * 4);
@@ -213,7 +213,7 @@ void hdsAnimatieCadru(uint32_t *dst, int pas_dst, const uint32_t *inainte, const
 		{
 			uint32_t *dr = dst + (long)y * pas_dst;
 			const uint32_t *ra = inainte + (long)y * pas_src, *rb = dupa + (long)y * pas_src;
-			int ys = y - dep;	/* randul din care vine imaginea care se misca */
+			int ys = y - dep;	/* row from which the moving image comes */
 			if (inchidere)
 				ra = (ys >= 0) ? inainte + (long)ys * pas_src : 0;
 			else
@@ -225,12 +225,12 @@ void hdsAnimatieCadru(uint32_t *dst, int pas_dst, const uint32_t *inainte, const
 
 	if (fel == gHdsAnimatie::marire)
 	{
-		/* scara in 1/256: deschidere 236 -> 256 (92% -> 100%) pe „dupa”; inchidere 256 -> 236 pe „inainte” */
+		/* scale in 1/256: opening 236 -> 256 (92% -> 100%) on "after"; closing 256 -> 236 on "before" */
 		int s = inchidere ? 256 - ((20 * p) >> 8) : 236 + ((20 * p) >> 8);
 		int cx = w / 2, cy = h / 2;
 		int *col = tabel, *rnd = tabel + w;
 		uint32_t *rand_mis = (uint32_t *)(tabel + w + h);
-		/* coloanele: crescatoare, deci cele din zona sunt un singur interval [cx0, cx1); in afara lui pixelul e transparent */
+		/* columns: increasing, so those in the area are a single interval [cx0, cx1); outside it the pixel is transparent */
 		int cx0 = w, cx1 = 0;
 		for (int x = 0; x < w; ++x)
 		{
@@ -253,7 +253,7 @@ void hdsAnimatieCadru(uint32_t *dst, int pas_dst, const uint32_t *inainte, const
 			uint32_t *dr = dst + (long)y * pas_dst;
 			const uint32_t *fix = (inchidere ? dupa : inainte) + (long)y * pas_src;
 			const uint32_t *mis = (rnd[y] >= 0) ? (inchidere ? inainte : dupa) + (long)rnd[y] * pas_src : gol;
-			/* randul marit/micsorat adunat intai (pixel cu pixel), apoi amestecat ca la aparitia treptata */
+			/* scaled/resized row added first (pixel by pixel), then blended as in fade-in */
 			if (rnd[y] < 0 || cx0 >= cx1)
 				memset(rand_mis, 0, (size_t)w * 4);
 			else
@@ -273,7 +273,7 @@ void hdsAnimatieCadru(uint32_t *dst, int pas_dst, const uint32_t *inainte, const
 		return;
 	}
 
-	/* aparitia treptata (si orice fel necunoscut) */
+	/* fade-in (and any unknown type) */
 	for (int y = 0; y < h; ++y)
 		amestecaRand(dst + (long)y * pas_dst, inainte + (long)y * pas_src, dupa + (long)y * pas_src, w, f);
 }
@@ -337,7 +337,7 @@ static int64_t acumUs()
 	return (int64_t)t.tv_sec * 1000000 + t.tv_nsec / 1000;
 }
 
-/* HDS_ANIM_PROBA=<dosar> in mediu (numai pentru probe): cadrul de la mijloc si cel final, ca PAM, in dosar */
+/* HDS_ANIM_PROBA=<folder> in environment (for testing only): middle frame and final frame, as PAM, in folder */
 static void scrieProba(const char *nume, const uint32_t *src, int pas, int w, int h)
 {
 	const char *dosar = getenv("HDS_ANIM_PROBA");
@@ -373,7 +373,7 @@ int hdsAnimatieRuleaza(gSurface *ecran, const gSurface *inainte, const gSurface 
 		return 0;
 	if (ecran->bpp != 32 || inainte->bpp != 32 || dupa->bpp != 32)
 		return 0;
-	/* zona taiata la toate cele trei suprafete */
+	/* area clipped on all three surfaces */
 	int x0 = a.x < 0 ? 0 : a.x, y0 = a.y < 0 ? 0 : a.y;
 	int x1 = a.x + a.w, y1 = a.y + a.h;
 	const gSurface *s[3] = { ecran, inainte, dupa };
@@ -398,9 +398,9 @@ int hdsAnimatieRuleaza(gSurface *ecran, const gSurface *inainte, const gSurface 
 	int generatie = __atomic_load_n(&s_oprire_generatie, __ATOMIC_SEQ_CST);
 	long durata = (long)(a.durata_ms > 0 ? a.durata_ms : 200) * 1000L;
 	int *tabel = new int[2 * w + h];
-	/* cadrul se scrie direct in pagina vazuta (memoria video primeste scrieri late fara cost mare: pe receptorul de proba, 7 MB in ~5 ms); ce
-	   costa e citirea celor doua imagini din RAM: masurat pe receptorul de proba, 1920x1080 = 31 ms pe cadru cu NEON, 44 fara, cu procesorul
-	   liber, deci banda memoriei hotaraste; un tampon in plus ar mai adauga o scriere si o citire de marimea zonei */
+	/* the frame is written directly to the viewed page (video memory receives wide writes at no high cost: on the test receiver, 7 MB in ~5 ms);
+	   what costs is reading the two images from RAM: measured on the test receiver, 1920x1080 = 31 ms per frame with NEON, 44 without, with
+	   the CPU idle, so memory bandwidth decides; an extra buffer would add another write and read of the area size */
 	int64_t start = acumUs(), primul = 0, calcul = 0;
 	int cadre = 0, oprita = 0, mijloc = 0;
 	// Queued effects use fade too; no config value or file is changed.
@@ -429,7 +429,7 @@ int hdsAnimatieRuleaza(gSurface *ecran, const gSurface *inainte, const gSurface 
 			mijloc = 1;
 			scrieProba("cadru-mijloc", de, pas_e, w, h);
 		}
-		/* cel mult ~60 de cadre pe secunda: o fereastra mica nu tine procesorul ocupat cu cadre pe care ecranul nu le arata */
+		/* at most ~60 frames per second: a small window does not keep the CPU busy with frames the screen does not show */
 		long ramas = 16000 - (acumUs() - start - t);
 		if (ramas > 1000 && cadre > 1)
 			usleep(ramas);
@@ -438,7 +438,7 @@ int hdsAnimatieRuleaza(gSurface *ecran, const gSurface *inainte, const gSurface 
 			primul = acumUs() - start - t;
 			if (primul * 10 > durata * 6)
 			{
-				oprita = 2;	/* receptor prea lent pentru aceasta zona: direct imaginea finala */
+				oprita = 2;	/* receiver too slow for this area: direct final image */
 				break;
 			}
 		}

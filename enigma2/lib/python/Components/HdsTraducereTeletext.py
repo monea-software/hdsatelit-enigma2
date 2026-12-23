@@ -2,37 +2,37 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsTraducereTeletext - traducerea paginii de teletext aratate pe televizor (Screens/HdsTeletext.py), prin
-# Components/HdsTraducereTexte.py (instanta "teletext", setarea "Tradu teletextul", oprita din fabrica).
-# Fisierul nu cere enigma2 la incarcare: probele de pe PC dau celulele paginii si traducatorul lor.
+# HdsTraducereTeletext - translation of the teletext page shown on TV (Screens/HdsTeletext.py), via
+# Components/HdsTraducereTexte.py ("teletext" instance, "Translate teletext" setting, off by default).
+# The file does not request enigma2 on load: PC probes provide the page cells and their translator.
 #
-# CE SE TRADUCE: randurile 1-24 ale paginii (antetul, cu numarul paginii, numele si ceasul, nu), numai celulele cu
-# litere: nu mozaicul, nu ce e ascuns (se vede numai cu INFO), nu jumatatile literelor duble. Un rand se imparte in
-# bucati: literele cu cel mult un spatiu intre ele, de aceeasi culoare, pe acelasi fundal si de aceeasi marime; doua
-# spatii, alta culoare, mozaicul sau o celula ascunsa despart bucatile. Raman pe loc, netraduse: numarul unei pagini
-# (100-899) de la inceputul sau capatul unei bucati, ora de la inceputul ei ("20:15"), punctele sau liniutele care duc
-# la numarul paginii, liniile de puncte sau liniute si bucatile fara litere (scoruri, numere). Randurile urmatoare care
-# continua acelasi text (aceeasi coloana de inceput, aceeasi culoare si marime, iar primul lor cuvant n-ar fi incaput pe
-# randul de dinainte) se lipesc intr-un paragraf, care se traduce intreg; despartirea in silabe de la capatul randului
-# ("Bundes-" + "regierung") se reface.
+# TRANSLATION: 1-24 lines of the page (header, page number, name, and clock excluded), only cells with letters:
+# no mosaic, no hidden content (visible only with INFO), no halves of double letters. A line is split into
+# chunks: letters with at most one space between them, same color, same background, and same size; two spaces,
+# a different color, mosaic, or a hidden cell break the chunks. The following remain in place, untranslated:
+# page number (100-899) at the start or end of a chunk, time at the start ("20:15"), dots or dashes leading to the
+# page number, lines of dots or dashes, and chunks without letters (scores, numbers). Subsequent lines continuing
+# the same text (same starting column, same color and size, and the first word would not have fit on the previous
+# line) are joined into a paragraph, which is translated as a whole; hyphenation at the end of the line ("Bundes-"
+# + "regierung") is restored.
 #
-# ASEZAREA (modul "pagina"): fiecare paragraf tradus se rupe pe cuvinte pe locurile lui (celulele textului si spatiile
-# libere de dupa el, pe randurile lui; la un rand de cuprins si punctele spre numarul paginii, refacute dupa text: un
-# spatiu, apoi punctele pana la numar); ce nu incape continua pe randurile goale de dedesubt (aceleasi coloane, acelasi
-# fundal, nimic scris acolo), cu culoarea textului; ce nu incape nici asa se taie la un cuvant, cu "...". Nucleul pune
-# literele peste celule (eHdsTeletextWidget.setTraducere), cu fundalul si atributele lor, numai cat pagina aratata are
-# amprenta corpului pentru care s-a facut asezarea (amprenta: zlib.crc32 al celulelor randurilor 1-24, ca
-# eHdsTeletextWidget.amprentaCorp), deci o pagina schimbata in carusel nu primeste traducerea alteia.
-# PANOUL (modul "panou"): pagina originala si traducerea intreaga in randuri de citit (bucatile fiecarui rand in ordine,
-# fiecare paragraf o singura data, la primul lui rand).
+# LAYOUT ("page" mode): each translated paragraph is broken into words at their positions (text cells and empty spaces after
+# them, on their lines; for a table of contents line, dots leading to the page number are restored after the text: one
+# space, then dots up to the number); what does not fit continues on the empty lines below (same columns, same background,
+# nothing written there), with the text color; what still does not fit is cut at a word, with "...". The core places letters
+# over cells (eHdsTeletextWidget.setTraducere), with their background and attributes, only if the displayed page has the
+# fingerprint of the body for which the layout was made (fingerprint: zlib.crc32 of the cells of lines 1-24,
+# as eHdsTeletextWidget.amprentaCorp), so a page changed in the carousel does not receive the translation
+# of another. PANEL ("panel" mode): original page and the entire translation in readable lines (chunks of each line in
+# order, each paragraph only once, at its first line).
 #
-# MEMORIA: paragrafele in memoria traducatorului (serviciu, limba, amprenta textului; in RAM si pe un mediu extern),
-# deci un text la fel nu se cere de doua ori, nici pe alta pagina; pagina asezata in RAM dupa (canal, pagina, subpagina,
-# amprenta corpului, limba), deci o pagina la fel nu se mai aseaza (cel mult MAX_PAGINI).
+# MEMORY: paragraphs in the translator's memory (service, language, text fingerprint; in RAM and on external media),
+# so an identical text is not requested twice, nor on another page; page laid out in RAM by (channel, page, subpage, body
+# fingerprint, language), so an identical page is not laid out again (at most MAX_PAGINI).
 #
-# API: amprenta(octeti), imparte(randuri) -> (unitati, parti), aseaza(unitati, traduceri, randuri, parti) -> (litere,
-#   culori), textPanou(parti, unitati, traduceri), traducere() = TraducereTeletext comuna tuturor ecranelor (paginile
-#   asezate raman si dupa inchiderea teletextului), .pagina(ref, numar, subcod, octeti, cine, forteaza=False) -> Rezultat
+# API: fingerprint(bytes), split(lines) -> (units, parts), layout(units, translations, lines, parts) -> (letters,
+#   colors), textPanou(parts, units, translations), translation() = TraducereTeletext common to all screens
+#   (laid-out pages remain even after closing teletext), .page(ref, number, subcode, bytes, who, force=False) -> Result
 
 from __future__ import absolute_import
 
@@ -43,19 +43,19 @@ from collections import OrderedDict
 from Components import HdsTeletext as TT
 
 COLOANE, RANDURI = TT.COLOANE, TT.RANDURI
-CORP = (RANDURI - 1) * COLOANE      # celulele randurilor 1-24, in sirurile date nucleului
-RAMANE = u"\x01"                     # la litere: celula ramane cum e
-FARA_CULOARE = u"-"                  # la culori: culoarea celulei
-PUNCTE = u"…"                   # la capatul unui text taiat
-RAND_FASTTEXT = 24                   # randul legaturilor colorate: bucatile lui nu se lipesc cu altele
+CORP = (RANDURI - 1) * COLOANE      # cells of rows 1-24, in the strings given to the kernel
+RAMANE = u"\x01"                     # for letters: cell remains as is
+FARA_CULOARE = u"-"                  # for colors: cell color
+PUNCTE = u"…"                   # at the end of a truncated text
+RAND_FASTTEXT = 24                   # colored links row: its chunks are not joined with others
 MAX_PAGINI = 64
 MARIME = TT.A_DUBLA_INALTIME | TT.A_DUBLA_LATIME
 
 FEL_OPRIT, FEL_LUCRU, FEL_TRADUS, FEL_DEJA, FEL_GOL = "oprit", "lucru", "tradus", "deja", "gol"
 
 _LITERA = re.compile(u"[^\\W\\d_]", re.U)
-_LINIE = re.compile(u"[.\\-_=*~]{4,}")                       # o linie de puncte sau liniute
-_SPRE_PAGINA = re.compile(u"(?:^|(?<=\\s))[.\\-_=*~]+\\s*$")     # punctele dinaintea numarului paginii
+_LINIE = re.compile(u"[.\\-_=*~]{4,}")                       # a line of dots or dashes
+_SPRE_PAGINA = re.compile(u"(?:^|(?<=\\s))[.\\-_=*~]+\\s*$")     # dots before the page number
 _PAGINA_SFARSIT = re.compile(u"(?:^|(?<=[\\s.:>]))[<>]?[1-8][0-9]{2}[<>+]?$")
 _PAGINA_INCEPUT = re.compile(u"^[<>]?[1-8][0-9]{2}[<>]?(?=\\s)")
 _ORA_INCEPUT = re.compile(u"^[0-2]?[0-9][:.][0-5][0-9](?=\\s|$)")
@@ -63,7 +63,7 @@ _UMPLERE = re.compile(u"^([.\\-_=*~])\\1*$")
 
 
 def amprenta(octeti):
-	"""amprenta corpului (randurile 1-24) din cei 8000 de octeti ai paginii, ca eHdsTeletextWidget.amprentaCorp()"""
+	"""body fingerprint (rows 1-24) from the 8000 bytes of the page, as eHdsTeletextWidget.amprentaCorp()"""
 	return zlib.crc32(bytes(octeti[COLOANE * 8:RANDURI * COLOANE * 8])) & 0x7FFFFFFF
 
 
@@ -71,24 +71,24 @@ def areLitere(text):
 	return len(_LITERA.findall(text or u"")) >= 2
 
 
-# ------------------------------------------------------------------ impartirea paginii
+# ------------------------------------------------------------------ page splitting
 
 
 class Parte(object):
-	"""o bucata a unui rand: fixa (ramane pe loc) sau o linie a unei unitati de tradus"""
+	"""a chunk of a row: fixed (remains in place) or a line of a unit to be translated"""
 	__slots__ = ("rand", "coloane", "text", "fix", "cheie", "unitate", "prima", "umplere", "spre")
 
 	def __init__(self, rand, coloane, text, fix, cheie):
 		self.rand, self.coloane, self.text, self.fix, self.cheie = rand, coloane, text, fix, cheie
-		self.unitate = None       # indicele unitatii (partile de tradus)
-		self.prima = False        # prima linie a unitatii
-		self.umplere = None       # la punctele spre numarul paginii: semnul lor
-		self.spre = None          # la un text urmat de punctele spre numarul paginii: partea punctelor
+		self.unitate = None       # unit index (parts to be translated)
+		self.prima = False        # first line of the unit
+		self.umplere = None       # for dots leading to the page number: their sign
+		self.spre = None          # for text followed by dots leading to the page number: the dots part
 
 
 class Unitate(object):
-	"""un text de tradus: o bucata sau un paragraf de pe mai multe randuri; umplere[i]: semnul punctelor refacute dupa
-	textul liniei i (None = spatii)"""
+	"""text to be translated: a chunk or a paragraph spanning multiple rows; fill[i]: sign of dots reconstructed after the
+	text of line i (None = spaces)"""
 	__slots__ = ("linii", "text", "fata", "fundal", "marime", "parti", "umplere")
 
 	def __init__(self, parte, coloane_libere, umplere=None):
@@ -104,15 +104,15 @@ class Unitate(object):
 		self.parti.append(parte)
 		vechi = self.text
 		if len(vechi) > 1 and vechi.endswith(u"-") and vechi[-2].isalpha() and parte.text[:1].islower():
-			self.text = vechi[:-1] + parte.text          # despartirea in silabe se reface
+			self.text = vechi[:-1] + parte.text          # syllable hyphenation is recalculated
 		else:
 			self.text = vechi + u" " + parte.text
 
 
 def _sloturi(rand):
-	"""celulele unui rand ca sloturi (coloana, litera, fata, fundal, marime), None = o celula care desparte (mozaic,
-	ascuns, jumatatea de jos a unei litere duble); jumatatile din dreapta ale literelor duble lipsesc (sunt ale literei
-	din stanga)"""
+	"""row cells as slots (column, letter, face, background, size), None = a cell that separates (mosaic,
+	hidden, bottom half of a double letter); right halves of double letters are missing (they belong to the left
+	letter)"""
 	rez = []
 	for c, (cod, mozaic, fata, fundal, atribute) in enumerate(rand):
 		if atribute & TT.A_JUMATATE_DREAPTA:
@@ -134,8 +134,8 @@ def _cheie(slot):
 
 
 def _segmente(sloturi):
-	"""indicii sloturilor fiecarei bucati: literele cu cel mult un spatiu intre ele, aceeasi cheie (culoare, fundal,
-	marime)"""
+	"""slot indices of each chunk: letters with at most one space between them, same key (color, background,
+	size)"""
 	rez = []
 	cur = None
 	spatii = []
@@ -163,8 +163,8 @@ def _segmente(sloturi):
 
 
 def _bucatiFixe(text):
-	"""intervalele [a, b) ale textului unei bucati care raman pe loc: liniile de puncte sau liniute, numarul paginii de
-	la inceput sau de la capat (si punctele dinaintea lui), ora de la inceput"""
+	"""intervals [a, b) of a chunk's text that remain in place: lines of dots or dashes, page number
+	at the start or end (and dots before it), time at the start"""
 	rez = [(m.start(), m.end()) for m in _LINIE.finditer(text)]
 	for tipar in (_PAGINA_INCEPUT, _ORA_INCEPUT):
 		m = tipar.search(text)
@@ -187,7 +187,7 @@ def _bucatiFixe(text):
 
 
 def _partiRand(r, sloturi):
-	"""partile unui rand, in ordinea coloanelor"""
+	"""parts of a row, in column order"""
 	rez = []
 	for seg in _segmente(sloturi):
 		text = u"".join(sloturi[i][1] for i in seg)
@@ -203,7 +203,7 @@ def _partiRand(r, sloturi):
 		if poz < len(text):
 			bucati.append((poz, len(text), False))
 		for a, b, fix in bucati:
-			# fara spatiile de la capete
+			# without trailing spaces
 			while a < b and text[a] == u" ":
 				a += 1
 			while b > a and text[b - 1] == u" ":
@@ -213,7 +213,7 @@ def _partiRand(r, sloturi):
 			bucata = text[a:b]
 			fix = fix or not areLitere(bucata)
 			rez.append(Parte(r, [sloturi[i][0] for i in seg[a:b]], bucata, fix, cheie))
-	# punctele spre numarul paginii: textul de dinaintea lor le poate lua locul (se refac dupa el)
+	# dots leading to the page number: text before them can take their place (they are reconstructed after it)
 	for k in range(1, len(rez) - 1):
 		p, inainte, dupa = rez[k], rez[k - 1], rez[k + 1]
 		if p.fix and _UMPLERE.match(p.text) and dupa.fix and not inainte.fix and \
@@ -224,8 +224,8 @@ def _partiRand(r, sloturi):
 
 
 def _libere(sloturi, ultima_coloana, cheie, pana_la_capat=False):
-	"""coloanele spatiilor libere de dupa o bucata (aceeasi cheie), pana la urmatoarea litera sau desparțire; ultimul se
-	lasa gol cand urmeaza ceva pe rand (pana_la_capat: toate, numai ca sa se numere)"""
+	"""columns of empty spaces after a piece (same key), until the next letter or break; the last one is left empty
+	when something follows on the row (pana_la_capat: all, just to be counted)"""
 	rez = []
 	motiv = "capat"
 	inceput = None
@@ -246,7 +246,7 @@ def _libere(sloturi, ultima_coloana, cheie, pana_la_capat=False):
 
 
 def _acoperite(randuri):
-	"""randurile de sub un rand cu litere de dubla inaltime (acoperite de ele)"""
+	"""rows under a row with double-height letters (covered by them)"""
 	rez = set()
 	for r in range(1, RANDURI - 1):
 		if any(atr & TT.A_DUBLA_INALTIME for _c, _m, _f, _b, atr in randuri[r]):
@@ -255,14 +255,14 @@ def _acoperite(randuri):
 
 
 def imparte(randuri):
-	"""celulele paginii (TT.decodeaza: 25 de randuri a cate 40) -> (unitati, parti): unitatile de tradus in ordinea
-	citirii si partile fiecarui rand vazut {rand: [Parte]}"""
+	"""page cells (TT.decode: 25 rows of 40) -> (units, parts): units to be translated in reading
+	order and parts of each seen row {row: [Part]}"""
 	acoperite = _acoperite(randuri)
 	vazute = [r for r in range(1, RANDURI) if r not in acoperite]
 	sloturi = dict((r, _sloturi(randuri[r])) for r in vazute)
 	parti = dict((r, _partiRand(r, sloturi[r])) for r in vazute)
 	unitati = []
-	deschisa = None           # (unitatea, partea ultimei ei linii, coloana de inceput)
+	deschisa = None           # (unit, part of its last line, start column)
 	for k, r in enumerate(vazute):
 		pr = parti[r]
 		urmator = vazute[k + 1] if k + 1 < len(vazute) else None
@@ -281,7 +281,7 @@ def imparte(randuri):
 			ultima_pe_rand = j == len(pr) - 1
 			umplere = None
 			if p.spre is not None:
-				# pana la capatul punctelor spre numarul paginii (refacute dupa text)
+				# up to the end of the dots leading to the page number (reconstructed after the text)
 				libere = list(range(p.coloane[-1] + 1, p.spre.coloane[-1] + 1))
 				umplere = p.spre.umplere
 			else:
@@ -300,12 +300,12 @@ def imparte(randuri):
 	return unitati, parti
 
 
-# ------------------------------------------------------------------ asezarea traducerii
+# ------------------------------------------------------------------ translation layout
 
 
 def _rupe(text, latimi):
-	"""cuvintele textului puse pe randuri de latimile date -> (randurile, cuvintele ramase); un cuvant mai lung decat
-	randul gol se rupe"""
+	"""text words placed on rows of given widths -> (rows, remaining words); a word longer than the empty
+	row is broken"""
 	cuvinte = text.split()
 	rez = []
 	for w in latimi:
@@ -330,7 +330,7 @@ def _rupe(text, latimi):
 
 
 def _taie(text, w):
-	"""textul cu "..." la capat, in w semne (taiat la un cuvant cand se poate)"""
+	"""text with "..." at the end, in w signs (cut at a word when possible)"""
 	if w <= 1:
 		return PUNCTE[:w]
 	if len(text) + 1 <= w:
@@ -352,8 +352,8 @@ def _ocupate(parti):
 
 
 def _randuriGoale(u, randuri, ocupate, acoperite, latime):
-	"""randurile goale de sub unitate pe care poate continua: aceleasi coloane, fundalul ei, numai spatii, nimic
-	scris acolo -> [(rand, coloane)]"""
+	"""empty rows under the unit on which it can continue: same columns, its background, only spaces, nothing
+	written there -> [(row, columns)]"""
 	if u.marime:
 		return []
 	col0 = u.linii[0][1][0]
@@ -378,8 +378,8 @@ def _randuriGoale(u, randuri, ocupate, acoperite, latime):
 
 
 def aseaza(unitati, traduceri, randuri, parti=None):
-	"""traducerile asezate pe pagina -> (litere, culori): cate CORP semne pentru eHdsTeletextWidget.setTraducere
-	(RAMANE / FARA_CULOARE = celula neatinsa); traducerea None sau egala cu originalul lasa unitatea neatinsa"""
+	"""translations laid out on page -> (letters, colors): how many BODY characters for eHdsTeletextWidget.setTraducere
+	(REMAINS / FARA_CULOARE = untouched cell); None translation or equal to original leaves unit untouched"""
 	litere = [RAMANE] * CORP
 	culori = [FARA_CULOARE] * CORP
 	ocupate = _ocupate(parti) if parti is not None else set()
@@ -401,7 +401,7 @@ def aseaza(unitati, traduceri, randuri, parti=None):
 					for c in cols:
 						ocupate.add((r, c))
 		if rest:
-			# ce nu incape: ultimul rand scris se taie la un cuvant, cu "..."
+			# what does not fit: last written row is cut at a word, with "..."
 			if extra:
 				(r, cols), b = extra[-1]
 				extra[-1] = ((r, cols), _taie(b, len(cols)))
@@ -423,14 +423,14 @@ def aseaza(unitati, traduceri, randuri, parti=None):
 
 
 def textPanou(parti, unitati, traduceri):
-	"""randurile panoului: pe fiecare rand al paginii bucatile lui in ordine (fixele cum sunt, paragraful tradus o
-	singura data, la primul lui rand); randurile goale despart (unul singur intre doua bucati)"""
+	"""panel rows: on each page row its chunks in order (fixed as they are, translated paragraph only
+	once, at its first row); empty rows separate (only one between two chunks)"""
 	rez = []
 	for r in sorted(parti):
 		bucati = []
 		for p in parti[r]:
 			if p.umplere:
-				continue			# punctele spre numarul paginii: numai pe pagina
+				continue			# dots leading to the page number: only on the page
 			if p.fix:
 				bucati.append(p.text)
 			elif p.prima:
@@ -445,11 +445,11 @@ def textPanou(parti, unitati, traduceri):
 	return rez
 
 
-# ------------------------------------------------------------------ pagina pentru ecran
+# ------------------------------------------------------------------ page for screen
 
 
 class Rezultat(object):
-	"""ce arata ecranul pentru o pagina: fel (FEL_*), amprenta, litere si culori (FEL_TRADUS), randurile panoului"""
+	"""what the screen shows for a page: type (FEL_*), fingerprint, letters and colors (FEL_TRADUS), panel rows"""
 	__slots__ = ("fel", "amprenta", "litere", "culori", "panou", "texte")
 
 	def __init__(self, fel, amprenta_=None, litere=None, culori=None, panou=None, texte=0):
@@ -472,12 +472,12 @@ def _limba():
 
 
 class TraducereTeletext(object):
-	"""traducerea paginilor pentru un ecran al teletextului: pagina asezata, tinuta minte (cel mult MAX_PAGINI)"""
+	"""page translation for a teletext screen: laid-out page, remembered (at most MAX_PAGINI)"""
 
 	def __init__(self, traducator=None, limba=None):
 		self._pagini = OrderedDict()
-		self._ultima = (None, None)       # (cheia, rezultatul) cererii de dinainte
-		self._traducator = traducator     # probele: (texte, cine, cere) -> (lista, stare)
+		self._ultima = (None, None)       # (key, result) of the previous request
+		self._traducator = traducator     # tests: (texts, who, requests) -> (list, status)
 		self._limba = limba
 		try:
 			_X().ascultaSchimbarile(self._setariSchimbate)
@@ -488,7 +488,7 @@ class TraducereTeletext(object):
 		self.uita()
 
 	def uita(self):
-		"""setarile s-au schimbat (serviciul, limba): paginile se aseaza din nou"""
+		"""settings have changed (service, language): pages are laid out again"""
 		self._pagini.clear()
 		self._ultima = (None, None)
 
@@ -503,8 +503,8 @@ class TraducereTeletext(object):
 		return _X().poartaDeschisa("teletext")
 
 	def pagina(self, ref, numar, subcod, octeti, cine=None, forteaza=False):
-		"""Rezultatul paginii (octetii din eHdsTeletext.pagina). Aceeasi pagina ca la chemarea de dinainte, inca in
-		lucru, nu se cere din nou (forteaza: a venit o traducere); o pagina asezata vine din memorie."""
+		"""Page result (bytes from eHdsTeletext.page). The same page as the previous call, still in progress,
+		is not requested again (force: a translation arrived); a laid-out page comes from memory."""
 		if octeti is None or len(octeti) < RANDURI * COLOANE * 8:
 			return Rezultat(FEL_GOL)
 		amp = amprenta(octeti)
@@ -556,7 +556,7 @@ _TRADUCERE = [None]
 
 
 def traducere():
-	"""TraducereTeletext comuna ecranelor teletextului"""
+	"""TraducereTeletext common to teletext screens"""
 	if _TRADUCERE[0] is None:
 		_TRADUCERE[0] = TraducereTeletext()
 	return _TRADUCERE[0]

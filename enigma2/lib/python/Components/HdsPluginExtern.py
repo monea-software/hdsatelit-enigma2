@@ -2,56 +2,56 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsPluginExtern.py: o eroare intr-un plugin extern nu mai reporneste interfata; omul vede cauza pe ecran, iar echipa
-# primeste raportul erorii (din 0.7.0).
+# HdsPluginExtern.py: an error in an external plugin no longer restarts the interface; the user sees the cause on the screen, and the
+# team receives the error report (from 0.7.0).
 #
-# lib/python/python.cpp (ePython::call) cheama trateaza(tip, valoare, stiva, apel, jurnal) cand o functie Python chemata
-# din C++ (un ceas, o tasta, iesirea unui program pornit cu eConsoleAppContainer) se termina cu o exceptie; apel e randul
-# "(PyObject_CallObject(...) failed)" pe care C++ il scrie in jurnal, jurnal sfarsitul jurnalului de dinaintea erorii
-# (inelul de 16 KiB al lui main/bsod.cpp). Daca stiva trece printr-un plugin care nu a venit cu imaginea (un dosar
-# Plugins/Extensions/<Nume>/ sau Plugins/SystemPlugins/<Nume>/ care nu e in PLUGINURI_IMAGINE), trateaza() intoarce
-# numele lui: C++ tipareste stiva in jurnal ca pana acum si merge mai departe, fara ecranul de cadere si fara repornire.
-# Exceptia iesita dintr-o mutare a cursorului unei liste (metoda selectionChanged chemata din C++, 0.7.8) primeste
-# NUME_SELECTIE: tot fara repornire, dar fara raport si fara mesaj (sectiunea "mutarea cursorului unei liste").
-# Altfel intoarce None si totul ramane ca inainte (bsodFatal). Nu arunca.
+# lib/python/python.cpp (ePython::call) calls handle(type, value, stack, call, log) when a Python function called from
+# C++ (a clock, a key, the output of a program started with eConsoleAppContainer) ends with an exception; call is the
+# "(PyObject_CallObject(...) failed)" line that C++ writes to the log, log is the end of the log before the error
+# (the 16 KiB ring of main/bsod.cpp). If the stack passes through a plugin that did not come with the image (a
+# Plugins/Extensions/<Name>/ or Plugins/SystemPlugins/<Name>/ folder that is not in PLUGINURI_IMAGINE), handle()
+# returns its name: C++ prints the stack to the log as before and continues, without the crash screen and without
+# restart. Exception from a list cursor move (selectionChanged method called from C++, 0.7.8) receives
+# NUME_SELECTIE: still no restart, but no report and no message ("list cursor move" section). Otherwise it
+# returns None and everything remains as before (bsodFatal). Do not throw.
 #
-# Pluginurile imaginii: o lista fixa (PLUGINURI_IMAGINE), cu dosarele din lib/python/Plugins ale sursei si pluginul
-# pachetului skinului; proba test_eroare_plugin_extern_070.py o tine la zi cu dosarele din sursa. Orice alt dosar de
-# plugin e extern, si cele din feedul nostru de pluginuri externe. Pluginul ales: cadrul extern cel mai adanc din stiva
-# (cel mai aproape de locul erorii); calea se cauta oriunde in numele fisierului (un .pyc are calea masinii pe care a
-# fost compilat).
+# Image plugins: a fixed list (PLUGINURI_IMAGINE), with folders from the source's lib/python/Plugins and the skin package
+# plugin; test test_eroare_plugin_extern_070.py keeps it up to date with folders from the source. Any other plugin folder
+# is external, as are those from our external plugin feed. Chosen plugin: the deepest external frame in the stack (closest
+# to the error location); the path is searched anywhere in the filename (a .pyc has the path of the machine it was
+# compiled on).
 #
-# Raportul (specificatia comuna cu serverul): antetul
-# cheie=valoare in ordinea ANTET_CHEI, un rand gol, apoi sectiunile [stiva], [jurnal], [fisiere], [pluginuri_externe],
-# [surse_opkg], [jurnal_cadere]. Trimis anonim (fara inscriere, fara acordul de beta tester) pe ruta raport-plugin, cu
-# acelasi client ca Components/HdsBetaTester.py (urllib). Raspunsul {"ok", "cod", "vreau_fisierele"}; cu
-# vreau_fisierele, pachetul cu fisierele pluginului (tar.gz, filtrat: PachetFisiere) pe ruta raport-plugin-fisiere.
-# Un raport netrimis (fara internet, 5xx, 404, 408, 429) sta in DOSAR_COADA si se reincearca la 15 minute, de cel mult
-# 20 de ori; un alt 4xx il sterge.
+# Report (common specification with server): key=value
+# header in order ANTET_CHEI, an empty line, then sections [stiva], [jurnal], [fisiere], [pluginuri_externe], [surse_opkg],
+# [jurnal_cadere]. Sent anonymously (no registration, no beta tester agreement) via report-plugin route, with the same
+# client as Components/HdsBetaTester.py (urllib). Response {"ok", "code", "vreau_fisierele"}; with
+# vreau_fisierele, the package with plugin files (tar.gz, filtered: PachetFisiere) via report-plugin-files route.
+# An unsent report (no internet, 5xx, 404, 408, 429) stays in DOSAR_COADA and is retried at 15 minutes, at most 20
+# times; another 4xx deletes it.
 #
-# Cat se face, intr-o sesiune a interfetei, pentru un plugin:
-#   - la fiecare eroare: decizia (numele), randul in jurnal si, daca ecranul curent a cazut cand pornea, inchiderea lui;
-#   - o semnatura noua (pluginul, tipul exceptiei, ultimul cadru din plugin, mesajul fara cifre si cai): jurnalul de
-#     cadere (enigma2_crash_<ora>.log, formatul text al ecranelor cazute din mytest.py, cu antetul ANTET si randul
-#     "Plugin extern: <Nume>") si raportul;
-#   - prima eroare a pluginului: mesajul mic pe ecran (Screens/HdsAnuntRetea): titlul, cauza (CAUZE), "Receptorul merge
-#     mai departe." si fraza echipei, dupa raspunsul serverului sau dupa cel mult ASTEPTARE_RASPUNS_S secunde;
-#   - peste ERORI_PE_MINUT erori ale pluginului intr-un minut: numai un rand in jurnal.
+# How much is done, in an interface session, for a plugin:
+#   - at every error: the decision (name), the row in the log and, if the current screen crashed while opening, its closing;
+#   - a new signature (plugin, exception type, last frame in plugin, message without numbers and paths): the crash
+#     log (enigma2_crash_<time>.log, text format of crashed screens from mytest.py, with ANTET header and "Plugin
+#     extern: <Name>" row) and the report;
+#   - first plugin error: small message on screen (Screens/HdsAnuntRetea): title, cause (CAUZE), "The receiver
+#     continues." and the team's phrase, after server response or after at most ASTEPTARE_RASPUNS_S seconds;
+#   - over ERORI_PE_MINUT plugin errors in one minute: only one line in the log.
 #
-# Ecranul deschis pe jumatate: Session.open (mytest.py) prinde deja eroarea din __init__ si din skin. O eroare dupa ce
-# ecranul a devenit cel curent (onExecBegin, onShown, show) iese din Session.open, care pune semnul hdsDeschidereEsuata;
-# cu el tastele nu mai ajung nicaieri. Dupa o eroare de plugin extern ecranul acela se inchide (session.close), iar omul
-# ramane in ecranul de dinainte. Ce a schimbat pluginul inainte de eroare nu se desface.
+# Half-open screen: Session.open (mytest.py) already catches the error from __init__ and from the skin. An error after the
+# screen has become the current one (onExecBegin, onShown, show) exits Session.open, which sets the hdsDeschidereEsuata flag;
+# with it, keys no longer reach anywhere. After an external plugin error, that screen closes (session.close), and the user
+# remains in the previous screen. What the plugin changed before the error is not undone.
 #
-# FIRUL: trateaza() ruleaza pe firul enigma2, in mijlocul unui apel din C++: numai decizia si compunerea ieftina (stiva,
-# cauza, semnatura, antetul stiut). Jurnalul de cadere, id-ul, versiunile, opkg, lista fisierelor cu sha256, trimiterea,
-# pachetul si coada merg pe un fir (Lucru, LucruCoada); nicio cerere HTTP pe firul enigma2. Inchiderea ecranului si
-# mesajul vin dintr-un eTimer. Modulul nu importa nimic din enigma2 la incarcare (probele de pe PC); RADACINA pune un
-# dosar in fata cailor de sistem, numai la probe.
+# THREAD: trateaza() runs on thread enigma2, in the middle of a C++ call: only the decision and cheap composition
+# (stack, cause, signature, known header). The crash log, ID, versions, opkg, file list with sha256, sending,
+# package, and queue run on a thread (Work, LucruCoada); no HTTP request on thread enigma2. Screen closing and
+# the message come from a eTimer. The module imports nothing from enigma2 on load (PC tests); ROOT puts a folder
+# in front of system paths, only for tests.
 #
-# PluginComponent cheama raporteazaIncarcare pentru orice plugin care nu se incarca,
-# inclusiv cele ale imaginii. Acelasi raport, cu cauza incarcare, fara mesaj nou
-# si fara inchiderea vreunui ecran. Numele vine din lista, nu se ghiceste din stiva.
+# PluginComponent calls raporteazaIncarcare for any plugin that fails to load,
+# including image ones. Same report, with load cause, no new message, and
+# no screen closing. The name comes from the list, not guessed from the stack.
 
 import atexit
 import errno
@@ -82,7 +82,7 @@ DOSAR_REZERVA = "/tmp"
 DOSAR_COADA = "/home/root/logs/rapoarte-pluginuri"
 FISIER_ID = "/etc/enigma2/hds-raport-plugin.id"
 PREFIX_PLUGINURI = "/usr/lib/enigma2/python/Plugins/"
-# temele externe (Components/HdsTemaExterna.py) folosesc acelasi canal: cale = Teme/<dosarul temei>
+# external themes (Components/HdsTemaExterna.py) use the same channel: path = Themes/<theme_folder>
 FEL_TEME = "Teme"
 PREFIX_TEME = "/usr/share/enigma2/"
 OPKG_STATUS = "/var/lib/opkg/status"
@@ -92,8 +92,8 @@ OPKG_CONF = "/etc/opkg"
 IMAGE_VERSION = "/etc/image-version"
 ENIGMA_INFO = "/usr/lib/enigma.info"
 
-# acelasi inceput ca la ecranele cazute din mytest.py ("HD Satelit: raport de eroare, ecran protejat"), ca uneltele care
-# citesc jurnalele sa-l stie; Components/HdsBetaTester.py si Components/HdsModSigur.py il deosebesc dupa el
+# same beginning as crashed screens from mytest.py ("HD Satelit: error report, protected screen"), so tools reading
+# logs know it; Components/HdsBetaTester.py and Components/HdsModSigur.py distinguish it by this.
 ANTET = "HD Satelit: raport de eroare, plugin extern"
 
 DURATA_MESAJ_MS = 15000
@@ -102,8 +102,8 @@ PAS_CEAS_MS = 250
 ERORI_PE_MINUT = 5
 JURNAL_RANDURI = 300
 MESAJ_MAX = 300
-# un rand al stivei (randul sursei, sublinierea ^~~~ de sub el) mai lung de atat se taie: pluginurile cu codul ascuns
-# intr-un singur rand (exec pe zeci de KB de base64) faceau din fiecare raport si jurnal de cadere ~65 KB
+# a stack row (source row, ^~~~ underline below it) longer than this is truncated: plugins with code
+# hidden in a single row (exec on tens of KB of base64) made every report and crash log ~65 KB.
 RAND_STIVA_MAX = 500
 CORP_MAX = 1024 * 1024
 FISIER_MAX = 5 * 1024 * 1024
@@ -121,10 +121,10 @@ ANTET_CHEI = ("format", "cheie", "receptor_anonim", "model", "imagine", "build",
 	"functionare_s", "plugin", "cale", "pachet", "pachet_versiune", "pachet_sursa", "plugin_versiune",
 	"amprenta_fisiere", "semnatura", "cauza", "exceptie", "mesaj", "erori_sesiune")
 SECTIUNI = ("stiva", "jurnal", "fisiere", "pluginuri_externe", "surse_opkg", "jurnal_cadere")
-# numai cand au ceva, dupa SECTIUNI (MI9: fisierele insotitoare ale unor pluginuri, INSOTITOARE)
+# only when they have something, after SECTIONS (MI9: accompanying files of some plugins, INSOTITOARE).
 SECTIUNI_OPTIONALE = ("insotitoare",)
 
-# dosarele Plugins/<fel>/<nume> ale imaginii: lib/python/Plugins din sursa si pachetul hdsatelit-skin (HdsSkinSetari)
+# Plugins/<type>/<name> folders of the image: lib/python/Plugins from source and the hdsatelit-skin package (HdsSkinSetari).
 PLUGINURI_IMAGINE = frozenset((
 	"Extensions/HdsCutListEditor",
 	"Extensions/HdsImportSetari",
@@ -143,15 +143,15 @@ PLUGINURI_IMAGINE = frozenset((
 ))
 FELURI = ("Extensions", "SystemPlugins")
 
-# cauzele (specificatia, sectiunea 4), in ordinea in care se incearca; nicio cauza inventata: altfel "interna"
+# causes (specification, section 4), in the order they are attempted; no invented cause: otherwise "internal".
 CAUZE = ("octeti-text", "python2", "modul-lipsa", "tema", "internet", "fisier", "interna")
-# La incarcare, motivul pentru om exista deja in lista de pluginuri.
+# On load, the reason for the user already exists in the plugin list.
 CAUZA_INCARCARE = "incarcare"
 _OCTETI_TEXT = re.compile(r"can't concat (?:str|bytes) to (?:bytes|str)|can only concatenate str \(not \"bytes\"\) to str"
 	r"|'str' object has no attribute 'decode'|'bytes' object has no attribute 'encode'|a bytes-like object is required"
 	r"|cannot use a (?:string|bytes) pattern on a (?:bytes|string)-like object")
-# NB2 (0.7.6, raportul 266302): si file, cmp, coerce, apply, buffer, intern, reduce (aceleasi nume ca la traducator,
-# Components/HdsPython2Traducere._NUME_PY2); NeoBoot v10 `open = file` iesea "interna"
+# NB2 (0.7.6, report 266302): also file, cmp, coerce, apply, buffer, intern, reduce (same names as translator,
+# Components/HdsPython2Traducere._NUME_PY2); NeoBoot v10 `open = file` resulted in "internal".
 _PYTHON2_NUME = re.compile(r"name '(?:unicode|basestring|xrange|raw_input|long|unichr|execfile|reload|file|cmp|coerce|apply|"
 	r"buffer|intern|reduce)' is not defined")
 _INTERNET = frozenset(("URLError", "HTTPError", "timeout", "TimeoutError", "ConnectionError", "gaierror", "SSLError"))
@@ -159,20 +159,20 @@ _FISIER = frozenset(("FileNotFoundError", "PermissionError", "IsADirectoryError"
 
 _CADRU = re.compile(r"/Plugins/(Extensions|SystemPlugins)/([^/]+)/")
 
-# pachetul de fisiere (specificatia, sectiunea 5)
+# file package (specification, section 5).
 EXTENSII = frozenset((".py", ".pyc", ".pyo", ".so", ".xml", ".json", ".png", ".jpg", ".jpeg", ".svg", ".gif", ".po",
 	".mo", ".txt", ".md", ".sh", ".conf", ".ini", ".cfg", ".html", ".css", ".js", ".ttf"))
-# Imaginile si fonturile unei teme nu consuma bugetul pentru XML si codul diagnosticului.
+# Images and fonts of a theme do not consume the budget for XML and diagnostic code.
 EXTENSII_VIZUALE_TEMA = frozenset((".png", ".jpg", ".jpeg", ".svg", ".gif", ".ttf"))
-# un rand cu o parola, un jeton sau o cheie cu valoare; cheia poate fi intre ghilimele (JSON)
+# a row with a password, a token or a key with a value; the key can be in quotes (JSON).
 _SECRET_RAND = re.compile(r"(?i)(?:pass|passwd|password|pwd|token|secret|apikey|api_key)[\"']?\s*[=:](.*)")
 
-# MI9 (0.7.6, TODO NB2 15.11 11:27): fisierele din afara dosarului pluginului care spun de ce a cazut, puse in raport ca
-# sectiunea [insotitoare] (in textul raportului: serverul primeste in pachetul de fisiere numai fisiere de sub dosarul
-# pluginului, fara .log). NeoBoot: scriptul schimbarii de imagine (switch_image.py, in Extensions/NeoBootAurora sau pe
-# discul imaginilor, /media/<loc>/.neoboot-aurora) si jurnalul lui (/tmp/neoboot-aurora-sync.log; jurnalul 2130, raportul
-# 497094: schimbarea de imagine iese cu eroare pe Vu+ Solo 4K, iar scriptul si jurnalul nu veneau in raport).
-# Cheia: pluginul (Extensions/<nume>); valorile: cai sau tipare glob. Un fisier .log se ia numai de la coada.
+# MI9 (0.7.6, TODO NB2 15.11 11:27): files outside the plugin folder that explain why it crashed, put in the report
+# as [insotitoare] section (in report text: server receives in the file package only files under the plugin folder,
+# without .log). NeoBoot: image change script (switch_image.py, in Extensions/NeoBootAurora or on the image
+# disk, /media/<loc>/.neoboot-aurora) and its log (/tmp/neoboot-aurora-sync.log; log 2130, report 497094: image
+# change exits with error on Vu+ Solo 4K, and the script and log were not coming in the report). Key:
+# plugin (Extensions/<name>); values: paths or glob patterns. A .log file is taken only from the queue.
 INSOTITOARE = {
 	"Extensions/NeoBoot": (
 		PREFIX_PLUGINURI + "Extensions/NeoBootAurora/switch_image.py",
@@ -180,11 +180,11 @@ INSOTITOARE = {
 		"/tmp/neoboot-aurora-sync.log",
 	),
 }
-INSOTITOR_MAX = 64 * 1024          # un script: cel mult atat, de la inceput
-JURNAL_INSOTITOR_MAX = 20 * 1024   # un jurnal: ultimii atatia octeti
-INSOTITOARE_MAX = 4                # fisiere pe raport (pot fi mai multe discuri cu .neoboot-aurora)
+INSOTITOR_MAX = 64 * 1024          # a script: at most this much, from the beginning.
+JURNAL_INSOTITOR_MAX = 20 * 1024   # a log: the last this many bytes.
+INSOTITOARE_MAX = 4                # files on report (there can be multiple disks with .neoboot-aurora).
 
-# masca datelor omului (ca tools/hds-raport.sh.in): adresele web intregi, IPv4 a.b.x.x, MAC cu producatorul, e-mail
+# user data mask (like tools/hds-raport.sh.in): full web addresses, IPv4 a.b.x.x, MAC with manufacturer, e-mail.
 _URL = re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]*://[^\s\"'<>]+")
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _MAC = re.compile(r"(?<![0-9A-Fa-f:])([0-9A-Fa-f]{2})[:-]([0-9A-Fa-f]{2})[:-]([0-9A-Fa-f]{2})(?:[:-][0-9A-Fa-f]{2}){3}"
@@ -194,15 +194,17 @@ _IP6 = re.compile(r"(?<![0-9A-Za-z:])(?:[0-9A-Fa-f]{1,4}:){5,7}[0-9A-Fa-f]{1,4}(
 _PAROLA_IN_ADRESA = re.compile(r"(://)[^/@\s]*@")
 
 _lacat = threading.Lock()
-_pluginuri = {}             # nume -> {"ore": [], "erori": 0, "semnaturi": set(), "aratat": False}
-_asteptari = []             # mesajele care asteapta raspunsul serverului si firele care mai lucreaza
+_pluginuri = {}             # name -> {"hours": [], "errors": 0, "signatures": set(), "shown": False}
+_asteptari = []             # messages waiting for server response and threads still working.
 _deInchis = [False]
+_iesireAJPan = [None]
 _ceas = [None]
-# TRD6 (MI9): mesajele "l-a tradus" / "nu a putut traduce" dupa traducerea ceruta de o cadere python2 (anuntaTraducere)
+# TRD6 (MI9): "translated it" / "could not translate" messages after translation requested by a python2 crash (anuntaTraducere).
 _anunturiTraducere = []
 _ceasCoada = [None]
 _firCoada = [None]
-_opkg = {}                  # ce s-a citit o data din opkg (pe fir): "status", "dosare"
+_porniriRapoarte = None
+_opkg = {}                  # what was read once from opkg (on thread): "status", "folders".
 _PORNIRE_MODUL = time.monotonic()
 
 
@@ -214,22 +216,22 @@ def _r(cale):
 	return RADACINA + cale if RADACINA else cale
 
 
-# ------------------------------------------------------------------ programul imaginii schimbat sub interfata
-# 0.7.7 (UPD, asistenta 683170, pachetul de testeri 2445, TODO 16.11 00:10): un opkg care a schimbat enigma2-hdsatelit
-# cat interfata ruleaza (o extensie care il trage, asistenta, linia de comanda, reinstalarea dupa copia setarilor) lasa
-# pe disc alt program decat cel pornit. Pluginurile C++ si modulele Python noi, incarcate atunci in procesul vechi, cad
-# (ImportError "undefined symbol: _ZN7eThread4killEv", ServiceApp r11 facut pe 0.7.6 in enigma2 0.7.5): eroarea vine din
-# amestec, nu din plugin, deci nu pleaca raportul de plugin extern, iar Extensii nu mai recitesc pluginurile si
-# repornesc interfata (Components/HdsExtensiiLucru.reincarcaPluginuri).
+# ------------------------------------------------------------------ image software changed under the 0.7.7
+# interface (UPD, 683170 support, 2445 tester package, TODO 16.11 00:10): an opkg that changed enigma2-hdsatelit while the
+# interface is running (an extension that pulls it, support, command line, reinstallation after settings copy) leaves a
+# different program on disk than the one started. C++ plugins and new Python modules, loaded then into the old process, crash
+# (ImportError "undefined symbol: _ZN7eThread4killEv", ServiceApp r11 made on 0.7.6 in enigma2 0.7.5): the error comes from
+# the mix, not the plugin, so the external plugin report is not sent, and Extensions no longer re-read plugins and
+# restart the interface (Components/HdsExtensiiLucru.reincarcaPluginuri).
 EXECUTABIL_PORNIT = "/proc/self/exe"
 _STERS = " (deleted)"
 
 
 def imagineSchimbataPeDisc(exe=None, citesteLegatura=None, stare=None):
-	"""True cand programul enigma2 de pe disc nu mai e cel care ruleaza in acest proces. Se ia din proces, nu din
-	versiunea scrisa pe disc: opkg dezarhiveaza cu unlink, deci programul nou are alt inod, iar /proc/self/exe duce tot la
-	cel pornit (cu " (deleted)" cand calea lui nu mai e a lui). Numai in procesul enigma2; in orice alt proces (probele de
-	pe PC) si la orice eroare de citire: False. Nu arunca."""
+	"""True when the enigma2 program on disk is no longer the one running in this process. It is taken from the process, not
+	from the version written on disk: opkg unarchives with unlink, so the new program has a different inode, and /proc/self/exe still
+	leads to the started one (with " (deleted)" when its path is no longer its own). Only in the enigma2 process; in any other process
+	(PC tests) and at any read error: False. Do not raise."""
 	exe = exe or EXECUTABIL_PORNIT
 	citesteLegatura = citesteLegatura or os.readlink
 	stare = stare or os.stat
@@ -247,14 +249,14 @@ def imagineSchimbataPeDisc(exe=None, citesteLegatura=None, stare=None):
 	try:
 		pornit, pe_disc = stare(exe), stare(cale)
 	except OSError:
-		return True       # programul nu mai e la calea lui
+		return True       # program is no longer at its path.
 	return (pornit.st_dev, pornit.st_ino) != (pe_disc.st_dev, pe_disc.st_ino)
 
 
-# ------------------------------------------------------------------ decizia
+# ------------------------------------------------------------------ the decision
 
 def pluginDinCale(cale):
-	"""(fel, nume) al pluginului extern din calea unui fisier, sau None (al imaginii sau nu e intr-un dosar de plugin)."""
+	"""(type, name) of the external plugin from a file path, or None (image plugin or not in a plugin folder)."""
 	m = None
 	for m in _CADRU.finditer((cale or "").replace("\\", "/")):
 		pass
@@ -264,37 +266,43 @@ def pluginDinCale(cale):
 
 
 def cadre(stiva):
-	"""(fisier, rand) pentru fiecare cadru al stivei, de la apelul din C++ la locul erorii."""
+	"""(file, row) for each stack frame, from the C++ call to the error site."""
 	rez = []
 	while stiva is not None:
-		rez.append((stiva.tb_frame.f_code.co_filename, stiva.tb_lineno))
+		rez.append((stiva.tb_frame.f_code.co_filename, stiva.tb_lineno or 0))
 		stiva = stiva.tb_next
 	return rez
 
 
 def pluginDinStiva(stiva):
-	"""Numele pluginului extern al cadrului extern cel mai adanc din stiva, sau None."""
+	"""Name of the external plugin of the deepest external frame in the stack, or None."""
 	p = _pluginSiCadru(stiva)
 	return p[1] if p else None
 
 
 def _pluginSiCadru(stiva):
-	"""(fel, nume, fisierul relativ la Plugins/, randul) pentru cadrul extern cel mai adanc, sau None."""
+	"""(type, name, file relative to Plugins/, row) for the deepest external frame, or None."""
 	gasit = None
 	while stiva is not None:
-		cale, rand = stiva.tb_frame.f_code.co_filename, stiva.tb_lineno
+		cale, rand = stiva.tb_frame.f_code.co_filename, stiva.tb_lineno or 0
 		p = pluginDinCale(cale)
-		# "<string>": cod rulat cu exec. Un nume fara dosar ("main.py"): un plugin compilat cu Cython (module .so, de
-		# pilda NovalerStore: main.py:416, execute.py:246 pe Novaler 4K PRO, 04-05.12.2026); cadrul facut de Cython pentru
-		# stiva are numele sursei de pe calculatorul autorului, dar variabilele globale sunt ale modulului, cu __file__ (calea
-		# .so) si __name__. Inainte nu se recunostea pluginul, deci eroarea lui repornea interfata.
-		if p is None and (cale == "<string>" or "/" not in cale.replace("\\", "/")):
+		# Bytecode, Cython and exec may retain a build path with directories.
+		# Require both installed module identifiers to agree and never override
+		# an explicit plugin path, including a plugin shipped with the image.
+		if p is None and "/Plugins/" not in cale.replace("\\", "/"):
 			date = stiva.tb_frame.f_globals
 			fisier, modul = date.get("__file__"), date.get("__name__")
 			identitate = pluginDinCale(fisier) if isinstance(fisier, str) else None
 			if identitate is not None and isinstance(modul, str):
 				prefix = "Plugins.%s.%s" % identitate
-				if modul == prefix or modul.startswith(prefix + "."):
+				sursa = cale.replace("\\", "/")
+				baza = fisier.replace("\\", "/").rsplit("/", 1)[-1].split(".", 1)[0]
+				compilat = (fisier.endswith(".so") and sursa.rsplit("/", 1)[-1] in (baza + ".py", baza + ".pyx"))
+				# Some extensions are imported directly from their own directory.
+				direct = (compilat and not modul.startswith("Plugins.") and modul.rsplit(".", 1)[-1] == baza
+					and getattr(sys.modules.get(modul), "__dict__", None) is date)
+				din_pachet = modul == prefix or modul.startswith(prefix + ".")
+				if direct or din_pachet:
 					cale, p = fisier, identitate
 		if p is not None:
 			cale = cale.replace("\\", "/")
@@ -303,27 +311,27 @@ def _pluginSiCadru(stiva):
 	return gasit
 
 
-# ------------------------------------------------------------------ convertoarele si randatoarele temelor externe (0.7.8)
-# O tema externa aduce in pachetul ei si fisiere in Components/Converter, Renderer sau Sources (CobaltFHD:
-# Converter/FhromaExtra). O exceptie din ele pe un apel din C++ (cronometrul Poll al convertorului, un eveniment) nu are
-# niciun cadru in Plugins/, deci repornea interfata, iar tema era refuzata la pornirea urmatoare (Vu+ Duo 4K SE, 0.7.7,
-# FhromaExtra.py:72 AttributeError). Ca la imaginile OE-Alliance (config.crash.bsodpython oprit), eroarea se scrie in jurnal
-# si interfata merge mai departe: ramane gol numai elementul acela; raportul pleaca pe canalul temei (Teme/<dosarul ei>).
-# Fisierul e al temei cand pachetul opkg care il are nu e pachetul lui Components/Element.py (imaginea); fisierele puse de
-# mana, fara pachet, raman ca inainte. Potrivirea e pe nume, fara extensie: temele aduc des numai .pyc/.pyo, iar
-# co_filename poate fi calea de pe calculatorul autorului.
+# ------------------------------------------------------------------ converters and renderers of external themes (0.7.8) An
+# external theme brings files in its package to Components/Converter, Renderer or Sources (CobaltFHD:
+# Converter/FhromaExtra). An exception from them on a C++ call (converter's Poll timer, an event) has no frame in Plugins/,
+# so it restarted the interface, and the theme was rejected at the next startup (Vu+ Duo 4K SE, 0.7.7, FhromaExtra.py:72
+# AttributeError). As with OE-Alliance images (config.crash.bsodpython off), the error is written to the log and the interface
+# continues: only that element remains empty; the report goes to the theme channel (Themes/<its folder>). The file belongs to
+# the theme when the opkg package containing it is not the Components/Element.py package (the image); manually placed files,
+# without a package, remain as before. Matching is by name, without extension: themes often bring only .pyc/.pyo,
+# and co_filename can be the path on the author's computer.
 _CADRU_COMPONENTA = re.compile(r"/Components/(Converter|Renderer|Sources)/([^/]+?)\.py[co]?$")
 PREFIX_COMPONENTE = "/usr/lib/enigma2/python/Components/"
 COMPONENTA_IMAGINE = "Element"
 FELURI_COMPONENTE = ("Converter", "Renderer", "Sources")
-# pachetele imaginii, si cand nu au Element.py (tema imaginii, compatibilitatea temelor)
+# image packages, and when they don't have Element.py (image theme, theme compatibility).
 PACHETE_IMAGINE = ("enigma2-hdsatelit", "hdsatelit-", "hds-")
 
 
 def componenteTeme():
-	"""{"Converter/X": (fel, nume)} pentru fisierele din Components/{Converter,Renderer,Sources} ale pachetelor opkg care
-	nu sunt ale imaginii; (FEL_TEME, dosarul temei) cand pachetul are un dosar in /usr/share/enigma2, altfel
-	(FEL_TEME, pachetul). O data pe proces."""
+	"""{"Converter/X": (type, name)} for files in Components/{Converter,Renderer,Sources} of opkg packages that are not
+	image ones; (FEL_TEME, theme folder) when the package has a folder in /usr/share/enigma2, otherwise
+	(FEL_TEME, package). Once per process."""
 	with _lacat:
 		if "componente" in _opkg:
 			return _opkg["componente"]
@@ -358,7 +366,7 @@ def componenteTeme():
 		for cheie in pe_pachet[pachet]:
 			rez.setdefault(cheie, (FEL_TEME, teme.get(pachet) or pachet))
 	if not imagine:
-		# fara pachetul imaginii in liste (liste stricate): nu se poate deosebi, ramane ca inainte
+		# without image package in lists (broken lists): cannot distinguish, remains as before.
 		rez = {}
 	with _lacat:
 		_opkg["componente"] = rez
@@ -366,8 +374,8 @@ def componenteTeme():
 
 
 def _temaSiCadru(stiva):
-	"""(FEL_TEME, numele temei, "Components/<fel>/<fisier>", randul) pentru cel mai adanc cadru dintr-un convertor,
-	randator sau sursa adusa de o tema externa, sau None."""
+	"""(FEL_TEME, theme name, "Components/<type>/<file>", row) for the deepest frame in a converter, renderer
+	or source brought by an external theme, or None."""
 	gasit = None
 	componente = None
 	for cale, rand in cadre(stiva):
@@ -382,15 +390,68 @@ def _temaSiCadru(stiva):
 	return gasit
 
 
-# "Cls.metoda() missing 1 required positional argument", "f() takes 2 positional arguments but 3 were given": numele functiei chemate
+# "Cls.method() missing 1 required positional argument", "f() takes 2 positional arguments but 3 were given": name of the called function.
 _APEL_GRESIT = re.compile(r"^([\w.<>]+)\(\) (?:missing \d+ required|takes \d+|takes from|takes no |got an unexpected keyword|got multiple values)")
 
 
+def _actiuneDinStiva(stiva):
+	"""Only accept actual key dispatch frames, never arbitrary timed or web calls."""
+	modul = sys.modules.get("Components.ActionMap")
+	if not hasattr(modul, "NumberActionMap"):
+		return None, None
+	normal = modul.ActionMap.action.__code__
+	numeric = modul.NumberActionMap.action.__code__
+	harta = apel = None
+	while stiva is not None:
+		if stiva.tb_frame.f_code is normal or stiva.tb_frame.f_code is numeric:
+			date = stiva.tb_frame.f_locals
+			harta, apel = date.get("self"), date.get("functie")
+		stiva = stiva.tb_next
+	return harta, apel
+
+
+def _modulActiune(nume):
+	"""A native plugin may register its module as 'main' instead of its full package name."""
+	if not isinstance(nume, str):
+		return None
+	modul = sys.modules.get(nume)
+	cale = getattr(modul, "__file__", None)
+	if not isinstance(cale, str) or not cale.startswith(PREFIX_PLUGINURI) or modul.__name__ != nume:
+		return None
+	p = pluginDinCale(cale)
+	if p is None:
+		return None
+	prefix = "Plugins.%s.%s" % p
+	if nume == prefix or nume.startswith(prefix + "."):
+		return p
+	if cale.endswith(".so") and nume == os.path.basename(cale).split(".")[0]:
+		return p
+	return None
+
+
+def _cadruActiune(stiva):
+	"""Check the actual callback when a native method supplies no usable Python frame."""
+	_, apel = _actiuneDinStiva(stiva)
+	nume = getattr(apel, "__module__", None)
+	p = _modulActiune(nume)
+	if p is None:
+		return None
+	modul = sys.modules[nume]
+	functie = getattr(apel, "__func__", apel)
+	if getattr(functie, "__globals__", None) is not vars(modul):
+		# A native method may have no globals. Reject an unrelated module of the same name.
+		clasa = type(getattr(apel, "__self__", None))
+		if vars(modul).get(clasa.__name__) is not clasa:
+			return None
+	rand = getattr(getattr(functie, "__code__", None), "co_firstlineno", 0)
+	return p[0], p[1], modul.__file__[len(PREFIX_PLUGINURI):], rand
+
+
 def _pluginDinApel(tip, valoare, stiva):
-	"""TypeError chiar la chemarea unei functii a unui plugin extern (argumente gresite): stiva nu are niciun cadru din plugin, fiindca functia
-	n-a apucat sa porneasca. De pilda imaginea inchide un ecran cazut cu close() fara valoare, iar callback-ul pluginului cere una (Session.processDelay
-	-> callback(*retval)). Functia chemata se cauta, dupa numele din mesaj, printre variabilele cadrului cel mai adanc; daca e dintr-un plugin extern,
-	intoarce (fel, nume, fisierul relativ, randul primei linii a functiei), altfel None."""
+	"""TypeError when calling an external plugin function (wrong arguments): the stack has no frame from the plugin because the function failed
+	to start. For example, the image closes a crashed screen with close() without a value, while the plugin callback requires one (Session.processDelay
+	-> callback(*retval)). The called function is searched for by name in the deepest frame's variables; if it belongs to an external plugin, it
+	returns (type, name, relative file, first line of the function), otherwise None."""
 	if stiva is None or not issubclass(tip, TypeError):
 		return None
 	m = _APEL_GRESIT.match(_text(valoare))
@@ -412,7 +473,7 @@ def _pluginDinApel(tip, valoare, stiva):
 
 
 def cauza(tip, valoare):
-	"""Codul cauzei (CAUZE), dupa tipul exceptiei si mesaj."""
+	"""Cause code (CAUSES), based on exception type and message."""
 	clase = set(c.__name__ for c in getattr(tip, "__mro__", (tip,)))
 	mesaj = _text(valoare)
 	if clase & {"TypeError", "AttributeError"} and _OCTETI_TEXT.search(mesaj):
@@ -440,38 +501,38 @@ def _text(valoare):
 
 
 def semnatura(nume, tip, cadru, mesaj):
-	"""sha256 hex al: pluginul, tipul exceptiei, ultimul cadru din plugin (fisier relativ:rand), mesajul fara cai si cifre.
-	Aceeasi eroare da aceeasi semnatura pe orice receptor."""
+	"""sha256 hex of: the plugin, exception type, last frame from the plugin (relative file:line), message without paths and numbers.
+	The same error produces the same signature on any receiver."""
 	curat = re.sub(r"\S*[/\\]\S*", "", mesaj or "")
 	curat = " ".join(re.sub(r"[0-9]+", "", curat).split())
 	text = "\n".join((nume, getattr(tip, "__name__", str(tip)), cadru, curat))
 	return hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()
 
 
-# ------------------------------------------------------------------ mutarea cursorului unei liste (forum 1671, 0.7.8)
-# Semnalul C++ eListbox.selectionChanged cheama metoda selectionChanged a componentei de lista (Renderer/Listbox,
-# ConfigList, MenuList, ServiceList, EpgList, MovieList, HelpMenuList), iar ea ecranele, prin onSelectionChanged. O
-# exceptie de acolo (indexul unei liste golite, un ecran inchis, un rand fara element, o sursa pierduta) ajungea aici fara
-# plugin extern in stiva si repornea interfata, cu inregistrarile si timeshiftul pornite: peste 20 de reporniri din
-# ConfigList.handleInputHelpers la testeri pe 0.7.4, Listbox fara sursa la un SF8008 pe 0.7.6. Acum C++ scrie stiva in
-# jurnal si interfata merge mai departe (ca OE-Alliance, config.crash.bsodpython): mutarea aceea nu-si mai cheama
-# callback-urile de dupa cel cazut, urmatoarea le cheama din nou. Fara raport, fara mesaj pe ecran si fara inchiderea
-# ecranului (nu e un plugin); un plugin extern din stiva are intaietate (raportul lui). Un singur rand in jurnal pe
-# semnatura (tipul si locul), fara fisiere scrise din firul interfetei: hds-caderi.log ramane al opririlor adevarate.
-# Recunoasterea: prima rama a stivei (functia chemata din C++) e o metoda cu numele SELECTIE; toate componentele imaginii
-# legate de semnal folosesc acest nume (proba test_sel_selectie_lista_078 le cauta in sursa).
+# ------------------------------------------------------------------ moving a list cursor (forum 1671, 0.7.8) C++ signal
+# eListbox.selectionChanged calls the selectionChanged method of the list component (Renderer/Listbox, ConfigList,
+# MenuList, ServiceList, EpgList, MovieList, HelpMenuList), and it calls the screens, via onSelectionChanged. An exception
+# from there (index of an emptied list, a closed screen, a row without an element, a lost source) reached here without an external
+# plugin in the stack and restarted the interface, with recordings and timeshift running: over 20 restarts from
+# ConfigList.handleInputHelpers at testers on 0.7.4, Listbox without source at a SF8008 on 0.7.6. Now C++ writes the stack
+# to the log and the interface continues (like OE-Alliance, config.crash.bsodpython): that move no longer calls its
+# callbacks after the crashed one, the next one calls them again. No report, no message on screen and no closing of the
+# screen (it's not a plugin); an external plugin in the stack has priority (its report). A single line in the log per
+# signature (type and location), without files written from the interface thread: hds-caderi.log remains for true crashes.
+# Recognition: the first frame of the stack (function called from C++) is a method named SELECTION; all image components linked
+# to the signal use this name (test_sel_selectie_lista_078 test searches for them in the source).
 SELECTIE = "selectionChanged"
-# numele dat lui C++ (randul "error in the external plugin %s: no restart of the user interface"); cu spatii si paranteze,
-# deci nu poate fi dosarul unui plugin
+# The name given to C++ (the line "error in the external plugin %s: no restart of the user interface"); with spaces and parentheses,
+# so it cannot be a plugin folder.
 NUME_SELECTIE = "(no plugin: list selection change)"
 SELECTIE_SCRISE_MAX = 64
 _selectieScrise = set()
 
 
 def selectieLista(tip, stiva):
-	"""(locul erorii "Fisier.py:rand", clasa) cand exceptia a iesit dintr-o mutare a cursorului unei liste, altfel None.
-	Clasa: ecranul cel mai adanc din stiva (o clasa cu Screen printre baze), altfel clasa celui mai adanc cadru cu self.
-	Numai tipurile se citesc, nu atributele obiectelor (un __getattr__ strain nu se cheama)."""
+	"""(error location "Fisier.py:line", class) when the exception came out of a list cursor move, otherwise None. Class:
+	the deepest screen in the stack (a class with Screen among bases), otherwise the class of the deepest frame with
+	self. Only types are read, not object attributes (a foreign __getattr__ is not called)."""
 	if stiva is None or tip is None or not issubclass(tip, Exception):
 		return None
 	if stiva.tb_frame.f_code.co_name != SELECTIE:
@@ -480,7 +541,7 @@ def selectieLista(tip, stiva):
 	while stiva is not None:
 		cadru = stiva.tb_frame
 		cale = cadru.f_code.co_filename.replace("\\", "/")
-		loc = "%s:%d" % (cale.rsplit("/python/", 1)[-1], stiva.tb_lineno)
+		loc = "%s:%d" % (cale.rsplit("/python/", 1)[-1], stiva.tb_lineno or 0)
 		eu = cadru.f_locals.get("self")
 		if eu is not None:
 			t = type(eu)
@@ -492,7 +553,7 @@ def selectieLista(tip, stiva):
 
 
 def _dupaSelectie(tip, valoare, loc, ecran):
-	"""Randul din jurnal, o data pe semnatura (tipul exceptiei si locul); stiva intreaga o scrie C++ dupa noi."""
+	"""Log line, once per signature (exception type and location); the full stack is written by C++ after us."""
 	nume = getattr(tip, "__name__", str(tip))
 	sem = (nume, loc)
 	if sem in _selectieScrise:
@@ -504,7 +565,7 @@ def _dupaSelectie(tip, valoare, loc, ecran):
 
 
 def _swapActiv(valoare):
-	"""Refuzul nucleului la stergerea memoriei virtuale este o protectie asteptata."""
+	"""Kernel refusal to clear virtual memory is an expected protection."""
 	if not isinstance(valoare, PermissionError) or valoare.errno != errno.EPERM or not valoare.filename:
 		return False
 	try:
@@ -527,15 +588,36 @@ def _swapActiv(valoare):
 	return False
 
 
+def _dialogIesireAJPan(stiva):
+	"""Identify the active owner of the failed exit action, including wrapped callbacks."""
+	from Components.ActionMap import ActionMap
+	actiune = None
+	while stiva is not None:
+		if stiva.tb_frame.f_code is ActionMap.action.__code__:
+			actiune = stiva.tb_frame.f_locals
+		stiva = stiva.tb_next
+	if not actiune or actiune.get("action") not in ("cancel", "exit", "back", "close"):
+		return None
+	sesiune = _sesiune()
+	ecran = getattr(sesiune, "current_dialog", None)
+	if ecran is None or not sesiune.in_exec or not ecran.execing:
+		return None
+	harta = actiune["self"]
+	apel = harta.actions.get(actiune["action"])
+	if getattr(apel, "__self__", None) is ecran or (isinstance(ecran, dict) and any(x is harta for x in dict.values(ecran))):
+		return ecran
+	return None
+
+
 def trateaza(tip, valoare, stiva, apel=None, jurnal=None):
-	"""Chemata din C++ (ePython::call) cu exceptia luata. Numele pluginului extern (interfata merge mai departe),
-	NUME_SELECTIE pentru o eroare la mutarea cursorului unei liste (la fel, fara raport) sau None (ca inainte: ecranul de
-	cadere si repornirea). Nu arunca."""
+	"""Called from C++ (ePython::call) with the exception caught. External plugin name (interface continues),
+	NUME_SELECTIE for an error moving a list cursor (likewise, no report) or None (as before: crash screen
+	and restart). Does not throw."""
 	try:
-		# iesirea ceruta (sys.exit) nu e o eroare: ramane ca inainte
+		# Requested exit (sys.exit) is not an error: remains as before.
 		if tip is None or issubclass(tip, (SystemExit, KeyboardInterrupt)):
 			return None
-		p = _pluginSiCadru(stiva) or _pluginDinApel(tip, valoare, stiva) or _temaSiCadru(stiva)
+		p = _pluginSiCadru(stiva) or _pluginDinApel(tip, valoare, stiva) or _cadruActiune(stiva) or _temaSiCadru(stiva)
 	except Exception as e:
 		_jurnal("stiva nu se poate citi: %r" % (e,))
 		return None
@@ -550,10 +632,19 @@ def trateaza(tip, valoare, stiva, apel=None, jurnal=None):
 		try:
 			_dupaSelectie(tip, valoare, s[0], s[1])
 		except Exception as e:
-			# randul din jurnal nu are voie sa duca la repornire
+			# Log line must not trigger a restart.
 			_jurnal("dupa eroarea la mutarea cursorului: %r" % (e,))
 		return NUME_SELECTIE
 	fel, nume, fisier, rand = p
+	# AJPan File Manager can hit a misspelled return on EXIT. Never replay the action.
+	if (fel == "Extensions" and nume == "AJPan" and tip is NameError
+			and getattr(valoare, "name", None) == "reutrn" and not _coadaOprita[0]):
+		try:
+			ecran = _dialogIesireAJPan(stiva)
+			if ecran is not None:
+				_iesireAJPan[0] = ecran
+		except Exception as e:
+			_jurnal("AJPan exit action: %r" % (e,))
 	try:
 		if nume == "FileCommander" and _swapActiv(valoare):
 			from Tools import Notifications
@@ -564,18 +655,24 @@ def trateaza(tip, valoare, stiva, apel=None, jurnal=None):
 			return nume
 		_dupaDecizie(fel, nume, "%s:%d" % (fisier, rand), tip, valoare, stiva, apel, jurnal)
 	except Exception as e:
-		# ce urmeaza dupa decizie (jurnalul, raportul, mesajul) nu are voie sa duca la repornire
+		# What follows the decision (log, report, message) must not trigger a restart.
 		_jurnal("dupa eroarea pluginului %s: %r" % (nume, e))
+		if _iesireAJPan[0] is not None:
+			# A failed report may have skipped the usual timer start.
+			try:
+				_programeaza()
+			except Exception:
+				_iesireAJPan[0] = None
 	return nume
 
 
 def ascultatorCazut(apel):
-	"""Din `except`-ul buclei care cheama ascultatorii serviciului (Navigation.dispatchEvent, ServiceEventTracker.event),
-	cu exceptia luata. Cand stiva trece printr-un plugin extern: raportul ca din C++ (trateaza), stiva in jurnal, True, iar
-	bucla merge mai departe cu ceilalti ascultatori. Inainte, eroarea urca pana in C++ si ascultatorii de dupa pluginul cazut
-	nu mai primeau evenimentul: la zap, alegerea pistei de sunet, iesirea AC3 automata sau volumul canalului puteau lipsi
-	(GigaBlue UHD TRIO 4K, sunetul pierdut la zap odata cu eroarea VFDControl, forumul 588). Altfel False: eroarea urca,
-	ca inainte (ecranul de cadere pentru codul imaginii). Nu arunca."""
+	"""From the `except` block calling service listeners (Navigation.dispatchEvent, ServiceEventTracker.event), with
+	the caught exception. When the stack passes through an external plugin: report as from C++ (handles), stack in log,
+	True, and the loop continues with other listeners. Previously, the error propagated to C++ and subsequent listeners
+	did not receive the event: zap, audio track selection, automatic AC3 output, or channel volume could be missing
+	(GigaBlue UHD TRIO 4K, sound lost on zap along with VFDControl error, forum 588). Otherwise False: error propagates
+	as before (crash screen for image code). Does not raise."""
 	try:
 		tip, valoare, stiva = sys.exc_info()
 		if tip is None:
@@ -583,7 +680,7 @@ def ascultatorCazut(apel):
 		nume = trateaza(tip, valoare, stiva, apel, None)
 		if not nume:
 			return False
-		stiva_text = "".join(traceback.format_exception(tip, valoare, stiva)).rstrip()
+		stiva_text = _textExceptie(tip, valoare, stiva).rstrip()
 		print("[HdsPluginExtern] %s: eroare in pluginul extern %s, ceilalti ascultatori merg mai departe" % (apel, nume))
 		print(stiva_text)
 		return True
@@ -593,14 +690,14 @@ def ascultatorCazut(apel):
 
 
 def raporteazaIncarcare(fel, nume, tip, valoare, stiva, etapa="import"):
-	"""Orice plugin cazut la incarcare: acelasi raport anonim, pe fir. Nu arunca."""
+	"""Any plugin crashed on load: same anonymous report, on thread. Does not raise."""
 	try:
 		if tip is None or issubclass(tip, (SystemExit, KeyboardInterrupt)):
 			return
 		if "%s/%s" % (fel, nume) not in PLUGINURI_IMAGINE and motivIncompatibil(valoare):
 			return raporteazaRefuz(fel, nume, valoare, incarcare=True)
-		# Importul nativ si descriptorul pot cadea fara cadru din plugin.
-		# SyntaxError are fisierul si randul in exceptie, nu in stiva.
+		# Native import and descriptor can crash without a plugin frame.
+		# SyntaxError has file and line in the exception, not in the stack.
 		baza = "%s/%s/" % (fel, nume)
 		ultim = baza + "plugin.py:0"
 		pozitii = cadre(stiva)
@@ -619,6 +716,40 @@ def raporteazaIncarcare(fel, nume, tip, valoare, stiva, etapa="import"):
 		_jurnal("raportul incarcarii pluginului %s: %r" % (nume, e))
 
 
+_actiuneEsuata = [None]
+
+
+def _retineActiune(fel, nume, stiva):
+	"""Remember one activation, not just a reusable screen or a plugin name."""
+	if _coadaOprita[0] or threading.current_thread() is not threading.main_thread():
+		return
+	harta, _ = _actiuneDinStiva(stiva)
+	if harta is None:
+		return
+	sesiune = _sesiune()
+	ecran = getattr(sesiune, "current_dialog", None)
+	active = getattr(ecran, "active_components", None)
+	if (active and sesiune.in_exec and ecran.execing and any(x is harta for x in active)
+			and _modulActiune(type(ecran).__module__) == (fel, nume)):
+		# Arm the same one-shot timer even if composing or starting the report fails.
+		_programeaza()
+		_actiuneEsuata[0] = (ecran, active, harta, sys.modules[type(ecran).__module__])
+
+
+def _inchideActiune(sesiune):
+	cerere, _actiuneEsuata[0] = _actiuneEsuata[0], None
+	if cerere is None or sesiune is None:
+		return
+	ecran, active, harta, modul = cerere
+	try:
+		if (sesiune.current_dialog is ecran and sesiune.in_exec and ecran.execing
+				and ecran.active_components is active and any(x is harta for x in active)
+				and sys.modules.get(type(ecran).__module__) is modul):
+			sesiune.close(ecran)
+	except Exception as e:
+		_jurnal("closing failed plugin action: %r" % (e,))
+
+
 def _dupaDecizie(fel, nume, cadru, tip, valoare, stiva, apel, jurnal,
 		acum=None, mono=None, incarcare=False):
 	acum = time.time() if acum is None else acum
@@ -628,6 +759,10 @@ def _dupaDecizie(fel, nume, cadru, tip, valoare, stiva, apel, jurnal,
 	st["ore"] = [t for t in st["ore"] if mono - t < 60] + [mono]
 	if not incarcare:
 		_deInchis[0] = True
+		try:
+			_retineActiune(fel, nume, stiva)
+		except Exception as e:
+			_jurnal("identifying failed plugin action: %r" % (e,))
 	if len(st["ore"]) > ERORI_PE_MINUT:
 		_jurnal("peste %d erori intr-un minut in pluginul extern %s: interfata merge mai departe" % (ERORI_PE_MINUT, nume))
 		_programeaza()
@@ -640,14 +775,14 @@ def _dupaDecizie(fel, nume, cadru, tip, valoare, stiva, apel, jurnal,
 		return
 	st["semnaturi"].add(sem)
 	if imagineSchimbataPeDisc():
-		# 0.7.7 (UPD): procesul vechi cu programul imaginii nou pe disc; repornirea interfetei o repara, raportul ar minti
+		# 0.7.7 (UPD): old process with new image program on disk; interface restart fixes it, report would be false.
 		_jurnal("eroare in pluginul extern %s dupa schimbarea programului imaginii pe disc (interfata trebuie repornita): "
 			"raportul nu pleaca" % nume)
 		_programeaza()
 		return
 	cod = CAUZA_INCARCARE if incarcare else cauza(tip, valoare)
 	if cod == "modul-lipsa":
-		# un modul Python din feedul nostru se instaleaza singur (Components/HdsModuleLipsa.py); raportul pleaca oricum
+		# A Python module from our feed installs itself (Components/HdsModuleLipsa.py); report goes out anyway.
 		try:
 			from Components import HdsModuleLipsa
 			HdsModuleLipsa.dinExceptie(valoare, (PREFIX_TEME if fel == FEL_TEME else PREFIX_PLUGINURI + fel + "/") + nume, nume)
@@ -655,8 +790,8 @@ def _dupaDecizie(fel, nume, cadru, tip, valoare, stiva, apel, jurnal,
 			_jurnal("modulul lipsa: %r" % (e,))
 	ecran = cauzaEcran(cod, valoare)
 	if cod == "python2" and fel in FELURI:
-		# TRD6 (MI9): imaginea traduce tot pluginul pe un fir si citeste lista din nou; omul afla cand e gata (anuntaTraducere).
-		# Raportul pastreaza cauza python2 (lista fixa a serverului).
+		# TRD6 (MI9): the image translates the entire plugin on a thread and reads the list again; the user is notified when ready
+		# (anuntaTraducere). Report keeps the python2 cause (server's fixed list).
 		try:
 			from Components import HdsPython2Traducere
 			if HdsPython2Traducere.traduceDupaCadere(fel, nume, PREFIX_PLUGINURI + fel + "/" + nume, valoare):
@@ -676,8 +811,8 @@ def _dupaDecizie(fel, nume, cadru, tip, valoare, stiva, apel, jurnal,
 
 
 def cauzaEcran(cod, valoare):
-	"""Codul textului de pe ecran: ca in raport, afara de un modul legat de alt Python (Components/HdsAltPython), care
-	in raport ramane modul-lipsa (lista fixa a serverului, sectiunea 4) si pe ecran are textul lui."""
+	"""Screen text code: as in the report, except for a module linked to another Python (Components/HdsAltPython), which
+	remains missing-module in the report (server's fixed list, section 4) and has its own text on screen."""
 	try:
 		from Components import HdsAltPython
 	except ImportError:
@@ -691,7 +826,7 @@ def cauzaEcran(cod, valoare):
 
 
 def motivIncompatibil(valoare):
-	"""Motiv scurt numai pentru incompatibilitatea dovedita de incarcator."""
+	"""Short reason only for incompatibility proven by the loader."""
 	try:
 		from Components import HdsAltPython
 		e = HdsAltPython.exceptieDinLant(valoare)
@@ -715,10 +850,10 @@ def motivIncompatibil(valoare):
 
 
 def raporteazaRefuz(fel, nume, valoare, acum=None, mono=None, incarcare=False):
-	"""Un plugin extern pe care incarcatorul (Components/PluginComponent.py) nu l-a pornit fiindca un modul al lui e
-	facut pentru alt Python (valoare: exceptia, cu calea modulului in .path): jurnalul de cadere si raportul, ca la o
-	eroare, o data pe semnatura in sesiune, fara mesajul pe ecran (il da lista pluginurilor care nu s-au incarcat).
-	True daca a pornit un raport. Nu arunca."""
+	"""An external plugin that the loader (Components/PluginComponent.py) did not start because one of its modules is
+	made for a different Python (value: exception, with module path in .path): crash log and report, as with an error,
+	once per signature per session, without on-screen message (given by the list of plugins that failed to load). True
+	if a report was started. Does not raise."""
 	try:
 		if "%s/%s" % (fel, nume) in PLUGINURI_IMAGINE:
 			return False
@@ -741,8 +876,8 @@ def raporteazaRefuz(fel, nume, valoare, acum=None, mono=None, incarcare=False):
 		_jurnal("pluginul extern %s nu s-a incarcat (%s): raportul pe fir" % (nume, cod))
 		lucru = Lucru(raport)
 		lucru.start()
-		# fara mesaj, dar urmarit ca celelalte: un raport ramas in coada (de obicei reteaua nu e gata cand se citesc
-		# pluginurile) porneste ceasul cozii, nu asteapta pornirea urmatoare
+		# No message, but tracked like the others: a report left in queue (usually network not ready when plugins
+		# are read) starts the queue timer, does not wait for next boot.
 		_asteptari.append({"nume": nume, "cauza": cod, "lucru": lucru, "termen": mono + ASTEPTARE_RASPUNS_S, "arata": False})
 		try:
 			_programeaza()
@@ -754,19 +889,19 @@ def raporteazaRefuz(fel, nume, valoare, acum=None, mono=None, incarcare=False):
 		return False
 
 
-# ------------------------------------------------------------------ pluginul care tine interfata (PZI0612A, 06.12.2026)
-# Components/HdsPaznic.SupraveghetorPluginExtern vede un plugin extern care tine firul principal (sau procesorul, cu firele
-# lui) de cel putin HdsPaznic.PRAG_RAPORT_PLUGIN_S secunde. Pana acum paznicul astepta cel mult 10 minute si oprea
-# interfata, iar echipa nu primea nimic: la THAMER 7 Channels pe Novaler 4K PRO (05.12) pachetul pluginului a fost cautat de
-# mana. Acum pleaca raportul pluginului cu cauza CAUZA_TINE: stiva firului principal (si a firelor pluginului, cand ele tin
-# procesorul), cat a tinut, jurnalul paznicului si, la cererea serverului, pachetul de fisiere (aceleasi filtre ca la
-# erori). Fara jurnal de cadere (nu e o cadere) si fara mesaj din acest modul: mesajul il da HdsPaznic.
-# Un singur raport pe semnatura (pluginul si cadrul prin care firul a intrat in el) intr-o pornire a receptorului, si peste
-# repornirile interfetei: starea sta in RAPORTATE (in RAM). Un raport pierdut (interfata oprita cat trimitea) nu se
-# socoteste, deci pleaca din nou la urmatoarea blocare.
-# FIRUL: raporteazaTineInterfata se cheama din firul de supraveghere al paznicului, cat firul principal e tinut: numai
-# compunerea ieftina, fara importuri, fara eTimer, fara _pluginuri si _asteptari (sunt ale firului principal). Cadrele vin
-# deja copiate, ca (fisier, rand, functie). Randurile sursei, jurnalul si restul merg pe firul Lucru (pe_fir).
+# ------------------------------------------------------------------ plugin holding the interface (PZI0612A, 06.12.2026)
+# Components/HdsPaznic.SupraveghetorPluginExtern sees an external plugin holding the main thread (or processor, with its
+# threads) for at least HdsPaznic.PRAG_RAPORT_PLUGIN_S seconds. Until now, the watchdog waited at most 10 minutes
+# and stopped the interface, and the team received nothing: at THAMER 7 Channels on Novaler 4K PRO (05.12) the plugin package
+# was searched for manually. Now the plugin report is sent with cause CAUZA_TINE: main thread stack (and plugin threads,
+# when they hold the processor), how long it lasted, watchdog log and, at server request, the file package (same filters
+# as for errors). No crash log (it's not a crash) and no message from this module: the message is given
+# by HdsPaznic. A single report per signature (plugin and frame through which the thread entered it) in one receiver startup,
+# and over interface restarts: state stays in REPORTED (in RAM). A lost report (interface stopped while sending)
+# is not counted, so it goes again at the next lock.
+# THREAD: raporteazaTineInterfata is called from the watchdog's monitoring thread, while the main thread is held:
+# only cheap composition, no imports, no eTimer, no _plugins and _waits (they belong to the main thread). Frames come
+# already copied, as (file, line, function). Source lines, log and the rest go on the Work thread (pe_fir).
 CAUZA_TINE = "tine-interfata"
 EXCEPTIE_TINE = "TineInterfata"
 RAPORTATE = "/var/run/hds-plugin-tine.raportate"
@@ -776,7 +911,7 @@ _lacatRaportate = threading.Lock()
 
 
 class _Raportat(object):
-	"""In locul firului Lucru, cand aceeasi semnatura a plecat deja in aceasta pornire: aceeasi forma (.gata, .ok,
+	"""In place of the Work thread, when the same signature has already left in this boot: same form (.gata, .ok,
 	.in_coada), plus .vechi."""
 
 	def __init__(self, stare):
@@ -787,7 +922,7 @@ class _Raportat(object):
 
 
 def citesteRaportate(cale=None):
-	"""{semnatura: stare} (stare: TRIMIS sau "coada"). Nu arunca."""
+	"""{signature: state} (state: SENT or "queue"). Does not raise."""
 	rez = {}
 	try:
 		with open(cale or RAPORTATE, "r") as f:
@@ -801,7 +936,7 @@ def citesteRaportate(cale=None):
 
 
 def noteazaRaportat(sem, stare, cale=None):
-	"""Starea unui raport al pluginului care tine interfata, pentru pornirile urmatoare ale interfetei. Nu arunca."""
+	"""State of a report from the plugin holding the interface, for subsequent interface boots. Does not raise."""
 	cale = cale or RAPORTATE
 	with _lacatRaportate:
 		toate = citesteRaportate(cale)
@@ -817,8 +952,8 @@ def noteazaRaportat(sem, stare, cale=None):
 
 
 def _cadruDeIntrare(fel, nume, cadre):
-	"""'Fel/Nume/fisier.py:rand' pentru primul cadru (de la mytest.py spre locul de acum) din plugin: locul prin care
-	firul a intrat in plugin, acelasi la fiecare privire (cel mai adanc se schimba la fiecare esantion)."""
+	"""'Type/Name/fisier.py:line' for the first frame (from mytest.py to current location) from the plugin: the location
+	through which the thread entered the plugin, the same at every look (the deepest changes at every sample)."""
 	for fisier, rand, _functie in cadre or ():
 		p = pluginDinCale(fisier)
 		if p == (fel, nume):
@@ -828,8 +963,8 @@ def _cadruDeIntrare(fel, nume, cadre):
 
 
 def _textCadre(cadre, surse=False):
-	"""Cadrele (fisier, rand, functie), de la mytest.py la locul de acum, ca in traceback; cu surse=True si randul din
-	fisier (numai pe firul Lucru: citeste de pe disc)."""
+	"""Frames (file, line, function), from mytest.py to current location, as in traceback; with sources=True and line
+	from file (only on Work thread: reads from disk)."""
 	randuri = []
 	for fisier, rand, functie in cadre or ():
 		randuri.append('  File "%s", line %d, in %s' % (fisier, rand, functie))
@@ -845,7 +980,7 @@ def _textCadre(cadre, surse=False):
 
 
 def textTineInterfata(fel, nume, cadre, secunde, fire=None, surse=False):
-	"""Textul stivei pentru raport: cat a tinut, stiva firului principal si a firelor pluginului (fire: [(nume, cadre)])."""
+	"""Stack text for report: how long it lasted, main thread stack and plugin threads (threads: [(name, frames)])."""
 	randuri = ["Pluginul extern %s/%s tine firul principal al interfetei de %d s; paznicul asteapta." % (fel, nume,
 		int(secunde)), "Firul principal, de la mytest.py la locul de acum:"]
 	randuri += _textCadre(cadre, surse)
@@ -869,11 +1004,11 @@ def _coadaJurnal(cale, maxim=JURNAL_PAZNIC_MAX):
 
 def raporteazaTineInterfata(fel, nume, cadre, secunde, fire=None, jurnal=None, raportate=None, acum=None, mono=None,
 		porneste=True):
-	"""Raportul pluginului extern care tine interfata (sectiunea de mai sus), din firul de supraveghere al paznicului.
-	cadre: [(fisier, rand, functie)] ale firului principal, de la mytest.py la locul de acum; fire: [(numele firului,
-	cadre)] ale firelor pluginului care tin procesorul; jurnal: jurnalul paznicului (coada lui intra in [jurnal]).
-	Intoarce firul Lucru pornit, un _Raportat cand semnatura a plecat deja, sau None. porneste=False: raportul compus,
-	nepornit (probele). Nu arunca."""
+	"""Report of the external plugin holding the interface (section above), from the watchdog's monitoring thread.
+	frames: [(file, line, function)] of the main thread, from mytest.py to current location; threads: [(thread name,
+	frames)] of plugin threads holding the processor; log: watchdog log (its queue goes into [log]). Returns
+	started Work thread, a _Reported when signature already left, or None. start=False: composed report, not started
+	(probes). Does not raise."""
 	try:
 		acum = time.time() if acum is None else acum
 		mono = time.monotonic() if mono is None else mono
@@ -895,7 +1030,7 @@ def raporteazaTineInterfata(fel, nume, cadre, secunde, fire=None, jurnal=None, r
 			"jurnal_cadere": "%s\nPlugin extern: %s\n%s" % (ANTET, nume, stiva), "fara_jurnal_cadere": True}
 
 		def pe_fir(r):
-			# pe firul Lucru: randurile sursei si coada jurnalului paznicului (numai citiri de pe disc)
+			# On Work thread: source lines and watchdog log queue (only disk reads).
 			r["stiva"] = textTineInterfata(fel, nume, cadre, secunde, fire, surse=True)
 			r["jurnal_cadere"] = "%s\nPlugin extern: %s\n%s" % (ANTET, nume, r["stiva"])
 			if jurnal:
@@ -921,8 +1056,8 @@ def raporteazaTineInterfata(fel, nume, cadre, secunde, fire=None, jurnal=None, r
 
 
 def trimiteCoadaAcum(intarziere_s=0):
-	"""Coada rapoartelor trimisa acum, pe un fir (dupa o repornire facuta din cauza unui plugin care tinea interfata, ca
-	raportul ramas sa nu astepte ceasul de 15 minute). Nu arunca."""
+	"""Queue of reports sent now, on a thread (after a restart caused by a plugin holding the interface, so the remaining
+	report doesn't wait for the 15-minute timer). Does not raise."""
 	try:
 		ciclu = _cicluCoada[0]
 
@@ -942,20 +1077,28 @@ def trimiteCoadaAcum(intarziere_s=0):
 		return False
 
 
-# ------------------------------------------------------------------ raportul: compunerea (firul enigma2, ieftina)
+# ------------------------------------------------------------------ report: composition (enigma2 thread, cheap)
+
+def _textExceptie(tip, valoare, stiva):
+	try:
+		return "".join(traceback.format_exception(tip, valoare, stiva))
+	except Exception:
+		from Components.HdsPaznic import exceptieRezerva
+		return exceptieRezerva(tip, valoare, stiva)
+
 
 def stivaText(tip, valoare, stiva):
-	"""traceback.format_exception intr-un text, cu randurile mai lungi de RAND_STIVA_MAX taiate (ramane inceputul lor si
-	cate semne s-au taiat); cadrele, fisierele, randurile si mesajul de la coada raman toate."""
+	"""traceback.format_exception in a text, with lines longer than RAND_STIVA_MAX truncated (the beginning and how many
+	characters were cut remain); frames, files, lines and the message at the end all remain."""
 	randuri = []
 	try:
 		from Components.HdsContextComponente import dinStiva
 		for context in dinStiva(stiva):
 			randuri.append("Componenta tema: " + context)
 	except Exception:
-		# Diagnosticul suplimentar nu poate inlocui exceptia initiala.
+		# Additional diagnostic cannot replace the initial exception.
 		pass
-	for rand in "".join(traceback.format_exception(tip, valoare, stiva)).split("\n"):
+	for rand in _textExceptie(tip, valoare, stiva).split("\n"):
 		if len(rand) > RAND_STIVA_MAX:
 			rand = "%s ... [%d semne taiate]" % (rand[:RAND_STIVA_MAX], len(rand) - RAND_STIVA_MAX)
 		randuri.append(rand)
@@ -963,15 +1106,15 @@ def stivaText(tip, valoare, stiva):
 
 
 def unRand(text, maxim=None):
-	"""Valoarea unui rand din antet: fara sfarsituri de rand, fara = la inceput."""
+	"""Value of a header line: no line endings, no = at the beginning."""
 	text = " ".join((text or "").replace("\r", " ").replace("\n", " ").split())
 	text = text.lstrip("=").strip()
 	return text[:maxim] if maxim else text
 
 
 def masca(text):
-	"""Datele omului ascunse (ca tools/hds-raport.sh.in): adresele web, e-mailurile, MAC-ul (ramane producatorul),
-	IPv4 (ramane a.b), IPv6."""
+	"""User data hidden (like tools/hds-raport.sh.in): web addresses, e-mails, MAC (manufacturer remains), IPv4
+	(a.b remains), IPv6."""
 	text = _URL.sub("<adresa ascunsa>", text or "")
 	text = _EMAIL.sub("<ascuns>", text)
 	text = _MAC.sub(lambda m: "%s:%s:%s:xx:xx:xx" % m.groups(), text)
@@ -980,13 +1123,13 @@ def masca(text):
 
 
 def textJurnalCadere(nume, tip, valoare, stiva, neincarcat=False):
-	"""Textul jurnalului de cadere (si al sectiunii [jurnal_cadere]): antetul, pluginul, stiva."""
+	"""Crash log text (and [jurnal_cadere] section): header, plugin, stack."""
 	stare = "Stare plugin: incompatibil (neincarcat)\n" if neincarcat else ""
 	return "%s\nPlugin extern: %s\n%s%s" % (ANTET, nume, stare, stivaText(tip, valoare, stiva))
 
 
 def compuneRaport(fel, nume, cod, sem, tip, valoare, stiva, apel, jurnal, erori, acum, mono, neincarcat=False):
-	"""Ce se stie fara sa se citeasca nimic de pe disc; restul il pune firul (completeaza)."""
+	"""What is known without reading anything from disk; the rest is filled by the thread (completes)."""
 	antet = dict((k, "") for k in ANTET_CHEI)
 	antet.update({"format": "1", "cheie": os.urandom(16).hex(), "python": platform.python_version(),
 		"ora": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(acum)), "plugin": nume, "cale": "%s/%s" % (fel, nume),
@@ -1004,7 +1147,7 @@ def compuneRaport(fel, nume, cod, sem, tip, valoare, stiva, apel, jurnal, erori,
 		"jurnal_cadere": cadere}
 
 
-# ------------------------------------------------------------------ raportul: ce citeste firul
+# ------------------------------------------------------------------ report: what the thread reads
 
 def _citeste(cale, maxim=1024 * 1024):
 	try:
@@ -1015,7 +1158,7 @@ def _citeste(cale, maxim=1024 * 1024):
 
 
 def idAnonim():
-	"""sha256 hex al jetonului facut o data pe instalare (FISIER_ID), nimic din aparat; jetonul se face la nevoie."""
+	"""sha256 hex of the token made once per installation (FISIER_ID), nothing from the device; the token is made when needed."""
 	cale = _r(FISIER_ID)
 	jeton = _citeste(FISIER_ID, 256).strip()
 	if not re.match(r"\A[0-9a-f]{32}\Z", jeton):
@@ -1039,8 +1182,8 @@ def model():
 
 
 def buildSiVersiune():
-	"""(build, versiune) din randul version= al lui /etc/image-version: 16 cifre = fel, x, y, z de o cifra + data; 19
-	cifre = fel de o cifra, x, y, z de doua (ca Components/HdsJurnalVersiuni si tools/hds-raport.sh.in)."""
+	"""(build, version) from version= line of /etc/image-version: 16 digits = type, x, y, z of one digit + date; 19 digits
+	= type of one digit, x, y, z of two (like Components/HdsJurnalVersiuni and tools/hds-raport.sh.in)."""
 	build = re.sub(r"[^0-9]", "", _valoareInfo(_citeste(IMAGE_VERSION, 4096), "version"))
 	versiune = ""
 	if len(build) == 16 and build[0] == "0":
@@ -1051,8 +1194,8 @@ def buildSiVersiune():
 
 
 def functionare(mono):
-	"""Secundele de la pornirea procesului enigma2 pana la eroare (starttime din /proc/self/stat; ceasul monoton e cel
-	de la pornirea sistemului)."""
+	"""Seconds from enigma2 process start until error (starttime from /proc/self/stat; monotonic clock is the
+	one from system boot)."""
 	try:
 		stat = _citeste("/proc/self/stat", 4096)
 		campuri = stat[stat.rindex(")") + 2:].split()
@@ -1065,7 +1208,7 @@ def functionare(mono):
 
 
 def statusOpkg():
-	"""{pachet: versiune} din status; o instalare noua invalideaza memoria versiunilor."""
+	"""{package: version} from status; a new installation invalidates version memory."""
 	try:
 		stampila = _stareFisier(os.stat(_r(OPKG_STATUS)))
 	except OSError:
@@ -1089,7 +1232,7 @@ def statusOpkg():
 
 
 def dosarePachete():
-	"""{"<fel>/<nume>": pachet} din listele opkg (o data pe proces)."""
+	"""{"<type>/<name>": package} from opkg lists (once per process)."""
 	with _lacat:
 		if "dosare" in _opkg:
 			return _opkg["dosare"]
@@ -1118,7 +1261,7 @@ def dosarePachete():
 
 
 def sursaPachet(pachet):
-	"""Numele sursei opkg (fisierul din /var/lib/opkg/lists) care are pachetul, sau ""."""
+	"""Name of the opkg source (file in /var/lib/opkg/lists) containing the package, or ""."""
 	if not pachet:
 		return ""
 	cauta = "Package: %s\n" % pachet
@@ -1138,7 +1281,7 @@ _VERSIUNE_RAND = re.compile(r"(?im)^[ \t#]*version[ \t]*[:=][ \t]*[\"']?([0-9][0
 
 
 def versiunePlugin(dosar):
-	"""Versiunea scrisa de plugin: version.txt / VERSION, __version__ / VERSION in plugin.py, randul Version; sau ""."""
+	"""Version written by plugin: version.txt / VERSION, __version__ / VERSION in plugin.py, Version line; or ""."""
 	for n in ("version.txt", "VERSION", "version", "Version.txt"):
 		text = _citeste(os.path.join(dosar, n), 4096).strip()
 		if text:
@@ -1152,9 +1295,9 @@ def versiunePlugin(dosar):
 
 
 def motivOmis(nume, cale_disc, marime, date=None):
-	"""De ce un fisier nu intra in pachet: "posibil secret", "prea mare", "alt fel"; None daca intra."""
+	"""Why a file is not included in the package: "possibly secret", "too large", "other type"; None if included."""
 	mic = nume.lower()
-	# REGULA 0 (Eduard, 21.11.2026): fara filtre de secrete; fisierele pleaca asa cum sunt (FPR6 runda 2)
+	# RULE 0 (Eduard, 21.11.2026): no secret filters; files leave as they are (FPR6 round 2).
 	if marime > FISIER_MAX:
 		return "prea mare"
 	ext = os.path.splitext(mic)[1]
@@ -1167,7 +1310,7 @@ def motivOmis(nume, cale_disc, marime, date=None):
 
 
 def _valoare(rest):
-	"""Valoarea de dupa = sau : : sirul dintre ghilimele, altfel primul cuvant (pana la spatiu , ; } ] #)."""
+	"""Value after = or : : string between quotes, otherwise first word (until space , ; } ] #)."""
 	rest = rest.lstrip()
 	if rest[:1] in ("\"", "'"):
 		sfarsit = rest.find(rest[0], 1)
@@ -1191,7 +1334,7 @@ def _legatura(stare):
 
 
 def _caleFaraLegaturi(cale):
-	"""Verifica si parintii, inclusiv junction pe Windows."""
+	"""Check parents too, including junction on Windows."""
 	cale = os.path.abspath(cale)
 	parti = []
 	while True:
@@ -1211,7 +1354,7 @@ def _stareFisier(s):
 
 
 def _citesteSigur(cale, maxim):
-	"""O singura citire limitata, fara legaturi; pe receptor fiecare parinte e deschis cu NOFOLLOW si dir_fd."""
+	"""Single limited read, no links; on receiver each parent is opened with NOFOLLOW and dir_fd."""
 	initial = _caleFaraLegaturi(cale)
 	if not stat.S_ISREG(initial.st_mode) or initial.st_nlink != 1 or initial.st_size > maxim:
 		raise OSError("fisier nepermis sau prea mare")
@@ -1232,7 +1375,7 @@ def _citesteSigur(cale, maxim):
 		with os.fdopen(fd, "rb") as f:
 			fd = None
 			inainte = os.fstat(f.fileno())
-			# NTFS poate tine in intrarea dosarului orele vechi pana se inchid toate manerele.
+			# NTFS can keep old times in directory entry until all handles are closed.
 			verifica = 3 if os.name == "nt" else 5
 			if not stat.S_ISREG(inainte.st_mode) or _stareFisier(initial)[:verifica] != _stareFisier(inainte)[:verifica]:
 				raise OSError("fisier schimbat")
@@ -1249,7 +1392,7 @@ def _citesteSigur(cale, maxim):
 
 
 class _Fotografie(list):
-	"""Metadatele raportului si octetii arhivei au aceeasi durata de viata."""
+	"""Report metadata and archive bytes have the same lifetime."""
 	def __init__(self):
 		list.__init__(self)
 		self.date = {}
@@ -1258,7 +1401,7 @@ class _Fotografie(list):
 
 
 def _manifestSkin(cale_plugin, dosar):
-	"""Identitatea skin.xml numai cu proprietar, versiune si suma instalata. Nu ghiceste dupa mtime."""
+	"""skin.xml identity only with owner, version, and installed sum. Does not guess by mtime."""
 	if not cale_plugin.startswith(FEL_TEME + "/"):
 		return None
 	pachet = dosarePachete().get(cale_plugin, "")
@@ -1283,18 +1426,18 @@ def _manifestSkin(cale_plugin, dosar):
 	return gasite[0], "manifest:%s:%s:%s" % (pachet, versiune, gasite[0])
 
 
-# FPR6 (SRV): fisierele de date ale pachetului (orice afara de cod) pe care pluginul le poate rescrie singur pe fiecare receptor
-# (setari, liste, xml, skin.xml al temelor). Identitatea lor in amprenta vine din lista pachetului (.list: pachet si versiune),
-# fiindca pe receptoare .md5sums lipseste de obicei (SF8008: 0 fisiere .md5sums, 619 .list). Cand .md5sums exista, numai el
-# hotaraste ca fisierul a fost rescris local (continutul nu pleaca in arhiva); fara el continutul pleaca ca pana acum. Codul schimbat ramane vizibil (amprenta si arhiva),
-# si scripturile fara extensie (bin/unealta).
+# FPR6 (SRV): package data files (anything except code) that the plugin can rewrite itself on each receiver (settings, lists,
+# xml, theme skin.xml). Their identity in the fingerprint comes from the package list (.list: package and version), because
+# .md5sums is usually missing on receivers (SF8008: 0 .md5sums files, 619 .list). When .md5sums exists, only it decides
+# if the file was rewritten locally (content does not leave in archive); without it, content leaves as before. Changed code remains visible (fingerprint and archive),
+# and scripts without extension (bin/tool).
 COD_PLUGIN = frozenset((".py", ".pyc", ".pyo", ".so", ".sh", ".js", ".pl", ".lua", ""))
 
 
 def _manifestPachet(cale_plugin):
-	"""(pachet, versiune, {cale de la radacina puse de pachet}, {cale: md5}) pentru pluginul sau tema din cale_plugin, din .list
-	(obligatoriu) si .md5sums (cand exista: numai sumele unice ale fisierelor din .list), sau None fara proprietar, versiune
-	sau .list."""
+	"""(package, version, {path from root put by package}, {path: md5}) for the plugin or theme from cale_plugin, from .list
+	(mandatory) and .md5sums (when it exists: only unique sums of files from .list), or None without owner, version
+	or .list."""
 	pachet = dosarePachete().get(cale_plugin, "")
 	versiune = statusOpkg().get(pachet)
 	if not re.fullmatch(r"[a-z0-9][a-z0-9+.-]*", pachet) or not versiune:
@@ -1322,7 +1465,7 @@ def _manifestPachet(cale_plugin):
 
 
 def _componenteFotografiei(cale_plugin, manifest, rez):
-	"""Codul detinut de pachetul temei, pastrat ca date pentru diagnostic, fara import."""
+	"""Code owned by the theme package, kept as data for diagnostic, without import."""
 	if not cale_plugin.startswith(FEL_TEME + "/") or manifest is None or not rez.completa:
 		return
 	proprietari = componenteTeme()
@@ -1375,7 +1518,7 @@ def _componenteFotografiei(cale_plugin, manifest, rez):
 
 
 def fisierePlugin(cale_plugin):
-	"""Fotografie limitata: lista compatibila cu raportul, octeti pastrati, identitate separata pentru skinul local."""
+	"""Limited snapshot: list compatible with report, kept bytes, separate identity for local skin."""
 	rez = _Fotografie()
 	parti = cale_plugin.split("/")
 	if len(parti) != 2 or parti[0] not in FELURI + (FEL_TEME,) or not parti[1] or parti[1] in (".", ".."):
@@ -1391,7 +1534,7 @@ def fisierePlugin(cale_plugin):
 		return rez
 	manifest = _manifestSkin(cale_plugin, dosar)
 	sume_pachet = _manifestPachet(cale_plugin)
-	# calea de la radacina receptorului a dosarului (ca in .md5sums)
+	# Path from receiver root of the folder (as in .md5sums).
 	radacina_pachet = (PREFIX_TEME + parti[1] if parti[0] == FEL_TEME else PREFIX_PLUGINURI + cale_plugin).strip("/")
 	de_vazut = [(dosar, 0)]
 	intrari = octeti = octeti_vizuali = 0
@@ -1426,7 +1569,7 @@ def fisierePlugin(cale_plugin):
 						break
 					rel = cale_plugin + "/" + os.path.relpath(disc, dosar).replace("\\", "/")
 					marime, date = s.st_size, None
-					# Filtrul de nume si marime nu are nevoie de continut.
+					# Name and size filter does not need content.
 					motiv = motivOmis(n, disc, marime, b"")
 					vizual = parti[0] == FEL_TEME and os.path.splitext(n.lower())[1] in EXTENSII_VIZUALE_TEMA
 					if not motiv and vizual and marime > PACHET_MAX // 3 - octeti_vizuali:
@@ -1446,20 +1589,20 @@ def fisierePlugin(cale_plugin):
 					if manifest and disc == os.path.join(dosar, "skin.xml"):
 						identitate = (rel, 0, manifest[1])
 						if date is not None and hashlib.md5(date).hexdigest() != manifest[0]:
-							# Raportul pastreaza dovada schimbarii, arhiva nu ia textul local.
+							# Report keeps proof of change, archive does not take local text.
 							semn = "omis: rescris local sha256 " + sha
 					elif sume_pachet is not None and os.path.splitext(n.lower())[1] not in COD_PLUGIN and (radacina_pachet + "/"
 							+ os.path.relpath(disc, dosar).replace("\\", "/")) in sume_pachet[2]:
-						# FPR6: aceeasi versiune a pachetului da aceeasi amprenta pe orice receptor (identitatea din .list)
+						# FPR6: same package version gives same fingerprint on any receiver (identity from .list).
 						identitate = (rel, 0, "manifest:%s:%s" % (sume_pachet[0], sume_pachet[1]))
 						instalat = sume_pachet[3].get(radacina_pachet + "/" + os.path.relpath(disc, dosar).replace("\\", "/"))
 						if instalat is not None and date is not None and hashlib.md5(date).hexdigest() != instalat:
 							semn = "omis: rescris local sha256 " + sha
 						elif instalat is None and parti[0] == FEL_TEME and disc == os.path.join(dosar, "skin.xml") and date is not None:
-							# skin.xml al temei, fara suma de comparat: continutul nu pleaca (ca la PXR1)
+							# Theme skin.xml, no sum to compare: content does not leave (as in PXR1).
 							semn = "omis: sursa neverificata sha256 " + sha
 					elif parti[0] == FEL_TEME and disc == os.path.join(dosar, "skin.xml") and date is not None:
-						# Fara original verificabil, hashul ramane distinct, continutul nu pleaca.
+						# Without verifiable original, hash remains distinct, content does not leave.
 						semn = "omis: sursa neverificata sha256 " + sha
 					if not semn.startswith("omis:"):
 						rez.date[rel] = date
@@ -1467,7 +1610,7 @@ def fisierePlugin(cale_plugin):
 					rez.identitate.append(identitate)
 				except OSError:
 					rel = cale_plugin + "/" + os.path.relpath(disc, dosar).replace("\\", "/")
-					# Nu se urmareste o legatura si nu se citeste tinta ei.
+					# Do not follow a link and do not read its target.
 					if os.path.islink(disc):
 						continue
 					rez.append((rel, 0, "omis: necitit", disc))
@@ -1483,9 +1626,9 @@ def fisierePlugin(cale_plugin):
 	return rez
 
 
-# HdsDeschidereAmanata il foloseste pentru jurnal; insotitoarele raportului nu mai trec prin el (REGULA 0, FPR6)
+# HdsDeschidereAmanata uses it for the log; report attachments no longer go through it (RULE 0, FPR6)
 def _faraSecrete(text):
-	"""Randurile cu o parola, un jeton sau o cheie cu valoare inlocuite, apoi masca datelor omului."""
+	"""Lines with a password, token, or key with value replaced, then user data mask."""
 	randuri = []
 	for rand in text.splitlines():
 		m = _SECRET_RAND.search(rand)
@@ -1494,8 +1637,8 @@ def _faraSecrete(text):
 
 
 def fisiereInsotitoare(cale_plugin):
-	"""[(calea pe receptor, marime, textul)] pentru INSOTITOARE[cale_plugin]: scriptul de la inceput (INSOTITOR_MAX),
-	jurnalul de la coada (JURNAL_INSOTITOR_MAX), fara secrete si cu datele omului ascunse; fara legaturi, fara binare."""
+	"""[(path on receiver, size, text)] for ATTACHMENTS[cale_plugin]: startup script (INSOTITOR_MAX), log
+	at the end (JURNAL_INSOTITOR_MAX), without secrets and with user data hidden; no links, no binaries."""
 	import glob
 	rez = []
 	for tipar in INSOTITOARE.get(cale_plugin, ()):
@@ -1524,18 +1667,18 @@ def fisiereInsotitoare(cale_plugin):
 
 
 def textInsotitoare(insotitoare):
-	"""Textul sectiunii [insotitoare]: "== <cale> (<marime> octeti)" si continutul, pentru fiecare fisier."""
+	"""Text of [companions] section: "== <path> (<size> bytes)" and content, for each file."""
 	return "\n\n".join("== %s (%d octeti)\n%s" % (cale, marime, text.rstrip("\n")) for cale, marime, text in insotitoare)
 
 
 def amprenta(fisiere):
-	"""sha256 al identitatii sortate: sursa reala, cu identitatea instalata pentru skin.xml din manifest."""
+	"""sha256 of sorted identity: real source, with installed identity for skin.xml from manifest."""
 	identitate = getattr(fisiere, "identitate", fisiere)
 	return hashlib.sha256("".join("%s %d %s\n" % f[:3] for f in identitate).encode("utf-8", "replace")).hexdigest()
 
 
 def pluginuriExterne(fara, pachete, versiuni):
-	"""Celelalte pluginuri externe instalate: "cale<TAB>pachet<TAB>versiune" (golurile de la sfarsit scoase)."""
+	"""Other installed external plugins: "path<TAB>package<TAB>version" (trailing spaces removed)."""
 	rez = []
 	for fel in FELURI:
 		try:
@@ -1554,7 +1697,7 @@ def pluginuriExterne(fara, pachete, versiuni):
 
 
 def surseOpkg():
-	"""Sursele din /etc/opkg/*.conf: "nume adresa", fara utilizator si parola in adresa."""
+	"""Sources from /etc/opkg/*.conf: "name address", without user and password in address."""
 	rez = []
 	try:
 		nume = sorted(n for n in os.listdir(_r(OPKG_CONF)) if n.endswith(".conf"))
@@ -1571,11 +1714,11 @@ def surseOpkg():
 
 
 def jurnalCurat(brut):
-	"""Ultimele JURNAL_RANDURI randuri ale jurnalului, fara randurile cu parole, chei si acces conditionat (regulile
-	jurnalelor beta testerilor), cu datele omului ascunse."""
+	"""Last JURNAL_RANDURI lines of the log, without lines with passwords, keys and conditional access
+	(beta tester log rules), with user data hidden."""
 	randuri = (brut or "").replace("\r", "").split("\n")
 	if len(brut or "") >= 16000 and len(randuri) > 1:
-		randuri = randuri[1:]             # inelul plin: primul rand e taiat
+		randuri = randuri[1:]             # full ring: first line is cut
 	try:
 		from Components import HdsBetaTester as B
 		pastrat = [r for r in randuri if not (B.esteDeAcces(r) or B._SECRET.search(r))]
@@ -1586,7 +1729,7 @@ def jurnalCurat(brut):
 
 
 def completeaza(raport):
-	"""Pe fir: tot ce se citeste de pe disc (antetul, [fisiere], [pluginuri_externe], [surse_opkg], [jurnal])."""
+	"""On thread: everything read from disk (header, [files], [pluginuri_externe], [surse_opkg], [log])."""
 	a = raport["antet"]
 	a["receptor_anonim"] = idAnonim()
 	a["model"] = model()
@@ -1617,7 +1760,7 @@ def completeaza(raport):
 
 
 def textRaport(antet, sectiuni):
-	"""Antetul (ANTET_CHEI), un rand gol, apoi [sectiune] cu continutul ei, despartite de un rand gol."""
+	"""Header (ANTET_CHEI), an empty line, then [section] with its content, separated by an empty line."""
 	randuri = ["%s=%s" % (k, unRand(antet.get(k, ""))) for k in ANTET_CHEI]
 	corp = "\n\n".join("[%s]\n%s" % (s, sectiuni.get(s, "").strip("\n")) if sectiuni.get(s, "").strip("\n")
 		else "[%s]" % s for s in SECTIUNI)
@@ -1628,7 +1771,7 @@ def textRaport(antet, sectiuni):
 
 
 def construieste(raport):
-	"""Textul raportului, cel mult CORP_MAX octeti: se taie intai [jurnal] (randurile vechi), apoi [fisiere]."""
+	"""Report text, at most CORP_MAX bytes: [log] is cut first (old lines), then [files]."""
 	sectiuni = dict(raport["sectiuni"])
 	text = textRaport(raport["antet"], sectiuni)
 	for s in ("insotitoare", "jurnal", "fisiere", "pluginuri_externe", "stiva"):
@@ -1643,7 +1786,7 @@ def construieste(raport):
 
 
 def pachetFisiere(fisiere):
-	"""tar.gz cu fisierele care intra (caile relative la Plugins/), sau None peste PACHET_MAX."""
+	"""tar.gz with files that go in (paths relative to Plugins/), or None over PACHET_MAX."""
 	alese = [f for f in fisiere if not f[2].startswith("omis:")]
 	if not isinstance(fisiere, _Fotografie) or not fisiere.completa or sum(f[1] for f in alese) > PACHET_MAX:
 		return None
@@ -1661,11 +1804,11 @@ def pachetFisiere(fisiere):
 	return date if len(date) <= PACHET_MAX else None
 
 
-# ------------------------------------------------------------------ trimiterea (pe fir)
+# ------------------------------------------------------------------ sending (on thread)
 
 def _posteazaHttp(url, date, antete, timp=TIMP_CERERE_S):
-	"""POST cu clientul raportului beta testerilor (urllib, certificatul verificat). (cod HTTP, raspunsul); cod 0 =
-	fara legatura."""
+	"""POST with beta tester report client (urllib, verified certificate). (HTTP code, response); code 0 = no
+	connection."""
 	from urllib.request import Request, urlopen
 	from urllib.error import HTTPError
 	h = {"User-Agent": "hdsatelit-receptor/1", "Accept": "application/json"}
@@ -1702,7 +1845,7 @@ TRIMIS, LASAT, MAI_TARZIU = "trimis", "lasat", "mai-tarziu"
 
 
 def hotarare(cod, raspuns):
-	"""TRIMIS (2xx cu ok), MAI_TARZIU (fara legatura, 5xx, 404, 408, 429: ramane in coada), LASAT (alt 4xx)."""
+	"""SENT (2xx with ok), MAI_TARZIU (no connection, 5xx, 404, 408, 429: remains in queue), LEFT (other 4xx)."""
 	if 200 <= cod < 300:
 		return TRIMIS if raspuns.get("ok") is True else LASAT
 	if cod == 0 or cod >= 500 or cod in (404, 408, 429):
@@ -1711,7 +1854,7 @@ def hotarare(cod, raspuns):
 
 
 def trimiteText(text):
-	"""(hotarare, raspunsul) pentru textul unui raport."""
+	"""(decision, response) for a report text."""
 	cod, octeti = _posteaza[0](SERVER + RUTA_RAPORT, gzip.compress(text.encode("utf-8")),
 		{"Content-Type": "text/plain; charset=utf-8", "Content-Encoding": "gzip"})
 	raspuns = _json(octeti)
@@ -1739,7 +1882,7 @@ def _valoareAntet(text, cheie):
 
 
 def dupaRaspuns(text, ce, raspuns, fisiere=None, activ=None):
-	"""Aceeasi fotografie cu raportul; la reincercare se verifica si lista, nu numai identitatea versiunii."""
+	"""Same snapshot as report; on retry, check list as well, not just version identity."""
 	activ = activ or (lambda: True)
 	if activ() and ce == TRIMIS and raspuns.get("vreau_fisierele") is True:
 		cale = _valoareAntet(text, "cale")
@@ -1754,8 +1897,8 @@ def dupaRaspuns(text, ce, raspuns, fisiere=None, activ=None):
 
 
 class Lucru(object):
-	"""Firul unui raport: jurnalul de cadere, completarea, trimiterea, pachetul, coada. .gata, .ok (True = serverul a
-	raspuns ok), .in_coada."""
+	"""Report thread: crash log, completion, sending, package, queue. .gata, .ok (True = server responded
+	ok), .in_coada."""
 
 	def __init__(self, raport):
 		self.raport = raport
@@ -1775,15 +1918,37 @@ class Lucru(object):
 		self.fir = FirFundal(target=lucreaza, name="hds-plugin-extern")
 
 	def start(self):
-		self.fir.start()
+		global _porniriRapoarte
+		try:
+			self.fir.start()
+		except RuntimeError as e:
+			if str(e) != "can't start new thread" or threading.current_thread() is not threading.main_thread():
+				raise
+			# Only the UI can arm the retry timer. Keep normal starts immediate.
+			try:
+				if _porniriRapoarte is None:
+					from Tools.HdsFirFundal import CoadaPornire
+					_porniriRapoarte = CoadaPornire(ERORI_PE_MINUT, 1, .1, ASTEPTARE_RASPUNS_S)
+				self.fir.start(amanator=_porniriRapoarte, la_esec=self._refuz)
+			except Exception as eroare:
+				self._refuz(self.fir, eroare)
+
+	def _refuz(self, fir, eroare):
+		self.ok = False
+		self.gata = True
+		antet = self.raport.get("antet", {})
+		st = _pluginuri.get(antet.get("plugin"))
+		if st is not None:
+			st["semnaturi"].discard(antet.get("semnatura"))
+		_jurnal("raport nepornit: %s" % type(eroare).__name__)
 
 	def run(self):
 		try:
 			if not self.activ():
 				return
 			nume = self.raport["antet"]["plugin"]
-			# PZI0612A: raportul pluginului care tine interfata isi termina pe fir stiva (randurile sursei) si jurnalul,
-			# fara jurnal de cadere (nu e o cadere)
+			# PZI0612A: report of the plugin holding the interface finishes stack (source lines) and log on thread,
+			# without crash log (not a crash).
 			pe_fir = self.raport.pop("pe_fir", None)
 			if pe_fir is not None:
 				pe_fir(self.raport)
@@ -1809,7 +1974,7 @@ class Lucru(object):
 			_jurnal("raportul: %r" % (e,))
 			self.ok = False
 		finally:
-			# Nu pastram pana la inchiderea interfetei octetii unei arhive deja trimise.
+			# Do not keep bytes of an already sent archive until interface closes.
 			self.raport.pop("fisiere", None)
 			self.gata = True
 			dupa = self.raport.pop("dupa", None)
@@ -1823,10 +1988,10 @@ class Lucru(object):
 		return not _coadaOprita[0] and self.ciclu == _cicluCoada[0]
 
 
-# ------------------------------------------------------------------ jurnalul de cadere (pe fir)
+# ------------------------------------------------------------------ crash log (on thread)
 
 def scrieJurnalText(text, acum=None, dosare=None):
-	"""enigma2_crash_<ora>.log (ca bsod.cpp si mytest.py), in primul dosar care se poate scrie. Calea, sau None."""
+	"""enigma2_crash_<time>.log (like bsod.cpp and mytest.py), in the first writable folder. Path, or None."""
 	acum = time.time() if acum is None else acum
 	for dosar in (dosare or (_r(DOSAR_JURNALE), _r(DOSAR_REZERVA))):
 		try:
@@ -1836,7 +2001,7 @@ def scrieJurnalText(text, acum=None, dosare=None):
 			for _i in range(10):
 				cale = os.path.join(dosar, "enigma2_crash_%d.log" % ora)
 				try:
-					# "x": nu scrie peste jurnalul altei caderi din aceeasi secunda
+					# "x": do not overwrite another crash log from the same second.
 					with open(cale, "x", encoding="utf-8", errors="backslashreplace") as f:
 						f.write(text)
 					return cale
@@ -1847,7 +2012,7 @@ def scrieJurnalText(text, acum=None, dosare=None):
 	return None
 
 
-# ------------------------------------------------------------------ coada (pe fir)
+# ------------------------------------------------------------------ queue (on thread)
 
 _NUME_COADA = re.compile(r"\A(\d{10,})-([0-9a-f]{32})-(\d+)\.txt\.gz\Z")
 _lacatCoada = threading.RLock()
@@ -1857,7 +2022,7 @@ _coadaOprita = [False]
 
 
 def coada():
-	"""[(nume, ora, cheie, incercari)] din DOSAR_COADA, cel mai vechi intai."""
+	"""[(name, time, key, attempts)] from DOSAR_COADA, oldest first."""
 	try:
 		_caleFaraLegaturi(_r(DOSAR_COADA))
 		nume = os.listdir(_r(DOSAR_COADA))
@@ -1873,7 +2038,7 @@ def coada():
 
 
 def puneInCoada(text, cheie, acum=None):
-	"""Raportul netrimis in coada; cele mai vechi ies peste COADA_MAX rapoarte sau COADA_OCTETI. True daca a ramas."""
+	"""Unsent report in queue; oldest ones exit after COADA_MAX reports or COADA_OCTETI. True if it remained."""
 	dosar = _r(DOSAR_COADA)
 	nume = "%d-%s-0.txt.gz" % (int(time.time() if acum is None else acum), cheie)
 	if not re.fullmatch(r"[0-9a-f]{32}", cheie):
@@ -1931,8 +2096,8 @@ def _sterge(nume):
 
 
 def trimiteCoada(activ=None):
-	"""O trecere prin coada: trimis sau refuzat -> sters; altfel o incercare in plus (dupa COADA_INCERCARI, sters).
-	(trimise, ramase)."""
+	"""A pass through the queue: sent or refused -> deleted; otherwise one extra attempt (after COADA_INCERCARI, deleted).
+	(sent, remaining)."""
 	trimise = 0
 	activ = activ or (lambda: True)
 	for n, ora, cheie, incercari in coada():
@@ -1958,7 +2123,7 @@ def trimiteCoada(activ=None):
 			break
 		with _lacatCoada:
 			try:
-				# Un raport inlocuit cat HTTP astepta ramane pentru trecerea urmatoare.
+				# A report replaced while HTTP was waiting remains for the next pass.
 				if _stareFisier(os.lstat(cale)) != stare:
 					continue
 				if ce == MAI_TARZIU and incercari + 1 < COADA_INCERCARI:
@@ -1973,10 +2138,10 @@ def trimiteCoada(activ=None):
 	return trimise, len(coada())
 
 
-# FRZ 0.7.7 (pachetul de testeri 2445, Vu+ Uno 4K SE 0.7.6: firul interfetei 5,1 s in os.listdir <- coada <- porneste, la 20 s
-# dupa pornire, cand memoria interna e ocupata de pornirea tuturor): dosarul cozii nu se mai citeste pe firul interfetei. porneste
-# pune ceasul fara sa citeasca nimic; la fiecare tic firul cozii trimite ce gaseste si spune cate au ramas, iar ceasul se opreste
-# la ticul de dupa o coada goala.
+# FRZ 0.7.7 (tester package 2445, Vu+ Uno 4K SE 0.7.6: interface thread 5.1 s in os.listdir <- queue <- start, 20 s after
+# boot, when internal memory is occupied by booting everything): queue folder is no longer read on interface thread. start sets
+# timer without reading anything; at each tick the queue thread sends what it finds and says how many remain, and timer stops at
+# the tick after an empty queue.
 _coadaGoala = [False]
 
 
@@ -1997,8 +2162,8 @@ def _lucruCoada(ciclu=None):
 
 
 def porneste():
-	"""Din mytest.py, la pornirea interfetei: ceasul de COADA_PAS_MS, fara sa citeasca dosarul cozii aici (firul lui il
-	citeste la primul tic si opreste ceasul daca e gol). Nu arunca."""
+	"""From mytest.py, at interface startup: COADA_PAS_MS clock, without reading the queue folder here (its thread reads it
+	at the first tick and stops the clock if empty). Does not throw."""
 	try:
 		_coadaOprita[0] = False
 		_pornesteCeasCoada()
@@ -2007,20 +2172,26 @@ def porneste():
 
 
 def _opresteFirele():
-	"""La iesirea interpretorului nu mai atingem obiectele interfetei."""
+	"""At interpreter exit, do not touch interface objects anymore."""
 	_coadaOprita[0] = True
 	_cicluCoada[0] += 1
 
 
 def opreste():
-	"""Pe firul interfetei: invalideaza lucrul si mesajele vechi, fara join sau citiri de pe disc."""
+	"""On interface thread: invalidate work and old messages, without join or disk reads."""
+	global _porniriRapoarte
 	_opresteFirele()
+	_actiuneEsuata[0] = None
+	if _porniriRapoarte is not None:
+		_porniriRapoarte.opreste()
+		_porniriRapoarte = None
 	for loc in (_ceasCoada, _ceas):
 		if loc[0] is not None:
 			loc[0].stop()
 			loc[0] = None
 	_asteptari[:] = []
 	_deInchis[0] = False
+	_iesireAJPan[0] = None
 
 
 atexit.register(_opresteFirele)
@@ -2029,7 +2200,7 @@ atexit.register(_opresteFirele)
 def _pornesteCeasCoada():
 	if _coadaOprita[0]:
 		return
-	_coadaGoala[0] = False      # un raport nou in coada: ceasul nu se mai opreste dupa ce a vazut-o goala
+	_coadaGoala[0] = False      # A new report in queue: timer no longer stops after seeing it empty.
 	if _ceasCoada[0] is None:
 		from enigma import eTimer
 		t = eTimer()
@@ -2044,7 +2215,7 @@ def _ticCoada():
 	if _firCoada[0] is not None and _firCoada[0].is_alive():
 		return
 	if _coadaGoala[0]:
-		# firul a gasit coada goala la ticul de dinainte (FRZ 0.7.7: fara os.listdir pe firul interfetei)
+		# Thread found queue empty at the previous tick (FRZ 0.7.7: no os.listdir on interface thread).
 		_ceasCoada[0].stop()
 		_ceasCoada[0] = None
 		return
@@ -2057,18 +2228,26 @@ def _ticCoada():
 		_lucruCoada(ciclu)
 	fir = FirFundal(target=lucreaza, name="hds-plugin-coada")
 	_firCoada[0] = fir
-	fir.start()
+	try:
+		fir.start()
+	except RuntimeError as e:
+		_firCoada[0] = None
+		if str(e) != "can't start new thread":
+			raise
+		# The repeating timer will retry. Leave the on-disk queue untouched.
+		_jurnal("coada rapoartelor asteapta un fir disponibil")
+		return
 
 
-# ------------------------------------------------------------------ mesajul si ecranul ramas pe jumatate (firul enigma2)
+# ------------------------------------------------------------------ message and screen left halfway (enigma2 thread)
 
 def textCauza(cod):
 	return {
 		"octeti-text": _("Pluginul a fost scris pentru alt fel de imagine și nu înțelege încă un răspuns al receptorului."),
-		# MI9 (TODO NB2 15.11 11:27): imaginea traduce singura pluginurile de Python 2 (la import si din sursa, la citirea
-		# listei); cauza python2 la rulare inseamna o parte pe care traducerea n-a prins-o
+		# MI9 (TODO NB2 15.11 11:27): image translates Python 2 plugins itself (on import and from source, when reading
+		# list); python2 cause at runtime means a part that translation didn't catch.
 		"python2": _("Pluginul are o parte scrisă pentru imaginile vechi (Python 2), pe care imaginea nu a putut-o traduce singură."),
-		# TRD6: traducerea intregului plugin a pornit dupa eroare; mesajul de dupa vine din anuntaTraducere
+		# TRD6: translation of the entire plugin started after error; message after comes from anuntaTraducere.
 		"python2-traducere": _("Pluginul are o parte scrisă pentru imaginile vechi (Python 2). Imaginea îl traduce acum și îți spune când îl poți deschide din nou."),
 		"modul-lipsa": _("Pluginului îi lipsește o componentă de care are nevoie."),
 		"tema": _("Pluginul cere un ecran pe care tema de acum nu îl are."),
@@ -2079,7 +2258,7 @@ def textCauza(cod):
 
 
 def textMesaj(nume, cod, primit):
-	"""Titlul, cauza, "Receptorul merge mai departe." si fraza echipei (primit: serverul a raspuns ok)."""
+	"""Title, cause, "The receiver continues." and team phrase (received: server responded ok)."""
 	echipa = _("Echipa HD Satelit a primit datele erorii și va încerca să o rezolve.") if primit else \
 		_("Datele erorii ajung la echipa HD Satelit imediat ce receptorul are internet.")
 	text = "%s\n%s %s %s" % (_("Pluginul extern %s a avut o eroare.") % nume, textCauza(cod),
@@ -2088,16 +2267,16 @@ def textMesaj(nume, cod, primit):
 	return "%s\n%s" % (text, vpn) if vpn else text
 
 
-# 0.8.1 (TODO 17.11 16:04, AS62, GigaBlue UHD Trio 4K): omul pusese pluginul extern Wireguard (facut pentru alt Python, nu
-# porneste) ca sa aiba VPN, desi imaginea are VPN-ul ei. Un plugin al altora cu "vpn", "wireguard" sau "openvpn" in nume care
-# nu merge primeste in motiv (lista pluginurilor care nu se pot deschide, pe televizor si in web) si in mesajul erorii drumul
-# spre VPN-ul imaginii; numai cand imaginea chiar il are (SystemInfo["HdsVpn"]: programele openvpn sau wg).
+# 0.8.1 (TODO 17.11 16:04, AS62, GigaBlue UHD Trio 4K): user had installed external plugin Wireguard (made for different
+# Python, doesn't start) to have VPN, even though image has its own VPN. A third-party plugin with "vpn", "wireguard", or "openvpn"
+# in name that doesn't work receives in reason (list of plugins that cannot be opened, on TV and web) and in error message
+# the path to image's VPN; only when image actually has it (SystemInfo["HdsVpn"]: openvpn or wg programs).
 _PLUGIN_VPN = re.compile(r"(?i)vpn|wireguard|openvpn|wg-quick")
 
 
 def sugestieVpn(nume, cale=""):
-	"""Randul care trimite la VPN-ul imaginii pentru un plugin VPN strain care nu merge; "" cand nu se potriveste
-	(alt fel de plugin, plugin al imaginii, imagine fara programele VPN). Nu arunca."""
+	"""Line pointing to the image VPN for an incompatible third-party VPN plugin; "" when it doesn't match
+	(different plugin type, image plugin, image without VPN programs). Do not discard."""
 	try:
 		if not _PLUGIN_VPN.search("%s %s" % (nume or "", cale or "")):
 			return ""
@@ -2112,17 +2291,17 @@ def sugestieVpn(nume, cale=""):
 		return ""
 
 
-# TDN0112S (TODO 15.11 11:05, MCX, raportul de plugin 641467, SF8008 0.7.5): omul copiase din alta imagine pluginul de
-# pornire Kodi (Extensions/Kodi, numai .pyc de Python 3.13), care nu poate rula aici, desi imaginea are Media Center (Kodi)
-# in Aplicatii (regula 12.11 20:28: intai ce avem noi). Un plugin al altora cu "kodi" in nume sau in cale care nu se incarca
-# sau cade primeste, langa motiv (lista pluginurilor care nu se pot deschide, pe televizor si in web) si in mesajul erorii,
-# drumul spre Media Center; numai cand cardul Media Center se vede in Aplicatii (instalat sau in feedul modelului).
+# TDN0112S (TODO 15.11 11:05, MCX, plugin report 641467, SF8008 0.7.5): user copied the Kodi startup plugin from another
+# image (Extensions/Kodi, Python 3.13 .pyc only), which cannot run here, even though the image has Media Center (Kodi) in
+# Applications (rule 12.11 20:28: our own first). A third-party plugin with "kodi" in the name or path that fails to load or
+# crashes receives, alongside the reason (list of plugins that cannot be opened, on TV and web) and in the error message, the
+# path to Media Center; only when the Media Center card is visible in Applications (installed or in the model feed).
 _PLUGIN_KODI = re.compile(r"(?i)kodi")
 
 
 def sugestieMediaCenter(nume, cale=""):
-	"""Randul care trimite la Media Center din Aplicatii pentru un plugin Kodi strain care nu merge; "" cand nu se
-	potriveste (alt fel de plugin, Media Center al nostru, card nevazut pe acest model). Nu arunca."""
+	"""Line pointing to Media Center from Applications for an incompatible third-party Kodi plugin; "" when it doesn't
+	match (different plugin type, our Media Center, card not seen on this model). Do not discard."""
 	try:
 		text = "%s %s" % (nume or "", cale or "")
 		if not _PLUGIN_KODI.search(text) or "HdsMediaCenter" in text:
@@ -2140,7 +2319,7 @@ def sugestieMediaCenter(nume, cale=""):
 		catalog = None
 		try:
 			from Components import HdsExtensiiLucru as L
-			catalog = L.catalogLaZi()   # numai catalogul tinut minte; listele opkg nu se citesc pe firul interfetei
+			catalog = L.catalogLaZi()   # Only the cached directory; opkg lists are not read on the interface thread.
 		except Exception:
 			pass
 		if A.stareMagazin(card, catalog) not in (A.INSTALAT, A.ACTUALIZARE, A.DISPONIBIL):
@@ -2151,20 +2330,20 @@ def sugestieMediaCenter(nume, cale=""):
 
 
 def sugestie(nume, cale=""):
-	"""Drumul spre ce are imaginea in locul pluginului strain care nu merge (VPN-ul, Media Center); "" daca nu e cazul."""
+	"""Path to what the image has instead of the incompatible third-party plugin (VPN, Media Center); "" if not applicable."""
 	return sugestieVpn(nume, cale) or sugestieMediaCenter(nume, cale)
 
 
 def textTraducere(nume, tradus):
-	"""TRD6: mesajul de dupa traducerea ceruta de o eroare python2 la rulare."""
+	"""TRD6: message after the translation requested by a python2 runtime error."""
 	if tradus:
 		return _("Imaginea a tradus pluginul extern %s din Python 2. Deschide-l din nou.") % nume
 	return _("Imaginea nu a putut traduce singură pluginul extern %s din Python 2. Echipa HD Satelit are datele erorii.") % nume
 
 
 def anuntaTraducere(nume, tradus):
-	"""TRD6: din Components/HdsPython2Traducere.py (pe firul interfetei, la citirea listei), dupa traducerea ceruta de o eroare
-	python2 la rulare: mesajul pentru om, aratat de ceasul mesajelor (dupaEroare). Nu arunca."""
+	"""TRD6: from Components/HdsPython2Traducere.py (on the interface thread, when reading the list), after the translation requested by a
+	python2 runtime error: message for the user, shown by the message clock (dupaEroare). Do not discard."""
 	try:
 		_anunturiTraducere.append((nume, bool(tradus)))
 		_jurnal("pluginul extern %s: %s" % (nume, "tradus din Python 2 dupa eroare" if tradus else "netradus dupa eroare"))
@@ -2182,7 +2361,7 @@ def _sesiune():
 
 
 def _programeaza():
-	"""Dupa ce C++ termina apelul: ecranul ramas pe jumatate, apoi mesajele care asteapta raspunsul serverului."""
+	"""After C++ finishes the call: screen left halfway, then messages waiting for the server response."""
 	if _coadaOprita[0]:
 		return
 	if _ceas[0] is None:
@@ -2194,18 +2373,22 @@ def _programeaza():
 
 
 def dupaEroare(sesiune=None, mono=None):
-	"""Ceasul de pe firul enigma2. True daca mai are de asteptat (ceasul porneste din nou)."""
+	"""Clock on the enigma2 thread. True if it still has to wait (clock restarts)."""
 	if _coadaOprita[0]:
 		return False
 	sesiune = sesiune or _sesiune()
-	if _deInchis[0]:
+	if _deInchis[0] or _iesireAJPan[0] is not None:
 		_deInchis[0] = False
+		iesire, _iesireAJPan[0] = _iesireAJPan[0], None
 		if sesiune is not None:
 			try:
-				inchideEcranPeJumatate(sesiune)
+				if not inchideEcranPeJumatate(sesiune) and iesire is not None:
+					if sesiune.current_dialog is iesire and sesiune.in_exec and iesire.execing:
+						sesiune.close(iesire)
 			except Exception as e:
-				_jurnal("ecranul ramas pe jumatate: %r" % (e,))
+				_jurnal("closing dialog after plugin error: %r" % (e,))
 	mono = time.monotonic() if mono is None else mono
+	_inchideActiune(sesiune)
 	for a in list(_asteptari):
 		lucru = a["lucru"]
 		if a["arata"] and (lucru.gata or mono >= a["termen"]):
@@ -2226,7 +2409,7 @@ def dupaEroare(sesiune=None, mono=None):
 					_pornesteCeasCoada()
 				except Exception as e:
 					_jurnal("coada rapoartelor: %r" % (e,))
-	# TRD6: mesajul de dupa traducere vine dupa mesajul erorii aceluiasi plugin, nu inaintea lui
+	# TRD6: the message after translation comes after the error message of the same plugin, not before it.
 	in_asteptare = set(a["nume"] for a in _asteptari if a["arata"])
 	for anunt in list(_anunturiTraducere):
 		nume, tradus = anunt
@@ -2245,8 +2428,8 @@ def dupaEroare(sesiune=None, mono=None):
 
 
 def inchideEcranPeJumatate(sesiune):
-	"""Ecranul curent a cazut cand pornea (semnul pus de Session.open): se inchide, omul ramane in cel de dinainte.
-	True daca s-a inchis."""
+	"""The current screen crashed while opening (flag set by Session.open): it closes, the user remains in the previous
+	one. True if it closed."""
 	ecran = getattr(sesiune, "current_dialog", None)
 	if ecran is None or not getattr(ecran, "hdsDeschidereEsuata", False):
 		return False

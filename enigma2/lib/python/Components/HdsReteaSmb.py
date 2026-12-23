@@ -2,16 +2,16 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsReteaSmb.py: lista dosarelor partajate ale unui calculator cu Windows sau ale unui NAS (Components/HdsStocareRetea,
-# "Alege dosarul"), fara programe in plus: un client SMB2 mic, numai pentru atat.
-#   - SMB 2.0.2 si 2.1 (dialectele pe care le primeste orice Windows si Samba de azi; montarea insasi foloseste SMB 3
-#     din nucleu), cu semnarea HMAC-SHA256 cand serverul o cere (Windows 11 o cere din 24H2);
-#   - autentificarea NTLMv2 in SPNEGO (MD4 scris aici: OpenSSL 3 nu il mai da implicit), fara schimbul de cheie;
-#     fara utilizator: o sesiune anonima (multe servere nu dau atunci lista);
-#   - IPC$, conducta srvsvc, DCE/RPC: BIND, apoi NetrShareEnum (opnum 15, nivelul 1); se pastreaza dosarele de disc
-#     obisnuite (fara IPC$, imprimante si dosarele ascunse cu $).
-# Parola ramane in memorie numai cat dureaza cererea; nimic nu se scrie in jurnal.
-# Fisierul nu importa nimic din enigma2: probele de pe PC il folosesc direct (test_stocare_retea.py, cu Samba).
+# HdsReteaSmb.py: list of shared folders of a Windows computer or NAS (Components/HdsStocareRetea, "Choose
+# folder"), without extra programs: a small SMB2 client, only for this.
+#   - SMB 2.0.2 and 2.1 (dialects accepted by any current Windows and Samba; the mounting itself uses SMB 3 from the kernel),
+#     with HMAC-SHA256 signing when the server requires it (Windows 11 requires it since 24H2);
+#   - NTLMv2 authentication in SPNEGO (MD4 written here: OpenSSL 3 no longer provides it by default), without key exchange;
+#     no user: an anonymous session (many servers do not provide the list then);
+#   - IPC$, srvsvc pipe, DCE/RPC: BIND, then NetrShareEnum (opnum 15, level 1); regular disk folders are kept (excluding
+#     IPC$, printers, and hidden folders with $). The password
+# remains in memory only for the duration of the request; nothing is written to the
+# log. The file imports nothing from enigma2: PC tests use it directly (test_stocare_retea.py, with Samba).
 
 import hashlib
 import hmac
@@ -36,7 +36,7 @@ STEAGURI_NTLM = 0x00000001 | 0x00000004 | 0x00000010 | 0x00000200 | 0x00008000 |
 
 
 class EroareSmb(IOError):
-	"""cod: acces (parola gresita sau fara drept), server, nesuportat, alta"""
+	"""code: access (wrong password or no rights), server, unsupported, other"""
 
 	def __init__(self, cod, text=""):
 		IOError.__init__(self, text or cod)
@@ -92,7 +92,7 @@ def mesajNegociere():
 
 
 def desfaProvocare(date):
-	"""CHALLENGE_MESSAGE -> (provocarea serverului, informatiile tintei, steagurile) sau EroareSmb."""
+	"""CHALLENGE_MESSAGE -> (server challenge, target info, flags) or EroareSmb."""
 	i = date.find(b"NTLMSSP\x00")
 	if i < 0 or len(date) < i + 48:
 		raise EroareSmb("alta", "NTLM fara provocare")
@@ -106,7 +106,7 @@ def desfaProvocare(date):
 
 
 def _timpInfo(info):
-	"""MsvAvTimestamp (7) din informatiile tintei, sau None."""
+	"""MsvAvTimestamp (7) from target info, or None."""
 	i = 0
 	while i + 4 <= len(info):
 		ident, lung = struct.unpack("<HH", info[i:i + 4])
@@ -119,7 +119,7 @@ def _timpInfo(info):
 
 
 def mesajAutentificare(utilizator, parola, domeniu, provocare, info, steaguri, client=None, timp=None):
-	"""AUTHENTICATE_MESSAGE (NTLMv2) -> (mesajul, cheia sesiunii)."""
+	"""AUTHENTICATE_MESSAGE (NTLMv2) -> (message, session key)."""
 	client = client or os.urandom(8)
 	if not utilizator:
 		lm, nt, cheie = b"", b"", b"\x00" * 16
@@ -225,7 +225,7 @@ class Smb2(object):
 			if r[:4] != b"\xfeSMB":
 				raise EroareSmb("alta", "raspuns SMB2 de neinteles")
 			stare = struct.unpack("<I", r[8:12])[0]
-			if stare == 0x00000103:      # STATUS_PENDING: raspunsul adevarat vine dupa
+			if stare == 0x00000103:      # STATUS_PENDING: the actual response comes later
 				continue
 			return stare, r
 
@@ -254,7 +254,7 @@ class Smb2(object):
 			raise EroareSmb("acces" if stare in STATUS_LOGON else "alta", "sesiunea: 0x%08x" % stare)
 		self.cheie = cheie
 		flags = struct.unpack("<H", r[66:68])[0]
-		if flags & 0x0003:      # oaspete sau sesiune nula: fara semnare
+		if flags & 0x0003:      # guest or null session: no signing
 			self.semneaza = False
 		elif self.semneaza and not utilizator:
 			raise EroareSmb("acces", "serverul cere semnarea, deci un cont")
@@ -312,7 +312,7 @@ def _sirNdr(text):
 
 def rpcShareEnum(gazda, apel=2):
 	stub = struct.pack("<I", 0x00020000) + _sirNdr(u"\\\\" + gazda)
-	stub += struct.pack("<IIIII", 1, 1, 0x00020004, 0, 0)       # nivelul 1, containerul gol
+	stub += struct.pack("<IIIII", 1, 1, 0x00020004, 0, 0)       # level 1, empty container
 	stub += struct.pack("<I", 0xFFFFFFFF)                          # PreferedMaximumLength
 	stub += struct.pack("<II", 0x00020008, 0)                      # ResumeHandle
 	corp = struct.pack("<IHH", len(stub), 0, 15) + stub
@@ -329,7 +329,7 @@ def _citesteSir(date, i):
 
 
 def desfaShareEnum(raspuns):
-	"""Raspunsul NetrShareEnum (cu antetul DCE/RPC) -> [(nume, tip, comentariu)]."""
+	"""NetrShareEnum response (with DCE/RPC header) -> [(name, type, comment)]."""
 	if len(raspuns) < 24 or raspuns[2] != 2:
 		raise EroareSmb("alta", "DCE/RPC: nu e raspuns")
 	date = raspuns[24:]
@@ -357,13 +357,13 @@ def desfaShareEnum(raspuns):
 
 
 def dosareDeDisc(intrari):
-	"""Numai dosarele de disc obisnuite: fara IPC$, imprimante, dosarele de administrare si cele ascunse (cu $)."""
+	"""Only regular disk folders: excluding IPC$, printers, administrative folders, and hidden ones (with $)."""
 	return [n for n, tip, _c in intrari if (tip & 0xFFFF) == 0 and not tip & 0x80000000 and n and
 		not n.endswith(u"$")]
 
 
 def partajari(gazda, utilizator=u"", parola=u"", port=445, termen=TERMEN_S):
-	"""Dosarele partajate ale serverului (lista de nume) sau EroareSmb (cu .cod)."""
+	"""Server shared folders (list of names) or EroareSmb (with .code)."""
 	domeniu = u""
 	if u"\\" in (utilizator or u""):
 		domeniu, utilizator = utilizator.split(u"\\", 1)
@@ -387,7 +387,7 @@ def partajari(gazda, utilizator=u"", parola=u"", port=445, termen=TERMEN_S):
 		if len(ack) < 3 or ack[2] != 12:
 			raise EroareSmb("nesuportat", "srvsvc: legatura refuzata")
 		c.scrie(fid, rpcShareEnum(gazda))
-		# un raspuns mai mare decat fragmentul DCE/RPC vine in mai multe fragmente: lipite intr-unul singur
+		# a response larger than the DCE/RPC fragment comes in multiple fragments: glued into one
 		raspuns = c.citeste(fid)
 		bucati = [raspuns]
 		while len(bucati[-1]) >= 4 and not bucati[-1][3] & 0x02 and len(bucati) < 64:

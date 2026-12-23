@@ -2,69 +2,69 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsEcranRadio.py: ecranul radio pe tot ecranul.
+# HdsEcranRadio.py: full-screen radio screen.
 #
-# Cand merge un post de radio, sub bara si sub toate celelalte ferestre sta o fereastra opaca pe tot ecranul cu tot ce
-# se afla din semnal: sigla si numele postului, furnizorul, satelitul si numarul din lista, emisiunea de acum (cu cat
-# a trecut din ea) si urmatoarele, textul radio (RDS), piesa si artistul (RT+), semnul RaSS, sunetul (codec, debit,
-# esantionare, mod, limba), transponderul, semnalul si ceasul, plus vizualizatorul ales (Components/HdsRadioDesen.py),
-# hranit numai de sunetul adevarat al postului (Components/HdsRadioAnaliza.py). Datele vin din Components/HdsRadioDate.py,
-# aceleasi ca in pagina web /radio.
+# When a radio station is playing, an opaque full-screen window sits below the bar and all other windows with
+# all signal data: station logo and name, provider, satellite and list number, current show (with elapsed time)
+# and next ones, radio text (RDS), song and artist (RT+), RaSS sign, audio (codec, bitrate, sampling, mode,
+# language), transponder, signal, and clock, plus the chosen visualizer (Components/HdsRadioDesen.py), fed only
+# by the station's actual audio (Components/HdsRadioAnaliza.py). Data comes from Components/HdsRadioDate.py, the
+# same as on the /radio web page.
 #
-# Cand se arata: dupa serviciul care merge (evStart), nu dupa o tasta, deci la fel din lista radio, din cautare, din
-# web, din cifre si din temporizatoare. La un canal TV, la oprirea serviciului si in standby se ascunde. Setarea
-# „Ecranul radio pe tot ecranul” (config.hds_radio.ecran, Components/HdsRadioSetari.py) il opreste cu totul.
+# When shown: after the running service (evStart), not after a key, so the same from radio list, search, web,
+# digits, and timers. On a TV channel, it hides when the service stops and in standby. The "Full-screen
+# radio screen" setting (config.hds_radio.ecran, Components/HdsRadioSetari.py) disables it entirely.
 #
-# Tastele (harta HartaRadio din Screens/InfoBar.py, pornita numai cat merge un post de radio):
-# - OK: lista de canale pe radio; OK tinut apasat (0,7 s): optiunile ecranului radio (vizualizatorul, culorile,
-#   programul postului cand il transmite, setarile, „Ascunde ecranul radio”). Apasarea lunga se afla din ascultatorul global de taste (apasare si
-#   eliberare), deci nu cere nimic nou in data/keymap.xml; setarile sunt si in Meniu > Audio > Ecranul radio;
-# - stanga / dreapta: postul anterior / urmator din lista radio (lista barei cand e pe radio, altfel lista radio
-#   aleasa ultima data, config.radio.lastroot); sus / jos: lista radio;
-# - GALBEN: vizualizarea urmatoare; ALBASTRU: culorile urmatoare. Numele alegerii apare cateva secunde peste bare,
-#   iar sub bare un rand mic arata tastele. Alegerea ramane in setari (fisierul se scrie o data, la cateva secunde
-#   dupa ultima apasare, nu la fiecare). Albastrul deschide altfel extensiile la eliberare (InfobarExtensions, „b”),
-#   iar pe telecomanda Viper galbenul deschide la eliberare pistele audio (InfobarAudioSelectionActions,
-#   „audioSelection”, „b”): dupa o apasare prinsa de ecranul radio, eliberarea tastei e oprita aici. Tasta AUDIO
-#   (audioSelectionPressed / Released / Long) nu e in harta si merge ca inainte;
-# - EXIT: inchide bara daca e deschisa, altfel ascunde ecranul radio pana la urmatorul post sau pana la OK.
-# OK pe un post de radio in lista de canale porneste postul si inchide lista (Screens/ChannelSelection.py cheama
-# okDinLista), deci ecranul radio apare pe tot ecranul, chiar daca fusese ascuns cu EXIT.
+# Keys (HartaRadio map from Screens/InfoBar.py, active only while a radio station is playing):
+# - OK: channel list on radio; OK held down (0,7 s): radio screen options (visualizer, colors, station
+#   program when broadcast, settings, "Hide radio screen"). Long press is found from global key listener (press and release), so
+#   it requires nothing new in data/keymap.xml; settings are also in Menu > Audio > Radio screen;
+# - left / right: previous / next station from radio list (bar list when on radio, otherwise last selected
+#   radio list, config.radio.lastroot); up / down: radio list;
+# - YELLOW: next visualization; BLUE: next colors. Selection name appears for a few seconds over bars, and
+#   under bars a small row shows keys. Selection remains in settings (file is written once, a few seconds
+#   after last press, not every time). Blue opens extensions differently on release (InfobarExtensions, "b"),
+#   and on Viper remote yellow opens audio tracks on release (InfobarAudioSelectionActions,
+#   "audioSelection", "b"): after a press caught by radio screen, key release is stopped here. AUDIO key
+#   (audioSelectionPressed / Released / Long) is not in map and works as before;
+# - EXIT: closes the bar if open, otherwise hides the radio screen until the next station or until OK. OK on a
+# radio station in the channel list starts the station and closes the list (Screens/ChannelSelection.py calls
+# okDinLista), so the radio screen appears full-screen, even if it had been hidden with EXIT.
 #
-# Randul „Piesa” si textul radio: pe unul sau doua randuri intregi, niciodata taiate; barele coboara cat trebuie
-# (fara sa urce peste texte). Cand postul da mai putine emisiuni urmatoare decat randurile din skin, textele urca sub
-# ultima emisiune aratata. Textele vin din Components/HdsRdsText.py (numai mesaje anuntate de decodor, text valid; la
-# AAC si din elementul DSE al cadrelor, lib/dvb/radiotext.cpp).
+# "Song" row and radio text: on one or two full rows, never cut; bars move down as needed (without going over
+# texts). When the station provides fewer next shows than rows in the skin, texts move up below the last shown
+# show. Texts come from Components/HdsRdsText.py (only messages announced by the decoder, valid text; for AAC also
+# from the DSE element of frames, lib/dvb/radiotext.cpp).
 #
-# Jos, semnalul si calitatea ca bare, cu aceleasi valori si aceleasi cuvinte ca pe bara de la TV
-# (Converter/HdsSignal, Converter/HdsCommon), plus sistemul si accesul in cuvinte. O valoare pe care tunerul nu o da isi
-# ascunde bara, procentul si cuvantul; ce ramane se strange la stanga, iar textul randului ia tot locul pana la satelit.
+# Bottom, signal and quality as bars, with the same values and words as on the TV bar
+# (Converter/HdsSignal, Converter/HdsCommon), plus system and access in words. A value the tuner does not provide hides its
+# bar, percentage, and word; what remains shrinks to the left, and the row text takes all the space up to the satellite.
 #
-# Arderea ecranului: fereastra se muta o data pe minut cu cativa pixeli, pe un drum inchis de cel mult 16 px; ea are in
-# skin 16 px in plus in fiecare directie, deci ecranul ramane acoperit la orice pas. Dupa atatea minute fara nicio tasta
-# (implicit 10) ramane numai un bloc mic (numele, piesa, ceasul, barele mici si mai inchise) care se muta incet pe
-# ecran. Orice tasta aduce ecranul intreg (ascultatorul global de taste nu le opreste).
+# Screen burn-in: the window moves once per minute by a few pixels, on a closed path of at most 16 px; it has 16 px extra
+# in each direction in the skin, so the screen remains covered at every step. After so many minutes without any key
+# (default 10) only a small block remains (name, song, clock, small and darker bars) which moves slowly on the screen.
+# Any key brings back the full screen (the global key listener does not stop them).
 #
-# Asezarea: cand postul nu transmite nici program, nici text radio, barele iau si locul acelor randuri (zona
-# „zonaBareMari” din skin); fara sigla pe disc, numele postului ia si locul casetei siglei.
+# Layout: when the station transmits neither program nor radio text, bars also take the place of those rows ("zonaBareMari"
+# area in the skin); without a disc logo, the station name also takes the place of the logo box.
 #
-# Lista radio separata (ChannelSelectionRadio) e si ea InfoBarBase: cat e deschisa, posturile alese in ea sunt tot ale
-# barei (_barPrincipala), iar la inchiderea ei starea se potriveste din nou cu ce merge (dupaListaRadio).
+# The separate radio list (ChannelSelectionRadio) is also InfoBarBase: while open, stations chosen in it are still the
+# bar's (_barPrincipala), and upon closing it, the state matches what is playing again (dupaListaRadio).
 #
-# Procesorul: ceasul cadrelor merge numai cat bara e fereastra din fata si vizualizatorul are date; analizorul se
-# opreste cand ecranul nu se vede (dupa 5 s) si nu l-a cerut nici pagina web in ultimele 5 s. Pe disc nu se scrie nimic
-# in timpul ascultarii; setarile se scriu numai cand omul le schimba.
+# Processor: the frame clock runs only while the bar is the front window and the visualizer has data; the analyzer stops
+# when the screen is not visible (after 5 s) and the web page hasn't requested it in the last 5 s. Nothing is written to disk
+# during listening; settings are written only when the user changes them.
 #
-# Canalele TV numai cu sunet (0.7.5): cand urmaritorul ecranului negru (Components/HdsEcranNegru.py, verdictul
-# NUMAI_SUNET) afla ca un canal TV (DVB sau IPTV) nu are pista video, dar are sunet, Screens/HdsEcranNegru.py cheama
-# numaiSunet(True) si, cu setarea „La canalele numai cu sunet” pe „Ecranul radio” sau „amandoua”, fereastra radio se
-# arata ca fundal al canalului, cu aceleasi date. Tastele raman ale barei de TV (harta radio ramane oprita, randul
-# tastelor de sub bare nu se arata, OK nu deschide lista radio). Cand vine imaginea sau porneste alt canal,
-# numaiSunet(False) o ascunde. Protectia ecranului de dupa ea o porneste bara (Screens/ScreenSaver.py).
+# Radio-only TV channels (0.7.5): when the black screen tracker (Components/HdsEcranNegru.py, verdict NUMAI_SUNET)
+# finds that a TV channel (DVB or IPTV) has no video track but has audio, Screens/HdsEcranNegru.py calls numaiSunet(True)
+# and, with the "On radio-only channels" setting set to "Radio screen" or "both", the radio window is shown as the
+# channel background, with the same data. Keys remain for the TV bar (radio map remains off, the key row below the
+# bars is not shown, OK does not open the radio list). When the image arrives or another channel starts,
+# numaiSunet(False) hides it. The screen saver after it is started by the bar (Screens/ScreenSaver.py).
 #
-# Skinul: blocurile HdsEcranRadio, HdsEcranRadioOdihna si HdsEcranRadioSetari din skinul HDSatelit; pentru alte
-# skinuri, skinurile de rezerva de mai jos, facute la 1920x1080 si scalate la marimea ecranului, numai cu fontul
-# „Regular” si culori scrise direct.
+# Skin: blocks HdsEcranRadio, HdsEcranRadioOdihna and HdsEcranRadioSetari from skin HDSatelit; for
+# other skins, the fallback skins below, made at 1920x1080 and scaled to screen size, only with "Regular"
+# font and hardcoded colors.
 
 import math
 import os
@@ -78,7 +78,7 @@ from Components.ConfigList import ConfigListScreen
 from Components.Label import Label
 try:
 	from Components.Pixmap import Pixmap
-except ImportError:          # probele de pe PC (stuburile n-au skin): locul imaginii ramane o eticheta goala
+except ImportError:          # tests on PC (stubs have no skin): image place remains an empty label.
 	Pixmap = None
 from Components.ServiceEventTracker import ServiceEventTracker
 from Components.Sources.CanvasSource import CanvasSource
@@ -96,27 +96,27 @@ from Tools.ScaledSkin import scaledSkin
 # ---------------------------------------------------------------- timpi
 
 MS_SECUNDA = 1000
-MS_ASTEPTARE = 1000          # cat timp nu e bara in fata: o privire pe secunda, fara desen
-PORNIRE_ANALIZA_MS = 1000    # dupa PMT: decodorul isi ia intai canalul de demultiplexor
-SFARSIT_MS = 1500            # dupa evEnd, cat se asteapta urmatorul post inainte de ascundere
-OPRIRE_ANALIZA_S = 5         # analizorul se opreste dupa atatea secunde fara ecran vazut si fara web
+MS_ASTEPTARE = 1000          # while bar is not in front: one look per second, no drawing.
+PORNIRE_ANALIZA_MS = 1000    # after PMT: decoder takes the demux channel first.
+SFARSIT_MS = 1500            # after evEnd, how long to wait for next station before hiding.
+OPRIRE_ANALIZA_S = 5         # analyzer stops after so many seconds without screen visible and without web.
 WEB_S = 5
-EPG_S = 30                   # emisiunile se recitesc din cache la atatea secunde (si la fiecare eveniment EPG)
-MUTARE_S = 60                # mutarea impotriva arderii
+EPG_S = 30                   # shows are re-read from cache at so many seconds (and at every EPG event).
+MUTARE_S = 60                # anti-burn-in movement.
 ODIHNA_PAS_S = 20
 DRUM_PX = 16
 CADRE_ODIHNA = 10
 
-URMATOARE = 4                # randuri „Urmeaza” din skin
-ASTEPTARE_DATE_S = 6         # dupa atatea secunde fara program si fara text radio, barele iau locul lor
-ANUNT_MS = 2500              # cat sta numele alegerii facute cu GALBEN / ALBASTRU peste bare
-SALVARE_MS = 8000            # fisierul setarilor se scrie la atatea ms dupa ultima apasare GALBEN / ALBASTRU
+URMATOARE = 4                # "Next" rows from skin.
+ASTEPTARE_DATE_S = 6         # after so many seconds without program and without radio text, bars take their place.
+ANUNT_MS = 2500              # how long selection name made with YELLOW / BLUE stays over bars.
+SALVARE_MS = 8000            # settings file is written at so many ms after last YELLOW / BLUE press.
 
 _LEGATURA = [None]
 
 
 def legatura():
-	"""Legatura ecranului radio cu bara (una singura), sau None."""
+	"""Radio screen link to bar (only one), or None."""
 	return _LEGATURA[0]
 
 
@@ -125,14 +125,14 @@ def _jurnal(text):
 
 
 def drum_ardere(pas, px=DRUM_PX):
-	"""(dx, dy) intre 0 si px pentru pasul `pas`: un drum inchis, lin, care trece prin toata zona."""
+	"""(dx, dy) between 0 and px for `pas` step: a closed, smooth path that passes through the whole area."""
 	dx = int(round(px / 2.0 + px / 2.0 * math.sin(2 * math.pi * pas / 17.0)))
 	dy = int(round(px / 2.0 + px / 2.0 * math.sin(2 * math.pi * pas / 13.0 + 1.0)))
 	return (max(0, min(px, dx)), max(0, min(px, dy)))
 
 
 def drum_odihna(pas, latime, inaltime, bloc_l, bloc_i, margine=64):
-	"""Coltul blocului de odihna pentru pasul `pas`: se plimba incet pe tot ecranul, fara sa iasa din el."""
+	"""Rest block corner for `pas` step: walks slowly over the whole screen, without exiting it."""
 	lx = max(0, latime - 2 * margine - bloc_l)
 	ly = max(0, inaltime - 2 * margine - bloc_i)
 	x = margine + int(lx * (0.5 + 0.5 * math.sin(2 * math.pi * pas / 23.0)))
@@ -141,8 +141,8 @@ def drum_odihna(pas, latime, inaltime, bloc_l, bloc_i, margine=64):
 
 
 def potriveste(eticheta, text):
-	"""Textul intreg pe eticheta de un rand: cand nu incape, deruleaza (lib/gui/elabel.h). Se pune numai cand se
-	schimba, ca derularea sa nu o ia de la capat la fiecare improspatare."""
+	"""Full text on single-row label: when it doesn't fit, scroll (lib/gui/elabel.h). Set only
+	when changed, so scrolling doesn't restart at every refresh."""
 	text = text or u""
 	if getattr(eticheta, "_hds_text", None) == text:
 		return
@@ -150,7 +150,7 @@ def potriveste(eticheta, text):
 	eticheta.setText(text)
 
 
-# ---------------------------------------------------------------- skinurile de rezerva (1920x1080, scalate)
+# ---------------------------------------------------------------- fallback skins (1920x1080, scaled).
 
 SKIN_ECRAN = """
 <screen name="HdsEcranRadio" position="0,0" size="1936,1096" backgroundColor="#000A0F1A" flags="wfNoBorder" zPosition="-3">
@@ -241,11 +241,11 @@ def _latime_ecran():
 		return 1920, 1080
 
 
-# ---------------------------------------------------------------- ferestrele
+# ---------------------------------------------------------------- windows
 
 
 def _instanta_canvas(ecran, sursa):
-	"""Renderer-ul Canvas legat de `sursa` (marimea panzei vine din skin)."""
+	"""Canvas renderer linked to `sursa` (canvas size comes from skin)."""
 	for r in ecran.renderer:
 		if getattr(r, "source", None) is sursa and getattr(r, "instance", None) is not None:
 			return r
@@ -253,7 +253,7 @@ def _instanta_canvas(ecran, sursa):
 
 
 def _fontSkin(eticheta):
-	"""(fata, marime) a fontului dat etichetei de skin („HdsBold;38” -> („HdsBold”, 38)), sau None."""
+	"""(face, size) of font given to skin label ("HdsBold;38" -> ("HdsBold", 38)), or None."""
 	for atribut in getattr(eticheta, "skinAttributes", None) or ():
 		try:
 			nume, valoare = atribut[0], atribut[1]
@@ -269,7 +269,7 @@ def _fontSkin(eticheta):
 
 
 def _font(fata, marime):
-	"""Fontul `fata` la `marime`, prin skin.parseFont (stie si numele scurte ale skinului, de ex. „Regular”)."""
+	"""Font `fata` at `marime`, via skin.parseFont (also knows short skin names, e.g., "Regular")."""
 	try:
 		from skin import parseFont
 		return parseFont("%s;%d" % (fata, marime), ((1, 1), (1, 1)))
@@ -278,7 +278,7 @@ def _font(fata, marime):
 
 
 def _geometrie(inst):
-	"""(x, y, latime, inaltime) a unei instante de widget, sau None."""
+	"""(x, y, width, height) of a widget instance, or None."""
 	try:
 		p = inst.position()
 		m = inst.size()
@@ -291,7 +291,7 @@ _PICLOAD = [None]
 
 
 def marime_imagine(cale):
-	"""(latime, inaltime) din antetul unui PNG (IHDR) sau JPEG (primul SOF), fara decodare; None cand nu se afla."""
+	"""(width, height) from PNG (IHDR) or JPEG (first SOF) header, without decoding; None when not found."""
 	try:
 		with open(cale, "rb") as f:
 			d = f.read(256 * 1024)
@@ -317,7 +317,7 @@ def marime_imagine(cale):
 
 
 def potrivit(marime, latime, inaltime):
-	"""Marimea imaginii adusa cat incape in latime x inaltime, cu proportiile pastrate (mai mare sau mai mica)."""
+	"""Image size brought to fit in width x height, with proportions kept (larger or smaller)."""
 	if not marime or marime[0] <= 0 or marime[1] <= 0:
 		return (int(latime), int(inaltime))
 	k = min(float(latime) / marime[0], float(inaltime) / marime[1])
@@ -325,16 +325,16 @@ def potrivit(marime, latime, inaltime):
 
 
 def decodeaza_imagine(cale, latime, inaltime):
-	"""JPEG / PNG -> pixmap cat incape in latime x inaltime, cu proportiile pastrate (ePicLoad, pe loc: o imagine DAB are
-	de obicei 320 x 240 si cel mult 50 KB, deci decodarea e scurta), sau None. Pixmap-ul are chiar marimea imaginii
-	aratate, nu a intregului panou (pe receptoarele slabe, mai putina memorie)."""
+	"""JPEG / PNG -> pixmap to fit in width x height, with proportions kept (ePicLoad, on the fly: a DAB image
+	usually has 320 x 240 and at most 50 KB, so decoding is short), or None. Pixmap has the actual size of
+	the shown image, not the whole panel (on weak receivers, less memory)."""
 	try:
 		from enigma import ePicLoad
 		p = _PICLOAD[0]
 		if p is None:
 			p = _PICLOAD[0] = ePicLoad()
 		latime, inaltime = potrivit(marime_imagine(cale), latime, inaltime)
-		# latimea, inaltimea, aspectul, cache, redimensionarea (1 = mai buna), fondul ferestrei radio
+		# width, height, aspect, cache, resizing (1 = better), radio window background.
 		p.setPara((int(latime), int(inaltime), 1, 1, False, 1, "#000A0F1A"))
 		if p.startDecode(cale, 0, 0, False):
 			return None
@@ -345,8 +345,8 @@ def decodeaza_imagine(cale, latime, inaltime):
 
 
 def _masoara_randuri(eticheta, randuri):
-	"""Inaltimea a `randuri` randuri de text cu fontul de acum al etichetei, masurata pe „Ag” („A” are inaltimea
-	majusculelor, „g” coada de jos: aceeasi pentru orice text), sau None. Textul etichetei ramane cel de dinainte."""
+	"""Height of `randuri` text rows with current label font, measured on "Ag" ("A" has uppercase
+	height, "g" bottom tail: same for any text), or None. Label text remains the previous one."""
 	inst = getattr(eticheta, "instance", None)
 	masoara = getattr(inst, "calculateSize", None)
 	if masoara is None:
@@ -359,7 +359,7 @@ def _masoara_randuri(eticheta, randuri):
 		if randuri > 1:
 			eticheta.setText(u"\n".join([u"Ag"] * randuri))
 			h = masoara().height()
-			if h < h1 * randuri * 0.9:       # un desen care nu trece la rand dupa „\n”: randuri x un rand
+			if h < h1 * randuri * 0.9:       # a drawing that doesn't move to next row after "\n": rows x one row.
 				h = h1 * randuri
 	except Exception:
 		h = None
@@ -368,7 +368,7 @@ def _masoara_randuri(eticheta, randuri):
 
 
 def _inaltime_rand(ecran, nume):
-	"""Inaltimea unui rand de text pe eticheta `nume` a ferestrei, cu fontul din skin (masurata o data), sau None."""
+	"""Height of a text row on window label `nume`, with font from skin (measured once), or None."""
 	h = ecran.inaltime_rand.get(nume)
 	if h:
 		return h
@@ -379,10 +379,10 @@ def _inaltime_rand(ecran, nume):
 
 
 def randuri_text(ecran, nume, text):
-	"""Textul intreg pe eticheta `nume` a ferestrei (fara noWrap): 1 sau 2 randuri; daca nici doua nu ajung, scrisul se
-	micsoreaza (fontul din skin, cu 15% la fiecare pas, de cel mult 3 ori) pana incape. Niciodata taiat.
-	In ecran.inaltime_text ramane inaltimea randurilor lui, masurata pe „Ag” cu fontul de acum (nu pe literele textului:
-	parantezele si cozile ar muta textul de sub el cu cativa pixeli). -> numarul de randuri (1 sau 2)."""
+	"""Full text on window label `nume` (without noWrap): 1 or 2 rows; if even two aren't enough, text shrinks
+	(font from skin, by 15% at each step, at most 3 times) until it fits. Never cut. In
+	screen.inaltime_text remains the height of its rows, measured on "Ag" with current font (not on text letters:
+	parentheses and tails would move text below it by a few pixels). -> number of rows (1 or 2)."""
 	e = ecran[nume]
 	text = text or u""
 	if getattr(e, "_hds_text", None) == text:
@@ -392,7 +392,7 @@ def randuri_text(ecran, nume, text):
 	font = _fontSkin(e)
 	h1 = _inaltime_rand(ecran, nume)
 	if nume in ecran.font_mic and font is not None:
-		# textul de dinainte micsorase scrisul: fontul din skin inapoi
+		# previous text had shrunk the writing: font from skin back.
 		try:
 			inst.setFont(_font(font[0], font[1]))
 		except Exception:
@@ -432,14 +432,14 @@ def randuri_text(ecran, nume, text):
 
 
 class HdsEcranRadio(Screen):
-	"""Fereastra e cu MARGINE px mai mare decat ecranul in fiecare directie (skinul: 1936x1096 la 1920x1080, continutul
-	cu 16 px mai jos si mai la dreapta); se pune la (-margine + dx, -margine + dy), cu dx, dy intre 0 si margine, deci
-	mutarea impotriva arderii nu lasa niciodata o banda neacoperita. Un skin fara margine (1920x1080) se muta ca
-	inainte, de la (0, 0).
+	"""Window is MARGIN px larger than screen in each direction (skin: 1936x1096 at 1920x1080, content 16 px
+	lower and to the right); placed at (-margin + dx, -margin + dy), with dx, dy between 0 and margin, so
+	anti-burn-in movement never leaves an uncovered band. A skin without margin (1920x1080) moves as
+	before, from (0, 0).
 
-	Asezarea stransa: cand postul nu transmite nici programul, nici text radio, panoul barelor ia locul din zona
-	„zonaBareMari” a skinului (mai sus si mai inalt); linia din mijloc se ascunde, mesajele barelor se muta in mijlocul
-	panoului. Panza se face din nou la marimea noua (eCanvas.setSize da un pixmap nou) si se goleste pe loc."""
+	Tight layout: when station broadcasts neither program nor radio text, bar panel takes the place from
+	"zonaBareMari" area of skin (higher and taller); middle line hides, bar messages move to middle of panel.
+	Canvas is remade at new size (eCanvas.setSize gives a new pixmap) and cleared on the fly."""
 	ALLOW_SUSPEND = True
 
 	ETICHETE = ("nume", "detalii", "data", "acumEticheta", "acumOra", "acumTitlu", "ramas", "urmeazaEticheta",
@@ -450,20 +450,20 @@ class HdsEcranRadio(Screen):
 		"tastaOk",
 		"sunet", "transponder", "semnalEticheta", "semnalValoare", "calitateEticheta", "calitateValoare",
 		"semnal", "semnalSlab", "satelit")
-	# randul semnalului: urca impreuna in locul randului sunetului cand acela e gol (etichete si barele lor)
+	# signal row: moves up together in place of audio row when that is empty (labels and their bars).
 	GRUP_SEMNAL = ("semnalEticheta", "semnalValoare", "calitateEticheta", "calitateValoare", "semnal", "semnalSlab")
 	SURSE_SEMNAL = ("semnalBara", "calitateBara")
-	# distanta dintre textele RDS si panoul barelor, cand textele coboara barele; intre piesa si textul radio (cat
-	# spatiul dintre doua randuri ale piesei, ca textul radio sa nu para al treilea rand al ei)
+	# distance between RDS texts and bar panel, when texts lower the bars; between song and radio text (as
+	# much as space between two song rows, so radio text doesn't look like its third row).
 	SPATIU_BARE = 16
-	# intre barele ingustate si imaginea postului DAB din dreapta lor
+	# between narrowed bars and DAB station image to their right.
 	SPATIU_IMAGINE = 24
 	SPATIU_TEXTE = 20
-	# randul semnalului: intre text si satelit
+	# signal row: between text and satellite.
 	SPATIU_SATELIT = 32
-	# anuntul GALBEN / ALBASTRU: caseta cat textul plus atat in fiecare parte (cel mult cat panoul barelor)
+	# YELLOW / BLUE announcement: box as wide as text plus that much on each side (at most as the bar panel).
 	MARGINE_ANUNT = 32
-	# cele doua grupuri ale randului semnalului: cuvantul, bara (sursa Progress) si procentul
+	# the two groups of the signal row: word, bar (Progress source) and percentage.
 	GRUPURI_SEMNAL = (("semnalEticheta", "semnalBara", "semnalValoare"), ("calitateEticheta", "calitateBara",
 		"calitateValoare"))
 
@@ -488,11 +488,11 @@ class HdsEcranRadio(Screen):
 		self["semnalBara"] = Progress(0)
 		self["calitateBara"] = Progress(0)
 		self["bare"] = CanvasSource()
-		# imaginea trimisa de un post DAB (MOT SlideShow), langa bare (setarea „Imaginile posturilor DAB”)
+		# image sent by a DAB station (MOT SlideShow), next to bars ("DAB station images" setting).
 		self["imaginePost"] = Pixmap() if Pixmap is not None else Label(u"")
-		self.imagine_cheie = None    # (cale, mtime, x, y, l, i) a imaginii aratate
-		self.imagine_rea = None      # (cale, mtime) care nu s-a putut decoda: nu se incearca la fiecare secunda
-		self.loc_imagine = 0         # latimea casetei imaginii in dreapta barelor (0 = barele pe tot locul)
+		self.imagine_cheie = None    # (path, mtime, x, y, w, h) of the shown image.
+		self.imagine_rea = None      # (path, mtime) that could not be decoded: not attempted every second.
+		self.loc_imagine = 0         # width of image box to the right of bars (0 = bars take all space).
 		self.__urmaritor = ServiceEventTracker(screen=self, eventmap={
 			iPlayableService.evStart: leg.laStart,
 			iPlayableService.evEnd: leg.laSfarsit,
@@ -510,20 +510,20 @@ class HdsEcranRadio(Screen):
 		})
 		self.panza = None
 		self.margine = (0, 0)
-		self.geom = {}               # geometria de la asezare: (x, y, l, i) pe nume
-		self.stransa = False         # asezarea stransa (fara program si fara text radio)
+		self.geom = {}               # geometry from layout: (x, y, w, h) by name.
+		self.stransa = False         # tight layout (no program and no radio text).
 		self.fara_sigla = False
-		self.bare_sus = None         # marginea de sus a panoului barelor in asezarea obisnuita (coboara sub textele RDS)
-		self.randuri_rds = {}        # cate randuri ocupa acum piesa si textul radio
-		self.inaltime_rand = {}      # inaltimea unui rand de text pe eticheta, cu fontul din skin (masurata o data)
-		self.font_mic = {}           # etichetele cu scrisul micsorat pentru textul de acum: marimea folosita
-		self.inaltime_text = {}      # inaltimea randurilor textului de acum pe piesa si pe textul radio
-		self.urcare_rds = 0          # cat urca textele RDS cand postul da mai putine emisiuni urmatoare
-		self._dy_semnal = 0          # randul semnalului urcat in locul randului sunetului (randuriJos)
+		self.bare_sus = None         # top margin of bar panel in normal layout (lowers below RDS texts).
+		self.randuri_rds = {}        # how many rows song and radio text occupy now.
+		self.inaltime_rand = {}      # height of a text row on label, with font from skin (measured once).
+		self.font_mic = {}           # labels with shrunk writing for current text: size used.
+		self.inaltime_text = {}      # height of current text rows on song and on radio text.
+		self.urcare_rds = 0          # how much RDS texts move up when station gives fewer next shows.
+		self._dy_semnal = 0          # signal row moved in place of audio row (randuriJos).
 		self._dy_satelit = 0
-		self._rand_semnal = None     # asezarea randului semnalului facuta ultima data (nu se reface fara schimbare)
+		self._rand_semnal = None     # signal row layout done last time (not redone without change).
 		self._latime_satelit = (None, 0)
-		self.taste_viz = True        # randul tastelor arata GALBEN / ALBASTRU
+		self.taste_viz = True        # key row shows YELLOW / BLUE.
 		self.onLayoutFinish.append(self._asezat)
 
 	def _asezat(self):
@@ -546,7 +546,7 @@ class HdsEcranRadio(Screen):
 				self.bare_sus = g[1]
 			m = r.instance.size()
 			self.panza = DES.Panza(m.width(), m.height())
-			# pixmap-ul nou al panzei e negru: o umplere cu fundalul ferestrei, o singura data
+			# new canvas pixmap is black: a fill with window background, only once.
 			DES.aplica(self["bare"], self.panza.goleste())
 		for nume in ("mesajBare", "semnalSlab", "zonaBareMari", "anunt", "imaginePost"):
 			self[nume].hide()
@@ -560,7 +560,7 @@ class HdsEcranRadio(Screen):
 		self.muta(0)
 
 	def muta(self, pas):
-		"""Mutarea impotriva arderii, pasul `pas` al drumului (Screens/HdsEcranRadio.drum_ardere)."""
+		"""Anti-burn-in movement, `pas` step of the path (Screens/HdsEcranRadio.drum_ardere)."""
 		mx, my = self.margine
 		px = min(mx, my, DRUM_PX) if mx and my else DRUM_PX
 		dx, dy = drum_ardere(pas, px)
@@ -574,23 +574,23 @@ class HdsEcranRadio(Screen):
 			pass
 
 	def _dreptunghiBare(self, strans):
-		"""(x, y, l, i) al panoului barelor: zona mare in asezarea stransa; altfel locul din skin, cu marginea de sus
-		coborata sub textele RDS cand acestea au doua randuri (marginea de jos ramane)."""
+		"""(x, y, w, h) of the bar panel: large area in compact layout; otherwise the skin position, with the top
+		edge lowered below RDS texts when they span two lines (bottom edge remains)."""
 		if strans:
 			return self.geom["zonaBareMari"]
 		x, y, l, i = self.geom["bare"]
 		sus = max(y, self.bare_sus if self.bare_sus is not None else y)
-		sus = min(sus, y + i - 80)          # panoul nu scade sub 80 px
+		sus = min(sus, y + i - 80)          # panel does not shrink below 80 px
 		return (x, sus, l, y + i - sus)
 
 	def _aseazaBare(self, strans):
-		"""Muta si reface panza barelor dupa asezare. -> True daca s-a schimbat (panza e noua)."""
+		"""Moves and redraws the bar canvas after layout. -> True if changed (canvas is new)."""
 		r = _instanta_canvas(self, self["bare"])
 		if r is None:
 			return False
 		x, y, l, i = self._dreptunghiBare(strans)
 		if self.loc_imagine:
-			l = max(80, l - self.loc_imagine - self.SPATIU_IMAGINE)   # imaginea postului DAB sta in dreapta barelor
+			l = max(80, l - self.loc_imagine - self.SPATIU_IMAGINE)   # DAB station image stays to the right of the bars
 		inst = r.instance
 		try:
 			p = inst.position()
@@ -607,7 +607,7 @@ class HdsEcranRadio(Screen):
 		self.panza = DES.Panza(l, i, fel=self.panza.fel if self.panza else "varfuri",
 			culori=self.panza.culori if self.panza else None)
 		DES.aplica(self["bare"], self.panza.goleste())
-		# mesajele barelor si numele alegerii (GALBEN / ALBASTRU) stau in mijlocul panoului
+		# bar messages and selection name (YELLOW / BLUE) stay in the middle of the panel
 		bx, by, bl, bi = self.geom["bare"]
 		dy = (y + i // 2) - (by + bi // 2)
 		for nume in ("mesajBare", "anunt"):
@@ -615,10 +615,10 @@ class HdsEcranRadio(Screen):
 			if g is not None:
 				try:
 					p = self[nume].instance.position()
-					# anuntul isi pastreaza locul pe orizontala (e centrat dupa latimea textului, anunta)
+					# announcement keeps its horizontal position (centered by text width, announces)
 					self[nume].instance.move(ePoint(p.x() if nume == "anunt" else g[0], g[1] + dy))
 					if nume == "mesajBare":
-						# mesajul sta deasupra barelor, nu si a imaginii postului (cat barele, cand imaginea se vede)
+						# message stays above the bars, but not the station image (as tall as the bars, when the image is visible)
 						self[nume].instance.resize(eSize(min(g[2], l), g[3]))
 				except Exception:
 					pass
@@ -626,24 +626,24 @@ class HdsEcranRadio(Screen):
 		return True
 
 	def aseazaStrans(self, strans):
-		"""Asezarea stransa sau cea obisnuita a panoului barelor. -> True daca s-a schimbat (panza e noua)."""
+		"""Compact or standard layout of the bar panel. -> True if changed (canvas is new)."""
 		strans = bool(strans) and "zonaBareMari" in self.geom and "bare" in self.geom
 		if strans == self.stransa:
 			return False
 		return self._aseazaBare(strans)
 
 	def _casetaImagine(self, zona):
-		"""(x, y, l, i) locul imaginii postului DAB: in dreapta panoului barelor, cat inaltimea lui si 4:3 (marimea obisnuita a
-		imaginilor SlideShow, 320 x 240), dar cel mult o treime din latime; barele raman in rest."""
+		"""(x, y, w, h) position of the DAB station image: to the right of the bar panel, as tall as it and 4:3 (standard size of
+		images SlideShow, 320 x 240), but at most one third of the width; bars remain in the rest."""
 		x, y, l, i = zona
 		w = max(1, min(l // 3, int(i * 4 / 3)))
 		return (x + l - w, y, w, i)
 
 	def arataImagine(self, cale):
-		"""Imaginea postului DAB (MOT SlideShow, Hds/DabT2/dab/motor/pad.py) ALATURI de bare (Eduard, 28.11.2026: vizualizatorul
-		ramane): in dreapta panoului, centrata in caseta ei, iar barele se ingusteaza cat ea. "" o ascunde si barele iau iar tot
-		locul. Se decodeaza numai cand fisierul sau locul se schimba (o data pe imagine, nu la fiecare secunda); barele se
-		reasaza numai cand imaginea apare sau dispare. Un skin fara „imaginePost” ramane ca inainte. -> True cand se vede."""
+		"""DAB station image (MOT SlideShow, Hds/DabT2/dab/motor/pad.py) ALONGSIDE bars (Eduard, 28.11.2026: visualizer remains):
+		to the right of the panel, centered in its box, and the bars narrow to match it. "" hides it and the bars take up the full
+		space again. Decoded only when the file or location changes (once per image, not every second); bars are re-laid out
+		only when the image appears or disappears. A skin without “imaginePost” remains as before. -> True when visible."""
 		inst = getattr(self["imaginePost"], "instance", None)
 		if inst is None or "bare" not in self.geom:
 			return False
@@ -687,7 +687,7 @@ class HdsEcranRadio(Screen):
 		return True
 
 	def _faraImagine(self):
-		"""Fara imagine: caseta se ascunde, iar barele iau iar tot locul."""
+		"""No image: box is hidden, and the bars take up the full space again."""
 		if self.imagine_cheie is not None:
 			self.imagine_cheie = None
 			self["imaginePost"].hide()
@@ -702,16 +702,16 @@ class HdsEcranRadio(Screen):
 		return randuri_text(self, nume, text)
 
 	def pasUrmatoare(self):
-		"""Distanta dintre doua randuri „Urmeaza” din skin (42 px la HDSatelit), sau 0."""
+		"""Distance between two “Next” rows in the skin (42 px to HDSatelit), or 0."""
 		g1 = self.geom.get("urmeazaOra1")
 		g2 = self.geom.get("urmeazaOra2")
 		return max(0, g2[1] - g1[1]) if g1 is not None and g2 is not None else 0
 
 	def aseazaRds(self, piesa_vazuta, text_vazut, urcare=0):
-		"""Textul radio sta sub piesa (sub cate randuri are ea; in locul ei cand nu e piesa), iar panoul barelor coboara
-		sub textele RDS cand ele trec de locul din skin. `urcare`: cu cati pixeli urca linia din mijloc, piesa si textul
-		radio cand postul da mai putine emisiuni urmatoare decat randurile skinului (panoul barelor ramane in locul
-		lui, deci nu se mai strange degeaba)."""
+		"""Radio text stays below the track (below how many lines it has; in its place when there is no track), and the bar panel
+		lowers below RDS texts when they exceed the skin position. `urcare`: by how many pixels the middle line, track, and
+		radio text move up when the station provides fewer upcoming shows than the skin rows (bar panel stays in its place,
+		so it doesn't shrink unnecessarily)."""
 		gp = self.geom.get("piesa")
 		gt = self.geom.get("radiotext")
 		if gp is None or gt is None:
@@ -747,10 +747,10 @@ class HdsEcranRadio(Screen):
 				self._aseazaBare(False)
 
 	def randuriJos(self, sunet_gol, transponder_gol):
-		"""Randurile de jos: cand randul de sus al unei coloane e gol (sunetul, transponderul), randul de sub el urca in
-		locul lui, ca sa nu ramana un gol deasupra lui. Randul semnalului (etichetele, barele, valorile, textul) e mai lat
-		decat coloana sunetului si trece sub transponder, deci urca intreg numai cand si transponderul lipseste. Dupa
-		asta se aseaza randul semnalului pe orizontala (_aseazaRandSemnal)."""
+		"""Bottom rows: when the top row of a column is empty (audio, transponder), the row below it moves up to its
+		place, so as not to leave a gap above it. The signal row (labels, bars, values, text) is wider than the audio column
+		and passes under the transponder, so it moves up entirely only when the transponder is also missing. After
+		this, the signal row is laid out horizontally (_aseazaRandSemnal)."""
 		g_sunet = self.geom.get("sunet")
 		g_transp = self.geom.get("transponder")
 		g_satelit = self.geom.get("satelit")
@@ -772,14 +772,14 @@ class HdsEcranRadio(Screen):
 		self._aseazaRandSemnal()
 
 	def _instantaSemnal(self, nume):
-		"""Instanta unui element al randului semnalului (eticheta sau bara Progress), sau None."""
+		"""Instance of a signal row element (label or Progress bar), or None."""
 		if nume in self.SURSE_SEMNAL:
 			r = _instanta_canvas(self, self[nume])
 			return r.instance if r is not None else None
 		return getattr(self[nume], "instance", None)
 
 	def _latimeSatelit(self):
-		"""Latimea textului satelitului (masurata numai cand textul se schimba), 0 fara text."""
+		"""Satellite text width (measured only when text changes), 0 without text."""
 		text = self["satelit"].getText()
 		if self._latime_satelit[0] == text:
 			return self._latime_satelit[1]
@@ -795,10 +795,10 @@ class HdsEcranRadio(Screen):
 		return lat
 
 	def _aseazaRandSemnal(self):
-		"""Randul semnalului pe orizontala: grupurile SEMNAL / CALITATE care au valoare, in locurile lor din skin, fiecare
-		mutat la stanga cu locul grupurilor ascunse dinaintea lui (un grup fara valoare nu lasa gol), apoi textul („DVB-S2
-		8PSK, 13,1 dB, liber”) pe tot locul pana la textul satelitului (cand satelitul e pe acelasi rand). Se reface
-		numai cand ceva din toate astea s-a schimbat."""
+		"""Signal row horizontally: SIGNAL / QUALITY groups that have a value, in their skin positions, each shifted left
+		by the position of the hidden groups before it (a group without a value leaves no gap), then the text (“DVB-S2
+		8PSK, 13,1 dB, free”) in all space up to the satellite text (when the satellite is on the same row). Redrawn
+		only when something in all this has changed."""
 		g_text = self.geom.get("semnal")
 		g0 = self.geom.get(self.GRUPURI_SEMNAL[0][0])
 		if g_text is None or g0 is None:
@@ -810,13 +810,13 @@ class HdsEcranRadio(Screen):
 		self._rand_semnal = cheie
 		dy = self._dy_semnal
 		grupuri = [g for g in self.GRUPURI_SEMNAL if g[0] in self.geom]
-		# unde incepe fiecare grup in skin si unde incepe textul: locul unui grup e pana la inceputul urmatorului
+		# where each group starts in the skin and where the text starts: a group's position is up to the start of the next
 		starturi = [self.geom[g[0]][0] for g in grupuri] + [g_text[0]]
 		valori = dict(zip((g[0] for g in self.GRUPURI_SEMNAL), (putere, calitate)))
 		ascuns = 0
 		for k, grup in enumerate(grupuri):
 			valoare = valori.get(grup[0])
-			# un grup fara valoare ramane ascuns (arataSemnal), in locul lui din skin, pe randul de acum
+			# a group without a value remains hidden (arataSemnal), in its skin position, on the current row
 			dx = -ascuns if valoare is not None else 0
 			for nume in grup:
 				inst = self._instantaSemnal(nume)
@@ -832,7 +832,7 @@ class HdsEcranRadio(Screen):
 			if valoare is None:
 				ascuns += starturi[k + 1] - starturi[k]
 		x = g_text[0] - ascuns
-		# textul: de la x pana la satelit (pe acelasi rand) sau pana la marginea randului
+		# text: from x to the satellite (on the same row) or to the edge of the row
 		g_sat = self.geom.get("satelit")
 		dreapta = g_text[0] + g_text[2]
 		if g_sat is not None:
@@ -852,21 +852,21 @@ class HdsEcranRadio(Screen):
 					inst.move(ePoint(x, g_text[1] + dy))
 				if m.width() != latime:
 					inst.resize(eSize(latime, g_text[3]))
-					self[nume]._hds_text = None      # potriveste() pune textul din nou, pe latimea noua
+					self[nume]._hds_text = None      # potriveste() sets the text again, at the new width
 			except Exception:
 				pass
 
 	def arataSemnal(self, putere, calitate):
-		"""Barele SEMNAL si CALITATE cu procentele lor; o valoare pe care tunerul nu o da isi ascunde bara, procentul si
-		cuvantul (altfel „SEMNAL” ar ramane singur pe rand). Se cheama la fiecare secunda: cand valorile nu s-au
-		schimbat nu se redeseneaza nimic; locurile le pune _aseazaRandSemnal."""
+		"""SIGNAL and QUALITY bars with their percentages; a value the tuner doesn't provide hides its bar, percentage,
+		and word (otherwise “SIGNAL” would remain alone on the row). Called every second: when values haven't
+		changed nothing is redrawn; positions are set by _aseazaRandSemnal."""
 		if getattr(self, "_semnal_aratat", None) == (putere, calitate):
 			return
 		self._semnal_aratat = (putere, calitate)
 		for (eticheta, sursa, procent), valoare in zip(
 				(("semnalEticheta", "semnalBara", "semnalValoare"), ("calitateEticheta", "calitateBara", "calitateValoare")),
 				(putere, calitate)):
-			# cuvantul si procentul prin eticheta (starea ei „visible” ramane adevarata), bara prin instanta ei
+			# word and percentage via label (its “visible” state remains true), bar via its instance
 			bara = self._instantaSemnal(sursa)
 			if valoare is None:
 				self[procent].setText(u"")
@@ -884,9 +884,9 @@ class HdsEcranRadio(Screen):
 		self._aseazaRandSemnal()
 
 	def _aseazaTaste(self, ordine=None, x=None):
-		"""Randul tastelor de sub bare: patratul galben si textul lui, patratul albastru si textul lui, patratul verde
-		(egalizatorul) si textul lui, apoi OK; fiecare pus dupa latimea textului dinainte (textele au lungimi diferite
-		in fiecare limba). Cu `ordine` si `x`: numai acele elemente, de la x (randul fara galben si albastru)."""
+		"""Key row below the bars: yellow square and its text, blue square and its text, green square (equalizer)
+		and its text, then OK; each placed after the width of the previous text (texts have different lengths in
+		each language). With `ordine` and `x`: only those elements, from x (row without yellow and blue)."""
 		if ordine is None:
 			ordine = ("tastaVerde", "tastaVerdeText", "tastaGalbena", "tastaGalbenaText", "tastaAlbastra",
 				"tastaAlbastraText", "tastaOk")
@@ -909,9 +909,9 @@ class HdsEcranRadio(Screen):
 			_jurnal("randul tastelor: %s" % e)
 
 	def arataTasteViz(self, da):
-		"""Randul tastelor: GALBEN / ALBASTRU numai cand barele se pot arata (altfel ar schimba o vizualizare care nu se
-		vede); fara ele randul incepe cu VERDE (egalizatorul nu depinde de bare), apoi OK, la stanga. Pe un canal TV
-		numai cu sunet tastele sunt ale televizorului, deci randul nu se arata deloc."""
+		"""Key row: YELLOW / BLUE only when bars can be shown (otherwise it would change a view that isn't visible);
+		without them the row starts with GREEN (equalizer doesn't depend on bars), then OK, to the left. On a TV
+		channel with audio only, the keys are the TV's, so the row is not shown at all."""
 		if getattr(self.leg, "numai_sunet", False):
 			for nume in ("tastaVerde", "tastaVerdeText", "tastaGalbena", "tastaGalbenaText",
 				"tastaAlbastra", "tastaAlbastraText", "tastaOk"):
@@ -944,9 +944,9 @@ class HdsEcranRadio(Screen):
 			self._aseazaTaste(("tastaVerde", "tastaVerdeText", "tastaOk"), g[0])
 
 	def anunta(self, text):
-		"""Numele alegerii facute cu GALBEN / ALBASTRU, peste bare, cateva secunde (ascuns de LegaturaRadio). Caseta
-		are latimea textului plus o margine, centrata pe panoul barelor; cel mult cat panoul (1728 px la HDSatelit), cu
-		textul intreg (cand tot nu incape, deruleaza)."""
+		"""Name of the selection made with YELLOW / BLUE, over the bars, for a few seconds (hidden by LegaturaRadio). The box
+		has the text width plus a margin, centered on the bar panel; at most as wide as the panel (1728 px to HDSatelit), with the
+		full text (when it still doesn't fit, it scrolls)."""
 		e = self["anunt"]
 		inst = getattr(e, "instance", None)
 		g = self.geom.get("anunt")
@@ -967,15 +967,15 @@ class HdsEcranRadio(Screen):
 		e.show()
 
 	def _sigla(self):
-		"""Renderer-ul siglei postului (Renderer/Picon), daca skinul il are."""
+		"""Station logo renderer (Renderer/Picon), if the skin has it."""
 		for r in self.renderer:
 			if r.__class__.__name__ == "Picon" and getattr(r, "instance", None) is not None:
 				return r
 		return None
 
 	def aseazaFaraSigla(self, fara):
-		"""Fara sigla pentru post: caseta siglei se ascunde, iar numele si detaliile iau si locul ei (altfel ar ramane
-		o caseta goala in coltul ecranului)."""
+		"""No logo for the station: logo box is hidden, and the name and details take its place too (otherwise an empty box would
+		remain in the corner of the screen)."""
 		r = self._sigla()
 		g_sigla = _geometrie(r.instance) if r is not None else None
 		fara = bool(fara) and "nume" in self.geom and g_sigla is not None
@@ -1001,10 +1001,10 @@ class HdsEcranRadio(Screen):
 				self[nume].instance.resize(eSize(l, i))
 			except Exception:
 				pass
-			self[nume]._hds_text = None   # potriveste() pune textul din nou, pe latimea noua
+			self[nume]._hds_text = None   # potriveste() sets the text again, at the new width
 
 	def arataProgres(self, da):
-		"""Bara emisiunii de acum: ascunsa cand postul nu transmite programul (altfel s-ar vedea sina goala)."""
+		"""Now playing bar: hidden when the station isn't broadcasting the program (otherwise an empty rail would be seen)."""
 		r = _instanta_canvas(self, self["progres"])
 		if r is not None:
 			if da:
@@ -1025,9 +1025,9 @@ class HdsEcranRadioOdihna(Screen):
 		self["odihnaPiesa"] = Label(u"")
 		self["bareMici"] = CanvasSource()
 		self.panza = None
-		self.locuri = []            # (instanta, x, y) de la asezare: blocul se muta cu aceeasi deplasare
+		self.locuri = []            # (instance, x, y) from layout: block moves with the same offset
 		self.bloc = (0, 0)
-		# piesa pe unul sau doua randuri intregi, ca pe ecranul radio (randuri_text)
+		# track on one or two full lines, like on the radio screen (randuri_text)
 		self.inaltime_rand = {}
 		self.font_mic = {}
 		self.randuri_rds = {}
@@ -1062,12 +1062,12 @@ class HdsEcranRadioOdihna(Screen):
 
 
 class HdsEcranRadioSetari(Screen, ConfigListScreen):
-	"""Setarile ecranului radio (Meniu > Audio > Ecranul radio si OK tinut pe ecranul radio). Numai cu sagetile si OK:
-	OK deschide lista alegerilor sau schimba Da/Nu. Alegerea se vede pe loc pe ecranul radio.
-	Verde salveaza, Rosu pune la loc valorile de la deschidere, iar EXIT intreaba despre schimbarile nesalvate.
+	"""Radio screen settings (Menu > Audio > Radio screen and OK held on the radio screen). Only with arrows and
+	OK: OK opens the selection list or toggles Yes/No. The selection is seen immediately
+	on the radio screen. Green saves, Red resets values from opening, and EXIT asks about unsaved changes.
 
-	Randurile au doua elemente (eticheta, element): ConfigList.selectionChanged cheama onSelectionChanged numai pentru
-	randuri de doua, deci numele setarii se afla din element (self._nume), nu dintr-un al treilea camp."""
+	Rows have two elements (label, element): ConfigList.selectionChanged calls onSelectionChanged only for two-item
+	rows, so the setting name is found from the element (self._nume), not from a third field."""
 
 	def __init__(self, session):
 		Screen.__init__(self, session)
@@ -1115,7 +1115,7 @@ class HdsEcranRadioSetari(Screen, ConfigListScreen):
 			element.value = not element.value
 			self._pune(element)
 			return
-		alegeri = [(descriere, valoare) for valoare, descriere in element.choices.choices]
+		alegeri = [(_(descriere), valoare) for valoare, descriere in element.choices.choices]
 		valori = [v for d, v in alegeri]
 		from Screens.ChoiceBox import ChoiceBox
 		self._element = element
@@ -1131,7 +1131,7 @@ class HdsEcranRadioSetari(Screen, ConfigListScreen):
 		self._pune(element)
 
 	def _pune(self, element):
-		"""Alegerea ramane in setari (in memorie) si se vede pe loc pe ecranul radio."""
+		"""Selection remains in settings (in memory) and is seen immediately on the radio screen."""
 		self["config"].invalidateCurrent()
 		self._aplica()
 
@@ -1141,7 +1141,7 @@ class HdsEcranRadioSetari(Screen, ConfigListScreen):
 			leg.setariSchimbate()
 
 	def salveaza(self):
-		"""Iesirea: fisierul setarilor se scrie o data, numai daca s-a schimbat ceva."""
+		"""Exit: settings file is written once, only if something has changed."""
 		schimbat = self._schimbat()
 		if schimbat:
 			for rand in self["config"].list:
@@ -1175,12 +1175,12 @@ class HdsEcranRadioSetari(Screen, ConfigListScreen):
 			self.anuleaza()
 
 
-# ---------------------------------------------------------------- tastele (folosita de Screens/InfoBar.py)
+# ---------------------------------------------------------------- keys (used by Screens/InfoBar.py)
 
 
 class HartaRadio(ActionMap):
-	"""Harta de taste a ecranului radio: actiunile pe care nu le are lasa tasta mai departe fara nimic in jurnal
-	(ActionMap ar scrie „unknown action ... typo in keymap?” pentru fiecare tasta a contextelor comune)."""
+	"""Radio screen keymap: actions it doesn't have leave the key further without anything in the log
+	(ActionMap would write “unknown action ... typo in keymap?” for every key of common contexts)."""
 
 	def action(self, context, action):
 		if action not in self.actions:
@@ -1188,20 +1188,20 @@ class HartaRadio(ActionMap):
 		return ActionMap.action(self, context, action)
 
 
-# contextele hartii: cele ale barei (OK si EXIT, sagetile si listele), tastele colorate (GALBEN / ALBASTRU la apasare),
-# extensiile barei (ALBASTRU la eliberare, oprit dupa o apasare a albastrului prinsa aici) si pistele audio (GALBEN la
-# eliberare pe telecomanda Viper, oprit dupa o apasare a galbenului prinsa aici; actiunile tastei AUDIO nu sunt in harta)
+# map contexts: bar ones (OK and EXIT, arrows and lists), colored keys (YELLOW / BLUE on press), bar
+# extensions (BLUE on release, stopped after a blue press caught here) and audio tracks (YELLOW on
+# release on Viper remote, stopped after a yellow press caught here; AUDIO key actions are not in the map)
 CONTEXTE_TASTE = ["InfobarShowHideActions", "InfobarChannelSelection", "ColorActions", "InfobarExtensions",
 	"InfobarAudioSelectionActions"]
 
-# EXIT pe ecranul radio, intrebat intai un plugin care a pornit postul (0.7.4, forumul 588 #1914): fiecare functie din lista e
-# chemata fara argumente; True = tasta e luata (Radio online: postul pornit din plugin peste un canal TV se opreste si revine
-# canalul TV de dinainte, in loc de ecranul negru cu sunet). False sau o eroare: urmatoarea, apoi EXIT ca pana acum.
+# EXIT on radio screen, first asking a plugin that started the station (0.7.4, forum 588 #1914): each function in the list is
+# called without arguments; True = key is taken (Online Radio: station started from plugin over a TV channel stops and returns to
+# the previous TV channel, instead of the black screen with audio). False or an error: next one, then EXIT as before.
 LA_EXIT = []
 
 
 def actiuniHarta(leg):
-	"""Actiunile hartii ecranului radio (Screens/InfoBar.py le leaga cu prioritatea -1, inaintea hartilor barei)."""
+	"""Radio screen map actions (Screens/InfoBar.py binds them with priority -1, before bar maps)."""
 	return {
 		"toggleShow": leg.okBara,
 		"hide": leg.iesire,
@@ -1216,27 +1216,27 @@ def actiuniHarta(leg):
 		"extensions": leg.faraExtensii,
 		"audioSelection": leg.faraPisteAudio,
 	}
-# OK si ENTER (linux/input.h) pentru ascultatorul global; steagurile eRCKey: 0 apasare, 1 eliberare
+# OK and ENTER (linux/input.h) for global listener; flags eRCKey: 0 press, 1 release
 TASTE_OK = (352, 28)
 STEAG_APASAT = 0
 STEAG_ELIBERAT = 1
 OK_LUNG_MS = 700
 
 
-# ---------------------------------------------------------------- legatura cu bara
+# ---------------------------------------------------------------- link with the bar
 
 
 class LegaturaRadio(object):
-	"""Face si tine ferestrele radio, urmareste serviciul, porneste si opreste analizorul, deseneaza cadrele si
-	raspunde tastelor venite prin harta din InfoBar."""
+	"""Makes and holds radio windows, tracks service, starts and stops analyzer, draws frames and responds
+	to keys coming through the map from InfoBar."""
 
 	def __init__(self, infobar):
 		self.infobar = infobar
 		self.session = infobar.session
 		S.initConfig()
-		self.radio = False            # merge un post de radio (si ecranul e pornit din setari)
-		self.numai_sunet = False      # merge un canal TV care trimite numai sunet (radio e atunci tot True)
-		self.ascuns_de_om = False     # EXIT: ascuns pana la urmatorul post sau pana la OK
+		self.radio = False            # a radio station is running (and screen is turned on from settings)
+		self.numai_sunet = False      # a TV channel is running that sends audio only (radio is then also True)
+		self.ascuns_de_om = False     # EXIT: hidden until next station or until OK
 		self.vizibil = False
 		self.in_odihna = False
 		self.ultima_tasta = time.time()
@@ -1245,7 +1245,7 @@ class LegaturaRadio(object):
 		self.analiza_pid = None
 		self.analiza_nevazuta_de = None
 		self.cerere_web = 0.0
-		self.fisier_proba = None      # emulatorul si probele: sunetul dintr-un fisier, nu din demultiplexor
+		self.fisier_proba = None      # emulator and probes: audio from a file, not from the demuxer
 		self.d = {}
 		self.epg_la = 0.0
 		self.pas_ardere = 0
@@ -1258,9 +1258,9 @@ class LegaturaRadio(object):
 		self.fara_pid = False
 		self._harta = None
 		self.mesaj_aratat = False
-		self.imagine_aratata = False  # imaginea postului DAB se vede langa bare (barele raman desenate)
-		# asezarea stransa: postul de acum, cand a pornit, daca a trimis program sau text radio; ce s-a vazut la un post
-		# se tine minte (in memorie), ca la urmatoarea pornire lui sa inceapa direct cu asezarea potrivita
+		self.imagine_aratata = False  # DAB station image is seen next to bars (bars remain drawn) compact
+		# layout: current station, when it started, if it sent program or radio text; what was seen at a station is
+		# remembered (in memory), so at the next start it begins directly with the appropriate layout
 		self.asezare_ref = None
 		self.post_pornit_la = 0.0
 		self.date_vazute = False
@@ -1287,9 +1287,9 @@ class LegaturaRadio(object):
 		self.tSalvare.callback.append(self._salveazaSetari)
 		self.albastru_apasat = False
 		self.galben_apasat = False
-		# eticheta nivelului: 30 pe 1920x1080, inmultita cu marimea ecranului si cu fontul HD Satelit sub un skin cu alta
-		# rezolutie (skin.factorHds, skin.fontHds), apoi cu Marimea textului (Components/HdsMarireText: fontul e pus din
-		# cod); cu HDSatelit pe 1920x1080 la 100 % ramane Regular 30
+		# level label: 30 on 1920x1080, multiplied by screen size and HD font Satelit under a skin with another resolution
+		# (skin.factorHds, skin.fontHds), then with Text Size (Components/HdsMarireText: font is set from code); with
+		# HDSatelit on 1920x1080 at 100 % it remains Regular 30
 		try:
 			import skin
 			sf = skin.factorHds()[2]
@@ -1299,7 +1299,7 @@ class LegaturaRadio(object):
 			self.font_nivel = MT.fontCod("Regular", max(1, int(round(30 * sf))))
 		except Exception:
 			self.font_nivel = None
-		# textul radio si piesa: numai dupa mesajele anuntate de decodorul RDS pentru serviciul care merge
+		# radio text and track: only after messages announced by the RDS decoder for the running service
 		try:
 			from Components import HdsRdsText
 			HdsRdsText.urmareste(self.session.nav)
@@ -1312,7 +1312,7 @@ class LegaturaRadio(object):
 		self._harta.setEnabled(False)
 
 	def inchide(self):
-		"""Inchide ferestrele si ceasurile barei care se termina."""
+		"""Closes windows and bar clocks that are ending."""
 		self.radio = False
 		self.ascunde()
 		self._opresteAnaliza()
@@ -1327,7 +1327,7 @@ class LegaturaRadio(object):
 			sterge(self.ecran)
 			sterge(self.odihna)
 
-	# ---- starea
+	# ---- state
 
 	def pornit(self):
 		if self.numai_sunet:
@@ -1342,7 +1342,7 @@ class LegaturaRadio(object):
 		return self.session.current_dialog is self.infobar
 
 	def _barPrincipala(self):
-		"""Proprietarul redarii include si pluginurile fara InfoBarBase."""
+		"""Playback owner also includes plugins without InfoBarBase."""
 		from Components.HdsRadioMeniu import bara_radio_proprietara, LegaturaRadioLenesa
 		leg = getattr(self.infobar, "hdsRadio", None)
 		if isinstance(leg, LegaturaRadioLenesa):
@@ -1350,7 +1350,7 @@ class LegaturaRadio(object):
 		return bara_radio_proprietara(self.infobar)
 
 	def refRadioCurenta(self):
-		"""Textul referintei postului de radio care merge acum pe bara, sau None (canal TV, fisier, nimic)."""
+		"""Reference text of the radio station currently running on the bar, or None (TV channel, file, nothing)."""
 		try:
 			ref, ref_text = RD.ref_curenta(self.session)
 			service = self.session.nav.getCurrentService()
@@ -1367,9 +1367,9 @@ class LegaturaRadio(object):
 		except Exception:
 			return False
 
-	# ---- evenimentele serviciului
-	# ServiceEventTracker cheama ascultatorii la rand, fara try: o exceptie de aici i-ar lasa fara eveniment pe cei
-	# inregistrati dupa fereastra radio, deci fiecare eveniment se prinde si se scrie o linie in jurnal.
+	# ---- service events
+	# ServiceEventTracker call listeners in turn, without try: an exception here would leave those registered after
+	# the radio window without an event, so each event is caught and a line is written to the log.
 
 	def laStart(self):
 		try:
@@ -1406,18 +1406,18 @@ class LegaturaRadio(object):
 		cunoscut = self.asezari.get(RD._cheie_ref(ref_text))
 		if cunoscut is not None:
 			self._aseaza(cunoscut)
-		# PMT-ul vine cu evUpdatedInfo; daca nu vine (fisier, flux), analizorul porneste oricum dupa o vreme. Ceasul
-		# porneste inaintea desenului: starea e „asteapta”, deci panoul barelor postului de dinainte se goleste acum.
+		# PMT comes with evUpdatedInfo; if it doesn't come (file, stream), the analyzer starts anyway after a while.
+		# Clock starts before drawing: state is “waiting”, so the previous station's bar panel is emptied now.
 		self.tAnaliza.start(PORNIRE_ANALIZA_MS * 3, True)
-		# cu ecranul radio oprit din setari tastele raman ale barei, ca inainte
+		# with radio screen turned off in settings, keys remain the bar's, as before
 		self._hartaActiva(self.pornit())
 		if self.pornit():
 			self.arata()
 			self.actualizeaza(tot=True)
 
 	def numaiSunet(self, da):
-		"""Urmaritorul ecranului negru (Screens/HdsEcranNegru.py) a aflat ca acest canal TV trimite numai sunet (True)
-		sau ca nu mai e asa (False: a venit imaginea, alt canal, standby). Un post de radio adevarat nu se atinge."""
+		"""Black screen tracker (Screens/HdsEcranNegru.py) found that this TV channel sends audio only (True) or that
+		it is no longer so (False: image came, other channel, standby). A real radio station is not touched."""
 		try:
 			self._numaiSunet(bool(da))
 		except Exception as e:
@@ -1459,11 +1459,11 @@ class LegaturaRadio(object):
 		self._hartaActiva(False)
 
 	def dupaListaRadio(self):
-		"""Lista radio separata s-a inchis (Screens/InfoBar.py, ChannelSelectionRadioClosed). Starea se reface numai
-		cand nu se potriveste cu serviciul care merge; altfel analizorul ar porni din nou si barele ar clipi."""
+		"""Separate radio list closed (Screens/InfoBar.py, ChannelSelectionRadioClosed). State is reset only when it
+		doesn't match the running service; otherwise the analyzer would start again and bars would flicker."""
 		try:
 			if self.numai_sunet:
-				# canalul TV numai cu sunet: starea o tine verdictul ecranului negru (numaiSunet)
+				# TV channel with audio only: state is held by the black screen verdict (numaiSunet)
 				return
 			este = self.refRadioCurenta() is not None and self._barPrincipala()
 			if este != self.radio:
@@ -1480,7 +1480,7 @@ class LegaturaRadio(object):
 		self.tSfarsit.start(SFARSIT_MS, True)
 
 	def _dupaSfarsit(self):
-		# niciun post nou in SFARSIT_MS (serviciul oprit, standby): ecranul se ascunde
+		# no new station in SFARSIT_MS (service stopped, standby): screen is hidden
 		try:
 			ref = self.session.nav.getCurrentlyPlayingServiceReference()
 		except Exception:
@@ -1491,8 +1491,8 @@ class LegaturaRadio(object):
 			self._hartaActiva(False)
 
 	def laEroareFlux(self):
-		"""Un post de pe internet nu raspunde (evEOF, evUser+10, +12, +16 din servicemp3): se spune pe ecran, pana la urmatorul post."""
-		# OK in lista pe acelasi post il porneste din nou (ChannelSelectionRadio.channelSelected); evStart sterge semnul
+		"""An internet station doesn't respond (evEOF, evUser+10, +12, +16 from servicemp3): it is said on screen, until the next station."""
+		# OK in list on the same station starts it again (ChannelSelectionRadio.channelSelected); evStart deletes the mark
 		self.flux_cazut = True
 		try:
 			if self.radio and self.vizibil and not self.in_odihna:
@@ -1581,7 +1581,7 @@ class LegaturaRadio(object):
 			self._opresteAnaliza()
 
 	def _rdsBara(self, arata):
-		"""Textul radio al barei (RdsInfoDisplay, peste imagine) ar aparea de doua ori cat se vede ecranul radio."""
+		"""Bar radio text (RdsInfoDisplay, over image) would appear twice while the radio screen is visible."""
 		rds = getattr(self.infobar, "rds_display", None)
 		if rds is None:
 			return
@@ -1599,10 +1599,10 @@ class LegaturaRadio(object):
 			self.tasta_legata = False
 
 	def _tasta(self, tasta, steag):
-		"""Orice tasta: se tine minte ora (ecranul de odihna) si se iese din odihna. Tasta merge mai departe.
-		OK pe ecranul radio, cu bara in fata: apasarea porneste ceasul apasarii lungi, eliberarea inainte de el e OK
-		scurt (lista radio), ceasul ajuns la capat e OK tinut (optiunile). Merge cu orice harta de taste: nu are nevoie
-		de un context cu OK lung."""
+		"""Any key: time is remembered (rest screen) and rest is exited. Key proceeds. OK on
+		radio screen, with bar in front: press starts long press clock, release before it is short OK
+		(radio list), clock reached end is held OK (options). Works with any keymap: doesn't need a
+		context with long OK."""
 		self.ultima_tasta = time.time()
 		if self.in_odihna:
 			self._iesiDinOdihna()
@@ -1618,7 +1618,7 @@ class LegaturaRadio(object):
 				self._ok_armat = False
 				self.tOkLung.stop()
 				if not self._ok_lung:
-					# in afara impartirii tastei: lista se deschide dupa ce eActionMap a terminat cu eliberarea
+					# outside key split: list opens after eActionMap finished with release
 					self.tOkScurt.start(0, True)
 		return 0
 
@@ -1651,10 +1651,10 @@ class LegaturaRadio(object):
 		x, y = drum_odihna(self.pas_odihna, lat, inalt, bl, bi)
 		self.odihna.muta(x, y)
 
-	# ---- datele pe ecran
+	# ---- data on screen
 
 	def analiza(self):
-		"""Starea si datele analizorului (pentru pagina web), sau None."""
+		"""Analyzer state and data (for web page), or None."""
 		return self._analiza()
 
 	def _analiza(self):
@@ -1672,7 +1672,7 @@ class LegaturaRadio(object):
 			return None
 
 	def actualizeaza(self, tot=True, rds=False):
-		"""Datele din HdsRadioDate pe etichete. tot=False: numai semnalul, sunetul si ce a trecut din emisiune."""
+		"""Data from HdsRadioDate on labels. tot=False: only signal, audio, and what passed from the show."""
 		if not self.radio:
 			return
 		acum = time.time()
@@ -1727,7 +1727,7 @@ class LegaturaRadio(object):
 			else:
 				e["urmeazaEticheta"].hide()
 			randuri_epg = min(len(urm), cate, URMATOARE)
-			# ora si titlul in etichete separate, pe coloanele orei si titlului emisiunii de acum
+			# time and title in separate labels, on the time and current show title columns
 			for i in range(1, URMATOARE + 1):
 				wo = e["urmeazaOra%d" % i]
 				wt = e["urmeazaTitlu%d" % i]
@@ -1739,8 +1739,8 @@ class LegaturaRadio(object):
 				else:
 					wo.hide()
 					wt.hide()
-		# piesa si textul radio: intregi, pe unul sau doua randuri (randuriText), textul radio sub piesa, barele sub ele;
-		# cu mai putine emisiuni urmatoare decat randurile skinului, textele urca sub ultima aratata
+		# track and radio text: full, on one or two lines (randuriText), radio text below track, bars below
+		# them; with fewer upcoming shows than skin rows, texts move up below the last shown
 		if ep is None:
 			randuri_epg = 0
 		urcare = (URMATOARE - randuri_epg) * e.pasUrmatoare()
@@ -1762,8 +1762,8 @@ class LegaturaRadio(object):
 			text = u""
 			e["radiotext"].hide()
 		e.aseazaRds(bool(r.get("piesa")), bool(text), urcare)
-		# randurile de jos taiate la cuvant (textele lungi in unele limbi trec de caseta); un rand gol lasa locul
-		# randului de sub el. Randul semnalului se aseaza (grupurile, latimea textului) inainte de scrierea textului.
+		# bottom rows word-wrapped (long texts in some languages exceed the box); an empty row leaves
+		# space for the row below it. Signal row is laid out (groups, text width) before writing text.
 		sunet = RD.text_sunet(d)
 		transponder = RD.text_transponder(d)
 		potriveste(e["sunet"], sunet)
@@ -1782,9 +1782,9 @@ class LegaturaRadio(object):
 		o.randuriText("odihnaPiesa", r.get("piesa") or text or u"")
 
 	def _asezarea(self, d, acum):
-		"""Asezarea stransa (fara program si fara text radio) si locul siglei, dupa datele postului. Asezarea se
-		schimba cel mult de doua ori la un post: dupa ASTEPTARE_DATE_S fara date se strange, iar cand vin date se
-		intinde si ramane asa pana la alt post (textul radio care vine si pleaca nu muta barele)."""
+		"""Compact layout (no program and no radio text) and logo position, based on station data. Layout changes
+		at most twice per station: after ASTEPTARE_DATE_S without data it shrinks, and when data comes it stretches
+		and stays that way until another station (radio text coming and going doesn't move bars)."""
 		r = d.get("rds") or {}
 		are_date = bool(d.get("epg")) or bool(r.get("text") or r.get("piesa") or r.get("rass"))
 		cheie = RD._cheie_ref(d.get("ref") or u"")
@@ -1794,7 +1794,7 @@ class LegaturaRadio(object):
 			self._aseaza(False, cheie)
 		elif acum - self.post_pornit_la >= ASTEPTARE_DATE_S:
 			self._aseaza(True, cheie)
-		# la un flux, sigla poate veni de pe internet dupa ce postul a pornit: se cauta pana apare
+		# for a stream, logo can come from the internet after the station started: it is searched until it appears
 		este_flux = len((d.get("ref") or u"").split(u":")) > 10 and bool((d.get("ref") or u"").split(u":")[10])
 		if cheie and (cheie not in self.sigle or (este_flux and self.sigle.get(cheie) is False)):
 			if len(self.sigle) > 500:
@@ -1814,16 +1814,16 @@ class LegaturaRadio(object):
 			self.asezari[cheie] = bool(strans)
 		if self.ecran.aseazaStrans(strans):
 			self.fara_date_desenat = True
-			self.mesaj_aratat = None      # mesajele barelor se scriu din nou in locul nou
+			self.mesaj_aratat = None      # bar messages are written again in the new place
 
 	def _areSigla(self, ref_text):
-		"""True / False daca postul are sigla pe disc; None cand nu se poate afla (atunci caseta ramane)."""
+		"""True / False if the station has a logo on disk; None when it cannot be found (then box remains)."""
 		try:
 			from Tools.PiconResolver import cauta_sigla, sigle_pornite
 		except Exception:
 			return None
 		try:
-			# cu siglele oprite din setari, Picon nu arata nimic, iar caseta ar ramane goala
+			# with logos turned off in settings, Picon shows nothing, and the box would remain empty
 			return sigle_pornite() and bool(cauta_sigla(ref_text or ""))
 		except Exception:
 			return None
@@ -1833,8 +1833,8 @@ class LegaturaRadio(object):
 		t = time.localtime(acum)
 		return u"%s, %s" % (zile[t.tm_wday], time.strftime("%d.%m.%Y", t))
 
-	# starile in care barele nu se pot arata deloc (nu „asteapta”: atunci barele vin in cateva clipe si randul tastelor
-	# ar clipi la fiecare post)
+	# states in which bars cannot be shown at all (not “waiting”: then bars come in a few moments and the key row would
+	# flicker at every station)
 	STARI_FARA_BARE = (AN.STARE_FARA_BARE, AN.STARE_ALTUL, AN.STARE_FARA_DATE, "aac-fara-bare")
 
 	def _mesajBare(self, analiza):
@@ -1861,7 +1861,7 @@ class LegaturaRadio(object):
 			self.ecran["mesajBare"].hide()
 			self.mesaj_aratat = False
 
-	# ---- ceasurile
+	# ---- clocks
 
 	def _culori(self):
 		return DES.tema(S.valoare("culori"))
@@ -1911,7 +1911,7 @@ class LegaturaRadio(object):
 		if ops:
 			DES.aplica(sursa, ops)
 			self.fara_date_desenat = False
-			# „Se citește sunetul postului...” nu ramane peste primele bare pana la secunda urmatoare
+			# “Reading station audio...” does not remain over the first bars until the next second
 			if not self.in_odihna:
 				self._ascundeMesajBare()
 
@@ -1939,7 +1939,7 @@ class LegaturaRadio(object):
 			if not self._webActiv():
 				self.tSecunda.stop()
 			return
-		# la pornirea receptorului pe radio bara arata textul radio dupa ce s-a aratat ecranul radio
+		# at receiver startup on radio, bar shows radio text after the radio screen has been shown
 		self._rdsBara(False)
 		minute = S.minute_odihna()
 		if not self.in_odihna and minute and self._inFata() and acum - self.ultima_tasta >= minute * 60:
@@ -1955,13 +1955,13 @@ class LegaturaRadio(object):
 		if not self.tCadru.isActive():
 			self._planificaCadru()
 
-	# ---- analizorul
+	# ---- analyzer
 
 	def _webActiv(self):
 		return time.time() - self.cerere_web < WEB_S
 
 	def cerereWeb(self):
-		"""Pagina web a cerut benzile: analizorul merge inca WEB_S secunde, chiar daca ecranul nu se vede."""
+		"""Web page requested bands: analyzer runs for another WEB_S seconds, even if the screen is not visible."""
 		self.cerere_web = time.time()
 		if self.radio and self.analizor is None and not self.tAnaliza.isActive():
 			self.tAnaliza.start(10, True)
@@ -1980,8 +1980,8 @@ class LegaturaRadio(object):
 		return True
 
 	def _pazaAnaliza(self, acum):
-		# pista audio schimbata cu AUDIO: selectAudioStream (lib/service/servicedvb.cpp) schimba sAudioPID fara niciun
-		# eveniment, deci PID-ul se compara aici, o data pe secunda, cat merge analizorul (un getInfo, nimic greu)
+		# audio track changed with AUDIO: selectAudioStream (lib/service/servicedvb.cpp) changes sAudioPID without
+		# any event, so PID is compared here, once per second, while analyzer runs (a getInfo, nothing heavy)
 		if self.analizor is not None and not self.fisier_proba and self.analiza_pid and self.analiza_pid > 0:
 			try:
 				pid = RD.pid_audio(self.session.nav.getCurrentService())
@@ -2014,8 +2014,8 @@ class LegaturaRadio(object):
 			service = None
 		releu = None
 		if not self.fisier_proba and service is not None:
-			# post DAB+ / program DVB-T2 prin releul local (tipul 1 cu sursa http): sunetul trece prin demultiplexorul
-			# redarii, unde filtrul din frontend nu primeste nimic; barele citesc acelasi flux de la releu
+			# DAB+ station / DVB-T2 program via local relay (type 1 with http source): audio passes through playback
+			# demuxer, where frontend filter receives nothing; bars read the same stream from the relay
 			ref_text = RD.ref_curenta(self.session)[1]
 			campuri = ref_text.split(u":") if ref_text else []
 			if len(campuri) > 10 and AN.adresa_releu(campuri[10]) is not None:
@@ -2024,7 +2024,7 @@ class LegaturaRadio(object):
 			sursa = AN.SursaFisier(self.fisier_proba)
 			pid = -2
 		elif releu is not None:
-			# PID-ul pistei alese, cand PMT-ul a venit; altfel primul PID cu sunet din flux
+			# PID of chosen track, when PMT has come; otherwise first PID with audio from stream
 			pid = RD.pid_audio(service)
 			sursa = AN.SursaHttp(releu, pid if pid > 0 else None)
 			_jurnal("barele din fluxul releului %s (PID %s)" % (AN.adresa_releu(releu)[2], ("0x%X" % pid) if pid > 0
@@ -2045,8 +2045,8 @@ class LegaturaRadio(object):
 				self.fara_pid = True
 				self._mesajBare(self._analiza())
 				return
-			# demultiplexorul serviciului, cand imaginea il da (getStreamingData); pe altul acelasi PID poate fi al altui
-			# post. Numai fara el se incearca demux0 si demultiplexorul cu numarul tunerului.
+			# service demuxer, when image provides it (getStreamingData); on another, the same PID can be another station's.
+			# Only without it is demux0 and the demuxer with the tuner number attempted.
 			demux = RD.demux_serviciu(service)
 			if demux is not None:
 				cai = [AN.DEMUX % (0, demux)]
@@ -2072,16 +2072,16 @@ class LegaturaRadio(object):
 		self.analiza_nevazuta_de = None
 
 	def analizaDinFisier(self, cale):
-		"""Pentru emulator si probe: barele din fisierul `cale` (TS sau PES), nu din demultiplexor."""
+		"""For emulator and probes: bars from file `cale` (TS or PES), not from demuxer."""
 		self.fisier_proba = cale
 		self._opresteAnaliza()
 		self.tAnaliza.start(10, True)
 
-	# ---- tastele (din HartaRadio, Screens/InfoBar.py)
+	# ---- keys (from HartaRadio, Screens/InfoBar.py)
 
 	def okBara(self):
-		"""OK din harta barei (toggleShow, la apasare). Cand ascultatorul global a vazut apasarea, OK se hotaraste la
-		eliberare (scurt = lista, tinut = optiunile) si apasarea nu mai ajunge la bara; altfel OK lucreaza pe loc."""
+		"""OK from bar map (toggleShow, on press). When global listener saw the press, OK is decided on release
+		(short = list, held = options) and the press no longer reaches the bar; otherwise OK works immediately."""
 		if self._ok_armat:
 			return 1
 		return self.ok()
@@ -2110,7 +2110,7 @@ class LegaturaRadio(object):
 		if inchide_pip is not None and inchide_pip():
 			return 1
 		if getattr(self.infobar, "shown", False):
-			return 0              # bara e deschisa: EXIT o inchide, ca de obicei
+			return 0              # bar is open: EXIT closes it, as usual
 		if self.radio and not self.numai_sunet:
 			for f in list(LA_EXIT):
 				try:
@@ -2125,8 +2125,8 @@ class LegaturaRadio(object):
 		return 0
 
 	def okDinLista(self):
-		"""OK pe un post de radio in lista de canale (Screens/ChannelSelection.py): ecranul radio pe tot ecranul, si daca
-		fusese ascuns cu EXIT. Un post nou vine cu evStart (laStart il arata); pe postul care merge deja se arata aici."""
+		"""OK on a radio station in channel list (Screens/ChannelSelection.py): radio screen full screen, even if it had been
+		hidden with EXIT. A new station comes with evStart (laStart shows it); on the station already running it is shown here."""
 		try:
 			lista = getattr(self.infobar, "servicelist", None)
 			if self.session.current_dialog is lista and getattr(lista, "mode", -1) == 0:
@@ -2138,10 +2138,10 @@ class LegaturaRadio(object):
 		except Exception as e:
 			_jurnal("OK din lista: %s: %s" % (type(e).__name__, e))
 
-	# ---- GALBEN / ALBASTRU: vizualizarea si culorile urmatoare
+	# ---- YELLOW / BLUE: next visualization and colors
 
 	def _tastaColorata(self):
-		"""Tastele colorate sunt ale ecranului radio numai cat el se vede si bara e fereastra din fata."""
+		"""Colored keys are the radio screen's only while it is visible and the bar is the front window."""
 		return bool(S.valoare("taste_colorate") and self.radio and self.pornit() and self.vizibil and self._inFata())
 
 	def tastaGalbena(self):
@@ -2161,7 +2161,7 @@ class LegaturaRadio(object):
 		return 1
 
 	def tastaVerde(self):
-		"""VERDE pe ecranul radio: egalizatorul (Screens/HdsEgalizator.py), deschis peste ecranul radio."""
+		"""GREEN on radio screen: equalizer (Screens/HdsEgalizator.py), opened over the radio screen."""
 		if not self._tastaColorata():
 			return 0
 		self.egalizator()
@@ -2172,26 +2172,26 @@ class LegaturaRadio(object):
 		self.session.open(HdsEgalizator)
 
 	def faraExtensii(self):
-		"""Eliberarea albastrului (InfobarExtensions „extensions”, la eliberare) nu mai deschide extensiile dupa ce
-		apasarea lui a schimbat culorile."""
+		"""Blue release (InfobarExtensions “extensions”, on release) no longer opens extensions after
+		its press changed colors."""
 		if self.albastru_apasat:
 			self.albastru_apasat = False
 			return 1
 		return 0
 
 	def faraPisteAudio(self):
-		"""Eliberarea galbenului pe telecomanda Viper (InfobarAudioSelectionActions „audioSelection”, la eliberare) nu
-		mai deschide pistele audio dupa ce apasarea lui a schimbat vizualizarea. O eliberare fara apasarea prinsa aici
-		(canal TV, ecranul radio ascuns, alt ecran in fata) merge mai departe, la pistele audio, ca inainte."""
+		"""Yellow release on Viper remote (InfobarAudioSelectionActions “audioSelection”, on release) no longer
+		opens audio tracks after its press changed visualization. A release without the press caught here (TV
+		channel, radio screen hidden, other screen in front) proceeds, to audio tracks, as before."""
 		if self.galben_apasat:
 			self.galben_apasat = False
 			return 1
 		return 0
 
 	def schimbaAlegerea(self, nume, valoare=None):
-		"""Alegerea urmatoare (sau `valoare`) a setarii `nume` („vizualizator”, „culori”), vazuta pe loc si anuntata
-		peste bare. Setarea ramane in memorie; fisierul setarilor se scrie o data, la SALVARE_MS dupa ultima schimbare
-		(nu la fiecare apasare). -> valoarea noua."""
+		"""Next choice (or `valoare`) for setting `nume` ("viewer", "colors"), applied immediately and announced over
+		the bar. The setting is stored in memory; the settings file is written once, at SALVARE_MS after the last
+		change (not on every press). -> new value."""
 		element = getattr(S.initConfig(), nume)
 		noua = valoare if valoare is not None else S.urmatoarea(nume, element.value)
 		if element.value != noua:
@@ -2227,14 +2227,17 @@ class LegaturaRadio(object):
 		if not self.radio:
 			return 0
 		if self._listaPeRadio():
-			return 0              # lista barei e pe radio: zapUp / zapDown obisnuite
+			return 0              # bar list is in radio mode: standard zapUp / zapDown
 		ref, ref_text = RD.ref_curenta(self.session)
 		nou = RD.vecin(ref_text, directie)
 		if nou is None:
-			# nicio lista radio aleasa inca (radioul pornit din web sau din cifre): tasta nu face nimic; lasata barei
-			# ar schimba canalul din lista TV
+			# no radio list selected yet (radio started from web or digits): key does nothing; leaving the bar would change
+			# the channel from the TV list
 			return 1
-		self.session.nav.playService(nou)
+		if self.session.nav.playService(nou) != 1:
+			retine = getattr(getattr(self.infobar, "servicelist", None), "hdsIstoricRadio", None)
+			if retine:
+				retine(nou)
 		try:
 			config.radio.lastservice.value = nou.toString()
 			config.radio.lastservice.save()
@@ -2249,9 +2252,9 @@ class LegaturaRadio(object):
 		return self._sageata(False)
 
 	def _sageata(self, sus):
-		"""Sagetile SUS si JOS pe radio, dupa setarea "Săgețile sus și jos la privit" (Components/HdsSageti.py, aceeasi
-		regula ca bara TV): lista radio, lista de canale TV (InfoBar.showTv: canalul TV de dinainte si lista TV) sau
-		postul urmator (SUS) si anterior (JOS). Pe lista comuna in modul radio o face InfoBarChannelSelection."""
+		"""UP and DOWN arrows in radio, following the "Up and down arrows when watching" setting (Components/HdsSageti.py,
+		same rule as TV bar): radio list, TV channel list (InfoBar.showTv: previous TV channel and TV list) or next
+		(UP) and previous (DOWN) station. In common list mode, radio does this via InfoBarChannelSelection."""
 		if not self.radio or self._listaPeRadio():
 			return 0
 		from Components.HdsSageti import sageata
@@ -2277,21 +2280,21 @@ class LegaturaRadio(object):
 		return 1
 
 	def listaRadio(self):
-		"""Lista radio (si tasta care deschide lista, openServiceList), oricare ar fi setarea sagetilor."""
+		"""Radio list (and the key that opens the list, openServiceList), regardless of arrow settings."""
 		if not self.radio or self._listaPeRadio():
 			return 0
 		self.lista()
 		return 1
 
 	def lista(self):
-		"""Lista de canale pe radio: lista comuna (TV / Radio) sau, cu „mod radio separat” oprit, lista radio."""
+		"""Channel list in radio: common list (TV / Radio) or, with "separate radio mode" off, the radio list."""
 		ib = self.infobar
 		origine = getattr(ib, "_hdsListaOrigineAudio", None)
 		if origine is not None and origine():
 			return
-		# amandoua listele pornesc la deschidere config.radio.lastservice (lista separata il porneste sau opreste
-		# serviciul daca e gol; lista comuna face zap pe el daca difera): postul care merge acum (pornit din web, din
-		# cautare, din cifre) devine ultimul post, ca sa ramana pornit
+		# both lists start at config.radio.lastservice (separate list starts or stops the service if empty;
+		# common list zaps to it if it differs): the currently playing station (started from web, search,
+		# or digits) becomes the last station, so it stays on.
 		ref_radio = self.refRadioCurenta()
 		if ref_radio and config.radio.lastservice.value != ref_radio:
 			config.radio.lastservice.value = ref_radio
@@ -2302,8 +2305,8 @@ class LegaturaRadio(object):
 			ib.showRadio()
 
 	def optiuni(self):
-		"""OK tinut: optiunile ecranului radio. Randurile au numai numele (alegerea de acum e aleasa in lista care se
-		deschide), ca sa incapa in orice limba."""
+		"""OK held: radio screen options. Rows contain only the name (current choice is selected in the list
+		that opens), to fit any language."""
 		from Screens.ChoiceBox import ChoiceBox
 		lista = [
 			(_("Vizualizatorul"), "viz"),
@@ -2319,7 +2322,7 @@ class LegaturaRadio(object):
 		self.session.openWithCallback(self._optiune, ChoiceBox, title=_("Ecranul radio"), list=lista)
 
 	def _program(self):
-		"""Ghidul programelor pe postul de acum (EPG-ul unui singur post al barei)."""
+		"""Program guide for the current station (EPG of a single bar station)."""
 		ib = self.infobar
 		for nume in ("openSingleServiceEPG", "openEventView"):
 			f = getattr(ib, nume, None)
@@ -2360,7 +2363,7 @@ class LegaturaRadio(object):
 		if not ales:
 			return
 		if nume in S.TASTE_ALEGERI:
-			# aceeasi cale ca GALBEN / ALBASTRU (numele alegerii apare peste bare); aleasa din lista, se scrie pe loc
+			# same path as YELLOW / BLUE (choice name appears over the bar); selected from list, written immediately.
 			self.schimbaAlegerea(nume, ales[1])
 			self.tSalvare.stop()
 			self._salveazaSetari()
@@ -2373,7 +2376,7 @@ class LegaturaRadio(object):
 		self.setariSchimbate()
 
 	def setariSchimbate(self):
-		"""Setarile s-au schimbat (din web sau din ecranul setarilor): ecranul, tastele si analizorul dupa ele."""
+		"""Settings changed (from web or settings screen): screen, keys, and analyzer following them."""
 		self._hartaActiva(self.radio and not self.numai_sunet and self.pornit())
 		if not self.radio:
 			return
@@ -2382,8 +2385,8 @@ class LegaturaRadio(object):
 			return
 		if self.ecran.panza is not None:
 			self.ecran.panza.curata = True
-			# „Oprit”: desenul se opreste (_deseneaza iese), deci panza se goleste acum, o data; altfel ar ramane pe
-			# ecran ultimul cadru, nemiscat
+			# "Off": drawing stops (_draw exits), so the canvas is cleared now, once; otherwise, the last frame would
+			# remain on screen, frozen.
 			if S.valoare("vizualizator") == "oprit":
 				try:
 					DES.aplica(self.ecran["bare"], self.ecran.panza.goleste())
@@ -2396,15 +2399,15 @@ class LegaturaRadio(object):
 		if self._trebuieAnaliza() and self.analizor is None:
 			self.tAnaliza.start(10, True)
 
-	# ---- bara la schimbarea postului (Screens/InfoBar.py, serviceStarted)
+	# ---- bar on channel change (Screens/InfoBar.py, serviceStarted)
 
 	def faraBaraLaZap(self):
-		"""True cand bara obisnuita nu trebuie aratata singura la pornirea postului: ecranul radio are totul.
-		Se cheama din InfoBar.serviceStarted, la evStart, INAINTE de laStart (urmaritorul barei e facut inaintea celui
-		al ferestrei radio): self.radio descrie inca serviciul de dinainte, deci hotararea se ia numai din serviciul
-		care porneste. Tot de aici intreaba si InfoBar.hdsDupaListaRadio, la inchiderea listei radio separate
-		(ChannelSelectionRadio, care primeste ea evStart-ul posturilor alese in ea), si InfoBar.__eventInfoChanged, la
-		prima emisiune a unui post pornit pe alta cale fara serviceStarted la bara."""
+		"""True when the standard bar should not be shown alone at channel startup: radio screen has everything.
+		Called from InfoBar.serviceStarted, at evStart, BEFORE laStart (bar tracker is created before the radio window
+		one): self.radio still describes the previous service, so the decision is made only from the starting service.
+		Also asked here by InfoBar.hdsDupaListaRadio, when closing the separate radio list (ChannelSelectionRadio,
+		which receives the evStart of the stations selected in it), and InfoBar.__eventInfoChanged, at the first
+		broadcast of a station started another way without serviceStarted on the bar."""
 		if not S.ecran_pornit() or S.valoare("bara_la_zap"):
 			return False
 		ref, ref_text = RD.ref_curenta(self.session)
@@ -2416,7 +2419,7 @@ class LegaturaRadio(object):
 
 
 def faLegatura(infobar):
-	"""Pentru Screens/InfoBar.py: legatura sau None (cu o linie in jurnal) daca ferestrele nu se pot face."""
+	"""For Screens/InfoBar.py: link or None (with a log line) if windows cannot be created."""
 	leg = LegaturaRadio.__new__(LegaturaRadio)
 	try:
 		LegaturaRadio.__init__(leg, infobar)

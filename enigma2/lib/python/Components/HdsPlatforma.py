@@ -2,37 +2,44 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsPlatforma.py: pe ce placa ruleaza imaginea, pentru purtarea care difera intre primul Amiko Viper 4K (V10, masina
-# viper4k) si Viper 4K V20, V30, V40 (masinile Dinobot u57 si u571). Singura sursa a intrebarii "e V10?" (0.6.3).
+# HdsPlatforma.py: on which board the image runs, for the behavior that differs between the first Amiko Viper 4K (V10, machine
+# viper4k) and Viper 4K V20, V30, V40 (Dinobot machines u57 and u571). The only source of the "is V10?" question (0.6.3).
 #
-# De ce: V10 are alt pachet de drivere (Amiko, nu Dinobot), alt demon al platformei (libreader in loc de showiframe),
-# alta asezare a partitiilor (nucleul in linuxkernel1, sistemul in subdosarul linuxrootfs1 al partitiei userdata),
-# luminozitatea afisajului in /proc/stb/fp/oled_brightness si alta recuperare (arhiva producatorului). Ce se schimba
-# pe V10: memoria decodorului (Components/HdsMemorieDriver.py)
-# nu reporneste nimic, actualizarea din meniu accepta sistemul din subdosar, afisajul, VPN-ul, recuperarea si numele.
+# Why: V10 has a different driver package (Amiko, not Dinobot), a different platform daemon (libreader instead of
+# showiframe), a different partition layout (kernel in linuxkernel1, system in the linuxrootfs1 subfolder of the
+# userdata partition), display brightness in /proc/stb/fp/oled_brightness, and different recovery (manufacturer archive).
+# What changes on V10: decoder memory (Components/HdsMemorieDriver.py)
+# restarts nothing, menu update accepts the system from the subfolder, display, VPN, recovery, and name.
 #
-# Semnul: machinebuild=viper4k in regulile modelului (/etc/hdsatelit-model, scrise la construirea imaginii) sau
-# "viper4k" in /proc/stb/info/boxtype (driverul hi-dvb.ko al lui V10; pe V20, V30, V40 firedtv.ko spune u57). Cand
-# niciunul nu se poate citi (emulatorul de pe PC, o stare stricata) raspunsul e "nu e V10": Viper 4K V20 se poarta
-# exact ca inainte. Nu se folosesc SystemInfo["machinebuild"] sau /etc/hostname: ele cad pe "viper4k" si pe V20.
+# Sign: machinebuild=viper4k in model rules (/etc/hdsatelit-model, written at image build) or "viper4k"
+# in /proc/stb/info/boxtype (V10's hi-dvb.ko driver; on V20, V30, V40 firedtv.ko says u57). When neither
+# can be read (PC emulator, a corrupted state) the answer is "not V10": Viper 4K V20 behaves exactly as
+# before. SystemInfo["machinebuild"] or /etc/hostname are not used: they fall back to "viper4k" and V20.
 #
-# Valorile nu se schimba cat merge receptorul, deci se citesc o data (uita() e pentru probele de pe PC). Fisierul nu
-# importa nimic din enigma2: probele de pe PC il folosesc direct, cu `radacina` (un receptor fals).
+# Values do not change while the receiver is running, so they are read once (forget() is for PC tests). The file
+# imports nothing from enigma2: PC tests use it directly, with `radacina` (a dummy receiver).
 
 import os
 
 MASINA_V10 = "viper4k"
-# familia libreader (acelasi SDK HiSilicon al producatorului, demonul libreader, driverele hi_*): V10, Octagon si Uclan
-# Ustym 4K PRO (stratul meta-uclan e o copie a lui meta-octagon; aceleasi drivere afara de hi-dvb.ko, din aceeasi sursa),
-# GigaBlue UHD TRIO 4K (regulile spun gbtrio4k, driverul hi-dvb.ko spune gbmv200; 93 din 105 fisiere ale driverelor sunt
-# cele Octagon sau Uclan)
-MASINI_LIBREADER = ("viper4k", "sf8008", "sf8008m", "ustym4kpro", "gbtrio4k", "gbmv200")
-# ZGEMMA H8.2H Plus (masina h8, Hi3716MV430) si H8.2H SE (masina h8se, Hi3798MV200): drivere Airdigital, fara showiframe
-# Dinobot, deci fara maparea de 34611200 o (/proc/vmallocinfo nu o are pe niciunul); enigma2 e construit acolo cu
-# HDS_FARA_MEMORIE_ES (reteta enigma2-hdsatelit), iar memoria decodorului nu reporneste nimic, ca pe V10
+# libreader family (same vendor SDK HiSilicon, libreader daemon, hi_* drivers): V10, Octagon and Uclan Ustym 4K
+# PRO (meta-uclan layer is a copy of meta-octagon; same drivers except hi-dvb.ko, from same source), GigaBlue UHD
+# TRIO 4K (rules say gbtrio4k, hi-dvb.ko driver says gbmv200; 93 of 105 driver files are Octagon ones or Uclan)
+# Qviart OG 2S 4K (og2s4k,
+# Hi3798MV300; OGS1712A): the same vendor SDK family with libreader (HAVE_HISILICON_LIBREADER, showiframe
+# archive = the SF8008 one); hi-dvb.ko and the rules both say og2s4k
+# Spider X 4K (spiderx4k, SPX1912A): MACHINEBUILD spiderx4k on the Octagon machine sx88v2 (libreader family)
+# GigaBlue UHD TRIO 4K PRO (GBT0112A): same gbmv200 machine and libreader, but its rules and driver say gbtrio4kpro
+# Uclan Ustym 4K S2 OTT X (ustym4ks2ottx, Hi3798MV300; MDD1912B): the same family (HAVE_HISILICON_LIBREADER, showiframe archive
+# = the SF8008 one); hi-dvb.ko and the rules both say ustym4ks2ottx
+MASINI_LIBREADER = ("viper4k", "sf8008", "sf8008m", "ustym4kpro", "gbtrio4k", "gbmv200", "og2s4k", "spiderx4k", "gbtrio4kpro", "ustym4ks2ottx",
+	"ironplus")  # Icone Iron Plus (ICP2012A): MACHINEBUILD ironplus on the machine sf8008
+# ZGEMMA H8.2H Plus (h8 machine, Hi3716MV430) and H8.2H SE (h8se machine, Hi3798MV200): Airdigital drivers, without Dinobot
+# showiframe, so without the 34611200 o mapping (/proc/vmallocinfo does not have it on any); enigma2 is built there with
+# HDS_FARA_MEMORIE_ES (enigma2-hdsatelit recipe), and decoder memory does not restart anything, like on V10
 MASINI_ZGEMMA_H8 = ("zgemmah82hplus", "zgemmah8se")
-# Novaler Multibox 4K, 4K SE si 4K PRO (masinile multibox, multiboxse, multiboxpro; Hi3798MV200, meta-maxytec): la fel,
-# fara showiframe Dinobot si fara maparea de 34611200 o; enigma2 e construit cu HDS_FARA_MEMORIE_ES
+# Novaler Multibox 4K, 4K SE, and 4K PRO (multibox, multiboxse, multiboxpro machines; Hi3798MV200, meta-maxytec): same, without
+# Dinobot showiframe and without the 34611200 o mapping; enigma2 is built with HDS_FARA_MEMORIE_ES
 MASINI_NOVALER = ("novaler4k", "novaler4kse", "novaler4kpro")
 NUME_V10 = "Amiko Viper 4K V10"
 FISIER_REGULI = "etc/hdsatelit-model"
@@ -54,7 +61,7 @@ def _primulRand(cale, maxim=16384):
 
 
 def masinaDinReguli(radacina=None):
-	"""machinebuild= din regulile modelului ("viper4kv20", "viper4k"); "" fara fisier sau fara cheie"""
+	"""machinebuild= from model rules ("viper4kv20", "viper4k"); "" without file or without key"""
 	for rand in _primulRand(_cale(radacina, FISIER_REGULI)).splitlines():
 		rand = rand.strip()
 		if rand.startswith("#") or "=" not in rand:
@@ -65,14 +72,32 @@ def masinaDinReguli(radacina=None):
 	return ""
 
 
+def dreamOaspete(radacina=None):
+	"""Only One/Two guests reuse the host video driver across GUI restarts."""
+	root = _cale(radacina, "")
+	key = "dream-guest:" + root
+	if key not in _cache:
+		guest = False
+		if masinaDinReguli(radacina) in ("dreamone", "dreamtwo"):
+			# Missing partition names in sysfs alone do not prove a guest boot.
+			cmd = _primulRand(_cale(radacina, "proc/cmdline")).split()
+			mounts = _primulRand(_cale(radacina, "proc/mounts"), 65536).splitlines()
+			state = _primulRand(_cale(radacina, "tmp/hds-nucleu-dream.stare")).splitlines()
+			guest = (any(arg.startswith("moh_image=") and arg != "moh_image=" for arg in cmd)
+				or any(line.split()[1:2] == ["/oldroot"] for line in mounts)
+				or ("verdict=oaspete" in state and "module_legate=True" in state))
+		_cache[key] = guest
+	return _cache[key]
+
+
 def tipPlaca(radacina=None):
-	"""primul rand din /proc/stb/info/boxtype (u57, viper4k), sau """""
+	"""first row from /proc/stb/info/boxtype (u57, viper4k), or """""
 	text = _primulRand(_cale(radacina, FISIER_BOXTYPE), 256)
 	return text.splitlines()[0].strip() if text.strip() else ""
 
 
 def esteV10(radacina=None):
-	"""True pe primul Amiko Viper 4K (V10): regulile imaginii sau driverul spun viper4k"""
+	"""True on the first Amiko Viper 4K (V10): image rules or driver say viper4k"""
 	cheie = radacina or ""
 	if cheie not in _cache:
 		_cache[cheie] = masinaDinReguli(radacina) == MASINA_V10 or tipPlaca(radacina) == MASINA_V10
@@ -80,8 +105,8 @@ def esteV10(radacina=None):
 
 
 def familiaLibreader(radacina=None):
-	"""True pe placile familiei libreader (primul Amiko Viper 4K V10, Octagon SF8008, SF8008 MINI, Uclan Ustym 4K PRO): regulile
-	imaginii (machinebuild=) sau driverul (/proc/stb/info/boxtype) spun una din MASINI_LIBREADER"""
+	"""True on libreader family boards (first Amiko Viper 4K V10, Octagon SF8008, SF8008 MINI, Uclan Ustym 4K PRO): image rules
+	(machinebuild=) or driver (/proc/stb/info/boxtype) indicate one of the MASINI_LIBREADER."""
 	cheie = "libreader:" + (radacina or "")
 	if cheie not in _cache:
 		_cache[cheie] = masinaDinReguli(radacina) in MASINI_LIBREADER or tipPlaca(radacina) in MASINI_LIBREADER
@@ -89,7 +114,7 @@ def familiaLibreader(radacina=None):
 
 
 def zgemmaH8(radacina=None):
-	"""True pe ZGEMMA H8.2H Plus si H8.2H SE: regulile imaginii (machinebuild=) spun una din MASINI_ZGEMMA_H8"""
+	"""True on ZGEMMA H8.2H Plus and H8.2H SE: image rules (machinebuild=) indicate one of the MASINI_ZGEMMA_H8."""
 	cheie = "zgemmah8:" + (radacina or "")
 	if cheie not in _cache:
 		_cache[cheie] = masinaDinReguli(radacina) in MASINI_ZGEMMA_H8
@@ -97,7 +122,7 @@ def zgemmaH8(radacina=None):
 
 
 def novaler(radacina=None):
-	"""True pe Novaler Multibox 4K, 4K SE si 4K PRO: regulile imaginii (machinebuild=) spun una din MASINI_NOVALER"""
+	"""True on Novaler Multibox 4K, 4K SE and 4K PRO: image rules (machinebuild=) indicate one of the MASINI_NOVALER."""
 	cheie = "novaler:" + (radacina or "")
 	if cheie not in _cache:
 		_cache[cheie] = masinaDinReguli(radacina) in MASINI_NOVALER
@@ -105,17 +130,17 @@ def novaler(radacina=None):
 
 
 def cuMemorieEs(radacina=None):
-	"""True cand demonul platformei e showiframe Dinobot, care mapeaza memoria de 34611200 o prin care driverul video
-	primeste pozele si filmele (lib/dvb/hdspazavideo.h, Components/HdsMemorieDriver.py). Pe V10, ZGEMMA H8 si Novaler nu
-	exista: acolo memoria decodorului nu reporneste nimic (si enigma2 e construit fara paza, HDS_FARA_MEMORIE_ES)."""
+	"""True when the platform daemon is showiframe Dinobot, which maps the 34611200 memory through which the video driver
+	receives pictures and movies (lib/dvb/hdspazavideo.h, Components/HdsMemorieDriver.py). On V10, ZGEMMA H8 and Novaler it does not
+	exist: there, the decoder memory does not restart anything (and enigma2 is built without guard, HDS_FARA_MEMORIE_ES)."""
 	return not esteV10(radacina) and not zgemmaH8(radacina) and not novaler(radacina)
 
 
 def uita():
-	"""Uita valorile citite (numai pentru probele de pe PC)"""
+	"""Forget read values (only for PC tests)."""
 	_cache.clear()
 
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+# Startup durations separate CPU waiting, without private texts or arguments.
 try:
 	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
 except ImportError:

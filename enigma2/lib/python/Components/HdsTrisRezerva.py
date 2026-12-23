@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Rezerva publica TRIS, opt-in pe identitatea DVB-T; ceasul si toate zap-urile raman pe UI."""
+"""Public TRIS reserve, opt-in on DVB-T identity; the clock and all zaps remain on the UI."""
 import time
 from urllib.request import Request, urlopen
 
@@ -55,7 +55,7 @@ def seteaza(value):
 
 
 def descarca(url):
-    # Termen si volum finite inclusiv cand gazda nu mai livreaza fluxul.
+    # Finite term and volume even when the host stops delivering the stream.
     deadline = time.monotonic() + 8
     with urlopen(Request(url, headers={'User-Agent': 'Mozilla/5.0 HD-Satelit'}), timeout=3) as response:
         chunks, size = [], 0
@@ -71,7 +71,7 @@ def descarca(url):
 
 
 def verifica_hls(fetch=descarca):
-    """Cel mult doua manifeste; nu descarca filmul si nu porneste bucle de reincercare."""
+    """At most two manifests; does not download the movie and does not start retry loops."""
     from urllib.parse import urljoin
     text = fetch(HLS)
     if '#EXT-X-STREAM-INF:' in text:
@@ -119,7 +119,7 @@ class Paznic:
         return self.m.generation() == self.gen and self.m.current() == self.ref and not self.m.standby()
 
     def play(self, ref):
-        # evEnd este sincron in playService: evenimentul intern nu anuleaza noua incercare.
+        # evEnd is synchronous in playService: the internal event does not cancel the new attempt.
         self.switching = True
         try:
             self.m.play(ref)
@@ -188,7 +188,7 @@ class Paznic:
                 self.probe = None if getattr(probe, 'finished', False) else probe
             return
         if self.phase == 'opening':
-            # Un LOCK revenit inainte de raspunsul HTTP anuleaza trecerea.
+            # A LOCK returned before the HTTP response cancels the switch.
             _slot, locked, _tp = self.m.signal()
             if locked is not False:
                 self.cancel()
@@ -294,7 +294,7 @@ class Mediu:
 
 
 class ProbaTerestra:
-    """Tuner brut numai liber: niciun zap si nicio oprire de inregistrare."""
+    """Raw tuner only if free: no zap and no recording stop."""
     def __init__(self, slot, tp, done):
         self.slot, self.tp, self.done = slot, tp, done
         self.timer = self.channel = self.fe = None

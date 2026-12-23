@@ -2,46 +2,46 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# sunet_web.py: „Ieșirea sunetului” in interfata web (HdsWebControl), perechea randurilor de sunet din Setari A/V
-# (data/setup.xml, avsetup; pe televizor: Meniu > Audio & Sound Tracks > Sound Output & Downmix).
+# sunet_web.py: "Sound output" in the web interface (HdsWebControl), counterpart of the sound rows in A/V Settings
+# (data/setup.xml, avsetup; on TV: Menu > Audio & Sound Tracks > Sound Output & Downmix).
 #
-# Aceleasi setari ca pe televizor: „Ieșirea sunetului” (Automat / Manual), „AC3 downmix” si „DTS downmix” (numai pe
-# Manual, ca sa nu para ca schimba ceva pe Automat), „Alege singur pista AC3”. In plus, ce nu incape pe televizor
-# intr-un rand: ce primeste televizorul (EDID), ce se trimite acum pentru pista care merge si de ce, si ce arata
-# driverul ca pleaca pe HDMI si pe optic (/proc/msp/sound0). O SINGURA LOGICA: citirea, decizia si scrierea sunt in
-# Components/HdsSunet.py; setarile sunt chiar config.av.* ale receptorului, cu notificatorii lor (AVSwitch, HdsSunet).
-# Randul "DTS recodat in AC3" (config.av.hds_dts_ac3) exista numai cu elementul hdsdtsac3 in imagine, ca pe
-# televizor, si merge si pe Automat.
+# Same settings as on the TV: "Sound output" (Automatic / Manual), "AC3 downmix" and "DTS downmix" (only on Manual, so
+# it doesn't seem to change anything on Automatic), "Auto-select AC3 track". In addition, what doesn't fit on the TV
+# in one row: what the TV receives (EDID), what is currently sent for the track that is playing and why, and what the
+# driver shows is going out on HDMI and optical (/proc/msp/sound0). SINGLE LOGIC: reading, decision, and writing are in
+# Components/HdsSunet.py; settings are the receiver's own config.av.*, with their notifiers (AVSwitch, HdsSunet). The "DTS
+# recoded to AC3" row (config.av.hds_dts_ac3) exists only with the hdsdtsac3 element in the image, like on the
+# TV, and also works on Automatic.
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/audio                                      setarile, televizorul, ce se trimite acum si de ce
-#   POST /api/audio-set?iesire=auto|manual&ac3=da|nu&dts=da|nu&pista=da|nu&dts_ac3=da|nu
-#                                                        oricare dintre ele; toate verificate inainte de orice schimbare
-#   GET  /audio                                          pagina
-# ac3 / dts sunt setarile pentru Manual („da” = downmix, stereo). Trimise cand iesirea e pe Automat si fara iesire=,
-# trec iesirea pe Manual, ca schimbarea lor de pe televizor; cu iesire= in aceeasi cerere se tin minte fara sa atinga
-# driverul (HdsSunet.pastreaza), apoi iesirea pune comutatoarele o singura data. „pista” exista numai cand
-# HdsPisteLimbi o foloseste (HdsSunet.pistaLegata), ca pe televizor. Nu se schimba nimic cat e deschis pe televizor
-# ecranul cu aceste randuri (Setari A/V) sau ecranul AUDIO.
+# Routes (common gateway of HdsJsonResource: local network, then ?token= or associated browser cookie;
+# anything that changes something requires cookie, POST, same origin,
+#   and panel CSRF header): GET /api/audio settings, TV, what is currently sent and why POST
+#   /api/audio-set?output=auto|manual&ac3=yes|no&dts=yes|no&track=yes|no&dts_ac3=yes|no
+#                                                        any of them; all verified before any change GET /audio
+#   page ac3 / dts are settings for Manual ("yes" = downmix,
+# stereo). Sent when output is on Automatic and without output=, they switch output to Manual, like
+# changing them on the TV; with output= in the same request they are remembered without touching the driver
+# (HdsSunet.keep), then output sets the switches once. "track" exists only when HdsPisteLimbi
+# uses it (HdsSunet.pistaLegata), like on the TV. Nothing changes while the screen with these rows (A/V
+# Settings) or the AUDIO screen is open on the TV.
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2; citirile sunt cateva fisiere mici din /proc, scrierile
-# cel mult doua fisiere din /proc/stb/audio. Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau
-# modulul lor (H = Components.HdsSunet), config-ul, sesiunea si fisierul de setari.
+# THREAD: render_GET / render_POST runs on thread enigma2; reads are a few small files from /proc, writes
+# are at most two files in /proc/stb/audio.. The file imports nothing from enigma2 on load: PC probes provide
+# their module (H = Components.HdsSunet), config, session, and settings file.
 
 ARGUMENTE = ("iesire", "ac3", "dts", "pista", "dts_ac3")
-ORDINE = ("ac3", "dts", "pista", "dts_ac3", "iesire")     # ordinea in care se pun valorile primite (iesirea la urma)
+ORDINE = ("ac3", "dts", "pista", "dts_ac3", "iesire")     # order in which received values are placed (output at the end).
 MAX_VALOARE = 20
 ECRANE_OCUPATE = ("AudioSelection",)
 SETUP_OCUPAT = "avsetup"
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele din tabel se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: table texts are translated upon use."""
 	return text
 
 
-# randurile, in ordinea si cu textele din data/setup.xml (aceleasi msgid, deci aceleasi traduceri)
+# rows, in the order and with texts from data/setup.xml (same msgid, so same translations).
 RANDURI = (
 	("iesire", "hds_sunet_iesire", N_("Ieșirea sunetului"),
 		N_("Micșorează întâi volumul televizorului. Automat: AC3 și DTS pleacă neschimbate (5.1) numai spre un televizor care le primește. Manual: după rândurile de mai jos.")),
@@ -58,7 +58,7 @@ DA_NU = (("da", "Yes"), ("nu", "No"))
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -103,8 +103,8 @@ def _dialoguri(sesiune):
 
 
 def ocupat(sesiune):
-	"""Textul refuzului cand pe televizor e deschis un ecran cu aceleasi setari (ar ramane cu valori vechi), altfel None.
-	Fara sesiune (interfata abia pornita) nu e nimic deschis."""
+	"""Refusal text when a screen with the same settings is open on the TV (it would remain with old values), otherwise None.
+	Without a session (interface just started) nothing is open."""
 	if sesiune is None:
 		return None
 	for d in _dialoguri(sesiune):
@@ -122,8 +122,8 @@ def _element(cfg, atribut):
 
 
 def _elementVizibil(H, cfg, cheie, atribut):
-	"""setarea randului, sau None cand randul nu se arata nici pe televizor (pista fara HdsPisteLimbi legat, DTS recodat
-	in AC3 fara elementul hdsdtsac3 in imagine)"""
+	"""Row setting, or None when the row is not shown on the TV either (track without HdsPisteLimbi linked, DTS transcoded to AC3
+	without the hdsdtsac3 element in the image)"""
 	if cheie == "pista" and not getattr(H, "pistaLegata", lambda: True)():
 		return None
 	if cheie == "dts_ac3" and not getattr(H, "areDtsAc3", lambda: False)():
@@ -149,7 +149,7 @@ def _rand(cheie, element, eticheta, descriere):
 
 
 def stare(H=None, cfg=None, sesiune=None):
-	"""Pentru GET /api/audio."""
+	"""For GET /api/audio."""
 	H = _h(H)
 	cfg = _cfg(cfg)
 	if _element(cfg, "hds_sunet_iesire") is None or not H.areComutatoare():
@@ -164,8 +164,14 @@ def stare(H=None, cfg=None, sesiune=None):
 			randuri.append(_rand(cheie, el, eticheta, descriere))
 	acum = H.stare(service=_serviciu(sesiune), cuDriver=True) if sesiune is not None else H.stare(cuDriver=True)
 	tv = acum.get("tv")
+	try:
+		from Components.HdsSetariSunet import notaVolumMic, volumAcum
+		nota = notaVolumMic(volumAcum())
+	except ImportError:
+		nota = ""
 	return {
 		"result": True,
+		"nota_volum": nota,
 		"iesire": acum["iesire"],
 		"randuri": randuri,
 		"tv": None if tv is None else {"formate": [[k, tv[k]] for k in sorted(tv)], "text": acum.get("tv_text") or ""},
@@ -185,8 +191,8 @@ def _cuMesaj(rez, reusit, mesaj):
 
 
 def seteaza(argumente, H=None, cfg=None, sesiune=None, configfile=None):
-	"""POST /api/audio-set. Toate valorile primite trebuie sa existe, altfel nu se schimba nimic. Ordinea:
-	randurile AC3 / DTS (setarile pentru Manual), pista, apoi iesirea."""
+	"""POST /api/audio-set. All received values must exist, otherwise nothing changes. Order:
+	AC3 rows / DTS (settings for Manual), track, then output."""
 	H = _h(H)
 	cfg = _cfg(cfg)
 	baza = stare(H, cfg, sesiune)
@@ -216,8 +222,8 @@ def seteaza(argumente, H=None, cfg=None, sesiune=None, configfile=None):
 	schimbat = False
 	cuIesire = any(c == "iesire" for c, e, v in noi)
 	if cuIesire:
-		# randurile pentru Manual se tin minte fara sa atinga driverul; iesirea (la urma) pune comutatoarele o data:
-		# notificatorul ei cand se schimba, altfel aplica
+		# Manual rows are remembered without touching the driver; the output (at the end) sets the switches once:
+		# its notifier when it changes, otherwise applies
 		with H.pastreaza():
 			for cheie, el, valoare in noi[:-1]:
 				if el.value != valoare:
@@ -234,12 +240,12 @@ def seteaza(argumente, H=None, cfg=None, sesiune=None, configfile=None):
 	else:
 		for cheie, el, valoare in noi:
 			if el.value != valoare:
-				el.value = valoare        # notificatorii scriu in driver (AVSwitch pe Manual, HdsSunet pe Automat)
+				el.value = valoare        # Notifiers write to the driver (AVSwitch to Manual, HdsSunet to Automatic)
 				schimbat = True
 			el.save()
 	if not schimbat:
 		return _cuMesaj(stare(H, cfg, sesiune), True, _t("Setarea era deja aceasta."))
-	# iesirea poate trece singura pe Manual (o schimbare a randurilor AC3 / DTS pe Automat): se salveaza si ea
+	# The output can switch to Manual by itself (a change of AC3 / DTS rows to Automatic): it saves itself too
 	iesire = _element(cfg, "hds_sunet_iesire")
 	if iesire is not None:
 		iesire.save()
@@ -249,7 +255,7 @@ def seteaza(argumente, H=None, cfg=None, sesiune=None, configfile=None):
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, numai cheile stiute, fara token."""
+	"""Request arguments as text: {key: text}, only known keys, without token."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -264,8 +270,8 @@ def argumente(request):
 
 
 def rute(baza, resource, sesiune=None, H=None, cfg=None, configfile=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py; `sesiune`
-	e o functie care da sesiunea enigma2."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py; `sesiune` is a
+	function that provides the enigma2 session."""
 
 	def _ses():
 		try:
@@ -274,7 +280,7 @@ def rute(baza, resource, sesiune=None, H=None, cfg=None, configfile=None):
 			return None
 
 	class StareResource(baza):
-		"""GET /api/audio: numai citire."""
+		"""GET /api/audio: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -292,10 +298,10 @@ def rute(baza, resource, sesiune=None, H=None, cfg=None, configfile=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class PaginaResource(resource.Resource):
-		"""GET /audio: pagina „Ieșirea sunetului”."""
+		"""GET /audio: "Sound output" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -309,7 +315,7 @@ def rute(baza, resource, sesiune=None, H=None, cfg=None, configfile=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /clock, /languages si /video."""
+	"""Same gate as /clock, /languages and /video."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -327,8 +333,8 @@ def pagina(request):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); modulul incarcat singur, fara pachet (probele de pe
-	PC), nu are meniul, deci ramane „Meniu”."""
+	"""Path from TV to screen (meniu_web.drumHtml); module loaded alone, without package (tests from PC),
+	has no menu, so it remains "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -384,6 +390,7 @@ PAGINA = """<!DOCTYPE html>
     <p class="acum" id="acum"></p>
     <p class="nota" id="motiv"></p>
     <p class="nota atentie" id="volum"></p>
+    <div role="status" id="nota_volum"></div>
     <p class="nota" id="driver"></p>
   </section>
   <section class="card">
@@ -448,6 +455,7 @@ function randuri(lista){
   });
 }
 function arata(d){
+  $("nota_volum").textContent = d.nota_volum || "";
   D = d;
   if(d.acum){
     $("acum").textContent = d.acum.text;
@@ -496,9 +504,9 @@ bucla();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 TEXTE_PAGINA = {
 	"html": (
 		N_("Ieșirea sunetului"),
@@ -531,10 +539,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

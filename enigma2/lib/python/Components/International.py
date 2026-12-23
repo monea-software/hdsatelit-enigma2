@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# International.py: pluginurile intreaba de aici limba si tara; aici raspunde Components.Language.
+# International.py: plugins ask for language and country here; Components.Language responds here.
 from Components.Language import language
 
 _ALPHA3 = {"AT": "AUT", "BE": "BEL", "BG": "BGR", "BR": "BRA", "CA": "CAN", "CH": "CHE", "CZ": "CZE", "DE": "DEU", "DK": "DNK", "EE": "EST", "EN": "GBR", "ES": "ESP", "FI": "FIN", "FR": "FRA", "GB": "GBR", "GR": "GRC",

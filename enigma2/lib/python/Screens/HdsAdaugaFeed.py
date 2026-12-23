@@ -2,11 +2,11 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsAdaugaFeed.py: fereastra „Adaugă feed” din Extensii (Screens/HdsExtensii.py, design-web-stitch/skin-pro/anoste/adauga-feed).
-# O singura fereastra in locul celor trei de dinainte (tastatura pentru nume, tastatura pentru adresa, intrebarea de la capat): doua randuri,
-# OK pe un rand deschide tastatura de pe ecran, verde adauga. Numele se ia singur din adresa cand n-a fost scris; se poate schimba.
-# Ce nu trece verificarea (Components/HdsPachete.verifica_sursa) se spune in fereastra, pe randul rosu. Nota despre pachete sta mereu in
-# fereastra, deci nu mai e nevoie de o intrebare. close((nume, adresa)) sau close(None).
+# HdsAdaugaFeed.py: "Add feed" window from Extensions (Screens/HdsExtensii.py, design-web-stitch/skin-pro/anoste/adauga-feed).
+# A single window instead of the previous three (keyboard for name, keyboard for address, prompt at the end): two rows, OK on a row
+# opens on-screen keyboard, green adds. Name is taken automatically from address when not written; can be changed. What
+# doesn't pass verification (Components/HdsPachete.verifica_sursa) is stated in the window, on the red row. Note about packages
+# stays in the window, so no prompt is needed. close((name, address)) or close(None).
 
 from .Screen import Screen
 from Components.ActionMap import ActionMap
@@ -20,7 +20,7 @@ RAND_ADRESA = 1
 
 
 def numeDinAdresa(adresa):
-	"""Numele propus pentru o adresa: gazda ei, curatata ca un nume de feed; „” cand nu se poate afla."""
+	"""Proposed name for an address: its host, cleaned like a feed name; "" when it cannot be found."""
 	text = (adresa or "").strip().split("://", 1)
 	if len(text) != 2:
 		return ""
@@ -48,7 +48,7 @@ class HdsAdaugaFeed(Screen):
 		self.setTitle(_("Adaugă feed"))
 		self.valori = ["", "https://"]
 		self.rand = RAND_ADRESA
-		# numele scris de om nu se mai schimba singur cand se schimba adresa
+		# name written by user no longer changes itself when address changes
 		self.numeScris = False
 		self["et0"] = Label(_("Numele"))
 		self["et1"] = Label(_("Adresa"))
@@ -74,13 +74,13 @@ class HdsAdaugaFeed(Screen):
 		self.onLayoutFinish.append(self._arata)
 
 	def _arata(self):
-		"""Valorile si randul ales: fundalul albastru al temei si textul alb, numai cand skinul are fundalurile."""
+		"""Selected values and row: theme blue background and white text, only when the skin has backgrounds."""
 		self["val0"].setText(self.valori[RAND_NUME])
 		self["val1"].setText(self.valori[RAND_ADRESA])
 		for i in (RAND_NUME, RAND_ADRESA):
 			ales = i == self.rand
 			eticheta = _("Numele") if i == RAND_NUME else _("Adresa")
-			# orice componenta are instanta; numai cele din skin au atribute. Fara fundaluri, randul ales are un semn in text
+			# every component has an instance; only those in the skin have attributes. Without backgrounds, the selected row has a mark in the text
 			if self["fond%d" % i].skinAttributes is None:
 				self["et%d" % i].setText(("> " if ales else "") + eticheta)
 				continue

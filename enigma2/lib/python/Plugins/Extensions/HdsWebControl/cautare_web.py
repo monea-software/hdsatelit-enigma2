@@ -2,84 +2,84 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# cautare_web.py: „Căutare canale” in interfata web (HdsWebControl), perechea ecranului de pe televizor.
+# cautare_web.py: "Channel search" in the web interface (HdsWebControl), the pair of the screen on the TV.
 #
-# Pe televizor, cautarea de canale (Screens/HdsCautareCanale.py, din lista de canale) are numele si randurile de
-# filtre pe doua coloane, cu randurile pistelor: „Are” (teletext, subtitrari DVB, subtitrari teletext, HbbTV), „Format
-# sunet”, „Sunet” (mono, stereo, multicanal), „Piste sunet”, „Limbă sunet” si „Subtitrare”. Aici sunt aceleasi randuri,
-# in aceleasi doua coloane pe un ecran lat, cu aceleasi reguli (in acelasi rand SAU, intre randuri SI; cu numai Radio /
-# DAB+ alese in „Tip”, randurile imaginii se ascund), plus pistele stiute ale fiecarui canal gasit si „Actualizeaza
-# pistele”.
+# On the TV, channel search (Screens/HdsCautareCanale.py, from the channel list) has the name and filter rows
+# in two columns, with track rows: "Has" (teletext, DVB subtitles, teletext subtitles, HbbTV), "Audio format",
+# "Audio" (mono, stereo, multichannel), "Audio tracks", "Audio language", and "Subtitle". Here are the same rows,
+# in the same two columns on a wide screen, with the same rules (in the same row OR, between rows AND; with only
+# Radio / DAB+ chosen in "Type", image rows are hidden), plus the known tracks of each found channel and "Update
+# tracks".
 #
-# O SINGURA LOGICA: indexul vine din Screens/HdsCautareCanale.index_cu_piste() (Components/HdsIndexCanale.py cu
-# masuratorile si baza pistelor din Components/HdsPisteCanale.py), exact ce foloseste ecranul; trecerea prin canale e
-# aceeasi (porneste_actualizare, cu ecranul de progres pe televizor si aceeasi intrebare cand antena are motor).
+# SINGLE LOGIC: the index comes from Screens/HdsCautareCanale.index_cu_piste() (Components/HdsIndexCanale.py with
+# measurements and track database from Components/HdsPisteCanale.py), exactly what the screen uses; channel scanning is the
+# same (porneste_actualizare, with the progress screen on the TV and the same prompt when the antenna has a motor).
 #
-# Rute (toate prin poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat;
-# ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/search-channels?text=..&tip=tv,radio&rez=..&acces=..&sistem=..&cod=..&poz=192,cablu&are=ttx,hbbtv
-#        &fsunet=ac3,eac3&msunet=multi&psunet=2,3&lsunet=ron&lsub=eng&max=200
-#                                                         randurile de filtre (cu numarul de canale) si canalele gasite
-#   GET  /api/search-channels?<aceleasi filtre>&refs=1     referintele tuturor canalelor gasite (cel mult
-#        vezi_live_web.MAX_EXPORT), pentru playlistul listei
-#   POST /api/search-update?fel=gasite|fara|toate&<aceleasi filtre>[&confirmat=1][&de_la_capat=1]
-#        fara confirmat: intrebarea (durata, motorul; „Continui de unde a rămas?” cand ultima trecere s-a oprit in
-#        ultimele 24 de ore, ca pe televizor); cu confirmat=1: porneste trecerea pe televizor (continuata, afara de
-#        de_la_capat=1). ANT0712A: pe antena cu motor, fara reluare si fara pozitii neprinse, porneste direct (planul
-#        intra in mesaj), ca pe televizor
-#   GET  /api/search-update-state                  starea trecerii (transponderul, canalele citite) sau ultima
-#   POST /api/search-update-stop                opreste trecerea si revine la canalul de dinainte
-#   GET  /api/history-signal, POST /api/history-signal-delete  istoricul semnalului pe pozitii (Components/
-#        HdsIstoricSemnal.py): pozitiile prinse, ultimul semnal, zilele, calitatea; stergerea lui. La Actualizeaza,
-#        intrebarea are neprinse (pozitiile fara semnal niciodata); confirmat=1 cu neprinse=incearca le incearca,
-#        altfel (neprinse=lasa sau nimic) se lasa, ca pe televizor
-#   POST /api/search-update-skip                   „Sari peste satelitul acesta” (GALBEN pe televizor): lasa
-#        transponderele ramase de pe pozitia de acum si trece la urmatoarea
-#   POST /api/search-collection?mod=oprita|canal|transponder   culegerea pistelor la vizionare (aceeasi setare ca pe
-#        televizor, config.usage.hds_culegere_piste, Components/HdsPisteCanale.py)
-#   GET  /search                                         pagina
-# Canalul gasit se porneste pe televizor cu /api/zap (aceeasi poarta).
+# Routes (all through the common gate of HdsJsonResource: local network, then ?token= or the associated browser
+# cookie; anything that changes something requires cookie, POST, same origin, and
+#   panel CSRF header): GET
+#        /api/search-channels?text=..&type=tv,radio&res=..&access=..&system=..&code=..&pos=192,cable&has=ttx,hbbtv&faudio=ac3,eac3&maudio=multi&paudio=2,3&laudio=ron&lsub=eng&max=200
+#                                                         filter rows (with channel count) and found channels GET
+#   /api/search-channels?<same filters>&refs=1 references of all found channels (at most
+#        vezi_live_web.MAX_EXPORT), for the list playlist
+#   POST /api/search-update?type=found|none|all&<same filters>[&confirmed=1][&de_la_capat=1]
+#        without confirmed: prompt (duration, motor; "Continue where it left off?" when the last scan stopped
+#        in the last 24 hours, like on the TV); with confirmed=1: starts the scan on the TV (continued, except
+#        de_la_capat=1). ANT0712A: on a motorized antenna, without resume and without missed positions, it starts
+#        directly (plan enters the
+#   message), like on the TV GET /api/search-update-state scan status (transponder, read channels) or
+#   the last one POST /api/search-update-stop stops the scan and returns to the previous
+#   channel GET /api/history-signal, POST /api/history-signal-delete signal history on positions
+#        (Components/HdsIstoricSemnal.py): caught positions, last signal, days, quality; deleting it. At Update,
+#        the prompt has missed (positions without signal ever); confirmed=1 with missed=try attempts
+#        them, otherwise (missed=leave or nothing) it leaves
+#   them, like on the TV POST /api/search-update-skip "Skip this satellite" (YELLOW on the TV):
+#        leaves the remaining transponders from the current position
+#   and moves to the next one POST /api/search-collection?mode=off|channel|transponder track collection
+#        during viewing (same setting as on the TV, config.usage.hds_culegere_piste,
+#   Components/HdsPisteCanale.py) GET /search The
+# found channel starts on the TV with /api/zap (same gate).
 #
-# VEZI LIVE SI PLAYLISTURI, ca in pagina /channels si cu acelasi cod (vezi_live_web.py si aparate_web.py, puse in pagina
-# la servire): fiecare canal gasit are "Vezi live" (fereastra cu playerul comun /tv/player.js; un canal pe care
-# transmisia nu-l poate lua fara televizor muta televizorul prin /api/zap, ca "Porneste pe televizor", apoi imaginea
-# urmeaza televizorul; mesajele pentru criptate si pentru eroarea de decodare sunt ale playerului), cu "Descarca
-# playlist (M3U)" al canalului sub imagine. "Exporta playlist (M3U)" ia toate canalele gasite (refs=1) si cere fisierul
-# la POST /api/tv-m3u. "Adresa fixa pentru un aparat" face din cautarea de acum sursa "filtru" a unui aparat
-# (aparate_web.sursaDin), cand se potriveste (aparat_din). Pagina are politica continutului paginii /tv (tv_web.CSP_TV).
-# RANDURILE CARE ARATA LA FEL (acelasi nume si aceleasi semne, de pilda acelasi canal pe trei SID-uri ale aceluiasi
-# transponder): "deosebire" spune ce le deosebeste (frecventa si polarizarea, furnizorul sau SID-ul;
-# HdsIndexCanale.deosebiri), pe canalele aratate.
+# WATCH LIVE AND PLAYLISTS, as in the /channels page and with the same code (vezi_live_web.py and aparate_web.py, placed
+# in the page at serving): each found channel has "Watch live" (window with the common player /tv/player.js; a
+# channel that the transmission cannot take without the TV moves the TV via /api/zap, like "Start on TV", then the
+# image follows the TV; messages for encrypted and decoding errors are the player's), with "Download playlist
+# (M3U)" of the channel under the image. "Export playlist (M3U)" takes all found channels (refs=1) and requests the file
+# at POST /api/tv-m3u. "Fixed address for a device" makes the current search the "filter" source of a device
+# (aparate_web.sursaDin), when it matches (aparat_din). The page has the content policy of the /tv page (tv_web.CSP_TV).
+# ROWS THAT LOOK THE SAME (same name and same signs, e.g., same channel on three SIDs of the same transponder):
+# "difference" tells what distinguishes them (frequency and polarization, provider or SID;
+# HdsIndexCanale.deosebiri), on the shown channels.
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2 (reactorul e bucla enigma2), apelurile sunt scurte si
-# directe. Indexul nu se face aici: vine din memorie (HdsCautareCanale.index_pentru_web); cand inca nu exista, se
-# pregateste in fundal si raspunsul are "pregatire": true (pagina intreaba din nou peste putin). Fisierul nu importa
-# nimic din enigma2 la incarcare: probele de pe PC dau un furnizor fals (M).
+# THREAD: render_GET / render_POST runs on the enigma2 thread (reactor is the enigma2 loop), calls are short and direct.
+# The index is not made here: it comes from memory (HdsCautareCanale.index_pentru_web); when it does not exist yet,
+# it is prepared in the background and the response has "preparation": true (the page asks again shortly). The file
+# imports nothing from enigma2 at loading: tests on PC give a fake provider (M).
 #
-# Numerele de langa optiuni: cate canale ar ramane cu optiunea bifata, tinand cont de celelalte randuri alese (in
-# acelasi rand optiunile se aduna cu „sau”), ca filtrele de pe televizor si pagina Canale (HdsIndexCanale.Index.
-# numara_fatetat), numai printre canalele care se potrivesc cu numele cautat; fara nimic ales si fara text, numerele
-# de pe tot indexul. O optiune cu 0 se vede, estompata.
+# Numbers next to options: how many channels would remain with the option checked, taking into account the other chosen
+# rows (in the same row options are added with "or"), like filters on the TV and the Channels page (HdsIndexCanale.Index.
+# numara_fatetat), only among channels that match the searched name; with nothing chosen and no text, the numbers are from
+# the entire index. An option with 0 is visible, dimmed.
 #
-# Memoria paginii (ca memoria cautarii de pe televizor): numele cautat si filtrele stau in adresa (dupa #, deci nu
-# ajung la receptor si nu se amesteca cu ?token=) si in localStorage-ul browserului; la o incarcare noua (telefonul
-# care a descarcat fila din fundal, Inapoi la panou si iar Cautare) pagina cere aceleasi filtre. Canalul pornit din
-# pagina ramane marcat in lista, iar la incarcare lista se deruleaza la el. „Șterge filtrele” goleste si memoria.
+# Page memory (like search memory on the TV): the searched name and filters stay in the address (after #, so they don't
+# reach the receiver and don't mix with ?token=) and in the browser's localStorage; on a new load (phone that downloaded
+# the tab in the background, Back to panel and Search again) the page requests the same filters. The channel started from
+# the page remains marked in the list, and on load the list scrolls to it. "Clear filters" also empties the memory.
 
 MAX_TEXT = 40
 MAX_REZULTATE = 300
 IMPLICIT_REZULTATE = 200
 FELURI_ACTUALIZARE = ("gasite", "fara", "toate")
-# ce arata un rand (campurile din _canal): doua randuri cu aceleasi valori arata la fel (pune_deosebiri)
+# what a row shows (fields from _canal): two rows with the same values look the same (pune_deosebiri)
 VIZIBIL = ("nume", "pozitie", "tip", "ansamblu", "rez", "cod", "sunet", "acces")
 
 
 def N_(text):
-	"""marcheaza textul pentru xgettext (po/Makefile.am --keyword=N_); traducerea se face la folosire, cu _t"""
+	"""marks text for xgettext (po/Makefile.am --keyword=N_); translation is done at use, with _t"""
 	return text
 
 
-# textele noi ale paginii, traduse la servire (__TEXTE__ in script, __T_<cheie>__ in HTML)
+# new page texts, translated at serving (__TEXTE__ in script, __T_<key>__ in HTML)
 TEXTE = {
 	"aparat_radio": N_("Un aparat primește numai canale TV, iar printre canalele găsite sunt și posturi de radio. Alege TV "
 		"la rândul Tip."),
@@ -88,7 +88,7 @@ TEXTE = {
 
 
 def _vecin(nume):
-	"""Un modul din acelasi dosar (vezi_live_web, aparate_web); pe PC, cand fisierul e incarcat singur, din cale."""
+	"""A module from the same folder (vezi_live_web, aparate_web); on PC, when the file is loaded alone, from the path."""
 	import importlib
 	import sys
 	try:
@@ -111,7 +111,7 @@ def _dinCale(nume, sys):
 
 
 class _Furnizor(object):
-	"""Modulele adevarate ale imaginii, importate abia la prima cerere."""
+	"""The image's actual modules, imported only on the first request."""
 
 	@property
 	def X(self):
@@ -143,7 +143,7 @@ def _m(M=None):
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -153,7 +153,7 @@ def _t(text):
 
 
 def _index(M):
-	"""Indexul pentru pagina: din memorie, fara sa-l faca pe firul enigma2 (None cat se pregateste primul)."""
+	"""Index for the page: from memory, without creating it on the enigma2 thread (None while preparing the first one)."""
 	f = getattr(M.S, "index_pentru_web", None)
 	return f() if f is not None else M.S.index_cu_piste()
 
@@ -163,7 +163,7 @@ def _pregatire():
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token."""
+	"""Request arguments as text: {key: text}, without token."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -178,8 +178,8 @@ def argumente(request):
 
 
 def selectie_din(argumente_, index, X):
-	"""{grup: set(valori)} numai cu valorile care exista in index (o valoare necunoscuta se ignora); cu numai Radio /
-	DAB+ in „Tip”, randurile imaginii (ascunse) nu filtreaza."""
+	"""{group: set(values)} only with values existing in the index (an unknown value is ignored); with only Radio
+	/ DAB+ in "Type", image rows (hidden) do not filter."""
 	sel = dict((g, set()) for g in X.GRUPURI)
 	for g in X.GRUPURI:
 		text = argumente_.get(g)
@@ -209,9 +209,9 @@ _FATETE = {}
 
 
 def numere_fatetate(index, sel, text=""):
-	"""{grup: {valoare: numar}} cu filtrele alese, printre canalele care se potrivesc cu textul cautat
-	(Index.numara_fatetat pe Index.canale_pentru_text), sau None fara nimic ales si fara text; ultima numarare tinuta
-	minte (aceeasi cerere de doua ori, de pilda pagina reincarcata)."""
+	"""{group: {value: number}} with selected filters, among channels matching the search text
+	(Index.numara_fatetat on Index.canale_pentru_text), or None without anything selected and no text; last
+	count remembered (same request twice, e.g., page reloaded)."""
 	text = (text or "").strip()
 	if not any(sel.values()) and not text:
 		return None
@@ -249,15 +249,15 @@ def _canal(c, X, P, baza):
 		"cod": c.eticheta_cod(),
 		"sunet": " ".join(sunet),
 		"acces": c.eticheta_acces(),
-		# posturile DAB+ / DVB-T2 din satelit: ansamblul (marcajul din buchet), ca pe televizor
+		# DAB+ / DVB-T2 stations from satellite: assembly (marker in the bouquet), like on the TV
 		"ansamblu": getattr(c, "ansamblu", "") or "",
 		"piste": piste,
 	}
 
 
 def pune_deosebiri(canale, randuri, X):
-	"""In fiecare rand, "deosebire": ce il deosebeste de randurile care arata la fel (aceleasi campuri VIZIBIL:
-	HdsIndexCanale.deosebiri, frecventa si polarizarea, furnizorul sau SID-ul); "" la celelalte."""
+	"""In each row, "distinction": what distinguishes it from rows that look the same (same VISIBLE fields:
+	HdsIndexCanale.deosebiri, frequency and polarization, provider or SID); "" for the others."""
 	f = getattr(X, "deosebiri", None)
 	perechi = list(zip(canale, randuri))
 	d = f(perechi, nume=lambda p: p[0].cheie, vizibil=lambda p: tuple(p[1].get(k) for k in VIZIBIL),
@@ -267,14 +267,14 @@ def pune_deosebiri(canale, randuri, X):
 
 
 def eticheta_cautare(index, text, sel):
-	"""Cautarea de acum pentru om, fara titlu: textul si filtrele alese ("canal+, H.265, 13,0E"); "" fara nimic."""
+	"""Current search for the user, without title: text and selected filters ("canal+, H.265, 13,0E"); "" without anything."""
 	parti = index.parti_titlu(sel) if hasattr(index, "parti_titlu") else []
 	return ", ".join(([text] if text else []) + list(parti))
 
 
 def refs_gasite(gasite, eticheta, X):
-	"""GET /api/search-channels?...&refs=1: referintele canalelor gasite, fiecare o data, cel mult MAX_EXPORT (cat
-	primeste un playlist), cu grupul si numele fisierului si cate canale, ca text; "nota" cand lista e taiata."""
+	"""GET /api/search-channels?...&refs=1: references of found channels, each once, at most MAX_EXPORT (what a playlist
+	receives), with group and file name and number of channels, as text; "note" when the list is truncated."""
 	maxim = _vecin("vezi_live_web").MAX_EXPORT
 	refs, vazute = [], set()
 	for c in gasite:
@@ -291,9 +291,9 @@ def refs_gasite(gasite, eticheta, X):
 
 
 def aparat_din(text, sel, gasite):
-	"""Cautarea de acum ca sursa "filtru" a unui aparat din casa (aparate_web.sursaDin: lista "Toate canalele" TV a
-	paginii /channels, cu acelasi text si aceleasi filtre). Se potriveste cand printre canalele gasite nu e niciun post de
-	radio: un aparat primeste numai canale TV, deci altfel ar primi alta lista decat cea gasita."""
+	"""Current search as a "filter" source for a home device (aparate_web.sursaDin: "All channels" TV list of the
+	/channels page, with the same text and filters). Matches when there is no radio station among the found channels: a device
+	receives only TV channels, so otherwise it would receive a different list than the one found."""
 	filtre = dict((g, sorted(str(v) for v in valori)) for g, valori in sel.items() if valori)
 	potrivit = bool(gasite) and not any(getattr(c, "radio", False) for c in gasite)
 	return {"potrivit": potrivit, "buchet": "toate", "text": text, "filtre": filtre}
@@ -301,7 +301,7 @@ def aparat_din(text, sel, gasite):
 
 def _titlu(index, text, sel, X):
 	if hasattr(X, "titlu_cautare") and hasattr(index, "parti_titlu"):
-		# ca pe televizor: optiunile aceluiasi rand sub un singur prefix; in pagina titlul se poate rupe pe randuri
+		# like on the TV: options of the same row under a single prefix; on the page, the title can break into rows
 		return X.titlu_cautare(_t("Căutare canale"), text, index.parti_titlu(sel))
 	active = ["„%s”" % text] if text else []
 	for g in X.GRUPURI:
@@ -360,15 +360,15 @@ def cauta(argumente_, M=None):
 		"numar": X.text_numar(len(gasite)),
 		"canale": randuri,
 		"toate": len(index.canale),
-		# textul si filtrele, pentru om (fereastra aparatului, numele playlistului) si sursa aparatului
+		# text and filters, for the user (device window, playlist name) and device source
 		"eticheta": eticheta,
 		"aparat": aparat_din(text, sel, gasite),
 		"cu_piste": cu_piste,
-		# ca indiciul de pe televizor („la 234 de canale din 1197”); pluralul romanesc din text_numar, nu din pagina;
-		# la zero alta fraza, ca pe televizor
+		# like the hint on the TV ("at 234 channels out of 1197"); Romanian plural from text_numar, not from the page; at zero,
+		# a different phrase, like on the TV
 		"stiute": (_t("Pistele se știu la %s din %d.") % (X.text_numar(cu_piste), len(index.canale)) if cu_piste > 0 else
 			_t("Pistele nu se știu încă la niciun canal din %d.") % len(index.canale)),
-		# semnul cautarii dupa piste, ca pe televizor (HdsIndexCanale.STARE_PISTE)
+		# search sign by tracks, like on the TV (HdsIndexCanale.STARE_PISTE)
 		"buton_actualizeaza": X.semnPiste(_t("Actualizează pistele")),
 		"nota": _t("Pistele (teletext, subtitrări, limbile și formatul sunetului, HbbTV) se află singure când te uiți la un "
 			"canal, după alegerea de mai jos. Mono, stereo sau 5.1 se află din datele transmise de canal: din ghidul "
@@ -382,13 +382,13 @@ def cauta(argumente_, M=None):
 
 
 def culegere(M=None):
-	"""Setarea culegerii la vizionare: valoarea si alegerile, aceleasi ca randul de pe televizor."""
+	"""Collection setting during viewing: value and choices, same as the row on the TV."""
 	P = _m(M).P
 	return {"valoare": P.culegere(), "alegeri": [[v, t] for v, t in P.textCulegeri()]}
 
 
 def seteaza_culegere(argumente_, M=None):
-	"""POST /api/search-collection?mod=...: pune si salveaza setarea; o valoare necunoscuta nu schimba nimic."""
+	"""POST /api/search-collection?mod=...: sets and saves the setting; an unknown value changes nothing."""
 	M = _m(M)
 	if not M.P.seteaza_culegere(argumente_.get("mod") or ""):
 		return {"result": False, "message": _t("Citirea pistelor se alege cu oprita, canal sau transponder. "
@@ -417,7 +417,7 @@ def _canaleActualizare(argumente_, M):
 
 
 def actualizeaza(argumente_, M=None):
-	"""POST /api/search-update: fara confirmat = intrebarea; cu confirmat=1 = pornirea pe televizor."""
+	"""POST /api/search-update: without confirmed = prompt; with confirmed=1 = start on the TV."""
 	M = _m(M)
 	P = M.P
 	canale, fel = _canaleActualizare(argumente_, M)
@@ -429,27 +429,27 @@ def actualizeaza(argumente_, M=None):
 	if not grupuri:
 		return {"result": False, "message": _t("Niciun canal de satelit, cablu sau terestru de citit.")}
 	motor = M.S.are_motor_pentru(grupuri) if fel == "dupa_scanare" else P.are_motor()
-	# reluarea (ca pe televizor, HdsCautareCanale._aleasActualizare): ultima trecere oprita in ultimele 24 de ore
+	# resume (like on the TV, HdsCautareCanale._aleasActualizare): last pass stopped within the last 24 hours
 	rel = None if argumente_.get("de_la_capat") == "1" else P.reluare(grupuri, P.citeste_stare())
 	facute, inainte = None, 0
 	if rel is not None:
 		toate = len(grupuri)
 		grupuri, inainte, facute = rel
 		canale = [c for g in grupuri for c in g.canale]
-	# pozitiile pe care receptorul n-a prins niciodata semnal (ca pe televizor, HdsCautareCanale._intreaba): lasate
-	# (neprinse=lasa, si cand pagina nu trimite nimic), sau incercate (neprinse=incearca)
+	# positions where the receiver never caught a signal (like on the TV, HdsCautareCanale._intreaba): left
+	# (missed=leave, and when the page sends nothing), or attempted (missed=try)
 	neprinse = P.pozitii_neprinse(grupuri) if hasattr(P, "pozitii_neprinse") else []
 	fara = P.fara_pozitii(grupuri, neprinse) if neprinse else grupuri
 	if not fara:
 		neprinse = []
-	# ANT0712A (ca pe televizor): pe antena cu motor fara intrebare, cand nu e nimic de ales (reluarea, pozitiile
-	# neprinse); planul intra in mesajul de pornire
+	# ANT0712A (like on the TV): on a motorized antenna without prompt, when there is nothing to choose (resume, missed
+	# positions); plan included in the start message
 	direct = motor and not neprinse and rel is None and argumente_.get("confirmat") != "1"
 	if argumente_.get("confirmat") != "1" and not direct:
 		rez = {"result": False, "confirmare": P.text_confirmare(grupuri, motor), "motor": motor,
 			"transpondere": len(grupuri), "canale": len(canale)}
 		if neprinse:
-			# pe motor ramane numai alegerea pozitiilor neprinse, fara „Continui?” (ca pe televizor, ANT0712A)
+			# on motor, only the choice of missed positions remains, without "Continue?" (like on the TV, ANT0712A)
 			rez["neprinse"] = (P.text_neprinse(neprinse, fara, motor, intrebare=False) if motor
 				else P.text_neprinse(neprinse, fara, motor))
 			rez["neprinse_n"] = len(neprinse)
@@ -490,13 +490,13 @@ def stare_actualizare(M=None):
 
 
 def istoric_semnal(M=None):
-	"""GET /api/history-signal: pozitiile pe care acest receptor a prins semnal (Components/HdsIstoricSemnal.py), de la
-	est la vest, cu ultimul semnal, zilele, calitatea cea mai buna si transponderele prinse."""
+	"""GET /api/history-signal: positions where this receiver caught a signal (Components/HdsIstoricSemnal.py),
+	from east to west, with last signal, days, best quality, and captured transponders."""
 	M = _m(M)
 	ist = M.I.istoric()
 	pozitii = ist.rezumat()
 	rez = {"result": True, "pozitii": pozitii, "transpondere": len(ist.tp), "numai_citire": bool(ist.numai_citire)}
-	# pozitiile aduse din alta lista pe care receptorul n-a receptionat semnal (semnul din lista Sateliti)
+	# positions brought from another list where the receiver did not receive a signal (mark in the Satellites list)
 	aduse = M.I.text_aduse(M.I.aduse_fara_semnal(list(M.I.origine().aduse()), ist))
 	if aduse:
 		rez["aduse"] = aduse
@@ -504,7 +504,7 @@ def istoric_semnal(M=None):
 
 
 def sterge_istoric(M=None):
-	"""POST /api/history-signal-delete: istoricul uitat (de exemplu dupa ce setarile au venit de pe alt receptor)."""
+	"""POST /api/history-signal-delete: history forgotten (e.g., after settings came from another receiver)."""
 	M = _m(M)
 	if M.I.istoric().uita():
 		return {"result": True, "message": _t("Istoricul semnalului a fost șters."), "pozitii": []}
@@ -530,10 +530,10 @@ def sari_pozitia(M=None):
 
 
 def rute(baza, resource, M=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	class CautaResource(baza):
-		"""GET /api/search-channels: numai citire."""
+		"""GET /api/search-channels: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -561,7 +561,7 @@ def rute(baza, resource, M=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class ActualizeazaResource(_Schimba):
 		def fa(self, a):
@@ -580,7 +580,7 @@ def rute(baza, resource, M=None):
 			return seteaza_culegere(a, M)
 
 	class IstoricResource(baza):
-		"""GET /api/history-signal: numai citire."""
+		"""GET /api/history-signal: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -593,7 +593,7 @@ def rute(baza, resource, M=None):
 			return sterge_istoric(M)
 
 	class PaginaResource(resource.Resource):
-		"""GET /search: pagina „Căutare canale”."""
+		"""GET /search: "Channel search" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -613,8 +613,8 @@ def rute(baza, resource, M=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /subtitles: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser
-	neconectat primeste pagina de asociere. Pagina schimba ceva pe receptor, deci cu cookie primeste tokenul CSRF."""
+	"""Same gate as /subtitles: local network, then ?token= or associated browser cookie; an unconnected browser
+	receives the association page. The page changes something on the receiver, so with cookie it receives the CSRF token."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -628,7 +628,7 @@ def pagina(request):
 		if browser is None:
 			return P._PAGINA_ASOCIERE.encode("utf-8")
 		config_pagina = P._configPanou(P.csrfPentru(secret), "", browser.get("nume", ""))
-	# playerul "Vezi live": aceeasi politica a continutului ca pagina /tv (scripturi de pe receptor, MediaSource)
+	# "Watch live" player: same content policy as /tv page (scripts from receiver, MediaSource)
 	try:
 		from . import tv_web
 		request.setHeader(b"content-security-policy", tv_web.CSP_TV)
@@ -638,13 +638,13 @@ def pagina(request):
 
 
 def texte():
-	"""{cheie: textul tradus in limba interfetei}"""
+	"""{key: text translated in interface language}"""
 	return dict((k, _t(v)) for k, v in TEXTE.items())
 
 
 def pagina_text(stil, config_pagina):
-	"""Pagina cu bucatile comune (vezi_live_web, aparate_web) si textele traduse, inaintea datelor omului (configuratia
-	paginii), ca un nume de browser sa nu poata fi luat drept loc de text."""
+	"""Page with common parts (vezi_live_web, aparate_web) and translated texts, before user data (page configuration),
+	so a browser name cannot be mistaken for a text location."""
 	import html
 	import json
 	pagina = _vecin("vezi_live_web").inPagina(_vecin("aparate_web").inPagina(_traducePagina(PAGINA)))
@@ -1093,9 +1093,9 @@ cauta();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 TEXTE_PAGINA = {
 	"html": (
 		N_("Căutare canale"),
@@ -1165,10 +1165,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

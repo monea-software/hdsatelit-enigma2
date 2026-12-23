@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .Source import Source
 from Components.Element import cached
 from enigma import eTimer
@@ -41,9 +41,9 @@ class Boolean(Source, object):
 		self.changed((self.CHANGED_ALL,))
 
 	def destroy(self):
-		# HDSatelit: aceeasi sursa poate sta in ecran sub doua nume (InfoBarAdditionalInfo: TimeshiftPossible este
-		# RecordingPossible; la fel pluginurile care o mostenesc), deci Screen.doClose o distruge de doua ori. Prima data
-		# Source.destroy ii goleste dictionarul; a doua oara nu mai e nimic de facut (inainte: AttributeError poll_timer).
+		# HDSatelit: the same source can exist in the screen under two names (InfoBarAdditionalInfo: TimeshiftPossible
+		# is RecordingPossible; likewise plugins that inherit it), so Screen.doClose destroys it twice. The first time
+		# Source.destroy empties its dictionary; the second time there is nothing to do (before: AttributeError poll_timer).
 		if not self.__dict__:
 			return
 		if self.poll_timer:

@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #ifndef __gpixmap_h
 #define __gpixmap_h
 
@@ -118,7 +118,8 @@ public:
 	{
 		blitAlphaTest=1,
 		blitAlphaBlend=2,
-		blitScale=4
+		blitScale=4,
+		blitCompositeOn32=0x10000 // keep the caller's original mode on low-depth displays
 	};
 
 	gPixmap(gSurface *surface);

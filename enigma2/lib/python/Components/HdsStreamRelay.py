@@ -2,124 +2,124 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsStreamRelay.py: Stream Relay (0.7.0). DE LA 12.11.2026 NUMAI LA CERERE SI NUMAI PE TELEVIZOR: receptorul descifreaza
-# singur toate canalele (cele CSA-ALT / ICAM cu SoftCSA, Components/HdsSoftCsa.py), pe televizor si in fluxul catre
-# browser si playerele externe; trecerea singura e oprita din fabrica, iar browserul si serverul de flux nu mai trimit
-# niciun canal la releu. Lista omului (mai jos) ramane si se respecta pe televizor (cele ICAM tot direct, cu SoftCSA gata).
+# HdsStreamRelay.py: Stream Relay (0.7.0). FROM 12.11.2026 ONLY ON REQUEST AND ONLY ON TV: the receiver decrypts all
+# channels itself (the CSA-ALT / ICAM ones with SoftCSA, Components/HdsSoftCsa.py), on TV and in the stream to the
+# browser and external players; auto-switching is off by default, and the browser and stream server no longer send any
+# channel to the relay. The user's list (below) remains and is respected on TV (ICAM ones still direct, with SoftCSA ready).
 #
-# Canalele alese de om se redau prin releul de flux: un serviciu de pe
-# receptor care cere canalul serverului de flux al imaginii (Hds/DabT2/server8001.py, 127.0.0.1:8001), il decodeaza si
-# il da mai departe pe portul lui (17999 din fabrica). Televizorul reda atunci fluxul releului, ca un canal (sursa
-# eHdsFluxHttp a serviciului DVB, lib/service/hdsfluxhttp.h), cu teletextul, subtitrarile si pistele lui.
+# Channels chosen by the user are played through the stream relay: a
+# service on the receiver that requests the channel from the image's stream server (Hds/DabT2/server8001.py, 127.0.0.1:8001),
+# decodes it and passes it on to its port (17999 by default). The TV then plays the relay stream, as a channel (source
+# eHdsFluxHttp of the DVB service, lib/service/hdsfluxhttp.h), with its teletext, subtitles and tracks.
 #
-# LISTA: FISIER (/etc/enigma2/whitelist_streamrelay, numele obisnuit, pe care il citesc si pluginurile si interfetele
-# web scrise pentru alte imagini), un canal pe rand, referinta fara nume si fara cale (1:0:19:283D:3FB:1:C00000:0:0:0:).
-# Intra numai canalele DVB (tipul 1, fara cale, fara dosar si fara marcaj). Fisierul se citeste la prima cerere si din
-# nou cand se schimba (marime, mtime, inod), se scrie dintr-o miscare (temporar + fsync + rename). Un fisier care nu se
-# poate citi (alta eroare decat lipsa lui) nu se scrie niciodata peste: lista ramane cea din memorie, numai citire.
-# Se pune si se scoate din meniul listei de canale (Adaugă la Stream Relay / Scoate din Stream Relay,
-# Screens/ChannelSelection.py) si din lista de canale din web (canale_web.py, butonul de langa stea).
+# LIST: FILE (/etc/enigma2/whitelist_streamrelay, the usual name, which is also read by plugins and web interfaces
+# written for other images), one channel at a time, reference without name and without path (1:0:19:283D:3FB:1:C00000:0:0:0:).
+# Only DVB channels enter (type 1, no path, no folder and no marker). The file is read at the first request and again
+# when it changes (size, mtime, inode), written in one go (temporary + fsync + rename). A file that cannot be read
+# (error other than its absence) is never overwritten: the list remains the one in memory, read-only. It is added
+# and removed from the channel list menu (Add to Stream Relay / Remove from Stream Relay,
+# Screens/ChannelSelection.py) and from the channel list in web (canale_web.py, button next to the star).
 #
-# SETARILE (config.misc.acces_streamrelay_*, Components/UsageConfig.py; Meniu > Acces condiționat > Stream Relay, in web
-# /settings?id=hds_stream_relay): adresa releului (din ea se ia numai gazda), portul (17999) si intarzierea la trecerea de
-# la un canal prin releu la altul (ms). Serverul de flux al imaginii asculta numai pe 127.0.0.1, deci releul trebuie sa
-# ruleze pe receptor: o adresa din afara (alt aparat din retea) nu se foloseste, canalul porneste direct (un rand in
-# jurnal). Exceptia (0.7.0): cu setarea "Fluxuri pentru alte aparate din rețeaua de acasă"
-# (config.misc.hds_fluxuri_retea_acasa) pornita, serverul de flux primeste si adresele private, deci si un releu de pe
-# alt aparat din reteaua de acasa (adresa privata, releuInRetea) se foloseste.
+# SETTINGS (config.misc.acces_streamrelay_*, Components/UsageConfig.py; Menu > Conditional Access > Stream Relay, in web
+# /settings?id=hds_stream_relay): relay address (only the host is taken from it), port (17999) and delay when switching from
+# one channel via relay to another (ms). The image stream server listens only on 127.0.0.1, so the relay must run on the
+# receiver: an external address (another device on the network) is not used, the channel starts directly (a row in the
+# log). Exception (0.7.0): with the setting "Streams for other devices on the home network"
+# (config.misc.hds_fluxuri_retea_acasa) turned on, the stream server also receives private addresses, so a relay from
+# another device on the home network (private address, releuInRetea) is also used.
 #
-# IN BROWSER (TV in browser, "Vezi live", playerele externe VLC / Kodi): de la 12.11.2026 fluxul vine mereu de la tuner,
-# descifrat de receptor (Components/HdsTransmisie.adresaReleu da None); pana atunci canalele din lista veneau de la releu.
+# IN BROWSER (TV in browser, "Watch live", external players VLC / Kodi): from 12.11.2026 the stream always comes from the tuner,
+# decrypted by the receiver (Components/HdsTransmisie.adresaReleu gives None); until then, channels in the list came from the relay.
 #
-# ZAP (cost zero fara lista si fara trecerea singura): legatura la Navigation.playServiceExtensions se pune numai cat lista
-# are canale sau trecerea singura (mai jos) e pornita (la pornire: mytest.py, numai daca fisierul exista sau setarea e
-# pornita; la schimbarea setarii: notificatorul din Components/UsageConfig.py). NVC0812A: si cand binarul stie SoftCSA
-# (mytest.py, legaZap), pentru trecerea fara SoftCSA de mai jos; cu SoftCSA gata zap-ul costa atunci doua citiri ale
-# starii din nucleu si un stat al listei, nimic altceva (lamedb nu). Pentru un canal din lista:
-#  - daca nimic nu asculta la adresa releului (releul oprit), canalul porneste direct, ca fara Stream Relay, iar pe
-#    televizor apare de ce (motivReleu, mai jos);
-#  - altfel playerul primeste referinta releului (aceeasi, cu spatiul de nume + 1, ca serverul de flux, la care releul
-#    cere canalul adevarat, sa nu ia redarea drept acelasi serviciu; calea http://<gazda>:<port>/<referinta>), iar
-#    referinta din navigatie ramane cea a canalului: bara, ghidul, sigla si lista de canale vad canalul obisnuit;
-#  - de la un canal prin releu la altul, playerul porneste dupa intarzierea din setari (releul elibereaza canalul vechi).
-# GRUPURILE DE ALTERNATIVE (0.7.7): odata cu laZap se pune laGrup in Navigation.grupFaraTuner; cand niciuna dintre
-# alternative n-are tuner, sesiunea 8001 a releului televizorului se opreste pe loc, ca la plecarea pe alt transponder
-# (Releu._peGrup).
-# Serverul de flux (Hds/DabT2/server8001.py) da oricui, si releului, fluxul inscris la modulul de acces ca orice flux,
-# descifrat de receptor unde poate (12.11.2026; pana atunci un releu din retea primea fluxul criptat, cu PID-urile ECM).
+# ZAP (zero cost without list and without auto-switching): link to Navigation.playServiceExtensions is set only while the
+# list has channels or auto-switching (below) is on (at boot: mytest.py, only if the file exists or the setting is on;
+# when changing the setting: notifier from Components/UsageConfig.py). NVC0812A: also when the binary knows SoftCSA
+# (mytest.py, legaZap), for switching without SoftCSA below; with SoftCSA ready, the zap then costs two state reads
+# from the kernel and a stat of the list, nothing else (lamedb no). For a channel in the list:
+#  - if nothing is listening at the relay address (relay off), the channel starts directly, as without Stream Relay, and the
+#    reason appears on the TV (motivReleu, below);
+#  - otherwise the player receives the relay reference (the same, with namespace + 1, as the stream server, to which the relay requests
+#    the actual channel, so it doesn't treat the playback as the same service; path http://<host>:<port>/<reference>), while
+#    the reference in navigation remains that of the channel: the bar, guide, logo, and channel list see the regular channel;
+#  - from one channel via relay to another, the player starts after the delay in settings (the relay releases the old channel).
+# ALTERNATIVE GROUPS (0.7.7): along with laZap, laGrup is set in Navigation.grupFaraTuner; when none of the alternatives
+# has a tuner, the TV relay's 8001 session stops immediately, as when leaving for another transponder (Releu._peGrup). The
+# stream server
+# (Hds/DabT2/server8001.py) gives anyone, including the relay, the stream registered to the access module as any stream, decrypted
+# by the receiver where it can (12.11.2026; until then a relay on the network received the encrypted stream, with ECM PIDs).
 #
-# TRECEREA SINGURA (0.7.4, cererea de pe forum, subiectul 1025: canalele Sky Deutschland cu ICAM, CAID 098C / 098D,
-# se decodeaza numai prin releu, iar omul le punea in lista unul cate unul). Setarea config.misc.hds_streamrelay_icam
-# (Nu din fabrica de la 12.11.2026; Meniu > Acces condiționat > Stream Relay, in web /settings?id=hds_stream_relay) si sistemele ei,
-# config.misc.hds_streamrelay_icam_caid ("098C,098D"; gol sau gresit = cele din fabrica). Un canal din afara listei
-# trece singur prin releu cand:
-#  - lamedb ii stie CAID-urile (C:xxxx, din scanare) si toate sunt din familia sistemelor alese (octetul de sus, 0x09 =
-#    Videoguard): prin releu de la primul zap. lamedb se citeste o data, intr-o multime din memorie, si din nou cand se
-#    schimba (verificat cel mult o data la VERIFICARE_AUTOMAT_S); la zap, o cautare in multime;
-#  - altfel la redare: canalul porneste direct, iar cand PMT-ul arata (sCAIDs, la evUpdatedInfo, cel mult
-#    FEREASTRA_ZAP_S dupa zap) un CAID ales si toate CAID-urile din familia aleasa, canalul se tine minte si porneste
-#    din nou prin releu (din ceas, cu releul care asculta). Un raspuns "nu" nu incheie ascultarea: cu PID-urile tinute
-#    minte, primul evUpdatedInfo vine inaintea PMT-ului, cu CAID-urile numai din lamedb. (Listele din fabrica si cele
-#    din pachete nu au CAID-uri la canalele Sky; de aceea invatarea la redare e drumul de baza.)
-#  - canalele cu alte sisteme alaturi (simulcrypt: HD+, ORF, Viaccess) nu trec singure: se pot vedea si direct (cartela
-#    lor, CI), iar un canal care se vede direct nu se muta. Trecerea lor dupa ASTEAPTA_IMAGINE_MS fara imagine e scrisa
-#    si probata pe PC, dar OPRITA (SIMULCRYPT_FARA_IMAGINE) pana la proba semnalului de imagine pe un Vu+ 4K.
-# Canalele tinute minte si cele scoase de om stau in FISIER_AUTOMAT ("+cheie" / "-cheie", cheia scurta
-# SID:TSID:ONID:NS, fara tipul serviciului); whitelist_streamrelay ramane numai lista omului (o citesc si pluginurile
-# altora). Releul care nu raspunde: canalul automat porneste direct FARA mesaj (098C / 098D sunt si pe canale cu
-# simulcrypt, la care omul fara releu nu trebuie deranjat). Meniul listei si butonul SR din web: aceleasi doua texte;
-# "Scoate din Stream Relay" pe un canal automat il pune la exceptii, "Adaugă la Stream Relay" il scoate de acolo.
-# Setarea oprita: totul ca inainte de 0.7.4 (lista singura; fisierul automat si lamedb nu se citesc).
-# SOFTCSA NEGATA (NVC0812A, 08.12.2026, AS586 / AS645, cererea lui Eduard din 08.12 07:49): cu setarea oprita, trecerea
-# singura merge totusi cat SoftCSA e in binar, dar nu e gata acum (starea din nucleu: „receptor” 1, „gata” 0), adica
-# modulul pornit nu da cheile CSA-ALT receptorului (nu e legat pe /tmp/.listen.camd.socket cu protocolul 3 si cuvintele
-# extinse: modulele care asculta pe /tmp/camd.socket, ca programul adus de activarea unui plugin de abonament). Atunci
-# un canal ICAM pus direct ar ramane negru, iar releul modulului (daca raspunde pe portul din setari) il descifreaza:
-# canalul trece singur prin releu, fara niciun pas pentru om. Cu SoftCSA gata (modulele de acces ale imaginii)
-# nimic nu se schimba: trecerea singura ramane oprita cum a ales omul. Releul care nu raspunde: canalul porneste direct,
-# ca inainte, fara mesaj. Numai dupa stare, fara niciun nume de modul in cod. Legatura la zap se pune de aceea la
-# pornire si cand binarul stie SoftCSA (mytest.py), iar ascultatorul PMT-ului numai pe zap, cat trecerea e pornita.
-# Intrarile releului facute de altii (buchete cu http://127.0.0.1:17999/...) nu sunt canale DVB: raman neatinse.
-# In negare (setarea oprita): trec numai canalele invatate la redare (PMT-ul cu sistemele alese), lamedb nu se citeste;
-# dupa pornirea prin releu, daca un modul se leaga cu cheile CSA-ALT in TRECERE_TARZIE_S (repornirea modulului imaginii
-# cu releul lui pornit), canalul porneste o data direct. Un canal numai cu 098C/098D care s-ar vedea direct (modul CI
-# plus un modul de acces cu releu, fara cheile CSA-ALT) se muta ca la setarea pornita: semnalul imaginii nu e probat pe
-# receptor (ca SIMULCRYPT_FARA_IMAGINE), iar omul il scoate cu „Scoate din Stream Relay”. Ecranul setarilor si web-ul arata trecerea singura numai dupa setare; canalele invatate in
-# negare apar cu randul lor. Exceptiile omului (Scoate din Stream Relay) raman si aici.
+# AUTO-SWITCHING (0.7.4, request from the forum, subject 1025: Sky Deutschland channels with ICAM, CAID 098C / 098D, are
+# decoded only via relay, and the user put them in the list one by one). Setting config.misc.hds_streamrelay_icam (Not factory
+# default from 12.11.2026; Menu > Conditional Access > Stream Relay, in web /settings?id=hds_stream_relay) and its systems,
+# config.misc.hds_streamrelay_icam_caid ("098C,098D"; empty or wrong = factory defaults). A channel outside the list switches
+# automatically through the relay when:
+#  - lamedb knows its CAIDs (C:xxxx, from scan) and all are from the chosen system family (high byte, 0x09 =
+#    Videoguard): via relay from the first zap. lamedb is read once, into a memory set, and again when it changes
+#    (checked at most once every VERIFICARE_AUTOMAT_S); at zap, a search in the set;
+#  - otherwise at playback: the channel starts directly, and when the PMT shows (sCAIDs, at evUpdatedInfo, at
+#    most FEREASTRA_ZAP_S after zap) a chosen CAID and all CAIDs are from the chosen family, the channel is remembered and
+#    starts again via relay (from clock, with the relay listening). A "no" response does not end listening: with PIDs
+#    remembered, the first evUpdatedInfo comes before the PMT, with CAIDs only from lamedb. (Factory lists and package
+#    lists do not have CAIDs for Sky channels; that is why learning at playback is the primary path.)
+#  - channels with other systems alongside (simulcrypt: HD+, ORF, Viaccess) do not auto-switch: they can be seen directly
+#    (their card, CI), and a channel that can be seen directly is not moved. Their switch after ASTEAPTA_IMAGINE_MS without
+#    image is written and tested on PC, but DISABLED (SIMULCRYPT_FARA_IMAGINE) until image signal test on a Vu+ 4K.
+# Remembered channels and those removed by the user stay in FISIER_AUTOMAT ("+key" / "-key", short key
+# SID:TSID:ONID:NS, without service type); whitelist_streamrelay remains only the user's list (others' plugins read it too).
+# Relay not responding: the automatic channel starts directly WITHOUT message (098C / 098D are also on simulcrypt
+# channels, where the user without relay should not be bothered). List menu and SR button in web: same two texts; "Remove
+# from Stream Relay" on an automatic channel puts it in exceptions, "Add to Stream Relay" removes it from there. Setting
+# disabled: everything as before 0.7.4 (list only; automatic file and lamedb are not read). SOFTCSA DENIED
+# (NVC0812A, 08.12.2026, AS586 / AS645, Eduard's request from 08.12 07:49): with the setting disabled, auto-switch still works
+# as long as SoftCSA is in the binary, but it is not ready yet (kernel state: "receiver" 1, "ready" 0), meaning the started
+# module does not give CSA-ALT keys to the receiver (it is not linked on /tmp/.listen.camd.socket with protocol 3 and extended
+# words: modules listening on /tmp/camd.socket, like the program brought by activating a subscription plugin). Then an ICAM
+# channel placed directly would remain black, and the module's relay (if it responds on the port in settings) decrypts
+# it: the channel auto-switches via relay, without any step for the user. With SoftCSA ready (image access modules)
+# nothing changes: auto-switch remains disabled as the user chose. Relay not responding: the channel starts directly,
+# as before, without message. Only by state, without any module name in the code. The link to zap is therefore set at
+# boot and when the binary knows SoftCSA (mytest.py), and the PMT listener only on zap, while switching is on. Relay
+# entries made by others (bouquets with http://127.0.0.1:17999/...) are not DVB channels: they remain untouched. In
+# negation (setting off): only channels learned during playback pass (PMT with chosen systems), lamedb is not read; after
+# starting via relay, if a module links with CSA-ALT keys in TRECERE_TARZIE_S (restarting the image module with its relay
+# on), the channel starts once directly. A channel only with 098C/098D that would be seen directly (CI plus module with
+# relay, without CSA-ALT keys) is moved as if the setting were on: the image signal is not tested on the receiver (like
+# SIMULCRYPT_FARA_IMAGINE), and the user removes it with "Remove from Stream Relay". The settings screen and web show auto-switching only after the setting; channels learned in negation
+# appear with their row. User exceptions (Remove from Stream Relay) remain here too.
 #
-# SOFTCSA (0.7.4, Components/HdsSoftCsa.py): cand nucleul poate descifra singur CSA-ALT (libdvbcsa si modulul de acces
-# legat cu protocolul 3, „pmt_mode = 6” si „extended_cw_api = 1”), canalele CSA-ALT pornesc direct, nu prin releu: cele
-# trecute singur (ICAM) si cele din lista care sunt ICAM (tinute minte, din lamedb cu sistemele alese, sau vazute CSA-ALT
-# de nucleu de la pornire). Un modul care raspunde cu protocolul 3 nu da neaparat cuvintele CSA-ALT, deci releul se lasa
-# deoparte de-a binelea numai dupa ce au venit cuvinte prin soclu (pe canal, sau de la modul pe legatura de acum). Pana
-# atunci canalul porneste direct o data pe legatura, ca incercare: fara niciun cuvant in INCERCARE_SOFTCSA_S (si cu
-# ECM-ul care nu spune „nu e CSA-ALT”), canalul porneste din nou prin releu, iar urmatoarele zapuri merg prin releu pana
-# se leaga din nou modulul. Invatarea la redare nu mai muta canalul pe releu cand modulul a dat cuvinte. Un rand in jurnal
-# la fiecare hotarare. Fara SoftCSA gata (modul vechi, modul fara protocolul 3), releul merge ca inainte.
-# PRIMUL ZAP DUPA PORNIRE (WCR, 13.11.2026, Octagon SF8008): modulul de acces deja pornit se leaga la soclul enigma2-ului nou
-# la 0-1 s DUPA ce startupService a pornit canalul; un canal ICAM din lista pleca atunci prin releu (SoftCSA inca negata) si
-# ramanea pe releu pana la urmatorul zap. Cat releul da un canal, modulul ii trimite cuvintele numai lui, nu si receptorului
-# (fara masca tipului de serviciu in CA PMT: set_dvbapi_cw = !stream_write_cw), deci pagina web /tv vedea canalul criptat.
-# De aceea, la primul zap dupa pornire (niciun modul legat inca, conexiune 0, SoftCSA in binar, releul local asculta, deci
-# modulul ruleaza), un canal ICAM asteapta legarea modulului cel mult ASTEPTARE_MODUL_S, o singura data pe pornire, apoi
-# merge pe drumul SoftCSA de mai sus. Modul nelegat in acest timp: prin releu, ca inainte; daca se leaga in TRECERE_TARZIE_S,
-# canalul trece o data singur pe direct (o repornire scurta). Un rand in jurnal la fiecare pas.
+# SOFTCSA (0.7.4, Components/HdsSoftCsa.py): when the kernel can decrypt CSA-ALT itself (libdvbcsa and the access module
+# linked with protocol 3, "pmt_mode = 6" and "extended_cw_api = 1"), CSA-ALT channels start directly, not via relay: those
+# switched automatically (ICAM) and those in the list that are ICAM (remembered, from lamedb with chosen systems, or seen as
+# CSA-ALT by the kernel from boot). A module that responds with protocol 3 does not necessarily give CSA-ALT words, so the
+# relay is left aside for good only after words have arrived through the socket (on the channel, or from the module on the
+# current link). Until then, the channel starts directly once on the link, as a test: without any word in INCERCARE_SOFTCSA_S
+# (and with the ECM that does not say "not CSA-ALT"), the channel starts again via relay, and subsequent zaps go via relay
+# until the module links again. Learning during playback no longer moves the channel to the relay when the module has provided
+# words. A row in the log at each decision. Without SoftCSA ready (old module, module without protocol 3), the
+# relay works as before. FIRST ZAP AFTER BOOT (WCR, 13.11.2026, Octagon SF8008): the already started access module links to the new
+# enigma2 socket at 0-1 s AFTER startupService has started the channel; an ICAM channel from the list left then via relay (SoftCSA
+# still negated) and remained on the relay until the next zap. While the relay provides a channel, the module sends the words only
+# to it, not to the receiver (no service type mask in CA PMT: set_dvbapi_cw = !stream_write_cw), so the web page /tv saw the
+# channel as encrypted. Therefore, at the first zap after boot (no module linked yet, connection 0, SoftCSA in binary, local
+# relay listens, so the module runs), an ICAM channel waits for the module link at most ASTEPTARE_MODUL_S, once per boot,
+# then goes on the SoftCSA path above. Module not linked during this time: via relay, as before; if it links in TRECERE_TARZIE_S,
+# the channel switches once directly (a short restart). A row in the log at each step.
 #
-# Pentru pluginurile scrise pentru alte imagini, Screens/InfoBarGenerics.streamrelay da acelasi obiect (releu()):
-# checkService(ref) (din lista sau trecut singur), streamrelayChecker(ref) -> (ref, prin_releu), reload(),
-# toggle(nav, ref), data (numai lista omului).
+# For plugins written for other images, Screens/InfoBarGenerics.streamrelay gives the same object (relay()):
+# checkService(ref) (from list or switched automatically), streamrelayChecker(ref) -> (ref, prin_releu), reload(),
+# toggle(nav, ref), data (only user's list).
 #
-# DE CE NU RASPUNDE RELEUL (motivReleu, 0.7.1): pe receptor releul il da modulul de acces; cand nu raspunde, textul spune
-# cauza vazuta de om, dupa modulele citite ca in ecranul „Module de acces condiționat” (Components/HdsModuleAcces.py,
-# toate felurile, fara niciun nume de modul in cod): niciun modul ales; modulul ales nu ruleaza; modulul ruleaza, dar nu
-# da releul pe port; altfel (releu pe alt aparat, citire cazuta) adresa si portul. La zap, un canal din lista cu releul
-# care nu raspunde porneste direct, ca inainte, iar pe televizor apare o data motivul (mesaj scurt, care se inchide
-# singur; acelasi motiv iar numai dupa REPETARE_MESAJ_S). STAREA (stare(), liniiStare()): cate canale are lista, de
-# unde se adauga, daca releul raspunde si de ce nu; o arata ecranul setarilor Stream Relay (atributul hdsStare al
-# setarilor, Screens/Setup.py), aceeasi pagina in web (setari_web.py) si pagina Acces condiționat din web
+# WHY THE RELAY DOES NOT RESPOND (motivReleu, 0.7.1): on the receiver, the relay is provided by the access module; when it does not respond,
+# the text states the cause as seen by the user, following the modules read as in the "Conditional Access Modules" screen
+# (Components/HdsModuleAcces.py, all types, without any module name in the code): no module selected; selected module is not running; module is
+# running but does not provide the relay on the port; otherwise (relay on another device, reading failed) address and port. On zap, a channel
+# from the list with the non-responding relay starts directly, as before, and the reason appears once on the TV (short message, which
+# closes itself; the same reason again only after REPETARE_MESAJ_S). STATUS (stare(), liniiStare()): how many channels the list has, where
+# it is added from, if the relay responds and why not; it is shown by the Stream Relay settings screen (hdsStare attribute of settings,
+# Screens/Setup.py), the same page in the web interface (setari_web.py) and the Conditional Access page in the web interface
 # (acces_conditionat_web.py).
 #
-# Partea de sus a fisierului nu importa nimic din enigma2 (probele de pe PC); legaturile cu enigma2 au importuri tarzii.
+# The top of the file imports nothing from enigma2 (PC tests); links with enigma2 have late imports.
 
 import errno
 import os
@@ -131,61 +131,61 @@ import threading
 import time
 
 FISIER = "/etc/enigma2/whitelist_streamrelay"
-# trecerea singura (0.7.4): canalele tinute minte ("+cheie") si cele scoase de om ("-cheie"); lista de canale
+# auto-switch (0.7.4): remembered channels ("+key") and those removed by the user ("-key"); channel list
 FISIER_AUTOMAT = "/etc/enigma2/hds_streamrelay_automat"
 LAMEDB = "/etc/enigma2/lamedb"
 CAID_FABRICA = "098C,098D"          # Sky Deutschland (Videoguard V14 / V15), ICAM
-VERIFICARE_AUTOMAT_S = 30.0         # cat de des se verifica la zap daca lamedb sau fisierul automat s-au schimbat
-ASTEAPTA_IMAGINE_MS = 6000          # simulcrypt: cat se asteapta imaginea directa inainte de releu
-# Simulcrypt (un CAID ales si alte sisteme alaturi: HD+, ORF, Viaccess) trecut singur dupa ASTEAPTA_IMAGINE_MS fara
-# imagine. OPRIT: semnalul imaginii pe receptoarele fara contorul de cadre (evVideoSizeChanged, sVideoHeight) e socotit
-# nesigur pe unele drivere (Components/HdsEcranNegru.py), iar un canal care se vede direct nu trebuie mutat. Se
-# porneste (True) numai dupa proba pe un Vu+ 4K; atunci descrierea setarii din data/setup.xml se schimba si ea.
+VERIFICARE_AUTOMAT_S = 30.0         # how often to check at zap if lamedb or the automatic file has changed
+ASTEAPTA_IMAGINE_MS = 6000          # simulcrypt: how long to wait for direct image before Simulcrypt
+# relay (a chosen CAID and other systems alongside: HD+, ORF, Viaccess) auto-switched after ASTEAPTA_IMAGINE_MS without
+# image. DISABLED: image signal on receivers without frame counter (evVideoSizeChanged, sVideoHeight) is considered unreliable
+# on some drivers (Components/HdsEcranNegru.py), and a channel that can be seen directly should not be moved. It
+# is enabled (True) only after testing on a Vu+ 4K; then the setting description in data/setup.xml also changes.
 SIMULCRYPT_FARA_IMAGINE = False
-FEREASTRA_ZAP_S = 20.0              # cat dupa zap se mai asculta PMT-ul canalului pornit direct
-INCERCARE_SOFTCSA_S = 10            # SoftCSA gata, modulul fara niciun cuvant inca: cat se incearca un canal direct
-ASTEPTARE_MODUL_S = 4.0             # primul zap dupa pornire: cat asteapta canalul ICAM legarea modulului (masurat 0-1 s)
-TRECERE_TARZIE_S = 60.0             # ... apoi, pornit prin releu, cat se mai asteapta modulul ca sa treaca o data pe direct
-PAS_MODUL_MS = 200                  # cat de des se intreaba starea SoftCSA cat canalul asteapta modulul
-PAS_TRECERE_MS = 1000               # ... si cat canalul merge prin releu
-# PAZA BUCLEI SoftCSA (SCB0112A, 01.12.2026, Vu+ Duo 4K Lite, asistenta AS345): cheile veneau bune, dar bucla SoftCSA a
-# televizorului nu scria nimic in dvr-ul demuxului de redare (/tmp/hds-inregistrare-<fir>.stat: writes=0, loop_full egal cu
-# reads), iar decodorul ramanea pe ultimul cadru al canalului de dinainte; fluxul 8001 al aceluiasi canal iesea descifrat
-# si mergea redat cu 4097. Dupa fiecare zap pe un canal DVB, paza citeste .stat-ul buclei: daca dvr-ul n-a luat nimic in
-# primele PAZA_REFUZ_S ale buclei (varsta ei din .stat, nu de la zap: bucla poate porni tarziu, dupa primul ECM, dupa
-# trezire sau dupa legarea tarzie a modulului), cu cel putin PAZA_REFUZURI secunde intregi refuzate, canalul trece singur
-# pe fluxul local (4097 spre 127.0.0.1:8001/<referinta>), ca ocolirea pusa de mana la AS345; pe receptorul pe care s-a
-# intamplat o data, urmatoarele canale trec la prima citire a .stat-ului (~2 s). Setarea config.misc.hds_softcsa_flux_local,
-# Da din fabrica.
-PAZA_PAS_MS = 1000                  # cat de des se citeste .stat-ul buclei in primele PAZA_PAS_RAR_DUPA_S de la zap
-PAZA_PAS_RAR_DUPA_S = 15.0          # ... apoi mai rar, cat mai poate porni bucla tarziu
+FEREASTRA_ZAP_S = 20.0              # how long after zap to keep listening to the PMT of the channel started directly
+INCERCARE_SOFTCSA_S = 10            # SoftCSA ready, module without any word yet: how long to try a channel directly
+ASTEPTARE_MODUL_S = 4.0             # first zap after startup: how long the ICAM channel waits for the module link (measured 0-1 s)
+TRECERE_TARZIE_S = 60.0             # ... then, started via relay, how long to wait for the module to switch directly once
+PAS_MODUL_MS = 200                  # how often to query SoftCSA state while the channel waits for the module
+PAS_TRECERE_MS = 1000               # ... and how long the channel runs via
+# relay SOFTCSA LOOP GUARD (SCB0112A, 01.12.2026, Vu+ Duo 4K Lite, AS345 support): keys were coming in fine, but the TV's
+# SoftCSA loop was writing nothing to the playback demux dvr (/tmp/hds-inregistrare-<thread>.stat: writes=0, loop_full equal to
+# reads), and the decoder remained on the last frame of the previous channel; the 8001 stream of the same channel came out
+# decrypted and could be played with 4097. After every zap on a DVB channel, the guard reads the loop's .stat: if the dvr took
+# nothing in the first PAZA_REFUZ_S of the loop (its age from .stat, not from zap: the loop can start late, after the first
+# ECM, after wake-up or after late module linking), with at least PAZA_REFUZURI whole seconds refused, the channel auto-switches
+# to the local stream (4097 to 127.0.0.1:8001/<reference>), like the manual bypass added for AS345; on the receiver where
+# it happened once, subsequent channels switch on the first .stat read (~2 s). Setting config.misc.hds_softcsa_flux_local,
+# Yes by default.
+PAZA_PAS_MS = 1000                  # how often to read the loop's .stat in the first PAZA_PAS_RAR_DUPA_S from zap
+PAZA_PAS_RAR_DUPA_S = 15.0          # ... then less often, as long as the loop can still start late
 PAZA_PAS_RAR_MS = 3000
-PAZA_REFUZ_S = 7.0                  # cat se asteapta scrierile (bucla noua din nucleu mai incearca o data sursa dvr-ului)
-PAZA_REFUZURI = 4                   # ... si cate secunde intregi refuzate (loop_full) trebuie sa fie in .stat
-PAZA_MAX_S = 120.0                  # fara bucla pana atunci, sau cu bucla care nu s-a hotarat, paza zap-ului se opreste
-DOSAR_STAT = "/tmp"                 # /tmp/hds-inregistrare-<fir>.stat (lib/base/filepush.cpp); probele dau altul
-FLUX_LOCAL_PORT = 8001              # serverul de flux al imaginii (Hds/DabT2/server8001.py, PORT)
+PAZA_REFUZ_S = 7.0                  # how long to wait for writes (new kernel loop tries the dvr source again)
+PAZA_REFUZURI = 4                   # ... and how many whole refused seconds (loop_full) must be in .stat
+PAZA_MAX_S = 120.0                  # without a loop until then, or with a loop that hasn't decided, the zap guard stops
+DOSAR_STAT = "/tmp"                 # /tmp/hds-inregistrare-<thread>.stat (lib/base/filepush.cpp); tests give another
+FLUX_LOCAL_PORT = 8001              # image stream server (Hds/DabT2/server8001.py, PORT)
 MAX_LAMEDB_OCTETI = 32 * 1024 * 1024
 _CHEIE_SCURTA = re.compile(r"^[0-9A-F]{1,8}:[0-9A-F]{1,8}:[0-9A-F]{1,8}:[0-9A-F]{1,8}$")
 PORT_IMPLICIT = 17999
 GAZDE_LOCALE = ("127.0.0.1", "localhost")
-TERMEN_VERIFICARE_S = 0.3        # cat asteapta verificarea ca releul asculta (pe 127.0.0.1 raspunsul e pe loc)
+TERMEN_VERIFICARE_S = 0.3        # how long to wait for verification that the relay is listening (on 127.0.0.1 the response is immediate)
 MAX_CANALE = 2000
 MAX_OCTETI = 256 * 1024
-# steagurile referintei care nu sunt canale: dosar, coborare, marcaj (eServiceReference)
+# reference flags that are not channels: folder, parent, marker (eServiceReference)
 _FARA_CANAL = 1 | 2 | 64
-# mesajul de pe televizor cand releul nu raspunde la zap: cat sta (s) si dupa cat se arata iar acelasi motiv (s)
+# message on TV when relay does not respond at zap: how long it stays (s) and after how long the same reason is shown again (s)
 TIMP_MESAJ_S = 8
 REPETARE_MESAJ_S = 600
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi pe PC."""
+	"""Translation enigma2 (_ function from builtins), or the text itself on PC."""
 	try:
 		import builtins
 		return builtins._(text)
@@ -194,8 +194,8 @@ def _t(text):
 
 
 def ngettext(unu, multe, n):
-	"""Pluralul tradus (Components/HdsPlural.ngettext: o Forma, al carei % merge si cand forma pentru 1 n-are numarul,
-	in romana „un canal”, „2 canale”); pe PC, forma romaneasca fara traducere."""
+	"""Translated plural (Components/HdsPlural.ngettext: a Form, whose % works even when the form for 1 has no number, in
+	Romanian "un canal", "2 canale"); on PC, the Romanian form without translation."""
 	try:
 		from Components.HdsPlural import ngettext as plural
 		return plural(unu, multe, n)
@@ -203,7 +203,7 @@ def ngettext(unu, multe, n):
 		return unu if n == 1 else multe
 
 
-# acelasi text ca HdsTransmisie.TEXT_RELEU_OPRIT (TV in browser): adresa si portul
+# same text as HdsTransmisie.TEXT_RELEU_OPRIT (TV in browser): address and port
 TEXT_RELEU_OPRIT = N_("Stream Relay nu răspunde la %s:%d. Verifică adresa și portul din setările Stream Relay.")
 TEXT_RELEU_FARA_MODUL = N_("Modulul de acces %s nu rulează, de aceea Stream Relay nu răspunde. Pornește-l din Meniu > Acces condiționat sau din pagina Module de acces condiționat.")
 TEXT_RELEU_NICIUN_MODUL = N_("Niciun modul de acces nu e pornit, de aceea Stream Relay nu răspunde. Alege unul în Meniu > Acces condiționat.")
@@ -214,7 +214,7 @@ TEXT_LISTA = N_("Lista Stream Relay: %s.")
 TEXT_LISTA_GOALA = N_("Lista Stream Relay e goală, deci niciun canal nu trece prin releu.")
 TEXT_DE_UNDE = N_("Canalele se adaugă din lista de canale (MENU pe canal > Adaugă la Stream Relay) sau din pagina Canale a interfeței web (butonul SR).")
 TEXT_NUMAI_CITIRE = N_("Lista Stream Relay nu se poate citi; rămâne cea de dinainte.")
-# trecerea singura (0.7.4): %s = sistemele ("098C, 098D"), apoi numarul canalelor (ngettext "%d canal" / "%d canale")
+# auto-switch (0.7.4): %s = systems ("098C, 098D"), then number of channels (ngettext "%d channel" / "%d channels")
 TEXT_AUTOMAT = N_("Canalele cu ICAM (%s) trec singure prin releu.")
 TEXT_AUTOMAT_CANALE = N_("Trec singure prin releu: %s.")
 
@@ -223,12 +223,12 @@ def _jurnal(text):
 	print("[HdsStreamRelay] %s" % text)
 
 
-# ------------------------------------------------------------------ referintele (fara enigma2)
+# ------------------------------------------------------------------ references (without enigma2)
 
 def cheie(ref):
-	"""Cheia de lista a unui canal DVB: "1:<steaguri>:<8 campuri hex>:" (hex cu litere mari, fara zerouri in fata),
-	sau None pentru ce nu poate intra in Stream Relay (alt tip, cale, dosar, marcaj, referinta stricata). `ref` e o
-	eServiceReference sau textul ei."""
+	"""DVB channel list key: "1:<flags>:<8 hex fields>:" (uppercase hex, no leading zeros), or None for items
+	incompatible with Stream Relay (different type, path, folder, marker, broken reference). `ref` is an eServiceReference
+	or its string representation."""
 	if ref is None:
 		return None
 	text = ref if isinstance(ref, str) else ref.toString()
@@ -245,13 +245,13 @@ def cheie(ref):
 		return None
 	if len(parti) > 10 and parti[10].strip():
 		return None
-	if not date[1]:  # fara numarul serviciului (SID) nu e un canal
+	if not date[1]:  # Without a service ID (SID), it is not a channel.
 		return None
 	return "1:%d:%s:" % (steaguri, ":".join("%X" % x for x in date))
 
 
 def gazdaDinAdresa(adresa):
-	"""Gazda din adresa scrisa in setari ("http://127.0.0.1:17999", "127.0.0.1", "localhost:17999"); "" daca nu e."""
+	"""Host from the address in settings ("http://127.0.0.1:17999", "127.0.0.1", "localhost:17999"); "" if none."""
 	a = (adresa or "").strip()
 	if "://" in a:
 		a = a.split("://", 1)[1]
@@ -262,8 +262,8 @@ def gazdaDinAdresa(adresa):
 
 
 def releuInRetea(gazda):
-	"""Un releu de pe alt aparat din reteaua de acasa (adresa IPv4 privata), numai cu setarea "Fluxuri pentru alte aparate
-	din rețeaua de acasă" pornita (Hds/DabT2/server8001.py: atunci serverul de flux il primeste)."""
+	"""A relay from another device on the home network (private IPv4 address), only with the "Streams for other devices on
+	home network" setting enabled (Hds/DabT2/server8001.py: then the stream server receives it)."""
 	try:
 		from Hds.DabT2 import server8001
 		return server8001.retea_pornita() and server8001.adresa_privata(gazda)
@@ -272,13 +272,13 @@ def releuInRetea(gazda):
 
 
 def releuPermis(gazda):
-	"""Gazda releului se poate folosi: pe receptor (127.0.0.1, localhost) sau in reteaua de acasa permisa."""
+	"""The relay host can be used: on the receiver (127.0.0.1, localhost) or on the permitted home network."""
 	return gazda in GAZDE_LOCALE or releuInRetea(gazda)
 
 
 def textReleu(cheie_canal, gazda, port, nume=""):
-	"""Textul referintei redate prin releu pentru un canal din lista: spatiul de nume + 1 (camp 7), calea
-	http://gazda:port/<cheie> (cu ':' scrise %3a, ca in orice referinta), apoi numele."""
+	"""The reference text relayed for a channel in the list: namespace + 1 (field 7), http://host:port/<key>
+	path (with ':' written as %3a, as in any reference), then the name."""
 	parti = cheie_canal.split(":")
 	parti[6] = "%X" % ((int(parti[6], 16) + 1) & 0xFFFFFFFF)
 	cale = "http://%s:%d/%s" % (gazda, port, cheie_canal)
@@ -286,7 +286,7 @@ def textReleu(cheie_canal, gazda, port, nume=""):
 	return "%s%s:%s" % (":".join(parti[:10]) + ":", cale.replace(":", "%3a"), nume)
 
 
-# ------------------------------------------------------------------ trecerea singura (0.7.4, fara enigma2)
+# ------------------------------------------------------------------ automatic switching (0.7.4, without enigma2)
 
 _CAID_MEMORIE = {}
 
@@ -309,8 +309,8 @@ def _caidBucati(text):
 
 
 def caidDinText(text):
-	"""Multimea CAID-urilor din textul setarii ("098C,098D", "98c 98d", "0x098C;0x098D"). Un text gol sau fara niciun cod
-	bun da multimea din fabrica: o greseala de scriere nu opreste trecerea singura (pentru asta e setarea Da / Nu)."""
+	"""The set of CAIDs from the setting text ("098C,098D", "98c 98d", "0x098C;0x098D"). An empty text or one without
+	valid codes yields the factory set: a typo does not stop auto-pass (there is a Yes/No setting for that)."""
 	text = text if isinstance(text, str) else ""
 	m = _CAID_MEMORIE.get(text)
 	if m is None:
@@ -322,14 +322,14 @@ def caidDinText(text):
 
 
 def textCaid(caids):
-	"""Sistemele pentru om: "098C, 098D"."""
+	"""Human-readable systems: "098C, 098D"."""
 	return ", ".join("%04X" % c for c in sorted(caids))
 
 
 def cheieScurta(ref):
-	"""Cheia trecerii singure, "SID:TSID:ONID:NS" (hex cu litere mari, fara zerouri in fata), din referinta sau din
-	cheia de lista; None pentru ce nu poate intra in Stream Relay. Fara tipul serviciului si fara steaguri: canalul din
-	lamedb, din alt buchet sau cu alt tip in referinta are aceeasi cheie."""
+	"""Auto-pass key, "SID:TSID:ONID:NS" (uppercase hex, no leading zeros), from the reference or list key; None
+	for items incompatible with Stream Relay. Without service type and flags: the channel in lamedb, from another
+	bouquet, or with a different type in the reference has the same key."""
 	k = cheie(ref)
 	if not k:
 		return None
@@ -343,9 +343,9 @@ def _familiiCaid(alese):
 
 
 def potrivireCaid(caids, alese):
-	"""0: niciun CAID din `alese`; 1: are unul si toate CAID-urile canalului sunt din familiile lor (octetul de sus:
-	098C, 098D, 09F0 = 0x09, Videoguard), deci canalul nu se vede altfel; 2: are unul, dar si sisteme din alta familie
-	(simulcrypt: HD+ 18xx, ORF 06xx / 0Dxx, Viaccess 0500), deci se poate vedea si direct."""
+	"""0: no CAID from `alese`; 1: has one and all channel CAIDs are from their families (top byte: 098C, 098D, 09F0
+	= 0x09, Videoguard), so the channel cannot be seen otherwise; 2: has one, but also systems from another family
+	(simulcrypt: HD+ 18xx, ORF 06xx / 0Dxx, Viaccess 0500), so it can also be seen directly."""
 	cs = set(int(c) & 0xFFFF for c in caids if c)
 	if not cs or not (cs & alese):
 		return 0
@@ -354,10 +354,10 @@ def potrivireCaid(caids, alese):
 
 
 def citesteLamedb(cale, alese, maxim=MAX_LAMEDB_OCTETI):
-	"""Cheile scurte ale canalelor din lamedb (formatul 3 / 4 scris de eDVBDB::saveServicelist) ale caror CAID-uri scrise
-	("C:xxxx", din scanare) se potrivesc singure (potrivireCaid == 1). Numai citire; un fisier lipsa, prea mare sau
-	stricat da multimea goala. Listele fara CAID-uri (cele din fabrica, cele din pachete) dau multimea goala: canalele
-	lor se invata la redare."""
+	"""Short keys of channels from lamedb (format 3 / 4 written by eDVBDB::saveServicelist) whose written CAIDs ("C:xxxx",
+	from scan) match automatically (potrivireCaid == 1). Read-only; a missing, too large, or corrupted file
+	yields an empty set. Lists without CAIDs (factory ones, package ones) yield an empty set: their channels are
+	learned upon playback."""
 	try:
 		if os.path.getsize(cale) > maxim:
 			_jurnal("lamedb e prea mare, nu se citeste pentru trecerea singura")
@@ -402,9 +402,63 @@ def citesteLamedb(cale, alese, maxim=MAX_LAMEDB_OCTETI):
 	return frozenset(rez)
 
 
-# ------------------------------------------------------------------ de ce nu raspunde releul (0.7.1)
+# ------------------------------------------------------------------ why the relay does not respond (0.7.1)
 
 _IPV4_ORICARE = socket.inet_ntoa(b"\x00\x00\x00\x00")
+
+
+def canalDiagnostic(ref, port=None):
+	"""Return only the local relay port and embedded DVB identity, never the URL."""
+	from urllib.parse import unquote
+	parti = (ref or "").split(":", 10)
+	if len(parti) != 11:
+		return None
+	url = unquote(parti[10].split(":", 1)[0])
+	m = re.fullmatch(r"http://(?:127\.0\.0\.1|localhost):([0-9]{1,5})/(1:0:(?:[0-9a-f]{1,8}:){7}[0-9a-f]{1,8}:?)", url, re.I)
+	if not m:
+		return None
+	if int(m[1]) != PORT_IMPLICIT:
+		if port is None:
+			from Components.config import config
+			port = int(config.misc.acces_streamrelay_port.value)
+		if not 0 < port < 65536 or int(m[1]) != port:
+			return None
+	sid, tsid, onid = (int(x, 16) for x in m[2].split(":")[3:6])
+	if 0 < sid <= 65535 and max(tsid, onid) <= 65535:
+		return int(m[1]), sid, tsid, onid
+
+
+def rezultatReleu(canal, inceput, sfarsit):
+	"""Worker only. A listener or a connected client is not a service reply."""
+	from Components import HdsDiagnosticAcces as D, HdsModuleAcces as H, HdsOrdineAcces as O
+	port, sid, tsid, onid = canal
+	sistem = H.SistemCuMemorie(H.SistemAcces())
+	module = [e for st in H.feluri_de_aratat(sistem, pregateste=False)
+		for e in st.emulatoare if e.ales and e.pids]
+	if len(module) != 1:
+		return {"result": "unknown", "reason": "no_unique_module"}
+	locale = {i: (a, p) for i, (a, p) in H.porturi_in_ascultare(sistem).items()
+		if p == port and a in ("127.0.0.1", "::", "::ffff:127.0.0.1", _IPV4_ORICARE)}
+	if not locale or port not in H.porturi_procese(sistem, module[0].pids, ascultare=locale):
+		return {"result": "unknown", "reason": "owner_unverified"}
+	# The local log has a SID but no transport identity. Reject collisions
+	# and unlisted channels, even when the displayed channel names match.
+	if O.serviciiPeSid().get(sid) != {O.cheie(sid, tsid, onid)}:
+		return {"result": "unknown", "reason": "service_unverified"}
+	log, _ = D.citeste_modul(sistem, module[0], brut=True)
+	# Pass only relay events to the existing parser. No web API lookup.
+	# Discard the account and reader details before the parser caches its input.
+	randuri = []
+	for rand in log.splitlines():
+		client = re.search(r"\(ecm\)\s+streamrelay\s+(\(.{1,512}?\(\d+\s*ms\))", rand, re.I)
+		if client:
+			ora = D._ORA.search(rand, 0, client.start())
+			if ora:
+				randuri.append(ora[0] + " " + client[1])
+	d = D.desface("\n".join(randuri), sid, range(1, 65536), inceput, sfarsit, ultim=True)
+	if d.get("rezultat") in ("found", "timeout", "notfound") and d["t"] <= sfarsit:
+		return {"result": d["rezultat"], "ms": d["ms"]}
+	return {"result": "unknown", "reason": "no_matching_reply"}
 
 
 def _diagnosticNecunoscut():
@@ -598,10 +652,10 @@ def diagnosticReleu(gazda, port, H=None):
 
 
 def _moduleAcces(H=None):
-	"""Modulele de acces de pe receptor, ca in ecranul „Module de acces condiționat” (toate felurile):
-	{"ruleaza": [sufixele celor care ruleaza], "alese": [sufixele celor alese care nu ruleaza]}, sau None cand nu se
-	pot citi sau receptorul n-are niciun fel de module (nu se stie nimic despre ele). `H` e Components.HdsModuleAcces
-	(probele dau unul fals)."""
+	"""CAMs on the receiver, as in the "Common Interface" screen (all types): {"running": [suffixes
+	of those running], "chosen": [suffixes of those chosen but not running]}, or None when they cannot be
+	read or the receiver has no modules (nothing is known about them). `H` is Components.HdsModuleAcces (probes
+	return a false one)."""
 	try:
 		if H is None:
 			from Components import HdsModuleAcces as H
@@ -622,9 +676,9 @@ def _moduleAcces(H=None):
 
 
 def motivReleu(gazda, port, H=None):
-	"""Textul pentru releul care nu raspunde, cu cauza vazuta de om. Pe receptor (127.0.0.1) releul il da modulul de
-	acces: niciun modul ales, modulul ales oprit, modulul care ruleaza fara releu pe port; altfel (alt aparat, citire
-	cazuta) adresa si portul."""
+	"""Text for the unresponsive relay, with the human-readable cause. On the receiver (127.0.0.1), the relay is provided by
+	the CAM module: no module chosen, chosen module off, module running without relay on port; otherwise (other device, read
+	failure), address and port."""
 	if gazda in ("127.0.0.1", "localhost", "::1"):
 		m = _moduleAcces(H)
 		if m is not None:
@@ -637,16 +691,16 @@ def motivReleu(gazda, port, H=None):
 
 
 def stare(r=None, H=None, cu_diagnostic=True):
-	"""Starea Stream Relay pentru ecranul setarilor si web: {"canale": numarul canalelor din lista, "numai_citire",
-	"automat" (trecerea singura pornita), "automate" (cate canale trec singure acum: tinute minte sau stiute din lamedb,
-	fara cele scoase de om), "gazda", "port", "permis" (adresa se foloseste), "asculta" (releul raspunde; None cand nu
-	e niciun canal de trecut: nu se verifica), "motiv" (de ce nu raspunde, "" altfel), "linii": randurile pentru om}."""
+	"""Stream Relay state for settings and web screen: {"channels": number of channels in list, "numai_citire", "automatic"
+	(automatic switching on), "automatic" (how many channels switch automatically now: remembered or known from lamedb, without
+	those removed by user), "host", "port", "allowed" (address is used), "listen" (relay responds; None when there is no
+	channel to switch: not verified), "reason" (why it does not respond, "" otherwise), "lines": rows for the user}."""
 	r = r or releu()
 	H = H or getattr(r, "_module", None)
 	chei = r.chei()
-	# NVC0812A: „automat” si randul lui numai din setare (alegerea omului); in negarea SoftCSA canalele invatate apar
-	# numai cu randul lor (TEXT_AUTOMAT_CANALE)
-	# (un model fara _setareaAutomat, ca in probele vechi, da numai automat())
+	# NVC0812A: "automatic" and its row only from settings (user choice); in SoftCSA negation, learned channels appear only
+	# with their row (TEXT_AUTOMAT_CANALE) (a
+	# model without _setareaAutomat, like in old probes, only returns automat()).
 	pornit, alese = getattr(r, "_setareaAutomat", r.automat)()
 	automate = r.numarAutomate() if r.automat()[0] else 0
 	gazda, port, _intarziere = r.configurare()
@@ -676,8 +730,8 @@ def stare(r=None, H=None, cu_diagnostic=True):
 		rez["linii"] = linii
 		return rez
 	diagnostic = diagnosticReleu(gazda, port, H)
-	# CAM0612A (AS543, Vu+ Solo2): cu lista goala si fara trecerea singura releul nu e folosit, deci starea portului lui nu
-	# se mai arata (randul „rulează, dar nu ascultă pe portul Stream Relay” speria degeaba); ramane randul listei goale
+	# CAM0612A (AS543, Vu+ Solo2): with an empty list and no auto-pass, the relay is not used, so its port status is no longer
+	# shown (the "running but not listening on Stream Relay port" row was unnecessarily alarming); the empty list row remains.
 	folosit = bool(chei or automate or pornit)
 	rez.update(cauza=diagnostic["cauza"], pornire=diagnostic["pornire"] if folosit else None)
 	if chei or automate:
@@ -690,15 +744,15 @@ def stare(r=None, H=None, cu_diagnostic=True):
 	return rez
 
 
-# ultima stare ceruta de ecranul setarilor: (ora, randurile); ecranul o cere la fiecare rand ales si la 3 s, iar un releu
-# pe alt aparat care nu raspunde ar tine firul enigma2 TERMEN_VERIFICARE_S la fiecare cerere
+# Last status requested by the settings screen: (time, rows); the screen requests it at every chosen row and every 3s, and an unresponsive
+# relay on another device would hold the enigma2 thread for TERMEN_VERIFICARE_S at every request.
 _STARE_RECENTA = [None, []]
 STARE_RECENTA_S = 2.5
 
 
 def liniiStare(ceas=time.time):
-	"""Randurile starii pentru ecranul setarilor Stream Relay (atributul hdsStare al setarilor, Screens/Setup.py) si
-	pagina lui web; aceleasi randuri cel mult STARE_RECENTA_S."""
+	"""Status rows for the Stream Relay settings screen (hdsStare setting attribute, Screens/Setup.py)
+	and its web page; same rows at most STARE_RECENTA_S."""
 	acum = ceas()
 	cand, linii = _STARE_RECENTA
 	if cand is not None and 0 <= acum - cand < STARE_RECENTA_S:
@@ -721,67 +775,68 @@ def _anuntaPeTelevizor(text):
 		_jurnal("mesajul de pe televizor: %r" % (e,))
 
 
-# ------------------------------------------------------------------ lista
+# ------------------------------------------------------------------ list
 
 class Releu(object):
-	"""Lista canalelor, trecerea singura si legatura la zap. Un singur obiect pe proces (releu())."""
+	"""Channel list, auto-pass, and zap link. A single object per process (relay())."""
 
 	def __init__(self, fisier=FISIER, extensii=None, configurare=None, anunta=None, module=None, ceas=None,
 			automat=None, fisier_automat=FISIER_AUTOMAT, lamedb=LAMEDB, monoton=None, softcsa=None, extensii_grup=None):
-		# trecerea singura (0.7.4): `automat` = (pornita, multimea CAID) pentru probe, altfel din config
+		# Auto-pass (0.7.4): `automatic` = (enabled, CAID set) for probes, otherwise from config.
 		self._automatConf = automat
-		# SoftCSA (0.7.4): (stare(), canalCsaAlt(ref)) pentru probe, altfel Components.HdsSoftCsa
+		# SoftCSA (0.7.4): (status(), canalCsaAlt(ref)) for probes, otherwise Components.HdsSoftCsa.
 		self._softcsa = softcsa
-		self._incercareSoft = None      # (nav, cheie, legatura): canal pornit direct pe incercare
+		self._incercareSoft = None      # (nav, key, link): channel started directly on trial.
 		self._softEsuate = set()
+		self._trecereSoft = None
 		self._softImagine = False
-		self._softFaraCuvinte = None    # legatura modulului pe care incercarea n-a adus cuvinte
+		self._softFaraCuvinte = None    # Link of the module on which the trial did not bring words.
 		self._softNecunoscuteEsuate = {}  # channel -> connection, bounded; never disables known CSA-ALT channels
 		self._ceasSoft = None
-		# primul zap dupa pornire (WCR): [nav, playref, cheie, fel, termen asteptare, termen trecere, pe releu]
+		# First zap after boot (WCR): [nav, playref, key, type, wait time, pass time, on relay].
 		self._asteptareModul = None
-		self._modulAsteptat = False     # asteptarea s-a facut o data de la pornire (nu se mai face)
+		self._modulAsteptat = False     # Waiting was done once since boot (no longer performed).
 		self._ceasModul = None
 		self.fisierAutomat = fisier_automat
 		self.lamedb = lamedb
 		self._monoton = monoton or time.monotonic
-		self._invatate = set()          # cheile scurte tinute minte la redare
-		self._exceptii = set()          # cheile scurte scoase de om din trecerea singura
+		self._invatate = set()          # short keys remembered during playback
+		self._exceptii = set()          # Short keys removed by the user from auto-pass.
 		self._amprentaAutomat = None
 		self._cititAutomat = False
 		self.automatNumaiCitire = False
-		self._dinLamedb = frozenset()   # cheile scurte potrivite singure din lamedb
-		self._lamedbPentru = None       # (amprenta lamedb, multimea CAID) pentru care e facuta _dinLamedb
+		self._dinLamedb = frozenset()   # Short keys matched automatically from lamedb.
+		self._lamedbPentru = None       # (lamedb fingerprint, CAID set) for which _dinLamedb is made.
 		self._lamedbLucrare = None
 		self._zapLamedb = None
 		self._ceasLamedb = None
-		self._verificatAutomat = None   # ora (monoton) ultimei verificari a celor doua fisiere
-		self._urmarit = None            # [nav, cheie, cheie scurta, ora zap-ului, fel]: canal pornit direct, ascultat
-		self._areImagine = False        # a venit imagine de la zap-ul urmarit (evVideoSizeChanged si celelalte)
+		self._verificatAutomat = None   # Time (monotonic) of the last check of the two files.
+		self._urmarit = None            # [nav, key, short key, zap time, type]: channel started directly, listened.
+		self._areImagine = False        # Video image arrived from the tracked zap (evVideoSizeChanged and others).
 		self._ceasIcam = None
-		self._navEv = None              # lista nav.event in care sta ascultatorul
+		self._navEv = None              # nav.event list where the listener resides.
 		self.fisier = fisier
-		self._extensii = extensii      # lista Navigation.playServiceExtensions (probele dau una a lor)
-		# lista Navigation.grupFaraTuner; cand probele dau `extensii`, numai cea data aici (None = fara legare pe grup)
+		self._extensii = extensii      # Navigation.playServiceExtensions list (tests give their own)
+		# Navigation.grupFaraTuner list; when tests give `extensii`, only the one given here (None = no group linking)
 		self._extensiiGrup = extensii_grup
-		self._configurare = configurare  # (gazda, port, intarziere_ms) pentru probe; altfel din config
-		self._anunta = anunta or _anuntaPeTelevizor   # mesajul de pe televizor (probele dau o functie a lor)
-		self._module = module          # Components.HdsModuleAcces (probele dau unul fals)
+		self._configurare = configurare  # (host, port, intarziere_ms) for tests; otherwise from config
+		self._anunta = anunta or _anuntaPeTelevizor   # Message on the TV (probes provide their own function).
+		self._module = module          # Components.HdsModuleAcces (tests return a false one)
 		self._ceasMesaj = ceas or time.time
-		self._ultimulMesaj = (None, 0.0)  # (textul, ora) ultimului mesaj despre releul care nu raspunde
+		self._ultimulMesaj = (None, 0.0)  # (text, time) of the last message about the unresponsive relay.
 		self._chei = []
 		self._amprenta = None
 		self._citit = False
 		self.numaiCitire = False
 		self._lacat = threading.Lock()
-		self._prinReleu = False         # serviciul pornit de ultimul zap a mers prin releu
-		self._refReleu = None           # ... si cheia canalului lui (sesiunea 8001 a releului e pe transponderul lui)
+		self._prinReleu = False         # Service started by the last zap went through the relay.
+		self._refReleu = None           # ... and its channel key (relay's 8001 session is on its transponder).
 		self._ceas = None
-		self._asteapta = None           # (nav, playref, text releu, cheia releului vechi, fel): pornirea dupa intarziere
-		self._eliberare = None          # (nav, playref, cheia releului vechi, ora limita): pornire directa amanata
+		self._asteapta = None           # (nav, playref, relay text, old relay key, type): start after delay.
+		self._eliberare = None          # (nav, playref, old relay key, deadline): postponed direct start.
 		self._ceasEliberare = None
 
-	# ---- fisierul
+	# ---- file
 	def _amprentaFisier(self):
 		try:
 			s = os.stat(self.fisier)
@@ -804,7 +859,7 @@ class Releu(object):
 			with open(self.fisier, "r", encoding="utf-8", errors="replace") as f:
 				randuri = f.read().splitlines()
 		except (IOError, OSError) as e:
-			# numai citire: nu se scrie peste un fisier necitit (lista din memorie ramane)
+			# Read-only: do not overwrite an unread file (the list in memory remains).
 			_jurnal("lista nu se poate citi (%s): ramane cea de dinainte, fara scriere" % e)
 			self.numaiCitire, self._citit = True, True
 			self._amprenta = amprenta
@@ -846,7 +901,7 @@ class Releu(object):
 		self._amprenta = self._amprentaFisier()
 		return True
 
-	# ---- citirea listei
+	# ---- reading the list
 	def chei(self):
 		with self._lacat:
 			self._citeste()
@@ -860,12 +915,12 @@ class Releu(object):
 		return self.chei()
 
 	def checkService(self, ref):
-		"""True daca canalul trece prin releu: din lista omului sau singur (trecerea singura, 0.7.4)."""
+		"""True if the channel passes through the relay: from the user list or automatically (auto-pass, 0.7.4)."""
 		k = cheie(ref)
 		return bool(k) and self.fel(k) is not None
 
 	def fel(self, k):
-		"""Cum trece prin releu canalul cu cheia de lista `k`: "lista", "automat" sau None."""
+		"""How the channel with list key `k` passes through the relay: "list", "automatic", or None."""
 		with self._lacat:
 			self._citeste()
 			if k in self._chei:
@@ -882,10 +937,10 @@ class Releu(object):
 			gol = not self._chei
 		self.actualizeazaLegatura(gol)
 
-	# ---- trecerea singura (0.7.4)
+	# ---- automatic switching (0.7.4)
 	def _setareaAutomat(self):
-		"""(pornita, multimea CAID) numai din setare (alegerea omului); (False, multime goala) fara setari (probele de pe
-		PC, pornirea)."""
+		"""(enabled, CAID set) only from settings (user choice); (False, empty set) without settings (PC
+		probes, boot)."""
 		if self._automatConf is not None:
 			return self._automatConf
 		try:
@@ -896,27 +951,27 @@ class Releu(object):
 			return False, frozenset()
 
 	def automat(self):
-		"""(pornita, multimea CAID): din setare; pornita si cu setarea oprita cat SoftCSA e negata (_faraSoftCsa,
-		NVC0812A), cu sistemele din setare (gol = cele din fabrica). In negare trec numai canalele invatate la redare
-		(_cuLamedb: lamedb nu se citeste in calea zap-ului)."""
+		"""(enabled, CAID set): from settings; enabled even with the setting off while SoftCSA is negated (_faraSoftCsa,
+		NVC0812A), with systems from settings (empty = factory ones). In negation, only channels learned at playback
+		pass (_cuLamedb: lamedb is not read in the zap path)."""
 		pornit, alese = self._setareaAutomat()
 		if not pornit and self._faraSoftCsa():
 			return True, alese or caidDinText(CAID_FABRICA)
 		return pornit, alese
 
 	def _numaiNegare(self):
-		"""Trecerea singura vine numai din negarea SoftCSA (setarea oprita): fara lamedb, cu intoarcerea pe direct cand SoftCSA
-		devine gata."""
+		"""Auto-pass comes only from SoftCSA negation (setting off): without lamedb, with return to direct when SoftCSA
+		becomes ready."""
 		return not self._setareaAutomat()[0] and self._faraSoftCsa()
 
 	def _softCsaInBinar(self):
-		"""Nucleul stie SoftCSA pe acest receptor (starea are „receptor” 1). Fara stare (binar vechi, probele de pe PC fara
-		stare data): False, deci totul ca inainte."""
+		"""Kernel knows SoftCSA on this receiver (status has "receiver" 1). Without status (old binary, PC probes without given
+		status): False, so everything as before."""
 		return bool(self._softCsaStare().get("receptor"))
 
 	def _faraSoftCsa(self):
-		"""NVC0812A: SoftCSA e in binar, dar nu e gata acum (niciun modul nu da cheile CSA-ALT prin soclu): canalele ICAM
-		trec singure prin releul modulului, ca sa nu ramana negre."""
+		"""NVC0812A: SoftCSA is in the binary, but not ready yet (no module provides CSA-ALT keys via socket): ICAM channels pass
+		automatically through the module relay, so they don't remain black."""
 		s = self._softCsaStare()
 		return bool(s.get("receptor")) and not s.get("gata")
 
@@ -928,8 +983,8 @@ class Releu(object):
 		return (s.st_size, s.st_mtime_ns, s.st_ino)
 
 	def _improspateazaAutomat(self, alese, fortat=False):
-		"""Fisierul automat si lamedb citite din nou numai cand s-au schimbat, verificate cel mult o data la
-		VERIFICARE_AUTOMAT_S (si pe loc cand s-au schimbat sistemele alese). Sub lacat."""
+		"""Automatic file and lamedb read again only when changed, checked at most once every
+		VERIFICARE_AUTOMAT_S (and immediately when chosen systems changed). Under lock."""
 		acum = self._monoton()
 		lucrare = self._lamedbLucrare
 		if lucrare is not None:
@@ -977,7 +1032,7 @@ class Releu(object):
 				self._lamedbLucrare = None
 				self._verificatAutomat = None
 				raise
-			# Pe liste mici fotografia ajunge imediat; pe flash lent UI asteapta cel mult 5 ms.
+			# On small lists, the snapshot arrives immediately; on slow flash, UI waits at most 5 ms.
 			if lucrare['gata'].wait(0.005) and lucrare.get('valid'):
 				self._dinLamedb = lucrare['date']
 				self._lamedbPentru = lucrare['cheie']
@@ -997,7 +1052,7 @@ class Releu(object):
 			with open(self.fisierAutomat, "r", encoding="utf-8", errors="replace") as f:
 				randuri = f.read().splitlines()
 		except (IOError, OSError) as e:
-			# ca la lista: un fisier necitit nu se scrie niciodata peste
+			# Like the list: an unread file is never overwritten.
 			_jurnal("canalele trecute singur nu se pot citi (%s): raman cele de dinainte, fara scriere" % e)
 			self._cititAutomat, self.automatNumaiCitire, self._amprentaAutomat = True, True, amprenta
 			return
@@ -1012,7 +1067,7 @@ class Releu(object):
 		self._cititAutomat, self.automatNumaiCitire = True, False
 
 	def _scrieAutomat(self, invatate, exceptii):
-		"""Fisierul automat dintr-o miscare (temporar + fsync + rename); gol = sters. Sub lacat."""
+		"""Automatic file in one go (temporary + fsync + rename); empty = deleted. Under lock."""
 		if self.automatNumaiCitire:
 			return False
 		nou = self.fisierAutomat + ".nou"
@@ -1043,9 +1098,9 @@ class Releu(object):
 		return True
 
 	def _trecSingure(self, alese):
-		"""Cheile scurte care trec singure acum, fara cele scoase de om. Sub lacat. NVC0812A: cand trecerea vine numai din
-		negarea SoftCSA (setarea oprita), numai canalele invatate la redare: lamedb nu se citeste in calea zap-ului (zap-ul
-		de pornire, cand modulul nu s-a legat inca, si receptoarele fara modul)."""
+		"""Short keys that auto-pass now, excluding those removed by the user. Under lock. NVC0812A: when pass comes only
+		from SoftCSA negation (setting off), only channels learned at playback: lamedb is not read in the zap path (boot
+		zap, when the module hasn't linked yet, and receivers without a module)."""
 		if self._numaiNegare():
 			self._citesteAutomat()
 			return self._invatate - self._exceptii
@@ -1053,15 +1108,15 @@ class Releu(object):
 		return (self._invatate | self._dinLamedb) - self._exceptii
 
 	def _automatFaraLacat(self, k, alese):
-		"""Canalul (cheia de lista) trece singur: tinut minte sau stiut din lamedb (in negare numai tinut minte), si
-		nescos de om. Sub lacat."""
+		"""The channel (list key) auto-passes: remembered or known from lamedb (in negation only remembered), and not removed
+		by the user. Under lock."""
 		ks = cheieScurta(k)
 		if not ks:
 			return False
 		return ks in self._trecSingure(alese)
 
 	def numarAutomate(self):
-		"""Cate canale trec singure acum (tinute minte sau din lamedb, fara cele scoase de om)."""
+		"""How many channels auto-pass now (remembered or from lamedb, excluding those removed by the user)."""
 		pornit, alese = self.automat()
 		if not pornit:
 			return 0
@@ -1069,8 +1124,8 @@ class Releu(object):
 			return len(self._trecSingure(alese))
 
 	def instantaneu(self):
-		"""Multimea canalelor care trec prin releu acum (lista + trecerea singura), pentru multe intrebari la rand (web:
-		`cheie in instantaneu()`), fara sa verifice fisierele la fiecare canal."""
+		"""Set of channels passing through the relay now (list + auto-pass), for many consecutive queries (web:
+		`key in instantaneu()`), without checking files for every channel."""
 		with self._lacat:
 			self._citeste()
 			pornit, alese = self.automat()
@@ -1079,12 +1134,12 @@ class Releu(object):
 			return _Instantaneu(self._chei, ())
 
 	def _invata(self, ks):
-		"""Canalul se tine minte (inainte de repornire, ca un alt evUpdatedInfo sa nu-l ia din nou). -> True daca trece."""
+		"""The channel is remembered (before reboot, so another evUpdatedInfo doesn't pick it up again). -> True if it passes."""
 		with self._lacat:
 			pornit, alese = self.automat()
 			if not pornit:
 				return False
-			self._trecSingure(alese)     # fisierul automat la zi (si lamedb, numai cu setarea pornita)
+			self._trecSingure(alese)     # Automatic file up to date (and lamedb, only with setting enabled).
 			if ks in self._exceptii:
 				return False
 			if ks in self._invatate:
@@ -1092,15 +1147,15 @@ class Releu(object):
 			if len(self._invatate) >= MAX_CANALE:
 				return False
 			if not self._scrieAutomat(self._invatate | set([ks]), self._exceptii):
-				self._invatate.add(ks)      # nu s-a scris: tinut minte cat ruleaza enigma2
+				self._invatate.add(ks)      # Not written: remembered as long as enigma2 runs.
 			return True
 
-	# ---- schimbarea listei
+	# ---- list change
 	def pune(self, ref, vrea):
-		"""Canalul trece prin releu (vrea=True) sau nu mai trece. -> (reusit, trece_acum). Nu atinge redarea.
-		Fara trecerea singura: pus in lista sau scos de acolo, ca pana in 0.7.4. Cu ea: vrea=False scoate canalul din
-		lista si, daca ar trece tot singur, il pune la exceptii; vrea=True il scoate din exceptii si, daca tot nu trece,
-		il pune in lista. Fisierul listei ramane numai al omului."""
+		"""Channel switches via relay (want=True) or no longer switches. -> (success, trece_acum). Does not touch playback.
+		Without automatic switching: put in list or removed from there, as until 0.7.4. With it: want=False removes the channel from the
+		list and, if it were to switch all by itself, puts it in exceptions; want=True removes it from exceptions and, if it still does not
+		switch, puts it in the list. The list file remains only the user's."""
 		k = cheie(ref)
 		if not k:
 			return False, False
@@ -1138,7 +1193,7 @@ class Releu(object):
 		return True, trece
 
 	def toggle(self, nav, service):
-		"""Pune sau scoate canalul; daca ruleaza acum pe televizor, il porneste din nou, ca schimbarea sa se vada."""
+		"""Add or remove the channel; if it is currently running on the TV, restart it so the change is visible."""
 		ok, in_lista = self.pune(service, not self.checkService(service))
 		if ok and nav is not None:
 			try:
@@ -1149,9 +1204,9 @@ class Releu(object):
 				_jurnal("canalul nu s-a pornit din nou: %s" % e)
 		return ok, in_lista
 
-	# ---- setarile
+	# ---- settings
 	def configurare(self):
-		"""(gazda, port, intarziere_ms) din setari."""
+		"""(host, port, intarziere_ms) from settings."""
 		if self._configurare is not None:
 			return self._configurare
 		try:
@@ -1168,7 +1223,7 @@ class Releu(object):
 		return gazda, port, min(intarziere, 5000)
 
 	def asculta(self, gazda, port):
-		"""True daca un program asculta la gazda:port (releul pornit)."""
+		"""True if a program is listening at host:port (relay started)."""
 		s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 		s.settimeout(TERMEN_VERIFICARE_S)
 		try:
@@ -1180,8 +1235,8 @@ class Releu(object):
 			s.close()
 
 	def textRedare(self, ref, nume=None):
-		"""Textul referintei releului pentru un canal care trece prin releu (din lista sau singur), sau None (nu trece,
-		releul nu e pe receptor)."""
+		"""Relay reference text for a channel passing through the relay (from list or auto), or None (does not pass, relay
+		is not on the receiver)."""
 		k = cheie(ref)
 		if not k or self.fel(k) is None:
 			return None
@@ -1197,7 +1252,7 @@ class Releu(object):
 		return textReleu(k, "127.0.0.1" if gazda == "localhost" else gazda, port, nume)
 
 	def streamrelayChecker(self, playref):
-		"""Pentru pluginuri: (referinta releului, True) pentru un canal care trece prin releu (din lista sau singur), altfel
+		"""For plugins: (relay reference, True) for a channel passing through the relay (from list or auto), otherwise
 		(playref, False)."""
 		text = self.textRedare(playref)
 		if text is None:
@@ -1205,7 +1260,7 @@ class Releu(object):
 		from enigma import eServiceReference
 		return eServiceReference(text), True
 
-	# ---- legatura la zap
+	# ---- link at zap
 	def _lista(self):
 		if self._extensii is not None:
 			return self._extensii
@@ -1225,11 +1280,11 @@ class Releu(object):
 		return getattr(Navigation, "grupFaraTuner", None)
 
 	def actualizeazaLegatura(self, gol=None):
-		"""Legatura la zap numai cat lista are canale, trecerea singura e pornita sau binarul stie SoftCSA (NVC0812A: cat
-		SoftCSA e negata, trecerea singura porneste fara setare, iar starea se schimba fara nicio chemare de aici, cand se
-		leaga sau pleaca modulul); ascultatorul PMT-ului numai cu trecerea singura pornita. Se cheama si de notificatorul
-		setarii (Components/UsageConfig.py). Odata cu laZap se pune si se scoate laGrup (Navigation.grupFaraTuner, la
-		inceputul listei)."""
+		"""Zap link only while the list has channels, auto-pass is enabled, or the binary knows SoftCSA (NVC0812A: while
+		SoftCSA is negated, auto-pass starts without setting, and status changes without any call from here, when the
+		module links or leaves); PMT listener only with auto-pass enabled. Also called by the setting notifier
+		(Components/UsageConfig.py). Along with laZap, laGrup is set and removed (Navigation.grupFaraTuner, at the beginning
+		of the list)."""
 		lista = self._lista()
 		if not isinstance(lista, list):
 			return
@@ -1253,18 +1308,23 @@ class Releu(object):
 			self._dezleagaAscultator()
 
 	def _peZap(self, nav, playref):
-		"""Extensia de zap: (playref, asincron) sau playref neschimbat."""
+		"""Zap extension: (playref, asynchronous) or playref unchanged."""
 		vechi, self._prinReleu = self._prinReleu, False
 		vechiRef, self._refReleu = self._refReleu, None
 		self._asteapta = None
 		self._eliberare = None
-		self._asteptareModul = None     # un zap nou: asteptarea modulului pentru canalul vechi nu mai conteaza
+		self._asteptareModul = None     # A new zap: waiting for the module for the old channel no longer matters.
 		self._zapLamedb = None
 		self._opresteUrmarirea()
 		k = cheie(playref)
-		fel = self.fel(k) if k else None
-		if k and self._lamedbLucrare is not None:
-			# Aceeasi decizie de releu dupa citire, fara a tine tastele pe loc.
+		# Navigation stops the service before calling this hook. The old
+		# connection is no longer available to match against _softEsuate.
+		# Consume the original decision only for this synchronous restart.
+		trecere, self._trecereSoft = self._trecereSoft, None
+		prinReleu = trecere is not None and trecere["nav"] is nav and trecere["k"] == k
+		fel = trecere["fel"] if prinReleu else (self.fel(k) if k else None)
+		if not prinReleu and k and self._lamedbLucrare is not None:
+			# Same relay decision after reading, without holding keys in place.
 			self._zapLamedb = (nav, playref, getattr(nav, 'hdsGeneratieZap', None), vechi, vechiRef, self._monoton())
 			if self._ceasLamedb is None:
 				from enigma import eTimer
@@ -1276,17 +1336,18 @@ class Releu(object):
 			if k:
 				self._urmaresteZap(nav, k)
 			return self._direct(nav, playref, vechi, vechiRef)
-		if self._directPrinSoftCsa(nav, k, fel, playref):
-			return self._direct(nav, playref, vechi, vechiRef)
-		if not vechi and self._asteaptaModulul(nav, playref, k, fel):
-			return playref, True
+		if not prinReleu:
+			if self._directPrinSoftCsa(nav, k, fel, playref):
+				return self._direct(nav, playref, vechi, vechiRef)
+			if not vechi and self._asteaptaModulul(nav, playref, k, fel):
+				return playref, True
 		text = self._textPentru(k, playref)
 		if text is None:
 			return self._direct(nav, playref, vechi, vechiRef)
 		gazda, port, intarziere = self.configurare()
 		if not self.asculta("127.0.0.1" if gazda == "localhost" else gazda, port):
 			_jurnal("releul nu raspunde la %s:%d: canalul porneste direct" % (gazda, port))
-			# canalele trecute singur pornesc direct fara mesaj (098C / 098D sunt si pe canale cu simulcrypt)
+			# Auto-passed channels start directly without a message (098C / 098D are also on simulcrypt channels).
 			if fel == "lista":
 				self._mesajReleuOprit("127.0.0.1" if gazda == "localhost" else gazda, port)
 			return self._direct(nav, playref, vechi, vechiRef)
@@ -1327,17 +1388,17 @@ class Releu(object):
 		nav.playService(ref, checkParentalControl=False, forceRestart=True)
 
 	def _direct(self, nav, playref, vechi, vechiRef):
-		"""Canalul porneste direct (pe tuner). Daca zap-ul vine de pe un canal redat prin releu, sesiunea 8001 a releului
-		inca tine tunerul cateva clipe: releul afla abia acum ca playerul a plecat si isi inchide cererea dupa aceea, iar
-		serviciul nou ar gasi tunerul ocupat („Tunerul este ocupat”, receptorul de probe SF8008 cu un singur tuner de satelit, 11.11.2026). Pe alt
-		transponder, pornirea se amana pana cand sesiunea il lasa (verificat la ELIBERARE_PAS_MS, cel mult ELIBERARE_MAX_S),
-		ca la plecarea de pe canalele DAB/T2 (Hds/DabT2/pornire.py). -> playref sau (playref, True) cand se amana."""
+		"""Channel starts directly (on tuner). If the zap comes from a channel played via relay, the relay's 8001 session still
+		holds the tuner for a few moments: the relay only now finds out the player has left and closes its request afterwards,
+		and the new service would find the tuner busy ("Tuner is busy", SF8008 probe receiver with a single satellite tuner, 11.11.2026). On another
+		transponder, the start is postponed until the session releases it (checked at ELIBERARE_PAS_MS, at most ELIBERARE_MAX_S),
+		like when leaving DAB/T2 channels (Hds/DabT2/pornire.py). -> playref or (playref, True) when postponed."""
 		if not vechi or not vechiRef or _acelasiTransponder(cheie(playref) or "", vechiRef):
 			return playref
 		if not _sesiuni8001(vechiRef):
 			return playref
-		# playerul a plecat deja de pe releu (stopService inainte de extensii): sesiunea veche nu mai are cui da fluxul,
-		# deci se opreste pe loc; daca serverul tot o mai tine (alt client pe acelasi canal), se asteapta
+		# Player has already left the relay (stopService before extensions): the old session has no one to give the stream to,
+		# so it stops immediately; if the server still holds it (another client on the same channel), it waits.
 		_opreste8001(vechiRef)
 		if not _sesiuni8001(vechiRef):
 			return playref
@@ -1360,7 +1421,7 @@ class Releu(object):
 		except Exception:
 			acum = None
 		if acum is None or cheie(acum) != cheie(playref):
-			self._eliberare = None      # alt zap intre timp: el are grija de tuner
+			self._eliberare = None      # Another zap in the meantime: it takes care of the tuner.
 			return
 		if _sesiuni8001(vechiRef) and time.time() < pana:
 			self._ceasEliberare.start(ELIBERARE_PAS_MS, True)
@@ -1369,8 +1430,8 @@ class Releu(object):
 		_pornesteDirect(nav, playref)
 
 	def _releuTelevizorului(self):
-		"""Cheia canalului a carui sesiune 8001 a releului e inca a televizorului: canalul redat acum prin releu, sau, in
-		fereastra de dupa plecarea de pe el (pornirea amanata: _eliberare, _asteapta), canalul vechi. None altfel."""
+		"""Key of the channel whose relay 8001 session is still the TV's: the channel currently played via relay, or, in
+		the window after leaving it (postponed start: _eliberare, _asteapta), the old channel. None otherwise."""
 		if self._prinReleu and self._refReleu:
 			return self._refReleu
 		for a, i in ((self._eliberare, 2), (self._asteapta, 3)):
@@ -1379,14 +1440,14 @@ class Releu(object):
 		return None
 
 	def _peGrup(self, nav, grup, inregistrare):
-		"""Extensia grupului de alternative fara alternativa libera (Navigation.grupFaraTuner). De obicei zap-ul pe grup
-		trece si fara ea: canalul de pe televizor e cel ignorat la alegere, iar tunerul tinut numai de sesiunea releului
-		conteaza liber (lib/dvb/dvb.cpp, hdscedare::liveOnly); apoi _peZap / _direct opresc sesiunea. Nu trece cand
-		acelasi canal il cere prin releu si un aparat din casa (mai multe sesiuni de pe receptor, pe care
-		server8001.la_grup nu le atinge) sau in fereastra de dupa plecarea de pe un canal prin releu (navigatia e deja pe
-		canalul nou). Aceeasi regula ca in _direct: la zap, cand o alternativa DVB e pe alt transponder, sesiunile 8001 ale
-		canalului releului se opresc pe loc. La o inregistrare nimic: canalul prin releu e televizorul, care isi tine
-		tunerul, ca pe orice canal. -> True daca s-a oprit ceva."""
+		"""Alternative group extension without a free alternative (Navigation.grupFaraTuner). Usually, the zap on the group
+		passes even without it: the channel on the TV is the one ignored during selection, and the tuner held only by the relay
+		session counts as free (lib/dvb/dvb.cpp, hdscedare::liveOnly); then _peZap / _direct stop the session. It does not
+		pass when the same channel requests it via relay and a device in the house (multiple sessions on the
+		receiver, which server8001.la_grup does not touch) or in the window after leaving a channel via relay (navigation is
+		already on the new channel). Same rule as in _direct: at zap, when a DVB alternative is on another transponder, the relay
+		channel's 8001 sessions stop immediately. On a recording, nothing: the channel via relay is the TV, which holds its
+		tuner, like on any channel. -> True if something stopped."""
 		if inregistrare:
 			return False
 		vechiRef = self._releuTelevizorului()
@@ -1401,8 +1462,8 @@ class Releu(object):
 		return True
 
 	def _mesajReleuOprit(self, gazda, port):
-		"""Pe televizor, de ce canalul din lista porneste fara releu (motivReleu); acelasi motiv se arata din nou numai
-		dupa REPETARE_MESAJ_S, ca zap-urile prin lista sa nu-l aduca la fiecare canal. Nicio eroare nu opreste zap-ul."""
+		"""On the TV, why the channel from the list starts without relay (motivReleu); the same reason is shown again only
+		after REPETARE_MESAJ_S, so that zaps through the list don't bring it up for every channel. No error stops the zap."""
 		try:
 			motiv = motivReleu(gazda, port, self._module)
 			acum = self._ceasMesaj()
@@ -1419,6 +1480,7 @@ class Releu(object):
 		pnav = getattr(nav, "pnav", None)
 		if pnav is None:
 			return False
+		_tvPrinReleu(text)
 		rez = pnav.playService(eServiceReference(text))
 		if rez:
 			_jurnal("playerul nu porneste prin releu (%s): canalul porneste direct" % rez)
@@ -1437,7 +1499,7 @@ class Releu(object):
 		if a is None:
 			return
 		nav, playref, text = a[:3]
-		# alt zap intre timp: nimic
+		# Another zap in the meantime: nothing.
 		acum = nav.getCurrentlyPlayingServiceReference()
 		if acum is None or cheie(acum) != cheie(playref):
 			return
@@ -1447,9 +1509,9 @@ class Releu(object):
 		else:
 			_pornesteDirect(nav, playref)
 
-	# ---- SoftCSA (0.7.4): canalele CSA-ALT direct, fara releu
+	# ---- SoftCSA (0.7.4): CSA-ALT channels directly, without relay
 	def _softCsaStare(self):
-		"""Starea din nucleu (Components/HdsSoftCsa.stare); {} cand citirea cade. Nicio eroare nu opreste zap-ul."""
+		"""Status from the kernel (Components/HdsSoftCsa.stare); {} when reading fails. No error stops the zap."""
 		try:
 			if self._softcsa is not None:
 				return dict(self._softcsa[0]() or {})
@@ -1479,8 +1541,10 @@ class Releu(object):
 			return False
 
 	def _softCsaDovedit(self, ref=None):
-		"""Dovada pentru canalul cerut; modul vechi ramane ales prin setare."""
+		"""Proof for the requested channel; old module remains chosen via settings."""
 		s = self._softCsaStare()
+		if s.get("dmxcsa"):
+			return True
 		if self._peServiciu():
 			d = self._stareServiciu(ref)
 			return bool(s.get("gata") and d.get("pes_bune", 0) and d.get("pachete", 0)
@@ -1488,7 +1552,7 @@ class Releu(object):
 		return bool(s.get("gata") and s.get("dovedit"))
 
 	def _csaAltNucleu(self, ref):
-		"""Ce stie nucleul despre canal: 2 au venit cuvinte, 1 CSA-ALT, 0 nu, -1 necunoscut."""
+		"""What the kernel knows about the channel: 2 words arrived, 1 CSA-ALT, 0 no, -1 unknown."""
 		try:
 			if self._softcsa is not None:
 				return int(self._softcsa[1](ref))
@@ -1498,8 +1562,8 @@ class Releu(object):
 			return -1
 
 	def _esteIcam(self, k):
-		"""Canalul din lista e ICAM: tinut minte de trecerea singura sau din lamedb cu sistemele alese (din fabrica
-		098C, 098D cand setarea e oprita). Nu se uita la exceptiile omului: ele spun numai „nu singur”."""
+		"""Channel from the list is ICAM: remembered by auto-pass or from lamedb with chosen systems (factory 098C,
+		098D when setting is off). Does not look at user exceptions: they only say "not automatically"."""
 		ks = cheieScurta(k)
 		if not ks:
 			return False
@@ -1520,9 +1584,11 @@ class Releu(object):
 			return False
 
 	def _directPrinSoftCsa(self, nav, k, fel, playref):
-		"""Hotararea SoftCSA de mai jos; cand canalul porneste direct, paza buclei (PazaBuclei) urmareste daca bucla scrie
-		in decodor si, daca nu, il trece pe fluxul local 8001."""
+		"""SoftCSA decision below; when the channel starts directly, loop guard (PazaBuclei) monitors if the loop writes to the
+		decoder and, if not, switches it to the local 8001 stream."""
 		direct = self._directPrinSoftCsaFaraPaza(nav, k, fel, playref)
+		if direct == "dmxcsa":
+			return True  # no SoftCSA loop to monitor
 		if direct:
 			try:
 				pazaBuclei().armeaza(nav, playref, self)
@@ -1531,12 +1597,16 @@ class Releu(object):
 		return direct
 
 	def _directPrinSoftCsaFaraPaza(self, nav, k, fel, playref):
-		"""Zap-ul ocoleste releul: SoftCSA gata si canalul CSA-ALT (trecut singur, deci ICAM; din lista, numai daca e ICAM
-		sau nucleul l-a vazut CSA-ALT), iar cuvintele au venit (pe canal sau de la modul) sau incercarea directa de pe
-		legatura de acum n-a fost facuta inca. Un rand in jurnal."""
-		if self._peServiciu():
-			return self._directDupaProgres(nav, k, fel, playref)
+		"""Zap bypasses the relay: SoftCSA ready and channel CSA-ALT (auto-passed, so ICAM; from list, only if
+		ICAM or kernel saw it as CSA-ALT), and words arrived (on channel or from module) or direct trial from
+		current link hasn't been done yet. A row in the log."""
 		s = self._softCsaStare()
+		if s.get("dmxcsa"):
+			if fel == "lista" and not self._esteIcam(k) and self._csaAltNucleu(playref) < 1:
+				return False
+			return "dmxcsa"
+		if self._peServiciu():
+			return self._directDupaProgres(nav, k, fel, playref, s)
 		if not s.get("gata"):
 			return False
 		canal = self._csaAltNucleu(playref)
@@ -1552,7 +1622,7 @@ class Releu(object):
 		if necunoscut and k in self._softNecunoscuteEsuate and self._softNecunoscuteEsuate[k] == legatura:
 			return False
 		if legatura == self._softFaraCuvinte:
-			return False                # incercarea de pe legatura de acum n-a adus cuvinte: releul, ca inainte
+			return False                # Trial from current link didn't bring words: relay, as before.
 		self._incercareSoft = (nav, k, legatura)
 		if self._ceasSoft is None:
 			from enigma import eTimer
@@ -1563,8 +1633,7 @@ class Releu(object):
 			fel, INCERCARE_SOFTCSA_S))
 		return True
 
-	def _directDupaProgres(self, nav, k, fel, ref):
-		s = self._softCsaStare()
+	def _directDupaProgres(self, nav, k, fel, ref, s):
 		if not s.get("gata"):
 			return False
 		if fel == "lista" and self._csaAltNucleu(ref) < 1 and not self._esteIcam(k):
@@ -1574,7 +1643,7 @@ class Releu(object):
 		if (k, legatura) in self._softEsuate:
 			return False
 		self._softImagine = False
-		self._incercareSoft = {"nav": nav, "k": k, "legatura": legatura, "t": self._monoton(),
+		self._incercareSoft = {"nav": nav, "k": k, "fel": fel, "legatura": legatura, "t": self._monoton(),
 			"inceput": d, "primul_cw": None}
 		self._leagaAscultator(nav)
 		if self._ceasSoft is None:
@@ -1644,14 +1713,19 @@ class Releu(object):
 		if len(self._softEsuate) >= 64:
 			self._softEsuate.clear()
 		self._softEsuate.add((k, i["legatura"]))
+		_jurnal("SoftCSA: fara progres dupa %.1f s, o singura incercare prin releu pe %s" % (
+			acum - i["t"], cheieScurta(k) or k))
+		self._trecereSoft = i
 		try:
 			nav.playService(ref, checkParentalControl=False, forceRestart=True)
 		except Exception as e:
 			_jurnal("trecerea dupa progres: %s" % e)
+		finally:
+			self._trecereSoft = None
 
 	def _verificaIncercareSoft(self):
-		"""Dupa INCERCARE_SOFTCSA_S de la pornirea directa pe incercare: fara niciun cuvant (nici pe canal, nici de la
-		modul) si cu ECM-ul care nu spune „nu e CSA-ALT”, canalul porneste din nou prin releu, iar legatura se tine minte."""
+		"""After INCERCARE_SOFTCSA_S from direct start on trial: without any word (neither on channel nor from
+		module) and with ECM not saying "not CSA-ALT", the channel starts again via relay, and the link is remembered."""
 		i, self._incercareSoft = self._incercareSoft, None
 		if isinstance(i, dict):
 			return self._verificaProgresSoft(i)
@@ -1665,7 +1739,7 @@ class Releu(object):
 		canal = self._csaAltNucleu(acum)
 		necunoscut = self._incearcaNecunoscut(canal) and not self._esteIcam(k)
 		if (s.get("dovedit") and not necunoscut) or canal in (0, 2) or s.get("conexiune") != legatura:
-			return                      # cuvintele au venit, canalul nu e CSA-ALT (merge pe placa) sau alt modul legat
+			return                      # Words arrived, channel is not CSA-ALT (works on board) or another module linked.
 		if necunoscut:
 			if len(self._softNecunoscuteEsuate) >= 256:
 				self._softNecunoscuteEsuate.pop(next(iter(self._softNecunoscuteEsuate)))
@@ -1685,11 +1759,11 @@ class Releu(object):
 		except Exception as e:
 			_jurnal("canalul nu s-a pornit din nou prin releu: %s" % e)
 
-	# ---- primul zap dupa pornire: modulul inca nelegat (WCR, PRIMUL ZAP DUPA PORNIRE, sus)
+	# ---- first zap after boot: module not yet linked (WCR, FIRST ZAP AFTER BOOT, above)
 	def _asteaptaModulul(self, nav, playref, k, fel):
-		"""SoftCSA e in binar, dar niciun modul nu s-a legat inca de la pornire (conexiune 0), iar releul local asculta, deci
-		modulul ruleaza si se leaga in clipa urmatoare: canalul ICAM nu porneste acum prin releu, ci asteapta legarea cel mult
-		ASTEPTARE_MODUL_S (o singura data pe pornire). -> True cand asteapta (zap-ul e asincron)."""
+		"""SoftCSA is in the binary, but no module has linked since boot (connection 0), and the local relay is listening, so
+		the module is running and will link in the next moment: ICAM channel does not start now via relay, but waits for linking
+		at most ASTEPTARE_MODUL_S (once per boot). -> True when waiting (zap is asynchronous)."""
 		if self._modulAsteptat:
 			return False
 		s = self._softCsaStare()
@@ -1697,7 +1771,7 @@ class Releu(object):
 			return False
 		try:
 			if int(s.get("conexiune") or 0):
-				return False            # un modul s-a mai legat de la pornire: nu e pornirea
+				return False            # A module has linked since boot: it is not the boot.
 		except (TypeError, ValueError):
 			return False
 		canal = self._csaAltNucleu(playref)
@@ -1706,7 +1780,7 @@ class Releu(object):
 		gazda, port, _intarziere = self.configurare()
 		gazda = "127.0.0.1" if gazda == "localhost" else gazda
 		if not releuPermis(gazda) or not self.asculta(gazda, port):
-			return False                # fara releu care asculta nu ruleaza niciun modul: nimic de asteptat
+			return False                # No relay listening: nothing to expect.
 		self._modulAsteptat = True
 		acum = self._monoton()
 		self._asteptareModul = [nav, playref, k, fel, acum + ASTEPTARE_MODUL_S, acum + TRECERE_TARZIE_S, False]
@@ -1716,9 +1790,9 @@ class Releu(object):
 		return True
 
 	def _urmaresteIntoarcerea(self, nav, playref, k, fel):
-		"""NVC0812A: canalul a pornit prin releu numai din negarea SoftCSA (setarea oprita, nu din lista). Daca un modul se
-		leaga cu cheile CSA-ALT in TRECERE_TARZIE_S (repornirea modulului imaginii, cu releul lui deja pornit), canalul
-		porneste o data direct, ca la trecerea tarzie de la pornire (_pasModul, pe releu)."""
+		"""NVC0812A: channel started via relay only from SoftCSA denial (setting off, not from list). If a module links
+		with CSA-ALT keys in TRECERE_TARZIE_S (image module restart, with its relay already started), the channel
+		starts once directly, as at late switch from boot (_moduleStep, on relay)."""
 		if fel != "automat" or self._asteptareModul is not None or not self._numaiNegare():
 			return
 		acum = self._monoton()
@@ -1733,9 +1807,9 @@ class Releu(object):
 		self._ceasModul.start(ms, True)
 
 	def _pasModul(self):
-		"""Ceasul asteptarii: modulul legat -> drumul SoftCSA (direct); termenul trecut -> prin releu, ca inainte, apoi, daca
-		modulul se leaga pana la TRECERE_TARZIE_S, canalul porneste o data din nou (trece direct prin _peZap). Alt zap,
-		timeshift sau canalul plecat de pe releu: nimic."""
+		"""Wait clock: module linked -> SoftCSA path (direct); deadline passed -> via relay, as before, then, if the module
+		links until TRECERE_TARZIE_S, the channel starts once again (switches directly via _onZap). Another zap,
+		timeshift or channel left the relay: nothing."""
 		a = self._asteptareModul
 		if a is None:
 			return
@@ -1760,7 +1834,7 @@ class Releu(object):
 					self._pornestePrinReleu(nav, playref, k, fel)
 				return
 			if s.get("client"):
-				# legat, dar fara protocolul 3 si cuvintele extinse: SoftCSA nu va fi gata, releul pe loc, fara trecerea tarzie
+				# Bound, but without protocol 3 and extended words: SoftCSA will not be ready, relay in place, no late pass.
 				self._asteptareModul = None
 				_jurnal("SoftCSA: modulul s-a legat fara protocolul 3 si cuvintele extinse: canalul %s porneste prin releu" % ks)
 				self._pornestePrinReleu(nav, playref, k, fel)
@@ -1792,8 +1866,8 @@ class Releu(object):
 		self._pornesteCeasModul(PAS_TRECERE_MS)
 
 	def _pornestePrinReleu(self, nav, playref, k, fel):
-		"""Partea releului din _peZap, pentru o pornire amanata: prin releu daca se poate, altfel direct (playerul de baza).
-		-> True cand canalul merge acum prin releu."""
+		"""Relay part of _peZap, for a delayed start: via relay if possible, otherwise direct (base player). -> True when
+		the channel is currently running via relay."""
 		text = self._textPentru(k, playref)
 		if text is None:
 			_pornesteDirect(nav, playref)
@@ -1812,17 +1886,17 @@ class Releu(object):
 		_pornesteDirect(nav, playref)
 		return False
 
-	# ---- trecerea singura: invatarea la redare (0.7.4)
+	# ---- automatic switching: learning during playback (0.7.4)
 	def _urmaresteZap(self, nav, k):
-		"""Dupa un zap direct, cu trecerea singura pornita: ascultatorul afla din PMT CAID-urile canalului (o singura data
-		pe zap, cel mult FEREASTRA_ZAP_S). Fara soclu si fara fisiere aici: zap-urile obisnuite nu costa nimic."""
+		"""After a direct zap, with automatic switching on: listener finds out from PMT the channel CAIDs (once per
+		zap, at most FEREASTRA_ZAP_S). Without socket and without files here: normal zaps cost nothing."""
 		if not self.automat()[0]:
 			return
 		ks = cheieScurta(k)
 		if not ks or ks in self._exceptii:
 			return
 		if self._softCsaDovedit(k):
-			return                      # SoftCSA: canalul ICAM ramane direct, nu se muta pe releu
+			return                      # SoftCSA: ICAM channel remains direct, does not move to relay.
 		if not self._leagaAscultator(nav):
 			return
 		self._areImagine = False
@@ -1851,8 +1925,8 @@ class Releu(object):
 				ev.remove(self._laEveniment)
 
 	def _laEveniment(self, ev):
-		"""nav.event: imaginea venita si PMT-ul citit al canalului pornit direct. Repornirea nu se face de aici (lista
-		evenimentelor se parcurge acum), ci din ceasul _hotaraste."""
+		"""nav.event: image arrived and PMT read for the channel started directly. Restart is not done here (event
+		list is now being traversed), but from the _decide clock."""
 		if isinstance(self._incercareSoft, dict):
 			try:
 				from enigma import iPlayableService as P
@@ -1878,18 +1952,18 @@ class Releu(object):
 		if not 0 <= self._monoton() - u[3] < FEREASTRA_ZAP_S or cheie(nav.getCurrentlyPlayingServiceReference()) != k:
 			self._urmarit = None
 			return
-		# Un raspuns "nu" nu incheie urmarirea (numai o hotarare sau sfarsitul ferestrei): cu PID-urile tinute minte,
-		# primul evUpdatedInfo vine inaintea PMT-ului, cu CAID-urile numai din lamedb (lib/dvb/pmt.cpp, getProgramInfo:
-		# programul din memorie), deci un canal Sky fara C: pare liber pana soseste PMT-ul adevarat.
+		# A "no" response does not end tracking (only a decision or end of window): with PIDs remembered, the first
+		# evUpdatedInfo comes before the PMT, with CAIDs only from lamedb (lib/dvb/pmt.cpp, getProgramInfo: program
+		# from memory), so a Sky channel without C: seems free until the real PMT arrives.
 		_criptat, caids, video = _caidServiciu(nav)
 		if not caids:
 			return
 		pornit, alese = self.automat()
 		potrivire = potrivireCaid(caids, alese) if pornit else 0
 		if not potrivire or video <= 0:
-			return                      # alt sistem sau radio (deocamdata): se mai asculta pana la sfarsitul ferestrei
+			return                      # Other system or radio (for now): keep listening until the end of the window.
 		if potrivire == 2 and (not SIMULCRYPT_FARA_IMAGINE or self._areImagine):
-			self._urmarit = None        # simulcrypt: ramane direct (sau se vede deja direct)
+			self._urmarit = None        # simulcrypt: remains direct (or is already seen as direct).
 			return
 		u[4] = potrivire
 		self._pornesteCeasIcam(0 if potrivire == 1 else ASTEAPTA_IMAGINE_MS)
@@ -1902,11 +1976,11 @@ class Releu(object):
 		self._ceasIcam.start(ms, True)
 
 	def _hotaraste(self):
-		"""Canalul urmarit trece prin releu: tinut minte, apoi pornit din nou (Navigation.playService -> _peZap il vede
-		acum ca automat). Nimic daca intre timp a venit imagine (simulcrypt), alt zap, timeshift, sau releul nu asculta."""
+		"""Tracked channel passes through relay: remembered, then started again (Navigation.playService -> _peZap now sees it
+		as automatic). Nothing if image arrived in the meantime (simulcrypt), other zap, timeshift, or relay is not listening."""
 		u = self._urmarit
 		if u is None or not u[4]:
-			return                      # ceas ramas de la alt zap: urmarirea de acum n-a hotarat nimic
+			return                      # Clock left over from another zap: current tracking decided nothing.
 		self._urmarit = None
 		nav, k, ks, _ora, potrivire = u
 		if potrivire == 2 and (self._areImagine or _inaltimeVideo(nav) > 0):
@@ -1927,14 +2001,14 @@ class Releu(object):
 			return
 		_jurnal("canalul %s (%s) trece singur prin releu de acum" % (ks, "ICAM" if potrivire == 1 else "fara imagine directa"))
 		try:
-			# canalul ruleaza deja: fara a doua intrebare a codului pentru parinti
+			# Channel already running: no second parental code prompt.
 			nav.playService(acum, checkParentalControl=False, forceRestart=True)
 		except Exception as e:
 			_jurnal("canalul nu s-a pornit din nou prin releu: %s" % e)
 
 
 class _Instantaneu(object):
-	"""Canalele care trec prin releu la un moment dat (lista + trecerea singura), pentru `cheie in ...` fara fisiere."""
+	"""Channels that pass through relay at some point (list + single pass), for `key in ...` without files."""
 
 	def __init__(self, chei, automate):
 		self._chei = frozenset(chei)
@@ -1950,13 +2024,13 @@ class _Instantaneu(object):
 
 
 def _evenimenteImagine(P):
-	"""Evenimentele care spun ca decodorul da imagine (ca in Components/HdsCulegereCanale.py)."""
+	"""Events indicating the decoder is outputting an image (as in Components/HdsCulegereCanale.py)."""
 	return tuple(x for x in (getattr(P, n, None) for n in ("evVideoSizeChanged", "evVideoProgressiveChanged",
 		"evVideoFramerateChanged", "evVideoGammaChanged")) if x is not None)
 
 
 def _caidServiciu(nav):
-	"""(sIsCrypted, CAID-urile, PID-ul video) ale serviciului redat acum, din PMT; (-1, [], -1) cat nu se stiu."""
+	"""(sIsCrypted, CAIDs, video PID) of the currently played service, from PMT; (-1, [], -1) while unknown."""
 	try:
 		from enigma import iServiceInformation as I
 		s = nav.getCurrentService()
@@ -1972,8 +2046,8 @@ def _caidServiciu(nav):
 
 
 def _inaltimeVideo(nav):
-	"""Inaltimea imaginii din decodor (sVideoHeight), 0 cand nu se stie; a doua dovada de imagine, ca in
-	Components/HdsEcranNegru.py pe receptoarele fara contorul de cadre."""
+	"""Image height from decoder (sVideoHeight), 0 when unknown; second proof of image, as in
+	Components/HdsEcranNegru.py on receivers without frame counter."""
 	try:
 		from enigma import iServiceInformation as I
 		s = nav.getCurrentService()
@@ -1992,13 +2066,13 @@ def _timeshiftActiv(nav):
 		return False
 
 
-ELIBERARE_PAS_MS = 100          # plecarea de pe un canal prin releu: cat de des se intreaba daca sesiunea 8001 a plecat
-ELIBERARE_MAX_S = 3.0           # ... cel mult atat; apoi canalul porneste oricum
+ELIBERARE_PAS_MS = 100          # Leaving a channel via relay: how often to check if the 8001 session has left.
+ELIBERARE_MAX_S = 3.0           # ... at most this much; then the channel starts anyway.
 
 
 def _sesiuni8001(ref):
-	"""Cate sesiuni ale serverului de flux al imaginii (Hds/DabT2/server8001.py) mai tin canalul `ref`; 0 cand nu se
-	poate afla (fara server: nimic de asteptat)."""
+	"""How many image stream server sessions (Hds/DabT2/server8001.py) still hold the `ref` channel; 0 when it cannot
+	be determined (no server: nothing to expect)."""
 	try:
 		from Hds.DabT2 import server8001
 		return int(server8001.sesiuni_deschise(ref) or 0)
@@ -2007,7 +2081,7 @@ def _sesiuni8001(ref):
 
 
 def _opreste8001(ref):
-	"""Sesiunile serverului de flux de pe canalul `ref` oprite pe loc (server8001.opreste_sesiunile). Nu arunca."""
+	"""Stream server sessions on channel `ref` stopped on the spot (server8001.opreste_sesiunile). Does not throw."""
 	try:
 		from Hds.DabT2 import server8001
 		return server8001.opreste_sesiunile(ref)
@@ -2016,8 +2090,18 @@ def _opreste8001(ref):
 		return 0
 
 
+def _tvPrinReleu(text):
+	"""LOT2212E: the image stream server learns which channel the TV plays through a relay, so the sessions it leaves behind
+	can be stopped later, when a tuner is needed (server8001.tv_prin_releu). Does not throw."""
+	try:
+		from Hds.DabT2 import server8001
+		server8001.tv_prin_releu(text)
+	except Exception as e:
+		_jurnal("canalul prin releu, la serverul 8001: %r" % (e,))
+
+
 def _acelasiTransponder(a, b):
-	"""Doua chei de canal DVB pe acelasi transponder (TSID, ONID, spatiul de nume): tunerul se imparte, nimic de asteptat."""
+	"""Two DVB channel keys on the same transponder (TSID, ONID, namespace): tuner is shared, nothing to expect."""
 	pa, pb = str(a or "").split(":"), str(b or "").split(":")
 	if len(pa) < 7 or len(pb) < 7:
 		return False
@@ -2028,7 +2112,7 @@ def _acelasiTransponder(a, b):
 
 
 def _pornesteDirect(nav, playref):
-	"""Dupa o pornire prin releu cazuta: canalul direct, fara extensii (playerul de baza)."""
+	"""After a failed relay start: direct channel, no extensions (base player)."""
 	try:
 		nav.pnav.playService(playref)
 	except Exception as e:
@@ -2043,7 +2127,7 @@ def _numeCanal(ref):
 		return ""
 
 
-# ------------------------------------------------------------------ paza buclei SoftCSA (SCB0112A)
+# ------------------------------------------------------------------ SoftCSA loop guard (SCB0112A)
 
 def _numar(text):
 	try:
@@ -2053,8 +2137,8 @@ def _numar(text):
 
 
 def citesteStatBucle(dosar=None):
-	"""Buclele SoftCSA care ruleaza acum: fisierele <dosar>/hds-inregistrare-<fir>.stat (lib/base/filepush.cpp) cu
-	target=dvr si running=1, ca dictionare cu valorile numerice. Fara ultima.stat (bucla oprita) si fara .tmp."""
+	"""SoftCSA loops currently running: files <folder>/hds-inregistrare-<fir>.stat (lib/base/filepush.cpp) with target=dvr
+	and running=1, as dictionaries with numerical values. Without last.stat (loop stopped) and without .tmp."""
 	dosar = dosar or DOSAR_STAT
 	rez = []
 	try:
@@ -2084,9 +2168,9 @@ def citesteStatBucle(dosar=None):
 
 
 def progresBucla(stari, varsta_max_s):
-	"""Bucla zap-ului de acum (cea mai noua, pornita de cel mult varsta_max_s): (citiri, scrieri luate de dvr, secunde
-	intregi refuzate, varsta buclei in secunde) sau None. Pe drumul obisnuit writes sunt chiar scrierile luate; pe HiSilicon writes numara si
-	incercarile refuzate (EAGAIN = loop_full), deci se scad."""
+	"""Current zap loop (newest, started at most varsta_max_s ago): (reads, writes taken by dvr, whole seconds
+	refused, loop age in seconds) or None. On the usual path, writes are the actual writes taken; on HiSilicon, writes also count refused
+	attempts (EAGAIN = loop_full), so they are subtracted."""
 	alese = [s for s in stari if s.get("seconds") is not None and s["seconds"] <= varsta_max_s
 		and s.get("reads") is not None and s.get("writes") is not None]
 	if not alese:
@@ -2098,9 +2182,9 @@ def progresBucla(stari, varsta_max_s):
 
 
 def hotarareBucla(progres, scurs_s, stiuta):
-	"""Ce face paza la o citire: "flux" (canalul trece pe fluxul local), "merge" (dvr-ul ia), "gata" (nu e bucla sau a
-	trecut timpul), "asteapta". `stiuta`: pe acest receptor bucla n-a scris nici data trecuta. Timpul hotararii e varsta
-	buclei, nu timpul de la zap: bucla poate porni oricand in PAZA_MAX_S."""
+	"""What the guard does on a read: "flux" (channel switches to local stream), "merge" (dvr takes it), "gata" (not a loop or
+	time has passed), "asteapta". `stiuta`: on this receiver, the loop didn't write last time either. The decision time is the
+	loop age, not the time since zap: the loop can start anytime in PAZA_MAX_S."""
 	if progres is None:
 		return "gata" if scurs_s >= PAZA_MAX_S else "asteapta"
 	citiri, scrieri, refuzate, varsta = progres
@@ -2112,8 +2196,8 @@ def hotarareBucla(progres, scurs_s, stiuta):
 
 
 def referintaFluxLocal(ref, nume="", port=None):
-	"""Referinta 4097 care reda canalul DVB `ref` din serverul de flux al imaginii (127.0.0.1:8001/<referinta>), in
-	forma pusa de mana la AS345; None pentru ce nu e canal DVB."""
+	"""4097 reference playing DVB channel `ref` from the image stream server (127.0.0.1:8001/<reference>), in the
+	format manually set at AS345; None for non-DVB channels."""
 	text = ref if isinstance(ref, str) else ref.toString()
 	p = text.split(":")
 	if cheie(text) is None:
@@ -2125,8 +2209,8 @@ def referintaFluxLocal(ref, nume="", port=None):
 
 
 def optiuneFluxLocal():
-	"""config.misc.hds_softcsa_flux_local (Components/UsageConfig.py); Da cand setarea lipseste (fisierul copiat singur
-	pe un receptor mai vechi)."""
+	"""config.misc.hds_softcsa_flux_local (Components/UsageConfig.py); Yes when the setting is missing (file copied alone
+	to an older receiver)."""
 	try:
 		from Components.config import config
 		return bool(config.misc.hds_softcsa_flux_local.value)
@@ -2134,22 +2218,22 @@ def optiuneFluxLocal():
 		return True
 
 
-_BUCLA_NU_SCRIE = [False]           # pe acest receptor bucla n-a scris in decodor (pana la repornirea interfetei)
+_BUCLA_NU_SCRIE = [False]           # On this receiver, the loop did not write to the decoder (until interface restart).
 
 
 class PazaBuclei(object):
-	"""Dupa zap, cel mult PAZA_MAX_S (la 1 s, apoi la 3 s): daca bucla SoftCSA a canalului nu scrie nimic in decodor, canalul trece pe fluxul
-	local 8001. Un singur obiect pe proces (pazaBuclei()); ascultatorul sta in nav.event."""
+	"""After zap, at most PAZA_MAX_S (at 1 s, then at 3 s): if the channel's SoftCSA loop writes nothing to the decoder, the channel switches to local
+	stream 8001. A single object per process (pazaBuclei()); the listener stays in nav.event."""
 
 	def __init__(self, monoton=None, dosar=None, reda=None):
 		self._monoton = monoton or time.monotonic
 		self._dosar = dosar
-		self._redaFunc = reda           # probele dau o functie a lor
+		self._redaFunc = reda           # Probes return their own function.
 		self._nav = None
 		self._ev = None
 		self._ceas = None
-		self._armat = None              # [nav, referinta, cheie, ora zap-ului, releu]
-		self._dupaFlux = None           # cheia trecuta pe fluxul local (evStart-ul redarii ei nu se pazeste)
+		self._armat = None              # [nav, reference, key, zap time, relay]
+		self._dupaFlux = None           # Key switched to local stream (evStart of its playback is not watched).
 
 	def leaga(self, nav):
 		ev = getattr(nav, "event", None)
@@ -2164,7 +2248,7 @@ class PazaBuclei(object):
 		return True
 
 	def armeaza(self, nav, ref, releu_=None):
-		"""Zap pe un canal DVB: paza incepe (acelasi canal deja pazit: ramane ora de la zap)."""
+		"""Zap on a DVB channel: watchdog starts (same channel already watched: zap time remains)."""
 		self.leaga(nav)
 		k = cheie(ref)
 		if k is None or not optiuneFluxLocal():
@@ -2199,7 +2283,7 @@ class PazaBuclei(object):
 			self._armat = None
 			return
 		if k == self._dupaFlux:
-			return                      # pornirea fluxului local pentru acelasi canal
+			return                      # Starting local stream for the same channel.
 		self.armeaza(nav, ref)
 
 	def _pornesteCeas(self, ms):
@@ -2248,7 +2332,7 @@ class PazaBuclei(object):
 			_jurnal("SoftCSA: fluxul local nu porneste, canalul ramane direct")
 			return
 		if releu_ is not None:
-			releu_._prinReleu, releu_._refReleu = True, k   # la zap-ul urmator _direct elibereaza sesiunea 8001
+			releu_._prinReleu, releu_._refReleu = True, k   # on the next zap _directly releases the 8001 session
 
 	def _reda(self, nav, text):
 		if self._redaFunc is not None:
@@ -2258,6 +2342,7 @@ class PazaBuclei(object):
 			pnav = getattr(nav, "pnav", None)
 			if pnav is None:
 				return False
+			_tvPrinReleu(text)
 			return not pnav.playService(eServiceReference(text))
 		except Exception as e:
 			_jurnal("fluxul local: %r" % (e,))
@@ -2277,19 +2362,19 @@ _RELEU = []
 
 
 def releu():
-	"""Obiectul unic al listei (facut la prima cerere)."""
+	"""Unique list object (created on first request)."""
 	if not _RELEU:
 		_RELEU.append(Releu())
 	return _RELEU[0]
 
 
 def laZap(nav, playref, event, infobar):
-	"""Navigation.playServiceExtensions: pusa numai cat lista are canale sau trecerea singura e pornita."""
+	"""Navigation.playServiceExtensions: set only while list has channels or single pass is enabled."""
 	return releu()._peZap(nav, playref)
 
 
 def laGrup(nav, grup, liber, inregistrare=False, *rest):
-	"""Navigation.grupFaraTuner: pusa si scoasa odata cu laZap (Releu._peGrup). Nicio eroare nu opreste zap-ul."""
+	"""Navigation.grupFaraTuner: added and removed along with laZap (Releu._peGrup). No error stops the zap."""
 	try:
 		releu()._peGrup(nav, grup, inregistrare)
 	except Exception as e:
@@ -2297,16 +2382,16 @@ def laGrup(nav, grup, liber, inregistrare=False, *rest):
 
 
 def porneste():
-	"""Din mytest.py, numai cand fisierul listei exista sau trecerea singura e pornita: legatura la zap, si paza buclei
-	SoftCSA (ascultatorul ei pe nav.event, pentru zap-urile de oriunde)."""
+	"""From mytest.py, only when list file exists or single pass is enabled: link to zap, and SoftCSA loop
+	watchdog (its listener on nav.event, for zaps from anywhere)."""
 	releu().actualizeazaLegatura()
 	pornestePaza()
 
 
 def legaZap():
-	"""NVC0812A, din mytest.py cand binarul stie SoftCSA, fara lista si cu setarea oprita: numai legatura la zap (pentru
-	trecerea fara SoftCSA, Releu._faraSoftCsa), fara paza buclei (care ramane cum o hotaraste mytest.py). Nicio eroare
-	nu opreste pornirea."""
+	"""NVC0812A, from mytest.py when binary knows SoftCSA, without list and with setting off: only link to zap (for
+	pass without SoftCSA, Relay._withoutSoftCsa), without loop watchdog (which remains as decided by mytest.py). No
+	error stops startup."""
 	try:
 		releu().actualizeazaLegatura()
 	except Exception as e:
@@ -2314,8 +2399,8 @@ def legaZap():
 
 
 def pornestePaza(nav=None):
-	"""Paza buclei SoftCSA singura (mytest.py, pe receptoarele fara HiSilicon cand releul nu e pornit), sau dupa porneste().
-	Nicio eroare nu opreste pornirea."""
+	"""SoftCSA loop watchdog alone (mytest.py, on receivers without HiSilicon when relay is not on), or after
+	start(). No error stops startup."""
 	try:
 		if nav is None:
 			import NavigationInstance
@@ -2327,8 +2412,8 @@ def pornestePaza(nav=None):
 
 
 def setareSchimbata(_el=None):
-	"""Notificatorul setarii trecerii singure (Components/UsageConfig.py): legatura la zap si ascultatorul se pun sau se
-	scot pe loc; starea din ecranul setarilor se reface."""
+	"""Single pass setting notifier (Components/UsageConfig.py): zap link and listener are added or removed on
+	the fly; state from settings screen is restored."""
 	try:
 		_STARE_RECENTA[0] = None
 		releu().actualizeazaLegatura()
@@ -2337,5 +2422,5 @@ def setareSchimbata(_el=None):
 
 
 def potrivit(ref):
-	"""True daca `ref` e un canal care poate intra in Stream Relay (meniul listei, web)."""
+	"""True if `ref` is a channel that can enter Stream Relay (list menu, web)."""
 	return cheie(ref) is not None

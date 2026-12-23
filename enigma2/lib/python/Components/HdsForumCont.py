@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Cont comun optional pe forum. Parola nu se salveaza; jetonul este legat de profilul receptorului."""
+"""Optional common account on the forum. Password is not saved; token is linked to the receiver profile."""
 import base64
 import hashlib
 import json
@@ -94,7 +94,7 @@ def semnDinJeton(token):
 
 
 def conecteaza(ctx,nume,parola,posteaza,cere,jeton,actual,cale=None):
-    """Transportul HTTPS este cel comun. Originea www ramane fixa."""
+    """HTTPS transport is the common one. The www origin remains fixed."""
     if not isinstance(nume,str) or not 1<=len(nume)<=320 or not isinstance(parola,str) or not 1<=len(parola)<=1024:
         raise ValueError('cont')
     with _LACAT:
@@ -129,7 +129,7 @@ def activeaza(ctx,activ,actual,cale=None):
 
 
 def deconecteaza(ctx,cere,jeton,actual,cale=None):
-    # Daca reteaua lipseste, nu afisam o revocare care nu a avut loc.
+    # If the network is missing, we do not display a revocation that did not happen.
     with _LACAT:
         actual(ctx)
         row=citeste(ctx['id'],cale)

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 HD Satelit. SPDX-License-Identifier: GPL-2.0-only
-"""Cedarea temporara a ecranului catre centrul media, in aceeasi sesiune E2."""
+"""Temporary handover of the screen to the media center, in the same E2 session."""
 
 import time
 
@@ -9,7 +9,7 @@ _activa = None
 
 
 class CedareKodi:
-	"""O singura cedare; orice eroare desface numai resursele luate de noi."""
+	"""A single handover; any error only undoes the resources taken by us."""
 
 	def __init__(self, mediu, loc, terminat, ceas=time.monotonic):
 		self.m, self.loc, self.terminat, self.ceas = mediu, loc, terminat, ceas
@@ -24,7 +24,7 @@ class CedareKodi:
 		self.inceput = self.ceas()
 		try:
 			self.m.verifica()
-			# Inregistram revenirea inaintea operatiei: si un esec partial se reface.
+			# We record the return before the operation: even a partial failure is recovered.
 			self.resurse.append(self.m.reiaServiciul)
 			self.m.opresteServiciul()
 			for ia, da in ((self.m.iaFramebuffer, self.m.daFramebuffer),
@@ -83,7 +83,7 @@ class MediuEnigma:
 
 	def opresteServiciul(self):
 		self.session.nav.hdsKodiCedeaza = True
-		# Starea se ia la cedare, dupa gard, nu cu100ms inainte in constructor.
+		# Status is taken at handover, after the guard, not cu100ms before in the constructor.
 		self.pip = getattr(self.session, "pip", None)
 		self.serviciu = self.session.nav.getCurrentlyPlayingServiceOrGroup()
 		self.nivel = self.volum.getVolume()
@@ -104,7 +104,7 @@ class MediuEnigma:
 		try:
 			if self.nivel is not None and self.mut is not None:
 				self.volum.setVolume(self.nivel, self.nivel)
-				# isMuted este memoria procesului E2; alt proces poate fi schimbat mixerul.
+				# isMuted is the memory of process E2; another process can be changed by the mixer.
 				self.volum.volumeUnMute() if not self.mut else self.volum.volumeMute()
 		finally:
 			try:
@@ -115,7 +115,7 @@ class MediuEnigma:
 				self.reface_serviciu = False
 				if self.reface_pip:
 					self.reface_pip = False
-					# O fereastra inchisa explicit intre timp (web) ramane inchisa.
+					# A window explicitly closed in the meantime (web) remains closed.
 					if getattr(self.session, "pip", None) is self.pip:
 						if not self.pip.playService(self.pip_ref):
 							raise RuntimeError(_("Imaginea în imagine nu a revenit după centrul media."))
@@ -156,7 +156,7 @@ class MediuEnigma:
 		self._gata_proces = gata
 		self._callback_proces = self._procesInchis
 		self.proces.appClosed.append(self._callback_proces)
-		# API Dreambox: program, argv[0], argv[1]; niciun shell si nicio interpolare.
+		# API Dreambox: program, argv[0], argv[1]; no shell and no interpolation.
 		try:
 			cod = self.proces.execute(PROGRAM, PROGRAM, loc)
 		except Exception:
@@ -193,7 +193,7 @@ def skinEcran(latime, inaltime):
 
 
 def deschide(session, loc, terminat):
-	"""Aceeasi intrare pentru cardul TV si cel web; parintele ramane in stiva."""
+	"""Same entry for the TV card and the web one; parent remains on the stack."""
 	global _activa
 	if ocupat():
 		return False
@@ -226,7 +226,7 @@ def deschide(session, loc, terminat):
 		_activa = None
 		terminat(cod, erori)
 
-	# Rezerva inainte de open: constructorul sau execBegin pot chema alte actiuni.
+	# Reserve before open: the constructor or execBegin can call other actions.
 	_activa = True
 	try:
 		_activa = session.openWithCallback(inapoi, EcranKodi)

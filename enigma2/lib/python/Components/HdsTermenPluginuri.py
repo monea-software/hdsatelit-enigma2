@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Termen pentru I/O-ul de retea al extensiilor care inca ruleaza pe interfata.
+"""Timeout for extension network I/O still running on the interface.
 
-Rezolvarea DNS este singura operatie mutata: apelul de sistem nu atinge GUI.
-Restul operatiilor raman pe apelant, cu timeout si termen pentru citire.
-Firele de lucru si conexiunile fara un apelant extern nu sunt schimbate.
+DNS resolution is the only operation moved: system call does not touch GUI.
+Remaining operations stay on caller. What the skin asks for at every draw has TERMEN_S for the whole answer; an
+extension keeps the timeout it asked for, for each wait, at most TERMEN_CLIENT_S.
+Worker threads and connections without an external caller are unchanged.
 """
 import _thread
 import errno
@@ -20,18 +21,18 @@ import weakref
 N_ = lambda text: text
 
 TERMEN_S = 1.0
-# Descarcarile cerute de utilizator au timp separat de citirile repetate ale temei.
+# User-requested downloads have separate time from repeated skin reads.
 TERMEN_CLIENT_S = 30.0
 DNS_MEMORARE_S = 60.0
 DNS_EROARE_S = 2.0
 MAX_DNS = 128
 MAX_FIRE_DNS = 4
-# RPC1312A (13.12.2026, paznicul rapoartelor): PosterX/MXPosterX/PremiumPosterX intCheck si alte verificari de internet
-# deschid la fiecare desenare o conexiune spre aceeasi adresa; fara internet fiecare astepta termenul de 1 s, iar firul
-# interfetei ramanea ocupat 11-28 s (84 de receptoare, 346 de pachete de jurnal 05-12.12). Dupa un termen depasit la
-# conectare, aceeasi adresa raspunde pe loc cu acelasi termen depasit NEGATIV_S secunde, numai pe firul interfetei si
-# numai pentru componentele temei din _COMPONENTE (desenarea); actiunile omului (pluginuri, „Incearca din nou”) incearca
-# de fiecare data (LST0912A: 1 s pierde uneori servere bune).
+# RPC1312A (13.12.2026, report watchdog): PosterX/MXPosterX/PremiumPosterX intCheck and other internet checks
+# open a connection to the same address on every draw; without internet, each waited for the 1s timeout, and the
+# interface thread remained occupied for 11-28s (84 receivers, 346 log packets 05-12.12). After a connection
+# timeout, the same address responds immediately with the same NEGATIV_S second timeout, only on the interface
+# thread and only for skin components in _COMPONENTE (drawing); human actions (plugins, "Try again") try every
+# time (LST0912A: 1s sometimes loses good servers).
 NEGATIV_S = 30.0
 MAX_NEGATIV = 64
 _negativ = OrderedDict()
@@ -40,7 +41,8 @@ _lacat = threading.Lock()
 _dnsActive = 0
 _termene = weakref.WeakKeyDictionary()
 _timeouts = weakref.WeakKeyDictionary()
-_COMPONENTE = frozenset(('MXPosterX', 'PosterX', 'PremiumPosterX', 'cnServiceName2', 'MohammedEcm'))
+_COMPONENTE = frozenset(('MXPosterX', 'PosterX', 'PremiumPosterX', 'furyPosterX', 'furyBackdropX',
+	'cnServiceName2', 'MohammedEcm'))
 _instalat = False
 _sslLegat = None
 _dnsOriginal = socket.getaddrinfo
@@ -101,6 +103,7 @@ def _getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
 	args = (host, port, family, type, proto, flags)
 	if not _externPeUi():
 		return _dnsOriginal(*args)
+	termen = TERMEN_S if _clientRepetatPeUi() else TERMEN_CLIENT_S
 	try:
 		hash(args)
 	except TypeError:
@@ -129,12 +132,12 @@ def _getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
 				_dnsActive -= 1
 				raise socket.gaierror(socket.EAI_AGAIN, _mesaj())
 		_dns.move_to_end(args)
-		# RCZ1412A (14.12.2026, rapoartele receptoarelor 0.8.0: firul interfetei in threading.wait <- _getaddrinfo, 3,2 s
-		# mediu, 6 receptoare): un plugin care cere din nou acelasi nume (bucla de adrese, reincercari) astepta inca TERMEN_S
-		# la fiecare cerere, cat rezolvarea depasita inca astepta serverul. Depasita o data, raspunde pe loc pana soseste.
-		depasita = stare.get('depasita') and not stare['gata'].is_set()
-	if depasita or not stare['gata'].wait(TERMEN_S):
-		stare['depasita'] = True
+		# RCZ1412A (14.12.2026, receiver reports 0.8.0: interface thread in threading.wait <- _getaddrinfo, 3.2s average, 6
+		# receivers): a plugin requesting the same name again (address loop, retries) waited for the whole time per request, as
+		# long as the timed-out resolution still waited for the server. Once timed out, it responds immediately until it arrives.
+		depasita = stare.get('depasita', 0) >= termen and not stare['gata'].is_set()
+	if depasita or not stare['gata'].wait(termen):
+		stare['depasita'] = termen
 		raise socket.gaierror(socket.EAI_AGAIN, _mesaj())
 	if 'eroare' in stare:
 		raise stare['eroare']
@@ -146,11 +149,14 @@ def _limiteaza(sock, nou=False):
 	if sock.gettimeout() == 0:
 		return
 	if nou or sock not in _termene:
-		_termene[sock] = acum + TERMEN_S
+		repetat = _clientRepetatPeUi()
+		termen = TERMEN_S if repetat else TERMEN_CLIENT_S
+		_termene[sock] = acum + termen if repetat else None
 		_timeout = _timeouts.get(sock, sock.gettimeout())
 		_timeouts[sock] = _timeout
-		_originale['settimeout'](sock, TERMEN_S if _timeout is None else min(_timeout, TERMEN_S))
-	cat = _termene[sock] - acum
+		_originale['settimeout'](sock, termen if _timeout is None else min(_timeout, termen))
+	# None: an extension; every wait has its own timeout, so a download that keeps coming is not cut
+	cat = TERMEN_CLIENT_S if _termene[sock] is None else _termene[sock] - acum
 	if cat <= 0:
 		raise TimeoutError(_mesaj())
 	timeout = sock.gettimeout()
@@ -161,7 +167,7 @@ def _limiteaza(sock, nou=False):
 def _settimeout(sock, valoare):
 	_timeouts[sock] = valoare
 	if _externPeUi() and valoare != 0:
-		_termene[sock] = time.monotonic() + TERMEN_S
+		_termene[sock] = time.monotonic() + TERMEN_S if _clientRepetatPeUi() else None
 	return _originale['settimeout'](sock, valoare)
 
 
@@ -175,7 +181,7 @@ def _adresa(args, kwargs):
 
 
 def _dinComponenta():
-	"""Conectarea vine dintr-o componenta a temei din _COMPONENTE (Components.Renderer/Converter.<nume>)?"""
+	"""Does the connection come from a skin component in _COMPONENTE (Components.Renderer/Converter.<name>)?"""
 	try:
 		cadru = sys._getframe(2)
 	except ValueError:
@@ -194,7 +200,7 @@ def _dinComponenta():
 
 
 def _negativa(adresa):
-	"""Adresa la care conectarea de pe interfata a depasit termenul acum cel mult NEGATIV_S secunde?"""
+	"""Address for which the interface connection timed out at most NEGATIV_S seconds ago?"""
 	if adresa is None:
 		return False
 	with _lacat:
@@ -298,7 +304,7 @@ def _anunta(plugin, fel, termen=TERMEN_S):
 
 
 def _clientCiteste(args):
-	"""Recunoaste numai optiuni de citire si raspunsul pe stdout, fara fisier tinta."""
+	"""Recognizes only read options and stdout response, no target file."""
 	import os
 	import re
 	import shlex
@@ -350,7 +356,7 @@ def _clientCiteste(args):
 
 
 def _clientRepetatPeUi():
-	"""Un plugin poate fi apelat si de un element repetitiv al temei."""
+	"""A plugin can also be called by a repetitive skin element."""
 	cadru = sys._getframe(1)
 	try:
 		for _ in range(48):
@@ -366,7 +372,7 @@ def _clientRepetatPeUi():
 
 
 def _termenClient(args):
-	"""Nu scurta un termen total mai mare declarat chiar de curl."""
+	"""Do not shorten a total timeout declared by curl itself."""
 	import math
 	import os
 	import shlex
@@ -388,8 +394,8 @@ def _comunica(functie):
 	@functools.wraps(functie)
 	def apel(self, input=None, timeout=None):
 		plugin = _plugin()
-		# Numai clientul de descarcare identificat fara shell compus. Nu limitam
-		# instalarea pachetelor, scripturile de acces sau alte operatii de sistem.
+		# Only the download client identified without shell composition. We do not
+		# limit package installation, access scripts, or other system operations.
 		client = bool(plugin) and _clientCiteste(self.args)
 		if not client:
 			return functie(self, input=input, timeout=timeout)

@@ -2,31 +2,31 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsDvbIClar: canalele din listele DVB-I care vin protejate (DRM), dar pe care postul insusi le da si clare, pe pagina
-# lui de direct. Adresa clara a postului ia locul celei protejate, ca acelasi rand din lista sa porneasca.
+# HdsDvbIClar: channels from DVB-I lists that come protected (DRM), but which the station itself provides in the clear on its live
+# page. The clear address of the station replaces the protected one, so that the same row in the list can start.
 #
-# De ce (DRM0612A, asistenta 579229, SF8008 din Maroc): ANT1 HD din lista greceasca AnixeTV
-# (spark3.smart-tv-data.com) e DASH criptat (cenc), cu licenta numai PlayReady (DRM2, 26.11.2026: licenta contra cost,
-# data numai producatorilor; Eduard: nu o platim), deci imaginea il arata "Canal protejat (DRM)" (DRM1, DRL0412A).
-# Acelasi post isi da emisia CLARA (HLS fara chei) pe pagina lui de direct: https://www.antenna.gr/Live cere
-# https://www.antenna.gr/templates/data/live, care raspunde cu adresa din TABEL. La fel Alpha, Skai si Star, fiecare
-# pe pagina lui. Verificat pe 06.12.2026, din Romania: listele HLS fara EXT-X-KEY, segmentele fara encv/tenc/pssh, si
-# pornite prin enigma2 pe SF8008 0.8.0 (ANT1 1,4 s, Alpha 1,2 s, Skai 1,1 s, Star 1,4 s, fara opriri).
+# Why (DRM0612A, support 579229, SF8008 from Morocco): ANT1 HD from the Greek list AnixeTV
+# (spark3.smart-tv-data.com) is encrypted DASH (cenc), with license only PlayReady (DRM2, 26.11.2026: paid license, given
+# only to manufacturers; Eduard: we don't pay it), so the image shows it as "Protected channel (DRM)" (DRM1, DRL0412A).
+# The same station broadcasts CLEAR (HLS without keys) on its live page: https://www.antenna.gr/Live requests
+# https://www.antenna.gr/templates/data/live, which responds with the address in TABLE. Same for Alpha, Skai and Star, each
+# on its own page. Verified on 06.12.2026, from Romania: HLS lists without EXT-X-KEY, segments without encv/tenc/pssh, and
+# started via enigma2 on SF8008 0.8.0 (ANT1 1,4 s, Alpha 1,2 s, Skai 1,1 s, Star 1,4 s, without stops).
 #
-# Un rand din TABEL: (adresa protejata din lista, gazda si cale, fara schema, fara ?... si fara #...;
-#                     adresa clara a postului; pagina postului care o da, pentru verificarile de mai tarziu; data).
-#   - Adresa clara poate avea la coada antete pentru player (#Nume=valoare&..., lib/service/hdshttp.h: trec si la
-#     variantele si segmentele HLS). CDN-ul ANT1 raspunde 403 la orice Referer strain, iar hlsdemux din GStreamer pune
-#     singur ca Referer adresa listei principale la variante si segmente; "#Referer=" il trimite GOL, pe care CDN-ul il
-#     primeste (ca pe o cerere fara Referer). Nu trimitem pagina postului ca Referer.
-#   - Nu intra adrese cu jeton sau semnatura in cale (expira) si nici adrese luate din liste IPTV fara pagina postului.
-#   - Unele emisiuni nu au drepturi pentru internet: atunci postul insusi arata pe fluxul clar un ecran de asteptare
-#     (Star: "Live Streaming-ul incepe la urmatoarea emisiune ..."), la fel ca pe site-ul lui.
-#   - Cand adresa clara nu mai merge (404, sau 403/451 din tara omului), incercarea din casa (HdsDvbIIncercare) o vede
-#     ca pe orice canal: "adresa nu mai exista" sau "oprit pentru tara", cu mesajul spre VPN. Atunci randul de aici se
-#     schimba (pagina postului spune adresa noua) sau se scoate; adresa protejata nu se mai incearca, ar da tot DRM.
-#   - Tara: fluxurile sunt ale posturilor grecesti; din Romania merg (06.12.2026), din alte tari pot fi oprite de post.
-# Fara enigma2: probele de pe PC il incarca direct.
+# A row from TABLE: (protected address from list, host and path, without scheme, without ?... and without
+#                     #...; clear address of the station; station page that provides it, for later checks; date).
+#   - Clear address may have headers for the player at the end (#Name=value&..., lib/service/hdshttp.h: I pass them
+#     to HLS variants and segments too). The ANT1 CDN responds 403 to any foreign Referer, and hlsdemux in GStreamer sets
+#     the main list address as Referer for variants and segments by itself; "#Referer=" sends it EMPTY, which the CDN
+#     receives (as a request without Referer). We do not send the station page as Referer.
+#   - Addresses with tokens or signatures in the path (they expire) are not entered, nor are addresses taken from IPTV lists without the station page.
+#   - Some shows don't have internet rights: then the station itself shows a waiting screen on the clear
+#     stream (Star: "Live Streaming starts at the next show..."), just like on its site.
+#   - When the clear address no longer works (404, or 403/451 from the user's country), the local attempt (HdsDvbIIncercare) sees
+#     it like any channel: "address does not exist" or "stopped for country", with message towards VPN. Then the row here changes
+#     (station page says new address) or is removed; the protected address is no longer attempted, it would still give DRM.
+#   - Country: streams are those of Greek stations; they work from Romania (06.12.2026), from other countries they may be stopped by
+# the station. Without enigma2: PC tests load it directly.
 from __future__ import absolute_import, unicode_literals
 
 TABEL = (
@@ -44,9 +44,18 @@ TABEL = (
 		"https://www.star.gr/tv/live-stream/", "2026-12-06"),
 )
 
+# Test channels whose manifest offers every track at once; the player downloads all of them. FAX1612K (AS1051, SF8008 0.8.0,
+# 13.12.2026): "BBC Test" (avc-full.mpd, 22 track sets) grew enigma2 by ~2 MB/s until the receiver froze and restarted.
+# The same publisher offers the same picture with one stereo sound and one subtitle (3 sets, checked on 22.12.2026).
+# (heavy manifest, host and path; the light one; date)
+USOARE = (
+	("rdmedia.bbc.co.uk/testcard/vod/manifests/avc-full.mpd",
+		"https://rdmedia.bbc.co.uk/testcard/vod/manifests/avc-ctv-stereo-en.mpd", "2026-12-22"),
+)
+
 
 def _cheie(url):
-	"""'https://Gazda/cale?x=1#y' -> 'gazda/cale' (litere mici); '' cand nu e o adresa http(s)."""
+	"""'https://Host/path?x=1#y' -> 'host/path' (lowercase); '' when it's not an http(s) address."""
 	u = (url or "").strip()
 	jos = u.lower()
 	if jos.startswith("https://"):
@@ -61,8 +70,9 @@ def _cheie(url):
 
 
 _CLARE = dict((_cheie("https://" + protejata), clara) for protejata, clara, _pagina, _data in TABEL)
+_CLARE.update((_cheie("https://" + grea), usoara) for grea, usoara, _data in USOARE)
 
 
 def clar(url):
-	"""Adresa clara a postului pentru o adresa protejata cunoscuta din listele DVB-I; altfel adresa neschimbata."""
+	"""Clear (TABEL) or light (USOARE) address of the station for a known one from DVB-I lists; otherwise unchanged."""
 	return _CLARE.get(_cheie(url), url)

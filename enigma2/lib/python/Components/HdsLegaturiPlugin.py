@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Scripturile externe existente raman utilizabile la refacerea legaturilor lor."""
+"""Existing external scripts remain usable upon restoring their links."""
 from functools import wraps
 from importlib import import_module
 import os

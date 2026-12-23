@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""LMB1: politica limbilor, comuna receptorului, asistentului si paginii web.
+"""LMB1: language policy, common to receiver, wizard, and web page.
 
-Marcajul vine din reteta, din lista HDS_MASINI_FLASH_MIC; varianta USB are 0.
-Nu se curata automat nicio limba. LRS0912A: sunt protejate numai limba salvata si limba meniului de acum;
-romana si engleza se pot sterge cand meniul e in alta limba (nu sunt rezerva pentru nimic: gettext cade pe
-textul din cod, nu pe alt catalog; engleza ramane protejata cand e limba activa, de pilda rezerva en_EN).
+The mark comes from the recipe, from the HDS_MASINI_FLASH_MIC list; the USB variant has 0.
+No language is cleaned automatically. LRS0912A: only the saved language and the current menu language are protected; Romanian
+and English can be deleted when the menu is in another language (they are not a reserve for anything: gettext falls back to
+the text in the code, not another catalog; English remains protected when it is the active language, e.g., reserve en_EN).
 """
 import gettext
 import os
@@ -24,7 +24,7 @@ OCR = {'ro': 'ron', 'en': 'eng', 'de': 'deu', 'fr': 'fra', 'it': 'ita', 'es': 's
 
 def _citeste(rad, rel):
     try:
-        with open(os.path.join(rad, *rel.split('/')), encoding='utf-8') as f:
+        with open(os.path.join(rad, *rel.split('/')), encoding='utf-8', errors='replace') as f:
             return f.read(1024 * 1024)
     except OSError:
         return ''
@@ -61,7 +61,7 @@ def aleasa(rad='/'):
     if rad == '/':
         try:
             from Components.config import config
-            # Limba de sub cursor nu este inca alegerea salvata.
+            # The language under the cursor is not yet the saved choice.
             e = config.osd.language
             return getattr(e, 'saved_value', e.value) or getattr(e, 'default', e.value)
         except (ImportError, AttributeError, KeyError):
@@ -81,7 +81,7 @@ def estePachet(nume):
 
 
 def activa():
-    # Limba in care sunt textele meniului acum (poate fi en_EN cand cea salvata nu are inca catalog).
+    # Language in which menu texts are currently (can be en_EN when the saved one does not yet have a catalog).
     try:
         from Components.Language import language
         a = language.activeLanguage
@@ -91,8 +91,8 @@ def activa():
 
 
 def coduriProtejate(rad='/', limba=None):
-    """LRS0912A: limba salvata si limba meniului de acum. Cu `limba` data, numai aceea. Romana si engleza nu mai sunt
-    protejate dinainte: pachetul -po-ro are numai traducerea romaneasca a textelor Enigma2 scrise in engleza."""
+    """LRS0912A: saved language and current menu language. With `limba` given, only that one. Romanian and English are no longer
+    protected beforehand: the -po-ro package contains only the Romanian translation of Enigma2 texts written in English."""
     if limba:
         return {cod(limba)}
     c = {cod(aleasa(rad))}
@@ -114,7 +114,7 @@ def completari(limba):
 
 
 def textAsteptare(limba, rad='/'):
-    # Catalogul ales, daca exista; altfel mesajul are intotdeauna engleza inteligibila.
+    # Chosen catalog, if it exists; otherwise the message always has intelligible English.
     sursa = 'Se descarcă la prima conexiune la internet.'
     try:
         baza = os.path.join(rad, 'usr', 'share', 'enigma2', 'po')
@@ -128,7 +128,7 @@ def textAsteptare(limba, rad='/'):
 
 
 def salveaza(argumente):
-    # Validarea intregii cereri precede orice modificare.
+    # Validation of the entire request precedes any modification.
     valori = {}
     for c in CHEI:
         if c in argumente:
@@ -146,7 +146,7 @@ def salveaza(argumente):
 
 
 def areProtejateInstalate(rad='/'):
-    # Fara autoremove cand ar putea atinge un catalog protejat instalat ca dependinta.
+    # No autoremove when it could touch a protected catalog installed as a dependency.
     return separate(rad) or any(os.path.isfile(os.path.join(rad, 'usr/share/enigma2/po', c,
         'LC_MESSAGES/enigma2.mo')) for c in coduriProtejate(rad))
 
@@ -156,9 +156,9 @@ def separate(rad='/'):
 
 
 def pastreazaCatalog(rad='/', limba=None):
-    """Plasa migrarii de la cataloagele din pachetul principal la pachete separate.
+    """Migration path from catalogs in the main package to separate packages.
 
-    O singura copie, numai a limbii salvate. Nu blocheaza niciodata pe retea.
+    A single copy, only of the saved language. Never blocks on the network.
     """
     c = cod(limba or aleasa(rad))
     if not re.fullmatch('[a-z]{2,3}', c):
@@ -176,7 +176,7 @@ def pastreazaCatalog(rad='/', limba=None):
 
 
 def restaureazaCatalog(rad='/'):
-    """Inaintea activarii si dupa opkg: un catalog nou nu este inlocuit de copia veche."""
+    """Before activation and after opkg: a new catalog is not replaced by the old copy."""
     baza = os.path.join(rad, COPIE)
     c = _citeste(rad, COPIE + '/limba').strip()
     if not re.fullmatch('[a-z]{2,3}', c) or c != cod(aleasa(rad)):
@@ -192,5 +192,5 @@ def restaureazaCatalog(rad='/'):
 
 
 if __name__ == '__main__':
-    # Folosit numai de postinst, inclusiv cand actualizarea a fost pornita de codul vechi.
+    # Used only by postinst, including when the update was started by old code.
     restaureazaCatalog()

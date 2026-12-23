@@ -1,6 +1,6 @@
 /* SoftCSA: the loop that feeds the hardware decoder with the stream descrambled in software. GPL-2.0-only.
  * Authors: WXbet, Betacentauri, 2026.
- * Modificat de moneasoftware.com si hdsatelit.com, 2026: only the loop (recorder, descrambler, dvr of a playback demux,
+ * Modified by moneasoftware.com and hdsatelit.com, 2026: only the loop (recorder, descrambler, dvr of a playback demux,
  * the health check of the stream and the restart of the writer); the decoder itself is made by eDVBServicePlay from the
  * playback demux of the loop, so audio tracks, subtitles, teletext, video information and pause stay on its own code. */
 #ifndef __dvbsoftdecoder_h
@@ -14,6 +14,8 @@
 #include <lib/service/iservicescrambled.h>
 #include <sigc++/sigc++.h>
 #include <set>
+
+class eDVBAllocatedDemux;
 
 /**
  * eDVBSoftDecoder - the descrambling loop of a live service
@@ -67,6 +69,13 @@ private:
 	ePtr<iDVBDemux> m_decode_demux;
 	ePtr<iTSMPEGDecoder> m_decoder;
 	ePtr<iDVBTSRecorder> m_record;
+	// Only the loop reader moves. The service keeps its original PMT and CA demux.
+	ePtr<eDVBAllocatedDemux> m_input_demux;
+	bool m_input_retried = false;
+	int64_t m_input_deadline = 0;
+	int m_video_pid = 0;
+	void recoverInput();
+	void restoreInput();
 	ePtr<eConnection> m_record_event_conn;
 
 	int m_dvr_fd;

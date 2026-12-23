@@ -2,16 +2,16 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# CIHelper.py: alocarea modulelor CI pe canale, ceruta de pluginul de alocare CI al altor imagini (06.11.2026, lotul module-lipsa-071).
-# Pluginul scrie pentru fiecare slot /etc/enigma2/ci<slot>.xml (<ci><slot><id>, <caid id="0x..."/>, <provider name dvbnamespace/>,
-# <service name ref/>) si cheama cihelper.load_ci_assignment() la pornire si load_ci_assignment(force=True) dupa salvare. Aici fisierele
-# se citesc si regulile se dau modulului CI prin eDVBCIInterfaces.setDescrambleRules(slot, (servicii, (furnizor, namespace), caid)),
-# functia pe care imaginea o are deja (lib/dvb_ci/dvbci.cpp). Un fisier lipsa sau stricat lasa slotul neatins. Nu arunca.
-# Imaginea cheama load_ci_assignment() la pornire (Screens/Ci.py, InitCiConfig), fara plugin.
-# Slotul oprit (ci<slot>.oprit langa ci<slot>.xml): nucleul n-are oprirea slotului, deci slotul primeste o regula care
-# nu se potriveste cu niciun canal (REGULI_OPRIT); modulul ramane alimentat si meniul lui merge, dar nu mai decodeaza
-# nimic. Fisierul alocarilor omului ramane neatins. Regulile noi se folosesc de la urmatoarea schimbare de canal:
-# nucleul nu muta un canal care ruleaza deja pe alt slot (recheckPMTHandlers).
+# CIHelper.py: CI module allocation on channels, requested by the CI allocation plugin of other images (06.11.2026, batch module-missing-071).
+# The plugin writes for each slot /etc/enigma2/ci<slot>.xml (<ci><slot><id>, <caid id="0x..."/>, <provider name dvbnamespace/>, <service
+# name ref/>) and calls cihelper.load_ci_assignment() at boot and load_ci_assignment(force=True) after saving. Here the files are read and
+# the rules are given to the CI module via eDVBCIInterfaces.setDescrambleRules(slot, (services, (provider, namespace), caid)), the
+# function the image already has (lib/dvb_ci/dvbci.cpp). A missing or corrupted file leaves the slot untouched. Do not throw.
+# The image calls load_ci_assignment() at boot (Screens/Ci.py, InitCiConfig), without a plugin.
+# Slot turned off (ci<slot>.oprit next to ci<slot>.xml): the kernel does not have slot shutdown, so the slot receives
+# a rule that matches no channel (REGULI_OPRIT); the module remains powered and its menu works, but it decodes nothing.
+# The user's allocation file remains untouched. New rules are used from the next channel change: the kernel does
+# not move a channel already running on another slot (recheckPMTHandlers).
 import os
 import re
 import tempfile
@@ -24,12 +24,12 @@ LAMEDB = "/etc/enigma2/lamedb"
 MAX_LAMEDB_OCTETI = 32 * 1024 * 1024
 MAX_REGULI = 512
 _REF_DVB = re.compile(r"1:0:(?:[0-9a-fA-F]{1,8}:){8}\Z")
-# serviciul 0 nu ruleaza niciodata: un slot cu numai regula asta nu primeste niciun canal
+# service 0 never runs: a slot with only this rule receives no channel.
 REGULI_OPRIT = (["1:0:0:0:0:0:0:0:0:0:"], [], [])
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\ud800-\udfff]")
 _EDITOR_LOCK = threading.RLock()
 _neaplicate = {}
-_deGolit = set()  # sloturi pornite din nou fara alocari valide: primesc o data listele goale
+_deGolit = set()  # slots restarted without valid allocations: they receive empty lists once.
 
 
 class AlocareSchimbata(ValueError):
@@ -43,7 +43,7 @@ class AlocareNeaplicata(RuntimeError):
 
 
 def caidDinText(text):
-	"""CAID-ul scris de om este mereu hexazecimal."""
+	"""The CAID written by the user is always hexadecimal."""
 	if not isinstance(text, str) or not re.fullmatch(r"(?:0[xX])?[0-9a-fA-F]{1,4}", text.strip()):
 		raise ValueError("CAID")
 	numar = int(text.strip(), 16)
@@ -53,9 +53,9 @@ def caidDinText(text):
 
 
 def refCanal(text):
-	"""Referinta DVB a unui canal, fara numele pus de buchet: "1:0:" si cele opt campuri ale serviciului. Un canal
-	dintr-un buchet cu #DESCRIPTION are numele in referinta (eServiceReference::toString, "...:0:0:0::Nume"), iar
-	nucleul compara canalele fara nume; dosarele, marcajele, fluxurile si inregistrarile dau ValueError."""
+	"""DVB reference of a channel, without the name added by the bouquet: "1:0:" and the eight service fields. A channel
+	from a bouquet with #DESCRIPTION has the name in the reference (eServiceReference::toString, "...:0:0:0::Name"), and
+	the kernel compares channels without names; folders, markers, streams, and recordings give ValueError."""
 	if not isinstance(text, str) or len(text) > 512:
 		raise ValueError("serviciu")
 	parti = text.strip().split(":")
@@ -74,7 +74,7 @@ def _text(text, maxim=256):
 
 
 def valideazaAlocarea(reguli):
-	"""Aceeasi verificare pentru televizor si web, inainte de scriere."""
+	"""Same check for TV and web, before writing."""
 	if not isinstance(reguli, dict) or set(reguli) != {"servicii", "furnizori", "caid"}:
 		raise ValueError("reguli")
 	rezultat = {"servicii": [], "furnizori": [], "caid": []}
@@ -110,7 +110,7 @@ def citesteDetalii(slot):
 
 
 def citesteEditor(slot):
-	"""Regulile si revizia provin din aceeasi citire a fisierului."""
+	"""Rules and revision come from the same file read."""
 	if type(slot) is not int or not 0 <= slot < 4:
 		raise ValueError("slot")
 	cale = os.path.join(DOSAR, "ci%d.xml" % slot)
@@ -149,7 +149,7 @@ def _verificaRevizie(slot, revizie):
 
 
 def salveazaEditor(slot, reguli, revizie):
-	"""Un editor vechi nu inlocuieste o salvare mai noua TV sau web."""
+	"""An old editor does not replace a newer TV or web save."""
 	with _EDITOR_LOCK:
 		_verificaRevizie(slot, revizie)
 		salveazaAlocarea(slot, reguli)
@@ -157,7 +157,7 @@ def salveazaEditor(slot, reguli, revizie):
 
 
 def reaplicaAlocarea(slot, revizie):
-	"""Reincearca numai aplicarea starii salvate, fara rescrierea fisierului."""
+	"""Retry only applying the saved state, without rewriting the file."""
 	with _EDITOR_LOCK:
 		_verificaRevizie(slot, revizie)
 		if not os.path.isfile(os.path.join(DOSAR, "ci%d.xml" % slot)):
@@ -176,14 +176,14 @@ def _caleOprit(slot):
 
 
 def slotOprit(slot):
-	"""Slotul nu primeste niciun canal (oprit din meniul CI sau din web)."""
+	"""The slot receives no channel (turned off from the CI menu or web)."""
 	_verificaSlot(slot)
 	return os.path.isfile(_caleOprit(slot))
 
 
 def opresteSlot(slot, oprit):
-	"""Opreste (oprit=True) sau porneste slotul, fara sa atinga alocarile omului; apoi regulile noi se dau modulului.
-	AlocareNeaplicata cand nucleul nu le primeste (starea ramane schimbata pe disc si se aplica la pornire)."""
+	"""Stop (stopped=True) or start the slot, without touching user allocations; then new rules are given to the module.
+	AlocareNeaplicata when the kernel does not receive them (state remains changed on disk and is applied at boot)."""
 	_verificaSlot(slot)
 	cale = _caleOprit(slot)
 	with _EDITOR_LOCK:
@@ -208,10 +208,10 @@ def opresteSlot(slot, oprit):
 
 
 def reguliEfective(slot):
-	"""Regulile date nucleului pentru slot, aceleasi la pornire, la salvare, la reincercare si la oprire / pornire:
-	slotul oprit nu primeste nimic; altfel alocarile din ci<slot>.xml. Fara fisier (sau cu unul stricat): None, slotul
-	ramane cum e; numai dupa „Pornește slotul” listele goale (alegerea automata a modulului), ca regula de oprire sa
-	nu ramana in nucleu."""
+	"""Rules given to the kernel for the slot, same at boot, save, retry, and stop/start: stopped slot receives
+	nothing; otherwise allocations from ci<slot>.xml. Without a file (or with a corrupted one): None, slot remains
+	as is; only after "Start slot" empty lists (automatic module selection), so the stop rule does not remain
+	in the kernel."""
 	_verificaSlot(slot)
 	if slotOprit(slot):
 		return tuple(list(x) for x in REGULI_OPRIT)
@@ -234,7 +234,7 @@ def _aplicaAlocarea(slot):
 
 
 def salveazaAlocarea(slot, reguli):
-	"""Scriere atomica, apoi reincarcarea existenta, fara repornire."""
+	"""Atomic write, then existing reload, without reboot."""
 	with _EDITOR_LOCK:
 		return _scrieAlocarea(slot, reguli)
 
@@ -281,7 +281,7 @@ def _canale():
 
 
 def alegeriAlocare(fel, text="", de_la=0, cate=100):
-	"""Canalele si furnizorii din lista receptorului, cu pagini mici in web."""
+	"""Channels and providers from the receiver list, with small pages on the web."""
 	from enigma import iServiceInformation
 	if fel not in ("servicii", "furnizori"):
 		raise ValueError("fel")
@@ -308,10 +308,10 @@ def alegeriAlocare(fel, text="", de_la=0, cate=100):
 
 
 def caidLamedb(cale=None, maxim=MAX_LAMEDB_OCTETI):
-	"""{CAID: multimea furnizorilor} din lamedb (formatul scris de eDVBDB::saveServicelist): randul de date al fiecarui
-	canal are „p:furnizor” si „C:xxxx” (CAID-urile puse la scanare din descriptorul CA_identifier al SDT). Informatia
-	statica a unui canal nu da CAID-urile in Python (eDVBService::getInfoObject da numai sTransponderData), de aceea
-	se citeste fisierul. Listele din pachete n-au de obicei „C:”. Fisier lipsa, prea mare sau stricat: {}."""
+	"""{CAID: set of providers} from lamedb (format written by eDVBDB::saveServicelist): each channel's data row has
+	"p:provider" and "C:xxxx" (CAIDs added at scan from the CA_identifier descriptor of SDT). Static channel information
+	does not give CAIDs in Python (eDVBService::getInfoObject gives only sTransponderData), that's why the file
+	is read. Lists from packages usually don't have "C:". Missing, too large, or corrupted file: {}."""
 	cale = cale or LAMEDB
 	try:
 		if os.path.getsize(cale) > maxim:
@@ -351,7 +351,7 @@ def caidLamedb(cale=None, maxim=MAX_LAMEDB_OCTETI):
 
 
 def _caidCanalPornit():
-	"""(CAID-urile din PMT ale canalului pornit, furnizorul lui); ([], "") fara canal DVB pornit."""
+	"""(CAIDs from the PMT of the running channel, its provider); ([], "") without a running DVB channel."""
 	try:
 		import NavigationInstance
 		from enigma import iServiceInformation
@@ -368,7 +368,7 @@ def _caidCanalPornit():
 
 
 def _caidModul(slot):
-	"""CAID-urile spuse de modul (ca_info), goale cand modulul nu e gata."""
+	"""CAIDs reported by the module (ca_info), empty when the module is not ready."""
 	try:
 		from enigma import eDVBCIInterfaces
 		return [c for c in eDVBCIInterfaces.getInstance().readCICaIds(slot) or [] if type(c) is int and 0 < c <= 0xffff]
@@ -386,10 +386,10 @@ def _numeSistem(caid):
 
 
 def caidCunoscute(slot, lamedb=None, pornit=None, modul=None):
-	"""CAID-urile de ales in editorul de alocari (televizor si web), ca omul sa nu le scrie: cele spuse de modul,
-	cele ale canalului pornit si cele din canalele scanate. Fiecare: {"caid", "name" (sistemul si cel mult trei
-	furnizori), "modul" (il spune modulul), "acum" (il are canalul pornit)}; intai ale modulului, apoi ale canalului
-	pornit, apoi dupa numar. pornit / modul: pentru probe ((caids, furnizor) si lista modulului)."""
+	"""CAIDs to choose in the allocation editor (TV and web), so the user doesn't have to type them: those reported
+	by the module, those of the running channel, and those from scanned channels. Each: {"caid", "name" (system and
+	at most three providers), "module" (reported by module), "now" (has it running channel)}; first module's, then running
+	channel's, then by number. running / module: for tests ((caids, provider) and module list)."""
 	_verificaSlot(slot)
 	gasite = {}
 
@@ -409,7 +409,7 @@ def caidCunoscute(slot, lamedb=None, pornit=None, modul=None):
 	for caid, x in gasite.items():
 		unici = {}
 		for f in sorted(x["furnizori"]):
-			unici.setdefault(f.casefold(), f)  # „AB Sat” si „AB SAT” din lamedb: un singur nume
+			unici.setdefault(f.casefold(), f)  # "AB Sat" and "AB SAT" from lamedb: a single name.
 		furnizori = sorted(unici.values(), key=lambda f: f.casefold())
 		text = ", ".join(furnizori[:3]) + (" +%d" % (len(furnizori) - 3) if len(furnizori) > 3 else "")
 		sistem = _numeSistem(caid)
@@ -420,7 +420,7 @@ def caidCunoscute(slot, lamedb=None, pornit=None, modul=None):
 
 
 def _numar(text):
-	"""0x0b00, 0B00 sau 2816 -> 2816; altfel None"""
+	"""0x0b00, 0B00 or 2816 -> 2816; otherwise None."""
 	text = (text or "").strip()
 	if not text:
 		return None
@@ -436,7 +436,7 @@ def _numar(text):
 
 
 def citesteAlocarea(cale):
-	"""(servicii, furnizori, caid) din fisierul unui slot, in forma ceruta de setDescrambleRules, sau None (lipsa, stricat)"""
+	"""(services, providers, caid) from a slot's file, in the format required by setDescrambleRules, or None (missing, corrupted)."""
 	if not os.path.isfile(cale):
 		return None
 	try:
@@ -467,7 +467,7 @@ class _CIHelper:
 		self.incarcat = False
 
 	def load_ci_assignment(self, force=False):
-		"""regulile din /etc/enigma2/ci<slot>.xml date fiecarui slot; o singura data, afara de force=True"""
+		"""rules from /etc/enigma2/ci<slot>.xml given to each slot; only once, except for force=True."""
 		rezultat = {}
 		if self.incarcat and not force:
 			return rezultat
@@ -487,7 +487,7 @@ class _CIHelper:
 				rezultat[slot] = False
 				continue
 			if reguli is None:
-				continue  # fara fisier sau cu unul stricat: slotul ramane cum e
+				continue  # without a file or with a corrupted one: slot remains as is.
 			try:
 				cod = ci.setDescrambleRules(slot, reguli)
 				if cod not in (None, 0):

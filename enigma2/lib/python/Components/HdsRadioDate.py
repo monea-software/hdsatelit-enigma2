@@ -2,24 +2,24 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsRadioDate.py: datele postului de radio care merge, aceleasi pentru ecranul radio de pe televizor
-# (Screens/HdsEcranRadio.py) si pentru pagina web (Plugins/Extensions/HdsWebControl/radio_web.py).
+# HdsRadioDate.py: data for the active radio station, the same for the radio screen on the TV
+# (Screens/HdsEcranRadio.py) and for the web page (Plugins/Extensions/HdsWebControl/radio_web.py).
 #
-# De unde vin:
-# - numele, furnizorul, numarul din lista: serviciul si referinta lui;
-# - emisiunea de acum din EIT (info.getEvent(0)), urmatoarele din cache-ul EPG (lookupEvent „IBDT” pe 6 ore);
-# - textul radio, piesa (RT+) si semnul RaSS: decodorul RDS al nucleului (service.rdsDecoder());
-# - codecul, limba si pistele din PMT; debitul, esantionarea si modul (stereo, joint stereo, mono) din analizorul
-#   fluxului (Components/HdsRadioAnaliza.py), cand merge;
-# - satelitul, frecventa, polarizarea, SR, FEC, sistemul si modulatia: transponderul serviciului, cu functiile comune
-#   ale skinului (Components/Converter/HdsCommon.py), iar fara tuner (acordare esuata, emulator) transponderul din
-#   lista de canale;
-# - semnalul: tunerul (calitatea in procente si raportul semnal/zgomot in dB).
-# Clasificarea „e radio” e cea a barei (HdsInfo: tip de serviciu 2 sau 0x0A, DAB, flux doar audio, inregistrare fara
-# video); daca modulul barei nu se poate folosi, ramane regula tipului de serviciu.
+# Source:
+# - name, provider, list number: service and its reference;
+# - current broadcast from EIT (info.getEvent(0)), next ones from EPG cache (lookupEvent "IBDT" for 6 hours);
+# - radio text, song (RT+) and RaSS sign: kernel RDS decoder (service.rdsDecoder());
+# - codec, language, and tracks from PMT; bitrate, sampling, and mode (stereo, joint stereo, mono) from the stream
+#   analyzer (Components/HdsRadioAnaliza.py), when running;
+# - Satellite, frequency, polarization, SR, FEC, system and modulation: service transponder, using common skin functions
+#   (Components/Converter/HdsCommon.py), or the transponder from the channel list if no tuner is available (tuning
+#   failed, emulator).
+# - signal: tuner (quality in percent and signal-to-noise ratio in dB). The
+# "is radio" classification is that of the bar (HdsInfo: service type 2 or 0x0A, DAB, audio-only stream, recording
+# without video); if the bar module cannot be used, the service type rule remains.
 #
-# Toate functiile ruleaza pe firul enigma2 si sunt scurte (cateva apeluri catre serviciu, un lookupEvent). Nicio
-# functie publica nu arunca: fara date intorc campuri goale.
+# All functions run on the enigma2 thread and are short (a few calls to the service, one lookupEvent). No public
+# function throws: without data, they return empty fields.
 
 import time
 import sys
@@ -45,7 +45,7 @@ def _u(s):
 
 
 def _curata_nume(nume):
-	# semnele de evidentiere DVB (0x86, 0x87) din numele venite de la emitator nu se arata
+	# DVB highlight signs (0x86, 0x87) from names coming from the broadcaster are not shown
 	return _u(nume).replace(u"\u0086", u"").replace(u"\u0087", u"").strip()
 
 
@@ -58,7 +58,7 @@ def _C():
 
 
 class _Sursa(object):
-	"""Ce asteapta HdsCommon.Reader de la o sursa: serviciul si referinta."""
+	"""What HdsCommon.Reader expects from a source: service and reference."""
 	__slots__ = ("service", "serviceref")
 
 	def __init__(self, service, serviceref):
@@ -67,7 +67,7 @@ class _Sursa(object):
 
 
 def tip_serviciu(ref_text):
-	"""Tipul serviciului din referinta DVB (al treilea camp, in hex) sau -1."""
+	"""Service type from the DVB reference (third field, in hex) or -1."""
 	f = _u(ref_text).split(u":")
 	if len(f) > 2:
 		try:
@@ -78,12 +78,12 @@ def tip_serviciu(ref_text):
 
 
 def este_radio_ref(ref_text):
-	"""Numai dupa referinta: tip de serviciu 2 sau 0x0A (ca lista de radio a enigma2)."""
+	"""Reference-based only: service type 2 or 0x0A (like the enigma2 radio list)."""
 	return tip_serviciu(ref_text) in RADIO_STYPES
 
 
 def este_radio(service, ref_text):
-	"""Clasificarea barei (HdsInfo._radio_calc) pe serviciul care merge; fara ea, dupa referinta."""
+	"""Bar classification (HdsInfo._radio_calc) on the running service; otherwise, by reference."""
 	if este_radio_ref(ref_text):
 		return True
 	C = _C()
@@ -102,13 +102,13 @@ def _cheie_ref(text):
 
 
 def adresa_publica(ref_text):
-	"""Ca la IPTV: numai originea, fara cont, cale, parametri, fragment sau antete ale playerului.
-	Calea poate contine numele si parola chiar si fara userinfo; nu se afiseaza niciodata."""
+	"""Like IPTV: origin only, without account, path, parameters, fragment, or player headers. The
+	path may contain the username and password even without userinfo; never displayed."""
 	try:
 		campuri = _u(ref_text).split(u":", 10)
 		if len(campuri) != 11:
 			return u""
-		# Referinta scrie ":" din adresa ca %3a, deci un singur ":" ramas desparte numele postului (eServiceReference).
+		# The reference writes ":" in the address as %3a, so a single remaining ":" separates the station name (eServiceReference).
 		camp = campuri[10]
 		parti = camp.split(u":")
 		if len(parti) == 2 and u"@" not in parti[1] and not parti[1].split(u"/", 1)[0].isdigit():
@@ -117,8 +117,8 @@ def adresa_publica(ref_text):
 		p = urlsplit(cale.split("|", 1)[0])
 		if p.scheme.lower() not in ("http", "https") or not p.hostname:
 			return u""
-		# Referinta RadioOnline este un redirect local. Numai snapshotul deja incarcat de plugin,
-		# fara importarea pluginului, citirea favoritelor sau rezolvarea adresei pe firul enigma2.
+		# RadioOnline reference is a local redirect. Only the snapshot already loaded by the plugin,
+		# without importing the plugin, reading favorites, or resolving the address on the enigma2 thread.
 		if p.hostname == "127.0.0.1" and p.port == 8895 and p.path.startswith("/radio/"):
 			modul = sys.modules.get("Plugins.Extensions.RadioOnline.adrese")
 			functie = getattr(modul, "origine_publica", None)
@@ -137,7 +137,7 @@ def adresa_publica(ref_text):
 
 
 def ref_publica(ref_text):
-	"""Referinta pentru JSON/diagnostic; referinta reala ramane numai in navigatie."""
+	"""Reference for JSON/diagnostic; the real reference remains only in navigation."""
 	text = _u(ref_text)
 	campuri = text.split(u":", 10)
 	if len(campuri) == 11 and campuri[10]:
@@ -146,7 +146,7 @@ def ref_publica(ref_text):
 
 
 def date_online(service):
-	"""Copia deja calculata pe firele redarii: nici retea, nici citire de dispozitiv pe firul enigma2."""
+	"""Copy already calculated on playback threads: no network or device reading on the enigma2 thread."""
 	try:
 		from enigma import iServiceInformation
 		info = service.info() if service is not None else None
@@ -158,10 +158,10 @@ def date_online(service):
 
 
 def ref_curenta(session):
-	"""(referinta, text) a serviciului care merge. La evStart, Navigation.playService n-a pus inca referinta noua
-	(currentlyPlayingServiceReference se schimba dupa ce nucleul porneste serviciul, iar evStart vine in timpul
-	pornirii), deci textul vine din serviciul insusi (sServiceref); referinta navigatiei se foloseste cand e aceeasi
-	(are numarul din lista)."""
+	"""(reference, text) of the running service. At evStart, Navigation.playService has not yet set the new reference
+	(currentlyPlayingServiceReference changes after the kernel starts the service, and evStart arrives during startup),
+	so the text comes from the service itself (sServiceref); the navigation reference is used when it is the same (has the
+	number from the list)."""
 	try:
 		ref = session.nav.getCurrentlyPlayingServiceReference()
 	except Exception:
@@ -195,8 +195,8 @@ def nume_serviciu(ref):
 
 
 def numar_in_lista(ref):
-	"""Numarul postului in lista din care a pornit: din referinta, pe imaginile care il tin acolo (getChannelNum);
-	in enigma2-ul imaginii referinta nu are numar, deci locul in buchetul listei (HdsInfo.numar_in_lista). 0 = fara."""
+	"""Station number in the list from which it started: from the reference, on images that keep it there (getChannelNum); in
+	the image's enigma2, the reference has no number, so the position in the bouquet list (HdsInfo.numar_in_lista). 0 = none."""
 	fn = getattr(ref, "getChannelNum", None)
 	if fn is not None:
 		try:
@@ -231,7 +231,7 @@ def _eveniment(info, n):
 
 
 def _epg_cache(ref_text, ore=EPG_ORE):
-	"""[(inceput, durata, titlu)] din cache-ul EPG, de acum inainte, in ordinea timpului."""
+	"""[(start, duration, title)] from the EPG cache, from now on, in chronological order."""
 	f = _u(ref_text).split(u":")
 	if len(f) < 10 or f[0] != u"1":
 		return []
@@ -260,7 +260,7 @@ def _epg_cache(ref_text, ore=EPG_ORE):
 
 
 def epg(info, ref_text, cate, acum=None):
-	"""{"acum": {...} sau None, "urmatoare": [...]} sau None cand postul nu transmite nimic."""
+	"""{"now": {...} or None, "next": [...]} or None when the station is not broadcasting anything."""
 	if acum is None:
 		acum = time.time()
 	cur = _eveniment(info, 0) if info is not None else None
@@ -294,10 +294,10 @@ def epg(info, ref_text, cate, acum=None):
 
 
 def rds(service, session=None):
-	"""{"text": RadioText, "piesa": RT+ (artistul si titlul), "rass": True cand postul are pagini RaSS}.
-	Textele trec prin Components/HdsRdsText.py: se iau numai dupa ce decodorul RDS a anuntat un mesaj bun pentru
-	serviciul care merge (la AAC nu vine niciunul) si numai daca sunt text valid, decodat in setul lor de caractere.
-	Un post al unui loc adaugat de o extensie isi da singur textul, cand il stie (DAB+ prin USB: textul postului sau de ce nu se aude)."""
+	"""{"text": RadioText, "track": RT+ (artist and title), "rass": True when the station has RaSS pages}.
+	Texts pass through Components/HdsRdsText.py: taken only after the RDS decoder announces a good message for
+	the running service (none comes for AAC) and only if they are valid text, decoded in their character set. A station
+	from a location added by an extension provides its own text when known (DAB+ via USB: station text or why there is no sound)."""
 	din_loc = _rds_din_loc(service)
 	if din_loc is not None:
 		return din_loc
@@ -326,9 +326,9 @@ def rds(service, session=None):
 
 
 def _rds_din_loc(service):
-	"""{"text", "piesa", "rass", "imagine"} de la extensia locului sau de la releul DAB din satelit, ori None pentru orice alt
-	serviciu. Un canal obisnuit n-are cale si iese pe loc. „imagine”: calea imaginii trimise de post (MOT SlideShow), sau "" cand
-	nu e niciuna sau setarea „Imaginile posturilor DAB” e pe Nu."""
+	"""{"text", "track", "rass", "image"} from the location extension or from the satellite DAB relay, or None for any other service.
+	A regular channel has no path and exits on the spot. "image": path of the image sent by the station (MOT SlideShow), or "" when
+	there is none or the "DAB station images" setting is set to No."""
 	try:
 		info = service.info() if service is not None else None
 		campuri = _info_text(info, "sServiceref").split(u":") if info is not None else []
@@ -347,8 +347,8 @@ def _rds_din_loc(service):
 
 
 def _dab_din_releu(cale):
-	"""Postul DAB / DAB+ din satelit, prin releul local (http://127.0.0.1:<port>/dab/<feed>/<SID>.ts): textul postului (DLS) si
-	imaginea lui, scrise de releu in dosarul postului (Hds/DabT2/dab/motor/pad.py). None pentru orice alta cale."""
+	"""DAB / DAB+ station from satellite, via local relay (http://127.0.0.1:<port>/dab/<feed>/<SID>.ts): station text (DLS) and
+	its image, written by the relay in the station folder (Hds/DabT2/dab/motor/pad.py). None for any other path."""
 	try:
 		from Hds.DabT2.dab.motor import pad
 	except Exception:
@@ -360,7 +360,7 @@ def _dab_din_releu(cale):
 
 
 def _imagine_aleasa(cale):
-	"""Calea imaginii postului, daca exista si omul n-a oprit imaginile; altfel ""."""
+	"""Station image path, if it exists and the user has not disabled images; otherwise ""."""
 	if not cale or not isinstance(cale, str):
 		return u""
 	try:
@@ -373,8 +373,8 @@ def _imagine_aleasa(cale):
 
 
 def _piesa_din_flux(service):
-	"""Un flux de internet n-are RDS: melodia vine din etichetele fluxului (ICY), cand postul o trimite. Date de pe internet: trec prin
-	aceeasi verificare de text ca RDS. Numele postului pus drept titlu nu e melodie."""
+	"""An internet stream has no RDS: the song comes from the stream tags (ICY), when the station sends it. Internet data: passes through
+	the same text check as RDS. The station name used as a title is not a song."""
 	try:
 		info = service.info() if service is not None else None
 		if info is None:
@@ -411,7 +411,7 @@ def _info_text(info, nume):
 
 
 def pid_audio(service):
-	"""PID-ul pistei audio care merge (sAudioPID, altfel pista curenta), sau -1."""
+	"""PID of the running audio track (sAudioPID, otherwise current track), or -1."""
 	try:
 		info = service.info()
 	except Exception:
@@ -432,8 +432,8 @@ def pid_audio(service):
 
 
 def demux_serviciu(service):
-	"""Numarul demultiplexorului de date al serviciului care merge (iStreamableService.getStreamingData()["demux"],
-	lib/service/servicedvb.cpp), sau None cand imaginea nu il da (fisier, flux, serviciu fara PMT inca)."""
+	"""Data demultiplexer number of the running service (iStreamableService.getStreamingData()["demux"],
+	lib/service/servicedvb.cpp), or None when the image does not provide it (file, stream, service without PMT yet)."""
 	try:
 		s = service.stream()
 		d = s and s.getStreamingData()
@@ -456,12 +456,12 @@ def numar_tuner(service):
 
 
 def _semnal(service, ref_text, C):
-	"""Semnalul (puterea, „putere”) si calitatea (raportul semnal / zgomot, „calitate”) in procente, ca barele SEMNAL si
-	CALITATE de pe bara de la TV (Converter/HdsSignal: Signal = power, Quality = quality); „procent” ramane calitatea,
-	pentru cine il citea inainte. La un post DAB+ / program DVB-T2 prin releu (flux local, fara tuner propriu) valorile
-	sunt ale tunerului care tine purtatorul (HdsCommon.frontend_status, din receptie.json): „purtator” e True si
-	„tuner” e litera lui; fara citirea controlorului totul ramane None („flux”: serviciul nu are tuner propriu;
-	„releu”: are totusi un purtator, deci lipsesc datele, nu semnalul)."""
+	"""Signal (power, "power") and quality (signal-to-noise ratio, "quality") in percent, like the SIGNAL and QUALITY bars
+	on the TV bar (Converter/HdsSignal: Signal = power, Quality = quality); "percent" remains the quality, for those who
+	read it before. For a DAB+ station / DVB-T2 program via relay (local stream, no own tuner), the values are those of
+	the tuner holding the carrier (HdsCommon.frontend_status, from receptie.json): "carrier" is True and "tuner"
+	is its letter; without reading the controller, everything remains None ("stream": service has no own tuner;
+	"relay": it has a carrier, so data is missing, not the signal)."""
 	rez = {"procent": None, "putere": None, "calitate": None, "db": None, "blocat": None, "purtator": False,
 		"tuner": u"", "flux": False, "releu": False}
 	if service is None or C is None:
@@ -488,7 +488,7 @@ def _semnal(service, ref_text, C):
 		if isinstance(n, int) and 0 <= n <= 25:
 			rez["tuner"] = u"%c" % (65 + n)
 	if rez["flux"]:
-		return rez               # enigma2 da 0 dB la un canal fara tuner
+		return rez               # enigma2 gives 0 dB for a channel without a tuner.
 	try:
 		from enigma import iFrontendInformation
 		fe = service.frontendInfo()
@@ -564,7 +564,7 @@ def _sunet(r, analiza, C, online=None):
 				rez[cheie] = online[cheie]
 		rez["debit_masurat"] = bool(online.get("debit_aprox"))
 	if analiza:
-		# felul sunetului il stie analizorul pe orice format (MPEG, AAC, AC-3, E-AC-3, DTS, PCM)
+		# The analyzer knows the sound type for any format (MPEG, AAC, AC-3, E-AC-3, DTS, PCM).
 		if analiza.get("codec") and analiza.get("format"):
 			rez["codec"] = analiza["codec"]
 		for cheie in ("debit", "esantionare", "mod", "canale", "lfe"):
@@ -576,7 +576,7 @@ def _sunet(r, analiza, C, online=None):
 
 
 def date(session, cate_epg=3, analiza=None, acum=None):
-	"""Toate datele postului care merge, ca dictionar de valori Python (si pentru JSON)."""
+	"""All data of the running station, as a Python dictionary of values (also for JSON)."""
 	ref, ref_text = ref_curenta(session)
 	try:
 		service = session.nav.getCurrentService()
@@ -618,8 +618,8 @@ def date(session, cate_epg=3, analiza=None, acum=None):
 
 
 def rapid(d, session, analiza=None, acum=None, cu_rds=False):
-	"""Partea care se schimba des, peste datele `d` de la ultimul date(): semnalul, sunetul din analizor si cat a
-	trecut din emisiunea de acum; cu cu_rds=True si textul radio. Fara cautari in EPG (acelea le face date())."""
+	"""The part that changes frequently, over the `d` data from the last date(): signal, sound from the analyzer, and
+	elapsed time of the current program; with cu_rds=True and radio text. No EPG searches (those are done by date())."""
 	if acum is None:
 		acum = time.time()
 	d = dict(d)
@@ -638,7 +638,7 @@ def rapid(d, session, analiza=None, acum=None, cu_rds=False):
 	d["adresa"] = adresa_publica(d.get("ref", u"")) if _u(d.get("ref")).startswith("4097:") else u""
 	d["sunet"] = _sunet(r, analiza, C, date_online(service))
 	d["analiza"] = analiza or {}
-	# textul unui post al unui loc nu vine prin evUpdatedRadioText: se citeste la fiecare improspatare, numai din memoria extensiei
+	# The text of a station from a location does not come via evUpdatedRadioText: it is read at every refresh, only from the extension memory.
 	din_loc = _rds_din_loc(service)
 	if din_loc is not None:
 		d["rds"] = din_loc
@@ -660,8 +660,8 @@ def rapid(d, session, analiza=None, acum=None, cu_rds=False):
 
 
 def cu_receptie_flux(d, receptie):
-	"""Completeaza datele din copia in memorie a purtatorului DAB al acestui SID.
-	Fara citirea fisierului comun al skinului, care poate fi al altui post.
+	"""Completes data from the memory copy of the DAB carrier of this SID. Without
+	reading the common skin file, which may belong to another station.
 	"""
 	if not receptie or receptie.get("sref_redat") != d.get("ref"):
 		return d
@@ -698,10 +698,10 @@ def cu_receptie_flux(d, receptie):
 
 
 def semnal_acum(session):
-	"""Semnalul canalului care merge, scurt, pentru pagina de start din web (GET /api/statusinfo): {"putere",
-	"calitate"} in procente sau None, „text” (randul de langa bare, ca pe ecranul radio: tunerul purtatorului, sistemul,
-	„fără semnal” / „fără date de la tuner”) si „slab”. Aceleasi valori ca barele SEMNAL si CALITATE de pe televizor;
-	la un post DAB+ / program DVB-T2 prin releu, ale tunerului care tine purtatorul. Fara EPG si fara RDS."""
+	"""Signal of the running channel, short, for the web start page (GET /api/statusinfo): {"power",
+	"quality"} in percent or None, "text" (row next to the bars, like on the radio screen: carrier tuner, system, "no
+	signal" / "no data from tuner") and "weak". Same values as the SIGNAL and QUALITY bars on the TV; for a DAB+
+	station / DVB-T2 program via relay, those of the tuner holding the carrier. No EPG and no RDS."""
 	ref, ref_text = ref_curenta(session)
 	try:
 		service = session.nav.getCurrentService()
@@ -711,8 +711,8 @@ def semnal_acum(session):
 	C = _C()
 	if service is None or C is None or not ref_text:
 		return rez
-	# redarea unui fisier (inregistrare, film): nu e semnal de tuner; nimic, ca pe televizor (skinul acopera casetele
-	# SEMNAL / CALITATE cu HdsInfo IsFile). Timeshift-ul ramane pe canal, cu semnalul tunerului.
+	# File playback (recording, movie): no tuner signal; nothing, like on the TV (skin covers SIGNAL / QUALITY
+	# boxes with HdsInfo IsFile). Timeshift remains on the channel, with the tuner signal.
 	if este_fisier(ref_text):
 		return rez
 	try:
@@ -727,27 +727,27 @@ def semnal_acum(session):
 
 
 def este_fisier(ref_text):
-	"""Referinta unui fisier de pe disc (inregistrare, film): calea, in campul 11, incepe cu /."""
+	"""Reference of a file on disk (recording, movie): the path, in field 11, starts with /."""
 	f = _u(ref_text).split(u":")
 	return len(f) > 10 and f[10].startswith(u"/")
 
 
 def este_post_radio(service, ref_text):
-	"""Un post de radio pentru ecranul radio: DVB (tip de serviciu 2 sau 0x0A), DAB sau flux doar audio, dupa
-	clasificarea barei; nu fisierele si inregistrarile de pe disc (acelea le reda playerul lor)."""
+	"""A radio station for the radio screen: DVB (service type 2 or 0x0A), DAB, or audio-only stream, according
+	to the bar classification; not files and recordings on disk (those are played by their player)."""
 	if este_fisier(ref_text):
 		return False
 	return este_radio(service, ref_text)
 
 
-# ---------------------------------------------------------------- textele de pe ecran (aceleasi si in web)
+# ---------------------------------------------------------------- on-screen texts (same in web)
 
 def N_(text):
-	"""Marcaj pentru xgettext, fara efect: textul se traduce la folosire."""
+	"""Marker for xgettext, no effect: text is translated upon use."""
 	return text
 
 
-# „joint stereo” e un fel de codare a sunetului stereo; pentru om e tot stereo
+# "joint stereo" is a type of stereo sound encoding; for humans, it is still stereo.
 MODURI_TEXT = {
 	"stereo": N_("stereo"),
 	"joint_stereo": N_("stereo"),
@@ -769,7 +769,7 @@ def text_nume(d):
 
 
 def text_detalii(d):
-	"""Furnizorul si numarul din lista (satelitul are randul lui, jos: text_satelit)."""
+	"""Provider and list number (satellite has its own row, bottom: text_satelit)."""
 	parti = []
 	if d.get("furnizor"):
 		parti.append(d["furnizor"])
@@ -779,11 +779,11 @@ def text_detalii(d):
 
 
 def text_satelit(d):
-	"""Numele satelitului cu pozitia (sau cablu / terestru), scris o singura data pe ecran."""
+	"""Satellite name with position (or cable / terrestrial), written once on the screen."""
 	rec = d.get("receptie") or {}
 	if rec.get("satelit") or rec.get("pozitie"):
 		return rec.get("satelit") or rec.get("pozitie")
-	# un post dintr-un loc adaugat de o extensie: eticheta locului (Online), ca in lista
+	# A station from a location added by an extension: location label (Online), as in the list.
 	try:
 		from Components.HdsLocuriLista import locCanal
 		campuri = _u(d.get("ref") or u"").split(u":")
@@ -794,7 +794,7 @@ def text_satelit(d):
 
 
 def text_sunet(d):
-	"""MP2, 256 kbit/s, 48 kHz, stereo, limba ron."""
+	"""MP2, 256 kbit/s, 48 kHz, stereo, language ron."""
 	s = d.get("sunet") or {}
 	parti = []
 	if s.get("codec"):
@@ -819,8 +819,8 @@ def text_sunet(d):
 
 
 def text_transponder(d):
-	"""11623 MHz, verticală, SR 27500, FEC 3/4 (polarizarea in cuvinte, in limba ecranelor; SR si FEC sunt
-	prescurtarile folosite peste tot pentru rata de simboluri si corectia erorilor)."""
+	"""11623 MHz, vertical, SR 27500, FEC 3/4 (polarization in words, in the screen language; SR and FEC
+	are the abbreviations used everywhere for symbol rate and error correction)."""
 	if d.get("adresa"):
 		return _t("Sursa: %s") % d["adresa"]
 	rec = d.get("receptie") or {}
@@ -838,10 +838,10 @@ def text_transponder(d):
 
 
 def text_semnal(d):
-	"""Randul de langa barele SEMNAL si CALITATE: „DVB-S2 8PSK, 12,4 dB, liber” (procentele le arata barele).
-	Fara semnal: „fără semnal”; fara tuner (acordare esuata, emulator): „fără date de la tuner”. La un post DAB+ /
-	program DVB-T2 prin releu: „Tunerul A, DVB-S QPSK, liber” (tunerul care tine purtatorul), iar cand controlorul nu a
-	dat inca semnalul, „fără date de la tuner” (niciodata „fără semnal” din zerourile canalului fara tuner)."""
+	"""Row next to the SIGNAL and QUALITY bars: "DVB-S2 8PSK, 12.4 dB, free" (percentages are shown by the bars).
+	No signal: "no signal"; no tuner (tuning failed, emulator): "no data from tuner". For a DAB+ station / DVB-T2
+	program via relay: "Tuner A, DVB-S QPSK, free" (the tuner holding the carrier), and when the controller has not yet
+	provided the signal, "no data from tuner" (never "no signal" from the zeros of the channel without a tuner)."""
 	rec = d.get("receptie") or {}
 	sem = d.get("semnal") or {}
 	parti = []
@@ -863,8 +863,8 @@ def text_semnal(d):
 
 
 def etichete_semnal():
-	"""Cuvintele barelor SEMNAL si CALITATE, aceleasi ca pe bara de la TV (Converter/HdsCommon, cheile „signal” si
-	„quality”, cu majuscule)."""
+	"""Words for the SIGNAL and QUALITY bars, same as on the TV bar (Converter/HdsCommon, keys "signal" and
+	"quality", in uppercase)."""
 	C = _C()
 	if C is not None:
 		try:
@@ -877,7 +877,7 @@ def etichete_semnal():
 
 
 def procente_semnal(d):
-	"""(semnalul, calitatea) in procente 0-100, ca barele de la TV; None unde tunerul nu da valoarea."""
+	"""(signal, quality) in percent 0-100, like the TV bars; None where the tuner does not provide the value."""
 	sem = d.get("semnal") or {}
 
 	def _p(v):
@@ -914,8 +914,8 @@ def text_urmatoare(ev):
 
 
 def text_bare(analiza, fel_vizualizator):
-	"""De ce nu sunt bare, intr-o fraza simpla; gol cand barele merg (pe orice format de sunet) sau vizualizatorul e
-	oprit."""
+	"""Why there are no bars, in a simple sentence; empty when bars are working (on any sound format) or the visualizer is
+	off."""
 	if fel_vizualizator == "oprit":
 		return u""
 	stare = (analiza or {}).get("stare")
@@ -931,16 +931,16 @@ def text_bare(analiza, fel_vizualizator):
 
 
 def text_bare_detaliu(analiza, fel_vizualizator):
-	"""Randul mic de sub text_bare. Barele merg pe orice format de sunet, deci nu mai e nimic de explicat: gol."""
+	"""Small row below text_bare. Bars work on any sound format, so nothing more to explain: empty."""
 	return u""
 
 
-# ---------------------------------------------------------------- postul urmator din lista radio
+# ---------------------------------------------------------------- next station in radio list
 
 
 def vecin(ref_text, directie, config=None):
-	"""Referinta postului urmator (directie 1) sau anterior (-1) din lista radio aleasa ultima data
-	(config.radio.lastroot), sarind peste separatoare si dosare, cu intoarcere la capat. None daca nu se poate."""
+	"""Reference of the next station (direction 1) or previous (-1) from the last chosen radio
+	list (config.radio.lastroot), skipping separators and folders, with wrap-around. None if not possible."""
 	try:
 		if config is None:
 			from Components.config import config

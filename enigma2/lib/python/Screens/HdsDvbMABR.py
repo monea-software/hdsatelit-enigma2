@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""HdsDvbMABR.py — Ecran configurare DVB-MABR (IP Multicast ABR) in imaginea HDSatelit.
+"""HdsDvbMABR.py — DVB-MABR (IP Multicast ABR) configuration screen in the HDSatelit image.
 
-Scris de la zero.
-Accesat din meniu: Settings → Internet Sources → DVB-MABR (IP Multicast).
+Written from scratch.
+Accessed from menu: Settings → Internet Sources → DVB-MABR (IP Multicast).
 """
 from __future__ import absolute_import, unicode_literals
 from Screens.Screen import Screen
@@ -13,8 +13,8 @@ from Components.Label import Label
 from Components.MenuList import MenuList
 from Components.Button import Button
 
-# Citirea si scrierea /etc/enigma2/hdsmabr.conf, verificarea unui grup nou si cautarea SAP stau in
-# Components/HdsMabrSetari.py, aceleasi pentru acest ecran si pentru pagina web /mabr (HdsWebControl/internet_web.py).
+# Reading and writing /etc/enigma2/hdsmabr.conf, checking a new group and searching for SAP stay in
+# Components/HdsMabrSetari.py, the same for this screen and for the web page /mabr (HdsWebControl/internet_web.py).
 from Components import HdsMabrSetari as S
 
 CALE_CONFIG_MABR = S.CALE_CONFIG
@@ -29,7 +29,7 @@ def _scrie_config_mabr(config):
 
 
 class HdsDvbMABRSetup(Screen):
-    """Configurare DVB-MABR: grupuri multicast manuale + autodiscover SAP."""
+    """DVB-MABR configuration: manual multicast groups + SAP autodiscover."""
 
     skin = """
         <screen name="HdsDvbMABRSetup" resolution="1920,1080" position="center,center" size="800,540" title="DVB-MABR: IP Multicast">
@@ -46,7 +46,7 @@ class HdsDvbMABRSetup(Screen):
     def __init__(self, session):
         Screen.__init__(self, session)
         self._config     = _citeste_config_mabr()
-        self._sesiuni_live = []   # descoperite prin SAP
+        self._sesiuni_live = []   # discovered via SAP
         self._construieste_lista()
 
         self['stare']          = Label(self._text_stare())
@@ -72,9 +72,9 @@ class HdsDvbMABRSetup(Screen):
         getattr(self, "onLayoutFinish", []).append(self._textMarit)
 
     def _textMarit(self):
-        """Textul marit (Marimea textului peste 100 %, Components/HdsMarireText): eticheta sesiunilor (caseta de 20 px)
-        creste cat randul fontului, iar lista sesiunilor coboara (de la 110 % i se taiau cozile literelor). La 100 % nu se
-        schimba nimic."""
+        """Enlarged text (Text size over 100 %, Components/HdsMarireText): session label (box of 20 px) grows
+        with the font row, and the session list goes down (from 110 % letter tails were cut). At 100 % nothing
+        changes."""
         try:
             from Components import HdsMarireText as MT
             if not MT.marit():
@@ -118,7 +118,7 @@ class HdsDvbMABRSetup(Screen):
             if S.comuta(self._config, valoare):
                 self._reactualizeaza()
         elif tip == 'grup':
-            # Sterge grupul selectat, dupa o intrebare cu Nu ales dinainte (ca pagina web /mabr, stergerea in doi pasi)
+            # Deletes the selected group, after a question with No pre-selected (like web page /mabr, two-step deletion)
             from Screens.MessageBox import MessageBox
             self.session.openWithCallback(lambda da, i=valoare: self._stergeGrup(i, da), MessageBox,
                 _('Ștergi grupul multicast?') + '\n' + selectat[0].strip(), MessageBox.TYPE_YESNO, default=False)
@@ -130,24 +130,24 @@ class HdsDvbMABRSetup(Screen):
             self._reactualizeaza()
 
     def _deschide_adauga(self):
-        """HDSatelit: era doar un mesaj de stare, autorul
-        insusi lasase comentariul 'Placeholder' -- niciun dialog real. Tastatura virtuala, acelasi
-        tipar ca la ScanerSatelit/HdsDvbI."""
+        """HDSatelit: it was just a status message, the
+        author himself had left the comment 'Placeholder' -- no real dialog. Virtual keyboard, same
+        pattern as at ScanerSatelit/HdsDvbI."""
         from Screens.VirtualKeyBoard import VirtualKeyBoard
         self.session.openWithCallback(self._dupa_adauga, VirtualKeyBoard,
             title=_('Grup multicast (adresa:port), ex. 239.1.1.1:9000'), text='239.')
 
     def _dupa_adauga(self, text=None):
         if text is None:
-            return   # anulat din tastatura virtuala
+            return   # cancelled from virtual keyboard
         reusit, mesaj = S.adaugaGrup(self._config, text)
         self['sesiuni'].setText(mesaj)
         if reusit:
             self._reactualizeaza()
 
     def cauta_sap(self):
-        """Porneste descoperirea SAP pe un fir separat (Components/HdsMabrSetari.cauta) si afiseaza sesiunile gasite;
-        rezultatul vine pe firul enigma2."""
+        """Starts SAP discovery on a separate thread (Components/HdsMabrSetari.search) and displays found sessions;
+        result comes on thread enigma2."""
         self['sesiuni'].setText(_('Se caută sesiuni MABR în rețea (5 secunde)...'))
         S.cauta(self._config.get('interfata', ''), la_gata=self._sesiuni_gasite)
 
@@ -164,7 +164,7 @@ class HdsDvbMABRSetup(Screen):
         try:
             self['sesiuni'].setText(text)
         except Exception:
-            pass   # ecranul s-a inchis intre timp
+            pass   # screen closed in the meantime
 
     def salveaza(self):
         _scrie_config_mabr(self._config)

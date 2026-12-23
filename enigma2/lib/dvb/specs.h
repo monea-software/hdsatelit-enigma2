@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #ifndef __lib_dvb_specs_h
 #define __lib_dvb_specs_h
 
@@ -124,8 +124,8 @@ public:
 	}
 };
 
-/* AIT-ul HbbTV (lib/dvb/hdsait.h): table_id 0x74, table_id_extension = test_application_flag 0 + application_type
-   0x0010; fara limita de timp (un PID AIT anuntat, dar inca gol, se asteapta cat ruleaza canalul) */
+/* HbbTV AIT (lib/dvb/hdsait.h): table_id 0x74, table_id_extension = test_application_flag 0 + application_type 0x0010;
+   no time limit (an AIT PID is announced but still empty, waiting while the channel is running) */
 struct eDVBAITSpec
 {
 	eDVBTableSpec m_spec;

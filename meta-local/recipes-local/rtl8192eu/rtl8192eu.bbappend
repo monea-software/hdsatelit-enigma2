@@ -9,7 +9,11 @@
 KCFLAGS:append:u57 = " -mlong-calls"
 KCFLAGS:append:u571 = " -mlong-calls"
 KCFLAGS:append:u53 = " -mlong-calls"
+KCFLAGS:append:u55 = " -mlong-calls"
 
 # ZER1: deja n in sursa; pastrat explicit pentru urmatoarele revizii.
 PR:append = ".hdszer1"
 EXTRA_OEMAKE:append = " CONFIG_RTW_DEBUG=n"
+
+
+require recipes-local/hds-mv200/abi.inc

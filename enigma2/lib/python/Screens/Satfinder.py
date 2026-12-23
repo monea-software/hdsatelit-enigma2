@@ -2,33 +2,33 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Satfinder.py - ecranul „Găsire semnal” (MENU > Orientarea și setarea antenei > Găsire semnal).
+# Satfinder.py - "Signal finder" screen (MENU > Antenna setup and orientation > Signal finder).
 #
-# Ecranul e subțire: lista de câmpuri, tastele și afișarea. Tot ce ține de tuner (luarea lui, oprirea și punerea la
-# loc a canalului, acordul DVB-S / DVB-S2, așteptarea motorului, citirea semnalului, verdictul, textele) e în
-# Components/HdsGasireSemnal.py, pe care îl folosește și pagina web. Clasa și skinName rămân „Satfinder”, deci
-# data/menu.xml și skinul nu se schimbă.
+# The screen is thin: list of fields, keys and display. Everything related to the tuner (grabbing it, stopping and
+# putting back the channel, DVB-S / DVB-S2 tuning, motor wait, signal reading, verdict, texts) is in
+# Components/HdsGasireSemnal.py, which the web page also uses. The class and skinName remain "Satfinder", so
+# data/menu.xml and the skin do not change.
 #
-# Pornire: se deschide măsurând transponderul canalului de pe ecran (citit înainte de orice oprire), deci „Semnal
-# prins” apare din prima dacă antena e în regulă. Canalul se oprește numai dacă ține tunerul și pornește la loc la
-# ieșire. Butonul verde duce transponderul în scanerul de satelit (Screens/ScanerSatelit.py, felul „manual”).
-# Motorul nu se comandă de aici: comenzile stau în „Rotirea antenei” (un singur drum spre un loc). Cât e deschis
-# ecranul, panoul automat al motorului stă ascuns, ca să nu acopere lista, barele și întrebările.
+# Boot: opens by measuring the transponder of the channel on screen (read before any stop), so "Signal locked" appears
+# from the start if the antenna is okay. The channel stops only if it holds the tuner and restarts upon exit. The green
+# button takes the transponder to the satellite scanner (Screens/ScanerSatelit.py, "manual" type). The motor is
+# not controlled from here: commands stay in "Antenna rotation" (a single trip to a location). While the screen is
+# open, the automatic motor panel stays hidden, so it does not cover the list, bars and questions.
 #
-# GST7: si tunerele terestre (DVB-T/T2) si de cablu (DVB-C). Pe ele, in locul randurilor Satelit si Transponder sta
-# un singur rand, „Frecvența”, cu lista regiunii sau a furnizorului din Setari tuner (HdsGasireSemnal.frecvente_tc)
-# si „Introdus de mână”; verdele duce frecventa in scanerul terestru sau de cablu, felul „manual”. Un receptor numai
-# cu tunere de satelit vede ecranul ca pana acum.
+# GST7: terrestrial (DVB-T/T2) and cable (DVB-C) tuners too. On them, instead of the Satelit and Transponder rows, there
+# is a single row, "Frequency", with the region or provider list from Tuner settings (HdsGasireSemnal.frecvente_tc)
+# and "Manual entry"; green takes the frequency to the terrestrial or cable scanner, "manual" type. A receiver with
+# only satellite tuners sees the screen as before.
 #
-# Ecranul spune modulului cine="ecran" la fiecare cerere; orice alt apelant (pagina web) primește refuz cât e
-# deschis ecranul (Masurare, în Components/HdsGasireSemnal.py).
+# The screen tells the module who="screen" at every request; any other caller (web page) receives a refusal while the
+# screen is open (Measurement, in Components/HdsGasireSemnal.py).
 #
-# GSW2 (Eduard 27.11.2026): pe transponderul programului de acum măsurarea citește tunerul programului și nu îl
-# oprește (modul A, în modul); primul rând, „Transponderul canalului de acum”, alege cu OK satelitul și transponderul
-# programului și pornește măsurarea; fără program de satelit (IPTV) ecranul pornește pe satelitul pe care stă antena
-# (HdsGasireSemnal.pozitie_implicita), nu pe primul din listă; un satelit în afara cursei motorului, prea jos sau sub
-# orizont se acordează direct, iar motivul stă într-un rând sub listă (HdsGasireSemnal.text_departe; ANT0712A, cererea:
-# "Pe receptor nu mișcă nicio antenă fără un «Da». Mișcă ce vrei").
+# GSW2 (Eduard 27.11.2026): on the current program's transponder, the measurement reads the program's tuner and does
+# not stop it (mode A, in mode); first row, "Current channel transponder", selects the satellite and transponder of the program
+# with OK and starts the measurement; without a satellite program (IPTV), the screen starts on the satellite where the dish
+# is (HdsGasireSemnal.pozitie_implicita), not the first in the list; a satellite outside the motor range, too low or below
+# the horizon, tunes directly, and the reason is in a row below the list (HdsGasireSemnal.text_departe; ANT0712A, request: "On
+# the receiver, no dish moves without a 'Yes'. Move what you want").
 
 from Screens.Screen import Screen
 from Components.ConfigList import ConfigListScreen
@@ -41,14 +41,14 @@ from Components import HdsGasireSemnal
 from enigma import eTimer
 
 MANUAL = "manual"
-PRAG_ALEGERE = 6              # listele mai lungi se aleg dintr-o fereastră (OK), ca în scaner
-INTARZIERE_ACORD_MS = 400     # apăsările repetate pe stânga/dreapta nu fac zece acorduri
+PRAG_ALEGERE = 6              # longer lists are chosen from a window (OK), as in the scanner
+INTARZIERE_ACORD_MS = 400     # repeated presses on left/right do not perform ten tunings
 
 
 class SursaSemnal(Source):
-	"""Sursa barelor din skin: convertorul FrontendInfo citește snr, snr_db, agc, ber, lock, frontend_type,
-	slot_number. Se umple din starea măsurării, fără a doua citire a frontendului. Fiecare ecran își face
-	instanța lui: la închidere enigma2 cheamă destroy(), iar Source.destroy() golește obiectul."""
+	"""Source of bars in skin: converter FrontendInfo reads snr, snr_db, agc, ber, lock, frontend_type,
+	slot_number. It fills from the measurement state, without a second frontend read. Each screen makes its
+	own instance: upon closing, enigma2 calls destroy(), and Source.destroy() clears the object."""
 
 	def __init__(self):
 		Source.__init__(self)
@@ -62,7 +62,7 @@ class SursaSemnal(Source):
 		self.ber = stare.get("ber")
 		self.lock = bool(stare.get("blocat"))
 		self.snr_db = None
-		# GST7: la terestru si cablu, felul tunerului si calitatea in dB cand tunerul o da (sutimi, ca FrontendInfo)
+		# GST7: for terrestrial and cable, tuner type and quality in dB when the tuner provides it (hundredths, like FrontendInfo)
 		self.frontend_type = {"T": "DVB-T", "C": "DVB-C"}.get(stare.get("fel"), "DVB-S")
 		if stare.get("calitate_db_tc") is not None:
 			self.snr_db = int(round(stare["calitate_db_tc"] * 100))
@@ -73,11 +73,11 @@ class SursaSemnal(Source):
 
 
 def _panouMotor(ascuns):
-	"""Panoul automat al motorului (Screens/HdsDishMotor.py, pus peste program de InfoBar) ar ieși peste listă, peste
-	bare și peste întrebarea de la ieșire cât se rotește antena. Cât e deschis ecranul îl cerem ascuns prin
-	Components/HdsMotorStare.py (panou_automat_oprit), pe care panoul îl citește la fiecare bătaie; cererea e a
-	noastră („gasire_semnal”), deci nu o atinge pe a ecranului „Rotirea antenei”. Importul e păzit: cu un
-	HdsMotorStare fără funcție, ecranul merge mai departe, doar cu panoul peste el."""
+	"""Automatic motor panel (Screens/HdsDishMotor.py, placed over the program by InfoBar) would come out over the list, over
+	the bars, and over the exit question while the dish rotates. While the screen is open, we request it hidden
+	via Components/HdsMotorStare.py (panou_automat_oprit), which the panel reads at every beat; the request is ours
+	("gasire_semnal"), so it doesn't touch the "Antenna setup" screen's request. The import is guarded: with a
+	HdsMotorStare without function, the screen continues, only with the panel over it."""
 	try:
 		from Components.HdsMotorStare import panou_automat_oprit
 	except ImportError:
@@ -93,7 +93,7 @@ class Satfinder(ConfigListScreen, Screen):
 		self.masurare = HdsGasireSemnal.masurare()
 		self.tunere = HdsGasireSemnal.tunere()
 		self.cTuner = self.cSatelit = self.cTransponder = None
-		self.cListaTC = None          # GST7: randul „Frecvența” al unui tuner terestru sau de cablu
+		self.cListaTC = None          # GST7: "Frequency" row of a terrestrial or cable tuner
 		self._frecventeTC = []
 		self._transpondere = []
 		self._sarite = 0
@@ -108,28 +108,28 @@ class Satfinder(ConfigListScreen, Screen):
 		self._valori = {}
 		self._fereastraCanale = None
 		self._textCanale = None
-		self._program = None          # GSW2: programul de acum (citit la deschidere, înainte de orice oprire)
+		self._program = None          # GSW2: current program (read at opening, before any stop)
 		self.cProgram = None
 		self._motorDeschis = False
 
 		if self.tunere:
 			self._creeazaCampurile()
-		# „areSateliti”: un tuner pe care se poate masura (de satelit cu sateliti, sau terestru, sau de cablu)
+		# „areSateliti”: a tuner on which one can measure (satellite with satellites, or terrestrial, or cable)
 		areSateliti = any(t["sateliti"] or t.get("fel", "S") != "S" for t in self.tunere)
 
 		self["header"] = Label("")
 		self["description"] = Label("")
-		# Label, nu StaticText: panoul HdsCadru1776 arată textul unui StaticText numai pe ecranele cu ScreenPath.
-		# Verde și galben există când măcar un tuner are sateliți; pe un tuner fără sateliți ales din rândul Tuner
-		# spun de ce nu fac nimic (_faraSateliti).
+		# Label, not StaticText: panel HdsCadru1776 shows the text of a StaticText only on screens with ScreenPath. Green
+		# and yellow exist when at least one tuner has satellites; on a tuner without satellites chosen from the Tuner row,
+		# I say why I do nothing (_faraSateliti).
 		self["key_red"] = Label(_("Închide"))
 		if areSateliti:
 			self["key_green"] = Label(_("Caută canale"))
 			self["key_yellow"] = Label(_("Acordează din nou"))
-			# TRL6: canalele de pe transponderul prins (PAT si SDT), fara scanare si fara salvare
+			# TRL6: channels on the locked transponder (PAT and SDT), without scanning and without saving
 			self["key_blue"] = Label(_("Canalele de aici"))
 		if areSateliti:
-			# fără tuner de satelit setat barele nu apar deloc (conditional="Frontend" în skin), deci nici „N/A”
+			# without a satellite tuner set, the bars do not appear at all (conditional="Frontend" in skin), so neither does "N/A"
 			self["Frontend"] = SursaSemnal()
 		self["postext"] = StaticText(_("Antena:"))
 		self["pos"] = StaticText("")
@@ -138,8 +138,8 @@ class Satfinder(ConfigListScreen, Screen):
 		self["onidtext"] = StaticText(_("ON ID:"))
 		self["onid"] = StaticText("")
 
-		# Orice actiune din harti are functie, altfel jurnalul scrie "unknown action" (albastrul: canalele de pe
-		# transponder, TRL6; motorul se comanda din "Rotirea antenei").
+		# Any action from maps has a function, otherwise the log writes "unknown action" (blue: channels on
+		# transponder, TRL6; motor is controlled from "Antenna setup").
 		self["actions"] = ActionMap(["OkCancelActions", "ColorActions"], {
 			"ok": self.keyOk,
 			"cancel": self.keyCancel,
@@ -164,9 +164,9 @@ class Satfinder(ConfigListScreen, Screen):
 		self.onHide.append(lambda: self._bip.actualizeaza({}, False))
 		self.onShow.append(lambda: self._laStare(self.masurare.stare()))
 
-	# ---------------------------------------------------------------- câmpurile
+	# ---------------------------------------------------------------- fields
 	def _creeazaCampurile(self):
-		# transponderul canalului de pe ecran, citit acum, înainte ca măsurarea să oprească ceva
+		# channel transponder from the screen, read now, before the measurement stops anything
 		tpInitial, tunerInitial = None, self.tunere[0]
 		try:
 			self._program = HdsGasireSemnal.program_acum(self.tunere)
@@ -199,11 +199,11 @@ class Satfinder(ConfigListScreen, Screen):
 	def _creeazaManual(self):
 		def alegeri(lista):
 			return [(str(cod), nume) for cod, nume in lista]
-		# numerele se scriu ca in setarile imaginii (ConfigNumber): la intrarea pe rand tot numarul e ales, prima cifra
-		# tastata incepe un numar nou, fara zerouri in fata (2200 peste 22000: "2200", nu Stanga de 5 ori si "02200");
-		# Stanga / Dreapta muta cursorul pentru o singura cifra. Zero si rata pe care tunerul nu o primeste le refuza
-		# HdsGasireSemnal.transponder_din_campuri, cu textul lui. Ecranul nu are HelpWindow si VKeyIcon, deci
-		# ConfigListScreen.handleInputHelpers nu cauta fereastra literelor (pe care ConfigNumber nu o face).
+		# numbers are written as in image settings (ConfigNumber): upon entering the row, the whole number is selected, the first
+		# digit typed starts a new number, without leading zeros (2200 over 22000: "2200", not Left of 5 times and "02200");
+		# Left / Right moves the cursor for a single digit. Zero and rate that the tuner does not accept are refused by
+		# HdsGasireSemnal.transponder_din_campuri, with its text. The screen does not have HelpWindow and VKeyIcon, so
+		# ConfigListScreen.handleInputHelpers does not look for the letter window (which ConfigNumber does not make).
 		self.cFrecventa = ConfigNumber(default=11766)
 		self.cRata = ConfigNumber(default=27500)
 		self.cPol = ConfigSelection(choices=alegeri(HdsGasireSemnal.polarizari()), default="0")
@@ -213,8 +213,8 @@ class Satfinder(ConfigListScreen, Screen):
 		self.cFecS2 = ConfigSelection(choices=alegeri(HdsGasireSemnal.fec_dvbs2()), default="3")
 		self.cRolloff = ConfigSelection(choices=alegeri(HdsGasireSemnal.rolloffuri()), default="0")
 		self.cPilot = ConfigSelection(choices=alegeri(HdsGasireSemnal.piloti()), default="2")
-		# fluxul unui transponder multistream (DVB-S2, numai pe un tuner care il poate alege): aceleasi randuri si texte
-		# ca la cautarea cu date introduse manual (Screens/ScanerSatelit.py); fluxul gol = numai codul PLS
+		# stream of a multistream transponder (DVB-S2, only on a tuner that can select it): same rows and texts as
+		# searching with manually entered data (Screens/ScanerSatelit.py); empty stream = PLS code only
 		from Screens import ScanerSatelit as S
 		self.cMultistream = ConfigSelection(choices=list(S.DA_NU), default="0")
 		self.cIsi = ConfigSelection(choices=[("", "-")] + [(str(i), str(i)) for i in range(S.ISI_MAX + 1)], default="")
@@ -223,7 +223,7 @@ class Satfinder(ConfigListScreen, Screen):
 		self.cT2mi = ConfigSelection(choices=list(S.DA_NU), default="0")
 		self.cT2miPlp = ConfigNumber(default=0)
 		self.cT2miPid = ConfigNumber(default=4096)
-		# GST7: frecventa terestra sau de cablu scrisa de mana (MHz), latimea si sistemul (PLP automat), rata si QAM
+		# GST7: manually entered terrestrial or cable frequency (MHz), bandwidth and system (automatic PLP), rate and QAM
 		self.cFrecventaTC = ConfigNumber(default=474)
 		self.cLatime = ConfigSelection(choices=alegeri(HdsGasireSemnal.latimi()), default="0")
 		self.cSistemT = ConfigSelection(choices=alegeri(HdsGasireSemnal.sisteme_terestre()), default="1")
@@ -232,7 +232,7 @@ class Satfinder(ConfigListScreen, Screen):
 
 	def _pregatesteTuner(self, tpInitial=None, pozInitiala=None):
 		t = self._tunerCurent()
-		# DVB-S2 se poate alege numai dacă tunerul îl are
+		# DVB-S2 can be chosen only if the tuner has it
 		self.cSistem.setChoices([(str(c), n) for c, n in HdsGasireSemnal.sisteme(t["s2"])], default="0")
 		self.cListaTC = None
 		if t.get("fel", "S") != "S":
@@ -254,6 +254,7 @@ class Satfinder(ConfigListScreen, Screen):
 		self._pregatesteSatelit(tpInitial)
 
 	def _pregatesteSatelit(self, tpInitial=None):
+		self.cProbaLnb = ConfigSelection(choices=HdsGasireSemnal.probe_lnb(), default="")
 		t = self._tunerCurent()
 		poz = int(self.cSatelit.value)
 		self._transpondere, self._sarite = HdsGasireSemnal.transpondere(poz, t["s2"], t.get("ms", True))
@@ -273,7 +274,7 @@ class Satfinder(ConfigListScreen, Screen):
 			self._umpleManual(self._tpAles)
 
 	def _pregatesteTC(self, tpInitial=None):
-		"""Randul „Frecvența” al tunerului terestru sau de cablu: lista din Setari tuner, apoi „Introdus de mână”."""
+		"""Frequency row for terrestrial or cable tuner: list from Tuner settings, then "Manual entry"."""
 		t = self._tunerCurent()
 		self._frecventeTC, _nume = HdsGasireSemnal.frecvente_tc(t["slot"], t["fel"])
 		alegeri = [(str(i), e["text"]) for i, e in enumerate(self._frecventeTC)]
@@ -328,7 +329,7 @@ class Satfinder(ConfigListScreen, Screen):
 		self.cT2miPid.value = t2mi.get("t2mi_pid", 4096)
 
 	def _randuriFlux(self, lista):
-		"""Randurile fluxului, sub Pilot: numai la DVB-S2 si pe un tuner care poate alege fluxul."""
+		"""Stream rows, under Pilot: only for DVB-S2 and on a tuner capable of stream selection."""
 		if not self._tunerCurent().get("ms"):
 			return
 		lista.append(getConfigListEntry(_("Multistream"), self.cMultistream))
@@ -357,8 +358,9 @@ class Satfinder(ConfigListScreen, Screen):
 			elif self.cSatelit is not None:
 				lista.append(getConfigListEntry(_("Satelit"), self.cSatelit))
 				lista.append(getConfigListEntry(_("Transponder"), self.cTransponder))
+				lista.append(getConfigListEntry(_("Probă LNB"), self.cProbaLnb))
 				if self.cTransponder.value == MANUAL:
-					# aceleași texte ca în scanerul în care duce verdele (Screens/ScanerSatelit.py)
+					# same texts as in the scanner that the green button leads to (Screens/ScanerSatelit.py)
 					lista.append(getConfigListEntry(_("Frecvența (MHz)"), self.cFrecventa))
 					lista.append(getConfigListEntry(_("Rata de simbol (kSymb/s)"), self.cRata))
 					lista.append(getConfigListEntry(_("Polarizare"), self.cPol))
@@ -382,7 +384,7 @@ class Satfinder(ConfigListScreen, Screen):
 		self._tineMinteValorile()
 
 	def _tpDinCampuri(self):
-		"""(tp, extra, eroare) din câmpuri: transponderul ales din listă sau cel bătut de mână, exact cum e bătut."""
+		"""(tp, extra, error) from fields: the transponder chosen from the list or the one entered manually, exactly as entered."""
 		t = self._tunerCurent()
 		if self.cListaTC is not None:
 			extra = {"tsid": -1, "onid": -1, "sarite": 0, "fara_lista": False}
@@ -395,7 +397,7 @@ class Satfinder(ConfigListScreen, Screen):
 		poz = int(self.cSatelit.value)
 		if self.cTransponder.value != MANUAL:
 			e = self._transpondere[int(self.cTransponder.value)]
-			return e["tp"], {"tsid": e["tsid"], "onid": e["onid"], "sarite": self._sarite, "fara_lista": False}, \
+			return e["tp"], {"proba_lnb": self.cProbaLnb.value, "tsid": e["tsid"], "onid": e["onid"], "sarite": self._sarite, "fara_lista": False}, \
 				HdsGasireSemnal.refuz_t2mi(e["tp"], t["slot"])
 		s2 = self.cSistem.value == str(HdsGasireSemnal.SISTEM_DVB_S2)
 		valori = {"frecventa": self.cFrecventa.value, "sr": self.cRata.value, "pol": self.cPol.value,
@@ -409,9 +411,9 @@ class Satfinder(ConfigListScreen, Screen):
 		tp, eroare = HdsGasireSemnal.transponder_din_campuri(valori, poz, t["s2"], t.get("ms", True))
 		if not eroare:
 			eroare = HdsGasireSemnal.refuz_t2mi(tp, t["slot"])
-		return tp, {"tsid": -1, "onid": -1, "sarite": self._sarite, "fara_lista": not self._transpondere}, eroare
+		return tp, {"proba_lnb": self.cProbaLnb.value, "tsid": -1, "onid": -1, "sarite": self._sarite, "fara_lista": not self._transpondere}, eroare
 
-	# ---------------------------------------------------------------- măsurarea
+	# ---------------------------------------------------------------- measurement
 	def _pornesteMasurarea(self):
 		if not self.tunere:
 			self.masurare.porneste(None, None, "ecran", self.session)
@@ -425,13 +427,13 @@ class Satfinder(ConfigListScreen, Screen):
 			self.masurare.arata_refuz(eroare, t["slot"], cine="ecran")
 			return
 		self._tpAles = tp
-		# GSW2 D fara intrebare (ANT0712A): spre un satelit departat comanda pleaca direct; modulul tine motivul si il
-		# arata sub lista (Masurare.detalii)
+		# GSW2 D without prompt (ANT0712A): for a distant satellite the command is sent directly; the module keeps the reason and shows
+		# it under the list (Measurement.details)
 		self.masurare.porneste(t["slot"], tp, "ecran", self.session, extra, t["s2"])
 
 	def _laProgram(self):
-		"""GSW2 B: OK pe „Transponderul canalului de acum”: tunerul, satelitul și transponderul programului, apoi
-		măsurarea (pe transponderul lui, fără oprirea programului)."""
+		"""GSW2 B: OK on "Current channel transponder": the tuner, satellite and transponder of the program, then
+		measurement (on its transponder, without stopping the program)."""
 		p = self._program
 		if p is None:
 			return
@@ -456,12 +458,12 @@ class Satfinder(ConfigListScreen, Screen):
 			self.masurare.arata_refuz(eroare, self._tunerCurent()["slot"], cine="ecran")
 			return
 		self._tpAles = tp
-		if self.masurare.tp == tp and self.masurare.faza not in ("oprita", "refuzat"):
+		if self.masurare.aceeasi_masurare(tp, extra) and self.masurare.faza not in ("oprita", "refuzat"):
 			return
 		self.masurare.schimba(tp, extra, cine="ecran")
 
 	def _laStare(self, stare):
-		"""Ascultătorul măsurării: se schimbă pe ecran numai ce s-a schimbat."""
+		"""Measurement listener: only changes are updated on the screen."""
 		detalii = "\n".join(stare["detalii"])
 		if self.tunere and self.cTuner is not None and self._tunerCurent().get("motor"):
 			detalii += "\n" + _("MENU: Rotirea antenei")
@@ -494,13 +496,13 @@ class Satfinder(ConfigListScreen, Screen):
 		if self._bip.eroare and config.usage.hds_finder_bip.value:
 			self["description"].setText(_("Sunetul finderului nu s-a pornit. Bipul este disponibil și în pagina web Găsire semnal.") + "\n" + detalii)
 
-	# ---------------------------------------------------------------- tastele și schimbările
+	# ---------------------------------------------------------------- keys and changes
 	def _tineMinteValorile(self):
 		self._valori = dict((id(x[1]), x[1].value) for x in self["config"].list)
 
 	def changedConfig(self):
-		"""ConfigListScreen o cheamă după orice tastă de pe rând (și după cele care nu schimbă nimic: săgeata în
-		interiorul unui număr, o literă de pe tastatură). Se lucrează numai dacă valoarea chiar s-a schimbat."""
+		"""ConfigListScreen calls it after any key on the row (even those that change nothing: arrow
+		inside a number, a letter on the keyboard). It only works if the value has actually changed."""
 		cur = self["config"].getCurrent()
 		if cur is None:
 			return
@@ -528,6 +530,7 @@ class Satfinder(ConfigListScreen, Screen):
 			self._programeazaAcord()
 			return
 		if obiect is self.cTransponder:
+			self.cProbaLnb.value = ""
 			if self.cTransponder.value == MANUAL and self._tpAles is not None:
 				self._umpleManual(self._tpAles)
 			self._construiesteLista()
@@ -546,8 +549,8 @@ class Satfinder(ConfigListScreen, Screen):
 			self._numericSchimbat = True
 			return
 		if obiect is self.cFrecventa or obiect is self.cRata:
-			# cifrele se bat pe rând: nu se acordează la fiecare cifră (21494 MHz în drum spre 11494), ci la
-			# ieșirea de pe rând sau la OK
+			# digits are entered one by one: it does not tune at every digit (21494 MHz on the way to 11494), but upon
+			# exiting the row or pressing OK
 			self._numericSchimbat = True
 			return
 		if obiect is self.cSistem or obiect is self.cMultistream or obiect is self.cT2mi:
@@ -570,7 +573,7 @@ class Satfinder(ConfigListScreen, Screen):
 			self._laProgram()
 			return
 		if isinstance(obiect, ConfigSelection) and (obiect is self.cSatelit or obiect is self.cTransponder
-				or obiect is self.cListaTC or len(obiect.choices) > PRAG_ALEGERE):
+				or obiect is self.cListaTC or obiect is getattr(self, "cProbaLnb", None) or len(obiect.choices) > PRAG_ALEGERE):
 			self._alege(cur[0], obiect)
 			return
 		self.keyYellow()
@@ -598,8 +601,8 @@ class Satfinder(ConfigListScreen, Screen):
 		self._laSchimbare(obiect)
 
 	def _faraSateliti(self):
-		"""True când tunerul ales nu are niciun satelit (cu mai multe tunere, din rândul Tuner se poate alege unul
-		nesetat): verde și galben nu au ce face și spun de ce, în loc să tacă sub etichetele lor."""
+		"""True when the chosen tuner has no satellite (with multiple tuners, one can choose an unset one from the Tuner
+		row): green and yellow have nothing to do and say why, instead of being silent under their labels."""
 		if self.cSatelit is not None or self.cListaTC is not None:
 			return False
 		if "key_green" in self:
@@ -607,7 +610,7 @@ class Satfinder(ConfigListScreen, Screen):
 		return True
 
 	def keyYellow(self):
-		"""Acordează din nou: câmpurile schimbate se acordează acum; altfel același transponder, încă o dată."""
+		"""Retune: changed fields are now tuned; otherwise the same transponder, once more."""
 		if self._faraSateliti():
 			return
 		tp, extra, eroare = self._tpDinCampuri()
@@ -617,14 +620,14 @@ class Satfinder(ConfigListScreen, Screen):
 			self.masurare.arata_refuz(eroare, self._tunerCurent()["slot"], cine="ecran")
 			return
 		self._tpAles = tp
-		if self.masurare.tp != tp:
+		if not self.masurare.aceeasi_masurare(tp, extra):
 			self.masurare.schimba(tp, extra, cine="ecran")
 		else:
 			self.masurare.reacordeaza(cine="ecran")
 
 	def keyBlue(self):
-		"""Albastru: canalele de pe transponderul prins (nume, TV sau radio, liber sau codat), citite din PAT si SDT,
-		intr-o fereastra; lista de canale a receptorului nu se schimba."""
+		"""Blue: channels on the locked transponder (name, TV or radio, free or encrypted), read from PAT and SDT,
+		in a window; the receiver's channel list does not change."""
 		if self._faraSateliti():
 			return
 		reusit, text = self.masurare.cere_canale(cine="ecran")
@@ -653,9 +656,9 @@ class Satfinder(ConfigListScreen, Screen):
 		self._textCanale = None
 
 	def keyGo(self):
-		"""Verde: duce transponderul de aici în scanerul de satelit, cu toate valorile, felul „manual”.
-		Tunerul se dă înapoi înainte (altfel scanarea nu găsește niciun tuner liber); canalul rămâne oprit și
-		pornește la loc la ieșirea din Găsire semnal."""
+		"""Green: takes the transponder from here into the satellite scanner, with all values, "manual"
+		mode. The tuner is released beforehand (otherwise the scan finds no free tuner); the channel remains
+		stopped and restarts upon exiting Signal Finder."""
 		if self._faraSateliti():
 			return
 		tp, extra, eroare = self._tpDinCampuri()
@@ -677,12 +680,12 @@ class Satfinder(ConfigListScreen, Screen):
 			"rolloff": str(tp["rolloff"]),
 			"pilot": str(tp["pilot"]),
 			"inversare": str(tp["inversion"]),
-			"tip": "1",    # un singur transponder, cel de aici (felul „manual” al scanerului)
+			"tip": "1",    # a single transponder, the one from here (scanner's "manual" mode)
 			"multistream": "0", "is_id": "", "pls_mod": "1", "pls_cod": "0",
 		}
 		ms = HdsGasireSemnal.flux_tp(tp)
 		if ms:
-			# fluxul merge si el in scaner, altfel s-ar cauta purtatoarea fara filtru (alt flux, alte canale)
+			# the stream also goes into the scanner, otherwise it would search for the carrier without a filter (different stream, different channels)
 			config_initial.update({"multistream": "1", "is_id": str(ms["is_id"]) if 0 <= ms["is_id"] <= 255 else "",
 				"pls_mod": str(ms["pls_mode"]), "pls_cod": str(ms["pls_code"])})
 		t2mi = HdsGasireSemnal.t2mi_tp(tp)
@@ -696,8 +699,8 @@ class Satfinder(ConfigListScreen, Screen):
 		self.session.openWithCallback(self._dupaScaner, ScanerSatelit, config_initial=config_initial)
 
 	def _scanerTC(self, tp):
-		"""Verde pe un tuner terestru sau de cablu: frecventa de aici in scanerul lui, felul „manual” (aceleasi chei ca
-		setarile scanerului: frecventa in MHz). La terestrul fara sistem in lista merge sistemul incercat acum."""
+		"""Green on a terrestrial or cable tuner: frequency from here into its scanner, "manual" mode (same keys as scanner
+		settings: frequency in MHz). For terrestrial without a system in the list, the currently attempted system is used."""
 		L = HdsGasireSemnal._liste()
 		if HdsGasireSemnal.fel_tp(tp) == HdsGasireSemnal.FEL_TERESTRU:
 			sistem = tp.get("system")
@@ -714,12 +717,12 @@ class Satfinder(ConfigListScreen, Screen):
 		self.session.openWithCallback(self._dupaScaner, Scaner, fel="manual", config_initial=config_initial)
 
 	def _dupaScaner(self, *argumente):
-		"""Înapoi din scaner: se ia din nou tunerul și măsurarea continuă (canalul de la început rămâne cel de pus
-		la loc la ieșire)."""
+		"""Back from scanner: the tuner is taken again and measurement continues (the initial channel remains the one to be
+		restored on exit)."""
 		self._pornesteMasurarea()
 
 	def keyMotor(self):
-		"""Măsurarea cedează tunerul înainte de deschiderea comenzilor motorului."""
+		"""Measurement releases the tuner before opening motor commands."""
 		if self._motorDeschis or not self.tunere or self.cTuner is None or not self._tunerCurent().get("motor"):
 			return
 		from Screens.HdsDishMotor import HdsDishMotorEcran
@@ -742,18 +745,18 @@ class Satfinder(ConfigListScreen, Screen):
 		self._pornesteMasurarea()
 
 	def keyCancel(self):
-		# ANT0712A (cererea): EXIT iese direct; cand antena era in drum, un rand scurt spune ce se intampla cu ea
+		# ANT0712A (request): EXIT exits directly; when the antenna was moving, a short row says what is happening with it
 		if self.masurare.iesirea_opreste_antena():
 			try:
 				from Tools import Notifications
 				from Screens.MessageBox import MessageBox
-				# peste ecranul de dupa iesire (meniul), nu abia la intoarcerea la program
+				# over the screen after exit (menu), not just upon returning to the program
 				Notifications.AddPopupAcum(self.session, _(HdsGasireSemnal.TEXT_OPRITA_DIN_DRUM), MessageBox.TYPE_INFO, 6)
 			except Exception as e:
 				print("[Satfinder] randul de la iesire: %r" % (e,))
 		self.close()
 
-	# ---------------------------------------------------------------- deschidere, închidere
+	# ---------------------------------------------------------------- open, close
 	def _laAsezare(self):
 		self.setTitle(_("Găsire semnal"))
 		_panouMotor(True)

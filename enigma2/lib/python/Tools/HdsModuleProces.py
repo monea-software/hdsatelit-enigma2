@@ -1,9 +1,9 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Citiri CAM inchise, intr-un interpretor persistent nice19. Fara comenzi CAM.
+"""CAM reads closed, in a persistent interpreter nice19. No CAM commands.
 
-Transportul accepta numai valori si cele patru tipuri de date ale cititorului.
-Nicio functie, closure, clasa sau cale de import nu vine din cerere.
+Transport accepts only values and the reader's four data types. No
+function, closure, class, or import path comes from the request.
 """
 import atexit
 import json
@@ -17,7 +17,7 @@ VERSIUNE = 1
 MAX_CERERE = 256 * 1024
 MAX_REZULTAT = 2 * 1024 * 1024
 TERMEN = 20.0
-# Numele sunt interne protocolului, nu nume primite pentru getattr/import liber.
+# Names are internal to the protocol, not names received for getattr/free import.
 CITIRI = frozenset((
 	'feluri', 'citeste_scripturi', 'scripturile', 'citeste', 'memorie',
 	'feluri_de_aratat', 'pornite_de_alt_program', 'alt_program_pornit',
@@ -76,10 +76,10 @@ def despacheteaza(valoare, nivel=0):
 
 
 class ProcesModule(object):
-	"""Un pipe serial, cereri identice in curs reunite, fara cache dupa raspuns.
+	"""A serial pipe, identical requests in progress reunited, no cache after response.
 
-	Numai firul lucrator asteapta. Un esec de transport retrage copilul si permite
-	o singura reluare; termenul include asteptarea celorlalte cereri si reluarea.
+	Only worker thread waits. A transport failure retires the child and allows
+	a single retry; deadline includes waiting for other requests and retry.
 	"""
 	def __init__(self):
 		self.proces = None
@@ -107,8 +107,8 @@ class ProcesModule(object):
 					f.close()
 
 	def inchide(self):
-		# Nu se asteapta pe GUI: inchiderea de la iesirea interpretorului poate
-		# intrerupe pipe-ul lucratorului. Niciun copil nu mosteneste alt FD.
+		# No waiting on GUI: shutdown at interpreter exit may
+		# interrupt worker pipe. No child inherits another FD.
 		self._inchis = True
 		self._retrage()
 
@@ -118,7 +118,7 @@ class ProcesModule(object):
 		if self.proces is not None and self.proces.poll() is None:
 			return
 		self._retrage('mort' if self.proces is not None else None)
-		# CPU1412A: fara pornire noua cat se raceste dupa un copil cazut.
+		# CPU1412A: no new start while cooling down after a crashed child.
 		self._racire.inainte_de_pornire()
 		import shutil
 		nice = shutil.which('nice')
@@ -222,8 +222,8 @@ class ProcesModule(object):
 						continue
 					self._racire.raspuns()
 					if rez.get('eroare'):
-						# CPU1412A: copilul a raspuns in protocol, numai functia citita a esuat: copilul ramane
-						# (inainte era omorat si pornit altul, ~1 s CPU, de doua ori pe cerere).
+						# CPU1412A: child responded in protocol, only read function failed: child remains (before
+						# it was killed and another started, ~1 s CPU, twice per request).
 						raise ValueError('Citirea separata a esuat')
 					stare['rezultat'] = rez
 					return rez
@@ -248,12 +248,12 @@ atexit.register(_proces.inchide)
 
 
 def serveste():
-	# nice -n este relativ la parinte, care poate avea alta prioritate GUI.
-	# Copilul reduce numai propria prioritate, inaintea importurilor grele.
+	# nice -n is relative to parent, which may have different GUI priority.
+	# Child reduces only its own priority, before heavy imports.
 	os.setpriority(os.PRIO_PROCESS, 0, 19)
 	from Components import HdsModuleAcces as H
 	H._COPIL_CITIRI = True
-	# Tabela este fixa; nu poate include Operatie, pregatire, REC sau opkg.
+	# Table is fixed; cannot include Operation, preparation, REC or opkg.
 	functii = dict((n, H._CITIRI_LOCALE[n]) for n in CITIRI)
 	def diagnostic(sistem, request):
 		from Components import HdsDiagnosticAcces as D
@@ -276,15 +276,15 @@ def serveste():
 		inceput, cpu = time.monotonic(), time.process_time()
 		try:
 			a, k = despacheteaza(q['argumente'])
-			# Aceste functii au pregatire implicita cu efecte in parinte. Copilul
-			# accepta numai forma explicit numai-citire.
+			# These functions have implicit preparation with effects in parent.
+			# Child accepts only explicit read-only form.
 			if q['citire'] == 'feluri_de_aratat' and (a[0] if a else k.get('pregateste', True)) is not False:
 				raise ValueError('Pregatirea nu este citire')
 			if q['citire'] in ('interfete_web', 'fara_panou_web', 'dosare_configurare', 'pornite_de_alt_program') and \
 					(a[0] if a else k.get('stari')) is None:
 				raise ValueError('Starile trebuie citite fara pregatire')
 			s = H.SistemCuMemorie(H.SistemAcces(q['radacina'], pid_propriu=q['pid']))
-			# Jurnalele interne nu fac parte din protocol.
+			# Internal logs are not part of the protocol.
 			import contextlib
 			with contextlib.redirect_stdout(sys.stderr):
 				valoare = functii[q['citire']](s, *a, **k)

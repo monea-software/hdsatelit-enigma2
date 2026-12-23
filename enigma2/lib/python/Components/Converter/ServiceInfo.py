@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from Components.Converter.Converter import Converter
 from enigma import iServiceInformation, iPlayableService
 from Components.Element import cached
@@ -30,7 +30,7 @@ class ServiceInfo(Converter, object):
 
 	def __init__(self, type):
 		Converter.__init__(self, type)
-		# gama imaginii (sGamma, evVideoGammaChanged): cu getattr, ca un binar enigma2 mai vechi sa nu opreasca skinul
+		# Image gamma (sGamma, evVideoGammaChanged): with getattr, so an older enigma2 binary does not stop the skin.
 		gamma_ev = getattr(iPlayableService, "evVideoGammaChanged", iPlayableService.evVideoSizeChanged)
 		self._gamma_nav = None
 		gamma_events = (iPlayableService.evStart, iPlayableService.evEnd, iPlayableService.evUpdatedInfo,
@@ -57,7 +57,7 @@ class ServiceInfo(Converter, object):
 				"IsHDR10": (self.IS_HDR10, gamma_events),
 				"IsHLG": (self.IS_HLG, gamma_events),
 				"IsSDR": (self.IS_SDR, gamma_events),
-				# canalul redat e descifrat in software (CSA-ALT, SoftCSA): starea vine cu evUpdatedInfo, la trecerea pe bucla
+				# The played channel is decrypted in software (CSA-ALT, SoftCSA): the state comes with evUpdatedInfo, upon switching to the loop.
 				"IsSoftCSA": (self.IS_SOFTCSA, (iPlayableService.evUpdatedInfo, iPlayableService.evStart)),
 			}[type]
 
@@ -66,7 +66,7 @@ class ServiceInfo(Converter, object):
 		if self.type in (self.IS_HDR, self.IS_HDR10, self.IS_HLG, self.IS_SDR):
 			gamma_ev = getattr(iPlayableService, "evVideoGammaChanged", None)
 			nav = getattr(upstream, "navcore", None)
-			# Unele surse CurrentService nu retransmit gama; abonarea apartine converterului.
+			# Some CurrentService sources do not retransmit gamma; subscription belongs to the converter.
 			if gamma_ev is not None and nav is not None and gamma_ev not in getattr(upstream, "eventmap", {}):
 				self._gamma_nav = nav
 				nav.event.append(self._gammaChanged)
@@ -115,7 +115,7 @@ class ServiceInfo(Converter, object):
 		elif self.type == self.IS_CRYPTED:
 			return info.getInfo(iServiceInformation.sIsCrypted) == 1
 		elif self.type == self.IS_SOFTCSA:
-			# cu getattr: un binar enigma2 fara SoftCSA nu opreste skinul
+			# with getattr: an enigma2 binary without SoftCSA does not stop the skin.
 			cheie = getattr(iServiceInformation, "sIsSoftCSA", None)
 			return cheie is not None and info.getInfo(cheie) == 1
 		elif self.type == self.IS_WIDESCREEN:
@@ -124,7 +124,7 @@ class ServiceInfo(Converter, object):
 			subservices = service.subServices()
 			return subservices and subservices.getNumberOfSubservices() > 0
 		elif self.type in (self.IS_HDR, self.IS_HDR10, self.IS_HLG, self.IS_SDR):
-			# Gama serviciului nu depinde de rezolutie: 0 SDR, 1 HDR, 2 HDR10, 3 HLG.
+			# Service gamma does not depend on resolution: 0 SDR, 1 HDR, 2 HDR10, 3 HLG.
 			s_gamma = getattr(iServiceInformation, "sGamma", None)
 			gamma = info.getInfo(s_gamma) if s_gamma is not None else -1
 			if self.type == self.IS_HDR:

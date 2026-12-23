@@ -2,28 +2,28 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsModSigur.py (ecranele): mesajul modului sigur si ecranul „Ce s-a întâmplat”. Logica, starea si textele sunt in
-# Components/HdsModSigur.py (aceleasi in pagina web mod_sigur_web.py).
+# HdsModSigur.py (screens): safe mode message and "What happened" screen. Logic, status, and texts are in
+# Components/HdsModSigur.py (same in mod_sigur_web.py web page).
 #
-# HdsModSigur: primul ecran cand interfata a pornit in modul sigur (mytest.py il pune inaintea vrajitorilor si a
-# InfoBar-ului), si din Meniu > Informații despre sistem > Mod sigur (se vede numai in modul sigur). De sus in jos:
-# titlul, mesajul („Receptorul a căzut de mai multe ori la pornire. Am pornit în mod sigur.”), fraza cu numarul
-# opririlor si extensiile oprite (primele nume, apoi „și încă N”), lista cu cele trei alegeri, descrierea alegerii de
-# sub cursor si nota cu tastele si adresa paginii web. Sagetile aleg, OK face alegerea; EXIT inchide ecranul si
-# interfata ramane in modul sigur. „Pornește normal” si „Pune înapoi setările de dinainte” scriu numai cererea
-# (Components/HdsModSigur) si, dupa 1,5 s in care textul alegerii se vede, cer repornirea interfetei ca din meniu
-# (TryQuitMainloop 3). Daca repornirea e refuzata (o inregistrare in curs), cererea se sterge si ecranul o spune. Un
-# rand care nu se poate alege (fara copia setarilor) e gri si pe banda cursorului; OK pe el spune de ce.
+# HdsModSigur: first screen when the interface started in safe mode (mytest.py puts it before wizards and InfoBar),
+# and from Menu > System Information > Safe mode (visible only in safe mode). From top to bottom: title, message ("The
+# receiver crashed multiple times at boot. Started in safe mode."), phrase with number of crashes and disabled
+# extensions (first names, then "and N more"), list with the three choices, description of the choice under the cursor,
+# and note with keys and web page address. Arrows select, OK makes the choice; EXIT closes the screen and the interface
+# remains in safe mode. "Start normally" and "Restore previous settings" only write the request (Components/HdsModSigur)
+# and, after 1,5 s during which the choice text is visible, request an interface restart as from the menu
+# (TryQuitMainloop 3). If restart is refused (a recording in progress), the request is deleted and the screen says so.
+# A row that cannot be chosen (no settings copy) is grayed out on the cursor band; OK on it explains why.
 #
-# HdsModSigurDetalii: randurile pe grupe (opririle, ultima eroare, modul sigur cu cate un rand pe extensie oprita), cu
-# eticheta la stanga si valoarea colorata dupa stare, pe aceeasi linie de baza (aliniate sus, cu acelasi decalaj);
-# lamuririle tehnice pe randuri mai mici. Textul brut (jurnalul opririlor, rapoartele de eroare, numaratoarea) pe tasta
-# ALBASTRA sau pe OK, citit pe un fir; Stanga/Dreapta intre fisiere, Sus/Jos derulare; EXIT inapoi. Titlul are numele
-# scurt al fisierului si „(n/m)”, calea e prima linie a textului. Dintr-un raport se arata numai ultimele randuri ale
-# jurnalului (Components/HdsModSigur.MAX_BRUT_RAPORT); fisierul intreg ramane pe disc.
+# HdsModSigurDetalii: rows by groups (crashes, last error, safe mode with one row per disabled extension),
+# with label on the left and value colored by status, on the same baseline (top-aligned, same offset);
+# technical clarifications on smaller rows. Raw text (crash log, error reports, counter) on BLUE key or
+# OK, read on a thread; Left/Right between files, Up/Down scroll; EXIT back. Title has short filename
+# and "(n/m)", path is the first line of text. From a report, only the last lines of the log are shown
+# (Components/HdsModSigur.MAX_BRUT_RAPORT); the full file remains on disk.
 #
-# Skinurile: facute la deschidere dupa marimea ecranului (asezarea e gandita pe 1920x1080), numai cu fontul „Regular”
-# si culori scrise direct, ca sa arate la fel in orice skin; culorile starilor se iau din skinul HDSatelit cand exista.
+# Skins: created at opening based on screen size (layout designed on 1920x1080), only with "Regular" font and
+# hardcoded colors, to look the same in any skin; status colors are taken from HDSatelit skin when available.
 
 from enigma import eListboxPythonMultiContent, getDesktop, RT_HALIGN_LEFT, RT_VALIGN_CENTER
 
@@ -36,16 +36,16 @@ from Components.Sources.StaticText import StaticText
 from Components import HdsModSigur as M
 from Components import HdsMarireText as MT
 
-# lib/gdi/grc.h: alinierea verticala implicita (sus); cu ea textele de aceeasi marime stau pe aceeasi linie de baza
+# lib/gdi/grc.h: default vertical alignment (top); with it, texts of the same size stay on the same baseline
 RT_VALIGN_TOP = 0
 
 PAGINA_WEB = "/safe-mode"
-# cate litere incap in coloana valorilor (fontul Regular, 28 px la 1920)
+# how many letters fit in the values column (Regular font, 28 px at 1920)
 MAX_VALOARE = 78
-# cat se vede textul alegerii inainte de repornire
+# how long the choice text is visible before restart
 PAUZA_REPORNIRE_MS = 1500
 
-# culorile din skinul HDSatelit si rezerva pentru alt skin (0xRRGGBB)
+# colors from the HDSatelit skin and reserve for another skin (0xRRGGBB)
 CULORI = {
 	"titlu": ("hdsBrandLight", 0x9FB4FF),
 	"eticheta": ("hdsLabel", 0xAEB9CC),
@@ -56,8 +56,8 @@ CULORI = {
 	M.RAU: ("hdsBad", 0xFF6B5E),
 	M.STINS: ("hdsDisabled", 0x8A94A6),
 }
-# randurile alegerilor: textul pe fundalul listei si pe banda aleasa (albastrul temei); randul care nu se poate alege are
-# banda lui, gri, si textul deschis, ca sa nu arate ca o alegere buna cand cursorul e pe el
+# choice rows: text on the list background and on the selected band (theme blue); the non-selectable row has its own gray
+# band and light text, so it doesn't look like a valid choice when the cursor is on it
 CULOARE_ALEGERE = 0xF2F4F8
 CULOARE_ALEGERE_ALEASA = 0xFFFFFF
 BANDA_STINSA = 0x3A4458
@@ -92,12 +92,12 @@ def _scurt(text, maxim):
 
 
 def _sus(h, px):
-	"""Decalajul de sus al unui text de `px` intr-un rand de `h`, ca textul sa stea la mijloc cu alinierea sus."""
+	"""Top offset of a text of `px` in a row of `h`, so the text stays in the middle with top alignment."""
 	return max(0, (h - int(round(px * 1.2))) // 2)
 
 
 def adresaWeb():
-	"""http://<ip>[:port]/safe-mode, sau "" cat timp receptorul nu are adresa in retea"""
+	"""http://<ip>[:port]/safe-mode, or "" while the receiver has no network address"""
 	try:
 		from Screens.HdsPazaModel import adresaIp, portWeb
 		ip = adresaIp()
@@ -118,8 +118,8 @@ def textNota(adresa):
 
 
 def skinEcran(latime, inaltime):
-	"""Mesajul pe tot ecranul, socotit pentru `latime` x `inaltime` (asezarea pe 1920x1080). Fraza de sub mesaj are 4
-	randuri (numarul opririlor, setarile puse inapoi singure, primele extensii oprite)."""
+	"""Full-screen message, calculated for `latime` x `inaltime` (layout on 1920x1080). The phrase below the message has
+	4 rows (number of crashes, settings restored automatically, first stopped extensions)."""
 	x, y = _scara(latime, inaltime)
 	return """
 	<screen name="HdsModSigur" position="0,0" size="%(l)d,%(h)d" flags="wfNoBorder" backgroundColor="#00101828" title="Mod sigur">
@@ -142,7 +142,7 @@ def skinEcran(latime, inaltime):
 
 
 def skinDetalii(latime, inaltime):
-	"""„Ce s-a întâmplat” pe tot ecranul (asezarea pe 1920x1080): lista pe grupe si, in acelasi loc, textul brut."""
+	""""What happened" full-screen (layout on 1920x1080): list by groups and, in the same place, raw text."""
 	x, y = _scara(latime, inaltime)
 	return """
 	<screen name="HdsModSigurDetalii" position="0,0" size="%(l)d,%(h)d" flags="wfNoBorder" backgroundColor="#00101828" title="Ce s-a întâmplat">
@@ -162,7 +162,7 @@ def skinDetalii(latime, inaltime):
 
 
 class HdsModSigur(Screen):
-	# standby opreste canalul; mytest.py PowerKey cere atributul pentru standby si oprire
+	# standby stops the channel; mytest.py PowerKey requests the attribute for standby and shutdown
 	ALLOW_SUSPEND = Screen.SUSPEND_STOPS
 
 	def __init__(self, session):
@@ -187,7 +187,7 @@ class HdsModSigur(Screen):
 			"right": self.keyJos,
 			"upRepeated": self.keySus,
 			"downRepeated": self.keyJos,
-			# ridicarea tastei: nimic de facut, dar legata, ca jurnalul sa nu scrie „unknown action”
+			# key release: nothing to do, but bound so the log doesn't write "unknown action"
 			"upUp": self._nimic,
 			"downUp": self._nimic,
 			"leftUp": self._nimic,
@@ -195,7 +195,7 @@ class HdsModSigur(Screen):
 			"leftRepeated": self._nimic,
 			"rightRepeated": self._nimic,
 		}, -1)
-		# alegerea facuta, cat asteapta repornirea (tastele nu mai schimba nimic); None dupa un refuz
+		# choice made, how long it waits for restart (keys no longer change anything); None after a refusal
 		self.aleasa = None
 		self.inchis = False
 		self.onLayoutFinish.append(self._pregateste)
@@ -208,8 +208,8 @@ class HdsModSigur(Screen):
 	def _pregateste(self):
 		x, y = _scara(getDesktop(0).size().width(), getDesktop(0).size().height())
 		lista = self["alegeri"]
-		# fontul pus din cod urmeaza Marimea textului (Components/HdsMarireText); randul de 72 are loc si pentru litera de
-		# la 130 % (46 px), iar ecranul e asezat pe tot televizorul (_textMarit), deci randul ramane
+		# font set from code follows Text size (Components/HdsMarireText); the 72 row also has room for the letter from 130
+		# % (46 px), and the screen is laid out on the whole TV (_textEnlarged), so the row remains
 		lista.l.setFont(0, MT.fontCod("Regular", y(36)))
 		lista.l.setItemHeight(y(72))
 		try:
@@ -221,7 +221,7 @@ class HdsModSigur(Screen):
 		for cheie, titlu, _desc, se_poate in self.optiuni:
 			rand = [cheie]
 			if not se_poate:
-				# banda gri pe tot randul, peste banda aleasa a listei, numai cand cursorul e pe el
+				# gray band on the whole row, over the selected list band, only when the cursor is on it
 				rand.append(MultiContentEntryText(pos=(0, 0), size=(w, y(72)), font=0, text="", backcolor_sel=BANDA_STINSA))
 			rand.append(MultiContentEntryText(pos=(x(28), 0), size=(w - x(56), y(72)), font=0,
 				flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER, text=titlu, color=CULOARE_ALEGERE if se_poate else stins,
@@ -238,11 +238,11 @@ class HdsModSigur(Screen):
 		return None
 
 	def _textMarit(self):
-		"""Textul marit (Marimea textului peste 100 %, Components/HdsMarireText): ecranul e asezat pe tot televizorul, fara
-		loc liber, iar la 115 % se taia randul cu adresa web din nota, la 130 % si al doilea rand al mesajului. Titlul,
-		mesajul, explicatia, alegerile, descrierea (cea mai lunga dintre ale alegerilor) si nota se pun una sub alta, fiecare
-		cat ii cere textul, cu distantele dintre ele; cand nu incap pe ecran, fontul textelor scade cu cate un pixel (nu sub
-		marimea de la 100 %) pana cand incap, deci niciun rand nu se pierde. La 100 % nu se schimba nimic."""
+		"""Enlarged text (Text size over 100 %, Components/HdsMarireText): the screen is laid out on the whole TV, without free
+		space, and at 115 % the row with the web address in the note was cut, at 130 % the second row of the message too. Title,
+		message, explanation, choices, description (the longest among the choices), and note are placed one below the other, each
+		as much as the text requires, with distances between them; when they don't fit on the screen, the text font decreases by
+		one pixel (not below the size of 100 %) until they fit, so no row is lost. At 100 % nothing changes."""
 		try:
 			from Components import HdsMarireText as MT
 			if not MT.marit():
@@ -252,7 +252,7 @@ class HdsModSigur(Screen):
 			desc, nota = self._eticheta("descriere"), self._eticheta("nota")
 			if None in (titlu, mesaj, expl, desc, nota):
 				return
-			# linia de sub titlu (eticheta fara nume din skin): coboara cu titlul
+			# line below the title (label without name in skin): descends with the title
 			linie = None
 			for e in a.elemente:
 				if e[4] <= 6 and e[3] > 100:
@@ -302,7 +302,7 @@ class HdsModSigur(Screen):
 			self.session.open(HdsModSigurDetalii)
 			return
 		if cheie == "asistenta":
-			# HBC1112A: ecranul asistentei de la distanta (aceleasi conditii si aceeasi pornire ca din Meniu > Setari)
+			# HBC1112A: remote assistance screen (same conditions and same startup as from Menu > Settings)
 			try:
 				from Screens.HdsAsistenta import HdsAsistenta
 				self.session.open(HdsAsistenta)
@@ -312,7 +312,7 @@ class HdsModSigur(Screen):
 					"ecranului, în rețeaua de acasă."))
 			return
 		if not se_poate:
-			# alt text decat descrierea de sub cursor: apasarea se vede
+			# text other than the description under the cursor: the press is visible
 			self["descriere"].setText(M.textNuSePoate(self.stare))
 			return
 		if cheie == "normal":
@@ -363,7 +363,7 @@ class HdsModSigurDetalii(Screen):
 			"right": self.keyDreapta,
 			"upRepeated": self.keySus,
 			"downRepeated": self.keyJos,
-			# tinute apasat, Stanga/Dreapta nu sar peste fisiere; ridicarea tastei e legata fara efect
+			# held down, Left/Right do not skip files; key release is bound without effect
 			"leftRepeated": self._nimic,
 			"rightRepeated": self._nimic,
 			"upUp": self._nimic,
@@ -380,8 +380,8 @@ class HdsModSigurDetalii(Screen):
 	def _pregateste(self):
 		y = self.y
 		lista = self["lista"]
-		# fonturile puse din cod urmeaza Marimea textului (Components/HdsMarireText); cu textul marit randul creste odata
-		# cu ele (la 100 % aceleasi numere). self.fonturi tine marimile desenate, pentru linia de baza (_sus)
+		# fonts set from code follow Text size (Components/HdsMarireText); with enlarged text the row grows with
+		# them (at 100 % the same numbers). self.fonts holds the drawn sizes, for the baseline (_top)
 		baza = {0: y(30), 1: y(28), 2: y(26)}
 		self.fonturi = dict((n, MT.marimeCod(px)) for n, px in baza.items())
 		for n, px in baza.items():
@@ -399,19 +399,19 @@ class HdsModSigurDetalii(Screen):
 		self._nota()
 
 	def _text(self, x, w, font, text, culoare):
-		"""Un text al randului, aliniat sus cu decalajul fontului lui: textele de aceeasi marime au aceeasi linie de baza
-		(RT_VALIGN_CENTER centreaza conturul literelor, deci „Î” sau „p” mutau textul in sus sau in jos)."""
+		"""A row text, top-aligned with its font offset: texts of the same size have the same baseline
+		(RT_VALIGN_CENTER centers the letter outline, so "Î" or "p" moved the text up or down)."""
 		h = self.rand
 		d = _sus(h, self.fonturi[font])
 		return MultiContentEntryText(pos=(x, d), size=(w, h - d), font=font, flags=RT_HALIGN_LEFT | RT_VALIGN_TOP,
 			text=text, color=culoare, color_sel=culoare)
 
 	def _randuri(self, randuri):
-		"""Randurile listei: fiecare grupa, de la titlul ei, sta intr-o cartela; intre cartele, un rand gol."""
+		"""List rows: each group, from its title, stays in a card; between cards, an empty row."""
 		rez = []
 		for r in randuri:
 			if r[0] == "titlu" and rez:
-				# si randul gol se poate alege: lista se deruleaza cu Sus si Jos numai peste randuri cu cheie
+				# and the empty row can be selected: the list scrolls with Up and Down only over rows with a key
 				rez.append(["spatiu"])
 			rez.append(self._intrare(r))
 		return rez
@@ -420,13 +420,13 @@ class HdsModSigurDetalii(Screen):
 		c, w = self.c, self.latime
 		le = int(w * 0.30)
 		fond = MultiContentEntryText(pos=(0, 0), size=(w, self.rand), font=0, text="", backcolor=c["cartela"], backcolor_sel=c["cartela"])
-		# primul element e cheia randului: un rand cu None nu se poate alege, iar lista fara randuri de ales nu se
-		# deruleaza cu pageUp/pageDown (banda aleasa are culoarea fundalului, deci nu se vede)
+		# first element is the row key: a row with None cannot be selected, and the list without selectable rows does not
+		# scroll with pageUp/pageDown (the selected band has the background color, so it is not visible)
 		if r[0] == "titlu":
 			return [r[0], fond, self._text(self.x(20), w - self.x(40), 0, r[1], c["titlu"])]
-		# valorile raman intregi: un rand care nu incape deruleaza (lib/gui/elabel.h)
+		# values remain intact: a row that does not fit scrolls (lib/gui/elabel.h).
 		if r[0] == "linie":
-			# un element al listei de deasupra (o extensie oprita), in coloana valorilor
+			# a list element above (a stopped extension), in the values column
 			return [r[0], fond, self._text(le, w - le, 1, r[1] or "", c[M.NORMAL])]
 		if r[0] == "nota":
 			return [r[0], fond, self._text(le, w - le, 2, r[1] or "", c["eticheta"])]
@@ -468,7 +468,7 @@ class HdsModSigurDetalii(Screen):
 			self["brut"].show()
 			self["brut"].setText(_("Se citesc fișierele..."))
 			self["key_blue"].setText(_("Pe scurt"))
-			# rapoartele si jurnalul au zeci de KiB: citite pe un fir, puse pe ecran din firul enigma2
+			# reports and log have tens of KiB: read on a thread, put on screen from thread enigma2
 			self.citeste = True
 			M.peFir(M.paginiBrute, self._paginiGata)
 		else:

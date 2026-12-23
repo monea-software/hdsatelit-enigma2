@@ -124,6 +124,7 @@ struct HdsVorbireCopie
 		}
 		else if (!strcmp(name, "audio/x-ac3")) codec = "ac3";
 		else if (!strcmp(name, "audio/x-eac3")) codec = "eac3";
+		else if (!strcmp(name, "audio/x-dts")) codec = "dts";
 		else if (!strcmp(name, "audio/x-raw"))
 		{
 			const char *format = gst_structure_get_string(c, "format");
@@ -149,7 +150,8 @@ struct HdsVorbireCopie
 				s.bytes.clear(); s.first_pts = GST_CLOCK_TIME_NONE; s.gap = true;
 				return GST_PAD_PROBE_OK;
 			}
-			if (s.bytes.size() + map.size + prefix > 65536)
+			/* a live stream pushes a whole segment at once (5-10 s of sound): 64 KB held only 4 s of it */
+			if (s.bytes.size() + map.size + prefix > 512 * 1024)
 			{
 				s.bytes.clear(); s.first_pts = GST_CLOCK_TIME_NONE;
 				s.gap = true;

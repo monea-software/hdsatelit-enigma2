@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #ifndef __servicedvb_h
 #define __servicedvb_h
 
@@ -19,6 +19,8 @@
 
 class eStaticServiceDVBInformation;
 class eStaticServiceDVBBouquetInformation;
+
+void hdsSetAITReading(bool enabled);
 
 class eServiceFactoryDVB: public iServiceHandler
 {
@@ -97,7 +99,7 @@ class eDVBServicePlay: public eDVBServiceBase,
 		public iAudioTrackSelection, public iAudioChannelSelection,
 		public iSubserviceList, public iTimeshiftService,
 		public iCueSheet, public iSubtitleOutput, public iAudioDelay,
-		public iRdsDecoder, public iStreamableService
+		public iRdsDecoder, public iStreamableService, public iTapService
 {
 	DECLARE_REF(eDVBServicePlay);
 public:
@@ -117,6 +119,9 @@ public:
 	RESULT frontendInfo(ePtr<iFrontendInformation> &ptr);
 	RESULT subServices(ePtr<iSubserviceList> &ptr);
 	RESULT timeshift(ePtr<iTimeshiftService> &ptr);
+	RESULT tap(ePtr<iTapService> &ptr) override;
+	bool startTapToFD(int fd, const std::vector<int> &pids, int packetSize = 188) override;
+	void stopTapToFD() override;
 	RESULT cueSheet(ePtr<iCueSheet> &ptr);
 	RESULT subtitle(ePtr<iSubtitleOutput> &ptr);
 	RESULT audioDelay(ePtr<iAudioDelay> &ptr);
@@ -169,6 +174,7 @@ public:
 	RESULT startTimeshift();
 	RESULT stopTimeshift(bool swToLive=true);
 	int isTimeshiftActive();
+	bool isTimeshiftEnabled() const override;
 	RESULT activateTimeshift();
 	RESULT setNextPlaybackFile(const char *fn);
 
@@ -204,6 +210,7 @@ public:
 	
 		// iStreamableService
 	RESULT stream(ePtr<iStreamableService> &ptr);
+	ePtr<eHdsTapProgram> nativeStreamData() override;
 	PyObject *getStreamingData();
 
 protected:
@@ -231,6 +238,9 @@ protected:
 	
 	virtual void serviceEvent(int event);
 	void hdsInfoLiveReady();
+	std::string m_nameBeforeSDT;
+	void sdtApplied();
+	void hdsAITChangedOnService(bool enabled);
 	void hdsEtapaZap(int etapa, long long t);
 	void serviceEventTimeshift(int event);
 	sigc::signal<void(iPlayableService*, int)> m_event;
@@ -265,17 +275,24 @@ protected:
 	bool m_hds_tuned_amana;
 	
 	std::string m_timeshift_file, m_timeshift_file_next;
-	int m_timeshift_fd;
+	int m_timeshift_fd = -1;
+	void eraseTimeshiftFile();
 	ePtr<iDVBDemux> m_decode_demux;
 
 	int m_current_audio_stream;
 	int selectAudioStream(int n = -1);
-		/* egalizatorul din procesor (lib/service/hdsegalizator.h): sunetul serviciului trece prin procesor, iar poza
-		   radio se trimite o data pe serviciu, fiindca fara pista pornita pe placa decodorul nu o mai arata singur */
+		/* processor equalizer (lib/service/hdsegalizator.h): service audio passes through the processor, and the radio image
+		   is sent once per service, because without a track started on the board, the decoder no longer shows it by itself */
 	bool m_hds_sunet_procesor, m_hds_poza_radio;
-		/* sunetul dat altui program (setQpipMode al pluginurilor, getInfoObject sHdsServiceAudioOff/On): selectAudioStream
-		   lasa decodorul placii fara PID de sunet si egalizatorul fara sunet; ramane peste reluarile PMT si timeshift */
+		/* audio sent to another program (setQpipMode of plugins, getInfoObject sHdsServiceAudioOff/On): selectAudioStream leaves
+		   the board decoder without audio PID and the equalizer without audio; it remains across PMT restarts and timeshift */
 	bool m_hds_sunet_cedat;
+#if HAVE_HISILICON
+	sigc::connection m_hds_audio_watch;
+	bool m_hds_audio_explicit = false;
+	void hdsWatchAudio();
+	void hdsAudioChanged();
+#endif
 	void hdsCedeazaSunetul(bool cedat);
 	void hdsReaplicaSunetul();
 	void hdsPozaRadio(int vpid);
@@ -288,6 +305,8 @@ protected:
 	bool hdsAmanaDupaRadio(bool decoder, bool seekable = false);
 	void hdsRadioEliberat();
 #if HAVE_HISILICON
+	int m_ci_ac3_pid = -1, m_ci_ac3_checks = 0;
+	void hdsCiAc3Startup();
 		/* a channel that starts no decoder (the tuning failed) shows a black still picture (a radio channel its radio
 		   picture) instead of the last picture of the channel before; hdsEcranNegru in servicedvb.cpp */
 	ePtr<iTSMPEGDecoder> m_hds_negru;
@@ -295,27 +314,52 @@ protected:
 	int m_hds_negru_incercari;
 	void hdsEcranNegru();
 	void hdsEcranNegruOprit();
+	int m_hds_ci_audio_pid = -1, m_hds_ci_checks = 0;
+	pts_t m_hds_ci_audio_pts = 0;
+	bool hdsWaitCiAudio(const eDVBServicePMTHandler::program &program, pts_t video);
 #endif
-		/* egalizatorul la canalele TV: PTS-ul imaginii trimis motorului la 100 ms (hdsCeasImagine) */
+		/* equalizer for TV channels: image PTS sent to the engine at 100 ms (hdsCeasImagine) */
 	ePtr<eTimer> m_hds_ceas_imagine;
 	int m_hds_ceas_erori;
 	void hdsCeasImagine();
-		/* jurnalul schimbarii de canal (lib/service/hdsjurnalzap.h) */
+		/* channel change log (lib/service/hdsjurnalzap.h) */
 	hdsjzap::Zap m_hds_zap;
+	bool m_hds_after_raw = false, m_hds_raw_checked = false;
+	int m_hds_raw_pid = -1;
+	ePtr<eTimer> m_hds_raw_timer;
+	void hdsArmRawResume(const eDVBServicePMTHandler::program &program);
+	void hdsRawResume();
 	long long m_soft_cw_after_ms = 0;
+	unsigned long m_hds_relay_epoch = 0;
+	uint64_t m_hds_relay_served = 0;
+	long long m_hds_relay_last = 0;
+	int m_hds_relay_ticks = -1, m_hds_relay_still = 0, m_hds_relay_pid = -1;
+	void hdsArmRelayStartup(int vpid);
+	void hdsRelayStartup();
 	ePtr<eTimer> m_hds_ca_start_timer;
 	bool m_hds_ca_start_armed = false, m_hds_ca_start_checked = false, m_hds_ca_start_done = false;
 	pts_t m_hds_ca_start_pts = 0;
 	void hdsArmCaStartup(bool crypted);
 	void hdsCaStartup();
+	sigc::connection m_hds_ca_stall;
+	void hdsCaStall(const std::string &ref, int expected);
 	RESULT setFastForward_internal(int ratio, bool final_seek=false);
 		/* the decoder of a recording or of the timeshift buffer paused (true) or playing (false): told to the playback
 		   channel (iDVBPVRChannel::setPlaybackPaused) */
 	void playbackPaused(bool paused);
 	void playbackTrick(bool trick);
 	
+	/* A worker may still hold the service after a zap. */
+	eSingleLock m_tapLock;
+	bool m_tapClosed = false;
+	int m_tapFd = -1;
+	ePtr<iDVBTSRecorder> m_tapRecorder;
+	void releaseTap(bool closing);
+
 		/* timeshift */
 	ePtr<iDVBTSRecorder> m_record;
+	ePtr<eConnection> m_timeshift_record_connection;
+	void timeshiftRecordEvent(int event);
 	std::set<int> m_pids_active;
 
 	void updateTimeshiftPids();
@@ -367,7 +411,8 @@ protected:
 	ePtr<eDVBCSASession> m_csa_session, m_timeshift_csa_session;
 	ePtr<eDVBSoftDecoder> m_soft_decoder;
 	bool m_soft_active, m_soft_proba;
-	sigc::connection m_softcam_connected;
+	sigc::connection m_softcam_connected, m_standard_ready;
+	void standardCsaReady(const eServiceReferenceDVB &ref);
 	void softCsaProgram();
 	void softCsaActivated(bool active);
 	void softCsaSwitch(bool soft);

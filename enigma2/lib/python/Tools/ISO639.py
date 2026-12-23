@@ -437,8 +437,8 @@ LanguageCodes["zun"] = ("Zuni", "")
 
 
 
-# ISO639Language: lista limbilor pentru alegerile pluginurilor scrise pentru standard (de pilda DVD Burn: limba
-# meniului), din tabelul de mai sus (OEA4, 11.11.2026).
+# ISO639Language: list of languages for plugin choices written for the standard (e.g., DVD Burn: menu
+# language), from the table above (OEA4, 11.11.2026).
 class ISO639Language:
 	[PRIMARY, SECONDARY, TERTIARY] = [1, 2, 3]
 	_PRINCIPALE = ("Undetermined", "English", "German", "Arabic", "Catalan", "Croatian", "Czech", "Danish", "Dutch", "Estonian",

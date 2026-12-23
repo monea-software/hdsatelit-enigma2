@@ -1,12 +1,12 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 #
-# Argumentele: cele de dinainte dau acelasi text (Default "21:05", WithSeconds, InMinutes "%d min", Date, AsLength, Timestamp,
-# Format:...). In plus, toate cuvintele pe care le folosesc temele si pluginurile scrise pentru imaginile OE-Alliance: Time,
-# TimeShort, Mixed, AsLengthHours, AsLengthSeconds, LongDate, FullDate, ShortDate, ShortFullDate, LongFullDate, Full, DateNoDay...,
-# DateShortDay..., DateTime, Display*, VFD*; mai multe cuvinte despartite de "," sau ";" (sau "Parse<c>" la inceput, cu
-# despartitorul <c>), "Separator:<text>" intre cele doua ore ale unui interval (sursa da o pereche: inceput, sfarsit), iar
-# "NoSpace" si "Proportional" se trec cu vederea. Ceasul e de 24 de ore; zilele si lunile in limba meniului (dataText).
-# Un cuvant necunoscut da ora, ca pana acum.
+# Arguments: the previous ones provide the same text (Default "21:05", WithSeconds, InMinutes "%d min", Date, AsLength,
+# Timestamp, Format:...). Additionally, all words used by themes and plugins written for OE-Alliance images: Time, TimeShort,
+# Mixed, AsLengthHours, AsLengthSeconds, LongDate, FullDate, ShortDate, ShortFullDate, LongFullDate, Full, DateNoDay..., DateShortDay...,
+# DateTime, Display*, VFD*; multiple words separated by "," or ";" (or "Parse<c>" at the beginning, with separator
+# <c>), "Separator:<text>" between the two times of an interval (the source provides a pair: start, end), and "NoSpace"
+# and "Proportional" are ignored. The clock is 24 hours; days and months in the menu language (dataText). An
+# unknown word provides the time, as before.
 import re
 import time as _time
 from functools import lru_cache
@@ -15,8 +15,8 @@ from time import localtime, strftime
 from Components.Element import cached
 from Tools.HdsFormatOra import formatOra, ora12, textOra
 
-# Numele zilelor si lunilor (%A %a %B %b %c) in limba meniului, din cataloagele noastre: strftime le da in engleza in orice
-# limba (imaginea nu are datele de limba ale glibc). La orice eroare, strftime ca inainte.
+# Day and month names (%A %a %B %b %c) in the menu language, from our catalogs: strftime gives them in English in any
+# language (the image does not have glibc language data). On any error, strftime as before.
 _dataText = None
 
 
@@ -49,7 +49,7 @@ def _oraSecunde(t):
 
 
 def _durata(fel, secunde):
-	# AsLength, InMinutes si Timestamp ca pana acum (si cu numere negative); cele noi, goale la negativ
+	# AsLength, InMinutes and Timestamp as before (and with negative numbers); the new ones, empty on negative.
 	if fel in ("AsLengthHours", "AsLengthSeconds") and secunde < 0:
 		return ""
 	if fel == "AsLength":
@@ -63,7 +63,7 @@ def _durata(fel, secunde):
 	return str(secunde)  # Timestamp
 
 
-# cuvintele cu data: formatul strftime (zilele si lunile traduse de dataText)
+# words with date: strftime format (days and months translated by dataText).
 FORMATE_DATA = {
 	"Date": "%A %B %d, %Y",
 	"DateNoDay": "%d %B %Y",
@@ -96,12 +96,12 @@ ORE_SECUNDE = frozenset(("WithSeconds", "Time", "TimeLong", "TimeNoMeridiem", "M
 DURATE = frozenset(("InMinutes", "AsLength", "AsLengthHours", "AsLengthSeconds", "Timestamp"))
 IGNORATE = ("NoSpace", "Proportional", "Parse")
 
-# PRF0212C: codurile strftime care arata secundele (sau le pot arata: %c, %X, %r, %T, %s, %+); %E si %O sunt modificatori
+# PRF0212C: strftime codes that show seconds (or can show them: %c, %X, %r, %T, %s, %+); %E and %O are modifiers.
 _CU_SECUNDE = re.compile(r"%[-_0^#]*[0-9]*[EO]?[SsTXcr+f]")
 
 
 def _faraSecunde(cuvant):
-	"""True cand textul cuvantului depinde numai de minut (orele fara secunde, datele, formatele fara cod de secunde)."""
+	"""True when the word text depends only on the minute (times without seconds, dates, formats without second codes)."""
 	fel, sir = cuvant
 	if fel in DURATE or fel in ORE_SECUNDE:
 		return False
@@ -113,13 +113,13 @@ def _faraSecunde(cuvant):
 
 
 def _analizeazaCeas(text):
-	"""Plan fara stare de instanta, limba, fus orar sau sursa."""
+	"""Plan without instance state, language, time zone or source."""
 	separator = " - "
 	cuvinte = []
 	if text.startswith("Parse") and len(text) > 5:
 		parti = text[6:].split(text[5])
 	elif text.startswith("Format"):
-		# Virgula apartine formatului; numai punctul si virgula desparte formatele.
+		# The comma belongs to the format; only the semicolon separates formats.
 		parti = text.split(";")
 	else:
 		parti = text.replace(",", ";").split(";")
@@ -148,8 +148,8 @@ _limba_ob = []
 
 
 def _limba():
-	"""limba meniului (numele zilelor si lunilor): limba aleasa si functia de traducere de acum (un catalog incarcat din nou
-	sau schimbat fara Components.Language, ca in probe, schimba functia _); fara Components.Language numai functia"""
+	"""menu language (day and month names): chosen language and current translation function (a catalog loaded again or changed
+	without Components.Language, as in probes, changes the _ function); without Components.Language only the function."""
 	try:
 		import builtins
 		traducere = getattr(builtins, "_", None)
@@ -159,8 +159,8 @@ def _limba():
 
 
 def _limbaAleasa():
-	# numai daca Components.Language e deja incarcat (in interfata e, de la pornire): importul lui de aici ar alege o limba
-	# si ar schimba functia _ (in probe, catalogul pus de proba)
+	# only if Components.Language is already loaded (in the interface it is, from startup): importing it from here would choose a language and
+	# change the _ function (in probes, the catalog set by the probe).
 	if not _limba_ob:
 		import sys
 		modul = sys.modules.get("Components.Language")
@@ -191,10 +191,10 @@ class ClockToText(Converter, object):
 		Converter.__init__(self, type)
 		self.fmt_string = ""
 		text = (type or "").lstrip()
-		# Limita dubla: cel mult 128 de argumente de cel mult 512 caractere.
-		# Formatele mai lungi raman acceptate, fara sa fie retinute in cache.
+		# Double limit: at most 128 arguments of at most 512 characters.
+		# Longer formats remain accepted, without being cached.
 		cuvinte, self.separator, self._hdsLaMinut = _planCeas(text) if len(text) <= 512 else _analizeazaCeas(text)
-		# Lista publica ramane proprie fiecarei instante; numai tuplurile imutabile sunt comune.
+		# The public list remains specific to each instance; only immutable tuples are common.
 		self.cuvinte = list(cuvinte)
 		primul, sir = self.cuvinte[0]
 		if primul == "Format":
@@ -202,10 +202,10 @@ class ClockToText(Converter, object):
 			self.fmt_string = sir
 		else:
 			self.type = self.TIPURI.get(primul, self.DEFAULT)
-		# PRF0212C: textul unei ore fara secunde se schimba numai la minut; se face din nou numai la alt minut, alt fus
-		# orar, alta limba sau alta alegere a ceasului de 12 ore (TDN8, config.hds_time.ora_12; UNI0212C) (pe .129 trei
-		# ceasuri ale afisajului din fata il faceau la fiecare secunda: Clock.poll, HdsNumeData.dataText, un nume de zi
-		# sau de luna tradus si cate un strftime pe cod)
+		# PRF0212C: the text of a time without seconds changes only at the minute; it is redone only at another minute,
+		# another time zone, another language or another 12-hour clock choice (TDN8, config.hds_time.ora_12; UNI0212C)
+		# (on .129 three front display clocks did it every second: Clock.poll, HdsNumeData.dataText, a translated
+		# day or month name and one strftime per code).
 		self._hdsCheie = None
 		self._hdsText = ""
 
@@ -232,7 +232,7 @@ class ClockToText(Converter, object):
 		if time is None:
 			return ""
 		if isinstance(time, tuple):
-			# interval (inceput, sfarsit): fiecare ora cu cuvantul ei, ultimul cuvant pentru restul
+			# interval (start, end): each time with its word, the last word for the rest.
 			n = len(self.cuvinte) - 1
 			return self.separator.join(self._text(self.cuvinte[min(i, n)], x) for i, x in enumerate(time) if x is not None)
 		if self._hdsLaMinut and isinstance(time, (int, float)):

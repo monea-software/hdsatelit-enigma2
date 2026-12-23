@@ -1,20 +1,20 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Legatura pluginului cu paznicul anti-blocaj (comun/paznic/paznic.py). Facut de hdsatelit.com.
+"""Plugin link with the anti-freeze watchdog (common/paznic/paznic.py). Made by hdsatelit.com.
 
-  - un eTimer la 10 s scrie /tmp/hds-bataie (JSON mic, pe tmpfs): momentul, pid-ul enigma2 si daca motorul
-    se roteste acum (cu cat timp mai are nevoie). Daca enigma2 se agata, bataia se opreste si paznicul vede.
-  - steagul /etc/enigma2/hds-paznic.oprit spune paznicului sa stea (setarea „Paznic anti-blocaj" pe nu).
-  - dupa o repornire facuta de paznic, la pornirea sesiunii se arata un mesaj (fisierul /tmp/hds-paznic.eveniment).
-Un singur timer pe proces, tinut de coordonator, oricate pluginuri ar fi instalate.
+  - an eTimer at 10s writes /tmp/hds-bataie (small JSON, on tmpfs): timestamp, enigma2 pid, and if the motor
+    is currently rotating (with remaining time). If enigma2 hangs, the heartbeat stops and the watchdog notices.
+  - the /etc/enigma2/hds-paznic.oprit flag tells the watchdog to stand down ("Anti-freeze watchdog" setting to no).
+  - after a restart performed by the watchdog, a message is shown at session start (/tmp/hds-paznic.eveniment file). A single
+timer per process, held by the coordinator, regardless of how many plugins are installed.
 
-In imaginea HD Satelit (IN_IMAGINE) nimic de aici nu arata vreo fereastra pe televizor (regula imaginii: fara mesaje
-despre defecte interne): paznicul pluginului nu porneste in imagine (imagine.porneste nu cere bataia), imaginea are
-paznicul ei (Components/HdsPaznic.py, hds-watchdog), iar memoria decodorului o reface singur
-Components/HdsMemorieDriver.py (repornirea in standby, cu pazele ei; si la un film). Daca bataia ar fi pornita
-totusi in imagine, mesajele "Receptorul trebuie repornit din meniu." si cele de dupa repornire nu se arata:
-evenimentul ramane numai in jurnalul paznicului. In pluginul pentru alte imagini mesajele raman ca pana acum.
+In the HD Satelit (IN_IMAGINE) image nothing from here shows any window on the TV (image rule: no messages about internal
+defects): the plugin watchdog does not start in the image (image.starts does not request the heartbeat), the image has its
+own watchdog (Components/HdsPaznic.py, hds-watchdog), and the decoder memory is rebuilt by itself
+Components/HdsMemorieDriver.py (reboot in standby, with its guards; and during a film). If the heartbeat were started
+anyway in the image, the messages "Receiver must be restarted from the menu." and those after restart are not
+shown: the event remains only in the watchdog log. In the plugin for other images the messages remain as before.
 """
 import json
 import os
@@ -23,18 +23,18 @@ import time
 from . import compat, jurnal
 from .limba import IN_IMAGINE, _
 
-# duratele (imaginea lipsa de N s) pe ceasul monoton; `t` din fisierul bataii ramane ora de perete (paznicul il
-# compara cu ora lui)
+# durations (missing image for N s) on the monotonic clock; `t` from the heartbeat file remains wall-clock time (the watchdog compares
+# it with its own time)
 _monoton = compat.monoton
 
 CALE_BATAIE = '/tmp/hds-bataie'
 STEAG_OPRIT = '/etc/enigma2/hds-paznic.oprit'
 EVENIMENT = '/tmp/hds-paznic.eveniment'
-# evenimentele decodor/driver se scriu si pe disc: repornirea receptorului goleste /tmp (vezi paznic.EVENIMENT_DISC)
+# decoder/driver events are also written to disk: receiver restart clears /tmp (see paznic.EVENIMENT_DISC)
 EVENIMENT_DISC = '/etc/enigma2/hds-paznic.eveniment'
 JURNAL_DISC = '/etc/enigma2/hds-paznic.log'
 PAS_MS = 10000
-# memoria driverului pierduta de portul 8001 (paznic, punctul 6): mesajul se arata o data, semnul sta in /tmp
+# driver memory lost from port 8001 (watchdog, point 6): message shown once, flag stays in /tmp
 MEMORIE_ARATAT = '/tmp/hds-memorie-8001.aratat'
 
 
@@ -56,7 +56,7 @@ class Bataie(object):
     def __init__(self, coord):
         self.coord = coord
         self._timer = None
-        self._legatura = None         # manierul legaturii timerului (cu semnale-obiect legatura traieste doar cat e tinut)
+        self._legatura = None         # timer link handler (with object-signals the link lives only as long as it is held)
         self.scrieri = 0
         self.sesiune = None
         self._zero_de_la = None
@@ -71,7 +71,7 @@ class Bataie(object):
         self.bate()
 
     def stare_rotire(self):
-        """(se_roteste, secunde_ramase) din controlorii care acordeaza acum."""
+        """(se_roteste, secunde_ramase) from the controllers that are tuning now."""
         for c in list(self.coord.controlori.values()):
             try:
                 if getattr(c, 'rotire', False):
@@ -101,7 +101,7 @@ class Bataie(object):
 
 
     def stare_video(self):
-        """Pentru paznic: serviciul ar trebui sa aiba imagine, dar latimea e 0 de N secunde?"""
+        """For the watchdog: the service should have an image, but is the width 0 for N seconds?"""
         if self.sesiune is None:
             return {}
         from . import captura
@@ -117,8 +117,8 @@ class Bataie(object):
                 'latime_zero_s': int(acum - self._zero_de_la) if self._zero_de_la is not None else 0}
 
     def mesaj_decodor(self):
-        """Paznicul a gasit decodorul fara memorie: mesaj o data pe eveniment. Nu repornim nimic singuri. In imagine
-        niciun mesaj (vezi sus): ramane numai jurnalul paznicului."""
+        """The watchdog found the decoder without memory: message once per event. We do not restart anything ourselves. In the
+        image, no message (see above): remains only in the watchdog log."""
         if IN_IMAGINE:
             return
         try:
@@ -131,7 +131,7 @@ class Bataie(object):
                 return
             self._decodor_aratat = date.get('t')
             if fel == 'memorie':
-                # o singura data pe pornire a receptorului, si peste reporniri ale interfetei (semn in /tmp)
+                # only once per receiver boot, and across interface restarts (flag in /tmp)
                 if os.path.exists(MEMORIE_ARATAT):
                     return
                 _scrie_semn(MEMORIE_ARATAT)
@@ -156,7 +156,7 @@ def obtine(coord):
 
 
 def aplica_setarea(pornit):
-    """Setarea din fereastra: pune sau scoate steagul de oprire al paznicului."""
+    """Setting from the window: sets or removes the watchdog stop flag."""
     try:
         if pornit and os.path.exists(STEAG_OPRIT):
             os.remove(STEAG_OPRIT)
@@ -168,19 +168,19 @@ def aplica_setarea(pornit):
 
 
 def mesaj_dupa_repornire():
-    """Textul de aratat daca paznicul a repornit enigma2 (o singura data), altfel None."""
+    """Text to show if the watchdog restarted enigma2 (once only), otherwise None."""
     return eveniment_dupa_repornire()[0]
 
 
 def eveniment_dupa_repornire():
-    """(text, momentul evenimentului) daca paznicul a lasat un eveniment (o singura data), altfel (None, None).
+    """(text, event timestamp) if the watchdog left an event (once only), otherwise (None, None).
 
-    Intai /tmp (enigma2 repornit, receptorul nu). Daca in /tmp nu e nimic, dar pe disc a ramas un eveniment
-    decodor/driver, receptorul a fost repornit intre timp: mesajul spune asta. Ambele fisiere se sterg.
+    First /tmp (enigma2 restarted, receiver not). If nothing is in /tmp, but a decoder/driver event remained
+    on disk, the receiver was restarted in the meantime: the message says so. Both files are deleted.
     """
     text, t = None, None
     if IN_IMAGINE:
-        # in imagine fara mesaj pe televizor (vezi sus); fisierele se sterg ca la plugin, evenimentul ramane in jurnal
+        # in the image without a TV message (see above); files are deleted as in the plugin, event remains in the log
         for cale in (EVENIMENT, EVENIMENT_DISC):
             try:
                 if os.path.exists(cale):
@@ -216,11 +216,11 @@ def _text_eveniment(date, dupa_repornire=False):
         _scrie_semn(MEMORIE_ARATAT)
         return _text_memorie()
     if dupa_repornire and fel == 'decodor':
-        return None     # mesajul a aparut in timpul functionarii (mesaj_decodor); repornirea l-a rezolvat
+        return None     # message appeared during operation (mesaj_decodor); restart solved it
     if dupa_repornire and fel == 'driver':
         return _('Paznicul a gasit data trecuta enigma2 blocat in driver. Receptorul a fost repornit.')
     if fel in ('decodor', 'driver'):
-        # driver: paznicul a gasit enigma2 blocat in driver (nu a iesit nici la SIGKILL)
+        # driver: watchdog found enigma2 locked in driver (did not exit even at SIGKILL)
         return _('Receptorul trebuie repornit din meniu.')
     if fel == 'repornire':
         return _('Paznicul a repornit interfata: enigma2 nu mai raspundea.')

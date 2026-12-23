@@ -1,9 +1,9 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Campurile meteo cu nume ale unui ecran vechi, alimentate de sursa proprie."""
+"""Weather fields with names of an old screen, fed by their own source."""
 from Components.Element import Element
 from Components.Label import Label
-# HOT0312A: sursa imaginii, nu numele vechi (o tema il poate scrie peste sau il poate sterge odata cu ea)
+# HOT0312A: image source, not the old name (a theme can overwrite it or delete it along with it)
 from Components.Sources.HdsMSNWeather import MSNWeather
 
 
@@ -60,7 +60,7 @@ class Campuri(Element):
 
 
 def pregateste(ecran, nume):
-	"""Numai campurile cerute si absente; obiectele date de plugin raman ale lui."""
+	"""Only requested and absent fields; objects given by the plugin remain its own."""
 	cerute = set(nume).intersection(CAMPURI)
 	legatura = getattr(ecran, "_hdsCampuriMeteo", None)
 	if legatura is None and not cerute:

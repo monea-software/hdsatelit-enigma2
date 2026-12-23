@@ -295,6 +295,14 @@
 		<key id="KEY_PREVIOUS" mapto="previous_r" flags="r" />
 		<key id="KEY_PREVIOUS" mapto="previous_l" flags="l" />
 		<key id="KEY_PREVIOUS" mapto="previous_b" flags="b" />
+		<key id="KEY_BACK" mapto="recall_m" flags="m" />
+		<key id="KEY_BACK" mapto="recall_r" flags="r" />
+		<key id="KEY_BACK" mapto="recall_l" flags="l" />
+		<key id="KEY_BACK" mapto="recall_b" flags="b" />
+		<key id="KEY_LAST" mapto="recall_m" flags="m" />
+		<key id="KEY_LAST" mapto="recall_r" flags="r" />
+		<key id="KEY_LAST" mapto="recall_l" flags="l" />
+		<key id="KEY_LAST" mapto="recall_b" flags="b" />
 		<key id="KEY_NEXT" mapto="next_m" flags="m" />
 		<key id="KEY_NEXT" mapto="next_r" flags="r" />
 		<key id="KEY_NEXT" mapto="next_l" flags="l" />

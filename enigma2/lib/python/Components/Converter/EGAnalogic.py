@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Timpul sursei ca pozitie 0..59 pentru un singur ac analogic."""
+"""Source time as position 0..59 for a single analog hand."""
 import time
 from Components.Converter.Converter import Converter
 from Components.Element import cached

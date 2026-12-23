@@ -1,21 +1,21 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Protectia la pornire: un serviciu de-al nostru care a oprit enigma2 nu se mai porneste singur. Facut de hdsatelit.com.
+"""Boot protection: one of our services that stopped enigma2 does not restart itself. Made by hdsatelit.com.
 
-La zap pe un serviciu al nostru se scrie pe disc (directorul pluginului din /etc/enigma2) marcajul
-„pornesc <ref> <t>". Se sterge cand redarea a mers 20 s sau cand serviciul se opreste normal (zap, stop, standby,
-iesirea din enigma2). Daca la pornirea unei sesiuni noi marcajul exista si e mai nou de 10 minute, enigma2 a murit
-(blocaj, paznic, repornire de mana) in timpul pornirii serviciului: acel serviciu nu se mai porneste automat.
+On zap to one of our services, the marker "starting <ref> <t>" is written to disk (plugin directory
+in /etc/enigma2). It is deleted when playback has run for 20 s or when the service stops normally (zap, stop,
+standby, exiting enigma2). If at the start of a new session the marker exists and is newer than 10 minutes, enigma2
+died (crash, watchdog, manual reboot) during service startup: that service will no longer start automatically.
 
-Pe disc, nu in /tmp: dupa un blocaj in driver receptorul se reporneste de mana, /tmp se goleste, iar enigma2 porneste
-singur ultimul serviciu; exact bucla care trebuie oprita. Scrierea e mica si fara fsync (nu tine firul principal).
-Varsta: in aceeasi pornire a receptorului (boot_id) dupa ceasul monoton; dupa o repornire dupa ceasul de perete.
+On disk, not in /tmp: after a driver crash, the receiver is manually rebooted, /tmp is cleared, and enigma2 automatically
+starts the last service; exactly the loop that must be stopped. Writing is small and without fsync (does not hold
+the main thread). Age: in the same receiver boot (boot_id) by monotonic clock; after a reboot by wall clock.
 
-Controlorul scrie si sterge marcajul in fundal (scrie_in_fundal, sterge_in_fundal): pe flash, la pornirea receptorului,
-un singur open a tinut firul principal 4,8 s (pachetul 2186, FRD). Fiecare scriere sau stergere ia un numar de ordine pe
-director; in fundal se face numai daca e inca ultima ceruta, deci o scriere intarziata nu readuce un marcaj sters dupa ea.
-sterge() (iesirea enigma2, pornirea sesiunii) ramane pe loc si trece si ea la un numar nou.
+The controller writes and deletes the marker in the background (scrie_in_fundal, sterge_in_fundal): on flash, at receiver boot,
+a single open held the main thread 4,8 s (package 2186, FRD). Each write or delete takes an order number on the directory; it
+is done in the background only if it is still the last one requested, so a delayed write does not bring back a marker deleted
+after it. delete() (enigma2 exit, session start) remains in place and also moves to a new number.
 """
 import json
 import os
@@ -40,13 +40,13 @@ def boot_id():
         return None
 
 
-_zavor = threading.Lock()       # numai pentru numere: nu se tine niciodata in timpul unei scrieri pe disc
-_zavor_disc = threading.Lock()  # verificarea numarului si scrierea sau stergerea care urmeaza, una cate una
-_ordine = {}                    # director -> numarul ultimei scrieri sau stergeri cerute
+_zavor = threading.Lock()       # only for numbers: never held during a disk write
+_zavor_disc = threading.Lock()  # number verification and the subsequent write or delete, one by one
+_ordine = {}                    # directory -> number of the last requested write or delete
 
 
 def _urmatorul(director):
-    """Numarul de ordine al unei cereri noi pe director (firul principal nu asteapta niciun disc aici)."""
+    """Sequence number of a new request on the directory (the main thread does not wait for any disk here)."""
     with _zavor:
         n = _ordine.get(director, 0) + 1
         _ordine[director] = n
@@ -66,7 +66,7 @@ def _scrie_tmp(director, tmp, ref, inainte, acum, mono, boot):
 
 
 def scrie(director, ref, inainte, acum, mono, boot):
-    """Fara fsync: pagina ajunge pe flash in cateva secunde si supravietuieste mortii enigma2."""
+    """No fsync: the page reaches the flash in a few seconds and survives enigma2 death."""
     c = cale(director)
     tmp = c + '.tmp'
     _scrie_tmp(director, tmp, ref, inainte, acum, mono, boot)
@@ -76,14 +76,14 @@ def scrie(director, ref, inainte, acum, mono, boot):
 
 
 def _porneste_fir(tinta):
-    """Firul de fundal, ca la fundal.Fundal (fara asteptarea pornirii lui). Probele il pot inlocui."""
+    """Background thread, like background.Background (without waiting for its start). Probes can replace it."""
     from . import fundal
     fundal._porneste_fir(tinta)
 
 
 def scrie_in_fundal(director, ref, inainte, acum, mono, boot):
-    """Ca scrie(), intr-un fir: firul principal nu atinge discul. Fisierul temporar are numarul cererii (doua scrieri
-    din fire diferite nu impart acelasi fisier). Erorile se pierd: protectia e o plasa de siguranta, nu o functie."""
+    """Like write(), in a thread: the main thread does not touch the disk. The temporary file has the request number (two
+    writes from different threads do not share the same file). Errors are lost: protection is a safety net, not a function."""
     n = _urmatorul(director)
 
     def lucru():
@@ -95,7 +95,7 @@ def scrie_in_fundal(director, ref, inainte, acum, mono, boot):
                 if _ultimul(director, n):
                     compat.inlocuieste(tmp, c)
                     return
-            os.remove(tmp)      # dupa ea s-a cerut alta scriere sau o stergere: a ei ramane
+            os.remove(tmp)      # another write or delete was requested after it: its own remains
         except Exception:
             try:
                 os.remove(tmp)
@@ -124,7 +124,7 @@ def sterge(director):
 
 
 def sterge_in_fundal(director, la_gata=None):
-    """Ca sterge(), intr-un fir; numai daca dupa ea nu s-a cerut o scriere noua. la_gata(sters) se cheama din fir."""
+    """Like delete(), in a thread; only if a new write was not requested after it. la_gata(deleted) is called from the thread."""
     n = _urmatorul(director)
 
     def lucru():
@@ -145,8 +145,8 @@ def sterge_in_fundal(director, la_gata=None):
 
 
 def recent(m, acum, mono, boot):
-    """Marcajul e mai nou de 10 minute? Cu ceasul de perete gresit (in urma) se socoteste recent: mai bine un
-    serviciu nepornit o data decat o bucla de blocaje."""
+    """Is the marker newer than 10 minutes? With the wrong wall clock (behind), it is considered recent: better
+    a service not started once than a loop of crashes."""
     if not m:
         return False
     if boot and m.get('boot') == boot and isinstance(m.get('mono'), (int, float)):

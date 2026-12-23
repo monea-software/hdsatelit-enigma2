@@ -2,12 +2,12 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsSubtitrariFilm.py (ecranul): alegerea unui fisier de subtitrare pentru filmul care merge, din tasta SUB
-# („Alege alt fișier…”). Navigatorul de fisiere porneste din dosarul filmului si arata numai dosarele si fisierele cu
-# extensiile de subtitrare citite de Components/HdsSubtitrariFilm.py; se poate merge pe alt dispozitiv (stick, retea).
-# Fisierul ales se cerceteaza pe un fir (Components/HdsSubtitrariFilm.adaugaFisier cu `gata`): daca nu e subtitrare,
-# mesajul apare jos si navigatorul ramane deschis; altfel fisierul intra in lista filmului si ecranul intoarce
-# (calea, numarul in lista serviciului). EXIT intoarce None. Numai sagetile si OK: OK intra in dosar sau alege fisierul.
+# HdsSubtitrariFilm.py (screen): select a subtitle file for the current movie via the SUB key ("Choose another
+# file..."). The file browser starts in the movie folder and displays only folders and files with subtitle extensions
+# supported by Components/HdsSubtitrariFilm.py; you can navigate to other devices (USB stick, network). The selected file
+# is checked on a thread (Components/HdsSubtitrariFilm.adaugaFisier with `gata`): if it is not a subtitle, a message
+# appears at the bottom and the browser remains open; otherwise, the file is added to the movie list and the screen
+# returns (path, index in the service list). EXIT returns None. Only arrows and OK: OK enters a folder or selects the file.
 
 from __future__ import absolute_import
 
@@ -25,7 +25,7 @@ TIPAR_SUBTITRARI = r"(?i)^.*\.(%s)$" % u"|".join(e[1:] for e in sf.EXTENSII)
 
 
 class HdsAlegeSubtitrare(Screen):
-	"""Navigatorul de fisiere, oprit la subtitrari. Intoarce (calea, numarul in lista serviciului) sau None."""
+	"""File browser, stopped at subtitles. Returns (path, index in the service list) or None."""
 
 	skin = """
 	<screen name="HdsAlegeSubtitrare" position="center,center" size="1240,900" title="Alege fișierul de subtitrare">
@@ -61,9 +61,9 @@ class HdsAlegeSubtitrare(Screen):
 		getattr(self, "onLayoutFinish", []).append(self._textMarit)
 
 	def _textMarit(self):
-		"""Textul marit (Marimea textului peste 100 %, Components/HdsMarireText): randul de stare de sub lista (cel mai lung
-		e indemnul de la deschidere) creste in sus cat ii cere textul, iar lista fisierelor se scurteaza; de la 125 % se
-		pierdea ultimul rand. La 100 % nu se schimba nimic."""
+		"""Scaled text (Text size over 100 %, Components/HdsMarireText): the status row below the list (the longest
+		is the opening prompt) grows upward as the text requires, and the file list shortens; from 125 % the
+		last row was lost. At 100 % nothing changes."""
 		try:
 			from Components import HdsMarireText as MT
 			if not MT.marit():
@@ -103,7 +103,7 @@ class HdsAlegeSubtitrare(Screen):
 		self["stare"].setText(_("Se citește fișierul..."))
 
 	def _gata(self, cale, reusit, mesaj, numar):
-		"""Pe firul enigma2, dupa cercetarea fisierului: inchide cu fisierul ales sau arata de ce nu merge."""
+		"""On thread enigma2, after checking the file: close with the selected file or show why it does not work."""
 		self.inLucru = False
 		if self.inchis:
 			return

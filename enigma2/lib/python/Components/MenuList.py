@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .HTMLComponent import HTMLComponent
 from .GUIComponent import GUIComponent
 
@@ -10,7 +10,7 @@ _constructiiEcran = []
 
 
 def dupaCreareaComponentelor(functie):
-	"""Selectia initiala vede toate componentele ecranului, inclusiv cele create dupa lista."""
+	"""Initial selection sees all screen components, including those created after the list."""
 	@wraps(functie)
 	def creeaza(*args, **kwargs):
 		asteptate = []
@@ -19,7 +19,7 @@ def dupaCreareaComponentelor(functie):
 			rezultat = functie(*args, **kwargs)
 		finally:
 			_constructiiEcran.pop()
-		# O constructie esuata nu livreaza selectii pentru un ecran incomplet.
+		# A failed build does not deliver selections for an incomplete screen.
 		for anunta in asteptate:
 			anunta()
 		return rezultat
@@ -45,7 +45,7 @@ class MenuList(HTMLComponent, GUIComponent):
 	GUI_WIDGET = eListbox
 
 	def GUIcreate(self, parent):
-		# Subclasele pot incheia asezarea selectiei dupa postWidgetCreate al bazei.
+		# Subclasses can finish layout of the selection after base postWidgetCreate.
 		self._hdsSelectionCreating = True
 		try:
 			GUIComponent.GUIcreate(self, parent)
@@ -78,12 +78,12 @@ class MenuList(HTMLComponent, GUIComponent):
 		if self.enableWrapAround:
 			instance.setWrapAround(True)
 		if hasattr(instance, "setScrollMargin"):
-			from Components.Renderer.Listbox import margineDerulare  # aici, nu la incarcare: ConfigList se incarca si fara GUI
+			from Components.Renderer.Listbox import margineDerulare  # Here, not at load: ConfigList loads even without GUI
 			instance.setScrollMargin(margineDerulare())
 		self._hdsSelectionToken = object()
 		token = self._hdsSelectionToken
 		self._hdsSelectionWidget = instance
-		# Prima rama pastreaza numele recunoscut de tratarea erorilor selectiei.
+		# The first frame keeps the name recognized by selection error handling.
 		def selectionChanged():
 			if self.__dict__.get("_hdsSelectionToken") is not token:
 				return
@@ -93,7 +93,7 @@ class MenuList(HTMLComponent, GUIComponent):
 				self._anuntaSelectia()
 		self._hdsSelectionCallback = selectionChanged
 		instance.selectionChanged.get().append(selectionChanged)
-		# Atasarea poate notifica imediat, inclusiv inchiderea dintr-un ascultator.
+		# Attachment can notify immediately, including closing from a listener.
 		instance.setContent(self.l)
 
 	def preWidgetRemove(self, instance):
@@ -117,7 +117,7 @@ class MenuList(HTMLComponent, GUIComponent):
 			return
 		listeners = self.onSelectionChanged
 		for f in tuple(listeners):
-			# O demontare, recreare sau distrugere opreste notificarea veche.
+			# A teardown, recreation, or destruction stops the old notification.
 			if self.__dict__.get("_hdsSelectionToken") is not token or self.__dict__.get("onSelectionChanged") is not listeners:
 				break
 			if f in listeners:
@@ -161,7 +161,7 @@ class MenuList(HTMLComponent, GUIComponent):
 		if self.instance is not None:
 			self.instance.moveSelection(self.instance.moveEnd)
 
-	# numele din celelalte imagini
+	# name from other images.
 	moveUp = goLineUp = up
 	moveDown = goLineDown = down
 	goPageUp = pageUp
@@ -173,11 +173,11 @@ class MenuList(HTMLComponent, GUIComponent):
 	def setCurrentIndex(self, idx):
 		self.moveToIndex(idx)
 
-	# HDSatelit: restul numelor din alte imagini ale listei (pluginurile scrise pentru ele): proprietatile current/index,
-	# capetele si paginile (goFirst/goLast/goLeft/goRight; la lista verticala, stanga/dreapta = o pagina), randul de sus
-	# al ferestrei si un rand schimbat pe loc
-	# o subclasa mai veche care isi tine singura self.current / self.index (inainte de proprietati) le pastreaza: ce
-	# pune ea se citeste inapoi; altfel current e randul ales, iar index muta cursorul, ca in alte imagini
+	# HDSatelit: the rest of the names from other images of the list (plugins written for them): current/index properties,
+	# heads and pages (goFirst/goLast/goLeft/goRight; for vertical list, left/right = one page), top row of the window
+	# and a row changed on the spot; an older
+	# subclass that keeps its own self.current / self.index (before properties) keeps them: what it sets is
+	# read back; otherwise current is the chosen row, and index moves the cursor, as in other images.
 	def _getCurrentOea(self):
 		return self.__dict__["_hdsCurentPus"] if "_hdsCurentPus" in self.__dict__ else self.getCurrent()
 
@@ -230,12 +230,12 @@ class MenuList(HTMLComponent, GUIComponent):
 			self.instance.setSelectionEnable(enabled)
 
 	def enableAutoNavigation(self, enabled):
-		"""Pluginurile scrise pentru alte imagini (FileCommander) opresc asa navigarea proprie a listei si muta cursorul din
-		harta lor NavigationActions. La noi lista nativa nu se poate dezlega din Python; harta NavigationActions se leaga
-		inaintea ei (Components/ActionMap.py), deci aici ramane numai alegerea."""
+		"""Plugins written for other images (FileCommander) stop their own list navigation this way and move the cursor from their
+		NavigationActions map. With us, the native list cannot be detached from Python; the NavigationActions map is linked
+		before it (Components/ActionMap.py), so only the choice remains here."""
 		self.navigareAutomata = bool(enabled)
 
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+# Startup durations separate CPU waiting, without private texts or arguments.
 try:
 	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
 except ImportError:

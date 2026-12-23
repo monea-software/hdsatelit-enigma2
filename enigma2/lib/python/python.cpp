@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #include <lib/base/eerror.h>
                 /* avoid warnigs :) */
 #undef _POSIX_C_SOURCE
@@ -233,7 +233,7 @@ int ePython::execute(const std::string &pythonfile, const std::string &funcname)
 	return 0;
 }
 
-/* Nici diagnosticul unei erori nu trebuie sa lase alta exceptie. */
+/* Even diagnosing an error must not leave another exception. */
 static std::string hdsPythonText(ePyObject object)
 {
 	ePyObject str;

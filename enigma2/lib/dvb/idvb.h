@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #ifndef __dvb_idvb_h
 #define __dvb_idvb_h
 
@@ -276,11 +276,11 @@ public:
 		cVPID, cAPID, cTPID, cPCRPID, cAC3PID,
 		cVTYPE, cACHANNEL, cAC3DELAY, cPCMDELAY,
 		cSUBTITLE,
-			/* pista de sunet aleasa in alte formate decat MPEG (cAPID) si AC3 (cAC3PID): HE-AAC, DD+ (E-AC3), DTS, AAC,
-			   LPCM, DTS-HD. Numerele 12-21 sunt cele ale formatului lamedb raspandit (10 si 11 nefolosite si acolo): un
-			   lamedb adus de pe alt receptor isi pastreaza pistele, iar unul de-al nostru e inteles acolo. 18-21 (date, PID-ul
-			   PMT, DRA, AC-4) nu se folosesc inca aici: numai se citesc si se scriu la loc, ca intrarile lor din lamedb-ul
-			   adus (de pilda PID-ul PMT al fiecarui canal, c:19) sa nu se piarda la prima salvare a listei */
+			/* audio track chosen in formats other than MPEG (cAPID) and AC3 (cAC3PID): HE-AAC, DD+ (E-AC3), DTS, AAC,
+			   LPCM, DTS-HD. Numbers 12-21 are those of the common lamedb format (10 and 11 unused there too): a lamedb
+			   brought from another receiver keeps its tracks, and one of ours is understood there. 18-21 (data, PMT PID,
+			   DRA, AC-4) are not yet used here: they are only read and written back, so their entries from the imported
+			   lamedb (e.g., the PMT PID of each channel, c:19) are not lost at the first list save */
 		cAACHEAPID = 12, cDDPPID, cDTSPID, cAACAPID, cLPCMPID, cDTSHDPID, cDATAPID, cPMTPID, cDRAAPID, cAC4PID,
 		cacheMax
 	};
@@ -289,12 +289,12 @@ public:
 	void setCacheEntry(cacheID, int);
 
 	bool cacheEmpty();
-		/* pista de sunet tinuta minte (setCachedAudio pune cel mult una): PID-ul si felul ei (eDVBAudio din
-		   lib/dvb/decoder.h, acelasi cu audioStream din pmt.h); -1 cand nu e niciuna */
+		/* audio track remembered (setCachedAudio sets at most one): its PID and type (eDVBAudio from
+		   lib/dvb/decoder.h, same as audioStream from pmt.h); -1 when there is none */
 	int getCachedAudio(int &type);
 	bool cacheAudioEmpty() { int type; return getCachedAudio(type) == -1; }
-		/* pista aleasa intra in intrarea formatului ei, celelalte intrari de sunet se sterg; un format fara intrare
-		   (DRA, AC-4: fara decodor aici) le sterge pe toate */
+		/* chosen track enters its format entry, other audio entries are deleted; a format without an entry
+		   (DRA, AC-4: no decoder here) deletes them all */
 	void setCachedAudio(int pid, int type);
 
 	eDVBService();
@@ -413,10 +413,10 @@ public:
 class iDVBFrontendParameters: public iObject
 {
 #ifdef SWIG
-/* HDSatelit: protected, nu private. Interfata ramane fara constructor in Python, dar clasa derivata
-   eDVBFrontendParameters (frontend.h) il primeste: cu private, SWIG nu construia nicio clasa derivata, iar
-   eDVBFrontendParameters() arunca "No constructor defined", deci niciun acord din Python nu mergea (TuneTest.py,
-   HdsComun/tuner.py, HdsGasireSemnal.py, comenzile motorului). */
+/* HDSatelit: protected, not private. The interface remains without a constructor in Python, but the
+   derived class eDVBFrontendParameters (frontend.h) receives it: with private, SWIG did not build any derived
+   class, and eDVBFrontendParameters() threw "No constructor defined", so no Python tuning worked (TuneTest.py,
+   HdsComun/tuner.py, HdsGasireSemnal.py, motor commands). */
 protected:
 	iDVBFrontendParameters();
 	~iDVBFrontendParameters();
@@ -466,7 +466,7 @@ class iDVBFrontend_ENUMS
 	~iDVBFrontend_ENUMS();
 #endif
 public:
-	/* feATSC (0.8.0, ATS0312A): tunerele ATSC pe USB (lib/dvb/hdsatsc.h); numai frontend-urile cu FE_GET_INFO = FE_ATSC */
+	/* feATSC (0.8.0, ATS0312A): ATSC USB tuners (lib/dvb/hdsatsc.h); only frontends with FE_GET_INFO = FE_ATSC */
 	enum { feSatellite, feCable, feTerrestrial, feATSC };
 	enum { stateIdle, stateTuning, stateFailed, stateLock, stateLostLock, stateClosed };
 	enum { toneOff, toneOn };
@@ -479,8 +479,8 @@ class iDVBFrontend: public iDVBFrontend_ENUMS, public iObject
 {
 public:
 	virtual RESULT getFrontendType(int &SWIG_OUTPUT)=0;
-	/* blindscan (RPA0612A, AS562): acordarea cautarii oarbe din driver (pluginul Blindscan OE-A cheama tune(parametri, True)),
-	   cu asteptarea de 60 s; fara al doilea argument purtarea e cea de pana acum */
+	/* blindscan (RPA0612A, AS562): tuning the blind scan from the driver (OE-A Blindscan plugin calls tune(parameters, True)),
+	   with 60s wait; without the second argument, the behavior is the previous one */
 	virtual RESULT tune(const iDVBFrontendParameters &where, bool blindscan = false)=0;
 	virtual int closeFrontend(bool force = false, bool no_delayed = false)=0;
 	virtual void reopenFrontend()=0;
@@ -533,6 +533,8 @@ public:
 	virtual SWIG_VOID(RESULT) getFrontend(ePtr<iDVBFrontend> &SWIG_OUTPUT)=0;
 	virtual RESULT requestTsidOnid(SWIG_PYOBJECT(ePyObject) callback) { return -1; }
 	virtual int reserveDemux() { return -1; }
+	/* Non-virtual to preserve channel ABI. Packed adapter and demux number. */
+	int hdsMotorDemux();
 #ifndef SWIG
 	enum
 	{
@@ -762,8 +764,8 @@ public:
 			eventSizeChanged = VIDEO_EVENT_SIZE_CHANGED,
 			eventFrameRateChanged = VIDEO_EVENT_FRAME_RATE_CHANGED,
 			eventProgressiveChanged = 16,
-			/* gama imaginii din flux: 0 SDR, 1 HDR traditional, 2 HDR10 (SMPTE ST 2084), 3 HLG
-			   (vine de la driverul u57 la fiecare zap) */
+			/* image range from stream: 0 SDR, 1 traditional HDR, 2 HDR10 (SMPTE ST 2084), 3
+			   HLG (comes from u57 driver at every zap) */
 			eventGammaChanged = 17
 		} type;
 		unsigned char aspect;
@@ -784,6 +786,13 @@ public:
 	virtual int getVideoGamma() = 0;
 	/* Appended to preserve the existing decoder interface slots. */
 	virtual void setFCCVideo(bool) { }
+#if HAVE_HISILICON
+	virtual RESULT restartCiAudio(int) { return -1; }
+#endif
+	/* Displayed video frames on this decoder, or -1 if unavailable. */
+	virtual long long getVideoFrameCount() { return -1; }
+	virtual int hdsReapplyPid(bool) { return -1; }
+	virtual int hdsResumeAfterRaw(int) { return -1; }
 };
 
 #endif //SWIG

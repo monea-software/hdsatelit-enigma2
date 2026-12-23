@@ -4,7 +4,7 @@ from importlib import machinery, util
 from os.path import isfile
 
 def _componentaDinImagine(nume, eroare):
-	"""Un bytecode strain incompatibil poate folosi componenta proprie cu acelasi contract."""
+	"""An incompatible foreign bytecode can use its own component with the same contract."""
 	if getattr(eroare, "name", None) != nume or not str(eroare).startswith("bad magic number in "):
 		return None
 	pachet, _punct, clasa = nume.rpartition(".")
@@ -51,9 +51,9 @@ class OData:
 	def find_spec(self, fullname, path=None, target=None):
 		if len(fullname.split(".")) != 3 or not fullname.startswith(("Components.Converter.", "Components.Renderer.")):
 			return None
-		# Importurile imbricate isi pastreaza pozitia si retragerea proprie.
-		# Un grup consecutiv consulta discul o data; un cautator intercalat
-		# poate schimba sursa sau calea, deci dupa el cautam din nou.
+		# Nested imports keep their position and own withdrawal. A consecutive
+		# group consults the disk once; an interleaved seeker can
+		# change the source or path, so after it we search again.
 		anterior = None
 		for cautator in sys.meta_path:
 			if cautator is self:
@@ -74,9 +74,9 @@ class OData:
 
 
 def _importComponenta(name):
-	"""Compileaza indentarea veche in memorie, numai sub o tema externa."""
-	# Importul standard pastreaza inclusiv asteptarea unui modul in curs si
-	# eroarea pentru sys.modules[name] = None; nu publicam module manual.
+	"""Compiles old indentation in memory, only under an external theme."""
+	# Standard import keeps including waiting for a module in progress and the
+	# error for sys.modules[name] = None; we do not publish modules manually.
 	if name in sys.modules:
 		return __import__(name)
 	if len(name.split(".")) != 3 or not name.startswith(("Components.Converter.", "Components.Renderer.")):
@@ -94,16 +94,16 @@ def _importComponenta(name):
 
 
 
-# Convertoarele de stare VPN ale temelor (vpn / wireguard / openvpn, contract boolean), care pornesc "ip link show" si
-# "pgrep" pe firul interfetei la fiecare getBoolean: Aglare-FHD-PLI (AglareVpn) si Luka-FHD-PLI (LukaVpn, acelasi
-# contract). TEH0212B (TODO 15.11 nr 98): LukaVpn tinea firul principal 27 s la readSkin (zgemmah82hplus, dm920, pachetele
-# 14675, 14718, 15199, 02.12). Imaginea raspunde din Components/HdsVpnSondaj.py (un singur lucrator in fundal); tema ramane
-# neschimbata pe disc.
+# Theme VPN state converters (vpn / wireguard / openvpn, boolean contract), which start "ip link show" and "pgrep" on
+# the interface thread at every getBoolean: Aglare-FHD-PLI (AglareVpn) and Luka-FHD-PLI (LukaVpn, same contract).
+# TEH0212B (TODO 15.11 no 98): LukaVpn held the main thread 27 s at readSkin (zgemmah82hplus, dm920, packets 14675, 14718,
+# 15199, 02.12). The image responds from Components/HdsVpnSondaj.py (a single worker in the background); the theme remains
+# unchanged on disk.
 _CONVERTOARE_VPN = ("AglareVpn", "LukaVpn")
 
 
 def _antetELF(cale):
-	"""Citeste identitatea procesului din antet, fara incarcarea binarului."""
+	"""Reads process identity from header, without loading the binary."""
 	try:
 		with open(cale, "rb") as stream:
 			date = stream.read(64)
@@ -120,8 +120,14 @@ def _antetELF(cale):
 	return (date[4], date[5], masina) if masina else None
 
 
+class _SursaOriginala(machinery.SourceFileLoader):
+	"""An unchecked pyc may still belong to the previous native package."""
+	def get_code(self, fullname):
+		return self.source_to_code(self.get_data(self.path), self.path)
+
+
 def _importExtensie(name):
-	"""Alege sursa existenta numai pentru un ELF dovedit incompatibil."""
+	"""Use the original Python source only for a proven ELF mismatch."""
 	if name in sys.modules or not name.startswith(("Plugins.Extensions.", "Plugins.SystemPlugins.")):
 		return _importComponenta(name)
 	from importlib import machinery, util
@@ -137,13 +143,18 @@ def _importExtensie(name):
 			proces = _antetELF("/proc/self/exe") if elf is not None else None
 			if proces is None or elf == proces:
 				return None
-			# Calea si parintele sunt cele alese de importul standard sub
-			# lacatul modulului; nu publicam manual nimic in sys.modules.
+			# Keep the standard parent, module lock and rollback semantics.
 			sursa = join(dirname(spec.origin), "__init__.py" if spec.submodule_search_locations is not None else fullname.rsplit(".", 1)[-1] + ".py")
+			if fullname == "Plugins.Extensions.EsIPTVPlayer.plugin" and not isfile(sursa):
+				try:
+					from Components.HdsSurseExtensii import restaureazaLansator
+					restaureazaLansator(spec.origin)
+				except (ImportError, OSError, ValueError) as e:
+					print("[Import] %s: %s" % (fullname, type(e).__name__))
 			if not isfile(sursa):
 				from gettext import gettext as _
 				raise ImportError(_("Extensia %s are un binar ELF incompatibil, iar sursa Python originală lipsește: %s") % (fullname, sursa), name=fullname, path=spec.origin)
-			return util.spec_from_file_location(fullname, sursa)
+			return util.spec_from_file_location(fullname, sursa, loader=_SursaOriginala(fullname, sursa))
 	cautator = SursaELF()
 	sys.meta_path.insert(0, cautator)
 	try:
@@ -159,7 +170,7 @@ def my_import(name):
 	try:
 		pachet, _punct, clasa = name.rpartition(".")
 		if pachet == "Components.Converter" and clasa in _CONVERTOARE_VPN:
-			# Contractul temei se rezolva in imagine inaintea importului extern.
+			# Theme contract resolves in the image before external import.
 			from Components.Converter.HdsVpnStare import HdsVpnStare
 			from types import SimpleNamespace
 			return SimpleNamespace(**{clasa: HdsVpnStare})
@@ -168,8 +179,8 @@ def my_import(name):
 		except ModuleNotFoundError as eroare:
 			if eroare.name not in ("distutils", "distutils.version"):
 				raise
-			# Dupa instalarea setuptools in sesiunea curenta, fisierul .pth nu s-a rulat.
-			# Daca lipseste si adaptorul, coada de module cere pachetul lui cunoscut.
+			# After installing setuptools in the current session, the .pth file did not run. If
+			# the adapter is also missing, the module queue requests its known package.
 			import _distutils_hack
 			_distutils_hack.add_shim()
 			mod = _importExtensie(name)
@@ -187,6 +198,9 @@ def my_import(name):
 		if name == "Components.Converter.NitroTemp":
 			from Components.HdsAdaptariPluginuri import nitroTemp
 			nitroTemp(mod)
+		if pachet == "Components.Converter" and clasa in ("AglareTemp", "AglareServiceInfoEX"):
+			from Components.HdsAdaptariPluginuri import ipLocal
+			ipLocal(mod, clasa)
 		if name == "Components.Renderer.MXPosterX":
 			from Components.HdsPostereCompat import adapteaza
 			adapteaza(mod)
@@ -198,8 +212,8 @@ def my_import(name):
 				date = getattr(sys.modules.get(name), "__dict__", {})
 				parinte = getattr(sys.modules.get(name.rpartition('.')[0]), "__dict__", {})
 				cai_pachet = parinte.get("__path__", ())
-				# Numai date deja in memorie: diagnosticul nu mai citeste discul
-				# dupa un import lent si nu cauta din nou pe caile pluginurilor.
+				# Data already in memory only: the diagnostic no longer reads the disk
+				# after a slow import and does not search the plugin paths again.
 				print("[Import] %s: %.0f ms, incarcat inainte=%s, origine=%s, cache=%s, cai=%d, cai_pachet=%d, scrie_pyc=%s, optimizare=%d" % (
 					name, durata * 1000, "da" if incarcat else "nu", date.get("__file__", "?"), date.get("__cached__", "?"),
 					len(sys.path), len(cai_pachet) if type(cai_pachet) in (list, tuple) else -1,

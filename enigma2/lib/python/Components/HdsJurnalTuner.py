@@ -2,12 +2,12 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsJurnalTuner.py: partea Python a jurnalului tunerelor (/home/root/logs/hds-tuner.log, Components/HdsJurnal.py).
-# configurare(nimmanager): chemat la sfarsitul lui SecConfigure.update() (la pornire si dupa fiecare salvare a setarilor
-# tunerelor); scrie cate un rand [configurare] pe tuner, numai cand s-a schimbat fata de ultima data: tipul din
-# /proc/bus/nim_sockets, tipurile pe care le poate (tunerele combinate) si tipul ales, modul (simplu, avansat, legat,
-# acelasi cu, nefolosit), DiSEqC-ul si pozitiile sateliilor (modul simplu), LNB-urile si Unicable/JESS cu UB-ul (modul
-# avansat), alimentarea antenei terestre. Numai date tehnice. Orice greseala de aici nu opreste configurarea.
+# HdsJurnalTuner.py: Python part of the tuner log (/home/root/logs/hds-tuner.log, Components/HdsJurnal.py).
+# configuration(nimmanager): called at the end of SecConfigure.update() (at boot and after every tuner settings
+# save); writes one [configurare] line per tuner, only when changed since last time: type from
+# /proc/bus/nim_sockets, supported types (combined tuners) and selected type, mode (simple, advanced, linked, equal
+# to, not configured), DiSEqC and satellite positions (simple mode), LNBs and Unicable/JESS with UB (advanced
+# mode), terrestrial antenna power. Technical data only. Any error here does not stop the configuration.
 
 import _thread
 import hashlib
@@ -19,11 +19,11 @@ from Components import HdsJurnal
 
 _ultim = {}
 
-# Randul [driver], o data la pornirea interfetei, pe un fir (asistenta 545684, Vu+ Duo 4K Lite: driverul DVB din
-# /home/root/platform, al pachetului vuplus-platform-util, a fost inlocuit de mana intre doua porniri, fara nicio urma in
-# jurnalele noastre; TODO 16.11 04:25): versiunea pe care o spune driverul in dmesg ("version: 20260911114347-u171"),
-# adaptoarele DVB inregistrate si cele din /sys/class/dvb, iar pe modelele cu /home/root/platform pachetul care il pune,
-# versiunea lui si fisierele schimbate dupa instalare (mai noi decat lista pachetului) sau puse de altcineva, cu md5 scurt.
+# [driver] row, once at interface boot, on a thread (support 545684, Vu+ Duo 4K Lite: DVB driver in
+# /home/root/platform, of vuplus-platform-util package, was replaced by hand between two boots, without any trace in
+# our logs; TODO 16.11 04:25): version reported by driver in dmesg ("version: 20260911114347-u171"), DVB adapters
+# registered and those in /sys/class/dvb, and on models with /home/root/platform the package that installs it, its
+# version and files changed after installation (newer than package list) or put by someone else, with short md5.
 DOSAR_PLATFORM = "home/root/platform"
 DOSARE_OPKG = ("var/lib/opkg", "usr/lib/opkg")
 _RE_VERSIUNE_DRIVER = re.compile(r"\bversion:\s*(\d{8,14}-[A-Za-z0-9_.+-]+)")
@@ -56,7 +56,7 @@ def _md5Scurt(cale):
 
 
 def _pachetPlatform(radacina):
-	"""(numele pachetului, versiunea, fisierele lui din DOSAR_PLATFORM, ora listei) sau None."""
+	"""(package name, version, its files in DOSAR_PLATFORM, list time) or None."""
 	prefix = "/" + DOSAR_PLATFORM + "/"
 	for dosar in DOSARE_OPKG:
 		info = os.path.join(_cale(radacina, dosar), "info")
@@ -92,7 +92,7 @@ def _pachetPlatform(radacina):
 
 
 def randDriver(dmesg, radacina="/"):
-	"""Textul randului [driver] (vezi DOSAR_PLATFORM); dmesg = iesirea comenzii, radacina = / pe receptor."""
+	"""[driver] row text (see DOSAR_PLATFORM); dmesg = command output, root = / on receiver."""
 	parti = []
 	versiuni = _unice(_RE_VERSIUNE_DRIVER.findall(dmesg or ""))
 	if versiuni:
@@ -152,8 +152,8 @@ def _dmesg():
 
 
 def driverLaPornire():
-	"""O singura data pe pornirea interfetei: randul [driver] in hds-tuner.log, scris de pe un fir (dmesg si md5-urile nu
-	stau pe firul interfetei). Orice greseala de aici nu opreste nimic."""
+	"""Only once at interface boot: [driver] row in hds-tuner.log, written from a thread (dmesg and md5s do not stay
+	on interface thread). Any mistake here does not stop anything."""
 	if _driverScris[0]:
 		return
 	_driverScris[0] = True
@@ -163,7 +163,7 @@ def driverLaPornire():
 			HdsJurnal.info("tuner", "driver", randDriver(_dmesg()))
 		except Exception as e:
 			HdsJurnal.avert("tuner", "driver", "driverul necitit: %s" % type(e).__name__)
-	# fara threading.Thread.start: el asteapta ca firul nou sa primeasca lacatul Python (ca HdsVarianteCanal.porneste)
+	# without threading.Thread.start: it waits for the new thread to receive the Python lock (like HdsVarianteCanal.porneste)
 	_thread.start_new_thread(lucru, ())
 
 
@@ -238,7 +238,7 @@ def _satelit(slot, nim):
 
 
 def randTuner(slot):
-	"""Textul randului [configurare] pentru un tuner (NIM din NimManager)."""
+	"""[configurare] row text for a tuner (NIM from NimManager)."""
 	nim = slot.config
 	tipuri = []
 	try:

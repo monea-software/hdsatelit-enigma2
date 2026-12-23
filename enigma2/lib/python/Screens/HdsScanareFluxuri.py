@@ -2,32 +2,32 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsScanareFluxuri.py: ecranul scanarii „DAB+ prin satelit" si „DVB-T2 prin satelit" (felurile 6 si 7 din
-# Screens/ScanerSatelit.py). Toata logica e in ScanerSatelit.CautareFluxuri si plan_fluxuri; aici numai cele trei
-# fete ale ferestrei:
-#   inainte   ce se va intampla: operatorul, satelitul, transponderul, unde se roteste antena si cat dureaza
-#             (plan_fluxuri); randurile „Pornește scanarea" si „Renunță";
-#   in curs   satelitul, pasul (acord si rotire, cautare, salvare, citirea listelor prin releu), grupele gasite pana
-#             atunci (ansamblurile DAB+ vin din detector cat inca lucreaza) si „Oprește scanarea";
-#   sfarsit   posturile gasite, pe ansambluri (DAB+) sau multiplexuri (DVB-T2): capul grupei cu numarul posturilor,
-#             apoi posturile ei, fiecare cu „Ascultă" (OK = il pornesti, antena ramane pe satelitul scanat; cursorul
-#             sare peste capete) si „Înapoi la canalul meu" (sau „Închide", cand inainte nu mergea nimic); fara
-#             rezultat: „Caută din nou". Cat ecranul asteapta alegerea, cautarea tine tunerul pe purtator, deci antena
-#             nu pleaca (ScanerSatelit.CautareFluxuri). Nimic nu se intoarce pe
-#             canalul de dinainte fara sa se spuna: EXIT la sfarsit are acelasi nume ca tasta rosie. La esec raman
-#             grupele vazute in timpul scanarii, fraza simpla sta in previzualizare, iar detaliul tehnic (codul
-#             detectorului, termenul) in randul de stare, cu litere mai mici. DAB+ cu „(în lucru)” in data/menu.xml:
-#             fara promisiunea sunetului, tasta verde „Pornește”.
-# Numai sagetile si OK ajung la orice; tastele colorate sunt scurtaturi. ALBASTRU la sfarsit = „Text brut"
-# (raspunsul detectorului si ce n-a mers la citirea listelor), ca la celelalte ecrane de informatii.
+# HdsScanareFluxuri.py: "DAB+ via satellite" and "DVB-T2 via satellite" scan screen (types 6 and 7
+# from Screens/ScanerSatelit.py). All logic is in ScanerSatelit.CautareFluxuri and plan_fluxuri; here only
+# the three window
+#   faces: before what will happen: operator, satellite, transponder, where the antenna rotates and how
+#             long it takes (plan_fluxuri); "Start scan" and "Cancel"
+#   rows; in progress satellite, step (tuning and rotating, searching, saving, reading lists via relay), groups
+#             found until then (DAB+ ensembles come from detector while still working) and
+#   "Stop scan"; end found stations, by ensembles (DAB+) or multiplexes (DVB-T2): group header with station
+#             count, then its stations, each with "Listen" (OK = start it, antenna stays on scanned satellite;
+#             cursor skips headers) and "Back to my channel" (or "Close", when nothing worked before);
+#             no result: "Search again". While screen waits for selection, search keeps tuner on carrier, so
+#             antenna does not move (ScanerSatelit.CautareFluxuri). Nothing
+#             returns to previous channel without being told: EXIT at end has same name as red key. On
+#             failure, groups seen during scan remain, simple phrase stays in preview, and technical detail
+#             (detector code, term) in status row, with smaller letters. DAB+ with "(in progress)" in
+#             data/menu.xml: no sound promise, green "Start" key.
+# Only arrow keys and OK reach everything; colored keys are shortcuts. BLUE at the end = "Raw
+# text" (detector response and what failed during list reading), like other info screens.
 #
-# Skinul: fereastra scanerului de satelit (skinName „ScanerSatelit" din skinul HDSatelit: cadrul, lista pe doua
-# coloane, previzualizarea, starea, tastele). Pe alte skinuri, skin_rezerva din Screens/ScanerCablu.py, cu aceleasi
-# cote.
+# Skin: satellite scanner window (skinName "ScanerSatelit" from skin HDSatelit: frame, two-column list,
+# preview, status, keys). On other skins, skin_rezerva from Screens/ScanerCablu.py, with the same
+# dimensions.
 #
-# Interfata web (Plugins/Extensions/HdsWebControl/scanare_web.py) deschide acelasi ecran pe televizor, cu
-# cautarea pornita, si citeste stare_web(); butoanele ei cheama asculta() si inapoi() de aici, deci televizorul si
-# pagina arata mereu acelasi lucru.
+# Web interface (Plugins/Extensions/HdsWebControl/scanare_web.py) opens the same screen on the TV,
+# with search started, and reads stare_web(); its buttons call listen() and back() from here, so the TV and
+# page always show the same thing.
 
 from __future__ import absolute_import, unicode_literals
 
@@ -46,22 +46,22 @@ RAND_OPRESTE = '_opreste'
 RAND_INAPOI = '_inapoi'
 RAND_DIN_NOU = '_din_nou'
 PREFIX_POST = 'post:'
-PREFIX_GRUP = 'grup:'      # capul unei grupe (ansamblu DAB+, multiplex DVB-T2) la sfarsit: cursorul sare peste el
+PREFIX_GRUP = 'grup:'      # header of a group (DAB+ ensemble, DVB-T2 multiplex) at end: cursor skips over it
 
-# fetele ferestrei
+# window faces
 INAINTE, IN_CURS, SFARSIT, INCHIS = 'inainte', 'in_curs', 'sfarsit', 'inchis'
 
-# fazele cautarii (ScanerSatelit.CautareFluxuri) dupa care fereastra trece la fata „sfarsit"
+# search phases (ScanerSatelit.CautareFluxuri) after which window switches to "end" face
 TERMINATE = ('gata', 'nimic', 'esuat', 'ales', 'oprit')
 
-# pasul scurt din randul „Pasul", dupa faza cautarii
+# short step in "Step" row, after search phase
 PASI = {'nepornit': 'acord', 'acord': 'acord', 'detector': 'detector', 'salvare': 'salvare', 'invatare': 'invatare'}
 
 
 class HdsScanareFluxuri(Screen):
-    """Scanarea DAB+ / DVB-T2 prin satelit. rez = ScanerSatelit.pregateste('dab' / 'dvbt2', ...). pornita=True (din
-    web, dupa confirmarea din pagina): cautarea porneste la deschidere, fara fata „inainte". Se inchide cu
-    (alegere, text): alegere = 'asculta', 'inapoi', 'oprit' sau 'renuntat'."""
+    """DAB+ / DVB-T2 via satellite scan. res = ScanerSatelit.prepare('dab' / 'dvbt2', ...). started=True (from
+    web, after page confirmation): search starts on open, without "before" face. Closes with (choice,
+    text): choice = 'listen', 'back', 'stopped' or 'cancelled'."""
 
     COTE = dict(S.ScanerSatelit.COTE)
 
@@ -73,13 +73,13 @@ class HdsScanareFluxuri(Screen):
         self.skin = skin_rezerva('HdsScanareFluxuri', self.COTE)
         self._fonturi = fonturi_texte('ScanerSatelit')
         self._culoare = culoare_valoare()
-        c = getattr(SC, '_culoare_skin', lambda nume: None)('hdsAmber')    # capetele grupelor la sfarsit
+        c = getattr(SC, '_culoare_skin', lambda nume: None)('hdsAmber')    # group headers at end
         self._culoare_grup = 0xF5B83D if c is None else c
         self.rez = rez
         self.dab = rez.get('profil') == 'dab'
         self.felul = 'DAB+' if self.dab else 'DVB-T2'
-        # DAB+ cu „(în lucru)” in data/menu.xml: posturile se salveaza, dar sunetul lor nu merge inca pe receptor, deci
-        # fata de sfarsit nu promite ascultarea (S.text_in_lucru citeste menu.xml o data, tinut in memorie dupa data)
+        # DAB+ with "(in progress)" in data/menu.xml: stations are saved, but their sound does not work yet on receiver,
+        # so end face does not promise listening (S.text_in_lucru reads menu.xml once, kept in memory after data)
         self.fara_sunet = False
         if self.dab:
             try:
@@ -118,16 +118,16 @@ class HdsScanareFluxuri(Screen):
             'leftRepeated': self._pagina_sus,
             'rightRepeated': self._pagina_jos,
         }
-        # ridicarea tastelor (keymap.xml, DirectionActions) fara efect, ca jurnalul sa nu scrie „unknown action"
+        # key release (keymap.xml, DirectionActions) without effect, so log does not write "unknown action"
         actiuni.update((nume, lambda: None) for nume in ('upUp', 'downUp', 'leftUp', 'rightUp'))
         self['actiuni'] = ActionMap(['ColorActions', 'OkCancelActions', 'DirectionActions'], actiuni, -1)
         self.onClose.append(self._la_inchidere)
         self.onLayoutFinish.append(self._dupa_asezare)
         self._arata()
 
-    # ---- fetele ferestrei
+    # ---- window faces
     def _dupa_asezare(self):
-        # cursorul se pune abia acum: inainte de asezare lista nu are inca widget (List.setIndex nu face nimic)
+        # cursor is placed only now: before placement list has no widget yet (List.setIndex does nothing)
         self._arata()
         if self._pornita:
             self._pornita = False
@@ -156,12 +156,12 @@ class HdsScanareFluxuri(Screen):
         return _('Înapoi la canalul meu') if are_canal else _('Închide')
 
     def _rand(self, eticheta, cheie, valoare=''):
-        # eticheta si valoarea intregi: un rand care nu incape deruleaza (lib/gui/elabel.h)
+        # integer label and value: a row that does not fit scrolls (lib/gui/elabel.h)
         from Screens.ScanerCablu import valoare_scurta
         return (eticheta, cheie, valoare_scurta(valoare, self.COTE) if valoare else '', self._culoare)
 
     def _randuri(self):
-        """(randurile listei, cheia randului pe care sta cursorul)."""
+        """(list rows, key of the row where cursor sits)."""
         c = self.cautare
         if self.fata == INAINTE:
             randuri = [self._rand(e, RAND_INFO, v) for e, v in self.plan['randuri']]
@@ -175,7 +175,7 @@ class HdsScanareFluxuri(Screen):
             randuri.append(self._rand(_('Oprește scanarea'), RAND_OPRESTE))
             return randuri, RAND_OPRESTE
         randuri = []
-        # pe grupe, in ordinea din posturi(): capul grupei, apoi posturile ei; numarul postului e cel din posturi()
+        # by groups, in order from posturi(): group header, then its stations; station number is the one from posturi()
         i = 0
         for gi, g in enumerate(c.gasite):
             lista = g.get('posturi') or []
@@ -188,8 +188,8 @@ class HdsScanareFluxuri(Screen):
         prima = '%s0' % PREFIX_POST if i else RAND_INAPOI
         if not randuri:
             if c.faza == 'esuat':
-                # ce a vazut detectorul inainte sa se opreasca ramane pe ecran (ca in timpul scanarii si ca in web);
-                # fraza de deasupra spune ca nu s-a salvat nimic
+                # what the detector saw before stopping remains on screen (as during scan and in web);
+                # phrase above says nothing was saved
                 for g in c.gasite:
                     randuri.append(self._rand(g['nume'], RAND_INFO, self._text_grupa(g)))
             randuri.append(self._rand(_('Caută din nou'), RAND_DIN_NOU))
@@ -199,13 +199,13 @@ class HdsScanareFluxuri(Screen):
         return randuri, prima
 
     def _rand_grup(self, gi, g):
-        """Capul grupei la sfarsit: numele ansamblului (multiplexului) si cate posturi are, in alta culoare."""
+        """Group header at end: ensemble (multiplex) name and how many stations it has, in different color."""
         from Screens.ScanerCablu import valoare_scurta
         return (g['nume'], '%s%d' % (PREFIX_GRUP, gi), valoare_scurta(self._text_grupa(g), self.COTE), self._culoare_grup)
 
     def _valoare_post(self, p):
-        """Valoarea randului unui post la sfarsit: ce face OK pe el (DAB+: „Ascultă”, sau „Pornește” cat ascultarea e
-        „(în lucru)”); la DVB-T2 felul programului (TV, Radio)."""
+        """Station row value at end: what OK does on it (DAB+: "Listen", or "Start" while listening is "(in
+        progress)"); at DVB-T2 program type (TV, Radio)."""
         if self.dab:
             return _('Pornește') if self.fara_sunet else _('Ascultă')
         return p.get('fel') or self.felul
@@ -252,7 +252,7 @@ class HdsScanareFluxuri(Screen):
             secunde = c.rezumat()['secunde']
             return _('Au trecut %s. Ca să oprești, apasă OK pe „Oprește scanarea”.') % S.text_scurs(secunde)
         if c.faza == 'esuat' and getattr(c, 'detaliu', ''):
-            # detaliul tehnic, cu litere mai mici decat fraza simpla de deasupra (randul de stare)
+            # technical detail, with smaller letters than simple phrase above (status row)
             return '%s %s' % (c.detaliu, _('ALBASTRU: textul brut al scanării.'))
         if c.faza == 'esuat' or not c.posturi():
             if c.ref_inainte is not None:
@@ -271,8 +271,8 @@ class HdsScanareFluxuri(Screen):
         return self._text_inapoi(), verde, _('Text brut')
 
     def _arata(self):
-        """Fata curenta, din starea cautarii: titlul, randurile (cursorul ramane pe acelasi rand cand se poate),
-        previzualizarea, starea, tastele."""
+        """Current face, from search state: title, rows (cursor stays on same row when possible),
+        preview, status, keys."""
         if self.fata == INCHIS:
             return
         if self.cautare is not None and self.fata == IN_CURS and self.cautare.faza in TERMINATE:
@@ -296,7 +296,7 @@ class HdsScanareFluxuri(Screen):
         self['key_blue'].setText(albastru)
         self._potriveste()
 
-    # ---- ceasul care arata cat a trecut (o data pe secunda, numai randul de stare)
+    # ---- clock showing elapsed time (once per second, status row only)
     def _porneste_ceasul(self):
         try:
             from enigma import eTimer
@@ -323,7 +323,7 @@ class HdsScanareFluxuri(Screen):
 
     # ---- actiunile
     def porneste(self, ref_inainte=None, pozitie_inainte=None):
-        """Cautarea: fata „in curs"; ecranul se reface la fiecare schimbare a cautarii."""
+        """Search: "in progress" face; screen refreshes at every search change."""
         tp = self.rez['hdscomun']
         self.cautare = S.CautareFluxuri(self.session, self.rez['profil'], tp, ref_inainte=ref_inainte,
                                         pozitie_inainte=pozitie_inainte)
@@ -335,7 +335,7 @@ class HdsScanareFluxuri(Screen):
             self.cautare.porneste()
         except Exception as e:
             print('[HdsScanareFluxuri] pornirea cautarii: %s' % e)
-            # fraza simpla; motivul spus simplu dedesubt, textul tehnic numai in jurnal si la textul brut
+            # simple phrase; reason stated simply below, technical text only in log and raw text
             self.cautare.detaliu = S.motiv_eroare(e)
             self.cautare.note.append('%s' % (e,))
             self.cautare._termina('esuat', _('Scanarea nu a putut porni. Încearcă din nou.'))
@@ -364,7 +364,7 @@ class HdsScanareFluxuri(Screen):
         elif cheie.startswith(PREFIX_POST):
             self.asculta(int(cheie[len(PREFIX_POST):]))
         elif cheie.startswith(PREFIX_GRUP):
-            self._jos()                      # OK pe capul grupei: primul ei post
+            self._jos()                      # OK on group header: its first station
 
     def rosu(self):
         if self.fata == INAINTE:
@@ -398,7 +398,7 @@ class HdsScanareFluxuri(Screen):
             pass
 
     def iesire(self):
-        """EXIT: inainte = Renunță, in curs = Oprește, la sfarsit = aceeasi alegere ca tasta rosie (scrisa pe ea)."""
+        """EXIT: before = Cancel, in progress = Stop, at end = same choice as red key (written on it)."""
         self.rosu()
 
     def opreste(self):
@@ -417,7 +417,7 @@ class HdsScanareFluxuri(Screen):
         self._inchide('inapoi', c.text)
 
     def asculta(self, index):
-        """-> (True, None) sau (False, motivul); la reusita fereastra se inchide."""
+        """-> (True, None) or (False, reason); on success window closes."""
         if self.cautare is None or self.fata != SFARSIT:
             return False, _('Scanarea nu s-a terminat.')
         ok, motiv = self.cautare.asculta(index)
@@ -428,14 +428,14 @@ class HdsScanareFluxuri(Screen):
         return ok, motiv
 
     def din_nou(self):
-        """Aceeasi scanare inca o data; canalul de dinainte ramane cel tinut minte la prima pornire."""
+        """Same scan again; previous channel remains the one remembered at first boot."""
         vechi = self.cautare
         ref, poz = None, None
         if vechi is not None:
             ref, poz = vechi.ref_inainte, vechi.pozitie_inainte
             vechi.ales = 'reluat'
             vechi.ref_inainte = None
-            vechi._elibereaza_tunerul()      # tunerul tinut la sfarsit trece la cautarea noua
+            vechi._elibereaza_tunerul()      # tuner held at end switches to new search
             if self._schimbare in vechi.ascultatori:
                 vechi.ascultatori.remove(self._schimbare)
         self.porneste(ref_inainte=ref, pozitie_inainte=poz)
@@ -455,16 +455,16 @@ class HdsScanareFluxuri(Screen):
             if self._schimbare in c.ascultatori:
                 c.ascultatori.remove(self._schimbare)
             if c.ales is None:
-                c.opreste()          # inchisa din alta parte inainte de alegere: canalul de dinainte porneste
+                c.opreste()          # closed from elsewhere before choice: previous channel starts
 
-    # ---- navigarea
+    # ---- navigation
     def _pe_cap(self):
         curent = self['lista'].getCurrent()
         return bool(curent) and str(curent[1]).startswith(PREFIX_GRUP)
 
     def _peste_capete(self, pas, inapoi):
-        """La sfarsit cursorul nu sta pe capul unei grupe: inca un pas in aceeasi directie; la marginea listei (fara
-        invartire, sus pe primul cap) un pas inapoi, pe primul post."""
+        """At end cursor does not sit on a group header: one more step in same direction; at list edge (no wrapping,
+        up to first header) one step back, to first station."""
         if self.fata != SFARSIT:
             return
         for _i in range(len(self._intrari)):
@@ -496,14 +496,14 @@ class HdsScanareFluxuri(Screen):
             lista.selectNext()
         self._peste_capete(lista.selectNext, lista.selectPrevious)
 
-    # ---- pentru interfata web (aceeasi stare ca pe televizor)
+    # ---- for web interface (same state as on TV)
     def stare_web(self):
         st = {'fata': self.fata, 'titlu': self._titlu(), 'plan': {'randuri': [list(r) for r in self.plan['randuri']],
                                                                 'text': self.plan['text']}}
         if self.cautare is not None:
             st.update(self.cautare.rezumat())
             st['text_inapoi'] = self._text_inapoi()
-        # DAB+ „(în lucru)”: butonul postului din pagina spune „Pornește”, nu „Ascultă”, ca tasta verde
+        # DAB+ "(in progress)": station button on page says "Start", not "Listen", like green key
         st['fara_sunet'] = self.fara_sunet
         st['preview'] = self._preview() if self.fata != INCHIS else ''
         return st

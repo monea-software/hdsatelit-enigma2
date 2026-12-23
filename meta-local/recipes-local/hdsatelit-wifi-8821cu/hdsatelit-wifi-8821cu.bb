@@ -14,6 +14,7 @@ EXTRA_OEMAKE:append = " CONFIG_RTW_DEBUG=n"
 KCFLAGS:append:u57 = " -mlong-calls"
 KCFLAGS:append:u571 = " -mlong-calls"
 KCFLAGS:append:u53 = " -mlong-calls"
+KCFLAGS:append:u55 = " -mlong-calls"
 PACKAGE_ARCH = "${MACHINE_ARCH}"
 KERNEL_SPLIT_MODULES = "0"
 RDEPENDS:${PN} = "hdsatelit-wifi-usb linux-firmware-8821cu"
@@ -36,3 +37,5 @@ pkg_preinst:${PN}() {
         [ "$(uname -r)" = "${KERNEL_VERSION}" ] || exit 1
     fi
 }
+# MOD2212A (23.12.2026): on the mainline kernel of the HK1 RBOX R1 the driver is in the kernel: hdsatelit-wifi-8821cu-nucleu_1.0.bb gives the package there.
+COMPATIBLE_MACHINE:hk1rboxr1 = "^$"

@@ -1,25 +1,25 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Ecranul „Ce e nou" (MENU > Informații Sistem > Ce e nou).
+""""What's new" screen (MENU > System Information > What's new).
 
-Sus, ce e nou: versiunile nevăzute încă de utilizator (după o scriere nouă a receptorului, cu setări noi, versiunea
-care rulează); când le-a văzut pe toate, tot versiunea care rulează. Dedesubt, „Versiunile de dinainte", de la cea
-mai nouă la cea mai veche, fără cele de sus. Intrările sunt colorate după fel (nou, reparat, îmbunătățit), iar numele
-felului e în limba interfeței. Datele și socotelile sunt în Components/HdsJurnalVersiuni.py (sectiuni), aceeași sursă
-ca interfața web; ecranul nu citește fișierul singur.
+Top, what's new: versions not yet seen by the user (after a new receiver flash, with new settings, the running
+version); when all have been seen, still the running version. Below, "Previous versions", from newest to oldest,
+without the ones above. Entries are colored by type (new, fixed, improved), and the type name is in the interface
+language. Data and calculations are in Components/HdsJurnalVersiuni.py (sections), same source as the web
+interface; the screen does not read the file itself.
 
-Lista are o singură înălțime de rând pentru toate rândurile (eListbox::setItemHeight), deci un text lung nu poate
-primi un rând mai înalt: textul se rupe aici, în Python, pe cuvinte, după lățimea măsurată a literelor în fontul
-listei (o etichetă ascunsă, calculateSize), și fiecare rând rupt e un rând de listă. Primul rând al unei intrări e
-selectabil, titlurile și rândurile de continuare nu sunt, așa că Sus/Jos sar din intrare în intrare, iar
-Stânga/Dreapta schimbă pagina. Rândurile de continuare ale intrării alese primesc și ele fondul cursorului.
+The list has a single row height for all rows (eListbox::setItemHeight), so long text cannot get a taller
+row: text is broken here, in Python, by words, according to the measured width of letters in the list
+font (a hidden label, calculateSize), and each broken row is a list row. The first row of an entry is
+selectable, titles and continuation rows are not, so Up/Down jump from entry to entry, and
+Left/Right change the page. Continuation rows of the chosen entry also receive the cursor background.
 
-eListbox mută pagina numai cu câte o pagină întreagă (lib/gui/elistbox.cpp), deci paginile sunt fixe. O intrare
-care nu mai încape pe pagină începe pe pagina următoare (rânduri goale până la marginea paginii), la fel antetul
-unei versiuni împreună cu prima ei intrare: nicio pagină nu începe cu jumătatea unei intrări.
+eListbox moves the page only by one full page (lib/gui/elistbox.cpp), so pages are fixed. An entry
+that no longer fits on a page starts on the next page (empty rows until the page edge), same for a
+version header together with its first entry: no page starts with half an entry.
 
-La închidere se ține minte versiunea care rulează, ca „ce e nou" să fie gol până la actualizarea următoare.
+On closing, the running version is remembered, so "what's new" is empty until the next update.
 """
 import time
 
@@ -34,14 +34,14 @@ from Components.MultiContent import MultiContentEntryText
 from Components.Sources.StaticText import StaticText
 from Components import HdsJurnalVersiuni as J
 
-# id-ul cu care ecranul intra in coada de notificari (chemat o singura data, din mytest.py)
+# id with which the screen enters the notification queue (called once, from mytest.py)
 ID_NOTITA = 'hds_jurnal_versiuni'
 
-# cat de lat e, in medie, un semn fata de marimea fontului, cand latimea literelor nu se poate masura (rezerva):
-# masurat pe jurnal cu fontul skinului, randurile rupte asa umplu ~88% din coloana si niciunul nu iese din ea
+# how wide is, on average, a character compared to font size, when letter width cannot be measured (reserve):
+# measured on log with skin font, rows broken like this fill ~88% of the column and none exit it
 LATIME_SEMN = 0.5
 
-# culorile din skinul HDSatelit si rezerva pentru un alt skin (0xRRGGBB, opac)
+# colors from the HDSatelit skin and reserve for another skin (0xRRGGBB, opaque)
 CULORI = {
 	'titlu': ('hdsBrandLight', 0x9FB4FF),
 	'linie': ('hdsTrack', 0x2A3350),
@@ -50,14 +50,14 @@ CULORI = {
 	'nou': ('hdsGood', 0x4FD18B),
 	'reparat': ('hdsAmber', 0xF5B83D),
 	'imbunatatit': ('hdsBrandLight', 0x9FB4FF),
-	# fondul randului ales (acelasi cu al cursorului listei) si scrisul de pe el
+	# background of the selected row (same as list cursor) and text on it
 	'cursor': ('hdsBrand', 0x374EA1),
 	'pe_cursor': ('white', 0xFFFFFF),
 }
 
-# fereastra: skinul HDSatelit nu are (inca) un <screen name="HdsJurnalVersiuni">, deci acesta e cel folosit.
-# Numerele vin din _skinImplicit(), socotite din marimea ecranului. „masura” e eticheta ascunsa cu care se masoara
-# latimea literelor (fara rupere de rand, deci marimea ei nu conteaza).
+# window: the HDSatelit skin does not (yet) have a <screen name="HdsJurnalVersiuni">, so this is the one
+# used. Numbers come from _skinImplicit(), calculated from screen size. "measure" is the hidden label used to
+# measure letter width (no line break, so its size doesn't matter).
 SKIN = """
 	<screen name="HdsJurnalVersiuni" position="%d,%d" size="%d,%d">
 		<widget name="lista" position="%d,%d" size="%d,%d" itemHeight="40" scrollbarMode="showOnDemand" transparent="1" zPosition="2" />
@@ -98,8 +98,8 @@ def _factor():
 
 
 def _font(alias, marime):
-	"""(gFont, marimea lui in pixeli) din aliasul skinului, daca skinul il are, altfel marimea de aici scalata.
-	Trece prin skin.parseFont, ca sa se aplice si marirea de fonturi aleasa de utilizator."""
+	"""(gFont, its size in pixels) from the skin alias, if the skin has it, otherwise the size from here
+	scaled. Goes through skin.parseFont, so the user-chosen font enlargement is applied."""
 	try:
 		import skin
 		procent = skin.getFontScalePercent()
@@ -107,7 +107,7 @@ def _font(alias, marime):
 			f = skin.parseFont(alias, ((1, 1), (1, 1)))
 			return f, max(1, skin.fonts[alias][1] * procent // 100)
 		m = max(1, int(marime * _factor()))
-		# fontul HDSatelit si sub alt skin ales (skin.fontHds; cu HDSatelit ales ramane "Regular")
+		# HDSatelit font and under another chosen skin (skin.fontHds; with HDSatelit chosen it remains "Regular")
 		return skin.parseFont('%s;%d' % (skin.fontHds('Regular'), m), ((1, 1), (1, 1))), max(1, m * procent // 100)
 	except Exception:
 		m = max(1, int(marime * _factor()))
@@ -115,7 +115,7 @@ def _font(alias, marime):
 
 
 def _limba():
-	"""Limba interfetei, doua litere. O intrare fara text in limba aceea se arata in engleza (Components/HdsJurnalVersiuni.text)."""
+	"""Interface language, two letters. An entry without text in that language is shown in English (Components/HdsJurnalVersiuni.text)."""
 	try:
 		from Components.Language import language
 		return str(language.getLanguage() or 'ro')[:2].lower()
@@ -124,8 +124,8 @@ def _limba():
 
 
 def _rupe(text, semne, latime_text=None, loc=0):
-	"""Textul rupt pe cuvinte in randuri. Cu latime_text (functie: text -> pixeli) si loc (pixeli): cat incape
-	masurat; altfel cel mult `semne` semne pe rand. Un cuvant mai lung decat un rand se taie."""
+	"""Text broken by words into rows. With latime_text (function: text -> pixels) and location (pixels): as much as
+	fits measured; otherwise at most `semne` characters per row. A word longer than a row is cut."""
 	if latime_text is not None and loc > 0:
 		return _rupeMasurat(text, latime_text, loc)
 	semne = max(8, int(semne))
@@ -157,7 +157,7 @@ def _rupeMasurat(text, latime_text, loc):
 	for cuvant in text.split():
 		w = latime_text(cuvant)
 		while w > loc:
-			# un cuvant mai lat decat randul: se taie cat incape
+			# a word wider than the row: it is cut as much as fits
 			if rand:
 				randuri.append(rand)
 				rand, lat = '', 0
@@ -179,13 +179,13 @@ def _rupeMasurat(text, latime_text, loc):
 	return randuri or ['']
 
 
-# Retine cererea si faptul ca notificarea a fost deja pusa, pentru fiecare sesiune.
+# Retains the request and the fact that the notification was already placed, for each session.
 _pornire = {}
 
 
 def arata_la_pornire(session):
-	"""Programeaza verificarea fara citirea istoricului pe firul interfetei.
-	True inseamna verificare programata; notificarea se pune dupa pregatire.
+	"""Schedules the check without reading history on the interface thread.
+	True means scheduled check; notification is placed after preparation.
 	"""
 	try:
 		curent = J.build_curent()
@@ -228,6 +228,23 @@ def arata_la_pornire(session):
 		return False
 
 
+# Two fonts, up to 256 widths each. Never retain widgets, text or native fonts.
+_widths = {}
+
+
+def _fontWidths(font):
+	import sys
+	theme = sys.modules.get('Tools.HdsCautareTema')
+	if not hasattr(theme, '_generatie') or not hasattr(font, 'family') or not hasattr(font, 'pointSize'):
+		return {}
+	key = (theme._generatie, font.family, font.pointSize)
+	if key not in _widths:
+		if len(_widths) >= 2:
+			_widths.pop(next(iter(_widths)))
+		_widths[key] = {}
+	return _widths[key]
+
+
 class HdsJurnalVersiuni(Screen, HelpableScreen):
 	def __init__(self, session):
 		Screen.__init__(self, session)
@@ -243,16 +260,16 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 		self.randuri = []
 		self.latime = 0
 		self.pePagina = 0
-		self._randuri = []              # randurile desenate, in ordinea din lista
-		self._continuari = {}           # randul intai al unei intrari -> [(randul, fel, text)] ale continuarii
-		self._luminata = None           # randul intai al intrarii ale carei continuari au fondul cursorului
+		self._randuri = []              # drawn rows, in the order from the list
+		self._continuari = {}           # first row of an entry -> [(row, type, text)] of the continuation
+		self._luminata = None           # first row of the entry whose continuations have the cursor background
 		self._semne = {}                # latimea masurata a fiecarui semn, in pixeli
 
 		self['lista'] = MenuList([], content=eListboxPythonMultiContent)
 		self['stare'] = Label('')
 		self['ajutor'] = Label(_('Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide'))
 		self['key_red'] = Label(_('Închide'))
-		# Sursele goale ascund si semnele tastelor din panoul temei.
+		# Empty sources also hide the button signs from the theme panel.
 		self['key_green'] = StaticText('')
 		self['key_yellow'] = StaticText('')
 		self['key_blue'] = StaticText('')
@@ -274,7 +291,7 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 			'downRepeated': self.keyJos,
 			'leftRepeated': self.keyStanga,
 			'rightRepeated': self.keyDreapta,
-			# ridicarea tastei: nimic de facut, dar legata, ca jurnalul sa nu scrie „unknown action"
+			# key release: nothing to do, but bound, so log doesn't write "unknown action"
 			'upUp': self._nimic,
 			'downUp': self._nimic,
 			'leftUp': self._nimic,
@@ -284,15 +301,15 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 		self.onLayoutFinish.append(self._pregateste)
 		self.onClose.append(self._laInchidere)
 
-	# ------------------------------------------------------------ skinul scris aici
+	# ------------------------------------------------------------ skin written here
 
 	def _skinImplicit(self):
-		"""Skinul HDSatelit nu are (inca) un <screen name="HdsJurnalVersiuni">, deci acesta e cel folosit.
-		Numerele se socotesc din marimea ecranului, ca fereastra sa arate la fel si pe 1280x720. Sub tasta rosie
-		ramane aceeasi margine ca sus (patru spatii p: sus, lista-stare, stare-tasta, sub tasta)."""
+		"""The HDSatelit skin does not (yet) have a <screen name="HdsJurnalVersiuni">, so this is the one used.
+		Numbers are calculated from screen size, so the window looks the same on 1280x720. Under the red button remains
+		the same margin as above (four spaces p: top, list-status, status-button, under button)."""
 		l, i = _ecran()
 		f = _factor()
-		# marginea de sus e mai mare decat cea de jos: bara cu titlul se deseneaza DEASUPRA ferestrei
+		# top margin is larger than the bottom one: the title bar is drawn ABOVE the window
 		x, y = max(16, int(l * 0.0375)), max(24, int(i * 0.056))
 		L, I = l - 2 * x, i - 2 * y
 		p = max(8, int(L * 0.009))
@@ -309,7 +326,7 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 			p + lButon + p, yJos, L - 3 * p - lButon, hButon, mMic,
 		)
 
-	# ------------------------------------------------------------ pregatire si oprire
+	# ------------------------------------------------------------ preparation and shutdown
 
 	def _pregateste(self):
 		self.fontTitlu, mTitlu = _font('HdsJurnalTitlu', 30)
@@ -325,8 +342,8 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 		lista.l.setFont(3, self.fontText)
 		self.inaltime = max(24, int(max(mTitlu, mText) * 1.45))
 		lista.l.setItemHeight(self.inaltime)
-		# cursorul se vede: fara el Sus/Jos ar parea taste moarte (pagina se schimba abia cand cursorul
-		# nevazut iese din ea). Titlurile si randurile de continuare nu sunt selectabile, deci sar singure.
+		# cursor is visible: without it Up/Down would seem like dead keys (page changes only when the
+		# unseen cursor exits it). Titles and continuation rows are not selectable, so they skip automatically.
 		lista.selectionEnabled(True)
 		try:
 			self.latime = lista.instance.size().width()
@@ -336,10 +353,10 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 			_jurnal('marimea listei: %s' % e)
 			self.latime = int(1744 * _factor())
 			self.pePagina = 0
-		# bara de derulare si marginea ei nu fac parte din latimea scrisului
+		# scroll bar and its margin are not part of the text width
 		self.latime = max(200, self.latime - max(24, int(40 * _factor())))
 		self.xEticheta = max(4, int(8 * _factor()))
-		# coloana felului: incape cel mai lung nume de fel in limba interfetei
+		# type column: fits the longest type name in the interface language
 		etichete = [J.eticheta_tradusa(fel) for fel in J.FELURI]
 		masurate = [self._latimeText(e, self.fontEticheta) for e in etichete]
 		if None in masurate:
@@ -366,15 +383,15 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 			curent=J.build_curent(), complet=complet)
 
 	def _randuriIntregi(self, lista):
-		"""Lista se scurteaza la un numar intreg de randuri: altfel eListbox deseneaza si randul care nu mai
-		incape, taiat pe jumatate la marginea de jos."""
+		"""List is shortened to an integer number of rows: otherwise eListbox also draws the row that
+		doesn't fit, cut in half at the bottom edge."""
 		marime = lista.instance.size()
 		cate = marime.height() // self.inaltime
 		if cate > 0 and cate * self.inaltime != marime.height():
 			lista.instance.resize(eSize(marime.width(), cate * self.inaltime))
 
 	def _latimeText(self, text, font):
-		"""Latimea unui text in fontul dat, in pixeli, masurata cu eticheta ascunsa; None daca nu se poate."""
+		"""Width of a text in the given font, in pixels, measured with the hidden label; None if it cannot."""
 		if font is None:
 			return None
 		try:
@@ -394,13 +411,21 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 				return gata.value
 
 	def _masuraSemnelePasi(self, texte, font):
-		"""Latimea fiecarui semn din texte (o data pe semn): latimea lui „x<semn>x” minus a lui „xx”, adica exact
-		cat inainteaza semnul, si pentru spatiu. Intoarce functia text -> pixeli, sau None daca eticheta nu poate
-		masura (atunci se rupe dupa numarul de semne)."""
-		baza = self._latimeText('xx', font)
-		if not baza:
+		"""Width of each character in texts (once per character): width of "x<char>x" minus that of "xx", i.e., exactly
+		how much the character advances, and for space. Returns the text -> pixels function, or None if the label cannot
+		measure (then it breaks by number of characters)."""
+		if font is None:
 			return None
-		semne = self._semne.setdefault(id(font), {})
+		if id(font) not in self._semne:
+			shared = _fontWidths(font)
+			self._semne[id(font)] = (shared.copy(), shared)
+		semne, shared = self._semne[id(font)]
+		baza = semne.get(None)
+		if not baza:
+			baza = self._latimeText('xx', font)
+			if not baza:
+				return None
+			semne[None] = shared[None] = baza
 		for text in texte:
 			for i, s in enumerate(text):
 				if s not in semne:
@@ -408,12 +433,16 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 					if w is None:
 						return None
 					semne[s] = max(0, w - baza)
+					if len(shared) < 256:
+						shared[s] = semne[s]
 					yield
 				elif i % 256 == 0:
 					yield
 		medie = max(1, int(LATIME_SEMN * 26 * _factor()))
 
 		def latime_text(t):
+			if len(t) == 1:
+				return semne.get(t, medie)
 			return sum(semne.get(s, medie) for s in t)
 		return latime_text
 
@@ -435,8 +464,8 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 		if self._ceasDesen is not None:
 			self._ceasDesen.stop()
 		self._desen = None
-		# si deschis din meniu, si aratat singur la pornire: dupa ce l-a vazut, „ce e nou" pleaca de la versiunea
-		# care ruleaza acum
+		# both opened from menu, and shown alone at startup: after it has seen it, "what's new" starts from the currently
+		# running version
 		try:
 			if self._aratat:
 				J.retine_vazuta(self._buildAratat)
@@ -447,7 +476,7 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 		except Exception:
 			pass
 
-	# ------------------------------------------------------------ randurile
+	# ------------------------------------------------------------ rows
 
 	def _construieste(self, versiuni=None, decalat=False):
 		if versiuni is None:
@@ -480,7 +509,7 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 			r.append(('text', _('Fișierul cu ce s-a schimbat lipsește din această instalare.')))
 		else:
 			if len(sus) == 1 and not (meta and len(J.sectiuni(meta, vazut, curent)[0]) > 1):
-				# titlul spune deja versiunea: data ei sta pe acelasi rand, fara un rand „0.1.6” dedesubt
+				# the title already says the version: its date stays on the same row, without a "0.1.6" row below
 				r.append(('titlu', _('Ce e nou în versiunea %s') % sus[0]['versiune'], sus[0].get('data') or ''))
 				for x in sus[0]['intrari']:
 					r.append(('intrare', x))
@@ -508,7 +537,10 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 	def _deseneazaPasi(self, randuri, stare, disponibil):
 		# Stop at an entry boundary so headings stay attached to their first row.
 		self._latimeIntrare = self._latimeTitlu = None
+		# Measure only complete blocks until the first viewport is filled.
+		page = 0 if getattr(self, '_aratat', False) else getattr(self, 'pePagina', 0)
 		start = 0
+		published = False
 		for i, r in enumerate(randuri):
 			if r[0] in ('intrare', 'text'):
 				t = J.text(r[1], self.limba) if r[0] == 'intrare' else r[1]
@@ -517,9 +549,13 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 				self._latimeTitlu = yield from self._masuraSemnelePasi([r[1]], getattr(self, 'fontTitlu', None))
 			yield
 			batch = 24 if not start and getattr(self, '_aratat', False) else 15
-			if i + 1 < len(randuri) and (i - start < batch or r[0] != 'intrare'):
+			if i + 1 < len(randuri) and (r[0] != 'intrare' or (not page and i - start < batch)):
 				continue
 			yield from self._listaDesenataPasi(randuri[start:i + 1], start > 0)
+			if page and i + 1 < len(randuri) and len(self._randuri) < page:
+				start = i + 1
+				continue
+			page = 0
 			snapshot = getattr(self, '_snapshot', None)
 			if hasattr(snapshot, 'actual') and not snapshot.actual():
 				self._citire.cere()
@@ -532,7 +568,8 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 			if index > 0:
 				lista.moveToIndex(min(index, len(self._randuri) - 1))
 			self._laSchimbareaCursorului()
-			if not start:
+			if not published:
+				published = True
 				self['stare'].setText(stare)
 				if hasattr(self, '_citit'):
 					now = time.monotonic()
@@ -604,7 +641,7 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 				yield bloc
 
 	def _rupePasi(self, text, titlu=False, loc=None):
-		"""Acelasi calcul aditiv al fontului, fara cautare patratica pe cuvinte lungi."""
+		"""Same additive font calculation, without quadratic search on long words."""
 		import re
 		latime = getattr(self, '_latimeTitlu' if titlu else '_latimeIntrare', None)
 		loc = loc if loc is not None else self.latime - self.xText
@@ -653,9 +690,9 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 		return randuri or ['']
 
 	def _blocuriPasi(self, randuri):
-		"""Randurile grupate in blocuri care nu se rup intre pagini: [(fel, [randuri desenate], continuari)].
-		Antetul unei versiuni sta in acelasi bloc cu prima ei intrare; titlul mare, cu primul bloc de sub el."""
-		lipit = []           # randuri care asteapta sa fie lipite de blocul urmator (titluri, antetul versiunii)
+		"""Rows grouped in blocks that do not break between pages: [(type, [drawn rows], continuations)]. A
+		version header stays in the same block as its first entry; large title, with the first block below it."""
+		lipit = []           # rows waiting to be attached to the next block (titles, version header)
 		for r in randuri:
 			fel = r[0]
 			if fel == 'gol':
@@ -699,9 +736,9 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 		return self._randuri
 
 	def _listaDesenataPasi(self, randuri, continua=False):
-		"""Randurile listei; continuarile fiecarei intrari raman in self._continuari. Cu pagina cunoscuta, un bloc
-		care nu mai incape pe pagina incepe pe pagina urmatoare; randul gol dintre parti nu se pune la inceput de
-		pagina."""
+		"""List rows; continuations of each entry remain in self._continuations. With the page known, a block that no
+		longer fits on a page starts on the next page; the empty row between parts is not placed at the beginning of
+		a page."""
 		rez = self._randuri[:] if continua else []
 		continuari = self._continuari if continua else {}
 		n = getattr(self, 'pePagina', 0)
@@ -755,19 +792,19 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 		]
 
 	def _randText(self, text):
-		"""o insemnare de sine statatoare (nu o intrare): incepe de la marginea din stanga, sub titlu, nu din
-		coloana textului intrarilor"""
+		"""a standalone note (not an entry): starts from the left margin, below the title, not from
+		the entry text column"""
 		c, h, w = self.c, self.inaltime, self.latime
 		return [None, MultiContentEntryText(pos=(self.xEticheta, 0), size=(w - self.xEticheta, h), font=3,
 			flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER, text=text, color=c['text'], color_sel=c['text'])]
 
 	def _randIntrare(self, fel, text, prima, luminat=False):
-		"""Un rand al unei intrari. Pe randul ales (cursorul, fondul #374EA1) eticheta si textul se scriu alb;
-		continuarile intrarii alese (luminat=True) primesc acelasi fond, ca intrarea sa se vada intreaga."""
+		"""A row of an entry. On the selected row (cursor, background #374EA1) the label and text are written white;
+		continuations of the chosen entry (lit=True) receive the same background, so the entry is seen as a whole."""
 		c, h, w = self.c, self.inaltime, self.latime
 		culoare = c.get(fel, c['text'])
-		# primul rand al unei intrari nu incepe cu None, deci e selectabil; continuarile si titlurile da, deci
-		# Sus/Jos sar din intrare in intrare, nu din rand in rand
+		# first row of an entry does not start with None, so it is selectable; continuations and titles do, so
+		# Up/Down jump from entry to entry, not from row to row
 		rand = [fel if prima else None]
 		scris = c['pe_cursor'] if luminat else c['text']
 		if luminat:
@@ -782,8 +819,8 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 		return rand
 
 	def _laSchimbareaCursorului(self):
-		"""Continuarile intrarii alese primesc fondul cursorului; ale celei de dinainte, fondul obisnuit. Randurile
-		se inlocuiesc pe loc in lista si se redeseneaza numai ele (invalidateEntry)."""
+		"""Continuations of the chosen entry receive the cursor background; those of the previous one, the usual background. Rows
+		are replaced on the spot in the list and only they are redrawn (invalidateEntry)."""
 		lista = self['lista']
 		try:
 			ales = lista.getSelectionIndex()
@@ -808,7 +845,7 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 				_jurnal('redesenarea randului %d: %s' % (i, e))
 				break
 
-	# ------------------------------------------------------------ taste
+	# ------------------------------------------------------------ keys
 
 	def _nimic(self):
 		pass

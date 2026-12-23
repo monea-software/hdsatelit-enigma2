@@ -2,17 +2,17 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# salvare.py: fisierul descarcat -> o subtitrare langa film.
+# salvare.py: downloaded file -> a subtitle next to the movie.
 #
-# - arhivele zip (subs.ro, SubDL): se alege subtitrarea potrivita (episodul SxxEyy al filmului, apoi SRT, apoi cea mai
-#   mare), cu paza la arhive umflate (cel mult MAX_OCTETI dezarhivati pe fisier, cel mult MAX_MEMBRI membri); RAR si 7z
-#   nu se deschid (unrar nu e liber), cu un mesaj;
-# - numele: numele filmului, limba in doua litere si extensia („film.ro.srt”), deci cititorul imaginii
-#   (Components/HdsSubtitrariFilm.py) il gaseste singur si ii stie limba; un fisier care exista nu se suprascrie niciodata
-#   („film.ro.2.srt”);
-# - scrierea: atomica (.nou + os.replace); daca dosarul filmului nu se poate scrie (disc numai citire, retea), in
-#   DOSARE_REZERVA, cu drumul in mesaj.
-# Fisierul omului nu se schimba: octetii se scriu cum au venit (codarea o alege cititorul).
+# - zip archives (subs.ro, SubDL): the appropriate subtitle is chosen (movie's SxxEyy episode, then SRT, then the largest),
+#   with protection against bloated archives (at most MAX_OCTETI unzipped per file, at most MAX_MEMBRI members); RAR and 7z are
+#   not opened (unrar is not free), with a message;
+# - name: movie name, two-letter language and extension ("movie.ro.srt"), so the image reader
+#   (Components/HdsSubtitrariFilm.py) finds it itself and knows its language; an existing file is never overwritten
+#   ("movie.ro.2.srt");
+# - writing: atomic (.new + os.replace); if the movie folder is not writable (read-only disk, network), in DOSARE_REZERVA,
+#   with the path in the message. The
+# user's file does not change: bytes are written as they came (encoding is chosen by the reader).
 
 import io
 import os
@@ -24,19 +24,19 @@ from . import limbi as LB
 EXTENSII = (".srt", ".sub", ".ass", ".ssa", ".vtt", ".smi", ".sami", ".txt", ".mpl")
 MAX_OCTETI = 5 * 1024 * 1024
 MAX_MEMBRI = 200
-# (dosarul, punctul de montare care trebuie sa existe sau None): /media/hdd numai daca e chiar un disc montat, altfel
-# dosarul s-ar face pe radacina din eMMC (si s-ar ascunde apoi sub discul montat mai tarziu)
+# (folder, mount point that must exist or None): /media/hdd only if it is actually a mounted disk, otherwise the folder
+# would be created on the root in eMMC (and would be hidden later under the disk mounted later)
 DOSARE_REZERVA = (("/media/hdd/subtitrari", "/media/hdd"), ("/tmp/hds-subtitrari", None))
 
 
 def montat(cale):
-	"""Un punct de montare chiar montat (/media/hdd poate fi o legatura spre /run/media/...: ismount pe legatura da
-	False, deci pe calea reala). Folosit si de tv.py (dosarul subtitrarilor de pe canale)."""
+	"""A mount point actually mounted (/media/hdd can be a link to /run/media/...: ismount on the link gives
+	False, so on the real path). Used also by tv.py (channel subtitles folder)."""
 	return os.path.ismount(os.path.realpath(cale))
 
 
 class EroareSalvare(Exception):
-	"""Textul pentru om."""
+	"""Text for the user."""
 
 
 def _t(text):
@@ -54,8 +54,8 @@ def _episod(nume):
 
 
 def dinArhiva(octeti, nume, film=None):
-	"""-> (octetii subtitrarii, numele ei). O arhiva zip se deschide; un fisier text trece asa cum e."""
-	if octeti[:4] == b"Rar\x21":       # semnul arhivelor RAR
+	"""-> (subtitle bytes, its name). A zip archive is opened; a text file passes as is."""
+	if octeti[:4] == b"Rar\x21":       # RAR archive flag
 		raise EroareSalvare(_t("Arhiva e RAR; receptorul deschide numai arhive ZIP."))
 	if octeti[:6] == b"7z\xbc\xaf\x27\x1c":
 		raise EroareSalvare(_t("Arhiva e 7z; receptorul deschide numai arhive ZIP."))
@@ -95,7 +95,7 @@ def dinArhiva(octeti, nume, film=None):
 
 
 def numeFisier(cale_film, limba, nume_sursa, exista=os.path.exists):
-	"""Calea noua langa film: „film.ro.srt”, sau „film.ro.2.srt” daca exista deja."""
+	"""New path next to the movie: "movie.ro.srt", or "movie.ro.2.srt" if it already exists."""
 	dosar = os.path.dirname(cale_film)
 	baza = os.path.splitext(os.path.basename(cale_film))[0]
 	ext = os.path.splitext(nume_sursa or "")[1].lower()
@@ -124,7 +124,7 @@ def _scrie(cale, octeti):
 
 
 def salveaza(octeti, nume_sursa, cale_film, limba):
-	"""-> (calea scrisa, mesaj pentru om). Langa film, altfel intr-un dosar de rezerva."""
+	"""-> (written path, message for the user). Next to the movie, otherwise in a backup folder."""
 	cale = numeFisier(cale_film, limba, nume_sursa)
 	try:
 		_scrie(cale, octeti)

@@ -17,7 +17,7 @@ import time
 from Components import HdsVorbire as V
 _t = V._t
 
-ORDINE = ("gemini", "groq", "grok")	# Gemini first: no card needed
+ORDINE = ("gemini", "groq", "nvidia", "grok")	# Gemini first: no card needed
 _T = None			# translation module given by PC tests (default Components.HdsTraducereSubtitrari)
 _C = None			# configurator module given by PC tests (default Components.HdsConfigurareTraducere)
 _cerere = {"id": 0, "serviciu": ""}	# the configurator job started from this page
@@ -79,14 +79,20 @@ def _cheia():
 		"configurare": conf}
 
 
+def _ceruta(d):
+	return d.get("pe_canal") or (not d.get("numai_alese") and (d.get("pornit") or d.get("automat")))
+
+
 def _textStare(d):
 	"""(text, fel) for the status line: lucru, eroare, avertisment, ok or nota."""
 	chei, conf, serv = d["chei"], d.get("configurare"), d.get("serviciu")
 	nume = lambda s: (d["servicii"].get(s) or {}).get("nume") or s
 	if d.get("salveaza"):
 		return d.get("mesaj_salvare") or "", "lucru"
-	if d.get("recunoastere", "internet") != "internet":
-		if not d.get("pornit") and not (d.get("proba") or {}).get("lucreaza"):
+	if d.get("recunoastere") == "automat" and not any(chei.values()) and _ceruta(d) and d.get("motiv") == "ascult":
+		return d.get("mesaj_local") or d.get("mesaj") or "", "nota"		# the receiver listens (or gets ready): no key needed
+	if d.get("recunoastere", "internet") not in ("internet", "automat"):
+		if not _ceruta(d) and not (d.get("proba") or {}).get("lucreaza"):
 			return _t("Subtitrările din vorbire sunt oprite."), "nota"
 		return d.get("mesaj_local") or d.get("mesaj") or "", "nota"
 	if conf:
@@ -95,18 +101,21 @@ def _textStare(d):
 		if conf["stare"] != "ok":
 			return " ".join(x for x in (conf.get("mesaj"), conf.get("ce_faci")) if x), "eroare"
 		if conf.get("serviciu") not in V.SERVICII:
-			return _t("Cheia e bună, dar e pentru %s. Subtitrările din vorbire merg cu Gemini, Groq sau Grok (xAI): fă cheia de "
-				"mai jos.") % (conf.get("serviciu_nume") or conf.get("serviciu") or ""), "avertisment"
+			return _t("Cheia este pentru %s. Alege mai jos un serviciu de recunoaștere a vorbirii.") % (conf.get("serviciu_nume") or conf.get("serviciu") or ""), "avertisment"
 	if not any(chei.values()):
-		if d.get("pornit") or d.get("automat"):
-			return _t("Subtitrările din vorbire sunt pornite, dar lipsește cheia. Fă cheia mai jos și lipește-o aici; apoi "
-				"pornesc singure."), "avertisment"
-		return _t("Subtitrările din vorbire au nevoie de o cheie gratuită. Fă-o mai jos și lipește-o aici; apoi pornesc "
-			"singure."), "avertisment"
+		if _ceruta(d):
+			text = _t("Subtitrările din vorbire sunt pornite, dar lipsește cheia. Creează cheia mai jos și lipește-o aici.")
+			oprire = _t("Sau alege Oprit și apasă Salvează.") if d.get("pornit") else V.textOprireCanal()
+			if d.get("recunoastere") == "automat" and d.get("limbi_receptor"):
+				text = d["limbi_receptor"] + " " + text
+			return text + " " + oprire, "avertisment"
+		return _t("Pentru recunoașterea pe internet poți folosi o cheie gratuită. După verificarea cheii, subtitrările pornesc singure."), "avertisment"
 	if d.get("mesaj_salvare"):
 		return d["mesaj_salvare"], "eroare"
-	if not d.get("pornit") and not d.get("automat") and not (d.get("proba") or {}).get("lucreaza"):
+	if not _ceruta(d) and not (d.get("proba") or {}).get("lucreaza"):
 		# the TV loop keeps its last reason after a stop: off is said as off
+		if d.get("numai_alese"):
+			return _t("Pe fiecare canal dorit, alege subtitrarea din vorbire cu tasta SUBTITLE."), "nota"
 		return _t("Subtitrările din vorbire sunt oprite."), "nota"
 	if d.get("motiv") in ("serviciu", "sunet", "format", "nucleu", "model", "cota", "traducere"):
 		# a problem seen now (quota, no sound, the model turned off in the account, speech paused for quota) comes
@@ -126,9 +135,14 @@ def _textStare(d):
 def stare():
 	from Components import HdsVorbireTV as TV
 	d = TV.stare()
-	d["mesaj"] = TV.mesaj(d["motiv"], d.get("traducere"))
+	d["mesaj"] = TV.mesaj(d["motiv"], d.get("traducere"), d.get("sunet_cauza"))
 	d["alegeri_limba"] = [[x, str(y)] for x, y in V.initConfig().limba.choices.choices]
 	d["alegeri_recunoastere"] = [[x, str(y)] for x, y in V.initConfig().recunoastere.choices.choices]
+	from Components import HdsTraducereSubtitrari as T
+	ritm = T.initConfig().ritm
+	d["ritm"], d["alegeri_ritm"] = ritm.value, [[x, str(y)] for x, y in ritm.choices.choices]
+	sincron = T.initConfig().sincron
+	d["sincron"], d["alegeri_sincron"] = sincron.value, [[x, str(y)] for x, y in sincron.choices.choices]
 	d["alegeri_vorbire"] = [[x, str(y)] for x, y in V.initConfig().limba_vorbirii.choices.choices]
 	from Components import HdsSubtitrariAspect as A
 	d["aspect"] = A.stare()
@@ -142,7 +156,7 @@ def _modelOprit(TV, d):
 	"""AS461: the first speech service whose model is turned off in the user's account, with the text (the exact step,
 	who listens meanwhile) and the official settings page for the button; None when no model is off"""
 	oprite = d.get("modele_oprite") or {}
-	if not oprite or not d.get("pornit") and not (d.get("proba") or {}).get("lucreaza"):
+	if not oprite or not _ceruta(d) and not (d.get("proba") or {}).get("lucreaza"):
 		return None
 	serv = sorted(oprite)[0]
 	pagina = getattr(V._traducere(), "PAGINA_MODELE", {}).get(serv, "")
@@ -154,22 +168,34 @@ def _valori(a, s):
 	"""{nume: valoare} for the speech settings in a, or None on an unknown name or value."""
 	valori = {}
 	for nume, valoare in a.items():
-		if nume not in ("pornit", "serviciu", "limba", "recunoastere", "limba_vorbirii"):
-			return None
-		if nume == "pornit":
+		if nume in ("pornit", "numai_alese", "intai_postul"):
 			if valoare not in ("0", "1"):
 				return None
 			valori[nume] = valoare == "1"
-		elif valoare not in [x for x, y in getattr(s, nume).choices.choices]:
+		elif nume not in ("serviciu", "limba", "recunoastere", "limba_vorbirii") or valoare not in [x for x, y in getattr(s, nume).choices.choices]:
 			return None
 		else:
 			valori[nume] = valoare
 	return valori
 
 
+def _textSincron():
+	from Components.HdsImagineIntarziata import textExplicatie
+	return textExplicatie().replace("\n\n", " ")
+
+
 def seteaza(a):
 	s = V.initConfig()
-	if any(n not in ("pornit", "serviciu", "limba", "recunoastere", "limba_vorbirii") for n in a):
+	a = dict(a)
+	ritm = a.pop("ritm", None)
+	if ritm is not None and not V.puneRitm(ritm):
+		return {"result": False}
+	sincron = a.pop("sincron", None)
+	if sincron is not None:
+		from Components.HdsImagineIntarziata import puneSincron
+		if not puneSincron(sincron):
+			return {"result": False}
+	if any(n not in ("pornit", "numai_alese", "intai_postul", "serviciu", "limba", "recunoastere", "limba_vorbirii") for n in a):
 		return {"result": False, "message": V._t("Setare necunoscută.")}
 	valori = _valori(a, s)
 	if valori is None:
@@ -183,27 +209,35 @@ def seteaza(a):
 
 
 def cheie(a):
-	"""POST /api/speech-key: serviciu (gemini / groq), cheie, limba (optional). The key goes to the configurator
-	route function (same checks and the same probe and save); when it started, speech subtitles are turned on with
-	this service and start by themselves once the key is saved."""
+	"""Keep the channel scope when completing speech setup from the phone."""
 	W = _tcw()
 	s = V.initConfig()
 	serv = a.get("serviciu", "")
 	if serv not in ORDINE:
 		return dict(stare(), result=False, message=_t("Serviciu necunoscut. Nu s-a pornit nimic."))
-	valori = _valori(dict((k, a[k]) for k in ("limba",) if a.get(k)), s)
+	valori = _valori({k: a[k] for k in ("limba", "numai_alese") if k in a}, s)
 	if valori is None:
 		return dict(stare(), result=False, message=_t("Serviciu necunoscut. Nu s-a pornit nimic."))
-	r = W.cheie({"cheie": a.get("cheie", ""), "serviciu": "openai" if serv == "grok" else serv}, set(), _T, _C)
+	if serv == "grok":
+		# DUB1912A: the key route takes no "openai" (it needs an address and a model, not just a key), so Grok was refused
+		# with "Unknown service"; an xai- key is recognised by its form (OpenAI compatible, https://api.x.ai/v1)
+		if not "".join(a.get("cheie", "").split()).startswith("xai-"):
+			return dict(stare(), result=False, message=_t("Cheia Grok începe cu xai- (de pe console.x.ai). Nu s-a pornit nimic."))
+		r = W.cheie({"cheie": a.get("cheie", ""), "serviciu": "auto"}, set(), _T, _C)
+	else:
+		r = W.cheie({"cheie": a.get("cheie", ""), "serviciu": serv}, set(), _T, _C)
 	if not r.get("result"):
 		return dict(stare(), result=False, message=r.get("message") or "")
 	_cerere.pop("gata_la", None)
 	_cerere.update(id=W._cf(_C).configurator().stare().get("id"), serviciu=serv)
 	V._cheie_asteptata = time.monotonic() + ASTEPTARE_S
-	valori.update(pornit=True, serviciu=serv)
+	valori["serviciu"] = serv
+	from Components import HdsPisteLimbi as P, HdsVorbireTV as TV
+	if not valori.get("numai_alese", s.numai_alese.value) and not TV.alesPeCanal(P.infobarActiv()):
+		valori["pornit"] = True
 	if not V.salveaza(valori):
 		return dict(stare(), result=False, message=V.stareSalvare()["mesaj_salvare"] or _t("Se salvează setările."))
-	return dict(stare(), result=True)
+	return dict(stare(), result=True, pornire_globala="pornit" in valori)
 
 
 def proba():
@@ -288,8 +322,12 @@ STIL = """
   .eroare{color:#ffb4a8;}
   .bine{color:#8fd19e;font-weight:600;}
   .traducere-sub{color:#fff3b0;}
-  ol.pasi{margin:8px 0;padding:0 0 0 22px;line-height:1.5;}
-  ol.pasi li{margin:0 0 5px;}
+  .configurare{display:flex;flex-direction:column;}
+  #card-setari,#card-cheie{scroll-margin-top:100px;}
+  #fara-cheie{margin-bottom:14px;}
+  #card-cheie.primul{order:-1;}
+  .pasi{margin:8px 0;padding-inline-start:22px;line-height:1.5;}
+  .pasi li{margin:0 0 5px;}
   a.leg{display:inline-block;padding:12px 0;line-height:20px;margin:0 18px 0 0;}
   .ascuns{display:none !important;}
 """
@@ -300,9 +338,12 @@ def _json(o):
 
 
 def pagina(stil, cfg):
+	from Components import HdsVorbireLocala as L
 	# Static labels are translated and escaped before insertion, responses use textContent.
 	e = html.escape		# labels go through _t(...) literally, so xgettext sees them
-	tx = {"pusa": _t("cheia e pusă"), "fara": _t("fără cheie"), "pentru": _t("Cheia pentru %s"),
+	tx = {"local": not L.potrivire(), "pusa": _t("cheia e pusă"), "fara": _t("fără cheie"), "pentru": _t("Cheia pentru %s"),
+		"gemini": _t("3. Creează cheia Gemini"), "pagina": _t("Deschide pagina cheii"),
+		"pas4": _t("4. Lipește cheia aici după ce revii de pe pagina Gemini."), "cheie": _t("Lipește cheia"),
 		"e_pusa": _t("Cheia pentru %s e pusă."), "lipeste": _t("Lipește întâi cheia."), "trimite": _t("Se trimite..."),
 		"nu_raspunde": _t("Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea.")}
 	try:
@@ -312,7 +353,7 @@ def pagina(stil, cfg):
 	jos = e(_t("Aceleași setări sunt pe televizor, în __DRUM_MENIU__.")).replace("__DRUM_MENIU__", drum)
 	alegeri = "".join('<button type="button" class="alegere" id="alege-%s" aria-pressed="false"><strong id="nume-%s">%s</strong>'
 		'<em class="eticheta" id="eticheta-%s"></em><span class="semn" id="semn-%s"></span></button>' % (s, s, html.escape(n), s, s)
-		for s, n in (("gemini", "Gemini"), ("groq", "Groq"), ("grok", "Grok (xAI)")))
+		for s, n in (("gemini", "Gemini"), ("groq", "Groq"), ("nvidia", "NVIDIA"), ("grok", "Grok (xAI)")))
 	return '''<!DOCTYPE html>
 <html lang="ro">
 <head>
@@ -324,20 +365,33 @@ def pagina(stil, cfg):
 <body>
 <main>
 <h1>''' + e(_t("Subtitrări din vorbire")) + '''</h1>
-<p class="nota">''' + html.escape(V.confidentialitate()) + '''</p>
 <p class="stare nota" id="stare" role="status">''' + e(_t("Se citește starea...")) + '''</p>
 <a class="mare principal ascuns" id="model-pagina" target="_blank" rel="noopener noreferrer">''' + e(_t("Deschide setările modelelor")) + '''</a>
+<button type="button" class="mare ascuns" id="fara-cheie">''' + e(_t("Engleză fără cheie")) + '''</button>
+<div class="configurare">
 <section class="card" id="card-setari">
+  <p class="nota ascuns" id="explicatie-locala"></p>
   <label for="pornit">''' + e(_t("Subtitrări din vorbire")) + '''</label>
   <select id="pornit"><option value="0">''' + e(_t("Oprit")) + '''</option><option value="1">''' + e(_t("Pornit")) + '''</option></select>
+  <label for="numai_alese">''' + e(_t("Numai pe canalele alese")) + '''</label>
+  <select id="numai_alese"><option value="0">''' + e(_t("Nu")) + '''</option><option value="1">''' + e(_t("Da")) + '''</option></select>
+  <label for="intai_postul">''' + e(_t("Folosește întâi subtitrarea postului")) + '''</label>
+  <select id="intai_postul"><option value="1">''' + e(_t("Da")) + '''</option><option value="0">''' + e(_t("Nu")) + '''</option></select>
   <label for="recunoastere">''' + e(_t("Recunoașterea vorbirii")) + '''</label>
   <select id="recunoastere"></select>
   <label for="limba_vorbirii">''' + e(_t("Limba vorbirii")) + '''</label>
   <select id="limba_vorbirii"></select>
-  <label>''' + e(_t("Serviciul care ascultă")) + '''</label>
-  <div class="alegeri" id="alegeri">''' + alegeri + '''</div>
+  <div id="servicii-online">
+    <label>''' + e(_t("Serviciul care ascultă")) + '''</label>
+    <div class="alegeri" id="alegeri">''' + alegeri + '''</div>
+  </div>
   <label for="limba">''' + e(_t("Limba textului")) + '''</label>
   <select id="limba"></select>
+  <label for="sincron">''' + e(_t("Imaginea și traducerea")) + '''</label>
+  <select id="sincron"></select>
+  <p class="nota">''' + e(_textSincron()) + '''</p>
+  <label for="ritm">''' + e(_t("Subtitrările live și din vorbire")) + '''</label>
+  <select id="ritm"></select>
   <button type="button" class="mare" id="salveaza">''' + e(_t("Salvează")) + '''</button>
 </section>
 <section class="card" id="card-cheie">
@@ -346,15 +400,16 @@ def pagina(stil, cfg):
   <button type="button" class="ascuns" id="alta">''' + e(_t("Pune altă cheie")) + '''</button>
   <div id="cheie-bloc">
     <a class="mare principal ascuns" id="cheie-pagina" target="_blank" rel="noopener noreferrer">''' + e(_t("Deschide pagina cheii")) + '''</a>
-    <ol class="pasi" id="cheie-pasi"></ol>
-    <p>''' + e(_t("Apoi întoarce-te aici și lipește cheia.")) + '''</p>
-    <label for="cheie">''' + e(_t("Lipește cheia")) + '''</label>
+    <ul class="pasi" id="cheie-pasi"></ul>
+    <label for="cheie" id="eticheta-cheie">''' + e(_t("Lipește cheia")) + '''</label>
     <input type="text" id="cheie" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="2048" placeholder="''' + e(_t("lipește cheia aici")) + '''">
     <button type="button" class="mare principal" id="cheie-trimite">''' + e(_t("Verifică și salvează")) + '''</button>
     <p class="mesaj" id="mesaj-cheie" role="status"></p>
   </div>
   <p class="nota">''' + e(_t("Aceeași cheie merge și la traducerea subtitrărilor: receptorul o probează cu o traducere scurtă și pornește și traducerea.")) + '''</p>
 </section>
+</div>
+<p class="nota">''' + html.escape(V.confidentialitate()) + '''</p>
 <section class="card" id="card-proba">
   <button type="button" class="mare" id="proba">''' + e(_t("Spune ce auzi acum pe canal")) + '''</button>
   <p class="mesaj traducere-sub" id="text" aria-live="polite"></p>
@@ -373,8 +428,18 @@ if(body)h['Content-Type']='application/x-www-form-urlencoded';
 return fetch(url,{method:body?'POST':'GET',headers:h,body:body,credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()});}
 var $=function(x){return document.getElementById(x)}, init=false, ales=null, ultim=null, alta=false, pasiPentru=null;
 function nume(d,s){return ((d.servicii||{})[s]||{}).nume||s}
-function arataCheia(d){
+function faraChei(d){return !d.ordine.some(function(c){return d.chei[c]})}
+function arataCheia(d,online,fara){
   var s=(d.servicii||{})[ales]||{}, are=!!(d.chei||{})[ales], deschis=!are||alta;
+  var ghid=online&&fara&&ales==='gemini';
+  $('card-cheie').classList.toggle('primul',ghid);
+  $('card-cheie').classList.toggle('ascuns',!online&&fara);
+  $('servicii-online').classList.toggle('ascuns',!online&&fara);
+  $('fara-cheie').classList.toggle('ascuns',!TX.local||!online||!fara);
+  $('explicatie-locala').textContent=d.limbi_receptor||'';
+  $('explicatie-locala').classList.toggle('ascuns',['automat','receptor'].indexOf($('recunoastere').value)<0||!d.limbi_receptor);
+  $('cheie-pagina').textContent=ghid?TX.gemini:TX.pagina;
+  $('eticheta-cheie').textContent=ghid?TX.pas4:TX.cheie;
   (d.ordine||[]).forEach(function(c){var b=$('alege-'+c); if(!b)return; var x=c===ales;
     b.classList.toggle('ales',x); b.setAttribute('aria-pressed',x?'true':'false');
     $('eticheta-'+c).textContent=((d.servicii||{})[c]||{}).eticheta||'';
@@ -391,12 +456,16 @@ function arataCheia(d){
 function mostra(d){
   if(!d||!d.chei){$('stare').textContent=(d&&d.message)||''; $('stare').className='stare eroare'; return;}
   ultim=d;
+  var fara=faraChei(d);
   if(!init){d.alegeri_limba.forEach(function(x){var o=document.createElement('option');o.value=x[0];o.textContent=x[1];$('limba').appendChild(o)});
-    [['recunoastere',d.alegeri_recunoastere],['limba_vorbirii',d.alegeri_vorbire]].forEach(function(a){(a[1]||[]).forEach(function(x){var o=document.createElement('option');o.value=x[0];o.textContent=x[1];$(a[0]).appendChild(o)});$(a[0]).value=d[a[0]];});
+    [['recunoastere',d.alegeri_recunoastere],['limba_vorbirii',d.alegeri_vorbire],['ritm',d.alegeri_ritm],['sincron',d.alegeri_sincron]].forEach(function(a){(a[1]||[]).forEach(function(x){var o=document.createElement('option');o.value=x[0];o.textContent=x[1];$(a[0]).appendChild(o)});$(a[0]).value=d[a[0]];});
     $('pornit').value=d.pornit?'1':'0'; $('limba').value=d.limba;
-    ales=(d.chei.gemini||d.chei.groq||d.chei.grok)?d.serviciu:d.ordine[0]; init=true}
-  arataCheia(d);
-  var t=d.stare_text||''; if(d.indiciu&&d.stare_fel!=='eroare')t+=(t?' ':'')+'~'+Math.round(d.intarziere||4)+' s';
+    $('numai_alese').value=d.numai_alese?'1':'0'; $('intai_postul').value=d.intai_postul===false?'0':'1';
+    ales=fara&&['internet','automat'].indexOf(d.recunoastere)>=0?d.ordine[0]:d.serviciu; init=true}
+  var online=['internet','automat'].indexOf($('recunoastere').value)>=0;
+  arataCheia(d,online,fara);
+  var t=d.stare_text||''; if(d.indiciu&&d.stare_fel!=='eroare')t+=(t?' ':'')+'~'+Math.round(d.intarziere)+' s';
+  if(!online&&fara&&['internet','automat'].indexOf(d.recunoastere)>=0&&d.stare_fel==='avertisment')t='';
   $('stare').textContent=t; $('stare').className='stare '+(d.stare_fel||'nota')+(t?'':' ascuns');
   var mp=$('model-pagina'), pg=(d.model_oprit||{}).pagina||'';
   if(pg.indexOf('https://')===0){mp.href=pg; mp.classList.remove('ascuns')}else{mp.removeAttribute('href'); mp.classList.add('ascuns')}
@@ -405,16 +474,30 @@ function mostra(d){
   $('salveaza').disabled=!!d.salveaza; $('cheie-trimite').disabled=lucru||!!d.salveaza;
 }
 function la(id,f){$(id).addEventListener('click',f)}
-['gemini','groq','grok'].forEach(function(c){la('alege-'+c,function(){ales=c; alta=false; if(ultim)mostra(ultim)})});
+$('recunoastere').addEventListener('change',function(){
+  if(!ultim)return;
+  if(faraChei(ultim))ales=['internet','automat'].indexOf($('recunoastere').value)>=0?ultim.ordine[0]:ultim.serviciu;
+  mostra(ultim);
+});
+la('fara-cheie',function(){
+  $('recunoastere').value='receptor'; $('limba_vorbirii').value='en'; $('limba').value='en';
+  $('pornit').value='1'; ales=ultim.serviciu; mostra(ultim); $('card-setari').scrollIntoView();
+});
+['gemini','groq','nvidia','grok'].forEach(function(c){la('alege-'+c,function(){ales=c; alta=false; if(ultim)mostra(ultim)})});
 la('alta',function(){alta=true; if(ultim)mostra(ultim); $('cheie').focus()});
 la('salveaza',function(){var q=new URLSearchParams(); q.set('pornit',$('pornit').value); q.set('serviciu',ales||'gemini'); q.set('limba',$('limba').value);
+  q.set('numai_alese',$('numai_alese').value);
+  q.set('intai_postul',$('intai_postul').value);
   q.set('recunoastere',$('recunoastere').value);q.set('limba_vorbirii',$('limba_vorbirii').value);
+  if($('ritm').value)q.set('ritm',$('ritm').value);
+  if($('sincron').value&&$('sincron').value!==ultim.sincron)q.set('sincron',$('sincron').value);
   cerere('/api/speech-set',q.toString()).then(function(d){mostra(d); if(d&&d.chei&&d.pornit&&(!d.recunoastere||d.recunoastere==='internet')&&!d.chei[ales])$('card-cheie').scrollIntoView()})});
 la('cheie-trimite',function(){var v=$('cheie').value.trim(); if(!v){$('mesaj-cheie').textContent=TX.lipeste; return}
   var q=new URLSearchParams(); q.set('serviciu',ales||'gemini'); q.set('cheie',v); q.set('limba',$('limba').value);
+  q.set('numai_alese',$('numai_alese').value);
   $('mesaj-cheie').textContent=TX.trimite;
   cerere('/api/speech-key',q.toString()).then(function(d){$('mesaj-cheie').textContent=d.result===false?(d.message||''):'';
-    if(d.result!==false){$('cheie').value=''; $('pornit').value='1'} mostra(d)}).catch(function(){$('mesaj-cheie').textContent=TX.nu_raspunde})});
+    if(d.result!==false){$('cheie').value=''; if(d.pornire_globala||d.pornit)$('pornit').value='1'} mostra(d)}).catch(function(){$('mesaj-cheie').textContent=TX.nu_raspunde})});
 la('proba',function(){cerere('/api/speech-test','proba=1').then(mostra)});
 function pas(){cerere('/api/speech').then(mostra).catch(function(){$('stare').textContent=TX.nu_raspunde; $('stare').className='stare eroare'}).then(function(){setTimeout(pas,1000)})}pas();
 </script>

@@ -182,7 +182,7 @@ def paginaCont(session, action="account", video=""):
 
 
 def _tara():
-	"""the country of the charts, as on the TV (MENU > Țara); "" outside the receiver (PC tests)"""
+	"""the country of the charts, as on the TV (MENU > Country); "" outside the receiver (PC tests)"""
 	try:
 		from Screens.HdsYouTube import taraTopuri
 		return taraTopuri() or ""
@@ -564,6 +564,7 @@ input[type=search]{flex:1;font:inherit;color:var(--text);background:var(--panou)
 <section id="googlePanel" hidden aria-label="Contul meu">
 <p id="googleState" dir="auto" role="status" aria-live="polite"></p><div id="googleSteps" dir="auto"></div><p><a id="googleUrl" target="_blank" rel="noopener noreferrer"></a> <strong id="googleCode"></strong></p>
 <button type="button" id="googleLink" disabled>Conectează contul Google</button><button type="button" id="googleDisconnect" disabled>Disconnect</button>
+<button type="button" id="googleRetry" hidden>Încearcă din nou.</button>
 <canvas id="googleQr" width="264" height="264" hidden aria-label="Cod QR pentru conectarea Google"></canvas>
 <p id="googleLimits"></p>
 </section>
@@ -602,46 +603,69 @@ async function cere(cale,post){
 function eroare(e){return e&&e.hds&&e.message?e.message:"Receptorul nu răspunde. Verifică legătura și încearcă din nou.";}
 var googleTimer,googleLinked=false,googleAccount=null,googleBusy=false,googleWaiting=false,chosenTab=null,chosenMainTab=null;
 var ACCOUNT_KINDS=["subscriptions","my-playlists","account-history","watch-later"];
-var CONT_PAGINA=false;
+var CONT_PAGINA=false,googlePage=false;
 async function deschideCont(action,id){
  try{var d=await cere("/api/youtube-account-page?action="+encodeURIComponent(action)+"&id="+encodeURIComponent(id||""),true);mesaj(d.message,false);}
  catch(e){mesaj(eroare(e),true);}
 }
-document.querySelectorAll("button[data-cont]").forEach(function(b){b.addEventListener("click",function(){deschideCont(b.getAttribute("data-cont"));});});
+document.querySelectorAll("button[data-cont]").forEach(function(b){b.addEventListener("click",function(){
+ var action=b.getAttribute("data-cont");
+ if(action==="account"){conecteazaGoogle(true);}else{deschideCont(action);}
+});});
 function googleState(d){
  var a=d.account,wasLinked=googleLinked;googleAccount=a;googleLinked=!!a.linked;
- el("googleConnect").hidden=googleLinked;el("googleTabs").hidden=false;
+ el("googleConnect").hidden=googleLinked&&!CONT_PAGINA;el("googleTabs").hidden=false;
+ el("googleConnect").textContent=CONT_PAGINA||!a.client_available?"Deschide contul în pagina YouTube":el("googleLink").textContent;
  el("googleUnlink").disabled=!googleLinked;
  var accountButton=el("contulMeu");accountButton.lastChild.textContent=googleLinked?" "+"Cont: %s".replace("%s",a.display_name||"Conectat"):" "+"Cont";
- el("googleState").textContent=a.message||(a.linked?"Google account linked.":"No Google account is linked.");
- var steps=a.pending?["Pe telefon deschide google.com/device și scrie codul afișat.","Alege contul Google și confirmă. Abonamentele apar automat pe receptor."]:a.steps;el("googleSteps").textContent="";
+ var page=googlePage||(!a.client_available&&!a.linked);
+ el("googleState").textContent=page?"":a.message||(a.linked?"Google account linked.":"No Google account is linked.");
+ var steps=page?a.page_steps:a.pending?["Pe telefon deschide google.com/device și scrie codul afișat.","Alege contul Google și confirmă. Abonamentele apar automat pe receptor."]:a.steps;el("googleSteps").textContent="";
  (steps||[]).forEach(function(t){var li=document.createElement("p");li.dir="auto";li.textContent=t;el("googleSteps").appendChild(li);});
- var pending=!!(a.pending&&a.seconds>0);
+ var polling=!!(a.pending&&a.seconds>0),pending=polling&&!page;
  el("googleCode").textContent=pending?a.code:"";el("googleUrl").textContent=pending?a.url:"";
  if(pending&&a.url){el("googleUrl").href=a.url;}else{el("googleUrl").removeAttribute("href");}
  var qr=el("googleQr"),matrix=pending?a.qr:null;qr.hidden=!(matrix&&matrix.length);
  if(!qr.hidden){var ctx=qr.getContext("2d"),step=Math.floor(qr.width/(matrix.length+8));ctx.fillStyle="white";ctx.fillRect(0,0,qr.width,qr.height);ctx.fillStyle="black";
  matrix.forEach(function(row,y){row.forEach(function(v,x){if(v){ctx.fillRect((x+4)*step,(y+4)*step,step,step);}});});}
- el("googleLimits").textContent=a.limitations||"";
+ el("googleLimits").textContent=page?"":a.limitations||"";
+ el("googleLink").hidden=!a.client_available||a.linked;
+ el("googleRetry").hidden=a.client_available||a.linked||a.pending;
  el("googleLink").disabled=googleBusy||!a.client_available||a.linked||a.pending;
- el("googleDisconnect").disabled=!a.linked&&!a.pending;
- clearTimeout(googleTimer);if(pending){googleTimer=setTimeout(function(){googleAction("poll");},Math.max(1000,Math.min(a.seconds,a.poll_after||1)*1000));}
+ el("googleDisconnect").hidden=page;el("googleDisconnect").disabled=!a.linked&&!a.pending;
+ clearTimeout(googleTimer);if(polling){googleTimer=setTimeout(function(){googleAction("poll");},Math.max(1000,Math.min(a.seconds,a.poll_after||1)*1000));}
  if(pending){googleWaiting=true;el("googlePanel").hidden=false;}
  if(googleLinked&&!wasLinked&&googleWaiting){googleWaiting=false;el("googlePanel").hidden=true;alegeFila(document.querySelector('[data-fel="subscriptions"]'));}
 }
 async function googleAction(action){
  if(googleBusy){return;}googleBusy=true;el("googleLink").disabled=true;el("googleConnect").disabled=true;
  try{var d=await cere("/api/youtube-account?action="+action,true);googleBusy=false;googleState(d);if(action==="disconnect"){googleWaiting=false;el("googlePanel").hidden=true;alegeFila(document.querySelector('[data-fel="acasa"]'));}}
- catch(e){mesaj(eroare(e),true);googleBusy=false;try{googleState(await cere("/api/youtube-account"));}catch(ignore){el("googleLink").disabled=false;}}
+ catch(e){
+  mesaj(eroare(e),true);
+  var current=googleAccount;
+  try{current=(await cere("/api/youtube-account")).account;}catch(ignore){}
+  googleBusy=false;
+  if(current){googleState({account:current});}
+ }
  finally{googleBusy=false;el("googleConnect").disabled=false;}
 }
-function conecteazaGoogle(){googleWaiting=true;el("googlePanel").hidden=false;googleAction("start");}
-el("googleConnect").addEventListener("click",conecteazaGoogle);
-el("contulMeu").addEventListener("click",function(){if(googleLinked){alegeFila(document.querySelector('[data-fel="subscriptions"]'));}else{conecteazaGoogle();}});
-el("googleLink").addEventListener("click",conecteazaGoogle);
+async function conecteazaGoogle(page,retry){
+ if(googleBusy){return;}
+ googlePage=page||(!retry&&(!googleAccount||!googleAccount.client_available));
+ googleWaiting=!googlePage;el("googlePanel").hidden=false;
+ if(googleAccount){googleState({account:googleAccount});}
+ if(googlePage){
+  googleBusy=true;
+  try{await deschideCont("account");}finally{googleBusy=false;if(googleAccount&&googleAccount.pending){googleState({account:googleAccount});}}
+ }else{googleAction("start");}
+}
+el("googleConnect").addEventListener("click",async function(){await googleSettings;await googleStatus;conecteazaGoogle(CONT_PAGINA);});
+el("contulMeu").addEventListener("click",async function(){await googleStatus;if(googleLinked){alegeFila(document.querySelector('[data-fel="subscriptions"]'));}else{conecteazaGoogle(false);}});
+el("googleLink").addEventListener("click",function(){conecteazaGoogle(false);});
+el("googleRetry").addEventListener("click",function(){conecteazaGoogle(false,true);});
 el("googleDisconnect").addEventListener("click",function(){googleAction("disconnect");});
 el("googleUnlink").addEventListener("click",function(){googleAction("disconnect");});
-cere("/api/youtube-account").then(googleState).catch(function(){});
+var googleStatus=cere("/api/youtube-account").then(googleState).catch(function(){});
 // the tile's picture comes through the receiver (/api/youtube-photo, YTM1212A): the pages allow only img-src 'self'.
 // One that does not come is asked again twice, then hidden (no broken picture icon).
 function poza(p,src){var i=document.createElement("img"),n=0;i.loading="lazy";i.alt="";
@@ -730,7 +754,7 @@ el("mai").addEventListener("click",async function(){
 function setari(d){
  CONT_PAGINA=!!(d.setari.cont_pagina&&d.setari.cont_pagina.valoare==="da");["calitate","deschide","tara","aspect","date_bara","redare_auto","urmeaza","repetare","amestecare","subtitrari","piste_audio","multicanal","formate_avansate","hdr","cont_pagina","bara_completa"].forEach(function(k){if(!d.setari[k]){return;}var s=el(k);s.textContent="";d.setari[k].alegeri.forEach(function(a){var o=document.createElement("option");o.value=a[0];o.textContent=a[1];o.selected=a[0]===d.setari[k].valoare;s.appendChild(o);});});if(typeof googleAccount!=="undefined"&&googleAccount){googleState({account:googleAccount});}}
 ["calitate","deschide","tara","aspect","date_bara","redare_auto","urmeaza","repetare","amestecare","subtitrari","piste_audio","multicanal","formate_avansate","hdr","cont_pagina","bara_completa"].forEach(function(k){el(k).addEventListener("change",async function(){try{setari(await cere("/api/youtube-settings?"+k+"="+encodeURIComponent(el(k).value),true));mesaj("Setarea s-a salvat.",false);}catch(e){mesaj(eroare(e),true);}});});
-cere("/api/youtube-settings").then(setari).catch(function(){});
+var googleSettings=cere("/api/youtube-settings").then(setari).catch(function(){});
 incarca("acasa","","","Acasă");
 </script>
 </body>
@@ -744,7 +768,7 @@ TEXTE_PAGINA = {"html": (
  N_('Recomandările contului'), N_('Istoricul contului'), N_('Vizionează mai târziu'),
  N_('Disconnect pagina contului YouTube'), N_('Deschide clipul în pagina contului YouTube'),
  N_('Pagina oficială folosește contul conectat în navigatorul receptorului.'),
- N_('Google account'), N_('Disconnect'),
+ N_('Google account'), N_('Disconnect'), N_('Încearcă din nou.'),
  N_('Istoricul contului'), N_('Vizionez mai târziu'), N_('Cod QR pentru conectarea Google'),
  N_('Multichannel sound (5.1, next video)'), N_('Hardware VP9/AV1 (next video)'), N_('HDR on supported hardware (next video)'),
  N_('Additional audio tracks (next video)'),

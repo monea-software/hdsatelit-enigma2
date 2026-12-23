@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Sir de pictograme pentru tastele realmente disponibile in ecran."""
+"""Array of icons for keys actually available in the screen."""
 from Components.Addons.GUIAddon import GUIAddon, OR_HORIZONTAL, OR_VERTICAL, OR_GRID
 from Components.MultiContent import MultiContentEntryPixmapAlphaBlend
 from enigma import eListbox

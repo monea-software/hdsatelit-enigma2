@@ -2,16 +2,16 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# qr.py: cod QR (ISO/IEC 18004) pentru o adresa scurta, fara biblioteci straine: modul octeti, nivelul de corectie M,
-# versiunile 1-10 (cel mult 213 octeti). Iese o matrice de 0/1 (1 = patrat inchis), fara marginea alba; desenul
-# il face ecranul, cu CanvasSource.fill().
+# qr.py: QR code (ISO/IEC 18004) for a short address, without external libraries: byte mode, M correction level, 1-10 versions
+# (at most 213 bytes). A matrix of 0/1 comes out (1 = closed square), without white border; the drawing is done
+# by the screen, with CanvasSource.fill().
 #
-# Pasii: bitii datelor (modul 0100, lungimea, octetii, terminatorul, completarea 0xEC/0x11), corectia Reed-Solomon
-# pe GF(256) (polinomul 0x11D) pe fiecare bloc, intreteserea blocurilor, asezarea in matrice (tiparele de gasire, de
-# aliniere, de sincronizare, modulul inchis, informatia de format si de versiune), apoi masca cu penalizarea cea mai
-# mica dintre cele opt.
+# Steps: data bits (0100 mode, length, bytes, terminator, 0xEC/0x11 padding), Reed-Solomon correction on
+# GF(256) (0x11D polynomial) on each block, block interleaving, placement in matrix (finder, alignment,
+# synchronization patterns, closed module, format and version information), then the mask with the lowest penalty
+# among the eight.
 
-# (cuvinte de corectie pe bloc, [(blocuri, cuvinte de date pe bloc), ...]) pentru nivelul M, versiunile 1-10
+# (correction words per block, [(blocks, data words per block), ...]) for level M, versions 1-10
 _BLOCURI_M = {
 	1: (10, [(1, 16)]),
 	2: (16, [(1, 28)]),
@@ -30,10 +30,10 @@ _ALINIERE = {
 	7: [6, 22, 38], 8: [6, 24, 42], 9: [6, 26, 46], 10: [6, 28, 50],
 }
 
-# biti ramasi dupa cuvinte, pe versiune
+# remaining bits after words, per version
 _REST = {1: 0, 2: 7, 3: 7, 4: 7, 5: 7, 6: 7, 7: 0, 8: 0, 9: 0, 10: 0}
 
-_NIVEL_M = 0  # bitii nivelului de corectie in informatia de format (L=1, M=0, Q=3, H=2)
+_NIVEL_M = 0  # error correction level bits in format info (L=1, M=0, Q=3, H=2)
 
 VERSIUNE_MAXIMA = 10
 
@@ -60,7 +60,7 @@ def _inmulteste(a, b):
 
 
 def _generator(grad):
-	"""Coeficientii polinomului generator (x - a^0)(x - a^1)...(x - a^(grad-1)), fara cel dominant."""
+	"""Generator polynomial coefficients (x - a^0)(x - a^1)...(x - a^(degree-1)), excluding the leading term."""
 	g = [1]
 	for i in range(grad):
 		nou = [0] * (len(g) + 1)
@@ -72,7 +72,7 @@ def _generator(grad):
 
 
 def corectie(date, grad):
-	"""Cuvintele de corectie Reed-Solomon pentru un bloc."""
+	"""Reed-Solomon correction words for a block."""
 	g = _generator(grad)
 	rest = [0] * grad
 	for octet in date:
@@ -84,7 +84,7 @@ def corectie(date, grad):
 	return rest
 
 
-# ---------------------------------------------------------------- datele
+# ---------------------------------------------------------------- data
 
 def _capacitate(versiune):
 	grad, grupe = _BLOCURI_M[versiune]
@@ -96,7 +96,7 @@ def _biti_lungime(versiune):
 
 
 def versiunea_pentru(octeti):
-	"""Cea mai mica versiune in care incap `octeti` octeti, sau None."""
+	"""The smallest version that fits `octeti` bytes, or None."""
 	for v in range(1, VERSIUNE_MAXIMA + 1):
 		if 4 + _biti_lungime(v) + 8 * octeti <= 8 * _capacitate(v):
 			return v
@@ -147,7 +147,7 @@ def _intretese(cuvinte, versiune):
 	return rez
 
 
-# ---------------------------------------------------------------- matricea
+# ---------------------------------------------------------------- matrix
 
 class _Matrice(object):
 	def __init__(self, versiune):
@@ -180,7 +180,7 @@ class _Matrice(object):
 				for dy in range(-2, 3):
 					for dx in range(-2, 3):
 						self.pune(cx + dx, cy + dy, max(abs(dx), abs(dy)) != 1)
-		self.format(0)  # locurile rezervate; valorile adevarate dupa alegerea mastii
+		self.format(0)  # reserved spots; true values after mask selection
 		self.versiunea()
 
 	def format(self, masca):
@@ -205,7 +205,7 @@ class _Matrice(object):
 			self.pune(n - 1 - i, 8, b(i))
 		for i in range(8, 15):
 			self.pune(8, n - 15 + i, b(i))
-		self.pune(8, n - 8, True)  # modulul mereu inchis
+		self.pune(8, n - 8, True)  # always dark module
 
 	def versiunea(self):
 		if self.versiune < 7:
@@ -297,7 +297,7 @@ class _Matrice(object):
 
 
 def matrice(text):
-	"""Matricea codului QR pentru `text` (str sau bytes); ValueError daca nu incape in versiunea 10."""
+	"""QR code matrix for `text` (str or bytes); ValueError if it doesn't fit in version 10."""
 	date = text.encode("utf-8") if not isinstance(text, bytes) else text
 	versiune = versiunea_pentru(len(date))
 	if versiune is None:
@@ -317,8 +317,8 @@ def matrice(text):
 
 
 def deseneaza(canvas, text, latime, inaltime, inchis=0x00000000, deschis=0x00FFFFFF, margine=4):
-	"""Deseneaza codul pe un CanvasSource de latime x inaltime: fundal deschis, patrate intregi, centrat, cu marginea
-	alba ceruta de standard (`margine` module). Intoarce marimea unui modul in pixeli (0 daca nu incape)."""
+	"""Draws the code on a CanvasSource of width x height: light background, integer squares, centered, with
+	standard-required white margin (`margine` module). Returns module size in pixels (0 if it doesn't fit)."""
 	m = matrice(text)
 	n = len(m)
 	pas = min(latime, inaltime) // (n + 2 * margine)

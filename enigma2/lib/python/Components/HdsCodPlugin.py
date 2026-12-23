@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Identitatea codului extern deja incarcat; citeste numai metadatele fisierelor."""
+"""Identity of already loaded external code; reads only file metadata."""
 import os
 import sys
 import weakref
@@ -24,7 +24,7 @@ def _stare(cale):
 
 
 class RegistruCodPlugin:
-	"""Un modul inlocuit explicit nu este confundat cu obiectul vechi din memorie."""
+	"""An explicitly replaced module is not confused with the old object in memory."""
 	def __init__(self, extern=None, module=None):
 		self.extern = _extern if extern is None else extern
 		self.module = sys.modules if module is None else module
@@ -40,7 +40,7 @@ class RegistruCodPlugin:
 		self._istoric.pop(cheie, None)
 
 	def _captura(self, prefix, principal, modul):
-		"""Fotografia obiectelor se face inaintea oricarei citiri de pe disc."""
+		"""Snapshot of objects is taken before any disk read."""
 		candidati = [(principal, modul)] + nsmallest(255,
 			((n, m) for n, m in tuple(self.module.items())
 			if n != principal and (n == prefix or n.startswith(prefix + "."))), key=lambda item: item[0])
@@ -70,7 +70,7 @@ class RegistruCodPlugin:
 		captura = self._captura(prefix, principal, modul)
 		vechi = self.incarcate.get(cheie)
 		acelasi = vechi is not None and vechi[0]() is modul
-		# Identitatea apartine obiectului viu, chiar daca numele lui este reutilizat.
+		# Identity belongs to the live object, even if its name is reused.
 		istoric = {ident: intrare for ident, intrare in self._istoric.get(cheie, {}).items()
 			if intrare[0]() is not None}
 		fisiere, noi = {}, []
@@ -97,7 +97,7 @@ class RegistruCodPlugin:
 			if obiect is None or obiect is not self.module.get(identificator):
 				continue
 			if id(obiect) not in istoric and len(istoric) >= 256:
-				# Nu atribuim discul de acum unui obiect a carui identitate nu mai incape.
+				# We do not attribute the current disk to an object whose identity no longer fits.
 				fara_loc = True
 				continue
 			if cale not in citite:
@@ -108,7 +108,7 @@ class RegistruCodPlugin:
 					try:
 						reala = os.path.normcase(os.path.realpath(cale))
 						if os.path.commonpath((baza, reala)) == baza:
-							# Verificarea ulterioara urmareste calea de import, inclusiv legaturile.
+							# Subsequent verification follows the import path, including links.
 							originala = os.path.abspath(cale)
 							intrare = originala, _stare(originala)
 					except (OSError, ValueError):
@@ -116,7 +116,7 @@ class RegistruCodPlugin:
 				citite[cale] = intrare
 			fisiere[identificator] = (ref,) + citite[cale]
 			istoric[id(obiect)] = fisiere[identificator] + (cale, False)
-		# O recaptura reintranta sau un import explicit nou anuleaza fotografia veche.
+		# A reentrant recapture or a new explicit import cancels the old snapshot.
 		if self._generatii.get(cheie) is not generatie or self.module.get(principal) is not modul:
 			return
 		identificatori_noi = {ident for ident, ref, cale in noi}

@@ -2,51 +2,51 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsIptvIncarcare: fereastra mica de deasupra imaginii cat se incarca un canal de internet: mesajul, bara si viteza. Nemodala, sub bare si meniuri.
-# Bara arata procentul cand se stie; cand nu se stie, un segment care se plimba, ca sa se vada ca receptorul lucreaza. Ce arata hotaraste
-# Components/HdsIptvRedare.py, din evenimentele playerului.
-
 from .Screen import Screen
 from Components.Label import Label
-from Components.ProgressBar import ProgressBar
-
-PAS_ANIMATIE = 7
+from enigma import eTimer, getDesktop
 
 
 class HdsIptvIncarcare(Screen):
-	skin = """
-	<screen name="HdsIptvIncarcare" position="center,150" size="760,130" backgroundColor="#00141a30" flags="wfNoBorder" zPosition="1">
-		<eLabel position="0,0" size="760,3" backgroundColor="#00374ea1" />
-		<widget name="text" position="28,18" size="500,46" font="Regular;32" foregroundColor="#00f2f4f8" backgroundColor="#00141a30" transparent="1" valign="center" noWrap="1" />
-		<widget name="mic" position="532,18" size="200,46" font="Regular;26" foregroundColor="#00aeb9cc" backgroundColor="#00141a30" transparent="1" halign="right" valign="center" noWrap="1" />
-		<widget name="bara" position="28,84" size="704,14" foregroundColor="#004fd18b" backgroundColor="#002a3350" />
-	</screen>
-	"""
+	"""Eight dots in the bottom right corner of the information bar."""
 
 	def __init__(self, session):
+		size = getDesktop(0).size()
+		w, h = size.width(), size.height()
+		d = max(24, h * 42 // 1080)
+		# Scale the corner inset with the desktop.
+		widgets = []
+		for i, (x, y) in enumerate(((50, 16), (74, 26), (84, 50), (74, 74),
+				(50, 84), (26, 74), (16, 50), (26, 26))):
+			widgets.append('<widget name="p%d" position="%d,%d" size="%d,%d" font="Regular;%d" '
+				'halign="center" valign="center" transparent="1" foregroundColor="#005ee9ba" />' %
+				(i, d*x//100-d//6, d*y//100-d//6, d//3, d//3, d//3))
+		self.skin = ('<screen position="%d,%d" size="%d,%d" backgroundColor="#30141a30" '
+			'flags="wfNoBorder" zPosition="8">%s</screen>') % (w-w//20-d, h-h//16-d, d, d, "".join(widgets))
 		Screen.__init__(self, session)
-		self["text"] = Label("")
-		self["mic"] = Label("")
-		self["bara"] = ProgressBar()
+		self.puncte = [Label("•") for i in range(8)]
+		for i, punct in enumerate(self.puncte):
+			self["p%d" % i] = punct
 		self.vizibil = False
 		self.pas = 0
+		self.ceas = eTimer()
+		self.ceas.callback.append(self._roteste)
+		self.onClose.append(self.ceas.stop)
 
-	def arata(self, text, procent, mic):
-		if self["text"].getText() != text:
-			self["text"].setText(text)
-		if self["mic"].getText() != mic:
-			self["mic"].setText(mic)
-		if procent is None:
-			# procentul nu se stie: bara se umple si se goleste, ca sa se vada ca merge
-			self.pas = (self.pas + PAS_ANIMATIE) % 100
-			self["bara"].setValue(self.pas)
-		else:
-			self["bara"].setValue(max(0, min(100, int(procent))))
+	def _roteste(self):
+		self.pas = (self.pas + 1) % 8
+		for i, punct in enumerate(self.puncte):
+			punct.setText("•" if (self.pas-i) % 8 < 5 else "")
+
+	def arata(self, text=None, procent=None, mic=None):
 		if not self.vizibil:
 			self.vizibil = True
 			self.show()
+			self._roteste()
+			self.ceas.start(110, False)
 
 	def ascunde(self):
 		if self.vizibil:
 			self.vizibil = False
+			self.ceas.stop()
 			self.hide()

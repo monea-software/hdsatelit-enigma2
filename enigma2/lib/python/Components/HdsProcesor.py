@@ -2,69 +2,69 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsProcesor.py: modul de lucru al procesorului (plafonul de frecventa), paza de caldura si citirile pentru ecranul
-# „Procesor” (Screens/HdsProcesor.py), pagina web /cpu (HdsWebControl/procesor_web.py), „Informatii” si bara.
+# HdsProcesor.py: processor operating mode (frequency ceiling), thermal guard and reads for the "Processor"
+# screen (Screens/HdsProcesor.py), web page /cpu (HdsWebControl/procesor_web.py), "Information" and bar.
 #
-# Ce se schimba: numai scaling_max_freq din politica cpufreq (o singura politica pentru toate nucleele pe Hi3798MV200).
-# Guvernorul (interactive, cu valorile puse de scriptul fabricantului) ramane cum e: el alege treapta dupa sarcina, sub
-# plafon. Treptele se citesc din scaling_available_frequencies, nu sunt scrise in cod.
+# What changes: only scaling_max_freq from the cpufreq policy (a single policy for all cores on Hi3798MV200). The governor
+# (interactive, with values set by the manufacturer script) remains as is: it chooses the step based on load, under the
+# ceiling. Steps are read from scaling_available_frequencies, not written in code.
 #
-# Modurile (config.hds_procesor.mod):
-#   normal       plafonul fabricantului (randul „echo N > .../scaling_max_freq” din /lib/modules/*/extra/load); sub
-#                95 °C nu se scrie nimic cat timp nu s-a scris nimic in aceasta pornire a receptorului;
-#   racoros      cel mult 800 MHz;
-#   performanta  treapta cea mai inalta probata cat T < PERF_COBORARE (85 °C); la T >= 85 coboara direct la treapta
-#                cea mai mica a procesorului (din scaling_available_frequencies) si urca la loc tot dintr-odata, numai
-#                dupa ce T a stat PERF_RACIRE_S (60 s) la PERF_URCARE (78 °C) sau sub el;
-#   automat      scara sus / fabricant / racoros: coborare la 80 si 88 °C, urcare cu o treapta la prag - 6 °C,
-#                dupa 60 s.
-# Treptele peste plafonul fabricantului se folosesc numai pana la treapta scrisa in PROBAT (/etc/enigma2), semnul pus
-# dupa proba de caldura pe receptor. Fara semn: performanta nu exista, automat porneste de la plafonul fabricantului.
-# Paza comuna (toate modurile, si normal): la T >= 95 °C plafonul coboara la 600 MHz; revine dupa 60 s la T <= 88 °C.
-# In performanta treapta de caldura e oricum mai jos, deci acolo paza comuna nu mai schimba nimic.
-# Coborarea cere 2 citiri la rand peste prag (un varf izolat de citire nu conteaza); urcarea e lenta. Fara temperatura
-# valida 15 s, plafonul nu trece de al fabricantului (in performanta si inca URCARE_DUPA_S dupa ce temperatura
-# revine). Cat paza driverului („Temp Control is ...” din pm_cpu) nu e in starea normala, nu se urca. Pragurile
-# performantei sunt grupate in PERF_*, ca sa se mute usor dupa proba de caldura; celelalte sunt provizorii.
+# Modes (config.hds_procesor.mod): normal
+#   manufacturer ceiling ("echo N > .../scaling_max_freq" row from /lib/modules/*/extra/load); below 95 °C nothing is
+#                written as long as nothing has been written in this receiver boot; cool at most 800 MHz;
+#   performance highest step tested
+#   while T < PERF_COBORARE (85 °C); at T >= 85 it drops directly to the lowest processor step (from scaling_available_frequencies)
+#                and climbs back all at once, only after T has stayed PERF_RACIRE_S (60 s) at PERF_URCARE (78 °C) or
+#                below it; automatic scale up / manufacturer / cool: drop at 80 and 88 °C,
+#   climb one step at threshold - 6 °C, after 60 s. Steps above the manufacturer ceiling are used only up to the
+#                step written
+# in TESTED (/etc/enigma2), the mark placed after the thermal test on the receiver. Without mark: performance does not
+# exist, automatic starts from the manufacturer ceiling. Common guard (all modes, and normal): at T >= 95 °C the ceiling
+# drops to 600 MHz; returns after 60 s at T <= 88 °C. In performance, the thermal step is lower anyway, so the common
+# guard changes nothing there. Dropping requires 2 consecutive reads above the threshold (an
+# isolated read peak does not count); climbing is slow. Without valid temperature 15 s, the ceiling does not exceed
+# the manufacturer's (in performance and another URCARE_DUPA_S after the temperature returns). As long as the
+# driver guard ("Temp Control is ..." from pm_cpu) is not in the normal state, it does not climb. Thresholds
+# of performance are grouped in PERF_*, so they can be easily moved after the thermal test; the others are provisional.
 #
-# Aplicarea: firul „hds-procesor” citeste la PERIOADA_S secunde (pm_cpu si scaling_max_freq, ~1,2 ms) si scrie
-# plafonul numai cand se schimba hotararea. Daca plafonul citit difera de cel scris ultima data (l-a schimbat alt
-# program sau paza driverului), nu se rescrie ALTCINEVA_S secunde. Scrierile in sysfs sunt in RAM. Tot la fiecare pas,
-# o citire din /proc/stat: procesorul folosit intre doi pasi (folositRecent), pentru "Incarcare CPU" la deschidere.
-# FABRICANT_RAM (/var/run, tmpfs) tine plafonul gasit la prima pornire a modulului in aceasta pornire a receptorului si
-# semnul „am scris”, ca o repornire a interfetei sa nu ia valoarea noastra drept a fabricantului.
-# La iesirea curata a enigma2 (laOprire) se pune la loc plafonul fabricantului, numai daca s-a scris ceva.
+# Application: the "hds-procesor" thread reads every PERIOADA_S seconds (pm_cpu and scaling_max_freq, ~1,2 ms)
+# and writes the ceiling only when the decision changes. If the read ceiling differs from the last written one
+# (another program or the driver guard changed it), it does not rewrite for ALTCINEVA_S seconds. Writes to sysfs are in
+# RAM. Also at each step, a read from /proc/stat: processor used between two steps (folositRecent), for "CPU Load"
+# on opening. FABRICANT_RAM (/var/run, tmpfs) keeps the ceiling found at the first module start in this receiver boot
+# and the "I wrote" mark, so an interface restart does not take our value as the manufacturer's.
+# On clean exit of enigma2 (laOprire) the manufacturer ceiling is restored, only if something was written.
 #
-# Pornirea sigura (modurile care pot trece de plafonul fabricantului): primele PORNIRE_SIGURA_S secunde plafonul ramane
-# al fabricantului. Cand plafonul trece prima data de al fabricantului, PROBA (/etc/enigma2) primeste boot_id si un
-# contor; la iesirea curata se sterge. La pornire, un PROBA cu alt boot_id inseamna o pornire a receptorului incheiata
-# necurat cu procesorul accelerat; la OPRIRI_NECURATE la rand modul accelerat salvat trece pe normal. Trecerea pe un mod
-# care nu accelereaza sterge PROBA (pornirea nu se mai incheie cu procesorul accelerat).
+# Safe boot (modes that can exceed the manufacturer ceiling): for the first PORNIRE_SIGURA_S seconds the ceiling remains the
+# manufacturer's. When the ceiling exceeds the manufacturer's for the first time, TEST (/etc/enigma2) receives boot_id and
+# a counter; on clean exit it is deleted. At boot, a TEST with a different boot_id means a receiver boot ended uncleanly with
+# the processor accelerated; at OPRIRI_NECURATE in a row the saved accelerated mode switches to normal. Switching to a mode that
+# does not accelerate deletes TEST (the boot no longer ends with the processor accelerated).
 #
-# Alegerile setarii se fac o data, la pornirea interfetei, dupa receptor (cpufreq, trepte, semnul probei, senzorul);
-# ecranul, pagina web si seteazaMod folosesc aceleasi alegeri. Senzorul pierdut dupa pornire e tratat de paza
-# (fara_temp). Un mod salvat care nu e printre alegeri ramane salvat pana il schimba omul (ConfigModProcesor).
+# Setting choices are made once, at interface boot, after the receiver (cpufreq, steps, test mark, sensor); the screen,
+# web page and seteazaMod use the same choices. Sensor lost after boot is handled by the guard (fara_temp).
+# A saved mode that is not among the choices remains saved until the user changes it (ConfigModProcesor).
 #
-# Firul nu cheama nimic din enigma2: citeste si scrie fisiere. Mesajele pe ecran trec printr-o coada golita de un
-# eTimer din firul principal. Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc direct,
-# cu RADACINA spre un arbore fals.
+# The thread calls nothing from enigma2: it reads and writes files. Screen messages pass through a queue emptied
+# by a eTimer from the main thread. The file imports nothing from enigma2 on load: PC tests use it directly, with
+# ROOT pointing to a fake tree.
 #
-# Mesajele pe ecran: „s-a incalzit” la intrarea in paza comuna sau in treapta de caldura a performantei, cel mult o
-# data la MESAJ_PAUZA_S (un receptor care urca si coboara des pe prag nu umple ecranul); „s-a racit” la revenirea
-# plafonului, numai dupa un „s-a incalzit” aratat. Intervalul de caldura se deschide si se inchide si cand plafonul
-# e deja cel hotarat (l-a lasat un proces enigma2 cazut sau l-a pus alt program), nu numai la o scriere. Ecranul
-# „Procesor” si pagina web spun „s-a racit” inca RACIT_ARATAT_S dupa revenire. Ceasul ultimului mesaj sta in
-# FABRICANT_RAM (ceasul monoton e al sistemului, deci tine si peste o repornire a interfetei). In coada de mesaje a
-# ecranului, „s-a racit” scoate un „s-a incalzit” inca nearatat (episodul s-a incheiat); in standby nu se arata nimic.
+# Screen messages: "warmed up" at entry into common guard or performance thermal step, at most once per MESAJ_PAUZA_S
+# (a receiver that climbs and drops often on the threshold does not fill the screen); "cooled down" at ceiling
+# return, only after a "warmed up" shown. The thermal interval opens and closes even when the ceiling is already the
+# decided one (a crashed enigma2 process left it or another program set it), not only on a write. "Processor"
+# screen and web page say "cooled down" for another RACIT_ARATAT_S after return. The last message clock stays
+# in FABRICANT_RAM (the monotonic clock is the system's, so it persists across an interface restart). In the screen
+# message queue, "cooled down" removes an unshown "warmed up" (the episode ended); in standby nothing is shown.
 #
-# Istoricul pentru grafic (ecranul „Procesor” si pagina web): la fiecare pas, firul pune temperatura, frecventa si
-# modul in Istoric, un tampon circular cu cel mult ISTORIC_MINUTE minute incheiate si minutul de acum (cea mai mare
-# temperatura din minut, media ei, media frecventei, daca procesorul a fost incetinit de caldura si modul). La fiecare
-# minut incheiat firul scrie minutele in ISTORIC_RAM (/var/run, tmpfs, nimic pe eMMC); pregateste() le citeste inapoi
-# cand boot_id e acelasi, deci ora ramane peste o repornire a interfetei si incepe din nou numai la repornirea
-# receptorului. istoricGrafic() da punctele, bucatile de timp ale fiecarui mod cu pragurile lor, scara, liniile
-# pragurilor si orele de sub grafic; desenGrafic() le face operatii de desen pentru eCanvas (televizorul); pagina web
-# le deseneaza in SVG.
+# History for graph ("Processor" screen and web page): at each step, the thread puts temperature, frequency and
+# mode in History, a circular buffer with at most ISTORIC_MINUTE completed minutes and the current minute (highest
+# temperature of the minute, its average, frequency average, if the processor was slowed by heat and the mode). At each
+# completed minute the thread writes the minutes to ISTORIC_RAM (/var/run, tmpfs, nothing on eMMC); prepare() reads
+# them back when boot_id is the same, so the time remains across an interface restart and starts again only at
+# receiver reboot. istoricGrafic() gives the points, time chunks of each mode with their thresholds, scale,
+# threshold lines and times below the graph; desenGrafic() performs drawing operations for eCanvas (TV); the web page
+# draws them in SVG.
 
 import glob
 import io
@@ -87,13 +87,13 @@ SCRIPT_LOAD = "/lib/modules/*/extra/load"
 STAT = "/proc/stat"
 BOOT_ID = "/proc/sys/kernel/random/boot_id"
 FABRICANT_RAM = "/var/run/hds-procesor.fabricant"
-ISTORIC_RAM = "/var/run/hds-procesor.istoric"   # minutele incheiate ale graficului (tmpfs), peste o repornire a interfetei
+ISTORIC_RAM = "/var/run/hds-procesor.istoric"   # completed graph minutes (tmpfs), across an interface restart
 PROBA = "/etc/enigma2/hds-procesor.proba"
-PROBAT = "/etc/enigma2/hds-procesor.probat"     # treapta cea mai inalta probata la caldura, in kHz (numai citit)
+PROBAT = "/etc/enigma2/hds-procesor.probat"     # highest step heat-tested, in kHz (read-only)
 JURNAL = "/home/root/logs/hds-procesor.log"
 JURNAL_RANDURI = 200
 JURNAL_TAIERE_OCTETI = 24 * 1024
-JURNAL_PE_PORNIRE = 50          # randuri scrise pe disc de un proces enigma2, ca un receptor la limita sa nu scrie des
+JURNAL_PE_PORNIRE = 50          # rows written to disk by an enigma2 process, so a receiver at the limit does not write often
 
 MODURI = ("automat", "racoros", "normal", "performanta")
 MODURI_ACCELERATE = ("automat", "performanta")
@@ -109,34 +109,34 @@ OPRIRI_NECURATE = 2
 TEMP_MIN = 1
 TEMP_MAX = 125
 
-# performanta: pragurile (°C) si cat timp trebuie sa stea racit, din proba de caldura pe Hi3798MV200: la 1600 MHz sub
-# sarcina pe 4 nuclee 95 °C in ~80 s; in folosire obisnuita (canale HD si 4K, schimbari de canal) 71-76 °C; racirea la
-# 400 MHz se opreste pe un platou de 75 °C. Urcarea e deci peste ce atinge receptorul in folosire obisnuita.
-PERF_COBORARE = 85          # de aici plafonul coboara la treapta cea mai mica a procesorului
-PERF_URCARE = 78            # si urca la loc, la treapta cea mai inalta probata, numai dupa racirea pana aici
-PERF_RACIRE_S = 60          # secunde la rand la PERF_URCARE sau sub el
+# performance: thresholds (°C) and how long it must stay cooled, from heat test on Hi3798MV200: at 1600 MHz
+# under 4-core load 95 °C in ~80 s; in normal use (HD and 4K channels, channel changes) 71-76 °C; cooling at 400
+# MHz stops on a 75 °C plateau. Rising is therefore above what the receiver reaches in normal use.
+PERF_COBORARE = 85          # from here the limit drops to the lowest processor step
+PERF_URCARE = 78            # and rises back, to the highest tested step, only after cooling down to here
+PERF_RACIRE_S = 60          # consecutive seconds at PERF_URCARE or below it
 
-# celelalte praguri (°C), provizorii pana la proba de caldura
+# other thresholds (°C), provisional until heat test
 RACOROS_KHZ = 800000
 PAZA_KHZ = 600000
 AUTO_COBORARE = (80, 88)
-HISTEREZIS = {"automat": 6}     # urcarea automatului: pragul treptei minus atat
+HISTEREZIS = {"automat": 6}     # automaton rise: step threshold minus that much
 PAZA_COBORARE = 95
 PAZA_URCARE = 88
 TEMP_GALBEN = 80
 
-MESAJ_PAUZA_S = 300         # intre doua mesaje „s-a incalzit” pe ecran (sub sarcina coborarile vin la ~5-7 minute)
-RACIT_ARATAT_S = 300        # cat timp ecranul si pagina spun „s-a racit” dupa revenirea plafonului
+MESAJ_PAUZA_S = 300         # between two "heated up" messages on screen (under load drops come every ~5-7 minutes)
+RACIT_ARATAT_S = 300        # how long the screen and page say "cooled down" after limit return
 
-# graficul: istoricul din RAM si alegerile lui
-ISTORIC_MINUTE = 60         # minutele incheiate tinute in tampon (graficul arata cel mult ultima ora)
-GRAFIC_MINUTE = (60, 30)    # alegerile graficului, in minute; prima e cea implicita
-GRAFIC_JOS = 50             # scara incepe de la 50 °C, mai jos numai daca temperatura coboara acolo
+# the graph: history from RAM and its choices
+ISTORIC_MINUTE = 60         # completed minutes kept in buffer (graph shows at most the last hour)
+GRAFIC_MINUTE = (60, 30)    # graph choices, in minutes; the first is the default
+GRAFIC_JOS = 50             # scale starts from 50 °C, lower only if temperature drops there
 GRAFIC_SUS_MAX = 130
-CEAS_POTRIVIT = 1577836800  # 2020-01-01: sub el ceasul receptorului nu e pus inca (sub grafic: „X min” in loc de ora)
-MOTIVE_CALDURA = ("paza", "caldura", "driver")   # plafonul tinut jos de caldura (bara frecventei galbena)
+CEAS_POTRIVIT = 1577836800  # 2020-01-01: below it the receiver clock is not set yet (below graph: "X min" instead of time)
+MOTIVE_CALDURA = ("paza", "caldura", "driver")   # ceiling kept low by heat (yellow frequency bar)
 
-# motivele plafonului de acum; ordinea da prioritatea la egalitate
+# reasons for the current limit; order gives priority in case of a tie
 MOTIVE = ("paza", "fara_temp", "caldura", "pornire_sigura", "altcineva", "driver", "")
 
 
@@ -149,7 +149,7 @@ def _(text):
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textul se traduce la afisare."""
+	"""Marker for xgettext (--keyword=N_), no effect: text is translated at display."""
 	return text
 
 
@@ -176,18 +176,18 @@ def _jurnal(text):
 	print("[HdsProcesor] %s" % text)
 
 
-# ---------------------------------------------------------------- fisierele
+# ---------------------------------------------------------------- files
 
 def cale(c):
-	"""Calea adevarata: exact c pe receptor, sau c sub RADACINA (arborele fals al probelor si al emulatorului)."""
+	"""True path: exactly as on the receiver, or under ROOT (fake tree for tests and emulator)."""
 	if not RADACINA or RADACINA == "/":
 		return c
 	return os.path.join(RADACINA, c.lstrip("/"))
 
 
 def _procFundal(functie, *argumente):
-	# fisierele driverului (/proc/msp, /proc/hisi), citite de pe firul principal: prin firul de fundal
-	# (Components/HdsProcFundal.py); fara modul (probele de pe PC), direct
+	# driver files (/proc/msp, /proc/hisi), read from the main thread: via background thread
+	# (Components/HdsProcFundal.py); without module (PC tests), directly.
 	try:
 		from Components import HdsProcFundal
 	except Exception:
@@ -204,7 +204,7 @@ def _citeste_direct(c, maxim=16384):
 
 
 def _citeste(c, maxim=16384):
-	"""Ca _citeste_direct; fisierele driverului (/proc/msp, /proc/hisi) le citeste pe firul de fundal."""
+	"""As _citeste_direct; driver files (/proc/msp, /proc/hisi) are read on the background thread."""
 	return _procFundal(_citeste_direct, c, maxim)
 
 
@@ -216,7 +216,7 @@ def _intreg(valoare, implicit=0):
 
 
 def _scrieAtomic(c, text):
-	"""Scrie in c.nou si muta peste c; intoarce True daca a reusit."""
+	"""Writes to c.new and moves over c; returns True if successful."""
 	real = cale(c)
 	nou = real + ".nou"
 	try:
@@ -256,7 +256,7 @@ def textCheiValori(d):
 	return "".join("%s=%s\n" % (k, d[k]) for k in sorted(d))
 
 
-# ---------------------------------------------------------------- citirea textelor (functii fara efecte)
+# ---------------------------------------------------------------- reading texts (functions without side effects)
 
 _RE_TEMP = re.compile(r"temperature\s*=\s*(-?\d+)", re.I)
 _RE_VOLT = re.compile(r"current\s+volt\s*=\s*(\d+)", re.I)
@@ -272,7 +272,7 @@ _RE_LOAD = re.compile(r"^\s*echo\s+(\d+)\s*>\s*\S*/scaling_max_freq\s*$")
 
 
 def parsePmCpu(text):
-	"""/proc/msp/pm_cpu: frecventa vazuta de driver, tensiunea, temperatura si starea pazei driverului."""
+	"""/proc/msp/pm_cpu: frequency seen by driver, voltage, temperature, and driver guard state."""
 	rez = {"frecventa_khz": None, "tensiune_mv": None, "temperatura": None, "stare_driver": None}
 	if not text:
 		return rez
@@ -292,7 +292,7 @@ def parsePmCpu(text):
 
 
 def parsePmTemp(text):
-	"""/proc/msp/pm_temp: pragurile pazei driverului, sau None daca lipsesc."""
+	"""/proc/msp/pm_temp: driver guard thresholds, or None if missing."""
 	if not text:
 		return None
 	rez = {}
@@ -307,7 +307,7 @@ def parsePmTemp(text):
 
 
 def parseTrepte(text):
-	"""scaling_available_frequencies: treptele in kHz, crescator, fara repetari."""
+	"""scaling_available_frequencies: steps in kHz, ascending, no duplicates."""
 	if not text:
 		return []
 	trepte = set()
@@ -319,7 +319,7 @@ def parseTrepte(text):
 
 
 def parseTimeInState(text):
-	"""stats/time_in_state: [(khz, secunde)], crescator dupa frecventa. Unitatile nucleului sunt de 10 ms."""
+	"""stats/time_in_state: [(khz, seconds)], ascending by frequency. Kernel units are 10 ms."""
 	rez = []
 	if not text:
 		return rez
@@ -336,7 +336,7 @@ def parseTimeInState(text):
 
 
 def plafonDinLoad(text):
-	"""Plafonul pus de scriptul fabricantului: ultimul rand necomentat „echo N > .../scaling_max_freq”."""
+	"""Ceiling set by the manufacturer's script: last uncommented line "echo N > .../scaling_max_freq"."""
 	if not text:
 		return None
 	gasit = None
@@ -350,7 +350,7 @@ def plafonDinLoad(text):
 
 
 def parseStat(text):
-	"""Primul rand din /proc/stat: (total, inactiv) in unitati de ceas; None daca lipseste."""
+	"""First row from /proc/stat: (total, idle) in clock units; None if missing."""
 	if not text:
 		return None
 	for rand in text.splitlines():
@@ -363,7 +363,7 @@ def parseStat(text):
 
 
 def procentFolosit(inainte, acum):
-	"""Procentul de timp in care procesorul a lucrat intre doua citiri din /proc/stat (inainte None = de la pornire)."""
+	"""Percentage of time the processor worked between two reads from /proc/stat (before None = from boot)."""
 	if acum is None:
 		return None
 	total, inactiv = acum
@@ -380,28 +380,28 @@ def temperaturaValida(t):
 
 
 def driverNormal(stare_driver):
-	"""Poarta de urcare: o stare necunoscuta nu permite accelerarea."""
+	"""Rising gate: an unknown state does not allow overclocking."""
 	stare = (stare_driver or "").strip().lower()
 	return not stare or "normal" in stare
 
 
 def driverIncalzit(pm, frecventa_ceruta, paza):
-	"""Caldura confirmata de pragul driverului sau de frecventa masurata."""
+	"""Heat confirmed by driver threshold or measured frequency."""
 	temp = pm.get("temperatura")
 	if paza and paza.get("pornita") and temperaturaValida(temp):
 		if temp >= paza["coborare"]:
 			return True
-	# O treapta mica aleasa de guvernor nu este o limitare de caldura.
+	# A low step chosen by the governor is not a heat limitation.
 	masurata = pm.get("frecventa_khz")
 	stare = (pm.get("stare_driver") or "").strip().lower()
 	return (stare != "quit" and not driverNormal(stare) and
 		bool(masurata and frecventa_ceruta and 0 < masurata < frecventa_ceruta))
 
 
-# ---------------------------------------------------------------- treptele si hotararea (functii fara efecte)
+# ---------------------------------------------------------------- steps and decision (functions without side effects)
 
 def treaptaCelMult(trepte, khz):
-	"""Cea mai mare treapta <= khz; daca nu e niciuna, cea mai mica treapta."""
+	"""Highest step <= khz; if none, the lowest step."""
 	if not trepte:
 		return None
 	potrivite = [t for t in trepte if t <= khz]
@@ -409,8 +409,8 @@ def treaptaCelMult(trepte, khz):
 
 
 def plafoane(trepte, fabricant):
-	"""Plafoanele folosite, in kHz, din treptele reale: sus, fabricant, racoros, paza si jos (treapta cea mai mica,
-	a performantei la caldura)."""
+	"""Limits used, in kHz, from real steps: top, manufacturer, cool, guard, and bottom (lowest step,
+	of performance at heat)."""
 	if not trepte:
 		return None
 	sus = max(trepte)
@@ -425,8 +425,8 @@ def plafoane(trepte, fabricant):
 
 
 def trepteFolosite(trepte, fabricant, probat=None):
-	"""Treptele pe care le poate folosi paza: toate pana la plafonul fabricantului, iar peste el numai pana la treapta
-	probata (semnul PROBAT). Fara semn nu se trece de plafonul fabricantului."""
+	"""Steps the guard can use: all up to the manufacturer's limit, and above it only up to the tested step (PROBAT
+	mark). Without the mark, the manufacturer's limit is not exceeded."""
 	if not trepte:
 		return []
 	fab = treaptaCelMult(trepte, fabricant) if fabricant else max(trepte)
@@ -435,9 +435,9 @@ def trepteFolosite(trepte, fabricant, probat=None):
 
 
 def scara(mod, pl):
-	"""Treptele modului, de sus in jos: [(khz, prag)]; prag = temperatura de la care se coboara in treapta aceasta
-	(None la prima). O treapta egala cu cea de deasupra se sare (de ex. fara treapta peste plafonul fabricantului).
-	Performanta are doua trepte: sus si, de la PERF_COBORARE, direct treapta cea mai mica."""
+	"""Mode steps, from top to bottom: [(khz, threshold)]; threshold = temperature from which it drops to this
+	step (None for the first). A step equal to the one above is skipped (e.g., no step above manufacturer's limit).
+	Performance has two steps: top and, from PERF_COBORARE, directly the lowest step."""
 	if mod == "racoros":
 		niveluri = [(pl["racoros"], None)]
 	elif mod == "performanta":
@@ -463,8 +463,8 @@ def _nivelPentru(niveluri, temp):
 
 
 def pragUrcare(mod, prag):
-	"""Temperatura pana la care trebuie sa scada ca plafonul sa urce de pe treapta coborata la `prag`: in performanta
-	PERF_URCARE, in automat pragul minus HISTEREZIS."""
+	"""Temperature until which it must drop for the ceiling to rise from the lowered step to `prag`: in performance PERF_URCARE,
+	in automatic the threshold minus HYSTERESIS."""
 	if mod == "performanta":
 		return PERF_URCARE
 	return prag - HISTEREZIS.get(mod, 6)
@@ -479,11 +479,11 @@ def _primulSubFabricant(niveluri, fab):
 
 def hotarare(mod, temp, acum, stare, trepte, plafon_fabricant,
 		stare_driver=None, caldura_driver=False):
-	"""Hotararea pazei, fara efecte: (plafon_khz, stare_noua, motiv).
+	"""Guard decision, without side effects: (plafon_khz, stare_noua, reason).
 
-	stare e dictionarul intors data trecuta ({} la inceput); cheia „pornit_la” (ceasul monoton la pornirea
-	interfetei) o pune cine cheama. motiv e unul din MOTIVE.
-	caldura_driver cere confirmare prin pragul termic sau frecventa masurata."""
+	state is the dictionary returned last time ({} at the beginning); the "pornit_la" key (monotonic clock at interface
+	startup) is set by the caller. reason is one of MOTIVES.
+	caldura_driver requires confirmation via the thermal threshold or measured frequency."""
 	s = dict(stare or {})
 	pl = plafoane(trepte, plafon_fabricant)
 	if pl is None:
@@ -498,42 +498,42 @@ def hotarare(mod, temp, acum, stare, trepte, plafon_fabricant,
 
 	mod_nou = s.get("mod") != mod or s.get("scara") != niveluri
 	if mod_nou:
-		# mod nou (sau alte trepte): se porneste de la treapta potrivita temperaturii de acum
+		# new mode (or other steps): starts from the step suitable for the current temperature
 		s["mod"] = mod
 		s["scara"] = niveluri
 		s["fara_temp_ultima"] = None
 		if valida:
 			s["nivel"] = _nivelPentru(niveluri, temp)
 		elif mod == "performanta":
-			# scara sare de sus direct la treapta cea mai mica: fara temperatura treapta ramane sus, iar plafonul il
-			# tine fabricantul (candidatul de mai jos)
+			# scale jumps from top directly to the lowest step: without temperature the step stays up, and the limit is held
+			# by the manufacturer (the candidate below)
 			s["nivel"], s["fara_temp_ultima"] = 0, acum
 		else:
 			s["nivel"] = _primulSubFabricant(niveluri, fab)
-		s["nivel_caldura"] = valida     # treapta coborata de caldura (nu de lipsa temperaturii)
+		s["nivel_caldura"] = valida     # step dropped by heat (not by lack of temperature)
 		s["de_la"] = acum
 		s["peste"] = 0
 		s["rece_de_la"] = None
 
 	fara_temp = False
 	if not valida:
-		s["rece_de_la"] = None      # racirea performantei se numara numai pe temperaturi citite
+		s["rece_de_la"] = None      # performance cooling is counted only on read temperatures
 		if s.get("fara_temp_de_la") is None:
 			s["fara_temp_de_la"] = acum
 		if acum - s["fara_temp_de_la"] >= FARA_TEMP_S:
 			fara_temp = True
 			if mod == "performanta":
-				s["fara_temp_ultima"] = acum    # treapta ramane; plafonul il tine fabricantul (candidatul de mai jos)
+				s["fara_temp_ultima"] = acum    # step remains; limit is held by the manufacturer (the candidate below)
 			else:
 				n = max(s["nivel"], _primulSubFabricant(niveluri, fab))
 				if n != s["nivel"]:
 					s["nivel"], s["de_la"], s["nivel_caldura"] = n, acum, False
 		elif s.get("plafon") is not None and not mod_nou:
-			# o citire lipsa sau stricata, scurta: nimic nu se schimba
+			# a missing or corrupted, short read: nothing changes
 			return s["plafon"], s, s.get("motiv", "")
 	else:
 		s["fara_temp_de_la"] = None
-		# paza comuna
+		# common guard
 		if temp >= PAZA_COBORARE:
 			s["paza_peste"] = s.get("paza_peste", 0) + 1
 			s["paza_rece_de_la"] = None
@@ -550,8 +550,8 @@ def hotarare(mod, temp, acum, stare, trepte, plafon_fabricant,
 						s["paza_rece_de_la"] = None
 				else:
 					s["paza_rece_de_la"] = None
-		# treptele modului: coborare dupa CITIRI_COBORARE citiri, urcare cu o treapta dupa URCARE_DUPA_S; performanta
-		# urca numai dupa PERF_RACIRE_S secunde la rand la PERF_URCARE sau sub el (rece_de_la)
+		# mode steps: lowering after CITIRI_COBORARE reads, raising by one step after URCARE_DUPA_S; performance rises
+		# only after PERF_RACIRE_S consecutive seconds at PERF_URCARE or below it (rece_de_la)
 		tinta = _nivelPentru(niveluri, temp)
 		n = s["nivel"]
 		rece = n > 0 and temp <= pragUrcare(mod, niveluri[n][1])
@@ -578,7 +578,7 @@ def hotarare(mod, temp, acum, stare, trepte, plafon_fabricant,
 	if accelerat and fara_temp:
 		candidati.append((fab, "fara_temp"))
 	elif accelerat and s.get("fara_temp_ultima") is not None and acum - s["fara_temp_ultima"] < URCARE_DUPA_S:
-		candidati.append((fab, ""))     # performanta: temperatura inca necitita sau abia revenita
+		candidati.append((fab, ""))     # performance: temperature not yet read or just returned
 	pornit_la = s.get("pornit_la")
 	if accelerat and pornit_la is not None and acum - pornit_la < PORNIRE_SIGURA_S:
 		candidati.append((fab, "pornire_sigura"))
@@ -591,8 +591,8 @@ def hotarare(mod, temp, acum, stare, trepte, plafon_fabricant,
 
 
 def _laRacire(mod, stare, motiv, temp):
-	"""Plafonul e jos din cauza caldurii, dar temperatura a coborat deja la pragul de urcare: se asteapta numai cele
-	URCARE_DUPA_S secunde (fraza de pe ecran nu mai spune „s-a incalzit” cu temperatura de acum)."""
+	"""Limit is low due to heat, but temperature has already dropped to the rising threshold: only wait the
+	URCARE_DUPA_S seconds (screen phrase no longer says "heated up" with current temperature)."""
 	if temp is None or not stare:
 		return False
 	if motiv == "paza":
@@ -606,14 +606,14 @@ def _laRacire(mod, stare, motiv, temp):
 	return temp <= pragUrcare(mod, niveluri[n][1])
 
 
-# ---------------------------------------------------------------- ce se citeste de pe receptor
+# ---------------------------------------------------------------- what is read from the receiver
 
 def trepteReceptor():
 	return parseTrepte(_citeste(CPUFREQ + "/scaling_available_frequencies"))
 
 
 def disponibil():
-	"""cpufreq cu cel putin doua trepte si plafonul scriibil."""
+	"""cpufreq with at least two steps and writable limit."""
 	return len(trepteReceptor()) >= 2 and os.access(cale(CPUFREQ + "/scaling_max_freq"), os.W_OK)
 
 
@@ -626,7 +626,7 @@ def citestePmCpu():
 
 
 def citesteTemperatura():
-	"""(temperatura °C sau None, dictionarul din pm_cpu). Rezerva: zona termica 0 (alte receptoare)."""
+	"""(temperature °C or None, dictionary from pm_cpu). Reserve: thermal zone 0 (other receivers)."""
 	pm = citestePmCpu()
 	t = pm.get("temperatura")
 	if t is None:
@@ -639,7 +639,7 @@ def citesteTemperatura():
 
 
 def _senzorInformativ(c, divizor):
-	"""Numai informare, apelat de lucratorul citireFundal, niciodata de paza."""
+	"""Information only, called by the citireFundal worker, never by the guard."""
 	rez = {"sursa": c, "unitate": "°C", "valoare": None, "stare": "lipsa"}
 	try:
 		with io.open(cale(c), "r", encoding="utf-8", errors="replace") as f:
@@ -664,7 +664,7 @@ def _senzorInformativ(c, divizor):
 
 
 def citesteSenzoriInformativi():
-	"""Contract HDS: fp in °C; ABI thermal in m°C. Pozitia fizica fp nu este identificata drept SoC."""
+	"""HDS contract: fp in °C; ABI thermal in m°C. Physical position fp is not identified as SoC."""
 	fp = _senzorInformativ(TEMPERATURA_PLACA, 1.0)
 	fp["fel"] = "placa"
 	termic = None
@@ -683,7 +683,7 @@ def areSenzor():
 
 
 def plafonProbat():
-	"""Semnul probei de caldura: treapta cea mai inalta probata, in kHz, sau None (fisierul lipseste sau e stricat)."""
+	"""Heat test mark: highest tested step, in kHz, or None (file missing or corrupted)."""
 	v = _intreg(_citeste(PROBAT, 64), None)
 	return v if v is not None and v > 0 else None
 
@@ -692,7 +692,7 @@ _paza_driver = []
 
 
 def pazaDriver():
-	"""Pragurile pazei driverului (pm_temp), citite o singura data."""
+	"""Driver guard thresholds (pm_temp), read only once."""
 	if not _paza_driver:
 		rez = None
 		for c in PM_TEMP:
@@ -718,7 +718,7 @@ def textLoad():
 
 
 def jurnalDisc(text):
-	"""Evenimentele rare (caldura, revenirea pe normal, alt program) in JURNAL, cel mult JURNAL_RANDURI randuri."""
+	"""Rare events (heat, return to normal, other program) in LOG, at most JURNAL_RANDURI rows."""
 	c = cale(JURNAL)
 	if not os.path.isdir(os.path.dirname(c)):
 		return
@@ -736,30 +736,30 @@ def jurnalDisc(text):
 		_jurnal("jurnalul %s: %s" % (c, e))
 
 
-# ---------------------------------------------------------------- istoricul pentru grafic
+# ---------------------------------------------------------------- history for the graph
 
 class Istoric(object):
-	"""Temperatura, frecventa si modul din fiecare minut: cel mult `minute` minute incheiate (tampon circular de marime
-	fixa) si minutul de acum. Minutele se numara pe ceasul monoton de la primul pas (inceput), deci o potrivire a
-	ceasului receptorului nu le muta. Scrie firul pazei (adauga, la fiecare pas); citeste firul principal (instantaneu:
-	o copie de cel mult minute + 1 randuri, sub zavorul propriu, fara nicio citire de fisier). Minutele incheiate se
-	pastreaza in ISTORIC_RAM (text, salveaza/incarca), ca o repornire a interfetei sa nu piarda ora.
+	"""Temperature, frequency, and mode of each minute: at most `minutes` completed minutes (fixed-size circular buffer)
+	and the current minute. Minutes are counted on the monotonic clock from the first step (start), so a receiver
+	clock adjustment does not move them. Written by the guard thread (adds, at each step); read by the main thread
+	(instantaneous: a copy of at most minutes + 1 rows, under its own lock, without any file reading). Completed
+	minutes are kept in ISTORIC_RAM (text, save/load), so an interface restart does not lose the time.
 
-	Un minut: [indice, temperatura cea mai mare, suma temperaturilor, cate, suma frecventelor in kHz, cate, caldura,
-	modul]."""
+	One minute: [index, highest temperature, sum of temperatures, count, sum of frequencies in kHz, count, heat,
+	mode]."""
 
 	def __init__(self, minute=ISTORIC_MINUTE):
 		self.gata = deque(maxlen=minute)
 		self.curent = None
 		self.inceput = None
 		self.esantioane = 0
-		self.inchise = 0            # minutele incheiate de la pornire (creste cand se incheie un minut)
+		self.inchise = 0            # completed minutes since boot (increases when a minute ends)
 		self.zavor = threading.Lock()
 
 	def adauga(self, acum, temp, frecventa_khz=None, caldura=False, mod=None):
-		"""O citire a pasului: temperatura (None = necitita), frecventa de acum in kHz, daca plafonul e tinut jos de
-		caldura si modul aplicat. O citire cu ceasul mai vechi decat minutul de acum nu se ia in seama; un ceas care
-		nu se potriveste cu minutele incarcate (alt ceas monoton) porneste istoricul din nou."""
+		"""A step read: temperature (None = unread), current frequency in kHz, if the limit is held low by heat,
+		and the applied mode. A read with a clock older than the current minute is ignored; a clock that does
+		not match the loaded minutes (different monotonic clock) starts the history over."""
 		with self.zavor:
 			if self.inceput is None or acum < self.inceput:
 				self.gata.clear()
@@ -792,7 +792,7 @@ class Istoric(object):
 			self.esantioane += 1
 
 	def instantaneu(self):
-		"""(inceput, [minutele, cel mai vechi primul, apoi cel de acum], numarul citirilor)."""
+		"""(start, [minutes, oldest first, then current], number of reads)."""
 		with self.zavor:
 			minute = list(self.gata)
 			if self.curent is not None:
@@ -800,9 +800,9 @@ class Istoric(object):
 			return self.inceput, minute, self.esantioane
 
 	def semnatura(self):
-		"""Ce se vede din istoric pe grafic: se schimba la un minut nou si cand minutul de acum isi schimba cea mai mare
-		temperatura, media (rotunjita la 1 °C), frecventa medie (rotunjita la 100 MHz), caldura sau modul. Intre doua
-		schimbari graficul nu se redeseneaza (axa timpului se muta cu cel mult un minut)."""
+		"""What is seen from history on the graph: changes at a new minute and when the current minute changes its
+		highest temperature, average (rounded to 1 °C), average frequency (rounded to 100 MHz), heat, or mode. Between
+		two changes the graph is not redrawn (time axis moves by at most one minute)."""
 		with self.zavor:
 			c = self.curent
 			if c is None:
@@ -812,7 +812,7 @@ class Istoric(object):
 			return (self.inceput, c[0], c[1], tmed, fmed, c[6], c[7])
 
 	def textSalvare(self, boot_id):
-		"""Minutele incheiate ca text pentru ISTORIC_RAM (None fara nimic de pastrat)."""
+		"""Completed minutes as text for ISTORIC_RAM (None if nothing to keep)."""
 		with self.zavor:
 			if self.inceput is None or not self.gata:
 				return None
@@ -823,8 +823,8 @@ class Istoric(object):
 			return "\n".join(randuri) + "\n"
 
 	def incarca(self, text, boot_id):
-		"""Minutele din ISTORIC_RAM, numai daca sunt din aceeasi pornire a receptorului (boot_id); un fisier stricat
-		sau din alta pornire lasa istoricul gol. Intoarce cate minute s-au incarcat."""
+		"""Minutes from ISTORIC_RAM, only if they are from the same receiver boot (boot_id); a corrupted file or from
+		another boot leaves the history empty. Returns how many minutes were loaded."""
 		if not text or not boot_id:
 			return 0
 		randuri = text.splitlines()
@@ -853,38 +853,38 @@ class Istoric(object):
 			return len(self.gata)
 
 
-# ---------------------------------------------------------------- paza (firul) si aplicarea
+# ---------------------------------------------------------------- guard (thread) and application
 
 class Procesor(object):
-	"""Starea pazei si scrierea plafonului. Un singur obiect pe proces (procesor())."""
+	"""Guard state and limit writing. A single object per process (processor())."""
 
 	def __init__(self, ceas=None):
 		self.ceas = ceas or monotonic
 		self.mod = IMPLICIT
 		self.stare = {}
-		self.trepte = []                # toate treptele receptorului (si pentru timpul pe trepte)
-		self.trepte_folosite = []       # treptele pazei: peste plafonul fabricantului numai cele probate (PROBAT)
+		self.trepte = []                # all receiver steps (and for time on steps)
+		self.trepte_folosite = []       # guard steps: above manufacturer's limit only those tested (PROBAT)
 		self.probat = None
-		self.fabricant = None           # plafonul fabricantului, in kHz (inainte de potrivirea pe trepte)
-		self.racire = False             # plafonul sta jos dupa caldura, dar temperatura e deja sub pragul de urcare
-		self.scris = None               # ultima valoare scrisa de acest proces
-		self.atins = False              # s-a scris ceva in aceasta pornire a receptorului (FABRICANT_RAM)
-		self.mesaj_la = None            # ceasul ultimului mesaj „s-a incalzit” (si in FABRICANT_RAM)
-		self.in_caldura = False         # ultima scriere a fost de caldura (paza comuna sau treapta performantei)
-		self.racire_de_anuntat = False  # s-a aratat „s-a incalzit”: la revenire se arata si „s-a racit”
-		self.racit_la = None            # ceasul revenirii plafonului dupa caldura (fraza „s-a racit”)
+		self.fabricant = None           # manufacturer's limit, in kHz (before matching to steps)
+		self.racire = False             # limit stays low after heat, but temperature is already below rising threshold
+		self.scris = None               # last value written by this process
+		self.atins = False              # something was written in this receiver boot (FABRICANT_RAM)
+		self.mesaj_la = None            # clock of last "heated up" message (also in FABRICANT_RAM)
+		self.in_caldura = False         # last write was due to heat (common guard or performance step)
+		self.racire_de_anuntat = False  # "heated up" was shown: on return "cooled down" is also shown
+		self.racit_la = None            # clock of limit return after heat ("cooled down" phrase)
 		self.altcineva_pana = 0.0
 		self.reia = False
 		self.plafon_hotarat = None
 		self.motiv = ""
 		self.temperatura = None
-		self.frecventa = None           # frecventa de acum a ultimului pas, in kHz (pentru istoric)
-		self.driver_redus = 0          # citiri la rand cu frecventa sub cea ceruta
-		self.stat = None                # /proc/stat la ultimul pas (total, inactiv)
-		self.folosit = None             # procesorul folosit intre ultimii doi pasi, in %
-		self.folosit_la = None          # ceasul pasului care l-a masurat
+		self.frecventa = None           # current frequency of the last step, in kHz (for history)
+		self.driver_redus = 0          # consecutive reads with frequency below the requested one
+		self.stat = None                # /proc/stat at the last step (total, idle)
+		self.folosit = None             # processor used between last two steps, in %
+		self.folosit_la = None          # clock of the step that measured it
 		self.istoric = Istoric()
-		self.istoric_salvat = 0         # minutele incheiate scrise ultima data in ISTORIC_RAM
+		self.istoric_salvat = 0         # completed minutes last written to ISTORIC_RAM
 		self.boot_id = ""
 		self.proba_numar = 0
 		self.proba_scrisa = False
@@ -898,14 +898,14 @@ class Procesor(object):
 		self.fir = None
 		self.pornit = False
 
-	# ---- pregatirea ----
+	# ---- preparation ----
 
 	def fabricantTreapta(self):
 		pl = plafoane(self.trepte, self.fabricant)
 		return pl["fabricant"] if pl else None
 
 	def pregateste(self):
-		"""O data la pornirea interfetei: treptele, plafonul fabricantului, semnele din RAM si boot_id."""
+		"""Once at interface startup: steps, manufacturer's limit, RAM marks, and boot_id."""
 		self.trepte = trepteReceptor()
 		ram = citesteCheiValori(FABRICANT_RAM)
 		cpuinfo = _intreg(_citeste(CPUFREQ + "/cpuinfo_max_freq"), None)
@@ -924,12 +924,12 @@ class Procesor(object):
 		self.probat = plafonProbat()
 		self.trepte_folosite = trepteFolosite(self.trepte, self.fabricant, self.probat)
 		self.boot_id = (_citeste(BOOT_ID, 128) or "").strip()
-		# ora graficului de dinainte de o repornire a interfetei (aceeasi pornire a receptorului)
+		# graph time from before an interface restart (same receiver boot)
 		self.istoric.incarca(_citeste(ISTORIC_RAM, 16384), self.boot_id)
 		self.istoric_salvat = self.istoric.inchise
 
 	def _salveazaIstoric(self):
-		"""Din firul pazei, la fiecare minut incheiat: minutele in ISTORIC_RAM (tmpfs, cativa KB)."""
+		"""From guard thread, at each completed minute: minutes to ISTORIC_RAM (tmpfs, a few KB)."""
 		if self.istoric.inchise == self.istoric_salvat or not self.boot_id:
 			return
 		self.istoric_salvat = self.istoric.inchise
@@ -945,9 +945,9 @@ class Procesor(object):
 		}))
 
 	def verificaProba(self):
-		"""La pornire: True daca pornirile receptorului cu procesorul accelerat s-au incheiat necurat de
-		OPRIRI_NECURATE ori la rand (atunci modul trebuie sa treaca pe normal). Aceeasi boot_id = enigma2 a cazut in
-		aceeasi pornire a receptorului: nu se numara aici."""
+		"""At boot: True if receiver boots with overclocked processor ended uncleanly for
+		OPRIRI_NECURATE times in a row (then mode must switch to normal). Same boot_id = enigma2 crashed
+		in the same receiver boot: not counted here."""
 		d = citesteCheiValori(PROBA)
 		self.proba_numar = 0
 		self.proba_scrisa = False
@@ -973,11 +973,11 @@ class Procesor(object):
 		if _scrieAtomic(PROBA, textCheiValori({"boot_id": self.boot_id, "numar": self.proba_numar})):
 			self.proba_scrisa = True
 
-	# ---- pasul pazei ----
+	# ---- guard step ----
 
 	def pas(self, acum=None):
-		"""Un pas: citeste, hotaraste, scrie numai la schimbare, apoi pune citirea in istoric (si minutele incheiate in
-		ISTORIC_RAM). Nu arunca niciodata."""
+		"""One step: read, decide, write only on change, then put read into history (and completed minutes into
+		ISTORIC_RAM). Never discard."""
 		with self.zavor:
 			try:
 				acum = self.ceas() if acum is None else acum
@@ -992,8 +992,8 @@ class Procesor(object):
 				_jurnal("procesorul folosit: %r" % (e,))
 
 	def _folosit(self, acum):
-		"""Procesorul folosit intre doi pasi (PERIOADA_S): caseta "Incarcare CPU" deschisa abia acum il arata de la prima
-		afisare, pana are propria diferenta (Converter/HdsCommon.cpu_load). O citire mica din /proc/stat pe pas."""
+		"""Processor used between two steps (PERIOADA_S): "CPU Load" box opened just now shows it from first display,
+		until it has its own difference (Converter/HdsCommon.cpu_load). A small read from /proc/stat per step."""
 		stat = parseStat(_citeste(STAT, 2048))
 		if stat is None:
 			return
@@ -1006,7 +1006,7 @@ class Procesor(object):
 	def _pas(self, acum):
 		temp, pm = citesteTemperatura()
 		self.temperatura = temp
-		# frecventa de acum: din pm_cpu (aceeasi citire); scaling_cur_freq numai pe receptoarele fara pm_cpu
+		# current frequency: from pm_cpu (same read); scaling_cur_freq only on receivers without pm_cpu
 		ceruta = _intreg(_citeste(CPUFREQ + "/scaling_cur_freq", 64), None)
 		self.frecventa = pm.get("frecventa_khz") or ceruta
 		redus = driverIncalzit(pm, ceruta, None)
@@ -1022,17 +1022,17 @@ class Procesor(object):
 		actual = _intreg(_citeste(CPUFREQ + "/scaling_max_freq", 64), None)
 		neatins = self.mod == IMPLICIT and not self.atins
 		if actual is None:
-			pass    # plafonul nu se poate citi: nu se scrie orbeste
+			pass    # limit cannot be read: do not write blindly
 		elif actual == plafon:
 			self.reia = False
 			self.altcineva_pana = 0.0
 			if not neatins:
 				self.scris = plafon
-			# plafonul e deja cel hotarat (ramas de la un proces enigma2 cazut sau pus de alt program): intervalul de
-			# caldura se deschide sau se inchide ca dupa o scriere (_mesaje nu face nimic daca nu s-a schimbat nimic)
+			# The ceiling is already decided (left over from a crashed enigma2 process or set by another program):
+			# the heat interval opens or closes as if after a write (_messages does nothing if nothing has changed)
 			self._mesaje(motiv, temp, acum)
 		elif acum < self.altcineva_pana and not (motiv == "paza" and actual > plafon):
-			motiv = "altcineva"   # pauza; numai paza comuna (coborarea la caldura mare) trece peste ea
+			motiv = "altcineva"   # pause; only common guard (lowering at high heat) overrides it
 		elif self.scris is not None and actual != self.scris and not self.reia and motiv != "paza":
 			self.altcineva_pana = acum + ALTCINEVA_S
 			self.reia = True
@@ -1041,7 +1041,7 @@ class Procesor(object):
 		else:
 			self.reia = False
 			if not (neatins and plafon == self.fabricantTreapta()):
-				# normal si neatins in aceasta pornire a receptorului: nu se scrie nimic
+				# normal and untouched in this receiver boot: nothing is written
 				self._scrie(plafon, actual, motiv, temp, acum)
 		self.motiv = motiv
 
@@ -1072,7 +1072,7 @@ class Procesor(object):
 		text = "plafon %s -> %d MHz (%s, %s, %s)" % ("?" if actual is None else "%d" % (actual // 1000), khz // 1000,
 			self.mod, "fara temperatura" if temp is None else "%d C" % temp, motiv or "-")
 		_jurnal(text)
-		# pe disc numai evenimentele de caldura (intrarea si iesirea), nu scara obisnuita a modului Automat
+		# on disk only heat events (entry and exit), not the usual Auto mode scale
 		de_notat = ("paza", "fara_temp") if self.mod != "performanta" else ("paza", "fara_temp", "caldura")
 		if (motiv in de_notat or self.ultim_motiv_scris in de_notat) and self.randuri_disc < JURNAL_PE_PORNIRE:
 			self.randuri_disc += 1
@@ -1082,9 +1082,9 @@ class Procesor(object):
 		return True
 
 	def _mesaje(self, motiv, temp, acum):
-		"""Dupa o scriere a plafonului: „s-a incalzit” la intrarea in caldura (paza comuna sau treapta performantei),
-		cel mult o data la MESAJ_PAUZA_S; „s-a racit” la revenire (motiv gol), numai dupa un „s-a incalzit” aratat.
-		Celelalte motive (fara temperatura, caldura automatului) nu deschid si nu inchid intervalul de caldura."""
+		"""After a ceiling write: "warmed up" when entering heat (common guard or performance step), at most
+		once every MESAJ_PAUZA_S; "cooled down" on return (empty reason), only after a "warmed up" shown.
+		Other reasons (no temperature, automatic heat) do not open and close the heat interval."""
 		if motiv == "paza" or (motiv == "caldura" and self.mod == "performanta"):
 			if self.in_caldura:
 				return
@@ -1103,8 +1103,8 @@ class Procesor(object):
 				self.mesaje.append(textRacit())
 
 	def schimbaMod(self, mod):
-		"""Modul nou, aplicat pe loc (firul principal); o alegere a omului ridica pauza „alt program”. Un mod care nu
-		accelereaza sterge PROBA: o oprire necurata de acum nu mai e „cu procesorul accelerat”."""
+		"""New mode, applied immediately (main thread); a user choice lifts the "other program" pause. A mode that does not
+		overclock clears the PROBE: an unclean shutdown is no longer "with overclocked processor"."""
 		if mod not in MODURI:
 			mod = IMPLICIT
 		with self.zavor:
@@ -1114,12 +1114,12 @@ class Procesor(object):
 			self.mod = mod
 			self.altcineva_pana = 0.0
 			self.reia = True
-			# alt mod: o revenire a plafonului de acum nu mai inseamna „s-a racit”
+			# other mode: a ceiling return now no longer means "cooled down"
 			self.in_caldura = False
 			self.racire_de_anuntat = False
 			self.racit_la = None
 			if mod not in MODURI_ACCELERATE:
-				# si semnul ramas de la o pornire trecuta: sirul pornirilor accelerate s-a rupt
+				# and the sign left from a past boot: the sequence of overclocked boots has broken
 				_sterge(PROBA)
 				self.proba_scrisa = False
 			if self.pornit:
@@ -1128,7 +1128,7 @@ class Procesor(object):
 				except Exception as e:
 					_jurnal("aplicarea modului: %r" % (e,))
 
-	# ---- firul ----
+	# ---- thread ----
 
 	def porneste(self):
 		if self.fir is not None:
@@ -1158,8 +1158,8 @@ class Procesor(object):
 			fir.join(asteptare_s)
 
 	def laOprire(self):
-		"""Iesirea curata a enigma2: firul se opreste, plafonul fabricantului se pune la loc (numai daca s-a scris
-		ceva in aceasta pornire a receptorului), fisierul de proba se sterge."""
+		"""Clean enigma2 exit: thread stops, manufacturer ceiling is restored (only if something
+		was written in this receiver boot), probe file is deleted."""
 		self.opreste()
 		with self.zavor:
 			self.pornit = False
@@ -1192,7 +1192,7 @@ def procesor():
 	return _unic[0]
 
 
-# ---------------------------------------------------------------- textele
+# ---------------------------------------------------------------- texts
 
 def numeMod(mod, scurt=False):
 	return _((NUME_SCURT if scurt else NUME).get(mod, NUME[IMPLICIT]))
@@ -1207,14 +1207,14 @@ DESCRIERI = {
 	"racoros": N_("Procesorul lucrează mai încet, deci receptorul se încălzește mai puțin când are mult de lucru. "
 		"Meniurile și schimbarea canalelor pot fi puțin mai lente."),
 	"normal": N_("Procesorul lucrează cât l-a reglat fabricantul. Recomandat dacă nu știi ce să alegi."),
-	# %d: PERF_COBORARE, apoi PERF_URCARE
+	# %d: PERF_COBORARE, then PERF_URCARE
 	"performanta": N_("Procesorul lucrează cât poate de repede. Când receptorul ajunge la %d °C, procesorul merge "
 		"încet până se răcește la %d °C."),
 }
 
 
 def _format(text, original, valori):
-	"""text % valori; o traducere cu alte semne de formatare nu arunca: se foloseste textul original."""
+	"""text % values; a translation with other formatting signs does not throw: the original text is used."""
 	try:
 		return text % valori
 	except (TypeError, ValueError):
@@ -1230,7 +1230,7 @@ def descriereMod(mod):
 
 
 def _treptePlafon():
-	"""(toate treptele, treptele folosite de paza, plafonul fabricantului): din paza daca e pregatita, altfel citite."""
+	"""(all steps, steps used by guard, manufacturer ceiling): from guard if ready, otherwise read."""
 	p = procesor()
 	trepte = p.trepte or trepteReceptor()
 	fab = p.fabricant or _plafonFabricantCitit()
@@ -1239,7 +1239,7 @@ def _treptePlafon():
 
 
 def detaliuMod(mod, pl=None):
-	"""Randul tehnic, mai mic: plafoanele si pragurile modului, din treptele folosite."""
+	"""Technical row, smaller: mode ceilings and thresholds, from the used steps."""
 	if pl is None:
 		trepte, folosite, fab = _treptePlafon()
 		pl = plafoane(folosite, fab)
@@ -1268,17 +1268,17 @@ RACIRE = N_("Receptorul se răcește. Procesorul revine la viteza obișnuită du
 
 
 def _asteptareRacire(motiv, mod=None):
-	"""Cat sta plafonul jos dupa ce temperatura a coborat la pragul de urcare: paza comuna si treptele automatului
-	URCARE_DUPA_S, performanta PERF_RACIRE_S la rand (si cel putin URCARE_DUPA_S de la coborare)."""
+	"""How long the ceiling stays low after the temperature has dropped to the rise threshold: common guard and automatic
+	steps URCARE_DUPA_S, performance PERF_RACIRE_S in a row (and at least URCARE_DUPA_S from the drop)."""
 	if motiv == "caldura" and mod == "performanta":
 		return max(PERF_RACIRE_S, URCARE_DUPA_S)
 	return URCARE_DUPA_S
 
 
 def textMotiv(motiv, temp=None, racire=False, mod=None):
-	"""Fraza pentru ecran si web despre ce tine plafonul acum (gol cand nu e nimic de spus). racire: temperatura a
-	coborat deja sub pragul de urcare, iar plafonul asteapta numai minutul de dupa racire (mod: modul aplicat, pentru
-	cat asteapta). La caldura fraza spune si ca imaginea si sunetul merg (decodarea e in hardware)."""
+	"""Phrase for screen and web about what the ceiling holds now (empty when there is nothing to say). cooling: temperature has
+	already dropped below the raising threshold, and the ceiling is only waiting for the minute after cooling (mode: applied mode, for
+	how long it waits). At heat, the phrase also says that image and sound are working (decoding is in hardware)."""
 	if motiv in ("paza", "caldura"):
 		if racire:
 			durata = textDurata(_asteptareRacire(motiv, mod))
@@ -1303,7 +1303,7 @@ def textMotiv(motiv, temp=None, racire=False, mod=None):
 
 
 def textRacit():
-	"""Dupa revenirea plafonului: mesajul pe ecran si fraza din ecranul „Procesor” si din web (RACIT_ARATAT_S)."""
+	"""After the ceiling returns: the message on screen and the phrase from the "Processor" screen and from the web (RACIT_ARATAT_S)."""
 	return _("Receptorul s-a răcit. Procesorul lucrează din nou la viteza obișnuită.")
 
 
@@ -1322,13 +1322,13 @@ def textPazaDriver(pd=None):
 	return _("Receptorul se apără singur de căldură: încetinește la %d °C.") % pd["coborare"]
 
 
-# %s: numele scurt al modului Performanta, %d: treapta cea mai inalta a procesorului, in MHz
+# %s: short name of Performance mode, %d: highest processor step, in MHz
 PERFORMANTA_ASCUNSA = N_("Modul %s (%d MHz) apare după ce receptorul trece proba de căldură.")
 
 
 def textPerformantaAscunsa():
-	"""Fara semnul probei de caldura Performanta nu se ofera: fraza spune ca modul exista si cand apare (receptorul are o
-	treapta peste plafonul fabricantului, dar nu e probata). Gol cu treapta probata sau fara treapta peste fabricant."""
+	"""Without the Performance heat probe sign it is not offered: phrase says that the mode exists and when it appears (receiver
+	has a step above manufacturer ceiling, but it is not probed). Empty with probed step or without step above manufacturer."""
 	try:
 		trepte, folosite, fab = _treptePlafon()
 		toate = plafoane(trepte, fab)
@@ -1341,8 +1341,8 @@ def textPerformantaAscunsa():
 
 
 def textNotaEcran(pd=None, disp=True):
-	"""Nota gri din ecranul „Procesor” (sub citiri, cand nu e nimic de spus despre plafon): paza driverului si, fara
-	semnul probei, cand apare Performanta."""
+	"""Gray note in "Processor" screen (below readings, when there is nothing to say about ceiling): driver guard and, without
+	probe sign, when Performance appears."""
 	parti = [textPazaDriver(pd)]
 	if disp:
 		parti.append(textPerformantaAscunsa())
@@ -1357,12 +1357,12 @@ def _plafonFabricantCitit():
 	return plafonDinLoad(textLoad()) or _intreg(_citeste(CPUFREQ + "/cpuinfo_max_freq"), None)
 
 
-# ---------------------------------------------------------------- modurile si setarea
+# ---------------------------------------------------------------- modes and setting
 
 def _moduriPosibile(cu_senzor=True):
-	"""Ce moduri au sens acum pe receptor: Automat si Performanta cer senzorul de temperatura, Performanta si o treapta
-	folosita peste plafonul fabricantului (semnul probei), Automat macar doua trepte in scara, Racoros o treapta sub
-	plafonul fabricantului. cu_senzor=False: fara citirea senzorului (cand „disponibil” vine din alegerile setarii)."""
+	"""Which modes make sense now on the receiver: Automatic and Performance require the temperature sensor, Performance and a
+	step used above the manufacturer's ceiling (probe sign), Automatic at least two steps in the scale, Cool one step below
+	the manufacturer's ceiling. cu_senzor=False: without sensor reading (when "available" comes from setting choices)."""
 	trepte, folosite, fab = _treptePlafon()
 	disp = len(trepte) >= 2 and disponibil()
 	pl = plafoane(folosite, fab) if disp else None
@@ -1385,7 +1385,7 @@ def _moduriPosibile(cu_senzor=True):
 
 
 def _alegeriSetare():
-	"""Id-urile alegerilor lui config.hds_procesor.mod (fixate la pornirea interfetei), sau None fara setare."""
+	"""IDs of config.hds_procesor.mod choices (fixed at interface boot), or None without setting."""
 	try:
 		from Components.config import config
 		if "hds_procesor" not in config.content.items:
@@ -1396,8 +1396,8 @@ def _alegeriSetare():
 
 
 def moduri():
-	"""[{id, nume, descriere, detaliu, disponibil}] in ordinea din MODURI. Dupa initConfig, „disponibil” inseamna
-	„printre alegerile setarii”: televizorul, pagina web si seteazaMod ofera exact aceleasi moduri."""
+	"""[{id, name, description, detail, available}] in the order from MODES. After initConfig, "available" means
+	"among the setting choices": the TV, web page and seteazaMod offer exactly the same modes."""
 	alese = _alegeriSetare()
 	rez = _moduriPosibile(cu_senzor=alese is None)
 	if alese is not None:
@@ -1407,14 +1407,14 @@ def moduri():
 
 
 def alegeriMod():
-	"""Alegerile pentru config.hds_procesor.mod: numai modurile care au sens pe acest receptor (texte netraduse,
-	ConfigSelection le traduce la afisare)."""
+	"""Choices for config.hds_procesor.mod: only modes that make sense on this receiver (untranslated texts,
+	ConfigSelection translates them on display)."""
 	return [(m["id"], NUME[m["id"]]) for m in _moduriPosibile() if m["disponibil"]]
 
 
 def _laSchimbareMod(element):
-	"""Notificarea setarii: se aplica numai dupa salvare sau renuntare (valoarea egala cu cea salvata), nu la fiecare
-	apasare stanga/dreapta din ecran."""
+	"""Setting notification: applies only after save or cancel (value equal to saved one), not at every
+	left/right press in screen."""
 	try:
 		if element.isChanged():
 			return
@@ -1431,17 +1431,17 @@ _clasa = []
 
 
 def _clasaSetare():
-	"""ConfigModProcesor, facuta la prima chemare (fisierul nu importa config.py la incarcare)."""
+	"""ConfigModProcesor, created at first call (file does not import config.py on load)."""
 	if _clasa:
 		return _clasa[0]
 	from Components.config import ConfigSelection
 
 	class ConfigModProcesor(ConfigSelection):
-		"""ConfigSelection care nu pierde modul salvat cand el lipseste din alegerile acestei porniri (senzorul nu s-a
-		citit, semnul probei lipseste): randul arata modul implicit (rezerva), iar save() pastreaza valoarea salvata
-		cat timp nimeni n-a ales altceva (ecranul „Personalizare” salveaza toate randurile). In starea asta
-		isChanged() e fals, altfel „Personalizare” ar intreba la iesire de salvare fara nicio schimbare. „ales” il pune
-		seteazaMod: alegerea omului pe ecranul „Procesor” sau in web se scrie mereu."""
+		"""ConfigSelection that does not lose the saved mode when it is missing from the choices of this startup (sensor not
+		read, probe sign missing): the row shows the default mode (reserve), and save() keeps the saved value as long as
+		no one has chosen anything else ("Personalization" screen saves all rows). In this state isChanged() is
+		false, otherwise "Personalization" would ask for save on exit without any change. "chosen" is set by seteazaMod:
+		the human's choice on the "Processor" screen or in the web is always written."""
 		ales = False
 
 		def _rezerva(self):
@@ -1466,7 +1466,7 @@ def _clasaSetare():
 
 
 def initConfig(alegeri=None, disp=None):
-	"""config.hds_procesor.mod si SystemInfo["HdsProcesor"] (randul din setup.xml si intrarea din meniu)."""
+	"""config.hds_procesor.mod and SystemInfo["HdsProcesor"] (row from setup.xml and menu entry)."""
 	from Components.config import config
 	if "hds_procesor" in config.content.items:
 		return
@@ -1484,15 +1484,15 @@ def initConfig(alegeri=None, disp=None):
 
 
 def _salveazaAles(element, mod):
-	"""Alegerea omului: valoarea se salveaza si peste modul pastrat de rezerva."""
+	"""User choice: value is saved even over the mode kept by reserve."""
 	element.value = mod
 	element.ales = True
 	element.save()
 
 
 def seteazaMod(mod):
-	"""Pentru ecran si web: salveaza modul si il aplica pe loc. Intoarce (reusit, mesaj). Numai alegerile setarii (ca
-	televizorul); fara nicio schimbare nu se rescrie fisierul de setari (eMMC)."""
+	"""For screen and web: saves the mode and applies it immediately. Returns (success, message). Only setting choices
+	(like TV); without any change the settings file (eMMC) is not rewritten."""
 	initConfig()
 	from Components.config import config, configfile
 	element = config.hds_procesor.mod
@@ -1502,26 +1502,48 @@ def seteazaMod(mod):
 		return False, _("Modul ales nu există pe acest receptor.")
 	asteptat = None if mod == element.default else mod
 	if element.value == mod and element.saved_value == asteptat:
-		_laSchimbareMod(element)        # paza la zi; nimic de scris
+		_laSchimbareMod(element)        # guard up to date; nothing to write
 		return True, _("Salvat. Modul se aplică pe loc.")
 	_salveazaAles(element, mod)
 	if element.value != mod:
 		element.cancel()
 		return False, _("Modul ales nu există pe acest receptor.")
 	configfile.save()
-	_citire["d"] = None     # raspunsul web si ecranul arata imediat plafonul noului mod, nu citirea memorata
+	_citire["d"] = None     # web response and screen show immediately the new mode ceiling, not the memorized reading
 	return True, _("Salvat. Modul se aplică pe loc.")
 
 
-# ---------------------------------------------------------------- citirile pentru ecran, web, bara si Informatii
+# ---------------------------------------------------------------- reads for screen, web, bar and Information
 
 _citire = {"t": None, "d": None, "stat": None}
 _zavor_citire = threading.Lock()
+_placa_minut = deque(maxlen=60)
+
+
+def _intervalPlaca(d, acum):
+	"""Track only observed board readings under the existing snapshot lock."""
+	s = next((s for s in d.get("senzori_temperatura", ()) if s["fel"] == "placa"), None)
+	if not s or s["stare"] != "ok":
+		_placa_minut.clear()
+		return
+	# Record both extremes per second even when multiple clients force a refresh.
+	secunda = int(acum)
+	if _placa_minut and secunda < _placa_minut[-1][0]:
+		_placa_minut.clear()
+	while _placa_minut and secunda - _placa_minut[0][0] >= 60:
+		_placa_minut.popleft()
+	jos = sus = s["valoare"]
+	if _placa_minut and secunda == _placa_minut[-1][0]:
+		_, minim, maxim = _placa_minut.pop()
+		jos, sus = min(jos, minim), max(sus, maxim)
+	_placa_minut.append((secunda, jos, sus))
+	# A cached snapshot may be shown before the next background refresh.
+	s["istoric"] = tuple(_placa_minut)
 
 
 def folositRecent(max_varsta=15.0):
-	"""(procent, varsta in secunde): procesorul folosit intre ultimii doi pasi ai pazei, sau None (paza oprita, inca
-	fara doi pasi, ori pasul mai vechi de max_varsta). Fara citiri noi: numai ce a masurat firul pazei."""
+	"""(percentage, age in seconds): processor used between the last two guard steps, or None (guard stopped, not yet
+	two steps, or step older than max_varsta). Without new reads: only what the guard thread measured."""
 	p = _unic[0]
 	if p is None or not p.pornit or p.folosit is None or p.folosit_la is None:
 		return None
@@ -1532,13 +1554,14 @@ def folositRecent(max_varsta=15.0):
 
 
 def citire(max_varsta=1.0):
-	"""O citire pentru ecran, web si bara; oricati o cer, se face cel mult o data la max_varsta secunde."""
+	"""A read for screen, web and bar; no matter how many request it, it is done at most once every max_varsta seconds."""
 	acum = monotonic()
 	with _zavor_citire:
 		if _citire["d"] is not None and acum - _citire["t"] < max_varsta:
 			return _citire["d"]
 		stat = parseStat(_citeste(STAT, 2048))
 		d = citireNoua(_citire["stat"], stat)
+		_intervalPlaca(d, acum)
 		_citire.update({"t": acum, "d": d, "stat": stat})
 		return d
 
@@ -1548,7 +1571,7 @@ _citireFundalOcupat = False
 
 
 def citireFundal(max_varsta=1.0):
-	"""Indicatorii primesc ultima masuratoare; discul si /proc raman pe lucrator."""
+	"""Indicators receive the last measurement; disk and /proc remain on worker."""
 	global _citireFundalOcupat
 	acum = monotonic()
 	val = _citire["d"]
@@ -1585,7 +1608,7 @@ def citireNoua(stat_inainte=None, stat_acum=None):
 	cur = _intreg(_citeste(CPUFREQ + "/scaling_cur_freq", 64), None) or pm.get("frecventa_khz")
 	maxim = _intreg(_citeste(CPUFREQ + "/scaling_max_freq", 64), None)
 	pl = plafoane(folosite, fab) if folosite else None
-	# intre doua citiri; daca intre ele nu s-a numarat nimic (citiri prea apropiate), de la pornire
+	# between two readings; if nothing was counted between them (readings too close), from boot
 	folosit = procentFolosit(stat_inainte, stat_acum)
 	if folosit is None:
 		folosit = procentFolosit(None, stat_acum)
@@ -1613,9 +1636,9 @@ def citireNoua(stat_inainte=None, stat_acum=None):
 
 
 def _racitDeCurand(p):
-	"""Plafonul a revenit dupa caldura acum cel mult RACIT_ARATAT_S secunde, e pe treapta de sus a modului si nimic
-	altceva nu-l tine jos (dupa pierderea senzorului, performanta sta un minut pe plafonul fabricantului fara motiv:
-	atunci nu se spune ca lucreaza din nou la viteza obisnuita)."""
+	"""The ceiling returned after heat at most RACIT_ARATAT_S seconds ago, it is on the top step of the mode and nothing
+	else holds it down (after sensor loss, performance stays one minute on the manufacturer's ceiling without reason:
+	then it is not said that it is working at normal speed again)."""
 	if not p.pornit or p.motiv or p.racit_la is None:
 		return False
 	try:
@@ -1631,8 +1654,8 @@ SETATA_CALD = N_("cel mult %d MHz (%s, s-a încălzit)")
 
 
 def textFrecventaSetata(d, cu_motiv=False):
-	"""„cel mult 1600 MHz (Performanță)”; cu_motiv („Informații”, afisajul tehnic): cand plafonul e tinut jos de
-	caldura, „cel mult 400 MHz (Performanță, s-a încălzit)”."""
+	""""at most 1600 MHz (Performance)"; cu_motiv ("Information", technical display): when the ceiling is held
+	down by heat, "at most 400 MHz (Performance, warmed up)"."""
 	if d.get("plafon_khz"):
 		valori = (_mhz(d["plafon_khz"]), numeMod(d.get("mod"), scurt=True))
 		if cu_motiv and d.get("motiv") in ("paza", "caldura"):
@@ -1642,15 +1665,15 @@ def textFrecventaSetata(d, cu_motiv=False):
 
 
 def textFrecventaSetataScurt(d):
-	"""Pe ecranul „Procesor”, unde modul e pe randul de sus: „cel mult 1600 MHz”."""
+	"""On "Processor" screen, where mode is on top row: "at most 1600 MHz"."""
 	if d.get("plafon_khz"):
 		return _("cel mult %d MHz") % _mhz(d["plafon_khz"])
 	return _("nu se poate citi")
 
 
 def textMotivCitire(d):
-	"""Fraza motivului pentru o citire (ecran, web): gol pe un receptor fara cpufreq; dupa revenirea plafonului,
-	RACIT_ARATAT_S secunde, „s-a racit”."""
+	"""Reason phrase for a read (screen, web): empty on a receiver without cpufreq; after ceiling return,
+	RACIT_ARATAT_S seconds, "cooled down"."""
 	if not d.get("disponibil"):
 		return ""
 	text = textMotiv(d.get("motiv"), d.get("temperatura"), d.get("racire", False), d.get("mod"))
@@ -1660,12 +1683,12 @@ def textMotivCitire(d):
 
 
 def racitCitire(d):
-	"""Fraza citirii e „s-a racit” (vestea buna: pe ecran si in web cu alta culoare decat avertismentele)."""
+	"""Reading phrase is "cooled down" (good news: on screen and in web with different color than warnings)."""
 	return bool(d.get("disponibil") and d.get("racit")
 		and not textMotiv(d.get("motiv"), d.get("temperatura"), d.get("racire", False), d.get("mod")))
 
 
-# unitatile (MHz, °C, mV) sunt aceleasi in toate limbile: numai „nu se poate citi” se traduce
+# units (MHz, °C, mV) are the same in all languages: only "cannot read" is translated
 
 def textFrecventa(khz):
 	return "%d MHz" % _mhz(khz) if khz else _("nu se poate citi")
@@ -1680,7 +1703,7 @@ def textTensiune(mv):
 
 
 def textDurata(secunde):
-	"""Cat timp: „45 s”, „32 min”, „5 h 29 min” (formele exista deja in traducerile imaginii)."""
+	"""How long: "45 s", "32 min", "5 h 29 min" (forms already exist in image translations)."""
 	s = max(0, int(secunde or 0))
 	if s < 60:
 		return _("%d s") % s
@@ -1691,7 +1714,7 @@ def textDurata(secunde):
 
 
 def trepteProcent(d):
-	"""Timpul pe fiecare treapta de la pornire: [(khz, procent, secunde)]; gol fara cpufreq sau fara timp numarat."""
+	"""Time on each step from boot: [(khz, percent, seconds)]; empty without cpufreq or without counted time."""
 	trepte = (d.get("trepte") or []) if d.get("disponibil") else []
 	total = sum(s for k, s in trepte)
 	if total <= 0:
@@ -1700,21 +1723,21 @@ def trepteProcent(d):
 
 
 def textTreapta(procent, secunde):
-	"""„89%, 32 min”: procentul si cat timp a stat procesorul pe treapta."""
+	""""89%, 32 min": percent and how long the processor stayed on the step."""
 	return u"%d%%, %s" % (procent, textDurata(secunde))
 
 
 def textScurt(d=None):
-	"""Toate citirile pe un rand, pentru afisajul tehnic: „cel mult 1600 MHz (Performanță); acum 400 MHz; 72 °C;
-	980 mV”; gol daca nu se poate citi nimic. Pe bucati: campuriBara()."""
+	"""All reads on one row, for technical display: "at most 1600 MHz (Performance); now 400 MHz; 72 °C;
+	980 mV"; empty if nothing can be read. In pieces: campuriBara()."""
 	c = campuriBara(d)
 	return u"; ".join(x for x in (c["setata"], c["acum"], c["temperatura"], c["tensiune"]) if x)
 
 
 def campuriBara(d=None):
-	"""Citirile pe campuri, pentru afisajul tehnic (bara a doua, pagina receptorului): setata (modul si plafonul, cu
-	„s-a încălzit” cand caldura il tine jos), acum, temperatura, tensiune, trepte (procentul pe fiecare treapta, pe un
-	rand) si culoarea temperaturii. Campurile care nu se pot citi sunt goale."""
+	"""Readings by fields, for technical display (second bar, receiver page): set (mode and ceiling, with
+	"heated up" when heat holds it low), now, temperature, voltage, steps (percent on each step, on one
+	row) and temperature color. Fields that cannot be read are empty."""
 	d = d or citire(2.0)
 	cur = d.get("frecventa_khz")
 	t = d.get("temperatura")
@@ -1729,18 +1752,18 @@ def campuriBara(d=None):
 
 
 def randuriInformatii(d=None):
-	"""Randurile pentru „Informatii” (Screens/Information.py si informatii_web.py): [(eticheta, valoare)]; cu timpul
-	pe fiecare treapta („Treapta 400 MHz: 89%, 32 min”) si motivul cand caldura tine plafonul jos."""
+	"""Rows for "Information" (Screens/Information.py and informatii_web.py): [(label, value)]; with time
+	on each step ("Step 400 MHz: 89%, 32 min") and reason when heat holds ceiling low."""
 	d = d or citire(1.0)
 	rez = []
 	if d.get("disponibil"):
 		rez.append((_("Modul procesorului"), numeMod(d.get("mod"))))
 		rez.append((_("Frecvența setată"), textFrecventaSetata(d, True)))
 		rez.append((_("Frecvența de acum"), textFrecventa(d.get("frecventa_khz"))))
-	if d.get("temperatura") is not None and ("senzori_temperatura" not in d or d.get("temperatura_pm") is not None):
-		rez.append((_("Temperatura"), textTemperatura(d["temperatura"])))
 	if "senzori_temperatura" in d:
 		rez.extend(randuriTemperaturi(d))
+	elif d.get("temperatura") is not None:
+		rez.append((_("Temperatura"), textTemperatura(d["temperatura"])))
 	if d.get("tensiune_mv"):
 		rez.append((_("Tensiunea"), textTensiune(d.get("tensiune_mv"))))
 	if d.get("folosit_procent") is not None:
@@ -1754,9 +1777,16 @@ CEAS_INFORMATII_MS = 2000
 LATIME_ETICHETA = 26
 
 
+def _grade(v):
+	return ("%.3f" % v).rstrip("0").rstrip(".")
+
+
 def randuriTemperaturi(d):
-	"""Aceeasi valoare, unitate, stare si provenienta pe TV si web; fara verdict termic."""
+	"""Keep the CPU chart reference separate from the independent board sensor."""
 	rez = []
+	if temperaturaValida(d.get("temperatura_pm")):
+		rez.append((_("Temperatura"), textTemperatura(d["temperatura_pm"])))
+		rez.append((_("Grafic CPU, zona normală"), _("sub %d °C") % TEMP_GALBEN))
 	for s in d.get("senzori_temperatura", ()):
 		if s["fel"] == "placa":
 			eticheta, sursa = _("Temperatura plăcii"), _("Senzor placă")
@@ -1764,18 +1794,25 @@ def randuriTemperaturi(d):
 			eticheta, sursa = _("Temperatura zonei termice"), _("Senzor termic")
 		stare = s["stare"]
 		if stare == "ok":
-			valoare = "%s °C" % (("%.3f" % s["valoare"]).rstrip("0").rstrip("."))
+			valoare = "%s °C" % _grade(s["valoare"])
 		else:
 			texte = {"lipsa": _("senzor lipsă"), "gol": _("fișier gol"),
 				"invalid": _("valoare invalidă"), "eroare": _("eroare de citire")}
 			valoare = "%s (°C)" % texte.get(stare, _("se citește"))
 		rez.append((eticheta, valoare))
+		if stare == "ok" and s.get("istoric"):
+			acum = int(monotonic())
+			recent = [r for r in s["istoric"] if 0 <= acum - r[0] < 60]
+			if recent:
+				jos, sus = _grade(min(r[1] for r in recent)), _grade(max(r[2] for r in recent))
+				if jos != sus:
+					rez.append((_("Placa în ultimul minut"), "%s–%s °C" % (jos, sus)))
 		rez.append((sursa, s["sursa"]))
 	return rez
 
 
 def randuriTextInformatii(d=None, numai_temperaturi=False):
-	"""randuriInformatii ca randuri de text aliniate ca in „Informatii” („  Eticheta:     valoare”)."""
+	"""randuriInformatii as text rows aligned as in "Information" (" Label: value")."""
 	if d is None:
 		d = citireFundal()
 	randuri = randuriTemperaturi(d) if numai_temperaturi else randuriInformatii(d)
@@ -1785,12 +1822,12 @@ def randuriTextInformatii(d=None, numai_temperaturi=False):
 
 
 def textInformatii(inainte, dupa, d=None, numai_temperaturi=False):
-	"""Textul „Informatii”: randurile date, cele ale procesorului, apoi restul."""
+	""""Information" text: given rows, processor ones, then the rest."""
 	return u"\n".join(list(inainte) + randuriTextInformatii(d, numai_temperaturi) + list(dupa))
 
 
 def textFaraSalt(eticheta, text):
-	"""ScrollLabel.setText muta textul la inceput; la o improspatare vie se pune la loc pozitia derulata de om."""
+	"""ScrollLabel.setText moves text to beginning; on a live refresh the position scrolled by user is restored."""
 	lung = getattr(eticheta, "long_text", None)
 	poz = None
 	if lung is not None:
@@ -1810,10 +1847,10 @@ def textFaraSalt(eticheta, text):
 
 
 class InformatiiVii(object):
-	"""Randurile procesorului dintr-un ecran cu text derulabil (HdsReceiverInfo din „Informatii”), rescrise la
-	CEAS_INFORMATII_MS numai cat ecranul se vede: ceasul porneste in onShown si se opreste in onHide si onClose.
-	populate() da o data randurile de dinainte si de dupa (text()); ceasul refoloseste numai citirea procesorului
-	(HdsProcesor.citire, cativa ms), nu reface tot ecranul, si nu muta textul derulat (textFaraSalt)."""
+	"""Processor rows from a screen with scrollable text (HdsReceiverInfo from "Information"), rewritten at
+	CEAS_INFORMATII_MS only while the screen is visible: the clock starts in onShown and stops in onHide and onClose.
+	populate() gives the rows before and after once (text()); the clock reuses only the processor read (HdsProcesor.read,
+	a few ms), does not redo the whole screen, and does not move the scrolled text (textFaraSalt)."""
 
 	def __init__(self, ecran, ms=CEAS_INFORMATII_MS, nume_text="text", numai_temperaturi=False):
 		from enigma import eTimer
@@ -1840,7 +1877,7 @@ class InformatiiVii(object):
 		self.ceas.stop()
 
 	def text(self, inainte, dupa, d=None):
-		"""Din populate(): tine randurile celelalte si intoarce textul intreg."""
+		"""From populate(): keeps other rows and returns full text."""
 		self.inainte, self.dupa, self.gata = list(inainte), list(dupa), True
 		return textInformatii(self.inainte, self.dupa, citireFundal() if d is None else d, self.numai_temperaturi)
 
@@ -1854,9 +1891,9 @@ class InformatiiVii(object):
 
 
 def textEcranInformatii(ecran, inainte, dupa, numai_temperaturi=False):
-	"""Din populate() al ecranului „Informatii”: textul intreg, cu randurile procesorului intre `inainte` si `dupa`.
-	Ecranul adevarat are ecran.procesorVii (InformatiiVii, improspatarea vie); ecranul fals al paginii web
-	(informatii_web._textEcran) nu il are si primeste o citire proaspata la fiecare cerere."""
+	"""From populate() of the "Information" screen: the entire text, with processor rows between `inainte` and `dupa`.
+	The actual screen has screen.procesorVii (InformatiiVii, live refresh); the fake screen of the web page
+	(informatii_web._textEcran) does not have it and receives a fresh read at each request."""
 	vii = getattr(ecran, "procesorVii", None)
 	if vii is not None:
 		return vii.text(inainte, dupa)
@@ -1864,7 +1901,7 @@ def textEcranInformatii(ecran, inainte, dupa, numai_temperaturi=False):
 
 
 def temperaturaCuloare(t):
-	"""„normal”, „galben” (80-94 °C) sau „rosu” (de la 95 °C)."""
+	""""normal", "yellow" (80-94 °C) or "red" (from 95 °C)."""
 	if t is None or t < TEMP_GALBEN:
 		return "normal"
 	if t < PAZA_COBORARE:
@@ -1872,7 +1909,7 @@ def temperaturaCuloare(t):
 	return "rosu"
 
 
-# ---------------------------------------------------------------- graficul (ecranul „Procesor” si pagina web)
+# ---------------------------------------------------------------- graph (the "Processor" screen and web page)
 
 NUME_GRAFIC = {
 	60: N_("Ultima oră"),
@@ -1884,31 +1921,31 @@ TITLU_GRAFIC = {
 	30: N_("Temperatura în ultimele 30 de minute"),
 }
 
-# %d: TEMP_GALBEN, apoi PAZA_COBORARE
+# %d: TEMP_GALBEN, then PAZA_COBORARE
 LEGENDA_GRAFIC = N_("Linia colorată: temperatura cea mai mare din fiecare minut, galbenă de la %d °C, roșie de la %d °C. "
 	"Barele de jos: viteza procesorului, galbene când a încetinit de căldură. Liniile drepte: unde încetinește procesorul "
 	"(întreruptă: unde revine).")
 ISTORIC_DE_LA = N_("Istoricul începe de la %s.")
 ISTORIC_ACUM = N_("Istoricul începe acum %s.")
 
-# culorile desenului pe televizor, 0xAARRGGBB ca la eCanvas (AA = transparenta, 0 = opac), cele ale skinului
-# HDSatelit; culoriGrafic() le ia din skinul activ cand le are. Toate sunt opace (fill nu amesteca).
+# drawing colors on TV, 0xAARRGGBB like at eCanvas (AA = transparency, 0 = opaque), those of the HDSatelit skin;
+# culoriGrafic() takes them from the active skin when it has them. All are opaque (fill does not mix).
 CULORI_GRAFIC = {
-	"fundal": 0x0010162A,               # hdsPanelDialog, fara transparenta
+	"fundal": 0x0010162A,               # hdsPanelDialog, without transparency
 	"grila": 0x002A3350,                # hdsTrack
-	"eticheta": 0x00AEB9CC,             # hdsLabel: scara, orele, numele modurilor, liniile schimbarii de mod
+	"eticheta": 0x00AEB9CC,             # hdsLabel: scale, hours, mode names, mode change lines
 	"normal": 0x009FB4FF,               # hdsBrandLight: temperatura sub TEMP_GALBEN
-	"galben": 0x00F1C40F,               # hdsWarn: de la TEMP_GALBEN
-	"rosu": 0x00FF6B5E,                 # hdsBad: de la PAZA_COBORARE
-	"frecventa": 0x005F6D9F,            # hdsBrandLight amestecat 55% cu fundalul (contrast 3,6 fata de fundal)
+	"galben": 0x00F1C40F,               # hdsWarn: from TEMP_GALBEN
+	"rosu": 0x00FF6B5E,                 # hdsBad: from PAZA_COBORARE
+	"frecventa": 0x005F6D9F,            # hdsBrandLight blended 55% with background (contrast 3.6 against background)
 	"frecventa_caldura": 0x00F5B83D,    # hdsAmber
-	"prag_mod": 0x00F5B83D,             # hdsAmber: treptele de caldura ale modului si revenirea (intrerupta)
+	"prag_mod": 0x00F5B83D,             # hdsAmber: mode heat steps and return (dashed)
 	"prag_paza": 0x00FF6B5E,            # hdsBad
 	"prag_driver": 0x00FF6B5E,          # hdsBad
 	"inceput": 0x00667085,              # hdsDisabled
 }
 
-# culoarea din desen -> numele culorii din skin (culoriGrafic)
+# color from drawing -> color name from skin (culoriGrafic)
 CULORI_SKIN_GRAFIC = {
 	"fundal": "hdsPanelDialog",
 	"grila": "hdsTrack",
@@ -1925,7 +1962,7 @@ CULORI_SKIN_GRAFIC = {
 
 
 def _amestec(a, b, parte):
-	"""Culoarea a amestecata cu b (parte = cat din a), fara transparenta."""
+	"""Color a blended with b (part = how much of a), without transparency."""
 	rez = 0
 	for deplasare in (16, 8, 0):
 		ca, cb = (a >> deplasare) & 0xFF, (b >> deplasare) & 0xFF
@@ -1934,8 +1971,8 @@ def _amestec(a, b, parte):
 
 
 def culoriGrafic(colorNames=None):
-	"""CULORI_GRAFIC, cu culorile skinului activ (skin.colorNames: nume -> gRGB) unde le are. Toate sunt opace;
-	frecventa e culoarea „normal” amestecata cu fundalul."""
+	"""CULORI_GRAFIC, with active skin colors (skin.colorNames: name -> gRGB) where it has them. All are opaque;
+	frequency is the "normal" color mixed with the background."""
 	rez = dict(CULORI_GRAFIC)
 	if colorNames is None or not hasattr(colorNames, "get"):
 		return rez
@@ -1964,18 +2001,18 @@ def textLegendaGrafic():
 
 
 def textIstoricMemorie():
-	"""Unde sta istoricul (fara taste: aceeasi fraza pe televizor si in web)."""
+	"""Where history stays (without keys: same phrase on TV and in web)."""
 	return _("Istoricul se ține numai în memorie și începe din nou când repornește receptorul.")
 
 
 def textDescriereGrafic():
-	"""Descrierea randului „Graficul” din ecranul „Procesor”."""
+	"""Description of "Graph" row from "Processor" screen."""
 	return _("Alege cu stânga, dreapta sau OK cât timp arată graficul.") + " " + textIstoricMemorie()
 
 
 def textIstoric(g):
-	"""„Istoricul începe de la 14:05.” cand istoricul e mai scurt decat graficul; altfel gol. O traducere cu alte semne
-	de formatare nu arunca (_format)."""
+	""""History starts from 14:05." when history is shorter than graph; otherwise empty. A translation with other formatting
+	signs does not throw (_format)."""
 	u = g.get("inceput_in_urma")
 	if u is None or u >= g.get("minute", GRAFIC_MINUTE[0]):
 		return ""
@@ -1985,9 +2022,9 @@ def textIstoric(g):
 
 
 def praguriMod(mod, pl):
-	"""Liniile unui mod: [(°C, fel)]. „mod”: treptele de caldura (din scara: Performanta PERF_COBORARE, Automat
-	AUTO_COBORARE); „revenire”: Performanta urca la loc numai sub PERF_URCARE (linie intrerupta). Normal si Racoros nu
-	au linii proprii."""
+	"""Lines of a mode: [(°C, type)]. "mode": heat steps (from scale: Performance PERF_COBORARE, Automatic
+	AUTO_COBORARE); "return": Performance rises back only below PERF_URCARE (dashed line). Normal and Cool do not have
+	their own lines."""
 	rez = []
 	if not pl:
 		return rez
@@ -2000,9 +2037,9 @@ def praguriMod(mod, pl):
 
 
 def praguriGrafic(mod, pl=None, pd=None):
-	"""Liniile pragurilor care ajung in dreapta graficului: [(°C, numele scurt al modului sau "", fel)]. fel „mod” si
-	„revenire”: ale modului (praguriMod); „paza”: paza comuna, in orice mod; „driver”: paza driverului (pm_temp), numai
-	cand e pornita."""
+	"""Threshold lines reaching the right side of the graph: [(°C, short mode name or "", type)]. "mode" and "return"
+	type: mode-specific (praguriMod); "guard": common guard, in any mode; "driver": driver guard (pm_temp), only
+	when enabled."""
 	nume = numeMod(mod, scurt=True)
 	rez = [(t, nume, fel) for t, fel in praguriMod(mod, pl)]
 	rez.append((PAZA_COBORARE, "", "paza"))
@@ -2017,9 +2054,9 @@ def _ora(perete):
 
 
 def _oreGrafic(minute, perete, pas=5):
-	"""Semnele de sub grafic la fiecare `pas` minute rotunde ale ceasului, cel mult `minute` in urma:
-	[(minute in urma, „14:10”, din zece in zece)]. Cu ceasul receptorului nepus: „10 min”, „20 min” ... „60 min” (cat in
-	urma, aceeasi forma scurta pana la capat)."""
+	"""Marks below the graph at every `pas` round minutes of the clock, at most `minute` back:
+	[(minutes ago, "14:10", every ten)]. With receiver clock unset: "10 min", "20 min" ... "60 min" (how far
+	back, same short format until the end)."""
 	rez = []
 	if perete >= CEAS_POTRIVIT:
 		t = time.localtime(perete)
@@ -2038,18 +2075,18 @@ def _oreGrafic(minute, perete, pas=5):
 
 
 def istoricGrafic(minute=None, p=None, acum=None, perete=None):
-	"""Datele graficului pentru ultimele `minute` minute (ecranul si pagina web): {"minute", "ruleaza", "versiune",
-	"puncte", "segmente", "jos", "sus", "fsus", "praguri", "ore", "inceput_in_urma", "inceput_ora"}.
+	"""Graph data for the last `minute` minutes (screen and web page): {"minutes", "running", "version", "points",
+	"segments", "bottom", "top", "ftop", "thresholds", "hours", "inceput_in_urma", "inceput_ora"}.
 
-	puncte, cel mai vechi primul: [{"in_urma", "durata", "tmax", "tmed", "fmhz", "caldura", "legat", "mod"}]; minutul se
-	termina acum in_urma minute (minutul de acum: 0) si a tinut durata minute (minutul de acum: cat a trecut din el);
-	tmax si tmed in °C (None fara temperatura), fmhz media frecventei; legat: minutul de dinainte e si el in grafic; mod:
-	modul aplicat in minutul acela. segmente: bucatile de timp ale fiecarui mod, [{"mod", "nume", "de_la", "pana_la",
-	"praguri"}] (de_la/pana_la in minute in urma; prima incepe la marginea din stanga, ultima se termina acum), cu liniile
-	modului (praguriMod). praguri: liniile care ajung in dreapta (modul de acum, paza comuna, paza driverului numai cand
-	temperatura a trecut de 100 °C). jos/sus: scara in °C, din zece in zece, cu datele si liniile inauntru si 5 °C
-	deasupra; fsus: treapta cea mai inalta, in MHz. O copie mica a istoricului si calcule simple, fara citiri de fisiere
-	(in afara pragurilor driverului, citite o singura data): se poate chema din firul principal."""
+	points, oldest first: [{"in_urma", "duration", "tmax", "tmed", "fmhz", "heat", "linked", "mode"}]; the minute
+	ends now in_urma minutes ago (current minute: 0) and lasted duration minutes (current minute: how much has
+	passed of it); tmax and tmed in °C (None if no temperature), fmhz frequency average; linked: the previous minute
+	is also in the graph; mode: the mode applied in that minute. segments: time chunks of each mode, [{"mod",
+	"name", "de_la", "pana_la", "thresholds"}] (de_la/pana_la in minutes ago; first starts at the left edge, last ends
+	now), with mode lines (praguriMod). thresholds: lines reaching the right (current mode, common guard, driver
+	guard only when temperature exceeded 100 °C). bottom/top: scale in °C, every ten, with data and lines
+	inside and 5 °C above; ftop: highest step, in MHz. A small copy of the history and simple calculations, without
+	file reads (except driver thresholds, read once): can be called from the main thread."""
 	p = p or procesor()
 	minute = minute if minute in GRAFIC_MINUTE else GRAFIC_MINUTE[0]
 	acum = p.ceas() if acum is None else acum
@@ -2104,7 +2141,7 @@ def istoricGrafic(minute=None, p=None, acum=None, perete=None):
 	temperaturi = [x["tmax"] for x in puncte if x["tmax"] is not None]
 	pd = pazaDriver()
 	if not temperaturi or max(temperaturi) <= 100:
-		pd = None       # linia driverului numai cand temperatura a trecut de 100 °C (altfel e in nota ecranului)
+		pd = None       # driver line only when temperature passed 100 °C (otherwise it is in screen note)
 	praguri = praguriGrafic(segmente[-1]["mod"], pl, pd)
 	jos = GRAFIC_JOS
 	if temperaturi:
@@ -2132,15 +2169,15 @@ def istoricGrafic(minute=None, p=None, acum=None, perete=None):
 
 
 def fontGrafic(inaltime):
-	"""Marimea textului din grafic (scara, orele, valorile pragurilor, modurile), dupa inaltimea panzei."""
+	"""Text size in graph (scale, hours, threshold values, modes), by canvas height."""
 	return max(14, min(21, int(round(inaltime * 0.073))))
 
 
 def _pozitiiEtichete(etichete, rand, f, sus_lim, jos_lim):
-	"""Casutele textelor din coloana din dreapta: {°C: y}. Liniile se opresc inaintea coloanei, deci fiecare text sta
-	chiar in dreptul liniei lui (ca pe o scara); cand doua linii sunt prea aproape, textele se departeaza cat trebuie
-	ca literele (cam 0,73 din marimea fontului, centrate in casuta) sa nu se atinga, in aceeasi ordine ca liniile.
-	Casutele raman intre sus_lim si jos_lim."""
+	"""Text boxes in the right column: {°C: y}. Lines stop before the column, so each text sits exactly aligned
+	with its line (like on a scale); when two lines are too close, texts move apart as needed so the letters
+	(about 0,73 of font size, centered in the box) do not touch, in the same order as the lines. Boxes
+	remain between sus_lim and jos_lim."""
 	departe = 0.84 * f + 2
 	lo, hi = sus_lim + rand / 2.0, jos_lim - rand / 2.0
 	ordine = sorted(etichete, key=lambda e: e[1])
@@ -2155,24 +2192,24 @@ def _pozitiiEtichete(etichete, rand, f, sus_lim, jos_lim):
 
 
 def _latimeText(text, f):
-	"""Latimea unui text in px, cu o marja (fonturile Hds: cel mult ~0,62 din marimea fontului pe litera)."""
+	"""Width of a text in px, with a margin (Hds fonts: at most ~0.62 of font size per letter)."""
 	return int(len(text) * f * 0.62) + 4
 
 
 def desenGrafic(g, latime, inaltime, culori=None, font=None):
-	"""Graficul ca operatii de desen pe o panza latime x inaltime (Screens/HdsProcesor.py le da unui CanvasSource):
-	("fill", x, y, l, h, culoare), ("linie", x0, y0, x1, y1, grosime, culoare), ("cerc", x, y, raza, culoare),
-	("text", x, y, l, h, culoare, text, aliniere), aliniere „stanga”, „dreapta” sau „centru”. Umplerile si textele au
-	coordonate intregi. font: marimea textului (fontGrafic, marita de „Marime fonturi” daca e cazul).
+	"""Graph as drawing operations on a canvas width x height (Screens/HdsProcesor.py gives them to a CanvasSource):
+	("fill", x, y, l, h, color), ("line", x0, y0, x1, y1, thickness, color), ("circle", x, y, radius,
+	color), ("text", x, y, l, h, color, text, alignment), alignment "left", "right" or "center". Fills and texts
+	have integer coordinates. font: text size (fontGrafic, enlarged by "Font size" if applicable).
 
-	Asezarea: la stanga scara in °C (din 10 in 10); in mijloc temperatura, dedesubt banda frecventei (o bara pe minut,
-	galbena cand plafonul a fost tinut jos de caldura), jos orele; in dreapta o coloana ingusta cu valoarea fiecarei
-	linii care ajunge acolo („85 °C”, in culoarea ei, in dreptul liniei, departate cat trebuie sa nu se suprapuna) si
-	treapta de sus a benzii („1600”). Liniile se opresc inaintea coloanei, iar datele nu trec niciodata prin texte. Liniile modului se trag numai pe bucata de
-	timp a modului lor; cand in grafic sunt mai multe moduri, o linie verticala desparte bucatile si numele fiecarui
-	mod sta sus, deasupra bucatii lui. Temperatura cea mai mare din minut: linia colorata ca temperatura de pe ecran
-	(normal, galben de la TEMP_GALBEN, rosu de la PAZA_COBORARE). Doua minute se leaga numai daca sunt unul dupa altul
-	(o pauza a istoricului lasa gol); un minut singur si minutul de acum au un punct."""
+	Layout: on the left the scale in °C (from 10 to 10); in the middle temperature, below the frequency band (one bar per
+	minute, yellow when the ceiling was kept low by heat), at the bottom the hours; on the right a narrow column with
+	the value of each line reaching there ("85 °C", in its color, aligned with the line, spaced as needed to not overlap)
+	and the top step of the band ("1600"). Lines stop before the column, and data never crosses through texts. Mode lines are drawn only on their mode's time
+	chunk; when there are multiple modes in the graph, a vertical line separates the chunks and each mode's name sits
+	at the top, above its chunk. Highest temperature of the minute: line colored like the temperature on screen
+	(normal, yellow from TEMP_GALBEN, red from PAZA_COBORARE). Two minutes are linked only if they are consecutive (a
+	history gap leaves a blank); a single minute and the current minute have a point."""
 	c = dict(CULORI_GRAFIC)
 	c.update(culori or {})
 	latime, inaltime = int(latime), int(inaltime)
@@ -2181,14 +2218,14 @@ def desenGrafic(g, latime, inaltime, culori=None, font=None):
 	minute = g.get("minute") or GRAFIC_MINUTE[0]
 	f = int(font or fontGrafic(inaltime))
 	rand = int(round(f * 1.35))
-	st = int(round(f * 3.7))                   # „100 °C” la stanga
-	col = int(round(f * 3.4))                  # „115 °C”, „1600” in dreapta
+	st = int(round(f * 3.7))                   # "100 °C" on the left
+	col = int(round(f * 3.4))                  # "115 °C", "1600" on the right
 	x0, x1 = st, latime - col - 8
 	pw = float(x1 - x0)
 	segmente = [s for s in (g.get("segmente") or ()) if s.get("de_la", 0) > s.get("pana_la", 0)]
-	fasie = rand if len(segmente) > 1 else 0   # sus: numele modurilor, numai cand sunt mai multe
+	fasie = rand if len(segmente) > 1 else 0   # sus: mode names, only when there are multiple
 	sus_y = fasie + rand // 2 + 2
-	jos_ore = inaltime - rand - 2              # linia de baza a benzii; orele sub ea
+	jos_ore = inaltime - rand - 2              # band baseline; times below it
 	banda = max(20, int(round(inaltime * 0.11)))
 	sus_banda = jos_ore - banda
 	jos_grafic = sus_banda - max(8, rand // 3)
@@ -2208,8 +2245,8 @@ def desenGrafic(g, latime, inaltime, culori=None, font=None):
 		y = int(round(Y(t)))
 		ops.append(("fill", x0, y, x1 - x0, 1, c["grila"]))
 		ops.append(("text", 0, y - rand // 2, st - 10, rand, c["eticheta"], u"%d °C" % t, "dreapta"))
-	# orele: la o ora din 10 in 10 minute, la 30 de minute din 5 in 5; cu ceasul nepus textul („60 perc”) e mai lung,
-	# iar daca nu incape intre doua semne se scrie numai la fiecare al doilea (linia grilei ramane la toate)
+	# hours: at one hour every 10 to 10 minutes, at 30 minutes from 5 to 5; with clock unset the text ("60 min") is longer,
+	# and if it doesn't fit between two marks it is written only every second one (grid line remains on all)
 	ore = [(u, text) for u, text, zece in g.get("ore") or () if u <= minute and (minute <= 30 or zece)]
 	lt = max([int(round(f * 3.4))] + [_latimeText(text, f) for u, text in ore])
 	sari = 2 if lt > pw * (10.0 if minute > 30 else 5.0) / minute - 4 else 1
@@ -2222,7 +2259,7 @@ def desenGrafic(g, latime, inaltime, culori=None, font=None):
 	u = g.get("inceput_in_urma")
 	if u is not None and u < minute:
 		ops.append(("fill", int(round(X(u))), sus_y, 2, jos_ore - sus_y, c["inceput"]))
-	# banda frecventei: „MHz” in stanga, treapta de sus in dreapta
+	# frequency band: "MHz" on the left, top step on the right
 	fsus = g.get("fsus") or 0
 	ops.append(("text", 0, sus_banda, st - 10, banda, c["eticheta"], "MHz", "dreapta"))
 	if fsus > 0:
@@ -2238,7 +2275,7 @@ def desenGrafic(g, latime, inaltime, culori=None, font=None):
 		h = max(2, int(round(banda * min(1.0, float(x["fmhz"]) / fsus))))
 		ops.append(("fill", stg, jos_ore - h, dr - stg, h, c["frecventa_caldura"] if x.get("caldura") else c["frecventa"]))
 
-	# liniile pragurilor: ale modurilor pe bucata lor de timp (intrerupta pentru revenire), paza pe toata latimea
+	# threshold lines: for modes on their time slice (interrupted for return), guard across the full width
 	def linie(t, fel, xa, xb):
 		if not tj <= t <= ts or xb - xa < 2:
 			return
@@ -2264,7 +2301,7 @@ def desenGrafic(g, latime, inaltime, culori=None, font=None):
 	else:
 		for t, nume, fel in praguri:
 			linie(t, fel, x0, x1)
-	# bucatile modurilor: linia verticala a schimbarii si numele modului sus
+	# mode segments: vertical change line and mode name at the top
 	if fasie:
 		for n, s in enumerate(segmente):
 			xa, xb = X(s["de_la"]), X(s["pana_la"])
@@ -2273,13 +2310,13 @@ def desenGrafic(g, latime, inaltime, culori=None, font=None):
 			nume = s.get("nume") or ""
 			if nume and xb - xa - 12 >= _latimeText(nume, f):
 				ops.append(("text", int(round(xa)) + 6, 0, int(round(xb - xa)) - 12, fasie, c["eticheta"], nume, "stanga"))
-	# datele: cea mai mare temperatura din fiecare minut (colorata)
+	# data: highest temperature of each minute (colored)
 	gros = max(3.0, round(inaltime / 90.0, 1))
 
 	def centru(x):
 		return x["in_urma"] + x["durata"] / 2.0
 
-	vazute = []     # punctele in ordine; None = minut in afara graficului (nu se leaga peste el)
+	vazute = []     # points in order; None = minute outside the graph (does not connect across it)
 	for x in g["puncte"]:
 		vazute.append(x if centru(x) <= minute else None)
 	ultim = len(vazute) - 1
@@ -2298,7 +2335,7 @@ def desenGrafic(g, latime, inaltime, culori=None, font=None):
 			ops.append(("cerc", X(centru(x)), Y(x["tmax"]), gros * 1.4, c[temperaturaCuloare(x["tmax"])]))
 		elif a is None and not urm_legat:
 			ops.append(("cerc", X(centru(x)), Y(x["tmax"]), gros, c[temperaturaCuloare(x["tmax"])]))
-	# coloana din dreapta: valoarea liniilor care ajung aici, in afara datelor
+	# right column: value of lines reaching here, outside the data
 	etichete = [(t, Y(t)) for t, nume, fel in praguri if tj <= t <= ts]
 	pozitii = _pozitiiEtichete(etichete, rand, f, fasie, jos_grafic)
 	for t, nume, fel in praguri:
@@ -2309,7 +2346,7 @@ def desenGrafic(g, latime, inaltime, culori=None, font=None):
 	return ops
 
 
-# ---------------------------------------------------------------- pornirea si oprirea (din mytest.py)
+# ---------------------------------------------------------------- start and stop (from mytest.py)
 
 _ceas_mesaje = []
 
@@ -2321,7 +2358,7 @@ def _golesteMesaje():
 
 
 def _incalzitInAsteptare(Notifications):
-	"""Mesajele „s-a incalzit” inca nearatate din coada ecranului (omul era intr-un meniu): [intrarile din coada]."""
+	"""Messages "warmed up" not yet shown from the screen queue (user was in a menu): [queue entries]."""
 	rez = []
 	for x in list(getattr(Notifications, "notifications", None) or ()):
 		try:
@@ -2333,10 +2370,10 @@ def _incalzitInAsteptare(Notifications):
 
 
 def _arataMesaj(text):
-	"""Mesaj scurt pe ecran, numai din firul principal (apare peste canal, sau dupa iesirea din meniu). In standby nu se
-	arata nimic (la trezire ar fi vechi). „s-a racit” cu un „s-a incalzit” inca nearatat in coada: episodul s-a
-	incheiat inainte ca omul sa-l vada, deci se scoate si acela si nu se mai arata nimic (ecranul „Procesor” si pagina
-	web spun oricum ca s-a racit)."""
+	"""Short screen message, only from the main thread (appears over channel, or after exiting menu). Nothing shown
+	in standby (would be stale upon wakeup). "cooled down" with a "warmed up" still unshown in queue:
+	episode ended before user saw it, so it is removed and nothing is shown (the "Processor" screen and web page
+	say it cooled down anyway)."""
 	try:
 		standby = sys.modules.get("Screens.Standby")
 		if standby is not None and getattr(standby, "inStandby", None) is not None:
@@ -2405,7 +2442,7 @@ def _pregatestePornire():
 
 
 def porneste(pe_fir=False):
-	"""Din mytest.py: pregatirea citirilor pe lucrator, apoi configuratia si ceasul pe interfata."""
+	"""From mytest.py: preparing readings on worker, then configuration and clock on the interface."""
 	if pe_fir:
 		return _pregatestePornire()
 	initConfig()
@@ -2422,7 +2459,7 @@ def _pornestePregatit(p, necurat):
 	element = config.hds_procesor.mod
 	salvat = element.saved_value if element.saved_value is not None else element.value
 	if necurat and salvat in MODURI_ACCELERATE:
-		# numai un mod care accelereaza trece pe normal; un mod ales dupa (racoros, normal) ramane al omului
+		# only a mode that accelerates switches to normal; a mode chosen afterwards (cool, normal) remains the user's choice
 		_jurnal("doua porniri la rand incheiate necurat cu procesorul accelerat: modul trece pe normal")
 		jurnalDisc("doua porniri incheiate necurat cu procesorul accelerat: modul trece pe normal")
 		_salveazaAles(element, IMPLICIT)
@@ -2447,7 +2484,7 @@ def _pornestePregatit(p, necurat):
 
 
 def laOprire():
-	"""Din mytest.py, la iesirea din enigma2."""
+	"""From mytest.py, at enigma2 exit."""
 	global _pornireFundal
 	job, _pornireFundal = _pornireFundal, None
 	if job is not None:
@@ -2461,7 +2498,7 @@ def laOprire():
 	if _unic[0] is not None and _unic[0].pornit:
 		_unic[0].laOprire()
 
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+# Startup durations separate CPU waiting, without private texts or arguments.
 try:
 	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
 except ImportError:

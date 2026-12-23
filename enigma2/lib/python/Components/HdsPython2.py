@@ -1,43 +1,43 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Pachetele facute numai pentru Python 2 (0.6.8): recunoasterea inainte de instalare si inlocuitorul din feedurile
-noastre. Doar in imaginea HDSatelit.
+"""Packages made only for Python 2 (0.6.8): recognition before installation and the substitute from our
+feeds. Only in the HDSatelit image.
 
-Imaginea are Python 3. Un plugin facut pentru imaginile vechi, cu Python 2, nu porneste aici; instalat, ramanea pe
-receptor fara sa mearga (sau aducea cu el pachete Python 2 dintr-un feed vechi). Extensii (ecranul de pe televizor si
-pagina web, prin Components/HdsExtensiiLucru.py) intreaba modulul acesta INAINTE de opkg si, la un pachet numai pentru
-Python 2, nu instaleaza nimic: spune de ce si propune inlocuitorul pentru Python 3 din feedurile noastre, daca exista.
+The image has Python 3. A plugin made for old images, with Python 2, does not start here; installed, it remained
+on the receiver without working (or brought with it Python 2 packages from an old feed). Extensions (the screen
+on the TV and web page, via Components/HdsExtensiiLucru.py) ask this module BEFORE opkg and, for a Python 2-only
+package, install nothing: it says why and proposes the substitute for Python 3 from our feeds, if it exists.
 
-Semnele (un semn sigur opreste instalarea; "nu stiu" nu o opreste niciodata):
-  - DEPENDINTELE Python 2 din control (Depends / Pre-Depends cer numai pachete Python 2: python, python-core,
-    python-twisted-web, python2.7, libpython2.7 ...; numele python3-* sunt bune): din 0.7.4 nu mai opresc (vezi
-    DEPENDINTE_PERECHI): numele se tin in Verdict.dependinte, continutul se citeste mai departe (un .pyo, un .so sau un
-    dosar de Python 2 opresc ca inainte), iar instalarea pune in locul lor perechile python3 (perechi()), cu
-    opkg --force-depends; pluginul se traduce apoi la incarcare;
-  - TARE, din control: pachetul insusi e o biblioteca Python 2 (python-<nume>);
-  - TARE, din lista: pachetul vine dintr-un feed al imaginilor cu Python 2 (o sursa al carei grup, aceeasi adresa fara
-    ultimul dosar, are Python 2 insusi: python-core 2.x), numai la felurile cu cod Python (FELURI_COD) si cand nu cere
-    nimic din Python 3;
-  - TARI, din continutul unui fisier .ipk (numai citit, in memorie, fara nimic scris pe disc si fara nimic rulat):
-    fisiere sub /usr/lib/python2.x, fisiere .pyo/.pyc cu numarul magic al lui Python 2 (primii doi octeti, little
-    endian, de la 20000 in sus; Python 3 are 3000-3999), biblioteci .so legate de libpython2;
-  - SLABE, din continut (din 0.7.4 nu mai opresc: pachetul se instaleaza si pluginul se traduce la incarcare, vezi
-    TRADUCERE_LA_INCARCARE si Components/HdsPython2Traducere.py; inainte opreau cand pachetul nu avea nimic pentru Python 3): sursa .py
-    care nu se compileaza in Python 3 (print fara paranteze, except X, e ...), importuri de module care nu mai exista
-    in Python 3 (urllib2, urlparse, cookielib ...) facute fara rezerva (un import dintr-un try sau dintr-un if nu se
-    socoteste: acolo e de obicei varianta pentru cealalta versiune).
-Un pachet din feed se judeca intai dupa lista. Unul dintr-o sursa straina, de un fel cu cod, care dupa lista nu e nici
-Python 2, nici Python 3, se descarca intai (opkg --download-only) si se citeste din cache-ul opkg inainte de instalare
-(Components/HdsExtensiiLucru.Lucrare). Un fisier .ipk se citeste pe firul cautarii fisierelor
-(Components/HdsPachete.CautareIpk), cu limite de timp, de octeti si de fisiere.
+Signs (a sure sign stops installation; "don't know" never stops it):
+  - Python 2 DEPENDENCIES from control (Depends / Pre-Depends request only Python 2 packages: python, python-core,
+    python-twisted-web, python2.7, libpython2.7 ...; python3-* names are fine): from 0.7.4 they no longer stop
+    (see DEPENDINTE_PERECHI): names are kept in Verdict.dependinte, content is read further (a .pyo, a .so, or a Python
+    2 folder stop as before), and installation puts the python3 pairs in their place (pairs()), with opkg
+    --force-depends; the plugin is then translated upon loading;
+  - HARD, from control: the package itself is a Python 2 library (python-<name>);
+  - HARD, from list: the package comes from a feed of images with Python 2 (a source whose group, same address without the
+    last folder, has Python 2 itself: python-core 2.x), only for types with Python code (FELURI_COD) and when it requests
+    nothing from Python 3;
+  - HARD, from the content of an .ipk file (only read, in memory, without anything written to disk and without anything
+    run): files under /usr/lib/python2.x, .pyo/.pyc files with the magic number of Python 2 (first two bytes,
+    little endian, from 20000 up; Python 3 has 3000-3999), .so libraries linked to libpython2;
+  - WEAK, from content (from 0.7.4 they no longer stop: the package is installed and the plugin is translated upon
+    loading, see TRADUCERE_LA_INCARCARE and Components/HdsPython2Traducere.py; before they stopped when the package had nothing for Python
+    3): .py source that does not compile in Python 3 (print without parentheses, except X, e ...), imports of modules
+    that no longer exist in Python 3 (urllib2, urlparse, cookielib ...) made without fallback (an import from a try
+    or an if is not counted: there is usually the variant for the
+other version). A package from a feed is judged first by the list. One from a foreign source, of a code type, which by
+the list is neither Python 2 nor Python 3, is downloaded first (opkg --download-only) and read from the opkg cache before
+installation (Components/HdsExtensiiLucru.Lucrare). An .ipk file is read on the file search
+thread (Components/HdsPachete.CautareIpk), with time, byte, and file limits.
 
-Inlocuitorul: acelasi nume, numele fara sufixul vechi (-py2, -python2 ...), numele cu sufixul nou (-py3, -python3),
-tabelul INLOCUITORI (nume vechi -> nume nou) si tabelul DOSARE (dosarul pluginului din fisier -> pachetul nostru),
-facute din date cu o unealta din afara imaginii (fa_tabel_inlocuitori.py).
-Alegerea dintre candidati (numai din feedurile noastre, numai pentru Python 3) o face Components/HdsExtensiiLucru.py,
-care stie feedurile.
-Modulul nu depinde de enigma, ca sa poata fi incercat si pe PC."""
+The substitute: same name, name without old suffix (-py2, -python2 ...), name with new suffix (-py3, -python3),
+INLOCUITORI table (old name -> new name) and DOSARE table (plugin folder from file -> our package), made from
+data with a tool outside the image (fa_tabel_inlocuitori.py). The choice
+between candidates (only from our feeds, only for Python 3) is made by Components/HdsExtensiiLucru.py, which knows
+the feeds. The module
+does not depend on enigma, so it can be tried on PC too."""
 import ast
 import hashlib
 import io
@@ -54,29 +54,29 @@ from threading import Lock
 
 _ceas = getattr(time, 'monotonic', time.time)
 
-# ---------------------------------------------------------------- semnele (codurile motivelor)
-DEPENDINTA = 'dependinta'       # Depends / Pre-Depends cer pachete Python 2 (detaliul: numele)
-BIBLIOTECA = 'biblioteca'       # pachetul insusi e o biblioteca Python 2 (python-<nume>)
-DOSAR = 'dosar'                 # fisiere sub /usr/lib/python2.x (detaliul: calea)
-COMPILAT = 'compilat'           # .pyo/.pyc cu numarul magic al lui Python 2 (detaliul: fisierul)
-LEGAT = 'legat'                 # .so legat de libpython2 (detaliul: fisierul)
-SURSA = 'sursa'                 # .py care nu se compileaza in Python 3 (detaliul: fisierul si randul)
-MODULE = 'module'               # importuri de module scoase din Python 3, fara rezerva (detaliul: modulul)
-FEED = 'feed'                   # vine dintr-un feed al imaginilor cu Python 2 (detaliul: numele sursei)
+# ---------------------------------------------------------------- marks (reason codes)
+DEPENDINTA = 'dependinta'       # Depends / Pre-Depends request Python 2 packages (detail: the name)
+BIBLIOTECA = 'biblioteca'       # the package itself is a Python 2 library (python-<name>)
+DOSAR = 'dosar'                 # files under /usr/lib/python2.x (detail: the path)
+COMPILAT = 'compilat'           # .pyo/.pyc with the magic number of Python 2 (detail: the file)
+LEGAT = 'legat'                 # .so linked to libpython2 (detail: the file)
+SURSA = 'sursa'                 # .py that does not compile in Python 3 (detail: the file and line)
+MODULE = 'module'               # imports of modules removed from Python 3, without fallback (detail: the module)
+FEED = 'feed'                   # comes from a feed of images with Python 2 (detail: the source name)
 
-# felurile de pachete (Components/HdsPachete.CATEGORII) care au cod Python: numai la ele se judeca dupa feed si se
-# citeste pachetul inainte de instalare (listele de canale, siglele, driverele nu au cod Python)
+# package types (Components/HdsPachete.CATEGORII) that have Python code: only for them is it judged by feed and
+# is the package read before installation (channel lists, logos, drivers have no Python code)
 FELURI_COD = ('extensions', 'systemplugins', 'skins')
-# felurile care, dintr-o sursa straina si fara raspuns dupa lista, se descarca si se citesc inainte de instalare
-# (extensiile si pluginurile de sistem sunt cod; un skin e mai ales XML si imagini)
+# types that, from a foreign source and without answer by list, are downloaded and read before installation
+# (extensions and system plugins are code; a skin is mostly XML and images)
 FELURI_VERIFICATE = ('extensions', 'systemplugins')
 
-# numele pachetelor Python 2: python, python2, python2.7, python-<ceva> (python-core, python-twisted-web ...),
-# libpython2.7 (si -1.0); niciodata python3*
+# Python 2 package names: python, python2, python2.7, python-<something> (python-core, python-twisted-web ...),
+# libpython2.7 (and -1.0); never python3*
 _PY2_PACHET = re.compile(r'^(?:python(?:2(?:\.[0-9]+)?)?(?:-[a-z0-9+.\-]+)?|libpython2(?:\.[0-9]+)?(?:-[0-9.]+)?)\Z')
 _PY2_CALE = re.compile(r'(?:^|/)usr/lib/python2(?:\.[0-9]+)?/')
 
-# modulele care nu mai exista in Python 3 (au alt nume sau au fost scoase)
+# modules that no longer exist in Python 3 (have another name or were removed)
 MODULE_PY2 = frozenset((
 	'urllib2', 'urlparse', 'cookielib', 'httplib', 'HTMLParser', 'htmlentitydefs', 'Queue', 'ConfigParser',
 	'cPickle', 'cStringIO', 'StringIO', 'commands', '__builtin__', 'xmlrpclib', 'SimpleXMLRPCServer', 'SocketServer',
@@ -85,20 +85,20 @@ MODULE_PY2 = frozenset((
 	'UserString', 'copy_reg', 'repr', 'robotparser', 'Tkinter', 'tkMessageBox', 'ttk', 'mimetools', 'rfc822',
 	'mimify', 'MimeWriter', 'multifile', 'htmllib', 'sgmllib', 'compiler', 'imputil', 'ihooks', 'statvfs', 'user',
 	'fpformat', 'dircache', 'mhlib', 'stringold'))
-# numele luate direct din urllib in Python 2 (in Python 3 sunt in urllib.request / urllib.parse)
+# names taken directly from urllib in Python 2 (in Python 3 they are in urllib.request / urllib.parse)
 URLLIB_PY2 = frozenset(('urlopen', 'urlencode', 'quote', 'quote_plus', 'unquote', 'unquote_plus', 'urlretrieve',
 	'urlcleanup', 'URLopener', 'FancyURLopener', 'pathname2url', 'url2pathname', 'getproxies', 'splittype',
 	'splithost', 'basejoin'))
 
-# limitele citirii unui fisier .ipk (pe firul cautarii; o lipsa de raspuns nu tine interfata)
-_IPK_MAXIM = 64 * 1024 * 1024        # cat se citeste cel mult dintr-un fisier .ipk (octeti comprimati)
-_DATE_MAXIM = 96 * 1024 * 1024       # cat se dezarhiveaza cel mult din data.tar
+# limits of reading an .ipk file (on the search thread; a lack of response does not hold the interface)
+_IPK_MAXIM = 64 * 1024 * 1024        # how much is read at most from an .ipk file (compressed bytes)
+_DATE_MAXIM = 96 * 1024 * 1024       # how much is unpacked at most from data.tar
 _MEMBRI_MAXIM = 20000
-_PY_MAXIM = 60                       # cate fisiere .py se compileaza cel mult
-_PY_OCTETI = 512 * 1024              # un fisier .py mai mare se sare
-_SO_OCTETI = 8 * 1024 * 1024         # un .so mai mare se sare
-TIMP_MAXIM = 6.0                     # secunde pentru un fisier (apoi "nu stiu")
-GRAMATICA = (3, 13)                  # gramatica cu care se compileaza sursa .py (vezi din_sursa)
+_PY_MAXIM = 60                       # how many .py files are compiled at most
+_PY_OCTETI = 512 * 1024              # a larger .py file is skipped
+_SO_OCTETI = 8 * 1024 * 1024         # a larger .so is skipped
+TIMP_MAXIM = 6.0                     # seconds for a file (then "don't know")
+GRAMATICA = (3, 13)                  # grammar with which the .py source is compiled (see din_sursa)
 
 _ERORI = (tarfile.TarError, OSError, EOFError, ValueError, zlib.error, struct.error)
 try:
@@ -108,41 +108,42 @@ except ImportError:
 	pass
 
 
-# ---------------------------------------------------------------- verdictul
+# ---------------------------------------------------------------- verdict
 
 class Verdict(object):
-	"""python2: True (sigur numai pentru Python 2), False (sigur pentru Python 3) sau None (nu se stie: se instaleaza
-	ca pana acum). motive: [(cod, detaliu)], primul e cel aratat. dosare: dosarele pluginurilor din fisier
-	('Extensions/Nume'), pentru inlocuitor. taiat: citirea s-a oprit la o limita. slabe: semnele care opresc numai
-	cand pachetul nu are nimic pentru Python 3 (sursa care nu se compileaza, importurile): un pachet construit pentru
-	Python 3 poate avea scripturi vechi pe langa (masurat pe pachete reale, unelte/recunoastere.py)."""
+	"""python2: True (surely only for Python 2), False (surely for Python 3) or None (unknown: it installs as
+	before). reasons: [(code, detail)], the first is the one shown. folders: plugin folders from file
+	('Extensions/Name'), for substitute. cut: reading stopped at a limit. weak: signs that stop only when
+	the package has nothing for Python 3 (source that does not compile, imports): a package built for Python
+	3 can have old scripts on the side (measured on real packages, unelte/recunoastere.py)."""
 	__slots__ = ('python2', 'motive', 'dosare', 'taiat', 'python3', 'alt3', 'fisiere', 'slabe', 'altpy', 'nativ', 'traducere',
-		'dependinte', 'py_acum', 'so_fara', 'pyc_alt', 'pyc_acum', 'surse')
+		'dependinte', 'py_acum', 'so_fara', 'pyc_alt', 'pyc_acum', 'surse', 'plugin_maxim')
 
 	def __init__(self):
 		self.python2 = None
 		self.motive = []
 		self.dosare = []
 		self.taiat = False
-		self.python3 = False         # s-a vazut ceva facut pentru Python 3 (dependinta python3-*, .pyc de Python 3)
-		self.alt3 = ''               # un .pyc facut pentru alta versiune de Python 3 (numai pentru jurnal si masuratori)
+		self.python3 = False         # something made for Python 3 was seen (python3-* dependency, Python 3 .pyc)
+		self.alt3 = ''               # a .pyc made for another version of Python 3 (only for log and measurements)
 		self.fisiere = 0
 		self.slabe = []
-		self.altpy = None            # (fisierul, "3.7"): un .so legat de alta versiune de Python 3 decat a imaginii
-		self.py_acum = False         # 0.7.5: s-a vazut si un .so pentru Python-ul imaginii (dupa nume sau dupa libpython)
-		self.nativ = ''              # primul program sau biblioteca (ELF) din pachet
-		# 0.7.6 (MI5): primul modul .so (ELF) fara eticheta .cpython-3X, nelegat de libpython si nu .abi3.so (de pilda un
-		# modul Cython ca Ostende.so), oriunde in arhiva, nu numai cand e primul ELF (v.nativ): Extensii il cauta cand
-		# numele fisierului spune alt Python 3 (HdsExtensiiLucru.altPythonPachet)
+		self.altpy = None            # (file, "3.7"): a .so linked to a different Python 3 version than the image's
+		self.py_acum = False         # 0.7.5: an .so for the image's Python was also seen (by name or by libpython)
+		self.nativ = ''              # first program or library (ELF) from package 0.7.6
+		# (MI5): first .so module (ELF) without .cpython-3X tag, not linked to libpython and not .abi3.so (e.g., a Cython module
+		# like Ostende.so), anywhere in the archive, not only when it is the first ELF (v.nativ): Extensions looks for it
+		# when the filename says another Python 3 (HdsExtensiiLucru.altPythonPachet)
 		self.so_fara = ''
-		# 0.7.5 (MI6, TODO 15.11 10:52 (pyc alt Python)): fisierele .pyc in afara lui __pycache__ (singurele pe care Python le
-		# incarca fara sursa) facute de alta versiune de Python 3: [(cale, "3.13")]; pyc_acum: unul al Python-ului imaginii;
-		# surse: caile .py din pachet (alt_python cauta sursa langa .pyc)
+		self.plugin_maxim = None  # Advisory only, never a package filter.
+		# 0.7.5 (MI6, TODO 15.11 10:52 (pyc other Python)): .pyc files outside __pycache__ (the only ones Python loads without
+		# source) made by another Python version 3: [(path, "3.13")]; pyc_acum: one of the image's Python; sources: .py paths
+		# in the package (alt_python searches for source next to .pyc)
 		self.pyc_alt = []
 		self.pyc_acum = False
 		self.surse = set()
-		self.traducere = False       # numai semne slabe (sursa de Python 2): se instaleaza si se traduce la incarcare
-		self.dependinte = []         # pachetele Python 2 cerute in Depends (0.7.4: inlocuite la instalare cu perechile python3)
+		self.traducere = False       # only weak signs (Python 2 source): it installs and translates upon loading
+		self.dependinte = []         # Python 2 packages requested in Depends (0.7.4: replaced at installation with python3 pairs)
 
 	def adauga(self, cod, detaliu):
 		self.python2 = True
@@ -157,10 +158,10 @@ class Verdict(object):
 		return 'Verdict(python2=%r, motive=%r, dosare=%r, taiat=%r)' % (self.python2, self.motive, self.dosare, self.taiat)
 
 
-# ---------------------------------------------------------------- control: dependintele si numele
+# ---------------------------------------------------------------- control: dependencies and names
 
 def _alternative(text):
-	"""[[nume, ...], ...]: grupele lui Depends (despartite prin virgula), fiecare cu alternativele ei (|), fara versiuni"""
+	"""[[name, ...], ...]: Depends groups (separated by comma), each with its alternatives (|), without versions"""
 	rez = []
 	for parte in (text or '').split(','):
 		grupa = []
@@ -174,7 +175,7 @@ def _alternative(text):
 
 
 def e_pachet_python2(nume):
-	"""True pentru numele unui pachet Python 2 (python-core, python2.7, libpython2.7 ...)"""
+	"""True for the name of a Python 2 package (python-core, python2.7, libpython2.7 ...)"""
 	return bool(nume) and _PY2_PACHET.match(nume.strip().lower()) is not None
 
 
@@ -189,7 +190,7 @@ _octetiDependinte = 0
 
 
 def _rezumat_dependinte(text):
-	"""Numai date imutabile, independente de Verdict si de politica perechilor."""
+	"""Only immutable data, independent of Verdict and pair policy."""
 	dependinte, vazute, python3 = [], set(), False
 	for grupa in _alternative(text):
 		if all(e_pachet_python2(n) for n in grupa):
@@ -203,10 +204,10 @@ def _rezumat_dependinte(text):
 
 
 def _dependinte_analizate(text):
-	"""LRU: cel mult 128 texte si 256 KiB de date, fara a pastra verdicte."""
+	"""LRU: at most 128 texts and 256 KiB of data, without keeping verdicts."""
 	global _octetiDependinte
 	text = text or ''
-	# Textele foarte mari se evalueaza complet, dar nu ocupa memoria permanenta.
+	# Very large texts are evaluated completely, but do not occupy permanent memory.
 	if len(text) > 32768:
 		return _rezumat_dependinte(text)
 	with _lacatDependinte:
@@ -214,11 +215,11 @@ def _dependinte_analizate(text):
 		if gasit is not None:
 			_dependinteAnalizate.move_to_end(text)
 			return gasit[0]
-		# Calculul sub lacat evita doua parsari ale aceluiasi text pe fire diferite.
+		# Calculation under lock avoids two parsings of the same text on different threads.
 		rezultat = _rezumat_dependinte(text)
-		# Buget conservator: pana la 4 octeti/caracter pentru text, inca unul
-		# pentru numele ASCII retinute, plus obiectele si legaturile din LRU.
-		# Nu mai masuram fiecare nume separat la textele intalnite o singura data.
+		# Conservative budget: up to 4 bytes/character for text, one more
+		# for retained ASCII names, plus objects and links in LRU. We no
+		# longer measure each name separately for texts encountered only once.
 		marime = 512 + 5 * len(text) + 128 * len(rezultat[0])
 		if marime <= 256 * 1024:
 			while _dependinteAnalizate and (len(_dependinteAnalizate) >= 128
@@ -231,8 +232,8 @@ def _dependinte_analizate(text):
 
 
 def din_dependinte(text, verdict=None):
-	"""verdictul dupa Depends (sau Pre-Depends): o grupa cu numai alternative Python 2 intra in v.dependinte (din 0.7.4;
-	inainte, cu DEPENDINTE_PERECHI oprit, era semn tare: Python 2)"""
+	"""verdict after Depends (or Pre-Depends): a group with only Python 2 alternatives enters v.dependencies (since 0.7.4; previously,
+	with DEPENDINTE_PERECHI disabled, it was a hard sign: Python 2)"""
 	v = verdict if verdict is not None else Verdict()
 	dependinte, python3 = _dependinte_analizate(text)
 	if DEPENDINTE_PERECHI:
@@ -250,7 +251,7 @@ def din_dependinte(text, verdict=None):
 
 
 def din_control(strofa, verdict=None):
-	"""verdictul dupa campurile din control (dict cu cheile cu litere mici, ca in Components/HdsPachete.py)"""
+	"""verdict after control fields (dict with lowercase keys, as in Components/HdsPachete.py)"""
 	v = verdict if verdict is not None else Verdict()
 	strofa = strofa or {}
 	nume = (strofa.get('package') or '').strip().lower()
@@ -264,8 +265,8 @@ def din_control(strofa, verdict=None):
 
 
 def e_python2_insusi(strofa):
-	"""strofa din lista e chiar Python 2 (python-core, python sau python2.7 cu versiunea 2.x): feedul ei e al unei
-	imagini cu Python 2"""
+	"""stanza from the list is actually Python 2 (python-core, python or python2.7 with version 2.x): its feed belongs
+	to a Python 2 image"""
 	n = (strofa.get('package') or '').strip().lower()
 	if n not in ('python-core', 'python', 'python2.7', 'python2.7-core'):
 		return False
@@ -274,15 +275,15 @@ def e_python2_insusi(strofa):
 
 
 def grup_sursa(adresa):
-	"""adresa fara ultimul dosar: sursele aceluiasi feed (all, procesorul, modelul) au acelasi grup"""
+	"""address without the last folder: sources of the same feed (all, processor, model) share the same group"""
 	a = (adresa or '').strip().rstrip('/')
 	return a.rsplit('/', 1)[0] if '/' in a.split('://', 1)[-1] else a
 
 
-# ---------------------------------------------------------------- numarul magic al fisierelor compilate
+# ---------------------------------------------------------------- magic number of compiled files
 
 def versiune_compilat(cap):
-	"""2 sau 3 dupa primii 4 octeti ai unui .pyc/.pyo (numarul magic, little endian, apoi \\r\\n); None altfel"""
+	"""2 or 3 after the first 4 bytes of a .pyc/.pyo (magic number, little endian, then \\r\\n); None otherwise"""
 	if not cap or len(cap) < 4 or cap[2:4] != b'\r\n':
 		return None
 	m = struct.unpack('<H', cap[:2])[0]
@@ -301,10 +302,10 @@ def _magic_curent():
 		return b''
 
 
-# ---------------------------------------------------------------- sursa: compilarea si importurile
+# ---------------------------------------------------------------- source: compilation and imports
 
 class _Importuri(ast.NodeVisitor):
-	"""importurile de module scoase din Python 3, in afara unui try sau a unui if (acolo e de obicei rezerva)"""
+	"""module imports removed from Python 3, outside a try or if block (usually a fallback)"""
 
 	def __init__(self):
 		self.gasite = []
@@ -334,7 +335,7 @@ class _Importuri(ast.NodeVisitor):
 					break
 
 	def visit_Attribute(self, nod):
-		# urllib.urlencode(...), urllib.quote(...) dupa "import urllib" (in Python 3 sunt in urllib.parse)
+		# urllib.urlencode(...), urllib.quote(...) after "import urllib" (in Python 3 they are in urllib.parse)
 		if isinstance(nod.value, ast.Name) and nod.value.id == 'urllib' and nod.attr in URLLIB_PY2:
 			self.gasite.append('urllib.%s' % nod.attr)
 		self.generic_visit(nod)
@@ -345,10 +346,10 @@ _lacatVerdicturi = Lock()
 
 
 def din_sursa(date, nume='plugin.py'):
-	"""(cod, detaliu) cand sursa .py (octeti) e numai pentru Python 2, altfel None. Numai se compileaza (in arbore, fara
-	sa ruleze nimic); o eroare care nu e de sintaxa (octeti nuli, recursie prea adanca) nu spune nimic."""
-	# Numai verdictul se pastreaza: arborii returnati raman independenti si pot fi schimbati de apelant.
-	# Sursele nu raman in memorie. Continutul, numele si gramatica identifica exact verificarea.
+	"""(code, detail) when .py source (bytes) is only for Python 2, otherwise None. Only compiles (in tree,
+	without running anything); a non-syntax error (null bytes, deep recursion) returns nothing."""
+	# Only the verdict is kept: returned trees remain independent and can be modified by the caller.
+	# Sources are not kept in memory. Content, name, and grammar uniquely identify the check.
 	cheie = None
 	if isinstance(date, (bytes, str)) and isinstance(nume, str):
 		amprenta = hashlib.sha256(date if isinstance(date, bytes) else date.encode('utf-8', 'surrogatepass')).digest()
@@ -358,7 +359,7 @@ def din_sursa(date, nume='plugin.py'):
 				_verdicturiSursa.move_to_end(cheie)
 				return _verdicturiSursa[cheie]
 	rezultat, arbore = din_sursa_arbore(date, nume)
-	# O eroare temporara de memorie/recursie nu este un verdict de tinut minte.
+	# A temporary memory/recursion error is not a verdict to be remembered.
 	if cheie is not None and (arbore is not None or rezultat is not None):
 		with _lacatVerdicturi:
 			_verdicturiSursa[cheie] = rezultat
@@ -368,17 +369,17 @@ def din_sursa(date, nume='plugin.py'):
 
 
 def din_sursa_arbore(date, nume='plugin.py'):
-	"""(rezultatul lui din_sursa, arborele ast sau None). HDSatelit 0.7.6 (FRZ, raportul 2150): cine mai cerceteaza arborele
-	(Components/HdsPython2Traducere.semneStatice, importurile relative implicite) il ia de aici, fara a doua analiza a aceluiasi
-	fisier (pe ARM analiza e partea scumpa: 20 s pe firul interfetei la un plugin mare)."""
+	"""(result of din_sursa, ast tree or None). HDSatelit 0.7.6 (FRZ, report 2150): whoever else researches the tree
+	(Components/HdsPython2Traducere.semneStatice, implicit relative imports) takes it from here, without a second analysis of the same file
+	(on ARM analysis is the expensive part: 20 s on the interface thread for a large plugin)."""
 	if (b'\x00' if isinstance(date, bytes) else '\x00') in date:
-		# octetii nuli dau SyntaxError de la Python 3.12 (inainte ValueError): un fisier stricat, nu cod Python 2
+		# null bytes trigger SyntaxError from Python 3.12 (previously ValueError): a corrupted file, not Python 2 code
 		return None, None
 	try:
 		with warnings.catch_warnings():
 			warnings.simplefilter('ignore')
-			# gramatica lui Python 3.13 (a receptorului), si cand ruleaza unul mai nou: Python 3.14 primeste iar
-			# "except A, B:" fara paranteze (ca un tuplu), deci vechiul "except X, e:" din Python 2 nu mai e greseala
+			# Python 3.13 grammar (of the receiver), and when a newer one runs: Python 3.14 again accepts "except
+			# A, B:" without parentheses (as a tuple), so the old "except X, e:" from Python 2 is no longer an error
 			arbore = ast.parse(date, nume, 'exec', feature_version=GRAMATICA)
 	except SyntaxError as e:
 		return (SURSA, '%s:%s' % (os.path.basename(nume), getattr(e, 'lineno', '') or '?')), None
@@ -394,10 +395,10 @@ def din_sursa_arbore(date, nume='plugin.py'):
 	return None, arbore
 
 
-# ---------------------------------------------------------------- fisierul .ipk
+# ---------------------------------------------------------------- the .ipk file
 
 class _Felie(object):
-	"""o bucata dintr-un fisier deschis (membrul data.tar.* din arhiva ar), citita in flux, pana la `marime` octeti"""
+	"""a piece of an open file (data.tar.* member from the ar archive), read in stream, up to `marime` bytes"""
 
 	def __init__(self, fh, marime):
 		self.fh = fh
@@ -414,7 +415,7 @@ class _Felie(object):
 
 
 def _dosar_plugin(cale):
-	"""'Extensions/Nume' pentru un fisier dintr-un plugin enigma2, altfel ''"""
+	"""'Extensions/Name' for a file in an enigma2 plugin, otherwise ''"""
 	m = re.search(r'/enigma2/python/Plugins/([A-Za-z0-9_]+)/([A-Za-z0-9_.\-]+)/', cale)
 	return '%s/%s' % (m.group(1), m.group(2)) if m else ''
 
@@ -431,7 +432,7 @@ _LIBPY3 = re.compile(br'libpython3\.([0-9]{1,3})[a-z]*\.so')
 
 
 def _alt_libpython3(date):
-	""""3.7" cand un .so cere libpython-ul altei versiuni de Python 3 decat a imaginii, altfel ''"""
+	""""3.7" when a .so requests the libpython of a different Python 3 version than the image's, otherwise ''"""
 	import sys
 	for m in _LIBPY3.finditer(date):
 		minor = int(m.group(1))
@@ -441,28 +442,28 @@ def _alt_libpython3(date):
 
 
 def _libpython3_acum(date):
-	"""True cand un .so cere libpython-ul chiar al imaginii"""
+	"""True when a .so requests the image's own libpython"""
 	import sys
 	return sys.version_info[0] == 3 and any(int(m.group(1)) == sys.version_info[1] for m in _LIBPY3.finditer(date))
 
 
-# 0.7.5 (MA9, TODO 06.11 05:30): un modul de extensie poarta in nume versiunea pentru care e facut
-# (modul.cpython-37m-arm-linux-gnueabihf.so, modul.cpython-314-arm-linux-gnueabihf.so). Modulele facute de Cython nu cer
-# libpython in antet, deci numele e singurul semn citit fara sa ruleze ceva; .abi3.so (ABI-ul stabil) merge pe orice 3.x.
+# 0.7.5 (MA9, TODO 06.11 05:30): an extension module carries the version it was built for in its name
+# (modul.cpython-37m-arm-linux-gnueabihf.so, modul.cpython-314-arm-linux-gnueabihf.so). Cython-built modules do not request
+# libpython in the header, so the name is the only sign read without running anything; .abi3.so (stable ABI) works on any 3.x.
 _ETICHETA_SO = re.compile(r'\.cpython-3([0-9]{1,3})[a-z]*(?:-[^/]*)?\.so$')
 
 
 def _eticheta_so(nume):
-	"""minorul din eticheta .cpython-3X a numelui unui .so ("37m" -> 7), altfel None"""
+	"""the minor from the .cpython-3X tag of a .so name ("37m" -> 7), otherwise None"""
 	m = _ETICHETA_SO.search(nume)
 	return int(m.group(1)) if m else None
 
 
 def alt_python(v):
-	""""3.7" cand pachetul are module .so facute numai pentru alt Python 3 decat al imaginii (nici unul pentru Python-ul
-	de acum, citirea neoprita la o limita), altfel ''. Un pachet cu module pentru mai multe versiuni, unul langa altul,
-	trece: la incarcare Python il alege pe al lui. Ce nu se stie nu opreste nimic. La fel (MI6 0.7.5) un plugin pus numai
-	ca .pyc al altui Python 3 (alt_python_pyc)."""
+	""""3.7" when the package has .so modules built only for a different Python 3 than the image's (none for the current Python,
+	reading not stopped at a limit), otherwise ''. A package with modules for multiple versions, side by side, passes: upon
+	loading, Python chooses its own. What is unknown does not stop anything. Likewise (MI6 0.7.5) a plugin provided only as
+	a .pyc of another Python 3 (alt_python_pyc)."""
 	if v is None or v.python2 or v.taiat:
 		return ''
 	if v.altpy and not v.py_acum:
@@ -470,7 +471,7 @@ def alt_python(v):
 	return alt_python_pyc(v)
 
 
-# primul numar magic al fiecarei versiuni de Python 3 (ca in Components/HdsAltPython.py, _MAGIC_PY3)
+# the first magic number of each Python 3 version (as in Components/HdsAltPython.py, _MAGIC_PY3)
 _MAGIC_PY3 = ((3360, 6), (3390, 7), (3400, 8), (3420, 9), (3430, 10), (3450, 11), (3500, 12), (3550, 13), (3600, 14),
 	(3650, 15))
 _INTRARI_PLUGIN = ('plugin.pyc', '__init__.pyc')
@@ -478,7 +479,7 @@ _MINOR_ACUM = sys.version_info[1]
 
 
 def _minor_magic(cap):
-	"""minorul Python 3 (6..15) dupa numarul magic al unui .pyc, altfel None"""
+	"""Python 3 minor (6..15) after the magic number of a .pyc, otherwise None"""
 	m = struct.unpack('<H', cap[:2])[0]
 	if not _MAGIC_PY3[0][0] <= m < 3700:
 		return None
@@ -491,16 +492,16 @@ def _minor_magic(cap):
 
 
 def alt_python_pyc(v):
-	""""3.13" cand intrarea unui plugin (plugin.pyc sau __init__.pyc, in afara lui __pycache__) e compilata de alt Python
-	3 si n-are plugin.py / __init__.py langa ea, iar pachetul n-are niciun .pyc al Python-ului imaginii: pluginul nu se
-	poate incarca (IPTVPlayer cu .pyc de Python 3.13, rapoartele 399305 si 796072, SF8008). Altfel ''."""
+	""""3.13" when a plugin entry (plugin.pyc or __init__.pyc, outside __pycache__) is compiled by another Python 3
+	and has no plugin.py / __init__.py next to it, and the package has no .pyc for the image's Python: the plugin
+	cannot load (IPTVPlayer with Python 3.13 .pyc, reports 399305 and 796072, SF8008). Otherwise ''."""
 	if v is None or v.python2 or v.taiat or getattr(v, 'pyc_acum', False):
 		return ''
 	for cale, ver in getattr(v, 'pyc_alt', ()):
 		if cale.rsplit('/', 1)[-1] in _INTRARI_PLUGIN and cale[:-1] not in v.surse:
-			# Sursa pentru aceste doua versiuni se recupereaza automat la
-			# incarcare (HdsPycCompat); instalarea trebuie sa ajunga pana acolo.
-			# Modulele native raman verificate separat in alt_python().
+			# Source for these two versions is recovered automatically
+			# upon loading (HdsPycCompat); installation must reach that point.
+			# Native modules remain checked separately in alt_python().
 			if ver in ('3.11', '3.12'):
 				continue
 			return ver
@@ -508,7 +509,7 @@ def alt_python_pyc(v):
 
 
 def _din_data_tar(sursa, v, inceput, timp_maxim):
-	"""parcurge data.tar (flux) si completeaza verdictul; se opreste la primul semn sigur sau la o limita"""
+	"""traverses data.tar (stream) and completes the verdict; stops at the first certain sign or at a limit"""
 	py = 0
 	magic = _magic_curent()
 	with tarfile.open(fileobj=sursa, mode='r|*') as t:
@@ -549,12 +550,11 @@ def _din_data_tar(sursa, v, inceput, timp_maxim):
 			elif nume.endswith('.so') or '.so.' in nume:
 				minor = _eticheta_so(nume)
 				if minor is not None:
-					import sys
 					if minor == sys.version_info[1]:
 						v.py_acum = True
 					elif v.altpy is None:
 						v.altpy = (nume, '3.%d' % minor)
-				# un modul Python fara eticheta (nu o biblioteca libx.so.1, nu .abi3.so, care merge pe orice Python 3)
+				# a Python module without a tag (not a libx.so.1 library, not .abi3.so, which works on any Python 3)
 				fara = not v.so_fara and minor is None and nume.endswith('.so') and not nume.endswith('.abi3.so')
 				if m.size <= _SO_OCTETI:
 					date = _citeste(t, m, _SO_OCTETI)
@@ -573,6 +573,14 @@ def _din_data_tar(sursa, v, inceput, timp_maxim):
 						v.nativ = nume
 					if fara and date[:4] == _ELF:
 						v.so_fara = nume
+					if d and cale.endswith('/Plugins/' + d + '/plugin.so') and not v.plugin_maxim:
+						try:
+							from Components.HdsAltPython import maximPythonPlugin
+						except ImportError:
+							from HdsAltPython import maximPythonPlugin
+						maxim = maximPythonPlugin(date)
+						if maxim and tuple(sys.version_info[:2]) > maxim:
+							v.plugin_maxim = maxim
 				elif not v.nativ or fara:
 					elf = _citeste(t, m, 4) == _ELF
 					if elf and not v.nativ:
@@ -580,11 +588,11 @@ def _din_data_tar(sursa, v, inceput, timp_maxim):
 					if elf and fara:
 						v.so_fara = nume
 			elif not v.nativ and '.' not in nume and m.size >= 52:
-				# un program fara extensie (exteplayer3, un ajutor al pluginului)
+				# a program without an extension (exteplayer3, a plugin helper)
 				if _citeste(t, m, 4) == _ELF:
 					v.nativ = nume
 			elif nume.endswith('.py') and not v.slabe:
-				# un semn slab nu opreste citirea: se cauta mai departe ce e facut pentru Python 3 (.pyc, .so)
+				# a weak sign does not stop reading: it searches further for what is built for Python 3 (.pyc, .so)
 				if py < _PY_MAXIM and m.size <= _PY_OCTETI:
 					py += 1
 					r = din_sursa(_citeste(t, m, _PY_OCTETI), cale)
@@ -595,9 +603,9 @@ def _din_data_tar(sursa, v, inceput, timp_maxim):
 
 
 def din_ipk(cale, verdict=None, timp_maxim=TIMP_MAXIM, cu_control=True):
-	"""verdictul unui fisier .ipk dupa control si dupa continut (arhiva ar ca la Debian sau tar.gz ca la opkg-build
-	vechi). Nimic despachetat pe disc, nimic rulat; orice eroare de citire lasa ce s-a aflat pana atunci.
-	`cu_control`=False: numai continutul (masuratorile semnelor, una cate una)."""
+	"""verdict of an .ipk file after control and content (ar archive like Debian or tar.gz like old opkg-build).
+	Nothing unpacked to disk, nothing run; any read error leaves what was found until then.
+	`cu_control`=False: content only (signature measurements, one by one)."""
 	v = verdict if verdict is not None else Verdict()
 	inceput = _ceas()
 	try:
@@ -644,23 +652,23 @@ def din_ipk(cale, verdict=None, timp_maxim=TIMP_MAXIM, cu_control=True):
 	return _incheie(v)
 
 
-# 0.7.4 (Eduard, 12.11.2026 04:51): un pachet care are numai sursa de Python 2 (numai semne slabe: sursa care nu se compileaza in
-# Python 3, importuri de module scoase) nu se mai opreste la instalare: pluginul se traduce in Python 3 la prima incarcare
-# (Components/HdsPython2Traducere.py). Semnele tari (fisiere compilate de Python 2, biblioteci legate de libpython2, dependinte
-# Python 2, feedul unei imagini cu Python 2) opresc ca inainte: acolo nu e sursa de tradus sau pachetul cere Python 2 insusi.
+# 0.7.4 (Eduard, 12.11.2026 04:51): a package that has only Python 2 source (only weak signs: source that does not compile in
+# Python 3, imports of removed modules) no longer stops at installation: the plugin is translated to Python 3 at first load
+# (Components/HdsPython2Traducere.py). Hard signs (files compiled by Python 2, libraries linked to libpython2, Python 2
+# dependencies, feed of a Python 2 image) stop as before: there is no source to translate or the package requires Python 2 itself.
 TRADUCERE_LA_INCARCARE = True
 
-# 0.7.4 (decizia 5 a lotului traducatorului, 12.11.2026): un pachet vechi al carui singur semn de Python 2 e ca cere pachete
-# Python 2 (python-core, python-twisted-web ...) se instaleaza: in locul lor se pun perechile din Python 3 (perechi(): python-X ->
-# python3-X, numele scoase sau unite -> pachetul care le are acum), cu opkg install --force-depends, apoi pluginul se traduce la
-# prima incarcare. Ce nu are pereche nu opreste instalarea: se spune omului in fereastra, iar un modul care chiar lipseste il aduce
-# la incarcare Components/HdsModuleLipsa.py. Continutul se citeste ca la orice pachet: .pyo/.pyc, .so sau dosar de Python 2 opresc.
-# Probat pe receptor (opkg cu libsolv): dupa o instalare cu --force-depends, instalarile, actualizarile si stergerile obisnuite
-# merg mai departe fara plangeri.
+# 0.7.4 (decision 5 of the translator batch, 12.11.2026): an old package whose only Python 2 sign is that it requires Python
+# 2 packages (python-core, python-twisted-web ...) installs: in their place, Python 3 pairs are used (pairs(): python-X -> python3-X,
+# removed or merged names -> the package that has them now), with opkg install --force-depends, then the plugin is translated at
+# first load. What has no pair does not stop installation: the user is notified in a window, and a truly missing module is brought
+# in at load time by Components/HdsModuleLipsa.py. Content is read as for any package: .pyo/.pyc, .so or Python 2 folder stop it.
+# Tested on receiver (opkg with libsolv): after an installation with --force-depends, regular installs, updates, and deletions
+# proceed without complaints.
 DEPENDINTE_PERECHI = True
 
-# numele pachetelor Python 2 fara pereche cu acelasi nume in Python 3 -> pachetul Python 3 care are acum modulele lor
-# (manifestul python3 din OE: argparse, ipaddress, lzma, pkgutil, re, subprocess, textwrap, zlib, urllib sunt in python3-core)
+# names of Python 2 packages without a pair with the same name in Python 3 -> the Python 3 package that now contains their
+# modules (python3 manifest in OE: argparse, ipaddress, lzma, pkgutil, re, subprocess, textwrap, zlib, urllib are in python3-core)
 PERECHI_SPECIALE = {
 	'python': 'python3-core', 'python2': 'python3-core', 'python2.7': 'python3-core', 'python-lang': 'python3-core',
 	'python-re': 'python3-core', 'python-subprocess': 'python3-core', 'python-textutils': 'python3-core',
@@ -672,7 +680,7 @@ PERECHI_SPECIALE = {
 
 
 def candidati_pereche(nume):
-	"""numele pachetelor Python 3 care pot tine locul pachetului Python 2 `nume`, in ordinea incercarii"""
+	"""names of Python packages 3 that can take the place of Python package 2 `nume`, in order of attempt"""
 	n = (nume or '').strip().lower()
 	rez = []
 	if n.startswith('libpython2'):
@@ -686,9 +694,9 @@ def candidati_pereche(nume):
 
 
 def perechi(dependinte, bune):
-	"""(perechi, fara): pentru fiecare pachet Python 2 din `dependinte`, primul candidat_pereche pentru care bune(nume) e
-	adevarat (pachetul e instalat sau vine din feedurile noastre: hotaraste cel care cheama), fara repetari; `fara`: numele
-	Python 2 fara pereche"""
+	"""(pairs, without): for each Python package 2 from `dependinte`, the first candidat_pereche for which good(name) is
+	true (the package is installed or comes from our feeds: the caller decides), without repetitions; `fara`: the Python
+	name 2 without a pair"""
 	rez, fara = [], []
 	for d in dependinte or ():
 		gasit = next((c for c in candidati_pereche(d) if bune(c)), None)
@@ -713,7 +721,7 @@ def _incheie(v):
 
 
 def _control(date):
-	"""campurile din control.tar.* (dict cu cheile cu litere mici), {} daca nu se poate citi"""
+	"""fields from control.tar.* (dict with lowercase keys), {} if unreadable"""
 	try:
 		with tarfile.open(fileobj=io.BytesIO(date), mode='r:*') as t:
 			for m in t:
@@ -744,28 +752,28 @@ def _strofa(text):
 	return cur
 
 
-# ---------------------------------------------------------------- inlocuitorul: numele candidatilor
+# ---------------------------------------------------------------- replacement: candidate names
 
-# sufixele puse de unele feeduri pachetelor vechi, respectiv celor noi
+# suffixes added by some feeds to old packages, respectively to new ones
 SUFIXE_VECHI = ('-py2', '-python2', '-py27', '-python27')
 SUFIXE_NOI = ('-py3', '-python3')
 
-# nume vechi -> nume nou (pachetul pentru Python 3 din feedurile noastre). Facut din date de unealta
-# fa_tabel_inlocuitori.py (vezi mai sus): pachetele feedurilor vechi cu Python 2 care pun plugin.py* in acelasi
-# dosar de plugin ca un pachet din feedurile noastre, sub alt nume. Acum nu e niciunul: singurul plugin
-# enigma2 din feedurile noastre (interfata web din feedul Monea Software) are in feedurile vechi acelasi nume, pe care
-# candidati() il incearca oricum; adaosurile lui din feed nu pun plugin.py in dosarul lui si nu intra in tabel.
+# old name -> new name (the package for Python 3 from our feeds). Made from data of the
+# fa_tabel_inlocuitori.py tool (see above): packages from old Python 2 feeds that put plugin.py* in the same plugin
+# folder as a package from our feeds, under a different name. Currently there are none: the only enigma2
+# plugin in our feeds (web interface from the Monea Software feed) has the same name in old feeds, which candidates()
+# tries anyway; its additions from the feed do not put plugin.py in its folder and do not enter the table.
 INLOCUITORI = {
 }
-# dosarul pluginului (din fisierul .ipk) -> pachetul nostru, din aceeasi unealta (dosarele in care pachetul nostru
-# pune plugin.py*). Acum gol: acelasi singur plugin, cu acelasi nume si in fisierele vechi (numele lui nu se
-# scrie in codul imaginii, ca orice nume strain).
+# plugin folder (from the .ipk file) -> our package, from the same tool (folders where our package puts plugin.py*).
+# Currently empty: the same single plugin, with the same name also in old files (its name is not written
+# in the image code, like any foreign name).
 DOSARE = {
 }
 
 
 def candidati(nume, dosare=()):
-	"""numele pachetelor care ar putea inlocui pachetul `nume` (fara el insusi la sfarsit), in ordinea incercarii"""
+	"""names of packages that could replace package `nume` (without itself at the end), in order of attempt"""
 	n = (nume or '').strip().lower()
 	rez = []
 

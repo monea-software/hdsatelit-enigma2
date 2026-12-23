@@ -8,12 +8,12 @@ import time
 
 SCRIPT = "/etc/init.d/hds-netguard"
 DESTINATIE = "117.78.33.205"
-# PZR0512A (TODO 05.12 10:15, AS439/AS462 pe Vu+ Ultimo 4K, AS464/AS387 pe Novaler): unealta pazita e showiframe-ul inchis
-# al placilor Dinobot, care are adresa scrisa in binar (securitate-showiframe/CONCLUZIE-SI-MASURI.md, offset 0x2b5dc). Pe
-# receptoarele cu alt showiframe (Vu+, Novaler, Dreambox...) nu are ce pazi ruta, deci nici mesajul nu are rost.
+# PZR0512A (TODO 05.12 10:15, AS439/AS462 on Vu+ Ultimo 4K, AS464/AS387 on Novaler): the guarded tool is the closed showiframe of
+# Dinobot boards, which has the address written in binary (security-showiframe/CONCLUZIE-SI-MASURI.md, offset 0x2b5dc). On receivers
+# with a different showiframe (Vu+, Novaler, Dreambox...) the route has nothing to guard, so the message is pointless.
 UNEALTA = "/usr/bin/showiframe"
 _stare = (None, None)
-_unealta = [None, None]      # [(cale, marime, mtime_ns), True/False]: citirea binarului o data, pana se schimba fisierul
+_unealta = [None, None]      # [(path, size, mtime_ns), True/False]: reading the binary once, until the file changes
 
 
 def N_(text):
@@ -24,8 +24,8 @@ TEXT = N_("The protection route for the manufacturer's video tool could not be c
 
 
 def are_unealta(cale=None):
-	"""True cand showiframe are adresa pazita (placile Dinobot), False cand fisierul exista fara ea, None cand fisierul
-	lipseste sau nu se poate citi (atunci paza ramane ca pana acum). Numai pe firul retelei (verifica)."""
+	"""True when showiframe has the guarded address (Dinobot boards), False when the file exists without it, None when the
+	file is missing or cannot be read (then the guard remains as before). Only on the network thread (check)."""
 	cale = cale or UNEALTA
 	try:
 		st = os.stat(cale)
@@ -108,8 +108,8 @@ def mesaj():
 
 
 def pentru_echipa():
-	"""Randul pentru echipa (op info din asistenta), netradus, sau "" cand paza nu are nimic de spus. Ecranul asistentei nu
-	mai arata mesajul omului (PZR0512A, TODO 05.12 08:36 AS462: omul nu are ce face cu el), deci echipa il afla de aici."""
+	"""The line for the team (op info from support), untranslated, or "" when the guard has nothing to say. The support screen no longer
+	shows the human message (PZR0512A, TODO 05.12 08:36 AS462: the human has nothing to do with it), so the team finds out from here."""
 	cand, bun = _stare
 	if bun is not False or cand is None or not 0 <= time.monotonic() - cand <= 660:
 		return ""

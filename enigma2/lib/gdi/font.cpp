@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #include <lib/gdi/font.h>
 
 #include <stdio.h>
@@ -38,7 +38,7 @@ fontRenderClass *fontRenderClass::instance;
 
 static pthread_mutex_t ftlock=HDS_MUTEX_ADAPTIV;
 
-/* Protejata de ftlock, inclusiv inainte/dupa viata unui renderer. */
+/* Protected by ftlock, including before/after the lifetime of a renderer. */
 static unsigned long long hdsFontGeneration = 1;
 
 unsigned long long fontRenderClass::getFontGeneration()
@@ -538,7 +538,9 @@ void eTextPara::setFont(const gFont *font)
 }
 
 std::string eTextPara::replacement_facename;
+std::vector<std::string> eTextPara::earlier_replacements;
 std::string eTextPara::fallback_facename;
+std::string eTextPara::arabic_facename;
 std::string eTextPara::emoji_facename;
 std::string eTextPara::emoji_color_facename;
 std::set<int> eTextPara::forced_replaces;
@@ -548,6 +550,21 @@ void eTextPara::setReplacementFont(std::string font)
 	singleLock s(ftlock);
 	if (replacement_facename != font)
 	{
+		/* HDSatelit: the font that had the role stays reachable, after the new one (see font.h); the skin setting its
+		   Replacement again takes it out of the list. A short list: each entry may cost a face lookup per missing glyph;
+		   when it is full the newest earlier entry goes, so the skin's own font (the oldest) stays. */
+		std::vector<std::string>::iterator e = std::find(earlier_replacements.begin(), earlier_replacements.end(), font);
+		if (e != earlier_replacements.end())
+			earlier_replacements.erase(e);
+		if (!replacement_facename.empty())
+		{
+			e = std::find(earlier_replacements.begin(), earlier_replacements.end(), replacement_facename);
+			if (e != earlier_replacements.end())
+				earlier_replacements.erase(e);
+			if (earlier_replacements.size() >= 8)
+				earlier_replacements.erase(earlier_replacements.begin());
+			earlier_replacements.insert(earlier_replacements.begin(), replacement_facename);
+		}
 		replacement_facename = font;
 		++hdsFontGeneration;
 	}
@@ -559,6 +576,16 @@ void eTextPara::setFallbackFont(std::string font)
 	if (fallback_facename != font)
 	{
 		fallback_facename = font;
+		++hdsFontGeneration;
+	}
+}
+
+void eTextPara::setArabicFont(std::string font)
+{
+	singleLock s(ftlock);
+	if (arabic_facename != font)
+	{
+		arabic_facename = font;
 		++hdsFontGeneration;
 	}
 }
@@ -601,6 +628,13 @@ static inline bool hdsEmojiCode(unsigned long chr)
 static inline bool hdsEmojiControl(unsigned long chr)
 {
 	return chr == 0xFE0F || chr == 0x200D;
+}
+
+static inline bool hdsArabicCode(unsigned long chr)
+{
+	return (chr >= 0x0600 && chr <= 0x06ff) || (chr >= 0x0750 && chr <= 0x077f) ||
+	       (chr >= 0x08a0 && chr <= 0x08ff) || (chr >= 0xfb50 && chr <= 0xfdff) ||
+	       (chr >= 0xfe70 && chr <= 0xfefe);
 }
 
 /* HDSatelit: the symbol blocks U+2190-2BFF (arrows, math, technical signs, enclosed numbers, box lines, blocks, geometric
@@ -655,21 +689,72 @@ bool eTextPara::hdsFallbackFace()
 
 /* Called with ftlock held. Size to the surrounding font's em and use the same
  * cursor baseline. Refresh the text faces after a possible cache eviction. */
+/* HDSatelit: the glyph of chr in the first earlier Replacement font that has it (font.h), or 0. Called with ftlock held,
+   only for a code point neither the font of the text nor the Replacement font has, so normal text pays nothing. The
+   fonts are made once per paragraph, at the first such code point. Each lookup can push a face out of the FreeType
+   cache, so the replacement face and then the face of the text are looked up again, as in hdsFallbackFace. */
+FT_UInt eTextPara::hdsEarlierReplacement(unsigned long chr, Font *&font, FT_Face &face)
+{
+	if (!current_font || earlier_replacements.empty())
+		return 0;
+	FTC_Manager manager = fontRenderClass::instance->cacheManager;
+	if (!earlier_loaded)
+	{
+		earlier_loaded = true;
+		/* oldest first: the skin's Replacement font answers before the fonts plugins registered after it, so the
+		   letters look as they did before the plugin was loaded */
+		for (std::vector<std::string>::const_reverse_iterator n(earlier_replacements.rbegin()); n != earlier_replacements.rend(); ++n)
+		{
+			ePtr<Font> f;
+			if (*n != replacement_facename && fontRenderClass::instance->getFont(f, *n, current_font->height) == 0 && f)
+				earlier_fonts.push_back(f);
+		}
+	}
+	FT_UInt index = 0;
+	for (std::vector<ePtr<Font> >::iterator f(earlier_fonts.begin()); f != earlier_fonts.end() && !index; ++f)
+	{
+		FT_Face candidate = 0;
+		if (FTC_Manager_LookupFace(manager, (*f)->scaler.face_id, &candidate) != 0 || !candidate ||
+		    FTC_Manager_LookupSize(manager, &(*f)->scaler, &(*f)->size) != 0)
+			continue;
+		index = FT_Get_Char_Index(candidate, chr);
+		if (index)
+		{
+			font = *f;
+			face = candidate;
+		}
+	}
+	if (replacement_font &&
+	    (FTC_Manager_LookupFace(manager, replacement_font->scaler.face_id, &replacement_face) != 0 ||
+	     FTC_Manager_LookupSize(manager, &replacement_font->scaler, &replacement_font->size) != 0))
+		replacement_face = 0;
+	if (FTC_Manager_LookupFace(manager, current_font->scaler.face_id, &current_face) != 0 ||
+	    FTC_Manager_LookupSize(manager, &current_font->scaler, &current_font->size) != 0)
+		return 0;
+	return index;
+}
+
 bool eTextPara::hdsEmojiFace()
 {
 	if (emoji_facename.empty() || !current_font)
 		return false;
-	FTC_Manager manager = fontRenderClass::instance->cacheManager;
 	if (!emoji_font)
 		fontRenderClass::instance->getFont(emoji_font, emoji_facename, current_font->height);
-	if (!emoji_font)
+	return hdsExtraFace(emoji_font, emoji_face);
+}
+
+bool eTextPara::hdsExtraFace(ePtr<Font> &font, FT_Face &face)
+{
+	if (!font)
 		return false;
-	if (FTC_Manager_LookupFace(manager, emoji_font->scaler.face_id, &emoji_face) != 0 ||
-	    FTC_Manager_LookupSize(manager, &emoji_font->scaler, &emoji_font->size) != 0)
+	FTC_Manager manager = fontRenderClass::instance->cacheManager;
+	bool ready = FTC_Manager_LookupFace(manager, font->scaler.face_id, &face) == 0 &&
+	             FTC_Manager_LookupSize(manager, &font->scaler, &font->size) == 0;
+	/* Even a failed size lookup may have evicted a text face. */
+	if (!ready)
 	{
-		emoji_font = 0;
-		emoji_face = 0;
-		return false;
+		font = 0;
+		face = 0;
 	}
 	if (replacement_font &&
 	    (FTC_Manager_LookupFace(manager, replacement_font->scaler.face_id, &replacement_face) != 0 ||
@@ -678,7 +763,7 @@ bool eTextPara::hdsEmojiFace()
 	if (FTC_Manager_LookupFace(manager, current_font->scaler.face_id, &current_face) != 0 ||
 	    FTC_Manager_LookupSize(manager, &current_font->scaler, &current_font->size) != 0)
 		return false;
-	return true;
+	return ready;
 }
 
 void eTextPara::setFont(Font *fnt, Font *replacement)
@@ -691,6 +776,8 @@ void eTextPara::setFont(Font *fnt, Font *replacement)
 	fallback_face=0;
 	emoji_font=0;
 	emoji_face=0;
+	earlier_fonts.clear();
+	earlier_loaded=false;
 	singleLock s(ftlock);
 
 			// we ask for replacment_font first becauseof the cache
@@ -761,6 +848,19 @@ int eTextPara::missingGlyphs(const std::string &face, const std::vector<unsigned
 				still.push_back(*i);
 		missing.swap(still);
 	}
+	/* HDSatelit: the earlier Replacement fonts too, as renderString (font.h) */
+	for (std::vector<std::string>::const_iterator n(earlier_replacements.begin()); n != earlier_replacements.end() && !missing.empty(); ++n)
+	{
+		FTC_FaceID earlier_id = *n == replacement_facename ? 0 : render->getFaceID(*n);
+		FT_Face ft_earlier = 0;
+		if (!earlier_id || FTC_Manager_LookupFace(render->cacheManager, earlier_id, &ft_earlier) != 0 || !ft_earlier)
+			continue;
+		std::vector<unsigned long> still;
+		for (std::vector<unsigned long>::const_iterator i(missing.begin()); i != missing.end(); ++i)
+			if (!FT_Get_Char_Index(ft_earlier, *i))
+				still.push_back(*i);
+		missing.swap(still);
+	}
 	if (missing.empty())
 		return 0;
 	/* HDSatelit: what the fallback font draws is not missing (renderString takes it from there); with own, only its symbols */
@@ -771,6 +871,16 @@ int eTextPara::missingGlyphs(const std::string &face, const std::vector<unsigned
 	for (std::vector<unsigned long>::const_iterator i(missing.begin()); i != missing.end(); ++i)
 		if (!have_fallback || !(own ? hdsFallbackSymbol(*i) : hdsFallbackAny(*i)) || !FT_Get_Char_Index(ft_fallback, *i))
 			still.push_back(*i);
+	/* Count the same Arabic glyphs as the renderer. Keep the subtitle own-face check strict. */
+	if (!own && !arabic_facename.empty() && std::find_if(still.begin(), still.end(), hdsArabicCode) != still.end())
+	{
+		FTC_FaceID arabic_id = render->getFaceID(arabic_facename);
+		FT_Face arabic = 0;
+		if (arabic_id && FTC_Manager_LookupFace(render->cacheManager, arabic_id, &arabic) == 0 && arabic)
+			still.erase(std::remove_if(still.begin(), still.end(), [arabic](unsigned long cp) {
+				return hdsArabicCode(cp) && FT_Get_Char_Index(arabic, cp);
+			}), still.end());
+	}
 	FTC_FaceID emoji_id = emoji_facename.empty() ? 0 : render->getFaceID(emoji_facename);
 	FT_Face ft_emoji = 0;
 	bool have_emoji = !still.empty() && emoji_id && FTC_Manager_LookupFace(render->cacheManager, emoji_id, &ft_emoji) == 0 && ft_emoji;
@@ -879,6 +989,7 @@ int eTextPara::renderString(const char *string, int rflags)
 	unsigned long newcolor = 0; /* HDSatelit: the colour codes \c and \C (see below) */
 	bool activate_newcolor = false;
 	bool activate_colorreset = false;
+	ePtr<Font> arabic_font;
 
 	for (std::vector<unsigned long>::const_iterator i(uc_visual.begin());
 		i != uc_visual.end(); ++i)
@@ -1024,11 +1135,35 @@ nprint:	isprintable=0;
 				if (replacement_face)
 					index=(rflags&RS_DIRECT)? chr : FT_Get_Char_Index(replacement_face, chr);
 
-				if (!index)
+				/* HDSatelit: then the Replacement fonts set before this one (a plugin took the role with a font without
+				   these letters: Arabic drawn from the monospaced fallback font, with gaps); no kerning across fonts */
+				Font *earlier_font = 0;
+				FT_Face earlier_face = 0;
+				if (!index && !(rflags&RS_DIRECT))
+					index = hdsEarlierReplacement(chr, earlier_font, earlier_face);
+				if (index && earlier_font)
 				{
-					/* HDSatelit: a symbol or letter neither font has comes from the fallback font; no kerning across fonts */
-					if (!(rflags&RS_DIRECT) && hdsFallbackAny(chr) && hdsFallbackFace())
-						index = FT_Get_Char_Index(fallback_face, chr);
+					previous = 0;
+					appendGlyph(earlier_font, earlier_face, index, flags, rflags);
+					previous = 0;
+				}
+				else if (!index)
+				{
+					/* Keep the theme's glyphs. Prefer proportional Arabic to the monospaced symbol fallback. */
+					FT_Face arabic_face = 0;
+					if (!(rflags&RS_DIRECT) && hdsArabicCode(chr) && !arabic_facename.empty())
+					{
+						if (!arabic_font)
+							fontRenderClass::instance->getFont(arabic_font, arabic_facename, current_font->height);
+						if (hdsExtraFace(arabic_font, arabic_face))
+							index = FT_Get_Char_Index(arabic_face, chr);
+					}
+					const bool use_arabic = index != 0;
+					if (!use_arabic)
+					{
+						if (!(rflags&RS_DIRECT) && hdsFallbackAny(chr) && hdsFallbackFace())
+							index = FT_Get_Char_Index(fallback_face, chr);
+					}
 					if (!index)
 					{
 						if (!(rflags&RS_DIRECT) && hdsEmojiCode(chr) && hdsEmojiFace())
@@ -1041,6 +1176,12 @@ nprint:	isprintable=0;
 							appendGlyph(emoji_font, emoji_face, index, as_text.count(chr) ? flags : flags | GS_EMOJI, rflags);
 							previous = 0;
 						}
+					}
+					else if (use_arabic)
+					{
+						previous = 0;
+						appendGlyph(arabic_font, arabic_face, index, flags, rflags);
+						previous = 0;
 					}
 					else
 					{
@@ -1472,6 +1613,8 @@ void eTextPara::clear()
 	fallback_face = 0;
 	emoji_font = 0;
 	emoji_face = 0;
+	earlier_fonts.clear();
+	earlier_loaded = false;
 
 	glyphs.clear();
 }

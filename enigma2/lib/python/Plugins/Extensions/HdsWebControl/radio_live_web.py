@@ -2,9 +2,9 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Radio online in playerul listei de canale: identificarea referintei este pura;
-# numai rezolva(), chemata pe un fir separat, poate cere datele pluginului RadioOnline.
-# Fluxul merge direct de la post la browser. Navigatia si tunerul nu sunt atinse.
+# Online radio in the channel list player: reference identification is pure; only
+# resolve(), called on a separate thread, can request RadioOnline plugin data. The stream
+# goes directly from the station to the browser. Navigation and tuner are untouched.
 
 import re
 import threading
@@ -32,7 +32,7 @@ def _text(value, maxim=160):
 
 
 def _url(value):
-	"""Numai HTTP(S), fara autentificare, spatii ori caractere de control."""
+	"""HTTP(S) only, no authentication, spaces or control characters."""
 	if not isinstance(value, str) or not 0 < len(value) <= 4096:
 		return None
 	if any(c.isspace() or ord(c) < 32 or ord(c) == 127 or 0xD800 <= ord(c) <= 0xDFFF for c in value) or "\\" in value:
@@ -60,8 +60,8 @@ def _referinta(ref):
 	m = _SCHEMA.match(cale)
 	if m is None:
 		return None
-	# Numele este campul de dupa URL. Colonul schemei si portul pot fi si
-	# necodificate in referinte introduse manual; restul separatorilor sunt %3a.
+	# The name is the field after the URL. Scheme colon and port can also be
+	# unencoded in manually entered references; the rest of the separators are %3a.
 	inceput_cale = cale.find("/", m.end())
 	if inceput_cale < 0:
 		inceput_cale = len(cale)
@@ -76,8 +76,8 @@ def _referinta(ref):
 		return None
 	uuid = None
 	if p.hostname.lower() in ("127.0.0.1", "localhost", "::1"):
-		# Adresa receptorului nu poate fi redata in browserul altui calculator.
-		# Singura exceptie recunoscuta se rezolva prin provider, fara GET local.
+		# The receiver address cannot be played in another computer's browser. The
+		# only recognized exception is resolved via provider, without local GET.
 		m = _UUID.match(p.path)
 		if p.hostname.lower() not in ("127.0.0.1", "localhost") or p.port != 8895 or m is None or p.query or p.fragment:
 			return None
@@ -86,7 +86,7 @@ def _referinta(ref):
 
 
 def online_ref(ref):
-	"""Referinta audio HTTP(S), fara acces la fisiere, provider, retea sau enigma2."""
+	"""HTTP(S) audio reference, no access to files, provider, network or enigma2."""
 	return _referinta(ref) is not None
 
 
@@ -95,10 +95,10 @@ def _eroare(text):
 
 
 def rezolva(ref, furnizor=None):
-	"""Datele postului pentru /api/tv-radio. NUMAI pe worker; providerul poate iesi pe retea.
+	"""Station data for /api/tv-radio. ONLY on worker; provider can go out on the network.
 
-	Argumentul optional furnizor este post_dupa_id in probele de pe PC.
-	Erorile nu contin referinta, adresa sau exceptia providerului.
+	The optional provider argument is post_dupa_id in PC tests. Errors
+	do not contain the provider reference, address or exception.
 	"""
 	if threading.current_thread() is threading.main_thread():
 		return _eroare(_t("Datele postului nu se pot citi acum."))

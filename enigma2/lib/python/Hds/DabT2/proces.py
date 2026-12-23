@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Procesul separat (releul) pornit si supravegheat din enigma2. Facut de hdsatelit.com.
+"""Separate process (relay) started and supervised from enigma2. Made by hdsatelit.com.
 
-Se foloseste eConsoleAppContainer: porneste procesul fara sa blocheze si anunta iesirea prin appClosed, in
-bucla principala a enigma2. Iesirea standard nu se citeste (ar aduna memorie); erorile merg intr-un fisier din
-/tmp care se goleste la fiecare pornire.
+Uses eConsoleAppContainer: starts the process without blocking and announces exit via appClosed, in
+the enigma2 main loop. Standard output is not read (it would accumulate memory); errors go into a file
+in /tmp that is emptied at each start.
 
-Supraveghere: daca procesul moare fara sa-l fi oprit noi, se reporneste de cel mult 3 ori intr-o fereastra de
-10 minute; a patra cadere cheama `la_renuntare`. Oprirea voita nu se numara.
+Supervision: if the process dies without us stopping it, it restarts at most 3 times in a 10-minute window;
+the fourth crash calls `la_renuntare`. Intentional stopping is not counted.
 """
 import os
 
@@ -17,19 +17,19 @@ from .limba import _
 
 REPORNIRI_MAX = 3
 FEREASTRA_S = 600
-# fereastra caderilor pe ceasul monoton: nu sare cand ora se potriveste din retea
+# crash window on monotonic clock: does not jump when time is synced from network
 _monoton = compat.monoton
 
 
 def _arunca(*date):
-    """Citeste si arunca ce scrie procesul pe tevi (nu aduna memorie)."""
+    """Reads and discards what the process writes to pipes (does not accumulate memory)."""
     return None
 
 
-# Procese oprite de noi care trebuie culese: dupa kill(), enigma2 nu le culege mereu si raman zombie (Z) sub enigma2
-# (vazut pe Viper 4K V20, releul DAB oprit la zap). Le culegem NEBLOCANT (WNOHANG), din firul principal.
+# Processes stopped by us that must be reaped: after kill(), enigma2 does not always reap them and they remain zombies (Z) under
+# enigma2 (seen on Viper 4K V20, DAB relay stopped at zap). We reap them NON-BLOCKING (WNOHANG), from the main thread.
 _de_cules = {}          # pid -> incercari ramase
-_timer_cules = [None, None]     # timerul si manierul legaturii lui (semnale-obiect: legatura tinuta cat traieste timerul)
+_timer_cules = [None, None]     # timer and its link handler (signal-object: link kept as long as the timer lives)
 
 
 def _culege():
@@ -37,7 +37,7 @@ def _culege():
         try:
             gata, _stare = os.waitpid(pid, os.WNOHANG)
         except OSError:
-            gata = pid                      # ECHILD: l-a cules deja altcineva
+            gata = pid                      # ECHILD: someone else already reaped it
         if gata == pid or _de_cules[pid] <= 1:
             _de_cules.pop(pid, None)
         else:
@@ -65,11 +65,11 @@ class Supraveghetor(object):
 
     def __init__(self, eticheta, la_repornire=None, la_renuntare=None):
         self.et = eticheta
-        self.la_repornire = la_repornire   # la_repornire(numar) dupa o repornire reusita
+        self.la_repornire = la_repornire   # la_repornire(number) after a successful restart
         self.la_renuntare = la_renuntare   # la_renuntare(mesaj)
         self.comanda = None
         self._container = None
-        self._conexiuni = []          # manierele semnalelor containerului (semnale-obiect: fara ele iesirea nu mai e anuntata)
+        self._conexiuni = []          # container signal handlers (signal-object: without them exit is no longer announced)
         self._caderi = []
         self.porniri = 0
         self.opriri = 0
@@ -78,7 +78,7 @@ class Supraveghetor(object):
         return self._container is not None
 
     def reincarca(self):
-        """Releul T2 isi schimba feed-ul in acelasi proces, in bucla lui."""
+        """T2 relay changes its feed in the same process, in its loop."""
         import signal
         semnal = getattr(signal, 'SIGHUP', None)
         if self._container is None or semnal is None:
@@ -93,7 +93,7 @@ class Supraveghetor(object):
             return False
 
     def porneste(self, comanda):
-        """Porneste comanda (sir pentru /bin/sh). Opreste intai ce rula. -> True daca a pornit."""
+        """Starts command (string for /bin/sh). Stops what was running first. -> True if it started."""
         self.opreste()
         self.comanda = comanda
         self._caderi = []
@@ -103,9 +103,9 @@ class Supraveghetor(object):
         try:
             from enigma import eConsoleAppContainer
             c = eConsoleAppContainer()
-            # manierele stau pe supraveghetor: cu semnale-obiect o legatura nepastrata nu mai anunta iesirea procesului
+            # handlers stay on the supervisor: with signal-object an unkept link no longer announces process exit
             self._conexiuni.append(compat.conecteaza(c.appClosed, self._inchis))
-            # tevile raman deschise si golite (ce scrie procesul se arunca), altfel o teava plina opreste procesul
+            # pipes remain open and emptied (what the process writes is discarded), otherwise a full pipe stops the process
             for semnal in ('dataAvail', 'stderrAvail'):
                 try:
                     self._conexiuni.append(compat.conecteaza(getattr(c, semnal), _arunca))
@@ -130,7 +130,7 @@ class Supraveghetor(object):
         compat.deconecteaza_toate(self._conexiuni)
 
     def opreste(self):
-        """Oprire voita: nu se reporneste. Sincron."""
+        """Intentional stop: does not restart. Synchronous."""
         c = self._container
         if c is None:
             return

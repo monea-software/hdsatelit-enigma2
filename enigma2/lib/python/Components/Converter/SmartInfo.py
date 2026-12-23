@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Datele reale ale transponderului, cu numele satelitului din imagine."""
+"""Actual transponder data, with the satellite name from the image."""
 from Components.Converter.Converter import Converter
 from Components.Converter import HdsCommon as C
 from Components.Converter.HdsConvertoareStraine import transponder
@@ -27,7 +27,7 @@ class SmartInfo(Converter):
 		self._gol=False
 
 	def readSatXml(self):
-		# acelasi fisier si aceleasi pozitii ca nucleul; recitit cand fisierul se schimba (HdsCommon._load_sat_xml)
+		# Same file and positions as the kernel; re-read when the file changes (HdsCommon._load_sat_xml).
 		names=C._load_sat_xml()
 		self.satNames.clear()
 		for pos,name in names.items():

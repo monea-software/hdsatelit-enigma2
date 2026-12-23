@@ -2,50 +2,50 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# extensii_web.py: "Extensii" (msgid "Plugins") in interfata web (HdsWebControl), perechea ecranului de pe televizor
-# Meniu > Extensii (Screens/PluginBrowser.py = Screens/HdsExtensii.py, entryID plugin_selection).
+# extensii_web.py: "Plugins" in web interface (HdsWebControl), the pair of the screen on TV Menu >
+# Extensions (Screens/PluginBrowser.py = Screens/HdsExtensii.py, entryID plugin_selection).
 #
-# Aceleasi file (Pe receptor, Disponibile, Instaleaza de pe stick, Surse, cautarea), aceleasi randuri cu
-# aceleasi insigne si detalii, aceleasi actiuni (instalare, actualizare, actualizeaza tot, stergere, fisier .ipk de pe
-# un disc al receptorului, sursele adaugate sau sterse, descarcarea listei, repornirea interfetei, pornirea unei
-# extensii pe televizor), din aceeasi logica: Components/HdsExtensiiLucru.py (randurile, planurile, sursele, lucrarea
-# opkg, cate una odata pentru televizor si pagina) si Components/HdsPachete.py (datele din fisierele opkg). Ce schimba
-# pachetele sau sursele se face in doi pasi (intrebarea cu acelasi sens ca pe televizor, apoi codul), numai din
-# browserul conectat. Actualizarile imaginii sunt in /updates (actualizari_web.py): aici numai legatura.
+# Same tabs (On receiver, Available, Install from stick, Sources, search), same rows with
+# same badges and details, same actions (install, update, update all, delete, .ipk file from a receiver
+# disk, added or deleted sources, list download, interface restart, starting an extension on TV),
+# from the same logic: Components/HdsExtensiiLucru.py (rows, plans, sources, opkg job, one at a time
+# for TV and page) and Components/HdsPachete.py (data from opkg files). What changes packages or sources
+# is done in two steps (question with same meaning as on TV, then code), only from the connected
+# browser. Image updates are in /updates (actualizari_web.py): here only the link.
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/extensions?fila=<id>&cauta=<text>          filele, randurile filei, lista, cautarea fisierelor, lucrarea
-#   GET  /api/extensions?progres=1                      numai lucrarea curenta, fara recitirea catalogului
-#   POST /api/extensions-install?pachet=<nume>         pas=intreaba -> intrebarea; cod=<cod> -> opkg install
-#   POST /api/extensions-update?pachet=<nume>|tot=1 la fel, opkg upgrade (tot: fila Actualizari)
-#   POST /api/extensions-delete?pachet=<nume>             la fel, opkg remove --autoremove
-#   POST /api/extensions-delete-copy?cale=<dosar>        copia dubla a unui plugin (fara pachet), dintr-o apasare (TEH0212A)
-#   POST /api/extensions-file?cale=<cale>               la fel, opkg install <fisier>; numai un fisier gasit la cautare
-#   POST /api/extensions-source-add?nume=..&adresa=..   la fel; apoi se descarca lista
-#   POST /api/extensions-source-delete?nume=<nume>         la fel; numai sursele adaugate de utilizator
-#   POST /api/extensions-source-find?pachet=<nume>         sursa deschisa a unui plugin (0.6.6): marimea si locul, pe un
-#                                                       fir; starea vine in GET /api/extensions ("sursa")
-#   POST /api/extensions-source-download?pachet=<nume>     in doi pasi (intrebarea cu marimea si locul), apoi descarcarea
-#                                                       pe stick sau disc (Components/HdsSursaPachet.py)
-#   POST /api/extensions-source-stop                    opreste descarcarea sursei (fisierul partial se sterge)
-#   GET  /api/extensions-source-file                     arhiva descarcata ultima, data browserului
-#   POST /api/extensions-restart                       la fel; repornirea interfetei (TryQuitMainloop 3)
-#   POST /api/extensions-stop                          la fel; opreste opkg numai dupa un minut fara raspuns
-#   POST /api/extensions-download-list                   opkg update
-#   POST /api/extensions-search-files?retea=0|1          cauta fisiere .ipk pe stick, disc, memorie (sau in retea)
-#   POST /api/extensions-upload?nume=<nume>.ipk             fisier din browser in /tmp, cel mult 16 MiB, octeti bruti
-#   POST /api/extensions-open?plugin=<n>&nume=<nume>  extensia instalata se deschide pe televizor (ca OK)
-#   POST /api/extensions-order?pas=sus|jos|inceput|ascunde&id=<Extensions/Dosar>   muta sau ascunde un plugin in Instalate
-#   POST /api/extensions-order?pas=arata                 arata din nou pluginurile ascunse (ca MENU pe televizor, 0.7.5)
-#   POST /api/extensions-aspect?aspect=lista|dale|meniu|comuta   Extensiile (fila Instalate) ca lista sau ca dale, ca tasta 0
-#                                                       pe televizor (DAL0912A; Components/HdsExtensiiDale.py)
-#   GET  /extensions                                      pagina
+# Routes (common gateway HdsJsonResource; requests that change something require cookie, POST, same
+#   origin, and panel CSRF): GET /api/extensions?tab=<id>&search=<text> tabs, tab rows, list, file search,
+#   job GET /api/extensions?progress=1 only current job, without re-reading catalog POST
+#   /api/extensions-install?package=<name> step=ask -> the question; code=<code> -> opkg install
+#   POST /api/extensions-update?package=<name>|all=1 same, opkg upgrade (all: Updates
+#   tab) POST /api/extensions-delete?package=<name> same, opkg remove --autoremove
+#   POST /api/extensions-delete-copy?path=<folder> double copy of a plugin (without package), from one press
+#   (TEH0212A) POST /api/extensions-file?path=<path> same, opkg install <file>; only one file found at search
+#   POST /api/extensions-source-add?name=..&address=.. same; then list is
+#   downloaded POST /api/extensions-source-delete?name=<name> same; only sources added by user
+#   POST /api/extensions-source-find?package=<name> open source of a plugin (0.6.6): size and location, on a
+#                                                       thread; status comes in GET /api/extensions
+#   ("source") POST /api/extensions-source-download?package=<name> in two steps (question with size and
+#                                                       location), then download to stick or disk
+#   (Components/HdsSursaPachet.py) POST /api/extensions-source-stop stops source download (partial file
+#   is deleted) GET /api/extensions-source-file last downloaded archive, given to browser
+#   POST /api/extensions-restart same; interface restart (TryQuitMainloop 3) POST
+#   /api/extensions-stop same; stops opkg only after one minute without response POST
+#   /api/extensions-download-list opkg update POST
+#   /api/extensions-search-files?network=0|1 searches for .ipk files on stick, disk, memory (or on
+#   network) POST /api/extensions-upload?name=<name>.ipk file from browser in /tmp, at most 16 MiB,
+#   raw bytes POST /api/extensions-open?plugin=<n>&name=<name> installed extension opens on
+#   TV (like OK) POST /api/extensions-order?step=up|down|start|hide&id=<Extensions/Folder> moves or hides
+#   a plugin in Installed POST /api/extensions-order?step=show shows hidden plugins again (like MENU on
+#   TV, 0.7.5) POST /api/extensions-aspect?aspect=list|tiles|menu|toggle Extensions (Installed tab) as list
+#                                                       or as tiles, like key 0 on TV (DAL0912A;
+#   Components/HdsExtensiiDale.py) GET /extensions page
 #
-# FIRUL: totul ruleaza pe firul enigma2 si e scurt; singurul lucru lung, citirea catalogului (fisierele opkg, cu
-# surse externe pot fi mai multi MB), se face pe un fir separat (meniu_comun_web.peFir), iar catalogul se tine minte in
-# Components/HdsExtensiiLucru.py pana la urmatoarea schimbare. opkg ruleaza ca pe televizor (Components/Ipkg.py,
-# eConsoleAppContainer, lista de argumente). Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau
-# un Mediu fals.
+# THREAD: everything runs on the enigma2 thread and is short; the only long task, reading the catalog (opkg files,
+# which can be several MB with external sources), is done on a separate thread (meniu_comun_web.peFir), and the catalog
+# is cached in Components/HdsExtensiiLucru.py until the next change. opkg runs as it does on the TV (Components/Ipkg.py,
+# eConsoleAppContainer, argument list). The file imports nothing from enigma2 on load: PC tests provide a dummy
+# environment.
 
 import os
 try:
@@ -57,16 +57,16 @@ try:
 except ImportError:
 	import HdsExtensiiDale as DL
 
-# Serverele web ale extensiilor instalate (interfeteWeb): dosarele de pluginuri in care sta modulul radacinii unui Site
+# Web servers of installed extensions (interfeteWeb): plugin folders where the root module of a Site resides.
 DOSARE_PLUGINURI = ("Extensions", "SystemPlugins")
-# dosarul acestei interfete: serverele lui nu sunt ale unei extensii
+# folder of this interface: its servers are not those of an extension.
 DOSAR_PROPRIU = os.path.basename(os.path.dirname(os.path.abspath(__file__)))
 
 ARGUMENTE = ("fila", "cauta", "pachet", "tot", "cale", "retea", "nume", "adresa", "plugin", "pas", "cod", "feed", "fel",
 	"icoana", "rezerva", "id", "aspect", "progres")
 LUNGIMI = {"cale": 1024, "adresa": 300, "cauta": 120, "nume": 120, "feed": 80, "icoana": 1024, "id": 160}
-_INCARCARE = [False]      # citirea catalogului pe fir: una singura odata
-_FISIERE = {"local": None, "retea": None}   # ultimele cautari terminate, ca ecranul: lista ramane pana vine alta
+_INCARCARE = [False]      # catalog reading on thread: only one at a time.
+_FISIERE = {"local": None, "retea": None}   # last finished searches, like the screen: list remains until another comes.
 _SEMN_FISIERE = [None]
 _URCARE = [False]
 MAX_IPK = 16 * 1024 * 1024
@@ -83,7 +83,7 @@ def _comun():
 
 
 class Mediu(object):
-	"""Ce foloseste pagina pe receptor: componenta, pluginurile, sesiunea. Probele de pe PC dau unul fals."""
+	"""What the page uses on the receiver: component, plugins, session. PC tests provide a fake one."""
 
 	def __init__(self, L=None, plugins=None, pluginuri=None, sesiune=None, ocupat=None, modSigur=None,
 			reporneste=None, peFir=None):
@@ -114,7 +114,7 @@ class Mediu(object):
 		return self._plugins
 
 	def pluginuri(self):
-		"""extensiile care se deschid: acelasi inventar ca ecranul si lista tastei albastre"""
+		"""extensions that open: same inventory as the screen and blue key list."""
 		if self._pluginuri is not None:
 			return list(self._pluginuri())
 		return self.L.pluginuriDeDeschis(self.plugins)
@@ -150,16 +150,16 @@ class Mediu(object):
 
 
 def argumente(request):
-	"""{cheie: text} numai pentru cheile stiute (fara token), cu valoarea intreaga"""
+	"""{key: text} only for known keys (without token), with integer value"""
 	rez = _comun().argumente(request, ARGUMENTE)
 	return rez
 
 
-# ------------------------------------------------------------------ starea paginii
+# ------------------------------------------------------------------ page status
 
 def _dosarExtensie(radacina):
-	"""Dosarul pluginului din care vine resursa radacina a unui server web (Plugins.Extensions.<dosar>....), sau None
-	pentru orice altceva (si pentru serverele acestei interfete)."""
+	"""Plugin folder from which the root resource of a web server comes (Plugins.Extensions.<folder>....), or
+	None for anything else (and for this interface's servers)."""
 	modul = getattr(type(radacina), "__module__", "") or ""
 	parti = modul.split(".")
 	if len(parti) < 3 or parti[0] != "Plugins" or parti[1] not in DOSARE_PLUGINURI or not parti[2]:
@@ -175,13 +175,13 @@ def _gazdaLocala(gazda):
 
 
 def interfeteWeb(selectabile=None, Port=None, Site=None, PortTls=None):
-	"""[(numele extensiei, portul)] pentru serverele web HTTP ale extensiilor instalate care asculta acum in enigma2,
-	pentru randurile din panou (plugin.py, cardul Acum pe receptor). Fara niciun nume scris aici: o extensie care isi
-	porneste interfata web in enigma2 (reactor.listenTCP cu un twisted.web.server.Site) se vede in reactor (e2reactor:
-	`selectables`), iar numele e dosarul ei de plugin, la rulare. Raman pe dinafara: serverele acestei interfete
-	(fabrica lor invelita, WrappingFactory, nu e un Site; si modulul radacinii lor), HTTPS (Port-ul TLS), cele care
-	asculta numai pe 127.0.0.1 / ::1 si orice obiect care nu e un Port deschis. Acelasi dosar si port pe IPv4 si IPv6 =
-	un singur rand. Probele de pe PC dau obiectele si clasele lor. Nu arunca: la orice eroare, lista goala."""
+	"""[(extension name, port)] for HTTP web servers of installed extensions currently listening in enigma2, for
+	rows in the panel (plugin.py, Now card on receiver). Without any name written here: an extension that starts
+	its web interface in enigma2 (reactor.listenTCP with a twisted.web.server.Site) is seen in reactor (e2reactor:
+	`selectables`), and the name is its plugin folder, at runtime. Left out: servers of this interface
+	(their wrapped factory, WrappingFactory, is not a Site; and their root module), HTTPS (TLS port), those
+	listening only on 127.0.0.1 / ::1 and any object that is not an open Port. Same folder and port on IPv4 and
+	IPv6 = one row. PC tests provide their objects and classes. Do not throw: on any error, empty list."""
 	try:
 		if Port is None or Site is None:
 			from twisted.internet import tcp
@@ -223,7 +223,7 @@ def interfeteWeb(selectabile=None, Port=None, Site=None, PortTls=None):
 
 
 def _cautariFisiere(M):
-	"""{'local': CautareIpk sau None, 'retea': ...}: cele in curs sau ultimele (ale ecranului sau ale paginii)"""
+	"""{'local': CautareIpk or None, 'network': ...}: those in progress or the latest (of the screen or the page)"""
 	rez = {}
 	for fel, retea in (("local", False), ("retea", True)):
 		c = M.P.ultima_cautare(retea)
@@ -234,7 +234,7 @@ def _cautariFisiere(M):
 
 
 def _fisiereGasite():
-	"""[FisierIpk]: cele de pe stick, disc si memorie, apoi cele din retea, ca pe televizor"""
+	"""[FisierIpk]: those on USB, disk, and memory, then those from network, like on TV."""
 	rez = []
 	for fel in ("local", "retea"):
 		c = _FISIERE[fel]
@@ -244,7 +244,7 @@ def _fisiereGasite():
 
 
 def _actualizeazaFisiere(M):
-	"""Prima lista si schimbarile de montari sau din /tmp pornesc aceeasi cautare ca pe televizor."""
+	"""First list and mount changes or from /tmp start the same search as on TV."""
 	cautari = _cautariFisiere(M)
 	semn = M.L.semnLocuriFisiere()
 	local = cautari["local"]
@@ -286,7 +286,7 @@ def _stareLucrare(L):
 
 
 def _indice(pluginuri, plugin):
-	"""locul extensiei in lista (dupa obiect: doua intrari ale aceluiasi plugin au aceeasi functie)"""
+	"""extension position in the list (by object: two entries of the same plugin have the same function)."""
 	for i, x in enumerate(pluginuri):
 		if x is plugin:
 			return i
@@ -294,7 +294,7 @@ def _indice(pluginuri, plugin):
 
 
 def _actiuni(L, catalog, fel, obj, extra, pluginuri):
-	"""butoanele randului, din aceleasi taste ca pe televizor (HdsExtensiiLucru.taste)"""
+	"""row buttons, from the same keys as on TV (HdsExtensiiLucru.taste)."""
 	rosu, verde = L.taste(catalog, fel, obj, extra, pluginuri)
 	rez = []
 	if fel == "plugin":
@@ -305,25 +305,29 @@ def _actiuni(L, catalog, fel, obj, extra, pluginuri):
 		if rosu:
 			rez.append({"f": "sterge", "text": _t(rosu), "pachet": extra.nume, "rosu": True})
 	elif fel == "indisponibil":
-		# motivul sta pe rand si in detalii; aici numai ce se poate face
+		# reason stays on the row and in details; here only what can be done.
 		if verde == "Repornește interfața":
 			rez.append({"f": "reporneste", "text": _t(verde), "principal": True})
 		elif verde == "Actualizează":
 			rez.append({"f": "actualizeaza", "text": _t(verde), "pachet": extra.nume, "principal": True})
 		if rosu == "Delete the copy":
-			# TEH0212A: copia dubla a unui plugin, stearsa dintr-o apasare, ca rosu pe televizor
+			# TEH0212A: double copy of a plugin, deleted in one press, like red on TV.
 			rez.append({"f": "sterge-copia", "text": _t(rosu), "cale": obj["path"], "rosu": True})
 		elif rosu:
 			rez.append({"f": "sterge", "text": _t(rosu), "pachet": extra.nume, "rosu": True})
 	elif fel == "pachet":
 		if verde == "Repornește interfața":
-			rez.append({"f": "reporneste", "text": _t(verde), "principal": True})
+			rez.append({"f": "reporneste", "text": _t(verde), "pachet": obj.nume, "principal": True})
 		elif verde == "Actualizează":
 			rez.append({"f": "actualizeaza", "text": _t(verde), "pachet": obj.nume, "principal": True})
+		elif getattr(obj, "plugin_lipsa", False) and not obj.se_poate_instala:
+			rez.append({"f": "ipk-local", "text": _t(verde), "principal": True})
 		elif verde == "Instalează":
+			if getattr(obj, "plugin_lipsa", False):
+				verde = "Reinstalează"
 			rez.append({"f": "instaleaza", "text": _t(verde), "pachet": obj.nume, "principal": True})
 		elif verde == L.BUTON_INLOCUITOR:
-			# pachet numai pentru Python 2 (0.6.8): butonul instaleaza direct inlocuitorul pentru Python 3
+			# package only for Python 2 (0.6.8): install button directly replaces for Python 3.
 			rez.append({"f": "instaleaza", "text": _t(verde), "pachet": L.inlocuitorRand(catalog, fel, obj, extra)[0].nume,
 				"principal": True})
 		elif verde == "Deschide":
@@ -332,10 +336,10 @@ def _actiuni(L, catalog, fel, obj, extra, pluginuri):
 				rez.append({"f": "deschide", "text": _t("Deschide pe televizor"), "plugin": _indice(pluginuri, pl),
 					"nume": pl.name or ""})
 			elif (L.deschidereFaraPlugin(catalog, obj, texte=False) or {}).get("fel") == "acces":
-				# modulul de acces: pagina modulelor (pornire, oprire, repornire), perechea ecranului de pe televizor
+				# access module: module page (start, stop, restart), pair of the TV screen.
 				rez.append({"f": "pagina", "text": _t("Module de acces"), "href": "/conditional-access", "principal": True})
 			else:
-				# intrarea pluginului din meniu (fara rand in lista pluginurilor), pe televizor
+				# plugin entry from menu (no row in plugin list), on TV.
 				rez.append({"f": "deschide-pachet", "text": _t("Deschide pe televizor"), "pachet": obj.nume})
 		if rosu:
 			rez.append({"f": "sterge", "text": _t(rosu), "pachet": obj.nume, "rosu": True})
@@ -360,7 +364,7 @@ def _actiuni(L, catalog, fel, obj, extra, pluginuri):
 		p = catalog.pachete.get(p.nume)
 		if p is not None and p.instalat:
 			rez.append({"f": "instaleaza", "text": _t("Reinstalează IPAudioPro"), "pachet": p.nume})
-	# 0.6.6: sursa deschisa a pluginului, numai cand pachetul are arhiva ei langa el in feed
+	# 0.6.6: open source of the plugin, only when the package has its archive next to it in the feed.
 	p = L.pachetCuSursa(catalog, fel, obj, extra)
 	if p is not None:
 		rez.append({"f": "sursa", "text": _t("Descarcă sursa"), "pachet": p.nume})
@@ -386,15 +390,15 @@ def _cheie(fel, obj, pluginuri):
 def _rand(M, catalog, fel, obj, extra, pluginuri):
 	try:
 		from Components import HdsVarianteExtensii as V
-	except ImportError:  # probe PC cu Components in sys.path
+	except ImportError:  # PC tests with Components in sys.path.
 		import HdsVarianteExtensii as V
 	L, P = M.L, M.P
-	# biblioteca standard, dar importata la folosire: modulele paginilor web nu importa nimic la incarcare
+	# standard library, but imported on use: web page modules import nothing on load.
 	from urllib.parse import urlencode
 	if fel == "sectiune":
 		return {"fel": fel, "titlu": P._curat(obj, 200), "numar": extra}
 	if fel == "dosar":
-		# dosarul din Disponibile (0.7.5): scriptul il deschide si il inchide in pagina, fara cerere la receptor
+		# folder from Available (0.7.5): script opens and closes it on the page, without request to receiver.
 		numar = _t("un pachet") if obj.numar == 1 else _t("%d pachete") % obj.numar
 		sub = L.cuSursa(", ".join(L.surseAlte(catalog)), numar) if obj.cheie == L.DOSAR_ALTE else numar
 		return {"fel": fel, "cheie": "dosar:" + obj.cheie, "titlu": L.numeDosar(obj.cheie), "subtitlu": P._curat(sub, 300),
@@ -428,7 +432,7 @@ def _citesteIcoana(cale):
 
 
 def _pixmapWeb(plugin):
-	"""Un descriptor poate da numai pixmap, fara un fisier al icoanei."""
+	"""A descriptor can provide only pixmap, without an icon file."""
 	try:
 		ptr = getattr(plugin, "icon", None)
 		m = ptr.size()
@@ -470,10 +474,10 @@ def imaginePlugin(fel, obj, rezerva=False):
 
 
 def icoanaWeb(arg, M):
-	"""Octetii unei icoane a unui rand instalat cunoscut, fara cale primita din browser."""
+	"""Bytes of an icon of a known installed row, without path received from browser."""
 	try:
 		from Components import HdsVarianteExtensii as V
-	except ImportError:  # probe PC cu Components in sys.path
+	except ImportError:  # PC tests with Components in sys.path.
 		import HdsVarianteExtensii as V
 	catalog = M.L.catalogLaZi()
 	if catalog is None:
@@ -499,7 +503,7 @@ def icoanaWeb(arg, M):
 
 
 def datePrincipale(M):
-	"""ce se citeste numai pe firul enigma2: pluginurile, modul sigur, opkg, repornirea ceruta, avertismentele"""
+	"""what is read only on the enigma2 thread: plugins, safe mode, opkg, requested restart, warnings."""
 	plugins = M.plugins
 	return {"pluginuri": M.pluginuri(), "mod_sigur": M.textModSigur(), "opkg": bool(M.program()),
 		"sortare_az": O.sortareExtensii(M.L),
@@ -508,7 +512,7 @@ def datePrincipale(M):
 
 
 def stare(arg, M, catalog, date=None):
-	"""Corpul lui GET /api/extensions"""
+	"""Body of GET /api/extensions."""
 	L, P = M.L, M.P
 	date = date or datePrincipale(M)
 	pluginuri = date["pluginuri"]
@@ -521,7 +525,7 @@ def stare(arg, M, catalog, date=None):
 		file.append(("cautare", _t("Căutare: %s") % cauta, len(L.randuriCautare(catalog, pluginuri, cauta, M.plugins))))
 	file += L.file(catalog, L.nrInstalate(catalog, pluginuri, M.plugins), len(fisiere) if gasite else None)
 	fila = arg.get("fila") or ("cautare" if cauta else "instalate")
-	# Surse feeduri se deschide cu butonul ei, ca pe televizor.
+	# Feed sources opens with its button, like on TV.
 	if fila == "surse":
 		file.append(L.filaSurse(catalog))
 	ids = [f[0] for f in file]
@@ -548,8 +552,8 @@ def stare(arg, M, catalog, date=None):
 	lucrare = _stareLucrare(L)
 	toate = catalog.actualizari()
 	cf = _stareCautari(M, cautari)
-	# si cat asteapta descarcarea de pe serverul de rezerva al feedului extern (HdsExtensiiLucru.treciPeRezerva, 2 s):
-	# altfel pagina ar arata eroarea primei descarcari ca rezultat
+	# and how long it waits for download from the external feed backup server (HdsExtensiiLucru.treciPeRezerva, 2 s): otherwise
+	# the page would show the error of the first download as result.
 	rezerva = L.rezervaAsteapta()
 	descarcare = L.descarcareInCurs() or rezerva
 	rezerva = rezerva or bool(descarcare and L.STARE.get("rezerva_acum"))
@@ -559,15 +563,15 @@ def stare(arg, M, catalog, date=None):
 		"file": [{"id": i, "eticheta": e, "numar": n} for i, e, n in file],
 		"fila": fila,
 		"cauta": cauta,
-		# DAL0912A: fila Instalate ca lista sau ca dale (aceeasi setare ca pe televizor) si butonul care comuta
+		# DAL0912A: Installed tab as list or tiles (same setting as on TV) and the button that toggles.
 		"aspect": stareAspect(fila, cauta),
 		"sortare_az": {"da": date['sortare_az'], "text": _t("Sortare automată A-Z"),
 			"nu": _t("Nu"), "da_text": _t("Da")} if fila == "instalate" and not cauta else None,
 		"randuri": _randuriWeb(M, catalog, fila, cauta, randuri, toateRandurile if fila != "fisiere" else [], pluginuri, date['sortare_az']),
-		# pluginurile ascunse din Instalate (0.7.5): butonul care le arata din nou
+		# hidden plugins from Installed (0.7.5): button that shows them again.
 		"text_arata": L.textArataToate(L.nrAscunse(pluginuri, M.plugins)) if fila == "instalate" and not cauta and
 			L.nrAscunse(pluginuri, M.plugins) else "",
-		# toate actualizarile, si cand filtrul arata numai o parte (butonul spune "toate", ca MENU pe televizor)
+		# all updates, even when the filter shows only a part (button says "all", like MENU on TV).
 		"tot": [o.nume for o in catalog.actualizari()] if fila in ("instalate", "actualizari") else [],
 		"filtru": filtruWeb,
 		"gol": (L.textGolDisponibile(catalog) if fila == "disponibile" else "") or _textGol(fila, cauta, conf.surse, cf, L),
@@ -579,12 +583,12 @@ def stare(arg, M, catalog, date=None):
 		"avertismente": date["avertismente"],
 		"descarcare": {"in_curs": descarcare, "rezerva": rezerva, "cod": ultima.get("cod"), "motiv": ultima.get("motiv", ""),
 			"cand": P.text_varsta(ultima.get("cand")) if ultima.get("cand") else "",
-			# ce contine lista descarcata ultima oara (0.6.6), acelasi text ca pe televizor
+			# what the last downloaded list contains (0.6.6), same text as on TV.
 			"rezumat": L.textDescarcare(catalog, ultima, ultima.get("inainte")) if ultima.get("cand") and not descarcare
 			else "", "id": int(ultima.get("cand") or 0),
 			# OPK1: dead foreign sources skipped and the wait for another opkg (live while it runs, then the result)
 			"note": list(L.STARE.get("note_descarcare") or []) if descarcare else list(ultima.get("note") or [])},
-		# Actualizeaza toate (0.6.6): din orice fila, cand sunt cel putin doua
+		# Update all (0.6.6): from any tab, when there are at least two.
 		"toate": len(toate), "text_toate": _t("Actualizează toate (%d)") % len(toate) if len(toate) >= 2 else "",
 		"cautare_fisiere": cf,
 		"max_ipk": MAX_IPK,
@@ -597,8 +601,8 @@ def stare(arg, M, catalog, date=None):
 
 
 def _randuriWeb(M, catalog, fila, cauta, randuri, toate, pluginuri, az=None):
-	"""Randurile paginii; in Instalate, randurile pluginurilor au si butoanele de mutare si ascundere (0.7.5), aceleasi ca
-	MENU pe televizor, fata de toate randurile filei (nu numai cele lasate de filtru)."""
+	"""Page rows; in Installed, plugin rows also have move and hide buttons (0.7.5), same as MENU on
+	TV, compared to all tab rows (not just those left by the filter)."""
 	L = M.L
 	az = O.sortareExtensii(L) if az is None else az
 	rez = []
@@ -614,7 +618,7 @@ def _randuriWeb(M, catalog, fila, cauta, randuri, toate, pluginuri, az=None):
 
 
 def _filtruCerut(arg):
-	"""filtrul din adresa paginii (feed=, fel=): numai litere, cifre si . _ : -"""
+	"""filter from page address (feed=, type=): only letters, digits, and . _ : -."""
 	rez = {}
 	for cheie in ("feed", "fel"):
 		v = (arg.get(cheie) or "").strip()
@@ -623,8 +627,8 @@ def _filtruCerut(arg):
 
 
 def _filtruWeb(L, catalog, toate, aratate, filtru, fila):
-	"""filtrul listei pentru pagina (aceleasi alegeri ca randul filtrului de pe televizor), sau None cand fila nu are
-	pachete si filtrul nu e activ; textele vin traduse"""
+	"""list filter for the page (same choices as the filter row on TV), or None when the tab has no packages and
+	the filter is not active; texts come translated."""
 	if not L.areFiltru(fila):
 		return None
 	total = sum(1 for r in toate if r[0] in L.RANDURI_CU_PACHET)
@@ -644,7 +648,7 @@ def _filtruWeb(L, catalog, toate, aratate, filtru, fila):
 
 
 def _stareSursa(M):
-	"""descarcarea sursei unui plugin (aceeasi ca pe televizor), cu textele gata traduse, sau None"""
+	"""plugin source download (same as on TV), with texts already translated, or None."""
 	S = M.S
 	d = S.curenta()
 	if d is None:
@@ -675,7 +679,7 @@ def _textGol(fila, cauta, surse, cf, L):
 
 
 def _catalog(M):
-	"""catalogul tinut minte sau, daca s-a schimbat ceva, citit acum (ca ecranul, la fiecare deschidere)"""
+	"""catalog remembered or, if something changed, read now (like the screen, at each opening)."""
 	c = M.L.catalogLaZi()
 	return c if c is not None else M.L.incarcaCatalog()
 
@@ -687,7 +691,7 @@ def _refuz(text):
 
 
 def _doiPasi(request, arg, actiune, tinta, intrebare, buton, detalii, fa):
-	"""pas=intreaba: intrebarea si codul; cod=<cod>: fa(); pas=renunta: nimic. Numai din browserul conectat."""
+	"""step=ask: prompt and code; code=<code>: do(); step=cancel: nothing. Only from the connected browser."""
 	C = _comun()
 	pas = arg.get("pas", "")
 	if pas == "renunta":
@@ -704,7 +708,7 @@ def _doiPasi(request, arg, actiune, tinta, intrebare, buton, detalii, fa):
 
 
 def _notaWeb(L, catalog):
-	"""nota despre sursele pachetelor, ca pe televizor (fara ghilimele)"""
+	"""note about package sources, like on TV (without quotes)."""
 	def nota(pachete):
 		externe = ["%s (%s)" % (n, a) if a else n for n, a in L.surseExterne(catalog, pachete)]
 		if not externe:
@@ -720,13 +724,15 @@ def _notaWeb(L, catalog):
 
 def _detaliiPlan(plan):
 	rez = ["%s: %s" % (a, b) if a else b for a, b in plan.get("randuri", ()) if b]
+	if plan.get("avertisment_python"):
+		rez.insert(0, plan["avertisment_python"])
 	if plan.get("nota"):
 		rez.append(plan["nota"])
 	return rez
 
 
 def _pornestePlan(request, arg, M, catalog, actiune, tinta, plan):
-	"""intrebarea planului (aceeasi ca pe televizor, in HdsExtensiiActiune), apoi lucrarea opkg"""
+	"""plan prompt (same as on TV, in HdsExtensiiActiune), then opkg work."""
 	L = M.L
 
 	def fa():
@@ -740,7 +746,7 @@ def _pornestePlan(request, arg, M, catalog, actiune, tinta, plan):
 
 
 def _inceput(request, M):
-	"""refuzurile comune actiunilor cu opkg: cheia din adresa, alta lucrare sau descarcare, imagine fara opkg"""
+	"""common refusals for opkg actions: key in address, other work or download, image without opkg."""
 	refuz = _comun().numaiBrowser(request)
 	if refuz:
 		return _refuz(refuz)
@@ -753,7 +759,7 @@ def _inceput(request, M):
 def instaleaza(arg, request, M):
 	try:
 		from Components import HdsVarianteExtensii as V
-	except ImportError:  # probe PC cu Components in sys.path
+	except ImportError:  # PC tests with Components in sys.path.
 		import HdsVarianteExtensii as V
 	nume = arg.get("pachet", "")
 	if arg.get("pas") == "renunta":
@@ -777,8 +783,8 @@ def instaleaza(arg, request, M):
 
 
 def _refuzPlan(eroare):
-	"""refuzul unui plan; 0.7.6 (EXG, TODO 15.11 07:35): cand extensia cere o versiune mai noua a imaginii, mesajul si
-	butonul spre Actualizare software (ca fereastra de pe televizor), nimic instalat pe bucati"""
+	"""plan refusal; 0.7.6 (EXG, TODO 15.11 07:35): when the extension requires a newer image version, the message
+	and button to Software Update (like the window on TV), nothing installed in pieces."""
 	rez = _refuz(eroare[0])
 	im = getattr(eroare, "imagine", None)
 	if im:
@@ -787,8 +793,8 @@ def _refuzPlan(eroare):
 
 
 def _refuzPython2(L, plan):
-	"""pachet sau fisier numai pentru Python 2 (0.6.8): nimic instalat; mesajul, motivul si inlocuitorul, cu butonul
-	lui in pagina (ca fereastra de pe televizor)"""
+	"""Python 2 only package or file (0.6.8): nothing installed; message, reason, and replacement, with its
+	button on the page (like the TV window)."""
 	parti = [plan.get("subtitlu", "")]
 	parti += ["%s: %s" % (a, b) for a, b in plan.get("randuri", ()) if a == _t("Motivul")]
 	if plan.get("nota"):
@@ -802,7 +808,7 @@ def _refuzPython2(L, plan):
 def actualizeaza(arg, request, M):
 	try:
 		from Components import HdsVarianteExtensii as V
-	except ImportError:  # probe PC cu Components in sys.path
+	except ImportError:  # PC tests with Components in sys.path.
 		import HdsVarianteExtensii as V
 	tot = arg.get("tot") == "1"
 	if arg.get("pas") == "renunta":
@@ -822,7 +828,7 @@ def actualizeaza(arg, request, M):
 	if plan is None:
 		return _refuzPlan(eroare) if eroare else _refuz(_t("Nu e nimic de actualizat. Reîncarcă pagina."))
 	if tot:
-		# codul e legat de lista vazuta: o actualizare noua aparuta intre intrebare si confirmare cere alta intrebare
+		# Code is linked to the viewed list: a new update appearing between the prompt and confirmation requires another prompt.
 		tinta = "*" + ",".join(sorted(plan["pachete"]))
 	return _pornestePlan(request, arg, M, catalog, "extensii-actualizeaza", tinta, plan)
 
@@ -845,9 +851,9 @@ def sterge(arg, request, M):
 
 
 def stergeCopia(arg, request, M):
-	"""POST /api/extensions-delete-copy?cale=<dosarul pluginului>: copia dubla a unui plugin, pusa de un panou peste un
-	plugin care e al unui pachet (TEH0212A, Components/HdsPluginDublu), stearsa dintr-o apasare, ca rosu pe televizor.
-	Se sterge numai un dosar care chiar e copie dubla (verificat din nou acolo)."""
+	"""POST /api/extensions-delete-copy?path=<plugin_folder>: a duplicate plugin copy, placed by a panel over a plugin
+	belonging to a package (TEH0212A, Components/HdsPluginDublu), deleted with one press, like red on the TV. Only a
+	folder that is truly a duplicate copy is deleted (verified again there)."""
 	from Components import HdsPluginDublu
 	ok, text = HdsPluginDublu.sterge(arg.get("cale", ""), M.plugins)
 	return {"result": ok, "message": text}
@@ -864,7 +870,7 @@ def _dosare():
 def fisier(arg, request, M):
 	try:
 		from Components import HdsVarianteExtensii as V
-	except ImportError:  # probe PC cu Components in sys.path
+	except ImportError:  # PC tests with Components in sys.path.
 		import HdsVarianteExtensii as V
 	cale = arg.get("cale", "")
 	if arg.get("pas") == "renunta":
@@ -923,7 +929,7 @@ def _numeIpk(nume):
 
 
 def _scrieIpk(nume, continut, marime, dosar="/tmp"):
-	"""Un dosar nou pentru fiecare fisier; fisierul apare in cautare numai dupa scrierea completa."""
+	"""A new folder for each file; the file appears in the search only after complete writing."""
 	import tempfile
 	from shutil import disk_usage
 	if not _numeIpk(nume):
@@ -986,7 +992,7 @@ def sursaAdauga(arg, request, M):
 		if eroare:
 			return _refuz(eroare)
 		rez = {"result": True, "message": _t("Feedul a fost adăugat.")}
-		# ca pe televizor: lista sursei noi se descarca imediat
+		# Like on the TV: the new source list is downloaded immediately.
 		if not M.L.descarcareInCurs() and not M.L.lucrareInCurs() and M.program():
 			M.L.pornesteDescarcarea()
 			rez["message"] = _t("Feedul a fost adăugat. Se descarcă lista lui.")
@@ -1029,7 +1035,9 @@ def reporneste(arg, request, M):
 	if M.L.lucrareInCurs():
 		return _refuz(_t("Așteaptă să se termine instalarea."))
 	if not (getattr(M.plugins, "restartRequired", False) or _lucrareRepornire(M.L)):
-		return _refuz(_t("Nu e nevoie de repornirea interfeței acum."))
+		catalog = M.L.catalogLaZi() if arg.get("pachet") else None
+		if catalog is None or not M.L.pluginNeincarcat(catalog.pachete.get(arg["pachet"]), M.plugins):
+			return _refuz(_t("Nu e nevoie de repornirea interfeței acum."))
 
 	def fa():
 		s = M.sesiune()
@@ -1080,8 +1088,8 @@ def _pachetCuSursa(M, catalog, nume):
 
 
 def sursaAfla(arg, request, M):
-	"""butonul Descarcă sursa (0.6.6): porneste aflarea marimii si a locului, pe un fir (ca pe televizor); pagina
-	citeste starea din GET /api/extensions si, la intrebare, cere /api/extensions-source-download"""
+	"""Download source button (0.6.6): starts finding the size and location on a thread (like on the TV); the page reads
+	the status from GET /api/extensions and, upon request, calls /api/extensions-source-download."""
 	S = M.S
 	if S.in_lucru():
 		return _refuz(_t("Se descarcă deja o sursă. Așteaptă să se termine."))
@@ -1096,7 +1104,7 @@ def sursaAfla(arg, request, M):
 
 
 def sursaDescarca(arg, request, M):
-	"""in doi pasi: intrebarea (marimea, locul) a descarcarii aflate deja, apoi pornirea ei"""
+	"""In two steps: the prompt (size, location) for the already found download, then starting it."""
 	S = M.S
 	d = S.curenta()
 	nume = arg.get("pachet", "")
@@ -1122,8 +1130,8 @@ def sursaOpreste(arg, request, M):
 
 
 def cautaFisiere(arg, request, M):
-	"""ca tasta albastra in fila Din fisier: pe stick, disc si memorie; reteaua numai la cerere (retea=1) sau daca a
-	fost deschisa inainte"""
+	"""Like the blue button in the From file tab: on stick, disk, and memory; network only on request (network=1) or if
+	it was opened before."""
 	P = M.P
 	cautari = _cautariFisiere(M)
 	if arg.get("retea") == "1":
@@ -1143,9 +1151,24 @@ def cautaFisiere(arg, request, M):
 	return {"result": True, "message": _t("Se caută fișiere .ipk pe stick, pe disc și în /tmp.")}
 
 
+def _rezultatDeschidere(s, anterior, rezultat, nume):
+	"""A callback may return None both after session.open() and without opening anything."""
+	if rezultat is not False and not hasattr(s, "current_dialog"):
+		# A session adapter without dialog tracking can only acknowledge dispatch.
+		return {"result": True, "pending": True, "message": _t("Am trimis cererea de deschidere pentru %s.") % nume}
+	dialog = getattr(s, "current_dialog", None)
+	# Session.handleScreenCrash can replace the requested screen with a warning.
+	tip = getattr(dialog, "type", None)
+	avertisment = tip is not None and tip in (getattr(dialog, "TYPE_ERROR", None), getattr(dialog, "TYPE_WARNING", None))
+	if (rezultat is False or dialog is None or dialog is anterior or avertisment or not getattr(s, "in_exec", True)
+			or not getattr(dialog, "execing", True) or not getattr(dialog, "shown", True) or not getattr(dialog, "already_shown", True)
+			or getattr(dialog, "hdsDeschidereEsuata", False) or getattr(dialog, "hdsActualizareAmanata", False)):
+		return _refuz(_t("Nu am putut confirma deschiderea extensiei %s pe receptor.") % nume)
+	return {"result": True, "message": _t("Extensia %s s-a deschis pe televizor.") % nume}
+
+
 def deschidePachet(arg, M):
-	"""OK pe un pachet instalat fara rand in lista pluginurilor: intrarea lui din meniu se deschide pe televizor (ca pe
-	televizor, Screens/HdsExtensii._deschideFaraPlugin)"""
+	"""Open the installed package's menu entry, as in Screens/HdsExtensii."""
 	nume = arg.get("pachet", "")
 	catalog = _catalog(M)
 	p = catalog.pachete.get(nume) if catalog is not None else None
@@ -1156,15 +1179,19 @@ def deschidePachet(arg, M):
 	motiv = M.ocupat(s)
 	if motiv:
 		return _refuz(motiv)
+	anterior = getattr(s, "current_dialog", None)
 	try:
-		d["functie"](s)
+		rezultat = d["functie"](s)
 	except Exception as eroare:
-		return _refuz(_t("Extensia %s nu a putut porni: %s") % (p.titlu, M.P._curat(str(eroare), 200)))
-	return {"result": True, "message": _t("Extensia %s s-a deschis pe televizor.") % p.titlu}
+		mesaj = _t("Extensia %s nu a putut porni: %s") % (p.titlu, M.P._curat(str(eroare), 200))
+		if d.get("nativ"):
+			mesaj += "\n" + M.L.notaFaraPlugin(d)
+		return _refuz(mesaj)
+	return _rezultatDeschidere(s, anterior, rezultat, p.titlu)
 
 
 def deschide(arg, request, M):
-	"""OK pe o extensie instalata: ecranul ei se deschide pe televizor"""
+	"""Invoke the regular descriptor once and check what the session actually showed."""
 	if arg.get("pachet") and not arg.get("plugin"):
 		return deschidePachet(arg, M)
 	try:
@@ -1180,6 +1207,7 @@ def deschide(arg, request, M):
 		return _refuz(motiv)
 	plugin = pluginuri[i]
 	avertismente = len(getattr(M.plugins, "warnings", None) or [])
+	anterior = getattr(s, "current_dialog", None)
 	try:
 		rezultat = plugin.deschide(s, M.L.listaCanale())
 	except Exception as eroare:
@@ -1189,11 +1217,11 @@ def deschide(arg, request, M):
 	if len(getattr(M.plugins, "warnings", None) or []) > avertismente:
 		motiv = M.L.motivDeschidere(plugin)
 		return _refuz("%s: %s" % (plugin.name, motiv) if motiv else _t("Extensia %s nu a putut porni. Mesajul e pe televizor.") % plugin.name)
-	return {"result": True, "message": _t("Extensia %s s-a deschis pe televizor.") % plugin.name}
+	return _rezultatDeschidere(s, anterior, rezultat, plugin.name)
 
 
 def ordine(arg, request, M):
-	"""Mutarea sau ascunderea unui plugin in Instalate, ori aratarea din nou a celor ascunse (MENU pe televizor, 0.7.5)"""
+	"""Moving or hiding a plugin in Installed, or showing hidden ones again (MENU on the TV, 0.7.5)."""
 	L = M.L
 	pas = arg.get("pas", "")
 	if pas in ("sortare-da", "sortare-nu"):
@@ -1218,7 +1246,7 @@ def ordine(arg, request, M):
 
 
 def _aspectMeniu():
-	"""Aspectul meniului principal asa cum se vede pe televizor (dale numai cand skinul le are, Screens/Menu.py)."""
+	"""Main menu layout as seen on the TV (tiles only when the skin has them, Screens/Menu.py)."""
 	try:
 		from Screens.Menu import aspectDale, skinulAreDale
 		return "dale" if aspectDale() and skinulAreDale() else "lista"
@@ -1227,7 +1255,7 @@ def _aspectMeniu():
 
 
 def stareAspect(fila, cauta=""):
-	"""Lista sau dale, pentru fila Instalate (DAL0912A): ce se vede, alegerea din setari si textul butonului."""
+	"""List or tiles for the Installed tab (DAL0912A): what is seen, choice from settings, and button text."""
 	if fila not in DL.FILE_GRILA or cauta:
 		return None
 	efectiv = DL.aspect(meniu=_aspectMeniu())
@@ -1236,8 +1264,8 @@ def stareAspect(fila, cauta=""):
 
 
 def aspectExtensii(arg, request, M):
-	"""POST /api/extensions-aspect: Extensiile ca lista sau ca dale, tinut minte si pe televizor (ca tasta 0 din Extensii).
-	aspect=comuta schimba ce se vede acum; lista, dale sau meniu (ca meniul principal) scriu alegerea."""
+	"""POST /api/extensions-aspect: Extensions as list or tiles, remembered on the TV (like key 0 in Extensions). aspect=toggle
+	changes what is currently seen; list, tiles, or menu (like the main menu) write the choice."""
 	v = arg.get("aspect", "")
 	if v == "comuta":
 		nou = DL.comuta(meniu=_aspectMeniu())
@@ -1251,16 +1279,16 @@ def aspectExtensii(arg, request, M):
 		else _t("Extensiile se văd acum ca listă, și pe televizor.")}
 
 
-# ------------------------------------------------------------------ rutele
+# ------------------------------------------------------------------ routes
 
 def rute(baza, resource, mediu=None):
-	"""({nume: resursa de sub /api}, {nume: resursa paginii}). `baza` e HdsJsonResource din plugin.py."""
+	"""({name: resource under /api}, {name: page resource}). `baza` is HdsJsonResource from plugin.py."""
 
 	def M():
 		return mediu if mediu is not None else Mediu()
 
 	class StareResource(baza):
-		"""GET /api/extensions: numai citire; catalogul se citeste pe un fir separat cand s-a schimbat"""
+		"""GET /api/extensions: read-only; the catalog is read on a separate thread when changed."""
 
 		def render_GET(self, request):
 			try:
@@ -1328,10 +1356,10 @@ def rute(baza, resource, mediu=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class UrcaResource(baza):
-		"""POST binar, prin poarta comuna de autentificare si CSRF; scrierea se face pe fir separat."""
+		"""Binary POST, via the common authentication and CSRF gate; writing is done on a separate thread."""
 		schimbaCeva = True
 
 		def render_GET(self, request):
@@ -1364,8 +1392,8 @@ def rute(baza, resource, mediu=None):
 		return r
 
 	class SursaFisierResource(baza):
-		"""GET /api/extensions-source-file: arhiva sursei descarcata ultima pe stick sau disc, data browserului (numai
-		fisierul descarcarii curente, nicio alta cale); trimisa pe bucati (FileSender), fara sa tina firul enigma2"""
+		"""GET /api/extensions-source-file: source archive last downloaded to stick or disk, given to the browser (only
+		the current download file, no other path); sent in chunks (FileSender), without holding the enigma2 thread."""
 
 		def render_GET(self, request):
 			try:
@@ -1498,6 +1526,7 @@ __STIL_PAGINI__
     <div class="butoane">
       <button type="button" id="lucrareReporneste" class="principal ascuns">Repornește interfața</button>
       <button type="button" id="lucrareInlocuitor" class="principal ascuns"></button>
+      <button type="button" id="lucrareSterge" class="ascuns"></button>
       <button type="button" id="opreste" class="rosu ascuns">Oprește instalarea</button>
     </div>
   </section>
@@ -1551,11 +1580,15 @@ __SCRIPT_COMUN__
 var DOSARE = {};
 var D = null, FILA = "instalate", CAUTA = "", FILA_DINAINTE = "instalate", DESCHIS = "", REDAT = "", CEAS = null, CERERE = 0, SURSA = "", LISTA_CERUTA = false, FEED = "", FEL = "", URCAT = "", URCA = false;
 var PROGRES = false;
-var FISIER_DIN_MANAGER = new URLSearchParams(window.location.search).get("fisier") || "";
+var parametriIntrare = new URLSearchParams(window.location.search);
+var FISIER_DIN_MANAGER = parametriIntrare.get("fisier") || "";
 if(FISIER_DIN_MANAGER){FILA="fisiere";URCAT=FISIER_DIN_MANAGER;}
 else {
-  CAUTA = (new URLSearchParams(window.location.search).get("cauta") || "").replace(/[\x00-\x1f\x7f]/g, " ").trim().slice(0, 40);
+  CAUTA = (parametriIntrare.get("cauta") || "").replace(/[\x00-\x1f\x7f]/g, " ").trim().slice(0, 40);
   if(CAUTA){ FILA="cautare"; $("cauta").value=CAUTA; }
+  else if(parametriIntrare.get("fila") === "disponibile" && parametriIntrare.get("fel") === "skins"){
+    FILA = "disponibile"; FEL = "skins";
+  }
 }
 function el(tip, clasa, text){ var e = document.createElement(tip); if(clasa){ e.className = clasa; } if(text !== undefined && text !== null){ e.textContent = text; } return e; }
 function programeaza(ms, complet){ if(CEAS){ clearTimeout(CEAS); CEAS = null; } if(ms){ CEAS = setTimeout(function(){ citeste(complet); }, ms); } }
@@ -1621,12 +1654,14 @@ function arataLucrarea(d){
   var pas = l.faza === "lucru" ? (l.pas || "Pornește") : ((l.rezultat || {}).stare || "");
   if(l.faza === "lucru" && l.secunde_fara_raspuns > 60){ pas = "Nu mai răspunde de un minut."; }
   $("lucrarePas").textContent = pas;
-  $("lucrarePas").classList.toggle("eroare", l.faza === "gata" && l.rezultat && !l.rezultat.reusit);
+  $("lucrarePas").classList.toggle("eroare", l.faza === "gata" && l.rezultat && (!l.rezultat.reusit || l.rezultat.propune_stergere));
   var j = $("lucrareJurnal"); j.textContent = "";
   l.jurnal.forEach(function(x){ j.appendChild(el("li", x[0] === "eroare" ? "eroare" : null, x[1])); });
   $("lucrareReporneste").classList.toggle("ascuns", !(l.faza === "gata" && l.rezultat && l.rezultat.repornire));
   var ri = l.faza === "gata" && l.rezultat && l.rezultat.inlocuitor ? l.rezultat : null, bi = $("lucrareInlocuitor");
   bi.classList.toggle("ascuns", !ri); bi.textContent = ri ? ri.textInlocuitor : ""; bi.dataset.pachet = ri ? ri.inlocuitor : "";
+  var rs = l.faza === "gata" && l.rezultat && l.rezultat.propune_stergere ? l.rezultat : null, bs = $("lucrareSterge");
+  bs.classList.toggle("ascuns", !rs); bs.textContent = rs ? rs.text_stergere : ""; bs.dataset.pachet = rs ? rs.propune_stergere : "";
   $("opreste").classList.toggle("ascuns", !l.poate_opri);
 }
 function arataSursa(d){
@@ -1755,7 +1790,7 @@ function arataRanduri(d){
   }
   if(d.aspect){
     var bAspect = el("button", null, d.aspect.buton); bAspect.type = "button"; bAspect.id = "aspectExtensii";
-    bAspect.addEventListener("click", function(){ var q = new URLSearchParams(); q.set("aspect", "comuta"); DESCHIS = ""; trimite("/api/extensions-aspect", q, false, null, true); });
+    bAspect.addEventListener("click", function(){ var q = new URLSearchParams(); q.set("aspect", "comuta"); trimite("/api/extensions-aspect", q, false, null, true); });
     var bbAspect = el("div", "butoane"); bbAspect.appendChild(bAspect); c.appendChild(bbAspect);
   }
   if((d.fila === "actualizari" || d.fila === "instalate") && d.tot.length){
@@ -1849,9 +1884,10 @@ function arata(d){ arataStare(d); arataLucrarea(d); arataSursa(d); arataFile(d);
 function actiune(a){
   var q = new URLSearchParams();
   if(a.f === "instaleaza" || a.f === "actualizeaza" || a.f === "sterge"){ q.set("pachet", a.pachet); cuConfirmare(({"instaleaza":"/api/extensions-install","actualizeaza":"/api/extensions-update","sterge":"/api/extensions-delete"})[a.f], q, dupa); }
+  else if(a.f === "ipk-local"){ $("instaleazaIpk").click(); }
   else if(a.f === "fisier"){ q.set("cale", a.cale); cuConfirmare("/api/extensions-file", q, dupa); }
   else if(a.f === "sterge-copia"){ q.set("cale", a.cale); DESCHIS = ""; trimite("/api/extensions-delete-copy", q); }
-  else if(a.f === "reporneste"){ cuConfirmare("/api/extensions-restart", q, dupaRepornire); }
+  else if(a.f === "reporneste"){ if(a.pachet){ q.set("pachet", a.pachet); } cuConfirmare("/api/extensions-restart", q, dupaRepornire); }
   else if(a.f === "sursa-sterge"){ q.set("nume", a.nume); cuConfirmare("/api/extensions-source-delete", q, dupa); }
   else if(a.f === "deschide"){ q.set("plugin", String(a.plugin)); q.set("nume", a.nume); trimite("/api/extensions-open", q); }
   else if(a.f === "deschide-pachet"){ q.set("pachet", a.pachet); trimite("/api/extensions-open", q); }
@@ -1874,6 +1910,7 @@ $("toate").addEventListener("click", function(){ var q = new URLSearchParams(); 
 $("reporneste").addEventListener("click", function(){ cuConfirmare("/api/extensions-restart", new URLSearchParams(), dupaRepornire); });
 $("lucrareReporneste").addEventListener("click", function(){ cuConfirmare("/api/extensions-restart", new URLSearchParams(), dupaRepornire); });
 $("lucrareInlocuitor").addEventListener("click", function(){ var n = $("lucrareInlocuitor").dataset.pachet; if(n){ instaleazaInlocuitor(n); } });
+$("lucrareSterge").addEventListener("click", function(){ var n = this.dataset.pachet; if(n){ actiune({f:"sterge", pachet:n}); } });
 $("inlocuitor").addEventListener("click", function(){ if(INLOCUITOR){ instaleazaInlocuitor(INLOCUITOR); } });
 $("imagine").addEventListener("click", function(){ if(IMAGINE){ location.href = IMAGINE; } });
 $("opreste").addEventListener("click", function(){ cuConfirmare("/api/extensions-stop", new URLSearchParams(), dupa); });
@@ -1921,11 +1958,11 @@ citeste();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -1993,7 +2030,7 @@ TEXTE_PAGINA = {
 		N_("Alege un fișier cu extensia .ipk."),
 		N_("Fișierul .ipk trebuie să aibă între 1 octet și 16 MiB."),
 		N_("Se încarcă fișierul..."),
-		# 0.7.4 (lotul h2 al traducerilor): textele sablonului care lipseau din lista
+		# 0.7.4 (h2 batch of translations): template texts missing from the list
 		N_("· serverul principal nu răspunde, se descarcă de pe serverul de rezervă"),
 		N_("browser deconectat"),
 	),
@@ -2001,10 +2038,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

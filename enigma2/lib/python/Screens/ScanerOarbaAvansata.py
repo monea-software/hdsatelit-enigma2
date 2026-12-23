@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Editor comun de plaje si filtre pentru cautarea oarba."""
+"""Common editor for ranges and filters for blind search."""
 from Screens.Screen import Screen
 from Components.ConfigList import ConfigListScreen
 from Components.config import ConfigSelection, ConfigInteger, ConfigYesNo, getConfigListEntry
@@ -40,7 +40,7 @@ class ScanerOarbaAvansata(Screen, ConfigListScreen):
         self.plaje=[(ConfigInteger(default=p['de_la'],limits=(1000,30000)),
                      ConfigInteger(default=p['pana_la'],limits=(1000,30000)), ConfigYesNo(default=p['activ'])) for p in d['plaje']]
         self.min=ConfigInteger(default=d['rata_min'],limits=(100,45000))
-        self.max=ConfigInteger(default=d['rata_max'],limits=(100,45000))
+        self.max=ConfigInteger(default=d['rata_max'],limits=(100,70000))
         self.pas=ConfigInteger(default=d['pas'],limits=(1,100))
         self.mod=ConfigSelection([('rapid',_('Rapid')),('precizie',_('Precizie mare')),('inteligent',_('Inteligent'))],default=d['mod'])
         self.pol={p:ConfigYesNo(default=p in d['polarizari']) for p in 'HVLR'}

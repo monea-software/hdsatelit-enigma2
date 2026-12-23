@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from Components.Console import Console
 from os import listdir as os_listdir, path as os_path
 from re import compile as re_compile

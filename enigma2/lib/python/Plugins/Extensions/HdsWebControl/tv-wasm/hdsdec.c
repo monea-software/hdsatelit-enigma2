@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 //
-// hdsdec.c: puntea dintre playerul wasm al paginii "TV in browser" (hds-worker.js) si decodoarele din libavcodec
-// (FFmpeg 8.1.3, LGPL-2.1-or-later, construit fara --enable-gpl). Compilata la WebAssembly cu emscripten 6.0.9 de
-// construieste-decodor-wasm.sh (de langa acest fisier); iesirea, hdsdec.js si hdsdec.wasm, sta gata facuta in imagine
-// (OpenEmbedded nu are emscripten). Decodoarele din imagine: mpeg1video, mpeg2video, mp2float, mp3float, ac3, h264 si
-// aac (construit cu HDS_DEC_EXTRA=h264,aac; aceeasi punte: parserul lor taie cadrele, decodorul da imaginea yuv420p si
-// sunetul float planar, ca la MPEG-2 si AC-3). Lista lor sta in decodoare.txt, langa hdsdec.wasm.
+// hdsdec.c: the bridge between the "TV in browser" page wasm player (hds-worker.js) and the libavcodec decoders
+// (FFmpeg 8.1.3, LGPL-2.1-or-later, built without --enable-gpl). Compiled at WebAssembly with emscripten 6.0.9 by
+// construieste-decodor-wasm.sh (next to this file); the output, hdsdec.js and hdsdec.wasm, stays pre-built in the image
+// (OpenEmbedded lacks emscripten). Decoders in the image: mpeg1video, mpeg2video, mp2float, mp3float, ac3, h264 and aac
+// (built with HDS_DEC_EXTRA=h264,aac; same bridge: their parser cuts frames, the decoder outputs yuv420p image and
+// float planar audio, like MPEG-2 and AC-3). Their list is in decodoare.txt, next to hdsdec.wasm.
 //
-// Ce face: primeste bucati de flux elementar (continutul PES-urilor, cu PTS-ul lor in unitati de 90 kHz, deja
-// desfacut in timp continuu de hds-worker.js), le taie in cadre cu parserul libavcodec, le decodeaza si da fiecare
-// cadru decodat paginii prin doua functii JS (Module.onVideo, Module.onAudio), cu adresele planurilor in memoria wasm.
-// Workerul copiaza datele inainte ca dec_push sa se intoarca.
-// Fara fire (pagina receptorului e http, deci fara SharedArrayBuffer) si fara libavformat (demuxul TS e in JS).
+// What it does: receives elementary stream chunks (PES content, with their PTS in 90 kHz units, already unpacked
+// into continuous time by hds-worker.js), cuts them into frames with the libavcodec parser, decodes them, and
+// passes each decoded frame to the page via two JS functions (Module.onVideo, Module.onAudio), with plane addresses in
+// wasm memory. The worker copies the data before dec_push
+// returns. No threads (receiver page is http, so no SharedArrayBuffer) and no libavformat (TS demux is in JS).
 
 #include <emscripten.h>
 #include <libavcodec/avcodec.h>
@@ -34,7 +34,7 @@ typedef struct Dec {
 	int erori;
 } Dec;
 
-// afd: Active Format Description din datele utilizatorului MPEG-2 ("DTG1"), 0-15, sau -1 cand cadrul nu are
+// afd: Active Format Description from MPEG-2 user data ("DTG1"), 0-15, or -1 when frame does not have
 EM_JS(void, js_video, (int w, int h, int fmt, uint8_t *y, uint8_t *u, uint8_t *v, int ly, int lu, int lv, double pts,
 	int flags, int sar_n, int sar_d, int matrice, int gama, int afd), {
 	Module.onVideo(w, h, fmt, y, u, v, ly, lu, lv, pts, flags, sar_n, sar_d, matrice, gama, afd);
@@ -55,7 +55,7 @@ static void da_cadrele(Dec *d)
 		AVFrame *f = d->f;
 		double pts = pts_d(f->best_effort_timestamp);
 		if (d->video) {
-			// fmt pentru JS: adancimea (8 biti) | log2 subesantionarea culorii pe orizontala << 8 | pe verticala << 12
+			// fmt for JS: depth (8 bits) | log2 horizontal color subsampling << 8 | vertical << 12
 			const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(f->format);
 			int fmt = desc ? (desc->comp[0].depth | (desc->log2_chroma_w << 8) | (desc->log2_chroma_h << 12)) : 0;
 			int flags = 0;
@@ -72,7 +72,7 @@ static void da_cadrele(Dec *d)
 			if (f->repeat_pict)
 				flags |= 8;
 			if (desc && !(desc->flags & AV_PIX_FMT_FLAG_PLANAR))
-				fmt = 0;   // numai formate planare (yuv420p / yuv422p / yuv444p); altceva JS nu deseneaza
+				fmt = 0;   // planar formats only (yuv420p / yuv422p / yuv444p); otherwise JS does not draw
 			js_video(f->width, f->height, fmt, f->data[0], f->data[1], f->data[2], f->linesize[0],
 				f->linesize[1], f->linesize[2], pts, flags, f->sample_aspect_ratio.num,
 				f->sample_aspect_ratio.den, (int)f->colorspace, (int)f->color_range, afd);
@@ -104,8 +104,8 @@ static int deschide_contextul(Dec *d)
 	return 0;
 }
 
-// nume: numele decodorului din libavcodec ("mpeg2video", "mpeg1video", "mp2float", "mp3float", "ac3", si "h264", "aac"
-// cand decodorul le are); NULL cand decodorul nu il are (hds-worker.js afla asa ce poate reda)
+// name: decoder name from libavcodec ("mpeg2video", "mpeg1video", "mp2float", "mp3float", "ac3", and "h264", "aac" when the decoder
+// has them); NULL when the decoder does not have it (hds-worker.js finds out this way what it can play)
 EMSCRIPTEN_KEEPALIVE Dec *dec_open(const char *nume, int stereo)
 {
 	const AVCodec *codec = avcodec_find_decoder_by_name(nume);
@@ -128,8 +128,8 @@ EMSCRIPTEN_KEEPALIVE Dec *dec_open(const char *nume, int stereo)
 	return d;
 }
 
-// date / lung: continutul unui PES (sau o bucata din el); pts: PTS-ul PES-ului care incepe aici, sau -1.
-// -> cate pachete au mers la decodor, sau -1 la o eroare a parserului
+// data / length: content of a PES (or a piece of it); pts: PTS of the PES starting here, or -1. ->
+// how many packets went to the decoder, or -1 on a parser error
 EMSCRIPTEN_KEEPALIVE int dec_push(Dec *d, const uint8_t *date, int lung, double pts)
 {
 	int64_t p = pts < 0 ? AV_NOPTS_VALUE : (int64_t)pts;
@@ -165,7 +165,7 @@ EMSCRIPTEN_KEEPALIVE int dec_push(Dec *d, const uint8_t *date, int lung, double 
 	return cadre;
 }
 
-// discontinuitate (salt de timp, flux reluat): parserul si decodorul o iau de la capat, fara cadrele vechi
+// discontinuity (time jump, stream resumed): parser and decoder start over, without old frames
 EMSCRIPTEN_KEEPALIVE void dec_reset(Dec *d)
 {
 	if (!d || !d->c)

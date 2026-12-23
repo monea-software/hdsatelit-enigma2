@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Paginile isi incarca resursele la prima cerere, pe firul reactorului.
+"""Pages load their resources on the first request, on the reactor thread.
 
-La pornire se leaga numai adresele. Configurarea, eTimer si obiectele enigma2
-raman pe firul principal; niciun modul de pagina nu se importa pe un lucrator.
+At boot, only addresses are bound. Configuration, eTimer and enigma2
+objects remain on the main thread; no page module is imported on a worker.
 """
 import importlib
 
@@ -22,7 +22,7 @@ def rute(nume, chei, fabrica, resource, pagini=None):
 	def citeste():
 		if not lot:
 			modul = importlib.import_module("." + nume, __package__) if __package__ else importlib.import_module(nume)
-			# Memoram numai o constructie intreaga; o eroare lasa posibila reluarea.
+			# We store only a complete construction; an error leaves resumption possible.
 			lot.append(fabrica(modul))
 		return lot[0]
 

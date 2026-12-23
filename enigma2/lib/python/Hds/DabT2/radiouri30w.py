@@ -1,10 +1,10 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Radiourile RNE directe de pe 30W, omise din PAT: SID/APID publicate de EnoSat.
+"""Direct RNE radios from 30W, omitted from PAT: SID/APID published by EnoSat.
 
-Se completeaza numai transpondere deja prezente in lamedb, cu TSID-ul potrivit.
-Nu se inventeaza un PMT PID. Cache-ul audio si dxNoDVB folosesc drumul nativ
-al serviciilor cu PID cunoscut, fara asteptarea unui SID absent din PAT.
+Only transponders already present in lamedb are completed, with the correct
+TSID. A PMT PID is not invented. Audio cache and dxNoDVB use the native
+service path with known PID, without waiting for a SID absent from PAT.
 """
 import json
 import os
@@ -37,7 +37,7 @@ def posturi(text, date=None):
 
 
 def _cache(campuri, apid):
-    # Nu inlocuieste un PID audio invatat deja din PMT sau ales de utilizator.
+    # Does not replace an audio PID already learned from PMT or chosen by the user.
     audio = ('c:01', 'c:04', 'c:12', 'c:13', 'c:14', 'c:15', 'c:16', 'c:17', 'c:20', 'c:21')
     for c in campuri:
         if c.startswith(audio):
@@ -101,22 +101,25 @@ def completeaza5(text, text4, date=None):
     linii = text.splitlines()
     if not linii or linii[0] != 'eDVB services /5/':
         raise lamedb.Stricat('antet lamedb5 necunoscut')
-    # Se sincronizeaza numai referintele radio din catalog, nu restul bazei.
+    # Keep only catalog updates in memory. The first matching row wins.
+    updates = {}
     for b in sv:
         if lamedb._cheie_sv(b[0]) not in alese or lamedb._tip_cheie(b[0]) != 2:
             continue
-        prefix = 's:' + b[0] + ','
-        index = next((i for i, r in enumerate(linii) if r.startswith(prefix)), None)
-        linie = prefix + json.dumps(b[1], ensure_ascii=False) + ',' + b[2]
-        if index is None:
-            linii.append(linie)
-        else:
-            linii[index] = linie
+        key = 's:' + b[0]
+        updates[key] = key + ',' + json.dumps(b[1], ensure_ascii=False) + ',' + b[2]
+    for i, row in enumerate(linii):
+        if not updates:
+            break
+        key, comma, _ = row.partition(',')
+        if comma and key in updates:
+            linii[i] = updates.pop(key)
+    linii.extend(updates.values())
     return '\n'.join(linii) + '\n'
 
 
 def pune(cale4=None, cale5=None):
-    """Numai de pe lucratorul cu zavorul comun al listelor; reincarcarea pe firul UI."""
+    """Only from the worker with the common list lock; reloading on the UI thread."""
     from . import lamedb
     cale4, cale5 = cale4 or lamedb.CALE4, cale5 or lamedb.CALE5
     vechi = lamedb._citeste(cale4)

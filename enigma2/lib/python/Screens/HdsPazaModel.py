@@ -2,37 +2,37 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsPazaModel.py (ecranul): diagnosticul pornirii pe televizor (Components/HdsDiagnostic.py). Apare singur, in locul
-# interfetei, numai cand pornirea nu reuseste: imaginea ruleaza pe alt receptor decat cel pentru care e construita, sau
-# amprenta receptorului nu se poate citi (Components/HdsPazaModel.py). Garda din enigma2.sh a oprit deja carligul
-# trusei; showiframe (el da imaginea pe HDMI si drumul tastelor telecomenzii) l-a pornit numai daca stie ca nu scrie
-# nimic pe receptor (cu UPD_PATH-ul etichetei pus in /proc/stb/info/upd_path, vezi garda). Cand showiframe nu a pornit,
-# pe un receptor adevarat e posibil ca ecranul sa nu se vada; aceleasi date raman in interfata web (/protection-model), iar
-# codul pe afisajul din fata.
-# Cand receptorul porneste normal, ecranul nu apare; acelasi ecran se deschide din Meniu > Informatii despre sistem >
-# Diagnosticul pornirii (HdsDiagnosticPornire), unde OK si EXIT il inchid.
+# HdsPazaModel.py (screen): boot diagnosis on TV (Components/HdsDiagnostic.py). Appears automatically, instead of the
+# interface, only when boot fails: image runs on a different receiver than the one it is built for, or receiver fingerprint
+# cannot be read (Components/HdsPazaModel.py). The guard from enigma2.sh has already stopped the kit hook; showiframe
+# (it provides the image on HDMI and remote control key path) started it only if it knows it writes nothing to the
+# receiver (with label's UPD_PATH set in /proc/stb/info/upd_path, see guard). When showiframe hasn't started, on a
+# real receiver it is possible the screen is not visible; same data remains in web interface (/protection-model), and code
+# on the front display. When
+# the receiver boots normally, the screen does not appear; the same screen opens from Menu > System Information
+# > Boot diagnosis (HdsDiagnosticPornire), where OK and EXIT close it.
 #
-# Gandit pentru o poza facuta televizorului cu telefonul: de sus in jos titlul si software-ul, codul principal mare in
-# caseta din dreapta sus, ce inseamna codul, tabelul cu ce a citit receptorul fata de ce cere software-ul (cate un rand
-# pe cheie, valoarea colorata dupa stare si codul randului), apoi rugamintea (poza spre forum sau spre
-# contact@hdsatelit.com), adresa paginii web, ce poate face omul si codul QR (adresa paginii web; fara adresa in retea,
-# un e-mail spre noi cu codul in subiect). Pe televizor nu intra listele de partitii (numai numarul si prima diferenta)
-# si nici jurnalele: ele sunt in pagina web. Adresa se afla fara sa se trimita nimic in retea; cat timp reteaua nu are
-# inca adresa, se incearca din nou la 5 s, iar codul QR se deseneaza din nou cand vine adresa.
+# Designed for a photo taken of the TV with a phone: from top to bottom title and software, main code large in the top
+# right box, what the code means, table with what the receiver read versus what the software requires (one row per key,
+# value colored by status and row code), then the request (photo to forum or to contact@hdsatelit.com),
+# web page address, what the user can do, and QR code (web page address; without network address, an email to us with
+# the code in the subject). Partition lists (only number and first difference) and logs do not enter the TV screen: they
+# are on the web page. The address is found without sending anything to the network; while the network doesn't have
+# an address yet, it tries again at 5 s, and the QR code is redrawn when the address arrives.
 #
-# Fereastra pornirii nu se inchide: OK si EXIT nu fac nimic (interfata nu porneste mai departe pe alt receptor). Tasta
-# de pornire trece prin actiunile globale din mytest.py (PowerKey), care cer ALLOW_SUSPEND: apasarea scurta duce in
-# standby (sau opreste, dupa setare), iar cea lunga face ce spune setarea ei, pe acelasi drum ca pe InfoBar.
+# Boot window does not close: OK and EXIT do nothing (interface does not proceed on a different receiver). Power button
+# goes through global actions in mytest.py (PowerKey), which require ALLOW_SUSPEND: short press leads to standby
+# (or off, depending on setting), and long press does what its setting says, on the same path as on InfoBar.
 #
-# Skinul: facut la deschidere dupa marimea ecranului (asezarea e gandita pe 1920x1080) si dupa randuri (culoarea
-# fiecarei valori), numai cu fontul „Regular” si culori scrise direct, ca sa arate la fel in orice skin. Ecranul cauta
-# numele NUME_SKIN, pe care niciun skin nu il are: skinurile de dinainte (si skinul cu care se construieste o arhiva
-# alfa) au o forma veche <screen name="HdsPazaModel">, numai cu titlul si o fraza, care altfel ar avea intaietate. Valorile au 36 px la 1920x1080, codul 112 px; lungimile sunt masurate pe cele 13 limbi.
+# Skin: resized at opening based on screen size (layout designed for 1920x1080) and rows (color of each value),
+# using only the "Regular" font and hardcoded colors to ensure consistency across any skin. The screen searches for the
+# name NUME_SKIN, which no skin contains: previous skins (and the skin used to build an alpha archive) use an old form
+# <screen name="HdsPazaModel">, containing only the title and a phrase, which would otherwise take precedence. Values are 36 px at 1920x1080, code is 112 px; lengths are measured based on the 13 languages.
 #
-# HdsPazaModelRefuz: fereastra refuzului unui pachet in actualizarea din meniu (Screens/HdsSoftwareUpdate.py); textul
-# simplu sus, randurile tehnice mai mic, dedesubt, si OK sau EXIT o inchide. HdsPazaModelIntrebare: intrebarile aceluiasi
-# ecran (verificarea pachetului, ultima confirmare), cu „Da” / „Nu” alese cu sagetile si OK. Fereastra de mesaj a
-# skinului HDSatelit are loc numai pentru trei randuri, iar aceste texte au mai multe.
+# HdsPazaModelRefuz: package refusal window during menu update (Screens/HdsSoftwareUpdate.py); plain text at the
+# top, technical rows smaller below, and OK or EXIT closes it. HdsPazaModelIntrebare: questions on the same screen
+# (package verification, final confirmation), with "Yes" / "No" selected via arrow keys and OK. The skin
+# message window HDSatelit only has room for three rows, and these texts have more.
 
 from enigma import eTimer, getDesktop
 
@@ -42,7 +42,7 @@ from Components.MenuList import MenuList
 from Components.Sources.StaticText import StaticText
 try:
 	from Components.Sources.CanvasSource import CanvasSource
-except ImportError:  # probele de pe PC fara Canvas
+except ImportError:  # tests on PC without Canvas
 	CanvasSource = None
 
 
@@ -53,12 +53,12 @@ def _(text):
 
 PAGINA_WEB = "/protection-model"
 PORT_WEB_IMPLICIT = 80
-# portul pe care asculta interfata web, scris de HdsWebControl la pornire (8080 cand 80 era ocupat)
+# port the web interface listens on, written by HdsWebControl at boot (8080 when 80 was occupied)
 CALE_PORT_ACUM = "/var/run/hdswebcontrol.port"
 INTERVAL_ADRESA_MS = 5000
 INCERCARI_ADRESA = 36
 
-# culorile (0x00RRGGBB in skin): fundalul, chihlimbarul casetei codului, etichetele, valorile dupa stare
+# colors (0x00RRGGBB in skin): background, code box amber, labels, values by status
 FUNDAL = "#00101828"
 CHIHLIMBAR = "#00f5b83d"
 TEXT = "#00f2f4f8"
@@ -70,12 +70,12 @@ CULORI_STARE = {
 	"avertisment": "#00f5b83d",
 	"info": "#00f2f4f8",
 }
-# cate semne incap in coloanele valorilor (36 px, fontul Regular al skinului HDSatelit: ~19,5 px pe semn)
+# how many characters fit in value columns (36 px, skin Regular font HDSatelit: ~19,5 px per character)
 MAX_CITIT = 32
 MAX_CERUT = 29
 RANDURI_MAX = 9
-# numele cautat in skinuri: niciun skin nu il are, deci enigma2 ia mereu skinul facut aici (forma veche
-# <screen name="HdsPazaModel"> din skinurile de dinainte, cu titlu si o fraza, nu se mai foloseste)
+# name searched in skins: no skin has it, so enigma2 always takes the skin made here (the old form
+# <screen name="HdsPazaModel"> from previous skins, with title and a phrase, is no longer used)
 NUME_SKIN = "HdsDiagnosticPornireEcran"
 
 
@@ -89,9 +89,9 @@ def _scara(latime, inaltime):
 
 
 def skinEcran(latime, inaltime, stari=None, cu_cod=True, cu_qr=True):
-	"""Skinul pe tot ecranul, socotit pentru `latime` x `inaltime` (asezarea e gandita pe 1920x1080). `stari`: starea
-	fiecarui rand al tabelului (culoarea valorii citite; cel mult RANDURI_MAX); cu_cod: caseta codului; cu_qr: locul
-	codului QR (numai cand exista CanvasSource)."""
+	"""Full-screen skin, calculated for `latime` x `inaltime` (layout designed on 1920x1080). `stari`: status
+	of each table row (color of read value; at most RANDURI_MAX); cu_cod: code box; cu_qr: QR code
+	location (only when CanvasSource exists)."""
 	x, y = _scara(latime, inaltime)
 	stari = list(stari or [])[:RANDURI_MAX]
 	stari += ["info"] * (RANDURI_MAX - len(stari))
@@ -140,7 +140,7 @@ def skinEcran(latime, inaltime, stari=None, cu_cod=True, cu_qr=True):
 
 
 def portWeb():
-	"""Portul pe care asculta interfata web (CALE_PORT_ACUM), apoi setarea pluginului HdsWebControl, apoi cel implicit"""
+	"""Port the web interface listens on (CALE_PORT_ACUM), then the HdsWebControl plugin setting, then the default one"""
 	try:
 		with open(CALE_PORT_ACUM, encoding="ascii") as f:
 			port = int(f.read(16).strip())
@@ -156,8 +156,8 @@ def portWeb():
 
 
 def adresaIp():
-	"""Adresa IPv4 a receptorului in reteaua locala, sau "". Intai interfata rutei implicite (un connect UDP numai
-	alege ruta, nu trimite nimic), apoi eth0 si wlan0 citite din nucleu (SIOCGIFADDR)."""
+	"""IPv4 address of the receiver on the local network, or "". First the default route interface (a UDP connect only
+	chooses the route, sends nothing), then eth0 and wlan0 read from the kernel (SIOCGIFADDR)."""
 	import socket
 	ip = ""
 	try:
@@ -191,7 +191,7 @@ def adresaIp():
 
 
 def adresaWeb(ip=None, port=None):
-	"""http://<ip>[:port]/protection-model, sau "" cat timp receptorul nu are adresa in retea"""
+	"""http://<ip>[:port]/protection-model, or "" while the receiver has no network address"""
 	ip = adresaIp() if ip is None else ip
 	if not ip:
 		return ""
@@ -200,19 +200,22 @@ def adresaWeb(ip=None, port=None):
 
 
 def textNota(adresa):
-	"""Randul cu adresa paginii web (Components/HdsDiagnostic.textAdresa)"""
+	"""Row with web page address (Components/HdsDiagnostic.textAdresa)"""
 	from Components import HdsDiagnostic
 	return HdsDiagnostic.textAdresa(adresa)
 
 
 def texte(verdict, adresa="", din_meniu=False, limba=None, cale_setari=None, dosar_po=None):
-	"""Textele ecranului din verdictul lui Components.HdsPazaModel.verdict(): {titlu, software, cod, mesaj, rugaminte,
-	nota, cefaci, coduri, randuri (pentru televizor)}"""
+	"""Screen texts from Components.HdsPazaModel.verdict(): {title, software, code, message, request,
+	note, whattodo, codes, rows (for TV)}"""
 	from Components import HdsDiagnostic as D
 	from Components import HdsPazaModel as M
 	D.pregatesteLimba(limba, cale_setari, dosar_po)
 	coduri = D.coduri(verdict)
 	cod = coduri[0] if coduri else ""
+	nota_model = ""
+	if not cod and verdict.get("stare") == M.STARE_POTRIVIT:
+		nota_model = M.avertizareTrio(verdict.get("reguli"), verdict.get("amprenta"))
 	if din_meniu:
 		titlu = _(D.TITLU_MENIU)
 	else:
@@ -221,6 +224,8 @@ def texte(verdict, adresa="", din_meniu=False, limba=None, cale_setari=None, dos
 		mesaj = D.textCod(cod)
 		if len(coduri) > 1:
 			mesaj += " " + _("Alte coduri: %s.") % ", ".join(coduri[1:])
+	elif nota_model:
+		mesaj = nota_model
 	elif verdict.get("stare") == M.STARE_POTRIVIT and verdict.get("avertismente"):
 		mesaj = _("Pornirea a reușit. Câteva valori diferă de cele așteptate: modelul nu este încă confirmat.")
 	elif verdict.get("stare") == M.STARE_POTRIVIT:
@@ -232,13 +237,15 @@ def texte(verdict, adresa="", din_meniu=False, limba=None, cale_setari=None, dos
 	else:
 		cefaci = D.ceFaci()
 		if verdict.get("stare") == M.STARE_NEPOTRIVIT:
-			# modelul citit are pagina lui (Components/HdsPazaModel.MODELE_PLACI): dupa codul diagnosticului, mesajul
-			# numeste receptorul, iar ce faci duce la imaginea lui
+			# the read model has its own page (Components/HdsPazaModel.MODELE_PLACI): after the diagnostic code, the message
+			# names the receiver, and whattodo leads to its image
 			a = verdict.get("amprenta_verdict") or verdict.get("amprenta") or {}
 			pagina = M.paginaModel(a)
 			if pagina:
 				mesaj += " " + M.textAlTau(a, verdict.get("reguli"), verdict.get("nepotriviri"))
 				cefaci = _("Imaginea pentru receptorul tău și pașii de instalare: %s") % pagina
+			elif not M.marcaRecuperare(a, verdict.get("reguli")):
+				cefaci = M.mesajFaraScriere() + " " + M.recuperareGenerica()
 	if D.notaSlot(verdict):
 		cefaci = D.notaSlot(verdict) + " " + cefaci
 	return {"titlu": titlu, "software": D.software(verdict), "cod": cod, "coduri": coduri, "mesaj": mesaj,
@@ -247,31 +254,31 @@ def texte(verdict, adresa="", din_meniu=False, limba=None, cale_setari=None, dos
 
 
 def textePornire(verdict, radacina=None):
-	"""PMA6 (GRA, TODO 18.11 05:25): propozitiile pornirii cu nucleul altui loc, aceleasi ca pe pagina web /protection-model
-	(Components/HdsDiagnostic.pornireAmestecata si textePornireAmestecata, chemate la fel ca paza_model_web); [] cand
-	pornirea e potrivita sau verificarea nu se aplica. Citeste fisierele pornirii: numai pe firul separat."""
+	"""PMA6 (GRA, TODO 18.11 05:25): boot sentences with another location's kernel, same as on web page /protection-model
+	(Components/HdsDiagnostic.pornireAmestecata and textePornireAmestecata, called like paza_model_web); []
+	when boot is suitable or verification doesn't apply. Reads boot files: only on separate thread."""
 	from Components import HdsDiagnostic as D
 	from Components import HdsPazaModel as M
 	stare = (verdict or {}).get("stare")
 	if stare == getattr(M, "STARE_NU_SE_APLICA", "nu-se-aplica"):
 		return []
-	# drumul din meniu spre locul bun numai cand paza a trecut, ca pe pagina web
+	# menu path to the right place only when guard has passed, like on the web page
 	return D.textePornireAmestecata(D.pornireAmestecata(radacina), interfata=stare == getattr(M, "STARE_POTRIVIT", "potrivit"))
 
 
 def puneTextePornire(texte_ecran, propozitii):
-	"""(camp, text) pentru propozitiile pornirii amestecate: dupa fraza codului, in locul rugamintii (poza nu mai e
-	ceruta), ca pe pagina de rezerva (tools/hds-rezerva-ecran.py); None fara propozitii. Masurat cu fontul skinului: in
-	romana propozitiile unei porniri (amestecul si nucleul strain, sau amestecul si drumul din meniu) iau 2 randuri din cele
-	2 ale campului."""
+	"""(field, text) for mixed boot sentences: after the code phrase, instead of the request (photo no longer
+	required), like on the backup page (tools/hds-rezerva-ecran.py); None without sentences. Measured with
+	skin font: in Romanian, boot sentences (mix and foreign kernel, or mix and menu path) take 2 rows out of the
+	2 field rows."""
 	if not propozitii:
 		return None
 	return "rugaminte", " ".join(propozitii)
 
 
 def textePazaVechi(verdict, adresa="", din_meniu=False):
-	"""Rezerva lui texte(), daca diagnosticul cade (verdict neasteptat): mesajul pazei de model ca inainte, fara cod
-	si fara tabel, ca ecranul sa se vada oricum"""
+	"""Backup for texts(), if diagnostic fails (unexpected verdict): model guard message as before, without code and
+	without table, so the screen is visible anyway"""
 	titlu, fraze, tehnice = "", [], []
 	try:
 		from Components import HdsPazaModel as M
@@ -289,7 +296,7 @@ def textePazaVechi(verdict, adresa="", din_meniu=False):
 
 
 def deseneazaQr(ecran, sursa, text):
-	"""Codul QR al textului pe CanvasSource-ul `sursa` (marimea din widget), sau locul gol. -> True daca s-a desenat"""
+	"""QR code of the text on CanvasSource's `sursa` (size from widget), or empty space. -> True if drawn"""
 	try:
 		c = ecran[sursa]
 	except (KeyError, TypeError):
@@ -315,7 +322,7 @@ def deseneazaQr(ecran, sursa, text):
 
 
 def skinRefuz(latime, inaltime):
-	"""Fereastra refuzului, in mijlocul ecranului, socotita pentru `latime` x `inaltime` (asezarea pe 1920x1080)."""
+	"""Refusal window, in the middle of the screen, calculated for `latime` x `inaltime` (layout on 1920x1080)."""
 	x, y = _scara(latime, inaltime)
 	fl, fh = x(1400), y(800)
 	return """
@@ -335,15 +342,15 @@ def skinRefuz(latime, inaltime):
 
 
 def texteRefuz(text):
-	"""(mesaj, tehnic) din textul lui Components.HdsPazaModel.textRefuz: randurile tehnice vin dupa un rand gol"""
+	"""(message, technical) from Components.HdsPazaModel.textRefuz text: technical rows come after an empty row"""
 	parti = (text or "").split("\n\n", 1)
 	return parti[0], (parti[1] if len(parti) > 1 else "")
 
 
 def skinIntrebare(latime, inaltime, randuri_mesaj=9, randuri_tehnic=6):
-	"""Fereastra unei intrebari cu „Da” / „Nu”, in mijlocul ecranului: titlul, textul (cel mult `randuri_mesaj`
-	randuri), randurile tehnice mai mici (cel mult `randuri_tehnic`), cele doua alegeri si nota tastelor. Inaltimea
-	ferestrei urmeaza numarul de randuri (asezarea pe 1920x1080)."""
+	"""Window for a "Yes" / "No" question, in the middle of the screen: title, text (at most `randuri_mesaj`
+	rows), smaller technical rows (at most `randuri_tehnic`), the two choices and key note. Window
+	height follows the number of rows (layout on 1920x1080)."""
 	x, y = _scara(latime, inaltime)
 	fl = x(1400)
 	ty, th = 25, 65
@@ -375,13 +382,13 @@ def skinIntrebare(latime, inaltime, randuri_mesaj=9, randuri_tehnic=6):
 
 
 class _FereastraAsezata(object):
-	"""Ferestrele mari din tema (HdsPazaModelRefuz, HdsPazaModelIntrebare; design-web-stitch/skin-pro/mesaje): inaltimea dupa text, ca
-	sa nu ramana goluri mari. Skinul le cere avand widgetul cardTehnic; skinRefuz si skinIntrebare raman asezate fix."""
+	"""Large windows in the theme (HdsPazaModelRefuz, HdsPazaModelIntrebare; design-web-stitch/skin-pro/messages): height based on text, so
+	no large gaps remain. The skin requests them using the cardTehnic widget; skinRefuz and skinIntrebare remain fixed."""
 
 	def _puneDecor(self):
 		try:
 			from Components.Label import Label
-		except ImportError:  # probele de pe PC, fara Label
+		except ImportError:  # tests on PC, without Label
 			return
 		for nume in ("felBara", "ramaDr", "ramaJos", "cardTehnic", "linieJos"):
 			self[nume] = Label("")
@@ -396,7 +403,7 @@ class _FereastraAsezata(object):
 
 	def _aseaza(self):
 		try:
-			# orice componenta are instanta; numai cele din skin au atribute
+			# every component has an instance; only those in the skin have attributes
 			if self["cardTehnic"].skinAttributes is not None:
 				self._aseazaDupaText()
 		except Exception as eroare:
@@ -422,7 +429,7 @@ class _FereastraAsezata(object):
 		jos = spatiu + 1 + px(12) + nota.size().height() + px(14)
 		loc = ecran - 2 * px(20) - mesaj.position().y() - inaltimeAlegeri - jos
 		cuTehnic = bool(self["tehnic"].text)
-		# randurile tehnice au dreptul la cel putin 4 randuri, textul simplu la restul
+		# technical rows are entitled to at least 4 rows, simple text to the rest
 		inaltimeEticheta = eticheta.size().height()
 		rezervaTehnic = (spatiu + px(10) + inaltimeEticheta + px(10) + 4 * px(36)) if cuTehnic else 0
 		hMesaj = inaltimeText(mesaj, loc - rezervaTehnic)
@@ -461,7 +468,7 @@ class _FereastraAsezata(object):
 
 
 class HdsPazaModelRefuz(Screen, _FereastraAsezata):
-	"""text: refuzul pazei pentru un pachet (Components.HdsPazaModel.textRefuz); OK sau EXIT inchide."""
+	"""text: guard refusal for a package (Components.HdsPazaModel.textRefuz); OK or EXIT closes."""
 
 	def __init__(self, session, text, titlu=None):
 		marime = getDesktop(0).size()
@@ -482,9 +489,9 @@ class HdsPazaModelRefuz(Screen, _FereastraAsezata):
 
 
 class HdsPazaModelIntrebare(Screen, _FereastraAsezata):
-	"""O intrebare cu doua alegeri; close(True) pentru prima („Da ...”), close(False) pentru „Nu” sau EXIT.
-	text: textul simplu, apoi, dupa un rand gol, randurile tehnice (ca la texteRefuz). implicit_da: alegerea de la
-	deschidere."""
+	"""A two-choice question; close(True) for the first ("Yes ..."), close(False) for "No" or EXIT.
+	text: simple text, then, after an empty row, technical rows (like texteRefuz). implicit_da: choice at
+	opening."""
 
 	def __init__(self, session, text, titlu, da=None, nu=None, implicit_da=False, randuri_mesaj=9, randuri_tehnic=6):
 		marime = getDesktop(0).size()
@@ -524,10 +531,10 @@ class HdsPazaModelIntrebare(Screen, _FereastraAsezata):
 
 
 class HdsPazaModel(Screen):
-	"""Diagnosticul pornirii. verdict: dict-ul lui Components.HdsPazaModel.verdict(); fara el se citeste acum.
-	din_meniu=False: ecranul pornirii (nu se inchide); True: deschis din meniu (OK si EXIT il inchid)."""
+	"""Boot diagnostic. verdict: Components.HdsPazaModel.verdict() dict; without it, it reads now.
+	din_meniu=False: boot screen (doesn't close); True: opened from menu (OK and EXIT close it)."""
 
-	# standby opreste canalul (nu ruleaza niciunul aici); mytest.py PowerKey cere atributul pentru standby si oprire
+	# standby stops the channel (none running here); mytest.py PowerKey requests the attribute for standby and power off
 	ALLOW_SUSPEND = Screen.SUSPEND_STOPS
 	DIN_MENIU = False
 
@@ -541,14 +548,14 @@ class HdsPazaModel(Screen):
 		try:
 			t = texte(verdict, adresa, self.din_meniu)
 		except Exception as eroare:
-			# ecranul trebuie sa se vada si cand diagnosticul nu merge: mesajul pazei, fara cod si fara tabel
+			# screen must be visible even when diagnostic doesn't work: guard message, without code and without table
 			print("[HdsPazaModel] diagnosticul: %s" % eroare)
 			t = textePazaVechi(verdict, adresa, self.din_meniu)
 		self._texte = t
 		marime = getDesktop(0).size()
 		self.skin = skinEcran(marime.width(), marime.height(), [r["stare"] for r in t["randuri"]], bool(t["cod"]))
 		Screen.__init__(self, session)
-		# acelasi nume ca NUME_SKIN, scris direct (testul formelor din skin citeste numele cu ast)
+		# same name as NUME_SKIN, written directly (skin form test reads name with ast)
 		self.skinName = ["HdsDiagnosticPornireEcran"]
 		self.setTitle(t["titlu"])
 		self["titlu"] = StaticText(t["titlu"])
@@ -558,7 +565,7 @@ class HdsPazaModel(Screen):
 		self["mesaj"] = StaticText(t["mesaj"])
 		self["h_citit"] = StaticText(_("Citit pe receptor"))
 		self["h_cerut"] = StaticText(_("Cerut de software"))
-		# coloana codurilor are antet numai cand vreun rand are cod
+		# code column has header only when any row has a code
 		self["h_cod"] = StaticText(_("Cod") if any(r.get("cod") for r in t["randuri"]) else "")
 		for i in range(RANDURI_MAX):
 			r = t["randuri"][i] if i < len(t["randuri"]) else {}
@@ -579,7 +586,7 @@ class HdsPazaModel(Screen):
 				"cancel": self.close,
 			}, -1)
 		else:
-			# OK si EXIT sunt prinse aici ca sa nu inchida fereastra
+			# OK and EXIT are caught here so they don't close the window
 			self["actiuni"] = ActionMap(["OkCancelActions"], {
 				"ok": self.nimic,
 				"cancel": self.nimic,
@@ -594,7 +601,7 @@ class HdsPazaModel(Screen):
 				self._ceas.callback.append(self._cautaAdresa)
 			self._ceas.start(INTERVAL_ADRESA_MS, False)
 		self.onClose.append(self._laInchidere)
-		# PMA6: pornirea cu nucleul altui loc, pe un fir separat (fisierele pornirii nu se citesc pe firul interfetei)
+		# PMA6: boot with another location's kernel, on a separate thread (boot files are not read on the interface thread)
 		self._lucrarePornire = None
 		try:
 			from Components.HdsPazaModel import LucrareFundal
@@ -647,6 +654,6 @@ class HdsPazaModel(Screen):
 
 
 class HdsDiagnosticPornire(HdsPazaModel):
-	"""Diagnosticul pornirii deschis din Meniu > Informatii despre sistem: aceleasi date, OK sau EXIT il inchid."""
+	"""Boot diagnostic opened from Menu > System Information: same data, OK or EXIT close it."""
 
 	DIN_MENIU = True

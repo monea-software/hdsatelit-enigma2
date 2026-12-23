@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .PerServiceDisplay import PerServiceDisplay, PerServiceBase
 from Components.GUIComponent import GUIComponent
 from enigma import eTimer, iPlayableService, ePositionGauge
@@ -43,6 +43,9 @@ class ServicePosition(PerServiceDisplay, object):
 				r = seek.getLength()
 			elif what == self.TYPE_POSITION:
 				r = seek.getPlayPosition()
+				if not r[0]:
+					from Components.HdsTimpFilm import pozitie
+					return pozitie(r[1]) // 90000
 			if not r[0]:
 				return r[1] // 90000
 		
@@ -117,7 +120,8 @@ class ServicePositionGauge(PerServiceBase, GUIComponent):
 		
 		if len[0] or pos[0]:
 			return (0, 0)
-		return (len[1], pos[1])
+		from Components.HdsTimpFilm import pozitie
+		return (len[1], pozitie(pos[1]))
 	
 	def poll(self):
 		data = self.get()

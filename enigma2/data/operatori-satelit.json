@@ -1085,7 +1085,7 @@
       },
       "fel": "t2mi",
       "incredere": "probabil",
-      "sursa": "Lista publica a fluxurilor de distributie de pe 30W (abertis-dtt.github.io, sat_data.json, 13.10.2026): transponderul 191 (12631.00 V DVB-S2/8PSK), TSID 60002, 3 fluxuri TS in PID (PID 8001 BISS, PID 8002 FTA, PID 8003 BISS), 1 in clar; programele fiecarui flux sunt in Hds/DabT2/t2/date/frecvente.json (cheia programe). Formatul: TS terestru intreg in payload-ul PID-ului, desfacut de t2mi_decap -A. La proba noastra (antena 90 cm, 27.10.2026) nu era semnal."
+      "sursa": "Lista publica a fluxurilor de distributie de pe 30W (abertis-dtt.github.io, sat_data.json, 13.10.2026): transponderul 191 (12631.00 V DVB-S2/8PSK), TSID 60002. Pe 15.12.2026 receptorul a primit toate pachetele PID 8002 criptate (BISS). Cele 3 fluxuri TS in PID (8001, 8002, 8003) sunt BISS. Programele fiecarui flux sunt in Hds/DabT2/t2/date/frecvente.json (cheia programe). Formatul: TS terestru intreg in payload-ul PID-ului, desfacut de t2mi_decap -A."
     },
     {
       "id": "abertis_es_12671v",

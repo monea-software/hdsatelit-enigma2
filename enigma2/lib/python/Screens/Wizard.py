@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .Screen import Screen
 from Screens.HelpMenu import HelpableScreen
 from Screens.MessageBox import MessageBox
@@ -113,7 +113,7 @@ class Wizard(Screen):
 						module = importlib.import_module("Screens." + module_name)
 					except ImportError:
 						module = importlib.import_module(module_name)
-					# numele ecranului vine din fisierele XML ale imaginii; se ia cu getattr, fara eval
+					# screen name comes from the image's XML files; retrieved with getattr, without eval.
 					self.wizard[self.lastStep]["config"]["screen"] = getattr(module, str(attrs.get('screen')))
 					if ('args' in attrs):
 						#print "has args"
@@ -650,9 +650,9 @@ class Wizard(Screen):
 				self["VKeyIcon"].boolean = False
 
 	def _mutaFereastraCifrelor(self):
-		# fereastra cifrelor (help_window) la locul lui "HelpWindow" din tema, numai cand amandoua au desen: unele campuri de text
-		# n-au help_window (ConfigDirectory), iar "HelpWindow" pus de un plugin fara element in tema are instance None si
-		# GUIComponent.getPosition cadea (aceeasi garda ca in ConfigList, cb182e60f; GUC 15.11.2026, Vu+ Ultimo 4K 0.7.4)
+		# digit window (help_window) at the location of "HelpWindow" from the theme, only when both have a design: some text fields don't
+		# have help_window (ConfigDirectory), and "HelpWindow" placed by a plugin without an element in the theme has instance None
+		# and GUIComponent.getPosition would crash (same guard as in ConfigList, cb182e60f; GUC 15.11.2026, Vu+ Ultimo 4K 0.7.4).
 		if "HelpWindow" not in self:
 			return
 		fereastra = getattr(self["config"].getCurrent()[1], "help_window", None)
@@ -666,7 +666,7 @@ class Wizard(Screen):
 		from Screens.VirtualKeyBoard import VirtualKeyBoard
 		self.currentConfigIndex = self["config"].getCurrentIndex()
 		el = self["config"].getCurrent()[1]
-		# Tastatura arata valoarea salvata, inclusiv parola.
+		# Keyboard shows the saved value, including the password.
 		text = el.getValue()
 		from Components.HdsAsistentaControl import campSecret
 		self.session.openWithCallback(self.VirtualKeyBoardCallback, VirtualKeyBoard,

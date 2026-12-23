@@ -1,19 +1,19 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Filme si seriale (VOD): sursa 'Pe disc'. Filmele de pe HDD, stick, USB si dosarele de retea montate, in acelasi ecran ca filmele
-furnizorului IPTV (Screens/HdsFilmeSeriale.py), fara nimic de pus.
+"""Movies and series (VOD): 'On disk' source. Movies from HDD, stick, USB and mounted network folders, in the same screen as IPTV
+provider movies (Screens/HdsFilmeSeriale.py), with nothing to set.
 
-- Ce se cauta: inregistrarile receptorului (.ts, cu titlul si descrierea din .ts.meta) si fisierele video (mkv, mp4, avi, ts ...),
-  in /media/<disc> si in locurile din retea deja montate (/media/net/*, /media/autofs/* montate). Cautarea ruleaza pe firul de lucru,
-  cu plafon de timp si de fisiere, si se tine minte INDEX_S secunde.
-- Numele: HdsSubtitrariInternet/film.informatii (titlul fara calitate si codec, anul, S01E02 / 1x02). Episoadele aceluiasi titlu fac
-  un serial, cu sezoanele in ordine; un fisier numit numai 'S01E02' ia numele dosarului (peste 'Season 1' / 'Sezonul 1').
-- Afisul, in ordine: poza de langa film (<nume>.jpg, poster.jpg, folder.jpg, cover.jpg), afisul din fisa filmului (HdsDespreFilm:
-  Wikidata si Wikipedia, fara cheie; adusa numai pentru afisele care se vad, pe firul pozelor), imaginea din film (captura facuta de
-  player la prima redare, grab -v), altfel un afis desenat cu titlul. ffmpeg-ul imaginii e numai pentru sunet: nu scoate cadre.
-- Redarea: direct din fisier (1: pentru .ts, 4097: pentru restul), deci reluarea, .cuts si subtitrarile de langa film merg ca la
-  lista de filme.
+- What is searched: receiver recordings (.ts, with title and description from .ts.meta) and video files (mkv, mp4, avi, ts ...),
+  in /media/<disk> and already mounted network locations (/media/net/*, /media/autofs/* mounted). Search runs on the worker thread,
+  with time and file limits, and is remembered for INDEX_S seconds.
+- Name: HdsSubtitrariInternet/film.info (title without quality and codec, year, S01E02 / 1x02). Episodes of the same title make
+  a series, with seasons in order; a file named only 'S01E02' takes the folder name (over 'Season 1' / 'Sezonul 1').
+- Poster, in order: picture next to movie (<name>.jpg, poster.jpg, folder.jpg, cover.jpg), poster from movie info (HdsDespreFilm:
+  Wikidata and Wikipedia, no key; brought only for visible posters, on picture thread), image from movie (capture made by player at
+  first playback, grab -v), otherwise a poster drawn with the title. Image ffmpeg is only for sound: it doesn't output frames.
+- Playback: directly from file (1: for .ts, 4097: for the rest), so resume, .cuts and subtitles next to the movie work like in
+  the movie list.
 """
 import hashlib
 import json
@@ -21,14 +21,16 @@ import os
 import re
 import threading
 import time
+from urllib.parse import quote, unquote
 
 from Components import HdsVod as V
+from Components import HdsVodBiblioteca as B
 
-SID = "d15c0001"                 # sursa 'Pe disc': un singur id, fix (8 hex, ca sursele IPTV)
+SID = "d15c0001"                 # 'On disk' source: a single, fixed ID (8 hex, like IPTV sources)
 RADACINI = ["/media"]
 EXT_FILM = frozenset((".ts", ".mkv", ".mp4", ".m4v", ".avi", ".mov", ".m2ts", ".mts", ".mpg", ".mpeg", ".wmv", ".webm", ".flv",
 	".vob", ".divx", ".ogm"))
-MIN_OCTETI = 30 * 1024 * 1024    # sub atat e o mostra sau un trailer (inregistrarile .ts au .meta si raman)
+MIN_OCTETI = 30 * 1024 * 1024    # below that is a sample or trailer (.ts recordings have .meta and remain)
 MAX_FISIERE = 6000
 MAX_ADANCIME = 6
 TERMEN_CAUTARE_S = 25
@@ -73,7 +75,7 @@ def _film():
 	return film
 
 
-# ------------------------------------------------------------------ locurile si cautarea
+# ------------------------------------------------------------------ locations and search
 
 def _dosarSistem(nume):
 	return (nume in _SISTEM or nume.startswith(("linuxrootfs", "startup", "rootfs", "backup_", "imagebackup-"))
@@ -86,7 +88,7 @@ def _caleSistem(cale):
 
 
 def locuri():
-	"""[(cale, eticheta)]: discurile montate in /media si locurile din retea montate, fara dubluri (hdd -> sda1)."""
+	"""[(path, label)]: disks mounted in /media and mounted network locations, without duplicates (hdd -> sda1)."""
 	rez, vazute = [], set()
 	for r in RADACINI:
 		try:
@@ -102,7 +104,7 @@ def locuri():
 					sub = []
 				for s in sub:
 					c = os.path.join(cale, s)
-					# un loc autofs nemontat nu se atinge: l-ar monta (si un server oprit ar tine firul pe loc)
+					# an unmounted autofs location is not touched: it would mount it (and a stopped server would hold the thread)
 					if _montat(c):
 						rez.append((c, V._tradus(T_RETEA) % s))
 				continue
@@ -126,7 +128,7 @@ def _montat(cale):
 
 
 def _citesteMeta(cale):
-	"""Inregistrarea receptorului: (titlu, descriere, ora) din .ts.meta, sau None."""
+	"""Receiver recording: (title, description, time) from .ts.meta, or None."""
 	try:
 		with open(cale + ".meta", "rb") as f:
 			randuri = f.read(8192).decode("utf-8", "replace").split("\n")
@@ -143,7 +145,7 @@ def _citesteMeta(cale):
 
 
 def _numeDosar(cale):
-	"""Numele serialului din dosare, peste 'Season 1'."""
+	"""Series name from folders, over 'Season 1'."""
 	d = os.path.dirname(cale)
 	for _i in range(3):
 		n = os.path.basename(d)
@@ -176,7 +178,7 @@ def analizeaza(cale, marime=0, ora=0):
 
 
 def cauta(radacini=None, termen=TERMEN_CAUTARE_S):
-	"""-> (fisiere [(cale, marime, ora, loc)], locuri). Cel mult MAX_FISIERE, cel mult `termen` secunde."""
+	"""-> (files [(path, size, time, location)], locations). At most MAX_FISIERE, at most `termen` seconds."""
 	inceput = time.monotonic()
 	gasite, loc = [], locuri() if radacini is None else radacini
 	for radacina, eticheta in loc:
@@ -225,7 +227,7 @@ def cauta(radacini=None, termen=TERMEN_CAUTARE_S):
 
 
 def grupeaza(fisiere):
-	"""Fisierele -> (filme {id: titlu}, seriale {id: serial}). Serialul: nume, an, adaugat, loc, sezoane {numar: [episoade]}."""
+	"""Files -> (movies {id: title}, series {id: series}). Series: name, year, added, location, seasons {number: [episodes]}."""
 	filme, seriale = {}, {}
 	for cale, marime, ora, loc in fisiere:
 		a = analizeaza(cale, marime, ora)
@@ -246,10 +248,10 @@ def grupeaza(fisiere):
 	return filme, seriale
 
 
-# ------------------------------------------------------------------ afisele
+# ------------------------------------------------------------------ displays
 
 _lacatFise = threading.Lock()
-_fise = None                     # cale -> {"afis": adresa, "descriere", "gen", "regia", "actori", "an", "nota"} sau {} (negasit)
+_fise = None                     # path -> {"poster": address, "description", "genre", "director", "actors", "year", "rating"} or {} (not found)
 
 
 def _incarcaFise():
@@ -284,8 +286,8 @@ def _tine(cale, fisa):
 
 
 def cautaFisa(titlu, an="", descriere=""):
-	"""Pe fir. Fisa filmului din HdsDespreFilm (Wikidata + Wikipedia) -> dict sau {} (negasit). None = nu se poate acum (fara retea,
-	modulul lipsa): se incearca alta data."""
+	"""On thread. Movie info from HdsDespreFilm (Wikidata + Wikipedia) -> dict or {} (not found). None = not possible now (no network,
+	module missing): try again later."""
 	try:
 		from Components import HdsDespreFilm as D
 	except ImportError:
@@ -310,7 +312,7 @@ def cautaFisa(titlu, an="", descriere=""):
 
 
 def fisa(cale, titlu, an="", descriere=""):
-	"""Fisa tinuta minte sau cautata acum (pe fir)."""
+	"""Info remembered or searched now (on thread)."""
 	f = fisaTinuta(cale)
 	if f is not None:
 		return f
@@ -322,7 +324,7 @@ def fisa(cale, titlu, an="", descriere=""):
 
 
 def pozaLanga(cale):
-	"""O poza pusa de om langa film: <nume>.jpg/.png sau poster/folder/cover din dosar (si din dosarul serialului)."""
+	"""A picture put by the user next to the movie: <name>.jpg/.png or poster/folder/cover from folder (and from series folder)."""
 	baza = os.path.splitext(cale)[0]
 	for ext in (".jpg", ".png", "-poster.jpg"):
 		if os.path.isfile(baza + ext):
@@ -340,7 +342,7 @@ def pozaLanga(cale):
 
 
 def caleCadru(cale, loc=None):
-	"""Unde sta imaginea din film: pe acelasi disc (dosar ascuns), altfel in /tmp."""
+	"""Where the movie image stays: on the same disk (hidden folder), otherwise in /tmp."""
 	nume = _id(cale) + ".jpg"
 	if loc:
 		return os.path.join(loc, DOSAR_CADRE, nume)
@@ -355,7 +357,7 @@ def _cadruGata(cale, loc):
 
 
 def poza(t):
-	"""Adresa afisului pentru HdsVodPoze: o cale locala sau 'cadru:<cale>#<n>'."""
+	"""Poster address for HdsVodPoze: a local path or 'frame:<path>#<n>'."""
 	p = pozaLanga(t["cale"])
 	if p:
 		return p
@@ -366,7 +368,7 @@ def poza(t):
 
 
 def cadru(cale):
-	"""Pe firul pozelor (HdsVodPoze). Octetii afisului unui film fara poza: fisa (Wikidata), imaginea din film, afisul cu titlul."""
+	"""On the picture thread (HdsVodPoze). Bytes of a movie poster without picture: info (Wikidata), movie image, poster with title."""
 	loc = next((l for l, _e in locuri() if cale.startswith(l.rstrip("/") + "/")), None)
 	gata = _cadruGata(cale, loc)
 	if gata:
@@ -393,7 +395,7 @@ def _font(marime):
 
 
 def afisTitlu(titlu, latime=342, inaltime=513):
-	"""Un afis simplu: degrade in culorile temei si titlul, pe randuri (JPEG)."""
+	"""A simple poster: gradient in theme colors and title, on rows (JPEG)."""
 	import io
 	from PIL import Image, ImageDraw
 	img = Image.new("RGB", (latime, inaltime))
@@ -424,7 +426,7 @@ def afisTitlu(titlu, latime=342, inaltime=513):
 
 
 def salveazaCadru(cale, loc=None):
-	"""In timpul redarii (playerul): imaginea de pe ecran, numai video (grab -v), ca afis al filmului. -> calea sau ""."""
+	"""During playback (player): image from screen, video only (grab -v), as movie poster. -> path or ""."""
 	if pozaLanga(cale) or _cadruGata(cale, loc):
 		return ""
 	import subprocess
@@ -448,7 +450,7 @@ def salveazaCadru(cale, loc=None):
 	return ""
 
 
-# ------------------------------------------------------------------ sursa
+# ------------------------------------------------------------------ source
 
 def _codeaza(cale):
 	return cale.replace("%", "%25").replace(":", "%3a")
@@ -466,13 +468,13 @@ class SursaDisc(V.Sursa):
 	def __init__(self):
 		V.Sursa.__init__(self, {"id": SID, "nume": V._tradus(N_("Pe disc"))})
 		self._lacat = threading.Lock()
-		self._index = None               # (ora, filme, seriale, locuri)
+		self._index = None               # (time, movies, series, locations)
 
 	def idBun(self, x):
 		return bool(_ID.match(x or ""))
 
 	def index(self, nou=False, oricat=False):
-		"""oricat: indexul deja facut, oricat de vechi (numai cand nu exista, se cauta pe disc)."""
+		"""any: index already made, no matter how old (only when it doesn't exist, search on disk)."""
 		with self._lacat:
 			if not nou and self._index and (oricat or time.monotonic() - self._index[0] < INDEX_S):
 				return self._index[1:]
@@ -525,9 +527,56 @@ class SursaDisc(V.Sursa):
 		fa = self._titluFilm if tip == V.FILME else self._titluSerial
 		return [fa(x) for x in lista[:V.MAX_RAND]]
 
+	# ---- the whole library in the grid: movies, series and the folders as they are on the disks
+
+	def file(self):
+		filme, seriale, loc = self.index(oricat=True)
+		rez = [(V.FILME, B.cerere(fel="titluri", tip=V.FILME))] if filme or not seriale else []
+		if seriale:
+			rez.append((V.SERIALE, B.cerere(fel="titluri", tip=V.SERIALE)))
+		return rez + ([("foldere", B.cerere(fel="foldere"))] if filme or seriale else [])
+
+	def listaGrila(self, c):
+		if c.get("fel") == "foldere":
+			return self._dosar(unquote(c.get("in") or ""))
+		tip = c.get("tip") or V.FILME
+		return self.rand(tip, c["in"]) if c.get("in") else self._toate(tip)
+
+	def _dosar(self, cale):
+		"""A folder from the index: the folders in it (with how many titles they have), then the titles. A series is one title, in the
+		folder that holds its folder. At the start, the places (disks, sticks, network)."""
+		filme, seriale, loc = self.index()
+		locuri = [(f["cale"], self._titluFilm(f)) for f in filme.values()]
+		for s in seriale.values():
+			dosare = [os.path.dirname(e["cale"]) for lista in s["sezoane"].values() for e in lista]
+			comun = os.path.commonpath(dosare)
+			locuri.append((os.path.join(comun if len(set(dosare)) > 1 else re.sub(r"(?i)[/\\](season|sezonul|sezon|s)[ ._-]*\d+$", "", comun), ""), dict(
+				self._titluSerial(s), tip=V.SERIALE)))
+		if not cale:
+			radacini = [(r, e) for r, e in loc if any(p.startswith(os.path.join(r, "")) for p, _t in locuri)]
+			if len(radacini) > 1:
+				return [{"id": _id(r), "nume": e, "numar": sum(1 for p, _t in locuri if p.startswith(os.path.join(r, ""))), "dosar": B.cerere(
+					fel="foldere", **{"in": quote(r)})} for r, e in radacini]
+			cale = radacini[0][0] if radacini else ""
+		baza = os.path.join(cale, "")
+		dosare, titluri = {}, []
+		for p, t in locuri:
+			if not p.startswith(baza):
+				continue
+			rest = p[len(baza):].rstrip("/\\")
+			prim = re.split(r"[/\\]", rest)
+			if len(prim) == 1:
+				titluri.append(t)
+			else:
+				dosare[prim[0]] = dosare.get(prim[0], 0) + 1
+		return [{"id": _id(baza + d), "nume": d, "numar": n, "dosar": B.cerere(fel="foldere", **{"in": quote(baza + d)})} for d, n in dosare.items()] + titluri
+
 	def toate(self, tip):
 		for t in self._toate(tip):
 			yield t
+
+	def cate(self, tip):
+		return len(self.index(oricat=True)[0 if tip == V.FILME else 1])
 
 	def recente(self, tip):
 		return self._toate(tip)[:V.MAX_RECENTE]
@@ -562,10 +611,10 @@ class SursaDisc(V.Sursa):
 	def _cale(self, cheie):
 		if not cheie or cheie[0] not in "ve":
 			return None
-		# RCZ1412A (14.12.2026, rapoartele receptoarelor 0.8.0: firul interfetei ocupat ~12 s in cauta <- index <- ActionMap,
-		# 4 receptoare): redarea (referinta, la OK) si inRedare (playerul, la 30 s) ruleaza pe interfata; cu indexul mai
-		# vechi de INDEX_S, discul se cauta din nou acolo, pana la TERMEN_CAUTARE_S. Cheia vine dintr-o lista facuta din
-		# indexul de acum, deci indexul existent o are; listele (pe firele lor) il refac ca inainte.
+		# RCZ1412A (14.12.2026, 0.8.0 receiver reports: interface thread occupied ~12 s in search <- index <- ActionMap, 4
+		# receivers): playback (reference, at OK) and inRedare (player, at 30 s) run on the interface; with index older
+		# than INDEX_S, the disk is searched again there, up to TERMEN_CAUTARE_S. The key comes from a list made from the
+		# current index, so the existing index has it; lists (on their threads) rebuild it as before.
 		filme, seriale, _l = self.index(oricat=True)
 		x = filme.get(cheie[1:])
 		if x is None:
@@ -581,7 +630,7 @@ class SursaDisc(V.Sursa):
 		return referintaFisier(x["cale"]) if x and os.path.isfile(x["cale"]) else None
 
 	def inRedare(self, cheie, pozitie, durata):
-		"""Playerul, la 30 s: dupa CADRU_DUPA_S, o data, imaginea din film pentru afis (pe un fir, grab dureaza ~1 s)."""
+		"""Player, at 30s: after CADRU_DUPA_S, once, image from movie for poster (on a thread, grab takes ~1s)."""
 		if pozitie is None or pozitie < CADRU_DUPA_S or cheie in getattr(self, "_cadre", set()):
 			return
 		self._cadre = getattr(self, "_cadre", set()) | {cheie}
@@ -597,7 +646,7 @@ _sursa = None
 
 
 def sursa():
-	"""Sursa 'Pe disc', una singura (indexul ei se tine minte)."""
+	"""'On disk' source, only one (its index is remembered)."""
 	global _sursa
 	if _sursa is None:
 		_sursa = SursaDisc()

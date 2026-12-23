@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Date din ghid pentru componentele temelor, fara citirea sau executarea pluginurilor."""
+"""Guide data for theme components, without reading or executing plugins."""
 import time
 
 
@@ -23,7 +23,7 @@ def referinta(sursa):
 
 
 def seara(sursa, acum=None):
-	"""Evenimentul real care cuprinde ora de seara configurata; None intr-un gol al ghidului."""
+	"""The real event encompassing the configured evening time; None in a gap of the guide."""
 	ref = referinta(sursa)
 	if not ref:
 		return None

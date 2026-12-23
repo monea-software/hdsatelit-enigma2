@@ -2,24 +2,24 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# informatii_tabel_web.py: "Informatii despre sistem" in interfata web, ca tabele, ca pe televizor.
+# informatii_tabel_web.py: "System information" in the web interface, as tables, like on the TV.
 #
-# Pe televizor: Meniu > Informatii despre sistem (Screens/Information.py, tabel pe doua coloane si textul brut pe
-# ALBASTRU; Screens/HdsHdmiInfo.py). Aici: acelasi text din acelasi populate() (informatii_web._textEcran), impartit in
-# sectiuni de acelasi modul ca pe televizor (Components/HdsInformatiiTabel.py), si butonul "Text brut". Informatii HDMI
-# ca in informatii_web (coloanele din Components/HdsHdmiDate.py). Rutele inlocuiesc /api/information si /information din
-# informatii_web.py (aspect_web.py le leaga dupa ele); raspunsul API pastreaza campurile de pana acum ("text", "coloane",
-# "pagini") si adauga "sectiuni".
+# On TV: Menu > System information (Screens/Information.py, two-column table and raw text in BLUE;
+# Screens/HdsHdmiInfo.py). Here: the same text from the same populate() (informatii_web._textScreen), divided into
+# sections by the same module as on the TV (Components/HdsInformatiiTabel.py), and the "Raw text" button. HDMI information
+# as in informatii_web (columns from Components/HdsHdmiDate.py). Routes replace /api/information and /information from
+# informatii_web.py (aspect_web.py links them after them); the API response keeps the fields so far ("text", "columns",
+# "pages") and adds "sections".
 #
-# Rute (poarta comuna a HdsJsonResource; numai citire):
-#   GET /api/information?pagina=despre|receptor|tunere|memorie|stocare|retea|hdmi
-#   GET /information/<pagina>
+# Routes (common gate HdsJsonResource; read-only): GET
+#   /api/information?page=about|receiver|tuners|memory|storage|network|hdmi
+#   GET /information/<page>
 #
-# FIRUL: render_GET ruleaza pe firul enigma2, ca ecranele de pe televizor (care citesc la fel, la deschidere).
+# THREAD: render_GET runs on the enigma2 thread, as do the screens on the TV (which read the same way, upon opening).
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (probele de pe PC)."""
+	"""Translation enigma2 (_ function from builtins), or the text itself if it doesn't exist (PC probes)."""
 	if not text:
 		return text or ""
 	try:
@@ -45,10 +45,10 @@ def _vechi():
 
 
 def albastre(pagina, M=None):
-	"""Pe pagina „despre”: [[text, [[bucata, albastru], ...]], ...], randurile fara valoare desenate pe bucati, ca pe
-	televizor (Screens/Information.py, HdsAbout._albastre): randul de multumiri cu numele albastre ale testerilor care
-	si-au trimis propriul receptor la HD Satelit si legenda lui. [] pe alte pagini, fara niciun albastru sau la o eroare
-	(randurile raman, fara culoare)."""
+	"""On the "about" page: [[text, [[piece, blue], ...]], ...], rows without value drawn in pieces, like on
+	the TV (Screens/Information.py, HdsAbout._albastre): the thank-you row with the blue names of the testers
+	who sent their own receiver to HD Satelit and its legend. [] on other pages, without any blue or at an error
+	(rows remain, without color)."""
 	if pagina != "despre":
 		return []
 	try:
@@ -61,9 +61,9 @@ def albastre(pagina, M=None):
 
 
 def codQr(Information=None, W=None, Q=None):
-	"""Pe pagina "retea": codul QR al interfetei web, ca in caseta Interfata web de pe televizor (Screens/Information.py,
-	HdsNetworkInfo): {"titlu": titlul casetei, "text": adresa simpla din cod (Screens/HdsWebTelefon.textCod), "module":
-	randurile matricei ca "0"/"1"}; pagina il deseneaza in caseta, ca SVG. {} fara adresa sau la o eroare."""
+	"""On the "network" page: QR code of the web interface, as in the Web Interface box on the TV (Screens/Information.py,
+	HdsNetworkInfo): {"title": box title, "text": simple address in code (Screens/HdsWebTelefon.textCod), "modules":
+	matrix rows as "0"/"1"}; the page draws it in the box, as SVG. {} without address or at an error."""
 	try:
 		if Information is None:
 			from Screens import Information
@@ -83,8 +83,8 @@ def codQr(Information=None, W=None, Q=None):
 
 
 def informatii(pagina, Information=None, D=None, T=None, V=None, M=None, W=None, Q=None):
-	"""GET /api/information: ce da informatii_web.informatii, plus sectiunile tabelului si, pe „despre”, randurile cu
-	bucati albastre (albastre()); pe "retea" si codul QR al interfetei web (codQr)."""
+	"""GET /api/information: what informatii_web.informatii gives, plus table sections and, on "about", the rows with
+	blue pieces (albastre()); on "network" also the web interface QR code (codQr)."""
 	rez = (V or _vechi()).informatii(pagina, Information=Information, D=D)
 	if rez.get("result") and rez.get("text") is not None:
 		rez["sectiuni"] = (T or _tabel()).sectiuni(rez["text"])
@@ -128,7 +128,7 @@ def pagina(request):
 		secret, browser = P._sesiuneDinCerere(request)
 		if browser is None:
 			return P._PAGINA_ASOCIERE.encode("utf-8")
-		config_pagina = P._configPanou("", "", browser.get("nume", ""))   # numai citire: fara tokenul CSRF
+		config_pagina = P._configPanou("", "", browser.get("nume", ""))   # Read-only: no CSRF token.
 	return pagina_text(P._STIL_COMUN, config_pagina).encode("utf-8", "replace")
 
 
@@ -318,11 +318,11 @@ setInterval(function(){ if((ALES === "receptor" || ALES === "receiver" || ALES =
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -344,10 +344,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

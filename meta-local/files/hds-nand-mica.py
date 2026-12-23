@@ -70,10 +70,10 @@ MODULE_INCLUSE = set(sys.builtin_module_names) | {
 
 def citeste_lista(cale):
 	"""LISTA: randuri „radacina p1 p2 ...”, „scot p1 ...”, „importuri-ignorate m1 ...”, „pastreaza-py /cale ...”,
-	„fisier cale ...” (NFV1112A: fisiere taiate dupa scoaterea pachetelor, caile relative la radacina, cu * si ?);
+	„limbi toate” (CAN2112A: raman toate limbile interfetei), „fisier cale ...” (NFV1112A: fisiere taiate dupa scoaterea pachetelor, caile relative la radacina, cu * si ?);
 	numele pot avea * si ?; un nume care se termina cu ? e optional (lipsa lui nu opreste)."""
 	rez = {'radacina': [], 'scot': [], 'importuri-ignorate': [], 'pastreaza-py': [], 'recomandari': [], 'taiere-permisa': [],
-		'fisier': []}
+		'fisier': [], 'limbi': []}
 	with open(cale, encoding='utf-8') as f:
 		for nr, rand in enumerate(f, 1):
 			rand = rand.split('#', 1)[0].strip()
@@ -261,7 +261,21 @@ def repara_alternativele(rad):
 	return schimbate, sterse
 
 
-def scoate(rad, lista):
+def stick_roots(rad, report):
+	"""Use installed names, never globs or every transitive dependency."""
+	path = os.path.join(rad, 'etc', 'hds-completari-automate')
+	with open(path, encoding='utf-8') as stream:
+		names = set(stream.read().split())
+	names.update(report['scoase_din_graf'])
+	data = ' '.join(sorted(names)) + '\n'
+	# Same parser limits as Components/HdsCompletariAutomate.pachete.
+	if len(names) > 256 or len(data) > 16384 or any(not re.fullmatch('[a-z0-9][a-z0-9+.-]*', n) for n in names):
+		raise ValueError('invalid automatic package list')
+	with open(path, 'w', encoding='utf-8') as stream:
+		stream.write(data)
+
+
+def scoate(rad, lista, stick=False):
 	l = citeste_lista(lista)
 	dop = dosar_opkg(rad)
 	stare = citeste_stare(rad)
@@ -274,6 +288,16 @@ def scoate(rad, lista):
 			radacini += sorted(n for n, c in pachete.items() if c.get('Auto-Installed', '').lower() != 'yes')
 		else:
 			radacini.append(r)
+	# HdsAplicatiiStick.numaiIntern rejects the entire plan if even one
+	# dependency needs early kernel or firmware files.
+	if stick:
+		# Keep the two built-in language packs on every compact variant; "limbi toate" in the list keeps every language
+		# (a user without a stick must read the menu in his own language).
+		if 'toate' not in l['limbi']:
+			l['scot'].extend(n for n in pachete if n.startswith('enigma2-hdsatelit-po-')
+				and n not in ('enigma2-hdsatelit-po-ro', 'enigma2-hdsatelit-po-en'))
+		radacini.extend(n for n in pachete if n.startswith(('kernel-module-', 'firmware-', 'linux-firmware',
+			'softcam-', 'enigma2-plugin-softcams-', 'pcsc-', 'oscam', 'ncam')))
 	pastrate, lipsa, scoase_din_graf = inchiderea(pachete, radacini, l['scot'], 'da' in l['recomandari'])
 	if lipsa:
 		raise ValueError('radacini lipsa din imagine: ' + ' '.join(lipsa))
@@ -464,6 +488,65 @@ def importuri_eager(arbore, modul, este_pachet):
 	return oblig, opt
 
 
+def importuri_eager_pyc(cod, modul, este_pachet):
+	"""STU2112A: the same answer as importuri_eager for a module kept only as bytecode (the SH4 receivers have no .py next to the
+	.pyc), read from the code itself. Only a Python of the version of the receiver may run this. An import inside a try whose
+	handler takes ImportError, or inside such a handler, is optional."""
+	import dis
+	oblig, opt = set(), set()
+
+	def viziteaza(co):
+		b = dis.Bytecode(co)
+		instr = [i for i in b if i.opname not in ('CACHE', 'NOP', 'EXTENDED_ARG', 'NOT_TAKEN')]
+		loc = {i.offset: n for n, i in enumerate(instr)}
+
+		def fel(tinta):
+			"""'prinde' = the handler takes ImportError, 'in-handler' = the cleanup around the body of a handler"""
+			n = loc.get(tinta)
+			if n is None:
+				return ''
+			sir = instr[n:n + 60]
+			if sir[0].opname == 'COPY' and len(sir) > 1 and sir[1].opname == 'POP_EXCEPT':
+				return 'in-handler'
+			if sir[0].opname != 'PUSH_EXC_INFO' or len(sir) < 2:
+				return ''
+			if sir[1].opname == 'POP_TOP':
+				return 'prinde'
+			nume = set()
+			for k, i in enumerate(sir):
+				if i.opname == 'CHECK_EXC_MATCH':
+					for j in reversed(sir[1:k]):
+						if j.opname in ('LOAD_NAME', 'LOAD_GLOBAL', 'LOAD_ATTR'):
+							nume.add(j.argval)
+						elif j.opname != 'BUILD_TUPLE':
+							break
+				elif i.opname in ('RERAISE', 'WITH_EXCEPT_START'):
+					break
+			return 'prinde' if nume & {'ImportError', 'ModuleNotFoundError', 'Exception', 'BaseException'} else ''
+		zone = [(e.start, e.end, fel(e.target)) for e in b.exception_entries]
+		for n, i in enumerate(instr):
+			if i.opname != 'IMPORT_NAME':
+				continue
+			din, nivel = instr[n - 1].argval, instr[n - 2].argval
+			baza = i.argval or ''
+			if nivel:
+				parti = modul.split('.')
+				if not este_pachet:
+					parti = parti[:-1]
+				if nivel > 1:
+					parti = parti[:len(parti) - (nivel - 1)]
+				baza = '.'.join(parti + ([baza] if baza else []))
+			tinta = opt if any(s <= i.offset < e and f for s, e, f in zone) else oblig
+			for nume in (din or (None,)):
+				tinta.add((baza, nume))
+		for c in co.co_consts:
+			# class bodies run at import, functions do not (CO_OPTIMIZED)
+			if hasattr(c, 'co_code') and not c.co_flags & 1:
+				viziteaza(c)
+	viziteaza(cod)
+	return oblig, opt
+
+
 def cai_python(rad):
 	b = 'usr/lib/' + PYVER
 	return [os.path.join(rad, x) for x in (b, b + '/lib-dynload', b + '/site-packages', 'usr/lib/enigma2/python')]
@@ -537,14 +620,14 @@ def importuri(rad, lista=None):
 	mod = {}
 	for d, ds, fs in os.walk(baza):
 		for f in fs:
-			if f.endswith('.py'):
+			if f.endswith('.py') or (f.endswith('.pyc') and f[:-1] not in fs and os.path.basename(d) != '__pycache__'):
 				c = os.path.join(d, f)
-				rel = os.path.relpath(c, baza)[:-3].replace(os.sep, '.')
+				rel = os.path.relpath(c, baza).rsplit('.', 1)[0].replace(os.sep, '.')
 				nume = rel[:-9] if rel.endswith('.__init__') else rel
-				mod[nume] = (c, f == '__init__.py')
+				mod[nume] = (c, f in ('__init__.py', '__init__.pyc'))
 	start = {'mytest', 'skin', 'StartEnigma'} & set(mod)
 	start |= {m for m in mod if m.startswith('Plugins.') and m.endswith('.plugin') and m.count('.') == 3}
-	start |= {m for m in mod if m.startswith('Plugins.') and m.count('.') <= 2 and os.path.basename(mod[m][0]) == '__init__.py'}
+	start |= {m for m in mod if m.startswith('Plugins.') and m.count('.') <= 2 and mod[m][1]}
 	scripturi = []
 	for s in scripturi_pornite_dupa_cale(rad):
 		p = _sub(rad, s)
@@ -557,12 +640,21 @@ def importuri(rad, lista=None):
 	scripturi_straine = [s for s in scripturi if not s.startswith(baza + os.sep)]
 
 	def verifica(sursa, c, este_pachet, nume_modul):
-		try:
+		if c.endswith('.pyc'):
+			import importlib.util
+			import marshal
 			with open(c, 'rb') as h:
-				arbore = ast.parse(h.read())
-		except (SyntaxError, ValueError):
-			return []
-		oblig, _opt = importuri_eager(arbore, nume_modul, este_pachet)
+				date = h.read()
+			if date[:4] != importlib.util.MAGIC_NUMBER:
+				raise ValueError('%s: alt numar magic decat Python-ul de constructie %s' % (c, sys.version.split()[0]))
+			oblig, _opt = importuri_eager_pyc(marshal.loads(date[16:]), nume_modul, este_pachet)
+		else:
+			try:
+				with open(c, 'rb') as h:
+					arbore = ast.parse(h.read())
+			except (SyntaxError, ValueError):
+				return []
+			oblig, _opt = importuri_eager(arbore, nume_modul, este_pachet)
 		urm = []
 		for b, n in sorted(oblig, key=lambda x: (x[0], x[1] or '')):
 			if not b:
@@ -1101,6 +1193,7 @@ def main(argv=None):
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 	sp = ap.add_subparsers(dest='cmd', required=True)
 	a = sp.add_parser('scoate')
+	a.add_argument('--stick', action='store_true')
 	a.add_argument('radacina')
 	a.add_argument('lista')
 	a = sp.add_parser('importuri')
@@ -1151,7 +1244,9 @@ def main(argv=None):
 	x = ap.parse_args(argv)
 	try:
 		if x.cmd == 'scoate':
-			rez = scoate(x.radacina, x.lista)
+			rez = scoate(x.radacina, x.lista, stick=x.stick)
+			if x.stick:
+				stick_roots(x.radacina, rez)
 		elif x.cmd == 'importuri':
 			rez = importuri(x.radacina, x.lista)
 		elif x.cmd == 'fara-py':

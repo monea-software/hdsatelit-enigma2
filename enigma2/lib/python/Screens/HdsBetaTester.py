@@ -2,35 +2,35 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsBetaTester.py: ecranele programului de beta testeri. Meniu > Setari > Beta tester (ultima intrare din Setari).
-# Logica e in Components/HdsBetaTester.py; aceleasi ecrane in interfata web: /beta-tester
+# HdsBetaTester.py: beta tester program screens. Menu > Settings > Beta tester (last entry in Settings). Logic
+# is in Components/HdsBetaTester.py; same screens in web interface: /beta-tester
 # (HdsWebControl/betatester_web.py).
 #
-# - HdsBetaTester: intrarea din meniu. Cine nu e inscris vede invitatia (titlul, avantajele, cati testeri are modelul),
-#   doua randuri: "Devino beta tester" (ecranul acordului) si "Forumul receptorului" (citit de oricine,
-#   Screens/HdsForumReceptor.py), si in dreapta ultimele mesaje de pe forum; cine are acordul pe o nota mai veche vede
-#   intai ecranul acordului. Dupa "Sunt de acord" ramane aici, in meniul testerului: randuri cu pictograma si un rand
-#   scurt despre ce face fiecare (forumul primul, mesajul, "Ce am trimis", raspunsurile echipei, datele, "Ce trimit
-#   acum", aparitia publica, nota, iesirea cu stergerea), iar in dreapta panoul testerului
-#   (din ce data, numele de pe forum, ultima trimitere, cati testeri are modelul, identificatorul).
-# - HdsBetaAcord: felurile de date, toate pornite din fabrica, cu comutatoare (OK, Stanga sau Dreapta le schimba);
-#   randul scurt al randului ales sub lista; numele si e-mailul optionale (OK: tastatura de pe ecran); bifa notei,
-#   singura nebifata, separata jos; Verde "Sunt de acord" merge numai cu ea; Rosu "Renunt"; Galben deschide nota.
-#   Nimic nu pleaca inainte de "Sunt de acord".
-# - HdsBetaDate: comutatoarele, numele si e-mailul, schimbate oricand.
-# - HdsBetaText: un text lung (Ce trimit acum, raspunsurile, nota cu codul QR si adresa).
-# - HdsBetaTrimise: "Ce am trimis".
-# - HdsBetaMesaj: mesajul (Greseala / Idee / Intrebare), cu jurnalul ultimei erori si captura meniurilor numai daca
-#   omul le bifeaza. Captura: dupa Verde ecranele se inchid, omul are CAPTURA_ASTEPTARE_S secunde sa deschida ecranul
-#   despre care scrie, apoi captura (numai meniurile) se face singura si mesajul intra in coada.
-# - HdsBetaPublic: numele public (acelasi nume merge pe oricate receptoare ale aceluiasi om; contul se leaga singur pe server,
-#   fara cod QR si fara pasi pentru om, BTN1112A). Fara parole pe receptor.
+# - HdsBetaTester: menu entry. Whoever is not enrolled sees the invitation (title, benefits, how many testers the model
+#   has), two rows: "Become a beta tester" (agreement screen) and "Receiver forum" (read by anyone,
+#   Screens/HdsForumReceptor.py), and on the right the latest forum messages; whoever has the agreement on an older
+#   note sees the agreement screen first. After "I agree" it remains here, in the tester menu: rows with icon and
+#   a short row about what each does (forum first, message, "What I sent", team responses, dates, "What I send
+#   now", public appearance, note, exit with deletion), and on the right the tester panel
+#   (since what date, forum name, last submission, how many testers the model has, identifier).
+# - HdsBetaAcord: data types, all enabled by default, with switches (OK, Left or Right change them); short row of
+#   the selected row below the list; optional name and e-mail (OK: on-screen keyboard); note checkbox, the only
+#   unchecked one, separated at the bottom; Green "I agree" works only with it; Red "Cancel"; Yellow opens the
+#   note. Nothing proceeds before "I agree".
+# - HdsBetaDate: switches, name and e-mail, changeable at any time.
+# - HdsBetaText: a long text (What I am sending now, the responses, the note with the QR code and address).
+# - HdsBetaTrimise: "What I sent".
+# - HdsBetaMesaj: the message (Bug / Idea / Question), with the last error log and menu capture only if the user checks
+#   them. Capture: after Green, screens close, the user has CAPTURA_ASTEPTARE_S seconds to open the screen they are writing
+#   about, then the capture (menus only) is done automatically and the message enters the queue.
+# - HdsBetaPublic: public name (the same name works on any number of receivers for the same person; the account links itself on the server, without
+#   QR code and without steps for the person, BTN1112A). No passwords on the receiver.
 #
-# Skinul: ecranele sunt in skinul HDSatelit (HDSatelit/skin.xml, cadrul HdsCadru1776: titlul, ceasul, legenda
-# tastelor). Skinul de aici e numai rezerva pentru alt skin ales: aceeasi geometrie (SABLON_*, acelasi corp ca in
-# skin.xml), culorile skinului scrise ca valori, legenda tastelor ca in cadru (liniuta colorata + text). Randurile
-# listelor (pictograma, titlul, randul scurt, insigna, comutatorul) le deseneaza codul (setBuildFunc), cu marimea
-# randului si latimea luate din widget; pictogramele sunt cele ale meniului (HDSatelit/meniu), micsorate la deschidere.
+# Skin: screens are in skin HDSatelit (HDSatelit/skin.xml, frame HdsCadru1776: title, clock, key
+# legend). The skin here is only a fallback for another chosen skin: same geometry (TEMPLATE_*, same
+# body as in skin.xml), skin colors written as values, key legend as in the frame (colored dash + text).
+# List rows (icon, title, short row, badge, switch) are drawn by the code (setBuildFunc), with row
+# height and width taken from the widget; icons are those of the menu (HDSatelit/menu), shrunk upon opening.
 
 import os
 import re
@@ -56,7 +56,7 @@ N_ = B.N_
 TOATE_TASTELE = ("key_red", "key_green", "key_yellow", "key_blue")
 CULORI_TASTE = {"key_red": "#E5484D", "key_green": "#46B06A", "key_yellow": "#E8B93A", "key_blue": "#3D7BE0"}
 
-# culorile skinului HDSatelit (rolurile din skin.xml), scrise ca valori pentru skinul de rezerva
+# HDSatelit skin colors (roles from skin.xml), written as values for the backup skin
 CULORI_SKIN = {
 	"hdsPanelDialog": "#10162A",
 	"hdsPanelSolid": "#10162A",
@@ -74,7 +74,7 @@ CULORI_SKIN = {
 	"hdsMarkedText": "#10162A",
 }
 
-# culorile randurilor desenate din cod: rolul din skinul HDSatelit si rezerva pentru alt skin (0xRRGGBB)
+# colors of rows drawn from code: role from the HDSatelit skin and fallback for another skin (0xRRGGBB)
 CULORI = {
 	"card": ("hdsCell", 0x282D3F),
 	"ales": ("hdsBrand", 0x374EA1),
@@ -90,7 +90,7 @@ CULORI = {
 	"fond": ("hdsPanelSolid", 0x10162A),
 }
 
-# pictogramele meniului folosite aici (HDSatelit/meniu/<culoare>/<glif>.png, 72x72)
+# menu icons used here (HDSatelit/menu/<color>/<glyph>.png, 72x72)
 GLIFE = {
 	"forum": "traducere",
 	"mesaj": "manual",
@@ -130,8 +130,8 @@ def _nimic(*_a):
 
 
 def _taste(y=936, chei=TOATE_TASTELE, latime=1712, x=32):
-	"""Legenda tastelor pentru skinul de rezerva (alt skin decat HDSatelit, care are cadrul lui): pe locul fiecarei
-	culori o liniuta colorata si textul tastei; cele nefolosite nu apar deloc (nici in skin, nici in ecran)."""
+	"""Key legend for the fallback skin (skin other than HDSatelit, which has its own frame): in place of each color,
+	a colored dash and the key text; unused ones do not appear at all (neither in the skin nor on the screen)."""
 	lat = latime // 4
 	rez = []
 	for i, nume in enumerate(TOATE_TASTELE):
@@ -145,11 +145,11 @@ def _taste(y=936, chei=TOATE_TASTELE, latime=1712, x=32):
 
 
 def _rezerva(nume, titlu, corp, chei=()):
-	"""Skinul de rezerva al unui ecran din corpul lui din skin.xml: aceeasi geometrie, culorile ca valori, fonturile
-	Regular/Bold, liniile cadrului (titlul il scrie fereastra skinului ales), legenda tastelor `chei`."""
+	"""Fallback skin of a screen from its body in skin.xml: same geometry, colors as values, Regular/Bold
+	fonts, frame lines (title is written by the chosen skin window), `chei` key legend."""
 	corp = re.sub(r'font="Hds(Bold|Regular|Cond);', lambda m: 'font="%s;' % ("Bold" if m.group(1) == "Bold" else
 		"Regular"), corp)
-	# numai valorile culorilor (source="key_red" ramane numele sursei)
+	# only color values (source="key_red" remains the source name)
 	corp = re.sub(r'((?:background|foreground)Color(?:Selected)?)="([A-Za-z_0-9]+)"', lambda m: '%s="%s"' % (
 		m.group(1), CULORI_SKIN.get(m.group(2), m.group(2))), corp)
 	return """
@@ -161,7 +161,7 @@ def _rezerva(nume, titlu, corp, chei=()):
 
 
 def _culoare(cheie):
-	"""Culoarea rolului din skinul HDSatelit (0xRRGGBB), altfel rezerva."""
+	"""Role color from the HDSatelit skin (0xRRGGBB), otherwise fallback."""
 	nume, rezerva = CULORI[cheie]
 	try:
 		import skin
@@ -175,7 +175,7 @@ def _culoare(cheie):
 
 
 def _font(nume, marime):
-	"""Fontul skinului (HdsBold, HdsRegular, HdsCond) la marimea data, prin skin.parseFont (si marirea textului)."""
+	"""Skin font (HdsBold, HdsRegular, HdsCond) at the given size, via skin.parseFont (and text scaling)."""
 	try:
 		import skin
 		return skin.parseFont("%s;%d" % (nume, max(8, int(marime))), ((1, 1), (1, 1)))
@@ -193,7 +193,7 @@ def _dosarSkin():
 
 
 def _pictograma(glif, latura=72, culoare="deschis"):
-	"""Pictograma meniului la latura data (micsorata o data, tinuta minte), sau None fara ea."""
+	"""Menu icon at the given side (shrunk once, remembered), or None without it."""
 	cheie = (glif, latura, culoare)
 	if cheie not in _PICTOGRAME:
 		ptr = None
@@ -210,7 +210,7 @@ def _pictograma(glif, latura=72, culoare="deschis"):
 
 
 def _punePictograma(widget, glif, culoare="alb"):
-	"""Pictograma pe un widget Pixmap, la marimea lui."""
+	"""Icon on a Pixmap widget, at its size."""
 	try:
 		i = widget.instance
 		if i is None:
@@ -223,8 +223,8 @@ def _punePictograma(widget, glif, culoare="alb"):
 
 
 def _listaDesenata():
-	"""O lista ale carei randuri le deseneaza codul (eListboxPythonMultiContent); fara enigma2 (probele de pe PC), lista
-	simpla."""
+	"""A list whose rows are drawn by the code (eListboxPythonMultiContent); without enigma2 (PC tests), simple
+	list."""
 	try:
 		from enigma import eListboxPythonMultiContent
 	except ImportError:
@@ -262,7 +262,7 @@ def _arata(w, vizibil):
 
 
 def _cuDirectii(actiuni, sus=None, jos=None, stanga=None, dreapta=None):
-	"""Toate actiunile hartii DirectionActions (si cele Repeated si Up), ca jurnalul sa nu scrie "unknown action"."""
+	"""All actions of the DirectionActions map (and the Repeated and Up ones), so the log does not write "unknown action"."""
 	for d, f in (("up", sus), ("down", jos), ("left", stanga), ("right", dreapta)):
 		actiuni[d] = f or _nimic
 		actiuni[d + "Repeated"] = f or _nimic
@@ -271,16 +271,16 @@ def _cuDirectii(actiuni, sus=None, jos=None, stanga=None, dreapta=None):
 
 
 def _cuCulori(actiuni):
-	"""Tastele colorate nefolosite nu fac nimic (fara "unknown action" in jurnal)."""
+	"""Unused colored keys do nothing (no "unknown action" in the log)."""
 	for c in ("red", "green", "yellow", "blue"):
 		actiuni.setdefault(c, _nimic)
 	return actiuni
 
 
 def _cuSetup(ecran, actiuni):
-	"""Toate actiunile hartii SetupActions din data/keymap.xml pentru un ecran cu ConfigListScreen: harta ecranului
-	(prioritatea -2) le primeste inaintea lui config_actions, deci fara ele jurnalul scrie "unknown action" la VERDE
-	(save), stanga, dreapta, cifre si stergere. VERDE = actiunea "green" a ecranului; restul = ce face ConfigListScreen."""
+	"""All actions of the SetupActions map from data/keymap.xml for a screen with ConfigListScreen: the screen map
+	(priority -2) receives them before config_actions, so without them the log writes "unknown action" for GREEN
+	(save), left, right, digits and delete. GREEN = "green" action of the screen; the rest = what ConfigListScreen does."""
 	actiuni.setdefault("save", actiuni.get("green", _nimic))
 	actiuni.setdefault("left", ecran.keyLeft)
 	actiuni.setdefault("right", ecran.keyRight)
@@ -292,7 +292,7 @@ def _cuSetup(ecran, actiuni):
 
 
 def _dataScurta(text):
-	""""AAAA-LL-ZZ HH:MM" (B.oraLocala) -> "ZZ.LL.AAAA"; altfel textul ca atare."""
+	""""YYYY-MM-DD HH:MM" (B.oraLocala) -> "DD.MM.YYYY"; otherwise the text as is."""
 	m = re.match(r"\A(\d{4})-(\d{2})-(\d{2})", text or "")
 	return "%s.%s.%s" % (m.group(3), m.group(2), m.group(1)) if m else (text or "")
 
@@ -305,13 +305,13 @@ def _scurt(text, maxim):
 
 
 def randCanalTesteri(A):
-	"""Randul Primeste intai versiunile pentru testeri: Da/Nu (modulul canalului testerilor) si starea."""
+	"""The row receives tester versions first: Yes/No (tester channel module) and status."""
 	pornit = B.canalTesteriPornit(A)
 	return "%s: %s" % (_(A.TEXT_BIFA_TESTERI), _("Da") if pornit else _("Nu")), pornit
 
 
 def ecranForum():
-	"""Forumul receptorului (Screens.HdsForumReceptor.HdsForum), sau None daca lipseste: randul nu apare."""
+	"""Receiver forum (Screens.HdsForumReceptor.HdsForum), or None if missing: the row does not appear."""
 	try:
 		from Screens.HdsForumReceptor import HdsForum
 		return HdsForum
@@ -329,7 +329,7 @@ def _modulForum():
 
 
 def uitaJetonulForumului():
-	"""Dupa o schimbare a profilului public: forumul primeste numele nou la cererea urmatoare."""
+	"""After a public profile change: the forum receives the new name on the next request."""
 	F = _modulForum()
 	if F is None:
 		return
@@ -340,7 +340,7 @@ def uitaJetonulForumului():
 
 
 def _ecranQr():
-	"""Ecranul „Trimite prin cod QR” (Screens/HdsQrRapoarte.py, TODO 1860 b), sau None daca lipseste."""
+	""""Send via QR code" screen (Screens/HdsQrRapoarte.py, TODO 1860 b), or None if missing."""
 	try:
 		from Screens.HdsQrRapoarte import HdsQrRapoarte
 		return HdsQrRapoarte
@@ -350,7 +350,7 @@ def _ecranQr():
 
 
 def ecranProbe():
-	"""Ecranul "Probele receptorului" (alt modul al imaginii), sau None daca lipseste: randul nu apare."""
+	""""Receiver tests" screen (another image module), or None if missing: the row does not appear."""
 	try:
 		from Screens.HdsProbe import HdsProbe
 		return HdsProbe
@@ -359,7 +359,7 @@ def ecranProbe():
 
 
 def avantaje():
-	"""Avantajele aratate celui care nu e inscris, numai cele adevarate pe acest receptor: [(glif, titlu, rand)]."""
+	"""Advantages shown to the unregistered user, only the true ones on this receiver: [(glyph, title, row)]."""
 	exista = {
 		"canal_testeri": B.modulCanalTesteri() is not None,
 		"forum": ecranForum() is not None,
@@ -368,7 +368,7 @@ def avantaje():
 
 
 def _deseneazaQr(ecran, sursa, text):
-	"""Codul QR al textului pe CanvasSource-ul `sursa` (marimea din widget). -> True daca s-a desenat."""
+	"""QR code of the text on the CanvasSource of `sursa` (size from widget). -> True if drawn."""
 	c = ecran[sursa]
 	latime = inaltime = 0
 	for r in getattr(ecran, "renderer", []) or []:
@@ -386,16 +386,16 @@ def _deseneazaQr(ecran, sursa, text):
 		return False
 
 
-# ------------------------------------------------------------------ randurile desenate
+# ------------------------------------------------------------------ drawn rows
 
 class _Desen(object):
-	"""Randurile unei liste desenate de cod. Marimea randului si latimea listei se iau din widget la asezare (dupa
-	skin), fonturile si culorile odata cu ele; pana atunci randurile sunt goale.
+	"""Rows of a list drawn by code. Row size and list width are taken from the widget at layout (after
+	skin), fonts and colors along with them; until then, rows are empty.
 
-	fel "meniu": randurile (titlu, cheie, rand scurt, insigna, valoare, glif, culoare) - un card cu pictograma, titlul,
-	randul scurt dedesubt si, in dreapta, insigna chihlimbar sau valoarea; "rosu" coloreaza titlul (iesirea).
-	fel "bife": randurile (titlu, element, cheie) - titlul si, in dreapta, comutatorul (ConfigYesNo), textul scris
-	(ConfigText) sau, la cheia "nota", caseta de bifat si chenarul chihlimbar al randului separat."""
+	"menu" type: rows (title, key, short row, badge, value, glyph, color) - a card with icon, title, short
+	row below and, on the right, amber badge or value; "red" colors the title (exit). "checkbox"
+	type: rows (title, element, key) - title and, on the right, switch (ConfigYesNo), written text
+	(ConfigText) or, for the "note" key, checkbox and amber border of the separate row."""
 
 	def __init__(self, lista, fel):
 		self.lista = lista
@@ -418,7 +418,7 @@ class _Desen(object):
 		if self.H <= 0 or self.W <= 0:
 			self.W = self.H = 0
 			return
-		# marimile de mai jos sunt pentru randul de 72 px (meniul) si de 66 px (comutatoarele)
+		# sizes below are for the 72 px row (menu) and 66 px row (switches)
 		f = self.H / (72.0 if self.fel == "meniu" else 66.0)
 		self.f = f
 		self.c = dict((k, _culoare(k)) for k in CULORI)
@@ -444,7 +444,7 @@ class _Desen(object):
 		from Components.MultiContent import MultiContentEntryText
 		c = self.c
 		g = max(2, int(3 * self.f))
-		latime = self.W - int(26 * self.f)          # loc pentru bara de derulare
+		latime = self.W - int(26 * self.f)          # space for scrollbar
 		if chenar:
 			rez.append(MultiContentEntryText(pos=(0, g), size=(latime, self.H - 2 * g), font=0, text="",
 				backcolor=c["card"], backcolor_sel=c["ales"], border_width=max(2, int(3 * self.f)), border_color=chenar))
@@ -540,10 +540,10 @@ class _Desen(object):
 		return rez
 
 
-# ------------------------------------------------------------------ meniul testerului si invitatia
+# ------------------------------------------------------------------ tester menu and invitation
 
-# corpul ecranului, acelasi in skin.xml (in cadrul HdsCadru1776) si in skinul de rezerva; "loc_lista_vizitator" e
-# locul listei cand omul nu e inscris (codul muta lista acolo)
+# screen body, same in skin.xml (in HdsCadru1776 frame) and in fallback skin; "loc_lista_vizitator" is the list location
+# when the user is not registered (code moves the list there)
 CORP_TESTER = """
 		<widget name="lista" position="32,108" size="1072,792" itemHeight="72" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" backgroundColorSelected="hdsPanelDialog" foregroundColorSelected="hdsText" transparent="1" scrollbarMode="showOnDemand" enableWrapAround="1" zPosition="3" />
 		<widget name="loc_lista_vizitator" position="32,756" size="1072,144" transparent="1" zPosition="0" />
@@ -621,25 +621,25 @@ class HdsBetaTester(Screen):
 		("date", B.N_("Datele pe care le trimit")),
 		("acum", B.N_("Ce trimit acum")),
 		("probe", B.N_("Probele receptorului")),
-		("canal_testeri", ""),          # eticheta si starea vin din Components.HdsActualizari (canalul testerilor)
+		("canal_testeri", ""),          # label and status come from Components.HdsActualizari (tester channel)
 		("public", B.N_("Apariția publică")),
 		("nota", B.N_("Nota de confidențialitate")),
 		("pauza", B.N_("Pune pe pauză (păstrezi înscrierea)")),
 		("iesire", B.N_("Ieși din program și șterge datele")),
 	)
-	# pus pe pauza (TODO 1391 b): pornirea din nou (acordul, cu aceeasi inscriere), forumul, nota si iesirea cu stergerea
+	# paused (TODO 1391 b): restart (agreement, with same registration), forum, note and exit with deletion
 	RANDURI_PAUZA = (
 		("reia", B.N_("Pornește din nou Beta tester")),
 		("forum", B.N_("Forumul receptorului")),
 		("nota", B.N_("Nota de confidențialitate")),
 		("iesire", B.N_("Ieși din program și șterge datele")),
 	)
-	# cine nu e inscris: acordul si forumul (citit de oricine)
+	# who is not registered: agreement and forum (read by anyone)
 	RANDURI_VIZITATOR = (
 		("acord", B.N_("Devino beta tester")),
 		("forum", B.N_("Forumul receptorului")),
 	)
-	# inscris cu o nota mai veche: acceptarea notei noi intai, forumul, nota si iesirea
+	# registered with an older note: acceptance of the new note first, forum, note and exit
 	RANDURI_NOTA_VECHE = (
 		("nota_noua", B.N_("Acceptă nota nouă")),
 		("forum", B.N_("Forumul receptorului")),
@@ -682,7 +682,7 @@ class HdsBetaTester(Screen):
 		self._inscris = None
 		self._locuri = None
 		self._lucrareForum = None
-		self._forumNoi = 0       # mesajele noi de pe forum de la ultima vizita (insigna randului, testerul)
+		self._forumNoi = 0       # new forum messages since last visit (row badge, tester)
 		from enigma import eTimer
 		self.ceas = eTimer()
 		self.ceas.callback.append(self._asteapta)
@@ -690,7 +690,7 @@ class HdsBetaTester(Screen):
 		self.ceasNumar = eTimer()
 		self.ceasNumar.callback.append(self._numarul)
 		self.onClose.append(self.ceasNumar.stop)
-		# "Ultima trimitere" se schimba singura cand o trimitere (Trimite acum, cea zilnica) se termina
+		# "Last sent" changes itself when a submission (Send now, the daily one) finishes
 		self.ceasUltima = eTimer()
 		self.ceasUltima.callback.append(self._ultimaTrimitere)
 		self.onClose.append(self.ceasUltima.stop)
@@ -700,14 +700,14 @@ class HdsBetaTester(Screen):
 		self.onFirstExecBegin.append(self._laInceput)
 		self.onLayoutFinish.append(self._asezare)
 		B.ceNumar()
-		# TODO 1860 b: proba scurta a serverului, in fundal; randul „Nu ai internet?” apare numai daca a esuat
+		# TODO 1860 b: short server test, in background; "No internet?" row appears only if it failed
 		B.probaServer()
 		self._faraNet = B.serverFaraRaspuns()
 		self.ceasNumar.start(1000, False)
 		self.ceasUltima.start(3000, False)
 		self.reface()
 
-	# ------------------------------------------------------------ asezarea (dupa skin)
+	# ------------------------------------------------------------ layout (after skin)
 
 	def _asezare(self):
 		self._locuri = (_pozitie(self["lista"]), _pozitie(self["loc_lista_vizitator"]))
@@ -717,7 +717,7 @@ class HdsBetaTester(Screen):
 		self.desen.aseaza()
 		self._inscris = None
 		self.reface()
-		# vizitatorul: ultimele mesaje in panou; testerul: cate mesaje au venit de la ultima vizita (insigna)
+		# visitor: latest messages in panel; tester: how many messages arrived since last visit (badge)
 		self._citesteForumul()
 
 	def _locLista(self, inscris):
@@ -727,7 +727,7 @@ class HdsBetaTester(Screen):
 		_aseaza(self["lista"], x, y, w, h)
 
 	def _schimbaFelul(self, inscris):
-		"""Testerul sau invitatia: partile celuilalt fel se ascund, lista se muta la locul ei."""
+		"""Tester or invitation: parts of the other type are hidden, list moves to its place."""
 		if inscris == self._inscris:
 			return
 		self._inscris = inscris
@@ -741,11 +741,11 @@ class HdsBetaTester(Screen):
 		self["titlu_panou"].setText(_("Ești beta tester") if inscris else _("Ultimele mesaje de pe forum"))
 		self._locLista(inscris)
 
-	# ------------------------------------------------------------ ceasurile
+	# ------------------------------------------------------------ clocks
 
 	def _numarul(self):
-		"""Randul cu numarul de testeri ai modelului si randul „Nu ai internet?”, cand vin raspunsurile (ecranul nu le
-		asteapta)."""
+		"""Row with number of model testers and "No internet?" row, when responses arrive (screen does not wait
+		for them)."""
 		B._culegeNumar()
 		rand = B.randNumar()
 		fara = B.serverFaraRaspuns()
@@ -774,7 +774,7 @@ class HdsBetaTester(Screen):
 		self._cereRaspunsuri()
 
 	def _dupaForum(self, *_r):
-		"""Inapoi din forum: ce era acolo e vazut (HdsForumReceptor.tineVazut), insigna arata ce a ramas."""
+		"""Back from forum: what was there is seen (HdsForumReceptor.tineVazut), badge shows what remains."""
 		F = _modulForum()
 		self._forumNoi = F.mesajeNoiCunoscute() if F is not None else 0
 		self._dupaAcord()
@@ -782,7 +782,7 @@ class HdsBetaTester(Screen):
 	def _cereRaspunsuri(self):
 		b = B.initConfig()
 		if B.inscris(b) and self._cerere is None:
-			self._cerere = B.Cerere(B.adresaServer(b), "raspunsuri", {"v": B.PROTOCOL, "id": b.id.value})
+			self._cerere = B.Cerere(B.adresaServer(b), "raspunsuri", B.corpRaspunsuri(b))
 			self._cerere.start()
 			self.ceas.start(500, False)
 
@@ -796,7 +796,7 @@ class HdsBetaTester(Screen):
 			B.tineRaspunsulCererii(c)
 		self.reface()
 
-	# ------------------------------------------------------------ ultimele mesaje de pe forum (vizitatorul)
+	# ------------------------------------------------------------ latest forum messages (visitor)
 
 	def _citesteForumul(self):
 		F = _modulForum()
@@ -859,7 +859,7 @@ class HdsBetaTester(Screen):
 					self._dupaNume(w, self["fautor%d" % k])
 
 	def _dupaNume(self, insigna, autor):
-		"""Insigna imediat dupa numele autorului (latimea numelui masurata)."""
+		"""Badge immediately after author name (name width measured)."""
 		pa, pi = _pozitie(autor), _pozitie(insigna)
 		if pa is None or pi is None:
 			return
@@ -870,13 +870,13 @@ class HdsBetaTester(Screen):
 		x = min(pa[0] + lat + int(12 * pa[3] / 36.0), pa[0] + pa[2])
 		_aseaza(insigna, x, pi[1], pi[2], pi[3])
 
-	# ------------------------------------------------------------ randurile si panoul
+	# ------------------------------------------------------------ rows and panel
 
 	def reface(self):
 		b = B.initConfig()
 		noi = B.raspunsuriNoi()
 		veche = B.notaVeche(b)
-		# cu nota veche: meniul testerului, cu starea si acceptarea notei noi primele (nimic nu pleaca pana atunci)
+		# with old note: tester menu, with status and new note acceptance first (nothing leaves until then)
 		inscris = B.inscris(b) or veche
 		randuri = []
 		pe_pauza = not inscris and B.inPauza(b)
@@ -932,14 +932,14 @@ class HdsBetaTester(Screen):
 		self["automat"].setText(_("(automat în fiecare zi)") if b.automat.value else "")
 		numar = B.randNumar()
 		if B.notaVeche(b):
-			# starea spusa limpede, in caseta chihlimbar (in locul numarului de testeri)
+			# status clearly stated, in amber box (instead of tester number)
 			self["automat"].setText("")
 			numar = _(B.NOTA_OPRITA)
 		self["numar"].setText(numar)
 		for nume_w in ("numar_fundal", "numar_bara", "numar"):
 			_arata(self[nume_w], bool(numar))
-		# PWV1: valoarea salvata se afiseaza integral.
-		# e pus, la fel ca in pagina web (betatester_web.textIdentificator)
+		# PWV1: saved value is displayed in full. it is
+		# set, same as on the web page (betatester_web.textIdentificator)
 		self["identificator"].setText(_("Identificatorul tău: %s.\nAcordul din %s, nota de confidențialitate versiunea %d.") % (b.id.value, B.oraLocala(b.acord.value), int(b.nota.value)))
 
 	def _invitatie(self):
@@ -1024,8 +1024,8 @@ class HdsBetaTester(Screen):
 				_(B.NU_E_ASISTENTA), MessageBox.TYPE_YESNO, default=False)
 
 	def schimbaCanalTesteri(self):
-		"""OK pe "Primeste intai versiunile pentru testeri": bifa se schimba prin Components.HdsActualizari (scrie sau
-		sterge sursa canalului, apoi cauta singur); pornita = nota canalului, nereusita = mesajul lui."""
+		"""OK on "Receive tester versions first": checkbox changes via Components.HdsActualizari (writes or deletes
+		channel source, then searches itself); enabled = channel note, failed = its message."""
 		A = B.modulCanalTesteri()
 		if A is None:
 			return
@@ -1062,15 +1062,15 @@ class HdsBetaTester(Screen):
 			self.close()
 
 
-# ------------------------------------------------------------------ acordul si datele (comutatoarele)
+# ------------------------------------------------------------------ agreement and data (switches)
 
 TEXT_NUME = N_("Numai ca să te putem întreba ceva despre o problemă găsită pe receptorul tău. Nu apare public.")
 TEXT_EMAIL = N_("Numai pentru răspunsurile echipei. Nu apare public și se șterge la cerere.")
 
 
 class _Comutatoare(object):
-	"""Lista "config" cu comutatoarele felurilor de date, trimiterea automata, numele si e-mailul (si, la acord, bifa
-	notei): OK, Stanga sau Dreapta schimba un comutator; OK pe nume sau e-mail deschide tastatura de pe ecran."""
+	""""config" list with data type switches, automatic submission, name and e-mail (and, at agreement, note
+	checkbox): OK, Left or Right change a switch; OK on name or e-mail opens on-screen keyboard."""
 
 	def _facLista(self):
 		self["config"] = _listaDesenata()
@@ -1172,7 +1172,7 @@ class HdsBetaAcord(Screen, _Comutatoare):
 	def __init__(self, session):
 		Screen.__init__(self, session)
 		b = B.initConfig()
-		# nota veche sau pauza (TODO 1391 b): bifele de dinainte raman; acordul pastreaza identificatorul
+		# old note or pause (TODO 1391 b): previous checkboxes remain; agreement keeps the identifier
 		inapoi = B.notaVeche(b) or B.inPauza(b)
 		self.setTitle(_("Pornește din nou Beta tester") if B.inPauza(b) else _("Devino beta tester"))
 		self.bife = dict((fel, ConfigYesNo(default=bool(getattr(b, fel).value) if inapoi else True)) for fel in B.FELURI)
@@ -1250,14 +1250,14 @@ class HdsBetaAcord(Screen, _Comutatoare):
 		if not ok:
 			self["stare"].setText(text)
 			return
-		# fara termen: dupa prima activare textul are si explicatia (lasa-l pornit, asistenta e altceva), citita pana la OK
+		# no term: after first activation text also has explanation (leave it on, support is something else), read until OK
 		self.session.openWithCallback(lambda *r: self.close(True), MessageBox, text, MessageBox.TYPE_INFO)
 
 	def renunta(self):
 		self.close(False)
 
 
-# ------------------------------------------------------------------ nota noua: anuntul si nota intreaga
+# ------------------------------------------------------------------ new note: announcement and full note
 
 CORP_NOTA_NOUA = """
 		<widget name="antet_fundal" position="32,104" size="1712,124" backgroundColor="hdsCell" zPosition="1" />
@@ -1273,9 +1273,9 @@ CORP_NOTA_NOUA = """
 
 
 class HdsBetaNotaNoua(Screen):
-	"""Anuntul notei noi: ce s-a schimbat, „Citeste nota intreaga” (pe receptor), „Accept” (acordul nou cu alegerile de
-	dinainte), „Mai tarziu” (revine maine). Codul QR, mic, in colt, pentru cine vrea sa citeasca pe telefon. Iesirea
-	din program ramane in meniul Beta tester. Se inchide cu True dupa Accept."""
+	"""New note announcement: what changed, "Read full note" (on receiver), "Accept" (new agreement with previous
+	choices), "Later" (returns tomorrow). QR code, small, in corner, for those who want to read on phone. Program
+	exit remains in Beta tester menu. Closes with True after Accept."""
 	skin = _rezerva("HdsBetaNotaNoua", "Beta tester", CORP_NOTA_NOUA, ("key_red", "key_green", "key_yellow"))
 
 	ORDINE = ("citeste", "accept", "mai_tarziu")
@@ -1333,7 +1333,7 @@ class HdsBetaNotaNoua(Screen):
 			self.citeste()
 
 	def citeste(self):
-		"""Nota intreaga pe receptor, din copia din imagine; fara ea, pagina notei in navigatorul receptorului."""
+		"""Full note on receiver, from image copy; without it, note page in receiver browser."""
 		nota = B.textNota()
 		if nota is not None:
 			self.session.openWithCallback(self._dupaCitire, HdsBetaNotaText, nota[0], nota[1])
@@ -1348,7 +1348,7 @@ class HdsBetaNotaNoua(Screen):
 				timeout=15)
 
 	def _dupaCitire(self, *_r):
-		# dupa citire, alegerea sta pe Accept
+		# after reading, choice stays on Accept
 		self._alege("accept")
 
 	def accept(self):
@@ -1368,8 +1368,8 @@ CORP_NOTA_TEXT = """
 
 
 class HdsBetaNotaText(Screen):
-	"""Nota intreaga pe receptor, pe toata latimea, cu literele mari: Sus/Jos si Stanga/Dreapta dau pagina, EXIT, OK
-	sau Rosu intorc la anunt."""
+	"""Full note on receiver, full width, with large letters: Up/Down and Left/Right turn page, EXIT, OK or Red
+	return to announcement."""
 	skin = _rezerva("HdsBetaNotaText", "Beta tester", CORP_NOTA_TEXT, ("key_red",))
 
 	def __init__(self, session, titlu, text):
@@ -1432,7 +1432,7 @@ class HdsBetaDate(Screen, _Comutatoare):
 			self["stare"].setText(text)
 
 
-# ------------------------------------------------------------------ textele lungi, "Ce am trimis", mesajul
+# ------------------------------------------------------------------ long texts, "What I sent", message
 
 CORP_TEXT = """
 		<widget name="text" position="32,104" size="1200,808" font="HdsRegular;28" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" zPosition="2" />
@@ -1469,7 +1469,7 @@ class HdsBetaText(Screen):
 		if self.adresa:
 			_deseneazaQr(self, "qr", self.adresa)
 			return
-		# fara adresa (Ce trimit acum, raspunsurile): locul codului ascuns, nu un patrat gol
+		# without address (What I send now, responses): hidden code location, not an empty square
 		for r in getattr(self, "renderer", []) or []:
 			if getattr(r, "source", None) is self["qr"] and getattr(r, "instance", None) is not None:
 				r.instance.hide()
@@ -1499,7 +1499,7 @@ class HdsBetaTrimise(Screen):
 
 
 class HdsBetaContLista(Screen):
-	"""O lista din „Contul meu” (mesajele sau cererile de asistenta): OK deschide textul intreg, derulabil."""
+	"""A list from "My account" (messages or support requests): OK opens full, scrollable text."""
 	skin = _rezerva("HdsBetaContLista", "Contul meu", CORP_TRIMISE, ("key_red",))
 
 	def __init__(self, session, titlu, randuri, gol):
@@ -1523,9 +1523,9 @@ class HdsBetaContLista(Screen):
 
 
 class HdsBetaCont(Screen):
-	"""Contul meu (CNT1112A): receptoarele contului de pe hdsatelit.com, mesajele cu raspunsurile echipei si cererile de
-	asistenta la distanta, ca pe site. Datele vin de la serverul testerilor (Components/HdsContReceptor.py), numai daca
-	receptorul e legat de un cont si titularul a confirmat legarea; altfel un mesaj care spune ce are de facut omul."""
+	"""My account (CNT1112A): account receivers from hdsatelit.com, messages with team responses and remote support
+	requests, like on site. Data comes from tester server (Components/HdsContReceptor.py), only if receiver
+	is linked to an account and owner confirmed linking; otherwise a message telling the user what to do."""
 	skin = _rezerva("HdsBetaCont", "Contul meu", CORP_TRIMISE, ("key_red",))
 	PAUZA_MS = 400
 
@@ -1604,7 +1604,7 @@ class HdsBetaCont(Screen):
 				C._t(C.TEXT_GOL_ASISTENTE))
 
 
-# mesajul care asteapta captura (dupa CAPTURA_ASTEPTARE_S secunde, cu ecranele inchise)
+# message waiting for capture (after CAPTURA_ASTEPTARE_S seconds, with screens closed)
 _asteptare = {"timer": None, "mesaj": None}
 
 
@@ -1619,8 +1619,8 @@ def _capturaSiMesaj():
 			return
 		ok, text = B.mesaj(m["fel"], m["text"], m["ecran"], m["jurnal"], captura, contor=B.contor())
 		print("[HdsBetaTester] mesajul cu captura: %s (%s)" % (ok, "captura" if captura else "fara captura"))
-	# grab pe un fir separat, mesajul pleaca la intoarcere, pe firul enigma2 (0.7.5 FIR: pornit de aici, pe HiSilicon
-	# grab trecea de termen cu bucla oprita, iar tastele stateau pana la 20 s)
+	# grab on a separate thread, message leaves on return, on enigma2 thread (0.7.5 THREAD: started from here, on
+	# HiSilicon grab passed term with loop stopped, and keys stayed until 20 s)
 	B.capturaOsdInFundal(trimite)
 
 
@@ -1708,7 +1708,7 @@ class HdsBetaMesaj(Screen, ConfigListScreen):
 			self["stare"].setText(mesaj)
 
 
-# ------------------------------------------------------------------ aparitia publica si legarea unui cont
+# ------------------------------------------------------------------ public appearance and account linking
 
 CORP_PUBLIC = """
 		<widget name="text" position="32,104" size="1712,120" font="HdsRegular;28" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="top" zPosition="2" />
@@ -1725,13 +1725,19 @@ class HdsBetaPublic(Screen, ConfigListScreen):
 		self.setTitle(_("Apariția publică"))
 		b = B.initConfig()
 		self.nume = ConfigText(default=b.public.value, fixed_size=False)
+		# FAF1612P (AS971): the model the tester wants to test, separate from the detected one ("" = this receiver)
+		self.modelDorit = ConfigSelection(choices=self._modele(b.model_dorit.value), default=b.model_dorit.value)
+		self._modelTrimis = b.model_dorit.value
+		self._numeTrimis = b.public.value
+		self._salvareDupaCitire = False
 		self["text"] = Label(_("Opțional: apari cu un nume ales de tine pe pagina testerilor de pe site și la "
 			"modelul tău. Același nume merge pe toate receptoarele tale. Fără parole pe receptor."))
 		self["stare"] = Label(_("Se citește starea..."))
 		self["key_red"] = Button(_("Înapoi"))
 		self["key_green"] = Button(_("Salvează"))
 		self["key_blue"] = Button(_("Nu mai apar public"))
-		self.list = [getConfigListEntry(_("Numele public"), self.nume)]
+		self.list = [getConfigListEntry(_("Numele public"), self.nume),
+			getConfigListEntry(_("Modelul pe care îl testezi"), self.modelDorit)]
 		ConfigListScreen.__init__(self, self.list, session=session)
 		self["actiuni"] = ActionMap(["SetupActions", "ColorActions"], _cuSetup(self, _cuCulori({
 			"ok": self.keyOK,
@@ -1746,8 +1752,26 @@ class HdsBetaPublic(Screen, ConfigListScreen):
 		self.ceas = eTimer()
 		self.ceas.callback.append(self._asteapta)
 		self.onClose.append(self.ceas.stop)
-		# metoda legata, nu lambda: GUISkin.applySkin da lui exec() tot ce nu e metoda legata (codul din skin)
+		# bound method, not lambda: GUISkin.applySkin gives exec() everything that is not a bound method (code from skin)
 		self.onLayoutFinish.append(self._citesteProfilul)
+
+	@staticmethod
+	def _modele(ales=""):
+		"""Choices of the wanted model: first this receiver (detected), then the image catalog; a value set by the team
+		that the catalog does not know stays in the list."""
+		detectat = B._starea.get("nume_model") or ""
+		lista = [("", (_("Acest receptor (%s)") % detectat) if detectat else _("Acest receptor"))] + B.modeleDeTest()
+		if ales and ales not in [k for k, _n in lista] and B.modelDoritValid(ales):
+			lista.append((ales, B.numeModelTest(ales)))
+		return lista
+
+	def _puneModelul(self, valoare):
+		"""The value from the server goes into the field, unless the user already changed it here."""
+		if self.modelDorit.value == self._modelTrimis and valoare != self.modelDorit.value:
+			self.modelDorit.setChoices(self._modele(valoare), default=valoare)
+			self.modelDorit.value = valoare
+			self["config"].setList(self.list)
+		self._modelTrimis = valoare
 
 	def _citesteProfilul(self):
 		self._porneste("profil-stare", self._arataProfil)
@@ -1770,34 +1794,52 @@ class HdsBetaPublic(Screen, ConfigListScreen):
 		self.ceas.stop()
 		self._cerere = None
 		ok, text = B.mesajRaspunsProfil(c)
+		salvare = self._salvareDupaCitire
+		self._salvareDupaCitire = False
 		if not ok:
 			self["stare"].setText(text)
 			return
 		self._dupa(c.raspuns)
+		if salvare:
+			self.salveaza()
 
 	def _arataProfil(self, raspuns):
 		profil = raspuns.get("profil")
 		b = B.initConfig()
 		vechi = b.public.value
+		modelVechi = b.model_dorit.value
 		b.public.value = (profil or {}).get("nume_public") or ""
-		B.salveaza(b)
-		# numele de pe server (schimbat poate din forum sau din pagina web) intra si in camp, daca omul nu l-a
-		# schimbat inca aici
-		if self.nume.value == vechi and self.nume.value != b.public.value:
+		# Preserve edits made while the server was responding.
+		if self.nume.value == self._numeTrimis and self.nume.value != b.public.value:
 			self.nume.value = b.public.value
 			self["config"].setList(self.list)
-		self["stare"].setText(B.textProfil(profil))
+		self._numeTrimis = b.public.value
+		if B.aplicaModelDorit(raspuns, b):
+			self._puneModelul(b.model_dorit.value)
+		if vechi != b.public.value and modelVechi == b.model_dorit.value:
+			B.salveaza(b)
+		self["stare"].setText(B.textProfil(profil, b.model_dorit.value))
 
 	def _dupaSalvare(self, raspuns):
 		self._arataProfil(raspuns)
 		uitaJetonulForumului()
 
 	def salveaza(self):
+		# Apply the initial response first, then submit only the fields edited on this screen.
+		if self._cerere is not None and self._cerere.ruta == "profil-stare":
+			self._salvareDupaCitire = True
+			return
 		nume = B.textNume(self.nume.value, B.NUME_PUBLIC_MAX)
 		if nume and not B.numePublicValid(nume):
 			self["stare"].setText(_("Numele public are 2-40 de semne: litere, cifre, spațiu, punct, liniuță."))
 			return
-		self._porneste("profil", self._dupaSalvare, nume_public=nume or None)
+		campuri = {}
+		if nume != self._numeTrimis:
+			campuri["nume_public"] = nume or None
+		# the wanted model only when changed here, so a choice made by the team is never overwritten blindly
+		if self.modelDorit.value != self._modelTrimis:
+			campuri["model_dorit"] = self.modelDorit.value or None
+		self._porneste("profil", self._dupaSalvare, **campuri)
 
 	def dezleaga(self):
 		self._porneste("dezleaga", self._dupaSalvare)

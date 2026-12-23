@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Prezentarea optionala a buchetelor IPTV. Grila, siglele si zap-ul sunt comune."""
+"""Optional presentation of IPTV bouquets. Grid, logos and zap are common."""
 import os
 import time
 
@@ -18,15 +18,15 @@ from Tools.ScaledSkin import scaledSkin
 
 
 def skinClasic(mini=False):
-	"""Coordonate 1080p, scalate o singura data de scaledSkin, in ambele teme."""
+	"""1080p coordinates, scaled once by scaledSkin, in both skins."""
 	fond = "hdsPanelSolid"
 	try:
 		from skin import getFontScalePercent
 		rand = max(64, round(64 * getFontScalePercent() / 100.0))
 	except (ImportError, AttributeError):
 		rand = 64
-	# Randuri intregi si dupa rotunjirea la 720p. Textul marit reduce numarul,
-	# nu lasa inceputul randului urmator sub tastele colorate.
+	# Full rows even after rounding to 720p. The enlarged text reduces the number, does
+	# not let the start of the next row under the colored buttons.
 	nr = max(1, 516 // rand)
 	inaltimeLista = max(nr * rand, round(nr * round(rand * 2 / 3.0) * 1.5))
 	rez = ['<screen name="HdsIptvClasic" position="0,0" size="1920,1080" flags="wfNoBorder" backgroundColor="%s">' %
@@ -46,21 +46,21 @@ def skinClasic(mini=False):
 	else:
 		w("eticheta", 36, 22, 290, 52, 30)
 		w("buchet", 350, 22, 940, 52, 32)
-		# Data langa ceas, amandoua aliniate la marginea din dreapta a previzualizarii.
+		# Date next to the clock, both aligned to the right edge of the preview.
 		w("data", 1300, 22, 400, 52, 26, 'halign="right" valign="center"')
 		w("ceas", 1720, 22, 160, 52, 30, 'halign="right" valign="center"')
 		w("emTitlu", 350, 88, 1018, 52, 34, 'valign="center"')
 		w("emOra", 350, 142, 1018, 40, 26, 'valign="center"')
 		rez.append('<widget name="progres" position="350,190" size="1018,6" foregroundColor="hdsBrandLight" backgroundColor="hdsTrack" borderWidth="0" />')
-		# Randuri intregi, fara rand pe jumatate: textul il imparte ecranul pe pagini care se schimba singure.
+		# Full rows, no half-rows: the screen splits the text into pages that change automatically.
 		w("emDescriere", 350, 210, 1018, 150, 26, unRand=False)
 		rez.append('<eLabel position="1412,88" size="472,269" backgroundColor="hdsTrack" cornerRadius="12" />')
 		w("cadruPC", 1416, 92, 464, 261, 26, 'halign="center" valign="center" zPosition="1"')
 		w("vizionat", 1416, 92, 464, 261, extra='zPosition="2"')
-		# Sigla si numele canalului redat, intr-o banda semitransparenta lipita de marginea de jos a previzualizarii.
+		# Logo and name of the playing channel, in a semi-transparent band stuck to the bottom edge of the preview.
 		w("redat", 1416, 305, 464, 48, extra='itemHeight="48" scrollbarMode="showNever" transparent="1" backgroundColorSelected="#ff000000" zPosition="3"')
-		# Douasprezece grupe intregi si dupa rotunjirea la 720p (12 x 43): a treisprezecea nu mai apare taiata
-		# deasupra tastelor colorate. Restul de 6 px la 1080p cade in marginea de sus a randului urmator.
+		# Twelve full groups even after rounding to 720p (12 x 43): the thirteenth no longer appears cut above
+		# the colored buttons. The rest of 6 px to 1080p falls into the top margin of the next row.
 		w("grupe", 36, 138, 290, max(12 * 64, round(12 * round(64 * 2 / 3.0) * 1.5)), 27, 'itemHeight="64" scrollbarMode="showNever" selectionDisabled="1"')
 		w("rigla", 350, 396, 1530, 40, extra='itemHeight="40" scrollbarMode="showNever"')
 		w("grila", 350, 438, 1530, inaltimeLista, extra='itemHeight="%d" scrollbarMode="showNever" selectionDisabled="1"' % rand)
@@ -78,13 +78,13 @@ def skinClasic(mini=False):
 class _Grila(HdsGrila):
 	def postWidgetCreate(self, instance):
 		HdsGrila.postWidgetCreate(self, instance)
-		# Derularea nativa a titlurilor lungi din randul ales.
+		# Native scrolling of long titles in the selected row.
 		instance.setSelectionEnable(1)
 
 	def applySkin(self, desktop, parent):
 		rez = HdsGrila.applySkin(self, desktop, parent)
-		# Atributul skinului se aplica dupa postWidgetCreate. Pastram scrollerul,
-		# iar fundalul selectiei este acelasi cu al listei; cardurile il deseneaza.
+		# Skin attribute applies after postWidgetCreate. We keep the scroller,
+		# and the selection background is the same as the list's; cards draw it.
 		if self.instance is not None:
 			self.instance.setSelectionEnable(1)
 		return rez
@@ -151,8 +151,8 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 			"dayBack": self.ziInapoi, "dayForward": self.ziInainte, "info": self.detalii,
 			"red": self.favorite, "green": self.recente, "yellow": self.cauta, "blue": self.arhiva,
 			"menu": self.meniu, "epg": self.comutaGrila,
-			# harta ghidului e oprita aici: "acum" (0 in keymap) ramane al ecranului, ca in ghid; tasta 0 a
-			# telecomenzii o ia intai harta cifrelor (-3), deci in lista IPTV 0 ramane numar de canal
+			# guide map is disabled here: "now" (0 in keymap) remains the screen's, like in the guide; the 0
+			# remote button takes the digit map first (-3), so in the IPTV list 0 remains a channel number
 			"now": self.laAcum,
 		}, -2)
 		self["numere"] = NumberActionMap(["NumberActions"], dict((str(i), self.numar) for i in range(10)), -3)
@@ -168,7 +168,18 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 		self.descriereIntreaga = None
 		self.generatieIcoane = -1
 		self.ceasIcoane.start(1000, False)
+		from Components.config import config
+		self.setareEpg = config.usage.hds_lista_culoare_epg
+		self.setareEpg.addNotifier(self._culoareEpg)
 		self.onClose.append(self._opreste)
+
+	def _culoareEpg(self, element):
+		from Components.HdsAspectLista import culoareTitlu
+		rgb = culoareTitlu(element)
+		self.titluEpg = rgb if rgb >= 0 else 0x00F2F4F8
+		self.urmatorEpg = rgb if rgb >= 0 else None
+		if self["grila"].instance is not None:
+			self["grila"].l.invalidate()
 
 	def laInceput(self):
 		if not self.mini:
@@ -221,12 +232,12 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 	def _primaGrupaInainteDeAfisare(self):
 		if self._deschideCatalog():
 			return
-		# eServiceCenter citeste lista din memorie. Primul grup cu randuri se pune
-		# in eListbox in timpul layout-ului, nu pe un ceas dupa aparitia PiG.
-		# Alfabetul are nevoie de toate grupele pentru a putea prezenta primul rand.
+		# eServiceCenter reads the list from memory. The first group with rows
+		# is put into eListbox during layout, not on a clock after PiG appears.
+		# The alphabet needs all groups to be able to present the first row.
 		while self.deCitit and not self.randuri:
 			self._citesteGrupa()
-		# Si catalogul gol trece prin finalizare sau asteapta sursa in curs.
+		# Even an empty catalog goes through finalization or waits for the current source.
 		self.ceasCatalog.start(10, True)
 
 	def _citesteGrupa(self):
@@ -428,8 +439,10 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 			self.close(True)
 			return
 		b = self._buchetPentru(s.ref)
+		from Screens.ChannelSelection import hds_cere_pin
+		cere_pin = hds_cere_pin(s.ref)
 		C.porneste(self.listaComuna, s.ref, b)
-		if self.mini:
+		if self.mini or cere_pin:      # the PIN window opens over the bar
 			self.close(True)
 
 	def _buchetPentru(self, ref):
@@ -582,7 +595,7 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 			self.t_cursor = int(time.time())
 			self.minim = self.t0 = G.aliniaza(self.t_cursor)
 			self.ales = -1
-		# In lista, randul riglei arata antetul coloanelor (Canale TV | Acum | Urmeaza).
+		# In the list, the ruler row shows column headers (TV Channels | Now | Next).
 		self["rigla"].show()
 		self._umple(True)
 
@@ -603,14 +616,14 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 		celula = d.c("hdsCell", 0x00282D3F)
 		gri = 0x00C9D2E3 if randAles else 0x00AEB9CC
 		rez = [None, d.drept(0, 0, self.latime, h, fond)]
-		# Randul ales e plin cu culoarea temei. In lista are si chenarul de 2 px; in grila chenarul ramane pe emisiune.
+		# The selected row is filled with the theme color. In the list it also has the 2 px border; in the grid the border remains on the program.
 		if ales and not self.grilaVizibila:
 			rez += d.card(0, p(4), self.col - p(8), h - p(8), accent, marca)
 		else:
 			rez += d.card(0, p(4), self.col - p(8), h - p(8), marca if randAles else celula)
 		curent = self.session.nav.getCurrentlyPlayingServiceReference()
 		redat = curent is not None and G.cheie(curent) == ref
-		# Numarul canalului care merge acum, in culoarea de accent.
+		# Number of the channel currently playing, in the accent color.
 		rez.append(d.text(p(8), 0, p(38), h, index + 1, 2, accent if redat else gri))
 		pix = self.sigle.sigla(ref, nume) if self.sigle else None
 		rez += d.sigla(p(52), (h - p(48)) // 2, p(48), pix, nume)
@@ -624,17 +637,17 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 			x, w = self.x0, self.lw - p(8)
 			la = self._latimeAcum(w)
 			rez += d.card(x, p(4), w, h - p(8), accent if ales else celula, marca if ales else None)
-			# Acum: titlul si bara de progres sub el, in cardul cu margini de 8 px; Urmeaza: mai mic si gri, dupa separator.
+			# Now: title and progress bar below it, in the card with 8 px margins; Next: smaller and gray, after the separator.
 			if e:
-				# Pozitiile urmeaza inaltimea randului (si textul marit): bara la 18 px de jos, titlul deasupra ei.
-				rez.append(d.text(x + p(16), p(4), la - p(28), h - p(26), e[3], 0, activ=ales))
+				# Positions follow the row height (and enlarged text): bar at 18 px from the bottom, title above it.
+				rez.append(d.text(x + p(16), p(4), la - p(28), h - p(26), e[3], 0, self.titluEpg, activ=ales))
 				if e[2] > 0:
 					rez.append(d.bara(x + p(16), h - p(18), la - p(28), e, acum))
 			else:
 				rez.append(d.text(x + p(16), p(4), la - p(28), h - p(8), _("Fără program în ghid"), 2, gri, activ=ales))
 			rez.append(d.drept(x + la, p(14), max(1, p(1)), h - p(28), 0x005A6488 if ales else 0x00404658))
 			if urm:
-				rez.append(d.text(x + la + p(16), p(4), w - la - p(32), h - p(8), G.hhmm(urm[1]) + "  " + urm[3], 2, gri, activ=ales))
+				rez.append(d.text(x + la + p(16), p(4), w - la - p(32), h - p(8), G.hhmm(urm[1]) + "  " + urm[3], 2, self.urmatorEpg or gri, activ=ales))
 			return rez
 		bl = G.blocuri(ev, self.t0, self.t0 + self.vedere, self.x0, self.lw)
 		ales_ev = self.emisiuneAleasa() if ales else None
@@ -648,7 +661,7 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 			activ = ales_ev is not None and e[:2] == ales_ev[:2]
 			c = d.c("hdsBrand", 0x00374EA1) if activ else (d.c("hdsCellNow", 0x00404555) if e[1] <= acum < G.sfarsitul(e) else celula)
 			rez += d.card(x, p(4), w, h - p(8), accent if activ else c, c if activ else None)
-			rez.append(d.text(x + p(12), p(4), max(1, w - p(24)), h - p(8), e[3], activ=activ))
+			rez.append(d.text(x + p(12), p(4), max(1, w - p(24)), h - p(8), e[3], culoare=self.titluEpg, activ=activ))
 			fel = G.felTemporizator(self.marcaje, ref, e)
 			if fel and w > p(40):
 				rez.append(d.drept(x + w - p(8), p(8), p(4), h - p(16), 0x00E5484D if fel == "inregistrare" else 0x00F5B83D))
@@ -680,7 +693,7 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 	def rigla(self):
 		if self.mini or self.grilaVizibila:
 			return HdsGhidGrafic.rigla(self)
-		# Lista: antetul coloanelor in fonturile riglei (ziua ca in grila, apoi Acum | Urmeaza), cu marginile randurilor.
+		# List: column headers in ruler fonts (day as in the grid, then Now | Next), with row margins.
 		from enigma import eListboxPythonMultiContent, RT_HALIGN_LEFT, RT_VALIGN_CENTER
 		d, p = self.desen, self.desen.px
 		h = self["rigla"].l.getItemSize().height() or p(40)
@@ -694,7 +707,7 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 			cap(x + p(16), la - p(28), _("Acum")), cap(x + la + p(16), w - la - p(32), _("Urmează"))]
 
 	def _randuriDescriere(self):
-		"""Fontul descrierii si cate randuri intregi incap in eticheta ei."""
+		"""Description font and how many full rows fit in its label."""
 		from enigma import eLabel, eSize
 		inst = self["emDescriere"].instance
 		if inst is None:
@@ -709,15 +722,15 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 		self.liniiDescriere = max(1, 1 + (H - h1) // pas) if H >= h1 else 1
 
 	def _puneDescriere(self, text):
-		"""Descrierea pe randuri intregi. Cand nu incape, paginile se schimba singure la 6 s, apoi revine la prima.
-		Acelasi text (minutul, aceeasi emisiune) pastreaza pagina la care s-a ajuns. Textul integral ramane la INFO."""
+		"""Description on full rows. When it doesn't fit, pages change automatically at 6 s, then return to
+		the first. The same text (minute, same program) keeps the page reached. The full text remains at INFO."""
 		if text == self.descriereIntreaga and self.paginiDescriere:
 			self["emDescriere"].setText(self.paginiDescriere[self.paginaDescriere])
 			return
 		self.descriereIntreaga = text
 		self.ceasDescriere.stop()
 		if len(text or "") > 1200:
-			# Cel mult cateva pagini la o mutare de cursor; restul se citeste la INFO.
+			# At most a few pages per cursor move; the rest is read at INFO.
 			text = text[:1200].rsplit(" ", 1)[0] + "…"
 		pagini = [""]
 		inst = self["emDescriere"].instance
@@ -757,8 +770,8 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 		urm = next((v for v in ev if v[1] >= G.sfarsitul(e)), None) if e else next((v for v in ev if v[1] > acum), None)
 		w, h = self.latime, self.inaltime
 		rez = [None] + d.card(0, 0, w, h, 0x4010162A)
-		# Randurile se aseaza dupa inaltimea fontului, ca textul marit sa nu fie taiat jos, si se centreaza
-		# deasupra randului cu tastele, fara gol mare in card.
+		# Rows are placed according to font height, so enlarged text isn't cut at the bottom, and centered
+		# above the button row, without a large gap in the card.
 		jos = h - p(8) - d.pas(2)
 		bloc = d.pas(4) + p(2) + d.pas(0) + p(4) + d.px(4) + p(8) + d.pas(2)
 		y1 = max(p(8), (jos - p(8) - bloc) // 2 + p(4))
@@ -766,12 +779,12 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 		rez += d.sigla(p(24), y1, p(88), pix, nume)
 		rez.append(d.text(p(136), y1, w - p(164), d.pas(4), "%d   %s" % (index + 1, nume), 4, activ=True))
 		y2 = y1 + d.pas(4) + p(2)
-		rez.append(d.text(p(136), y2, w - p(164), d.pas(0), (_("Acum") + "  " + G.hhmm(e[1]) + " - " + G.hhmm(G.sfarsitul(e)) + "   " + e[3]) if e else _("Fără program în ghid"), activ=True))
+		rez.append(d.text(p(136), y2, w - p(164), d.pas(0), (_("Acum") + "  " + G.hhmm(e[1]) + " - " + G.hhmm(G.sfarsitul(e)) + "   " + e[3]) if e else _("Fără program în ghid"), culoare=self.titluEpg if e else 0x00F2F4F8, activ=True))
 		y3 = y2 + d.pas(0) + p(4)
 		if e and e[2] > 0:
 			rez.append(d.bara(p(136), y3, w - p(164), e, acum))
 		if urm:
-			rez.append(d.text(p(136), y3 + p(8), w - p(164), d.pas(2), _("Urmează") + "  " + G.hhmm(urm[1]) + "   " + urm[3], 2, 0x00C9D2E3, activ=True))
+			rez.append(d.text(p(136), y3 + p(8), w - p(164), d.pas(2), _("Urmează") + "  " + G.hhmm(urm[1]) + "   " + urm[3], 2, self.urmatorEpg or 0x00C9D2E3, activ=True))
 		rez.append(d.text(p(24), h - p(8) - d.pas(2), w - p(48), d.pas(2), _("OK Pornește / ecran întreg   EPG Listă / grilă   MENU Mai multe   EXIT Înapoi"), 2))
 		return rez
 
@@ -809,8 +822,8 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 	def _schimbaRand(self, nou):
 		veche = self._sus()
 		HdsGhidGrafic._schimbaRand(self, nou)
-		# Baza citeste direct cache-ul grilei la paginare. Acum/Urmeaza are
-		# fereastra orei reale, inclusiv dupa rasfoirea grilei in viitor.
+		# The base reads the grid cache directly during pagination. Now/Next has the
+		# real time window, including after browsing the grid into the future.
 		if self._sus() != veche and (self.mini or not self.grilaVizibila):
 			self._umple(True)
 
@@ -832,6 +845,7 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 			self["redat"].l.invalidate()
 
 	def _opreste(self):
+		self.setareEpg.removeNotifier(self._culoareEpg)
 		self.ceasIcoane.stop()
 		self.ceasCatalog.stop()
 		self.ceasNumar.stop()

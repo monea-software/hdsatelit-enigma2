@@ -14,6 +14,8 @@ def check_sizes(boot, root):
         raise ValueError('boot JFFS2 gol sau peste partitia de 7 MiB')
     if not 0 < root <= 330 * MIB:
         raise ValueError('rootfs UBIFS gol sau peste limita de 330 MiB')
+    if root * 2 > 402 * MIB:
+        raise ValueError('DM800SE V2: NAND root volume less than 50% free')
     return dict(format=1, model='dm800sev2', boot_bytes=boot, rootfs_bytes=root,
                 boot_partition_bytes=7 * MIB, root_volume_bytes=402 * MIB,
                 root_limit_bytes=330 * MIB, reserved_root_bytes=72 * MIB)

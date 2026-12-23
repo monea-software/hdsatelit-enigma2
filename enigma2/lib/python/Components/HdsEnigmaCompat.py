@@ -2,25 +2,25 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsEnigmaCompat.py: functiile mici pe care pluginurile altor imagini le iau din modulul enigma
-# (`from enigma import getBoxType`) si pe care nucleul nostru nu le are. Sunt facute aici in Python, cu numele, argumentele si
-# valorile intoarse ca la ele, si puse in enigma la pornire (mytest.py, inainte de pluginuri). Un nume care exista deja in
-# enigma nu se schimba, afara de stubul gol propriu al inventarului. Nu arunca: o greseala aici lasa numai numele nepus.
+# HdsEnigmaCompat.py: small functions that plugins of other images take from the enigma module
+# (`from enigma import getBoxType`) and which our kernel does not have. They are made here in Python, with names, arguments, and
+# return values as in those, and put into enigma at boot (mytest.py, before plugins). A name that already exists in enigma
+# is not changed, except for the inventory's own empty stub. Do not discard: a mistake here leaves only the name unset.
 #
-#   getBoxType()                 modelul (BoxInfo "model"), ca in alte imagini
-#   getBoxBrand()                marca (BoxInfo "brand")
-#   checkInternetAccess(host, timeout=3)
-#                                0 merge; 1 numele nu se rezolva; 2 legatura nu se face; 3 interfata nu e pornita; 4 nicio
-#                                interfata de retea (aceleasi coduri ca in alte imagini). Asteapta cel mult
-#                                timeout secunde numele (pe un fir separat) si tot atat legatura la fiecare adresa.
-#   detectImageType(cale)        felul pozei dupa primii octeti: 0 PNG, 1 JPEG, 2 BMP, 3 GIF, 4 SVG, 5 WEBP, -1 altceva
-#   getPeerStreamingBoxes()      [(url, eticheta)] din inventarul tunerului de rezerva, numai din memorie
-#   setSpinnerOnOff(pornit)      pluginurile opresc rotita cat ruleaza altceva; la noi rotita o tine nucleul, deci nu face nimic
-#   getBsodCounter()            0: nucleul incheie procesul la caderea fatala, fara contor accesibil din Python
-#   getE2Rev()                   versiunea pachetului enigma2 al imaginii (din opkg), pentru rapoartele pluginurilor; "" cand nu se stie
-#   eGetEnigmaDebugLvl()         0: nucleul nu expune un nivel numeric de jurnalizare
+#   getBoxType() model (BoxInfo "model"), as in other images getBoxBrand()
+#   brand (BoxInfo "brand") checkInternetAccess(host,
+#   timeout=3) 0 works; 1 name does
+#                                not resolve; 2 connection not made; 3 interface not started; 4 no network interface
+#                                (same codes as in other images). Waits at most timeout seconds for
+#                                the name (on a separate thread) and the same for the connection at each
+#   address. detectImageType(path) image type after first bytes: 0 PNG, 1 JPEG, 2 BMP, 3 GIF, 4 SVG, 5 WEBP,
+#   -1 other getPeerStreamingBoxes() [(url, label)] from the backup tuner inventory, only from
+#   memory setSpinnerOnOff(enabled) plugins stop the spinner while something else runs; for us the kernel holds the
+#   spinner, so it does nothing getBsodCounter() 0: kernel ends process on fatal crash, no counter
+#   accessible from Python getE2Rev() package version enigma2 of the image (from opkg), for plugin reports; "" when unknown
+#   eGetEnigmaDebugLvl() 0: kernel does not expose a numeric log level
 #
-# completeazaTwisted(): numele HTTP vechi pentru pluginuri si adrese primite ca text.
+# completeazaTwisted(): old HTTP names for plugins and addresses received as text.
 import os
 import socket
 import sys
@@ -33,7 +33,7 @@ class _ChannelZapAnulat(Exception):
 
 
 class _ChannelZapProxy:
-	"""Toate operatiile pe obiectul nativ se executa pe firul principal."""
+	"""All operations on the native object are executed on the main thread."""
 	def __init__(self, obiect, apel):
 		self._obiect = obiect
 		self._apel = apel
@@ -60,7 +60,7 @@ class _ChannelZapProxy:
 
 
 def _channelZapRezolva(functii, session, service, anulat, diagnostic=None):
-	"""Numai codul resolverelor si rezultatele text; fara descriptor sau raportor."""
+	"""Only resolver code and text results; no descriptor or reporter."""
 	url = None
 	motiv = None
 	mesaj_propriu = False
@@ -78,7 +78,7 @@ def _channelZapRezolva(functii, session, service, anulat, diagnostic=None):
 		except _ChannelZapAnulat:
 			break
 		except Exception:
-			# Nici mesajul, nici traceback-ul, nici rezultatul nu sunt publice.
+			# Neither the message, nor the traceback, nor the result are public.
 			print("[Navigation] plugin de zap: apel esuat")
 	if not url and motiv and not anulat.is_set():
 		if diagnostic is not None:
@@ -95,12 +95,12 @@ def _channelZapRezolva(functii, session, service, anulat, diagnostic=None):
 
 
 class ChannelZapRunner:
-	"""Cel mult doua fire si ultima cerere in asteptare.
+	"""At most two threads and the last request pending.
 
-	Reteaua unui plugin nu poate fi intrerupta fortat. La anulare nu mai poate
-	atinge obiectele native sau porni playerul. Dupa un ragaz scurt, cererea
-	noua primeste un fir separat. Daca ambele fire sunt blocate, se reda
-	referinta originala: nu acumulam fire si nu blocam schimbarea canalului.
+	A plugin's network cannot be forcibly interrupted. Upon cancellation it can no longer
+	touch native objects or start the player. After a short delay, the new request
+	gets a separate thread. If both threads are blocked, the original reference
+	is played: we do not accumulate threads and do not block channel switching.
 	"""
 	def __init__(self):
 		import threading
@@ -142,7 +142,7 @@ class ChannelZapRunner:
 		if porneste:
 			return self._pornesteFir()
 		if verifica:
-			# Pe principal; rafala de taste pastreaza numai ultima cerere.
+			# On main; key burst keeps only the last request.
 			self._reactor.callLater(0.05, self._deblocheaza)
 		return 0
 
@@ -191,7 +191,7 @@ class ChannelZapRunner:
 			self._reactor.callFromThread(self._gata, cerere[0], cerere[4], url)
 
 	def _rezolva(self, cerere):
-		# Cadru separat: proxy-urile pastrate nu trec la generatia urmatoare.
+		# Separate frame: kept proxies do not pass to the next generation.
 		from twisted.internet.threads import blockingCallFromThread
 		anulat, functii, session, service, continua = cerere
 
@@ -234,7 +234,7 @@ def getBoxBrand():
 
 
 def _stareLegatura(dosar=_DIR_RETEA):
-	"""0 o interfata (alta decat lo) e pornita; 3 sunt interfete, dar niciuna pornita; 4 nicio interfata"""
+	"""0 an interface (other than lo) is started; 3 are interfaces, but none started; 4 no interface"""
 	try:
 		nume = [n for n in os.listdir(dosar) if n != "lo"]
 	except OSError:
@@ -247,7 +247,7 @@ def _stareLegatura(dosar=_DIR_RETEA):
 				stare = f.read().strip()
 		except OSError:
 			continue
-		# "unknown": interfete fara stare (ppp, tun) care merg
+		# "unknown": interfaces without status (ppp, tun) that are working
 		if stare in ("up", "unknown"):
 			return 0
 	return 3
@@ -274,8 +274,8 @@ def _gazdaSiPort(host):
 
 
 def _rezolva(gazda, port, timeout, getaddrinfo=None):
-	"""adresele gazdei sau codul de eroare (1 numele nu se rezolva sau nu raspunde in timeout secunde, 2 alta eroare). getaddrinfo nu are termen:
-	ruleaza pe un fir separat, iar firul care cheama asteapta cel mult timeout secunde."""
+	"""host addresses or error code (1 name does not resolve or does not respond within timeout seconds, 2 other error). getaddrinfo has no timeout:
+	runs on a separate thread, and the calling thread waits at most timeout seconds."""
 	import threading
 	getaddrinfo = getaddrinfo or socket.getaddrinfo
 	rez = {}
@@ -345,7 +345,7 @@ def detectImageType(cale):
 
 
 def getPeerStreamingBoxes():
-	"""Aceiasi receptori ca in alegerile tunerului; nu importa si nu porneste descoperirea."""
+	"""Same receivers as in tuner selection; does not import or start discovery."""
 	rezerva = sys.modules.get("Components.HdsTunerRezerva")
 	cautari = getattr(rezerva, "_CAUTARE", ())
 	if not cautari:
@@ -355,10 +355,10 @@ def getPeerStreamingBoxes():
 
 
 def setPreferredTuner(index):
-	"""Preferinta de slot in memorie, fara salvarea setarilor.
+	"""Slot preference in memory, without saving settings.
 
-	Apelantul restaureaza preferinta precedenta in finally. Un index negativ
-	alege alocarea automata. Numele native existente raman neschimbate.
+	Caller restores previous preference in finally. A negative index chooses
+	automatic allocation. Existing native names remain unchanged.
 	"""
 	from enigma import eDVBResourceManager
 	eDVBResourceManager.getInstance().setPreferredTuner(index)
@@ -369,8 +369,8 @@ def setSpinnerOnOff(pornit):
 
 
 def getBsodCounter():
-	# bsod_active din C++ este o protectie la reintrare, iar erorile protejate nu sunt caderi ale interfetei.
-	# Nu exista un contor BSOD al sesiunii expus aici; jurnalele pot fi din sesiuni mai vechi.
+	# bsod_active from C++ is a re-entry protection, and protected errors are not interface crashes.
+	# There is no session BSOD counter exposed here; logs may be from older sessions.
 	return 0
 
 
@@ -386,7 +386,7 @@ def getE2Rev():
 
 
 def eGetEnigmaDebugLvl():
-	# Interfata web il citeste numai ca informatie. Nu exista un nivel citibil in nucleu.
+	# Web interface reads it as information only. No readable level in the kernel.
 	return 0
 
 
@@ -406,10 +406,10 @@ NUME = ("eTuxtxtApp", "loadSVG", "getBoxType", "getBoxBrand", "checkInternetAcce
 	"getE2Rev", "eGetEnigmaDebugLvl", "setPreferredTuner")
 
 
-# ------------------------------------------------------------------ twisted: adresa ca text
-# Pluginurile scrise pentru Python 2 si trecute pe Python 3 dau adesea adresa ca text: getPage("http://..."), downloadPage("http://...", cale),
-# resource.putChild("nume", ...). Twisted cere octeti si cade cu TypeError. Aici textul se face octeti (UTF-8) inainte de apel; octetii
-# merg ca pana acum. Se pune o singura data (_textOcteti pe functie).
+# ------------------------------------------------------------------ twisted: address as text
+# Plugins written for Python 2 and migrated to Python 3 often provide the address as text: getPage("http://..."), downloadPage("http://...", path),
+# resource.putChild("name", ...). Twisted requires bytes and crashes with TypeError. Here, text is converted to bytes (UTF-8) before the call;
+# bytes proceed as before. It is set once (_textBytes per function).
 
 def _octeti(x):
 	return x.encode("utf-8") if isinstance(x, str) else x
@@ -425,8 +425,8 @@ def _primulOcteti(f):
 
 
 class _DupaImport(object):
-	"""PRF0312A (03.12.2026): o functie chemata o data, chiar dupa ce un modul anume s-a incarcat (de oricine), fara sa-l
-	incarce ea. Un cautator pus primul in sys.meta_path gaseste specificatia prin ceilalti si invelste incarcatorul."""
+	"""PRF0312A (03.12.2026): a function called once, right after a specific module is loaded (by anyone), without loading
+	it itself. A finder placed first in sys.meta_path finds the specification through the others and wraps the loader."""
 
 	def __init__(self, nume, functie):
 		self.nume = nume
@@ -479,7 +479,7 @@ class _IncarcatorDupa(object):
 
 
 def dupaImport(nume, functie):
-	"""functie(modul) acum, daca modulul e deja incarcat, altfel chiar dupa primul lui import. -> True daca a ramas in asteptare."""
+	"""function(module) now, if the module is already loaded, otherwise right after its first import. -> True if it remained pending."""
 	modul = sys.modules.get(nume)
 	if modul is not None:
 		functie(modul)
@@ -489,7 +489,7 @@ def dupaImport(nume, functie):
 
 
 def _completeazaClient(client):
-	"""getPage/downloadPage cu adresa text si setURL, pe twisted.web.client deja incarcat."""
+	"""getPage/downloadPage with text address and setURL, on already loaded twisted.web.client."""
 	schimbate = []
 	from Components import HdsTwistedCompat
 	schimbate.extend(HdsTwistedCompat.completeaza())
@@ -510,14 +510,14 @@ def _completeazaClient(client):
 
 
 def completeazaTwisted(lenes=True):
-	"""Completeaza API-ul HTTP vechi pentru pluginuri. Intoarce numele schimbate.
+	"""Completes the old HTTP API for plugins. Returns changed names.
 
-	PRF0312A (03.12.2026): in imagine numai codul acesta importa twisted.web.client la pornire (si odata cu el lantul TLS);
-	pe ZGEMMA H8.2H Plus pasul Twisted al pornirii tinea 4,7 s. Acum completarea clientului se face chiar dupa primul import
-	al lui twisted.web.client (de catre un plugin sau de catre noi), cu acelasi rezultat pentru plugin; lenes=False = ca inainte."""
+	PRF0312A (03.12.2026): in the image only this code imports twisted.web.client at startup (and with it the TLS
+	chain); on ZGEMMA H8.2H Plus the Twisted startup step took 4.7 s. Now client completion is done right after the
+	first import of twisted.web.client (by a plugin or by us), with the same result for the plugin; lazy=False = as before."""
 	schimbate = []
 	if lenes:
-		# incarcat deja de cineva: in sys.modules sau ca atribut al pachetului twisted.web
+		# already loaded by someone: in sys.modules or as an attribute of the twisted.web package
 		client = sys.modules.get("twisted.web.client") or getattr(sys.modules.get("twisted.web"), "client", None)
 		try:
 			if client is not None:
@@ -552,11 +552,11 @@ def completeazaTwisted(lenes=True):
 
 
 def ceasJurnalHttpLaCerere(http=None):
-	"""PRF0212A (02.12.2026): ora jurnalului de acces al serverelor HTTP twisted se face la cerere, nu printr-un
-	callLater(1) care se reporneste singur. Pe ZGEMMA H8.2H Plus, in repaus, cele trei servere ale interfetei web trezeau
-	firul principal de 3 ori pe secunda (HTTPFactory._updateLogDateTime, plus coada callLater a twisted), desi twisted
-	26 scrie jurnalul de acces numai cu logPath (aici niciodata). log() pune ora pe loc, inaintea randului, deci un jurnal
-	de acces cerut de un plugin are aceeasi ora (si exacta, nu de pana la o secunda in urma). Intoarce numele schimbate."""
+	"""PRF0212A (02.12.2026): twisted HTTP server access log time is done on demand, not via a self-restarting
+	callLater(1). On ZGEMMA H8.2H Plus, at idle, the three web interface servers woke the main thread 3 times per
+	second (HTTPFactory._updateLogDateTime, plus twisted's callLater queue), although twisted 26 writes the
+	access log only with logPath (here never). log() sets the time on the spot, before the line, so an access
+	log requested by a plugin has the same time (and exact, not up to a second behind). Returns changed names."""
 	if http is None:
 		from twisted.web import http
 	fabrica = getattr(http, "HTTPFactory", None)
@@ -579,24 +579,24 @@ def ceasJurnalHttpLaCerere(http=None):
 	return ["HTTPFactory.ceasJurnal"]
 
 
-# constante pe clasele din enigma pe care le cer pluginurile (clasa, nume, valoare): evGstRecordEnded = sfarsitul unei inregistrari facute
-# prin GStreamer, evRecordAborted = o inregistrare oprita de alta imagine; imaginea nu le trimite niciodata, deci valorile sunt dupa ultimul
-# eveniment al clasei (evNewEventInfo = 9 in lib/service/iservice.h), ca sa nu se confunde cu unul adevarat.
-# eServiceReference.idServiceMP3 = 4097 (eServiceFactoryMP3::id = 0x1001 in lib/service/servicemp3.h) si noFlags = 0: managerul de
-# fisiere FileCommander porneste filmele cu eServiceReference(eServiceReference.idServiceMP3, eServiceReference.noFlags, cale)
+# constants on enigma classes requested by plugins (class, name, value): evGstRecordEnded = end of a recording made via GStreamer,
+# evRecordAborted = a recording stopped by another image; the image never sends them, so the values are after the class's last
+# event (evNewEventInfo = 9 in lib/service/iservice.h), so as not to be confused with a real one.
+# eServiceReference.idServiceMP3 = 4097 (eServiceFactoryMP3::id = 0x1001 in lib/service/servicemp3.h) and noFlags = 0:
+# FileCommander starts movies with eServiceReference(eServiceReference.idServiceMP3, eServiceReference.noFlags, path)
 CONSTANTE = (("iRecordableService", "evGstRecordEnded", 100), ("iRecordableService", "evRecordAborted", 101),
 	("eServiceReference", "idServiceMP3", 0x1001), ("eServiceReference", "noFlags", 0))
 
-# Scalarea cu proportii exista deja in lista C++ (lib/gui/elistboxcontent.h si .cpp).
-# Aliasul se pune numai cand nucleul expune numele care face operatia, fara valoare de rezerva.
+# Scaling with proportions already exists in the C++ list (lib/gui/elistboxcontent.h and .cpp). The
+# alias is set only when the kernel exposes the name that performs the operation, without a fallback value.
 ALIASURI = (("SCALE_ASPECT", "BT_KEEP_ASPECT_RATIO"),)
 
 
-# ------------------------------------------------------------------ requestTsidOnid fara argument (API1, 0.8.0)
-# La noi canalul primeste functia odata cu cererea: rawchannel.requestTsidOnid(functie). In alte imagini cererea e fara argument
-# si raspunsul vine pe semnalul canalului receivedTsidOnid (connect / get().append), cu (tsid, onid). TerrestrialScan cadea cu
-# "iDVBChannelPtr_requestTsidOnid expected 2 arguments, got 1" (4-6 receptoare). Aici cererea fara argument trece semnalul ca
-# functie; cererea cu functie merge ca pana acum.
+# ------------------------------------------------------------------ requestTsidOnid without argument (API1, 0.8.0) For
+# us, the channel receives the function with the request: rawchannel.requestTsidOnid(function). In other images, the request is without an argument
+# and the response comes on the channel signal receivedTsidOnid (connect / get().append), with (tsid, onid). TerrestrialScan crashed with
+# "iDVBChannelPtr_requestTsidOnid expected 2 arguments, got 1" (4-6 receivers). Here, the request without an argument passes the signal as a
+# function; the request with a function works as before.
 
 class _Legatura(object):
 	def __init__(self, semnal, fnc):
@@ -608,7 +608,7 @@ class _Legatura(object):
 
 
 class SemnalTsidOnid(list):
-	"""Semnalul receivedTsidOnid: o lista de functii chemate cu (tsid, onid)."""
+	"""receivedTsidOnid signal: a list of functions called with (tsid, onid)."""
 
 	def get(self):
 		return self
@@ -637,7 +637,7 @@ def _semnalTsidOnid(canal):
 
 
 def completeazaTsidOnid(enigma):
-	"""Intoarce True cand a pus forma fara argument pe iDVBChannelPtr."""
+	"""Returns True when it has set the form without argument on iDVBChannelPtr."""
 	clasa = getattr(enigma, "iDVBChannelPtr", None)
 	vechi = getattr(clasa, "requestTsidOnid", None)
 	if vechi is None or getattr(vechi, "_hdsFaraArgument", False):
@@ -655,10 +655,10 @@ def completeazaTsidOnid(enigma):
 
 
 # ------------------------------------------------------------------ iTimeshiftService.isTimeshiftEnabled (API1, 0.8.0)
-# IPAudio (plugin.py:262 ts.isTimeshiftEnabled()) si subtitrarile Obsidian (live.py:973) intreaba interfata pauzei a canalului
-# de acum daca pauza a pornit (bufferul se scrie), nu numai daca se reda din el (isTimeshiftActive). Nucleul nostru nu are
-# numele; starea o tine bara canalului (InfoBarTimeshift.timeshift_enabled), pentru canalul de pe ecran, singurul pe care il
-# intreaba pluginurile. Fara bara (inainte de pornirea ei): cat se reda din buffer.
+# IPAudio (plugin.py:262 ts.isTimeshiftEnabled()) and Obsidian subtitles (live.py:973) ask the current channel's pause interface if
+# the pause has started (buffer is writing), not just if it is playing from it (isTimeshiftActive). Our kernel doesn't have the
+# name; the state is held by the channel bar (InfoBarTimeshift.timeshift_enabled), for the on-screen channel, the only one plugins
+# query. Without the bar (before it starts): how much is playing from the buffer.
 
 def _timeshiftPornit(self):
 	try:
@@ -687,7 +687,7 @@ def _firViu(self):
 
 
 def completeazaFire():
-	"""Numele istoric, cu aceeasi stare reala a firului; fara modificarea pluginului."""
+	"""Historical name, with the same real thread status; without plugin modification."""
 	import threading
 	if not hasattr(threading.Thread, "isAlive"):
 		threading.Thread.isAlive = _firViu
@@ -696,7 +696,7 @@ def completeazaFire():
 
 
 def completeaza(enigma=None):
-	"""Pune numele, constantele si aliasurile care lipsesc. Intoarce lista celor puse."""
+	"""Sets missing names, constants, and aliases. Returns the list of those set."""
 	from Tools.HdsUrlOpener import instaleaza
 	instaleaza()
 	from Tools.HdsLocaleCompat import instaleaza as cataloage
@@ -707,7 +707,7 @@ def completeaza(enigma=None):
 			import enigma
 		for nume in NUME:
 			vechi = getattr(enigma, nume, None)
-			# Stratul propriu de pornire poate avea deja raspunsul gol, inainte de mytest.
+			# The startup layer itself may already have the empty response, before mytest.
 			stub_receptoare = (nume == "getPeerStreamingBoxes"
 				and getattr(vechi, "__module__", None) == "HdsEnigmaCompat"
 				and getattr(vechi, "__qualname__", None) == "aplica.<locals>.<lambda>")
@@ -718,7 +718,7 @@ def completeaza(enigma=None):
 			if not hasattr(enigma, nume) and hasattr(enigma, original):
 				setattr(enigma, nume, getattr(enigma, original))
 				puse.append(nume)
-		# Mastile sunt implementate de widgetul nativ; pluginurile le importa si din modul.
+		# Masks are implemented by the native widget; plugins also import them from the module.
 		widget = getattr(enigma, "eWidget", None)
 		for nume in ("RADIUS_ALL", "RADIUS_TOP_LEFT", "RADIUS_TOP_RIGHT", "RADIUS_TOP",
 			"RADIUS_BOTTOM_LEFT", "RADIUS_BOTTOM_RIGHT", "RADIUS_BOTTOM", "RADIUS_LEFT", "RADIUS_RIGHT"):

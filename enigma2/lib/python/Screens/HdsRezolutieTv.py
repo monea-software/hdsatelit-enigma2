@@ -2,12 +2,12 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsRezolutieTv: "Rezoluția interfeței" (Meniu > Interfata si aspect), Automată, 1080p sau 2K (2560x1440) pentru tema
-# HD Satelit. Intrarea din meniu se arata numai cand placa poate 2K (SystemInfo HdsRezolutie2K, Components/HdsRezolutieTv.py).
-# Trei randuri intr-o fereastra de alegere obisnuita (ChoiceBox, deci tema si tastele ei); OK alege, apoi intrebarea
-# „Repornești interfața acum?”: Da reporneste pe calea sigura (TryQuitMainloop 3), Nu pastreaza pentru urmatoarea
-# pornire. Automată (0.7.7, SK2) = 2K numai pe televizoarele 4K (iesirea 2160p), altfel 1080p; randul ales spune ce
-# foloseste acum. Daca 2K nu porneste, interfata revine singura la 1080p si omul afla de ce. In web: /theme-tv
+# HdsRezolutieTv: "Interface resolution" (Menu > Interface and appearance), Automatic, 1080p or 2K (2560x1440) for
+# HD theme Satelit. Menu entry shown only when board supports 2K (SystemInfo HdsRezolutie2K, Components/HdsRezolutieTv.py).
+# Three rows in a standard selection window (ChoiceBox, hence theme and its keys); OK selects, then the prompt
+# "Restart interface now?": Yes restarts on the safe path (TryQuitMainloop 3), No keeps it for the next boot.
+# Automatic (0.7.7, SK2) = 2K only on 4K TVs (output 2160p), otherwise 1080p; selected row shows what is currently
+# in use. If 2K fails to start, interface reverts to 1080p and the user is notified why. In web: /theme-tv
 # (tema_tv_web.py).
 
 from Screens.ChoiceBox import ChoiceBox
@@ -24,8 +24,8 @@ def _randuri():
 class HdsRezolutieTv(ChoiceBox):
 	def __init__(self, session):
 		ales = R.aleasa()
-		# randul de sus al ferestrei are loc de o singura propozitie (proba pe receptorul de probe): ce face Automată, sau
-		# motivul intoarcerii pe 1080p, cand e
+		# top row of the window has space for a single sentence (test on test receiver): what Automatic does, or the reason
+		# for reverting to 1080p, when it is
 		text = _("Dungi în 2K? Alege Automată sau interfața 1080p.") if R.notaScalare() else _(R.DESCRIERE[R.RAUTO])
 		refuz = R.citesteRefuz()
 		if refuz:

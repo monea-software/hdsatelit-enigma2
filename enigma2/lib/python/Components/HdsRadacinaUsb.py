@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Pornirea de pe USB: radacina reala, fstab si swap pe acelasi disc.
+"""USB boot: real root, fstab, and swap on the same disk.
 
-Nu modifica partitiile si nu foloseste dispozitive MTD. Linia de pornire
-poate apartine nucleului comun din NAND, deci nu stabileste radacina.
+Does not modify partitions and does not use MTD devices. Boot line
+may belong to the common NAND kernel, so it does not set the root.
 """
 
 import json
@@ -21,8 +21,8 @@ _MARCA = "# hdsatelit: swap pentru radacina USB"
 
 
 def _blocuri():
-    """Tools.BlockDevices (0.8.0, MNT1: caile din sysfs si pe nucleele vechi), si cand fisierul ruleaza singur (python3
-    <fisier>.py) sau e incarcat fara pachetul Tools: fisierul din Tools de langa"""
+    """Tools.BlockDevices (0.8.0, MNT1: paths in sysfs and on old kernels), and when the file runs alone (python3
+    <file>.py) or is loaded without the Tools package: the file from Tools nearby"""
     import sys
     m = sys.modules.get("hds_block_devices")
     if m is not None:
@@ -52,7 +52,7 @@ def _citeste(cale):
 
 
 def descrieRadacina(rad="/", devnum=None, realpath=None):
-    """Identitatea montarii active. O informatie lipsa inseamna necunoscut."""
+    """Active mount identity. Missing info means unknown."""
     necunoscut = {"fel": "necunoscut"}
     try:
         if devnum is None:
@@ -74,7 +74,7 @@ def descrieRadacina(rad="/", devnum=None, realpath=None):
             return {"fel": "nand"}
         if fel != "ext4":
             return necunoscut
-        # 0.8.0 (MNT1): pe sysfs-ul vechi (Vu+ Duo2) legatura duce in /sys/block/sda/sda1; locul pe magistrala din .../device
+        # 0.8.0 (MNT1): on old sysfs (Vu+ Duo2) link leads to /sys/block/sda/sda1; bus location from .../device
         real = (realpath or os.path.realpath)(_cale(rad, "sys/dev/block/" + numar))
         real = _blocuri().physicalBlockPath(real, realpath or os.path.realpath, _cale(rad, "sys/block"))
         real = real.replace("\\", "/")
@@ -119,8 +119,8 @@ def _numarBloc(cale):
 
 
 def _swap(rad, info, ruleaza, bloc):
-    """Un singur swap de pe discul radacinii, cu UUID unic intre discuri."""
-    # numai discurile externe: blkid fara argumente citeste si capatul lui romblock9 (I/O error in dmesg pe ZGEMMA H8)
+    """Single swap from the root disk, with unique UUID across disks."""
+    # external disks only: blkid without arguments also reads the end of romblock9 (I/O error in dmesg on ZGEMMA H8)
     import glob
     discuri = sorted(glob.glob("/dev/sd*")) if os.path.isfile("/proc/partitions") else []
     if not discuri and os.path.isfile("/proc/partitions"):
@@ -166,7 +166,7 @@ def _swap(rad, info, ruleaza, bloc):
 
 
 def _fstab(rad, uuid=None):
-    """Scoate montarea NAND a radacinii; pastreaza restul configurarilor."""
+    """Removes NAND root mount; keeps other settings."""
     cale = _cale(rad, "etc/fstab")
     if os.path.islink(cale):
         raise OSError("fstab este o legatura")
@@ -201,13 +201,13 @@ def _fstab(rad, uuid=None):
 
 
 def porneste(rad="/", info=None, ruleaza=None, bloc=None):
-    """Chemat la pornire. Nu opreste televizorul cand swap-ul lipseste."""
+    """Called at boot. Does not turn off TV when swap is missing."""
     info = info if info is not None else descrieRadacina(rad)
     if info.get("fel") != "usb":
         return {"stare": "nefolosit"}
     ruleaza, bloc = ruleaza or _ruleaza, bloc or _numarBloc
     try:
-        # Corectarea radacinii nu depinde de existenta swap-ului.
+        # Root correction does not depend on swap existence.
         _fstab(rad)
         swap = _swap(rad, info, ruleaza, bloc)
         if not swap:
@@ -219,7 +219,7 @@ def porneste(rad="/", info=None, ruleaza=None, bloc=None):
                 active.append(campuri[0])
         deja = any(bloc(_cale(rad, dev)) == swap["numar"] for dev in active)
         if not deja:
-            # UUID-ul a fost verificat ca unic si apartine aceluiasi disc.
+            # UUID verified as unique and belonging to the same disk.
             cod, text = ruleaza(["swapon", "UUID=" + swap["uuid"]])
             if cod:
                 return {"stare": "eroare_swap", "cod": cod}

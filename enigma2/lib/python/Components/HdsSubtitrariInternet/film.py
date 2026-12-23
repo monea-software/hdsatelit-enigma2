@@ -2,10 +2,10 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# film.py: ce se stie despre filmul care merge, pentru cautarea subtitrarilor: titlul si anul din numele fisierului
-# (fara calitate, codec, grupul care l-a scos), sezonul si episodul (S01E02, 1x02), numele „release” (numele fisierului
-# fara extensie, dupa care cauta subs.ro) si amprenta OpenSubtitles („moviehash”: marimea plus suma pe 64 de biti a
-# primilor si ultimilor 64 KB, citita numai din acele doua bucati, deci merge si pe un film din retea).
+# film.py: what is known about the playing movie for subtitle searching: title and year from the filename
+# (without quality, codec, release group), season and episode (S01E02, 1x02), "release" name (filename without
+# extension, used to search subs.ro), and OpenSubtitles fingerprint ("moviehash": size plus 64-bit sum of
+# the first and last 64 KB, read only from those two chunks, so it works on network movies too).
 
 import os
 import re
@@ -13,7 +13,7 @@ import struct
 
 BUCATA = 64 * 1024
 
-# cuvintele de dupa titlu in numele fisierelor: de aici incolo nu mai e titlul
+# words after the title in file names: from here on it is no longer the title
 _OPRIRE = re.compile(r"(?i)^(?:\d{3,4}p|2160p|4k|uhd|hdr|hdr10|dv|bluray|blu-ray|bdrip|brrip|dvdrip|dvd|webrip|web-dl|web|"
 	r"webdl|hdtv|hdrip|remux|x264|x265|h264|h265|hevc|avc|xvid|divx|aac|ac3|dts|ddp?5\.?1|atmos|proper|repack|"
 	r"extended|unrated|limited|internal|multi|dubbed|subbed|ro|rosub|romanian|imax|10bit)$")
@@ -22,8 +22,8 @@ _EPISOD = re.compile(r"(?i)\bS(\d{1,2})[ ._-]?E(\d{1,3})\b|\b(\d{1,2})x(\d{2,3})
 
 
 def informatii(cale):
-	"""-> {"cale", "nume" (fisierul), "release" (numele fara extensie), "titlu", "an" (text sau ""), "sezon", "episod"
-	(numere sau None)}."""
+	"""-> {"path", "name" (file), "release" (name without extension), "title", "year" (text or ""), "season", "episode"
+	(numbers or None)}."""
 	nume = os.path.basename(cale or "")
 	release = os.path.splitext(nume)[0]
 	text = release
@@ -56,8 +56,8 @@ def informatii(cale):
 
 
 def amprenta(cale):
-	"""Amprenta OpenSubtitles a fisierului (16 cifre hexazecimale) si marimea lui; (None, marime) daca fisierul e mai mic
-	de 128 KB sau nu se poate citi."""
+	"""OpenSubtitles fingerprint of the file (16 hexadecimal digits) and its size; (None, size) if the file is smaller
+	than 128 KB or cannot be read."""
 	try:
 		marime = os.path.getsize(cale)
 		if marime < 2 * BUCATA:

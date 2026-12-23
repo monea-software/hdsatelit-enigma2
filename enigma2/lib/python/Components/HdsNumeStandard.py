@@ -1,17 +1,17 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Numele standard ale elementelor ecranelor, asteptate de temele straine intregi (OEA8, 0.7.4).
+"""Standard names of screen elements, expected by entire foreign skins (OEA8, 0.7.4).
 
-O tema scrisa pentru celelalte imagini Enigma2 aseaza elemente cu nume pe care ecranul le creeaza in Python (de pilda
-<widget name="chosenletter"> in MovieSelection, <widget name="icon" pixmaps="..."> in MessageBox). Cand ecranul nostru nu
-are numele, elementul temei nu se deseneaza si jurnalul scrie „component ... not found”. Aici se pun acele nume, cu
-acelasi fel de componenta (Label, Pixmap, MultiPixmap, StaticText), NUMAI cand e aleasa alta tema decat HD Satelit si NUMAI
-daca ecranul nu are deja numele: sub temele noastre nu se schimba nimic (nici „skin is missing element” in jurnal).
+A skin written for other Enigma2 images places elements with names that the screen creates in Python (e.g., <widget
+name="chosenletter"> in MovieSelection, <widget name="icon" pixmaps="..."> in MessageBox). When our screen does not have the
+name, the skin element is not drawn and the log writes "component ... not found". These names are placed here, with the
+same type of component (Label, Pixmap, MultiPixmap, StaticText), ONLY when a skin other than HD Satelit is chosen and ONLY if the
+screen does not already have the name: under our skins nothing changes (not even "skin is missing element" in the log).
 """
 
 
 def temaStraina():
-	"""True cand interfata a pornit cu alta tema decat HD Satelit (skin.altSkinActiv)."""
+	"""True when the interface started with a skin other than HD Satelit (skin.altSkinActiv)."""
 	try:
 		import skin
 		return bool(skin.altSkinActiv())
@@ -20,7 +20,7 @@ def temaStraina():
 
 
 def adauga(ecran, nume, fabrica, ascuns=False):
-	"""ecran[nume] = fabrica(), sub o tema straina, daca ecranul nu are numele; intoarce componenta pusa sau None."""
+	"""screen[name] = factory(), under a foreign skin, if the screen does not have the name; returns the placed component or None."""
 	if not temaStraina() or nume in ecran:
 		return None
 	try:

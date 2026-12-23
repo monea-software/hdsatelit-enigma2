@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #include <lib/dvb/epgcache.h>
 #include <lib/dvb/hdsepgpoarta.h>
 #include <lib/dvb/hdsepgloc.h>
@@ -33,23 +33,23 @@ descriptorMap eventData::descriptors;
 __u8 eventData::data[4108];
 extern const uint32_t crc32_table[256];
 
-/* HDSatelit: plafoanele importului extern (pluginuri de ghid), separate de cele ale XMLTV-ului nostru IPTV. Costul unui
-   eveniment = marimea descriptorilor + EXTERN_COST_NOD (socotit pe ARM32: 2 noduri de map, eventData, EITdata, ~3 noduri
-   de descriptor). Cu 400 de octeti de text, 64 MiB inseamna cam 100000 de evenimente; fisierul de ghid ajunge cel mult
-   la vreo 40 MB (masurat in rapoartele receptoarelor: 400-640 MB RAM disponibil, peste 1,3 GB liberi pe disc). */
-#define EXTERN_PE_SERVICIU 4096         /* 14 zile x ~290 de emisiuni pe zi */
-/* EPG1 (0.8.0): locul ghidului importat se socoteste la inceputul fiecarui import dupa memoria si discul receptorului
-   (lib/dvb/hdsepgloc.h). EXTERN_TOTAL si EXTERN_OCTETI sunt podeaua (locul fix de pana in 0.7.9, pe care il are orice
-   receptor), EXTERN_OCTETI_MAX tavanul (~600000 de emisiuni; epg.dat ~240 MB). Un apel venit dupa EXTERN_PAUZA_IMPORT
-   secunde fara niciunul incepe un import nou. */
+/* HDSatelit: external import limits (guide plugins), separate from those of our IPTV XMLTV. Event cost =
+   descriptor size + EXTERN_COST_NOD (calculated on ARM32: 2 map nodes, eventData, EITdata, ~3 descriptor
+   nodes). With 400 bytes of text, 64 MiB means about 100000 events; the guide file reaches at most about
+   40 MB (measured in receiver reports: 400-640 MB RAM available, over 1,3 GB free on disk). */
+#define EXTERN_PE_SERVICIU 4096         /* 14 days x ~290 programs per day */
+/* EPG1 (0.8.0): the location of the imported guide is calculated at the beginning of each import based on the receiver's
+   memory and disk (lib/dvb/hdsepgloc.h). EXTERN_TOTAL and EXTERN_OCTETI are the floor (fixed location up to 0.7.9, which
+   any receiver has), EXTERN_OCTETI_MAX the ceiling (~600000 shows; epg.dat ~240 MB). A call coming after EXTERN_PAUZA_IMPORT
+   seconds without any starts a new import. */
 #define EXTERN_TOTAL 100000
 #define EXTERN_OCTETI (64 * 1024 * 1024)
 #define EXTERN_OCTETI_MAX (384 * 1024 * 1024)
 #define EXTERN_PAUZA_IMPORT 120
 #define EXTERN_COST_NOD 256
-#define EXTERN_MEMORIE_MIN_KB (96 * 1024) /* MemAvailable sub care nu se mai primeste nimic */
-#define EXTERN_ORIZONT (14 * 86400)     /* ca sectionRead */
-#define EXTERN_SUPRAPUNERE 300          /* secunde care nu fac coliziune, ca FixOverlapping */
+#define EXTERN_MEMORIE_MIN_KB (96 * 1024) /* Default reserve for external imports. */
+#define EXTERN_ORIZONT (14 * 86400)     /* like sectionRead */
+#define EXTERN_SUPRAPUNERE 300          /* seconds that do not collide, like FixOverlapping */
 #define EXTERN_SERVICII_APEL 256
 #define EXTERN_RANDURI_APEL 1024
 
@@ -106,7 +106,8 @@ eventData::eventData(const eit_event_struct* e, int size, int type)
 	int ptr=12;
 	size -= 12;
 
-	while(size > 1)
+	/* ByteSize is one byte: 10 + 61 references of 4 bytes; more would wrap it and break every later walk */
+	while(size > 1 && pdescr < &descr[61])
 	{
 		__u8 *descr = data+ptr;
 		int descr_len = descr[1];
@@ -178,7 +179,13 @@ const eit_event_struct* eventData::get() const
 			descriptors_length += b;
 		}
 		else
-			eFatal("LINE %d descriptor not found in descriptor cache %08x!!!!!!", __LINE__, crc);
+		{
+			/* LOT2212A (RAB1212G, RAC1212C: Novaler 4K PRO, Vu+ Solo2, Uno 4K SE, up to 57 stops in a row): a text missing
+			   from the guide does not stop enigma2, the event goes on without it */
+			static int lines = 20;
+			if (lines > 0 && lines--)
+				eDebug("[EPGC] line %d: descriptor %08x is not in the cache", __LINE__, crc);
+		}
 		tmp-=4;
 	}
 	ASSERT(pos <= 4108);
@@ -222,7 +229,12 @@ eventData::~eventData()
 				}
 			}
 			else
-				eFatal("LINE %d descriptor not found in descriptor cache %08x!!!!!!", __LINE__, crc);
+			{
+				/* nothing to give back for it */
+				static int lines = 20;
+				if (lines > 0 && lines--)
+					eDebug("[EPGC] line %d: descriptor %08x is not in the cache", __LINE__, crc);
+			}
 			ByteSize -= 4;
 		}
 		delete [] EITdata;
@@ -371,7 +383,7 @@ void eEPGCache::flushEPG()
 		flushData();
 		return;
 	}
-	// firul EPG sterge si reporneste cititoarele; importul extern asteapta sa se termine (importExternEvents)
+	// EPG thread clears and restarts readers; external import waits to finish (importExternEvents)
 	++m_flushPending;
 	messages.send(Message(Message::flush));
 }
@@ -404,7 +416,7 @@ static unsigned char hdsEpgBcd(int value)
 	return ((value / 10) << 4) | (value % 10);
 }
 
-/* Un rand citit din Python, gata de pus in ghid: date = evenimentul DVB intreg; id-ul se scrie sub lacat. */
+/* A row read from Python, ready to be put in the guide: data = entire DVB event; id is written under lock. */
 struct hdsEpgRand
 {
 	time_t start;
@@ -413,8 +425,8 @@ struct hdsEpgRand
 	std::vector<unsigned char> data;
 };
 
-/* Evenimentul DVB: descriptorii obisnuiti 0x4d si 0x4e, cu marcajul UTF-8 pe care il intelege parserul nostru.
-   False cand ora nu incape in format. */
+/* DVB event: standard 0x4d and 0x4e descriptors, with the UTF-8 mark our parser understands. False
+   when time does not fit in format. */
 static bool hdsEpgBuild(hdsEpgRand &row, const std::string &title, const std::string &subtitle, const std::string &description)
 {
 	const time_t start = row.start;
@@ -467,7 +479,7 @@ static inline void hdsEpgSetId(std::vector<unsigned char> &data, int eventId)
 
 int eEPGCache::importEvents(ePyObject services, ePyObject events)
 {
-	/* cache-ul se distruge sau s-a distrus (iesirea interfetei): `this` poate fi deja eliberat (hdsepgpoarta.h) */
+	/* cache is being destroyed or has been destroyed (interface exit): `this` may already be freed (hdsepgpoarta.h) */
 	if (hdsepg::eInchisa())
 		return 0;
 	if (PyUnicode_Check(services) && PyList_Check(events))
@@ -479,7 +491,10 @@ int eEPGCache::importEvents(ePyObject services, ePyObject events)
 			return 0;
 		}
 		std::string reference(text);
-		if (eServiceReference(reference).type == 4097)
+		// XMLTV local sends batches of six fields. A direct address can come from
+		// an importer with eight fields, including as single string and list.
+		const eServiceReference ref(reference);
+		if (ref.type == 4097 && (ref.path.empty() || ref.path.find("http://127.0.0.1:8897/tv/") == 0))
 			return importIptvEvents(reference, events);
 	}
 	return importExternEvents(services, events);
@@ -490,10 +505,10 @@ int eEPGCache::importEvent(ePyObject service, ePyObject events)
 	return importExternEvents(service, events);
 }
 
-/* Calea stricta a XMLTV-ului nostru: ce se primeste si ce se refuza a ramas acelasi. Randurile se citesc din Python inainte
-   de lacate, iar lacatele se iau fara GIL: lookupEvent cu convertFunc (EpgList) cheama Python sub cache_lock, deci un fir
-   care ar astepta cache_lock tinand GIL-ul s-ar bloca pentru totdeauna cu firul UI. */
-/* Validarea caii fara asteptare urmareste calea stricta existenta, pastrata neatinsa. */
+/* Our XMLTV strict path: what is received and what is refused remained the same. Rows are read from Python before locks, and
+   locks are taken without GIL: lookupEvent with convertFunc (EpgList) calls Python under cache_lock, so a thread waiting
+   for cache_lock while holding the GIL would deadlock forever with the UI thread. */
+/* Lockless path validation follows the existing strict path, kept untouched. */
 static bool hdsEpgReadIptv(const std::string &reference, ePyObject events,
 	uniqueEPGKey &key, std::vector<hdsEpgRand> &rows, time_t &now)
 {
@@ -502,7 +517,7 @@ static bool hdsEpgReadIptv(const std::string &reference, ePyObject events,
 	if (ref.type != 4097 || !PyList_Check(events))
 		return false;
 	key = uniqueEPGKey(ref); // SID/ONID/TSID belong to the reference also when type is 4097
-	if (key.sid <= 0 || key.sid > 65535 || key.onid <= 0 || key.onid > 65535 || key.tsid <= 0 || key.tsid > 65535)
+	if (key.sid <= 0 || key.sid > 65535 || (!key.tsid && !key.onid))
 		return false;
 	const Py_ssize_t count = PyList_Size(events);
 	if (count < 0 || count > 128)
@@ -551,7 +566,7 @@ int eEPGCache::importIptvEvents(const std::string &reference, ePyObject events)
 	if (ref.type != 4097 || !PyList_Check(events))
 		return 0;
 	uniqueEPGKey key(ref); // SID/ONID/TSID belong to the reference also when type is 4097
-	if (key.sid <= 0 || key.sid > 65535 || key.onid <= 0 || key.onid > 65535 || key.tsid <= 0 || key.tsid > 65535)
+	if (key.sid <= 0 || key.sid > 65535 || (!key.tsid && !key.onid))
 		return 0;
 	const Py_ssize_t count = PyList_Size(events);
 	if (count < 0 || count > 128)
@@ -594,7 +609,7 @@ int eEPGCache::importIptvEvents(const std::string &reference, ePyObject events)
 	int imported = 0;
 	Py_BEGIN_ALLOW_THREADS
 	{
-	/* numarat de poarta pana la acolada de mai jos, adica inainte de GIL: ~eEPGCache il asteapta tinand GIL-ul */
+	/* gate count until the brace below, i.e., before GIL: ~eEPGCache waits for it while holding the GIL */
 	hdsepg::Import poarta;
 	// The static writer lock also guards every member read against destruction.
 	if (poarta.deschisa())
@@ -616,7 +631,7 @@ int eEPGCache::importIptvEvents(const std::string &reference, ePyObject events)
 	return imported;
 }
 
-/* Un lacat incercat o singura data: destructorul il lasa inainte de revenirea la GIL. */
+/* A lock attempted only once: the destructor releases it before returning to GIL. */
 class hdsEpgTryLock
 {
 	pthread_mutex_t &m_lock;
@@ -629,7 +644,7 @@ private:
 	hdsEpgTryLock(const hdsEpgTryLock &);
 	hdsEpgTryLock &operator=(const hdsEpgTryLock &);
 };
-// HDS: sfarsit lacat fara asteptare
+// HDS: lock end without waiting
 
 int eEPGCache::tryImportEvents(ePyObject services, ePyObject events)
 {
@@ -673,7 +688,7 @@ int eEPGCache::importIptvRows(const uniqueEPGKey &key, std::vector<hdsEpgRand> &
 {
 	int imported = 0;
 	std::pair<eventMap,timeMap> &service = eventDB[key];
-	// uniqueEPGKey deliberately uses only DVB fields. A collision must never alter DVB data.
+	// At namespace zero the old key remains. We do not overwrite DVB data.
 	for (eventMap::const_iterator item = service.first.begin(); item != service.first.end(); ++item)
 		if (!item->second->imported())
 			return 0;
@@ -746,17 +761,13 @@ int eEPGCache::importIptvRows(const uniqueEPGKey &key, std::vector<hdsEpgRand> &
 }
 
 /* ------------------------------------------------------------------------------------------------------------------
-   Importul extern: pluginurile de ghid. Forma lor de apel: o lista de referinte si un tuple cu un eveniment de 6 sau 8
-   campuri (al saselea e categoria, nu id-ul). Politica:
-   - fluxul DVB castiga: un eveniment care se suprapune cu unul din flux (sau cu XMLTV-ul nostru) peste EXTERN_SUPRAPUNERE
-     ori incepe la aceeasi ora se refuza si nu se numara; datele din flux nu se schimba niciodata de aici;
-   - peste un eveniment extern: il inlocuieste, deci un reimport nu dubleaza;
-   - cand soseste fluxul, sectionRead si FixOverlapping, neatinse, inlocuiesc evenimentele importate suprapuse;
-   - categoria si ratingul nu se pastreaza: eventData nu tine descriptorii 0x54/0x55 nici pentru flux;
-   - 5001/5002 si altele se refuza: lookupEvent nu le arata, deci "acceptat" n-ar fi adevarat.
+   External guide plugins send service references and programme tuples.
+   Real DVB events and internal XMLTV keep priority at equal start times or overlaps
+   beyond EXTERN_SUPRAPUNERE. Long DVB fillers yield to the external schedule.
+   A repeated import replaces previous external rows. Category and rating are not cached.
    ------------------------------------------------------------------------------------------------------------------ */
 
-/* Textele pluginului: str, bytes, int (transforma "1984" in numar) sau None (element gol din XML). */
+/* Plugin texts: str, bytes, int (converts "1984" to number) or None (empty XML element). */
 static bool hdsEpgTextExtern(ePyObject value, std::string &text, size_t limit)
 {
 	PyObject *object = value;
@@ -784,20 +795,19 @@ static bool hdsEpgTextExtern(ePyObject value, std::string &text, size_t limit)
 	return ok;
 }
 
-/* Numai serviciile pe care ghidul le poate si arata; sid-ul 0 sunt grupurile si dosarele, iar fara tsid si onid cheia
-   ar fi aceeasi pentru canale diferite. */
+/* Only services the guide can actually show; sid 0 are groups and folders, and without tsid and onid the key would
+   be the same for different channels. */
 static bool hdsEpgKeyExtern(const std::string &text, uniqueEPGKey &key)
 {
 	eServiceReference ref(text);
-	/* UNF1312A (13.12.2026, AS1039): si canalele IPTV pe ServiceApp/exteplayer3 (5001, 5002) si pe 8193 au ghid din
-	   importul extern, cu aceeasi cheie sid/tsid/onid; inainte erau aruncate fara urma. */
+	/* UNF1312A (13.12.2026, AS1039): and IPTV channels on ServiceApp/exteplayer3 (5001, 5002) and on 8193 have guide from
+	   external import, with common guide key; before they were discarded without trace. */
 	if (ref.type != eServiceReference::idDVB && ref.type != 4097 && ref.type != 5001 && ref.type != 5002 && ref.type != 8193)
 		return false;
 	if (ref.flags & (eServiceReference::isDirectory | eServiceReference::isMarker | eServiceReference::isGroup))
 		return false;
 	key = uniqueEPGKey(ref);
-	return key.sid > 0 && key.sid <= 65535 && key.tsid >= 0 && key.tsid <= 65535 && key.onid >= 0 && key.onid <= 65535 &&
-		(key.tsid > 0 || key.onid > 0);
+	return key.sid > 0 && key.sid <= 65535 && (key.tsid > 0 || key.onid > 0);
 }
 
 static bool hdsEpgAddKey(ePyObject item, std::vector<uniqueEPGKey> &keys)
@@ -813,7 +823,7 @@ static bool hdsEpgAddKey(ePyObject item, std::vector<uniqueEPGKey> &keys)
 	uniqueEPGKey key;
 	if (!hdsEpgKeyExtern(text, key))
 		return false;
-	// doua referinte ale aceluiasi serviciu (1:0:1 si 1:0:19) sunt o singura intrare in ghid
+	// two references of the same service (1:0:1 and 1:0:19) are a single entry in the guide
 	if (std::find(keys.begin(), keys.end(), key) == keys.end())
 		keys.push_back(key);
 	return true;
@@ -834,33 +844,59 @@ static inline ePyObject hdsEpgSeqItem(ePyObject object, Py_ssize_t i)
 	return PyList_Check(object) ? PyList_GET_ITEM(object, i) : PyTuple_GET_ITEM(object, i);
 }
 
-/* Memorie disponibila in KB, -1 cand nu se poate citi. */
-static long hdsEpgMemAvailable()
+/* Read available RAM and its reserve from the same snapshot. A missing
+   MemAvailable still returns -1, as on older kernels. */
+static long hdsEpgMemAvailable(long &prag)
 {
-	long kb = -1;
+	const char *const overrideKb = getenv("HDS_EPG_MEMORIE_MIN_KB");
+	const long defaultKb = overrideKb ? atol(overrideKb) : EXTERN_MEMORIE_MIN_KB;
+	prag = defaultKb;
+	long kb = -1, total = 0, cma = 0, swap = 0;
 	FILE *f = fopen("/proc/meminfo", "r");
 	if (!f)
 		return kb;
 	char line[128];
 	while (fgets(line, sizeof(line), f))
-		if (sscanf(line, "MemAvailable: %ld", &kb) == 1)
+	{
+		switch (line[0])
+		{
+		case 'M':
+			if (sscanf(line, "MemAvailable: %ld", &kb) != 1)
+				sscanf(line, "MemTotal: %ld", &total);
 			break;
+		case 'S':
+			sscanf(line, "SwapFree: %ld", &swap);
+			break;
+		case 'C':
+			sscanf(line, "CmaTotal: %ld", &cma);
+			break;
+		}
+	}
 	fclose(f);
+
+	// On small receivers video CMA can leave less than 96 MiB available even at idle.
+	// Limit the reserve to a sixth of non-CMA RAM or credit half the free swap,
+	// whichever helps more. Keep 48 MiB of real RAM even with ample swap.
+	if (!overrideKb && cma >= 0 && total > cma && total - cma <= 1024 * 1024)
+	{
+		const long ramKb = total - cma;
+		prag = std::max(48L * 1024, std::min(ramKb / 6, defaultKb - std::max(0L, swap) / 2));
+	}
 	return kb;
 }
 
-/* Citita rar (sub import_lock): un apel pe eveniment e obisnuit, iar fisierul costa cat cateva inserari.
-   HDS_EPG_MEMORIE_MIN_KB schimba pragul numai pentru probe: pe PC memoria nu se termina. */
+/* Protected by import_lock. Check at the start of each import and then
+   every 512 insertions, even if the previous import stopped under pressure. */
+static int hdsEpgPanaLaCitire = 0;
 static bool hdsEpgMemorieBuna(int inserari)
 {
-	static long prag = getenv("HDS_EPG_MEMORIE_MIN_KB") ? atol(getenv("HDS_EPG_MEMORIE_MIN_KB")) : EXTERN_MEMORIE_MIN_KB;
-	static int pana = 0;
 	static bool buna = true;
-	pana -= inserari;
-	if (pana <= 0)
+	hdsEpgPanaLaCitire -= inserari;
+	if (hdsEpgPanaLaCitire <= 0)
 	{
-		pana = 512;
-		long kb = hdsEpgMemAvailable();
+		hdsEpgPanaLaCitire = 512;
+		long prag;
+		const long kb = hdsEpgMemAvailable(prag);
 		bool acum = kb < 0 || kb >= prag;
 		if (acum != buna)
 			eDebug("[EPGC] import extern: %s (%ld KB disponibili, prag %ld KB)", acum ? "reluat" : "oprit, memorie putina", kb, prag);
@@ -869,8 +905,7 @@ static bool hdsEpgMemorieBuna(int inserari)
 	return buna;
 }
 
-/* Sub import_lock. Primul apel al unui import (dupa EXTERN_PAUZA_IMPORT secunde fara niciunul) socoteste locul din
-   memoria disponibila si discul liber de acum (hdsepgloc.h) si incepe din nou numaratoarea celor refuzate. */
+/* Under import_lock, reset the budget and refusal count after a long pause. */
 void eEPGCache::externLocLaInceput(time_t now)
 {
 	const bool nou = m_externUltimApel == 0 || now < m_externUltimApel || now - m_externUltimApel > EXTERN_PAUZA_IMPORT;
@@ -887,8 +922,9 @@ void eEPGCache::externLocLaInceput(time_t now)
 		if (statfs(dosar.c_str(), &s) == 0)
 			discKb = (long long)s.f_bavail * (long long)s.f_bsize / 1024;
 	}
-	static long prag = getenv("HDS_EPG_MEMORIE_MIN_KB") ? atol(getenv("HDS_EPG_MEMORIE_MIN_KB")) : EXTERN_MEMORIE_MIN_KB;
-	const long memorieKb = hdsEpgMemAvailable();
+	hdsEpgPanaLaCitire = 0;
+	long prag;
+	const long memorieKb = hdsEpgMemAvailable(prag);
 	hdsEpgLoc loc = hdsEpgLocSocotit(eventData::ExternBytes, eventData::ExternCount, memorieKb, prag, discKb, EXTERN_OCTETI,
 		EXTERN_TOTAL, EXTERN_OCTETI_MAX);
 	m_externLocOcteti = (int)loc.octeti;
@@ -960,7 +996,7 @@ int eEPGCache::importExternEvents(ePyObject services, ePyObject events)
 	int accepted = 0;
 	Py_BEGIN_ALLOW_THREADS
 	{
-	/* ca la importIptvEvents: numarat pana la acolada de dinainte de GIL */
+	/* as in importIptvEvents: count until the brace before GIL */
 	hdsepg::Import poarta;
 	// Release the writer lock between polls so the EPG thread can finish a flush/save.
 	for (int i = 0; poarta.deschisa() && !hdsepg::eInchisa() && i < 3000; ++i)
@@ -1013,7 +1049,86 @@ int eEPGCache::importExternEvents(ePyObject services, ePyObject events)
 	return accepted;
 }
 
-/* Sub import_lock si cache_lock. */
+static bool hdsDvbPlaceholder(const eit_event_struct *eit, int duration, const uniqueEPGKey &key);
+
+// Both EIT and external import run off the service database's owner thread.
+// Read only this sorted snapshot under cache_lock, never the live database.
+using EpgServiceNames = std::vector<std::pair<uniqueEPGKey, std::string> >;
+static EpgServiceNames &hdsEpgServiceNames()
+{
+	static EpgServiceNames names;
+	return names;
+}
+
+static std::string hdsEpgTitle(const std::string &name)
+{
+	std::string result;
+	bool space = false;
+	for (char c : name)
+	{
+		if (c == ' ' || c == '\t' || c == '\r' || c == '\n')
+		{
+			space = !result.empty();
+			continue;
+		}
+		if (space)
+			result += ' ';
+		space = false;
+		result += c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c;
+	}
+	return result;
+}
+
+static bool hdsEpgChannelTitle(const uniqueEPGKey &key, const std::string &title)
+{
+	const EpgServiceNames &names = hdsEpgServiceNames();
+	auto it = std::lower_bound(names.begin(), names.end(), key,
+		[](const EpgServiceNames::value_type &entry, const uniqueEPGKey &k) { return entry.first < k; });
+	if (it == names.end() || !(it->first == key))
+		return false;
+	// Different satellites can share the same triplet. Never guess which one won.
+	for (; it != names.end() && it->first == key; ++it)
+		if (it->second != title)
+			return false;
+	return true;
+}
+
+// A long EIT filler may arrive before the first import, from disk, or on every tune.
+// Check all languages. A single genuine title or a malformed descriptor keeps DVB priority.
+static bool hdsDvbPlaceholder(const eit_event_struct *eit, int duration, const uniqueEPGKey &key)
+{
+	if (duration <= 6 * 3600)
+		return false;
+	const __u8 *p = reinterpret_cast<const __u8 *>(eit) + EIT_LOOP_SIZE;
+	int left = HILO(eit->descriptors_loop_length);
+	while (left >= 2)
+	{
+		const int size = 2 + p[1];
+		if (size > left)
+			return false;
+		if (p[0] == SHORT_EVENT_DESCRIPTOR)
+		{
+			if (size < 7 || 7 + p[5] > size || 7 + p[5] + p[6 + p[5]] != size)
+				return false;
+			if (p[5])
+			{
+				if ((p[6] == 0x10 && p[5] < 3) || (p[6] == 0x11 && !(p[5] & 1)))
+					return false;
+				const std::string name = convertDVBUTF8(p + 6, p[5], 1, 0);
+				if (name.empty())
+					return false;
+				const std::string normalized = hdsEpgTitle(name);
+				if (!normalized.empty() && normalized != "no information" && normalized != "noinformation"
+					&& !hdsEpgChannelTitle(key, normalized))
+					return false;
+			}
+		}
+		left -= size;
+		p += size;
+	}
+	return left == 0;
+}
+
 bool eEPGCache::importExternRow(const uniqueEPGKey &key, hdsEpgRand &row)
 {
 	std::pair<eventMap,timeMap> &service = eventDB[key];
@@ -1021,14 +1136,24 @@ bool eEPGCache::importExternRow(const uniqueEPGKey &key, hdsEpgRand &row)
 	const int cost = row.data.size() + EXTERN_COST_NOD;
 	int oldCost = 0, oldCount = 0;
 	std::vector<timeMap::iterator> old;
-	// fluxul poate avea si evenimente de mai multe zile; cele mai lungi de doua zile nu sunt program obisnuit
-	for (timeMap::iterator item = service.second.lower_bound(start - 2 * 86400); item != service.second.end() && item->first < end; ++item)
+	// Two BCD digits encode up to 99 hours. Include fillers starting more than two days ago.
+	for (timeMap::iterator item = service.second.lower_bound(start - 100 * 3600); item != service.second.end() && item->first < end; ++item)
 	{
-		const time_t otherEnd = item->first + item->second->getDuration();
+		eventData *existing = item->second;
+		const int duration = existing->getDuration();
+		const time_t otherEnd = item->first + duration;
 		const time_t overlap = std::min(end, otherEnd) - std::max(start, item->first);
+		if (item->first != start && overlap <= 0)
+			continue;
+		if (duration > 6 * 3600 && (existing->type == NOWNEXT || existing->type == SCHEDULE || existing->type == SCHEDULE_OTHER)
+			&& hdsDvbPlaceholder(existing->get(), duration, key))
+		{
+			old.push_back(item);
+			continue;
+		}
 		if (item->first != start && overlap <= EXTERN_SUPRAPUNERE)
 			continue;
-		if (!(item->second->ImportedCost & eventData::EXTERN_COST))
+		if (!(existing->ImportedCost & eventData::EXTERN_COST))
 		{
 			++m_externColiziuni;
 			return false;
@@ -1037,11 +1162,12 @@ bool eEPGCache::importExternRow(const uniqueEPGKey &key, hdsEpgRand &row)
 		++oldCount;
 		old.push_back(item);
 	}
-	if (service.first.size() - oldCount >= EXTERN_PE_SERVICIU)
+	if (service.first.size() - old.size() >= EXTERN_PE_SERVICIU)
 	{
 		++m_externPlafon;
 		return false;
 	}
+	// Only imported rows return space to the global external budget.
 	if (eventData::ExternCount - oldCount >= m_externLocEvenimente || eventData::ExternBytes - oldCost + cost > m_externLocOcteti)
 	{
 		++m_externPlafon;
@@ -1062,7 +1188,7 @@ bool eEPGCache::importExternRow(const uniqueEPGKey &key, hdsEpgRand &row)
 		service.second.erase(old[i]);
 		delete replaced;
 	}
-	// acelasi inceput da acelasi id, deci temporizatoarele legate de id raman valabile la un reimport
+	// same start gives same id, so timers linked to id remain valid on a reimport
 	int eventId = (start / 60) & 0xffff;
 	if (!eventId)
 		eventId = 1;
@@ -1081,6 +1207,17 @@ bool eEPGCache::importExternRow(const uniqueEPGKey &key, hdsEpgRand &row)
 	service.first[eventId] = event;
 	service.second[start] = event;
 	return true;
+}
+
+void eEPGCache::updateServiceNames(const std::map<eServiceReferenceDVB, ePtr<eDVBService> > &services)
+{
+	EpgServiceNames names;
+	names.reserve(services.size());
+	for (const auto &entry : services)
+		names.emplace_back(uniqueEPGKey(entry.first), hdsEpgTitle(entry.second->m_service_name));
+	std::sort(names.begin(), names.end());
+	singleLock lock(cache_lock);
+	hdsEpgServiceNames().swap(names);
 }
 
 void eEPGCache::timeUpdated()
@@ -1410,6 +1547,20 @@ void eEPGCache::sectionRead(const __u8 *data, int source, channel_data *channel)
 			eventMap::iterator ev_it =
 				servicemap.first.find(event_id);
 
+			// A filler can replace an import by ID or start time before FixOverlapping.
+			// Keep it available on services without a competing imported programme.
+			if ((source == NOWNEXT || source == SCHEDULE || source == SCHEDULE_OTHER)
+				&& eit_event_size <= len - ptr && hdsDvbPlaceholder(eit_event, duration, service))
+			{
+				if (ev_it != servicemap.first.end() && ev_it->second->ImportedCost)
+					goto next;
+				// Both import APIs limit programme duration to one day.
+				for (auto it = servicemap.second.lower_bound(TM - 86400);
+					it != servicemap.second.end() && it->first < TM + duration; ++it)
+					if (it->second->ImportedCost && it->first + it->second->getDuration() > TM)
+						goto next;
+			}
+
 //			eDebug("event_id is %d sid is %04x", event_id, service.sid);
 
 			// entry with this event_id is already exist ?
@@ -1609,7 +1760,7 @@ void eEPGCache::flushData(const uniqueEPGKey & s)
 		channelLastUpdated.clear();
 		singleLock m(channel_map_lock);
 		for (channelMapIterator it(m_knownChannels.begin()); it != m_knownChannels.end(); ++it)
-			if (it->second->state >= 0) // inainte de DVBChannelRunning cititoarele nu exista
+			if (it->second->state >= 0) // before DVBChannelRunning readers do not exist
 				it->second->hdsStartEPG();
 	}
 	eDebug("[EPGC] %i bytes for cache used", eventData::CacheSize);
@@ -1685,9 +1836,9 @@ void eEPGCache::cleanLoop()
 
 eEPGCache::~eEPGCache()
 {
-	/* HDSatelit: firele Python ale importului (IPTV, XMLTV) tin numai pointerul din getInstance(). Intai poarta lor se
-	   inchide si se asteapta cele intrate (hdsepgpoarta.h), fara import_lock: ultima salvare, pe firul EPG, il ia si ea.
-	   Apoi getInstance() da None, nu un obiect distrus. */
+	/* HDSatelit: Python import threads (IPTV, XMLTV) hold only the pointer from getInstance(). First their gate closes and
+	   they wait for those entered (hdsepgpoarta.h), without import_lock: the final save, on the EPG thread, takes it too. Then
+	   getInstance() returns None, not a destroyed object. */
 	int ramasi = hdsepg::inchide();
 	if (ramasi)
 		eDebug("[EPGC] la distrugere: %d importuri inca in lucru dupa 5 s", ramasi);
@@ -1733,9 +1884,9 @@ void eEPGCache::gotMessage( const Message &msg )
 		}
 		case Message::hds_satelit:
 		{
-			/* ESD0312A: oprit -> cititoarele DVB pornite se opresc (abortEPG, ghidul primit ramane); pornit -> pornesc
-			   din nou pe canalele care ruleaza: cititoarele exista (DVBChannelRunning) si nu citesc acum. Nu dupa state,
-			   care ramane -1 dupa abortEPG */
+			/* ESD0312A: stopped -> started DVB readers stop (abortEPG, received guide remains); started -> they start
+			   again on running channels: readers exist (DVBChannelRunning) and are not reading now. Not by state, which
+			   remains -1 after abortEPG */
 			singleLock s(channel_map_lock);
 			for (channelMapIterator it(m_knownChannels.begin()); it != m_knownChannels.end(); ++it)
 			{
@@ -1973,7 +2124,7 @@ void eEPGCache::load()
 		eventDB[key]=std::pair<eventMap,timeMap>(evMap,tmMap);
 	}
 	ok = ok && eventData::load(f);
-	// Fisierul contine mai intai evenimentele, apoi descriptorii. Legaturile trebuie verificate inainte de get()/flush.
+	// The file contains events first, then descriptors. Links must be verified before get()/flush.
 	if (ok)
 	{
 		std::map<__u32, int> references;
@@ -2143,8 +2294,8 @@ void eEPGCache::save()
 	/* buf is printed above, so it is freed only after the last use */
 	free(buf);
 
-	/* HDSatelit: ce scrie in cache in afara firului acesta sunt numai importatorii, iar ei asteapta aici (fara GIL). Firul
-	   UI numai citeste, deci cache_lock nu se ia: un disc lent nu ajunge sa intarzie schimbarea canalului. */
+	/* HDSatelit: what writes to cache outside this thread are only importers, and they wait here (without GIL). UI thread
+	   only reads, so cache_lock is not taken: a slow disk does not end up delaying channel switching. */
 	{
 	singleLock writers(import_lock);
 	int cnt=0;
@@ -2198,8 +2349,8 @@ void eEPGCache::save()
 	}
 #endif
 	if (m_externAcceptate || m_externColiziuni || m_externPlafon)
-		eDebug("[EPGC] import extern de la pornire: %d primite, %d la coliziune, %d peste plafon; in ghid %d evenimente, %d octeti rezervati",
-			m_externAcceptate, m_externColiziuni, m_externPlafon, eventData::ExternCount, eventData::ExternBytes);
+		eDebug("[EPGC] import extern de la pornire: %d primite (inclusiv reimporturi), %d la coliziune, %d peste plafon; in ghid extern %d evenimente, %d octeti rezervati; XMLTV intern %d evenimente",
+			m_externAcceptate, m_externColiziuni, m_externPlafon, eventData::ExternCount, eventData::ExternBytes, eventData::ImportedCount);
 	}
 	// write version string after binary data
 	// has been written to disk.
@@ -2282,9 +2433,9 @@ void eEPGCache::hdsEpgSatelit(bool da)
 	messages.send(Message(Message::hds_satelit, da));
 }
 
-/* ESD0312A: pornirea cititoarelor DVB trece pe aici (ceasul zap-ului, golirea ghidului); startEPG ramane corp cu corp
-   fluxul DVB de dinainte (test_compat_epg_071). Cu EPG din satelit oprit nicio sectiune DVB nu se citeste; ghidul primit
-   si cel importat raman. */
+/* ESD0312A: DVB reader startup passes through here (zap clock, guide clearing); startEPG remains body-to-body with
+   the previous DVB stream (test_compat_epg_071). With satellite EPG stopped no DVB section is read; received and
+   imported guide remain. */
 void eEPGCache::channel_data::hdsStartEPG()
 {
 	if (!eEPGCache::hdsEpgSatelitPornit())
@@ -2613,8 +2764,8 @@ RESULT eEPGCache::lookupEventTime(const eServiceReference &service, time_t t, co
 	{
 		if (t==-1)
 			t = ::time(0);
-		// Playerele IPTV citesc aceleasi evenimente importate, cu aceeasi paza la coliziuni DVB.
-		if (service.type == 4097 || service.type == 5001 || service.type == 5002)
+		// IPTV players read the same imported events, with the same DVB collision guard.
+		if (uniqueEPGKey::isStream(service.type))
 		{
 			// An imported schedule can contain a single current event, or begin after the query.
 			// Never decrement begin(); an ongoing last event remains usable when lower_bound is end().
@@ -2641,7 +2792,7 @@ RESULT eEPGCache::lookupEventTime(const eServiceReference &service, time_t t, co
 		{
 			if ( direction < 0 || (direction == 0 && i->first > t) )
 			{
-				// Inaintea primei emisiuni nu exista un element anterior.
+				// Before the first program there is no previous element.
 				if (i == It->second.second.begin())
 					return -1;
 				timeMap::iterator x = i;
@@ -2714,7 +2865,7 @@ RESULT eEPGCache::lookupEventId(const eServiceReference &service, int event_id, 
 		eventMap::iterator i( It->second.first.find( event_id ));
 		if ( i != It->second.first.end() )
 		{
-			if ((service.type == 4097 || service.type == 5001 || service.type == 5002) && !i->second->imported())
+			if (uniqueEPGKey::isStream(service.type) && !i->second->imported())
 				return -1;
 			result = i->second;
 			return 0;
@@ -2773,7 +2924,7 @@ RESULT eEPGCache::startTimeQuery(const eServiceReference &service, time_t begin,
 	if ( It != eventDB.end() && It->second.second.size() )
 	{
 		m_timemap_cursor = It->second.second.lower_bound(begin);
-		if (ref.type == 4097 || ref.type == 5001 || ref.type == 5002)
+		if (uniqueEPGKey::isStream(ref.type))
 		{
 			for (eventMap::const_iterator item = It->second.first.begin(); item != It->second.first.end(); ++item)
 				if (!item->second->imported())
@@ -3134,7 +3285,7 @@ PyObject *eEPGCache::lookupEvent(ePyObject list, ePyObject convertFunc)
 				continue;
 			}
 			eServiceReference ref(handleGroup(eServiceReference(servicestr)));
-			if (ref.type != eServiceReference::idDVB && ref.type != 4097 && ref.type != 5001 && ref.type != 5002)
+			if (ref.type != eServiceReference::idDVB && !uniqueEPGKey::isStream(ref.type))
 			{
 				/* An unsupported stream type has no guide in this cache. With 'X' (one result per query) it still
 				   gets its empty row, like every DVB service without an event: callers that ask for a whole bouquet
@@ -3654,6 +3805,9 @@ PyObject *eEPGCache::search(ePyObject arg)
 					 (querytype >= EXAKT_TITLE_SEARCH && querytype <= CRID_SEARCH && cnt != -1) )
 				{
 					const uniqueEPGKey &service = cit->first;
+					// searchReference can rebuild only DVB, not the stream with the same numbers.
+					if (service.streamNamespace())
+						continue;
 					eServiceReference ref =
 						eDVBDB::getInstance()->searchReference(service.tsid, service.onid, service.sid);
 					if (ref.valid())
@@ -4049,7 +4203,7 @@ void eEPGCache::privateSectionRead(const uniqueEPGKey &current_service, const __
 void eEPGCache::channel_data::startPrivateReader()
 {
 	if (!eEPGCache::hdsEpgSatelitPornit())
-		return; /* ESD0312A: EPG din satelit oprit, deci si EPG-ul privat al furnizorului */
+		return; /* ESD0312A: Satellite EPG stopped, so the provider's private EPG too */
 	eDVBSectionFilterMask mask;
 	memset(&mask, 0, sizeof(mask));
 	mask.pid = m_PrivatePid;

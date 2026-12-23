@@ -2,21 +2,21 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# porturi_web.py: paznicul porturilor in interfata web (HdsWebControl), perechea intrebarii de pe televizor din
-# Components/HdsPorturi.py (din 0.7.4). O SINGURA LOGICA: citirea, conflictele, planul si
-# schimbarea sunt in HdsPorturi; aici numai rutele.
+# porturi_web.py: port watchdog in the web interface (HdsWebControl), pair of the TV query from
+# Components/HdsPorturi.py (from 0.7.4). SINGLE LOGIC: reading, conflicts, plan and
+# change are in HdsPorturi; here only the routes.
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/ports-conflicts                 conflictele de acum, ca text de aratat: [{"port", "tip", "text",
-#                                               "propunere"}], plus "buton" (textul butonului, tradus)
-#   POST /api/ports-conflicts-change?port=N  muta serviciile din conflictul de pe portul N (fara port: toate) pe
-#                                               porturile libere urmatoare; raspunsul spune noile porturi
-# Panoul (plugin.py, cardul "Acum pe receptor", sub legaturile "interfața web a modulului") arata un rand de avertizare
-# cu butonul "Schimbă portul" pentru fiecare conflict. Amanarea "Nu acum" de pe televizor nu ascunde randul din panou.
+# Routes (common gateway of HdsJsonResource; anything that changes requires cookie, POST, same origin and CSRF
+#   header): GET /api/ports-conflicts current conflicts, as text to show: [{"port", "type", "text",
+#                                               "proposal"}], plus "button" (button text, translated)
+#   POST /api/ports-conflicts-change?port=N moves services from the conflict on port N (no port: all) to the
+#                                               next free ports; the response states the new ports. The
+# panel (plugin.py, "Now on receiver" card, under "module web interface" links) shows a warning row with the
+# "Change port" button for each conflict. The "Not now" postponement on the TV does not hide the row in the panel.
 #
-# FIRUL: citirea (/proc, configurarile) si scrierea configurarilor merg pe un fir separat (meniu_comun_web.peFir);
-# setarea extensiilor mutate si repornirea modulelor mutate se fac pe firul enigma2 (HdsPorturi.termina_pe_principal, prin
-# reactor.callFromThread). Fisierul nu importa nimic din enigma2 la incarcare: probele dau modulul P (HdsPorturi).
+# THREAD: reading (/proc, settings) and writing settings run on a separate thread (meniu_comun_web.peFir);
+# setting moved extensions and restarting moved modules is done on thread enigma2 (HdsPorturi.termina_pe_principal, via
+# reactor.callFromThread). The file imports nothing from enigma2 on load: tests provide module P (HdsPorturi).
 
 _STEAG_CITIRE = [False]
 _STEAG_SCHIMBARE = [False]
@@ -40,7 +40,7 @@ def _p(P=None):
 
 
 def stare(P=None):
-	"""Pentru GET /api/ports-conflicts (pe un fir separat)."""
+	"""For GET /api/ports-conflicts (on a separate thread)."""
 	P = _p(P)
 	try:
 		a = P.analiza_web()
@@ -51,7 +51,7 @@ def stare(P=None):
 
 
 def port_din_cerere(request):
-	"""Portul din ?port=N, sau None (fara port: toate conflictele). ValueError pentru o valoare care nu e port."""
+	"""The port from ?port=N, or None (no port: all conflicts). ValueError for a value that is not a port."""
 	valori = (getattr(request, "args", None) or {}).get(b"port") or (getattr(request, "args", None) or {}).get("port")
 	if not valori:
 		return None
@@ -65,7 +65,7 @@ def port_din_cerere(request):
 
 
 def schimba(port, P=None, pe_principal=None):
-	"""Pentru POST /api/ports-conflicts-change (pe un fir separat): schimbarea, apoi ce trebuie pe firul enigma2."""
+	"""For POST /api/ports-conflicts-change (on a separate thread): change, then what is needed on the enigma2 thread."""
 	P = _p(P)
 	try:
 		r = P.schimba_viu(port)
@@ -79,7 +79,7 @@ def schimba(port, P=None, pe_principal=None):
 
 
 def rute(baza, P=None, pe_fir=None, pe_principal=None):
-	"""Resursele de sub /api. `baza` e HdsJsonResource din plugin.py."""
+	"""Resources under /api. `baza` is HdsJsonResource from plugin.py."""
 
 	def lucru(request, functie, steag, termen):
 		f = pe_fir
@@ -107,7 +107,7 @@ def rute(baza, P=None, pe_fir=None, pe_principal=None):
 			return lucru(request, lambda: schimba(port, P, pe_principal), _STEAG_SCHIMBARE, 30)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	return {
 		b"ports-conflicts": ConflicteResource(),

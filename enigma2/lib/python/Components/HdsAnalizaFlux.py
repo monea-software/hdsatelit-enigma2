@@ -2,57 +2,56 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsAnalizaFlux.py: analiza fluxului unui serviciu fara imagine. Ce fel de date trimite (carusel DSM-CC de obiecte
-# sau de date, actualizare de software SSU, date IP prin MPE, aplicatii AIT, ghidul programelor, teletext), pistele
-# cu PID-ul si debitul fiecareia, modulele si fisierele caruselului (unde se pot citi), furnizorul si ce anunta
-# tabelele SDT, NIT si AIT. Tot de aici: tipul pistei video pe care decodorul nu il cunoaste (AVS, AVS2, AVS3, VVC,
-# AV1 si altele), pentru mesajul „format necunoscut” (Components/HdsEcranNegru.py).
+# HdsAnalizaFlux.py: stream analysis of a service without video. What type of data it sends (DSM-CC object or data
+# carousel, SSU software update, IP data via MPE, AIT applications, program guide, teletext), the tracks with the PID
+# and bitrate of each, the carousel modules and files (where they can be read), the provider and what the SDT,
+# NIT, and AIT tables announce. Also from here: the video track type the decoder does not know (AVS, AVS2, AVS3, VVC,
+# AV1 and others), for the "unknown format" message (Components/HdsEcranNegru.py).
 #
-# De ce din demux: nucleul (lib/dvb/pmt.cpp, eDVBServicePMTHandler::getProgramInfo) pastreaza numai pistele video,
-# audio, subtitrarile, teletextul, PCR-ul si, pe canalul redat, AIT-ul HbbTV (Components/HdsHbbtv.py, cu aplicatiile
-# in forma lui citeste_ait de aici); celelalte tipuri nu ajung in Python. Analiza citeste deci singura
-# tabelele, cu filtre de sectiune pe demultiplexorul serviciului redat (acelasi fel de filtru ca eDVBSectionReader din
-# lib/dvb/demux.cpp), iar la pistele PES numara octetii cu un filtru PES spre demux (DMX_OUT_TAP, ca eDVBPESReader).
-# Nimic nu se scrie pe disc; rezultatul sta in memorie, pe referinta serviciului, PASTRAT_S secunde.
+# Why from demux: the kernel (lib/dvb/pmt.cpp, eDVBServicePMTHandler::getProgramInfo) keeps only video, audio, subtitles,
+# teletext, PCR, and, on the played channel, the HbbTV AIT (Components/HdsHbbtv.py, with applications in its citeste_ait
+# form from here); other types do not reach Python. The analysis therefore reads the tables alone, with
+# section filters on the demultiplexer of the played service (the same type of filter as eDVBSectionReader from
+# lib/dvb/demux.cpp), and for PES tracks it counts bytes with a PES filter to the demux (DMX_OUT_TAP, like eDVBPESReader).
+# Nothing is written to disk; the result stays in memory, on the service reference, for PASTRAT_S seconds.
 #
-# Cand ruleaza: numai la cerere (OK pe mesajul de ecran negru, butonul din web) sau, cu config.usage.hds_analiza_flux
-# pe „automat”, cand apare mesajul „Serviciu de date” sau „format necunoscut”. Un singur fir de lucru odata; la
-# schimbarea canalului se opreste (filtrele se inchid in finally, cel tarziu dupa un pas de POLL_MS).
+# When it runs: only on demand (OK on the black screen message, button from web) or, with config.usage.hds_analiza_flux
+# on "automatic", when the "Data service" or "unknown format" message appears. One thread at a time;
+# on channel change it stops (filters close in finally, at the latest after a POLL_MS step).
 #
 # Trei parti:
-# - partea curata (fara enigma2, se probeaza pe PC): sectiunile si CRC-ul, textul DVB, PAT, PMT cu toate pistele si
-#   descriptorii, SDT, NIT, AIT, DSM-CC (DSI, DII, DDB si mesajele BIOP ale caruselului de obiecte), MPE (antetele IP),
-#   UNT; felurile de date si textele pentru televizor si web (sectiuni_text, pentru_verdict);
-# - cititorul (Analiza): sarcini cu limite de timp, de octeti si de sectiuni, cel mult MAX_FILTRE filtre deschise
-#   odata, pe un fir separat. Filtrele se deschid printr-o sursa: SursaDemux (Linux DVB) pe receptor, una falsa in
-#   probe. Debitul unei piste = octetii cititi in fereastra de masura (aproximativ, cu antetele pachetelor TS
-#   socotite); debitul intregii frecvente = contorul de pachete al portului tunerului (/proc/hisi/msp/demux_port,
-#   numai HiSilicon), citit la inceputul si la sfarsitul analizei;
-# - starea pentru ecran si web: porneste(), stare(), opreste(), rezultatul tinut minte.
+# - clean part (without enigma2, tested on PC): sections and CRC, DVB text, PAT, PMT with all tracks
+#   and descriptors, SDT, NIT, AIT, DSM-CC (DSI, DII, DDB and object carousel BIOP messages), MPE (IP headers),
+#   UNT; data types and texts for TV and web (sectiuni_text, pentru_verdict);
+# - receiver (Analysis): tasks with time, byte, and section limits, at most MAX_FILTRE filters open at once,
+#   on a separate thread. Filters are opened via a source: SursaDemux (Linux DVB) on the receiver, a fake
+#   one in tests. Track bitrate = bytes read in the measurement window (approximate, with TS packet
+#   headers counted); full frequency bitrate = tuner port packet counter (/proc/hisi/msp/demux_port, only
+#   HiSilicon), read at the start and end of the analysis;
+# - state for screen and web: start(), state(), stop(), result cached.
 
 import errno
 import os
-import platform
 import struct
 import threading
 import time
 import zlib
 
-# ---------------------------------------------------------------- limitele
+# ---------------------------------------------------------------- limits
 
-POLL_MS = 100              # un pas al buclei de citire; oprirea ceruta se vede cel tarziu dupa atat
-TABEL_S = 3.0              # PAT, PMT, SDT: se repeta de cateva ori pe secunda sau la cel mult 2 s
-NIT_S = 6.0                # NIT actual se repeta cel putin o data la 10 s; se asteapta cat merg celelalte
-MASURA_S = 2.0             # fereastra de masura a unei piste
-CARUSEL_S = 8.0            # un modul al caruselului (blocurile DDB vin intr-un ciclu de cateva secunde)
-TOTAL_S = 30.0             # toata analiza
-MAX_FILTRE = 4             # filtrele analizei deschise deodata, pe langa ale nucleului
-MAX_PISTE = 24             # pistele din PMT masurate
+POLL_MS = 100              # a step of the read loop; requested stop is seen at the latest after this
+TABEL_S = 3.0              # PAT, PMT, SDT: repeat several times per second or at most every 2 s
+NIT_S = 6.0                # current NIT repeats at least once every 10 s; waits as long as the others run
+MASURA_S = 2.0             # measurement window of a track
+CARUSEL_S = 8.0            # a carousel module (DDB blocks come in a cycle of several seconds)
+TOTAL_S = 30.0             # full analysis
+MAX_FILTRE = 4             # analysis filters open at once, besides the kernel's
+MAX_PISTE = 24             # tracks from PMT measured
 MAX_OCTETI_PISTA = 4 * 1024 * 1024
-MAX_SECTIUNI_PASTRATE = 64 # sectiuni pastrate pe pista pentru desfacere (tabelele mici)
-MAX_MPE = 48               # datagrame MPE desfacute pe pista (pentru adrese)
-MAX_CRC = 400              # sectiuni verificate cu CRC in Python pe o analiza
-MAX_MODUL = 256 * 1024     # un modul al caruselului reasamblat (inainte de decomprimare)
+MAX_SECTIUNI_PASTRATE = 64 # sections kept on track for parsing (small tables)
+MAX_MPE = 48               # MPE datagrams parsed on track (for addresses)
+MAX_CRC = 400              # sections verified with CRC in Python on an analysis
+MAX_MODUL = 256 * 1024     # a carousel module reassembled (before decompression)
 MAX_MODUL_DESFACUT = 1024 * 1024
 MAX_MODULE_CITITE = 6
 MAX_CARUSEL_OCTETI = 1024 * 1024
@@ -60,28 +59,28 @@ MAX_FISIERE = 400
 TAMPON_TABEL = 64 * 1024
 TAMPON_MASURA = 512 * 1024
 CITIRE = 65536
-MAX_CITIRI = 2048           # citiri pe filtru intr-un pas (driverul poate da o singura sectiune la o citire)
-CITIRE_S = 0.05            # timpul maxim de citire pe filtru intr-un pas
-PASTRAT_S = 600.0          # rezultatul tinut minte pe serviciu
-PROASPAT_S = 120.0         # la OK pe mesaj, un rezultat mai nou de atat se arata fara o analiza noua
-FACTOR_TS = 188.0 / 184.0  # octetii sectiunilor / PES -> octetii pachetelor TS care ii poarta
-MASURA_MIN_S = 0.05        # sub atat, o masura nu da debit (fereastra prea scurta)
+MAX_CITIRI = 2048           # reads per filter in one step (driver can give a single section per read)
+CITIRE_S = 0.05            # maximum read time per filter in one step
+PASTRAT_S = 600.0          # result cached on service
+PROASPAT_S = 120.0         # on OK on message, a result newer than this is shown without a new analysis
+FACTOR_TS = 188.0 / 184.0  # bytes of sections / PES -> bytes of TS packets carrying them
+MASURA_MIN_S = 0.05        # below this, a measurement gives no bitrate (window too short)
 
 ADAPTOR = 0
 DEMUX = "/dev/dvb/adapter%d/demux%d"
 HISI_MAIN = "/proc/hisi/msp/demux_main"
 HISI_PORT = "/proc/hisi/msp/demux_port"
 
-# ---------------------------------------------------------------- textele
+# ---------------------------------------------------------------- texts
 
 
 def N_(text):
-	"""Marcaj pentru xgettext, fara efect: textul se traduce la folosire."""
+	"""Marker for xgettext, no effect: text is translated upon use."""
 	return text
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi pe PC."""
+	"""Translation enigma2 (_ function from builtins), or the text itself on PC."""
 	if not text:
 		return text or ""
 	try:
@@ -90,7 +89,7 @@ def _t(text):
 		return text
 
 
-# felurile de date (cheia, textul); ordinea e cea din „Ce trimite”
+# data types (key, text); order is the one from "What it sends"
 K_OC, K_DC, K_SSU, K_MPE, K_INT, K_APP, K_MHEG, K_EPG, K_TTX, K_SUB, K_CA, K_FLUX, K_PRIV = (
 	"oc", "dc", "ssu", "mpe", "int", "app", "mheg", "epg", "ttx", "sub", "ca", "flux", "priv")
 K_VIDEO, K_VIDEO_NECUNOSCUT, K_AUDIO = "video", "video_necunoscut", "audio"
@@ -161,11 +160,11 @@ T_FARA_PISTE = N_("Canalul nu are piste în PMT.")
 T_PISTA_VIDEO = N_("pista video %s: %s")
 T_NICIO_ANALIZA = N_("Fluxul acestui canal nu a fost analizat încă.")
 
-# ---------------------------------------------------------------- nume din standarde (ISO/IEC 13818-1, ETSI TS 101 162)
+# ---------------------------------------------------------------- names from standards (ISO/IEC 13818-1, ETSI TS 101 162)
 
-# stream_type -> (numele pistei, felul: "video" / "audio" / "sec" (sectiuni) / "pes" / "?" (privat: intai sectiunile,
-# apoi PES)). Numele de codecuri raman cum sunt; cele care descriu (secțiuni, metadate...) se traduc (N_ / _t) cand se
-# desface pista. Tipurile care lipsesc: „tip privat 0x..” de la 0x80 in sus, „tip necunoscut 0x..” sub 0x80.
+# stream_type -> (track name, type: "video" / "audio" / "sec" (sections) / "pes" / "?" (private: first sections,
+# then PES)). Codec names remain as they are; those describing (sections, metadata...) are translated (N_ / _t) when
+# the track is parsed. Missing types: "private type 0x.." from 0x80 up, "unknown type 0x.." below 0x80.
 STREAM_TYPES = {
 	0x01: ("MPEG-1 video", "video"), 0x02: ("MPEG-2 video", "video"), 0x03: ("MPEG-1 audio", "audio"),
 	0x04: ("MPEG-2 audio", "audio"), 0x05: (N_("secțiuni private"), "sec"), 0x06: (N_("date private (PES)"), "pes"),
@@ -191,9 +190,9 @@ STREAM_TYPES = {
 	0x84: ("E-AC-3", "audio"), 0x85: ("DTS-HD", "audio"), 0x86: ("SCTE-35 / DTS-HD", "?"), 0x87: ("E-AC-3 (ATSC)", "audio"),
 	0xD1: ("Dirac", "video"), 0xD2: ("AVS2", "video"), 0xD4: ("AVS3", "video"), 0xEA: ("VC-1", "video"),
 }
-# pistele video pe care nucleul le da decodorului (lib/dvb/pmt.cpp: MPEG-1/2, MPEG-4 Part 2, H.264, H.265, AVS)
+# video tracks that the kernel gives to the decoder (lib/dvb/pmt.cpp: MPEG-1/2, MPEG-4 Part 2, H.264, H.265, AVS)
 VIDEO_CUNOSCUT = (0x01, 0x02, 0x10, 0x1B, 0x24, 0x27, 0x42)
-# registration_descriptor (0x05) pe o pista PES privata: format_identifier -> (nume, fel)
+# registration_descriptor (0x05) on a private PES track: format_identifier -> (name, type)
 INREGISTRARI = {b"AV01": ("AV1", "video"), b"AVSV": ("AVS", "video"), b"AVS3": ("AVS3", "video"),
 	b"VC-1": ("VC-1", "video"), b"HEVC": ("H.265 HEVC", "video"), b"AC-3": ("AC-3", "audio"),
 	b"EAC3": ("E-AC-3", "audio"), b"DTS1": ("DTS", "audio"), b"DTS2": ("DTS", "audio"), b"DTS3": ("DTS", "audio"),
@@ -201,17 +200,17 @@ INREGISTRARI = {b"AV01": ("AV1", "video"), b"AVSV": ("AVS", "video"), b"AVS3": (
 T_TIP_PRIVAT = N_("tip privat 0x%02X")
 T_TIP_NECUNOSCUT = N_("tip necunoscut 0x%02X")
 
-# data_broadcast_id (ETSI TS 101 162) -> felul
+# data_broadcast_id (ETSI TS 101 162) -> type
 DATA_BROADCAST = {0x0001: K_FLUX, 0x0002: K_FLUX, 0x0003: K_FLUX, 0x0004: K_FLUX, 0x0005: K_MPE, 0x0006: K_DC,
 	0x0007: K_OC, 0x0008: K_FLUX, 0x0009: K_FLUX, 0x000A: K_SSU, 0x000B: K_INT, 0x00F0: K_OC, 0x00F1: K_MPE,
 	0x0106: K_MHEG, 0x0123: K_OC}
 
-# application_type din AIT (ETSI TS 102 809)
+# application_type from AIT (ETSI TS 102 809)
 APLICATII = {0x0001: "DVB-J (MHP)", 0x0002: "DVB-HTML (MHP)", 0x0010: "HbbTV"}
 
 
 def nume_tabel(tid):
-	"""Numele scurt al unui table_id (pentru detaliul tehnic al unei piste)."""
+	"""Short name of a table_id (for technical detail of a track)."""
 	nume = {0x00: "PAT", 0x01: "CAT", 0x02: "PMT", 0x3A: "DSM-CC MPE", 0x3B: "DSI/DII", 0x3C: "DDB", 0x3D: "DSM-CC SD",
 		0x3E: "MPE", 0x3F: "DSM-CC", 0x40: "NIT", 0x41: "NIT", 0x42: "SDT", 0x46: "SDT", 0x4A: "BAT", 0x4B: "UNT",
 		0x4C: "INT", 0x70: "TDT", 0x73: "TOT", 0x74: "AIT"}
@@ -225,7 +224,7 @@ def nume_tabel(tid):
 
 
 def fel_din_tabel(tid):
-	"""Felul de date pe care il arata un table_id vazut pe o pista, sau None (caruselul se lamureste din DSI)."""
+	"""Data type shown by a table_id seen on a track, or None (carousel is clarified from DSI)."""
 	if tid in (0x3A, 0x3E):
 		return K_MPE
 	if tid == 0x4B:
@@ -243,14 +242,14 @@ def fel_din_tabel(tid):
 	return None
 
 
-# ---------------------------------------------------------------- texte venite din flux
+# ---------------------------------------------------------------- texts from stream
 
 def _caracter_curat(c):
-	"""Un caracter din satelit -> el insusi, un spatiu sau nimic. Codurile de control DVB (EN 300 468, anexa A.1) se
-	scot de tot, nu devin spatii: 0x80-0x9F in seturile de un octet si in UTF-8, 0xE080-0xE09F in UTF-16. Accentuarea
-	0x86/0x87 sta in mijlocul cuvintelor la unii furnizori (19.2E: "Sky Sport B<0x86>undes<0x87>liga"), deci un spatiu
-	ar rupe numele in doua. Numai 0x8A / 0xE08A (rand nou) devine spatiu, ca restul caracterelor de control (sub 0x20,
-	0x7F). La fel face enigma2 cu numele din lista (convertDVBUTF8)."""
+	"""A character from satellite -> itself, a space, or nothing. DVB control codes (EN 300 468, annex A.1) are removed
+	entirely, they do not become spaces: 0x80-0x9F in single-byte sets and UTF-8, 0xE080-0xE09F in UTF-16. Accent 0x86/0x87
+	stays in the middle of words at some providers (19.2E: "Sky Sport B<0x86>undes<0x87>liga"), so a space would break
+	the name in two. Only 0x8A / 0xE08A (newline) becomes a space, like the rest of control characters (below 0x20, 0x7F).
+	enigma2 does the same with names in the list (convertDVBUTF8)."""
 	if u"\x80" <= c <= u"\x9f" or u"\ue080" <= c <= u"\ue09f":
 		return u" " if c in (u"\x8a", u"\ue08a") else u""
 	if c < u" " or c == u"\x7f":
@@ -259,8 +258,8 @@ def _caracter_curat(c):
 
 
 def curat(text, n=120):
-	"""Text din satelit: fara caractere de control (codurile DVB scoase, celelalte spatii), spatiile stranse, taiat la
-	`n` litere cu un semn de suspensie la capat."""
+	"""Text from satellite: no control characters (DVB codes removed, others spaces), spaces collapsed, truncated
+	to `n` letters with an ellipsis at the end."""
 	try:
 		t = text if isinstance(text, str) else str(text)
 	except Exception:
@@ -272,7 +271,7 @@ def curat(text, n=120):
 	return t
 
 
-# ISO/IEC 6937: octetii 0xC1-0xCF sunt accentele puse INAINTEA literei
+# ISO/IEC 6937: bytes 0xC1-0xCF are accents placed BEFORE the letter
 _ACCENTE_6937 = {0xC1: u"̀", 0xC2: u"́", 0xC3: u"̂", 0xC4: u"̃", 0xC5: u"̄", 0xC6: u"̆",
 	0xC7: u"̇", 0xC8: u"̈", 0xCA: u"̊", 0xCB: u"̧", 0xCD: u"̋", 0xCE: u"̨", 0xCF: u"̌"}
 _ISO8859 = {0x01: "iso8859-5", 0x02: "iso8859-6", 0x03: "iso8859-7", 0x04: "iso8859-8", 0x05: "iso8859-9",
@@ -296,10 +295,10 @@ def _din_6937(b):
 
 
 def text_dvb(b, n=120):
-	"""Un sir DVB (ETSI EN 300 468, anexa A) -> text: primul octet < 0x20 alege setul de caractere; implicit ISO 6937.
-	Codurile de control (0x80-0x9F, in UTF-16 0xE080-0xE09F: accentuare, rand nou) le scoate curat(), in orice set de
-	caractere; randul nou devine spatiu. O singura functie pentru tot ce citeste numele din flux (si op-ul flux al
-	asistentei, Components/HdsAsistentaFlux.py)."""
+	"""A DVB string (ETSI EN 300 468, annex A) -> text: first byte < 0x20 chooses character set; default ISO 6937.
+	Control codes (0x80-0x9F, in UTF-16 0xE080-0xE09F: accent, newline) are removed by clean(), in any character set;
+	newline becomes space. A single function for everything that reads names from the stream (and stream op of
+	assistance, Components/HdsAsistentaFlux.py)."""
 	b = bytes(b or b"")
 	if not b:
 		return u""
@@ -339,7 +338,7 @@ _CRC = _crc_tabel()
 
 
 def crc32_mpeg(date):
-	"""CRC-32/MPEG-2 (polinomul 0x04C11DB7, pornit din 0xFFFFFFFF); peste o sectiune cu CRC-ul ei da 0."""
+	"""CRC-32/MPEG-2 (polynomial 0x04C11DB7, started from 0xFFFFFFFF); over a section with its CRC it gives 0."""
 	c = 0xFFFFFFFF
 	for b in bytearray(date):
 		c = ((c << 8) & 0xFFFFFFFF) ^ _CRC[((c >> 24) ^ b) & 0xFF]
@@ -347,8 +346,8 @@ def crc32_mpeg(date):
 
 
 def sectiune(date, crc=True):
-	"""Octetii unei sectiuni -> sectiunea (taiata la lungimea ei) sau None. Cu crc=True, o sectiune cu
-	section_syntax_indicator trebuie sa aiba CRC-ul bun."""
+	"""Bytes of a section -> section (truncated to its length) or None. With crc=True, a section
+	with section_syntax_indicator must have a good CRC."""
 	b = bytes(date or b"")
 	if len(b) < 3:
 		return None
@@ -365,8 +364,8 @@ def sectiune(date, crc=True):
 
 
 def imparte(buf, rest=b""):
-	"""Octetii cititi dintr-un filtru de sectiune -> (sectiunile intregi, restul pentru citirea urmatoare). Driverul
-	poate da mai multe sectiuni la o citire; umplutura (0xFF) incheie."""
+	"""Bytes read from a section filter -> (whole sections, rest for next read). Driver can give
+	multiple sections per read; padding (0xFF) ends it."""
 	b = rest + bytes(buf or b"")
 	sectiuni = []
 	i = 0
@@ -383,7 +382,7 @@ def imparte(buf, rest=b""):
 
 
 def antet(s):
-	"""(table_id, table_id_extension, versiunea, section_number, last_section_number) al unei sectiuni lungi."""
+	"""(table_id, table_id_extension, version, section_number, last_section_number) of a long section."""
 	return s[0], (s[3] << 8) | s[4], (s[5] >> 1) & 0x1F, s[6], s[7]
 
 
@@ -396,7 +395,7 @@ def _u32(b, i):
 
 
 def descriptori(b, i, sfarsit):
-	"""Descriptorii dintre i si sfarsit: [(tag, continut)]; unul taiat incheie lista."""
+	"""Descriptors between i and end: [(tag, content)]; one truncated ends the list."""
 	rez = []
 	sfarsit = min(sfarsit, len(b))
 	while i + 2 <= sfarsit:
@@ -411,7 +410,7 @@ def descriptori(b, i, sfarsit):
 # ---------------------------------------------------------------- PAT, PMT, SDT, NIT
 
 def citeste_pat(s):
-	"""-> {"tsid", "programe": {program: PID PMT}, "nit": PID NIT sau None}, sau None."""
+	"""-> {"tsid", "programs": {program: PID PMT}, "nit": PID NIT or None}, or None."""
 	s = sectiune(s)
 	if s is None or s[0] != 0x00 or len(s) < 12:
 		return None
@@ -428,8 +427,8 @@ def citeste_pat(s):
 
 
 def desfa_pista(tip, pid, d):
-	"""Pista din PMT (stream_type, PID, descriptorii) -> dictionar simplu: numele tipului, felul, ce spun
-	descriptorii (data_broadcast_id, SSU, AIT, teletext, subtitrari, limba, component_tag, formatul inregistrat)."""
+	"""Track from PMT (stream_type, PID, descriptors) -> simple dictionary: type name, type, what
+	descriptors say (data_broadcast_id, SSU, AIT, teletext, subtitles, language, component_tag, registered format)."""
 	nume, fel = STREAM_TYPES.get(tip, (None, "?"))
 	nume = _t(nume) if nume else _t(T_TIP_PRIVAT if tip >= 0x80 else T_TIP_NECUNOSCUT) % tip
 	p = {"pid": pid, "stream_type": tip, "tip_text": nume, "fel_pes": fel, "felul": None, "limba": u"",
@@ -439,7 +438,7 @@ def desfa_pista(tip, pid, d):
 			p["inregistrare"] = curat(c[:4].decode("latin-1"), 8)
 			if tip == 0x06 or tip >= 0x80:
 				nou = INREGISTRARI.get(bytes(c[:4]))
-				# 'AVSV' e inregistrarea comuna a generatiilor AVS: generatia o spune stream_type (0xD2 AVS2, 0xD4 AVS3)
+				# 'AVSV' is the common registration for AVS generations: the generation is stated by stream_type (0xD2 AVS2, 0xD4 AVS3)
 				if nou and bytes(c[:4]) == b"AVSV" and tip in (0xD2, 0xD4):
 					nou = None
 				if nou:
@@ -482,7 +481,7 @@ def _oui_text(oui):
 
 
 def _ssu_din_selector(c):
-	"""selector_byte-ii data_broadcast_id 0x000A (ETSI TS 102 006, 7.1): [{"oui", "versiune"}]."""
+	"""selector_bytes of data_broadcast_id 0x000A (ETSI TS 102 006, 7.1): [{"oui", "version"}]."""
 	rez = []
 	if not c:
 		return rez
@@ -496,7 +495,7 @@ def _ssu_din_selector(c):
 
 
 def citeste_pmt(s):
-	"""-> {"program", "pcr", "piste": [pista desfacuta]}, sau None."""
+	"""-> {"program", "pcr", "tracks": [parsed track]}, or None."""
 	s = sectiune(s)
 	if s is None or s[0] != 0x02 or len(s) < 16:
 		return None
@@ -513,7 +512,7 @@ def citeste_pmt(s):
 
 
 def citeste_sdt(s):
-	"""-> {"tsid", "onid", "servicii": {sid: {"nume", "furnizor", "tip"}}}, sau None."""
+	"""-> {"tsid", "onid", "services": {sid: {"name", "provider", "type"}}}, or None."""
 	s = sectiune(s)
 	if s is None or s[0] not in (0x42, 0x46) or len(s) < 15:
 		return None
@@ -537,7 +536,7 @@ def citeste_sdt(s):
 
 
 def citeste_nit(s):
-	"""-> {"retea_id", "nume", "frecvente": numarul transponderelor, "ssu": [{"oui"}]}, sau None."""
+	"""-> {"retea_id", "name", "frequencies": number of transponders, "ssu": [{"oui"}]}, or None."""
 	s = sectiune(s)
 	if s is None or s[0] not in (0x40, 0x41) or len(s) < 16:
 		return None
@@ -566,7 +565,7 @@ def citeste_nit(s):
 
 
 def _ssu_din_legatura(c):
-	"""linkage_descriptor cu linkage_type 0x09 (serviciul de actualizare a software-ului): [{"oui"}]."""
+	"""linkage_descriptor with linkage_type 0x09 (software update service): [{"oui"}]."""
 	if len(c) < 8 or c[6] != 0x09:
 		return []
 	i, sfarsit, rez = 8, min(len(c), 8 + c[7]), []
@@ -578,9 +577,9 @@ def _ssu_din_legatura(c):
 
 
 # ---------------------------------------------------------------- AIT (ETSI TS 102 809)
-# Aceleasi reguli ca nucleul (lib/dvb/hdsait.cpp), ca aplicatiile sa iasa la fel pe ambele drumuri
-# (Components/HdsHbbtv.din_nucleu): o bucla sau un descriptor care trece de capatul lui strica sectiunea intreaga
-# (None); un camp gresit inauntrul unui descriptor strica numai descriptorul (la nume si adrese, restul lui).
+# Same rules as kernel (lib/dvb/hdsait.cpp), so applications behave the same on both paths
+# (Components/HdsHbbtv.din_nucleu): a loop or descriptor that passes its end ruins the whole section (None);
+# a wrong field inside a descriptor ruins only the descriptor (for names and addresses, the rest of it).
 
 AIT_MAX_APLICATII = 64
 AIT_MAX_TRANSPORTURI = 8
@@ -594,7 +593,7 @@ PROTOCOL_CARUSEL, PROTOCOL_IP, PROTOCOL_HTTP = 0x0001, 0x0002, 0x0003
 
 
 def _descriptori_stricti(b, i, capat):
-	"""Ca descriptori(), dar None cand unul trece de capat."""
+	"""Like descriptors(), but None when one goes past the end."""
 	rez = []
 	while i < capat:
 		if i + 2 > capat:
@@ -612,8 +611,8 @@ def _text_ait(octeti, n):
 
 
 def ait_transport(c):
-	"""Continutul unui transport_protocol_descriptor (0x02) -> {"protocol", "eticheta", "la_distanta", "onid", "tsid",
-	"sid", "tag", "adrese", "extensii"} (adresele ca octeti), sau None cand selectorul nu se poate citi deloc."""
+	"""Content of a transport_protocol_descriptor (0x02) -> {"protocol", "label", "la_distanta", "onid", "tsid", "sid",
+	"tag", "addresses", "extensions"} (addresses as bytes), or None when the selector cannot be read at all."""
 	if len(c) < 3:
 		return None
 	t = {"protocol": _u16(c, 0), "eticheta": c[2], "la_distanta": 0, "onid": 0, "tsid": 0, "sid": 0, "tag": -1,
@@ -667,8 +666,8 @@ def ait_transport(c):
 
 
 def _descriptor_aplicatie(c, a):
-	"""application_descriptor (0x00) -> True daca s-a putut citi (atunci profilele, vizibilitatea, prioritatea si
-	etichetele intra in a)."""
+	"""application_descriptor (0x00) -> True if it could be read (then profiles, visibility, priority,
+	and labels go into a)."""
 	if len(c) < 1:
 		return False
 	p = c[0]
@@ -685,7 +684,7 @@ def _descriptor_aplicatie(c, a):
 
 
 def _nume_aplicatie(c):
-	"""Primul nume din application_name_descriptor (0x01) -> (limba, octetii numelui), sau None."""
+	"""First name from application_name_descriptor (0x01) -> (language, name bytes), or None."""
 	if len(c) < 4 or 4 + c[3] > len(c):
 		return None
 	return c[:3], c[4:4 + c[3]]
@@ -705,8 +704,8 @@ def _limite(c):
 
 
 def ait_aplicatie(org, app, cod, proprii, comuni):
-	"""O aplicatie din descriptorii ei si din cei comuni -> dictionarul aplicatiei, cu textele ca octeti (aceeasi forma
-	ca dictionarul nucleului, lib/dvb/pmt.cpp getHbbtvInfo); ait_text() le face texte."""
+	"""An application from its descriptors and common ones -> application dictionary, with texts as bytes (same form
+	as kernel dictionary, lib/dvb/pmt.cpp getHbbtvInfo); ait_text() makes them text."""
 	a = {"org": org, "id": app, "cod": cod, "prioritate": -1, "vizibilitate": -1, "legat": -1, "profile": [],
 		"etichete": [], "nume": b"", "limba": b"", "transporturi": [], "cale": b"", "utilizare": -1, "limite": [],
 		"varste": []}
@@ -752,7 +751,7 @@ def ait_aplicatie(org, app, cod, proprii, comuni):
 				are_nume = True
 		elif tag == 0x15 and not are_cale:
 			a["cale"], are_cale = c, True
-	# transporturile in ordinea etichetelor: intai cel din bucla aplicatiei, apoi cel comun cu aceeasi eticheta
+	# transports ordered by tag: application loop first, then common with matching tag
 	for i, e in enumerate(a["etichete"]):
 		if len(a["transporturi"]) >= AIT_MAX_TRANSPORTURI:
 			break
@@ -767,12 +766,12 @@ def ait_aplicatie(org, app, cod, proprii, comuni):
 
 
 def ait_text(a):
-	"""Dictionarul unei aplicatii cu textele ca octeti (ait_aplicatie, nucleul) -> acelasi dictionar cu texte, plus
-	"adresa" = prima adresa HTTP, dupa ordinea transporturilor (sau "")."""
+	"""Dictionary of an application with texts as bytes (ait_aplicatie, kernel) -> same dictionary with texts,
+	plus "address" = first HTTP address, by transport order (or "")."""
 	rez = dict(a)
 	rez["nume"] = text_dvb(bytes(a.get("nume") or b""), 60)
 	rez["limba"] = _text_ait(a.get("limba") or b"", 3).lower()
-	# adresele si caile se folosesc la pornirea aplicatiei: niciodata taiate (un camp are cel mult 255 de octeti)
+	# Addresses and paths are used at application startup: never truncated (a field has at most 255 bytes).
 	rez["cale"] = _text_ait(a.get("cale") or b"", 255)
 	rez["limite"] = [_text_ait(x, 255) for x in a.get("limite") or ()]
 	rez["varste"] = [[_text_ait(x[0], 3), x[1]] for x in a.get("varste") or ()]
@@ -788,9 +787,9 @@ def ait_text(a):
 
 
 def citeste_ait(s):
-	"""-> {"tip", "test", "versiune", "sectiune", "ultima", "aplicatii": [aplicatia ca la ait_text: "org", "id", "cod",
-	"nume", "limba", "adresa", "cale", "prioritate", "vizibilitate", "legat", "profile", "etichete", "transporturi",
-	"utilizare", "limite", "varste"]}, sau None (sectiune stricata, CRC gresit, current_next_indicator 0)."""
+	"""-> {"type", "test", "version", "section", "last", "applications": [application as in ait_text: "org", "id",
+	"code", "name", "language", "address", "path", "priority", "visibility", "linked", "profiles", "tags", "transports",
+	"usage", "limits", "ages"]}, or None (corrupted section, wrong CRC, current_next_indicator 0)."""
 	s = sectiune(s)
 	if s is None or s[0] != 0x74 or len(s) < 16 or not (s[1] & 0x80) or not (s[5] & 0x01):
 		return None
@@ -832,7 +831,7 @@ FELURI_DOSAR = ("dir", "srg", "DSM::Directory", "DSM::ServiceGateway")
 
 
 def mesaj_dsmcc(s):
-	"""Sectiunea 0x3B / 0x3C -> (messageId, transactionId / downloadId, inceputul corpului, sfarsitul), sau None."""
+	"""Section 0x3B / 0x3C -> (messageId, transactionId / downloadId, body start, end), or None."""
 	if len(s) < 8 + 12 + 4:
 		return None
 	i = 8
@@ -848,7 +847,7 @@ def mesaj_dsmcc(s):
 
 
 def citeste_ior(b, i, sfarsit):
-	"""IOP::IOR -> ({"fel", "carusel", "modul", "cheie"}, pozitia de dupa), sau (None, sfarsit)."""
+	"""IOP::IOR -> ({"type", "carousel", "module", "key"}, position after), or (None, end)."""
 	if i + 4 > sfarsit:
 		return None, sfarsit
 	n = _u32(b, i)
@@ -885,8 +884,8 @@ def citeste_ior(b, i, sfarsit):
 
 
 def citeste_dsi(s):
-	"""DSI -> {"fel": K_OC, "srg": locatia portii} (carusel de obiecte) sau {"fel": K_DC, "grupuri": [...]} (carusel de
-	date sau SSU), sau None."""
+	"""DSI -> {"type": K_OC, "srg": gateway location} (object carousel) or {"type": K_DC, "groups": [...]} (data
+	carousel or SSU), or None."""
 	m = mesaj_dsmcc(s)
 	if m is None or m[0] != MSG_DSI:
 		return None
@@ -910,7 +909,7 @@ def citeste_dsi(s):
 
 
 def _grupuri(b, i, sfarsit):
-	"""GroupInfoIndication (EN 301 192, 8.1.1): [{"id", "marime", "oui", "model", "versiune", "nume"}]."""
+	"""GroupInfoIndication (EN 301 192, 8.1.1): [{"id", "size", "oui", "model", "version", "name"}]."""
 	if i + 2 > sfarsit:
 		return []
 	n = _u16(b, i)
@@ -949,7 +948,7 @@ def _grupuri(b, i, sfarsit):
 
 
 def citeste_dii(s):
-	"""DII -> {"descarcare", "bloc", "module": [{"id", "marime", "versiune", "nume", "comprimat", "tag"}]}, sau None."""
+	"""DII -> {"download", "block", "modules": [{"id", "size", "version", "name", "compressed", "tag"}]}, or None."""
 	m = mesaj_dsmcc(s)
 	if m is None or m[0] != MSG_DII:
 		return None
@@ -976,7 +975,7 @@ def citeste_dii(s):
 
 
 def _info_modul(mod, info):
-	"""moduleInfo: BIOP::ModuleInfo (carusel de obiecte, TR 101 202) sau descriptori (carusel de date, EN 301 192)."""
+	"""moduleInfo: BIOP::ModuleInfo (object carousel, TR 101 202) or descriptors (data carousel, EN 301 192)."""
 	if len(info) >= 13:
 		taps = []
 		j = 13
@@ -1000,7 +999,7 @@ def _info_modul(mod, info):
 
 
 def citeste_ddb(s):
-	"""DDB -> (downloadId, moduleId, versiunea, blockNumber, datele), sau None."""
+	"""DDB -> (downloadId, moduleId, version, blockNumber, data), or None."""
 	m = mesaj_dsmcc(s)
 	if m is None or m[0] != MSG_DDB:
 		return None
@@ -1011,7 +1010,7 @@ def citeste_ddb(s):
 
 
 def mesaje_biop(date, maxim=MAX_FISIERE):
-	"""Mesajele BIOP dintr-un modul -> [{"cheie", "fel", "legaturi": [{"nume", "fel", "modul", "cheie"}]}]."""
+	"""BIOP messages from a module -> [{"key", "type", "links": [{"name", "type", "module", "key"}]}]."""
 	rez = []
 	i, n = 0, len(date)
 	while i + 12 <= n and len(rez) < maxim:
@@ -1079,8 +1078,8 @@ def _legaturi(b, j, sfarsit):
 
 
 def arbore_fisiere(mesaje, srg_cheie=None, maxim=MAX_FISIERE):
-	"""Mesajele BIOP citite (mesaje: [(moduleId, mesaj)]) -> caile fisierelor si dosarelor, pornind din poarta
-	serviciului (srg). Un dosar al carui modul nu s-a citit apare numai cu „/” la sfarsit."""
+	"""Read BIOP messages (messages: [(moduleId, message)]) -> file and folder paths, starting from the service
+	gateway (srg). A folder whose module has not been read appears only with "/" at the end."""
 	dupa_cheie = {}
 	srg = None
 	for modul, m in mesaje:
@@ -1108,10 +1107,10 @@ def arbore_fisiere(mesaje, srg_cheie=None, maxim=MAX_FISIERE):
 	return cai
 
 
-# ---------------------------------------------------------------- MPE si UNT
+# ---------------------------------------------------------------- MPE and UNT
 
 def citeste_mpe(s):
-	"""datagram_section (EN 301 192, 7.1) -> {"criptat", "ip": (sursa, destinatia, protocolul, portul) sau None}."""
+	"""datagram_section (EN 301 192, 7.1) -> {"encrypted", "ip": (source, destination, protocol, port) or None}."""
 	b = bytes(s or b"")
 	if len(b) < 12 or b[0] != 0x3E:
 		return None
@@ -1150,7 +1149,7 @@ def _suma_ip_buna(h):
 
 
 def citeste_unt(s):
-	"""Update Notification Table (ETSI TS 102 006, 9.4) -> {"oui", "platforme"}, sau None."""
+	"""Update Notification Table (ETSI TS 102 006, 9.4) -> {"oui", "platforms"}, or None."""
 	s = sectiune(s)
 	if s is None or s[0] != 0x4B or len(s) < 18:
 		return None
@@ -1169,10 +1168,10 @@ def citeste_unt(s):
 	return {"oui": _oui_text(oui), "platforme": platforme}
 
 
-# ---------------------------------------------------------------- debitul intregii frecvente (HiSilicon)
+# ---------------------------------------------------------------- bitrate of the entire frequency (HiSilicon)
 
 def port_din_main(text, demux):
-	"""/proc/hisi/msp/demux_main -> (PortId-ul demuxului, TEICnt, CCDiscCnt), sau None."""
+	"""/proc/hisi/msp/demux_main -> (demux PortId, TEICnt, CCDiscCnt), or None."""
 	for rand in (text or u"").splitlines():
 		p = rand.split()
 		if len(p) >= 4 and p[0] == str(demux):
@@ -1184,7 +1183,7 @@ def port_din_main(text, demux):
 
 
 def pachete_din_port(text, port):
-	"""/proc/hisi/msp/demux_port -> (AllTsCnt, ErrTsCnt) al portului, sau None."""
+	"""/proc/hisi/msp/demux_port -> (AllTsCnt, ErrTsCnt) of the port, or None."""
 	for rand in (text or u"").splitlines():
 		p = rand.split()
 		if len(p) >= 3 and p[0] == str(port):
@@ -1196,12 +1195,12 @@ def pachete_din_port(text, port):
 
 
 def diferenta32(a, b):
-	"""b - a pe un contor de 32 de biti care se poate intoarce la zero."""
+	"""b - a on a 32-bit counter that can wrap around to zero."""
 	return (b - a) & 0xFFFFFFFF
 
 
 class ContorFrecventa(object):
-	"""Contorul de pachete al portului tunerului, citit la inceput si la sfarsit (fara filtru deschis)."""
+	"""Tuner port packet counter, read at start and end (without open filter)."""
 
 	def __init__(self, demux, citeste=None, ceas=None):
 		self.demux = demux
@@ -1219,7 +1218,7 @@ class ContorFrecventa(object):
 		return self.ceas(), p[0], p[1], m[1] + m[2]
 
 	def rezultat(self):
-		"""(debitul in biti/s, pachete cu erori in timpul analizei), sau (None, None)."""
+		"""(bitrate in bit/s, packets with errors during analysis), or (None, None)."""
 		sfarsit = self._proba()
 		if self.inceput is None or sfarsit is None:
 			return None, None
@@ -1232,8 +1231,8 @@ class ContorFrecventa(object):
 
 
 def _procFundal(functie, *argumente):
-	# fisierele driverului (/proc/msp, /proc/hisi), citite de pe firul principal: prin firul de fundal
-	# (Components/HdsProcFundal.py); fara modul (probele de pe PC), direct
+	# driver files (/proc/msp, /proc/hisi), read from the main thread: via background thread
+	# (Components/HdsProcFundal.py); without module (PC tests), directly.
 	try:
 		from Components import HdsProcFundal
 	except Exception:
@@ -1250,7 +1249,7 @@ def _citeste_proc_direct(cale):
 
 
 def _citeste_proc(cale):
-	"""Ca _citeste_proc_direct; fisierele driverului (/proc/msp, /proc/hisi) le citeste pe firul de fundal."""
+	"""Like _read_proc_direct; driver files (/proc/msp, /proc/hisi) are read on the background thread."""
 	return _procFundal(_citeste_proc_direct, cale)
 
 
@@ -1261,28 +1260,12 @@ def _monoton():
 		return time.time()
 
 
-# ---------------------------------------------------------------- sursa: Linux DVB (linux/dvb/dmx.h)
+# ---------------------------------------------------------------- source: Linux DVB (linux/dvb/dmx.h)
 
-def _abi_ioctl():
-	"""Familia procesului ELF, care poate fi diferita de arhitectura nucleului."""
-	try:
-		with open("/proc/self/exe", "rb") as f:
-			h = f.read(20)
-		if len(h) == 20 and h[:4] == b"\x7fELF" and h[4] in (1, 2) and h[5] in (1, 2):
-			masina = struct.unpack(("<" if h[5] == 1 else ">") + "H", h[18:20])[0]
-			# e_machine Linux: SPARC, MIPS, SPARC32PLUS, PPC, PPC64, SPARCV9, Alpha.
-			return masina in (2, 8, 18, 20, 21, 43, 0x9026)
-	except (IOError, OSError):
-		pass
-	return platform.machine().lower().startswith(("mips", "ppc", "powerpc", "sparc", "alpha"))
-
-
-# Linux UAPI: asm-generic sau familiile cu NONE=1, WRITE=4, DIRSHIFT=29.
-_DMX_DIRSHIFT, _DMX_NONE, _DMX_WRITE = (29, 1, 4) if _abi_ioctl() else (30, 0, 1)
-
-
-def _dmx_ioctl(directie, numar, marime=0):
-	return (directie << _DMX_DIRSHIFT) | (marime << 16) | (ord("o") << 8) | numar
+try:
+	from Components.HdsDvbIoctl import Dmx
+except ImportError:
+	from HdsDvbIoctl import Dmx
 
 
 DMX_CHECK_CRC = 1
@@ -1292,17 +1275,18 @@ DMX_OUT_TAP = 1
 DMX_PES_OTHER = 20
 FILTRU_SECTIUNE = struct.Struct("@H16s16s16sII")
 FILTRU_PES = struct.Struct("=H2xIIII")
-DMX_START = _dmx_ioctl(_DMX_NONE, 41)
-DMX_STOP = _dmx_ioctl(_DMX_NONE, 42)
-DMX_SET_FILTER = _dmx_ioctl(_DMX_WRITE, 43, FILTRU_SECTIUNE.size)
-DMX_SET_PES_FILTER = _dmx_ioctl(_DMX_WRITE, 44, FILTRU_PES.size)
-DMX_SET_BUFFER_SIZE = _dmx_ioctl(_DMX_NONE, 45)
-DMX_ADD_PID = _dmx_ioctl(_DMX_WRITE, 51, struct.calcsize("H"))
-DMX_REMOVE_PID = _dmx_ioctl(_DMX_WRITE, 52, struct.calcsize("H"))
+_dmx = Dmx()
+DMX_START = _dmx.start
+DMX_STOP = _dmx.stop
+DMX_SET_FILTER = _dmx.set_filter
+DMX_SET_PES_FILTER = _dmx.set_pes_filter
+DMX_SET_BUFFER_SIZE = _dmx.set_buffer_size
+DMX_ADD_PID = _dmx.add_pid
+DMX_REMOVE_PID = _dmx.remove_pid
 
 
 def numara_ts(buf, rez):
-	"""Numara numai pachetele TS complete; intoarce coada pentru citirea urmatoare."""
+	"""Count only complete TS packets; returns the queue for the next read."""
 	i = 0
 	while i + 188 <= len(buf):
 		if buf[i] != 0x47:
@@ -1325,7 +1309,7 @@ T_PID_NEMASURAT = N_("Prezența pachetelor TS nu a fost verificată. Un debit PE
 
 
 def diagnostic_pid(d, p):
-	"""Zero e concludent numai intr-un grup TS valid, cu PAT si PMT primite in aceeasi fereastra."""
+	"""Zero is conclusive only in a valid TS group, with PAT and PMT received in the same window."""
 	g = d.get('grup_ts') or {}
 	pmt = d.get('pmt') or {}
 	pachete = g.get('pachete') or {}
@@ -1343,14 +1327,14 @@ def diagnostic_pid(d, p):
 		stare, text = 'video_lipsa', T_VIDEO_LIPSA
 	elif valid and any(pachete[pid] > 0 for pid in video):
 		stare, text = 'video_prezent', T_PID_PREZENT
-	# Rezultatul masuratorii ramane independent de limba meniului la momentul citirii.
+	# Measurement result remains independent of the menu language at the time of reading.
 	return {'stare': stare, 'text': text, 'durata': g.get('durata'),
 		'pachete': [{'pid': pid, 'numar': n} for pid, n in sorted(pachete.items())]}
 
 
 def structura_sectiune(pid, tid=None, ext=None, crc=False):
-	"""struct dmx_sct_filter_params: octetul 0 al filtrului = table_id, 1-2 = table_id_extension (octetii 3-4 ai
-	sectiunii; driverul sare peste lungime, ca eDVBTableSpec). Fara tid: toate sectiunile PID-ului."""
+	"""struct dmx_sct_filter_params: filter byte 0 = table_id, 1-2 = table_id_extension (section
+	bytes 3-4; driver skips length, as eDVBTableSpec). Without tid: all PID sections."""
 	filtru, masca = bytearray(16), bytearray(16)
 	if tid is not None:
 		filtru[0], masca[0] = tid & 0xFF, 0xFF
@@ -1366,8 +1350,8 @@ def structura_pes(pid):
 
 
 class SursaDemux(object):
-	"""Filtrele analizei pe /dev/dvb/adapterA/demuxD, deschise fara blocare; `os_`, `fcntl_`, `select_` se dau in
-	probe."""
+	"""Analysis filters on /dev/dvb/adapterA/demuxD, opened non-blocking; `os_`, `fcntl_`, `select_` are provided in
+	probes."""
 
 	def __init__(self, demux, adaptor=ADAPTOR, os_=None, fcntl_=None, select_=None):
 		self.cale = DEMUX % (adaptor, demux)
@@ -1401,9 +1385,9 @@ class SursaDemux(object):
 		return self._deschide(tampon, structura_pes(pid), DMX_SET_PES_FILTER)
 
 	def masura_grup(self, pids, secunde, oprit, ceas):
-		"""TS brut pe HiSilicon: PID 0 deschide grupul, celelalte se adauga aceluiasi fd.
-		Fara paza existenta nu deschidem recorderul: ultimul filtru ar pierde tamponul driverului.
-		Nu folosim un filtru TS separat pe fiecare PID, care ar raporta fals zero pe acest driver."""
+		"""Raw TS on HiSilicon: PID 0 opens the group, others are added to the same fd. Without
+		existing guard we do not open the recorder: the last filter would lose the driver buffer. We
+		do not use a separate TS filter on each PID, which would report false zero on this driver."""
 		if self.adaptor != 0 or self.demux not in (0, 1):
 			return None
 		try:
@@ -1457,7 +1441,7 @@ class SursaDemux(object):
 			return []
 
 	def citeste(self, fd, n=CITIRE):
-		"""Octetii cititi; None cand nu e nimic; b"" dupa o depasire a tamponului (EOVERFLOW)."""
+		"""Bytes read; None when empty; b"" after a buffer overflow (EOVERFLOW)."""
 		try:
 			return self.os.read(fd, n)
 		except (IOError, OSError) as e:
@@ -1478,10 +1462,10 @@ class SursaDemux(object):
 			pass
 
 
-# ---------------------------------------------------------------- sarcinile cititorului
+# ---------------------------------------------------------------- reader tasks
 
 class Sarcina(object):
-	"""Un filtru deschis de analiza: ce citeste, pana cand, si ce face cu octetii."""
+	"""An open analysis filter: what it reads, until when, and what it does with the bytes."""
 	fel = "sectiuni"
 	tid = None
 	ext = None
@@ -1520,7 +1504,7 @@ class Sarcina(object):
 
 
 class SarcinaTabel(Sarcina):
-	"""Un tabel intreg (toate sectiunile unei versiuni a unui (table_id, extensie))."""
+	"""An entire table (all sections of a version of a (table_id, extension))."""
 	crc = True
 
 	def __init__(self, pid, tid, ext, limita_s, la_gata):
@@ -1551,8 +1535,8 @@ class SarcinaTabel(Sarcina):
 
 
 class SarcinaMasura(Sarcina):
-	"""O pista din PMT: octetii in fereastra de masura, table_id-urile vazute, cateva sectiuni pastrate pentru
-	desfacere (DSI/DII, AIT, UNT) si antetele datagramelor MPE."""
+	"""A track from PMT: bytes in the measurement window, seen table_ids, some sections kept for
+	parsing (DSI/DII, AIT, UNT) and MPE datagram headers."""
 	tampon = TAMPON_MASURA
 
 	def __init__(self, pista, fel, limita_s):
@@ -1592,7 +1576,7 @@ class SarcinaMasura(Sarcina):
 
 
 class SarcinaModul(Sarcina):
-	"""Blocurile DDB ale unui modul al caruselului, pana e intreg."""
+	"""DDB blocks of a carousel module, until complete."""
 	tid = 0x3C
 	crc = True
 
@@ -1638,11 +1622,11 @@ class SarcinaModul(Sarcina):
 		analiza.laModul(self)
 
 
-# ---------------------------------------------------------------- analiza (pe firul ei)
+# ---------------------------------------------------------------- analysis (on its thread)
 
 class Analiza(object):
-	"""O analiza a serviciului redat. Parametrii vin de pe firul enigma2 (numere simple); porneste() lanseaza firul;
-	progres() si rezultat() se citesc de pe orice fir."""
+	"""An analysis of the played service. Parameters come from the enigma2 thread (simple numbers); start() launches the thread;
+	progress() and result() are read from any thread."""
 
 	def __init__(self, param, sursa, ceas=None, contor=None):
 		self.p = dict(param)
@@ -1662,7 +1646,7 @@ class Analiza(object):
 		self._rezultat = None
 		self.fir = None
 
-	# ---- firul
+	# ---- thread
 
 	def porneste(self):
 		self.fir = threading.Thread(target=self.ruleaza, name="HdsAnalizaFlux")
@@ -1691,8 +1675,8 @@ class Analiza(object):
 			self.date["eroare"] = "%s: %s" % (type(e).__name__, e)
 			print("[HdsAnalizaFlux] %s" % self.date["eroare"])
 		finally:
-			# filtrele ramase deschise (limita TOTAL_S, oprire, eroare) se inchid; ce au adunat pana acum intra in
-			# rezultat (incheie), iar tabelele fara nicio sectiune apar la „lipsa”
+			# Filters remaining open (TOTAL_S limit, stop, error) are closed; what they collected so far goes into the
+			# result (finish), and tables without any section appear as "missing".
 			acum = self.ceas()
 			for fd, s in list(self.active.items()):
 				try:
@@ -1754,7 +1738,7 @@ class Analiza(object):
 		except Exception as e:
 			print("[HdsAnalizaFlux] filtrul PID %d: %s" % (s.pid, e))
 			if not self.facute and not self.active:
-				# primul filtru nu se deschide: demultiplexorul nu se poate folosi deloc
+				# First filter does not open: the demultiplexer cannot be used at all.
 				self.date["eroare"] = _t(T_FARA_DEMUX)
 				self.oprit.set()
 				return
@@ -1786,21 +1770,21 @@ class Analiza(object):
 		self.stiute += 1
 
 	def verifica(self, s):
-		"""CRC-ul in Python numai pentru sectiunile mici si numai de MAX_CRC ori pe analiza."""
+		"""CRC in Python only for small sections and only MAX_CRC times per analysis."""
 		if len(s) > 4096 or self.crc_facute >= MAX_CRC:
 			return sectiune(s, crc=False)
 		self.crc_facute += 1
 		return sectiune(s, crc=True)
 
 	def progres(self):
-		"""(facute, stiute): filtrele incheiate si cele stiute pana acum."""
+		"""(done, known): finished filters and those known so far."""
 		return self.facute, max(self.stiute, 1)
 
 	def rezultat(self):
 		with self.zavor:
 			return self._rezultat
 
-	# ---- tabelele
+	# ---- tables
 
 	def _laPat(self, sectiuni, s):
 		for x in sectiuni:
@@ -1855,7 +1839,7 @@ class Analiza(object):
 		if not sectiuni:
 			self.date["lipsa"].append(("NIT", NIT_S))
 
-	# ---- pistele
+	# ---- tracks
 
 	def laMasura(self, s):
 		rec = self.date["piste"].get(s.pid)
@@ -1869,7 +1853,7 @@ class Analiza(object):
 		if s.octeti:
 			rec["fel_citit"] = s.fel
 		elif s.fel == "sectiuni" and s.pista["fel_pes"] == "?":
-			# pista privata fara sectiuni: poate fi PES; o a doua masura, cu filtru PES
+			# Private track without sections: could be PES; a second measurement, with PES filter.
 			self.adauga(SarcinaMasura(s.pista, "pes", MASURA_S))
 		for cheie in sorted(s.pastrate):
 			tid, sec = cheie[0], s.pastrate[cheie]
@@ -1901,7 +1885,7 @@ class Analiza(object):
 				self.date["dii"].append(dii)
 			self._programeazaModule()
 
-	# ---- caruselul de obiecte: modulul portii (srg), apoi modulele dosarelor
+	# ---- object carousel: gate module (srg), then folder modules
 
 	def _pidDupaTag(self, tag, implicit):
 		pmt = self.date["pmt"] or {}
@@ -1911,7 +1895,7 @@ class Analiza(object):
 		return implicit
 
 	def _programeazaModule(self, dorite=None):
-		"""Modulele de citit: al portii serviciului din DSI, apoi (dorite) ale dosarelor gasite in el."""
+		"""Modules to read: service gateway from DSI, then (desired) folder modules found in it."""
 		tinte = []
 		for dsi in self.date["dsi"]:
 			srg = dsi.get("srg") if dsi["fel"] == K_OC else None
@@ -1950,7 +1934,7 @@ class Analiza(object):
 		if noi:
 			self._programeazaModule(noi)
 
-	# ---- rezultatul
+	# ---- result
 
 	def _construieste(self):
 		try:
@@ -1991,8 +1975,8 @@ def _felul_pistei(pista, rec, dsi):
 
 
 def alege_actualizari(surse):
-	"""Actualizarile de software aflate din mai multe locuri (PMT, DSI, UNT, NIT) -> un rand pe producator (OUI), cel
-	mai bogat: cu modelul si versiunea din DSI cand exista, altfel cu versiunea anuntata in PMT, altfel numai OUI-ul."""
+	"""Software updates found from multiple places (PMT, DSI, UNT, NIT) -> one row per manufacturer (OUI), the richest:
+	with model and version from DSI when it exists, otherwise with the version announced in PMT, otherwise only the OUI."""
 	pe_oui = {}
 	ordine = []
 	for x in surse:
@@ -2019,7 +2003,7 @@ def alege_actualizari(surse):
 
 
 def construieste(d, p, frecventa=(None, None), oprita=False):
-	"""Datele culese -> rezultatul analizei (numai tipuri simple, pentru ecran si JSON)."""
+	"""Collected data -> analysis result (only simple types, for screen and JSON)."""
 	piste, feluri = [], []
 	debit_total, debit_stiut = 0.0, False
 	for pid in sorted(d["piste"]):
@@ -2124,7 +2108,7 @@ def construieste(d, p, frecventa=(None, None), oprita=False):
 	}
 
 
-# ---------------------------------------------------------------- textele rezultatului
+# ---------------------------------------------------------------- result texts
 
 def _dec(x, cifre=1):
 	try:
@@ -2138,7 +2122,7 @@ def _dec(x, cifre=1):
 
 
 def text_debit(bps):
-	"""Biti pe secunda -> „2,4 Mbit/s” / „380 kbit/s” / „12 bit/s”."""
+	"""Bits per second -> "2.4 Mbit/s" / "380 kbit/s" / "12 bit/s"."""
 	if bps is None:
 		return u"-"
 	if bps >= 1e6:
@@ -2183,7 +2167,7 @@ def _tip_serviciu(tip):
 
 
 def rand_pista(x):
-	"""Randul unei piste: PID, felul pe intelesul oricui, debitul, apoi tipul tehnic si tabelele vazute."""
+	"""Track row: PID, type in plain language, bitrate, then technical type and seen tables."""
 	parti = [u"PID " + text_pid(x["pid"])]
 	if x.get("felul") in FELURI:
 		parti.append(_t(FELURI[x["felul"]]))
@@ -2205,7 +2189,7 @@ def rand_pista(x):
 
 
 def sectiuni_text(rez):
-	"""Rezultatul -> [{"titlu", "randuri"}], aceleasi pe televizor si in web."""
+	"""Result -> [{"title", "rows"}], same on TV and web."""
 	if not rez:
 		return []
 	sect = []
@@ -2258,7 +2242,7 @@ def sectiuni_text(rez):
 			versiune = (u"0x%04X" % a["versiune"]) if a.get("versiune") is not None else u"-"
 			ssu.append(_t(T_SSU_OUI) % (a["oui"], u"0x%04X" % a["model"], versiune))
 		elif a.get("versiune") is not None:
-			# versiunea anuntata in PMT (update_version, 5 biti, TS 102 006): numar mic, scris zecimal
+			# Version announced in PMT (update_version, 5 bits, TS 102 006): small number, written in decimal.
 			ssu.append(_t(T_SSU_VERSIUNE) % (a["oui"], u"%d" % a["versiune"]))
 		else:
 			ssu.append(u"OUI %s" % a["oui"])
@@ -2302,12 +2286,12 @@ def sectiuni_text(rez):
 
 
 def text_ecran(sectiuni, upper=None):
-	"""Sectiunile ca un singur text (casuta derulabila de pe televizor)."""
+	"""Sections as a single text (scrollable box on TV)."""
 	upper = upper or (lambda s: s.upper())
 	return u"\n\n".join(upper(s["titlu"]) + u"\n" + u"\n".join(s["randuri"]) for s in sectiuni)
 
 
-# ---------------------------------------------------------------- starea (firul enigma2)
+# ---------------------------------------------------------------- status (thread enigma2)
 
 _STARE = {"analiza": None, "ref": None, "rezultate": {}}
 _ZAVOR = threading.Lock()
@@ -2316,7 +2300,7 @@ _fabrica_contor = ContorFrecventa
 
 
 def parametri(service, sref, canal=u"", furnizor=u""):
-	"""Ce ia firul de lucru din serviciul redat (numere simple): demuxul, SID-ul, TSID, PID-ul PMT, tipul."""
+	"""What the worker thread takes from the played service (simple numbers): demux, SID, TSID, PMT PID, type."""
 	p = {"ref": sref, "canal": canal, "furnizor": furnizor, "sid": None, "tsid": None, "pmt_pid": -1,
 		"tip_serviciu": None, "demux": None}
 	parti = (sref or "").split(":")
@@ -2338,6 +2322,14 @@ def parametri(service, sref, canal=u"", furnizor=u""):
 					p["pmt_pid"] = pid
 	except Exception:
 		pass
+	if p["demux"] is None:
+		try:
+			from enigma import iServiceInformation
+			n = service.info().getInfo(iServiceInformation.sUser + 46)
+			if isinstance(n, int) and n >= 0:
+				p["adaptor"], p["demux"] = divmod(n, 256)
+		except Exception:
+			pass
 	if p["pmt_pid"] <= 0:
 		try:
 			from enigma import iServiceInformation
@@ -2351,8 +2343,8 @@ def parametri(service, sref, canal=u"", furnizor=u""):
 
 
 def porneste(param, sursa=None, contor=None, ceas=None):
-	"""Porneste analiza pentru serviciul din `param` (vezi parametri). -> True daca a pornit; False daca merge deja una
-	pe acelasi serviciu sau demuxul nu se poate folosi (atunci rezultatul spune de ce)."""
+	"""Starts analysis for the service in `param` (see parameters). -> True if started; False if one is already
+	running on the same service or the demux cannot be used (then the result says why)."""
 	sref = param.get("ref")
 	with _ZAVOR:
 		a = _STARE["analiza"]
@@ -2389,8 +2381,8 @@ def porneste(param, sursa=None, contor=None, ceas=None):
 
 
 def opreste(zap=False):
-	"""Opreste analiza care merge (la schimbarea canalului, la oprirea serviciului). Firul ei se incheie dupa cel mult
-	un pas de POLL_MS; rezultatul („oprita”) ramane pentru serviciul ei."""
+	"""Stops the running analysis (on channel change, on service stop). Its thread ends after at most one
+	POLL_MS step; the result ("stopped") remains for its service."""
 	with _ZAVOR:
 		a = _STARE["analiza"]
 	if a is not None and a.rezultat() is None:
@@ -2404,8 +2396,8 @@ def _curata_vechi(acum):
 
 
 def stare(sref):
-	"""{"stare": "nimic" | "citeste" | "gata" | "eroare" | "oprita", "progres": (facute, stiute), "rezultat"} pentru
-	serviciul `sref`. Rezultatul unei analize terminate trece in memoria pe servicii."""
+	"""{"state": "nothing" | "reading" | "ready" | "error" | "stopped", "progress": (done, known), "result"} for
+	service `sref`. The result of a finished analysis moves to service memory."""
 	acum = time.time()
 	with _ZAVOR:
 		a = _STARE["analiza"]
@@ -2423,7 +2415,7 @@ def stare(sref):
 
 
 def proaspat(sref, acum=None):
-	"""Rezultatul terminat pentru `sref`, daca e mai nou de PROASPAT_S secunde, altfel None."""
+	"""Finished result for `sref`, if newer than PROASPAT_S seconds, otherwise None."""
 	s = stare(sref)
 	rez = s.get("rezultat")
 	acum = time.time() if acum is None else acum
@@ -2433,16 +2425,16 @@ def proaspat(sref, acum=None):
 
 
 def merge(sref=None):
-	"""O analiza e in lucru (pentru `sref`, sau pentru oricare serviciu)."""
+	"""An analysis is in progress (for `sref`, or for any service)."""
 	with _ZAVOR:
 		a = _STARE["analiza"]
 		return a is not None and a.rezultat() is None and (sref is None or _STARE["ref"] == sref)
 
 
 def piste_din_nucleu(text):
-	"""Pistele din PMT pe care nucleul nu le cunoaste (iServiceInformation.sPisteNecunoscute, lib/dvb/pmt.cpp:
-	„pid:stream_type:inregistrare” in hex, despartite prin virgula) -> lista de piste in forma lui desfa_pista, numite
-	cu aceleasi tabele ca analiza. Bucatile stricate se sar."""
+	"""Tracks from PMT that the kernel does not know (iServiceInformation.sPisteNecunoscute, lib/dvb/pmt.cpp:
+	"pid:stream_type:recording" in hex, separated by comma) -> list of tracks in desfa_pista format, named with the same
+	tables as the analysis. Corrupted chunks are skipped."""
 	piste = []
 	for parte in (text or u"").split(u","):
 		bucati = parte.strip().split(u":")
@@ -2460,9 +2452,9 @@ def piste_din_nucleu(text):
 
 
 def video_necunoscut_din_nucleu(text):
-	"""Prima pista video din PMT pe care decodorul nu o cunoaste (AV1, H.266 VVC, AVS2, AVS3...), dupa nucleu, fara
-	sa citeasca demultiplexorul: {"pid", "codec", "stream_type", "detaliu"} sau None. Pentru mesajul de ecran negru
-	(Components/HdsEcranNegru.py), imediat ce PMT-ul e citit."""
+	"""First video track from PMT that the decoder does not know (AV1, H.266 VVC, AVS2, AVS3...), according to the kernel,
+	without reading the demultiplexer: {"pid", "codec", "stream_type", "detail"} or None. For the black screen message
+	(Components/HdsEcranNegru.py), as soon as the PMT is read."""
 	for p in piste_din_nucleu(text):
 		if p["felul"] != K_VIDEO_NECUNOSCUT:
 			continue
@@ -2475,7 +2467,7 @@ def video_necunoscut_din_nucleu(text):
 
 
 def pentru_verdict(sref):
-	"""Ce ia mesajul de ecran negru din analiza (ieftin, pe firul enigma2): {"stare", "feluri", "codec"} sau None."""
+	"""What the black screen message takes from the analysis (cheap, on enigma2 thread): {"state", "types", "codec"} or None."""
 	s = stare(sref)
 	if s["stare"] == "nimic":
 		return None
@@ -2486,7 +2478,7 @@ def pentru_verdict(sref):
 		break
 	pid = rez.get('diagnostic_pid')
 	if pid:
-		# Mesajul TV/web ia textul de aici; traducem o copie, fara sa schimbam masuratoarea comuna.
+		# TV/web message takes the text from here; we translate a copy, without changing the common measurement.
 		pid = dict(pid, text=_t(pid.get('text')))
 	return {"stare": s["stare"], "feluri": text_feluri(rez, 2) if rez else u"", "codec": codec,
 		"diagnostic_pid": pid}

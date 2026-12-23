@@ -2,41 +2,41 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsModuleLipsa.py: un plugin care cade fiindca ii lipseste un modul Python (ModuleNotFoundError) primeste modulul singur, din
-# feedul nostru, fara intrebare si fara repornirea interfetei (06.11.2026, lotul module-lipsa-071; Eduard: modulele mici in imagine, cele
-# mari in feedul imaginii, descarcate automat cand le cere un plugin).
+# HdsModuleLipsa.py: a plugin that crashes because it is missing a Python module (ModuleNotFoundError) receives the module automatically, from
+# our feed, without asking and without restarting the interface (06.11.2026, missing-module-071 batch; Eduard: small modules in the image, large ones
+# in the image feed, downloaded automatically when a plugin requests them).
 #
-# Harta modul -> pachet: HARTA (data/hds-module-pachete.json, in /usr/share/enigma2), facuta din pachetele .ipk ale feedului de
-# lucru-sesiune/oe-60/pluginuri-compat/unelte/module_inventar.py (caile usr/lib/python3.14/...), nu scrisa de mana. Numai un modul din
-# harta porneste ceva; numele altor module nu ajung niciodata la opkg.
-# 0.7.8 (CM1, RaiPlay pe chardet, raportul 928793): harta din imagine ramanea in urma feedului (41 de pachete python3 publicate dupa
-# ea nu ajungeau singure la pluginuri). Acum feedul spune singur ce are: indexul Packages al surselor noastre are, in strofa fiecarui
-# pachet, "Python-Modules: chardet" si "Libraries: libuchardet.so.0" (scrise la fiecare publicare de oe-build/feed_actualizare.py,
-# scrie_index, din fisierele pachetului). Un modul pe care harta din imagine nu-l are se cauta in listele descarcate de opkg update
-# (_hartaFeed), numai ale surselor noastre; harta din imagine ramane pentru receptorul fara liste (fara internet inca). Tot asa,
-# un plugin al carui modul nativ (.so) nu porneste fiindca ii lipseste o biblioteca ("libuchardet.so.0: cannot open shared object
-# file") primeste biblioteca prin aceeasi coada ca modulele de acces (cereBiblioteca): cea din mesaj si cele care mai lipsesc
-# modulelor .so ale pluginului (Components/HdsBibliotecaLipsa.lipsaPlugin), apoi pluginul porneste ca dupa un modul instalat.
+# Module -> package map: MAP (data/hds-module-pachete.json, in /usr/share/enigma2), made from the .ipk packages of the
+# work-session/oe-60/plugins-compat/tools/module_inventar.py feed (paths usr/lib/python3.14/...), not written by hand. Only a module from the
+# map starts something; the names of other modules never reach opkg. 0.7.8
+# (CM1, RaiPlay on chardet, 928793 report): the map in the image remained behind the feed (41 of python3 packages published after it did
+# not reach plugins by themselves). Now the feed says by itself what it has: the Packages index of our sources has, in each package stanza,
+# "Python-Modules: chardet" and "Libraries: libuchardet.so.0" (written at each publication by oe-build/feed_actualizare.py, scrie_index,
+# from the package files). A module that the map in the image does not have is searched for in the lists downloaded by opkg update
+# (_hartaFeed), only of our sources; the map in the image remains for the receiver without lists (without internet yet). Likewise, a
+# plugin whose native module (.so) does not start because it is missing a library ("libuchardet.so.0: cannot open shared object file")
+# receives the library through the same queue as access modules (cereBiblioteca): the one in the message and those that are still
+# missing to the plugin's .so modules (Components/HdsBibliotecaLipsa.lipsaPlugin), then the plugin starts as after an installed module.
 #
-# Cand:
-#   - la citirea listei de pluginuri (Components/PluginComponent.py: readPluginList -> dupaCitire): pluginul cazut la import cu un modul
-#     din harta intra in coada; prima citire e la pornire, inainte de sesiune, deci coada asteapta porneste(session) din mytest.py si
-#     INTARZIERE_PORNIRE_MS (interfata intai);
-#   - la deschiderea unui plugin (Plugins/Plugin.py reportError), la un ecran cazut (mytest.py handleScreenCrash) si la o eroare din C++
-#     (Components/HdsPluginExtern.py): aceeasi coada, iar la sfarsit mesajul spune "deschide-l din nou".
-# Cum: o lucrare opkg a gestionarului de extensii (Components/HdsExtensiiLucru.Lucrare: aceeasi coada pentru televizor si pagina web,
-# acelasi jurnal hds-extensii.log), una odata. Cu opkg ocupat (alta lucrare, o descarcare a listei, zavorul opkg) se reincearca peste
-# PAS_ASTEPTARE_MS, fara sa se piarda incercarea. Listele surselor noastre lipsa sau mai vechi de VARSTA_LISTE_S: intai opkg update, o
-# data pe sesiune; o descarcare cazuta (de pilda fara internet inca, la pornire) se reia de MAX_ESECURI_LISTE ori. Pachetul se
-# instaleaza numai daca cea mai noua versiune din toate listele e intr-un feed HD Satelit (feedul de pluginuri externe sau al
-# imaginii; opkg alege singur cea mai noua, deci altfel ar lua-o din sursa altcuiva). Dupa instalare lista
-# pluginurilor se citeste din nou (Lucrare); pluginul care acum se incarca intra in liste pe loc (PluginComponent.activeazaAcum).
-# Pe ecran: mesajul mic al imaginii (Screens/HdsAnuntRetea), nemodal: "Se instalează modulul X pentru Y.", apoi "Y este gata." sau
-# motivul. Un pachet pe care feedul nu-l are se tine minte pe disc (LIPSA_FISIER): o zi, fara opkg update la fiecare pornire
-# (0.7.5, vezi REINCERCARE_S). O singura incercare pe pachet si sesiune; cel mult MAX_PE_PLUGIN pachete pentru acelasi plugin; un pachet deja instalat, cu
-# pluginul cazut tot pe el, nu se mai instaleaza (fara bucla). Ce se intampla se vede si in pagina web: motivul din lista pluginurilor
-# care nu se deschid (textStare) si lucrarea in curs din /extensions.
-# Nu importa nimic din enigma la incarcare (probele de pe PC); RADACINA pune un dosar in fata cailor de sistem, numai la probe. Nu arunca.
+# When:
+#   - when reading the plugin list (Components/PluginComponent.py: readPluginList -> dupaCitire): plugin that crashed on import with a module
+#     from the map enters the queue; first read is at boot, before session, so the queue waits for start(session) from mytest.py and
+#     INTARZIERE_PORNIRE_MS (interface first);
+#   - on opening a plugin (Plugins/Plugin.py reportError), on a crashed screen (mytest.py handleScreenCrash) and on a C++ error
+#     (Components/HdsPluginExtern.py): same queue, and at the end the message says "open it again". How:
+# an opkg job of the extension manager (Components/HdsExtensiiLucru.Job: same queue for TV and web page, same hds-extensii.log log),
+# one at a time. With opkg busy (another job, a list download, the opkg lock) it retries after PAS_ASTEPTARE_MS, without losing the
+# attempt. Our source lists missing or older than VARSTA_LISTE_S: first opkg update, once per session; a failed download (e.g., without
+# internet yet, at startup) is resumed MAX_ESECURI_LISTE times. The package is installed only if the newest version from all
+# lists is in an HD Satelit feed (the external plugin feed or the image feed; opkg chooses the newest one itself, so otherwise
+# it would take it from someone else's source). After installation, the plugin list is read again (Job);
+# the plugin that is now loading enters the lists immediately (PluginComponent.activeazaAcum). On screen: the small image message
+# (Screens/HdsAnuntRetea), non-modal: "Installing module X for Y.", then "Y is ready." or the reason. A package that the feed does
+# not have is remembered on disk (LIPSA_FISIER): one day, without opkg update at every startup (0.7.5, see REINCERCARE_S).
+# A single attempt per package and session; at most MAX_PE_PLUGIN packages for the same plugin; an already installed package, with the plugin still crashed
+# on it, is not installed again (no loop). What happens is also visible on the web page: the reason in the list of plugins that do
+# not open (textStare) and the current job in /extensions. Does not
+# import anything from enigma at loading (tests on PC); ROOT puts a folder in front of system paths, only for tests. Do not discard.
 import json
 import os
 import re
@@ -45,15 +45,15 @@ import time
 
 RADACINA = ""
 HARTA = "/usr/share/enigma2/hds-module-pachete.json"
-# 0.7.4 (P4, Eduard 11.11.2026 21:55): bibliotecile vechi ale programelor altora (de obicei module de acces) pe care le are feedul
-# extern, cu pachetul care le aduce: un program care cade pe una din ele (Components/HdsBibliotecaLipsa.py citeste antetul ELF) o
-# primeste prin aceeasi coada (cereBiblioteca). Numai numele de aici ajung la opkg.
+# 0.7.4 (P4, Eduard 11.11.2026 21:55): old libraries of other programs (usually access modules) that the external feed has, with the
+# package that brings them: a program that crashes on one of them (Components/HdsBibliotecaLipsa.py reads ELF header) receives
+# it through the same queue (cereBiblioteca). Only the names from here reach opkg.
 BIBLIOTECI = {
 	"libcrypto.so.1.0.0": "openssl10-compat",
 	"libssl.so.1.0.0": "openssl10-compat",
-	# OpenSSL 1.0.2 cu numele din OE-Alliance (SONAME .so.1.0.2, programele facute pe imaginile cu 1.0.2): acelasi ABI ca bibliotecile
-	# lui openssl10-compat, iar pachetele libcrypto1.0.2/libssl1.0.2 au numai legatura spre ele. Pachete separate, fiindca pe un
-	# receptor care are deja openssl10-compat cererea lui nu mai aduce nimic (instalat) si numele .so.1.0.2 ar lipsi mai departe.
+	# OpenSSL 1.0.2 with names from OE-Alliance (SONAME .so.1.0.2, programs made on images with 1.0.2): same ABI as openssl10-compat
+	# libraries, and libcrypto1.0.2/libssl1.0.2 packages only have the link to them. Separate packages, because on a receiver that
+	# already has openssl10-compat, the request for it brings nothing (installed) and the .so.1.0.2 name would remain missing.
 	"libcrypto.so.1.0.2": "libcrypto1.0.2",
 	"libssl.so.1.0.2": "libssl1.0.2",
 	"libcrypto.so.1.1": "openssl11-compat",
@@ -62,10 +62,10 @@ BIBLIOTECI = {
 	"libssl.so.3": "openssl3-compat",
 	"libcrypt.so.1": "libxcrypt-compat",
 	"ld-linux.so.3": "ld-linux-compat",
-	"libcurl.so.4": "libcurl4",  # 13.11.2026: NCam_15.8 (RAED) cere si libcurl, pe care feedul extern il are (LIB)
-	# CPS0612A (06.12.2026, proba .122): dupa treapta pe 0.8.0 (imaginea din 27.11 nu are pcsc-lite-lib, copia punea la loc
-	# numai modulele) oscam, ncam, oscam-emu si oscam-smod nu porneau; pe receptoarele care au facut-o, modulul ales primeste
-	# biblioteca singur la pornirea interfetei (HdsBibliotecaLipsa.verificaAlese), cel ales mai tarziu cand nu porneste
+	"libcurl.so.4": "libcurl4",  # 13.11.2026: NCam_15.8 (RAED) also requests libcurl, which the external feed has (LIB)
+	# CPS0612A (06.12.2026, test .122): after step on 0.8.0 (image from 27.11 does not have pcsc-lite-lib, the copy only replaced
+	# the modules) oscam, ncam, oscam-emu and oscam-smod did not start; on receivers that did, the chosen module receives the
+	# library itself at interface startup (HdsBibliotecaLipsa.verificaAlese), the chosen one later when it does not start
 	"libpcsclite.so.1": "pcsc-lite-lib",
 }
 OPKG_INFO = "/var/lib/opkg/info"
@@ -76,20 +76,20 @@ VARSTA_LISTE_S = 3 * 24 * 3600
 MAX_PE_PLUGIN = 3
 MAX_ESECURI_LISTE = 3
 DURATA_MESAJ_MS = 9000
-# 0.7.5 (asistenta 821342, TODO 14.11 19:10): un pachet pe care feedul nu-l are (python3-fissix lipsea din feedul 0.7.4) pornea
-# opkg update si "nu se instaleaza: lipsa" la FIECARE pornire a interfetei, fiindca rezultatul se tinea numai in memorie. Acum
-# pachetul lipsa se tine minte pe disc (LIPSA_FISIER), cu ora si semnul listelor surselor noastre (semnListe). Timp de
-# REINCERCARE_S, la pornirile urmatoare nu mai porneste opkg update: cu aceleasi liste nu se face nimic, iar cu liste schimbate
-# (un opkg update al altcuiva, alt feed) se cauta in ele, fara descarcare. Dupa REINCERCARE_S, o incercare intreaga, ca inainte.
+# 0.7.5 (support 821342, TODO 14.11 19:10): a package that the feed does not have (python3-fissix was missing from the 0.7.4 feed)
+# started opkg update and "not installed: missing" at EVERY interface startup, because the result was kept only in memory. Now the
+# missing package is remembered on disk (LIPSA_FISIER), with the time and sign of our source lists (semnListe). For
+# REINCERCARE_S, at subsequent boots it does not start opkg update: with the same lists nothing is done, and with changed lists
+# (someone else's opkg update, another feed) it searches in them, without downloading. After REINCERCARE_S, a full attempt, as before.
 LIPSA_FISIER = "/etc/enigma2/hds-module-lipsa.json"
 REINCERCARE_S = 24 * 3600
-# OAW0712A (07.12.2026): si o instalare CAZUTA se tine minte acolo ("fel": "esuat", cu motivul), nu numai lipsa din feed. Pe 0.8.0
-# tema straina (HdsPartiTema) cerea OAWeather dupa fiecare pornire a interfetei, iar opkg cadea de fiecare data pe Conflicts-ul
-# subpachetului enigma2-hdsatelit-oaweather-compat (AS594: zeci de incercari in hds-extensii.log, AS632: sase, in doua zile),
-# fiindca rezultatul tinea numai cat sesiunea. Acum, dupa o cadere, la pornirile urmatoare nu se mai incearca cat timp listele
-# surselor noastre sunt aceleasi si n-au trecut REINCERCARE_S; o lista noua (o reparatie in feed, un opkg update al oricui)
-# aduce o incercare noua, iar o instalare reusita sterge amintirea.
-# 0.7.8 (CM1): campurile din strofele indexului (cheile cu litere mici, ca in HdsPachete.citeste_strofe)
+# OAW0712A (07.12.2026): and a FAILED installation is remembered there ("type": "failed", with the reason), not just missing from the
+# feed. On 0.8.0 foreign theme (HdsPartiTema) requested OAWeather after every interface startup, and opkg crashed every time on the
+# Conflicts of the subpackage enigma2-hdsatelit-oaweather-compat (AS594: dozens of attempts in hds-extensii.log, AS632: six, in
+# two days), because the result lasted only for the session. Now, after a crash, at subsequent boots it does not try again as long
+# as our source lists are the same and REINCERCARE_S have not passed; a new list (a repair in the feed, anyone's opkg update)
+# brings a new attempt, and a successful installation clears the memory.
+# 0.7.8 (CM1): fields from index stanzas (keys with lowercase letters, as in HdsPachete.citeste_strofe)
 CAMP_MODULE = "python-modules"
 CAMP_BIBLIOTECI = "libraries"
 MAX_PLUGIN_SO = 64
@@ -97,19 +97,19 @@ MAX_PLUGIN_SO = 64
 _MODUL = re.compile(r"No module named '([^']+)'")
 _IMPORT_OPRIT = re.compile(r"import of ([A-Za-z_][A-Za-z0-9_.]*) halted; None in sys\.modules")
 _NUME = re.compile(r"^[A-Za-z_][A-Za-z0-9_.]{0,200}\Z")
-# numele unei biblioteci partajate (libuchardet.so.0, libsrt.so.1.5, ld-linux.so.3), fara cale
+# name of a shared library (libuchardet.so.0, libsrt.so.1.5, ld-linux.so.3), without path
 _BIBLIOTECA = re.compile(r"^(?:lib|ld-)[A-Za-z0-9_+.\-]{0,200}\.so(?:\.[0-9]{1,9}){0,6}\Z")
-# mesajul lui dlopen (ImportError la importul unui modul .so, OSError din ctypes)
+# dlopen message (ImportError on importing a .so module, OSError from ctypes)
 _BIBLIOTECA_LIPSA = re.compile(r"((?:lib|ld-)[A-Za-z0-9_+.\-]{0,200}\.so(?:\.[0-9]{1,9}){0,6}): cannot open shared object file")
 
-_lipsa = [None]      # {pachet: {"cand": ora primei lipse, "semn": semnListe()}}, citit din LIPSA_FISIER o data
+_lipsa = [None]      # {package: {"when": time of first missing, "sign": semnListe()}}, read from LIPSA_FISIER once
 _harta = [None]
-_bibliotecileHartii = [None]   # {biblioteca: pachet} din HARTA ("biblioteci", 0.7.8)
-_feed = {"semn": None, "module": {}, "biblioteci": {}}   # din listele surselor noastre, citite din nou cand se schimba
-_coada = []          # [{"pachet", "modul", "pluginuri": {cale: {"nume", "cand"}}}], in ordinea cererilor
-_rezultat = {}       # pachet -> {"stare": instalat | esuat | refuzat | lipsa | instalat_dar_cade, "motiv": text}
-_pePlugin = {}       # calea pluginului -> cate pachete i s-au instalat in sesiunea asta
-_scanate = set()     # pluginurile ale caror module .so au fost citite (cereBibliotecilePluginului), o data pe sesiune
+_bibliotecileHartii = [None]   # {library: package} from MAP ("libraries", 0.7.8)
+_feed = {"semn": None, "module": {}, "biblioteci": {}}   # from our source lists, read again when they change
+_coada = []          # [{"package", "module", "plugins": {path: {"name", "when"}}}], in order of requests
+_rezultat = {}       # package -> {"status": installed | failed | refused | missing | instalat_dar_cade, "reason": text}
+_pePlugin = {}       # plugin path -> how many packages were installed for it in this session
+_scanate = set()     # plugins whose .so modules have been read (cereBibliotecilePluginului), once per session
 _stare = {"sesiune": None, "pornit": False, "ceas": None, "lucrare": None, "liste": False, "esecuri_liste": 0}
 
 
@@ -132,10 +132,10 @@ def _c(cale):
 	return RADACINA + cale if RADACINA else cale
 
 
-# ---------------------------------------------------------------- harta si cererile
+# ---------------------------------------------------------------- map and requests
 
 def harta():
-	"""{modul: pachet} din HARTA, citita o data; {} cand lipseste sau e stricata"""
+	"""{module: package} from MAP, read once; {} when missing or broken"""
 	if _harta[0] is None:
 		h, b = {}, {}
 		try:
@@ -153,8 +153,8 @@ def harta():
 
 
 def _citesteLista(cale, module, biblioteci):
-	"""Campurile Python-Modules si Libraries dintr-o lista Packages descarcata de opkg: module[modul] = pachet (numai pachetele
-	python3-* si twistedsnmp*, ca harta), biblioteci[biblioteca] = pachet; la acelasi nume ramane primul pachet."""
+	"""Python-Modules and Libraries fields from a Packages list downloaded by opkg: modules[module] = package (only python3-* and
+	twistedsnmp* packages, like the map), libraries[library] = package; for the same name the first package remains."""
 	pachet = None
 	try:
 		with open(cale, "r", encoding="utf-8", errors="replace") as fh:
@@ -184,8 +184,8 @@ def _citesteLista(cale, module, biblioteci):
 
 
 def _hartaFeed(conf=None):
-	"""({modul: pachet}, {biblioteca: pachet}) din listele surselor noastre (_sursaNoastra), citite din nou numai cand se schimba
-	listele (semnListe); ({}, {}) cand nu se pot citi. Sursele altora nu conteaza: numai ce publicam noi."""
+	"""({module: package}, {library: package}) from our source lists (_ourSource), read again only when the lists change
+	(semnListe); ({}, {}) when they cannot be read. Others' sources do not matter: only what we publish."""
 	try:
 		conf = conf or _configurare()
 		semn = semnListe(conf)
@@ -216,7 +216,7 @@ def _pachetBun(nume):
 
 
 def modulDinEroare(eroare):
-	"""numele modulului lipsa dintr-o exceptie (ModuleNotFoundError.name) sau din textul ei; None altfel"""
+	"""name of the missing module from an exception (ModuleNotFoundError.name) or its text; None otherwise"""
 	if isinstance(eroare, ImportError) and getattr(eroare, "name", None) and "No module named" in str(eroare):
 		return eroare.name
 	gasit = _MODUL.search(str(eroare or ""))
@@ -226,22 +226,22 @@ def modulDinEroare(eroare):
 
 
 def pachetPentru(modul):
-	"""pachetul din harta pentru modul (cel mai lung prefix cu puncte: Crypto.Cipher -> Crypto), sau None. Intai harta din
-	imagine (drumul de la pornire, fara liste); apoi listele feedului nostru (0.7.8, campul Python-Modules)."""
+	"""package from the map for the module (longest prefix with dots: Crypto.Cipher -> Crypto), or None. First the
+	map from the image (boot path, without lists); then our feed lists (0.7.8, Python-Modules field)."""
 	if not modul or not _NUME.match(modul):
 		return None
 	return _prefix(modul, harta()) or _prefix(modul, _hartaFeed()[0])
 
 
 def bibliotecaDinEroare(eroare):
-	"""numele bibliotecii lipsa din eroarea lui dlopen ("libuchardet.so.0: cannot open shared object file"), sau None"""
+	"""name of the missing library from the dlopen error ("libuchardet.so.0: cannot open shared object file"), or None"""
 	gasit = _BIBLIOTECA_LIPSA.search(str(eroare or ""))
 	return gasit.group(1) if gasit else None
 
 
 def pachetBiblioteca(biblioteca):
-	"""pachetul feedului nostru pentru biblioteca: BIBLIOTECI (bibliotecile vechi ale programelor altora, cu legaturile lor), harta
-	din imagine, apoi listele feedului nostru (campul Libraries); None pentru un nume rau sau necunoscut."""
+	"""package from our feed for the library: LIBRARIES (old libraries of other programs, with their links), map
+	from the image, then our feed lists (Libraries field); None for a bad or unknown name."""
 	if not biblioteca or not _BIBLIOTECA.match(biblioteca):
 		return None
 	p = BIBLIOTECI.get(biblioteca)
@@ -252,7 +252,7 @@ def pachetBiblioteca(biblioteca):
 
 
 def hartaBiblioteci():
-	"""{biblioteca: pachet} cunoscute (pentru HdsBibliotecaLipsa.lipsaPlugin): listele feedului, harta din imagine, BIBLIOTECI peste"""
+	"""{library: package} known (for HdsBibliotecaLipsa.lipsaPlugin): feed lists, map from image, LIBRARIES over"""
 	harta()
 	h = dict(_hartaFeed()[1])
 	h.update(_bibliotecileHartii[0] or {})
@@ -265,18 +265,21 @@ def instalat(pachet):
 
 
 def cere(eroare, cale, nume, cand="incarcare"):
-	"""Pachetul pus in coada pentru pluginul de la `cale`, sau None (modul in afara hartii, deja incercat, deja instalat)."""
+	"""Package queued for the plugin from `cale`, or None (module outside the map, already tried, already installed)."""
 	try:
+		if isinstance(eroare, FileNotFoundError) and eroare.filename in ("tesseract", "/usr/bin/tesseract"):
+			from Components import HdsLimbaRestaurare
+			return "tesseract" if HdsLimbaRestaurare.cereTesseract(RADACINA) else None
 		modul = modulDinEroare(eroare)
 		if modul is None:
-			# 0.7.8 (CM1): un modul .so al pluginului nu porneste fiindca ii lipseste o biblioteca
+			# 0.7.8 (CM1): a plugin .so module does not start because it is missing a library
 			return cereBibliotecilePluginului(eroare, cale, nume, cand)
 		pachet = pachetPentru(modul)
 		if pachet is None:
 			return None
 		cale = cale or nume or ""
 		if instalat(pachet):
-			# pachetul e pe receptor si pluginul tot cade pe el: nu e o lipsa a imaginii; o singura data in jurnal
+			# package is on the receiver and the plugin still crashes on it: not an image missing; once in the log
 			if _rezultat.get(pachet, {}).get("stare") != "instalat_dar_cade":
 				_rezultat[pachet] = {"stare": "instalat_dar_cade", "motiv": str(eroare)}
 				_jurnal("%s e instalat, dar %s tot nu gaseste %s" % (pachet, nume, modul))
@@ -301,9 +304,9 @@ def cere(eroare, cale, nume, cand="incarcare"):
 
 
 def cereBiblioteca(biblioteca, cale, nume, cand="program", dupa=None):
-	"""Pachetul din BIBLIOTECI pus in coada pentru programul de la `cale` (modulul `nume`), sau None. `dupa()` se cheama dupa o
-	instalare reusita (de pilda: modulul de acces porneste din nou). Aceleasi reguli ca la cere(): o incercare pe pachet si sesiune,
-	nimic pentru un pachet deja instalat."""
+	"""The package from LIBRARIES queued for the program from `cale` (module `nume`), or None. `dupa()` is called after a
+	successful installation (e.g., the access module starts again). Same rules as for ask(): one attempt per package and session, nothing
+	for an already installed package."""
 	try:
 		pachet = pachetBiblioteca(biblioteca)
 		if pachet is None or not _pachetBun(pachet):
@@ -336,16 +339,16 @@ def _bibliotecaPluginDinEroare(eroare, cale):
 		return prima
 	if not str(eroare or "").endswith(": undefined symbol: swr_convert"):
 		return None
-	# Un modul media omite DT_NEEDED pentru swresample: dlopen spune simbolul, nu biblioteca.
+	# A media module omits DT_NEEDED for swresample: dlopen says the symbol, not the library.
 	from Components.HdsBiblioteciMedia import necesara
 	return necesara(_c(cale) if cale else "", eroare)
 
 
 def cereBibliotecilePluginului(eroare, cale, nume, cand="incarcare"):
-	"""0.7.8 (CM1): pluginul de la `cale` a cazut fiindca un modul .so al lui nu gaseste o biblioteca. In coada: biblioteca din
-	mesajul lui dlopen (care o spune numai pe prima) si cele care mai lipsesc modulelor .so ale pluginului, cand feedul nostru le
-	are (pachetBiblioteca), fiecare o data, cu randul in jurnal, ca la modulele de acces. Dupa instalare pluginul porneste ca dupa
-	un modul instalat (dupaLucrare). Intoarce primul pachet pus in coada, sau None."""
+	"""0.7.8 (CM1): the plugin from `cale` crashed because one of its .so modules cannot find a library. In queue: library from
+	its dlopen message (which only says the first one) and those still missing to the plugin's .so modules, when our feed has them
+	(pachetBiblioteca), each once, in order in the log, like for access modules. After installation the plugin starts as after
+	an installed module (dupaLucrare). Returns the first package queued, or None."""
 	try:
 		prima = _bibliotecaPluginDinEroare(eroare, cale)
 		if prima is None:
@@ -355,7 +358,7 @@ def cereBibliotecilePluginului(eroare, cale, nume, cand="incarcare"):
 			return None
 		cerute = [prima]
 		if cale.startswith("/") and cale not in _scanate:
-			# o data pe sesiune si plugin: la recitirile listei, biblioteca din mesaj ajunge
+			# once per session and plugin: on list re-reads, the library from the message arrives
 			_scanate.add(cale)
 			try:
 				from Components import HdsBibliotecaLipsa
@@ -365,7 +368,7 @@ def cereBibliotecilePluginului(eroare, cale, nume, cand="incarcare"):
 				if b not in cerute:
 					cerute.append(b)
 		puse = []
-		ramase = MAX_PE_PLUGIN - _pePlugin.get(cale, 0)   # si aici cel mult MAX_PE_PLUGIN pachete pentru acelasi plugin
+		ramase = MAX_PE_PLUGIN - _pePlugin.get(cale, 0)   # and here at most MAX_PE_PLUGIN packages for the same plugin
 		for b in cerute:
 			if len(puse) >= ramase:
 				_jurnal("%s: cel mult %d pachete pentru un plugin; %s ramane" % (nume or cale, MAX_PE_PLUGIN, b))
@@ -374,7 +377,7 @@ def cereBibliotecilePluginului(eroare, cale, nume, cand="incarcare"):
 			if p and p not in puse:
 				puse.append(p)
 		if not puse and pachetBiblioteca(prima) is None and ("biblioteca:" + prima) not in _rezultat:
-			# o data pe sesiune: biblioteca nu e in feedul nostru (de pilda libavcodec.so.62, ffmpeg 8)
+			# once per session: library is not in our feed (e.g., libavcodec.so.62, ffmpeg 8)
 			_rezultat["biblioteca:" + prima] = {"stare": "lipsa", "motiv": ""}
 			_jurnal("%s cere biblioteca %s, pe care feedul nostru nu o are" % (nume or cale, prima))
 		return puse[0] if puse else None
@@ -384,10 +387,10 @@ def cereBibliotecilePluginului(eroare, cale, nume, cand="incarcare"):
 
 
 def cerePachet(pachet, cine, nume, dupa=None):
-	"""0.7.6 (NCP, TODO 15.11 10:27): un pachet al feedului nostru pus in coada pentru altceva decat un plugin cazut (de pilda pluginul
-	de setari al unei teme straine, Components/HdsPartiTema.py), sau None. In liniste: fara mesajele "Se instalează modulul ...";
-	`dupa(reusit)` se cheama la sfarsitul lucrarii opkg (True dupa instalare, False cand n-a reusit) si spune omului ce e de spus. Aceleasi reguli ca la
-	cere(): numai din feedul HD Satelit, o incercare pe pachet si sesiune, lipsa din feed tinuta minte o zi, nimic daca e instalat."""
+	"""0.7.6 (NCP, TODO 15.11 10:27): a package of our feed queued for something other than a crashed plugin (e.g., the settings plugin
+	of a foreign theme, Components/HdsPartiTema.py), or None. Silently: without the "Installing module ..." messages; `dupa(reusit)`
+	is called at the end of the opkg job (True after installation, False when it failed) and tells the user what to say. Same rules as for ask(): only
+	from the HD Satelit feed, one attempt per package and session, missing from feed remembered for one day, nothing if installed."""
 	try:
 		if not _pachetBun(pachet) or instalat(pachet) or pachet in _rezultat:
 			return None
@@ -416,26 +419,35 @@ def _dupaPachet(el, reusit):
 
 
 def dupaCitire(plugins):
-	"""Dupa readPluginList: pluginurile cazute la import pe un modul din harta (erori cu "modul")."""
+	"""After readPluginList: plugins that failed to import on a module in the map (errors with "module")."""
 	try:
 		for e in list(getattr(plugins, "erori", {}).values()):
 			modul = e.get("modul") or modulDinEroare(e.get("mesaj"))
 			if modul:
 				cere(ImportError("No module named '%s'" % modul), e.get("path"), e.get("nume"), "incarcare")
 			else:
-				# 0.7.8 (CM1): un modul .so al pluginului fara biblioteca (mesajul lui dlopen, pastrat in erori)
+				# 0.7.8 (CM1): a plugin .so module missing its library (dlopen message, kept in errors).
 				cere(ImportError(e.get("mesaj")), e.get("path"), e.get("nume"), "incarcare")
 	except Exception as e:
 		_jurnal("dupaCitire: %r" % (e,))
+	# The translator handles a missing OCR command internally, without raising an import error.
+	# Check loaded descriptors on startup and after installs, including plugins shipped as bytecode.
+	for plugin in getattr(plugins, "pluginList", ()):
+		path = getattr(plugin, "path", None)
+		if isinstance(path, str) and os.path.basename(path) in ("EsSubTranslator", "SubTranslator"):
+			if not os.access(os.path.join(path, "bin", "reader"), os.X_OK):
+				from Components import HdsLimbaRestaurare
+				HdsLimbaRestaurare.cereTesseract(RADACINA)
+				break
 
 
 def dinExceptie(eroare, cale=None, nume=None):
-	"""Un plugin cazut la deschidere (ecran, functie, apel din C++) pe un modul lipsa."""
+	"""A plugin that failed to open (screen, function, C++ call) due to a missing module."""
 	return cere(eroare, cale, nume, "deschidere")
 
 
 def textStare(modul):
-	"""Motivul pentru om din lista pluginurilor care nu se deschid (televizor si web), sau None (ramane "Lipsește modulul X")."""
+	"""Reason for the user from the list of plugins that won't open (TV and web), or None (remains "Module X missing")."""
 	pachet = pachetPentru(modul)
 	if pachet is None:
 		return None
@@ -451,7 +463,7 @@ def textStare(modul):
 	return None
 
 
-# ---------------------------------------------------------------- lucrul, unul odata
+# ---------------------------------------------------------------- work, one at a time
 
 _serviciiInCurs = False
 _serviciiPornite = False
@@ -475,8 +487,8 @@ def _incarcaModulePornire():
 	_serviciiInCurs = True
 
 	def lucru():
-		# Aceste module proprii nu folosesc enigma2/config la import. Pornirea
-		# lor (ceasurile si evenimentele) se face abia in apelul inapoi.
+		# These custom modules do not use enigma2/config on import. Their
+		# startup (timers and events) occurs only in the callback.
 		import importlib
 		for nume in ("HdsModuleAcces", "HdsBibliotecaLipsa", "HdsSrvid", "HdsOrdineAcces"):
 			try:
@@ -502,7 +514,7 @@ def _incarcaModulePornire():
 
 
 def porneste(session):
-	"""Coada si serviciile dupa sesiune; importurile grele se pregatesc pe fir."""
+	"""Queue and services after session; heavy imports are prepared on a thread."""
 	global _serviciiPornite
 	_stare["sesiune"], _stare["pornit"] = session, True
 	if _coada:
@@ -513,20 +525,20 @@ def porneste(session):
 		return
 	_serviciiPornite = True
 	try:
-		# modulul de acces ales care n-a pornit la pornirea receptorului fiindca ii lipseste o biblioteca din feed (0.7.4, P4)
+		# The chosen access module that failed to start at receiver boot because it is missing a library from the feed (0.7.4, P4).
 		from Components import HdsBibliotecaLipsa
 		HdsBibliotecaLipsa.verificaAlese()
 	except Exception as e:
 		_jurnal("verificaAlese: %r" % (e,))
 	try:
-		# 0.7.5: modulul ales oprit de altcineva la repornirea interfetei porneste din nou, ca la pornirea receptorului
+		# 0.7.5: the chosen module stopped by someone else during interface restart starts again, like at receiver boot.
 		from Components import HdsModuleAcces
 		HdsModuleAcces.dupa_pornirea_interfetei()
 	except Exception as e:
 		_jurnal("dupa_pornirea_interfetei: %r" % (e,))
 	try:
-		# 0.7.7 (MGR/PLAN-078 punctul 5): oscam.srvid2 din lista de canale in dosarul modulului ales, cand omul nu are fisierul lui
-		# (Components/HdsSrvid.py), pe un fir, dupa lucrul greu de la pornire
+		# 0.7.7 (MGR/PLAN-078 point 5): oscam.srvid2 from the channel list in the chosen module's folder, when the user lacks their own
+		# file (Components/HdsSrvid.py), on a thread, after heavy boot work.
 		from Components import HdsSrvid
 		try:
 			from twisted.internet import reactor
@@ -537,7 +549,7 @@ def porneste(session):
 	except Exception as e:
 		_jurnal("HdsSrvid: %r" % (e,))
 	try:
-		# 0.8.0 (CAS1): ordinea sistemelor de acces invatata pe canal (Components/HdsOrdineAcces.py)
+		# 0.8.0 (CAS1): access system order learned on the channel (Components/HdsOrdineAcces.py).
 		from Components import HdsOrdineAcces
 		HdsOrdineAcces.porneste(session)
 	except Exception as e:
@@ -564,9 +576,9 @@ def _X():
 
 
 def _opkgRuleaza():
-	"""alt opkg tine zavorul lui (SSH, web, o actualizare): aceeasi verificare ca la actualizari
-	(Components/HdsActualizari.opkg_ocupat: /run/opkg.lock, citit din /proc/locks fara sa ia zavorul). Inainte se citea
-	/var/run/opkg.lock, unde opkg din imagine nu-l pune niciodata, deci nu se vedea niciun opkg."""
+	"""another opkg holds its lock (SSH, web, an update): same check as for updates
+	(Components/HdsActualizari.opkg_ocupat: /run/opkg.lock, read from /proc/locks without taking the lock). Previously
+	/var/run/opkg.lock was read, where the image's opkg never puts it, so no opkg was visible."""
 	try:
 		try:
 			from Components.HdsActualizari import opkg_ocupat
@@ -594,7 +606,7 @@ def _configurare():
 
 
 def _sursaNoastra(conf, nume, adresa):
-	"""sursa e un feed HD Satelit: al imaginii (stb.hdsatelit.com, https) sau cel de pluginuri externe, nu una adaugata de om"""
+	"""source is an HD Satelit feed: the image's (stb.hdsatelit.com, https) or the external plugin one, not one added by the user."""
 	try:
 		import types
 		X = _X()
@@ -605,9 +617,9 @@ def _sursaNoastra(conf, nume, adresa):
 
 
 def semnListeNoastre(conf=None):
-	"""{nume: (mtime_ns, marime, inode) sau None} pentru lista fiecarei surse de-ale noastre (_sursaNoastra); se ia chiar
-	inainte de opkg update, ca listeBune sa vada care liste a scris descarcarea (fara ceas: opkg rescrie lista la fiecare
-	descarcare reusita, chiar cu acelasi continut)."""
+	"""{name: (mtime_ns, size, inode) or None} for each of our source lists (_sursaNoastra); taken right before opkg
+	update, so listeBune can see which list wrote the download (no timer: opkg rewrites the list on every successful
+	download, even with the same content)."""
 	conf = conf or _configurare()
 	rez = {}
 	for n, a in conf.surse:
@@ -622,7 +634,7 @@ def semnListeNoastre(conf=None):
 
 
 def semnInainte():
-	"""semnListeNoastre() inainte de opkg update; None cand nu se poate citi (atunci listeBune cere codul 0, ca pana acum)"""
+	"""semnListeNoastre() before opkg update; None when unreadable (then listeBune requests code 0, as before)."""
 	try:
 		return semnListeNoastre()
 	except Exception as e:
@@ -631,14 +643,14 @@ def semnInainte():
 
 
 def listeBune(cod, inainte):
-	"""Dupa opkg update: True cand codul e 0 sau, cu alt cod, cand descarcarea a scris macar o lista de-a noastra (semnul ei
-	s-a schimbat fata de `inainte`, luat cu semnInainte). opkg update iese cu 255 si cand cade numai o sursa straina (pusa de
-	om, de un plugin sau adusa de copia setarilor, cu serverul ei oprit) sau numai una de-a noastre (0.7.9, EXA7: pe ZGEMMA
-	H8.2H Plus feedul pluginurilor externe nu avea dosarul procesorului, 404); ce instalam singuri (modulele, bibliotecile,
-	driverele: Components/HdsDriverLipsa) vine numai din feedul nostru. O lista de-a noastra scrisa acum arata ca serverul
-	raspunde si internetul merge: mergem mai departe cu listele care sunt (pachetul cautat in ele, provenienta), ca actualizarea
-	din meniu (Components/HdsActualizari._dupa_update), fara mesajul fals de lipsa internetului si fara 3 incercari degeaba.
-	Niciuna scrisa (fara internet, serverul oprit): False, ca pana acum."""
+	"""After opkg update: True when code is 0 or, with another code, when the download wrote at least one of our lists (its
+	sign changed compared to `inainte`, taken with semnInainte). opkg update exits with 255 even when only a foreign source
+	crashes (put by user, by a plugin or brought by settings copy, with its server stopped) or only one of ours (0.7.9, EXA7:
+	on ZGEMMA H8.2H Plus the external plugin feed did not have the processor folder, 404); what we install ourselves (modules,
+	libraries, drivers: Components/HdsDriverLipsa) comes only from our feed. A list of ours written now shows that the server
+	responds and the internet works: we move on with the lists that are (package searched in them, origin), like the update from
+	the menu (Components/HdsActualizari._after_update), without the false internet missing message and without 3 useless
+	attempts. None written (no internet, server stopped): False, as before."""
 	if cod == 0:
 		return True
 	if not inainte:
@@ -663,7 +675,7 @@ def listeBune(cod, inainte):
 
 
 def listeVechi(conf=None, acum=None):
-	"""True cand o sursa de-a noastra nu are lista descarcata sau lista e mai veche de VARSTA_LISTE_S"""
+	"""True when one of our sources has no downloaded list or the list is older than VARSTA_LISTE_S."""
 	conf = conf or _configurare()
 	acum = time.time() if acum is None else acum
 	noastre = [(n, a) for n, a in conf.surse if _sursaNoastra(conf, n, a)]
@@ -680,7 +692,7 @@ def listeVechi(conf=None, acum=None):
 
 
 def candidati(pachet, conf=None):
-	"""[(versiune, sursa, a_noastra)] pentru pachet, din listele tuturor surselor, pe arhitecturile receptorului"""
+	"""[(version, source, a_noastra)] for package, from all source lists, on receiver architectures"""
 	from Components import HdsPachete as P
 	conf = conf or _configurare()
 	rez = []
@@ -698,7 +710,7 @@ def candidati(pachet, conf=None):
 
 
 def provenienta(pachet, conf=None):
-	"""(versiunea de instalat, None) cand cea mai noua versiune a pachetului e intr-un feed de-al nostru; altfel (None, motivul)"""
+	"""(version to install, None) when the newest package version is in one of our feeds; otherwise (None, reason)."""
 	from Components import HdsPachete as P
 	c = candidati(pachet, conf)
 	if not c:
@@ -712,11 +724,11 @@ def provenienta(pachet, conf=None):
 	return cel_mai_nou[0], None
 
 
-# ---------------------------------------------------------------- pachetele lipsa din feed, tinute minte intre porniri
+# ---------------------------------------------------------------- missing packages from feed, remembered between boots
 
 def semnListe(conf=None):
-	"""semnul listelor surselor noastre: numele, adresa, marimea si ora fiecarei liste descarcate. Se schimba la orice opkg
-	update care aduce alta lista si la schimbarea adresei feedului."""
+	"""signature of our source lists: name, address, size, and time of each downloaded list. Changes on any opkg update
+	that brings a different list and on feed address change."""
 	conf = conf or _configurare()
 	parti = []
 	for n, a in sorted(conf.surse):
@@ -761,8 +773,8 @@ def _scrieLipsa():
 
 
 def lipsaRecenta(pachet, conf=None, acum=None):
-	"""None cand pachetul nu e tinut minte ca lipsa sau au trecut REINCERCARE_S (o incercare intreaga); altfel "aceleasi"
-	(listele nu s-au schimbat de atunci) sau "schimbate" (se cauta in listele de acum, fara opkg update)."""
+	"""None when the package is not remembered as missing or REINCERCARE_S has passed (one full attempt); otherwise
+	"same" (lists haven't changed since) or "changed" (searched in current lists, without opkg update)."""
 	v = _citesteLipsa().get(pachet)
 	acum = time.time() if acum is None else acum
 	if v is None or not 0 <= acum - v["cand"] < REINCERCARE_S:
@@ -771,7 +783,7 @@ def lipsaRecenta(pachet, conf=None, acum=None):
 
 
 def tineMinteLipsa(pachet, conf=None, acum=None):
-	"""pachetul lipsa din feed, cu semnul listelor de acum; ora ramane a primei lipse cat timp tine REINCERCARE_S"""
+	"""package missing from feed, with current list signature; time remains that of the first miss as long as REINCERCARE_S lasts."""
 	d = _citesteLipsa()
 	acum = time.time() if acum is None else acum
 	v = d.get(pachet)
@@ -786,8 +798,8 @@ def uitaLipsa(pachet):
 
 
 def tineMinteEsuat(pachet, motiv, conf=None, acum=None):
-	"""OAW0712A: instalarea pachetului a cazut (opkg a iesit cu eroare); se tine minte cu semnul listelor de acum si cu motivul,
-	ca o lipsa din feed (lipsaRecenta), cu ora ultimei caderi"""
+	"""OAW0712A: package installation failed (opkg exited with error); remembered with current list signature and reason, like
+	a feed miss (lipsaRecenta), with time of last failure."""
 	d = _citesteLipsa()
 	d[pachet] = {"cand": time.time() if acum is None else acum, "semn": semnListe(conf), "fel": "esuat",
 		"motiv": str(motiv or "")[:300]}
@@ -795,7 +807,7 @@ def tineMinteEsuat(pachet, motiv, conf=None, acum=None):
 
 
 def motivEsuat(pachet):
-	"""OAW0712A: motivul ultimei instalari cazute tinute minte ("" cand n-a avut motiv), sau None (nu e tinuta minte o cadere)"""
+	"""OAW0712A: reason for the last remembered failed installation ("" when it had no reason), or None (no failure remembered)."""
 	v = _citesteLipsa().get(pachet)
 	return v.get("motiv", "") if v is not None and v.get("fel") == "esuat" else None
 
@@ -824,7 +836,7 @@ def _numePluginuri(el):
 
 
 def _urmatorul():
-	"""Primul pachet din coada: lista surselor, provenienta, lucrarea opkg. Chemat de ceas."""
+	"""First package in queue: source list, origin, opkg task. Called by timer."""
 	try:
 		if not _coada or _stare["lucrare"] is not None:
 			return
@@ -835,7 +847,7 @@ def _urmatorul():
 		conf = _configurare()
 		amintire = lipsaRecenta(el["pachet"], conf)
 		if amintire is not None:
-			# lipsea din feed la o pornire de curand: fara opkg update; cu liste schimbate intre timp, cautat in ele
+			# missing from feed at a recent boot: no opkg update; with lists changed in the meantime, searched in them.
 			versiune, motiv = provenienta(el["pachet"], conf) if amintire == "schimbate" else (None, "lipsa")
 			if versiune is not None:
 				_pornesteLucrarea(el, versiune)
@@ -843,7 +855,7 @@ def _urmatorul():
 			_coada.pop(0)
 			esuat = motivEsuat(el["pachet"]) if amintire == "aceleasi" else None
 			if esuat is not None:
-				# OAW0712A: a cazut la o pornire de curand, cu aceleasi liste: aceeasi cadere, fara opkg
+				# OAW0712A: failed at a recent boot, with same lists: same failure, no opkg.
 				_rezultat[el["pachet"]] = {"stare": "esuat", "motiv": esuat or _t("Operațiunea nu a reușit.")}
 				_jurnal("%s nu se instaleaza: a cazut la ultima incercare (%s); din nou cand se schimba listele sau peste %d ore" % (
 					el["pachet"], esuat or "-", REINCERCARE_S // 3600))
@@ -863,7 +875,7 @@ def _urmatorul():
 		versiune, motiv = provenienta(el["pachet"], conf)
 		if versiune is None:
 			if motiv == "lipsa" and not _stare["liste"]:
-				# pachetul poate fi nou in feed: o data, lista din nou
+				# package might be new in feed: once, list again.
 				_stare["liste"] = True
 				_actualizeazaListele()
 				return
@@ -898,9 +910,9 @@ def _actualizeazaListele():
 
 
 def listaCazuta(X=None):
-	"""opkg update n-a mers (fara internet inca, la o pornire cu Wi-Fi lent; serverul nu raspunde): se reincearca de cel mult
-	MAX_ESECURI_LISTE ori la PAS_ASTEPTARE_MS, fara sa se piarda incercarea pachetelor; dupa aceea pachetele din coada raman
-	neinstalate in sesiunea asta, cu motivul descarcarii (nu "feedul nu are modulul", care ar fi neadevarat)."""
+	"""opkg update failed (no internet yet, at a boot with slow Wi-Fi; server not responding): retried at most
+	MAX_ESECURI_LISTE times at PAS_ASTEPTARE_MS, without losing the package attempt; afterwards, queued packages remain
+	uninstalled in this session, with the download reason (not "feed lacks module", which would be untrue)."""
 	X = X or _X()
 	_stare["esecuri_liste"] = _stare.get("esecuri_liste", 0) + 1
 	if _stare["esecuri_liste"] < MAX_ESECURI_LISTE:
@@ -921,7 +933,7 @@ def listaCazuta(X=None):
 
 
 def planModul(el, versiune):
-	"""planul lucrarii opkg (Components/HdsExtensiiLucru.Lucrare) pentru pachetul din coada"""
+	"""opkg task plan (Components/HdsExtensiiLucru.Lucrare) for the queued package."""
 	X = _X()
 	argumente = X.opkgArguments("install", [el["pachet"]])
 	if argumente is None:
@@ -962,11 +974,11 @@ def _pornesteLucrarea(el, versiune):
 
 
 def _uitaImporturiLipsa(el):
-	"""Dupa instalare, reciteste dosarele modulelor si scoate numai intrarile negative cerute."""
+	"""After installation, re-reads module folders and removes only the requested negative entries."""
 	if el.get("fel") in ("biblioteca", "pachet"):
 		return False
-	# FileFinder poate tine minte lipsa chiar dupa instalare daca ora dosarului
-	# nu s-a schimbat la rezolutia sistemului de fisiere. Modulele vii nu se reincarca.
+	# FileFinder can remember the miss even after installation if the folder
+	# time hasn't changed at filesystem resolution. Live modules are not reloaded.
 	from importlib import invalidate_caches
 	invalidate_caches()
 	schimbat = False
@@ -1025,7 +1037,7 @@ def _lucrareModul(X, plan, el):
 
 
 def dupaLucrare(el, lucrare, plugins=None):
-	"""Sfarsitul lucrarii opkg: pluginurile care acum se incarca intra in liste, mesajul pe ecran, urmatorul din coada."""
+	"""End of opkg task: plugins that now load enter lists, screen message, next in queue."""
 	try:
 		if _coada and _coada[0] is el:
 			_coada.pop(0)
@@ -1036,7 +1048,7 @@ def dupaLucrare(el, lucrare, plugins=None):
 		if not rez.get("reusit"):
 			motiv = rez.get("stare") or _t("Operațiunea nu a reușit.")
 			_rezultat[el["pachet"]] = {"stare": "esuat", "motiv": motiv}
-			# OAW0712A: pe disc, ca pornirea urmatoare a interfetei sa nu reia aceeasi instalare cazuta (o lucrare oprita de om nu)
+			# OAW0712A: on disk, so next interface boot doesn't resume the same failed installation (a task stopped by user does not).
 			if not getattr(lucrare, "oprit", False):
 				tineMinteEsuat(el["pachet"], motiv)
 			if el.get("fel") == "pachet":
@@ -1055,9 +1067,9 @@ def dupaLucrare(el, lucrare, plugins=None):
 			return
 		pluginuri = el["pluginuri"]
 		if el.get("fel") == "biblioteca":
-			# programele (module de acces) nu sunt pluginuri de activat: fiecare porneste din nou prin dupa(), dar numai dupa ultima
-			# biblioteca pe care o mai asteapta (mgcamd cere trei pachete, deci trei elemente in coada: o pornire dupa primul ar cadea)
-			# 0.7.8 (CM1): bibliotecile cerute de pluginuri (cand: incarcare, deschidere) merg mai jos, ca modulele
+			# programs (access modules) are not plugins to activate: each starts again via after(), but only after the last
+			# library it is still waiting for (mgcamd requests three packages, so three elements in queue: a start after the first
+			# would fail) 0.7.8 (CM1): libraries requested by plugins (when: load, open) go lower, like modules.
 			programe = dict((c, v) for c, v in pluginuri.items() if v.get("cand") not in ("incarcare", "deschidere"))
 			pluginuri = dict((c, v) for c, v in pluginuri.items() if c not in programe)
 			if programe or not pluginuri:
@@ -1092,7 +1104,7 @@ def dupaLucrare(el, lucrare, plugins=None):
 		if gata and hasattr(plugins, "activeazaAcum"):
 			pornite = plugins.activeazaAcum(gata, _stare["sesiune"])
 		if gata:
-			# rezultatul lucrarii (pagina web, ecranul extensiilor deschis): fara "repornește interfața" pentru pluginul pornit acum
+			# task result (web page, extensions screen opened): no "restart interface" for the plugin just started.
 			rez.update(stare=_t("Gata"), butoane=[N_("Închide")], ales=0, repornire=False, culoare="bun")
 		texte = []
 		for cale in gata:
@@ -1103,7 +1115,7 @@ def dupaLucrare(el, lucrare, plugins=None):
 			else:
 				texte.append(_t("Modulul %s s-a instalat. Deschide din nou %s.") % (el["modul"], nume))
 		for nume, e in cad:
-			# alt modul lipsa: dupaCitire l-a pus deja in coada (si o alta biblioteca din feed, 0.7.8); altfel motivul
+			# another missing module: dupaCitire already queued it (and another library from feed, 0.7.8); otherwise the reason
 			modul = e.get("modul")
 			# dupaCitire has already resolved the package; use memory only here.
 			pachet = (_prefix(modul, _harta[0] or {}) or _prefix(modul, _feed["module"])) if modul else None
@@ -1123,14 +1135,14 @@ def dupaLucrare(el, lucrare, plugins=None):
 
 
 def _bibliotecaInCoada(eroare):
-	"""eroarea unui plugin din lista e o biblioteca lipsa al carei pachet asteapta deja in coada"""
+	"""a plugin error in the list is a missing library whose package is already waiting in the queue."""
 	b = _bibliotecaPluginDinEroare((eroare or {}).get("mesaj"), (eroare or {}).get("path"))
 	p = pachetBiblioteca(b) if b else None
 	return p is not None and any(x["pachet"] == p for x in _coada)
 
 
 def _reseteaza():
-	"""numai pentru probe: starea modulului ca la pornire"""
+	"""For testing only: module status as at boot."""
 	global _serviciiInCurs, _serviciiPornite, _serviciiOprite, _modulePregatite
 	_serviciiInCurs = _serviciiPornite = _serviciiOprite = False
 	_modulePregatite = False

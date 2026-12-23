@@ -1,18 +1,18 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Textele ferestrei programului de instalare (ofgwrite), in limba omului, pregatite inainte de init 4.
-Cheama: Screens/HdsSoftwareUpdate.py si Components/HdsImagineOnline.py; peticul lui: ofgwrite-texte-5.0.4.patch.
+"""Installer (ofgwrite) window texts, in human language, prepared before init 4. Calls:
+Screens/HdsSoftwareUpdate.py and Components/HdsImagineOnline.py; its patch: ofgwrite-texte-5.0.4.patch.
 
-Toate citirile fișierului de traduceri se fac aici, înainte de init 4. ofgwrite
-primește conținutul verificat în OFGWRITE_TEXTS și nu mai citește fișierul după
-oprirea interfeței. Valoarea goală cere engleza și inhibă orice citire C de pe disc.
-La orice eroare, instalarea continuă cu engleza; excepțiile nu ies din helper.
+All translation file reads are done here, before init 4. ofgwrite receives
+content verified in OFGWRITE_TEXTS and stops reading the file after interface
+shutdown. Empty value requests English and inhibits any C disk reading. On any
+error, installation continues with English; exceptions do not exit the helper.
 
-Gettext-ul HDS are msgid în română. Un msgid nemodificat este o traducere validă
-doar când configurația E2 spune ro; pentru altă limbă înseamnă catalog lipsă și
-rândul folosește engleza. Fără builtins._ instalat se păstrează engleza chiar dacă
-limba configurată este ro. Funcția nu schimbă limba sau mediul global Enigma2.
+HDS Gettext has msgid in Romanian. An unmodified msgid is a valid translation only
+when E2 config says ro; for another language, it means missing catalog and the
+row uses English. Without builtins._ installed, English is kept even if configured
+language is ro. Function does not change language or global Enigma2 environment.
 """
 
 import builtins
@@ -34,8 +34,8 @@ def _identitate(text):
 
 
 def _mesaje(_):
-    # Lista literală este vizibilă pentru xgettext --keyword=_ și se evaluează
-    # la fiecare apel: limba poate fi schimbată după importul acestui modul.
+    # Literal list is visible to xgettext --keyword=_ and is evaluated on
+    # every call: language can be changed after importing this module.
     return (
         ("Writing and verifying Dream kernel A", _("Se instalează și se verifică nucleul Dream A...")),
         ("Flashing failed", _("Instalarea a eșuat")),
@@ -135,12 +135,12 @@ def _sterge(cale):
 
 
 def scrieTexteOfgwrite():
-    """Întoarce o copie env cu snapshot verificat, ori OFGWRITE_TEXTS='' (engleză)."""
+    """Returns an env copy with verified snapshot, or OFGWRITE_TEXTS='' (English)."""
     try:
         mediu = os.environ.copy()
     except Exception:
         mediu = {}
-    # Suprascrie inclusiv un snapshot vechi moștenit de procesul Enigma2.
+    # Overwrites even an old snapshot inherited by the Enigma2 process.
     mediu["OFGWRITE_TEXTS"] = ""
     temporar = None
     descriptor = None
@@ -164,8 +164,8 @@ def scrieTexteOfgwrite():
             if cheie != engleza or engleza in chei:
                 raise ValueError("cheie neacceptată")
             chei.add(engleza)
-            # Validarea precedă revenirea la engleză: un catalog stricat nu poate
-            # ascunde formate noi, controale, octeți prea mulți ori UTF-8 invalid.
+            # Validation precedes reverting to English: a broken catalog cannot
+            # hide new formats, controls, too many bytes, or invalid UTF-8.
             _textValid(traducere, MAX_TRADUCERE)
             if _semnaturaFormat(engleza) != _semnaturaFormat(traducere):
                 raise ValueError("formatul traducerii diferă")
@@ -182,7 +182,7 @@ def scrieTexteOfgwrite():
         descriptor, temporar = tempfile.mkstemp(prefix=".ofgwrite-texte.", dir="/tmp")
         os.fchmod(descriptor, 0o600)
         fisier = os.fdopen(descriptor, "wb")
-        descriptor = None  # fdopen deține descriptorul de acum înainte.
+        descriptor = None  # fdopen owns the descriptor from now on.
         with fisier:
             fisier.write(continut)
             fisier.flush()
@@ -194,13 +194,13 @@ def scrieTexteOfgwrite():
         if not stat.S_ISREG(detalii.st_mode) or detalii.st_uid != os.geteuid() or detalii.st_size != len(continut):
             raise ValueError("fișier de traduceri neacceptat")
         fisier = os.fdopen(descriptor, "rb")
-        descriptor = None  # fdopen deține și descriptorul recitirii.
+        descriptor = None  # fdopen also owns the reread descriptor.
         with fisier:
             recitit = fisier.read(MAX_FISIER + 1)
         if len(recitit) > MAX_FISIER or recitit != continut:
             raise ValueError("recitirea traducerilor a eșuat")
-        # Decodarea strictă și codarea mediului UTF-8 păstrează aceiași octeți și
-        # aceeași ordine a caracterelor până la getenv din procesul ofgwrite.
+        # Strict decoding and UTF-8 environment encoding preserve the same
+        # bytes and character order until getenv in the ofgwrite process.
         mediu["OFGWRITE_TEXTS"] = recitit.decode("utf-8", "strict")
     except Exception:
         mediu["OFGWRITE_TEXTS"] = ""

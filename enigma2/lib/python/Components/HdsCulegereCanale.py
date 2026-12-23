@@ -1,70 +1,70 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Culegerea unita a valorilor vii ale canalului care ruleaza, in baza unica (Components/HdsBazaCanale.py), si ceasurile
-bazei (incarcarea, scrierea, migrarea, standby, oprirea).
+"""Unified collection of live values of the running channel, in unique database (Components/HdsBazaCanale.py), and database
+clocks (loading, writing, migrating, standby, shutdown).
 
-CE SE CULEGE (un singur ascultator pe session.nav.event; valorile intra in baza prin actualizeaza, sursa "v"):
-  evStart        nimic citit: citirile in curs se opresc, canalul se noteaza "vazut" (numai in memorie), iar imaginea se
-                 citeste dupa VIDEO_PORNIRE_MS (pentru driverele care nu anunta nimic);
-  evUpdatedInfo  dupa LINISTE_MS fara alt evUpdatedInfo: accesul (sIsCrypted, CAID-urile, PID-urile ECM) si PID-urile
-                 (PMT, PCR, video, teletext, AIT din sAITPID), numai cand PMT-ul s-a citit (sPMTPID > 0; inainte sunt
-                 date din cache); HbbTV din nucleu (grupele hb si ap, Components/HdsHbbtv.grupe_baza);
-  evHBBTVInfo    dupa HBBTV_MS: numai grupele hb si ap, din AIT-ul citit de nucleu (hb = 1 numai cu o aplicatie de
-                 pornit in AIT, hb = 0 numai cand PMT-ul nu are AIT HbbTV), pe un canal DVB cu PMT-ul citit;
-                 pistele (limbile sunetului, subtitrarile, teletextul) dupa setarea „Citirea pistelor la vizionare”:
-                 oprita = fara piste, canal = prin nucleu, transponder = si PMT-ul brut al transponderului (sursa "p",
-                 cu HbbTV), ca inainte (HdsPisteCanale.Culegator);
-  imaginea       la VIDEO_MS dupa evVideoSizeChanged / ProgressiveChanged / FramerateChanged / GammaChanged: latimea,
-                 inaltimea, progresiv, cadrele pe secunda, gama, aspectul, codecul, numai cu inaltimea > 0 (decodorul a
-                 dat un cadru); cu inaltimea 0 (canal criptat nedecodat) numai codecul, cum se nota si inainte, si numai
-                 cand baza nu stie inaltimea canalului (altfel imaginea nevazuta ar lua data de azi).
-  O valoare stiuta nu se inlocuieste cu "nu se stie", iar o valoare egala cu cea din baza e numai o confirmare in
-  memorie (HdsBazaCanale): o zi de zapuri pe canale stiute nu scrie nimic pe disc. La prima nota pe o cheie fara rand
-  in baza, randul ramas sub cheia veche dupa o rescanare pe alta frecventa se uneste sub cheia noua (cauta cu
-  rezerva=True), numai cand baza are un singur alt rand pe cheia de rezerva, iar lamedb un singur serviciu pe ea si
-  acela e chiar canalul redat.
-  Cat culegerea merge, accesul nu se mai noteaza din afisaj (HdsAccesCanale.lasa_notarea_culegerii).
-  Dupa fiecare nota se cheama ascultatorii (asculta / nu_mai_asculta) cu cheia si grupele: asa afla culegerea canal cu
-  canal (Components/HdsCulegereTotala.py) ca un canal pornit de ea e gata.
+WHAT IS COLLECTED (single listener on session.nav.event; values enter database via update, source "v"):
+  evStart nothing read: ongoing reads stop, channel is marked "seen" (memory only), and image is read after
+                 VIDEO_PORNIRE_MS (for drivers that announce nothing); evUpdatedInfo
+  after LINISTE_MS without another evUpdatedInfo: access (sIsCrypted, CAIDs, ECM PIDs) and PIDs (PMT, PCR,
+                 video, teletext, AIT from sAITPID), only when PMT is read (sPMTPID > 0; before that, data is
+                 from cache); HbbTV from kernel (hb and ap groups, Components/HdsHbbtv.grupe_baza);
+  evHBBTVInfo after HBBTV_MS: only hb and ap groups, from AIT read by kernel (hb = 1 only with an app to
+                 start in AIT, hb = 0 only when PMT has no HbbTV AIT), on a DVB channel with PMT read;
+                 tracks (audio languages, subtitles, teletext) after setting "Read tracks on viewing": off =
+                 no tracks, channel = via kernel, transponder = and raw transponder PMT (source "p", with HbbTV),
+                 as before (HdsPisteCanale.Culegator); image at
+  VIDEO_MS after evVideoSizeChanged / ProgressiveChanged / FramerateChanged / GammaChanged: width, height,
+                 progressive, fps, gamma, aspect, codec, only with height > 0 (decoder gave a frame); with height
+                 0 (encrypted undecoded channel) only codec, as noted before, and only when database does not know
+                 channel height (otherwise unseen image would take today's data). A known value
+  is not replaced with "unknown", and a value equal to the one in database is just a confirmation in
+  memory (HdsBazaCanale): one day of zapping on known channels writes nothing to disk. At the first note on a key without a row
+  in database, the row left under the old key after a rescan on another frequency is merged under the new key (search
+  with reserve=True), only when the database has a single other row on the reserve key, and lamedb a single service on it and
+  that is the actual played channel.
+  While collection runs, access is no longer noted from display (HdsAccesCanale.lasa_notarea_culegerii). After
+  each note, listeners are called (asculta / nu_mai_asculta) with key and groups: this is how collection learns channel by channel
+  (Components/HdsCulegereTotala.py) that a channel started by it is ready.
 
-CEASURILE BAZEI (Pornire):
-  INCARCARE_MS dupa pornirea culegerii (din lista de canale, dupa primul ecran): baza().incarca(), cu versiunea
-    imaginii pentru antet; fisierul il citeste insa un fir pornit chiar la pornirea culegerii (baza().preincarca()),
-    ca nici incarca(), nici primul ecran care cere baza, sa nu-l mai citeasca pe firul interfetei;
-  la fiecare TIC_MS: reincearca() (numai din numai-citire; baza asteapta singura intre incercari) si salveaza(PRAG)
-    (scrie numai o baza murdara, dupa prag si sub bugetul zilei);
-  MIGRARE_MS: migrarea din fisierele de dinainte (HdsBazaCanale.Migrare), numai dupa o pornire curata (nicio oprire
-    neasteptata a interfetei in ultimele FEREASTRA_CADERI_S secunde, dupa /tmp/hds-enigma2.caderi scris de
-    enigma2.sh) si in afara unei inregistrari; altfel, sau cu ceasul receptorului nepotrivit, se incearca din nou la
-    fiecare tic. Migrarea merge pe bucati: cel mult FELIE_MIGRARE_S de lucru pe o chemare a ceasului, apoi
-    PAUZA_MIGRARE_MS pentru interfata;
-  dupa migrare: unirea bazei de pornire (Components/HdsBazaPornire.Unire), tot pe felii, cu aceleasi conditii (pornire
-    curata, nicio inregistrare), cu PAUZA_UNIRE_MS intre felii; citirea lamedb-ului si harta cheilor de rezerva merg pe
-    firul unirii (BP.fir_unire), iar cat le asteapta, ceasul revine dupa ASTEPTARE_FIR_UNIRE_MS; se reia la tic dupa o descarcare noua de pe stb.hdsatelit.com, cand lamedb-ul s-a
-    schimbat (o scanare) sau cand a asteptat ceasul ori o baza care se poate scrie;
-  la fiecare tic, descarcarea zilnica a bazei de pe stb (HdsBazaPornire.Zilnic), numai cu setarea "Ia baza de canale de
-    pe stb.hdsatelit.com" pornita (oprita din fabrica);
-  standby: salveaza(STANDBY) pe firul de scriere al bazei, prin config.misc.standbyCounter, cu initial_call=False
-    (altfel s-ar scrie la fiecare pornire a interfetei). Pe 0.7.5 scrierea era sincrona, pe firul interfetei: fsync-ul
-    tinea intrarea in standby 7-9 s (raportul paznicului 2205, SF8008), iar POWER apasat atunci nu raspundea. Scrierea
-    ramane atomica (.nou, fsync, inlocuire); cat firul de scriere e ocupat cu alta scriere, se reia la REIA_STANDBY_MS
-    (cel mult REIA_STANDBY_ORI ori), pana porneste sau baza e curata. Standby-ul adanc si repornirea trec prin
-    la_oprire(), care asteapta firul (pana la ASTEPTARE_OPRIRE_S) si scrie sincron ce a ramas.
-  Oprirea interfetei: la_oprire() din mytest.py. Resetarea din fabrica si flash-ul: opreste_scrierile(); inaintea
-  copiei de dinaintea flash-ului: inainte_de_copie().
+BASE CLOCKS (Boot):
+  INCARCARE_MS after collection start (from channel list, after first screen): base().load(), with image
+    version for header; file is read however by a thread started right at collection start (base().preload()),
+    so that neither load(), nor the first screen requesting the base, read it on the interface
+  thread; at each TIC_MS: retry() (only from read-only; base waits by itself between retries) and save(THRESHOLD)
+    (writes only a dirty base, after threshold and under daily
+  budget); MIGRARE_MS: migration from previous files (HdsBazaCanale.Migration), only after a clean boot (no
+    unexpected interface crash in last FEREASTRA_CADERI_S seconds, after /tmp/hds-enigma2.caderi
+    written by enigma2.sh) and outside a recording; otherwise, or with wrong receiver clock, it tries again
+    at each tick. Migration runs in chunks: at most FELIE_MIGRARE_S work per clock call, then
+    PAUZA_MIGRARE_MS for interface;
+  after migration: merging boot base (Components/HdsBazaPornire.Merge), also in slices, with same conditions
+    (clean boot, no recording), with PAUZA_UNIRE_MS between slices; lamedb reading and backup key map run on merge
+    thread (BP.fir_unire), and while waiting for them, clock returns after ASTEPTARE_FIR_UNIRE_MS; resumes at tick after a new download from stb.hdsatelit.com, when
+    lamedb has changed (a scan) or when it waited for clock or a writable base;
+  at each tick, daily base download from stb (HdsBazaPornire.Daily), only with setting "Get channel base from
+    stb.hdsatelit.com" turned on (factory off); standby:
+  save(STANDBY) on base write thread, via config.misc.standbyCounter, with initial_call=False (otherwise it
+    would write at every interface boot). On 0.7.5 writing was synchronous, on interface thread: fsync kept standby
+    entry 7-9 s (watchdog report 2205, SF8008), and POWER pressed then did not respond. Writing remains atomic
+    (.new, fsync, replace); while write thread is busy with another write, it resumes at REIA_STANDBY_MS (at most
+    REIA_STANDBY_ORI times), until it starts or base is clean. Deep standby and reboot go through
+    la_oprire(), which waits for thread (up to ASTEPTARE_OPRIRE_S) and writes synchronously
+  what remained. Interface shutdown: la_oprire() from mytest.py. Factory reset and flash: opreste_scrierile();
+  before pre-flash copy: inainte_de_copie().
 
-Partea de sus e curata: enigma (eTimer, iPlayableService, iServiceInformation, config) se importa tarziu, deci
-modulul se probeaza pe PC (test_culegere_canale.py).
+Top part is clean: enigma (eTimer, iPlayableService, iServiceInformation, config) is imported late, so
+module is tested on PC (test_culegere_canale.py).
 
-Cu baza si sistemul de fisiere standard, Pornire instaleaza adaptorul local
-LucruProces: citirea, migrarea, unirea, confirmarile, bugetul si scrierea merg
-intr-un executabil Python separat, cu prioritate joasa. Captura si aplicarea
-folosesc felii de 2 ms si cel mult 16 mesaje pe tic; cozile sunt marginite.
-O versiune schimbata in timpul capturii o reia; un rand schimbat ulterior
-ramane local, iar unirea conflictuala se reia fara marcarea antetului.
-Publicarea atomica cere acordul generatiei GUI. Copia si oprirea dreneaza
-notele vii; o eroare nu le marcheaza drept scrise. Executantii injectati isi
-pastreaza contractul initial descris mai sus.
+With the base and standard file system, Startup installs the local adapter
+LucruProces: reading, migrating, merging, confirmations, budget, and writing
+run in a separate Python executable with low priority. Capture and application
+use slices of 2 ms and at most 16 messages per tick; queues are bounded.
+A version changed during capture resumes it; a row changed later remains
+local, and a conflicting merge resumes without marking the header.
+Atomic publishing requires GUI generation consent. Copy and stop drain
+live notes; an error does not mark them as written. Injected executors
+keep their initial contract described above.
 """
 
 from __future__ import absolute_import
@@ -86,7 +86,7 @@ try:
 	from Components import HdsPisteCanale as P
 	from Components import HdsAccesCanale as A
 	from Components import HdsBazaPornire as BP
-except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+except ImportError:  # on PC, in tests, Components is actually the module folder.
 	import HdsBazaCanale as B
 	import HdsIndexCanale as X
 	import HdsPisteCanale as P
@@ -98,19 +98,19 @@ VIDEO_MS = 1500
 HBBTV_MS = 500
 VIDEO_PORNIRE_MS = 6000
 INCARCARE_MS = 2000
-# scrierea de la standby, cand firul de scriere al bazei e ocupat cu alta scriere: o noua incercare la atatea ms
+# writing from standby, when the base write thread is busy with another write: a new attempt in this many ms
 REIA_STANDBY_MS = 1000
 REIA_STANDBY_ORI = 60
-# la oprirea interfetei, cat se asteapta scrierea din fundal inca in lucru (apoi scrierea sincrona a ce a ramas)
+# at interface shutdown, while waiting for background write still in progress (then synchronous write of what remains)
 ASTEPTARE_OPRIRE_S = 15.0
 TIC_MS = 60000
 MIGRARE_MS = 90000
 FELIE_MIGRARE_S = 0.05
 PAUZA_MIGRARE_MS = 20
-# unirea bazei de pornire cat firul ei citeste lamedb-ul sau face harta cheilor de rezerva: se uita din nou la atatea ms
+# startup base merge while its thread reads lamedb or makes backup key map: looks again in this many ms
 ASTEPTARE_FIR_UNIRE_MS = 250
-# unirea bazei de pornire, intre doua felii (FELIE_MIGRARE_S de lucru): firul interfetei ramane liber ~2/3 din timp (cu
-# 20 ms, ca la migrare, statea ocupat ~75% din timp cat tinea unirea, iar cererile web mergeau cu 1-1,5 s)
+# merging the startup base, between two slices (FELIE_MIGRARE_S of work): the interface thread remains free ~2/3 of the time (with
+# 20 ms, as in migration, it stayed busy ~75% of the time while the merge lasted, and web requests ran at 1-1,5 s)
 PAUZA_UNIRE_MS = 100
 
 CALE_CADERI = "/tmp/hds-enigma2.caderi"
@@ -118,11 +118,11 @@ CALE_UPTIME = "/proc/uptime"
 FEREASTRA_CADERI_S = 600
 MAX_LAMEDB = 32 * 1024 * 1024
 
-# sAspect (codurile decodorului, ca in Converter/HdsCommon.py)
+# sAspect (decoder codes, as in Converter/HdsCommon.py)
 ASPECT_LAT = (3, 4, 7, 8, 0xB, 0xC, 0xF, 0x10)
 ASPECT_43 = (1, 2, 5, 6, 9, 0xA, 0xD, 0xE)
 
-# starea migrarii in aceasta pornire
+# migration status in this boot
 ASTEAPTA, AMANATA, IN_CURS, GATA = "asteapta", "amanata", "in-curs", "gata"
 
 
@@ -130,7 +130,7 @@ def _jurnal(text):
 	print("[HdsCulegereCanale] %s" % text)
 
 
-# ---------------------------------------------------------------- valorile din nucleu (curat)
+# ---------------------------------------------------------------- kernel values (clean)
 
 def _info_int(info, c, nume):
 	w = getattr(c, nume, None)
@@ -154,8 +154,8 @@ def _info_obiect(info, c, nume):
 
 
 def valori_video(info, c):
-	"""Grupa vd din decodor: [latime, inaltime, progresiv, cadre, gama, aspect, codec]; cu inaltimea 0 numai codecul;
-	None daca nu se stie nimic (fara imagine, radio)."""
+	"""vd group from decoder: [width, height, progressive, frames, gamma, aspect, codec]; with height 0 only
+	codec; None if unknown (no image, radio)."""
 	inaltime = _info_int(info, c, "sVideoHeight")
 	tip = _info_int(info, c, "sVideoType")
 	cod = X.COD_DIN_SVIDEOTYPE.get(tip, "alt" if tip >= 0 else "")
@@ -180,7 +180,7 @@ def _caid(v):
 
 
 def valori_acces(info, c):
-	"""Grupa ca: [0 FTA / 1 criptat, [[CAID, PID ECM], ...]] (PID -1 cand nu se stie), sau None cat nu se stie."""
+	"""ca group: [0 FTA / 1 encrypted, [[CAID, ECM PID], ...]] (PID -1 when unknown), or None while unknown."""
 	perechi, vazute = [], set()
 	obiect = _info_obiect(info, c, "sCAIDPIDs")
 	for e in obiect if isinstance(obiect, (list, tuple)) else ():
@@ -210,8 +210,8 @@ def valori_acces(info, c):
 
 
 def valori_pmt(info, c):
-	"""Grupa pmt: [PID PMT, PCR, video, stream_type video, teletext, AIT] (-1 = nu se stie; AIT 0 = fara AIT HbbTV,
-	din sAITPID), sau None fara PMT."""
+	"""pmt group: [PMT PID, PCR, video, video stream_type, teletext, AIT] (-1 = unknown; AIT 0 = no HbbTV AIT, from
+	sAITPID), or None without PMT."""
 	pmt = _info_int(info, c, "sPMTPID")
 	if not 0 < pmt < 0x1FFF:
 		return None
@@ -227,13 +227,13 @@ _HBBTV = []
 
 
 def _hbbtv():
-	"""Components/HdsHbbtv (cautat o singura data), sau None: fara el culegerea merge mai departe, numai fara grupele
-	hb si ap din nucleu."""
+	"""Components/HdsHbbtv (searched once), or None: without it collection continues, only without hb and ap
+	groups from kernel."""
 	if not _HBBTV:
 		try:
 			try:
 				from Components import HdsHbbtv as H
-			except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+			except ImportError:  # on PC, in tests, Components is actually the module folder.
 				import HdsHbbtv as H
 		except Exception as e:
 			_jurnal("HdsHbbtv: %s" % e)
@@ -243,14 +243,14 @@ def _hbbtv():
 
 
 def valori_hbbtv(info, c):
-	"""Grupele hb si ap din AIT-ul citit de nucleu (Components/HdsHbbtv.grupe_baza), numai ce se stie; {} pe un nucleu
-	fara sAITPID, cat AIT-ul nu s-a citit sau fara modulul HdsHbbtv."""
+	"""The hb and ap groups from the AIT read by the kernel (Components/HdsHbbtv.grupe_baza), only what is known; {} on a kernel without
+	sAITPID, as long as the AIT has not been read or without the HdsHbbtv module."""
 	H = _hbbtv()
 	if H is None:
 		return {}
 	try:
 		if not H.hbbtv_pornit():
-			return {}  # HbbTV oprit sau modul sigur: AIT-ul nu se citeste, nu se scrie nimic despre el in baza
+			return {}  # HbbTV off or safe mode: AIT is not read, nothing is written about it in the base
 		return H.grupe_baza(H.din_info(info, c))
 	except Exception as e:
 		_jurnal("HbbTV: %s" % e)
@@ -258,7 +258,7 @@ def valori_hbbtv(info, c):
 
 
 def pistele(rec):
-	"""Inregistrarea pistelor (HdsPisteCanale.din_serviciu) -> grupele pi si hb ale bazei."""
+	"""Recording tracks (HdsPisteCanale.din_serviciu) -> the pi and hb groups of the base."""
 	grupe = {}
 	pi = dict((k, rec[k]) for k in ("a", "d", "x", "tt") if k in rec)
 	if pi:
@@ -269,17 +269,17 @@ def pistele(rec):
 
 
 def pornire_curata(cale_caderi=CALE_CADERI, cale_uptime=CALE_UPTIME):
-	"""True daca interfata nu s-a oprit neasteptat in ultimele FEREASTRA_CADERI_S secunde: fisierul caderilor are
-	randuri "<secunde de la pornirea receptorului> <cod>". Fara fisier: curata. Cu fisier, dar fara ceasul de pornire
-	(/proc/uptime), sau fisierul necitit: nu se poate sti, deci nu. Secundele se iau intregi, ca in enigma2.sh
-	(cut -d. -f1 /proc/uptime), deci fereastra e aceeasi cu a garzii de acolo."""
+	"""True if the interface did not stop unexpectedly in the last FEREASTRA_CADERI_S seconds: the crash file
+	has rows "<seconds from receiver boot> <code >". Without file: clean. With file, but without the boot clock
+	(/proc/uptime), or file unread: cannot be known, so no. Seconds are taken as integers, as in enigma2.sh
+	(cut -d. -f1 /proc/uptime), so the window is the same as the guard there."""
 	try:
 		with open(cale_caderi, "r") as f:
 			text = f.read(16384)
 	except (IOError, OSError) as e:
 		return getattr(e, "errno", None) in (errno.ENOENT, errno.ENOTDIR)
 	except ValueError:
-		# octeti care nu sunt text (UnicodeDecodeError): fisierul nu se poate citi, deci nu se stie
+		# bytes that are not text (UnicodeDecodeError): file cannot be read, so unknown
 		return False
 	try:
 		with open(cale_uptime, "r") as f:
@@ -298,8 +298,8 @@ def pornire_curata(cale_caderi=CALE_CADERI, cale_uptime=CALE_UPTIME):
 
 
 def _servicii_lamedb(text):
-	"""Cheile serviciilor din lamedb, in forma cheii bazei (sectiunea services, primul rand al fiecarui serviciu:
-	"sid:ns:tsid:onid:tip:numar")."""
+	"""Service keys from lamedb, in base key format (services section, first row of each service:
+	"sid:ns:tsid:onid:type:number")."""
 	randuri = text.split("\n")
 	n = len(randuri)
 	i = 0
@@ -319,7 +319,7 @@ def _servicii_lamedb(text):
 
 
 def numara_rezerve_lamedb(text):
-	"""{cheie de rezerva: numarul serviciilor din lamedb cu ea}."""
+	"""{backup key: number of services in lamedb with it}."""
 	rez = {}
 	for k in _servicii_lamedb(text):
 		r = B.cheie_rezerva(k)
@@ -328,7 +328,7 @@ def numara_rezerve_lamedb(text):
 	return rez
 
 
-# un camp hex al randului de serviciu, cum il citeste nucleul (sscanf %x: spatii, semn, 0x, zerouri in fata, orice litere)
+# a hex field of the service row, as read by the kernel (sscanf %x: spaces, sign, 0x, leading zeros, any letters)
 _SPATII = r"[ \t\r\f\v]*"
 
 
@@ -341,16 +341,16 @@ def _camp_hex(v):
 
 
 def _rand_octeti(date, poz):
-	"""Randul care cuprinde pozitia poz, ca text (acelasi ca in text_lista(date).split("\n"): decodarea nu trece de \n)."""
+	"""The row containing the pos position, as text (same as in text_lista(date).split("\n"): decoding does not pass \n)."""
 	a = date.rfind(b"\n", 0, poz) + 1
 	b = date.find(b"\n", poz)
 	return text_lista(date[a:b if b >= 0 else len(date)])
 
 
 def _sectiune_servicii(date):
-	"""Sectiunea services a unui lamedb (octeti), ca in _servicii_lamedb: (inceputul randului "services", numarul lui,
-	numarul randului "end" care o inchide sau None); None fara randul "services". Randurile se cauta dupa octetii lor
-	(un rand cu strip() == "services" ii cuprinde), apoi se verifica pe text."""
+	"""Services section of a lamedb (bytes), as in _lamedb_services: (start of "services" row, its number, number
+	of "end" row closing it or None); None without "services" row. Rows are searched by their bytes (a row
+	with strip() == "services" contains them), then verified on text."""
 	poz = 0
 	while True:
 		i = date.find(b"services", poz)
@@ -380,10 +380,10 @@ def _sectiune_servicii(date):
 
 
 def valoare_rezerva_lamedb(date, rezerva):
-	"""harta_rezerve_lamedb(text_lista(date)).get(rezerva), socotita numai pentru aceasta cheie de rezerva, fara toata
-	harta: o expresie (in C, pe octeti) alege randurile cu acelasi sid, tsid si onid, scrise cum le citeste nucleul, iar
-	fiecare e verificat ca in _servicii_lamedb (locul in sectiunea services, strip, int(x, 16), cheie_rezerva). Randurile
-	pe care int() le-ar primi, dar nucleul nu le citeste (_ intre cifre, cifre sau spatii Unicode), nu se aleg."""
+	"""harta_rezerve_lamedb(text_lista(date)).get(reserve), calculated only for this reserve key, without the whole map:
+	an expression (in C, on bytes) selects rows with the same sid, tsid, and onid, written as the kernel reads them, and
+	each is verified as in _services_lamedb (location in services section, strip, int(x, 16), cheie_rezerva). Rows that int()
+	would receive, but the kernel does not read (_ between digits, digits or Unicode spaces), are not selected."""
 	try:
 		parti, _poz = rezerva.split("@", 1)
 		onid, tsid, sid = [int(x, 16) for x in parti.split(":")]
@@ -421,9 +421,9 @@ def valoare_rezerva_lamedb(date, rezerva):
 
 
 def citeste_harta_lamedb(cale, incercari=3, pauza=1.0, dormi=None):
-	"""Pe un fir (RezerveLamedb cu fir): lamedb-ul si harta lui. Nucleul scrie lamedb pe loc, deci se primeste numai o
-	citire cu aceeasi semnatura (mtime, marime, inode) pe descriptor inainte si dupa si pe cale, si cu randul "end" al
-	serviciilor (fara el numai la ultima incercare, ca pe firul interfetei). -> ((mtime, marime), harta) sau None."""
+	"""On a thread (RezerveLamedb with thread): the lamedb and its map. The kernel writes lamedb on the spot, so only one read is
+	received with the same signature (mtime, size, inode) on the descriptor before and after and on the path, and with the "end"
+	row of services (without it only at the last attempt, like on the interface thread). -> ((mtime, size), map) or None."""
 	dormi = dormi or time.sleep
 	for i in range(incercari):
 		try:
@@ -445,8 +445,8 @@ def citeste_harta_lamedb(cale, incercari=3, pauza=1.0, dormi=None):
 
 
 def harta_rezerve_lamedb(text):
-	"""{cheie de rezerva: namespace-ul singurului serviciu cu ea (>= 0), sau minus numarul serviciilor cand sunt mai
-	multe}: un intreg pe cheie, nu cheia intreaga, ca harta sa ramana mica."""
+	"""{backup key: namespace of the only service with it (>= 0), or minus number of services when there are many}:
+	an integer per key, not the whole key, so the map remains small."""
 	rez = {}
 	for k in _servicii_lamedb(text):
 		r = B.cheie_rezerva(k)
@@ -458,11 +458,11 @@ def harta_rezerve_lamedb(text):
 
 
 class RezerveLamedb(object):
-	"""Serviciile din lamedb pe o cheie de rezerva: cate sunt si, cand e unul singur, care e. lamedb se citeste numai la
-	cerere (dupa o rescanare, cand baza are un rand sub alta cheie) si din nou numai cand s-a schimbat.
-	fir: functie(lucru) -> firul pornit; atunci harta lamedb-ului se face pe fir (citeste_harta_lamedb), iar pana e gata
-	raspunsul pentru o cheie se cauta numai pentru ea (valoare_rezerva_lamedb, acelasi raspuns): pe 0.7.6 o nota la zap
-	tinea firul interfetei cat citirea intregului lamedb. fir None: ca inainte."""
+	"""Services from lamedb on a reserve key: how many there are and, when there is only one, which one it is. lamedb is read only
+	on demand (after a rescan, when the base has a row under another key) and again only when it has changed.
+	thread: function(work) -> started thread; then the lamedb map is made on the thread (citeste_harta_lamedb), and until the
+	response for a key is ready it is searched only for it (valoare_rezerva_lamedb, same response): on 0.7.6 a note at zap held
+	the interface thread as long as reading the entire lamedb. thread None: as before."""
 
 	def __init__(self, cale=os.path.join(B.DOSAR_VECHI, "lamedb"), fir=None):
 		self.cale = cale
@@ -491,7 +491,7 @@ class RezerveLamedb(object):
 		return True
 
 	def _valoare(self, rezerva):
-		"""Harta lamedb-ului de acum pe cheia de rezerva (namespace-ul, minus numarul serviciilor, sau None)."""
+		"""Current lamedb map on backup key (namespace, minus number of services, or None)."""
 		if self._fir is None:
 			return self._harta.get(rezerva) if self._la_zi() else None
 		try:
@@ -510,7 +510,7 @@ class RezerveLamedb(object):
 				self._semn, self._harta = rez
 				return self._harta.get(rezerva)
 			l = None
-		# intai raspunsul (firul nou ar lua lacatul Python chiar cat se cauta), apoi firul care face harta
+		# first the answer (new thread would take Python lock while searching), then the thread making the map
 		raspuns = self._o_cheie(rezerva)
 		if l is None:
 			self._porneste()
@@ -531,8 +531,8 @@ class RezerveLamedb(object):
 			l["eroare"] = "firul nu a pornit: %s" % e
 
 	def _o_cheie(self, rezerva):
-		"""Raspunsul pentru o singura cheie, cat harta se face pe fir: lamedb citit pe firul interfetei (citirea e in C,
-		iar nucleul il scrie tot de pe firul interfetei, deci nu se amesteca), fara harta lui."""
+		"""Answer for a single key, while map is made on thread: lamedb read on interface thread (reading is in C, and
+		kernel writes it all from interface thread, so it doesn't mix), without its map."""
 		try:
 			with open(self.cale, "rb") as f:
 				date = f.read(MAX_LAMEDB)
@@ -548,7 +548,7 @@ class RezerveLamedb(object):
 		return 1 if e >= 0 else -e
 
 	def singurul(self, rezerva):
-		"""Cheia singurului serviciu din lamedb pe cheia de rezerva, sau None (niciunul sau mai multe)."""
+		"""Key of the only service in lamedb on backup key, or None (none or many)."""
 		e = self._valoare(rezerva)
 		if e is None or e < 0:
 			return None
@@ -561,11 +561,11 @@ class RezerveLamedb(object):
 
 
 def versiune_imagine():
-	"""Versiunea din antetul mic al imaginii, fara incarcarea jurnalului."""
+	"""Version from image small header, without journal loading."""
 	try:
 		try:
 			from Components import HdsJurnalVersiuni as J
-		except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+		except ImportError:  # on PC, in tests, Components is actually the module folder.
 			import HdsJurnalVersiuni as J
 		return J.versiune_din_build(J.build_curent())
 	except Exception:
@@ -581,10 +581,10 @@ def _proces():
 
 
 class _BazaProces(B.BazaCanale):
-	"""Adaptorul unei instante existente; identitatea bazei si cititorii ei raman.
+	"""Adapter of an existing instance; base identity and its readers remain.
 
-	Numai drumurile de lucru integral sunt inlocuite. Operatiile pe un canal
-	continua pe GUI. Nu se schimba clasa globala sau implementarea bazei.
+	Only full work paths are replaced. Operations on a channel continue
+	on GUI. Global class or base implementation does not change.
 	"""
 	def preincarca(self):
 		return self._culegereProces.citeste()
@@ -604,7 +604,7 @@ class _BazaProces(B.BazaCanale):
 		return p.scrie(motiv)
 
 	def pregateste_index(self):
-		# Cititorul nu porneste o a doua parsare Python in paralel cu procesul.
+		# Reader does not start a second Python parsing in parallel with the process.
 		self.incarca()
 		while not self._culegereProces.citit:
 			if self._culegereProces.ultima_eroare:
@@ -648,7 +648,7 @@ class _BazaProces(B.BazaCanale):
 
 
 class LucruProces(object):
-	"""Captura si aplicare in felii; numai procesul face lucrul pe intreaga baza."""
+	"""Capture and application in slices; only the process does work on the entire base."""
 	FELIE_S = 0.002
 	MESAJE_TIC = 16
 	PAUZA_MS = 1
@@ -659,7 +659,7 @@ class LucruProces(object):
 		self.citit = b._incarcat
 		self.citire_anterioara = b._incarcare_index
 		if self.citire_anterioara is not None:
-			# Un generator vechi, deja suspendat, nu mai publica peste notele vii.
+			# An old generator, already suspended, no longer publishes over live notes.
 			b._incarcat = True
 		self.ceas = fabrica()
 		self.ceas.callback.append(self.tic)
@@ -698,6 +698,11 @@ class LucruProces(object):
 			return False
 		elif motiv == B.PRAG and b._contor._zi == B._zi(b._ceas()) and b._contor._octeti + b._octeti > B.BUGET_ZI:
 			return False
+		elif self.lucru is None and "scrie" not in self.asteptate:
+			# FLH2112A: a few changed rows go to the small changes file from a thread; no child and no whole snapshot
+			ok = b.scrie_schimbarile(motiv)
+			if ok is not None:
+				return ok
 		vechi = self.asteptate.get("scrie", {}).get("motiv")
 		self.asteptate["scrie"] = {"motiv": vechi if vechi is not None and motiv == B.PRAG else motiv}
 		self._continua()
@@ -845,6 +850,7 @@ class LucruProces(object):
 				raise ValueError("schema contorului")
 			b._contor._zi, b._contor._scrieri, b._contor._octeti = contor
 			b.versiune_scrisa = l["versiune_salvata"]
+			b._dif_de_la, b._viu_semn = l["versiune_salvata"], m.get("semn")
 			b._ultima_scriere = b._ultima_scriere_reusita = m["acum"]
 			b._viu_bun, b._erori = True, 0
 			self._gata(l)
@@ -864,6 +870,7 @@ class LucruProces(object):
 				vechi = harta.get(k)
 				if op == "citeste":
 					if fel == "c" and k in self.uitate:
+						b._dif["k", k] = b.versiune + 1
 						yield None
 						continue
 					if vechi is not None:
@@ -879,6 +886,9 @@ class LucruProces(object):
 					continue
 				if text != vechi:
 					b._seteaza(harta, k, text)
+					if op == "citeste" and vechi is None:
+						# exactly the row on disk: not a change
+						b._dif.pop(("k" if fel == "c" else "tp", k), None)
 				yield None
 			if op != "citeste":
 				for k, text in inainte.items():
@@ -888,8 +898,8 @@ class LucruProces(object):
 						else:
 							l["conflicte"] = True
 					yield None
-		# Listele opace nu se modifica in culegerea unui canal. Identitatea listei
-		# este verificata separat; socoteala ei are si ea puncte de cedare.
+		# Opaque lists do not change during a channel collection. List identity
+		# is verified separately; its calculation also has yield points.
 		vechi_opace = b._altele
 		if op == "citeste" or b._altele is l.get("opace_vii"):
 			b._altele = date["a"]
@@ -907,6 +917,11 @@ class LucruProces(object):
 			b._stare, b._motiv = m["stare"], m["motiv"]
 			b._viu_bun, b._v_fisier, b._rele_la_citire = m["viu"], m["v_fisier"], m["rele"]
 			b._antet = m["antet"]
+			b._viu_semn = m.get("semn")
+			b._dif_de_la = -1
+			b._dif_tot = 0 if m.get("dif") is None else -1
+			for fel, k in m.get("dif") or ():
+				b._dif.setdefault((fel, k), 0)
 			b.versiune += m["versiune"]
 			b._ultima_scriere = b._ceas()
 			self.uitate.clear()
@@ -1021,7 +1036,7 @@ class LucruProces(object):
 		self.ultima_eroare = None
 		self.scrie(motiv)
 		if self.lucru is not None and self.lucru["op"] in ("migreaza", "uneste") and self.lucru["meta"] is None:
-			# Pregatirea speculativa nu tine pe loc persistarea notelor vii.
+			# Speculative preparation does not hold up live note persistence.
 			self._reia()
 		while self._cron() < termen:
 			l = self.lucru
@@ -1046,6 +1061,17 @@ class LucruProces(object):
 
 	def inchide(self, asteapta_s=ASTEPTARE_OPRIRE_S):
 		self.inchidere = True
+		if self.citit and not self.oprit:
+			# VPR1912A: at the interface exit no screen waits for the main thread, so the base already read is written
+			# directly, as before the child (the rows are already text: one snapshot of references and one atomic
+			# write). Through the child the snapshot went there and back as messages: 7.5 s on a 2.5 MB base on the
+			# Viper 4K V20, 5.7 s of it on this process, and the exit step reached its 15 s limit with the write unfinished.
+			# Any piece of work still running is cancelled first (its child stopped, a write of it not published).
+			self.opreste()
+			self.b._oprire = True
+			if not self.b.murdar():
+				return True
+			return B.BazaCanale.la_oprire(self.b, asteapta_s)
 		ok = self.goleste(B.OPRIRE, asteapta_s)
 		self.opreste()
 		self.b._oprire = True
@@ -1081,7 +1107,7 @@ class _PasiProces(object):
 
 
 def _instaleaza_proces(b, fabrica, dosar):
-	# Executantii si sistemele de fisiere injectate de apelanti isi pastreaza contractul.
+	# Executors and file systems injected by callers keep their contract.
 	if type(b) is not B.BazaCanale or type(b._fs) is not B.SistemFisiere or type(b._contor) is not B.ContorZi or b._porneste_fir is not B._fir_implicit:
 		return getattr(b, "_culegereProces", None)
 	p = LucruProces(b, fabrica, dosar)
@@ -1090,18 +1116,18 @@ def _instaleaza_proces(b, fabrica, dosar):
 	return p
 
 
-# ---------------------------------------------------------------- culegerea
+# ---------------------------------------------------------------- gathering
 
 class Culegere(P.Culegator):
-	"""Culegatorul unit. Citirea bruta a transponderului si oprirea pe timpul lui „Actualizeaza” (opreste_pentru) sunt
-	ale lui HdsPisteCanale.Culegator; aici se culeg si accesul, PID-urile si imaginea, iar pistele numai dupa PMT pe un
-	canal DVB. Pe timpul lui „Actualizeaza” (pauza) nu se citesc pistele (le citeste ea), dar accesul, PID-urile si
-	imaginea da. Scrierea pe disc e a bazei (Pornire), nu a culegatorului."""
+	"""The collector unit. Raw transponder reading and stopping during "Update" (opreste_pentru) belong to
+	HdsPisteCanale.Collector; here access, PIDs, and image are also collected, and tracks only after PMT on a DVB
+	channel. During "Update" (pause) tracks are not read (it reads them itself), but access, PIDs, and image are.
+	Writing to disk belongs to the base (Startup), not the collector."""
 
 	def __init__(self, nav, b=None, fabrica_ceas=None, cititor=None, evenimente=None, info_const=None, ceasornic=None,
 			mod=None, rezerve=None, fir=None):
-		"""fir: functie(lucru) -> firul pornit, pentru harta lamedb-ului (RezerveLamedb, in _cheia); None = pe loc, ca
-		inainte."""
+		"""thread: function(work) -> started thread, for the lamedb map (RezerveLamedb, in _key); None = on the spot, as
+		before."""
 		if info_const is None:
 			from enigma import iServiceInformation as info_const
 		self.b = b if b is not None else B.baza()
@@ -1114,9 +1140,9 @@ class Culegere(P.Culegator):
 			self.ceasHbbtv = fabrica()
 			self.ceasHbbtv.callback.append(self._citesteHbbtv)
 			self._ev_hbbtv = getattr(self.ev, "evHBBTVInfo", None)
-			# urmaritorul HbbTV (Components/HdsHbbtv.Urmaritor) primeste evenimentele de aici: un singur ascultator
+			# HbbTV tracker (Components/HdsHbbtv.Tracker) receives events from here: a single listener
 			self.urmaritor_hbbtv = None
-			# la fel istoricul semnalului (Components/HdsIstoricSemnal.Urmaritor)
+			# same for signal history (Components/HdsIstoricSemnal.Urmaritor)
 			self.urmaritor_semnal = None
 			self._ev_video = tuple(x for x in (getattr(self.ev, n, None) for n in ("evVideoSizeChanged",
 				"evVideoProgressiveChanged", "evVideoFramerateChanged", "evVideoGammaChanged")) if x is not None)
@@ -1125,8 +1151,8 @@ class Culegere(P.Culegator):
 			self._chei = set()
 			self.note = 0
 		except Exception:
-			# P.Culegator a pus deja _eveniment in nav.event: un ascultator pe jumatate facut ar arunca la fiecare zap
-			# (dispatchEvent e chemat din C++), deci se retrage, iar apelantul trece pe culegerea de dinainte
+			# P.Collector already put _event in nav.event: a half-made listener would throw at every zap
+			# (dispatchEvent is called from C++), so it withdraws, and caller switches to previous collection
 			self._retrage(mod is None)
 			raise
 
@@ -1144,12 +1170,12 @@ class Culegere(P.Culegator):
 				_jurnal("setarea culegerii: %s" % e)
 
 	def laSchimbareSetare(self, *argumente):
-		"""Setarea pistelor schimbata: numai citirea bruta se opreste (accesul si imaginea nu depind de setare)."""
+		"""Track setting changed: only raw reading stops (access and image do not depend on setting)."""
 		if self.mod() != P.CULEGERE_TRANSPONDER:
 			self.cititor.opreste()
 
 	def _eveniment(self, ev):
-		# chemat din C++ (Navigation.dispatchEvent, fara try): o exceptie scapata de aici opreste interfata
+		# called from C++ (Navigation.dispatchEvent, without try): an exception escaped from here stops the interface
 		try:
 			e = self.ev
 			if ev == e.evStart:
@@ -1185,7 +1211,7 @@ class Culegere(P.Culegator):
 			_jurnal("vazut: %s" % e)
 
 	def _curent(self):
-		"""(referinta text, cheia, serviciul) canalului care ruleaza, sau None."""
+		"""(text reference, key, service) of the running channel, or None."""
 		ref = self.nav.getCurrentlyPlayingServiceReference()
 		service = self.nav.getCurrentService()
 		text = ref.toString() if ref is not None else ""
@@ -1195,16 +1221,16 @@ class Culegere(P.Culegator):
 		return text, k, service
 
 	def _cheia(self, k):
-		"""Prima nota pe o cheie in aceasta pornire, numai cand baza nu are rand pentru ea (o ratare: harta cheilor de
-		rezerva a bazei se face abia atunci): randul ramas sub cheia de dinaintea unei rescanari se uneste sub k, numai
-		cu un singur alt rand in baza pe cheia de rezerva si cu un singur serviciu in lamedb pe ea, care e chiar k (cand
-		e cel vechi, lamedb nu s-a scris inca dupa rescanare sau canalul vechi exista: nu se ghiceste)."""
+		"""First note on a key in this boot, only when base has no row for it (a miss: base backup key map
+		is made only then): row left under key before a rescan merges under k, only with a single other row
+		in base on backup key and with a single service in lamedb on it, which is k itself (when it is the
+		old one, lamedb not written yet after rescan or old channel exists: not guessed)."""
 		if k in self._chei:
 			return
 		self._chei.add(k)
 		try:
-			# fara harta cheilor de rezerva (inainte de unirea bazei de pornire), candidat_rezerva cauta numai cheia asta,
-			# iar lamedb-ul se citeste intreg pe fir (RezerveLamedb cu fir): nimic greu pe firul interfetei
+			# without the reserve key map (before merging the startup base), candidat_rezerva searches only this key, and lamedb
+			# is read entirely on thread (RezerveLamedb with thread): nothing heavy on the interface thread
 			if self.b.contine(k) or self.b.candidat_rezerva(k) is None:
 				return
 			r = B.cheie_rezerva(k)
@@ -1253,7 +1279,7 @@ class Culegere(P.Culegator):
 			_jurnal("culegere: %s" % e)
 
 	def _citesteHbbtv(self):
-		"""AIT-ul citit de nucleu (evHBBTVInfo): numai grupele hb si ap, pe un canal DVB cu PMT-ul citit."""
+		"""AIT read by kernel (evHBBTVInfo): only hb and ap groups, on a DVB channel with PMT read."""
 		try:
 			curent = self._curent()
 			if curent is None:
@@ -1278,7 +1304,7 @@ class Culegere(P.Culegator):
 			if vd is None:
 				return
 			if vd[1] <= 0:
-				# numai codecul: nimic de spus despre o imagine stiuta (nici confirmare, nici data noua)
+				# only codec: nothing to say about a known image (neither confirmation, nor new data)
 				self._cheia(k)
 				if self._inaltime_stiuta(k):
 					return
@@ -1292,20 +1318,20 @@ class Culegere(P.Culegator):
 		return isinstance(vd, list) and len(vd) > 1 and isinstance(vd[1], int) and vd[1] > 0
 
 	def _programeazaScrierea(self):
-		"""Scrierea pe disc e a bazei (ticul din Pornire), nu la 30 s dupa fiecare culegere."""
+		"""Disk writing belongs to the base (tick from Startup), not 30 s after each collection."""
 
 
-# ---------------------------------------------------------------- ceasurile bazei
+# ---------------------------------------------------------------- base clocks
 
 class Pornire(object):
-	"""Incarcarea, scrierea la prag, reincercarea, migrarea si standby-ul bazei (vezi antetul modulului)."""
+	"""Loading, threshold writing, retrying, migration and standby of the base (see module header)."""
 
 	def __init__(self, b, nav=None, fabrica_ceas=None, config_=None, curata=None, versiune=None, dosar=B.DOSAR_VECHI,
 			migreaza=None, cronometru=None, unire=None, zilnic=None, stb_activ=None):
-		"""migreaza: o functie dintr-o bucata (b, dosar) -> {fisier: stare}, in locul migrarii pe bucati (probe);
-		cronometru: ceasul felilor de migrare si de unire (secunde, numai diferente); unire: b -> un obiect cu pas() si
-		rez (implicit HdsBazaPornire.Unire pe fisierele din `dosar`); zilnic, stb_activ: descarcarea de pe stb si setarea
-		ei (probe)."""
+		"""migrate: a function in one piece (b, folder) -> {file: state}, instead of piece-by-piece migration (probe);
+		timer: the clock of migration and merge slices (seconds, only differences); merge: b -> an object with pas()
+		and res (default HdsBazaPornire.Merge on files in `dosar`); daily, stb_activ: downloading from stb and setting
+		it (probe)."""
 		self.b = b
 		self.nav = nav
 		self.curata = curata or pornire_curata
@@ -1336,7 +1362,7 @@ class Pornire(object):
 		self.ceasStandby = fabrica()
 		self.ceasStandby.callback.append(self._reiaStandby)
 		self._standbyReluari = 0
-		# fisierul bazei se citeste de acum pe un fir (HdsBazaCanale.preincarca); incarca() de la INCARCARE_MS il asteapta
+		# the base file is now read on a thread (HdsBazaCanale.preload); load() from INCARCARE_MS waits for it
 		try:
 			self.b.preincarca()
 		except Exception as e:
@@ -1353,13 +1379,27 @@ class Pornire(object):
 
 	def _incarca(self):
 		try:
-			self.b.seteaza_imagine(self.versiune())
+			# Reading the build header can stall on busy storage. Use the existing
+			# pool and only publish the string on the UI thread. Database loading
+			# is independent of this optional field in the next saved header.
+			import sys
+			reactor = sys.modules.get("twisted.internet.reactor")
+			if self.versiune is versiune_imagine and reactor is not None:
+				versiune, publica = self.versiune, self.b.seteaza_imagine
+				def citeste():
+					reactor.callFromThread(publica, versiune())
+				reactor.callInThread(citeste)
+			else:
+				self.b.seteaza_imagine(self.versiune())
+		except Exception as e:
+			_jurnal("versiune: %s" % e)
+		try:
 			self.b.incarca()
 		except Exception as e:
 			_jurnal("incarcarea: %s" % e)
 
 	def _laStandby(self, *argumente):
-		"""Intrarea in standby: scrierea bazei pe firul ei, fara asteptare pe firul interfetei (vezi antetul)."""
+		"""Standby entry: base writing on its thread, without waiting on interface thread (see header)."""
 		self._standbyReluari = 0
 		self._scrieLaStandby()
 
@@ -1367,8 +1407,8 @@ class Pornire(object):
 		try:
 			if self.b.salveaza(B.STANDBY):
 				return
-			# salveaza(STANDBY) a scos deja baza din AMANAT; murdara si cu scrierile permise inseamna ca firul de scriere
-			# e ocupat cu alta scriere: se incearca din nou putin mai tarziu, nu se asteapta aici
+			# save(STANDBY) already removed base from POSTPONED; dirty and with writes allowed means write
+			# thread is busy with another write: retries a bit later, does not wait here
 			if self.b.murdar() and self.b.stare_scriere()[0] == B.SCRIE and self._standbyReluari < REIA_STANDBY_ORI:
 				self._standbyReluari += 1
 				self.ceasStandby.start(REIA_STANDBY_MS, True)
@@ -1412,8 +1452,8 @@ class Pornire(object):
 		self._pasMigrare()
 
 	def _pasMigrare(self):
-		"""Bucati de migrare cat tine o felie (FELIE_MIGRARE_S); daca mai e de lucru, ceasul migrarii o reia dupa
-		PAUZA_MIGRARE_MS, ca interfata sa nu stea (paznicul o reporneste dupa 60 s fara bataie)."""
+		"""Migration pieces as long as a slice lasts (FELIE_MIGRARE_S); if there is still work, the migration clock resumes it after
+		PAUZA_MIGRARE_MS, so the interface does not stall (the watchdog restarts it after 60 s without beating)."""
 		inceput = self._cronometru()
 		try:
 			while self._pasi.pas():
@@ -1429,7 +1469,7 @@ class Pornire(object):
 		self._dupaMigrare(rez)
 
 	def _dupaMigrare(self, rez):
-		# un fisier lasat pentru ceasul nepotrivit se reia la tic, in aceeasi pornire; restul, la pornirea urmatoare
+		# a file left for incorrect clock resumes at tick, in same boot; rest, at next boot
 		if isinstance(rez, dict) and B.CEAS_NEPOTRIVIT in rez.values():
 			self.migrare = AMANATA
 		else:
@@ -1446,14 +1486,14 @@ class Pornire(object):
 		except Exception as e:
 			_jurnal("migrarea: %s" % e)
 
-	# ------------------------------------------------ baza de pornire (Components/HdsBazaPornire.py)
+	# ------------------------------------------------ startup base (Components/HdsBazaPornire.py)
 
 	def _unire_implicita(self, b):
 		if self.proces is not None:
 			return _PasiProces(self.proces, "uneste", {"imagine_baza": BP.cale_imagine(),
 				"stb": os.path.join(self.dosar, os.path.basename(BP.CALE_STB)), "lamedb": self.cale_lamedb})
-		# citirea lamedb-ului si harta cheilor de rezerva pe firul unirii, nu pe al interfetei (3-10 s pe 0.7.6), iar
-		# pasii taiati dupa felie (o bucata de 200 de randuri tinea 0,5 s pe procesorul receptorului, 1,5-3 s in enigma2)
+		# lamedb reading and backup key map on merge thread, not interface thread (3-10 s on 0.7.6),
+		# and steps cut after slice (a 200-row chunk took 0.5 s on receiver CPU, 1.5-3 s in enigma2)
 		return BP.Unire(b, cale_stb=os.path.join(self.dosar, os.path.basename(BP.CALE_STB)), cale_lamedb=self.cale_lamedb,
 			fir=BP.fir_unire, felie_s=FELIE_MIGRARE_S)
 
@@ -1475,9 +1515,9 @@ class Pornire(object):
 		self._pasUnire()
 
 	def _pasUnire(self):
-		"""Ca migrarea: cat tine o felie (FELIE_MIGRARE_S; pasii unirii se taie si ei dupa ea), apoi ceasul unirii o reia
-		dupa PAUZA_UNIRE_MS. Cand unirea asteapta firul ei (asteapta), ceasul revine dupa ASTEPTARE_FIR_UNIRE_MS, fara sa
-		se invarta pe firul interfetei."""
+		"""Like migration: as long as a slice lasts (FELIE_MIGRARE_S; merge steps are also cut by it), then the merge clock resumes it
+		after PAUZA_UNIRE_MS. When the merge waits for its thread (waiting), the clock returns after ASTEPTARE_FIR_UNIRE_MS, without
+		spinning on the interface thread."""
 		inceput = self._cronometru()
 		try:
 			while self._unirePasi.pas():
@@ -1493,7 +1533,7 @@ class Pornire(object):
 		self._dupaUnire(rez)
 
 	def _dupaUnire(self, rez):
-		# un fisier care a asteptat ceasul sau o baza care se poate scrie se reia la tic, in aceeasi pornire
+		# a file that awaited clock or a writable base resumes at tick, in same boot
 		if isinstance(rez, dict) and (BP.CEAS in rez.values() or BP.NESCRIS in rez.values()):
 			self.unire = AMANATA
 		else:
@@ -1509,7 +1549,7 @@ class Pornire(object):
 			_jurnal("unirea bazei de pornire: %s" % e)
 
 	def _ticUnire(self):
-		"""Descarcarea zilnica (cu setarea pornita) si reluarea unirii dupa o baza noua sau un lamedb schimbat."""
+		"""Daily download (with setting enabled) and merge resumption after new base or changed lamedb."""
 		if self.zilnic.pas(bool(self._stb_activ())) == BP.NOU:
 			self._reiaUnirea = True
 		if self.migrare != GATA or self.unire in (ASTEAPTA, IN_CURS):
@@ -1536,15 +1576,15 @@ class Pornire(object):
 			_jurnal("tic: %s" % e)
 
 
-# ---------------------------------------------------------------- ascultatorii notelor
+# ---------------------------------------------------------------- note listeners
 
 _ASCULTATORI = []
 
 
 def asculta(functie):
-	"""functie(cheie, grupe) dupa fiecare nota a culegerii (si cand valoarea e egala cu cea din baza, si cand o valoare
-	volatila asteapta a doua vizionare): culegerea canal cu canal (Components/HdsCulegereTotala.py) afla asa ca un canal
-	e gata. Chemata pe firul enigma2; o exceptie a ei ramane aici."""
+	"""function(key, groups) after each collection note (both when value equals base value, and when a volatile value awaits
+	second viewing): channel-by-channel collection (Components/HdsCulegereTotala.py) finds out this way a channel is ready.
+	Called on enigma2 thread; an exception from it remains here."""
 	if functie not in _ASCULTATORI:
 		_ASCULTATORI.append(functie)
 
@@ -1562,18 +1602,18 @@ def _anunta(k, grupe):
 			_jurnal("ascultatorul notelor: %s" % e)
 
 
-# ---------------------------------------------------------------- legaturile cu restul imaginii
+# ---------------------------------------------------------------- links with the rest of the image
 
 _STARE = {"culegere": None, "pornire": None}
 
 
 def porneste(session):
-	"""O singura data (din lista de canale, Screens/HdsCautareCanale.porneste_culegator): culegerea unita si ceasurile
-	bazei. -> culegerea (are opreste_pentru, pentru „Actualizeaza”)."""
+	"""Only once (from the channel list, Screens/HdsCautareCanale.porneste_culegator): merged collection and base
+	clocks. -> collection (has opreste_pentru, for "Update")."""
 	if _STARE["culegere"] is None:
 		b = B.baza()
-		# intai ceasurile bazei: daca culegatorul nu porneste, baza tot se incarca, se scrie si se migreaza, iar
-		# culegerea de dinainte (aleasa de apelant) noteaza prin adaptoare, cu accesul notat din afisaj ca inainte
+		# first base clocks: if collector doesn't start, base still loads, writes and migrates, and previous
+		# collection (chosen by caller) notes via adapters, with access noted from display as before
 		if _STARE["pornire"] is None:
 			_STARE["pornire"] = Pornire(b, session.nav)
 		_STARE["culegere"] = Culegere(session.nav, b, fir=BP.fir_unire)
@@ -1584,8 +1624,8 @@ def porneste(session):
 				_STARE["culegere"].urmaritor_hbbtv = H.porneste(session, pe_nav=False)
 			except Exception as e:
 				_jurnal("urmaritorul HbbTV: %s" % e)
-		# istoricul semnalului pe pozitii si transpondere: evenimentele de la culegere (tot un singur ascultator pe
-		# navigatie), o citire a tunerului pe zap
+		# Signal history by position and transponder: events from collection (only one listener on
+		# navigation), tuner reading on zap.
 		try:
 			from Components import HdsIstoricSemnal
 			_STARE["culegere"].urmaritor_semnal = HdsIstoricSemnal.porneste(session.nav, pe_nav=False)
@@ -1599,16 +1639,16 @@ def activ():
 
 
 def la_oprire():
-	"""Oprirea sau repornirea interfetei (mytest.py, dupa runReactor): scrierea sincrona numai daca baza e murdara."""
+	"""Stopping or restarting the interface (mytest.py, after runReactor): synchronous write only if the database is dirty."""
 	_istoric("la_oprire")
 	b = B.baza_existenta()
-	# scrierea de la standby merge acum pe fir si poate dura cat fsync-ul de pe flash (7-9 s masurat pe SF8008): oprirea
-	# o asteapta pana la ASTEPTARE_OPRIRE_S, ca o oprire ceruta imediat dupa standby sa nu sara ce s-a aflat inainte
+	# writing from standby now runs on thread and can last as long as fsync on flash (7-9 s measured on SF8008): shutdown waits
+	# for it up to ASTEPTARE_OPRIRE_S, so a shutdown requested immediately after standby does not skip what was found before
 	return b.la_oprire(ASTEPTARE_OPRIRE_S) if b is not None else False
 
 
 def _istoric(nume):
-	"""Istoricul semnalului (Components/HdsIstoricSemnal.py) la oprire, copie si resetare; nu arunca."""
+	"""Signal history (Components/HdsIstoricSemnal.py) on shutdown, copy and reset; do not discard."""
 	try:
 		from Components import HdsIstoricSemnal
 		getattr(HdsIstoricSemnal, nume)()
@@ -1617,13 +1657,13 @@ def _istoric(nume):
 
 
 def opreste_scrierile():
-	"""Inaintea resetarii din fabrica si a flash-ului: nicio scriere a bazei pana la repornirea interfetei."""
+	"""Before factory reset and flash: no database writes until the interface restarts."""
 	_istoric("opreste_scrierile")
 	B.baza().opreste_scrierile()
 
 
 class Scrieri(object):
-	"""Pentru codul din data/menu.xml (resetarea din fabrica): Scrieri.opreste() = opreste_scrierile()."""
+	"""For the code in data/menu.xml (factory reset): Writes.stop() = opreste_scrierile()."""
 
 	@staticmethod
 	def opreste():
@@ -1631,7 +1671,7 @@ class Scrieri(object):
 
 
 def inainte_de_copie():
-	"""Inaintea copiei de siguranta: baza murdara se scrie acum, ca sa intre in copie."""
+	"""Before backup: dirty database is now written so it is included in the copy."""
 	_istoric("inainte_de_copie")
 	b = B.baza_existenta()
 	return b.salveaza(B.COPIE, sincron=True) if b is not None else False

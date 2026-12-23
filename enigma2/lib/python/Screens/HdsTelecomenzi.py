@@ -1,33 +1,33 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Ecranul „Telecomenzi”: cititorul de coduri, proba tastelor și asocierea altei telecomenzi, buton cu buton.
-Doar în imaginea HDSatelit.
+""""Remote controls" screen: code reader, key test, and pairing of another remote, button by button.
+Only in image HDSatelit.
 
-Tastele vin din C++ (eRCMapper, lib/driver/rcmapper.h): fiecare tastă, de pe orice dispozitiv, cu numele
-dispozitivului, codul, felul și codul Viper în care se traduce. Datele și regulile (fișierul de asocieri, pașii
-asocierii, proba) sunt în Components/HdsTelecomenziDate.py, probate pe PC (teste/test_telecomenzi.py).
+Keys come from C++ (eRCMapper, lib/driver/rcmapper.h): each key, from any device, with the device
+name, code, type, and the Viper code it translates to. Data and rules (mapping file, pairing steps,
+test) are in Components/HdsTelecomenziDate.py, tested on PC (tests/test_telecomenzi.py).
 
-Modurile:
-- pagina de start: lista (cititor, probă, asociere, telecomenzile asociate, ștergerea tuturor);
-- cititorul și proba: captura oprește toate tastele (captureAll). Ieșirea o face C++, nu ecranul: EXIT, MENU sau
-  ESC de două ori în 2 secunde, pe orice telecomandă, sau orice tastă ținută 3 secunde; plus 30 de secunde fără
-  taste și 2 minute în total. Secundele rămase se arată jos;
-- asocierea: captura oprește numai celelalte dispozitive; telecomanda receptorului merge normal (ROȘU Înapoi,
-  VERDE Gata, GALBEN Sari, EXIT Anulează). Se poate face și numai de pe telecomanda nouă: codul folosit pentru alt
-  buton se mută apăsându-l încă o dată, iar o tastă ținută 2 secunde înseamnă Sari. Gata merge după pasul MENU, iar
-  tastele neasociate ale unei telecomenzi „se opresc” numai cu OK, săgețile, EXIT și MENU asociate, ca omul să aibă
-  mereu drum spre meniu de pe ea; rezumatul spune ce se întâmplă cu ele. Asocierea spune de la început că o
-  telecomandă cu infraroșu, alta decât a receptorului, nu se poate asocia încă și arată semnul IR, ca cititorul
- .
-Cât e deschis, ecranul pune tastatura în modul kmNone (fără text), ca literele și cifrele unei tastaturi USB să
-ajungă la cititor; la închidere pune la loc modul de dinainte și oprește captura. Semnul de viață (touch) se dă la
-o secundă: dacă ecranul dispare fără să oprească captura, C++ o oprește singur după 20 de secunde.
+Modes:
+- start page: list (reader, test, pairing, paired remotes, delete all);
+- reader and test: capture stops all keys (captureAll). Exit is handled by C++, not the screen: EXIT, MENU, or ESC
+  twice within 2 seconds on any remote, or any key held for 3 seconds; plus 30 seconds without keys and 2 minutes
+  in total. Remaining seconds are shown at the bottom;
+- pairing: capture stops only other devices; the receiver remote works normally (RED Back, GREEN Done, YELLOW
+  Skip, EXIT Cancel). It can also be done only from the new remote: the code used for another button is moved by
+  pressing it again, and a key held for 2 seconds means Skip. Done works after the MENU step, and unassociated keys
+  of a remote are "stopped" only with associated OK, arrows, EXIT, and MENU, so the user always has a path to the
+  menu from it; the summary says what happens to them. Pairing states from the beginning that an infrared
+  remote other than the receiver's cannot be paired yet and shows the IR sign, like the reader. While open,
+ the
+screen sets the keyboard to kmNone mode (no text), so that letters and numbers from a USB keyboard reach the
+reader; upon closing, it restores the previous mode and stops capture. The heartbeat (touch) is sent every
+second: if the screen disappears without stopping capture, C++ stops it itself after 20 seconds.
 
-Ecranul și pagina web (revizia, P23): captura din C++ e una singură. Ecranul dă semnul de viață, citește tastele și
-oprește captura numai dacă a pornit-o el (`captura_mea`); nu pornește nimic cât lucrează pagina web și nu schimbă
-asocierile cât asociază ea. Fișierul de asocieri se citește din nou dacă l-a schimbat pagina web.
-Proba tastelor se păstrează cât e deschis ecranul și se reia de unde a rămas (revizia, P28).
+Screen and web page (revision, P23): the C++ capture is unique. The screen sends the heartbeat, reads keys, and stops
+capture only if it started it (`captura_mea`); it starts nothing while the web page is working and does not change
+mappings while it is pairing. The mapping file is re-read if the web page changed it. Key testing
+is preserved while the screen is open and resumes where it left off (revision, P28).
 """
 import builtins
 import os
@@ -56,16 +56,16 @@ RAND_STERGE_TOT = 'sterge-tot'
 CALE_IR = None
 
 TRANSPARENT = 0xFF000000
-APRINS = 0x38FFB23C          # chihlimbar, pe jumătate transparent (octetul de sus = transparența, 0 = opac)
+APRINS = 0x38FFB23C          # amber, semi-transparent (top byte = transparency, 0 = opaque)
 CERUT_TARE = 0x20FFB23C
 CERUT_SLAB = 0x98FFB23C
-VERIFICAT = 0x0035D07A       # semnul verde al butoanelor verificate sau asociate
+VERIFICAT = 0x0035D07A       # green sign for verified or paired buttons
 CONTUR_SEMN = 0x00101318
 RAZA_SEMN = 5.0
 
 
 def _(text):
-	"""Traducerea pusă de Components/Language.py în builtins (gettext.install); pe PC, textul neschimbat."""
+	"""Translation set by Components/Language.py in builtins (gettext.install); on PC, text unchanged."""
 	f = builtins.__dict__.get('_')
 	if f is not None and f is not _:
 		try:
@@ -80,7 +80,7 @@ def _jurnal(text):
 
 
 def _factorEcran():
-	"""(fx, fy, ff): ecranul fata de 1920x1080 (skin.factorHds), (1.0, 1.0, 1.0) pe 1920x1080."""
+	"""(fx, fy, ff): screen relative to 1920x1080 (skin.factorHds), (1.0, 1.0, 1.0) on 1920x1080."""
 	try:
 		import skin
 		return skin.factorHds()
@@ -89,7 +89,7 @@ def _factorEcran():
 
 
 def _fontHds(nume):
-	"""Fontul randurilor: al skinului HDSatelit si sub alt skin ales (skin.fontHds), acelasi nume cu HDSatelit ales."""
+	"""Row font: of skin HDSatelit and under another chosen skin (skin.fontHds), same name as chosen HDSatelit."""
 	try:
 		import skin
 		return skin.fontHds(nume)
@@ -98,17 +98,17 @@ def _fontHds(nume):
 
 
 def _ori(v, f):
-	"""v (scris pe 1920) pe ecranul de acum, intreg; neschimbat pe 1920x1080."""
+	"""v (written on 1920) on the current screen, whole; unchanged on 1920x1080."""
 	return v if f == 1.0 else max(1, int(round(v * f)))
 
 
 def _k(v, f):
-	"""o coordonata a desenului (cu zecimale) pe ecranul de acum; neschimbata pe 1920x1080."""
+	"""a drawing coordinate (with decimals) on the current screen; unchanged on 1920x1080."""
 	return v if f == 1.0 else v * f
 
 
 def _pozaScalata(cale, fx, fy):
-	"""desenul telecomenzii la marimea lui inmultita cu factorul ecranului (skin.incarcaPixmapScalat), sau None."""
+	"""remote control drawing at its size multiplied by the screen factor (skin.incarcaPixmapScalat), or None."""
 	try:
 		import skin
 		m = skin.marimeImagine(cale)
@@ -120,13 +120,13 @@ def _pozaScalata(cale, fx, fy):
 
 
 def _adresa_web():
-	"""Adresa paginii /remotes (IP și portul serverului web), sau '' dacă serverul nu merge ori pagina nu există
-	încă (revizia, P21). Pluginul web se ia numai dacă e deja încărcat; nu se importă de aici."""
+	"""Address of the /remotes page (IP and web server port), or '' if the server is not running or the page does not exist
+	yet (revision, P21). The web plugin is taken only if already loaded; it is not imported from here."""
 	return D.adresa_pagina_web(sys.modules.get(D.MODUL_WEB))
 
 
 def _semn_fisier(cale):
-	"""(mtime, mărime) al fișierului de asocieri, ca să se vadă când l-a schimbat pagina web; None dacă lipsește."""
+	"""(mtime, size) of the mapping file, to see when the web page changed it; None if missing."""
 	try:
 		s = os.stat(cale)
 		return (s.st_mtime_ns, s.st_size)
@@ -135,7 +135,7 @@ def _semn_fisier(cale):
 
 
 def _nume_taste():
-	"""{nume: cod} din keyids.py, pentru cititor (numele tastelor care nu sunt pe telecomanda receptorului)."""
+	"""{name: code} from keyids.py, for the reader (names of keys not on the receiver remote)."""
 	try:
 		from keyids import KEYIDS
 		return KEYIDS
@@ -169,7 +169,7 @@ class HdsTelecomenzi(Screen):
 		self.cale_desen = cale_desen or resolveFilename(SCOPE_SKIN_IMAGE, 'telecomanda-viper.json')
 		self.cale_ir = cale_ir
 		self.mapper = eRCMapper.getInstance()
-		self.mesaj_fisier = ('', None)   # (șablon, argument): tradus abia când se arată
+		self.mesaj_fisier = ('', None)   # (template, argument): translated only when displayed
 		self._citeste_fisierul()
 		self.semn_fisier = _semn_fisier(self.cale)
 		self.desen = D.incarca_desen(self.cale_desen)
@@ -178,37 +178,37 @@ class HdsTelecomenzi(Screen):
 			self.desen = None
 		self.keyids = _nume_taste()
 		self.mod = START
-		self.ultimul = 0            # numărul ultimului eveniment citit din C++
+		self.ultimul = 0            # number of the last event read from C++
 		self.istoric = []
 		self.ancora = None
-		self.aprinse = set()        # butoanele Viper ținute acum
-		self.semne = set()          # butoanele cu semn verde (verificate sau asociate)
-		self.cerut = None           # butonul care pulsează la asociere
+		self.aprinse = set()        # Viper buttons currently held
+		self.semne = set()          # buttons with green sign (verified or paired)
+		self.cerut = None           # button pulsing during pairing
 		self.puls = False
 		self.proba = None
 		self.asociere = None
 		self.inainte_de_asociere = None
 		self.contor_ir = None
-		self.ir_aratat = 0          # câte semnale IR străine scrie acum cititorul
-		self.ev_cititor = None      # ultima tastă arătată în cititor
+		self.ir_aratat = 0          # how many foreign IR signals the reader is writing now
+		self.ev_cititor = None      # last key shown in the reader
 		self.asteapta_continuare = False
 		self.intrebare_proba = False
 		self.intrebare_deschisa = False
 		self.telecomanda_taste = None
 		self.mod_tastatura = None
 		self.legat = False
-		self.captura_mea = False    # captura din C++ e pornită de ecran (nu de pagina web)
+		self.captura_mea = False    # C++ capture is started by the screen (not the web page)
 		self.adresa_web = ''
 
 		self['titlu'] = Label(_('Telecomenzi'))
 		self['telecomanda'] = Pixmap()
 		self['aprinse'] = CanvasSource()
-		# skinul e scris pe 1920x1080 (resolution=), deci pe alt ecran skin.py il scaleaza; randurile listei, desenul
-		# telecomenzii si semnele de pe el se scaleaza aici cu acelasi factor (1 pe 1920x1080)
+		# skin is written on 1920x1080 (resolution=), so on another screen skin.py scales it; list rows, remote
+		# drawing, and signs on it are scaled here by the same factor (1 on 1920x1080)
 		self.fx, self.fy, self.ff = _factorEcran()
 		self['lista'] = MenuList([], content=eListboxPythonMultiContent)
-		# fontul randurilor e pus din cod: urmeaza Marimea textului (Components/HdsMarireText), iar cu textul marit
-		# randul creste odata cu el (la 100 % aceleasi numere)
+		# row font is set from code: follows Text size (Components/HdsMarireText), and with scaled text
+		# the row grows with it (at 100 % same numbers)
 		self.rand = MT.inaltimeCod(_ori(56, self.fy))
 		self['lista'].l.setFont(0, MT.fontCod(_fontHds('Regular'), _ori(32, self.ff)))
 		self['lista'].l.setItemHeight(self.rand)
@@ -236,16 +236,16 @@ class HdsTelecomenzi(Screen):
 		self.onLayoutFinish.append(self._pregateste)
 		self.onClose.append(self._laInchidere)
 
-	# ------------------------------------------------------------------ pornire, oprire
+	# ------------------------------------------------------------------ start, stop
 
 	def _pregateste(self):
-		# itemHeight din skin (56) ar pune randul inapoi: cu textul marit ramane cel socotit in __init__
+		# itemHeight from skin (56) would put the row back: with scaled text it remains what was calculated in __init__
 		MT.randuriCod(self['lista'], self.rand)
 		try:
 			cale = self.cale_desen[:-5] + '.png'
 			from enigma import getDesktop
-			# Pixmap potriveste originalul compatibil cu framebufferul; nu trece prin
-			# decodorul de fotografii, care poate intoarce alt format de pixeli.
+			# Pixmap matches the original compatible with the framebuffer; does not pass
+			# through the photo decoder, which may return a different pixel format.
 			poza = LoadPixmap(cale, desktop=getDesktop(0))
 			self['telecomanda'].instance.setScale(1)
 			self['telecomanda'].instance.setPixmap(poza)
@@ -270,8 +270,8 @@ class HdsTelecomenzi(Screen):
 		self.inchis = True
 		self.timer.stop()
 		if self.mapper is not None:
-			# întâi funcțiile scoase din semnale (nu se cheamă din interiorul unui semnal), apoi captura oprită, dacă
-			# e a ecranului: una pornită de pagina web rămâne a ei (revizia, P23)
+			# first functions removed from signals (not called from inside a signal), then capture stopped, if it is the
+			# screen's: one started by the web page remains hers (revision, P23)
 			if self.legat:
 				for semnal, f in ((self.mapper.rawKey, self._taste), (self.mapper.captureEnded, self._capturaOprita)):
 					lista = semnal.get()
@@ -296,15 +296,15 @@ class HdsTelecomenzi(Screen):
 		return not eroare
 
 	def _captura_web(self):
-		"""Modul capturii pornite de pagina web (captureListen sau captureOthers), sau captureOff."""
+		"""Mode of capture started by the web page (captureListen or captureOthers), or captureOff."""
 		if self.mapper is None or self.captura_mea:
 			return eRCMapper.captureOff
 		return self.mapper.getCaptureMode()
 
 	def _nu_se_poate_schimba(self):
-		"""True dacă ecranul nu are voie să schimbe acum asocierile: pagina web asociază o telecomandă (ar scrie peste
-		ea; pe ecran, de ce), sau fișierul tocmai a fost schimbat de pagina web (lista se arată din nou, ca omul să
-		vadă ce e acum înainte să schimbe ceva)."""
+		"""True if the screen is not allowed to change mappings now: the web page is pairing a remote (it would overwrite
+		it; on screen, why), or the file was just changed by the web page (list is shown again, so the user sees
+		what is now before changing anything)."""
 		if self._captura_web() == eRCMapper.captureOthers:
 			self['ajutor'].setText(_('Pagina web folosește acum telecomenzile.'))
 			return True
@@ -314,7 +314,7 @@ class HdsTelecomenzi(Screen):
 		return False
 
 	def _arata_din_nou(self):
-		"""Lista de acum după ce s-a citit din nou fișierul."""
+		"""Current list after the file was re-read."""
 		t = self.telecomanda_taste
 		if self.mod == TASTE and t is not None and D.gaseste(self.date, t['id']) is not None:
 			self.arataTaste(t['id'])
@@ -325,7 +325,7 @@ class HdsTelecomenzi(Screen):
 		if self.mapper is None:
 			return False
 		if self._captura_web() != eRCMapper.captureOff:
-			return False            # pagina web ascultă sau asociază: ecranul nu îi ia captura (revizia, P23)
+			return False            # web page is listening or pairing: the screen does not take its capture (revision, P23)
 		self.ultimul = self.mapper.getLastSequence()
 		ok = self.mapper.setCapture(mod, D.TERMEN_FARA_TASTE, total, D.TERMEN_SEMN_VIATA)
 		if not ok:
@@ -334,20 +334,20 @@ class HdsTelecomenzi(Screen):
 		return bool(ok)
 
 	def _nu_porneste(self, text):
-		"""Captura refuzată: de ce, pe rândul de jos."""
+		"""Capture refused: why, on the bottom row."""
 		if self._captura_web() != eRCMapper.captureOff:
 			text = _('Pagina web folosește acum telecomenzile.')
 		self['ajutor'].setText(text)
 
 	def _opreste_captura(self):
-		"""Oprește numai captura pornită de ecran."""
+		"""Stops only capture started by the screen."""
 		if self.mapper is not None and self.captura_mea:
 			self.mapper.setCapture(eRCMapper.captureOff, 0, 0, 0)
 		self.captura_mea = False
 
 	def _reincarca(self):
-		"""Fișierul de asocieri schimbat din afara ecranului (pagina web): se citește din nou. Întoarce True dacă
-		s-a citit."""
+		"""Mapping file changed from outside the screen (web page): re-read. Returns True
+		if read."""
 		semn = _semn_fisier(self.cale)
 		if semn == self.semn_fisier:
 			return False
@@ -356,14 +356,14 @@ class HdsTelecomenzi(Screen):
 		return True
 
 	def _citeste_fisierul(self):
-		"""Asocierile din fișier. Mesajul despre un fișier stricat merge în jurnal în română și rămâne pentru pagina
-		de start ca șablon, tradus abia acolo."""
+		"""Mappings from the file. The message about a corrupted file goes to the log in Romanian and remains for the start
+		page as a template, translated only there."""
 		self.date, sablon, argument = D.incarca_cu_sablon(self.cale)
 		if sablon:
 			_jurnal(D.text_mesaj(sablon, argument))
 			self.mesaj_fisier = (sablon, argument)
 
-	# ------------------------------------------------------------------ desenul
+	# ------------------------------------------------------------------ drawing
 
 	def _deseneaza(self):
 		c = self['aprinse']
@@ -391,7 +391,7 @@ class HdsTelecomenzi(Screen):
 			if b is None:
 				continue
 			if b['forma'] == 'segment':
-				# segmentele săgeților: semnul în mijlocul lor, nu în colțul cutiei (care e în afara formei)
+				# arrow segments: sign in the middle of them, not in the corner of the box (which is outside the shape)
 				x = sum(p[0] for p in b['poligon']) / len(b['poligon'])
 				y = sum(p[1] for p in b['poligon']) / len(b['poligon'])
 			else:
@@ -400,15 +400,15 @@ class HdsTelecomenzi(Screen):
 			c.fillCircle(_k(x, fx), _k(y, fy), _k(RAZA_SEMN, ff), VERIFICAT)
 		c.flush()
 
-	# ------------------------------------------------------------------ afișaj
+	# ------------------------------------------------------------------ display
 
 	def _puneTitlu(self, text):
-		"""Titlul ecranului: al lui, in tema Clasic, si cel din bara temei, in Pro"""
+		"""Screen title: its own, in Classic theme, and the one from the theme bar, in Pro"""
 		self['titlu'].setText(text)
 		self.setTitle(text)
 
 	def _culori(self, rosu='', verde='', galben='', albastru=''):
-		"""Butoanele colorate de jos; cele fără rost acum nu se arată."""
+		"""Colored buttons at the bottom; those useless now are not shown."""
 		for nume, text in (('key_red', rosu), ('key_green', verde), ('key_yellow', galben), ('key_blue', albastru)):
 			self[nume].setText(text)
 			if text:
@@ -446,7 +446,7 @@ class HdsTelecomenzi(Screen):
 		self._puneTitlu(_('Telecomenzi'))
 		randuri = [self._rand(RAND_CITITOR, _('Cititor de coduri'))]
 		if self.proba is not None and self.proba.verificate:
-			# proba începută se reia de unde a rămas; „Începe din nou” o pornește de la zero (revizia, P28)
+			# started test resumes where it left off; "Start again" starts it from zero (revision, P28)
 			randuri.append(self._rand(RAND_PROBA, '%s: %s' % (_('Proba tastelor'),
 				D.text_proba(self.proba, _))))
 			randuri.append(self._rand(RAND_PROBA_NOUA, _('Începe din nou')))
@@ -469,9 +469,9 @@ class HdsTelecomenzi(Screen):
 		self._deseneaza()
 
 	def _ajutor_start(self, t=None):
-		"""Rândul de jos al paginii de start: drumul prin pagina web, numai cu adresa ei adevărată și numai dacă
-		pagina există (revizia, P21); mesajul fișierului stricat; pentru telecomanda aleasă, când tastele ei
-		neasociate încă trec (revizia, P20)."""
+		"""Bottom row of the start page: path through the web page, only with its true address and only if the
+		page exists (revision, P21); corrupted file message; for the chosen remote, when its unassociated
+		keys still pass (revision, P20)."""
 		ajutor = []
 		if self.adresa_web:
 			ajutor.append(_('Dacă telecomanda receptorului nu merge, asociază din pagina web: %s') % self.adresa_web)
@@ -516,7 +516,7 @@ class HdsTelecomenzi(Screen):
 		iesire = _('Ieșire: EXIT sau MENU de două ori, sau orice tastă ținută 3 secunde.')
 		self['ajutor'].setText('%s %s' % (iesire, self._secunde()))
 
-	# ------------------------------------------------------------------ cititorul și proba
+	# ------------------------------------------------------------------ reader and test
 
 	def porniCititor(self):
 		if not self._porneste_captura(eRCMapper.captureAll, D.TERMEN_TOTAL_CITITOR):
@@ -524,7 +524,7 @@ class HdsTelecomenzi(Screen):
 			return
 		self.mod = CITITOR
 		self.istoric = []
-		self.ancora = None          # ceasul istoricului, luat la prima tastă
+		self.ancora = None          # history clock, taken at the first key
 		self.aprinse = set()
 		self.contor_ir = D.ContorIR(D.CREDIT_TASTA_PORNIRE, self.profil)
 		self.ir_aratat = 0
@@ -540,7 +540,7 @@ class HdsTelecomenzi(Screen):
 		self._deseneaza()
 
 	def porniProba(self, noua=False):
-		"""Proba se reia de unde a rămas cât e deschis ecranul; `noua` o începe de la zero (revizia, P28)."""
+		"""Test resumes where it left off while the screen is open; `noua` starts it from zero (revision, P28)."""
 		if not self._porneste_captura(eRCMapper.captureAll, D.TERMEN_TOTAL_CITITOR):
 			self._nu_porneste(_('Proba nu poate porni acum.'))
 			return
@@ -570,15 +570,15 @@ class HdsTelecomenzi(Screen):
 		self['detalii'].setText('\n'.join(randuri))
 
 	def _buton_ev(self, ev):
-		"""Butonul profilului: tinta asocierii sau codul propriu primit prin API."""
+		"""Profile button: association target or own code received via API."""
 		return self.profil.buton(ev)
 
 	def _scrie_detalii_cititor(self):
-		"""Rândurile cititorului: ultima tastă (dacă a venit vreuna) și semnul IR străin. Semnul se scrie și fără
-		nicio tastă, din bătaia de o secundă: o telecomandă IR străină nu dă taste (revizia, P22)."""
+		"""Reader rows: last key (if any came) and foreign IR sign. The sign is written even without any key,
+		from the one-second beat: a foreign IR remote does not give keys (revision, P22)."""
 		randuri = []
 		ev = self.ev_cititor
-		if ev is not None:
+		if ev is not None and ev['fel'] != D.DOAR_SCAN:
 			b = self._buton_ev(ev)
 			disp = ev['dispozitiv']
 			randuri.append(_('Dispozitiv: %s') % (_('telecomanda receptorului') + ' (%s)' % disp if self.profil.propriu(disp) else disp))
@@ -592,8 +592,9 @@ class HdsTelecomenzi(Screen):
 				randuri.append(_('Merge ca butonul %s al telecomenzii receptorului') % _(b[1]))
 			if self.profil.viper and self.profil.propriu(disp) and b is not None:
 				randuri.append(_('IR: NEC, adresa 0x02 0xCD, comanda 0x%02X, KeyId 0x%08X') % (b[4], D.keyid_viper(b[4])))
-		elif not self.ir_aratat:
+		elif ev is None and not self.ir_aratat:
 			randuri.append(_('Tastele nu fac nimic cât e deschis cititorul; se arată numai codul lor.'))
+		randuri.extend(D.detalii_scan(self.profil, ev, _))
 		if self.ir_aratat:
 			randuri.append(_('Semnale IR pe care receptorul nu le folosește: %d') % self.ir_aratat)
 			randuri.append(_('Receptorul a primit un semnal de la altă telecomandă, dar nu îl poate citi încă.'))
@@ -602,7 +603,9 @@ class HdsTelecomenzi(Screen):
 
 	def _eveniment_cititor(self, ev):
 		b = self._buton_ev(ev)
-		if ev['fel'] == D.ASCII:
+		if ev['fel'] == D.DOAR_SCAN:
+			mare = _('Cod primit fără tastă')
+		elif ev['fel'] == D.ASCII:
 			mare = _('caracterul %s') % (repr(chr(ev['cod'])) if 0 < ev['cod'] < 0x110000 else ev['cod'])
 		elif b is not None:
 			mare = _(b[1])
@@ -611,10 +614,10 @@ class HdsTelecomenzi(Screen):
 		self['mare'].setText(mare)
 		self.ev_cititor = ev
 		self._scrie_detalii_cititor()
-		# în istoric: apăsarea și apăsarea lungă; „ținut” și eliberarea nu sunt apăsări noi
+		# in history: press and long press; "held" and release are not new presses
 		if self.ancora is None:
 			self.ancora = D.ancora_ceas(ev)
-		if ev['fel'] in (D.APASAT, D.LUNG, D.ASCII):
+		if ev['fel'] in (D.APASAT, D.LUNG, D.ASCII, D.DOAR_SCAN):
 			self.istoric.append(D.rand_istoric(ev, keyids=self.keyids, ancora=self.ancora))
 			self.istoric = self.istoric[-D.NUMAR_ISTORIC:]
 			self['istoric'].setText('\n'.join(reversed(self.istoric)))
@@ -637,7 +640,7 @@ class HdsTelecomenzi(Screen):
 		self._arataProba(ev if b is not None else None)
 		self._aprinde(ev, b)
 
-	# ------------------------------------------------------------------ asocierea
+	# ------------------------------------------------------------------ association
 
 	def alegeAsociere(self):
 		options = []
@@ -679,7 +682,7 @@ class HdsTelecomenzi(Screen):
 			return
 		self.mod = ASOCIERE
 		self.aprinse, self.semne, self.cerut = set(), set(), None
-		# semnalele IR pe care receptorul nu le folosește, cât se așteaptă prima tastă
+		# IR signals that the receiver does not use, while waiting for the first key
 		self.contor_ir = D.ContorIR(D.CREDIT_TASTA_PORNIRE, self.profil)
 		self.ir_aratat = 0
 		self._puneTitlu(_('Asociază o telecomandă nouă'))
@@ -692,9 +695,9 @@ class HdsTelecomenzi(Screen):
 		self._deseneaza()
 
 	def _scrie_detalii_alege(self):
-		"""Pasul întâi al asocierii: ce se poate asocia și, dacă receptorul primește semnale IR pe care nu le folosește,
-		semnul lor. O telecomandă cu infraroșu, alta decât a receptorului, nu dă taste în enigma2, deci
-		nu se poate asocia; ecranul o spune de la început, nu abia după 30 de secunde."""
+		"""First step of pairing: what can be paired and, if the receiver receives IR signals it does not use, their
+		sign. An infrared remote other than the receiver's does not give keys in enigma2, so it cannot
+		be paired; the screen says so from the beginning, not only after 30 seconds."""
 		randuri = [_('O telecomandă USB (sau o tastatură) se bagă în receptor înainte; se vede imediat.'),
 			_('O telecomandă cu infraroșu, alta decât a receptorului, nu se poate asocia încă.')]
 		if self.ir_aratat:
@@ -703,11 +706,11 @@ class HdsTelecomenzi(Screen):
 		self['detalii'].setText('\n'.join(randuri))
 
 	def _citeste_ir(self):
-		"""O fereastră a contorului IR (bătaia de o secundă). True dacă s-a schimbat numărul arătat."""
+		"""An IR counter window (one-second beat). True if the shown number changed."""
 		if self.contor_ir is None or not self.captura_mea:
 			return False
 		contor = self.contor_ir
-		vechi = (contor.disponibil, tuple(contor.protocoale))
+		vechi = (contor.disponibil, tuple(contor.protocoale), contor.activitate)
 		citire = _procFundal(_citesteIrText, self.cale_ir or '/proc/hisi/msp/ir', self.cale_ir is None)
 		if self.contor_ir is not contor or not self.captura_mea:
 			return False
@@ -715,10 +718,8 @@ class HdsTelecomenzi(Screen):
 			return False
 		text = citire[1]
 		n = self.contor_ir.fereastra(text)
-		if n is None:
-			return vechi != (contor.disponibil, tuple(contor.protocoale))
-		if n == self.ir_aratat:
-			return vechi != (contor.disponibil, tuple(contor.protocoale))
+		if n is None or n == self.ir_aratat:
+			return vechi != (contor.disponibil, tuple(contor.protocoale), contor.activitate)
 		self.ir_aratat = n
 		return True
 
@@ -752,13 +753,13 @@ class HdsTelecomenzi(Screen):
 		if a.de_baza_facute():
 			randuri.append(_('Pe telecomanda nouă: ține apăsat 2 secunde = Sari; ține apăsat EXIT = Gata.'))
 		elif a.lipsa_pentru_gata():
-			# dupa pasul MENU, Gata nu mai vine daca OK, o sageata sau EXIT au fost sarite; se spune
-			# ce lipseste, nu „Gata merge după MENU”
+			# after the MENU step, Done no longer comes if OK, an arrow, or EXIT were skipped; it says what
+			# is missing, not "Done works after MENU"
 			randuri.append(_('Pe telecomanda nouă: ține apăsat 2 secunde = Sari.'))
 			randuri.append(_('Gata cere și butoanele sărite: %s. Cu ROȘU (Înapoi) te întorci la ele.') %
 				', '.join(_(D.DUPA_ID[i][1]) for i in a.lipsa_pentru_gata()))
 		else:
-			# până la pasul MENU, EXIT ținut înseamnă și el Sari
+			# until the MENU step, held EXIT also means Skip
 			randuri.append(_('Pe telecomanda nouă: ține apăsat 2 secunde = Sari. Gata merge după MENU.'))
 		if b is not None:
 			self['mare'].setText(_('Apasă pe telecomanda nouă butonul pentru: %s') % _(b[1]))
@@ -781,7 +782,7 @@ class HdsTelecomenzi(Screen):
 		randuri = []
 		t = D.gaseste(self.date, a.ident) if a.ident else None
 		if t is not None and t['fel'] == 'usb':
-			# ce se întâmplă cu butoanele ei neasociate
+			# what happens to its unassociated buttons
 			if D.opreste_neasociate(t):
 				randuri.append(_('Tastele neasociate ale telecomenzii noi nu mai merg. În listă, ALBASTRU le lasă să treacă.'))
 			elif t.get('neasociate') == 'opresc':
@@ -829,20 +830,22 @@ class HdsTelecomenzi(Screen):
 		self._opreste_captura()
 		self.arataStart()
 
-	# ------------------------------------------------------------------ din C++
+	# ------------------------------------------------------------------ from C++
 
 	def _taste(self, numar):
-		"""rawKey: rulează în keyEvent(), deci nimic de aici nu are voie să arunce (o excepție scăpată în C++ oprește
-		interfața)."""
+		"""rawKey: runs in keyEvent(), so nothing from here is allowed to throw (an exception escaped in C++ stops the
+		interface)."""
 		try:
 			if self.mapper is None or not self.captura_mea:
-				return                  # tastele capturii pornite de pagina web sunt ale ei
+				return                  # keys of capture started by the web page are hers
 			self._actualizeaza_profil()
 			for t in self.mapper.getEvents(self.ultimul):
 				ev = D.eveniment(t)
 				if ev is None:
 					continue
 				self.ultimul = max(self.ultimul, ev['numar'])
+				if ev['fel'] == D.DOAR_SCAN and self.mod != CITITOR:
+					continue
 				if self.contor_ir is not None:
 					self.contor_ir.nativ(ev)
 				if self.mod == CITITOR:
@@ -857,7 +860,7 @@ class HdsTelecomenzi(Screen):
 	def _capturaOprita(self, motiv):
 		try:
 			if not self.captura_mea:
-				return                  # s-a oprit captura paginii web; fișierul îl vede _bate
+				return                  # web page capture stopped; the file sees it _bate
 			self.captura_mea = False
 			if self.mod in (CITITOR, PROBA):
 				self.arataStart(RAND_CITITOR if self.mod == CITITOR else RAND_PROBA)
@@ -866,7 +869,7 @@ class HdsTelecomenzi(Screen):
 					self.asteapta_continuare = True
 					self.cerut = None
 					if self.asociere.stare == self.asociere.ALEGE:
-						# nicio tastă: dacă au venit semnale IR, se spune că le-a primit, nu că n-a primit nimic (V2)
+						# no key: if IR signals came, it says it received them, not that it received nothing (V2)
 						self._citeste_ir()
 						if self.ir_aratat:
 							self['mare'].setText(_('Am primit numai semnal infraroșu. Apasă OK ca să continui.'))
@@ -906,8 +909,8 @@ class HdsTelecomenzi(Screen):
 			return
 		try:
 			self._actualizeaza_profil()
-			# semnul de viață numai pentru captura ecranului: una pornită de pagina web se oprește singură la 20 s
-			# după închiderea browserului, chiar dacă ecranul e deschis (revizia, P23)
+			# heartbeat only for screen capture: one started by the web page stops itself at 20 s after
+			# closing the browser, even if the screen is open (revision, P23)
 			if self.mapper is not None and self.captura_mea and self.mapper.getCaptureMode() != eRCMapper.captureOff:
 				self.mapper.touch()
 			if self.mod in (CITITOR, PROBA):
@@ -915,7 +918,7 @@ class HdsTelecomenzi(Screen):
 				if self.mod == CITITOR and self._citeste_ir():
 					self._scrie_detalii_cititor()
 			elif self.mod in (START, TASTE) and not self.captura_mea:
-				# asocierile schimbate din pagina web se văd pe televizor
+				# mappings changed from the web page are seen on the TV
 				if self._reincarca():
 					self._arata_din_nou()
 			elif self.mod == ASOCIERE and self.asociere is not None and not self.intrebare_proba and not self.asteapta_continuare:
@@ -929,7 +932,7 @@ class HdsTelecomenzi(Screen):
 		except Exception as e:
 			_jurnal('bătaia ecranului: %s' % e)
 
-	# ------------------------------------------------------------------ tastele ecranului
+	# ------------------------------------------------------------------ screen keys
 
 	def keyOk(self):
 		if self.mod == START:
@@ -950,7 +953,7 @@ class HdsTelecomenzi(Screen):
 				self.arataTaste(c)
 		elif self.mod == ASOCIERE:
 			if self.intrebare_proba:
-				# o telecomandă abia asociată se probează de la zero
+				# a newly paired remote is tested from zero
 				self.asociere = None
 				self.porniProba(noua=True)
 			elif self.asteapta_continuare:
@@ -958,7 +961,7 @@ class HdsTelecomenzi(Screen):
 					self.asteapta_continuare = False
 					if self.asociere.stare == self.asociere.ALEGE:
 						if self.contor_ir is not None:
-							self.contor_ir.reia(D.CREDIT_TASTA_PORNIRE)   # tastele din pauză nu s-au numărat; OK-ul acesta (V5)
+							self.contor_ir.reia(D.CREDIT_TASTA_PORNIRE)   # keys in pause were not counted; this OK (V5)
 						self['mare'].setText(_('Apasă orice buton pe telecomanda nouă.'))
 						self._scrie_detalii_alege()
 					else:
@@ -977,14 +980,14 @@ class HdsTelecomenzi(Screen):
 				self.asociere = None
 				self.arataStart(ident)
 			elif self.asociere is not None and self.asociere.ident is not None:
-				# cât e deschisă întrebarea, tastele telecomenzii noi nu mai trec la pasul următor
+				# while the question is open, new remote keys no longer pass to the next step
 				self.intrebare_deschisa = True
 				self.session.openWithCallback(self._anuleazaAsocierea, MessageBox, _('Păstrezi ce ai asociat până acum?'),
 					MessageBox.TYPE_YESNO)
 			else:
 				self._anuleazaAsocierea(False)
 		else:
-			# cititorul și proba: tastele nu ajung aici (le oprește C++); rămâne doar ca siguranță
+			# reader and test: keys do not reach here (C++ stops them); remains only as a safety
 			self._opreste_captura()
 			self.arataStart()
 
@@ -1049,7 +1052,7 @@ class HdsTelecomenzi(Screen):
 				self._salveaza()
 				self.arataStart(t['id'])
 
-	# ------------------------------------------------------------------ lista tastelor unei telecomenzi, ștergeri
+	# ------------------------------------------------------------------ list of keys of a remote, deletions
 
 	def arataTaste(self, ident):
 		t = D.gaseste(self.date, ident)
@@ -1072,7 +1075,7 @@ class HdsTelecomenzi(Screen):
 		self['ajutor'].setText(_('EXIT = înapoi la listă'))
 		self._selectie()
 
-	# după fereastra de întrebare se verifică din nou: pagina web putea porni între timp o asociere
+	# after the question window it checks again: the web page could have started a pairing in the meantime
 	def _stergeTelecomanda(self, da, ident):
 		if not da or self._nu_se_poate_schimba():
 			return
@@ -1096,14 +1099,14 @@ class HdsTelecomenzi(Screen):
 
 
 def _citesteIrText(cale, automat=False):
-	# Momentul inceperii, ca un rezultat vechi din cache sa nu intre in alta captura.
+	# Start time, so an old result from cache doesn't enter another capture.
 	inceput = time.perf_counter()
 	return inceput, D.citeste_ir(None if automat else cale)
 
 
 def _procFundal(functie, *argumente):
-	# fisierele driverului (/proc/msp, /proc/hisi), citite de pe firul principal: prin firul de fundal
-	# (Components/HdsProcFundal.py); fara modul (probele de pe PC), direct
+	# driver files (/proc/msp, /proc/hisi), read from the main thread: via background thread
+	# (Components/HdsProcFundal.py); without module (PC tests), directly.
 	try:
 		from Components import HdsProcFundal
 	except Exception:

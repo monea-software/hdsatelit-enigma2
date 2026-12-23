@@ -2,22 +2,22 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsspectru.h: nivelul sunetului pe benzi de frecventa, din cadrele comprimate ale unui post (AAC, HE-AAC, AC-3,
- * E-AC-3, DTS, PCM SMPTE 302M), pentru barele ecranului radio (lib/python/Components/HdsRadioAnaliza.py).
+ * hdsspectru.h: frequency band sound level from compressed frames of a station (AAC, HE-AAC, AC-3,
+ * E-AC-3, DTS, PCM SMPTE 302M), for radio screen bars (lib/python/Components/HdsRadioAnaliza.py).
  *
- * Nu se decodeaza sunetul: se citesc numai datele din care iese nivelul fiecarei benzi (liniile spectrale AAC si
- * anvelopa SBR, liniile AC-3 / E-AC-3, factorii de scala DTS, esantioanele PCM) si se aduna pe 32 de benzi egale de
- * fs/64 (750 Hz la 48 kHz), ca subbenzile MPEG Layer II. Rezultatul e pe scara factorilor de scala MPEG (indicele
- * 0..62, 2 dB pe treapta, 63 = nimic in banda), deci desenul si pagina web il folosesc la fel pe orice format.
+ * Sound is not decoded: only data yielding each band's level is read (AAC spectral lines and SBR envelope,
+ * AC-3 / E-AC-3 lines, DTS scale factors, PCM samples) and accumulated into 32 equal fs/64 bands (750
+ * Hz at 48 kHz), like MPEG Layer II subbands. Result is on the MPEG scale factor scale (index 0..62,
+ * 2 dB per step, 63 = nothing in band), so drawing and web page use it identically across formats.
  *
- * Sunetul auzit nu se atinge: cadrele vin dintr-un filtru separat al demultiplexorului, citit de firul analizorului.
- * Merge si cand iesirea e pe trecere spre bara de sunet (AC-3 / DTS neschimbat), fiindca fluxul e acelasi.
+ * Heard sound is not touched: frames come from a separate demultiplexer filter, read by the analyzer thread. Also
+ * works when output goes through to sound bar (AC-3 / DTS unchanged), because the stream is the same.
  *
- * Tot de aici, pentru textul radio al posturilor AAC (lib/dvb/radiotext.cpp): octetii elementelor DSE ai unui cadru
- * AAC, citit element cu element (fara nivele), ca sa se ajunga la elementele de dupa sunet.
+ * Also from here, for AAC station radio text (lib/dvb/radiotext.cpp): DSE element bytes of an AAC frame,
+ * read element by element (without levels), to reach elements after the sound.
  *
- * Paza: fiecare citire de biti e marginita de lungimea cadrului (cadrul se copiaza intr-un tampon cu zerouri dupa el),
- * toate tablourile au marimi fixe, iar orice valoare din afara standardului opreste numai cadrul acela.
+ * Guard: every bit read is bounded by frame length (frame is copied into a zero-padded buffer),
+ * all arrays have fixed sizes, and any out-of-standard value stops that frame only.
  */
 
 #ifndef __lib_dvb_hdsspectru_h
@@ -32,63 +32,63 @@ namespace hdsspectru
 	enum
 	{
 		FEL_ADTS = 1,       /* AAC in ADTS */
-		FEL_LATM = 2,       /* AAC in LATM / LOAS (cadrul LOAS intreg, cu antetul de 3 octeti) */
+		FEL_LATM = 2,       /* AAC in LATM / LOAS (entire LOAS frame, with 3-byte header) */
 		FEL_AC3 = 3,
 		FEL_EAC3 = 4,
-		FEL_DTS = 5,        /* nucleul DTS (fara extensiile DTS-HD) */
-		FEL_S302M = 6,      /* PCM SMPTE 302M: antetul AES3 de 4 octeti si esantioanele unui pachet PES */
+		FEL_DTS = 5,        /* DTS core (without DTS-HD extensions) */
+		FEL_S302M = 6,      /* PCM SMPTE 302M: 4-byte AES3 header and samples of a PES packet */
 	};
 	enum { BENZI = 32, GOL = 63 };
 
 	struct Info
 	{
-		int esantionare;    /* a sunetului auzit (cu SBR: dublul nucleului AAC) */
-		int canale;         /* cate canale are fluxul (fara LFE) */
-		int lfe;            /* 1 cu canal LFE */
-		int profil;         /* AAC: tipul obiectului (2 = LC); AC-3 / E-AC-3: bsid; DTS: 0 */
-		int sbr;            /* AAC: 1 cand fluxul are date SBR (HE-AAC) */
-		int ps;             /* AAC: 1 cu stereo parametric (HE-AAC v2) */
-		int biti;           /* PCM: bitii pe esantion */
+		int esantionare;    /* of the heard sound (with SBR: double the AAC core) */
+		int canale;         /* how many channels the stream has (excluding LFE) */
+		int lfe;            /* 1 with LFE channel */
+		int profil;         /* AAC: object type (2 = LC); AC-3 / E-AC-3: bsid; DTS: 0 */
+		int sbr;            /* AAC: 1 when stream has SBR data (HE-AAC) */
+		int ps;             /* AAC: 1 with parametric stereo (HE-AAC v2) */
+		int biti;           /* PCM: bits per sample */
 	};
 
 	class Nucleu;
 	Nucleu *creeaza();
 	void distruge(Nucleu *n);
 	void reseteaza(Nucleu *n);
-	/* un cadru intreg -> 1 si nivelul pe benzi in niv[2][BENZI] (niv[1] = niv[0] la mono), 0 fara rezultat (cadru care
-	   nu se poate citi pana la capat); *mono = 1 cand fluxul are un singur canal */
+	/* one whole frame -> 1 and band level in niv[2][BANDS] (niv[1] = niv[0] for mono), 0 with no result (frame that
+	   cannot be read to the end); *mono = 1 when stream has a single channel */
 	int cadru(Nucleu *n, int fel, const uint8_t *date, size_t lungime, uint8_t niv[2][BENZI], int *mono);
 	void info(const Nucleu *n, Info *i);
-	/* cadre citite bine / cadre refuzate de la pornire */
+	/* frames read well / frames rejected from startup */
 	void contoare(const Nucleu *n, unsigned *bune, unsigned *rele);
 
-	/* Textul radio al posturilor AAC: octetii elementelor DSE (data_stream_element) ai unui cadru AAC intreg (FEL_ADTS
-	   sau FEL_LATM), legati in ordinea lor; lib/dvb/radiotext.cpp ii da decodorului UECP. Cadrul se citeste element cu
-	   element, fara nivelele benzilor. Un cititor pe flux (configuratia LATM ramane de la un cadru la altul).
-	   dse() -> octetii scrisi in iesire (cel mult max), 0 fara DSE, -1 cadru care nu se poate citi. */
+	/* AAC stations radio text: the DSE (data_stream_element) element bytes of a whole AAC frame (FEL_ADTS or FEL_LATM),
+	   chained in their order; lib/dvb/radiotext.cpp feeds it to the UECP decoder. The frame is read element by
+	   element, without band levels. A stream reader (the LATM configuration remains from one frame to
+	   another). dse() -> bytes written to output (at most max), 0 without DSE, -1 unreadable frame. */
 	class CititorDse;
 	CititorDse *creeazaDse();
 	void distrugeDse(CititorDse *c);
 	int dse(CititorDse *c, int fel, const uint8_t *date, size_t lungime, uint8_t *iesire, size_t max);
-	/* lungimea cadrului AAC de felul `fel` de la inceputul datelor (ADTS: din antet; LATM: 3 + lungimea LOAS), 0 cand
-	   datele nu incep cu un astfel de cadru sau nu ajung pentru antet */
+	/* length of the AAC frame of type `fel` from the start of data (ADTS: from header; LATM: 3 + LOAS length), 0 when data
+	   does not start with such a frame or is insufficient for the header */
 	size_t lungimeAac(int fel, const uint8_t *date, size_t n);
-	enum { DSE_CADRU_MAX = 8194 };       /* cel mai lung cadru AAC: 3 + 8191 (LATM), 8191 (ADTS) */
+	enum { DSE_CADRU_MAX = 8194 };       /* longest AAC frame: 3 + 8191 (LATM), 8191 (ADTS) */
 }
 #endif
 
 #ifndef HDS_SPECTRU_FARA_PYTHON
-/* Pentru Python (SWIG): un obiect pe flux, folosit de un singur fir (al analizorului). */
+/* For Python (SWIG): an object per stream, used by a single thread (the analyzer). */
 class eHdsSpectru
 {
 public:
 	eHdsSpectru();
 	~eHdsSpectru();
 	void reset();
-	/* fel: 1 ADTS, 2 LATM, 3 AC-3, 4 E-AC-3, 5 DTS, 6 PCM 302M; date: bytes cu un cadru intreg.
-	   -> (f0, f1) cu cate 32 de indici (f1 None la mono), sau None. Calculul se face fara GIL. */
+	/* fel: 1 ADTS, 2 LATM, 3 AC-3, 4 E-AC-3, 5 DTS, 6 PCM 302M; data: bytes with a whole frame. -> (f0,
+	   f1) with 32 indices each (f1 None for mono), or None. The calculation is done without the GIL. */
 	PyObject *cadru(int fel, PyObject *date);
-	/* -> dictionar: esantionare, canale, lfe, profil, sbr, ps, biti, bune, rele */
+	/* -> dictionary: sample rate, channels, lfe, profile, sbr, ps, bits, good, bad */
 	PyObject *info();
 #ifndef SWIG
 private:

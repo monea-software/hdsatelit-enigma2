@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Contoarele NAND/UBI expuse de nucleu, numai citire; fara acces la /dev/mtd."""
+"""NAND/UBI counters exposed by the kernel, read-only; no access to /dev/mtd."""
 import os
 import re
 
@@ -17,14 +17,14 @@ def _numar(cale):
 
 
 def citeste(radacina=""):
-	"""Un rand pe dispozitiv; contoarele absente raman absente, nu devin zero."""
+	"""One line per device; missing counters remain missing, they do not become zero."""
 	rez = []
 	for fel, model, campuri in (
 		("mtd", r"mtd[0-9]+", ("bad_blocks", "ecc_failures", "corrected_bits", "size", "erasesize", "numeraseregions")),
 		("ubi", r"ubi[0-9]+", ("bad_peb_count", "total_eraseblocks", "max_ec", "mtd_num", "reserved_for_bad", "avail_eraseblocks"))):
 		baza = os.path.join(radacina, "sys", "class", fel) if radacina else "/sys/class/" + fel
 		try:
-			# dupa numar (mtd2 inaintea lui mtd10), TAB1412A: in tabel ordinea se vede
+			# after number (mtd2 before mtd10), TAB1412A: in the table the order is visible
 			nume = sorted((n for n in os.listdir(baza) if re.fullmatch(model, n)), key=lambda n: int(n[3:]))[:64]
 		except OSError:
 			continue
@@ -42,7 +42,7 @@ def citeste(radacina=""):
 
 
 def _nume(cale):
-	"""Numele partitiei din /sys/class/mtd/mtdN/name (rolul ei: boot, kernel, rootfs...), "" daca lipseste."""
+	"""Partition name from /sys/class/mtd/mtdN/name (its role: boot, kernel, rootfs...), "" if missing."""
 	try:
 		with open(cale, "r", encoding="utf-8", errors="replace") as f:
 			return f.read(64).strip()
@@ -51,19 +51,19 @@ def _nume(cale):
 
 
 def _cap(text):
-	"""Capul unei coloane din textul tradus al randului vechi („Erori ECC necorectabile: %d” -> „Erori ECC
-	necorectabile”), ca tabelul sa nu ceara traduceri noi in cele 33 de limbi."""
+	"""Header of a column from the translated text of the old line ("Uncorrectable ECC errors: %d" -> "Uncorrectable
+	ECC errors"), so the table does not require new translations in the 33 languages."""
 	t = text.split("%", 1)[0].rstrip()
 	return t.rstrip(":：").rstrip() or text
 
 
 def _celula(d, cheie):
-	"""Contorul ca text; unul pe care driverul nu-l da ramane „–” (nu 0)."""
+	"""Counter as text; one that the driver does not provide remains "–" (not 0)."""
 	return "%d" % d[cheie] if cheie in d else "–"
 
 
 def _tabel():
-	"""Components.HdsInformatiiTabel; pe PC, fara pachetul Components, fisierul de langa acesta."""
+	"""Components.HdsInformatiiTabel; on PC, without the Components package, the file next to it."""
 	try:
 		from Components import HdsInformatiiTabel as T
 	except ImportError:
@@ -76,11 +76,11 @@ def _tabel():
 
 
 def randuri(date=None, radacina=""):
-	"""Aceeasi sectiune in Informatii > Memorie si in pagina web a memoriei: un TABEL (Components/HdsInformatiiTabel,
-	randurile "|"), un rand pe partitie, cu numele ei (rolul), blocurile defecte din total, erorile ECC necorectabile si
-	bitii corectati; capul o data. TAB1412A (Eduard 14.12.2026): inainte fiecare rand era scris fara spatii in fata, deci
-	tabelul il lua drept titlu de sectiune, iar mtd-urile si contoarele aratau la fel. Rosu: erori necorectabile;
-	galben: blocuri defecte."""
+	"""Same section in Information > Memory and on the memory web page: a TABLE (Components/HdsInformatiiTabel,
+	rows "|"), one row per partition, with its name (role), bad blocks out of total, uncorrectable ECC errors, and
+	corrected bits; header once. TAB1412A (Eduard 14.12.2026): before, each row was written without leading spaces,
+	so the table took it as a section title, and mtds and counters looked the same. Red: uncorrectable errors;
+	yellow: bad blocks."""
 	T = _tabel()
 	date = citeste(radacina) if date is None else date
 	l = [_("Flash memory diagnostics:")]

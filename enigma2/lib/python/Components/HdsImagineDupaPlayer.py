@@ -2,74 +2,74 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsImagineDupaPlayer.py (0.7.8): primul canal din tuner dupa un player (un canal de pe internet, un film) vine cu sunet si
-# fara imagine; canalul se porneste singur din nou, o data.
+# HdsImagineDupaPlayer.py (0.7.8): the first channel from the tuner after a player (an internet channel, a movie) comes with
+# sound and no picture; the channel restarts itself, once.
 #
-# Ce s-a vazut (AX HD51 / Mut@nt HD51 cu modul CI, asistenta 905152, forum 676): dupa un flux redat de servicemp3 (GStreamer,
-# dvbvideosink pe /dev/dvb/adapter0/video0), primul canal de satelit da sunetul, decodorul citeste antetul imaginii
-# (evenimentul video, 1920x1080), dar nu arata niciun cadru: PTS-ul video sta pe loc (hds-zap.log, "PTS-ul video sta pe
-# loc"), minute intregi, pana la zap-ul urmator, care merge. 7 din 7 treceri flux -> canal TV din jurnalele lui; si cu tunerul
-# ramas deschis (deci nu acordarea). Comenzile catre decodor sunt aceleasi ca la un zap bun, deci cauza e starea lasata de
-# player in driver (nedovedita: vezi peticul optional al sursei DEMUX la deschiderea decodorului, ca in OE-Alliance).
+# What was seen (AX HD51 / Mut@nt HD51 with CI module, support 905152, forum 676): after a stream played by servicemp3
+# (GStreamer, dvbvideosink on /dev/dvb/adapter0/video0), the first satellite channel gives sound, the decoder reads
+# the picture header (video event, 1920x1080), but shows no frame: the video PTS stays put (hds-zap.log, "video PTS stays
+# put"), for minutes, until the next zap, which works. 7 from 7 stream transitions -> TV channel from its logs; even with the
+# tuner left open (so not tuning). Commands to the decoder are the same as for a good zap, so the cause is the state left
+# by the player in the driver (unproven: see optional DEMUX source patch at decoder opening, as in OE-Alliance).
 #
-# CE FACE: dupa un serviciu care nu e DVB (tipul referintei nu e 1: 4097 GStreamer, 5001/5002 ServiceApp, orice player, si
-# filmele de pe disc), pe primul canal TV din tuner (tip 1, fara cale, nu radio), cand
-#   - evenimentul video a venit (antetul imaginii citit, deci descifrarea merge; fara eveniment nimic: zap-urile prin modulul
-#     CI de dupa pornire dau imaginea la 10-12 s fara eveniment, si acolo nu e nimic blocat),
-#   - PTS-ul video (getInfo(sUser + 40), lib/service/servicedvb.cpp) e bun si nu s-a miscat deloc PRAG_BLOCAT_S dupa
-#     eveniment (zap-urile bune pe HD51, si prin modulul CI: cadrele la cel mult ~1,1 s dupa eveniment),
-#   - iar PTS-ul s-a vazut miscandu-se dupa eveniment pe un canal din tuner in pornirea de acum a interfetei (o placa unde
-#     PTS-ul nu se misca niciodata nu porneste nimic, scrie numai randul),
-# canalul se porneste din nou (Navigation.playService cu forceRestart: ce face omul cu un canal mai sus si inapoi), o singura
-# data pe trecere. Fara mesaj pe ecran si fara setare: omul vede bara canalului si imaginea.
-# Nu: radio, timeshift sau pauza, standby, alt canal ales intre timp; PiP are alt decodor si nu trece pe aici.
+# WHAT IT DOES: after a service that is not DVB (reference type is not 1: 4097 GStreamer, 5001/5002 ServiceApp, any player, and
+# movies from disk), on the first TV channel from the tuner (type 1, no path, not radio), when
+#   - the video event has arrived (image header read, so decryption works; without event nothing: zaps through the CI module
+#     after boot give image at 10-12 s without event, and there is nothing blocked there),
+#   - the video PTS (getInfo(sUser + 40), lib/service/servicedvb.cpp) is good and has not moved at all PRAG_BLOCAT_S
+#     after the event (good zaps on HD51, and through the CI module: frames at most ~1.1 s after the event),
+#   - and the PTS was seen moving after the event on a channel from the tuner in the current interface startup (a board where the
+#     PTS never moves starts nothing, only writes the row), the channel starts
+# again (Navigation.playService with forceRestart: what the user does with a channel up and back), once per pass. No message on
+# screen and no setting: the user sees the channel bar and the picture. Not: radio, timeshift or
+# pause, standby, other channel chosen in the meantime; PiP has another decoder and does not pass through here.
 #
-# IN hds-zap.log (componenta zap, modulul decodor):
-#   AVERT "imaginea sta dupa un player (tip 4097): eveniment video la 5,4 s, PTS-ul video pe loc 5,0 s (video P, sunet S,
-#          sunet-video D ms); canalul pornit din nou singur, o data | canal: ref=..."
-#   INFO  "dupa pornirea din nou: imaginea a venit la 4,9 s" sau AVERT "dupa pornirea din nou: tot fara imagine dupa 20,0 s".
-# PTS-ul sunetului (getInfo(sUser + 41), din 0.7.8) e numai pentru rand: un PTS video departe de cel al sunetului spune un
-# cadru vechi ramas in decodor, unul aproape spune un cadru care asteapta ceasul decodorului. Pe un nucleu fara cheie: "?".
+# IN hds-zap.log (zap component, decoder module):
+#   WARN "picture stuck after a player (type 4097): video event at 5,4 s, video PTS stuck 5,0 s (video P, sound
+#          S, sound-video D ms); channel restarted, once | channel: ref=..."
+#   INFO "after restart: picture came at 4,9 s" or WARN "after restart: still no picture after 20,0 s". Sound PTS
+# After a player, the audio PTS is diagnostic only. At H7 startup it also confirms audio progress.
 #
-# PRIMUL CANAL DUPA PORNIREA INTERFETEI (0.8.0, PCI0712A; Zgemma H17 Combo si H7, asistenta 114336, forum 839 mesajul 6826):
-# dupa repornirea interfetei primul canal ramane cu imaginea inghetata (evenimentul video vine, PTS-ul video sta pe loc,
-# sunetul merge); un zap pe alt canal cateva secunde si inapoi il reface, repornirea aceluiasi serviciu nu ajuta (stop, 4 s,
-# start tot negru). Pe aceste modele (MODELE_PORNIRE) primul serviciu TV din tuner de dupa pornirea interfetei e urmarit ca
-# dupa un player, FARA conditia "PTS dovedit miscandu-se" (la prima pornire nu are cum sa fie dovedit), iar in loc de
-# pornirea din nou a aceluiasi canal se face ce face omul: canalul urmator (zapDown), PAUZA_ZAP_S s, inapoi (zapUp), o singura
-# data. Se intampla numai cand evenimentul video a venit si PTS-ul video bun sta pe loc PRAG_BLOCAT_S (3 citiri la fel): un
-# canal care merge nu e atins. Randul din hds-zap.log: "imaginea sta la primul canal dupa pornirea interfetei: ...; canalul
-# urmator, apoi inapoi, o data", apoi "dupa pornirea din nou: imaginea a venit la X s" sau "tot fara imagine".
+# First tuner service after GUI startup: H17 needs a round trip through another channel.
+# On H7, restarting the same service worked in both observed stalls. Require advancing
+# audio as well as stationary video before rebuilding the decoder on that service.
 #
-# Partea de sus (Decizie) nu cere enigma2: probele pe PC, teste/test_ipz_imagine_dupa_player_078.py (depozitul de unelte).
+# When switching between two TV channels from the tuner (including DVB-T -> DVB-S2), the header may arrive
+# without frames. Only on a board where PTS has already moved: at 6 s from zap we check if it stays in place after
+# the event, and HdsEcranNegru confirms free channel and signal. Same single restart, without another timer.
+# The upper part (Decision) does not require enigma2: tests on PC, tests/test_ipz_imagine_dupa_player_078.py (tool repository).
 
+import os
 import time
 
-PRAG_BLOCAT_S = 5.0           # PTS-ul video pe loc atat dupa evenimentul video: imaginea sta
-MIN_CITIRI = 3                # citiri bune dupa eveniment, toate cu acelasi PTS, inainte de pornirea din nou
-ASTEAPTA_CITIRI_S = 3.0       # dupa prag, cat se mai asteapta citirile bune care lipsesc
-ASTEAPTA_EVENIMENT_S = 20.0   # fara eveniment video atat de la pornirea canalului: nu se mai urmareste
-INVATA_FARA_EVENIMENT = 3     # atatea zap-uri la rand fara eveniment video: placa nu-l trimite, nu se mai invata
-PAUZA_ZAP_S = 5.0             # pornirea la primul canal: cat se sta pe canalul urmator inainte de intoarcere
-ZAP_MAX_S = 30.0              # pornirea la primul canal: dupa atat nu se mai asteapta intoarcerea la canalul de baza
-MODELE_PORNIRE = ("h17", "h7")  # BoxInfo model: Zgemma H17 Combo si H7 (aceeasi familie bcm7251s, acelasi nucleu 4.10.12)
-URMARESTE_DUPA_S = 20.0       # dupa pornirea din nou: cat se asteapta imaginea pentru randul din jurnal
-PAS_MS = 500                  # citirea PTS-ului, numai cat se urmareste un canal
+PRAG_BLOCAT_S = 5.0           # video PTS still after the video event: image stuck
+PRAG_ZAP_S = 6.0              # from the request, as FARA_IMAGINE_MS from hdsjurnalzap
+MIN_CITIRI = 3                # good readings after event, all with same PTS, before restart
+ASTEAPTA_CITIRI_S = 3.0       # after threshold, how long to wait for missing good readings
+ASTEAPTA_EVENIMENT_S = 20.0   # no video event since channel start: no longer tracked
+INVATA_FARA_EVENIMENT = 3     # so many consecutive zaps without video event: board does not send it, no longer learned
+PAUZA_ZAP_S = 5.0             # boot at first channel: how long to stay on next channel before returning
+ZAP_MAX_S = 30.0              # boot at first channel: after this long, do not wait for return to base channel
+MODELE_PORNIRE = ("h17", "h7")
+LIMITA_H7_S = 25.0
+URMARESTE_DUPA_S = 20.0       # after restart: how long to wait for image for log line
+PAS_MS = 500                  # PTS reading, only while tracking a channel
 MAX_RANDURI_ORA = 20
 INFO_PTS_VIDEO = 40           # iServiceInformation.sUser + 40 (servicedvb.cpp)
-INFO_PTS_SUNET = 41           # iServiceInformation.sUser + 41 (servicedvb.cpp, din 0.7.8)
+INFO_PTS_SUNET = 41           # iServiceInformation.sUser + 41 (servicedvb.cpp, from 0.7.8)
 TIP_DVB = "1"
 STYPE_RADIO = (2, 10)
 INFO = "INFO"
 AVERT = "AVERT"
 
-ARMAT = "armat"               # dupa un player: se poate porni din nou
-INVATA = "invata"             # se afla numai daca PTS-ul se misca pe acest receptor
-URMARIRE = "urmarire"         # dupa pornirea din nou: numai randul din jurnal
+ARMAT = "armat"               # after a player: can be restarted
+ZAP_DVB = "zap_dvb"           # after another TV channel, only for a free program with signal
+INVATA = "invata"             # found only if PTS moves on this receiver
+URMARIRE = "urmarire"         # after restart: only log line
 
 
 def desparteRef(text):
-	"""Referinta (text) -> (tip, stype, cale); ("", -1, "") cand nu se poate citi."""
+	"""Reference (text) -> (type, stype, path); ("", -1, "") when unreadable."""
 	p = (text or "").split(":")
 	if len(p) < 10:
 		return "", -1, ""
@@ -81,18 +81,18 @@ def desparteRef(text):
 
 
 def eTvDinTuner(text):
-	"""Un canal TV din tuner: tip 1, fara cale (nu flux IPTV prin servicedvb, nu inregistrare), nu radio."""
+	"""A TV channel from tuner: type 1, no path (no IPTV stream via servicedvb, no recording), not radio."""
 	tip, stype, cale = desparteRef(text)
 	return tip == TIP_DVB and not cale and stype >= 0 and stype not in STYPE_RADIO
 
 
 def secunde(s):
-	"""2.25 -> "2,2" (virgula: patru numere cu punct ar parea o adresa filtrelor jurnalului)."""
+	"""2.25 -> "2,2" (comma: four numbers with dot would look like a log filter address)."""
 	return ("%.1f" % s).replace(".", ",")
 
 
 def textPts(video, sunet):
-	"""Partea cu PTS-urile din randul de avertisment."""
+	"""The part with PTSs from the warning line."""
 	if sunet is None or sunet <= 0:
 		return "video %d, sunet ?" % video
 	d = (sunet - video) & 0x7fffffff
@@ -102,64 +102,83 @@ def textPts(video, sunet):
 
 
 class Decizie(object):
-	"""Starea urmaririi, fara nimic din enigma2. ceas(): secunde, monoton."""
+	"""Tracking state, nothing from enigma2. clock(): seconds, monotonic."""
 
-	def __init__(self, ceas=None, pornire=False):
+	def __init__(self, ceas=None, pornire=False, verifica_strat=False):
 		self.ceas = ceas or time.monotonic
-		self.pornire = pornire        # modelul cere ocolirea pentru primul canal dupa pornirea interfetei
-		self.tip_dinainte = None      # tipul referintei pornite inainte in fereastra principala
-		self.dovedit = False          # PTS-ul video s-a vazut miscandu-se dupa eveniment pe un canal din tuner
-		self.repornit = None          # (referinta, ora, tipul playerului, zap) pornita din nou de aici, pana la evStart-ul ei
-		self.fara_eveniment = 0       # zap-uri la rand urmarite fara eveniment video
+		self.pornire = pornire        # startup model, or False on unaffected receivers
+		self.tip_dinainte = None      # type of reference started before in main window
+		self.ultimul_tv = None
+		self.dovedit = False          # video PTS was seen moving after event on a tuner channel
+		self.repornit = None          # (reference, time, player type, zap) restarted from here, until its evStart
+		self.fara_eveniment = 0       # consecutive zaps tracked without video event
+		self.verifica_strat = verifica_strat
 		self._gol()
 
 	def _gol(self):
+		self.asteapta_video = False
 		self.ref = None
 		self.stare = None
-		self.dupa = None              # tipul playerului de dinainte ("pornire" = primul canal dupa pornirea interfetei)
-		self.zap = False              # repornirea se face cu canalul urmator si inapoi (primul canal dupa pornire)
+		self.dupa = None              # previous player type ("boot" = first channel after interface boot)
+		self.zap = False              # restart is done with next channel and back (first channel after boot)
 		self.t0 = None
 		self.t_ev = None
-		self.pts = None               # PTS-ul video citit dupa eveniment
-		self.citiri = 0               # citiri bune dupa eveniment, toate cu acelasi PTS
+		self.pts = None               # video PTS read after event
+		self.citiri = 0               # good readings after event, all with same PTS
 		self.t_repornire = None
+		self.inceput_blocaj = None
+		self.sunet = None
+		self.avansuri = 0
+
+	def pornireH7(self):
+		return self.pornire == "h7" and self.dupa == "pornire"
 
 	def activ(self):
 		return self.stare is not None
 
 	def laStart(self, ref_text):
-		"""evStart in fereastra principala. -> True cand canalul se urmareste (citirile PTS-ului pornesc)."""
+		"""evStart in main window. -> True when channel is tracked (PTS readings start)."""
 		tip = desparteRef(ref_text)[0]
 		dinainte, self.tip_dinainte = self.tip_dinainte, tip
+		tv, self.ultimul_tv = self.ultimul_tv, ref_text if eTvDinTuner(ref_text) else None
 		repornit, self.repornit = self.repornit, None
 		self._gol()
 		zap = repornit is not None and repornit[3]
 		if zap and repornit[0] != ref_text and self.ceas() - repornit[1] < ZAP_MAX_S:
-			self.repornit = repornit      # canalul urmator din zapDown: trecere, nu se urmareste; intoarcerea se asteapta
+			self.repornit = repornit      # next channel from zapDown: transition, not tracked; return is awaited
 			return False
-		if not eTvDinTuner(ref_text):
+		if not self.ultimul_tv:
 			return False
 		if repornit is not None and repornit[0] == ref_text and (not zap or self.ceas() - repornit[1] < ZAP_MAX_S):
 			self.stare, self.dupa = URMARIRE, repornit[2]
 			self.t_repornire = self.ceas() if zap else repornit[1]
 		elif dinainte is None and self.pornire:
-			self.stare, self.dupa, self.zap = ARMAT, "pornire", True
+			self.stare, self.dupa, self.zap = ARMAT, "pornire", self.pornire != "h7"
 		elif dinainte and dinainte != TIP_DVB:
 			self.stare, self.dupa = ARMAT, dinainte
-		elif not self.dovedit and self.fara_eveniment < INVATA_FARA_EVENIMENT:
+		elif self.verifica_strat or (not self.dovedit and self.fara_eveniment < INVATA_FARA_EVENIMENT):
 			self.stare = INVATA
+		elif self.dovedit and tv and tv != ref_text:
+			# We do not query the decoder during granting. First video notification starts the clock.
+			self.asteapta_video = True
 		else:
 			return False
 		self.ref = ref_text
 		self.t0 = self.ceas()
-		return True
+		return self.activ()
 
 	def laEnd(self):
-		"""evEnd: canalul s-a oprit (zap, standby, iesire); o pornire din nou ceruta de aici ramane pana la evStart."""
+		"""evEnd: channel stopped (zap, standby, exit); a restart requested from here remains until evStart."""
 		self._gol()
 
 	def laEveniment(self):
-		"""evVideoSizeChanged: antetul imaginii citit; de acum se numara citirile PTS-ului."""
+		"""First video event: from now on PTS reads are counted."""
+		if self.asteapta_video:
+			self.asteapta_video = False
+			if self.ceas() - self.t0 >= PRAG_ZAP_S:
+				self._gol()
+				return
+			self.stare = ZAP_DVB
 		if self.stare is not None and self.t_ev is None:
 			self.fara_eveniment = 0
 			self.t_ev = self.ceas()
@@ -167,14 +186,36 @@ class Decizie(object):
 			self.citiri = 0
 
 	def marcheazaRepornirea(self):
-		"""Pornirea din nou se cere acum: evStart-ul aceleiasi referinte o urmareste (fara alta pornire)."""
+		"""Restart requested now: evStart of same reference tracks it (without another restart)."""
 		self.repornit = (self.ref, self.ceas(), self.dupa, self.zap)
 		self._gol()
 
+	def _pasH7(self, acum, video, sunet):
+		"""Require a continuous stall and three forward steps of the 31-bit audio clock."""
+		if video is None or video <= 0 or sunet is None or sunet <= 0:
+			self.inceput_blocaj = self.sunet = None
+			self.avansuri = 0
+			return None
+		if self.sunet is None:
+			self.inceput_blocaj = acum
+		elif self.sunet != sunet:
+			if ((sunet - self.sunet) & 0x7fffffff) >= 0x40000000:
+				self.inceput_blocaj = acum
+				self.avansuri = 0
+			else:
+				self.avansuri += 1
+		self.sunet = sunet
+		durata = acum - self.inceput_blocaj
+		if durata < PRAG_BLOCAT_S or self.avansuri < 3:
+			return None
+		text = "H7: PTS video pe loc %s s la pornire (%s), sunet in miscare; reiau acelasi canal o data" % (
+			secunde(durata), textPts(video, sunet))
+		return ("reporneste", (AVERT, text))
+
 	def pas(self, pts, pts_sunet=None, blocat=False):
-		"""O citire. pts: PTS-ul video (<= 0 sau None = necitit), pts_sunet la fel, blocat: standby, timeshift sau pauza.
-		-> None (citirile continua) sau (fapta, rand): fapta "gata" (citirile se opresc) sau "reporneste" (canalul se
-		porneste din nou); rand = (nivel, text) de scris in jurnal, sau None."""
+		"""A read. pts: video PTS (<= 0 or None = unread), pts_sunet same, blocked: standby, timeshift or
+		pause. -> None (reads continue) or (action, row): action "ready" (reads stop) or "restart" (channel
+		starts again); row = (level, text) to write to log, or None."""
 		if self.stare is None:
 			return ("gata", None)
 		if blocat:
@@ -182,8 +223,12 @@ class Decizie(object):
 			return ("gata", None)
 		acum = self.ceas()
 		stare = self.stare
+		h7 = self.pornireH7() and stare == ARMAT
+		if h7 and acum - self.t0 >= LIMITA_H7_S:
+			self._gol()
+			return ("gata", None)
 		if self.t_ev is None:
-			if acum - self.t0 < ASTEAPTA_EVENIMENT_S:
+			if h7 or acum - self.t0 < ASTEAPTA_EVENIMENT_S:
 				return None
 			rand = None
 			if stare == URMARIRE:
@@ -192,6 +237,10 @@ class Decizie(object):
 			self._gol()
 			return ("gata", rand)
 		bun = pts is not None and pts > 0
+		if self.verifica_strat and stare == INVATA and (not bun or pts == 0x7fffffff):
+			# Wait for two consecutive valid samples within the existing deadline.
+			self.pts = None
+			bun = False
 		if bun and self.pts is not None and pts != self.pts:
 			self.dovedit = True
 			rand = None
@@ -203,7 +252,20 @@ class Decizie(object):
 		if bun:
 			self.pts = pts
 			self.citiri += 1
+		elif stare == ZAP_DVB:
+			self.citiri = 0
+		if h7:
+			return self._pasH7(acum, pts, pts_sunet)
 		blocat_de = acum - self.t_ev
+		if stare == ZAP_DVB:
+			if acum - self.t0 < PRAG_ZAP_S:
+				return None
+			# One more step for clock delays, but we do not restart on return from a long stall.
+			if self.citiri < MIN_CITIRI or acum - self.t0 > PRAG_ZAP_S + 2 * PAS_MS / 1000.0:
+				self._gol()
+				return ("gata", None)
+			return ("reporneste", (AVERT, "PTS video pe loc dupa %s s de la zap (%s), canal liber cu semnal; "
+				"o singura reluare" % (secunde(acum - self.t0), textPts(pts, pts_sunet))))
 		if stare == URMARIRE:
 			if acum - self.t_repornire < URMARESTE_DUPA_S:
 				return None
@@ -232,11 +294,11 @@ class Decizie(object):
 		return ("reporneste", (AVERT, text + "; canalul pornit din nou singur, o data"))
 
 
-# ------------------------------------------------------------------ legatura cu enigma2 (numai pe receptor)
+# ------------------------------------------------------------------ link with enigma2 (receiver only)
 
 def _refAcum(nav):
-	"""Referinta serviciului pornit acum: intai cea data de serviciu (la evStart Navigation n-a pus-o inca), apoi a lui
-	Navigation. -> text sau None."""
+	"""Reference of service started now: first the one given by service (at evStart Navigation hasn't set it yet), then
+	Navigation's. -> text or None."""
 	try:
 		from enigma import iServiceInformation
 		service = nav.getCurrentService()
@@ -262,7 +324,7 @@ def _standby():
 
 
 def _pauza(service):
-	"""Timeshift pornit sau pauza ceruta de om pe bara canalului."""
+	"""Timeshift started or pause requested by user on channel bar."""
 	try:
 		ts = service and service.timeshift()
 		if ts and ts.isTimeshiftActive():
@@ -278,23 +340,42 @@ def _pauza(service):
 
 
 def _modelPornire():
-	"""Modelul cere ocolirea pentru primul canal dupa pornirea interfetei (MODELE_PORNIRE)."""
+	"""Resolve the image machinebuild and the driver name to the same board."""
 	try:
-		from Components.SystemInfo import BoxInfo
-		return (BoxInfo.getItem("model") or "").strip().lower() in MODELE_PORNIRE
+		from Tools.HardwareInfo import getModelName
+		model = getModelName().strip().lower()
+		if model in ("h7s", "h7c", "zgemmah7"):
+			return "h7"
+		if model in ("zgemmah17combo", "h17combo"):
+			return "h17"
+		return model if model in MODELE_PORNIRE else False
 	except Exception:
 		return False
 
 
-class Legatura(object):
-	"""Ascultatorul din Navigation.dispatchEvent. Probele dau ceasul, temporizatorul, temporizatorul intoarcerii
-	(temporizator_zap), scriitorul jurnalului si daca modelul are ocolirea (pornire)."""
+def _zapOcupat(nav, bara):
+	"""Do not switch channels while another activity needs the tuner."""
+	return (getattr(bara, "timeshift_enabled", False) or
+		getattr(getattr(bara, "session", None), "pipshown", False) or
+		(hasattr(nav, "getRecordings") and bool(nav.getRecordings())))
 
-	def __init__(self, ceas=None, temporizator=None, scrie=None, temporizator_zap=None, pornire=None):
-		self.decizie = Decizie(ceas, _modelPornire() if pornire is None else pornire)
+
+class Legatura(object):
+	"""Listener in Navigation.dispatchEvent. Tests provide the clock, timer, return timer
+	(temporizator_zap), log writer and whether the model has the bypass (startup)."""
+
+	def __init__(self, ceas=None, temporizator=None, scrie=None, temporizator_zap=None, pornire=None, radacina=""):
+		self.meson = None
+		self._stratRaportat = False
+		self.radacina = radacina
+		if os.path.exists(radacina + "/sys/class/video/disable_video"):
+			from Components import HdsIesireMeson
+			if HdsIesireMeson.activ(radacina):
+				self.meson = HdsIesireMeson
+		self.decizie = Decizie(ceas, _modelPornire() if pornire is None else pornire, self.meson is not None)
 		self._temporizator_zap = temporizator_zap
-		self._ref_baza = None         # canalul de baza (obiectul referintei), pentru intoarcerea sigura
-		self._ref_jos = None          # canalul urmator ales de zapDown, pana la intoarcere
+		self._ref_baza = None         # base channel (reference object), for safe return
+		self._ref_jos = None          # next channel chosen by zapDown, until return
 		self.ceas = ceas or time.monotonic
 		self._temporizator = temporizator
 		self._scrie = scrie
@@ -333,22 +414,64 @@ class Legatura(object):
 		from enigma import iPlayableService
 		self.nav = nav
 		if ev == iPlayableService.evStart:
+			self._generatie = getattr(nav, "hdsGeneratieZap", None)
+			self._pid_zap = None
 			self._ceasPornit(self.decizie.laStart(_refAcum(nav)))
+			if self.meson:
+				self._generatieVideo = getattr(nav, "hdsGeneratieZap", None)
+				self._stratInitial = None
 		elif ev == iPlayableService.evEnd:
 			self.decizie.laEnd()
 			self._ceasPornit(False)
-		elif ev == iPlayableService.evVideoSizeChanged:
+		elif ev == iPlayableService.evVideoSizeChanged or ((self.decizie.asteapta_video or self.decizie.stare == INVATA) and ev in (
+				getattr(iPlayableService, "evVideoFramerateChanged", None),
+				getattr(iPlayableService, "evVideoProgressiveChanged", None),
+				getattr(iPlayableService, "evVideoGammaChanged", None))):
+			astepta = self.decizie.asteapta_video
 			self.decizie.laEveniment()
+			if astepta and self.decizie.activ():
+				self._ceasPornit(True)
 
 	def _pasSigur(self):
-		"""Chemat de eTimer: o exceptie de aici ar ajunge in C++ (ePython::call), deci nu iese niciodata."""
+		"""Called by eTimer: an exception from here would reach C++ (ePython::call), so it never exits."""
 		try:
 			self.pas()
 		except Exception as e:
+			if self.decizie.pornireH7():
+				self.decizie.laEnd()
+				self._ceasPornit(False)
 			try:
+				if self.decizie.stare == ZAP_DVB:
+					self.decizie.laEnd()
+					self._ceasPornit(False)
 				print("[HdsImagineDupaPlayer] pas: %r" % (e,))
 			except Exception:
 				pass
+
+	def _verificaVideo(self, service, info, video):
+		"""Use the existing main-service PTS checks, never a new polling loop."""
+		d = self.decizie
+		if d.t_ev is None or not video or video <= 0 or video == 0x7fffffff:
+			self._stratInitial = None
+			return
+		if d.pts is None or self._stratInitial is None:
+			self._stratInitial = self.meson.dezactivareVideo(self.radacina)
+			return
+		# sUser + 40 wraps at 31 bits. Reject discontinuities and stale samples.
+		if not 0 < ((video - d.pts) & 0x7fffffff) <= 180000:
+			return
+		if self._stratRaportat and self._stratInitial == "0":
+			return
+		from enigma import iServiceInformation
+		bara = self._bara()
+		if (not bara or getattr(bara.session, "pipshown", False) or getattr(bara, "timeshift_enabled", False)
+				or _standby() or _pauza(service) or (info.getInfo(iServiceInformation.sVideoPID) or 0) <= 0
+				or self._generatieVideo != getattr(self.nav, "hdsGeneratieZap", None) or _refAcum(self.nav) != d.ref):
+			return
+		interventie, text = self.meson.verificaStratVideo(self._stratInitial, self.radacina)
+		if interventie or not self._stratRaportat:
+			self._rand(AVERT if interventie else INFO, text, d.ref)
+			self._stratRaportat = True
 
 	def pas(self):
 		nav = self.nav
@@ -359,9 +482,30 @@ class Legatura(object):
 		service = nav.getCurrentService()
 		info = service and service.info()
 		video = info.getInfo(iServiceInformation.sUser + INFO_PTS_VIDEO) if info else -2
-		sunet = info.getInfo(iServiceInformation.sUser + INFO_PTS_SUNET) if info else -2
+		if self.meson and info:
+			try:
+				self._verificaVideo(service, info, video)
+			except Exception as e:
+				print("[HdsImagineDupaPlayer] VD1: %r" % (e,))
+		dvb = self.decizie.stare == ZAP_DVB
+		if dvb and self._pid_zap is None and video is not None and video > 0:
+			self._pid_zap = info.getInfo(iServiceInformation.sVideoPID)
+		sunet = info.getInfo(iServiceInformation.sUser + INFO_PTS_SUNET) if info and not dvb else -2
 		ref_text = self.decizie.ref
-		rez = self.decizie.pas(video, sunet, _standby() or _pauza(service))
+		blocat = _standby() or _pauza(service)
+		h7 = self.decizie.pornireH7()
+		if h7:
+			ref = nav.getCurrentlyPlayingServiceReference()
+			bara = self._bara()
+			blocat = (blocat or ref is None or ref.toString() != ref_text or
+				self._generatie != getattr(nav, "hdsGeneratieZap", None) or
+				bara is None or getattr(bara.session, "pipshown", False) or
+				getattr(bara, "timeshift_enabled", False) or bool(nav.getRecordings()))
+			# The size event may have preceded evStart. A known width also
+			# lets the existing post-restart check observe the first frames.
+			if not blocat and info and self.decizie.t_ev is None and (info.getInfo(iServiceInformation.sVideoWidth) or 0) > 0:
+				self.decizie.laEveniment()
+		rez = self.decizie.pas(video, sunet, blocat)
 		if rez is None:
 			return
 		fapta, rand = rez
@@ -372,30 +516,51 @@ class Legatura(object):
 			return
 		ref = nav.getCurrentlyPlayingServiceReference()
 		vpid = info.getInfo(iServiceInformation.sVideoPID) if info else -1
-		if ref is None or vpid is None or vpid <= 0:
+		if ref is None or vpid is None or vpid <= 0 or (h7 and (
+			ref.toString() != ref_text or vpid >= 0x1fff or (info.getInfo(iServiceInformation.sVideoWidth) or 0) <= 0)):
 			self.decizie.laEnd()
 			return
-		self._rand(rand[0], rand[1], ref_text)
+		if dvb:
+			from Components.HdsEcranNegru import poate_relua_fta
+			if (self._pid_zap != vpid or self._generatie != getattr(nav, "hdsGeneratieZap", None) or ref.toString() != ref_text
+					or _refAcum(nav) != ref_text or not poate_relua_fta(service, ref)):
+				self.decizie.laEnd()
+				return
 		if self.decizie.zap:
-			self._zapJos(nav, ref_text)
+			if vpid >= 0x1fff or ref.toString() != ref_text:
+				self.decizie.laEnd()
+				return
+			self._zapJos(nav, ref, rand)
 			return
+		self._rand(rand[0], rand[1], ref_text)
 		self.decizie.marcheazaRepornirea()
+		# The native call can dispatch evStart synchronously. A rejected
+		# request must not label a later manual tune as a recovery.
+		acceptat = False
 		try:
-			nav.playService(ref, checkParentalControl=False, forceRestart=True, adjust=False)
+			acceptat = not nav.playService(ref, checkParentalControl=False, forceRestart=True, adjust=False)
 		except TypeError:
+			if dvb:
+				raise  # The call may already be executed, we do not request two restarts.
+			if h7:
+				raise
 			nav.playService(ref, forceRestart=True)
+		finally:
+			if h7 and not acceptat:
+				self.decizie.repornit = None
 
 	def _bara(self):
 		from Screens.InfoBar import InfoBar
 		return InfoBar.instance
 
-	def _zapJos(self, nav, ref_text):
-		"""Primul canal dupa pornire: canalul urmator (zapDown), PAUZA_ZAP_S s, inapoi (zapUp). O singura data."""
+	def _zapJos(self, nav, baza, rand):
+		"""Try one round trip from the stalled service, while it is still current."""
 		bara = self._bara()
-		if bara is None or not hasattr(bara, "zapDown"):
+		if bara is None or not hasattr(bara, "zapDown") or _zapOcupat(nav, bara):
 			self.decizie.laEnd()
 			return
-		self._ref_baza = nav.getCurrentlyPlayingServiceReference()
+		ref_text = baza.toString()
+		self._rand(rand[0], rand[1], ref_text)
 		self.decizie.marcheazaRepornirea()
 		try:
 			bara.zapDown()
@@ -407,9 +572,11 @@ class Legatura(object):
 		ref = nav.getCurrentlyPlayingServiceReference()
 		jos = ref.toString() if ref is not None else None
 		if not jos or jos == ref_text:
-			self.decizie.repornit = None          # lista are un singur canal: nimic de intors
+			self.decizie.repornit = None          # list has only one channel: nothing to return to
 			return
+		self._ref_baza = baza
 		self._ref_jos = jos
+		self._generatie_jos = getattr(nav, "hdsGeneratieZap", None)
 		if self._temporizator_zap is None:
 			from enigma import eTimer
 			self._temporizator_zap = eTimer()
@@ -417,21 +584,23 @@ class Legatura(object):
 		self._temporizator_zap.start(int(PAUZA_ZAP_S * 1000), True)
 
 	def _zapSus(self):
-		"""Chemat de eTimer (nu arunca): inapoi la canalul de baza, numai daca omul n-a ales altul intre timp."""
+		"""Return only if the temporary tune is still ours and playback is live."""
 		jos, self._ref_jos = self._ref_jos, None
+		baza, self._ref_baza = self._ref_baza, None
 		try:
 			nav = self.nav
 			ref = nav.getCurrentlyPlayingServiceReference() if nav is not None else None
-			if jos is None or ref is None or ref.toString() != jos or _standby():
+			if (jos is None or ref is None or ref.toString() != jos or _standby() or
+					self._generatie_jos != getattr(nav, "hdsGeneratieZap", None) or
+					not self.decizie.repornit or self.ceas() - self.decizie.repornit[1] >= ZAP_MAX_S):
 				self.decizie.repornit = None
 				return
 			bara = self._bara()
-			if bara is None:
+			if bara is None or _zapOcupat(nav, bara) or _pauza(nav.getCurrentService()):
 				self.decizie.repornit = None
 				return
-			baza, self._ref_baza = self._ref_baza, None
 			bara.zapUp()
-			# zapUp muta cursorul listei, nu canalul de baza: daca n-a ajuns pe el, se porneste direct
+			# zapUp moves list cursor, not base channel: if it hasn't reached it, it starts directly
 			acum = nav.getCurrentlyPlayingServiceReference()
 			if baza is not None and (acum is None or acum.toString() != baza.toString()):
 				try:
@@ -450,7 +619,7 @@ _legatura = None
 
 
 def eveniment(nav, ev):
-	"""Din Navigation.dispatchEvent: un eveniment al serviciului principal. Nu arunca niciodata."""
+	"""From Navigation.dispatchEvent: a main service event. Never throws."""
 	global _legatura
 	try:
 		if _legatura is None:

@@ -2,34 +2,34 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# standby_tv_web.py: iesirea HDMI si CEC in interfata web (HdsWebControl), perechea sectiunii „Standby și televizorul”
-# din Setari (Components/HdsStandbyTv.py). Setarile insele sunt in /settings?id=hds_standby_tv (setari_web.py, din
-# data/setup.xml); aici e numai starea, din HdsStandbyTv.stare(), deci nicio a doua logica.
+# standby_tv_web.py: HDMI output and CEC in the web interface (HdsWebControl), counterpart of the "Standby and TV" section
+# in Settings (Components/HdsStandbyTv.py). The settings themselves are in /settings?id=hds_standby_tv (setari_web.py,
+# from data/setup.xml); here is only the status, from HdsStandbyTv.status(), so no second logic.
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat):
-#   GET  /api/standby-tv     {result, in_standby, hdmi: {disponibil, oprita, text, nota}, cec: {disponibil, pornit,
-#                             raspunde, text, nume, nota, telecomanda, activ (true / false / null = nu se stie),
-#                             ultima_tasta, golite, trezire_cale}, ultima_trezire {motiv, cand} (0.8.0 CRW0),
-#                             adresa_fizica};
-#                             cu ?jurnal=1 si cec.jurnal: jurnalul CEC (HdsStandbyTv.jurnalCec: mesajele primite si
-#                             trimise si tastele date mai departe, cu ora), numai la cerere (panoul citeste la 5 s)
-#   GET  /api/remote-tv {result, titlu, despre, coloane, randuri: [{cod, receptor, tv}], panou: [{cod, eticheta}],
-#                             pornita, ...}: tabelul tastelor televizorului (HdsStandbyTv.tabelTaste) si tastele panoului
-#                             "Mai multe taste"; pagina /remote-tv (pagina_resursa, legata in plugin.py) il arata si
-#                             trimite tastele panoului prin /api/remotecontrol, ca telecomanda din web.
-# Panoul principal („Acum pe receptor”): in_panou(pagina) pune sub randul „Standby” randurile „Ieșirea HDMI” si „CEC”
-# (fiecare numai pe un receptor care are intrarea driverului), stilul si citirea la 5 secunde; fara ancorele panoului
-# pagina ramane neschimbata. Sub randul "CEC", nota cu numele aratat de televizor in lista intrarilor HDMI (CEC e
-# deschis pentru nume pe orice receptor care il are) si ora la care l-a cerut televizorul ultima oara.
+# Routes (common gateway of HdsJsonResource: local network, then ?token= or the associated browser
+#   cookie): GET /api/standby-tv {result, in_standby, hdmi: {available, off, text, note}, cec: {available, on,
+#                             responds, text, name, note, remote control, active (true / false / null =
+#                             unknown), ultima_tasta, cleared, trezire_cale}, ultima_trezire {reason, when}
+#                             (0.8.0 CRW0),
+#                             adresa_fizica}; with ?log=1 and cec.log: CEC log (HdsStandbyTv.jurnalCec: received
+#                             and sent messages and keys passed along, with time), only on request (panel reads
+#   at 5 s) GET /api/remote-tv {result, title, about, columns, rows: [{code, receiver, tv}], panel: [{code,
+#                             label}], on, ...}: TV keys table (HdsStandbyTv.tabelTaste) and "More keys" panel keys;
+#                             the /remote-tv page (pagina_resursa, linked in plugin.py) shows it and sends panel
+#                             keys via /api/remotecontrol, like a web remote control. The main panel
+# ("Now on receiver"): in_panou(page) places the "HDMI output" and "CEC" rows under the "Standby" row (each
+# only on a receiver that has the driver input), style and reading at 5 seconds; without panel anchors, the
+# page remains unchanged. Under the "CEC" row, a note with the name shown by the TV in the HDMI input list
+# (CEC is open for names on any receiver that has it) and the time the TV last requested it.
 #
-# FIRUL: render_GET ruleaza pe firul enigma2; o cerere citeste doua fisiere mici din /proc/msp, fara disc si fara
-# retea. Modulul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (T).
+# THREAD: render_GET runs on the enigma2 thread; a request reads two small files from /proc/msp, without disk or
+# network. The module imports nothing from enigma2 on load: PC tests provide their own module (T).
 
 import time
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textul se traduce la afisare cu _t()."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: text is translated at display with _t()."""
 	return text
 
 
@@ -48,7 +48,7 @@ T_NUME_CERUT = N_(u"Numele pe televizor: %s, cerut de televizor la %s.")
 T_TASTE_OPRITE = N_(u"Tastele televizorului: oprite din setări.")
 T_TASTE_ASTEAPTA = N_(u"Tastele televizorului: pornite, nicio tastă primită încă.")
 T_TASTE_ULTIMA = N_(u"Tastele televizorului: ultima, %s, la %s.")
-# ce intrare arata televizorul (HdsStandbyTv: Cec.activ True / False / None), 0.7.5
+# which input the TV shows (HdsStandbyTv: Cec.active True / False / None), 0.7.5
 T_SURSA_NOI = N_(u"Televizorul arată receptorul.")
 T_SURSA_ALTA = N_(u"Televizorul arată altă intrare sau e stins.")
 T_SURSA_NESTIUTA = N_(u"Nu se știe încă ce intrare arată televizorul.")
@@ -62,6 +62,8 @@ MESAJE = {
 	"set_osd_name": N_(u"anunță receptorul"),
 	"report_power_status": N_(u"răspunde televizorului"),
 	"cec_version": N_(u"răspunde televizorului"),
+	"device_vendor_id": N_(u"răspunde televizorului"),
+	"give_device_vendor_id": N_(u"întreabă ce marcă are televizorul"),
 	"feature_abort": N_(u"răspunde televizorului"),
 	"menu_status": N_(u"răspunde televizorului"),
 	"request_active_source": N_(u"întreabă ce intrare arată televizorul"),
@@ -69,7 +71,7 @@ MESAJE = {
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -93,7 +95,7 @@ def _ora(cand):
 
 
 def textHdmi(s):
-	"""(textul randului „Ieșirea HDMI”, nota de sub el) din HdsStandbyTv.stare()."""
+	"""(text of the "HDMI Output" row, note below it) from HdsStandbyTv.stare()."""
 	nota = u""
 	if s.get("ultima_rescriere") and s.get("in_standby"):
 		nota = _t(T_HDMI_RESCRISA) % _ora(s.get("ultima_rescriere"))
@@ -120,7 +122,7 @@ def textCec(s):
 
 
 def notaCec(s):
-	"""Nota de sub randul "CEC": numele aratat de televizor si, daca l-a cerut, ora; apoi tastele televizorului."""
+	"""Note below the "CEC" row: name shown by the TV and, if requested, the time; then the TV keys."""
 	if not s.get("cec_deschis") or not s.get("nume_tv"):
 		return u""
 	if s.get("nume_cerut"):
@@ -134,20 +136,20 @@ def notaCec(s):
 
 
 def notaSursa(s):
-	"""Ce intrare arata televizorul, dupa mesajele CEC: receptorul, alta (sau stins) ori nu se stie inca."""
+	"""What input the TV shows, after CEC messages: the receiver, another (or off), or not yet known."""
 	if "cec_activ" not in s:
 		return u""
 	a = s.get("cec_activ")
 	nota = _t(T_SURSA_NOI if a is True else (T_SURSA_ALTA if a is False else T_SURSA_NESTIUTA))
 	peste = s.get("cec_standby_peste")
 	if peste is not None:
-		# „Standby cand televizorul trece pe alta sursa (CEC)”: cat mai e pana la standby
+		# "Standby when the TV switches to another source (CEC)": time remaining until standby.
 		nota += u" " + _t(T_STANDBY_PESTE) % int(peste)
 	return nota
 
 
 def notaTaste(s):
-	"""Tastele televizorului (setarea "Comanda din telecomanda televizorului"): oprite, pornite fara taste sau ultima."""
+	"""TV keys (setting "Command from TV remote"): off, on without keys, or last."""
 	if "cec_telecomanda" not in s:
 		return u""
 	if not s.get("cec_telecomanda"):
@@ -159,7 +161,7 @@ def notaTaste(s):
 
 
 def stare(T=None, jurnal=False):
-	"""GET /api/standby-tv -> (cod, corp); cu `jurnal`, si jurnalul CEC (cec.jurnal)."""
+	"""GET /api/standby-tv -> (code, body); with `jurnal`, also the CEC log (cec.jurnal)."""
 	M = _st(T)
 	s = M.stare() or {}
 	text, nota = textHdmi(s)
@@ -190,7 +192,7 @@ def stare(T=None, jurnal=False):
 
 
 def _cuJurnal(request):
-	"""?jurnal=1 in cerere."""
+	"""?jurnal=1 in the request."""
 	try:
 		v = (getattr(request, "args", None) or {}).get(b"jurnal") or []
 		return bool(v) and v[0] not in (b"", b"0")
@@ -199,7 +201,7 @@ def _cuJurnal(request):
 
 
 def rute(baza, resource=None, T=None):
-	"""Resursele de sub /api: {nume: resursa}. `baza` e HdsJsonResource din plugin.py."""
+	"""Resources under /api: {name: resource}. `baza` is HdsJsonResource from plugin.py."""
 
 	class StareResource(baza):
 		def render_GET(self, request):
@@ -211,7 +213,7 @@ def rute(baza, resource=None, T=None):
 				return self._eroare(request, _t("Eroare pe receptor."), 500)
 
 	class TabelResource(baza):
-		"""GET /api/remote-tv: tabelul tastelor televizorului (pagina /remote-tv)."""
+		"""GET /api/remote-tv: the TV key table (page /remote-tv)."""
 
 		def render_GET(self, request):
 			try:
@@ -224,14 +226,14 @@ def rute(baza, resource=None, T=None):
 	return {b"standby-tv": StareResource(), b"remote-tv": TabelResource()}
 
 
-# ---------------------------------------------------------------- randurile din panoul principal
+# ---------------------------------------------------------------- rows in the main panel.
 
-# sfarsitul randului "Standby" al panoului, fara textul lui (panoul se traduce in limba receptorului)
+# end of "Standby" row of the panel, without its text (panel is translated into receiver's language)
 ANCORA_HTML = u'<span id="stStandby">-</span></div>'
 ANCORA_CSS = u"</style>"
 ANCORA_JS = u"</script>"
 
-# numele randului, tradus la punere (panoul e deja tradus cand primeste randurile)
+# row name, translated at insertion (the panel is already translated when it receives the rows).
 T_RAND_HDMI = N_(u"Ieșirea HDMI")
 PANOU_HTML = u"""
       <div class="status-linie cu-nota stb-tv ascuns" id="stbHdmiRand"><span>Ieșirea HDMI</span><span class="stb-val" id="stbHdmi">-</span><span class="nota-rand ascuns" id="stbHdmiNota"></span></div>
@@ -270,8 +272,8 @@ actualizeazaStandbyTv();
 
 
 def in_panou(pagina):
-	"""Panoul principal cu randurile „Ieșirea HDMI” si „CEC”: HTML-ul sub randul „Standby”, stilul inainte de primul
-	</style>, scriptul inainte de ultimul </script>. Fara oricare ancora pagina ramane cum e."""
+	"""Main panel with "HDMI Output" and "CEC" rows: HTML under the "Standby" row, style before the first
+	</style>, script before the last </script>. Without any anchor, the page remains as is."""
 	try:
 		if ANCORA_HTML not in pagina or ANCORA_CSS not in pagina or ANCORA_JS not in pagina or "stbHdmiRand" in pagina:
 			return pagina
@@ -286,7 +288,7 @@ def in_panou(pagina):
 		return pagina
 
 
-# ---------------------------------------------------------------- pagina /remote-tv (tastele televizorului)
+# ---------------------------------------------------------------- /remote-tv page (TV keys).
 
 T_PAGINA_TITLU = N_(u"Telecomanda televizorului")
 T_PAGINA_DESPRE = N_(u"Cu SIMPLINK (CEC) pornit pe televizor, tastele telecomenzii televizorului comandă receptorul cât televizorul îl arată. Puterea și volumul rămân ale televizorului.")
@@ -299,7 +301,7 @@ T_NETRIMISA = N_(u"Receptorul nu a primit tasta.")
 
 
 def tabel(T=None):
-	"""GET /api/remote-tv: tabelul tastelor si tastele panoului (pentru pagina)."""
+	"""GET /api/remote-tv: key table and panel keys (for the page)."""
 	M = _st(T)
 	rez = {"result": True, "titlu": _t(T_PAGINA_TITLU), "despre": _t(T_PAGINA_DESPRE),
 		"coloane": [_t(T_COL_RECEPTOR), _t(T_COL_TV)], "panou_text": _t(T_PAGINA_PANOU),
@@ -389,7 +391,7 @@ cerere("/api/remote-tv").then(function(d){ if(d && d.result){ arata(d); } }).cat
 
 
 def pagina_telecomanda(request):
-	"""GET /remote-tv: pagina cu tabelul tastelor televizorului si tastele panoului (aceeasi poarta ca /settings)."""
+	"""GET /remote-tv: page with the TV key table and panel keys (same gate as /settings)."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -413,7 +415,7 @@ def pagina_text(stil, config_pagina):
 
 
 def pagina_resursa(resource):
-	"""Resursa paginii /remote-tv (legata in plugin.py)."""
+	"""Resource for the /remote-tv page (linked in plugin.py)."""
 
 	class PaginaResource(resource.Resource):
 		isLeaf = True
@@ -424,9 +426,9 @@ def pagina_resursa(resource):
 	return PaginaResource()
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 TEXTE_PAGINA = {
 	"html": (
 	),
@@ -437,10 +439,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

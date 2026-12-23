@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .HTMLComponent import HTMLComponent
 from .GUIComponent import GUIComponent
 from .config import KEY_LEFT, KEY_RIGHT, KEY_HOME, KEY_END, KEY_0, KEY_DELETE, KEY_BACKSPACE, KEY_OK, KEY_TOGGLEOW, KEY_ASCII, KEY_TIMEOUT, KEY_NUMBERS, ConfigElement, ConfigText, ConfigPassword
@@ -7,15 +7,15 @@ from enigma import eListbox, eListboxPythonConfigContent, eRCInput, eTimer
 from Screens.MessageBox import MessageBox
 
 
-# HDSatelit: tastatura de pe ecran la orice camp de text. In orice ecran cu ConfigListScreen
-# (Setup din setup.xml si ecranele care nu-si leaga singure OK), OK si tasta TEXT pe un camp de text (ConfigText,
-# ConfigPassword; nu numerele si nu dosarele) deschid Screens/VirtualKeyBoard cu valoarea de acum (la parola goala:
-# valoarea salvata se arata, iar o parola goala lasa parola cum era). Scrierea cu cifrele, ca la SMS, ramane. Ecranele
-# cu OK propriu cheama deschideTastatura(session, element, titlu, gata).
+# HDSatelit: on-screen keyboard for any text field. In any screen with ConfigListScreen (Setup
+# from setup.xml and screens that do not bind OK themselves), OK and TEXT key on a text field (ConfigText, ConfigPassword;
+# not numbers and not folders) open Screens/VirtualKeyBoard with the current value (for empty password: saved value
+# is shown, and an empty password leaves the password as it was). Typing with digits, like SMS, remains. Screens with
+# their own OK call deschideTastatura(session, element, titlu, gata).
 
 def esteTextDeScris(el):
-	"""True pentru un camp de text care se scrie cu tastatura de pe ecran (ConfigText, ConfigPassword, ConfigSearchText),
-	False pentru numere (ConfigNumber), dosare (ConfigDirectory) si restul."""
+	"""True for a text field written with the on-screen keyboard (ConfigText, ConfigPassword, ConfigSearchText), False
+	for numbers (ConfigNumber), folders (ConfigDirectory), and the rest."""
 	clase = [c.__name__ for c in type(el).__mro__]
 	if "ConfigNumber" in clase or "ConfigDirectory" in clase:
 		return False
@@ -23,7 +23,7 @@ def esteTextDeScris(el):
 
 
 def _dinTastatura():
-	"""Ultima tasta a venit de la o tastatura adevarata (Components/HdsTastaturaUsb.py); fara modul, False."""
+	"""Last key came from a real keyboard (Components/HdsTastaturaUsb.py); without module, False."""
 	try:
 		from Components.HdsTastaturaUsb import dinTastatura
 	except ImportError:
@@ -32,8 +32,8 @@ def _dinTastatura():
 
 
 def deschideTastatura(session, el, titlu="", gata=None):
-	"""Tastatura de pe ecran pentru campul `el`. La OK valoarea se pune si notificatorii setarii afla (changed); gata
-	primeste textul (None la iesire fara schimbare). Fereastra cu literele cifrelor se ascunde cat e deschisa."""
+	"""On-screen keyboard for field `el`. On OK, the value is set and setting notifiers are informed (changed); gata
+	receives the text (None on exit without change). The window with digit letters is hidden while open."""
 	from Screens.VirtualKeyBoard import VirtualKeyBoard
 	parola = "ConfigPassword" in [c.__name__ for c in type(el).__mro__]
 	from Components.HdsAsistentaControl import campSecret
@@ -56,11 +56,11 @@ def deschideTastatura(session, el, titlu="", gata=None):
 			except Exception:
 				pass
 		if text is not None and parola and not text:
-			text = None              # parola goala: ramane parola de dinainte
+			text = None              # Empty password: previous password remains
 		if text is not None:
 			el.value = text
 			if parola:
-				# parola scrisa acum: randul o arata in clar pana la salvare (Components/config.ConfigPassword)
+				# Password written now: row shows it in clear until save (Components/config.ConfigPassword)
 				el.scrisa = True
 			try:
 				el.marked_pos = len(el.text)
@@ -84,7 +84,7 @@ class ConfigList(HTMLComponent, GUIComponent, object):
 		self.onSelectionChanged = [ ]
 		self.current = None
 		self.session = session
-		# EST1: chemate la fiecare pornire a ecranului (ConfigListScreen imbraca aici OK-ul hartilor pluginului)
+		# EST1: called at every screen boot (ConfigListScreen wraps plugin map OK here)
 		self.hdsLaPornire = [ ]
 
 	def execBegin(self):
@@ -114,7 +114,7 @@ class ConfigList(HTMLComponent, GUIComponent, object):
 			self.handleKey(KEY_RIGHT)
 
 	def handleKey(self, key, callback=None):
-		# callback (alte imagini): chemat dupa ce setarea a primit tasta (ecranele lor ii dau entryChanged)
+		# Callback (other images): called after the setting received the key (their screens give it entryChanged)
 		selection = self.getCurrent()
 		if selection and len(selection) > 1 and selection[1].enabled:
 			if getattr(selection[1], "isReadOnly", lambda: False)():
@@ -135,7 +135,7 @@ class ConfigList(HTMLComponent, GUIComponent, object):
 	def getCurrent(self, full=True):
 		return self.l.getCurrentSelection()
 
-	# HDSatelit: navigarea cu numele din alte imagini (pluginurile scrise pentru ele le cheama pe self["config"])
+	# HDSatelit: navigation with names from other images (plugins written for them call self["config"])
 	def _muta(self, directie):
 		if self.instance is not None:
 			self.instance.moveSelection(getattr(self.instance, directie))
@@ -170,7 +170,7 @@ class ConfigList(HTMLComponent, GUIComponent, object):
 			self.instance.setSelectionEnable(enabled)
 
 	def enableAutoNavigation(self, enabled):
-		"""La noi lista nativa nu se poate dezlega din Python (vezi MenuList.enableAutoNavigation); se tine alegerea."""
+		"""In our case, the native list cannot be unbound from Python (see MenuList.enableAutoNavigation); the choice is kept."""
 		self.navigareAutomata = bool(enabled)
 
 	def campSecretActual(self):
@@ -197,8 +197,8 @@ class ConfigList(HTMLComponent, GUIComponent, object):
 	GUI_WIDGET = eListbox
 	
 	def selectionChanged(self):
-		# randurile cu al treilea element (getConfigListEntry(text, config, cheie)) sunt tot setari: fara >= 2 ecranele
-		# cu asemenea randuri nu aflau de mutarea cursorului (descrierea ramanea cea a primului rand)
+		# Rows with the third element (getConfigListEntry(text, config, cheie)) are also settings: without >= 2, screens
+		# with such rows did not know about cursor movement (description remained that of the first row)
 		if isinstance(self.current,tuple) and len(self.current) >= 2:
 			self.current[1].onDeselect(self.session)
 		self.current = self.getCurrent()
@@ -213,7 +213,7 @@ class ConfigList(HTMLComponent, GUIComponent, object):
 		instance.selectionChanged.get().append(self.selectionChanged)
 		instance.setContent(self.l)
 		if hasattr(instance, "setScrollMargin"):
-			from Components.Renderer.Listbox import margineDerulare  # aici, nu la incarcare: ConfigList se incarca si fara GUI
+			from Components.Renderer.Listbox import margineDerulare  # Here, not at load: ConfigList loads even without GUI
 			instance.setScrollMargin(margineDerulare())
 	
 	def preWidgetRemove(self, instance):
@@ -249,14 +249,14 @@ class ConfigList(HTMLComponent, GUIComponent, object):
 
 class ConfigListScreen:
 	def __init__(self, list, session = None, on_change = None, fullUI = False, allowDefault = False, **altele):
-		# HDSatelit: fullUI/allowDefault (alte imagini) se primesc; la noi tastele ecranului raman cele de azi, iar
-		# keyDefault (pune valorile implicite) se poate chema de ecran. Mesajele si notificatorii de salvare ca acolo.
+		# HDSatelit: fullUI/allowDefault (other images) are received; in our case, screen keys remain today's,
+		# and keyDefault (sets default values) can be called by the screen. Messages and save notifiers as there.
 		self.fullUI = fullUI
 		self.allowDefault = allowDefault
 		if not isinstance(getattr(self, "onSave", None), type([])):
 			self.onSave = []
-		# API1 (0.8.0): lista de functii la schimbarea randului, ca in OE-Alliance; pluginurile (Blindscan) o parcurg direct.
-		# Lista facuta deja de ecran (inainte de __init__) ramane a lui.
+		# API1 (0.8.0): list of functions on row change, as in OE-Alliance; plugins (Blindscan) traverse it directly. The list
+		# already made by the screen (before __init__) remains its own.
 		if not isinstance(getattr(self, "onChangedEntry", None), type([])):
 			self.onChangedEntry = []
 		self.cancelMsg = _("Really close without saving settings?")
@@ -301,12 +301,12 @@ class ConfigListScreen:
 		
 		if not self.handleInputHelpers in self["config"].onSelectionChanged:
 			self["config"].onSelectionChanged.append(self.handleInputHelpers)
-		# EST1: OK pe un camp de text deschide tastatura si cand harta pluginului ia OK si nu face nimic pe rand
+		# EST1: OK on a text field opens the keyboard even when the plugin map takes OK and does nothing on the row
 		try:
 			self["config"].hdsLaPornire.append(self._imbracaOkStrain)
 		except Exception:
 			pass
-		# temele din alte imagini asaza aici „HelpWindow” (poza tastaturii); numai sub o tema straina (HdsNumeStandard)
+		# Themes from other images place "HelpWindow" (keyboard picture) here; only under a foreign theme (HdsNumeStandard)
 		try:
 			from Components.HdsNumeStandard import adauga
 			from Components.Pixmap import Pixmap
@@ -316,9 +316,9 @@ class ConfigListScreen:
 		self._hdsDescriereTemaStraina()
 
 	def _hdsDescriereTemaStraina(self):
-		"""Temele altor imagini pun pe ecranele de setari „description” (Label), textul randului ales; Obsidian-FHD refuza
-		altfel ecranul tunerului (NimSetup: „component 'description' not found”). Numai sub o tema straina, numai cand
-		ecranul nu are deja unul; se scrie numai cat e tot al nostru (un ecran care isi pune singur „description” il pastreaza)."""
+		"""Other image themes put "description" (Label) on settings screens, the text of the chosen row; Obsidian-FHD otherwise
+		refuses the tuner screen (NimSetup: "component 'description' not found"). Only under a foreign theme, only when the
+		screen does not already have one; it is written only while it is entirely ours (a screen that sets its own "description" keeps it)."""
 		try:
 			from Components.HdsNumeStandard import adauga
 			from Components.Label import Label
@@ -327,7 +327,7 @@ class ConfigListScreen:
 				return
 			self._hdsDescriere = descriere
 			self["config"].onSelectionChanged.append(self._hdsScrieDescriere)
-			# o metoda: GUISkin cheama din onLayoutFinish numai metodele (restul e cod din skin)
+			# A method: GUISkin calls only methods from onLayoutFinish (the rest is skin code)
 			pornire = getattr(self, "onLayoutFinish", None)
 			if isinstance(pornire, list):
 				pornire.append(self._hdsScrieDescriere)
@@ -343,7 +343,7 @@ class ConfigListScreen:
 		except Exception as e:
 			print("[ConfigList] description: %r" % (e,))
 
-	# numele cerute de pluginuri
+	# Names required by plugins
 	def getCurrentEntry(self):
 		cur = self["config"].getCurrent()
 		return cur[0] if cur else ""
@@ -392,7 +392,7 @@ class ConfigListScreen:
 
 	def handleInputHelpers(self):
 		cur = self["config"].getCurrent()
-		# tasta TEXT deschide tastatura pe orice camp de text, si in ecranele fara iconita VKeyIcon (Setup)
+		# TEXT key opens keyboard on any text field, even in screens without VKeyIcon (Setup)
 		self["VirtualKB"].setEnabled(bool(cur is not None and len(cur) > 1 and esteTextDeScris(cur[1])))
 		if self["config"].getCurrent() is not None and len(self["config"].getCurrent()) > 1:
 			if isinstance(self["config"].getCurrent()[1], ConfigText) or isinstance(self["config"].getCurrent()[1], ConfigPassword):
@@ -400,10 +400,10 @@ class ConfigListScreen:
 					self["VirtualKB"].setEnabled(True)
 					self["VKeyIcon"].boolean = True
 				if "HelpWindow" in self:
-					# sub o tema straina HelpWindow e pus de HdsNumeStandard si fara desen (instance None), iar unele campuri n-au help_window:
-					# altfel interfata cadea la deschiderea ecranelor cu camp de text (AGL, 13.11.2026: Setari navigator, Beta tester, IPTV);
-					# ConfigDirectory (un ConfigText) nu-si face niciodata help_window: setarile File Commander, randul "Default folder",
-					# cadeau si sub tema noastra (asistenta 946155, 14.11.2026; in OE-Alliance aceeasi garda, help_window and ...)
+					# Under a foreign theme, HelpWindow is placed by HdsNumeStandard and without drawing (instance None), and some fields lack
+					# help_window: otherwise the interface crashed when opening screens with text fields (AGL, 13.11.2026: Navigator settings,
+					# Beta tester, IPTV); ConfigDirectory (a ConfigText) never makes a help_window: File Commander settings, "Default folder"
+					# row, crashed even under our theme (support 946155, 14.11.2026; in OE-Alliance same guard, help_window and ...)
 					fereastra = getattr(self["config"].getCurrent()[1], "help_window", None)
 					if fereastra is not None and fereastra.instance is not None and self["HelpWindow"].instance is not None:
 						helpwindowpos = self["HelpWindow"].getPosition()
@@ -437,45 +437,45 @@ class ConfigListScreen:
 	def keyOK(self):
 		cur = self["config"].getCurrent()
 		if cur is not None and len(cur) > 1 and esteTextDeScris(cur[1]):
-			# Enter de la o tastatura adevarata: textul se scrie direct in camp, fara tastatura de pe ecran
-			# (Components/HdsTastaturaUsb.py); OK de pe telecomanda o deschide, ca inainte
+			# Enter from a real keyboard: text is written directly in the field, without on-screen keyboard
+			# (Components/HdsTastaturaUsb.py); OK from remote control opens it, as before
 			if _dinTastatura():
 				self["config"].handleKey(KEY_OK)
 				return
-			self.KeyText()           # OK pe un camp de text: tastatura de pe ecran
+			self.KeyText()           # OK on a text field: on-screen keyboard
 			return
-		# FUR: ecranul unui plugin strain care isi leaga singur OK (alta harta a ecranului, activa, cu "ok") il primeste,
-		# ca in OE-Alliance, unde lista de setari ia OK abia dupa hartile ecranului (ConfigListActions, prio 1). Aici
-		# config_actions are prio -1 si lua OK inainte: randurile-buton (ConfigNothing, la noi un ConfigSelection) nu mai
-		# faceau nimic (AIFury: FuryEpg, Wlad forum 948 #2869). Ecranele imaginii si campurile de text raman ca pana acum.
+		# FUR: screen of a foreign plugin that binds its own OK (another active screen map with "ok") receives it, as in
+		# OE-Alliance, where the settings list takes OK only after screen maps (ConfigListActions, prio 1). Here,
+		# config_actions has prio -1 and took OK before: button-rows (ConfigNothing, in our case a ConfigSelection) no
+		# longer did anything (AIFury: FuryEpg, Wlad forum 948 #2869). Image screens and text fields remain as before.
 		try:
 			cedez = ConfigListScreen._okDinListaNoastra(self) and ConfigListScreen._okAlEcranului(self)
 		except Exception:
-			cedez = False   # o copie a metodei fara restul clasei: purtarea de pana acum
+			cedez = False   # A copy of the method without the rest of the class: previous behavior
 		if cedez:
 			return 0
 		from Components.config import ConfigSelection, ConfigBoolean
-		# OK schimba numai valoarea curenta; pagina se salveaza cu VERDE.
+		# OK changes only the current value; page is saved with GREEN.
 		if cur is not None and len(cur) > 1 and isinstance(cur[1], (ConfigSelection, ConfigBoolean)):
 			self["config"].handleKey(KEY_RIGHT)
 			self.__changed()
 			return
 		self["config"].handleKey(KEY_OK)
 
-	# contextele din keymap.xml care leaga tasta OK de actiunea "ok"
+	# Contexts in keymap.xml that bind OK key to "ok" action
 	CONTEXTE_OK = ("OkCancelActions", "OkActions", "OkSaveActions", "SetupActions", "WizardActions", "MsgBoxActions",
 		"InputBoxActions", "MinuteInputActions", "PiPSetupActions", "TeletextActions", "CCcamInfoActions")
 
 	def _okDinListaNoastra(self):
-		"""FUR: True cand keyOK e chemat chiar de harta config_actions (tasta OK ajunsa la ea), nu de codul ecranului:
-		un plugin care leaga OK de keyOK mostenit sau il cheama din handlerul lui (si din cod Cython, fara cadru Python
-		propriu) primeste purtarea de pana acum (valoarea schimbata, tastatura)."""
+		"""FUR: True when keyOK is called by the config_actions map itself (OK key reached it), not by screen code:
+		a plugin that binds OK to inherited keyOK or calls it from its handler (and from Cython code, without its own
+		Python frame) receives previous behavior (changed value, keyboard)."""
 		try:
 			import sys
 			cadru = sys._getframe(2)
 			modul = sys.modules.get("Components.HdsApelLent")
-			# Masurarea dispecerului adauga exact acest apel, fara sa schimbe
-			# proprietarul tastei. Un handler al pluginului ramane handlerul lui.
+			# Dispatcher measurement adds exactly this call, without
+			# changing key owner. A plugin handler remains its own handler.
 			if cadru.f_code is getattr(getattr(modul, "cheama", None), "__code__", None):
 				cadru = cadru.f_back
 			return cadru is not None and cadru.f_locals.get("self") is self.get("config_actions")
@@ -485,14 +485,14 @@ class ConfigListScreen:
 			cadru = None
 
 	def _okAlEcranului(self):
-		"""FUR: True cand ecranul e al unui plugin strain (nu al imaginii: skin.modulImagine) si are, in afara de
-		config_actions, o harta activa care leaga OK ("ok" intr-un context care il primeste): atunci OK e al ei."""
+		"""FUR: True when the screen is of a foreign plugin (not image: skin.modulImagine) and has, besides
+		config_actions, an active map that binds OK ("ok" in a context that receives it): then OK is its own."""
 		try:
 			from skin import modulImagine
 			if modulImagine(self.__class__.__module__) or not hasattr(self, "items"):
 				return False
 			proprii = self.get("config_actions")
-			for nume, harta in list(self.items()):
+			for nume, harta in list(dict.items(self)):
 				if harta is proprii or nume == "config_actions" or not getattr(harta, "enabled", False):
 					continue
 				actiuni = getattr(harta, "actions", None)
@@ -503,12 +503,12 @@ class ConfigListScreen:
 			return False
 		return False
 
-	# EST1 (22.11.2026; Mihai, Octagon SF8008 0.7.7, EStalker "Add Playlist": OK pe "Server URL" nu deschidea tastatura).
-	# Un plugin strain care isi leaga singur OK (harta lui ia OK inaintea config_actions, vezi FUR) si pe un rand de
-	# text nu face nimic lasa omul fara tastatura (ramanea numai tasta TEXT). Functia "ok" a hartilor lui se imbraca la
-	# pornirea ecranului: intai ruleaza a pluginului, neschimbata; daca n-a facut nimic (aceeasi fereastra in fata,
-	# ecranul tot pornit, aceeasi lista, acelasi rand, aceeasi valoare) si randul e un text de scris, se deschide
-	# tastatura de pe ecran, ca la TEXT. Ce face pluginul cu OK (o fereastra, alt rand, alta valoare) ramane al lui.
+	# EST1 (22.11.2026; Mihai, Octagon SF8008 0.7.7, EStalker "Add Playlist": OK on "Server URL" did not open keyboard).
+	# A foreign plugin that binds its own OK (its map takes OK before config_actions, see FUR) and does nothing
+	# on a text row leaves the user without a keyboard (only TEXT key remained). The "ok" function of its maps is
+	# wrapped at screen boot: first the plugin's runs, unchanged; if it did nothing (same window in front, screen
+	# still on, same list, same row, same value) and the row is a text to be written, the on-screen keyboard
+	# opens, as with TEXT. What the plugin does with OK (a window, another row, another value) remains its own.
 	def _imbracaOkStrain(self):
 		try:
 			from skin import modulImagine
@@ -517,7 +517,7 @@ class ConfigListScreen:
 		except Exception:
 			return
 		proprii = (self.get("config_actions"), self.get("VirtualKB"))
-		for nume, harta in list(self.items()):
+		for nume, harta in list(dict.items(self)):
 			if nume in ("config_actions", "VirtualKB") or any(harta is p for p in proprii if p is not None):
 				continue
 			actiuni = getattr(harta, "actions", None)
@@ -527,7 +527,7 @@ class ConfigListScreen:
 			if not callable(f) or getattr(f, "hdsOkTastatura", False):
 				continue
 			if getattr(f, "__func__", None) in (ConfigListScreen.keyOK, ConfigListScreen.KeyText, ConfigListScreen.keySelect, ConfigListScreen.keyText) and getattr(f, "__self__", None) is self:
-				continue      # OK-ul nostru, mostenit: deschide deja tastatura
+				continue      # Our OK, inherited: already opens keyboard
 			actiuni["ok"] = self._okImbracat(f)
 
 	def _okImbracat(self, f):
@@ -537,10 +537,10 @@ class ConfigListScreen:
 			try:
 				inainte = ecran._stareOk()
 			except Exception:
-				inainte = None   # OK-ul pluginului ruleaza oricum, ca pana acum
+				inainte = None   # Plugin's OK runs anyway, as before
 			res = f(*a, **k)
 			if res == 0:
-				return res     # tasta merge mai departe (config_actions -> keyOK)
+				return res     # Key goes further (config_actions -> keyOK)
 			try:
 				if inainte is not None and ecran._stareOk() == inainte:
 					ecran._tastaturaDupaOk()
@@ -552,7 +552,7 @@ class ConfigListScreen:
 		return ok
 
 	def _stareOk(self):
-		"""Ce se vede din ecran inainte si dupa OK-ul pluginului; None cand randul nu e un text de scris."""
+		"""What is seen from the screen before and after plugin's OK; None when the row is not a text to be written."""
 		lista = self["config"]
 		cur = lista.getCurrent()
 		if cur is None or len(cur) < 2 or not esteTextDeScris(cur[1]):
@@ -566,15 +566,15 @@ class ConfigListScreen:
 			len(lista.list or ()), index, id(cur[1]), cur[1].value)
 
 	def _tastaturaDupaOk(self):
-		"""Ce face keyOK al nostru pe un rand de text: Enter de la o tastatura adevarata scrie in camp, OK de pe
-		telecomanda deschide tastatura de pe ecran."""
+		"""What our keyOK does on a text row: Enter from a real keyboard writes in the field, OK from
+		remote control opens on-screen keyboard."""
 		if _dinTastatura():
 			self["config"].handleKey(KEY_OK)
 			return
 		self.KeyText()
 
 	def keyMenu(self):
-		"""MENU: toate valorile unui ConfigSelection, fara salvarea paginii."""
+		"""MENU: all values of a ConfigSelection, without page save."""
 		from Components.config import ConfigSelection
 		cur = self["config"].getCurrent()
 		if cur is None or len(cur) < 2 or not isinstance(cur[1], ConfigSelection) or not cur[1].enabled:
@@ -639,7 +639,7 @@ class ConfigListScreen:
 	# keySave and keyCancel are just provided in case you need them.
 	# you have to call them by yourself.
 	def keySave(self):
-		# notificatorii de salvare (addSaveNotifier, alte imagini) inaintea salvarii
+		# save notifiers (addSaveNotifier, other images) before saving
 		for notifier in list(self.__dict__.get("onSave", ())):
 			notifier()
 		self.saveAll()
@@ -655,15 +655,15 @@ class ConfigListScreen:
 		getattr(self, "cancelConfirmed", self.close)()
 
 	def keyCancel(self):
-		# intreaba cand sunt schimbari; inchiderea trece prin cancelConfirmed (subclasele din alte imagini o suprascriu)
+		# Asks when there are changes; closing goes through cancelConfirmed (subclasses from other images overwrite it)
 		self.closeParameters = ()
 		if self["config"].isChanged():
 			self.session.openWithCallback(self.cancelConfirm, MessageBox, getattr(self, "cancelMsg", None) or _("Really close without saving settings?"))
 		else:
 			getattr(self, "cancelConfirmed", self.close)()
 
-	# HDSatelit: restul API-ului din alte imagini al ecranelor cu setari (pluginurile scrise pentru el le cheama sau le
-	# suprascriu). Iesirea, salvarea si tastele de mai sus merg ca pana acum pe ecranele noastre.
+	# HDSatelit: rest of the API from other images of settings screens (plugins written for it call or
+	# overwrite them). Exit, save, and keys above work as before on our screens.
 	def closeConfigList(self, closeParameters=()):
 		self.closeParameters = closeParameters
 		if self["config"].isChanged():
@@ -716,7 +716,7 @@ class ConfigListScreen:
 		self._tastaSetare(KEY_TOGGLEOW)
 
 	def keyErase(self):
-		# Alte imagini: sterge textul campului; la noi: un camp de text se goleste, restul nu se schimba
+		# Other images: deletes field text; in our case: a text field is cleared, the rest does not change
 		cur = self.getCurrentItem()
 		if cur is not None and esteTextDeScris(cur):
 			cur.setValue("")
@@ -745,7 +745,7 @@ class ConfigListScreen:
 				self[nume].setEnabled(stare)
 
 	def __hartile(self):
-		return [k for k in self.keys() if isinstance(self[k], ActionMap)]
+		return [k for k in dict.keys(self) if isinstance(self[k], ActionMap)]
 
 	def showHelpWindow(self):
 		self.displayHelp(True)
@@ -760,7 +760,7 @@ class ConfigListScreen:
 			fereastra.show() if state else fereastra.hide()
 
 	def noNativeKeys(self):
-		"""Alte imagini: lista nu mai muta singura cursorul (la noi lista nativa ramane legata; se tine alegerea)."""
+		"""Other images: the list no longer moves the cursor by itself (in our case the native list remains bound; the choice is kept)."""
 		self["config"].enableAutoNavigation(False)
 
 	def createSummary(self):

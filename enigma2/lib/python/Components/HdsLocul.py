@@ -2,48 +2,48 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsLocul.py - locul antenei (latitudinea si longitudinea casei): o singura sursa pentru motorul USALS.
+# HdsLocul.py - antenna location (house latitude and longitude): a single source for the USALS motor.
 #
-# Pana la 0.2.4 motorul USALS lucra cu 45,300 N / 23,270 E (valorile implicite din NimManager.py) cand locul nu era
-# scris in Setari tuner. Oricine statea in alt loc primea antena rotita gresit, fara niciun semn.
+# Until 0.2.4 the USALS motor worked with 45,300 N / 23,270 E (default values from NimManager.py) when the location was not
+# written in Tuner settings. Anyone living elsewhere received a wrongly rotated antenna, without any sign.
 #
-# Ce face modulul:
-#   - config.hds_locul e locul unic (miimi de grad, nord si est pozitive) si spune daca e stabilit;
-#   - copiile pe care le citeste nucleul (config.Nims[N] in modul simplu si config.Nims[N].advanced.lnb[M] cu DiSEqC
-#     1.2, NimManager.SecConfigure -> sec.cpp, calculul USALS) le scrie numai acest modul: toate la alegerea locului;
-#     la pornire si la un LNB nou cu DiSEqC 1.2, numai cele care nu au nicio cheie a locului in settings;
-#   - migrarea, o singura data, la prima pornire a versiunii care o aduce (semnul: config.hds_locul.migrat in settings;
-#     FISIER_SEMN e numai o nota pe disc): unde un tuner are motor si cheile locului lipsesc din settings, se scriu
-#     explicit valorile vechi (VECHI), deci antena se misca exact ca inainte. Fara motor, locul ramane nestabilit. O
-#     copie de setari 0.2.4 pusa la loc dupa migrare (aceeasi amprenta, deci acelasi receptor, care folosea valorile
-#     vechi) aduce settings fara semn: migrarea se face din nou si locul ramane cel de pana atunci;
-#   - cu locul nestabilit SecConfigure nu da nucleului satelitii care cer calculul USALS: nicio cale (zap, inregistrare,
-#     scanare, „Mergi la satelit") nu poate roti antena dupa un loc inventat. Pasii, miscarea continua, pozitiile
-#     memorate si limitele nu au nevoie de loc si merg ca inainte;
-#   - tarile si orasele (din GeoNames, CC BY 4.0): toata lumea din 0.8.0, cu numele tarii in limba meniului
-#     (tariAfisate) si cautarea dupa litere (potriveste). Tarile stau in Components/HdsLocuriDate.py (numele lor sunt
-#     msgid), orasele (~76.000 din 0.8.0, LOC2) in FISIER_ORASE, citit numai cand cineva cere orasele unei tari;
-#   - locul aflat dupa adresa de internet (Components/HdsLoculInternet.py) intra tot prin seteaza(), cu sursa
-#     SURSA_INTERNET; cu motor numai dupa confirmare, fara motor automat (LOC2): cat omul nu a
-#     ales singur un oras sau coordonate (automat()), receptorul afla locul singur la pornire si la deschiderea
-#     ecranului; fara internet ramane ultimul loc stiut. Un oras sau coordonatele alese de om opresc asta (mod "ales"),
-#     "Afla locul dupa internet" il porneste iar (mod "internet");
-#   - ecranele deschise afla de un loc nou (scris de pe televizor sau din pagina web) prin laSchimbare(): seteaza() isi
-#     anunta abonatii dupa ce locul e scris.
+# What the module does:
+#   - config.hds_locul is the unique location (thousandths of a degree, north and east positive) and says if it is established;
+#   - The copies read by the kernel (config.Nims[N] in simple mode and config.Nims[N].advanced.lnb[M] with DiSEqC 1.2,
+#     NimManager.SecConfigure -> sec.cpp, USALS calculation) are written only by this module: all at the chosen
+#     location; at boot and for a new LNB with DiSEqC 1.2, only those that have no location key in settings.
+#   - migration, only once, at the first boot of the version that brings it (flag: config.hds_locul.migrated in settings;
+#     FISIER_SEMN is just a note on disk): where a tuner has a motor and location keys are missing from settings, the old
+#     values (OLD) are written explicitly, so the antenna moves exactly as before. Without a motor, the location remains
+#     unset. A 0.2.4 settings copy put back after migration (same fingerprint, so same receiver, which used the old values)
+#     brings settings without the flag: migration is done again and the location remains the previous one;
+#   - With the location unset, SecConfigure does not provide the kernel with satellites requiring USALS calculation: no path (zap,
+#     recording, scan, "Go to satellite") can rotate the antenna based on an invented location. Steps, continuous movement, stored
+#     positions, and limits do not need a location and work as before.
+#   - countries and cities (from GeoNames, CC BY 4.0): everyone from 0.8.0, with the country name in the menu
+#     language (tariAfisate) and search by letters (match). Countries are in Components/HdsLocuriDate.py (their names are
+#     msgid), cities (~76.000 from 0.8.0, LOC2) in FISIER_ORASE, read only when someone asks for a country's cities;
+#   - the location found by internet address (Components/HdsLoculInternet.py) also enters through set(), with source
+#     SURSA_INTERNET; with motor only after confirmation, without motor automatically (LOC2): as long as the
+#     human has not chosen a city or coordinates (automatic()), the receiver finds the location itself at boot and when opening
+#     the screen; without internet it remains the last known location. A city or coordinates chosen by the human stop this ("chosen"
+#     mode), "Find location by internet" starts it again ("internet" mode);
+#   - open screens learn of a new location (written from the TV or web page) through laSchimbare(): seteaza() notifies its
+#     subscribers after the location is written.
 #
-# La import nu se atinge nimic din enigma: config, configfile si nimmanager se iau in functii, ca probele de pe PC sa
-# poata pune obiecte false.
+# On import, nothing from enigma is touched: config, configfile, and nimmanager are taken into functions, so that PC tests
+# can place fake objects.
 import json
 import os
 import unicodedata
 
 FISIER_SEMN = "/etc/enigma2/hds-locul-migrat"
-# pozitia motorului tinuta minte intre porniri (Components/HdsMotorPozitie.py): semn ca motorul a fost folosit
+# Motor position remembered between boots (Components/HdsMotorPozitie.py): sign that the motor has been used.
 FISIER_POZITII = "/etc/enigma2/hds-motor-pozitie.json"
 
 CAMPURI = ("latitude", "latitudeOrientation", "longitude", "longitudeOrientation")
-# valorile implicite de pana la 0.2.4 (NimManager.py, ConfigFloat [45,300] si [23,270], „north" si „east"), in forma
-# scrisa in settings; se scriu numai la migrare, numai unde cheia lipseste
+# Default values up to 0.2.4 (NimManager.py, ConfigFloat [45,300] and [23,270], "north" and "east"), in the form written
+# in settings; written only during migration, only where the key is missing.
 VECHI = {"latitude": "45.300", "latitudeOrientation": "north", "longitude": "23.270", "longitudeOrientation": "east"}
 
 SURSA_TABEL = "tabel"
@@ -62,7 +62,7 @@ def N_(text):
 
 
 def _t(text):
-	"""traducerea enigma2 (functia _ din builtins), sau textul insusi pe PC"""
+	"""the enigma2 translation (the _ function from builtins), or the text itself on PC"""
 	try:
 		return _(text)  # noqa: F821
 	except NameError:
@@ -74,13 +74,13 @@ MESAJ_MISCARE = N_("Antena se rotește acum. Locul se schimbă după ce se opre�
 MESAJ_INREGISTRARE = N_("O înregistrare folosește acum tunerul. Locul se schimbă după ce se termină.")
 MESAJ_LIMITE = N_("Latitudinea se scrie între 0 și 90 de grade, longitudinea între 0 și 180 de grade.")
 MESAJ_ORAS = N_("Orașul ales nu e în tabel.")
-# locul scris de mana departe de tara receptorului, cu o varianta apropiata (emisferele schimbate sau latitudinea cu
-# longitudinea inversate): intrebarea de pe televizor si din pagina web; "Da" scrie varianta, "Nu" scrie ce s-a scris
-# satelitul sub orizont din locul antenei (acelasi calcul ca nucleul, Components/DishMath.py): fara comanda USALS spre el
+# Location written by hand far from the receiver's country, with a close variant (swapped hemispheres or swapped latitude and
+# longitude): the prompt on the TV and web page; "Yes" writes the variant, "No" writes what was written (satellite below the
+# horizon from the antenna's location: same calculation as the kernel, Components/DishMath.py): without a USALS command towards it.
 MESAJ_SUB_ORIZONT = N_("Din locul antenei (%(loc)s), satelitul %(sat)s e sub orizont, deci motorul nu rotește antena spre el. Verifică Locul antenei: emisfera (Nord sau Sud) și partea față de Greenwich (Est sau Vest).")
 MESAJ_DEPARTE = N_("Locul scris (%(scris)s) e departe de %(tara)s. Verifică emisferele, ordinea coordonatelor și cifrele gradelor. Salvez varianta %(propus)s?")
-# ANT0712A (cererea: "Mișcă ce vrei", fara intrebari): in locul intrebarii de mai sus, un rand de informatie;
-# varianta se salveaza singura numai cand e dovedita (locScris), altfel se salveaza ce s-a scris
+# ANT0712A (request: "Move what you want", no questions): instead of the prompt above, an information line;
+# the variant saves itself only when proven (locScris), otherwise what was written is saved
 MESAJ_DEPARTE_ALES = N_("Am salvat %(propus)s în loc de %(scris)s: locul scris e departe de %(tara)s, iar varianta cu emisferele sau coordonatele schimbate e lângă locul de până acum.")
 MESAJ_DEPARTE_INFO = N_("Locul scris (%(scris)s) e departe de %(tara)s. Dacă antena nu nimerește sateliții, verifică emisferele, ordinea coordonatelor și cifrele gradelor (poate %(propus)s).")
 TEXT_NESTABILIT = N_("nestabilit")
@@ -92,11 +92,11 @@ def jurnal(text):
 	print("[HdsLocul] %s" % text)
 
 
-# ---------------------------------------------------------------- setarile
+# ---------------------------------------------------------------- settings
 
 def initConfig():
-	"""config.hds_locul (creat o data). Subsectiunea se leaga de config inainte de campuri, ca fiecare camp sa-si ia
-	valoarea din settings (config.py, ConfigSubsection.__setattr__)."""
+	"""config.hds_locul (created once). The subsection binds to config before the fields, so each field takes its
+	value from settings (config.py, ConfigSubsection.__setattr__)."""
 	from Components.config import config, ConfigSubsection, ConfigYesNo, ConfigInteger, ConfigText
 	if "hds_locul" in config.content.items:
 		return config.hds_locul
@@ -109,7 +109,7 @@ def initConfig():
 	s.oras = ConfigText(default="", fixed_size=False)
 	s.sursa = ConfigText(default="", fixed_size=False)
 	s.migrat = ConfigYesNo(default=False)
-	# "" = omul nu a ales inca nimic (vezi automat()), MOD_INTERNET = locul dupa internet, MOD_ALES = ales de om
+	# "" = the human has not chosen anything yet (see automatic()), MOD_INTERNET = location by internet, MOD_ALES = chosen by human
 	s.mod = ConfigText(default="", fixed_size=False)
 	return s
 
@@ -119,9 +119,9 @@ MOD_ALES = "ales"
 
 
 def automat():
-	"""True cand locul se afla singur dupa internet: omul a ales "Afla locul dupa internet" (mod internet) sau nu a
-	ales inca nimic si locul e nestabilit sau tot de pe internet. Un loc din tabel, scris de mana sau ramas din setarile
-	tunerului de dinainte (migrare, tuner) e al omului: o actualizare nu muta in tacere o antena care merge."""
+	"""True when the location is found automatically via internet: the user chose "Find location via internet" (internet mode) or has
+	not chosen anything yet and the location is unset or still from the internet. A location from the table, written by hand, or remaining
+	from previous tuner settings (migration, tuner) is the user's: an update does not silently move an antenna that is working."""
 	try:
 		s = initConfig()
 		mod = s.mod.value
@@ -136,7 +136,7 @@ def automat():
 
 
 def alegeInternet():
-	"""omul a ales "Afla locul dupa internet": de acum locul se afla singur (si la pornire)"""
+	"""The user chose "Find location via internet": from now on, the location is found automatically (also at boot)."""
 	try:
 		s = initConfig()
 		if s.mod.value != MOD_INTERNET:
@@ -156,7 +156,7 @@ def stabilit():
 
 
 def locul():
-	"""(latitudine, longitudine) in miimi de grad, nord si est pozitive; None cand locul nu e stabilit"""
+	"""(latitude, longitude) in thousandths of a degree, north and east positive; None when the location is not set."""
 	try:
 		s = initConfig()
 		if not s.stabilit.value:
@@ -168,7 +168,7 @@ def locul():
 
 
 def grade():
-	"""(latitudine, longitudine) in grade, nord si est pozitive; None cand locul nu e stabilit"""
+	"""(latitude, longitude) in degrees, north and east positive; None when the location is not set."""
 	l = locul()
 	if l is None:
 		return None
@@ -176,7 +176,7 @@ def grade():
 
 
 def stare():
-	"""tot ce trebuie ecranelor si paginii web (cand setarile nu se pot citi: nestabilit)"""
+	"""Everything needed by screens and the web page (when settings cannot be read: unset)."""
 	l = locul()
 	rez = {"stabilit": l is not None, "tara": "", "tara_nume": "", "oras": "", "sursa": "", "lat": None, "lon": None,
 		"text": textLoc(), "coordonate": ""}
@@ -193,7 +193,7 @@ def stare():
 	return rez
 
 
-# ---------------------------------------------------------------- textele
+# ---------------------------------------------------------------- texts
 
 def _zecimale(sursa):
 	return 2 if sursa in (SURSA_TABEL, SURSA_INTERNET) else 3
@@ -203,25 +203,25 @@ _HDS_GRADE = []
 
 
 def _grade_():
-	"""Components/HdsGrade.py, cautat o singura data (un import cazut costa cat zeci de randuri de lista)"""
+	"""Components/HdsGrade.py, searched only once (a failed import costs as much as dozens of list lines)."""
 	if not _HDS_GRADE:
 		try:
 			from Components import HdsGrade
-		except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+		except ImportError:  # on PC, in tests, Components is actually the module folder.
 			import HdsGrade
 		_HDS_GRADE.append(HdsGrade)
 	return _HDS_GRADE[0]
 
 
 def textCoordonate(lat_mii, lon_mii, zecimale=2, cod=None):
-	"""„44,43 N, 26,11 E" in romana (V pentru vest, ca in Rotirea antenei), „44.43 N, 26.11 W" in engleza: literele si
-	separatorul zecimal ale limbii meniului, din Components/HdsGrade.py, ca pozitiile satelitilor si pagina /antenna/locul.
-	`cod` (limba, HdsGrade.limba()) se da o data pentru o lista lunga (LOC2: SUA are ~8.600 de locuri)"""
+	"""„44,43 N, 26,11 E" in Romanian (V for west, as in Antenna setup), „44.43 N, 26.11 W" in English: the letters and
+	decimal separator of the menu language, from Components/HdsGrade.py, as satellite positions and page /antenna/locul. `cod`
+	(language, HdsGrade.language()) is given once for a long list (LOC2: USA has ~8.600 locations)"""
 	return _grade_().coordonate(int(lat_mii) / 1000.0, int(lon_mii) / 1000.0, zecimale, cod)
 
 
 def textCoordonateLista(orase_):
-	"""coordonatele scrise ale fiecarui oras din [(nume, lat_mii, lon_mii)], cu limba aflata o singura data"""
+	"""the written coordinates of each city from [(name, lat_mii, lon_mii)], with the language found only once"""
 	try:
 		cod = _grade_().limba()
 	except Exception:
@@ -230,12 +230,12 @@ def textCoordonateLista(orase_):
 
 
 def textOrase(orase_):
-	"""[(textul aratat in lista, nume)] pentru orasele unei tari: numele si coordonatele"""
+	"""[(text shown in list, name)] for a country's cities: names and coordinates."""
 	return [(u"%s   (%s)" % (o[0], text), o[0]) for o, text in zip(orase_, textCoordonateLista(orase_))]
 
 
 def textLoc():
-	"""„București, România (44,43 N, 26,11 E)"; „44,430 N, 26,100 E (scris de mână)"; „nestabilit\""""
+	""""Bucharest, Romania (44,43 N, 26,11 E)"; "44,430 N, 26,100 E (entered manually)"; "unset\""""
 	try:
 		s = initConfig()
 	except Exception:
@@ -246,7 +246,7 @@ def textLoc():
 	sursa = s.sursa.value
 	coordonate = textCoordonate(l[0], l[1], _zecimale(sursa))
 	if sursa in (SURSA_TABEL, SURSA_INTERNET) and s.oras.value:
-		# o tara care nu e in tabel (locul dupa internet) se arata cu codul ei; numele, in limba meniului
+		# A country not in the table (location via internet) is shown with its code; name, in the menu language.
 		tara = numeTaraAfisat(s.tara.value)
 		loc = "%s, %s" % (s.oras.value, tara) if tara else s.oras.value
 		return "%s (%s)" % (loc, coordonate)
@@ -255,11 +255,11 @@ def textLoc():
 	return "%s (%s)" % (coordonate, _t(TEXT_MANA))
 
 
-# ---------------------------------------------------------------- tabelul tarilor si oraselor
+# ---------------------------------------------------------------- countries and cities table
 
 _ORDINE = u"aăâbcdefghiîjklmnopqrsștțuvwxyz"
 _RANG = dict((c, i) for i, c in enumerate(_ORDINE))
-# s si t cu sedila (forma veche, din fonturile de dinainte de Unicode 3) sunt literele romanesti cu virgula
+# s and t with cedilla (old form, from pre-Unicode 3 fonts) are the Romanian letters with comma.
 _CEDILA = {u"ş": u"ș", u"Ş": u"Ș", u"ţ": u"ț", u"Ţ": u"Ț"}
 _LIGATURI = {u"ß": u"ss", u"æ": u"ae", u"œ": u"oe", u"ø": u"o", u"ł": u"l", u"đ": u"d", u"ð": u"d", u"ı": u"i",
 	u"þ": u"th"}
@@ -270,16 +270,16 @@ def nfc(text):
 
 
 def curata(text):
-	"""forma NFC, cu ș si ț cu virgula (textele romanesti; in turca sedila e corecta, deci numele oraselor raman cum sunt
-	in tabel)"""
+	"""NFC form, with ș and ț with comma (Romanian texts; in Turkish the cedilla is correct, so city names remain as they are in the
+	table)."""
 	text = unicodedata.normalize("NFC", text or u"")
 	return u"".join(_CEDILA.get(c, c) for c in text)
 
 
 def cheieRomaneasca(text):
-	"""Cheia de sortare dupa alfabetul romanesc: a ă â b ... i î ... s ș t ț ... z. Literele altor limbi cu semne
-	(é, ö, ç, ł...) stau la litera lor de baza si trec dupa ea numai cand restul e la fel. Spatiile, cratimele,
-	apostrofurile si parantezele nu conteaza la prima comparare; cifrele vin inaintea literelor."""
+	"""Sorting key according to the Romanian alphabet: a ă â b ... i î ... s ș t ț ... z. Letters of other languages with
+	signs (é, ö, ç, ł...) stay at their base letter and follow it only when the rest is identical. Spaces, hyphens,
+	apostrophes, and parentheses do not count in the first comparison; digits come before letters."""
 	primar, secundar = [], []
 	for c in curata(text).lower():
 		if c in _RANG:
@@ -311,7 +311,7 @@ _cache = {}
 
 
 def tari():
-	"""[(cod, nume)] in ordinea alfabetica romaneasca"""
+	"""[(code, name)] in Romanian alphabetical order."""
 	if "tari" not in _cache:
 		_cache["tari"] = sorted(((cod, nfc(nume)) for cod, nume in _date().TARI), key=lambda t: cheieRomaneasca(t[1]))
 	return list(_cache["tari"])
@@ -324,15 +324,15 @@ def numeTara(cod):
 	return ""
 
 
-# Toata lumea (LOC1, 26.11.2026; lme, Canada, LinuxSat 163972: "Canada & us are not even listed in the dish location
-# menu"): tabelul are acum fiecare tara cu orase in GeoNames (~245) si ~2900 de orase, deci listele se arata cu numele
-# tarii in limba meniului, in ordinea alfabetica a acelui nume, si se pot cauta dupa litere (Screens/HdsLocul.py,
-# HdsLoculAlegere; pagina /antenna/location).
+# Everyone (LOC1, 26.11.2026; lme, Canada, LinuxSat 163972: "Canada & us are not even listed in the dish location menu"):
+# the table now has every country with cities in GeoNames (~245) and ~2900 cities, so lists are shown with the country name
+# in the menu language, in the alphabetical order of that name, and can be searched by letters (Screens/HdsLocul.py,
+# HdsLoculAlegere; /antenna/location page).
 
 def _limbaMeniului():
 	try:
 		from Components import HdsGrade
-	except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+	except ImportError:  # on PC, in tests, Components is actually the module folder.
 		try:
 			import HdsGrade
 		except ImportError:
@@ -344,9 +344,9 @@ def _limbaMeniului():
 
 
 def faraSemne(text):
-	"""textul pentru cautare: litere mici, fara semne (ă->a, é->e, ß->ss), fara spatii, cratime si apostrofuri, ca
-	"sao", "São" si "SAO" sa se potriveasca; literele altor alfabete raman (chirilice, grecesti). Tinut minte: lista
-	unei tari mari (SUA, ~8.600 de orase) se filtreaza la fiecare tasta."""
+	"""the text for search: lowercase, no signs (ă->a, é->e, ß->ss), no spaces, hyphens and apostrophes, so
+	"sao", "São" and "SAO" match; letters of other alphabets remain (Cyrillic, Greek). Remembered: a large
+	country's list (USA, ~8.600 cities) is filtered at every keypress."""
 	try:
 		return _faraSemneTinut[text]
 	except (KeyError, TypeError):
@@ -363,7 +363,7 @@ _faraSemneTinut = {}
 
 
 def _faraSemne(text):
-	# o singura descompunere NFD pe tot textul (LOC2: de cateva ori mai repede pe listele lungi decat litera cu litera)
+	# A single NFD decomposition on the whole text (LOC2: several times faster on long lists than letter by letter).
 	t = curata(text).lower()
 	if not t.isascii():
 		t = u"".join(_LIGATURI.get(c, c) for c in t)
@@ -373,16 +373,16 @@ def _faraSemne(text):
 
 
 def potriveste(nume, cautat):
-	"""True daca literele cautate (fara semne) sunt in nume; un text gol se potriveste cu orice"""
+	"""True if the searched letters (without signs) are in the name; an empty text matches everything."""
 	c = faraSemne(cautat)
 	return not c or c in faraSemne(nume)
 
 
 def filtreaza(randuri, cautat, nume=lambda r: r):
-	"""randurile al caror nume (functia `nume`) contine literele cautate: intai cele al caror nume incepe cu ele, apoi
-	cele cu un cuvant care incepe cu ele ("york" -> "New York City"), apoi restul, fiecare grup in ordinea de pana atunci
-	(din 0.8.0 lista unei tari are si mii de locuri: "mont" in Canada da intai Mont-Laurier, Montmagny, Montréal...,
-	apoi Deux-Montagnes, apoi Edmonton)"""
+	"""rows whose name (`nume` function) contains the searched letters: first those whose name starts with them, then those
+	with a word that starts with them ("york" -> "New York City"), then the rest, each group in the order from before (from 0.8.0
+	a country's list also has thousands of locations: "mont" in Canada gives first Mont-Laurier, Montmagny, Montréal...,
+	then Deux-Montagnes, then Edmonton)"""
 	c = faraSemne(cautat)
 	if not c:
 		return list(randuri)
@@ -402,27 +402,27 @@ def filtreaza(randuri, cautat, nume=lambda r: r):
 
 
 def cheieAfisare(text, limba=None):
-	"""cheia de sortare a unui nume aratat: alfabetul romanesc in romana, altfel literele fara semne"""
+	"""Sorting key of a shown name: Romanian alphabet in Romanian, otherwise letters without signs."""
 	if (limba or _limbaMeniului()) == "ro":
 		return cheieRomaneasca(text)
 	return (faraSemne(text), text)
 
 
 def numeTaraAfisat(cod):
-	"""numele tarii in limba meniului (traducerea numelui romanesc din tabel); codul cand tara nu e in tabel"""
+	"""Country name in the menu language (translation of the Romanian name from the table); code when the country is not in the table."""
 	nume = numeTara(cod)
 	return _t(nume) if nume else (cod or "")
 
 
 def tariAfisate():
-	"""[(cod, numele in limba meniului)] in ordinea alfabetica a numelui aratat"""
+	"""[(code, name in menu language)] in alphabetical order of the shown name."""
 	limba = _limbaMeniului()
 	lista = [(cod, nfc(_t(nume))) for cod, nume in tari()]
 	return sorted(lista, key=lambda t: cheieAfisare(t[1], limba))
 
 
 def taraImplicita():
-	"""tara aleasa dinainte in liste: cea aleasa ultima data, altfel tara limbii meniului, daca e in tabel"""
+	"""Country chosen previously in lists: the one chosen last time, otherwise the country of the menu language, if in the table."""
 	try:
 		tara = initConfig().tara.value
 		if tara and numeTara(tara):
@@ -439,19 +439,19 @@ def taraImplicita():
 	return ""
 
 
-# Orasele (LOC2, 26.11.2026; pana atunci 35 de orase in Canada si 122 in SUA, prea putine): toate asezarile de
-# cel putin 5000 de locuitori din GeoNames, plus capitalele si resedintele (PPLA, PPLA2) oricat de mici, ~76.000. Ca
-# tuple Python ar fi >10 MB in memorie si ~2 MB de .py incarcat la prima folosire, deci stau intr-un fisier gzip (~0,7 MB)
-# facut de scripturi/locuri/genereaza_locuri.py: antetul are randuri "#..." si unul "#index CC,inceput,sfarsit;..."
-# (octetii fiecarei tari dupa antet), apoi, tara dupa tara, randuri "nume<TAB>lat<TAB>lon" (sutimi de grad), deja in
-# ordinea alfabetica romaneasca. Se citeste numai cand cineva cere orasele unei tari; in memorie raman numai orasele
-# ultimelor TARI_TINUTE tari, nu toata lumea.
+# Cities (LOC2, 26.11.2026; until then 35 cities in Canada and 122 in USA, too few): all settlements of at least
+# 5000 inhabitants from GeoNames, plus capitals and seats (PPLA, PPLA2) no matter how small, ~76.000. As Python tuples
+# it would be >10 MB in memory and ~2 MB of .py loaded at first use, so they stay in a gzip file (~0,7 MB) made by
+# scripts/locations/genereaza_locuri.py: header has "#..." lines and one "#index CC,start,end;..." (bytes of each country
+# after header), then, country by country, "name<TAB>lat<TAB>lon" lines (hundredths of a degree), already in Romanian
+# alphabetical order. It is read only when someone asks for a country's cities; in memory remain only the cities of the
+# last TARI_TINUTE countries, not everyone.
 FISIER_ORASE = "/usr/share/enigma2/hds-locuri.tsv.gz"
 TARI_TINUTE = 3
 
 
 def caleOrase():
-	"""fisierul oraselor: cel din imagine, altfel (pe PC, in probe) data/ din arborele sursei"""
+	"""City file: the one in the image, otherwise (on PC, in tests) data/ from the source tree."""
 	if os.path.exists(FISIER_ORASE):
 		return FISIER_ORASE
 	aici = os.path.dirname(os.path.abspath(__file__))
@@ -463,7 +463,7 @@ def caleOrase():
 
 
 def _citesteOrase(cod, cale=None):
-	"""[(nume, lat_mii, lon_mii)] ale tarii `cod` din fisierul oraselor, in ordinea din fisier; [] cand lipseste"""
+	"""[(name, lat_mii, lon_mii)] of country `cod` from the cities file, in file order; [] when missing"""
 	import gzip
 	try:
 		with gzip.open(cale or caleOrase(), "rb") as f:
@@ -495,8 +495,8 @@ def _citesteOrase(cod, cale=None):
 
 
 def toateOrasele(cale=None):
-	"""(cod, nume, lat_mii, lon_mii) pentru fiecare oras al lumii, dintr-o singura citire a fisierului, fara sa le tina
-	pe toate in memorie (cel mai apropiat oras cand tara nu e in tabel, HdsLoculInternet.pentruLista)"""
+	"""(code, name, lat_mii, lon_mii) for every city in the world, from a single file read, without keeping them
+	all in memory (nearest city when country is not in table, HdsLoculInternet.pentruLista)"""
 	import gzip
 	try:
 		with gzip.open(cale or caleOrase(), "rb") as f:
@@ -523,7 +523,7 @@ _tinute = []
 
 
 def orase(cod):
-	"""[(nume, lat_mii, lon_mii)] ale tarii `cod`, in ordinea alfabetica romaneasca"""
+	"""[(name, lat_mii, lon_mii)] of country `cod`, in Romanian alphabetical order"""
 	cheie = "orase-" + str(cod)
 	if cheie not in _cache:
 		_cache[cheie] = _citesteOrase(cod)
@@ -534,7 +534,7 @@ def orase(cod):
 
 
 def gasesteOras(cod, nume):
-	"""(lat_mii, lon_mii) sau None"""
+	"""(lat_mii, lon_mii) or None"""
 	nume = nfc(nume)
 	for n, lat, lon in orase(cod):
 		if n == nume:
@@ -542,7 +542,7 @@ def gasesteOras(cod, nume):
 	return None
 
 
-# ---------------------------------------------------------------- copiile din config.Nims
+# ---------------------------------------------------------------- copies from config.Nims
 
 def _camp(sectiune, nume):
 	try:
@@ -565,9 +565,9 @@ def _esteFloat(el):
 
 
 def grupuriConfig():
-	"""[(nume, sectiune, motor)] pentru fiecare loc din config.Nims unde stau coordonatele: tunerul de satelit insusi
-	(modul simplu; campurile exista pe orice tuner DVB-S) si fiecare LNB avansat care le are (DiSEqC 1.2). `motor` =
-	tunerul chiar trimite comenzi de motor din aceste coordonate (simplu „positioner"; LNB 1.2 folosit de un satelit)."""
+	"""[(name, section, motor)] for each location in config.Nims where coordinates reside: the satellite tuner itself
+	(simple mode; fields exist on any DVB-S tuner) and every advanced LNB that has them (DiSEqC 1.2). `motor` = the
+	tuner actually sends motor commands from these coordinates (simple "positioner"; LNB 1.2 used by a satellite)."""
 	from Components.config import config
 	rez = []
 	nims = config.content.items.get("Nims")
@@ -600,12 +600,12 @@ def grupuriConfig():
 
 
 def areMotor():
-	"""Motor configurat, inclusiv LNB 1.2 cu pozitii memorate, pe oricare tuner."""
+	"""Motor configured, including LNB 1.2 with stored positions, on any tuner."""
 	return any(motor for _nume, _sectiune, motor in grupuriConfig())
 
 
 def _cheiScrise(sectiune):
-	"""{camp: textul din settings} pentru cheile locului care sunt in settings"""
+	"""{field: text from settings} for location keys that are in settings."""
 	rez = {}
 	for camp in CAMPURI:
 		el = _camp(sectiune, camp)
@@ -620,10 +620,10 @@ def _inFloat(mii):
 
 
 def _scrieGrup(sectiune, lat_mii, lon_mii, salveaza=True):
-	"""Cele 4 campuri ale unei copii. Cu salveaza, si save(): coordonatele (altele decat implicitul neutru 0,000) intra
-	in settings la urmatorul configfile.save(); orientarile egale cu implicitul raman implicite, ca in restul
-	setarilor. Fara save_forced: un save_forced ramas pe element ar scrie in settings si valoarea pusa inapoi de
-	„Configurare LNB" la „Revino" (HdsLnbAplicare), care trebuie sa lipseasca."""
+	"""The 4 fields of a copy. With save, and save(): coordinates (other than the neutral default 0,000) enter settings
+	at the next configfile.save(); orientations equal to the default remain default, like in the rest of the
+	settings. Without save_forced: a save_forced left on an element would write to settings the value put back by
+	"LNB Configuration" at "Return" (HdsLnbAplicare), which must be missing."""
 	valori = {"latitude": _inFloat(lat_mii), "latitudeOrientation": "north" if lat_mii >= 0 else "south",
 		"longitude": _inFloat(lon_mii), "longitudeOrientation": "east" if lon_mii >= 0 else "west"}
 	for camp in CAMPURI:
@@ -636,10 +636,10 @@ def _scrieGrup(sectiune, lat_mii, lon_mii, salveaza=True):
 
 
 def umpleGrup(sectiune):
-	"""O copie noua (un LNB trecut acum pe DiSEqC 1.2, NimManager.configDiSEqCModeChanged): cu locul stabilit si fara
-	nicio cheie a locului in settings, ia locul unic, numai in memorie (ca un implicit): pe disc ajunge prin cine salveaza
-	LNB-ul (Setari tuner, Configurare LNB) sau la pornirea urmatoare (sincronizeaza). Asa o proba nepastrata din
-	„Configurare LNB" nu lasa nimic in settings. Cu locul nestabilit nu se schimba nimic."""
+	"""A new copy (an LNB switched now to DiSEqC 1.2, NimManager.configDiSEqCModeChanged): with the location set and without
+	any location key in settings, it takes the unique location, only in memory (like a default): it reaches the disk through whoever
+	saves the LNB (Tuner Settings, LNB Configuration) or at the next boot (synchronize). Thus, an unsaved test from
+	"LNB Configuration" leaves nothing in settings. With the location unset, nothing changes."""
 	try:
 		l = locul()
 		if l is None or _cheiScrise(sectiune):
@@ -649,11 +649,11 @@ def umpleGrup(sectiune):
 		jurnal("copia noua a locului: %r" % (e,))
 
 
-# ---------------------------------------------------------------- migrarea (o singura data)
+# ---------------------------------------------------------------- migration (one-time)
 
 def miiDinText(text):
-	"""textul unui ConfigFloat din settings -> miimi de grad. Partea de dupa punct sunt miimile scrise fara zerouri in
-	fata (config.py, ConfigSequence.tostring): „45.300" = 45,300, iar „44.30" = 44,030, nu 44,30."""
+	"""Text of a ConfigFloat from settings -> thousandths of a degree. The part after the dot are the thousandths written without
+	leading zeros (config.py, ConfigSequence.tostring): "45.300" = 45,300, and "44.30" = 44,030, not 44,30."""
 	parti = str(text).strip().split(".")
 	grade_ = int(parti[0])
 	mii = int(parti[1]) if len(parti) > 1 and parti[1] else 0
@@ -661,7 +661,7 @@ def miiDinText(text):
 
 
 def coordonateGrup(valori):
-	"""{camp: text} cu toate cele 4 campuri -> (lat_mii, lon_mii) semnate"""
+	"""{field: text} with all 4 fields -> (lat_mii, lon_mii) flagged"""
 	lat = miiDinText(valori["latitude"])
 	lon = miiDinText(valori["longitude"])
 	if valori["latitudeOrientation"] == "south":
@@ -672,11 +672,11 @@ def coordonateGrup(valori):
 
 
 def planMigrare(grupuri, pozitii_exista):
-	"""Planul migrarii, fara nimic din enigma. `grupuri`: [{"nume", "motor": bool, "scrise": {camp: text}}] (scrise =
-	cheile locului care sunt in settings). Intoarce {"scrie": [(nume, camp, text)], "locul": (lat_mii, lon_mii) sau
-	None}: numai grupurile cu motor primesc cheile lipsa, cu valorile vechi; locul unic e al primului grup cu motor (ce
-	folosea nucleul pana acum); fara motor, dar cu pozitii de motor tinute minte, locul unic e cel vechi; altfel None
-	(nestabilit)."""
+	"""Migration plan, without anything from enigma. `grupuri`: [{"name", "motor": bool, "written": {field: text}}] (written =
+	location keys that are in settings). Returns {"write": [(name, field, text)], "location": (lat_mii, lon_mii) or None}: only
+	groups with motor receive missing keys, with old values; the unique location is that of the first group with motor (what the
+	kernel used until now); without motor, but with remembered motor positions, the unique location is the old one; otherwise
+	None (unset)."""
 	scrie = []
 	loc = None
 	for g in grupuri:
@@ -698,7 +698,7 @@ def planMigrare(grupuri, pozitii_exista):
 
 
 def pozitiiExista(fisier=None):
-	"""True daca fisierul pozitiei motorului (HdsMotorPozitie) are vreun tuner: motorul a fost folosit pe receptor"""
+	"""True if the motor position file (HdsMotorPozitie) has any tuner: the motor has been used on the receiver."""
 	try:
 		with open(fisier or FISIER_POZITII, "rb") as f:
 			date = json.loads(f.read().decode("utf-8"))
@@ -709,8 +709,8 @@ def pozitiiExista(fisier=None):
 
 
 def migrat():
-	"""Numai semnul din settings hotaraste: settings venit dintr-o copie mai veche (fara semn) se migreaza din nou, cu
-	valorile vechi, ca si la prima pornire. Fisierul e doar rezerva cand config nu se poate citi."""
+	"""Only the flag in settings decides: settings coming from an older copy (without flag) are migrated again, with the
+	old values, just like at the first boot. The file is only a backup when config cannot be read."""
 	try:
 		s = initConfig()
 		return bool(s.migrat.value)
@@ -745,8 +745,8 @@ def _puneLocul(s, loc, tara, oras, sursa):
 
 
 def migreaza():
-	"""Migrarea propriu-zisa, pe elementele din config (vezi planMigrare). Se noteaza in settings si in FISIER_SEMN,
-	abia dupa ce settings e scris."""
+	"""Actual migration, on config elements (see planMigrare). Noted in settings and in FISIER_SEMN, only
+	after settings is written."""
 	s = initConfig()
 	grupuri = grupuriConfig()
 	intrare = [{"nume": nume, "motor": motor, "scrise": _cheiScrise(sectiune)} for nume, sectiune, motor in grupuri]
@@ -772,8 +772,8 @@ def migreaza():
 
 
 def _preiaDinTuner(s):
-	"""Locul nestabilit, dar un tuner cu motor are coordonatele scrise explicit in settings (o copie de setari mai
-	veche pusa la loc dupa migrare): acelea sunt alese de om, deci devin locul unic."""
+	"""Location unset, but a tuner with a motor has coordinates written explicitly in settings (an older settings copy restored
+	after migration): those are chosen by the user, so they become the unique location."""
 	for _nume, sectiune, motor in grupuriConfig():
 		if not motor:
 			continue
@@ -785,7 +785,7 @@ def _preiaDinTuner(s):
 		valori["latitude"], valori["longitude"] = scrise["latitude"], scrise["longitude"]
 		loc = coordonateGrup(valori)
 		if loc == (0, 0):
-			# implicitul neutru scris cumva explicit nu e un loc ales de om
+			# The neutral default written somehow explicitly is not a location chosen by the user.
 			continue
 		_puneLocul(s, loc, "", "", SURSA_TUNER)
 		_salveazaSettings()
@@ -795,7 +795,7 @@ def _preiaDinTuner(s):
 
 
 def sincronizeaza():
-	"""Copiile fara nicio cheie a locului in settings iau locul unic (locul stabilit). Intoarce cate s-au scris."""
+	"""Copies without any location key in settings take the unique location (set location). Returns how many were written."""
 	l = locul()
 	if l is None:
 		return 0
@@ -809,8 +809,8 @@ def sincronizeaza():
 
 
 def laPornire():
-	"""Chemata din NimManager.InitNimManager, dupa ce config.Nims e complet si inainte de SecConfigure: migrarea (o
-	data), locul luat din coordonatele scrise ale unui tuner cu motor (cand e nestabilit), copiile fara chei."""
+	"""Called from NimManager.InitNimManager, after config.Nims is complete and before SecConfigure: migration (once),
+	location taken from the written coordinates of a tuner with a motor (when unset), copies without keys."""
 	try:
 		s = initConfig()
 		if not migrat():
@@ -823,7 +823,7 @@ def laPornire():
 		jurnal("pornirea: %r" % (e,))
 
 
-# ---------------------------------------------------------------- alegerea locului
+# ---------------------------------------------------------------- location selection
 
 def _miscareInCurs():
 	try:
@@ -835,9 +835,9 @@ def _miscareInCurs():
 
 
 def _inregistrareInCurs():
-	"""True cat merge o inregistrare (sau lista lor nu se poate citi): sec.update() schimba LNB-urile nucleului si uita
-	pozitia motorului, deci nu se face sub o inregistrare (aceeasi regula ca la comenzile motorului si la Configurare
-	LNB)"""
+	"""True while a recording is running (or their list cannot be read): sec.update() changes the kernel's LNBs and forgets
+	the motor position, so it is not done during a recording (same rule as for motor commands and LNB
+	Configuration)."""
 	try:
 		import NavigationInstance
 		nav = NavigationInstance.instance
@@ -852,8 +852,8 @@ def _inregistrareInCurs():
 
 
 def _actualizeazaSec():
-	"""nucleul primeste copiile noi (si, cu locul stabilit, satelitii USALS). sec.update() uita pozitia motorului pe
-	toate tunerele (sec.cpp:1020-1021): urmatorul acord trimite din nou comanda, acum cu locul cel bun."""
+	"""The kernel receives the new copies (and, with the location set, USALS satellites). sec.update() forgets the motor position
+	on all tuners (sec.cpp:1020-1021): the next tuning sends the command again, now with the correct location."""
 	try:
 		from Components.NimManager import nimmanager
 		nimmanager.sec.update()
@@ -868,13 +868,13 @@ _revizieLoc = 0
 
 
 def revizie():
-	"""Alegerea locului din acest proces; invalideaza rezultatele internet intarziate."""
+	"""Location choice from this process; invalidates delayed internet results."""
 	return _revizieLoc
 
 
 def laSchimbare(functie):
-	"""`functie()` se cheama dupa fiecare loc scris cu seteaza(), de oriunde vine (ecranul de pe televizor, pagina web):
-	ecranul deschis isi arata singur locul nou. Cine se aboneaza se si dezaboneaza (nuMaiAscultaLaSchimbare)."""
+	"""`functie()` is called after every location written with set(), from wherever it comes (TV screen, web page): the
+	open screen shows the new location itself. Whoever subscribes also unsubscribes (nuMaiAscultaLaSchimbare)."""
 	if functie not in _ascultatori:
 		_ascultatori.append(functie)
 
@@ -885,7 +885,7 @@ def nuMaiAscultaLaSchimbare(functie):
 
 
 def _anunta():
-	"""fiecare abonat primeste anuntul; unul care cade nu-i opreste pe ceilalti"""
+	"""Each subscriber receives the announcement; one that crashes does not stop the others."""
 	for functie in list(_ascultatori):
 		try:
 			functie()
@@ -894,8 +894,8 @@ def _anunta():
 
 
 def seteaza(lat_mii, lon_mii, tara="", oras="", sursa=SURSA_MANA, actualizeaza_sec=True):
-	"""Locul nou: locul unic, toate copiile din config.Nims, settings scris, nucleul la zi. (True, "") sau (False,
-	motivul pentru om). Dupa ce locul e scris, abonatii (laSchimbare) afla."""
+	"""New location: unique location, all copies in config.Nims, settings written, kernel up to date. (True, "") or (False, reason
+	for human). After the location is written, subscribers (laSchimbare) find out."""
 	try:
 		lat_mii, lon_mii = int(lat_mii), int(lon_mii)
 	except (TypeError, ValueError):
@@ -909,7 +909,7 @@ def seteaza(lat_mii, lon_mii, tara="", oras="", sursa=SURSA_MANA, actualizeaza_s
 	global _revizieLoc
 	s = initConfig()
 	_puneLocul(s, (lat_mii, lon_mii), tara, oras, sursa)
-	# locul dupa internet tine felul "internet"; orice loc ales de om (tabel, de mana) opreste aflarea singura
+	# Location via internet keeps "internet" type; any location chosen by the user (table, by hand) stops automatic finding.
 	s.mod.value = MOD_INTERNET if sursa == SURSA_INTERNET else MOD_ALES
 	s.mod.save()
 	for _nume, sectiune, _motor in grupuriConfig():
@@ -923,16 +923,16 @@ def seteaza(lat_mii, lon_mii, tara="", oras="", sursa=SURSA_MANA, actualizeaza_s
 	return True, ""
 
 
-# Locul scris de mana, judecat dupa tara receptorului (ROT, 14.11.2026, asistenta 681415, Turcia): omul alesese corect
-# Sultanbeyli din tabel, apoi a scris de mana "30,000 S, 41,000 V" si "41,000 S, 29,000 V" (numerele bune, emisferele
-# schimbate cu sagetile, prima data si latitudinea cu longitudinea inversate, ordinea din Setarile tunerului altor
-# imagini). USALS a trimis antena spre capatul cursei, iar ecranul spunea mereu ca se misca. Un loc mai departe de
-# PRAG_DEPARTE_KM de orice oras al tarii din tabel, cu o varianta apropiata, se intreaba inainte de scriere.
+# Hand-written location, judged by receiver country (ROT, 14.11.2026, assistance 681415, Turkey): the human had chosen
+# Sultanbeyli correctly from the table, then wrote by hand "30,000 S, 41,000 W" and "41,000 S, 29,000 W" (good numbers,
+# hemispheres swapped with arrows, first time and latitude with longitude swapped, order from other images' Tuner settings).
+# USALS sent the antenna to the end of the travel, and the screen kept saying it was moving. A location further than
+# PRAG_DEPARTE_KM from any city of the country in the table, with a close variant, is prompted before writing.
 PRAG_DEPARTE_KM = 800
 
 
 def _distantaKm(lat1, lon1, lat2, lon2):
-	"""distanta pe glob (formula haversinus, raza medie 6371 km), coordonatele in grade"""
+	"""Distance on the globe (haversine formula, mean radius 6371 km), coordinates in degrees."""
 	import math
 	f1, f2 = math.radians(lat1), math.radians(lat2)
 	df, dl = f2 - f1, math.radians(lon2 - lon1)
@@ -941,8 +941,8 @@ def _distantaKm(lat1, lon1, lat2, lon2):
 
 
 def taraVerificare():
-	"""Tara dupa care se judeca un loc scris de mana: cea aleasa ultima data din tabel, altfel tara limbii meniului
-	(NimManager.taraReceptorului); "" cand niciuna nu are orase in tabel."""
+	"""Country by which a hand-written location is judged: the one chosen last time from the table, otherwise the menu language
+	country (NimManager.taraReceptorului); "" when none has cities in the table."""
 	try:
 		tara = initConfig().tara.value
 		if tara and orase(tara):
@@ -960,10 +960,10 @@ def taraVerificare():
 
 
 def variantaPotrivita(lat_mii, lon_mii, tara=None):
-	"""Pentru un loc scris de mana: (lat_mii, lon_mii) ale variantei cu emisferele schimbate sau cu latitudinea si
-	longitudinea inversate care e aproape de tara (cel mult PRAG_DEPARTE_KM de un oras al ei din tabel), cand locul scris
-	e departe de toate orasele ei; altfel None (locul pare bun, tara nu se stie sau nicio varianta nu se potriveste:
-	omul poate fi chiar in alta tara)."""
+	"""For a handwritten location: (lat_mii, lon_mii) of the variant with swapped hemispheres or inverted latitude and
+	longitude that is close to the country (at most PRAG_DEPARTE_KM from one of its cities in the table), when the handwritten location
+	is far from all its cities; otherwise None (the location seems good, the country is unknown, or no variant matches: the
+	user might be in another country)."""
 	tara = taraVerificare() if tara is None else tara
 	lista = orase(tara) if tara else []
 	if not lista:
@@ -976,8 +976,8 @@ def variantaPotrivita(lat_mii, lon_mii, tara=None):
 	if departe(lat_mii, lon_mii) <= PRAG_DEPARTE_KM:
 		return None
 	variante = set()
-	# O cifra a gradelor poate fi de fapt prima zecimala (162,340 -> 16,234).
-	# Numai propunere explicita, numai daca locul initial este departe de tara.
+	# A digit of the degrees might actually be the first decimal (162,340 -> 16,234).
+	# Only an explicit suggestion, only if the initial location is far from the country.
 	redus_lat = int(round(lat_mii / 10.0))
 	redus_lon = int(round(lon_mii / 10.0))
 	for a, b in ((lat_mii, lon_mii), (lon_mii, lat_mii), (redus_lat, lon_mii),
@@ -997,8 +997,8 @@ def variantaPotrivita(lat_mii, lon_mii, tara=None):
 
 
 def intrebareDeparte(lat_mii, lon_mii, tara=None):
-	"""(textul intrebarii, (lat_mii, lon_mii) propuse) pentru televizor si web, sau (None, None) cand nu e nimic de
-	intrebat"""
+	"""(question text, proposed (lat_mii, lon_mii)) for TV and web, or (None, None) when there is nothing
+	to ask."""
 	tara = taraVerificare() if tara is None else tara
 	v = variantaPotrivita(lat_mii, lon_mii, tara)
 	if v is None:
@@ -1008,17 +1008,17 @@ def intrebareDeparte(lat_mii, lon_mii, tara=None):
 
 
 def locScris(lat_mii, lon_mii, tara=None, acum=None):
-	"""Un loc scris de mana, fara intrebare (ANT0712A): (lat_mii, lon_mii de salvat, randul de informatie sau "").
-	Acelasi pe televizor (Locul antenei, Setari tuner) si in pagina web.
-	- locul scris e bun (aproape de tara, ori tara nu se stie, ori nicio varianta nu se potriveste): el, fara rand;
-	- DOVEDIT (varianta se salveaza singura): exista varianta apropiata de tara (variantaPotrivita: locul scris e la
-	  peste PRAG_DEPARTE_KM de orice oras al tarii, varianta la cel mult atat) SI varianta e la cel mult PRAG_DEPARTE_KM
-	  de locul salvat acum, cand acela e stabilit si vine din tabel, de pe internet sau scris de mana (nu migrat). Asa
-	  omul care isi scrie din nou mai exact acelasi loc, cu emisferele schimbate sau cu latitudinea si longitudinea
-	  inversate (ROT, 14.11.2026: Sultanbeyli ales din tabel, apoi "41,000 S, 29,000 V"), primeste varianta buna;
-	- altfel ce s-a scris, cu randul care spune varianta (omul poate fi chiar in alta tara); la fel cand locul de acum e
-	  chiar varianta salvata data trecuta si omul scrie din nou acelasi lucru (si-a vazut randul si stie ce scrie).
-	`acum`: (lat_mii, lon_mii, sursa) ale locului salvat acum (probele); implicit cele din setari."""
+	"""A handwritten location, without a question (ANT0712A): (lat_mii, lon_mii to save, info row or ""). The
+	same on TV (Antenna location, Tuner settings) and on the web page.
+	- The written location is good (close to the country, or the country is unknown, or no variant matches): it, without a row.
+	- PROVEN (the variant saves itself): there is a variant close to the country (variantaPotrivita: the written location is more
+	  than PRAG_DEPARTE_KM from any city in the country, the variant is at most that far) AND the variant is at most PRAG_DEPARTE_KM from
+	  the currently saved location, when that is established and comes from the table, from the internet, or is handwritten (not
+	  migrated). This way, a user who writes the same location again more accurately, with swapped hemispheres or inverted latitude
+	  and longitude (ROT, 14.11.2026: Sultanbeyli chosen from the table, then "41,000 S, 29,000 W"), receives the good variant.
+	- otherwise what was written, with the row that says the variant (the human can even be in another country); same when the current
+	  location is the very variant saved last time and the human writes the same thing again (saw their row and knows what they are
+	writing). `acum`: (lat_mii, lon_mii, source) of the location saved now (tests); implicit those from settings."""
 	lat_mii, lon_mii = int(lat_mii), int(lon_mii)
 	tara = taraVerificare() if tara is None else tara
 	v = variantaPotrivita(lat_mii, lon_mii, tara)
@@ -1032,8 +1032,8 @@ def locScris(lat_mii, lon_mii, tara=None, acum=None):
 			acum = (l[0], l[1], initConfig().sursa.value) if l is not None else None
 		except Exception:
 			acum = None
-	# locul de acum chiar varianta, scrisa de mana: omul a vazut randul "Am salvat..." si scrie iar ce scrisese, deci
-	# locul lui e chiar acela (s-a mutat in alta tara); se salveaza ce a scris, altfel nu si-l mai putea pune niciodata
+	# Current location is the variant, handwritten: the user saw the "Saved..." row and writes again what they had written, so their
+	# location is indeed that (they moved to another country); what they wrote is saved, otherwise they could never set it again.
 	reluat = acum is not None and acum[2] == SURSA_MANA and (int(acum[0]), int(acum[1])) == (int(v[0]), int(v[1]))
 	if (acum is not None and not reluat and acum[2] in (SURSA_TABEL, SURSA_INTERNET, SURSA_MANA)
 			and _distantaKm(v[0] / 1000.0, v[1] / 1000.0, acum[0] / 1000.0, acum[1] / 1000.0) <= PRAG_DEPARTE_KM):
@@ -1042,14 +1042,14 @@ def locScris(lat_mii, lon_mii, tara=None, acum=None):
 
 
 def seteazaOras(tara, oras):
-	"""locul din tabel: (True, "") sau (False, motivul)"""
+	"""Location from the table: (True, "") or (False, reason)."""
 	loc = gasesteOras(tara, oras)
 	if loc is None:
 		return False, _t(MESAJ_ORAS)
 	return seteaza(loc[0], loc[1], tara, nfc(oras), SURSA_TABEL)
 
 
-# ---------------------------------------------------------------- miscarile care cer locul
+# ---------------------------------------------------------------- actions requiring location
 
 def _nims():
 	from Components.config import config
@@ -1057,10 +1057,10 @@ def _nims():
 
 
 def cereLoc(slot, orbital=None):
-	"""True daca acordul tunerului `slot` pe `orbital` (sau pe oricare satelit, cu orbital=None) ar roti antena cu
-	calculul USALS, adica dupa loc. Aceeasi regula ca SecConfigure (NimManager.py): simplu „positioner" = toti
-	satelitii; avansat = LNB cu DiSEqC 1.2 si „Use usals" pe satelit, sau LNB-urile „toti satelitii" 34-36 (33 fara
-	usals merge pe pozitia memorata)."""
+	"""True if tuning the `slot` tuner to `orbital` (or any satellite, with orbital=None) would rotate the antenna using the
+	USALS calculation, i.e., based on the location. Same rule as SecConfigure (NimManager.py): simple "positioner" = all
+	satellites; advanced = LNB with DiSEqC 1.2 and "Use usals" on the satellite, or LNBs "all satellites" 34-36 (33 without usals
+	works on the memorized position)."""
 	try:
 		nim = _nims()[slot]
 		mod = nim.configMode.value
@@ -1100,8 +1100,8 @@ def cereLoc(slot, orbital=None):
 
 
 def refuzUsals(slot, orbital=None):
-	"""textul refuzului cand o miscare USALS ar porni cu locul nestabilit sau spre un satelit sub orizont din locul
-	antenei, altfel None"""
+	"""Refusal text when a USALS movement would start with an unset location or toward a satellite below the horizon from the antenna
+	location, otherwise None."""
 	if stabilit():
 		if orbital is not None and not vizibilDinLoc(orbital) and cereLoc(slot, int(orbital)):
 			return textSubOrizont(orbital)
@@ -1112,20 +1112,20 @@ def refuzUsals(slot, orbital=None):
 
 
 def gradeOrbital(orbital):
-	"""pozitia orbitala (0..3599, vestul peste 1800) in grade, est pozitiv"""
+	"""orbital position (0..3599, west over 1800) in degrees, east positive"""
 	orbital = int(orbital)
 	return (orbital - 3600) / 10.0 if orbital > 1800 else orbital / 10.0
 
 
 def elevatieDinLoc(orbital, loc=None):
-	"""elevatia satelitului `orbital` din locul antenei (grade, cu refractia, ca nucleul: Components/DishMath.py), sau
-	None cand locul nu e stabilit"""
+	"""Elevation of the `orbital` satellite from the antenna location (degrees, with refraction, like the core: Components/DishMath.py), or
+	None when the location is not set."""
 	loc = locul() if loc is None else loc
 	if loc is None:
 		return None
 	try:
 		from Components import DishMath
-	except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+	except ImportError:  # on PC, in tests, Components is actually the module folder.
 		import DishMath
 	try:
 		return DishMath.elevation(gradeOrbital(orbital) % 360.0, loc[0] / 1000.0, (loc[1] / 1000.0) % 360.0)
@@ -1134,9 +1134,9 @@ def elevatieDinLoc(orbital, loc=None):
 
 
 def vizibilDinLoc(orbital, loc=None):
-	"""True cand satelitul e deasupra orizontului din locul antenei sau cand locul nu se stie (atunci hotaraste regula
-	locului nestabilit); False numai cand locul e stabilit si satelitul e sub orizont (ar fi si peste arcul vizibil al
-	motorului, Components/HdsMotorPlafon.py)"""
+	"""True when the satellite is above the horizon from the antenna location or when the location is unknown (then the unset location
+	rule decides); False only when the location is set and the satellite is below the horizon (it would also be over the motor's
+	visible arc, Components/HdsMotorPlafon.py)."""
 	e = elevatieDinLoc(orbital, loc)
 	return e is None or e >= 0.0
 
@@ -1152,8 +1152,8 @@ def textSubOrizont(orbital, loc=None):
 
 
 def blocatDeOrizont(orbital):
-	"""True daca satelitul `orbital` nu se poate prinde fiindca e sub orizont din locul stabilit: cel putin un tuner l-ar
-	prinde cu motorul USALS si niciun tuner nu il prinde fara USALS (antena fixa, pozitie memorata); ca blocatDeLoc."""
+	"""True if satellite `orbital` cannot be caught because it is below the horizon from the established location: at least one tuner
+	would catch it with USALS motor and no tuner catches it without USALS (fixed antenna, memorized position); like blocatDeLoc."""
 	if not stabilit() or vizibilDinLoc(orbital):
 		return False
 	try:
@@ -1178,8 +1178,8 @@ def blocatDeOrizont(orbital):
 
 
 def blocatDeLoc(orbital):
-	"""True daca satelitul `orbital` nu se poate prinde acum numai fiindca locul nu e stabilit: cel putin un tuner l-ar
-	prinde cu motorul USALS si niciun tuner nu il prinde fara loc (antena fixa, pozitie memorata)."""
+	"""True if the `orbital` satellite cannot be received now only because the location is not set: at least one tuner would receive
+	it with the USALS motor and no tuner receives it without a location (fixed antenna, memorized position)."""
 	if stabilit():
 		return False
 	try:
@@ -1204,7 +1204,7 @@ def blocatDeLoc(orbital):
 
 
 def orbitalDinReferinta(ref):
-	"""pozitia orbitala (0..3599) a unui serviciu DVB-S din referinta lui (namespace >> 16), sau None"""
+	"""Orbital position (0..3599) of a DVB-S service from its reference (namespace >> 16), or None."""
 	try:
 		text = ref.toString() if hasattr(ref, "toString") else str(ref)
 		campuri = text.split(":")
@@ -1217,15 +1217,15 @@ def orbitalDinReferinta(ref):
 	return orbital
 
 
-# Gradele din "Coordonatele antenei" tastate ca la calculator (LOC, 14.11.2026, orion_bilo, LinuxSat comment7467, GigaBlue
-# UHD Quad 4K Pro). ConfigFloat (ConfigSequence, config.py) scrie fiecare cifra pe o pozitie fixa a campului de grade (2
-# pozitii la latitudine, 3 la longitudine). In ordinea veche omul scria "030" pe primul rand (latitudinea): "03" si zeroul in
-# zecimale, deci "zeroul din fata nu intra, numai la coada". Cu longitudinea pe primul rand ramanea capcana mai rea: "30"
-# dadea 3 pe sute (300, strans la 180), apoi 100, adica 100 E, fara niciun semn. Aici cifrele gradelor se aduna ca la
-# calculator: "30" si "030" dau 30; "41" si "041" dau 41 la latitudine; campul trece singur la zecimale cand mai
-# are 3 cifre sau cand inca o cifra ar trece peste maxim (90 sau 180). Zecimalele raman pe pozitii, ca pana acum.
-# DREAPTA din grade sare la zecimale, STANGA din zecimale intoarce la inceputul gradelor; la intoarcerea pe rand se
-# incepe iar de la grade. Setarile tunerului (NimManager, ConfigFloat 0..359) nu se schimba.
+# Degrees from "Antenna coordinates" typed like on a calculator (LOC, 14.11.2026, orion_bilo, LinuxSat comment7467, GigaBlue UHD
+# Quad 4K Pro). ConfigFloat (ConfigSequence, config.py) writes each digit on a fixed position of the degree field (2 positions
+# for latitude, 3 for longitude). In the old order, the user wrote "030" on the first row (latitude): "03" and the zero in decimals,
+# so "the leading zero doesn't enter, only at the end". With longitude on the first row, a worse trap remained: "30" gave 3 on
+# hundreds (300, clamped to 180), then 100, i.e., 100 E, without any sign. Here, degree digits add up like on a calculator:
+# "30" and "030" give 30; "41" and "041" give 41 for latitude; the field switches to decimals by itself when it has
+# 3 digits left or when one more digit would exceed the maximum (90 or 180). Decimals remain in place, as before. RIGHT
+# from degrees jumps to decimals, LEFT from decimals returns to the beginning of degrees; upon returning to the row,
+# it starts from degrees again. Tuner settings (NimManager, ConfigFloat 0..359) do not change.
 _CLASA_GRADE = []
 
 
@@ -1241,7 +1241,7 @@ def _clasaGrade():
 			self.hdsDupaGrade = False
 
 		def hdsLatime(self):
-			"""cate pozitii are campul gradelor pe ecran (2 pentru 90, 3 pentru 180)"""
+			"""How many positions the degree field has on the screen (2 for 90, 3 for 180)."""
 			return len(str(self.limits[0][1]))
 
 		def handleKey(self, key):
@@ -1303,7 +1303,7 @@ def _clasaGrade():
 
 
 def campGrade(maxim, valoare_mii):
-	"""campul de grade al ecranului "Coordonatele antenei": `maxim` 90 (latitudinea) sau 180 (longitudinea), valoarea
-	absoluta in miimi de grad; [grade, miimi] ca ConfigFloat, cu gradele tastate ca la calculator"""
+	"""Degree field of the "Antenna coordinates" screen: `maximum` 90 (latitude) or 180 (longitude), absolute value in thousandths
+	of a degree; [degrees, thousandths] as ConfigFloat, with degrees typed like on a calculator."""
 	valoare_mii = abs(int(valoare_mii))
 	return _clasaGrade()(default=[valoare_mii // 1000, valoare_mii % 1000], limits=[(0, int(maxim)), (0, 999)])

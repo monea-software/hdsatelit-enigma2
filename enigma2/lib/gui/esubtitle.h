@@ -67,6 +67,7 @@ public:
 	/* everything off the screen now (a jump in the film, a stop, another subtitle file); with the translation on, the
 	   display queue too */
 	void clearPage();
+	void showSpoken(const std::string &text);
 	/* Snapshot of currently displayed text belonging to this subtitle window, on the UI thread.
 	 * Bitmap pages and previews in other windows are never returned. */
 	static std::string getWebText(eWidget *parent);
@@ -194,6 +195,10 @@ public:
 	                        base_ms + per_char_ms per letter of the shown translation, between min_ms and max_ms
 	                        (default 700, 60, 1500, 7000).
 	     prefetchText(page, delay_ms)  a teletext page that arrived before its PTS (the DVB service). */
+	static void setSpeechHandler(SWIG_PYOBJECT(ePyObject) handler, int hide);
+#ifndef SWIG
+	static void prepareSpeech(const std::string &text);
+#endif
 	static void setTranslationHandler(SWIG_PYOBJECT(ePyObject) handler);
 	static void setTranslationMode(int under);
 	static void setTranslationWait(int ms);
@@ -290,7 +295,12 @@ private:
 	void showDvbBitmap();
 
 	/* translation of the text pages (see setTranslationHandler) */
-	static ePyObject s_translation_handler;
+	static ePyObject s_translation_handler, s_speech;
+	static bool s_hide;
+	static eSubtitleWidget *s_speaking;
+	void expirePage();
+	bool m_preview = false;
+	static void speech(const std::vector<eTextElement> &elements, int mode);
 	static int s_translation_generation;
 	static int s_translation_under;
 	static int s_translation_wait_ms;

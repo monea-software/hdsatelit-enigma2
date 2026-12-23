@@ -205,6 +205,18 @@ void eWidget::invalidate(const gRegion &region)
 	root->m_desktop->invalidate(res, this, target_layer);
 }
 
+	/* VIT2212A (22.12.2026): inside a window that is not shown, show() and hide() of a child change nothing on the screen (its
+	   visible region is already empty) and are only remembered in m_vis: the regions of the whole window are made again when it is
+	   shown. Without this check every one of them recalculated the clip regions of ALL the windows: at a channel change from the
+	   list, the icons of the hidden bar cost ~80 ms on Zgemma H8.2H SE with the Pro theme. */
+bool eWidget::insideHidden() const
+{
+	for (const eWidget *p = m_parent; p; p = p->m_parent)
+		if (!(p->m_vis & wVisShow))
+			return true;
+	return false;
+}
+
 void eWidget::show()
 {
 	if (m_vis & wVisShow)
@@ -213,6 +225,8 @@ void eWidget::show()
 	m_vis |= wVisShow;
 //	eDebug("show widget %p", this);
 	notifyShowHide();
+	if (insideHidden())
+		return;
 
 		/* TODO: optimize here to only recalc what's required. possibly merge with hide. */
 	eWidget *root = this;
@@ -257,6 +271,8 @@ void eWidget::hide()
 	if (!(m_parent || m_desktop))
 		return;
 	notifyShowHide();
+	if (insideHidden())
+		return;
 
 		/* TODO: optimize here to only recalc what's required. possibly merge with show. */
 	eWidget *root = this;

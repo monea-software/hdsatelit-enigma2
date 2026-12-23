@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Cititor de disc independent de ABI/FUSE. Sursa se deschide exclusiv O_RDONLY.
+"""Disk reader independent of ABI/FUSE. Source opens exclusively O_RDONLY.
 
-Semnaturile sunt indicii; numai geometria si lanturile verificate permit export.
-Starea si numele originale se pastreaza exclusiv pe suportul destinatie.
+Signatures are hints; only verified geometry and chains allow export. Original
+state and names are kept exclusively on the destination media.
 """
 import errno
 import hashlib
@@ -16,6 +16,7 @@ import struct
 import zlib
 
 LOT = 1024 * 1024
+PARTE = 256 * LOT
 
 
 def _(text):
@@ -38,6 +39,17 @@ def u64(b, p):
 	return struct.unpack_from("<Q", b, p)[0]
 
 
+class _SpatiuInsuficient(OSError):
+	"""Only the capacity estimate may defer a file, never an actual write error."""
+
+
+def _prioritar(cale):
+	ext = os.path.splitext(cale[-1])[1].lower()
+	return ext in (".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".heic", ".pdf", ".doc",
+		".docx", ".xls", ".xlsx", ".csv", ".txt", ".odt", ".ods") or any(
+		n.lower() in ("call", "samsung") for n in cale[:-1])
+
+
 class Sursa:
 	def __init__(self, cale):
 		self.cale = os.path.realpath(cale)
@@ -48,8 +60,13 @@ class Sursa:
 			self.sector = 512
 			if self.bloc:
 				import fcntl
-				self.marime = struct.unpack("=Q", fcntl.ioctl(self.fd, 0x80081272, bytes(8)))[0]
-				self.sector = struct.unpack("=I", fcntl.ioctl(self.fd, 0x1268, bytes(4)))[0]
+				# BLKGETSIZE64 encodes userspace size_t, even with time64, but returns u64.
+				# MIPS also has different _IOC_READ and _IOC_NONE direction bits.
+				mips = os.uname().machine.startswith("mips")
+				size_request = (0x40001272 if mips else 0x80001272) | (struct.calcsize("P") << 16)
+				sector_request = 0x20001268 if mips else 0x1268
+				self.marime = struct.unpack("=Q", fcntl.ioctl(self.fd, size_request, bytes(8)))[0]
+				self.sector = struct.unpack("=I", fcntl.ioctl(self.fd, sector_request, bytes(4)))[0]
 			elif stat.S_ISREG(self.info.st_mode):
 				self.marime = self.info.st_size
 			else:
@@ -73,7 +90,7 @@ class Sursa:
 	def citeste(self, poz, n):
 		if poz < 0 or n < 0 or poz + n > self.marime:
 			raise OSError(errno.EIO, _("Citirea depășește sursa."))
-		# Un singur cititor pe obiect; seek/read functioneaza si pe PC Windows.
+		# A single reader per object; seek/read works on Windows PC too.
 		os.lseek(self.fd, poz, os.SEEK_SET)
 		b = os.read(self.fd, n)
 		if len(b) != n:
@@ -88,7 +105,7 @@ class Sursa:
 		h = hashlib.sha256()
 		h.update(str((self.marime, self.sector)).encode("ascii"))
 		if self.bloc:
-			# /dev inode si major/minor se pot schimba la reconectare; serialul nu.
+			# /dev inode and major/minor can change on reconnection; the serial does not.
 			device = os.path.basename(self.cale)
 			for name in ("device/serial", "device/wwid", "wwid"):
 				try:
@@ -98,7 +115,7 @@ class Sursa:
 					pass
 		else:
 			h.update(str(cheie).encode("ascii"))
-		# Esantion distribuit, plus mtime pentru imagini; nu pretinde hash integral.
+		# Distributed sample, plus mtime for images; does not claim full hash.
 		if not self.bloc:
 			h.update(str((actual.st_size, actual.st_mtime_ns)).encode("ascii"))
 		for p in sorted({min(max(0, self.marime - 4096), self.marime * i // 16) for i in range(17)}):
@@ -136,6 +153,53 @@ def _gpt(s, lba):
 			raise ValueError("GPT_PARTITION")
 		parts.append([a * s.sector, (z + 1) * s.sector])
 	return {"partitii": parts, "rezerva": u64(b, 32)}
+
+
+def _checksumNume(short):
+	checksum = 0
+	for char in short[:11]:
+		checksum = (((checksum & 1) << 7) + (checksum >> 1) + char) & 255
+	return checksum
+
+
+def _urmaDirector(b, pos, end, maximum):
+	"""Read consecutive LFN slots as evidence only, even after a directory end marker."""
+	first = b[pos]
+	deleted = first == 0xe5
+	if not deleted and not 0x41 <= first <= 0x54:
+		return None
+	pieces = []
+	for i in range(21):
+		p = pos + 32 * i
+		if p + 32 > end:
+			return None
+		x = b[p:p + 32]
+		if x[11] != 15:
+			break
+		if x[12] or u16(x, 26) or x[13] != b[pos + 13]:
+			return None
+		if x[0] != (first if deleted or not i else first - 64 - i):
+			return None
+		pieces.append(x[1:11] + x[14:26] + x[28:32])
+	else:
+		return None
+	if not pieces or x[11] & 0xd8 != 16 or u32(x, 28) or not x[0] or (x[0] == 0xe5) != deleted:
+		return None
+	if not deleted and (len(pieces) != first - 64 or _checksumNume(x) != b[pos + 13]):
+		return None
+	cluster = (u16(x, 20) << 16 | u16(x, 26)) & 0x0fffffff
+	if not 2 <= cluster <= maximum:
+		return None
+	try:
+		name = b"".join(reversed(pieces)).decode("utf-16le")
+	except UnicodeError:
+		return None
+	name, _, padding = name.partition("\0")
+	if padding.strip("\uffff") or not name or name in (".", "..") or len(name.encode("utf-16le")) > 510:
+		return None
+	if any(ord(ch) < 32 or ch in '/\\:*?"<>|\uffff' for ch in name):
+		return None
+	return {"nume": name, "cluster": cluster, "sters": deleted, "recuperat": False}
 
 
 class Fat:
@@ -214,7 +278,7 @@ class Fat:
 				if size is not None and count * self.cb < size:
 					raise ValueError("FAT_SHORT_CHAIN")
 				return
-			# Brent: detectie de cicluri cu memorie constanta si o citire FAT/pas.
+			# Brent: cycle detection with constant memory and one FAT read/step.
 			if n == tortoise:
 				raise ValueError("FAT_CHAIN")
 			distance += 1
@@ -227,7 +291,7 @@ class Fat:
 			raise ValueError("FAT_CLUSTER")
 		return self.s.citeste(self.baza + self.data + (c - 2) * self.cb, self.cb)
 
-	def director(self, start, root_brut=False):
+	def director(self, start, root_brut=False, pozitii=False):
 		lfn, check, expected = [], None, 0
 		clusters = (start,) if root_brut else self.lant(start)
 		for c in clusters:
@@ -248,9 +312,7 @@ class Fat:
 						continue
 					lfn.insert(0, x[1:11] + x[14:26] + x[28:32]); expected -= 1
 					continue
-				checksum = 0
-				for char in x[:11]:
-					checksum = (((checksum & 1) << 7) + (checksum >> 1) + char) & 255
+				checksum = _checksumNume(x)
 				short = x[:8].decode("cp437").rstrip() + (("." + x[8:11].decode("cp437").rstrip()) if x[8:11].strip() else "")
 				name = short
 				if lfn and expected == 0 and checksum == check:
@@ -263,8 +325,21 @@ class Fat:
 					continue
 				if any(ch in name for ch in ("/", "\\", "\0")) or any(ord(ch) < 32 for ch in name):
 					continue
-				yield {"nume": name, "cluster": (u16(x, 20) << 16 | u16(x, 26)) & 0x0fffffff,
+				entry = {"nume": name, "cluster": (u16(x, 20) << 16 | u16(x, 26)) & 0x0fffffff,
 					"marime": u32(x, 28), "director": bool(x[11] & 16)}
+				if pozitii:
+					entry["pozitie"] = self.baza + self.data + (c - 2) * self.cb + p
+				yield entry
+
+
+def _problemeExt(rez):
+	if any(not e["root_valid"] for e in rez["ext"]):
+		rez["probleme"].append("EXT_ROOT_INVALID")
+	# A stale backup alone is not a reason to block a working volume.
+	if any(not e["root_valid"] and e.get("index_jurnal_valid") is False for e in rez["ext"]):
+		rez["probleme"].append("EXT_JOURNAL_INDEX_INVALID")
+	rez["probleme"] = sorted(set(rez["probleme"]))
+	rez["suspect"] = bool(rez["probleme"])
 
 
 def diagnostic(s, oprire=None):
@@ -306,8 +381,6 @@ def diagnostic(s, oprire=None):
 				e = _ext(s, base + 1024)
 				if e:
 					rez["ext"].append(e)
-					if not e["root_valid"]:
-						rez["probleme"].append("EXT_ROOT_INVALID")
 			boot = s.citeste(base, min(512, s.marime - base))
 			if len(boot) == 512 and (boot[82:90] == b"FAT32   " or boot[0] in (0xeb, 0xe9) and u16(boot, 22) == 0 and u32(boot, 36)):
 				try:
@@ -316,8 +389,8 @@ def diagnostic(s, oprire=None):
 					rez["probleme"].extend(f.probleme)
 				except ValueError as e:
 					rez["probleme"].append(str(e))
-		# Copii de rezerva uzuale, inclusiv grup343; recunoasterea cere geometrie
-		# si descriptori coerenti. Scanarea completa ramane in Recuperare.pas.
+		# Common backups, including grup343; recognition requires geometry
+		# and coherent descriptors. Full scan remains in Recovery.pas.
 		for base in candidates:
 			for bs in (1024, 2048, 4096):
 				for group in (1, 3, 5, 7, 9, 25, 27, 49, 81, 125, 243, 343):
@@ -327,10 +400,7 @@ def diagnostic(s, oprire=None):
 					e = _ext(s, pos)
 					if e and e["baza"] == base and e not in rez["ext"]:
 						rez["ext"].append(e)
-						if not e["root_valid"]:
-							rez["probleme"].append("EXT_ROOT_INVALID")
-	rez["probleme"] = sorted(set(rez["probleme"]))
-	rez["suspect"] = bool(rez["probleme"])
+	_problemeExt(rez)
 	return rez
 
 
@@ -350,6 +420,8 @@ def textDiagnostic(d):
 		parts.append(_("Tabela GPT este incompletă sau nu trece verificarea CRC."))
 	if "GPT_BACKUP_MISSING" in d["probleme"]:
 		parts.append(_("Copia de rezervă GPT lipsește."))
+	if "EXT_JOURNAL_INDEX_INVALID" in d["probleme"]:
+		parts.append(_("Rădăcina și indexul jurnalului ext sunt invalide."))
 	if "MBR_GEOMETRY" in d["probleme"]:
 		parts.append(_("Tabela MBR indică partiții în afara discului."))
 	if any(p in d["probleme"] for p in ("FAT_ROOT", "FAT_ROOT_CHAIN")):
@@ -357,12 +429,16 @@ def textDiagnostic(d):
 	if "SOURCE_UNREADABLE" in d["probleme"]:
 		parts.append(_("Discul nu poate fi citit; montarea cu scriere a fost refuzată."))
 	if d["suspect"]:
-		parts.append(_("Păstrează originalul numai pentru citire. Recuperarea salvează pe alt suport; nu este o copie integrală."))
+		parts.append(_("Păstrează originalul numai pentru citire. Exportul fișierelor nu este o copie integrală. Pentru toate sectoarele, alege „Copiază tot discul”."))
 	else:
 		parts.append(_("Structurile verificate nu arată incompatibilități. Integritatea tuturor fișierelor nu este dovedită."))
 	for ext in d.get("ext", []):
-		parts.append(_("Superbloc ext de rezervă: rădăcină goală sau invalidă; sistemul nu este recuperat.") if not ext["root_valid"] else
+		if not ext["root_valid"] and ext.get("index_jurnal_valid") is False:
+			continue
+		msg = (_("Superbloc ext de rezervă: rădăcină goală sau invalidă; sistemul nu este recuperat.") if not ext["root_valid"] else
 			_("Superbloc ext coerent; existența fișierelor și recuperarea lor nu sunt dovedite."))
+		if msg not in parts:
+			parts.append(msg)
 	return " ".join(parts)
 
 
@@ -388,7 +464,7 @@ def altaDestinatie(s, destinatie):
 
 
 def _salveaza(cale, data):
-	# Checkpointul apartine exclusiv directorului nou al recuperarii.
+	# The checkpoint belongs exclusively to the new recovery directory.
 	import tempfile
 	fd, tmp = tempfile.mkstemp(prefix=".stare-", dir=os.path.dirname(cale))
 	with os.fdopen(fd, "w", encoding="utf-8") as f:
@@ -409,6 +485,26 @@ def _sincronizeazaDosar(cale):
 			os.fsync(fd)
 		finally:
 			os.close(fd)
+
+
+def _indexJurnal(s, b, base, bs, blocks):
+	# Only inspect the first level of a backed-up internal journal extent tree.
+	# A plausible child header says nothing about the actual journal contents.
+	if not (u32(b, 92) & 4 and u32(b, 224) and b[253] == 1 and u16(b, 268) == 0xf30a):
+		return None
+	count, capacity, depth = struct.unpack_from("<HHH", b, 270)
+	if not depth or not 1 <= count <= capacity <= 4 or depth > 5:
+		return None
+	for i in range(count):
+		p = 280 + i * 12
+		child = u32(b, p + 4) | u16(b, p + 8) << 32
+		if not 0 < child < blocks:
+			return False
+		header = s.citeste(base + child * bs, 12)
+		magic, used, limit, level = struct.unpack_from("<HHHH", header)
+		if magic != 0xf30a or level != depth - 1 or not 1 <= used <= limit <= (bs - 12) // 12:
+			return False
+	return True
 
 
 def _ext(s, pos):
@@ -442,18 +538,106 @@ def _ext(s, pos):
 		return None
 	root = s.citeste(base + tab * bs + isz, isz)
 	return {"pozitie": pos, "baza": base, "grupa": group, "bloc": bs, "root_valid": bool(u16(root, 0) & 0xf000 == 0x4000 and u32(root, 4)),
+		"index_jurnal_valid": _indexJurnal(s, b, base, bs, blocks) if group else None,
 		"uuid": b[104:120].hex(), "recuperat": False}
 
 
-class Recuperare:
-	"""Un singur fir detine obiectul. pas() are loturi limitate si stare durabila.
+class _Imagine:
+	"""Random access to ordered parts, including short parts saved on stop."""
+	def __init__(self, s, dosar, stare, oprire=None):
+		self.marime, self.sector, self.amprenta = s.marime, s.sector, s.amprenta
+		self.dosar = dosar
+		self.oprire = oprire
+		self.verified = {}
+		self.parts = stare["parti"]
+		self.parti = []
+		self.start = []
+		self.fisier = self.index = None
+		pos = 0
+		for i, part in enumerate(self.parts):
+			name, size = part["fisier"], part["octeti"]
+			path = os.path.join(dosar, name)
+			if (not name.startswith("disc-%08d-" % i) or os.path.basename(name) != name or
+				not 0 < size <= PARTE or not stat.S_ISREG(os.lstat(path).st_mode) or os.stat(path).st_size != size):
+				raise ValueError(_("Copia existentă s-a schimbat. Nu este suprascrisă."))
+			self.start.append(pos)
+			self.parti.append(path)
+			pos += size
+		self.total = pos
+		if pos > self.marime or oprire is not None and (pos != self.marime or not stare.get("gata") or
+			stare.get("amprenta") != s.amprenta or stare.get("sector") != self.sector or stare.get("octeti") != pos):
+			raise ValueError(_("Copia nu a trecut verificarea SHA256."))
 
-	Amprenta esantionata nu este verificarea integrala a unui suport real.
-	Pentru imagini, inode/mtime detecteaza si schimbari in afara esantionului.
+	def _identitate(self):
+		st = os.fstat(self.fisier.fileno())
+		return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
+
+	def verifica(self):
+		if self.index is not None and self.verified.get(self.index) != self._identitate():
+			raise OSError(errno.EIO, _("Copia nu a trecut verificarea SHA256."))
+
+	def _verificaParte(self, i):
+		# A resumed recovery can seek anywhere. Verify each part before its first
+		# use, then check its identity on reopen instead of rehashing on each seek.
+		if i not in self.verified:
+			identity = self._identitate()
+			h = hashlib.sha256()
+			while True:
+				if self.oprire.is_set():
+					raise InterruptedError(_("Recuperarea a fost oprită. Poți relua pe același suport."))
+				chunk = self.fisier.read(LOT)
+				if not chunk:
+					break
+				h.update(chunk)
+			if h.hexdigest() != self.parts[i]["sha256"]:
+				raise OSError(errno.EIO, _("Copia nu a trecut verificarea SHA256."))
+			self.verified[i] = identity
+		self.verifica()
+
+	def citeste(self, pos, n):
+		from bisect import bisect_right
+		if pos < 0 or n < 0 or pos + n > self.total:
+			raise OSError(errno.EIO, _("Citirea depășește sursa."))
+		data = b""
+		while n:
+			i = bisect_right(self.start, pos) - 1
+			if self.index != i:
+				self.close()
+				self.fisier = open(self.parti[i], "rb")
+				self.index = i
+				if self.oprire is not None:
+					try:
+						self._verificaParte(i)
+					except Exception:
+						self.close()
+						raise
+			self.fisier.seek(pos - self.start[i])
+			size = min(n, (self.start[i + 1] if i + 1 < len(self.start) else self.total) - pos)
+			b = self.fisier.read(size)
+			if len(b) != size:
+				raise OSError(errno.EIO, _("Copia nu a trecut verificarea SHA256."))
+			data += b
+			pos += size
+			n -= size
+		return data
+
+	def close(self):
+		if self.fisier is not None:
+			self.fisier.close()
+			self.fisier = self.index = None
+
+
+class Recuperare:
+	"""A single thread owns the object. pas() has limited batches and durable state.
+
+	The sampled fingerprint is not a full verification of a real medium.
+	For images, inode/mtime also detects changes outside the sample.
 	"""
-	def __init__(self, s, destinatie, reluare=None):
-		self.s = s
+	def __init__(self, s, destinatie, reluare=None, integrala=False, copie=None):
 		self.destinatie = altaDestinatie(s, destinatie)
+		# The original identifies the medium. All recovery reads use the copy
+		# when the destination already contains a complete, matching image.
+		self.s = s = copie or s
 		dst = os.stat(self.destinatie)
 		self.dest_id = (dst.st_dev, dst.st_ino)
 		if reluare:
@@ -462,15 +646,28 @@ class Recuperare:
 				raise ValueError(_("Dosarul de reluare nu aparține destinației."))
 			with open(os.path.join(self.dosar, "stare.json"), encoding="utf8") as f:
 				self.stare = json.load(f)
-			if self.stare.get("amprenta") != s.amprenta or self.stare.get("versiune") != 1:
+			if self.stare.get("amprenta") != s.amprenta or self.stare.get("versiune") != 1 or ("parti" in self.stare) != integrala:
 				raise ValueError(_("Sursa s-a schimbat. Reluarea a fost refuzată."))
+			if self.stare.get("copie_integrala") and copie is None:
+				raise ValueError(_("Copia existentă s-a schimbat. Nu este suprascrisă."))
+			if copie is not None and "urme_lfn" not in self.stare:
+				# Older checkpoints never examined long slots. Replay from the
+				# copy only, preserving exported files and their checksums.
+				self.stare.update(pozitie=0, urme=[], urme_lfn=[], indicii_dcim=[], ext=[],
+					directoare=[], scanare_incheiata=False, gata=False, diagnostic=diagnostic(s, copie.oprire))
 		else:
 			import tempfile
 			self.dosar = tempfile.mkdtemp(prefix="HDS-recuperare-", dir=self.destinatie)
 			self.stare = {"versiune": 1, "amprenta": s.amprenta, "pozitie": 0, "ext": [], "exportate": {}, "directoare": [], "urme": [],
-				"octeti_exportati": 0, "erori": [], "gata": False, "scanare_incheiata": False, "export_incheiat": False, "diagnostic": diagnostic(s)}
+				"octeti_exportati": 0, "erori": [], "gata": False, "scanare_incheiata": False, "export_incheiat": False,
+				"diagnostic": {"fat": []} if integrala else diagnostic(s, copie.oprire if copie else None)}
+			if integrala:
+				self.stare.update(parti=[], octeti=s.marime, sector=s.sector, sursa=s.cale)
+		if copie is not None:
+			self.stare["copie_integrala"] = copie.dosar
+		if not reluare:
 			self.retine()
-		self.fats = [Fat(s, f["baza"], f["limita"]) for f in self.stare["diagnostic"]["fat"]]
+		self.fats = [] if integrala else [Fat(s, f["baza"], f["limita"]) for f in self.stare["diagnostic"]["fat"]]
 		self.lock = os.open(os.path.join(self.dosar, ".activ"), os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
 		try:
 			if os.name == "nt":
@@ -495,11 +692,187 @@ class Recuperare:
 
 	def verificaDestinatie(self):
 		dst = os.stat(self.destinatie)
-		if (dst.st_dev, dst.st_ino) != self.dest_id or os.path.commonpath((os.path.realpath(self.dosar), self.destinatie)) != self.destinatie:
+		if (dst.st_dev, dst.st_ino) != self.dest_id or os.stat(self.dosar).st_dev != dst.st_dev or os.path.commonpath((os.path.realpath(self.dosar), self.destinatie)) != self.destinatie:
 			raise ValueError(_("Destinația s-a schimbat. Exportul a fost oprit."))
-		# Nu urmam legaturi inserate in arborele propriu al recuperarii.
+		# We do not follow links inserted into the recovery's own tree.
 		if os.path.islink(self.dosar) or os.path.islink(os.path.join(self.dosar, "stare.json")):
 			raise ValueError(_("Destinația s-a schimbat. Exportul a fost oprit."))
+
+	def _urme(self, b, pos, n):
+		# Raw byte hits are not directory entries. Keep the legacy search separate.
+		raw = self.stare["urme"]
+		if len(raw) < 10000:
+			lower = b.lower()
+			for pattern, kind in ((b"samsung m30", "ascii"), ("samsung m30".encode("utf-16le"), "utf16")):
+				hit = lower.find(pattern)
+				while 0 <= hit < n and len(raw) < 10000:
+					raw.append({"pozitie": pos + hit, "fel": kind, "recuperat": False})
+					hit = lower.find(pattern, hit + 1)
+			if len(raw) >= 10000:
+				self.stare["urme_limitate"] = True
+		hits = self.stare.setdefault("urme_lfn", [])
+		for f in self.fats:
+			if len(hits) >= 10000:
+				return
+			start = f.baza + f.data
+			end = start + f.clusters * f.cb - pos
+			left, right = max(0, start - pos), min(n, end)
+			if left >= right:
+				continue
+			# Locate the attribute and type before decoding any 32-byte slot.
+			i = b.find(b"\x0f\x00", left + 11, right)
+			while i >= 0:
+				off = i - 11
+				if (pos + off - start) % 32 == 0:
+					hit = _urmaDirector(b, off, min(end, len(b)), f.clusters + 1)
+					if hit:
+						# Deleted continuation slots lost their ordinal, so only
+						# accept the first slot in a contiguous deleted run.
+						if hit["sters"] and pos + off > start:
+							prev = b[off - 32:off] if off >= 32 else f.s.citeste(pos + off - 32, 32)
+							if prev[0] == 229 and prev[11:14] == b[off + 11:off + 14]:
+								i = b.find(b"\x0f\x00", i + 1, right)
+								continue
+						hit.update(pozitie=pos + off, baza=f.baza)
+						hits.append(hit)
+						if len(hits) >= 10000:
+							self.stare["urme_lfn_limitate"] = True
+							return
+				i = b.find(b"\x0f\x00", i + 1, right)
+
+	def _indicii(self, b, pos, n=None):
+		self._urme(b, pos, n or len(b))
+		# A deleted short name has lost its first byte. Never infer recovery
+		# from a name alone, including records in unallocated clusters.
+		for f in self.fats:
+			start = f.baza + f.data
+			end = start + f.clusters * f.cb
+			left, right = max(0, start - pos), min(n or len(b), end - pos)
+			if left >= right:
+				continue
+			hits = self.stare.setdefault("indicii_dcim", [])
+			i = b.find(b"CIM       ", left, right)
+			while i >= 0:
+				offset = i - 1
+				x = b[offset:offset + 32]
+				if (offset >= left and (pos + offset - start) % 32 == 0 and len(x) == 32 and
+					x[0] in (68, 229) and x[11] & 0xd8 == 16 and not u32(x, 28)):
+					c = (u16(x, 20) << 16 | u16(x, 26)) & 0x0fffffff
+					if 2 <= c <= f.clusters + 1:
+						if len(hits) >= 10000:
+							self.stare["indicii_limitate"] = True
+							return
+						hits.append({"pozitie": pos + offset, "baza": f.baza, "cluster": c,
+							"sters": x[0] == 229, "recuperat": False})
+				i = b.find(b"CIM       ", i + 1, right)
+
+	def _cai(self, oprire):
+		# Match the exact directory slot. A reused cluster is not a path.
+		for f in self.fats:
+			hits = {x["pozitie"]: x for x in self.stare.get("indicii_dcim", []) if x["baza"] == f.baza and not x["sters"]}
+			queue, seen = [(f.root, "")], set()
+			while hits and queue:
+				c, prefix = queue.pop()
+				if oprire is not None and oprire.is_set():
+					return
+				if c in seen:
+					continue
+				seen.add(c)
+				try:
+					for e in f.director(c, c == f.root and f.entry(c) == 0, pozitii=True):
+						if oprire is not None and oprire.is_set():
+							return
+						if not e["director"]:
+							continue
+						path = prefix + e["nume"]
+						hit = hits.pop(e["pozitie"], None)
+						if hit and e["nume"].casefold() == "dcim":
+							hit["cale"] = path
+						if len(path) < 4096 and len(queue) + len(seen) < 100000:
+							queue.append((e["cluster"], path + "/"))
+				except ValueError:
+					continue
+
+	def _verificaParti(self, image, oprire, progres, compara=0, scanare=False):
+		try:
+			for i, part in enumerate(self.stare["parti"]):
+				self.verificaDestinatie()
+				h = hashlib.sha256()
+				for n in range(0, part["octeti"], LOT):
+					if oprire.is_set():
+						return
+					p = image.start[i] + n
+					b = image.citeste(p, min(LOT, part["octeti"] - n))
+					if i < compara and b != self.s.citeste(p, len(b)):
+						raise ValueError(_("Copia existentă s-a schimbat. Nu este suprascrisă."))
+					h.update(b)
+					if scanare:
+						# A maximum of 20 long slots followed by one short slot.
+						tail = image.citeste(p + len(b), min(672, image.total - p - len(b)))
+						self._indicii(b + tail, p, len(b))
+					progres(p + len(b), True)
+				if h.hexdigest() != part["sha256"]:
+					raise OSError(errno.EIO, _("Copia nu a trecut verificarea SHA256."))
+		finally:
+			image.close()
+
+	def copiaza(self, oprire, progres):
+		"""Commit only durable parts. Verify the entire image before reporting success."""
+		import tempfile
+		self.stare.update(gata=False, scanare_incheiata=False, indicii_dcim=[], indicii_limitate=False)
+		self.stare.update(urme=[], urme_lfn=[], urme_limitate=False, urme_lfn_limitate=False)
+		self.retine()
+		parts = self.stare["parti"]
+		previous = len(parts)
+		image = _Imagine(self.s, self.dosar, self.stare)
+		pos = image.total
+		if pos != self.stare["pozitie"]:
+			raise ValueError(_("Copia existentă s-a schimbat. Nu este suprascrisă."))
+		if not oprire.is_set() and pos < self.s.marime and shutil.disk_usage(self.dosar).free < self.s.marime - pos + LOT:
+			raise OSError(errno.ENOSPC, _("Spațiu insuficient pe destinație. Poți relua pe același suport după eliberarea spațiului."))
+		if 0 < pos < self.s.marime:
+			# Check the prefix before consuming more space on a resumed copy.
+			self._verificaParti(image, oprire, progres, previous)
+			previous = 0
+		while pos < self.s.marime and not oprire.is_set():
+			self.verificaDestinatie()
+			fd, path = tempfile.mkstemp(prefix="disc-%08d-" % len(parts), suffix=".img", dir=self.dosar)
+			h = hashlib.sha256()
+			start = pos
+			try:
+				with os.fdopen(fd, "wb") as out:
+					while pos < min(start + PARTE, self.s.marime):
+						b = self.s.citeste(pos, min(LOT, self.s.marime - pos))
+						out.write(b)
+						h.update(b)
+						pos += len(b)
+						progres(pos, False)
+						if oprire.is_set():
+							break
+					out.flush()
+					os.fsync(out.fileno())
+				_sincronizeazaDosar(self.dosar)
+			except Exception:
+				# Only remove this attempt's uncommitted file on the same device.
+				self.verificaDestinatie()
+				os.unlink(path)
+				raise
+			parts.append({"fisier": os.path.basename(path), "sha256": h.hexdigest(), "octeti": pos - start})
+			self.stare["pozitie"] = pos
+			self.retine()
+		if oprire.is_set():
+			return
+		image = _Imagine(self.s, self.dosar, self.stare)
+		try:
+			self.stare["diagnostic"] = diagnostic(image, oprire)
+			self.fats = [Fat(image, f["baza"], f["limita"]) for f in self.stare["diagnostic"]["fat"]]
+			self._verificaParti(image, oprire, progres, previous, scanare=True)
+			self._cai(oprire)
+		finally:
+			image.close()
+		if not oprire.is_set() and image.total == self.s.marime:
+			self.stare.update(gata=True, scanare_incheiata=True)
+			self.retine()
 
 	def pas(self, oprire=None):
 		if oprire is not None and oprire.is_set():
@@ -510,11 +883,8 @@ class Recuperare:
 		if p < self.s.marime:
 			n = min(LOT, self.s.marime - p)
 			b = self.s.citeste(p, min(n + 1024, self.s.marime - p))
-			for pattern, kind in ((b"samsung m30", "ascii"), ("Samsung m30".lower().encode("utf-16le"), "utf16")):
-				hit = b.lower().find(pattern)
-				if 0 <= hit < n and len(self.stare["urme"]) < 10000:
-					self.stare["urme"].append({"pozitie": p + hit, "fel": kind, "recuperat": False})
-			# Alinierea unei structuri ext este 512; o simpla semnatura nu ajunge.
+			self._indicii(b, p, n)
+			# The alignment of an ext structure is 512; a simple signature is not enough.
 			hit = b.find(b"\x53\xef")
 			while hit >= 0:
 				off = hit - 56
@@ -523,7 +893,7 @@ class Recuperare:
 					if e and e not in self.stare["ext"]:
 						self.stare["ext"].append(e)
 				hit = b.find(b"\x53\xef", hit + 1)
-			# Directoare orfane numai cu intrarile . si .. coerente si cluster propriu.
+			# Orphan directories only with coherent . and .. entries and own cluster.
 			for f in self.fats:
 				data = f.baza + f.data
 				first = max(2, 2 + (p - data + f.cb - 1) // f.cb)
@@ -536,16 +906,17 @@ class Recuperare:
 						if candidate not in self.stare["directoare"] and len(self.stare["directoare"]) < 100000:
 							self.stare["directoare"].append(candidate)
 			self.stare["pozitie"] += n
-			# Lot de citire1MiB, checkpoint16MiB; la oprire se salveaza imediat.
-			# Dupa o cadere se reciteste cel mult ultimul lot de checkpoint.
+			# Batch of citire1MiB, checkpoint16MiB; saved immediately on stop.
+			# After a crash, at most the last checkpoint batch is re-read.
 			if self.stare["pozitie"] % (16 * LOT) == 0 or self.stare["pozitie"] == self.s.marime:
 				self.retine()
 			return True
+		self._cai(oprire)
+		if oprire is not None and oprire.is_set():
+			self.retine()
+			return False
 		self.stare["diagnostic"]["ext"] = self.stare["ext"]
-		if any(not e["root_valid"] for e in self.stare["ext"]):
-			self.stare["diagnostic"]["suspect"] = True
-			if "EXT_ROOT_INVALID" not in self.stare["diagnostic"]["probleme"]:
-				self.stare["diagnostic"]["probleme"].append("EXT_ROOT_INVALID")
+		_problemeExt(self.stare["diagnostic"])
 		self.stare["diagnostic"]["scanat"] = p
 		self.stare["scanare_incheiata"] = True
 		self.retine()
@@ -568,7 +939,10 @@ class Recuperare:
 		for index, name in enumerate(cale):
 			invalid = name in ("", ".", "..") or any(c in name for c in '/\\\0<>:"|?*') or name.endswith((".", " "))
 			if invalid or len(name.encode("utf8")) > 180:
-				name = "nume-" + hashlib.sha256(name.encode("utf8")).hexdigest()[:20]
+				ext = os.path.splitext(name)[1]
+				if index != len(cale) - 1 or len(ext) > 16 or not ext.isascii() or not ext[1:].isalnum():
+					ext = ""
+				name = "nume-" + hashlib.sha256(name.encode("utf8")).hexdigest()[:20] + ext
 			parts.append(name)
 		folder = os.path.join(self.dosar, "fisiere", "fat-%d" % f.baza, *parts[:-1])
 		if os.path.commonpath((os.path.realpath(folder), self.dosar)) != self.dosar:
@@ -580,13 +954,14 @@ class Recuperare:
 			parent = os.path.dirname(parent)
 		os.makedirs(folder, exist_ok=True)
 		path = os.path.join(folder, parts[-1])
+		stem, ext = os.path.splitext(parts[-1])
 		suffix = 0
 		while os.path.lexists(path):
 			# Duplicates/case aliases and incomplete old attempts remain untouched.
 			suffix += 1
-			path = os.path.join(folder, parts[-1] + "-copie-%d" % suffix)
+			path = os.path.join(folder, stem + "-copie-%d" % suffix + ext)
 		if shutil.disk_usage(folder).free < entry["marime"] * 2 + LOT:
-			raise OSError(errno.ENOSPC, _("Spațiu insuficient pe destinație. Poți relua pe același suport după eliberarea spațiului."))
+			raise _SpatiuInsuficient(errno.ENOSPC, _("Spațiu insuficient pe destinație. Poți relua pe același suport după eliberarea spațiului."))
 		# Validate the complete chain before exporting even its first bytes.
 		for c in f.lant(entry["cluster"], entry["marime"]):
 			if oprire is not None and oprire.is_set():
@@ -614,7 +989,7 @@ class Recuperare:
 			if hashlib.file_digest(src, "sha256").hexdigest() != check:
 				raise OSError(errno.EIO, _("Copia nu a trecut verificarea SHA256."))
 		os.unlink(tmp)
-		# Numele copiei trebuie sa fie durabil inaintea checkpointului care il cita.
+		# The copy name must be durable before the checkpoint that cited it.
 		parent = folder
 		while True:
 			_sincronizeazaDosar(parent)
@@ -625,11 +1000,13 @@ class Recuperare:
 		self.stare["octeti_exportati"] += entry["marime"]
 		self.retine()
 
-	def fisiere(self, oprire=None):
-		self.stare["export_incheiat"] = False
+	def _intrari(self, oprire, prioritate):
 		for f in self.fats:
+			if not f.probleme and not prioritate:
+				continue
 			queue = [(c, ["director-orfan-%d" % c], False) for base, c in self.stare["directoare"] if base == f.baza]
-			queue.append((f.root, [], f.entry(f.root) == 0))
+			raw_root = f.entry(f.root) == 0 and (f.nf == 1 or f.flags & 0x80 or f.entry(f.root, 1) == 0)
+			queue.append((f.root, [], raw_root))
 			seen = set()
 			while queue:
 				if oprire is not None and oprire.is_set():
@@ -639,20 +1016,45 @@ class Recuperare:
 					continue
 				seen.add(cluster)
 				try:
-					for e in f.director(cluster, brut):
-						if e["director"]:
-							queue.append((e["cluster"], path + [e["nume"]], False))
-						else:
-							try:
-								self.exporta(f, e, path + [e["nume"]], oprire)
-							except InterruptedError:
-								self.retine()
+					# END inside a directory can hide a free or broken FAT link.
+					# Only the known root is readable without a chain.
+					if not brut:
+						for _cluster in f.lant(cluster):
+							if oprire is not None and oprire.is_set():
 								return
-							except ValueError as exc:
-								self.stare["erori"].append({"cale": path + [e["nume"]], "motiv": str(exc)})
+					for e in f.director(cluster, brut):
+						if oprire is not None and oprire.is_set():
+							return
+						cale = path + [e["nume"]]
+						if e["director"]:
+							queue.append((e["cluster"], cale, False))
+						elif not f.probleme or _prioritar(cale) == prioritate:
+							yield f, e, cale
 				except ValueError as exc:
-					self.stare["erori"].append({"cluster": cluster, "motiv": str(exc)})
+					if prioritate:
+						self.stare["erori"].append({"cluster": cluster, "motiv": str(exc)})
+
+	def fisiere(self, oprire=None):
+		self.stare["export_incheiat"] = self.stare["gata"] = False
+		spatiu = None
+		# Revisit damaged directory trees instead of keeping a full inventory in RAM.
+		for prioritate in (True, False):
+			for f, e, cale in self._intrari(oprire, prioritate):
+				try:
+					self.exporta(f, e, cale, oprire)
+				except _SpatiuInsuficient as exc:
+					spatiu = exc.strerror
+				except InterruptedError:
+					self.retine()
+					return
+				except ValueError as exc:
+					self.stare["erori"].append({"cale": cale, "motiv": str(exc)})
+			if oprire is not None and oprire.is_set():
 				self.retine()
+				return
+		if spatiu is not None:
+			self.retine()
+			raise OSError(errno.ENOSPC, spatiu)
 		self.stare["export_incheiat"] = True
 		self.stare["gata"] = bool(self.stare["scanare_incheiata"])
 		self.retine()

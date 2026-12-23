@@ -76,7 +76,7 @@ def citesteCapuriVideo(text):
 
 
 def pePC():
-	"""HD Satelit OS si programele de birou (PCX1112B): decodare pe procesor sau placa video, deci limita e ecranul, nu un decodor de placa"""
+	"""HD Satelit OS and office programs (PCX1112B): decoding on CPU or video card, so the limit is the screen, not a card decoder"""
 	return os.path.exists("/etc/hdsatelit-os") or os.environ.get("HDS_PROGRAM") in ("windows", "linux") or os.environ.get("HDS_PC") == "1"
 
 
@@ -84,7 +84,7 @@ CAPURI_PC = {"vp9": {"width": 7680, "height": 4320, "hdr": True}, "av1": {"width
 
 
 def inaltime_aleasa(valoare, inaltime_ecran=None):
-	"""Calitatea aleasa ca numar de linii. „auto” (numai pe PC): cat are interfata, adica 2160 cand ecranul e 4K si interfata nativa 4K, 1080 la 1080p."""
+	"""Quality chosen as number of lines. "auto" (PC only): whatever the interface has, i.e., 2160 when the screen is 4K and the interface is native 4K, 1080 at 1080p."""
 	if str(valoare) != "auto":
 		return int(valoare)
 	h = inaltime_ecran
@@ -1038,7 +1038,7 @@ class Descarcator(object):
 		self.pornite = []
 
 	def cere(self, lista):
-		"""lista: [(url, item)] in order; replaces what was waiting"""
+		"""list: [(url, item)] in order; replaces what was waiting"""
 		with self.cond:
 			self.coada = list(lista)
 			if self.coada and len(self.pornite) < self.fire:

@@ -1,15 +1,16 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
-# Argumentele OE-Alliance in plus (11.11.2026): EndTime (ora la care se termina redarea, %H:%M:%S; %H:%M cu ShowNoSeconds sau
-# ShowNoSeconds2), Summary ("MM:SS +Nm"), VFDLength / VFDPosition / VFDRemaining / VFDGauge / VFDSummary (ca fara VFD),
-# optiunile ShowNoSeconds2 (ca ShowNoSeconds), OnlyMinute (numai minutele) si 7segment (se trece cu vederea).
-# Cele de dinainte dau acelasi text.
-# Optiunea HDSatelit Compact (cererea unui tester): de la o ora in sus ore si minute („1:26”), sub o ora minute
-# si secunde („56:48”), fara secundele care se schimba mereu cand mai e mult. Fara Compact textul e cel de dinainte.
+# Modified by moneasoftware.com and hdsatelit.com, 2026
+# Additional OE-Alliance arguments (11.11.2026): EndTime (time when playback ends, %H:%M:%S; %H:%M with ShowNoSeconds or ShowNoSeconds2),
+# Summary ("MM:SS +Nm"), VFDLength / VFDPosition / VFDRemaining / VFDGauge / VFDSummary (like without VFD), ShowNoSeconds2
+# options (like ShowNoSeconds), OnlyMinute (only minutes) and 7segment (ignored). The previous ones provide the
+# same text. HDSatelit Compact option
+# (tester request): from one hour up hours and minutes ("1:26"), under one hour minutes and seconds ("56:48"), without
+# the seconds that change constantly when there is a lot of time left. Without Compact the text is the previous one.
 from time import localtime, strftime, time as _acum
 from .Converter import Converter
 from .Poll import Poll
 from enigma import iPlayableService
 from Components.Element import cached, ElementError
+from Components.HdsTimpFilm import pozitie
 
 class ServicePosition(Poll, Converter, object):
 	TYPE_LENGTH = 0
@@ -63,7 +64,7 @@ class ServicePosition(Poll, Converter, object):
 		pos = seek.getPlayPosition()
 		if pos[0]:
 			return 0
-		return pos[1]
+		return pozitie(pos[1])
 
 	@cached
 	def getLength(self):

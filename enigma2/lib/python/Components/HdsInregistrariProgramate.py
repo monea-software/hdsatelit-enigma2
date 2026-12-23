@@ -2,37 +2,37 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsInregistrariProgramate.py: lista inregistrarilor programate (temporizatoarele din RecordTimer), textele ei si
-# locul inregistrarilor cu spatiul liber, intr-un singur loc.
+# HdsInregistrariProgramate.py: list of scheduled recordings (timers in RecordTimer), its texts, and the
+# location of recordings with free space, in one place.
 #
-# Il folosesc ecranul „Înregistrări programate” (Screens/TimerEdit.py, TimerEditList) si pagina web
-# (Plugins/Extensions/HdsWebControl/temporizatoare_web.py): aceeasi ordine a listei, aceeasi stare, aceleasi detalii,
-# acelasi loc si acelasi spatiu liber, cu aceleasi texte.
+# Used by the "Scheduled Recordings" screen (Screens/TimerEdit.py, TimerEditList) and the web
+# page (Plugins/Extensions/HdsWebControl/temporizatoare_web.py): same list order, same state, same details, same
+# location, and same free space, with the same texts.
 #
-# Ordinea: dupa ora de inceput; cu config.usage.timerlist_finished_timer_position = „la sfarsit”, cele terminate
-# (procesate sau in starea StateEnded) trec la coada, tot dupa ora de inceput.
+# Order: by start time; with config.usage.timerlist_finished_timer_position = "at the end", finished ones
+# (processed or in StateEnded state) move to the tail, still by start time.
 #
-# Starea „nu pornește”: o inregistrare care inca asteapta (StateWaiting / StatePrepared) la PRAG_NU_POATE secunde dupa
-# ora de inceput si al carei jurnal (RecordTimerEntry.log) are, dupa ultima reusita, o incercare cazuta. Cauza vine din
-# codul jurnalului (17 fara disc, 1 fara tuner, 2 / 4 / 7 pregatirea, 13 pornirea).
+# "Not starting" state: a recording still waiting (StateWaiting / StatePrepared) at PRAG_NU_POATE seconds after the
+# start time and whose log (RecordTimerEntry.log) has, after the last success, a failed attempt. The cause comes
+# from the log code (17 no disk, 1 no tuner, 2 / 4 / 7 preparation, 13 starting).
 #
-# Locul unei inregistrari anume: dosarul ei, ca in RecordTimerEntry.calculateFilename (dosarul temporizatorului sau,
-# fara el, config.usage.default_path). Daca locul e un disc adevarat o spune Components/HdsStocare.py (verificaDisc: nu
-# RAM, nu memoria interna, marime minima). Citirea atinge discul (/proc/mounts, stat, statvfs; pe un stick FAT prima
-# citire a spatiului liber poate parcurge toata tabela FAT, secunde intregi), deci merge pe un fir separat: cereLoc()
-# porneste firul si intoarce ce se stie deja (sau None); fereastra unei inregistrari intreaba din nou dintr-un eTimer.
-# Rezultatele se tin VARSTA_MAXIMA_LOC secunde; cel mult un fir de citire pe loc.
+# Location of a specific recording: its folder, as in RecordTimerEntry.calculateFilename (its timer folder or, without
+# it, config.usage.default_path). If the location is a real disk, Components/HdsStocare.py says so (verificaDisc: not
+# RAM, not internal memory, minimum size). Reading touches the disk (/proc/mounts, stat, statvfs; on a FAT stick the
+# first free space read can traverse the entire FAT table, whole seconds), so it runs on a separate thread: cereLoc()
+# starts the thread and returns what is already known (or None); a recording window asks again from a eTimer. Results
+# are kept for VARSTA_MAXIMA_LOC seconds; at most one reading thread per location.
 #
-# Locul inregistrarilor NOI (lista de pe televizor si pagina web, stareLocNou): aceeasi logica si aceleasi texte ca
-# ecranul „Locul înregistrărilor” si pagina /storage (Components/HdsLocInregistrari.py: discurile conectate, „Folosește
-# <disc> pentru înregistrări”, discul ales singur la prima inregistrare, intrebarea cand sunt mai multe); fara acel
-# modul, citirea de mai sus. textLocProgramare: acelasi loc, pe scurt, in raspunsul unei programari din web.
+# Location of NEW recordings (TV list and web page, stareLocNou): same logic and same texts as the "Recording
+# location" screen and /storage page (Components/HdsLocInregistrari.py: connected disks, "Use <disk> for
+# recordings", disk chosen automatically at first recording, prompt when there are more); without that
+# module, the reading above. textLocProgramare: same location, in short, in a web scheduling response.
 #
-# Tot aici, ca ecranul si pagina web sa faca acelasi lucru: orele implicite ale unei inregistrari noi, oprirea unei
-# inregistrari repetate care merge (cele trei alegeri), campurile ferestrei unei inregistrari aplicate cu verificarea
-# suprapunerii (modifica) si textele jurnalului pe intelesul oricui (textJurnal).
+# Also here, so the screen and web page do the same thing: default times for a new recording,
+# stopping a running repeated recording (the three choices), recording window fields applied with
+# overlap check (modify), and log texts in plain language (textJurnal).
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau listele, config-ul si cititorul lor.
+# The file imports nothing from enigma2 on load: PC probes provide the lists, config, and their reader.
 
 import os
 import re
@@ -47,42 +47,42 @@ STARE_TERMINATA = "terminata"
 STARE_OPRITA = "oprita"
 STARE_NU_POATE = "nu_poate"
 
-# starile din timer.TimerEntry (StateWaiting, StatePrepared, StateRunning, StateEnded)
+# states from timer.TimerEntry (StateWaiting, StatePrepared, StateRunning, StateEnded)
 _ASTEAPTA, _PREGATIT, _RULEAZA, _TERMINAT = 0, 1, 2, 3
 
 # RecordTimer.AFTEREVENT: NONE, STANDBY, DEEPSTANDBY, AUTO
 DUPA_NIMIC, DUPA_ASTEPTARE, DUPA_OPRIRE, DUPA_AUTOMAT = 0, 1, 2, 3
 
-# un temporizator de comutare fara ora de sfarsit are sfarsitul egal cu inceputul (diferente de rotunjire sub 4 s)
+# a switching timer without an end time has the end equal to the start (rounding differences under 4 s)
 PRAG_FARA_SFARSIT = 4
 
-# cat timp (secunde) e buna o citire a locului; dupa atat, cererea urmatoare porneste o citire noua
+# how long (seconds) a location reading is good; after that, the next request starts a new reading
 VARSTA_MAXIMA_LOC = 30
 
-# al treilea rand al detaliilor (starea si descrierea emisiunii) incape pe un singur rand al casetei (1712 px, HdsRegular
-# 28): descrierea primeste ce ramane dupa textul starii, restul se taie cu „…”
+# the third row of details (state and program description) fits on a single row of the box (1712 px, HdsRegular 28):
+# description receives what remains after the state text, the rest is cut with "…"
 MAX_RAND_STARE = 125
 MAX_DESCRIERE = 110
 MIN_DESCRIERE = 30
 
-# secunde dupa ora de inceput de la care o inregistrare care inca asteapta si are o incercare cazuta „nu pornește”
+# seconds after the start time from which a recording that is still waiting and has a failed attempt "does not start"
 PRAG_NU_POATE = 30
 
-# o inregistrare noua fara emisiune din ghid: incepe peste INCEPE_PESTE_S si tine DURATA_IMPLICITA_S (televizor si web)
+# a new recording without a program from the guide: starts in INCEPE_PESTE_S and lasts DURATA_IMPLICITA_S (TV and web)
 INCEPE_PESTE_S = 5 * 60
 DURATA_IMPLICITA_S = 60 * 60
 
-# codurile din jurnalul temporizatorului (RecordTimer.RecordTimerEntry.log)
+# codes from the timer log (RecordTimer.RecordTimerEntry.log)
 COD_FARA_DISC = 17
-# "Decodează mai târziu" (RecordTimer.tryPrepare, Components/HdsDecodare.py)
+# "Decode later" (RecordTimer.tryPrepare, Components/HdsDecodare.py)
 COD_DECODARE = 18
 COD_FARA_CANAL = 1
 COD_PREGATIRE = (2, 4, 7)
 COD_PORNIRE = 13
-# dupa unul din acestea incercarea a reusit (pregatita, pornita, oprita la sfarsit)
+# after one of these the attempt succeeded (prepared, started, stopped at the end)
 COD_REUSITA = (6, 11, 12)
 
-# alegerile de pe televizor (si din web) pentru o inregistrare repetata care merge acum
+# choices on the TV (and web) for a repeating recording that is currently running
 ALEGERE_ACUM = "stoponlycurrent"
 ALEGERE_TOT = "stopall"
 ALEGERE_VIITOR = "stoponlycoming"
@@ -98,14 +98,14 @@ def _(text):
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele din tabel se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: table texts are translated upon use."""
 	return text
 
 
-# numele zilelor exista deja in traduceri (Screens/TimerEntry.py le foloseste la „zilele alese”)
+# day names already exist in translations (Screens/TimerEntry.py uses them for "chosen days")
 ZILE = (N_("Monday"), N_("Tuesday"), N_("Wednesday"), N_("Thursday"), N_("Friday"), N_("Saturday"), N_("Sunday"))
 
-# aceleasi texte ca starea din randurile listei (Components/TimerList.py), ca randul si detaliile sa spuna la fel
+# same texts as the state in list rows (Components/TimerList.py), so the row and details say the same
 TEXTE_STARE = {
 	STARE_ASTEAPTA: N_("waiting"),
 	STARE_INCEPE: N_("about to start"),
@@ -124,7 +124,7 @@ TEXTE_DUPA = {
 }
 
 
-# ------------------------------------------------------------------ lista
+# ------------------------------------------------------------------ list
 
 def _terminateLaSfarsit():
 	try:
@@ -139,13 +139,13 @@ def _terminat(t, procesat):
 
 
 def terminat(t, procesat):
-	"""Procesata sau in starea StateEnded."""
+	"""Processed or in StateEnded state."""
 	return _terminat(t, procesat)
 
 
 def ordonate(active, procesate, terminate_la_sfarsit=False):
-	"""[(temporizator, procesat)] in ordinea ecranului: dupa ora de inceput; cu terminate_la_sfarsit, cele terminate
-	la coada (tot dupa ora de inceput)."""
+	"""[(timer, processed)] in screen order: by start time; with terminate_la_sfarsit, those finished at
+	the end (also by start time)."""
 	lista = [(t, False) for t in active] + [(t, True) for t in procesate]
 	if terminate_la_sfarsit:
 		lista.sort(key=lambda x: (_terminat(x[0], x[1]), int(x[0].begin)))
@@ -155,14 +155,14 @@ def ordonate(active, procesate, terminate_la_sfarsit=False):
 
 
 def listaDin(rt, terminate_la_sfarsit=None):
-	"""Lista ecranului din RecordTimer-ul dat (session.nav.RecordTimer)."""
+	"""Screen list from the given RecordTimer (session.nav.RecordTimer)."""
 	if terminate_la_sfarsit is None:
 		terminate_la_sfarsit = _terminateLaSfarsit()
 	return ordonate(list(rt.timer_list), list(rt.processed_timers), terminate_la_sfarsit)
 
 
 def areTerminate(lista):
-	"""Exista in lista macar una terminata si pornita (ce ar sterge „Șterge cele terminate”, RecordTimer.cleanup)."""
+	"""There is at least one finished and started one in the list (what would delete "Delete finished", RecordTimer.cleanup)."""
 	for t, procesat in lista:
 		if procesat and not getattr(t, "disabled", False):
 			return True
@@ -170,8 +170,8 @@ def areTerminate(lista):
 
 
 def cauzaNuPoate(t):
-	"""De ce nu porneste inregistrarea (text scurt) sau None: din jurnal, dupa ultima reusita, cea mai limpede cauza
-	(fara disc, apoi fara tuner, apoi pornirea, apoi pregatirea)."""
+	"""Why the recording does not start (short text) or None: from the log, after the last success, the clearest
+	cause (no disk, then no tuner, then start, then preparation)."""
 	coduri = set()
 	for intrare in reversed(list(getattr(t, "log_entries", None) or [])):
 		try:
@@ -228,7 +228,7 @@ def ruleaza(t):
 		return getattr(t, "state", _ASTEAPTA) in (_PREGATIT, _RULEAZA)
 
 
-# ------------------------------------------------------------------ textele
+# ------------------------------------------------------------------ texts
 
 def ziText(ts):
 	lt = time.localtime(int(ts))
@@ -241,7 +241,7 @@ def oraText(ts):
 
 
 def zileRepetare(repeated):
-	"""Zilele unui temporizator repetat (bitul 0 = luni ... bitul 6 = duminica)."""
+	"""Days of a repeating timer (bit 0 = Monday ... bit 6 = Sunday)."""
 	repeated = int(repeated or 0)
 	if repeated & 127 == 127:
 		return _("în fiecare zi")
@@ -263,12 +263,12 @@ def numeCanal(t):
 		nume = t.service_ref.getServiceName() or ""
 	except Exception:
 		nume = ""
-	# semnele de evidentiere DVB (0x86, 0x87) din numele venite de la emitator nu se arata
+	# DVB highlight signs (0x86, 0x87) from names coming from the broadcaster are not shown
 	return nume.replace(u"\u0086", u"").replace(u"\u0087", u"")
 
 
 def textCand(t):
-	"""Cand porneste: ziua si orele, sau zilele repetarii si orele."""
+	"""When it starts: day and times, or repetition days and times."""
 	if faraSfarsit(t):
 		ore = _("la %s") % oraText(t.begin)
 	else:
@@ -283,7 +283,7 @@ def textDupa(t):
 
 
 def locInregistrare(t=None, implicit=None):
-	"""Dosarul in care merge inregistrarea: al temporizatorului, altfel locul implicit (config.usage.default_path)."""
+	"""Folder where the recording goes: the timer's, otherwise the default location (config.usage.default_path)."""
 	d = getattr(t, "dirname", None) if t is not None else None
 	if d:
 		return d
@@ -297,7 +297,7 @@ def locInregistrare(t=None, implicit=None):
 
 
 def locNou():
-	"""Locul unei inregistrari noi puse de pe ecran (preferredTimerPath, ca TimerEditList.addCurrentTimer)."""
+	"""Path for a new recording set from the screen (preferredTimerPath, like TimerEditList.addCurrentTimer)."""
 	try:
 		from Components.UsageConfig import preferredTimerPath
 		loc = preferredTimerPath()
@@ -307,15 +307,15 @@ def locNou():
 
 
 def oreImplicite(acum=None):
-	"""(inceput, sfarsit) pentru o inregistrare noua fara emisiune din ghid: peste INCEPE_PESTE_S, la minut fix, si
-	DURATA_IMPLICITA_S. Aceleasi pe televizor (TimerEditList) si in pagina web."""
+	"""(start, end) for a new recording without a guide show: after INCEPE_PESTE_S, at the exact minute, and
+	DURATA_IMPLICITA_S. Same on the TV (TimerEditList) and the web page."""
 	acum = int(time.time() if acum is None else acum)
 	inceput = (acum + INCEPE_PESTE_S + 59) // 60 * 60
 	return inceput, inceput + DURATA_IMPLICITA_S
 
 
 def _decodare():
-	"""Components/HdsDecodare (inregistrarile "Decodează mai târziu"), sau None cand lipseste."""
+	"""Components/HdsDecodare ("Decode later" recordings), or None when missing."""
 	try:
 		from Components import HdsDecodare
 		return HdsDecodare
@@ -324,8 +324,8 @@ def _decodare():
 
 
 def textCe(t):
-	"""Ce face: doar comuta sau inregistreaza (unde si ce face receptorul dupa); la una "Decodează mai târziu" (numai cu
-	programul de decodare pe receptor) si semnul ei."""
+	"""Action: toggle or record (where and what the receiver does after); for a "Decode later" one (only with the
+	receiver's decoding program) and its sign."""
 	if getattr(t, "justplay", False):
 		return _("Doar schimbă canalul, nu înregistrează.")
 	text = _("Înregistrează în %s. După înregistrare: %s.") % (locInregistrare(t), textDupa(t))
@@ -336,14 +336,14 @@ def textCe(t):
 
 
 def textStareRand(t, procesat, acum=None):
-	"""„Stare: ...” sau, pentru una care nu porneste, cauza pe intelesul oricui."""
+	""""Status: ..." or, for one that won't start, the cause in plain language."""
 	if stare(t, procesat, acum) == STARE_NU_POATE:
 		return _("Nu pornește: %s. Încerc din nou.") % cauzaNuPoate(t)
 	return _("Stare: %s.") % textStare(t, procesat, acum)
 
 
 def descriereScurta(t, loc_ocupat=0):
-	"""Descrierea emisiunii pe un rand, taiata cu „…” ca, impreuna cu `loc_ocupat` caractere, sa incapa in
+	"""Show description on one line, truncated with "..." so that, together with `loc_ocupat` characters, it fits in
 	MAX_RAND_STARE."""
 	descriere = (getattr(t, "description", "") or "").strip().replace("\n", " ")
 	maxim = max(MIN_DESCRIERE, min(MAX_DESCRIERE, MAX_RAND_STARE - loc_ocupat - 1))
@@ -353,8 +353,8 @@ def descriereScurta(t, loc_ocupat=0):
 
 
 def randuriDetalii(t, procesat, acum=None):
-	"""Partile detaliilor: {cand, ce, stare, descriere, nu_poate}; ecranul le pune pe trei randuri, pagina web le
-	foloseste separat (starea e acolo semnul de langa nume)."""
+	"""Detail parts: {when, what, status, description, nu_poate}; the screen displays them on three lines, the web page uses
+	them separately (the status is the sign next to the name)."""
 	stare_rand = textStareRand(t, procesat, acum)
 	nu_poate = stare(t, procesat, acum) == STARE_NU_POATE
 	return {
@@ -367,14 +367,14 @@ def randuriDetalii(t, procesat, acum=None):
 
 
 def detalii(t, procesat, acum=None):
-	"""Randurile de sub lista pentru temporizatorul ales: cand, ce face, starea (si descrierea emisiunii, scurtata)."""
+	"""Lines under the list for the selected timer: when, what it does, the status (and the shortened event description)."""
 	d = randuriDetalii(t, procesat, acum)
 	randuri = [d["cand"], d["ce"]]
 	randuri.append(("%s %s" % (d["stare"], d["descriere"])) if d["descriere"] else d["stare"])
 	return "\n".join(randuri)
 
 
-# ------------------------------------------------------------------ locul si spatiul liber
+# ------------------------------------------------------------------ location and free space
 
 def marimeText(octeti):
 	"""12,3 GB / 850 MB (virgula zecimala)."""
@@ -387,8 +387,8 @@ def marimeText(octeti):
 
 
 def citesteLoc(cale, verifica=None, statvfs=None, text_motiv=None):
-	"""Citirea propriu-zisa (atinge discul, deci numai pe un fir): {cale, bun, motiv, liber, total, text, detaliu}.
-	`text` e fraza simpla, `detaliu` explicatia (spatiul liber sau cauza tehnica)."""
+	"""The actual reading (touches the disk, so only on one thread): {path, good, reason, free, total, text, detail}. `text`
+	is the simple phrase, `detaliu` the explanation (free space or technical cause)."""
 	if verifica is None or text_motiv is None:
 		from Components import HdsStocare
 		verifica = verifica or HdsStocare.verificaDisc
@@ -416,8 +416,8 @@ def citesteLoc(cale, verifica=None, statvfs=None, text_motiv=None):
 
 
 _zavor = threading.Lock()
-_citiri = {}        # cale -> ultimul rezultat (cu „timp”)
-_in_lucru = set()   # caile care au un fir de citire pornit
+_citiri = {}        # path -> last result (with "time")
+_in_lucru = set()   # paths that have a reading thread running
 
 
 def _citesteSiTine(cale, citeste):
@@ -440,9 +440,9 @@ def _pornesteFir(cale, citeste):
 
 
 def cereLoc(cale, din_nou=False, acum=None, citeste=None, porneste=None):
-	"""Ultima citire a locului `cale` (dictionarul lui citesteLoc cu „timp”, sau None daca nu s-a citit inca) si,
-	daca e mai veche de VARSTA_MAXIMA_LOC (sau din_nou), porneste o citire noua pe un fir. Nu atinge discul pe firul
-	care o cheama. `citeste` si `porneste` sunt pentru probe (citirea si pornirea firului)."""
+	"""Last reading of location `cale` (dictionary of citesteLoc with "time", or None if not yet read) and, if older
+	than VARSTA_MAXIMA_LOC (or din_nou), starts a new reading on a thread. Does not touch the disk on the thread that
+	calls it. `citeste` and `porneste` are for tests (reading and starting the thread)."""
 	acum = time.time() if acum is None else acum
 	with _zavor:
 		rez = _citiri.get(cale)
@@ -466,16 +466,16 @@ def seCiteste(cale):
 
 
 def uitaCitirile():
-	"""Pentru probe."""
+	"""For tests."""
 	with _zavor:
 		_citiri.clear()
 		_in_lucru.clear()
 
 
-# ------------------------------------------------------------------ locul inregistrarilor noi (lista si web)
+# ------------------------------------------------------------------ location of new recordings (list and web)
 
 def _lotStocare(L=None):
-	"""Components/HdsLocInregistrari.py (discurile conectate si alegerea lor) sau None daca lipseste din imagine."""
+	"""Components/HdsLocInregistrari.py (connected disks and their selection) or None if missing from the image."""
 	if L is not None:
 		return L
 	try:
@@ -489,8 +489,8 @@ _scrise = set()
 
 
 def _oDataInJurnal(text):
-	"""O eroare care s-ar repeta la fiecare citire (ecranul intreaba la 250 ms, pagina la 30 s) se scrie o singura
-	data."""
+	"""An error that would repeat on every read (screen asks at 250 ms, page at 30 s) is written only
+	once."""
 	if text not in _scrise:
 		_scrise.add(text)
 		print("[HdsInregistrariProgramate] %s" % text)
@@ -502,10 +502,10 @@ def _necitit(cale):
 
 
 def stareLocNou(din_nou=False, L=None, cale=None):
-	"""Unde merg inregistrarile noi, pentru lista de pe televizor si pagina web: {citit, bun, cale, text, detaliu,
-	alege, liber, total, se_citeste}. `alege` spune ca ecranul „Locul înregistrărilor” are ce oferi (un disc bun care nu e ales, sau
-	locul nu e bun). Pe firul enigma2 se citesc numai /proc/mounts si managerul de discuri; spatiul liber si
-	verificarea discurilor merg pe fir (HdsLocInregistrari.cereStare)."""
+	"""Where new recordings go, for the TV list and web page: {read, good, path, text, detail, choose, free, total,
+	se_citeste}. `alege` says the "Recording location" screen has something to offer (a good disk that is not chosen, or the
+	location is not good). On thread enigma2 only /proc/mounts and the disk manager are read; free space
+	and disk checks run on the thread (HdsLocInregistrari.cereStare)."""
 	cale = cale or locNou()
 	L = _lotStocare(L)
 	if L is None:
@@ -530,14 +530,14 @@ def stareLocNou(din_nou=False, L=None, cale=None):
 	t = L.texte(stare_disc, cand, necit, L.SCOP_MENIU, cale, None, se_citeste)
 	loc = stare_disc.get("loc") or {}
 	folosire = [r for r in t.get("randuri", []) if r.get("actiune") == L.ACT_FOLOSESTE]
-	# mai multe discuri bune, niciunul tinut minte: nu e o problema (receptorul intreaba o data, la prima inregistrare)
+	# multiple good disks, none remembered: not a problem (receiver asks once, at the first recording)
 	intrebare = bool(t.get("intrebare"))
 	rez = {"citit": True, "bun": bool(t.get("bun")) or intrebare, "cale": cale, "liber": loc.get("liber"),
 		"total": loc.get("total"), "alege": bool(folosire) or not t.get("bun"), "se_citeste": bool(se_citeste),
 		"automat": t.get("automat"), "intrebare": intrebare}
 	if t.get("automat") and t.get("bun"):
-		# locul nu e pregatit inca, dar discul se alege singur la prima inregistrare (HdsLocInregistrari.decizie), poate
-		# altul decat cel din cale: aceleasi fraze ca ecranul „Locul înregistrărilor” (numele discului si locul liber)
+		# location not ready yet, but the disk chooses itself at the first recording (HdsLocInregistrari.decizie), perhaps
+		# different from the one in the path: same phrases as the "Recording location" screen (disk name and free space)
 		rez["text"] = t.get("text", "")
 		rez["detaliu"] = t.get("detaliu_loc", t.get("detaliu", ""))
 	elif intrebare:
@@ -557,17 +557,17 @@ def stareLocNou(din_nou=False, L=None, cale=None):
 		rez["detaliu"] = " ".join(parti)
 	else:
 		rez["text"] = t.get("text", "")
-		# sub lista de pe televizor e un singur rand (cu „OK deschide meniul...” dupa el): ce e de facut; explicatiile
-		# intregi (sfatul despre memoria interna, discurile rele sau necitite) sunt in ecranul „Locul înregistrărilor” si
-		# in pagina /storage
+		# under the TV list there is a single line (with "OK opens menu..." after it): what to do; full explanations
+		# (advice on internal memory, bad or unread disks) are in the "Recording location" screen and on the
+		# /storage page
 		rez["detaliu"] = t.get("detaliu", "") if t.get("cauta") else _("Conectează un stick USB sau un hard disk extern.")
 	return rez
 
 
 def textLocProgramare(L=None):
-	"""Dupa o inregistrare programata din web (ghid_web, temporizatoare_web): unde se va salva, pe scurt, din ultima
-	citire a discurilor (stareLocNou); „” cat nu e nicio citire. Fara niciun disc bun: ce e de facut pana la ora
-	inregistrarii (omul care programeaza de pe telefon nu vede televizorul)."""
+	"""After a scheduled recording from the web (ghid_web, temporizatoare_web): where it will be saved, briefly, from the
+	last disk reading (stareLocNou); "" while there is no reading. Without any good disk: what to do until the
+	recording time (the person programming from the phone does not see the TV)."""
 	try:
 		rez = stareLocNou(L=L)
 	except Exception as eroare:
@@ -581,7 +581,7 @@ def textLocProgramare(L=None):
 		_("Conectează-l înainte de ora înregistrării.")) if x)
 
 
-# ------------------------------------------------------------------ jurnalul unei inregistrari
+# ------------------------------------------------------------------ recording log
 
 _NUMAR = re.compile(r"-?\d+")
 
@@ -591,7 +591,7 @@ def _numar(mesaj):
 	return int(m.group(0)) if m else 0
 
 
-# evenimentele iRecordableService (lib/service/iservice.h): evStart, evEnd, evTunedIn, evTuneFailed, evRecordRunning,
+# iRecordableService events (lib/service/iservice.h): evStart, evEnd, evTunedIn, evTuneFailed, evRecordRunning,
 # evRecordStopped, evNewProgramInfo, evRecordFailed, evRecordWriteError, evNewEventInfo
 _EVENIMENTE = {
 	0: N_("Scrierea pe disc a început."),
@@ -603,8 +603,8 @@ _EVENIMENTE = {
 
 
 def textJurnal(cod, mesaj):
-	"""Un rand din jurnalul temporizatorului (RecordTimerEntry.log, in engleza) pe intelesul oricui. Mesajul original
-	ramane langa el, mai mic, pentru cine cauta cauza tehnica."""
+	"""A line from the timer log (RecordTimerEntry.log, in English) in plain language. The original message remains next
+	to it, smaller, for those looking for the technical cause."""
 	mesaj = str(mesaj or "")
 	try:
 		cod = int(cod)
@@ -673,13 +673,13 @@ def textJurnal(cod, mesaj):
 
 
 def oraJurnal(ts):
-	"""Ora unui rand din jurnal: ZZ.LL.AAAA HH:MM."""
+	"""Time of a log line: DD.MM.YYYY HH:MM."""
 	lt = time.localtime(int(ts))
 	return "%02d.%02d.%d %02d:%02d" % (lt.tm_mday, lt.tm_mon, lt.tm_year, lt.tm_hour, lt.tm_min)
 
 
 def jurnal(t):
-	"""[{moment, ora, text, original}] in ordinea din jurnal (cele mai vechi primele)."""
+	"""[{moment, time, text, original}] in log order (oldest first)."""
 	rez = []
 	for intrare in list(getattr(t, "log_entries", None) or []):
 		try:
@@ -690,10 +690,10 @@ def jurnal(t):
 	return rez
 
 
-# ------------------------------------------------------------------ o inregistrare repetata care merge acum
+# ------------------------------------------------------------------ a repeated recording currently running
 
 def alegeriRepetata():
-	"""[(text, alegere)] pentru Galben pe o inregistrare repetata care merge (televizor si web)."""
+	"""[(text, choice)] for Yellow on a running repeated recording (TV and web)."""
 	return [
 		(_("Oprește acum, dar pornește data viitoare"), ALEGERE_ACUM),
 		(_("Oprește acum și nu mai porni"), ALEGERE_TOT),
@@ -708,7 +708,7 @@ def intrebareRepetata(t):
 
 
 def opresteRepetata(rt, t, alegere):
-	"""Una din ALEGERI_REPETATA pe o inregistrare repetata care merge; salveaza. False pentru o alegere necunoscuta."""
+	"""One of ALEGERI_REPETATA on a repeated recording that is running; save. False for an unknown choice."""
 	if alegere not in ALEGERI_REPETATA:
 		return False
 	if alegere in (ALEGERE_ACUM, ALEGERE_TOT):
@@ -723,12 +723,12 @@ def opresteRepetata(rt, t, alegere):
 
 
 def existaInca(rt, t):
-	"""Temporizatorul e inca in RecordTimer (nu l-a scos altcineva: pagina web, ghidul, a doua bara)."""
+	"""The timer is still in RecordTimer (not removed by someone else: web page, guide, second bar)."""
 	return t is not None and (t in rt.timer_list or t in rt.processed_timers)
 
 
 def cautaEmisiune(rt, service, event):
-	"""Programarea emisiunii din ghid, inclusiv cea venita intre timp de pe telefon."""
+	"""Scheduling the event from the guide, including one that arrived in the meantime from the phone."""
 	if event is None or service is None:
 		return None
 	ref = service.ref.toString()
@@ -739,7 +739,7 @@ def cautaEmisiune(rt, service, event):
 	for t in rt.timer_list:
 		if eid is not None and eid >= 0 and t.eit == eid and t.service_ref.ref.toString() in referinte:
 			return t
-	# O programare manuala poate sa nu aiba id-ul emisiunii. Aceeasi recunoastere ca in ghidul web.
+	# A manual schedule might not have the event ID. Same recognition as in the web guide.
 	from Components import HdsTemporizare
 	for ref in referinte:
 		t = HdsTemporizare.cauta(ref, {"id": eid, "begin": event.getBeginTime(), "dur": event.getDuration()}, rt)
@@ -748,7 +748,7 @@ def cautaEmisiune(rt, service, event):
 	return None
 
 
-# ------------------------------------------------------------------ campurile ferestrei (web)
+# ------------------------------------------------------------------ window fields (web)
 
 CAMPURI = ("name", "description", "justplay", "begin", "end", "repeated", "repeatedbegindate", "afterEvent", "dirname",
 	"service_ref", "hdsDecodareMaiTarziu")
@@ -764,17 +764,17 @@ def reface(t, inainte):
 
 
 def aplicaCampuri(t, campuri):
-	"""Pune pe temporizator campurile date ({name, description, justplay, begin, end, repeated, repeatedbegindate,
-	afterEvent, dirname, service_ref, hdsDecodareMaiTarziu}); lipsa unui camp = neschimbat."""
+	"""Sets the timer fields ({name, description, justplay, begin, end, repeated, repeatedbegindate,
+	afterEvent, dirname, service_ref, hdsDecodareMaiTarziu}); missing field = unchanged."""
 	for c in CAMPURI:
 		if c in campuri:
 			setattr(t, c, campuri[c])
 
 
 def modifica(rt, t, campuri, verificare):
-	"""Ca Verde in fereastra unei inregistrari (TimerEditList.finishedEdit): campurile noi, verificarea suprapunerii
-	(verificare = TimerSanityCheck), apoi timeChanged + saveTimer. La suprapunere totul revine cum era.
-	-> (True, None) sau (False, lista suprapusa)."""
+	"""Like Green in a recording window (TimerEditList.finishedEdit): new fields, overlap check (check =
+	TimerSanityCheck), then timeChanged + saveTimer. On overlap, everything reverts. ->
+	(True, None) or (False, overlapped list)."""
 	inainte = instantaneu(t)
 	aplicaCampuri(t, campuri)
 	v = verificare(rt.timer_list, t)
@@ -787,30 +787,22 @@ def modifica(rt, t, campuri, verificare):
 	return True, None
 
 
-# ------------------------------------------------------------------ canalele care nu se pot inregistra inca
+# ------------------------------------------------------------------ channels that cannot be recorded yet
 
-# Posturile DAB+ si programele DVB-T2 din satelit vin printr-un releu local (Hds/DabT2: http://127.0.0.1:8889/t2/...,
-# http://127.0.0.1:8898/dab/...), deci sunt referinte DVB cu cale. ServiceReference.isRecordable() primeste numai
-# referintele DVB fara cale: RecordTimerEntry pune in locul lor o referinta goala si inregistrarea cadea cu „canal
-# invalid” si referinta bruta (de exemplu Rai 4 HD din 5,0W). Inregistrarea fluxului
-# releului nu e facuta inca (ar cere: isRecordable pentru fluxurile releului, scrierea fluxului http al releului intr-un
-# .ts si tunerul tinut de releu cat dureaza inregistrarea). Pana atunci tasta REC (Screens/InfoBarGenerics.py),
-# fereastra unei inregistrari (Screens/TimerEntry.py) si pagina web (HdsWebControl/temporizatoare_web.py) spun limita
-# cu aceleasi texte, fara referinta.
+# Shared by instant recording, timer entry and the web interface.
 T_CANAL_NEINREGISTRABIL = N_("Acest canal nu poate fi înregistrat.")
 T_LIMITA_FLUX = {
-	"t2": N_("Înregistrarea programelor DVB-T2 din satelit nu e încă posibilă."),
 	"dab": N_("Înregistrarea posturilor DAB+ din satelit nu e încă posibilă."),
-	# 0.7.4: canalele de tip 1 cu adresa unui server (IPTV salvat cu tipul 1, fluxul altui receptor pe 8001) se vad prin
-	# lib/service/hdsfluxhttp.cpp, dar inregistrarea lor nu e facuta; mesajul nu arata referinta (calea are contul si
-	# parola furnizorului)
+	# 0.7.4: type 1 channels with a server address (IPTV saved as type 1, another receiver's stream on 8001) are viewed via lib/service/hdsfluxhttp.cpp,
+	# but their recording is not implemented; the message does not show the reference (the path contains the provider's
+	# username and password)
 	"retea": N_("Înregistrarea canalelor care vin prin rețea (IPTV de tip 1, fluxul altui receptor) nu e încă posibilă."),
 }
 T_DETALIU_TEHNIC = N_("Detaliu tehnic: %s")
 
 
 def _refText(ref, metode=("toString", "getPath")):
-	"""Referinta ca text: din text, din eServiceReference (toString, getPath) sau din ServiceReference (.ref)."""
+	"""Reference as text: from text, from eServiceReference (toString, getPath) or from ServiceReference (.ref)."""
 	if ref is None:
 		return ""
 	if isinstance(ref, str):
@@ -833,8 +825,7 @@ def _refText(ref, metode=("toString", "getPath")):
 
 
 def felNeinregistrabil(ref):
-	"""'t2' / 'dab' cand referinta (text, eServiceReference sau ServiceReference) e a unui program DVB-T2 / post DAB+
-	din satelit venit prin releul local, altfel None."""
+	"""Return a reason only for unsupported recording sources."""
 	text = _refText(ref)
 	if not text:
 		return None
@@ -842,34 +833,36 @@ def felNeinregistrabil(ref):
 		from Components import HdsCapLista
 	except ImportError:
 		return None
+	fields = text.split(":", 10)
+	if len(fields) == 11 and fields[0] == "1" and HdsCapLista.caleInregistrareT2(fields[10]):
+		return None
 	fel = HdsCapLista.fel_flux(text)
 	if fel in T_LIMITA_FLUX:
 		return fel
-	if fel is None and _canalPrinRetea(text):
+	if fel in (None, "t2") and _canalPrinRetea(text):
 		return "retea"
 	return None
 
 
 def _canalPrinRetea(text):
-	"""O referinta de tip 1 cu adresa http:// a unui server (nu releele imaginii, prinse inainte de fel_flux)."""
+	"""A 1-type reference with the http:// address of a server (not the image relays, caught before fel_flux)."""
 	mic = text.lower()
 	return mic.startswith("1:") and ("http%3a//" in mic or "http://" in mic)
 
 
 def textLimitaInregistrare(ref, tr=_):
-	"""Fraza limitei (DVB-T2 / DAB+ din satelit), tradusa, sau None pentru orice alt canal."""
+	"""Translate the recording restriction if one applies."""
 	fel = felNeinregistrabil(ref)
 	return tr(T_LIMITA_FLUX[fel]) if fel else None
 
 
 def mesajNeinregistrabil(ref, tr=_):
-	"""Mesajul de pe televizor pentru un canal care nu se poate inregistra: fraza simpla, apoi la DVB-T2 / DAB+ din
-	satelit limita (fara referinta), la orice alt canal referinta ca detaliu tehnic (ca mesajele timeshift-ului)."""
+	"""Do not expose HTTP addresses even on a failed recording attempt."""
 	mesaj = tr(T_CANAL_NEINREGISTRABIL)
 	limita = textLimitaInregistrare(ref, tr)
 	if limita:
 		return mesaj + "\n\n" + limita
 	text = _refText(ref, ("toString",)) or _refText(ref)
-	if text:
+	if text and not _canalPrinRetea(text):
 		return mesaj + "\n\n" + tr(T_DETALIU_TEHNIC) % text
 	return mesaj

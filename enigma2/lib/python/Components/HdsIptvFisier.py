@@ -2,37 +2,37 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsIptvFisier: adresele listelor M3U puse intr-un fisier text se iau singure in IPTV, fara nimic scris pe televizor.
+# HdsIptvFisier: M3U list addresses placed in a text file are picked up automatically in IPTV, with nothing written on the TV.
 #
-# CUM: omul copiaza prin FTP (sau cu orice program de fisiere) un fisier /etc/enigma2/iptv.txt cu cate o adresa pe rand,
-# http:// sau https://; pe acelasi rand poate sta si un nume (inainte sau dupa adresa). Randurile goale si cele care incep cu
-# # nu conteaza. Receptorul se uita la fisier o data pe minut (numai marimea si ora lui, fara citire), iar cand s-a schimbat
-# adauga sursele noi prin aceeasi cale ca ecranul si pagina web (HdsIptvClient.verificaDate, HdsIptvLucru.adaugaSiCere) si
-# arata un mesaj scurt pe televizor. Pagina web /iptv trimite acelasi text (fisierul ales in browser) la preiaText.
+# HOW: the user copies via FTP (or any file program) a /etc/enigma2/iptv.txt file with one address per line, http:// or
+# https://; a name can also be on the same line (before or after the address). Empty lines and those starting with are ignored.
+# # The receiver checks the file once per minute (only size and time, no reading), and when it has changed, it adds the
+# new sources via the same path as the screen and web page (HdsIptvClient.verificaDate, HdsIptvLucru.adaugaSiCere) and
+# shows a short message on the TV. The /iptv web page sends the same text (file chosen in browser) to preiaText.
 #
-# Fisierul ramane pe loc (al omului), dar cu drepturile 0600, fiindca adresele pot avea parola in ele. Randurile luate se tin
-# minte (amprenta adresei, in /etc/enigma2/hds_iptv/fisier-preluat.json): o sursa stearsa de om din lista nu revine la minutul
-# urmator; daca o vrea inapoi, o adauga din ecran sau schimba randul. Un fisier care e chiar o lista de canale (#EXTM3U,
-# #EXTINF) nu e o lista de adrese: nu se ia nimic din el, iar mesajul spune ce sa faca.
+# The file remains in place (user's), but with 0600 permissions, because addresses may contain passwords. Fetched lines are remembered
+# (address fingerprint, in /etc/enigma2/hds_iptv/fisier-preluat.json): a source deleted by the user from the list does not return the next
+# minute; if they want it back, they add it from the screen or change the line. A file that is actually a channel list (#EXTM3U,
+# #EXTINF) is not an address list: nothing is taken from it, and the message says what to do.
 #
-# Listele de canale insesi (CRF, forum 1274, TODO 12.11 15:44): un fisier .m3u / .m3u8 copiat prin FTP direct in /etc/enigma2/, ori
-# pus in radacina unui stick sau disc USB, apare singur in IPTV, fara nimic de apasat (PaznicListe). Receptorul se uita o
-# data pe minut numai la ora dosarelor (stat pe radacina montarii, care sta oricum in memorie: discul care doarme nu porneste) si
-# citeste dosarul numai cand ora lui s-a schimbat. Un fisier e luat numai daca are #EXTINF si macar o adresa de flux (o lista de muzica
-# de pe stick, cu cai de fisiere, nu); fiecare fisier se incearca o singura data (numele, marimea si ora lui, tinute minte ca mai sus):
-# o sursa stearsa de om nu revine, iar fisierul urcat din nou (alta marime sau ora) se ia din nou. /tmp nu se cerceteaza: acolo isi
-# descarca listele furnizorului si pluginurile IPTV straine. iptv.txt care e chiar o lista de canale si fisierul ales in pagina web
-# se copiaza in /etc/enigma2/hds_iptv/liste/. Locurile din retea (NFS, SMB) nu se cerceteaza: o partajare cazuta ar bloca firul.
+# Channel lists themselves (CRF, forum 1274, TODO 12.11 15:44): a .m3u / .m3u8 file copied via FTP directly to /etc/enigma2/, or placed
+# in the root of a USB stick or disk, appears automatically in IPTV, with nothing to press (PaznicListe). The receiver checks
+# only the file time once per minute (staying on the mount root, which is in memory anyway: the sleeping disk does not spin up) and
+# reads the folder only when its time has changed. A file is taken only if it has #EXTINF and at least one stream address (a music list
+# from a stick, with file paths, is not); each file is attempted only once (name, size, and time remembered as above): a source deleted by
+# the user does not return, and a file uploaded again (different size or time) is taken again. /tmp is not scanned: that is where
+# provider lists and third-party IPTV plugins download. iptv.txt which is actually a channel list and the file chosen in the web page
+# are copied to /etc/enigma2/hds_iptv/liste/.. Network locations (NFS, SMB) are not scanned: a dropped share would block the thread.
 #
-# Preluarea automata se poate opri (space71, 19.11.2026): config.plugins.hds_iptv_fisiere.automat, Da din fabrica (purtarea
-# de mai sus, neschimbata). Pe Nu, firul interfetei nu mai priveste dosarele: un fir de fundal (unul singur odata) le priveste,
-# citeste inceputul listelor si lasa cererile in memorie; televizorul si pagina web intreaba omul. Raspunsul e numai memorie;
-# fisierul se verifica din nou tot pe fir, iar sursa se adauga pe calea obisnuita (verificaDate, adaugaSiCere). Lista luata intra
-# in fisier-preluat.json (scris numai de firul interfetei, ca la orice lista luata), deci nu revine. Lista refuzata intra in
-# liste-refuzate.json, citit si scris numai de firul de fundal: pe Nu nu se mai cere; pe Da se ia, ca pe HEAD.
-# iptv.txt ramane automat: e fisierul pus anume de om ca sa fie luat.
+# Automatic fetching can be stopped (space71, 19.11.2026): config.plugins.hds_iptv_fisiere.automat, Yes by default (behavior above, unchanged).
+# On No, the interface thread no longer looks at folders: a background thread (only one at a time) looks at them, reads the start of the lists,
+# and leaves the requests in memory; the TV and web page ask the user. The response is memory only; the file is checked again on the thread,
+# and the source is added via the usual path (verificaDate, adaugaSiCere). The fetched list goes into fisier-preluat.json (written only by the
+# interface thread, as with any fetched list), so it does not return. A rejected list goes into liste-refuzate.json, read and written only
+# by the background thread: on No, it is not requested again; on Yes, it is taken, like a HEAD request. iptv.txt remains
+# automatic: it is the file specifically placed by the user to be taken.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau caile si functiile lor.
+# The file imports nothing from enigma2 on load: PC tests provide their paths and functions.
 
 import hashlib
 import json
@@ -51,32 +51,32 @@ PAS_S = 60
 PRIMA_S = 20
 
 _ADRESA = re.compile(r"https?://\S+", re.IGNORECASE)
-# ce desparte numele de adresa pe acelasi rand
+# what separates the name from the URL on the same line.
 _SEPARATORI = " \t|,;=:-"
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textele se traduc la afisare."""
+	"""Marker for xgettext (--keyword=N_), no effect: texts are translated on display."""
 	return text
 
 
 T_ADAUGATE = N_("Liste IPTV luate din fișierul %(fisier)s: %(n)d. Canalele apar în lista de canale, la Sateliți, pe rândul IPTV.")
 T_GRESITE = N_("Rânduri fără o adresă bună în %(fisier)s: %(n)d. Pune câte o adresă pe rând, care începe cu http:// sau https://.")
-# fisierul e o lista de canale, dar fara nicio adresa de flux (de pilda o lista de muzica de pe stick)
+# the file is a channel list, but without any stream URL (e.g., a music list from a stick).
 T_PLAYLIST = N_("Fișierul %s e o listă de canale fără nicio adresă de internet, deci nu am ce pune în IPTV.")
 T_LISTE_ADAUGATE = N_("Liste de canale găsite și puse în IPTV: %(nume)s. Canalele apar în lista de canale, la Sateliți, pe rândul IPTV.")
 T_PLAYLIST_PREA_MARE = N_("Lista de canale %s e prea mare pentru memoria receptorului. Pune-o pe un stick.")
 
-# Listele de canale puse prin FTP sau pe stick (CRF, forum 1274)
+# Channel lists put via FTP or on a stick (CRF, forum 1274).
 LOC_FTP = "/etc/enigma2"
-# /tmp nu e printre locuri: pluginurile IPTV straine isi descarca acolo listele furnizorului (ar aparea a doua oara in IPTV)
+# /tmp is not among locations: foreign IPTV plugins download provider lists there (it would appear a second time in IPTV).
 EXTENSII_PLAYLIST = (".m3u", ".m3u8")
-# sistemele de fisiere ale stick-urilor si discurilor legate la receptor; partajarile din retea si memoria nu se cerceteaza
+# file systems of sticks and disks connected to the receiver; network shares and memory are not searched.
 FS_LOCALE = ("vfat", "msdos", "exfat", "ntfs", "ntfs3", "fuseblk", "ext2", "ext3", "ext4", "hfsplus", "btrfs", "xfs", "f2fs")
 MAX_PLAYLIST_COPIAT = 16 * 1024 * 1024
-LOC_LIBER_DUPA = 32 * 1024 * 1024    # dupa copiere raman macar atatia octeti in memoria receptorului
+LOC_LIBER_DUPA = 32 * 1024 * 1024    # after copying at least this many bytes remain in the receiver's memory.
 CITIRE_PROBA = 64 * 1024
-MAX_FISIERE_DOSAR = 50               # intr-un dosar, cele mai multe liste luate deodata
+MAX_FISIERE_DOSAR = 50               # in a folder, the most lists taken at once.
 _FLUX = re.compile(r"^[ \t]*(https?|rtsp|rtmp|mms|udp)://\S", re.IGNORECASE | re.MULTILINE)
 T_NIMIC = N_("Fișierul nu are nicio adresă nouă.")
 T_PREA_MARE = N_("Fișierul e prea mare pentru o listă de adrese.")
@@ -90,13 +90,13 @@ def _t(text):
 
 
 def ePlaylist(text):
-	"""Un fisier M3U adevarat (canalele insesi), nu o lista de adrese de liste."""
+	"""A true M3U file (the channels themselves), not a list of list URLs."""
 	inceput = text.lstrip("﻿ \t\r\n")[:16].upper()
 	return inceput.startswith("#EXTM3U") or "#EXTINF" in text[:65536].upper()
 
 
 def randuri(text):
-	"""-> (lista [(adresa, nume)] in ordinea din fisier, fara dubluri; numarul randurilor fara adresa buna)."""
+	"""-> (list [(url, name)] in order from the file, without duplicates; number of lines without a good URL)."""
 	rez, vazute, gresite = [], set(), 0
 	for n, rand in enumerate(text.replace("\r", "\n").split("\n")):
 		if n >= MAX_RANDURI:
@@ -155,13 +155,13 @@ def _uneltele():
 
 
 def preiaText(text, fisier=CALE, verifica=None, adauga=None, dosar=None, e_plin=None, tine_minte=True):
-	"""Sursele noi din text. -> {"adaugate": [nume], "gresite": n, "plin": bool, "playlist": bool, "mesaje": [text tradus]}.
-	tine_minte=False (pagina web): randurile nu se noteaza, omul a ales fisierul acum."""
+	"""New sources from text. -> {"added": [name], "errors": n, "full": bool, "playlist": bool, "messages": [translated text]}.
+	tine_minte=False (web page): rows are not noted, the user chose the file now."""
 	if verifica is None:
 		verifica, adauga, dosar, e_plin = _uneltele()
 	rez = {"adaugate": [], "gresite": 0, "plin": False, "playlist": False, "mesaje": []}
 	if ePlaylist(text):
-		# chiar lista de canale (CRF, forum 1274): se pune in IPTV ca atare, din copia ei din dosarul listelor
+		# the channel list itself (CRF, forum 1274): put in IPTV as is, from its copy in the lists folder.
 		rez["playlist"] = True
 		return preiaPlaylistText(text, fisier, verifica, adauga, dosar, e_plin, tine_minte, rez)
 	lista, rez["gresite"] = randuri(text)
@@ -195,18 +195,18 @@ def preiaText(text, fisier=CALE, verifica=None, adauga=None, dosar=None, e_plin=
 	return rez
 
 
-# ------------------------------------------------------------------ listele de canale (CRF, forum 1274)
+# ------------------------------------------------------------------ channel lists (CRF, forum 1274)
 
-PROASPAT_S = 15     # un fisier mai nou de atat poate fi inca in urcare prin FTP: dosarul se priveste din nou la minutul urmator
+PROASPAT_S = 15     # a file newer than that may still be uploading via FTP: folder is looked at again the next minute.
 
 
 def areFluxuri(text):
-	"""O lista de canale (#EXTM3U / #EXTINF) cu macar o adresa de flux de internet; o lista de muzica cu cai de fisiere nu."""
+	"""A channel list (#EXTM3U / #EXTINF) with at least one internet stream URL; a music list with file paths no."""
 	return ePlaylist(text) and _FLUX.search(text[:CITIRE_PROBA]) is not None
 
 
 def numeFisierLista(nume):
-	"""Numele copiei din dosarul listelor: numai litere, cifre, punct, minus si linie jos, cu .m3u / .m3u8 la sfarsit."""
+	"""Name of the copy in the lists folder: only letters, numbers, dot, minus, and underscore, with .m3u / .m3u8 at the end."""
 	baza = os.path.basename(str(nume or "").replace("\\", "/"))
 	baza = re.sub(r"[^A-Za-z0-9_.\-]", "_", baza).lstrip(".")[:60]
 	if not baza.lower().endswith(EXTENSII_PLAYLIST):
@@ -215,18 +215,18 @@ def numeFisierLista(nume):
 
 
 def numeLista(cale):
-	"""Numele aratat al sursei: numele fisierului, fara extensie."""
+	"""Displayed name of the source: file name, without extension."""
 	baza = os.path.basename(str(cale or "").replace("\\", "/"))
 	return os.path.splitext(baza)[0] or baza
 
 
 def semnLista(cale, st):
-	"""Semnul unui fisier incercat: numele, marimea si ora lui (acelasi pe orice loc de montare al stick-ului)."""
+	"""Sign of a tried file: its name, size, and time (same on any mount location of the stick)."""
 	return amprenta("lista:%s:%d:%d" % (os.path.basename(cale), st.st_size, int(st.st_mtime)))
 
 
 def _scrieCopie(dosar, nume, octeti=None, sursa=None):
-	"""Copia unei liste in <dosar>/liste/<nume> (0600, scriere atomica). -> calea, sau None (prea mare, fara loc, eroare)."""
+	"""Copy of a list in <folder>/liste/<name> (0600, atomic write). -> path, or None (too large, no space, error)."""
 	temp = None
 	try:
 		marime = len(octeti) if octeti is not None else os.path.getsize(sursa)
@@ -260,7 +260,7 @@ def _scrieCopie(dosar, nume, octeti=None, sursa=None):
 
 
 def _adaugaLista(cale, nume, verifica, adauga, rez):
-	"""O lista de canale pusa in IPTV pe calea comuna (ca Adauga din ecran si din web). False cand lista surselor e plina."""
+	"""A channel list put in IPTV via the common path (like Add from screen and web). False when the source list is full."""
 	sursa, eroare = verifica("m3u", {"adresa": cale, "nume": nume})
 	if eroare:
 		print("[HdsIptvFisier] %s: %s" % (cale, eroare))
@@ -282,8 +282,8 @@ def _mesajeLista(rez, e_plin):
 
 
 def preiaPlaylistText(text, fisier, verifica, adauga, dosar, e_plin, tine_minte=True, rez=None):
-	"""Un text care e chiar o lista de canale (iptv.txt pus prin FTP sau fisierul ales in pagina web): copia lui in dosarul listelor,
-	pusa in IPTV. Acelasi text nu se ia de doua ori (tine_minte=False in web: omul a ales fisierul acum)."""
+	"""A text that is actually a channel list (iptv.txt put via FTP or file chosen in web page): its copy in the lists folder,
+	put in IPTV. The same text is not taken twice (tine_minte=False in web: user chose the file now)."""
 	if rez is None:
 		rez = {"adaugate": [], "gresite": 0, "plin": False, "playlist": True, "mesaje": []}
 	nume_fisier = os.path.basename(str(fisier or "").replace("\\", "/")) or "iptv.txt"
@@ -308,8 +308,8 @@ def preiaPlaylistText(text, fisier, verifica, adauga, dosar, e_plin, tine_minte=
 
 
 def preiaListe(fisiere, verifica=None, adauga=None, dosar=None, e_plin=None):
-	"""Fisierele .m3u / .m3u8 gasite de PaznicListe: [(cale, copiaza, stat)]. Fiecare se incearca o singura data (semnLista); o
-	lista fara adrese de internet se sare fara mesaj. -> {"adaugate", "gresite", "plin", "playlist", "mesaje"}."""
+	""".m3u / .m3u8 files found by PaznicListe: [(path, copy, stat)]. Each is tried once (semnLista); a list without
+	internet addresses is skipped without message. -> {"added", "errors", "full", "playlist", "messages"}."""
 	if verifica is None:
 		verifica, adauga, dosar, e_plin = _uneltele()
 	rez = {"adaugate": [], "gresite": 0, "plin": False, "playlist": True, "mesaje": []}
@@ -338,7 +338,7 @@ def preiaListe(fisiere, verifica=None, adauga=None, dosar=None, e_plin=None):
 				rez["mesaje"].append(_t(T_PLAYLIST_PREA_MARE) % os.path.basename(cale))
 				continue
 		if not _adaugaLista(tinta, numeLista(cale), verifica, adauga, rez):
-			# lista surselor e plina: fisierul ramane neincercat, poate se elibereaza un loc pana la repornire
+			# source list is full: file remains untried, maybe a spot frees up until reboot.
 			tinute.remove(semn)
 			break
 	if schimbat:
@@ -348,7 +348,7 @@ def preiaListe(fisiere, verifica=None, adauga=None, dosar=None, e_plin=None):
 
 
 def montariLocale(text):
-	"""Radacinile stick-urilor si discurilor din /proc/mounts: numai sub /media/, numai sistemele de fisiere locale (FS_LOCALE)."""
+	"""Roots of sticks and disks from /proc/mounts: only under /media/, only local file systems (FS_LOCALE)."""
 	rez = []
 	for rand in (text or "").splitlines():
 		parti = rand.split()
@@ -369,11 +369,11 @@ def _citesteMontari():
 
 
 class PaznicListe(object):
-	"""Se uita la ora dosarelor (LOC_FTP, radacinile stick-urilor) si le citeste numai cand s-a schimbat. copiaza=True (pentru un loc
-	din memoria temporara) face copia in dosarul listelor."""
+	"""Looks at folder time (LOC_FTP, stick roots) and reads them only when changed. copy=True (for a place in temporary
+	memory) makes the copy in the lists folder."""
 
 	def __init__(self, locuri=None, montari=None, preia=None, anunta=None, ceas=None):
-		# locuri: [(dosar, copiaza)] fixe; montari(): radacinile stick-urilor de acum
+		# locations: [(folder, copy)] fixed; mounts(): current stick roots.
 		self.locuri = list(locuri) if locuri is not None else [(LOC_FTP, False)]
 		self.montari = montari or (lambda: montariLocale(_citesteMontari()))
 		self.preia = preia or preiaListe
@@ -382,7 +382,7 @@ class PaznicListe(object):
 		self.ore = {}
 
 	def fisiereNoi(self):
-		"""[(cale, copiaza, stat)] din dosarele a caror ora s-a schimbat de la privirea trecuta."""
+		"""[(path, copy, stat)] from folders whose time has changed since the last look."""
 		import stat as S
 		acum = self.ceas()
 		rez, ore, vazute = [], {}, set()
@@ -394,7 +394,7 @@ class PaznicListe(object):
 				st = os.stat(dosar)
 			except OSError:
 				continue
-			# alt stick pe acelasi loc de montare are alt dispozitiv: se priveste din nou
+			# another stick on the same mount location has another device: looked at again.
 			ora = (st.st_mtime_ns, st.st_ino, st.st_dev)
 			if self.ore.get(dosar) == ora:
 				ore[dosar] = ora
@@ -414,7 +414,7 @@ class PaznicListe(object):
 					continue
 				if not S.S_ISREG(stf.st_mode):
 					continue
-				# un fisier cu ora din viitor (ceasul receptorului inca nepus) nu e socotit in urcare
+				# a file with a time in the future (receiver clock not yet set) is not counted as uploading.
 				if 0 <= acum - stf.st_mtime < PROASPAT_S:
 					din_nou = True
 					continue
@@ -426,7 +426,7 @@ class PaznicListe(object):
 					break
 			if not din_nou:
 				ore[dosar] = ora
-		# dosarele care lipsesc acum (stick scos) se uita: la intoarcere se privesc din nou
+		# folders missing now (stick removed) are forgotten: upon return they are looked at again.
 		self.ore = ore
 		return rez
 
@@ -445,7 +445,7 @@ class PaznicListe(object):
 
 
 def citesteFisier(cale=CALE):
-	"""-> textul fisierului (si drepturile puse pe 0600), sau None cand lipseste ori e prea mare."""
+	"""-> file text (and permissions set to 0600), or None when missing or too large."""
 	try:
 		st = os.stat(cale)
 	except OSError:
@@ -466,7 +466,7 @@ def citesteFisier(cale=CALE):
 
 
 class Paznic(object):
-	"""Se uita la fisier (marimea si ora); il citeste numai cand s-a schimbat."""
+	"""Looks at file (size and time); reads it only when it has changed."""
 
 	def __init__(self, cale=CALE, preia=None, anunta=None):
 		self.cale = cale
@@ -497,11 +497,11 @@ class Paznic(object):
 		return rez
 
 
-# ------------------------------------------------------------------ acordul omului pentru listele gasite (space71, 19.11.2026)
-# Firul interfetei atinge aici numai memoria: _cereri, _inLucru, _refuzate, cozile _deFacut si _gata (deque, fara zavor). Discul
-# (stat, listdir, inceputul listelor de pe stick, liste-refuzate.json) il atinge numai firul de fundal _lucreaza, cate unul odata,
-# pornit fara asteptare. Singura scriere ramasa pe firul interfetei e fisier-preluat.json dupa adaugarea unei liste aprobate
-# (in /etc/enigma2, nu pe stick), ca la fiecare lista luata pe HEAD; asa fisierul are un singur scriitor.
+# ------------------------------------------------------------------ user agreement for found lists (space71, 19.11.2026) The
+# interface thread touches only memory here: _requests, _inWork, _refused, _toDo and _done queues (deque, no lock). The disk
+# (stat, listdir, start of lists on stick, liste-refuzate.json) is touched only by the background thread _work, one at a time,
+# started without waiting. The only write left on the interface thread is fisier-preluat.json after adding an approved list
+# (in /etc/enigma2, not on stick), like for every list taken on HEAD; so the file has a single writer.
 
 T_AUTOMAT = N_("Preia automat listele M3U găsite")
 T_NOTA_AUTOMAT = N_("Pe Nu, o listă de canale nouă găsită în /etc/enigma2 sau pe un stick așteaptă acordul tău pe televizor sau în pagina IPTV.")
@@ -517,27 +517,27 @@ T_GRESITA = N_("Lista %s nu s-a putut pune în IPTV.")
 
 MAX_CERERI = 50
 NUME_REFUZATE = "liste-refuzate.json"
-PAS_FIR_MS = 500          # cat lucreaza firul de fundal, rezultatele se culeg la atat
-PAS_FIR_LUNG_MS = 5000    # dupa PRIVIRI_REPEDE culegeri (un stick care nu raspunde), mai rar
+PAS_FIR_MS = 500          # while the background thread works, results are collected at this rate.
+PAS_FIR_LUNG_MS = 5000    # after PRIVIRI_REPEDE collections (a stick that does not respond), less often
 PRIVIRI_REPEDE = 20
 
-_cereri = {}              # jeton -> cererea in asteptare (numai firul interfetei)
-_inLucru = {}             # jeton -> cererea aprobata, verificata acum de fir
-_intrebate = set()        # jetoanele intrebate deja pe televizor
-_refuzate = set()         # semnele refuzate in aceasta sesiune (firul le scrie in liste-refuzate.json)
-_luate = set()            # semnele listelor aprobate si incercate in aceasta sesiune (o cautare veche nu le mai cere)
-_uita = [True]            # firul trebuie sa priveasca din nou toate dosarele (trecere pe Nu, cerere lasata deoparte)
+_cereri = {}              # token -> pending request (interface thread only).
+_inLucru = {}             # token -> approved request, now verified by thread.
+_intrebate = set()        # tokens already asked on TV.
+_refuzate = set()         # signs refused in this session (thread writes them to liste-refuzate.json).
+_luate = set()            # signs of approved and tried lists in this session (an old search does not request them again).
+_uita = [True]            # thread must look at all folders again (switch to No, request set aside).
 _intrebareDeschisa = [False]
-_deFacut = deque()        # sarcinile firului de fundal (puse numai de firul interfetei)
-_gata = deque()           # rezultatele lui (puse de fir, luate numai de firul interfetei)
+_deFacut = deque()        # background thread tasks (put only by interface thread).
+_gata = deque()           # its results (put by thread, taken only by interface thread).
 _fir = [None]
 _ceasFir = [None]
 _priviri = [0]
-_cautaFir = [None]        # PaznicListe al firului de fundal; firul interfetei nu-l atinge
+_cautaFir = [None]        # PaznicListe of the background thread; the interface thread does not touch it
 
 
 def optiuneAutomata():
-	"""Setarea Da/Nu, ca orice config.*: salvata de mecanismul obisnuit al imaginii."""
+	"""Yes/No setting, like any config.*: saved by the image's usual mechanism."""
 	from Components.config import config, ConfigSubsection, ConfigYesNo
 	if not hasattr(config, "plugins"):
 		config.plugins = ConfigSubsection()
@@ -549,7 +549,7 @@ def optiuneAutomata():
 
 
 def preluareAutomata():
-	"""True = purtarea de pe HEAD (si cand setarea nu se poate citi)."""
+	"""True = behavior from HEAD (and when setting cannot be read)."""
 	try:
 		return bool(optiuneAutomata().value)
 	except Exception:
@@ -557,7 +557,7 @@ def preluareAutomata():
 
 
 def seteazaPreluare(da):
-	"""TV si web: valoarea si save() ale elementului; fisierul setarilor il scrie mecanismul obisnuit."""
+	"""TV and web: value and save() of the element; settings file is written by the usual mechanism."""
 	el = optiuneAutomata()
 	if el.value != bool(da):
 		el.value = bool(da)
@@ -582,7 +582,7 @@ def _anunta(text):
 		_anuntaPeTelevizor(text)
 
 
-# ---- firul de fundal: nu atinge eTimer, config, Notifications sau _()
+# ---- background thread: does not touch eTimer, config, Notifications or _()
 
 def _citesteRefuzate(dosar):
 	try:
@@ -594,7 +594,7 @@ def _citesteRefuzate(dosar):
 
 
 def _noteazaRefuzat(dosar, semn):
-	"""Numai pe firul de fundal (singurul care citeste si scrie liste-refuzate.json); scriere atomica, 0600."""
+	"""Only on background thread (the only one that reads and writes liste-refuzate.json); atomic write, 0600."""
 	refuzate = _citesteRefuzate(dosar)
 	if semn in refuzate:
 		return
@@ -612,7 +612,7 @@ def _noteazaRefuzat(dosar, semn):
 
 
 def _cautaInFir(dosar):
-	"""Listele noi din dosarele schimbate: [("gasit", cererea)]. Scrie numai liste-refuzate.json (nimic aici)."""
+	"""New lists from changed folders: [("found", request)]. Writes only liste-refuzate.json (nothing here)."""
 	p = _cautaFir[0]
 	if p is None:
 		p = _cautaFir[0] = PaznicListe()
@@ -634,7 +634,7 @@ def _cautaInFir(dosar):
 
 
 def _verificaInFir(cerere):
-	"""Fisierul aprobat e tot acela (marime, ora, inod)? -> stat sau None."""
+	"""Is the approved file still the same (size, time, inode)? -> stat or None."""
 	import stat as S
 	try:
 		st = os.stat(cerere["cale"])
@@ -676,10 +676,10 @@ def _lucreaza():
 				_gata.append(("verificat", sarcina[1], None))
 
 
-# ---- firul interfetei: numai memorie (si fisier-preluat.json, ca pe HEAD)
+# ---- interface thread: memory only (and fisier-preluat.json, as on HEAD)
 
 def _pornesteFir():
-	"""Porneste firul de fundal daca nu e viu si ceasul care ii culege rezultatele. Nu asteapta niciodata firul."""
+	"""Starts the background thread if not alive and the clock that collects its results. Never waits for the thread."""
 	f = _fir[0]
 	if (f is None or not f.is_alive()) and _deFacut:
 		f = threading.Thread(target=_lucreaza, name="HdsIptvListe")
@@ -696,7 +696,7 @@ def _pornesteFir():
 
 
 def _culege():
-	"""Ceasul firului interfetei: ia rezultatele; reporneste firul daca au ramas sarcini."""
+	"""Interface thread clock: takes results; restarts thread if tasks remain."""
 	f = _fir[0]
 	viu = f is not None and f.is_alive()
 	_aplica()
@@ -710,7 +710,7 @@ def _culege():
 
 
 def _cereCautare():
-	"""Pe Nu, la fiecare tic: o privire la dosare, pe fir. Cat timp firul inca lucreaza (stick lent), nu se cere alta."""
+	"""No, on every tick: a look at the folders, on the thread. As long as the thread is still working (slow stick), another is not requested."""
 	f = _fir[0]
 	if f is not None and f.is_alive():
 		return
@@ -721,7 +721,7 @@ def _cereCautare():
 			print("[HdsIptvFisier] dosarul listelor: %r" % (e,))
 			return
 		if _uita[0]:
-			# dupa Da sau dupa o cerere lasata deoparte, firul nu are voie sa sara dosarele "neschimbate"
+			# After Yes or after a set-aside request, the thread is not allowed to skip "unchanged" folders.
 			_uita[0] = False
 			_deFacut.append(("uita",))
 		_deFacut.append(("cauta", dosar))
@@ -729,7 +729,7 @@ def _cereCautare():
 
 
 def _aplica(unelte=None):
-	# listele aprobate din acest apel se noteaza in fisier-preluat.json o singura data, la sfarsit (o citire, o scriere, ca HEAD)
+	# The lists approved from this call are noted in fisier-preluat.json only once, at the end (one read, one write, like HEAD).
 	de_tinut = {}
 	while True:
 		try:
@@ -758,12 +758,12 @@ def _adaugaCerere(c):
 		return
 	for j, v in list(_cereri.items()) + list(_inLucru.items()):
 		if v["semn"] == c["semn"] and v["cale"] != c["cale"]:
-			# acelasi semn in alt loc (stick si /etc/enigma2): HEAD il ia o singura data, deci si cererea e una
+			# Same sign in another place (stick and /etc/enigma2): HEAD takes it only once, so the request is also one.
 			return
 		if v["cale"] == c["cale"]:
 			if v["id"] == c["id"]:
 				return
-			# fisierul schimbat e o cerere noua; cea veche nu mai poate fi aprobata
+			# The changed file is a new request; the old one can no longer be approved.
 			_cereri.pop(j, None)
 	if len(_cereri) >= MAX_CERERI:
 		_uita[0] = True
@@ -773,11 +773,11 @@ def _adaugaCerere(c):
 
 
 def _tine(dosar, semne):
-	"""Semnele listelor luate, adaugate in fisier-preluat.json dintr-o data: o citire si cel mult o scriere."""
+	"""The signs of the taken lists, added to fisier-preluat.json all at once: one read and at most one write."""
 	tinute = citesteTinute(dosar)
 	noi = []
 	for x in semne:
-		# si repetitiile din acelasi lot (acelasi nume, marime si ora in /etc/enigma2 si pe stick): o data, in ordine
+		# And repetitions from the same batch (same name, size and time in /etc/enigma2 and on the stick): once, in order.
 		if x not in tinute and x not in noi:
 			noi.append(x)
 	if noi:
@@ -795,7 +795,7 @@ def _dupaVerificare(c, st, unelte=None, de_tinut=None):
 	verifica, adauga, dosar, e_plin = unelte or _uneltele()
 	rez = {"adaugate": [], "gresite": 0, "plin": False, "playlist": True, "mesaje": []}
 	if not _adaugaLista(c["cale"], c["nume"], verifica, adauga, rez):
-		# lista surselor e plina: cererea ramane, ca pe HEAD fisierul ramane neincercat
+		# The source list is full: the request remains, as on HEAD the file remains untried.
 		_cereri[c["jeton"]] = c
 	else:
 		_luate.add(c["semn"])
@@ -810,12 +810,12 @@ def _dupaVerificare(c, st, unelte=None, de_tinut=None):
 
 
 def raspunde(jeton, da, unelte=None):
-	"""TV si web, pe firul interfetei. Jetonul se consuma o singura data (pop); al doilea raspuns afla ca s-a rezolvat."""
+	"""TV and web, on the interface thread. The token is consumed only once (pop); the second response finds out it has been resolved."""
 	c = _cereri.pop(jeton, None) if isinstance(jeton, str) else None
 	if c is None:
 		return {"result": False, "message": _t(T_REZOLVAT)}
 	if not da:
-		# numai memorie aici; firul scrie refuzul in liste-refuzate.json
+		# Memory only here; the thread writes the refusal to liste-refuzate.json.
 		_refuzate.add(c["semn"])
 		_deFacut.append(("refuz", (unelte or _uneltele())[2], c["semn"]))
 		_pornesteFir()
@@ -827,7 +827,7 @@ def raspunde(jeton, da, unelte=None):
 
 
 def stareListe():
-	"""Ce arata televizorul si pagina web: setarea si cererile, numai din memorie (numele listei, fara cale sau adresa)."""
+	"""What the TV and web page show: the setting and requests, from memory only (list name, without path or address)."""
 	automat = preluareAutomata()
 	cereri = [] if automat else [{"jeton": j, "nume": c["nume"], "text": _t(T_ACORD) % c["nume"]}
 		for j, c in list(_cereri.items())]
@@ -835,7 +835,7 @@ def stareListe():
 
 
 def _intreaba():
-	"""O singura intrebare deschisa pe televizor; fiecare cerere se intreaba o data (apoi ramane in ecranul IPTV si pe web)."""
+	"""Only one open question on the TV; each request is asked once (then it remains on the IPTV screen and on the web)."""
 	if _intrebareDeschisa[0] or not _cereri or preluareAutomata():
 		return
 	noi = [c for j, c in list(_cereri.items()) if j not in _intrebate]
@@ -886,7 +886,7 @@ def _tic():
 	if _ceas is not None:
 		_ceas.start(PAS_S * 1000, True)
 	if _ticInCurs[0]:
-		# Daca sistemul a refuzat pornirea firului, sarcina ramane in coada.
+		# If the system refused to start the thread, the task remains in the queue.
 		if _deFacut and (_fir[0] is None or not _fir[0].is_alive()):
 			_pornesteFir()
 		return
@@ -907,7 +907,7 @@ def _tic():
 
 
 def porneste():
-	"""La pornirea receptorului (HdsIptvLucru.porneste), si fara surse: o privire pe minut la fisier si la dosarele listelor."""
+	"""At receiver boot (HdsIptvLucru.porneste), and without sources: a look per minute at the file and the list folders."""
 	global _paznic, _paznicListe, _ceas
 	if _ceas is not None:
 		return

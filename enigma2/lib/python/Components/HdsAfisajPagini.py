@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Pagini proprii, comune afisajului, editorului si celui de-al doilea ecran."""
+"""Custom pages, common to the display, editor, and second screen."""
 
 import json
 import math
@@ -52,8 +52,8 @@ CAMPURI = (("dosar_foto", N_("Dosarul fotografiilor")),
 	("tip_audio", N_("Sistemul audio")),
 	("gazda_audio", N_("Adresa sistemului audio")),
 	("cont_posta", N_("Cont de poștă IMAP")))
-# Liste, nu tupluri: ConfigSelection (choicesList din config.py) pune .type numai pentru list si dict; cu un tuplu, sub
-# python -O (cum ruleaza enigma2) assert-ul dispare, .type lipseste si salvarea ecranului afisajului cadea (AS519).
+# Lists, not tuples: ConfigSelection (choicesList from config.py) sets .type only for list and dict; with a tuple, under
+# python -O (how enigma2 runs) the assert disappears, .type is missing, and display screen saving would fail (AS519).
 ALEGERI_CAMPURI = {"tip_telefon": [("fritz", "FRITZ!Box"), ("ncid", "NCID")],
 	"tip_audio": [("sonos", "Sonos"), ("yamaha", "Yamaha MusicCast"), ("bluos", "BluOS / Bluesound")]}
 TITLU = N_("Așezarea elementelor")
@@ -76,7 +76,7 @@ CHEI = tuple("panou_" + k for k, _ in OPTIUNI + CAMPURI) + ("panou_plan",)
 
 
 def sursaValida(cheie, valoare):
-	"""Validare pura inaintea salvarii; datele de acces nu intra in adresele panoului."""
+	"""Pure validation before saving; access data does not enter panel addresses."""
 	if not valoare:
 		return True
 	if cheie in ("panou_gazda_audio", "panou_gazda_telefon"):
@@ -111,7 +111,7 @@ def implicit():
 
 
 def valideaza(text):
-	"""Geometrie in procente, maxim 9 pagini/mod si 32 elemente/pagina."""
+	"""Geometry in percentages, max 9 pages/mode and 32 elements/page."""
 	if not isinstance(text, str) or len(text) > 65536:
 		raise ValueError(EROARE)
 	try:
@@ -186,7 +186,7 @@ def scena(date, setari_, acum=None):
 
 
 class Lucrator:
-	"""O singura citire activa. Rezultatele vechi sunt respinse dupa oprire."""
+	"""Only one active read. Old results are rejected after stopping."""
 	def __init__(self):
 		self.ocupat = False
 		self.oprit = False
@@ -202,7 +202,7 @@ class Lucrator:
 		if self.oprit or self.ocupat or acum < self.urmator:
 			return
 		from Components import HdsAfisajDate as D
-		# Numai valorile mici din memoria serviciului se iau in interfata.
+		# Only small values from service memory are used in the interface.
 		baza = D.instantaneuPanou(ctx, mod, acum)
 		referinta = baza.get("referinta")
 		baza["canal"]["sigla"] = sigla

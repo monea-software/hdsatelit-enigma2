@@ -2,32 +2,32 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# aplicatii_tv_web.py: „Aplicații” in interfata web (HdsWebControl), perechea meniului de pe televizor (Meniu >
-# Aplicații, Screens/HdsAplicatii.py). Numele „aplicatii_web.py” e al rutelor pentru aplicatiile de telefon, deci
-# aici e /tv-apps.
-# Aceleasi lucruri ca pe televizor, din aceeasi logica (Components/HdsAplicatii.py, setarile config.plugins.hdsaplicatii):
-#   - cardurile in ordinea omului, cu cele ascunse (marcate), descrierea si nota despre video;
-#   - „Deschide pe televizor” (navigatorul imaginii, modul aplicatie, Plugins/Extensions/HdsNavigator.deschideAplicatie);
-#   - mutarea la stanga / la dreapta, ascunderea si aratarea din nou.
+# aplicatii_tv_web.py: "Applications" in the web interface (HdsWebControl), counterpart of the TV menu (Menu >
+# Applications, Screens/HdsAplicatii.py). The name "aplicatii_web.py" belongs to the routes for phone apps, so
+# here it is /tv-apps.
+# Same things as on the TV, from the same logic (Components/HdsAplicatii.py, config.plugins.hdsaplicatii settings):
+#   - cards in user order, with hidden (marked) ones, description, and video note;
+#   - "Open on TV" (image navigator, application mode, Plugins/Extensions/HdsNavigator.deschideAplicatie);
+#   - move left / right, hide and show again.
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/tv-apps              lista (toate, cu „ascunsa”), daca navigatorul exista, daca are video
-#   POST /api/tv-apps-open     id=...: aplicatia pe televizor
-#   POST /api/tv-apps-move         id=..., pas=-1|1: un loc la stanga sau la dreapta intre cele vazute
-#   POST /api/tv-apps-hide      id=..., da=1|0: ascunde sau arata din nou
-#   GET  /api/tv-apps-photo         id=...: poza cardului (aceeasi ca pe televizor)
-# Magazinul (runda 2): instalarea, actualizarea si stergerea unei aplicatii din feed folosesc rutele Extensiilor
-# (/api/extensions-install|actualizeaza|sterge?pachet=<nume>, cu confirmarea in doi pasi a paginilor), deci aceeasi
-# lucrare opkg, aceleasi mesaje si aceeasi paza „o lucrare odata” ca pe televizor si in /extensions; starea lucrarii vine in
-# GET /api/tv-apps („lucrare”), iar pagina o urmareste pana se termina.
-#   GET  /tv-apps                  pagina
+# Routes (common gate of HdsJsonResource: local network, then ?token= or associated browser cookie;
+# changes require, with cookie, POST, same origin and panel CSRF
+#   header): GET /api/tv-apps list (all, with "hidden"), if navigator exists, if it has
+#   video POST /api/tv-apps-open id=...: application
+#   on TV POST /api/tv-apps-move id=..., step=-1|1: one spot left or right among visible
+#   ones POST /api/tv-apps-hide id=..., do=1|0: hide or show
+#   again GET /api/tv-apps-photo id=...: card picture (same as on TV)
+# Store (round 2): installing, updating and deleting an app from the feed use Extension routes
+# (/api/extensions-install|update|delete?package=<name>, with two-step page confirmation), so same
+# opkg work, same messages and same "one job at a time" guard as on TV and in /extensions; job status comes
+# in GET /api/tv-apps ("job"), and the page tracks it until
+#   finished. GET /tv-apps page
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2; nimic nu asteapta.
+# THREAD: render_GET / render_POST runs on thread enigma2; nothing waits.
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -41,14 +41,14 @@ def _t(text):
 
 
 class Legaturi(object):
-	"""Logica aplicatiilor si deschiderea pe televizor; probele de pe PC dau altele."""
+	"""App logic and opening on TV; PC probes return others."""
 
 	def __init__(self):
 		from Components import HdsAplicatii
 		self.A = HdsAplicatii
 
 	def porneste(self, sesiune, aplicatie):
-		"""None daca a pornit, altfel textul pentru om (HdsAplicatii.porneste)."""
+		"""None if started, otherwise text for the user (HdsAplicatii.start)."""
 		return self.A.porneste(sesiune, aplicatie)
 
 	def navigatorDeschis(self):
@@ -66,7 +66,7 @@ class Legaturi(object):
 		return self.A.catalogAcum()
 
 	def widevine(self):
-		"""Descarcarea modulului Widevine (Components/HdsWidevine.stare: faza, procent, mesaj), sau None."""
+		"""Widevine module download (Components/HdsWidevine.status: phase, percent, message), or None."""
 		try:
 			from Components import HdsWidevine
 		except ImportError:
@@ -74,7 +74,7 @@ class Legaturi(object):
 		return HdsWidevine.stare()
 
 	def lucrare(self):
-		"""Lucrarea opkg de acum (instalarea pornita din pagina sau de pe televizor), pe scurt, sau None."""
+		"""Current opkg job (installation started from page or TV), in short, or None."""
 		try:
 			from Components import HdsExtensiiLucru as L
 		except ImportError:
@@ -103,7 +103,7 @@ def _titlu(a):
 
 
 def stare(N=None, sesiune=None):
-	"""GET /api/tv-apps: toate cardurile (si cele ascunse, marcate), cu starea din magazin si actiunile lor."""
+	"""GET /api/tv-apps: all cards (including hidden, marked ones), with store status and their actions."""
 	N = _n(N)
 	A = N.A
 	video = A.areVideo()
@@ -119,7 +119,7 @@ def stare(N=None, sesiune=None):
 			text_stare = _t(A.TEXTE_STARE.get(s, ""))
 			p = A.pachetDinCatalog(a, catalog)
 			if s == A.CERE_NAVIGATOR:
-				# NAV8: marimea si unde se instaleaza (memoria interna sau stickul), ca pe televizor
+				# NAV8: size and installation location (internal memory or USB stick), as on TV.
 				text_stare += A.sufixNavigator(s)
 			if s == A.DISPONIBIL and p is not None and p.marime:
 				try:
@@ -136,7 +136,7 @@ def stare(N=None, sesiune=None):
 			"fel_stare": s or "",
 			"actiuni": A.actiuni(a, s),
 			"pachet": a.get("pachet", "") if A.fel(a) == A.FEL_PACHET or a.get("gestionabil") else "",
-			# 0.7.8 (CR3): aplicatiile din imagine (Filme si seriale) pornesc si fara navigator
+			# 0.7.8 (CR3): apps in the image (Movies and series) start even without navigator.
 			"imagine": A.fel(a) == A.FEL_IMAGINE,
 			"poza": bool(a.get("_plugin") is not None or A.pozaPentru(a)),
 			"ascunsa": a["id"] not in vazute,
@@ -144,7 +144,7 @@ def stare(N=None, sesiune=None):
 			"browsere": A.alegeriBrowser(True, a["id"], _t)
 				if A.fel(a) == A.FEL_SCURTATURA and not A.motorObligatoriu(a) else [],
 		})
-	# NVM: pe receptoarele unde navigatorul se poate instala din cardul lui, nota rosie „lipseste din imagine” nu se arata
+	# NVM: on receivers where the navigator can be installed from its card, the red note "missing from image" is not shown.
 	de_instalat = any(x["fel_stare"] in (A.CERE_NAVIGATOR, A.NU_INCAPE) for x in lista)
 	return {"result": True, "aplicatii": lista, "vazute": vazute, "instalat": N.instalat() or de_instalat,
 		"pluginuri": [{"id": a["id"], "titlu": a["titlu"]} for a in A.pluginuriPentruAplicatii()
@@ -156,7 +156,7 @@ def stare(N=None, sesiune=None):
 
 
 def browser(argumente, N=None, sesiune=None):
-	"""POST: aceeasi alegere si salvare imediata ca in meniul TV."""
+	"""POST: same choice and immediate save as in the TV menu."""
 	N = _n(N)
 	id_ = argumente.get("id")
 	ok = "motor" in argumente and N.A.salveazaBrowser(argumente["motor"], id_)
@@ -170,7 +170,7 @@ def _cuStare(rez, N, sesiune):
 
 
 def deschide(argumente, N=None, sesiune=None):
-	"""POST /api/tv-apps-open: aplicatia porneste pe televizor (scurtatura in navigator, pluginul ei)."""
+	"""POST /api/tv-apps-open: app starts on TV (shortcut in navigator, its plugin)."""
 	N = _n(N)
 	A = N.A
 	if argumente.get("id") == "widevine-direct":
@@ -192,7 +192,7 @@ def deschide(argumente, N=None, sesiune=None):
 		except ImportError:
 			pass
 	if A.stareMagazin(a, N.catalog()) in (A.CERE_NAVIGATOR, A.NU_INCAPE):
-		# NVM: navigatorul lipseste (Vu+ Solo SE si celelalte MIPS): butonul Instaleaza al cardului, ca OK pe televizor
+		# NVM: navigator missing (Vu+ Solo SE and other MIPS): card's Install button, like OK on TV.
 		text = A.instaleazaNavigator(sesiune)
 		return _cuStare({"result": text is None, "message": _t(A.TEXT_NAVIGATOR_PORNIT) if text is None else text},
 			N, sesiune)
@@ -201,7 +201,7 @@ def deschide(argumente, N=None, sesiune=None):
 	if A.fel(a) == A.FEL_SCURTATURA and not N.instalat():
 		return _cuStare({"result": False, "message": _t("Navigatorul lipsește din imaginea acestui receptor, deci nu se poate deschide pe televizor.")}, N, sesiune)
 	if A.stareMagazin(a, N.catalog()) == A.CERE_WIDEVINE:
-		# licenta Google se arata si se accepta pe televizor (instalatorul modulului)
+		# Google license shown and accepted on TV (module installer).
 		eroare = A.instaleazaWidevine(sesiune)
 		if eroare:
 			return _cuStare({"result": False, "message": _t(eroare)}, N, sesiune)
@@ -217,7 +217,7 @@ def deschide(argumente, N=None, sesiune=None):
 
 
 def muta(argumente, N=None, sesiune=None):
-	"""POST /api/tv-apps-move: un loc intre cele vazute, ca MENU pe televizor (schimbul cu vecinul vazut)."""
+	"""POST /api/tv-apps-move: one spot among visible ones, like MENU on TV (swap with visible neighbor)."""
 	N = _n(N)
 	A = N.A
 	id_ = argumente.get("id", "")
@@ -236,7 +236,7 @@ def muta(argumente, N=None, sesiune=None):
 
 
 def poza(id_, N=None, rezerva=False):
-	"""GET /api/tv-apps-photo?id=...: poza cardului (numai calea data de HdsAplicatii.pozaPentru), sau None."""
+	"""GET /api/tv-apps-photo?id=...: card picture (only path given by HdsAplicatii.pozaPentru), or None."""
 	N = _n(N)
 	a = N.A.gaseste(id_)
 	if a is None:
@@ -274,7 +274,7 @@ def plugin_favorit(argumente, N=None, sesiune=None):
 
 
 def argumente(request, permise=("id", "pas", "da", "motor", "cod"), maxim=64):
-	"""Argumentele cererii (adresa sau corpul formularului), fara token; numai cheile cunoscute."""
+	"""Request arguments (address or form body), without token; only known keys."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -288,19 +288,25 @@ def argumente(request, permise=("id", "pas", "da", "motor", "cod"), maxim=64):
 	return rez
 
 
-_PLANURI_ELIMINARE = {}
+_PLANURI_ELIMINARE = {}  # {app: (catalog, plan)}, from the question to the answer
 
 
 def dezinstaleaza(argumente, request, N=None):
-	"""Plan identic cu TV, cod unic legat de continut, tranzactia comuna."""
+	"""Plan identical to TV, unique code linked to content, common transaction. The question is a Deferred: the plan
+	reads the file lists of all the installed packages, seconds on a slow receiver."""
 	from Components import HdsExtensiiLucru as L
 	from Components.Ipkg import opkgProgram
 	from . import meniu_comun_web as C
 	N = _n(N)
 	id_ = argumente.get('id', '')
 	actiune = 'aplicatii-dezinstaleaza-' + id_
+	def uita():
+		vechi = _PLANURI_ELIMINARE.pop(id_, None)
+		if vechi is not None:
+			C.uita(actiune, vechi[1]['ade_amprenta'])
+		return vechi
 	if argumente.get('pas') == 'renunta':
-		C.uita(actiune, _PLANURI_ELIMINARE.pop(id_, ''))
+		uita()
 		return {'result': True, 'message': _t('Nu s-a făcut nimic.')}
 	refuz = C.numaiBrowser(request)
 	if refuz:
@@ -311,34 +317,43 @@ def dezinstaleaza(argumente, request, N=None):
 	a = N.A.gaseste(id_)
 	if a is None:
 		return {'result': False, 'message': _t('Aplicația nu există pe acest receptor.')}
-	plan, err = N.A.planDezinstalare(a, L.incarcaCatalog())
-	if plan is None:
-		return {'result': False, 'message': err[0]}
-	# Tinta codului include intreaga amprenta. Planul se reciteste la fiecare pas.
-	tinta = plan['ade_amprenta']
 	if argumente.get('pas') == 'intreaba':
-		C.uita(actiune, _PLANURI_ELIMINARE.get(id_, ''))
-		_PLANURI_ELIMINARE[id_] = tinta
-		rez = C.raspunsIntrebare(actiune, tinta, plan['titlu'], _t('Da'),
-			['%s: %s' % r for r in plan['randuri']] + [plan['nota']])
-		rez['plan'] = plan
-		return rez
-	if not C.verifica(actiune, tinta, argumente.get('cod', '')):
+		aplicatii = list(N.A.toate())
+
+		def citeste():
+			catalog = L.catalogLaZi() or L.incarcaCatalog()
+			return (catalog,) + tuple(N.A.planDezinstalare(a, catalog, aplicatii=aplicatii))
+
+		def gata(rezultat):
+			catalog, plan, err = rezultat
+			if plan is None:
+				return {'result': False, 'message': err[0]}
+			uita()
+			_PLANURI_ELIMINARE[id_] = catalog, plan
+			# Code target includes entire fingerprint.
+			rez = C.raspunsIntrebare(actiune, plan['ade_amprenta'], plan['titlu'], _t('Da'),
+				['%s: %s' % r for r in plan['randuri']] + [plan['nota']])
+			rez['plan'] = plan
+			return rez
+
+		def esec(motiv):
+			print('[HdsWebControl] planul de eliminare: %s' % motiv.getErrorMessage())
+			return {'result': False, 'message': _t('Evidența opkg nu poate fi verificată: %s') % motiv.type.__name__}
+		from twisted.internet.threads import deferToThread
+		return deferToThread(citeste).addCallback(gata).addErrback(esec)
+	vechi = _PLANURI_ELIMINARE.get(id_)
+	if vechi is None or not C.verifica(actiune, vechi[1]['ade_amprenta'], argumente.get('cod', '')):
 		return C.codGresit()
-	_PLANURI_ELIMINARE.pop(id_, None)
-	motiv = L.motivOcupat(None, opkgProgram)
-	if motiv:
-		return {'result': False, 'message': motiv[0]}
-	plan['titluri'] = L.titluri(L.catalogLaZi())
-	from Components import HdsAplicatiiEliminare as E
-	lucrare = L.Lucrare(plan, din_web=True)
-	E.pazesteLucrarea(lucrare, N.A, L)
-	lucrare.porneste()
+	catalog, plan = _PLANURI_ELIMINARE.pop(id_)
+	if L.catalogLaZi() is not catalog:
+		return C.codGresit()  # the packages changed after the question
+	plan['titluri'] = L.titluri(catalog)
+	L.Lucrare(plan, din_web=True).porneste()
 	return {'result': True, 'message': _t('A pornit. Progresul se vede în pagină.')}
 
 
 def rute(baza, resource, sesiune=None, N=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	def _ses():
 		try:
@@ -364,7 +379,7 @@ def rute(baza, resource, sesiune=None, N=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class DeschideResource(_Schimba):
 		lucru = staticmethod(deschide)
@@ -383,12 +398,24 @@ def rute(baza, resource, sesiune=None, N=None):
 	class DezinstaleazaResource(_Schimba):
 		def render_POST(self, request):
 			try:
-				return self._raspunde(request, dezinstaleaza(argumente(request), request, N))
+				rez = dezinstaleaza(argumente(request), request, N)
+				if hasattr(rez, 'addCallback'):
+					from twisted.web.server import NOT_DONE_YET
+
+					def gata(date):
+						try:
+							request.write(self._raspunde(request, date))
+							request.finish()
+						except Exception:
+							pass  # the page was closed meanwhile
+					rez.addCallback(gata)
+					return NOT_DONE_YET
+				return self._raspunde(request, rez)
 			except Exception as eroare:
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class PozaResource(baza):
-		"""GET /api/tv-apps-photo?id=...: poza cardului (PNG sau JPEG), dupa aceeasi poarta."""
+		"""GET /api/tv-apps-photo?id=...: card photo (PNG or JPEG), through the same gate."""
 
 		def render_GET(self, request):
 			id_ = (request.args.get(b"id") or [b""])[0].decode("utf-8", "replace")[:40]
@@ -419,7 +446,7 @@ def rute(baza, resource, sesiune=None, N=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /browser."""
+	"""Same gate as /browser."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -493,12 +520,12 @@ def _json(obiect):
 
 
 def pagina_text(stil, config_pagina):
-	"""Pagina, cu stilul si scriptul comun al paginilor (meniu_comun_web.sablon: cererile, mesajul, confirmarea in doi
-	pasi folosita de Instaleaza / Actualizeaza / Dezinstaleaza)."""
+	"""Page, with common page style and script (meniu_comun_web.template: requests, message, two-step
+	confirmation used by Install / Update / Uninstall)."""
 	import html
 	try:
 		from .meniu_comun_web import sablon
-	except ImportError:   # probele de pe PC incarca modulul singur: fara stilul si scriptul comun
+	except ImportError:   # PC probes load the module alone: without common style and script.
 		def sablon(text, stil, config_pagina):
 			return (text.replace("__STIL_COMUN__", stil).replace("__STIL_PAGINI__", "")
 				.replace("__SCRIPT_COMUN__", "var CFG = " + config_pagina + ";"))

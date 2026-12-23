@@ -4,6 +4,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <linux/fb.h>
@@ -29,13 +30,19 @@ int bcm_accel_init(void)
 		perror("/dev/fb0");
 		return 1;
 	}
-	if (exec_list())
-	{
+	/* Meson DRM can acknowledge unknown ioctls without drawing anything.
+	 * Reject it before the empty BCM probe so gPixmap uses its CPU paths. */
+	struct fb_fix_screeninfo fix = {};
+	if (ioctl(fb_fd, FBIOGET_FSCREENINFO, &fix) == 0 &&
+	    !strncmp(fix.id, "mesondrmfb", sizeof(fix.id)))
+		fprintf(stderr, "[gAccel] mesondrmfb: using software fill and blit\n");
+	else if (!exec_list())
+		return 0;
+	else
 		fprintf(stderr, "BCM accel interface not available - %m\n");
-		close(fb_fd);
-		return 1;
-	}
-	return 0;
+	close(fb_fd);
+	fb_fd = -1;
+	return 1;
 }
 
 void bcm_accel_close(void)

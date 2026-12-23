@@ -2,34 +2,34 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# vezi_live_web.py: "Vezi live" si playlisturile M3U din paginile cu liste de canale ale interfetei web (HdsWebControl):
-# /channels (canale_web.py) si /search (cautare_web.py). Acelasi cod in amandoua, pus in pagina la servire (inPagina):
-#   __LIVE_STIL__    fereastra (dialogul) si butoanele "Vezi live" / "Ghid" ale randurilor
-#   __LIVE_DIALOG__  fereastra "Vezi live", copil direct al paginii (dupa </main>), peste antetul si barele cadrului
-#   __LIVE_JS__      liveDeschide (playerul comun /tv/player.js, HdsPlayer), liveInchide, liveButon, liveDescarca
-#   __LIVE_TEXTE__   textele scriptului (TL), traduse in limba interfetei; __L_<cheie>__ textele din HTML
+# vezi_live_web.py: "Watch live" and M3U playlists in the channel list pages of the web interface (HdsWebControl):
+# /channels (canale_web.py) and /search (cautare_web.py). Same code in both, injected into the page at serving
+#   (inPagina): __LIVE_STIL__ window (dialog) and "Watch live" / "Guide" buttons of the
+#   rows __LIVE_DIALOG__ "Watch live" window, direct child of the page (after </main>), over the header and frame
+#   bars __LIVE_JS__ liveDeschide (common player /tv/player.js, HdsPlayer), liveInchide, liveButon, liveDescarca
+#   __LIVE_TEXTE__ script texts (TL), translated into the interface language; __L_<key>__ HTML texts
 #
-# Playerul e cel din panou si din /tv: verifica intai canalul (/api/tv-check) si, daca nu se poate reda acum in
-# browser, arata motivul fara sa porneasca nimic; "Descarca playlist (M3U)" (al canalului) ramane sub imagine. Un canal
-# pe care transmisia nu-l poate lua fara televizor (receptor cu motor sau cu un singur tuner de satelit, alta
-# frecventa) muta televizorul pe el prin functia paginii (mutaTv: /api/channels-start in /channels, /api/zap in
-# /search), apoi imaginea urmeaza televizorul; canalul de pe televizor urmeaza si el televizorul. Mesajele pentru
-# canalele criptate si pentru eroarea de decodare sunt ale playerului.
-# Playlistul unei liste (liveDescarca): referintele stranse de pagina, POST /api/tv-m3u (tv_web.py, acces_extern.py),
-# cel mult MAX_EXPORT canale; adresele au cheia playlistului, nu jetonul API.
+# The player is the one from the panel and /tv: it first checks the channel (/api/tv-check) and, if it cannot be
+# played in the browser now, shows the reason without starting anything; "Download playlist (M3U)" (of the channel) remains
+# under the image. A channel that the transmission cannot take without a TV (receiver with motor or single
+# satellite tuner, different frequency) switches the TV to it via the page function (mutaTv: /api/channels-start in
+# /channels, /api/zap in /search), then the image follows the TV; the channel on the TV also follows the TV. Messages
+# for encrypted channels and decoding errors are from the player. Playlist
+# of a list (liveDescarca): references gathered by the page, POST /api/tv-m3u (tv_web.py, acces_extern.py), at most
+# MAX_EXPORT channels; addresses have the playlist key, not the API token.
 #
-# Pagina da: CFG (csrf, jeton), $(id), mesaj(text, eroare) si politica continutului paginii /tv (tv_web.CSP_TV) cu
-# <script src="/tv/player.js">. Fisierul nu importa nimic din enigma2: pe PC textele raman in romana.
+# The page provides: CFG (csrf, token), $(id), message(text, error) and the /tv page content policy (tv_web.CSP_TV) with
+# <script src="/tv/player.js">. The file imports nothing from enigma2: on PC, texts remain in Romanian.
 
 import html
 import json
 
-# cel mult cate canale primeste receptorul intr-un playlist (acces_extern.MAX_CANALE)
+# at most how many channels receiver receives in a playlist (acces_extern.MAX_CANALE)
 MAX_EXPORT = 2000
 
 
 def N_(text):
-	"""marcheaza textul pentru xgettext (po/Makefile.am --keyword=N_); traducerea se face la folosire, cu _t"""
+	"""marks text for xgettext (po/Makefile.am --keyword=N_); translation is done at use, with _t"""
 	return text
 
 
@@ -59,19 +59,19 @@ TEXTE = {
 
 
 def texte():
-	"""{cheie: textul tradus in limba interfetei}"""
+	"""{key: text translated in interface language}"""
 	return dict((k, _t(v)) for k, v in TEXTE.items())
 
 
 def texteJs():
-	"""Textele scriptului, ca JSON sigur in <script>."""
+	"""Script texts, as safe JSON in <script>."""
 	text = json.dumps(texte(), ensure_ascii=False)
 	return text.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 
 def inPagina(pagina):
-	"""Bucatile comune si textele __L_<cheie>__, traduse in limba interfetei. Se cheama inaintea datelor omului
-	(configuratia paginii), ca un nume de browser sa nu poata fi luat drept loc de text."""
+	"""Common pieces and __L_<key>__ texts, translated in interface language. Called before human data
+	(page configuration), so a browser name cannot be taken as text location."""
 	pagina = (pagina.replace("__LIVE_STIL__", STIL).replace("__LIVE_DIALOG__", DIALOG).replace("__LIVE_JS__", JS)
 		.replace("__LIVE_TEXTE__", texteJs()).replace("__LIVE_MAX__", str(int(MAX_EXPORT))))
 	for k, v in texte().items():
@@ -79,8 +79,8 @@ def inPagina(pagina):
 	return pagina
 
 
-# peste antetul cadrului (50), bara listei (40), meniul (55, 60) si bara de jos de pe telefon (52): altfel titlul si X
-# stau sub antet si X nu se poate apasa pe telefon
+# over frame header (50), list bar (40), menu (55, 60) and bottom bar on phone (52): otherwise title and X stay
+# under header and X cannot be pressed on phone
 STIL = """
 .dialog-live{position:fixed;inset:0;z-index:1000;background:rgba(5,8,16,.78);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 12px;}
 .dialog-live.ascuns{display:none !important;}

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Bytecode si cod de import pregatite fara executarea pluginului pe lucrator."""
+"""Bytecode and import code prepared without executing the plugin on the worker."""
 import os
 import sys
 import time
@@ -16,7 +16,7 @@ _importUIActiv = False
 
 
 def _planImporturi(dosar):
-	"""Ordine dependinte -> module, numai importurile globale din surse, fara exec."""
+	"""Dependency order -> modules, only global imports from sources, no exec."""
 	import ast
 	from importlib.util import resolve_name
 	baza = PREFIX.rstrip('.')
@@ -52,7 +52,7 @@ def _planImporturi(dosar):
 				yield modul
 				yield from (modul + '.' + a.name for a in nod.names if a.name != '*')
 			elif isinstance(nod, (ast.Try, ast.ClassDef)):
-				# Functiile, ramurile de platforma si variantele except nu sunt executate anticipat.
+				# Platform functions, platform branches, and except variants are not executed in advance.
 				yield from dependinte(nod.body, nume, pachet)
 
 	def viziteaza(nume):
@@ -94,21 +94,21 @@ def _planImporturi(dosar):
 
 	for nume in ('components.iptvplayerwidget', 'iptvdm.iptvdmui', 'libs.pCommon', 'libs.urlparser'):
 		viziteaza(PREFIX + nume)
-	# Un ciclu isi pastreaza intrarea originala; importlib executa grupul atomic.
-	# Preimportarea celuilalt capat ar putea inversa initializarea globala.
+	# A cycle retains its original input; importlib executes the atomic group.
+	# Pre-importing the other end could reverse global initialization.
 	excluse = set()
 	for grup in cicluri:
 		intrare = min(grup, key=lambda n: ordine[n])
 		excluse.update(grup - {intrare})
-	# Ecranul de notificari este importat din constructorul widgetului, iar
-	# conversia skinului incorporat foloseste module lenese ale imaginii.
+	# The notification screen is imported from the widget constructor,
+	# and the built-in skin conversion uses lazy image modules.
 	proprii = ['Components.Converter.HdsConvertoareStraine', 'Components.HdsTemaExterna'] \
 		if PREFIX + 'components.iptvplayerwidget' in plan else []
 	return proprii + [n for n in plan if n not in excluse]
 
 
 def _pasImport(stare):
-	"""Cel mult un apel import_module pe un tic UI; niciodata pe lucrator."""
+	"""At most one import_module call per UI tick; never on the worker."""
 	global _importUIActiv
 	if _importUIActiv:
 		return False
@@ -149,11 +149,12 @@ def _pasImport(stare):
 
 
 def esteE2i(plugin):
-	return getattr(getattr(plugin, 'fnc', None), '__module__', '').startswith(PREFIX)
+	modul = getattr(getattr(plugin, 'fnc', None), '__module__', None)
+	return modul is not None and modul.startswith(PREFIX)
 
 
 def _adapteazaConstructor():
-	"""Cele doua sarcini fara rezultat ale copertilor pornesc fara ACK pe UI."""
+	"""The two resultless cover tasks start without ACK on the UI."""
 	asinc = sys.modules.get(PREFIX + 'components.asynccall')
 	icoane = sys.modules.get(PREFIX + 'components.iconmenager')
 	clasa = getattr(asinc, 'AsyncMethod', None)
@@ -184,7 +185,7 @@ def _adapteazaConstructor():
 
 		def lanseaza():
 			try:
-				# Thread-ul pluginului, datele lui de oprire si executia raman originale.
+				# The plugin thread, its shutdown data, and execution remain original.
 				original(obiect, *args, **kwargs)
 			except Exception as eroare:
 				print('[HdsPregatireExtensii] sarcina copertilor: %s' % type(eroare).__name__)
@@ -196,7 +197,7 @@ def _adapteazaConstructor():
 				FirFundal(target=lanseaza, name='hds-coperti-pornire').start()
 		except Exception:
 			return original(obiect, *args, **kwargs)
-		# Constructorul nu foloseste rezultatul acestor doua apeluri.
+		# The constructor does not use the result of these two calls.
 		return None
 
 	apel._hdsConstructorOriginal = original
@@ -205,7 +206,7 @@ def _adapteazaConstructor():
 
 
 def _pastreazaAdaptoare(cod):
-	"""Adaptorul playerului trebuie sa poata inveli si codul pregatit, ca la importul obisnuit."""
+	"""The player adapter must be able to wrap prepared code as well, like a standard import."""
 	cautator = getattr(cod, '_cautator', None)
 	fir = getattr(sys.modules.get('Components.HdsFirPluginuri'), '_cautator', ())
 	adaptor = fir[0] if isinstance(fir, (list, tuple)) and fir else None
@@ -219,8 +220,8 @@ def _compilator():
 		from compileall import compile_file
 		return compile_file
 	except ImportError:
-		# Instalarea minima poate sa nu includa utilitarele de compilare Python.
-		# Incarcatorul standard valideaza/scrie acelasi bytecode, fara exec.
+		# Minimal installation may not include Python compilation utilities. The
+		# standard loader validates/writes the same bytecode without exec.
 		from importlib.machinery import SourceFileLoader
 		from importlib.util import cache_from_source
 		def compile_file(cale, **optiuni):
@@ -240,7 +241,7 @@ def _pregateste(stare, radacina):
 			return
 		compile_file = _compilator()
 		stare['prezent'] = True
-		# Nu urmarim legaturi si nu executam sursele. compile_file pastreaza .pyc valid.
+		# We do not follow links or execute sources. compile_file keeps .pyc valid.
 		for baza, directoare, fisiere in os.walk(dosar, followlinks=False):
 			directoare[:] = sorted(d for d in directoare if d != '__pycache__' and
 				not os.path.islink(os.path.join(baza, d)))
@@ -252,17 +253,17 @@ def _pregateste(stare, radacina):
 					stare['compilate'] += 1
 				else:
 					stare['erori'] += 1
-				# Cedam procesorul intre fisiere, inclusiv pe receptoarele cu un singur nucleu.
+				# We yield the processor between files, including on single-core receivers.
 				time.sleep(.001)
-		# Biblioteci independente de Enigma2, observate in importurile lente.
-		# Numai acestea se executa aici; pluginul si obiectele UI raman pe UI.
+		# Libraries independent of Enigma2, observed in slow imports. Only
+		# these execute here; the plugin and UI objects remain on the UI.
 		from importlib import import_module
 		for nume in ('PIL.Image', 'PIL.features'):
 			try:
 				import_module(nume)
 				stare['biblioteci'] += 1
 			except ImportError:
-				pass  # pluginul accepta instalari fara aceasta biblioteca optionala
+				pass  # the plugin accepts installations without this optional library
 		from Components import HdsCodPregatit as C
 		cereri = []
 		for nume in ('libs.pCommon', 'hosts.hostxxx', 'components.iptvplayerwidget',
@@ -287,7 +288,7 @@ def _pregateste(stare, radacina):
 
 
 def pregateste(radacina=None, nou=False):
-	"""Un singur lucrator; instalarea invalideaza rezultatul, nu porneste unul concurent."""
+	"""Single worker; installation invalidates the result, does not start a concurrent one."""
 	global _stare
 	if _stare is not None:
 		if not _stare['gata']:
@@ -313,7 +314,7 @@ def pregateste(radacina=None, nou=False):
 
 
 def porneste():
-	"""Incepem dupa intrarea in bucla UI, fara a concura cu importurile InfoBar."""
+	"""We start after entering the UI loop, without competing with InfoBar imports."""
 	global _ceasPornire, _pregatirePornire
 	_pregatirePornire = None
 	from enigma import eTimer
@@ -337,7 +338,7 @@ def porneste():
 
 
 def dupaInstalare(radacina='', pachete=None):
-	# Chemand aceasta functie din verificarea opkg de pe lucrator, .pyc preced readPluginList.
+	# Calling this function from the opkg check on the worker, .pyc precedes readPluginList.
 	if pachete is not None and not any(n in ('enigma2-plugin-extensions-e2iplayer',
 			'enigma2-plugin-extensions-iptvplayer') for n in pachete):
 		return None
@@ -355,7 +356,7 @@ class Asteptare:
 
 
 def deschide(plugin, session, servicelist, apoi):
-	"""Mesaj anulabil, inaintea lucrului; eTimer preda deschiderea inapoi pe UI."""
+	"""Cancellable message, before work; eTimer hands the opening back to the UI."""
 	cheie = id(session)
 	if cheie in _asteptari:
 		return _asteptari[cheie]
@@ -365,7 +366,7 @@ def deschide(plugin, session, servicelist, apoi):
 		componenta = getattr(sys.modules.get('Components.PluginComponent'), 'plugins', None)
 		erori = getattr(componenta, 'eroriDeschidere', {})
 		nume = getattr(plugin, 'path', None) or getattr(plugin, 'name', None)
-		# Descriptorul raporteaza unele exceptii fara sa le ridice mai departe.
+		# The descriptor reports some exceptions without raising them further.
 		if not erori.get(nume):
 			_deschise.add(cheie)
 		return rezultat
@@ -374,7 +375,7 @@ def deschide(plugin, session, servicelist, apoi):
 	if cheie in _deschise and modul is not None and (hasattr(modul, 'E2iPlayerWidget') or hasattr(modul, 'IPTVPlayerWidget')) and \
 			not getattr(getattr(modul, '__spec__', None), '_initializing', False) and \
 			(_stare is None or _stare.get('importuri_gata', False)):
-		# Dupa prima deschidere nu mai amanam un ecran deja incarcat.
+		# After the first opening, we no longer postpone an already loaded screen.
 		return lanseaza()
 	from enigma import eTimer
 	from Screens.MessageBox import MessageBox
@@ -400,7 +401,7 @@ def deschide(plugin, session, servicelist, apoi):
 		if cerere.anulat:
 			return
 		if stare['gata'] and stare['prezent'] and not stare['eroare']:
-			# O reincarcare de pluginuri poate invalida codul in timpul pregatirii.
+			# A plugin reload can invalidate code during preparation.
 			stare = pregateste()
 		if not stare['gata']:
 			cerere.ceas.start(100, True)

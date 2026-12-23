@@ -2,25 +2,25 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsAsistentaFlux.py: operatia "flux" a Asistentei (Components/HdsAsistentaBroker.op_flux). Spune ce flux prinde acum
-# tunerul canalului deschis, din tabelele RECEPTIONATE, nu din lista de canale (lamedb): TSID-ul din PAT si SDT, ONID-ul
-# din SDT, reteaua (ID si nume) din NIT actual, descriptorul de livrare al transponderului prins (pozitia orbitala,
-# frecventa, polarizarea, rata) si primele nume de servicii. Asa echipa afla pe ce satelit e antena fara scanare si fara
-# nicio scriere (randul TODO 14.11 19:42, AS26: acolo pozitia s-a dedus din rasterul frecventelor).
+# HdsAsistentaFlux.py: the "stream" operation of Assistance (Components/HdsAsistentaBroker.op_flux). It says what stream the tuner of
+# the open channel is currently catching, from the RECEIVED tables, not from the channel list (lamedb): TSID from PAT and SDT, ONID from
+# SDT, network (ID and name) from current NIT, delivery descriptor of the caught transponder (orbital position, frequency,
+# polarization, rate), and the first service names. This is how the team finds out which satellite the antenna is on without scanning and
+# without any writing (TODO row 14.11 19:42, AS26: there the position was deduced from the frequency raster).
 #
-# Numai citire: trei filtre de sectiune (PAT pe PID 0, SDT actual 0x42 pe PID 0x11, NIT actual 0x40 pe PID 0x10) pe
-# demultiplexorul serviciului redat, deschise prin SursaDemux din Components/HdsAnalizaFlux.py (acelasi fel de filtru ca
-# eDVBSectionReader). Canalul omului nu se schimba, tunerul nu se muta, nimic nu se scrie pe disc. Filtrele se inchid in
-# finally; toata citirea dureaza cel mult TERMEN_S (NIT se repeta cel putin o data la 10 s). Ruleaza pe firul sesiunii
-# de asistenta, nu pe firul enigma2: de pe firul enigma2 se ia numai demuxul si referinta (Screens/HdsAsistentaSemn._flux).
+# Read-only: three section filters (PAT on PID 0, current SDT 0x42 on PID 0x11, current NIT 0x40 on PID 0x10) on the
+# demux of the played service, opened via SursaDemux from Components/HdsAnalizaFlux.py (same type of filter as eDVBSectionReader).
+# The user's channel does not change, the tuner does not move, nothing is written to disk. Filters close in finally; the
+# whole reading lasts at most TERMEN_S (NIT repeats at least once every 10 s). Runs on the assistance session thread, not
+# on the enigma2 thread: from the enigma2 thread, only the demux and reference are taken (Screens/HdsAsistentaSemn._stream).
 #
-# "flux POZITIE FRECVENTA POL [RATA]" (TODO 15.11 01:55): acelasi citit pe un tuner LIBER acordat pe transponderul cerut,
-# fara sa se schimbe canalul omului (ia_tuner_liber, mai jos; tunerul il ia si il elibereaza Screens/HdsAsistentaSemn).
-# "flux POZITIE FRECVENTA POL RATA|- ISI|- [PLS COD]" (TODO 15.11 09:24, SC2): un transponder multistream, cu fluxul si
-# secventa PLS ajunse la nucleu (HdsGasireSemnal.acordeaza, copie_tp), pe un tuner care poate alege fluxul; un ISI care nu
-# e pe purtatoare se acordeaza cu parametrii ei din satellites.xml, ca sa se vada ce raporteaza driverul.
+# "stream POSITION FREQUENCY POL [RATE]" (TODO 15.11 01:55): the same read on a FREE tuner tuned to the requested transponder,
+# without changing the user's channel (ia_tuner_liber, below; the tuner takes and releases it Screens/HdsAsistentaSemn).
+# "stream POSITION FREQUENCY POL RATE|- ISI|- [PLS CODE]" (TODO 15.11 09:24, SC2): a multistream transponder, with the stream
+# and PLS sequence reached at the kernel (HdsGasireSemnal.tune, copie_tp), on a tuner that can choose the stream; an ISI that
+# is not on the carrier is tuned with its parameters from satellites.xml, to see what the driver reports.
 #
-# Partea de sus nu importa nimic din enigma2: probele de pe PC dau o sursa falsa (sectiuni facute de ele).
+# The top part imports nothing from enigma2: tests on the PC provide a fake source (sections made by them).
 
 import re
 import time
@@ -29,12 +29,12 @@ from threading import Event
 
 from Components.HdsAnalizaFlux import SursaDemux, antet, citeste_pat, descriptori, imparte, sectiune, text_dvb, _u16
 
-TERMEN_S = 12.0            # toata citirea; NIT actual vine cel putin o data la 10 s
-PAS_MS = 100               # un pas al buclei (poll)
-CITIRI_PE_PAS = 64         # citiri pe filtru intr-un pas (driverul poate da o sectiune la o citire)
+TERMEN_S = 12.0            # the entire reading; current NIT arrives at least once every 10 s
+PAS_MS = 100               # a loop step (poll)
+CITIRI_PE_PAS = 64         # reads on filter in one step (the driver can provide one section per read)
 CITIRE = 65536
-MAX_SERVICII = 12          # numele de servicii aratate
-MAX_TRANSPORTURI = 400     # transporturile din NIT tinute minte
+MAX_SERVICII = 12          # service names shown
+MAX_TRANSPORTURI = 400     # transports from NIT remembered
 
 PID_PAT, PID_NIT, PID_SDT = 0x0000, 0x0010, 0x0011
 TID_PAT, TID_NIT, TID_SDT = 0x00, 0x40, 0x42
@@ -45,10 +45,10 @@ MODULATIE_C = {1: "QAM16", 2: "QAM32", 3: "QAM64", 4: "QAM128", 5: "QAM256"}
 FEC_S = {1: "1/2", 2: "2/3", 3: "3/4", 4: "5/6", 5: "7/8", 6: "8/9", 7: "3/5", 8: "4/5", 9: "9/10"}
 
 
-# ---------------------------------------------------------------- partea curata: descriptorii de livrare
+# ---------------------------------------------------------------- clean part: delivery descriptors
 
 def _bcd(octeti):
-	"""Cifrele BCD ale octetilor -> numarul (None la o cifra mai mare de 9)."""
+	"""BCD digits of bytes -> number (None for a digit greater than 9)."""
 	n = 0
 	for b in bytearray(octeti):
 		hi, lo = b >> 4, b & 0x0F
@@ -59,23 +59,23 @@ def _bcd(octeti):
 
 
 def text_pozitie(zecimi, est=True):
-	"""Pozitia orbitala in zecimi de grad -> "19.2E" / "30.0W"."""
+	"""Orbital position in tenths of a degree -> "19.2E" / "30.0W"."""
 	if zecimi is None:
 		return "?"
 	return "%d.%d%s" % (zecimi // 10, zecimi % 10, "E" if est else "W")
 
 
 def livrare_satelit(c):
-	"""satellite_delivery_system_descriptor (0x43, EN 300 468 6.2.13.2) -> dict sau None."""
+	"""satellite_delivery_system_descriptor (0x43, EN 300 468 6.2.13.2) -> dict or None."""
 	c = bytearray(c or b"")
 	if len(c) < 11:
 		return None
-	f = _bcd(c[0:4])                     # 8 cifre, in 10 kHz (011.72750 GHz -> 01172750)
-	poz = _bcd(c[4:6])                   # 4 cifre, in zecimi de grad
+	f = _bcd(c[0:4])                     # 8 digits, in 10 kHz (011.72750 GHz -> 01172750)
+	poz = _bcd(c[4:6])                   # 4 digits, in tenths of a degree
 	b = c[6]
 	est = bool(b & 0x80)
 	s2 = bool(b & 0x04)
-	sr = _bcd(c[7:10] + bytearray([c[10] & 0xF0]))  # FEC nu este o cifra BCD (poate fi si 0xF)
+	sr = _bcd(c[7:10] + bytearray([c[10] & 0xF0]))  # FEC is not a BCD digit (can also be 0xF).
 	if sr is not None:
 		sr //= 10
 	return {"fel": "satelit", "frecventa_mhz": (f / 100.0) if f is not None else None, "pozitie": poz, "est": est,
@@ -86,7 +86,7 @@ def livrare_satelit(c):
 
 
 def livrare_s2(c):
-	"""Descriptor 0x79: numai ISI si indexul Gold anuntate explicit, nu valori presupuse."""
+	"""Descriptor 0x79: only ISI and Gold index explicitly announced, no assumed values."""
 	c = bytearray(c or b"")
 	if not c:
 		return None
@@ -107,11 +107,11 @@ def livrare_s2(c):
 
 
 def livrare_cablu(c):
-	"""cable_delivery_system_descriptor (0x44) -> dict sau None."""
+	"""cable_delivery_system_descriptor (0x44) -> dict or None."""
 	c = bytearray(c or b"")
 	if len(c) < 11:
 		return None
-	f = _bcd(c[0:4])                     # 8 cifre, in 100 Hz (0312.0000 MHz)
+	f = _bcd(c[0:4])                     # 8 digits, in 100 Hz (0312.0000 MHz)
 	sr = _bcd(c[7:11])
 	if sr is not None:
 		sr //= 10
@@ -120,7 +120,7 @@ def livrare_cablu(c):
 
 
 def livrare_terestru(c):
-	"""terrestrial_delivery_system_descriptor (0x5A) -> dict sau None (frecventa binara, in 10 Hz)."""
+	"""terrestrial_delivery_system_descriptor (0x5A) -> dict or None (binary frequency, in 10 Hz)."""
 	c = bytearray(c or b"")
 	if len(c) < 4:
 		return None
@@ -132,15 +132,15 @@ LIVRARE = {0x43: livrare_satelit, 0x44: livrare_cablu, 0x5A: livrare_terestru}
 
 
 def text_dvb_curat(b, n=60):
-	"""Numele vechi (ASY), pastrat pentru apelanti: acelasi lucru cu HdsAnalizaFlux.text_dvb, care scoate de tot codurile
-	de control DVB (0x86/0x87 in mijlocul cuvintelor, 19.2E: "Sky Sport B undesliga") in orice set de caractere. O singura
-	functie, nu doua copii (TODO 15.11 01:55)."""
+	"""Old name (ASY), kept for callers: same thing as HdsAnalizaFlux.text_dvb, which removes DVB control codes
+	entirely (0x86/0x87 in the middle of words, 19.2E: "Sky Sport B undesliga") in any character set. A single function,
+	not two copies (TODO 15.11 01:55)."""
 	return text_dvb(b, n)
 
 
 def citeste_sdt(s):
-	"""SDT actual -> {"tsid", "onid", "servicii": {sid: {"nume", "furnizor", "tip"}}}, sau None (ca
-	HdsAnalizaFlux.citeste_sdt, cu numele prin text_dvb_curat)."""
+	"""Current SDT -> {"tsid", "onid", "services": {sid: {"name", "provider", "type"}}}, or None (like
+	HdsAnalizaFlux.citeste_sdt, with name via text_dvb_curat)."""
 	s = sectiune(s)
 	if s is None or s[0] not in (0x42, 0x46) or len(s) < 15:
 		return None
@@ -164,8 +164,8 @@ def citeste_sdt(s):
 
 
 def citeste_nit_livrare(s):
-	"""NIT actual -> {"retea_id", "nume", "transporturi": [{"tsid", "onid", "livrare"}]}, sau None. Spre deosebire de
-	HdsAnalizaFlux.citeste_nit, tine si descriptorul de livrare al fiecarui transport."""
+	"""Current NIT -> {"retea_id", "name", "transports": [{"tsid", "onid", "delivery"}]}, or None. Unlike
+	HdsAnalizaFlux.citeste_nit, it also keeps the delivery descriptor of each transport."""
 	s = sectiune(s)
 	if s is None or s[0] != TID_NIT or len(s) < 16 or not s[1] & 0x80 or not s[5] & 1 or s[6] > s[7]:
 		return None
@@ -217,7 +217,7 @@ def _descriptori_intregi(s, i, capat):
 
 
 def din_referinta(sref):
-	"""Ce spune lista de canale (referinta serviciului): TSID, ONID si pozitia din namespace (satelit), sau felul."""
+	"""What the channel list says (service reference): TSID, ONID, and position from namespace (satellite), or type."""
 	parti = (sref or "").split(":")
 	rez = {"tsid": None, "onid": None, "ns": None, "text_pozitie": None}
 	try:
@@ -237,24 +237,24 @@ def din_referinta(sref):
 	return rez
 
 
-# ---------------------------------------------------------------- transponderul ales, pe un tuner liber
-# (TODO 15.11 01:55, flux pe transponder ales) "flux POZITIE FRECVENTA POL [RATA]": acelasi citit, dar pe un tuner LIBER
-# acordat pe transponderul cerut, fara sa se schimbe canalul omului. Tunerul se ia ca la scanare si la proba tunerului B
-# (eDVBResourceManager.allocateRawChannel: refuza singur tunerele ocupate de canalul deschis, de inregistrari, de
-# transmisii si pe cele legate sau dependente de unul ocupat), demuxul cu reserveDemux() al canalului brut. Un tuner cu
-# motor se ia numai cand antena lui e deja pe pozitia ceruta (nucleul o stie): op-ul nu misca antena. Fara tuner liber:
-# raspuns clar, nimic schimbat. Partea de aici nu atinge enigma2 (alocarea, acordul si celelalte vin ca functii).
+# ---------------------------------------------------------------- chosen transponder, on a free tuner (TODO
+# 15.11 01:55, stream on chosen transponder) "stream POSITION FREQUENCY POL [RATE]": the same read, but on a FREE tuner tuned to the
+# requested transponder, without changing the user's channel. The tuner is taken as in scanning and in tuner B test
+# (eDVBResourceManager.allocateRawChannel: it automatically refuses tuners occupied by the open channel, by recordings, by transmissions
+# and those linked or dependent on an occupied one), the demux with reserveDemux() of the raw channel. A tuner with a motor is taken
+# only when its antenna is already at the requested position (the kernel knows it): the op does not move the antenna. Without a free
+# tuner: clear response, nothing changed. The part here does not touch enigma2 (allocation, tuning and others come as functions).
 
 POL_TEXT = {"H": 0, "V": 1, "L": 2, "R": 3}   # eDVBFrontendParametersSatellite.Polarisation_*
 SISTEM_S, SISTEM_S2 = 0, 1
-TOLERANTA_KHZ = 2000                          # satellites.xml si lista pot diferi cu cativa kHz (HdsGasireSemnal)
-FARA_INREGISTRARE_S = 60                      # nicio luare de tuner cu o inregistrare programata mai devreme de atat
-PAZA_S = TERMEN_S + 20                        # tunerul se elibereaza singur dupa atat, daca sesiunea nu o face
+TOLERANTA_KHZ = 2000                          # satellites.xml and the list may differ by a few kHz (HdsGasireSemnal)
+FARA_INREGISTRARE_S = 60                      # no taking of a tuner with a recording scheduled earlier than that
+PAZA_S = TERMEN_S + 20                        # the tuner releases itself after that, if the session does not do it
 ACORD_S = 15.0
 _acord_activ = None
 EXEMPLU = "flux 19.2E 11494 H 22000"
 EXEMPLU_FLUX = "flux 5.0W 12536 H 30000 4 root 1"
-# fluxul unui transponder multistream (ISI, secventa si codul PLS), ca in lib/dvb/frontendparms.h: Root 0, Gold 1, Combo 2
+# the stream of a multistream transponder (ISI, sequence, and PLS code), as in lib/dvb/frontendparms.h: Root 0, Gold 1, Combo 2
 PLS_TEXT = {"ROOT": 0, "GOLD": 1, "COMBO": 2}
 PLS_NUME = {0: "Root", 1: "Gold", 2: "Combo"}
 ISI_MAX = 255
@@ -262,7 +262,7 @@ PLS_COD_MAX = 262143
 
 
 def pozitie_din_text(t):
-	"""19.2E / 5.0W / 13E -> pozitia bruta in zecimi de grad (0..3599; 5.0W = 3550, ca in nimmanager), sau None."""
+	"""19.2E / 5.0W / 13E -> raw position in tenths of a degree (0..3599; 5.0W = 3550, as in nimmanager), or None."""
 	m = re.match(r"^([0-9]{1,3})(?:[.,]([0-9]))?([EeWw])$", (t or "").strip())
 	if not m:
 		return None
@@ -275,15 +275,15 @@ def pozitie_din_text(t):
 
 
 def text_pozitie_bruta(poz):
-	"""Pozitia bruta (0..3599) -> 19.2E / 5.0W."""
+	"""Raw position (0..3599) -> 19.2E / 5.0W."""
 	if poz is None:
 		return "?"
 	return text_pozitie(poz) if poz <= 1800 else text_pozitie(3600 - poz, False)
 
 
 def _flux_din_argumente(isi_t, mod_t, cod_t):
-	"""ISI ("-" = fara filtru, numai PLS), secventa PLS (root, gold, combo) si codul ei -> ({"is_id", "pls_mode",
-	"pls_code"} sau None fara niciunul, motivul)."""
+	"""ISI ("-" = no filter, PLS only), PLS sequence (root, gold, combo), and its code -> ({"is_id", "pls_mode",
+	"pls_code"} or None without any, the reason)."""
 	if not (isi_t or mod_t or cod_t):
 		return None, ""
 	isi = -1
@@ -311,13 +311,13 @@ def _flux_din_argumente(isi_t, mod_t, cod_t):
 
 
 def _pls_implicit(mod, cod):
-	"""Secventa PLS implicita in oricare scriere a ei (Gold 0, Combo 0, Root 0 si 1), ca Screens/ScanerSatelit."""
+	"""Default PLS sequence in any writing of it (Gold 0, Combo 0, Root 0 and 1), as Screens/ScanerSatelit."""
 	return cod in (0, 1) if mod == 0 else cod == 0
 
 
 def cheie_flux(t):
-	"""(ISI sau -1, (secventa, cod) sau None) ca HdsGasireSemnal.cheie_flux, fara enigma2: fluxul 0 cu secventa
-	implicita e acelasi transponder cu cel fara flux."""
+	"""(ISI or -1, (sequence, code) or None) like HdsGasireSemnal.cheie_flux, without enigma2: stream 0 with default sequence
+	is the same transponder as the one without a stream."""
 	try:
 		isi = int(t.get("is_id", -1))
 		mod, cod = int(t.get("pls_mode", 1)), int(t.get("pls_code", 0))
@@ -331,7 +331,7 @@ def cheie_flux(t):
 
 
 def text_flux(t):
-	"""„ flux 4 PLS Root 1”, „ flux 4” sau "" (transponder obisnuit)."""
+	"""„ flux 4 PLS Root 1”, „ flux 4” or "" (ordinary transponder)."""
 	isi, pls = cheie_flux(t or {})
 	parti = []
 	if isi >= 0:
@@ -342,9 +342,9 @@ def text_flux(t):
 
 
 def cerere_din_argumente(args):
-	"""Argumentele op-ului: [POZITIE, FRECVENTA, POL, RATA, ISI, PLS, COD_PLS], toate optionale in catalog; ultimele
-	trei numai pentru un transponder multistream (RATA "-" cand nu se da, de pilda „5.0W 12536 H - 4”).
-	-> (None, "") fara niciunul (canalul deschis, ca pana acum), (cerut, "") sau (None, motivul pentru echipa)."""
+	"""Op arguments: [POSITION, FREQUENCY, POL, RATE, ISI, PLS, COD_PLS], all optional in catalog; the last
+	three only for a multistream transponder (RATE "-" when not given, e.g., "5.0W 12536 H - 4").
+	-> (None, "") without any (open channel, as before), (requested, "") or (None, reason for the team)."""
 	a = [(x or "").strip() for x in (args or [])] + ["", "", "", "", "", "", ""]
 	poz_t, f_t, pol_t, sr_t, isi_t, mod_t, cod_t = a[:7]
 	if sr_t == "-":
@@ -389,19 +389,19 @@ def text_cerut(cerut):
 
 
 def text_tp(tp):
-	"""Transponderul acordat (campurile nucleului, cu fluxul la multistream) -> text scurt pentru echipa."""
+	"""Tuned transponder (kernel fields, with multistream flux) -> short text for the team."""
 	return "%s MHz %s %s kS/s, %s%s" % (_num(tp["frequency"] / 1000.0),
 		"HVLR"[tp["polarisation"]] if tp.get("polarisation") in (0, 1, 2, 3) else "?", _num(tp["symbol_rate"] / 1000.0),
 		"DVB-S2" if tp.get("system") == SISTEM_S2 else "DVB-S", text_flux(tp))
 
 
 def alege_transponder(cerut, lista):
-	"""Transponderul de acordat: cel din satellites.xml (lista = HdsGasireSemnal.transpondere, cu toti parametrii
-	nucleului si fluxul) cu aceeasi polarizare, frecventa la +-2 MHz, cand e data rata la 1 % si acelasi flux; cel mai
-	apropiat. Un flux cerut care nu e in lista ia parametrii purtatoarei din satellites.xml (alt flux al ei) si fluxul
-	cerut, ca sa se vada si ce face driverul cu un ISI care lipseste. Fara purtatoare in lista, cu RATA data: DVB-S cu
-	FEC automat (DVB-S2 cere FEC-ul adevarat; un flux cere DVB-S2, deci atunci nu se poate).
-	-> (tp, de_unde) sau (None, motivul)."""
+	"""Transponder to tune: the one from satellites.xml (list = HdsGasireSemnal.transponders, with all kernel parameters
+	and stream) with the same polarization, frequency at +-2 MHz, when rate is given at 1 % and the same stream; the closest
+	one. A requested stream not in the list takes carrier parameters from satellites.xml (another stream of it) and the requested
+	stream, to see what the driver does with a missing ISI. Without carrier in the list, with given RATE: DVB-S with automatic
+	FEC (DVB-S2 requires the real FEC; a stream requires DVB-S2, so it is not possible then).
+	-> (tp, de_unde) or (None, reason)."""
 	f = cerut["frecventa_mhz"] * 1000
 	sr = cerut["rata_ks"] * 1000 if cerut.get("rata_ks") else None
 	flux = cerut.get("flux")
@@ -444,7 +444,7 @@ def litera(slot):
 
 
 def _referinta_transport(tp, lista):
-	"""Identitatea randului ales sta separat de campurile trimise nucleului."""
+	"""The identity of the chosen row is kept separate from the fields sent to the kernel."""
 	identitati = set()
 	for e in lista or []:
 		if e.get("tp") == tp:
@@ -458,14 +458,14 @@ def _referinta_transport(tp, lista):
 
 
 def _primul(x):
-	"""Legaturile SWIG intorc uneori (cod, obiect)."""
+	"""SWIG bindings sometimes return (code, object)."""
 	if isinstance(x, (tuple, list)):
 		return x[-1] if x else None
 	return x
 
 
 class AcordFlux(object):
-	"""Starea nucleului se aplica numai din evenimentul timerului interfetei."""
+	"""The kernel state is applied only from the interface timer event."""
 
 	def __init__(self, canal, fe, param, timer):
 		self.canal, self.fe, self.param = canal, fe, param
@@ -478,7 +478,7 @@ class AcordFlux(object):
 		timer.start(PAS_MS, False)
 
 	def inchide(self, motiv=None):
-		"""Numai pe firul interfetei; nu lasa referinte native pe firul sesiunii."""
+		"""Only on the interface thread; do not leave native references on the session thread."""
 		global _acord_activ
 		if self.inchis:
 			return
@@ -502,7 +502,7 @@ class AcordFlux(object):
 			return
 		try:
 			stare = _primul(self.fe.getState())
-			# Nucleul publica stateLock dupa FE_HAS_LOCK, nu la intoarcerea tune().
+			# The kernel publishes stateLock after FE_HAS_LOCK, not upon returning from tune().
 			if stare == 3:
 				if not self.gata.is_set():
 					demux = _primul(self.canal.reserveDemux())
@@ -520,7 +520,7 @@ class AcordFlux(object):
 
 
 class DetinatorFlux(object):
-	"""Referinta tinuta de apelantul de pe firul interfetei, inclusiv paza lui."""
+	"""Reference held by the caller on the interface thread, including its guard."""
 
 	def __init__(self, acord):
 		self.acord = acord
@@ -531,12 +531,12 @@ class DetinatorFlux(object):
 
 def ia_tuner_liber(cerut, tunere, transpondere, aloca, acordeaza, motiv_refuz=None, pozitie_motor=None,
 		inregistrare_curand=False):
-	"""Pe firul enigma2: cere acordul unui tuner liber; acordul ramane asincron in rezultat["acord"].
-	tunere = HdsGasireSemnal.tunere(); transpondere(poz, s2) = HdsGasireSemnal.transpondere; aloca(slot) = canalul brut
-	sau None (ocupat); acordeaza(frontend, tp) = codul nucleului; pozitie_motor(slot) = unde e antena tunerului cu motor
-	(None / -1 = nestiut). -> (rezultat, canal): rezultat {"demux", "slot", "litera", "tuner", "tp", "de_unde", "ales"}
-	sau {"eroare": text}; demux ramane None pana la stateLock. Canal este detinatorul eliberat pe firul interfetei.
-	CitesteText asteapta semnalul numai pe firul sesiunii. Paza apelantului inchide si acordul neterminat."""
+	"""On thread enigma2: requests tuning of a free tuner; tuning remains asynchronous in result["tune"].
+	tuners = HdsGasireSemnal.tuners(); transponders(pos, s2) = HdsGasireSemnal.transponders; allocate(slot) = raw channel
+	or None (busy); tune(frontend, tp) = kernel code; pozitie_motor(slot) = where the motor tuner antenna is (None / -1
+	= unknown). -> (result, channel): result {"demux", "slot", "letter", "tuner", "tp", "de_unde", "selected"} or {"error":
+	text}; demux remains None until stateLock. Channel is the holder released on the interface thread. CitesteText
+	waits for the signal only on the session thread. Caller guard closes unfinished tuning as well."""
 	global _acord_activ
 	if _acord_activ is not None:
 		_acord_activ.inchide(_("Citirea fluxului a fost înlocuită de o operație nouă."))
@@ -550,7 +550,7 @@ def ia_tuner_liber(cerut, tunere, transpondere, aloca, acordeaza, motiv_refuz=No
 		return {"eroare": "(niciun tuner nu e setat pentru %s (Meniu > Setari tuner): fluxul nu se poate citi)" % unde}, None
 	lista, _sarite = transpondere(poz, any(t.get("s2") for t in setati))
 	tp, de_unde = alege_transponder(cerut, lista)
-	# un flux 1..255 sau o secventa PLS aleasa cere un tuner care alege fluxul (HdsGasireSemnal.tunere, "ms")
+	# A flux 1..255 or a chosen PLS sequence requires a tuner that selects the flux (HdsGasireSemnal.tuners, "ms")
 	cere_ms = tp is not None and cheie_flux(tp) != (-1, None)
 	if tp is None:
 		return {"eroare": de_unde}, None
@@ -606,13 +606,13 @@ def ia_tuner_liber(cerut, tunere, transpondere, aloca, acordeaza, motiv_refuz=No
 		text_cerut(cerut), "; ".join(parti))}, None
 
 
-# ---------------------------------------------------------------- strangerea sectiunilor
+# ---------------------------------------------------------------- gathering sections
 
 class Tabel(object):
-	"""Sectiunile unui tabel (toate numerele de sectiune ale aceleiasi versiuni, cu acelasi table_id_extension)."""
+	"""Sections of a table (all section numbers of the same version, with the same table_id_extension)."""
 
 	def __init__(self, tid, acordat=False):
-		# acordat: citire dupa o acordare noua (flux cu transponder ales); altfel purtarea veche a canalului deschis
+		# tuned: read after a new tuning (flux with chosen transponder); otherwise the old carrier of the open channel
 		self.tid = tid
 		self.acordat = acordat
 		self.ext = None
@@ -657,8 +657,8 @@ class Tabel(object):
 
 
 def _nit_al_transportului(nit, pat, sdt):
-	"""NIT actual include transportul receptionat: perechea TSID/ONID din SDT actual sau, fara SDT, TSID-ul din PAT.
-	-> True / False, sau None cand nu exista PAT/SDT cu care sa se compare (NIT ramane folosit, ca inainte)."""
+	"""Current NIT includes the received transport: the TSID/ONID pair from current SDT or, without SDT, the TSID from
+	PAT. -> True / False, or None when there is no PAT/SDT to compare with (NIT remains used, as before)."""
 	if sdt.sectiuni and sdt.onid is not None:
 		cheie = lambda t: t["tsid"] == sdt.ext and t["onid"] == sdt.onid
 	elif pat.sectiuni and pat.ext is not None:
@@ -673,10 +673,10 @@ def _nit_al_transportului(nit, pat, sdt):
 
 
 def citeste(sursa, termen=TERMEN_S, ceas=None, anulat=None, acordat=False):
-	"""Citeste PAT, SDT actual si NIT actual prin `sursa` (SursaDemux sau una falsa), cel mult `termen` secunde.
-	acordat=True (tuner acordat acum pe transponderul cerut): sectiunile altei generatii se arunca, iar PAT, SDT si
-	NIT trebuie sa descrie acelasi transport. Altfel (canalul deschis) purtarea veche, neschimbata.
-	-> {"pat", "sdt", "nit", "secunde", "erori"} (tabelele neprimite raman None)."""
+	"""Reads PAT, current SDT and current NIT via `sursa` (SursaDemux or a fake one), at most `termen` seconds.
+	tuned=True (tuner currently tuned to the requested transponder): sections of another generation are discarded, and
+	PAT, SDT and NIT must describe the same transport. Otherwise (open channel) old behavior, unchanged.
+	-> {"pat", "sdt", "nit", "seconds", "errors"} (unreceived tables remain None)."""
 	ceas = ceas or _monoton
 	tabele = {PID_PAT: Tabel(TID_PAT, acordat), PID_SDT: Tabel(TID_SDT, acordat), PID_NIT: Tabel(TID_NIT, acordat)}
 	tid = {PID_PAT: TID_PAT, PID_SDT: TID_SDT, PID_NIT: TID_NIT}
@@ -791,7 +791,7 @@ def _eroare(e):
 	return "%s %s" % (type(e).__name__, getattr(e, "strerror", None) or e)
 
 
-# ---------------------------------------------------------------- textul pentru echipa
+# ---------------------------------------------------------------- text for the team
 
 def _hexa(n):
 	return "0x%04X (%d)" % (n, n) if n is not None else "?"
@@ -815,14 +815,14 @@ def _num(x):
 
 
 def _pls_egal(mod, cod, gold):
-	"""Compara doua scrieri ale secventei, fara conversie a parametrilor acordarii."""
+	"""Compare two writes of the sequence, without conversion of tuning parameters."""
 	if _pls_implicit(mod, cod):
 		return gold == 0
 	if mod in (1, 2):
 		return cod == gold
 	if mod != 0 or not 0 < cod <= PLS_COD_MAX:
 		return None
-	# Aceeasi recurenta EN 302 307 folosita de nucleul propriu, hdsmultistream.h.
+	# Same EN 302 307 recurrence used by the proprietary kernel, hdsmultistream.h.
 	s = 1
 	for _i in range(gold):
 		s = (s >> 1) | (((s ^ (s >> 7)) & 1) << 17)
@@ -830,8 +830,8 @@ def _pls_egal(mod, cod, gold):
 
 
 def compara_transport(rez, param):
-	"""Contract comun pentru text/asistenta si consumatori web: numai date PSI asociate,
-	fara scrieri, acordare sau verdict hardware. Parametrii acordarii nu sunt masuratori RF."""
+	"""Common contract for text/support and web consumers: only associated PSI data,
+	no writes, tuning or hardware verdict. Tuning parameters are not RF measurements."""
 	d = {"stare": "neconcludent", "motiv": "tabele", "transport": None, "diferente": []}
 	pat, sdt, nit = (rez.get(k) for k in ("pat", "sdt", "nit"))
 	if not (pat and sdt and nit and pat.get("intreg") and sdt.get("intreg") and nit.get("intreg")):
@@ -850,7 +850,7 @@ def compara_transport(rez, param):
 	d["transport"] = transporturi[0]
 	ales, tp = param.get("ales") or {}, param.get("tp") or {}
 	lista = din_referinta(None if ales else param.get("ref"))
-	# La o cerere pe tuner liber referinta canalului redat apartine altui tuner.
+	# On a request on a free tuner, the reference of the played channel belongs to another tuner.
 	if ales:
 		identitate_ceruta = param.get("referinta_transport") or {}
 		lista.update(tsid=identitate_ceruta.get("tsid"), onid=identitate_ceruta.get("onid"), text_pozitie=ales.get("text_pozitie"))
@@ -896,6 +896,67 @@ def compara_transport(rez, param):
 	return d
 
 
+def _pozitie_zap_lamedb(pereche, frecventa, pol, rata):
+	"""Resolve a unique satellite from matching transport and tuning data only."""
+	pozitii = set()
+	try:
+		with open("/etc/enigma2/lamedb", encoding="ascii", errors="replace") as f:
+			if f.readline().strip() not in ("eDVB services /3/", "eDVB services /4/") or f.readline().strip() != "transponders":
+				return None
+			poz = None
+			for linie in f:
+				s = linie.strip()
+				if s == "end":
+					return next(iter(pozitii)) if len(pozitii) == 1 else None
+				try:
+					if s.startswith("s ") and poz is not None:
+						khz, sr, p, _, orb = map(int, s[2:].split(":")[:5])
+						# Use the same frequency and symbol-rate tolerances as compara_transport.
+						if (0 <= poz < 3600 and orb in (poz, poz - 3600) and p == pol and
+								abs(khz - frecventa) <= TOLERANTA_KHZ and abs(sr - rata) <= rata * .01):
+							pozitii.add(poz)
+					elif s.count(":") == 2:
+						ns, tsid, onid = (int(x, 16) for x in s.split(":"))
+						poz = ns >> 16 if (tsid, onid) == pereche else None
+					else:
+						poz = None
+				except ValueError:
+					poz = None
+	except OSError:
+		pass
+	return None
+
+
+def transport_zap(rez, ref, frecventa, pol, rata):
+	"""Compare live, current tables with the selected service, without retuning."""
+	lista = din_referinta(ref)
+	pat, sdt = rez.get("pat"), rez.get("sdt")
+	if not (pat and sdt and pat["intreg"] and sdt["intreg"] and pat["tsid"] == sdt["tsid"]
+			and pat["programe"] and lista["ns"] is not None and 0 <= lista["ns"] >> 16 < 3600):
+		return None
+	cerut = lista["tsid"], lista["onid"]
+	primit = sdt["tsid"], sdt["onid"]
+	try:
+		sid = int(ref.split(":")[3], 16)
+	except (IndexError, ValueError):
+		return None
+	if not all(0 < x < 65535 for x in cerut + primit) or not 0 < sid <= 65535 or sid in pat["programe"]:
+		return None
+	poz = None
+	if cerut != primit and frecventa > 0 and pol in range(4) and rata > 0:
+		tp = {"frequency": frecventa, "polarisation": pol, "symbol_rate": rata}
+		date = compara_transport(rez, {"ref": ref, "tp": tp})
+		if date["transport"]:
+			livrare = date["transport"]["livrare"]
+			campuri = {x["camp"] for x in date["diferente"]}
+			if (livrare["fel"] == "satelit" and 0 < livrare["pozitie"] <= 1800 and
+					not campuri.intersection(("frecventa_mhz", "polarizare", "rata_ks"))):
+				poz = livrare["pozitie"] if livrare["est"] else 3600 - livrare["pozitie"]
+		elif not rez.get("nit") or not rez["nit"]["intreg"]:
+			poz = _pozitie_zap_lamedb(primit, frecventa, pol, rata)
+	return {"cerut": cerut, "primit": primit, "pozitie": poz}
+
+
 def _text_comparatie(d):
 	if d["stare"] == "neconcludent":
 		return [_("Comparație neconcludentă: sunt necesare PAT, SDT și NIT complete pentru același transport. Lipsa sau incompletitudinea lor nu dovedesc un defect al tunerului.")]
@@ -922,11 +983,11 @@ def _text_comparatie(d):
 
 
 def text(rez, param):
-	"""Raspunsul operatiei: ce s-a primit din flux, apoi concluzia (pozitia antenei) si nepotrivirile cu lista."""
+	"""Operation response: what was received from the flux, then the conclusion (antenna position) and mismatches with the list."""
 	ales = param.get("ales")
 	lista = din_referinta(None if ales else param.get("ref"))
 	if ales:
-		# transponderul cerut de echipa, pe un tuner liber: "lista" e ce s-a cerut (pozitia), nu canalul deschis
+		# transponder requested by the team, on a free tuner: "list" is what was requested (position), not the open channel
 		lista["text_pozitie"] = ales.get("text_pozitie")
 	pat, sdt, nit = rez.get("pat"), rez.get("sdt"), rez.get("nit")
 	comparatie = compara_transport(rez, param)
@@ -1015,7 +1076,7 @@ def text(rez, param):
 
 
 def citesteText(param, sursa=None, termen=TERMEN_S, ceas=None):
-	"""Pe firul sesiunii, asteapta semnalul acordarii; interfata ramane libera."""
+	"""On the session thread, wait for the tuning signal; the interface remains free."""
 	acord = param.get("acord") if param else None
 	try:
 		if acord is not None:
@@ -1030,8 +1091,8 @@ def citesteText(param, sursa=None, termen=TERMEN_S, ceas=None):
 
 
 def _citesteText(param, sursa=None, termen=TERMEN_S, ceas=None):
-	"""Operatia "flux" cu parametrii serviciului (HdsAnalizaFlux.parametri) sau ai tunerului liber acordat pe
-	transponderul cerut (ia_tuner_liber: "ales", "demux", "litera", "tp"). -> (cod, text)."""
+	""""flux" operation with service parameters (HdsAnalizaFlux.parameters) or free tuner tuned to the requested
+	transponder (ia_tuner_liber: "selected", "demux", "letter", "tp"). -> (code, text)."""
 	if not param or not (param.get("ref") or param.get("ales")):
 		return 1, "(niciun canal deschis: receptorul e in standby sau nu reda nimic)"
 	if param.get("demux") is None:
@@ -1039,7 +1100,7 @@ def _citesteText(param, sursa=None, termen=TERMEN_S, ceas=None):
 			"fluxul nu se poate citi)")
 	if sursa is None:
 		try:
-			sursa = SursaDemux(param["demux"])
+			sursa = SursaDemux(param["demux"], param["adaptor"]) if "adaptor" in param else SursaDemux(param["demux"])
 		except Exception as e:
 			return 1, "(demuxul %s nu se poate deschide: %s)" % (param.get("demux"), _eroare(e))
 	acord = param.get("acord")

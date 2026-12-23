@@ -6,12 +6,12 @@
 #define __lib_dvb_dvbapi_compat_h
 
 /*
- * DMX_SET_SOURCE, dmx_source_t si VIDEO_GET_FRAME_RATE au fost scoase din antetele
- * Linux (include/uapi/linux/dvb) incepand cu nucleul 4.14, dar driverele receptoarelor
- * le folosesc in continuare. Valorile sunt cele din antetele Linux v4.9:
+ * DMX_SET_SOURCE, dmx_source_t and VIDEO_GET_FRAME_RATE were removed from Linux
+ * headers (include/uapi/linux/dvb) starting with kernel 4.14, but receiver drivers
+ * still use them. The values are those from Linux v4.9 headers:
  *   include/uapi/linux/dvb/dmx.h   (dmx_source, DMX_SET_SOURCE _IOW('o', 49, dmx_source_t))
  *   include/uapi/linux/dvb/video.h (VIDEO_GET_FRAME_RATE _IOR('o', 56, unsigned int))
- * Se definesc doar daca antetele sistemului nu le au deja.
+ * Defined only if system headers do not already have them.
  */
 
 #include <sys/ioctl.h>

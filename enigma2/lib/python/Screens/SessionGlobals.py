@@ -9,24 +9,41 @@ from Components.Sources.Boolean import Boolean
 from Components.Sources.RecordState import RecordState
 from Components.Sources.Clock import Clock
 from Components.Sources.HdsOAWeather import OAWeather as XWeather
+# The installed source can load the plugin before the plugin scan runs.
+try:
+	from Components.HdsPartiTema import vremeaInstalata
+	if vremeaInstalata():
+		from Components.HdsAdaptariPluginuri import pregatesteFavoriteMeteo
+		pregatesteFavoriteMeteo()
+except Exception as error:
+	print("[SessionGlobals] OAWeather:", type(error).__name__)
 try:
 	from Components.Sources.OAWeather import OAWeather
 except Exception as _eroareOAWeather:
-	# TEH0212B (TODO 15.11 11:00 SAB): pachetul OAWeather pune peste Components/Sources/OAWeather.py sursa lui, care importa
-	# pluginul la incarcare. Un plugin stricat sau scris peste de alt panou oprea interfata la FIECARE pornire, chiar aici,
-	# inainte de pluginuri (pe .129, 02.12: sase opriri, apoi modul sigur), deci nu mai ajungea sa fie pus la loc. Acum
-	# interfata porneste cu sursa meteo a imaginii, iar PluginComponent pune pluginul la loc din feed (HdsPluginDublu).
+	# TEH0212B (TODO 15.11 11:00 SAB): OAWeather package puts its source over Components/Sources/OAWeather.py, which imports
+	# the plugin on load. A broken plugin or one overwritten by another panel stopped the interface at EVERY boot, even
+	# here, before plugins (on .129, 02.12: six stops, then safe mode), so it never got to be put back. Now the interface
+	# starts with the image's weather source, and PluginComponent puts the plugin back from feed (HdsPluginDublu).
 	print("[SessionGlobals] sursa OAWeather a pluginului nu se incarca (%r): sursa meteo a imaginii" % (_eroareOAWeather,))
 	from Components.Sources.HdsOAWeather import OAWeather
-try:
-	from Components.Sources.MSNWeather import MSNWeather
-except Exception as _eroareMSNWeather:
-	# HOT0312A (03.12.2026, AS383): o tema (Fury-FHD) pune peste Components/Sources/MSNWeather.py sursa ei; la stergerea temei
-	# fisierul pleaca, iar importul de aici oprea interfata la FIECARE pornire, inainte de pluginuri (ca OAWeather, TEH0212B).
-	print("[SessionGlobals] sursa MSNWeather a temei nu se incarca (%r): sursa meteo a imaginii" % (_eroareMSNWeather,))
-	from Components.Sources.HdsMSNWeather import MSNWeather
 from Components.Converter.Combine import Combine
 from Components.Renderer.FrontpanelLed import FrontpanelLed
+
+
+def _loadMSNWeather():
+	# Keep a valid fallback even if the legacy import line itself was removed.
+	try:
+		source = None
+		from Components.Sources.MSNWeather import MSNWeather as source
+	except Exception as error:
+		print("[SessionGlobals] sursa MSNWeather a temei nu se incarca (%r): sursa meteo a imaginii" % (error,))
+	if source is None:
+		from Components.Sources.HdsMSNWeather import MSNWeather as source
+	return source
+
+
+MSNWeather = _loadMSNWeather()
+
 
 class SessionGlobals(Screen):
 	def __init__(self, session):
@@ -34,11 +51,16 @@ class SessionGlobals(Screen):
 		self["CurrentService"] = CurrentService(session.nav)
 		self["OAWeather"] = OAWeather()
 		self["XWeather"] = XWeather()
+		# Keep the identity of the provider actually called, even if it changes the binding.
+		source = globals().get("MSNWeather")
+		if source is None:
+			source = _loadMSNWeather()
+			globals()["MSNWeather"] = source
 		try:
-			self["MSNWeather"] = MSNWeather()
+			self["MSNWeather"] = source()
 		except Exception as eroare:
 			from Components.Sources.HdsMSNWeather import MSNWeather as SursaMeteoHds
-			if MSNWeather is SursaMeteoHds:
+			if source is SursaMeteoHds:
 				raise
 			print("[SessionGlobals] constructorul MSNWeather nu reuseste (%s): sursa meteo a imaginii" % type(eroare).__name__)
 			self["MSNWeather"] = SursaMeteoHds()
@@ -46,14 +68,14 @@ class SessionGlobals(Screen):
 		self["Event_Next"] = EventInfo(session.nav, EventInfo.NEXT)
 		self["FrontendStatus"] = FrontendStatus(service_source = session.nav.getCurrentService)
 		self["FrontendInfo"] = FrontendInfo(navcore = session.nav)
-		# Un alt nume al sursei tunerului, cerut de teme; instanta separata pentru ciclul de viata GUI.
+		# Another tuner source name, requested by themes; separate instance for GUI lifecycle.
 		self["furyFrontendInfo"] = FrontendInfo(navcore = session.nav)
 		self["VideoPicture"] = Source()
 		self["TunerInfo"] = TunerInfo()
 		self["RecordState"] = RecordState(session)
 		self["Standby"] = Boolean(fixed = False)
-		# session.CurrentTime, ca in ghidul temelor standard (temele vechi folosesc global.CurrentTime, care ramane); ceasul
-		# sta oprit pana cand un element il foloseste (Element.setSuspend il porneste)
+		# session.CurrentTime, as in standard theme guide (old themes use global.CurrentTime, which remains); clock
+		# stays stopped until an element uses it (Element.setSuspend starts it)
 		self["CurrentTime"] = Clock()
 		self["CurrentTime"].clock_timer.stop()
 		

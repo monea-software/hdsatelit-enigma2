@@ -5,37 +5,37 @@
 #ifndef __lib_gdi_mpeg2intra_h
 #define __lib_gdi_mpeg2intra_h
 
-/* Codor MPEG-2 pentru UN SINGUR cadru intra: ecranul de pornire (.mvi) al receptorului.
-   Scris de noi dupa ISO/IEC 13818-2 (acelasi text cu ITU-T H.262), ca sa nu fie nevoie
-   de niciun pachet in plus pe receptor (ffmpeg ar fi insemnat peste 20 MB).
-   Fisierul asta NU include nimic din enigma2, ca sa poata fi compilat si incercat singur pe PC. */
+/* MPEG-2 encoder for a SINGLE intra frame: the receiver's boot screen (.mvi). Written
+   by us per ISO/IEC 13818-2 (same text as ITU-T H.262), so no extra package is
+   needed on the receiver (ffmpeg would have meant over 20 MB). This file
+   includes NOTHING from enigma2, so it can be compiled and tested standalone on a PC. */
 
 #include <vector>
 
 namespace mpeg2intra
 {
-	/* Marimile sunt fixe: ecranul de pornire e mereu 1920x1080.
-	   1080 nu se imparte la 16, deci se codeaza 1088 de randuri (68 de randuri de macroblocuri);
-	   ultimele 8 randuri nu se vad niciodata, dar trebuie sa existe. */
+	/* Sizes are fixed: the boot screen is always 1920x1080.
+	   1080 is not divisible by 16, so 1088 rows are encoded (68 macroblock rows);
+	   the last 8 rows are never visible, but must exist. */
 	static const int LATIME = 1920;
 	static const int INALTIME = 1080;
 	static const int INALTIME_CODATA = 1088;
 	static const int LATIME_CROMA = 960;
 	static const int INALTIME_CROMA = 544;
 
-	/* Din BGRA (asa sta un gPixmap de 32 de biti: B, G, R, A) in Y, Cb, Cr.
-	   Matricea e BT.601 cu domeniu limitat (alb 235, negru 16), masurata pe fisierele
-	   care merg azi pe receptor, nu presupusa. Croma se subesantioneaza 4:2:0 (media a 2x2).
-	   Randurile de sub 1080 se umplu copiind randul 1079.
-	   "pas" este numarul de octeti dintre doua randuri ale imaginii (stride).
-	   Cele trei planuri trebuie sa aiba LATIME*INALTIME_CODATA, respectiv
-	   LATIME_CROMA*INALTIME_CROMA octeti. */
+	/* From BGRA (this is how a gPixmap of 32 bits is stored: B, G, R, A) to
+	   Y, Cb, Cr. The matrix is BT.601 with limited range (white 235, black 16), measured
+	   on files currently working on the receiver, not assumed. Chroma is subsampled 4:2:0
+	   (average of 2x2). Rows below 1080 are filled by
+	   copying row 1079. "stride" is the number of bytes between two image rows.
+	   The three planes must have WIDTH*INALTIME_CODATA and
+	   LATIME_CROMA*INALTIME_CROMA bytes respectively. */
 	void dinBGRA(const unsigned char *bgra, int pas,
 		unsigned char *planY, unsigned char *planCb, unsigned char *planCr);
 
-	/* Codeaza cele trei planuri intr-un cadru intra MPEG-2, exact in forma pe care o accepta
-	   showiframe pe receptor. "cod_cuantizare" este quantiser_scale_code (1..31): mai mic
-	   inseamna poza mai buna si fisier mai mare. Intoarce 0 la bine, negativ la rau. */
+	/* Encodes the three planes into an MPEG-2 intra frame, exactly in the format accepted by
+	   showiframe on the receiver. "cod_cuantizare" is quantiser_scale_code (1..31): smaller
+	   means better picture and larger file. Returns 0 on success, negative on failure. */
 	int codeaza(const unsigned char *planY, const unsigned char *planCb, const unsigned char *planCr,
 		int cod_cuantizare, std::vector<unsigned char> &iesire);
 }

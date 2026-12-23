@@ -2,22 +2,22 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsLocuriRetea.py: ecranele "Locuri din retea" de pe televizor (Media > Locuri din retea, si din meniul playerului):
-#   - HdsLocuriRetea: locurile omului (calculatorul cu Windows, NAS-ul, serverul FTP, WebDAV sau media din casa), cu
-#     starea fiecaruia; OK deschide locul, VERDE adauga, GALBEN monteaza sau demonteaza, ALBASTRU cauta serverele din
-#     casa, MENU: editeaza, foloseste pentru inregistrari (proba de scriere si viteza), sterge;
-#   - HdsLocReteaEditare: datele locului (felul, numele, serverul, dosarul, utilizatorul, parola, montat si dupa
-#     repornire, numai citire, certificat facut acasa); GALBEN alege dosarul din lista serverului (exporturile NFS,
-#     partajarile SMB); parola nu se arata niciodata (dupa salvare ramane goala: gol = neschimbata);
-#   - HdsLocReteaCautare: serverele gasite in casa (SSDP, NetBIOS, mDNS), numai la cerere; OK adauga serverul ales;
-#   - HdsLocReteaRasfoire: dosarele si filmele unui loc; OK intra in dosar sau porneste filmul (cu subtitrarile de
-#     langa el), INAPOI urca un dosar.
-# Toata logica e in Components/HdsStocareRetea.py (aceeasi in pagina web /locations-network): ecranele pornesc lucrarile,
-# care merg pe fire si in procese copil, si citesc starea la CITIRE_MS cat lucreaza ceva. Nimic din retea nu ruleaza pe
-# firul enigma2.
-# Designul: acelasi tipar ca "Ce aparate sunt in retea" (Screens/HdsUnelteRetea.py, din ecranul Stitch al proiectului
-# HD Satelit): lista in stanga, caseta cu explicatia si detaliile in dreapta, tastele colorate jos; un bloc cu acelasi
-# nume in HDSatelit/skin.xml are intaietate (culorile temei). Editarea are skin propriu cu ambele note.
+# HdsLocuriRetea.py: "Network locations" screens on TV (Media > Network locations, and from the player menu):
+#   - HdsLocuriRetea: user's locations (Windows PC, NAS, FTP server, WebDAV or home media), with the
+#     status of each; OK opens the location, GREEN adds, YELLOW mounts or unmounts, BLUE searches for
+#     home servers, MENU: edit, use for recordings (write and speed test), delete;
+#   - HdsLocReteaEditare: location data (type, name, server, folder, user, password, mounted also after
+#     reboot, read-only, self-signed certificate); YELLOW chooses the folder from the server list (NFS exports,
+#     SMB shares); password is never shown (after saving it remains empty: empty = unchanged);
+#   - HdsLocReteaCautare: servers found at home (SSDP, NetBIOS, mDNS), only on request; OK adds the chosen server;
+#   - HdsLocReteaRasfoire: folders and movies of a location; OK enters the folder or starts the movie (with the subtitles
+#     next to it), BACK goes up one folder.
+# All logic is in Components/HdsStocareRetea.py (same in web page /locations-network): screens start tasks, which run on threads
+# and in child processes, and read the status at CITIRE_MS while something is working. Nothing from the network runs on the
+# enigma2 thread.
+# Design: same pattern as "What devices are on the network" (Screens/HdsUnelteRetea.py, from the project's HD Satelit Stitch
+# screen): list on the left, box with explanation and details on the right, colored keys at the bottom; a block with the
+# same name in HDSatelit/skin.xml takes precedence (theme colors). Editing has its own skin with both notes.
 
 from enigma import eListboxPythonMultiContent, eTimer, ePoint, eSize, getDesktop, RT_HALIGN_LEFT, RT_HALIGN_RIGHT, RT_VALIGN_CENTER
 
@@ -38,10 +38,10 @@ from Screens.Screen import Screen
 from Screens.VirtualKeyBoard import VirtualKeyBoard
 
 CITIRE_MS = 700
-# raspunsul ecranului cautarii cand omul alege GALBEN (adauga de mana un server care nu a aparut)
+# search screen response when the user chooses YELLOW (manually add a server that did not appear)
 DE_MANA = "de_mana"
-# NMS6 (NMT, 17.11): randurile listei locurilor de sub locurile salvate: serverele gasite in casa (cheia ("gasit", k)),
-# cautarea in curs si "Adauga de mana"; cheile locurilor salvate sunt texte (id-ul locului), deci nu se amesteca
+# NMS6 (NMT, 17.11): list rows of locations under saved locations: servers found at home (key ("found", k)),
+# search in progress and "Add manually"; saved location keys are texts (location ID), so they do not mix
 RAND_GASIT = "gasit"
 RAND_CAUTA = ("cauta",)
 RAND_DE_MANA = ("de_mana",)
@@ -87,7 +87,7 @@ def _skin(nume):
 
 
 class _Nota(Label):
-	"""Protejeaza numai afisarea barelor; eTextPara ignora CR real pus dupa fiecare bara."""
+	"""Protects only the display of bars; eTextPara ignores the actual CR placed after each bar."""
 	def setText(self, text):
 		self.original = text or u""
 		Label.setText(self, self.original.replace("\\", "\\\r"))
@@ -131,7 +131,7 @@ class _ParolaLoc(ConfigPassword):
 		ConfigPassword.__init__(self, default=u"", fixed_size=False)
 
 class _Lista(Screen):
-	"""Baza celor trei ecrane cu lista: randuri de doua linii puse din cod (fonturile urmeaza Marimea textului)."""
+	"""Base of the three list screens: two-line rows placed from code (fonts follow Text size)."""
 	INALTIME = 78
 
 	def __init__(self, session):
@@ -160,8 +160,8 @@ class _Lista(Screen):
 		self.inchis = True
 
 	def viu(self, functie):
-		"""Raspunsul unei lucrari (vine pe firul enigma2, uneori dupa ce omul a inchis ecranul): ignorat cu ecranul
-		inchis, ca nimic sa nu se mai scrie pe widgeturi distruse."""
+		"""Response of a task (comes on the enigma2 thread, sometimes after the user has closed the screen): ignored with
+		the screen closed, so nothing is written on destroyed widgets."""
 		def raspuns(*argumente):
 			if not self.inchis:
 				functie(*argumente)
@@ -179,7 +179,7 @@ class _Lista(Screen):
 		self._aseazaNote()
 
 	def _aseazaNote(self):
-		# Masuram dupa aplicarea temei, inclusiv la 100 la suta si sub teme externe.
+		# We measure after applying the theme, including at 100 percent and under external themes.
 		cum, detalii = self["cum"].instance, self["detalii"].instance
 		if cum is None or detalii is None:
 			return
@@ -231,7 +231,7 @@ class _Lista(Screen):
 		pass
 
 
-# ------------------------------------------------------------------ lista locurilor
+# ------------------------------------------------------------------ list of locations
 
 class HdsLocuriRetea(_Lista):
 	skin = _skin("HdsLocuriRetea")
@@ -263,15 +263,15 @@ class HdsLocuriRetea(_Lista):
 		}, -1)
 
 	def pornit(self):
-		# NMS6: cautarea serverelor din casa porneste in fundal la deschidere (Components/HdsStocareRetea, pe fir), iar
-		# serverele gasite apar direct in lista, sub locurile salvate; fara al doilea ecran. Nimic nu se monteaza singur.
+		# NMS6: home server search starts in the background at startup (Components/HdsStocareRetea, on thread), and found
+		# servers appear directly in the list, under saved locations; without a second screen. Nothing mounts itself.
 		if not self.cautare_initiala:
 			self.cautare_initiala = True
 			S.cautaInCasa()
 		self.citeste()
 
 	def citeste(self):
-		# NMS6: un pas al ceasului (cautarea in fundal) venit dupa inchidere nu mai atinge widgeturile distruse
+		# NMS6: a clock step (background search) that arrived after closing no longer touches destroyed widgets
 		if self.inchis:
 			return
 		ales = self.curent()
@@ -297,7 +297,7 @@ class HdsLocuriRetea(_Lista):
 		self["subtitlu"].setText(self.mesaj or sub)
 		randuri = []
 		for l in self.locuri:
-			# in rand numai felul si serverul (adresa intreaga, care poate fi lunga, sta in detalii)
+			# in the row only the type and server (full address, which can be long, is in details)
 			gazda = l["gazda"].split("/")[2] if l["fel"] == "dlna" and "//" in l["gazda"] else l["gazda"]
 			randuri.append(self.rand(l["id"], l["nume"], u"%s · %s" % (l["fel_scurt"], gazda), l["stare_scurt"],
 				CULOARE_STARE.get(l["stare"])))
@@ -329,7 +329,7 @@ class HdsLocuriRetea(_Lista):
 		return None
 
 	def _gasit(self):
-		"""Serverul gasit de sub cursor, sau None."""
+		"""Server found under the cursor, or None."""
 		k = self.curent()
 		if isinstance(k, tuple) and len(k) == 2 and k[0] == RAND_GASIT and k[1] < len(self.gasite):
 			return self.gasite[k[1]]
@@ -414,7 +414,7 @@ class HdsLocuriRetea(_Lista):
 		self.citeste()
 
 	def cauta(self):
-		# NMS6: ALBASTRU (si MENU > Cauta) cauta din nou in fundal, in aceeasi lista (fara al doilea ecran)
+		# NMS6: BLUE (and MENU > Search) searches again in the background, in the same list (without a second screen)
 		S.cautaInCasa()
 		self.citeste()
 
@@ -474,7 +474,7 @@ class HdsLocuriRetea(_Lista):
 		self.ceas.start(CITIRE_MS, True)
 
 
-# ------------------------------------------------------------------ cautarea in casa
+# ------------------------------------------------------------------ home search
 
 class HdsLocReteaCautare(_Lista):
 	skin = _skin("HdsLocReteaCautare")
@@ -489,7 +489,7 @@ class HdsLocReteaCautare(_Lista):
 			"adresa lui."))
 		self["key_red"].setText(_("Închide"))
 		self["key_green"].setText(_("Caută din nou"))
-		# un NAS care nu raspunde la cautare se adauga de aici, si cat inca se cauta (fara Inchide, apoi VERDE dedesubt)
+		# a NAS that does not respond to search is added from here, and while still searching (without Close, then GREEN below)
 		self["key_yellow"].setText(_("Adaugă un loc"))
 		self.gasite = []
 		self["actions"] = ActionMap(["OkCancelActions", "ColorActions"], {
@@ -546,7 +546,7 @@ class HdsLocReteaCautare(_Lista):
 		self.close(DE_MANA)
 
 
-# ------------------------------------------------------------------ rasfoirea unui loc
+# ------------------------------------------------------------------ browsing a location
 
 class HdsLocReteaRasfoire(_Lista):
 	skin = _skin("HdsLocReteaRasfoire")
@@ -555,7 +555,7 @@ class HdsLocReteaRasfoire(_Lista):
 		_Lista.__init__(self, session)
 		self.ident = ident
 		self.loc = S.locuri().dupaId(ident) or {"nume": u"", "fel": u""}
-		self.drum = []          # [(nume afisat, cale)] pana la dosarul de acum
+		self.drum = []          # [(displayed name, path)] up to the current folder
 		self.intrari = []
 		self.toate = []
 		self.lucreaza = False
@@ -593,7 +593,7 @@ class HdsLocReteaRasfoire(_Lista):
 		self["subtitlu"].setText(text)
 
 	def _lucrare(self, functie):
-		"""Raspunsul lucrarii de acum (generatia ei); unul venit dupa INAPOI sau dupa inchidere se ignora."""
+		"""Response of the current task (its generation); one that arrived after BACK or after closing is ignored."""
 		self.generatie += 1
 		g = self.generatie
 
@@ -666,8 +666,8 @@ class HdsLocReteaRasfoire(_Lista):
 			self.reda()
 
 	def inapoi(self):
-		# merge si cat se citeste un dosar (un server care nu mai raspunde nu tine omul pe ecran): raspunsul vechi se
-		# ignora
+		# works even while reading a folder (a server that no longer responds does not keep the user on the screen): old response is
+		# ignored
 		if self.lucreaza:
 			self.generatie += 1
 			self.lucreaza = False
@@ -702,11 +702,11 @@ class HdsLocReteaRasfoire(_Lista):
 		S.dupaRedare()
 
 
-# ------------------------------------------------------------------ adaugarea si editarea unui loc
+# ------------------------------------------------------------------ adding and editing a location
 
 
 class HdsLocReteaEditare(ConfigListScreen, Screen):
-	"""ident None: loc nou (date: din cautarea in casa). Inchis cu textul de aratat in lista, sau None."""
+	"""ident None: new location (data: from home search). Closed with the text to be shown in the list, or None."""
 	skin = _FORMULAR
 
 	def __init__(self, session, ident=None, date=None, alege_pornire=False):
@@ -726,7 +726,7 @@ class HdsLocReteaEditare(ConfigListScreen, Screen):
 		self.dosar = ConfigText(default=d.get("dosar") or u"", fixed_size=False)
 		self.utilizator = ConfigText(default=d.get("utilizator") or u"", fixed_size=False)
 		self.parola = _ParolaLoc()
-		# Date explicite pentru locul nou; salvarea cere alegerea, fara migrarea locurilor existente.
+		# Explicit data for the new location; saving requires choice, without migrating existing locations.
 		self.pornire = ConfigYesNo(default=bool(d["pornire"]))
 		self.citire = ConfigYesNo(default=bool(d.get("citire")))
 		self.tls = ConfigYesNo(default=bool(d.get("tls_oricare")))
@@ -762,8 +762,8 @@ class HdsLocReteaEditare(ConfigListScreen, Screen):
 			self.onLayoutFinish.append(lambda: self._mergiLa("pornire"))
 		self["description"].aseaza = self._aseazaNote
 		self["footnote"].aseaza = self._aseazaNote
-		# serverul ales din cautarea in casa (SMB, NFS): lista dosarelor se cere singura, ca omul sa aleaga dosarul din ea;
-		# la prima executie (lista e alt ecran, Session.open o refuza din onLayoutFinish)
+		# server chosen from home search (SMB, NFS): folder list is requested automatically, so the user chooses the folder from it; at
+		# first execution (list is another screen, Session.open refuses it from onLayoutFinish)
 		if not vechi and date and d.get("gazda") and d.get("fel") in S.FELURI_MONTATE and not d.get("dosar"):
 			self.onFirstExecBegin.append(lambda: self.alegeDosarul(automat=True))
 
@@ -771,8 +771,8 @@ class HdsLocReteaEditare(ConfigListScreen, Screen):
 		self.inchis = True
 
 	def _noteDinSkin(self):
-		# setContent anunta selectia inainte de ConfigList.applySkin. Dimensiunile
-		# initiale nu trebuie pastrate ca marime definitiva a formularului.
+		# setContent announces the selection before ConfigList.applySkin.
+		# Initial dimensions must not be kept as the final form size.
 		self._note_pregatite = True
 		self._aseazaNote()
 
@@ -787,7 +787,7 @@ class HdsLocReteaEditare(ConfigListScreen, Screen):
 			self._note_asezare = (_rect(config), _rect(desc), _rect(nota))
 		(cx, cy, cw, ch), (dx, dy, dw, dh), (nx, ny, nw, nh) = self._note_asezare
 		gap = max(4, int(12 * _factor()))
-		# Tastele StaticText nu au widget propriu; geometria este la renderer.
+		# StaticText keys do not have their own widget; geometry is at the renderer.
 		jos = min(self.instance.size().height() - gap, max(dy + dh, ny + nh))
 		taste = [self[n] for n in ("key_red", "key_green", "key_yellow", "key_blue")]
 		for renderer in getattr(self, "renderer", ()):
@@ -830,7 +830,7 @@ class HdsLocReteaEditare(ConfigListScreen, Screen):
 		self["config"].list = r
 		self["config"].l.setList(r)
 		self["key_yellow"].setText(_("Alege dosarul") if fel in S.FELURI_MONTATE else u"")
-		# NMS6: la SMB si NFS salvarea il si monteaza (S.salveazaSiConecteaza), deci tasta o spune
+		# NMS6: for SMB and NFS saving also mounts it (S.salveazaSiConecteaza), so the key states it
 		self["key_green"].setText(_("Salvează și montează") if fel in S.FELURI_MONTATE else _("Salvează"))
 
 	def _felSchimbat(self, element):
@@ -893,7 +893,7 @@ class HdsLocReteaEditare(ConfigListScreen, Screen):
 			return
 		element.value = text
 		if element is self.parola:
-			# parola scrisa acum: se vede in clar pana la salvare
+			# password written now: visible in clear until save
 			element.scrisa = True
 		self["config"].invalidateCurrent()
 		self._descriere()
@@ -962,12 +962,12 @@ class HdsLocReteaEditare(ConfigListScreen, Screen):
 			lambda r: self._dosare(r, automat), port=self.port.value)
 
 	def _dosare(self, r, automat=False):
-		if self.inchis:       # raspunsul a venit dupa ce omul a inchis ecranul
+		if self.inchis:       # response came after the user closed the screen
 			return
 		self._descriere()
 		if automat and (not r.get("ok") or not r.get("dosare")):
-			# cererea singura, dupa cautare: fara fereastra; o eroare sta in nota de jos, iar cursorul merge pe randul de
-			# completat: utilizatorul cand serverul SMB cere cont, serverul cand nu raspunde, altfel dosarul
+			# automatic request, after search: no window; an error stays in the bottom note, and the cursor moves to the row to be
+			# completed: user when SMB server asks for account, server when it does not respond, otherwise the folder
 			if r.get("ok"):
 				rand = "dosar"
 			elif r.get("cod") in ("acces", "parola") and self.fel.value == "smb":

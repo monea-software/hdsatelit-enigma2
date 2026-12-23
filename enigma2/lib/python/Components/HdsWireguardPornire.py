@@ -1,39 +1,40 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Deschiderea WireGuard 16.3 cand suportul si dependintele exista deja.
+"""Skip the Wireguard 16.3 dependency window when support is present.
 
-Adaptorul imaginii AS966 pastreaza fisierele pluginului originale. Prezenta
-suportului nu confirma incarcarea unui modul disponibil sau conectarea VPN.
+The adapter leaves plugin files intact and does not test VPN connectivity.
 """
 import gzip
 import importlib.util
 import os
 import shutil
+from os import fsdecode
 
 
 def _suportNucleu():
     if os.path.isdir("/sys/module/wireguard"):
         return True
     dosar = "/lib/modules/%s" % os.uname().release
+    # Match ASCII markers without decoding unrelated vendor paths or comments.
     try:
-        with open(dosar + "/modules.builtin") as f:
-            if any(os.path.basename(line.strip()) == "wireguard.ko" for line in f):
+        with open(dosar + "/modules.builtin", "rb") as f:
+            if any(os.path.basename(line.strip()) == b"wireguard.ko" for line in f):
                 return True
-    except (OSError, UnicodeError):
+    except OSError:
         pass
     try:
-        with gzip.open("/proc/config.gz", "rt") as f:
-            if any(line.strip() == "CONFIG_WIREGUARD=y" for line in f):
+        with gzip.open("/proc/config.gz", "rb") as f:
+            if any(line.strip() == b"CONFIG_WIREGUARD=y" for line in f):
                 return True
-    except (OSError, EOFError, UnicodeError):
+    except (OSError, EOFError):
         pass
-    # Indexul nucleului curent evita cautarea recursiva si procesele pe firul UI.
+    # Decode only matching paths, using the running system's filesystem encoding.
     try:
-        with open(dosar + "/modules.dep") as f:
+        with open(dosar + "/modules.dep", "rb") as f:
             for line in f:
-                cale = line.partition(":")[0].strip()
-                if os.path.basename(cale) in ("wireguard.ko", "wireguard.ko.gz",
-                        "wireguard.ko.xz", "wireguard.ko.zst") and os.path.isfile(os.path.join(dosar, cale)):
+                cale = line.partition(b":")[0].strip()
+                if os.path.basename(cale) in (b"wireguard.ko", b"wireguard.ko.gz",
+                        b"wireguard.ko.xz", b"wireguard.ko.zst") and os.path.isfile(os.path.join(dosar, fsdecode(cale))):
                     return True
     except (OSError, UnicodeError):
         pass

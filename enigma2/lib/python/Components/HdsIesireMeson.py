@@ -1,17 +1,17 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Iesirea video pe Dreambox One si Dreambox Two (Amlogic S922X, familia meson64; MES0412A, 04.12.2026).
+"""Video output on Dreambox One and Dreambox Two (Amlogic S922X, meson64 family; MES0412A, 04.12.2026).
 
-Driverul Dream de pe aceste receptoare nu face /proc/stb/video (videomode, videomode_choices, videomode_preferred):
-iesirea HDMI se schimba prin /sys/class/display/mode, cu nume ca "1080p50hz", iar modurile pe care le ia televizorul
-se citesc din /sys/class/amhdmitx/amhdmitx0/disp_cap (cel preferat cu "*"). Components/VideoOutput.py citeste si
-scrie numai /proc/stb/video/<nume>; numele acelea se traduc aici, ca ecranele (Setari > Video, asistentul de pornire,
-schimbarea dupa canal) sa ramana neschimbate. Dupa o schimbare a modului, stratul video se pune iar pe tot ecranul
-(/sys/class/video/axis, in pixelii noului mod). Pe celelalte receptoare activ() e False si nimic nu se schimba.
+The Dream driver on these receivers does not use /proc/stb/video (videomode, videomode_choices, videomode_preferred):
+HDMI output is changed via /sys/class/display/mode, with names like "1080p50hz", and modes the TV takes are read from
+/sys/class/amhdmitx/amhdmitx0/disp_cap (the preferred one with "*"). Components/VideoOutput.py reads and writes
+only /proc/stb/video/<name>; those names are translated here, so that screens (Settings > Video, startup wizard,
+channel-based switching) remain unchanged. After a mode change, the video layer is set again to full screen
+(/sys/class/video/axis, in the pixels of the new mode). On other receivers active() is False and nothing changes.
 
-Raportul imaginii (4:3 / 16:9) il pune lib/driver/avswitch.cpp in /sys/class/video/screen_mode, iar fereastra video
-din meniuri lib/gui/evideo.cpp, in /sys/class/video/axis si axis_pip.
+Image aspect ratio (4:3 / 16:9) is set by lib/driver/avswitch.cpp in /sys/class/video/screen_mode, and the video window
+from menus by lib/gui/evideo.cpp, in /sys/class/video/axis and axis_pip.
 """
 import os
 import json
@@ -19,13 +19,15 @@ import json
 DISPLAY_MODE = "/sys/class/display/mode"
 DISP_CAP = "/sys/class/amhdmitx/amhdmitx0/disp_cap"
 AXA = "/sys/class/video/axis"
+VIDEO = "/sys/class/video/"
+HPD = "/sys/class/amhdmitx/amhdmitx0/hpd_state"
 PROC_VIDEO = "/proc/stb/video/"
 PHY = "/sys/class/amhdmitx/amhdmitx0/phy"
 STANDBY = "/tmp/hds-meson-hdmi.json"
 DIGITAL_RAW = "/sys/class/audiodsp/digital_raw"
-# un mod fara frecventa in nume are frecventa aceasta (ca in VideoOutput.IMPLIED_RATES): 1080p = 1080p 60 Hz
+# a mode without frequency in the name has this frequency (as in VideoOutput.IMPLIED_RATES): 1080p = 1080p 60 Hz
 IMPLICIT = {"2160": "60", "1080": "60", "720": "60", "576": "50", "480": "60"}
-# modurile iesirii Amlogic pe Two/One, in numele imaginii (lista fixa: driverul nu are fisier cu ele)
+# Amlogic output modes on Two/One, in image names (fixed list: driver has no file with them)
 MODURI = ("480i", "576i", "480p", "576p", "720p50", "720p", "1080i50", "1080i", "1080p24", "1080p25", "1080p30",
 	"1080p50", "1080p", "2160p24", "2160p25", "2160p30", "2160p50", "2160p")
 NUMITE = {"pal": "576i50hz", "ntsc": "480i60hz"}
@@ -33,7 +35,7 @@ MARIMI = {"480": (720, 480), "576": (720, 576), "720": (1280, 720), "1080": (192
 
 
 def activ(radacina=""):
-	"""True pe un receptor cu iesirea Amlogic (/sys/class/display/mode) si fara /proc/stb/video/videomode"""
+	"""True on a receiver with Amlogic output (/sys/class/display/mode) and no /proc/stb/video/videomode"""
 	return os.path.exists(radacina + DISPLAY_MODE) and not os.path.exists(radacina + PROC_VIDEO + "videomode")
 
 
@@ -58,7 +60,7 @@ def audioScrie(valoare):
 
 
 def initAudioConfig():
-	"""Cheile citite de serviciul audio din settings, aplicate dupa salvarea setarilor."""
+	"""Keys read by the audio service from settings, applied after saving settings."""
 	from Components.config import config, ConfigSelection
 	from Components.SystemInfo import SystemInfo
 	SystemInfo["HdsSunetMeson"] = audioActiv()
@@ -77,7 +79,7 @@ def initAudioConfig():
 
 
 def _desparte(mod):
-	"""("1080", "p", "50") din "1080p50" sau "1080p50hz"; None pentru alt nume"""
+	"""("1080", "p", "50") from "1080p50" or "1080p50hz"; None for other names"""
 	mod = (mod or "").strip().lower()
 	if mod.endswith("hz"):
 		mod = mod[:-2]
@@ -93,8 +95,8 @@ def _desparte(mod):
 
 
 def laNoi(mod):
-	"""numele driverului -> numele imaginii: "1080p50hz" -> "1080p50", "1080p60hz" -> "1080p", "576i50hz" -> "576i";
-	None pentru ce nu e un mod al nostru (smpte, "null" = iesirea oprita)"""
+	"""driver name -> image name: "1080p50hz" -> "1080p50", "1080p60hz" -> "1080p", "576i50hz" -> "576i";
+	None for what is not our mode (smpte, "null" = output off)"""
 	parti = _desparte(mod)
 	if not parti:
 		return None
@@ -107,8 +109,8 @@ def laNoi(mod):
 
 
 def laDriver(mod):
-	"""numele imaginii -> numele driverului: "1080p50" -> "1080p50hz", "1080p" -> "1080p60hz", "pal" -> "576i50hz";
-	None pentru un nume necunoscut"""
+	"""image name -> driver name: "1080p50" -> "1080p50hz", "1080p" -> "1080p60hz", "pal" -> "576i50hz";
+	None for an unknown name"""
 	if mod in NUMITE:
 		return NUMITE[mod]
 	parti = _desparte(mod)
@@ -136,6 +138,37 @@ def _scrie(cale, text):
 	except (IOError, OSError) as err:
 		print("[HdsIesireMeson] scrierea %s in %s a cazut: %s" % (text, cale, err))
 		return False
+
+
+def dezactivareVideo(radacina=""):
+	return (_citeste(radacina + VIDEO + "disable_video") or "").strip()
+
+
+def verificaStratVideo(initial, radacina=""):
+	"""Inspect VD1 after two advancing DVB samples. Never change HDMI, PiP or zap policy."""
+	def citeste(cale):
+		return (_citeste(radacina + cale) or "").strip() or "?"
+
+	mod = citeste(DISPLAY_MODE)
+	hpd = citeste(HPD)
+	iesire = citeste(VIDEO + "video_global_output")
+	latime = citeste(VIDEO + "frame_width")
+	inaltime = citeste(VIDEO + "frame_height")
+	axa = citeste(AXA)
+	politica = citeste(VIDEO + "blackout_policy")
+	stare = dezactivareVideo(radacina)
+	text = "VD1 disable_video=%s initial=%s global=%s cadre=%sx%s axis=%s blackout=%s mod=%s hpd=%s" % (
+		stare or "?", initial or "?", iesire, latime, inaltime, axa, politica, mod, hpd)
+	# 2 normally clears on the first new frame. Never cancel it during a transition.
+	if (stare != initial or stare not in ("1", "2") or iesire != "1" or hpd != "1"
+			or not laNoi(mod) or iesirePornita(radacina) is not True
+			or not (latime.isdecimal() and inaltime.isdecimal() and int(latime) and int(inaltime))):
+		return False, text
+	if dezactivareVideo(radacina) != stare:
+		return False, text + " tranzitie"
+	scris = _scrie(radacina + VIDEO + "disable_video", "0")
+	dupa = dezactivareVideo(radacina)
+	return True, text + " scris=%d dupa=%s" % (scris, dupa or "?")
 
 
 def _stareStandby(radacina):
@@ -173,7 +206,7 @@ def iesirePornita(radacina=""):
 
 
 def opreste(radacina=""):
-	"""Pastreaza starea peste restartul GUI; PHY nu opreste ceasul intern al decodorului."""
+	"""Preserves state across GUI restart; PHY does not stop the decoder's internal clock."""
 	if not activ(radacina):
 		return False
 	stare = _stareStandby(radacina)
@@ -194,7 +227,7 @@ def porneste(radacina=""):
 	stare = _stareStandby(radacina)
 	if stare is None:
 		return False
-	# O configurare mai noua a reaprins deja iesirea; nu restauram peste ea modul vechi.
+	# A newer configuration has already reignited the output; we do not restore the old mode over it.
 	if iesirePornita(radacina) is True:
 		try:
 			os.remove(radacina + STANDBY)
@@ -211,7 +244,7 @@ def porneste(radacina=""):
 
 
 def moduriTelevizor(radacina=""):
-	"""modurile pe care le ia televizorul (disp_cap), in numele imaginii, cel preferat ("*") primul; [] fara televizor"""
+	"""modes the TV takes (disp_cap), in image names, the preferred ("*") one first; [] without TV"""
 	text = _citeste(radacina + DISP_CAP) or ""
 	moduri = []
 	preferat = None
@@ -229,7 +262,7 @@ def moduriTelevizor(radacina=""):
 
 
 def citeste(nume, radacina=""):
-	"""textul pe care VideoOutput l-ar citi din /proc/stb/video/<nume>; None pentru un fisier care nu exista aici"""
+	"""text that VideoOutput would read from /proc/stb/video/<name>; None for a file that does not exist here"""
 	if nume in ("zapmode", "zapmode_choices"):
 		valoare = (_citeste(radacina + "/sys/class/video/blackout_policy") or "").strip()
 		if valoare not in ("0", "1"):
@@ -245,8 +278,48 @@ def citeste(nume, radacina=""):
 	return None
 
 
+def stergeSiglaPornire(radacina=""):
+	"""On first screen, release frame retained by showiframe on Meson DRM."""
+	if not os.path.exists(radacina + "/usr/sbin/gtx-hdmimode"):
+		return False
+	if (_citeste(radacina + "/sys/class/graphics/fb0/name") or "").strip() != "mesondrmfb":
+		return False
+	# VIDEO_DISABLE_FORNEXT (2): driver reactivates plane on first new frame
+	# and keeps playback already active. With 1 would block next channel too.
+	nod = radacina + "/sys/class/video/disable_video"
+	return os.path.exists(nod) and _scrie(nod, "2")
+
+
+def _modHK1(mod, radacina):
+	# Vout may already indicate 1080p with CRTC stopped. Start KMS after Enigma2
+	# configured fb0. On HK1 mesondrmfb skips first plane after set_par.
+	import subprocess
+	hdmi = radacina + "/sys/class/drm/card0-HDMI-A-1/enabled"
+	blank = radacina + "/sys/class/graphics/fb0/blank"
+
+	def aplica(argument):
+		try:
+			subprocess.run([radacina + "/usr/sbin/gtx-hdmimode", argument], check=True, timeout=5)
+			return True
+		except (OSError, subprocess.SubprocessError) as err:
+			print("[HdsIesireMeson] HDMI %s: %s" % (argument, err))
+			return False
+
+	pornire = (_citeste(hdmi) or "").strip() != "enabled"
+	if pornire:
+		# Retain image on mode chosen from EDID even if saved one is rejected.
+		if not aplica("--start") or not _scrie(blank, "0"):
+			return False
+		if (_citeste(hdmi) or "").strip() != "enabled":
+			return False
+	# On interface restart mode may already be good, but fb0 has changed.
+	if (_citeste(radacina + DISPLAY_MODE) or "").strip() == mod:
+		return pornire or _scrie(blank, "0")
+	return aplica(mod) and _scrie(blank, "0")
+
+
 def scrie(nume, valoare, radacina=""):
-	"""ce VideoOutput ar scrie in /proc/stb/video/<nume>; True cand a ajuns la driver"""
+	"""VideoOutput to write to /proc/stb/video/<name>; True when reached the driver"""
 	if nume == "zapmode":
 		scris = {"mute": "1", "hold": "0"}.get(valoare)
 		if scris is not None:
@@ -262,11 +335,18 @@ def scrie(nume, valoare, radacina=""):
 		return False
 	stare = _stareStandby(radacina)
 	if stare and stare["nod"] == DISPLAY_MODE and iesirePornita(radacina) is False:
-		# O schimbare de rezolutie in standby va fi aplicata la trezire, fara a reaprinde HDMI acum.
+		# A resolution change in standby will be applied on wake-up, without re-triggering HDMI now.
 		return _salveazaStandby({"nod": DISPLAY_MODE, "valoare": mod}, radacina)
-	if not _scrie(radacina + DISPLAY_MODE, mod):
+	boards = (_citeste(radacina + "/proc/device-tree/compatible") or "").split("\0")
+	# K5 also skips the first fb0 pan after set_par. Keep sysfs on images without KMS.
+	k5_drm = "mecool,mecoolk5" in boards and all(os.path.exists(radacina + node) for node in (
+		"/usr/sbin/gtx-hdmimode", "/sys/class/drm/card0-HDMI-A-1/enabled", "/sys/class/graphics/fb0/blank"))
+	if "hk1,hk1box" in boards or k5_drm:
+		if not _modHK1(mod, radacina):
+			return False
+	elif not _scrie(radacina + DISPLAY_MODE, mod):
 		return False
-	# stratul video pe tot ecranul noului mod
+	# video layer to full screen of the new mode
 	latime, inaltime = MARIMI.get(_desparte(mod)[0], (1920, 1080))
 	_scrie(radacina + AXA, "0 0 %d %d" % (latime - 1, inaltime - 1))
 	print("[HdsIesireMeson] iesirea video %s (%s)" % (valoare, mod))

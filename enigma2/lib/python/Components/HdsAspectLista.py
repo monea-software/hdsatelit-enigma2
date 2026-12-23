@@ -2,26 +2,42 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsAspectLista.py (0.7.5): „Aspectul listei de canale” (config.usage.hds_aspect_lista; Setări > Personalizare, langa
-# „Rânduri pe pagină” si „Mărimea textului în lista de canale”; in web /settings?id=usage).
-#   „Obișnuit” (din fabrica): ecranele de pana acum ale temei (HdsListaCanale, HdsListaCanaleRadio, HdsListaCanaleSimpla).
-#   „Lista mare”: aceleasi ecrane cu „Mare” in nume (HdsListaCanaleMare...): pe tot ecranul, lista pe ~2/3 in stanga, imaginea
-#   canalului si ghidul in dreapta, tastele colorate in dreapta jos. Daca tema nu are ecranul mare (o tema straina), skin.readSkin
-#   trece la urmatorul nume din skinName, deci ramane lista obisnuita a temei.
-# Listele radio si cea simpla se fac la fiecare deschidere, deci iau ecranul ales din skinName (ecrane()). Lista TV a barei se face
-# o data, la pornire (InfoBarGenerics: InfoBar.servicelist); la schimbarea setarii ecranul ei se reface pe loc, fara repornire si
-# fara sa se ruleze iar constructorul (ca rezerva temelor straine din mytest.py, ecranCuRezerva): numai cat lista nu se vede;
-# schimbata din web cu lista deschisa pe televizor, se reface la prima inchidere a listei.
+# HdsAspectLista.py (0.7.5): "Channel list aspect" (config.usage.hds_aspect_lista; Settings > Customization, next to "Rows per
+# page" and "Text size in channel list"; in web /settings?id=usage). "Standard" (factory): the
+#   theme's screens used so far (HdsListaCanale, HdsListaCanaleRadio, HdsListaCanaleSimpla). "Large list": the same screens with
+#   "Mare" in the name (HdsListaCanaleMare...): full screen, list on ~2/3 on the left, channel image and guide on the right, colored
+#   keys on the bottom right. If the theme does not have the large screen (a third-party theme), skin.readSkin moves to the next name in
+#   skinName, so it remains the theme's standard list. Radio and simple lists are
+# created at each opening, so they take the chosen screen from skinName (ecrane()). The bar's TV list is created once, at startup (InfoBarGenerics:
+# InfoBar.servicelist); upon changing the setting, its screen is rebuilt on the spot, without restarting and without re-running the
+# constructor (like the fallback for third-party themes in mytest.py, ecranCuRezerva): only while the list is not visible; changed
+# from the web with the list open on the TV, it is rebuilt upon the first closing of the list.
 
 PREFIX = "HdsListaCanale"
 SUFIX_MARE = "Mare"
-# LAN0112A: 'Lista medie, două rânduri' = ecranul mare, randul de 1,5 ori randul temei (Components/ServiceList.setMode)
+# LAN0112A: 'Medium list, two rows' = large screen, row 1.5 times the theme row (Components/ServiceList.setMode)
 MARI = ("mare", "mare_doua_randuri", "mediu_doua_randuri")
 DOUA_RANDURI = ("doua_randuri", "mare_doua_randuri", "mediu_doua_randuri")
 
 
+def culoareTitlu(element):
+	value = getattr(element, "value", "tema")
+	return int(value, 16) if value in ("fca311", "ffffff", "4fd18b", "9fb4ff", "ff6b5e", "f1c40f") else -1
+
+
+def culoriCascada(screen, rgb):
+	"""The schedule uses separate labels, each with its own skin colour."""
+	from skin import parseColor
+	for i in range(4):
+		label = screen.get("columns_event%d" % i)
+		if label is not None and label.instance is not None:
+			color = "#00%06x" % rgb if rgb >= 0 else dict(label.skinAttributes or ()).get("foregroundColor")
+			if color:
+				label.instance.setForegroundColor(parseColor(color))
+
+
 def initCompatLista(usage):
-	"""Expune numele compatibile fara preferinte duble sau notificari recursive."""
+	"""Expose compatible names without double preferences or recursive notifications."""
 	from Components.config import ConfigSelection, ConfigYesNo
 
 	class Punte:
@@ -46,7 +62,7 @@ def initCompatLista(usage):
 			self.saved_value = None
 
 		def load(self):
-			# ConfigSubsection incarca numele vechi salvat la instalarea puntii.
+			# ConfigSubsection loads the old name saved at bridge installation.
 			if self.saved_value is not None:
 				if self.tinta.saved_value is None:
 					self.setValue(self.saved_value)
@@ -92,7 +108,7 @@ def initCompatLista(usage):
 	class Randuri(Punte, ConfigSelection):
 		def __init__(self):
 			def scrie(v):
-				# Numai intregi zecimali; valorile gresite sau excesive inseamna tema.
+				# Only decimal integers; wrong or excessive values mean theme.
 				s = str(v)
 				return s if s in usage.hds_randuri_lista.choices else "tema"
 			def citeste(v):
@@ -107,7 +123,7 @@ def initCompatLista(usage):
 
 
 def sablonDouaRanduri(latime, inaltime, fonturi, numar, progres, compact=False):
-	"""Face doua randuri prin mecanismul de sabloane existent al imaginii."""
+	"""Makes two rows through the image's existing template mechanism."""
 	from xml.etree.ElementTree import Element, SubElement
 	root = Element("template", component="serviceList", hdsDetails="1", fonts=",".join(
 		"%s;%d" % (f.family, f.pointSize) for f in fonturi) +
@@ -125,7 +141,8 @@ def sablonDouaRanduri(latime, inaltime, fonturi, numar, progres, compact=False):
 		def text(index, x, y, w, h, font):
 			SubElement(m, "text", index=index, position="%d,%d" % (x, y),
 				size="%d,%d" % (w, h), font=str(font), verticalAlignment="center")
-		text("Number", 6 if compact else 0, 0, numar, inaltime, 2)
+		# Compact rows keep one line; two-line rows align the number with the name row.
+		text("Number", 6 if compact else 0, 0, numar, inaltime if compact else jumatate, 2)
 		start = numar + 10 if numar else 0
 		for index in ("Picon", "FolderImage", "MarkerImage"):
 			height = icon if compact else inaltime
@@ -151,7 +168,7 @@ def sablonDouaRanduri(latime, inaltime, fonturi, numar, progres, compact=False):
 
 
 def potrivesteSablon(sablon, inaltime):
-	"""Potriveste copia sablonului temei la numarul cerut, fara a modifica tema."""
+	"""Matches the theme template copy to the requested number, without modifying the theme."""
 	from enigma import gFont
 	limite = {}
 	for nume, (veche, tupluri) in list(sablon.moduri.items()):
@@ -183,11 +200,11 @@ def numeMare(nume):
 
 
 def ecrane(nume):
-	"""skinName pentru o lista a imaginii: [ecranul mare] + nume cu „Lista mare”, altfel nume (o copie)."""
+	"""skinName for an image list: [large screen] + name with "Large list", otherwise name (a copy)."""
 	nume = [n for n in nume if not n.startswith(PREFIX + SUFIX_MARE)]
 	if mare():
 		mari = [m for m in (numeMare(n) for n in nume) if m]
-		# chiar inaintea primului ecran al listei: ce sta inaintea lui (stilul ales al unei teme straine) ramane primul
+		# right before the first list screen: what stands before it (the chosen style of a foreign theme) remains first
 		i = next((k for k, n in enumerate(nume) if n.startswith(PREFIX)), 0)
 		return nume[:i] + mari + nume[i:]
 	return nume
@@ -201,16 +218,94 @@ def _listaTv():
 		return None
 
 
+LATERAL = "HdsCanaleLaterale"
+
+
+def leagaLateral(ecran):
+	"""Only the persistent TV list participates. Do not start a search on boot."""
+	from Components.config import config
+	# Cascade owns both navigation columns and moves the native list between them.
+	cascade = bool(getattr(ecran, "hdsCascada", None))
+	if not cascade:
+		ecran.hdsNumeLista = list(ecran.skinName)
+		ecran.hdsSkinLista = getattr(ecran, "skin", None)
+	ecran.hdsGhidLateral = None
+	opts = [getattr(config.usage, key, None) for key in
+		("hds_postere", "hds_aspect_postere", "hds_lista_postere", "hds_adaugiri_alte_teme")]
+
+	def schimbat(element):
+		if not cascade:
+			reface(ecran)
+		if ecran.shown and ecran.hdsGhidLateral is None:
+			arata()
+
+	def arata():
+		option = getattr(config.usage, "hds_aspect_postere", None)
+		if getattr(option, "value", None) not in ("lateral", "acum_urmeaza"):
+			return
+		from Components.HdsPostere import panouri
+		mode = panouri(lista=True)
+		if mode and (cascade or (ecran.skinName == [LATERAL]) == (mode == "lateral")):
+			from Screens.HdsAspectLateral import Lateral
+			if ecran.hdsGhidLateral is None:
+				ecran.hdsGhidLateral = Lateral(ecran, True)
+			ecran.hdsGhidLateral.arata()
+
+	def ascunde():
+		if ecran.hdsGhidLateral is not None:
+			ecran.hdsGhidLateral.inchide()
+			ecran.hdsGhidLateral = None
+
+	def inchide():
+		ascunde()
+		for opt in opts:
+			if opt is not None:
+				opt.removeNotifier(schimbat)
+
+	for opt in opts:
+		if opt is not None:
+			opt.addNotifier(schimbat, initial_call=False)
+	ecran.onShow.append(arata)
+	ecran.onHide.append(ascunde)
+	ecran.onClose.append(inchide)
+	if not cascade and _lateral():
+		_puneAspect(ecran, [LATERAL])
+
+
+def _lateral():
+	from Components.config import config
+	if getattr(getattr(config.usage, "hds_aspect_postere", None), "value", None) != "lateral":
+		return False
+	from Components.HdsPostere import lateral
+	return lateral(lista=True)
+
+
+def _puneAspect(ecran, names):
+	if names == [LATERAL]:
+		from Screens.HdsAspectLateral import skinLista
+		ecran.skin = skinLista()
+	elif ecran.skinName == [LATERAL]:
+		ecran.skin = ecran.hdsSkinLista
+	else:
+		ecran.skinName = names
+		return
+	ecran.parsedSkin = None
+	ecran.skinName = names
+
+
 def reface(ecran):
-	"""Ecranul (deja facut) primeste asezarea aleasa: skinName nou, tema citita din nou, aceleasi componente si surse.
-	-> True daca s-a refacut acum, False daca nu era nevoie sau ramane pentru prima inchidere a listei."""
+	"""The screen (already made) receives the chosen layout: new skinName, theme read again, same components and sources.
+	-> True if it was rebuilt now, False if it was not needed or remains for the first closing of the list."""
 	if ecran is None or getattr(ecran, "instance", None) is None:
 		return False
-	dorit = ecrane(list(ecran.skinName) if isinstance(ecran.skinName, (list, tuple)) else [ecran.skinName])
+	if hasattr(ecran, "hdsNumeLista"):
+		dorit = [LATERAL] if _lateral() else ecrane(ecran.hdsNumeLista)
+	else:
+		dorit = ecrane(list(ecran.skinName) if isinstance(ecran.skinName, (list, tuple)) else [ecran.skinName])
 	if list(dorit) == list(ecran.skinName if isinstance(ecran.skinName, (list, tuple)) else [ecran.skinName]):
 		return False
 	if getattr(ecran, "shown", False):
-		# schimbata din web cu lista pe televizor: la prima inchidere
+		# changed from web with list on TV: at the first closing
 		ecran.hdsAspectAsteapta = True
 		if not getattr(ecran, "hdsAspectLegat", False):
 			ecran.hdsAspectLegat = True
@@ -237,11 +332,11 @@ def reface(ecran):
 	ecran.deleteGUIScreen()
 	ecran.instance = None
 	ecran.onLayoutFinish[:] = [f for f in ecran.onLayoutFinish if callable(f)]
-	ecran.skinName = dorit
+	_puneAspect(ecran, dorit)
 	readSkin(ecran, None, ecran.skinName, desktop)
 	ecran.setDesktop(desktop)
 	ecran.applySkin()
-	# lista noua (eListbox) porneste de la primul rand: cursorul inapoi pe canalul de dinainte
+	# new list (eListbox) starts from the first row: cursor back to the previous channel
 	try:
 		if curent is not None and curent.valid() and lista is not None and lista.instance is not None:
 			lista.setCurrent(curent)
@@ -255,7 +350,7 @@ def _dupaInchidere(ecran):
 	if not getattr(ecran, "hdsAspectAsteapta", False):
 		return
 	ecran.hdsAspectAsteapta = False
-	# dupa ascunderea de acum (onHide ruleaza in timpul hide()): cu un ceas de 0, ca ecranul sa fie deja ascuns
+	# after hiding now (onHide runs during hide()): with a timer of 0, so the screen is already hidden
 	try:
 		from enigma import eTimer
 		ceas = eTimer()
@@ -271,7 +366,7 @@ def _dupaInchidere(ecran):
 
 
 def laSchimbare(configElement=None):
-	"""notifierul setarii (Components/UsageConfig.py): lista TV a barei se reface pe loc (sau la prima inchidere)"""
+	"""setting notifier (Components/UsageConfig.py): bar's TV list is rebuilt on the spot (or at the first closing)"""
 	try:
 		reface(_listaTv())
 	except Exception as e:

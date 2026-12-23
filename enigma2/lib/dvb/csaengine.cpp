@@ -1,6 +1,6 @@
 /* SoftCSA (software descrambling of CSA-ALT with libdvbcsa). GPL-2.0-only.
  * Authors: WXbet, Betacentauri, 2026.
- * Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+ * Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #include <lib/dvb/csaengine.h>
 #include <time.h>
 
@@ -31,12 +31,30 @@ void eDVBStreamObservation::engine(uint64_t identity)
 		return;
 	++m_sequence;
 	m_engine.store(identity);
+	m_video_pid = m_bad_starts = m_good_starts = 0;
+	m_video_input.store(0);
 	m_waiting.store(false);
 	m_decoder_wait.store(false);
 	m_wait_start.store(0);
 	m_wait_end.store(0);
 	m_wait_total.store(0);
 	++m_sequence;
+}
+
+void eDVBStreamObservation::videoStart(int pid, bool usable)
+{
+	if (pid != m_video_pid)
+	{
+		m_video_pid = pid;
+		m_bad_starts = m_good_starts = 0;
+	}
+	// Neither move on an isolated error nor confirm the new input on one stray start.
+	int &count = usable ? m_good_starts : m_bad_starts;
+	const int limit = usable ? 2 : 6;
+	if (count == limit)
+		return;
+	(usable ? m_bad_starts : m_good_starts) = 0;
+	m_video_input.store(++count == limit ? (usable ? pid : -pid) : 0);
 }
 
 void eDVBStreamObservation::wait(bool active, bool decoder)
@@ -70,6 +88,7 @@ bool eDVBStreamObservation::snapshot(eDVBStreamHealth &health) const
 		next.input_bytes = m_bytes.load();
 		next.input_ms = m_input_ms.load();
 		next.engine = m_engine.load();
+		next.video_input = m_video_input.load();
 		next.waiting = m_waiting.load();
 		next.decoder_wait = m_decoder_wait.load();
 		next.wait_start_ms = m_wait_start.load();
@@ -115,6 +134,8 @@ csa_dlopen_api g_csa_api = {
 	false,  // available
 	0, 0, 0, 0, 0
 };
+
+std::atomic<bool> eDVBCSAEngine::dmxCsa{false};
 
 bool csa_load_library()
 {
@@ -370,7 +391,7 @@ eDVBCSAEngine::~eDVBCSAEngine() = default;
 
 bool eDVBCSAEngine::init()
 {
-	if (!csa_load_library())
+	if (!isAvailable())
 	{
 		eWarning("[eDVBCSAEngine] init: csa_load_library failed");
 		return false;
@@ -646,17 +667,23 @@ void eDVBCSAEngine::descramble(unsigned char* packets, int len)
 		}
 
 		unsigned char scrambled = getScrambledBits(pkt);
-		if (scrambled < 2) // clear or reserved
+		if ((pkt[1] & 0x40) && initial_video_pid && (pkt[3] & 0x10) &&
+			(((pkt[1] & 0x1f) << 8) | pkt[2]) == initial_video_pid)
 		{
-			if (scrambled == 0 && initial_video_pid && m_started_video_pid != initial_video_pid &&
-				(((pkt[1] & 0x1f) << 8) | pkt[2]) == initial_video_pid && (pkt[1] & 0x40) && (pkt[3] & 0x10))
+			const int offset = getPayloadOffset(pkt);
+			if (offset <= 185)
 			{
-				// A clear PES start can precede scrambled continuation packets.
-				// It is already usable by the decoder and must open the same gate.
-				const int offset = getPayloadOffset(pkt);
-				if (offset <= 185 && pkt[offset] == 0 && pkt[offset + 1] == 0 && pkt[offset + 2] == 1)
+				// Check before the batch can change the payload or clear TSC. A stale
+				// hardware filter can deliver garbage with TSC=0 for the video PID alone.
+				const bool prefix = !scrambled && !pkt[offset] && !pkt[offset + 1] && pkt[offset + 2] == 1;
+				if (observation && !(pkt[1] & 0x80) && scrambled != 1)
+					observation->videoStart(initial_video_pid, scrambled >= 2 || prefix);
+				if (prefix) // a clear start can precede scrambled continuation packets
 					m_started_video_pid = initial_video_pid;
 			}
+		}
+		if (scrambled < 2) // clear or reserved
+		{
 			i += 188;
 			continue;
 		}

@@ -1,16 +1,16 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Explorator privilegiat. Fara acces prin token, aplicatii sau asistenta.
+"""Privileged explorer. No access via token, apps, or support.
 
-In casa fisierele nu cer parola ("totul fara parole pe local"): o adresa din reteaua
-de acasa primeste singura sesiunea ei (Sessions.liber). Cand omul si-a pus parola din reteaua de acasa pentru
-interfata web, browserul a scris-o o data la intrare (plugin.py, /login), deci nu se mai cere a doua oara aici. Din
-afara casei (cu accesul extern pornit) ramane logarea cu parola lui root, ca inainte.
+At home, files do not require a password ("everything passwordless on local"): an address from
+the home network receives its session automatically (Sessions.liber). When the user set a password from the home network
+for the web interface, the browser wrote it once at login (plugin.py, /login), so it is not requested a second time here.
+From outside the home (with external access enabled), root password login remains as before.
 
-Toate operatiile de disc si verificarea parolei ruleaza in fire limitate.
-eTimer livreaza raspunsurile in bucla Enigma2; nu depindem de callFromThread.
-Nici parolele, nici continutul, nici exceptiile brute nu sunt jurnalizate.
+All disk operations and password verification run in limited threads.
+eTimer delivers responses in the Enigma2 loop; we do not depend on
+callFromThread. Neither passwords, content, nor raw exceptions are logged.
 """
 import hashlib
 import hmac
@@ -38,7 +38,7 @@ def _(text):
 
 
 def verify_password(password):
-    """Verifica hash-ul root, niciodata parola pentru aplicatii sau exceptia LAN."""
+    """Verify root hash, never the password for apps or LAN exceptions."""
     if not isinstance(password, str) or not password or len(password) > 256 or "\x00" in password:
         return False
     try:
@@ -76,7 +76,7 @@ class Sessions:
             count, since = self.failures.get(address, (0, now))
             if count >= 5:
                 raise FisiereError("rate", _("Prea multe parole greșite. Încearcă peste cinci minute."), 429)
-            # Rezervam incercarea inaintea crypt: doua fire nu ocolesc limita.
+            # We reserve the attempt before crypt: two threads do not bypass the limit.
             self.failures[address] = (count + 1, since)
         if not self.verifier(password):
             raise FisiereError("password", _("Parola receptorului nu este corectă sau nu poate fi verificată."), 401)
@@ -90,8 +90,8 @@ class Sessions:
             return secret, expires
 
     def liber(self, address):
-        """Sesiunea fara parola a unei adrese din casa: aceeasi la fiecare cerere (lucrarile, copierile si urcarile raman
-        ale ei), reinnoita la fiecare cerere."""
+        """Session without password for a home address: same for every request (tasks, copies, and uploads remain
+        its own), renewed at every request."""
         with self.lock:
             ident = self.key("liber:" + str(address))
             value = {"id": ident, "address": address, "expires": self.clock() + SESSION_SECONDS}
@@ -115,13 +115,13 @@ class Sessions:
 SESSIONS = Sessions()
 
 
-# Saltul de la http la https fara a doua parola (hotararea coordonatorului, 14.11.2026). Pe pagina http, butonul
-# "Deschide cu panoul calculatorului" cere aici, LA CLIC, un semn de o singura folosinta (POST prin poarta: browser
-# asociat, CSRF, aceeasi origine). Semnul e valabil SALT_SECUNDE, tine minte secretul browserului (din cookie-ul lui
-# de http), adresa si browserul (amprenta User-Agent) si sta numai in memorie. Pagina https il schimba pe loc in
-# cookie-ul ei (Secure, SameSite=Strict, alt nume decat cel de http: plugin._numeCookie). Folosit sau expirat = refuzat.
-# De ce nu doar o reincarcare pe https: cookie-ul de http poate sa nu plece spre https (SameSite intre scheme, cookie-uri
-# legate de schema), deci pagina https ar cere parola a doua oara.
+# Jump from http to https without a second password (coordinator's decision, 14.11.2026). On the http page, the
+# "Open with computer panel" button requests here, ON CLICK, a single-use token (POST through gate: associated browser,
+# CSRF, same origin). The token is valid for SALT_SECUNDE, remembers the browser secret (from its http cookie),
+# address and browser (User-Agent fingerprint) and stays only in memory. The https page changes it on the spot in
+# its cookie (Secure, SameSite=Strict, different name than the http one: plugin._cookieName). Used or expired = refused.
+# Why not just a reload on https: the http cookie might not go to https (SameSite between schemes, scheme-bound cookies),
+# so the https page would ask for the password a second time.
 SALT_PARAM = b"s"
 SALT_SECUNDE = 60
 SALT_MAXIM = 32
@@ -148,8 +148,25 @@ class Salturi(object):
                                 "ua": self._ua(user_agent), "expires": now + SALT_SECUNDE}
         return semn
 
+    def conectat(self, address):
+        # A browser rejecting our certificate opens TCP but never sends the HTTP probe.
+        with self.lock:
+            for item in self.items.values():
+                if item["address"] == address:
+                    item["connected"] = True
+
+    def verifica(self, semn, address, user_agent):
+        with self.lock:
+            item = self.items.get(semn)
+            if not item or item["address"] != address or item["ua"] != self._ua(user_agent):
+                return False
+            if item.get("connected") and item["expires"] > self.clock():
+                return True
+            del self.items[semn]
+            return False
+
     def foloseste(self, semn, address, user_agent):
-        """Datele semnului sau None (necunoscut, folosit, expirat, alta adresa, alt browser). Semnul iese oricum."""
+        """Token data or None (unknown, used, expired, different address, different browser). The token is returned regardless."""
         if not isinstance(semn, str) or not semn:
             return None
         with self.lock:
@@ -189,8 +206,8 @@ def _same_origin(request, P):
 
 def gate(request, P, sessions=SESSIONS, require_login=True, download=False):
     address = P._adresaClient(request)
-    # REGULA 0, WEB8: fara reteaua locala, fara refuzul lui ?token=, al originii si al
-    # antetului CSRF; ramane numai parola pusa de om.
+    # RULE 0, WEB8: no local network, no refusal of ?token=, origin, and CSRF
+    # header; only the user-set password remains.
     if request.method not in (b"GET", b"POST"):
         raise FisiereError("method", _("Metoda cererii nu este permisă."), 405)
     secret, browser = P._sesiuneDinCerere(request)
@@ -198,7 +215,7 @@ def gate(request, P, sessions=SESSIONS, require_login=True, download=False):
         raise FisiereError("panel", _("Conectează browserul la panoul receptorului."), 401)
     session = sessions.get(_cookie(request), address)
     if session is None and P._esteAdresaLocala(address):
-        # in casa, fara parola; cu parola pusa pentru interfata web, browserul a scris-o deja la intrare
+        # at home, no password; with a password set for the web interface, the browser already wrote it at login.
         session = sessions.liber(address)
     if require_login and session is None:
         raise FisiereError("login", _("Introdu parola receptorului. Sesiunea de fișiere durează 30 de minute."), 401)
@@ -208,12 +225,12 @@ def gate(request, P, sessions=SESSIONS, require_login=True, download=False):
 def _result_error(error):
     if isinstance(error, FisiereError):
         return {"result": False, "message": str(error), "code": error.code}, error.status
-    # O exceptie de codec poate contine chiar textul fisierului. Nu o expunem.
+    # A codec exception may contain the actual file text. We do not expose it.
     return {"result": False, "message": _("Operația nu a reușit. Verifică fișierul, spațiul și drepturile.")}, 400
 
 
 class Workers:
-    """Nicio coada nelimitata de lucrari, nici cate un fir pentru fiecare cerere."""
+    """No unlimited job queue, nor one thread per request."""
     def __init__(self, limit=3):
         self.slots = threading.BoundedSemaphore(limit)
 
@@ -301,7 +318,7 @@ def _service():
 
 
 def rute(resource, P, service=None, timer_factory=None, salturi=SALTURI):
-    """Resurse proprii: nu mostenesc poarta care accepta cheia pentru scripturi."""
+    """Own resources: do not inherit the gate that accepts the key for scripts."""
     from twisted.web.server import NOT_DONE_YET
     S = service or _service()
     def recordings_path():
@@ -310,12 +327,12 @@ def rute(resource, P, service=None, timer_factory=None, salturi=SALTURI):
             return defaultMoviePath()
         except (ImportError, AttributeError, KeyError):
             return None
-    # Citim numai valoarea config pe firul principal; rezolvarea caii e in nucleu.
+    # We read only the config value on the main thread; path resolution is in the core.
     S.core.recordings_path = recordings_path()
     timers = set()
 
     def new_clock():
-        # eTimer se ia la prima folosire, nu la construirea panoului: panoul se construieste si fara pagina fisierelor deschisa.
+        # eTimer is fetched at first use, not at panel construction: the panel is built even without the files page open.
         if timer_factory is not None:
             return timer_factory()
         from enigma import eTimer
@@ -350,16 +367,16 @@ def rute(resource, P, service=None, timer_factory=None, salturi=SALTURI):
                     now = time.monotonic()
                     S.confirmations = {k: v for k, v in S.confirmations.items() if v["expires"] > now}
             except Exception:
-                pass  # nicio exceptie bruta cu date de fisiere in jurnalul general
+                pass  # no raw exception with file data in the general log.
         try:
             S.workers.start(clean)
         except FisiereError:
-            pass  # ocupat; reincearca la urmatorul tic, fara a bloca interfata
+            pass  # busy; retry at the next tick, without blocking the interface.
     maintenance_started = []
 
     def start_maintenance():
-        # Curatenia de la un minut porneste la prima cerere a paginii, nu la pornirea panoului:
-        # pana atunci nu exista incarcari sau confirmari de curatat, iar enigma2 nu are un ceas in plus.
+        # One-minute cleanup starts at the first page request, not at panel startup: until
+        # then there are no uploads or confirmations to clean, and enigma2 has no extra clock.
         if not maintenance_started:
             maintenance_started.append(timer(maintenance, 60000))
 
@@ -413,7 +430,7 @@ def rute(resource, P, service=None, timer_factory=None, salturi=SALTURI):
         request.addCookie(COOKIE.encode("ascii"), secret.encode("ascii"), path=b"/", httpOnly=True,
                           sameSite="strict", secure=bool(request.isSecure()))
 
-    def download(request, path, session):
+    def download(request, path, session, opener=None):
         chunks, cancelled = queue.Queue(2), threading.Event()
         metadata = {}
         class Producer:
@@ -434,7 +451,7 @@ def rute(resource, P, service=None, timer_factory=None, salturi=SALTURI):
                     pass
         def run():
             try:
-                stream, size, name = S.core.open_download(path)
+                stream, size, name = (opener or S.core.open_download)(path)
                 with stream:
                     metadata.update(size=size, name=name)
                     remaining = size
@@ -556,6 +573,9 @@ def rute(resource, P, service=None, timer_factory=None, salturi=SALTURI):
                     https = stare(P._antet(request, b"host"))
                     if not https.get("pornit"):
                         raise FisiereError("https", https.get("motiv") or _("Conexiunea criptată a receptorului nu a pornit."), 503)
+                    if isinstance(data.get("verifica"), str):
+                        seen = salturi.verifica(data["verifica"], P._adresaClient(request), P._antet(request, b"user-agent"))
+                        return respond(request, {"result": True, "conexiune": seen})
                     secret, browser = P._sesiuneDinCerere(request)
                     semn = salturi.fa(secret, bool(browser and browser.get("liber")), _cookie(request), P._adresaClient(request),
                                       P._antet(request, b"user-agent"))
@@ -656,13 +676,18 @@ def rute(resource, P, service=None, timer_factory=None, salturi=SALTURI):
                 return respond(request, data, status)
 
     class Page(resource.Resource):
-        isLeaf = True
+        def getChild(self, path, request):
+            if not path:
+                return self
+            from . import ftp_web
+            return ftp_web.child(path, P, async_response, download)
+
         def render_GET(self, request):
             P._anteteHtml(request)
             secret, browser = None, None
             if request.isSecure() and SALT_PARAM in request.args:
-                # saltul de pe pagina http: semnul se schimba pe loc in cookie-ul paginii https; aceasta cerere inca nu
-                # are cookie-ul, deci pagina se face cu secretul din semn (pagina scoate apoi ?s= din adresa)
+                # jump from http page: token is changed immediately in the https page cookie; this request does not yet have the cookie,
+                # so the page is created with the secret from the token (the page then removes ?s= from the address).
                 semn = (request.args.get(SALT_PARAM) or [b""])[0]
                 item = salturi.foloseste(semn.decode("ascii", "replace") if isinstance(semn, bytes) else semn,
                                          P._adresaClient(request), P._antet(request, b"user-agent"))
@@ -678,6 +703,10 @@ def rute(resource, P, service=None, timer_factory=None, salturi=SALTURI):
                 secret, browser = P._sesiuneDinCerere(request)
             if browser is None:
                 return P._PAGINA_ASOCIERE.encode("utf-8")
+            if b"legacy" not in request.args:
+                from . import ftp_web
+                if ftp_web.available() and (P._esteAdresaLocala(P._adresaClient(request)) or S.sessions.get(_cookie(request), P._adresaClient(request))):
+                    return ftp_web.page(request, P, S.core)
             from .fisiere_pagina import pagina_text
             try:
                 from .https_web import stare
@@ -685,7 +714,7 @@ def rute(resource, P, service=None, timer_factory=None, salturi=SALTURI):
             except Exception:
                 https = {"pornit": False, "adresa": "", "motiv": ""}
             https["sigur"] = bool(request.isSecure())
-            # portul http (80, sau 8080 cand 80 e al altui program): linkurile din pagina https duc acolo
+            # http port (80, or 8080 when 80 belongs to another program): links from the https page lead there.
             https["port_http"] = getattr(P, "_port_folosit", None) or 80
             return pagina_text(P._STIL_COMUN, P._configPanou(P.csrfPentru(secret), "", browser.get("nume", "")), https).encode("utf-8")
 

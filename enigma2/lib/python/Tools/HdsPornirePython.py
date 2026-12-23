@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Ferestre Python de 1 ms la pornire si cel mult 2 ms dupa prima interfata."""
+"""Python windows of 1 ms at startup and at most 2 ms after first interface."""
 import sys
 
 INTERVAL_S = 0.001
@@ -18,20 +18,20 @@ def opreste():
 	if timer is not None:
 		timer.stop()
 	if vechi is not None:
-		# O extensie poate alege intre timp propriul interval.
+		# An extension can choose its own interval.
 		if sys.getswitchinterval() == INTERVAL_S:
 			sys.setswitchinterval(min(vechi, INTERVAL_ULTERIOR_S))
 		print("[HdsPornirePython] final interval_ms=%.3f" % (sys.getswitchinterval() * 1000))
 
 
 def porneste(fabricaTimer):
-	"""Pe interfata, o singura data; niciun fir sau acces la disc."""
+	"""On interface, only once; no thread or disk access."""
 	global _timer, _vechi
 	try:
 		from Tools.HdsRaspunsTaste import porneste as leagaTaste
 		leagaTaste()
 	except (ImportError, AttributeError):
-		pass  # Mediile de proba fara eActionMap pastreaza masurarea intervalului.
+		pass  # Test environments without eActionMap keep interval measurement.
 	if _timer is not None:
 		return
 	vechi = sys.getswitchinterval()

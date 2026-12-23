@@ -2,85 +2,86 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsJurnalZapFlux.py: fluxurile de pe internet in jurnalul zap-ului (hds-zap.log, Components/HdsJurnal, componenta "zap",
-# modulul "flux"). Randurile canalelor DVB le scrie nucleul (lib/service/hdsjurnalzap, numai in eDVBServicePlay); un
-# serviciu redat de servicemp3 (4097, 5001, 5002: posturile Radio online pe 127.0.0.1:8895, canalele IPTV, orice adresa
-# http, https, rtsp...) nu ajungea acolo, deci la asistenta nu se vedea cand a pornit si cand s-a oprit un post, iar ora
-# opririi se pierdea cu rotirea lui hds-interfata.log (TODO 12.11 20:36, AS4).
+# HdsJurnalZapFlux.py: internet streams in the zap log (hds-zap.log, Components/HdsJurnal, "zap" component, "stream"
+# module). DVB channel rows are written by the kernel (lib/service/hdsjurnalzap, only in eDVBServicePlay); a service
+# played by servicemp3 (4097, 5001, 5002: online Radio stations on 127.0.0.1:8895, IPTV channels, any http, https,
+# rtsp address...) did not reach there, so support could not see when a station started and stopped, and the stop time
+# was lost with the rotation of hds-interfata.log (TODO 12.11 20:36, AS4).
 #
-# CE SE SCRIE (doua randuri pe flux, cel mult MAX_RANDURI_ORA pe ora):
-#   INFO  "flux pornit: <nume> | <tip> | local:<port>" pentru un releu de pe receptor (Radio online 8895) sau
-#         "internet (<schema>)" pentru un server din afara: niciodata gazda, calea, contul, parola sau parametrii adresei
-#         (acolo stau datele liniei IPTV; jurnalul pleaca la testeri si spre forum);
-#   INFO  "flux oprit dupa <durata>: oprit (...) | <nume> | redarea pornita dupa N ms" la oprirea ceruta (alt canal,
-#         stand-by, iesirea din player);
-#   AVERT acelasi rand cand fluxul s-a oprit singur: sfarsitul fluxului (serverul a inchis) sau eroarea playerului
-#         (codul evUser+N: 10 sunetul refuzat, 11 imaginea refuzata, 12 element lipsa, 16 alta eroare; in rand "cod N",
-#         nu "evUser", pe care filtrul forumului il ia drept nume de utilizator), ori redarea n-a pornit.
-# Chemat din Navigation.dispatchEvent, dupa ascultatori. Nu schimba nimic in redare. Nimic din enigma2 la incarcare: probele
-# de pe PC dau un nav fals si constantele evenimentelor (EVENIMENTE).
+# WHAT IS WRITTEN (two lines per stream, at most MAX_RANDURI_ORA per
+#   hour): INFO "stream started: <name> | <type> | local:<port>" for a relay on the receiver (Online Radio
+#         8895) or "internet (<schema>)" for an external server: never the host, path, account, password or address
+#         parameters (that is where the IPTV line data stays; the log goes to testers
+#   and to the forum); INFO "stream stopped after <duration>: stopped (...) | <name> | playback started after N
+#         ms" on requested stop (other channel, stand-by, exiting player). For TV, "no picture" if decoder denies
+#   video start at two reads; WARNING same line when stream stops on its own: end of stream (server closed) or
+#         player error (code evUser+N: 10 audio refused, 11 video refused, 12 element missing, 16 other error; in
+#         line "code N", not "evUser", which the forum filter takes as a username), or playback didn't
+# start. Called from Navigation.dispatchEvent, after listeners. Don't change anything in playback. Nothing from enigma2
+# at load: PC probes give a false nav and event constants (EVENTS).
 #
-# JURNALUL REDARII (0.7.5, IJR, TODO 15.11 00:02; asistenta 011723, Vu+ Solo SE: inghetari si mozaic pe canalele de internet,
-# prin exteplayer3 si 4097, iar omul isi nota singur orele). Cat merge un flux de pe internet, o data pe secunda (un eTimer,
-# numai atunci), se citesc /proc/net/dev (octetii primiti: cea mai mare crestere dintre interfete, fara lo, deci cablul,
-# Wi-Fi-ul sau VPN-ul, nu suma lor) si /proc/net/tcp, tcp6 (cea mai mare coada de primire a unei legaturi TCP stabilite spre
-# o adresa din afara receptorului; numai marimea, niciodata adresa). In hds-zap.log, modulul "redare":
-#   AVERT "oprire: fara date de N s, la +T de la pornire | ultimele secunde (Mb/s): ... | coada X: <cauza>" cand, dupa ce au
-#         venit date, nu mai vine nimic (sub PRAG_ZERO_BPS) mai mult de PRAG_OPRIRE_S. Pozitia playerului in avans anuleaza
-#         alarma: un flux poate reda din tampon fara date noi. Traficul si coada TCP sunt globale, nu identifica sursa
-#         sau soclul canalului, deci nu dovedesc singure o cadere a retelei ori un blocaj al playerului;
-#   INFO  "oprirea s-a terminat dupa D" cand datele vin din nou;
-#   INFO  "debit 1 min: 4,1-17,0 Mb/s (medie 9,2) | coada pana la 2,6 MB | opriri 0", la minutul cu ceva de vazut (o oprire,
-#         debitul cazut sub jumatate din medie) si oricum din MINUTE_RAND in MINUTE_RAND minute (hds-zap.log e comun cu zap-urile
-#         DVB si se roteste la 256 KB: un rand pe fiecare minut ar fi injumatatit istoria cuiva care tine IPTV toata ziua);
-#   iar randul "flux oprit" primeste rezumatul intregului flux (debitul, opririle, cea mai lunga) si playerul extern.
-# Playerul extern al lui ServiceApp (exteplayer3, gstplayer): la oprirea lui ServiceApp trimite numai evEOF, iar codul de
-# iesire il arunca (sursa sig3 485bb98f: PlayerApp::appClosed -> handleProcessStopped -> recvStopped(0) -> evEOF; si cand
-# fluxul nu se deschide: exteplayer3 iese cu 10, tot evEOF; evUser+12 nu vine niciodata de la exteplayer3). De aceea procesul
-# se cauta aici, printre procesele aparute dupa pornire (numai pana e gasit, cel mult CAUTA_PLAYER_S), iar evEOF cu playerul
-# vazut se scrie "playerul extern (exteplayer3) s-a oprit singur". Redarea pornita: evUser+17 (servicemp3),
-# evVideoSizeChanged (oricare) sau evUpdatedInfo cu playerul extern vazut (ServiceApp il trimite la 1 s dupa PLAYBACK_PLAY).
-# Radioul redat de servicedvb (tip 1: posturile DAB+ si DVB-T2 prin releul de pe receptor, fluxurile TS de radio) n-are
-# imagine, deci nici evVideoSizeChanged: acolo pornirea se vede dupa sunet, la evUpdatedInfo cu PMT-ul citit, cu sunet si fara
-# imagine (doarSunet).
-# MESAJUL PE ECRAN: cand fluxul se opreste singur (evEOF sau eroarea playerului), o singura data pe flux, un mesaj care pleaca
-# singur dupa MESAJ_S: "Canalul nu a putut fi deschis." daca redarea n-a pornit, "Canalul s-a oprit singur." daca a mers;
-# la pornirea fluxului urmator mesajul ramas se sterge (ca HdsFilm la InfoBarFilmRefuz). Un evEOF intarziat al canalului de
-# dinainte nu ajunge la cel nou: eNavigation::stopService taie legatura evenimentelor (m_service_event_conn = 0) inainte ca
-# bucla principala sa livreze mesajul stop al lui ServiceApp.
-# Nu apare: in stand-by; cand servicemp3 a dat motivul (InfoBarFilmRefuz are mesajul lui, HdsFilmRedare.verdictDinInfo); la
-# sfarsitul unui film (lungime cunoscuta); la un canal al omului care a mers si pe care HdsIptvReconectare il porneste singur;
-# la un canal care n-a dat inca imagine si pe care HdsIptvReconectare il porneste singur din nou (pornirea cu rabdare, IPT8):
-# T_NEDESCHIS vine numai la caderea finala, dupa HdsIptvReconectare.PORNIRE_S.
+# PLAYBACK LOG (0.7.5, IJR, TODO 15.11 00:02; assist 011723, Vu+ Solo SE: freezes and macroblocks on internet channels, via
+# exteplayer3 and 4097, and the user notes the hours himself). While an internet stream runs, once per second (a eTimer, only
+# then), we read /proc/net/dev (bytes received: the largest increase among interfaces, excluding loopback, so cable,
+# Wi-Fi, or VPN, not their sum) and /proc/net/tcp, tcp6 (the largest receive queue of an established TCP connection to an
+# address outside the receiver; only the size, never the address). In hds-zap.log, the "playback"
+#   module: WARNING "stop: no data for N s, at +T from start | last seconds (Mb/s): ... | queue X: <cause>" when, after data
+#         arrived, nothing more comes for more than PRAG_OPRIRE_S (under PRAG_ZERO_BPS). Advanced player position cancels
+#         the alarm: a stream can play from buffer without new data. Traffic and TCP queue are global, they don't
+#         identify the source or the channel's socket, so they don't alone prove a network drop or a
+#   player stall; INFO "stop finished after D" when data arrives
+#   again; INFO "bitrate 1 min: 4,1-17,0 Mb/s (avg 9,2) | queue up to 2,6 MB | stops 0", at the minute with something to watch
+#         (a stop, bitrate fallen below half the average) and anyway from MINUTE_RAND to MINUTE_RAND minutes (hds-zap.log is shared
+#         with DVB zaps and rotates at 256 KB: one line per minute would have halved the history of someone who keeps IPTV
+#   all day); and the "stream stopped" line gets the whole stream summary (bitrate, stops, longest) and the external
+# ServiceApp r22 exposes FF_ERROR through sUser+12, even before the first frame. The message can arrive
+# with evUser+16 or evEOF. Older versions only report EOF, without an exit code. Look for a new player
+# process for up to CAUTA_PLAYER_S. Playback starts at evUser+17 (servicemp3), evVideoSizeChanged or
+# evUpdatedInfo with a known external player (ServiceApp sends it one second after PLAYBACK_PLAY).
+# Radio played by servicedvb (type 1: DAB+ stations and DVB-T2 via receiver relay, TS radio streams) has no picture,
+# so no evVideoSizeChanged: there start is seen after audio, at evUpdatedInfo with PMT read, with audio and no picture
+# (doarSunet). At IPTV
+# start, two decoder reads around the 8 s threshold. Lack of confirmation in log is checked before stop: when
+# summary is written it may already be another channel. Audio alone can start the player clock. ON-SCREEN MESSAGE:
+# when stream stops on its own (evEOF or player error), once per stream, a message that dismisses itself after MESAJ_S:
+# "Channel could not be opened." if playback didn't start, "Channel stopped on its own." if it did; at next stream
+# start the remaining message is cleared (like HdsFilm at InfoBarFilmRefuz). A delayed evEOF of the previous channel
+# doesn't reach the new one: eNavigation::stopService cuts the event connection (m_service_event_conn = 0) before the
+# main loop delivers ServiceApp's stop message. Doesn't
+# appear: in stand-by; when servicemp3 gave the reason (InfoBarFilmRefuz has its message, HdsFilmRedare.verdictDinInfo);
+# at end of a movie (known length); on a user's channel that worked and which HdsIptvReconectare starts itself; on
+# a channel that hasn't given picture yet and which HdsIptvReconectare starts itself again (patient start, IPT8):
+# T_NEDESCHIS comes only at the final crash, after HdsIptvReconectare.PORNIRE_S.
 
 import os
 import time
 import math
 from collections import deque
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 MAX_RANDURI_ORA = 240
 SCHEME = ("http", "https", "rtsp", "rtmp", "rtmps", "rtp", "udp", "mms", "hls")
 ERORI = {10: "sunetul refuzat", 11: "imaginea refuzata", 12: "element lipsa", 16: "alta eroare"}
-PORNIT_REDARE = 17            # evUser+17: primul cadru a ajuns la iesire (servicemp3, GST_STATE_CHANGE_PAUSED_TO_PLAYING)
+PORNIT_REDARE = 17            # evUser+17: PLAYING can also come only from audio
 
-PAS_MS = 1000                 # cat de des se citeste debitul, numai cat merge un flux de pe internet
-PRAG_ZERO_BPS = 32000         # sub atat pe secunda = nimic (DNS, ceasul retelei, asistenta trec mereu cativa KB)
-PRAG_DATE_BPS = 96000         # de la atat = vine fluxul: numai asa incepe masurarea opririlor si se termina o oprire; intre
-                              # cele doua praguri (cativa KB de fundal) o oprire nu incepe si nici nu se termina (pe receptorul de proba,
-                              # cu fluxul servit chiar de receptor, traficul de fundal dadea 9 opriri false pe minut)
-PRAG_OPRIRE_S = 2.0           # fara date mai mult de atat (dupa ce au venit) = o oprire
-# HLS (.m3u8): the player fetches one segment (2-10 s of picture) in a burst and then nothing until the next one, so a
-# gap shorter than a segment is normal (AS211, Lanus: 93 false stops a day on live HLS that played fine)
+PAS_MS = 1000                 # how often the rate is read, only while an internet stream is running
+PRAG_ZERO_BPS = 32000         # below this per second = nothing (DNS, network clock, support always pass a few KB)
+PRAG_DATE_BPS = 96000         # from this = the stream is coming: only then does stop measurement begin and a stop end; between
+                              # the two thresholds (a few KB of background) a stop neither begins nor ends (on the test receiver, with the
+                              # stream served by the receiver itself, background traffic gave 9 false stops per minute)
+PRAG_OPRIRE_S = 2.0           # no data more than that (after they arrived) = an HLS stop:
+# the player fetches one segment (2-10 s of picture) in a burst and then nothing until the next one, so a gap
+# shorter than a segment is normal (AS211, Lanus: 93 false stops a day on live HLS that played fine)
 PRAG_OPRIRE_HLS_S = 12.0
-SERIE = 10                    # secundele din urma scrise in randul opririi
+SERIE = 10                    # seconds from the end written in the stop line
 MINUT_S = 60.0
-MINUTE_RAND = 5               # randul pe minut si fara nimic de vazut, o data la atatea minute
-MAX_OPRIRI_ORA = 40           # randurile opririlor pe ora; peste, numai numaratoarea din rezumat
-COADA_PLINA = 64 * 1024       # coada TCP globala ocupata, fara atribuirea ei canalului
+MINUTE_RAND = 5               # line per minute and nothing to see, once every so many minutes
+MAX_OPRIRI_ORA = 40           # stop lines per hour; above, only the count from the summary
+COADA_PLINA = 64 * 1024       # global TCP queue occupied, without attributing it to the channel
 CAUTA_PLAYER_S = 20.0
-PLAYERE = ("exteplayer3", "gstplayer")    # inceputul lui /proc/<pid>/comm (gstplayer_gst-1.0 apare taiat la 15 caractere)
+PLAYERE = ("exteplayer3", "gstplayer")    # beginning of /proc/<pid>/comm (gstplayer_gst-1.0 appears truncated to 15 characters)
 MESAJ_S = 8
+PRAG_IMAGINE_S = 8.0
 
 
 def N_(text):
@@ -88,7 +89,7 @@ def N_(text):
 
 
 def _(text):
-	# Traducerea activa poate fi schimbata fara reincarcarea monitorului.
+	# Active translation can be changed without reloading the monitor.
 	import builtins
 	traducere = getattr(builtins, "_", None)
 	return traducere(text) if traducere is not None else text
@@ -96,10 +97,13 @@ def _(text):
 
 T_NEDESCHIS = N_("Canalul nu a putut fi deschis.")
 T_OPRIT = N_("Canalul s-a oprit singur.")
+T_FARA_IMAGINE = N_("Sursa acestui canal nu trimite imagine. Încearcă alt canal.")
 T_DEBIT_MIC = N_("Înainte de prima imagine au ajuns doar %s Mb/s de la serverul canalului.")
+T_REFUZ_LISTA = N_("Serverul listei a refuzat accesul (%s).")
+T_HTTP_FLUX = N_("Serverul a răspuns cu eroarea HTTP %s.")
 
-# constantele iPlayableService; None = luate din enigma la primul eveniment (probele le pun singure; "video" si "info" pot
-# lipsi din dictionarul probelor vechi)
+# iPlayableService constants; None = taken from enigma at the first event (tests set them themselves; "video" and "info" may be
+# missing from the old test dictionary)
 EVENIMENTE = None
 _FARA_OBSERVATIE = object()
 
@@ -114,7 +118,7 @@ def _evenimente():
 
 
 def gazdaPort(cale):
-	"""Adresa fluxului -> "local:<port>" sau "internet (<schema>)", "" cand nu e o adresa de flux."""
+	"""Stream address -> "local:<port>" or "internet (<scheme>)", "" when it is not a stream address."""
 	try:
 		cale = unquote(cale or "").strip()
 		if cale.lower().startswith("streamlink://"):
@@ -125,14 +129,14 @@ def gazdaPort(cale):
 		p = urlsplit(cale)
 		gazda = p.hostname or "?"
 		if gazda != "localhost" and not gazda.startswith("127."):
-			# un server de pe internet: jurnalul pleaca in pachetul testerilor si spre forum, iar gazda unui furnizor
-			# IPTV spune linia omului; ramane numai felul adresei
+			# an internet server: the log goes into the testers' package and to the forum, and an IPTV provider's host
+			# tells the user's line; only the address type remains
 			return "internet (%s)" % p.scheme.lower()
 		try:
 			port = p.port
 		except ValueError:
 			port = None
-		# un releu de pe receptor (Radio online 8895, releul IPTV): portul spune care
+		# a relay on the receiver (online Radio 8895, IPTV relay): the port says which one
 		return "local:%s" % port if port else "local"
 	except Exception:
 		return "?"
@@ -141,13 +145,23 @@ def gazdaPort(cale):
 def pragOprire(cale):
 	"""Seconds without data that make a stop for this address: PRAG_OPRIRE_HLS_S for HLS/DASH segments, else PRAG_OPRIRE_S."""
 	try:
-		cale = unquote(cale or "").lower()
+		cale = unquote(cale or "").strip().lower().split("|", 1)[0]
 		baza = cale.split("?", 1)[0].split("#", 1)[0]
 		if baza.endswith((".m3u8", ".mpd")) or cale.startswith(("hls://", "hls+")):
 			return PRAG_OPRIRE_HLS_S
-		# Releul PCM al celor doua teste DASH pastreaza ritmul segmentelor in container MKV.
 		p = urlsplit(cale)
-		if p.hostname in ("127.0.0.1", "localhost", "::1") and p.port == 8899 and p.path in ("/01.mkv", "/02.mkv"):
+		# The local PCM relay preserves DASH timing inside MKV.
+		if p.hostname in ("127.0.0.1", "localhost", "::1"):
+			if p.port == 8899 and p.path in ("/01.mkv", "/02.mkv"):
+				return PRAG_OPRIRE_HLS_S
+			return PRAG_OPRIRE_S
+		if not p.hostname or p.hostname.startswith("127.") or p.scheme not in ("http", "https"):
+			return PRAG_OPRIRE_S
+		# A playlist endpoint can redirect to a manifest without exposing its suffix.
+		if "hls" in p.path.split("/") or any(k in ("format", "output", "type") and v in ("hls", "m3u8")
+				for k, v in parse_qsl(p.query)):
+			return PRAG_OPRIRE_HLS_S
+		if p.scheme == "https" and "." not in p.path.rstrip("/").rsplit("/", 1)[-1]:
 			return PRAG_OPRIRE_HLS_S
 	except Exception:
 		pass
@@ -155,12 +169,12 @@ def pragOprire(cale):
 
 
 def porturiDinTuner():
-	"""Porturile releelor DAB+ si DVB-T2 din satelit (Hds/DabT2: 8898, 8889 si porturile lor vechi), serverul 8001 al receptorului
-	si releul Stream Relay al modulului de acces (17999 din fabrica, sau cel din setare). Datele lor vin din tuner, prin
-	serverul 8001 si pe lo, nu din retea: /proc/net/dev (fara lo) le vede 0 Mb/s cat fluxul merge, deci la ele
-	debitul si opririle de retea nu se masoara (asistenta 213800: "oprire: fara date ... nu vine nimic din retea" si
-	"debit 0,0" cu 12,5 Mb/s si imagine pe releul T2; asistenta 664167: la fel pe un canal cu adresa 127.0.0.1:17999
-	scrisa direct in lista, cu ~8 Mb/s). Radio online (8895) si releul IPTV iau datele din retea: raman."""
+	"""DAB+ and DVB-T2 relay ports from satellite (Hds/DabT2: 8898, 8889 and their legacy ports), receiver server 8001, and access
+	module Stream Relay (factory 17999, or user-defined). Data comes from the tuner via server 8001 and lo, not the
+	network: /proc/net/dev (excluding lo) shows 0 Mb/s while the stream runs, so throughput and network drops
+	are not measured there (support 213800: "stop: no data ... nothing coming from network" and "bitrate 0.0" with
+	12.5 Mb/s and picture on T2 relay; support 664167: same on a channel with 127.0.0.1:17999 hardcoded in the
+	list, with ~8 Mb/s). Online radio (8895) and IPTV relay take data from the network: they remain."""
 	porturi = set()
 	try:
 		from Hds.DabT2 import profil
@@ -179,10 +193,10 @@ def porturiDinTuner():
 
 
 def doarSunet(nav):
-	"""Serviciul pornit are PMT-ul citit, cu sunet si fara imagine: radio redat de servicedvb. La un flux tip 1 serviciul nu
-	are PID-uri tinute minte (eServiceFactoryDVB.lookupService face un eDVBService nou pentru orice cale), deci pistele vin
-	din PMT; releul DAB+ scrie PAT/PMT numai odata cu cadrele de sunet (Hds/DabT2/dab/motor/dab_edi.TsAudio.pachete), deci
-	PMT-ul citit spune ca sunetul a venit. -> bool; False la orice eroare (si fara enigma, in probele de pe PC)."""
+	"""Service started with PMT read, audio present but no video: radio played by servicedvb. For a type 1 stream, the
+	service has no cached PIDs (eServiceFactoryDVB.lookupService creates a new eDVBService for every path), so tracks come
+	from the PMT; the DAB+ relay writes PAT/PMT only with audio frames (Hds/DabT2/dab/motor/dab_edi.TsAudio.packets), so
+	the read PMT indicates audio has arrived. -> bool; False on any error (even without enigma, in PC tests)."""
 	try:
 		service = nav.getCurrentService()
 		if service is None:
@@ -195,7 +209,7 @@ def doarSunet(nav):
 			return False
 		from enigma import iServiceInformation
 		vpid = info.getInfo(iServiceInformation.sVideoPID)
-		# imagine = un PID video adevarat, ca in randul radio din lib/service/hdsjurnalzap.cpp
+		# image = a valid video PID, as in the radio row in lib/service/hdsjurnalzap.cpp
 		return not (0 < vpid < 0x2000)
 	except Exception:
 		return False
@@ -211,8 +225,8 @@ def _durata(s):
 
 
 def _refAcum(nav):
-	"""Referinta serviciului pornit acum: intai cea data de player (la evStart Navigation n-a pus-o inca), apoi a lui
-	Navigation. -> (text referinta, nume) sau (None, None)."""
+	"""Reference of the currently started service: first the one provided by the player (not yet set at evStart Navigation),
+	then Navigation's. -> (reference text, name) or (None, None)."""
 	text = None
 	nume = ""
 	try:
@@ -243,8 +257,39 @@ def _refAcum(nav):
 	return text, nume
 
 
+def _observatieExterna(nav, activ, extern):
+	date = observatieRedare(nav, activ)
+	if not extern or not activ:
+		return date
+	try:
+		from Components import HdsIptvReconectare as R
+		leg = R._legaturaActiva()
+		avans = getattr(leg, "avans_video", None)
+		if (avans is not None and leg.session.nav is nav and leg.decizie.pornit and
+				0 <= leg.decizie.ceas() - avans <= R.VERIFICA_MS / 1000.0 and leg._curent()):
+			date["avans_video"] = True
+	except Exception:
+		pass
+	return date
+
+
+def _serviceApp(nav):
+	"""Check the service mode even if the process predates evStart."""
+	try:
+		from Components.HdsIptvReconectare import redaServiceApp
+		ref = nav.getCurrentlyPlayingServiceReference()
+		return redaServiceApp(ref.type, mod=ref.getData(7))
+	except (ImportError, AttributeError, TypeError):
+		return None
+
+
+def _generatieServiciu(nav):
+	# A no-op playService also increments the request number.
+	return getattr(nav, "_hdsGeneratiePornita", getattr(nav, "hdsGeneratieZap", None))
+
+
 def _desparte(text):
-	"""Referinta 4097:0:...:adresa:nume -> (tip, adresa, nume din referinta)."""
+	"""Reference 4097:0:...:address:name -> (type, address, name from reference)."""
 	parti = (text or "").split(":")
 	if len(parti) < 11:
 		return "", "", ""
@@ -252,15 +297,15 @@ def _desparte(text):
 	adresa = parti[10]
 	nume = ":".join(parti[11:]) if len(parti) > 11 else ""
 	if "@" in nume and "@" not in adresa:
-		# ":" necodat in contul adresei (user:parola@gazda): restul e tot adresa; numele nu se mai poate desparti
+		# Unencoded ":" in the address account (user:password@host): the rest is all address; the name can no longer be separated.
 		adresa, nume = ":".join(parti[10:]), ""
 	return tip, adresa, nume
 
 
-# ------------------------------------------------------------------ jurnalul redarii (debitul, opririle, coada)
+# ------------------------------------------------------------------ playback log (bitrate, stops, queue)
 
 def _mb(bps):
-	"""Biti pe secunda -> "6,1" (Mb/s), cu virgula: patru numere cu punct ar parea o adresa IP filtrelor jurnalului."""
+	"""Bits per second -> "6.1" (Mb/s), with a comma: four numbers with a dot would look like an IP address to log filters."""
 	return ("%.1f" % (bps / 1000000.0)).replace(".", ",")
 
 
@@ -271,7 +316,7 @@ def _octeti(n):
 
 
 def octetiInterfete(text):
-	"""/proc/net/dev -> {interfata: octeti primiti}, fara lo."""
+	"""/proc/net/dev -> {interface: received bytes}, excluding lo."""
 	rez = {}
 	for rand in (text or "").splitlines()[2:]:
 		if ":" not in rand:
@@ -289,8 +334,8 @@ def octetiInterfete(text):
 
 
 def _eLocal(hexip):
-	"""Adresa din /proc/net/tcp (hex, ordinea octetilor a procesorului: receptoarele noastre sunt little-endian) e 127.x.x.x
-	sau ::1 (si ::ffff:127.x.x.x)."""
+	"""Address from /proc/net/tcp (hex, processor byte order: our receivers are little-endian) is 127.x.x.x or
+	::1 (and ::ffff:127.x.x.x)."""
 	h = hexip.upper()
 	if len(h) == 8:
 		return h.endswith("7F")
@@ -300,8 +345,8 @@ def _eLocal(hexip):
 
 
 def coadaMaxima(text):
-	"""/proc/net/tcp sau tcp6 -> cea mai mare coada de primire (octeti) a unei legaturi stabilite spre afara receptorului.
-	Adresele se citesc numai ca sa se sara peste legaturile locale (releul de pe 127.0.0.1); nu ies din functie."""
+	"""/proc/net/tcp or tcp6 -> the largest receive queue (bytes) of a connection established outside the receiver.
+	Addresses are read only to skip local connections (relay on 127.0.0.1); they do not exit the function."""
 	maxim = 0
 	for rand in (text or "").splitlines()[1:]:
 		c = rand.split()
@@ -317,7 +362,7 @@ def coadaMaxima(text):
 
 
 class Continuitate(object):
-	"""Numai masuratori ale playerului. Coada TCP si procesul viu nu sunt probe de redare."""
+	"""Player measurements only. TCP queue and live process are not playback probes."""
 
 	def __init__(self):
 		self.ultima = None
@@ -328,7 +373,12 @@ class Continuitate(object):
 		self.numar = {"subalimentare": 0, "fara avans": 0}
 		self.cadre = None
 		self.cadre_ultime = None
+		self.cadre_lipsa = False
 		self.opriri_scurte = 0
+		self.goliri = 0
+		self.goliri_ultime = None
+		self.goliri_valide = False
+		self.intervale_suspecte = 0
 
 	def _interval(self, fel, acum, prezent, rez, avans=False, detaliu=None):
 		nume = _("subalimentare") if fel == "subalimentare" else _("fără avans")
@@ -363,11 +413,12 @@ class Continuitate(object):
 		pauza = pauza or not date.get("activ", True)
 		dt = None if self.ultima is None else acum - self.ultima
 		continuu = dt is not None and 0 < dt <= 2.5 and not pauza
-		avans = poz is not None and self.pozitie is not None and poz != self.pozitie
-		stationar = continuu and poz is not None and self.pozitie == poz
+		stationar = continuu and poz is not None and self.pozitie is not None and poz <= self.pozitie
 		if not continuu:
 			for fel in tuple(self.ferestre):
 				self._interval(fel, acum, False, rez)
+		if date.get("avans_video"):
+			stationar = False
 		valori = date.get("tampon")
 		revizie = date.get("revizie", -1)
 		proaspat = type(revizie) is int and revizie >= 0 and revizie != self.revizie
@@ -382,13 +433,37 @@ class Continuitate(object):
 			_("tampon redus, conform playerului") if slab else
 			_("tampon necunoscut sau fără actualizare; cauza neconfirmată"))
 		self._interval("fara avans", acum, stationar, rez, detaliu=detaliu)
+		cadre_sarite_acum = False
 		cadre = date.get("cadre", -1)
 		if type(cadre) is int and cadre >= 0:
 			vechi = self.cadre_ultime
 			self.cadre_ultime = cadre
-			delta = cadre if vechi is None or cadre < vechi else cadre - vechi
 			if not pauza:
-				self.cadre = (self.cadre or 0) + delta
+				cadre_sarite = cadre if vechi is None or cadre < vechi else cadre - vechi
+				self.cadre = (self.cadre or 0) + cadre_sarite
+				cadre_sarite_acum = cadre_sarite > 0 and not self.cadre_lipsa
+			self.cadre_lipsa = False
+		else:
+			# Before the first QoS report, an unknown count is normal.
+			self.cadre_lipsa = self.cadre_ultime is not None
+		goliri = date.get("goliri", -1)
+		disponibil = type(goliri) is int and goliri >= 0
+		if disponibil:
+			vechi = self.goliri_ultime
+			self.goliri_ultime = goliri
+			if not pauza:
+				noi = goliri if vechi is None or goliri < vechi else goliri - vechi
+				self.goliri += noi
+				# A drain alone does not prove a visible freeze. Correlate
+				# evidence within one sample, never one stop per dropped frame.
+				if noi and continuu and self.goliri_valide:
+					# Playback position uses 90 kHz ticks. Less than half
+					# of real time is a hint, not a confirmed stall.
+					lent = (poz is not None and self.pozitie is not None
+						and 0 <= poz - self.pozitie < dt * 90000 / 2)
+					if lent or cadre_sarite_acum:
+						self.intervale_suspecte += 1
+		self.goliri_valide = disponibil and not pauza
 		self.ultima, self.pozitie = acum, poz
 		return rez
 
@@ -400,29 +475,40 @@ class Continuitate(object):
 			d = self.total[fel] + (f["ultim"] - f["inceput"] if f and f["confirmat"] else 0)
 			parti.append(_("%s %d (%.1f s observate)") % (nume, self.numar[fel], d))
 		parti.append(_("opriri scurte %d") % self.opriri_scurte)
+		if self.goliri:
+			parti.append(_("goliri scurte %d") % self.goliri)
+		if self.intervale_suspecte:
+			parti.append(_("oprire scurtă posibilă (intervale %d)") % self.intervale_suspecte)
 		parti.append(_("cadre sărite necunoscute") if self.cadre is None else _("cadre sărite %d") % self.cadre)
 		return " | ".join(parti)
 
 
 class Esantionare(object):
-	"""Debitul si opririle unui flux, din citirile /proc date de `citeste` (cale -> text) si procesele date de `procese`
-	(-> lista de pid). observa: pozitia memorata de player sau None. Nimic din enigma2: probele dau citirile si ceasul."""
+	"""Stream rate and stops, from /proc readings given by `citeste` (path -> text) and processes given by `procese` (-> pid
+	list). note: position memorized by player or None. Nothing from enigma2: probes provide the readings and the clock."""
 
-	def __init__(self, ceas, citeste, procese=None, prag_oprire=PRAG_OPRIRE_S, observa=None):
+	def __init__(self, ceas, citeste, procese=None, prag_oprire=PRAG_OPRIRE_S, observa=None, rafale_http=False):
 		self.ceas = ceas
 		self.citeste = citeste
 		self.procese = procese
 		self.prag_oprire = prag_oprire
+		self.rafale_http = rafale_http
+		self.rafala = False
 		self.observa = observa
 		self.pozitie = None
 		self.continuitate = Continuitate()
+		self.video = None
+		self._goliri_raportate = 0
 		self._cadre_raportate = None
 		self.a_avansat = False
+		self.sfat_debit = False
 		self.t0 = ceas()
 		self.prev = None
 		self.serie = deque(maxlen=SERIE)
 		self.au_venit = False
 		self.zero_s = 0.0
+		self.extern = False
+		self.pauze_trafic = 0
 		self.oprire = None
 		self.opriri = 0
 		self.cea_mai_lunga = 0.0
@@ -434,6 +520,7 @@ class Esantionare(object):
 		self.minute = 0
 		self._ore_opriri = []
 		self.player = None
+		self.player_pid = None
 		self.prag_pid = self._pidMaxim()
 
 	@staticmethod
@@ -449,8 +536,8 @@ class Esantionare(object):
 			return 0
 
 	def _cautaPlayer(self, acum):
-		"""Playerul extern pornit de ServiceApp dupa evStart: numai printre procesele noi (pid mai mare decat la pornire), ca
-		playerul canalului de dinainte, care inca se inchide, sa nu fie luat drept al acestui flux."""
+		"""External player started by ServiceApp after evStart: only among new processes (pid higher than at startup), so
+		the previous channel's player, which is still closing, is not mistaken for this stream's."""
 		if self.player is not None or self.procese is None or acum - self.t0 > CAUTA_PLAYER_S:
 			return
 		try:
@@ -464,10 +551,11 @@ class Esantionare(object):
 				continue
 			for p in PLAYERE:
 				if nume.startswith(p):
+					self.player_pid = pid
 					self.player = p
 					return
 		if pids:
-			# un proces nou care nu e player nu se mai citeste o data pe secunda
+			# a new process that is not a player is no longer read once per second
 			self.prag_pid = pids[-1]
 
 	def _poateOprire(self, acum):
@@ -478,24 +566,34 @@ class Esantionare(object):
 		return True
 
 	def pas(self, observatie=_FARA_OBSERVATIE):
-		"""O citire. -> lista de (nivel, mesaj) de scris."""
+		"""A reading. -> list of (level, message) to write."""
 		acum = self.ceas()
 		rez = []
 		self._cautaPlayer(acum)
-		avans = False
+		avans = avans_video = False
 		pauza = False
+		blocaj = None
 		if self.observa is not None or observatie is not _FARA_OBSERVATIE:
 			try:
 				pozitie = self.observa() if observatie is _FARA_OBSERVATIE else observatie
+				avans_video = isinstance(pozitie, dict) and pozitie.get("avans_video", False)
 				if isinstance(pozitie, dict):
-					rez.extend(self.continuitate.pas(pozitie.get("la", acum), pozitie))
+					la = pozitie.get("la", acum)
+					if self.video is None and "decodor" in pozitie:
+						from Components.HdsIptvRedare import ProgresVideo
+						self.video = ProgresVideo()
+					if self.video and self.video.pas(la, pozitie):
+						rez.append(("AVERT", self.video.raport))
+					rez.extend(self.continuitate.pas(la, pozitie))
+					blocaj = self.continuitate.ferestre.get("fara avans")
 					pozitie = pozitie.get("pozitie")
 				if isinstance(pozitie, tuple):
 					pozitie, pauza = pozitie
-				avans = pozitie is not None and self.pozitie is not None and pozitie != self.pozitie
+				avans = pozitie is not None and self.pozitie is not None and pozitie > self.pozitie
 				self.pozitie = pozitie
 			except Exception:
 				self.pozitie = None
+		avans = avans or avans_video
 		self.a_avansat = self.a_avansat or avans
 		try:
 			dev = octetiInterfete(self.citeste("/proc/net/dev"))
@@ -519,7 +617,17 @@ class Esantionare(object):
 			if inainte is not None and octeti >= inainte:
 				delta = max(delta, octeti - inainte)
 		bps = delta * 8.0 / dt
+		if self.rafale_http and bps >= PRAG_DATE_BPS:
+			# Even a TS endpoint can deliver a whole segment in one or two samples.
+			# Three consecutive data samples restore the normal address threshold.
+			self.rafala = len(self.serie) < 2 or min(self.serie[-1], self.serie[-2]) < PRAG_DATE_BPS
 		self.serie.append(bps)
+		# Interface traffic is only context. Require a confirmed playback stall after progress.
+		if (blocaj and blocaj["confirmat"] and self.a_avansat and not self.sfat_debit
+				and self.player == "exteplayer3" and len(self.serie) == SERIE
+				and 0 < max(self.serie) <= 1_200_000 and coada <= 1024):
+			self.sfat_debit = True
+			rez.append(("AVERT", _("Poziția redării nu mai avansează. Dacă redarea se întrerupe des, încearcă o variantă SD sau 720p și oprește temporar alte descărcări.")))
 		self.coada_max = max(self.coada_max, coada)
 		self.minim = bps if self.minim is None else min(self.minim, bps)
 		self.maxim = bps if self.maxim is None else max(self.maxim, bps)
@@ -531,9 +639,25 @@ class Esantionare(object):
 		m["suma"] += bps
 		m["n"] += 1
 		m["coada"] = max(m["coada"], coada)
-		if avans or pauza or bps >= PRAG_DATE_BPS:
+		if self.extern:
+			# Global traffic gaps do not establish that the external player stopped.
+			# Its stationary intervals are measured independently by Continuitate.
+			if avans or pauza or bps >= PRAG_ZERO_BPS:
+				self.au_venit = self.au_venit or avans or bps >= PRAG_DATE_BPS
+				self.zero_s = 0.0
+			elif self.au_venit:
+				anterior = self.zero_s
+				self.zero_s += dt
+				if anterior <= self.prag_oprire < self.zero_s:
+					self.pauze_trafic += 1
+					m["trafic"] = m.get("trafic", 0) + 1
+					if self._poateOprire(acum):
+						rez.append(("INFO", "trafic global redus de %s, la +%s | coada globala %s | "
+							"ultimele secunde (Mb/s): %s | cauza redarii neconfirmata" % (_durata(self.zero_s),
+							_durata(acum - self.zero_s - self.t0), _octeti(coada), " ".join(_mb(b) for b in self.serie))))
+		elif avans or pauza or bps >= PRAG_DATE_BPS:
 			if self.oprire is not None:
-				durata = self.zero_s          # secundele fara date (cea de acum a adus date)
+				durata = self.zero_s          # seconds without data (the current one brought data)
 				self.cea_mai_lunga = max(self.cea_mai_lunga, durata)
 				if self.oprire["scris"]:
 					rez.append(("INFO", "oprirea s-a terminat dupa %s (coada pana la %s)" % (_durata(durata),
@@ -542,22 +666,23 @@ class Esantionare(object):
 			self.au_venit = True
 			self.zero_s = 0.0
 		elif self.oprire is not None:
-			# o oprire se termina numai cand vine iar fluxul, nu la cativa KB de fundal
+			# a stop ends only when the stream returns, not at a few KB of background traffic
 			self.zero_s += dt
 			self.oprire["coada"] = max(self.oprire["coada"], coada)
 		elif self.au_venit and bps >= PRAG_ZERO_BPS:
 			self.zero_s = 0.0
 		elif self.au_venit:
-			# inainte de primele date (legatura cu serverul) nu e o oprire: acolo raspunde randul "redarea n-a pornit"
+			# before the first data (connection to server) it is not a stop: the "playback has not started" row responds there
 			self.zero_s += dt
-			if self.zero_s > self.prag_oprire:
+			prag = PRAG_OPRIRE_HLS_S if self.rafala else self.prag_oprire
+			if self.zero_s > prag:
 				inceput = acum - self.zero_s
 				self.opriri += 1
 				m["opriri"] += 1
 				self.oprire = {"t": inceput, "coada": coada, "scris": self._poateOprire(acum)}
 				if self.oprire["scris"]:
-					# Contoarele includ celelalte procese, VPN-ul si descarcarile.
-					# O coada globala nu identifica soclul canalului si nici cauza.
+					# Counters include other processes, VPN, and downloads. A global
+					# queue does not identify the channel socket nor the cause.
 					cauza = ("coada TCP globala ocupata; cauza redarii neconfirmata" if coada >= COADA_PLINA else
 						"trafic global redus; cauza redarii neconfirmata")
 					rez.append(("AVERT", "oprire: fara date de %s, la +%s de la pornire | ultimele secunde (Mb/s): %s | "
@@ -568,27 +693,39 @@ class Esantionare(object):
 			medie = m["suma"] / m["n"]
 			interval_activ = any(f["confirmat"] for f in self.continuitate.ferestre.values())
 			cadre_noi = self.continuitate.cadre != self._cadre_raportate
-			if m["opriri"] or interval_activ or cadre_noi or m["min"] < medie / 2 or self.minute % MINUTE_RAND == 0:
-				rez.append(("INFO", "debit 1 min: %s-%s Mb/s (medie %s) | coada pana la %s | opriri %d" % (_mb(m["min"]),
-					_mb(m["max"]), _mb(medie), _octeti(m["coada"]), m["opriri"]) +
+			goliri_noi = self.continuitate.goliri != self._goliri_raportate
+			if m["opriri"] or m.get("trafic") or interval_activ or cadre_noi or goliri_noi or m["min"] < medie / 2 or self.minute % MINUTE_RAND == 0:
+				if self.extern:
+					contor = "intervale de trafic global redus %d" % m.get("trafic", 0)
+				else:
+					contor = "%s %d" % ("opriri de trafic global" if self.continuitate.goliri_ultime is not None else "opriri", m["opriri"])
+				rez.append(("INFO", "debit 1 min: %s-%s Mb/s (medie %s) | coada pana la %s | %s" % (_mb(m["min"]),
+					_mb(m["max"]), _mb(medie), _octeti(m["coada"]), contor) +
 					(" | " + self.continuitate.rezumat() if self.continuitate.ultima is not None else "")))
 			self._cadre_raportate = self.continuitate.cadre
+			self._goliri_raportate = self.continuitate.goliri
 			self.minut = self._minutNou(acum)
 		return rez
 
 	def rezumat(self):
-		"""Partea adaugata la randul "flux oprit" (gol cand nu s-a masurat nimic)."""
+		"""Part added to the "stream stopped" row (empty when nothing was measured)."""
 		parti = []
 		if self.continuitate.ultima is not None:
 			parti.append(self.continuitate.rezumat())
+		if self.video and self.video.raport:
+			parti.append(self.video.raport)
 		if self.player:
 			parti.append("player %s" % self.player)
 		if self.n:
 			parti.append("debit %s-%s Mb/s (medie %s)" % (_mb(self.minim), _mb(self.maxim), _mb(self.suma / self.n)))
+			if self.extern:
+				parti.append("intervale de trafic global redus %d" % self.pauze_trafic)
+				parti.append("coada globala pana la %s" % _octeti(self.coada_max))
+				return " | ".join(parti)
 			lunga = self.cea_mai_lunga
 			if self.oprire is not None:
 				lunga = max(lunga, self.zero_s)
-			parti.append("opriri %d (cea mai lunga %s)" % (self.opriri, _durata(lunga)) if self.opriri else "fara opriri")
+			parti.append("opriri %d (cea mai lunga %s)" % (self.opriri, _durata(lunga)) if self.opriri else "trafic global: 0 opriri")
 			parti.append("coada pana la %s" % _octeti(self.coada_max))
 			if self.oprire is not None:
 				parti.append("inchis in timpul unei opriri")
@@ -596,8 +733,8 @@ class Esantionare(object):
 
 
 def deAnuntat(pornit, standby=False, refuz=False, film=False, reconectare=False, pornire=False):
-	"""Textul mesajului pe ecran cand fluxul s-a oprit singur, sau None (vezi sus: cand nu apare). pornire: canalul n-a dat inca
-	imagine si HdsIptvReconectare il porneste singur din nou (IPT8): "nu a putut fi deschis" asteapta caderea finala."""
+	"""Text of the message on screen when the stream stopped by itself, or None (see above: when it does not appear). start: the channel has not
+	provided an image yet and HdsIptvReconectare starts it again by itself (IPT8): "could not be opened" waits for the final drop."""
 	if standby or refuz:
 		return None
 	if not pornit:
@@ -608,7 +745,7 @@ def deAnuntat(pornit, standby=False, refuz=False, film=False, reconectare=False,
 
 
 def debitMicLaPornire(flux, pornit, cod, inceput, acum):
-	"""Numai octetii releului acestei porniri, dupa raspuns, pe un flux continuu."""
+	"""Only the relay bytes of this startup, after response, on a continuous stream."""
 	if pornit or cod != 16 or not flux or flux.get("hls") or flux.get("eroare_sursa"):
 		return None
 	try:
@@ -629,7 +766,7 @@ def _mesajDebit(nav, curent, cod, acum):
 		return ""
 	if hasattr(nav, "hdsGeneratieEveniment") and nav.hdsGeneratieEveniment() != nav.hdsGeneratieZap:
 		return ""
-	# Un refuz precis al playerului ramane mai util decat o masuratoare mica.
+	# A precise player refusal remains more useful than a small measurement.
 	motiv = motivPlayer(nav, cod)
 	if any(x in motiv for x in ("HTTP ", "DNS ", "motiv=negociere", "motiv=componenta", "motiv=lipsa", "motiv=video", "motiv=sunet")):
 		return ""
@@ -644,17 +781,258 @@ def _mesajDebit(nav, curent, cod, acum):
 	return (_(T_DEBIT_MIC) % _mb(bps)) if bps is not None else ""
 
 
-def mesajCurent(nav):
-	"""Acelasi diagnostic pentru popup si panoul web; dispare la zap, stop sau prima imagine."""
+def _acelasiFlux(nav, curent):
+	if nav is None or curent.get("generatie") != getattr(nav, "hdsGeneratieZap", None):
+		return False
+	ref = nav.getCurrentlyPlayingServiceReference()
+	if getattr(nav, "_hdsChannelZapRedirectionat", None):
+		from Components.HdsIptvReconectare import referintaUrmarita
+		ref = referintaUrmarita(nav, ref)
+	return ref is not None and ref.toString() == curent["referinta"]
+
+
+def _httpReleu(nav, curent):
+	"""Only the current local channel request knows the original server response."""
+	if curent.get("redare_ms") is not None:
+		return ""
+	path = getattr(nav.getCurrentlyPlayingServiceReference(), "getPath", lambda: "")()
+	if not path or not path.startswith("http://127.0.0.1:"):
+		return ""
+	from Components import HdsIptvSurse as I
+	if not path.startswith("http://" + I.MARCAJ_CALE):
+		return ""
+	sid, key = I.desparteCale(path)
+	if sid is None:
+		return ""
+	from Components import HdsIptvAdrese as A
+	flow = A.stareFlux(sid, key)
+	if flow and flow.get("inceput", -1) >= curent["t0"] and not flow.get("trimis"):
+		status = flow.get("http_sursa")
+		if type(status) is int and 400 <= status <= 599:
+			return str(status)
+	return ""
+
+
+def _diagnosticFF(error):
+	"""Reconstruct the r22 non-HTTP diagnostic without logging arbitrary player text."""
+	if not isinstance(error, str) or len(error) > 256 or not error.endswith(")"):
+		return ""
+	reason, sep, digits = error[:-1].rpartition(" (-")
+	if not sep or not (1 <= len(digits) <= 10 and digits.isascii() and digits.isdigit()):
+		return ""
+	number = int(digits)
+	if not 1 <= number <= 2147483648 or digits != str(number):
+		return ""
+	# r22 uses the receiver's own libc for errno, including localized messages.
+	expected = os.strerror(number) if number < 4096 else {
+		1094995529: "Invalid data found when processing input",
+		1330794744: "Protocol not found",
+		541478725: "End of file",
+		1414092869: "Immediate exit requested",
+		1128613112: "Decoder not found",
+	}.get(number, "FF_ERROR")
+	if not expected or reason != expected:
+		return ""
+	label = "FF_ERROR" if expected == "FF_ERROR" else "FF_ERROR " + expected
+	return "%s (-%d)" % (label, number)
+
+
+def _citesteEroarePlayer(nav, curent):
+	"""Keep FFmpeg details for the log and return only HTTP failures for the UI."""
+	try:
+		if curent.get("tip") not in ("4097", "5001", "5002") or not _acelasiFlux(nav, curent):
+			return None
+		upstream = _httpReleu(nav, curent)
+		service = nav.getCurrentService()
+		info = service and service.info()
+		from enigma import iServiceInformation
+		error = info.getInfoString(iServiceInformation.sUser + 12) if info else ""
+		status = _FF_HTTP.get(error)
+		if status:
+			# exteplayer3 emits FF_ERROR on avformat_open_input failure. The validated
+			# numeric code is safe to keep even when FFmpeg groups the response as 4xx.
+			label = "FF_ERROR " + error.rsplit(" ", 1)[1]
+			if curent.get("redare_ms") is None:
+				label = "PLAYBACK_OPEN failed | " + label
+			if upstream:
+				label += " | relay HTTP %s | source" % status
+			return upstream or status, label, bool(upstream)
+		if error and not curent.get("diagnostic_ff"):
+			label = _diagnosticFF(error)
+			if label:
+				# FF_ERROR originates in avformat_open_input. EOF alone is inconclusive.
+				curent["diagnostic_ff"] = ("PLAYBACK_OPEN failed | " if curent.get("redare_ms") is None else "") + label
+		if upstream:
+			return upstream, "source", True
+		detail = info.getInfoString(iServiceInformation.sUser + 15) if info else ""
+		if (detail or "").split("|", 3)[3:] == ["stream-error http-407"]:
+			return "407", "stream-error", _refuzServicemp3(nav, nav.getCurrentlyPlayingServiceReference())
+	except (ImportError, AttributeError, RuntimeError, TypeError, ValueError):
+		return None
+
+
+def codHttpPlayer(info):
+	from enigma import iServiceInformation
+	return _FF_HTTP.get(info.getInfoString(iServiceInformation.sUser + 12), "")
+
+
+def refuzPlayer(status, ref):
+	# FFmpeg groups 456 with other 4xx. We stop category repetition only for direct Xtream channels.
+	if status == "4xx" and ref is not None:
+		from Components.HdsIptvClient import contFluxXtream
+		return contFluxXtream(ref.getPath()) is not None
+	return status in ("401", "403", "407")
+
+
+_FF_HTTP = {
+	"Server returned 400 Bad Request (-808465656)": "400",
+	"Server returned 401 Unauthorized (-825242872)": "401",
+	"Server returned 403 Forbidden (-858797304)": "403",
+	"Server returned 404 Not Found (-875574520)": "404",
+	"Server returned 4XX Client Error, but not one of 40{0,1,3,4} (-1482175736)": "4xx",
+	"Server returned 5XX Server Error reply (-1482175992)": "5xx",
+}
+
+
+def _mesajHttp(status):
+	if status in ("401", "403"):
+		text = _(T_REFUZ_LISTA)
+		# Older catalogs: the same refusal is already translated for the video relay.
+		if text == T_REFUZ_LISTA:
+			vechi = N_("Sursa a refuzat accesul la acest canal (HTTP %s).")
+			tradus = _(vechi)
+			if tradus != vechi:
+				text = tradus
+		return text % status
+	text = _(T_HTTP_FLUX)
+	if text == T_HTTP_FLUX and _(T_NEDESCHIS) != T_NEDESCHIS:
+		return "%s (HTTP %s)" % (_(T_NEDESCHIS), status)
+	return text % status
+
+
+def diagnosticDash(nav, referinta, dimensiuni, pts, pozitie, mesaj):
+	"""Report direct DASH startup evidence without logging the manifest URL."""
 	c = _urmaritor.curent
-	if c is None or c.get("redare_ms") is not None or nav is None:
+	if (c is None or c.get("nav") is not nav or not referinta or c.get("referinta") != referinta
+			or c.get("generatie") != getattr(nav, "hdsGeneratieZap", None)):
+		return
+	if mesaj:
+		c["drm_dash"] = (_urmaritor.ceas() + 8, mesaj)
+	_urmaritor._rand("INFO", "DASH | tip=%s | dimensiuni=%s | PTS=%s | pozitie=%s | avans video neobservat | DRM=%s" % (
+		c.get("tip"), int(dimensiuni), pts if pts is not None else "?", pozitie if pozitie is not None else "?",
+		"confirmat" if mesaj else "neconfirmat"))
+
+
+def _mesajDash(nav):
+	c = _urmaritor.curent
+	if c and c.get("drm_dash") and nav is not None and c.get("nav") is nav:
+		termen, mesaj = c["drm_dash"]
+		if _urmaritor.ceas() < termen and c.get("generatie") == getattr(nav, "hdsGeneratieZap", None):
+			ref = nav.getCurrentlyPlayingServiceReference()
+			if ref is not None and ref.toString() == c.get("referinta"):
+				return mesaj
+	return ""
+
+
+def _acelasiTS(nav, c):
+	if (nav is not c.get("nav") or c.get("motiv") or
+			getattr(nav, "hdsGeneratieZap", None) != c["generatie"] or
+			getattr(nav, "_hdsXtream", None) is not c["extern_ts"]):
+		return False
+	# The external relay owns the native URL, Navigation keeps the bouquet URL.
+	ref = nav.getCurrentlyPlayingServiceReference()
+	return ref is not None and (c["extern_ts"] is not None or ref.toString() == c["referinta"])
+
+
+def mesajCurent(nav):
+	"""Share the current channel diagnostic with the web panel."""
+	if _urmaritor.curent and _urmaritor.curent.get("drm_dash"):
+		mesaj = _mesajDash(nav)
+		if mesaj:
+			return mesaj
+	if _urmaritor.curent and _urmaritor.curent.get("mesaj_http"):
+		return _urmaritor.curent["mesaj_http"] if _acelasiFlux(nav, _urmaritor.curent) else ""
+	c = _urmaritor.curent
+	if c is not None and c.get("lent") and nav is c.get("nav") and getattr(nav, "_hdsXtream", None) is c.get("xtream"):
+		return c["lent"]
+	if c and c.get("ritm_ts") and _acelasiTS(nav, c):
+		return c["ritm_ts"]
+	if c is None or nav is None:
 		return ""
 	ref = nav.getCurrentlyPlayingServiceReference()
-	return c.get("mesaj_debit", "") if ref is not None and ref.toString() == c.get("referinta") else ""
+	if c.get("fara_imagine"):
+		from Components.HdsIptvReconectare import referintaUrmarita
+		if c.get("generatie") != getattr(nav, "hdsGeneratieZap", None):
+			return ""
+		ref = referintaUrmarita(nav, ref)
+	if ref is None or ref.toString() != c.get("referinta"):
+		return ""
+	if c.get("fara_imagine"):
+		return _(T_FARA_IMAGINE)
+	return c.get("mesaj_debit", "") if c.get("redare_ms") is None else ""
+
+
+def _imagineDecodor(citeste):
+	"""Only on the /proc worker. When frames are missing, the driver may return -1 as ffffffff."""
+	try:
+		stare = citeste("/proc/hisi/msp/vdec00")
+		if stare:
+			from Components.HdsEcranNegru import cadre_din_text
+			cadre = cadre_din_text(stare)
+			if cadre and cadre[0]:
+				return "cadre" if cadre[1] > 0 else "zero"
+	except (OSError, ValueError, ImportError):
+		pass
+	try:
+		x = int(citeste("/proc/stb/vmpeg/0/xres").strip(), 16)
+		if not 0 < x < 65535:
+			return "fara_marime"
+		y = int(citeste("/proc/stb/vmpeg/0/yres").strip(), 16)
+		return "imagine" if 0 < y < 65535 else "fara_marime"
+	except (OSError, ValueError, AttributeError, TypeError):
+		return None
+
+
+def _canalFaraImagine(nav, c, decodor, jurnal=False):
+	"""Only live TV streams. An external player may declare no track, even when playing video."""
+	from Components import HdsIptvReconectare as R
+	from Components.Converter import HdsCommon as C
+	from enigma import iServiceInformation as I
+	ref = R.referintaUrmarita(nav, nav.getCurrentlyPlayingServiceReference())
+	if ref is None or ref.toString() != c["referinta"]:
+		return False
+	legatura = R._legaturaActiva()
+	if legatura and getattr(legatura.session, "pipshown", False):
+		return False
+	pr = C.parse_ref(c["referinta"])
+	cale = pr["path"]
+	if pr["stype"] in C.RADIO_STYPES or C.is_audio_url(cale.split("|", 1)[0]) or _film(nav):
+		return False
+	if not (R.eFluxDinAfara(cale) or R.eCanalViu(cale)):
+		return False
+	service = nav.getCurrentService()
+	info = service and service.info()
+	# The resolution from metadata does not contradict an active counter that has not output any frame.
+	if not info or (not jurnal and decodor != "zero" and 0 < info.getInfo(I.sVideoHeight) < 65535):
+		return False
+	if c["tip"] == "1":
+		return not (info.getInfo(I.sAudioPID) > 0 and info.getInfo(I.sVideoPID) <= 0)
+	return c["tip"] != "4097" or info.getInfo(I.sUser + 17) != 0
+
+
+def _ascundeLipsaImagine(c):
+	if not c.pop("fara_imagine", False):
+		return
+	toast = c.pop("toast", None)
+	if toast is not None:
+		toast._ascunde()
+	else:
+		from Tools import Notifications
+		Notifications.RemovePopup(id="HdsFluxVideo")
 
 
 class CoadaDecodor:
-	"""Datele socketului sursei, fara atribuirea traficului global canalului."""
+	"""Source socket data, without attributing global traffic to the channel."""
 	def __init__(self):
 		self.ultima = None
 		self.de_la = None
@@ -678,10 +1056,100 @@ class CoadaDecodor:
 		return None
 
 
+def _faraCadreHevc(citeste):
+	"""Worker only. Missing nodes or a different VFMW selection are not evidence of failure."""
+	import re
+	try:
+		if (citeste("/proc/stb/vmpeg/0/xres").strip().lower() != "ffffffff"
+				or citeste("/proc/stb/vmpeg/0/framerate").strip() != "-1"):
+			return False
+		status = citeste("/proc/vfmw/info")
+		table = re.search(r"chan status:\n(.*?)^-{3,}", status, re.S | re.M)
+		if "VFMW INFO" not in status or not table:
+			return False
+		active = []
+		for row in table[1].splitlines():
+			if not row.strip():
+				continue
+			channel = re.fullmatch(r"chan: (\d{1,2}), is open: ([01]), is run: ([01]), priority: \d+", row.strip())
+			if not channel:
+				return False
+			if channel[2] != channel[3]:
+				return False
+			if channel[3] == "1":
+				active.append(channel[1])
+		if not active:
+			return True
+		# The selected channel is global. Never write the selector or guess during PiP.
+		if len(active) != 1:
+			return False
+		text = citeste("/proc/vfmw/channel")
+		if re.findall(r"CHAN\s*\[(\d+)\]\s*INFO", text) != active:
+			return False
+		for key, value in (("IsOpen", "1"), ("IsRun", "1"), ("eVidStd", "HEVC"),
+				("DecodeFrameNum", "0"), ("OutputFrameNum", "0")):
+			if re.findall(r"^\s*" + key + r"\s*:\s*(\S+)\s*$", text, re.M) != [value]:
+				return False
+		return True
+	except (OSError, ValueError, TypeError, AttributeError):
+		return False
+
+
+def _cadreAudio(citeste):
+	"""ServiceApp may have no live position even while ADEC is playing."""
+	import re
+	try:
+		m = re.search(r"FrameNum\(Total/Error\)\s*:\s*(\d+)\s*/\s*(\d+)", citeste("/proc/msp/adec00"))
+		if m and int(m[1]) >= int(m[2]):
+			return int(m[1]) - int(m[2])
+	except (OSError, ValueError, TypeError):
+		pass
+	return None
+
+
+def _avansHevc(c, key, when, value, minimum, limit):
+	"""Track each clock separately. Seek, counter reset or a delayed read starts a new window."""
+	if value is None:
+		c.pop(key, None)
+		return False
+	start, first, last, previous = c.get(key, (when, value, when, value))
+	if when - last > 3 or not 0 <= value - previous <= limit:
+		start, first = when, value
+	c[key] = start, first, when, value
+	return when - start >= 12 and value - first >= minimum and value > previous
+
+
+def _candidatHevc(c):
+	"""Only a live, unmodified 5002 reference, including a plugin's loopback relay."""
+	from Components import HdsIptvReconectare as R
+	from enigma import iServiceInformation as I
+	nav = c["nav"]
+	ref = nav.getCurrentlyPlayingServiceReference()
+	if (ref is None or ref.type != 5002 or ref.getData(7) or ref.toString() != c["referinta"]
+			or getattr(nav, "hdsGeneratieZap", None) != c["generatie"]
+			or not R._activ() or _film(nav)):
+		return None
+	leg = R._legaturaActiva()
+	if leg and (getattr(leg.session, "pipshown", False) or getattr(leg.infobar, "seekstate", (0,))[0] == 1):
+		return None
+	path = ref.getPath()
+	url = urlsplit(path.split("#", 1)[0].split("|", 1)[0])
+	if url.scheme not in ("http", "https") or not url.hostname:
+		return None
+	if not (R.eCanalViu(path) or R.eFluxDinAfara(path)):
+		if url.hostname not in ("127.0.0.1", "localhost", "::1") or not url.path.lower().endswith((".m3u8", ".ts")):
+			return None
+	info = nav.getCurrentService().info()
+	# ServiceApp may report resNA for the short V_HEVC description.
+	if (info.getInfo(I.sVideoType) in (7, -1) and 0 < info.getInfo(I.sVideoWidth) < 65535
+			and 0 < info.getInfo(I.sVideoHeight) < 65535):
+		return ref
+
+
 class Urmaritor(object):
-	"""scrie(nivel, mesaj) si ceas: probele. citeste/procese (Esantionare), temporizator (start/stop, la PAS_MS chema pas()),
-	anunta(nav, pornit, cod) si curata() (sterge mesajul la pornirea unui serviciu): pe receptor; fara ele (probele vechi)
-	nimic masurat si nimic pe ecran."""
+	"""write(level, message) and clock: the probes. read/processes (Sampling), timer (start/stop, called pas() at PAS_MS),
+	announce(nav, started, code) and clear() (deletes message when a service starts): on receiver; without them (old probes) nothing
+	measured and nothing on screen."""
 
 	def __init__(self, scrie=None, ceas=None, citeste=None, procese=None, temporizator=None, anunta=None, curata=None, fundal=False):
 		self._scrie = scrie
@@ -717,15 +1185,15 @@ class Urmaritor(object):
 			self.curent["redare_ms"] = int(round((self.ceas() - self.curent["t0"]) * 1000))
 			es = self._esantionare()
 			if es is not None:
-				# Cadrul/sunetul a pornit deja, chiar daca traficul initial a fost
-				# inaintea primei esantionari. Lipsa datelor ulterioara se masoara.
+				# Frame/audio has already started, even if initial traffic was
+				# before the first sampling. Subsequent lack of data is measured.
 				es.au_venit = True
 
 	def eveniment(self, nav, ev):
 		generatie = getattr(nav, "hdsGeneratieEveniment", None)
 		generatie = generatie() if generatie is not None else None
-		# BTS1212P: evenimentul vechi nu inchide serviciul nou; o cerere de canal fara efect nu ascunde evenimentele
-		# serviciului propriu. IPM1212A: fara evStart vazut, reperul e generatia zap-ului de la pornirea urmaririi.
+		# BTS1212P: old event does not close new service; a channel request without effect does not hide the service's
+		# own events. IPM1212A: without evStart seen, the reference is the zap generation from tracking startup.
 		reper = self._generatie
 		if reper is None and self.curent is not None:
 			reper = self.curent.get("generatie")
@@ -745,27 +1213,51 @@ class Urmaritor(object):
 		elif self.curent is None:
 			return
 		elif ev == E["end"]:
-			self._inchide()
+			self._inchide("evEnd (stand-by sau oprire)" if _standby() else "evEnd")
+		elif (ev in (E["user"] + 16, E["eof"]) and not self.curent.get("mesaj_http")
+				and (not self.curent.get("motiv") or self.curent.get("motiv_provizoriu"))
+				and (failure := _citesteEroarePlayer(nav, self.curent))):
+			# Capture the cause before EOF clears the service. Only one owner displays the error.
+			status, label, announced = failure
+			mesaj = _mesajHttp(status)
+			self.curent["mesaj_http"] = mesaj
+			self.curent["refuz_http"] = refuzPlayer(status, nav.getCurrentlyPlayingServiceReference())
+			self.curent["motiv"] = "%s HTTP %s | %s" % (label, status, mesaj)
+			if announced:
+				self.curent["anuntat"] = True
+			self._oprireSingura(nav, 16 if ev != E["eof"] else None)
 		elif ev == E["eof"]:
 			if not self.curent.get("motiv"):
+				self.curent["motiv_provizoriu"] = True
 				es = self._esantionare()
-				if es is not None and es.player:
-					# ServiceApp: orice iesire a playerului extern (si fluxul care nu s-a deschis) ajunge aici
+				if es is not None and es.player and self.curent.get("extern") is not False:
+					# ServiceApp can signal EOF even before the first frame.
 					self.curent["motiv"] = "playerul extern (%s) s-a oprit singur" % es.player
+				elif self.curent.get("extern"):
+					self.curent["motiv"] = "ServiceApp a semnalat evEOF"
 				else:
 					self.curent["motiv"] = "playerul a semnalat sfarsitul fluxului (EOS sau termen de conectare)"
+			self.curent["eof"] = True
 			self._oprireSingura(nav, None)
 		elif ev == E["user"] + PORNIT_REDARE or ev == E.get("video"):
+			if ev == E.get("video"):
+				self.curent["marime_video"] = True
+				if self.curent.get("fara_imagine"):
+					self.curent["verificat_video"] = True
+				_ascundeLipsaImagine(self.curent)
 			self._pornitRedarea()
 		elif ev == E.get("info"):
 			es = self._esantionare()
-			if es is not None and es.player:
+			extern = self.curent.get("extern")
+			if extern or (extern is None and es is not None and es.player):
 				self._pornitRedarea()
 			elif self.curent.get("tip") == "1" and self.curent.get("redare_ms") is None and doarSunet(nav):
 				# servicemp3 trimite evUpdatedInfo inainte sa cante (are evUser+17), ServiceApp are regula de sus
 				self._pornitRedarea()
 		elif ev - E["user"] in ERORI:
 			if not self.curent.get("motiv"):
+				# A generic failure can precede the detailed getter. Keep codec errors final.
+				self.curent["motiv_provizoriu"] = ev == E["user"] + 16
 				self.curent["motiv"] = motivPlayer(nav, ev - E["user"])
 				try:
 					self.curent["mesaj_debit"] = _mesajDebit(nav, self.curent, ev - E["user"], self.ceas())
@@ -776,29 +1268,98 @@ class Urmaritor(object):
 			self._oprireSingura(nav, ev - E["user"])
 
 	def _oprireSingura(self, nav, cod):
-		"""Mesajul pe ecran, o singura data pe flux (anunta hotaraste daca si ce)."""
+		"""On-screen message, only once per stream (announce decides if and what)."""
 		c = self.curent
 		if c is None or c.get("anuntat") or self._anunta is None:
 			return
 		c["anuntat"] = True
+		_ascundeLipsaImagine(c)
 		try:
-			self._anunta(nav, c.get("redare_ms") is not None, cod)
+			if self._anunta(nav, c.get("redare_ms") is not None, cod) is False:
+				# EOF without details scheduled a retry. FF_ERROR may arrive after it and cancel it.
+				c["anuntat"] = False
 		except Exception as e:
 			print("[HdsJurnalZapFlux] mesajul: %r" % (e,))
 
+	def _recuperaHevc(self, c):
+		"""AS1070: playback progress can come entirely from audio. Retry once via the native hardware path."""
+		now = self.ceas()
+		if now - c["t0"] > 45:
+			c["hevc_gata"] = True
+			return False
+		sample = c.pop("hevc_proba", None)
+		if not sample:
+			return False
+		when, missing, pos, audio = sample
+		if not missing:
+			c["hevc_gata"] = True
+			return False
+		if (pos and pos[1]) or now - when > 3:
+			c.pop("hevc_pts", None)
+			c.pop("hevc_audio", None)
+			return False
+		if not (_avansHevc(c, "hevc_pts", when, pos[0] if pos else None, 8 * 90000, 4 * 90000)
+				or _avansHevc(c, "hevc_audio", when, audio, 80, 500)):
+			return False
+		c["hevc_gata"] = True
+		nav = c["nav"]
+		try:
+			ref = _candidatHevc(c)
+			if ref is None:
+				return False
+			from enigma import eServiceReference
+			from Components.HdsSoftwareVideo import MARKER_NATIVE
+			retry = eServiceReference(ref.toString())
+			retry.setData(7, MARKER_NATIVE)
+			self._rand("AVERT", "5002 HiSilicon: vmpeg ffffffff/-1, VFMW fara cadre, reiau prin playerul integrat")
+			if nav.playService(retry, forceRestart=True, adjust=False):
+				self._rand("AVERT", "5002 HiSilicon: playerul integrat nu a pornit")
+			return True
+		except Exception as e:
+			self._rand("AVERT", "5002 HiSilicon: reluare indisponibila (%s)" % type(e).__name__)
+			return False
+
+	def _ritmTS(self, c):
+		nav = c["nav"]
+		lent = False
+		if _acelasiTS(nav, c):
+			flux = c["extern_ts"]
+			if flux is not None:
+				m = flux.masura
+				lent = m and m.tsLent(self.ceas())
+			else:
+				from Components import HdsIptvAdrese as A
+				f = A.stareCale(c["referinta"]) or {}
+				lent = f.get("ts_lent") and f["inceput"] >= c["t0"]
+		if lent:
+			poz = pozitieRedare(nav)
+			lent = not (poz and poz[1]) and not _film(nav)
+		if not lent:
+			if c.pop("ritm_ts", None) and not c.get("motiv") and self._curata:
+				self._curata()
+		elif not c.get("ritm_ts"):
+			c["ritm_ts"] = _("Flux IPTV prea lent pentru redare.")
+			self._rand("AVERT", c["ritm_ts"])
+			if not c.get("avertizat_ts") and self._anunta:
+				c["avertizat_ts"] = True
+				self._anunta(nav, c.get("redare_ms") is not None, "ts")
+
 	def pas(self):
-		"""La PAS_MS cat merge un flux: debitul si opririle in jurnal."""
+		"""Sample throughput and interruptions while a stream is active."""
 		c = self.curent
 		if c is not None and c.get("nav") is not None:
 			nav = c["nav"]
-			if getattr(nav, "hdsGeneratieZap", None) != c.get("generatie"):
+			if _generatieServiciu(nav) != c.get("generatie"):
 				self._inchide(_("oprit (altă cerere de canal)"))
 				return
 			if _standby():
-				# Anulam intai proprietatea; evEnd si raspunsul vechi sunt apoi inerte.
+				# stopService also cancels a resolver that might never return.
+				# Release ownership before a synchronous evEnd or late reply.
 				self._inchide("oprit (stand-by sau oprire)")
 				nav.stopService()
 				return
+		if c is not None and c.get("xtream") is not None:
+			self._verificaXtream(c)
 		if c is not None and c.get("coada") is not None:
 			try:
 				from enigma import iServiceInformation
@@ -811,8 +1372,13 @@ class Urmaritor(object):
 					self._rand("AVERT", mesaj)
 			except Exception:
 				c["coada"].pas(None, self.ceas())
+		if c and "extern_ts" in c:
+			self._ritmTS(c)
 		if self.fundal:
 			self._culegeLecture()
+			if c and c.get("tip") == "5002" and not c.get("hevc_gata") and not c.get("motiv"):
+				if self._recuperaHevc(c):
+					return
 		es = self._esantionare()
 		if es is None:
 			if self.temporizator is not None and not (c is not None and c.get("coada") is not None):
@@ -824,6 +1390,67 @@ class Urmaritor(object):
 		for nivel, mesaj in es.pas():
 			self._rand(nivel, mesaj, "redare")
 
+	def _verificaImagine(self, c, decodor):
+		# AS1164: PLAY and audio advance do not confirm picture. Conversely, 5001/5002 can play
+		# without evVideoSizeChanged. We do not interpret missing nodes as failure of a confirmed playback.
+		if c.get("verificat_video") or c.get("motiv"):
+			return
+		nav = c["nav"]
+		if (decodor in ("cadre", "imagine") or (decodor is None and c["redare_ms"] is not None)
+				or (decodor != "zero" and c.get("marime_video")) or not _canalFaraImagine(nav, c, decodor)):
+			c["verificat_video"] = True
+			_ascundeLipsaImagine(c)
+			return
+		# We do not announce after a single missed read or when picture arrives right at the threshold.
+		if "proba_video" not in c or c["proba_video"] != decodor:
+			c["proba_video"] = decodor
+			return
+		poz = pozitieRedare(nav)
+		if poz and poz[1]:
+			_ascundeLipsaImagine(c)
+			return
+		if c.get("video_anuntat"):
+			return
+		# AddPopup alone can wait for return to TV bar. Own message over plugin, without
+		# taking its keys and without closing the other screen's message on zap.
+		from Screens.Toast import Toast
+		from Screens.MessageBox import MessageBox
+		toast = Toast()
+		c["fara_imagine"] = c["video_anuntat"] = True
+		self._rand("AVERT", "fara imagine dupa %s | %s" % (_durata(self.ceas() - c["t0"]), c["nume"]))
+		try:
+			if toast._arataPeLoc(_(T_FARA_IMAGINE), MessageBox.TYPE_INFO, MESAJ_S):
+				c["toast"] = toast
+				return
+		except Exception as e:
+			print("[HdsJurnalZapFlux] mesaj video: %s" % type(e).__name__)
+		from Tools import Notifications
+		Notifications.AddPopup(text=_(T_FARA_IMAGINE), type=MessageBox.TYPE_INFO, timeout=MESAJ_S, id="HdsFluxVideo")
+
+	def _verificaXtream(self, c):
+		# Use this request only. Network totals also include downloads and recordings.
+		nav, flux = c["nav"], c["xtream"]
+		m = flux.masura
+		acum = self.ceas()
+		poz = pozitieRedare(nav)
+		if poz and (poz[1] or poz[0] != c.get("poz_xtream")):
+			c["poz_xtream"], c["miscare"] = poz[0], acum
+		lent = False
+		if (flux is getattr(nav, "_hdsXtream", None) and m and m.tampon is not None and
+				not m.tampon.octeti and not m.eroare_sursa and m.raspuns_ms is not None):
+			start = m.inceput + m.raspuns_ms / 1000.
+			if acum - max(start, c.get("miscare", start)) >= 6:
+				lent = acum - m.ultim >= 6 or (c.get("redare_ms") is None and m.octeti * 8 < (acum - start) * 1000000)
+		if not lent:
+			if c.pop("lent", None) and self._curata:
+				self._curata()
+		elif not c.get("lent"):
+			c["lent"] = _("Flux IPTV prea lent. Se așteaptă date de la server.")
+			self._rand("AVERT", c["lent"])
+			if not c.get("avertizat") and self._anunta:
+				c["avertizat"] = True
+				self._anunta(nav, c.get("redare_ms") is not None, None)
+
 	def _culegeLecture(self, curent=None, publica=True):
 		lectura = self._lectura
 		if lectura is None or not lectura.get("gata"):
@@ -832,14 +1459,30 @@ class Urmaritor(object):
 		c = self.curent if curent is None else curent
 		if c is None or c.get("es") is not lectura["es"]:
 			return
+		if publica and "hevc" in lectura:
+			c["hevc_proba"] = lectura["hevc"]
 		c["rezumat_proc"] = lectura.get("rezumat", "")
 		c["avans_proc"] = lectura.get("avans", False)
+		# AS1158: and the last read completed before stop belongs to this stream. At stop
+		# we no longer ask the service or decoder: they may belong to another channel.
+		if "video_jurnal" in lectura:
+			video = lectura["video_jurnal"]
+			repetat = c.get("proba_jurnal", _FARA_OBSERVATIE) == video
+			c["fara_cadre"] = repetat and video in ("zero", "fara_marime")
+			c["proba_jurnal"] = video
+			# The first size may still be from the previous channel. On boards
+			# without nodes we do not insist after the usual check at start.
+			if (video in ("cadre", "imagine") and repetat) or (video is None and c.get("verificat_video")):
+				c["jurnal_video_incheiat"] = True
+		c["blocaj_video"] = lectura.get("blocaj_video")
 		if publica:
 			for nivel, mesaj in lectura.get("randuri", ()):
 				self._rand(nivel, mesaj, "redare")
+			if "imagine" in lectura:
+				self._verificaImagine(c, lectura["imagine"])
 
 	def _cereLecture(self, es):
-		# Un singur lucrator, inclusiv cand o citire veche inca asteapta in nucleu.
+		# A single worker, including when an old read is still waiting in the kernel.
 		if self._lectura is not None:
 			return
 		try:
@@ -848,12 +1491,41 @@ class Urmaritor(object):
 				observatie["la"] = self.ceas()
 		except Exception:
 			observatie = None
+		canal = self.curent
+		hevc = (canal and canal.get("tip") == "5002" and not canal.get("hevc_gata") and not canal.get("motiv")
+			and canal.get("redare_ms") is not None and isinstance(observatie, dict)
+			and observatie["la"] - canal["t0"] >= 3 + canal["redare_ms"] / 1000.)
 		lectura = self._lectura = {"es": es}
+		c = self.curent
+		verifica = (not c.get("verificat_video") and not c.get("motiv")
+			and self.ceas() - c["t0"] >= PRAG_IMAGINE_S - PAS_MS / 1000.)
+		# For the log we also track zaps shorter than the message threshold. The
+		# size from the manifest is not proof that the decoder gave picture.
+		jurnal = self._urmaresteVideo(c, observatie)
+
 		def citeste():
 			try:
+				# Read the hardware clock off the UI thread, close to the sink sample.
+				if isinstance(observatie, dict) and "intrare" in observatie:
+					from Components.HdsIptvRedare import _ptsVideo
+					pts = _ptsVideo()
+					if self.ceas() - observatie["la"] <= .25:
+						observatie["decodor"] = pts
 				lectura["randuri"] = es.pas(observatie)
+				if hevc:
+					missing = _faraCadreHevc(es.citeste)
+					lectura["hevc"] = (observatie["la"], missing, observatie.get("pozitie"),
+						_cadreAudio(es.citeste) if missing else None)
 				lectura["rezumat"] = es.rezumat()
+				if isinstance(observatie, dict) and "decodor" in observatie and es.video and es.video.blocat:
+					lectura["blocaj_video"] = observatie["la"]
 				lectura["avans"] = es.a_avansat
+				if verifica or jurnal:
+					video = _imagineDecodor(es.citeste)
+					if verifica:
+						lectura["imagine"] = video
+					if jurnal:
+						lectura["video_jurnal"] = video
 			except Exception:
 				lectura["randuri"] = ()
 			finally:
@@ -863,6 +1535,26 @@ class Urmaritor(object):
 			_thread.start_new_thread(citeste, ())
 		except Exception:
 			self._lectura = None
+
+	@staticmethod
+	def _urmaresteVideo(c, observatie):
+		if c["redare_ms"] is None or c.get("jurnal_video_incheiat") or c.get("motiv"):
+			return False
+		poz = observatie.get("pozitie") if isinstance(observatie, dict) else None
+		if poz and poz[1]:
+			c.pop("proba_jurnal", None)
+			c.pop("fara_cadre", None)
+			return False
+		# At PLAY the radio tracks may still be missing. We check the type
+		# only before confirming a negative probe, while the service is active.
+		if c.get("proba_jurnal") in ("zero", "fara_marime") and not c.get("fara_cadre"):
+			try:
+				if not _canalFaraImagine(c["nav"], c, None, jurnal=True):
+					c["jurnal_video_incheiat"] = True
+					return False
+			except Exception:
+				return False
+		return True
 
 	def _porneste(self, nav):
 		text, nume_info = _refAcum(nav)
@@ -874,19 +1566,27 @@ class Urmaritor(object):
 			return
 		nume = (nume_ref or nume_info or "?").strip()
 		if "//" in nume or "@" in nume or "%3a" in nume.lower():
-			# o referinta cu ":" necodat in adresa: bucata de dupa ar fi tot adresa (cu cont), nu numele
+			# a reference with unencoded ":" in the address: the piece after would be the whole address (with account), not the name
 			nume = "?"
+		generatie = _generatieServiciu(nav)
+		extern = _serviceApp(nav)
 		self.curent = {"t0": self.ceas(), "nume": nume, "redare_ms": None, "motiv": "", "tip": tip, "referinta": text,
-			"nav": nav, "generatie": getattr(nav, "hdsGeneratieZap", None)}
+			"nav": nav, "generatie": generatie, "extern": extern}
+		self.curent["xtream"] = getattr(nav, "_hdsXtream", None)
 		if tip == "1":
 			self.curent.update(coada=CoadaDecodor(), nav=nav)
 			if self.temporizator is not None:
 				self.temporizator.start()
-		self._rand("INFO", "flux pornit: %s | %s | %s" % (nume, tip, gp))
+		detaliu = " | evStart generatie %s" % generatie if generatie is not None else ""
+		self._rand("INFO", "flux pornit: %s | %s | %s" % (nume, tip, gp) + detaliu + (" | ServiceApp" if extern else ""))
 		din_tuner = gp.startswith("local:") and gp[6:].isdigit() and int(gp[6:]) in porturiDinTuner()
+		if (gp.startswith("local:") and "/tv/" in adresa) or getattr(nav, "_hdsXtream", None):
+			self.curent["extern_ts"] = getattr(nav, "_hdsXtream", None)
 		if self._citeste is not None and not din_tuner:
 			self.curent["es"] = Esantionare(self.ceas, self._citeste, self._procese, pragOprire(adresa),
-				lambda: observatieRedare(nav, self.curent is not None and self.curent.get("redare_ms") is not None))
+				lambda: _observatieExterna(nav, self.curent is not None and self.curent.get("redare_ms") is not None, extern),
+				rafale_http=gp in ("internet (http)", "internet (https)"))
+			self.curent["es"].extern = bool(extern)
 			if self.temporizator is not None:
 				self.temporizator.start()
 
@@ -894,10 +1594,15 @@ class Urmaritor(object):
 		c, self.curent = self.curent, None
 		if c is None:
 			return
+		_ascundeLipsaImagine(c)
+		if c.get("ritm_ts") and not c.get("motiv") and self._curata:
+			self._curata()
 		if self.fundal:
 			self._culegeLecture(c, publica=False)
 		if self.temporizator is not None:
 			self.temporizator.stop()
+		if c.get("lent") and self._curata:
+			self._curata()
 		motiv_singur = c.get("motiv")
 		if not motiv_singur and not motiv:
 			motiv = "oprit (alt canal, stand-by sau iesire)"
@@ -908,24 +1613,34 @@ class Urmaritor(object):
 			except Exception:
 				pass
 		redare = c.get("redare_ms")
-		parti = ["flux oprit dupa %s: %s" % (_durata(self.ceas() - c["t0"]), motiv_singur or motiv), c["nume"],
-			"redarea pornita dupa %d ms" % redare if redare is not None else "redarea n-a pornit"]
+		if c.get("fara_cadre"):
+			stare = "fara imagine (pornire semnalata de player dupa %d ms)" % redare
+		else:
+			stare = "redarea pornita dupa %d ms" % redare if redare is not None else "redarea n-a pornit"
+		parti = ["flux oprit dupa %s: %s" % (_durata(self.ceas() - c["t0"]), motiv_singur or motiv), c["nume"], stare]
+		if c.get("diagnostic_ff"):
+			parti.append(c["diagnostic_ff"])
+		if c.get("eof") and "evEOF" not in motiv_singur:
+			parti.append("evEOF")
+		if c.get("generatie") is not None:
+			parti.append("generatie %s" % c["generatie"])
 		es = c.get("es")
 		if es is not None:
 			rezumat = c.get("rezumat_proc", "") if self.fundal else es.rezumat()
 			if rezumat:
 				parti.append(rezumat)
-			if redare is not None and not (c.get("avans_proc", False) if self.fundal else es.a_avansat):
+			avans = c.get("avans_proc", False) if self.fundal else es.a_avansat
+			if redare is not None and not c.get("fara_cadre") and not avans:
 				parti.append("pornirea semnalata de player; avansul nu a fost observat")
-		# evEnd poate anula o pornire in curs. Lipsa confirmarii ramane scrisa,
-		# dar numai EOF/eroarea playerului dovedesc o oprire neceruta.
+		# evEnd can cancel an ongoing startup. Lack of confirmation remains
+		# written, but only player EOF/error proves an unrequested stop.
 		self._rand("AVERT" if motiv_singur else "INFO", " | ".join(parti))
 
 
-# ------------------------------------------------------------------ pe receptor
+# ------------------------------------------------------------------ on receiver
 
 def motivPlayer(nav, cod):
-	"""Cauza structurata a playerului, numai campuri cunoscute, fara textul sursei."""
+	"""Structured player cause, known fields only, without source text."""
 	motiv = "eroarea playerului: %s (cod %d)" % (ERORI[cod], cod)
 	try:
 		from enigma import iServiceInformation
@@ -955,16 +1670,18 @@ def motivPlayer(nav, cod):
 
 
 def pozitieRedare(nav):
-	"""Refoloseste veghea IPTV; si fluxurile neurmarite de ea isi pot spune pozitia.
-	Apelata pe firul interfetei inaintea citirilor /proc de fundal."""
+	"""Reuses IPTV watch; even streams not tracked by it can report their position.
+	Called on the UI thread before background /proc reads."""
 	try:
 		from Components import HdsIptvReconectare as R
 		leg = R._legaturaActiva()
 		aceeasi = leg is not None and leg.session.nav is nav
 		pauza = aceeasi and getattr(leg.infobar, "seekstate", (0,))[0] == 1
+		if pauza:
+			return None, True
 		if aceeasi and leg.decizie.pornit:
 			d = leg.decizie
-			if d.ceas() - d.ultima_miscare <= 3 * R.VERIFICA_MS / 1000.0:
+			if not getattr(leg, "serviceapp", False) and d.ceas() - d.ultima_miscare <= 3 * R.VERIFICA_MS / 1000.0:
 				return d.pozitie, pauza
 		ref = nav.getCurrentlyPlayingServiceReference()
 		cale = ref.getPath() if ref is not None else ""
@@ -982,8 +1699,9 @@ def pozitieRedare(nav):
 
 
 def observatieRedare(nav, activ=True):
-	"""Instantaneu numeric pe firul UI; lucratorul /proc nu atinge obiecte enigma2."""
+	"""Numeric snapshot on the UI thread; the /proc worker does not touch enigma2 objects."""
 	date = {"pozitie": pozitieRedare(nav), "activ": activ}
+	info = I = None
 	try:
 		service = nav.getCurrentService()
 		info = service and service.info()
@@ -991,12 +1709,40 @@ def observatieRedare(nav, activ=True):
 		if info:
 			date["cadre"] = info.getInfo(I.sUser + 18)
 			date["revizie"] = info.getInfo(I.sUser + 19)
+			try:
+				date["goliri"] = info.getInfo(I.sUser + 22)
+			except Exception:
+				pass  # Older backends may not implement the extra counter.
 		streamed = service and service.streamed()
 		if streamed:
 			date["tampon"] = streamed.getBufferCharge()
 	except Exception:
 		pass
+	if activ and info and I and not (date["pozitie"] and date["pozitie"][1]):
+		try:
+			tip = nav.getCurrentlyPlayingServiceReference().type
+			if tip in (4097, 5001, 5002):
+				raw = info.getInfoString(I.sUser + 21) if tip == 4097 else ""
+				if raw:
+					segment, pts = map(int, raw.split("|"))
+					date["intrare"] = segment, pts
+				elif info.getInfo(I.sVideoWidth) > 0 and info.getInfo(I.sVideoHeight) > 0:
+					date["intrare"] = None
+		except (AttributeError, TypeError, ValueError, RuntimeError):
+			pass
 	return date
+
+
+def videoBlocat(nav):
+	"""Only the latest completed observation of this zap may request recovery."""
+	c = _urmaritor.curent
+	if not c or c.get("nav") is not nav or c.get("generatie") != getattr(nav, "hdsGeneratieZap", None):
+		return False
+	la = c.get("blocaj_video")
+	lectura = _urmaritor._lectura
+	if lectura and lectura.get("gata") and lectura["es"] is c.get("es"):
+		la = lectura.get("blocaj_video")
+	return la is not None and 0 <= _urmaritor.ceas() - la <= 2.5
 
 
 def _citesteFisier(cale):
@@ -1009,7 +1755,7 @@ def _procese():
 
 
 class _Temporizator(object):
-	"""eTimer-ul jurnalului redarii, facut la primul flux (nimic din enigma la incarcare)."""
+	"""Playback log eTimer, created at the first stream (nothing from enigma at loading)."""
 
 	def __init__(self, functie):
 		self.functie = functie
@@ -1036,7 +1782,7 @@ def _standby():
 
 
 def _refuzServicemp3(nav, ref):
-	"""servicemp3 a dat motivul (sUser+15): Screens/InfoBarGenerics.InfoBarFilmRefuz arata mesajul lui (numai tipul 4097)."""
+	"""servicemp3 gave the reason (sUser+15): Screens/InfoBarGenerics.InfoBarFilmRefuz shows its message (only type 4097)."""
 	try:
 		if ref is None or ref.type != 4097:
 			return False
@@ -1049,7 +1795,7 @@ def _refuzServicemp3(nav, ref):
 
 
 def _film(nav):
-	"""O lungime cunoscuta = un fisier (un film): acolo EOF e sfarsitul firesc."""
+	"""A known length = a file (a movie): there EOF is the natural end."""
 	try:
 		service = nav.getCurrentService()
 		seek = service and service.seek()
@@ -1060,17 +1806,17 @@ def _film(nav):
 
 
 def _reconectare(ref):
-	"""Un canal pe care Components/HdsIptvReconectare il porneste singur din nou (cu optiunea pornita)."""
+	"""A channel that Components/HdsIptvReconectare starts again by itself (with the option enabled)."""
 	try:
 		from Components import HdsIptvReconectare as R
-		# si fluxurile din afara surselor noastre (liste .m3u in buchete, XStreamity, Bouquet Maker): IRC, 15.11.2026
+		# and streams outside our sources (.m3u lists in bouquets, XStreamity, Bouquet Maker): IRC, 15.11.2026
 		return R.seReconecteaza(ref)
 	except Exception:
 		return False
 
 
 def _pornire(cod):
-	"""Canalul n-a dat inca imagine si Components/HdsIptvReconectare il porneste singur din nou dupa caderea asta (IPT8)."""
+	"""The channel has not provided an image yet and Components/HdsIptvReconectare starts it again by itself after this drop (IPT8)."""
 	try:
 		from Components import HdsIptvReconectare as R
 		return R.pornireaContinua(cod)
@@ -1079,21 +1825,78 @@ def _pornire(cod):
 
 
 def _anuntaPeEcran(nav, pornit, cod):
+	if _mesajDash(nav):
+		return  # The DASH observer already owns the popup.
 	ref = nav.getCurrentlyPlayingServiceReference()
-	debit = mesajCurent(nav)
-	text = deAnuntat(pornit, standby=_standby(), refuz=not debit and _refuzServicemp3(nav, ref), film=pornit and _film(nav),
-		reconectare=pornit and _reconectare(ref), pornire=not pornit and _pornire(cod))
-	if text is None:
+	diagnostic = mesajCurent(nav)
+	if cod == "ts":
+		if diagnostic and not _standby():
+			from Screens.MessageBox import MessageBox
+			from Tools import Notifications
+			Notifications.AddPopup(text=diagnostic, type=MessageBox.TYPE_INFO, timeout=MESAJ_S, id="HdsFlux")
 		return
-	text = debit or text
+	c = _urmaritor.curent
+	refuz = diagnostic and c.get("refuz_http")
+	text = deAnuntat(pornit, standby=_standby(), refuz=not diagnostic and _refuzServicemp3(nav, ref), film=pornit and _film(nav),
+		reconectare=pornit and not refuz and _reconectare(ref), pornire=not pornit and _pornire(cod))
+	if text is None and not (diagnostic and getattr(nav, "_hdsXtream", None) and not _standby() and not _film(nav)):
+		return False
+	if refuz and _asteaptaCont(nav, c, ref, pornit):
+		return
+	_afiseaza(diagnostic or text, pornit, bool(diagnostic and c.get("mesaj_http")))
+
+
+def _asteaptaCont(nav, c, ref, pornit):
+	"""The refusal is already in the web panel. We complete the single message on the receiver in at most two seconds."""
+	try:
+		from Components.config import config
+		if not config.usage.hds_iptv_cont.value:
+			return False
+		from Components.HdsIptvClient import contFluxXtream, stareContFlux
+		cont = contFluxXtream(ref.getPath())
+		if not cont:
+			return False
+		from twisted.internet import reactor
+		from twisted.internet.threads import deferToThread
+		cerere = deferToThread(stareContFlux, cont)
+		cerere.addTimeout(2, reactor)
+	except Exception:
+		return False
+
+	def gata(stare):
+		if c is not _urmaritor.curent or not _acelasiFlux(nav, c) or _standby():
+			return
+		texte = {"activ": _("Activ"), "oprit": _("Oprit"), "expirat": _("Expirat"), "refuzat": _("acces refuzat")}
+		c["mesaj_http"] += " %s: %s." % (_("Cont"), texte.get(stare, _("Indisponibil")))
+		_afiseaza(c["mesaj_http"], pornit, True)
+
+	cerere.addCallbacks(gata, lambda eroare: gata(None))
+	return True
+
+
+def _afiseaza(text, pornit, http):
 	from Screens.MessageBox import MessageBox
 	from Tools import Notifications
 	Notifications.RemovePopup(id="HdsFlux")
+	if http:
+		# Over a plugin's player, the usual queue can wait for return to TV bar.
+		try:
+			from Screens.Toast import Toast
+			toast = Toast()
+			if toast._arataPeLoc(text, MessageBox.TYPE_ERROR, MESAJ_S):
+				_urmaritor.toast_http = toast
+				return
+		except Exception as e:
+			print("[HdsJurnalZapFlux] mesaj HTTP: %s" % type(e).__name__)
 	Notifications.AddPopup(text=_(text), type=MessageBox.TYPE_INFO if pornit else MessageBox.TYPE_ERROR, timeout=MESAJ_S,
 		id="HdsFlux")
 
 
 def _curataEcranul():
+	toast = getattr(_urmaritor, "toast_http", None)
+	if toast is not None:
+		_urmaritor.toast_http = None
+		toast._ascunde()
 	from Tools import Notifications
 	Notifications.RemovePopup(id="HdsFlux")
 
@@ -1113,7 +1916,7 @@ _urmaritor = Urmaritor(citeste=_citesteFisier, procese=_procese, temporizator=_T
 
 
 def opreste(nav):
-	"""Navigation.stopService anuleaza urmarirea si fara evEnd al backendului."""
+	"""Navigation.stopService cancels tracking even without backend evEnd."""
 	try:
 		if _urmaritor.curent is not None and _urmaritor.curent.get("nav") is nav:
 			_urmaritor._inchide(_("oprit (cerere explicită)"))
@@ -1122,7 +1925,7 @@ def opreste(nav):
 
 
 def eveniment(nav, ev):
-	"""Din Navigation.dispatchEvent: un eveniment al serviciului principal. Nu arunca niciodata."""
+	"""From Navigation.dispatchEvent: a main service event. Never throws."""
 	try:
 		_urmaritor.eveniment(nav, ev)
 	except Exception as e:

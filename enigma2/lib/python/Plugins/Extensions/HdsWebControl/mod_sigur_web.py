@@ -2,44 +2,44 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# mod_sigur_web.py: „Mod sigur” in interfata web (HdsWebControl).
+# mod_sigur_web.py: "Safe mode" in the web interface (HdsWebControl).
 #
-# Orice ecran de pe receptor are pereche in interfata web. Pe televizor: mesajul modului sigur, primul ecran dupa 5
-# opriri neasteptate ale interfetei in 10 minute, si ecranul „Ce s-a întâmplat” (Screens/HdsModSigur.py). Aici: acelasi
-# mesaj, aceleasi alegeri (numai cand interfata chiar ruleaza in modul sigur, ca pe televizor), aceleasi randuri pe
-# grupe si, ca optiune, textul brut al fisierelor (jurnalul opririlor, rapoartele de eroare, numaratoarea), fara
-# randurile cu jetonul web sau cu parole. In afara modului sigur pagina arata opririle si ultima eroare.
+# Any screen on the receiver has a web interface counterpart. On TV: safe mode message, the first screen after 5
+# unexpected interface shutdowns in 10 minutes, and the "What happened" screen (Screens/HdsModSigur.py). Here: the same
+# message, the same choices (only when the interface is actually running in safe mode, like on the TV), the same rows
+# by group and, as an option, the raw text of the files (shutdown log, error reports, counter), without the rows
+# with the web token or passwords. Outside of safe mode, the page shows shutdowns and the last error.
 #
-# O SINGURA LOGICA: starea, alegerile si textele sunt in Components/HdsModSigur.py.
+# SINGLE LOGIC: state, choices, and texts are in Components/HdsModSigur.py.
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/safe-mode                              starea, textele, alegerile, randurile, lista fisierelor brute
-#   POST /api/safe-mode-select?alegere=normal|setari  cererea pentru enigma2.sh, apoi repornirea interfetei peste 1,5 s
-#                                                    (TryQuitMainloop 3; pe televizor poate cere o confirmare)
-#   GET  /api/safe-mode-raw?pagina=<n>              textul brut al unui fisier (titlul scurt, calea separat)
-#   GET  /safe-mode                                  pagina (starea se citeste din nou la 60 s)
+# Routes (common gate of HdsJsonResource: local network, then ?token= or the associated browser
+# cookie; anything that changes something requires cookie, POST,
+#   same origin and panel CSRF header): GET /api/safe-mode state, texts, choices, rows, raw file
+#   list POST /api/safe-mode-select?choice=normal|settings request for enigma2.sh, then interface
+#                                                    restart after 1,5 s (TryQuitMainloop 3; on TV it
+#   may require confirmation) GET /api/safe-mode-raw?page=<n> raw text of a file (short
+#   title, path separately) GET /safe-mode page (state is read again at 60 s)
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2. Starea si textul brut citesc fisiere de zeci de KiB, deci
-# pe receptor se citesc pe un fir (Components/HdsModSigur.peFir), iar raspunsul pleaca dupa (NOT_DONE_YET); fara
-# Twisted (probele de pe PC) pe loc. Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul
-# lor (M).
+# THREAD: render_GET / render_POST runs on the enigma2 thread. State and raw text read files of tens of KiB, so on the
+# receiver they are read on a thread (Components/HdsModSigur.peFir), and the response leaves after (NOT_DONE_YET);
+# without Twisted (PC tests) on the spot. The file imports nothing from enigma2 on load: PC tests provide their module
+# (M).
 
 import json
 
 try:
 	from twisted.web.server import NOT_DONE_YET
-except ImportError:          # pe PC, fara Twisted: raspunsurile pleaca pe loc
+except ImportError:          # On PC, without Twisted: responses leave on the spot.
 	NOT_DONE_YET = None
 
 try:
 	from html import escape as _escape
-except ImportError:  # Python 2 (probele vechi)
+except ImportError:  # Python 2 (old tests).
 	from cgi import escape as _escape
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -56,7 +56,7 @@ def _m(M=None):
 
 
 def stare(M=None):
-	"""Pentru GET /api/safe-mode."""
+	"""For GET /api/safe-mode."""
 	M = _m(M)
 	s = M.stare()
 	if s.get("activ"):
@@ -65,8 +65,8 @@ def stare(M=None):
 			if c != "detalii"]
 	else:
 		mesaj = _t("Receptorul merge normal.")
-		explicatie = _t("Modul sigur pornește singur după %d opriri neașteptate ale interfeței în 10 minute: atunci "
-			"pornesc numai extensiile venite cu imaginea, iar aici și pe televizor poți alege cum continui.") % M.PRAG
+		explicatie = _t("Modul sigur pornește singur după %d opriri neașteptate ale interfeței în 10 minute. "
+			"Poate opri temporar extensiile indicate de jurnalul căderii. Aici și pe receptor poți alege cum continui.") % M.PRAG
 		alegeri = []
 	return {
 		"result": True,
@@ -81,7 +81,7 @@ def stare(M=None):
 
 
 def bandaPanou(M=None):
-	"""Textul benzii din panou (/api/statusinfo, cheia „mod_sigur”): "" in afara modului sigur. Ieftin: numai mediul."""
+	"""Panel banner text (/api/statusinfo, "mod_sigur" key): "" outside of safe mode. Cheap: environment only."""
 	try:
 		return _m(M).textPanou()
 	except Exception:
@@ -89,7 +89,7 @@ def bandaPanou(M=None):
 
 
 def textFonturi(M=None):
-	"""Fraza pentru /api/fonts (cheia „mod_sigur”): "" in afara modului sigur."""
+	"""Phrase for /api/fonts ("mod_sigur" key): "" outside of safe mode."""
 	try:
 		return _m(M).textPentruFonturi()
 	except Exception:
@@ -97,7 +97,7 @@ def textFonturi(M=None):
 
 
 def alege(argumente, M=None, sesiune=None):
-	"""POST /api/safe-mode-select: „normal” sau „setari”, numai in modul sigur; apoi repornirea interfetei."""
+	"""POST /api/safe-mode-select: "normal" or "setari", only in safe mode; then interface restart."""
 	M = _m(M)
 	alegere = (argumente.get("alegere") or "").strip()
 	if alegere not in ("normal", "setari"):
@@ -107,20 +107,22 @@ def alege(argumente, M=None, sesiune=None):
 	ok, text = M.pornesteNormal() if alegere == "normal" else M.punInapoiSetarile()
 	if not ok:
 		return {"result": False, "message": text}
-	# TryQuitMainloop intreaba pe televizor cand o inregistrare e in curs sau aproape: raspunsul de aici nu poate sti
-	# ce se alege acolo, deci o spune (la „Nu” cererea se sterge si modul sigur continua)
+	# TryQuitMainloop asks on TV when a recording is in progress or close: the response here cannot know what is chosen
+	# there, so it states it (at "No" the request is deleted and safe mode continues).
 	intreaba = sesiune is not None and M.repornireCuIntrebare(sesiune)
 	if not M.reporneste(sesiune, dupa_ms=1500):
 		return {"result": True, "message": text + " " + _t("Alegerea se aplică la următoarea repornire a interfeței.")}
 	if intreaba:
 		return {"result": True, "message": text + " " + _t("Pe televizor se cere o confirmare: o înregistrare e în curs "
 			"sau începe curând. Alegerea se face numai dacă răspunzi Da acolo.")}
+	if getattr(M, "codRepornire", lambda: 3)() == 2:
+		return {"result": True, "message": text + " " + _t("Receptorul se repornește. Pagina se reîncarcă singură când răspunde din nou.")}
 	return {"result": True, "message": text + " " + _t("Interfața se repornește. Pagina se reîncarcă singură în "
 		"câteva secunde.")}
 
 
 def brut(argumente, M=None):
-	"""GET /api/safe-mode-raw?pagina=<n>: textul brut al unui fisier, fara secrete."""
+	"""GET /api/safe-mode-raw?pagina=<n>: raw text of a file, without secrets."""
 	M = _m(M)
 	pagini = M.paginiBrute()
 	try:
@@ -135,7 +137,7 @@ def brut(argumente, M=None):
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token."""
+	"""Request arguments as text: {key: text}, without token."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -150,8 +152,8 @@ def argumente(request):
 
 
 def rute(baza, resource, M=None, sesiune=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py;
-	`sesiune` e o functie care intoarce sesiunea enigma2 (plugin._sesiune se pune abia la pornirea sesiunii)."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py;
+	`sesiune` is a function that returns the enigma2 session (plugin._session is set only at session startup)."""
 
 	def _ses():
 		try:
@@ -160,7 +162,7 @@ def rute(baza, resource, M=None, sesiune=None):
 			return None
 
 	def _peFir(obiect, request, lucru):
-		"""lucru() pe un fir (Components/HdsModSigur.peFir), raspunsul trimis din firul enigma2; fara Twisted pe loc."""
+		"""work() on a thread (Components/HdsModSigur.peFir), response sent from the enigma2 thread; without Twisted on the spot."""
 		if NOT_DONE_YET is None:
 			return obiect._raspunde(request, lucru())
 
@@ -177,7 +179,7 @@ def rute(baza, resource, M=None, sesiune=None):
 		return NOT_DONE_YET
 
 	class StareResource(baza):
-		"""GET /api/safe-mode: numai citire."""
+		"""GET /api/safe-mode: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -195,10 +197,10 @@ def rute(baza, resource, M=None, sesiune=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class BrutResource(baza):
-		"""GET /api/safe-mode-raw: numai citire."""
+		"""GET /api/safe-mode-raw: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -208,7 +210,7 @@ def rute(baza, resource, M=None, sesiune=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class PaginaResource(resource.Resource):
-		"""GET /safe-mode: pagina „Mod sigur”."""
+		"""GET /safe-mode: "Safe mode" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -223,7 +225,7 @@ def rute(baza, resource, M=None, sesiune=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /settings-from-backup si /acceleration."""
+	"""Same gateway as /settings-from-backup and /acceleration."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -241,7 +243,7 @@ def pagina(request):
 
 
 def _limba():
-	"""Codul limbii interfetei pentru <html lang> („ro”, „de” ...), „ro” daca nu se poate afla"""
+	"""Interface language code for <html lang> ("ro", "de" ...), "ro" if it cannot be determined."""
 	try:
 		from Components.Language import language
 		cod = (language.getLanguage() or "").split("_")[0].lower()
@@ -256,7 +258,7 @@ def _e(text):
 
 
 def texteScript():
-	"""Textele folosite de scriptul paginii, traduse, ca JSON (scriptul nu are textele lui)."""
+	"""Texts used by the page script, translated, as JSON (the script has no texts of its own)."""
 	return json.dumps({
 		"nuRaspunde": _t("Receptorul nu răspunde. Verifică dacă este pornit și în aceeași rețea."),
 		"neasteptat": _t("Receptorul a răspuns neașteptat."),

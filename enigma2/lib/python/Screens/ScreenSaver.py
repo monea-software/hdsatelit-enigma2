@@ -2,27 +2,27 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# ScreenSaver.py: protectia ecranului (screensaverul). Dupa un timp fara nicio tasta, pe un ecran negru ramane numai o
-# sigla care se muta din cand in cand, ca televizorul sa nu ramana zeci de minute cu aceeasi imagine.
+# ScreenSaver.py: screen protection (screensaver). After a time without any key, only a logo that moves from time to
+# time remains on a black screen, so the TV does not stay with the same image for tens of minutes.
 #
 # Acelasi mecanism si aceleasi nume ca in enigma2 OE-Alliance (din sursele GPL enigma2 (OE-Alliance), commitul
 # 03eeb0ea5, Screens/ScreenSaver.py si InfoBarGenerics.InfoBarScreenSaver), ca pluginurile scrise pentru ele sa mearga:
-# - clasa ScreenSaver (si numele vechi Screensaver), cu widgetul „picture” si numele de skin „ScreenSaver” / „Screensaver”;
-# - mixinul InfoBarScreenSaver (il iau si playerele pluginurilor din Screens.InfoBarGenerics sau din Screens.ScreenSaver),
-#   cu metoda pornirii ceasului in ambele forme: screenSaverTimerStart si ScreenSaverTimerStart;
-# - setarile config.usage.screenSaverStartTimer (secundele; 0 = oprita), screenSaverMoveTimer (cat sta sigla pe loc) si
-#   screenSaverMode (0 ecran negru, 1 sigla, 2 sigla canalului), puse de Components/HdsRadioSetari.initProtectie.
+# - ScreenSaver class (and old Screensaver name), with "picture" widget and skin name "ScreenSaver" / "Screensaver";
+# - InfoBarScreenSaver mixin (also used by plugin players from Screens.InfoBarGenerics or Screens.ScreenSaver), with
+#   the clock start method in both forms: screenSaverTimerStart and ScreenSaverTimerStart;
+# - settings config.usage.screenSaverStartTimer (seconds; 0 = off), screenSaverMoveTimer (how long the logo stays in place)
+#   and screenSaverMode (0 black screen, 1 logo, 2 channel logo), set by Components/HdsRadioSetari.initProtectie.
 #
-# Cand porneste ceasul (ScreenSaverTimerStart, la intoarcerea ecranului in fata, la pornirea unui serviciu, la pauza,
-# la schimbarea verdictului „numai sunet” si la fiecare tasta):
-# - pauza (seekstate[0]), ca in OE-Alliance;
-# - un fisier de sunet sau un post de radio (tipul 2 / 0x0A) cand ecranul radio nu se vede (ecranul radio are odihna lui);
-# - un canal TV numai cu sunet (Components/HdsEcranNegru.py, NUMAI_SUNET), cu setarea „La canalele numai cu sunet” pe
-#   „Protecția ecranului” sau „amândouă” (Components/HdsRadioSetari.py).
-# Fata de OE-Alliance: timpul se socoteste de la ultima tasta (ascultatorul de taste sta legat numai cat ceasul merge),
-# iar prima tasta apasata cu protectia pe ecran numai o inchide (apasarea si eliberarea ei nu ajung la alte ecrane).
+# When the timer starts (ScreenSaverTimerStart, upon returning the screen to the front, when starting a service, on
+# pause, when changing the "audio only" verdict and at every key):
+# - pause (seekstate[0]), as in OE-Alliance;
+# - an audio file or radio station (type 2 / 0x0A) when the radio screen is not visible (the radio screen has its own rest);
+# - an audio-only TV channel (Components/HdsEcranNegru.py, NUMAI_SUNET), with the setting "On audio-only channels" set to
+#   "Screen protection" or "both" (Components/HdsRadioSetari.py). Compared
+# to OE-Alliance: time is counted from the last key (the key listener stays attached only while the timer runs), and the
+# first key pressed with the protection on screen only closes it (its press and release do not reach other screens).
 #
-# Alte feluri de protectie (ceasuri, imagini) se adauga in FELURI, cu valoarea lor in HdsRadioSetari.PROTECTIE_FEL.
+# Other types of protection (clocks, images) are added in TYPES, with their value in HdsRadioSetari.PROTECTIE_FEL.
 
 from os.path import isfile, splitext
 from random import randrange
@@ -35,22 +35,22 @@ from Screens.Screen import Screen
 from Tools.ScaledSkin import scaledSkin
 
 SIGLA = "hds-protectie-sigla.png"
-MARGINE = 40                 # px pe 1920: overscan-ul televizorului
+MARGINE = 40                 # px on 1920: TV overscan
 MUTARE_IMPLICIT_S = 10
 STEAG_APASAT = 0
 STEAG_ELIBERAT = 1
-# prioritatea ascultatorului de taste: inaintea tuturor hartilor (OE-Alliance: -maxsize - 1; aici cel mai mic int pe 32
-# de biti, ca pe orice receptor)
+# key listener priority: before all maps (OE-Alliance: -maxsize - 1; here the smallest int on 32
+# bits, as on any receiver)
 PRIO_TASTE = -0x7FFFFFFF - 1
 
-# valorile config.usage.screenSaverMode (OE-Alliance)
+# config.usage.screenSaverMode values (OE-Alliance)
 FEL_NEGRU = 0
 FEL_SIGLA = 1
 FEL_SIGLA_CANAL = 2
 FELURI = (FEL_NEGRU, FEL_SIGLA, FEL_SIGLA_CANAL)
-# 0.7.5 (R075): screensaverul ales in meniul Screensaver (Components/HdsRadioSetari.PROTECTIE_FEL_ALES). Fereastra lui
-# vine din Screens.HdsScreensaver.ecranAles(), socotita la FIECARE pornire („Automat” se schimba intre zi si noapte,
-# „Pe rand” trece la urmatorul); ScreenSaver de aici ramane rezerva cand screensaverul ales nu se poate deschide.
+# 0.7.5 (R075): screensaver chosen in the Screensaver menu (Components/HdsRadioSetari.PROTECTIE_FEL_ALES). Its window comes
+# from Screens.HdsScreensaver.ecranAles(), calculated at EVERY start ("Automatic" switches between day and night,
+# "Sequential" moves to the next); ScreenSaver from here remains a fallback when the chosen screensaver cannot be opened.
 FEL_ALES = 3
 
 try:
@@ -76,7 +76,7 @@ def _valoare(nume, implicit):
 
 
 def secundePornire():
-	"""config.usage.screenSaverStartTimer: dupa cate secunde fara taste porneste protectia; 0 = oprita."""
+	"""config.usage.screenSaverStartTimer: after how many seconds without keys the protection starts; 0 = off."""
 	try:
 		from Components import HdsRadioSetari as S
 		return S.secunde_protectie()
@@ -94,8 +94,8 @@ def caleSigla():
 
 
 class ScreenSaver(Screen):
-	"""Fereastra protectiei: ecran negru pe tot ecranul si widgetul „picture” (sigla), mutat la intamplare la fiecare
-	screenSaverMoveTimer secunde, in ecran, cu MARGINE de jur imprejur."""
+	"""Protection window: black screen over the entire screen and "picture" widget (logo), moved randomly every
+	screenSaverMoveTimer seconds, within the screen, with MARGIN all around."""
 
 	def __init__(self, session):
 		Screen.__init__(self, session)
@@ -120,7 +120,7 @@ class ScreenSaver(Screen):
 			s = self["picture"].instance.size()
 			self.marime_sigla = (s.width(), s.height())
 			try:
-				self["picture"].instance.setPixmapScale(4 | 8)   # sigla incape in widget, cu proportiile ei
+				self["picture"].instance.setPixmapScale(4 | 8)   # logo fits in the widget, with its proportions
 			except Exception:
 				pass
 		except Exception as e:
@@ -137,7 +137,7 @@ class ScreenSaver(Screen):
 			self.marime = marime
 
 	def _siglaCanal(self):
-		"""Calea si marimea siglei canalului care merge (picon), sau None."""
+		"""Path and size of the running channel logo (picon), or None."""
 		try:
 			from Components.Renderer.Picon import getPiconName
 			from Tools.LoadPixmap import LoadPixmap
@@ -189,12 +189,12 @@ class ScreenSaver(Screen):
 			self.movePictureTimer.startLongTimer(max(1, _valoare("screenSaverMoveTimer", MUTARE_IMPLICIT_S)))
 
 
-# numele vechi (pluginurile scrise pentru alte imagini OE-Alliance)
+# old name (plugins written for other OE-Alliance images)
 Screensaver = ScreenSaver
 
 
 def _refAudio(ref):
-	"""Un post de radio (tipul 2 sau 0x0A) sau un fisier de sunet, dupa referinta (ca in OE-Alliance)."""
+	"""A radio station (type 2 or 0x0A) or an audio file, by reference (as in OE-Alliance)."""
 	try:
 		campuri = ref.toString().split(":")
 	except Exception:
@@ -205,15 +205,15 @@ def _refAudio(ref):
 
 
 class InfoBarScreenSaver:
-	"""Mixinul protectiei pentru bara si pentru playere (si ale pluginurilor). Cere de la ecran: session, execing,
-	hide / show, onExecBegin / onExecEnd; seekstate e folosit numai daca exista."""
+	"""Protection mixin for the bar and players (and plugins'). Requests from the screen: session, execing,
+	hide / show, onExecBegin / onExecEnd; seekstate is used only if it exists."""
 
 	def __init__(self):
 		self.screenSaverTimer = eTimer()
 		self.screenSaverTimer.callback.append(self.screenSaverTimeout)
 		self.screenSaver = None
-		self.__rezerva = None       # fereastra ScreenSaver de aici (felurile 0, 1, 2)
-		self.__ales = None          # fereastra screensaverului ales (felul FEL_ALES), facuta la nevoie
+		self.__rezerva = None       # ScreenSaver window from here (types 0, 1, 2)
+		self.__ales = None          # chosen screensaver window (type FEL_ALES), created as needed
 		self.__tastaLegata = False
 		self.__inghite = None
 		try:
@@ -222,7 +222,7 @@ class InfoBarScreenSaver:
 			self.__rezerva = self.screenSaver
 		except Exception as e:
 			_jurnal("fereastra nu se poate face: %s" % e)
-		# numele din alte imagini (unele pluginuri il citesc)
+		# name from other images (some plugins read it)
 		self.screensaver = self.screenSaver
 		if hasattr(self, "onExecBegin"):
 			self.onExecBegin.append(self.__onExecBegin)
@@ -238,10 +238,10 @@ class InfoBarScreenSaver:
 		except Exception as e:
 			_jurnal("urmarirea serviciului: %s" % e)
 
-	# ---- cand trebuie
+	# ---- when needed
 
 	def screenSaverCerut(self):
-		"""Ce merge acum cere protectia ecranului (vezi antetul Screens/ScreenSaver.py)."""
+		"""What is currently running requests screen protection (see Screens/ScreenSaver.py header)."""
 		session = self.session
 		if getattr(session, "pipshown", False):
 			return False
@@ -259,13 +259,13 @@ class InfoBarScreenSaver:
 		if ref is not None and _refAudio(ref):
 			return not (S is not None and S.ecran_radio_vizibil())
 		if S is not None and S.numai_sunet_protectie():
-			# canalul TV numai cu sunet: verdictul il tine legatura ecranului negru a barei (Screens/HdsEcranNegru.py)
+			# audio-only TV channel: the verdict is held by the bar's black screen connection (Screens/HdsEcranNegru.py)
 			return bool(getattr(getattr(self, "hdsEcranNegru", None), "numai_sunet", False))
 		return False
 
 	def screenSaverTimerStart(self):
 		if getattr(self, "screenSaverTimer", None) is None:
-			return    # chemat (de pilda din InfoBarSeek.setSeekState) inainte de __init__-ul mixinului
+			return    # called (e.g., from InfoBarSeek.setSeekState) before the mixin's __init__
 		secunde = secundePornire()
 		if secunde and self.screenSaverCerut():
 			self.screenSaverTimer.startLongTimer(secunde)
@@ -275,7 +275,7 @@ class InfoBarScreenSaver:
 			if not (self.screenSaver is not None and self.screenSaver.shown):
 				self.__legaTasta(False)
 
-	# numele vechi (OE-Alliance mai vechi; il cheama si playerele pluginurilor)
+	# old name (older OE-Alliance; also called by plugin players)
 	ScreenSaverTimerStart = screenSaverTimerStart
 
 	def screenSaverTimeout(self):
@@ -301,9 +301,9 @@ class InfoBarScreenSaver:
 		self.__legaTasta(True)
 
 	def __fereastraDeAratat(self):
-		"""Fereastra pornirii de acum: cu felul FEL_ALES, screensaverul ales (clasa ceruta din nou de fiecare data, iar
-		fereastra facuta din nou numai cand clasa s-a schimbat; ascunsa, isi opreste singura ceasurile); altfel, sau cand
-		nu se poate deschide, ScreenSaver de aici."""
+		"""Current start window: with type FEL_ALES, chosen screensaver (class requested again each time, and window
+		created again only when the class has changed; hidden, it stops its own clocks); otherwise, or when it
+		cannot be opened, ScreenSaver from here."""
 		if _valoare("screenSaverMode", FEL_SIGLA) != FEL_ALES:
 			return self.__rezerva
 		try:
@@ -328,7 +328,7 @@ class InfoBarScreenSaver:
 				return self.__rezerva
 		return self.__ales
 
-	# ---- tastele
+	# ---- keys
 
 	def __legaTasta(self, da):
 		if da and not self.__tastaLegata:
@@ -339,8 +339,8 @@ class InfoBarScreenSaver:
 			self.__tastaLegata = False
 
 	def screenSaverKeyPress(self, key, flag):
-		"""Orice tasta socoteste timpul de la capat. Cu protectia pe ecran, prima tasta numai o inchide: apasarea si
-		celelalte steaguri ale aceleiasi taste (repetare, tinere, eliberare) se opresc aici."""
+		"""Any key resets the time. With the protection on screen, the first key only closes it: the
+		press and other flags of the same key (repeat, hold, release) stop here."""
 		if self.__inghite is not None:
 			if key == self.__inghite:
 				if flag == STEAG_ELIBERAT:
@@ -363,7 +363,7 @@ class InfoBarScreenSaver:
 			self.screenSaverTimer.startLongTimer(secundePornire() or 1)
 		return 0
 
-	# ---- ecranul si serviciul
+	# ---- screen and service
 
 	def __serviciuPornit(self):
 		if self.screenSaver is not None and self.screenSaver.shown:

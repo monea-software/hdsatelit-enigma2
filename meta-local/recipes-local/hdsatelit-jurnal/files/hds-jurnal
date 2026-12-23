@@ -68,7 +68,7 @@ copia_urme_oprire() {
 	if [ -s "${HDS_JURNAL_URMA:-$D/.hds-inainte-oprire}" ] || [ -d "${HDS_JURNAL_PSTORE:-/sys/fs/pstore}" ]; then
 		f="$D/hds-blocaj-$(date '+%Y%m%d-%H%M%S')-inainte-oprire.txt"
 		{
-			echo '== ultima mostra persistenta de dinainte de oprirea necurata (interval cerut 60 s; verifica uptime si boot)'
+			echo '== ultima mostra persistenta de dinainte de oprirea necurata (cel mult 15 minute vechime cand nu era nimic deosebit; verifica uptime si boot)'
 			if [ -s "${HDS_JURNAL_URMA:-$D/.hds-inainte-oprire}" ]; then
 				head -c 16384 "${HDS_JURNAL_URMA:-$D/.hds-inainte-oprire}" || return 1
 			else

@@ -2,20 +2,20 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsConvertoareStraine.py: convertoarele cerute de temele externe. Modulul nu se incarca deloc cat nu se deschide un ecran dintr-o
-# tema externa care cere unul dintre ele; ecranele imaginii primesc convertoarele imaginii, neschimbate.
+# HdsConvertoareStraine.py: converters requested by external themes. The module does not load at all as long as no screen from an
+# external theme that requests one of them is opened; image screens receive the image converters, unchanged.
 #
-# Cele cu tipuri in plus (au numele convertorului imaginii si deriva din el; le da skin.py, readSourceWidget, numai ecranelor din tema):
-#   ServiceInfo, EventName, EventTime, ClockToText, ServiceName, FrontendInfo, ConditionalShowHide, TemplatedMultiContent, RdsInfo, MovieInfo,
+# Those with additional types (have the image converter name and derive from it; skin.py, readSourceWidget provide them, only to screens in the
+#   theme): ServiceInfo, EventName, EventTime, ClockToText, ServiceName, FrontendInfo, ConditionalShowHide, TemplatedMultiContent, RdsInfo, MovieInfo,
 #   TunerInfo.
-# Cele pe care imaginea nu le are, cu numele din XML. Nu sunt fisiere proprii in Components/Converter, ca un pachet de tema care aduce un
-# fisier cu acelasi nume sa se instaleze fara conflict si sa ramana al lui (Components/HdsTemaExterna.py le arata importului numai cand
-# nu exista fisierul): ClientsStreaming, CpuUsage, CryptoInfo, EventInfo, ExtendedServiceInfo, HddState, LayoutInfo, MovieReference,
-# PliExtraInfo, RotorPosition, ServiceName2, ServiceOrbitalPosition, StreamInfo, TransponderInfo, VAudioInfo, VNetSpeedInfo, VServiceInfo,
-# si (11.11.2026) SCServicePosition, AnalogClock, ConfigEntryTestVisible, ConverterRotator, TextCase. Din 11.11.2026 numele fara fisier se vad
-# la import si sub tema HD Satelit (Components/Converter/__init__.py), pentru pluginurile cu skin in cod.
+# Those the image does not have, with the name from XML. They are not own files in Components/Converter, so that a theme package that brings a
+# file with the same name installs without conflict and remains its own (Components/HdsTemaExterna.py shows them to the import only when the
+# file does not exist): ClientsStreaming, CpuUsage, CryptoInfo, EventInfo, ExtendedServiceInfo, HddState, LayoutInfo, MovieReference,
+# PliExtraInfo, RotorPosition, ServiceName2, ServiceOrbitalPosition, StreamInfo, TransponderInfo, VAudioInfo, VNetSpeedInfo, VServiceInfo, and
+# (11.11.2026) SCServicePosition, AnalogClock, ConfigEntryTestVisible, ConverterRotator, TextCase. From 11.11.2026 the names without file are visible
+# at import and under HD Satelit theme (Components/Converter/__init__.py), for plugins with skin in code.
 #
-# Datele vin din ce are imaginea (HdsCommon, HdsInfo, ghidul); o valoare pe care nu o stim ramane goala, nu se inventeaza.
+# Data comes from what the image has (HdsCommon, HdsInfo, guide); a value we do not know remains empty, it is not invented.
 import os
 import re
 import time
@@ -40,7 +40,7 @@ try:
 except Exception:
 	C = None
 
-_LAT = (3, 4, 7, 8, 0xB, 0xC, 0xF, 0x10)  # sAspect pentru imaginea lata (ca IsWidescreen al imaginii)
+_LAT = (3, 4, 7, 8, 0xB, 0xC, 0xF, 0x10)  # sAspect for widescreen (like the image's IsWidescreen)
 _EV_VIDEO = (iPlayableService.evVideoSizeChanged, iPlayableService.evUpdatedInfo)
 _EV_INFO = (iPlayableService.evUpdatedInfo,)
 _EV_TOATE = tuple(getattr(iPlayableService, n) for n in ("evStart", "evEnd", "evUpdatedInfo", "evVideoSizeChanged") if hasattr(iPlayableService, n))
@@ -51,7 +51,7 @@ def _inaltime(info):
 
 
 def _descriereSunet(service):
-	"""Descrierea pistei de sunet ascultate acum (pistele nu spun mai mult de atat), sau ""."""
+	"""Description of the audio track currently being listened to (tracks do not say more than that), or ""."""
 	try:
 		audio = service.audioTracks()
 		if not audio or audio.getNumberOfTracks() <= 0:
@@ -104,7 +104,7 @@ def _codecVideo(info):
 	return info.getInfo(iServiceInformation.sVideoType)
 
 
-# tipurile in plus: functia (service, info) -> boolean, si evenimentele
+# extra types: function (service, info) -> boolean, and events
 _BOOL = {
 	"IsStereo": (lambda s, i: "stereo" in _descriereSunet(s).lower(), _EV_INFO),
 	"IsAudioStereo": (lambda s, i: "stereo" in _descriereSunet(s).lower(), _EV_INFO),
@@ -152,7 +152,7 @@ def _textVideo(s, i):
 	return "%dx%d" % (w, h) if w > 0 and h > 0 else ""
 
 
-# tipurile in plus care dau text
+# extra types that give text
 _TEXT = {
 	"VideoInfo": (_textVideo, _EV_VIDEO),
 	"AudioCodecIcon": (lambda s, i: _descriereSunet(s), _EV_INFO),
@@ -214,7 +214,7 @@ class ServiceInfo(_ServiceInfo):
 
 
 class PinguServiceInfo(ServiceInfo):
-	"""Contractul Pingu, pe informatiile serviciului din imagine."""
+	"""Pingu contract, on service information from the image."""
 	def __init__(self, argument):
 		self._pinguEditare = argument == "Editmode"
 		self._pinguSid = argument == "Sid"
@@ -251,7 +251,7 @@ class PinguServiceInfo(ServiceInfo):
 
 
 class OAWeather(Converter):
-	"""Textele si pictogramele vremii din sursa sesiunii; nicio cerere HTTP in convertor."""
+	"""Weather texts and icons from the session source; no HTTP request in the converter."""
 	_FIELDS = {
 		"temperature_current": ("temp", "tempunit"), "temperature_high": ("maxTemp", "tempunit"),
 		"temperature_low": ("minTemp", "tempunit"), "temperature_text": ("text", None),
@@ -355,12 +355,12 @@ class OAWeather(Converter):
 
 
 class XWeather(OAWeather):
-	"""Contractul declarativ meteo al temei, pe datele serviciului HDS."""
+	"""Theme declarative weather contract, on HDS service data."""
 	pass
 
 
 class MSNWeather(OAWeather):
-	"""Argumentele meteo istorice, cu index curent -1 si aceleasi date reale ale imaginii."""
+	"""Historical weather arguments, with current index -1 and the same real image data."""
 	def _ownIconFilename(self):
 		mode = self.mode
 		try:
@@ -393,19 +393,19 @@ class MSNWeather(OAWeather):
 	text = property(getText)
 
 
-# ------------------------------------------------------------------ ghidul: emisiunile de acum si urmatoarele
+# ------------------------------------------------------------------ guide: current and next programs
 
 _nitroMeteo = None
 
 
 class NitroMSNWeather(Converter):
-	"""O singura sursa meteo proprie, activa numai cat se vede un consumator."""
+	"""A single own weather source, active only while a consumer is visible."""
 	def __init__(self, type):
 		global _nitroMeteo
 		Converter.__init__(self, type)
 		self._modTema = type
 		if _nitroMeteo is None:
-			# HOT0312A: sursa imaginii, nu numele vechi (o tema il poate scrie peste sau il poate sterge odata cu ea)
+			# HOT0312A: image source, not the old name (a theme can overwrite it or delete it along with it)
 			from Components.Sources.HdsMSNWeather import MSNWeather as Sursa
 			_nitroMeteo = Sursa()
 		self._vreme = _nitroMeteo
@@ -459,7 +459,7 @@ class NitroMSNWeather(Converter):
 		Converter.destroy(self)
 
 def referintaCanal(source):
-	"""Referinta (text) a canalului sursei, sau None: cel redat (session.Event_Now, CurrentService) sau cel ales intr-o lista."""
+	"""Source channel reference (text), or None: the currently played one (session.Event_Now, CurrentService) or the one selected in a list."""
 	try:
 		nav = getattr(source, "navcore", None)
 		if nav is not None:
@@ -477,7 +477,7 @@ def referintaCanal(source):
 
 
 def emisiuni(source, cate=3):
-	"""[(inceput, durata, titlu, scurt, lung)] din ghid, de acum inainte; [] cand ghidul nu stie."""
+	"""[(start, duration, title, short, long)] from the guide, from now on; [] when the guide has no data."""
 	ref = referintaCanal(source)
 	if not ref:
 		return []
@@ -548,13 +548,12 @@ class EventName(_EventName):
 			return self._varsta(ev)
 		return ""
 
-	@cached
-	def getText(self):
-		ev = self.source.event
+	def _textForEvent(self, ev):
 		if self.hdsDupa:
 			l = emisiuni(self.source)
 			i, camp = self.hdsDupa
-			return (l[i][camp] or "") if len(l) > i else ""
+			text = (l[i][camp] or "") if len(l) > i else ""
+			return self._tr("scurta", text) if camp == 3 else text
 		if self.hdsCampuri:
 			sep, campuri = self.hdsCampuri
 			return sep.join(x for x in (self._camp(c, ev) for c in campuri) if x)
@@ -565,12 +564,10 @@ class EventName(_EventName):
 		if self.hdsVarsta:
 			return self._varsta(ev)
 		if self.hdsScurt:
-			return ev.getShortDescription() or ""
-		return _EventName.getText(self)
+			return self._tr("scurta", ev.getShortDescription() or "")
+		return _EventName._textForEvent(self, ev)
 
-	text = property(getText)
-
-	# EventName inaintea lui ConditionalShowHide: adevarat cand emisiunea are textul cerut; la Pdc, cand are cod PDC
+	# EventName before ConditionalShowHide: true when the show has the requested text; for PDC, when it has a PDC code.
 	@cached
 	def getBoolean(self):
 		if self.hdsPdc:
@@ -585,8 +582,12 @@ class EventName(_EventName):
 	boolean = property(getBoolean)
 
 
+class EventRating(EventName):
+	"""Parental rating of the selected event."""
+
+
 class EventName2(EventName):
-	"""Nume/descrierea urmatoarei emisiuni si programul serii din ghidul real."""
+	"""Name/description of the next show and the evening schedule from the actual guide."""
 	def __init__(self, type):
 		EventName.__init__(self, type)
 		self._modTema = type
@@ -622,13 +623,13 @@ class EventName2(EventName):
 
 
 class ServiceInfoEX(ServiceInfo):
-	"""Rezolutia si PID-urile folosesc aceleasi date native ca in imagine."""
+	"""Resolution and PIDs use the same native data as the image."""
 	def __init__(self, type):
 		ServiceInfo.__init__(self, {"yres": "VideoHeight", "xres": "VideoWidth"}.get(type, type))
 
 
 class MaggyEventName(Converter):
-	"""Indicatoare 5.1/2.0 numai cand descrierea pistei sau EIT le confirma."""
+	"""5.1/2.0 indicators only when the track description or EIT confirms them."""
 	def __init__(self, type):
 		Converter.__init__(self, type)
 		self._modTema = type
@@ -672,7 +673,7 @@ class MaggyEventName(Converter):
 
 
 class xtraInfo(Poll, Converter):
-	"""Fisa locala a emisiunii, citita asincron; nota are text si valoare 0..100."""
+	"""Local event sheet, read asynchronously; note has text and a value of 0..100."""
 	CAMPURI = {n.lower(): n for n in ("Title", "Year", "Rated", "Released", "Runtime", "Genre", "Director",
 		"Writer", "Actors", "Plot", "Language", "Country", "Awards", "Metascore", "imdbRating", "imdbVotes",
 		"imdbID", "Type", "Production", "totalSeasons")}
@@ -749,8 +750,8 @@ class xtraInfo(Poll, Converter):
 	boolean = property(getBoolean)
 
 
-# EventInfo in forma OE-Alliance e un singur convertor pentru text SI pentru ore: tipurile de timp dau time (ClockToText,
-# RemainingToText) sau value/range (bara Progress). Aceste tipuri merg la EventTime de mai jos, care stie aceleasi forme.
+# OE-Alliance style EventInfo is a single converter for both text and time: time types provide time (ClockToText,
+# RemainingToText) or value/range (Progress bar). These types work with EventTime below, which supports the same formats.
 _EVENTINFO_ORE = {"StartTime": "StartTime", "EndTime": "EndTime", "Duration": "Duration", "Remaining": "Remaining",
 	"RemainingVFD": "Remaining", "VFDRemaining": "Remaining", "Elapsed": "Elapsed", "ElapsedVFD": "Elapsed", "VFDElapsed": "Elapsed",
 	"Progress": "Progress", "NextStartTime": "NextStartTime", "NextEndTime": "NextEndTime", "NextTimes": "NextTimes",
@@ -758,8 +759,8 @@ _EVENTINFO_ORE = {"StartTime": "StartTime", "EndTime": "EndTime", "Duration": "D
 
 
 class EventInfo(EventName):
-	"""Numele cerut de unele teme pentru aceleasi date; Times da intervalul emisiunii (text si time), tipurile de timp
-	(Remaining, Progress, StartTime...) dau time sau value/range, prin EventTime."""
+	"""Name required by some skins for the same data; Times provides the show interval (text and time), time types
+	(Remaining, Progress, StartTime...) provide time or value/range via EventTime."""
 
 	def __new__(cls, type=""):
 		a = (type or "").split(",")[0].strip()
@@ -767,7 +768,7 @@ class EventInfo(EventName):
 			return EventTime(_EVENTINFO_ORE[a])
 		return EventName.__new__(cls)
 
-	# Times: textul ramane intervalul (ca inainte), iar time da (inceput, sfarsit) pentru ClockToText legat dupa el
+	# Times: text remains the interval (as before), and time provides (start, end) for ClockToText linked after it.
 	@cached
 	def getTime(self):
 		ev = self.source.event
@@ -781,6 +782,34 @@ class EventInfo(EventName):
 	def __init__(self, type):
 		a = (type or "").split(",")[0].strip()
 		EventName.__init__(self, {"Times": ",TIMERANGE", "Name": "Name", "ServiceName": "Name"}.get(a, a))
+
+
+class GeminiEvent(EventInfo):
+	"""Use the guide's own event translations for both selections and live radio."""
+
+	_ALIASES = {"EventName": "Name", "ShortDescription": "Description", "EventDescription": "Description",
+		"EventExtendedDescription": "ExtendedDescription", "EventFullDescription": "FullDescription"}
+	_MISSING = object()
+
+	def __init__(self, arg):
+		mode = (arg or "").split(",")[0].strip()
+		EventInfo.__init__(self, self._ALIASES.get(mode, mode))
+		self.converter_arguments = arg
+
+	@cached
+	def getText(self):
+		# An empty selection must stay empty, even when a live service is playing.
+		event = getattr(self.source, "event", self._MISSING)
+		if event is self._MISSING:
+			try:
+				service = getattr(self.source, "service", None)
+				info = service.info() if service else None
+				event = info.getEvent(0) if info else None
+			except (AttributeError, RuntimeError, TypeError):
+				return ""
+		return self._textForEvent(event)
+
+	text = property(getText)
 
 
 _ALTE_ORE = {"NextStartTime": (1, "s"), "NextEndTime": (1, "e"), "ThirdStartTime": (2, "s"), "ThirdEndTime": (2, "e"), "Times": (0, "t"), "NextTimes": (1, "t")}
@@ -823,7 +852,7 @@ class EventTime(_EventTime):
 
 
 class ClockToText(_ClockToText):
-	"""Si intervalul (doua ore, de la EventTime Times) si formele Full, ShortDate, AsLengthHours."""
+	"""Both the interval (two hours, from EventTime Times) and the Full, ShortDate, AsLengthHours formats."""
 
 	def __init__(self, type):
 		baza = (type or "").split(";")[0].split(",")[0].strip()
@@ -834,7 +863,7 @@ class ClockToText(_ClockToText):
 	def getText(self):
 		t = getattr(self.source, "time", None)
 		if t is None:
-			# legat direct de o emisiune: ora ei de inceput
+			# Linked directly to an event: its start time.
 			ev = getattr(self.source, "event", None)
 			t = ev.getBeginTime() if ev is not None else None
 		if t is None:
@@ -856,11 +885,51 @@ class ClockToText(_ClockToText):
 	text = property(getText)
 
 
+class EGDescr(Converter):
+	"""SearchPlayer requests the current event through session.CurrentService."""
+
+	@cached
+	def getText(self):
+		service = getattr(self.source, "service", None)
+		try:
+			info = service.info() if service else None
+			event = info.getEvent(0) if info else None
+			if event is not None:
+				return event.getExtendedDescription() or event.getShortDescription() or ""
+		except (AttributeError, RuntimeError, TypeError):
+			pass
+		return ""
+
+	text = property(getText)
+
+
+class EMCEventName(EventName):
+	"""Use the recording's event, including the regular guide translation.
+	A recording list may temporarily have no event during selection changes."""
+
+	@cached
+	def getText(self):
+		return EventName.getText(self) if getattr(self.source, "event", None) is not None else ""
+
+	text = property(getText)
+
+
 class EMCClockToText(ClockToText):
-	"""Formatele de ceas din paginile playerului, pe ceasul si traducerile imaginii."""
+	"""Keep elapsed time independent of the time zone and the wall clock format."""
+
+	@cached
+	def getText(self):
+		if getattr(self.source, "converter_arguments", None) == "Duration" and self.fmt_string:
+			seconds = self.source.time
+			if seconds is None or seconds < 0:
+				return ""
+			return time.strftime(self.fmt_string, time.gmtime(seconds))
+		return ClockToText.getText(self)
+
+	text = property(getText)
 
 
-# ------------------------------------------------------------------ canalul
+# ------------------------------------------------------------------ channel
 
 def numarCanal(source):
 	try:
@@ -873,7 +942,7 @@ def numarCanal(source):
 
 
 def transponder(source):
-	"""Datele transponderului sursei (dictionarul sTransponderData), sau {}."""
+	"""Source transponder data (sTransponderData dictionary), or {}."""
 	try:
 		from enigma import eServiceCenter, eServiceReference
 		serviciu = getattr(source, "service", None)
@@ -927,7 +996,7 @@ def _randTransponder(tp):
 
 
 class ServiceName(_ServiceName):
-	"""NameOnly, All, Channel, StreamUrl si listele de campuri ("x,NUMBER,NAME,ORBPOS,PROVIDER", cu despartitorul inainte)."""
+	"""NameOnly, All, Channel, StreamUrl and field lists ("x,NUMBER,NAME,ORBPOS,PROVIDER", with the separator at the beginning)."""
 
 	def __init__(self, type):
 		self.hdsCampuri = None
@@ -972,8 +1041,8 @@ class ServiceName(_ServiceName):
 
 
 class ServiceName2(_ServiceName):
-	"""Numele canalului si datele transponderului, ca text: Name, Provider, Reference, Number, OrbitalPos, TransponderInfo sau un sablon
-	cu %N nume, %n numar, %P furnizor, %R referinta, %S pozitia, %F frecventa, %p polarizarea, %Y simbolurile, %f FEC, %M modulatia, %s sistemul."""
+	"""Channel name and transponder data as text: Name, Provider, Reference, Number, OrbitalPos, TransponderInfo or a template with %N
+	name, %n number, %P provider, %R reference, %S position, %F frequency, %p polarization, %Y symbol rate, %f FEC, %M modulation, %s system."""
 
 	def __init__(self, type):
 		self.hdsArgument = (type or "").strip()
@@ -1040,7 +1109,7 @@ class ServiceName2(_ServiceName):
 
 
 class RaedQuickServName2(ServiceName2):
-	"""Nume si formate de canal, din metadatele si lista de canale ale imaginii."""
+	"""Channel names and formats from the image's metadata and channel list."""
 	_CAMPURI = {"s": "system", "f": "fec_inner", "i": "inversion", "M": "modulation", "r": "rolloff",
 		"o": "pilot", "c": "constellation", "l": "code_rate_lp", "h": "code_rate_hp", "m": "transmission_mode",
 		"g": "guard_interval", "b": "bandwidth", "e": "hierarchy_information"}
@@ -1168,7 +1237,7 @@ class ExtendedServiceInfo(_ServiceName):
 
 
 class MetrixHDRefString(Converter):
-	"""CurrentRef al canalului ales sau redat, folosit si pentru sigla canalului."""
+	"""CurrentRef of the selected or played channel, also used for the channel logo."""
 
 	def __init__(self, arg):
 		Converter.__init__(self, arg)
@@ -1182,13 +1251,13 @@ class MetrixHDRefString(Converter):
 
 
 class AXBlueRefString(MetrixHDRefString):
-	"""Referinta canalului ales in lista sau a celui redat, pentru sigla."""
+	"""Reference of the channel selected in the list or the one being played, for the logo."""
 	def __init__(self, arg):
 		MetrixHDRefString.__init__(self, "CurrentRef" if arg == "ServicelistRef" else arg)
 
 
 class PaxRefString(AXBlueRefString):
-	"""Referinta nativa a canalului ales sau redat, pentru sigla si ghid."""
+	"""Native reference of the selected or played channel, for the logo and guide."""
 
 
 class AXBlueServiceName(_ServiceName):
@@ -1243,7 +1312,7 @@ class AXBlueServiceNameEventNobile(Converter):
 
 
 class AXBlueServiceInfo(ServiceInfo):
-	"""Informatiile canalului, inclusiv HasHBBTV din PMT/AIT."""
+	"""Channel information, including HasHBBTV from PMT/AIT."""
 
 
 class AXBluePrimeTime(Poll, Converter):
@@ -1263,7 +1332,7 @@ class AXBluePrimeTime(Poll, Converter):
 
 
 class MovieReference(Converter, object):
-	"""Referinta canalului de pe care s-a inregistrat filmul ales (pentru sigla din lista filmelor)."""
+	"""Reference of the channel from which the selected movie was recorded (for the logo in the movie list)."""
 
 	def __init__(self, arg):
 		Converter.__init__(self, arg)
@@ -1283,7 +1352,7 @@ class MovieReference(Converter, object):
 
 
 class TransponderInfo(Converter, object):
-	"""Randul transponderului ("19,2°E 11494 H SR 22000 DVB-S2 8PSK"), al canalului redat sau ales; nimic la un dosar sau buchet."""
+	"""Transponder row ("19.2°E 11494 H SR 22000 DVB-S2 8PSK") of the played or selected channel; empty for a folder or bouquet."""
 
 	def __init__(self, arg):
 		Converter.__init__(self, arg)
@@ -1306,7 +1375,7 @@ class TransponderInfo(Converter, object):
 
 
 class ServiceOrbitalPosition(Converter, object):
-	"""Locul de unde vine canalul: pozitia satelitului, la cablu si terestru felul, in limba receptorului; la un flux, nimic."""
+	"""Channel source: satellite position, or type for cable/terrestrial, in the receiver's language; empty for a stream."""
 
 	def __init__(self, arg):
 		Converter.__init__(self, arg)
@@ -1323,7 +1392,7 @@ class ServiceOrbitalPosition(Converter, object):
 
 
 class RotorPosition(Poll, Converter, object):
-	"""Pozitia la care a ajuns ultima data motorul antenei; nimic fara motor."""
+	"""Last position reached by the antenna motor; empty if no motor."""
 
 	def __init__(self, arg):
 		Converter.__init__(self, arg)
@@ -1351,9 +1420,9 @@ class RotorPosition(Poll, Converter, object):
 
 
 def _clientiFlux():
-	"""[(adresa, referinta, cum se arata, cu codorul)]: clientii din retea ai serverului de flux de pe 8001 si telefoanele cu
-	transcodare pe 8002 (enigma.eStreamServer, pus de HdsEnigmaCompat), apoi cei care vad un canal in browser (transmisia in
-	retea a imaginii, Components/HdsTransmisie.py, aratati cu numele browserului)."""
+	"""[(address, reference, display_name, encoder)]: network clients of the stream server on 8001 and phones with transcoding
+	on 8002 (enigma.eStreamServer, added by HdsEnigmaCompat), then those viewing a channel in a browser (image network
+	streaming, Components/HdsTransmisie.py, shown with the browser name)."""
 	import sys
 	rez = []
 	server = getattr(sys.modules.get("enigma"), "eStreamServer", None)
@@ -1374,7 +1443,7 @@ def _clientiFlux():
 
 
 def _clienti():
-	"""Numele de aratat, fara dubluri (ce dadea convertorul inainte de tipurile OE-Alliance)."""
+	"""Display name, without duplicates (what the converter provided before OE-Alliance types)."""
 	rez = []
 	for _adresa, _ref, nume, _codor in _clientiFlux():
 		if nume and nume not in rez:
@@ -1390,12 +1459,12 @@ def _numeCanal(ref):
 		return _("necunoscut")
 
 
-_NUME_ADRESE = {}   # adresa -> numele din DNS (sau adresa, cand nu are), cautat o data, pe un fir separat
+_NUME_ADRESE = {}   # address -> DNS name (or address if none), looked up once on a separate thread.
 _CAUTATE = set()
 
 
 def _numeAdresei(adresa):
-	"""Numele unei adrese pentru INFO_RESOLVE, fara sa astepte firul enigma2: pana vine numele se arata adresa."""
+	"""Name of an address for INFO_RESOLVE, without waiting for the enigma2 thread: shows the address until the name arrives."""
 	nume = _NUME_ADRESE.get(adresa)
 	if nume is not None:
 		return nume
@@ -1416,12 +1485,12 @@ def _numeAdresei(adresa):
 
 
 class ClientsStreaming(Poll, Converter, object):
-	"""Cine primeste acum un canal prin receptor: clientii serverului de flux de pe 8001 (VLC, Kodi, telefonul, alt receptor)
-	si cei care vad un canal in browser. Tipurile convertorului OE-Alliance cu acelasi nume (REF, IP, NAME, ENCODER, NUMBER,
-	SHORT_ALL, ALL, INFO, INFO_RESOLVE, INFO_RESOLVE_SHORT, EXTRA_INFO, DATA), ca temele scrise pentru el sa arate la fel;
-	fara tip (sau cu altul): numele clientilor, despartite prin virgula, ca pana acum. Codorul e Da numai la telefoanele cu
-	transcodare pe 8002 (Vu+ cu codor). Numele adreselor (INFO_RESOLVE) se cauta pe un fir separat: un DNS care nu raspunde
-	nu tine ecranul."""
+	"""Current channel viewers: stream server clients on 8001 (VLC, Kodi, phone, other receiver) and browser viewers.
+	OE-Alliance converter types with the same name (REF, IP, NAME, ENCODER, NUMBER, SHORT_ALL, ALL, INFO, INFO_RESOLVE,
+	INFO_RESOLVE_SHORT, EXTRA_INFO, DATA) ensure skins look consistent; without a type (or with another): client
+	names, comma-separated, as before. Encoder is "Yes" only for phones with transcoding on 8002 (Vu+ with
+	encoder). Address names (INFO_RESOLVE) are looked up on a separate thread: a non-responsive DNS will not freeze
+	the screen."""
 
 	TIPURI = ("REF", "IP", "NAME", "ENCODER", "NUMBER", "SHORT_ALL", "ALL", "INFO", "INFO_RESOLVE", "INFO_RESOLVE_SHORT",
 		"EXTRA_INFO", "DATA")
@@ -1480,7 +1549,7 @@ class ClientsStreaming(Poll, Converter, object):
 
 
 class CryptoInfo(Poll, Converter, object):
-	"""Cum se decodeaza canalul redat: sistemul, CAID-ul, timpul, din ce stie imaginea dupa ultima decodare; nimic pe un canal necriptat."""
+	"""Decoding info for the played channel: system, CAID, time, based on the image's last decoding; empty for an unencrypted channel."""
 
 	def __init__(self, arg):
 		Converter.__init__(self, arg)
@@ -1522,7 +1591,7 @@ class CryptoInfo(Poll, Converter, object):
 
 
 class pCaidInfo2(Poll, Converter):
-	"""Sabloanele publice R/C/T folosesc numai raspunsul ECM valid al canalului."""
+	"""Public R/C/T templates use only the channel's valid ECM response."""
 	def __init__(self, arg):
 		Converter.__init__(self, arg)
 		Poll.__init__(self)
@@ -1567,7 +1636,7 @@ class pCaidInfo2(Poll, Converter):
 
 
 class MetrixHDChannelCryptoInfo(Poll, Converter):
-	"""Semnul sistemului oferit de PMT (Crypt) sau folosit la decodare (Ecm)."""
+	"""System sign provided by PMT (Crypt) or used for decoding (Ecm)."""
 	SISTEME = {"Beta": (0x1700, 0x17ff), "Ird": (0x0600, 0x06ff),
 		"Seca": (0x0100, 0x01ff), "Via": (0x0500, 0x05ff),
 		"Nagra": (0x1800, 0x18ff), "Nds": (0x0900, 0x09ff),
@@ -1603,7 +1672,7 @@ class MetrixHDChannelCryptoInfo(Poll, Converter):
 
 
 class pliCaidDisplay(MetrixHDChannelCryptoInfo):
-	"""Randul Default: sistemul, CAID-ul si timpul raspunsului canalului curent."""
+	"""Default row: system, CAID, and response time of the current channel."""
 
 	@cached
 	def getText(self):
@@ -1626,11 +1695,11 @@ class pliCaidDisplay(MetrixHDChannelCryptoInfo):
 
 
 class AXBlueCryptInfo(MetrixHDChannelCryptoInfo):
-	"""Aceeasi familie de semne PMT/ECM, cu numele cerut de XML."""
+	"""Same PMT/ECM sign family, with the name required by XML."""
 
 
 class PaxCaidDisplay(pliCaidDisplay):
-	"""Rezumatul real al sistemului si timpului ECM, cu PMT separat de ECM."""
+	"""Actual summary of system and ECM time, with PMT separated from ECM."""
 
 
 class AXBlueEmuInfo(Poll, Converter):
@@ -1697,7 +1766,7 @@ class AXBlueEmuInfo(Poll, Converter):
 
 
 class AXBlueCPUInfo(Poll, Converter):
-	"""Procente masurate intre doua citiri, total $0 si nucleele $1..$64."""
+	"""Percentages measured between two readings, total $0 and cores $1..$64."""
 	def __init__(self, arg):
 		Converter.__init__(self, arg)
 		Poll.__init__(self)
@@ -1745,7 +1814,19 @@ class AXBlueCPUInfo(Poll, Converter):
 
 
 class NitroCPU(AXBlueCPUInfo):
-	"""Sablonul cu procentul total si procentele nucleelor."""
+	"""Template with total percentage and core percentages."""
+
+
+class FNCpuUge(AXBlueCPUInfo):
+	"""The same CPU sample feeds both a label and a progress bar."""
+	range = 100
+
+	@cached
+	def getValue(self):
+		text = self.getText()
+		return int(text) if text.isdecimal() else 0
+
+	value = property(getValue)
 
 
 class AXBlueSTBinfo(Poll, Converter):
@@ -1769,7 +1850,7 @@ class AXBlueSTBinfo(Poll, Converter):
 
 
 class AXBlueBlinkingClock(Converter):
-	"""Activeaza Blink din ConditionalShowHide cand sursa are ceas."""
+	"""Activates Blink from ConditionalShowHide when the source has a clock."""
 	@cached
 	def getBoolean(self):
 		return getattr(self.source, "time", None) is not None
@@ -1778,7 +1859,7 @@ class AXBlueBlinkingClock(Converter):
 
 
 class HddState(Poll, Converter, object):
-	"""boolean: un disc din receptor se invarte acum; text gol (temele il folosesc ca semn)."""
+	"""boolean: a disk in the receiver is currently spinning; empty text (skins use it as a sign)."""
 
 	def __init__(self, arg):
 		Converter.__init__(self, arg)
@@ -1804,7 +1885,7 @@ class HddState(Poll, Converter, object):
 
 
 class HddSleepingState(HddState):
-	"""Adevarat cand exista discuri si toate sunt adormite; nu trezeste discurile."""
+	"""True when disks exist and all are idle; does not wake up disks."""
 	@cached
 	def getBoolean(self):
 		try:
@@ -1818,8 +1899,8 @@ class HddSleepingState(HddState):
 
 
 class VAudioInfo(Converter, object):
-	"""Sunetul canalului redat: descrierea pistei ascultate; AudioCodec = numele codecului, ca pe bara imaginii (pentru
-	randatorul AudioIcon, care cauta <codec>.png)."""
+	"""Audio of the played channel: description of the active track; AudioCodec = codec name, as on the image bar (for the
+	AudioIcon renderer, which looks for <codec>.png)."""
 
 	def __new__(cls, arg):
 		if str(arg or "").split(",")[0].strip() == "AudioCodec":
@@ -1844,19 +1925,23 @@ class VAudioInfo(Converter, object):
 	boolean = property(getBoolean)
 
 
+class XionHDFServiceInfo(ServiceInfo):
+	"""Video dimensions from the current service."""
+
+
 class VServiceInfo(ServiceInfo):
 	pass
 
 
-# FUR (16.11.2026): Fury-FHD 9.0 cere PumServiceInfos (SubtitlesAvailable pe bara si pe a doua bara: infobar3/4, secondinfobar3/4),
-# un convertor pe care nu-l aduce si care nu e in nicio imagine; aceleasi tipuri ca ServiceInfo, deci iconita subtitrarilor se vede
-# si omul nu mai primeste mesajul ca tema are elemente pe care receptorul nu le poate afisa (Wlad, forum 948, raportul 541919)
+# FUR (16.11.2026): Fury-FHD 9.0 requires PumServiceInfos (SubtitlesAvailable on the bar and second bar: infobar3/4, secondinfobar3/4),
+# a converter not included and not in any image; same types as ServiceInfo, so the subtitle icon is visible and the user
+# no longer gets a message that the skin has elements the receiver cannot display (Wlad, forum 948, report 541919).
 class PumServiceInfos(ServiceInfo):
 	pass
 
 
 class StreamInfo(Converter, object):
-	"""Felul serviciului: Stream pentru un flux, altfel gol; boolean: e flux."""
+	"""Service type: Stream for a stream, otherwise empty; boolean: is stream."""
 
 	def __init__(self, arg):
 		Converter.__init__(self, arg)
@@ -1888,8 +1973,41 @@ class StreamInfo(Converter, object):
 
 
 
+class Status(Converter):
+	"""Install screens use CurrentTime as a tick. Read only the active job in memory."""
+
+	@cached
+	def getText(self):
+		import sys
+		status = getattr(self.source, "status", None)
+		if isinstance(status, str):
+			return status
+		module = sys.modules.get("Components.HdsExtensiiLucru")
+		job = getattr(module, "STARE", {}).get("lucrare")
+		return job.titluLucru() if job and job.faza == "lucru" else ""
+
+	text = property(getText)
+
+
+class EGVpn(Poll, Converter):
+	"""Follow the image's VPN badge and its visibility preference."""
+
+	def __init__(self, arg):
+		Converter.__init__(self, arg)
+		Poll.__init__(self)
+		self.poll_interval = 3000
+		self.poll_enabled = True
+
+	@cached
+	def getBoolean(self):
+		from Components import HdsVpn
+		return HdsVpn.stareBara() == "pornit"
+
+	boolean = property(getBoolean)
+
+
 class RouteInfo(Poll, Converter):
-	"""Lan/Wifi: ruta folosita acum de nucleu, fara probe HTTP sau comenzi externe."""
+	"""Lan/Wifi: route currently used by the kernel, without HTTP probes or external commands."""
 	RADACINA = ""
 
 	def __init__(self, arg):
@@ -1906,7 +2024,7 @@ class RouteInfo(Poll, Converter):
 			return "", False, False
 		baza = self.RADACINA + SYS_NET + placa
 		wifi = os.path.exists(baza + "/wireless") or os.path.exists(baza + "/phy80211")
-		# O ruta VPN nu este o legatura Ethernet. Tipul ARPHRD_ETHER este 1.
+		# A VPN route is not an Ethernet link. ARPHRD_ETHER type is 1.
 		lan = not wifi and _fisier(self.RADACINA, SYS_NET + placa + "/type") == "1"
 		return placa, lan, wifi
 
@@ -1929,11 +2047,11 @@ class RouteInfo(Poll, Converter):
 
 
 class MXRouteInfo(RouteInfo):
-	"""Acelasi contract Lan/Wifi, cerut de variantele Maxy."""
+	"""Same Lan/Wifi contract, required by Maxy variants."""
 
 
 class VNetSpeedInfo(Poll, Converter, object):
-	"""Viteza retelei, din /proc/net/dev: RC primita, TM trimisa, pe interfata cu cel mai mult trafic."""
+	"""Network speed, from /proc/net/dev: RX received, TX transmitted, on the interface with the most traffic."""
 
 	def __init__(self, arg):
 		Converter.__init__(self, arg)
@@ -1968,7 +2086,7 @@ class VNetSpeedInfo(Poll, Converter, object):
 
 
 class CpuUsage(Poll, Converter, object):
-	"""Procesorul folosit, din /proc/stat; in text, $0 ia locul procentului."""
+	"""CPU usage, from /proc/stat; in text, $0 replaces the percentage."""
 
 	def __init__(self, arg):
 		Converter.__init__(self, arg)
@@ -1999,7 +2117,7 @@ class CpuUsage(Poll, Converter, object):
 
 
 class LayoutInfo(Poll, Converter, object):
-	"""Memoria, din /proc/meminfo: MemTotal, MemFree, SwapTotal, SwapFree."""
+	"""Memory, from /proc/meminfo: MemTotal, MemFree, SwapTotal, SwapFree."""
 
 	def __init__(self, arg):
 		Converter.__init__(self, arg)
@@ -2023,9 +2141,9 @@ class LayoutInfo(Poll, Converter, object):
 
 
 class PliExtraInfo(Poll, Converter, object):
-	"""Numele il cer in XML temele instalate de om, pe bara de informatii. Datele tehnice ale canalului redat, din convertorul imaginii
-	(aceleasi texte ca in barele imaginii, in limba receptorului). Un argument pe care nu il stim nu arata nimic. codec_data: numele
-	codecurilor dupa sVideoType, pentru fisierele aduse de teme care il citesc."""
+	"""Name requested in XML by user-installed skins on the infobar. Technical data of the played channel from the
+	image converter (same texts as image bars, in the receiver's language). An unknown argument shows nothing.
+	codec_data: codec names from sVideoType, for skin files that read it."""
 
 	codec_data = {-1: "N/A", 0: "MPEG2", 1: "AVC", 2: "H263", 3: "VC1", 4: "MPEG4-VC", 5: "VC1-SM", 6: "MPEG1", 7: "HEVC", 8: "VP8", 9: "VP9", 10: "XVID", 11: "N/A 11",
 		12: "N/A 12", 13: "DIVX 3.11", 14: "DIVX 4", 15: "DIVX 5", 16: "AVS", 17: "N/A 17", 18: "VP6", 19: "N/A 19", 20: "N/A 20", 21: "SPARK"}
@@ -2035,8 +2153,8 @@ class PliExtraInfo(Poll, Converter, object):
 		"Modulation": "Modulation", "OrbitalPosition": "OrbitalPosition", "TunerSystem": "System", "TunerType": "ReceptionType",
 		"ProviderName": "Provider", "PIDInfo": "Pids", "TransponderInfo": "TechLeft", "CryptoNameCaid": "CryptoBar", "CryptoInfo": "CryptoBar",
 		"CryptoSpecial": "CryptoBar", "ResolutionString": "ResolutionString", "All": "All", "ServiceInfo": "ServiceInfo", "CryptoBar": "CryptoBar",
-		# 11.11.2026: randul transponderului (doua randuri in alte imagini; la noi randul tehnic al barei), pozitia sau sistemul,
-		# referinta si campurile transponderului cu numele lor lungi
+		# 11.11.2026: transponder row (two rows in other images; here the technical bar row), position or system,
+		# reference and transponder fields with their long names.
 		"TransponderInfo2line": "TechLeft", "OrbitalPositionOrTunerSystem": "OrbitalPosition", "ServiceRef": "Reference",
 		"TransponderFrequency": "Frequency", "TransponderPolarization": "Polarization", "TransponderSymbolRate": "SymbolRate",
 		"TransponderModulation": "Modulation", "TransponderFEC": "Fec",
@@ -2051,7 +2169,7 @@ class PliExtraInfo(Poll, Converter, object):
 
 
 class AnalogClock(Converter, object):
-	"""Pentru acele de ceas desenate (randatorul AnalogClockLCD): "NN,hour" (pozitia acului orelor, 0-59), "NN,min", "NN,sec"."""
+	"""For drawn clock hands (AnalogClockLCD renderer): "NN,hour" (hour hand position, 0-59), "NN,min", "NN,sec"."""
 
 	def __init__(self, arg):
 		Converter.__init__(self, arg)
@@ -2075,8 +2193,8 @@ class AnalogClock(Converter, object):
 
 
 class ConfigEntryTestVisible(Converter, object):
-	"""Ca ConfigEntryTest ("config.cheie,valoare[,Invert][,CheckSourceBoolean]": setarea are valoarea), dar arata sau ascunde
-	elementele de dupa el dupa raspuns; restul se cere sursei. Setarile se citesc abia la prima intrebare."""
+	"""Like ConfigEntryTest ("config.key,value[,Invert][,CheckSourceBoolean]": setting has the value), but shows or hides elements after
+	it based on the response; the rest is requested from the source. Settings are read only at the first query."""
 
 	def __init__(self, arg):
 		Converter.__init__(self, arg)
@@ -2122,8 +2240,8 @@ class ConfigEntryTestVisible(Converter, object):
 
 
 class ConverterRotator(Poll, Converter, object):
-	"""Textele convertoarelor puse inaintea lui, pe rand, fiecare socotit din sursa de la capatul lantului; argumentul = secundele
-	dintre doua texte (implicit 10)."""
+	"""Texts of converters placed before it, in order, each calculated from the source at the end of the chain; argument = seconds
+	between two texts (default 10)."""
 
 	def __init__(self, arg):
 		Poll.__init__(self)
@@ -2170,7 +2288,7 @@ class ConverterRotator(Poll, Converter, object):
 
 
 class MetrixMenuDescription(Converter):
-	"""Textul descrierii meniului, furnizat deja de sursa ecranului."""
+	"""Menu description text, already provided by the screen source."""
 	@cached
 	def getText(self):
 		text = getattr(self.source, "text", "")
@@ -2180,7 +2298,7 @@ class MetrixMenuDescription(Converter):
 
 
 class TextCase(Converter, object):
-	"""Textul sursei cu litere mari (implicit) sau mici (ToLower)."""
+	"""Source text in uppercase (default) or lowercase (ToLower)."""
 
 	def __init__(self, arg):
 		Converter.__init__(self, arg)
@@ -2195,9 +2313,9 @@ class TextCase(Converter, object):
 
 
 class ConditionalShowHide(_ConditionalShowHide):
-	# Intre un convertor cu text sau valoare si un Label / Progress: textul, valoarea si intervalul vin de la convertorul
-	# de dinainte. Numai dupa ce un element de dupa le-a cerut (hdsTrece) primeste si schimbarile, ca sa le citeasca iar
-	# (trimiterea o face convertorul imaginii, din 11.11.2026 la fel pentru orice nume cerut sursei).
+	# Between a converter with text or value and a Label / Progress: text, value, and range come from the previous converter.
+	# Only after a subsequent element requests them (hdsTrece) does it receive changes to re-read them (sending is done
+	# by the image converter, since 11.11.2026, the same for any name requested from the source).
 
 	@property
 	def text(self):
@@ -2220,7 +2338,7 @@ class ConditionalShowHide(_ConditionalShowHide):
 
 
 class FrontendInfo(_FrontendInfo):
-	"""boolean si pentru semnal (SNR, AGC: adevarat cand se stie valoarea), text gol la lock si tipul STRING (tunerul folosit)."""
+	"""boolean also for signal (SNR, AGC: true when value is known), empty text on lock and STRING type (tuner used)."""
 
 	def __init__(self, type):
 		nume = (type or "").split(",")[0].strip()
@@ -2252,7 +2370,7 @@ class FrontendInfo(_FrontendInfo):
 
 
 class _FactorSkin(float):
-	"""f din sabloanele temelor: inmultit sau impartit cu un numar da un numar intreg (trunchiat)"""
+	"""f in skin templates: multiplied or divided by a number gives an integer (truncated)."""
 	def __mul__(self, alt):
 		return int(float(self) * alt) if isinstance(alt, (int, float)) else NotImplemented
 	__rmul__ = __mul__
@@ -2266,9 +2384,9 @@ _NUME_BT = ("BT_SCALE", "BT_KEEP_ASPECT_RATIO", "BT_HALIGN_LEFT", "BT_HALIGN_CEN
 
 
 class TemplatedMultiContent(_TemplatedMultiContent):
-	"""Sablonul cu numele lui TemplatedMultiContent al imaginii, plus f (factorul temei: "pos=(15*f, 13*f)", "itemHeight": 55*f;
-	f*N da un numar intreg, ca pozitiile listei), BT_*, RT_ELLIPSIS si RT_BLEND. Inaltimea si sablonul implicit se pot da numai
-	in "templates": {"default": (inaltime, [...])}."""
+	"""Template with the image's TemplatedMultiContent name, plus f (skin factor: "pos=(15*f, 13*f)", "itemHeight": 55*f; f*N
+	gives an integer, like list positions), BT_*, RT_ELLIPSIS and RT_BLEND. Height and default template can only be given
+	in "templates": {"default": (height, [...])}."""
 
 	def __init__(self, args):
 		StringList.__init__(self, args)
@@ -2296,9 +2414,9 @@ class TemplatedMultiContent(_TemplatedMultiContent):
 
 	def changed(self, what):
 		_TemplatedMultiContent.changed(self, what)
-		# o coloana pe care sablonul temei o deseneaza ca poza, dar la noi tine altceva (meniul: in OE-Alliance poza intrarii e
-		# a doua coloana, la noi functia): randul s-ar opri la ea (elistboxcontent.cpp, „get pixmap failed”) si textul de dupa
-		# n-ar mai aparea (Obsidian-FHD: meniul principal gol, 12.11.2026). Coloana se da goala (None), restul randului ramane.
+		# A column that the skin template draws as a pixmap, but here holds something else (menu: in OE-Alliance the entry pixmap is the
+		# second column, here the function): the row would stop at it (elistboxcontent.cpp, "get pixmap failed") and the subsequent text
+		# would not appear (Obsidian-FHD: main menu empty, 12.11.2026). The column is set to empty (None), the rest of the row remains.
 		if self.source and self.hdsPoze and not (what[0] == self.CHANGED_SPECIFIC and what[1] == "style"):
 			lista = faraPozeStraine(getattr(self.source, "list", None), self.hdsPoze)
 			self.hdsCopie = lista
@@ -2306,7 +2424,7 @@ class TemplatedMultiContent(_TemplatedMultiContent):
 				self.content.setList(lista)
 
 	def entry_changed(self, index):
-		# modifyEntry schimba lista sursei; copia data listei C++ se schimba si ea, pe acelasi loc, ca randul redesenat sa fie cel nou
+		# modifyEntry changes the source list; the C++ list data copy also changes, in the same place, so the redrawn row is the new one.
 		copie = getattr(self, "hdsCopie", None)
 		if copie is not None and self.source:
 			try:
@@ -2323,7 +2441,7 @@ def _ePoza(v):
 
 
 def indexuriPoze(sablon, tipuri):
-	"""Coloanele randului desenate ca poza in sablon (template si toate templates), ca numere."""
+	"""Row columns drawn as pixmaps in the template (template and all templates), as numbers."""
 	rez = set()
 	liste = [sablon.get("template")]
 	for v in (sablon.get("templates") or {}).values():
@@ -2337,7 +2455,7 @@ def indexuriPoze(sablon, tipuri):
 
 
 def faraPozeStraine(lista, poze, cate=5):
-	"""Lista cu None in coloanele de poza care in primele `cate` randuri tin altceva decat o poza; None cand lista e buna asa."""
+	"""List with None in the image columns that hold something other than an image in the first `cate` rows; None when the list is fine as is."""
 	if not lista or not poze:
 		return None
 	rele = set()
@@ -2350,16 +2468,16 @@ def faraPozeStraine(lista, poze, cate=5):
 
 
 # ---------------------------------------------------------------------------------------------------------- ReceiverInfo
-# Convertorul ReceiverInfo cerut de temele scrise pentru imaginile OE-Alliance (forumul 789: tema pe Vu+ Duo 4K nu arata HDD, USB, MMC;
-# lotul TOT, 12.11.2026). Cod nou, cu aceleasi argumente si aceleasi texte ca ReceiverInfo-urile aduse de teme (idee din convertoarele
-# GPL/CC0 ale temelor, de pilda oZeta): HddTemp, LoadAvg, MemTotal, MemFree, SwapTotal, SwapFree, UsbInfo, HddInfo, FlashInfo, MmcInfo,
-# cu Short sau Full; value/range in procente pentru bare. In plus fata de ele: discurile se gasesc si cand nu sunt montate fix in
-# /media/hdd, /media/usb, /media/mmc (imaginea le monteaza dupa eticheta), iar procentul e intreg.
+# Converter ReceiverInfo requested by themes written for OE-Alliance images (789 forum: theme on Vu+ Duo 4K does not show HDD, USB, MMC;
+# TOT batch, 12.11.2026). New code, with the same arguments and same texts as the ReceiverInfo-s brought by themes (idea from GPL/CC0
+# theme converters, e.g., oZeta): HddTemp, LoadAvg, MemTotal, MemFree, SwapTotal, SwapFree, UsbInfo, HddInfo, FlashInfo, MmcInfo, with
+# Short or Full; value/range in percent for bars. In addition to them: disks are found even when not mounted fixed in /media/hdd,
+# /media/usb, /media/mmc (the image mounts them by label), and the percentage is an integer.
 _UNITATI_RI = ("B", "KB", "MB", "GB", "TB", "PB", "EB")
 
 
 def _montari_ri():
-	"""[(dispozitiv, cale)] din /proc/mounts"""
+	"""[(device, path)] from /proc/mounts."""
 	rez = []
 	try:
 		with open("/proc/mounts") as f:
@@ -2404,7 +2522,7 @@ class ReceiverInfo(Poll, Converter, object):
 		self.poll_enabled = True
 
 	def _cale(self):
-		"""unde e montat discul cerut: locul obisnuit, apoi primul disc potrivit montat sub /media"""
+		"""Where the requested disk is mounted: usual location, then the first suitable disk mounted under /media."""
 		baza = self._CAI[self.type][0]
 		montari = _montari_ri()
 		cai = [c for _d, c in montari]
@@ -2460,7 +2578,7 @@ class ReceiverInfo(Poll, Converter, object):
 	range = 100
 
 	def getHddTemp(self):
-		# temperatura discului din nucleu (drivetemp, hwmon), fara programe in plus
+		# Disk temperature from the kernel (drivetemp, hwmon), without extra software.
 		try:
 			for d in sorted(os.listdir("/sys/class/hwmon")):
 				cale = os.path.join("/sys/class/hwmon", d)
@@ -2529,6 +2647,23 @@ class ReceiverInfo(Poll, Converter, object):
 			self.poll_enabled = True
 
 
+class FNCpiLayInfo(ReceiverInfo):
+	"""MemTotal exposes used RAM as a percentage for the progress bar."""
+
+
+class MetrixHDSTBinfo(ReceiverInfo):
+	"""Show only available flash space in the plugin action screen."""
+
+	@cached
+	def getText(self):
+		if self.converter_arguments == "FLASHfree":
+			total, _, free, _ = self.getDiskInfo("/")
+			return self.getSizeStr(free) if total else ""
+		return ReceiverInfo.getText(self)
+
+	text = property(getText)
+
+
 class AXBlueReceiverInfo(ReceiverInfo):
 	def __init__(self, arg):
 		parti = [x.strip() for x in str(arg or "").split(",")]
@@ -2563,7 +2698,7 @@ class NitroFHDReceiverInfo(AXBlueReceiverInfo):
 
 
 class NitroSpace(ReceiverInfo):
-	"""Spatiu real; discurile, inclusiv NFS/CIFS, se masoara numai in fundal."""
+	"""Actual space; disks, including NFS/CIFS, are measured only in the background."""
 	_DISCURI = {"FlashInfo": "Flash", "HDDSpace": "HDD", "USBSpace": "USB", "NetSpace": "Net"}
 
 	def __init__(self, arg):
@@ -2648,7 +2783,7 @@ class NitroExtra(Poll, Converter):
 
 
 class FhromaExtra(Poll, Converter):
-	"""Date de sistem cerute de Cobalt, pe citirile proprii ale imaginii."""
+	"""System data requested by Cobalt, based on the image's own readings."""
 	_MODURI = {x.lower(): x for x in ("CPULoad", "CPUSpeed", "Temperature", "FanSpeed", "HDDTemp")}
 
 	@classmethod
@@ -2662,8 +2797,8 @@ class FhromaExtra(Poll, Converter):
 			return "CPU" if len(text) <= 256 else None
 		fel = cls._MODURI.get(text.lower())
 		if fel is None and len(text) <= 256:
-			# JRZ0112C 618bebaf (CobaltFHD, ustym4kpro): contractul temei cauta cuvantul in tot argumentul ("CPULoad:",
-			# "Temperature CPU"), in aceasta ordine; fara el, fisierul temei (cel cu AttributeError) facea elementul.
+			# JRZ0112C 618bebaf (CobaltFHD, ustym4kpro): skin contract searches for the word in the entire argument ("CPULoad:",
+			# "Temperature CPU"), in this order; without it, the skin file (the one with AttributeError) created the element.
 			for cuvant in ("CPULoad", "CPUSpeed", "Temperature", "HDDTemp", "FanSpeed"):
 				if cuvant in text:
 					return cuvant
@@ -2754,20 +2889,20 @@ class NitroTemp(Poll, Converter):
 	text = property(getText)
 
 
-# ---------------------------------------------------------------- YWeather (agentul TM, 12.11.2026)
+# ---------------------------------------------------------------- YWeather (TM agent, 12.11.2026)
 
-# YWeather: cod nou, cu aceleasi argumente ca convertorul YWeather pe care il cer temele (city, country, direction, speed, humidity,
-# visibility, pressure, pressurenm, text, temp, picon, text2..text5, templow2..5, temphigh2..5, day2..5, date2..5, picon2..5). Cel
-# vechi citea un serviciu de vreme inchis din 2019; aici datele vin din vremea imaginii (Components/HdsVremea.py: orasul ales in
-# setarile vremii, Open-Meteo). picon* da codul de stare in forma pe care o asteapta pozele temelor (32 soare, 26 noros... 3200 =
-# necunoscut). Ce nu stim (vant, umiditate, presiune, vizibilitate, tara, zilele 4 si 5) ramane "N/A", ca la cel vechi fara date.
-# Ziua a doua = maine, a treia = poimaine (ca in prognoza veche, unde prima zi era azi).
+# YWeather: new code, with the same arguments as the YWeather converter requested by skins (city, country, direction, speed, humidity,
+# visibility, pressure, pressurenm, text, temp, picon, text2..text5, templow2..5, temphigh2..5, day2..5, date2..5, picon2..5). The old one
+# read a weather service closed since 2019; here data comes from the image weather (Components/HdsVremea.py: city chosen in weather
+# settings, Open-Meteo). picon* gives the status code in the format expected by skin pixmaps (32 sun, 26 cloudy... 3200 = unknown). What
+# we don't know (wind, humidity, pressure, visibility, country, days 4 and 5) remains "N/A", like the old one without data. Second day =
+# tomorrow, third = day after tomorrow (like the old forecast, where the first day was today).
 _YW_NA = "N/A"
 _YW_ZILE = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 
 def _ywT(text):
-	"""traducerea interfetei (builtins._ pus de enigma2); pe PC textul neschimbat"""
+	"""Interface translation (builtins._ added by enigma2); on PC text remains unchanged."""
 	import builtins
 	f = getattr(builtins, "_", None)
 	try:
@@ -2777,7 +2912,7 @@ def _ywT(text):
 
 
 def _ywCod(cod, noapte=False):
-	"""codul de stare WMO (Open-Meteo) -> codul pozelor temelor YWeather"""
+	"""WMO status code (Open-Meteo) -> YWeather skin icon code"""
 	if cod is None:
 		return "3200"
 	if cod == 0:
@@ -2804,7 +2939,7 @@ class YWeather(Poll, Converter, object):
 		Converter.__init__(self, type)
 		Poll.__init__(self)
 		self.type = (type or "").strip()
-		self.poll_interval = 60000          # vremea imaginii se citeste pe un fir; dupa sosire se vede la urmatorul pas
+		self.poll_interval = 60000          # Image weather is read on a thread; after arrival it is visible at the next step.
 		self.poll_enabled = True
 
 	def _date(self):
@@ -2891,8 +3026,8 @@ class YWeather(Poll, Converter, object):
 
 
 def sablonCurat(sablon):
-	"""Dictionarul sablonului, cu "template" si "itemHeight" puse din "templates" cand lipsesc. ValueError, cu ce lipseste, cand
-	nu se poate face o lista din el."""
+	"""Template dictionary, with "template" and "itemHeight" set from "templates" when missing. ValueError, with what is missing, when
+	a list cannot be created from it."""
 	if not isinstance(sablon, dict):
 		raise ValueError("sablonul nu e un dictionar")
 	if "fonts" not in sablon:
@@ -2914,12 +3049,13 @@ def sablonCurat(sablon):
 	return sablon
 
 
-_CLASE_AMANATE = ('SCServicePosition', 'TunerInfo', 'RdsInfo', 'MovieInfo') + ("ExtraInfo", "AglareServiceInfoEX", "NitroBase", "AccesTema", "NitroAccess", "E2MDBEventInfo", "qatAccess", "qatEcmInfo", "eCryptoInfo")
+_CLASE_AMANATE = ('SCServicePosition', 'TunerInfo', 'RdsInfo', 'MovieInfo') + ("ExtraInfo", "AglareServiceInfoEX", "NitroBase", "AccesTema", "CaidInfo2", "NitroAccess", "E2MDBEventInfo", "qatAccess", "qatEcmInfo", "eCryptoInfo")
+_CLASE_AMANATE += ("EMCServiceTime", "EMCMovieInfo", "MetrixHDServiceTime")
 _lacatClase = _RLock()
 
 
 class MMTemp(NitroExtra):
-	"""Date de sistem si adresa locala, din furnizorii proprii ai imaginii."""
+	"""System data and local address, from the image's own providers."""
 	def __init__(self, argument):
 		NitroExtra.__init__(self, argument)
 		self._gol = self._inchis = False
@@ -2947,21 +3083,21 @@ class MMTemp(NitroExtra):
 
 
 class qatServiceName2(RaedQuickServName2):
-	"""Nume, referinte si sabloane de transponder pe metadatele serviciului."""
+	"""Name, references, and transponder templates on service metadata."""
 	def __init__(self, argument):
 		RaedQuickServName2.__init__(self, "AllReference" if argument == "AllRef" else argument)
 		self.converter_arguments = argument
 
 
 class qatReceiverInfo(NitroFHDReceiverInfo):
-	"""Memorie si discuri reale, inclusiv denumirile istorice Flesh/FleshInfo."""
+	"""Real memory and disks, including historical names Flesh/FleshInfo."""
 	def __init__(self, argument):
 		NitroFHDReceiverInfo.__init__(self, argument)
 		self.converter_arguments = argument
 
 
 class qatRouteInfo(RouteInfo):
-	"""Ruta implicita, cu distinctie intre Ethernet, Wi-Fi si PPP."""
+	"""Default route, with distinction between Ethernet, Wi-Fi, and PPP."""
 	@cached
 	def getBoolean(self):
 		if self.fel == "modem":
@@ -2972,7 +3108,7 @@ class qatRouteInfo(RouteInfo):
 
 
 class qatServiceInfoEX(Poll, PinguServiceInfo):
-	"""Datele serviciului si tipul receptiei, fara procese ori conexiuni de retea."""
+	"""Service data and reception type, without processes or network connections."""
 	_NATIVE = {"xres": "VideoWidth", "yres": "VideoHeight", "vpid": "VideoPid",
 		"apid": "AudioPid", "prcpid": "PcrPid", "pmtpid": "PmtPid", "txtpid": "TxtPid",
 		"tsid": "TsId", "onid": "OnId", "sid": "Sid", "fps": "Framerate", "tbps": "TransferBPS"}
@@ -3084,7 +3220,7 @@ class qatServiceInfoEX(Poll, PinguServiceInfo):
 
 
 def __getattr__(nume):
-	"""Un ceas sau un titlu nu incarca motorul altui tip de convertor."""
+	"""A clock or title does not load the engine of another converter type."""
 	if nume not in _CLASE_AMANATE:
 		raise AttributeError(nume)
 	with _lacatClase:
@@ -3093,7 +3229,7 @@ def __getattr__(nume):
 		if nume == "RdsInfo":
 			from Components.Converter.RdsInfo import RdsInfo as _RdsInfo
 			class RdsInfo(_RdsInfo):
-				"""Textul radio si piesa numai cand emisiunea nu are nume (RadioTextIfNoEvent, RtpTextIfNoEvent)."""
+				"""Radio text and track only when the show has no name (RadioTextIfNoEvent, RtpTextIfNoEvent)."""
 
 				def __init__(self, type):
 					self.hdsFaraEmisiune = type in ("RadioTextIfNoEvent", "RtpTextIfNoEvent")
@@ -3115,10 +3251,20 @@ def __getattr__(nume):
 
 			RdsInfo.__qualname__ = "RdsInfo"
 			globals()[nume] = RdsInfo
+		elif nume in ("EMCMovieInfo", "EMCServiceTime", "MetrixHDServiceTime"):
+			# Recordings supply timestamps to a clock converter. Playback needs
+			# the formatted end time from the running seek position instead.
+			if nume == "EMCMovieInfo":
+				from Components.Converter.MovieInfo import MovieInfo as base
+			elif nume == "EMCServiceTime":
+				from Components.Converter.ServiceTime import ServiceTime as base
+			else:
+				from Components.Converter.ServicePosition import ServicePosition as base
+			globals()[nume] = type(nume, (base,), {"__module__": __name__})
 		elif nume == "MovieInfo":
 			from Components.Converter.MovieInfo import MovieInfo as _MovieInfo
 			class MovieInfo(_MovieInfo):
-				"""RecordServiceRef, Reference, Name, FullDescription si listele de campuri nu le are convertorul imaginii."""
+				"""RecordServiceRef, Reference, Name, FullDescription and field lists are not available in the image converter."""
 
 				def __init__(self, type):
 					a = (type or "").split(",")[0].strip()
@@ -3148,7 +3294,7 @@ def __getattr__(nume):
 							return (ev.getExtendedDescription() or ev.getShortDescription() or "") if ev else ""
 					except Exception:
 						return ""
-					# "x,RECSERVICE,...": numai numele canalului de pe care s-a inregistrat, pe care il stim sigur
+					# "x,RECSERVICE,...": only the name of the channel from which it was recorded, which we know for sure.
 					return _MovieInfo.getText(self)
 
 				text = property(getText)
@@ -3158,7 +3304,7 @@ def __getattr__(nume):
 		elif nume == "TunerInfo":
 			from Components.Converter.TunerInfo import TunerInfo as _TunerInfo
 			class TunerInfo(_TunerInfo):
-				"""TunerAvailable: cati tuneri are receptorul."""
+				"""TunerAvailable: how many tuners the receiver has."""
 
 				def __init__(self, type):
 					self.hdsTuneri = type == "TunerAvailable"
@@ -3188,8 +3334,8 @@ def __getattr__(nume):
 		elif nume == "SCServicePosition":
 			from Components.Converter.ServicePosition import ServicePosition as _ServicePosition
 			class SCServicePosition(_ServicePosition):
-				"""Pozitia redarii, ca ServicePosition (Length, Position, Remaining, Gauge, EndTime, cu Negate, Detailed, ShowHours,
-				ShowNoSeconds); textul se reciteste o data pe secunda."""
+				"""Playback position, as ServicePosition (Length, Position, Remaining, Gauge, EndTime, with Negate, Detailed, ShowHours,
+				ShowNoSeconds); text is re-read once per second."""
 
 				def __init__(self, type):
 					_ServicePosition.__init__(self, type)
@@ -3201,7 +3347,7 @@ def __getattr__(nume):
 		elif nume in ("ExtraInfo", "AglareServiceInfoEX", "NitroBase"):
 			from Components.Converter.HdsInfo import HdsInfo as _HdsInfo
 			class AglareServiceInfoEX(_HdsInfo):
-				"""Informatiile media ale temei din aceleasi date ca bara imaginii."""
+				"""Skin media information from the same data as the image bar."""
 				def __init__(self, arg):
 					if arg in ("MediaInfoShort", "MediaInfo"):
 						_HdsInfo.__init__(self, "Video,Short" if arg == "MediaInfoShort" else "Video")
@@ -3213,7 +3359,7 @@ def __getattr__(nume):
 				def __init__(self, arg):
 					_HdsInfo.__init__(self, "Pids" if arg == "PidInfo" else arg)
 			class ExtraInfo(_HdsInfo):
-				"""Rezolutia serviciului, ceruta de panourile playerului temelor externe."""
+				"""Service resolution, required by external skin player panels."""
 
 				def __init__(self, argument):
 					if argument != "ResolutionString":
@@ -3224,12 +3370,14 @@ def __getattr__(nume):
 			for clasa in (ExtraInfo, AglareServiceInfoEX, NitroBase):
 				clasa.__qualname__ = clasa.__name__
 				globals()[clasa.__name__] = clasa
-		elif nume in ("AccesTema", "NitroAccess", "qatAccess", "qatEcmInfo", "eCryptoInfo"):
+		elif nume in ("AccesTema", "CaidInfo2", "NitroAccess", "qatAccess", "qatEcmInfo", "eCryptoInfo"):
 			from Components.Converter.HdsAccesTema import AccesTema
+			class CaidInfo2(AccesTema):
+				"""The Net icon follows the validated current service, including clear events."""
 			class NitroAccess(AccesTema):
-				"""Indicatoare Nitro pe motorul propriu al imaginii."""
+				"""Nitro indicators on the image's own engine."""
 			class qatAccess(AccesTema):
-				"""Indicatoarele temei folosesc PMT/ECM validate si politica imaginii."""
+				"""Skin indicators use validated PMT/ECM and image policy."""
 				@cached
 				def getText(self):
 					if self.fel == "Address":
@@ -3241,7 +3389,7 @@ def __getattr__(nume):
 
 
 			class qatEcmInfo(qatAccess):
-				"""PID-uri si acces din serviciul curent, fara citirea bruta a fisierului ECM."""
+				"""PIDs and access from the current service, without raw ECM file reading."""
 				_MODURI = {"activecaid": "CaID", "caids": "CaidInfo", "txtcaid": "CasInfo",
 					"ecmfile": "EcmInfo", "emuname": "CamName", "pids": "pids",
 					"vtype": "vtype", "bitrate": "bitrate"}
@@ -3274,7 +3422,7 @@ def __getattr__(nume):
 
 
 			class eCryptoInfo(AccesTema):
-				"""Rezumatul ECM public al temei, pe canalul validat si alegerea utilizatorului."""
+				"""Public ECM summary of the skin, on the validated channel and user choice."""
 				def __init__(self, argument):
 					AccesTema.__init__(self, "EcmInfo")
 					self._ecmCamp = str(argument or "")
@@ -3301,14 +3449,14 @@ def __getattr__(nume):
 					return self.ecmfile().get(self._ecmCamp, "")
 
 				text = property(getText)
-			for clasa in (NitroAccess, qatAccess, qatEcmInfo, eCryptoInfo):
+			for clasa in (CaidInfo2, NitroAccess, qatAccess, qatEcmInfo, eCryptoInfo):
 				clasa.__qualname__ = clasa.__name__
 				globals()[clasa.__name__] = clasa
 			globals()["AccesTema"] = AccesTema
 		else:
 			from Components.Converter.HdsMetadateEvent import E2MDBEventInfo as _MetadateEvent
 			class E2MDBEventInfo(_MetadateEvent):
-				"""Metadate ale temei din furnizorii proprii ai imaginii."""
+				"""Skin metadata from the image's own providers."""
 			E2MDBEventInfo.__qualname__ = "E2MDBEventInfo"
 			globals()[nume] = E2MDBEventInfo
 		return globals()[nume]

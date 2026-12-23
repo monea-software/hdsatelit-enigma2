@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-# Ecranul si oferta dupa asistent folosesc motorul comun cu pagina web.
+# The screen and the offer after the assistant use the common engine with the web page.
 from Components import HdsParteaDoua as P
 from Components.ActionMap import ActionMap
 from Components.Label import Label
@@ -32,8 +32,8 @@ class HdsParteaDoua(Screen):
 			"cancel": self.close, "red": self.close, "ok": self.porneste,
 			"green": self.porneste, "yellow": self.reciteste}, -1)
 		self.ceas = eTimer()
-		# callback.append, ca in restul imaginii: pe un SF8008 0.7.2 timeout.connect a dat „'eTimer' object has no attribute
-		# 'connect'” (raportul 530155, 09.11.2026)
+		# callback.append, like the rest of the image: on a SF8008 0.7.2 timeout.connect gave "'eTimer' object has no attribute
+		# 'connect'" (report 530155, 09.11.2026).
 		self.ceas.callback.append(self.arata)
 		self.onClose.append(self._inchide)
 		self.onLayoutFinish.append(self.arata)
@@ -92,7 +92,7 @@ class HdsParteaDoua(Screen):
 			return
 		if d.get("montat"):
 			return self._incepe(None)
-		# O comandă văzută pentru un stick nu poate porni pe altul după recitire.
+		# A command seen for one stick cannot start on another after re-reading.
 		unic = d.get("stick_unic")
 		if self._candidatDirect or unic:
 			if unic and self._candidatDirect and all(self._candidatDirect.get(k) == unic.get(k) for k in ("punct", "ident")):
@@ -126,7 +126,7 @@ _pornire = None
 
 
 def pornesteParteaDoua(session):
-	"""Chemata numai dupa deschiderea InfoBar, deci dupa ultimul asistent."""
+	"""Called only after opening InfoBar, so after the last assistant."""
 	global _pornire
 	if _pornire is not None:
 		return
@@ -135,7 +135,10 @@ def pornesteParteaDoua(session):
 	def verifica():
 		if cerere["terminat"]:
 			return
-		if getattr(getattr(session, "current_dialog", None), "__class__", type(None)).__name__ != "InfoBar":
+		# PRIM2212: from the decision of a restart until it is done, the question waits for the next boot
+		import sys
+		repornire = sys.modules.get("Components.HdsRepornireHotarata")
+		if (repornire is not None and repornire.hotarata()) or getattr(getattr(session, "current_dialog", None), "__class__", type(None)).__name__ != "InfoBar":
 			ceas.start(5000, True)
 			return
 		if not cerere["ocupat"]:

@@ -2,38 +2,38 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsMedia.py: fisierele pe care le arata playerul media (Plugins/Extensions/MediaPlayer) si vizualizatorul de poze
-# (Plugins/Extensions/PicturePlayer), intr-un singur loc pentru ecranele de pe televizor si pentru interfata web
-# (Plugins/Extensions/HdsWebControl/media_web.py, paginile /player si /photos).
+# HdsMedia.py: files shown by the media player (Plugins/Extensions/MediaPlayer) and the photo viewer
+# (Plugins/Extensions/PicturePlayer), in a single place for TV screens and the web interface
+# (Plugins/Extensions/HdsWebControl/media_web.py, pages /player and /photos).
 #
-# - Extensiile fiecarui ecran si modelul (regex) listei lui de fisiere: ecranele de pe televizor iau MODEL_PLAYER si
-#   MODEL_POZE de aici (aceleasi modele ca inainte, deci televizorul arata aceleasi fisiere). Pagina web foloseste
-#   aceleasi extensii, verificate pe terminatia numelui.
-# - Ordinea randurilor: cheieSortare, aceeasi ca Components/FileList.sortKey (fara mari si mici, fara diacritice).
-# - Radacinile pentru web: discurile montate (harddiskmanager.getMountedPartitions, ca lista de dispozitive de pe
-#   televizor), FARA memoria interna "/" si fara nimic din /etc, /home, /root, /proc, /dev, /sys, /tmp, /var, /usr,
-#   /bin, /sbin, /lib, /boot (pe televizor playerul arata si "Memoria interna"; din retea nu se ajunge acolo).
-# - caleSigura: paza unei cai venite din retea (fara "." si "..", os.path.realpath sub o radacina, deci o legatura
-#   simbolica ce iese afara e refuzata, numai extensiile ecranului).
-# - listeazaDosar: dosarele si fisierele unui dosar, ca lista de pe televizor (toate dosarele, fisierele cu extensia
-#   ecranului), cu marimea si data. Citeste discul: in interfata web ruleaza pe un fir separat.
-# - fisiereDeSters: ce sterge "delete file" din meniul playerului (MediaPlayer.deleteFile, offlineOperations ->
-#   deleteFromDisk din lib/service): o inregistrare .ts cu bucatile ei vechi (.001, .002 ...), .meta, .ap, .sc, .cuts si
-#   .eit (servicedvb.cpp, getListOfFilenames), orice alt fisier al playerului cu .cuts, semnele si locul unde ai ramas
-#   (servicemp3.cpp). Listele de redare (m3u, pls, e2pls) nu au stergere pe televizor ("You cannot delete this").
+# - Extensions of each screen and the model (regex) of its file list: TV screens take MODEL_PLAYER and
+#   MODEL_POZE from here (same models as before, so the TV shows the same files). The web page uses the
+#   same extensions, verified on the name suffix.
+# - Row order: cheieSortare, same as Components/FileList.sortKey (case-insensitive, no diacritics).
+# - Roots for web: mounted disks (harddiskmanager.getMountedPartitions, as a list of devices on the TV), WITHOUT
+#   internal memory "/" and nothing from /etc, /home, /root, /proc, /dev, /sys, /tmp, /var, /usr, /bin, /sbin,
+#   /lib, /boot (on the TV the player also shows "Internal memory"; it is not reachable from the network).
+# - caleSigura: guard for a path from the network (no "." and "..", os.path.realpath under a root, so a
+#   symbolic link exiting is refused, only screen extensions).
+# - listeazaDosar: folders and files of a folder, as a TV list (all folders, files with screen extension),
+#   with size and date. Reads disk: in web interface, runs on a separate thread.
+# - fisiereDeSters: what "delete file" from the player menu deletes (MediaPlayer.deleteFile, offlineOperations
+#   -> deleteFromDisk from lib/service): a .ts recording with its old pieces (.001, .002 ...), .meta, .ap, .sc, .cuts and
+#   .eit (servicedvb.cpp, getListOfFilenames), any other player file with .cuts, the marks and the place where you
+#   left off (servicemp3.cpp). Playlists (m3u, pls, e2pls) do not have deletion on TV ("You cannot delete this").
 #
-# Fisierul importa la incarcare numai os, stat si unicodedata: probele de pe PC il incarca fara receptor. Harddisk si
-# HdsNavigator se iau in functii.
+# The file imports only os, stat and unicodedata on load: PC tests load it without a receiver. Harddisk and HdsNavigator
+# are taken in functions.
 
 import os
 import stat
 from unicodedata import normalize, combining
 
-# playerul media: aceleasi extensii ca lista lui de pe televizor (m3u, pls si e2pls sunt liste de redare, tipul 4098)
+# media player: same extensions as its list on the TV (m3u, pls and e2pls are playlists, type 4098)
 EXTENSII_PLAYER = ("mp2", "mp3", "ogg", "ts", "wav", "wave", "m3u", "pls", "e2pls", "mpg", "mpeg", "vob", "avi", "divx",
 	"m4v", "mkv", "webm", "mka", "flv", "3gp", "ogv", "opus", "aac", "ac3", "dts", "mp4", "m4a", "dat", "flac", "mov", "m2ts")
 LISTE_REDARE = ("m3u", "pls", "e2pls")
-# vizualizatorul de poze
+# photo viewer
 EXTENSII_POZE = ("jpeg", "jpg", "jpe", "png", "bmp", "gif")
 TIPURI_POZE = {"jpeg": "image/jpeg", "jpg": "image/jpeg", "jpe": "image/jpeg", "png": "image/png", "bmp": "image/bmp",
 	"gif": "image/gif"}
@@ -41,29 +41,29 @@ TIPURI_POZE = {"jpeg": "image/jpeg", "jpg": "image/jpeg", "jpe": "image/jpeg", "
 MODEL_PLAYER = r"(?i)^.*\.(" + "|".join(EXTENSII_PLAYER) + ")"
 MODEL_POZE = r"(?i)^.*\.(" + "|".join(EXTENSII_POZE) + ")"
 
-# etichetele detaliilor unei poze (tasta INFO, Pic_Exif), dupa numele fisierului, in ordinea lui ePicLoad.getInfo
+# labels of picture details (INFO key, Pic_Exif), after the filename, in the order of ePicLoad.getInfo
 ETICHETE_EXIF = ("EXIF-Version:", "Make:", "Camera:", "Date/Time:", "Width / Height:", "Flash used:", "Orientation:",
 	"User Comments:", "Metering Mode:", "Exposure Program:", "Light Source:", "CompressedBitsPerPixel:",
 	"ISO Speed Rating:", "X-Resolution:", "Y-Resolution:", "Resolution Unit:", "Brightness:", "Exposure Time:",
 	"Exposure Bias:", "Distance:", "CCD-Width:", "ApertureFNumber:")
 
 MAX_CALE = 1024
-# intrari citite dintr-un dosar (un dosar urias nu tine firul la nesfarsit)
+# entries read from a folder (a huge folder does not hold the thread indefinitely)
 MAX_INTRARI = 5000
 
 INTERZISE = ("/etc", "/home", "/root", "/proc", "/dev", "/sys", "/tmp", "/var", "/usr", "/bin", "/sbin", "/lib", "/boot")
-# ordinea dispozitivelor, ca in lista de pe televizor (Components/FileList.STORAGE_ORDER)
+# device order, as in the list on the TV (Components/FileList.STORAGE_ORDER)
 ORDINE_DISPOZITIVE = {"usb": 0, "hdd": 1, "card": 2, "dvd": 3, "net": 4, "flash": 5}
 
 
 def extensie(nume):
-	"""Terminatia numelui (fara punct, cu litere mici), sau "" fara terminatie."""
+	"""Name suffix (without dot, lowercase), or "" without suffix."""
 	baza = os.path.basename(nume or "")
 	return baza.rsplit(".", 1)[-1].lower() if "." in baza else ""
 
 
 def cheieSortare(nume):
-	"""Ordinea randurilor, aceeasi ca Components/FileList.sortKey: fara mari si mici si fara diacritice."""
+	"""Row order, same as Components/FileList.sortKey: case-insensitive and no diacritics."""
 	return "".join(c for c in normalize("NFKD", nume) if not combining(c)).casefold()
 
 
@@ -72,13 +72,13 @@ def _parti(cale):
 
 
 def interzis(real):
-	"""True pentru o cale reala unde interfata web nu are ce cauta: radacina sistemului si dosarele lui."""
+	"""True for a real path where the web interface has no business: system root and its folders."""
 	if real == "/":
 		return True
 	for p in INTERZISE:
 		if real == p or real.startswith(p + "/"):
 			return True
-	# /run e al sistemului, afara de /run/media (unde se monteaza stickurile cu nume stabile in /media)
+	# /run is for the system, except /run/media (where sticks with stable names are mounted in /media)
 	return real.startswith("/run/") and not real.startswith("/run/media/")
 
 
@@ -88,9 +88,9 @@ def _partitii():
 
 
 def radacini(partitii=None, tabel=None):
-	"""Discurile din care interfata web poate alege: [{"cale", "real", "nume", "fel"}], in ordinea de pe televizor.
-	Fara memoria interna "/" si fara un loc al sistemului (INTERZISE); un disc vazut de doua ori (nume stabil si locul
-	real) apare o data."""
+	"""Disks from which the web interface can choose: [{"path", "real", "name", "type"}], in the order on the TV.
+	Without internal memory "/" and without a system location (FORBIDDEN); a disk seen twice (stable name and real
+	location) appears once."""
 	from Components.HdsNavigator import deviceKind, deviceName, readMountTable
 	if partitii is None:
 		partitii = _partitii()
@@ -120,7 +120,7 @@ def radacini(partitii=None, tabel=None):
 
 
 def radacinaPentru(real, rad):
-	"""Radacina (din `rad`) care tine calea reala `real`, sau None."""
+	"""Root (from `rad`) holding the real path `real`, or None."""
 	for r in rad:
 		if real == r["real"] or real.startswith(os.path.join(r["real"], "")):
 			return r
@@ -128,9 +128,9 @@ def radacinaPentru(real, rad):
 
 
 def caleSigura(cale, rad, extensii=None, dosar=False):
-	"""(cale, real) daca `cale` (cale pentru Python, venita din retea) e un fisier cu una din `extensii` (sau un dosar,
-	cu dosar=True) sub una din radacinile `rad`; altfel None. Fara "." si "..", calea reala (legaturile urmate) trebuie
-	sa ramana sub radacina, iar terminatia se cere si numelui cerut, si celui real."""
+	"""(path, real) if `cale` (Python path from network) is a file with one of `extensii` (or a folder, with folder=True)
+	under one of the `rad` roots; otherwise None. No "." and "..", the real path (followed links) must remain under
+	the root, and the suffix is required for both the requested and real name."""
 	if not cale or len(cale) > MAX_CALE or "\0" in cale or not os.path.isabs(cale):
 		return None
 	if any(x in (".", "..") for x in _parti(cale)):
@@ -149,10 +149,10 @@ def caleSigura(cale, rad, extensii=None, dosar=False):
 
 
 def listeazaDosar(dosar, extensii, rad=None):
-	"""(dosare, fisiere, taiat) din `dosar` (cale pentru Python): dosare = [(nume, cale)], fisiere = [(nume, cale, marime,
-	data)], fiecare in ordinea cheieSortare, ca lista de pe televizor: toate dosarele, fisierele cu una din `extensii`.
-	Cu `rad`, o legatura simbolica ce duce in afara radacinilor nu se arata. taiat = True daca dosarul are mai mult de
-	MAX_INTRARI intrari. None daca dosarul nu se poate citi."""
+	"""(folders, files, truncated) from `dosar` (Python path): folders = [(name, path)], files = [(name, path, size,
+	date)], each in cheieSortare order, like the TV list: all folders, files with one of `extensii`. With `rad`,
+	a symbolic link leading outside the roots is not shown. truncated = True if the folder has more than
+	MAX_INTRARI entries. None if the folder cannot be read."""
 	try:
 		nume = os.listdir(dosar)
 	except OSError:
@@ -182,17 +182,17 @@ def listeazaDosar(dosar, extensii, rad=None):
 	return dosare, fisiere, taiat
 
 
-# inregistrarile (serviciul DVB, lib/service/servicedvb.cpp): fisierele care pleaca odata cu ele
+# recordings (DVB service, lib/service/servicedvb.cpp): files that go with them
 EXTENSII_DVB = ("ts",)
 INSOTITE_DVB = (".meta", ".ap", ".sc", ".cuts", ".hdsdecodare")
-# bucatile vechi ale unei inregistrari impartite (enigma 1): cel mult atatea
+# old parts of a split recording (enigma 1): at most this many
 MAX_BUCATI = 999
 
 
 def fisiereDeSters(real):
-	"""Caile pe care le sterge televizorul pentru fisierul `real` (cale reala, deja verificata cu caleSigura), in
-	ordinea din lib/service, numai cele care exista: fisierul, apoi bucatile .001... (pana la prima lipsa), .meta, .ap,
-	.sc, .cuts, .hdsdecodare, .eit la o inregistrare .ts; fisierul si .cuts la celelalte. [] pentru o lista de redare."""
+	"""Paths the receiver deletes for file `real` (real path, already verified with caleSigura), in the order
+	from lib/service, only those that exist: the file, then .001 chunks... (up to the first missing one), .meta,
+	.ap, .sc, .cuts, .hdsdecoding, .eit for a .ts recording; the file and .cuts for others. [] for a playlist."""
 	ext = extensie(real)
 	if ext in LISTE_REDARE or not ext:
 		return []
@@ -211,8 +211,8 @@ def fisiereDeSters(real):
 
 
 def pozeDinDosar(dosar):
-	"""Caile pozelor dintr-un dosar, in ordinea listei de pe televizor (numai numele, fara sa citeasca fiecare fisier:
-	vizualizatorul sare singur peste ce nu e poza). [] daca dosarul nu se poate citi."""
+	"""Picture paths from a folder, in the order of the list on the TV (only names, without reading each file:
+	the viewer skips what is not a picture). [] if the folder cannot be read."""
 	try:
 		nume = os.listdir(dosar)
 	except OSError:

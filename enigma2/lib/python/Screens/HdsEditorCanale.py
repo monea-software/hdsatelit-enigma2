@@ -27,12 +27,12 @@ from Screens import HdsEditorCanaleLegatura as G
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textele din tabele se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_), no effect: table texts are translated upon use."""
 	return text
 
 
 def administreazaListeRetele(session):
-	"""Dosarele virtuale se ascund individual, separat de editarea buchetelor salvate."""
+	"""Virtual folders are hidden individually, separate from saved bouquet editing."""
 	from Components import HdsRetele as R
 	R.generatie()
 	ascunse = R.liste_ascunse()
@@ -60,15 +60,15 @@ TITLU = 'Editorul de canale'
 SURSE = ('toate', 'sateliti', 'furnizori', 'transpondere', 'buchete', 'cautare')
 NUME_SURSA = {'toate': N_('Toate canalele'), 'sateliti': N_('Sateliți'), 'furnizori': N_('Furnizori'), 'transpondere': N_('Transpondere'),
 	'buchete': N_('Buchete'), 'cautare': N_('Căutare')}
-# filtrele alese in sursa raman pentru urmatoarea deschidere a editorului (pana la repornirea interfetei)
+# filters selected in source remain for the next editor opening (until interface restart)
 _FILTRE_TINUTE = {}
-MAX_RANDURI_GATA = 400      # randurile tinute gata construite, pe coloana
-MAX_SIGLE = 240             # siglele (piconurile) mici tinute in memorie, decodate o data
-MAX_CAI_SIGLE = 4000        # caile siglelor gasite (sau lipsa lor), dupa referinta
+MAX_RANDURI_GATA = 400      # rows kept pre-built, per column
+MAX_SIGLE = 240             # small logos (picons) kept in memory, decoded once
+MAX_CAI_SIGLE = 4000        # paths of found logos (or their absence), by reference
 LITERE_SMS = ('0', '1', 'abc2', 'def3', 'ghi4', 'jkl5', 'mno6', 'pqrs7', 'tuv8', 'wxyz9')
-PAUZA_INDICIU_MS = 6000     # cat ramane un mesaj („Scos din buchet: ...”) in randul indiciului
-MARGINE_TRAS = 1            # la tras, randul de sus / de jos al listei deruleaza lista
-DX_NOU = 64                 # steagul canalului nou gasit la scanare (dxNewFound)
+PAUZA_INDICIU_MS = 6000     # how long a message ("Removed from bouquet: ...") remains in the hint row
+MARGINE_TRAS = 1            # on drag, top / bottom row of the list scrolls the list
+DX_NOU = 64                 # flag of the new channel found during scan (dxNewFound)
 
 CULORI = {
 	'text': ('hdsText', 0xF2F4F8),
@@ -95,7 +95,7 @@ def _jurnal(text):
 
 
 def _furnizorAratat(nume):
-	"""Numele furnizorului ca in lista "Furnizor" a listei de canale (Components/HdsFurnizori.py)."""
+	"""Provider name as in the "Provider" list of the channel list (Components/HdsFurnizori.py)."""
 	try:
 		from Components.HdsFurnizori import nume_aratat
 		return nume_aratat(nume)
@@ -104,7 +104,7 @@ def _furnizorAratat(nume):
 
 
 def _scrie(cale, date):
-	"""Fisierul scris intreg pe stick (.nou, apoi redenumit peste cel vechi). -> cale."""
+	"""File written entirely to stick (.new, then renamed over the old one). -> path."""
 	import os
 	nou = cale + '.nou'
 	with open(nou, 'wb') as f:
@@ -116,7 +116,7 @@ def _scrie(cale, date):
 
 
 def _numeFisier(nume):
-	"""Numele unui buchet ca nume de fisier (fara diacritice si semne): „Știri și sport” -> „Stiri_si_sport”."""
+	"""A bouquet name as a filename (without diacritics and signs): "Știri și sport" -> "Stiri_si_sport"."""
 	import re
 	import unicodedata
 	t = u''.join(c for c in unicodedata.normalize('NFKD', nume or u'') if not unicodedata.combining(c))
@@ -124,12 +124,12 @@ def _numeFisier(nume):
 
 
 def _ipReceptor():
-	"""Adresa receptorului in reteaua locala (pentru adresele m3u ale canalelor, serverul de flux de pe 8001)."""
+	"""Receiver address in local network (for m3u channel addresses, stream server on 8001)."""
 	import socket
 	try:
 		s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 		try:
-			s.connect(('10.255.255.255', 1))      # UDP: nimic nu pleaca, se alege numai interfata
+			s.connect(('10.255.255.255', 1))      # UDP: nothing leaves, only interface is selected
 			return s.getsockname()[0]
 		finally:
 			s.close()
@@ -158,8 +158,8 @@ def _factor():
 
 
 def _font(alias, nume, marime, inaltime):
-	"""(gFont, marimea, inaltimea randului) din aliasul skinului, altfel rezerva scalata; marimea textului
-	(skin._hds_scaleaza) se aplica la toate trei, ca la cautarea de canale."""
+	"""(gFont, size, row height) from skin alias, otherwise scaled reserve; text size
+	(skin._hds_scale) applies to all three, like in channel search."""
 	try:
 		import skin
 		scaleaza = getattr(skin, '_hds_scaleaza', int)
@@ -201,9 +201,9 @@ def _g(obj, nume, implicit=None):
 
 
 class TastaturiNucleu(object):
-	"""Ctrl si Shift apasate acum pe tastaturile puse in receptor, citite din nucleu (ioctl EVIOCGKEY pe dispozitivele
-	cu „kbd” din /proc/bus/input/devices; citirea nu ia tastele nimanui). -> multimea codurilor apasate dintre
-	MODIFICATORI, sau None cand nu e niciun dispozitiv de citit (emulatorul: atunci se tin minte apasarile)."""
+	"""Ctrl and Shift pressed now on keyboards connected to the receiver, read from kernel (ioctl EVIOCGKEY on devices
+	with "kbd" in /proc/bus/input/devices; reading does not take keys from anyone). -> set of pressed codes
+	among MODIFIERS, or None when there is no device to read (emulator: then presses are remembered)."""
 	MODIFICATORI = (29, 97, 42, 54)
 	OCTETI = 96
 
@@ -242,7 +242,7 @@ class TastaturiNucleu(object):
 			return None
 		import array
 		import fcntl
-		cerere = (2 << 30) | (self.OCTETI << 16) | (ord('E') << 8) | 0x18   # EVIOCGKEY(OCTETI)
+		cerere = (2 << 30) | (self.OCTETI << 16) | (ord('E') << 8) | 0x18   # EVIOCGKEY(BYTES)
 		apasate = set()
 		bune = 0
 		for fd in self.fd:
@@ -256,7 +256,7 @@ class TastaturiNucleu(object):
 				if buf[cod // 8] & (1 << (cod % 8)):
 					apasate.add(cod)
 		if not bune:
-			self.fd = []      # dispozitivele au disparut (scoase la cald): se cauta din nou peste 5 s
+			self.fd = []      # devices disappeared (hot-unplugged): searching again over 5 s
 			return None
 		return apasate
 
@@ -275,7 +275,7 @@ def _areLitere(nume):
 
 
 def _numeVazut(nume):
-	"""Numele gol sau numai din semne („.”, „-”) se arata ca sa se vada ce e (canalele de test)."""
+	"""Empty name or name with only signs (".", "-") is shown so it can be seen what it is (test channels)."""
 	if not (nume or '').strip():
 		return _('(fără nume)')
 	if not _areLitere(nume):
@@ -284,7 +284,7 @@ def _numeVazut(nume):
 
 
 def _cheieDinRef(ref):
-	"""Cheia (sid:ns:tsid:onid) a unei referinte de canal, ca in indexul cautarii; None cand nu e canal DVB."""
+	"""Key (sid:ns:tsid:onid) of a channel reference, as in search index; None when not a DVB channel."""
 	try:
 		from Components.HdsIndexCanale import cheie_din_ref
 		return cheie_din_ref(ref or '') or None
@@ -293,7 +293,7 @@ def _cheieDinRef(ref):
 
 
 def _cheieIndex(canal):
-	"""Cheia unui canal din indexul cautarii (aceeasi cu Serviciu.cheie a partii comune)."""
+	"""Key of a channel from search index (same as Service.key of common part)."""
 	try:
 		from Components.HdsIndexCanale import cheie_din_ref
 		k = cheie_din_ref(_g(canal, 'ref', ''))
@@ -305,20 +305,20 @@ def _cheieIndex(canal):
 
 
 class Sigle(object):
-	"""Siglele canalelor (piconurile) mici pe randurile editorului: aceeasi cautare ca pe televizor
-	(Components/Renderer/Picon.cauta_sigla: referinta, apoi tipul 1, la fluxuri partea DVB), cu setarea „Siglele
-	canalelor” (config.usage.hds_piconuri). Fisierele se decodeaza micsorate cu un singur ePicLoad, pe firul lui, una
-	dupa alta (coada), numai pentru randurile care se vad; ultimele raman in memorie (MAX_SIGLE). Cand vine una,
-	`ceas` (pornit scurt) redeseneaza listele o data pentru toate cele venite intre timp."""
+	"""Small channel logos (picons) on editor rows: same search as on TV (Components/Renderer/Picon.cauta_sigla:
+	reference, then type 1, for streams DVB part), with "Channel logos" setting (config.usage.hds_piconuri).
+	Files are decoded resized with a single ePicLoad, on its thread, one after another (queue), only
+	for visible rows; the last ones remain in memory (MAX_SIGLE). When one arrives, `ceas` (started
+	briefly) redraws lists once for all those arrived in the meantime."""
 
 	def __init__(self, latime, inaltime, ceas, incarcator, cauta):
 		self.latime, self.inaltime = latime, inaltime
 		self.ceas = ceas
 		self.incarcator = incarcator
-		self.cauta = cauta                  # ref -> calea siglei sau ''
-		self.cai = {}                       # ref -> cale sau ''
-		self.pix = {}                       # cale -> pixmap
-		self.rele = set()                   # caile care nu s-au putut decoda (nu se mai incearca)
+		self.cauta = cauta                  # ref -> logo path or ''
+		self.cai = {}                       # ref -> path or ''
+		self.pix = {}                       # path -> pixmap
+		self.rele = set()                   # paths that could not be decoded (no longer attempted)
 		self.ordine = []
 		self.coada = []
 		self.lucru = None
@@ -327,8 +327,8 @@ class Sigle(object):
 
 	@staticmethod
 	def porneste(inaltimeRand, ceas):
-		"""Sigle pentru randuri inalte de inaltimeRand px, sau None: setarea oprita, niciun dosar de sigle, sau fara
-		ePicLoad / fara intrarea de lista cu poza (alt nucleu)."""
+		"""Logos for high rows of inaltimeRand px, or None: setting off, no logo folder, or without ePicLoad
+		/ without list entry with picture (other kernel)."""
 		if MultiContentEntryPixmapAlphaBlend is None:
 			return None
 		try:
@@ -340,10 +340,10 @@ class Sigle(object):
 		if not sigle_pornite() or not dosare_sigle():
 			return None
 		inaltime = max(16, int(inaltimeRand * 0.78))
-		latime = int(round(inaltime * 5 / 3.0))     # piconurile au 5:3 (220x132)
+		latime = int(round(inaltime * 5 / 3.0))     # picons have 5:3 (220x132)
 		try:
 			incarcator = ePicLoad()
-			# latime, inaltime, aspectul (doua numere), memorie, felul micsorarii, fundal transparent
+			# width, height, aspect (two numbers), memory, resize type, transparent background
 			incarcator.setPara((latime, inaltime, 1, 1, False, 1, '#00000000'))
 		except Exception as e:
 			_jurnal('siglele: %r' % (e,))
@@ -357,7 +357,7 @@ class Sigle(object):
 			self._legatura = self.incarcator.PictureData.connect(self._gata)
 
 	def sigla(self, ref):
-		"""Pixmap-ul siglei, sau None (nu are sigla sau se decodeaza acum: randul se redeseneaza cand e gata)."""
+		"""Logo pixmap, or None (no logo or decoding now: row redraws when ready)."""
 		if not ref:
 			return None
 		cale = self.cai.get(ref)
@@ -380,7 +380,7 @@ class Sigle(object):
 
 	def _urmatoarea(self):
 		while self.coada and not self.oprit:
-			cale = self.coada.pop()            # ultima ceruta intai: randurile care se vad acum
+			cale = self.coada.pop()            # last requested first: rows visible now
 			self.lucru = cale
 			try:
 				if self.incarcator.startDecode(cale) == 0:
@@ -408,7 +408,7 @@ class Sigle(object):
 				self.ceas.start(80, True)
 		elif cale is not None:
 			self.rele.add(cale)
-		# coada lunga (o pagina noua): numai ultimele randuri cerute
+		# long queue (a new page): only last requested rows
 		del self.coada[:-2 * MAX_SIGLE]
 		self._urmatoarea()
 
@@ -418,7 +418,7 @@ class Sigle(object):
 		self.pix = {}
 
 	def uita(self):
-		"""Siglele tinute minte uitate (dupa o stergere de sigle de pe disc): se cauta si se decodeaza din nou."""
+		"""Forgotten cached logos (after deleting logos from disk): searched and decoded again."""
 		self.cai.clear()
 		self.pix.clear()
 		self.ordine = []
@@ -431,7 +431,7 @@ class Sigle(object):
 
 
 class HdsEditorCanale(Screen, HelpableScreen):
-	# rezerva pentru un skin fara acest ecran (skinul HDSatelit il are)
+	# reserve for a skin without this screen (HDSatelit skin has it)
 	skin = """
 	<screen name="HdsEditorCanale" position="center,center" size="1240,700" title="Editorul de canale">
 		<widget name="moduri" position="10,10" size="1220,36" itemHeight="36" selectionDisabled="1" scrollbarMode="showNever" transparent="0" zPosition="2" />
@@ -449,42 +449,42 @@ class HdsEditorCanale(Screen, HelpableScreen):
 	</screen>"""
 
 	def __init__(self, session, radio=False, buchetRef=None, canalRef=None, buchetNou=False):
-		"""buchetRef / canalRef: buchetul si canalul listei de canale de unde s-a deschis (editorul se deschide pe ele).
-		buchetNou (TODO 1904, „Creează buchet nou” din lista buchetelor): editorul se deschide direct pe filtre, apoi
-		cere numele (propus din filtre), salveaza si se inchide; buchetCreat = fisierul buchetului facut."""
+		"""buchetRef / canalRef: bouquet and channel of the channel list from where it was opened (editor opens on
+		them). buchetNou (TODO 1904, "Create new bouquet" from bouquet list): editor opens directly on filters, then
+		asks for name (proposed from filters), saves and closes; buchetCreat = created bouquet file."""
 		Screen.__init__(self, session)
 		HelpableScreen.__init__(self)
 		self.radio = bool(radio)
 		self.s = None
 		self.inchis = False
-		self.salvat = False                 # s-a salvat macar o data (lista de pe TV se improspateaza la iesire)
+		self.salvat = False                 # saved at least once (list on TV refreshes on exit)
 		self.focus = L.SURSA
 		self.mod = L.RASFOIRE
 		self.bife = {L.SURSA: L.Bife(), L.BUCHET: L.Bife()}
 		self.sursaFel = 'toate'
-		self.sursaDosar = None              # None sau (fel, cheie, nume): satelitul / furnizorul deschis in sursa
+		self.sursaDosar = None              # None or (type, key, name): satellite / provider opened in source
 		self.cautareText = ''
-		# filtrele (Components/HdsIndexCanale: {grup: set(valori)}, plus grupul editorului), ca la deschiderea de dinainte
+		# filters (Components/HdsIndexCanale: {group: set(values)}, plus editor group), as at previous opening
 		self.cautareSelectie = dict((g, set(v)) for g, v in (_FILTRE_TINUTE.get('sel') or {}).items())
-		self.inAsteptare = ''               # litera SMS inca neconfirmata
-		self.scrieText = False              # se scrie la tastatura in cautare (modul ASCII)
-		self.cale = []                      # [(buchet_id, nume)]: [] = lista buchetelor
-		self.mana = None                    # blocul tinut (MUTA / COPIAZA), vezi _ia
+		self.inAsteptare = ''               # SMS letter not yet confirmed
+		self.scrieText = False              # typing on keyboard in search (ASCII mode)
+		self.cale = []                      # [(buchet_id, name)]: [] = bouquet list
+		self.mana = None                    # held block (MOVE / COPY), see _take
 		self.cifre = L.Cifre()
 		self.tastaturi = TastaturiNucleu()
 		self.modif = L.Modificatori(self.tastaturi)
 		self.clip = L.Clipboard()
 		self.randuri = {L.SURSA: [], L.BUCHET: []}
-		self.baza = []                      # intrarile buchetului deschis (sau buchetele), fara blocul din mana
-		self.nCanale = 0                    # cate canale are buchetul deschis (fara marcaje)
-		self._afisat = {}                   # ce e deja pe ecran (texte, randul modurilor), vezi _pune
+		self.baza = []                      # entries of the opened bouquet (or bouquets), without block in hand
+		self.nCanale = 0                    # how many channels the opened bouquet has (without markers)
+		self._afisat = {}                   # what is already on screen (texts, mode row), see _put
 		self._gata = {L.SURSA: {}, L.BUCHET: {}}
-		self._mesaj = None                  # textul de aratat in indiciu in locul celui obisnuit
-		self._tras = None                   # trasul cu mouse-ul (vezi hdsGestMouse)
+		self._mesaj = None                  # text to show in hint instead of the usual one
+		self._tras = None                   # mouse drag (see hdsGestMouse)
 		self._legat = False
 		self._ascult = False
-		self.lucru = ''                     # citirea / salvarea in fundal: textul aratat; tastele asteapta
-		self.refsBuchet = frozenset()       # referintele buchetului deschis (semnul „în buchet” din sursa)
+		self.lucru = ''                     # background read / save: text shown; keys wait
+		self.refsBuchet = frozenset()       # references of the opened bouquet ("in bouquet" sign in source)
 		self._radacinaInitiala = (buchetRef, canalRef)
 		self.buchetNou = bool(buchetNou)
 		self.buchetCreat = None
@@ -507,7 +507,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self['key_yellow'] = Button('')
 		self['key_blue'] = Button('')
 
-		# textele de ajutor (lista tastelor de la HELP, a doua oara) sunt scurte: lista de ajutor taie randurile lungi
+		# help texts (key list from HELP, second time) are short: help list cuts long lines
 		self['actiuni'] = HelpableActionMap(self, 'OkCancelActions', {
 			'ok': (self.keyOk, _('OK bifează sau debifează')),
 			'cancel': (self.keyExit, _('Înapoi, pune înapoi sau ieși')),
@@ -552,7 +552,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			'tastatura': (self.keyTastatura, _('Numele, cu tastatura de pe ecran')),
 			'info': (self.keyInfo, _('Detaliile canalului')),
 		}, -2)
-		# HELP: ajutorul editorului (de acolo, verde = lista tastelor, cea de mai sus)
+		# HELP: editor help (from there, green = key list, the one above)
 		self['helpActions'] = ActionMap(['HelpActions'], {'displayHelp': self.keyAjutor}, -1)
 		self['ascii'] = ActionMap(['InputAsciiActions'], {'gotAsciiCode': self.keyAscii}, -1)
 		self['ascii'].setEnabled(False)
@@ -566,18 +566,18 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self.ceasSigle = eTimer()
 		self.ceasSigle.callback.append(self._sigleGata)
 		self.ceasFir = eTimer()
-		self.fir = G.Fir(self.ceasFir)          # stick: despachetarea arhivei, scrierea listei
+		self.fir = G.Fir(self.ceasFir)          # stick: unpacking archive, writing list
 		self.ceasPas = eTimer()
 		self.ceasPas.callback.append(self._pasAmanat)
 		self._amanat = None
-		self._bandaAmanata = None           # banda problemelor gasita cat alt ecran (sfaturile) era deasupra
-		self.sigle = None                   # Sigle (piconurile pe randuri) sau None cand sunt oprite / lipsesc
+		self._bandaAmanata = None           # problem band found while another screen (tips) was on top
+		self.sigle = None                   # Logos (picons on rows) or None when off / missing
 
 		self.onLayoutFinish.append(self._pregateste)
 		self.onExecBegin.append(self._laExecBegin)
 		self.onClose.append(self._laInchidere)
 
-	# ------------------------------------------------------------ pregatirea
+	# ------------------------------------------------------------ preparation
 
 	def _titlu(self):
 		return '%s · %s' % (_(TITLU), _('Radio') if self.radio else 'TV')
@@ -604,7 +604,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			pass
 		f = _factor()
 		try:
-			# bara de derulare a listei (elistbox.cpp: latimea/16, intre 18 si 22 px, plus 5 px) nu acopera semnele din dreapta
+			# list scrollbar (elistbox.cpp: width/16, between 18 and 22 px, plus 5 px) does not cover signs on the right
 			self.latimeLista = {L.SURSA: self['sursa'].instance.size().width(),
 				L.BUCHET: self['buchet'].instance.size().width()}
 			self.latime = dict((col, w - min(max(w // 16, 18), 22) - 8) for col, w in self.latimeLista.items())
@@ -621,7 +621,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self._arataGol(L.SURSA, _('Se pregătește lista de canale…'))
 		self._arataGol(L.BUCHET, '')
 		self._arata()
-		# citirea listei dupa ce ecranul s-a desenat (textul de asteptare se vede)
+		# reading list after screen has drawn (wait text is visible)
 		self.ceasPornire.start(30, True)
 
 	def _deschideSesiunea(self):
@@ -657,16 +657,16 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self._spune(self._scurtaturi())
 			UN.pune_sfaturi_vazute(True)
 
-	# ------------------------------------------------------------ „Creează buchet nou” (TODO 1904, Eduard 29.10.2026)
-	# Din lista buchetelor: filtrele (tip, rezolutie, limba sunetului, subtitrari, sunet, acces...), apoi numele propus
-	# din filtre, apoi salvarea si inapoi in lista buchetelor, pe buchetul nou. EXIT din filtre sau din tastatura =
-	# inapoi in lista buchetelor, fara nimic schimbat.
+	# ------------------------------------------------------------ "Create new bouquet" (TODO 1904, Eduard 29.10.2026)
+	# From bouquet list: filters (type, resolution, audio language, subtitles, audio, access...), then name
+	# proposed from filters, then save and back to bouquet list, on the new bouquet. EXIT from filters or
+	# keyboard = back to bouquet list, nothing changed.
 
 	def _buchetNouFiltre(self):
 		if self.inchis:
 			return
 		if self._index() is None:
-			# indexul cautarii vine in fundal: se incearca din nou, cel mult un minut
+			# search index comes in background: retrying, at most one minute
 			self._buchetNouIncercari += 1
 			if self._buchetNouIncercari > 120:
 				self._spune(_('Lista de canale nu e gata. Încearcă din nou.'))
@@ -680,7 +680,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self.keyFiltre()
 
 	def _numeDinFiltre(self, selectie):
-		"""Numele propus al buchetului: filtrele alese, pe scurt („HD și 4K, sunet Engleză”)."""
+		"""Proposed bouquet name: selected filters, briefly ("HD and 4K, English audio")."""
 		try:
 			index = self._index()
 			parti = index.parti_titlu(selectie) if index is not None else []
@@ -701,7 +701,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 	def _numeBuchetDinFiltre(self, nume=None):
 		nume = (nume or '').strip()
 		if not nume:
-			# tastatura inchisa fara nume: inapoi la filtre (EXIT acolo intoarce in lista buchetelor)
+			# keyboard closed without name: back to filters (EXIT there returns to bouquet list)
 			self._buchetNouFiltre()
 			return
 		self._numeBuchetCautare(nume)
@@ -710,7 +710,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self._salveaza(iesire=True)
 
 	def _cautaProbleme(self):
-		"""Banda „Am găsit în listă: ...” la deschidere (partea comuna, pe firul uneltelor)."""
+		"""Band "Found in list: ..." at opening (common part, on tools thread)."""
 		if self.s is None or not self.s.are('probleme_fundal'):
 			return
 		try:
@@ -735,8 +735,8 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		text = u'%s %s. %s' % (_('Am găsit în listă:'), u', '.join(parti), _('Le vezi în MENU.'))
 		deasupra = getattr(self.session, 'current_dialog', None)
 		if deasupra is not None and deasupra is not self:
-			# alt ecran deasupra (sfaturile de la prima deschidere, o intrebare): banda ar trece nevazuta pe sub el;
-			# se arata cand editorul revine in fata (_laExecBegin)
+			# another screen on top (tips from first opening, a question): band would pass unseen under it;
+			# shown when editor returns to front (_onExecBegin)
 			self._bandaAmanata = text
 			return
 		self._spune(text, 15000)
@@ -746,7 +746,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		if self.inchis:
 			return
 		if isinstance(e, G.Ocupat) and not e.acum:
-			# lista e deschisa in interfata web: o singura intrebare, Da = editarea trece aici
+			# list is open in web interface: a single question, Yes = editing moves here
 			text = e.mesaj or _('Lista de canale e deschisă acum pentru editare în interfața web.')
 			if e.nesalvate:
 				text += ' ' + L.ngettext('Acolo e %d schimbare nesalvată, care se pierde.',
@@ -770,7 +770,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self._deschideSesiunea()
 
 	def _eveniment(self, fel, date=None):
-		"""Ascultatorul partii comune: sesiunea preluata de interfata web inchide editorul de aici."""
+		"""Common part listener: session taken by web interface closes editor here."""
 		_jurnal('evenimentul partii comune: %s %r' % (fel, date if fel != 'salvat' else ''))
 		if self.inchis:
 			return
@@ -813,8 +813,8 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self._seteazaFocus()
 
 	def _sursaDinLista(self, loc, canalRef):
-		"""Sursa pe locul listei de canale: satelitul sau furnizorul deschis acolo (dosarul lui), lista satelitilor sau
-		a furnizorilor (cursorul pe dosarul ales acolo), ori toate canalele (cursorul pe canalul de acum)."""
+		"""Source on channel list place: satellite or provider opened there (its folder), satellite or provider
+		list (cursor on folder selected there), or all channels (cursor on current channel)."""
 		fel = loc[0]
 		dosar = None
 		if fel == 'satelit':
@@ -828,7 +828,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			furnizori = [nume for nume, _n in self.s.furnizori(self.radio)]
 			nume = loc[1]
 			if nume not in furnizori and nume == 'Unknown' and '' in furnizori:
-				nume = ''        # lista nucleului numeste „Unknown” furnizorul gol
+				nume = ''        # kernel list names empty provider "Unknown"
 			if nume in furnizori:
 				dosar = ('furnizor', nume, _furnizorAratat(nume))
 			sursa = 'furnizori'
@@ -839,14 +839,14 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self._incarcaSursa(pastreaza=False)
 		tinta = None
 		if dosar is None and sursa in ('sateliti', 'furnizori'):
-			# randul ales in lista satelitilor / furnizorilor e un dosar: cursorul pe dosarul lui
+			# row selected in satellite / provider list is a folder: cursor on its folder
 			sub = L.loc_din_radacina(canalRef) if canalRef else None
 			if sub is not None and sub[0] == 'satelit':
 				tinta = ('dosar', 'satelit', L.pozitie_din_ns(sub[1]))
 			elif sub is not None and sub[0] == 'furnizor':
 				tinta = ('dosar', 'furnizor', sub[1])
 		elif canalRef:
-			# Referinta exacta pastreaza tipul ales cand acelasi SID are mai multe variante.
+			# Exact reference keeps selected type when same SID has multiple variants.
 			try:
 				srv = self.s.serviciu(canalRef)
 			except Exception:
@@ -864,7 +864,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self.close(False)
 
 	def close(self, *rez):
-		# urma inchiderii in jurnal (cine a inchis editorul: tasta, intrebarea, partea comuna), apoi ca de obicei
+		# closing trace in log (who closed editor: key, question, common part), then as usual
 		try:
 			import traceback
 			sir = [f[2] for f in traceback.extract_stack(limit=5)[:-1]]
@@ -880,13 +880,13 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self._spune(text, 15000)
 
 	def execEnd(self):
-		# Screen nu are onExecEnd: alt ecran deasupra (meniu, tastatura de pe ecran) = execEnd
+		# Screen does not have onExecEnd: another screen on top (menu, on-screen keyboard) = execEnd
 		self._laExecEnd()
 		Screen.execEnd(self)
 
 	def _laExecEnd(self):
-		# alt ecran deasupra (meniu, tastatura de pe ecran): tastatura receptorului inapoi in modul obisnuit, iar Ctrl /
-		# Shift tinute nu mai sunt sigure (eliberarea poate ajunge la alt ecran)
+		# another screen on top (menu, on-screen keyboard): receiver keyboard back to normal mode, and held Ctrl
+		# / Shift are no longer certain (release might reach other screen)
 		rc = _rc()
 		if rc is not None and self.scrieText:
 			rc.setKeyboardMode(rc.kmNone)
@@ -922,7 +922,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self.s.inchide()
 			self.s = None
 
-	# ------------------------------------------------------------ tastatura (modul ASCII cat se scrie in cautare)
+	# ------------------------------------------------------------ keyboard (ASCII mode while typing in search)
 
 	def _puneModTastatura(self):
 		rc = _rc()
@@ -942,7 +942,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self._puneModTastatura()
 
 	def _legaTastatura(self, da):
-		"""Legarea pe toate tastele (prioritatea cea mai buna): Ctrl / Shift si scurtaturile tastaturii."""
+		"""Binding on all keys (best priority): Ctrl / Shift and keyboard shortcuts."""
 		if da == self._legat:
 			return
 		try:
@@ -956,7 +956,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			_jurnal('legarea tastaturii: %r' % (e,))
 
 	def _tastaBruta(self, cod, flag):
-		"""Fiecare tasta, inaintea hartilor de actiuni. -> 1 cand editorul a folosit-o (nu mai merge mai departe)."""
+		"""Each key, before action maps. -> 1 when editor used it (does not go further)."""
 		if not self.execing or self.s is None or self.lucru:
 			return 0
 		if cod == L.KEY_ENTER:
@@ -964,8 +964,8 @@ class HdsEditorCanale(Screen, HelpableScreen):
 				self.keyOk()
 			return 1
 		if cod == L.KEY_HELP:
-			# HELP = ajutorul editorului (cu lista tastelor), inaintea legarii globale a tastei (ajutorul receptorului,
-			# care are prioritatea imediat dupa aceasta); ridicarea si repetarea ei nu mai merg mai departe
+			# HELP = editor help (with key list), before global key binding (receiver help, which has
+			# priority immediately after this); lifting and repeating it do not go further
 			if flag == L.FLAG_APASAT:
 				self._helpPrins = True
 				self.keyAjutor()
@@ -1015,7 +1015,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		if f is not None:
 			f()
 
-	# ------------------------------------------------------------ datele
+	# ------------------------------------------------------------ data
 
 	def _buchete(self):
 		try:
@@ -1031,7 +1031,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		return not self.cale
 
 	def _listaSursei(self):
-		"""Randurile sursei: (fel, obiect, luat) cu fel 'dosar' (satelit / furnizor) sau 'canal' (Serviciu)."""
+		"""Source rows: (type, object, taken) with type 'folder' (satellite / provider) or 'channel' (Service)."""
 		s = self.s
 		if s is None:
 			return []
@@ -1056,9 +1056,9 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		return [('canal', c, False) for c in canale]
 
 	def _faraVariante(self, canale):
-		"""Variantele aceluiasi canal pe acelasi satelit (Components/HdsVarianteCanal.py, ca lista de canale): in toate,
-		intr-un satelit si intr-un furnizor se arata o singura varianta, cu "+N" pe rand; celelalte se adauga din MENU,
-		"Alte variante (N)". Cautarea arata toate variantele."""
+		"""Variants of same channel on same satellite (Components/HdsVarianteCanal.py, like channel list): in all,
+		in a satellite, and in a provider, only one variant is shown, with "+N" on row; others are added from MENU,
+		"Other variants (N)". Search shows all variants."""
 		try:
 			from Components import HdsVarianteCanal as V
 			cheie = (self.s.versiune(), V.stare().versiune)
@@ -1118,7 +1118,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			if (sesiune.versiune(), V.stare().versiune) != asteptat[0]:
 				raise RuntimeError('lista schimbata')
 		def citeste():
-			# Prima citire a alegerilor creste versiunea chiar si fara fisier pe disc.
+			# First read of choices increases version even without file on disk.
 			V.stare()._asigura()
 			asteptat[0] = (sesiune.versiune(), V.stare().versiune)
 			canale = yield from sesiune.toate_pasi(None)
@@ -1126,7 +1126,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		def gata(locuri):
 			self._varianteCitire = None
 			self._locuriVariante = (asteptat[0], locuri)
-			# Selectia facuta intre pasi ramane pe canal sau pe reprezentantul grupei lui.
+			# Selection made between steps remains on channel or on its group representative.
 			r = self._curent(L.SURSA)
 			ales = locuri.get(_g(r[1], 'cheie')) if r is not None and r[0] == 'canal' else None
 			self._incarcaSursa()
@@ -1143,7 +1143,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self._varianteCitire = (cheie, E.CitirePasi(citeste(), gata, eroare, verifica))
 
 	def _alteVariante(self, a=None):
-		"""MENU pe un canal al sursei: celelalte variante ale lui; cea aleasa intra in buchet ca OK pe rand."""
+		"""MENU on a source channel: its other variants; selected one enters bouquet as OK on row."""
 		r = self._curent(L.SURSA)
 		alte = self.varianteSursa.get(_g(r[1], 'cheie')) if r is not None and r[0] == 'canal' else None
 		if not alte:
@@ -1163,16 +1163,16 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self._adaugaDinSursa([('canal', ales[1], False)])
 
 	def _textSatelit(self, poz, text):
-		"""„19,2°E Astra 1N”: pozitia si, cand se stie, numele din satellites.xml."""
+		""""19,2°E Astra 1N": position and, when known, name from satellites.xml."""
 		nume = self.s.nume_satelit(poz) if isinstance(poz, int) else ''
-		# satellites.xml pune adesea pozitia si in nume („30.0W Hispasat 30W-5”): ea se scoate, ramane numele
+		# satellites.xml often puts position in name too ("30.0W Hispasat 30W-5"): it is removed, name remains
 		import re
 		nume = re.sub(r'^\s*\d+(?:[.,]\d+)?\s*[EWew](?![A-Za-z])[\s:-]*', '', nume or '').strip()
 		return u'%s %s' % (text, nume) if nume and nume not in text else text
 
 	@staticmethod
 	def _tp(tp):
-		"""(cheia, textul, cate canale) ale unui transponder al partii comune."""
+		"""(key, text, how many channels) of a common part transponder."""
 		cheie = _g(tp, 'cheie', None) or _g(tp, 'tp_cheie', None)
 		text = _g(tp, 'text', None) or _g(tp, 'tp_text', None) or str(cheie)
 		poz = _g(tp, 'poz_text', '')
@@ -1187,7 +1187,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		if fel == 'furnizor':
 			return s.din_furnizor(cheie, self.radio)
 		if fel == 'buchet':
-			# alt buchet ca sursa: canalele lui (cu datele din lista) si fluxurile lui, in ordinea din buchet
+			# other bouquet as source: its channels (with list data) and its streams, in bouquet order
 			rez = []
 			for i in s.intrari(cheie):
 				fi = _g(i, 'fel')
@@ -1199,14 +1199,14 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		return [c for c in s.din_transponder(cheie) if bool(_g(c, 'tip') == 'radio') == self.radio]
 
 	def _cautare(self):
-		"""Canalele cautarii: numele (fara diacritice, spatii si semne, ca la cautarea de canale) si filtrele bazei
-		noastre (indexul cautarii de canale, Index.filtreaza); se pastreaza numai canalele care exista in sesiune."""
+		"""Search channels: name (without diacritics, spaces, and signs, like channel search) and our
+		database filters (channel search index, Index.filter); only channels existing in session are kept."""
 		text = (self.cautareText + self.inAsteptare).strip()
 		return self._filtreaza(text, self.cautareSelectie)
 
 	def _filtreaza(self, text, selectie):
-		"""Canalele listei (TV / radio) care trec de text si de filtre: cele ale bazei (indexul cautarii) si ale
-		editorului (FILTRU_EDITOR: noi, blocate, ascunse, in niciun buchet, fara sigla, HD in nume cu tip SD)."""
+		"""List channels (TV / radio) that pass text and filters: those of database (search index) and
+		editor (FILTRU_EDITOR: new, locked, hidden, in no bouquet, no logo, HD in name with SD type)."""
 		editor = set((selectie or {}).get(L.FILTRU_EDITOR) or ())
 		selectie = dict((g, set(v)) for g, v in (selectie or {}).items() if v and g != L.FILTRU_EDITOR)
 		chei = None
@@ -1224,7 +1224,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			rez = toate if chei is None else [c for c in toate if _g(c, 'cheie') in chei]
 		else:
 			try:
-				# numele, furnizorul, SID-ul (hexa sau zecimal), frecventa, referinta, * ?, o greseala (ca in web)
+				# name, provider, SID (hex or decimal), frequency, reference, * ?, an error (like in web)
 				rez = self.s.cauta(text, self.radio, chei)
 			except Exception as e:
 				_jurnal('cauta: %r' % (e,))
@@ -1236,7 +1236,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		return rez
 
 	def _filtreEditor(self, canale, alese):
-		"""Numai canalele care au toate starile alese (FILTRE_EDITOR)."""
+		"""Only channels that have all selected states (FILTRE_EDITOR)."""
 		hd = None
 		if 'hd_sd' in alese:
 			U = G.unelte()
@@ -1267,7 +1267,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 
 	@staticmethod
 	def _sigleExistente():
-		"""(nume_sigle, multimea numelor de sigle de pe disc): o singura citire a dosarelor pentru tot filtrul."""
+		"""(nume_sigle, set of logo names on disk): single folder read for the entire filter."""
 		import os
 		try:
 			from Tools.PiconResolver import dosare_sigle, nume_sigle
@@ -1284,8 +1284,8 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		return nume_sigle, nume
 
 	def _index(self):
-		"""Indexul cautarii de canale (Screens/HdsCautareCanale.cere_index), din memorie; cand vine unul nou,
-		sursa se reface."""
+		"""Channel search index (Screens/HdsCautareCanale.cere_index), from memory; when a new one arrives, the
+		source is rebuilt."""
 		try:
 			from Screens import HdsCautareCanale as C
 		except Exception as e:
@@ -1364,7 +1364,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self._arataGol(L.BUCHET, '')
 
 	def _puneRanduriBuchet(self, baza):
-		"""Randurile de pe ecran ale buchetului; cu un bloc in mana, ordinea arata blocul la locul lui de acum."""
+		"""Bouquet screen rows; with a block in hand, the order shows the block in its current place."""
 		m = self.mana
 		if m is None or m['tinta'] != self._buchetCurent_sau_radacina():
 			randuri = list(baza)
@@ -1381,7 +1381,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self['buchet'].setList([(r, i) for i, r in enumerate(randuri)])
 
 	def _chei(self, col):
-		"""Cheile randurilor (bifele): in sursa referinta (sau dosarul), in buchet indicele randului."""
+		"""Row keys (checkboxes): in the reference source (or folder), in the bouquet the row index."""
 		if col == L.BUCHET:
 			return list(range(len(self.randuri[L.BUCHET])))
 		return [self._cheieRand(r) for r in self.randuri[L.SURSA]]
@@ -1424,10 +1424,10 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		col = self.focus if col is None else col
 		return self[self._numeLista(col)].getSelectionIndex() or 0
 
-	# ------------------------------------------------------------ desenul randurilor
+	# ------------------------------------------------------------ row drawing
 
 	def _rand(self, col, r, i):
-		"""Functia de constructie a listei (cheamata de nucleu cand randul se vede), din memorie cand e gata."""
+		"""List construction function (called by the kernel when the row is visible), from memory when ready."""
 		gata = self._gata[col]
 		k = id(r)
 		v = gata.get(k)
@@ -1446,7 +1446,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 				pass
 
 	def _bifa(self, e, x, h, bifat, cuFocus=True):
-		"""Casuta de bifa desenata din dreptunghiuri (fonturile interfetei nu au semnul de bifa)."""
+		"""Checkbox drawn from rectangles (interface fonts do not have the checkmark symbol)."""
 		c = self.c
 		m = int(h * 0.26)
 		lat = h - 2 * m
@@ -1466,7 +1466,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		v = RT_VALIGN_CENTER
 		e = [None]
 		if luat:
-			# randul tinut in mana (MUTA / COPIAZA): banda chihlimbar pe tot randul
+			# row held in hand (MOVE / COPY): amber band across the entire row
 			e.append(MultiContentEntryText(pos=(0, 0), size=(self.latimeLista[col], h), font=0, text='',
 				backcolor=c['ales'], backcolor_sel=c['alesSel']))
 		culoareText = c['alesText'] if luat else c['text']
@@ -1479,8 +1479,8 @@ class HdsEditorCanale(Screen, HelpableScreen):
 					text=_('rând gol'), color=culoareText if luat else c['stins'], color_sel=culoareSel))
 				return e
 			if fi == 'marcaj':
-				# marcajul (separatorul): numele la mijloc, intre doua linii (fara fundal sub nume: randul ales isi
-				# pastreaza banda)
+				# marker (separator): name in the middle, between two lines (no background under the name: the selected row
+				# keeps its band)
 				t = _g(obj, 'nume', '') or _('Marcaj')
 				lat = min(w - 4 * x, int(self.marimeRand * 0.62 * (len(t) + 2)))
 				st, dr = (w - lat) // 2, (w + lat) // 2
@@ -1503,7 +1503,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			x += self._bifa(e, x, h, self._bifat(col, r, i), col == self.focus) + int(12 * self.f)
 		sg = self.sigle
 		if sg is not None and (fel == 'canal' or (fel == 'intrare' and _g(obj, 'fel', 'canal') in ('canal', 'flux'))):
-			# sigla canalului (piconul) in caseta ei, langa nume; fara sigla caseta ramane goala (numele aliniate)
+			# channel logo (picon) in its box, next to the name; without a logo the box remains empty (names aligned)
 			ptr = sg.sigla(_g(obj, 'ref'))
 			if ptr is not None and MultiContentEntryPixmapAlphaBlend is not None:
 				e.append(MultiContentEntryPixmapAlphaBlend(pos=(x, (h - sg.inaltime) // 2), size=(sg.latime, sg.inaltime),
@@ -1525,7 +1525,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		return e
 
 	def _sigleGata(self):
-		"""Siglele decodate intre timp: randurile se deseneaza din nou (o data pentru mai multe sigle)."""
+		"""Logos decoded in the meantime: rows are redrawn (once for multiple logos)."""
 		if not self.inchis:
 			self._invalideaza()
 
@@ -1541,7 +1541,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		return i in self.bife[col]
 
 	def _nume(self, col, r):
-		"""(numele de pe rand, stins, dosar)."""
+		"""(row name, dimmed, folder)."""
 		fel, obj, _l = r
 		if fel == 'dosar':
 			return u'%s  ›' % obj[2], False, True
@@ -1558,7 +1558,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		vazut = _numeVazut(t)
 		alte = getattr(self, 'varianteSursa', {}).get(_g(obj, 'cheie')) if col == L.SURSA else None
 		if alte:
-			# celelalte variante ale canalului (MENU, "Alte variante")
+			# other channel variants (MENU, "Other variants")
 			vazut = u'%s  +%d' % (vazut, len(alte))
 		provider = _g(obj, 'furnizor')
 		if provider and len(vazut) + len(provider) <= 21:
@@ -1566,13 +1566,13 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		return vazut, bool(_g(obj, 'ascuns') or not _areLitere(t)), False
 
 	def _dreapta(self, col, r):
-		"""Coloanele din dreapta randului: [(text, latime la 1920, culoare)], cel mult 330 px."""
+		"""Columns to the right of the row: [(text, width at 1920, color)], at most 330 px."""
 		fel, obj, _l = r
 		c = self.c
 		if fel == 'dosar':
 			return [(L.text_canale(obj[3] or 0), 170, c['eticheta'])]
 		if fel == 'buchet':
-			# buchetul blocat sau ascuns: scris pe rand (nu numai stins), ca la canale
+			# locked or hidden bouquet: written on the row (not just dimmed), as with channels
 			if _g(obj, 'blocat'):
 				return [(_('blocat'), 150, c['chihlimbar']), (L.text_canale(_g(obj, 'n', 0) or 0), 180, c['eticheta'])]
 			if _g(obj, 'ascuns'):
@@ -1595,8 +1595,8 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			if not semn and (_g(srv, 'steaguri', 0) or 0) & DX_NOU:
 				semn, culoare = _('nou'), c['bun']
 			poz = _g(srv, 'poz_text', '') or _g(obj, 'poz_text', '')
-			# pozitia la marginea din dreapta, SD / HD / UHD langa ea; semnul (cand e) inaintea lor; fara semn numele
-			# are tot locul (un nume prea lung pentru loc se deruleaza pe randul ales)
+			# position at the right edge, SD / HD / UHD next to it; sign (when present) before them; without a sign the name
+			# has the full space (a name too long for the space scrolls on the selected row)
 			return ([(semn, 180, culoare)] if semn else []) + [(_g(srv, 'hd', '') or '', 70, c['focus']),
 				(poz, 130, c['text2'])]
 		srv = obj
@@ -1605,11 +1605,11 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		if not semn and (_g(srv, 'steaguri', 0) or 0) & DX_NOU:
 			semn = _('nou')
 		if _g(srv, 'ref') in self.refsBuchet:
-			# canalul e deja in buchetul din dreapta
+			# channel is already in the right-hand bouquet
 			return [(_g(srv, 'poz_text', '') or '', 130, c['text2']), (_g(srv, 'hd', '') or '', 70, c['focus']),
 				(_('în buchet'), 130, c['bun'])]
 		if not semn and self.mod == L.RASFOIRE:
-			# in cate buchete e (numai la randurile care se vad: functia de constructie)
+			# in how many bouquets it is (only for visible rows: construction function)
 			try:
 				nb = len(self.s.in_buchete(_g(srv, 'ref')) or ())
 			except Exception:
@@ -1621,10 +1621,10 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			(semn or ('FTA' if acces == 'fta' else (_('criptat') if acces == 'criptat' else '')), 130,
 				c['eticheta'] if semn else (c['bun'] if acces == 'fta' else c['chihlimbar']))]
 
-	# ------------------------------------------------------------ ce se vede in jur
+	# ------------------------------------------------------------ what is visible around
 
 	def _seteazaFocus(self):
-		"""Coloana cu focus: banda aleasa in culoarea imaginii; in cealalta, banda stinsa (se vede unde e cursorul)."""
+		"""Focus column: selected band in image color; in the other, dimmed band (it is visible where the cursor is)."""
 		for col in (L.SURSA, L.BUCHET):
 			lista = self[self._numeLista(col)]
 			try:
@@ -1643,7 +1643,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			w.hide()
 
 	def _arata(self):
-		"""Randul modurilor, capetele coloanelor, indiciul si tastele colorate, dupa starea de acum."""
+		"""Mode row, column headers, hint and colored keys, according to the current state."""
 		self._deseneazaComanda()
 		self._pune('capSursa', self._capSursa())
 		self._pune('capBuchet', self._capBuchet())
@@ -1670,7 +1670,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self._pune(nume, _(text) if text else '')
 
 	def _pune(self, nume, text):
-		"""Textul unui element, numai cand se schimba (fara redesen si fara palpaire la fiecare sageata)."""
+		"""Element text, only when it changes (no redraw and no flicker on every arrow)."""
 		if self._afisat.get(nume) != text:
 			self._afisat[nume] = text
 			self[nume].setText(text)
@@ -1783,17 +1783,17 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		return u' · '.join(parti)
 
 	def _dupaSchimbare(self, text=None):
-		"""Dupa o schimbare: „Anulează” mereu la vedere, cu numele schimbarii (regula de simplitate 5)."""
+		"""After a change: "Undo" always visible, with the change name (simplicity rule 5)."""
 		nume = None
 		try:
 			nume = self.s.de_anulat() if self.s is not None else None
 		except Exception:
 			pass
-		# numele schimbarii spune deja ce s-a facut („Adăugat: Pro TV”): textul ecranului numai fara el
+		# change name already says what was done ("Added: Pro TV"): screen text only without it
 		self._spune(_('< Anulează: %s') % nume if nume else (text or ''))
 
 	def _spune(self, text, ms=PAUZA_INDICIU_MS):
-		"""Un mesaj scurt in randul indiciului (dupa o schimbare), cat PAUZA_INDICIU_MS (sau ms)."""
+		"""A short message in the hint row (after a change), as long as PAUZA_INDICIU_MS (or ms)."""
 		self._mesaj = text
 		self.ceasMesaj.start(ms, True)
 		self._arata()
@@ -1803,13 +1803,13 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		if not self.inchis:
 			self._arata()
 
-	# ------------------------------------------------------------ tastele: sus, jos, stanga, dreapta, pagina
+	# ------------------------------------------------------------ keys: up, down, left, right, page
 
 	def _nimic(self):
 		pass
 
-	# O tasta Sus / Jos apasata trece de la un capat al listei la celalalt, si cu randurile in mana. Tinuta apasata se opreste
-	# la capat (altfel lista ar sari inapoi la inceput sub deget), ca si rotita mouse-ului, paginile si Selecteaza.
+	# A pressed Up / Down key goes from one end of the list to the other, even with rows in hand. Held down it stops at the end
+	# (otherwise the list would jump back to the beginning under the finger), like the mouse wheel, pages and Select.
 	def keyUp(self):
 		self._mutaCursor(-1, circular=True)
 
@@ -1902,10 +1902,10 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self[self._numeLista(self.focus)].moveToIndex(0 if pas < 0 else n - 1)
 			self._arata()
 
-	# ------------------------------------------------------------ OK si EXIT
+	# ------------------------------------------------------------ OK and EXIT
 
 	def _asteapta(self):
-		"""True cat partea comuna lucreaza in fundal (citirea, salvarea, intoarcerea la o copie): tastele asteapta."""
+		"""True while the common part works in the background (reading, saving, returning to a copy): keys wait."""
 		if self.lucru:
 			self._pune('indiciu', self.lucru)
 			return True
@@ -1950,7 +1950,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		if self.mod == L.SELECTEAZA:
 			i = self._index_curent()
 			if self.focus == L.BUCHET and self._eMarcaj(r):
-				# OK pe un marcaj: toata grupa lui (bifata sau debifata deodata)
+				# OK on a marker: its entire group (checked or unchecked at once)
 				grupa = self._grupaMarcajului(i)
 				da = i not in self.bife[L.BUCHET]
 				for j in grupa:
@@ -1990,7 +1990,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self._notaAutomat()
 
 	def _notaAutomat(self):
-		"""Buchetul deschis e refacut de alt modul (DAB+ / DVB-T2 din satelit, DVB-I, ultima scanare): se spune."""
+		"""The open bouquet is rebuilt by another module (DAB+ / DVB-T2 from satellite, DVB-I, last scan): it is stated."""
 		nota = G.buchet_automat(self._buchetCurent())
 		if nota:
 			self._spune(nota, 15000)
@@ -2001,7 +2001,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		iesit = self.cale.pop()
 		self.bife[L.BUCHET].goleste()
 		self._incarcaBuchet(pastreaza=False)
-		# cursorul pe buchetul (sau sub-buchetul) din care s-a iesit
+		# cursor on the bouquet (or sub-bouquet) from which one exited
 		for i, (fel, obj, _l) in enumerate(self.randuri[L.BUCHET]):
 			if _g(obj, 'id') == iesit[0] or _g(obj, 'buchet_id') == iesit[0]:
 				self['buchet'].moveToIndex(i)
@@ -2011,8 +2011,8 @@ class HdsEditorCanale(Screen, HelpableScreen):
 
 	def keyExit(self):
 		if self.lucru and self.s is None:
-			# lista inca se citeste (nimic de pierdut): primul EXIT inchide; sesiunea venita dupa se inchide in
-			# _sesiuneGata, care vede steagul inchis
+			# list is still being read (nothing to lose): first EXIT closes; session that came after closes in
+			# _sessionReady, which sees the closed flag
 			self.close(False)
 			return
 		if self.lucru:
@@ -2065,7 +2065,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			list=[(_('Salvează'), 'salveaza'), (_('Renunță'), 'renunta'), (_('Rămâi'), 'raman')])
 
 	def _rezumatSchimbari(self):
-		"""Ce se scrie la salvare, pe scurt: buchetele schimbate (numele, cel mult 4) si canalele sterse din receptor."""
+		"""What is written on save, briefly: changed bouquets (names, at most 4) and channels deleted from the receiver."""
 		sch = self.s.schimbari() if self.s is not None else {}
 		randuri = []
 		nume = []
@@ -2099,7 +2099,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			return
 		self.close(self.salvat)
 
-	# ------------------------------------------------------------ tastele colorate
+	# ------------------------------------------------------------ colored keys
 
 	def keyCuloare(self, k):
 		if self._asteapta():
@@ -2175,7 +2175,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self.mod = L.SELECTEAZA
 		r = self._curent()
 		if self.focus == L.BUCHET and self._eMarcaj(r) and not len(self.bife[L.BUCHET]):
-			# galben pe un marcaj: toata grupa lui, ca sa se mute deodata
+			# yellow on a marker: its entire group, to move at once
 			for j in self._grupaMarcajului(self._index_curent()):
 				self.bife[L.BUCHET].pune(j, True)
 		elif r is not None and self._bifabil(r) and not len(self.bife[self.focus]):
@@ -2184,7 +2184,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self._arata()
 
 	def _grupaMarcajului(self, i):
-		"""Indicii grupei unui marcaj: marcajul si randurile de sub el, pana la marcajul urmator."""
+		"""Marker group indices: the marker and the rows below it, until the next marker."""
 		randuri = self.randuri[L.BUCHET]
 		ind = [i]
 		for j in range(i + 1, len(randuri)):
@@ -2204,8 +2204,8 @@ class HdsEditorCanale(Screen, HelpableScreen):
 
 	@staticmethod
 	def _bifabil(r):
-		"""Randul se poate bifa: orice rand care nu e „in mana”; in sursa si dosarele (satelitii, furnizorii,
-		transponderele, buchetele: MENU lucreaza pe cele bifate)."""
+		"""Row can be checked: any row that is not "in hand"; in source and folders (satellites, providers,
+		transponders, bouquets: MENU works on checked ones)."""
 		fel, obj, luat = r
 		return not luat
 
@@ -2240,7 +2240,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self._gataSelectia()
 
 	def keyBifeazaPas(self, pas):
-		"""Shift + Sus / Jos: bifeaza randul de acum si pe cel urmator (selectia se largeste)."""
+		"""Shift + Up / Down: checks the current row and the next one (selection expands)."""
 		if self.s is None or self.mana is not None:
 			return
 		col = self.focus
@@ -2284,7 +2284,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self._seteazaFocus()
 		self._dupaSchimbare(_('Buchet nou: %s') % nume)
 
-	# ------------------------------------------------------------ operatiile
+	# ------------------------------------------------------------ operations
 
 	def _actualizeazaListaSatbase(self):
 		if self.inchis or getattr(self, '_satbaseDeschis', False) or self._asteapta():
@@ -2296,12 +2296,12 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			from Components import HdsSatbaseContributii as C
 			from Screens.HdsSatbaseContributii import HdsSatbaseContributii
 			self.s.s._verifica()
-			# Cererea este acceptata inainte de eliberarea editorului. Backendul amana unirea cat acesta e activ.
+			# Request is accepted before releasing the editor. Backend postpones merging while it is active.
 			pornit = C.actualizeaza_lista(fortat=True)
 			if not pornit and not C.stare_lista().get('in_curs'):
 				self._spune(_('Lista SatBase nu a putut fi actualizată. Încearcă din nou.'))
 				return
-			# Legatura UI ascunde erorile inchiderii; aici avem nevoie de rezultatul partii comune.
+			# UI link hides closure errors; here we need the result of the common part.
 			self.s.s.inchide()
 		except Exception as e:
 			_jurnal('actualizarea listei SatBase: %r' % (e,))
@@ -2325,7 +2325,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self._deschideSesiunea()
 
 	def _satelitiImagineLipsa(self):
-		"""Cati sateliti ai listei imaginii lipsesc din satellites.xml (0 cand nu e lista imaginii)."""
+		"""How many satellites of the image list are missing from satellites.xml (0 when it is not the image list)."""
 		try:
 			from Components import HdsSatelitiImagine
 			return len(HdsSatelitiImagine.lipsa_din_imagine())
@@ -2334,8 +2334,8 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			return 0
 
 	def _puneSatelitiImagine(self):
-		"""Toti satelitii lipsa ai imaginii scrisi in satellites.xml (unire, copie de siguranta inainte); pozitiile noi
-		intra in setarile tunerelor dupa repornirea interfetei, ca la editorul de sateliti din pagina web."""
+		"""All missing image satellites written in satellites.xml (merge, backup before); new positions
+		enter tuner settings after interface restart, like the satellite editor on the web page."""
 		try:
 			from Components import HdsSatelitiImagine
 			n = HdsSatelitiImagine.pune_la_loc_si_scrie()
@@ -2347,7 +2347,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			MessageBox.TYPE_INFO, timeout=10)
 
 	def _listaSatelitiProprie(self):
-		"""True cand satellites.xml nu e lista imaginii (randul Inapoi la lista imaginii)."""
+		"""True when satellites.xml is not the image list (Back to image list row)."""
 		try:
 			from Components import HdsSatelitiImagine
 			return HdsSatelitiImagine.diferita_de_imagine()
@@ -2356,9 +2356,9 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			return False
 
 	def _inapoiLaListaImaginii(self):
-		"""SXE (0.7.5): lista intreaga a imaginii in locul celei a omului; o intrebare, fiindca satelitii si
-		transponderele puse de om se pierd (raman in copia de siguranta). Transponderele noi ale imaginii vin oricum
-		singure la pornire (Components/HdsSatelitiImagine.py)."""
+		"""SXE (0.7.5): entire image list instead of the user's; a question, because satellites and
+		transponders added by the user are lost (they remain in the backup). New image transponders come on their
+		own at boot anyway (Components/HdsSatelitiImagine.py)."""
 		self.session.openWithCallback(self._raspunsInapoiImagine, MessageBox, _('Lista sateliților se înlocuiește cu '
 			'lista imaginii. Sateliții și transponderele puse de tine se pierd; rămân în copia de siguranță.') + '\n' +
 			_('Pui lista imaginii?'), MessageBox.TYPE_YESNO, default=False)
@@ -2375,10 +2375,10 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self.session.open(MessageBox, _('Lista sateliților imaginii e pusă la loc. Se vede după repornirea interfeței.'),
 			MessageBox.TYPE_INFO, timeout=10)
 
-	# SAT (0.7.7, 16.11.2026; forum 1588 lme, Eduard 06:32): un satelit scos din lista satelitilor, pe televizor. Pana acum
-	# numai in web (Mod avansat), iar unirea de la pornire il punea inapoi; acum ramane scos (Components/HdsSatelitiImagine.py),
-	# tunerele care il foloseau trec pe "nimic conectat" / LNB nefolosit, iar interfata reporneste in aceeasi confirmare
-	# (alegerile tunerelor si lista lor se fac la pornire), numai cand editorul nu are schimbari nesalvate.
+	# SAT (0.7.7, 16.11.2026; forum 1588 lme, Eduard 06:32): a satellite removed from the satellite list, on the TV. Until
+	# now only in web (Advanced mode), and the merge at boot put it back; now it remains removed (Components/HdsSatelitiImagine.py),
+	# tuners that used it switch to "nothing connected" / unused LNB, and the interface restarts in the same confirmation
+	# (tuner choices and their list are made at boot), only when the editor has no unsaved changes.
 
 	def _inListaSatelitilor(self, poz):
 		try:
@@ -2442,12 +2442,12 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self._spune(_('Satelitul e șters din lista sateliților.'))
 
 	def _fa(self, functie, *a, **k):
-		"""O operatie a partii comune; o eroare pentru om apare in indiciu. -> rezultatul sau None (si False la eroare)."""
+		"""An operation of the common part; an error for the user appears in the hint. -> its result or None (and False on error)."""
 		try:
 			rez = functie(*a, **k)
 			return True if rez is None else rez
 		except G.Ocupat as e:
-			# sesiunea insasi lucreaza (o unealta, citirea): textul partii comune; altfel e deschisa in web
+			# the session itself is working (a tool, reading): text of the common part; otherwise it is open in web
 			self._spune((e.mesaj or _('Nu se poate.')) if e.acum else
 				_('Lista e deschisă acum în interfața web: aici doar o poți privi.'))
 		except G.Eroare as e:
@@ -2458,13 +2458,13 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		return False
 
 	def _refa(self):
-		"""Dupa o schimbare (sau anulare): amandoua coloanele din nou, cu cursorul pe acelasi loc."""
+		"""After a change (or undo): both columns again, with the cursor in the same place."""
 		self._incarcaSursa()
 		self._incarcaBuchet()
 		self._arata()
 
 	def _refsAlese(self, col):
-		"""Referintele de lucrat: cele bifate (in ordinea listei) sau randul de sub cursor."""
+		"""References to work on: checked ones (in list order) or the row under the cursor."""
 		randuri = self.randuri[col]
 		chei = self._chei(col)
 		ind = self.bife[col].indici(chei) if len(self.bife[col]) else [self._index_curent(col)]
@@ -2481,7 +2481,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			return
 		dosare = [x for x in alese if x[0] == 'dosar']
 		if dosare and len(dosare) == len(alese):
-			# satelitii / furnizorii / buchetele bifate: toate canalele lor (o intrebare cu numarul)
+			# checked satellites / providers / bouquets: all their channels (a question with the number)
 			canale = []
 			vazute = set()
 			for x in dosare:
@@ -2512,8 +2512,8 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self._adaugaDinSursa(randuri)
 
 	def _adaugaDinSursa(self, randuri, la=None, buchet_id=None, dupaRand=False):
-		"""Canalele sursei in buchetul din dreapta: la sfarsit (sau, cu dupaRand, dupa randul ales acolo; sau la locul
-		dat). Fara buchet deschis, intai alegerea buchetului. Canalele deja in buchet se sar (partea comuna)."""
+		"""Source channels in the right-hand bouquet: at the end (or, with dupaRand, after the row selected there; or at the given
+		place). Without an open bouquet, first bouquet selection. Channels already in the bouquet are skipped (common part)."""
 		refs = [_g(obj, 'ref') for fel, obj, _l in randuri if fel == 'canal' and _g(obj, 'ref')]
 		if not refs:
 			return
@@ -2585,8 +2585,8 @@ class HdsEditorCanale(Screen, HelpableScreen):
 				self._stergeDinReceptor(refs)
 
 	def keySterge(self):
-		"""Rosu / Delete: in buchet scoate randurile alese (fara intrebare: se poate anula); la radacina sterge
-		buchetul, cu intrebare."""
+		"""Red / Delete: in the bouquet removes selected rows (without question: can be undone); at the root deletes the
+		bouquet, with a question."""
 		if self.s is None or self.mana is not None or self.focus != L.BUCHET:
 			return
 		if self._laRadacina():
@@ -2628,11 +2628,11 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self._incarcaBuchet()
 			self._dupaSchimbare()
 
-	# ------------------------------------------------------------ blocul in mana (MUTA / COPIAZA)
+	# ------------------------------------------------------------ block in hand (MOVE / COPY)
 
 	def _ia(self, copie=False, randuri_sursa=None):
-		"""Ia randurile alese (bifate sau cel de sub cursor) din buchet: MUTA (copie=False) sau COPIAZA. Din sursa
-		(randuri_sursa): COPIAZA in buchetul din dreapta."""
+		"""Takes selected rows (checked or the one under the cursor) from the bouquet: MOVE (copy=False) or COPY. From
+		source (randuri_sursa): COPY to the right-hand bouquet."""
 		if self.s is None:
 			return
 		if randuri_sursa is not None:
@@ -2713,7 +2713,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self._arataMana()
 
 	def _lasa(self):
-		"""OK in MUTA / COPIAZA: randurile se pun la locul aratat (o singura schimbare, cu anulare)."""
+		"""OK in MOVE / COPY: rows are placed at the shown place (a single change, with undo)."""
 		m = self.mana
 		if m is None:
 			return
@@ -2769,7 +2769,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self._arata()
 
 	def keyMutaPas(self, pas):
-		"""Ctrl + Sus / Jos: randul (sau bifatele) cu un rand mai sus / jos, pe loc (o schimbare)."""
+		"""Ctrl + Up / Down: row (or checked ones) one row up / down, in place (a change)."""
 		if self.s is None or self.focus != L.BUCHET or self.mana is not None or not self.baza:
 			return
 		alese, ind = self._refsAlese(L.BUCHET)
@@ -2791,7 +2791,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self._invalideaza(L.BUCHET)
 		self._arata()
 
-	# ------------------------------------------------------------ cifrele
+	# ------------------------------------------------------------ digits
 
 	def keyCifra(self, n):
 		if self._asteapta():
@@ -2829,7 +2829,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self._arataMana()
 			return
 		if self.focus == L.BUCHET:
-			# pozitia = numarul canalului din buchet (marcajele nu au numar); fara numere, randul
+			# position = channel number in the bouquet (markers have no number); without numbers, the row
 			tinta = None
 			for i, (fel, obj, _l) in enumerate(self.randuri[L.BUCHET]):
 				if _g(obj, 'numar') == poz:
@@ -2841,7 +2841,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 				self['buchet'].moveToIndex(tinta)
 		self._arata()
 
-	# ------------------------------------------------------------ cautarea (sursa)
+	# ------------------------------------------------------------ search (source)
 
 	def _scrieInCautare(self, ch):
 		if self.sursaFel != 'cautare':
@@ -2880,8 +2880,8 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self._cautareSchimbata()
 
 	def keyAscii(self):
-		"""Literele tastaturii in modul text (dupa prima litera scrisa direct in sursa)."""
-		# numele global getPrevAsciiCode: tastatura din pagina web (HdsMouseEcran.scrieAscii) il inlocuieste cat scrie
+		"""Keyboard letters in text mode (after the first letter written directly in the source)."""
+		# global name getPrevAsciiCode: web page keyboard (HdsMouseEcran.scrieAscii) replaces it while typing
 		try:
 			cod = getPrevAsciiCode()
 		except Exception:
@@ -2917,7 +2917,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self._seteazaFocus()
 		self._cautareSchimbata()
 
-	# ------------------------------------------------------------ anularea, salvarea
+	# ------------------------------------------------------------ undo, save
 
 	def keyAnuleaza(self):
 		if self.s is None or self.mana is not None:
@@ -2947,8 +2947,8 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self._salveaza()
 
 	def _salveaza(self, iesire=False):
-		"""Copia de siguranta, scrierea si reincarcarea listelor (partea comuna, pe firul ei); la sfarsit, cu iesire,
-		editorul se inchide."""
+		"""Backup, writing and reloading lists (common part, on its thread); at the end, with exit, the
+		editor closes."""
 		if self.s is None or self.lucru:
 			return
 		self.lucru = _('Se salvează…')
@@ -2983,7 +2983,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		mesaj = str(e) if isinstance(e, G.Eroare) and str(e) else _('Lista nu s-a salvat. Schimbările au rămas aici: încearcă din nou.')
 		self._spune(mesaj)
 
-	# ------------------------------------------------------------ redenumirea, ascunderea, blocarea
+	# ------------------------------------------------------------ rename, hide, lock
 
 	def keyRedenumeste(self):
 		if len(self.bife[self.focus]):
@@ -3010,7 +3010,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		elif fel == 'buchet':
 			ok = self._fa(self.s.redenumeste_buchet, _g(obj, 'id'), nume)
 		elif _g(obj, 'fel', 'canal') == 'canal' and _g(obj, 'ref'):
-			# un canal din buchet: o singura intrebare, numai aici sau peste tot (numele din lista receptorului)
+			# a channel in the bouquet: a single question, only here or everywhere (names in the receiver list)
 			self.session.openWithCallback(boundFunction(self._undeRedenumesc, i, obj, nume), ChoiceBox,
 				title=_('Unde se schimbă numele „%s”?') % nume,
 				list=[(_('Numai în acest buchet'), 'buchet'), (_('Peste tot'), 'peste_tot')])
@@ -3055,7 +3055,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		if da:
 			self._faBlocare(refs, True)
 			return
-		# deblocarea cere PIN-ul de canal, daca controlul parental e pornit
+		# unlocking requires the channel PIN, if parental control is on
 		try:
 			from Components.config import config
 			if config.ParentalControl.configured.value:
@@ -3080,7 +3080,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self._refa()
 			self._dupaSchimbare()
 
-	# ------------------------------------------------------------ clipboardul (tastatura)
+	# ------------------------------------------------------------ clipboard (keyboard)
 
 	def keyCopiazaClip(self):
 		self._clip(False)
@@ -3114,7 +3114,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		la = self._index_curent(L.BUCHET) + 1 if self.baza else 0
 		c = self.clip
 		if c.taiere and c.din_buchet is not None:
-			# randurile taiate trebuie sa fie tot acolo (altfel, dupa alte schimbari, se lipeste o copie)
+			# cut rows must still be there (otherwise, after other changes, a copy is pasted)
 			try:
 				din = self.baza if c.din_buchet == tinta else [('intrare', i, False) for i in self.s.intrari(c.din_buchet)]
 				la_loc = [_g(din[i][1], 'ref') if 0 <= i < len(din) else None for i in c.indici] == c.refs
@@ -3239,10 +3239,12 @@ class HdsEditorCanale(Screen, HelpableScreen):
 					lista.append((_('Deblochează buchetul') if _g(b, 'blocat') else _('Blochează buchetul'),
 						'deblocheaza_b' if _g(b, 'blocat') else 'blocheaza_b'))
 					lista.append((_('Șterge buchetul'), 'sterge'))
+				if are('nume_buchete_sateliti'):
+					lista.append((_('Numele buchetelor de sateliți în engleză cu poziția'), 'nume_buchete_sateliti'))
 				if len(self.bife[L.BUCHET]) and are('sorteaza_buchete'):
 					lista.append((_('Sortează buchetele alese'), 'sorteaza_buchete'))
-				# buchetele gasite pe disc, care nu sunt in lista: toate odata (lista orfana, Components/HdsBucheteOrfane.py:
-				# sute de buchete dupa un bouquets.tv refacut gol), apoi, cand sunt putine, fiecare pus inapoi sau sters
+				# bouquets found on disk, which are not in the list: all at once (orphan list, Components/HdsBucheteOrfane.py:
+				# hundreds of bouquets after a bouquets.tv rebuilt empty), then, when there are few, each put back or deleted
 				nelegate = self._nelegate()
 				de_pus = []
 				if nelegate and are('leaga_toate'):
@@ -3253,7 +3255,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 						_jurnal('nelegate de pus: %r' % (e,))
 				if de_pus:
 					lista.append((_('Pune înapoi toate (%d)') % len(de_pus), ('leaga_toate', tuple(de_pus))))
-				# peste 20 de buchete gasite pe disc ramane numai randul Pune inapoi toate (nu cate doua randuri de fiecare)
+				# over 20 of bouquets found on disk remains only the Put back all row (not two rows for each)
 				for nb in (nelegate if len(nelegate) <= 20 else ()):
 					nume = _g(nb, 'nume') or _g(nb, 'id')
 					lista.append((u'%s: %s' % (_('Pune în listă'), nume), ('leaga', _g(nb, 'id'))))
@@ -3309,7 +3311,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 					lista.append((_('Buchet nou din %s') % r[1][2], 'buchet_din'))
 				if r[1][0] in ('satelit', 'transponder'):
 					lista.append((_('Șterge din receptor: %s') % r[1][2], 'sterge_dosar'))
-				# SAT (0.7.7): satelitul scos din satellites.xml (nu revine singur la pornire), nu si canalele lui
+				# SAT (0.7.7): satellite removed from satellites.xml (does not return by itself at boot), not its channels
 				if r[1][0] == 'satelit' and self._inListaSatelitilor(r[1][1]):
 					lista.append((_('Șterge din lista sateliților: %s') % r[1][2], ('sterge_satelit_lista', r[1][1])))
 			if canal and getattr(self, 'varianteSursa', {}).get(_g(obj, 'cheie')):
@@ -3350,6 +3352,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			lista.append((_('Deselectează tot'), 'debifeaza_tot'))
 		lista.append((_('Canale de test'), 'test'))
 		lista.append((_('Dubluri'), 'dubluri'))
+		lista.append((_('Canale mutate'), 'mutate'))
 		lista.append((_('Canale care nu mai există'), 'moarte'))
 		if are('verifica'):
 			lista.append((_('Verifică lista'), 'verifica'))
@@ -3369,21 +3372,21 @@ class HdsEditorCanale(Screen, HelpableScreen):
 				lista.append((_('Scrie buchetul ca m3u pe stick…'), 'exporta_m3u'))
 		lista.append((_('Copii de siguranță'), 'copii'))
 		lista.append((_('Actualizează lista sateliților de pe SatBase'), 'satbase_actualizeaza'))
-		# SXP (0.7.5): satelitii listei imaginii care lipsesc din satellites.xml (scurtat de o lista de canale straina);
-		# cei cu canale sau la tunere se pun singuri la pornire (Components/HdsSatelitiImagine.py), aici toti
+		# SXP (0.7.5): image list satellites missing from satellites.xml (shortened by a foreign channel list); those with
+		# channels or at tuners put themselves back at boot (Components/HdsSatelitiImagine.py), here all of them
 		lipsa_imagine = self._satelitiImagineLipsa()
 		if lipsa_imagine:
 			lista.append((_('Pune la loc sateliții din imagine (%d)') % lipsa_imagine, 'sateliti_imagine'))
-		# SXE (0.7.5): lista intreaga a imaginii in locul celei a omului (transponderele noi vin singure la pornire)
+		# SXE (0.7.5): entire image list instead of the user's (new transponders come on their own at boot)
 		if self._listaSatelitiProprie():
 			lista.append((_('Înapoi la lista sateliților imaginii'), 'inapoi_imagine'))
-		# SAT (0.7.7): un satelit scos din lista satelitilor, ales din lista (cu tunerele curatate si repornirea interfetei)
+		# SAT (0.7.7): a satellite removed from the satellite list, chosen from the list (with tuners cleaned and interface restart)
 		lista.append((_('Șterge un satelit din listă…'), 'sterge_satelit_lista'))
 		lista.append((_('Liste virtuale de rețea'), 'liste_retele'))
 		lista.append((_('Lista radio') if not self.radio else _('Lista TV'), 'lista'))
 		lista.append((_('Ajutorul editorului'), 'ajutor'))
-		# Uneltele folosite rar au un singur loc. Mutarea si lucrul cu buchetele raman direct in meniu.
-		rare = frozenset(('test', 'dubluri', 'moarte', 'verifica', 'goale', 'transpondere', 'fluxuri', 'sigle',
+		# Rarely used tools have a single place. Moving and working with bouquets remain directly in the menu.
+		rare = frozenset(('test', 'dubluri', 'mutate', 'moarte', 'verifica', 'goale', 'transpondere', 'fluxuri', 'sigle',
 			'curatenie', 'importa', 'exporta', 'exporta_m3u', 'copii', 'alt_noi', 'alt_desface', 'alt_pune',
 			'editeaza_flux', 'flux', 'sterge_sateliti', 'pastreaza_sateliti', 'sterge_tp_bifate', 'sterge_dosar',
 			'sterge_receptor', 'scoate_nou', 'sterge_nelegat', 'leaga', 'sterge_satelit_lista',
@@ -3435,6 +3438,10 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			refs = [_g(o, 'ref') for f, o, unused in self._refsAlese(L.SURSA)[0] if f == 'canal']
 			if refs:
 				self._alegeBuchet(_('În ce buchet pui canalele?'), boundFunction(self._adaugaInAles, refs))
+		elif a == 'nume_buchete_sateliti':
+			self.session.openWithCallback(self._numeBucheteSateliti, MessageBox,
+				_('Redenumești buchetele de sateliți în engleză, cu poziția orbitală?'),
+				MessageBox.TYPE_YESNO, default=False)
 		elif a == 'muta':
 			self._ia(copie=False)
 		elif a == 'sterge':
@@ -3507,7 +3514,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			de_pus = list(a[1])
 			try:
 				from Components import HdsBucheteOrfane
-				de_pus = HdsBucheteOrfane.ordine(de_pus)     # ordinea din copia listei, citita numai acum
+				de_pus = HdsBucheteOrfane.ordine(de_pus)     # order from the list copy, read only now
 			except Exception as e:
 				_jurnal('ordinea buchetelor: %r' % (e,))
 			n = self._fa(self.s.leaga_toate, de_pus)
@@ -3539,7 +3546,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self._blocheaza(a == 'blocheaza')
 		elif a == 'bifeaza_tot':
 			self.keyBifeazaTot()
-		elif a in ('test', 'dubluri', 'moarte'):
+		elif a in ('test', 'dubluri', 'mutate', 'moarte'):
 			self._unealta(a)
 		elif a == 'importa':
 			from Screens.HdsEditorCanaleUnelte import HdsEditorCanaleFisier
@@ -3554,14 +3561,22 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		elif a == 'ajutor':
 			self.keyAjutor()
 
-	# ------------------------------------------------------------ actiunile MENU ale tabelului functiilor
+	# ------------------------------------------------------------ MENU actions of the function table
 
 	ORDINI = ((L.N_('nume'), 'nume'), (L.N_('Satelit și frecvență'), 'pozitie'), (L.N_('Satelit, apoi nume'), 'pozitie_nume'),
 		(L.N_('furnizor'), 'furnizor'), (L.N_('Furnizor, apoi nume'), 'furnizor_nume'), (L.N_('frecvență'), 'frecventa'),
 		('SID', 'sid'))
 
+	def _numeBucheteSateliti(self, da):
+		if da and self.s is not None:
+			ok, n = self._faBrut(self.s.nume_buchete_sateliti, self.radio)
+			if ok and n:
+				self._gataSchimbarea()
+			elif ok:
+				self._spune(_('Nu sunt nume de schimbat.'))
+
 	def _actiuneNoua(self, a):
-		"""Randurile MENU adaugate dupa tabelul functiilor; True cand a fost unul dintre ele."""
+		"""MENU rows added after the function table; True when it was one of them."""
 		cheie = a[0] if isinstance(a, tuple) else a
 		f = {
 			'schimbari': self._arataSchimbari,
@@ -3597,7 +3612,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		return True
 
 	def _faBrut(self, functie, *a, **k):
-		"""Ca _fa, dar cu rezultatul asa cum vine (None = nimic schimbat): (True, rezultat) sau (False, None)."""
+		"""Like _fa, but with the result as it comes (None = nothing changed): (True, result) or (False, None)."""
 		try:
 			return True, functie(*a, **k)
 		except G.Ocupat:
@@ -3610,7 +3625,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		return False, None
 
 	def _gataSchimbarea(self, index=None, text=None):
-		"""Dupa o operatie pe mai multe randuri: bifele golite, Rasfoire, coloanele din nou, „< Anulează”."""
+		"""After an operation on multiple rows: checkboxes cleared, Browse, columns again, "< Undo"."""
 		for b in self.bife.values():
 			b.goleste()
 		self.mod = L.RASFOIRE
@@ -3619,7 +3634,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self._dupaSchimbare(text)
 
 	def _cuPin(self, functie):
-		"""functie() dupa PIN-ul de canal, cand controlul parental e pornit (deblocarea)."""
+		"""function() after channel PIN, when parental control is on (unlocking)."""
 		try:
 			from Components.config import config
 			if config.ParentalControl.configured.value:
@@ -3645,7 +3660,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		text = self._rezumatSchimbari() or _('Nicio schimbare de la ultima salvare.')
 		self.session.open(MessageBox, text, MessageBox.TYPE_INFO)
 
-	# --- sortarea (un buchet, sau buchetele bifate din lista buchetelor)
+	# --- sorting (a bouquet, or checked bouquets from the bouquet list)
 
 	def _alegeOrdinea(self, ce, invers=False):
 		lista = [(t if t == 'SID' else _(t), (ce, dupa, invers)) for t, dupa in self.ORDINI]
@@ -3680,7 +3695,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			return
 		self._gataSchimbarea()
 
-	# --- buchetele gasite pe disc
+	# --- bouquets found on disk
 
 	def _stergeNelegat(self, a):
 		_k, bid, nume, n = a
@@ -3692,10 +3707,10 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		if da and self._fa(self.s.sterge_nelegat, bid) is not False:
 			self._gataSchimbarea()
 
-	# --- fluxurile
+	# --- streams
 
 	def _canalSursa(self):
-		"""Canalul DVB ales in sursa (pentru legarea unui flux la el), sau None."""
+		"""DVB channel chosen in source (for linking a stream to it), or None."""
 		r = self._curent(L.SURSA)
 		if r is None or r[0] != 'canal':
 			return None
@@ -3749,10 +3764,10 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self._incarcaBuchet(index=i)
 			self._dupaSchimbare()
 
-	# --- alternativele
+	# --- alternatives
 
 	def _canaleAlese(self, col):
-		"""[(indice, rand)] ale canalelor bifate in buchet (sau al celui ales, fara bife)."""
+		"""[(index, row)] of checked channels in the bouquet (or the chosen one, without checkboxes)."""
 		if col != L.BUCHET or self._laRadacina():
 			return []
 		randuri = self.randuri[L.BUCHET]
@@ -3762,7 +3777,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			_g(randuri[i][1], 'fel') == 'canal']
 
 	def _altDinDreapta(self):
-		"""Indicele grupei de alternative alese in buchetul din dreapta, sau None."""
+		"""Index of the alternative group chosen in the right-hand bouquet, or None."""
 		if self._laRadacina():
 			return None
 		r = self._curent(L.BUCHET)
@@ -3803,7 +3818,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			return
 		self._gataSchimbarea(index=i)
 
-	# --- scoaterea dintr-un buchet ales, aranjarea dupa alt buchet, marcajele
+	# --- removal from a chosen bouquet, arrangement by another bouquet, markers
 
 	def _scoateDin(self, a=None):
 		refs = self._refsCanale(self.focus)
@@ -3867,10 +3882,10 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self.session.openWithCallback(boundFunction(self._raspunsScoate, ind), MessageBox,
 			text_intrebare('sterge_marcaje', len(ind)), MessageBox.TYPE_YESNO, default=False)
 
-	# --- satelitii, furnizorii si transponderele bifate in sursa
+	# --- satellites, providers and transponders checked in source
 
 	def _dosareAlese(self):
-		"""Dosarele bifate in sursa (lista satelitilor, furnizorilor, transponderelor sau buchetelor): [(fel, cheie,
+		"""Folders checked in source (list of satellites, providers, transponders or bouquets): [(type, key,
 		text)]."""
 		if self.focus != L.SURSA or not len(self.bife[L.SURSA]):
 			return []
@@ -3926,8 +3941,8 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self._gataSchimbarea()
 
 	def _stergeDosar(self, a=None):
-		"""„Șterge din receptor: <satelit / transponder>”: satelitul sau transponderul cu toate canalele lui (TV, radio,
-		date), din receptor si din buchete, cand partea comuna stie; altfel canalele listei, ca inainte."""
+		""""Delete from receiver: <satellite / transponder>": the satellite or transponder with all its channels (TV, radio, data),
+		from the receiver and from bouquets, when the common part knows; otherwise list channels, as before."""
 		r = self._curent(L.SURSA)
 		if r is None or r[0] != 'dosar':
 			return
@@ -3948,7 +3963,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		else:
 			self._stergeDinReceptor([_g(c, 'ref') for c in self._dinDosar(fel, cheie)], text)
 
-	# --- adaugarea inaintea randului ales sau la inceput
+	# --- adding before the chosen row or at the beginning
 
 	def _adaugaLa(self, inceput):
 		alese, _i = self._refsAlese(L.SURSA)
@@ -3958,10 +3973,10 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		la = 0 if inceput or not self.randuri[L.BUCHET] else self._index_curent(L.BUCHET)
 		self._adaugaDinSursa(alese, la=la)
 
-	# --- semnul „nou” (canalele noi gasite la scanare)
+	# --- "new" sign (new channels found at scan)
 
 	def _refsNoi(self):
-		"""Referintele canalelor alese (bifate sau cel ales) care au semnul „nou”."""
+		"""References of chosen channels (checked or the chosen one) that have the "new" sign."""
 		rez = []
 		for fel, obj, _l in self._refsAlese(self.focus)[0]:
 			srv = obj if fel == 'canal' else (_g(obj, 'serviciu') if fel == 'intrare' else None)
@@ -3999,14 +4014,14 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self._gataSchimbarea()
 
 	def _areSigle(self):
-		"""Exista dosare de sigle (atunci are rost „Sigle nefolosite”)."""
+		"""There are logo folders (then "Unused logos" makes sense)."""
 		try:
 			from Components import HdsEditorSigle as SG
 			return bool(SG.dosare_existente())
 		except Exception:
 			return False
 
-	# ------------------------------------------------------------ stick: importul si exportul
+	# ------------------------------------------------------------ stick: import and export
 
 	def _lucreaza(self, text):
 		self.lucru = text
@@ -4018,7 +4033,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self._arata()
 
 	def _amana(self, functie):
-		"""functie() dupa ce textul lucrului s-a desenat (o operatie lunga pe firul enigma2: importul unei liste)."""
+		"""function() after the work text has been drawn (a long operation on thread enigma2: importing a list)."""
 		self._amanat = functie
 		self.ceasPas.start(60, True)
 
@@ -4028,8 +4043,8 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			f()
 
 	def _fisierImport(self, ales=None):
-		"""Ce s-a ales pe stick: un m3u (fluxuri -> buchet nou), o arhiva sau un dosar cu o lista (intrebarea cu
-		numerele: inlocuieste lista sau adauga numai ce lipseste)."""
+		"""What was chosen on the stick: a m3u (streams -> new bouquet), an archive or a folder with a list (question
+		with numbers: replace list or add only what is missing)."""
 		if not ales or self.s is None:
 			return
 		import os
@@ -4090,8 +4105,8 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			L.ngettext('%d buchet', '%d buchete', nb) % nb)
 
 	def _intrebareImport(self, *_a):
-		"""Ce faci cu lista citita: o inlocuiesti, adaugi numai ce lipseste, vezi intai ce se schimba, sau iei numai
-		buchetele alese."""
+		"""What to do with the read list: replace it, add only what is missing, see first what changes, or take only
+		chosen bouquets."""
 		cale, rad, ce = self._importAcum
 		lista = [(_('Înlocuiește lista de acum'), 'inlocuieste'), (_('Adaugă numai ce lipsește'), 'uneste')]
 		U = G.unelte()
@@ -4119,8 +4134,8 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self._amana(boundFunction(self._importa, rad, ales[1]))
 
 	def _bucheteAlese(self, alese=None):
-		"""Buchetele bifate din arhiva: se pun (inlocuite sau unite cu cele cu acelasi fisier), iar canalele lor care
-		lipsesc intra in lista; restul listei ramane cum e."""
+		"""Checked bouquets from the archive: are put (replaced or merged with those with the same file), and their channels that are
+		missing enter the list; the rest of the list remains as is."""
 		if not alese:
 			self._intrebareImport()
 			return
@@ -4167,7 +4182,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self._spune(str(e) if isinstance(e, G.Eroare) and str(e) else _('Lista de pe stick nu se poate citi.'))
 
 	def _dupaImport(self, bid=None):
-		"""Dupa un import (o singura schimbare, cu anulare): lista buchetelor, cursorul pe buchetul nou."""
+		"""After an import (a single change, with undo): bouquet list, cursor on the new bouquet."""
 		for b in self.bife.values():
 			b.goleste()
 		self.mod = L.RASFOIRE
@@ -4182,8 +4197,8 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self._dupaSchimbare()
 
 	def _dosarExport(self, fel, ales=None):
-		"""Lista de acum (cu schimbarile nesalvate) ca arhiva tar.gz, sau buchetul deschis ca m3u, scrise pe stick pe un
-		fir; numele fisierului are data si ora."""
+		"""Current list (with unsaved changes) as tar.gz archive, or open bouquet as m3u, written on stick on a
+		thread; filename has date and time."""
 		if not ales or self.s is None:
 			return
 		import os
@@ -4223,7 +4238,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self._dupaSchimbare()
 
 	def _nelegate(self):
-		"""Buchetele de felul listei (TV / radio) gasite pe disc, care nu sunt in nicio lista."""
+		"""Bouquets of the list type (TV / radio) found on disk, which are not in any list."""
 		if self.s is None or not self.s.are('nelegate'):
 			return []
 		try:
@@ -4233,7 +4248,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			return []
 
 	def _inBuchete(self, col):
-		"""In cate buchete (laolalta) sunt canalele alese (bifate sau cel de sub cursor); 0 fara scoate_din_toate."""
+		"""In how many bouquets (altogether) are the chosen channels (checked or the one under the cursor); 0 without scoate_din_toate."""
 		if self.s is None or not self.s.are('scoate_din_toate'):
 			return 0
 		buchete = set()
@@ -4245,14 +4260,14 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		return len(buchete)
 
 	def _laCheieBuchet(self, bid):
-		"""Cursorul pe randul buchetului bid (in lista buchetelor)."""
+		"""Cursor on the bouquet row (in the bouquet list)."""
 		for i, r in enumerate(self.randuri[L.BUCHET]):
 			if r[0] == 'buchet' and _g(r[1], 'id') == bid:
 				self['buchet'].moveToIndex(i)
 				return
 
 	def _scoateDinToate(self, refs):
-		"""„Șterge din toate buchetele”: canalele raman in lista receptorului; intrebarea cu numarul (regula 6)."""
+		""""Delete from all bouquets": channels remain in the receiver list; question with the number (rule 6)."""
 		refs = [x for x in refs if x]
 		if not refs:
 			return
@@ -4271,7 +4286,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self._dupaSchimbare()
 
 	def _stergeDinReceptor(self, refs, nume=None):
-		"""„Șterge din receptor”: din lista receptorului si din toate buchetele, cu intrebarea cu numarul."""
+		""""Delete from receiver": from the receiver list and from all bouquets, with the question with the number."""
 		refs = [x for x in refs if x]
 		if not refs:
 			return
@@ -4318,7 +4333,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self._dupaSchimbare()
 
 	def keyInfo(self):
-		"""INFO: detaliile canalului de sub cursor, in cuvinte simple."""
+		"""INFO: details of the channel under the cursor, in simple words."""
 		if self._asteapta():
 			return
 		r = self._curent()
@@ -4351,7 +4366,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 
 	def _dupaUnealta(self, schimbat=False):
 		if schimbat:
-			# siglele sterse de pe disc nu mai raman in memoria randurilor
+			# logos deleted from disk no longer remain in row memory
 			if self.sigle is not None:
 				self.sigle.uita()
 			self._refa()
@@ -4362,7 +4377,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 
 	def _dupaCopie(self, intors=False):
 		if intors == 'schimbat':
-			# din comparatia cu o copie: un buchet nou sau canale aduse inapoi
+			# from comparison with a copy: a new bouquet or channels brought back
 			self._refa()
 			self._dupaSchimbare()
 			return
@@ -4399,7 +4414,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 	# ------------------------------------------------------------ mouse-ul (Components/HdsMouseEcran.py)
 
 	def _listaSub(self, x, y):
-		"""(coloana, randul de sub mouse sau None, pe bara de derulare) cand (x, y) cade pe una din liste; altfel None."""
+		"""(column, row under mouse or None, on scrollbar) when (x, y) falls on one of the lists; otherwise None."""
 		if x is None or y is None:
 			return None
 		for col in (L.SURSA, L.BUCHET):
@@ -4421,9 +4436,9 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		return None
 
 	def hdsGestMouse(self, fel, x=None, y=None, clicuri=1, pasi=0, x0=None, y0=None, nou=False, text='', mod=None):
-		"""Gestul mouse-ului pe editor (cheamat de HdsMouseEcran.MouseEcran.gest). -> dictionarul raspunsului, sau None
-		cand gestul nu cade pe liste (atunci il face MouseEcran: butoanele colorate, clic dreapta, MENU). mod: Ctrl /
-		Shift tinute in pagina web ({'ctrl', 'shift'}); None = cele de la tastatura pusa in receptor."""
+		"""Mouse gesture on editor (called by HdsMouseEcran.MouseEcran.gest). -> response dictionary, or None when the
+		gesture does not fall on lists (then MouseEcran does it: colored buttons, right click, MENU). mod: Ctrl / Shift
+		held in web page ({'ctrl', 'shift'}); None = those from the keyboard put in the receiver."""
 		if self.s is None:
 			return None
 		if fel == 'dreapta':
@@ -4456,8 +4471,8 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		return None
 
 	def _textMouse(self, text):
-		"""Semnele scrise la tastatura paginii web (Ecranul receptorului) cu sursa aleasa: cautarea, ca literele
-		tastaturii puse in receptor („\\b” sterge o litera). In buchet sau intr-o mutare le face MouseEcran (None)."""
+		"""Signs written on the web page keyboard (Receiver screen) with chosen source: search, like keyboard
+		letters put in the receiver ("\\b" deletes a letter). In bouquet or in a move MouseEcran does it (None)."""
 		if self.lucru or self.mana is not None or self.focus != L.SURSA or self.mod not in (L.RASFOIRE, L.SELECTEAZA):
 			return None
 		semne = 0
@@ -4518,7 +4533,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			return None
 		col, i, bara, _g2 = sub
 		if bara:
-			return None   # bara de derulare: MouseEcran
+			return None   # scrollbar: MouseEcran
 		if self.mana is not None:
 			if col == L.BUCHET and i is not None:
 				m = self.mana
@@ -4581,7 +4596,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 				return None
 			col, i, bara, _g2 = sub
 			if bara or i is None:
-				return None   # bara de derulare: MouseEcran
+				return None   # scrollbar: MouseEcran
 			r = self.randuri[col][i]
 			if col == L.SURSA:
 				if r[0] != 'canal' or self._laRadacina():
@@ -4612,7 +4627,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			sus = inst.getTopIndex()
 			pagina = max(1, lh // max(1, self.inaltimeRand))
 			rand = sus + max(0, (y - ly)) // max(1, self.inaltimeRand)
-			# langa marginea de sus / de jos lista deruleaza (blocul merge mai departe)
+			# near the top / bottom edge the list scrolls (block moves further)
 			if (y - ly) < self.inaltimeRand * MARGINE_TRAS:
 				rand = sus - 1
 			elif (ly + lh - y) < self.inaltimeRand * MARGINE_TRAS:

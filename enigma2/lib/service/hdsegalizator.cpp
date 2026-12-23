@@ -2,42 +2,42 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsegalizator.cpp: egalizatorul in procesor (vezi hdsegalizator.h pentru drum si fire).
+ * hdsegalizator.cpp: equalizer in the processor (see hdsegalizator.h for path and threads).
  *
- * Sesiunea (un post sau un fisier de proba):
- *   sursa (demux PES sau fisier TS / flux audio) -> PES -> flux elementar -> appsrc
- *   -> parser + decodor (GStreamer) -> audioconvert -> audioresample -> F32 48 kHz stereo -> appsink
- *   -> Lant (hdsegalizator_dsp.h: benzi, efect, Noapte, nivel, volum, limitator, rampa) + Spectru
- *   -> Potrivire (tampon cu potrivirea ceasurilor) -> 16 biti -> ALSA
- *   sau, la proba din fisier, direct -> 16 biti -> fisier WAV (fara tampon, cat de repede merge).
+ * Session (a channel or a test file): source
+ *   (PES demux or TS file / audio stream) -> PES -> elementary stream -> appsrc
+ *   -> parser + decoder (GStreamer) -> audioconvert -> audioresample -> F32 48 kHz stereo ->
+ *   appsink -> Chain (hdsegalizator_dsp.h: bands, effect, Night, level, volume, limiter, ramp)
+ *   + Spectrum -> Matching (buffer with clock matching) -> 16 bits
+ *   -> ALSA or, for file test, direct -> 16 bits -> WAV file (no buffer, as fast as it goes).
  *
- * AAC in LATM (cum transmit posturile DVB): cand imaginea are un decodor ADTS (faad pe receptor), cadrele LOAS se
- * impacheteaza din nou ca ADTS (hdsegalizator_flux.h, LatmLaAdts) si merg pe drumul ADTS; decodorul LATM (avdec_aac_latm)
- * se foloseste numai fara decodor ADTS sau cand configuratia postului nu se poate spune in ADTS.
+ * AAC in LATM (how DVB stations transmit): when the image has an ADTS decoder (faad on the receiver), LOAS frames
+ * are repacked as ADTS (hdsegalizator_flux.h, LatmLaAdts) and follow the ADTS path; the LATM decoder (avdec_aac_latm) is
+ * used only without an ADTS decoder or when the station configuration cannot be expressed in ADTS.
  *
- * Cazurile in care sunetul se intoarce pe placa (mesajul 3 catre firul enigma2, care cheama reaplicarea): GStreamer
- * sau decodorul lipsesc, placa ALSA nu se deschide sau are iesirea oprita din mixer (comutatorul „ALL”/„Master” oprit
- * sau volumul lor la minim: ar iesi liniste), nicio data de sunet in PRIMA_DATA_MS de la pornire, eroare de decodare,
- * ALSA cade de mai multe ori la rand. Sursa care a cazut se tine minte si nu se mai ia pana la schimbarea
- * postului sau a setarii. O pauza a datelor dupa ce au mers (ploaie, postul tace) nu intoarce sunetul: placa n-ar avea
- * nici ea date; iese liniste pana revin datele.
+ * Cases where audio reverts to the tuner (message 3 to thread enigma2, which calls for re-application): GStreamer or the
+ * decoder is missing, the ALSA device fails to open or has its output muted in the mixer ("ALL"/"Master" switch off or their
+ * volume at minimum: it would output silence), no audio data in PRIMA_DATA_MS since startup, decoding error, ALSA crashes
+ * multiple times in a row. The failed source is remembered and ignored until the station or setting is changed.
+ * A data pause after they have been running (rain, station silent) does not revert the audio: the device would also have no
+ * data; it outputs silence until data returns.
  *
- * Canalele TV (vezi hdsegalizator.h): la sursele TV firul cititor pastreaza PTS-ul fiecarui PES si
- * il da bucatii trimise in GStreamer (appsrc in format „time”); mostrele decodate isi pastreaza timpul, deci fiecare
- * bucata scrisa in tampon are PTS-ul ei (marcajele sesiunii); firul placii compara PTS-ul cadrului care iese cu PTS-ul
- * imaginii aratate (CeasImagine: pe HiSilicon din /proc/msp/sync00, citit tot de firul cititor; altfel VIDEO_GET_PTS) si
- * hotaraste cu SincronImagine (sincronTv). La pornire si dupa un gol nimic nu iese pana la decizia pe primul esantion;
- * cat merge, abaterile mici le potriveste raportul, iar cele mari (peste PRAG_MERS_S) se fac dupa ce perioada coboara.
- * Iesirea trece prin RampaIesire: dupa orice tacere sunetul urca in RAMPA_IESIRE_S, tacerile pornesc stins.
- * Radio din satelit: tamponul de dinaintea placii tine TINTA_RADIO_MS (cu 150 ms se golea la cateva secunde).
+ * TV channels (see hdsegalizator.h): for TV sources, the reader thread keeps the PTS of each PES and gives
+ * it to the chunk sent to GStreamer (appsrc in "time" format); decoded samples keep their time, so each chunk written to the
+ * buffer has its own PTS (session timestamps); the tuner thread compares the PTS of the outgoing frame with the PTS of the displayed
+ * image (CeasImagine: on HiSilicon from /proc/msp/sync00, read also by the reader thread; otherwise VIDEO_GET_PTS) and decides with
+ * SincronImagine (sincronTv). At startup and after a gap, nothing is output until a decision is made on the first sample; while
+ * running, small deviations are adjusted by the ratio, and large ones (over PRAG_MERS_S) are performed after the period drops.
+ * The output passes through RampaIesire: after any silence, the audio ramps up in RAMPA_IESIRE_S, silences start muted.
+ * Satellite radio: the buffer before the tuner holds TINTA_RADIO_MS (with 150 ms it would empty every few seconds).
  *
- * Posturile de pe internet (vezi hdsegalizator.h): playbin-ul serviciului -> sinkFlux() -> appsink -> laMostraFlux -> Lant ->
- * Potrivire (fara potrivirea ceasurilor; firul GStreamer asteapta placa) -> ALSA, sau WAV la proba. m_lacat_flux tine sesiunea
- * cat prelucreaza firul GStreamer: inchideSesiunea o scoate de sub el inainte s-o stearga.
+ * Internet stations (see hdsegalizator.h): service playbin -> sinkFlux() -> appsink -> laMostraFlux -> Chain -> Match (without
+ * clock matching; GStreamer thread waits for the tuner) -> ALSA, or WAV for testing. m_lacat_flux holds the session while the
+ * GStreamer thread processes: inchideSesiunea removes it from under it before deleting it.
  *
- * Volumul: placa aplica volumul enigma2 pe iesiri (atunci si pe sunetul nostru) sau pe pista ei (atunci nu). In modul
- * automat, la fiecare volum sub 100 se citeste o data /proc/msp/sound0: iesirile cu Vol(100) inseamna volum pe pista,
- * deci volumul se aplica aici, pe aceeasi scara ca volume.cpp (63 de trepte de 1 dB). Mutul se aplica mereu aici.
+ * Volume: the tuner applies volume enigma2 on outputs (then also on our audio) or on its track (then not). In automatic
+ * mode, for every volume below 100, /proc/msp/sound0 is read once: outputs with Vol(100) mean track volume, so the
+ * volume is applied here, on the same scale as volume.cpp (63 steps of 1 dB). Mute is always applied here.
  */
 
 #include <lib/service/hdsegalizator.h>
@@ -45,6 +45,7 @@
 #include <lib/service/hdsegalizator_flux.h>
 #include <lib/base/ebase.h>
 #include <lib/base/eerror.h>
+#include <lib/base/hdsfir.h>
 #include <lib/base/message.h>
 #include <lib/dvb/volume.h>
 
@@ -64,7 +65,7 @@
 #include <unistd.h>
 #include <linux/dvb/dmx.h>
 
-/* ceasul demultiplexorului: ABI-ul driverului DVB ('o' 50), scos din antetele noi ale nucleului, pastrat de drivere */
+/* demuxer clock: DVB driver ABI ('o' 50), extracted from new kernel headers, kept by drivers */
 #ifdef DMX_GET_STC
 typedef struct dmx_stc CeasDemux;
 #define CERERE_CEAS DMX_GET_STC
@@ -72,7 +73,7 @@ typedef struct dmx_stc CeasDemux;
 struct CeasDemux
 {
 	unsigned int num;       /* ce ceas (0) */
-	unsigned int base;      /* impartitorul pana la 90 kHz */
+	unsigned int base;      /* divider up to 90 kHz */
 	unsigned long long stc;
 };
 #define CERERE_CEAS _IOR('o', 50, struct CeasDemux)
@@ -95,25 +96,25 @@ using namespace hdsegal;
 
 namespace
 {
-	const int PRIMA_DATA_MS = 3000;       /* fara niciun octet de sunet atata timp de la pornire: sunetul inapoi pe placa */
-	const int FARA_DATE_MS = 2000;        /* dupa ce au mers: starea „fara date” */
+	const int PRIMA_DATA_MS = 3000;       /* no audio bytes for this long since startup: audio back to the tuner */
+	const int FARA_DATE_MS = 2000;        /* after they have been running: "no data" state */
 	const int PERIOADA_ALSA = 480;        /* 10 ms */
 	const unsigned LATENTA_ALSA_US = 100000;
-	/* TV: limitele sincronului (fara ceas, fara pornire potrivita, corectii la rand) sunt in SincronTv (hdsegalizator_dsp.h) */
-	const int CITIRE_SYNC_MS = 100;       /* TV pe HiSilicon: ceasul imaginii din /proc/msp/sync00, la atat */
-	const int TINTA_RADIO_MS = 350;       /* radio din satelit: tamponul de dinaintea placii (fara imagine, latenta nu conteaza) */
-	const double RAMPA_IESIRE_S = 0.010;  /* sunetul urca dupa orice tacere si coboara inaintea unei corectii, in atat */
-	const char *const SYNC_PLACA = "/proc/msp/sync00";   /* sincronul placii HiSilicon (decodorul principal) */
+	/* TV: sync limits (no clock, no matching startup, consecutive corrections) are in SincronTv (hdsegalizator_dsp.h) */
+	const int CITIRE_SYNC_MS = 100;       /* TV on HiSilicon: image clock from /proc/msp/sync00, at that */
+	const int TINTA_RADIO_MS = 350;       /* satellite radio: buffer before the tuner (no image, latency does not matter) */
+	const double RAMPA_IESIRE_S = 0.010;  /* audio ramps up after any silence and ramps down before a correction, in that */
+	const char *const SYNC_PLACA = "/proc/msp/sync00";   /* tuner sync HiSilicon (main decoder) */
 	const int POTRIVIRE_TV_MAX_MS = 300;
-	const int CADERI_ALSA = 20;           /* scrieri ALSA cazute la rand dupa care sunetul se intoarce pe placa */
-	/* TV pe HiSilicon: ALSA canta pe a doua pista a placii, alaturi de pista decodorului (care la preluare numai tace). A doua
-	   pista cere memorie a placii; dupa zile de mers ea lipseste: ALSA primeste ENOMEM cat timp decodorul canta, iar
-	   decodorul care nu-si ia pista (ALSA deschis inaintea lui) tine si ceasul imaginii pe loc si nu mai canta nici dupa
-	   (masurat pe SF8008). De aceea ALSA se deschide abia cand placa canta si da ceasul, la ASTEAPTA_PISTA_MS, cu atatia ms
-	   de sunet in tampon; refuzat atunci, sunetul ramane pe placa, neatins */
+	const int CADERI_ALSA = 20;           /* consecutive ALSA write failures after which audio reverts to the tuner */
+	/* TV on HiSilicon: ALSA plays on the second track of the tuner, alongside the decoder track (which only stays silent during takeover). The
+	   second track requires tuner memory; after days of running it is missing: ALSA receives ENOMEM while the decoder is playing, and
+	   the decoder that does not take its track (ALSA opened before it) also keeps the image clock stuck and does not play even after
+	   (measured on SF8008). That is why ALSA opens only when the tuner plays and provides the clock, at ASTEAPTA_PISTA_MS, with that many ms
+	   of audio in the buffer; if refused then, audio remains on the tuner, untouched */
 	const int ASTEAPTA_PISTA_MS = 10;
 	const int PRELUARE_TAMPON_MS = 100;
-	const size_t MAX_APPSRC = 256 * 1024; /* octeti in coada appsrc (demux): peste atat bucatile se arunca */
+	const size_t MAX_APPSRC = 256 * 1024; /* bytes in appsrc queue (demux): above that, chunks are discarded */
 	const size_t MARIME_TAMPON_DEMUX = 128 * 1024;
 
 	uint64_t acumMs()
@@ -135,10 +136,10 @@ namespace
 		pthread_setname_np(pthread_self(), nume);
 	}
 
-	/* ---------------------------------------------------------------- libasound, incarcata la nevoie */
+	/* ---------------------------------------------------------------- libasound, loaded on demand */
 	struct Alsa
 	{
-		/* valorile din alsa/pcm.h si alsa/mixer.h (ABI stabil): SND_PCM_STREAM_PLAYBACK, SND_PCM_FORMAT_S16_LE,
+		/* values from alsa/pcm.h and alsa/mixer.h (stable ABI): SND_PCM_STREAM_PLAYBACK, SND_PCM_FORMAT_S16_LE,
 		   SND_PCM_ACCESS_RW_INTERLEAVED, SND_PCM_NONBLOCK, SND_PCM_STATE_DRAINING, SND_MIXER_SCHN_FRONT_LEFT */
 		enum { REDARE = 0, S16_LE = 2, RW_INTRETESUT = 3, NEBLOCANT = 1, STARE_GOLIRE = 5, CANAL_STANGA = 0 };
 		typedef int (*f_open)(void **, const char *, int, int);
@@ -152,7 +153,7 @@ namespace
 		typedef int (*f_state)(void *);
 		typedef const char *(*f_strerror)(int);
 		typedef int (*f_delay)(void *, long *);
-		/* mixerul (numai citire): o iesire oprita din mixer ar da liniste cu starea „merge” */
+		/* mixer (read-only): an output muted in the mixer would output silence with "running" status */
 		typedef int (*f_mixer_open)(void **, int);
 		typedef int (*f_mixer_attach)(void *, const char *);
 		typedef int (*f_mixer_register)(void *, void *, void **);
@@ -195,23 +196,20 @@ namespace
 			state(0), strerror(0), delay(0), m_open(0), m_attach(0), m_register(0), m_load(0), m_close(0), m_primul(0),
 			m_urmatorul(0), m_nume(0), m_are_comutator(0), m_are_volum(0), m_comutator(0), m_domeniu(0), m_volum(0) {}
 
-		/* o singura data, de pe orice fir (firul enigma2 si firul de control o pot cere deodata) */
+		/* only once, from any thread (thread enigma2 and the control thread can request it at once) */
 		bool incarca()
 		{
 			std::call_once(o_data, [this] { incarcaAcum(); });
 			return lib != 0;
 		}
 
-		/* iesirea placii `placa` oprita din mixer: 1 da (comutatorul „Master” oprit, „ALL” pornit, sau volumul lor la
-		   minim), 0 nu, -1 nu se stie (mixerul nu se poate citi). Numai citire.
-		   „ALL Playback Switch” e al placii HiSilicon (HISIAIAO) si e MUTUL tuturor iesirilor: driverul (hi_aiao.ko,
-		   snd_soc_put_hisi_switch) da valoarea direct functiei de mut, deci pornit = mut, oprit = sunet (pe receptor e oprit
-		   si sunetul se aude). Un „Master” obisnuit e invers: pornit = sunet. */
+		/* Output stopped: 1 yes, 0 no, -1 unknown. Read-only.
+		   On hi_aiao ALL mute, on Multibox playback switch. */
 		int iesireOprita(const std::string &placa)
 		{
 			if (!incarca() || !m_open)
 				return -1;
-			/* mixerul placii: „hw:N” din numele placii ALSA („hw:N,M”, „plughw:N,M”), altfel cel implicit */
+			/* tuner mixer: "hw:N" from the ALSA tuner name ("hw:N,M", "plughw:N,M"), otherwise the default */
 			std::string ctl = "default";
 			size_t p = placa.find("hw:");
 			if (p != std::string::npos)
@@ -233,11 +231,21 @@ namespace
 						continue;
 					int pornit = 1;
 					const bool e_mut = strcmp(n, "ALL") == 0;
-					if (m_are_comutator(e) && m_comutator(e, CANAL_STANGA, &pornit) >= 0 && (e_mut ? pornit : !pornit))
+					if (m_are_comutator(e) && m_comutator(e, CANAL_STANGA, &pornit) >= 0)
 					{
-						eDebug("[HdsEgalizator] mixerul %s: %s", ctl.c_str(), e_mut ? "comutatorul ALL pornit (mut)" :
-							"comutatorul Master oprit");
-						rez = 1;
+						bool oprit = (e_mut ? pornit : !pornit);
+#ifdef HAVE_HISILICON
+						if (e_mut)
+						{
+							int mut = eDVBVolumecontrol::iesiriHisiMute();
+							oprit = mut >= 0 ? mut : (eDVBVolumecontrol::mixerHisiMultibox() ? !pornit : pornit);
+						}
+#endif
+						if (oprit)
+						{
+							eDebug("[HdsEgalizator] mixerul %s: %s, iesire oprita", ctl.c_str(), n);
+							rez = 1;
+						}
 					}
 					long mic = 0, mare = 0, vol = 0;
 					if (m_are_volum(e) && m_domeniu(e, &mic, &mare) >= 0 && mare > mic &&
@@ -255,7 +263,7 @@ namespace
 	private:
 		void incarcaAcum()
 		{
-			/* HDS_EGAL_ALSA: proba fara placa de sunet, in emulator, o biblioteca cu aceleasi functii */
+			/* HDS_EGAL_ALSA: test without sound card, in emulator, a library with the same functions */
 			const char *biblioteca = getenv("HDS_EGAL_ALSA");
 			void *l = biblioteca && *biblioteca ? dlopen(biblioteca, RTLD_NOW | RTLD_LOCAL) : dlopen("libasound.so.2", RTLD_NOW | RTLD_LOCAL);
 			if (!l)
@@ -273,7 +281,7 @@ namespace
 			nonblock = (f_nonblock)dlsym(l, "snd_pcm_nonblock");
 			state = (f_state)dlsym(l, "snd_pcm_state");
 			strerror = (f_strerror)dlsym(l, "snd_strerror");
-			delay = (f_delay)dlsym(l, "snd_pcm_delay");     /* numai pentru sincronul TV; fara ea se ia latenta pusa la deschidere */
+			delay = (f_delay)dlsym(l, "snd_pcm_delay");     /* only for TV sync; without it, the latency set at opening is taken */
 			if (!open || !set_params || !writei || !recover || !close || !drop || !drain || !nonblock || !state || !strerror)
 			{
 				eDebug("[HdsEgalizator] libasound.so.2 fara functiile de redare");
@@ -296,7 +304,7 @@ namespace
 			if (!m_open || !m_attach || !m_register || !m_load || !m_close || !m_primul || !m_urmatorul || !m_nume ||
 				!m_are_comutator || !m_are_volum || !m_comutator || !m_domeniu || !m_volum)
 			{
-				/* fara functiile mixerului se merge mai departe: lipseste numai verificarea iesirii oprite */
+				/* without mixer functions, proceed anyway: only the muted output check is missing */
 				eDebug("[HdsEgalizator] libasound.so.2 fara functiile mixerului");
 				m_open = 0;
 			}
@@ -306,8 +314,8 @@ namespace
 
 	Alsa alsa;
 
-	/* coborarea si linistea din tamponul placii se aud pana la capat, dar cel mult ~200 ms: o placa blocata nu tine firul
-	   de iesire (si prin el firul de control, care il asteapta) */
+	/* the ramp-down and silence from the tuner buffer are heard to the end, but at most ~200 ms: a blocked tuner does not hold the output
+	   thread (and through it the control thread, which waits for it) */
 	void golesteCuLimita(void *pcm)
 	{
 		alsa.nonblock(pcm, 1);
@@ -322,8 +330,8 @@ namespace
 	class PesLaEs
 	{
 	public:
-		/* bucati de PES taiate oricum -> octetii sunetului (stream id 0xC0-0xDF) adaugati in `es`; cu `pts`, pentru
-		   fiecare PES cu PTS: (locul in `es` unde incepe sunetul lui, PTS-ul pe 33 de biti) */
+		/* PES chunks cut arbitrarily -> audio bytes (stream id 0xC0-0xDF) added in `es`; with `pts`, for each
+		   PES with PTS: (location in `es` where its audio begins, PTS on 33 bits) */
 		void adauga(const uint8_t *d, size_t n, std::vector<uint8_t> &es,
 			std::vector<std::pair<size_t, uint64_t> > *pts = 0)
 		{
@@ -410,9 +418,9 @@ namespace
 	class LoasCadre
 	{
 	public:
-		/* fluxul LOAS (sincronizarea 0x2B7 pe 11 biti, lungimea pe 13 biti) -> cadre intregi, cate unul pe bucata:
-		   decodorul LATM vrea cadrele despartite (aacparse nu le desparte bine). Un inceput fals se sare cand dupa
-		   cadru nu urmeaza alta sincronizare. */
+		/* LOAS stream (sync 0x2B7 on 11 bits, length on 13 bits) -> whole frames, one per chunk: the LATM
+		   decoder wants separated frames (aacparse does not separate them well). A false start is skipped when
+		   no other sync follows the frame. */
 		void adauga(const uint8_t *d, size_t n, std::vector<std::vector<uint8_t> > &cadre)
 		{
 			m_buf.insert(m_buf.end(), d, d + n);
@@ -444,13 +452,13 @@ namespace
 		std::vector<uint8_t> m_buf;
 	};
 
-	/* ---------------------------------------------------------------- pachete TS -> PES (numai fisiere de proba) */
+	/* ---------------------------------------------------------------- TS packets -> PES (test files only) */
 	class TsLaPes
 	{
 	public:
 		explicit TsLaPes(int pid): m_pid(pid) {}
 
-		/* pachete intregi de 188 de octeti; cu pid -1 se alege primul PID care incepe un PES audio */
+		/* whole packets of 188 bytes; with pid -1, the first PID that starts an audio PES is chosen */
 		void adauga(const uint8_t *d, size_t n, std::vector<uint8_t> &pes)
 		{
 			for (size_t o = 0; o + 188 <= n; o += 188)
@@ -487,10 +495,10 @@ namespace
 		int m_pid;
 	};
 
-	/* ---------------------------------------------------------------- felul fluxului dupa primele cadre */
+	/* ---------------------------------------------------------------- stream type after the first frames */
 
-	/* un cadru AC-3 / E-AC-3 la d[0..] (sincronizarea 0x0B77, ATSC A/52): lungimea lui in octeti si bsid-ul (pana la 10
-	   AC-3, 11..16 E-AC-3), sau 0 */
+	/* an AC-3 / E-AC-3 frame at d[0..] (sync 0x0B77, ATSC A/52): its length in bytes and bsid (up to 10 AC-3,
+	   11..16 E-AC-3), or 0 */
 	inline size_t lungimeDolby(const uint8_t *d, size_t n, int &bsid)
 	{
 		static const unsigned short cuvinte[38][3] = {
@@ -515,7 +523,7 @@ namespace
 		if (bsid <= 16)
 		{
 			if ((d[4] >> 6) == 3 && ((d[4] >> 4) & 3) == 3)
-				return 0;                      /* fscod2 rezervat */
+				return 0;                      /* fscod2 reserved */
 			return ((((size_t)d[2] & 7) << 8) | d[3]) * 2 + 2;
 		}
 		return 0;
@@ -527,7 +535,7 @@ namespace
 		{
 			if (d[i] == 0x0B && d[i + 1] == 0x77)
 			{
-				/* doua sincronizari la distanta unui cadru: AC-3 sau E-AC-3 dupa bsid */
+				/* two syncs at one frame distance: AC-3 or E-AC-3 according to bsid */
 				int bsid = 0, bsid2 = 0;
 				size_t lung = lungimeDolby(d + i, n - i, bsid);
 				if (lung > 7 && i + lung + 6 <= n && lungimeDolby(d + i + lung, n - i - lung, bsid2))
@@ -557,7 +565,7 @@ namespace
 		return -1;
 	}
 
-	/* numele codecului dupa primul antet MPEG audio: MP1 / MP2 / MP3 */
+	/* codec name after the first MPEG audio header: MP1 / MP2 / MP3 */
 	inline const char *numeMpeg(const uint8_t *d, size_t n)
 	{
 		for (size_t i = 0; i + 3 < n; i++)
@@ -569,7 +577,7 @@ namespace
 		return "MPEG";
 	}
 
-	/* ---------------------------------------------------------------- fisier WAV, 16 biti, stereo, 48 kHz */
+	/* ---------------------------------------------------------------- WAV file, 16 bits, stereo, 48 kHz */
 	class Wav
 	{
 	public:
@@ -634,9 +642,9 @@ namespace
 	struct Sursa
 	{
 		int demux, pid, fel;
-		bool tv;              /* canal cu imagine: sunetul se tine dupa ceasul imaginii */
+		bool tv;              /* channel with image: audio follows the image clock */
 		std::string fisier, wav;
-		std::string flux;     /* adresa unui post de pe internet: decodeaza playbin-ul serviciului */
+		std::string flux;     /* address of an internet station: service playbin decodes */
 		Sursa(): demux(-1), pid(-1), fel(-1), tv(false) {}
 		bool aceeasi(const Sursa &a) const
 		{
@@ -645,17 +653,17 @@ namespace
 		bool valida() const { return pid >= 0 || !fisier.empty() || !flux.empty(); }
 	};
 
-	/* cele 4 stari care se vad in stare() */
+	/* the 4 states visible in state() */
 	enum Stare { STARE_OPRIT, STARE_PORNESTE, STARE_MERGE, STARE_FARA_DATE, STARE_EROARE, STARE_PROBA_GATA };
 	const char *NUME_STARE[] = { "oprit", "porneste", "merge", "fara-date", "eroare", "proba-gata" };
 
-	/* mesajele catre firul enigma2 (acelasi numar ca semnalul schimbare) */
+	/* messages to thread enigma2 (same number as the change signal) */
 	enum { MESAJ_MERGE = 1, MESAJ_OPRIT = 2, MESAJ_INAPOI_PE_PLACA = 3, MESAJ_FARA_DATE = 4, MESAJ_PROBA_GATA = 5,
-		/* canal TV: drumul din procesor preia sunetul de la placa (Preluare, hdsegalizator_dsp.h) */
+		/* TV channel: the path in the processor takes audio from the tuner (Takeover, hdsegalizator_dsp.h) */
 		MESAJ_PRELUARE = 6 };
 }
 
-/* ======================================================================== motorul (firele) */
+/* ======================================================================== engine (threads) */
 
 class eHdsEgalizatorMotor
 {
@@ -667,7 +675,7 @@ public:
 #if HAVE_GSTREAMER
 		GstElement *pipe, *appsrc, *appsink, *decodor;
 #endif
-		std::thread cititor, iesire;
+		eHdsFir cititor, iesire;
 		std::atomic<bool> gata;
 		int fd;
 		void *pcm;
@@ -681,11 +689,11 @@ public:
 		PesLaEs pes;
 		LoasCadre loas;
 		LatmLaAdts latm;
-		bool reimpacheteaza;            /* LATM: cadrele merg ca ADTS spre decodorul ADTS */
-		std::atomic<bool> latm_rau;     /* configuratia LATM a devenit una care nu se poate spune in ADTS */
-		std::atomic<int> debit_antet;   /* kbit/s din antetul cadrelor MPEG (0: nu se stie) */
-		uint64_t ultim_debit_ms;        /* firul cititor: ultima citire a antetului */
-		std::vector<uint8_t> inceput;   /* octetii cititi inainte de pornirea decodorului */
+		bool reimpacheteaza;            /* LATM: frames go as ADTS to the ADTS decoder */
+		std::atomic<bool> latm_rau;     /* LATM configuration became one that cannot be expressed in ADTS */
+		std::atomic<int> debit_antet;   /* kbit/s from MPEG frame header (0: unknown) */
+		uint64_t ultim_debit_ms;        /* reader thread: last header read */
+		std::vector<uint8_t> inceput;   /* bytes read before decoder startup */
 		std::atomic<uint64_t> ns_cit, ns_dec, ns_ies;
 		uint64_t ultim_ns_dec;
 		std::atomic<uint64_t> octeti_es, cadre;
@@ -701,21 +709,21 @@ public:
 		std::string decodor_nume, codec;
 		bool info_decodor;
 		int esantionare, canale;
-		/* TV: PTS-ul bucatilor scrise in tampon si sincronul cu imaginea (hdsegalizator_dsp.h) */
+		/* TV: PTS of chunks written to buffer and sync with image (hdsegalizator_dsp.h) */
 		MarcajePts marcaje;
 		SincronTv sincron;
-		bool coboara;                /* firul placii: perioada aceasta coboara inaintea unei corectii */
-		uint64_t pts_baza;           /* firul cititor: primul PTS al sesiunii (timpul 0 in GStreamer) */
+		bool coboara;                /* tuner thread: this period drops before a correction */
+		uint64_t pts_baza;           /* reader thread: first PTS of the session (0 time in GStreamer) */
 		std::atomic<bool> pts_baza_ok;
-		int fd_audio0;               /* numai o sesiune de flux, cu setFluxAudio0 */
-		/* TV: placa canta sunetul pana la preluare (Preluare in hdsegalizator_dsp.h); firul placii: clipa mesajului (0 inca nu);
-		   intentia = numarul alegerii de pe firul enigma2 pentru care s-a deschis sesiunea */
+		int fd_audio0;               /* only one stream session, with setFluxAudio0 */
+		/* TV: tuner plays audio until takeover (Takeover in hdsegalizator_dsp.h); tuner thread: message time (0 not yet);
+		   intent = choice number on thread enigma2 for which the session was opened */
 		std::atomic<bool> umbra;
 		uint64_t preluare_la;
 		bool rampa_preluare;
 		unsigned long long intentie;
-		/* TV pe HiSilicon: ALSA nu e deschis inca, placa canta; firul placii il deschide cand placa da ceasul
-		   (asteaptaPista); alsa_refuzat: placa n-a avut loc pentru a doua pista, verifica() intoarce pe placa */
+		/* TV on HiSilicon: ALSA not yet opened, tuner plays; tuner thread opens it when the tuner provides the
+		   clock (asteaptaPista); alsa_refuzat: tuner had no room for the second track, verify() reverts to tuner */
 		std::atomic<bool> alsa_amanat, alsa_refuzat;
 		std::string placa_amanata;
 
@@ -742,21 +750,39 @@ public:
 	{
 		for (int i = 0; i < 3; i++)
 			m_ultime_fir[i] = 0;
-		std::thread t(&eHdsEgalizatorMotor::firControl, this);
-		t.detach();
+		firPornit();
+	}
+
+	/* The control thread, asked for again at every start of a sound while it is missing. Without it no command is queued: a
+	   counted start that nobody opens would keep the player waiting (asteaptaFluxul). */
+	bool firPornit()
+	{
+		std::lock_guard<std::mutex> l(m_lacatComenzi);
+		if (!m_fir_control)
+		{
+			eHdsFir t;
+			m_fir_control = t.porneste([this] { firControl(); });
+			t.detach();
+		}
+		return m_fir_control;
 	}
 
 	eFixedMessagePump<int> *pompa;
-	std::atomic<uint64_t> m_cerereSpectru;    /* ultima citire a starii (ms), pentru spectrul la cerere */
+	std::atomic<uint64_t> m_cerereSpectru;    /* last state read (ms), for on-demand spectrum */
 
-	/* ---- firul enigma2 ---- */
+	/* ---- thread enigma2 ---- */
 
 	void porneste(const Sursa &s)
 	{
+		if (!firPornit())
+		{
+			esec(s, "fara-fir");
+			return;
+		}
 		std::lock_guard<std::mutex> l(m_lacatComenzi);
 		if (!s.flux.empty())
 			++m_flux_porniri;
-		/* canal TV: sesiunea tine minte alegerea pentru care porneste (preluarea de la placa se potriveste numai cu ea) */
+		/* TV channel: session remembers the choice for which it starts (takeover from tuner matches only it) */
 		m_comenzi.push_back(Comanda(Comanda::PORNESTE, s, s.tv ? m_flux_intentie.load() : 0));
 		m_cv.notify_one();
 	}
@@ -764,18 +790,22 @@ public:
 	void opreste()
 	{
 		std::lock_guard<std::mutex> l(m_lacatComenzi);
+		if (!m_fir_control)
+			return;
 		m_comenzi.push_back(Comanda(Comanda::OPRESTE, Sursa()));
 		m_cv.notify_one();
 	}
 	bool asteaptaFluxul() const { return m_flux_porniri.load() != 0 || m_flux_deschis.load(); }
 
-	/* canalele TV: daca driverul da ceasul demultiplexorului (STC), sunetul din procesor s-ar putea tine dupa imagine;
-	   firul de control il citeste de doua ori (numai citire) si pune raspunsul in stare() si in jurnal */
+	/* TV channels: if the driver provides the demuxer clock (STC), the audio in the processor could follow the
+	   image; control thread reads it twice (read-only) and puts the answer in state() and log */
 	void probeazaCeasul(int demux)
 	{
 		Sursa s;
 		s.demux = demux;
 		std::lock_guard<std::mutex> l(m_lacatComenzi);
+		if (!m_fir_control)
+			return;
 		m_comenzi.push_back(Comanda(Comanda::CEAS, s));
 		m_cv.notify_one();
 	}
@@ -812,7 +842,7 @@ public:
 	{
 		std::lock_guard<std::mutex> l(m_lacat);
 		m_volum_mod = mod;
-		m_ultim_volum = -1;        /* se hotaraste din nou */
+		m_ultim_volum = -1;        /* decide again */
 	}
 
 	void setPlaca(const std::string &p)
@@ -847,9 +877,9 @@ public:
 		m_potrivire_tv_ms = ms < -POTRIVIRE_TV_MAX_MS ? -POTRIVIRE_TV_MAX_MS : (ms > POTRIVIRE_TV_MAX_MS ? POTRIVIRE_TV_MAX_MS : ms);
 	}
 
-	/* PTS-ul imaginii (firul enigma2, de la servicedvb, VIDEO_GET_PTS); reseteaza = alt serviciu. Pe HiSilicon ceasul
-	   imaginii vine din sincronul placii (citesteCeasPlaca): VIDEO_GET_PTS e acolo cu 0,7-1,2 s inaintea imaginii de pe
-	   ecran (masurat pe SF8008), deci se tine numai pentru comparatie in stare() */
+	/* image PTS (thread enigma2, from servicedvb, VIDEO_GET_PTS); reset = different service. On HiSilicon the image
+	   clock comes from tuner sync (citesteCeasPlaca): VIDEO_GET_PTS is there with 0,7-1,2 s before the image on
+	   screen (measured on SF8008), so it is kept only for comparison in state() */
 	void ceasImagine(long long pts)
 	{
 		std::lock_guard<std::mutex> l(m_lacat_ceas);
@@ -866,8 +896,8 @@ public:
 		m_ceas_decodor.reseteaza();
 	}
 
-	/* firul cititor, TV pe HiSilicon: VidLocalTime din /proc/msp/sync00 = PTS-ul (in ms) al imaginii aratate acum, cum il
-	   tine sincronul placii; merge si cand decodorul placii n-are sunet (PID -1). Numai citire, 1-2 ms. */
+	/* reader thread, TV on HiSilicon: VidLocalTime from /proc/msp/sync00 = PTS (in ms) of the image currently shown, as
+	   kept by tuner sync; works even when the tuner decoder has no audio (PID -1). Read-only, 1-2 ms. */
 	void citesteCeasPlaca();
 
 	bool imagineLa(uint64_t t_ms, uint64_t &pts, int &unitate)
@@ -877,7 +907,7 @@ public:
 		return m_ceas_imagine.la((int64_t)t_ms, pts);
 	}
 
-	/* sursa care merge (sau care porneste) acum, pentru idempotenta alegerii pistei */
+	/* source currently running (or starting), for track choice idempotency */
 	bool mergeCu(const Sursa &s)
 	{
 		std::lock_guard<std::mutex> l(m_lacat);
@@ -890,14 +920,14 @@ public:
 		return m_sursa_dorita.valida();
 	}
 
-	/* canal TV dorit acum (sesiunea porneste, e in umbra sau a preluat): servicedvb trimite ceasul imaginii */
+	/* TV channel desired now (session starting, in shadow, or taken over): servicedvb sends image clock */
 	bool tvDorit()
 	{
 		std::lock_guard<std::mutex> l(m_lacat);
 		return m_sursa_dorita.valida() && m_sursa_dorita.tv;
 	}
 
-	/* sesiunea alegerii de acum a preluat sunetul de la placa (Preluare, hdsegalizator_dsp.h) */
+	/* current choice session has taken over audio from the tuner (Takeover, hdsegalizator_dsp.h) */
 	bool preluata() const
 	{
 		const unsigned long long p = m_preluat_intentie.load();
@@ -928,9 +958,17 @@ public:
 	}
 	void fluxPregatit(unsigned long long token)
 	{
-		std::lock_guard<std::mutex> l(m_lacat);
+		const bool fir = firPornit();
+		std::unique_lock<std::mutex> l(m_lacat);
 		if (token != m_flux_intentie.load() || m_sursa_dorita.flux.empty())
 			return;
+		if (!fir)
+		{
+			const Sursa s = m_sursa_dorita;
+			l.unlock();
+			esec(s, "fara-fir");
+			return;
+		}
 		std::lock_guard<std::mutex> c(m_lacatComenzi);
 		++m_flux_porniri;
 		m_comenzi.push_back(Comanda(Comanda::PORNESTE, m_sursa_dorita, token));
@@ -957,9 +995,9 @@ public:
 
 	PyObject *stare(const std::string &post);
 
-	/* ---- fluxurile ---- */
+	/* ---- streams ---- */
 
-	/* firul enigma2 */
+	/* thread enigma2 */
 	void setIesireFlux(const std::string &cale)
 	{
 		std::lock_guard<std::mutex> l(m_lacat);
@@ -974,7 +1012,7 @@ public:
 		return m_iesire_flux;
 	}
 
-	/* motivul pentru care adresa nu are decodor ("" daca n-a fost gasit asa ceva); cel mult cateva zeci de adrese */
+	/* reason why the address has no decoder ("" if nothing like that was found); at most a few dozen addresses */
 	std::string motivFlux(const std::string &adresa)
 	{
 		std::lock_guard<std::mutex> l(m_lacat);
@@ -1000,13 +1038,13 @@ public:
 		}
 	}
 
-	/* firul GStreamer al serviciului */
+	/* service GStreamer thread */
 #if HAVE_GSTREAMER
 	static GstFlowReturn laMostraFlux(GstElement *sink, gpointer user);
 #endif
 	void mostreFlux(const float *date, int cadre);
 
-	/* ---- firul de control ---- */
+	/* ---- control thread ---- */
 private:
 	struct Comanda
 	{
@@ -1040,8 +1078,8 @@ private:
 				m_cv.wait_for(l, std::chrono::milliseconds(200), [this] { return !m_comenzi.empty(); });
 				de_facut.swap(m_comenzi);
 			}
-			/* din mai multe comenzi la rand conteaza numai ultima pornire sau oprire (o schimbare rapida de posturi);
-			   proba ceasului nu tine de sesiune */
+			/* from multiple consecutive commands, only the last start or stop counts (a rapid channel change); clock
+			   test is not session-dependent */
 			const Comanda *ultima = 0;
 			for (size_t i = 0; i < de_facut.size(); i++)
 			{
@@ -1050,14 +1088,14 @@ private:
 				else if (!de_facut[i].flux_token || de_facut[i].flux_token == m_flux_intentie.load())
 					ultima = &de_facut[i];
 			}
-			/* Inclusiv confirmarile READY expirate elibereaza numaratoarea exact o data. */
+			/* Including expired READY confirmations releases the counter exactly once. */
 			for (size_t i = 0; i < de_facut.size(); ++i)
 				if (&de_facut[i] != ultima && de_facut[i].fel == Comanda::PORNESTE && !de_facut[i].sursa.flux.empty())
 					--m_flux_porniri;
 			if (ultima)
 			{
-				/* Pornirile de flux suprascrise nu vor mai deschide placa. Ultima ramane numarata
-				   pana la sfarsitul deschiderii: nu exista o fereastra libera inainte de open(). */
+				/* Overwritten stream starts will no longer open the tuner. The last one remains
+				   counted until the end of opening: there is no free window before open(). */
 				const Comanda &c = *ultima;
 				if (c.fel == Comanda::PORNESTE)
 				{
@@ -1081,12 +1119,12 @@ private:
 		}
 	}
 
-	/* `s` e o copie: de cele mai multe ori vine din sesiunea pe care inchideSesiunea() o sterge */
+	/* `s` is a copy: most of the time it comes from the session that inchideSesiunea() deletes */
 	void esec(Sursa s, const std::string &motiv)
 	{
 		eDebug("[HdsEgalizator] sunetul se intoarce pe placa: %s", motiv.c_str());
-		/* Un ceas neprobat: placa revine inaintea oricarei asteptari dupa ALSA/GStreamer.
-		   Intrerupatorul este numai in RAM si nu se reseteaza la zap sau la schimbarea setarilor. */
+		/* An untested clock: tuner returns before any wait for ALSA/GStreamer.
+		   The switch is only in RAM and does not reset on zap or setting changes. */
 		const bool tv_proba = s.tv && s.fisier.empty();
 		if (!tv_proba)
 			inchideSesiunea();
@@ -1103,7 +1141,7 @@ private:
 			m_motiv = motiv;
 			if (s.fisier.empty())
 				m_esuata = s;
-			/* alt post, pornit intre timp, ramane dorit */
+			/* another station, started in the meantime, remains desired */
 			if (m_sursa_dorita.aceeasi(s))
 				m_sursa_dorita = Sursa();
 		}
@@ -1139,8 +1177,9 @@ private:
 	std::mutex m_lacatComenzi;
 	std::condition_variable m_cv;
 	std::deque<Comanda> m_comenzi;
+	bool m_fir_control = false;              /* under m_lacatComenzi */
 
-	/* m_lacat: setarile, starea, sursele (firul enigma2 <-> firul de control <-> firul de decodare) */
+	/* m_lacat: settings, state, sources (thread enigma2 <-> control thread <-> decoding thread) */
 	std::mutex m_lacat;
 	Setari m_setari;
 	Stare m_stare;
@@ -1149,44 +1188,44 @@ private:
 	int m_volum_mod;
 	std::string m_placa;
 	Sursa m_sursa_dorita, m_esuata;
-	std::string m_ceas_tv;                /* proba ceasului STC: „da”, „nu”, „fara-demux” sau gol */
-	std::string m_iesire_flux;            /* proba: fisierul WAV al sesiunilor de flux */
-	std::map<std::string, std::string> m_fara_decodor;   /* adresa -> motivul: se tine pana la repornire */
+	std::string m_ceas_tv;                /* STC clock test: "yes", "no", "no-demux", or empty */
+	std::string m_iesire_flux;            /* test: WAV file of stream sessions */
+	std::map<std::string, std::string> m_fara_decodor;   /* address -> reason: kept until reboot */
 
-	/* numai pe firul de control */
+	/* only on control thread */
 	Sesiune *m_sesiune;
 	int m_ultim_volum;
 	bool m_ultim_mut;
 	bool m_volum_aici;
 	double m_procent, m_procent_cit, m_procent_dec, m_procent_ies;
 	int m_debit;
-	bool m_debit_aprox;                   /* debitul din octeti (AAC), nu din antet */
+	bool m_debit_aprox;                   /* bitrate from bytes (AAC), not from header */
 	uint64_t m_ultim_octeti, m_ultim_cadre, m_ultim_masura;
-	double m_suma_octeti, m_suma_cadre;   /* ferestre de ~10 s pentru debit */
+	double m_suma_octeti, m_suma_cadre;   /* windows of ~10 s for bitrate */
 	uint64_t m_ultime_fir[3];
 	eDVBVolumecontrol *m_volumctl;
-	/* canalele TV */
+	/* TV channels */
 	std::atomic<bool> m_tv;
 	std::atomic<int> m_potrivire_tv_ms;
 	std::mutex m_lacat_ceas;
 	CeasImagine m_ceas_imagine;
-	CeasImagine m_ceas_decodor;           /* pe HiSilicon: VIDEO_GET_PTS, numai pentru comparatie */
-	const bool m_ceas_placa;              /* exista /proc/msp/sync00: ceasul imaginii din sincronul placii */
+	CeasImagine m_ceas_decodor;           /* on HiSilicon: VIDEO_GET_PTS, only for comparison */
+	const bool m_ceas_placa;              /* /proc/msp/sync00 exists: image clock from tuner sync */
 	std::atomic<bool> m_tv_oprit_pornire{false};
-	/* sesiunea de flux care primeste mostre; laturi: firul GStreamer al serviciului si firul de control */
+	/* stream session receiving samples; sides: service GStreamer thread and control thread */
 	std::mutex m_lacat_flux;
 	Sesiune *m_sesiune_flux;
 	std::atomic<bool> m_flux_audio0;
 	std::atomic<unsigned> m_flux_porniri{0};
 	std::atomic<bool> m_flux_deschis{false};
 	std::atomic<unsigned long long> m_flux_intentie{1};
-	/* canal TV: intentia comenzii care deschide sesiunea (firul de control) si a sesiunii care a preluat sunetul de la placa
-	   (0: niciuna; firul placii o pune, inchideSesiunea o sterge) */
+	/* TV channel: intent of the command opening the session (control thread) and of the session that took over audio from the tuner
+	   (0: none; tuner thread sets it, inchideSesiunea deletes it) */
 	unsigned long long m_intentie_deschidere = 0;
 	std::atomic<unsigned long long> m_preluat_intentie{0};
 };
 
-/* ------------------------------------------------------------------------ decodoarele din GStreamer */
+/* ------------------------------------------------------------------------ GStreamer decoders */
 
 namespace
 {
@@ -1233,8 +1272,8 @@ namespace
 		static const char *const mpeg[] = { "mpg123audiodec", "avdec_mp2float", 0 };
 		static const char *const adts[] = { "faad", "fdkaacdec", "avdec_aac", 0 };
 		static const char *const latm[] = { "avdec_aac_latm", "fdkaacdec", 0 };
-		/* AC-3 / E-AC-3: FFmpeg-ul imaginii 0.8.0; pe o imagine fara ele raman goale si
-		   postul ramane pe placa, ca inainte. Cautarea e aici, la rulare, nu dupa o lista a imaginii. */
+		/* AC-3 / E-AC-3: image FFmpeg 0.8.0; on an image without them, they remain empty and
+		   the station stays on the tuner, as before. Search is here, at runtime, not after an image list. */
 		static const char *const ac3[] = { "avdec_ac3", "avdec_ac3_fixed", 0 };
 		static const char *const eac3[] = { "avdec_eac3", 0 };
 		if (exista("mpegaudioparse"))
@@ -1258,14 +1297,14 @@ namespace
 #endif
 	}
 
-	/* o singura cautare, de pe orice fir (firul enigma2 si firul de control o pot cere deodata) */
+	/* a single search, from any thread (thread enigma2 and the control thread can request it at once) */
 	const Decodoare &decodoare()
 	{
 		std::call_once(decodoare_.o_data, cautaDecodoare);
 		return decodoare_;
 	}
 
-	/* LATM: cu un decodor ADTS in imagine, cadrele se impacheteaza ca ADTS (drumul decodorului de pe receptor) */
+	/* LATM: with an ADTS decoder in the image, frames are packed as ADTS (receiver decoder path) */
 	const std::string &decodorPentru(int fel)
 	{
 		const Decodoare &d = decodoare();
@@ -1286,7 +1325,7 @@ namespace
 	}
 }
 
-/* ------------------------------------------------------------------------ ceasul demultiplexorului (canalele TV) */
+/* ------------------------------------------------------------------------ demuxer clock (TV channels) */
 
 void eHdsEgalizatorMotor::citesteCeasul(int demux)
 {
@@ -1298,7 +1337,7 @@ void eHdsEgalizatorMotor::citesteCeasul(int demux)
 		rez = "fara-demux";
 	else
 	{
-		/* doua citiri la 100 ms: ceasul trebuie sa fi mers ~9000 de pasi de 90 kHz */
+		/* two reads at 100 ms: clock must have run ~9000 steps of 90 kHz */
 		CeasDemux a, b;
 		memset(&a, 0, sizeof(a));
 		a.num = 0;
@@ -1325,7 +1364,7 @@ void eHdsEgalizatorMotor::citesteCeasul(int demux)
 	m_ceas_tv = rez;
 }
 
-/* ------------------------------------------------------------------------ sesiunea */
+/* ------------------------------------------------------------------------ session */
 
 void eHdsEgalizatorMotor::deschideSesiunea(const Sursa &cerut)
 {
@@ -1344,19 +1383,19 @@ void eHdsEgalizatorMotor::deschideSesiunea(const Sursa &cerut)
 	s->cerut = cerut;
 	s->pornit_ms = acumMs();
 	s->sincron.porneste(s->pornit_ms);
-	/* canal TV: placa canta sunetul pana la preluare (Preluare, hdsegalizator_dsp.h) */
+	/* TV channel: tuner plays audio until takeover (Takeover, hdsegalizator_dsp.h) */
 	s->umbra = sursa.tv && sursa.fisier.empty();
 	s->intentie = m_intentie_deschidere;
 	if (!sursa.fisier.empty() || !sursa.flux.empty())
 		s->potrivire.faraPotrivire();
 	else if (sursa.tv)
-		s->potrivire.raportExtern(1.0);     /* TV: raportul il da sincronul cu imaginea */
+		s->potrivire.raportExtern(1.0);     /* TV: ratio is given by sync with image */
 	else
-		/* radio din satelit: PES-urile vin la ~100-130 ms, dmix ia cate 43 ms; cu 150 ms tamponul atingea zero la cateva
-		   secunde (o tacere scurta auzita, masurat pe SF8008) */
+		/* satellite radio: PESs arrive at ~100-130 ms, dmix takes 43 ms; with 150 ms the buffer hit zero every few
+		   seconds (a short silence heard, measured on SF8008) */
 		s->potrivire.setTinta(RATA * TINTA_RADIO_MS / 1000);
 	{
-		/* de aici, esec() inchide tot ce s-a deschis in sesiune */
+		/* from here, fail() closes everything opened in the session */
 		std::lock_guard<std::mutex> l(m_lacat);
 		m_sesiune = s;
 	}
@@ -1368,7 +1407,7 @@ void eHdsEgalizatorMotor::deschideSesiunea(const Sursa &cerut)
 	std::vector<uint8_t> inceput;
 	if (!sursa.fisier.empty())
 	{
-		/* proba: felul fluxului din primii 256 KB ai fisierului (firul cititor il citeste apoi de la capat) */
+		/* test: stream type from the first 256 KB of the file (reader thread then reads it from the beginning) */
 		FILE *f = fopen(sursa.fisier.c_str(), "rb");
 		if (!f)
 		{
@@ -1427,8 +1466,8 @@ void eHdsEgalizatorMotor::deschideSesiunea(const Sursa &cerut)
 		}
 		if (sursa.fel != eHdsEgalizator::felMpeg)
 		{
-			/* AAC: PMT spune numai „AAC” (ADTS si LATM apar sub ambele feluri), deci felul se afla din primele cadre;
-			   octetii cititi aici intra primii in decodor */
+			/* AAC: PMT says only "AAC" (ADTS and LATM appear under both types), so the type is found from the first frames;
+			   bytes read here enter the decoder first */
 			uint64_t pana = acumMs() + 800;
 			std::vector<uint8_t> buf(16 * 1024);
 			int fel = -1;
@@ -1446,7 +1485,7 @@ void eHdsEgalizatorMotor::deschideSesiunea(const Sursa &cerut)
 				}
 				fel = felDinEs(s->inceput.data(), s->inceput.size());
 			}
-			/* AAC: felul din cadre; Dolby: PMT spune AC-3 sau E-AC-3, dar decodorul se alege dupa bsid-ul cadrelor */
+			/* AAC: type from frames; Dolby: PMT says AC-3 or E-AC-3, but decoder is chosen by frame bsid */
 			if (esteDolby(sursa.fel) ? esteDolby(fel) : (fel == eHdsEgalizator::felAacAdts || fel == eHdsEgalizator::felAacLatm))
 				sursa.fel = fel;
 			if (!s->inceput.empty())
@@ -1456,8 +1495,8 @@ void eHdsEgalizatorMotor::deschideSesiunea(const Sursa &cerut)
 			}
 		}
 	}
-	/* TV cu LATM: fluxul LOAS intra cu PTS-ul fiecarui PES in aacparse, apoi in decodorul LATM (impachetarea ADTS de
-	   mana, din impinge(), nu tine PTS-ul pe cadre) */
+	/* TV with LATM: LOAS stream enters with PTS of each PES into aacparse, then into LATM decoder (manual ADTS packing,
+	   from push(), does not keep PTS on frames) */
 	const bool latm_tv = sursa.tv && sursa.fel == eHdsEgalizator::felAacLatm;
 	const std::string &decodor = latm_tv ? decodoare().latm : decodorPentru(sursa.fel);
 	if (decodor.empty())
@@ -1468,8 +1507,8 @@ void eHdsEgalizatorMotor::deschideSesiunea(const Sursa &cerut)
 	}
 	if (sursa.fel == eHdsEgalizator::felAacLatm && !latm_tv && !decodoare().adts.empty())
 	{
-		/* configuratia din primele cadre: una care nu se poate spune in ADTS (mai multe programe, cadre de 960...)
-		   intoarce sunetul pe placa; fara configuratie inca (vine din cand in cand) se merge pe ADTS */
+		/* configuration from first frames: one that cannot be expressed in ADTS (multiple programs, frames of 960...)
+		   reverts audio to tuner; without configuration yet (comes from time to time) proceed on ADTS */
 		const std::vector<uint8_t> &primii = sursa.fisier.empty() ? s->inceput : inceput;
 		LoasCadre loas;
 		LatmLaAdts proba;
@@ -1483,9 +1522,9 @@ void eHdsEgalizatorMotor::deschideSesiunea(const Sursa &cerut)
 			esec(cerut, "latm-nesuportat");
 			return;
 		}
-		/* HE-AAC (SBR / PS semnalate, obiectul 5/29): cadrele merg tot prin ADTS, cu obiectul miezului, iar decodorul
-		   gaseste SBR si PS in cadre (semnalarea implicita). Refuzul de dinainte (numai AAC-LC) a cazut cu
-		   hotararea pentru 0.8.0 (AAC intreg, cu HE-AAC). */
+		/* HE-AAC (SBR / PS signaled, object 5/29): frames still go through ADTS, with core object, and the decoder
+		   finds SBR and PS in frames (implicit signaling). Previous refusal (AAC-LC only) failed with the
+		   decision for 0.8.0 (full AAC, with HE-AAC). */
 		s->reimpacheteaza = true;
 		if (proba.cadreFacute())
 			eDebug("[HdsEgalizator] LATM prin ADTS: profilul %d, esantionarea %d, canalele %d%s%s", proba.config().profil,
@@ -1493,7 +1532,7 @@ void eHdsEgalizatorMotor::deschideSesiunea(const Sursa &cerut)
 				proba.config().ps ? ", PS" : "");
 	}
 	{
-		/* stare() le citeste de pe firul enigma2 */
+		/* state() reads them from thread enigma2 */
 		std::lock_guard<std::mutex> l(m_lacat);
 		s->sursa = sursa;
 		s->decodor_nume = decodor;
@@ -1510,7 +1549,7 @@ void eHdsEgalizatorMotor::deschideSesiunea(const Sursa &cerut)
 	std::string placa;
 	if (sursa.tv && sursa.fisier.empty() && m_ceas_placa)
 	{
-		/* HiSilicon: ALSA se deschide in firul placii, abia dupa ce decodorul placii si-a luat pista (asteaptaPista) */
+		/* HiSilicon: ALSA opens in tuner thread, only after tuner decoder has taken its track (asteaptaPista) */
 		{
 			std::lock_guard<std::mutex> l(m_lacat);
 			placa = m_placa;
@@ -1531,8 +1570,8 @@ void eHdsEgalizatorMotor::deschideSesiunea(const Sursa &cerut)
 	else if (!deschideIesirea(s, sursa, cerut, placa))
 		return;
 
-	/* LATM spre decodorul LATM: cadrele LOAS le desparte firul cititor (LoasCadre), deci fara parser; LATM prin ADTS
-	   merge pe drumul ADTS */
+	/* LATM to LATM decoder: LOAS frames are separated by reader thread (LoasCadre), so no parser; LATM through ADTS
+	   follows ADTS path */
 	const int drum = s->reimpacheteaza ? (int)eHdsEgalizator::felAacAdts : sursa.fel;
 	const char *caps = drum == eHdsEgalizator::felMpeg ? "audio/mpeg,mpegversion=(int)1" :
 		(drum == eHdsEgalizator::felAc3 ? "audio/x-ac3" :
@@ -1547,8 +1586,8 @@ void eHdsEgalizatorMotor::deschideSesiunea(const Sursa &cerut)
 		"appsrc name=sursa caps=\"%s\" format=%s is-live=%s block=%s max-bytes=%u ! %s%s name=decodor ! "
 		"audioconvert ! audioresample ! audio/x-raw,format=F32LE,rate=%d,channels=%d,layout=interleaved ! "
 		"appsink name=iesire emit-signals=true sync=false max-buffers=16 drop=false",
-		/* cu parser, octetii intra ca flux (bytes); cadrele LATM despartite merg direct in decodor, care cere timp; la TV
-		   fiecare PES intra cu PTS-ul lui (time), ca mostrele decodate sa-l pastreze */
+		/* with parser, bytes enter as stream (bytes); separated LATM frames go directly to decoder, which requests time;
+		   at TV each PES enters with its PTS (time), so decoded samples keep it */
 		caps, ((drum == eHdsEgalizator::felAacLatm && !latm_tv) || sursa.tv) ? "time" : "bytes",
 		sursa.fisier.empty() ? "true" : "false", sursa.fisier.empty() ? "false" : "true",
 		(unsigned)(sursa.fisier.empty() ? MAX_APPSRC * 2 : 65536), parser, decodor.c_str(), RATA, CANALE);
@@ -1575,7 +1614,7 @@ void eHdsEgalizatorMotor::deschideSesiunea(const Sursa &cerut)
 	}
 	g_signal_connect(s->appsink, "new-sample", G_CALLBACK(&eHdsEgalizatorMotor::laMostra), s);
 
-	/* lantul porneste direct cu setarile de acum si urca in RAMPA_MS */
+	/* chain starts directly with current settings and ramps up in RAMPA_MS */
 	{
 		std::lock_guard<std::mutex> l(m_lacat);
 		s->lant.seteaza(m_setari);
@@ -1589,9 +1628,12 @@ void eHdsEgalizatorMotor::deschideSesiunea(const Sursa &cerut)
 		esec(cerut, "eroare-gstreamer");
 		return;
 	}
-	s->cititor = std::thread(&eHdsEgalizatorMotor::firCititor, this, s);
-	if (s->pcm || s->alsa_amanat.load())
-		s->iesire = std::thread(&eHdsEgalizatorMotor::firIesire, this, s);
+	if (!s->cititor.porneste([this, s] { firCititor(s); }) ||
+		((s->pcm || s->alsa_amanat.load()) && !s->iesire.porneste([this, s] { firIesire(s); })))
+	{
+		esec(cerut, "fara-fir");
+		return;
+	}
 	reiaMasurile();
 	eDebug("[HdsEgalizator] pornit: %s%s, PID %d, %s, %s%s, iesirea %s", sursa.fisier.empty() ? "demux" : sursa.fisier.c_str(),
 		sursa.tv ? " (TV, dupa ceasul imaginii)" : "", sursa.pid, s->codec.c_str(), decodor.c_str(),
@@ -1601,9 +1643,9 @@ void eHdsEgalizatorMotor::deschideSesiunea(const Sursa &cerut)
 #endif
 }
 
-#if HAVE_GSTREAMER /* chemata numai din ramurile GStreamer (deschideSesiunea, deschideFlux) */
-/* iesirea: ALSA pentru posturi si pentru proba in timp real (iesirea „alsa”), altfel fisierul WAV al probei. La esec a chemat
-   esec() si intoarce false. */
+#if HAVE_GSTREAMER /* called only from GStreamer branches (deschideSesiunea, deschideFlux) */
+/* output: ALSA for stations and for real-time test ("alsa" output), otherwise WAV test file. On failure, it called
+   fail() and returns false. */
 bool eHdsEgalizatorMotor::deschideIesirea(Sesiune *s, const Sursa &sursa, const Sursa &cerut, std::string &placa)
 {
 	{
@@ -1622,8 +1664,8 @@ bool eHdsEgalizatorMotor::deschideIesirea(Sesiune *s, const Sursa &sursa, const 
 			esec(cerut, "placa-oprita");
 			return false;
 		}
-		/* deschiderea nu asteapta o placa ocupata (firul de control n-ar mai ajunge la intoarcerea pe placa); scrierile
-		   apoi asteapta placa */
+		/* opening does not wait for a busy tuner (control thread would not reach tuner reversion); writes then
+		   wait for the tuner */
 		void *pcm = 0;
 		int r = alsa.open(&pcm, placa.c_str(), Alsa::REDARE, Alsa::NEBLOCANT);
 		if (r >= 0)
@@ -1668,8 +1710,8 @@ void eHdsEgalizatorMotor::reiaMasurile()
 		m_ultime_fir[i] = 0;
 }
 
-#if HAVE_GSTREAMER /* chemata numai din ramura GStreamer a lui deschideSesiunea */
-/* un post de pe internet: numai iesirea si lantul; decodeaza playbin-ul serviciului, iar mostrele vin prin mostreFlux */
+#if HAVE_GSTREAMER /* called only from deschideSesiunea's GStreamer branch */
+/* internet station: only output and chain; service playbin decodes, and samples come through mostreFlux */
 void eHdsEgalizatorMotor::deschideFlux(Sesiune *s, const Sursa &cerut)
 {
 	m_flux_deschis = true;
@@ -1688,8 +1730,11 @@ void eHdsEgalizatorMotor::deschideFlux(Sesiune *s, const Sursa &cerut)
 	}
 	s->lant.aseazaBenzile();
 	s->lant.rampa(true);
-	if (s->pcm)
-		s->iesire = std::thread(&eHdsEgalizatorMotor::firIesire, this, s);
+	if (s->pcm && !s->iesire.porneste([this, s] { firIesire(s); }))
+	{
+		esec(cerut, "fara-fir");
+		return;
+	}
 	reiaMasurile();
 	{
 		std::lock_guard<std::mutex> l(m_lacat_flux);
@@ -1705,12 +1750,12 @@ void eHdsEgalizatorMotor::inchideSesiunea()
 	if (!s)
 		return;
 	{
-		/* stare() (firul enigma2) citeste sesiunea sub lacat: de aici nu o mai vede */
+		/* state() (thread enigma2) reads session under lock: from here it no longer sees it */
 		std::lock_guard<std::mutex> l(m_lacat);
 		m_sesiune = 0;
 	}
 	m_preluat_intentie = 0;
-	/* iesirea coboara in 20 ms, scrie doua perioade de liniste, le lasa sa se auda si se opreste singura */
+	/* output drops in 20 ms, writes two periods of silence, lets them be heard, and stops itself */
 	if (s->iesire.joinable())
 	{
 		s->rampaJos = true;
@@ -1718,13 +1763,13 @@ void eHdsEgalizatorMotor::inchideSesiunea()
 	}
 	s->gata = true;
 	{
-		/* firul GStreamer al serviciului nu mai ajunge la ea: asteptarea din prelucreaza a iesit la rampaJos sau la gata */
+		/* service GStreamer thread no longer reaches it: wait in process exited at rampaJos or done */
 		std::lock_guard<std::mutex> l(m_lacat_flux);
 		if (m_sesiune_flux == s)
 			m_sesiune_flux = 0;
 	}
 #if HAVE_GSTREAMER
-	/* starea NULL deblocheaza si o impingere care asteapta loc in coada (proba din fisier) */
+	/* NULL state also unlocks a push waiting for room in queue (file test) */
 	if (s->appsrc)
 	{
 		GstFlowReturn r;
@@ -1744,7 +1789,7 @@ void eHdsEgalizatorMotor::inchideSesiunea()
 		alsa.close(s->pcm);
 	if (s->fd_audio0 >= 0)
 		::close(s->fd_audio0);
-	/* Nu m_sesiune=0: decodorul urmator poate porni numai dupa inchiderea ambelor iesiri. */
+	/* Not m_sesiune=0: next decoder can start only after closing both outputs. */
 	if (!s->sursa.flux.empty())
 		m_flux_deschis = false;
 	s->wav.inchide();
@@ -1769,7 +1814,7 @@ void eHdsEgalizatorMotor::inchideSesiunea()
 	delete s;
 }
 
-/* ------------------------------------------------------------------------ firele */
+/* ------------------------------------------------------------------------ wires */
 
 void eHdsEgalizatorMotor::impinge(Sesiune *s, const std::vector<uint8_t> &es, bool asteapta)
 {
@@ -1781,7 +1826,7 @@ void eHdsEgalizatorMotor::impinge(Sesiune *s, const std::vector<uint8_t> &es, bo
 		guint64 nivel = 0;
 		g_object_get(s->appsrc, "current-level-bytes", &nivel, NULL);
 		if (nivel > MAX_APPSRC)
-			return;               /* decodorul a ramas in urma: bucata se pierde, nu memoria */
+			return;               /* decoder lagged behind: chunk is lost, not memory */
 	}
 	if (s->sursa.fel == eHdsEgalizator::felAacLatm)
 	{
@@ -1824,7 +1869,7 @@ void eHdsEgalizatorMotor::impingeBucata(Sesiune *s, const std::vector<uint8_t> &
 #endif
 }
 
-/* TV: fiecare PES cu PTS-ul lui; octetii de dinaintea primului PTS al sesiunii nu intra (fara timp) */
+/* TV: each PES with its PTS; bytes before the first session PTS do not enter (no time) */
 void eHdsEgalizatorMotor::impingeTv(Sesiune *s, const std::vector<uint8_t> &es,
 	const std::vector<std::pair<size_t, uint64_t> > &pts)
 {
@@ -1885,7 +1930,7 @@ void eHdsEgalizatorMotor::impingeCuPts(Sesiune *s, const uint8_t *d, size_t n, b
 #endif
 }
 
-/* debitul din antetul cadrelor MPEG (firul cititor, cel mult o data la 2 s dupa ce s-a gasit) */
+/* bitrate from MPEG frame header (reader thread, at most once per 2 s after it was found) */
 void eHdsEgalizatorMotor::notaDebit(Sesiune *s, const std::vector<uint8_t> &es)
 {
 	if (s->sursa.fel != eHdsEgalizator::felMpeg || es.empty())
@@ -1954,13 +1999,13 @@ void eHdsEgalizatorMotor::firCititor(Sesiune *s)
 	}
 	if (!s->inceput.empty())
 	{
-		/* la TV octetii cititi pentru felul fluxului n-au PTS: nu intra (impingeTv arunca oricum ce e inaintea primului PTS) */
+		/* TV: octets read for stream type lack PTS: ignore (impingeTv drops anything before the first PTS anyway) */
 		if (!s->sursa.tv)
 			impinge(s, s->inceput, false);
 		s->inceput.clear();
 	}
 	std::vector<std::pair<size_t, uint64_t> > pts;
-	/* TV pe HiSilicon: firul acesta citeste si ceasul imaginii, la CITIRE_SYNC_MS (asteptarea mai scurta il tine la timp) */
+	/* TV on HiSilicon: this thread also reads the image clock, at CITIRE_SYNC_MS (shorter wait keeps it in sync) */
 	const bool ceas_placa = s->sursa.tv && m_ceas_placa;
 	uint64_t ultim_sync = 0;
 	while (!s->gata)
@@ -1998,7 +2043,7 @@ void eHdsEgalizatorMotor::firCititor(Sesiune *s)
 				usleep(20000);
 		}
 		else if (r > 0)
-			usleep(20000);        /* POLLERR (tampon plin la demux): o pauza scurta, fara bucla pe procesor */
+			usleep(20000);        /* POLLERR (demux buffer full): short pause, no CPU loop */
 		uint64_t ns1 = procesorFirNs();
 		s->ns_cit += ns1 - ns0;
 		ns0 = ns1;
@@ -2014,14 +2059,14 @@ void eHdsEgalizatorMotor::firIesire(Sesiune *s)
 	int la_rand = 0, dupa = 0;
 	double g = 1.0;
 	const double pas_jos = 1.0 / (0.020 * RATA);
-	/* dupa orice tacere (pornirea, golul, tacerea sincronului) sunetul urca in RAMPA_IESIRE_S, inaintea unei corectii
-	   coboara; tacerile pornesc din ultimul esantion, stins: nicio treapta nu ajunge in placa */
+	/* after any silence (startup, gap, sync silence) audio ramps up in RAMPA_IESIRE_S, drops before a correction;
+	   silences start from the last sample, muted: no step reaches the sound card */
 	RampaIesire rampa(RAMPA_IESIRE_S);
 	while (!s->gata)
 	{
 		if (s->alsa_amanat.load())
 		{
-			/* TV pe HiSilicon, inainte de preluare: placa canta, nimic nu iese de aici */
+			/* TV on HiSilicon, before takeover: card is playing, nothing outputs from here */
 			if (s->rampaJos)
 				break;
 			if (!asteaptaPista(s))
@@ -2032,11 +2077,11 @@ void eHdsEgalizatorMotor::firIesire(Sesiune *s)
 				continue;
 			}
 		}
-		/* TV: fara ceas, inainte de sincron sau fara PTS perioada e tacere; cu sunetul devreme, tacerea hotarata de sincron
-		   (exact), apoi sunetul */
+		/* TV: no clock, before sync or without PTS, period is silent; with early audio, silence determined by sync
+		   (exact), then audio */
 		int tacere = (s->sursa.tv && !s->rampaJos) ? sincronTv(s) : 0;
-		/* canal TV in umbra: placa a cantat pana acum; sunetul de aici urca in rampa de preluare, iar mesajul care opreste
-		   sunetul placii pleaca sa cada in rampa (Preluare, hdsegalizator_dsp.h) */
+		/* TV channel in shadow: card was playing until now; audio from here goes into the takeover ramp, and the message stopping
+		   the card audio goes to fall into the ramp (Takeover, hdsegalizator_dsp.h) */
 		if (s->umbra && s->preluare_la && !tvOpritLaPornire())
 		{
 			if (!s->rampa_preluare)
@@ -2077,8 +2122,8 @@ void eHdsEgalizatorMotor::firIesire(Sesiune *s)
 		long w = alsa.writei(s->pcm, b.data(), PERIOADA_ALSA);
 		if (!s->sursa.flux.empty() || s->sursa.tv)
 		{
-			/* Fluxul foloseste ALSA neblocant: oprirea nu poate ramane prinsa in writei.
-			   Scrierile partiale se termina aici; la placa blocata nu pastram date fara limita. */
+			/* Stream uses non-blocking ALSA: stop cannot get stuck in writei. Partial
+			   writes end here; we do not buffer data indefinitely on a blocked card. */
 			long scris = w > 0 ? w : 0;
 			uint64_t inceput = acumMs();
 			while (scris < PERIOADA_ALSA && (w >= 0 || w == -EAGAIN || w == -EINTR))
@@ -2088,7 +2133,7 @@ void eHdsEgalizatorMotor::firIesire(Sesiune *s)
 					alsa.drop(s->pcm);
 					return;
 				}
-				/* la oprire 200 ms, cat sa se auda coborarea fara pocnet; in redare o placa ocupata scurt (schimbarea HDMI) nu e cadere */
+				/* on stop 200 ms, enough to hear the fade-out without popping; during playback a briefly busy card (HDMI switch) is not a drop */
 				if (acumMs() - inceput >= (s->rampaJos ? 200u : 1000u)) { w = -EIO; break; }
 				if (w <= 0) usleep(2000);
 				w = alsa.writei(s->pcm, b.data() + scris * CANALE, PERIOADA_ALSA - scris);
@@ -2096,14 +2141,14 @@ void eHdsEgalizatorMotor::firIesire(Sesiune *s)
 			}
 			if (scris == PERIOADA_ALSA) w = scris;
 		}
-		/* timpul firului cu tot cu scrierea in placa (asteptarea in writei nu consuma procesor) */
+		/* thread time including writing to the card (waiting in writei does not consume CPU) */
 		uint64_t ns1 = procesorFirNs();
 		s->ns_ies += ns1 - ns0;
 		ns0 = ns1;
 		if (w < 0)
 		{
-			/* recover(-ESTRPIPE) poate astepta resume fara limita, chiar pe un PCM neblocant.
-			   Fluxul online revine pe decodorul placii; oprirea nu asteapta o placa suspendata. */
+			/* recover(-ESTRPIPE) can wait for resume indefinitely, even on a non-blocking PCM.
+			   Online stream returns to the card decoder; stop does not wait for a suspended card. */
 			if ((!s->sursa.flux.empty() || s->sursa.tv) &&
 				(s->gata || s->rampaJos || (w != -EPIPE && w != -EINTR)))
 			{
@@ -2134,10 +2179,10 @@ void eHdsEgalizatorMotor::firIesire(Sesiune *s)
 		alsa.drop(s->pcm);
 }
 
-/* TV pe HiSilicon, firul placii, cat ALSA e amanat: ceasul imaginii (placa canta, deci sincronul placii il da). Cu ceasul
-   stabil si sunet decodat in tampon ALSA se deschide alaturi de placa, apoi preluarea merge ca pe celelalte receptoare
-   (SincronTv, rampa, pista placii tace). false: placa n-are loc pentru a doua pista (ENOMEM dupa zile de mers); sunetul
-   ramane pe placa, care n-a fost atinsa (verifica() intoarce cu alsa-refuzat) */
+/* TV on HiSilicon, card thread, while ALSA is deferred: image clock (card is playing, so card sync provides it). With
+   stable clock and audio decoded in buffer, ALSA opens alongside the card, then takeover proceeds like on other receivers
+   (SincronTv, ramp, card track silent). false: card has no room for a second track (ENOMEM after days of running); audio
+   stays on the card, which was untouched (verify() returns alsa-refused) */
 bool eHdsEgalizatorMotor::asteaptaPista(Sesiune *s)
 {
 	s->sincron.faraPornire = true;
@@ -2145,8 +2190,8 @@ bool eHdsEgalizatorMotor::asteaptaPista(Sesiune *s)
 	if (!s->sincron.ceasStabil() || s->potrivire.umplere() < RATA * PRELUARE_TAMPON_MS / 1000 ||
 		s->sincron.stare.load() == SincronTv::FARA_CEAS)
 	{
-		/* ceasul placii vine, dar nu se linisteste niciodata: dupa cat ar fi asteptat drumul obisnuit (fara ceas, apoi
-		   pornirea potrivita) sesiunea se opreste, ca procesorul sa nu decodeze degeaba */
+		/* card clock arrives but never settles: after the expected path time (no clock, then proper
+		   startup) the session stops, so the CPU does not decode in vain */
 		const uint64_t de_la = acumMs() - s->pornit_ms;
 		if (s->sincron.stare.load() != SincronTv::FARA_CEAS &&
 			de_la > (uint64_t)(SincronTv::FARA_CEAS_MS + SincronTv::NEPOTRIVIT_MS))
@@ -2162,7 +2207,7 @@ bool eHdsEgalizatorMotor::asteaptaPista(Sesiune *s)
 	int r = alsa.open(&pcm, s->placa_amanata.c_str(), Alsa::REDARE, Alsa::NEBLOCANT);
 	if (r >= 0)
 	{
-		/* Deschiderea amanata TV are aceeasi limita ca drumul direct: writei nu poate astepta driverul. */
+		/* Deferred TV opening has the same limit as the direct path: writei cannot wait for the driver. */
 		r = alsa.nonblock(pcm, 1);
 		if (r >= 0)
 			r = alsa.set_params(pcm, Alsa::S16_LE, Alsa::RW_INTRETESUT, CANALE, RATA, 1, LATENTA_ALSA_US);
@@ -2187,10 +2232,10 @@ bool eHdsEgalizatorMotor::asteaptaPista(Sesiune *s)
 	return true;
 }
 
-/* TV, firul placii: -> cate cadre de tacere incep perioada; hotararea o ia SincronTv (hdsegalizator_dsp.h, probata pe
-   PC): nimic nu iese pana la decizia pe primul esantion, corectiile mari se fac dupa ce perioada coboara, iar fara pornire
-   potrivita in SincronTv::NEPOTRIVIT_MS sau cu prea multe corectii la rand starea devine NEPOTRIVIT (verifica() trece
-   sunetul pe placa, in liniste). Aici numai ceasul imaginii, intarzierea ALSA si jurnalul. */
+/* TV, card thread: -> how many silence frames start the period; SincronTv decides (hdsegalizator_dsp.h, tested on
+   PC): nothing outputs until the first sample decision, large corrections are made after the period drops, and without
+   proper startup in SincronTv::NEPOTRIVIT_MS or with too many consecutive corrections the state becomes UNFIT
+   (verify() moves audio to card, in silence). Here only image clock, ALSA delay and log. */
 int eHdsEgalizatorMotor::sincronTv(Sesiune *s)
 {
 	uint64_t acum = acumMs();
@@ -2220,7 +2265,7 @@ int eHdsEgalizatorMotor::sincronTv(Sesiune *s)
 	return tacere;
 }
 
-/* firul cititor, TV pe HiSilicon: VidLocalTime din sincronul placii (ms) -> ceasul imaginii */
+/* reader thread, TV on HiSilicon: VidLocalTime from card sync (ms) -> image clock */
 void eHdsEgalizatorMotor::citesteCeasPlaca()
 {
 	int fd = ::open(SYNC_PLACA, O_RDONLY | O_CLOEXEC);
@@ -2264,7 +2309,7 @@ void eHdsEgalizatorMotor::prelucreaza(Sesiune *s, const float *date, int cadre, 
 			s->versiune = v;
 		}
 	}
-	/* Tampoane fixe: nici o mostra mare primita de la decodor nu mareste vectori pe firul audio. */
+	/* Fixed buffers: no large sample received from decoder increases vectors on the audio thread. */
 	const bool spectru = acumMs() - m_cerereSpectru.load() < 3000;
 	for (int facut = 0; facut < cadre;)
 	{
@@ -2275,14 +2320,14 @@ void eHdsEgalizatorMotor::prelucreaza(Sesiune *s, const float *date, int cadre, 
 		s->lant.prelucreaza(s->tmp, n);
 		if (spectru)
 			s->spectru.adauga(s->tmp, n);
-		/* alsa_amanat intai: firul placii scrie pcm inainte sa-l stinga */
+		/* alsa_amanat first: card thread writes pcm before muting it */
 		if (s->alsa_amanat.load() || s->pcm)
 		{
-			/* Fisier/flux: placa impune ritmul si decodarea asteapta locul liber. */
+			/* File/stream: card sets the pace and decoding waits for free space. */
 			if (!s->sursa.fisier.empty() || !s->sursa.flux.empty())
 				while (!s->gata && !s->rampaJos && s->potrivire.umplere() > s->potrivire.tinta() + RATA / 50)
 					usleep(5000);
-			/* PTS-ul mostrei desemneaza primul cadru; impartirea nu adauga alte marcaje. */
+			/* Sample PTS designates the first frame; splitting does not add other markers. */
 			if (facut == 0 && s->sursa.tv && pts90 >= 0)
 				s->marcaje.marcheaza(s->potrivire.scrise(), (uint64_t)pts90);
 			s->potrivire.scrie(s->tmp, n);
@@ -2322,7 +2367,7 @@ GstFlowReturn eHdsEgalizatorMotor::laMostra(GstElement *sink, gpointer user)
 		gst_buffer_unmap(b, &h);
 	}
 	gst_sample_unref(m);
-	/* timpul firului de decodare: de la mostra de dinainte (decodarea ei) pana la sfarsitul prelucrarii acesteia */
+	/* decoding thread time: from the previous sample (its decoding) to the end of its processing */
 	uint64_t ns1 = procesorFirNs();
 	if (s->ultim_ns_dec && ns1 > s->ultim_ns_dec)
 		s->ns_dec += ns1 - s->ultim_ns_dec;
@@ -2376,7 +2421,7 @@ void eHdsEgalizatorMotor::infoDecodor(Sesiune *s)
 }
 #endif
 
-/* firul GStreamer al serviciului. Fara sesiune (s-a inchis, iar serviciul inca n-a schimbat sink-ul) mostrele se pierd. */
+/* service GStreamer thread. Without a session (closed, and service has not yet changed the sink) samples are lost. */
 void eHdsEgalizatorMotor::mostreFlux(const float *date, int cadre)
 {
 	std::lock_guard<std::mutex> l(m_lacat_flux);
@@ -2394,7 +2439,7 @@ void eHdsEgalizatorMotor::mostreFlux(const float *date, int cadre)
 	s->ultim_ns_dec = ns1;
 }
 
-/* ------------------------------------------------------------------------ verificarile firului de control */
+/* ------------------------------------------------------------------------ control thread checks */
 
 void eHdsEgalizatorMotor::verifica()
 {
@@ -2403,7 +2448,7 @@ void eHdsEgalizatorMotor::verifica()
 		return;
 	uint64_t acum = acumMs();
 #if HAVE_GSTREAMER
-	/* un post de pe internet n-are pipeline aici: erorile lui sunt ale serviciului */
+	/* an internet station has no pipeline here: its errors belong to the service */
 	GstBus *bus = s->pipe ? gst_element_get_bus(s->pipe) : 0;
 	GstMessage *m;
 	while (bus && (m = gst_bus_pop_filtered(bus, (GstMessageType)(GST_MESSAGE_ERROR | GST_MESSAGE_EOS))))
@@ -2474,7 +2519,7 @@ void eHdsEgalizatorMotor::verifica()
 	}
 	if (ultima == 0)
 	{
-		/* un post de pe internet se poate conecta mai greu; daca nu raspunde, spune serviciul */
+		/* an internet station may connect slower; if it does not respond, the service says so */
 		if (s->sursa.flux.empty() && acum - s->pornit_ms > (uint64_t)PRIMA_DATA_MS)
 		{
 			esec(s->cerut, "fara-date-la-pornire");
@@ -2502,7 +2547,7 @@ void eHdsEgalizatorMotor::volum()
 {
 	if (!m_volumctl || !m_sesiune || !m_sesiune->sursa.fisier.empty())
 		return;
-	int v = m_volumctl->getVolume();
+	int v = m_volumctl->getMovieVolume();
 	bool mut = m_volumctl->isMuted();
 	if (v == m_ultim_volum && mut == m_ultim_mut)
 		return;
@@ -2517,7 +2562,7 @@ void eHdsEgalizatorMotor::volum()
 		aici = m_volum_aici;
 		if (v < 100)
 		{
-			/* iesirile placii cu Vol(100) cand volumul enigma2 e sub 100: volumul e pe pista placii, deci se pune aici */
+			/* card outputs with Vol(100) when enigma2 volume is below 100: volume is on the card track, so it is set here */
 			FILE *f = fopen("/proc/msp/sound0", "r");
 			if (!f)
 				aici = true;
@@ -2570,8 +2615,8 @@ void eHdsEgalizatorMotor::procesor()
 		p[i] = m_ultime_fir[i] ? (double)(fire[i] - m_ultime_fir[i]) / (dt * 1e6) * 100.0 : 0.0;
 		m_ultime_fir[i] = fire[i];
 	}
-	/* debitul: din antet la MPEG; altfel octetii fata de sunetul decodat, pe ~10 s (nu depinde de viteza cu care vin
-	   datele, deci merge si la proba din fisier) */
+	/* bitrate: from MPEG header; otherwise bytes vs decoded audio, over ~10 s (does not depend on data arrival
+	   speed, so it works for file testing too) */
 	uint64_t octeti = s->octeti_es.load(), cadre = s->cadre.load();
 	double k = exp(-(double)dt / 10000.0);
 	m_suma_octeti = m_suma_octeti * k + (double)(octeti - m_ultim_octeti);
@@ -2583,7 +2628,7 @@ void eHdsEgalizatorMotor::procesor()
 	int debit = antet > 0 ? antet :
 		(m_suma_cadre > RATA / 2 ? (int)(m_suma_octeti * 8.0 * RATA / m_suma_cadre / 1000.0 + 0.5) : 0);
 	std::lock_guard<std::mutex> l(m_lacat);
-	/* medie pe ~4 s, ca cifra de pe ecran sa nu sara */
+	/* average over ~4 s, so the number on screen does not jump */
 	m_procent_cit += (p[0] - m_procent_cit) * 0.3;
 	m_procent_dec += (p[1] - m_procent_dec) * 0.3;
 	m_procent_ies += (p[2] - m_procent_ies) * 0.3;
@@ -2624,7 +2669,7 @@ PyObject *eHdsEgalizatorMotor::stare(const std::string &post)
 	Sesiune *s = m_sesiune;
 	puneText(d, "stare", NUME_STARE[m_stare]);
 	puneText(d, "motiv", m_motiv);
-	/* o proba din fisier nu tine de postul de acum */
+	/* a file test is not related to the current station */
 	puneText(d, "post", (s && !s->sursa.fisier.empty()) ? std::string("proba") : post);
 	puneInt(d, "volum_aici", m_volum_aici ? 1 : 0);
 	puneText(d, "placa", m_placa);
@@ -2642,7 +2687,7 @@ PyObject *eHdsEgalizatorMotor::stare(const std::string &post)
 		const bool are = imagineLa(acum, p, unitate);
 		if (are && m_ceas_placa)
 		{
-			/* cu cat e ceasul din VIDEO_GET_PTS inaintea imaginii aratate (sincronul placii): dovada pe receptor */
+			/* how much the clock from VIDEO_GET_PTS is ahead of the shown image (card sync): proof on receiver */
 			uint64_t p_dec = 0;
 			bool are_dec;
 			{
@@ -2653,7 +2698,7 @@ PyObject *eHdsEgalizatorMotor::stare(const std::string &post)
 				puneReal(d, "ceas_decodor_fata_de_placa_ms", (double)diferentaPts(p_dec, p) / 90.0);
 		}
 		puneInt(d, "sesiune_tv", 1);
-		/* 0: placa canta inca sunetul, pana se potriveste drumul din procesor; 1: sunetul trece prin egalizator */
+		/* 0: card is still playing audio, until the processor path matches; 1: audio passes through equalizer */
 		puneInt(d, "preluat", s->umbra.load() ? 0 : 1);
 		puneReal(d, "sincron_tv_ms", s->sincron.eroare_ms.load());
 		puneReal(d, "intarziere_tv_ms", s->sincron.intarziere_ms.load());
@@ -2701,22 +2746,22 @@ PyObject *eHdsEgalizatorMotor::stare(const std::string &post)
 	return d;
 }
 
-/* ======================================================================== fata catre Python si servicedvb */
+/* ======================================================================== interface to Python and servicedvb */
 
 eHdsEgalizator *eHdsEgalizator::instance = 0;
 
 namespace
 {
-	/* setarile de pe firul enigma2 si ce s-a hotarat pentru postul de acum */
+	/* settings on enigma2 thread and what was decided for the current station */
 	struct FataStare
 	{
 		bool pornit;
-		bool pauza;            /* serviciul principal e pe pauza (fara timeshift, decodorul placii oprit pe loc) */
-		const void *ceas_probat; /* serviciul pentru care proba ceasului STC e facuta */
-		std::string post;      /* da, oprit, pauza, tv, inregistrare, format, fara-gstreamer, fara-decodor-mpeg/aac, ... */
-		bool dolby;            /* AC-3 / E-AC-3 se pot decoda aici: comutatorul AC3 nu e pe trecere (setDolbyDecodat) */
-		std::string motiv;     /* un post de pe internet fara decodor: motivul de spus la „esuat” */
-		std::string motiv_esuat; /* decodorul a cazut pe flux: motivul, pana cand postul porneste din nou */
+		bool pauza;            /* main service is paused (no timeshift, card decoder stopped on the spot) */
+		const void *ceas_probat; /* service for which the STC clock test is performed */
+		std::string post;      /* yes, stopped, pause, tv, recording, format, no-gstreamer, no-mpeg/aac-decoder, ... */
+		bool dolby;            /* AC-3 / E-AC-3 can be decoded here: AC3 switch is not on passthrough (setDolbyDecodat) */
+		std::string motiv;     /* an internet station without decoder: reason to report at "failed" */
+		std::string motiv_esuat; /* decoder crashed on stream: reason, until the station starts again */
 		FataStare(): pornit(false), pauza(false), ceas_probat(0), post("nimic"), dolby(false) {}
 	};
 	FataStare fata;
@@ -2830,7 +2875,7 @@ PyObject *eHdsEgalizator::stare()
 {
 	PyObject *d = m_motor->stare(fata.post);
 	puneInt(d, "pornit", fata.pornit ? 1 : 0);
-	/* numai pentru probe: 1 cat bariera radio -> TV tine decodorul amanat din cauza sesiunii de flux */
+	/* for tests only: 1 as radio barrier -> TV keeps decoder deferred due to stream session */
 	puneInt(d, "flux_ocupat", m_motor->asteaptaFluxul() ? 1 : 0);
 	if (!fata.motiv.empty())
 		puneText(d, "motiv", fata.motiv);
@@ -3025,15 +3070,15 @@ bool eHdsEgalizator::preiaSunetul(const void *proprietar, int demux, int pid, in
 	else if (fel != felMpeg && fel != felAacAdts && fel != felAacLatm && !esteDolby(fel))
 		motiv = "format";
 	else if (!radio && fel != felMpeg && m_motor->tvDeProba())
-		motiv = "format";          /* fara ceasul placii (Broadcom, H8) TV ramane numai MPEG: o proba cazuta acolo ar opri si MPEG-ul */
+		motiv = "format";          /* without card clock (Broadcom, H8) TV remains MPEG only: a crash there would stop MPEG too */
 	else if (!radio && fel == felAacLatm && ::decodoare().latm.empty())
-		motiv = "format";          /* TV cu LATM: numai cu decodorul LATM (PTS-ul pe cadre il tine aacparse) */
+		motiv = "format";          /* TV with LATM: only with LATM decoder (aacparse keeps frame PTS) */
 	else if (esteDolby(fel) && !fata.dolby)
-		motiv = "format";          /* AC-3 pe trecere spre amplificator (sau nespus de Python): ramane pe placa, neschimbat */
+		motiv = "format";          /* AC-3 on passthrough to amplifier (or not told by Python): stays on card, unchanged */
 	else if (!::decodoare().gst)
 		motiv = "fara-gstreamer";
 	else if (esteDolby(fel) && ::decodoare().ac3.empty() && ::decodoare().eac3.empty())
-		motiv = "format";          /* imagine fara decodoarele Dolby: textul de pana acum */
+		motiv = "format";          /* image without Dolby decoders: text so far */
 	else if (!esteDolby(fel) && decodorPentru(fel).empty())
 		motiv = fel == felMpeg ? "fara-decodor-mpeg" : "fara-decodor-aac";
 	else if (!alsa.incarca())
@@ -3061,12 +3106,12 @@ bool eHdsEgalizator::preiaSunetul(const void *proprietar, int demux, int pid, in
 		return false;
 	}
 	fata.post = "da";
-	/* canal TV: placa canta sunetul din primul cadru, ca fara egalizator, pana preia drumul din procesor (MESAJ_PRELUARE,
-	   Preluare in hdsegalizator_dsp.h); pana atunci raspunsul e false, iar decodorul placii pastreaza PID-ul */
+	/* TV channel: card plays audio from the first frame, like without equalizer, until the processor path takes over
+	   (MESAJ_PRELUARE, Takeover in hdsegalizator_dsp.h); until then response is false, and card decoder keeps the PID */
 	if (m_motor->mergeCu(s))
 		return !s.tv || m_motor->preluata();
 	if (s.tv)
-		m_motor->reseteazaCeasImagine();    /* alt canal: ceasul imaginii se invata din nou */
+		m_motor->reseteazaCeasImagine();    /* other channel: image clock is learned again */
 	m_motor->noteazaDorita(s);
 	m_motor->porneste(s);
 	return !s.tv;
@@ -3103,7 +3148,7 @@ void eHdsEgalizator::pauza(const void *proprietar, bool pauza)
 	fata.pauza = pauza;
 	if (pauza)
 	{
-		/* sunetul din procesor se opreste odata cu decodorul placii; la pornire, pista se alege din nou */
+		/* processor audio stops with card decoder; on startup, track is chosen again */
 		fata.post = "pauza";
 		if (m_motor->activ() && !m_motor->proba())
 		{
@@ -3125,8 +3170,8 @@ void eHdsEgalizator::mesaj(const int &cod)
 	}
 	else if (cod == MESAJ_PRELUARE)
 	{
-		/* pista aleasa din nou: preiaSunetul raspunde acum true, decodorul placii primeste PID-ul -1; un mesaj ramas de la
-		   canalul de dinainte (alta alegere intre timp) nu mai schimba nimic */
+		/* track chosen again: preiaSunetul now returns true, card decoder receives PID -1; a message left from the
+		   previous channel (another choice in the meantime) changes nothing */
 		if (m_motor->preluata() && !m_reaplica.empty())
 			m_reaplica();
 	}

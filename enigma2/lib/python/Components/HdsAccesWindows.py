@@ -1,10 +1,10 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Modulele native Windows folosesc acelasi selector si aceeasi operatie TV/web.
+"""Native Windows modules use the same selector and TV/web operation.
 
-Alegerea este un fisier atomic, fara privilegii pentru legaturi simbolice.
-Procesele proprii sunt recunoscute dupa executabil si timpul crearii Windows.
-Nu se citesc liniile sau cheile utilizatorului pentru a descoperi procesele.
+The choice is an atomic file, without privileges for symbolic
+links. Own processes are recognized by the executable and Windows
+creation time. User lines or keys are not read to discover processes.
 """
 import contextlib
 import ctypes
@@ -206,7 +206,7 @@ def _flags_supervisor():
 
 
 def _job():
-    """Supervisorul intra primul in job; copiii mostenesc limita atomic la creare."""
+    """The supervisor enters the job first; children inherit the atomic limit at creation."""
     k = _kernel()
     k.CreateJobObjectW.argtypes = (ctypes.c_void_p, W.LPCWSTR)
     k.CreateJobObjectW.restype = W.HANDLE
@@ -227,7 +227,7 @@ def _job():
 
 
 def supravegheaza(root, name):
-    """Un job Windows opreste copilul si la SIGKILL/terminarea supervisorului."""
+    """A Windows job stops the child also at SIGKILL/supervisor termination."""
     root = Path(root)
     job = _job()
     process = None
@@ -314,7 +314,7 @@ def executa(root, name, action):
 
 
 class SistemWindows:
-    """Mixin pentru SistemAcces; aceleasi citiri consumate de selectorul existent."""
+    """Mixin for SistemAcces; same reads consumed by the existing selector."""
     def acces_nativ(self):
         return Path(self.cale('/usr/share/hdsatelit/acces-windows')).is_file()
 

@@ -2,23 +2,23 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsFonturi: ecranul de pe televizor pentru fonturile Google, descarcate de om direct pe receptor.
+# HdsFonturi: TV screen for Google fonts, downloaded by the user directly to the receiver.
 #
-# Ce face: lista celor ~1800 de familii libere de pe fonts.google.com (fara nicio cheie
-# de acces), cautare dupa nume, marimea adevarata a fisierului, licenta, descarcare cu
-# bara de progres care NU blocheaza interfata (fir separat + eTimer), previzualizare cu
-# text romanesc cu diacritice, lista fonturilor descarcate si stergere.
+# What it does: list of ~1800 free families from fonts.google.com (without any access
+# key), search by name, actual file size, license, download with progress bar that
+# DOES NOT block the interface (separate thread + eTimer), preview with Romanian
+# text with diacritics, list of downloaded fonts and deletion.
 #
-# Tot ce tine de retea, verificare si inregistrare sta in Components/HdsFonturiGoogle.py,
-# acelasi modul folosit si de interfata web -- o singura sursa de adevar.
+# Everything related to network, verification, and registration is in Components/HdsFonturiGoogle.py,
+# the same module used by the web interface -- a single source of truth.
 #
-# SIGURANTA: niciun fisier descarcat nu ajunge la addFont inainte sa treaca verificatorul
-# din modul. addFont pe un fisier care nu e font face eFatal si opreste receptorul
+# SECURITY: no downloaded file reaches addFont before passing the module's verifier.
+# addFont on a file that is not a font triggers eFatal and stops the receiver
 # (lib/gdi/font.cpp:133).
 #
-# Skinul: HdsFonturi din skin.xml (cadrul HdsCadru1776, titlul si ceasul in placa, tastele colorate jos); pe alt skin,
-# rezerva de mai jos, scrisa pe 1280 in acelasi desen si scalata la ecran (Tools/ScaledSkin). Bara de progres se vede
-# numai cat se descarca.
+# Skin: HdsFonturi from skin.xml (frame HdsCadru1776, title and clock in the board, colored keys at the bottom); on another
+# skin, fallback below, written on 1280 in the same drawing and scaled to screen (Tools/ScaledSkin). Progress bar is visible
+# only while downloading.
 
 from __future__ import absolute_import
 
@@ -43,7 +43,7 @@ TEXT_PROBA = "Ana are mere: ăâîșț ĂÂÎȘȚ 0123456789"
 
 
 def _modSigur():
-	"""True cand interfata a pornit in modul sigur (Components/HdsModSigur)."""
+	"""True when interface started in safe mode (Components/HdsModSigur)."""
 	try:
 		from Components import HdsModSigur
 		return HdsModSigur.activ()
@@ -52,9 +52,9 @@ def _modSigur():
 
 
 class HdsFonturi(Screen):
-	"""Fonturi Google descărcate direct de pe receptor."""
+	"""Google fonts downloaded directly on the receiver."""
 
-	# rezerva pe 1280 (cotele de 1920 x 2/3), culorile skinului HDSatelit scrise ca numere
+	# reserve on 1280 (dimensions 1920 x 2/3), skin colors HDSatelit written as numbers
 	SKIN_REZERVA = """
 	<screen name="HdsFonturi" position="48,27" size="1184,666" backgroundColor="#0D10162A" flags="wfNoBorder" title="Fonturi Google">
 		<eLabel position="0,0" size="1184,1" backgroundColor="#99FFFFFF" zPosition="1" />
@@ -92,10 +92,10 @@ class HdsFonturi(Screen):
 		self._toate = []
 		self._filtrate = []
 		self._cautare = ""
-		self._modul = "toate"          # "toate" sau "descarcate"
+		self._modul = "toate"          # "all" or "downloaded"
 		self._descarcate = []
 		self._lucreaza = False
-		self._rezultat = None          # pus de fir, citit de ceas
+		self._rezultat = None          # set by thread, read by clock
 		self._progres = (0, 0)
 		self._anulat = False
 
@@ -133,11 +133,11 @@ class HdsFonturi(Screen):
 		self.onLayoutFinish.append(self._porneste)
 		self.onClose.append(self._laInchidere)
 
-	# ------------------------------------------------------------------ viata ecranului
+	# ------------------------------------------------------------------ screen lifetime.
 
 	def _laInchidere(self):
-		# Firul de descarcare poate veni mai tarziu; steagul il face inofensiv, la fel ca
-		# in HdsDvbI (KeyError pe un widget al unui ecran deja inchis).
+		# Download thread may come later; flag makes it harmless, same as in HdsDvbI
+		# (KeyError on a widget of an already closed screen).
 		self._inchis = True
 		self._anulat = True
 		self._ceas.stop()
@@ -167,7 +167,7 @@ class HdsFonturi(Screen):
 		self._ceas.start(200, False)
 
 	def _bate(self):
-		"""Singurul loc care atinge widgeturile in timpul unei descarcari: firul enigma2."""
+		"""The only place that touches widgets during a download: thread enigma2."""
 		if self._inchis:
 			return
 		descarcat, total = self._progres
@@ -191,12 +191,12 @@ class HdsFonturi(Screen):
 		elif fel == "descarcare":
 			self._gataDescarcare(rezultat[1], rezultat[2], rezultat[3])
 
-	# ------------------------------------------------------------------ lista
+	# ------------------------------------------------------------------ list
 
 	def _firLista(self):
 		try:
 			lista, eroare = fonturi.listaFamilii()
-		except Exception as e:       # nimic nu are voie sa scape dintr-un fir
+		except Exception as e:       # nothing is allowed to escape from a thread.
 			lista, eroare = [], str(e)
 		self._rezultat = ("lista", lista, eroare)
 
@@ -215,7 +215,7 @@ class HdsFonturi(Screen):
 			self._filtrate = []
 			intrari = []
 			for font in self._descarcate:
-				# starea in cuvinte, la sfarsitul randului (fontul interfetei nu are semnele bifa/cruce U+2713/U+2717)
+				# status in words, at the end of the row (interface font does not have tick/cross signs U+2713/U+2717)
 				intrari.append("%s · %s · %s%s" % (
 					font["familie"][:30], fonturi.marimeText(font["octeti"]),
 					"".join(font["diacritice"]) or _("fără diacritice"), "" if font["bun"] else " · " + _("stricat")))
@@ -298,10 +298,10 @@ class HdsFonturi(Screen):
 			self._previzualizeaza(alias if descarcat else None)
 
 	def _detaliiMarite(self):
-		"""Textul marit (Marimea textului peste 100 %, Components/HdsMarireText): detaliile (11 randuri la 100 %) cresc in
-		jos peste previzualizare, care se strange (ramane de cel putin 60 px), iar cand tot nu incap, fontul lor scade cu
-		cate un pixel (nu sub marimea de la 100 %); la 115 % se pierdea ultimul rand ("VERDE = descarca si verifica").
-		La 100 % nu se schimba nimic."""
+		"""Enlarged text (Text size over 100 %, Components/HdsMarireText): details (11 rows at 100 %) grow downwards
+		over the preview, which shrinks (remains at least 60 px), and when they still don't fit, their font decreases
+		by one pixel (not below size at 100 %); at 115 % the last row was lost ("GREEN = download and verify").
+		At 100 % nothing changes."""
 		try:
 			from Components import HdsMarireText as MT
 			if not MT.marit():
@@ -321,16 +321,16 @@ class HdsFonturi(Screen):
 			print("[HdsFonturi] textul marit: %s" % e)
 
 	def _previzualizeaza(self, alias):
-		"""Textul de probă cu fontul ales. Un font se poate arăta doar după ce e pe receptor
-		(FreeType desenează dintr-un fișier, nu dintr-o listă); înainte de descărcare
-		ecranul spune în schimb dacă familia are latin-ext, adică ș și ț."""
-		# Fontul se pune INAINTE de text: `setText` redeseneaza imediat cu fontul curent, iar
-		# daca acela e un alias al unui font tocmai scos din folosinta, desenarea ar cere din
-		# nou fisierul de pe disc (font.cpp:85 FTC_Face_Requester) si ar cadea in
-		# eFatal("no current_face") (font.cpp:505).
-		# Un font descarcat e al lui enigma2 numai daca s-a inregistrat (HdsFonturiGoogle); in modul sigur
-		# (Components/HdsModSigur) fonturile descarcate nu se inregistreaza deloc. gFont pe un alias neinregistrat
-		# scrie un avertisment in jurnal (font.cpp) si nu deseneaza nimic: atunci numai textul care spune de ce.
+		"""Preview text with chosen font. A font can only be shown after it is on the receiver
+		(FreeType draws from a file, not from a list); before downloading, the
+		screen says instead if the family has latin-ext, i.e., ș and ț."""
+		# Font is set BEFORE text: `setText` redraws immediately with the current font, and
+		# if that is an alias of a font just removed from use, drawing would request the
+		# file from disk again (font.cpp:85 FTC_Face_Requester) and would fall
+		# into eFatal("no current_face") (font.cpp:505).
+		# A downloaded font is enigma2's only if it registered (HdsFonturiGoogle); in safe mode
+		# (Components/HdsModSigur) downloaded fonts are not registered at all. gFont on an unregistered alias
+		# writes a warning in the log (font.cpp) and draws nothing: then only the text that says why.
 		neincarcat = bool(alias) and alias not in fonturi.aliasuriInregistrate()
 		if neincarcat:
 			alias = None
@@ -401,8 +401,8 @@ class HdsFonturi(Screen):
 		self._rezultat = ("descarcare", bun, mesaj, cale)
 
 	def _gataDescarcare(self, bun, mesaj, cale=None):
-		# Inregistrarea se face AICI, pe firul principal: `getFaceID` (font.cpp:105) parcurge
-		# lista de fonturi fara lacat, deci `addFont` nu are ce cauta pe firul de descarcare.
+		# Registration is done HERE, on the main thread: `getFaceID` (font.cpp:105) traverses
+		# the font list without a lock, so `addFont` has no business on the download thread.
 		if bun and cale:
 			reusit, mesaj_reg = fonturi.inregistreazaUnFont(cale, self._familie_aleasa["familie"])
 			if not reusit:
@@ -437,7 +437,7 @@ class HdsFonturi(Screen):
 	def _confirmaStergerea(self, da):
 		if not da:
 			return
-		self._previzualizeaza(None)   # scoate fontul sters de pe previzualizare INAINTE de stergere
+		self._previzualizeaza(None)   # removes the deleted font from preview BEFORE deletion
 		bun, mesaj = fonturi.stergeFont(self._de_sters["alias"])
 		self["stare"].setText(mesaj)
 		self._reconstruieste()

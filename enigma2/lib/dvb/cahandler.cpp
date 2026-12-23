@@ -1,6 +1,6 @@
 /* SoftCSA: the CA PMT server socket and the softcam protocol 3 (control words over the socket). GPL-2.0-only.
  * Protocol 3 client code by WXbet, Betacentauri, 2026; the CA PMT list logic comes from the enigma2 CA handler.
- * Modificat de moneasoftware.com si hdsatelit.com, 2026: a server of its own (no lib/network in this tree), next to
+ * Modified by moneasoftware.com and hdsatelit.com, 2026: a server of its own (no lib/network in this tree), next to
  * the eDVBCAService of lib/dvb/pmt.cpp, which keeps its old client path to /tmp/camd.socket. */
 #include <unistd.h>
 #include <string.h>
@@ -43,6 +43,13 @@ eHdsAccesEvents *eHdsAccesEvents::getInstance()
 {
 	static eHdsAccesEvents *events = new eHdsAccesEvents;
 	return events;
+}
+
+void eHdsAccesEvents::retryLive(const char *ref, int pts)
+{
+	// Deliver synchronously on the main loop, without retaining a player across a zap.
+	if (ref && *ref && pts > 0)
+		liveStall(ref, pts);
 }
 
 ePMTClient::ePMTClient(eDVBCAHandler *handler, int fd)
@@ -134,7 +141,16 @@ void ePMTClient::dataAvailable()
 		if (tag == 0x40106F86) processCaSetDescrPacket();
 		else if (tag == 0xFFFF0002) processServerInfoPacket();
 		else if (tag == 0xFFFF0003) processEcmInfoPacket();
-		else m_in.skip(size - header);
+		else
+		{
+			if (m_pc_demux && tag == 0x400C6F88 && header == 9)
+			{
+				auto it = parent->m_service_state.find(hdsdvbapi::word(receivedHeader));
+				if (it != parent->m_service_state.end() && it->second.generation == m_generation)
+					it->second.mode.set(frame + header);
+			}
+			m_in.skip(size - header);
+		}
 		delete[] receivedData;
 		receivedData = NULL;
 		receivedLength = 0;
@@ -279,8 +295,13 @@ bool ePMTClient::processCaSetDescrPacket()
 			state.fd = m_fd; state.generation = m_generation;
 			state.cw_at = accessNowMs(); ++state.words;
 			state.caid = caid;
+			bool wasStandard = state.standard;
+			state.standard = m_pc_demux && receivedData[0] == 0 && state.mode.accepts(descr.index);
+			bool notify = state.standard && !wasStandard;
+			state.mode = hdsdvbapi::StandardMode();
 			eHdsAccesEvents::getInstance()->changed();
 			parent->receivedCw(service, descr.parity, (const char*)descr.cw, caid, serviceId);
+			if (notify) parent->standardReady(service);
 		}
 		else
 			eDebug("[ePMTClient] CaSetDescr: ServiceId %u, Parity %u, no service", serviceId, descr.parity);
@@ -330,6 +351,7 @@ bool ePMTClient::processServerInfoPacket()
 			m_serverInfo = std::string((const char*)receivedData + fixDataLength);
 			eDebug("[ePMTClient] ServerInfo: Protocol %u, Info: %s", serverProtocolVersion, m_serverInfo.c_str());
 
+			m_pc_demux = m_protocolVersion == 3 && !::access("/run/hds-csa-pc", F_OK);
 			m_serverInfoReceived = true;
 			if (parent)
 				parent->serverInfoReceived(this);
@@ -372,6 +394,12 @@ bool ePMTClient::processEcmInfoPacket()
 
 int ePMTClient::writeCAPMTObject(const char* capmt, int len, uint32_t service)
 {
+	if (m_pc_demux)
+	{
+		std::vector<uint8_t> copy(capmt, capmt + 5 + len);
+		if (!hdsdvbapi::pcDemux(copy.data() + 5, len)) return -1;
+		return enqueue(reinterpret_cast<const char*>(copy.data()), len + 5, service);
+	}
 	if (m_protocolVersion == 3)
 		return enqueue(capmt, len + 5, service);
 	return enqueue(capmt + 5, len, service); // skip the protocol 3 header
@@ -546,10 +574,18 @@ eDVBCAHandler::eDVBCAHandler()
 		g_csa_key_verdict.store(queueKeyVerdict, std::memory_order_release);
 	}
 
+#ifndef _WIN32
+	// Only startup may remove a stale socket from a previous process.
+	::unlink(PMT_SERVER_SOCKET);
+#endif
+	openListener();
+}
+
+void eDVBCAHandler::openListener()
+{
 #ifdef _WIN32
 	m_listen_fd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
 #else
-	::unlink(PMT_SERVER_SOCKET);
 	m_listen_fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
 #endif
 	if (m_listen_fd < 0)
@@ -578,9 +614,14 @@ eDVBCAHandler::eDVBCAHandler()
 	addr.sun_family = AF_UNIX;
 	strncpy(addr.sun_path, PMT_SERVER_SOCKET, sizeof(addr.sun_path) - 1);
 #endif
-	if (::bind(m_listen_fd, (struct sockaddr *)&addr, sizeof(addr)) < 0 || ::listen(m_listen_fd, 5) < 0)
+	bool bound = ::bind(m_listen_fd, (struct sockaddr *)&addr, sizeof(addr)) == 0;
+	if (!bound || ::listen(m_listen_fd, 5) < 0)
 	{
 		eWarning("[eDVBCAHandler] cannot listen on %s (%m)", PMT_SERVER_SOCKET);
+#ifndef _WIN32
+		if (bound)
+			::unlink(PMT_SERVER_SOCKET);
+#endif
 		::close(m_listen_fd);
 		m_listen_fd = -1;
 		return;
@@ -593,6 +634,37 @@ eDVBCAHandler::eDVBCAHandler()
 	eDebug("[eDVBCAHandler] listening on %s", PMT_SERVER_SOCKET);
 }
 
+bool eDVBCAHandler::ensureListener()
+{
+#ifndef _WIN32
+	// A package script may unlink the name while the kernel still has the
+	// listening descriptor. Leave accepted connections and service state alone.
+	struct stat st;
+	if (::lstat(PMT_SERVER_SOCKET, &st) == 0)
+		return S_ISSOCK(st.st_mode) && m_listen_fd >= 0;
+	if (errno != ENOENT)
+		return false;
+	if (m_listen_fd >= 0)
+	{
+		if (m_listen_sn)
+			m_listen_sn->stop();
+		m_listen_sn = 0;
+		::close(m_listen_fd);
+		m_listen_fd = -1;
+		eWarning("[eDVBCAHandler] missing %s, reopening listener", PMT_SERVER_SOCKET);
+	}
+	openListener();
+#endif
+	return m_listen_fd >= 0;
+}
+
+// Called on the main loop after package scripts have finished.
+bool hdsCheckCAPMTListener()
+{
+	eDVBCAHandler *handler = eDVBCAHandler::getInstance();
+	return handler && handler->ensureListener();
+}
+
 eDVBCAHandler::~eDVBCAHandler()
 {
 	if (instance == this)
@@ -603,15 +675,17 @@ eDVBCAHandler::~eDVBCAHandler()
 		g_csa_key_verdict.store(nullptr, std::memory_order_release);
 		m_verdict_sn = 0;
 	}
-	for (std::list<ePMTClient*>::iterator it = clients.begin(); it != clients.end(); ++it)
-		delete *it;
-	clients.clear();
 	m_listen_sn = 0;
 	if (m_listen_fd >= 0)
 	{
 		::close(m_listen_fd);
 		::unlink(PMT_SERVER_SOCKET);
 	}
+	if (!clients.empty())
+		eDVBCWHandler::getInstance()->finishPmtConnections();
+	for (auto client : clients)
+		delete client;
+	clients.clear();
 }
 
 void eDVBCAHandler::listenActivated(int what)
@@ -642,7 +716,7 @@ void eDVBCAHandler::newConnection(int socket)
 	clients.push_back(client);
 
 	/* nothing is sent before the SERVER_INFO answer: the softcam takes the protocol of a demux from the first CA PMT */
-	if (protocol3_capable)
+	if (protocol3_capable && !eDVBCSAEngine::dmxCsa.load())
 		client->sendClientInfo();
 	/* old softcams get nothing here: they have the old path (/tmp/camd.socket) */
 }
@@ -701,10 +775,11 @@ void eDVBCAHandler::noteCw(const eServiceReferenceDVB &service)
 
 void eDVBCAHandler::writeStat()
 {
+	ensureListener();
 	char text[2048];
-	/* 0.7.4: schimbari_paritate, chei_intarziate (cuvantul venit dupa schimbare), asteptari, asteptare_ms (in total),
-	   asteptare_max_ms, asteptari_expirate (eDVBCSAEngine::releaseHolds); chei_verificate, chei_gresite
-	   (cheia unei perioade noi care nu descifreaza un inceput de PES: linia modulului a dat un cuvant gresit) */
+	/* 0.7.4: schimbari_paritate, chei_intarziate (the word received after the change), expectations, asteptare_ms
+	   (total), asteptare_max_ms, asteptari_expirate (eDVBCSAEngine::releaseHolds); chei_verificate,
+	   chei_gresite (the key of a new period that does not decrypt a PES start: the module line gave a wrong word) */
 	int n = snprintf(text, sizeof(text),
 		"biblioteca=%d\nclient=%d\nprotocol=%d\ngata=%d\nconexiune=%lu\ndovedit=%d\ncuvinte=%lu\ncuvinte_legatura=%lu\n"
 		"ecm=%lu\nservicii_cu_cuvinte=%zu\nactive=%d\ndescifrate=%llu\nanulate=%llu\nchei=%llu\n"
@@ -894,10 +969,19 @@ static bool extendedCw(const std::string &info)
    stays 0 and software descrambling is not offered (the relay goes on as before) */
 extern bool hdsSoftCsaInRecorder __attribute__((weak));
 
+// Applied at configuration initialization, before the first service.
+void hdsAlegeDmxCsa(bool activ)
+{
+	eDVBCSAEngine::dmxCsa.store(activ);
+}
+
 static bool recorderCanDescramble()
 {
 	std::string setare;
-	if (!ePythonConfigQuery::getConfigValue("config.misc.hds_softcsa", setare) && setare == "False")
+	if (!ePythonConfigQuery::getConfigValue("config.misc.hds_softcsa", setare) &&
+		(setare == "true" || setare == "false" || setare == "dmxcsa"))
+		ePythonConfigQuery::getConfigValue("config.misc.hds_softcsa_pornire", setare);
+	if (setare == "False")
 		return false;
 	return &hdsSoftCsaInRecorder != 0 && hdsSoftCsaInRecorder;
 }
@@ -920,6 +1004,7 @@ PyObject *hdsSoftCsaStare()
 	ePyObject r = PyDict_New();
 	eDVBCAHandler *h = eDVBCAHandler::getInstance();
 	bool lib = eDVBCSAEngine::isAvailable();
+	PutToDict(r, "dmxcsa", (long)eDVBCSAEngine::dmxCsa.load());
 	PutToDict(r, "biblioteca", (long)lib);
 	PutToDict(r, "diagnostic", 1L);
 	PutToDict(r, "receptor", (long)recorderCanDescramble());
@@ -957,6 +1042,15 @@ unsigned long eDVBCAHandler::cwGeneration(uint32_t id) const
 	return 0;
 }
 
+uint32_t eDVBCAHandler::standardId(const eServiceReferenceDVB &ref) const
+{
+	auto id = m_service_ids.find(ref);
+	if (id == m_service_ids.end()) return 0;
+	auto it = m_service_state.find(id->second);
+	return it != m_service_state.end() && it->second.standard &&
+		cwGeneration(id->second) && softCsaReady() ? id->second : 0;
+}
+
 bool eDVBCAHandler::cwProven() const
 {
 	for (const auto &entry : m_service_state)
@@ -991,6 +1085,23 @@ void eDVBCAHandler::noteEcm(ePMTClient *client, uint32_t id, uint16_t program, u
 	state.caid = caid; state.pid = pid; state.provider = provider;
 	state.ecm_ms = ms; state.ecm_at = accessNowMs();
 	eHdsAccesEvents::getInstance()->changed();
+}
+
+PyObject *eDVBCAHandler::accessTiming(const eServiceReferenceDVB &ref, const eDVBCSASession *live) const
+{
+	auto id = m_service_ids.find(ref);
+	if (id == m_service_ids.end()) Py_RETURN_NONE;
+	auto it = m_service_state.find(id->second);
+	if (it == m_service_state.end()) Py_RETURN_NONE;
+	const auto &s = it->second;
+	// CW notification on the main loop and delivery on the proxy thread are
+	// independent. Direct hardware writes by the module are invisible here.
+	int64_t observed = 0, returned = 0;
+	if (live && live->isActive())
+		eDVBCWHandler::getInstance()->liveTiming(s.fd, id->second, live->timingEngine(), observed, returned);
+	return Py_BuildValue("(kLLLiLL)", s.generation, (long long)s.capmt_at,
+		(long long)s.ecm_at, (long long)s.cw_at, live ? 1 : 0,
+		(long long)observed, (long long)returned);
 }
 
 PyObject *eDVBCAHandler::serviceState(const eServiceReferenceDVB &ref) const

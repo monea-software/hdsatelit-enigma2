@@ -7,6 +7,8 @@ import hashlib
 import importlib.util
 import io
 import json
+import gzip
+import lzma
 import marshal
 import os
 from pathlib import Path, PurePosixPath
@@ -293,10 +295,63 @@ def tar_entries(stream, rows, ancestors):
     return rows
 
 
+def card_entries(archive, info, debugfs='debugfs'):
+    """FIN1412A (15.12.2026): imaginea de card a cutiilor TV S905X3 (hk1box, mecoolk5; gtcombo-sdimage): <nume>-sdcard.img in
+    zip, MBR cu o partitie FAT de pornire si EXACT o partitie Linux (0x83) ext4 cu radacina imaginii. Partitia se copiaza
+    din flux si se despacheteaza cu debugfs (e2fsprogs-native, fara montare); apoi aceleasi intrari proprii ca la tar."""
+    import struct
+    with tempfile.TemporaryDirectory(prefix='hds-smoke-card-') as temporary:
+        base = Path(temporary).resolve()
+        image, output = base / 'root.ext4', base / 'extras'
+        with archive.open(info) as stream:
+            mbr = stream.read(512)
+            if len(mbr) != 512 or mbr[510:512] != b'\x55\xaa':
+                raise ValueError('imaginea de card fara MBR')
+            parts = [struct.unpack_from('<4xB3xII', mbr, 446 + 16 * k) for k in range(4)]
+            linux = [(start, size) for kind, start, size in parts if kind == 0x83 and size]
+            fat = [kind for kind, start, size in parts if kind in (0x0b, 0x0c, 0x0e) and size]
+            if len(linux) != 1 or len(fat) != 1:
+                raise ValueError('imaginea de card nu are o partitie FAT si o singura partitie Linux')
+            start, size = linux[0]
+            skip = start * 512 - 512
+            while skip > 0:
+                block = stream.read(min(skip, 1 << 20))
+                if not block:
+                    raise ValueError('imaginea de card e mai scurta decat tabela de partitii')
+                skip -= len(block)
+            left = size * 512
+            with image.open('wb') as target:
+                while left > 0:
+                    block = stream.read(min(left, 1 << 20))
+                    if not block:
+                        raise ValueError('partitia Linux a cardului e trunchiata')
+                    target.write(block)
+                    left -= len(block)
+        with image.open('rb') as handle:
+            handle.seek(1024 + 56)
+            if handle.read(2) != b'\x53\xef':
+                raise ValueError('partitia Linux a cardului nu e ext2/3/4')
+        output.mkdir()
+        completed = run_extractor([str(debugfs), '-R', 'rdump / %s' % output, str(image)])
+        # Fara root, rdump nu poate schimba proprietarul fiecarei intrari; restul mesajelor raman verificate.
+        diagnostics = re.sub(rb'^(?:debugfs \S+ \(.*\)|.*Operation not permitted while changing ownership of .*)$', b'',
+                             completed.stdout + completed.stderr, flags=re.M)
+        if completed.returncode != 0 or diagnostics.strip():
+            raise ValueError('debugfs a raportat date neconcludente pe cardul imaginii')
+        marks = list(output.rglob('enigma-source'))
+        roots = [mark.parents[3] for mark in marks if mark.as_posix().endswith('/' + SOURCE_MARK)]
+        if len(roots) != 1 or not roots[0].resolve().is_relative_to(base):
+            raise ValueError('cardul nu are o singura radacina a imaginii')
+        return root_entries(roots[0])
+
+
 def archive_entries(artifact, ubi_reader='ubireader_extract_files', jffs2_reader='jefferson', unsquashfs='unsquashfs'):
     """Citeste numai intrarile proprii, in flux, fara extragere pe disc."""
     rows = {}
     with zipfile.ZipFile(artifact) as archive:
+        disk = [info for info in archive.infolist() if info.filename == ROCKCHIP_DISK]
+        if disk:
+            return rockchip_entries(archive, disk[0]), ROCKCHIP_DISK
         # SER1212A (12.12.2026): Dreambox One si Two livreaza <masina>/rootfs-one.tar.bz2 si rootfs-two.tar.bz2 (numele fixe ale
         # placilor, ca in proba_nucleu_dream.py); numai aceste doua nume exacte, tot un singur payload pe arhiva.
         tar_names = ('rootfs.tar.bz2', 'rootfs.tar.gz', 'rootfs.tar.xz', 'rootfs.tar', 'rootfs-one.tar.bz2', 'rootfs-two.tar.bz2')
@@ -306,6 +361,9 @@ def archive_entries(artifact, ubi_reader='ubireader_extract_files', jffs2_reader
         nfis = [info for info in archive.infolist() if '/' not in info.filename and info.filename.endswith('.nfi')]
         if not payloads and len(nfis) == 1:
             return nfi_entries(archive, nfis[0], jffs2_reader, unsquashfs, ubi_reader), nfis[0].filename
+        cards = [info for info in archive.infolist() if '/' not in info.filename and info.filename.endswith('-sdcard.img')]
+        if not payloads and not nfis and len(cards) == 1 and len(archive.infolist()) == 1:
+            return card_entries(archive, cards[0]), cards[0].filename
         if len(payloads) != 1 or nfis:
             raise ValueError('arhiva nu are un singur rootfs verificabil')
         payload_name = payloads[0].filename.rsplit('/', 1)[-1]
@@ -318,6 +376,7 @@ def archive_entries(artifact, ubi_reader='ubireader_extract_files', jffs2_reader
                     header = stream.read(4)
                     # FIN1412A (16.12.2026): Vu+ Solo pe memoria interna (vusolo-nand) livreaza un UBI cu numele CFE
                     # root_cfe_auto.jffs2; felul se ia dupa antet, nu dupa nume (UBI# / magia UBIFS => UBI).
+                    # CFE names the Solo UBI payload .jffs2. Detect its on-disk format.
                     if not is_ubi and header in (b'UBI#', b'\x31\x18\x10\x06'):
                         is_ubi = True
                     if ((is_ubi and header not in (b'UBI#', b'\x31\x18\x10\x06'))
@@ -350,6 +409,53 @@ def archive_entries(artifact, ubi_reader='ubireader_extract_files', jffs2_reader
 
 
 
+# RBX2212A (22.12.2026): the raw eMMC/SD image of the HK1 RBOX R1 in <name>_mmc.zip (hk1rboxr1-boot/hdsatelit-image.bbappend).
+ROCKCHIP_DISK = 'hk1rboxr1/hdsatelit-hk1rboxr1.img'
+
+
+def rockchip_entries(archive, info, debugfs='debugfs'):
+    """MBR with EXACTLY one Linux partition (0x83, ext4 with the image root; the loader lies before it, outside the table). The
+    partition is copied from the stream and unpacked with debugfs (e2fsprogs-native, nothing is mounted); the rows are then the same
+    as those of a tar. The other files of the zip (README.txt) hold no root."""
+    import struct
+    with tempfile.TemporaryDirectory(prefix='hds-smoke-rockchip-') as temporary:
+        base = Path(temporary).resolve()
+        image, output = base / 'root.ext4', base / 'root'
+        with archive.open(info) as stream:
+            mbr = stream.read(512)
+            if len(mbr) != 512 or mbr[510:512] != b'\x55\xaa':
+                raise ValueError('raw image without MBR')
+            parts = [struct.unpack_from('<4xB3xII', mbr, 446 + 16 * k) for k in range(4)]
+            used = [(kind, start, size) for kind, start, size in parts if kind or size]
+            if len(used) != 1 or used[0][0] != 0x83 or not used[0][2]:
+                raise ValueError('raw image without a single Linux partition')
+            skip, left = used[0][1] * 512 - 512, used[0][2] * 512
+            while skip > 0:
+                block = stream.read(min(skip, 1 << 20))
+                if not block:
+                    raise ValueError('raw image shorter than its partition table')
+                skip -= len(block)
+            with image.open('wb') as target:
+                while left > 0:
+                    block = stream.read(min(left, 1 << 20))
+                    if not block:
+                        raise ValueError('truncated Linux partition')
+                    target.write(block)
+                    left -= len(block)
+        with image.open('rb') as handle:
+            handle.seek(1024 + 56)
+            if handle.read(2) != b'\x53\xef':
+                raise ValueError('the Linux partition is not ext2/3/4')
+        output.mkdir()
+        completed = run_extractor([str(debugfs), '-R', 'rdump / %s' % output, str(image)])
+        # without root, rdump cannot change the owner of the files; every other message stays a stop
+        diagnostics = re.sub(rb'^(?:debugfs \S+ \(.*\)|.*Operation not permitted while changing ownership of .*)$', b'',
+                             completed.stdout + completed.stderr, flags=re.M)
+        if completed.returncode != 0 or diagnostics.strip():
+            raise ValueError('debugfs: inconclusive data on the raw image: ' + diagnostics.decode('utf-8', 'replace').strip()[:300])
+        return root_entries(output)
+
+
 def committed_source(repo, revision, directory):
     # Citim obiectul comis, niciodata copia de lucru a altui agent.
     return subprocess.run(['git', '-C', str(repo), 'show',
@@ -358,7 +464,7 @@ def committed_source(repo, revision, directory):
 
 
 def check_plugins(root, artifact, revision, source_repo=None, pyc_python=None,
-                  ubi_reader='ubireader_extract_files', jffs2_reader='jefferson', unsquashfs='unsquashfs'):
+                  ubi_reader='ubireader_extract_files', jffs2_reader='jefferson', unsquashfs='unsquashfs', plugin_root=None):
     status_path = root / PACKAGE_STATUS
     status = status_path.read_bytes() if status_path.is_file() else b''
     packages = set()
@@ -368,6 +474,13 @@ def check_plugins(root, artifact, revision, source_repo=None, pyc_python=None,
             packages.add(fields.get(b'Package', b'').strip().decode('ascii'))
     packed, payload = archive_entries(artifact, ubi_reader, jffs2_reader, unsquashfs)
     actual = root_entries(root)
+    if plugin_root is not None:
+        # Solo NAND strips column tables in the UBI staging tree. Only bytecode may
+        # change. Compare its exact bytes to the archive and its code to Git below.
+        staged = root_entries(Path(plugin_root).resolve())
+        if actual.keys() != staged.keys() or any(actual[k] != staged[k] for k in actual if not k.endswith('.pyc')):
+            raise ValueError('inventarul sau sursele difera intre rootfs si copia UBI')
+        actual = staged
     if packed.get(SOURCE_MARK, b'').strip() != revision.encode('ascii'):
         raise ValueError('revizia sursei din arhiva difera de rootfs')
     if packed.get(PACKAGE_STATUS, b'') != status:
@@ -399,6 +512,63 @@ def check_plugins(root, artifact, revision, source_repo=None, pyc_python=None,
     if not rows:
         raise ValueError('lipseste inventarul intrarilor proprii')
     return dict(result='BUN', payload=payload, entries=rows, source_checked=source_repo is not None)
+
+
+NOVALER_MACHINES = {'novaler4k': 'multibox', 'novaler4kpro': 'multiboxpro',
+                    'novaler4kse': 'multiboxse'}
+
+
+MV200_MACHINES = {
+    'zgemmah8se': 'h8se', 'zgemmah9combo': 'h9combo',
+    'zgemmah9twinse': 'h9combose', 'zgemmah92hse': 'h9se',
+    'pulse4k': 'pulse4k', 'pulse4kmini': 'pulse4kmini',
+    'hd60': 'hd60', 'hd61': 'hd61', 'hd66se': 'hd66se',
+}
+
+
+def check_novaler_kernel(root, model):
+    # Novaler variant of the layer: the Novaler machines keep their own kernel (no NOK1212A 4.4.176 ABI).
+    return None
+
+
+def check_mv200_kernel(root, model):
+    """NOK1212A: aceeasi versiune in toate modulele instalate, inclusiv Wi-Fi USB."""
+    if model not in MV200_MACHINES:
+        return None
+    root = Path(root).resolve()
+    base = root / 'lib/modules'
+    required = {MV200_MACHINES[model] + '_%d.ko' % i for i in range(1, 5)}
+    found, count = set(), 0
+    mali = False
+    for path in sorted(base.rglob('*.ko*')):
+        if not path.resolve().is_relative_to(root):
+            raise ValueError('modul MV200 in afara radacinii: ' + path.name)
+        relative = path.relative_to(base)
+        if relative.parts[0] != '4.4.176':
+            raise ValueError('modul MV200 pentru alt nucleu: ' + relative.as_posix())
+        if path.name.startswith('tntfs.ko'):
+            raise ValueError('TNTFS prezent in imaginea MV200')
+        raw = path.read_bytes()
+        if path.suffix == '.xz':
+            raw = lzma.decompress(raw)
+        elif path.suffix == '.gz':
+            raw = gzip.decompress(raw)
+        versions = re.findall(rb'vermagic=([^\x00]+)', raw)
+        if (not raw.startswith(b'\x7fELF') or not versions
+                or any(not v.startswith(b'4.4.176 ') for v in versions)):
+            raise ValueError('ABI MV200 incorect: ' + relative.as_posix())
+        count += 1
+        if path.name in ('mali.ko', 'mali.ko.gz', 'mali.ko.xz'):
+            mali = True
+        if relative.parent.as_posix() == '4.4.176/extra':
+            found.add(path.name.removesuffix('.xz').removesuffix('.gz'))
+    if model == 'zgemmah8se' and not mali:
+        raise ValueError('modul Mali lipsa pe H8 SE')
+    if not required <= found:
+        raise ValueError('module DVB MV200 lipsa: ' + ', '.join(sorted(required - found)))
+    if (root / 'etc/modules-load.d/tntfs.conf').exists():
+        raise ValueError('incarcare TNTFS prezenta in imaginea MV200')
+    return dict(release='4.4.176', modules=count, result='BUN')
 
 
 def digest(path):
@@ -446,11 +616,14 @@ def verify(report, artifact, revision, model):
             or len(data.get('checks', [])) != 2 or any(c.get('exit') != 0 for c in data.get('checks', []))
             or {c.get('kind') for c in data.get('checks', [])} != {'pc', 'qemu'}):
         raise ValueError('smoke report does not attest this artifact')
+    if model in MV200_MACHINES and data.get('kernel', {}).get('release') != '4.4.176':
+        raise ValueError('smoke report does not attest the MV200 kernel ABI')
     return data
 
 
 def run(root, artifact, pc_enigma, qemu, revision, model, report, timeout=90, source_repo='/hds/hdsatelit-image',
-        pyc_python=None, ubi_reader='ubireader_extract_files', jffs2_reader='jefferson', unsquashfs='unsquashfs'):
+        pyc_python=None, ubi_reader='ubireader_extract_files', jffs2_reader='jefferson', unsquashfs='unsquashfs',
+        plugin_root=None):
     root, artifact, pc_enigma = Path(root).resolve(), Path(artifact).resolve(), Path(pc_enigma).resolve()
     result = dict(format=2, result='RESPINS', revision=revision, model=model, checks=[])
     # Invalidate an old successful report before any prerequisite or process can fail.
@@ -460,6 +633,9 @@ def run(root, artifact, pc_enigma, qemu, revision, model, report, timeout=90, so
             raise ValueError('lipseste depozitul comiterii exacte a sursei')
         if not re.fullmatch('[a-f0-9]{40}', revision) or not re.fullmatch('[a-zA-Z0-9_-]{1,64}', model):
             raise ValueError('invalid source revision or model')
+        kernel = check_mv200_kernel(root, model)
+        if kernel is not None:
+            result['kernel'] = kernel
         target = root / 'usr/bin/enigma2'
         if not target.resolve().is_relative_to(root):
             raise ValueError('target executable leaves the rootfs')
@@ -474,7 +650,8 @@ def run(root, artifact, pc_enigma, qemu, revision, model, report, timeout=90, so
         result['rootfs_sha256'] = initial_tree
         result['pc_binary_sha256'] = digest(pc_enigma)
         result['target_binary_sha256'] = digest(target)
-        result['plugins'] = check_plugins(root, artifact, revision, source_repo, pyc_python, ubi_reader, jffs2_reader, unsquashfs)
+        result['plugins'] = check_plugins(root, artifact, revision, source_repo, pyc_python, ubi_reader, jffs2_reader,
+                                          unsquashfs, plugin_root)
         base = dict(os.environ, HDS_SMOKE_ROOT=str(root), HDS_SMOKE_EXPECTED_REV=revision,
                     PYTHONPATH=str(root / 'usr/lib/enigma2/python'), PYTHONDONTWRITEBYTECODE='1', PSEUDO_UNLOAD='1')
         for kind, command in [('pc', [str(pc_enigma), '--hds-smoke']),

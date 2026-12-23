@@ -1,4 +1,4 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
 """Signal history, DVB-S2 reference and optional local alignment tone."""
 from collections import deque
@@ -151,9 +151,12 @@ class Tone:
         self.worker, self.stop_event = None, threading.Event()
         self.quality, self.active, self.failed = 0, False, False
 
-    def update(self, quality, active):
+    def update(self, quality, active, alignment=False):
         self.quality = quality or 0
-        self.active = bool(active and enabled('hds_semnal_ton'))
+        if active and alignment:
+            from enigma import eDVBVolumecontrol
+            active = not eDVBVolumecontrol.getInstance().isMuted()
+        self.active = bool(active and (alignment or enabled('hds_semnal_ton')))
         if self.active and not self.failed and (self.worker is None or not self.worker.is_alive()):
             self.stop_event = threading.Event()
             self.worker = threading.Thread(target=self._run, name='HdsSignalTone', daemon=True)
@@ -198,5 +201,5 @@ class Tone:
 _TONE = Tone()
 
 
-def tone(quality, active):
-    _TONE.update(quality, active)
+def tone(quality, active, alignment=False):
+    _TONE.update(quality, active, alignment)

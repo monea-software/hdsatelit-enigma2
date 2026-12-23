@@ -2,38 +2,38 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsVpn.py: ecranul "VPN" (Setari > Retea & Internet > VPN): VPN-ul receptorului prin HMA (HideMyAss) sau alt
-# furnizor OpenVPN, prin WireGuard, IKEv2/IPsec, OpenConnect (Cisco AnyConnect si altele), Shadowsocks sau L2TP/IPsec.
+# HdsVpn.py: "VPN" screen (Settings > Network & Internet > VPN): receiver VPN via HMA (HideMyAss) or another
+# OpenVPN provider, via WireGuard, IKEv2/IPsec, OpenConnect (Cisco AnyConnect and others), Shadowsocks or L2TP/IPsec.
 #
-# "Adauga VPN" (un singur rand): de pe stick sau disc (dosarul hdsatelit/vpn sau, fara el, radacina si dosarele ei;
-# toate fisierele furnizorului deodata, cu o singura intrebare "Am gasit N servere VPN..."; felul recunoscut singur
-# dupa continut) sau datele scrise de mana (felul, serverul, apoi numele, parola, cheia comuna). Dupa adaugare serverul e ales si, daca lipseste
-# ceva, tastatura se deschide singura pentru el. Din telefon (fisier sau text lipit) merge in interfata web.
+# "Add VPN" (single row): from stick or disk (hdsatelit/vpn folder or, without it, root and its folders; all provider
+# files at once, with a single question "Found N VPN servers..."; type recognized automatically by content) or
+# manually entered data (type, server, then username, password, shared key). After adding, the server is selected and, if something is missing,
+# the keyboard opens automatically for it. From phone (file or pasted text) it works in the web interface.
 #
-# Sus: titlul si starea mare (Conectat, Oprit, Se conecteaza..., Fara legatura cu internetul oprit), cu culoarea ei;
-# dedesubt serverul, ce trece prin VPN si adresa vazuta pe internet (sau motivul unei erori). Apoi randurile, toate cu
-# sagetile si OK: pornirea/oprirea, furnizorul, serverul (STANGA/DREAPTA trec la serverul de alaturi, OK deschide
-# lista), numele si parola (tastatura de pe ecran; dupa salvare nu se mai arata), importul de pe stick, ce trece prin
-# VPN, oprirea totala la caderea VPN-ului, pornirea odata cu receptorul, adresa vazuta pe internet, instalarea
-# programelor cand lipsesc, stergerile (cu "Nu" ales dinainte) si "Inchide".
-# Cu servere din mai multe tari (tara se afla singura din numele fisierului sau adresa serverului, HdsVpn.taraProfil),
-# deasupra serverului e randul "Tara": STANGA/DREAPTA trec la tara de alaturi (primul ei server), OK deschide lista
-# tarilor; OK pe "Serverul" arata atunci numai serverele tarii alese, iar STANGA/DREAPTA pe el merg prin toate
-# serverele, in ordinea tarilor. Cu o singura tara ecranul ramane ca inainte.
-# "Reporneste VPN-ul" (numai cu VPN-ul pornit) face legatura din nou, cu acelasi server; "Testeaza viteza" descarca cel
-# mult 10 secunde de la un server public de test (prin VPN, cand e pornit) si arata rezultatul. "Test DNS" (VPN0112A,
-# BernhardC) arata pe ce interfata pleaca cererile DNS (prin tunel sau pe langa el) si cate nume gasesc serverele; cand
-# ocolesc tunelul cu VPN-ul pornit, intreaba daca sa foloseasca DNS-ul tunelului (randul "Foloseste DNS-ul tunelului",
-# Da/Nu, Nu din fabrica; lipseste in modul navigator, unde DNS-ul navigatorului e mereu al tunelului). Sub lista,
-# explicatia randului ales si rezultatul ultimei comenzi. VERDE porneste sau opreste VPN-ul, GALBEN afla adresa vazuta
-# pe internet.
+# Top: title and large status (Connected, Off, Connecting..., No connection with internet off), with its color;
+# below the server, what goes through VPN and the address seen on the internet (or reason for an error). Then rows,
+# all with arrows and OK: start/stop, provider, server (LEFT/RIGHT switch to adjacent server, OK opens list),
+# username and password (on-screen keyboard; hidden after saving), import from stick, what goes through VPN,
+# total stop on VPN drop, start with receiver, address seen on internet, install programs when missing,
+# deletions (with "No" pre-selected) and "Close". With servers from multiple
+# countries (country found automatically from filename or server address, HdsVpn.taraProfil), above the server
+# is the "Country" row: LEFT/RIGHT switch to adjacent country (its first server), OK opens country list; OK
+# on "Server" then shows only servers of the chosen country, while LEFT/RIGHT on it cycle through all
+# servers, in country order. With a single country, the screen remains as
+# before. "Restart VPN" (only with VPN on) reconnects, with the same server; "Speed test" downloads at most 10
+# seconds from a public test server (via VPN, when on) and shows the result. "DNS Test" (VPN0112A, BernhardC)
+# shows on which interface DNS requests go (via tunnel or bypassing it) and how many names servers find; when
+# bypassing the tunnel with VPN on, it asks whether to use the tunnel DNS ("Use tunnel DNS" row, Yes/No, No by
+# default; missing in navigator mode, where navigator DNS is always the tunnel's). Below the list, explanation
+# of the selected row and result of the last command. GREEN starts or stops VPN, YELLOW finds the address seen
+# on the internet.
 #
-# Toata logica e in Components/HdsVpn.py (aceeasi in pagina web /vpn): ecranul citeste stare() la fiecare CITIRE_MS si
-# porneste lucrarile (pornire, oprire, stick, adresa, instalare) pe firul lor; rezultatul il ia din stare() la citirea
-# urmatoare. O lucrare pornita din web se vede si aici.
+# All logic is in Components/HdsVpn.py (same in /vpn web page): the screen reads status() every CITIRE_MS and starts
+# tasks (start, stop, stick, address, install) on their own thread; it gets the result from status() on the next
+# read. A task started from web is visible here too.
 #
-# Skinul: facut la deschidere dupa marimea ecranului si marimea literelor aleasa de om, ca la "Acces SSH"
-# (Screens/HdsAccesSsh.py), cu aceleasi culori si fonturi; un bloc <screen name="HdsVpn"> din skin are intaietate.
+# Skin: made at opening based on screen size and font size chosen by the user, like "SSH Access"
+# (Screens/HdsAccesSsh.py), with the same colors and fonts; a <screen name="HdsVpn"> block in the skin takes precedence.
 
 from time import time
 
@@ -51,7 +51,7 @@ from Components import HdsVpn as V
 CITIRE_MS = 1000
 MESAJ_S = 15
 
-# asezarea la 1920x1080 si litere 100 %: (nume, inaltime, font, spatiu dupa, creste), ca la Acces SSH
+# layout at 1920x1080 and letters 100 %: (name, height, font, space after, grows), like SSH Access
 LATIME = 1400
 MARGINE = 40
 CONTINUT = 1320
@@ -84,7 +84,7 @@ def _procentLitere():
 
 
 def asezare(latime, inaltime, procent=None):
-	"""Pozitiile si marimile ecranului: {nume: (x, y, l, h, font)}, "fereastra", "randuri", "rand_lista"."""
+	"""Screen positions and sizes: {name: (x, y, w, h, font)}, "window", "rows", "rand_lista"."""
 	if procent is None:
 		procent = _procentLitere()
 	f = min(inaltime / 1080.0, (latime - 40) / float(LATIME))
@@ -155,7 +155,7 @@ def skinRezerva(latime, inaltime, procent=None):
 	</screen>""" % v
 
 
-# actiunile randurilor
+# row actions
 COMUTA = "comuta"
 ADAUGA = "adauga"
 FARA_FISIERE = "fara_fisiere"
@@ -183,7 +183,7 @@ STERGE = "sterge"
 STERGE_TOATE = "sterge_toate"
 STERGE_CONT = "sterge_cont"
 INCHIDE = "inchide"
-# randurile care pornesc o lucrare (cat merge alta, OK spune intai sa astepti)
+# rows that start a task (while another is running, OK says to wait first)
 CU_LUCRARE = (COMUTA, INSTALEAZA, STICK, IP, ADAUGA, REPORNESTE, VITEZA, WARP, DNS_TEST)
 CU_SAGETI = ("program", "program_ora", "program_minute", FURNIZOR, TARA, SERVER, MOD, OPRIRE, LA_PORNIRE, ICONITA_BARA, DNS_TUNEL, FIXEAZA)
 
@@ -193,13 +193,13 @@ def _da(v):
 
 
 def tariMai(s):
-	"""Tarile serverelor, numai cand sunt cel putin doua (altfel randul "Tara" lipseste)."""
+	"""Server countries, only when there are at least two (otherwise "Country" row is missing)."""
 	tari = s.get("tari") or []
 	return tari if len(tari) > 1 else []
 
 
 def taraAleasa(s):
-	"""Codul tarii serverului ales; fara server ales, prima tara."""
+	"""Country code of the chosen server; without chosen server, first country."""
 	if s.get("profil"):
 		return s["profil"].get("tara") or ""
 	tari = s.get("tari") or []
@@ -207,7 +207,7 @@ def taraAleasa(s):
 
 
 def serverePeTara(s):
-	"""Serverele aratate in lista si la STANGA/DREAPTA: ale tarii alese cand sunt mai multe tari, altfel toate."""
+	"""Servers shown in the list and at LEFT/RIGHT: of the chosen country when there are multiple countries, otherwise all."""
 	if not tariMai(s):
 		return list(s["profiluri"])
 	cod = taraAleasa(s)
@@ -219,7 +219,7 @@ def culoareStare(s):
 
 
 def randuri(s):
-	"""Randurile listei dupa stare: (text, actiune, explicatie)."""
+	"""List rows by status: (text, action, explanation)."""
 	r = []
 	fel = s["fel"]
 	if s["lipsesc"]:
@@ -235,11 +235,12 @@ def randuri(s):
 		r.append((_("VPN: oprit"), COMUTA, _("OK pornește VPN-ul cu serverul ales.")))
 	r.append(("%s: %s" % (_("Furnizorul"), V.textFurnizor(s["furnizor"])), FURNIZOR, V.textCumIeiFisierele(s["furnizor"])))
 	r.append((_("NordVPN recommended servers"), "nord", _("Countries and server load; refresh in the background.")))
-	# ecranul furnizorilor fara fisiere (Screens/HdsVpnFurnizor.py): contul si tara, receptorul face restul
+	# provider screen without files (Screens/HdsVpnFurnizor.py): account and country, receiver does the rest
 	r.append((_("Alege furnizorul (fără fișiere)"), FARA_FISIERE,
 		_("NordVPN, Surfshark, PIA, Mullvad: scrii contul și alegi țara; receptorul face restul.")))
-	r.append((_("Create a Cloudflare WARP profile"), WARP,
-		_("Create a WireGuard profile after accepting Cloudflare's service terms. The VPN stays off until you start it.")))
+	if V.felPosibil(WARP):
+		r.append((_("Create a Cloudflare WARP profile"), WARP,
+			_("Create a WireGuard profile after accepting Cloudflare's service terms. The VPN stays off until you start it.")))
 	tari = tariMai(s)
 	if tari:
 		cod = taraAleasa(s)
@@ -273,11 +274,11 @@ def randuri(s):
 		"recunoaște singur. Din telefon, în interfața web.") + " " +
 		_("Fișierul WireGuard (.conf) are totul înăuntru: nu cere cont, nume, parolă sau token.")))
 	r.append(("%s: %s" % (_("Ce trece prin VPN"), V.textMod(s["mod"])), MOD, textExplicatieMod(s)))
-	# AS344: numai in modul ales (adresele alese sunt ale lui)
+	# AS344: only in chosen mode (chosen addresses are his)
 	if s["mod"] == "ales":
 		r.append(("%s: %s" % (_("Fixează adresele site-urilor alese"), _da(s.get("fixeaza_gazde"))), FIXEAZA,
 			V.textExplicatieFixeaza()))
-	# in modul navigator oprirea totala e mereu (navigatorul n-are alta iesire decat tunelul), deci randul lipseste
+	# in browser mode total stop is always (browser has no other exit than the tunnel), so the row is missing
 	if s["mod"] != "navigator":
 		r.append(("%s: %s" % (_("Oprire totală la căderea VPN-ului"), _da(s["oprire_totala"])), OPRIRE,
 			_("Dacă VPN-ul cade, receptorul nu mai iese în internet până revine. Rețeaua din casă merge.")))
@@ -292,14 +293,14 @@ def randuri(s):
 	r.append(("%s: %s" % (_("Testează viteza"), V.textViteza(v, scurt=True)) if v else _("Testează viteza"), VITEZA,
 		V.textViteza(v) if v else _("Descarcă cel mult 10 secunde de la un server public de test și arată viteza. "
 			"Cu VPN-ul pornit, viteza se măsoară prin VPN.")))
-	# AS344: canalele refuzate de sursa si drumul pe care au fost incercate; OK arata lista intreaga
+	# AS344: channels refused by source and the path they were tried on; OK shows the full list
 	if s.get("refuzuri"):
 		r.append(("%s: %d" % (_("Canale refuzate"), len(s["refuzuri"])), REFUZURI,
 			"; ".join(V.textRefuzuri(s["refuzuri"])[:2]) + ". " + V.textSfatRefuzuri()))
 	d = s.get("dns")
 	r.append(("%s: %s" % (_("Test DNS"), V.textDns(d, scurt=True)) if d else _("Test DNS"), DNS_TEST,
 		V.textDns(d) if d else V.textExplicatieTestDns()))
-	# in modul navigator DNS-ul navigatorului e mereu al tunelului (NETNS), iar restul receptorului merge direct
+	# in browser mode browser DNS is always the tunnel's (NETNS), and the rest of the receiver goes direct
 	if s["mod"] != "navigator":
 		r.append(("%s: %s" % (_("Folosește DNS-ul tunelului"), _da(s.get("dns_tunel"))), DNS_TUNEL,
 			V.textExplicatieDnsTunel()))
@@ -353,7 +354,7 @@ class HdsVpn(Screen):
 		self._stare = None
 		self._vazuta = None
 		self._mesajPana = 0
-		# dupa Adauga VPN: la citirea urmatoare, daca lipsesc programele, se alege randul "Instaleaza programele VPN"
+		# after Add VPN: at next read, if programs are missing, "Install VPN programs" row is chosen
 		self._dupaAdaugare = False
 		self["actiuni"] = ActionMap(["OkCancelActions", "DirectionActions", "ColorActions"], {
 			"ok": self.ok,
@@ -417,7 +418,7 @@ class HdsVpn(Screen):
 		self._vazuta = ultima["id"] if ultima else None
 		self._citeste()
 
-	# ------------------------------------------------------------------ citirea
+	# ------------------------------------------------------------------ reading
 
 	def _opresteCitirea(self):
 		self._citireInchisa = True
@@ -462,7 +463,7 @@ class HdsVpn(Screen):
 		self._ceas.start(CITIRE_MS, True)
 
 	def _puneRanduri(self, noi):
-		# randul instalarii apare sus, iar lista ramanea derulata pe "Adauga VPN": omul nu vedea pasul urmator
+		# installation row appears at the top, and the list remained scrolled on "Add VPN": the user didn't see the next step
 		instalarea = self._dupaAdaugare and bool(noi) and noi[0][1] == INSTALEAZA
 		self._dupaAdaugare = False
 		if [r[:2] for r in noi] == [r[:2] for r in self._randuri]:
@@ -504,15 +505,15 @@ class HdsVpn(Screen):
 			self._mesaj(ultima["mesaj"])
 			if ultima["nume"] == V.LUCRARE_STICK and ultima["reusit"]:
 				self._dupaAdaugare = True
-			# testul DNS a gasit DNS-ul pe langa tunel: o singura intrebare, Da porneste "Foloseste DNS-ul tunelului"
-			# numai dupa un test pornit de pe acest ecran (nu din pagina web) si cu ecranul VPN deasupra
+			# DNS test found DNS bypassing the tunnel: a single question, Yes starts "Use tunnel DNS" only after
+			# a test started from this screen (not from web page) and with the VPN screen on top
 			if ultima["nume"] == V.LUCRARE_DNS and getattr(self, "_asteptDns", False):
 				self._asteptDns = False
 				if (self._stare or {}).get("dns_propune") and self._deasupra():
 					self.session.openWithCallback(lambda da: da and self._schimba(dns_tunel=True), MessageBox,
 						_("DNS-ul ocolește tunelul VPN. Folosești DNS-ul tunelului cât VPN-ul e pornit?"),
 						MessageBox.TYPE_YESNO, default=True)
-			# dupa Adauga VPN de pe stick: daca serverul ales cere nume, parola sau cheie, tastatura vine singura
+			# after Add VPN from stick: if the chosen server requires name, password or key, the keyboard comes automatically
 			if ultima["nume"] == V.LUCRARE_STICK and getattr(self, "_asteptCampuri", False):
 				self._asteptCampuri = False
 				if ultima["reusit"] and self._stare and self._stare.get("campuri_lipsa"):
@@ -523,7 +524,7 @@ class HdsVpn(Screen):
 		self._randAles()
 
 	def _deasupra(self):
-		"""Ecranul VPN e cel de sus (nicio alta fereastra deschisa peste el)."""
+		"""VPN screen is the top one (no other window open over it)."""
 		try:
 			return self.session.current_dialog is self
 		except Exception:
@@ -533,7 +534,7 @@ class HdsVpn(Screen):
 		self["mesaj"].setText(text or "")
 		self._mesajPana = time() + MESAJ_S
 
-	# ------------------------------------------------------------------ tastele
+	# ------------------------------------------------------------------ keys
 
 	def sus(self):
 		self["list"].up()
@@ -573,7 +574,7 @@ class HdsVpn(Screen):
 			i = coduri.index(cod) if cod in coduri else -1
 			self._schimba(profil=tari[(i + pas) % len(tari)]["primul"])
 		elif a == SERVER:
-			# toate serverele, in ordinea tarilor: dupa ultimul server al unei tari vine primul al tarii urmatoare
+			# all servers, in country order: after the last server of a country comes the first of the next country
 			lista = s["profiluri"]
 			if not lista:
 				self._mesaj(_("Nu sunt servere pentru acest furnizor. Importă întâi fișierele."))
@@ -701,7 +702,7 @@ class HdsVpn(Screen):
 		if not ales:
 			return
 		if ales[1] == "stick":
-			# toate fisierele furnizorului deodata (tamiciav7, 14.11.2026): o singura intrebare cand sunt mai multe
+			# all provider files at once (tamiciav7, 14.11.2026): a single question when there are many
 			try:
 				g = V.cautaStick()
 			except Exception as eroare:
@@ -767,7 +768,7 @@ class HdsVpn(Screen):
 	def _adaugaManual(self):
 		date = dict(self._manual)
 		self._manual = {}
-		# IKEv2: certificatul CA al furnizorului (daca il da) se ia de pe stick, din dosarul hdsatelit/vpn
+		# IKEv2: provider's CA certificate (if provided) is taken from stick, from hdsatelit/vpn folder
 		fisiere = []
 		if date.get("fel") == "ikev2":
 			try:
@@ -785,7 +786,7 @@ class HdsVpn(Screen):
 			self._cereCampuri(list(d["lipsesc"]))
 
 	def _cereCampuri(self, campuri):
-		"""Tastatura pentru fiecare camp de acces, pe rand; salvarea la urma (nimic pe jumatate)."""
+		"""Keyboard for each access field, in turn; saving at the end (nothing halfway)."""
 		self._campuri = [c for c in campuri if c in V.CAMPURI]
 		self._valori = {}
 		self._urmatorulCamp()
@@ -838,7 +839,7 @@ class HdsVpn(Screen):
 			self._mesaj(_("Numele nu poate fi gol."))
 			return
 		self._nume = nume
-		# hdsSecret: cu asistenta pornita, prima tasta din parola cere oprirea ei (titlul tradus nu se mai cauta)
+		# hdsSecret: with assistance on, the first password key requests turning it off (translated title is no longer searched)
 		self.session.openWithCallback(self._parolaScrisa, VirtualKeyBoard,
 			title=_("Parola contului VPN"), text=(self._stare.get("date_acces") or {}).get("parola", ""), hdsSecret=True)
 

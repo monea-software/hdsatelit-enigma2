@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Controllerul meteo al temelor, activ numai cat ecranul lui se vede."""
+"""Theme weather controller, active only while its screen is visible."""
 from Components.Renderer.Renderer import Renderer
 from Components.GUIComponent import GUIComponent
 from Components.Converter.VWeather import weather_data

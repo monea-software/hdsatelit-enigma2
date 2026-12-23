@@ -1,15 +1,15 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Textele pluginurilor noastre construite din stratul de constructie (nu din acest depozit) care se traduc cu
-catalogul imaginii (functia _ a enigma2), fara catalog propriu.
+"""Texts of our plugins built from the build layer (not this repository) that translate with the image
+catalog (enigma2 _ function), without their own catalog.
 
-xgettext (po/Makefile.am) citeste numai fisierele imaginii, deci textele lor ar lipsi din enigma2.pot si ar ramane
-netraduse. Aici stau o data, marcate cu N_, ca sa intre in sablon si in po/*.po. Cand un plugin de mai jos isi schimba
-un text, il schimbi si aici (proba: teste/test_trp1312a_texte_strat.py compara cu fisierele din strat).
+xgettext (po/Makefile.am) reads only image files, so their texts would be missing from enigma2.pot and remain
+untranslated. They stay here once, marked with N_, to enter the template and po/*.po. When a plugin below changes
+a text, change it here too (test: teste/test_trp1312a_texte_strat.py compares with layer files).
 
   - enigma2-plugin-extensions-hdsavioane (meta-pluginuri-externe/recipes-pluginuri/hdsavioane/files: plugin.py, web.py,
-    date.py), texte in engleza;
+    date.py), texts in English;
   - enigma2-plugin-extensions-hdsmediacenter (meta-local/recipes-local/hdsatelit-media-center/files/plugin.py).
 """
 

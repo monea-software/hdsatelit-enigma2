@@ -2,55 +2,55 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# disc_web.py: dosarele inregistrarilor, formatarea si verificarea discurilor si fisierul de swap in interfata web
+# disc_web.py: recording folders, disk formatting and checking and swap file in web interface
 # (HdsWebControl).
 #
-# Orice ecran sau setare de pe receptor are pereche in interfata web. Pe televizor, Meniu > Setari > Inregistrari &
-# Stocare:
-#   - Recording Locations (entryID RecordPaths, Screens/RecordPaths.py RecordPathsSettings): locul implicit, al
-#     inregistrarilor programate si al celor imediate (numai la nivelul Expert) si locul timeshift; OK deschide alegerea
-#     dosarului (Screens/LocationBox.py, MovieLocationBox / TimeshiftLocationBox, cu dosar nou, stergerea unui dosar si
-#     lista dosarelor tinute minte). Pagina: /recording-locations, aceleasi randuri, aceleasi alegeri, dosarul ales
-#     navigand prin aceleasi dosare, aceleasi verificari si aceleasi efecte (Components/HdsDosareInregistrari.py).
-#     Pagina /storage (stocare_web.py) arata discul pe care se salveaza si discurile conectate: aici numai o legatura.
-#   - Format Hard Drive (entryID harddisk_init) si Check Disk Health (harddisk_check): lista hard diskurilor si a
-#     stick-urilor USB (HarddiskSelection), apoi Rosu cu alegerea sistemului de fisiere (numai la un stick: FAT32
-#     primul, ext4 al doilea), intrebarea cu ce se pierde si ecranul de asteptare (HarddiskSetup, HarddiskWait). Pagina:
-#     /disks?f=formatare|verificare, aceeasi lista, aceeasi alegere, aceeasi intrebare (confirmare in doi pasi),
-#     aceeasi lucrare (Components/HdsDiscuri.py, pe un fir), progresul si rezultatul in pagina. Din pagina formatarea
-#     si verificarea se refuza cat o inregistrare e in curs sau incepe in mai putin de 10 minute si cat discul e folosit
-#     (swap, timeshift, o inregistrare, un fisier deschis); pe televizor intrebarea spune acelasi lucru si omul alege.
-#   - Swap File (entryID hds_swap_manager, Screens/SwapManager.py): discurile montate, swap-urile active, activarea
-#     fisierului de 512 MB si oprirea. Pagina: /swap, aceleasi comenzi (Components/HdsSwap.py); activarea si oprirea
-#     cu confirmare. Un swap deja pornit nu se rescrie si un swapfile.hds care nu e fisier obisnuit nu se atinge.
-#     0.7.4 (Ozgur, chkroot): si discul USB de pe care merge imaginea, si partitiile de swap pornite (punct = /dev/sd...,
-#     cu oprirea lor); swap-ul gasit porneste singur la pornire (HdsSwap.porneste), fraza e aceeasi ca pe televizor.
+# Any screen or setting on the receiver has a pair in the web interface. On TV, Menu > Settings > Recordings &
+# Storage:
+#   - Recording Locations (entryID RecordPaths, Screens/RecordPaths.py RecordPathsSettings): default location,
+#     scheduled and immediate recordings (only at Expert level) and timeshift location; OK opens folder selection
+#     (Screens/LocationBox.py, MovieLocationBox / TimeshiftLocationBox, with new folder, deleting a folder and
+#     list of remembered folders). Page: /recording-locations, same rows, same choices, folder chosen by
+#     navigating through same folders, same verifications and same effects (Components/HdsDosareInregistrari.py).
+#     Page /storage (stocare_web.py) shows the disk being saved to and connected disks: here only a link.
+#   - Format Hard Drive (entryID harddisk_init) and Check Disk Health (harddisk_check): list of hard
+#     drives and USB sticks (HarddiskSelection), then Red button to choose file system (only for
+#     sticks: FAT32 first, ext4 second), confirmation prompt and wait screen (HarddiskSetup, HarddiskWait).
+#     Page: /disks?f=format|check, same list, same choice, same two-step confirmation, same task
+#     (Components/HdsDiscuri.py, on a thread), progress and result shown on page. Formatting and checking
+#     are refused if a recording is in progress or starts in less than 10 minutes, or if the disk is in use
+#     (swap, timeshift, recording, open file); the TV prompt says the same thing and the user chooses.
+#   - Swap File (entryID hds_swap_manager, Screens/SwapManager.py): mounted disks, active swaps, enabling 512 MB file
+#     and stopping. Page: /swap, same commands (Components/HdsSwap.py); enabling and stopping with confirmation. An
+#     already started swap is not overwritten and a swapfile.hds that is not a regular file is not touched. 0.7.4
+#     (Ozgur, chkroot): both the USB disk from which the image runs, and started swap partitions (point = /dev/sd...,
+#     with their stopping); found swap starts automatically at boot (HdsSwap.start), phrase is the same as on TV.
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/recording-locations                       randurile, alegerile, listele tinute minte
-#   GET  /api/recording-locations-folders?cale=<dosar>   dosarele de sub <dosar> (gol: discurile montate), pe un fir
-#   POST /api/recording-locations-set?rand=<rand>&valoare=<alegere> | &dosar=<dosar ales navigand> [&cod=]
-#   POST /api/recording-locations-folder-new?parinte=<dosar>&nume=<nume>
-#   POST /api/recording-locations-delete-folder?cale=<dosar>&pas=intreaba | &cod= | &pas=renunta   (numai gol)
-#   POST /api/recording-locations-remove?lista=filme|timeshift&dosar=<dosar>&pas=intreaba | &cod= | &pas=renunta
-#   GET  /api/disks                                   discurile oferite, partitiile, lucrarea de acum
-#   POST /api/disks-work?disc=<sda>&fel=formatare|verificare[&sistem=ext4|vfat]&pas=intreaba | &cod= | &pas=renunta
-#   POST /api/disks-work?pas=opreste                 opreste verificarea in lucru (ca EXIT pe televizor; formatarea nu)
-#   GET  /api/swap                                      discurile montate, swap-urile active, lucrarea de acum
-#   POST /api/swap-enable?punct=<punct de montare>&pas=intreaba | &cod= | &pas=renunta
-#   POST /api/swap-stop?punct=<punct de montare>&pas=intreaba | &cod= | &pas=renunta
-#   POST /api/swap-usb?valoare=da|nu                  SPK0912S: „Swap automat pe stick” (Da/Nu), ca tasta albastra din
-#                                                       Swap File; GET /api/swap spune si zram-ul si setarea
-#   GET  /recording-locations, /disks, /swap          paginile
-# Actiunile cu confirmare nu se fac cu ?token= (numai din browserul conectat). Un disc, un dosar sau un punct de
-# montare se ia numai din lista de acum (sau, la dosare, numai sub discurile montate, fara dosarele sistemului si fara
-# ".."), niciodata o cale oarecare din cerere.
+# Routes (common gate of HdsJsonResource; anything that changes requires cookie, POST, same origin
+#   and CSRF header): GET /api/recording-locations rows, choices, remembered lists GET
+#   /api/recording-locations-folders?path=<folder> folders under <folder> (empty: mounted disks), on a
+#   thread POST /api/recording-locations-set?row=<row>&value=<choice> | &folder=<folder chosen
+#   by navigating> [&code=] POST
+#   /api/recording-locations-folder-new?parent=<folder>&name=<name> POST
+#   /api/recording-locations-delete-folder?path=<folder>&step=ask | &code= | &step=cancel (only empty)
+#   POST /api/recording-locations-remove?list=movies|timeshift&folder=<folder>&step=ask | &code=
+#   | &step=cancel GET /api/disks offered disks, partitions, current job POST
+#   /api/disks-work?disk=<sda>&type=format|check[&system=ext4|vfat]&step=ask | &code= | &step=cancel POST
+#   /api/disks-work?step=stop stops the job in progress (like EXIT on TV; formatting does not) GET /api/swap
+#   mounted disks, active swaps, current job POST /api/swap-enable?point=<mount
+#   point>&step=ask | &code= | &step=cancel POST /api/swap-stop?point=<mount point>&step=ask
+#   | &code= | &step=cancel POST /api/swap-usb?value=yes|no SPK0912S: "Automatic swap on stick" (Yes/No), like blue
+#                                                       button in Swap File; GET /api/swap also tells zram
+#   and setting GET /recording-locations, /disks, /swap pages
+# Actions with confirmation are not done with ?token= (only from connected browser). A disk, a folder or a mount point
+# is taken only from the current list (or, for folders, only under mounted disks, without system folders and without ".."),
+# never an arbitrary path from the request.
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2. Listarea unui dosar (poate fi pe o partajare de retea)
-# merge pe un fir (meniu_comun_web.peFir); formatarea si verificarea pe firul lor (HdsDiscuri.pornesteFir), pagina
-# intreaba din nou cat merg; comenzile swap cu Components.Console (nu opresc firul). Verificarea dosarului ales si
-# salvarea setarilor raman pe firul enigma2, ca pe televizor (notificatorii setarilor). Fisierul nu importa nimic din
-# enigma2 la incarcare: probele de pe PC dau modulele lor (H, D, S), setarile, discurile si firul lor.
+# THREAD: render_GET / render_POST runs on thread enigma2. Listing a folder (can be on a network share) runs on
+# a thread (meniu_comun_web.peFir); formatting and checking on their thread (HdsDiscuri.pornesteFir), page asks
+# again while they run; swap commands with Components.Console (do not stop thread). Checking the chosen folder
+# and saving settings remain on thread enigma2, like on TV (settings notifiers). File imports nothing from
+# enigma2 on load: PC tests provide their own modules (H, D, S), settings, disks and their thread.
 
 import os
 import time
@@ -58,7 +58,7 @@ import time
 MAX_CALE = 400
 MAX_NUME = 255
 TIMP_FIR_S = 30
-# cat timp (secunde de la sfarsit) se arata in pagina rezultatul ultimei lucrari
+# time (seconds from end) the result of the last task is shown on the page
 VARSTA_LUCRU = 600
 LISTE = ("filme", "timeshift")
 FILE = ("formatare", "verificare")
@@ -108,10 +108,10 @@ def _salveaza(configfile=None):
 	return _c().salveazaSetari()
 
 
-# ------------------------------------------------------------------ locurile inregistrarilor
+# ------------------------------------------------------------------ recording locations
 
 def stareLocuri(H=None, config=None):
-	"""Pentru GET /api/recording-locations."""
+	"""For GET /api/recording-locations."""
 	H = _h(H)
 	config = _config(config)
 	return {
@@ -132,7 +132,7 @@ def _cuStare(rez, H, config, mesaj, bun):
 
 
 def listeazaDosare(argumente, radacini_, H=None):
-	"""GET /api/recording-locations-folders (pe un fir): fara cale, discurile montate; altfel dosarele de sub ea."""
+	"""GET /api/recording-locations-folders (on a thread): no path, mounted disks; otherwise folders under it."""
 	H = _h(H)
 	cale = argumente.get("cale", "")
 	if not cale:
@@ -147,15 +147,15 @@ def listeazaDosare(argumente, radacini_, H=None):
 
 
 def seteazaLoc(argumente, radacini_, H=None, config=None, configfile=None):
-	"""POST /api/recording-locations-set: o alegere din lista randului (valoare=) sau un dosar ales navigand
-	(dosar=, care intra apoi in lista tinuta minte). Aceleasi verificari ca pe televizor: dosarul trebuie sa se poata
-	scrie; la timeshift, sub MIN_LIBER_TIMESHIFT_MB liberi, intai o confirmare (cod=)."""
+	"""POST /api/recording-locations-set: a choice from the row list (value=) or a folder chosen by
+	navigation (folder=, which then enters the remembered list). Same checks as on TV: folder must be writable;
+	for timeshift, under MIN_LIBER_TIMESHIFT_MB free, first a confirmation (code=)."""
 	H = _h(H)
 	C = _c()
 	config = _config(config)
 	rand = argumente.get("rand", "")
 	if argumente.get("pas") == "renunta":
-		# "Renunță" la intrebarea despre spatiul pentru timeshift: codul cerut nu mai e bun, nimic schimbat
+		# "Cancel" on the timeshift space prompt: requested code is no longer valid, nothing changed
 		dosar = H.dosarPermis(argumente.get("dosar", ""), radacini_)
 		C.uita("loc-timeshift", dosar or argumente.get("dosar", ""))
 		return _cuStare(None, H, config, _t("Nu s-a schimbat nimic."), True)
@@ -196,7 +196,7 @@ def seteazaLoc(argumente, radacini_, H=None, config=None, configfile=None):
 
 
 def dosarNou(argumente, radacini_, H=None, config=None):
-	"""POST /api/recording-locations-folder-new: un singur nume nou in dosarul de acum (ca in meniul navigatorului)."""
+	"""POST /api/recording-locations-folder-new: a single new name in the current folder (like in the navigator menu)."""
 	H = _h(H)
 	parinte = H.dosarPermis(argumente.get("parinte", ""), radacini_)
 	if parinte is None:
@@ -208,8 +208,8 @@ def dosarNou(argumente, radacini_, H=None, config=None):
 
 
 def stergeDosar(argumente, radacini_, H=None, config=None):
-	"""POST /api/recording-locations-delete-folder: in doi pasi; numai un dosar gol, sub discurile montate, care nu e
-	chiar discul."""
+	"""POST /api/recording-locations-delete-folder: in two steps; only an empty folder, under mounted disks, which is not the
+	disk itself."""
 	H = _h(H)
 	C = _c()
 	cale_ceruta = argumente.get("cale", "")
@@ -231,7 +231,7 @@ def stergeDosar(argumente, radacini_, H=None, config=None):
 
 
 def scoateDinLista(argumente, H=None, config=None, configfile=None):
-	"""POST /api/recording-locations-remove: in doi pasi, un dosar scos din lista tinuta minte (filme sau timeshift)."""
+	"""POST /api/recording-locations-remove: in two steps, a folder removed from the remembered list (movies or timeshift)."""
 	H = _h(H)
 	C = _c()
 	config = _config(config)
@@ -257,11 +257,11 @@ def scoateDinLista(argumente, H=None, config=None, configfile=None):
 	return _cuStare(None, H, config, _t("Dosarul a fost scos din listă."), True)
 
 
-# ------------------------------------------------------------------ discurile (formatare, verificare)
+# ------------------------------------------------------------------ disks (formatting, checking)
 
 def _inregistrari(D, inregistrare=None):
-	"""Ce stie receptorul acum despre inregistrari si timeshift (HdsDiscuri.stareInregistrari, pe firul enigma2).
-	Probele dau o functie care intoarce acelasi dictionar sau numai True / False (o inregistrare in curs)."""
+	"""What the receiver currently knows about recordings and timeshift (HdsDiscuri.stareInregistrari, on the enigma2
+	thread). Stubs provide a function returning the same dictionary or just True / False (a recording in progress)."""
 	if inregistrare is None:
 		return D.stareInregistrari()
 	r = inregistrare()
@@ -288,8 +288,8 @@ def _lucruDisc(D, acum=None):
 
 
 def _acumDisc(hdd, sys_block="/sys/block", mounts=None, A=None):
-	"""Randul "Acum: FAT32, montat in ..." al unui disc; "" cand nu se afla. Numai pe receptor (cu /sys si
-	/proc/mounts adevarate) sau cu modulul dat de probe."""
+	"""The "Now: FAT32, mounted at ..." row of a disk; "" when not found. Only on the receiver (with real /sys
+	and /proc/mounts) or with the module provided by stubs."""
 	try:
 		if A is None:
 			if sys_block != "/sys/block" or mounts is not None:
@@ -301,8 +301,8 @@ def _acumDisc(hdd, sys_block="/sys/block", mounts=None, A=None):
 
 
 def stareDiscuri(D=None, hm=None, sys_block="/sys/block", mounts=None, inregistrare=None, unelte=None):
-	"""Pentru GET /api/disks: hard diskurile si stick-urile USB oferite, felul lor, sistemele de fisiere de ales la
-	formatare, lucrarea de acum si inregistrarile care ar opri o lucrare pornita de aici."""
+	"""For GET /api/disks: offered hard drives and USB sticks, their type, file systems to choose for
+	formatting, current task, and recordings that would stop a task started from here."""
 	D = _d(D)
 	from Components.HdsLocInregistrari import etichetaDispozitiv
 	discuri = []
@@ -315,7 +315,7 @@ def stareDiscuri(D=None, hm=None, sys_block="/sys/block", mounts=None, inregistr
 		d["magistrala_text"] = _t(d["magistrala"])
 		d["felul"] = _t("USB Stick") if d["detasabil"] else _t("Harddisk")
 		d["sisteme"] = _textSisteme(D, hdd)
-		# 0.8.0 (STK1): ce sistem de fisiere are discul acum si, la FAT32, limita de 4 GB (ca pe pagina discului de pe receptor)
+		# 0.8.0 (STK1): what file system the disk currently has and, for FAT32, the 4 GB limit (like on the disk page on the receiver)
 		d["acum"] = _acumDisc(hdd, sys_block, mounts)
 		d["eticheta"] = d.get("eticheta") or etichetaDispozitiv(hdd.device)
 		for p in d.get("partitii") or []:
@@ -334,9 +334,9 @@ def stareDiscuri(D=None, hm=None, sys_block="/sys/block", mounts=None, inregistr
 
 def lucruDisc(argumente, D=None, hm=None, sys_block="/sys/block", mounts=None, inregistrare=None, porneste=None,
 		unelte=None, pregatit=None):
-	"""POST /api/disks-work: pas=intreaba -> intrebarea televizorului, cu ce se pierde; cod=... -> aceeasi lucrare ca
-	pe televizor. Se refuza (si la intrebare, si la cod) cat o inregistrare e in curs sau incepe in mai putin de
-	PRAG_INREGISTRARE_S secunde si cat discul e folosit de swap, timeshift, o inregistrare sau un fisier deschis."""
+	"""POST /api/disks-work: step=ask -> TV prompt, with what is lost; code=... -> same task as on TV.
+	Refused (both at prompt and code) while a recording is in progress or starts in less than
+	PRAG_INREGISTRARE_S seconds and while the disk is used by swap, timeshift, a recording, or an open file."""
 	D = _d(D)
 	C = _c()
 	fel = argumente.get("fel", "")
@@ -347,7 +347,7 @@ def lucruDisc(argumente, D=None, hm=None, sys_block="/sys/block", mounts=None, i
 		C.uita("disc", tinta)
 		return {"result": True, "message": _t("Nu s-a făcut nimic.")}
 	if argumente.get("pas") == "opreste":
-		# ca EXIT pe ecranul de asteptare al televizorului (Wlad, forum 948, 13.11.2026): starea spune pe loc "oprită"
+		# like EXIT on the TV wait screen (Wlad, forum 948, 13.11.2026): status says "stopped" immediately
 		if not D.opresteLucru(D.E_OPRIT):
 			return {"result": False, "message": _t("Nicio verificare în lucru."), "lucru": _lucruDisc(D)}
 		return {"result": True, "message": _t("Verificarea a fost oprită."), "lucru": _lucruDisc(D)}
@@ -378,7 +378,7 @@ def lucruDisc(argumente, D=None, hm=None, sys_block="/sys/block", mounts=None, i
 		return cuStare(_t("Se lucrează deja la un disc. Așteaptă să se termine."))
 	inreg = _inregistrari(D, inregistrare)
 	motive = pregatit["motive"] if pregatit is not None else D.motiveRefuz(disc, inreg, unelte)
-	# Starea inregistrarilor se ia din nou pe firul interfetei.
+	# Recording status is fetched again on the interface thread.
 	motive = list(motive) + [m for m in D.motiveInregistrari(inreg) if m not in motive]
 	if motive:
 		C.uita("disc", tinta)
@@ -407,7 +407,7 @@ def pregatesteDisc(argumente, D, hm, sys_block, mounts, inreg, unelte):
 		"stare": stareDiscuri(D, hm, sys_block, mounts, lambda: inreg, unelte)}
 
 
-# ------------------------------------------------------------------ fisierul de swap
+# ------------------------------------------------------------------ swap file
 
 def _lucruSwap(S, acum=None):
 	l = S.stareLucru()
@@ -420,9 +420,9 @@ def _lucruSwap(S, acum=None):
 
 
 def stareSwap(S=None, hm=None, reface=False):
-	"""Pentru GET /api/swap."""
+	"""For GET /api/swap."""
 	S = _s(S)
-	# Cererile periodice culeg memoria. Discul se citeste numai dupa o schimbare.
+	# Periodic requests collect memory. Disk is read only after a change.
 	if hm is None and hasattr(S, "cereInventar"):
 		inventar = S.cereInventar(reface=reface)
 		if inventar.get("eroare"):
@@ -443,7 +443,7 @@ def stareSwap(S=None, hm=None, reface=False):
 		"marime_mb": S.MARIME_MB_IMPLICITA,
 		"fisier": S.CALE_SWAPFILE,
 		"lucru": _lucruSwap(S),
-		# SPK0912S: zram-ul si setarea „Swap automat pe stick”, aceleasi fraze ca pe televizor (Screens/SwapManager.py)
+		# SPK0912S: zram and "Automatic swap on stick" setting, same phrases as on TV (Screens/SwapManager.py)
 		"zram": S.textZram(active) if hasattr(S, "textZram") else "",
 		"usb_automat": bool(S.usbAutomat()) if hasattr(S, "usbAutomat") else True,
 		"text_usb": S.textUsb() if hasattr(S, "textUsb") else "",
@@ -452,8 +452,8 @@ def stareSwap(S=None, hm=None, reface=False):
 
 
 def schimbaUsb(argumente, S=None, hm=None):
-	"""POST /api/swap-usb?valoare=da|nu: setarea „Swap automat pe stick” (tasta albastra din Swap File), fara intrebare:
-	nu se pierde nimic, iar schimbarea se vede pe loc in pagina si pe televizor."""
+	"""POST /api/swap-usb?value=yes|no: "Automatic swap on stick" setting (blue button in Swap File), without prompt:
+	nothing is lost, and the change is visible immediately on the page and on TV."""
 	S = _s(S)
 	valoare = argumente.get("valoare")
 	if valoare not in ("da", "nu"):
@@ -474,9 +474,9 @@ def schimbaUsb(argumente, S=None, hm=None):
 
 
 def activeazaSwap(argumente, S=None, hm=None, consola=None):
-	"""POST /api/swap-enable: ca Verde pe televizor, dar in doi pasi (pas=intreaba -> intrebarea si codul legat de
-	disc; cod= -> fisierul de 512 MB si pornirea; pas=renunta). Un swap deja pornit sau un swapfile.hds care nu e un
-	fisier obisnuit se refuza inainte de intrebare (HdsSwap.motivRefuz)."""
+	"""POST /api/swap-enable: like Green on TV, but in two steps (step=ask -> prompt and disk-related code;
+	code= -> 512 MB file and start; step=cancel). An already running swap or a swapfile.hds that is not a
+	regular file is refused before the prompt (HdsSwap.motivRefuz)."""
 	S = _s(S)
 	C = _c()
 	punct = argumente.get("punct", "")
@@ -507,7 +507,7 @@ def activeazaSwap(argumente, S=None, hm=None, consola=None):
 
 
 def opresteSwap(argumente, S=None, hm=None, consola=None):
-	"""POST /api/swap-stop: in doi pasi."""
+	"""POST /api/swap-stop: in two steps."""
 	S = _s(S)
 	C = _c()
 	punct = argumente.get("punct", "")
@@ -532,10 +532,10 @@ def opresteSwap(argumente, S=None, hm=None, consola=None):
 	return rez
 
 
-# ------------------------------------------------------------------ cererile
+# ------------------------------------------------------------------ requests
 
 def argumente(request):
-	"""Argumentele cererii ca text, numai cheile stiute, fara token."""
+	"""Request arguments as text, only known keys, without token."""
 	C = _c()
 	rez = C.argumente(request, ("cale", "dosar", "parinte", "valoare", "punct"), MAX_CALE)
 	rez.update(C.argumente(request, ("nume",), MAX_NUME))
@@ -553,8 +553,8 @@ def _peFirImplicit(request, lucru, steag):
 
 def rute(baza, resource, H=None, D=None, S=None, config=None, configfile=None, hm=None, radacini=None, fir=None,
 		consola=None, sys_block="/sys/block", mounts=None, inregistrare=None, porneste=None, unelte=None):
-	"""({nume: resursa de sub /api}, {nume: resursa pagina}). `baza` e HdsJsonResource din plugin.py. Probele dau
-	modulele, setarile, managerul de discuri, radacinile navigarii, firul si consola lor."""
+	"""({name: resource under /api}, {name: page resource}). `baza` is HdsJsonResource from plugin.py. Tests
+	provide modules, settings, disk manager, navigation roots, thread, and their console."""
 	pe_fir = fir or _peFirImplicit
 	ceasuri = []
 
@@ -626,7 +626,7 @@ def rute(baza, resource, H=None, D=None, S=None, config=None, configfile=None, h
 			return _apara(self, request, lambda: seteazaLoc(argumente(request), _rad(), H, config, configfile))
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class DosarNou(baza):
 		schimbaCeva = True
@@ -695,7 +695,7 @@ def rute(baza, resource, H=None, D=None, S=None, config=None, configfile=None, h
 				consola))
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token=, deci refuzat
+			return self.render_POST(request)   # only with ?token=, so refused
 
 	class SwapOpreste(baza):
 		schimbaCeva = True
@@ -725,7 +725,7 @@ def rute(baza, resource, H=None, D=None, S=None, config=None, configfile=None, h
 		return Pagina()
 
 	class PaginaDiscuri(resource.Resource):
-		"""GET /disks?f=formatare|verificare: drumul de pe televizor dupa fila ceruta."""
+		"""GET /disks?f=format|check: path from TV after the requested tab."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -754,7 +754,7 @@ def rute(baza, resource, H=None, D=None, S=None, config=None, configfile=None, h
 	return api, pagini
 
 
-# ------------------------------------------------------------------ paginile
+# ------------------------------------------------------------------ pages
 
 def _sablon(text, stil, config_pagina, id_intrare):
 	C = _c()
@@ -778,7 +778,7 @@ def pagina_swap(stil, config_pagina):
 	return _sablon(_traducePagina(PAGINA_SWAP), stil, config_pagina, "hds_swap_manager")
 
 
-# stilul propriu al celor trei pagini: tabelele se asaza pe randuri pe telefon, lista dosarelor ca randuri de atins
+# own style of the three pages: tables align as rows on phone, folder list as touchable rows
 STIL_DISC = """
   .tabel th{overflow-wrap:normal;word-break:normal;white-space:nowrap;}
   .tabel td.actiuni{white-space:nowrap;text-align:right;}
@@ -803,7 +803,7 @@ STIL_DISC = """
   }
 """
 
-# ajutoarele comune ale celor trei pagini (dupa SCRIPT_COMUN din meniu_comun_web)
+# common helpers of the three pages (after SCRIPT_COMUN from meniu_comun_web)
 SCRIPT_DISC = r"""
 function legaturi(){
   Array.prototype.forEach.call(document.querySelectorAll("a[data-cale]"), function(a){ a.href = adresa(a.getAttribute("data-cale")); });
@@ -1214,11 +1214,11 @@ citeste(true);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -1270,17 +1270,17 @@ TEXTE_PAGINA = {
 		N_("Swap"),
 		N_("Activarea face în rădăcina discului ales fișierul <span id=\"fisier\"></span> de <span "
 			"id=\"marime\"></span> MB și îl pornește ca memorie virtuală."),
-		# acelasi msgid ca HdsSwap.textPornire() pe televizor (0.7.4, Ozgur)
+		# same msgid as HdsSwap.textPornire() on TV (0.7.4, Ozgur)
 		N_("O partiție de swap de pe un stick sau un disc și fișierul de swap făcut aici pornesc singure la fiecare "
 			"pornire a receptorului, dacă nu e alt swap pornit. Oprit de aici, swap-ul rămâne oprit până la următoarea "
 			"pornire."),
 		N_("Discurile conectate și locul înregistrărilor sunt în <a data-cale=\"/storage\" "
 			"href=\"/storage\">Locul înregistrărilor</a>."),
-		# SPK0912S: cardul „Swap automat pe stick” (frazele din el vin de la HdsSwap, deja traduse pe receptor)
+		# SPK0912S: "Automatic swap on stick" card (phrases in it come from HdsSwap, already translated on receiver)
 		N_("Swap automat pe stick"),
 		N_("Da"),
 		N_("Nu"),
-		# 0.7.5 (traducerile TR5): butonul paginii; era in lista js, unde nu se folosea
+		# 0.7.5 (TR5 translations): page button; was in js list, where it wasn't used
 		N_("Oprește verificarea"),
 	),
 	"js": (
@@ -1320,10 +1320,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

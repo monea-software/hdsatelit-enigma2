@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 #read the comment to this file in lib/service/iservice.h !!
 # Portat la Python 3.
 
@@ -27,8 +27,8 @@ with open("enigma.py.org", "r") as source, open("enigma.py", "w") as dest:
 		dest.write(text)
 		line += 1
 
-	# HDSatelit: la coada, stratul de compatibilitate pentru pluginurile scrise pentru interfata comuna enigma2
-	# (lib/python/HdsEnigmaCompat.py): pune numai numele care lipsesc; o greseala in el nu opreste enigma
+	# HDSatelit: at the end, the compatibility layer for plugins written for the common interface enigma2
+	# (lib/python/HdsEnigmaCompat.py): puts only missing names; a mistake in it does not stop enigma
 	dest.write("""
 
 # HDSatelit: stratul de compatibilitate al pluginurilor (HdsEnigmaCompat.py)
@@ -42,10 +42,10 @@ except Exception as _hdsEroare:
 
 os.remove("enigma.py.org")
 
-# SWIG_PropagateClientData porneste cast la head si il incrementeaza. Diferenta
-# este nenegativa; conversia explicita pastreaza comparatia cu numarul unsigned
-# de intrari inclusiv pe MIPS32, unde ptrdiff_t este int si -Werror o respinge.
-# Se corecteaza numai sursa generata; avertismentele compilatorului raman active.
+# SWIG_PropagateClientData starts cast at head and increments it. The difference
+# is non-negative; explicit conversion keeps the comparison with the unsigned
+# number of entries including on MIPS32, where ptrdiff_t is int and -Werror rejects
+# it. Only the generated source is corrected; compiler warnings remain active.
 if os.path.isfile("enigma_python.cpp"):
 	with open("enigma_python.cpp", "r") as source:
 		code = source.read()

@@ -2,23 +2,23 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsWidevine.py: modulul Widevine (protectia filmelor la Netflix si alte servicii cu cont) pe receptorul omului.
-# Eduard, 13.11.2026 09:12: modulul se aduce de la Google pe receptorul omului NUMAI dupa ce omul vede textul licentei
-# Google si ce inseamna (modulul vine de la Google, nu de la noi) si apasa „Accept”; fara accept, nimic.
+# HdsWidevine.py: Widevine module (movie protection for Netflix and other services with an account) on the user's receiver.
+# Eduard, 13.11.2026 09:12: the module is brought from Google to the user's receiver ONLY after the user sees the Google license text
+# and what it means (the module comes from Google, not from us) and presses "Accept"; without acceptance, nothing.
 #
-# CALEA UNICA a modulului in imagine: /home/root/.local/share/widevine/libwidevinecdm.so (+ manifest.json alaturi, cu
-# versiunea). Media Center (pluginul HdsMediaCenter) il leaga in dosarul cdm al profilului lui; HD Satelit Browser il ia
-# cu --widevine-cdm-path. Modulul are ~10 MB (pe memoria receptorului). Arhiva de ~1,2 GB din care se scoate se sterge
-# dupa; sta in memoria interna cand are LIBER_INTERN_KB liberi (fara stick, regula 1f, 13.11.2026), altfel pe stick/disc.
+# UNIQUE PATH of the module in the image: /home/root/.local/share/widevine/libwidevinecdm.so (+ manifest.json alongside, with
+# version). Media Center (HdsMediaCenter plugin) links it in the cdm folder of its profile; HD Satelit Browser takes it with
+# --widevine-cdm-path. The module is ~10 MB (on receiver memory). The ~1,2 GB archive from which it is extracted is deleted
+# afterward; it stays in internal memory when it has LIBER_INTERN_KB free (no stick, 1f rule, 13.11.2026), otherwise on stick/disk.
 #
-# Folosire:
-#   instaleaza(session, gata=None)       ecranul: licenta, „Nu accept” / „Accept”, apoi descarcarea in fundal si un
-#                                        mesaj la sfarsit; gata(True|False, text) la sfarsit (sau gata(False, ...) la refuz)
-#   pornesteDescarcarea(accept, gata)    fara ecran (pagina web /tv-apps, dupa ce omul a bifat acceptul acolo)
-#   stare()                              {"faza": nimic|lucreaza|gata|eroare, "procent": n, "mesaj": text}, pentru web
-#   instalat(), versiune(), textLicenta()
-# Programul care descarca: Components/HdsWidevineGoogle.py (python3, in afara enigma2), pornit cu eConsoleAppContainer.
-# Modulul nu importa nimic din enigma2 la incarcare (probele de pe PC il folosesc direct).
+# Usage:
+#   install(session, ready=None) screen: license, "Do not accept" / "Accept", then background download and a
+#                                        message at the end; ready(True|False, text) at the end (or ready(False, ...) on
+#   refusal) pornesteDescarcarea(accept, ready) without screen (web page /tv-apps, after the user has checked
+#   accept there) status() {"phase": nothing|working|ready|error, "percent": n, "message": text}, for web installed(),
+#   version(), textLicenta() Program
+# that downloads: Components/HdsWidevineGoogle.py (python3, outside enigma2), started with eConsoleAppContainer.
+# The module imports nothing from enigma2 upon loading (PC tests use it directly).
 
 import json
 import os
@@ -30,7 +30,7 @@ PROGRAM = os.path.join(os.path.dirname(os.path.abspath(__file__)), "HdsWidevineG
 PYTHON = "/usr/bin/python3"
 HDD = "/media/hdd"
 MONTARI = "/proc/mounts"
-LUCRU_INTERN = "/home/root/.cache"       # pe memoria interna: <LUCRU_INTERN>/hds-widevine, sters dupa
+LUCRU_INTERN = "/home/root/.cache"       # on internal memory: <LUCRU_INTERN>/hds-widevine, deleted after
 LIBER_INTERN_KB = 2560 * 1024            # arhiva (~1,24 GB) plus 1 GB ramas liber (HdsWidevineGoogle.LOC_PESTE_FLASH)
 
 
@@ -38,7 +38,7 @@ def N_(text):
 	return text
 
 
-# Textul licentei Google, cuvant cu cuvant (Chromium, third_party/widevine/LICENSE): netradus, e textul juridic.
+# Google license text, word for word (Chromium, third_party/widevine/LICENSE): untranslated, it is the legal text.
 LICENTA_GOOGLE = (
 	'Google LLC and its affiliates ("Google") own all legal right, title and interest in and to the content decryption '
 	'module software ("Software") and related documentation, including any intellectual property rights in the '
@@ -98,8 +98,8 @@ def liberKb(dosar):
 
 
 def mediu(montari=MONTARI, hdd=HDD, intern=LUCRU_INTERN, liber=None):
-	"""Locul arhivei: memoria interna cand are LIBER_INTERN_KB liberi, altfel hdd daca e montat, altfel primul stick
-	USB (/media/usb...); None fara loc."""
+	"""Archive location: internal memory when it has LIBER_INTERN_KB free, otherwise hdd if mounted, otherwise first USB stick
+	(/media/usb...); None if no space."""
 	if liber is None:
 		liber = liberKb(os.path.dirname(intern))
 	if liber >= LIBER_INTERN_KB:
@@ -129,12 +129,12 @@ def mediu(montari=MONTARI, hdd=HDD, intern=LUCRU_INTERN, liber=None):
 
 
 def argumente(dosar, program=PROGRAM, python=PYTHON):
-	"""Linia de comanda (pentru eConsoleAppContainer.execute: programul, apoi argv cu argv[0])."""
+	"""Command line (for eConsoleAppContainer.execute: the program, then argv with argv[0])."""
 	return (python, "python3", program, "--instaleaza", "--accept-licenta", "--dosar", dosar, "--tinta", DOSAR)
 
 
 def citesteRand(rand):
-	"""Un rand al programului -> schimba _stare; intoarce ("gata", versiune), ("eroare", cod, text) sau None."""
+	"""One program row -> changes _status; returns ("done", version), ("error", code, text) or None."""
 	rand = rand.strip()
 	if rand.startswith("PROCENT "):
 		try:
@@ -212,7 +212,7 @@ def stare():
 
 
 def pornesteDescarcarea(accept, gata=None, dosar=None):
-	"""Fara ecran: porneste programul daca omul a acceptat licenta. Intoarce (True, "") sau (False, motivul)."""
+	"""Without screen: starts the program if the user has accepted the license. Returns (True, "") or (False, the reason)."""
 	tr = _tr()
 	if not accept:
 		return False, ""
@@ -235,7 +235,7 @@ def pornesteDescarcarea(accept, gata=None, dosar=None):
 
 
 def instaleaza(session, gata=None):
-	"""Ecranul: licenta Google si intrebarea (implicit „Nu accept”), apoi descarcarea in fundal si un mesaj la sfarsit."""
+	"""The screen: Google license and the question (default "Don't accept"), then background download and a message at the end."""
 	from Screens.MessageBox import MessageBox
 	tr = _tr()
 
@@ -262,6 +262,6 @@ def instaleaza(session, gata=None):
 			if gata:
 				gata(False, motiv)
 
-	# butoanele: „Nu accept” primul (ales cand se deschide), „Accept” al doilea; EXIT = nu accept
+	# buttons: "Don't accept" first (chosen when opened), "Accept" second; EXIT = don't accept
 	session.openWithCallback(raspuns, MessageBox, textLicenta(tr), type=MessageBox.TYPE_YESNO,
 		list=[(tr(TEXT_NU_ACCEPT), False), (tr(TEXT_ACCEPT), True)], title=tr(TEXT_TITLU))

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""PIL pe lucrator, decodarea nativa si desenarea pe interfata."""
+"""PIL on worker, native decoding and drawing on the interface."""
 import _thread
 import hashlib
 import os
@@ -97,7 +97,7 @@ class _Lucrare:
 				self.eroare = type(e).__name__
 			finally:
 				self.gata.set()
-				# Acelasi lucrator curata fisierele dupa consumarea lor pe UI.
+				# The same worker cleans up files after they are consumed on the UI.
 				self.inchis.wait()
 				self._curata()
 				self._elibereaza()
@@ -118,7 +118,7 @@ class _Lucrare:
 
 	def _curata(self):
 		if self.scriitor is not None:
-			# Exclusiv dosarul temporar creat de aceasta lucrare.
+			# Exclusively the temporary folder created by this job.
 			shutil.rmtree(self.scriitor.dosar, ignore_errors=True)
 			self.scriitor.poze.clear()
 		self.date = None
@@ -260,7 +260,7 @@ def _categorii(modul):
 			owner._hdsArtaGt = _Lucrare(lucru, publica)
 		except Exception:
 			pass
-		# Constructorul verificat are deja desenarea nativa de rezerva.
+		# The verified constructor already has the native fallback drawing.
 		raise ImportError('Pregatirea randurilor continua pe lucrator')
 	modul._prepare_artwork = pregateste
 	cls.sync, cls.destroy = sincronizeaza, inchide

@@ -2,21 +2,21 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# identificare.py: filmul de pe un canal TV (sau dintr-o inregistrare .ts), din ghidul programelor (EIT), pentru cautarea
-# subtitrarilor dupa ID-ul lui IMDb (tv.py).
+# identificare.py: movie from a TV channel (or .ts recording), from the EPG (EIT), for searching
+# subtitles by IMDb ID (tv.py).
 #
-# 1. Din EIT (dinEveniment, fara retea): titlul, anul (in textul scurt "Spielfilm USA 2006", "Action, USA 2016",
-#    "(2019)", "SUA, 2019", apoi in cel lung; nu datele de difuzare, zi.luna.an), titlul original (in paranteza dupa
-#    tara si an sau in titlu, "Originaltitel:", "Titlu original:"), regizorul ("Regie:", "Regia:", "Director:"), durata.
-# 2. Wikidata, fara cheie (cauta, pe fir): wbsearchentities cu titlul original (in engleza), apoi cu titlul din EPG in
-#    limbile probabile ale ghidului; wbgetentities pe rezultate: ID-ul IMDb (P345), ID-ul TMDb (P4947), anul (P577),
-#    titlul original (P1476), regizorul (P57), durata (P2047), felul (P31). Raman filmele cu ID IMDb si, daca EIT-ul
-#    are anul, cu anul la +/- 1. Mai multi: regizorul (eticheta lui), apoi durata (filmul nu e mai lung decat emisiunea,
-#    care are si reclamele). Datele Wikidata sunt CC0.
-#    Rezultatul: {"stare": "sigur" | "mai_multe" | "niciunul" | "eroare", "candidati": [...], "mesaj"}; "sigur" numai cu
-#    un singur film ramas si cu anul din EIT; fara an (titlurile romanesti) omul confirma.
-# Reguli Wikidata: User-Agent descriptiv cu adresa sitului, pauza intre cereri, la 429 se asteapta cat cere Retry-After
-# (cel mult MAX_ASTEPTARE_S), o singura data; cel mult MAX_CERERI cereri pe o identificare.
+# 1. From EIT (dinEveniment, without network): title, year (in short text "Spielfilm USA 2006", "Action, USA 2016",
+#    "(2019)", "SUA, 2019", then in the long one; not broadcast dates, day.month.year), original title (in parenthesis after
+#    country and year or in title, "Originaltitel:", "Titlu original:"), director ("Regie:", "Regia:", "Director:"), duration.
+# 2. Wikidata, without key (search, on thread): wbsearchentities with original title (in English), then with EPG title
+#    in likely guide languages; wbgetentities on results: IMDb ID (P345), TMDb ID (P4947), year (P577), original
+#    title (P1476), director (P57), duration (P2047), type (P31). Movies with IMDb ID remain and, if EIT has the
+#    year, with year at +/- 1. Multiple: director (his label), then duration (movie is not longer than broadcast, which
+#    also has ads). Wikidata data are CC0. Result:
+#    {"status": "secure" | "mai_multe" | "none" | "error", "candidates": [...], "message"}; "secure" only with a single
+#    movie left and with year from EIT; without year (Romanian titles) human confirms.
+# Wikidata rules: descriptive User-Agent with site address, pause between requests, at 429 wait as Retry-After
+# requests (at most MAX_ASTEPTARE_S), once; at most MAX_CERERI requests per identification.
 
 import re
 import time
@@ -27,19 +27,19 @@ MAX_CERERI = 8
 PAUZA_S = 1.0
 MAX_ASTEPTARE_S = 10
 MAX_CANDIDATI = 8
-# felurile de film (P31): film, film de lung metraj, film TV, film de animatie, film documentar, film mut, film 3D
+# movie types (P31): film, feature film, TV movie, animated film, documentary film, silent film, 3D film
 FELURI_FILM = frozenset(("Q11424", "Q24869", "Q506240", "Q202866", "Q93204", "Q226730", "Q229390", "Q24862",
 	"Q17123180", "Q20650540"))
 
-# felurile de serial (P31): serial TV, miniserial, serial de animatie, serial anime
+# series types (P31): TV series, miniseries, animated series, anime series
 FELURI_SERIAL = frozenset(("Q5398426", "Q1259759", "Q581714", "Q63952888"))
 
 _AN = r"(?:19[2-9]\d|20[0-4]\d)"
-# un an care nu e intr-o data (zi.luna.an, an-luna-zi) si nu e o ora
+# a year that is not in a date (day.month.year, year-month-day) and is not a time
 _AN_LIBER = re.compile(r"(?<![\d.:/-])(" + _AN + r")(?![\d:.]\d|-\d)")
 _DATA = re.compile(r"\b\d{1,2}\.\d{1,2}\.\s?" + _AN + r"\b")
-# "Spielfilm USA 2006", "Action, USA/GB 2017", "Drama, Frankreich 2019", "SUA, 2019", "Romania 2021" (literele cu sedila
-# din EIT-urile vechi, scrise ca \u015e \u0162 \u015f \u0163)
+# "Spielfilm USA 2006", "Action, USA/GB 2017", "Drama, Frankreich 2019", "USA, 2019", "Romania 2021" (letters with cedilla
+# from old EITs, written as \u015e \u0162 \u015f \u0163)
 _TARA_AN = re.compile(r"(?:^|[,(]\s*|\b(?:Spielfilm|Fernsehfilm|Film|Kinofilm|Komödie|Drama|Thriller)\s+)"
 	r"([A-ZÄÖÜÂÎȘȚ\u015e\u0162][\w./ ÄÖÜäöüâîășț\u015f\u0163-]{1,40}?)[ ,]+(" + _AN + r")\b")
 _AN_PARANTEZA = re.compile(r"\((" + _AN + r")\)")
@@ -61,14 +61,14 @@ def _text(x):
 
 
 def normalizeaza(text):
-	"""Pentru comparatii: fara diacritice, litere mici, numai litere si cifre."""
+	"""For comparisons: without diacritics, lowercase, only letters and numbers."""
 	t = unicodedata.normalize("NFKD", _text(text))
 	t = u"".join(c for c in t if not unicodedata.combining(c))
 	return u"".join(c for c in t.lower() if c.isalnum())
 
 
 def _an(text):
-	"""Primul an din text care nu e intr-o data de difuzare."""
+	"""First year in text that is not in a broadcast date."""
 	t = _DATA.sub(u" ", text or u"")
 	m = _TARA_AN.search(t)
 	if m:
@@ -81,7 +81,7 @@ def _an(text):
 
 
 def _pareOriginal(text, titlu):
-	"""Un text din paranteza care poate fi titlul original (nu un an, nu o tara cu an, nu "OV", nu "HD")."""
+	"""A text in parentheses that can be the original title (not a year, not a country with year, not "OV", not "HD")."""
 	t = text.strip()
 	if not t or re.match(r"^\W*" + _AN + r"\W*$", t) or len(t) < 2:
 		return False
@@ -95,17 +95,17 @@ def _pareOriginal(text, titlu):
 
 
 def dinEveniment(titlu, scurt=u"", extins=u"", inceput=0, durata=0):
-	"""Ce se poate citi din EIT. -> {"titlu", "an", "original", "regizor", "durata_min", "inceput", "durata"}."""
+	"""What can be read from EIT. -> {"title", "year", "original", "director", "durata_min", "start", "duration"}."""
 	titlu = _text(titlu).strip()
 	scurt = _text(scurt).strip()
 	extins = _text(extins).strip()
 	original = u""
-	# titlul original in titlu: "Vânătorul (Play Dirty)"
+	# original title in title: "Vânătorul (Play Dirty)"
 	m = _PARANTEZA.search(titlu)
 	if m and _pareOriginal(m.group(1), titlu[:m.start()]):
 		original = m.group(1).strip()
 		titlu = (titlu[:m.start()] + titlu[m.end():]).strip(u" -:")
-	# anul din titlu ("Titlu (2019)") se scoate din titlu
+	# year from title ("Title (2019)") is removed from the title
 	m = _AN_PARANTEZA.search(titlu)
 	an_titlu = u""
 	if m:
@@ -118,7 +118,7 @@ def dinEveniment(titlu, scurt=u"", extins=u"", inceput=0, durata=0):
 		if m:
 			original = m.group(1).strip(u" .")
 	if not original:
-		# "Spielfilm USA 2006 (The Departed)": paranteza din textul scurt
+		# "Spielfilm USA 2006 (The Departed)": parenthesis from short text
 		for m in _PARANTEZA.finditer(scurt):
 			if _pareOriginal(m.group(1), titlu):
 				original = m.group(1).strip()
@@ -142,7 +142,7 @@ def dinEveniment(titlu, scurt=u"", extins=u"", inceput=0, durata=0):
 # ------------------------------------------------------------------ Wikidata
 
 class EroareIdentificare(Exception):
-	"""Textul pentru om."""
+	"""Text for the user."""
 
 
 def _t(text):
@@ -153,8 +153,8 @@ def _t(text):
 
 
 class Wikidata(object):
-	"""Cererile catre Wikidata ale unei identificari (cel mult MAX_CERERI), cu pauza intre ele. `cerere` si `dormi` se
-	pot da din probe."""
+	"""Requests to Wikidata of an identification (at most MAX_CERERI), with pause between them. `cerere` and `dormi` can be
+	given from tests."""
 
 	def __init__(self, cerere=None, json_din=None, agent=None, dormi=time.sleep, pauza=PAUZA_S):
 		if cerere is None or json_din is None:
@@ -217,7 +217,7 @@ def _valori(claims, prop):
 
 
 def candidat(qid, entitate, limbi):
-	"""O entitate Wikidata -> candidatul (sau None daca nu are ID IMDb de film)."""
+	"""A Wikidata entity -> candidate (or None if it does not have an IMDb movie ID)."""
 	cl = entitate.get("claims") or {}
 	imdb = [v for v in _valori(cl, "P345") if isinstance(v, str) and re.match(r"^tt\d{5,10}$", v)]
 	if not imdb:
@@ -266,7 +266,7 @@ def _anPotrivit(c, an):
 
 
 def limbiProbabile(limbaReceptor=u"ro"):
-	"""Limbile in care se cauta titlul din EPG: a receptorului, engleza, germana (Astra), apoi romana."""
+	"""Languages in which the EPG title is searched: receiver's, English, German (Astra), then Romanian."""
 	rez = []
 	for l in (limbaReceptor, "en", "de", "ro"):
 		l = (l or "").split("_")[0].lower()
@@ -276,7 +276,7 @@ def limbiProbabile(limbaReceptor=u"ro"):
 
 
 def identifica(info, limbi=None, wd=None):
-	"""Pe fir. info = dinEveniment(...). -> {"stare", "candidati", "mesaj"} (vezi capul fisierului)."""
+	"""On thread. info = dinEveniment(...). -> {"status", "candidates", "message"} (see file header)."""
 	wd = wd or Wikidata()
 	limbi = limbi or limbiProbabile()
 	etichete = list(dict.fromkeys(list(limbi) + ["en"]))
@@ -307,10 +307,10 @@ def identifica(info, limbi=None, wd=None):
 					continue
 				noi.append(c)
 			gasiti.extend(noi)
-			# cu anul cunoscut, un film gasit dupa titlul original (sau primul titlu) ajunge
+			# with known year, a movie found by original title (or first title) arrives
 			if gasiti and info.get("an"):
 				break
-			# fara an: filmele cu exact titlul original din EIT ajung (titlul tradus ar aduce alte filme, "Vânătorul" ->
+			# without year: movies with the exact original title from EIT arrive (translated title would bring other movies, "Vânătorul" ->
 			# Blade Runner)
 			if info.get("original") and any(normalizeaza(c["original"] or c["titlu"]) == normalizeaza(info["original"])
 					for c in gasiti):
@@ -322,7 +322,7 @@ def identifica(info, limbi=None, wd=None):
 	except Exception as e:
 		if not gasiti:
 			return {"stare": "eroare", "candidati": [], "mesaj": _t("Identificarea nu a mers: %s") % e.__class__.__name__}
-	# filmele inaintea altor feluri (seriale, episoade)
+	# movies before other types (series, episodes)
 	filme = [c for c in gasiti if c["film"]]
 	if filme:
 		gasiti = filme
@@ -348,8 +348,8 @@ def identifica(info, limbi=None, wd=None):
 
 
 def candidatSerial(qid, entitate, limbi):
-	"""O entitate Wikidata -> serialul (cu ID IMDb), sau None daca nu e serial. Anii de inceput (P580 / P577) si numarul
-	de sezoane (P2437), pentru a deosebi serialele cu acelasi titlu."""
+	"""A Wikidata entity -> series (with IMDb ID), or None if it is not a series. Start years (P580 / P577) and number
+	of seasons (P2437), to distinguish series with the same title."""
 	c = candidat(qid, entitate, limbi)
 	if c is None or not (set(c["feluri"]) & FELURI_SERIAL):
 		return None
@@ -373,9 +373,9 @@ def candidatSerial(qid, entitate, limbi):
 
 
 def identificaSerial(info, limbi=None, wd=None):
-	"""Pe fir: serialul unui episod (info cu "titlu", "an" optional, "sezon"). Sigur numai cand un singur serial are exact
-	titlul cautat si se potriveste cu anul (+/- 1) si cu numarul de sezoane (cel putin sezonul cerut); altfel
-	"mai_multe" (nu se alege singur), "niciunul" sau "eroare". -> {"stare", "candidati", "mesaj"}."""
+	"""On the wire: episode serial (info with "title", "year" optional, "season"). Only if a single serial matches
+	the exact title, year (+/- 1), and number of seasons (at least the requested season); otherwise
+	"mai_multe" (not auto-selected), "none" or "error". -> {"status", "candidates", "message"}."""
 	wd = wd or Wikidata()
 	limbi = limbi or limbiProbabile()
 	etichete = list(dict.fromkeys(list(limbi) + ["en"]))

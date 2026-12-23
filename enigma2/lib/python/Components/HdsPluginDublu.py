@@ -1,26 +1,26 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Copia dubla a unui plugin pusa de panouri si pluginul nostru suprascris de o copie fara pachet (TODO 15.11 11:00, SAB).
+"""Double copy of a plugin placed by panels and our plugin overwritten by a non-package copy (TODO 15.11 11:00, SAB).
 
-Masurat pe SF8008 23387c6f (rapoartele 931156, 989445, 309130): un panou a pus a doua copie ServiceApp, facuta pentru alta
-imagine, intai chiar peste dosarul pachetului nostru (Plugins/SystemPlugins/ServiceApp, raportul 989445: nu se mai incarca,
-libuchardet.so.0 lipsa), apoi in Plugins/Extensions/ServiceApp (raportul 309130: cade la import, iar ServiceApp-ul nostru din
-SystemPlugins merge). Omul primea la fiecare pornire raportul de eroare si fereastra pluginurilor care nu se deschid.
+Measured on SF8008 23387c6f (reports 931156, 989445, 309130): a panel placed a second ServiceApp copy, made for another
+image, first right over our package folder (Plugins/SystemPlugins/ServiceApp, report 989445: no longer loads,
+libuchardet.so.0 missing), then in Plugins/Extensions/ServiceApp (report 309130: crashes on import, while our ServiceApp
+in SystemPlugins works). The user received the error report and the non-opening plugins window at every boot.
 
-1. COPIA DUBLA (copieDubla): un dosar de plugin care cade la import si nu e al niciunui pachet opkg, cand acelasi nume in alta
-   categorie (Extensions / SystemPlugins) e al unui pachet instalat. Se arata in Extensii ca „copie dubla, straina”, fara raport
-   si fara fereastra la pornire, cu „Sterge copia” dintr-o apasare (televizor si pagina web /extensii). Stergerea verifica din
-   nou acelasi lucru chiar inainte (stergeCopia): numai un dosar fara pachet, cu pereche intr-un pachet.
-2. PACHETUL NOSTRU SUPRASCRIS (pornestePunereaLaLoc): un dosar de plugin care cade la import si e al unui pachet instalat din
-   feedul HD Satelit, cu versiunea din feed egala cu cea instalata, se pune la loc din feedul semnat: opkg update, apoi
-   `opkg install --force-reinstall <pachet>` pe un fir separat, fara nimic pe ecran, iar dupa reusita repornirea interfetei e
-   ceruta ca dupa o actualizare (singura in standby). opkg nu tine sume ale fisierelor in lista unui pachet (numai caile), deci
-   nu se poate afla dinainte ca fisierele au fost schimbate: reinstalarea se incearca O SINGURA DATA pe versiunea pachetului
-   (semnul SEMN, pe flash), ca o greseala adevarata a pachetului sa nu fie reinstalata la fiecare pornire. Fara retea sau cu
-   opkg ocupat se reincearca la pornirea urmatoare. Cand feedul are alta versiune, actualizarea o face Actualizari, nu asta.
+1. DOUBLE COPY (copieDubla): a plugin folder that crashes on import and belongs to no opkg package, when the same name in another
+   category (Extensions / SystemPlugins) belongs to an installed package. It is shown in Extensions as "double, foreign copy", without
+   a report and without a window at boot, with "Delete copy" in one press (TV and web page /extensions). Deletion verifies the
+   same thing again right before (stergeCopia): only a folder without a package, with a pair in a package.
+2. OUR OVERWRITTEN PACKAGE (pornestePunereaLaLoc): a plugin folder that crashes on import and belongs to a package installed
+   from the HD Satelit feed, with the feed version equal to the installed one, is restored from the signed feed: opkg
+   update, then `opkg install --force-reinstall <package>` on a separate thread, with nothing on screen, and after success,
+   interface restart is requested as after an update (only in standby). opkg does not keep file sums in a package list (only
+   paths), so it cannot be known in advance that files have been changed: reinstallation is attempted ONLY ONCE per package
+   version (SEMN sign, on flash), so a true package bug is not reinstalled at every boot. Without network or with opkg
+   busy, it is retried at the next boot. When the feed has another version, the update is handled by Updates, not this.
 
-Modulul nu importa nimic din enigma2 la incarcare; probele de pe PC dau dosarele, starea si functiile."""
+The module imports nothing from enigma2 on load; PC tests provide folders, state, and functions."""
 
 import json
 import os
@@ -30,7 +30,7 @@ import threading
 
 
 def _(text):
-    """Traducerea mesajelor la folosire; uneltele PC pastreaza sursa."""
+    """Translation of messages upon use; PC tools keep the source."""
     try:
         from builtins import _ as translate
     except ImportError:
@@ -55,14 +55,14 @@ def _dosare(dosare=None):
 		return dosare
 	try:
 		from Components.HdsPluginExtern import dosarePachete
-	except ImportError:   # probe pe PC
+	except ImportError:   # probes on PC
 		from HdsPluginExtern import dosarePachete
 	return dosarePachete()
 
 
 def copieDubla(categorie, nume, dosare=None):
-	"""Dosarul bun ("SystemPlugins/ServiceApp") cand categorie/nume nu e al niciunui pachet, iar acelasi nume in alta
-	categorie e al unui pachet opkg instalat; altfel "". Nu arunca."""
+	"""The good folder ("SystemPlugins/ServiceApp") when category/name belongs to no package, and the same name in another category
+	belongs to an installed opkg package; otherwise "". Do not raise."""
 	try:
 		d = _dosare(dosare)
 		if (categorie + "/" + nume) in d:
@@ -76,8 +76,8 @@ def copieDubla(categorie, nume, dosare=None):
 
 
 def stergeCopia(cale, dosare=None, radacina=DOSAR_PLUGINURI):
-	"""Sterge dosarul copiei duble (cale = Plugins/<categorie>/<nume>), dupa ce verifica din nou ca e copie dubla.
-	(True, "") sau (False, motivul tehnic). Nu arunca."""
+	"""Delete the double copy folder (path = Plugins/<category>/<name>), after verifying again that it is a double copy.
+	(True, "") or (False, technical reason). Do not raise."""
 	try:
 		cale = os.path.normpath(cale or "")
 		categorie, nume = os.path.basename(os.path.dirname(cale)), os.path.basename(cale)
@@ -98,7 +98,7 @@ def stergeCopia(cale, dosare=None, radacina=DOSAR_PLUGINURI):
 
 
 def uitaEroarea(cale, plugins=None):
-	"""Dupa stergerea copiei: randul ei iese din lista pluginurilor care nu se deschid (PluginComponent.erori)."""
+	"""After deleting the copy: its row exits the list of non-opening plugins (PluginComponent.erori)."""
 	try:
 		if plugins is None:
 			from Components.PluginComponent import plugins
@@ -111,7 +111,7 @@ def uitaEroarea(cale, plugins=None):
 
 
 def sterge(cale, plugins=None):
-	"""Televizorul si pagina web: copia stearsa si randul ei scos. (True, text) sau (False, text) pentru utilizator."""
+	"""TV and web page: the deleted copy and its row removed. (True, text) or (False, text) for the user."""
 	ok, motiv = stergeCopia(cale)
 	if not ok:
 		return False, _("The copy could not be deleted: %s") % motiv
@@ -119,7 +119,7 @@ def sterge(cale, plugins=None):
 	return True, _("The copy was deleted.")
 
 
-# ---------------------------------------------------------------- pachetul nostru suprascris
+# ---------------------------------------------------------------- our overwritten package
 
 def _citesteSemn(cale=None):
 	try:
@@ -152,7 +152,7 @@ def _instalat(pachet):
 
 
 def _dinFeed(pachet):
-	"""Versiunea cea mai noua a pachetului cand e intr-un feed HD Satelit, altfel None (HdsModuleLipsa.provenienta)."""
+	"""The newest package version when it is in an HD Satelit feed, otherwise None (HdsModuleLipsa.provenienta)."""
 	try:
 		from Components import HdsModuleLipsa as M
 	except ImportError:
@@ -162,8 +162,8 @@ def _dinFeed(pachet):
 
 
 def pachetDePusLaLoc(categorie, nume, dosare=None, instalat=None, din_feed=None, semn=None):
-	"""(pachet, versiune) de reinstalat pentru dosarul categorie/nume care a cazut la import, sau None: dosarul e al unui
-	pachet instalat, feedul nostru are aceeasi versiune si reinstalarea ei nu s-a incercat. Nu arunca."""
+	"""(package, version) to reinstall for the category/name folder that crashed on import, or None: the folder belongs to an
+	installed package, our feed has the same version and its reinstallation has not been attempted. Do not raise."""
 	try:
 		pachet = _dosare(dosare).get(categorie + "/" + nume)
 		if not pachet:
@@ -182,13 +182,13 @@ def pachetDePusLaLoc(categorie, nume, dosare=None, instalat=None, din_feed=None,
 
 
 def reinstaleaza(rad, pachet, versiune, ruleaza=None, din_feed=None, opkg=None):
-	"""Pe firul lucrarii: opkg update, versiunea din feed verificata din nou, apoi install --force-reinstall. Intoarce
-	'gata', 'alta versiune in feed: <v>', 'fara opkg' sau 'cod <n>: <ultimele randuri>'."""
+	"""On the work thread: opkg update, feed version verified again, then install --force-reinstall. Returns
+	'done', 'other version in feed: <v>', 'no opkg' or 'code <n>: <last lines>'."""
 	try:
 		from Components import HdsModulNepornit as N
 		from Components import HdsReinstalare as R
 		from Components.HdsPazaScripturi import _argumenteUpdate
-	except ImportError:   # probe pe PC
+	except ImportError:   # probes on PC
 		import HdsModulNepornit as N
 		import HdsReinstalare as R
 		from HdsPazaScripturi import _argumenteUpdate
@@ -215,7 +215,7 @@ def _sistem():
 
 
 def _poateAcum(sistem):
-	"""opkg nu lucreaza si receptorul are ruta implicita (aceleasi conditii ca HdsPazaScripturi)."""
+	"""opkg is not working and the receiver has a default route (same conditions as HdsPazaScripturi)."""
 	try:
 		from Components import HdsPazaScripturi as Z
 	except ImportError:
@@ -224,7 +224,7 @@ def _poateAcum(sistem):
 
 
 def _dupa(categorie, nume, pachet, rezultat, eroare, cere=None):
-	"""Pe firul enigma2: randul in jurnal si, dupa reusita, repornirea interfetei ceruta ca dupa o actualizare."""
+	"""On the enigma2 thread: row in log and, after success, interface restart requested as after an update."""
 	_lucrare["obiect"] = None
 	if eroare:
 		_jurnal("punerea la loc a %s: %s" % (pachet, eroare))
@@ -242,8 +242,8 @@ def _dupa(categorie, nume, pachet, rezultat, eroare, cere=None):
 
 def pornestePunereaLaLoc(categorie, nume, dosare=None, instalat=None, din_feed=None, semn=None, sistem=None,
 		lucrare=None, ruleaza=None, opkg=None, cere=None):
-	"""PluginComponent, cand dosarul categorie/nume cade la import: punerea la loc din feedul semnat, o singura data pe
-	versiune (vezi sus). Intoarce pachetul trimis la reinstalare sau None. Nu arunca."""
+	"""PluginComponent, when the category/name folder crashes on import: restoration from the signed feed, once per version
+	(see above). Returns the package sent for reinstallation or None. Do not raise."""
 	try:
 		with _lacat:
 			if _lucrare["obiect"] is not None:
@@ -270,7 +270,7 @@ def pornestePunereaLaLoc(categorie, nume, dosare=None, instalat=None, din_feed=N
 		obiect = lucrare(lambda: reinstaleaza(rad, pachet, versiune, ruleaza, din_feed, opkg),
 			lambda r, e: _dupa(categorie, nume, pachet, r, e, cere))
 		if _lucrare["obiect"] is True:
-			_lucrare["obiect"] = obiect   # tinut in viata pana la sfarsit (eTimer-ul lucrarii)
+			_lucrare["obiect"] = obiect   # kept alive until the end (the work eTimer)
 		return pachet
 	except Exception as e:
 		_lucrare["obiect"] = None

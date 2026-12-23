@@ -1,11 +1,11 @@
-# HD Satelit 0.8.1 beta pentru Amiko Viper 4K V20
+# HD Satelit 0.8.2 beta pentru Amiko Viper 4K V20
 
-Sursa imaginii Enigma2 HD Satelit 0.8.1 (beta) pentru receptorul de satelit Amiko Viper 4K V20, făcută de Monea
+Sursa imaginii Enigma2 HD Satelit 0.8.2 (beta) pentru receptorul de satelit Amiko Viper 4K V20, făcută de Monea
 Software pentru HD Satelit. Interfața e enigma2 pe Python 3, cu skinul HDSatelit și interfața web proprie.
 
 Imaginea gata construită și pașii de instalare de pe stick: https://stb.hdsatelit.com/receptoare/amiko-viper-4k-v20/
 
-[English below](#hd-satelit-081-beta-for-the-amiko-viper-4k-v20)
+[English below](#hd-satelit-082-beta-for-the-amiko-viper-4k-v20)
 
 ## Ce e în depozit
 
@@ -15,8 +15,8 @@ Imaginea gata construită și pașii de instalare de pe stick: https://stb.hdsat
 | `meta-local/` | stratul OpenEmbedded HD Satelit: distribuția `hdsatelit`, imaginea `hdsatelit-image` și celelalte rețete |
 | `skin/usr/` | skinul HDSatelit (rețeta `hdsatelit-skin`) |
 
-Sunt fișierele din care s-a construit versiunea 0.8.1. Arborele git al dosarului `enigma2/` este
-`cbe6a12c431b516cb964a8cf402869898f23628b`, același cu cel construit (`git rev-parse HEAD:enigma2`). Depozitul are câte un comit pe versiune.
+Sunt fișierele din care s-a construit versiunea 0.8.2. Arborele git al dosarului `enigma2/` este
+`99548bdff9f4097304e272a75254eb500e511d1e`, același cu cel construit (`git rev-parse HEAD:enigma2`). Depozitul are câte un comit pe versiune.
 
 ## Construirea
 
@@ -71,7 +71,7 @@ navigatorul web (WPE WebKit) s-a compilat cu 8 fire în aproximativ 22 GB.
    git config user.name "HD Satelit"
    git config user.email build@hdsatelit.invalid
    git add -A -f
-   GIT_COMMITTER_DATE="2026-12-17 00:18:30 +0200" git commit -m "HD Satelit 0.8.1"
+   GIT_COMMITTER_DATE="2026-12-22 19:58:41 +0200" git commit -m "HD Satelit 0.8.2"
    ```
 
    `-f` adaugă și fișierele pe care `.gitignore` din cod le-ar sări; `git config` e numai pentru `git commit` pe un
@@ -86,7 +86,7 @@ navigatorul web (WPE WebKit) s-a compilat cu 8 fire în aproximativ 22 GB.
    bitbake hdsatelit-image
    ```
 
-   Rezultatul: `tmp/deploy/images/u57/hdsatelit-0.8.1-viper4kv20-<data>_mmc.zip`.
+   Rezultatul: `tmp/deploy/images/u57/hdsatelit-0.8.2-viper4kv20-<data>_mmc.zip`.
 
 Componentele fabricantului receptorului (driverele și bibliotecile Dinobot) sunt arhive binare închise. Le descarcă
 rețetele OE-Alliance la construire; nu sunt în acest depozit.
@@ -107,8 +107,8 @@ permite licența originală a acelei versiuni. Detalii în [enigma2/LICENSE](eni
 
 Fiecare rețetă din `meta-local/` are licența scrisă în ea (`LICENSE = ...`); programele altora aduse de rețete au
 licența lor.
-Componentele HD Satelit `hdsatelit-sigla-dreambox`, `hdsatelit-bootlogo`, `hdsatelit-netguard`, `hdsatelit-noduri`, `hdsatelit-opensubtitles`, `hdsatelit-partea-doua`, `hdsatelit-pornire-stick`, `hdsatelit-radacina-usb`, `hdsatelit-sigla-animata`, `hdsatelit-skin` și `hdsatelit-watchdog` sunt publicate sub licența GPLv2, ca restul imaginii (hotărârea din
-23.10.2026). În rețetele versiunii 0.8.1 scrie încă `LICENSE = "CLOSED"`; se corectează în versiunea următoare.
+Componentele HD Satelit `hdsatelit-sigla-dreambox`, `hdsatelit-bootlogo`, `hdsatelit-netguard`, `hdsatelit-noduri`, `hdsatelit-opensubtitles`, `hdsatelit-partea-doua`, `hdsatelit-pornire-stick`, `hdsatelit-radacina-usb`, `hdsatelit-sigla-animata`, `hdsatelit-skin`, `hdsatelit-watchdog`, `ssv6051-firmware` și `hk1rboxr1-ddr` sunt publicate sub licența GPLv2, ca restul imaginii (hotărârea din
+23.10.2026). În rețetele versiunii 0.8.2 scrie încă `LICENSE = "CLOSED"`; se corectează în versiunea următoare.
 Tot așa, nota din [enigma2/README.md](enigma2/README.md) după care skinul HDSatelit e „declarat deocamdată închis” nu
 mai e valabilă: skinul, din `skin/` și din `enigma2/HDSatelit/`, e sub GPLv2.
 
@@ -121,9 +121,9 @@ contact@hdsatelit.com
 
 ---
 
-# HD Satelit 0.8.1 beta for the Amiko Viper 4K V20
+# HD Satelit 0.8.2 beta for the Amiko Viper 4K V20
 
-Source code of the HD Satelit Enigma2 image 0.8.1 (beta) for the Amiko Viper 4K V20 satellite receiver, made by
+Source code of the HD Satelit Enigma2 image 0.8.2 (beta) for the Amiko Viper 4K V20 satellite receiver, made by
 Monea Software for HD Satelit. The user interface is enigma2 on Python 3, with the HDSatelit skin and its own web
 interface.
 
@@ -138,7 +138,7 @@ https://stb.hdsatelit.com/receptoare/amiko-viper-4k-v20/
 | `meta-local/` | the HD Satelit OpenEmbedded layer: distro `hdsatelit`, image `hdsatelit-image` and the other recipes |
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 
-These are the files version 0.8.1 was built from. The git tree of the `enigma2/` folder is `cbe6a12c431b516cb964a8cf402869898f23628b`,
+These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `99548bdff9f4097304e272a75254eb500e511d1e`,
 the same as the one that was built (`git rev-parse HEAD:enigma2`). The repository has one commit per version.
 
 ## Building
@@ -195,7 +195,7 @@ the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
    git config user.name "HD Satelit"
    git config user.email build@hdsatelit.invalid
    git add -A -f
-   GIT_COMMITTER_DATE="2026-12-17 00:18:30 +0200" git commit -m "HD Satelit 0.8.1"
+   GIT_COMMITTER_DATE="2026-12-22 19:58:41 +0200" git commit -m "HD Satelit 0.8.2"
    ```
 
    `-f` also adds the files that the code's `.gitignore` would skip; `git config` is only there so that `git commit`
@@ -210,7 +210,7 @@ the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
    bitbake hdsatelit-image
    ```
 
-   The result: `tmp/deploy/images/u57/hdsatelit-0.8.1-viper4kv20-<date>_mmc.zip`.
+   The result: `tmp/deploy/images/u57/hdsatelit-0.8.2-viper4kv20-<date>_mmc.zip`.
 
 The receiver manufacturer's components (the Dinobot drivers and libraries) are closed binary archives. The OE-Alliance
 recipes download them during the build; they are not in this repository.
@@ -231,8 +231,8 @@ the authors in [enigma2/AUTHORS](enigma2/AUTHORS) and [enigma2/CREDITS](enigma2/
 
 Each recipe in `meta-local/` states its license (`LICENSE = ...`); the third-party programs brought in by the recipes
 keep their own licenses.
-The HD Satelit components `hdsatelit-sigla-dreambox`, `hdsatelit-bootlogo`, `hdsatelit-netguard`, `hdsatelit-noduri`, `hdsatelit-opensubtitles`, `hdsatelit-partea-doua`, `hdsatelit-pornire-stick`, `hdsatelit-radacina-usb`, `hdsatelit-sigla-animata`, `hdsatelit-skin` and `hdsatelit-watchdog` are published under the GPLv2 license, like the rest of the image
-(decision of 23.10.2026). The recipes of version 0.8.1 still say `LICENSE = "CLOSED"`; this is corrected in the
+The HD Satelit components `hdsatelit-sigla-dreambox`, `hdsatelit-bootlogo`, `hdsatelit-netguard`, `hdsatelit-noduri`, `hdsatelit-opensubtitles`, `hdsatelit-partea-doua`, `hdsatelit-pornire-stick`, `hdsatelit-radacina-usb`, `hdsatelit-sigla-animata`, `hdsatelit-skin`, `hdsatelit-watchdog`, `ssv6051-firmware` and `hk1rboxr1-ddr` are published under the GPLv2 license, like the rest of the image
+(decision of 23.10.2026). The recipes of version 0.8.2 still say `LICENSE = "CLOSED"`; this is corrected in the
 next version. Likewise, the note in [enigma2/README.md](enigma2/README.md) that the HDSatelit skin is "declared closed
 for now" no longer applies: the skin, in `skin/` and in `enigma2/HDSatelit/`, is under the GPLv2.
 
@@ -331,9 +331,9 @@ contact@hdsatelit.com
 
 | Dosar / Directory | Arbore git / Git tree |
 |---|---|
-| `enigma2` | `cbe6a12c431b516cb964a8cf402869898f23628b` |
-| `meta-local` | `505a3d1018fa90afc1e067e6bed86dc6b5ae862c` |
-| `skin/usr` | `3c04ab6f6565f91321efe1261d72d49f1ddf5cf2` |
+| `enigma2` | `99548bdff9f4097304e272a75254eb500e511d1e` |
+| `meta-local` | `a4fce580520bcc1cf766a4ee72c0c44cb5a978ae` |
+| `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`
 

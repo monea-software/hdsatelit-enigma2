@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #include <lib/dvb/pvrparse.h>
 #include <lib/base/eerror.h>
 #include <byteswap.h>
@@ -463,8 +463,8 @@ void eMPEGStreamParserTS::reportBrokenStartcode(unsigned int scrambling)
 		return;
 	}
 	++m_broken_startcode_repeated;
-	/* Numai diagnosticul este grupat; antetul invalid ramane refuzat. Ceasul monoton
-	   nu depinde de reglarea orei. Prima eroare a fluxului este numarata separat. */
+	/* Only diagnostics are grouped; invalid header remains rejected. The monotonic clock
+	   does not depend on time adjustment. The first stream error is counted separately. */
 	if (now - m_broken_startcode_reported >= std::chrono::seconds(60))
 	{
 		flushBrokenStartcodes("interval");
@@ -500,9 +500,9 @@ int eMPEGStreamParserTS::processPacket(const unsigned char *pkt, off_t offset)
 	
 	if (pusi)
 	{
-			/* primii 9 octeti ai antetului PES trebuie sa fie in pachet (un camp de adaptare de 183
-			   de octeti lasa pkt chiar la end); altfel se citea peste pachet. Se compara end - pkt, nu
-			   pkt + 9 cu end: un pointer dus dincolo de capatul pachetului nu e definit in C++ */
+			/* The first 9 bytes of the PES header must be in the packet (a 183-byte adaptation field
+			   leaves pkt right at end); otherwise it would read past the packet. Compare end - pkt, not
+			   pkt + 9 with end: a pointer moved beyond the end of the packet is undefined in C++. */
 		if (end - pkt < 9)
 		{
 			eWarning("[TSPARSE] PES header does not fit in packet");
@@ -516,7 +516,7 @@ int eMPEGStreamParserTS::processPacket(const unsigned char *pkt, off_t offset)
 			return 0;
 		}
 
-		if ((pkt[7] & 0x80) && end - pkt >= 14) // PTS present? (pkt[9..13], numai daca e in pachet)
+		if ((pkt[7] & 0x80) && end - pkt >= 14) // PTS present? (pkt[9..13], only if in packet).
 		{
 			pts  = ((unsigned long long)(pkt[ 9]&0xE))  << 29;
 			pts |= ((unsigned long long)(pkt[10]&0xFF)) << 22;
@@ -542,8 +542,8 @@ int eMPEGStreamParserTS::processPacket(const unsigned char *pkt, off_t offset)
 	#endif
 		}
 		
-			/* advance to payload; un antet PES mai lung decat restul pachetului (rupt intre pachete)
-			   nu lasa nimic de cautat aici, iar pkt nu mai iese din pachet */
+			/* Advance to payload; a PES header longer than the rest of the packet (split between packets)
+			   leaves nothing to search here, and pkt does not exit the packet. */
 		if (pkt[8] + 9 > end - pkt)
 			return 0;
 		pkt += pkt[8] + 9;
@@ -561,9 +561,9 @@ int eMPEGStreamParserTS::processPacket(const unsigned char *pkt, off_t offset)
 			{
 				if ((sc == 0x00) || (sc == 0xb3) || (sc == 0xb8)) /* picture, sequence, group start code */
 				{
-						/* bucla garanteaza doar pkt[4]; un cod de start la octetul 182 sau 183 al pachetului lasa
-						   pkt[5] si pkt[6] dincolo de pachet (se citea antetul pachetului urmator sau peste
-						   citire), deci acolo intra 0. Cand codul incape in pachet, valoarea e aceeasi */
+						/* The loop only guarantees pkt[4]; a start code at byte 182 or 183 of the packet leaves
+						   pkt[5] and pkt[6] beyond the packet (reading the next packet header or past the read),
+						   so 0 enters there. When the code fits in the packet, the value is the same. */
 					unsigned long long data = sc | (pkt[4] << 8) | ((end - pkt > 5 ? pkt[5] : 0) << 16) | ((end - pkt > 6 ? pkt[6] : 0) << 24);
 					m_streaminfo.writeStructureEntry(offset + pkt_offset, data  & 0xFFFFFFFFULL);
 				}
@@ -598,19 +598,19 @@ int eMPEGStreamParserTS::processPacket(const unsigned char *pkt, off_t offset)
 				}
 			}
 
-			if (m_streamtype == 7) /* H.265 / HEVC (vtH265_HEVC din pmt.h, trimis de servicedvbrecord.cpp) */
+			if (m_streamtype == 7) /* H.265 / HEVC (vtH265_HEVC from pmt.h, sent by servicedvbrecord.cpp). */
 			{
-				/* ramura HEVC dupa enigma2 (GPLv2), fara PTS in intrarea .sc,
-				   ca formatul .sc sa ramana cel de pana acum. Antetul NAL HEVC are doi octeti (pkt[3], pkt[4]);
-				   delimitatorul unitatii de acces (AUD) are nal_unit_type 35, adica pkt[3] = 0x46 sau 0x47.
-				   pic_type sta in cei trei biti de sus din pkt[5]: 0 = numai cadre I.
-				   pkt[5] se citeste numai daca e inca in pachetul de 188 de octeti (bucla merge pana la end - 5). */
-				int nal_unit_type = sc >> 1; /* cu bitul interzis pus da peste 63, deci nu trece drept AUD */
+				/* HEVC branch after enigma2 (GPLv2), without PTS in .sc input,
+				   so the .sc format remains the same as before. The HEVC NAL header has two bytes (pkt[3],
+				   pkt[4]); the access unit delimiter (AUD) has nal_unit_type 35, i.e., pkt[3] = 0x46 or
+				   0x47. pic_type is in the top three bits of pkt[5]: 0 = I-frames
+				   only. pkt[5] is read only if it is still in the 188-byte packet (loop runs until end - 5). */
+				int nal_unit_type = sc >> 1; /* With the forbidden bit set it goes over 63, so it does not pass as AUD. */
 				if (nal_unit_type == 35 && pkt <= (end - 6))
 				{
 					unsigned long long data = sc | (pkt[5] << 8);
 					m_streaminfo.writeStructureEntry(offset + pkt_offset, data);
-					if ((pkt[5] >> 5) == 0 && ptsvalid) /* cadru I */
+					if ((pkt[5] >> 5) == 0 && ptsvalid) /* I frame */
 						m_streaminfo.m_access_points[offset] = pts;
 				}
 			}
@@ -700,8 +700,8 @@ void eMPEGStreamParserTS::parseData(off_t offset, const void *data, unsigned int
 				if (m_pktptr == 4)
 					if (!wantPacket(m_pkt))
 					{
-							/* skip packet: restul de 184 de octeti il sare ramura m_pktptr < 0 de mai sus,
-							   si in citirea urmatoare daca aici au ramas mai putini (len -= 184 trecea sub zero) */
+							/* Skip packet: the remaining 184 bytes are skipped by the m_pktptr < 0 branch
+							   above, and in the next read if fewer remained here (len -= 184 went below zero). */
 						m_pktptr = -184;
 						continue;
 					}
@@ -717,8 +717,8 @@ void eMPEGStreamParserTS::parseData(off_t offset, const void *data, unsigned int
 			
 			if (m_pktptr == 188)
 			{
-					/* packet este acum la capatul pachetului adunat in m_pkt, care a inceput in citirea
-					   de dinainte: deplasarea lui e cu 188 mai in spate (inainte intra in .sc/.ap cu +188) */
+					/* Packet is now at the end of the packet collected in m_pkt, which started in the
+					   previous read: its offset is 188 back (previously it entered .sc/.ap with +188). */
 				m_need_next_packet = processPacket(m_pkt, offset + (packet - packet_start) - 188);
 				m_pktptr = 0;
 			}

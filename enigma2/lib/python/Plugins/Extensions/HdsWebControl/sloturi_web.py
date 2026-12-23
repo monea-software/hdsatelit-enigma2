@@ -2,24 +2,24 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# sloturi_web.py: „Jurnalele celorlalte sloturi” in interfata web (HdsWebControl).
+# sloturi_web.py: "Other slots logs" in the web interface (HdsWebControl).
 #
-# Orice ecran de pe receptor are pereche in interfata web. Pe receptor: Meniu > Sistem & Dispozitive > Jurnalele
-# celorlalte sloturi (Screens/HdsJurnaleSloturi.py). Aici: aceeasi cautare a sloturilor si acelasi buton, din aceeasi
-# logica (Components/HdsJurnaleSloturi.py): o apasare pune pe stick si trimite tot ce au lasat celelalte sloturi.
+# Every screen on the receiver has a counterpart in the web interface. On the receiver: Menu > System & Devices > Other
+# slots logs (Screens/HdsJurnaleSloturi.py). Here: the same slot search and the same button, using the same logic
+# (Components/HdsJurnaleSloturi.py): one press puts it on the stick and sends everything the other slots have left behind.
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/logs-slots          starea: sloturile gasite (cauta o data, la prima cerere) si rezultatul punerii
-#   POST /api/logs-slots-set     porneste punerea pe stick si trimiterea (pe un fir; starea o spune GET)
-#   POST /api/logs-slots-search    cauta din nou (un stick pus intre timp)
-#   GET  /logs-slots              pagina
+# Routes (common gateway of HdsJsonResource; anything that changes something requires cookie, POST, same origin, and
+#   CSRF header): GET /api/logs-slots status: slots found (searches once, on the first request) and the result of
+#   the POST put /api/logs-slots-set starts putting on the stick and sending (on a thread; status is provided
+#   by GET) POST /api/logs-slots-search searches again (a stick inserted in
+#   the meantime) GET /logs-slots page
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2; lucrarea merge pe firul ei (Components/HdsJurnaleSloturi).
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (J).
+# THREAD: render_GET / render_POST runs on the enigma2 thread; the work runs on its own thread (Components/HdsJurnaleSloturi).
+# The file imports nothing from enigma2 on load: PC tests provide their own module (J).
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (probele de pe PC)."""
+	"""Translation enigma2 (_ function from builtins), or the text itself if it doesn't exist (PC probes)."""
 	if not text:
 		return text or ""
 	try:
@@ -36,7 +36,7 @@ def _j(J=None):
 
 
 def stare(J=None):
-	"""Ce arata pagina: sloturile (cu textul lor), rezultatul punerii, daca lucreaza; prima cerere porneste cautarea."""
+	"""What the page shows: slots (with their text), the result of the action, if it is working; the first request starts the search."""
 	J = _j(J)
 	l = J.lucrare()
 	s = l.stare()
@@ -74,7 +74,7 @@ def cauta(J=None):
 
 
 def rute(baza, resource, J=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	class StareResource(baza):
 		"""GET /api/logs-slots."""
@@ -104,7 +104,7 @@ def rute(baza, resource, J=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class PaginaResource(resource.Resource):
-		"""GET /logs-slots: pagina „Jurnalele celorlalte sloturi”."""
+		"""GET /logs-slots: "Logs of other slots" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -119,7 +119,7 @@ def rute(baza, resource, J=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /watchdog."""
+	"""Same gate as /watchdog."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -137,7 +137,7 @@ def pagina(request):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe receptor spre ecran (meniu_web.drumHtml); fara pachet (probele de pe PC) ramane „Meniu”."""
+	"""Path from the receiver to the screen (meniu_web.drumHtml); without a package (PC tests), it remains "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -225,11 +225,11 @@ citeste();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sablonului de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text nou sau schimbat
-# in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation: The
+# template texts above, translated on demand into the receiver's language (traducere_pagini.py). A new or changed text in the
+# template is also written here (the web page text test requires it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -253,10 +253,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

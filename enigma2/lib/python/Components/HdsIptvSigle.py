@@ -1,16 +1,16 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Siglele furnizorului, pe un singur fir propriu, fara lucru de retea pe firul TV.
+"""Provider logos, on their own single thread, without network work on the TV thread.
 
-cere(sursa, canale) anticipeaza primele 24 de sigle. cereReferinte(refs) aduce numai
-randurile vizibile ale listei (si canalul din bara). Cache separat de piconurile
-omului: hds_iptv/sigle, oricate fisiere (0.8.0, PCN9: plafonul de 256 de fisiere / 16 MiB scotea siglele unui buchet
-mare); cele mai vechi pleaca numai cand pe disc raman sub pragul HdsIptvClient.pragLiber (memoria interna lasa loc listelor
-si actualizarilor). Numele este cel standard, obtinut
-din I.refCanal, astfel ca aceeasi sigla apare si in Favorite. Nu pastram URL-uri
-in numele fisierelor, in index ori in jurnal. PNG si JPEG, maximum 2 MiB,
-512 x 512 si 262144 pixeli; celelalte formate pastreaza pictograma obisnuita.
+request(source, channels) anticipates the first 24 of logos. cereReferinte(refs) brings
+only the visible rows of the list (and the channel in the bar). Cache separate from
+user's picons: hds_iptv/logos, any number of files (0.8.0, PCN9: the limit of 256 files / 16 MiB removed the logos of a
+large bouquet); the oldest ones leave only when the disk remains below the HdsIptvClient.pragLiber threshold (internal memory
+leaves room for lists and updates). The name is the
+standard one, obtained from I.refCanal, so the same logo appears in Favorites. We
+do not keep URLs in file names, in the index, or in the log. PNG and JPEG,
+maximum 2 MiB, 512 x 512 and 262144 pixels; other formats keep the usual icon.
 """
 import hashlib
 import _thread
@@ -28,12 +28,12 @@ from urllib.parse import unquote
 from Components import HdsIptvSurse as I
 from Components import HdsIptvClient as C
 
-# 25.11.2026 (AS206, pe receptorul unui om): siglele unei surse erau PNG 512x512 de 272-350 KB; la 256 KiB ramaneau
-# 108 canale fara sigla. MAX_PIXELI da voie la 512x512, deci unele PNG necomprimate trec putin de 1 MiB.
+# 25.11.2026 (AS206, on a user's receiver): a source's logos were PNG 512x512 of 272-350 KB; at 256 KiB, 108 channels
+# remained without a logo. MAX_PIXELI allows 512x512, so some uncompressed PNGs slightly exceed 1 MiB.
 MAX_OCTETI = 2 * 1024 * 1024
 MAX_LATURA = 512
 MAX_PIXELI = 262144
-LIBER_OCTETI = None               # None: pragul HdsIptvClient.pragLiber al discului (o proba il poate pune de mana)
+LIBER_OCTETI = None               # None: disk threshold HdsIptvClient.pragLiber (a test can set it manually)
 MAX_ANTICIPATE = 24
 MAX_COADA = 64
 TERMEN_S = 4
@@ -48,8 +48,10 @@ _coada = OrderedDict()
 _ratate = OrderedDict()
 _fir = None
 _generatie = 0
-_catalog = None                 # numai ultima sursa, fara copii ale adreselor fluxurilor
-_locale = OrderedDict()         # nume -> (ceas monoton, cale, mtime); fara adrese sau antete
+_catalog = None                 # Only the last source, without copies of stream addresses.
+_samsung = None
+_CATALOG_SAMSUNG = "https://i.mjh.nz/SamsungTVPlus/.channels.json.gz"
+_locale = OrderedDict()         # name -> (monotonic clock, path, mtime); without addresses or headers.
 LOCAL_S = 1.0
 MAX_LOCALE = 512
 
@@ -59,7 +61,7 @@ def dosar():
 
 
 def generatie():
-	"""Contor citit de UI; workerul nu atinge widgeturi sau temporizatoare enigma2."""
+	"""Counter read by UI; worker does not touch enigma2 widgets or timers."""
 	return _generatie
 
 
@@ -71,16 +73,36 @@ def nume(ref):
 	return n if _NUME.match(n) else ""
 
 
+def _public(ref):
+	"""Read only the stream field, never the trailing display name."""
+	text = str(ref or "")
+	if not text.startswith(("4097:", "5001:", "5002:", "5003:", "8193:", "8739:")):
+		return None
+	c = text.split(":", 10)
+	if len(c) != 11:
+		return None
+	url = unquote(re.split(r":(?!//|\d+/)", c[10], maxsplit=1)[0])
+	m = re.match(r"pluto://([0-9a-f]{24})(?:[/?#]|$)", url, re.I)
+	if m:
+		return "pluto", m[1].lower()
+	m = re.search(r"(?:^|[/=?&._-])stvp-([a-z0-9]{1,64})(?:[./?&#_-]|$)", url, re.I)
+	if m:
+		return "samsung", m[1].upper()
+
+
 def _numeCache(ref):
-	# Cache-ul sursei are aceeasi identitate pentru cele trei playere.
-	# Piconurile standard ale omului isi pastreaza numele complet (nume()).
+	# Public bouquets often reuse the same ten fields for every channel.
+	public = _public(ref)
+	if public:
+		return hashlib.sha256(":".join(public).encode("ascii")).hexdigest()
+	# All three players share the source cache, without renaming local picons.
 	if str(ref).split(":", 1)[0] in ("5001", "5002"):
 		ref = "4097:" + str(ref).split(":", 1)[1]
 	return nume(ref)
 
 
 def cauta(ref):
-	"""Numai existenta fisierului local; nici citire de playlist, nici retea."""
+	"""Only local file existence; no playlist reading, no network."""
 	n = _numeCache(ref)
 	if n:
 		for ext in (".png", ".jpg"):
@@ -91,7 +113,7 @@ def cauta(ref):
 
 
 def cautaFundal(ref):
-	"""Pe UI, numai fotografia locala; existenta si data fisierului pe lucratorul existent."""
+	"""On UI, only local photo; file existence and date on the existing worker."""
 	n = _numeCache(ref)
 	if not n:
 		return ""
@@ -175,7 +197,7 @@ def _png(date):
 
 
 def _jpeg(date):
-	"""Citeste segmentele pana la scanare; decoderul nativ primeste doar imagini mici."""
+	"""Reads segments until scan; native decoder receives only small images."""
 	poz, dim = 2, None
 	while poz + 2 <= len(date):
 		if date[poz] != 255:
@@ -212,7 +234,7 @@ def _jpeg(date):
 
 
 def verifica(date):
-	"""Extensia reala verificata, sau ValueError; nu ne bazam pe MIME ori extensia URL."""
+	"""Real verified extension, or ValueError; we do not rely on MIME or URL extension."""
 	if not isinstance(date, bytes) or len(date) > MAX_OCTETI:
 		raise ValueError("marime")
 	if date.startswith(_PNG):
@@ -251,8 +273,8 @@ def _liber(cale):
 
 
 def _curata():
-	"""Numai fisierele cache-ului propriu; nu atingem niciun dosar picon al omului. Cele mai vechi pleaca numai cat discul
-	are sub prag liberi."""
+	"""Only own cache files; we do not touch any user picon folder. The oldest ones leave only while the disk has less
+	than threshold free."""
 	liber = _liber(dosar())
 	prag = LIBER_OCTETI if LIBER_OCTETI is not None else C.pragLiber(dosar())
 	if liber is None or liber >= prag:
@@ -263,7 +285,7 @@ def _curata():
 			st = f.stat(follow_symlinks=False)
 			fisiere.append((st.st_mtime, st.st_size, f.path))
 	fisiere.sort()
-	for _ora, marime, cale in fisiere[:-1]:      # cea mai noua (sigla de acum) ramane
+	for _ora, marime, cale in fisiere[:-1]:      # The newest one (current logo) remains.
 		if liber >= prag:
 			break
 		os.unlink(cale)
@@ -275,7 +297,7 @@ def _curata():
 
 
 def descarcaSigla(s, adresa, antete=None):
-	"""Aceeasi cerere pentru cache si piconuri: antetele canalului au prioritate."""
+	"""Same request for cache and picons: channel headers have priority."""
 	return _citeste(adresa, dict(C.anteteSursa(s), **C.anteteCurate(antete)))
 
 
@@ -329,7 +351,7 @@ def _dinDisc(sid, cheie):
 		s = I.sursa(sid)
 		if s is None:
 			return None
-		# Se retine numai metadatele siglelor, fara URL-urile fluxurilor si fara copii ale playlistului.
+		# Only logo metadata is retained, without stream URLs and without playlist copies.
 		catalog = {}
 		for c in I.citesteCanale(sid)[:I.MAX_CANALE]:
 			if isinstance(c, list) and len(c) > 4 and isinstance(c[4], dict) and c[4].get("logo"):
@@ -337,6 +359,53 @@ def _dinDisc(sid, cheie):
 		_catalog = (marca, s, catalog)
 	c = _catalog[2].get(cheie)
 	return (_catalog[1], c) if c is not None else None
+
+
+def _logoSamsung(ident):
+	"""One bounded catalog per day, with a shorter retry after a failed fetch."""
+	global _samsung
+	acum = time.monotonic()
+	if _samsung is None or acum >= _samsung[0]:
+		import gzip
+		import io
+		_samsung = (acum + REINCEARCA_S, _samsung[1] if _samsung else {})
+		date = C.descarca(_CATALOG_SAMSUNG, maxim=MAX_OCTETI, termen=TERMEN_S, total=TERMEN_TOTAL_S)
+		with gzip.GzipFile(fileobj=io.BytesIO(date)) as f:
+			date = f.read(8 * 1024 * 1024 + 1)
+		if len(date) > 8 * 1024 * 1024:
+			return None
+		sigle = {}
+		for regiune in json.loads(date).get("regions", {}).values():
+			for cod, canal in regiune.get("channels", {}).items():
+				url = canal.get("logo")
+				if isinstance(url, str) and url.startswith("https://"):
+					sigle[cod.upper()] = url
+		_samsung = (acum + 86400, sigle)
+	return _samsung[1].get(ident)
+
+
+def _aducePublic(n, sursa, ident):
+	"""Fit public artwork to the native list's 256 KiB and 512 px limits."""
+	import io
+	from PIL import Image
+	url = ("https://images.pluto.tv/channels/%s/colorLogoPNG.png" % ident
+		if sursa == "pluto" else _logoSamsung(ident))
+	if not url:
+		return False
+	date = C.descarca(url, maxim=6 * 1024 * 1024, termen=TERMEN_S, total=TERMEN_TOTAL_S)
+	with Image.open(io.BytesIO(date), formats=("PNG", "JPEG")) as img:
+		if max(img.size) > 2048:
+			return False
+		mic = img.convert("RGBA")
+		mic.thumbnail((240, 240))
+		buf = io.BytesIO()
+		mic.save(buf, format="PNG")
+	date = buf.getvalue()
+	cale = os.path.join(dosar(), n + verifica(date))
+	os.makedirs(dosar(), mode=0o700, exist_ok=True)
+	I._scrie(cale, date, 0o600)
+	_curata()
+	return True
 
 
 def _bucla():
@@ -349,18 +418,23 @@ def _bucla():
 			cheie, lucrare = _coada.popitem(last=False)
 		reusit = False
 		try:
-			if lucrare[0] == "local":
+			if lucrare[0] in ("local", "public"):
 				ref = lucrare[1]
+				n = _numeCache(ref)
+				public = _public(ref)
+				if lucrare[0] == "public" and not (activ() and _aducePublic(n, *public)):
+					continue
 				cale = cauta(ref)
 				mtime = os.stat(cale).st_mtime if cale else 0
-				n = _numeCache(ref)
 				with _lacat:
 					vechi = _locale.get(n)
 					_locale[n] = (time.monotonic(), cale, mtime)
 					while len(_locale) > MAX_LOCALE:
 						_locale.popitem(last=False)
-					if vechi is None or vechi[1] != cale:
+					if vechi is None or vechi[1] != cale or lucrare[0] == "public":
 						_generatie += 1
+				if public and lucrare[0] == "local" and activ() and (not cale or time.time() - mtime >= VALABIL_S):
+					_pune(n, ("public", ref))
 				reusit = True
 			elif lucrare[0] == "dvbi":
 				from Components import HdsDvbIDate as D
@@ -373,7 +447,7 @@ def _bucla():
 				if date:
 					reusit = bool(_aduce(*date))
 		except Exception:
-			# Nici URL-uri, nici antete sau exceptii care pot contine parola in jurnal.
+			# Neither URLs, nor headers or exceptions that may contain password in the log.
 			pass
 		finally:
 			with _lacat:
@@ -406,7 +480,7 @@ def _pune(cheie, lucrare):
 	with _lacat:
 		if cheie in _coada:
 			if lucrare[0] == "canal":
-				_coada[cheie] = lucrare  # o sursa editata repede lasa in coada ultima adresa, nu pe cea veche
+				_coada[cheie] = lucrare  # A quickly edited source leaves the last address in the queue, not the old one.
 			return
 		if time.monotonic() - _ratate.get(cheie, -REINCEARCA_S) < REINCEARCA_S:
 			return
@@ -422,8 +496,8 @@ def _pune(cheie, lucrare):
 
 
 def activ():
-	"""Da/Nu config.usage.hds_iptv_sigle (0.7.5, IPI; setup.xml hds_iptv_functii). Oprita: nicio sigla adusa din internet,
-	niciun fir pornit; siglele aduse deja raman in cache pana le inlocuieste altceva."""
+	"""Yes/No config.usage.hds_iptv_sigle (0.7.5, IPI; setup.xml hds_iptv_functii). Off: no logos fetched from the
+	internet, no thread started; existing logos remain in cache until replaced."""
 	try:
 		from Components.config import config
 		return bool(config.usage.hds_iptv_sigle.value)
@@ -432,7 +506,7 @@ def activ():
 
 
 def cere(s, canale):
-	"""Nu asteapta reteaua. Primele sigle sunt aduse pe rand; lista cere apoi viewportul."""
+	"""Does not wait for the network. First logos are fetched sequentially; the list then requests the viewport."""
 	if not activ():
 		return
 	if not isinstance(s, dict) or not re.match(r"^[0-9a-f]{8}$", str(s.get("id", ""))):
@@ -450,7 +524,7 @@ def cere(s, canale):
 
 
 def cereReferinte(refs):
-	"""Cel mult 64 de randuri vizibile; playlistul se citeste numai pe worker."""
+	"""Maximum 64 visible rows; playlist is read only on the worker."""
 	if not activ():
 		return
 	for ref in islice(refs, MAX_COADA):
@@ -465,5 +539,5 @@ def cereReferinte(refs):
 		p = _LOCAL.match(unquote(parti[10]).rstrip(":"))
 		if p:
 			_pune(_numeCache(ref), ("ref", p.group(1), p.group(2)))
-		elif parti[0] == "4097":
+		elif parti[0] == "4097" and not _public(ref):
 			_pune(_numeCache(ref), ("dvbi", str(ref)))

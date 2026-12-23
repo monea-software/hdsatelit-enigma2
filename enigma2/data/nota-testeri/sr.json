@@ -38,7 +38,7 @@
    {
     "titlu": "Koje podatke šalje prijemnik",
     "paragrafe": [
-     "Pri prijavi, prijemnik vam prikazuje šest vrsta podataka, sve фабричноoznačene, svaku sa svojim kratkim redom, a ispod njih oznaku „Šalji automatski svaki dan“ (vidi dole, kod automatskog slanja). Možete ukloniti oznaku sa bilo koje, pri prijavi ili kasnije, iz menija testera, pod „Podaci koje šaljem“, na prijemniku ili u veb interfejsu. Šalju se samo označene vrste."
+     "Pri prijavi, prijemnik vam prikazuje šest vrsta podataka, sve fabrički označene, svaku sa svojim kratkim redom, a ispod njih oznaku „Šalji automatski svaki dan“ (vidi dole, kod automatskog slanja). Možete ukloniti oznaku sa bilo koje, pri prijavi ili kasnije, iz menija testera, pod „Podaci koje šaljem“, na prijemniku ili u veb interfejsu. Šalju se samo označene vrste."
     ],
     "tabel": [
      [
@@ -76,7 +76,7 @@
     "paragrafe": [
      "Šta sadrže: nove dnevnike, zapisane kada je interfejs stao ili se neki ekran srušio. Od onih koje je zapisao sistem šalju se samo poslednji redovi dnevnika interfejsa i verzija; od srušenog ekrana, ime ekrana i trag greške. Šalju se i ostali dnevnici grešaka slike, koje prijemnik čuva posle ponovnog pokretanja: dnevnik ažuriranja (šta je instalirano i sa kojim rezultatom) i dnevnici dodataka (instalacija, ažurare, brisanje). Plus novi redovi čuvara prijemnika: kada se interfejs ponovo pokrenuo i zašto. Dnevnik sistema se ne šalje.",
      "Dnevnici se šalju timu sa lozinkama maskiranim sa ***. Mogu sadržati imena kanala, mrežne adrese, putanje datoteka i druge tehničke podatke prisutne u dnevniku. Ne pretpostavljaj da ceo tekst anoniman. Ne pišite lozinke ili lične podatke u porukama.",
-     "Koliko često: samo novi dnevnici od poslednjeg slanja. Uz automatsko slanje, prijemnik ih traži 5 minuta posle svakog pokretanja interfejsa (dakle i posle neočekivanog zaustavljanja ili neuspelog ažuriranja) i jednom dneвno, noću; inače, kada pritisnete „Pošalji sada“. Šalju se najviše 3 dnevnika dnevno. Koliko veliko: iz jednog dnevnika šalje se najviše poslednjih 64 KB teksta; paket obično ima 3-20 KB, komprimovano."
+     "Koliko često: samo novi dnevnici od poslednjeg slanja. Uz automatsko slanje, prijemnik ih traži 5 minuta posle svakog pokretanja interfejsa (dakle i posle neočekivanog zaustavljanja ili neuspelog ažuriranja) i jednom dnevno, noću; inače, kada pritisnete „Pošalji sada“. Šalju se najviše 3 dnevnika dnevno. Koliko veliko: iz jednog dnevnika šalje se najviše poslednjih 64 KB teksta; paket obično ima 3-20 KB, komprimovano."
     ]
    },
    {
@@ -99,7 +99,7 @@
     "titlu": "Korišćeni ekrani i funkcije",
     "paragrafe": [
      "Šta sadrže: koliko puta je otvoren svaki ekran prijemnika, po njegovom imenu u programu (na primer ChannelSelection, lista kanala; najviše 150 ekrana), koliko promena kanala i koliko snimanja je pokrenuto. Prijemnik ih broji samo dok ste prijavljeni. Ne šalje se koje kanale ste gledali, šta ste snimili niti imena datoteka.",
-     "Koliko često: jednom dneвno, uz automatsko slanje, ili kada pritisnete „Pošalji sada“; šalje se brojanje od poslednjeg slanja. Koliko veliko: 1-4 KB."
+     "Koliko često: jednom dnevno, uz automatsko slanje, ili kada pritisnete „Pošalji sada“; šalje se brojanje od poslednjeg slanja. Koliko veliko: 1-4 KB."
     ]
    },
    {
@@ -116,7 +116,7 @@
     "titlu": "Rezultati testova",
     "paragrafe": [
      "Šta sadrže: šta su pronašle probe prijemnika koje vi pokrećete iz menija testera, pod „Testovi prijemnika“, kada ih vaša slika ima: koje probe su radile, koje su uspele a koje nisu i zašto, koliko su trajale i izmerene vrednosti, sa modelom i verzijom slike. Server čuva samo poznata polja proba i zamenjuje znakom svaki tekst koji liči na MAC ili IP adresu.",
-     "Koliko često: kada vi pošaljete rezultate sa ekrana proba i, uz automatsko slanje, jednom dneвно, samo ako se rezultat poslednjeg pokretanja promenio od prethodnog slanja. Koliko veliko: najviše 128 KB.",
+     "Koliko često: kada vi pošaljete rezultate sa ekrana proba i, uz automatsko slanje, jednom dnevno, samo ako se rezultat poslednjeg pokretanja promenio od prethodnog slanja. Koliko veliko: najviše 128 KB.",
      "Čemu služe: da znamo šta radi a šta ne na svakom modelu prijemnika."
     ]
    },

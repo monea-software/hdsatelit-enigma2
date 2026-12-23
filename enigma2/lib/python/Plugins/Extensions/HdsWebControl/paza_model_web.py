@@ -2,48 +2,48 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# paza_model_web.py: „Paza de model” si diagnosticul pornirii in interfata web (HdsWebControl).
+# paza_model_web.py: "Model guard" and startup diagnostics in the web interface (HdsWebControl).
 #
-# Pe televizor: cand pornirea nu reuseste (alt receptor decat cel pentru care e construita imaginea, amprenta
-# necitita), interfata arata numai ecranul diagnosticului (Screens/HdsPazaModel.py). Aici: acelasi mesaj, in limba
-# receptorului, codurile de eroare (Components/HdsDiagnostic.py) cu ce inseamna, rugamintea de a ne trimite datele
-# (forumul, contact@hdsatelit.com), si pe orice receptor amprenta dupa care s-a dat verdictul fata de cea ceruta de
-# imagine (procesorul, placa, partitiile, tipul placii din driver si din eticheta), plus ce se arata numai informativ
-# (eticheta intreaga din memoria receptorului, versiunea placii din driver, arborele dispozitivului, tunerele). Ce se
-# citeste acum altfel decat la pornire se arata separat, sub „Citit acum”. Tot textul diagnosticului (si, numai cand
-# pornirea n-a reusit, sfarsitul jurnalelor, fara date personale) sta intr-o caseta cu butonul „Copiază tot” si se
-# poate deschide ca text simplu la /protection-model/text.
+# On TV: when startup fails (receiver other than the one the image is built for, fingerprint unread), the
+# interface shows only the diagnostic screen (Screens/HdsPazaModel.py). Here: same message, in the receiver's
+# language, error codes (Components/HdsDiagnostic.py) with their meaning, request to send us the data (forum,
+# contact@hdsatelit.com), and on any receiver the fingerprint based on which the verdict was given versus the
+# one required by the image (processor, board, partitions, board type from driver and label), plus what is shown
+# only informatively (full label from receiver memory, board version from driver, device tree, tuners). What is
+# read now differently than at startup is shown separately, under "Read now". All diagnostic text (and, only
+# when startup failed, the end of logs, without personal data) is in a box with a "Copy all" button and can
+# be opened as plain text at /protection-model/text.
 #
-# O SINGURA LOGICA: regulile, citirea si comparatia sunt in Components/HdsPazaModel.py; codurile, textul de copiat si
-# jurnalele in Components/HdsDiagnostic.py.
+# SINGLE LOGIC: rules, reading, and comparison are in Components/HdsPazaModel.py; codes, text to copy, and
+# logs in Components/HdsDiagnostic.py.
 #
-# Rute:
-#   GET /api/protection-model   verdictul, codurile, textele si amprenta (poarta comuna a HdsJsonResource)
-#   GET /protection-model       pagina, numai din reteaua locala si FARA asociere: pe alt receptor interfata de pe televizor
-#                         nu porneste, deci nu se poate asocia niciun browser; pagina numai citeste si nu arata nimic
-#                         secret (adresa MAC nu se citeste, jetonul nu apare).
-#   GET /protection-model/text  acelasi text ca in caseta, ca text simplu (aceleasi conditii)
-# Butonul „Copiază tot”: pe http://<ip> navigatorul nu da navigator.clipboard (nu e context sigur), deci caseta se
-# selecteaza si se copiaza cu execCommand("copy"); fara JavaScript textul ramane in caseta, de selectat de mana.
-# inPaza() e pentru panoul principal (plugin.py): pe alt receptor, in locul panoului se arata aceasta pagina. Citeste
-# numai regulile si verdictul garzii din RAM (fara amprenta), fiindca panoul il cheama la fiecare cerere.
+# Routes:
+#   GET /api/protection-model verdict, codes, texts, and fingerprint (common gate HdsJsonResource) GET
+#   /protection-model page, only from local network and WITHOUT association: on another receiver the TV interface does not
+#                         start, so no browser can be associated; page only reads and shows nothing secret (MAC address
+#                         is not read, token does not appear). GET /protection-model/text
+#   same text as in the box, as plain text (same conditions) "Copy all" button: on http://<ip>
+# the navigator does not provide navigator.clipboard (not a secure context), so the box is selected and copied
+# with execCommand("copy"); without JavaScript the text remains in the box, to be selected by hand. inPaza()
+# is for the main panel (plugin.py): on another receiver, instead of the panel, this page is shown. Reads only
+# guard rules and verdict from RAM (without fingerprint), because the panel calls it at every request.
 #
-# FIRUL: totul ruleaza pe firul enigma2; citirea amprentei inseamna cativa KiB din /proc si din antetul partitiei
-# deviceinfo (sub o milisecunda pe PC), numai pentru /protection-model si /api/protection-model. Jurnalele (cel mult 64 KiB din
-# fiecare, plus randurile nucleului) se citesc numai cand pornirea n-a reusit. Fisierul nu importa nimic din enigma2
-# la incarcare: probele de pe PC dau modulele lor (M, D) si receptorul lor fals (radacina).
+# THREAD: everything runs on thread enigma2; reading the fingerprint means a few KiB from /proc and the
+# deviceinfo partition header (under a millisecond on PC), only for /protection-model and /api/protection-model. Logs (at
+# most 64 KiB from each, plus kernel rows) are read only when startup failed. The file imports nothing from enigma2
+# on load: PC tests provide their own modules (M, D) and their fake receiver (root).
 
 import os
 import re
 
 try:
 	from html import escape as _escape
-except ImportError:  # Python 2 (probele vechi)
+except ImportError:  # Python 2 (old tests).
 	from cgi import escape as _escape
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -67,7 +67,7 @@ def _d(D=None):
 
 
 def _limba():
-	"""Codul limbii interfetei pentru <html lang> („ro”, „de” ...), „ro” daca nu se poate afla"""
+	"""Interface language code for <html lang> ("ro", "de" ...), "ro" if it cannot be determined."""
 	try:
 		from Components.Language import language
 		cod = (language.getLanguage() or "").split("_")[0].lower()
@@ -78,7 +78,7 @@ def _limba():
 
 
 def inPaza(M=None, radacina=None, cale_stare=None):
-	"""True pe alt receptor (sau cu amprenta necitita): panoul arata pagina aceasta"""
+	"""True on another receiver (or with unread fingerprint): panel shows this page"""
 	try:
 		return _m(M).inPaza(radacina, cale_stare)
 	except Exception as eroare:
@@ -95,9 +95,9 @@ def _verdict(M, radacina, cale_stare):
 
 
 def stare(M=None, radacina=None, cale_stare=None, D=None, v=None):
-	"""Pentru GET /api/protection-model si pentru pagina. Randurile amprentei vin din aceeasi sursa ca verdictul (fisierul
-	garzii de la pornire, cand exista); „acum” are ce se citeste acum altfel; „cod” si „coduri” sunt codurile
-	diagnosticului (Components/HdsDiagnostic.py)."""
+	"""For GET /api/protection-model and for the page. Fingerprint rows come from the same source as the verdict (boot
+	guard file, when it exists); "now" contains what is read differently now; "code" and "codes" are
+	diagnostic codes (Components/HdsDiagnostic.py)."""
 	M = _m(M)
 	D = _d(D)
 	if v is None:
@@ -107,19 +107,22 @@ def stare(M=None, radacina=None, cale_stare=None, D=None, v=None):
 	a_verdict = v.get("amprenta_verdict") or a
 	titlu, fraze, tehnice = M.mesajStare(v)
 	nep = dict((c, g) for c, _e, g in (v.get("nepotriviri") or []))
-	# un model neconfirmat (treapta a doua): ce difera, dar nu opreste nimic
+	# an unconfirmed model (second stage): what differs, but stops nothing
 	avert = dict((c, g) for c, _e, g in (v.get("avertismente") or []))
 	etichete = M.eticheteAmprenta()
 	amprenta = []
 	if v["stare"] != M.STARE_NU_SE_APLICA:
 		for cheie in M.CHEI_AMPRENTA:
 			if cheie == "emmc" and M.limiteEmmc(reguli) is None:
-				# memoria interna se verifica numai la modelele care au limite (V20 fata de V30)
+				# internal memory is checked only on models that have limits (V20 versus V30)
 				continue
 			gasit = nep[cheie] if cheie in nep else avert[cheie] if cheie in avert else M.valoareGasita(a_verdict, cheie)
+			info = v.get("partitii_informative") and cheie in ("kernel", "partitii")
+			if info and cheie == "kernel" and not gasit:
+				gasit = D.pozitiiDinTabela(a_verdict)
 			if not gasit:
 				gasit = _t("lipsește (nu se verifică)") if cheie == "eticheta" else _t("nu s-a putut citi")
-			amprenta.append({"cheie": cheie, "eticheta": etichete[cheie], "asteptat": M.asteptat_text(reguli, cheie),
+			amprenta.append({"cheie": cheie, "eticheta": etichete[cheie], "asteptat": "" if info else M.asteptat_text(reguli, cheie),
 				"gasit": gasit, "bun": cheie not in nep and cheie not in avert, "avertisment": cheie in avert,
 				"cod": D.codCheie(cheie, nep[cheie]) if cheie in nep else ""})
 	informativ = []
@@ -131,20 +134,20 @@ def stare(M=None, radacina=None, cale_stare=None, D=None, v=None):
 				(_t("Tunere"), ", ".join(a.get("tunere") or []))):
 			if valoare:
 				informativ.append({"eticheta": eticheta, "valoare": valoare})
-	# imaginea scrisa pe receptor, cand o actualizare prin pachete a adus alta versiune (0.6.2; versiunea de acum e in
-	# fraza de sus, din etc/image-version)
+	# image written to the receiver, when a package update brought another version (0.6.2; current version is in the
+	# sentence above, from etc/image-version)
 	if v.get("versiune_baza"):
 		informativ.append({"eticheta": _t("Imaginea de bază"), "valoare": "HD Satelit %s" % v["versiune_baza"]})
 	coduri = D.coduri(v, M)
-	# pornirea cu nucleul altui loc (Components/HdsDiagnostic.pornireAmestecata: numai citire, fara montare); drumul din meniu
-	# spre locul bun numai cand paza a trecut (cu paza oprita televizorul arata numai diagnosticul, iar panoul web nu se deschide)
+	# booting with another location's kernel (Components/HdsDiagnostic.pornireAmestecata: read-only, no mounting); menu path to the
+	# good location only when guard has passed (with guard disabled the TV shows only diagnostics, and the web panel does not open)
 	pa = D.pornireAmestecata(radacina) if v["stare"] != M.STARE_NU_SE_APLICA else None
 	meniu = v["stare"] == M.STARE_POTRIVIT
 	return {
 		"result": True,
 		"stare": v["stare"],
 		"treapta": v.get("treapta", 1),
-		# modelul confirmat (0.6.6: si V30, cu regulile inca in treapta a doua): fara nota "model neconfirmat"
+		# confirmed model (0.6.6: also V30, with rules still in second stage): without "unconfirmed model" note
 		"confirmat": bool(M.confirmat(reguli)) if v["stare"] != M.STARE_NU_SE_APLICA else True,
 		"sursa": v.get("sursa", "acum"),
 		"titlu": titlu,
@@ -171,7 +174,7 @@ def stare(M=None, radacina=None, cale_stare=None, D=None, v=None):
 
 
 def _adresaPagina(request):
-	"""http://<gazda>/protection-model din antetul Host al cererii (numai litere, cifre, . : - [ ]), sau "" """
+	"""http://<host>/protection-model from the Host header of the request (letters, digits, . : - [ ] only), or "" """
 	try:
 		gazda = request.getHeader(b"host")
 	except Exception:
@@ -185,9 +188,9 @@ def _adresaPagina(request):
 
 
 def diagnostic(M=None, radacina=None, cale_stare=None, D=None, adresa="", cu_jurnale=None, jurnale_=None):
-	"""(date pentru pagina, textul de copiat). Jurnalele intra numai pe receptorul oprit de paza (verdictul
-	„nepotrivit”: acolo nu se poate asocia niciun browser, deci /jurnale-* nu se deschid); in modul sigur si pe o
-	pornire buna ele raman in /crash-logs si /system-logs, cu asociere."""
+	"""(data for the page, text to copy). Logs enter only on the receiver stopped by the guard ("unsuitable"
+	verdict: no browser can be associated there, so /jurnals-* do not open); in safe mode and on a successful
+	boot they remain in /crash-logs and /system-logs, with association."""
 	M = _m(M)
 	D = _d(D)
 	v = _verdict(M, radacina, cale_stare)
@@ -204,10 +207,10 @@ def diagnostic(M=None, radacina=None, cale_stare=None, D=None, adresa="", cu_jur
 
 
 def rute(baza, resource, M=None, radacina=None, cale_stare=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	class StareResource(baza):
-		"""GET /api/protection-model: numai citire."""
+		"""GET /api/protection-model: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -216,7 +219,7 @@ def rute(baza, resource, M=None, radacina=None, cale_stare=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class PaginaResource(resource.Resource):
-		"""GET /protection-model: pagina „Paza de model”; GET /protection-model/text: textul simplu."""
+		"""GET /protection-model: "Model protection" page; GET /protection-model/text: plain text."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -237,7 +240,7 @@ def _local(request, P):
 
 
 def text(request, M=None, radacina=None, cale_stare=None):
-	"""GET /protection-model/text: textul diagnosticului ca text simplu (numai din reteaua locala)."""
+	"""GET /protection-model/text: diagnostic text as plain text (local network only)."""
 	from . import plugin as P
 	if not _local(request, P):
 		return _t("Acces permis doar din rețeaua locală.").encode("utf-8")
@@ -252,7 +255,7 @@ def text(request, M=None, radacina=None, cale_stare=None):
 
 
 def pagina(request, M=None, radacina=None, cale_stare=None):
-	"""Numai din reteaua locala (aceeasi verificare ca panoul), fara asociere."""
+	"""Local network only (same check as the panel), without association."""
 	from . import plugin as P
 	if not _local(request, P):
 		return _t("Acces permis doar din rețeaua locală.").encode("utf-8")
@@ -270,12 +273,12 @@ def _e(text):
 
 
 def _ev(text):
-	"""Ca _e, cu un loc de rupere dupa fiecare virgula (listele de partitii nu au spatii)"""
+	"""Like _e, with a break point after each comma (partition lists have no spaces)"""
 	return _e(text).replace(",", ",<wbr>")
 
 
 def _diagnostic(date):
-	"""Cardul diagnosticului: codurile cu ce inseamna, rugamintea, legaturile, caseta cu tot textul si butonul"""
+	"""Diagnostic card: codes with their meaning, request, links, box with all text and button"""
 	coduri = date.get("texte_coduri") or []
 	text = date.get("text") or ""
 	if not coduri and not text:
@@ -321,11 +324,11 @@ SCRIPT_COPIAZA = u"""<script>
 
 
 def pagina_text(stil, date, limba="ro"):
-	"""Pagina facuta pe receptor, cu datele scrise direct (se vede si fara JavaScript; scriptul face numai butonul
-	„Copiază tot”). Pe alt receptor („nepotrivit”) „/” da tot aceasta pagina, deci legatura spre panou nu se pune."""
+	"""Page made on the receiver, with data written directly (visible even without JavaScript; script only makes the "Copy
+	all" button). On another receiver ("unsuitable") "/" gives this page as well, so the link to the panel is not placed."""
 	clasa = {"nepotrivit": "rau", "potrivit": "bun"}.get(date.get("stare"), "neutru")
 	fraze = "".join(u"<p>%s</p>" % _e(f) for f in date.get("fraze") or [])
-	# pornirea cu nucleul altui loc: ce s-a intamplat si locul bun, primele; butonul duce la alegerea locului din /power
+	# booting with another location's kernel: what happened and the good location, the first ones; the button leads to location choice from /power
 	if date.get("pornire"):
 		fraze = u"".join(u"<p><b>%s</b></p>" % _e(f) for f in date["pornire"]) + fraze
 		if date.get("pornire_loc"):
@@ -373,7 +376,7 @@ def pagina_text(stil, date, limba="ro"):
 		"DIAGNOSTIC": diag,
 		"SCRIPT": SCRIPT_COPIAZA if 'id="copiaza"' in diag else u"",
 	}
-	# o singura trecere: un text venit de pe receptor (de exemplu eticheta) nu poate fi luat drept semn __X__
+	# single pass: a text coming from the receiver (e.g. label) cannot be mistaken for a __X__ token
 	return re.sub(r"__([A-Z]+(?:_[A-Z]+)*)__", lambda m: valori.get(m.group(1), m.group(0)), PAGINA)
 
 

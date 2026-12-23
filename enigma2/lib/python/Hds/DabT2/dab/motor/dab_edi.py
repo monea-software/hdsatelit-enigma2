@@ -29,10 +29,10 @@ if sys.version_info[0] < 3:                      # Python 2.7
     import binascii as _binascii
     _PY2 = True
     _B = bytearray
-    _GOL = bytearray()                           # b''.join nu primeste bytearray pe 2.7
+    _GOL = bytearray()                           # b''.join does not accept bytearray on 2.7
 
     def _felie(x):
-        return x                                 # memoryview pe 2.7 da siruri la index si bytes() pe el da text
+        return x                                 # memoryview on 2.7 gives strings at index and bytes() on it gives text
 
     def _din_octeti(b, _ordine='big'):
         return int(_binascii.hexlify(b) or b'0', 16)
@@ -41,8 +41,8 @@ if sys.version_info[0] < 3:                      # Python 2.7
         return _binascii.unhexlify('%0*x' % (2 * n, v)) if n else b''
 
     def _functie(m):
-        return getattr(m, '__func__', m)         # metodele nelegate de pe 2.7 sunt obiecte noi la fiecare acces
-    # „cel mai vechi pleaca" (next(iter(dict))) cere ordinea inserarii: dict o are pe 3.7+, pe 2.7 doar OrderedDict
+        return getattr(m, '__func__', m)         # unbound methods on 2.7 are new objects at each access
+    # "oldest goes" (next(iter(dict))) requires insertion order: dict has it on 3.7+, on 2.7 only OrderedDict
     _DictOrdonat = collections.OrderedDict
 else:
     _PY2 = False
@@ -66,7 +66,7 @@ for _i in range(256):
 
 
 def crc16_tabela(data, init=0xFFFF):
-    """CRC-CCITT (x^16+x^12+x^5+1), pe tabela; rezerva cand binascii lipseste."""
+    """CRC-CCITT (x^16+x^12+x^5+1), table-based; reserve when binascii is missing."""
     c = init
     t = _T1021
     for b in data:
@@ -82,29 +82,29 @@ if _PY2:
 
 
 try:
-    from binascii import crc_hqx as _crc_hqx     # acelasi polinom, fara reflexie, calculat in C
+    from binascii import crc_hqx as _crc_hqx     # same polynomial, no reflection, calculated in C
 
     def crc16_ccitt(data, init=0xFFFF):
         return _crc_hqx(data, init)
     CRC_IN_C = True
-except ImportError:                              # imagine fara binascii
+except ImportError:                              # image without binascii
     crc16_ccitt = crc16_tabela
     _crc_hqx = crc16_tabela
     CRC_IN_C = False
 
-# CRC-ul calculat peste date + CRC-ul lor complementat (big endian) da mereu 0x1D0F, si numai atunci: se verifica
-# dintr-un singur apel, fara felie separata si fara a citi cei doi octeti in Python
+# CRC calculated over data + their complemented CRC (big endian) always gives 0x1D0F, and only then: verified in a
+# single call, without separate slice and without reading the two bytes in Python
 CRC_REST = 0x1D0F
 
 _H = struct.Struct('>H')
 _I = struct.Struct('>I')
 _TAG = struct.Struct('>4sI')
-_TAG_INT = struct.Struct('>II')                  # numele tagului ca intreg (fara obiect bytes nou pe tag)
+_TAG_INT = struct.Struct('>II')                  # tag name as integer (without new bytes object on tag)
 _PF = struct.Struct('>2xHBHBHH')                 # pseq, findex(8+16), fcount(8+16), fec|addr|plen
 
 
 def crc_ok_ccitt(data):
-    """FIB, AU, AF: CRC-CCITT, init FFFF, complementat, pe ultimii 2 octeti."""
+    """FIB, AU, AF: CRC-CCITT, init FFFF, complemented, on the last 2 bytes."""
     n = len(data)
     if n <= 2:
         return False
@@ -120,7 +120,7 @@ for _i in range(256):
 
 
 def firecode_ok(sf):
-    """TS 102 563: G(x) = x^16+x^14+x^13+x^12+x^11+x^5+x^3+x^2+x+1, peste octetii 2..10."""
+    """TS 102 563: G(x) = x^16+x^14+x^13+x^12+x^11+x^5+x^3+x^2+x+1, over bytes 2..10."""
     if len(sf) < 11 or not any(sf[:11]):
         return False
     c = 0
@@ -132,12 +132,12 @@ def firecode_ok(sf):
 
 # ---------------------------------------------------------------- EDI: PF -> AF -> TAG
 class PFT(object):
-    """Reasamblarea fragmentelor PF (TS 102 821). Tine cel mult MAX pachete AF in lucru; cel mai vechi pleaca."""
+    """Reassembly of PF fragments (TS 102 821). Keeps at most MAX AF packets in progress; oldest goes."""
     MAX = 8
 
     def __init__(self):
-        self.buc = _DictOrdonat()     # pseq -> [fcount, gasite, parti], in ordinea sosirii
-        self.rele = 0                 # PF respinse (antet, CRC, marimi)
+        self.buc = _DictOrdonat()     # pseq -> [fcount, found, parts], in order of arrival
+        self.rele = 0                 # Rejected PFs (header, CRC, sizes)
         self.pierdute = 0             # AF incomplete aruncate
 
     def adauga(self, p):
@@ -168,7 +168,7 @@ class PFT(object):
         o += 2
         buc = self.buc
         if fcount == 1 and not fec:
-            # AF intr-un singur fragment: fara lista de parti; tabelul se atinge doar ca in drumul lung
+            # AF in a single fragment: no parts list; table is touched only as in the long path
             if pseq in buc:
                 del buc[pseq]
             elif len(buc) >= self.MAX:
@@ -189,21 +189,21 @@ class PFT(object):
             return None
         del buc[pseq]
         if fec and fcount > 1:
-            # Cu RS, octetii pachetului protejat sunt imprastiati pe fragmente: octetul j sta in fragmentul j mod Fcount
-            # (dovedit pe 7E 12567,8 V, NDR 239.229.96.x si 239.128.57/58.20: 893 de AF din 893 cu CRC bun; cu
-            # fragmentele lipite la rand CRC-ul nu iesea niciodata).
+            # With RS, protected packet bytes are scattered across fragments: byte j stays in fragment j mod Fcount (proven
+            # on 7E 12567,8 V, NDR 239.229.96.x and 239.128.57/58.20: 893 out of 893 AFs with good CRC; with
+            # fragments pasted in order the CRC never came out).
             total = sum(len(x) for x in parti)
             imprastiat = bytearray(total)
             try:
                 for i in range(fcount):
                     imprastiat[i::fcount] = parti[i]
-            except ValueError:            # marimi de fragmente care nu se potrivesc impartirii
+            except ValueError:            # fragment sizes that do not match division
                 self.rele += 1
                 return None
             date = _B(imprastiat)
         else:
             date = parti[0] if fcount == 1 else _GOL.join(parti)
-        if fec:                       # prin IP nu vin erori: se pastreaza doar octetii de date din fiecare bloc RS
+        if fec:                       # no errors come via IP: only data bytes from each RS block are kept
             if rsk == 0:
                 self.rele += 1
                 return None
@@ -215,7 +215,7 @@ class PFT(object):
 
 
 def af_taguri(af):
-    """AF -> {nume_tag: valoare}; primul tag cu un nume castiga. Nu verifica CRC (ca varianta veche)."""
+    """AF -> {nume_tag: value}; the first tag with a name wins. Does not verify CRC (like the old version)."""
     n = len(af)
     if n < 10 or af[0] != 0x41 or af[1] != 0x46:
         return None
@@ -234,7 +234,7 @@ def af_taguri(af):
 
 
 class DecodorEdi(object):
-    """Pachete EDI (PF sau AF) -> (fic, {subch: mst}); contoare pentru /stare."""
+    """EDI packets (PF or AF) -> (fic, {subch: mst}); counters for /status."""
 
     def __init__(self, verifica_crc_af=True):
         self.pft = PFT()
@@ -272,7 +272,7 @@ class DecodorEdi(object):
             capat = n
         sab = self._sablon
         if sab is not None and sab[0] == capat and sab[1](af) == sab[2]:
-            # aceleasi antete de tag in aceleasi locuri ca la cadrul trecut: pozitiile se iau din sablon (in C)
+            # same tag headers in same places as previous frame: positions are taken from template (in C)
             deti_a, deti_b, date, chei = sab[3], sab[4], sab[5], sab[6]
             if len(chei) > 1:
                 mst = dict(zip(chei, date(af)))
@@ -295,15 +295,15 @@ class DecodorEdi(object):
         return fic, mst
 
     def _taguri(self, af, capat):
-        """Parcurge tagurile (TS 102 693) si tine minte sablonul: unde incep antetele de tag si, pentru 'estN', primul
-        octet de date (SCID). Cadrul urmator cu exact aceiasi octeti in acele locuri are aceleasi pozitii."""
+        """Traverse tags (TS 102 693) and remember template: where tag headers start and, for 'estN', the first
+        data byte (SCID). Next frame with exactly same bytes in those places has same positions."""
         o = 10
         deti_a = -1
         deti_b = 0
         mst = {}
-        vazute = 0                                   # indicii 'estN' deja luati, ca biti intr-un intreg
+        vazute = 0                                   # 'estN' indices already taken, as bits in an integer
         un_tag = _TAG_INT.unpack_from
-        verif = [slice(0, 2), slice(8, 10)]          # 'AF', AR si PT (SEQ se schimba la fiecare cadru)
+        verif = [slice(0, 2), slice(8, 10)]          # 'AF', AR and PT (SEQ changes every frame)
         felii = []
         chei = []
         while o + 8 <= capat:
@@ -311,7 +311,7 @@ class DecodorEdi(object):
             a = o + 8
             t = o
             o = a + ((biti + 7) >> 3)
-            if nume >> 8 == 0x657374:                # 'est' + index: primul tag cu un nume castiga
+            if nume >> 8 == 0x657374:                # 'est' + index: first tag with a name wins
                 verif.append(slice(t, a + 1))
                 bit = 1 << (nume & 0xFF)
                 if vazute & bit:
@@ -335,17 +335,17 @@ class DecodorEdi(object):
 
 
 def cadre_eti(pachete, dec=None):
-    """Din pachete EDI brute -> (fic, {subch: mst}) pentru fiecare cadru de 24 ms."""
+    """From raw EDI packets -> (fic, {subch: mst}) for each 24 ms frame."""
     if dec is None:
         dec = DecodorEdi()
-    if _functie(type(dec).adauga) is not _functie(DecodorEdi.adauga):     # decodor schimbat: se merge prin metoda lui
+    if _functie(type(dec).adauga) is not _functie(DecodorEdi.adauga):     # decoder changed: proceed via its method
         ad = dec.adauga
         for p in pachete:
             r = ad(p)
             if r is not None:
                 yield r
         return
-    pf = dec.pft.adauga                                     # la fel ca DecodorEdi.adauga, fara un apel in plus
+    pf = dec.pft.adauga                                     # same as DecodorEdi.add, without an extra call
     cadru = dec.cadru
     for p in pachete:
         if len(p) < 2 or p[1] != 0x46:
@@ -365,7 +365,7 @@ def cadre_eti(pachete, dec=None):
 if _PY2:
     _cadre_eti_3 = cadre_eti
 
-    def cadre_eti(pachete, dec=None):            # noqa: F811  (pachetele din surse sunt deja bytearray: fara copie)
+    def cadre_eti(pachete, dec=None):            # noqa: F811  (packets from sources are already bytearray: no copy)
         return _cadre_eti_3((p if type(p) is bytearray else bytearray(p) for p in pachete), dec)
 
     def _cu_bytearray(metoda):
@@ -374,13 +374,13 @@ if _PY2:
         f.__name__ = metoda.__name__
         return f
 
-    # intrarile publice primesc si str (probe, apeluri directe); ce vine din cadre_eti e deja bytearray
+    # public inputs also receive str (probes, direct calls); what comes from cadre_eti is already bytearray
     PFT.adauga = _cu_bytearray(PFT.__dict__['adauga'])
     DecodorEdi.cadru = _cu_bytearray(DecodorEdi.__dict__['cadru'])
     DecodorEdi.adauga = _cu_bytearray(DecodorEdi.__dict__['adauga'])
     _firecode_ok_3 = firecode_ok
 
-    def firecode_ok(sf):                         # noqa: F811  (DABPlus da deja bytearray: fara copie)
+    def firecode_ok(sf):                         # noqa: F811  (DABPlus already gives bytearray: no copy)
         return _firecode_ok_3(sf if type(sf) is bytearray else bytearray(sf))
 
 
@@ -390,31 +390,31 @@ EBU = {0x8A: 'ș', 0x9A: 'š', 0xE0: 'à',
        0x82: 'é', 0x91: 'ä', 0x99: 'ü', 0xD9: 'Ü'}
 
 
-# pe 2.7 literalele de mai sus sunt octeti UTF-8, iar unicode.translate vrea unicode
+# on 2.7 the literals above are UTF-8 bytes, and unicode.translate wants unicode
 _EBU_TABEL = dict((k, v.decode('utf-8') if isinstance(v, bytes) else v) for k, v in EBU.items())
 
 
 def eticheta(b):
-    # unele ansambluri (ERT, 39E) umplu cele 16 caractere cu 0x00 in loc de spatii: se taie si acestea.
-    # latin-1 da exact chr(x) pentru fiecare octet; translate pune literele EBU; totul intr-un singur apel in C
+    # some assemblies (ERT, 39E) fill the 16 characters with 0x00 instead of spaces: these are also trimmed.
+    # latin-1 gives exactly chr(x) for each byte; translate puts EBU letters; everything in a single call in C
     return bytes(b).decode('latin-1').translate(_EBU_TABEL).strip(' \x00')
 
 
 class Ansamblu(object):
-    """Starea ansamblului din FIG 0/2, 1/0, 1/1. FIB-urile deja aplicate fara efect se sar (tabel mic), iar un FIC
-    intreg deja vazut fara nicio schimbare de atunci se sare dintr-o singura cautare (FIC-ul se repeta prin rotatia
-    figurilor; cand ansamblul se schimba, ambele tabele se golesc si totul se decodeaza din nou)."""
+    """Assembly state from FIG 0/2, 1/0, 1/1. FIBs already applied without effect are skipped (small table), and an
+    entire FIC already seen without any change since then is skipped in a single search (FIC repeats through figure
+    rotation; when assembly changes, both tables are cleared and everything is decoded again)."""
     CACHE = 1024
     CACHE_FIC = 512
 
     def __init__(self):
         self.nume = ''
         self.eid = None
-        self.posturi = {}          # sid -> {'nume', 'subch', 'ascty'}
-        self.subcanale = {}        # subch -> kbit/s (din lungimea MST)
+        self.posturi = {}          # sid -> {'name', 'subch', 'ascty'}
+        self.subcanale = {}        # subch -> kbit/s (from MST length)
         self._stiute = set()
         self._fic_stiute = set()
-        self.schimbari = 0         # creste la fiecare schimbare de stare (releul reface lista doar atunci)
+        self.schimbari = 0         # increases at every state change (relay remakes list only then)
 
     def fic(self, fic):
         if type(fic) is not bytes:
@@ -426,7 +426,7 @@ class Ansamblu(object):
         fib = self.fib
         for i in range(0, len(fic), 32):
             fib(fic[i:i + 32])
-        if self.schimbari == inainte:            # la o schimbare fib() a golit deja tabelul
+        if self.schimbari == inainte:            # at a fib() change it already cleared the table
             if len(st) >= self.CACHE_FIC:
                 st.clear()
             st.add(fic)
@@ -455,7 +455,7 @@ class Ansamblu(object):
         return p
 
     def _aplica(self, fib):
-        d = _B(fib[:30])                         # pe 3 bytes(bytes) e acelasi obiect; pe 2.7 bytearray (index = numar)
+        d = _B(fib[:30])                         # on 3 bytes(bytes) is the same object; on 2.7 bytearray (index = number)
         o = 0
         while o < 30 and d[o] != 0xFF:
             tip, lung = d[o] >> 5, d[o] & 0x1F
@@ -508,7 +508,7 @@ FREC = {32000: 5, 16000: 8, 48000: 3, 24000: 6}
 
 
 class Biti(object):
-    """Scriere pe biti (folosita doar la antete mici, nu pe date)."""
+    """Bit writing (used only for small headers, not on data)."""
 
     def __init__(self):
         self.v = 0
@@ -531,7 +531,7 @@ class Biti(object):
 
 
 def _antet_latm(rata_core, canale):
-    """Primii 45 de biti ai AudioMuxElement (StreamMuxConfig inclus), ca intreg."""
+    """First 45 bits of AudioMuxElement (StreamMuxConfig included), as integer."""
     v = 0
     for val, n in ((0, 1), (0, 1), (1, 1), (0, 6), (0, 4), (0, 3),     # useSameStreamMux, audioMuxVersion,
                    (2, 5), (FREC[rata_core], 4), (canale, 4),          # allStreamsSameTimeFraming, subframes
@@ -546,16 +546,16 @@ _ANTETE = {}
 
 
 def loas(au, rata_core, canale):
-    """AU AAC -> cadru LOAS (AudioSyncStream). Antetul LATM are 45 de biti, deci AU nu cade pe octet intreg:
-    se lipeste o singura data printr-un int mare (shift), fara bucla pe octeti."""
+    """AU AAC -> LOAS frame (AudioSyncStream). LATM header has 45 bits, so AU does not fall on whole
+    byte: it is pasted once via a large int (shift), without byte loop."""
     h = _ANTETE.get((rata_core, canale))
     if h is None:
         h = _ANTETE[(rata_core, canale)] = _antet_latm(rata_core, canale)
     n = len(au)
     k, r = divmod(n, 255)
-    m = k + 1 + n                                   # PayloadLengthInfo + payload, in octeti
-    lung = m + 6                                    # 45 + 8m biti, completat la octet (+3)
-    lungime = (((1 << (8 * k)) - 1) << 8) | r       # k x 0xFF, apoi restul
+    m = k + 1 + n                                   # PayloadLengthInfo + payload, in bytes
+    lung = m + 6                                    # 45 + 8m bits, byte-padded (+3)
+    lungime = (((1 << (8 * k)) - 1) << 8) | r       # k x 0xFF, then the rest
     v = (((((0x56E0 | ((lung >> 8) & 0x1F)) << 8) | (lung & 0xFF)) << 45 | h) << (8 * (k + 1))) | lungime
     v = ((v << (8 * n)) | _din_octeti(au, 'big')) << 3
     return _in_octeti(v, lung + 3, 'big')
@@ -572,14 +572,14 @@ class DABPlus(object):
         self.au_bune = self.au_rele = 0
         self.info = None
         self._cheie_info = None
-        self.superframes = 0             # superframe-uri gasite (firecode bun), si cu toate AU stricate
-        self.indici = []                 # pozitiile in superframe ale AU din ultima iesire (pentru timpul lor)
-        # 0.7.4: AU-urile brute (fara CRC si fara LOAS) ale ultimei iesiri, in aceeasi ordine, numai cand le cere cineva
-        # (decodarea in software, Hds/DabT2/sunet_software.py, pe placile care nu stiu cadrele de 960)
+        self.superframes = 0             # superframes found (good firecode), and with all AUs broken
+        self.indici = []                 # positions in superframe of AUs from last output (for their time)
+        # 0.7.4: raw AUs (without CRC and without LOAS) of last output, in same order, only when someone asks for them
+        # (software decoding, Hds/DabT2/sunet_software.py, on boards that do not know 960 frames)
         self.cu_brute = False
         self.brute = []
-        # 0.8.0: PAD-ul (textul si imaginile postului) din elementul DSE de la inceputul fiecarui AU bun; None = nimic
-        # (iesirea ramane aceeasi octet cu octet). Obiectul are din_au(au) (pad.DecodorPad).
+        # 0.8.0: PAD (channel text and images) from the DSE element at the beginning of each good AU; None = nothing (the
+        # output remains the same byte by byte). The object has din_au(au) (pad.DecodorPad).
         self.pad = None
 
     def adauga(self, mst):
@@ -589,7 +589,7 @@ class DABPlus(object):
             return []
         sf = _GOL.join(c)
         if not firecode_ok(sf):
-            c.popleft()                  # cauta inceputul superframe-ului, cadru cu cadru
+            c.popleft()                  # search for superframe beginning, frame by frame
             return []
         c.clear()
         self.superframes += 1
@@ -604,7 +604,7 @@ class DABPlus(object):
         tot = nb * 8
         for i in range(num - 1):
             st.append((biti >> (tot - 12 * (i + 1))) & 0xFFF)
-        st.append(capat)                 # ultima AU se termina la capatul datelor (fara paritatea RS)
+        st.append(capat)                 # last AU ends at data end (without RS parity)
         rata = (48000 if dac else 32000) // (2 if sbr else 1)
         cheie = (dac, sbr, chm, ps, num)
         if cheie != self._cheie_info:
@@ -631,12 +631,12 @@ class DABPlus(object):
             if self.pad is not None:
                 try:
                     self.pad.din_au(au[:la - 2])
-                except Exception:                        # PAD stricat: sunetul nu are voie sa sufere
+                except Exception:                        # broken PAD: audio must not suffer
                     pass
         return iesire
 
 
-# ---------------------------------------------------------------- sunetul unui post intr-un TS (redare prin placa)
+# ---------------------------------------------------------------- sound of a channel in a TS (playback via card)
 _T32 = []
 for _i in range(256):
     _c = _i << 24
@@ -646,7 +646,7 @@ for _i in range(256):
 
 
 def crc32_mpeg(date):
-    """CRC-32 MPEG-2 (polinom 0x04C11DB7, pornire 0xFFFFFFFF, fara inversare): sfarsitul sectiunilor PSI."""
+    """CRC-32 MPEG-2 (polynomial 0x04C11DB7, start 0xFFFFFFFF, no inversion): end of PSI sections."""
     c = 0xFFFFFFFF
     for b in bytearray(date):
         c = ((c << 8) & 0xFFFFFFFF) ^ _T32[((c >> 24) ^ b) & 0xFF]
@@ -654,25 +654,25 @@ def crc32_mpeg(date):
 
 
 class TsAudio(object):
-    """Cadrele de sunet ale unui post (LOAS la DAB+, MP2 la DAB) intr-un TS cu un singur program, pentru redarea prin
-    demultiplexorul si decodorul placii (referinta tip 1 cu cale http, imaginea HDSatelit): PAT cu programul = SID-ul
-    postului, PMT cu un singur flux (stream_type 0x11 = AAC in LATM/LOAS, 0x03 = MPEG audio), un PES pe cadru cu PTS,
-    PCR pe PID-ul sunetului (PCR_INAINTE_90K inaintea PTS-ului). PAT si PMT se repeta la TABELE_90K; ultimul pachet
-    al unui PES se completeaza cu umplutura in campul de adaptare. Contorii de continuitate sunt ai fluxului: un client
-    care intra din mers vede un salt, ca la orice canal. pachete([(cadru, pts_90k), ...]) -> octetii TS."""
+    """Sound frames of a channel (LOAS for DAB+, MP2 for DAB) in a TS with a single program, for playback via the
+    card's demux and decoder (reference type 1 with http path, image HDSatelit): PAT with the program = channel
+    SID, PMT with a single stream (stream_type 0x11 = AAC in LATM/LOAS, 0x03 = MPEG audio), one PES per frame
+    with PTS, PCR on the sound PID (PCR_INAINTE_90K before the PTS). PAT and PMT repeat at TABELE_90K; the last
+    packet of a PES is padded in the adaptation field. Continuity counters belong to the stream: a client entering
+    mid-stream sees a jump, like on any channel. packets([(frame, pts_90k), ...]) -> TS bytes."""
     PID_PMT = 0x100
     PID_SUNET = 0x101
     TABELE_90K = 22500                # 250 ms
-    PCR_INAINTE_90K = 45000           # 0,5 s: cat tine decodorul in memorie inainte de redare
+    PCR_INAINTE_90K = 45000           # 0.5 s: how long the decoder keeps in memory before playback
     PTS_START = 90000
-    CIF_90K = 2160                    # 24 ms, un cadru CIF (DAB, MP2)
+    CIF_90K = 2160                    # 24 ms, one CIF frame (DAB, MP2)
     MASCA_33 = (1 << 33) - 1
 
     def __init__(self, sid, aac=True, tsid=1, versiune=0):
         self.sid = (int(sid) & 0xFFFF) or 1
         self.tip = 0x11 if aac else 0x03
-        # versiunea PMT-ului: alt fel de sunet pe aceeasi cheie (placa <-> decodat in software) vine cu versiunea
-        # urmatoare, ca enigma2 sa citeasca PMT-ul din nou si sa schimbe decodorul
+        # PMT version: different audio type on the same key (board <-> software decoded) comes with the
+        # next version, so enigma2 re-reads the PMT and switches the decoder
         self.versiune = int(versiune) & 31
         self.cc = {0: 0, self.PID_PMT: 0, self.PID_SUNET: 0}
         self._tabele_la = None
@@ -682,7 +682,7 @@ class TsAudio(object):
         pmt += bytearray(struct.pack('>BHH', self.tip, 0xE000 | self.PID_SUNET, 0xF000))
         self._pmt = self._sectiune(0x02, self.sid, pmt, self.versiune)
         self.pes = 0
-        self.pts = None                   # PTS-ul ultimului cadru pus (releul trimite TS-ul in ritmul lui)
+        self.pts = None                   # PTS of the last frame placed (the relay sends the TS at its own pace)
 
     @staticmethod
     def _sectiune(tid, ext, corp, versiune=0):
@@ -749,16 +749,16 @@ class TsAudio(object):
         return bytes(iesire)
 
     def cif(self, cadru):
-        """DAB (MP2): un cadru CIF de 24 ms, cu PTS-ul lui (numarat de la primul cadru vazut de acest TS)."""
+        """DAB (MP2): a 24 ms CIF frame, with its PTS (counted from the first frame seen by this TS)."""
         pts = self.PTS_START + self._cif * self.CIF_90K
         self._cif += 1
         return self.pachete([(cadru, pts)])
 
 
 def cadre_cu_pts(d, iesire):
-    """DABPlus dupa adauga(): cadrele LOAS iesite, fiecare cu PTS-ul lui in 90 kHz. Un superframe tine 120 ms si se
-    imparte egal la AU; PTS-ul vine din numarul superframe-ului si pozitia AU in el, deci un superframe sau o AU
-    stricata (sarita) lasa gol in timp si nu muta ce urmeaza. -> [(cadru, pts)]"""
+    """DABPlus after add(): LOAS frames output, each with its PTS in 90 kHz. A superframe lasts 120 ms and is divided equally
+    into AUs; the PTS comes from the superframe number and the AU position within it, so a broken (skipped) superframe
+    or AU leaves a time gap and does not shift what follows. -> [(frame, pts)]"""
     if not iesire or not d.info:
         return []
     pas = 10800 // d.info['au_pe_superframe']
@@ -766,7 +766,7 @@ def cadre_cu_pts(d, iesire):
     return [(cadru, baza + (d.indici[k] if k < len(d.indici) else k) * pas) for k, cadru in enumerate(iesire)]
 
 
-# ---------------------------------------------------------------- unelte
+# ---------------------------------------------------------------- tools
 def pachete_din_fisier(f):
     with open(f, 'rb') as fis:
         d = fis.read()

@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Pictograma codului meteo din tema, apoi imaginea reala a prognozei sursei."""
+"""Weather code icon from theme, then real forecast image from source."""
 import os
 import re
 from Components.Renderer.HdsRandatoareStraine import NitroPiconUni
@@ -8,8 +8,8 @@ from Tools.Directories import fileExists
 
 
 class YWeatherPicon(NitroPiconUni):
-	# Atributul path din tema; gol = dosarul din 0.8.0. O cale relativa se cauta intai in tema curenta, apoi in
-	# locurile in care temele si pluginurile de vreme au pus pictogramele pana la 0.8.0 (pluginurile, stickul, discul).
+	# Path attribute from theme; empty = folder from 0.8.0. A relative path is searched first in the
+	# current theme, then in places where themes and weather plugins put icons until 0.8.0 (plugins, stick, disk).
 	DOSAR_IMPLICIT = "piconYWeather"
 	LOCURI_VECHI = (
 		"/usr/lib/enigma2/python/Plugins/Extensions/iSkin/Weather",
@@ -26,7 +26,7 @@ class YWeatherPicon(NitroPiconUni):
 		self._icon_folder = ""
 
 	def applySkin(self, desktop, parent):
-		# NitroPiconUni scoate atributul path din lista; il pastram intai, asa cum e scris in tema
+		# NitroPiconUni removes path attribute from list; we keep it first, as written in the theme.
 		for a, v in self.skinAttributes or []:
 			if a == "path":
 				self._icon_folder = v
@@ -45,7 +45,7 @@ class YWeatherPicon(NitroPiconUni):
 				from Tools.Directories import resolveFilename, SCOPE_CURRENT_SKIN
 				cai.append(os.path.join(resolveFilename(SCOPE_CURRENT_SKIN, dosar), cod + ".png"))
 			except Exception:
-				# fara tema curenta raman locurile vechi; randatorul nu are voie sa arunce in changed()
+				# without current theme, old places remain; renderer must not throw in changed().
 				pass
 			cai.extend("%s/%s/%s.png" % (loc, dosar, cod) for loc in self.LOCURI_VECHI)
 		for cale in cai:

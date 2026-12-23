@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Indexul de nume al radioului extern, pe o fotografie fara obiecte GUI."""
+"""External radio name index, on a snapshot without GUI objects."""
 import hashlib
 import threading
 import builtins
@@ -44,9 +44,9 @@ def adapteaza(modul, ceas=None, fir=None):
 	revizie = [0]
 	stari = []
 	chei = ('bouquet_picon_name_map', 'bouquet_service_map')
-	# O singura fotografie pentru toate ecranele; asteptarea pornirii este
-	# finita (5 s), cu cel mult o incercare la 100 ms si un singur fir activ.
-	# Timerul cozii si publicarea folosesc aceeasi alarma, inclusiv la esec.
+	# A single snapshot for all screens; boot wait is finite (5 s),
+	# with at most one attempt at 100 ms and a single active thread. Queue
+	# timer and publishing use the same alarm, including on failure.
 	timer = ceas()
 	alarma = SimpleNamespace(callback=[], start=timer.start, stop=timer.stop)
 	coada = CoadaPornire(1, 1, .1, 5., fabrica_ceas=lambda: alarma)
@@ -60,8 +60,8 @@ def adapteaza(modul, ceas=None, fir=None):
 		s['stare'] = 'esec'
 		s['eroare'] = eroare
 		if curent(s):
-			# Pastreaza dictionarele disponibile inaintea cererii. Valorile
-			# goale raman un substitut pentru apelant, nu un index reusit.
+			# Keep dictionaries available before request. Empty values
+			# remain a substitute for the caller, not a successful index.
 			for i, k in enumerate(chei):
 				if s['vechi'][i] is not None:
 					setattr(s['owner'], k, s['vechi'][i])
@@ -92,7 +92,7 @@ def adapteaza(modul, ceas=None, fir=None):
 		s['stare'] = 'inchis'
 		desprinde(s)
 		stari.remove(s)
-		# Un fir deja pornit nu este asteptat sau ucis de interfata.
+		# An already started thread is not waited for or killed by the interface.
 		if not stari and activ[0] is None:
 			try:
 				timer.stop()
@@ -135,8 +135,8 @@ def adapteaza(modul, ceas=None, fir=None):
 			if abandonat(job):
 				job['anulat'] = True
 				coada.anuleaza(job['fir'])
-			# Fotografia poate fi gata chiar inainte de finally-ul FEP.
-			# Eliberarea locului se confirma inaintea urmatoarei admiteri.
+			# Snapshot may be ready even before FEP finally.
+			# Space release is confirmed before the next admission.
 			if job['gata'] and not job['fir'].is_alive():
 				activ[0] = None
 				for s, g in job['clienti']:
@@ -168,7 +168,7 @@ def adapteaza(modul, ceas=None, fir=None):
 
 	def pas():
 		try:
-			# Anularile/invaliderile sunt vazute inaintea urmatoarei admiteri.
+			# Cancellations/invalidations are seen before the next admission.
 			publica()
 			for callback in alarma.callback:
 				callback()

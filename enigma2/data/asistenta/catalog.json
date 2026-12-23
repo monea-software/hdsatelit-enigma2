@@ -194,6 +194,13 @@
       "args": []
     },
     {
+      "op": "jurnal-modul",
+      "grup": "Jurnale",
+      "fel": "control",
+      "text": "pornește temporar jurnalul pentru canalul curent și repornește modulul de acces la începutul și la sfârșitul probei",
+      "args": []
+    },
+    {
       "op": "flux",
       "grup": "Semnal",
       "fel": "citire",
@@ -250,9 +257,10 @@
       "op": "instaleaza",
       "grup": "Control",
       "fel": "control",
-      "text": "instalează un pachet din sursele configurate ale receptorului",
+      "text": "instalează sau reinstalează un pachet din sursele configurate ale receptorului",
       "args": [
-        {"nume": "pachet", "tipar": "^[^\\x00-\\x20\\x7f]+\\Z", "cerut": true, "max_semne": 1024}
+        {"nume": "pachet", "tipar": "^[^\\x00-\\x20\\x7f]+\\Z", "cerut": true, "max_semne": 1024},
+        {"nume": "mod", "tipar": "^reinstaleaza\\Z", "cerut": false}
       ]
     },
     {

@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Distribuie copiile native pe firul UI, cu cursoare independente si memorie marginita."""
+"""Distribute native copies on UI thread, with independent cursors and limited memory."""
 from collections import deque
 import time
 
@@ -37,9 +37,9 @@ class Punte:
 				s['meta'] = {k: v for k, v in d.items() if k not in ('date', 'salt')}
 			if isinstance(d, dict) and (d.get('date') or d.get('salt') or d.get('cedat')):
 				s['secventa'] += 1
-				s['date'].append((s['secventa'], dict(d, date=d.get('date', b'')[:65536])))
+				s['date'].append((s['secventa'], dict(d, date=d.get('date', b'')[:524288])))
 		curse = s['clienti']
-		# Un cititor nou incepe cu cea mai recenta copie, fara istoric de la alt canal.
+		# A new reader starts with the most recent copy, without history from another channel.
 		poz = curse.get(consumator, (s['secventa'] - 1, acum))[0]
 		rez = dict(s['meta'])
 		for n, d in s['date']:
@@ -55,7 +55,7 @@ class Punte:
 		return rez
 
 	def elibereaza(self, info, consumator):
-		"""Ultimul client poate inchide copia nativa; ceilalti isi pastreaza datele."""
+		"""The last client can close the native copy; others keep their data."""
 		identitate = str(getattr(info, 'this', id(info)))
 		ocupat = False
 		for k, s in list(self.surse.items()):

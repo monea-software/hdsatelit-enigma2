@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""MENU dintr-o eroare de acordare inchide mesajul si ajunge la meniul principal."""
+"""MENU from a tuning error closes the message and reaches the main menu."""
 
 
 def leaga(ecran):
@@ -26,8 +26,8 @@ def deschide(ecran):
 				from Tools.HdsRezultatDialog import apeleaza
 				apeleaza(callback, valori)
 		finally:
-			# Session inchide intai dialogul si readuce bara. O intrebare noua
-			# deschisa de callback isi pastreaza locul si raspunsurile.
+			# Session closes dialog first and brings back the bar. A new
+			# question opened by callback keeps its place and answers.
 			if session.current_dialog is bara:
 				bara.mainMenu()
 

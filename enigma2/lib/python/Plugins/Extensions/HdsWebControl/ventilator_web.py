@@ -2,15 +2,15 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# ventilator_web.py: pagina „Ventilatorul” din interfata web (HdsWebControl), perechea ecranului Screens/TempFanControl.py
-# (0.8.0, RW1). Cod propriu, scris de la zero.
+# ventilator_web.py: "Fan" page in the web interface (HdsWebControl), pair of the Screens/TempFanControl.py screen (0.8.0,
+# RW1). Custom code, written from scratch.
 #
-#   GET  /api/fan                 temperatura, turatia, ce are driverul, alegerile si alegerea de acum (numai citire)
-#   POST /api/fan-set?mod=..  alegerea (auto / maxim / pornit, cele pe care le are receptorul), salvata si
-#                                        scrisa pe loc (Components/HdsVentilator.seteaza)
-#   GET  /fan                     pagina; valorile se citesc din nou la 5 secunde
+#   GET /api/fan temperature, speed, driver status, choices and current choice (read-only) POST
+#   /api/fan-set?mode=.. choice (auto / max / on, those supported by the receiver), saved
+#                                        and written instantly (Components/HdsVentilator.set)
+#   GET /fan page; values are re-read every 5 seconds
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (V) si setarile lor.
+# The file imports nothing from enigma2 on load: PC tests provide their own module (V) and settings.
 
 
 def _t(text):
@@ -31,7 +31,7 @@ def _v(V=None):
 
 
 def stare(V=None):
-	"""Pentru GET /api/fan."""
+	"""For GET /api/fan."""
 	V = _v(V)
 	V.initConfig()
 	s = V.stare()
@@ -47,14 +47,14 @@ def stare(V=None):
 
 
 def seteaza(argumente, V=None, configfile=None, callback=None):
-	"""Pregateste POST /api/fan-set pe acelasi lucrator ca fotografia."""
+	"""Prepares POST /api/fan-set on the same worker as the photo."""
 	V = _v(V)
 	V.initConfig()
 	return V.seteazaFundal(argumente.get("mod", ""), callback, configfile=configfile)
 
 
 def rute(baza, resource, V=None, configfile=None):
-	"""({nume: resursa de sub /api}, {nume: resursa pagina}); `baza` e HdsJsonResource din plugin.py."""
+	"""({name: resource under /api}, {name: page resource}); `baza` is HdsJsonResource from plugin.py."""
 
 	class Stare(baza):
 		def render_GET(self, request):
@@ -195,7 +195,7 @@ setInterval(citeste, 5000);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginii
+# ---------------------------------------------------------------- page translation
 
 def N_(text):
 	return text
@@ -225,7 +225,7 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:

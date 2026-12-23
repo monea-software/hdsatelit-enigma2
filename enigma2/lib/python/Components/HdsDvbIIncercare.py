@@ -2,27 +2,27 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsDvbIIncercare: incearca din casa omului fluxul de internet al unui canal DVB-I si spune ce s-a intamplat, ca
-# lista sa poata arata "merge de aici", "oprit pentru tara ta" (atunci VPN-ul ajuta) sau "adresa nu mai exista".
-# Se cere numai inceputul fluxului (manifestul DASH sau lista HLS), urmand redirectarile, cu un termen scurt.
-# Masurat pe listele germane reale: fara VPN raspund 403 dupa o redirectare 307, cu o adresa de Germania 200;
-# o adresa moarta din lista raspunde 404. Fara texte pentru om aici: ecranele aleg mesajul dupa stare.
+# HdsDvbIIncercare: tests the internet stream of a DVB-I channel from the user's home and reports what happened, so the
+# list can show "works from here", "blocked for your country" (then VPN helps) or "address no longer exists". Only the
+# beginning of the stream is requested (DASH manifest or HLS list), following redirects, with a short timeout. Measured
+# on real German lists: without VPN they respond 403 after a 307 redirect, with a German address 200; a dead address
+# from the list responds 404. No texts for the user here: screens choose the message based on status.
 #
-# EPG2 (0.7.7, asistenta 058499): in buchet intra numai canalele care pot merge (pluginul DVB-I). felScos spune dupa
-# adresa ce nu e canal deloc: lista "Freeview Australia" din registre da clipuri Vimeo de 30 s - 2 min
-# (player.vimeo.com/external/<nr>.mpd, MPD static cu lungime: pornesc, se termina, imaginea sta pe loc), iar mai multe
-# liste dau imaginea de proba DASH-IF (livesim.dashif.org). ascunsa spune ce stare a incercarii tine canalul afara din
-# buchet pana la urmatoarea incercare reusita; un canal neincercat intra.
+# EPG2 (0.7.7, support 058499): only channels that can work enter the bouquet (DVB-I plugin). felScos says by address
+# what is not a channel at all: "Freeview Australia" list from registers gives Vimeo clips of 30 s - 2
+# min (player.vimeo.com/external/<nr>.mpd, static MPD with length: they start, finish, image stays still), and several
+# lists give the DASH-IF test image (livesim.dashif.org). hidden says what test status keeps the channel out of the
+# bouquet until the next successful test; an untested channel enters.
 #
-# DRM1 (0.8.0, asistenta 327835, AS229, SF8008 Italia): 29 din 33 de canale ale listei grecesti AnixeTV
-# (spark3.smart-tv-data.com) sunt DASH criptate (ContentProtection cenc + Widevine + PlayReady in manifest); serverul
-# raspunde 206, dar GStreamer n-are decriptor (stream-error domain=1761 code=1), deci ele intrau in buchet ca bune.
-# Acum inceputul manifestului se citeste: un MPD cu ContentProtection (orice schema: urn:mpeg:dash:mp4protection:2011
-# "cenc" singur inseamna tot continut criptat, cheia vine numai printr-un sistem DRM) sau o lista HLS cu
-# EXT-X-KEY / EXT-X-SESSION-KEY METHOD=SAMPLE-AES(-CTR) si KEYFORMAT de DRM (Widevine, PlayReady, FairPlay, urn:uuid:)
-# da starea DRM, ascunsa din buchet ca celelalte stari care nu merg (canalul ramane in starea DVB-I si in pagina web,
-# cu motivul). AES-128 (HLS cu cheie simpla) merge cu GStreamer: ramane MERGE. Ce nu se poate citi ramane MERGE.
-# La HLS se citeste si lista media a primei variante, fara segmente video sau chei.
+# DRM1 (0.8.0, support 327835, AS229, SF8008 Italy): 29 from 33 of channels of the Greek list AnixeTV
+# (spark3.smart-tv-data.com) are encrypted DASH (ContentProtection cenc + Widevine + PlayReady in manifest); server responds
+# 206, but GStreamer lacks a decryptor (stream-error domain=1761 code=1), so they entered the bouquet as good. Now the
+# beginning of the manifest is read: an MPD with ContentProtection (any scheme: urn:mpeg:dash:mp4protection:2011 "cenc" alone
+# means all encrypted content, key comes only via a DRM system) or an HLS list with EXT-X-KEY / EXT-X-SESSION-KEY
+# METHOD=SAMPLE-AES(-CTR) and KEYFORMAT of DRM (Widevine, PlayReady, FairPlay, urn:uuid:) gives the DRM status, hidden from
+# the bouquet like other statuses that don't work (the channel remains in DVB-I status and on the web page, with the reason).
+# AES-128 (HLS with simple key) works with GStreamer: remains WORKS. What cannot be read remains WORKS. For HLS,
+# the media list of the first variant is also read, without video segments or keys.
 from __future__ import absolute_import, unicode_literals
 
 import re
@@ -43,28 +43,28 @@ MERGE = "merge"
 OPRIT_TARA = "oprit_tara"
 ADRESA_MOARTA = "adresa_moarta"
 NU_RASPUNDE = "nu_raspunde"
-DRM = "drm"    # DRM1: fluxul raspunde, dar e criptat cu DRM (receptorul n-are decriptor)
+DRM = "drm"    # DRM1: stream responds but is DRM encrypted (receiver lacks decryptor)
 
-# 403 si 451 = refuzat pentru adresa de unde vine cererea (blocarea pe tara); 401 cere cont, deci tot "nu de aici"
+# 403 and 451 = denied for the request origin (geo-blocking); 401 requires an account, so also "not from here"
 CODURI_TARA = (401, 403, 451)
 CODURI_MOARTA = (404, 410)
-# starile care tin canalul afara din buchet (EPG2). DVI2 (0.8.0, Eduard 26.11.2026 17:34-17:36, "nu ascunzi nimic"):
-# "oprit pentru tara" NU mai ascunde canalul, fiindca omul il poate porni cu VPN-ul; ramane in buchet cu eticheta lui
-# ("oprit în țara ta" sau "merge doar în <țara listei>": Components/ServiceList, pagina web). La fel DRM: canalul ramane,
-# cu eticheta "protejat (DRM)" si mesajul de la pornire (DRM1, HdsFilmRedare "Canal protejat (DRM)"); licenta lor e
-# PlayReady (DRM2): contra cost si numai pentru producatorii de receptoare, deci imaginea nu le poate reda (DRL0412A,
-# mesajul spune de ce: HdsFilmRedare.TXT_DRM_LICENTA).
+# states that keep the channel out of the bouquet (EPG2). DVI2 (0.8.0, Eduard 26.11.2026 17:34-17:36, "don't hide anything"):
+# "disabled for country" NO longer hides the channel, because the user can start it with a VPN; it remains in the bouquet with
+# its label ("disabled in your country" or "works only in <list country>": Components/ServiceList, web page). Same for DRM: the
+# channel remains, with the label "protected (DRM)" and the message at startup (DRM1, HdsFilmRedare "Protected channel
+# (DRM)"); their license is PlayReady (DRM2): paid and only for receiver manufacturers, so the image cannot play them (DRL0412A,
+# the message says why: HdsFilmRedare.TXT_DRM_LICENTA).
 STARI_ASCUNSE = (ADRESA_MOARTA, NU_RASPUNDE)
-# adresele care nu sunt canale (EPG2)
+# addresses that are not channels (EPG2)
 CLIP = "clip"
 PROBA = "proba"
-# inceputul unui manifest (DRM1: 16 KB, ca ContentProtection sa fie prins si dupa un antet lung); fluxul nu se descarca
+# start of a manifest (DRM1: 16 KB, to ensure ContentProtection is caught after a long header); stream is not downloaded
 CITITI = 16384
 
-# DRM1: un element ContentProtection (cu sau fara prefix de spatiu de nume) intr-un MPD
+# DRM1: a ContentProtection element (with or without namespace prefix) in an MPD
 _MPD = re.compile(r"<(?:[A-Za-z_][\w.-]*:)?MPD[\s>]")
 _PROTECTIE_DASH = re.compile(r"<(?:[A-Za-z_][\w.-]*:)?ContentProtection[\s/>]")
-# HLS: cheile cu SAMPLE-AES (FairPlay, Widevine, PlayReady); AES-128 e cheie simpla, pe care GStreamer o descifreaza
+# HLS: keys with SAMPLE-AES (FairPlay, Widevine, PlayReady); AES-128 is a simple key, which GStreamer decrypts
 _CHEIE_HLS = re.compile(r"^#EXT-X-(?:SESSION-)?KEY:(.*)$", re.M)
 _METODA = re.compile(r"(?:^|,)\s*METHOD\s*=\s*\"?([A-Za-z0-9-]+)", re.I)
 _FORMAT_CHEIE = re.compile(r"(?:^|,)\s*KEYFORMAT\s*=\s*\"([^\"]*)\"", re.I)
@@ -72,7 +72,7 @@ FORMATE_DRM_HLS = ("com.widevine", "com.microsoft.playready", "com.apple.streami
 
 
 def stareDinCod(cod):
-	"""starea pentru un cod HTTP final (dupa redirectari)"""
+	"""status for a final HTTP code (after redirects)"""
 	if 200 <= cod < 300:
 		return MERGE
 	if cod in CODURI_TARA:
@@ -83,7 +83,7 @@ def stareDinCod(cod):
 
 
 def felScos(url):
-	"""CLIP (clip cu lungime, nu canal), PROBA (imaginea de proba DASH-IF) sau "" (canal), numai dupa adresa"""
+	"""CLIP (timed clip, not a channel), TEST (DASH-IF test pattern), or "" (channel), only by address"""
 	try:
 		parti = urlsplit(url or "")
 		gazda = (parti.hostname or "").lower()
@@ -98,7 +98,7 @@ def felScos(url):
 
 
 def ascunsa(stare):
-	"""True cand canalul cu starea aceasta a incercarii nu intra in buchet (n-a trecut incercarea din casa)"""
+	"""True when the channel with this test status is excluded from the bouquet (failed home test)"""
 	return stare in STARI_ASCUNSE
 
 
@@ -109,16 +109,30 @@ def _text(octeti):
 
 
 def protejat(octeti):
-	"""DRM1: True cand inceputul fluxului spune DRM: un MPD cu ContentProtection sau o lista HLS cu o cheie SAMPLE-AES /
-	SAMPLE-AES-CTR si KEYFORMAT de DRM (FORMATE_DRM_HLS). Orice altceva (alt fel de raspuns, AES-128, cheia simpla
-	"identity", textul necitit): False, adica fluxul ramane cum spune codul HTTP."""
+	"""DRM1: True when the stream start indicates DRM: an MPD with ContentProtection or an HLS list with a SAMPLE-AES /
+	SAMPLE-AES-CTR key and DRM KEYFORMAT (FORMATE_DRM_HLS). Anything else (other type of response, AES-128, simple "identity"
+	key, unread text): False, meaning the stream remains as the HTTP code says."""
 	try:
 		text = _text(octeti)
 	except Exception:
 		return False
 	inceput = text.lstrip(u"﻿ \t\r\n")
-	if _MPD.search(text):
-		return _PROTECTIE_DASH.search(text) is not None
+	if _MPD.search(text) and _PROTECTIE_DASH.search(text):
+		# A prefix can end inside a tag. Read actual start events, ignoring
+		# comments, CDATA and embedded examples in non-MPD documents.
+		if "<!DOCTYPE" in inceput:
+			return False
+		from xml.etree import ElementTree as ET
+		try:
+			parser = ET.XMLPullParser(events=("start",))
+			parser.feed(inceput)
+			events = parser.read_events()
+			root = next(events)[1].tag
+			if root.rsplit("}", 1)[-1] != "MPD":
+				return False
+			return any(node.tag == root[:-3] + "ContentProtection" for _, node in events)
+		except (ET.ParseError, StopIteration, ValueError):
+			return False
 	if inceput.startswith("#EXTM3U"):
 		for m in _CHEIE_HLS.finditer(text):
 			atribute = m.group(1)
@@ -133,7 +147,7 @@ def protejat(octeti):
 
 
 def _listaMedia(octeti, baza):
-	"""Prima varianta HLS, relativa la URL-ul de dupa redirectare; None pentru lista media."""
+	"""First HLS variant, relative to the URL after redirect; None for media playlist."""
 	text = _text(octeti).lstrip(u"\ufeff \t\r\n")
 	if not text.startswith("#EXTM3U"):
 		return None
@@ -146,6 +160,70 @@ def _listaMedia(octeti, baza):
 			adresa = urljoin(baza, rand)
 			return adresa if urlsplit(adresa).scheme.lower() in ("http", "https") else ""
 	return "" if asteapta else None
+
+
+def _initializari(data, origin):
+	"""Resolve the first video initialization on at most two alternative CDNs."""
+	from xml.etree import ElementTree as ET
+	text = _text(data)
+	if "<!DOCTYPE" in text.upper() or "<!ENTITY" in text.upper():
+		return []
+	try:
+		root = ET.fromstring(text)
+	except ET.ParseError:
+		return []
+	for element in root.iter():
+		element.tag = element.tag.rsplit("}", 1)[-1]
+	if root.tag != "MPD":
+		return []
+	for period in root.findall("Period"):
+		for group in period.findall("AdaptationSet"):
+			for rep in group.findall("Representation"):
+				mime = rep.get("mimeType", group.get("mimeType", ""))
+				if group.get("contentType") != "video" and not mime.startswith("video/") and not rep.get("width"):
+					continue
+				bases, init = [origin], ""
+				for node in (root, period, group, rep):
+					paths = [(b.text or "").strip() for b in node.findall("BaseURL")]
+					if paths:
+						if len(paths) * len(bases) > 2:
+							return []
+						bases = [urljoin(base, path) for base in bases for path in paths]
+					template = node.find("SegmentTemplate")
+					if template is not None:
+						init = template.get("initialization", init)
+				for key, field in (("$RepresentationID$", "id"), ("$Bandwidth$", "bandwidth")):
+					if rep.get(field):
+						init = init.replace(key, rep.get(field))
+				if not init or "$" in init:
+					return []
+				urls = [urljoin(base, init) for base in bases]
+				return urls if all(urlsplit(u).scheme in ("http", "https") for u in urls) else []
+	return []
+
+
+def _refuzDash(data, origin, deadline, deschide):
+	"""Only explicit refusals on every sampled origin override a successful MPD."""
+	try:
+		code = 0
+		for url in _initializari(data, origin):
+			remaining = deadline - time.monotonic()
+			if remaining <= 0:
+				return 0
+			try:
+				response = deschide(Request(url, headers={"User-Agent": "HDSatelit"}), timeout=remaining)
+			except HTTPError as error:
+				response = error
+			try:
+				code = response.getcode()
+			finally:
+				response.close()
+			if code not in CODURI_TARA:
+				return 0
+		return code
+	except Exception:
+		# An incomplete MPD or an inconclusive request must not suppress playback.
+		return 0
 
 
 def _motivRetea(eroare):
@@ -161,9 +239,9 @@ def _motivRetea(eroare):
 	return 'network'
 
 
-def incearca(url, termen=8, deschide=None, diagnostic=None):
-	"""(stare, cod) pentru adresa fluxului; cod 0 cand nu s-a primit niciun raspuns HTTP. 'deschide' inlocuieste
-	urlopen in teste. Nu arunca."""
+def incearca(url, termen=8, deschide=None, diagnostic=None, destinatie=None, verifica_init=True):
+	"""(status, code) for the stream address; code 0 when no HTTP response received. 'open' replaces urlopen
+	in tests. Do not raise."""
 	inceput_proba = time.monotonic()
 	def raspunde(stare, cod, motiv):
 		if isinstance(diagnostic, dict):
@@ -181,7 +259,10 @@ def incearca(url, termen=8, deschide=None, diagnostic=None):
 			if url in vazute or ramas <= 0:
 				return raspunde(NU_RASPUNDE, 0, 'loop' if url in vazute else 'deadline')
 			vazute.add(url)
-			cerere = Request(url, headers={"User-Agent": "HDSatelit", "Range": "bytes=0-%d" % (CITITI - 1), "Accept-Encoding": "identity"})
+			headers = {"User-Agent": "HDSatelit", "Accept-Encoding": "identity"}
+			if destinatie is None:
+				headers["Range"] = "bytes=0-%d" % (CITITI - 1)
+			cerere = Request(url, headers=headers)
 			r = deschide(cerere, timeout=ramas)
 			try:
 				cod = int(getattr(r, "status", None) or r.getcode())
@@ -207,6 +288,12 @@ def incearca(url, termen=8, deschide=None, diagnostic=None):
 				return raspunde(stare, cod, 'http')
 			if protejat(inceput):
 				return raspunde(DRM, cod, 'drm')
+			if not _nivel and _MPD.search(_text(inceput)) and urlsplit(baza).scheme in ("http", "https"):
+				refuz = verifica_init and _refuzDash(inceput, baza, pana, deschide)
+				if refuz:
+					return raspunde(OPRIT_TARA, refuz, 'http')
+				if destinatie is not None and baza != url:
+					destinatie.append(baza)
 			urmatoarea = _listaMedia(inceput, baza)
 			if urmatoarea is None:
 				return raspunde(stare, cod, 'ok')
@@ -215,6 +302,7 @@ def incearca(url, termen=8, deschide=None, diagnostic=None):
 			url = urmatoarea
 		return raspunde(NU_RASPUNDE, 0, 'depth')
 	except HTTPError as e:
+		e.close()
 		return raspunde(stareDinCod(int(e.code)), int(e.code), 'http')
 	except (URLError, IOError, ValueError, OSError) as e:
 		return raspunde(NU_RASPUNDE, 0, _motivRetea(e))
@@ -222,15 +310,39 @@ def incearca(url, termen=8, deschide=None, diagnostic=None):
 		return raspunde(NU_RASPUNDE, 0, 'internal')
 
 
-def incearcaDetaliat(url, termen=8, deschide=None):
-	"""Acelasi verdict, cu motiv finit si durata, fara adresa sau textul exceptiei."""
+def incearcaDetaliat(url, termen=8, deschide=None, verifica_init=True):
+	"""Same verdict, with finite reason and duration, without address or exception text."""
 	diagnostic = {}
-	stare, cod = incearca(url, termen=termen, deschide=deschide, diagnostic=diagnostic)
+	stare, cod = incearca(url, termen=termen, deschide=deschide, diagnostic=diagnostic, verifica_init=verifica_init)
 	return stare, cod, diagnostic
 
 
+class Zap:
+	"""One receiver-side probe per selected channel, on the channel resolver thread."""
+	def __init__(self, url):
+		self.url = url
+		self.refuz = None
+		self.destinatie = None
+
+	def __call__(self, service, **kwargs):
+		from Components import HdsDvbIDate as D
+		channel = D.canalUrl(self.url)
+		if not channel:
+			return None, None
+		target = []
+		state, code = incearca(self.url, termen=4, destinatie=target)
+		# The runner's service proxy raises on a cancelled request.
+		service.getPath()
+		if state == OPRIT_TARA:
+			self.refuz = (channel.get("nume") or "DVB-I", code)
+		if state in (MERGE, OPRIT_TARA, DRM) and (D.stareUrl(self.url)[:2] != (state, code) or D.incercareVeche(self.url)):
+			D.noteazaIncercari({self.url: (state, code)})
+		self.destinatie = target[0] if target else None
+		return self.destinatie, None
+
+
 def textDiagnostic(pozitie, stare, cod, diagnostic):
-	"""Pozitia din lista locala identifica proba fara a trimite URL, nume sau identificatori."""
+	"""Position in the local list identifies the test without sending URL, name, or identifiers."""
 	stare = stare if stare in (MERGE, OPRIT_TARA, ADRESA_MOARTA, NU_RASPUNDE, DRM) else NU_RASPUNDE
 	motiv = diagnostic.get('motiv') if isinstance(diagnostic, dict) else None
 	motiv = motiv if motiv in ('ok', 'url', 'http', 'drm', 'timeout', 'dns', 'tls', 'network', 'invalid',
@@ -245,8 +357,8 @@ def textDiagnostic(pozitie, stare, cod, diagnostic):
 
 
 def incearcaToate(servicii, termen=8, deschide=None, opreste=None):
-	"""servicii = [(id, nume, url, fel)] ca din parserul DVB-I; intoarce {id: (stare, cod)}. 'opreste' (functie fara
-	argumente) intrerupe sirul intre doua canale, de pilda la iesirea din ecran."""
+	"""services = [(id, name, url, type)] as from DVB-I parser; returns {id: (status, code)}. 'stop' (function without
+	arguments) interrupts the sequence between two channels, e.g., on screen exit."""
 	rez = {}
 	for s in servicii:
 		if opreste is not None and opreste():
@@ -256,7 +368,7 @@ def incearcaToate(servicii, termen=8, deschide=None, opreste=None):
 
 
 def numara(rezultate):
-	"""{stare: cate} pentru un rezumat pe ecran"""
+	"""{status: count} for a screen summary"""
 	n = {MERGE: 0, OPRIT_TARA: 0, ADRESA_MOARTA: 0, NU_RASPUNDE: 0}
 	for stare, _cod in rezultate.values():
 		n[stare] = n.get(stare, 0) + 1

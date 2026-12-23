@@ -1,5 +1,5 @@
 # -*- coding: UTF-8 -*-
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 LANG_TEXT = {
 "en_EN": {
 	"tr_TR": "Turkish",

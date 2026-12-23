@@ -2,43 +2,43 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsCutListEditor -- editor de marcaje (cut list) pentru o inregistrare aflata in redare.
-# Cod 100% propriu, scris de la zero.
+# HdsCutListEditor -- cut list editor for a recording currently in playback. Proprietary
+# 100% code, written from scratch.
 #
-# CONTEXT (in locul lui "CutListEditor" din doc/REMOVED-FILES, scos pentru licenta CC BY-NC-SA 3.0):
-# infrastructura de baza NU lipseste -- e cod
-# Dreambox upstream complet, deja in acest depozit si deja in productie:
-#   - lib/service/iservice.h: interfata iCueSheet (getCutList/setCutList/setCutListEnable);
-#     lib/service/servicedvb.cpp o implementeaza deja complet, cu fisier ".cuts" insotitor
-#     pentru fiecare inregistrare (citit doar pentru intelegere, e cod propriu deja in
-#     depozit, nu cod al altei echipe).
-#   - lib/python/Screens/InfoBarGenerics.py, clasa InfoBarCueSheetSupport: deja amestecata in
-#     Screens/InfoBar.py -> MoviePlayer (redarea unei inregistrari), cu addMark/removeMark si
-#     sarituri intre marcaje (taste deja legate, deja in productie) -- dar acea clasa stie sa
-#     puna DOAR un singur tip de marcaj simplu (CUT_TYPE_MARK), nu perechi START/STOP taiere.
-# Ce lipsea cu adevarat: un ECRAN dedicat care arata TOATE marcajele intr-o lista, poate
-# adauga puncte START/STOP taiere (nu doar marcaj simplu) si poate sterge un marcaj ales.
-# Ecranul de fata vorbeste DIRECT cu serviciul curent (session.nav.getCurrentService()),
-# fara sa atinga InfoBar.py/MoviePlayer deloc -- functioneaza LANGA mecanismul existent, nu
-# il inlocuieste si nu risca sa il strice.
+# CONTEXT (instead of "CutListEditor" from doc/REMOVED-FILES, removed for CC BY-NC-SA 3.0 license): the base
+# infrastructure is NOT missing -- it is complete
+# upstream Dreambox code, already in this repository and already in production:
+#   - lib/service/iservice.h: iCueSheet interface (getCutList/setCutList/setCutListEnable);
+#     lib/service/servicedvb.cpp already implements it completely, with an accompanying ".cuts"
+#     file for each recording (read only for understanding, it is own code already in the
+#     repository, not another team's code).
+#   - lib/python/Screens/InfoBarGenerics.py, class InfoBarCueSheetSupport: already mixed into
+#     Screens/InfoBar.py -> MoviePlayer (playback of a recording), with addMark/removeMark and
+#     jumps between markers (keys already bound, already in production) -- but that class knows
+#     how to put ONLY one type of simple marker (CUT_TYPE_MARK), not START/STOP cut pairs. What
+# was really missing: a dedicated SCREEN that shows ALL markers in a list, can add START/STOP
+# cut points (not just simple marker) and can delete a chosen marker. This screen talks
+# DIRECTLY to the current service (session.nav.getCurrentService()), without touching
+# InfoBar.py/MoviePlayer at all -- it works ALONGSIDE the existing mechanism, it does not
+# replace it and does not risk breaking it.
 #
-# Din 0.2.6 se deschide din lista tastei albastre a playerului
-# inregistrarilor (Screens/InfoBar.py, MoviePlayer.hdsEditorMarcaje), numai cand ce merge are
-# marcaje; nu mai e in lista de extensii si nici in bara TV. Daca totusi nu exista o redare cu
-# suport de marcaje, arata un mesaj clar, nu cade si nu ofera controale care n-ar face nimic.
+# From 0.2.6 it opens from the blue key list of the recording player
+# (Screens/InfoBar.py, MoviePlayer.hdsEditorMarcaje), only when what is playing has markers; it is
+# no longer in the extensions list and not in the TV bar. If there is no playback with marker support,
+# it shows a clear message, it does not crash and does not offer controls that would do nothing.
 #
-# CORECTIE DE SENS (verificata citind eDVBServicePlay::
-# cutlistToCuesheet() in servicedvb.cpp + eCueSheet::addSourceSpan()/m_source_span in dvb.cpp,
-# nu presupusa): textul initial al acestui ecran descria START/STOP ca "aici incepe/se termina
-# PORTIUNEA DE SARIT" -- INVERS fata de mecanismul real. Fiecare pereche START->STOP adaugata de
-# `cutlistToCuesheet()` devine un `addSourceSpan(in, out)` = o portiune care CHIAR SE REDA; tot
-# ce NU e acoperit de o astfel de portiune (inainte de primul START, intre un STOP si urmatorul
-# START, dupa ultimul STOP) e SARIT la redare (confirmat si in dvb.cpp, functia care alege ce
-# bloc se citeste: "current_offset < aligned_start" -> sare inainte la urmatoarea portiune).
-# Cu textul vechi, un user care ar fi marcat START/STOP exact ca i se spunea (in jurul unei
-# reclame, ca sa o sara) ar fi obtinut EXACT opusul: reclama ar fi fost REDATA, iar tot restul
-# emisiunii SARIT. Text corectat mai jos ca sa descrie mecanismul real -- constantele
-# CUT_TYPE_IN/CUT_TYPE_OUT raman neschimbate (sunt chiar valorile asteptate de eCueSheet).
+# MEANING CORRECTION (verified by reading eDVBServicePlay::
+# cutlistToCuesheet() in servicedvb.cpp + eCueSheet::addSourceSpan()/m_source_span in dvb.cpp, not
+# assumed): the initial text of this screen described START/STOP as "here the SKIP PORTION starts/ends"
+# -- OPPOSITE to the real mechanism. Each START->STOP pair added by `cutlistToCuesheet()` becomes a
+# `addSourceSpan(in, out)` = a portion that IS ACTUALLY PLAYED; everything NOT covered by such a
+# portion (before the first START, between a STOP and the next START, after the last STOP) is SKIPPED
+# during playback (confirmed also in dvb.cpp, the function that chooses which block is read:
+# "current_offset < aligned_start" -> jumps forward to the next portion). With the old text, a
+# user who would have marked START/STOP exactly as told (around a commercial, to skip it) would
+# have obtained EXACTLY the opposite: the commercial would have been PLAYED, and the rest of the
+# show SKIPPED. Text corrected below to describe the real mechanism -- constants
+# CUT_TYPE_IN/CUT_TYPE_OUT remain unchanged (they are the very values expected by eCueSheet).
 
 from Screens.Screen import Screen
 from Screens.MessageBox import MessageBox
@@ -55,7 +55,7 @@ CUT_TYPE_LAST = 3
 
 
 def _numeTip():
-	"""Legat abia la apel: `_()` (gettext) nu e neaparat gata la importul modulului."""
+	"""Linked only at call: `_()` (gettext) is not necessarily ready at module import."""
 	return {
 		CUT_TYPE_IN: _("START păstrare"),
 		CUT_TYPE_OUT: _("STOP păstrare"),
@@ -65,7 +65,7 @@ def _numeTip():
 
 
 def _formatTimp(pts):
-	"""pts (ceas MPEG, 90 kHz) -> "H:MM:SS" sau "M:SS" daca sub o ora. None -> "?"."""
+	"""pts (MPEG clock, 90 kHz) -> "H:MM:SS" or "M:SS" if under an hour. None -> "?"."""
 	if pts is None:
 		return "?"
 	secunde = int(pts) // 90000
@@ -132,7 +132,7 @@ class HdsCutListEditor(Screen):
 		if self._cue is not None:
 			self["lista"].down()
 
-	# -------------------------------------------------------------- pozitie curenta
+	# -------------------------------------------------------------- current position
 
 	def _pozitiaCurenta(self):
 		if self._seek is None:
@@ -142,7 +142,7 @@ class HdsCutListEditor(Screen):
 			return None
 		return int(rezultat[1])
 
-	# -------------------------------------------------------------- lista
+	# -------------------------------------------------------------- list
 
 	def _reincarca(self):
 		try:
@@ -169,8 +169,8 @@ class HdsCutListEditor(Screen):
 	# -------------------------------------------------------------- actiuni
 
 	def _scrie(self):
-		"""Trimite lista curenta la serviciu -- persista automat in fisierul .cuts (cf. servicedvb.cpp,
-		cod propriu deja in depozit, doar citit pentru intelegere)."""
+		"""Sends current list to the service -- persists automatically in the .cuts file (cf. servicedvb.cpp,
+		own code already in repository, only read for understanding)."""
 		self._cue.setCutList(self._cut_list)
 
 	def _adaugaPunct(self, tip):
@@ -203,11 +203,11 @@ class HdsCutListEditor(Screen):
 		)
 
 	def _existaStartInainte(self, pos_nou):
-		"""HDSatelit (confirmat in
-		eDVBServicePlay::cutlistToCuesheet(), servicedvb.cpp): un STOP fara niciun START inainte de el
-		in lista pastreaza DOAR [0, pos_stop] -- tot restul inregistrarii, dupa acel punct, e sarit la
-		redare, fara nicio eroare vizibila. Verificare simpla (nu simuleaza tot automatul C++, doar
-		prinde exact acest caz): exista vreun START la o pozitie mai mica decat cea noua?"""
+		"""HDSatelit (confirmed in
+		eDVBServicePlay::cutlistToCuesheet(), servicedvb.cpp): a STOP without any START before it in the list
+		keeps ONLY [0, pos_stop] -- the rest of the recording, after that point, is skipped during playback,
+		without any visible error. Simple check (does not simulate the whole C++ automaton, just catches
+		exactly this case): is there any START at a position smaller than the new one?"""
 		return any(tip == CUT_TYPE_IN and pts < pos_nou for pts, tip in self._cut_list)
 
 	def _alesStartStop(self, ales):
@@ -236,10 +236,10 @@ class HdsCutListEditor(Screen):
 		punct = self._selectat()
 		if punct is None:
 			return
-		# HDSatelit: stergerea nu cerea confirmare,
-		# spre deosebire de restul ecranelor noi din acest depozit (HdsCrashlogAutoSubmit etc.) --
-		# adaugata acum, acelasi tipar. `punct` (nu doar indexul) e capturat aici si trimis prin
-		# callback, ca sa ramana corect chiar daca selectia se schimba intre timp.
+		# HDSatelit: deletion did not require confirmation,
+		# unlike the rest of the new screens in this repository (HdsCrashlogAutoSubmit etc.) -- added
+		# now, same pattern. `punct` (not just the index) is captured here and sent via callback,
+		# so it remains correct even if the selection changes in the meantime.
 		self.session.openWithCallback(
 			lambda confirmare: self._dupaConfirmareStergere(confirmare, punct),
 			MessageBox,
@@ -275,7 +275,7 @@ def deschide(session, **kwargs):
 
 
 def Plugins(**kwargs):
-	# 0.2.6: editorul e al playerului inregistrarilor, nu o extensie. Se deschide din
-	# lista tastei albastre a playerului (Screens/InfoBar.py, MoviePlayer), numai cand ce merge are marcaje; nu mai
-	# apare in lista de extensii si nici la tasta albastra din bara TV, unde nu avea ce face.
+	# 0.2.6: the editor belongs to the recording player, not an extension. It opens from
+	# the player's blue button list (Screens/InfoBar.py, MoviePlayer), only when the current item has markers; it no
+	# longer appears in the extensions list or the TV bar blue button, where it had no purpose.
 	return []

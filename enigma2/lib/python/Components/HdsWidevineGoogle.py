@@ -2,21 +2,21 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsWidevineGoogle.py: programul (python3, fara enigma2) care aduce pe receptorul OMULUI modulul Widevine
-# (libwidevinecdm.so, ARM pe 32 de biti) de pe serverele Google si il pune in calea unica a imaginii,
-# /home/root/.local/share/widevine/libwidevinecdm.so (+ manifest.json alaturi). Il porneste numai Components/HdsWidevine.py,
-# DUPA ce omul a citit licenta Google pe ecran si a apasat „Accept” (Eduard, 13.11.2026 09:12); fara --accept-licenta
-# nu face nimic. HD Satelit nu distribuie si nu modifica modulul: aparatul omului il descarca direct de la Google.
+# HdsWidevineGoogle.py: the program (python3, without enigma2) that brings the Widevine module (libwidevinecdm.so,
+# ARM on 32-bit) to the receiver from Google servers and places it in the unique image path,
+# /home/root/.local/share/widevine/libwidevinecdm.so (+ manifest.json alongside). It only starts Components/HdsWidevine.py, AFTER the
+# user has read the Google license on screen and pressed "Accept" (Eduard, 13.11.2026 09:12); without --accept-license it
+# does nothing. HD Satelit does not distribute or modify the module: the user's device downloads it directly from Google.
 #
-# Drumul (ca inputstreamhelper din Kodi): lista de recuperare ChromeOS (recovery.json) -> imaginea unui Chromebook ARM pe
-# 32 de biti (bob, kevin, scarlet; ~1,2 GB, verificata cu SHA-1 si marimea) descarcata in --dosar (memoria interna cand
-# are loc, cu LOC_PESTE_FLASH ramas liber dupa ea, altfel un stick sau disc; HdsWidevine.mediu) -> libwidevinecdm.so scos din imagine (Components/HdsChromeOS.py, MIT) -> verificat
-# ca biblioteca ARM pe 32 de biti -> pus in --tinta -> arhiva stearsa. Modulul are ~10 MB.
+# The path (like inputstreamhelper in Kodi): recovery list ChromeOS (recovery.json) -> image of an ARM Chromebook on 32-bit
+# (bob, kevin, scarlet; ~1,2 GB, verified with SHA-1 and size) downloaded to --folder (internal memory when space permits,
+# with LOC_PESTE_FLASH left free after it, otherwise a stick or disk; HdsWidevine.medium) -> libwidevinecdm.so extracted from the image (Components/HdsChromeOS.py, MIT) -> verified
+# as ARM on 32-bit library -> placed in --target -> archive deleted. The module is ~10 MB.
 #
-# Iesirea, cate un rand, pentru HdsWidevine.py (si pentru om in jurnal):
-#   PROCENT <0-100> | STARE <text> | GATA <versiunea> | EROARE <cod> <text>
-# Coduri de iesire: 0 gata, 2 Google nu mai are imaginea, 4 fara accept, 6 loc prea putin,
-# 7 modulul nu e in imagine, 8 nu e ARM pe 32 de biti, 9 retea/descarcare.
+# Output, one line at a time, for HdsWidevine.py (and for the user in the
+#   log): PERCENT <0-100> | STATUS <text> | DONE <version> | ERROR <code_id>
+# <text> Exit codes: 0 done, 2 Google no longer has the image, 4 no accept, 6 not enough
+# space, 7 module not in image, 8 not ARM on 32-bit, 9 network/download.
 
 import argparse
 import hashlib
@@ -31,8 +31,8 @@ import urllib.request
 import urllib.error
 
 RECOVERY_JSON = "https://dl.google.com/dl/edgedl/chromeos/recovery/recovery.json"
-# Chromebook-urile ARM cu sistem pe 32 de biti (inputstreamhelper config.py, 24.08.2026): scoase din actualizari, ultima
-# versiune ChromeOS 15509.81.0, modulul 4.10.2662.3. Adresele directe, daca Google le scoate din lista.
+# ARM Chromebooks with 32-bit system (inputstreamhelper config.py, 24.08.2026): removed from updates, last version
+# ChromeOS 15509.81.0, module 4.10.2662.3. Direct addresses, if Google removes them from the list.
 PLACI = ("bob", "kevin", "scarlet")
 ADRESE_DIRECTE = {
 	"bob": "https://dl.google.com/dl/edgedl/chromeos/recovery/chromeos_15509.81.0_bob_recovery_stable-channel_mp-v2.bin.zip",
@@ -41,8 +41,8 @@ ADRESE_DIRECTE = {
 }
 TINTA = "/home/root/.local/share/widevine"
 NUME_CDM = "libwidevinecdm.so"
-LOC_PESTE = 20 * 1024 * 1024     # ca inputstreamhelper: 20 MB peste marimea arhivei (stick, disc)
-LOC_PESTE_FLASH = 1024 * 1024 * 1024   # pe memoria receptorului raman macar 1 GB liberi cat sta arhiva acolo
+LOC_PESTE = 20 * 1024 * 1024     # like inputstreamhelper: 20 MB over the archive size (stick, disk)
+LOC_PESTE_FLASH = 1024 * 1024 * 1024   # at least 1 GB remains free on the receiver's memory while the archive is there
 
 
 def rand(text):
@@ -55,7 +55,7 @@ def versiune(text):
 
 
 def alege(intrari, placi=PLACI):
-	"""Imaginea cea mai noua, apoi cea mai mica, dintre placile ARM pe 32 de biti (ca select_best_chromeos_image)."""
+	"""The newest image, then the smallest, among 32-bit ARM boards (like select_best_chromeos_image)."""
 	cea_buna = None
 	for d in intrari:
 		try:
@@ -83,14 +83,14 @@ def citeste_lista():
 
 
 def elf_arm32(cale):
-	"""Biblioteca ELF pe 32 de biti pentru ARM (EI_CLASS=1, e_machine=40)."""
+	"""32-bit ELF library for ARM (EI_CLASS=1, e_machine=40)."""
 	with open(cale, "rb") as f:
 		h = f.read(20)
 	return len(h) == 20 and h[:4] == b"\x7fELF" and h[4] == 1 and h[18:20] == b"\x28\x00"
 
 
 def versiune_modul(cale):
-	"""Versiunea scrisa in biblioteca (4.10.x.y), din sirurile ei; "" daca nu se gaseste."""
+	"""Version written in the library (4.10.x.y), from its strings; "" if not found."""
 	try:
 		with open(cale, "rb") as f:
 			date = f.read()
@@ -108,7 +108,7 @@ def pe_flash(dosar, radacina="/"):
 
 
 def descarca(url, tinta, marime, sha1, pas=4 * 1024 * 1024):
-	"""Pastreaza progresul numai pentru acelasi obiect; verifica intregul fisier la sfarsit."""
+	"""Keeps progress only for the same object; verifies the entire file at the end."""
 	partial = tinta + ".partial"
 	identitate = {"url": url, "marime": marime, "sha1": sha1}
 	meta = partial + ".json"
@@ -147,8 +147,8 @@ def descarca(url, tinta, marime, sha1, pas=4 * 1024 * 1024):
 	try:
 		raspuns = _deschide(cerere, timp=120)
 	except urllib.error.HTTPError as e:
-		# Lista Google poate lipsi, deci marimea e necunoscuta pana la primul raspuns HTTP.
-		# Dupa o oprire chiar la ultimul octet, Range confirma ca obiectul e deja complet.
+		# The Google list may be missing, so the size is unknown until the first HTTP response.
+		# After a stop right at the last byte, Range confirms that the object is already complete.
 		complet = e.code == 416 and n and (not marime or n == marime) and (e.headers or {}).get("Content-Range") == "bytes */%d" % n and (not sha1 or h.hexdigest() == sha1.lower())
 		e.close()
 		if complet:
@@ -159,7 +159,7 @@ def descarca(url, tinta, marime, sha1, pas=4 * 1024 * 1024):
 	with raspuns as r:
 		cod = getattr(r, "status", 200)
 		if n and cod == 200:
-			n, h = 0, hashlib.sha1()  # serverul nu accepta Range: reia intregul obiect
+			n, h = 0, hashlib.sha1()  # server does not accept Range: restarts the entire object
 		elif cod == 206:
 			interval = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", r.headers.get("Content-Range", ""))
 			if not interval or int(interval[1]) != n or (marime and int(interval[3]) != marime):

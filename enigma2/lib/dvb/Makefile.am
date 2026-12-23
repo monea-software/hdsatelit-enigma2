@@ -12,7 +12,7 @@ lib_dvb_libenigma_dvb_a_SOURCES = \
 	lib/dvb/dvbtime.cpp lib/dvb/eit.cpp lib/dvb/epgcache.cpp lib/dvb/esection.cpp lib/dvb/frontend.cpp \
 	lib/dvb/hdsait.cpp lib/dvb/hdsamlogicvideo.cpp lib/dvb/hdsfastscan.cpp lib/dvb/hdsfastscantabele.cpp lib/dvb/hdsjurnaldecodor.cpp \
 	lib/dvb/hdsjurnaltuner.cpp lib/dvb/hdspazademux.cpp lib/dvb/hdsretea.cpp lib/dvb/hdsrotire.cpp \
-	lib/dvb/hdsteletext.cpp lib/dvb/hdsspectru.cpp lib/dvb/hdsurmamotor.cpp lib/dvb/hdsvtuner.cpp \
+	lib/dvb/hdsteletext.cpp lib/dvb/hdscoadasubtitrari.cpp lib/dvb/hdsspectru.cpp lib/dvb/hdsurmamotor.cpp lib/dvb/hdsvtuner.cpp \
 	lib/dvb/metaparser.cpp lib/dvb/pesparse.cpp lib/dvb/pmt.cpp lib/dvb/pvrparse.cpp lib/dvb/radiotext.cpp \
 	lib/dvb/rotor_calc.cpp lib/dvb/scan.cpp lib/dvb/sec.cpp lib/dvb/subtitle.cpp lib/dvb/teletext.cpp \
 	lib/dvb/tstools.cpp lib/dvb/volume.cpp
@@ -26,7 +26,7 @@ hds_lib_dvb_dvbinclude_HEADERS = \
 	lib/dvb/hdscalitate.h lib/dvb/hdscademux.h lib/dvb/hdscedare.h lib/dvb/hdscitirifrontend.h lib/dvb/hdsepgloc.h \
 	lib/dvb/hdsepgpoarta.h lib/dvb/hdsfrecventaif.h lib/dvb/hdsgrad.h lib/dvb/hdslistetext.h lib/dvb/hdsjurnaldecodor.h \
 	lib/dvb/hdsjurnaltuner.h lib/dvb/hdsmultistream.h lib/dvb/hdsmotorpozitie.h lib/dvb/hdst2mi.h \
-	lib/dvb/hdspazademux.h lib/dvb/hdspazaphi.h lib/dvb/hdspazavideo.h lib/dvb/hdsretea.h \
+	lib/dvb/hdspazademux.h lib/dvb/hdspazaphi.h lib/dvb/hdspazavideo.h lib/dvb/hdspozitiepauza.h lib/dvb/hdsretea.h \
 	lib/dvb/hdsrotire.h lib/dvb/hdsscanreguli.h lib/dvb/hdsspectru.h lib/dvb/hdsspectru_tabele.h \
 	lib/dvb/hdsstatdvb5.h lib/dvb/hdsteletext.h lib/dvb/hdsterestru.h lib/dvb/hdstipales.h \
 	lib/dvb/hdsurmamotor.h lib/dvb/hdsunicable.h lib/dvb/hdsvct.h lib/dvb/hdsvideoevent.h lib/dvb/hdsvtuner.h lib/dvb/hdsvtunerflux.h lib/dvb/idemux.h \
@@ -52,4 +52,4 @@ hds_lib_dvb_dvbinclude_HEADERS += \
 	lib/dvb/hdsfbclease.h lib/dvb/hdspcdecoder.h lib/dvb/hdspcsession.h
 
 noinst_HEADERS += \
-	lib/dvb/hdsdreamcadru.h lib/dvb/hdsvorbirets.h
+	lib/dvb/hdsdreamcadru.h lib/dvb/hdsvorbirets.h lib/dvb/hdscoadasubtitrari.h

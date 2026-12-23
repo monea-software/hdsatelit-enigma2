@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""ECM, senzori si starea internetului din serviciile proprii ale imaginii."""
+"""ECM, sensors, and internet status from the image's own services."""
 from Components.Converter.HdsAccesTema import AccesTema
 from Components.Converter.VtiTempFan import VtiTempFan
 from Components.Element import cached
@@ -30,7 +30,7 @@ class VtiInfo(AccesTema):
 	tempfile=VtiTempFan.tempfile
 
 	def pingtest(self):
-		"""Foloseste numai rezultatul comun proaspat; nu porneste o verificare noua."""
+		"""Uses only the fresh common result; does not start a new check."""
 		if self._inchis or self._gol:
 			return False
 		from Components import HdsStareRetea as R

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Apelurile care tin tastele la coada: durata si mostre de stiva, fara argumente sau variabile locale."""
+"""Calls that queue keys: duration and stack samples, without arguments or local variables."""
 import _thread
 import sys
 import time
@@ -47,7 +47,7 @@ def _mostra():
 			if cadru is None:
 				break
 			modul = cadru.f_globals.get("__name__", "?") if cadru.f_code.co_filename.startswith("<") else ""
-			locuri.append("%s:%d %s%s" % (_cale(cadru.f_code.co_filename), cadru.f_lineno,
+			locuri.append("%s:%d %s%s" % (_cale(cadru.f_code.co_filename), cadru.f_lineno or 0,
 				(modul + ".") if isinstance(modul, str) and modul else "", cadru.f_code.co_name))
 			cadru = cadru.f_back
 		loc = " <- ".join(locuri)
@@ -60,7 +60,7 @@ def _mostra():
 
 
 def identificaCerere(request, resursa):
-	"""Numai segmente din registrul static al serverului; fara argumente, nume de fisiere sau antete."""
+	"""Only segments from the server's static register; without arguments, filenames or headers."""
 	if _thread.get_ident() != _principal or _activ is None:
 		return
 	try:
@@ -84,7 +84,7 @@ def identificaCerere(request, resursa):
 
 
 def cheama(functie, *args, **kwargs):
-	"""Pastreaza rezultatul si exceptia apelului. Samplerul vede numai cod, niciodata obiecte Enigma2."""
+	"""Keeps the result and exception of the call. Sampler sees only code, never Enigma2 objects."""
 	global _activ, _ultimul, _sarite
 	if _thread.get_ident() != _principal or _activ is not None:
 		return functie(*args, **kwargs)

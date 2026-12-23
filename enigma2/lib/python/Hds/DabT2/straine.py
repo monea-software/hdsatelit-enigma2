@@ -1,25 +1,25 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Canalele DAB+ si DVB-T2 prin satelit din listele facute in alte imagini (aduse prin FTP sau dintr-un editor de liste
-pe PC): referintele lor duc la mecanismul imaginii de unde vin, deci la noi ar ramane mute sau negre. La zap, pornire.py
-le recunoaste aici si le reda prin releul nostru (127.0.0.1:8898 DAB, 8889 T2), acelasi post; lista omului nu se
-atinge. Facut de hdsatelit.com.
+"""DAB+ and DVB-T2 satellite channels from lists made in other images (brought via FTP or from a PC list editor): their
+references point to the image mechanism they come from, so they would remain mute or black on ours. On zap, pornire.py recognizes
+them here and plays them through our relay (127.0.0.1:8898 DAB, 8889 T2), same station; the user's list is not
+touched. Made by hdsatelit.com.
 
-Formele recunoscute (din listele publice):
-  DAB+ nativ (tipul 4115):  4115:0:<tip parinte>:<SID parinte>:<TSID>:<ONID>:<NS>:<PID>:<SID DAB>:<ansamblu>:
-                            dab%3a//<ts2na|ts2na12|tsniv2ni|ip%3aport>:<nume>   (campurile in hex)
-  DAB+ prin dabstreamer:    4097:0:2:...:http%3a//<gazda>%3a5237/<unealta>/<referinta parinte>/<pid>[/<offset>]
-                            [/<ip>/<port>]/<SID DAB>:<nume>   (PID si offset zecimal, SID-ul 0x...)
-  DVB-T2 prin decapsulator: 1:0:<tip>:<SID>:<TSID>:<ONID>:0:0:0:0:http%3a//<0.0.0.0|localhost|127.0.0.1>%3a9999/<cale>:<nume>
-                            (in afara de /abertis/pidN, de care se ocupa abertis.py): programul se cauta dupa
-                            SID/TSID/ONID in posturile invatate ale feed-urilor noastre.
-                            Lists without the real multiplex ids (TSID 0x3157 + ONID = T2-MI PID, or TSID = MHz +
-                            ONID = orbital position) are matched by PID, frequency in the path, position and SID.
-Feed-ul DAB se alege dupa pozitie (NS >> 16), PID si fel (la EDI si adresa, portul); la mai multi, cel cu acelasi SID
-parinte. Totul fara disc si fara enigma2 (lista si posturile invatate le da apelantul), in afara de
-driver_decapsuleaza_t2mi si tunerele T2-MI (tunere_t2mi, tunere_satelit, tunere_amestecate), care se uita o data in
-/proc. Merge pe Python 3 si 2.7.
+Recognized formats (from public lists):
+  Native DAB+ (type 4115): 4115:0:<parent type>:<parent SID>:<TSID>:<ONID>:<NS>:<PID>:<DAB SID>:<ensemble>:
+                            dab%3a//<ts2na|ts2na12|tsniv2ni|ip%3aport>:<name> (fields in hex) DAB+
+  via dabstreamer: 4097:0:2:...:http%3a//<host>%3a5237/<tool>/<parent ref>/<pid>[/<offset>] [/<ip>/<port>]/<DAB
+                            SID>:<name> (PID and offset decimal, SID 0x...) DVB-T2 via decapsulator:
+  1:0:<type>:<SID>:<TSID>:<ONID>:0:0:0:0:http%3a//<0.0.0.0|localhost|127.0.0.1>%3a9999/<path>:<name> (except for /abertis/pidN,
+                            handled by abertis.py): the program is searched by SID/TSID/ONID in the learned
+                            stations of our feeds. Lists without the real multiplex ids
+                            (TSID 0x3157 + ONID = T2-MI PID, or TSID = MHz + ONID = orbital position) are matched
+                            by PID, frequency in the path, position and SID. The DAB feed is chosen by position
+(NS >> 16), PID and type (for EDI also address, port); if multiple, the one with the same parent SID. Everything without
+disk and without enigma2 (the list and learned stations are provided by the caller), except for
+driver_decapsuleaza_t2mi and T2-MI tuners (tunere_t2mi, tunere_satelit, tunere_amestecate), which look once in
+/proc. Works on Python 3 and 2.7.
 """
 import re
 
@@ -30,7 +30,7 @@ _DABSTREAMER = re.compile(r'^https?://[^/:]+:%d/(.+)$' % PORT_DABSTREAMER, re.I)
 
 
 def adresa_decapsulator(text):
-    """Gazda locala ceruta explicit de URL-ul 9999, fara disc sau retea."""
+    """Localhost explicitly requested by URL 9999, without disk or network."""
     parti = str(text or '').split(':')
     if len(parti) < 11:
         return None
@@ -39,10 +39,10 @@ def adresa_decapsulator(text):
 
 
 def decapsulator_local(text, radacina='/'):
-    """URL-ul explicit 9999 ramane al utilizatorului cat exista un listener pe adresa lui.
+    """The explicit 9999 URL remains the user's as long as there is a listener on its address.
 
-    Citim numai tabela TCP a nucleului, fara conectare HTTP sau configurari.
-    Nu presupunem ca un port deschis dovedeste identitatea vreunui feed.
+    We only read the kernel TCP table, without HTTP connection or settings.
+    We do not assume an open port proves the identity of any feed.
     """
     import os
     gazda = adresa_decapsulator(text)
@@ -75,7 +75,7 @@ def _fara_cod(text):
 
 # ---------------------------------------------------------------- DAB+
 def _feed_dab(lista, poz, pid, fel, ip=None, port=None, sid_parinte=None):
-    """-> feed-ul DAB din lista (pozitia, PID-ul, felul si, la EDI, adresa si portul), sau None."""
+    """-> the DAB feed from the list (position, PID, type and, for EDI, address and port), or None."""
     gasite = []
     for tp in (lista or {}).get('transpondere', []):
         try:
@@ -99,18 +99,18 @@ def _feed_dab(lista, poz, pid, fel, ip=None, port=None, sid_parinte=None):
 
 
 def dab_din_ref(text, lista):
-    """Referinta unui post DAB+ din alta imagine -> (feed, SID DAB) din lista noastra, sau None."""
+    """Reference of a DAB+ station from another image -> (feed, DAB SID) from our list, or None."""
     parti = str(text or '').split(':')
     if len(parti) < 11:
         return None
     if parti[0] == '4115':
         cale = _fara_cod(parti[10])
         if not cale.startswith('dab//') and not cale.startswith('dab://'):
-            # campul URL e „dab%3a//...”: dupa decodare „dab://...”; „:” din adresa EDI s-a despartit in campuri
+            # URL field is "dab%3a//...": after decoding "dab://..."; ":" from the EDI address was split into fields
             return None
         tinta = cale.split('//', 1)[1]
         if len(parti) > 11 and re.match(r'^\d+$', parti[11] or '') and re.match(r'^[\d.]+$', tinta):
-            tinta = tinta + ':' + parti[11]           # „dab%3a//239.1.2.3:2048” scris fara cod la port
+            tinta = tinta + ':' + parti[11]           # "dab%3a//239.1.2.3:2048" written without code at port
         valori = [_int16(parti[k]) for k in range(2, 10)]
         if None in valori:
             return None
@@ -128,7 +128,7 @@ def dab_din_ref(text, lista):
     m = _DABSTREAMER.match(url)
     if not m:
         return None
-    # ref parinte cu „:” in ea: 1:0:1:1:FA:C8:DDE0000:0:0:0 (10 campuri), apoi parametrii despartiti prin „/”
+    # parent ref with ":" in it: 1:0:1:1:FA:C8:DDE0000:0:0:0 (10 fields), then parameters separated by "/"
     rest = m.group(1)
     unealta, _, rest = rest.partition('/')
     bucati = rest.split('/')
@@ -140,7 +140,7 @@ def dab_din_ref(text, lista):
         return None
     poz = (ns >> 16) & 0xFFFF
     param = bucati[1:]
-    # numele postului poate urma dupa ultimul parametru („0x5201:Rai Radio1”)
+    # station name can follow after the last parameter ("0x5201:Rai Radio1")
     if param:
         param[-1] = param[-1].split(':', 1)[0]
     try:
@@ -161,14 +161,14 @@ def dab_din_ref(text, lista):
     return (feed, sid) if feed is not None and sid else None
 
 
-# ---------------------------------------------------------------- DVB-T2 prin decapsulator
+# ---------------------------------------------------------------- DVB-T2 via decapsulator
 def t2_din_ref(text, lista, servicii):
-    """Referinta unui program DVB-T2 dintr-o lista facuta pentru un decapsulator (portul 9999, alta cale decat
-    /abertis/) -> (feed, {'sid', 'tsid', 'onid', 'tip', 'nume'}), daca programul (SID, TSID, ONID) e intre posturile
-    invatate ale unui feed T2 din lista. servicii: {id feed: [{'sid', 'tsid', 'onid', ...}]} (invatate pe receptor,
-    apoi cele de pe stb). None altfel.
-    Without an exact match, the forms that do not carry the real multiplex ids (TSID 0x3157 + ONID = T2-MI PID, or
-    TSID = MHz + ONID = orbital position) are matched by PID / frequency / position and SID (_t2_dupa_forma)."""
+    """Reference of a DVB-T2 program from a list made for a decapsulator (port 9999, path other than /abertis/)
+    -> (feed, {'sid', 'tsid', 'onid', 'type', 'name'}), if the program (SID, TSID, ONID) is among the learned stations
+    of a T2 feed in the list. services: {feed id: [{'sid', 'tsid', 'onid', ...}]} (learned on receiver, then those
+    from stb). None otherwise. Without
+    an exact match, the forms that do not carry the real multiplex ids (TSID 0x3157 + ONID = T2-MI PID, or TSID
+    = MHz + ONID = orbital position) are matched by PID / frequency / position and SID (_t2_dupa_forma)."""
     if decapsulator_local(text):
         return None
     parti = str(text or '').split(':')
@@ -213,7 +213,7 @@ _MHZ_IN_CALE = re.compile(r'(?<!\d)(\d{4,5})(?!\d)')
 
 
 def _t2_cu_identitate(feeduri, cale, ns=None, pid_hint=None):
-    """Constrangerile explicite din URL/referinta preced SID-ul si numele."""
+    """Explicit constraints in URL/reference precede SID and name."""
     cale_frecventa = re.sub(r'(?:mis|plp|pid)[_-]?\d+', '', cale, flags=re.I)
     frecvente = [int(x) for x in _MHZ_IN_CALE.findall(cale_frecventa)
                  if int(x) != pid_hint and (10698 <= int(x) <= 12752 or 3398 <= int(x) <= 4202)]
@@ -369,8 +369,8 @@ def _int_sau(v):
 
 
 def pare_strain(text, tip):
-    """Numai dupa forma textului (fara lista, fara disc; pentru zap-urile din alt fir): referinta poate fi un post al
-    altei imagini pe care il recunoaste dab_din_ref (tip 'dab') sau t2_din_ref (tip 't2')."""
+    """Only by text form (no list, no disk; for zaps from another thread): the reference can be a station of
+    another image that dab_din_ref (type 'dab') or t2_din_ref (type 't2') recognizes."""
     parti = str(text or '').split(':')
     if len(parti) < 11:
         return False
@@ -382,11 +382,11 @@ def pare_strain(text, tip):
     return m is not None and not m.group(1).lower().startswith('abertis/')
 
 
-# ---------------------------------------------------------------- DVB-T2 prin satelit cu T2-MI pe transponder
-# Driverele care decapsuleaza T2-MI in placa (HiSilicon: SF8008 si familia) au /proc/stb/frontend/N/t2mi; enigma2 le
-# trimite PID-ul si PLP-ul la acordare (lib/dvb/frontend.cpp, DTV_ISDBT_SB_SEGMENT_IDX), deci acolo un canal cu T2-MI
-# pe transponder merge direct. Pe celelalte (Broadcom: Vu+, ...) driverul ignora campul si ar ramane ecran negru: zap-ul
-# trece prin releul nostru, iar daca feed-ul lipseste din lista noastra il face feed_din_t2mi din lamedb.
+# ---------------------------------------------------------------- DVB-T2 via satellite with T2-MI on transponder
+# Drivers that decapsulate T2-MI in the board (HiSilicon: SF8008 and family) have /proc/stb/frontend/N/t2mi; enigma2 sends
+# them the PID and PLP upon tuning (lib/dvb/frontend.cpp, DTV_ISDBT_SB_SEGMENT_IDX), so there a channel with T2-MI on
+# transponder works directly. On others (Broadcom: Vu+, ...) the driver ignores the field and it would remain a black screen: the
+# zap goes through our relay, and if the feed is missing from our list it makes it feed_din_t2mi from lamedb.
 T2MI_DRIVER = 'proc/stb/frontend/*/t2mi'
 _DRIVER_T2MI = {}
 _FEC = {1: '1/2', 2: '2/3', 3: '3/4', 4: '5/6', 5: '7/8', 6: '8/9', 7: '3/5', 8: '4/5', 9: '9/10'}
@@ -396,9 +396,9 @@ _PLS_MOD = {0: 'root', 1: 'gold', 2: 'combo'}
 
 
 def driver_decapsuleaza_t2mi(radacina='/'):
-    """True daca un tuner al receptorului decapsuleaza T2-MI in driver (/proc/stb/frontend/N/t2mi exista; NimManager
-    isT2MI in OE-Alliance). Citit o data si tinut minte (procfs nu se schimba cat merge enigma2), deci se poate chema si
-    din alt fir dupa prima chemare."""
+    """True if a receiver tuner decapsulates T2-MI in the driver (/proc/stb/frontend/N/t2mi exists; NimManager isT2MI
+    in OE-Alliance). Read once and remembered (procfs does not change while enigma2 runs), so it can be called from another
+    thread after the first call."""
     if radacina not in _DRIVER_T2MI:
         import glob
         import os
@@ -406,20 +406,20 @@ def driver_decapsuleaza_t2mi(radacina='/'):
     return _DRIVER_T2MI[radacina]
 
 
-# Receptoarele cu tunere amestecate (unul cu T2-MI in driver, altul fara: un tuner pe USB sau de alt fel langa cele
-# HiSilicon): un canal cu T2-MI pe transponder merge direct numai pe tunerul cu T2-MI. lib/dvb/frontend.cpp
-# (isCompatibleWith, lib/dvb/hdst2mi.h) nu da transponderul T2-MI tunerului fara T2-MI cand receptorul are si unul cu
-# T2-MI, deci enigma2 il porneste direct numai daca tunerul cu T2-MI e liber si prinde satelitul; altfel pornire.py il
-# duce prin releul nostru, care merge pe orice tuner. Indicele N din /proc/stb/frontend/N este frontend-ul DVB
-# (Frontend_Device din /proc/bus/nim_sockets), ca in frontend.cpp (m_dvbid).
+# Receivers with mixed tuners (one with T2-MI in driver, another without: a USB tuner or other type next to HiSilicon
+# ones): a channel with T2-MI on transponder works directly only on the T2-MI tuner. lib/dvb/frontend.cpp
+# (isCompatibleWith, lib/dvb/hdst2mi.h) does not give the T2-MI transponder to the tuner without T2-MI when the receiver also
+# has one with T2-MI, so enigma2 starts it directly only if the T2-MI tuner is free and catches the satellite; otherwise
+# pornire.py routes it through our relay, which works on any tuner. The index N in /proc/stb/frontend/N is the DVB frontend
+# (Frontend_Device from /proc/bus/nim_sockets), as in frontend.cpp (m_dvbid).
 NIM_SOCKETS = 'proc/bus/nim_sockets'
 _TUNERE_T2MI = {}
 _TUNERE_SAT = {}
 
 
 def tunere_t2mi(radacina='/'):
-    """Frontend-urile al caror driver decapsuleaza T2-MI (/proc/stb/frontend/N/t2mi): frozenset de N. Citit o data si
-    tinut minte, ca driver_decapsuleaza_t2mi (procfs, se poate chema si din alt fir)."""
+    """Frontends whose driver decapsulates T2-MI (/proc/stb/frontend/N/t2mi): frozenset of N. Read once and remembered,
+    like driver_decapsuleaza_t2mi (procfs, can be called from another thread)."""
     if radacina not in _TUNERE_T2MI:
         import glob
         import os
@@ -433,8 +433,8 @@ def tunere_t2mi(radacina='/'):
 
 
 def citeste_tunere_satelit(text):
-    """Textul din /proc/bus/nim_sockets -> frozenset cu frontend-urile tunerelor de satelit (Type sau un Mode DVB-S*;
-    frontend-ul din Frontend_Device, altfel numarul socketului). Functie pura."""
+    """Text from /proc/bus/nim_sockets -> frozenset with satellite tuner frontends (Type or a DVB-S* Mode;
+    frontend from Frontend_Device, otherwise socket number). Pure function."""
     socluri, curent = {}, None
     for rand in (text or '').splitlines():
         rand = rand.strip()
@@ -459,7 +459,7 @@ def citeste_tunere_satelit(text):
 
 
 def tunere_satelit(radacina='/'):
-    """Frontend-urile tunerelor de satelit, din /proc/bus/nim_sockets (tinut minte); fisierul lipsa: frozenset()."""
+    """Satellite tuner frontends, from /proc/bus/nim_sockets (remembered); file missing: frozenset()."""
     if radacina not in _TUNERE_SAT:
         import os
         try:
@@ -472,8 +472,8 @@ def tunere_satelit(radacina='/'):
 
 
 def tunere_amestecate(radacina='/'):
-    """True daca receptorul are si tunere de satelit cu T2-MI in driver, si tunere de satelit fara. Fara
-    /proc/bus/nim_sockets se socotesc tunerele din /proc/stb/frontend/N (cele fara fisierul t2mi = fara T2-MI)."""
+    """True if the receiver has both satellite tuners with T2-MI in driver and satellite tuners without. Without
+    /proc/bus/nim_sockets, tuners from /proc/stb/frontend/N are counted (those without the t2mi file = no T2-MI)."""
     cu = tunere_t2mi(radacina)
     if not cu:
         return False
@@ -491,9 +491,9 @@ def _pozitie_text(poz):
 
 
 def feed_din_t2mi(t):
-    """Transponderul cu T2-MI din lamedb (lamedb.transpondere_t2mi: poz, khz, pol, sr, fec, sistem, modulatie, rolloff,
-    is_id, pls_cod, pls_mod, pid, plp) -> (transponder, feed) in formatul listei (ca feed-ul adaugat de mana), pentru un
-    canal din lista altei imagini al carui feed nu e in lista noastra. Functie pura. None daca datele nu ajung."""
+    """T2-MI transponder from lamedb (lamedb.transpondere_t2mi: pos, khz, pol, sr, fec, system, modulation, rolloff,
+    is_id, pls_code, pls_mod, pid, plp) -> (transponder, feed) in list format (like a manually added feed), for a channel
+    from another image's list whose feed is not in our list. Pure function. None if data is insufficient."""
     try:
         poz, khz, pol, sr = int(t['poz']), int(t['khz']), 'HVLR'[int(t['pol']) & 3], int(t['sr'])
         pid, plp, is_id = int(t['pid']), int(t['plp']), int(t.get('is_id', -1))

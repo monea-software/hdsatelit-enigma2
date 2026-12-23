@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Resursele calculatorului, separate de limitele flash/RAM ale receptoarelor."""
+"""Computer resources, separate from receiver flash/RAM limits."""
 import ntpath
 import os
 import shutil
@@ -28,7 +28,7 @@ def caleProgram():
 
 
 def discProgram(cale=None):
-	"""(disc real, total, liber), fara procent si fara discul virtual al lansatorului."""
+	"""(real disk, total, free), without percentage and without the launcher's virtual disk."""
 	cale = cale or caleProgram()
 	if os.path.isfile(cale):
 		cale = os.path.dirname(cale)
@@ -62,7 +62,7 @@ def memorieKb():
 		s.length = ctypes.sizeof(s)
 		if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(s)):
 			raise OSError("GlobalMemoryStatusEx")
-		# PageFile de Windows include RAM-ul: nu il raportam a doua oara ca swap Linux.
+		# Windows PageFile includes RAM: we do not report it a second time as Linux swap.
 		return {"MemTotal": s.total // 1024, "MemFree": s.free // 1024, "MemAvailable": s.free // 1024,
 			"SwapTotal": max(0, s.page_total - s.total) // 1024,
 			"SwapFree": min(max(0, s.page_total - s.total), s.page_free) // 1024}

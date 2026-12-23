@@ -1,8 +1,8 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .Screen import Screen
 
-# VOL8: cu bara de volum la mijloc (Screens/Volume.laMijloc) semnul de mut sta si el la mijloc, in aceeasi fasie: caseta
-# de 96x96 centrata, cu chenar rosu (ecranul "MuteMijloc" al temei, daca il are, altfel cel de aici, pe 1920x1080).
+# VOL8: with the volume bar in the middle (Screens/Volume.laMijloc) the mute sign also stays in the middle, in the same strip: 96x96
+# box centered, with red border (the "MuteMijloc" screen of the theme, if it has one, otherwise the one here, on 1920x1080).
 SKIN_MIJLOC = ('<screen name="MuteMijloc" resolution="1920,1080" position="912,764" size="96,96" '
 	'backgroundColor="hdsPanelDialog" flags="wfNoBorder">'
 	'<eLabel position="0,0" size="96,2" backgroundColor="hdsBad" zPosition="1" />'
@@ -16,11 +16,11 @@ SKIN_MIJLOC = ('<screen name="MuteMijloc" resolution="1920,1080" position="912,7
 class Mute(Screen):
 	def __init__(self, session):
 		Screen.__init__(self, session)
-		try:
-			from Screens.Volume import laMijloc
-			mijloc = laMijloc()
-		except Exception:
-			mijloc = False
-		if mijloc:
+		from Screens.Volume import locBara, skinSusCentrat
+		loc = locBara()
+		if loc == "mijloc":
 			self.skinName = "MuteMijloc"
 			self.skin = SKIN_MIJLOC
+		elif loc == "sus_centrat":
+			self.skinName = "MuteSusCentrat"
+			self.skin = skinSusCentrat(mut=True)

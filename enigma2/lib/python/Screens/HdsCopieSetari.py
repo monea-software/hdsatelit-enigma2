@@ -2,16 +2,16 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsCopieSetari: ecranul „Copia setărilor” (Meniu > Setări > Software & Firmware, langa actualizarea software): copia
-# setarilor pe un stick sau un disc, copia automata zilnica, copiile gasite si punerea lor la loc. Logica e in
-# Components/HdsCopieSetari.py, aceeasi pentru pagina web /settings-backup (HdsWebControl/copie_setari_web.py).
+# HdsCopieSetari: "Settings Backup" screen (Menu > Settings > Software & Firmware, next to software update): settings
+# backup to a stick or disk, daily automatic backup, found backups, and restoring them. Logic is in
+# Components/HdsCopieSetari.py, same for the /settings-backup web page (HdsWebControl/copie_setari_web.py).
 #
-# Randurile ca la scanere si la import (sursa List, eticheta si valoarea), in skinul HDSatelit ecranul
-# HdsCopieSetariScreen, pe alte skinuri skinul de rezerva al scanerelor (Screens/ScanerCablu.skin_rezerva). Totul merge
-# numai cu sagetile si OK; tastele colorate scurteaza: VERDE face copia (cu lista locurilor refacuta singura, cand
-# stickul a fost bagat dupa deschidere), OK sau GALBEN pune la loc copia luminata, ALBASTRU o sterge. Cautarea copiilor si facerea copiei merg pe un fir separat (un stick poate fi lent); punerea la loc NU se face
-# cat interfata ruleaza: se scrie cererea, interfata reporneste si enigma2.sh pune copia la loc inaintea ei. Punerea la
-# loc si stergerea intreaba inainte, cu „Nu” ales.
+# Rows like scanners and import (List source, label and value), in skin HDSatelit screen HdsCopieSetariScreen,
+# on other skins the fallback skin for scanners (Screens/ScanerCablu.skin_rezerva). Everything works only with arrows and OK;
+# colored keys are shortcuts: GREEN makes the backup (with the list of locations refreshed automatically when the stick was
+# inserted after opening), OK or YELLOW restores the highlighted backup, BLUE deletes it. Searching for backups and making the backup run on a separate thread (a stick can be slow); restoration is NOT done while the interface is
+# running: the request is written, the interface restarts, and enigma2.sh restores the backup before it. Restoration and deletion
+# ask for confirmation first, with "No" selected.
 
 import os
 
@@ -25,7 +25,7 @@ from Screens.Screen import Screen
 from Components import HdsCopieSetari as C
 from Components.HdsCursorLista import pune_randurile
 
-# coloana etichetei (480 la 1920, ca HdsImportSetariScreen); valoarea are 632 px (HdsBold 30)
+# label column (480 to 1920, like HdsImportSetariScreen); value has 632 px (HdsBold 30).
 COTE = {"eticheta": 480}
 LATIME_VALOARE = 632
 
@@ -35,8 +35,8 @@ def _nimic():
 
 
 def scurt(text, latime=LATIME_VALOARE):
-	"""Valoarea unui rand, dupa latimea masurata (HdsBold 30): intreaga daca incape, altfel fara paranteza de la
-	sfarsit, apoi taiata la dreapta cu „…”; textul intreg e in descrierea de sub lista."""
+	"""Value of a row, based on measured width (HdsBold 30): full if it fits, otherwise without the closing parenthesis,
+	then truncated to the right with "..."; the full text is in the description below the list."""
 	from Components.HdsLatimeText import incape, scurteaza
 	if incape(text, latime, "HdsBold", 30):
 		return text
@@ -55,8 +55,8 @@ def valoare_copie(c):
 
 
 class HdsCopieSetariScreen(Screen):
-	"""Randurile: „Fă copia acum”, „Locul copiei”, „Copie automată”, „Copii automate păstrate”, copiile gasite, „Caută din
-	nou” (si „Renunță la punerea la loc” cat asteapta o cerere)."""
+	"""Rows: "Backup now", "Backup location", "Automatic backup", "Kept automatic backups", found backups, "Search again"
+	(and "Cancel restoration" while waiting for a request)."""
 
 	def __init__(self, session):
 		Screen.__init__(self, session)
@@ -127,7 +127,7 @@ class HdsCopieSetariScreen(Screen):
 		self.onLayoutFinish.append(self._potrivesteTextele)
 		self._ceas.start(1000, False)
 
-	# ---- starea comuna (ecran si web) ----
+	# ---- common state (screen and web) ----
 	def cautaDinNou(self):
 		if self._inchis:
 			return
@@ -157,10 +157,10 @@ class HdsCopieSetariScreen(Screen):
 		self._ceas.start(1000, False)
 		st_module = self._stareModule()
 		module_gata = self._module["module_lucreaza"] and not st_module["module_lucreaza"]
-		# Citirea periodica nu sterge mesajele actiunilor existente.
+		# Periodic reading does not delete existing action messages.
 		if not self._cauta and not self._asteapta_copia and not self._ocupat \
 				and self.medii == list(st["medii"] or []) and self.copii == list(st["copii"] or []) \
-				and self._module == st_module:
+				and self._spatiu == C.avertizare_spatiu() and self._module == st_module:
 			return
 		self._cauta = False
 		self.medii = list(st["medii"] or [])
@@ -187,31 +187,33 @@ class HdsCopieSetariScreen(Screen):
 	def _cerere(self):
 		return C.cerere_in_asteptare()
 
-	# ---- desenul ----
+	# ---- drawing ----
 	def _randuri(self):
 		automat = self.cfg.automat.value == "zilnic"
 		m = self.mediu()
 		if m is not None:
-			# valorile raman intregi: un rand care nu incape deruleaza (lib/gui/elabel.h)
+			# values remain intact: a row that does not fit scrolls (lib/gui/elabel.h).
 			unde, culoare_unde = m["nume"], self._culoare
 		elif self._cauta:
 			unde, culoare_unde = _("Se caută…"), self._culoare_stinsa
 		else:
 			unde, culoare_unde = _("niciun stick sau disc"), self._culoare_nota
 		randuri = [
-			(_("Fă copia acum"), "fa", _("se face…") if C.ocupat() else "", self._culoare_stinsa),
+			(_("Fă copia acum"), "fa", _("se face…") if C.stare()["lucreaza"] == "copie" else "", self._culoare_stinsa),
 			(_("Locul copiei"), "mediu", unde, culoare_unde),
 			(_("Copie automată"), "automat", _("Zilnic") if automat else _("Oprită"), self._culoare),
 			(_("Copii automate păstrate"), "pastrate", self.cfg.pastrate.value,
 				self._culoare if automat else self._culoare_stinsa),
 		]
+		if self._spatiu:
+			randuri.append((_("Mută pe USB"), "spatiu", _("Memorie aproape plină"), self._culoare_nota))
 		for c in self.copii:
 			randuri.append((eticheta_copie(c), "copie:" + c["id"], valoare_copie(c),
 				self._culoare if c["acest"] else self._culoare_stinsa))
 		if not self.copii and not self._cauta:
 			randuri.append((_("Nicio copie găsită"), "nimic", "", self._culoare_stinsa))
-		# 0.7.4: ce s-a pus la loc ultima data (dupa o imagine noua, si pluginurile), ca randul "Ultima punere la loc" din
-		# pagina web; textul intreg sta sub lista
+		# 0.7.4: what was last restored (after a new image and plugins), like the "Last restoration" row on the web
+		# page; full text is below the list.
 		if self._textPunere():
 			c = (C.citeste_rezultat() or {}).get("copie") or {}
 			randuri.append((_("Ultima punere la loc"), "punere", c.get("data_text") or "", self._culoare))
@@ -241,6 +243,8 @@ class HdsCopieSetariScreen(Screen):
 		if self._rezultat:
 			return "\n".join(self._rezultat)
 		cheie = self._cheie()
+		if cheie == "spatiu":
+			return self._spatiu
 		if cheie == "punere":
 			return self._textPunere()
 		if cheie == "module":
@@ -249,6 +253,8 @@ class HdsCopieSetariScreen(Screen):
 		c = self.copie()
 		if c is not None:
 			return C.descriere_copie(c) + "\n" + C.text_avertisment()
+		if C.stare()["lucreaza"] == "mutare":
+			return C.stare()["mesaj_mutare"]
 		if C.ocupat():
 			return _("Se face copia. Nu scoate stickul până nu scrie „Copia e gata”.")
 		if cheie in ("automat", "pastrate"):
@@ -267,6 +273,10 @@ class HdsCopieSetariScreen(Screen):
 
 	def _ajutor(self):
 		cheie = self._cheie()
+		if cheie == "spatiu":
+			if C.stare()["lucreaza"] == "mutare":
+				return C.stare()["mesaj_mutare"]
+			return _("OK pentru mutarea pe USB.")
 		if cheie == "fa":
 			return _("OK sau VERDE: copia se face acum pe locul ales la „Locul copiei”.")
 		if cheie == "mediu":
@@ -282,15 +292,16 @@ class HdsCopieSetariScreen(Screen):
 		if cheie == "module":
 			return _("OK sau VERDE: pune modulul din copie din feed, cu setările păstrate.")
 		if cheie == "punere":
-			# randul numai arata (textul e sub lista); nu face nimic la OK
+			# row only displays (text is below the list); does nothing on OK.
 			return ""
 		return _("Caută din nou stickurile și copiile.")
 
 	def _arata(self, stare=None):
 		self._module = self._stareModule()
+		self._spatiu = C.avertizare_spatiu()
 		self._ocupat = C.ocupat()
-		# cursorul ramane pe randul lui dupa cheie: randurile copiilor, "nimic" si "anuleaza" apar si dispar deasupra
-		# randului "cauta", deci numarul randului nu ajunge
+		# cursor remains on its row after key: backup rows, "nothing" and "cancel" appear and disappear above the
+		# "search" row, so the row number does not reach.
 		pune_randurile(self["lista"], self._randuri())
 		self["preview"].setText(self._textPreview())
 		self["stare"].setText(stare or self._mesajModule() or self._ajutor())
@@ -315,7 +326,7 @@ class HdsCopieSetariScreen(Screen):
 		curent = self["lista"].getCurrent()
 		return curent[1] if curent else None
 
-	# ---- tastele ----
+	# ---- keys ----
 	def _mutat(self):
 		self._module = self._stareModule()
 		self._rezultat = []
@@ -360,6 +371,8 @@ class HdsCopieSetariScreen(Screen):
 		cheie = self._cheie()
 		if cheie == "fa":
 			self.faCopia()
+		elif cheie == "spatiu":
+			self._arata(C.porneste_mutarea()[1])
 		elif cheie == "mediu":
 			if len(self.medii) > 1:
 				from Screens.ScanerCablu import AlegereDinLista
@@ -372,8 +385,8 @@ class HdsCopieSetariScreen(Screen):
 		elif cheie in ("automat", "pastrate"):
 			self._schimba(1)
 		elif cheie and cheie.startswith("copie:"):
-			# R10 (analiza "cat mai simplu", 09.11.2026): OK pe o copie cere direct punerea la loc, cu unicul Da (inainte
-			# o lista Pune la loc / Sterge, apoi intrebarea); stergerea ramane pe ALBASTRU, cu intrebarea ei
+			# R10 ("keep it simple" analysis, 09.11.2026): OK on a backup directly requests restoration, with a single Yes
+			# (previously a Restore / Delete list, then the question); deletion remains on BLUE, with its own question.
 			self.puneLaLoc()
 		elif cheie == "anuleaza":
 			C.anuleaza_cererea()
@@ -408,8 +421,8 @@ class HdsCopieSetariScreen(Screen):
 	def faCopia(self):
 		m = self.mediu()
 		if m is None or not os.path.isdir(m.get("punct") or ""):
-			# R10: un stick bagat dupa deschiderea ecranului (sau scos) nu mai cere "Caută din nou": lista locurilor se
-			# reface aici, din /proc/mounts (fara sa citeasca copiile de pe discuri), iar copia merge pe locul implicit
+			# R10: a stick inserted after opening the screen (or removed) no longer asks for "Search again": the location list is
+			# refreshed here, from /proc/mounts (without reading backups from disks), and the backup goes to the default location.
 			self.medii = C.medii()
 			if C.mediu_dupa_id(self.id_mediu, self.medii) is None:
 				implicit = C.mediu_implicit(self.medii)

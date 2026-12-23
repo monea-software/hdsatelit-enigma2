@@ -1,23 +1,23 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Gestionarul de extensii HDSatelit (meniul principal > Extensii; Software > Extensii). Doar in imaginea HDSatelit.
+"""Extension manager HDSatelit (main menu > Extensions; Software > Extensions). Only in HDSatelit image.
 
-Un singur ecran, ca magazinul de aplicatii al unui televizor:
- - file sus (Stanga/Dreapta): Instalate (tot ce e instalat; OK deschide pluginurile, ca vechiul PluginBrowser),
-   Disponibile (ce se poate lua din surse, pe feeduri si sectiuni), Instaleaza de pe stick
-   (.ipk de pe stick, disc sau retea) si Surse (feedurile HD Satelit si Pluginuri externe, cate un rand fiecare, si
-   sursele adaugate de utilizator);
- - lista (Sus/Jos, P+/P- pe pagini): icoana, nume, descriere scurta, sursa, versiune, marime, insigne;
- - detaliile randului ales, mereu in dreapta;
- - OK = actiunea principala (Deschide, Instaleaza, Actualizeaza), rosu Sterge sau Actualizeaza, verde Surse feeduri,
-   galben Cauta dupa nume, albastru Filtreaza (in Surse feeduri: verde Adauga feed, albastru Descarca lista), INFO sursa pachetului; EXIT un pas inapoi (iese din
-   cautare, apoi inchide ecranul).
-Instalarea, stergerea, actualizarea: HdsExtensiiActiune (confirmare cu sursa, versiunea si marimea, apoi progres pe
-loc: un semn care se misca si un jurnal scurt). opkg porneste doar prin Components/Ipkg.py (lista de argumente, nume
-verificate, fara shell). Datele: Components/HdsPachete.py, citite direct din fisierele opkg.
-Aspectul: skinul (ecranele HdsExtensii si HdsExtensiiActiune, aliasurile HdsExtensii*, icoanele din
-<hdsparameters> HdsExtensiiImage); culorile randurilor din culorile skinului, cu rezerva de mai jos."""
+A single screen, like a TV app store:
+ - tabs at top (Left/Right): Installed (everything installed; OK opens plugins, like old PluginBrowser),
+   Available (what can be taken from sources, on feeds and sections), Install from
+   USB (.ipk from USB, disk or network) and Sources (HD Satelit feeds and External plugins, one row
+   each, and user-added sources);
+ - list (Up/Down, P+/P- by pages): icon, name, short description, source, version, size, badges;
+ - details of chosen row, always on the right;
+ - OK = main action (Open, Install, Update), red Delete or Update, green Feed sources, yellow Search by
+   name, blue Filter (in Feed sources: green Add feed, blue Download list), INFO package source; EXIT one step back (exits search, then closes
+   screen). Installation, deletion,
+update: HdsExtensiiActiune (confirmation with source, version and size, then progress on the spot: a
+moving sign and a short log). opkg starts only through Components/Ipkg.py (list of arguments, verified
+names, no shell). Data: Components/HdsPachete.py, read directly from opkg files.
+Appearance: skin (screens HdsExtensii and HdsExtensiiActiune, aliases HdsExtensii*, icons
+from <hdsparameters> HdsExtensiiImage); row colors from skin colors, with reservation below."""
 import os
 import re
 import time
@@ -26,7 +26,7 @@ from enigma import eListboxPythonMultiContent, eTimer, ePoint, eSize, gRGB, getD
 	RT_HALIGN_LEFT, RT_HALIGN_RIGHT, RT_HALIGN_CENTER, RT_VALIGN_CENTER, BT_SCALE
 try:
 	from enigma import RT_VALIGN_TOP, RT_WRAP
-except ImportError:  # probe pe PC cu un enigma fals mai vechi
+except ImportError:  # tests on PC with an older fake enigma
 	RT_VALIGN_TOP, RT_WRAP = 0, 0
 
 from Screens.Screen import Screen
@@ -44,17 +44,17 @@ from Components.PluginComponent import plugins
 from Components.Ipkg import IpkgComponent, opkgArguments, opkgProgram
 from Components import HdsPachete as P
 try:
-	# logica comuna cu pagina web /extensions: randurile, planurile, sursele, descarcarea listei, lucrarea opkg
+	# common logic with web page /extensions: rows, plans, sources, list download, opkg work
 	from Components import HdsExtensiiLucru as L
-except ImportError:  # probe pe PC: dosarul Components in sys.path
+except ImportError:  # tests on PC: Components folder in sys.path
 	import HdsExtensiiLucru as L
-# descarcarea sursei unui plugin (0.6.6): modulul luat prin HdsExtensiiLucru (acelasi si pentru pagina web)
+# downloading plugin source (0.6.6): module taken through HdsExtensiiLucru (same for web page)
 S = L.S
 try:
 	from Components import HdsMeniuOrdine as O
 except ImportError:
 	import HdsMeniuOrdine as O
-# DAL0912A: fila Instalate ca dale (grila de pictograme), dupa setarea config.usage.hds_extensii_aspect
+# DAL0912A: Installed tab as tiles (icon grid), after config.usage.hds_extensii_aspect setting
 try:
 	from Components import HdsExtensiiDale as DL, HdsAplicatii as A
 except ImportError:
@@ -67,7 +67,7 @@ except ImportError:
 from Tools.Directories import resolveFilename, SCOPE_PLUGINS, SCOPE_SKIN_IMAGE
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (probele de pe PC)."""
+	"""Translation enigma2 (_ function from builtins), or the text itself if it doesn't exist (PC probes)."""
 	if not text:
 		return text or ""
 	try:
@@ -77,24 +77,24 @@ def _t(text):
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textul se traduce la afisare, cu _t."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: text is translated at display time using _t."""
 	return text
 
 
-# acelasi nume ca randul din meniu (data/menu.xml, plugin_selection: msgid "Plugins", in romana "Extensii")
+# same name as menu row (data/menu.xml, plugin_selection: msgid "Plugins", in Romanian "Extensii")
 TITLU = N_('Plugins')
 JURNAL_OPKG = L.JURNAL_OPKG
-DESCARCARE_AUTOMATA = 3600          # lista se descarca singura cel mult o data pe ora, la deschiderea ecranului
-PAS_CAUTARE = 100                   # ms: cat de des se uita ecranul daca a terminat cautarea fisierelor .ipk (in fundal)
-PAS_SCHIMBARI = 2000                # ms: cat de des se uita ecranul daca fisierele opkg s-au schimbat (pagina web)
-PAS_SEMN_FIR = 50                   # ms: cat de des se uita ecranul daca firul a luat semnul fisierelor opkg (0.7.6)
-FIR_SEMN = True                     # semnul fisierelor opkg pe un fir (0.7.6, FRY); False numai in probe: pe loc
+DESCARCARE_AUTOMATA = 3600          # list downloads itself at most once per hour, at screen opening
+PAS_CAUTARE = 100                   # ms: how often screen checks if it finished searching .ipk files (in background)
+PAS_SCHIMBARI = 2000                # ms: how often screen checks if opkg files changed (web page)
+PAS_SEMN_FIR = 50                   # ms: how often screen checks if thread took opkg file sign (0.7.6)
+FIR_SEMN = True                     # opkg file sign on a thread (0.7.6, FRY); False only in tests: on the spot
 _primaCitireCatalog = None
 
 
 def _amprentaCatalog(c):
-	"""FIR1512A: ce se vede din catalog (pachetele aratate, versiunile, textele, sursele) si ce folosesc planurile
-	(dependentele ascunse din _toate, perechile python3), ca recitirea fortata sa nu refaca lista degeaba; pe lucrator."""
+	"""FIR1512A: what is seen from catalog (shown packages, versions, texts, sources) and what plans use
+	(hidden dependencies from _all, python3 pairs), so forced reread doesn't redo list for nothing; on worker."""
 	try:
 		return (tuple(sorted((n, p.versiune, p.versiune_instalata, getattr(p, 'versiune_plugin', ''), p.destinatie,
 			p.titlu, p.subtitlu, p.descriere, bool(p.python2), tuple(p.dependinte_py2), p.din_imagine)
@@ -107,24 +107,24 @@ def _amprentaCatalog(c):
 
 
 def _cerePrimaCitireCatalog():
-	"""Cel mult o prima citire in curs, chiar daca ecranul este inchis si redeschis."""
+	"""At most one first read in progress, even if screen is closed and reopened."""
 	global _primaCitireCatalog
 	if L.lucrareInCurs() or L.descarcareInCurs() or L.rezervaAsteapta():
 		return {'gata': True, 'generatie': -1, 'catalog': None, 'semn': None}
 	if _primaCitireCatalog is not None and not _primaCitireCatalog['gata']:
 		return _primaCitireCatalog
-	# PLG1512A: prima cerere a procesului (catalogul pregatit la pornire se ia numai atunci, vezi citeste)
+	# PLG1512A: first process request (catalog prepared at startup is taken only then, see read)
 	prima = _primaCitireCatalog is None
 	cerere = {'gata': False, 'generatie': P._generatie_strofe, 'catalog': None, 'semn': None}
 	_primaCitireCatalog = cerere
 	def citeste():
 		try:
-			# PLG1512A: numai la PRIMA citire a procesului (prima deschidere dupa pornire, nu o recitire dupa o lucrare):
-			# catalogul citit in etapa pornirii (HdsExtensiiLucru.pregatesteCatalogul), daca nicio comanda opkg n-a
-			# pornit de atunci (aceeasi generatie) si fisierele opkg au acelasi semn (stat, aici pe fir): fara citire
+			# PLG1512A: only at FIRST process read (first opening after startup, not a reread after a job):
+			# catalog read in startup stage (HdsExtensiiLucru.pregatesteCatalogul), if no opkg command started
+			# since then (same generation) and opkg files have same sign (stat, here on thread): no read
 			if prima and getattr(L, '_PREGATIRE', {}).get('pornit') and not L._PREGATIRE['gata']:
-				# pregatirea inca citeste (receptor incet, etapa oprita de termen): o asteptam aici, pe fir, in loc de
-				# inca o citire intreaga in paralel cu ea
+				# preparation still reading (slow receiver, stage stopped by timeout): we wait for it here, on thread, instead
+				# of another full read in parallel with it
 				L.asteaptaCatalogul(60)
 			if prima and cerere['generatie'] == P._generatie_strofe == L._CATALOG.get('generatie', -1):
 				gata = L.catalogLaZi()
@@ -138,7 +138,7 @@ def _cerePrimaCitireCatalog():
 			dupa = L.semnCatalog(catalog)
 			if inainte == dupa:
 				cerere.update(catalog=catalog, semn=dupa)
-				# FIR1512A: si pentru pagina web si pentru urmatoarea deschidere (_pregateste: lista pe loc)
+				# FIR1512A: both for web page and for next opening (_prepare: list on the spot)
 				publica = getattr(L, 'publicaCatalog', None)
 				if publica is not None:
 					publica(catalog, dupa, cerere['generatie'])
@@ -154,22 +154,22 @@ def _cerePrimaCitireCatalog():
 	return cerere
 
 
-CAUTARE_LENTA = 10                  # s: dupa atat, textul spune ca un stick, un disc sau o retea raspunde greu
-REPORNIRE_IMAGINE_MS = 5000         # ms: dupa o lucrare care a schimbat programul imaginii, interfata reporneste singura (0.7.7)
+CAUTARE_LENTA = 10                  # s: after this much, text says a USB stick, disk or network responds slowly
+REPORNIRE_IMAGINE_MS = 5000         # ms: after a job that changed image program, interface restarts itself (0.7.7)
 MESAJ_CAUTA_FISIERE = N_('Căutarea fișierelor rulează încă.')
 MESAJ_CAUTA_RETEA = N_('Se caută deja în rețea.')
-# descrierea care nu incape in panoul din dreapta se arata intreaga pe pagini care se schimba singure (sagetile sunt
-# ale listei si ale filelor, deci nu raman taste pentru derulare): o pagina care nu e ultima se termina cu „…”, una
-# care nu e prima incepe cu „…”; o pagina sta pe ecran cat sa se poata citi (PAGINA_SEMNE_PE_S), intre cele doua
-# limite, apoi urmeaza cealalta; dupa ultima vine iar prima
+# description that doesn't fit in right panel is shown entirely on pages that change themselves (arrows are of list
+# and tabs, so no buttons left for scrolling): a page that is not last ends with "...", one that is not first
+# starts with "..."; a page stays on screen long enough to be read (PAGINA_SEMNE_PE_S), between the two limits,
+# then follows the other; after last comes first again
 CONTINUARE = '…'
-# cate valori au randul lor in tabele (_puneValori)
+# how many values have their row in tables (_putValues)
 RANDURI_VALORI = 6
 PAGINA_SEMNE_PE_S = 15
 PAGINA_MIN_MS = 6000
 PAGINA_MAX_MS = 20000
 
-# culorile din skinul HDSatelit si rezerva pentru un alt skin (0xRRGGBB, opac)
+# colors from the HDSatelit skin and reserve for another skin (0xRRGGBB, opaque)
 CULORI = {
 	'text': ('hdsText', 0xF2F4F8),
 	'text2': ('hdsText2', 0xC9D2E3),
@@ -184,19 +184,19 @@ CULORI = {
 	'rau': ('hdsBad', 0xFF6B5E),
 	'intunecat': ('hdsMarkedText', 0x10162A),
 	'alb': ('white', 0xFFFFFF),
-	'titlu': ('hdsBrandLight', 0x9FB4FF),   # titlul unei sectiuni din lista (_randSectiune)
+	'titlu': ('hdsBrandLight', 0x9FB4FF),   # title of a list section (_rowSection)
 }
 
 ICOANA_INSTALATE = 'extensii'
 
-# descarcarile listei (opkg update) se tin in Components/HdsExtensiiLucru.py pana se termina (si dupa inchiderea
-# ecranului), ca sa le vada si pagina web; altfel colectorul de cicluri putea sterge IpkgComponent, iar destructorul
-# lui eConsoleAppContainer omora opkg la jumatatea listei
+# list downloads (opkg update) are kept in Components/HdsExtensiiLucru.py until finished (and after screen
+# closing), so web page sees them too; otherwise cycle collector could delete IpkgComponent, and eConsoleAppContainer
+# destructor killed opkg halfway through the list
 _pastreazaPanaLaSfarsit = L.pastreazaPanaLaSfarsit
 
 
 def _textModSigur():
-	"""Fraza modului sigur pentru extensii (Components/HdsModSigur.textPentruExtensii), "" in afara lui."""
+	"""Safe mode phrase for extensions (Components/HdsModSigur.textPentruExtensii), "" outside it."""
 	try:
 		from Components import HdsModSigur
 		return HdsModSigur.textPentruExtensii()
@@ -213,9 +213,9 @@ def _jurnal(text):
 
 
 def spreActualizare(session, eroare):
-	"""0.7.6 (EXG; EX2: si fila Din fisier, si Aplicații): extensia cere o versiune mai noua a imaginii (refuzul
-	HdsExtensiiLucru.EroareImagine): nimic instalat pe bucati; un mesaj si butonul care deschide Actualizare software
-	(tot setul, cu Ce e nou si repornirea interfetei)"""
+	"""0.7.6 (EXG; EX2: both From file tab, and Applications): extension asks for a newer image version (refusal
+	HdsExtensiiLucru.EroareImagine): nothing installed in pieces; a message and button that opens Software Update
+	(whole set, with What's new and interface restart)"""
 	def ales(da):
 		if da:
 			from Screens.HdsActualizari import HdsActualizari
@@ -231,7 +231,7 @@ def _culoare(cheie):
 		c = skin.colorNames.get(nume)
 		if c is not None:
 			v = c.argb()
-			# alfa FF ar fi citit de lista ca „culoare din sablon"
+			# alpha FF would be read by list as "color from template"
 			return v & 0xFFFFFF if (v >> 24) == 0xFF else v
 	except Exception:
 		pass
@@ -246,7 +246,7 @@ def _factor():
 
 
 def _font(alias, nume, marime, inaltime=None):
-	"""(gFont, inaltimea randului) din aliasul skinului (<alias name="HdsExtensii..."/>), altfel rezerva scalata"""
+	"""(gFont, row height) from skin alias (<alias name="HdsExtensii..."/>), otherwise scaled reserve"""
 	try:
 		from skin import getListFont
 		f = _factor()
@@ -261,8 +261,8 @@ _icoane = {}
 
 
 def icoana(cheie, marime):
-	"""icoana unei categorii (liste/ext_<cheie>_<marime>.png din skin, prin <hdsparameters> HdsExtensiiImage);
-	altfel icoana veche a pluginurilor"""
+	"""category icon (lists/ext_<key>_<size>.png from skin, through <hdsparameters> HdsExtensiiImage);
+	otherwise old plugin icon"""
 	k = (cheie, marime)
 	if k not in _icoane:
 		ptr = None
@@ -289,9 +289,9 @@ def _numeIcoana(obj):
 
 
 def caiIcoanaPlugin(fel, obj):
-	"""Fisierele icoanei proprii, fara a importa sau porni pluginul. La un plugin: icoana descriptorului randului, apoi a
-	celorlalti descriptori ai lui (geamanul din lista pluginurilor tine adesea icoana: XStreamity, TV Garden), apoi
-	plugin.png din dosarul lui. O cale absoluta ramane cum e (os.path.join)."""
+	"""Own icon files, without importing or starting plugin. To a plugin: row descriptor icon, then of its
+	other descriptors (twin in plugin list often holds icon: XStreamity, TV Garden), then plugin.png
+	from its folder. An absolute path remains as is (os.path.join)."""
 	nume = []
 	if fel == 'plugin':
 		dosar = getattr(obj, 'path', None)
@@ -320,7 +320,7 @@ def caiIcoanaPlugin(fel, obj):
 
 
 def caiIcoanaCategorie(cheie, marime):
-	"""Aceeasi rezerva ca icoana(), pentru pagina web."""
+	"""Same reserve as icon(), for web page."""
 	cai = []
 	try:
 		from skin import getListImage
@@ -360,7 +360,7 @@ def icoanaRand(fel, obj, cheie, marime, latura=None):
 	if fel == 'plugin':
 		ptr = _pixmapPropriu(obj)
 		if ptr is None:
-			# ceilalti descriptori se cauta numai cand randul n-are icoana lui
+			# other descriptors are searched only when row has no icon of its own
 			for x in L.descriptoriiPluginului(obj, plugins):
 				ptr = _pixmapPropriu(x)
 				if ptr is not None:
@@ -382,15 +382,15 @@ def _marime_pixmap(ptr):
 		return 0, 0
 
 
-# de unde e un fisier .ipk (stick, disc, retea, memoria receptorului), textele scurtate: in Components/HdsExtensiiLucru.py
+# where an .ipk file is from (stick, disk, network, receiver memory), shortened texts: in Components/HdsExtensiiLucru.py
 _eticheta_loc = L.etichetaLoc
 _scurt = L.scurt
 _de_unde = L.deUnde
 
 
 def _incape(eticheta):
-	"""functia text -> True cand textul incape pe un rand in Label-ul `eticheta` (cu noWrap), masurat cu fontul lui:
-	eLabel.calculateSize fara RS_WRAP da latimea intregului rand (lib/gui/elabel.cpp). None cand nu se poate masura."""
+	"""text function -> True when text fits on a row in `eticheta` Label (with noWrap), measured with its font:
+	eLabel.calculateSize without RS_WRAP gives width of entire row (lib/gui/elabel.cpp). None when it cannot be measured."""
 	inst = getattr(eticheta, 'instance', None)
 	try:
 		latime = inst.size().width()
@@ -407,9 +407,9 @@ def _incape(eticheta):
 
 
 def _valoriPotrivite(eticheta, valori, rezerva):
-	"""valorile pentru un Label cu cate un rand pe valoare, fiecare scurtata cu „…” cat sa incapa in latimea lui (inainte
-	erau taiate la marginea widget-ului, fara semn): o cale (randul „Fișierul”, locurile de retea) la mijloc, ca sa
-	ramana numele fisierului, restul la sfarsit. `rezerva`: cate semne incap, cand widget-ul nu se poate masura."""
+	"""Values for a Label with one line per value, each truncated with "..." to fit its width (previously cut at the
+	widget edge, without a sign): a path (the "File" line, network locations) in the middle, so the filename
+	remains, the rest at the end. `rezerva`: how many characters fit, when the widget cannot be measured."""
 	incape = _incape(eticheta) or rezerva
 	rez = []
 	for v in valori:
@@ -419,14 +419,14 @@ def _valoriPotrivite(eticheta, valori, rezerva):
 
 
 def _randuriValori(ecran, nume):
-	"""Etichetele valorilor, cate una pe rand (nume0, nume1...), cu Label: pot derula, un Label cu mai multe randuri nu."""
+	"""Value labels, one per line (nume0, nume1...), with Label: can scroll, a multi-line Label cannot."""
 	for i in range(RANDURI_VALORI):
 		ecran['%s%d' % (nume, i)] = Label('')
 
 
 def _puneValori(ecran, nume, valori, rezerva):
-	"""Valorile unui tabel: fiecare intreaga, pe randul ei, iar ce nu incape deruleaza, ca in restul imaginii. Skinul are randurile nume0...;
-	altul, ramane cu un singur Label, cu valorile scurtate. Intoarce cate randuri s-au aratat pe randurile separate."""
+	"""Table values: each whole, on its own line, and what does not fit scrolls, as in the rest of the image. The skin has rows nume0...;
+	another remains with a single Label, with truncated values. Returns how many rows were shown on the separate rows."""
 	baza = ecran[nume]
 	prim = ecran['%s0' % nume]
 	if getattr(prim, 'skinAttributes', None) is None or len(valori) > RANDURI_VALORI:
@@ -455,7 +455,7 @@ _categorie_plugin = L.categoriePlugin
 
 
 def _pastila(e, x, y, w, h, text, fundal, culoare, chenar_culoare=None, chenar=3):
-	"""o pastila (fila, buton): chenarul e un dreptunghi plin dedesubt, nu border_width (acela muta textul in sus)"""
+	"""a pill (tab, button): the border is a solid rectangle underneath, not border_width (that moves the text up)"""
 	if chenar_culoare is not None:
 		e.append(MultiContentEntryText(pos=(x, y), size=(w, h), font=0, text='', backcolor=chenar_culoare,
 			backcolor_sel=chenar_culoare))
@@ -465,9 +465,9 @@ def _pastila(e, x, y, w, h, text, fundal, culoare, chenar_culoare=None, chenar=3
 
 
 def _paginaDescriere(rest, incape, prima):
-	"""(pagina, restul): cele mai multe cuvinte intregi de la inceputul lui `rest` care incap (incape(text) -> bool).
-	O pagina care nu e ultima se termina cu „…”, una care nu e prima incepe cu „…”; semnele de punctuatie raman (nimic
-	din text nu se pierde). Un cuvant singur prea lung se imparte intre pagini. Restul gol = ultima pagina."""
+	"""(page, rest): the most whole words from the beginning of `rest` that fit (fits(text) -> bool). A page that is
+	not the last one ends with "...", one that is not the first starts with "..."; punctuation marks remain (nothing
+	from the text is lost). A single word that is too long is split between pages. Empty rest = last page."""
 	inceput = '' if prima else CONTINUARE
 	rest = rest if prima else rest.lstrip()
 	if not rest:
@@ -485,7 +485,7 @@ def _paginaDescriere(rest, incape, prima):
 			sus = k - 1
 	if jos > 0:
 		return pagina(jos), ''.join(parti[jos:])
-	# nici primul cuvant nu incape: se taie la un semn
+	# not even the first word fits: it is cut at a character
 	jos, sus = 0, len(rest) - 1
 	while jos < sus:
 		k = (jos + sus + 1) // 2
@@ -499,7 +499,7 @@ def _paginaDescriere(rest, incape, prima):
 
 
 def _timpPagina(pagina):
-	"""cat sta o pagina a descrierii pe ecran (ms), dupa lungimea ei"""
+	"""how long a description page stays on the screen (ms), based on its length"""
 	return max(PAGINA_MIN_MS, min(PAGINA_MAX_MS, len(pagina) * 1000 // PAGINA_SEMNE_PE_S))
 
 
@@ -507,7 +507,7 @@ _text_versiuni = L.textVersiuni
 
 
 def aspectMeniuVazut():
-	"""Aspectul meniului principal asa cum se vede: dale numai cand skinul le are (Screens/Menu.py), altfel lista."""
+	"""Main menu layout as seen: tiles only when the skin has them (Screens/Menu.py), otherwise a list."""
 	try:
 		from Screens.Menu import aspectDale, skinulAreDale
 		return 'dale' if aspectDale() and skinulAreDale() else 'lista'
@@ -515,17 +515,17 @@ def aspectMeniuVazut():
 		return DL.aspectMeniu()
 
 
-# DAL0912A: atributele listei din skin luate si de grila (locul, marimea, culorile, bara); cele de rand (degradeul,
-# colturile, spatiile si chenarul randului ales din tema Simplu) nu, fiindca dala isi deseneaza singura fondul
+# DAL0912A: list attributes from the skin also taken by the grid (position, size, colors, bar); row attributes (gradient, corners,
+# spacing, and border of the selected row from the Simple theme) are not, because the tile draws its own background
 ATRIBUTE_GRILA = ('position', 'size', 'zPosition', 'transparent', 'backgroundColor', 'foregroundColor', 'scrollbarMode')
-# elementele asezate din cod, fara rand in skin (grila dalelor si eticheta ascunsa care masoara numele)
+# elements placed from code, without a row in the skin (tile grid and hidden label that measures the name)
 WIDGETURI_DIN_COD = ('grila', 'dalaMasura')
 _fonduriDala = {}
 
 
 def _fondDala(stare, procent, latime, inaltime):
-	"""Fondul unei dale (imaginea dalelor meniului, HDSatelit/meniu/dala/<stare>-<procent>.png) la marimea celulei;
-	None fara imagine (alt skin): atunci dala e un dreptunghi plin cu chenar."""
+	"""Background of a tile (menu tile image, HDSatelit/menu/tile/<state>-<percent>.png) at cell size; None if no
+	image (other skin): then the tile is a solid rectangle with a border."""
 	cheie = (stare, procent, latime, inaltime)
 	if cheie not in _fonduriDala:
 		ptr = None
@@ -541,7 +541,7 @@ def _fondDala(stare, procent, latime, inaltime):
 
 
 class HdsExtensii(Screen, HelpableScreen):
-	# rezerva pentru un skin fara ecranul HdsExtensii (skinul HDSatelit are unul complet)
+	# reserve for a skin without the HdsExtensii screen (the HDSatelit skin has a complete one)
 	skin = """
 	<screen name="HdsExtensii" position="center,center" size="1200,660" title="Extensii">
 		<widget name="file" position="10,10" size="1180,44" itemHeight="44" selectionDisabled="1" scrollbarMode="showNever" transparent="1" zPosition="2" />
@@ -563,13 +563,13 @@ class HdsExtensii(Screen, HelpableScreen):
 		<widget name="key_blue" position="898,624" size="292,30" font="Regular;19" backgroundColor="#003D7BE0" halign="center" valign="center" zPosition="2" />
 	</screen>"""
 
-	# ultima descarcare a listei (automata, cu albastru sau din pagina web), pentru toata sesiunea:
-	# HdsExtensiiLucru.STARE['ultima_descarcare']
+	# last list download (automatic, blue, or from the web page), for the entire session:
+	# HdsExtensiiLucru.STATE['ultima_descarcare']
 
-	def __init__(self, session, fila='instalate', cautare=''):
+	def __init__(self, session, fila='instalate', cautare='', fel=''):
 		Screen.__init__(self, session)
 		HelpableScreen.__init__(self)
-		# si PluginBrowser / PluginDownloadBrowser (subclase) folosesc acelasi ecran din skin
+		# and PluginBrowser / PluginDownloadBrowser (subclasses) use the same skin screen
 		self.skinName = 'HdsExtensii'
 		self.setTitle(_t(TITLU))
 
@@ -578,35 +578,38 @@ class HdsExtensii(Screen, HelpableScreen):
 		self.surseDeschise = fila == 'surse'
 		self.catalog = P.Catalog()
 		self.pluginuri = []
-		self.fisiere = None            # [FisierIpk] de pe stick, disc, memorie: cautate in fundal la deschiderea ecranului
-		self.semnLocuriFisiere = None  # montarile si /tmp de la inceputul cautarii
-		self.fisiereTaiate = False     # s-au gasit mai multe decat se arata (cele mai noi 300)
-		self.fisiereRetea = None       # [FisierIpk] din locurile de retea, numai dupa ce utilizatorul cere cautarea acolo
-		self.locuriRetea = []          # locurile de retea sarite de cautarea obisnuita (/media/net, montarile cifs/nfs...)
-		self.cautareFisiere = None     # HdsPachete.CautareIpk asteptata (fara retea), cat ruleaza
-		self.cautareRetea = None       # la fel, in retea
+		self.fisiere = None            # [FisierIpk] from stick, disk, memory: searched in the background when opening the screen
+		self.semnLocuriFisiere = None  # mounts and /tmp at the start of the search
+		self.fisiereTaiate = False     # more were found than are shown (the newest 300)
+		self.fisiereRetea = None       # [FisierIpk] from network locations, only after the user requests the search there
+		self.locuriRetea = []          # network locations skipped by the regular search (/media/net, cifs/nfs mounts...)
+		self.cautareFisiere = None     # HdsPachete.CautareIpk expected (no network), while running
+		self.cautareRetea = None       # likewise, on the network
 		self.anuntatLent = False
-		self.file = []                 # [(id, eticheta, numar)]
+		self.file = []                 # [(id, label, number)]
 		self.fila = 0
 		self.decalajFile = 0
-		self.pozitii = {}              # id fila -> randul ales ultima oara
+		self.pozitii = {}              # tab id -> last selected row
+		self._selectieInstalate = None
 		self.randuri = []
 		self.filaDinaintea = fila if self.cautare else None
-		self.descarca = None           # IpkgComponent al descarcarii listei, cat ruleaza
+		self.descarca = None           # IpkgComponent of the list download, while running
 		self.liniiDescarcare = []
 		self.mesajStare = ''
 		self.culoareStare = 'eticheta'
-		# filtrul listelor (0.6.7): feedul si felul aratate, tinut cat sta ecranul deschis (HdsExtensiiLucru, randul filtru)
+		# list filter (0.6.7): feed and type shown, kept while the screen is open (HdsExtensiiLucru, filter row)
 		self.filtru = L.filtruGol()
-		# dosarele din Disponibile (0.7.5) deschise sau inchise cu OK in sesiunea ecranului: {cheie: deschis}; celelalte
-		# sunt cum vin din fabrica (L.dosareDeschiseImplicit)
+		if fel:
+			self.filtru['fel'] = fel
+		# folders in Available (0.7.5) opened or closed with OK in the screen session: {key: open}; others are as they
+		# come from the factory (L.dosareDeschiseImplicit)
 		self.dosare = {}
 
 		self['file'] = MenuList([], content=eListboxPythonMultiContent)
 		self['lista'] = MenuList([], content=eListboxPythonMultiContent)
-		# DAL0912A: fila Instalate ca dale. Grila e un al doilea MenuList, fara rand in skin (ecranul il face oricum, iar
-		# skinAttributes gol il scuteste de „skin is missing”), asezat din cod peste lista (_pregatesteGrila); lista ramane
-		# cum o da tema pentru celelalte file si pentru cine o vrea. dalaMasura: eticheta ascunsa care masoara numele.
+		# DAL0912A: Installed tab as tiles. The grid is a second MenuList, without a row in the skin (the screen makes it anyway, and
+		# an empty skinAttributes saves it from "skin is missing"), placed from code over the list (_prepareGrid); the list remains
+		# as the theme provides for the other tabs and for those who want it. dalaMasura: hidden label that measures the name.
 		self['grila'] = MenuList([], enableWrapAround=True, content=eListboxPythonMultiContent)
 		self['grila'].skinAttributes = []
 		self['dalaMasura'] = Label('')
@@ -641,8 +644,8 @@ class HdsExtensii(Screen, HelpableScreen):
 		self['directii'] = HelpableActionMap(self, 'DirectionActions', {
 			'up': (self.keyUp, _t('Rândul de sus')),
 			'down': (self.keyDown, _t('Rândul de jos')),
-			'left': (self.keyLeft, _t('Fila din stânga')),
-			'right': (self.keyRight, _t('Fila din dreapta')),
+			'left': (self.keyLeft, lambda: self._ajutorOrizontal(-1)),
+			'right': (self.keyRight, lambda: self._ajutorOrizontal(1)),
 			'upRepeated': self.keyUp,
 			'downRepeated': self.keyDown,
 			'leftRepeated': self.keyLeft,
@@ -658,10 +661,10 @@ class HdsExtensii(Screen, HelpableScreen):
 			'yellow': (self.keyGalben, _t('Caută după nume')),
 			'blue': (self.keyAlbastru, _t('Descarcă lista de pachete')),
 		}, -1)
-		# P+/P- (si |<< >>|) pe pagini: contextul listei de canale; tastele colorate din el merg la aceleasi functii
-		# MENU: Actualizeaza tot, din orice fila, cand sunt actualizari
-		# DAL0912A: in grila (fila Instalate pe dale) CH+/CH- schimba fila, fiindca sagetile misca dala aleasa; paginile
-		# raman pe |<< >>|; in liste CH+/CH- sunt pagini, ca pana acum
+		# P+/P- (and |<< >>|) on pages: channel list context; colored keys in it go to the same functions MENU:
+		# Update all, from any tab, when there are updates DAL0912A: in
+		# the grid (Installed tab as tiles) CH+/CH- changes the tab, because the arrows move the selected tile; pages
+		# remain on |<< >>|; in lists CH+/CH- are pages, as before
 		self['pagini'] = ActionMap(['ChannelSelectBaseActions', 'MenuActions', 'EPGSelectActions'], {
 			'menu': self.keyMeniu,
 			'info': self.keySursa,
@@ -674,8 +677,8 @@ class HdsExtensii(Screen, HelpableScreen):
 			'showProviders': self.keyGalben,
 			'showFavourites': self.keyAlbastru,
 		}, -1)
-		# DAL0912A: tasta 0 comuta Extensiile intre lista si dale si tine minte alegerea (tastele colorate sunt ocupate;
-		# dalele Extensiilor nu au cifre)
+		# DAL0912A: key 0 toggles Extensions between list and tiles and remembers the choice (colored keys are occupied;
+		# Extension tiles do not have numbers)
 		self['aspectExtensii'] = HelpableActionMap(self, 'NumberActions', {
 			'0': (self.keyComutaAspect, _t('Extensiile ca listă sau ca dale')),
 		}, -1)
@@ -683,17 +686,17 @@ class HdsExtensii(Screen, HelpableScreen):
 		self.timerSemn = eTimer()
 		self.timerSemn.callback.append(self._miscaSemn)
 		self.pasSemn = 0
-		# rezultatul cautarii fisierelor .ipk (fir separat) se ia de aici, din firul principal
+		# the result of the .ipk file search (separate thread) is taken from here, in the main thread
 		self.timerCautare = eTimer()
 		self.timerCautare.callback.append(self._verificaCautari)
-		# o instalare, o stergere, o sursa sau o lista facute din pagina web (sau de alt program) schimba fisierele opkg:
-		# ecranul se uita din cand in cand la semnul lor si, la intoarcerea in el, imediat (_verificaSchimbari)
+		# an installation, a deletion, a source, or a list made from the web page (or another program) changes the opkg files:
+		# the screen checks their sign from time to time and, upon returning to it, immediately (_checkChanges)
 		self.semnCatalog = None
 		self.timerSchimbari = eTimer()
 		self.timerSchimbari.callback.append(self._verificaSchimbari)
 		self.timerIntoarcere = eTimer()
 		self.timerIntoarcere.callback.append(self._verificaSchimbari)
-		# semnul fisierelor opkg se ia pe un fir (0.7.6, FRY); rezultatul il ia ceasul acesta (_semnFirGata)
+		# opkg file sign is taken on a thread (0.7.6, FRY); the result is taken by this clock (_signThreadDone)
 		self.semnFir = None
 		self.timerSemnFir = eTimer()
 		self.timerSemnFir.callback.append(self._semnFirGata)
@@ -705,13 +708,13 @@ class HdsExtensii(Screen, HelpableScreen):
 
 		self["derulare"] = GD.componenta()
 		self.onLayoutFinish.append(self._pregateste)
-		# la intrare nicio fereastra peste lista: motivul fiecarui plugin sta pe randul lui. Ce a mai ramas de anuntat s-a vazut
-		# la pornire (mytest.py); fereastra ramane numai dupa o instalare (_dupaActiune)
+		# at entry no window over the list: the reason for each plugin is on its row. What was left to announce was seen at startup
+		# (mytest.py); the window remains only after an installation (_afterAction)
 		self.onFirstExecBegin.append(plugins.resetWarnings)
 		self.onShow.append(self._laAratare)
 		self.onClose.append(self._laInchidere)
 
-	# ------------------------------------------------------------ pregatire
+	# ------------------------------------------------------------ preparation
 
 	def _pregateste(self):
 		self.c = dict((k, _culoare(k)) for k in CULORI)
@@ -750,8 +753,8 @@ class HdsExtensii(Screen, HelpableScreen):
 			self.latimeSemn = self['semn'].instance.size().width()
 		except Exception:
 			self.pozSemn = None
-		# descrierea din dreapta: locul ei din skin (cel mai de jos) si inceputul randurilor de detalii de deasupra ei,
-		# ca sa urce sub ultimul rand aratat (_asazaDescrierea)
+		# description on the right: its place in the skin (the lowest) and the beginning of the detail rows above it, so
+		# it moves under the last shown row (_placeDescription)
 		try:
 			d, e = self['dDescriere'].instance, self['dEtichete'].instance
 			self.locDescriere = (d.position().x(), d.position().y(), d.size().width(), d.size().height(), e.position().y())
@@ -760,12 +763,12 @@ class HdsExtensii(Screen, HelpableScreen):
 		self._pregatesteGrila()
 		self['semn'].hide()
 		self['pista'].hide()
-		# FIR1512A (15.12.2026): la a doua deschidere (si dupa pagina web) lista se arata pe loc, din catalogul tinut minte
-		# (L.catalogPublicat: fara nicio citire de disc pe interfata), dat ceasului primei citiri ca o citire deja terminata:
-		# se arata la prima trecere prin bucla, dupa deschiderea ecranului, pe acelasi drum ca inainte. Apoi tot catalogul se
-		# reciteste pe un fir (_pornesteSemnFir(forteaza=True)): stick-ul pus sau scos, limba meniului si pluginurile care se
-		# actualizeaza singure nu schimba semnul fisierelor opkg; lista se reface numai daca s-a schimbat ceva. Inainte,
-		# fiecare deschidere arata „Se incarca” si citea tot catalogul (pe H8 0,8 s de lucru Python care tinea GIL-ul).
+		# FIR1512A (15.12.2026): at the second opening (and after the web page) the list is shown on the spot, from the remembered
+		# catalog (L.catalogPublicat: without any disk reading on the interface), given to the clock of the first reading as a reading
+		# already finished: it is shown on the first pass through the loop, after opening the screen, on the same path as before.
+		# Then the whole catalog is re-read on a thread (_startSignThread(force=True)): inserting or removing a stick, menu language,
+		# and self-updating plugins do not change the opkg file sign; the list is rebuilt only if something has changed.
+		# Previously, each opening showed "Loading" and read the entire catalog (on H8 0,8 Python work thread that held the GIL).
 		publicat = None
 		if not (L.lucrareInCurs() or L.descarcareInCurs() or L.rezervaAsteapta()):
 			citeste = getattr(L, 'catalogPublicat', None)
@@ -780,13 +783,13 @@ class HdsExtensii(Screen, HelpableScreen):
 		self.timerCatalogPrimaCitire.start(PAS_SEMN_FIR, False)
 		self._semn()
 
-	# ------------------------------------------------------------ dalele (DAL0912A)
+	# ------------------------------------------------------------ tiles (DAL0912A)
 
 	def _pregatesteGrila(self):
-		"""Grila peste lista: atributele listei din skin (ATRIBUTE_GRILA), apoi orientarea in grila (lib/gui/elistbox.cpp,
-		orGrid: Stanga/Dreapta o dala, Sus/Jos un rand), marimea celulei (HdsExtensiiDale.asezare), fonturile si fondurile.
-		Selectia nativa umple celula cu culoarea fundalului listei, deci nu se vede (ca la dalele meniului): dala aleasa
-		isi ia fondul ei in _dala. Orice eroare lasa Extensiile ca lista."""
+		"""Grid over the list: list attributes from the skin (ATRIBUTE_GRILA), then orientation in the grid (lib/gui/elistbox.cpp,
+		orGrid: Left/Right one tile, Up/Down one row), cell size (HdsExtensiiDale.layout), fonts, and backgrounds. Native
+		selection fills the cell with the list background color, so it is not visible (like menu tiles): the selected tile
+		takes its background in _tile. Any error leaves Extensions as a list."""
 		g, lista, masura = self['grila'], self['lista'], self['dalaMasura']
 		self.grilaGata = False
 		try:
@@ -827,8 +830,8 @@ class HdsExtensii(Screen, HelpableScreen):
 			g.onSelectionChanged.append(self._laSchimbareGrila)
 			pf = HdsDale.procentFond(procent)
 			self.fonduriDala = (_fondDala('normala', pf, l, hc), _fondDala('aleasa', pf, l, hc))
-			# eticheta de masura pe un rand, destul de lata (cu marimea 0 calculateSize rupea textul pe cuvinte si dadea
-			# latimea celui mai lung cuvant: numele lungi pareau ca incap)
+			# measurement label on one line, wide enough (with size 0 calculateSize it broke the text by words and gave
+			# the width of the longest word: long names seemed to fit)
 			masura.instance.setFont(gFont(HdsDale.FONT_DALA, a['nume'][4]))
 			masura.instance.setNoWrap(1)
 			masura.instance.resize(eSize(4 * w, 2 * a['nume'][5]))
@@ -837,7 +840,7 @@ class HdsExtensii(Screen, HelpableScreen):
 			_jurnal('dalele nu se pot aseza, Extensiile raman lista: %s' % e)
 
 	def _lista(self):
-		"""Lista care se vede acum: grila (fila Instalate pe dale) sau lista."""
+		"""List currently visible: grid (Installed tab as tiles) or list."""
 		return self['grila'] if self.grilaActiva else self['lista']
 
 	def _grilaPentru(self, fila):
@@ -873,7 +876,7 @@ class HdsExtensii(Screen, HelpableScreen):
 			inst.getTopIndex() // cols, GD.zonaLanga(inst, max(16, int(32 * _factor()))))
 
 	def _laSchimbareGrila(self):
-		# vine inaintea redesenarii celor doua dale (lista redeseneaza dala veche si cea noua dupa anunt)
+		# comes before the redrawing of the two tiles (the list redraws the old and new tile after the announcement)
 		fel, obj, _x = self._selectat()
 		self.dalaAleasa = self._cheieDala(fel, obj) if fel else None
 		self._laSchimbare()
@@ -893,9 +896,9 @@ class HdsExtensii(Screen, HelpableScreen):
 		return self.latimiDala[text]
 
 	def _dala(self, fel, obj, extra):
-		"""O dala a grilei: fondul (normala sau aleasa), pictograma extensiei, numele pe cel mult doua randuri si insigna
-		randului din lista (Actualizare, Nu pornește...). Numele care nu incape se vede intreg pe dala aleasa, pe un rand
-		care deruleaza (derularea randului ales din lib/gui/elistbox.cpp merge si in grila)."""
+		"""A grid tile: background (normal or selected), extension icon, name on at most two lines, and list row badge
+		(Update, Won't start...). The name that does not fit is seen in full on the selected tile, on a row that scrolls
+		(scrolling the selected row from lib/gui/elistbox.cpp also works in the grid)."""
 		a = self.asezareDala
 		c = self.c
 		aleasa = self.dalaAleasa == self._cheieDala(fel, obj)
@@ -943,7 +946,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		return e
 
 	def _alegeRand(self, fel, obj):
-		"""Cursorul pe randul (fel, obj), daca e in fila aratata (dupa comutarea lista / dale)."""
+		"""Cursor on the row (type, obj), if it is in the shown tab (after switching list / tiles)."""
 		if not fel:
 			return
 		i = next((k for k, r in enumerate(self.randuri) if r[0] == fel and r[1] is obj), None)
@@ -988,7 +991,7 @@ class HdsExtensii(Screen, HelpableScreen):
 			self._pornesteSemnFir(forteaza=True)
 
 	def _primulCatalog(self, catalog, semn):
-		"""Prima aratare a listei: dupa prima citire sau, din FIR1512A, pe loc din catalogul tinut minte."""
+		"""First showing of the list: after the first reading or, from FIR1512A, on the spot from the remembered catalog."""
 		self.mesajStare = ''
 		self._incarca(catalog, semn)
 		self._semn()
@@ -1001,7 +1004,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		self.timerSchimbari.start(PAS_SCHIMBARI, False)
 
 	def _recitesteCatalog(self, gata=None):
-		"""Acelasi inventar sigur si dupa o actiune, fara citiri de disc in callback."""
+		"""The same safe inventory even after an action, without disk reads in the callback."""
 		if getattr(self, '_inchisSortare', False):
 			return
 		self._catalogRecitire = True
@@ -1029,14 +1032,14 @@ class HdsExtensii(Screen, HelpableScreen):
 		self.timerSemn.stop()
 		self.timerSchimbari.stop()
 		self.timerIntoarcere.stop()
-		# un semn inca in lucru pe fir isi termina firul singur; rezultatul lui nu mai e asteptat
+		# a sign still being worked on in a thread finishes its thread alone; its result is no longer expected
 		self.timerSemnFir.stop()
 		self.semnFir = None
 		self.timerCatalogPrimaCitire.stop()
 		self.catalogPrimaCitire = None
 		self._dupaRecitireCatalog = None
 		self._opresteDescrierea()
-		# o cautare de fisiere neterminata isi termina firul singura (HdsPachete._cautari); rezultatul ei nu mai e asteptat
+		# an unfinished file search finishes its thread alone (HdsPachete._searches); its result is no longer expected
 		self.timerCautare.stop()
 		self.cautareFisiere = self.cautareRetea = None
 		L.scoateAscultatorRezerva(self._preiaRezerva)
@@ -1073,17 +1076,17 @@ class HdsExtensii(Screen, HelpableScreen):
 			return None
 
 	def _laAratare(self):
-		"""La intoarcerea in ecran (dupa o extensie deschisa, o tastatura, o intrebare): ce s-a schimbat intre timp se
-		vede pe loc. Prin ceas (0 ms): cand se inchide ecranul instalarii, raspunsul lui (_dupaActiune) vine dupa aratare
-		si reciteste el catalogul, deci ceasul nu-l mai citeste a doua oara."""
+		"""Upon returning to the screen (after an open extension, a keyboard, a question): what changed in the meantime is seen
+		on the spot. Via clock (0 ms): when the installation screen closes, its response (_afterAction) comes after showing and
+		it re-reads the catalog, so the clock does not read it a second time."""
 		if self.semnCatalog is not None:
 			self.timerIntoarcere.start(0, True)
 
 	def _verificaSchimbari(self):
-		"""Din firul principal (eTimer): daca fisierele opkg s-au schimbat de cand s-a citit catalogul (o instalare, o
-		stergere, o sursa sau o lista facute din pagina web sau de alt program), catalogul se citeste din nou; fila si randul
-		raman. Nu cat ruleaza o lucrare opkg sau o descarcare a listei (fisierele sunt pe jumatate scrise, iar sfarsitul
-		lor schimba semnul inca o data) si nici cat alt ecran e deasupra (atunci la intoarcere, _laAratare)."""
+		"""From the main thread (eTimer): if the opkg files have changed since the catalog was read (an installation,
+		a deletion, a source, or a list made from the web page or another program), the catalog is read again; the tab
+		and row remain. Not while an opkg job or list download is running (files are half-written, and their end
+		changes the sign once more) and not while another screen is on top (then upon return, _onShow)."""
 		if self.semnCatalog is None or getattr(self.session, 'current_dialog', self) is not self:
 			return
 		generatie = getattr(self.catalog, 'generatie_versiuni', 0)
@@ -1091,13 +1094,13 @@ class HdsExtensii(Screen, HelpableScreen):
 			self.generatieVersiuni = generatie
 			self._arataFila()
 		self._verificaLocuriFisiere()
-		# DAL0912A: lista / dale schimbat din pagina web sau din setari: fila se arata din nou, randul ramane
+		# DAL0912A: list / tiles changed from the web page or settings: tab is shown again, row remains
 		aspect_ = DL.aspect(meniu=aspectMeniuVazut())
 		if aspect_ != self.aspect:
 			fel, obj, _x = self._selectat()
 			self.aspect = aspect_
 			self._aplicaAspect(fel, obj)
-		# ordinea sau pluginurile ascunse schimbate din pagina web (0.7.5): lista se reface, fila si randul raman
+		# order or hidden plugins changed from the web page (0.7.5): list is rebuilt, tab and row remain
 		ordine = (L.ordineExtensii(), O.sortareExtensii(L))
 		if ordine != getattr(self, 'semnOrdine', ordine):
 			self.semnOrdine = ordine
@@ -1110,12 +1113,12 @@ class HdsExtensii(Screen, HelpableScreen):
 		self._pornesteSemnFir()
 
 	def _pornesteSemnFir(self, forteaza=False):
-		"""0.7.6 (FRY): semnul fisierelor opkg (HdsExtensiiLucru.semnCatalog: stat pe /etc/opkg, pe starea pachetelor si
-		pe fiecare lista) se ia pe un fir, nu pe firul principal: il cere ceasul la 2 s, iar pe un SF8008 cu discul ocupat
-		(jurnalul 2216 de la testeri) trei stat-uri au tinut imaginea si telecomanda pe loc 3,2 s. Un singur fir odata;
-		_semnFirGata il compara din firul principal. FIR_SEMN False (numai probele): pe loc, ca inainte.
-		FIR1512A: forteaza=True (dupa aratarea catalogului tinut minte) reciteste catalogul si cand semnul e acelasi; noul
-		catalog se da ecranului numai daca difera ce se vede (_amprentaCatalog)."""
+		"""0.7.6 (FRY): opkg file sign (HdsExtensiiLucru.semnCatalog: stat on /etc/opkg, on package status and each list) is
+		taken on a thread, not on the main thread: the clock requests it at 2 s, and on a SF8008 with a busy disk (2216 log
+		from testers) three stats kept the image and remote control frozen 3,2 s. One thread at a time; _signThreadDone
+		compares it from the main thread. FIR_SEMN False (only tests): on the spot, as before. FIR1512A:
+		force=True (after showing the remembered catalog) re-reads the catalog even when the sign is the same; the new catalog
+		is given to the screen only if what is seen differs (_catalogFingerprint)."""
 		if self.semnFir is not None:
 			return
 		lucrare = {'baza': self.semnCatalog, 'catalog': self.catalog, 'semn': None, 'gata': False,
@@ -1125,14 +1128,14 @@ class HdsExtensii(Screen, HelpableScreen):
 			try:
 				lucrare['semn'] = L.semnCatalog(lucrare['catalog'])
 				if forteaza or lucrare['semn'] != lucrare['baza']:
-					# Numai starea Python; nu chemam niciun obiect grafic de aici.
+					# Python state only; we do not call any graphic object from here.
 					if self.semnFir is not lucrare or self.semnCatalog is not lucrare['baza']:
 						return
 					if getattr(self.session, 'current_dialog', self) is not self:
 						return
 					if self.descarca is not None or L.lucrareInCurs() or L.descarcareInCurs() or L.rezervaAsteapta():
 						return
-					# Semnul singur nu ajunge: si recitirea de dupa el poate dura secunde.
+					# The sign alone is not enough: the re-reading after it can also take seconds.
 					conf = P.Catalog()
 					conf.configurare = P.citeste_configurarea()
 					inainte = L.semnCatalog(conf)
@@ -1165,9 +1168,9 @@ class HdsExtensii(Screen, HelpableScreen):
 		self.timerSemnFir.start(PAS_SEMN_FIR, False)
 
 	def _semnFirGata(self):
-		"""Din firul principal (ceasul timerSemnFir): semnul luat pe fir, comparat cu cel al catalogului citit. Conditiile
-		din _verificaSchimbari se cer din nou: in timp ce firul lucra s-a putut deschide alt ecran, porni o lucrare opkg sau
-		reciti catalogul (atunci semnul e al celui vechi si nu mai conteaza)."""
+		"""From the main thread (clock timerSemnFir): sign taken on thread, compared with that of the read catalog. Conditions in
+		_checkChanges are requested again: while the thread was working, another screen could have been opened, an opkg job started, or the
+		catalog re-read (then the sign is that of the old one and no longer matters)."""
 		lucrare = self.semnFir
 		if lucrare is None:
 			self.timerSemnFir.stop()
@@ -1190,7 +1193,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		if lucrare['generatie'] != P._generatie_strofe or 'catalog_nou' not in lucrare:
 			return
 		_jurnal('fisierele opkg s-au schimbat (pagina web sau alt program): catalogul se citeste din nou')
-		# un mesaj de asteptare ("Altă instalare rulează acum") nu mai e adevarat
+		# a waiting message ("Another installation is running now") is no longer true
 		self.mesajStare = ''
 		self._incarca(lucrare['catalog_nou'], lucrare['semn_nou'])
 		self._arataFila()
@@ -1202,7 +1205,7 @@ class HdsExtensii(Screen, HelpableScreen):
 			file.append(('cautare', '„%s”' % self.cautare, len(self._randuriCautare())))
 		numar = len(self.fisiere or ()) + len(self.fisiereRetea or ()) if self.fisiere is not None else None
 		file += L.file(self.catalog, L.nrInstalate(self.catalog, self.pluginuri, plugins), numar)
-		# Surse feeduri se deschide cu tasta verde si dispare la iesire.
+		# Feed sources opens with the green key and disappears on exit.
 		if self.surseDeschise or idCurent == 'surse':
 			file.append(L.filaSurse(self.catalog))
 		self.file = file
@@ -1225,12 +1228,12 @@ class HdsExtensii(Screen, HelpableScreen):
 		if fila == 'fisiere':
 			if self.fisiere is None and self.cautareFisiere is None:
 				self._cautaFisiere()
-			# cele de pe stick si disc, apoi cele din retea, apoi randul care porneste cautarea in retea
+			# those on the stick and disk, then those on the network, then the row that starts the network search
 			rez = [('fisier', f, None) for f in (self.fisiere or []) + (self.fisiereRetea or [])]
 			if self.locuriRetea:
 				rez.append(('retea', None, None))
 			return rez
-		# randurile care trec de filtru (0.6.7), apoi, in Disponibile, numai cele din dosarele deschise (0.7.5)
+		# rows that pass the filter (0.6.7), then, in Available, only those from open folders (0.7.5)
 		randuri = O.aplicaSortareExtensii(L, L.randuri(self.catalog, fila, self.pluginuri, plugins, self.cautare), fila)
 		rez = L.cuRandFiltru(self.catalog, randuri,
 			self.filtru, fila)
@@ -1238,22 +1241,22 @@ class HdsExtensii(Screen, HelpableScreen):
 			rez.insert(0, ('dinfisier', None, None))
 		if fila == 'disponibile':
 			rez = L.strangeDosare(rez, self.dosare, L.dosareDeschiseImplicit(rez, self.filtru, fila))
-		# DAL0912A: pe dale fara titlurile de sectiune (starea e pe insigna dalei)
+		# DAL0912A: on tiles without section titles (status is on the tile badge)
 		if self._grilaPentru(fila):
 			rez = DL.randuriGrila(rez)
 		return rez
 
 	def _dupaRepornire(self):
-		"""pachetele instalate cu un plugin amanat pana la repornirea interfetei"""
+		"""packages installed with a plugin postponed until the interface restarts"""
 		return L.dupaRepornire(self.catalog, plugins)
 
-	# ------------------------------------------------------------ fisierele .ipk, cautate in fundal
+	# ------------------------------------------------------------ .ipk files, searched in the background
 
 	def _verificaLocuriFisiere(self):
-		# Semnul se retine numai cand incepe cautarea. Un stick introdus in timpul ei cere inca o cautare dupa ea.
+		# The sign is retained only when the search begins. A stick inserted during it requests another search after it.
 		if self.cautareFisiere is None and L.semnLocuriFisiere() != self.semnLocuriFisiere:
 			self._cautaFisiere()
-		# Si o cautare pornita din web trebuie vazuta aici, inclusiv dupa incarcarea unui fisier in /tmp.
+		# And a search started from the web must be seen here, including after loading a file into /tmp.
 		noi = False
 		for retea, rezultat, cautare in ((False, 'fisiere', 'cautareFisiere'), (True, 'fisiereRetea', 'cautareRetea')):
 			c = P.ultima_cautare(retea)
@@ -1264,9 +1267,9 @@ class HdsExtensii(Screen, HelpableScreen):
 			self._verificaCautari()
 
 	def _cautaFisiere(self, retea=False):
-		"""porneste cautarea fisierelor .ipk intr-un fir separat (sau se leaga de cea care ruleaza deja); inainte rula
-		in firul interfetei, care statea pe loc cat citea stickul, discul si dosarele de retea. Rezultatul il ia
-		_verificaCautari. Fara retea, locurile de retea sunt sarite; `retea`: numai in ele, cerut de utilizator."""
+		"""starts the .ipk file search in a separate thread (or links to the one already running); previously it ran in the
+		interface thread, which stayed frozen while reading the stick, disk, and network folders. The result is taken by
+		_checkSearches. Without network, network locations are skipped; `retea`: only in them, requested by the user."""
 		if retea:
 			if self.cautareRetea is None:
 				self.cautareRetea = P.cautare_ipk(list(self.locuriRetea))
@@ -1279,7 +1282,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		self._semn()
 
 	def _verificaCautari(self):
-		"""din firul principal (eTimer), cat timp se asteapta o cautare: ia rezultatul cand firul a terminat"""
+		"""from the main thread (eTimer), while waiting for a search: takes the result when the thread has finished"""
 		gata = False
 		c = self.cautareFisiere
 		if c is not None and c.gata:
@@ -1300,13 +1303,13 @@ class HdsExtensii(Screen, HelpableScreen):
 		if not asteptate:
 			self.timerCautare.stop()
 		elif not self.anuntatLent and any(P._ceas() - c.pornit > CAUTARE_LENTA for c in asteptate):
-			# textele spun acum ca un loc raspunde greu
+			# texts now say that a location is responding slowly
 			self.anuntatLent = True
 			gata = True
 		if gata:
 			if self.mesajStare == _t(MESAJ_CAUTA_FISIERE) and self.cautareFisiere is None or \
 					self.mesajStare == _t(MESAJ_CAUTA_RETEA) and self.cautareRetea is None:
-				self.mesajStare = ''          # cautarea de care vorbea s-a terminat
+				self.mesajStare = ''          # the search it was talking about has finished
 			self._arataFisiereGasite()
 
 	def _arataFisiereGasite(self):
@@ -1314,37 +1317,38 @@ class HdsExtensii(Screen, HelpableScreen):
 		fel, obj, _x = self._selectat() if self._idFila() == 'fisiere' else (None, None, None)
 		self._construiesteFile()
 		if self._idFila() != 'fisiere':
-			# doar numarul de pe fila; randul ales in fila deschisa nu se misca
+			# only the number on the tab; the selected row in the open tab does not move
 			self._deseneazaFile()
 			return
 		randuri = self._randuriFila('fisiere')
 		i = None
 		if fel == 'retea' and self.fisiereRetea and self.cautareRetea is None:
-			# cautarea in retea s-a terminat cu randul ei ales: primul fisier gasit acolo
+			# network search finished with its row selected: the first file found there
 			i = next((k for k, r in enumerate(randuri) if r[0] == 'fisier' and r[1].retea), None)
 		elif fel == 'retea':
 			i = next((k for k, r in enumerate(randuri) if r[0] == 'retea'), None)
 		elif fel == 'fisier':
-			# acelasi fisier, dupa o cautare din nou (albastru, dupa o instalare)
+			# the same file, after a search again (blue, after an installation)
 			i = next((k for k, r in enumerate(randuri) if r[0] == 'fisier' and r[1].cale == obj.cale), None)
 		if i is not None:
 			self.pozitii['fisiere'] = i
 		self._arataFila()
 
 	def _sursa(self, nume):
-		"""(eticheta scurta, adresa, e HD Satelit) a unei surse din configurare"""
+		"""(short label, address, is HD Satelit) of a source from configuration"""
 		return L.sursa(self.catalog, nume)
 
 	def _sursaPachet(self, p):
 		return L.sursaPachet(self.catalog, p)
 
-	# ------------------------------------------------------------ desen: file
+	# ------------------------------------------------------------ drawing: tabs
 
 	def _latimeFila(self, text):
 		m = self.marimeFila
 		return max(int(m * 4), int(len(text) * m * 0.56) + int(m * 1.6))
 
 	def _deseneazaFile(self):
+		self._zoneMouseFile = []
 		c = self.c
 		h = self.inaltimeFile
 		w = self.latimeFile
@@ -1356,7 +1360,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		texte = []
 		for fid, eticheta, numar in self.file:
 			texte.append(eticheta if numar is None or fid == 'cautare' else '%s  %d' % (eticheta, numar))
-		# decalajul: fila aleasa trebuie sa se vada intreaga
+		# offset: the selected tab must be seen in full
 		start = min(self.decalajFile, self.fila)
 		while True:
 			x = sageata if start > 0 else 0
@@ -1375,6 +1379,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		e = [None]
 		x = 0
 		if start > 0:
+			self._zoneMouseFile.append((0, sageata, max(0, self.fila - 1)))
 			e.append(MultiContentEntryText(pos=(0, 0), size=(sageata, h), font=0, flags=RT_HALIGN_CENTER | RT_VALIGN_CENTER,
 				text='<', color=c['eticheta'], color_sel=c['eticheta']))
 			x = sageata
@@ -1385,20 +1390,42 @@ class HdsExtensii(Screen, HelpableScreen):
 			fundal = c['brand'] if activa else (c['celula'] if cautare else c['pista'])
 			culoare = c['alb'] if activa else (c['chihlimbar'] if cautare else c['text2'])
 			_pastila(e, x, margine, lat, hp, texte[k], fundal, culoare, c['alb'] if activa else None, chenar)
+			self._zoneMouseFile.append((x, min(w, x + lat), k))
 			x += lat + spatiu
 		if ultima < len(texte) - 1:
+			self._zoneMouseFile.append((w - sageata, w, min(len(self.file) - 1, self.fila + 1)))
 			e.append(MultiContentEntryText(pos=(w - sageata, 0), size=(sageata, h), font=0, flags=RT_HALIGN_CENTER | RT_VALIGN_CENTER,
 				text='>', color=c['eticheta'], color_sel=c['eticheta']))
 		self['file'].setList([e])
 
-	# ------------------------------------------------------------ desen: lista
+	def hdsGestMouse(self, fel, x=None, y=None, pasi=0, **optiuni):
+		from Components.HdsMouseEcran import punctInWidget
+		p = punctInWidget(self['file'], x, y)
+		if p is None or fel not in ('clic', 'dublu', 'rotita'):
+			return None
+		rez = {'facut': 'nimic', 'ecran': type(self).__name__}
+		if fel == 'rotita':
+			for _i in range(min(abs(int(pasi)), 12)):
+				self._mutaFila(1 if pasi > 0 else -1)
+			rez.update(facut='derulare', rand=self.fila)
+			return rez
+		for stanga, dreapta, index in getattr(self, '_zoneMouseFile', ()):
+			if stanga <= p[0] < dreapta:
+				self.fila = index
+				self.mesajStare = ''
+				self._arataFila()
+				rez.update(facut='ok', rand=index, nume=self._idFila())
+				break
+		return rez
+
+	# ------------------------------------------------------------ drawing: list
 
 	def _descriereRand(self, fel, obj, extra):
-		"""(icoana, titlu, subtitlu, insigna, (fundal, text) insignei, textul mic din dreapta); randul retelei tine de
-		cautarea acestui ecran, celelalte vin din Components/HdsExtensiiLucru.py (aceleasi si in pagina web)"""
+		"""(icon, title, subtitle, badge, (background, text) of the badge, small text on the right); the network row belongs to
+		the search of this screen, the others come from Components/HdsExtensiiLucru.py (the same in the web page)"""
 		try:
 			from Components import HdsVarianteExtensii as V
-		except ImportError:  # probe PC cu Components in sys.path
+		except ImportError:  # PC tests with Components in sys.path.
 			import HdsVarianteExtensii as V
 		c = self.c
 		if fel == 'retea':
@@ -1420,7 +1447,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		return (ic, titlu, subtitlu, insigna, (c[culoare], c['intunecat']) if culoare else None, mic)
 
 	def _randSectiune(self, titlu, numar):
-		"""Titlul unei sectiuni din feed: bara colorata, textul si numarul; nu se poate alege."""
+		"""Title of a section from the feed: colored bar, text, and number; cannot be selected."""
 		c = self.c
 		W = self.latime
 		H = self.inaltime
@@ -1441,7 +1468,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		cutie = min(int(88 * _factor()), H - 8)
 		xIc = int(12 * f)
 		xT = xIc + cutie + int(20 * f)
-		dreapta = int(40 * f)          # bara de derulare se deseneaza peste marginea din dreapta a randului
+		dreapta = int(40 * f)          # scroll bar is drawn over the right edge of the row
 		latDreapta = int(330 * f)
 		latT = max(40, W - xT - latDreapta - dreapta - int(12 * f))
 		ic, titlu, subtitlu, insigna, culori, mic = self._descriereRand(fel, obj, extra)
@@ -1469,19 +1496,38 @@ class HdsExtensii(Screen, HelpableScreen):
 				flags=RT_HALIGN_RIGHT | v, text=mic, color=c['eticheta'], color_sel=c['alb']))
 		return e
 
-	# ------------------------------------------------------------ fila curenta
+	# ------------------------------------------------------------ current tab
+
+	def _cheieInstalata(self, rand):
+		fel, obj, _extra = rand
+		# Descriptors can share a directory or have no path. Reuse the tile
+		# identity within this inventory; package and warning rows can be rebuilt.
+		if fel == 'pachet':
+			return fel, obj.nume
+		if fel == 'indisponibil':
+			return fel, obj.get('path')
+		return self._cheieDala(fel, obj)
 
 	def _arataFila(self, pastreaza=True):
 		fid = self._idFila()
+		# A web layout change while another tab is open shifts the indices:
+		# section headers are present in the list but absent from the grid.
+		if getattr(self, '_filaAratata', None) == 'instalate' and fid != 'instalate':
+			self._selectieInstalate = self.grilaActiva, self._cheieInstalata(self._selectat())
 		az = O.sortareExtensii(L) if fid == 'instalate' else False
 		dupaPlugin = fid == 'instalate' and (az or getattr(self, '_sortareAratata', False))
 		id_ = O.identitateExtensie(L, self._selectat(), self.pluginuri) if pastreaza and dupaPlugin and getattr(self, '_filaAratata', None) == fid else ''
-		# randul tinut minte se citeste inainte de setList: setList anunta o schimbare de selectie (_laSchimbare), care
-		# scria in pozitii[fila noua] randul ales in fila de dinainte (prima intrare intr-o fila nu incepea sus)
+		# the remembered row is read before setList: setList announces a selection change (_onChange), which wrote in
+		# positions[new tab] the row selected in the previous tab (the first entry into a tab did not start at the top)
 		i = self.pozitii.get(fid, 0) if pastreaza else 0
-		# DAL0912A: fila Instalate pe dale (grila) sau lista; randul ales se tine minte inainte de schimbare
+		# DAL0912A: Installed tab as tiles (grid) or list; the selected row is remembered before the change
 		self._puneGrila(self._grilaPentru(fid))
 		self.randuri = self._randuriFila(fid)
+		if fid == 'instalate' and self._selectieInstalate is not None:
+			grila, cheie = self._selectieInstalate
+			self._selectieInstalate = None
+			if pastreaza and grila != self.grilaActiva:
+				i = next((k for k, r in enumerate(self.randuri) if self._cheieInstalata(r) == cheie), i)
 		if id_:
 			i = next((k for k, r in enumerate(self.randuri) if O.identitateExtensie(L, r, self.pluginuri) == id_), i)
 		self._filaAratata = fid
@@ -1493,7 +1539,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		self._deseneazaFile()
 		if self.randuri:
 			i = max(0, min(i, len(self.randuri) - 1))
-			# pe titlul unei sectiuni nu sta cursorul: textul lui are culoarea randului ales, deci randul ar parea gol
+			# the cursor does not stay on a section title: its text has the color of the selected row, so the row would appear empty
 			while i < len(self.randuri) - 1 and self.randuri[i][0] == 'sectiune':
 				i += 1
 			self._lista().moveToIndex(i)
@@ -1513,7 +1559,7 @@ class HdsExtensii(Screen, HelpableScreen):
 			if text:
 				return text
 		if fid == 'instalate':
-			# 0.2.6: aici sunt numai extensiile puse de om; functiile imaginii sunt in meniu
+			# 0.2.6: here are only the extensions put by the user; image functions are in the menu
 			return _('Nu ai extensii instalate. Funcțiile imaginii sunt în meniu; extensii noi adaugi din celelalte file, cu '
 				'Stânga și Dreapta.')
 		if fid == 'cautare':
@@ -1554,13 +1600,17 @@ class HdsExtensii(Screen, HelpableScreen):
 		except Exception:
 			pass
 
+	def _poateAscundeExtensia(self, rand):
+		return (rand[0] == 'plugin' and self._idFila() == 'instalate' and not self.cautare
+			and bool(L.idRand(rand)))
+
 	def _detalii(self, fel, obj, extra):
 		try:
 			from Components import HdsVarianteExtensii as V
-		except ImportError:  # probe PC cu Components in sys.path
+		except ImportError:  # PC tests with Components in sys.path.
 			import HdsVarianteExtensii as V
 		if fel == 'retea':
-			# randul retelei tine de cautarea acestui ecran; celelalte vin din Components/HdsExtensiiLucru.py
+			# the network row belongs to the search of this screen; the others come from Components/HdsExtensiiLucru.py
 			d = {'icoana': None, 'titlu': '', 'insigna': '', 'culoare': 'eticheta', 'etichete': [], 'valori': [],
 				'descriere': '', 'indiciu': ''}
 			locuri = self.locuriRetea[:4]
@@ -1577,11 +1627,10 @@ class HdsExtensii(Screen, HelpableScreen):
 				'folosi între timp.'))
 		else:
 			d = V.detalii(L, self.catalog, fel, obj, extra)
-			if fel == 'plugin' and self._idFila() == 'instalate':
-				# ordinea si ascunderea (0.7.5), numai in fila Instalate
+			if self._poateAscundeExtensia((fel, obj, extra)) and not self._sortareAratata:
 				d['indiciu'] = ' · '.join(x for x in (d['indiciu'], _t('MENU mută sau ascunde')) if x)
 			if self._idFila() == 'instalate' and self.grilaGata:
-				# DAL0912A: tasta 0 (lista / dale) si, pe dale, tastele filelor
+				# DAL0912A: key 0 (list / tiles) and, on tiles, tab keys
 				parti = [d['indiciu']] + ([_t('CH+/CH- schimbă fila'), _t('0 listă')] if self.grilaActiva else [_t('0 dale')])
 				d['indiciu'] = ' · '.join(x for x in parti if x)
 		ptr = icoanaRand(fel, obj, d['icoana'], 160) if d['icoana'] else None
@@ -1604,7 +1653,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		except Exception:
 			pass
 		self['dTitlu'].setText(d['titlu'])
-		# insigna are un singur rand (noWrap): intreaga, deruleaza cand nu incape (lib/gui/elabel.h)
+		# badge has a single row (noWrap): full, scrolls when it does not fit (lib/gui/elabel.h)
 		self['dInsigna'].setText(P._curat(d['insigna'], 400).replace('\n', ' '))
 		self._setCuloare('dInsigna', d['culoare'])
 		self['dEtichete'].setText('\n'.join(d['etichete']))
@@ -1613,11 +1662,11 @@ class HdsExtensii(Screen, HelpableScreen):
 		self['dIndiciu'].setText(d['indiciu'])
 
 	def _asazaDescrierea(self, text):
-		"""Descrierea din dreapta urca sub ultimul rand de detalii aratat (cu mai putine randuri incap mai multe randuri de
-		text). Daca tot nu incape, descrierea intreaga se vede pe pagini care se schimba singure (_paginaDescriere,
-		_paginaUrmatoare): prima se asaza acum, urmatoarea abia cand ii vine randul, deci o mutare a cursorului costa
-		cat o singura pagina. Inaltimea se masoara cu fontul widget-ului (eLabel.calculateSize, cu randurile rupte ca pe
-		ecran)."""
+		"""The description on the right moves under the last shown detail row (with fewer rows, more text rows fit). If
+		it still does not fit, the full description is seen on pages that change themselves (_pageDescription,
+		_nextPage): the first is placed now, the next only when its turn comes, so moving the cursor costs as much
+		as a single page. Height is measured with the widget font (eLabel.calculateSize, with rows broken as on the
+		screen)."""
 		w = self['dDescriere']
 		inst = getattr(w, 'instance', None)
 		loc = getattr(self, 'locDescriere', None)
@@ -1636,8 +1685,8 @@ class HdsExtensii(Screen, HelpableScreen):
 			print('[HdsExtensii] locul descrierii: %s' % eroare)
 			sus = y
 
-		# calculateSize da marimea literelor asezate, fara golul de deasupra primului rand: o marja mica, ca literele cu
-		# coada ale ultimului rand sa nu fie taiate
+		# calculateSize gives the size of the placed letters, without the gap above the first row: a small margin, so the letters
+		# with tails of the last row are not cut
 		marja = max(4, int(8 * _factor()))
 
 		def incape(t):
@@ -1657,10 +1706,10 @@ class HdsExtensii(Screen, HelpableScreen):
 			self._timerDescriere().start(_timpPagina(pagina), True)
 
 	def _josDetalii(self, yEtichete):
-		"""y-ul de sub randurile de detalii (etichetele si valorile lor), cu spatiul de dinaintea descrierii; fara randuri,
-		inceputul lor. calculateSize da numai cutia literelor, deci un rand gol de la coada nu se numara: coloana
-		etichetelor poate avea mai putine randuri cu litere decat a valorilor (locurile de retea: „Locul” si apoi
-		etichete goale), de aceea se masoara amandoua si se ia marginea de jos cea mai mare."""
+		"""the y under the detail rows (labels and their values), with the space before the description; without rows, their
+		beginning. calculateSize gives only the letter box, so an empty row from the tail is not counted: the
+		label column can have fewer rows with letters than the values (network locations: "Location" and then
+		empty labels), that is why both are measured and the largest bottom margin is taken."""
 		if not self['dEtichete'].getText():
 			return yEtichete
 		jos = yEtichete + self['dEtichete'].instance.calculateSize().height()
@@ -1693,7 +1742,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		self.incapeDescriere = None
 
 	def _paginaUrmatoare(self):
-		"""pagina urmatoare a descrierii (din ceas): una deja asezata sau, prima data, asezata acum; dupa ultima, prima"""
+		"""next page of the description (from clock): one already placed or, the first time, placed now; after the last, the first"""
 		pagini = getattr(self, 'paginiDescriere', None)
 		if not pagini:
 			return
@@ -1727,14 +1776,14 @@ class HdsExtensii(Screen, HelpableScreen):
 			rosu, verde = L.taste(self.catalog, fel, obj, extra, self.pluginuri)
 		if self._idFila() == 'actualizari' and self.randuri:
 			verde = N_('Actualizează toate')
-		# numele tastelor raman chei (L.taste); se traduc la afisare
-		# verde: Surse feeduri, oriunde randul se deschide cu OK (Eduard, 04.11.2026)
+		# key names remain keys (L.keys); they are translated on display
+		# green: Feed sources, wherever the row opens with OK (Eduard, 04.11.2026)
 		if self._idFila() == 'surse':
 			verde = N_('Adaugă feed')
 		elif self._idFila() != 'fisiere':
 			verde = L.ETICHETA_SURSE
-		# rosu nu sta degeaba (Eduard, 04.11.2026): actualizeaza ce are versiune noua; unde randul nu se poate sterge, in
-		# Instalate actualizeaza tot, daca e ceva
+		# red does not sit idle (Eduard, 04.11.2026): updates what has a new version; where the row cannot be deleted, in Installed
+		# it updates everything, if there is anything
 		if fel in ('plugin', 'indisponibil') and extra is not None and extra.actualizare:
 			rosu = N_('Actualizează')
 		elif not rosu and L.filtruActiv(self.filtru, self._idFila()):
@@ -1753,7 +1802,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		try:
 			from Components.HdsMarireText import semneTaste
 			semneTaste(self)
-		except ImportError:  # probele de pe PC
+		except ImportError:  # PC tests
 			pass
 
 	def _stare(self):
@@ -1765,8 +1814,8 @@ class HdsExtensii(Screen, HelpableScreen):
 			return
 		conf = self.catalog.configurare
 		fid = self._idFila()
-		# modul sigur (Components/HdsModSigur): pe fila extensiilor de pe receptor, fraza despre cele oprite, singura,
-		# ca sa nu fie taiata (randul are noWrap)
+		# safe mode (Components/HdsModSigur): on the extension tab on the receiver, the phrase about those stopped, alone,
+		# so it is not cut (the row has noWrap)
 		if fid == 'instalate':
 			mod_sigur = _textModSigur()
 			if mod_sigur:
@@ -1799,7 +1848,10 @@ class HdsExtensii(Screen, HelpableScreen):
 		elif fid == 'cautare':
 			parti.append(_t('Rezultatele căutării'))
 		elif fid == 'instalate':
-			# pluginurile ascunse cu MENU (0.7.5): cate sunt si cum se aduc inapoi
+			# The narrow details hint can scroll off screen. Show the actual menu path above the list or grid.
+			if self._poateAscundeExtensia(self._selectat()):
+				parti.insert(0, 'MENU > ' + _t(L.TEXTE_ORDINE['ascunde']))
+			# plugins hidden with MENU (0.7.5): how many there are and how to bring them back
 			ascunse = L.nrAscunse(self.pluginuri, plugins)
 			if ascunse:
 				parti.append(_t('%d ascunse, MENU le arată') % ascunse if ascunse != 1 else _t('una ascunsă, MENU o arată'))
@@ -1820,20 +1872,20 @@ class HdsExtensii(Screen, HelpableScreen):
 		self['stare'].setText(text[:1].upper() + text[1:])
 		self._setCuloare('stare', culoare)
 
-	# ------------------------------------------------------------ descarcarea listei (opkg update), in fundal
+	# ------------------------------------------------------------ list download (opkg update), in the background
 
 	def _descarcaAutomat(self):
 		if not self.catalog.configurare.surse or not opkgProgram():
 			return
 		acum = time.time()
-		# cel mult o data pe ora, si cand nu exista inca nicio lista: fara retea, altfel fiecare deschidere pornea din
-		# nou opkg update si instalarea de pe stick astepta de fiecare data sfarsitul lui (albastru o porneste oricand)
+		# at most once an hour, and when there is no list yet: without network, otherwise each opening started opkg
+		# update again and the installation from the stick waited every time for its end (blue starts it anytime)
 		ultima = L.STARE['ultima_descarcare']
 		if ultima and 0 <= acum - ultima < DESCARCARE_AUTOMATA:
 			return
-		# Ora din catalog supravietuieste repornirii interfetei. Lista adusa recent
-		# de alta pagina sau inaintea repornirii nu cere inca un opkg update.
-		# O sursa noua trebuie insa descarcata, chiar daca alta lista e proaspata.
+		# Time from the catalog survives interface restart. A list brought recently by
+		# another page or before the restart does not yet request an opkg update.
+		# A new source must, however, be downloaded, even if another list is fresh.
 		lista = self.catalog.varsta_liste
 		surse = {n for n, _adresa in self.catalog.configurare.surse}
 		if lista and 0 <= acum - lista < DESCARCARE_AUTOMATA and surse.issubset(self.catalog.surse_cu_lista):
@@ -1843,7 +1895,7 @@ class HdsExtensii(Screen, HelpableScreen):
 	def _descarcaLista(self, cerut=True):
 		if self.descarca is not None:
 			return
-		# ceruta de om (OK sau albastru): la sfarsit, ce contine lista (0.6.6); cea automata de la deschidere, nu
+		# requested by the user (OK or blue): at the end, what the list contains (0.6.6); the automatic one at opening, no
 		self.descarcareCeruta = cerut
 		self.inainteDescarcare = L.instantaneu(self.catalog)
 		if _descarcareRamasa():
@@ -1862,7 +1914,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		self['stare'].setText(_t('Se descarcă lista de extensii'))
 		self._setCuloare('stare', 'chihlimbar')
 		self._semn()
-		# pornita si tinuta in Components/HdsExtensiiLucru.py (ora ultimei descarcari, jurnalul, pagina web o vede)
+		# started and kept in Components/HdsExtensiiLucru.py (time of last download, log, web page sees it)
 		L.pornesteDescarcarea(self.descarca, inainte=self.inainteDescarcare)
 
 	def _evenimentDescarcare(self, eveniment, parametru):
@@ -1879,18 +1931,18 @@ class HdsExtensii(Screen, HelpableScreen):
 				d.removeCallback(self._evenimentDescarcare)
 			self._semn()
 			if parametru != 0 and L.rezervaAsteapta():
-				# moneasoftware.com nu a raspuns, iar sursa pluginurilor externe a trecut pe serverul de rezerva (paza din
-				# HdsExtensiiLucru.pornesteDescarcarea, inaintea acestui ascultator): lista se descarca inca o data, de acolo.
-				# Ecranul spune ce se intampla si urmareste a doua descarcare ca pe a lui (_preiaRezerva); fereastra cu
-				# rezultatul, daca omul a cerut lista, vine dupa ea
+				# moneasoftware.com did not respond, and the external plugin source switched to the backup server (the guard
+				# in HdsExtensiiLucru.pornesteDescarcarea, before this listener): the list is downloaded again from there. The screen
+				# shows what is happening and tracks the second download as its own (_preiaRezerva); the result window,
+				# if the user requested the list, appears after it.
 				self.liniiCazute = list(self.liniiDescarcare)
 				self._mesaj(_t('Serverul principal nu răspunde. Lista se descarcă de pe serverul de rezervă.'), 'chihlimbar')
 				self._arataFila()
 				L.laRezerva(self._preiaRezerva)
 				return
-			# PLG1512A (15.12.2026, Eduard 11:29: lista de pluginuri in minute): listele au iesit octet cu octet aceleasi ca
-			# in catalogul aratat (feedul nu s-a schimbat de la ultima descarcare, cazul obisnuit): catalogul ramane, se
-			# schimba numai ora listei; pe Zgemma H8.2H a doua citire tinea 8 s (cald) si 20 s (prima deschidere)
+			# PLG1512A (15.12.2026, Eduard 11:29: plugin list in minutes): the lists came out byte-for-byte identical to the
+			# displayed catalog (the feed has not changed since the last download, the usual case): the catalog remains,
+			# only the list time changes; on Zgemma H8.2H the second read took 8 s (warm) and 20 s (first opening).
 			dupa = L.listeNeschimbate(self.catalog, self.semnCatalog)
 			if dupa is not None:
 				self.catalog.varsta_liste = dupa['varsta']
@@ -1922,9 +1974,9 @@ class HdsExtensii(Screen, HelpableScreen):
 				type=MessageBox.TYPE_INFO if parametru == 0 else MessageBox.TYPE_WARNING)
 
 	def _preiaRezerva(self, d):
-		"""A doua descarcare, de pe serverul de rezerva al feedului extern (HdsExtensiiLucru.treciPeRezerva), urmarita ca o
-		descarcare a ecranului: semnul se misca, iar la sfarsit catalogul, mesajul si fereastra ceruta, ca de obicei. d=None:
-		nu a mai pornit (alta lucrare opkg ruleaza), deci ramane motivul primei descarcari."""
+		"""Second download, from the external feed backup server (HdsExtensiiLucru.treciPeRezerva), tracked as a screen
+		download: the spinner moves, and at the end the catalog, message, and requested window appear as usual. d=None: it did
+		not start (another opkg job is running), so the reason for the first download remains."""
 		if d is None or self.descarca is not None:
 			if self.descarca is None:
 				motiv = P.motiv_eroare(getattr(self, 'liniiCazute', []))
@@ -1946,7 +1998,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		self._setCuloare('stare', culoare)
 
 	def _semn(self):
-		"""semnul care se misca sub linia de stare: cat se descarca lista sau se cauta fisiere .ipk"""
+		"""the spinner moving below the status line: while the list is downloading or .ipk files are being searched."""
 		if self.catalogPrimaCitire is not None or self.descarca is not None or self.cautareFisiere is not None or self.cautareRetea is not None:
 			if not self.timerSemn.isActive():
 				self._pornesteSemn()
@@ -1976,7 +2028,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		except Exception:
 			self.timerSemn.stop()
 
-	# ------------------------------------------------------------ taste
+	# ------------------------------------------------------------ keys
 
 	def _nimic(self):
 		pass
@@ -1984,9 +2036,9 @@ class HdsExtensii(Screen, HelpableScreen):
 	def _muta(self, miscare):
 		if not self.file:
 			return
-		# mesajul din linia de stare (un refuz, un motiv) tine de randul pe care a aparut: se sterge cand alegi alt rand
-		# (inainte ramanea pana la schimbarea filei). Doar la tastele de mutare: setList anunta si el o schimbare de
-		# selectie (randul 0, apoi cel tinut minte), iar un mesaj pus chiar atunci (sfarsitul descarcarii) trebuie sa ramana.
+		# the message in the status line (a refusal, a reason) is tied to the row it appeared on: it clears when you select
+		# a different row (previously it remained until the tab changed). Only with navigation keys: setList also announces
+		# a selection change (row 0, then the remembered one), and a message placed right then (end of download) must remain.
 		inainte = self._lista().getSelectionIndex()
 		miscare()
 		self._treciPesteSectiune(inainte)
@@ -1995,7 +2047,7 @@ class HdsExtensii(Screen, HelpableScreen):
 			self._stare()
 
 	def _treciPesteSectiune(self, inainte):
-		"""Cursorul nu sta pe un titlu de sectiune: merge mai departe in acelasi sens; la capatul listei ramane unde era."""
+		"""The cursor does not stay on a section title: it moves further in the same direction; at the end of the list, it stays where it was."""
 		lista = self._lista()
 		acum = lista.getSelectionIndex()
 		if self._selectat()[0] != 'sectiune':
@@ -2022,9 +2074,9 @@ class HdsExtensii(Screen, HelpableScreen):
 		self._muta(self._lista().pageDown)
 
 	def keyCanalPlus(self):
-		# DAL0912A: in grila (fila Instalate pe dale) fila urmatoare, fiindca acolo Stanga/Dreapta misca dala; in filele
-		# care raman liste tot pagina, ca pana acum (pe Viper CH/PAGE e singura tasta de pagina), iar filele tot cu
-		# Stanga/Dreapta
+		# DAL0912A: in the grid (Installed tab on tiles) the next tab, because there Left/Right moves the tile; in tabs that remain
+		# lists, it is still page-based, as before (on Viper CH/PAGE is the only page key), and tabs are still navigated
+		# with Left/Right.
 		if self.grilaActiva:
 			self._mutaFila(1)
 		else:
@@ -2042,8 +2094,8 @@ class HdsExtensii(Screen, HelpableScreen):
 		self._muta(lambda: inst.moveSelection(eListbox.moveLeft if pas < 0 else eListbox.moveRight))
 
 	def keyComutaAspect(self):
-		"""Tasta 0 (si MENU in Instalate): Extensiile din lista in dale si invers, tinut minte in setari
-		(Components/HdsExtensiiDale.comuta). Randul ales ramane ales."""
+		"""0 key (and MENU in Installed): Extensions from list to tiles and vice versa, remembered in settings
+		(Components/HdsExtensiiDale.comuta). The selected row remains selected."""
 		if not self.grilaGata:
 			self._mesaj(_t('Dalele nu se pot arăta cu tema aleasă.'), 'chihlimbar')
 			return
@@ -2066,8 +2118,13 @@ class HdsExtensii(Screen, HelpableScreen):
 		self.mesajStare = ''
 		self._arataFila()
 
+	def _ajutorOrizontal(self, pas):
+		if self.grilaActiva and self.randuri:
+			return [_t('Dala din stânga') if pas < 0 else _t('Dala din dreapta'), _t('CH+/CH- schimbă fila')]
+		return _t('Fila din stânga') if pas < 0 else _t('Fila din dreapta')
+
 	def keyLeft(self):
-		# DAL0912A: pe dale Stanga/Dreapta misca dala aleasa (filele: CH+/CH-); o grila goala schimba fila, ca lista
+		# DAL0912A: on tiles Left/Right moves the selected tile (tabs: CH+/CH-); an empty grid changes the tab, like a list.
 		if self.grilaActiva and self.randuri:
 			self._mutaInGrila(-1)
 			return
@@ -2105,12 +2162,14 @@ class HdsExtensii(Screen, HelpableScreen):
 		elif fel == 'indisponibil':
 			self._arataMotiv(obj)
 		elif fel == 'pachet':
-			if extra == 'repornire':
+			if getattr(obj, 'plugin_lipsa', False) and not obj.se_poate_instala:
+				self._deschideFila('fisiere')
+			elif extra == 'repornire':
 				self._reporneste()
 			elif obj.actualizare:
 				self._planActualizare([obj])
 			elif not obj.instalat and (obj.se_poate_instala or obj.python2):
-				# un pachet numai pentru Python 2: fereastra cu motivul si inlocuitorul (0.6.8)
+				# a package only for Python 2: window with the reason and the replacement (0.6.8).
 				self._planInstalare(obj)
 			elif obj.instalat:
 				plugin = self._pluginPentru(obj)
@@ -2144,7 +2203,7 @@ class HdsExtensii(Screen, HelpableScreen):
 			self._comutaDosar(obj)
 
 	def _comutaDosar(self, d):
-		"""OK pe un dosar din Disponibile: il deschide sau il inchide; cursorul ramane pe randul dosarului"""
+		"""OK on a folder in Available: opens or closes it; the cursor remains on the folder row."""
 		fid = self._idFila()
 		self.dosare[d.cheie] = not d.deschis
 		randuri = self._randuriFila(fid)
@@ -2153,8 +2212,8 @@ class HdsExtensii(Screen, HelpableScreen):
 		self._arataFila()
 
 	def _alegeFiltru(self):
-		"""Fereastra de alegere a filtrului (feedurile si, in filele amestecate, felurile, cu numarul pachetelor), aceeasi
-		ca a scanerelor (titlurile grupelor nu se pot alege)"""
+		"""The filter selection window (feeds and, in mixed tabs, types, with the number of packages), the same as
+		the scanners (group titles cannot be selected)."""
 		fid = self._idFila()
 		toate = L.randuri(self.catalog, fid, self.pluginuri, plugins, self.cautare)
 		alegeri = L.alegeriEcran(self.catalog, toate, fid)
@@ -2183,11 +2242,11 @@ class HdsExtensii(Screen, HelpableScreen):
 		fel, obj, extra = self._selectat()
 		inl, stare = L.inlocuitorRand(self.catalog, fel, obj, extra)
 		if stare == 'instalabil':
-			# pachet sau fisier numai pentru Python 2: verde instaleaza direct inlocuitorul pentru Python 3 (0.6.8)
+			# package or file only for Python 2: green installs the replacement for Python 3 (0.6.8) directly.
 			self._planInstalare(inl)
 			return
 		if self._idFila() == 'actualizari' and self.randuri:
-			# toate actualizarile (ca MENU si ca in pagina web), si cand filtrul arata numai o parte
+			# all updates (like MENU and as on the web page), even when the filter shows only a part.
 			self._planActualizare(self.catalog.actualizari())
 		elif fel == 'plugin' and extra is not None and extra.actualizare:
 			self._planActualizare([extra])
@@ -2195,7 +2254,7 @@ class HdsExtensii(Screen, HelpableScreen):
 			self.keyOk()
 
 	def _alegeAdaugare(self):
-		"""Adauga feed: manual (numele si adresa) sau automat (pluginul de feeduri din Monea Software); Eduard, 04.11.2026"""
+		"""Add feed: manual (name and address) or automatic (the feed plugin from Monea Software); Eduard, 04.11.2026."""
 		self.session.openWithCallback(self._dupaAlegereAdaugare, MessageBox, '', type=MessageBox.TYPE_YESNO, titlu=_t('Adaugă feed'),
 			list=[(_t('Adaugă manual'), 'manual'), (_t('Adaugă automat'), 'automat')])
 
@@ -2214,8 +2273,8 @@ class HdsExtensii(Screen, HelpableScreen):
 			self._planInstalare(p)
 
 	def _reporneste(self):
-		# din lista (OK sau verde pe un rand „După repornire”) se intreaba intai: TryQuitMainloop intreaba doar cand
-		# se inregistreaza ceva, altfel o apasare pe OK oprea televizorul pe loc
+		# from the list (OK or green on a "After reboot" row) it asks first: TryQuitMainloop only asks when something is
+		# being recorded, otherwise a press on OK would stop the TV immediately.
 		self.session.openWithCallback(self._reporneste2, MessageBox,
 			_t('Repornești interfața acum?\nExtensiile noi apar după repornire. Imaginea revine în mai puțin de un minut.'),
 			type=MessageBox.TYPE_YESNO, default=False)
@@ -2268,7 +2327,7 @@ class HdsExtensii(Screen, HelpableScreen):
 				lista.append((_t('Ascunde „%s”') % _t('Instalează fișiere .ipk'), ('ascunde-rand-ipk', None)))
 			lista.append((_t('Sortare automată A-Z: %s') % (_t('Da') if az else _t('Nu')),
 				('sortare-nu' if az else 'sortare-da', L.idRand(self._selectat()))))
-			# DAL0912A: comutarea lista / dale si din MENU (tot ce face tasta 0)
+			# DAL0912A: list/tile switching also from MENU (everything the 0 key does).
 			if self.grilaGata:
 				lista.append((_t('Arată ca listă (tasta 0)') if self.aspect == 'dale' else _t('Arată ca dale (tasta 0)'),
 					('aspect', None)))
@@ -2285,7 +2344,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		self.session.openWithCallback(self._dupaMeniu, ChoiceBox, title=titlu, list=lista)
 
 	def _toateInstalate(self):
-		# toate randurile din Instalate, nu numai cele lasate de filtru: mutarea e intre toate pluginurile
+		# all rows in Installed, not just those left by the filter: moving is between all plugins.
 		return L.randuri(self.catalog, 'instalate', self.pluginuri, plugins)
 
 	def _dupaMeniu(self, ales=None):
@@ -2341,7 +2400,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		self._construiesteFile()
 		randuri = self._randuriFila(fid)
 		if pas != 'ascunde':
-			# cursorul merge dupa pluginul mutat
+			# the cursor follows the moved plugin.
 			i = next((k for k, r in enumerate(randuri) if L.idRand(r) == id_), None) if id_ else None
 			if i is not None:
 				self.pozitii[fid] = i
@@ -2359,7 +2418,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		self._arataFila()
 
 	def _inchideSurse(self):
-		"""Din Surse feeduri inapoi la fila de dinainte."""
+		"""From Feed sources back to the previous tab."""
 		self.surseDeschise = False
 		tinta = self.filaDinainteaSurse or 'instalate'
 		self.fila = 0
@@ -2371,8 +2430,8 @@ class HdsExtensii(Screen, HelpableScreen):
 		self._arataFila()
 
 	def _actualizeazaTot(self):
-		"""Actualizeaza tot: toate pachetele instalate cu versiune noua, din orice feed; la unul singur, actualizarea
-		lui (ca din randul lui)"""
+		"""Update all: all installed packages with a new version, from any feed; for a single one, its update
+		(as from its row)."""
 		pachete = self.catalog.actualizari()
 		if not pachete:
 			self._mesaj(_t('Nicio actualizare de instalat.'), 'bun')
@@ -2396,8 +2455,8 @@ class HdsExtensii(Screen, HelpableScreen):
 		if not self.file:
 			return
 		if self._idFila() == 'fisiere':
-			# din nou, in fundal; lista de pana acum ramane pe ecran pana vine cea noua. Reteaua se cauta din nou doar
-			# daca a fost deschisa aici
+			# again, in the background; the current list remains on the screen until the new one arrives. The network is searched again
+			# only if it was opened here.
 			if self.cautareFisiere is not None:
 				self._mesaj(_t(MESAJ_CAUTA_FISIERE), 'chihlimbar')
 				return
@@ -2416,8 +2475,8 @@ class HdsExtensii(Screen, HelpableScreen):
 		self._descarcaLista()
 
 	def _descarcaSursa(self, fel, obj, extra):
-		"""tasta albastra pe un pachet cu arhiva sursei (0.6.6): fereastra descarcarii (marimea si locul, intrebarea,
-		progresul); o descarcare pornita deja (si din pagina web) se arata in loc de una noua"""
+		"""blue key on a package with source archive (0.6.6): download window (size and location, prompt, progress);
+		an already started download (also from the web page) is shown instead of a new one."""
 		d = S.curenta()
 		if d is not None and S.in_lucru():
 			self.session.open(HdsSursaDescarcare, d)
@@ -2436,7 +2495,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		self._cautaFisiere(retea=True)
 		self._arataFila()
 
-	# ------------------------------------------------------------ cautare
+	# ------------------------------------------------------------ search
 
 	def _dupaCautare(self, text):
 		if text is None:
@@ -2475,13 +2534,16 @@ class HdsExtensii(Screen, HelpableScreen):
 			self.session.open(MessageBox,
 				_t('Extensia %s nu a putut porni.\n%s') % (plugin.name, P._curat(str(e), 200)),
 				type=MessageBox.TYPE_ERROR)
-		# randul arata motivul unei deschideri cazute, iar cea reusita il sterge
+		# the row shows the reason for a failed opening, and a successful one clears it.
 		self._arataFila()
 
 	def _deschideFaraPlugin(self, p):
-		"""OK pe un pachet instalat fara rand in lista pluginurilor (tamiciav7, 14.11.2026): intrarea lui din meniu (EPGImport
-		cu "Show in plugins" = Nu), ecranul modulelor de acces sau, la un pachet fara ecran, la ce foloseste"""
+		"""OK on an installed package without a row in the plugin list (tamiciav7, 14.11.2026): its menu entry (EPGImport with "Show
+		in plugins" = No), the access modules screen or, for a package without a screen, what it is used for."""
 		d = L.deschidereFaraPlugin(self.catalog, p, plugins)
+		if d is not None and d['fel'] == 'repornire':
+			self._reporneste()
+			return
 		if d is None:
 			self._mesaj(_t('%s este instalat și la zi.') % p.titlu, 'bun')
 			return
@@ -2496,14 +2558,14 @@ class HdsExtensii(Screen, HelpableScreen):
 		except Exception as e:
 			import traceback
 			traceback.print_exc()
-			# intrarea n-a pornit: macar unde e
+			# the entry did not start: at least where it is.
 			nota = L.notaFaraPlugin(d)
 			self.session.open(MessageBox, '\n'.join(x for x in (
 				_t('Extensia %s nu a putut porni.\n%s') % (p.titlu, P._curat(str(e), 200)), nota) if x),
 				type=MessageBox.TYPE_ERROR)
 
 	def _stergeCopia(self, e):
-		"""Rosu pe copia dubla a unui plugin (TEH0212A): dosarul copiei sters dintr-o apasare, randul scos din lista."""
+		"""Red on a duplicate of a plugin (TEH0212A): the copy folder is deleted with one press, the row removed from the list."""
 		from Components import HdsPluginDublu
 		ok, text = HdsPluginDublu.sterge(e.get('path'), plugins)
 		self._mesaj(text, 'bun' if ok else 'rau')
@@ -2511,15 +2573,24 @@ class HdsExtensii(Screen, HelpableScreen):
 			self._arataFila()
 
 	def _arataMotiv(self, e):
-		"""OK pe un plugin care nu se poate deschide: repornirea, cand asteapta numai atat, altfel motivul intreg"""
+		"""OK on a plugin that cannot be opened: the reboot, when it only waits for that, otherwise the full reason."""
 		if e['fel'] == 'repornire':
 			self._reporneste()
 		else:
-			self.session.open(MessageBox, plugins.textMotiv(e), type=MessageBox.TYPE_INFO)
+			text = plugins.textMotiv(e)
+			if e['fel'] == 'alt_python':
+				try:
+					from Components import HdsVarianteExtensii as V
+				except ImportError:
+					import HdsVarianteExtensii as V
+				indiciu = V.indiciuPython(L.pachetIndisponibil(self.catalog, e), e)
+				if indiciu:
+					text = indiciu + '\n' + text
+			self.session.open(MessageBox, text, type=MessageBox.TYPE_INFO)
 
-	# ------------------------------------------------------------ planurile pentru HdsExtensiiActiune
-	# (Components/HdsExtensiiLucru.py: aceleasi planuri si pentru pagina web; ecranul da functiile lui opkgArguments
-	# si opkgProgram, pe care probele le inlocuiesc)
+	# ------------------------------------------------------------ plans for HdsExtensiiActiune
+	# (Components/HdsExtensiiLucru.py: the same plans for the web page; the screen gives the functions of opkgArguments
+	# and opkgProgram, which the tests replace).
 
 	def _poateLucra(self):
 		if self.catalogPrimaCitire is not None:
@@ -2534,8 +2605,8 @@ class HdsExtensii(Screen, HelpableScreen):
 		return L.randSursa(self.catalog, p)
 
 	def _notaExterne(self, pachete):
-		# adresa scurtata: nota are doua randuri, iar o adresa lunga (pana la 300 de semne) impingea afara fraza
-		# „Nu este verificat de HD Satelit”, care acum e si prima
+		# shortened address: the note has two rows, and a long address (up to 300 characters) pushed out the phrase
+		# "Not verified by HD Satelit", which is now also the first.
 		externe = ['„%s” (%s)' % (n, a) if a else '„%s”' % n for n, a in L.surseExterne(self.catalog, pachete)]
 		if not externe:
 			nota = L.notaFeedExtern(self.catalog, pachete)
@@ -2547,13 +2618,14 @@ class HdsExtensii(Screen, HelpableScreen):
 		return _t('Nu sunt verificate de HD Satelit. Vin din feedurile %s.') % ', '.join(externe)
 
 	def _culoareNota(self, pachete):
-		"""verde cand totul vine din sursa HD Satelit, altfel chihlimbar"""
+		"""green when everything comes from the HD Satelit source, otherwise amber."""
 		return L.culoareNota(self.catalog, pachete)
 
 	def _deschide(self, plan):
 		_jurnal('plan %s: %s' % (plan['fel'], plan['argumente']))
-		# titlurile din lista, ca jurnalul instalarii sa spuna „DAB+ din satelit”, nu numele pachetului
+		# titles in the list, so the installation log says "DAB+ from satellite", not the package name.
 		plan.setdefault('titluri', L.titluri(self.catalog))
+		plan['din_extensii'] = True
 		self.session.openWithCallback(self._dupaActiune, HdsExtensiiActiune, plan)
 
 	def _dinPlan(self, rezultat):
@@ -2566,20 +2638,20 @@ class HdsExtensii(Screen, HelpableScreen):
 			self._mesaj(*eroare)
 
 	def _spreActualizare(self, eroare):
-		"""0.7.6 (EXG): extensia cere o versiune mai noua a imaginii (fereastra din spreActualizare)"""
+		"""0.7.6 (EXG): the extension requires a newer version of the image (window from spreActualizare)."""
 		spreActualizare(self.session, eroare)
 
 	def _planInstalare(self, p):
 		try:
 			from Components import HdsVarianteExtensii as V
-		except ImportError:  # probe PC cu Components in sys.path
+		except ImportError:  # PC tests with Components in sys.path.
 			import HdsVarianteExtensii as V
 		if not self._poateLucra():
 			return
 		self._dinPlan(V.planInstalare(L, self.catalog, p, opkgArguments, self._notaExterne))
 
 	def _pachetReinstalare(self):
-		"""Identitatea instalata din catalogul curent, inclusiv pluginul indisponibil sau nepornit."""
+		"""Identity installed from the current catalog, including unavailable or non-started plugins."""
 		fel, obj, extra = self._selectat()
 		p = obj if fel == 'pachet' else extra if fel in ('plugin', 'indisponibil') else None
 		if p is None or p.nume != 'enigma2-plugin-extensions-ipaudiopro':
@@ -2590,7 +2662,7 @@ class HdsExtensii(Screen, HelpableScreen):
 	def _planActualizare(self, pachete):
 		try:
 			from Components import HdsVarianteExtensii as V
-		except ImportError:  # probe PC cu Components in sys.path
+		except ImportError:  # PC tests with Components in sys.path.
 			import HdsVarianteExtensii as V
 		pachete = [p for p in pachete if p.actualizare and P.nume_valid(p.nume)]
 		if not pachete or not self._poateLucra():
@@ -2609,7 +2681,7 @@ class HdsExtensii(Screen, HelpableScreen):
 	def _planFisier(self, f):
 		try:
 			from Components import HdsVarianteExtensii as V
-		except ImportError:  # probe PC cu Components in sys.path
+		except ImportError:  # PC tests with Components in sys.path.
 			import HdsVarianteExtensii as V
 		if getattr(self, '_inchisSortare', False):
 			return
@@ -2655,9 +2727,18 @@ class HdsExtensii(Screen, HelpableScreen):
 			self._mesaj(_t('Fișierul nu a putut fi verificat.'), 'rau')
 
 	def _dupaActiune(self, schimbat=False):
+		if isinstance(schimbat, tuple) and schimbat[:1] == ('sterge',):
+			def confirmRemoval():
+				p = self.catalog.pachete.get(schimbat[1])
+				if p is not None and p.se_poate_sterge:
+					self._planStergere(p)
+			if self.fisiere is not None:
+				self._cautaFisiere()
+			self._recitesteCatalog(confirmRemoval)
+			return
 		if isinstance(schimbat, tuple) and schimbat[:1] == ('inlocuitor',):
-			# butonul "Instalează înlocuitorul" din fereastra unui pachet numai pentru Python 2 (0.6.8): confirmarea
-			# obisnuita a instalarii pachetului pentru Python 3; dupa o verificare din sursa straina, catalogul e recitit
+			# the "Install replacement" button in the window of a package only for Python 2 (0.6.8): the usual
+			# confirmation of installing the package for Python 3; after a check from a foreign source, the catalog is re-read.
 			if schimbat[2]:
 				self._recitesteCatalog(lambda: self._dupaActiune(('inlocuitor', schimbat[1], False)))
 				return
@@ -2667,17 +2748,17 @@ class HdsExtensii(Screen, HelpableScreen):
 			return
 		if not schimbat:
 			return
-		# pluginurile le-a recitit deja HdsExtensiiActiune (reincarcaPluginuri), cand s-a terminat opkg; fisierele de pe
-		# stick si disc se cauta din nou, in fundal (cele din retea raman: reteaua se deschide doar la cerere)
+		# plugins were already re-read by HdsExtensiiActiune (reincarcaPluginuri), when opkg finished; files on the stick and
+		# disk are searched again, in the background (network ones remain: the network is opened only on request).
 		if self.fisiere is not None:
 			self._cautaFisiere()
 		self.mesajStare = ''
 		self._recitesteCatalog(self._avertismente)
 
-	# ------------------------------------------------------------ surse
+	# ------------------------------------------------------------ sources
 
 	def _adaugaSursa(self):
-		# fereastra „Adaugă feed”: numele, adresa si nota intr-un singur loc (Screens/HdsAdaugaFeed.py)
+		# the "Add feed" window: name, address, and note in one place (Screens/HdsAdaugaFeed.py).
 		from Screens.HdsAdaugaFeed import HdsAdaugaFeed
 		self.session.openWithCallback(self._dupaFeed, HdsAdaugaFeed, self.catalog.configurare.nume_surse())
 
@@ -2704,7 +2785,7 @@ class HdsExtensii(Screen, HelpableScreen):
 	def _confirmaStergereSursa(self, da):
 		if not da:
 			return
-		# scoasa din fisierul utilizatorului, cu lista ei descarcata (Components/HdsExtensiiLucru.py, ca in pagina web)
+		# removed from the user file, with its downloaded list (Components/HdsExtensiiLucru.py, as on the web page).
 		eroare = L.stergeSursa(self.catalog, self.sursaDeSters)
 		if eroare:
 			self.session.open(MessageBox, eroare, type=MessageBox.TYPE_ERROR)
@@ -2713,22 +2794,22 @@ class HdsExtensii(Screen, HelpableScreen):
 
 
 def reincarcaPluginuri():
-	"""dupa opkg: pluginurile sterse dispar imediat; cele noi apar imediat doar daca nu cer repornire (in imaginea
-	aceasta, un plugin nou fara needsRestart=False apare dupa repornirea interfetei: plugins.restartRequired).
-	Components/HdsExtensiiLucru.reincarcaPluginuri, cu lista pluginurilor a ecranului."""
+	"""after opkg: deleted plugins disappear immediately; new ones appear immediately only if they do not require a reboot
+	(in this image, a new plugin without needsRestart=False appears after the interface reboots: plugins.restartRequired).
+	Components/HdsExtensiiLucru.reincarcaPluginuri, with the screen's plugin list."""
 	return L.reincarcaPluginuri(plugins)
 
 
-# iesirea opkg, intreaga, pentru service: /tmp/hds-extensii.log (Components/HdsExtensiiLucru.scrieJurnal)
+# opkg output, full, for service: /tmp/hds-extensii.log (Components/HdsExtensiiLucru.scrieJurnal).
 _scrieJurnal = L.scrieJurnal
 
 
 class HdsExtensiiActiune(Screen):
-	"""Confirmarea (sursa, versiunea, marimea, ce se mai instaleaza) si apoi progresul pe loc: un semn care se misca,
-	pasul curent si un jurnal scurt; la sfarsit rezultatul, spus simplu. Inchiderea intoarce True daca s-a schimbat
-	ceva pe receptor. Lucrarea opkg (jurnalul, raspunsul N, reincarcarea pluginurilor, textele de la sfarsit, oprirea
-	dupa un minut fara raspuns) e Components/HdsExtensiiLucru.Lucrare, aceeasi si pentru pagina web; aici e numai
-	desenul ei."""
+	"""Confirmation (source, version, size, what else is being installed) and then progress on the spot: a moving
+	sign, current step, and a short log; at the end the result, stated simply. Closing returns True if something
+	changed on the receiver. The opkg job (log, N response, reloading plugins, end texts, stopping after one minute
+	without response) is Components/HdsExtensiiLucru.Lucrare, the same for the web page; here is only its
+	drawing."""
 	skin = """
 	<screen name="HdsExtensiiActiune" position="center,center" size="900,560" title="Extensii">
 		<widget name="icoana" position="20,20" size="160,160" alphatest="blend" zPosition="2" />
@@ -2755,7 +2836,7 @@ class HdsExtensiiActiune(Screen):
 
 		self['icoana'] = Pixmap()
 		self['titlu'] = Label(plan.get('titlu', ''))
-		self['subtitlu'] = Label(P._curat(plan.get('subtitlu', ''), 130))       # doua randuri
+		self['subtitlu'] = Label(P._curat(plan.get('subtitlu', ''), 130))       # two rows.
 		self['etichete'] = Label('\n'.join(a for a, _b in plan.get('randuri', ())))
 		self['valori'] = Label('\n'.join(P._curat(b, 80) for _a, b in plan.get('randuri', ())))
 		_randuriValori(self, 'valori')
@@ -2785,7 +2866,7 @@ class HdsExtensiiActiune(Screen):
 			'down': self._nimic,
 		}, -1)
 
-		# fereastra unui pachet numai pentru Python 2 (0.6.8) nu porneste opkg: numai motivul si inlocuitorul
+		# the window of a package only for Python 2 (0.6.8) does not start opkg: only the reason and the replacement.
 		self.python2 = plan.get('fel') == 'python2'
 		self.lucrare = None
 		if not self.python2:
@@ -2831,8 +2912,8 @@ class HdsExtensiiActiune(Screen):
 			self.chenarIcoana = (inst.position(), inst.size())
 		except Exception:
 			self.chenarIcoana = None
-		# INS2: plugin.png al pachetului cand e pe receptor (stergere, actualizare), altfel icoana categoriei; la o instalare
-		# icoana pluginului apare la sfarsit (_gata)
+		# INS2: package's plugin.png when it is on the receiver (delete, update), otherwise the category icon; at an installation
+		# the plugin icon appears at the end (_gata).
 		if not self._icoanaPachet():
 			ptr = icoana(self.plan.get('icoana') or 'altele', 160)
 			if ptr is not None:
@@ -2842,7 +2923,7 @@ class HdsExtensiiActiune(Screen):
 					pass
 		if self.plan.get('nota'):
 			self._setCuloare('nota', self.plan.get('notaCuloare') or 'chihlimbar')
-		# valorile, acum ca widgeturile au marimea (in __init__ nu o au inca); ce nu incape deruleaza
+		# the values, now that the widgets have the size (in __init__ they don't have it yet); what doesn't fit scrolls.
 		_puneValori(self, 'valori', [b for _a, b in self.plan.get('randuri', ())], 60)
 		for w in ('stare', 'pista', 'semn', 'jurnal'):
 			self[w].hide()
@@ -2858,8 +2939,8 @@ class HdsExtensiiActiune(Screen):
 			pass
 
 	def _icoanaPachet(self):
-		"""plugin.png al singurului pachet din plan (dosarul din info/<pachet>.list), scalat in chenarul icoanei, centrat;
-		False cand nu e (pachet neinstalat, fara plugin, mai multe pachete)"""
+		"""plugin.png of the only package in the plan (folder from info/<package>.list), scaled in the icon frame, centered; False
+		when it is not (uninstalled package, no plugin, multiple packages)."""
 		tinte = self.plan.get('tinte') or []
 		if len(tinte) != 1 or getattr(self, 'chenarIcoana', None) is None:
 			return False
@@ -2896,8 +2977,9 @@ class HdsExtensiiActiune(Screen):
 		chenar = max(2, int(3 * _factor()))
 		e = [None]
 		x = 0
+		self._zoneButoane = []      # (left, right, k) for mouse (hdsGestMouse)
 		for k, text in enumerate(texte):
-			# butoanele sunt chei romanesti (comparate in keyOk / keyVerde), traduse numai la desenare
+			# buttons are Romanian keys (compared in keyOk / keyVerde), translated only at drawing.
 			text = _t(text)
 			lat = max(int(m * 7), int(len(text) * m * 0.58) + int(m * 2.4))
 			ales_ = k == self.buton
@@ -2905,11 +2987,32 @@ class HdsExtensiiActiune(Screen):
 			fundal = c['brand'] if ales_ else c['pista']
 			culoare = c['alb'] if ales_ else (c['text'] if principal else c['text2'])
 			_pastila(e, x, margine, lat, h - 2 * margine, text, fundal, culoare, c['alb'] if ales_ else None, chenar)
+			self._zoneButoane.append((x, x + lat, k))
 			x += lat + spatiu
 		self['butoane'].setList([e])
 		self['butoane'].show()
 
-	# ------------------------------------------------------------ taste
+	def hdsGestMouse(self, fel, x=None, y=None, **optiuni):
+		"""MOU1512A: button bar is a single list row, so common engine triggered OK on HIGHLIGHTED button: clicking "Cancel"
+		started install or delete. Here click picks button under mouse and does what OK does on it; click between
+		buttons does nothing. Other gestures (right click = Back, scroll wheel) stay with engine."""
+		if fel not in ('clic', 'dublu'):
+			return None
+		from Components.HdsMouseEcran import punctInWidget
+		p = punctInWidget(self['butoane'], x, y)
+		if p is None:
+			return None
+		rez = {'facut': 'nimic', 'ecran': type(self).__name__, 'lista': 'butoane'}
+		for stanga, dreapta, k in getattr(self, '_zoneButoane', ()):
+			if stanga <= p[0] < dreapta and k < len(self.butoane or ()):
+				rez.update(facut='ok', rand=k, nume=self.butoane[k])
+				if k != self.buton:
+					self._butoane(self.butoane, k)
+				self.keyOk()
+				break
+		return rez
+
+	# ------------------------------------------------------------ keys
 
 	def _nimic(self):
 		pass
@@ -2923,7 +3026,7 @@ class HdsExtensiiActiune(Screen):
 			self._butoane(self.butoane, min(len(self.butoane) - 1, self.buton + 1))
 
 	def _inlocuitor(self):
-		"""numele inlocuitorului pentru Python 3 de instalat (fereastra Python 2 sau refuzul de dupa verificare), sau None"""
+		"""name of the replacement for Python 3 to be installed (Python 2 window or the refusal after verification), or None."""
 		if self.python2:
 			return self.plan.get('inlocuitor')
 		if self.faza == 'gata' and self.lucrare is not None:
@@ -2931,7 +3034,7 @@ class HdsExtensiiActiune(Screen):
 		return None
 
 	def _laInlocuitor(self):
-		# inchisa cu ('inlocuitor', nume, schimbat): ecranul Extensii deschide confirmarea instalarii lui
+		# closed with ('replacement', name, changed): the Extensions screen opens its installation confirmation.
 		self.close(('inlocuitor', self._inlocuitor(), bool(self.lucrare is not None and self.lucrare.schimbat)))
 
 	def keyOk(self):
@@ -2948,6 +3051,8 @@ class HdsExtensiiActiune(Screen):
 		elif self.faza == 'gata':
 			if ales == 'Repornește interfața':
 				self._reporneste()
+			elif ales == 'Șterge' and self.lucrare.rezultat.get('propune_stergere'):
+				self.close(('sterge', self.lucrare.rezultat['propune_stergere']))
 			else:
 				self.close(self.lucrare.schimbat)
 		else:
@@ -2974,9 +3079,9 @@ class HdsExtensiiActiune(Screen):
 			self._inLucru()
 
 	def _inLucru(self):
-		# opkg nu se opreste la jumatatea unei instalari (starea pachetelor ar ramane amestecata); doar daca nu mai
-		# scrie nimic de un minut (retea blocata), a doua apasare pe EXIT il opreste. Oprirea scrie intai randul din
-		# jurnal, apoi stop() anunta sfarsitul (EVENT_DONE), deci fereastra trece in 'gata' si EXIT sau OK o inchid
+		# opkg does not stop in the middle of an installation (package state would remain mixed); only if it doesn't
+		# write anything for a minute (network blocked), a second press on EXIT stops it. Stopping first writes the log
+		# row, then stop() announces the end (EVENT_DONE), so the window switches to 'ready' and EXIT or OK close it.
 		raspuns = self.lucrare.cerereOprire()
 		if raspuns == 'oprit':
 			return
@@ -2988,7 +3093,7 @@ class HdsExtensiiActiune(Screen):
 		self._setCuloare('stare', 'chihlimbar')
 
 	def _reporneste(self):
-		# 0.7.7 (UPD): repornirea ceruta de om opreste ceasul repornirii singure (o singura fereastra TryQuitMainloop)
+		# 0.7.7 (UPD): the reboot requested by the user stops the auto-reboot clock (a single TryQuitMainloop window).
 		t = getattr(self, 'repornireImagine', None)
 		if t is not None:
 			t.stop()
@@ -2997,16 +3102,16 @@ class HdsExtensiiActiune(Screen):
 		self.session.open(TryQuitMainloop, 3)
 
 	def _repornireImagineAcum(self):
-		"""ceasul repornirii singure (0.7.7, UPD): numai cand fereastra e inca deasupra (altfel omul a ales deja ceva)"""
+		"""the auto-reboot clock (0.7.7, UPD): only when the window is still on top (otherwise the user has already chosen something)."""
 		self.repornireImagine = None
 		if self.execing:
 			self._reporneste()
 
-	# ------------------------------------------------------------ lucrul
+	# ------------------------------------------------------------ the work.
 
 	def _porneste(self):
 		if L.lucrareInCurs():
-			# o lucrare pornita din pagina web: opkg ruleaza o singura data (ar refuza oricum, cu lacatul lui)
+			# a job started from the web page: opkg runs only once (it would refuse anyway, with its lock).
 			self['nota'].setText(_t('Altă instalare rulează acum. Așteaptă să se termine, apoi încearcă din nou.'))
 			self._setCuloare('nota', 'chihlimbar')
 			return
@@ -3033,18 +3138,18 @@ class HdsExtensiiActiune(Screen):
 			self.timer.stop()
 
 	def _dinLucrare(self, ce, *date):
-		"""vestile lucrarii: ('jurnal', fel, text) si ('gata', cod)"""
+		"""job news: ('log', type, text) and ('ready', code)."""
 		if ce == 'jurnal':
 			self._adaugaJurnal(*date)
 		elif ce == 'gata':
 			self._gata(*date)
 
 	def _adaugaJurnal(self, fel, text):
-		"""randul nou din jurnalul scurt al lucrarii (fara repetari, cel mult 40)"""
+		"""new row in the job's short log (no repetitions, at most 40)."""
 		c = self.c
 		h = self.inaltimeJurnal
 		randuri = []
-		# lista nu se deruleaza singura (fara selectie): se arata doar ultimele randuri care incap
+		# the list does not scroll by itself (no selection): only the last rows that fit are shown.
 		for f, t in self.lucrare.jurnal[-self.randuriJurnal:]:
 			culoare = c['rau'] if f == 'eroare' else (c['bun'] if f == 'bun' else c['text2'])
 			randuri.append([None, MultiContentEntryText(pos=(0, 0), size=(self.latimeJurnal, h), font=0,
@@ -3059,21 +3164,25 @@ class HdsExtensiiActiune(Screen):
 		self['semn'].hide()
 		self['pista'].hide()
 		self.faza = 'gata'
-		# textele de la sfarsit (aceleasi si in pagina web): Components/HdsExtensiiLucru.Lucrare._gata
+		# end texts (the same on the web page): Components/HdsExtensiiLucru.Lucrare._gata.
 		r = self.lucrare.rezultat
 		if r.get('reusit') and self.plan.get('fel') in ('instaleaza', 'fisier'):
-			self._icoanaPachet()       # INS2: pluginul abia pus are acum plugin.png pe disc
+			self._icoanaPachet()       # INS2: the newly added plugin now has plugin.png on disk.
 		self['titlu'].setText(r['titlu'])
 		self['stare'].setText(r['stare'])
 		self._setCuloare('stare', r['culoare'])
-		# dupa o instalare care cere repornire e ales Mai tarziu: un OK apasat in timpul instalarii (ca sa vezi daca
-		# s-a terminat) nu reporneste interfata; repornirea ramane la Stanga + OK sau la verde
-		self._butoane(r['butoane'], r['ales'])
+		# after an installation that requires a reboot, Later is chosen: an OK pressed during installation (to see if
+		# it finished) does not reboot the interface; the reboot remains on Left + OK or green.
+		# Other callers of this dialog have no package manager callback.
+		if r.get('propune_stergere') and not self.plan.get('din_extensii'):
+			self._butoane([N_('Închide')])
+		else:
+			self._butoane(r['butoane'], r['ales'])
 		if r.get('imagine_schimbata') and not r.get('repornire_singura'):
-			# 0.7.7 (UPD, TODO 16.11 00:10): programul imaginii s-a schimbat pe disc; procesul vechi nu mai poate incarca
-			# pluginurile noi, deci interfata reporneste singura dupa ce omul a apucat sa citeasca (TryQuitMainloop intreaba
-			# numai cand o inregistrare e in curs). Din 0.7.8 (RIA) o face Components/HdsActualizari (repornire_singura in
-			# rezultat), cu numaratoarea pe televizor; ceasul de aici ramane numai cu un modul mai vechi in memorie
+			# 0.7.7 (UPD, TODO 16.11 00:10): the image program has changed on disk; the old process can no longer load new
+			# plugins, so the interface reboots itself after the user has had a chance to read (TryQuitMainloop asks only when
+			# a recording is in progress). From 0.7.8 (RIA) it is done by Components/HdsActualizari (repornire_singura in
+			# result), with the countdown on the TV; the clock here remains only with an older module in memory.
 			self.repornireImagine = eTimer()
 			self.repornireImagine.callback.append(self._repornireImagineAcum)
 			self.repornireImagine.start(REPORNIRE_IMAGINE_MS, True)
@@ -3088,11 +3197,11 @@ class HdsExtensiiActiune(Screen):
 
 
 class HdsSursaDescarcare(Screen):
-	"""Descarcarea sursei deschise a unui plugin (tasta albastra "Descarcă sursa", 0.6.6): intai
-	marimea si locul (pe un fir), apoi intrebarea cu marimea si locul (stick-ul are intaietate), apoi progresul (bara pe
-	pista ferestrei), la sfarsit calea fisierului. Desenul e al ferestrei HdsExtensiiActiune (acelasi skin, aceleasi
-	widget-uri); lucrul e Components/HdsSursaPachet.Descarcare, acelasi si pentru pagina web. EXIT in timpul descarcarii
-	intreaba, apoi o opreste (fisierul partial se sterge); EXIT inainte sau dupa inchide."""
+	"""Downloading the open source of a plugin (blue "Download source" key, 0.6.6): first size
+	and location (on a thread), then the prompt with size and location (stick has priority), then progress (bar on
+	the window track), at the end the file path. The drawing is of the HdsExtensiiActiune window (same skin,
+	same widgets); the work is Components/HdsSursaPachet.Descarcare, the same for the web page. EXIT during download
+	asks, then stops it (partial file is deleted); EXIT before or after closes it."""
 	skin = HdsExtensiiActiune.skin.replace('name="HdsExtensiiActiune"', 'name="HdsSursaDescarcare"')
 
 	def __init__(self, session, descarcare, icoana_='altele'):
@@ -3141,7 +3250,7 @@ class HdsSursaDescarcare(Screen):
 		self.timer.callback.append(self._verifica)
 		self.onLayoutFinish.append(self._pregateste)
 		self.onClose.append(self.timer.stop)
-		# inchisa inainte de pornire (Renunta, EXIT): descarcarea nu mai e cea curenta
+		# closed before start (Cancel, EXIT): the download is no longer the current one.
 		self.onClose.append(lambda: S.uita(self.d))
 
 	def _pregateste(self):
@@ -3170,7 +3279,7 @@ class HdsSursaDescarcare(Screen):
 			except Exception:
 				pass
 		self['subtitlu'].setText(_t('Feedul: %s') % self.d.feed)
-		# nota (mesajele lungi, pe mai multe randuri) creste pana la butoane: jurnalul nu se foloseste aici
+		# note (long messages, on multiple rows) grows up to the buttons: the log is not used here.
 		try:
 			n, b = self['nota'].instance, self['butoane'].instance
 			inaltime = b.position().y() - n.position().y() - max(4, int(8 * _factor()))
@@ -3190,10 +3299,11 @@ class HdsSursaDescarcare(Screen):
 			pass
 
 	_butoane = HdsExtensiiActiune.__dict__['_butoane']
+	hdsGestMouse = HdsExtensiiActiune.__dict__['hdsGestMouse']
 
 	@property
 	def plan(self):
-		# _butoane (luat din HdsExtensiiActiune) citeste plan.get('implicitRenunta')
+		# _buttons (taken from HdsExtensiiActiune) reads plan.get('implicitRenunta').
 		return {}
 
 	def _randuri(self, randuri):
@@ -3221,7 +3331,7 @@ class HdsSursaDescarcare(Screen):
 			pass
 
 	def _nota(self, text, culoare):
-		"""un mesaj lung (intrebarea, sfarsitul): in nota, pe mai multe randuri; randul de stare se ascunde"""
+		"""a long message (the prompt, the end): in the note, on multiple rows; the status row is hidden."""
 		self['stare'].hide()
 		self['nota'].setText(text)
 		self._setCuloare('nota', culoare)
@@ -3237,8 +3347,8 @@ class HdsSursaDescarcare(Screen):
 			self._setCuloare('stare', 'chihlimbar')
 			self['butoane'].hide()
 		elif f == 'intrebare':
-			# intrebarea intreaga (cu marimea si stick-ul) in nota, pe mai multe randuri; avertismentul numai la un
-			# fisier mare (de la 100 MB)
+			# the full prompt (with size and stick) in the note, on multiple rows; warning only for a
+			# large file (from 100 MB).
 			self['titlu'].setText(_t('Sursa pluginului %s') % d.titlu)
 			self._randuri(d.randuri())
 			a = d.avertisment()
@@ -3254,7 +3364,7 @@ class HdsSursaDescarcare(Screen):
 			self._setCuloare('stare', 'chihlimbar')
 			self._bara(0)
 		else:
-			# negasit, fara-loc, gata, oprit, eroare
+			# not found, no-location, ready, stopped, error.
 			self['pista'].hide()
 			self['semn'].hide()
 			if f == 'gata':
@@ -3265,7 +3375,7 @@ class HdsSursaDescarcare(Screen):
 			self.timer.stop()
 			self._butoane([N_('Închide')], 0)
 
-	# ------------------------------------------------------------ taste
+	# ------------------------------------------------------------ keys
 
 	def _nimic(self):
 		pass

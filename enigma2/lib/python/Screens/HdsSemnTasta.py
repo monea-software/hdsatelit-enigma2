@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Semn pregatit o singura data pentru tastele cu doua gesturi."""
+"""Sign prepared once for two-gesture keys."""
 from Screens.Screen import Screen
 from Components.Label import Label
 

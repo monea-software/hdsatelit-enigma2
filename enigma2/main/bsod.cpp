@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #include <cerrno>
 #include <csignal>
 #include <cstdio>
@@ -34,7 +34,7 @@
 
 #define CRASH_EMAILADDR "https://hdsatelit.com"
 #define INFOFILE "/maintainer.info"
-/* HDSatelit: dosarul jurnalelor de cadere, pe memoria interna (vezi bsodFatal) */
+/* HDSatelit: crash log folder, on internal memory (see bsodFatal) */
 #define CRASH_LOG_DIR "/home/root/logs"
 
 /*
@@ -52,6 +52,7 @@
 /* 1 while lib/gdi/accel.cpp runs a TDE call at drawing time */
 extern volatile sig_atomic_t hds_tde_in_lucru;
 static int s_semnal;
+static uintptr_t s_faultPc;
 static int s_tde;
 static char s_pc[192] = "", s_lr[192] = "";
 
@@ -313,7 +314,7 @@ static std::string hdsCrashNimSockets(const char *path)
 	return text;
 }
 
-// Un nume intreg, aceleasi caractere ca in Tools.HardwareInfo.
+// A whole name, same characters as in Tools.HardwareInfo.
 static std::string hdsModelToken(const std::string &value)
 {
 	size_t first = value.find_first_not_of(" \t\r\n");
@@ -333,7 +334,7 @@ static std::string hdsModelToken(const std::string &value)
 	return token;
 }
 
-// Jurnalul de cadere trebuie sa poata identifica modelul fara Python.
+// The crash log must be able to identify the model without Python.
 static std::string hdsReceiverModel()
 {
 	std::ifstream rules("/etc/hdsatelit-model");
@@ -436,13 +437,13 @@ void bsodFatal(const char *component)
 	std::ostringstream os;
 	os << time(0);
 
-	// HDSatelit: pe Viper 4K V20 /media e un tmpfs de 64 KB, deci /media/hdd nu e disc: jurnalul se
-	// pierdea la repornire sau nu incapea. Acum sta in CRASH_LOG_DIR, pe memoria interna (aceeasi cale in mytest.py,
-	// Screens/HdsCrashlogAutoSubmit.py si hds-watchdog.py, care pastreaza numai ultimele jurnale). Daca dosarul nu se
-	// poate scrie, jurnalul merge in /tmp, ca sa existe macar pana la repornire.
+	// HDSatelit: on Viper 4K V20 /media is a 64 KB tmpfs, so /media/hdd is not a disk: the log
+	// was lost on reboot or didn't fit. Now it stays in CRASH_LOG_DIR, on internal memory (same path in mytest.py,
+	// Screens/HdsCrashlogAutoSubmit.py and hds-watchdog.py, which keeps only the last logs). If the folder cannot
+	// be written, the log goes to /tmp, so it exists at least until reboot.
 	std::string logfile(std::string(CRASH_LOG_DIR "/enigma2_crash_") + os.str() + ".log");
 
-	mkdir(CRASH_LOG_DIR, 0755); /* lipseste pe o imagine noua; daca exista deja, eroarea nu conteaza */
+	mkdir(CRASH_LOG_DIR, 0755); /* missing on a new image; if it already exists, the error does not matter */
 	FILE *f = fopen(logfile.c_str(), "wb");
 	if (!f)
 	{
@@ -521,13 +522,13 @@ void bsodFatal(const char *component)
 		fflush(f);
 
 		/*
-		 * HDSatelit (FXC1, 28.11.2026): stiva firului care cade, cate un rand pe cadru in forma randului [bsod]
-		 * ("biblioteca+0xdeplasare (functia)"). Pana acum caderile native si eFatal (ASSERT) aveau numai PC si LR: din
-		 * jurnalele receptoarelor (JRN1, 28.11) semnalele 6 si o parte din semnalele 11 nu s-au putut duce la cauza. Ca in
-		 * OE-Alliance (bsod.cpp, print_backtrace: backtrace() si dladdr). Abia DUPA ce jurnalul si fisierul motivului sunt
-		 * pe disc: daca stiva e stricata si derularea ei cade, nu se pierde nimic din ce se scria si inainte. Nu la
-		 * exceptiile Python (component NULL), care au stiva lor. Components/HdsBetaTester.felJurnal o trimite odata cu
-		 * jurnalul.
+		 * HDSatelit (FXC1, 28.11.2026): thread stack that crashes, one line per frame in the form of the line
+		 * [bsod] ("library+0xdeplasare (function)"). Until now native crashes and eFatal (ASSERT) had only PC and LR:
+		 * from receiver logs (JRN1, 28.11) the 6 signals and part of the 11 signals could not lead to the cause. As in
+		 * OE-Alliance (bsod.cpp, print_backtrace: backtrace() and dladdr). Only AFTER the log and reason file are on disk: if
+		 * the stack is corrupted and unwinding it crashes, nothing is lost from what was written before. Not on Python
+		 * exceptions (NULL component), which have their own stack. Components/HdsBetaTester.felJurnal sends it with
+		 * the log.
 		 */
 		if (component)
 		{
@@ -535,14 +536,21 @@ void bsodFatal(const char *component)
 			int n = backtrace(cadre, 32);
 			std::string stiva;
 			char rand[320];
+			bool returnAddress = !s_semnal;
 			for (int k = 1; k < n; ++k)
 			{
 				char loc[192];
 				Dl_info info;
 				hdsDescrieAdresa((unsigned long)cadre[k], loc, sizeof(loc));
+				/* Keep the exact PC and raw offsets. A return address may
+				   already point at the first byte of the next function. */
+				const uintptr_t address = reinterpret_cast<uintptr_t>(cadre[k]);
+				void *lookup = returnAddress && address ? reinterpret_cast<void *>(address - 1) : cadre[k];
 				snprintf(rand, sizeof(rand), "[bsod] stiva #%d %s (%s)\n", k, loc,
-					dladdr(cadre[k], &info) && info.dli_sname ? info.dli_sname : "?");
+					dladdr(lookup, &info) && info.dli_sname ? info.dli_sname : "?");
 				stiva += rand;
+				if (address == s_faultPc)
+					returnAddress = true;
 			}
 			xml.open("crashlogs");
 			xml.cDataFromString("enigma2stiva", stiva);
@@ -766,6 +774,7 @@ void handleFatalSignal(int signum, siginfo_t *si, void *ctx)
 	pc = uc->uc_mcontext.pc;
 	lr = uc->uc_mcontext.gregs[31];
 #endif
+	s_faultPc = pc;
 	hdsDescrieAdresa(pc, s_pc, sizeof(s_pc));
 	hdsDescrieAdresa(lr, s_lr, sizeof(s_lr));
 #endif
@@ -926,7 +935,7 @@ static void hdsSemnalDinAfara(int signum, siginfo_t *si, void *)
 
 void bsodCatchSignals()
 {
-	/* HDSatelit (FXC1): backtrace() incarca libgcc la prima chemare; facuta acum, nu in bsodFatal, la cadere */
+	/* HDSatelit (FXC1): backtrace() loads libgcc at the first call; done now, not in bsodFatal, at crash */
 	{
 		void *cadre[2];
 		(void)backtrace(cadre, 2);

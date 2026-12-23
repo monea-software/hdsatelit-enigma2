@@ -2,32 +2,32 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsAccesSsh.py: ecranul "Parola receptorului" (Setari > Retea & Conexiuni): cum se intra pe receptor de pe calculator
-# si de pe telefon (FTP, SSH, SFTP, Telnet, interfata web) si parola din reteaua de acasa.
+# HdsAccesSsh.py: "Receiver password" screen (Settings > Network & Connections): how to access the receiver from
+# computer and phone (FTP, SSH, SFTP, Telnet, web interface) and the home network password.
 #
-# In casa nicio parola; numai daca omul vrea, isi pune O SINGURA parola (orice text, si
-# "123", fara conditii si fara a doua scriere) si bifeaza unde se cere (Components/HdsParolaLocala.py). Forma, dupa a
-# doua parere: fara un rand Pornita/Oprita; "nepusă" inseamna ca nu se cere nicaieri; "Pune o parolă" o scrie o data
-# si ea se aplica peste tot; apoi bifele (Toate si fiecare loc, OK le schimba) si "Șterge parola" (fara intrebare).
-# Cat o scrie, omul o vede in clar (tastatura de pe ecran in mod obisnuit, goala); dupa salvare randul mare spune numai
-# "pusă" / "nepusă", parola nu se mai arata nicaieri.
+# No password at home; only if the user wants, they set A SINGLE password (any text, even
+# "123", without conditions and without re-typing) and check where requested (Components/HdsParolaLocala.py). Form, after
+# second opinion: without an On/Off line; "unset" means it is not requested anywhere; "Set a password" writes it once and
+# it applies everywhere; then checkboxes (All and each place, OK changes them) and "Delete password" (without question).
+# While typing, the user sees it in clear (on-screen keyboard usually, empty); after saving the large line says only "set" /
+# "unset", the password is not shown anywhere anymore.
 #
-# Sus: eticheta, "pusă" / "nepusă" (mare), unde se cere acum, felul de conectare cu adresa receptorului, numarul
-# cheilor SSH (sau, in locul lui, cu alta culoare, o stare neobisnuita a fisierelor de setari). Dedesubt, randurile cu ce
-# se poate face: parola, bifele, "Adaugă cheile de pe stick", cate un rand "Șterge cheia" pentru fiecare cheie, "Text
-# brut" si "Închide". Stergerea unei chei cere o confirmare cu "Nu" ales dinainte. Cat merge o comanda, OK spune intai
-# sa astepti, fara intrebare.
-# "Text brut" (randul lui sau tasta albastra) arata fisierele de setari ale serverelor SSH si FTP, cu litere de latime
-# fixa (Stanga/Dreapta intre ele, Sus/Jos derulare, OK sau EXIT inapoi), fara /etc/shadow si fara fisierul parolei.
+# Top: label, "set" / "unset" (large), where it is currently requested, connection type with receiver address,
+# number of SSH keys (or, in its place, with another color, an unusual status of settings files). Below, lines with
+# what can be done: password, checkboxes, "Add keys from stick", a "Delete key" line for each key, "Raw text" and
+# "Close". Deleting a key requires confirmation with "No" chosen beforehand. While a command is running, OK first
+# says to wait, without
+# question. "Raw text" (its line or blue key) shows SSH and FTP server settings files, with fixed-width letters
+# (Left/Right between them, Up/Down scroll, OK or EXIT back), without /etc/shadow and without the password file.
 #
-# Toata logica e in Components/HdsAccesSsh.py si Components/HdsParolaLocala.py (aceleasi in pagina web /ssh-access):
-# ecranul citeste stare() la fiecare CITIRE_MS (cateva fisiere mici) si porneste lucrarile pe firul lor; rezultatul il
-# ia din stare() la citirea urmatoare. O lucrare pornita din web se vede si aici.
+# All logic is in Components/HdsAccesSsh.py and Components/HdsParolaLocala.py (the same on web page /ssh-access):
+# screen reads status() every CITIRE_MS (a few small files) and starts tasks on their thread; it takes the result
+# from status() at the next read. A task started from web is also seen here.
 #
-# Skinul: facut la deschidere dupa marimea ecranului si dupa marimea literelor aleasa de om (config.osd.fontscale:
-# skin.parseFont mareste fontul, deci aici se maresc casutele de text, iar lista pastreaza cate randuri incap, cel putin
-# 3), numai cu fonturile „Regular” si „Console” si culori scrise direct, deci merge cu orice skin; un bloc
-# <screen name="HdsAccesSsh"> din skin are intaietate.
+# Skin: made on opening according to screen size and text size chosen by user (config.osd.fontscale: skin.parseFont
+# enlarges the font, so here text boxes are enlarged, and the list keeps as many lines as fit, at least 3), only with
+# "Regular" and "Console" fonts and colors written directly, so it works with any skin; a <screen
+# name="HdsAccesSsh"> block in skin takes precedence.
 
 from time import time
 
@@ -42,17 +42,17 @@ from Components.ScrollLabel import ScrollLabel
 from Components.Sources.StaticText import StaticText
 from Components import HdsAccesSsh as A
 
-# cat de des se citeste starea
+# how often the status is read
 CITIRE_MS = 1000
-# cat ramane rezultatul unei comenzi sub lista
+# how long a command result remains below the list
 MESAJ_S = 12
 
-# asezarea la 1920x1080 si litere 100 %: latimea ferestrei, marginea, latimea continutului; apoi, de sus in jos,
-# (nume, inaltime, font, spatiu dupa, creste). Cu „creste” casuta se mareste odata cu literele alese de om; titlul si
-# parola (litere de 72 de puncte, se citeste de la 3 m) sunt destul de mari si raman la fel (fontul scris aici e
-# micsorat cu procentul, iar skin.parseFont il mareste la loc). Casutele de mai multe randuri au n x 1,36 x font
-# (inaltimea randului in HdsRegular), ca si coada literelor de pe ultimul rand sa se vada: despre si chei 2 randuri,
-# rand (explicatia si amprenta) si mesaj (rezultatul si motivul unui refuz) 3 randuri.
+# layout at 1920x1080 and 100 % letters: window width, margin, content width; then, from top to bottom, (name,
+# height, font, spacing after, grow). With "grow", the box increases with the user-selected font size; the title
+# and password (72 point letters, read from 3 m) are quite large and remain the same (the font written here
+# is reduced by the percentage, and skin.parseFont increases it back). Multi-row boxes have n x 1,36 x font
+# (row height in HdsRegular), so the tail of the letters on the last row is visible: about and keys 2 rows, row
+# (explanation and fingerprint) and message (result and reason for refusal) 3 rows.
 LATIME = 1400
 MARGINE = 40
 CONTINUT = 1320
@@ -70,21 +70,21 @@ BLOCURI = (
 	("mesaj", 108, 26, 10, True),
 	("butoane", 40, 24, 0, True),
 )
-# lista: inaltimea unui rand, cate randuri cel mult si cel putin, departarea textului de margine
+# list: row height, maximum and minimum number of rows, text margin
 LISTA_RAND = 46
 LISTA_MAX = 7
 LISTA_MIN = 3
 LISTA_TEXT = 16
-# inaltimea cea mai mare a ferestrei la 1080 (restul ramane margine)
+# maximum window height at 1080 (the rest remains margin)
 INALTIME_MAX = 1046
-# butonul albastru, in dreapta randului de jos
+# blue button, to the right of the bottom row
 BUTON_LATIME = 260
-# textul brut: litere de latime fixa („Console”, din skin_default.xml, deci in orice skin)
+# raw text: fixed-width letters ("Console", from skin_default.xml, so in any skin)
 BRUT_FONT = 22
 
 
 def _procentLitere():
-	"""Marimea literelor aleasa in Setari (skin.getFontScalePercent), 100 fara skin (probele de pe PC)."""
+	"""Font size chosen in Settings (skin.getFontScalePercent), 100 without skin (PC tests)."""
 	try:
 		import skin
 		return int(skin.getFontScalePercent())
@@ -93,8 +93,8 @@ def _procentLitere():
 
 
 def asezare(latime, inaltime, procent=None):
-	"""Pozitiile si marimile ecranului la rezolutia si marimea literelor date: {nume: (x, y, l, h, font)}, plus
-	„fereastra” (l, h), „randuri” (cate randuri are lista) si „rand_lista” (inaltimea unui rand al ei)."""
+	"""Screen positions and sizes at the given resolution and font size: {name: (x, y, w, h, font)},
+	plus "window" (w, h), "rows" (how many rows the list has) and "rand_lista" (its row height)."""
 	if procent is None:
 		procent = _procentLitere()
 	f = min(inaltime / 1080.0, (latime - 40) / float(LATIME))
@@ -130,7 +130,7 @@ def asezare(latime, inaltime, procent=None):
 
 
 def skinRezerva(latime, inaltime, procent=None):
-	"""Skinul ecranului dupa asezare(): aceeasi asezare la orice rezolutie si marime a literelor."""
+	"""Screen skin after layout(): same layout at any resolution and font size."""
 	a = asezare(latime, inaltime, procent)
 	v = {"pl": a["fereastra"][0], "ph": a["fereastra"][1], "linie": max(1, a["eticheta"][4] // 13)}
 	for nume in ("titlu", "eticheta", "parola", "despre", "cum", "chei", "list", "rand", "mesaj", "butoane"):
@@ -140,13 +140,13 @@ def skinRezerva(latime, inaltime, procent=None):
 		v[nume + "_f"] = font
 	v["li"] = a["rand_lista"]
 	v["lo"] = max(1, LISTA_TEXT * a["eticheta"][4] // 26)
-	# textul brut: de la eticheta pana la sfarsitul mesajului
+	# raw text: from the label to the end of the message
 	x, y0 = a["eticheta"][0], a["eticheta"][1]
 	y1 = a["mesaj"][1] + a["mesaj"][3]
 	v["brut"] = "%d,%d" % (x, y0)
 	v["brut_m"] = "%d,%d" % (a["eticheta"][2], y1 - y0)
 	v["brut_f"] = max(1, BRUT_FONT * a["eticheta"][4] // 26)
-	# randul de jos: indiciul textului brut in stanga, butonul albastru in dreapta
+	# bottom row: raw text hint on the left, blue button on the right
 	x, y, l, h, font = a["butoane"]
 	bw = max(1, BUTON_LATIME * a["eticheta"][4] // 26)
 	v["albastru"] = "%d,%d" % (x + l - bw, y)
@@ -171,7 +171,7 @@ def skinRezerva(latime, inaltime, procent=None):
 	</screen>""" % v
 
 
-# actiunile randurilor
+# row actions
 SCHIMBA = "schimba"
 STERGE_PAROLA = "sterge-parola"
 UNDE = "unde"
@@ -179,9 +179,9 @@ STICK = "stick"
 STERGE = "sterge"
 BRUT = "brut"
 INCHIDE = "inchide"
-# randurile care pornesc o lucrare (cat merge alta, OK spune intai sa astepti)
+# rows that start a task (while another is running, OK says to wait first)
 CU_LUCRARE = (SCHIMBA, STERGE_PAROLA, UNDE, STICK, STERGE)
-# bifa "Toate" (argumentul randului UNDE)
+# "All" checkbox (argument of the WHERE row)
 TOATE = "toate"
 
 
@@ -190,7 +190,7 @@ def _da(da):
 
 
 def randuri(s, parola=None):
-	"""Randurile listei dupa stare: (text, actiune, argument, explicatie)."""
+	"""List rows after status: (text, action, argument, explanation)."""
 	lista = []
 	if s["program"] and not s["parola_pusa"]:
 		lista.append((_("Pune o parolă"), SCHIMBA, None,
@@ -243,13 +243,13 @@ class HdsAccesSsh(Screen):
 		self._randuri = []
 		self._stare = None
 		self._adresa = ""
-		# lucrarea pornita de aici (numarul ei) si ultima lucrare al carei rezultat s-a aratat
+		# task started from here (its number) and the last task whose result was shown
 		self._vazuta = None
 		self._mesajPana = 0
 		self._brut = False
 		self._paginaBruta = 0
 		self._textBrut = None
-		# amprenta cheii de sters, cat e deschisa intrebarea
+		# fingerprint of the key to be deleted, while the prompt is open
 		self._deSters = None
 		self["actiuni"] = ActionMap(["OkCancelActions", "DirectionActions", "ColorActions"], {
 			"ok": self.ok,
@@ -270,14 +270,14 @@ class HdsAccesSsh(Screen):
 		self["brut"].hide()
 		self._adresa = A.adresaLocala()
 		ultima = A.LUCRARI.stare()["ultima"]
-		# rezultatul unei lucrari terminate inainte de deschidere nu se mai arata
+		# result of a task finished before opening is no longer shown
 		self._vazuta = ultima["id"] if ultima else None
 		self._citeste()
 
 	def _laInchidere(self):
 		self._ceas.stop()
 
-	# ------------------------------------------------------------------ citirea
+	# ------------------------------------------------------------------ reading
 
 	def _citeste(self):
 		self._ceas.stop()
@@ -289,12 +289,12 @@ class HdsAccesSsh(Screen):
 			return
 		self._stare = s
 		self["eticheta"].setText(A.textEticheta(s))
-		# PWV1: valoarea salvata se afiseaza integral.
+		# PWV1: the saved value is displayed in full.
 		self["parola"].setText(A.textParolaScurt(s))
 		self["despre"].setText(A.textParola(s))
 		self["cum"].setText(A.textCum(self._adresa, s.get("ftp")))
 		alarme = A.textAlarme(s)
-		# o stare periculoasa ia locul numarului de chei (cheile se vad oricum in lista)
+		# a dangerous status replaces the number of keys (keys are visible in the list anyway)
 		self["alarma"].setText(alarme[0] if alarme else "")
 		self["chei"].setText("" if alarme else A.textChei(s))
 		self._puneRanduri(randuri(s))
@@ -350,7 +350,7 @@ class HdsAccesSsh(Screen):
 		self["mesaj"].setText(text)
 		self._mesajPana = time() + MESAJ_S
 
-	# ------------------------------------------------------------------ tastele
+	# ------------------------------------------------------------------ keys
 
 	def sus(self):
 		if self._brut:
@@ -397,11 +397,11 @@ class HdsAccesSsh(Screen):
 		elif actiune == BRUT:
 			self.albastru()
 		elif actiune == SCHIMBA:
-			# PWV1: valoarea salvata se afiseaza integral.
+			# PWV1: the saved value is displayed in full.
 			self.session.openWithCallback(self._parolaScrisa, VirtualKeyBoard,
 				title=_("Parola ta: orice text, se vede cât o scrii"), text=(self._stare or {}).get("parola", ""), hdsSecret=True)
 		elif actiune == STERGE_PAROLA:
-			# fara intrebare (a doua parere): o parola stearsa se pune la loc la fel de simplu
+			# no prompt (second take): a deleted password is put back just as easily
 			self._porneste_lucrare(A.pornesteStergeParola)
 		elif actiune == UNDE:
 			self._porneste_lucrare(lambda: A.pornesteUnde(self._undeNou(argument)))
@@ -414,7 +414,7 @@ class HdsAccesSsh(Screen):
 			self._intreaba(_("Ștergi cheia %s?") % nume, self._confirmaSterge)
 
 	def _undeNou(self, argument):
-		"""Bifele dupa OK pe un rand: Toate (toate sau niciuna) sau un singur loc schimbat."""
+		"""Checkboxes after OK on a row: All (all or none) or a single location changed."""
 		servicii = [x for x, _t in A._parolaLocala().TXT_SERVICII]
 		unde = list((self._stare or {}).get("unde") or [])
 		if argument == TOATE:
@@ -424,7 +424,7 @@ class HdsAccesSsh(Screen):
 		return [x for x in servicii if x in unde or x == argument]
 
 	def _parolaScrisa(self, text):
-		"""Parola scrisa la tastatura (None cu EXIT). Orice text merge; numai gol nu schimba nimic."""
+		"""Password typed on the keyboard (None with EXIT). Any text works; only empty changes nothing."""
 		if text is None:
 			return
 		motiv = A.motivParola(text)
@@ -445,7 +445,7 @@ class HdsAccesSsh(Screen):
 			self._mesaj(_("Așteaptă să se termine ce ai pornit înainte."))
 		self._citeste()
 
-	# ------------------------------------------------------------------ textul brut
+	# ------------------------------------------------------------------ raw text
 
 	def albastru(self):
 		self._brut = not self._brut

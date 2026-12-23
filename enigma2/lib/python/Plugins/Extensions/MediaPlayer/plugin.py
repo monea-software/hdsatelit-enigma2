@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from os import path as os_path, remove as os_remove, listdir as os_listdir
 from time import strftime
 from enigma import iPlayableService, eTimer, eServiceCenter, iServiceInformation, ePicLoad, eServiceReference
@@ -252,11 +252,11 @@ class MediaPlayer(Screen, InfoBarBase, InfoBarSeek, InfoBarAudioSelection, InfoB
 				"yellow": (self.hdsPause, _("pause")),
 			}, -1)
 
-		# HDSatelit (tastele Viper): pe telecomanda Viper galbenul e legat si la eliberare, la ecranul de sunet
-		# (InfobarAudioSelectionActions, pentru bara); aici galbenul pune pauza, deci eliberarea lui nu mai deschide
-		# ecranul de sunet. Tasta AUDIO cheama direct aceleasi metode ca harta lui InfoBarAudioSelection (nu prin
-		# ActionMap.action, care ar scrie a doua oara randul „action -> ...” in jurnal). Toate cele patru actiuni raman
-		# aici: una lipsa ar scrie „unknown action”.
+		# HDSatelit (Viper keys): on the Viper remote, yellow is also linked to release, to the sound screen
+		# (InfobarAudioSelectionActions, for the bar); here yellow pauses, so its release no longer opens the sound
+		# screen. The AUDIO key directly calls the same methods as InfoBarAudioSelection's map (not through
+		# ActionMap.action, which would write the line "action -> ..." to the log a second time). All four actions remain here:
+		# one missing would write "unknown action".
 		self["HdsGalbenFaraSunet"] = HelpableActionMap(self, "InfobarAudioSelectionActions",
 			{
 				"audioSelection": self.doNothing,
@@ -314,15 +314,15 @@ class MediaPlayer(Screen, InfoBarBase, InfoBarSeek, InfoBarAudioSelection, InfoB
 				iPlayableService.evUser+10: self.__evAudioDecodeError,
 				iPlayableService.evUser+11: self.__evVideoDecodeError,
 				iPlayableService.evUser+12: self.__evPluginError,
-				# HDSatelit: orice alt refuz al fisierului (servicemp3: sUser+15, de exemplu decodorul fara memorie), spus
-				# la fel, cu textul din Components/HdsFilmRedare.py
+				# HDSatelit: any other file refusal (servicemp3: sUser+15, for example decoder without memory), stated the same
+				# way, with text from Components/HdsFilmRedare.py
 				iPlayableService.evUser+16: self.__evPluginError,
 				iPlayableService.evUser+13: self["coverArt"].embeddedCoverArt
 			})
 
-		# HDSatelit: un canal pornit peste player din alt loc (web, aplicatiile de telefon, ghidul din web): playerul se
-		# inchide si canalul ramane, ca playerul de filme (Screens/InfoBar.py, MoviePlayer.hdsVerificaCanalul). Altfel la
-		# iesire pornea din nou canalul de dinainte si canalul ales din web se pierdea.
+		# HDSatelit: a channel started over the player from another location (web, phone apps, web guide): the player closes and
+		# the channel remains, like the movie player (Screens/InfoBar.py, MoviePlayer.hdsVerificaCanalul). Otherwise, on exit, the
+		# previous channel would start again and the channel chosen from the web would be lost.
 		self.hdsCanalPeste = False
 		self.hdsCeasCanal = eTimer()
 		self.hdsCeasCanal.callback.append(self.hdsVerificaCanalul)
@@ -332,20 +332,20 @@ class MediaPlayer(Screen, InfoBarBase, InfoBarSeek, InfoBarAudioSelection, InfoB
 		self.onExecBegin.append(self.hdsLaPornire)
 
 	def hdsCanalDinAfara(self, ref):
-		"""True cand merge un canal (TV, radio, flux din retea; Screens/InfoBar.hdsEsteCanal) pornit din alt loc, nu ceva
-		din lista de redare: fluxurile din listele m3u si pls si un canal pus in lista le porneste chiar playerul."""
+		"""True when a channel is running (TV, radio, network stream; Screens/InfoBar.hdsEsteCanal) started from another location, not
+		something from the playlist: streams from m3u and pls lists and a channel put in the list are started by the player itself."""
 		from Screens.InfoBar import hdsEsteCanal
 		return hdsEsteCanal(ref) and ref not in self.playlist.getServiceRefList()
 
 	def hdsLaPornire(self):
-		"""La evStart navigatia n-a pus inca referinta noua, iar la intoarcerea in fata raspunsul ecranului de deasupra
-		vine dupa: verificarea se face imediat dupa, ca la playerul de filme."""
+		"""At evStart, navigation has not yet set the new reference, and upon returning to the front, the response of the screen above
+		comes after: verification is done immediately after, like with the movie player."""
 		self.hdsCeasCanal.start(0, True)
 
 	def hdsVerificaCanalul(self):
-		"""Daca merge un canal pornit din alt loc, playerul se inchide ca la EXIT (lista de redare si dosarul salvate dupa
-		setari; fisierul l-a oprit deja canalul) si canalul ramane. Cu alt ecran deasupra (meniul playerului, o
-		intrebare) se inchide cand ajunge din nou in fata."""
+		"""If a channel started from another location is running, the player closes like on EXIT (playlist and folder saved after settings;
+		the file was already stopped by the channel) and the channel remains. With another screen on top (player menu, a
+		question), it closes when it reaches the front again."""
 		if not self.hdsCanalDinAfara(self.session.nav.getCurrentlyPlayingServiceReference()):
 			self.hdsCanalPeste = False
 			return
@@ -432,12 +432,12 @@ class MediaPlayer(Screen, InfoBarBase, InfoBarSeek, InfoBarAudioSelection, InfoB
 		ref = self.session.nav.getCurrentlyPlayingServiceReference()
 		if (self.hdsCanalPeste and self.hdsCanalDinAfara(ref)) or (ref is not None and self.oldService is not None and
 				ref == self.oldService):
-			# HDSatelit: canalul de dinainte a pornit din nou cat playerul era deschis (din web), sau alt canal pornit
-			# peste player din alt loc (hdsVerificaCanalul): canalul ramane. playService(self.oldService) l-ar ignora
-			# sau l-ar inlocui, iar evenimentele canalului, primite pana acum de player, nu le-ar mai primi nimeni pana
-			# la zapul urmator (bara fara subtitrare si fara sunetul ales). Ca la playerul de filme inchis de un canal
-			# (Screens/InfoBar.py): subtitrarea pornita de player se opreste cat fereastra lui mai exista, canalul trece
-			# la bara, iar bara alege din nou sunetul si subtitrarea
+			# HDSatelit: the previous channel started again while the player was open (from web), or another channel started
+			# over the player from another location (hdsVerificaCanalul): the channel remains. playService(self.oldService)
+			# would ignore it or replace it, and channel events, received until now by the player, would be received by no one
+			# until the next zap (bar without subtitle and without chosen sound). Like the movie player closed by a channel
+			# (Screens/InfoBar.py): the subtitle started by the player stops while its window still exists, the channel goes to
+			# the bar, and the bar chooses the sound and subtitle again
 			if self.subtitles_enabled:
 				self.subtitles_enabled = False
 			ServiceEventTracker.hdsPreiaServiciul()
@@ -469,15 +469,15 @@ class MediaPlayer(Screen, InfoBarBase, InfoBarSeek, InfoBarAudioSelection, InfoB
 	def __evPluginError(self):
 		currPlay = self.session.nav.getCurrentService()
 		message = currPlay.info().getInfoString(iServiceInformation.sUser+12)
-		# HDSatelit: motivul refuzului pe intelesul omului (Components/HdsFilmRedare.py), in locul textului GStreamer
+		# HDSatelit: reason for refusal in plain language (Components/HdsFilmRedare.py), instead of GStreamer text
 		try:
 			from Components import HdsFilmRedare
 			verdict = HdsFilmRedare.verdictDinInfo(currPlay.info())
 		except ImportError:
 			verdict = None
 		if verdict is not None and HdsFilmRedare.esteDecodor(verdict):
-			# HDSatelit: lipseste memoria decodorului; niciun defect pe ecran: receptorul isi reface singur memoria
-			# (Components/HdsMemorieDriver.refacereFilm) si porneste fisierul dupa repornire, in playerul de filme
+			# HDSatelit: decoder memory missing; no defect on screen: the receiver recovers its memory by itself
+			# (Components/HdsMemorieDriver.refacereFilm) and starts the file after reboot, in the movie player
 			fapta = ref = None
 			try:
 				from Components import HdsMemorieDriver
@@ -496,7 +496,7 @@ class MediaPlayer(Screen, InfoBarBase, InfoBarSeek, InfoBarAudioSelection, InfoB
 		self._hdsMesajRedare(message)
 
 	def _hdsMesajRedare(self, mesaj):
-		"""Evenimentul serviciului poate sosi intre inchiderea si revenirea unui dialog."""
+		"""Service event may arrive between closing and returning of a dialog."""
 		if getattr(self, "closing", True):
 			return
 		if getattr(self, "_hdsCeasMesaje", None) is None:
@@ -602,6 +602,21 @@ class MediaPlayer(Screen, InfoBarBase, InfoBarSeek, InfoBarAudioSelection, InfoB
 		self.rightKeyTimer.stop()
 		self.righttimer = False
 		self.switchToPlayList()
+
+	def hdsGestMouse(self, fel, x=None, y=None, **optiuni):
+		"""MOU1512A: two lists on screen; OK and arrows work on active list (self.currList). Click/wheel on other
+		list activates it first (like STANGA/DREAPTA), then common handler processes click/wheel on it; previously
+		a click in playlist re-added selected file from file list."""
+		if fel not in ("clic", "dublu", "rotita"):
+			return None
+		from Components.HdsMouseEcran import punctInWidget
+		for nume in ("filelist", "playlist"):
+			if self.currList != nume and punctInWidget(self[nume], x, y) is not None:
+				if nume == "playlist":
+					self.switchToPlayList()
+				else:
+					self.switchToFileList()
+		return None
 
 	def switchToFileList(self):
 		self.currList = "filelist"
@@ -792,8 +807,8 @@ class MediaPlayer(Screen, InfoBarBase, InfoBarSeek, InfoBarAudioSelection, InfoB
 			menu.append((_("Delete entry"), "deleteentry"))
 			if config.usage.setup_level.index >= 1: # intermediate+
 				menu.append((_("shuffle playlist"), "shuffle"))
-		# locurile din retea (Screens/HdsLocuriRetea.py): cele montate (SMB, NFS) apar apoi aici ca discuri, celelalte
-		# (FTP, WebDAV, DLNA) se rasfoiesc si se redau de acolo
+		# network locations (Screens/HdsLocuriRetea.py): mounted ones (SMB, NFS) then appear here as disks, others
+		# (FTP, WebDAV, DLNA) are browsed and played from there
 		menu.append((_("Locuri din rețea"), "hds_locuri_retea"))
 		menu.append((_("hide player"), "hide"));
 		menu.append((_("load playlist"), "loadplaylist"));
@@ -804,7 +819,7 @@ class MediaPlayer(Screen, InfoBarBase, InfoBarSeek, InfoBarAudioSelection, InfoB
 		self.session.openWithCallback(self.menuCallback, ChoiceBox, title="", list=menu)
 
 	def hdsDupaLocuriRetea(self, *argumente):
-		"""Inapoi din Locuri din retea: in lista discurilor apar (sau dispar) locurile montate acolo."""
+		"""Back from Network locations: mounted locations appear (or disappear) in the disk list."""
 		try:
 			if self.filelist.getCurrentDirectory() is None:
 				self.filelist.refreshMountpoints()
@@ -1375,7 +1390,7 @@ def filescan(**kwargs):
 from Plugins.Plugin import PluginDescriptor
 def Plugins(**kwargs):
 	return [
-		# 0.2.6: intrarea din meniu e in data/menu.xml (Media > Media player, prin
-		# Screens/MediaPlayer.py), nu un carlig WHERE_MENU; aici ramane numai cititorul de fisiere pentru MediaScanner
+		# 0.2.6: the menu entry is in data/menu.xml (Media > Media player, through
+		# Screens/MediaPlayer.py), not a WHERE_MENU hook; here remains only the file reader for MediaScanner
 		PluginDescriptor(name = "MediaPlayer", where = PluginDescriptor.WHERE_FILESCAN, needsRestart = False, fnc = filescan)
 	]

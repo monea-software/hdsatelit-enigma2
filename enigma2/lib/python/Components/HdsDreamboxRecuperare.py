@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Cererea nativa Dreambox de recuperare, comuna meniului si interfetei web.
+"""Native Dreambox recovery request, common to menu and web interface.
 
-Driverul Dream accepta rescue in fp/boot_mode. Iesirea ramane repornirea
-normala (2), deja tratata de enigma2.sh. Nu se scrie nicio imagine.
+Dream driver accepts rescue in fp/boot_mode. Exit remains normal
+reboot (2), already handled by enigma2.sh. No image is written.
 """
 import os
 
@@ -25,7 +25,7 @@ class Sistem:
 		return os.path.isfile(NOD) and os.access(NOD, os.W_OK)
 
 	def cere(self):
-		# Fara O_CREAT: un driver absent nu devine un fisier obisnuit.
+		# Without O_CREAT: an absent driver does not become a regular file.
 		fd = os.open(NOD, os.O_WRONLY)
 		try:
 			if os.write(fd, b"rescue\n") != 7:
@@ -65,7 +65,7 @@ def elibereaza(cerere):
 
 
 def pregateste(cerere):
-	"""Numai dupa Da, chiar inainte de quitMainloop(2). False la apel repetat."""
+	"""Only after Yes, right before quitMainloop(2). False on repeated call."""
 	if cerere is None or cerere is not _cerere or cerere["pregatit"]:
 		return False
 	s = stare()
@@ -77,7 +77,7 @@ def pregateste(cerere):
 
 
 def deschide(sesiune, dupa_ms=0, fabrica_ceas=None, confirmat=False):
-	"""Aceeasi fereastra TV; webul lasa raspunsul sa plece inainte de deschidere."""
+	"""Same TV window; web lets the response leave before opening."""
 	if sesiune is None:
 		raise ValueError(_("Interfața receptorului nu este încă pregătită."))
 	from Screens.Standby import HdsRepornireRecuperare

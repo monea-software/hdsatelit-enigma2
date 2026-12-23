@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from Components.HTMLComponent import HTMLComponent
 from Components.GUIComponent import GUIComponent
 from .Screen import Screen
@@ -10,13 +10,13 @@ from ServiceReference import ServiceReference
 from enigma import eListboxPythonMultiContent, eListbox, iServiceInformation, eServiceCenter
 from Tools.Transponder import ConvertToHumanReadable
 import os
-# HDSatelit: randurile celor patru pagini (Serviciu, PID-uri, Multiplex, Stare tuner) si formatarea lor stau in
-# Components/HdsInformatiiCanal.py, aceleasi pentru acest ecran si pentru pagina web /channel-information
-# (Plugins/Extensions/HdsWebControl/canal_info_web.py). Aici raman desenul listei, getReceiverConnectionInfo si numele
-# receptorului, date componentei ca argumente.
+# HDSatelit: the rows of the four pages (Service, PIDs, Multiplex, Tuner state) and their formatting are in
+# Components/HdsInformatiiCanal.py, the same for this screen and for the /channel-information web page
+# (Plugins/Extensions/HdsWebControl/canal_info_web.py). The list drawing, getReceiverConnectionInfo and receiver name remain
+# here, passed to the component as arguments.
 from Components import HdsInformatiiCanal as H
-# HDSatelit: fontul randurilor e pus din cod, deci urmeaza Marimea textului prin Components/HdsMarireText (marimeCod,
-# inaltimeCod: cu textul marit randul si casetele textului cresc odata cu fontul; la 100 % aceleasi numere)
+# HDSatelit: row font is set from code, so it follows Text size via Components/HdsMarireText (marimeCod,
+# inaltimeCod: with increased text, the row and text boxes grow with the font; at 100 % the same numbers)
 from Components import HdsMarireText as MT
 
 RT_HALIGN_LEFT = 0
@@ -30,9 +30,9 @@ TYPE_SLIDER = 4
 to_unsigned = H.to_unsigned
 
 def _scaraRanduri():
-	"""(sx, sy, sf, font): randurile sunt scrise pe 1920x1080 (skinul HDSatelit); sub un skin cu alta rezolutie
-	se inmultesc cu marimea ecranului (skin.factorHds), cu fontul HD Satelit (skin.fontHds). Pe 1920x1080 cu HDSatelit:
-	(1.0, 1.0, 1.0, "Regular"), deci aceleasi numere ca inainte."""
+	"""(sx, sy, sf, font): rows are written on 1920x1080 (skin HDSatelit); under a skin with a different resolution
+	they are multiplied by screen size (skin.factorHds), with HD font Satelit (skin.fontHds). On 1920x1080 with HDSatelit:
+	(1.0, 1.0, 1.0, "Regular"), so the same numbers as before."""
 	try:
 		import skin
 		sx, sy, sf = skin.factorHds()
@@ -41,7 +41,7 @@ def _scaraRanduri():
 		return 1.0, 1.0, 1.0, "Regular"
 
 def _culoareSkin(nume):
-	"""DSG2: culoarea `nume` din skinul HD Satelit (numar 0xRRGGBB), None pe alt skin: acolo randurile raman cum erau."""
+	"""DSG2: color `nume` from HD skin Satelit (number 0xRRGGBB), None on another skin: there the rows remain as they were."""
 	try:
 		from Components import HdsTemaTv
 		if not HdsTemaTv.skinImaginii():
@@ -57,7 +57,7 @@ def _culoareSkin(nume):
 
 
 def _linieRand():
-	"""DSG2: linia subtire de deasupra unui rand (intre doua randuri cu eticheta), ca in casetele temei; None pe alt skin."""
+	"""DSG2: thin line above a row (between two rows with label), as in theme boxes; None on another skin."""
 	c = _culoareSkin("hdsTrack")
 	if c is None:
 		return None
@@ -68,15 +68,15 @@ def _linieRand():
 
 def ServiceInfoListEntry(a, b, valueType=TYPE_TEXT, param=4):
 	b = H.formateaza(b, valueType, param)
-	# HDSatelit: coloanele pe 1920x1080, inmultite cu marimea ecranului
+	# HDSatelit: columns on 1920x1080, multiplied by screen size
 	sx, sy = _scaraRanduri()[:2]
 	def x(v):
 		return int(round(v * sx))
 	def y(v):
 		return MT.inaltimeCod(int(round(v * sy)))
 
-	# HDSatelit: primul element e randul (eticheta, valoarea), nu None: eListbox muta pagina numai pe randuri
-	# selectabile, iar un rand care incepe cu None e neselectabil (ca in Screens/Information.py); selectia nu se vede
+	# HDSatelit: first element is the row (label, value), not None: eListbox moves the page only on selectable
+	# rows, and a row starting with None is unselectable (as in Screens/Information.py); selection is not visible
 	# (selectionDisabled in skin)
 	if not a:
 		return [
@@ -91,8 +91,8 @@ def ServiceInfoListEntry(a, b, valueType=TYPE_TEXT, param=4):
 
 
 def ServiceInfoListEntries(a, b, valueType=TYPE_TEXT, param=4):
-	"""Randurile listei pentru o valoare: una mai lata decat coloana ei (o adresa IPTV lunga) continua pe randurile de
-	dedesubt, cu eticheta goala, in loc sa fie taiata la margine (masurata cu fontul listei, Regular 28, marit ca el)."""
+	"""List rows for a value: one wider than its column (a long IPTV address) continues on the rows below, with
+	an empty label, instead of being cut at the edge (measured with list font, Regular 28, scaled like it)."""
 	b = H.formateaza(b, valueType, param)
 	try:
 		from Components import HdsInformatiiTabel as T
@@ -101,7 +101,7 @@ def ServiceInfoListEntries(a, b, valueType=TYPE_TEXT, param=4):
 	except Exception as e:
 		print("[ServiceInfo] ruperea valorii: %r" % (e,))
 		bucati = [b]
-	# continuarea: sub valoare (eticheta un spatiu, deci tot in coloana valorii), sau pe toata latimea fara eticheta
+	# continuation: under the value (label is a space, so still in the value column), or across the full width without label
 	return [ServiceInfoListEntry(a, bucati[0])] + [ServiceInfoListEntry(" " if a else "", x) for x in bucati[1:]]
 
 class ServiceInfoList(HTMLComponent, GUIComponent):
@@ -122,7 +122,7 @@ class ServiceInfoList(HTMLComponent, GUIComponent):
 
 	def applySkin(self, desktop, parent):
 		ret = GUIComponent.applySkin(self, desktop, parent)
-		# itemHeight din skin (48) ar pune randul inapoi: cu textul marit ramane cel socotit aici
+		# itemHeight from skin (48) would put the row back: with increased text it remains what is calculated here
 		MT.randuriCod(self, self.rand)
 		return ret
 
@@ -131,8 +131,8 @@ TYPE_TRANSPONDER_INFO = 2
 
 def getReceiverConnectionInfo():
 	"""
-	Verifică starea legăturii dintre emulatorul PC și receptorul fizic (Amiko Viper 4K V20).
-	Returnează un dicționar cu starea conectării, adresa receptorului și tunerele active.
+	Check the connection status between the PC emulator and the physical receiver (Amiko Viper 4K
+	V20). Returns a dictionary with connection status, receiver address, and active tuners.
 	"""
 	is_pc_emu = not os.path.exists("/proc/stb/info/model") or bool(os.environ.get("HDS_DECODOR")) or bool(os.environ.get("HDS_TUNER"))
 	hds_tuner = os.environ.get("HDS_TUNER") or os.environ.get("HDS_RECEPTOR")
@@ -150,7 +150,7 @@ def getReceiverConnectionInfo():
 				for line in f:
 					if "legat si autentificat la" in line:
 						log_connected = True
-						# adresa receptorului scrisa in jurnal dupa "la"
+						# receiver address written in log after "to"
 						rest = line.split("legat si autentificat la", 1)[1].split()
 						adresa_jurnal = rest[0].strip(",;") if rest else adresa_jurnal
 					if "tuner 0 = slot 0" in line:
@@ -167,8 +167,8 @@ def getReceiverConnectionInfo():
 	is_connected = bool(hds_tuner and cheie_ok) or log_connected
 	receiver_target = hds_tuner or (adresa_jurnal if is_connected else "")
 	if not connected_tuners and is_connected:
-		# EPG (0.7.7): numele tunerelor se vad in Stare tuner (Tunere preluate), deci trec prin traducere; textele cautate
-		# in jurnalul emulatorului ("legat si autentificat la", "tuner 0 = slot 0") raman cum le scrie el
+		# EPG (0.7.7): tuner names are visible in Tuner state (Taken tuners), so they go through translation; texts searched
+		# in the emulator log ("connected and authenticated to", "tuner 0 = slot 0") remain as written
 		connected_tuners = [_("Tuner A (Satelit DVB-S2X)"), _("Tuner B (Cablu/Terestru DVB-C/T2)")]
 
 	return {
@@ -194,8 +194,8 @@ class ServiceInfo(Screen):
 			"yellow": self.transponder,
 			"blue": self.tuner
 		}, -1)
-		# Sus, Jos, Stanga, Dreapta dau pagina listei (CH+ si CH- o dau prin lista, din C++); tinute apasat merg mai
-		# departe, ridicarea tastei nu face nimic (altfel jurnalul scrie „unknown action”)
+		# Up, Down, Left, Right page the list (CH+ and CH- page through the list, from C++); held down they go
+		# further, key release does nothing (otherwise the log writes "unknown action")
 		directii = {"up": self.paginaSus, "down": self.paginaJos, "left": self.paginaSus, "right": self.paginaJos}
 		for s in ("up", "down", "left", "right"):
 			directii[s + "Repeated"] = directii[s]
@@ -260,7 +260,7 @@ class ServiceInfo(Screen):
 	def transponder(self):
 		if self.type != TYPE_SERVICE_INFO:
 			return
-		# datele vii ale redarii, apoi transponderul din lista de canale, apoi informatiile serviciului
+		# live playback data, then transponder from channel list, then service info
 		flux = H.randuriFlux(self.session.nav.getCurrentService(), self.session.nav.getCurrentlyPlayingServiceReference())
 		frontendData = {} if flux else H.dateFrontend(self.feinfo, self.session.nav.getCurrentlyPlayingServiceReference(), self.info,
 			eServiceCenter.getInstance(), iServiceInformation)
@@ -268,7 +268,7 @@ class ServiceInfo(Screen):
 		self.fillList(Labels)
 
 	def getTransponderLabels(self, frontendDataOrg):
-		# LAN0112A: deschis din lista de canale (MENU > informatiile canalului), referinta e a canalului ales, nu a celui redat
+		# LAN0112A: opened from channel list (MENU > channel info), reference is of the selected channel, not the played one
 		ref = getattr(self, "serviceref", None) or self.session.nav.getCurrentlyPlayingServiceReference()
 		refstr = ref.toString() if ref else ""
 		return H.randuriTransponder(frontendDataOrg, refstr, getReceiverConnectionInfo(), ConvertToHumanReadable)
@@ -283,10 +283,10 @@ class ServiceInfo(Screen):
 		rec_info = getReceiverConnectionInfo()
 		mod_receptie = ""
 		if not rec_info["is_pc_emu"]:
-			# Pe receptorul fizic: numele receptorului si ale cipurilor tuner erau fixe
-			# ("Amiko Viper 4K V20", "AVL6261C"/"SI2168") -- pe un al doilea receptor ar fi aratat gresit. Detectie
-			# reala: about.getReceiverName() pentru numele receptorului, nimmanager.getNimDescription() (in
-			# componenta) pentru cipurile tuner.
+			# On physical receiver: receiver and tuner chip names were fixed ("Amiko
+			# Viper 4K V20", "AVL6261C"/"SI2168") -- on a second receiver it would have shown incorrectly. Real
+			# detection: about.getReceiverName() for receiver name, nimmanager.getNimDescription()
+			# (in component) for tuner chips.
 			from Components.About import about as _about_info
 			mod_receptie = _("Direct pe receptorul %s") % _about_info.getReceiverName()
 		Labels = H.randuriTuner(rec_info, self.feinfo, self.session.nav.getCurrentlyPlayingServiceReference(),
@@ -295,9 +295,9 @@ class ServiceInfo(Screen):
 
 	def fillList(self, Labels):
 		tlist = [ ]
-		# DSG2: pe skinul HD Satelit eticheta are culoarea etichetelor (hdsLabel), valoarea ramane in culoarea textului, si
-		# o linie subtire intre doua randuri cu eticheta (nu sus pe lista, nu la continuarea unei valori lungi), ca in
-		# casetele temei; pe alt skin randurile sunt cele de dinainte
+		# DSG2: on HD skin Satelit the label has the label color (hdsLabel), the value remains in text color, and a thin line
+		# between two rows with label (not at the top of the list, not at the continuation of a long value), as in
+		# theme boxes; on another skin the rows are the previous ones
 		linie = _linieRand()
 		culoare = _culoareSkin("hdsLabel")
 		dinainte = False
@@ -321,7 +321,7 @@ class ServiceInfo(Screen):
 			dinainte = bool(prefix)
 
 		self["infolist"].l.setList(tlist)
-		# fiecare pagina (Rosu, Verde, Galben, Albastru) incepe sus, nu unde ramasese cea dinainte
+		# each page (Red, Green, Yellow, Blue) starts at the top, not where the previous one left off
 		if self["infolist"].instance is not None:
 			self["infolist"].instance.moveSelectionTo(0)
 

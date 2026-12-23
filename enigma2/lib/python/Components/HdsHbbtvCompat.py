@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Numele istorice ale ferestrei HbbTV, numai cand pachetul nu exista pe disc."""
+"""Historical names of HbbTV window, only when package does not exist on disk."""
 import sys
 from importlib.machinery import ModuleSpec
 

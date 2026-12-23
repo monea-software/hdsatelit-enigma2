@@ -2,21 +2,21 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsLicente.py: ecranul „Licențe” (Meniu > Informații sistem > Licențe, langa „Despre imagine”): programele din
-# imagine si licentele lor, componentele din pachetele fabricantului, fonturile, listele de canale, al cui e imaginea
-# si adresa codului sursa al versiunii. OK pe un rand deschide textul licentei (HdsLicenteText). Numai sagetile si OK:
-# Sus/Jos randul, Stanga/Dreapta pagina, OK textul, EXIT inchide.
+# HdsLicente.py: "Licenses" screen (Menu > System Information > Licenses, next to "About image"): programs
+# in the image and their licenses, components from manufacturer packages, fonts, channel lists, image owner,
+# and source code address for the version. OK on a row opens the license text (HdsLicenteText). Only arrows
+# and OK: Up/Down row, Left/Right page, OK text, EXIT closes.
 #
-# Datele si textele sunt in Components/HdsLicente.py (aceleasi in pagina web /licences). Lista din imagine si starea
-# pachetelor (instalate dupa construire, alt build) se citesc pe un fir; ecranul le culege dintr-un eTimer (pana atunci
-# „Se citește...”) si pune pachetele noi primele in lista. O lista citita o data ramane in memorie.
+# Data and texts are in Components/HdsLicente.py (same in /licences web page). The list from the image and package
+# status (installed after build, different build) are read on a thread; the screen collects them from a eTimer (until
+# then "Reading...") and places new packages first in the list. A read list remains in memory.
 #
-# Textul unei licente se citeste cand e aratat, cate unul (nu toate textele randului la deschidere): un text lung se
-# imparte in parti de cel mult RANDURI_PARTE randuri, iar Stanga/Dreapta trec prin parti si apoi prin textele randului.
+# A license text is read when displayed, one by one (not all row texts at opening): a long text is split
+# into parts of at most RANDURI_PARTE lines, and Left/Right navigate through parts and then through row texts.
 #
-# Skinul: blocurile <screen name="HdsLicente"> si <screen name="HdsLicenteText"> din skinul HDSatelit (1920x1080).
-# Pentru alte skinuri, skinul de rezerva de mai jos, facut la deschidere dupa marimea ecranului, numai cu fontul
-# „Regular” si culori scrise direct.
+# Skin: <screen name="HdsLicente"> and <screen name="HdsLicenteText"> blocks from HDSatelit skin (1920x1080).
+# For other skins, the fallback skin below, created at opening based on screen size, only with "Regular"
+# font and hardcoded colors.
 
 from enigma import eTimer, getDesktop
 
@@ -27,17 +27,17 @@ from Components.ScrollLabel import ScrollLabel
 from Components.Sources.StaticText import StaticText
 from Components import HdsLicente as L
 
-# cat de des se culege starea citita pe fir
+# how often the status read on the thread is collected
 PAS_MS = 250
 
-# asezarea din skinul HDSatelit (1920x1080), aceeasi in skinul de rezerva. Marimea literelor aleasa de om (80-130 %)
-# mareste fontul, nu casetele, deci casetele tin textul si la 130 %:
-#   text: 2 randuri de 32 px (starea listei; la lista veche numai ce s-a schimbat), cu loc si pentru literele de
-#     130 % (2 randuri de 42 px);
-#   autor, detaliu: cate un rand de 26 px (al cui e imaginea, adresa codului sursa);
-#   lista: 10 randuri de 48 px;
-#   rand: explicatia randului ales, 4 randuri de 26 px (3 la 130 %);
-#   ajutor: 1 rand de 24 px.
+# layout from the HDSatelit skin (1920x1080), same in the fallback skin. Font size chosen by the user (80-130 %)
+# increases the font, not the boxes, so boxes hold the text even
+#   at 130 %: text: 2 lines of 32 px (list status; for old list only what changed), with room for 130 % letters
+#     (2 lines of 42 px); author,
+#   detail: one line of 26 px each (image owner, source code URL); list: 10
+#   lines of 48 px; row:
+#   explanation of the selected row, 4 lines of 26 px (3 at 130 %);
+#   help: 1 line of 24 px.
 ASEZARE = {
 	"px": 120, "py": 48, "pl": 1680, "ph": 984, "linie": 2,
 	"mx": 40, "cl": 1600,
@@ -62,16 +62,16 @@ ASEZARE_TEXT = {
 
 
 def _scalat(asezare, latime, inaltime):
-	"""Aceeasi asezare micsorata cu un singur factor (dat de inaltime, cat timp fereastra incape in latime), fereastra
-	in mijloc."""
+	"""Same layout scaled down by a single factor (given by height, as long as the window fits in width), window
+	centered."""
 	f = min(inaltime / 1080.0, (latime - 40) / float(asezare["pl"]))
 	return dict((k, max(1, int(round(v * f)))) for k, v in asezare.items())
 
 
 def skinRezerva(latime, inaltime):
-	"""Skinul listei cand skinul ales nu are blocul HdsLicente."""
+	"""List skin when the chosen skin does not have the HdsLicente block."""
 	v = _scalat(ASEZARE, latime, inaltime)
-	# lista are exact RANDURI_LISTA randuri dupa rotunjire (altfel apare bara de derulare mai devreme)
+	# list has exactly RANDURI_LISTA lines after rounding (otherwise the scrollbar appears earlier)
 	v["lh"] = v["li"] * RANDURI_LISTA
 	v["ry"] = v["ly"] + v["lh"] + max(1, int(round(8 * v["li"] / 48.0)))
 	v["ay"] = v["ry"] + v["rh"] + max(1, int(round(8 * v["li"] / 48.0)))
@@ -90,7 +90,7 @@ def skinRezerva(latime, inaltime):
 
 
 def skinRezervaText(latime, inaltime):
-	"""Skinul textului unei licente cand skinul ales nu are blocul HdsLicenteText."""
+	"""License text skin when the chosen skin does not have the HdsLicenteText block."""
 	v = _scalat(ASEZARE_TEXT, latime, inaltime)
 	return """
 	<screen name="HdsLicenteText" position="center,center" size="%(pl)d,%(ph)d" flags="wfNoBorder" backgroundColor="#00101828" title="Licențe">
@@ -116,8 +116,8 @@ class HdsLicente(Screen):
 		self._lista, self._eroare, self._citit = L.listaTinuta()
 		self._stare = None
 		self._randuri = []
-		# omul a mutat cursorul: dupa o citire noua ramane pe acelasi rand; altfel cursorul sta pe primul rand (pachetele
-		# instalate dupa construire sunt la sfarsitul listei, Components/HdsLicente.py)
+		# user moved the cursor: after a new read it stays on the same row; otherwise the cursor stays on the first row (packages
+		# installed after build are at the end of the list, Components/HdsLicente.py)
 		self._mutat = False
 		self["titlu"] = StaticText(titlu)
 		self["text"] = StaticText("")
@@ -137,7 +137,7 @@ class HdsLicente(Screen):
 			"downRepeated": self._jos,
 			"leftRepeated": self._paginaSus,
 			"rightRepeated": self._paginaJos,
-			# ridicarea tastei: nimic de facut, dar legata, ca jurnalul sa nu scrie „unknown action”
+			# key release: nothing to do, but bound so the log doesn't write "unknown action"
 			"upUp": _nimic,
 			"downUp": _nimic,
 			"leftUp": _nimic,
@@ -155,9 +155,9 @@ class HdsLicente(Screen):
 		self._culege()
 
 	def _randuriMarite(self):
-		"""Textul marit (Marimea textului peste 100 %): randul listei (itemHeight din skin, care nu se mareste) creste cu
-		procentul, ca fontul lui; la 130 % textul randului ales iesea din banda (jos taiat). La 100 % nu se schimba
-		nimic."""
+		"""Scaled text (Text size over 100 %): list row (itemHeight from skin, which does not scale) grows with the percentage,
+		like its font; at 130 % the selected row text went out of the band (cut off at the bottom). At 100 % nothing
+		changes."""
 		try:
 			from Components import HdsMarireText as MT
 			MT.randuriMarite(self["list"])
@@ -165,8 +165,8 @@ class HdsLicente(Screen):
 			print("[HdsLicente] textul marit: %s" % e)
 
 	def _culege(self):
-		# lista citita de fir se ia din memorie (listaTinuta face numai un stat); cat nu e citita, i se cere firului
-		# (un fir care merge deja nu se porneste a doua oara)
+		# list read by the thread is taken from memory (listaTinuta only performs a status check); while not read, it is requested from the thread
+		# (a thread that is already running is not started a second time)
 		schimbat = False
 		if not self._citit:
 			self._lista, self._eroare, self._citit = L.listaTinuta()
@@ -200,7 +200,7 @@ class HdsLicente(Screen):
 			self["list"].setList([r["scurt"] for r in self._randuri])
 			self["ajutor"].setText(_("OK: textul licenței    Stânga/Dreapta: pagina    EXIT: închide"))
 		elif self._citit:
-			# lista lipsa sau stricata: un rand care spune unde sunt licentele, in locul listei goale
+			# missing or corrupted list: a row stating where the licenses are, instead of an empty list
 			self["list"].setList([L.randFaraLista()])
 			self["ajutor"].setText(_("EXIT: închide"))
 		else:
@@ -248,9 +248,9 @@ class HdsLicente(Screen):
 
 
 class HdsLicenteText(Screen):
-	"""Textul licentei unui rand: fiecare fisier de licenta e un text (un text lung, mai multe parti). Numai textul
-	aratat e citit din imagine. Stanga/Dreapta trec la partea sau la textul de alaturi, Sus/Jos deruleaza, OK sau EXIT
-	se intoarce la lista. Un rand fara texte arata explicatia lui (ce e, fisierul, pachetul, licenta)."""
+	"""License text of a row: each license file is a text (a long text, multiple parts). Only the shown text is
+	read from the image. Left/Right move to the next part or text, Up/Down scrolls, OK or EXIT returns to the list.
+	A row without texts shows its explanation (what it is, the file, the package, the license)."""
 
 	def __init__(self, session, rand):
 		marime = getDesktop(0).size()
@@ -286,7 +286,7 @@ class HdsLicenteText(Screen):
 		self.onLayoutFinish.append(self._arata)
 
 	def _citesteTextul(self, k, ultima=False):
-		"""Citeste textul k (numai pe el) si alege prima parte, sau ultima cand se vine inapoi."""
+		"""Reads text k (only that one) and chooses the first part, or the last one when coming back."""
 		self._k = k
 		self._bucati = L.partiText(self._texte[k][1])
 		self._j = len(self._bucati) - 1 if ultima else 0

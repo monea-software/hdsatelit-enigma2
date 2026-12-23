@@ -1,36 +1,36 @@
 # -*- coding: utf-8 -*-
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 #
-# TimerEdit.py: „Înregistrări programate” (tasta TIMER, Meniu > Înregistrări) si fereastra inregistrarilor care se
-# suprapun.
+# TimerEdit.py: "Scheduled recordings" (TIMER button, Menu > Recordings) and the overlapping recordings
+# window.
 #
-# TimerEditList: lista temporizatoarelor (Components/TimerList.py deseneaza randurile), sub ea detaliile celui ales si
-# locul inregistrarilor noi cu spatiul liber (Components/HdsInregistrariProgramate.stareLocNou: aceeasi logica si
-# aceleasi texte ca ecranul „Locul înregistrărilor”, citite pe un fir). Tastele: OK (sau MENU) deschide lista scurta a
-# ce se poate face cu inregistrarea aleasa (Modifică, Oprește / Pornește, Șterge, Jurnalul, Adaugă, Șterge cele
-# terminate, Locul înregistrărilor), asa ca totul se atinge numai cu sagetile si OK; pe lista goala OK adauga (sau, cand
-# locul inregistrarilor nu e bun, intreaba intai: adauga sau alege locul). Verde adauga, Rosu sterge, Galben opreste
-# sau porneste din nou, Albastru sterge cele terminate, INFO jurnalul; HELP le arata pe toate (HelpableActionMap). O
-# tasta fara efect nu are text; cu skinul HDSatelit (ecranul HdsTimerEditList) tastele sunt StaticText si bara colorata
-# a unei taste fara text nu se deseneaza. Pe alte skinuri raman Button, cum le asteapta ele (widget name="key_red"),
-# iar ecranul se cauta tot ca TimerEditList. Tastele colorate sunt din ColorActions (o apasare, nu repetate cat e
-# tinuta tasta: fiecare apasare salveaza lista pe disc).
+# TimerEditList: timer list (Components/TimerList.py draws the rows), below it the details of the selected one and the
+# location of new recordings with free space (Components/HdsInregistrariProgramate.stareLocNou: same logic and
+# texts as the "Recording location" screen, read on a thread). Buttons: OK (or MENU) opens the short list of actions
+# for the selected recording (Modify, Stop / Start, Delete, Log, Add, Delete finished, Recording location), so
+# everything is handled only with arrows and OK; on an empty list, OK adds (or, when the recording location is invalid,
+# it asks first: add or choose location). Green adds, Red deletes, Yellow stops or restarts, Blue deletes finished,
+# INFO shows the log; HELP shows them all (HelpableActionMap). A button with no effect has no text; with the HDSatelit
+# skin (HdsTimerEditList screen) the buttons are StaticText and the colored bar of a button without text is not
+# drawn. On other skins, they remain as Button, as expected by them (widget name="key_red"), and the screen is
+# still searched for as TimerEditList. Colored buttons are from ColorActions (one press, not repeated while the
+# button is held: each press saves the list to disk).
 #
-# Orice intrebare sau lista deschisa pentru o inregistrare ramane legata de acel temporizator (boundFunction), nu de
-# randul ales in clipa raspunsului: intre timp pagina web, ghidul sau a doua bara il pot scoate, lista se reface
-# (RecordTimer.on_state_change) si alegerea trece pe vecin. Inainte de orice schimbare se verifica daca temporizatorul
-# mai e in RecordTimer (HIP.existaInca); timer.py arunca ValueError pe unul scos, iar o exceptie intr-un apel din C++
-# inseamna ecranul de eroare.
+# Any question or open list for a recording remains linked to that timer (boundFunction), not to the row selected at
+# the moment of the response: in the meantime, the web page, guide, or second bar might remove it, the list is rebuilt
+# (RecordTimer.on_state_change) and the selection moves to the neighbor. Before any change, it is checked if the timer
+# is still in RecordTimer (HIP.existaInca); timer.py throws ValueError on a removed one, and an exception in a C++
+# call means the error screen.
 #
-# TimerSanityConflict: „Înregistrări care se suprapun”, deschisa de lista, ghid, a doua bara si inregistrarea
-# imediata cu (session, [cea noua, cele suprapuse...]); se inchide cu (True, cea noua) numai dupa o modificare sau o
-# oprire (cine a deschis-o incearca din nou) si cu (False, cea noua) la EXIT, cu un mesaj ca inregistrarea noua nu
-# s-a pus. Pe skinul HDSatelit (ecranul HdsTimerSanityConflict) cea noua sta sus, neluminata, iar sub ea lista celor
-# suprapuse, cu o explicatie; pe alte skinuri raman widgeturile lor (timer1, list, timer2). OK deschide lista scurta a
-# ce se poate face.
+# TimerSanityConflict: "Overlapping recordings", opened by the list, guide, second bar, and immediate recording with
+# (session, [new one, overlapping ones...]); it closes with (True, new one) only after a modification or a stop (the one
+# who opened it tries again) and with (False, new one) on EXIT, with a message that the new recording was not set. On
+# the HDSatelit skin (HdsTimerSanityConflict screen) the new one stays at the top, unhighlighted, and below it the list
+# of overlapping ones, with an explanation; on other skins, their widgets remain (timer1, list, timer2). OK opens the short
+# list of actions.
 #
-# Ordinea listei, starea, detaliile, locul, orele implicite si oprirea unei inregistrari repetate care merge vin din
-# acelasi modul ca pagina web (temporizatoare_web.py).
+# List order, status, details, location, default times, and stopping a recurring recording that is running come from the
+# same module as the web page (temporizatoare_web.py).
 
 from Components.ActionMap import HelpableActionMap
 from Components.MenuList import MenuList
@@ -48,14 +48,14 @@ from ServiceReference import ServiceReference
 from .TimerEntry import TimerEntry, TimerLog, ECRAN_HDS, skinulHds, areEcran, tasta, puneText
 from Tools.BoundFunction import boundFunction
 
-# cat de des (ms) se uita ecranul dupa rezultatul citirii locului si cat asteapta cel mult (s)
+# how often (ms) the screen checks for the location read result and how long it waits at most (s)
 CEAS_LOC_MS = 250
 ASTEPTARE_LOC_S = 15
 
-# ecranul HDSatelit al ferestrei de suprapunere (cea noua sus, cele suprapuse dedesubt)
+# HDSatelit screen of the overlap window (new one on top, overlapping ones below)
 ECRAN_SUPRAPUNERE_HDS = "HdsTimerSanityConflict"
 
-# ce face Galben pe inregistrarea aleasa
+# what Yellow does on the chosen recording
 GALBEN_NIMIC = 0
 GALBEN_PORNESTE = 1
 GALBEN_OPRESTE = 2
@@ -66,8 +66,8 @@ def numeInregistrare(t):
 
 
 def galbenPentru(t, procesat):
-	"""Ce face Galben pe inregistrarea data: o porneste (oprita), o opreste (in asteptare, sau una repetata care merge
-	acum: intai cele trei alegeri) sau nimic (terminata, sau una simpla care merge acum)."""
+	"""What Yellow does on the given recording: starts it (stopped), stops it (pending, or a repeating one that is running
+	now: first the three choices) or nothing (finished, or a simple one that is running now)."""
 	if t is None:
 		return GALBEN_NIMIC
 	if t.disabled:
@@ -106,7 +106,7 @@ class TimerEditList(Screen, HelpableScreen):
 		self["key_green"] = tasta(hds, _("Adaugă"))
 		self["key_yellow"] = tasta(hds)
 		self["key_blue"] = tasta(hds)
-		# sub lista: mesajul listei goale, detaliile celei alese, locul inregistrarilor noi (fraza, problema, detaliul)
+		# below list: empty list message, details of the chosen one, location of new recordings (phrase, problem, detail)
 		self["lista_goala"] = StaticText("")
 		self["detalii"] = StaticText("")
 		self["loc"] = StaticText("")
@@ -128,7 +128,7 @@ class TimerEditList(Screen, HelpableScreen):
 			"down": (self.down, _("Înregistrarea de dedesubt")),
 			"left": (self.left, _("Pagina de deasupra")),
 			"right": (self.right, _("Pagina de dedesubt")),
-			# tasta tinuta apasata merge mai departe; ridicarea ei nu face nimic (fara „unknown action” in jurnal)
+			# button held down continues; releasing it does nothing (no "unknown action" in log)
 			"upRepeated": self.up,
 			"downRepeated": self.down,
 			"leftRepeated": self.left,
@@ -174,10 +174,10 @@ class TimerEditList(Screen, HelpableScreen):
 		except ValueError:
 			pass
 
-	# ------------------------------------------------------------------ locul inregistrarilor noi
+	# ------------------------------------------------------------------ location of new recordings
 
 	def _citesteLocul(self):
-		"""La fiecare aratare (si la intoarcerea din alt ecran): ce se stie, apoi o citire noua pe un fir."""
+		"""At every show (and when returning from another screen): what is known, then a new read on a thread."""
 		from time import time
 		self._locCerutLa = time()
 		self._arataLocul(HIP.stareLocNou(din_nou=True))
@@ -193,7 +193,7 @@ class TimerEditList(Screen, HelpableScreen):
 			self._ceasLoc.stop()
 			self._arataLocul(rez)
 		elif time() - self._locCerutLa > ASTEPTARE_LOC_S:
-			# fara rezultat in timp util (disc lent, ceas mutat intre timp): ce se stie, altfel mesajul
+			# without result in time (slow disk, clock shifted in the meantime): what is known, otherwise the message
 			self._ceasLoc.stop()
 			if rez.get("citit"):
 				self._arataLocul(rez)
@@ -225,9 +225,9 @@ class TimerEditList(Screen, HelpableScreen):
 		return self._loc is not None and not self._loc.get("bun")
 
 	def alegeLocul(self):
-		"""Ecranul „Locul înregistrărilor” (Screens/HdsLocInregistrari.py) pentru locul inregistrarilor noi; la
-		intoarcere lista citeste din nou locul (onShown). Scopul „meniu”: fraza lui de inceput e cea neutra („Nu am unde
-		să înregistrez.”), iar dupa alegerea unui disc ramane deschis cu „Gata...”."""
+		""""Recording location" screen (Screens/HdsLocInregistrari.py) for the location of new recordings; upon
+		return the list reads the location again (onShown). "Menu" goal: its opening phrase is the neutral one ("I have
+		nowhere to record."), and after choosing a disk it remains open with "Ready..."."""
 		try:
 			from Screens.HdsLocInregistrari import HdsLocInregistrari
 		except ImportError:
@@ -236,7 +236,7 @@ class TimerEditList(Screen, HelpableScreen):
 			return
 		self.session.open(HdsLocInregistrari, HIP.locNou(), None, "meniu")
 
-	# ------------------------------------------------------------------ miscarea in lista
+	# ------------------------------------------------------------------ movement in the list
 
 	def up(self):
 		self["timerlist"].instance.moveSelection(self["timerlist"].instance.moveUp)
@@ -255,7 +255,7 @@ class TimerEditList(Screen, HelpableScreen):
 		self.updateState()
 
 	def _ales(self):
-		"""(temporizatorul ales, procesat) sau (None, False)."""
+		"""(chosen timer, processed) or (None, False)."""
 		try:
 			sel = self["timerlist"].l.getCurrentSelection()
 		except Exception:
@@ -265,14 +265,14 @@ class TimerEditList(Screen, HelpableScreen):
 		return sel[0], bool(sel[1])
 
 	def _mai_exista(self, t):
-		"""Temporizatorul e inca in RecordTimer; altfel lista se reface (l-a scos altcineva intre timp)."""
+		"""Timer is still in RecordTimer; otherwise the list is rebuilt (someone else removed it in the meantime)."""
 		if HIP.existaInca(self.session.nav.RecordTimer, t):
 			return True
 		self.refill()
 		self.updateState()
 		return False
 
-	# ------------------------------------------------------------------ OK / MENU: lista scurta
+	# ------------------------------------------------------------------ OK / MENU: short list
 
 	def keyOk(self):
 		cur, _procesat = self._ales()
@@ -328,7 +328,7 @@ class TimerEditList(Screen, HelpableScreen):
 		elif ce == "jurnal":
 			self.showLog(t)
 
-	# ------------------------------------------------------------------ tastele colorate si INFO
+	# ------------------------------------------------------------------ colored buttons and INFO
 
 	def keyRosu(self):
 		cur, _procesat = self._ales()
@@ -349,7 +349,7 @@ class TimerEditList(Screen, HelpableScreen):
 		if cur is not None:
 			self.showLog(cur)
 
-	# ------------------------------------------------------------------ oprire / pornire
+	# ------------------------------------------------------------------ stop / start
 
 	def toggleDisabledState(self, t=None):
 		if t is None:
@@ -379,8 +379,8 @@ class TimerEditList(Screen, HelpableScreen):
 				return
 			t.disable()
 		rt.timeChanged(t)
-		# timeChanged() numai reordoneaza in memorie (timer.py); fara saveTimer() starea noua s-ar pierde la o
-		# oprire de curent inainte de urmatoarea salvare
+		# timeChanged() only reorders in memory (timer.py); without saveTimer() the new state would be
+		# lost on a power outage before the next save
 		rt.saveTimer()
 		self.refill()
 		self.updateState()
@@ -392,7 +392,7 @@ class TimerEditList(Screen, HelpableScreen):
 		self.refill()
 		self.updateState()
 
-	# ------------------------------------------------------------------ tastele si textele de sub lista
+	# ------------------------------------------------------------------ buttons and texts below the list
 
 	def updateState(self):
 		cur, procesat = self._ales()
@@ -419,7 +419,7 @@ class TimerEditList(Screen, HelpableScreen):
 			if self.key_yellow_choice != self.EMPTY:
 				puneText(self["key_yellow"], "")
 				self.key_yellow_choice = self.EMPTY
-			# fara „OK” aici: cu locul inregistrarilor rau OK deschide meniul (keyOk), iar asta o spune loc_detaliu
+			# no "OK" here: with bad recording location OK opens the menu (keyOk), and loc_detaliu says that
 			self["lista_goala"].setText(_("Nu ai nicio înregistrare programată. Apasă VERDE ca să adaugi una sau "
 				"alege o emisiune din ghidul TV."))
 			self["detalii"].setText("")
@@ -455,7 +455,7 @@ class TimerEditList(Screen, HelpableScreen):
 	def cleanupTimer(self, delete=None):
 		if delete:
 			self.session.nav.RecordTimer.cleanup()
-			# cleanup() schimba numai lista din memorie; fara salvare, cele sterse ar reveni dupa o repornire
+			# cleanup() only changes the list in memory; without save, the deleted ones would return after a reboot
 			self.session.nav.RecordTimer.saveTimer()
 			self.refill()
 			self.updateState()
@@ -469,7 +469,7 @@ class TimerEditList(Screen, HelpableScreen):
 			_("Ștergi înregistrarea programată „%s”?") % numeInregistrare(cur), default=False)
 
 	def removeTimer(self, cur, result=None):
-		"""„Da” la „Ștergi X?” sterge X (legat la intrebare), niciodata randul ales acum; X scos intre timp = nimic."""
+		""""Yes" to "Delete X?" deletes X (linked to the prompt), never the row chosen now; X removed in the meantime = nothing."""
 		if not result or cur is None:
 			return
 		rt = self.session.nav.RecordTimer
@@ -480,7 +480,7 @@ class TimerEditList(Screen, HelpableScreen):
 		self.updateState()
 
 	def refill(self):
-		"""Lista din nou din RecordTimer, cu acelasi temporizator ales (daca mai exista)."""
+		"""List again from RecordTimer, with the same timer chosen (if it still exists)."""
 		lst = self["timerlist"]
 		ales = lst.getCurrent()
 		try:
@@ -505,11 +505,11 @@ class TimerEditList(Screen, HelpableScreen):
 			if info is not None:
 				event = info.getEvent(0)
 
-		# canalul de acum; fara canal pornit, TimerEntry cere alegerea lui la salvare
+		# current channel; without channel on, TimerEntry requests its choice at save
 		serviceref = ServiceReference(self.session.nav.getCurrentlyPlayingServiceReference())
 
 		if event is None:
-			# fara emisiune din ghid: aceleasi ore ca in pagina web (peste cateva minute, o ora)
+			# without program from guide: same times as in the web page (in a few minutes, one hour)
 			inceput, sfarsit = HIP.oreImplicite()
 			data = (inceput, sfarsit, "", "", None)
 		else:
@@ -525,7 +525,7 @@ class TimerEditList(Screen, HelpableScreen):
 			entry = answer[1]
 			rt = self.session.nav.RecordTimer
 			if not HIP.existaInca(rt, entry):
-				# scos intre timp (pagina web, ghidul): timeChanged() ar arunca ValueError
+				# removed in the meantime (web page, guide): timeChanged() would throw ValueError
 				self.refill()
 				self.updateState()
 				self.session.open(MessageBox, _("Înregistrarea a fost ștearsă între timp, deci schimbarea nu s-a "
@@ -549,7 +549,7 @@ class TimerEditList(Screen, HelpableScreen):
 				success = True
 			if success:
 				rt.timeChanged(entry)
-				# acelasi tipar ca la oprire: timeChanged() fara saveTimer() ar tine modificarea numai in memorie
+				# same pattern as on shutdown: timeChanged() without saveTimer() would keep the modification only in memory
 				rt.saveTimer()
 
 		self.refill()
@@ -589,7 +589,7 @@ class TimerSanityConflict(Screen, HelpableScreen):
 		self.timer = timer
 		self.titlu = _("Înregistrări care se suprapun")
 		self.setTitle(self.titlu)
-		# o metoda, nu lambda: GUISkin.createGUIScreen cheama direct numai metodele (restul le da lui exec)
+		# a method, not lambda: GUISkin.createGUIScreen calls only methods directly (the rest it gives to exec)
 		self.onLayoutFinish.append(self._dupaAsezare)
 		self.hds = areEcran(ECRAN_SUPRAPUNERE_HDS)
 
@@ -600,13 +600,13 @@ class TimerSanityConflict(Screen, HelpableScreen):
 		self["timer1"] = TimerList(self.getTimerList(timer[0]))
 		self["timer2"] = TimerList(self.list2)
 		if self.hds:
-			# cea noua sus (neluminata, skinul are selectionDisabled), cele suprapuse dedesubt, o explicatie jos
+			# new one on top (unhighlighted, skin has selectionDisabled), overlapping ones below, an explanation at the bottom
 			self.skinName = [ECRAN_SUPRAPUNERE_HDS, "TimerSanityConflict"]
 			self["eticheta_noua"] = StaticText(_("Înregistrarea nouă"))
 			self["eticheta_alte"] = StaticText(_("Se suprapune cu") if len(timer) > 1 else "")
 			self["explicatie"] = StaticText(self._explicatie())
 		else:
-			# alte skinuri: widgeturile lor (timer1, list, timer2), randurile listei cu textele noi
+			# other skins: their widgets (timer1, list, timer2), list rows with new texts
 			for x in timer[1:]:
 				self.list.append((_("Se suprapune cu „%s”") % numeInregistrare(x), x))
 			if len(timer) == 1:
@@ -634,7 +634,7 @@ class TimerSanityConflict(Screen, HelpableScreen):
 			"down": (self.down, _("Înregistrarea de dedesubt")),
 			"upRepeated": self.up,
 			"downRepeated": self.down,
-			# stanga / dreapta si ridicarea tastelor nu au treaba aici (fara „unknown action” in jurnal)
+			# left / right and button release have nothing to do here (no "unknown action" in log)
 			"left": self._nimic,
 			"right": self._nimic,
 			"leftRepeated": self._nimic,
@@ -665,7 +665,7 @@ class TimerSanityConflict(Screen, HelpableScreen):
 		pass
 
 	def _alta(self):
-		"""Inregistrarea aleasa din lista celor suprapuse (sau None)."""
+		"""Recording chosen from the list of overlapping ones (or None)."""
 		if len(self.timer) < 2:
 			return None
 		if self.hds:
@@ -681,7 +681,7 @@ class TimerSanityConflict(Screen, HelpableScreen):
 	def _poateOpri(self, t):
 		return t is not None and (t.disabled or not t.isRunning() or t.repeated)
 
-	# ------------------------------------------------------------------ OK: lista scurta
+	# ------------------------------------------------------------------ OK: short list
 
 	def keyOk(self):
 		t0 = self.timer[0]
@@ -711,7 +711,7 @@ class TimerSanityConflict(Screen, HelpableScreen):
 		elif ce == "comuta":
 			self._comuta(t)
 
-	# ------------------------------------------------------------------ tastele
+	# ------------------------------------------------------------------ keys
 
 	def editTimer1(self):
 		self.session.openWithCallback(self.finishedEdit, TimerEntry, self.timer[0])
@@ -731,7 +731,7 @@ class TimerSanityConflict(Screen, HelpableScreen):
 			self._comuta(alta)
 
 	def _comuta(self, t):
-		"""Opreste (sau porneste) inregistrarea data, apoi cine a deschis fereastra incearca din nou."""
+		"""Stop (or start) the data recording, then whoever opened the window tries again."""
 		if t.disabled:
 			t.disabled = False
 		elif not t.isRunning() or t.repeated:
@@ -743,8 +743,8 @@ class TimerSanityConflict(Screen, HelpableScreen):
 			self._dupaSchimbare(answer[1])
 
 	def _dupaSchimbare(self, t):
-		# o inregistrare deja pusa, schimbata aici, se reordoneaza si se salveaza; cea noua o pune cine a deschis
-		# fereastra, cand incearca din nou
+		# an existing recording, changed here, is reordered and saved; the new one is placed by whoever opened
+		# the window when they try again
 		rt = self.session.nav.RecordTimer
 		if t is not self.timer[0] and HIP.existaInca(rt, t):
 			try:
@@ -797,7 +797,7 @@ class TimerSanityConflict(Screen, HelpableScreen):
 			puneText(self["key_green"], _("Pornește cea nouă") if t0.disabled else _("Oprește cea nouă"))
 		alta = self._alta()
 		if alta is None:
-			# pe skinul HDSatelit tasta fara text nu se vede; pe celelalte ramane numai textul gol
+			# on skin HDSatelit the key without text is not visible; on others only the empty text remains
 			puneText(self["key_yellow"], "")
 			puneText(self["key_blue"], "")
 			return

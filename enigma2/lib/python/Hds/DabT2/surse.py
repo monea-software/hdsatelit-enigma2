@@ -1,32 +1,32 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""De unde vin datele pentru releele HdsDab si HdsT2mi. Facut de hdsatelit.com.
-Ruleaza DOAR in procesul separat al releului, niciodata in enigma2.
+"""Where data for HdsDab and HdsT2mi relays comes from. Made by hdsatelit.com.
+Runs ONLY in the separate relay process, never in enigma2.
 
-  sectiuni(pid, adapter=0, demux=0)       -> iterator de sectiuni intregi (filtru de sectiuni sau TAP)
-  udp_din_mpe(sectiuni_iter, ip, port)    -> iterator de sarcini UDP din datagram_section (EN 301 192)
-  pachete_ts(pid, fel='auto')             -> iterator de blocuri de pachete TS de 188, aliniate
-      fel: 'tap' (DMX_SET_PES_FILTER output=1 pe demux), 'dvr' (output=2 + dvr0),
-           'http8001' (http://127.0.0.1:8001/<ref>), 'fifo' (inregistrare in FIFO), 'auto' (= 'tap')
-      DOVEDIT pe receptor: T2-MI fara pierderi vine DOAR prin 'http8001' pe serviciul purtator (ref_purtator);
-      TAP pierde ~35%, sectiunile taie fluxul, TS_TAP/dvr dau 0.
+  sections(pid, adapter=0, demux=0) -> iterator of whole sections (section filter or TAP)
+  udp_din_mpe(sectiuni_iter, ip, port) -> iterator of UDP payloads from datagram_section (EN 301 192)
+  pachete_ts(pid, type='auto') -> iterator of TS packet blocks of 188, aligned type: 'tap'
+      (DMX_SET_PES_FILTER output=1 on demux), 'dvr' (output=2 + dvr0), 'http8001'
+           (http://127.0.0.1:8001/<ref>), 'fifo' (recording in FIFO), 'auto' (= 'tap') PROVEN on
+      receiver: T2-MI without losses comes ONLY via 'http8001' on the carrier service (ref_purtator); TAP
+      loses ~35%, sections cut the stream, TS_TAP/dvr give 0.
 
-Fapte dovedite pe HiSilicon 3798mv200:
-  - DMX_SET_FILTER fara masca de table_id, flags 4: merge, un read() = o sectiune.
-  - DMX_SET_PES_FILTER output=1 (TAP) pe un PID MPE: driverul reasambleaza, un read() = o sectiune intreaga.
-  - output=2 si output=3: 0 octeti. Portul 8001 cu tunerul tinut brut: 200 si apoi „400 Bad Request" in corp.
-  - Ce da TAP pe un PID T2-MI nu e inca stiut: pachete_ts detecteaza forma la pornire (stare['forma']):
-    'ts188' (0x47 la fiecare 188 octeti) sau 'sarcina' (unitati fara antete TS, impachetate aici la loc in TS).
+Facts proven on HiSilicon 3798mv200:
+  - DMX_SET_FILTER without table_id mask, flags 4: works, one read() = one section.
+  - DMX_SET_PES_FILTER output=1 (TAP) on an MPE PID: driver reassembles, one read() = one full section.
+  - output=2 and output=3: 0 bytes. Port 8001 with tuner held raw: 200 and then "400 Bad Request" in body.
+  - What TAP gives on a PID T2-MI is not yet known: pachete_ts detects the format at startup (state['format']):
+    'ts188' (0x47 every 188 bytes) or 'payload' (units without TS headers, packed here back into TS).
 
-Pe calculator dispozitivele nu exista: clasele Demux/CititorFd se pot inlocui cu surse false (vezi probe).
-REGULI DE MEMORIE (DOVEDITE pe receptor, obligatorii):
-  1. DMX_SET_BUFFER_SIZE cel mult 1 MB. Probe cu 8-32 MB au lasat decodorul video HiSilicon fara memorie
-     („VDEC_Chan_AllocMem no memory"): niciun canal nu mai avea imagine, a trebuit repornire completa.
-     Se cere 1 MB; daca driverul refuza, ramane marimea implicita (nu se incearca alta).
-  2. Nimic mare in /tmp: e RAM si concureaza cu decodorul. Releele nu scriu fisiere de date; jurnalul pe stderr
-     are plafon; drumul 'fifo' primeste doar un FIFO adevarat (un fisier obisnuit in /tmp ar umple memoria).
-Merge pe Python 3 si pe Python 2.7 (imagini vechi): pe 2.7 citirile ies ca bytearray, ca indexul sa dea numere."""
+On computer devices do not exist: Demux/CititorFd classes can be replaced with fake sources (see
+probes). MEMORY RULES (PROVEN on receiver, mandatory):
+  1. DMX_SET_BUFFER_SIZE at most 1 MB. Tests with 8-32 MB left the HiSilicon video decoder out of memory
+     ("VDEC_Chan_AllocMem no memory"): no channel had an image, a full reboot was required. 1 MB is
+     requested; if the driver refuses, the default size remains (no other attempt is made).
+  2. Nothing large in /tmp: it is RAM and competes with the decoder. Relays do not write data files; the log on
+     stderr has a cap; the 'fifo' path receives only a true FIFO (a regular file in /tmp would fill the memory).
+It runs on Python 3 and Python 2.7 (old images): on 2.7 reads come out as bytearray, so the index returns numbers."""
 from __future__ import division
 
 import errno
@@ -37,16 +37,16 @@ import struct
 import sys
 import time
 
-if sys.version_info[0] < 3:                           # Python 2.7: aceleasi nume ca pe Python 3, din compat.py
+if sys.version_info[0] < 3:                           # Python 2.7: same names as on Python 3, from compat.py
     try:
         from compat import (monoton as _monoton, citeste_fd as _citeste_fd, primeste as _primeste,
                             BlockingIOError, InterruptedError)
     except ImportError:
         from .compat import (monoton as _monoton, citeste_fd as _citeste_fd, primeste as _primeste,
                              BlockingIOError, InterruptedError)
-    OSError = EnvironmentError                        # noqa: A001  (pe 2.7 IOError si socket.error nu sunt OSError)
-    _TEXT = basestring                                # noqa: F821  (JSON da unicode pe 2.7)
-    _lipeste = bytearray().join                       # b''.join nu primeste bytearray pe 2.7
+    OSError = EnvironmentError                        # noqa: A001  (on 2.7 IOError and socket.error are not OSError)
+    _TEXT = basestring                                # noqa: F821  (JSON returns unicode on 2.7)
+    _lipeste = bytearray().join                       # b''.join does not accept bytearray on 2.7
 else:
     _monoton = time.monotonic
     _citeste_fd = os.read
@@ -54,22 +54,41 @@ else:
     _TEXT = str
     _lipeste = b''.join
 
-DMX_STOP = 0x6f2a
-DMX_SET_FILTER = 0x403c6f2b
-DMX_SET_PES_FILTER = 0x40146f2c
-DMX_SET_BUFFER_SIZE = 0x6f2d
+
+def _dmx_directions():
+    # Standalone relay processes also run outside the receiver's Python package.
+    try:
+        with open('/proc/self/exe', 'rb') as exe:
+            header = bytearray(exe.read(20))
+        if (len(header) == 20 and header[:4] == b'\x7fELF'
+                and header[4] in (1, 2) and header[5] in (1, 2)):
+            machine = struct.unpack_from('<H' if header[5] == 1 else '>H', header, 18)[0]
+            return (1 << 29, 4 << 29) if machine in (2, 8, 18, 20, 21, 43, 0x9026) else (0, 1 << 30)
+    except (IOError, OSError):
+        pass
+    import platform
+    if platform.machine().lower().startswith(('mips', 'ppc', 'powerpc', 'sparc', 'alpha')):
+        return 1 << 29, 4 << 29
+    return 0, 1 << 30
+
+
+_NONE, _WRITE = _dmx_directions()
+DMX_STOP = _NONE | 0x6f2a
+DMX_SET_FILTER = _WRITE | 0x003c6f2b
+DMX_SET_PES_FILTER = _WRITE | 0x00146f2c
+DMX_SET_BUFFER_SIZE = _NONE | 0x6f2d
 DMX_IN_FRONTEND = 0
 DMX_OUT_DECODER, DMX_OUT_TAP, DMX_OUT_TS_TAP, DMX_OUT_TSDEMUX_TAP = 0, 1, 2, 3
 DMX_PES_OTHER = 20
 DMX_IMMEDIATE_START = 4
 
-_FILTRU_SCT = struct.Struct('=H2x16s16s16sII')    # dmx_sct_filter_params, 60 octeti
-_FILTRU_PES = struct.Struct('=H2xIIII')           # dmx_pes_filter_params, 20 octeti
+_FILTRU_SCT = struct.Struct('=H2x16s16s16sII')    # dmx_sct_filter_params, 60 bytes
+_FILTRU_PES = struct.Struct('=H2xIIII')           # dmx_pes_filter_params, 20 bytes
 _ZERO16 = b'\0' * 16
-CITIRE = 65536                                    # un read() pe TAP intoarce o unitate intreaga: nu se citeste mic
-BUFFER_DEMUX_MAX = 1024 * 1024                    # REGULA 1: niciodata peste 1 MB (decodorul video ramane fara memorie)
+CITIRE = 65536                                    # a read() on TAP returns a whole unit: it does not read small
+BUFFER_DEMUX_MAX = 1024 * 1024                    # RULE 1: never over 1 MB (video decoder runs out of memory)
 BUFFER_DEMUX = BUFFER_DEMUX_MAX
-SOCLU_8001 = 1024 * 1024                          # tampon de primire pentru 8001 (memorie de nucleu, tot RAM)
+SOCLU_8001 = 1024 * 1024                          # receive buffer for 8001 (kernel memory, also RAM)
 _EOVERFLOW = getattr(errno, 'EOVERFLOW', 75)
 _REPETA = (errno.EAGAIN, errno.EINTR, getattr(errno, 'EWOULDBLOCK', errno.EAGAIN))
 
@@ -80,12 +99,12 @@ def stare_noua():
             'pornit': time.time()}
 
 
-# ---------------------------------------------------------------- dispozitive (doar pe receptor)
+# ---------------------------------------------------------------- devices (only on receiver)
 class Demux(object):
-    """/dev/dvb/adapterA/demuxD. Singurul loc cu ioctl."""
+    """/dev/dvb/adapterA/demuxD. The only place with ioctl."""
 
     def __init__(self, adapter=0, demux=0):
-        import fcntl                                  # lenes: nu exista pe Windows
+        import fcntl                                  # lazy: does not exist on Windows
         self._ioctl = fcntl.ioctl
         cale = '/dev/dvb/adapter%d/demux%d' % (adapter, demux)
         try:
@@ -94,8 +113,8 @@ class Demux(object):
             self.fd = os.open(cale, os.O_RDONLY | os.O_NONBLOCK)
 
     def buffer(self, marime=BUFFER_DEMUX):
-        """REGULA 1: se cere cel mult 1 MB; refuzat -> ramane implicitul, fara alta incercare.
-        Intoarce marimea ceruta si acceptata, sau 0 daca a ramas implicitul."""
+        """RULE 1: at most 1 MB is requested; refused -> default remains, no further attempt.
+        Returns the requested and accepted size, or 0 if the default remained."""
         marime = min(int(marime), BUFFER_DEMUX_MAX)
         try:
             self._ioctl(self.fd, DMX_SET_BUFFER_SIZE, marime)
@@ -104,14 +123,14 @@ class Demux(object):
             return 0
 
     def filtru_sectiuni(self, pid, flags=DMX_IMMEDIATE_START):
-        # fara masca de table_id: pe HiSilicon masca 0x3E nu lasa nimic sa treaca
+        # no table_id mask: on HiSilicon mask 0x3E lets nothing through
         self._ioctl(self.fd, DMX_SET_FILTER, _FILTRU_SCT.pack(pid, _ZERO16, _ZERO16, _ZERO16, 0, flags))
 
     def filtru_pes(self, pid, output=DMX_OUT_TAP, pes_type=DMX_PES_OTHER, flags=DMX_IMMEDIATE_START):
         self._ioctl(self.fd, DMX_SET_PES_FILTER, _FILTRU_PES.pack(pid, DMX_IN_FRONTEND, output, pes_type, flags))
 
     def citeste(self, timeout, marime=CITIRE):
-        try:                                          # fd neblocant: intai read, select doar cand e gol
+        try:                                          # non-blocking fd: read first, select only when empty
             return _citeste_fd(self.fd, marime)
         except BlockingIOError:
             pass
@@ -135,8 +154,8 @@ class Demux(object):
 
 
 class CititorFd(object):
-    """Dispozitiv de caractere sau FIFO (dvr0, inregistrare), neblocant, cu select. REGULA 2: un fisier obisnuit
-    se refuza (o inregistrare intr-un fisier din /tmp ar umple RAM-ul decodorului)."""
+    """Character device or FIFO (dvr0, recording), non-blocking, with select. RULE 2: a regular file
+    is refused (a recording in a /tmp file would fill the decoder's RAM)."""
 
     def __init__(self, cale):
         import stat
@@ -170,19 +189,19 @@ class CititorFd(object):
 
 
 class TunerOcupat(OSError):
-    """enigma2 nu poate porni serviciul (tuner ocupat): HTTP/1.x 503 ca raspuns (serverul local din 0.8.x)
-    sau 200 si apoi HTTP/1.x 400 in corp (streamserverul OE-Alliance; si la noi cand inregistrarea cade dupa antet)."""
+    """enigma2 cannot start the service (tuner busy): HTTP/1.x 503 as response (local server from 0.8.x)
+    or 200 and then HTTP/1.x 400 in body (OE-Alliance streamserver; also for us when recording fails after header)."""
 
 
 class CititorHttp(object):
-    """Flux TS din serverul de stream al enigma2 (portul 8001). Streamserverul acordeaza singur tunerul (si
-    roteste antena), deci primele date pot veni tarziu: se asteapta pana la termen_date secunde. Antetul HTTP se
-    sare; daca in corp vine alt raspuns HTTP se ridica TunerOcupat. Soclul e neblocant: intai recv, select doar
-    cand nu sunt date."""
+    """TS stream from enigma2 stream server (port 8001). The streamserver tunes the tuner itself (and rotates
+    the antenna), so the first data may come late: wait up to termen_date seconds. HTTP header is skipped; if another
+    HTTP response comes in the body, TunerOcupat is raised. Socket is non-blocking: recv first, select only when
+    there is no data."""
 
     def __init__(self, url_cale, gazda='127.0.0.1', port=8001, timeout=5.0, termen_date=90.0, la_sesiune=None):
-        # la_sesiune(): chemat o data, cand enigma2 a pornit o sesiune (200 fara eroare in corp, sau 200 si inchidere
-        # fara date: si atunci driverul poate fi pierdut deja zona de 4 MB). Vezi comun/sesiuni8001.py.
+        # la_sesiune(): called once, when enigma2 started a session (200 without error in body, or 200 and close without
+        # data: even then the driver may have already lost the 4 MB zone). See common/sesiuni8001.py.
         self._la_sesiune = la_sesiune
         self.sesiune = False
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -201,7 +220,7 @@ class CititorHttp(object):
             raise
         self.s = s
         self._antet = bytearray()
-        self._corp = None                 # primii octeti din corp, pana se vede ca nu e alt raspuns HTTP
+        self._corp = None                 # first bytes of the body, until it is clear it is not another HTTP response
         self._inceput = True
         self._termen = _monoton() + termen_date
         self.fd = s.fileno()
@@ -240,7 +259,7 @@ class CititorHttp(object):
             if self._inceput and self._corp is not None and self._corp[:7] == b'HTTP/1.':
                 raise self._ocupat()
             if self._corp is not None or not self._inceput:
-                self._noteaza_sesiunea()                  # 200 si apoi inchidere: se numara (cazul prudent)
+                self._noteaza_sesiunea()                  # 200 and then close: count it (cautious case)
             raise EOFError('serverul a inchis fluxul')
         if not self._inceput:
             return b
@@ -254,8 +273,8 @@ class CititorHttp(object):
             linie = bytes(self._antet[:self._antet.find(b'\r\n')])
             if b' 200' not in linie:
                 if linie[:7] == b'HTTP/1.' and b' 503' in linie[:16]:
-                    # SCB0212A: serverul local de flux da 503 ca raspuns (nu 400 dupa 200) cand serviciul nu porneste;
-                    # 400 din antet ramane eroare de protocol (serverul il da numai unei cereri straine)
+                    # SCB0212A: local stream server returns 503 as response (not 400 after 200) when the service does not start;
+                    # 400 from the header remains a protocol error (the server gives it only to a foreign request)
                     self._corp = bytearray(linie)
                     raise self._ocupat()
                 raise OSError(errno.EPROTO, 'raspuns HTTP: %s' % linie[:60].decode('latin-1', 'replace'))
@@ -283,9 +302,9 @@ class CititorHttp(object):
 
 
 def ref_purtator(feed):
-    """Referinta serviciului purtator pentru portul 8001: feed['ref_8001'] sau feed['ref'] daca exista, altfel
-    1:0:1:SID:TSID:ONID:NS:0:0:0: din feed['purtator'] (sau din campurile sid/tsid/onid/ns ale feed-ului).
-    Numerele: intregi, sau text hex cu 0x."""
+    """Carrier service reference for port 8001: feed['ref_8001'] or feed['ref'] if it exists, otherwise
+    1:0:1:SID:TSID:ONID:NS:0:0:0: from feed['carrier'] (or from the sid/tsid/onid/ns fields of the feed).
+    Numbers: integers, or hex text with 0x."""
     for k in ('ref_8001', 'ref'):
         if feed.get(k):
             return str(feed[k])
@@ -303,14 +322,14 @@ def ref_purtator(feed):
     return '1:0:1:%X:%X:%X:%X:0:0:0:' % (sid, tsid, onid, ns)
 
 
-SESIUNI_8001_FEREASTRA = 4          # cel mult atatea sesiuni 8001 noi...
-FEREASTRA_8001_S = 120.0            # ...in atatea secunde (fiecare sesiune pierde ~4 MB vmalloc in driverul HiSilicon)
+SESIUNI_8001_FEREASTRA = 4          # at most this many new 8001 sessions...
+FEREASTRA_8001_S = 120.0            # ...in so many seconds (each session loses ~4 MB vmalloc in the HiSilicon driver)
 PAUZA_8001_MAX_S = 30.0
-DATE_BUNE_RESET_S = 60.0            # dupa atatea secunde de date bune pauza revine la cea de pornire
+DATE_BUNE_RESET_S = 60.0            # after so many seconds of good data, the pause returns to the startup one
 
 
 class LimitaSesiuni(object):
-    """Pauze crescatoare intre reconectari si cel mult `maxim` sesiuni pe fereastra glisanta. Ceasul se poate da (probe)."""
+    """Increasing pauses between reconnections and at most `maximum` sessions per sliding window. The clock can be set (probes)."""
 
     def __init__(self, pauza=3.0, maxim=SESIUNI_8001_FEREASTRA, fereastra=FEREASTRA_8001_S, pauza_max=PAUZA_8001_MAX_S,
                  ceas=None):
@@ -331,7 +350,7 @@ class LimitaSesiuni(object):
             self.pauza = self.pauza_start
 
     def urmatoarea_pauza(self):
-        """Secundele de asteptat inainte de urmatoarea incercare (creste pauza pentru data viitoare)."""
+        """Seconds to wait before the next attempt (pause increases for the next time)."""
         acum = self.ceas()
         self.sesiuni = [t for t in self.sesiuni if acum - t < self.fereastra]
         p = self.pauza
@@ -357,11 +376,11 @@ def _noteaza_sesiune_8001(stare, cine):
 
 
 def _gen_http(ref, oprire, stare, gazda, port, termen_date, pauza, CititorFlux, cine='releu'):
-    """Citiri din 8001 cu reconectare: tuner ocupat (503 in antet sau 400 in corp), refuz, termen depasit sau flux inchis ->
-    pauza si din nou, pana la oprire. Consumatorul (decapsulatorul) ramane pornit intre incercari.
-    Fiecare sesiune 8001 pierde memorie in driver: pauzele cresc (pauza, 2x, ... pana la 30 s) si se deschid cel mult
-    SESIUNI_8001_FEREASTRA sesiuni pe FEREASTRA_8001_S; sesiunile se numara in /tmp/hds-8001-sesiuni."""
-    # o limita pe proces si pe serviciu: supravietuieste redeschiderii sursei de catre releu
+    """Reads from 8001 with reconnect: tuner busy (503 in header or 400 in body), refusal, timeout or stream closed ->
+    pause and retry, until stop. Consumer (decapsulator) remains on between attempts. Each 8001
+    session loses memory in driver: pauses increase (pause, 2x, ... up to 30 s) and at most SESIUNI_8001_FEREASTRA
+    sessions are opened on FEREASTRA_8001_S; sessions are counted in /tmp/hds-8001-sesiuni."""
+    # a limit per process and per service: survives the reopening of the source by the relay
     cheie = (gazda, port, ref)
     limita = _LIMITE.get(cheie)
     if limita is None:
@@ -403,7 +422,7 @@ def _gen_http(ref, oprire, stare, gazda, port, termen_date, pauza, CititorFlux, 
                     stare['http_conectari'] = stare.get('http_conectari', 0) + 1
                     date_de_la = _monoton()
                 yield b
-            return                                        # oprire
+            return                                        # shutdown
         except TunerOcupat as e:
             stare['http_ocupat'] = stare.get('http_ocupat', 0) + 1
             stare['http_ultima_eroare'] = str(e)
@@ -415,9 +434,9 @@ def _gen_http(ref, oprire, stare, gazda, port, termen_date, pauza, CititorFlux, 
             return
 
 
-# ---------------------------------------------------------------- bucla de citire comuna
+# ---------------------------------------------------------------- common read loop
 def _citiri(dev, oprire, stare, timeout=0.5, marime=CITIRE):
-    """Citiri dintr-un dispozitiv pana la oprire. EOVERFLOW numarat, EAGAIN/EINTR ignorate."""
+    """Reads from a device until stop. EOVERFLOW counted, EAGAIN/EINTR ignored."""
     cit = dev.citeste
     try:
         while oprire is None or not oprire.is_set():
@@ -435,7 +454,7 @@ def _citiri(dev, oprire, stare, timeout=0.5, marime=CITIRE):
             if not b:
                 stare['goale'] += 1
                 if stare['goale'] % 64 == 0:
-                    time.sleep(0.01)                  # nu se invarte pe loc daca driverul da 0 octeti
+                    time.sleep(0.01)                  # do not spin in place if the driver gives 0 bytes
                 continue
             stare['citiri'] += 1
             stare['octeti'] += len(b)
@@ -445,7 +464,7 @@ def _citiri(dev, oprire, stare, timeout=0.5, marime=CITIRE):
 
 
 class _Sursa(object):
-    """Iterator cu stare si oprire; oprirea inchide dispozitivul la urmatoarea iesire din select (<= 0,5 s)."""
+    """Iterator with state and stop; stop closes the device at the next select exit (<= 0.5 s)."""
 
     def __init__(self, gen, stare, oprire, dev=None):
         self._gen = gen
@@ -459,7 +478,7 @@ class _Sursa(object):
     def __next__(self):
         return next(self._gen)
 
-    next = __next__                                   # protocolul de iterator de pe Python 2.7
+    next = __next__                                   # iterator protocol on Python 2.7
 
     def opreste(self):
         if self.oprire is not None:
@@ -470,7 +489,7 @@ class _Sursa(object):
 
 
 class _Oprire(object):
-    """Ca threading.Event, fara fir (setat din alt fir, citit in bucla)."""
+    """Like threading.Event, without thread (set from another thread, read in loop)."""
     __slots__ = ('_v',)
 
     def __init__(self):
@@ -491,7 +510,7 @@ class _Oprire(object):
 
 # ---------------------------------------------------------------- sectiuni
 def imparte_sectiuni(bloc, stare):
-    """O citire -> sectiuni intregi. De obicei o citire e exact o sectiune (drumul rapid)."""
+    """One read -> whole sections. Usually one read is exactly one section (fast path)."""
     n = len(bloc)
     if n >= 3:
         lung = 3 + (((bloc[1] & 0x0F) << 8) | bloc[2])
@@ -501,7 +520,7 @@ def imparte_sectiuni(bloc, stare):
             return
     o = 0
     while o + 3 <= n:
-        if bloc[o] == 0xFF:                              # umplutura dupa ultima sectiune
+        if bloc[o] == 0xFF:                              # padding after the last section
             return
         lung = 3 + (((bloc[o + 1] & 0x0F) << 8) | bloc[o + 2])
         if o + lung > n:
@@ -513,19 +532,19 @@ def imparte_sectiuni(bloc, stare):
 
 
 def _gen_sectiuni(citiri, stare):
-    # drumul rapid (o citire = o sectiune) fara generator nou pe fiecare citire
+    # fast path (one read = one section) without a new generator on each read
     for b in citiri:
         n = len(b)
         if n >= 3 and 3 + (((b[1] & 0x0F) << 8) | b[2]) == n:
             stare['sectiuni'] += 1
             yield b
         else:
-            for s in imparte_sectiuni(b, stare):        # fara `yield from`: fisierul se compileaza si pe 2.7
+            for s in imparte_sectiuni(b, stare):        # no `yield from`: the file compiles on 2.7 as well
                 yield s
 
 
 def sectiuni(pid, adapter=0, demux=0, cale='filtru', oprire=None, stare=None, Dispozitiv=None):
-    """Sectiuni intregi de pe un PID. cale 'filtru' (DMX_SET_FILTER, dovedit) sau 'tap' (PES output=1, dovedit)."""
+    """Whole sections from a PID. 'filter' path (DMX_SET_FILTER, proven) or 'tap' (PES output=1, proven)."""
     stare = stare if stare is not None else stare_noua()
     oprire = oprire if oprire is not None else _Oprire()
     dev = (Dispozitiv or Demux)(adapter, demux)
@@ -543,15 +562,15 @@ def sectiuni(pid, adapter=0, demux=0, cale='filtru', oprire=None, stare=None, Di
 
 
 # ---------------------------------------------------------------- MPE -> UDP
-_IPV4 = struct.Struct('>BxHxxHBB2x4s4s')             # ver/ihl, total, flags+frag, ttl, proto, sursa, dest
-_IPV4_UDP = struct.Struct('>B5xHxB6x4s2xHH')         # ver/ihl, flags+frag, proto, dest; UDP (fara optiuni IP): port dest, lungime
+_IPV4 = struct.Struct('>BxHxxHBB2x4s4s')             # ver/ihl, total, flags+frag, ttl, proto, source, dest
+_IPV4_UDP = struct.Struct('>B5xHxB6x4s2xHH')         # ver/ihl, flags+frag, proto, dest; UDP (no IP options): dest port, length
 _UDP = struct.Struct('>2xHH')                        # port dest, lungime
 _LLC_IPV4 = b'\xaa\xaa\x03\x00\x00\x00\x08\x00'
 
 
 def udp_din_mpe(sectiuni_iter, ip, port, stare=None):
-    """datagram_section (table_id 0x3E) -> sarcina UDP pentru ip:port (ip '' sau None = orice, port 0 = orice).
-    Fara CRC32 in Python (scump); EDI are CRC propriu pe PF si AF. Fragmentele IP nu se reasambleaza."""
+    """datagram_section (table_id 0x3E) -> UDP payload for ip:port (ip '' or None = any, port 0 = any). No
+    CRC32 in Python (expensive); EDI has its own CRC on PF and AF. IP fragments are not reassembled."""
     stare = stare if stare is not None else stare_noua()
     dest = socket.inet_aton(ip) if ip else None
     port = int(port or 0)
@@ -562,7 +581,7 @@ def udp_din_mpe(sectiuni_iter, ip, port, stare=None):
         if n < 12 + 28 + 4 or s[0] != 0x3E:
             stare['udp_altele'] += 1
             continue
-        capat = 3 + (((s[1] & 0x0F) << 8) | s[2]) - 4    # fara CRC32/suma de control la coada
+        capat = 3 + (((s[1] & 0x0F) << 8) | s[2]) - 4    # no CRC32/checksum at the tail
         if capat > n - 4:
             stare['sectiuni_rele'] += 1
             continue
@@ -575,7 +594,7 @@ def udp_din_mpe(sectiuni_iter, ip, port, stare=None):
         if capat - o < 28:
             stare['udp_altele'] += 1
             continue
-        # antetul IPv4 fara optiuni si cel UDP dintr-o singura citire (capat - o >= 28, deci octetii exista)
+        # IPv4 header without options and the UDP one from a single read (end - o >= 28, so bytes exist)
         verihl, frag, proto, dst, pd, ulen = un_ipv4(s, o)
         if verihl != 0x45:
             ihl = (verihl & 0x0F) * 4
@@ -597,8 +616,8 @@ def udp_din_mpe(sectiuni_iter, ip, port, stare=None):
             stare['udp_altele'] += 1
             continue
         if ulen < 8 or u + ulen > capat:
-            # 10E 11220,9 V (Salisbury): encapsulatorul scrie section_length cu 2 octeti mai mic, deci datagrama
-            # intra peste locul CRC-ului. Datagrama intreaga e totusi in sectiune; EDI isi verifica singur CRC-urile.
+            # 10E 11220.9 V (Salisbury): encapsulator writes section_length 2 bytes smaller, so the datagram
+            # enters over the CRC space. The whole datagram is still in the section; EDI verifies its own CRCs.
             if ulen >= 8 and u + ulen <= n:
                 stare['udp_sectiune_scurta'] = stare.get('udp_sectiune_scurta', 0) + 1
             else:
@@ -620,8 +639,8 @@ def _sincron(k):
 
 
 def aliniaza_188(blocuri, stare):
-    """Blocuri oarecare -> blocuri de pachete de 188 intregi, cu 0x47 la fiecare 188. Verificarea sincronului se
-    face cu o felie din 188 in 188 (in C), nu pachet cu pachet."""
+    """Arbitrary blocks -> blocks of 188 whole packets, with 0x47 every 188. Sync verification is done
+    with a slice of 188 by 188 (in C), not packet by packet."""
     rest = b''
     for b in blocuri:
         if rest:
@@ -680,7 +699,7 @@ def _gaseste_sincron(b, de_la):
             if b[i + 188] == 0x47:
                 return i
         else:
-            return i                                     # prea putin ca sa se verifice: se incearca aici
+            return i                                     # too little to verify: try here
         i = b.find(b'\x47', i + 1)
     return -1
 
@@ -691,8 +710,8 @@ def este_ts188(b):
 
 
 def ts_din_sarcini(unitati, pid, stare):
-    """Unitati fara antete TS (asa cum le poate da TAP-ul) -> pachete TS pe PID, fiecare unitate cu PUSI si
-    pointer_field 0, restul pachetului umplut cu 0xFF (ISO 13818-1)."""
+    """Units without TS headers (as TAP can give them) -> TS packets on PID, each unit with PUSI and pointer_field
+    0, the rest of the packet filled with 0xFF (ISO 13818-1)."""
     cc = 0
     p1 = 0x40 | ((pid >> 8) & 0x1F)
     p2 = pid & 0xFF
@@ -704,7 +723,7 @@ def ts_din_sarcini(unitati, pid, stare):
         while o < n:
             if prima:
                 bucata = u[o:o + 183]
-                out.extend((0x47, p1, p2, 0x10 | cc, 0))      # pe 2.7 bytes(tuplu) ar da textul tuplului
+                out.extend((0x47, p1, p2, 0x10 | cc, 0))      # on 2.7 bytes(tuple) would give the text of the tuple
             else:
                 bucata = u[o:o + 184]
                 out.extend((0x47, p1 & 0x1F, p2, 0x10 | cc))
@@ -721,7 +740,7 @@ def ts_din_sarcini(unitati, pid, stare):
 
 
 def _gen_ts(citiri, pid, stare, forma, impacheteaza=True):
-    """Detectia formei la pornire: primele citiri spun daca vin pachete de 188 sau unitati fara antete."""
+    """Format detection at startup: the first reads tell if 188 packets or units without headers are coming."""
     it = iter(citiri)
     primele = []
     if forma == 'auto':
@@ -749,21 +768,21 @@ def _gen_ts(citiri, pid, stare, forma, impacheteaza=True):
     elif impacheteaza:
         blocuri = ts_din_sarcini(tot(), pid, stare)
     else:
-        blocuri = tot()                                  # unitati brute (t2mi_decap -r, eti.SarciniTS)
+        blocuri = tot()                                  # raw units (t2mi_decap -r, eti.SarciniTS)
     try:
         for b in blocuri:
             yield b
     finally:
-        blocuri.close()                                  # ca `yield from`: oprirea inchide imediat si sursa de dedesubt
+        blocuri.close()                                  # like `yield from`: stop immediately closes the underlying source
 
 
 def pachete_ts(pid, fel='auto', adapter=0, demux=0, ref=None, fifo=None, forma='auto', output_tap=DMX_OUT_TAP,
                oprire=None, stare=None, Dispozitiv=None, CititorFisier=None, CititorFlux=None, impacheteaza=True,
                gazda_8001='127.0.0.1', port_8001=8001, termen_8001=90.0, pauza_8001=3.0, cine='releu'):
-    """Blocuri de pachete TS de 188 aliniate. Pentru 'tap' forma se detecteaza (stare['forma']).
-    impacheteaza=False: in forma 'sarcina' unitatile vin brute (consumatorul stie sa le ia asa).
-    'fifo' si 'http8001' dau tot transponderul/serviciul: filtrarea pe PID o face consumatorul (t2mi_decap -p).
-    'http8001' se reconecteaza singur (tuner ocupat, antena in rotire, flux oprit) pana la oprire."""
+    """Aligned 188 TS packet blocks. For 'tap' the format is detected (state['format']).
+    pack=False: in 'payload' format units come raw (consumer knows how to take them). 'fifo'
+    and 'http8001' give the whole transponder/service: PID filtering is done by the consumer (t2mi_decap -p).
+    'http8001' reconnects itself (tuner busy, antenna rotating, stream stopped) until stop."""
     stare = stare if stare is not None else stare_noua()
     oprire = oprire if oprire is not None else _Oprire()
     if fel == 'auto':
@@ -811,16 +830,16 @@ def _gen_dvr(demux, dvr, oprire, stare):
         for b in blocuri:
             yield b
     finally:
-        blocuri.close()                                  # intai dvr (ca la `yield from`), apoi demux
+        blocuri.close()                                  # dvr first (like `yield from`), then demux
         stare['forma'] = stare['forma'] or 'ts188'
         demux.inchide()
 
 
 # ---------------------------------------------------------------- Python 2.7
 if sys.version_info[0] < 3:
-    # Pe 2.7 os.read si recv dau str, iar str[i] e un sir de 1 caracter: `b[o] != 0x47` ar fi mereu adevarat, fara
-    # nicio eroare. Citirile se fac bytearray o singura data, la iesirea din dispozitiv (o copie pe citire, nu pe
-    # octet); functiile care pot primi date si din alta parte le primesc la fel. Pe Python 3 nimic de aici nu exista.
+    # On 2.7 os.read and recv give str, and str[i] is a 1-character string: `b[o] != 0x47` would always be true,
+    # without any error. Reads are done as bytearray once, at the device exit (one copy per read, not per byte);
+    # functions that can receive data from elsewhere receive it the same way. On Python 3 none of this exists.
     def _ca_bytearray(blocuri):
         for b in blocuri:
             yield b if type(b) is bytearray else bytearray(b)

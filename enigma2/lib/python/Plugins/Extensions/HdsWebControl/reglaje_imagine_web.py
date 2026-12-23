@@ -2,22 +2,22 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# reglaje_imagine_web.py (PQ2, 0.8.0): „Calitatea imaginii” in interfata web pe placile fara /proc/msp/pq, perechea
-# ecranului Screens/HdsCalitateImagine.HdsReglajeImagine (luminozitate, contrast, culori, claritate, zgomot prin
-# /proc/stb/vmpeg/0/pep_*). Pagina sta tot la /picture-quality: calitate_imagine_web.pagina o da pe aceasta cand
-# placa nu are blocul HiSilicon si are reglajele pep_*. Rutele le adauga calitate_imagine_web.rute (plugin.py neatins).
+# reglaje_imagine_web.py (PQ2, 0.8.0): "Picture quality" in the web interface on boards without /proc/msp/pq, pair of the
+# Screens/HdsCalitateImagine.HdsReglajeImagine screen (brightness, contrast, colors, sharpness, noise via
+# /proc/stb/vmpeg/0/pep_*). The page stays at /picture-quality: calitate_imagine_web.page gives this one when the board does
+# not have the HiSilicon block and has pep_* adjustments. Routes are added by calitate_imagine_web.routes (plugin.py untouched).
 #
-# O SINGURA LOGICA: Components/HdsReglajeImagine.py; aici numai argumentele, verificarea lor si pagina.
+# SINGLE LOGIC: Components/HdsReglajeImagine.py; here only arguments, their verification and the page.
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST si antetul CSRF al panoului):
-#   GET  /api/adjustments-image             reglajele placii: cheia, numele, descrierea, valoarea salvata, cea din
-#                                         fabrica, pozitiile cu textul lor
-#   POST /api/adjustments-image-set     <cheie>=<pozitie> pentru unul sau mai multe reglaje; incearca=1: se vad pe loc
-#                                         fara sa se salveze; renunta=1: inapoi la cele salvate. O valoare gresita nu
-#                                         schimba nimic.
-#   POST /api/adjustments-image-defaults   toate reglajele la valorile din fabrica, salvate
+# Routes (common gateway of HdsJsonResource; anything that changes requires cookie, POST and panel
+#   CSRF header): GET /api/adjustments-image board adjustments: key, name, description, saved value, factory
+#                                         value, positions with their
+#   text POST /api/adjustments-image-set <key>=<position> for one or more adjustments; try=1: seen on the
+#                                         spot without saving; cancel=1: back to saved ones. A wrong value
+#                                         changes nothing.
+#   POST /api/adjustments-image-defaults all adjustments to factory values, saved
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (R).
+# The file imports nothing from enigma2 on load: PC tests provide their module (R).
 
 ECRAN_TV = "HdsReglajeImagine"
 
@@ -32,7 +32,7 @@ def _t(text):
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -51,7 +51,7 @@ def oferit(R=None):
 
 
 def stare(R=None):
-	"""Pentru GET /api/adjustments-image."""
+	"""For GET /api/adjustments-image."""
 	R = _r(R)
 	r = R.reglaje()
 	rez = {"result": True, "oferit": bool(r.oferit), "reglaje": [], "eroare": r.eroare or ""}
@@ -120,7 +120,7 @@ def implicite(argumente, R=None):
 
 
 def argumente(request, R=None):
-	"""Argumentele cererii ca text, numai cheile cunoscute (reglajele, incearca, renunta)."""
+	"""Request arguments as text, only known keys (settings, try, discard)."""
 	try:
 		chei = set(_r(R).CHEI) | set(("incearca", "renunta"))
 	except Exception:
@@ -139,7 +139,7 @@ def argumente(request, R=None):
 
 
 def rute(baza, R=None):
-	"""{nume: resursa de sub /api}. `baza` e HdsJsonResource din plugin.py."""
+	"""{name: resource under /api}. `baza` is HdsJsonResource from plugin.py."""
 
 	def _raspunsSigur(self, request, functie):
 		try:
@@ -159,7 +159,7 @@ def rute(baza, R=None):
 			return _raspunsSigur(self, request, lambda: self.functie(argumente(request, R)))
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class SeteazaResource(_Schimba):
 		def functie(self, a):
@@ -176,7 +176,7 @@ def rute(baza, R=None):
 	}
 
 
-# etichetele fixe ale paginii: __T_<CHEIE>__ in PAGINA, traduse si scapate pentru HTML
+# fixed page labels: __T_<KEY>__ in PAGE, translated and escaped for HTML
 ETICHETE = {
 	"CALIBRATION": N_("Test image"),
 	"TITLU": N_("Calitatea imaginii"),
@@ -208,7 +208,7 @@ def _json(obiect):
 
 
 def pagina_text(stil, config_pagina, drum="Meniu", limba="ro"):
-	"""Pagina cu etichetele traduse si scapate pentru HTML; drum = HTML-ul drumului din meniul televizorului."""
+	"""Page with labels translated and escaped for HTML; path = HTML of the path from the TV menu."""
 	import html
 	text = _traducePagina(PAGINA)
 	for cheie, eticheta in ETICHETE.items():
@@ -327,7 +327,7 @@ cerere("/api/adjustments-image").then(function(d){
 """
 
 
-# Textele sabloanului de mai sus traduse la cerere (traducere_pagini.py); un text nou in sablon se scrie si aici.
+# Texts of the template above translated on request (traducere_pagini.py); a new text in the template is written here too.
 TEXTE_PAGINA = {
 	"html": (
 	),

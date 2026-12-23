@@ -2,11 +2,11 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsteletext.cpp: culegerea, randarea si compunerea paginilor de teletext (vezi hdsteletext.h).
+ * hdsteletext.cpp: collecting, rendering, and composing teletext pages (see hdsteletext.h).
  *
- * Trimiterile la standard sunt la ETSI EN 300 706 (Enhanced Teletext specification): 8.2 Hamming 8/4, 8.3 Hamming
- * 24/18, 9.3 antetul paginii, 9.4 pachetele X/26-X/28, 9.5 M/29, 9.8 8/30, 12.2 atributele de spatiere (tabelul 26),
- * 15 seturile de caractere (tabelele 32-36).
+ * Standard references are to ETSI EN 300 706 (Enhanced Teletext specification): 8.2 Hamming 8/4, 8.3
+ * Hamming 24/18, 9.3 page header, 9.4 X/26-X/28 packets, 9.5 M/29, 9.8 8/30, 12.2 spacing attributes (table
+ * 26), 15 character sets (tables 32-36).
  */
 
 #include <lib/dvb/hdsteletext.h>
@@ -18,7 +18,7 @@
 namespace hdsttx
 {
 
-/* ------------------------------------------------------------------ decodari */
+/* ------------------------------------------------------------------ decodings */
 
 namespace
 {
@@ -36,8 +36,8 @@ namespace
 						r |= 0x80 >> b;
 				intors[i] = (uint8_t)r;
 			}
-			/* cuvintele de cod Hamming 8/4 (8.2): P1 D1 P2 D2 P3 D3 P4 D4 in bitii 0..7, fiecare test cu paritate
-			   impara; un octet la cel mult un bit de un cuvant de cod se citeste ca acel cuvant */
+			/* Hamming 8/4 code words (8.2): P1 D1 P2 D2 P3 D3 P4 D4 in bits 0..7, each tested with odd parity;
+			   a byte with at most one bit error from a code word is read as that word */
 			uint8_t cod[16];
 			for (int d = 0; d < 16; d++)
 			{
@@ -52,7 +52,7 @@ namespace
 				for (int d = 0; d < 16; d++)
 				{
 					int x = i ^ cod[d];
-					if ((x & (x - 1)) == 0)    /* zero sau un singur bit */
+					if ((x & (x - 1)) == 0)    /* zero or a single bit */
 					{
 						h84[i] = (int8_t)d;
 						break;
@@ -81,8 +81,8 @@ int hamming84(uint8_t intors)
 int hamming2418(const uint8_t *b)
 {
 	uint32_t v = (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16);
-	/* pozitiile 1..24 sunt bitii 0..23; P1-P5 la 1, 2, 4, 8, 16 dau, cu paritate impara, sindromul (pozitia
-	   bitului gresit); P6 (pozitia 24) tine paritatea impara a tuturor */
+	/* positions 1..24 are bits 0..23; P1-P5 at 1, 2, 4, 8, 16 yield, with odd parity, the syndrome (wrong
+	   bit position); P6 (position 24) holds the odd parity of all */
 	int sindrom = 0;
 	for (int k = 0; k < 5; k++)
 	{
@@ -98,7 +98,7 @@ int hamming2418(const uint8_t *b)
 		toti ^= (v >> p) & 1;
 	if (sindrom)
 	{
-		if (toti)              /* paritatea totala buna si totusi sindrom: doua erori */
+		if (toti)              /* total parity good and yet a syndrome: two errors */
 			return -1;
 		if (sindrom > 23)
 			return -1;
@@ -131,11 +131,11 @@ int zecimalDinPagina(int pagina)
 	return m * 100 + z * 10 + u;
 }
 
-/* ------------------------------------------------------------------ seturile de caractere */
+/* ------------------------------------------------------------------ character sets */
 
 namespace
 {
-	/* pozitiile G0 pe care subsetul national le schimba (tabelul 36), in ordinea coloanelor de mai jos */
+	/* G0 positions changed by the national subset (table 36), in the order of the columns below */
 	const uint8_t POZITII_NATIONALE[13] = { 0x23, 0x24, 0x40, 0x5B, 0x5C, 0x5D, 0x5E, 0x5F, 0x60, 0x7B, 0x7C, 0x7D, 0x7E };
 
 	enum
@@ -146,7 +146,7 @@ namespace
 
 	const uint16_t NATIONALE[N_SUBSETURI][13] = {
 		/* ceha, slovaca */ { 0x0023, 0x016F, 0x010D, 0x0165, 0x017E, 0x00FD, 0x00ED, 0x0159, 0x00E9, 0x00E1, 0x011B, 0x00FA, 0x0161 },
-		/* engleza */ { 0x00A3, 0x0024, 0x0040, 0x2190, 0x00BD, 0x2192, 0x2191, 0x0023, 0x2015, 0x00BC, 0x2016, 0x00BE, 0x00F7 },
+		/* English */ { 0x00A3, 0x0024, 0x0040, 0x2190, 0x00BD, 0x2192, 0x2191, 0x0023, 0x2015, 0x00BC, 0x2016, 0x00BE, 0x00F7 },
 		/* estona */ { 0x0023, 0x00F5, 0x0160, 0x00C4, 0x00D6, 0x017D, 0x00DC, 0x00D5, 0x0161, 0x00E4, 0x00F6, 0x017E, 0x00FC },
 		/* franceza */ { 0x00E9, 0x00EF, 0x00E0, 0x00EB, 0x00EA, 0x00F9, 0x00EE, 0x0023, 0x00E8, 0x00E2, 0x00F4, 0x00FB, 0x00E7 },
 		/* germana */ { 0x0023, 0x0024, 0x00A7, 0x00C4, 0x00D6, 0x00DC, 0x005E, 0x005F, 0x00B0, 0x00E4, 0x00F6, 0x00FC, 0x00DF },
@@ -160,9 +160,9 @@ namespace
 		/* turca */ { 0x20BA, 0x011F, 0x0130, 0x015E, 0x00D6, 0x00C7, 0x00DC, 0x011E, 0x0131, 0x015F, 0x00F6, 0x00E7, 0x00FC },
 	};
 
-	/* grupa (4 biti) si optiunea (3 biti, C12-C14 sau din X/28/0, M/29/0) -> subsetul (tabelul 32). Seturile
-	   nelatine (chirilic, grec, arab, ebraic) si pozitiile rezervate cad pe engleza; grupa 0 optiunea 7 (rezervata)
-	   e romana, ca la canalele romanesti care o trimit fara M/29. */
+	/* group (4 bits) and option (3 bits, C12-C14 or from X/28/0, M/29/0) -> subset (table 32).
+	   Non-Latin sets (Cyrillic, Greek, Arabic, Hebrew) fall back to English; group 0 option 7 (reserved) is
+	   Romanian, as sent by Romanian channels without M/29. */
 	const uint8_t SUBSET[16][8] = {
 		{ N_ENGLEZA, N_GERMANA, N_SUEDEZA, N_ITALIANA, N_FRANCEZA, N_PORTUGHEZA, N_CEHA, N_ROMANA },
 		{ N_POLONA, N_GERMANA, N_SUEDEZA, N_ITALIANA, N_FRANCEZA, N_ENGLEZA, N_CEHA, N_ENGLEZA },
@@ -182,7 +182,7 @@ namespace
 		{ N_ENGLEZA, N_ENGLEZA, N_ENGLEZA, N_ENGLEZA, N_ENGLEZA, N_ENGLEZA, N_ENGLEZA, N_ENGLEZA },
 	};
 
-	/* G2 latin (tabelul 33), 0x20..0x7F; 0x41-0x4F sunt semnele diacritice singure */
+	/* Latin G2 (table 33), 0x20..0x7F; 0x41-0x4F are standalone diacritical signs */
 	const uint16_t G2_LATIN[96] = {
 		0x0020, 0x00A1, 0x00A2, 0x00A3, 0x0024, 0x00A5, 0x0023, 0x00A7, 0x00A4, 0x2018, 0x201C, 0x00AB, 0x2190, 0x2191, 0x2192, 0x2193,
 		0x00B0, 0x00B1, 0x00B2, 0x00B3, 0x00D7, 0x00B5, 0x00B6, 0x00B7, 0x00F7, 0x2019, 0x201D, 0x00BB, 0x00BC, 0x00BD, 0x00BE, 0x00BF,
@@ -192,8 +192,8 @@ namespace
 		0x0138, 0x00E6, 0x0111, 0x00F0, 0x0127, 0x0131, 0x0133, 0x0140, 0x0142, 0x00F8, 0x0153, 0x00DF, 0x00FE, 0x0167, 0x014B, 0x0020,
 	};
 
-	/* litera compusa (NFC) pentru semnul 1..15 (randul) si litera A-Z, a-z (coloana); 0 = nu exista. Facut din
-	   tabelele Unicode. */
+	/* composed letter (NFC) for sign 1..15 (row) and letter A-Z, a-z (column); 0 = does not exist. Built from
+	   Unicode tables. */
 	const uint16_t DIACRITICE[15][52] = {
 		{ 0x00C0, 0x0000, 0x0000, 0x0000, 0x00C8, 0x0000, 0x0000, 0x0000, 0x00CC, 0x0000, 0x0000, 0x0000, 0x0000, 0x01F8, 0x00D2, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x00D9, 0x0000, 0x1E80, 0x0000, 0x1EF2, 0x0000, 0x00E0, 0x0000, 0x0000, 0x0000, 0x00E8, 0x0000, 0x0000, 0x0000, 0x00EC, 0x0000, 0x0000, 0x0000, 0x0000, 0x01F9, 0x00F2, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x00F9, 0x0000, 0x1E81, 0x0000, 0x1EF3, 0x0000 },
 		{ 0x00C1, 0x0000, 0x0106, 0x0000, 0x00C9, 0x0000, 0x01F4, 0x0000, 0x00CD, 0x0000, 0x1E30, 0x0139, 0x1E3E, 0x0143, 0x00D3, 0x1E54, 0x0000, 0x0154, 0x015A, 0x0000, 0x00DA, 0x0000, 0x1E82, 0x0000, 0x00DD, 0x0179, 0x00E1, 0x0000, 0x0107, 0x0000, 0x00E9, 0x0000, 0x01F5, 0x0000, 0x00ED, 0x0000, 0x1E31, 0x013A, 0x1E3F, 0x0144, 0x00F3, 0x1E55, 0x0000, 0x0155, 0x015B, 0x0000, 0x00FA, 0x0000, 0x1E83, 0x0000, 0x00FD, 0x017A },
@@ -212,7 +212,7 @@ namespace
 		{ 0x01CD, 0x0000, 0x010C, 0x010E, 0x011A, 0x0000, 0x01E6, 0x021E, 0x01CF, 0x0000, 0x01E8, 0x013D, 0x0000, 0x0147, 0x01D1, 0x0000, 0x0000, 0x0158, 0x0160, 0x0164, 0x01D3, 0x0000, 0x0000, 0x0000, 0x0000, 0x017D, 0x01CE, 0x0000, 0x010D, 0x010F, 0x011B, 0x0000, 0x01E7, 0x021F, 0x01D0, 0x01F0, 0x01E9, 0x013E, 0x0000, 0x0148, 0x01D2, 0x0000, 0x0000, 0x0159, 0x0161, 0x0165, 0x01D4, 0x0000, 0x0000, 0x0000, 0x0000, 0x017E },
 	};
 
-	/* litera G0 latina cu subsetul dat; 0x7F (dreptunghiul plin) se trateaza separat */
+	/* Latin G0 letter with given subset; 0x7F (solid rectangle) is handled separately */
 	uint32_t literaG0(int cod, int subset)
 	{
 		for (int k = 0; k < 13; k++)
@@ -221,7 +221,7 @@ namespace
 		return (uint32_t)cod;
 	}
 
-	/* litera de baza (ASCII) cu semnul 1..15; fara forma compusa ramane litera */
+	/* base letter (ASCII) with sign 1..15; without a composed form, the letter remains */
 	uint32_t cuSemn(uint32_t baza, int semn)
 	{
 		int c = -1;
@@ -235,14 +235,14 @@ namespace
 		return r ? r : baza;
 	}
 
-	/* desemnarea pe 7 biti (grupa << 3 | optiunea) -> subset */
+	/* 7-bit designation (group << 3 | option) -> subset */
 	int subsetDin(int desemnare)
 	{
 		return SUBSET[(desemnare >> 3) & 0xF][desemnare & 7];
 	}
 
-	/* pagina interna dintr-o legatura de 6 octeti (X/27/0, 8/30): unitati, zeci, S1, S2+M1, S3, S4+M2+M3; magazia
-	   e relativa la cea a pachetului. PAGINA_FARA = fara legatura (0xFF) sau octeti stricati. */
+	/* internal page from a 6-byte link (X/27/0, 8/30): units, tens, S1, S2+M1, S3, S4+M2+M3; magazine is
+	   relative to that of the packet. PAGINA_FARA = no link (0xFF) or corrupted bytes. */
 	int citesteLegatura(const uint8_t *b, int magazie)
 	{
 		int u = hamming84(b[0]), z = hamming84(b[1]), s2m1 = hamming84(b[3]), s4m23 = hamming84(b[5]);
@@ -259,7 +259,7 @@ namespace
 	}
 }
 
-/* ------------------------------------------------------------------ culegerea */
+/* ------------------------------------------------------------------ gathering */
 
 Subpagina::Subpagina()
 	: subcod(0), control(0), randuri(0), are_x28(false), are_legaturi(false), ordine(0), versiune(0)
@@ -335,7 +335,7 @@ void Colector::inchide(int magazie)
 
 void Colector::faLoc()
 {
-	/* pleaca subpagina primita cel mai demult, dar nu una care se primeste acum */
+	/* dispatches the subpage received longest ago, but not one currently being received */
 	std::map<int, Subpagini>::iterator pagina_veche = m_pagini.end();
 	Subpagini::iterator sub_veche;
 	uint32_t cea_mai_veche = 0;
@@ -403,7 +403,7 @@ bool Colector::adaugaPachet(const uint8_t *ad)
 				inchide(m);
 		else
 			inchide(magazie);
-		/* antetul magaziei (si la paginile de umplere 0xFF): ceasul din coltul din dreapta merge cu el */
+		/* magazine header (also for 0xFF fill pages): the clock in the top-right corner runs with it */
 		if (memcmp(m_antet[magazie], date + 8, 32) || !m_are_antet[magazie] || m_antet_control[magazie] != control)
 		{
 			memcpy(m_antet[magazie], date + 8, 32);
@@ -434,7 +434,7 @@ bool Colector::adaugaPachet(const uint8_t *ad)
 		if (control & C4_STERGE)
 			sp.stergeCorpul();
 		sp.control = (uint16_t)control;
-		memset(sp.text[0], 0x20 | 0x80, 8);      /* coloanele 0-7 nu se afiseaza; spatiu cu paritatea buna */
+		memset(sp.text[0], 0x20 | 0x80, 8);      /* columns 0-7 are not displayed; space with good parity */
 		memcpy(sp.text[0] + 8, date + 8, 32);
 		sp.randuri |= 1;
 		sp.ordine = m_ceas;
@@ -495,7 +495,7 @@ bool Colector::adaugaPachet(const uint8_t *ad)
 	if (!sp)
 	{
 		m_bune++;
-		return true;     /* pachet al unei pagini al carei antet nu l-am vazut */
+		return true;     /* packet of a page whose header we haven't seen */
 	}
 	sp->ordine = m_ceas;
 
@@ -504,7 +504,7 @@ bool Colector::adaugaPachet(const uint8_t *ad)
 		bool avea = (sp->randuri >> rand) & 1;
 		for (int k = 0; k < COLOANE; k++)
 		{
-			/* octetul cu paritatea stricata nu inlocuieste unul bun primit inainte */
+			/* byte with corrupted parity does not replace a good one received previously */
 			if (paritate(date[k]) < 0 && avea && paritate(sp->text[rand][k]) >= 0)
 				continue;
 			sp->text[rand][k] = date[k];
@@ -667,7 +667,7 @@ int Colector::topTip(int pagina) const
 	return v < 0 ? 0 : v;
 }
 
-/* ------------------------------------------------------------------ copia (exporta / incarca) */
+/* ------------------------------------------------------------------ copy (export / import) */
 
 namespace
 {
@@ -807,7 +807,7 @@ int Colector::incarca(const uint8_t *date, size_t n)
 	return pid;
 }
 
-/* ------------------------------------------------------------------ randarea */
+/* ------------------------------------------------------------------ rendering */
 
 namespace
 {
@@ -829,7 +829,7 @@ namespace
 		return (uint8_t)(0x40 | (cod & 0x1F) | ((cod & 0x40) ? 0x20 : 0));
 	}
 
-	/* un rand de 40 de octeti intorsi -> celule; intoarce true daca are celule cu dubla inaltime */
+	/* a row of 40 returned bytes -> cells; returns true if it has double-height cells */
 	bool randeazaRand(const uint8_t *octeti, int subset, int subset2, int col0, Celula *iesire, bool permite_dubla_i)
 	{
 		StareRand s;
@@ -840,7 +840,7 @@ namespace
 			int b = paritate(octeti[c]);
 			if (b < 0)
 				b = 0x20;
-			/* atributele "set-at" lucreaza chiar pe celula lor */
+			/* "set-at" attributes apply directly to their own cell */
 			if (b < 0x20)
 			{
 				switch (b)
@@ -867,7 +867,7 @@ namespace
 			ce.cod = 0x20;
 			if (b < 0x20)
 			{
-				/* celula unui atribut: spatiu, sau mozaicul tinut */
+				/* attribute cell: space, or retained mosaic */
 				if (s.tinut && s.mozaic && s.tinut_cod != 0x20)
 				{
 					ce.mozaic = sextante(s.tinut_cod);
@@ -909,7 +909,7 @@ namespace
 			}
 			if (s.dubla_l && c < COLOANE - 1)
 				ce.atribute |= A_DUBLA_LATIME;
-			/* atributele "set-after" lucreaza de la celula urmatoare */
+			/* "set-after" attributes apply starting from the next cell */
 			if (b < 0x20)
 			{
 				switch (b)
@@ -953,7 +953,7 @@ namespace
 				default: break;
 				}
 			}
-			/* dubla latime: celula din dreapta e acoperita de litera din stanga */
+			/* double width: right cell is covered by the left letter */
 			if ((ce.atribute & A_DUBLA_LATIME) && c + 1 < COLOANE)
 			{
 				Celula &dr = iesire[c + 1];
@@ -979,7 +979,7 @@ namespace
 		}
 	}
 
-	/* X/26 la nivelul 1.5: pozitia activa, literele G0 cu semn si literele G2 */
+	/* X/26 at level 1.5: active position, G0 letters with sign, and G2 letters */
 	void aplicaX26(const Subpagina &sp, Celula iesire[RANDURI][COLOANE], int subset)
 	{
 		int rand = -1, col = -1;
@@ -992,7 +992,7 @@ namespace
 			if (adresa >= 40)
 			{
 				if (mod == 0x1F)
-					return;          /* sfarsitul tripletilor */
+					return;          /* end of triplets */
 				if (mod == 0x04)
 				{
 					rand = adresa == 40 ? 24 : adresa - 40;
@@ -1035,7 +1035,7 @@ namespace
 						nou = cuSemn((uint32_t)date, semn);
 				}
 				else if (semn && ce.cod < 0x80)
-					nou = cuSemn(ce.cod, semn);   /* fara litera: semnul pus pe litera deja de acolo */
+					nou = cuSemn(ce.cod, semn);   /* without letter: sign placed on the letter already there */
 			}
 			if (nou)
 			{
@@ -1056,8 +1056,8 @@ void randeaza(const Colector &col, const Subpagina *sp, int pagina, const char *
 		magazie = 8;
 	uint16_t control = sp ? sp->control : antet_control;
 
-	/* setul national: X/28/0 al paginii, altfel M/29/0 al magaziei, altfel antetul (grupa 0) */
-	/* C12 e bitul cel mai semnificativ al optiunii, C14 cel mai putin (tabelul 32: germana = C14) */
+	/* national set: page's X/28/0, otherwise magazine's M/29/0, otherwise header (group 0) */
+	/* C12 is the most significant bit of the option, C14 the least (table 32: German = C14) */
 	int optiune = (((control >> 12) & 1) << 2) | (((control >> 13) & 1) << 1) | ((control >> 14) & 1);
 	int desemnare = optiune, desemnare2 = -1;
 	uint32_t t[2];
@@ -1074,7 +1074,7 @@ void randeaza(const Colector &col, const Subpagina *sp, int pagina, const char *
 	int subset = subsetDin(desemnare);
 	int subset2 = desemnare2 >= 0 ? subsetDin(desemnare2) : subset;
 
-	/* antetul: coloanele 0-7 sunt starea data de ecran; 8-39 ale paginii, cu ceasul (32-39) din ultimul antet */
+	/* header: columns 0-7 are screen-provided status; 8-39 of the page, with the clock (32-39) from the last header */
 	uint8_t rand0[COLOANE];
 	for (int c = 0; c < COLOANE; c++)
 		rand0[c] = 0x20 | 0x80;
@@ -1105,7 +1105,7 @@ void randeaza(const Colector &col, const Subpagina *sp, int pagina, const char *
 	if (!sp || (sp->control & C10_FARA_AFISARE))
 		return;
 
-	/* corpul */
+	/* body */
 	for (int r = 1; r < RANDURI; r++)
 	{
 		if (!((sp->randuri >> r) & 1))
@@ -1113,7 +1113,7 @@ void randeaza(const Colector &col, const Subpagina *sp, int pagina, const char *
 		bool dubla = randeazaRand(sp->text[r], subset, subset2, 0, iesire[r], r <= 22);
 		if (dubla && r + 1 < RANDURI)
 		{
-			/* randul de dedesubt nu se arata: fundalul de sus coboara, iar sub literele duble e jumatatea lor */
+			/* row below is not shown: upper background extends down, and below double letters is their lower half */
 			for (int c = 0; c < COLOANE; c++)
 			{
 				Celula &jos = iesire[r + 1][c];
@@ -1138,7 +1138,7 @@ void legaturiZecimale(const Subpagina &sp, int iesire[LEGATURI])
 		iesire[k] = sp.are_legaturi ? zecimalDinPagina(sp.legaturi[k]) : 0;
 }
 
-/* ------------------------------------------------------------------ compunerea */
+/* ------------------------------------------------------------------ composition */
 
 Aspect::Aspect()
 	: l(36), i(42), peste(false), hd(false), cu_contur(false), cu_umbra(false), relief(false), contur(2), alfa_fundal(208),
@@ -1154,7 +1154,7 @@ uint32_t culoare(int index)
 
 namespace
 {
-	/* x / 255 fara impartire, exact pentru 0 <= x <= 66047 (verificat pe toate valorile) */
+	/* x / 255 without division, exact for 0 <= x <= 66047 (verified for all values) */
 	inline int div255(int x)
 	{
 		return (int)(((uint32_t)x * 0x8081u) >> 23);
@@ -1200,7 +1200,7 @@ namespace
 		}
 	}
 
-	/* randul are numai zerouri */
+	/* row has only zeros */
 	inline bool gol(const uint8_t *s, int n)
 	{
 		int k = 0;
@@ -1217,8 +1217,8 @@ namespace
 		return true;
 	}
 
-	/* maximul pe o fereastra de 2r+1, pe orizontala si apoi pe verticala (conturul). Randurile fara nimic se sar (iesirea
-	   ramane 0 acolo unde nicio intrare din fereastra nu are nimic); pe vertical se lucreaza rand cu rand. */
+	/* maximum over a 2r+1 window, horizontally and then vertically (outline). Empty rows are skipped
+	   (output remains 0 where no window input has anything); vertically it works row by row. */
 	void lateste(const std::vector<uint8_t> &in, std::vector<uint8_t> &out, int W, int H, int r)
 	{
 		std::vector<uint8_t> tmp((size_t)W * H, 0);
@@ -1230,18 +1230,18 @@ namespace
 				continue;
 			are[y] = 1;
 			uint8_t *d = &tmp[(size_t)y * W];
-			int x0 = r < W ? r : W, x1 = W - r > x0 ? W - r : x0;    /* [x0, x1): fereastra intreaga in rand */
+			int x0 = r < W ? r : W, x1 = W - r > x0 ? W - r : x0;    /* [x0, x1): full window in row */
 			for (int x = 0; x < W; x++)
 			{
 				if (x == x0)
 				{
-					/* mijlocul randului, fara margini de verificat (r = 1 si 2, conturul obisnuit, pe scurt) */
+					/* middle of the row, without margins to check (r = 1 and 2, usual outline, in short) */
 					if (r == 1)
 						for (; x < x1; x++)
 						{
 							if (!(x & 7) && x + 8 + r <= W && gol(s + x - r, 8 + 2 * r))
 							{
-								x += 7;     /* 8 pixeli fara nimic in fereastra: raman 0 */
+								x += 7;     /* 8 pixels with nothing in window: remain 0 */
 								continue;
 							}
 							uint8_t m = s[x - 1] > s[x] ? s[x - 1] : s[x];
@@ -1306,7 +1306,7 @@ namespace
 
 namespace
 {
-	/* bloc separat HD: dreptunghi cu colturi rotunde, cu margine neteda */
+	/* HD separate block: rounded-corner rectangle with smooth edge */
 	void blocRotund(std::vector<uint8_t> &acop, std::vector<uint8_t> &fata, int W, int H, float bx0, float by0,
 		float bx1, float by1, uint8_t culoarea, int acoperirea)
 	{
@@ -1336,7 +1336,7 @@ namespace
 			}
 	}
 
-	/* suma[x] += semn * s[x], sarind bucatile de 8 fara nimic */
+	/* sum[x] += sign * s[x], skipping 8-pixel empty chunks */
 	inline void adunaRand(int *suma, const uint8_t *s, int W, int semn)
 	{
 		int x = 0;
@@ -1353,9 +1353,9 @@ namespace
 			suma[x] += semn * s[x];
 	}
 
-	/* estompare cu o fereastra de 2r+1 (medie, rotunjita in jos), pe orizontala si pe verticala. Impartirea la 2r+1 e
-	   o inmultire (exacta pentru sume de cel mult 255 x 63, verificat pe toate valorile); verticala merge rand cu rand,
-	   cu o suma pe fiecare coloana; randurile fara nimic se sar. */
+	/* blur with a 2r+1 window (average, rounded down), horizontally and vertically. Division by 2r+1 is a
+	   multiplication (exact for sums of at most 255 x 63, verified for all values); vertical works row by row,
+	   with a sum on each column; empty rows are skipped. */
 	void estompeaza(std::vector<uint8_t> &v, int W, int H, int r)
 	{
 		std::vector<uint8_t> tmp((size_t)W * H, 0);
@@ -1377,7 +1377,7 @@ namespace
 			{
 				if (!suma && x >= r && x + r + 8 < W && gol(s + x + r + 1, 8))
 				{
-					x += 7;         /* fereastra si urmatorii 8 fara nimic: iesirea ramane 0, suma ramane 0 */
+					x += 7;         /* window and next 8 empty: output remains 0, sum remains 0 */
 					continue;
 				}
 				d[x] = (uint8_t)(repede ? (((uint32_t)suma * inv) >> 20) : (uint32_t)(suma / n));
@@ -1386,7 +1386,7 @@ namespace
 			}
 		}
 		std::vector<int> suma(W, 0);
-		int active = 0;     /* cate randuri cu ceva sunt in fereastra */
+		int active = 0;     /* how many non-empty rows are in the window */
 		for (int k = -r; k <= r; k++)
 		{
 			int kk = k < 0 ? 0 : (k >= H ? H - 1 : k);
@@ -1422,59 +1422,59 @@ namespace
 	}
 }
 
-/* ------------------------------------------------------------------ HD: stratul netezit al paginii */
+/* ------------------------------------------------------------------ HD: smoothed page layer */
 
 /*
- * Teletextul neted (intern: hd). Fundalurile celulelor si mozaicul legat fac o imagine de 80 x 75 de
- * sextante (2 x 3 pe celula), cu o culoare pe sextant. O netezire facuta pe celule, sau numai pe mozaic, lasa valuri la
- * fiecare treapta si rotunjeste formele acolo unde ele continua in fundalul randului vecin. Aici:
- *  1. granitele dintre culori se urmaresc pe toata grila, ca lanturi de laturi de sextant intre doua culori (in afara
- *     paginii e culoarea 0, ca pe ecran); un lant se opreste unde se intalnesc trei culori (acolo ramane fix). Fiecare
- *     lant se netezeste o singura data, iar curba lui e granita pentru ambele culori: nimic nu ramane neacoperit, nimic
- *     nu se acopera de doua ori;
- *  2. pe un lant, fugile (laturile drepte facute din sextante) sunt trepte (capetele cotesc in sensuri opuse: scara
- *     merge mai departe) sau laturi (capetele cotesc in acelasi sens: un colt, capatul unei linii). Intr-o scara (cel
- *     putin trei trepte la rand, sau doua scurte), o treapta de cel mult TREAPTA_LUNGA sextante devine un singur punct,
- *     mijlocul ei: o scara cu trepte egale devine o dreapta oblica, una cu trepte care variaza o curba lina. O treapta
- *     singura, sau doua lungi (piciorul unui T sub bara), sunt pasi adevarati ai formei si raman colturi. Laturile
- *     raman drepte, continue peste granitele dintre randuri si coloane; capatul lor spre o scara se taie cat jumatate
- *     din treapta scarii (dreapta scarii prelungita), iar doua laturi care se intalnesc fac un colt real, rotunjit cu
- *     un arc mic (acelasi arc e racordul concav al culorii vecine). Celelalte varfuri ale poligonului se racordeaza cu
- *     arcul cel mai mare care incape (cel mult jumatate din laturile vecine);
- *  3. se netezesc numai cotiturile care ating un sextant aprins de mozaic legat: cutiile de text (numai fundal) raman cu
- *     colturile drepte, ca la emisie, iar o forma facuta din fundal pe un rand si din mozaic pe urmatorul continua drept;
- *  4. desenul: fiecare sextant cu culoarea lui, la aceleasi margini de pixel ca la clasic, apoi, pentru fiecare bucata in
- *     care curba se departeaza de trepte, numai diferenta: aria cu semn a conturului inchis (curba inainte, treptele
- *     inapoi), acumulata pe randuri de pixeli cu acoperirea exacta a fiecarui pixel, inmultita cu saltul de culoare
- *     (stanga - dreapta). Laturile drepte nu costa nimic;
- *  5. formele se tin minte dupa amprenta grilei: antetul (la fiecare secunda, pentru ceas), corpul si faza stinsa a
- *     intermitentelor folosesc acelasi calcul. Memoria e una singura: compunerea HD merge numai pe firul principal.
- * Aceeasi logica e scrisa si in desenatorul paginii web (teletext_web.py, ttxStratHd), comparata pixel cu pixel.
+ * Smooth Teletext (internal: hd). Cell backgrounds and linked mosaic form an 80 x 75 grid of sextants
+ * (2 x 3 per cell), with one color per sextant. Smoothing applied across cells, or only on mosaic, leaves waves at
+ * each step and rounds shapes where they continue into the neighboring row's background. Here:
+ *  1. color boundaries are traced across the entire grid as chains of sextant sides between two colors (outside
+ *     the page is color 0, as on screen); a chain stops where three colors meet (there it remains fixed). Each
+ *     chain is smoothed only once, and its curve is the boundary for both colors: nothing remains uncovered,
+ *     nothing is covered twice;
+ *  2. on a chain, runs (straight sides made of sextants) are steps (ends turn in opposite directions: ladder
+ *     goes further) or sides (ends turn in the same direction: a corner, end of a line). In a ladder (at least
+ *     three consecutive steps, or two short ones), a step of at most TREAPTA_LUNGA sextants becomes a single point,
+ *     its midpoint: a ladder with equal steps becomes an oblique line, one with varying steps a smooth curve. A
+ *     single step, or two long ones (foot of a T below the bar), are true shape steps and remain corners.
+ *     Sides remain straight, continuous across row and column boundaries; their end towards a ladder is cut by
+ *     half the ladder step (extended ladder straight), and two meeting sides form a real corner, rounded with a
+ *     small arc (the same arc is the neighbor color's concave junction). Other polygon vertices are joined with
+ *     the largest fitting arc (at most half of the neighboring sides);
+ *  3. only turns touching a sextant lit by linked mosaic are smoothed: text boxes (background only) keep straight
+ *     corners, as in broadcast, and a shape made of background on one row and mosaic on the next continues straight;
+ *  4. drawing: each sextant with its color, at the same pixel margins as classic, then, for each piece where the
+ *     curve deviates from steps, only the difference: signed area of the closed contour (curve forward, steps
+ *     backward), accumulated on pixel rows with exact coverage of each pixel, multiplied by the color jump
+ *     (left - right). Straight sides cost nothing;
+ *  5. shapes are remembered by grid fingerprint: header (every second, for clock), body, and blank phase of
+ *     blinking use the same calculation. Memory is singular: HD composition runs only on the main thread. The
+ * same logic is also written in the web page renderer (teletext_web.py, ttxStratHd), compared pixel by pixel.
  */
 namespace
 {
 	enum
 	{
-		GW = 2 * COLOANE,           /* sextante pe orizontala */
-		GH = 3 * RANDURI,           /* sextante pe verticala */
-		NEGRU_OPAC = 8,             /* peste imagine: mozaicul negru (fundalul negru e transparent) */
-		S_APRINS = 1,               /* sextant aprins al unui mozaic legat sau al unui bloc plin */
-		TREAPTA_LUNGA = 6,          /* o treapta mai lunga (in sextante) ramane latura dreapta */
-		TREAPTA_SCURTA = 2          /* doua trepte la rand fac o scara numai daca au cel mult atat */
+		GW = 2 * COLOANE,           /* horizontal sextants */
+		GH = 3 * RANDURI,           /* vertical sextants */
+		NEGRU_OPAC = 8,             /* over image: black mosaic (black background is transparent) */
+		S_APRINS = 1,               /* lit sextant of a linked mosaic or solid block */
+		TREAPTA_LUNGA = 6,          /* a longer step (in sextants) remains a straight side */
+		TREAPTA_SCURTA = 2          /* two consecutive steps form a ladder only if they are at most this long */
 	};
 
-	/* varfurile poligonului: fix (capat de lant, cotitura care nu se netezeste), colt (doua laturi: arcul de raza data),
-	   neted (arcul cel mai mare care incape) */
+	/* polygon vertices: fixed (chain end, corner that is not smoothed), corner (two sides: arc of given radius),
+	   smooth (largest arc that fits) */
 	enum { V_FIX, V_COLT, V_NETED };
 
-	/* cat se poate departa (pixeli) un punct al unei scari de dreapta care il inlocuieste */
+	/* maximum distance (pixels) a point of a staircase can be from the line replacing it */
 	const double SIMPLIFICARE_PX = 0.4;
 
 	const int DX[4] = { 1, 0, -1, 0 }, DY[4] = { 0, 1, 0, -1 };     /* E, S, V, N */
 
 	struct GrilaHd
 	{
-		uint8_t c[GH][GW];          /* culoarea vazuta: 0..7, NEGRU_OPAC */
+		uint8_t c[GH][GW];          /* perceived color: 0..7, NEGRU_OPAC */
 		uint8_t m[GH][GW];          /* S_APRINS */
 	};
 
@@ -1485,13 +1485,13 @@ namespace
 		PunctHd(double x_, double y_) : x(x_), y(y_) {}
 	};
 
-	/* o bucata de diferenta: conturul inchis (curba, apoi treptele inapoi), in pixelii paginii intregi */
+	/* difference piece: closed contour (curve, then steps back), in full page pixels */
 	struct BucataHd
 	{
 		std::vector<PunctHd> p;
-		double j[4];                /* saltul de culoare stanga - dreapta, RGBA premultiplicat (0..255) */
-		int n1, n2;                 /* relieful: saltul de nivel stanga - dreapta (-1, 0, 1) pe mastile "nivel >= 1" si
-		                               "nivel 2" */
+		double j[4];                /* left-right color jump, premultiplied RGBA (0..255) */
+		int n1, n2;                 /* relief: left-right level jump (-1, 0, 1) on "level >= 1" and "level
+		                               2" masks */
 		double x0, y0, x1, y1;
 	};
 
@@ -1500,11 +1500,11 @@ namespace
 		uint64_t cheie;
 		bool gata;
 		std::vector<BucataHd> bucati;
-		uint8_t niv[GH][GW];        /* nivelul regiunii fiecarui sextant (relieful, vezi niveluriHd) */
+		uint8_t niv[GH][GW];        /* region level of each sextant (relief, see niveluriHd) */
 		FormeHd() : cheie(0), gata(false) {}
 	};
 
-	/* marginile de pixel ale sextantelor, aceleasi ca la clasic (xs si ys din compune, si pentru celulele duble) */
+	/* pixel edges of sextants, same as classic (xs and ys from compose, and for double cells) */
 	struct HartaHd
 	{
 		int x[GW + 1], y[GH + 1];
@@ -1538,7 +1538,7 @@ namespace
 		}
 	};
 
-	/* culoarea unui sextant ca RGBA premultiplicat (0..255) si ca pixel ARGB */
+	/* color of a sextant as premultiplied RGBA (0..255) and as ARGB pixel */
 	void rgbaHd(int v, const Aspect &a, double o[4])
 	{
 		uint32_t rgb = v == NEGRU_OPAC ? 0 : culoare(v);
@@ -1558,8 +1558,8 @@ namespace
 		return ((uint32_t)a.alfa_fundal << 24) | (v == NEGRU_OPAC ? 0 : culoare(v));
 	}
 
-	/* grila: fundalul fiecarei celule, apoi sextantele mozaicului legat vazut (si blocul plin din X/26); intoarce true
-	   daca are sextante aprinse (altfel nu e nimic de netezit) */
+	/* grid: background of each cell, then the mosaic sextants seen (and the full block from X/26); returns true if it
+	   has lit sextants (otherwise there is nothing to smooth) */
 	bool faGrilaHd(const Celula pagina[RANDURI][COLOANE], const Aspect &a, GrilaHd &g)
 	{
 		for (int r = 0; r < RANDURI; r++)
@@ -1591,7 +1591,7 @@ namespace
 					s = ce.mozaic & 0x3F;
 				}
 				else if (ce.cod == 0x25A0)
-					s = 0x3F;               /* blocul plin din X/26 (G0 0x7F) se lipeste de mozaic */
+					s = 0x3F;               /* full block from X/26 (G0 0x7F) sticks to the mosaic */
 				else
 					continue;
 				if (!s)
@@ -1632,12 +1632,12 @@ namespace
 		return h;
 	}
 
-	/* relieful: nivelul fiecarui sextant, 2 = mozaic aprins (sau bloc plin) colorat, 1 = alta
-	   culoare decat negrul sau transparentul, 0 = negru sau transparent (si mozaicul negru: o forma neagra nu are fata
-	   laterala, s-ar ingrosa numai). Apoi nivelul regiunii: cel mai mare din regiunea de aceeasi culoare (vecinii pe cele
-	   8 directii, ca un lant care trece printr-o tabla de sah), pus pe toate sextantele ei. Asa o granita de nivel e
-	   intotdeauna o granita de culoare: mastile reliefului ies din aceleasi lanturi si aceleasi curbe ca stratul, iar o
-	   forma lipita de una de aceeasi culoare nu are fata laterala intre ele (nu se vede granita) */
+	/* relief: level of each sextant, 2 = lit (or full) colored mosaic, 1 = color other
+	   than black or transparent, 0 = black or transparent (and black mosaic: a black shape has no side face, it
+	   would only thicken). Then region level: the highest in the region of the same color (neighbors in 8 directions,
+	   like a chain passing through a chessboard), applied to all its sextants. Thus a level boundary is always
+	   a color boundary: relief masks emerge from the same chains and curves as the layer, and a shape stuck to
+	   one of the same color has no side face between them (the boundary is not visible) */
 	void niveluriHd(const GrilaHd &g, uint8_t niv[GH][GW])
 	{
 		static const int VX[8] = { 1, -1, 0, 0, 1, 1, -1, -1 }, VY[8] = { 0, 0, 1, -1, 1, -1, 1, -1 };
@@ -1676,22 +1676,22 @@ namespace
 			}
 	}
 
-	/* un lant: varfurile grilei (x + y * (GW + 1)), deschis (capetele fixe) sau inchis */
+	/* a chain: grid vertices (x + y * (GW + 1)), open (fixed ends) or closed */
 	struct LantHd
 	{
 		std::vector<int> v;
 		bool inchis;
-		uint8_t st, dr;             /* culorile din stanga si din dreapta sensului de mers (y creste in jos) */
-		int cst, cdr;               /* sextantele (y * GW + x) din stanga si din dreapta primei laturi; -1 = in afara
-		                               paginii (pentru nivelul reliefului) */
+		uint8_t st, dr;             /* colors to the left and right of the direction of travel (y increases downwards) */
+		int cst, cdr;               /* sextants (y * GW + x) to the left and right of the first side; -1
+		                               = off-page (for relief level) */
 		LantHd() : inchis(false), st(0), dr(0), cst(-1), cdr(-1) {}
 	};
 
-	/* urmarirea granitelor: varfurile grilei sunt colturile sextantelor, (0..GW) x (0..GH); latura de la varful (x, y)
-	   pe directia d exista cand cele doua sextante de o parte si de alta au culori diferite. In afara paginii e negru
-	   (pe tot ecranul) sau transparent (peste imagine), adica culoarea 0, ca pe ecran: o forma care ajunge la marginea
-	   paginii are acolo o granita ca oricare alta (coltul unei casete lipite de margine se rotunjeste ca cel din
-	   cealalta parte) */
+	/* boundary tracking: grid vertices are sextant corners, (0..GW) x (0..GH); the side from vertex (x, y) in
+	   direction d exists when the two sextants on either side have different colors. Off-page is black (on the
+	   whole screen) or transparent (over the image), i.e., color 0, as on screen: a shape reaching the page edge
+	   has a boundary there like any other (the corner of a box stuck to the edge rounds off like the one on
+	   the other side) */
 	class UrmaritorHd
 	{
 	public:
@@ -1701,7 +1701,7 @@ namespace
 			memset(m_v, 0, sizeof(m_v));
 		}
 
-		/* toate lanturile: intai cele cu capete (de la varfurile unde se opresc), apoi buclele */
+		/* all chains: first those with ends (from the vertices where they stop), then loops */
 		void lanturi(std::vector<LantHd> &iesire)
 		{
 			LantHd l;
@@ -1734,7 +1734,7 @@ namespace
 					}
 		}
 
-		/* un sextant aprins de mozaic in jurul varfului: cotitura de aici se netezeste */
+		/* a mosaic sextant lit around the vertex: the corner here is smoothed */
 		bool netezit(int x, int y) const
 		{
 			for (int yy = y - 1; yy <= y; yy++)
@@ -1746,10 +1746,10 @@ namespace
 
 	private:
 		const GrilaHd &m_g;
-		uint8_t m_h[GH + 1][GW];    /* laturile orizontale parcurse: de la (x, y) la (x + 1, y) */
-		uint8_t m_v[GH][GW + 1];    /* cele verticale: de la (x, y) la (x, y + 1) */
+		uint8_t m_h[GH + 1][GW];    /* horizontal sides traversed: from (x, y) to (x + 1, y) */
+		uint8_t m_v[GH][GW + 1];    /* vertical ones: from (x, y) to (x, y + 1) */
 
-		/* culoarea sextantului (x, y); in afara paginii 0 */
+		/* sextant color (x, y); off-page 0 */
 		uint8_t cul(int x, int y) const
 		{
 			return (x >= 0 && x < GW && y >= 0 && y < GH) ? m_g.c[y][x] : 0;
@@ -1771,7 +1771,7 @@ namespace
 			}
 		}
 
-		/* numai pentru o latura care exista */
+		/* only for an existing side */
 		uint8_t &parcursa(int x, int y, int d)
 		{
 			switch (d)
@@ -1794,13 +1794,13 @@ namespace
 			}
 		}
 
-		/* sextantul (x, y) ca indice, -1 in afara paginii */
+		/* sextant (x, y) as index, -1 outside page */
 		static int celula(int x, int y)
 		{
 			return (x >= 0 && x < GW && y >= 0 && y < GH) ? y * GW + x : -1;
 		}
 
-		/* sextantele de o parte si de alta a laturii, in aceeasi ordine ca culori() */
+		/* sextants on either side of the side, in the same order as colors() */
 		void celule(int x, int y, int d, int &st, int &dr) const
 		{
 			switch (d)
@@ -1812,8 +1812,8 @@ namespace
 			}
 		}
 
-		/* 0 = lantul se opreste aici (marginea, trei culori), 1 = trece (doua laturi), 2 = tabla de sah (doua culori pe
-		   diagonale); a_legat: la tabla de sah ramane legata diagonala NV-SE */
+		/* 0 = chain stops here (edge, three colors), 1 = passes (two sides), 2 = chessboard (two colors on diagonals);
+		   a_legat: at chessboard the NW-SE diagonal remains connected */
 		int tip(int x, int y, bool &a_legat) const
 		{
 			int n = 0;
@@ -1830,10 +1830,10 @@ namespace
 			bool fa = aprins(x - 1, y - 1) && aprins(x, y);
 			bool fb = aprins(x, y - 1) && aprins(x - 1, y);
 			if (fa != fb)
-				a_legat = fa;   /* mozaicul aprins ramane legat */
+				a_legat = fa;   /* lit mosaic remains linked */
 			else
 			{
-				/* altfel culoarea mai rara in jur: o linie subtire ramane legata */
+				/* otherwise the rarer color around: a thin line remains linked */
 				int na = 0, nb = 0;
 				for (int yy = y - 2; yy <= y + 1; yy++)
 					for (int xx = x - 2; xx <= x + 1; xx++)
@@ -1848,7 +1848,7 @@ namespace
 			return 2;
 		}
 
-		/* directia de plecare din varful (x, y), unde s-a ajuns mergand pe d; -1 = lantul se opreste */
+		/* departure direction from vertex (x, y), where we arrived by moving along d; -1 = chain stops */
 		int urmatoarea(int x, int y, int d) const
 		{
 			int venit = (d + 2) & 3;
@@ -1863,7 +1863,7 @@ namespace
 			}
 			if (t == 2)
 			{
-				/* NV-SE legat: perechile N-E si S-V (in jurul colturilor celeilalte culori); altfel N-V si E-S */
+				/* NW-SE linked: N-E and S-W pairs (around the corners of the other color); otherwise N-V and E-S */
 				static const int PERECHE_A[4] = { 3, 2, 1, 0 }, PERECHE_B[4] = { 1, 0, 3, 2 };
 				return a_legat ? PERECHE_A[venit] : PERECHE_B[venit];
 			}
@@ -1891,7 +1891,7 @@ namespace
 				}
 				if (parcursa(x, y, nd))
 				{
-					l.inchis = true;    /* inapoi la primul varf */
+					l.inchis = true;    /* back to the first vertex */
 					return;
 				}
 				l.v.push_back(x + y * (GW + 1));
@@ -1900,7 +1900,7 @@ namespace
 		}
 	};
 
-	/* netezirea unui lant: poligonul, racordurile si bucatile de diferenta (vezi descrierea de mai sus) */
+	/* smoothing a chain: polygon, connections, and difference pieces (see description above) */
 	class NetezitorHd
 	{
 	public:
@@ -1921,7 +1921,7 @@ namespace
 			v.assign(l.v.begin(), l.v.end());
 			if (m_inchis)
 			{
-				/* bucla incepe la o cotitura */
+				/* loop starts at a turn */
 				int start = -1;
 				for (int k = 0; k < N && start < 0; k++)
 				{
@@ -1955,7 +1955,7 @@ namespace
 			}
 			const int NF = (int)m_f.size();
 			m_nf = NF;
-			/* cotiturile: cotitura k e la capatul fugii k */
+			/* turns: turn k is at the end of run k */
 			m_sens.assign(NF, 0);
 			m_net.assign(NF, 0);
 			bool vreuna = false;
@@ -1971,13 +1971,13 @@ namespace
 			}
 			if (!vreuna)
 				return;
-			/* treptele: capetele cotesc in sensuri opuse, cel mult TREAPTA_LUNGA sextante, si o scara: cel putin trei la
-			   rand, sau doua scurte (de cel mult TREAPTA_SCURTA: coltul unei litere taiat cu un sextant). O treapta singura,
-			   sau doua lungi (piciorul unui T sub bara), sunt pasi adevarati ai formei: colturi */
+			/* steps: ends turn in opposite directions, at most TREAPTA_LUNGA sextants, and a scale: at least three in
+			   a row, or two short (at most TREAPTA_SCURTA: corner of a letter cut with a sextant). A single step, or two
+			   long (the foot of a T under the bar), are true steps of the shape: corners */
 			std::vector<char> &zc = m_zc, &z = m_z;
 			zc.assign(NF, 0);
 			z.assign(NF, 0);
-			int s0 = -1;            /* bucla se parcurge de la o fuga care nu e treapta (o scara nu trece peste ea) */
+			int s0 = -1;            /* loop is traversed from a run that is not a step (a staircase does not cross it) */
 			for (int k = 0; k < NF; k++)
 			{
 				zc[k] = !inceputFix(k) && !sfarsitFix(k) && m_sens[prec(k)] != m_sens[k] && m_f[k].L <= TREAPTA_LUNGA;
@@ -2005,7 +2005,7 @@ namespace
 						z[(s0 + t) % NF] = 1;
 				q = e;
 			}
-			/* laturile: cat se taie din capete spre o scara (jumatate din treapta scarii de aceeasi directie) */
+			/* sides: how much is cut from the ends towards a staircase (half of the staircase step of the same direction) */
 			m_ci.assign(NF, 0.0);
 			m_cs.assign(NF, 0.0);
 			for (int k = 0; k < NF; k++)
@@ -2032,7 +2032,7 @@ namespace
 				m_ci[k] = a;
 				m_cs[k] = b;
 			}
-			/* poligonul, in ordinea lantului */
+			/* polygon, in chain order */
 			m_p.clear();
 			if (!m_inchis)
 				pune(0, 0.0, V_FIX);
@@ -2065,7 +2065,7 @@ namespace
 			rgbaHd(l.dr, m_a, d);
 			for (int k = 0; k < 4; k++)
 				m_j[k] = s[k] - d[k];
-			/* relieful: nivelurile regiunilor de o parte si de alta (aceleasi pe tot lantul, vezi niveluriHd) */
+			/* relief: levels of the regions on either side (the same along the whole chain, see niveluriHd) */
 			int ns = l.cst < 0 ? 0 : m_niv[l.cst / GW][l.cst % GW], nd = l.cdr < 0 ? 0 : m_niv[l.cdr / GW][l.cdr % GW];
 			m_n1 = (ns >= 1 ? 1 : 0) - (nd >= 1 ? 1 : 0);
 			m_n2 = (ns >= 2 ? 1 : 0) - (nd >= 2 ? 1 : 0);
@@ -2075,14 +2075,14 @@ namespace
 	private:
 		struct Fuga
 		{
-			int x, y, dx, dy, L;    /* inceputul (varf al grilei), directia, lungimea in sextante */
+			int x, y, dx, dy, L;    /* start (grid vertex), direction, length in sextants */
 		};
 		struct VarfHd
 		{
 			double gx, gy;          /* in grila */
 			int fel;
-			int fuga;               /* fuga pe care sta */
-			bool la_capat;          /* la capatul fugii, deci si la inceputul celei urmatoare */
+			int fuga;               /* run it sits on */
+			bool la_capat;          /* at the end of the run, therefore also at the beginning of the next */
 		};
 
 		const HartaHd &m_h;
@@ -2105,7 +2105,7 @@ namespace
 
 		int prec(int k) const { return m_inchis ? (k + m_nf - 1) % m_nf : k - 1; }
 		int urm(int k) const { return m_inchis ? (k + 1) % m_nf : (k + 1 < m_nf ? k + 1 : -1); }
-		/* inceputul fugii: capatul lantului sau o cotitura care nu se netezeste */
+		/* start of the run: chain end or a corner that is not smoothed */
 		bool inceputFix(int k) const { int p = prec(k); return p < 0 || !m_net[p]; }
 		bool sfarsitFix(int k) const { return urm(k) < 0 || !m_net[k]; }
 
@@ -2126,9 +2126,9 @@ namespace
 			return PunctHd(m_h.x[f.x + f.dx * f.L], m_h.y[f.y + f.dy * f.L]);
 		}
 
-		/* punctele din mijlocul unei scari care stau pe aceeasi dreapta (cel mult SIMPLIFICARE_PX de ea) se scot: raman
-		   numai cotiturile adevarate ale poligonului, iar racordurile lor au loc pe toata lungimea laturilor drepte.
-		   Se scot numai varfuri netede care nu ating o latura asezata pe trepte. */
+		/* points in the middle of a scale that lie on the same line (at most SIMPLIFICARE_PX from it) are removed: only the true
+		   corners of the polygon remain, and their connections take place along the entire length of the straight sides. Only
+		   smooth vertices that do not touch a side placed on the steps are removed. */
 		void simplifica()
 		{
 			const int M = (int)m_p.size();
@@ -2144,7 +2144,7 @@ namespace
 			{
 				int jp = m_inchis ? (j + M - 1) % M : j - 1, jn = m_inchis ? (j + 1) % M : j + 1;
 				bool poate = jp >= 0 && jn < M && m_p[j].fel == V_NETED && !peTrepte(jp, j) && !peTrepte(j, jn);
-				scos[j] = poate ? 1 : 0;      /* deocamdata: se poate scoate */
+				scos[j] = poate ? 1 : 0;      /* for now: can be removed */
 				if (!poate)
 					capete++;
 			}
@@ -2153,7 +2153,7 @@ namespace
 			int start = 0;
 			while (scos[start])
 				start++;
-			/* de la un varf pastrat, cat mai departe cat timp cele sarite raman langa dreapta */
+			/* from a kept vertex, as far as possible while the skipped ones remain near the line */
 			std::vector<char> pastrat(M, 0);
 			int k = start, facuti = 0;
 			pastrat[start] = 1;
@@ -2168,7 +2168,7 @@ namespace
 					if (!m_inchis && k + m >= M)
 						break;
 					if (!scos[(k + m - 1) % M])
-						break;          /* varful dinainte de t trebuie pastrat */
+						break;          /* the vertex before t must be kept */
 					bool aproape = true;
 					double ax = m_pp[k].x, ay = m_pp[k].y, bx = m_pp[t].x - ax, by = m_pp[t].y - ay;
 					double lung = sqrt(bx * bx + by * by);
@@ -2200,7 +2200,7 @@ namespace
 			m_p.swap(p);
 		}
 
-		/* racordurile: varful j se inlocuieste cu arcul (Bezier patratic) de la in[j] la out[j] */
+		/* connections: vertex j is replaced by the arc (quadratic Bezier) from in[j] to out[j] */
 		void racordeaza()
 		{
 			const int M = (int)m_p.size();
@@ -2235,11 +2235,11 @@ namespace
 					continue;
 				if (cosu < -1.0)
 					cosu = -1.0;
-				/* cat din fiecare latura vecina ia arcul: intre doua laturi oblice (varfuri ale unei scari care se curbeaza)
-				   jumatate din fiecare latura, deci doua varfuri la rand se ating la mijlocul laturii dintre ele: curba lina
-				   prin mijloacele laturilor. Unde o latura dreapta a formei (asezata pe trepte) intalneste alta latura, un
-				   arc de raza mica, la fel pe ambele laturi: m_raza la un colt intre doua laturi drepte, dublu la trecerea
-				   dintr-o latura dreapta intr-o scara (unghi mai deschis) */
+				/* how much of each neighboring side the arc takes: between two oblique sides (vertices of a curving scale) half
+				   of each side, so two consecutive vertices touch at the middle of the side between them: smooth curve through
+				   the midpoints of the sides. Where a straight side of the shape (placed on steps) meets another side, an arc
+				   of small radius, the same on both sides: m_raza at a corner between two straight sides, double at the
+				   transition from a straight side into a scale (wider angle) */
 				double t1 = l1 * 0.5, t2 = l2 * 0.5;
 				bool p1 = peTrepte(jp, j), p2 = peTrepte(j, jn);
 				if (m_p[j].fel == V_COLT || p1 || p2)
@@ -2272,7 +2272,7 @@ namespace
 			}
 		}
 
-		/* segmentul j -> k sta pe trepte (pe o fuga): acolo curba si treptele coincid */
+		/* segment j -> k sits on steps (on a run): there the curve and the steps coincide */
 		bool peTrepte(int j, int k) const
 		{
 			if (m_p[j].fuga == m_p[k].fuga)
@@ -2292,7 +2292,7 @@ namespace
 			m_curba.push_back(m_out[j]);
 		}
 
-		/* bucata dintre doua locuri unde curba sta pe trepte: S pe fuga rs, E pe fuga re */
+		/* piece between two places where the curve sits on steps: S on run rs, E on run re */
 		void inchide(const PunctHd &S, int rs, const PunctHd &E, int re, bool ocol)
 		{
 			if (m_curba.size() <= 2 && rs == re && !ocol)
@@ -2354,7 +2354,7 @@ namespace
 			{
 				if (!m_inchis)
 					return;
-				/* bucla fara niciun loc comun: toata curba si toata bucla de trepte, inapoi */
+				/* loop without any common place: the whole curve and the whole staircase loop, back */
 				BucataHd b;
 				for (int j = 0; j < M; j++)
 				{
@@ -2401,7 +2401,7 @@ namespace
 		}
 	};
 
-	/* desenul unei bucati: aria cu semn a conturului, pe randuri de pixeli, apoi culoarea schimbata cu j x acoperirea */
+	/* drawing a piece: signed area of the contour, by pixel rows, then color changed with j x coverage */
 	class AcumulatorHd
 	{
 	public:
@@ -2410,8 +2410,8 @@ namespace
 			parcurge(b, W, Y0, Y1, PeCuloare(b, pixeli, pas, Y0));
 		}
 
-		/* relieful: aceeasi bucata pe cele doua masti de nivel (m1 = nivel >= 1, m2 = nivel 2; W octeti pe rand, randurile
-		   [Y0, Y1) ale paginii), cu saltul de nivel x 255 in loc de saltul de culoare */
+		/* relief: same piece on the two level masks (m1 = level >= 1, m2 = level 2; W bytes per row, rows
+		   [Y0, Y1) of the page), with level jump x 255 instead of color jump */
 		void masca(const BucataHd &b, uint8_t *m1, uint8_t *m2, int W, int Y0, int Y1)
 		{
 			parcurge(b, W, Y0, Y1, PeMasca(b, m1, m2, W, Y0));
@@ -2447,8 +2447,8 @@ namespace
 			}
 		};
 
-		/* aria cu semn a conturului bucatii, pe randurile de pixeli [Y0, Y1); f(x, y, acoperirea) pentru fiecare pixel
-		   atins (y al paginii) */
+		/* signed area of the piece contour, on pixel rows [Y0, Y1); f(x, y, coverage) for each pixel reached
+		   (y of the page) */
 		template <class F> void parcurge(const BucataHd &b, int W, int Y0, int Y1, const F &f)
 		{
 			int bx0 = (int)floor(b.x0) - 1, bx1 = (int)ceil(b.x1) + 2;
@@ -2463,7 +2463,7 @@ namespace
 			m_bh = by1 - by0;
 			size_t n = (size_t)m_bw * m_bh;
 			if (m_buf.size() < n)
-				m_buf.resize(n, 0.0);       /* celulele folosite se pun la loc pe 0 dupa fiecare bucata */
+				m_buf.resize(n, 0.0);       /* used cells are reset to 0 after each piece */
 			m_min.assign(m_bh, m_bw);
 			m_max.assign(m_bh, -1);
 			const size_t np = b.p.size();
@@ -2495,7 +2495,7 @@ namespace
 		std::vector<int> m_min, m_max;
 		int m_bw, m_bh;
 
-		/* integrala pe [lo, hi] din max(0, s - u) du */
+		/* integral on [lo, hi] of max(0, s - u) du */
 		static double primitiva(double s, double lo, double hi)
 		{
 			if (s <= lo)
@@ -2505,9 +2505,9 @@ namespace
 			return (s - lo) * (s - lo) * 0.5;
 		}
 
-		/* o latura a conturului: pe fiecare rand de pixeli pe care il traverseaza, in coloana c se adauga diferenta
-		   F(c) - F(c - 1), unde F(c) = sens x aria din pixelul c aflata la dreapta laturii (dupa insumarea pe rand,
-		   pixelul primeste acoperirea lui) */
+		/* a contour side: on each pixel row it crosses, in column c add the difference F(c) - F(c - 1), where
+		   F(c) = direction x area in pixel c located to the right of the side (after summing by row, the
+		   pixel receives its coverage) */
 		void latura(double x0, double y0, double x1, double y1)
 		{
 			if (y0 == y1)
@@ -2623,42 +2623,42 @@ namespace
 		return f;
 	}
 
-	/* relieful: cat se deplaseaza forma spre dreapta-jos (pixeli) */
+	/* relief: how much the shape moves to the bottom-right (pixels) */
 	inline int adancimeRelief(const Aspect &a)
 	{
 		int d = (a.i + 4) / 9;
 		return d < 2 ? 2 : d;
 	}
 
-	/* nuanta fetei laterale la k pixeli (1..D) de forma, x 256: 0,70 langa forma, 0,50 la capat (trecerea de lumina) */
+	/* side face shade at k pixels (1..D) from the shape, x 256: 0.70 near the shape, 0.50 at the end (light transition) */
 	inline int nuantaRelief(int k, int D)
 	{
 		return 179 - (k - 1) * 51 / (D - 1);
 	}
 
 	/*
-	 * Formele in relief (numai la neted, optiune): fiecare forma colorata (mozaicul legat, casetele
-	 * colorate; mozaicul separat in reliefSeparatHd; nu literele) primeste spre dreapta-jos o fata laterala: aceeasi forma deplasata
-	 * 1..D pixeli pe diagonala (deplasari SAU pe masca), in nuanta mai inchisa a culorii ei, mai deschisa langa forma si
-	 * mai inchisa spre capat. Nivelurile (niveluriHd): mozaicul (2) sta peste casete (1), casetele peste negru sau
-	 * transparent (0); fata unei forme se vede numai pe ce e mai jos decat ea si numai in partea pixelului neacoperita de
-	 * forma (marginea neteda a formei ramane neteda). Mastile celor doua niveluri (acoperirea "nivel >= 1" si "nivel 2")
-	 * ies din aceleasi sextante si aceleasi bucati netezite ca stratul (salturile de nivel in loc de culoare), pe
-	 * randurile [Y0 - D, Y1): fata unei forme din randul de deasupra benzii (antetul, sau randul de margine al fazei
-	 * stinse) se vede la fel ca in pagina intreaga. Culoarea fetei e a regiunii din grila, la pixelul sursa (sau mai sus-
-	 * stanga pe diagonala, unde curba a mutat granita). Pe un pixel p, cu c1, c2 = acoperirea mastilor in p, f1, f2 = cea
-	 * mai mare acoperire pe diagonala sus-stanga (1..D), a2 = f2 daca f2 > c2, a1 = max(0, f1 - a2) daca f1 > c1, totul
-	 * premultiplicat:
-	 *   nou = L2 + (1 - a2) (P - L2) + a2 (1 - c2) F2 + a1 ((1 - c1) F1 - (P - L1)),  L2 = c2 S2,  L1 = L2 + (c1 - c2) S1
-	 * (P pixelul stratului, S culoarea formei, F culoarea fetei): fata 2 in fata fetei 1, ambele in spatele formelor.
-	 * Aceeasi socoteala, cu numere intregi, in desenatorul web (ttxReliefHd), comparata pixel cu pixel.
+	 * Relief shapes (only in smooth, option): each colored shape (linked mosaic, colored boxes;
+	 * mosaic separated in reliefSeparatHd; not letters) receives a side face towards the bottom-right: the same shape shifted 1..D
+	 * pixels diagonally (shifts OR on mask), in a darker shade of its color, lighter near the shape and darker towards
+	 * the end. Levels (niveluriHd): mosaic (2) sits over boxes (1), boxes over black or transparent (0); a shape's
+	 * face is visible only on what is lower than it and only in the part of the pixel not covered by the shape (the
+	 * smooth edge of the shape remains smooth). The masks of the two levels (coverage "level >= 1" and "level 2") emerge
+	 * from the same sextants and the same smoothed pieces as the layer (level jumps instead of color), on rows
+	 * [Y0 - D, Y1): the face of a shape from the row above the band (the header, or the edge row of the off phase)
+	 * is seen the same as on the full page. The face color is that of the region in the grid, at the source pixel (or
+	 * further top-left diagonally, where the curve moved the boundary). On a pixel p, with c1, c2 = mask coverage in
+	 * p, f1, f2 = highest coverage diagonally top-left (1..D), a2 = f2 if f2 > c2, a1 = max(0, f1 - a2) if f1 > c1,
+	 * all premultiplied:
+	 *   new = L2 + (1 - a2) (P - L2) + a2 (1 - c2) F2 + a1 ((1 - c1) F1 - (P - L1)), L2 = c2 S2, L1 = L2 + (c1 -
+	 * c2) S1 (P layer pixel, S shape color, F face color): face 2 in front of face 1, both behind the shapes.
+	 * Same calculation, with integers, in the web renderer (ttxReliefHd), compared pixel by pixel.
 	 */
 	struct ReliefHd
 	{
 		const GrilaHd &g;
 		const uint8_t (*niv)[GW];
 		int D;
-		std::vector<int16_t> sx, sy;    /* sextantul fiecarei coloane si al fiecarui rand de pixeli al paginii */
+		std::vector<int16_t> sx, sy;    /* sextant of each column and each pixel row of the page */
 
 		ReliefHd(const GrilaHd &g_, const uint8_t niv_[GH][GW], const HartaHd &h, const Aspect &a)
 			: g(g_), niv(niv_), D(adancimeRelief(a)), sx(COLOANE * a.l), sy(RANDURI * a.i)
@@ -2671,7 +2671,7 @@ namespace
 					sy[y] = (int16_t)gy;
 		}
 
-		/* culoarea (indicele) regiunii de nivel >= L la pixelul (x, y) al paginii, sau mai sus-stanga pe diagonala; -1 */
+		/* color (index) of the region of level >= L at pixel (x, y) of the page, or further top-left diagonally; -1 */
 		int sursa(int L, int x, int y) const
 		{
 			for (int s = 0; s < D + 3 && x - s >= 0 && y - s >= 0; s++)
@@ -2684,10 +2684,10 @@ namespace
 		}
 	};
 
-	/* mastile reliefului, tinute intre compuneri (compunerea merge numai pe firul principal, ca formele) */
+	/* relief masks, kept between compositions (composition runs only on the main thread, like the shapes) */
 	std::vector<uint8_t> g_relief_m1, g_relief_m2;
 
-	/* relieful randurilor [rand0, rand1), peste stratul deja desenat; f = formele netezite (0 = pagina fara mozaic) */
+	/* relief of rows [rand0, rand1), over the already drawn layer; f = smoothed shapes (0 = page without mosaic) */
 	void reliefHd(const GrilaHd &g, const uint8_t niv[GH][GW], const FormeHd *f, const HartaHd &h, const Aspect &a,
 		int rand0, int rand1, uint32_t *pixeli, int pas)
 	{
@@ -2699,8 +2699,8 @@ namespace
 			g_relief_m1.resize((size_t)W * HM);
 			g_relief_m2.resize((size_t)W * HM);
 		}
-		uint8_t *m1 = &g_relief_m1[0], *m2 = &g_relief_m2[0];   /* fiecare octet folosit se scrie mai jos */
-		/* mastile: sextantele, apoi bucatile netezite cu salturile de nivel */
+		uint8_t *m1 = &g_relief_m1[0], *m2 = &g_relief_m2[0];   /* each used byte is written below */
+		/* masks: sextants, then smoothed pieces with level jumps */
 		for (int gy = 0; gy < GH; gy++)
 		{
 			int y0 = h.y[gy] > Ym ? h.y[gy] : Ym, y1 = h.y[gy + 1] < Y1 ? h.y[gy + 1] : Y1;
@@ -2741,9 +2741,9 @@ namespace
 				const int x1 = x0 + 8 < W ? x0 + 8 : W;
 				if (x1 - x0 == 8 && x0 >= D && kmax == D)
 				{
-					/* 8 pixeli la rand: daca fereastra diagonala a fiecaruia are pe ambele masti aceleasi valori ca el,
-					   nicio fata (rezultatul e acelasi ca pixel cu pixel); asa se sare tot ce e in interiorul formelor si
-					   pe fundal, iar socoteala ramane langa granite */
+					/* 8 pixels at a time: if the diagonal window of each has the same values on both masks as it, no face (the
+					   result is the same as pixel by pixel); this skips everything inside the shapes and on the background,
+					   and the calculation remains near the boundaries */
 					uint64_t a1, a2;
 					memcpy(&a1, c1r + x0, 8);
 					memcpy(&a2, c2r + x0, 8);
@@ -2845,7 +2845,7 @@ namespace
 		}
 	}
 
-	/* stratul HD al randurilor [rand0, rand1): sextantele ca la clasic, apoi bucatile netezite */
+	/* HD layer of rows [rand0, rand1): sextants as in classic, then smoothed pieces */
 	void stratHd(const Celula pagina[RANDURI][COLOANE], int rand0, int rand1, const Aspect &a, uint32_t *pixeli, int pas)
 	{
 		GrilaHd g;
@@ -2872,7 +2872,7 @@ namespace
 		}
 		if (!aprinse)
 		{
-			/* fara mozaic nimic de netezit; relieful casetelor colorate din sextante */
+			/* without mosaic nothing to smooth; relief of colored boxes from sextants */
 			if (a.relief)
 			{
 				uint8_t niv[GH][GW];
@@ -2893,9 +2893,9 @@ namespace
 			reliefHd(g, f.niv, &f, h, a, rand0, rand1, pixeli, pas);
 	}
 
-	/* fata laterala a unui bloc separat de bw x bh pixeli (colturile ca la blocRotund): pe (bw + D) x (bh + D) pixeli, de
-	   la coltul blocului, cea mai mare acoperire a blocului deplasat cu (k, k), k = 1..D, si k-ul ei. Toate blocurile de
-	   aceeasi marime au aceeasi fata: se socoteste o data (o pagina cu harta are sute de blocuri, de cateva marimi) */
+	/* side face of a block separated by bw x bh pixels (corners as in blocRotund): on (bw + D) x (bh + D) pixels, from
+	   the block corner, the highest coverage of the block shifted by (k, k), k = 1..D, and its k. All blocks of the same
+	   size have the same face: it is calculated once (a page with a map has hundreds of blocks, of a few sizes) */
 	struct FataBlocHd
 	{
 		int tw, th;
@@ -2916,7 +2916,7 @@ namespace
 		f.th = bh + D;
 		f.acop.assign((size_t)f.tw * f.th, 0);
 		f.k.assign((size_t)f.tw * f.th, 0);
-		/* acoperirea blocului, ca in blocRotund */
+		/* block coverage, as in blocRotund */
 		std::vector<uint8_t> bloc((size_t)bw * bh, 0);
 		float cx = bw * 0.5f, cy = bh * 0.5f, hw = bw * 0.5f, hh = bh * 0.5f, raza = (hw < hh ? hw : hh) * 0.6f;
 		for (int y = 0; y < bh; y++)
@@ -2946,10 +2946,10 @@ namespace
 		return f;
 	}
 
-	/* relieful mozaicului separat (blocurile rotunjite, care nu sunt in strat): fata laterala a fiecarui bloc colorat,
-	   direct in pixeli, sub litere si sub blocuri (acelea se pun peste, la sfarsitul compunerii, deci un bloc acopera fata
-	   vecinului sau). Pe fiecare pixel, cea mai mare acoperire a blocului deplasat cu (k, k), k = 1..D, ca la strat, in
-	   nuanta culorii lui la k. Randurile [rand0 - 1, rand1): fata unui bloc din randul de deasupra cade si in banda */
+	/* relief of the separate mosaic (rounded blocks, which are not in the layer): side face of each colored block, directly
+	   in pixels, under letters and under blocks (those are placed on top, at the end of composition, so a block covers the face
+	   of its neighbor). On each pixel, the largest coverage of the block shifted by (k, k), k = 1..D, as in the layer, in the
+	   shade of its color at k. Rows [rand0 - 1, rand1): the face of a block from the row above also falls into the band */
 	void reliefSeparatHd(const Celula pagina[RANDURI][COLOANE], int rand0, int rand1, const Aspect &a, uint32_t *pixeli,
 		int pas)
 	{
@@ -3022,11 +3022,11 @@ int compune(const Celula pagina[RANDURI][COLOANE], int rand0, int rand1, const A
 		return 0;
 	const int W = COLOANE * a.l, H = (rand1 - rand0) * a.i;
 	std::vector<uint8_t> acop((size_t)W * H, 0), fata((size_t)W * H, 7);
-	/* conturul (optiune): peste imagine grosimea din aspect, in jurul literelor si formelor deschise; pe tot ecranul 1 px,
-	   numai in jurul literelor deschise */
+	/* contour (option): over the image the thickness from aspect, around letters and open shapes; on the whole screen
+	   1 px, only around open letters */
 	const int grosime = a.cu_contur ? (a.peste ? a.contur : 1) : 0;
-	std::vector<uint8_t> litere;                    /* toate literele, pentru umbra */
-	std::vector<uint8_t> deschise;                  /* literele deschise la culoare, pentru conturul pe tot ecranul */
+	std::vector<uint8_t> litere;                    /* all letters, for shadow */
+	std::vector<uint8_t> deschise;                  /* letters open in color, for the contour on the whole screen */
 	if (a.cu_umbra)
 		litere.assign((size_t)W * H, 0);
 	if (grosime > 0 && !a.peste)
@@ -3037,8 +3037,8 @@ int compune(const Celula pagina[RANDURI][COLOANE], int rand0, int rand1, const A
 	const int acop_mozaic = a.peste ? a.alfa_fundal : 255;
 	int intermitente = 0;
 
-	/* HD: fundalurile si mozaicul legat, netezite pe toata pagina, direct in pixeli; aici raman literele si mozaicul
-	   separat */
+	/* HD: backgrounds and linked mosaic, smoothed on the whole page, directly in pixels; here remain letters and separated
+	   mosaic */
 	if (a.hd)
 	{
 		stratHd(pagina, rand0, rand1, a, pixeli, pas);
@@ -3051,7 +3051,7 @@ int compune(const Celula pagina[RANDURI][COLOANE], int rand0, int rand1, const A
 		{
 			const Celula &ce = pagina[r][c];
 			int x0 = c * a.l, y0 = (r - rand0) * a.i;
-			/* fundalul */
+			/* background */
 			if (!a.hd)
 			{
 				uint32_t f;
@@ -3083,7 +3083,7 @@ int compune(const Celula pagina[RANDURI][COLOANE], int rand0, int rand1, const A
 					continue;
 				bool separat = (ce.atribute & A_SEPARAT) != 0;
 				if (a.hd && !separat)
-					continue;               /* HD: mozaicul legat e in strat */
+					continue;               /* HD: linked mosaic is in layer */
 				int xs[3] = { 0, (w + 1) / 2, w }, ys[4] = { 0, (h + 1) / 3, (2 * h + 1) / 3, h };
 				for (int k = 0; k < 6; k++)
 				{
@@ -3101,13 +3101,13 @@ int compune(const Celula pagina[RANDURI][COLOANE], int rand0, int rand1, const A
 						blocRotund(acop, fata, W, H, (float)(x0 + bx0), (float)(y0 + by0), (float)(x0 + bx1),
 							(float)(y0 + by1), ce.fata, acop_mozaic);
 					else
-						/* peste imagine mozaicul e cat un fundal colorat (cutiile facute din blocuri si din fundal ies la fel) */
+						/* over the image the mosaic is like a colored background (boxes made of blocks and background come out the same) */
 						umple(acop, fata, W, H, x0 + bx0, y0 + by0, x0 + bx1, y0 + by1, ce.fata, (uint8_t)acop_mozaic);
 				}
 				continue;
 			}
 			if (ce.cod <= 0x20 || (a.hd && ce.cod == 0x25A0))
-				continue;               /* HD: blocul plin e in strat, ca mozaicul */
+				continue;               /* HD: full block is in layer, like mosaic */
 			const uint8_t *m = glife.acoperire(ce.cod, w, h);
 			if (!m)
 				continue;
@@ -3135,7 +3135,7 @@ int compune(const Celula pagina[RANDURI][COLOANE], int rand0, int rand1, const A
 			}
 		}
 
-	/* umbra moale a literelor (optiune; jos-dreapta), sub contur si sub litere */
+	/* soft shadow of letters (option; bottom-right), under contour and under letters */
 	std::vector<uint8_t> umbra;
 	if (a.cu_umbra)
 	{
@@ -3147,10 +3147,10 @@ int compune(const Celula pagina[RANDURI][COLOANE], int rand0, int rand1, const A
 		estompeaza(umbra, W, H, raza);
 	}
 
-	/* conturul (optiune), numai in jurul a ce e deschis la culoare (literele negre sau inchise nu se ingroasa): pe tot
-	   ecranul in jurul literelor deschise; peste imagine in jurul literelor si formelor deschise. Neted peste imagine:
-	   fundalurile si mozaicul legat sunt in strat (in pixeli), deci se iau pixelii deschisi ai stratului, cu opacitatea
-	   lor, iar conturul se pune numai unde stratul e mai transparent decat el (in jurul formelor, peste imagine) */
+	/* contour (option), only around what is light in color (black or dark letters are not thickened): on the whole
+	   screen around open letters; over the image around open letters and shapes. Smooth over the image: backgrounds
+	   and linked mosaic are in the layer (in pixels), so the light pixels of the layer are taken, with their opacity,
+	   and the contour is placed only where the layer is more transparent than it (around shapes, over the image) */
 	std::vector<uint8_t> contur, strat;
 	if (grosime > 0)
 	{
@@ -3203,7 +3203,7 @@ int compune(const Celula pagina[RANDURI][COLOANE], int rand0, int rand1, const A
 					memcpy(&u8, um + x, 8);
 				if (!(a8 | c8 | u8))
 				{
-					x += 7;     /* 8 pixeli fara litera, contur si umbra */
+					x += 7;     /* 8 pixels without letter, contour and shadow */
 					continue;
 				}
 			}
@@ -3211,9 +3211,9 @@ int compune(const Celula pagina[RANDURI][COLOANE], int rand0, int rand1, const A
 				continue;
 			uint32_t v = d[x];
 			if (um && um[x] > ac[x])
-				v = peste(v, 0x000000, um[x] * 3 / 4);    /* umbra, numai in afara literei */
+				v = peste(v, 0x000000, um[x] * 3 / 4);    /* shadow, only outside the letter */
 			if (co && co[x] > ac[x] && !(st && st[x] >= co[x]))
-				v = peste(v, 0x000000, co[x]);       /* conturul, numai in afara literei (sub marginea ei neteda) */
+				v = peste(v, 0x000000, co[x]);       /* contour, only outside the letter (under its smooth edge) */
 			if (ac[x])
 				v = peste(v, culoare(fa[x]), ac[x]);
 			d[x] = v;
@@ -3228,7 +3228,7 @@ bool compuneStinsa(const Celula pagina[RANDURI][COLOANE], const Aspect &a, Glife
 	if (a.l < 2 || a.i < 3)
 		return false;
 	const int W = COLOANE * a.l;
-	/* randurile cu celule intermitente (o celula dubla atinge si randul de dedesubt) */
+	/* rows with intermittent cells (a double cell also touches the row below) */
 	bool rand[RANDURI];
 	memset(rand, 0, sizeof(rand));
 	for (int r = 1; r < RANDURI; r++)
@@ -3258,9 +3258,9 @@ bool compuneStinsa(const Celula pagina[RANDURI][COLOANE], const Aspect &a, Glife
 		while (b1 < RANDURI && rand[b1])
 			b1++;
 		r = b1;
-		/* umbra si conturul trec cativa pixeli in randul vecin, in ambele sensuri: se copiaza si randul de dinainte si
-		   cel de dupa banda (au urme de la literele ei), compuse cu inca un rand de margine (au urme de la vecinii
-		   lor); randul de sus se ia si el cand e jumatatea de jos a unor celule duble (le deseneaza randul de deasupra) */
+		/* shadow and contour pass a few pixels into the neighboring row, in both directions: the row before and the one after the
+		   band are also copied (they have traces from its letters), composed with one more edge row (they have traces from their
+		   neighbors); the top row is also taken when it is the bottom half of some double cells (they are drawn by the row above) */
 		b0 = b0 - 1 < 1 ? 1 : b0 - 1;
 		b1 = b1 + 1 > RANDURI ? RANDURI : b1 + 1;
 		int c0 = b0 - 1 < 1 ? 1 : b0 - 1, c1 = b1 + 1 > RANDURI ? RANDURI : b1 + 1;
@@ -3284,7 +3284,7 @@ bool compuneStinsa(const Celula pagina[RANDURI][COLOANE], const Aspect &a, Glife
 }
 
 #ifndef HDS_TELETEXT_FARA_PYTHON
-/* ------------------------------------------------------------------ pentru Python si pentru parser */
+/* ------------------------------------------------------------------ for Python and for the parser */
 
 eHdsTeletext *eHdsTeletext::getInstance()
 {
@@ -3309,7 +3309,7 @@ int eHdsTeletext::incarca(PyObject *date)
 	if (!date || !PyBytes_Check(date))
 		return -1;
 	if (this == getInstance())
-		return -1;          /* paginile serviciului care merge nu se inlocuiesc dintr-o copie */
+		return -1;          /* pages of the running service are not replaced from a copy */
 	int pid = m_colector.incarca((const uint8_t *)PyBytes_AS_STRING(date), (size_t)PyBytes_GET_SIZE(date));
 	m_pid = pid > 0 ? pid : -1;
 	return pid;
@@ -3322,7 +3322,7 @@ eHdsTeletext::eHdsTeletext()
 
 void eHdsTeletext::porneste(const void *proprietar, int pid)
 {
-	/* acelasi parser si acelasi PID (PMT-ul reinnoit, updateDecoder din nou): memoria ramane */
+	/* same parser and same PID (PMT renewed, updateDecoder again): memory remains */
 	if (proprietar == m_proprietar && pid == m_pid)
 		return;
 	m_colector.reseteaza();

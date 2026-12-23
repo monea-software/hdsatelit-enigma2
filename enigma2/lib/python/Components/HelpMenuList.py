@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .GUIComponent import GUIComponent
 
 from enigma import eListboxPythonMultiContent, eListbox, RT_VALIGN_CENTER
@@ -15,9 +15,9 @@ from skin import getListFont, getParameterFromSkin
 
 
 def cuLiteraMare(text):
-	"""Randul din Ajutor incepe cu litera mare, in orice limba: o parte din textele vechi ale actiunilor sunt scrise cu
-	litera mica (in romana, de pilda, "afișare EPG pentru un singur canal..."). Prima litera a textului se face mare; in
-	turca i mic devine I cu punct."""
+	"""Help row starts with a capital letter, in any language: some old action texts are written in lowercase (in Romanian,
+	for example, "afișare EPG pentru un singur canal..."). The first letter of the text is capitalized; in Turkish,
+	lowercase i becomes dotted I."""
 	if not text:
 		return text
 	for i, c in enumerate(text):
@@ -46,9 +46,9 @@ class HelpMenuList(GUIComponent):
 		self.extendedHelp = False
 
 		l = [ ]
-		# un rand pe fapta: lista arata numai textul, deci doua randuri cu acelasi text (aceeasi fapta pe doua taste, de
-		# pilda GALBEN si AUDIO pentru ecranul sunetului) sau aceeasi actiune scrisa de doua ori in lista de ajutor a
-		# ecranului ar fi doua randuri la fel; ramane primul
+		# one row per fact: the list shows only the text, so two rows with the same text (same fact on two keys, e.g.,
+		# YELLOW and AUDIO for the sound screen) or the same action written twice in the screen's help list would
+		# be two identical rows; the first one remains
 		vazute = set()
 		for (actionmap, context, actions) in helplist:
 			for (action, help) in actions:
@@ -58,8 +58,8 @@ class HelpMenuList(GUIComponent):
 				if not len(buttons):
 					continue
 
-				# pluginurile scrise pentru alte imagini dau uneori textul ca functie, chemata cand se arata ajutorul
-				# (FileCommander: "Run 'mediainfo' command" sau "Install 'mediainfo' command", dupa ce e instalat)
+				# plugins written for other images sometimes provide the text as a function, called when help is shown
+				# (FileCommander: "Run 'mediainfo' command" or "Install 'mediainfo' command", after it is installed)
 				if callable(help):
 					try:
 						help = help()
@@ -84,8 +84,8 @@ class HelpMenuList(GUIComponent):
 					if name is not None:
 						break
 
-				# o tasta care lipseste din descrierile telecomenzii nu are nume: randul ramane, fara tasta aratata
-				# pe telecomanda
+				# a key missing from the remote control descriptions has no name: the row remains, without the key shown
+				# on the remote
 				if name and flags & 8: # for long keypresses, prepend l_ into the key name.
 					name = (name[0], "long")
 					

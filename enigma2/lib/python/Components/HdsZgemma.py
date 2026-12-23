@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Tastele H8 din fotografiile proprietarului si codurile logice Linux.
+"""H8 keys from the owner's photos and Linux logical codes.
 
-Nu sunt coduri brute IR masurate. Evenimentele din fabrica se verifica
-pe cele doua aparate inainte de validarea pe hardware.
+These are not raw measured IR codes. Factory events are verified
+on both devices before hardware validation.
 """
 
 MODELE = ("zgemmah8se", "zgemmah82hplus")

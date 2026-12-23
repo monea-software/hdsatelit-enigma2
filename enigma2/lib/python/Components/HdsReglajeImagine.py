@@ -2,33 +2,33 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsReglajeImagine.py: luminozitatea, contrastul, culorile, claritatea si zgomotul imaginii pe placile FARA blocul de
-# calitate HiSilicon (/proc/msp/pq): Broadcom (Vu+ 4K, Dreambox DM900/DM920, GigaBlue), HiSilicon 3716MV430 (ZGEMMA
-# H8.2H Plus) si orice placa al carei driver are fisierele /proc/stb/vmpeg/0/pep_*. Scris de la zero pentru 0.8.0
-# (PQ2); pe placile cu /proc/msp/pq ramane ecranul cu profiluri din Components/HdsCalitateImagine.py.
+# HdsReglajeImagine.py: brightness, contrast, colors, sharpness, and image noise on boards WITHOUT the HiSilicon
+# quality block (/proc/msp/pq): Broadcom (Vu+ 4K, Dreambox DM900/DM920, GigaBlue), HiSilicon 3716MV430 (ZGEMMA
+# H8.2H Plus) and any board whose driver has /proc/stb/vmpeg/0/pep_* files. Written from scratch for 0.8.0 (PQ2);
+# on boards with /proc/msp/pq, the profile screen from Components/HdsCalitateImagine.py remains.
 #
-# O SINGURA LOGICA pentru ecranul de pe televizor (Screens/HdsCalitateImagine.HdsReglajeImagine), pagina web
-# (HdsWebControl/reglaje_imagine_web.py, la /calitate-imagine) si probele de pe PC.
+# A SINGLE LOGIC for the screen on the TV (Screens/HdsCalitateImagine.HdsReglajeImagine), web page
+# (HdsWebControl/reglaje_imagine_web.py, at /image-quality), and PC tests.
 #
-# DRIVERUL: fiecare reglaj e un fisier cu un numar in hex (de ex. 00007fff); dupa scriere, „1” in pep_apply il pune in
-# imagine. Citit pe ZGEMMA H8.2H Plus (26.11.2026): brightness, contrast, hue, saturation, sharpness = 7fff,
-# pep_apply = 00000001. Pe Viper 4K V20 (HiSilicon 3798MV200) fisierele exista dar se citesc goale: acolo nu se ofera
-# nimic de aici (are oricum /proc/msp/pq).
+# DRIVER: each setting is a file with a hex number (e.g., 00007fff); after writing, "1" in pep_apply puts it into the
+# image. Read on ZGEMMA H8.2H Plus (26.11.2026): brightness, contrast, hue, saturation, sharpness = 7fff, pep_apply
+# = 00000001. On Viper 4K V20 (HiSilicon 3798MV200) the files exist but are read as empty: nothing from here is offered
+# there (it has /proc/msp/pq anyway).
 #
-# Regulile, ca sa nu stricam imaginea pe o placa necitita la noi:
-# - un reglaj se arata numai daca fisierul lui exista SI se citeste ca numar hex (gol sau text = ascuns);
-# - valorile din fabrica sunt cele citite la prima pornire a interfetei dupa pornirea receptorului, inaintea oricarei
-#   scrieri; se pastreaza in /tmp (CALE_FABRICA), deci o repornire a interfetei nu ia drept „fabrica” ce am scris noi;
-# - la pornire si dupa schimbarea modului video se scriu NUMAI reglajele salvate altfel decat din fabrica; fara nimic
-#   salvat nu se scrie nimic, nici pep_apply;
-# - o scriere refuzata de driver lasa reglajul cum era si se spune pe ecran.
+# Rules, so as not to break the image on a board not tested by us:
+# - a setting is shown only if its file exists AND reads as a hex number (empty or text = hidden);
+# - factory values are those read at first interface boot after receiver boot, before any write;
+#   kept in /tmp (CALE_FABRICA), so an interface reboot doesn't take what we wrote as "factory";
+# - at startup and after video mode change, ONLY settings saved differently than factory are written; without anything saved,
+#   nothing is written, not even pep_apply;
+# - a write refused by the driver leaves the setting as it was and it is stated on the screen.
 #
-# Gama: reglajele „late” (luminozitate, contrast, saturatie, nuanta, claritate, contrast dinamic) au 0..ffff in
-# driver, aratate ca 0..100 (50 = mijlocul: 8000 scris, 7fff citit, ca la pornire; vezi brutDinPozitie). Reglajele
-# „mici” (blocuri, zgomotul contururilor, dungile, pielea, verde, albastru) au trepte 0..N scrise ca atare; „comutat”
-# (liniile oblice) are 0 sau 1. pep_scaler_sharpness ramane al randului „Claritatea imaginii” (AVSwitch.py).
+# Range: "wide" settings (brightness, contrast, saturation, hue, sharpness, dynamic contrast) have 0..ffff
+# in the driver, shown as 0..100 (50 = middle: 8000 written, 7fff read, as at boot; see brutDinPozitie). "Small"
+# settings (blocks, contour noise, banding, skin, green, blue) have 0..N steps written as such; "switched"
+# (oblique lines) has 0 or 1. pep_scaler_sharpness remains for the "Image sharpness" row (AVSwitch.py).
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il incarca fara receptor.
+# The file imports nothing from enigma2 on load: PC tests load it without a receiver.
 
 import json
 import os
@@ -38,8 +38,8 @@ CALE_PQ = "/proc/msp/pq"
 CALE_FABRICA = "/tmp/hds-reglaje-imagine-fabrica.json"
 FISIER_APLICA = "pep_apply"
 MAX_LAT = 0xffff
-PAS_LAT = 2            # pe televizor si in web: 0, 2, 4 ... 100
-INTARZIERE_MOD_MS = 1500   # dupa un mod video nou driverul are nevoie de putin timp pana primeste reglajele
+PAS_LAT = 2            # on TV and in web: 0, 2, 4 ... 100
+INTARZIERE_MOD_MS = 1500   # after a new video mode, the driver needs a little time until it receives the settings
 
 LAT = "lat"
 MIC = "mic"
@@ -47,7 +47,7 @@ COMUTAT = "comutat"
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -64,7 +64,7 @@ def _jurnal(text):
 	print("[HdsReglajeImagine] %s" % text)
 
 
-# (cheia, fisierul din RADACINA, fel, treapta maxima pentru MIC/COMUTAT, eticheta, descrierea)
+# (key, file in ROOT, type, max step for SMALL/SWITCHED, label, description)
 REGLAJE = (
 	("luminozitate", "pep_brightness", LAT, 0, N_("Luminozitate"),
 		N_("Cât de luminoasă e imaginea.")),
@@ -98,7 +98,7 @@ REGLAJ = dict((r[0], r) for r in REGLAJE)
 
 
 def numarHex(text):
-	"""Textul driverului (de ex. „00007fff\\n”) -> numar, sau None daca nu e un numar hex intre 0 si ffffffff."""
+	"""Driver text (e.g., "00007fff\\n") -> number, or None if it is not a hex number between 0 and ffffffff."""
 	if text is None:
 		return None
 	t = text.strip().lower()
@@ -114,7 +114,7 @@ def textHex(n):
 
 
 def pozitii(cheie):
-	"""Pozitiile aratate omului pentru reglaj: 0..100 din 2 in 2 (LAT) sau 0..N (MIC, COMUTAT)."""
+	"""Positions shown to user for setting: 0..100 from 2 in 2 (WIDE) or 0..N (SMALL, SWITCHED)."""
 	r = REGLAJ[cheie]
 	if r[2] == LAT:
 		return tuple(range(0, 101, PAS_LAT))
@@ -122,7 +122,7 @@ def pozitii(cheie):
 
 
 def textPozitie(cheie, poz, traduce=True):
-	"""Textul pozitiei; traduce=False pentru alegerile setarii (ConfigSelection le traduce la afisare)."""
+	"""Position text; translate=False for setting choices (ConfigSelection translates them on display)."""
 	t = _t if traduce else N_
 	r = REGLAJ[cheie]
 	if r[2] == COMUTAT:
@@ -133,10 +133,10 @@ def textPozitie(cheie, poz, traduce=True):
 
 
 def brutDinPozitie(cheie, poz, fabrica_brut=None):
-	"""Pozitia -> numarul scris in driver. LAT: cel mai mic numar care da exact poz la suta in driverul care imparte la
-	65536 si taie (masurat pe ZGEMMA .129: 7fff scris = 49 la suta, citit 7d70; 8000 = 50, citit 7fff, ca la pornire;
-	b333 = 70, b332 = 69); peste ffff driverul tine ffff. Pe un driver cu 16 biti adevarati e acelasi numar, cu cel mult
-	o unitate in plus. fabrica_brut ramane pentru chemarile vechi (nu schimba nimic)."""
+	"""Position -> number written in driver. WIDE: smallest number giving exact position percent in driver that divides
+	by 65536 and truncates (measured on ZGEMMA .129: 7fff written = 49 percent, read 7d70; 8000 = 50, read 7fff, as
+	at boot; b333 = 70, b332 = 69); above ffff driver keeps ffff. On a driver with 16 true bits it's the same number,
+	with at most one unit extra. fabrica_brut remains for old calls (changes nothing)."""
 	r = REGLAJ[cheie]
 	if r[2] == LAT:
 		return min(MAX_LAT, -(-int(poz) * 65536 // 100))
@@ -144,7 +144,7 @@ def brutDinPozitie(cheie, poz, fabrica_brut=None):
 
 
 def pozitieDinBrut(cheie, brut):
-	"""Numarul driverului -> cea mai apropiata pozitie aratata (7fff si 7d70 = 50 la suta din 2 in 2)."""
+	"""Driver number -> closest shown position (7fff and 7d70 = 50 percent from 2 in 2)."""
 	r = REGLAJ[cheie]
 	if r[2] == LAT:
 		p = int(brut * 100.0 / MAX_LAT + 0.5)
@@ -153,19 +153,27 @@ def pozitieDinBrut(cheie, brut):
 
 
 class Reglaje(object):
-	"""Starea placii: ce reglaje are (citite o data), valorile din fabrica, ce s-a scris acum."""
+	"""Board state: what settings it has (read once), factory values, what was written now."""
 
 	def __init__(self, radacina=RADACINA, cale_pq=CALE_PQ, cale_fabrica=CALE_FABRICA):
 		self.radacina = radacina
 		self.cale_pq = cale_pq
 		self.cale_fabrica = cale_fabrica
-		self.fabrica = {}      # cheie -> numarul driverului citit la pornire
-		self.scris = {}        # cheie -> ultimul numar scris de noi (pentru renuntare)
-		self.eroare = None     # textul ultimei scrieri refuzate, pentru ecran si web
+		self.fabrica = {}      # key -> driver number read at startup
+		self.scris = {}        # key -> last number written by us (for cancel)
+		self.eroare = None     # text of the last refused write, for screen and web
 		self._citesteFabrica()
-		self.oferit = bool(self.fabrica) and not os.path.exists(self.cale_pq)
+		self.oferit = bool(self.fabrica) and not os.path.exists(self.cale_pq) and not self._areProfiluri()
 
-	# ---- driverul
+	def _areProfiluri(self):
+		"""Quality driver without its text file but answering at /dev/hi_pq: the profile page is offered instead."""
+		try:
+			from Components.HdsProfilCuloare import numaiNodul
+		except ImportError:
+			return False
+		return numaiNodul(self.cale_pq)
+
+	# ---- driver
 
 	def cale(self, cheie):
 		return os.path.join(self.radacina, REGLAJ[cheie][1])
@@ -190,8 +198,8 @@ class Reglaje(object):
 			return False
 
 	def _citesteFabrica(self):
-		"""Valorile din fabrica: din /tmp daca interfata a mai pornit de la pornirea receptorului, altfel citite acum
-		(inaintea oricarei scrieri) si pastrate in /tmp."""
+		"""Factory values: from /tmp if the interface has started before since receiver startup, otherwise
+		read now (before any write) and kept in /tmp."""
 		pastrate = None
 		try:
 			with open(self.cale_fabrica) as f:
@@ -203,11 +211,11 @@ class Reglaje(object):
 				continue
 			acum = self.citeste(cheie)
 			if acum is None:
-				continue   # gol sau text: driverul nu-l lucreaza, nu se arata
+				continue   # empty or text: driver does not process it, not shown
 			r = REGLAJ[cheie]
 			if acum > (MAX_LAT if r[2] == LAT else r[3]):
 				_jurnal("%s: %s e peste gama cunoscuta, nu se arata" % (r[1], hex(acum)))
-				continue   # alta gama decat cea stiuta: mai bine ascuns decat scris gresit
+				continue   # range other than the known one: better hidden than written incorrectly
 			if isinstance(pastrate, dict) and isinstance(pastrate.get(cheie), int):
 				self.fabrica[cheie] = pastrate[cheie]
 			else:
@@ -220,15 +228,15 @@ class Reglaje(object):
 				_jurnal("valorile din fabrica nu s-au pastrat: %s" % e)
 
 	def chei(self):
-		"""Reglajele placii, in ordinea din REGLAJE."""
+		"""Board settings, in the order from SETTINGS."""
 		return [c for c in CHEI if c in self.fabrica]
 
 	def pozitieFabrica(self, cheie):
 		return pozitieDinBrut(cheie, self.fabrica[cheie])
 
 	def scrie(self, valori):
-		"""valori: {cheie: pozitie}. Scrie numerele, apoi o data pep_apply. Intoarce True daca driverul le-a primit pe
-		toate; un refuz lasa self.eroare."""
+		"""values: {key: position}. Writes the numbers, then pep_apply once. Returns True if the driver received them
+		all; a refusal leaves self.error."""
 		scrise = False
 		bine = True
 		self.eroare = None
@@ -264,11 +272,11 @@ def disponibil():
 	return reglaje().oferit
 
 
-# ---------------------------------------------------------------- setarile
+# ---------------------------------------------------------------- settings
 
 def initConfig():
-	"""config.hds_reglaje.<cheie>: pozitia, cu valoarea din fabrica a placii drept implicita (deci in fisierul de
-	setari ajung numai reglajele schimbate). Numai pentru reglajele placii; a doua chemare nu mai face nimic."""
+	"""config.hds_reglaje.<key>: position, with the board's factory value as default (so only changed
+	settings end up in the settings file). Only for board settings; the second call does nothing."""
 	from Components.config import config, ConfigSubsection, ConfigSelection
 	r = reglaje()
 	try:
@@ -290,7 +298,7 @@ def element(cheie):
 
 
 def valori(salvate=False):
-	"""{cheie: pozitie}: cele din ecran (value) sau cele salvate."""
+	"""{key: position}: those from the screen (value) or those saved."""
 	rez = {}
 	for cheie in reglaje().chei():
 		e = element(cheie)
@@ -300,17 +308,17 @@ def valori(salvate=False):
 
 
 def schimbate():
-	"""{cheie: pozitie} numai pentru reglajele salvate altfel decat din fabrica."""
+	"""{key: position} only for settings saved other than factory defaults."""
 	r = reglaje()
 	return dict((c, p) for c, p in valori(salvate=True).items() if p != r.pozitieFabrica(c))
 
 
 def incearca(cheie=None, poz=None):
-	"""Previzualizarea: reglajul (sau toate cele din ecran) scrise pe loc, nesalvate."""
+	"""Preview: setting (or all on screen) written on the fly, not saved."""
 	if cheie is not None:
 		element(cheie).value = str(poz)
 		return reglaje().scrie({cheie: int(poz)})
-	# toate randurile din ecran sau din web: numai cele mutate de la fabrica sau scrise deja de noi
+	# All rows on screen or web: only those moved from factory or already written by us.
 	r = reglaje()
 	return r.scrie(dict((c, p) for c, p in valori().items() if c in r.scris or p != r.pozitieFabrica(c)))
 
@@ -325,7 +333,7 @@ def salveaza():
 
 
 def anuleaza():
-	"""Pune la loc ce e salvat: ecranul revine la valorile salvate si driverul primeste numai ce am scris altfel."""
+	"""Restore saved: screen reverts to saved values and driver receives only what we wrote differently."""
 	r = reglaje()
 	salvate = valori(salvate=True)
 	for cheie in r.chei():
@@ -337,7 +345,7 @@ def anuleaza():
 
 
 def implicite(salveaza_acum=True):
-	"""Valorile din fabrica: in ecran, salvate si scrise in driver (numai cele schimbate de noi)."""
+	"""Factory values: on screen, saved and written to driver (only those changed by us)."""
 	r = reglaje()
 	for cheie in r.chei():
 		element(cheie).value = str(r.pozitieFabrica(cheie))
@@ -353,7 +361,7 @@ def implicite(salveaza_acum=True):
 
 
 def aplicaSalvate():
-	"""La pornire si dupa un mod video nou: numai reglajele salvate altfel decat din fabrica."""
+	"""At boot and after a new video mode: only settings saved other than factory defaults."""
 	if not disponibil():
 		return False
 	s = schimbate()
@@ -365,7 +373,7 @@ def aplicaSalvate():
 
 
 def dupaModVideo():
-	"""Chemat din VideoOutput.apply dupa un mod video primit de driver: reglajele se pun iar, dupa INTARZIERE_MOD_MS."""
+	"""Called from VideoOutput.apply after a video mode received by driver: settings are applied again, after INTARZIERE_MOD_MS."""
 	if _STARE["reglaje"] is None or not _STARE["reglaje"].oferit:
 		return
 	try:
@@ -385,7 +393,7 @@ def dupaModVideo():
 
 
 def _publicaPornirea(r):
-	"""La pornirea interfetei: citirea placii (inaintea oricarei scrieri), SystemInfo, setarile, reglajele salvate."""
+	"""At interface startup: reading the board (before any write), SystemInfo, settings, saved settings."""
 	_STARE["reglaje"] = r
 	try:
 		from Components.SystemInfo import SystemInfo
@@ -404,8 +412,20 @@ def _publicaPornirea(r):
 	return r
 
 
+def citestePlaca():
+	"""MNV1812A: the board read in the boot stage, before the interface (nothing waits for it there), so the menu row
+	(SystemInfo["HdsReglajeImagine"]) is known before the submenus are built; porneste() then publishes the rest from
+	this read, without a second one. While the read on the thread runs (porneste already called), nothing is done."""
+	if _STARE["reglaje"] is None and _STARE["citire"]:
+		return None
+	r = reglaje()
+	from Components.SystemInfo import SystemInfo
+	SystemInfo["HdsReglajeImagine"] = r.oferit
+	return r
+
+
 def porneste():
-	"""Citirea initiala a nodurilor driverului nu tine firul interfetei."""
+	"""Initial reading of driver nodes does not hold the interface thread."""
 	if _STARE["reglaje"] is not None:
 		return _publicaPornirea(_STARE["reglaje"])
 	if _STARE["citire"]:
@@ -445,7 +465,7 @@ def porneste():
 	return provizoriu
 
 
-# randurile ecranului pentru „Caută setări” (Components/HdsCautaSetari.inregistreaza): textul, setarea, cuvinte
+# Screen rows for "Search settings" (Components/HdsCautaSetari.register): text, setting, words.
 RANDURI_CAUTARE = (
 	(N_("Luminozitate"), "", ""),
 	(N_("Contrast"), "", ""),

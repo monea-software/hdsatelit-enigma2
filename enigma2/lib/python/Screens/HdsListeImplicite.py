@@ -2,18 +2,18 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsListeImplicite.py: ecranul „Liste implicite de canale” (Meniu > Scanare, modul avansat; data/menu.xml,
-# entryID default_lists). Înainte intrarea deschidea direct asistentul vechi (Screens/ScanSetup.DefaultSatLists), care
-# pe o imagine fără pachete de liste arăta o fereastră goală, fără titlu, cu un singur rând.
+# HdsListeImplicite.py: "Default channel lists" screen (Menu > Scanning, advanced mode; data/menu.xml, entryID
+# default_lists). Previously, the entry opened the old wizard directly (Screens/ScanSetup.DefaultSatLists), which on
+# an image without list packages showed an empty window, without a title, with a single row.
 #
-# Acum ecranul are titlul intrării din meniu și, pe rânduri (numai săgețile și OK), ce se poate face: scanarea pe
-# satelit, prin cablu sau terestru (numai pentru tunerele pe care le are receptorul) și importul dintr-o copie de pe
-# stick. Dacă imaginea are pachete de liste (fișiere .info cu eticheta „services” în /usr/share/enigma2/defaults, cele
-# pe care le caută asistentul vechi), primul rând deschide asistentul vechi. Căutarea pachetelor citește numai
-# fișierele .info mici, fără mount (asistentul vechi încerca la deschidere un mount pe /dev/mtdblock6).
+# Now the screen has the menu entry title and, in rows (arrows and OK only), what can be done: satellite,
+# cable, or terrestrial scanning (only for tuners the receiver has) and import from a USB copy. If the
+# image has list packages (.info files with "services" label in /usr/share/enigma2/defaults, those the
+# old wizard looks for), the first row opens the old wizard. Package search reads only small .info
+# files, without mount (the old wizard attempted a mount on /dev/mtdblock6 at opening).
 #
-# Aceleași rânduri și texte le folosește pagina web /lists-defaults (HdsWebControl/scanare_liste_web.py), prin
-# funcțiile de modul de mai jos, care nu cer ecran.
+# The same rows and texts are used by the /lists-defaults web page (HdsWebControl/scanare_liste_web.py), via the module
+# functions below, which do not require a screen.
 
 import os
 import re
@@ -23,9 +23,9 @@ from Screens.Screen import Screen
 DOSAR_LISTE = "/usr/share/enigma2/defaults"
 TIPAR_LISTE = re.compile(r"<tag\s+type\s*=\s*[\"']services[\"']")
 MARIME_INFO = 64 * 1024
-# (cheia, tipul de tuner cerut sau None, modulul și clasa ecranului, felul dat ecranului, pagina web)
+# (key, required tuner type or None, screen module and class, type given to the screen, web page)
 ACTIUNI = (
-	# listele gata facute ale autorilor cunoscuti, descarcate de pe internet (Components/HdsListeInternet.py)
+	# ready-made lists from known authors, downloaded from the internet (Components/HdsListeInternet.py)
 	("internet", "DVB-S", "Screens.HdsListeInternet", "HdsListeInternet", None, "/lists-internet"),
 	("satelit", "DVB-S", "Screens.ScanerSatelit", "ScanerSatelit", "satelit", "/scan/satelit/satelit"),
 	("cablu", "DVB-C", "Screens.ScanerCablu", "ScanerCablu", "operator", "/scan/cablu/operator"),
@@ -42,7 +42,7 @@ def _t(text):
 
 
 def are_liste(dosar=DOSAR_LISTE, adancime=3):
-	"""True dacă imaginea are pachete de liste de canale (ce ar arăta asistentul vechi)."""
+	"""True if the image has channel list packages (what the old wizard would show)."""
 	baza = dosar.rstrip(os.sep).count(os.sep)
 	for radacina, dosare, fisiere in os.walk(dosar):
 		if radacina.count(os.sep) - baza >= adancime:
@@ -60,7 +60,7 @@ def are_liste(dosar=DOSAR_LISTE, adancime=3):
 
 
 def texte_actiune(cheie):
-	"""(textul rândului, explicația lui)."""
+	"""(row text, its explanation)."""
 	return {
 		"pachete": (_t("Instalează listele din imagine"),
 			_t("Deschide asistentul listelor gata făcute din imagine.")),
@@ -85,8 +85,8 @@ def text_intro(cu_liste):
 
 
 def actiuni(are_tuner, cu_liste=False):
-	"""Rândurile: [{"cheie", "text", "explicatie", "web"}]; scanările numai pentru tunerele pe care le are receptorul
-	(are_tuner(tip) -> bool), importul mereu."""
+	"""Rows: [{"key", "text", "explanation", "web"}]; scans only for tuners the receiver has
+	(are_tuner(type) -> bool), import always."""
 	rez = []
 	if cu_liste:
 		text, explicatie = texte_actiune("pachete")
@@ -112,7 +112,7 @@ def _nimic():
 
 
 class HdsListeImplicite(Screen):
-	"""Rândurile din actiuni(); OK sau Verde deschide ecranul rândului luminat."""
+	"""Rows from actions(); OK or Green opens the highlighted row screen."""
 
 	def __init__(self, session):
 		Screen.__init__(self, session)
@@ -131,7 +131,7 @@ class HdsListeImplicite(Screen):
 		self["stare"] = Label(_t("Alege cu săgețile și apasă OK."))
 		self["key_red"] = StaticText(_t("Înapoi"))
 		self["key_green"] = StaticText(_t("Deschide"))
-		# tastele nefolosite rămân goale (skinul de rezervă le cere pe toate patru, fără text nu se văd)
+		# unused keys remain empty (the fallback skin requires all four, without text they are not visible)
 		self["key_yellow"] = StaticText("")
 		self["key_blue"] = StaticText("")
 		actiuni_taste = {
@@ -148,10 +148,10 @@ class HdsListeImplicite(Screen):
 		}
 		actiuni_taste.update((nume, _nimic) for nume in TASTE_RIDICATE)
 		self["actions"] = ActionMap(["OkCancelActions", "ColorActions", "DirectionActions"], actiuni_taste, -1)
-		# titlul intrării din meniu (data/menu.xml, default_lists): duce și la cablu, terestru și import, nu numai la
-		# sateliți
+		# menu entry title (data/menu.xml, default_lists): leads to cable, terrestrial, and import as well, not just
+		# satellites
 		self.setTitle(_t("Liste implicite de canale"))
-		# rândul luminat se știe abia după ce lista e desenată
+		# highlighted row is known only after the list is drawn
 		self.onLayoutFinish.append(self._arataExplicatia)
 
 	def _cheie(self):
@@ -162,7 +162,7 @@ class HdsListeImplicite(Screen):
 		cheie = self._cheie()
 		explicatie = texte_actiune(cheie)[1] if cheie else ""
 		self["preview"].setText(text_intro(self.cu_liste) + ("\n\n" + explicatie if explicatie else ""))
-		# cu fonturile mărite (Mărimea textului peste 100 %) textul care nu mai încape se scrie mai mic
+		# with enlarged fonts (Text size over 100 %) the text that no longer fits is written smaller
 		from Screens.ScanerCablu import potriveste_textul
 		for nume in ("preview", "stare"):
 			potriveste_textul(self[nume], *self._fonturi[nume])

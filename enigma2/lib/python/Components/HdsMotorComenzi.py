@@ -2,27 +2,27 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsMotorComenzi.py - comenzile DiSEqC 1.2 ale motorului de antena, intr-un singur loc.
+# HdsMotorComenzi.py - antenna motor DiSEqC 1.2 commands, in one place.
 #
-# Ecranul „Rotirea antenei" (Screens/HdsDishMotor.py) si pagina web cheama aceleasi functii, cu aceleasi intrebari si
-# aceleasi plafoane de timp. Nicio comanda nu ocoleste modulul. Toate functiile publice se intorc imediat; asteptarile
-# (tonul oprit, tensiunea, mersul motorului) se fac numai cu eTimer, fara sleep si fara bucle: bucla principala nu sta
-# niciodata (paznicul hds-watchdog opreste enigma2 dupa 60 s de tacere).
+# "Antenna rotation" screen (Screens/HdsDishMotor.py) and web page call the same functions, with the same questions
+# and the same time limits. No command bypasses the module. All public functions return immediately; waiting
+# (tone off, voltage, motor movement) is done only with eTimer, without sleep and without loops: the main loop
+# never stops (hds-watchdog stops enigma2 after 60 s of silence).
 #
-# Octetii vin din Components/DishMath.py (specificatia Eutelsat DiSEqC 1.2), trimisi numai daca trec de
-# DishMath.isAllowed; cu lacatul de proba /etc/enigma2/hds-fara-motor trec numai oprirea si pornirea limitelor.
+# Bytes come from Components/DishMath.py (Eutelsat DiSEqC 1.2 specification), sent only if they
+# pass DishMath.isAllowed; with the /etc/enigma2/hds-fara-motor test lock only limit stop and start pass.
 #
-# Siguranta, pe scurt:
-#   - orice miscare are plafon de timp; la plafon se trimite oprirea (E0 31 60 de doua ori, la 50 ms, ca sec.cpp:764-767);
-#   - cat se misca motorul, orice comanda noua doar il opreste (in afara de inca un pas in aceeasi directie);
-#   - nicio comanda a noastra cat ruleaza o secventa a nucleului pe tunerul nostru (revizia M1): dupa fiecare acord al
-#     nostru asteptam sa nu mai fie „TUNING", cel mult ASTEPTARE_SECVENTA_S;
-#   - oprirea unei miscari pornite de nucleu („Mergi la satelit"): intai acordul de referinta (golește secventa cu 6E,
-#     frontend.cpp:2441), apoi tonul oprit si oprirea dubla;
-#   - cu limitele oprite nu pleaca nicio comanda „mergi la" (revizia M2), iar miscarea continua merge cel mult 10 s;
-#     semnul /etc/enigma2/hds-motor-limite-oprite le porneste la prima folosire daca enigma2 a cazut intre timp (M3);
-#   - la iesirea din ecran, la standby, la cedarea tunerului si la orice eroare: oprirea, limitele pornite, programul
-#     la loc.
+# Safety, in short:
+#   - every movement has a time limit; at the limit, stop is sent (E0 31 60 twice, at 50 ms, like sec.cpp:764-767);
+#   - while the motor is moving, any new command just stops it (except for another step in the same direction);
+#   - no command of ours while a kernel sequence runs on our tuner (revision M1): after each tune of ours
+#     we wait for no more "TUNING", at most ASTEPTARE_SECVENTA_S;
+#   - stopping a movement started by the kernel ("Go to satellite"): first reference tune (clears sequence with 6E,
+#     frontend.cpp:2441), then tone off and double stop;
+#   - with limits disabled, no "go to" command leaves (revision M2), and continuous movement lasts at most 10 s; the
+#     /etc/enigma2/hds-motor-limite-oprite flag enables them at first use if enigma2 crashed in the meantime (M3);
+#   - on screen exit, at standby, on tuner release, and on any error: stop, limits enabled, program
+#     back.
 import json
 import os
 import sys
@@ -32,38 +32,38 @@ import threading
 from Components import DishMath
 try:
 	from Components import HdsGrade
-except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+except ImportError:  # on PC, in tests, Components is actually the module folder.
 	import HdsGrade
 from Components import HdsMotorTuner as T
 from Components import HdsSemnalDetalii as SignalDetails
 
-# marimile pasului (Sus / Jos in ecran)
+# step sizes (Up / Down in screen)
 PASI = (1, 2, 5, 10, 20)
-# plafoanele (se ajusteaza dupa proba pe motor)
+# limits (adjusted after motor test)
 PAS_BAZA_S = 1.5
 PAS_PE_PAS_S = 0.3
 PAS_MAX_S = 10.0
 CONTINUU_S = 30
 CONTINUU_FARA_LIMITE_S = 10
 POZITIE_MAX_S = 180
-# cat mai asteptam peste timpul maxim calculat de nucleu la „Mergi la satelit" (sec.cpp:857-863)
+# how much we wait beyond the maximum time calculated by the kernel for "Go to satellite" (sec.cpp:857-863)
 NUCLEU_REZERVA_S = 8
-# cel mai mult cat asteptam ca secventa nucleului de dupa un acord al nostru (fara comanda de motor) sa treaca de
-# tensiune si ton: cu valorile din config.sec (NimManager.py:1003-1064) e sub 1 s fara comutatoare DiSEqC
+# maximum we wait for the kernel sequence after our tune (without motor command) to pass voltage and tone:
+# with values from config.sec (NimManager.py:1003-1064) it is under 1 s without DiSEqC switches
 ASTEPTARE_SECVENTA_S = 1.5
-# intervalul dintre cele doua opriri (sec.cpp:766)
+# interval between the two stops (sec.cpp:766)
 INTRE_OPRIRI_MS = 50
-# pauza dintre doua mesaje DiSEqC trimise de noi unul dupa altul (66 apoi 6A 00)
+# pause between two DiSEqC messages sent by us one after another (66 then 6A 00)
 INTRE_MESAJE_MS = 120
-# pagina web: paza miscarii continue si tunerul dat inapoi cand pagina tace
+# web page: continuous movement guard and tuner returned when page is silent
 WEB_MENTINE_S = 5
 WEB_LIBER_S = 120
-# inregistrarile: refuz sub un minut, avertisment sub 10 minute, oprire la un minut inainte
+# recordings: refusal under one minute, warning under 10 minutes, stop one minute before
 INREGISTRARE_REFUZ_S = 60
 INREGISTRARE_AVERTISMENT_S = 600
-# cat asteptam, la luarea tunerului, o miscare a nucleului inceputa inainte (un zap chiar atunci)
+# how long we wait, when taking the tuner, for a kernel movement started before (a zap right then)
 ASTEPTARE_NUCLEU_PAS_MS = 500
-# cati sateliti incercam ca referinta cand nucleul refuza acordul (de pilda banda C printr-un LNB universal)
+# how many satellites we try as reference when the kernel refuses the tune (e.g., C-band via universal LNB)
 REFERINTA_INCERCARI = 10
 FISIER_LIMITE_OPRITE = "/etc/enigma2/hds-motor-limite-oprite"
 
@@ -71,7 +71,7 @@ _unic = None
 
 
 def comenzi():
-	"""obiectul unic al procesului (creat la prima cerere)"""
+	"""unique process object (created at first request)"""
 	global _unic
 	if _unic is None:
 		_unic = ComenziMotor()
@@ -87,7 +87,7 @@ def unghiManualPermis():
 
 
 def _cfg(nume, implicit):
-	"""o intarziere din config.sec (aceleasi valori ca nucleul, NimManager.py:1003-1064)"""
+	"""a delay from config.sec (same values as kernel, NimManager.py:1003-1064)"""
 	try:
 		from Components.config import config
 		return int(getattr(config.sec, nume).value)
@@ -96,8 +96,8 @@ def _cfg(nume, implicit):
 
 
 def gradeScurt(orbital):
-	"""19,2°E / 5,0°V din pozitia nucleului (0..3599), in limba meniului („5.0°W" in engleza, Components/HdsGrade.py);
-	numai pentru afisaj"""
+	"""19.2°E / 5.0°W from kernel position (0..3599), in menu language ("5.0°W" in English, Components/HdsGrade.py);
+	for display only"""
 	if orbital is None or orbital < 0:
 		return ""
 	return HdsGrade.pozitie(DishMath.orbitalToDegrees(orbital))
@@ -123,21 +123,21 @@ def _stergeSemn(cale):
 
 
 def N_(text):
-	"""marcaj pentru xgettext (--keyword=N_), fara efect; textul se traduce la folosire"""
+	"""marker for xgettext (--keyword=N_), no effect; text is translated at use"""
 	return text
 
 
-# ------------------------------------------------------------------ ce a trimis receptorul despre limite
+# ------------------------------------------------------------------ what the receiver sent about limits
 #
-# Motorul DiSEqC 1.2 nu raspunde (comenzile merg intr-un singur sens, limitele stau in motor), deci starea limitelor nu
-# se poate citi din el. Receptorul tine minte ce a trimis el: ultima comanda despre limite (cu ora si, la pornirile
-# singure, de ce) si cand a pus limita de est si pe cea de vest (cu pozitia antenei, cand o stie). Fisierul se scrie
-# numai la o comanda de limite (rar), in .nou si apoi os.replace; se citeste o data, la prima cerere.
+# Motor DiSEqC 1.2 does not respond (commands go in one direction, limits stay in the motor), so the limit state cannot be
+# read from it. The receiver remembers what it sent: the last command about limits (with time and, at individual
+# startups, why) and when it set the east and west limit (with antenna position, when it knows it). The file is written
+# only on a limit command (rarely), in .nou and then os.replace; it is read once, at the first request.
 FISIER_LIMITE = "/etc/enigma2/hds-motor-limite.json"
-# sub ora asta (1.1.2020) ceasul receptorului nu e potrivit inca: ora nu se tine minte
+# below this time (1.1.2020) the receiver clock is not set yet: time is not stored
 ORA_VALIDA_DE_LA = 1577836800
-# comenzile tinute minte; toate in afara de limite_oprite lasa limitele pornite (memorarea si limitele de est/vest le
-# pornesc: specificatia DiSEqC 1.2 si 6A 00 trimis de noi dupa ele)
+# commands remembered; all except limite_oprite leave limits enabled (memorization and east/west limits enable
+# them: specification DiSEqC 1.2 and 6A 00 sent by us after them)
 COMENZI_LIMITE = ("limite_pornite", "limite_oprite", "limita_est", "limita_vest", "memoreaza")
 CAUZE_LIMITE = ("", "iesire", "ramase_oprite", "cedare")
 _COMANDA_TEXT = {
@@ -198,18 +198,18 @@ def _citesteLimite():
 
 
 def limiteCitite():
-	"""Istoricul complet pentru comenzi; nu publica un dictionar provizoriu cat citeste."""
+	"""Full history for commands; does not publish a temporary dictionary while reading."""
 	global _limite
 	if _limite is None:
 		date = _citesteLimite()
-		# O alta citire poate fi gata deja, iar o comanda sa fi actualizat istoricul intre timp.
+		# Another read might be ready already, and a command might have updated the history in the meantime.
 		if _limite is None:
 			_limite = date
 	return _limite
 
 
 def _limitePentruInfo():
-	"""Indicatorul nu asteapta prima citire de pe disc; comenzile folosesc limiteCitite."""
+	"""The indicator does not wait for the first disk read; commands use limiteCitite."""
 	global _limiteInCurs
 	if _limite is not None:
 		return _limite
@@ -251,8 +251,8 @@ def _scrieLimite():
 
 
 def noteazaLimite(slot, comanda, cauza="", orbital=None):
-	"""o comanda de limite care a plecat spre motor; `orbital` = pozitia antenei cand se pune o limita (None =
-	nestiuta). Intoarce True daca s-a scris pe disc. O eroare de aici nu ajunge la comanda."""
+	"""a limit command that left for the motor; `orbital` = antenna position when a limit is set (None =
+	unknown). Returns True if written to disk. An error here does not reach the command."""
 	if comanda not in COMENZI_LIMITE:
 		return False
 	try:
@@ -274,7 +274,7 @@ _semnLimiteCitit = {"cale": None, "cand": None, "valoare": None, "ocupat": False
 
 
 def _semnLimiteInfo():
-	# Numai indicatorul foloseste aceasta fotografie. Paza comenzilor citeste semnul direct.
+	# Only the indicator uses this photo. Command guard reads the flag directly.
 	cale = FISIER_LIMITE_OPRITE
 	if threading.current_thread() is not threading.main_thread():
 		return os.path.exists(cale)
@@ -301,13 +301,13 @@ def _semnLimiteInfo():
 
 
 def limiteInfo(slot=None, stare="necunoscut"):
-	"""Ce stie receptorul despre limitele motorului de pe `slot` (None sau -1: motorul cu cea mai noua comanda tinuta
-	minte). `stare` = starea din pornirea asta a interfetei (ComenziMotor.limite); cand e „necunoscut”, starea vine din
-	ultima comanda tinuta minte. Intoarce {"stare", "ultima", "cauza", "ora", "est", "vest"}; est/vest = {ora, orbital}
-	sau None (nepuse de acest receptor)."""
+	"""What the receiver knows about the motor limits on `slot` (None or -1: the motor with the newest remembered
+	command). `stare` = status from this interface startup (ComenziMotor.limits); when "unknown", the status comes from
+	the last remembered command. Returns {"status", "last", "cause", "time", "east", "west"}; east/west = {time, orbital}
+	or None (not set by this receiver)."""
 	toate = _limitePentruInfo()
 	if slot is not None and slot >= 0:
-		# numai motorul acestui tuner: limitele altui motor nu sunt ale lui
+		# only this tuner's motor: another motor's limits are not its own
 		r = toate.get(str(slot))
 	else:
 		r = max(toate.values(), key=lambda v: (v.get("ultima") or {}).get("ora") or 0) if toate else None
@@ -316,7 +316,7 @@ def limiteInfo(slot=None, stare="necunoscut"):
 	if stare not in ("pornite", "oprite"):
 		semn = _semnLimiteInfo()
 		if semn is True:
-			# semnul M3 se scrie inaintea comenzii 63, jurnalul dupa ea: o cadere intre ele lasa limitele oprite
+			# M3 flag is written before command 63, log after it: a crash between them leaves limits disabled
 			stare = "oprite"
 		elif semn is False and u.get("comanda"):
 			stare = "oprite" if u["comanda"] == "limite_oprite" else "pornite"
@@ -325,15 +325,15 @@ def limiteInfo(slot=None, stare="necunoscut"):
 
 
 def oraText(ora):
-	"""zi.luna.an ora:min (ziua, luna, anul, ora locala); fara ora potrivita (ceasul receptorului nepus atunci): „ora necunoscută”"""
+	"""dd.mm.yyyy hh:mm (day, month, year, local time); without set time (receiver clock not set then): "unknown time\""""
 	if not ora:
 		return _("ora necunoscută")
 	return time.strftime("%d.%m.%Y %H:%M", time.localtime(ora))
 
 
 def limiteTexte(info):
-	"""Textele limitelor, aceleasi pe televizor si in web: {"scurt" (banda de pe televizor), "stare", "est", "vest",
-	"nota"}."""
+	"""Limit texts, same on TV and web: {"short" (band on TV), "status", "east", "west",
+	"note"}."""
 	comanda = _(_COMANDA_TEXT[info["ultima"]]) if info["ultima"] in _COMANDA_TEXT else ""
 	if comanda and info["cauza"] in _CAUZA_TEXT:
 		comanda = "%s (%s)" % (comanda, _(_CAUZA_TEXT[info["cauza"]]))
@@ -354,7 +354,7 @@ def limiteTexte(info):
 		stare = _("Limitele: nu se știe. Acest receptor nu a trimis încă nicio comandă despre limite.")
 	rez = {"scurt": scurt, "stare": stare,
 		"nota": _("Motorul nu poate spune receptorului dacă limitele sunt pornite: aici e ce a trimis acest receptor.")}
-	# randurile scurte de pe televizor (fereastra „Limite”): Est: pusă <zi.luna.an ora:min>, antena pe 30,0°E
+	# short rows on TV ("Limits" window): East: set <dd.mm.yyyy hh:mm>, antenna at 30.0°E
 	for parte, eticheta in (("est", N_("Est: %s")), ("vest", N_("Vest: %s"))):
 		p = info.get(parte)
 		if not p:
@@ -377,6 +377,21 @@ def limiteTexte(info):
 		else:
 			rez[parte] = _(cu) % oraText(p.get("ora"))
 	return rez
+
+
+def satelitiAliniere(slot):
+	"""Suggest the strongest previously received USALS position. Never move on a suggestion."""
+	from Components import HdsLocul, HdsIstoricSemnal
+	sats = [(o, name) for o, name in T.satelitiPrimiti(slot) if HdsLocul.cereLoc(slot, o)]
+	history = HdsIstoricSemnal.istoric()
+	best, score = None, (-1, -1, -1)
+	for orbital, name in sats:
+		entry = history.pozitie(orbital)
+		if entry and (entry[3] >= 0 or entry[4] >= 0):
+			quality = (entry[3], entry[4], entry[1])
+			if quality > score:
+				best, score = orbital, quality
+	return sats, best
 
 
 class ComenziMotor(object):
@@ -421,28 +436,28 @@ class ComenziMotor(object):
 		self._masca_legata = None
 		self._standby_legat = False
 		self._asteptare_pana = 0.0
-		# programul oprit de noi, ramas fara stapan dupa o cedare si paza lui
+		# program stopped by us, left ownerless after a release and its guard
 		self._program_datorat = None
 		self._t_datorat = None
-		# urma motorului: cine a cerut comanda de acum si ce ("ecran"/"web", actiunea), spus nucleului chiar inaintea
-		# fiecarei comenzi (_anunta); _ce_oprire = de ce pleaca oprirea (o tasta, plafonul, pagina tacuta, eliberarea)
+		# motor trace: who requested the current command and what ("screen"/"web", action), told to kernel right
+		# before each command (_announce); _what_stop = why the stop leaves (a key, limit, silent page, release)
 		self._cerere = None
 		self._ce_oprire = "oprire"
-		# reglajul fin automat (Components/HdsMotorReglajFin.py, tasta 5): cautarea in curs, textul ei (progresul sau
-		# rezultatul, tinut pana la urmatoarea comanda) si acordurile reusite, dupa care cautarea stie ca un pas s-a
-		# terminat cu acordul de referinta la loc
+		# automatic fine tuning (Components/HdsMotorReglajFin.py, key 5): search in progress, its text (progress
+		# or result, kept until next command) and successful tunes, after which the search knows a step
+		# finished with the reference tune back
 		self._reglaj = None
 		self.reglaj_text = ""
 		self.reglaj_eroare = False
-		# pana la ANT0712A: intrebarea de la sfarsitul unei cautari reusite; acum pozitia se memoreaza singura
-		# (_memoreazaDupaReglaj), iar cheia ramane mereu None pentru ecranele si paginile vechi
+		# Only an improved result in opt-in mode can offer a numbered store action.
 		self.reglaj_propune = None
 		self._propuneri = 0
 		self._reper_apoi = None
+		self._aliniere = None
 		self._acorduri_reusite = 0
 		self._leagaStandby()
 
-	# ------------------------------------------------------------------ mesaje si stare
+	# ------------------------------------------------------------------ messages and status
 
 	def _spune(self, text, eroare=False):
 		self.mesaj = text
@@ -458,7 +473,7 @@ class ComenziMotor(object):
 		return self.stare in ("pregatire", "trimite", "oprire", "eliberare")
 
 	def alegeSlot(self, slot):
-		"""tunerul cu motor ales (cand sunt mai multe); numai cat nu e luat"""
+		"""tuner with chosen motor (when there are several); only while not taken"""
 		if self.tuner is not None:
 			return False
 		if slot in [s for s, _n in T.tunereCuMotor()]:
@@ -478,7 +493,7 @@ class ComenziMotor(object):
 	# ------------------------------------------------------------------ cronometre
 
 	def _dupaMs(self, ms, functie):
-		"""urmatorul pas al secventei, pe un singur eTimer"""
+		"""next step of the sequence, on a single eTimer"""
 		self._dupa = functie
 		if self._t_secv is None:
 			self._t_secv = T.cronometru(self._bateSecv)
@@ -489,13 +504,20 @@ class ComenziMotor(object):
 		if functie is not None:
 			self._sigur(functie)
 
+	def _anuleazaNit(self):
+		proba = getattr(self, "_nit", None)
+		if proba is not None:
+			self._nit = None
+			proba.anuleaza()
+
 	def _anuleazaSecv(self):
+		self._anuleazaNit()
 		self._dupa = None
 		if self._t_secv is not None:
 			self._t_secv.stop()
 
 	def _sigur(self, functie):
-		"""orice exceptie din secventa: oprirea incercata, textul pe ecran, nimic iesit din modul"""
+		"""any exception in the sequence: stop attempted, text on screen, nothing exited from mode"""
 		try:
 			functie()
 		except Exception as e:
@@ -515,10 +537,11 @@ class ComenziMotor(object):
 		self._anuleazaReacord()
 
 	def _anuleazaReacord(self):
+		self._tinta_reacord = None
 		if self._t_reacord is not None:
 			self._t_reacord.stop()
 
-	# ------------------------------------------------------------------ frontendul
+	# ------------------------------------------------------------------ frontend
 
 	def _fe(self):
 		return self.tuner.frontend if self.tuner is not None else None
@@ -528,8 +551,8 @@ class ComenziMotor(object):
 		self._fe().setTone(iDVBFrontend.toneOff)
 
 	def _tensiuneaMotorului(self):
-		"""18 V cand nucleul roteste motorul acestui tuner pe 18 V (fara masurarea curentului, fara
-		Unicable; lib/dvb/hdsrotire.h), altfel 13 V, ca ramura cu masurare si ca o imagine fara functia hdsRotireLa18V"""
+		"""18 V when kernel rotates this tuner's motor on 18 V (without current measurement, without Unicable;
+		lib/dvb/hdsrotire.h), otherwise 13 V, like branch with measurement and like an image without hdsRotireLa18V function"""
 		from enigma import iDVBFrontend
 		try:
 			if int(T.controlSec().hdsRotireLa18V(self.slot)) == 1:
@@ -542,14 +565,14 @@ class ComenziMotor(object):
 		self._fe().setVoltage(self._tensiuneaMotorului())
 
 	def _anunta(self, ce=None):
-		"""Urma motorului (lib/dvb/hdsurmamotor.cpp): nucleul afla cine cere comanda care pleaca acum, "<cine>: motor
-		<actiune>" (cine = ecran sau web, cel care a cerut-o; actiunea data sau cea ceruta ultima data)."""
+		"""Motor trace (lib/dvb/hdsurmamotor.cpp): kernel finds out who requests the command leaving now, "<who>:
+		motor <action>" (who = screen or web, the one who requested it; action given or last requested)."""
 		stapan, cerut = self._cerere or (None, "comanda")
 		T.anuntaCererea("%s: motor %s" % (stapan or self.stapan or "ecran", ce or cerut))
 
 	def _trimiteOcteti(self, octeti, ce=None):
-		"""un mesaj DiSEqC; intoarce 0 daca driverul l-a primit. `ce` = actiunea spusa urmei motorului (implicit cea
-		ceruta, _cerere)"""
+		"""a DiSEqC message; returns 0 if driver received it. `what` = action told to motor trace (default is the requested
+		one, _request)"""
 		if not DishMath.isAllowed(octeti):
 			T.jurnal("comanda refuzata de paza: %s" % DishMath.toHex(octeti))
 			return -1000
@@ -569,7 +592,7 @@ class ComenziMotor(object):
 		return rez
 
 	def _nucleulLucreaza(self):
-		"""True cat e posibil sa ruleze inca secventa nucleului pornita de un acord al nostru (revizia M1)"""
+		"""True while it is possible the kernel sequence started by one of our tunes is still running (revision M1)"""
 		if T.acum() >= self._nucleu_pana:
 			return False
 		if self.tuner is not None and self.tuner.stareAcord() not in ("TUNING", ""):
@@ -584,6 +607,8 @@ class ComenziMotor(object):
 		self._dupaMs(100, lambda: self._candNucleulLiber(functie))
 
 	def _acorda(self, tp, fara_motor):
+		if getattr(self, "_nit", None) is not None:
+			self._anuleazaNit()
 		if self._signal_tp != tp:
 			self._signal_history.reset()
 			self._varf_semnal_db = None
@@ -596,23 +621,59 @@ class ComenziMotor(object):
 			self._acorduri_reusite += 1
 		return ok
 
-	def _comanda(self, octeti, porneste_motorul, apoi, ce=None):
-		"""ton oprit, 25 ms (spec 4.2 p. 8, sec.cpp:740-745), tensiunea motorului si 500 ms numai pentru comenzile care
-		pornesc motorul (ca ramura fara masurarea curentului din sec.cpp: 18 V cand nucleul roteste motorul pe 18 V, altfel
-		13 V), apoi mesajul. Tensiunea ramane pana la acordul de referinta de dupa oprire. Chemata numai cu nucleul liber."""
+	def _verificaNit(self, tinta, dupa):
+		# Never keep a demux or an Enigma object on the reader thread.
+		self._anuleazaNit()
+		if tinta is None or not self._receptieConfirmata():
+			self.pozitie_stiuta = None
+			dupa(False, None)
+			return
+		tuner, slot, ref = self.tuner, self.slot, self.referinta
+		proba = self._nit = T.CitireOrbital(T.demuxMotor(tuner.luare))
+
+		def verifica():
+			if self._nit is not proba:
+				return
+			if self.tuner is not tuner or self.slot != slot or self.referinta is not ref:
+				self._anuleazaNit()
+				return
+			locked = self._receptieConfirmata()
+			if locked and not proba.gata:
+				self._dupaMs(150, verifica)
+				return
+			self._anuleazaNit()
+			real = proba.orbital if locked else None
+			self.pozitie_stiuta = tinta if real == tinta else None
+			self._amprenta_pozitiei = T.amprentaReferinte(slot) if real == tinta else None
+			if real is not None and real != tinta:
+				self._uitaPozitia()
+			T.jurnal("motor NIT: tuner=%s target=%s received=%s" % (slot, tinta, real))
+			dupa(locked, real)
+
+		verifica()
+
+	def _motivNit(self, tinta, real):
+		if real is None:
+			return _("NIT nu confirmă poziția antenei.")
+		return _("Ai ales %(tinta)s, dar semnalul primit este de la %(real)s.") % {
+			"tinta": satelitText(tinta), "real": satelitText(real)}
+
+	def _comanda(self, octeti, porneste_motorul, apoi, ce=None, tinta=None):
+		"""tone off, 25 ms (spec 4.2 p. 8, sec.cpp:740-745), motor voltage and 500 ms only for commands starting
+		the motor (like branch without current measurement from sec.cpp: 18 V when kernel rotates motor on 18 V, otherwise
+		13 V), then the message. Voltage remains until reference tune after stop. Called only with kernel free."""
 		self._anuleazaReacord()
+		self._anuleazaNit()
 		self.stare = "trimite"
-		self._tonOprit()
+		store = len(octeti) == 4 and list(octeti[:3]) == [0xE0, 0x31, 0x6A] and octeti[3] != 0
 
 		def trimite():
-			# 6A00 porneste limitele; numai 6A01..FF suprascrie o memorie.
-			# Verificarea este dupa pauza de ton, chiar inaintea trimiterii.
-			if len(octeti) == 4 and list(octeti[:3]) == [0xE0, 0x31, 0x6A] and octeti[3] != 0:
-				if not self._receptieConfirmata():
-					self.stare = "gata"
-					self._spune(_("Poziția nu a fost memorată. Așteaptă recepția stabilă pe satelitul ales."), eroare=True)
-					self._laSfarsitDeComanda(reacord=True)
-					return
+			# Recheck the frontend after the tone delay. 6A00 only enables limits.
+			if store and not self._receptieConfirmata():
+				self.pozitie_stiuta = None
+				self._spune(_("Poziția nu a fost memorată. Așteaptă recepția stabilă pe satelitul ales."), eroare=True)
+				self._laSfarsitDeComanda(reacord=True)
+				return
 			rez = self._trimiteOcteti(octeti, ce)
 			if rez != 0:
 				self._laEroare(rez)
@@ -633,9 +694,24 @@ class ComenziMotor(object):
 			else:
 				trimite()
 
-		self._dupaMs(_cfg("delay_after_continuous_tone_disable_before_diseqc", 25), dupa_ton)
+		def continua(locked, real):
+			if store and (real is None or real != tinta):
+				motiv = self._motivNit(tinta, real) if locked else _("Așteaptă recepția stabilă pe satelitul ales.")
+				self._spune(_("Poziția nu a fost memorată. %s") % motiv, eroare=True)
+				self._laSfarsitDeComanda(reacord=True)
+				return
+			self._tonOprit()
+			self._dupaMs(_cfg("delay_after_continuous_tone_disable_before_diseqc", 25), dupa_ton)
 
-	# ------------------------------------------------------------------ disponibil / luarea tunerului
+		if store:
+			# Read before disabling 22 kHz, otherwise high-band tables disappear.
+			if tinta is None:
+				tinta = (getattr(self, "referinta", None) or {}).get("orbital_position")
+			self._verificaNit(tinta, continua)
+		else:
+			continua(False, None)
+
+	# ------------------------------------------------------------------ available / tuner acquisition
 
 	def motivIndisponibil(self):
 		motiv = T.motivIndisponibil()
@@ -647,18 +723,20 @@ class ComenziMotor(object):
 		return None
 
 	def _cere(self, stapan, lucru, ce="comanda", pastreaza_reglaj=False):
-		"""porneste `lucru` (un lant de comenzi) cand tunerul e luat si nucleul e liber; `ce` = actiunea, pentru urma
-		motorului; `pastreaza_reglaj`: textul reglajului fin ramane (memorarea singura de la sfarsitul lui)"""
+		"""starts `lucru` (a chain of commands) when the tuner is acquired and the kernel is free; `ce` = action, for
+		motor tracking; `pastreaza_reglaj`: fine-tuning text remains (the single memorization at its end)"""
 		self._reper_apoi = None
 		motiv = self.motivIndisponibil()
 		if motiv:
 			self._spune(motiv)
 			return False, motiv
+		if self._aliniere:
+			SignalDetails.tone(0, False)
+			self._aliniere = None
 		self._cerere = (stapan or "ecran", ce)
+		self.reglaj_propune = None
 		if ce != "reglaj fin" and not pastreaza_reglaj:
-			# textul reglajului fin (rezultatul, sfatul de pastrare) ramane pana la comanda urmatoare
 			self.reglaj_text = ""
-			self.reglaj_propune = None
 		if stapan == "web":
 			self._web_ultima = T.acum()
 		if self.stapan is None:
@@ -670,7 +748,7 @@ class ComenziMotor(object):
 				return True, ""
 			return self._ia()
 		if self.stare == "pregatire":
-			# se asteapta tunerul sau secventa nucleului: comanda noua o inlocuieste pe cea amanata
+			# tuner or kernel sequence is awaited: new command replaces the deferred one
 			return True, ""
 		self._anuleazaReacord()
 		if self._nucleulLucreaza():
@@ -679,7 +757,7 @@ class ComenziMotor(object):
 		return True, ""
 
 	def _ruleazaAmanata(self):
-		"""porneste comanda amanata; fiecare lant isi pune singur starea (trimite, misca_...)"""
+		"""starts deferred command; each chain sets its own status (send, move_...)"""
 		lucru, self._asteapta = self._asteapta, None
 		self.stare = "gata"
 		self._erori_la_rand = 0
@@ -687,10 +765,10 @@ class ComenziMotor(object):
 			self._sigur(lucru)
 
 	def _tastaInMiscare(self, pas_est=None, stapan=None):
-		"""(True, rezultat) daca tasta s-a folosit pentru oprire sau a fost ignorata. Cat se misca motorul sau pleaca o
-		comanda, orice tasta de comanda doar opreste; singura exceptie e inca un pas in aceeasi directie. Cat se trimite
-		oprirea sau se da tunerul inapoi, tastele de comanda nu fac nimic (comanda noua se da dupa oprire). Cat merge
-		reglajul fin automat, orice comanda il opreste (si motorul, daca e pe un pas)."""
+		"""(True, result) if key was used for stop or ignored. While motor moves or command leaves, any
+		command key just stops; only exception is another step in same direction. While stop is sent
+		or tuner returned, command keys do nothing (new command given after stop). While automatic
+		fine tune runs, any command stops it (and motor, if on a step)."""
 		self._reper_apoi = None
 		if self.reglajInCurs():
 			self._cerere = (stapan or "ecran", "oprire")
@@ -710,7 +788,7 @@ class ComenziMotor(object):
 		return False, None
 
 	def ia(self, stapan):
-		"""luarea tunerului fara nicio comanda (pagina web, dupa confirmare)"""
+		"""taking tuner without any command (web page, after confirmation)"""
 		if self.tuner is not None:
 			return True, ""
 		return self._cere(stapan, lambda: None)
@@ -726,11 +804,11 @@ class ComenziMotor(object):
 			return False, text
 		self.slot = slot
 		self.stare = "pregatire"
-		# Comanda omului are intaietate, ca in OE-Alliance: rotirea pornita singura pentru canalul de acum (zap, readucerea
-		# automata) nu o mai amana. Inainte se astepta tot timpul maxim al nucleului (fara semnal 360 s, reluat la fiecare zap si
-		# la fiecare incercare a readucerii), iar omul vedea numai "Antena inca merge spre ..." (asistenta 866218, Ustym 4K PRO,
-		# DiSEqC 1.2, 14.11.2026). Luarea tunerului opreste canalul, iar acordul nostru fara comanda de motor inlocuieste secventa
-		# nucleului (frontend.cpp tune(): setRotorMoving(false), secventa noua); comanda omului pleaca apoi spre motor.
+		# User command takes precedence, as in OE-Alliance: rotation started automatically for the current channel (zap,
+		# automatic restore) no longer delays it. Previously, it waited for the full kernel time (without signal 360 s, resumed at
+		# every zap and every restore attempt), and the user only saw "Antenna still moving to..." (assistance 866218, Ustym 4K PRO,
+		# DiSEqC 1.2, 14.11.2026). Tuner acquisition stops the channel, and our tuning without a motor command replaces the kernel
+		# sequence (frontend.cpp tune(): setRotorMoving(false), new sequence); the user command then goes to the motor.
 		sec = T.controlSec()
 		try:
 			miscand = sec is not None and sec.hdsRotorMovingSlot() == slot
@@ -748,11 +826,15 @@ class ComenziMotor(object):
 	def _iaAcum(self):
 		self.pozitie_estimata = None
 		slot = self.slot
-		# transponderul programului se citeste inainte ca LuareTuner sa il opreasca
+		# program transponder is read before LuareTuner stops it
 		tp_program, semnal = T.programPeTuner(slot)
 		self.pozitie_stiuta = None
 		if tp_program is not None and semnal:
-			self.pozitie_stiuta = tp_program["orbital_position"]
+			from Components.HdsMotorPozitie import orbitalReceptionat
+			self.pozitie_stiuta = orbitalReceptionat(slot)
+			if self.pozitie_stiuta is None:
+				self.pozitie_estimata = dict(slot=slot, origine=tp_program["orbital_position"],
+					pasi=0, manual_s=0.0, amprenta=T.amprentaReferinte(slot))
 		self._amprenta_pozitiei = T.amprentaReferinte(slot) if self.pozitie_stiuta is not None else None
 		if self.referinta is None:
 			self.referinta = tp_program
@@ -767,7 +849,7 @@ class ComenziMotor(object):
 		if self.tuner is None:
 			return
 		if not ok:
-			# LuareTuner a pus deja programul la loc
+			# LuareTuner has already put the program back
 			self._asteapta = None
 			self._elibereazaTot(pune_programul=False)
 			if motiv == "inregistrare":
@@ -778,8 +860,8 @@ class ComenziMotor(object):
 		T.jurnal("tunerul %s luat pentru comenzile motorului" % T.numeTuner(self.slot))
 		self._leagaMasca()
 		self._pornestePaza()
-		# textul se alege inainte de eliberare: _elibereazaTot sterge referinta, iar dupa ea ramanea mereu textul
-		# "niciun transponder", si cand nucleul refuzase acordul (asistenta 457322, GigaBlue Quad 4K Pro, 15.11.2026)
+		# text is chosen before release: _releaseAll clears the reference, and after it, the text "no transponder"
+		# always remained, even when the kernel refused tuning (assistance 457322, GigaBlue Quad 4K Pro, 15.11.2026)
 		if self.referinta is not None:
 			text = None if self._acorda(self.referinta, True) else \
 				_("Tunerul nu a putut fi pregătit pe %s.") % satelitText(self.referinta["orbital_position"])
@@ -793,8 +875,8 @@ class ComenziMotor(object):
 		self._candNucleulLiber(self._dupaLuare)
 
 	def _candidatiReferinta(self):
-		"""orbitalele din care se alege referinta cand programul nu era pe tunerul cu motor: ultima tinta a nucleului,
-		pozitia stiuta de nucleu, apoi satelitii tunerului in ordinea din satellites.xml"""
+		"""orbitals from which reference is chosen when program was not on tuner with motor: last kernel target,
+		position known by kernel, then tuner satellites in order from satellites.xml"""
 		sec = T.controlSec()
 		candidati = []
 		for nume in ("hdsRotorToOrbital", "hdsKnownRotorPosition"):
@@ -807,13 +889,13 @@ class ComenziMotor(object):
 		return candidati + [o for o, _n in T.sateliti(self.slot)]
 
 	def _pregatesteReferinta(self):
-		"""(transponder, None) cu acordul fara motor pornit pe referinta, sau (None, textul pentru om). Referinta e primul
-		candidat pe care nucleul il are (T.primitDeNucleu), cu un transponder bun, pe care nucleul primeste acordul; la un
-		refuz se trece la urmatorul, cel mult REFERINTA_INCERCARI. Asistenta 457322 (Marea Britanie, 15.11.2026): primul
-		satelit din satellites.xml era 180,0E banda C, sub orizont (din d45ed988b nucleul nu-l mai are) si, cu un LNB
-		universal, cu frecventa intermediara in afara tunerului (sec.cpp canTune, 900-2200 MHz); acordul era refuzat, nu
-		pleca nici tensiunea, nici DiSEqC, deci STANGA si DREAPTA nu miscau motorul cand tunerul A nu rula un program. Un
-		acord refuzat nu atinge tunerul (nucleul raspunde pe loc)."""
+		"""(transponder, None) with tuning without motor enabled on reference, or (None, text for user). Reference is the first
+		candidate the kernel has (T.primitDeNucleu), with a good transponder, on which the kernel receives tuning; upon refusal,
+		it moves to the next, at most REFERINTA_INCERCARI. Assistance 457322 (UK, 15.11.2026): the first satellite in
+		satellites.xml was 180,0E C-band, below the horizon (from d45ed988b the kernel no longer has it) and, with a universal
+		LNB, with intermediate frequency outside the tuner (sec.cpp canTune, 900-2200 MHz); tuning was refused, neither
+		voltage nor DiSEqC left, so LEFT and RIGHT did not move the motor when tuner A was not running a program. A refused
+		tuning does not touch the tuner (kernel responds immediately)."""
 		refuzat = None
 		incercari = 0
 		vazute = set()
@@ -836,9 +918,9 @@ class ComenziMotor(object):
 		return None, self._textFaraReferinta()
 
 	def _textFaraReferinta(self):
-		"""de ce nu exista referinta: cand nucleul nu are niciunul dintre satelitii tunerului (USALS, toti sub orizont sau
-		locul antenei nestabilit), motivul locului (textul existent al lui "Mergi la satelit", HdsLocul.refuzUsals);
-		altfel lipsa transponderelor"""
+		"""why reference does not exist: when kernel has none of the tuner's satellites (USALS, all below horizon or antenna
+		location not established), location reason (existing text of "Go to satellite", HdsLocul.refuzUsals);
+		otherwise lack of transponders"""
 		candidati = self._candidatiReferinta()
 		if candidati and not any(T.primitDeNucleu(self.slot, o) for o in candidati):
 			refuz = T.refuzFaraLoc(self.slot, candidati[0])
@@ -849,7 +931,7 @@ class ComenziMotor(object):
 	def _dupaLuare(self):
 		self.stare = "gata"
 		if os.path.exists(FISIER_LIMITE_OPRITE):
-			# M3: limitele au ramas oprite (enigma2 a cazut sau s-a luat curentul intre 63 si 6A 00)
+			# M3: limits remained disabled (enigma2 crashed or power lost between 63 and 6A 00)
 			def gata():
 				_stergeSemn(FISIER_LIMITE_OPRITE)
 				self.limite = "pornite"
@@ -861,7 +943,7 @@ class ComenziMotor(object):
 		self._laSfarsitDeComanda(reacord=False)
 
 	def _laSfarsitDeComanda(self, reacord):
-		"""comanda s-a terminat (fara miscare): comanda amanata, daca e, altfel acordul la loc (tonul a fost oprit)"""
+		"""command finished (without movement): deferred command, if any, otherwise tune back (tone was turned off)"""
 		self.stare = "gata"
 		if self._asteapta is not None:
 			self._candNucleulLiber(self._ruleazaAmanata)
@@ -873,8 +955,8 @@ class ComenziMotor(object):
 			urmatorul()
 
 	def _programeazaReacord(self):
-		"""acordul de referinta la loc, ca semnalul citit sa fie adevarat (tonul si tensiunea au fost ale noastre).
-		Orice comanda noua il anuleaza (revizia M1)."""
+		"""reference tune back, so the read signal is true (tone and voltage were ours). Any new
+		command cancels it (revision M1)."""
 		if self._dupa_oprire is not None:
 			urmatorul, self._dupa_oprire = self._dupa_oprire, None
 			urmatorul()
@@ -890,8 +972,20 @@ class ComenziMotor(object):
 			self._spune(_("Tunerul nu a putut fi pregătit pe %s.") % satelitText(self.referinta["orbital_position"]), eroare=True)
 		else:
 			self._erori_la_rand = 0
+			tinta = getattr(self, "_tinta_reacord", None)
+			if tinta is not None and tinta >= 0:
+				self._asteaptaPozitie(tinta, T.acum() + 8)
 
-	# ------------------------------------------------------------------ miscarile manuale
+	def _asteaptaPozitie(self, tinta, termen):
+		if self._tinta_reacord != tinta or self.tuner is None or self.stare != "gata":
+			return
+		if self.tuner.stareAcord() == "TUNING" and T.acum() < termen:
+			self._dupaMs(200, lambda: self._asteaptaPozitie(tinta, termen))
+			return
+		self._tinta_reacord = None
+		self._verificaNit(tinta, lambda locked, real: self._sosireNit(tinta, locked, real))
+
+	# ------------------------------------------------------------------ manual movements
 
 	def _pornesteMiscare(self, tip, est, octeti, plafon_s, la=-1, cmd=-1, pozitie=None, stapan=None):
 		anterioara = getattr(self, "pozitie_estimata", None)
@@ -904,21 +998,21 @@ class ComenziMotor(object):
 			anterioara = None
 		self.pozitie_estimata = None
 		if self.tuner is not None:
-			# semnalul de dinainte de miscare nu mai e adevarat (pauza citirii lente, HdsMotorTuner.TunerMotor.semnal)
+			# The signal prior to movement is no longer valid (slow read pause, HdsMotorTuner.TunerMotor.signal)
 			self.tuner._ultimul_semnal = None
 		sec = T.controlSec()
 		de_la = self.pozitie_stiuta if self.pozitie_stiuta is not None else -1
 		self._uitaPozitia()
 		try:
-			# hdsNoteRotorMovement inaintea lui setRotorMoving: altfel ceasul unei miscari vechi se reia (sec.cpp:1528-1538)
+			# hdsNoteRotorMovement before setRotorMoving: otherwise the timer for an old movement resumes (sec.cpp:1528-1538)
 			sec.hdsNoteRotorMovement(self.slot, de_la, la, cmd, 0, int(plafon_s + 0.999))
 			sec.setRotorMoving(self.slot, True)
 		except Exception as e:
 			T.jurnal("starea miscarii nu a putut fi notata: %r" % (e,))
 		self.pozitie_stiuta = None
 		if self.mesaj and T.acum() - self.mesaj_la > 1.0:
-			# un mesaj vechi („Motorul s-a oprit") ar minti cat merge miscarea noua; cel de acum (sub o secunda, de
-			# exemplu limitele pornite la luarea tunerului) ramane
+			# An old message ("Motor stopped") would be misleading while a new movement is in progress; the current one (under a
+			# second, e.g., limits enabled upon tuner acquisition) remains
 			self._spune("")
 		self.miscare = {"tip": tip, "est": est, "octeti": list(octeti), "pornit": T.acum(), "plafon_s": float(plafon_s),
 			"la": la, "pozitie": pozitie, "stapan": stapan or self.stapan,
@@ -928,8 +1022,8 @@ class ComenziMotor(object):
 		self._pornestePlafon(plafon_s)
 
 	def _uitaPozitia(self):
-		"""dupa o miscare manuala nucleul nu mai stie unde e antena (sec.cpp:735): o uitam, ca la urmatorul acord sa trimita
-		din nou comanda. Fara functia din nucleu (imagine veche): sec.update() o singura data, la iesire (revizia m5f)."""
+		"""After a manual movement, the core no longer knows the antenna position (sec.cpp:735): we forget it so that the next
+		tune command is resent. Without the core function (old image): sec.update() only once, on exit (revision m5f)."""
 		sec = T.controlSec()
 		try:
 			sec.hdsForgetRotorPosition(self.slot)
@@ -952,7 +1046,7 @@ class ComenziMotor(object):
 		return min(PAS_MAX_S, PAS_BAZA_S + PAS_PE_PAS_S * pasi)
 
 	def pas(self, est, stapan="ecran"):
-		"""un pas (de marimea aleasa) spre est sau vest; in timpul unui pas in aceeasi directie, inca un pas"""
+		"""A step (of the chosen size) east or west; during a step in the same direction, another step"""
 		live = self._pasCuProgram(est, stapan)
 		if live is not None:
 			return live
@@ -1003,8 +1097,8 @@ class ComenziMotor(object):
 		return True, ""
 
 	def continuu(self, est, stapan="ecran"):
-		"""miscare fara oprire pana la a doua apasare sau pana la plafon; timpul e trimis si in comanda (68 1E = 30 s),
-		ca motoarele care il inteleg sa se opreasca singure si daca enigma2 nu mai trimite oprirea"""
+		"""Continuous movement until the second press or until the limit; the time is also sent in the command (68 1E = 30
+		s) so that motors supporting it stop automatically if enigma2 stops sending the stop command"""
 		oprit, rez = self._tastaInMiscare(stapan=stapan)
 		if oprit:
 			return rez
@@ -1021,7 +1115,7 @@ class ComenziMotor(object):
 		return self._cere(stapan, lucru, "continuu")
 
 	def laPozitie(self, pozitie, stapan="ecran"):
-		"""E0 31 6B nn: motorul merge singur la pozitia memorata N (1..255)"""
+		"""E0 31 6B nn: motor moves autonomously to memorized position N (1..255)"""
 		oprit, rez = self._tastaInMiscare(stapan=stapan)
 		if oprit:
 			return rez
@@ -1034,16 +1128,16 @@ class ComenziMotor(object):
 		return self._mergiLa(pozitie, stapan)
 
 	def laReferinta(self, stapan="ecran"):
-		"""E0 31 6B 00: pozitia de referinta a motorului"""
+		"""E0 31 6B 00: motor reference position"""
 		oprit, rez = self._tastaInMiscare(stapan=stapan)
 		if oprit:
 			return rez
 		return self._mergiLa(0, stapan)
 
 	def reperApoiSatelit(self, orbital, stapan="ecran"):
-		"""Reperul mecanic 0, oprire, apoi acordul normal spre satelit.
-		Fara senzor de pozitie, drumul spre reper foloseste timpul existent al pozitiei 0;
-		receptia de la sfarsit, nu expirarea acestui timp, confirma satelitul.
+		"""Mechanical 0 reference, stop, then normal tuning to the satellite.
+		Without a position sensor, the path to the reference uses the existing position 0 time;
+		reception at the end, not the expiration of this time, confirms the satellite.
 		"""
 		oprit, rez = self._tastaInMiscare(stapan=stapan)
 		if oprit:
@@ -1081,7 +1175,7 @@ class ComenziMotor(object):
 		la = T.pozitieLegata(slot, pozitie) if pozitie else -1
 		plafon = float(POZITIE_MAX_S)
 		if la >= 0 and self.pozitie_stiuta is not None:
-			# ca nucleul (sec.cpp:857-863): 0,5 grade pe secunda plus rezerva
+			# As per the core (sec.cpp:857-863): 0.5 degrees per second plus buffer
 			distanta = abs(la - self.pozitie_stiuta) % 3600
 			distanta = min(distanta, 3600 - distanta) / 10.0
 			plafon = min(plafon, distanta / 0.5 + 5)
@@ -1090,12 +1184,12 @@ class ComenziMotor(object):
 			if la >= 0:
 				tp = T.alegeTransponder(T.transpondereBune(la, slot))
 				if tp:
-					self.referinta = tp   # M4: semnalul se citeste de acum pe satelitul ales
+					self.referinta = tp   # M4: the signal is now read on the selected satellite
 			self._comanda(octeti, True, lambda: self._pornesteMiscare("referinta" if pozitie == 0 else "pozitie", None, octeti,
 				plafon, la=la, cmd=pozitie, pozitie=pozitie, stapan=stapan))
 		return self._cere(stapan, lucru, "la_referinta" if pozitie == 0 else "la_pozitie")
 
-	# ------------------------------------------------------------------ mergi la satelit (nucleul calculeaza USALS)
+	# ------------------------------------------------------------------ go to satellite (kernel calculates USALS)
 	def laUnghi(self, grade, stapan="ecran"):
 		"""Manual GotoX uses the same ownership, limits, stop and timeout as stored positions."""
 		oprit, rez = self._tastaInMiscare(stapan=stapan)
@@ -1116,7 +1210,7 @@ class ComenziMotor(object):
 		return self._cere(stapan, lucru, "la_unghi")
 
 	def _maximDupaPasi(self, orbital):
-		"""Originea si timpul manual largesc drumul; un pas nu este convertit arbitrar in grade."""
+		"""The origin and manual time extend the path; a step is not arbitrarily converted into degrees."""
 		poz = getattr(self, "pozitie_estimata", None)
 		if not poz or poz.get("slot") != self.slot:
 			return None
@@ -1128,16 +1222,16 @@ class ComenziMotor(object):
 		p = calibrare.prezice(self.slot, grade, directie)
 		if not p["invatata"]:
 			return None
-		# Intregul timp manual, inclusiv pauza pana la STOP, ramane in marja.
-		# Acesta este un plafon estimat; pozitia din nucleu ramane necunoscuta.
+		# The entire manual time, including the pause until STOP, remains within the
+		# margin. This is an estimated limit; the position in the core remains unknown.
 		viteza_manuala = max(calibrare.prezice(self.slot, 0, sens)["viteza"] for sens in ("est", "vest"))
 		probabila = p["T"] + poz["manual_s"] * viteza_manuala / p["viteza"]
 		return {"origine": poz["origine"], "pasi": poz["pasi"], "manual_s": poz["manual_s"],
 			"probabila_s": probabila, "maxima_s": max(6.0, 2.0 * probabila + 3.0)}
 
-	def laSatelit(self, orbital, stapan="ecran"):
-		"""acord pe un transponder al satelitului cu comanda de motor lasata nucleului: el calculeaza unghiul USALS
-		(sec.cpp:497-548), trimite oprirea dubla si 6E, asteapta semnalul si noteaza miscarea (sec.cpp:852-921)"""
+	def laSatelit(self, orbital, stapan="ecran", aliniere=False):
+		"""Tune to a transponder of the satellite with the motor command left to the core: it calculates the USALS angle
+		(sec.cpp:497-548), sends the double stop and 6E, waits for the signal, and notes the movement (sec.cpp:852-921)"""
 		oprit, rez = self._tastaInMiscare(stapan=stapan)
 		if oprit:
 			return rez
@@ -1151,24 +1245,34 @@ class ComenziMotor(object):
 		slot = self._slotAles()
 		if orbital not in [o for o, _n in T.sateliti(slot)]:
 			return False, _("Pentru satelitul ales nu există niciun transponder în lista de sateliți, deci receptorul nu are ce acorda.")
-		# calculul USALS cere locul antenei (Components/HdsLocul.py); fara el nucleul nici nu are satelitul
+		# USALS calculation requires the antenna location (Components/HdsLocul.py); without it, the core does not even have the satellite
 		refuz = T.refuzFaraLoc(slot, orbital)
 		if refuz:
 			return False, refuz
+		if aliniere:
+			from Components import HdsLocul
+			if not HdsLocul.cereLoc(slot, orbital) or not T.primitDeNucleu(slot, orbital):
+				return False, _("Alege un satelit cu USALS disponibil din locul antenei.")
+			reper = (self._aliniere or {}).get("reper")
 		tp = T.alegeTransponder(T.transpondereBune(orbital, slot))
 		if tp is None:
 			return False, _("Pentru satelitul ales nu există niciun transponder în lista de sateliți, deci receptorul nu are ce acorda.")
 
 		def lucru():
 			self.referinta = tp   # M4
-			estimare = self._maximDupaPasi(orbital)
+			# The mount has moved. A cached match must not suppress the USALS command.
+			if aliniere:
+				self._uitaPozitia()
+			estimare = None if aliniere else self._maximDupaPasi(orbital)
 			self.pozitie_estimata = None
-			# comanda de motor o trimite nucleul in acord: urma afla inainte cine a cerut-o
+			# The motor command is sent by the core during tuning: the trace finds out beforehand who requested it
 			self._anunta()
 			if not self._acorda(tp, False):
 				self.stare = "gata"
 				self._spune(_("Tunerul nu a putut fi pregătit pe %s.") % satelitText(orbital), eroare=True)
 				return
+			if aliniere:
+				self._aliniere = {"reper": reper, "tinta": orbital, "retry": 0}
 			self._uitaPozitia()
 			sec = T.controlSec()
 			try:
@@ -1207,7 +1311,8 @@ class ComenziMotor(object):
 			return
 		if trecut >= self.miscare["plafon_s"]:
 			T.jurnal("timpul maxim al motorului a trecut fara semnal; opresc motorul")
-			self._opreste(ce="oprire, timpul maxim trecut fara semnal")
+			# After an automatic stop the guide still needs to listen for the first lock.
+			self._opreste(ce="oprire, timpul maxim trecut fara semnal", keep_guide=True)
 			return
 		if self._t_nucleu is None:
 			self._t_nucleu = T.cronometru(lambda: self._sigur(self._urmaresteNucleul))
@@ -1222,33 +1327,58 @@ class ComenziMotor(object):
 	def _nucleulAAjuns(self):
 		if self.miscare is None:
 			return
-		prins = self._receptieConfirmata()
 		orbital = self.miscare["la"]
 		self.ultima_miscare = dict(self.miscare, oprit_la=T.acum(), oprita_de_noi=False)
 		self.miscare = None
-		self.stare = "gata"
+		self.stare = "trimite"
 		self._tensiune_motor = False
-		# nucleul trece tinta drept pozitie stiuta si fara semnal, la expirarea timpului (revizia M5): noi o stim numai
-		# cu semnal
-		self.pozitie_stiuta = orbital if prins else None
-		self._amprenta_pozitiei = T.amprentaReferinte(self.slot) if prins else None
-		T.jurnal("secventa motor terminata: tuner=%s sat=%s receptie=%s; oprirea nu confirma pozitia fizica" % (
-			self.slot, orbital, int(prins)))
-		if prins:
-			self._spune(_("Antena a ajuns pe %s, semnal recepționat.") % satelitText(orbital))
-		else:
+		self.pozitie_stiuta = None
+		self._verificaNit(orbital, lambda locked, real: self._sosireNit(orbital, locked, real))
+
+	def _sosireNit(self, orbital, locked, real):
+		if self._aliniere:
+			self._aliniere["retry"] = T.acum() + 4
+		elif not locked:
 			self._spune(_("Secvența motorului s-a terminat fără recepție pe %s. Poziția antenei nu este confirmată.") % satelitText(orbital))
+		elif real != orbital:
+			self._spune(self._motivNit(orbital, real), eroare=True)
+		else:
+			self._spune(_("Antena a ajuns pe %s, semnal recepționat.") % satelitText(orbital))
 		self._laSfarsitDeComanda(reacord=False)
 
-	# ------------------------------------------------------------------ oprirea
+	def _ghidAliniere(self, semnal):
+		guide = self._aliniere
+		target = guide["tinta"]
+		check = guide["reper"] is not None and guide["reper"] != target
+		locked = bool(semnal and semnal.get("citit") and semnal.get("prins"))
+		if self.stare != "gata":
+			text = _("Așteaptă oprirea motorului. Verifică dacă stâlpul e vertical.")
+		elif locked:
+			if check:
+				text = _("LOCK. Verifică și un satelit din cealaltă parte a arcului.")
+			else:
+				guide["reper"] = target
+				text = _("LOCK. Caută semnalul maxim, fixează suportul și verifică alt satelit.")
+		elif semnal and not semnal.get("citit"):
+			text = _("Semnalul nu se poate citi pe acest tuner.")
+		elif check:
+			text = _("Fără LOCK. Lasă suportul fix și verifică alt satelit.")
+		else:
+			text = _("Rotește încet suportul, cu pauze. Unele tunere arată 0% până la LOCK.")
+		return {"text": text, "lock": locked, "verificare": check, "reper": guide["reper"], "tinta": target}
+
+	# ------------------------------------------------------------------ stop
 
 	def _opresteLaTasta(self):
 		self._opreste()
 		return True, ""
 
 	def opreste(self, stapan="ecran"):
-		"""Oprire. Cat nu se misca nimic si tunerul nu e luat, nu face nimic (o apasare din greseala nu opreste programul)."""
+		"""Stop. As long as nothing is moving and the tuner is not acquired, it does nothing (an accidental press does not stop the program)."""
 		self._reper_apoi = None
+		if self._aliniere:
+			SignalDetails.tone(0, False)
+			self._aliniere = None
 		self._cerere = (stapan or "ecran", "oprire")
 		if self.reglajInCurs():
 			return self._opresteReglaj()
@@ -1256,7 +1386,7 @@ class ComenziMotor(object):
 			self._opreste()
 			return True, ""
 		if self.stare == "trimite":
-			# o comanda de miscare poate fi deja pe drum (tonul oprit, tensiunea motorului): o oprire in plus nu strica nimic
+			# A movement command may already be on the way (tone off, motor voltage): an extra stop does no harm
 			self._opreste()
 			return True, ""
 		if self.stare == "pregatire":
@@ -1269,7 +1399,9 @@ class ComenziMotor(object):
 			return True, ""
 		return True, ""
 
-	def _opreste(self, apoi=None, ce="oprire"):
+	def _opreste(self, apoi=None, ce="oprire", keep_guide=False):
+		if not keep_guide:
+			self._aliniere = None
 		self._ce_oprire = ce
 		if apoi is not None:
 			self._dupa_oprire = apoi
@@ -1283,7 +1415,7 @@ class ComenziMotor(object):
 		tip = self.miscare["tip"] if self.miscare else ""
 		self.stare = "oprire"
 		if tip == "satelit":
-			# M1: intai acordul de referinta, care golește secventa nucleului (cu 6E si tonul final), apoi oprirea
+			# M1: first the reference tune, which clears the core sequence (with 6E and final tone), then the stop
 			if not self._acorda(self.referinta, True):
 				T.jurnal("acordul de oprire nu a mers; trimit oprirea direct")
 				self._nucleu_pana = 0.0
@@ -1307,6 +1439,9 @@ class ComenziMotor(object):
 		self._dupaMs(_cfg("delay_after_continuous_tone_disable_before_diseqc", 25), prima)
 
 	def _dupaOprireDubla(self, rezultate):
+		# A manual goto ends with a stop and a fresh tune, unlike a SEC goto.
+		if self.miscare and self.miscare.get("tip") == "pozitie" and any(r == 0 for r in rezultate):
+			self._tinta_reacord = self.miscare.get("la", -1)
 		sec = T.controlSec()
 		try:
 			sec.setRotorMoving(self.slot, False)
@@ -1319,22 +1454,25 @@ class ComenziMotor(object):
 				self.pozitie_estimata = dict(anterioara,
 					pasi=anterioara["pasi"] + self.miscare.get("pasi", 0),
 					manual_s=anterioara["manual_s"] + max(0.0, T.acum() - self.miscare["pornit"]))
-			# antena s-a oprit undeva pe drum: nici noi, nici nucleul nu stim unde
+			# The antenna stopped somewhere along the way: neither we nor the core know where
 			self._uitaPozitia()
 			self.ultima_miscare = dict(self.miscare, oprit_la=T.acum(), oprita_de_noi=True)
 			self.miscare = None
 			self.pozitie_stiuta = None
 		mesaj, self._mesaj_dupa_oprire = self._mesaj_dupa_oprire, None
 		if all(r != 0 for r in rezultate):
+			self._aliniere = None
 			self._reper_apoi = None
 			self._spune(_("Nici oprirea nu a putut fi trimisă. Dacă antena încă se mișcă, oprește receptorul din buton."), eroare=True)
 		else:
+			if self._aliniere:
+				self._aliniere["retry"] = T.acum() + 4
 			self._spune(mesaj or _("Motorul s-a oprit"))
 		self.stare = "gata"
 		self._programeazaReacord()
 
 	def _laEroare(self, cod):
-		"""comanda refuzata de driver sau o exceptie: oprirea incercata pe loc, textul pe ecran"""
+		"""Command refused by driver or an exception: stop attempted on the spot, text on screen"""
 		self.pozitie_estimata = None
 		if self.miscare is not None:
 			self.miscare.pop("estimare_inainte", None)
@@ -1366,17 +1504,17 @@ class ComenziMotor(object):
 			self._spune(_("Mod de probă: se pot trimite numai oprirea și pornirea limitelor."), eroare=True)
 		else:
 			self._spune(_("Tunerul nu a acceptat comanda (cod %d). Am trimis oprirea.") % cod, eroare=True)
-		# o eroare care se repeta (de exemplu chiar la acordul la loc) nu are voie sa porneasca o bucla de opriri si
-		# acorduri: dupa a doua la rand acordul la loc nu se mai programeaza; comanda urmatoare a omului il reia
+		# A repeating error (e.g., right at the tune-to-position) must not trigger a loop of stops and tunes: after the
+		# second consecutive one, the tune-to-position is no longer scheduled; the user's next command resumes it
 		self._erori_la_rand += 1
 		if self.tuner is not None and self._erori_la_rand <= 1:
 			self._programeazaReacord()
 
-	# ------------------------------------------------------------------ limite si memorare
+	# ------------------------------------------------------------------ limits and memorization
 
 	def infoPozitieFolosita(self, pozitie, orbital_propriu=None):
-		"""Randul de informatie de la memorare (ANT0712A): "În setările tunerului, poziția N e folosită pentru S." cand
-		numarul e legat in Setari tuner de alt satelit decat `orbital_propriu`, altfel """""
+		"""Information row from storage (ANT0712A): "In tuner settings, position N is used for S." when the number is
+		linked in Tuner Settings to a satellite other than `orbital_propriu`, otherwise """""
 		try:
 			orbital = T.pozitieLegata(self._slotAles(), int(pozitie))
 		except Exception:
@@ -1386,9 +1524,9 @@ class ComenziMotor(object):
 		return _("În setările tunerului, poziția %d e folosită pentru %s.") % (int(pozitie), satelitText(orbital))
 
 	def confirmare(self, actiune, pozitie=None):
-		"""Textul vechi al intrebarii (pana la 0.8.0 A7). ANT0712A (cererea: "Pe receptor nu mișcă nicio
-		antenă fără un «Da». Mișcă ce vrei"): nicio comanda nu il mai intoarce si niciun ecran nu il mai pune; ramane
-		numai pentru paginile web vechi din cache si pentru probele care il compara."""
+		"""Old question text (until 0.8.0 A7). ANT0712A (request: "No antenna moves on the
+		receiver without a «Yes». Move what you want"): no command returns it and no screen displays it;
+		it remains only for old cached web pages and tests that compare it."""
 		if actiune == "memoreaza":
 			text = _("Poziția %d din memoria motorului se înlocuiește cu poziția de acum. Continui?") % int(pozitie)
 			orbital = T.pozitieLegata(self._slotAles(), int(pozitie))
@@ -1414,11 +1552,11 @@ class ComenziMotor(object):
 		return None
 
 	def memoreaza(self, pozitie, confirmat=True, stapan="ecran", dupa_reglaj=False, text_reglaj=None):
-		"""E0 31 6A nn: pozitia de acum a antenei in pozitia N a motorului. ANT0712A: fara intrebare (`confirmat` ramane
-		numai pentru apelantii vechi si nu mai schimba nimic); daca N e legat in Setari tuner de alt satelit decat cel
-		ascultat, mesajul de la sfarsit o spune. `dupa_reglaj`: memorarea singura de la sfarsitul reglajului fin, care ii
-		pastreaza textul; cu `text_reglaj`, la sfarsit textul reglajului devine rezultatul lui plus memorarea (ecranul si
-		pagina arata textul reglajului inaintea mesajului obisnuit)."""
+		"""E0 31 6A nn: current antenna position in motor position N. ANT0712A: without prompt (`confirmat` remains only
+		for old callers and no longer changes anything); if N is linked in Tuner settings to a satellite other than the
+		one being listened to, the message at the end states it. `dupa_reglaj`: single memorization at the end of fine-tuning,
+		which keeps its text; with `text_reglaj`, at the end, the tuning text becomes its result plus memorization
+		(screen and page show tuning text before the usual message)."""
 		oprit, rez = self._tastaInMiscare(stapan=stapan)
 		if oprit:
 			return rez
@@ -1435,7 +1573,7 @@ class ComenziMotor(object):
 			orbital_propriu=self.referinta["orbital_position"] if self.referinta else None)
 
 		def gata():
-			# spec 4.2 p. 20: dupa memorare limitele sunt pornite
+			# spec 4.2 p. 20: after storage, limits are enabled
 			self.limite = "pornite"
 			_stergeSemn(FISIER_LIMITE_OPRITE)
 			noteazaLimite(self.slot, "memoreaza")
@@ -1448,19 +1586,19 @@ class ComenziMotor(object):
 		return self._cere(stapan, lambda: self._comanda(DishMath.store(pozitie), False, gata), "memoreaza",
 			pastreaza_reglaj=dupa_reglaj)
 
-	# ------------------------------------------------------------------ satelitul ascultat si pozitia pastrata pentru el
+	# ------------------------------------------------------------------ the listened satellite and the position kept for it
 	#
-	# Cererea AS535 (06.12.2026, Novaler 4K PRO, Algeria): omul a pus motorul pe USALS si antena a plecat de pe 7W; cu
-	# unghiurile USALS nu mai prindea nimic. Ca sa-si gaseasca satelitul de mana ii trebuie doua lucruri pe acelasi ecran:
-	# semnalul masurat pe satelitul cautat FARA ca receptorul sa mute antena (dupa „Mergi la poziția 0" sau dupa pasi), si,
-	# cand l-a gasit, pozitia pastrata pentru acel satelit, ca un zap pe el sa duca antena acolo (pozitia memorata in motor
-	# si, in Setari tuner, satelitul legat de ea, fara USALS). Altfel trebuia sa mearga in Setari tuner, modul avansat.
+	# AS535 request (06.12.2026, Novaler 4K PRO, Algeria): the man put the motor on USALS and the antenna left 7W; with USALS
+	# angles it wasn't catching anything. To find his satellite manually he needs two things on the same screen: the signal measured
+	# on the searched satellite WITHOUT the receiver moving the antenna (after "Go to position 0" or after steps), and, when he found
+	# it, the position kept for that satellite, so a zap on it would take the antenna there (position stored in the motor and, in
+	# Tuner settings, the satellite linked to it, without USALS). Otherwise he had to go into Tuner settings, advanced mode.
 
 	def orbitalCurent(self):
-		"""Unde se stie ca e antena acum, pentru randul ales din listele „Mergi la satelit" si „Măsoară semnalul pe":
-		satelitul ascultat, pozitia confirmata cu semnal, pozitia stiuta de nucleu, apoi satelitul programului de pe tunerul
-		cu motor; None daca nu se stie. Proba pe .110 (06.12.2026): dupa iesire lista incepea cu primul satelit (53,0V),
-		desi antena era pe 19,2E."""
+		"""Where the antenna is known to be now, for the chosen row from the "Go to satellite" and "Measure signal on" lists:
+		listened satellite, position confirmed with signal, position known by core, then the program's satellite on the motor tuner;
+		None if unknown. Test on .110 (06.12.2026): after exit, the list started with the first satellite (53.0V), although
+		the antenna was at 19.2E."""
 		if self.referinta:
 			return int(self.referinta["orbital_position"])
 		if self.pozitie_stiuta is not None:
@@ -1483,16 +1621,16 @@ class ComenziMotor(object):
 		return None
 
 	def satelitiAscultare(self):
-		"""[(orbital, nume)] pe care se poate masura semnalul: aceiasi ca la „Mergi la satelit" (cei pe care nucleul ii
-		primeste)"""
+		"""[(orbital, name)] on which the signal can be measured: same as in "Go to satellite" (those received by
+		the core)"""
 		slot = self._slotAles()
 		if slot is None:
 			return []
 		return T.satelitiPrimiti(slot)
 
 	def asculta(self, orbital, stapan="ecran", transponder=None):
-		"""Semnalul se masoara de acum pe satelitul `orbital`: un acord fara comanda de motor pe un transponder bun al lui.
-		Antena nu se misca. Cat se misca motorul, tasta doar opreste (regula modulului)."""
+		"""Signal is now measured on the `orbital` satellite: a tune without a motor command on a good transponder of it. The
+		antenna does not move. While the motor is moving, the key only stops (module rule)."""
 		oprit, rez = self._tastaInMiscare(stapan=stapan)
 		if oprit:
 			return rez
@@ -1519,8 +1657,8 @@ class ComenziMotor(object):
 		return self._cere(stapan, lucru, "asculta")
 
 	def _satelitInSetari(self, slot, orbital):
-		"""(intrarea satelitului din Setari tuner, motivul) pentru legarea unei pozitii memorate: tunerul in modul avansat
-		si satelitul pe un LNB cu DiSEqC 1.2"""
+		"""(satellite entry from Tuner Settings, reason) for linking a stored position: tuner in advanced mode and
+		satellite on an LNB with DiSEqC 1.2"""
 		try:
 			nim = T._nims()[slot]
 			if nim.configMode.value != "advanced":
@@ -1528,8 +1666,8 @@ class ComenziMotor(object):
 			sat = nim.advanced.sat[int(orbital)]
 			numar = int(sat.lnb.value)
 			if not numar:
-				# motorul pus pe „Toți sateliții” (3601..3604, NimManager.SecConfigure: un LNB 33..36 cu USALS pentru toti):
-				# acolo pozitia nu e pe satelit, deci se spune cum se face
+				# Motor set to "All satellites" (3601..3604, NimManager.SecConfigure: an LNB 33..36 with USALS for all): there the
+				# position is not on the satellite, so it states how it is done
 				for x in range(3601, 3605):
 					try:
 						if int(nim.advanced.sat[x].lnb.value):
@@ -1544,8 +1682,8 @@ class ComenziMotor(object):
 			return None, _("În Setări tuner, %s nu e pe un LNB cu motor (DiSEqC 1.2).") % satelitText(orbital)
 
 	def pastrarePropusa(self):
-		"""(orbital, pozitia propusa, motivul) pentru „Păstrează aici poziția pentru satelit": satelitul ascultat (referinta)
-		si numarul lui din Setari tuner daca are deja unul fara USALS, altfel primul numar nefolosit de alt satelit"""
+		"""(orbital, proposed position, reason) for "Keep position here for satellite": listened satellite (reference) and its number
+		from Tuner Settings if it already has one without USALS, otherwise the first number unused by another satellite"""
 		if self.referinta is None:
 			return None, None, _("Alege întâi satelitul pe care îl cauți („Măsoară semnalul pe” sau „Mergi la satelit”), apoi mută antena cu pașii până apare semnalul.")
 		orbital = int(self.referinta["orbital_position"])
@@ -1574,7 +1712,7 @@ class ComenziMotor(object):
 		return orbital, 1, None
 
 	def confirmarePastrare(self, pozitie):
-		"""textul vechi al intrebarii de pastrare; ANT0712A: nimic nu il mai pune (ca la confirmare)"""
+		"""Old keep-position question text; ANT0712A: nothing displays it anymore (like for confirmation)"""
 		orbital = self.referinta["orbital_position"] if self.referinta else -1
 		text = _("Poziția %(n)d din memoria motorului se înlocuiește cu poziția de acum, iar %(sat)s merge de acum la poziția %(n)d (fără USALS). Continui?") % {
 			"n": int(pozitie), "sat": satelitText(orbital)}
@@ -1584,15 +1722,15 @@ class ComenziMotor(object):
 		return text
 
 	def _leagaInSetari(self, slot, orbital, pozitie):
-		"""satelitul legat de pozitia memorata in Setari tuner (usals Nu, pozitia N), scris pe disc si dat nucleului.
-		Intoarce True daca a mers."""
+		"""Satellite linked to the stored position in Tuner Settings (USALS No, position N), written to disk and given to the core.
+		Returns True if successful."""
 		sat, motiv = self._satelitInSetari(slot, orbital)
 		if sat is None:
 			T.jurnal("pozitia %d nu s-a legat de %s: %s" % (pozitie, orbital, motiv))
 			return False
 		try:
-			# geamanul de pe aceeasi pozitie (de pilda 7,0V banda Ku si 7,0V banda Ka la omul din AS535, 3530 si 3528), pe
-			# acelasi LNB cu motor: aceeasi antena, deci aceeasi pozitie memorata, altfel un canal de pe el ar trimite iar USALS
+			# Twin on the same position (e.g., 7.0V Ku band and 7.0V Ka band for the user in AS535, 3530 and 3528), on
+			# the same LNB with motor: same antenna, so same stored position, otherwise a channel on it would send USALS again
 			sateliti = [sat]
 			try:
 				nim = T._nims()[slot]
@@ -1628,9 +1766,9 @@ class ComenziMotor(object):
 			return False
 
 	def pastreaza(self, pozitie, confirmat=True, stapan="ecran"):
-		"""Memorare aici, in pozitia N a motorului, plus legarea satelitului ascultat de N in Setari tuner (USALS Nu): un zap
-		pe acel satelit duce de acum antena in pozitia gasita de om. ANT0712A: fara intrebare; `confirmat` nu mai
-		schimba nimic, iar numarul folosit de alt satelit se spune in mesajul de la sfarsit."""
+		"""Memorize here, in motor position N, plus linking the listened satellite to N in Tuner settings (USALS No): a zap to that
+		satellite now moves the antenna to the position found by the user. ANT0712A: without prompt; `confirmat` no longer
+		changes anything, and the number used by another satellite is stated in the message at the end."""
 		oprit, rez = self._tastaInMiscare(stapan=stapan)
 		if oprit:
 			return rez
@@ -1648,7 +1786,7 @@ class ComenziMotor(object):
 			return False, refuz
 		folosita = self.infoPozitieFolosita(pozitie, orbital_propriu=orbital)
 
-		# semnalul de dinainte: dupa comanda tonul e oprit pana la reacord, deci citirea de atunci ar spune „fara semnal"
+		# Previous signal: after the command, the tone is off until retuning, so the reading then would say "no signal"
 		prins_inainte = bool((self._semnal or {}).get("prins"))
 
 		def gata():
@@ -1665,10 +1803,10 @@ class ComenziMotor(object):
 				self._spune(_("Poziția %d a fost memorată în motor, dar Setări tuner nu s-au putut schimba.") % pozitie, eroare=True)
 			self._laSfarsitDeComanda(reacord=True)
 
-		return self._cere(stapan, lambda: self._comanda(DishMath.store(pozitie), False, gata), "pastreaza")
+		return self._cere(stapan, lambda: self._comanda(DishMath.store(pozitie), False, gata, tinta=orbital), "pastreaza")
 
 	def _limita(self, est, confirmat, stapan):
-		"""limita de est sau de vest in pozitia de acum; ANT0712A: fara intrebare (`confirmat` nu mai schimba nimic)"""
+		"""east or west limit in current position; ANT0712A: without prompt (`confirmat` no longer changes anything)"""
 		oprit, rez = self._tastaInMiscare(stapan=stapan)
 		if oprit:
 			return rez
@@ -1679,11 +1817,11 @@ class ComenziMotor(object):
 		def porneste_limitele():
 			self._dupaMs(INTRE_MESAJE_MS, lambda: self._comanda(DishMath.limitsOn(), False, gata))
 
-		# pozitia antenei cand se pune limita (None dupa pasi sau miscare continua: nestiuta), luata la cerere
+		# Antenna position when setting the limit (None after steps or continuous movement: unknown), taken on request
 		orbital = self.pozitie_stiuta
 
 		def gata():
-			# 66/67 pornesc limitele numai „recomandat" (spec); 6A 00 trimis de noi face starea adevarata
+			# 66/67 start limits only as "recommended" (spec); 6A 00 sent by us makes the state true
 			self.limite = "pornite"
 			_stergeSemn(FISIER_LIMITE_OPRITE)
 			noteazaLimite(self.slot, "limita_est" if est else "limita_vest", orbital=orbital)
@@ -1716,10 +1854,10 @@ class ComenziMotor(object):
 		return self._cere(stapan, lambda: self._comanda(DishMath.limitsOn(), False, gata), "limite_pornite")
 
 	def limiteOprite(self, confirmat=True, stapan="ecran"):
-		"""63 (Limits Off). De ce exista: limitele soft se largesc numai trecand pe langa cele vechi, iar fara 63 cine le-a
-		pus prea stramt nu le mai poate muta (proiectul B, H-M4). Cat sunt oprite: miscarea continua 10 s, nicio comanda
-		"mergi la", rosu in banda, 6A 00 la iesire si la prima folosire (M3). ANT0712A (cererea): fara
-		intrebare; avertismentul de dinainte (opritorul, cablul) e acum un rand in mesajul de la sfarsit."""
+		"""63 (Limits Off). Why it exists: soft limits are extended only by passing by the old ones, and without
+		63, those who set them too tight cannot move them (project B, H-M4). While off: continuous movement 10
+		s, no "go to" command, red in band, 6A 00 on exit and first use (M3). ANT0712A (request):
+		no question; the previous warning (stopper, cable) is now a row in the final message."""
 		oprit, rez = self._tastaInMiscare(stapan=stapan)
 		if oprit:
 			return rez
@@ -1749,14 +1887,14 @@ class ComenziMotor(object):
 		self.pas_index = max(0, min(len(PASI) - 1, self.pas_index + (1 if delta > 0 else -1)))
 		return True, _("Pas: %d") % self.pasCurent()
 
-	# ------------------------------------------------------------------ reglajul fin automat (tasta 5, web „reglaj_fin")
+	# ------------------------------------------------------------------ automatic fine-tuning (key 5, web "reglaj_fin")
 
 	def reglajInCurs(self):
 		return self._reglaj is not None and self._reglaj.activ
 
 	def reglajFin(self, stapan="ecran"):
-		"""Porneste reglajul fin automat pe satelitul de referinta (Components/HdsMotorReglajFin.py); a doua apasare il
-		opreste. Cu limitele oprite sau cu lacatul de proba nu porneste."""
+		"""Starts automatic fine-tuning on the reference satellite (Components/HdsMotorReglajFin.py); a second press
+		stops it. Does not start with limits off or with the test lock."""
 		if self.reglajInCurs():
 			self._cerere = (stapan or "ecran", "oprire")
 			return self._opresteReglaj()
@@ -1779,24 +1917,25 @@ class ComenziMotor(object):
 		return self._cere(stapan, lucru, "reglaj fin")
 
 	def _opresteReglaj(self):
-		"""oprirea ceruta de om (tasta, OK, web): cautarea se opreste, iar motorul, daca e pe un pas, primeste oprirea"""
+		"""Stop requested by user (key, OK, web): search stops, and the motor, if on a step, receives the stop"""
 		r = self._reglaj
 		if r is not None:
 			r.oprit_de_om()
-		# si in fereastra dinaintea comenzii (tonul oprit, tensiunea, ~525 ms; miscarea nu e inca notata): oprirea anuleaza
-		# pasul pus la coada, altfel pleca dupa OK
+		# Also in the window before the command (tone off, voltage, ~525 ms; movement not yet noted): stop cancels the queued
+		# step, otherwise it would depart after OK
 		if self.seMisca() or self.stare == "trimite":
 			self._opreste(ce="oprire reglaj fin")
 		return True, ""
 
 	def _reglajMoare(self):
-		"""tunerul se da inapoi, standby, cedare, eroare: cautarea se opreste fara nicio comanda a ei"""
+		"""Tuner is taken back, standby, surrender, error: search stops without any command from it"""
+		self.reglaj_propune = None
 		if self.reglajInCurs():
 			self._reglaj.moare()
 
 	def _pasReglaj(self, est, pasi, stapan):
-		"""pasii reglajului fin: aceeasi comanda ca tasta Stanga/Dreapta (drive cu numar de pasi, plafonul pasului,
-		oprirea dubla, acordul de referinta la loc), fara marimea pasului aleasa si fara „inca un pas”"""
+		"""Fine-tuning steps: same command as Left/Right key (drive with number of steps, step limit, double
+		stop, reference tune back), without the chosen step size and without "another step\""""
 		octeti = DishMath.drive(bool(est), steps=int(pasi))
 		self._cerere = (stapan or "ecran", "reglaj fin")
 
@@ -1811,17 +1950,38 @@ class ComenziMotor(object):
 		self.reglaj_text = text or ""
 
 	def _memoreazaDupaReglaj(self, pozitie, stapan, text_reglaj=None):
-		"""La sfarsitul unei cautari reusite, cu satelitul legat in Setari tuner de pozitia memorata N: pozitia gasita se
-		memoreaza singura in N (ANT0712A, cererea: cine a pornit cautarea a vrut asta; pana atunci era o
-		intrebare "Memorează aici poziția"). Se cheama dupa ce reglajul s-a terminat (altfel _tastaInMiscare l-ar opri).
-		`text_reglaj`: rezultatul reglajului, la care se lipeste mesajul memorarii cand a mers. Intoarce (True, "") sau
-		(False, motivul)."""
+		"""Append the store result to the completed measurement, in either mode."""
 		self.reglaj_propune = None
 		return self.memoreaza(int(pozitie), True, stapan or "ecran", dupa_reglaj=True, text_reglaj=text_reglaj)
 
-	def _propuneMemorare(self, pozitie, stapan):
-		"""numele vechi (pana la ANT0712A era intrebarea); acum memorarea directa"""
-		return self._memoreazaDupaReglaj(pozitie, stapan)
+	def propuneReglaj(self, pozitie, stapan):
+		if not 1 <= pozitie <= 255:
+			return
+		self._propuneri += 1
+		self.reglaj_propune = {"id": self._propuneri, "pozitie": pozitie, "stapan": stapan,
+			"slot": self.slot, "text": _("Memorează poziția %d") % pozitie}
+
+	def pozitieReglata(self, stapan):
+		p = self.reglaj_propune
+		return p if p and p["stapan"] == stapan else None
+
+	def confirmaReglaj(self, pozitie, identificator, stapan):
+		"""Store only the displayed result, once, on the original tuner and satellite."""
+		p = self.pozitieReglata(stapan)
+		expirat = _("Rezultatul reglajului nu mai este valabil. Verifică satelitul și numărul poziției.")
+		if not p or str(p["id"]) != str(identificator) or str(p["pozitie"]) != str(pozitie):
+			return False, expirat
+		self.reglaj_propune = None
+		r = self._reglaj
+		if (self.tuner is None or self.stare != "gata" or self.slot != p["slot"] or not self.referinta
+				or self.referinta["orbital_position"] != r.orbital or r._pozitieLegata() != p["pozitie"]):
+			ok, text = False, expirat
+		else:
+			ok, text = self._memoreazaDupaReglaj(p["pozitie"], stapan, self.reglaj_text)
+		if not ok:
+			self._textReglaj(text)
+			self.reglaj_eroare = True
+		return ok, text
 
 	def _reglajTerminat(self, eroare):
 		self.reglaj_eroare = bool(eroare)
@@ -1831,20 +1991,21 @@ class ComenziMotor(object):
 	# ------------------------------------------------------------------ web
 
 	def mentine(self, stapan="web"):
-		"""pagina web e inca deschisa; fara asta, miscarea continua pornita din web se opreste dupa WEB_MENTINE_S"""
+		"""web page is still open; without this, continuous movement started from web stops after WEB_MENTINE_S"""
 		self._web_mentine = T.acum()
 		self._web_ultima = T.acum()
 		return True, ""
 
-	# ------------------------------------------------------------------ darea tunerului inapoi
+	# ------------------------------------------------------------------ returning the tuner
 
 	def elibereaza(self, stapan=None, la_standby=False, mesaj=None):
-		"""Oprire daca merge, limitele pornite daca au ramas oprite, uitarea pozitiei, tunerul dat inapoi, programul la
-		loc (sau dat ecranului Standby). Lantul se termina si dupa ce ecranul s-a inchis: sta aici, nu in ecran.
-		`mesaj` se arata la sfarsit (de ce s-a dat tunerul inapoi)."""
+		"""Stop if moving, limits enabled if they remained disabled, forgetting position, tuner returned, program back (or
+		sent to Standby screen). The chain ends even after the screen has closed: it stays here, not in the screen.
+		`mesaj` is shown at the end (why the tuner was returned)."""
 		self._reper_apoi = None
 		if stapan is not None and self.stapan is not None and stapan != self.stapan and not la_standby:
 			return False, ""
+		self._aliniere = None
 		self._reglajMoare()
 		self._la_standby = self._la_standby or la_standby
 		if mesaj:
@@ -1854,8 +2015,8 @@ class ComenziMotor(object):
 			if self.stare == "pregatire" or self.tuner is not None:
 				self._opresteCronometre()
 				self._elibereazaTot(pune_programul=True)
-			# dupa o cedare tunerul nu mai e al nostru, dar programul oprit de noi da (G3): porneste acum daca tunerul e
-			# liber, altfel cand se elibereaza
+			# After a surrender, the tuner is no longer ours, but the program stopped by us gives (G3): it starts now if the tuner is
+			# free, otherwise when it is released
 			self._pazaDatorat()
 			return True, ""
 		if self.stare == "eliberare":
@@ -1891,6 +2052,7 @@ class ComenziMotor(object):
 		self._elibereazaTot(pune_programul=not pastreaza)
 
 	def _elibereazaTot(self, pune_programul):
+		self._aliniere = None
 		self.pozitie_estimata = None
 		self._reper_apoi = None
 		self._reglajMoare()
@@ -1922,8 +2084,8 @@ class ComenziMotor(object):
 			self._spune(mesaj)
 
 	def _actualizeazaSec(self):
-		"""rezerva din H-M2 pentru o imagine fara hdsForgetRotorPosition: sec.update() uita pozitia pe TOATE tunerele
-		(sec.cpp:1000-1035), deci numai la iesire, cu motorul oprit si fara nicio inregistrare in curs (revizia m5f)"""
+		"""Buffer from H-M2 for an image without hdsForgetRotorPosition: sec.update() forgets the position on ALL tuners
+		(sec.cpp:1000-1035), so only on exit, with the motor stopped and no recording in progress (revision m5f)"""
 		try:
 			import NavigationInstance
 			if NavigationInstance.instance is not None and NavigationInstance.instance.getRecordings():
@@ -1936,7 +2098,7 @@ class ComenziMotor(object):
 		except Exception as e:
 			T.jurnal("sec.update() a dat eroare: %r" % (e,))
 
-	# ------------------------------------------------------------------ paza: standby, inregistrari, web, tunere legate
+	# ------------------------------------------------------------------ guard: standby, recordings, web, linked tuners
 
 	def _leagaStandby(self):
 		if self._standby_legat:
@@ -1968,8 +2130,8 @@ class ComenziMotor(object):
 			self._mesaj_dupa_oprire = _("Mișcarea s-a oprit: pagina nu a mai răspuns.")
 		elif (self.stapan == "web" and not self.seMisca() and not self.ocupat() and not self.reglajInCurs() and
 				acum - self._web_ultima > WEB_LIBER_S):
-			# cautarea reglajului fin merge pana la capat si cu pagina ascunsa (telefonul stins dupa 30 s); la sfarsitul ei
-			# pagina are iar WEB_LIBER_S ca sa vada rezultatul (_reglajTerminat)
+			# fine-tuning search runs to the end even with hidden page (phone off after 30 s); at its end, the page
+			# has WEB_LIBER_S again to see the result (_tuningFinished)
 			self.elibereaza("web")
 			return
 		secunde = T.secundePanaLaInregistrare()
@@ -1977,6 +2139,15 @@ class ComenziMotor(object):
 			if self.stare != "eliberare":
 				self.elibereaza(None, mesaj=_("Pornește o înregistrare. Motorul s-a oprit și programul a revenit."))
 			return
+		# Some demodulators need a fresh tune to acquire after a failed attempt.
+		# Reuse the existing timer and never send a second motor command.
+		guide = self._aliniere
+		if guide and self.stare == "gata" and acum >= guide["retry"] and not self._nucleulLucreaza():
+			guide["retry"] = acum + 4
+			if self.tuner.stareAcord() in ("FAILED", "LOSTLOCK", "IDLE", "TUNING"):
+				self._reacordeaza()
+				if self.eroare:
+					self._aliniere = None
 		self._t_paza.start(1000, True)
 
 	def _opresteDupaLuare(self):
@@ -2002,7 +2173,7 @@ class ComenziMotor(object):
 		self._masca_legata = None
 
 	def _laMasca(self, masca):
-		"""un tuner legat de antena a inceput sa lucreze (o inregistrare, un zap pe el): motorul se opreste"""
+		"""A tuner linked to the antenna has started working (a recording, a zap on it): the motor stops"""
 		try:
 			if self.tuner is None:
 				return
@@ -2013,12 +2184,12 @@ class ComenziMotor(object):
 		except Exception as e:
 			T.jurnal("masca tunerelor: %r" % (e,))
 
-	# ------------------------------------------------------------------ coordonatorul comun (HdsDab, HdsT2mi)
+	# ------------------------------------------------------------------ common coordinator (HdsDab, HdsT2mi)
 
 	def cedeaza(self, motiv=""):
-		"""Chemata SINCRON prin LuareTuner.cedeaza cand coordonatorul HdsComun da tunerul altei extensii (revizia
-		m5g.2, coordonator.py:34-42): oprirea si limitele se trimit acum, o data, fara eTimer, pe frontendul tinut de
-		noi, apoi tunerul se da (programul nu se pune: porneste ce vrea extensia care a cerut)."""
+		"""Called SYNCHRONOUSLY via LuareTuner.yield when coordinator HdsComun gives the tuner to another extension (revision
+		m5g.2, coordonator.py:34-42): stop and limits are sent now, once, without eTimer, on the frontend held by us, then the
+		tuner is given (program is not set: it starts what the extension that requested it wants)."""
 		self.pozitie_estimata = None
 		self._reper_apoi = None
 		if self.tuner is None or self.tuner.frontend is None:
@@ -2045,10 +2216,10 @@ class ComenziMotor(object):
 		if self.miscare is not None:
 			self.ultima_miscare = dict(self.miscare, oprit_la=T.acum(), oprita_de_noi=True)
 		self.miscare = None
-		# Programul oprit de noi nu se mai arunca. Cine a cerut tunerul nu l-a oprit el (l-a gasit
-		# oprit), deci nici nu il pune la loc: Gasire semnal din web, de exemplu, nu porneste nimic la sfarsit. Il tinem
-		# aici si il pornim cand tunerul se elibereaza, numai daca atunci nu merge nimic: programul unei extensii (DAB+,
-		# T2-MI) sau un zap facut intre timp raman (_programulDatorat).
+		# The program stopped by us is no longer discarded. Whoever requested the tuner did not stop it
+		# (found it stopped), so they do not put it back: Signal finding from web, for example, does not start anything at the
+		# end. We keep it here and start it when the tuner is released, only if nothing is running then: an extension's program
+		# (DAB+, T2-MI) or a zap done in the meantime remain (_dueProgram).
 		datorat = None
 		try:
 			datorat = self.tuner.luare.uita_canalul()
@@ -2062,7 +2233,7 @@ class ComenziMotor(object):
 		else:
 			self._spune(_("Tunerul a fost cerut de altă funcție a receptorului. Motorul s-a oprit."))
 
-	# ------------------------------------------------------------------ programul oprit la o cedare (G3)
+	# ------------------------------------------------------------------ program stopped at a yield (G3)
 
 	def _pornestePazaDatorat(self):
 		if self._t_datorat is None:
@@ -2070,11 +2241,11 @@ class ComenziMotor(object):
 		self._t_datorat.start(1000, True)
 
 	def _pazaDatorat(self):
-		"""o data pe secunda cat exista un program datorat; se opreste singura cand datoria s-a stins"""
+		"""Once per second as long as there is a due program; it stops itself when the debt is cleared"""
 		try:
 			gata = self._programulDatorat()
 		except Exception as e:
-			# programul curent nu se poate citi: partea sigura e sa nu pornim nimic peste
+			# Current program cannot be read: the safe part is not to start anything over it
 			T.jurnal("programul oprit la cedare: %r" % (e,))
 			self._program_datorat = None
 			gata = True
@@ -2085,10 +2256,10 @@ class ComenziMotor(object):
 			self._pornestePazaDatorat()
 
 	def _programulDatorat(self):
-		"""Programul oprit de noi si ramas fara stapan dupa o cedare. Porneste numai „in liniste": tunerul nu mai e tinut
-		de nimeni prin coordonator, nu merge niciun program, nu e deschis ecranul Standby si nicio comanda a motorului nu
-		asteapta tunerul. Daca intre timp a pornit alt program, alegerea aceea ramane si datoria se sterge; in standby
-		programul il primeste ecranul Standby, care il porneste la trezire (Standby.py:71-74). True = datoria s-a stins."""
+		"""Program stopped by us and left without an owner after a surrender. Starts only "quietly": tuner is not held by
+		anyone through the coordinator, no program is running, Standby screen is not open, and no motor command is waiting for
+		the tuner. If another program started in the meantime, that choice remains and the debt is cleared; in standby,
+		the program is received by the Standby screen, which starts it upon wake-up (Standby.py:71-74). True = debt cleared."""
 		ref = self._program_datorat
 		if ref is None:
 			return True
@@ -2113,9 +2284,9 @@ class ComenziMotor(object):
 		return True
 
 	def _predaProgramulDatorat(self):
-		"""o comanda noua ia tunerul inainte sa porneasca programul datorat: il preia luarea noua (TunerMotor.
-		tineMinteProgramul) si il pune la loc la iesire, ca pe orice program oprit de ea; daca intre timp a pornit alt
-		program, ramane acela"""
+		"""a new command takes the tuner before the due program starts: the new acquisition takes it (TunerMotor.
+		tineMinteProgramul) and puts it back on exit, like any program stopped by it; if another program started in the
+		meantime, that one remains"""
 		ref, self._program_datorat = self._program_datorat, None
 		if self._t_datorat is not None:
 			self._t_datorat.stop()
@@ -2127,11 +2298,11 @@ class ComenziMotor(object):
 		except Exception as e:
 			T.jurnal("programul oprit la cedare: %r" % (e,))
 
-	# ------------------------------------------------------------------ semnalul
+	# ------------------------------------------------------------------ signal
 
 	def semnal(self):
-		"""semnalul pe transponderul de referinta, citit cel mult o data pe secunda si numai cu tunerul liber de
-		secventa nucleului (altfel citirea ar minti)"""
+		"""Signal on the reference transponder, read at most once per second and only with the tuner free from the core
+		sequence (otherwise the reading would be misleading)"""
 		if self.tuner is None or self.stare != "gata" or self._nucleulLucreaza():
 			SignalDetails.tone(0, False)
 			return None
@@ -2140,8 +2311,8 @@ class ComenziMotor(object):
 			self._semnal = self.tuner.semnal()
 			self._semnal_la = acum
 			if (self._semnal or {}).get("pauza"):
-				# pauza dupa o citire lenta, fara o valoare a acordului de acum: randul semnalului ramane gol cateva secunde
-				# (televizor si web), nu arata o valoare veche si nici „nu se poate citi”
+				# Pause after a slow reading, without a current tune value: the signal row remains empty for a few
+				# seconds (TV and web), does not show an old value nor "cannot be read"
 				self._semnal = None
 				SignalDetails.tone(0, False)
 				return None
@@ -2154,13 +2325,17 @@ class ComenziMotor(object):
 				self._semnal["varf_text"] = _("Vârf: %s dB  |  Diferență: %s dB") % (
 					HdsGrade.numar(self._varf_semnal_db, 1), HdsGrade.numar(snr - self._varf_semnal_db, 1))
 			self._signal_history.sample(acum, value)
-			SignalDetails.tone(value, self.stapan == "ecran")
+			if getattr(self, "_aliniere", None):
+				locked = self.stapan == "ecran" and self._semnal.get("citit") and self._semnal.get("prins")
+				SignalDetails.tone(value, locked, alignment=True)
+			else:
+				SignalDetails.tone(value, self.stapan == "ecran")
 			if self._semnal is not None and SignalDetails.enabled("hds_semnal_istoric"):
 				self._semnal["istoric_text"] = _("Last minute: %s; peak: %s%%") % (
 					self._signal_history.graph(acum), self._signal_history.peak if self._signal_history.peak is not None else "?")
 		return self._semnal
 
-	# ------------------------------------------------------------------ starea, pentru ecran, web si HdsMotorStare
+	# ------------------------------------------------------------------ status, for screen, web and HdsMotorStare
 
 	def pozitieAntena(self, slot):
 		"""Only the confirmed position or the selected rotor's SEC reading, never the listening transponder."""
@@ -2173,8 +2348,14 @@ class ComenziMotor(object):
 		return poz if poz is not None and 0 <= poz < 3600 else None
 
 	def satelitCurentText(self):
-		poz = self.pozitieAntena(self._slotAles())
-		return _("Satelit curent: %s") % satelitText(poz) if poz is not None else ""
+		slot = self._slotAles()
+		poz = self.pozitieAntena(slot)
+		if poz is None and self.tuner is None:
+			from Components.HdsMotorPozitie import orbitalReceptionat
+			poz = orbitalReceptionat(slot)
+		if poz is not None and 0 <= poz < 3600:
+			return _("Satelit curent: %s") % satelitText(poz)
+		return ""
 
 	def stareDict(self):
 		acum = T.acum()
@@ -2215,7 +2396,7 @@ class ComenziMotor(object):
 			"pas_program_viu": SignalDetails.enabled("hds_motor_pas_program_viu"),
 			"tone_yes": _("Phone signal tone: Yes"),
 			"tone_no": _("Phone signal tone: No"),
-			# reglajul fin automat: in curs, textul lui (progresul sau rezultatul, pana la comanda urmatoare)
+			# Automatic fine-tuning: in progress, its text (progress or result, until the next command)
 			"reglaj": self.reglajInCurs(),
 			"reglaj_text": self.reglaj_text,
 			"reglaj_eroare": bool(self.reglaj_eroare and self.reglaj_text),
@@ -2235,12 +2416,15 @@ class ComenziMotor(object):
 		if m is None and u is not None and u.get("tip") != "satelit" and u.get("oprit_la") is not None:
 			d["ultima_manuala_ms"] = int((acum - u["oprit_la"]) * 1000)
 		if m is None and u is not None and u.get("oprita_de_noi") and u.get("oprit_la") is not None:
-			# orice miscare oprita de noi, si „Mergi la satelit" oprit pe drum: antena nu a ajuns
-			# nicaieri stiut, iar „a ajuns" al nucleului (setRotorMoving(false) pus de acordul de referinta,
-			# frontend.cpp:2471-2472) nu are voie sa ajunga pe ecran
+			# Any movement stopped by us, and "Go to satellite" stopped along the way: the antenna
+			# did not reach any known place, and the core's "reached" (setRotorMoving(false) set by reference
+			# tune, frontend.cpp:2471-2472) must not reach the screen
 			d["ultima_oprire_ms"] = int((acum - u["oprit_la"]) * 1000)
 			d["ultima_actiune"] = u.get("tip") or ""
 		semnal = self.semnal()
+		if self._aliniere:
+			d["aliniere"] = self._ghidAliniere(semnal)
+			d["satelit_curent_text"] = ""
 		if semnal is not None:
 			d["semnal"] = dict(semnal)
 			d["semnal"]["detalii_text"] = semnalDetalii(semnal)
@@ -2248,8 +2432,8 @@ class ComenziMotor(object):
 
 
 def stareComenzi():
-	"""starea comenzilor ca dictionar simplu (fara obiecte enigma); nu arunca niciodata. Fara obiectul unic (nimeni
-	nu a dat inca vreo comanda) intoarce starea de repaus, fara sa creeze nimic."""
+	"""Command state as a simple dictionary (no enigma objects); never throws. Without the unique object (no one
+	has given a command yet) returns the idle state, without creating anything."""
 	gol = {"stare": "liber", "slot": -1, "tuner": "", "stapan": "", "limite": "necunoscut", "pas": PASI[0],
 		"pozitie_stiuta": -1, "eroare": False, "motiv": "", "motiv_de_acum_s": None, "lacat_proba": False,
 		"tuner_luat": False, "manual": False, "actiune": "", "directie": "", "comanda": "", "octeti": "", "pozitie": None,
@@ -2273,7 +2457,7 @@ def transponderText(tp):
 
 
 def transponderAscultare(orbital, slot, valori):
-	"""Lista sau campuri manuale, acelasi contract pentru dialog si pagina motorului."""
+	"""List or manual fields, same contract for dialog and motor page."""
 	try:
 		orbital = int(orbital)
 		if valori.get("tp") == "manual":
@@ -2292,8 +2476,8 @@ def transponderAscultare(orbital, slot, valori):
 
 
 def referintaScurt(tp):
-	"""„7,0°V 11680 H": satelitul ascultat pe scurt (gradele, frecventa si polarizarea), ca randul semnalului sa incapa
-	si cu SNR-ul si puterea; "" fara referinta"""
+	""""7.0°V 11680 H": listened satellite in short (degrees, frequency, and polarization), so the signal row fits
+	with SNR and power; "" without reference"""
 	if not tp:
 		return ""
 	try:
@@ -2307,8 +2491,8 @@ def referintaScurt(tp):
 
 
 def semnalDetalii(semnal):
-	"""coada randului de semnal, aceeasi pe televizor si in web: SNR-ul in dB (numai cu semnal) si puterea (AGC), care
-	urca si fara blocare cand antena se apropie de satelit (cererea AS535, 06.12.2026); "" cand nu se stie nimic"""
+	"""Signal row queue, same on TV and web: SNR in dB (only with signal) and power (AGC), which rises even without
+	lock when the antenna approaches the satellite (AS535 request, 06.12.2026); "" when nothing is known"""
 	if not semnal:
 		return ""
 	bucati = []
@@ -2316,8 +2500,8 @@ def semnalDetalii(semnal):
 	if snr is not None:
 		bucati.append("SNR %s dB" % HdsGrade.numar(snr, 1))
 	putere = semnal.get("putere")
-	# 0 cu semnal prins = driverul nu raporteaza puterea (asistenta AS535, Novaler cu avl62x1: nivel 0 % si cu antena pe
-	# 7W); atunci nu o scriem, ca omul sa nu creada ca nu are semnal
+	# 0 with signal caught = driver does not report power (AS535 support, Novaler with avl62x1: 0% level even with antenna on 7W); then
+	# we do not write it, so the user does not think they have no signal
 	if putere is not None and not (semnal.get("prins") and int(putere) == 0):
 		bucati.append("%s %d %%" % (_("Putere"), int(putere)))
 	return "".join("  |  " + b for b in bucati)

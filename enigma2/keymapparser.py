@@ -70,8 +70,11 @@ def parseKeys(context, filename, actionmap, device, keys, help=True):
 # SPK0512C (06.12.2026): pe placile Spark (GI S8120) telecomanda vine prin lircd, al carui dispozitiv uinput se numeste
 # "remote control" (stlirc, lirc-0.9.0-rename_input_device.patch): primeste si el tastele telecomenzii obisnuite, deci
 # si < si > care sterg in campurile de text (parola Wi-Fi), ca pe celelalte receptoare.
+# FAD1712H: the GigaBlue kernels name their remote "gigablue remote control" (UHD Quad 4K Pro). Its play/pause key sends
+# KEY_PLAYPAUSE, which lib/driver/rcmapper.cpp does not hand over as a key of the native remote.
 DEVICE_ALIASES = {
-	"dreambox advanced remote control (native)": ("vuplus remote control", "VUPLUS-BLE-RCU", "remote control"),
+	"dreambox advanced remote control (native)": ("vuplus remote control", "VUPLUS-BLE-RCU", "remote control",
+		"gigablue remote control"),
 }
 
 

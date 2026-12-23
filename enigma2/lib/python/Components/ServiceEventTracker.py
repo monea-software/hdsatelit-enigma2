@@ -1,20 +1,20 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from time import monotonic as _monoton
 
-# masurarea zap-ului (Components/HdsMasuraZap.py): cat tine fiecare ecran care urmareste serviciul, in fereastra
-# de dupa un zap
+# zap measurement (Components/HdsMasuraZap.py): duration of each screen tracking the service, in the window
+# after a zap
 try:
 	from Components.HdsMasuraZap import masura as _masura
 except Exception:
 	_masura = None
 
-# cate ecrane cu redare (InfoBarBase) sunt deschise acum; pluginurile straine il citesc ca nume al modulului
-# (from Components.ServiceEventTracker import InfoBarCount), ca sa stie daca bara canalului a pornit
+# how many playback screens (InfoBarBase) are currently open; foreign plugins read it as a module name
+# (from Components.ServiceEventTracker import InfoBarCount) to know if the channel bar has started
 InfoBarCount = 0
 
 
 def _pluginCazut(functie, eveniment):
-	"""True cand eroarea luata acum vine dintr-un plugin extern (raportata si scrisa in jurnal): bucla merge mai departe."""
+	"""True when the error caught now comes from an external plugin (reported and written to log): loop continues."""
 	try:
 		from Components.HdsPluginExtern import ascultatorCazut
 	except Exception:
@@ -24,7 +24,7 @@ def _pluginCazut(functie, eveniment):
 
 
 class InfoBarBase:
-	# pluginurile care vor sa stie cand se deschide un ecran cu redare
+	# plugins that want to know when a playback screen opens
 	onInfoBarOpened = []
 	onInfoBarClosed = []
 
@@ -93,8 +93,8 @@ class ServiceEventTracker:
 			for func in func_list:
 				if (func[0] or  # let pass all events to screens not derived from InfoBarBase
 					(not old_service_running and stack[ssize-1] == func[1]) or # let pass events from currently running service just to current active screen (derived from InfoBarBase)
-					(old_service_running and ssize > 1 and stack[ssize-2] == func[1])): # let pass events from old running service just to previous active screen (derived from InfoBarBase)
-					# un plugin extern cazut nu mai opreste ecranele de dupa el (HdsPluginExtern.ascultatorCazut)
+					(old_service_running and ssize > 1 and stack[ssize-2] == func[1])): # let pass events from old running service just to previous active screen (derived from InfoBarBase) a
+					# crashed external plugin no longer stops subsequent screens (HdsPluginExtern.ascultatorCazut)
 					a = _monoton() if activ else 0
 					try:
 						func[2]()
@@ -116,13 +116,13 @@ class ServiceEventTracker:
 
 	@staticmethod
 	def hdsPreiaServiciul():
-		"""Ecranul scos din stiva a lasat serviciul care merge ecranului din varful ei: playerul de filme inchis de un canal
-		pornit peste film (Screens/InfoBar.py) si lista radio separata inchisa pe postul pornit din ea
-		(Screens/ChannelSelection.py, ChannelSelectionRadio). popActiveInfoBar tine serviciul care merge drept serviciu
-		vechi (oldRef), pentru clipa dintre inchidere si pornirea serviciului de dinainte; cand serviciul ramane,
-		evenimentele lui nu mai ajungeau la nimeni cu un singur ecran in stiva (bara canalelor) pana la zapul urmator.
-		De acum serviciul e al ecranului din varf, ca dupa un zap. Evenimentele de pornire le-a primit ecranul inchis,
-		deci sunetul si subtitrarea le alege din nou bara (InfoBarSubtitleSupport.hdsAlegeDinNou)."""
+		"""The screen removed from the stack left the running service to the screen at its top: movie player closed by a channel
+		started over the movie (Screens/InfoBar.py) and separate radio list closed on the station started
+		from it (Screens/ChannelSelection.py, ChannelSelectionRadio). popActiveInfoBar keeps the running service as the
+		old service (oldRef), for the moment between closing and starting the previous service; when the service
+		remains, its events reached no one with a single screen in the stack (channel bar) until the next zap. From
+		now on, the service belongs to the top screen, as after a zap. The closed screen received the start events,
+		so the bar chooses the sound and subtitle again (InfoBarSubtitleSupport.hdsAlegeDinNou)."""
 		set = ServiceEventTracker
 		set.oldRef = None
 		set.oldServiceStr = None

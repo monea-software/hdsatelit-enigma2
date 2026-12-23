@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Interfata URLopener pentru extensiile vechi, pe clientul HTTP actual al lui Python."""
+"""URLopener interface for old extensions, on Python's current HTTP client."""
 
 
 class URLopener:
@@ -95,7 +95,7 @@ class FancyURLopener(URLopener):
 
 
 def instaleaza():
-	"""Numai numele eliminate din biblioteca standard; un nume existent ramane al ei."""
+	"""Only names removed from the standard library; an existing name remains its own."""
 	import urllib.request
 	for name, cls in (("URLopener", URLopener), ("FancyURLopener", FancyURLopener)):
 		if not hasattr(urllib.request, name):

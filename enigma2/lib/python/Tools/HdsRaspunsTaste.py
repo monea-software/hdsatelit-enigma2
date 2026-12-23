@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Prioritate pentru intrare, fara citirea sau preluarea telecomenzii.
+"""Priority for input, without reading or taking the remote control.
 
-Poll priveste descriptorii deja deschisi in proces. Coada lor este citita
-exclusiv de cititorul nativ, inclusiv cand acesta are EVIOCGRAB. O felie amanata
-se intoarce in bucla, fara procesarea recursiva a evenimentelor GUI.
+Poll looks at descriptors already open in the process. Their queue is read
+exclusively by the native reader, including when it has EVIOCGRAB. A deferred
+slice returns to the loop, without recursive GUI event processing.
 """
 import math
 import os
@@ -28,12 +28,12 @@ _fd_stop = None
 _fd_lacat = threading.Lock()
 
 
-# MNU1512A (15.12.2026): la fiecare tasta procesorul urca pe loc la treapta inalta. Pe Viper 4K V20 (.122) scriptul
-# fabricantului pune guvernorul „interactive” (400-1200 MHz, go_hispeed_load 99, min_sample_time 80 ms): o rafala scurta
-# de lucru, cum e deschiderea unui meniu, ramane la frecventa mica. Masurat pe .122 (o bucla Python de ~90 ms la
-# 1200 MHz): 278 ms cu interactive, 93-97 ms cu boostpulse scris inaintea ei, 89 ms cu performance. boostpulse tine
-# hispeed_freq boostpulse_duration (80 ms), apoi guvernorul vede sarcina si ramane sus cat se lucreaza. Fara guvernorul
-# interactive (alte placi, ex. Zgemma H8.2H Plus fara cpufreq) nu se face nimic.
+# MNU1512A (15.12.2026): at every key the processor immediately goes to the high step. On Viper 4K V20 (.122) the
+# manufacturer script sets the "interactive" governor (400-1200 MHz, go_hispeed_load 99, min_sample_time 80 ms): a short burst
+# of work, like opening a menu, stays at low frequency. Measured on .122 (a Python loop of ~90 ms at 1200 MHz): 278
+# ms with interactive, 93-97 ms with boostpulse written before it, 89 ms with performance. boostpulse holds hispeed_freq
+# boostpulse_duration (80 ms), then the governor sees the load and stays up while working. Without the interactive
+# governor (other boards, e.g., Zgemma H8.2H Plus without cpufreq) nothing happens.
 _BOOST = "/sys/devices/system/cpu/cpufreq/interactive/boostpulse"
 _boost_fd = [None]
 
@@ -62,7 +62,7 @@ def noteaza(key=None, flag=0):
 		_generatie += 1
 	if flag in (0, 2):
 		_urcaProcesorul()
-	return 0  # Nicio actiune nu este consumata sau schimbata.
+	return 0  # No action is consumed or changed.
 
 
 def ramas_s(ceas=None):
@@ -73,21 +73,39 @@ def ramas_s(ceas=None):
 	return FEREASTRA_S - varsta if 0 <= varsta < FEREASTRA_S else 0.0
 
 
+def cedeaza_fir(maxim_s=2.0, dormi=time.sleep):
+	"""MNU1512A: for background Python threads (never on UI). While a key was pressed in the last FEREASTRA_S,
+	the thread sleeps and releases the Python GIL (a menu opening takes ~100-500 ms of Python on its thread;
+	a concurrent background thread makes it 2-3 times slower). At most maxim_s, then resumes. Called
+	in heavy background loops, once every few tens of ms of work. -> seconds slept."""
+	if threading.current_thread() is threading.main_thread():
+		return 0.0
+	dormit = 0.0
+	while dormit < maxim_s:
+		ramas = ramas_s()
+		if ramas <= 0:
+			break
+		pas = min(ramas, maxim_s - dormit, 0.25)
+		dormi(pas)
+		dormit += pas
+	return dormit
+
+
 def limita_s(activ=FELIE_ACTIVA_S, repaus=FELIE_REPAUS_S, ceas=None):
-	# Fara ascultator confirmat pastram bugetul mic, inclusiv in probe izolate.
+	# Without a confirmed listener we keep the budget low, including in isolated probes.
 	return activ if _legatura is None or ramas_s(ceas) else repaus
 
 
 def _gaseste_fd():
-	# Fotografia este publicata atomic de lucrator. GUI nu enumera /proc
-	# si nu face readlink pentru fiecare descriptor o data pe secunda.
+	# The snapshot is published atomically by the worker. GUI does not enumerate
+	# /proc and does not perform readlink for every descriptor once per second.
 	return _fd_citite
 
 
-# VPR1412A 14.12.2026: tinta fiecarui descriptor se tine minte intre citiri; readlink numai pe descriptorii noi.
-# Citirea completa (readlink pe toti, ~300 in enigma2, o data pe secunda) lua ~3% dintr-un nucleu pe H8, mereu, si
-# 6 s CPU in pornire. Se reface intreaga cand /dev/input se schimba (un dispozitiv aparut sau scos) si cel tarziu
-# la REFA_TOT_S, ca un descriptor inchis si redeschis spre alt fisier sa nu ramana gresit mai mult de atat.
+# VPR1412A 14.12.2026: the target of each descriptor is remembered between reads; readlink only on new descriptors.
+# Full reading (readlink on all, ~300 in enigma2, once per second) took ~3% of a core on H8, always, and 6 s CPU
+# at boot. It is redone entirely when /dev/input changes (a device appeared or removed) and at the latest at
+# REFA_TOT_S, so a descriptor closed and reopened to another file does not remain wrong for longer than that.
 REFA_TOT_S = 30.0
 _tinte = {}
 _tinte_semn = None
@@ -149,7 +167,7 @@ def _inventar_fd(stop):
 
 
 def taste_pendinte():
-	"""Doar disponibilitatea octetilor. Nu se citesc evenimente, nume sau coduri."""
+	"""Only byte availability. No events, names, or codes are read."""
 	global _fds, _scan_la, _poller
 	if threading.current_thread() is not threading.main_thread():
 		return ()
@@ -175,10 +193,10 @@ def taste_pendinte():
 
 
 def cedeaza_interfata(ceas, fundal=False):
-	"""True: apelantul revine imediat; timerul lui a fost reprogramat.
+	"""True: the caller returns immediately; its timer has been rescheduled.
 
-	Un fd neconsumat de alt cititor nu poate infometa lucrul pentru totdeauna:
-	aceeasi stare este predata buclei o data, pana la o tasta sau o coada noua.
+	An fd not consumed by another reader cannot starve work forever: the
+	same state is handed to the loop once, until a key or a new queue.
 	"""
 	global _predat
 	pendinte = taste_pendinte()
@@ -214,8 +232,8 @@ def porneste(harta=None):
 	except Exception as eroare:
 		stop.set()
 		_fd_stop = None
-		# Ascultatorul nativ continua sa noteze tastele; o noua porneste()
-		# poate reincerca inventarul, fara a lega actiunea inca o data.
+		# The native listener continues to note keys; a new start() can
+		# retry the inventory, without binding the action again.
 		print('[HdsRaspunsTaste] inventarul intrarii nu a pornit: %s' % type(eroare).__name__)
 
 

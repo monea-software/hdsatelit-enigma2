@@ -2,28 +2,28 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsControlParental: regulile ecranului Control parental (Screens/ParentalControlSetup.py, Meniu > Setari > Sistem &
-# Dispozitive > Control parental) scrise o singura data, pentru pagina web /parental-control
-# (HdsWebControl/parental_web.py): ce randuri se vad, cand cere ecranul PIN-ul, cum se numara incercarile, cand lipseste
-# un PIN, schimbarea unui PIN si listele de canale si buchete. Setarile sunt aceleasi config.ParentalControl.* ca pe
-# televizor (Components/ParentalControl.py le face la pornire), iar listele sunt ale lui parentalControl.
+# HdsControlParental: Parental control screen rules (Screens/ParentalControlSetup.py, Menu > Settings > System &
+# Devices > Parental control) written once, for the web page /parental-control
+# (HdsWebControl/parental_web.py): which rows are visible, when the screen asks for the PIN, how attempts are counted, when
+# a PIN is missing, changing a PIN, and channel and bouquet lists. Settings are the same config.ParentalControl.* as
+# on the TV (Components/ParentalControl.py creates them at boot), and lists belong to parentalControl.
 #
-# Regulile, citite din cod:
-# - randurile (ParentalControlSetup.createSetup): Enable parental control; cu el pornit, Protect setup (si Change setup
-#   PIN cand e pornit) si Protect services; cu Protect services pornit: Parental control type, Change service PIN (in
-#   modul simple; in modul complex randul nu face nimic), Remember service PIN, Remember service PIN cancel, Edit
+# The rules, read from code:
+# - rows (ParentalControlSetup.createSetup): Enable parental control; when enabled, Protect setup (and Change setup PIN
+#   when enabled) and Protect services; with Protect services enabled: Parental control type, Change service PIN (in
+#   simple mode; in complex mode the row does nothing), Remember service PIN, Remember service PIN cancel, Edit
 #   services list, Edit bouquets list, Reload Black-/Whitelists;
-# - ecranul cere PIN-ul setarilor la deschidere cand Protect setup si Enable parental control sunt pornite (isProtected);
-# - incercarile (Screens/InputBox.py PinInput, cu config.ParentalControl.retries.setuppin, ca ecranul): 3 incercari;
-#   dupa a treia gresita, 15 minute de la ultima incercare nu se mai poate scrie; dupa ele, iar 3; un PIN bun pune iar
-#   3. Fiecare incercare tine minte ora ei. PinInput are regula lui in clasa ecranului, folosita si la canale; aici e
-#   aceeasi regula, cu aceleasi setari, deci televizorul si pagina numara impreuna;
-# - un PIN nescris are valoarea "aaaa" (ConfigPIN(default=-1)); la iesire, ecranul nu lasa Protect setup sau Protect
-#   services pornite fara PIN (ParentalControlSetup.keyCancel): intreaba de PIN, iar fara el le opreste;
-# - schimbarea unui PIN (ParentalControlChangePin) cere PIN-ul vechi cand exista unul (pin != "aaaa"), cu aceleasi
-#   incercari ale setarilor (si pentru PIN-ul canalelor), apoi PIN-ul nou de doua ori, la fel.
+# - the screen asks for the settings PIN on opening when Protect setup and Enable parental control are enabled (isProtected);
+# - attempts (Screens/InputBox.py PinInput, with config.ParentalControl.retries.setuppin, like the screen): 3 attempts; after
+#   the third wrong one, 15 minutes from the last attempt it cannot be entered; after that, 3 again; a correct PIN resets it
+#   3. Each attempt remembers its time. PinInput has its own rule in the screen class, also used for channels; here
+#   it is the same rule, with the same settings, so the TV and page count together;
+# - a missing PIN has the value "aaaa" (ConfigPIN(default=-1)); on exit, the screen does not leave Protect setup or Protect
+#   services enabled without a PIN (ParentalControlSetup.keyCancel): asks for PIN, and without it disables them;
+# - changing a PIN (ParentalControlChangePin) requires the old PIN when one exists (pin != "aaaa"), with the
+#   same settings attempts (also for channel PIN), then the new PIN twice, identically.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare.
+# The file imports nothing from enigma2 upon loading.
 
 import re
 
@@ -34,7 +34,7 @@ MAX_LISTA = 20000
 
 _PIN = re.compile(r"^[0-9]{4}$")
 
-# setarile care se schimba din randuri (in ordinea ecranului); celelalte randuri sunt actiuni
+# settings that change from rows (in screen order); other rows are actions
 SETARI = ("configured", "setuppinactive", "servicepinactive", "type", "storeservicepin", "storeservicepincancel")
 
 
@@ -45,7 +45,7 @@ def cp(config=None):
 
 
 def protejat(c):
-	"""Ecranul cere PIN-ul setarilor la deschidere (ParentalControlSetup.isProtected)."""
+	"""The screen asks for the settings PIN on opening (ParentalControlSetup.isProtected)."""
 	return bool(c.setuppinactive.value and c.configured.value)
 
 
@@ -58,7 +58,7 @@ def pinBun(text):
 
 
 def randuri(c):
-	"""Cheile randurilor care se vad pe televizor acum, in ordinea lor (ParentalControlSetup.createSetup)."""
+	"""Keys of the rows visible on the TV now, in their order (ParentalControlSetup.createSetup)."""
 	r = ["configured"]
 	if c.configured.value:
 		r.append("setuppinactive")
@@ -71,10 +71,10 @@ def randuri(c):
 	return r
 
 
-# ------------------------------------------------------------------ incercarile (ca PinInput)
+# ------------------------------------------------------------------ attempts (as PinInput)
 def stareIncercari(incercari, acum):
-	"""(incercari ramase, secunde de asteptat). Ca PinInput la deschidere: cu 0 incercari si mai putin de 15 minute de
-	la ultima, se asteapta; dupa ele, iar 3 (salvat)."""
+	"""(remaining attempts, seconds to wait). Like PinInput on opening: with 0 attempts and less than 15 minutes since
+	the last, it waits; after that, 3 again (saved)."""
 	if incercari.tries.value == 0:
 		ramas = incercari.time.value + ASTEPTARE_S - acum
 		if ramas > 0:
@@ -85,8 +85,8 @@ def stareIncercari(incercari, acum):
 
 
 def verificaPin(incercari, text, pinuri, acum):
-	"""Un PIN scris (4 cifre) fata de `pinuri` (valorile din config), ca PinInput.go. -> (bun, ramase, asteapta_s);
-	bun = None cand nu se mai poate incerca acum (nimic numarat)."""
+	"""A written PIN (4 digits) versus `pinuri` (values from config), as PinInput.go. -> (good, remaining, asteapta_s);
+	good = None when no more attempts possible now (nothing counted)."""
 	ramase, asteapta = stareIncercari(incercari, acum)
 	if asteapta:
 		return None, 0, asteapta
@@ -105,7 +105,7 @@ def verificaPin(incercari, text, pinuri, acum):
 
 # ------------------------------------------------------------------ PIN-urile
 def pinLipsa(c, cheie):
-	"""True daca randul `cheie` (setuppinactive / servicepinactive) ar ramane pornit fara PIN (keyCancel il opreste)."""
+	"""True if row `cheie` (setuppinactive / servicepinactive) would remain on without PIN (keyCancel turns it off)."""
 	if cheie == "setuppinactive":
 		return not pinSetat(c.setuppin)
 	if cheie == "servicepinactive":
@@ -114,17 +114,17 @@ def pinLipsa(c, cheie):
 
 
 def elementPin(c, fel):
-	"""fel = "setari" (Change setup PIN) sau "canale" (Change service PIN, servicepin[0])."""
+	"""type = "settings" (Change setup PIN) or "channels" (Change service PIN, servicepin[0])."""
 	return c.setuppin if fel == "setari" else c.servicepin[0]
 
 
 def puneNou(el, text):
-	"""PIN-ul nou (deja verificat), ca ParentalControlChangePin.keyOK: valoarea si save()."""
+	"""The new PIN (already verified), like ParentalControlChangePin.keyOK: value and save()."""
 	el.value = int(text)
 	el.save()
 
 
-# ------------------------------------------------------------------ listele
+# ------------------------------------------------------------------ lists
 def _lista(refstr, eServiceCenter=None, eServiceReference=None):
 	if eServiceCenter is None:
 		from enigma import eServiceCenter, eServiceReference
@@ -135,28 +135,28 @@ def _lista(refstr, eServiceCenter=None, eServiceReference=None):
 
 
 def canale(eServiceCenter=None, eServiceReference=None, service_types_tv=None):
-	"""Canalele TV ca in ParentalControlEditor: [(ref, nume)] in ordinea numelui."""
+	"""TV channels as in ParentalControlEditor: [(ref, name)] in name order."""
 	if service_types_tv is None:
 		from Screens.ChannelSelection import service_types_tv
 	return _lista("%s ORDER BY name" % service_types_tv, eServiceCenter, eServiceReference)
 
 
 def buchete(eServiceCenter=None, eServiceReference=None, grupe=None):
-	"""Buchetele din bouquets.tv, ca ParentalControlBouquetEditor, apoi grupele canalelor de internet (grupeIptv)."""
+	"""Bouquets from bouquets.tv, like ParentalControlBouquetEditor, then internet channel groups (grupeIptv)."""
 	rez = _lista('1:134:1:0:0:0:0:0:0:0:FROM BOUQUET "bouquets.tv" ORDER BY bouquet', eServiceCenter, eServiceReference)
 	vazute = set(r for r, _n in rez)
 	return rez + [g for g in (grupeIptv() if grupe is None else grupe) if g[0] not in vazute][:max(0, MAX_LISTA - len(rez))]
 
 
-# 0.7.5 (IPI, ideea 10 din cercetarea 90): grupele IPTV (subbouquet.hdsiptv_*, legate in IPTV, nu in bouquets.tv) se pot bloca cu PIN
-# ca orice buchet: ParentalControl.protectService pe 'FROM BOUQUET "<grupa>"' pune in lista fiecare canal al grupei, iar la fiecare
-# pornire a interfetei grupa se citeste din nou (canalele noi din lista furnizorului intra si ele). Fara alta setare: blocarea e a omului,
-# din editorul de buchete (televizor) sau din /parental-control (web), cu Control parental pornit.
+# 0.7.5 (IPI, idea 10 from research 90): IPTV groups (subbouquet.hdsiptv_*, linked in IPTV, not in bouquets.tv) can be locked with a PIN
+# like any bouquet: ParentalControl.protectService on 'FROM BOUQUET "<group>"' puts every channel of the group in the list, and on
+# every interface boot the group is read again (new channels from the provider list also enter). Without another setting: locking is the
+# user's, from the bouquet editor (TV) or from /parental-control (web), with Parental control enabled.
 REF_GRUPA = '1:7:1:0:0:0:0:0:0:0:FROM BOUQUET "%s" ORDER BY bouquet'
 
 
 def grupeIptv(I=None):
-	"""[(referinta, "IPTV · sursa · grupa")] pentru grupele canalelor de internet; [] fara surse. Numai numele, fara conturi."""
+	"""[(reference, "IPTV · source · group")] for internet channel groups; [] without sources. Only names, no accounts."""
 	try:
 		if I is None:
 			from Components import HdsIptvSurse as I
@@ -175,13 +175,13 @@ SPECIAL = "#"
 
 
 def litera(nume):
-	"""Grupa de pe televizor: prima litera a..z, altfel caracterele speciale."""
+	"""Group on TV: first letter a..z, otherwise special characters."""
 	k = (nume or " ").lower()[0]
 	return k if "a" <= k <= "z" else SPECIAL
 
 
 def protectie(pc, ref):
-	"""(blocat, felul) ca getProtectionType: felul = "canal", "buchet" sau "" (de unde vine semnul)."""
+	"""(locked, type) like getProtectionType: type = "channel", "bouquet" or "" (where the sign comes from)."""
 	blocat, imagine = pc.getProtectionType(ref)
 	fel = ""
 	if imagine:
@@ -190,7 +190,7 @@ def protectie(pc, ref):
 
 
 def comuta(pc, ref, blocat):
-	"""Ca OK in editor (ParentalControlList.toggleSelectedLock), dar spre starea ceruta; listele se scriu pe disc."""
+	"""Like OK in editor (ParentalControlList.toggleSelectedLock), but towards the requested state; lists are written to disk."""
 	acum = protectie(pc, ref)[0]
 	if blocat and not acum:
 		pc.protectService(ref)

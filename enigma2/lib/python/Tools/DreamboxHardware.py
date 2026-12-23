@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from fcntl import ioctl
 from struct import pack, unpack, error as StructError
 from os.path import isdir
@@ -51,23 +51,34 @@ def getFPWakeuptime():
 	return ret
 
 def getFPWasTimerWakeup():
-	was_wakeup = False
+	# The node may be empty on the first read during cold boot.
 	try:
-		was_wakeup = int(open("/proc/stb/fp/was_timer_wakeup", "r").read()) and True or False
-	except:
-		try:
-			fp = open("/dev/dbox/fp0")
-			was_wakeup = unpack('B', ioctl(fp.fileno(), 9, ' '))[0] and True or False
-		except IOError:
-			print("wasTimerWakeup failed!")
-	return was_wakeup
+		for _ in range(2):
+			with open("/proc/stb/fp/was_timer_wakeup", "r") as node:
+				value = node.read().strip()
+			if value:
+				return int(value) == 1
+	except (OSError, ValueError, SystemError):
+		pass
+
+	try:
+		# Drivers write either a byte or a 32-bit word. Leave unused bytes zero.
+		flag = bytearray(4)
+		with open("/dev/dbox/fp0", "rb") as fp:
+			ioctl(fp.fileno(), 9, flag, True)
+		# Only 1 in either byte order confirms a timer. 0xffffffff is unknown.
+		return flag in (b"\x01\0\0\0", b"\0\0\0\x01")
+	except (OSError, ValueError, SystemError):
+		print("wasTimerWakeup failed!")
+		return False
 
 def clearFPWasTimerWakeup():
 	try:
-		open("/proc/stb/fp/was_timer_wakeup", "w").write('0')
-	except:
+		with open("/proc/stb/fp/was_timer_wakeup", "w") as node:
+			node.write("0")
+	except (OSError, ValueError, SystemError):
 		try:
-			fp = open("/dev/dbox/fp0")
-			ioctl(fp.fileno(), 10)
-		except IOError:
+			with open("/dev/dbox/fp0", "rb") as fp:
+				ioctl(fp.fileno(), 10)
+		except (OSError, ValueError, SystemError):
 			print("clearFPWasTimerWakeup failed!")

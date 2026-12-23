@@ -48,7 +48,7 @@ inherit autotools-brokensep pkgconfig python3native python3targetconfig
 # git; vezi README.md). Pentru o constructie fixata, SRCREV poate primi comiterea acelui depozit in locul lui ${AUTOREV}.
 SRC_URI = "git:///hds/hdsatelit-image;protocol=file;branch=main"
 SRCREV = "${AUTOREV}"
-PV = "0.8.1+git${SRCPV}"
+PV = "0.8.2+git${SRCPV}"
 
 # Compilatele cu hash verificat cer citirea sursei la fiecare import. Data
 # comuna din staging pastreaza constructia reproductibila si permite Python
@@ -160,6 +160,17 @@ do_configure:append:sx988() {
 	grep -q '^#define HAVE_HISILICON_LIBREADER 1' ${B}/enigma2_config.h || \
 		bbfatal "enigma2_config.h fara HAVE_HISILICON_LIBREADER pe ${MACHINE}: lipseste randul V19 din configure.ac"
 }
+# Qviart OG 2S 4K (OGS1712A, 17.12.2026; machine og2s4k): the same platform as the SF8008 (libreader: qviart-reader-og2s4k;
+# showiframe: qviart-showiframe-hisi3798mv300 is EXACTLY the SF8008 archive, sha256 8c691126...), so the same guard switched
+# off and the same check. configure.ac puts og2s4k in HAVE_HISILICON and, from the image branch ogs1712a, in
+# HAVE_HISILICON_LIBREADER.
+CXXFLAGS:append:og2s4k = " -DHDS_FARA_MEMORIE_ES=1"
+do_configure:append:og2s4k() {
+	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || \
+		bbfatal "enigma2_config.h without HAVE_HISILICON on ${MACHINE}: --with-boxtype=${MACHINE} did not reach configure"
+	grep -q '^#define HAVE_HISILICON_LIBREADER 1' ${B}/enigma2_config.h || \
+		bbfatal "enigma2_config.h without HAVE_HISILICON_LIBREADER on ${MACHINE}: the og2s4k row of configure.ac is missing"
+}
 # Octagon SF8008 MINI 4K (masina sf8008m, lotul imagine-060-sf8008m): aceeasi platforma ca SF8008 (libreader,
 # showiframe care numai afiseaza un cadru), deci aceeasi paza oprita si aceeasi verificare; configure.ac pune sf8008m in
 # HAVE_HISILICON.
@@ -182,12 +193,33 @@ do_configure:append:ustym4kpro() {
 	grep -q '^#define HAVE_HISILICON_LIBREADER 1' ${B}/enigma2_config.h || \
 		bbfatal "enigma2_config.h fara HAVE_HISILICON_LIBREADER pe ${MACHINE}: configure.ac nu stie masina in familia libreader"
 }
+# Uclan Ustym 4K S2 OTT X (machine ustym4ks2ottx, MDD1912B 19.12.2026): the hisi3798mv300 platform of SX88V2 in the Uclan
+# layer (libreader: uclan-reader-ustym4ks2ottx; showiframe: uclan-showiframe-hisi3798mv300), so the same disabled guard
+# and the same checks as sx88v2; configure.ac puts ustym4ks2ottx in HAVE_HISILICON and (MDD1912B) in the libreader family.
+CXXFLAGS:append:ustym4ks2ottx = " -DHDS_FARA_MEMORIE_ES=1"
+do_configure:append:ustym4ks2ottx() {
+	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || \
+		bbfatal "enigma2_config.h without HAVE_HISILICON on ${MACHINE}: --with-boxtype=${MACHINE} did not reach configure"
+	grep -q '^#define HAVE_HISILICON_LIBREADER 1' ${B}/enigma2_config.h || \
+		bbfatal "enigma2_config.h without HAVE_HISILICON_LIBREADER on ${MACHINE}: configure.ac does not know the machine in the libreader family"
+}
 # GigaBlue UHD TRIO 4K (masina gbmv200, modelul gbtrio4k, lotul modele-noi-0611): aceeasi platforma ca SF8008 si
 # Ustym (libreader, showiframe care numai afiseaza un cadru, aceeasi arhiva showiframe; 93 din 105 fisiere ale driverelor
 # identice cu cele Octagon sau Uclan), deci aceeasi paza oprita si aceeasi verificare; configure.ac pune gbmv200
 # (--with-boxtype=${MACHINE}) in HAVE_HISILICON si in familia libreader.
 CXXFLAGS:append:gbtrio4k = " -DHDS_FARA_MEMORIE_ES=1"
 do_configure:append:gbtrio4k() {
+	grep -q 'HDS_FARA_MEMORIE_ES' ${S}/lib/dvb/hdspazavideo.h || \
+		bbfatal "lib/dvb/hdspazavideo.h nu stie HDS_FARA_MEMORIE_ES (codul V10 e de la 0.6.3): pe ${MACHINE} filmele ar fi refuzate"
+	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || \
+		bbfatal "enigma2_config.h fara HAVE_HISILICON pe ${MACHINE}: --with-boxtype=${MACHINE} nu a ajuns la configure"
+	grep -q '^#define HAVE_HISILICON_LIBREADER 1' ${B}/enigma2_config.h || \
+		bbfatal "enigma2_config.h fara HAVE_HISILICON_LIBREADER pe ${MACHINE}: configure.ac nu stie masina in familia libreader"
+}
+# GigaBlue UHD TRIO 4K PRO (gbtrio4kpro, GBT0112A): aceeasi masina gbmv200, aceleasi drivere hi_* si acelasi libreader,
+# deci aceleasi randuri (si acelasi pachet enigma2-hdsatelit_gbmv200 ca la Trio).
+CXXFLAGS:append:gbtrio4kpro = " -DHDS_FARA_MEMORIE_ES=1"
+do_configure:append:gbtrio4kpro() {
 	grep -q 'HDS_FARA_MEMORIE_ES' ${S}/lib/dvb/hdspazavideo.h || \
 		bbfatal "lib/dvb/hdspazavideo.h nu stie HDS_FARA_MEMORIE_ES (codul V10 e de la 0.6.3): pe ${MACHINE} filmele ar fi refuzate"
 	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || \
@@ -317,20 +349,25 @@ FILES:${PN}-youtube = " \
     ${libdir}/enigma2/python/Components/__pycache__/HdsYouTubeDale.* \
     "
 RDEPENDS:${PN}-youtube = "${PN} (= ${EXTENDPKGV})"
-RREPLACES:${PN}-youtube = "${PN} (< ${EXTENDPKGV})"
+# PUB2112A (22.12.2026): NO RREPLACES on ${PN}, here or in any package split from it. opkg 0.10 takes a package that replaces ${PN} for its
+# successor: when it installs that small package it removes the whole old interface, and the new one comes much later (13 s on
+# H8.2H SE, longer when more is downloaded in between). Internet or power lost then = a receiver without an interface; and the preinst
+# below runs too late to save the language. The files move without it: every update from the menu uses --force-overwrite.
 RRECOMMENDS:${PN} += "${PN}-youtube"
 
-# Own fallback is optional when the installed Weather plugin supplies this API.
+# CAN2212A (22.12.2026): an empty, transitional package. Up to 0.8.0 it had Components/Sources/OAWeather.py, which the OAWeather plugin
+# has too, so each declared a conflict with the other: after a new image, putting the plugin of the user back would have removed a
+# package of the image, and the reinstall refused it. The image now offers the name without a file (Components/Sources/__init__.py),
+# therefore only the plugin has it. No image contains the package; it stays in the feed because the one of 0.8.0 depends on
+# the exact version of enigma2-hdsatelit, so without a newer one the update of the image would be refused.
 PACKAGES =+ "${PN}-oaweather-compat"
-SUMMARY:${PN}-oaweather-compat = "HD Satelit Weather source compatibility"
-FILES:${PN}-oaweather-compat = " \
-    ${libdir}/enigma2/python/Components/Sources/OAWeather.* \
-    ${libdir}/enigma2/python/Components/Sources/__pycache__/OAWeather.* \
-    "
-RDEPENDS:${PN}-oaweather-compat = "${PN} (= ${EXTENDPKGV})"
-RCONFLICTS:${PN}-oaweather-compat = "enigma2-plugin-extensions-oaweather"
-RREPLACES:${PN}-oaweather-compat = "${PN} (< ${EXTENDPKGV})"
-RRECOMMENDS:${PN} += "${PN}-oaweather-compat"
+SUMMARY:${PN}-oaweather-compat = "Empty transitional package of HD Satelit"
+FILES:${PN}-oaweather-compat = ""
+ALLOW_EMPTY:${PN}-oaweather-compat = "1"
+do_install:append() {
+    # an older image tree still has the file: it must not reach enigma2-hdsatelit, where it would clash with the plugin again
+    rm -f ${D}${libdir}/enigma2/python/Components/Sources/OAWeather.py*
+}
 
 FILES:${PN} += " \
     ${libdir}/enigma2 \
@@ -378,25 +415,24 @@ python populate_packages:prepend () {
         hds_numar = len((d.getVar('HDS_LIMBI_NATIVE') or '').split()) + int(d.getVar('HDS_LIMBI_FEED_NUMAR') or '0')
         if len(hds_limbi) != hds_numar:
             bb.fatal('LMB1: asteptate %d cataloage separate, sunt %d' % (hds_numar, len(hds_limbi)))
-        hds_native = set((d.getVar('HDS_LIMBI_NATIVE') or '').split())
-        hds_prefix = d.expand('${PN}-po-')
-        for p in hds_limbi:
-            # Transferul proprietatii fisierelor din pachetul monolitic al imaginii vechi.
-            # Nu exista Conflicts, deci interfata nu este dezinstalata.
-            # UNI0212B: Replaces numai pentru versiunile vechi, ca la ${PN}-youtube; fara versiune opkg/libsolv il ia drept
-            # obsoletes pentru interfata de acum, iar do_rootfs cadea (constructia de proba sf8008 a Actualizarii 5).
-            # REV0212C: numai cataloagele native, singurele care erau in pachetul principal. Celelalte 18 sunt pachete separate
-            # din 0.7.4; cu Replaces, opkg-ul imaginii (0.10, libsolv) aducea la zi interfata intreaga cand un receptor inca pe
-            # Actualizarea 3 isi alegea limba din feedul comun al bazei (test_rev0212c_po_replaces_080, opkg adevarat).
-            if p[len(hds_prefix):] not in hds_native:
-                continue
-            d.setVar('RREPLACES:' + p, d.expand('${PN} (< ${EXTENDPKGV})'))
+        # The files of the native catalogs were in ${PN} up to 0.8.0; no RREPLACES for that, see ${PN}-youtube above.
 }
 # LRS0912A (09.12.2026, unit in A7 de UNI0912A): romana si engleza NU mai sunt dependinte ale pachetului principal, pe
 # niciun model (opkg refuza sa stearga un pachet de care depinde altul, iar o actualizare le-ar fi adus inapoi). Ele intra
 # in imagine din hdsatelit-image.bb: pe modelele mari cu HDS_LIMBI_NATIVE, pe hdsflashmic cu IMAGE_INSTALL:append:hdsflashmic.
 # Limba salvata si limba activa raman protejate in imagine (HdsLimbiFeed.protejat), deci se pot sterge numai cand meniul e in
 # alta limba. Pe receptoarele de acum cataloagele sunt deja pachete separate instalate: scoaterea dependintei nu le sterge.
+# PUB2112A (22.12.2026): not on the receivers written with the 0.8.0 image that take 0.8.2 from the menu: there the 15 native catalogs are
+# files of this package, nothing asked for the separate ones, and the update removed them all (H8.2H SE, .102: menus in Arabic).
+# hdsatelit-limbi-mari, empty and of one fixed version, recommends them: same transaction, and a removed language does not return.
+RRECOMMENDS:${PN} += "${@'' if 'hdsflashmic' in (d.getVar('OVERRIDES') or '').split(':') else 'hdsatelit-limbi-mari'}"
+
+# LIMB2212 (22.12.2026, Eduard: English, not Romanian): a copy of the English catalog that stays in the main package on every model. The menus use
+# it when neither the chosen language nor English has its package any more (Components/Language.py, ENGLEZA_REZERVA). Outside po/, so the split
+# of the languages above does not take it. ~650 KB before the compression of the file system.
+do_install:append() {
+    install -m 0644 ${D}${datadir}/enigma2/po/en/LC_MESSAGES/enigma2.mo ${D}${datadir}/enigma2/engleza-rezerva.mo
+}
 
 # Marcaj comun retetei si codului Python, fara tabele de modele divergente.
 HDS_LMB1_FLASH_MIC = "${@'1' if 'hdsflashmic' in (d.getVar('OVERRIDES') or '').split(':') else '0'}"
@@ -406,6 +442,8 @@ do_install:append() {
     printf '%s\n' '${HDS_COMPLETARI_AUTOMATE_STICK}' > ${D}${sysconfdir}/hds-completari-automate
 }
 FILES:${PN}:append = " ${sysconfdir}/hds-limbi-feed ${sysconfdir}/hds-completari-automate"
+# Keep the model-specific list generated from the installed package graph on upgrades.
+CONFFILES:${PN}:append = " ${sysconfdir}/hds-completari-automate"
 
 # Afisajul color (hotararea A, 10.11.2026; PROIECT-IMAGINE-MICA.md 1c si 4e): /usr/share/enigma2/HDSatelit/afisaj-color
 # (13,8 MB: pozele 480x320 si 400x240, orbita, fonturile) il folosesc numai receptoarele cu LCD color (HDS_AFISAJ_COLOR,
@@ -440,8 +478,9 @@ do_install:append() {
 }
 PACKAGES =+ "${PN}-afisaj-tableta"
 SUMMARY:${PN}-afisaj-tableta = "HD Satelit: ecranele afisajului color pentru telefon sau tableta"
+# PUB2112A: the preinst of hdsatelit-watchdog must run before the first package with files that moved (see its recipe)
+RDEPENDS:${PN}-afisaj-tableta = "hdsatelit-watchdog (>= 0.1.0-r37)"
 FILES:${PN}-afisaj-tableta = "${@'' if d.getVar('HDS_AFISAJ_COLOR') == '1' else '${datadir}/enigma2/HDSatelit/afisaj-color'}"
-RREPLACES:${PN}-afisaj-tableta = "${PN} (< ${EXTENDPKGV})"
 HDS_AFISAJ_TABLETA_PACHET = "${@'' if d.getVar('HDS_AFISAJ_COLOR') == '1' else '${PN}-afisaj-tableta'}"
 HDS_AFISAJ_TABLETA_PACHET:hdsflashmic = ""
 RDEPENDS:${PN}:append = " ${HDS_AFISAJ_TABLETA_PACHET}"
@@ -455,6 +494,17 @@ do_install:append() {
     p=$(echo "${PV}" | sed 's/+.*//')
     [ -n "$v" ] || bbfatal "enigma2-hdsatelit: /etc/image-version fara imageversion="
     [ "$v" = "$p" ] || bbfatal "enigma2-hdsatelit: /etc/image-version spune $v (AC_INIT din configure.ac la ${SRCREV}), pachetul e ${PV}: AC_INIT si PV trebuie sa fie aceeasi versiune"
+}
+
+# NOF2112A (21.12.2026): an image built by the HD Satelit team says so in /etc/image-version; any other build made from this
+# public source (allowed by the GPL) shows "Construcție neoficială" in About and in the assistance (Components/About.py,
+# constructieOficiala). Only a label: nothing is blocked. The team's build environment sets HDS_CONSTRUCTIE, this recipe never
+# does; the variable is used in this do_install alone, so its value changes the signature of no other recipe.
+HDS_CONSTRUCTIE ?= ""
+do_install:append() {
+    if [ -n "${HDS_CONSTRUCTIE}" ]; then
+        echo "constructie=${HDS_CONSTRUCTIE}" >> ${D}${sysconfdir}/image-version
+    fi
 }
 
 # /usr/lib/enigma.info: Makefile.am il scrie la instalare, dar in imagine il scrie hds_enigma_info_rootfs (hdsatelit-image.bb,
@@ -485,6 +535,7 @@ RDEPENDS:${PN}:append = " libdvbcsa ${HDS_CALIBRARE_PACHET} alsa-lib"
 # Actualizarea 7 (UNI0912A, AS822): reparatia cron ajunge si pe receptoarele cu 0.8.0 prin hdsatelit-cron (busybox nu trece
 # prin actualizarea din meniu); vezi recipes-local/hdsatelit-cron.
 RDEPENDS:${PN}:append = " hdsatelit-cron"
+RDEPENDS:${PN}:append = " alsa-utils-aplay hds-edge-tts ffmpeg"
 # LST0912A (09.12.2026, unit in A7 de UNI0912A): curl din fabrica si pe receptoarele cu 0.8.0; pluginurile de liste (Levi45,
 # SimpleZOOMPanel) il cer si, fara el, isi pornesc singure "opkg install curl" sau se opresc. E deja in feed.
 # RRECOMMENDS, nu RDEPENDS: curl nu e inca in feedul 0.8.0 (numai libcurl4); daca lipseste dintr-un dosar, actualizarea trece.
@@ -541,6 +592,19 @@ do_install:append() {
     ln -sf python3 ${D}${bindir}/python
 }
 
+# Load before plugins import ioctl, including in standalone Python helpers.
+# A separate .pth leaves any existing sitecustomize module in place.
+FILES:${PN} += "${PYTHON_SITEPACKAGES_DIR}/hds_dvb_ioctl.py ${PYTHON_SITEPACKAGES_DIR}/hds_dvb_ioctl.pth"
+do_install:append() {
+    case "${TARGET_ARCH}" in
+        mips*)
+            install -d ${D}${PYTHON_SITEPACKAGES_DIR}
+            install -m 0644 ${S}/tools/hds_dvb_ioctl.py ${D}${PYTHON_SITEPACKAGES_DIR}/hds_dvb_ioctl.py
+            echo 'import hds_dvb_ioctl' > ${D}${PYTHON_SITEPACKAGES_DIR}/hds_dvb_ioctl.pth
+            ;;
+    esac
+}
+
 # libhiaccel.so se incarca cu dlopen (nu e NEEDED): pachetul care o da e numai recomandat; in imagine vine oricum
 # (dinobot-libs-u57 vine prin MACHINE_ESSENTIAL_EXTRA_RDEPENDS, vezi packagegroups/hdsatelit-base.bb; pe receptorul de proba e
 # dinobot-libs-u57 20210604-r2)
@@ -583,14 +647,18 @@ RDEPENDS:${PN}:remove:hdsflashmic = "hdsatelit-cauta-dictionar"
 pkg_preinst:${PN}() {
 # LMB1: migratia cataloagelor native din pachetul principal. Preinst este cel NOU,
 # chiar cand instalarea este pornita de interfata veche, care nu stie de aceasta plasa.
+# PUB2112A (22.12.2026): it saves nothing when another package of the same transaction has RREPLACES on this one: opkg 0.10 then removes
+# the old package first and calls this script with "install", after the catalogs are gone (the reason why none has it any more).
+# RCA2212A A2: keeping the old catalog never stops the update. A folder name in settings that is not UTF-8 (config.py writes its bytes
+# as they are) ended this script with 1, at every try, and opkg left the package half installed with the new version.
 if [ -z "$D" ] && [ "$HDS_PROBE_USCAT" != 1 ]; then
-python3 - / <<'PY_LMB1' || exit 1
+python3 - / <<'PY_LMB1' || rm -f /etc/enigma2/hds-limba-pastrata/*.nou
 import os, re, shutil, sys
 rad = sys.argv[1]
 def cale(rel):
     return os.path.join(rad, rel)
 try:
-    with open(cale('etc/enigma2/settings'), encoding='utf-8') as f:
+    with open(cale('etc/enigma2/settings'), encoding='utf-8', errors='replace') as f:
         randuri = f.read(1048576).splitlines()
 except OSError:
     randuri = []
@@ -693,6 +761,10 @@ true
 # /etc/hds-interfata-pornita. O instalare prin actualizare din meniu inseamna ca interfata a mers pe receptor, deci
 # semnul se pune atunci (numai pe receptor: la constructia imaginii $D e plin si nu se face nimic).
 pkg_postinst:${PN}() {
+# PUB2112A (22.12.2026): the line hdsatelit-watchdog puts in opkg.conf for the duration of the update from 0.8.0 (see its preinst)
+if [ -z "$D" ] && grep -q '^option force_overwrite 1$' /etc/opkg/opkg.conf 2>/dev/null; then
+	sed -i '/^option force_overwrite 1$/d' /etc/opkg/opkg.conf || true
+fi
 # NOV0512A (05.12.2026, AS492/AS521): pe placile HiSilicon cu decodorul Dolby al producatorului (Novaler, ZGEMMA H9, Pulse) MULTI se
 # incarca in procesul driverului numai la pornirea receptorului. Daca dupa actualizare decodorul exista, nu e incarcat de niciun
 # proces si OpenSSL 1.0 din /usr/lib/hisilicon nu mai cere stiva executabila, blocul scrie SEMN_DRIVER_NOU cu boot_id-ul de acum,
@@ -750,7 +822,7 @@ fi
 # Catalogul salvat la migrare revine inainte sa poata reporni interfata. Un catalog
 # nou instalat din pachetul limbii are prioritate si nu este suprascris.
 if [ -z "$D" ]; then
-    python3 ${libdir}/enigma2/python/Components/HdsLimbiFeed.py || exit 1
+    python3 ${libdir}/enigma2/python/Components/HdsLimbiFeed.py || true
 fi
 if [ -z "$D" ] && [ -f /etc/hdsatelit-model ] && [ ! -f /etc/hds-interfata-pornita ]; then
 	printf 'imagine=actualizare\n' > /etc/hds-interfata-pornita
@@ -992,3 +1064,28 @@ do_configure:append:pulse4kmini() {
 	grep -q 'HDS_FARA_MEMORIE_ES' ${S}/lib/dvb/hdspazavideo.h || 		bbfatal "lib/dvb/hdspazavideo.h nu stie HDS_FARA_MEMORIE_ES: pe ${MACHINE} filmele ar fi refuzate"
 	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || 		bbfatal "enigma2_config.h fara HAVE_HISILICON pe ${MACHINE}: configure.ac nu stie masina (PUB0512C, imaginea pub0512c-pulse-hisi)"
 }
+
+# Pull the client with panel updates. Small NAND builds install it from the feed on external storage.
+HDS_FTP_WEB = "hds-ftp-web"
+HDS_FTP_WEB:hdsflashmic = ""
+RDEPENDS:${PN}:append = " ${HDS_FTP_WEB}"
+
+# STU2112A: NMC2012A moved the 2K artwork of the theme to a package of its own. A new package reaches the receivers updated from
+# the menu only as a dependency of an updated one (RSC2012A), otherwise they would lose the 2K pictures. The Vu+ Solo keeps it
+# on the stick (files/hds-nand-mica-vusolo.txt).
+HDS_SKIN_2K = "hdsatelit-skin-2k"
+HDS_SKIN_2K:vusolo:hdsflashmic = ""
+RDEPENDS:${PN}:append = " ${HDS_SKIN_2K}"
+
+# STU2112A: the one-time repair of the restore after a full 0.8.1 image (RSC2012A: plugins lost from the copy, the chosen module).
+# A new package reaches the receivers updated from the menu only as a dependency of an updated one.
+RDEPENDS:${PN}:append = " hds-reparatie-restaurare"
+
+# LOT2212T (22.12.2026): the full image backup on NAND (HdsCopieNand.MODELE: exactly these four) reads the kernel with nanddump and
+# builds the root with mkfs.ubifs and ubinize. The rows were in the .bbappend of meta-local, which strat-60 replaces (same path), so
+# no 0.8.0 or 0.8.1 image had the tools and the screen refused the backup. +0.36 MiB of UBIFS (with liblzo2), measured on Solo2.
+# Recommended, like curl: the packages are not in the 0.8.0 feed, and an update from the menu must not stop when they are missing.
+RRECOMMENDS:${PN}:append:vusolose = " mtd-utils mtd-utils-ubifs"
+RRECOMMENDS:${PN}:append:vusolo2 = " mtd-utils mtd-utils-ubifs"
+RRECOMMENDS:${PN}:append:vuduo2 = " mtd-utils mtd-utils-ubifs"
+RRECOMMENDS:${PN}:append:vuzero = " mtd-utils mtd-utils-ubifs"

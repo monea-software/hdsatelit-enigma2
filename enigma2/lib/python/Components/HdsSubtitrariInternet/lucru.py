@@ -2,18 +2,18 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# lucru.py: cautarea si descarcarea, aceleasi pentru ecranul de pe televizor si pentru pagina web.
+# lucru.py: search and download, the same for the TV screen and for the web page.
 #
-# O singura lucrare deodata (cautare sau descarcare), pe un fir: reteaua nu atinge firul enigma2. Starea (faza, mesajul,
-# rezultatele, fisierul salvat) se citeste cu stare() de pe orice fir. Punerea subtitrarii descarcate in lista filmului
-# si pornirea ei (Components/HdsSubtitrariFilm.py, HdsPisteLimbi) le face aplica(), chemata pe firul enigma2 (de
-# ecranul de pe televizor sau de pagina web, care citesc starea): o singura data pe fisier.
+# Only one task at a time (search or download), on a thread: the network does not touch the enigma2 thread. Status (phase,
+# message, results, saved file) is read with stare() from any thread. Putting the downloaded subtitle in the movie list
+# and starting it (Components/HdsSubtitrariFilm.py, HdsPisteLimbi) is done by aplica(), called on the enigma2
+# thread (by the TV screen or the web page, which read the status): only once per file.
 #
-# Rezultatele: ale tuturor surselor configurate, in ordinea: potrivite dupa amprenta filmului (OpenSubtitles), limba in
-# ordinea preferintelor, cele traduse automat si cele pentru surzi la sfarsit, cele mai descarcate intai; fiecare cu fps-ul
-# copiei, cand sursa il da. Pe un canal TV sau la o inregistrare .ts (tv.py) cautarea primeste filmul identificat din
-# EPG (ID-ul IMDb), iar aplica() pune subtitrarea in serviciul DVB (tv.incarca), nu in lista filmului.
-# Fara nicio sursa configurata: un mesaj care spune ce trebuie scris in setari.
+# Results: of all configured sources, in order: matched by movie fingerprint (OpenSubtitles), language in order of preference,
+# automatically translated and those for the deaf at the end, most downloaded first; each with the copy's fps, when the
+# source provides it. On a TV channel or a .ts recording (tv.py), the search receives the movie identified from EPG
+# (IMDb ID), and aplica() puts the subtitle in the DVB service (tv.incarca), not in the movie list. Without
+# any configured source: a message saying what must be written in settings.
 
 import os
 import threading
@@ -44,7 +44,7 @@ class Lucrare(object):
 		self._stare = {"faza": "gata", "mesaj": "", "eroare": False, "rezultate": [], "film": None, "limbi": [],
 			"salvat": None, "aplicat": False, "text": "", "pornit": 0, "verificare": None, "verificare_in_curs": False,
 			"fps_salvat": None}
-		self._interne = []    # rezultatele cu datele surselor (id-urile lor), in aceeasi ordine
+		self._interne = []    # results with source data (their IDs), in the same order
 
 	def surse(self):
 		if self._surse is None:
@@ -67,9 +67,9 @@ class Lucrare(object):
 		return [s for s in self.surse() if s.configurat(date)]
 
 	def cauta(self, cale_film, text=None, limbi=None, film=None, serie=None):
-		"""Porneste cautarea (pe fir). -> False daca o lucrare merge deja. `film`: filmul de pe un canal TV sau dintr-o
-		inregistrare (tv.py): {"titlu", "an", "imdb", "tmdb"}; atunci `cale_film` e locul unde se salveaza subtitrarea
-		(langa inregistrare, sau in dosarul subtitrarilor de pe canale), fara amprenta si fara numele fisierului."""
+		"""Starts the search (on a thread). -> False if a task is already running. `film`: movie from a TV channel or
+		recording (tv.py): {"title", "year", "imdb", "tmdb"}; then `cale_film` is the location where the subtitle is saved
+		(next to the recording, or in the channel subtitles folder), without fingerprint and without the filename."""
 		with self._lacat:
 			if self._stare["faza"] in ("cauta", "descarca"):
 				return False
@@ -79,7 +79,7 @@ class Lucrare(object):
 					"sezon": film.get("sezon"), "episod": film.get("episod"), "serial": bool(film.get("serial")), "imdb": film.get("imdb") or u"", "tmdb": film.get("tmdb") or u"",
 					"tv": True})
 			if serie:
-				# episod dintr-un fisier: serialul identificat (ID-ul lui) cu sezonul si episodul din numele fisierului
+				# episode from a file: the identified series (its ID) with the season and episode from the filename
 				info.update({"imdb": serie.get("imdb") or u"", "tmdb": serie.get("tmdb") or u"", "serial": True,
 					"titlu": (serie.get("titlu") or info["titlu"])[:120]})
 			if text:
@@ -101,8 +101,8 @@ class Lucrare(object):
 			date = self.conturi.citeste()
 			surse = self.surseConfigurate(date)
 			if not surse:
-				# din 0.3.2 descarcarea e in imagine (nu mai e plugin): setarile sunt la Descărcare subtitrări, in meniu
-				# si in interfata web (/download-subtitles)
+				# since 0.3.2 download is in the image (no longer a plugin): settings are under Download subtitles, in the
+				# menu and web interface (/download-subtitles)
 				self._pune(faza="gata", eroare=True, mesaj=_t("Nicio sursă nu e pregătită. Scrie cheia sau contul unei "
 					"surse (OpenSubtitles, subs.ro, SubDL) la Descărcare subtitrări, în meniu sau în interfața web."))
 				return
@@ -117,16 +117,16 @@ class Lucrare(object):
 					toate.extend(s.cauta(info, limbi, date, amprenta))
 				except (EroareSursa, retea.EroareRetea) as e:
 					if getattr(e, "ceas", False):
-						# ceasul receptorului in urma: acelasi text la toate sursele, spus o singura data
+						# receiver clock behind: same text for all sources, said only once
 						if not ceas_spus:
 							probleme.append("%s" % e)
 						ceas_spus = True
 					else:
 						probleme.append("%s: %s" % (s.NUME, e))
-				except Exception as e:     # o sursa stricata nu opreste celelalte
+				except Exception as e:     # a broken source does not stop the others
 					probleme.append("%s: %s" % (s.NUME, e.__class__.__name__))
 			ordine = dict((c, i) for i, c in enumerate(limbi))
-			# cele traduse automat (OpenSubtitles le spune) la coada limbii lor
+			# auto-translated ones (OpenSubtitles calls them so) at the end of their language queue
 			toate.sort(key=lambda r: (0 if r.get("potrivire") else 1, ordine.get(r.get("limba"), 99), 1 if r.get("automata") else 0,
 				1 if r.get("surzi") else 0, -(r.get("descarcari") or 0)))
 			toate = toate[:MAX_REZULTATE]
@@ -151,7 +151,7 @@ class Lucrare(object):
 			self._pune(faza="gata", eroare=True, mesaj=_t("Căutarea nu a mers: %s") % e.__class__.__name__)
 
 	def descarca(self, index):
-		"""Porneste descarcarea rezultatului `index` (pe fir). -> False daca nu se poate acum."""
+		"""Starts the download of the `index` result (on a thread). -> False if not possible now."""
 		with self._lacat:
 			if self._stare["faza"] in ("cauta", "descarca") or not (0 <= index < len(self._interne)):
 				return False
@@ -173,7 +173,7 @@ class Lucrare(object):
 			octeti, nume, mesaj_sursa = surse[0].descarca(rezultat, date)
 			sub, nume_sub = salvare.dinArhiva(octeti, nume, info)
 			if info.get("tv"):
-				# pe un canal: dosarul subtitrarilor (tv.dosarCanal: discul numai daca e montat) se face la prima descarcare
+				# on a channel: the subtitles folder (tv.dosarCanal: disk only if mounted) is created at the first download
 				try:
 					os.makedirs(os.path.dirname(info["cale"]), exist_ok=True)
 				except OSError:
@@ -187,8 +187,8 @@ class Lucrare(object):
 			self._pune(faza="gata", eroare=True, mesaj=_t("Descărcarea nu a mers: %s") % e.__class__.__name__)
 
 	def verifica(self):
-		"""Porneste „Verifică sursele” pe un fir (aceeasi ca pe televizor); rezultatul vine in stare()["verificare"].
-		-> False daca o verificare merge deja."""
+		"""Starts "Check sources" on a thread (same as on TV); the result comes in stare()["verificare"]. ->
+		False if a check is already running."""
 		with self._lacat:
 			if self._stare["verificare_in_curs"]:
 				return False
@@ -206,8 +206,8 @@ class Lucrare(object):
 		return True
 
 	def aplica(self, session=None):
-		"""Pe firul enigma2: subtitrarea salvata intra in lista filmului si porneste (tinuta minte pe film). O singura data
-		pe fisier. -> True daca a pornit acum."""
+		"""On the enigma2 thread: the saved subtitle enters the movie list and starts (remembered on the movie). Once
+		per file. -> True if it started now."""
 		with self._lacat:
 			cale = self._stare["salvat"]
 			if not cale or self._stare["aplicat"]:
@@ -216,7 +216,7 @@ class Lucrare(object):
 			tv_film = bool((self._stare["film"] or {}).get("tv"))
 			fps = self._stare.get("fps_salvat")
 		if tv_film:
-			# canal TV sau inregistrare .ts: subtitrarea intra in serviciul DVB (tv.py), pe ceasul lui
+			# TV channel or .ts recording: the subtitle enters the DVB service (tv.py), on its clock
 			from . import tv
 			reusit, mesaj = tv.incarca(session, cale, fps)
 			with self._lacat:
@@ -243,7 +243,7 @@ class Lucrare(object):
 
 
 def verificaSurse(date, surse):
-	"""Pe fir: fiecare sursa incercata cu datele scrise. -> randurile pentru om („subs.ro: merge, ...”)."""
+	"""On a thread: each source tried with the written data. -> rows for the user ("subs.ro: working, ...")."""
 	randuri = []
 	for s in surse:
 		if not s.configurat(date):
@@ -269,7 +269,7 @@ def lucrare():
 
 
 def filmulDeAcum():
-	"""Calea filmului redat din fisier, sau None."""
+	"""The path of the movie played from a file, or None."""
 	try:
 		import NavigationInstance
 		ref = NavigationInstance.instance.getCurrentlyPlayingServiceReference()
@@ -278,7 +278,7 @@ def filmulDeAcum():
 		return None
 	try:
 		from Components import HdsSubtitrariFilm as SF
-		# un film dintr-un loc din retea redat prin adresa: calea lui virtuala (subtitrarile descarcate stau langa ea)
+		# a movie from a network location played via address: its virtual path (downloaded subtitles stay next to it)
 		return SF.caleLocala(cale) if SF.esteFilm(cale) else None
 	except ImportError:
 		return cale if cale.startswith("/") else None

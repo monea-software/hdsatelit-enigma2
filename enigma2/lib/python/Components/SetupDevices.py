@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .config import config, ConfigSelection, ConfigSubsection, ConfigOnOff, ConfigText, ConfigYesNo
 from Components.Timezones import timezones
 from Components.Language import language
@@ -12,7 +12,7 @@ def InitSetupDevices():
 	config.timezone = ConfigSubsection();
 	config.timezone.val = ConfigSelection(default = timezones.getDefaultTimezone(), choices = timezones.getTimezoneList())
 	config.timezone.val.addNotifier(timezoneNotifier)
-	# Nu = fusul ales de om (ecranul Data si ora sau pagina web /clock): nu se mai schimba dupa internet
+	# No = time zone chosen by the user (Date and time screen or web page /clock): it no longer changes via internet.
 	config.timezone.automat = ConfigYesNo(default = True)
 
 
@@ -32,9 +32,9 @@ def InitSetupDevices():
 	from Components.HdsLimbiFeed import initConfig as initLimbiFeed
 	initLimbiFeed()
 	language.getLanguageList()
-	# limba asistentului de la prima pornire dupa tara (Components/HdsLimbaTara.py): aici, cand randul din settings
-	# tocmai a fost citit (inaintea lui HdsCopieSetari.fixeaza_setari, care il scrie la fiecare pornire); la prima pornire
-	# fara limba aleasa de om, tara se cauta pe un fir, fara sa intarzie pornirea
+	# assistant language at first boot after country (Components/HdsLimbaTara.py): here, when the row from settings has just
+	# been read (before HdsCopieSetari.fixeaza_setari, which writes it at every boot); at the first boot without a language chosen
+	# by the user, the country is searched on a thread, without delaying the boot
 	try:
 		from Components import HdsLimbaTara
 		HdsLimbaTara.laPornire(config.osd.language)
@@ -42,25 +42,25 @@ def InitSetupDevices():
 		print("[SetupDevices] limba dupa tara: %r" % (e,))
 	config.osd.language.addNotifier(languageNotifier)
 
-	# fusul orar dupa internet (Components/HdsFusTara.py): numai cat omul nu l-a ales; dupa limba, ca la prima pornire
-	# sa foloseasca acelasi raspuns al serverului; pe un fir, fara sa intarzie pornirea
+	# Time zone via internet (Components/HdsFusTara.py): only as long as the user has not chosen it; after language, so that
+	# at first boot it uses the same server response; on a thread, without delaying boot.
 	try:
 		from Components import HdsFusTara
 		HdsFusTara.laPornire()
 	except Exception as e:
 		print("[SetupDevices] fusul dupa internet: %r" % (e,))
 
-	# locul antenei dupa internet (Components/HdsLoculInternet.py, LOC2): numai cat omul nu a ales singur locul; dupa fus,
-	# ca sa foloseasca acelasi raspuns al serverului; pe un fir, locul se scrie pe firul enigma2 dupa pornire
+	# Antenna location via internet (Components/HdsLoculInternet.py, LOC2): only as long as the user has not chosen the location themselves;
+	# after time zone, to use the same server response; on a thread, the location is written on the enigma2 thread after boot.
 	try:
 		from Components import HdsLoculInternet
 		HdsLoculInternet.laPornire()
 	except Exception as e:
 		print("[SetupDevices] locul dupa internet: %r" % (e,))
 
-	# marimea fonturilor (Screens/FontSetup.py, config.osd.fontscale) se pune de la pornire, inaintea primului ecran:
-	# skin.parseFont o foloseste la fiecare ecran construit; fara apelul acesta valoarea salvata se vedea numai dupa
-	# Salveaza in ecranul ei. config.osd tocmai a fost facut din nou, deci elementul se face aici din valoarea salvata.
+	# Font size (Screens/FontSetup.py, config.osd.fontscale) is set from boot, before the first screen:
+	# skin.parseFont uses it for every built screen; without this call, the saved value was seen only after
+	# Save in its screen. config.osd has just been remade, so the element is made here from the saved value.
 	try:
 		from Screens.FontSetup import aplicaScalareFonturi
 		aplicaScalareFonturi()

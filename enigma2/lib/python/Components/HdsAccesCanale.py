@@ -2,31 +2,31 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsAccesCanale - FTA sau criptat, tinut minte pe fiecare canal, pentru bara de jos, bara mare si afisajul detaliat.
+# HdsAccesCanale - FTA or encrypted, remembered per channel, for the bottom bar, large bar, and detailed display.
 #
-# Pe ecran nu apare nimic cat starea canalului nu se stie; apoi FTA sau criptat, dupa analiza. O stare aflata la o
-# vizionare anterioara se arata din prima.
+# Nothing appears on screen until the channel status is known; then FTA or encrypted, after analysis. A status found during
+# a previous viewing is shown immediately.
 #
-# CAUZA: pana vine PMT-ul, nucleul raspunde sIsCrypted = -1 (lib/service/servicedvb.cpp, getInfo), iar convertorul
-# socotea „nu e criptat” = FTA. Acum sunt trei stari: nu se stie (nimic pe ecran), „fta”, „criptat”. Ce afla analiza
-# (sIsCrypted 0/1 sau CAID-urile din PMT) se arata pe loc si se tine minte aici; la zap, pana vine analiza, se arata
-# starea tinuta minte, iar fara ea nimic. Starea de acum castiga mereu asupra celei tinute minte.
-# Calculul starii de acum sta in Components/Converter/HdsCommon.py (Reader.acces), care merge si pe alte imagini: acolo,
-# fara acest modul, nu se tine minte nimic, dar tot nu se mai arata FTA inainte de analiza.
+# CAUSE: until the PMT arrives, the kernel returns sIsCrypted = -1 (lib/service/servicedvb.cpp, getInfo), and the converter
+# considered "not encrypted" = FTA. Now there are three states: unknown (nothing on screen), "fta", "encrypted". What the analysis
+# finds (sIsCrypted 0/1 or the CAIDs from the PMT) is shown immediately and remembered here; at zap, until the analysis arrives,
+# the remembered status is shown, and without it, nothing. The current status always overrides the remembered
+# one. The current status calculation resides in Components/Converter/HdsCommon.py (Reader.acces), which also runs on other images:
+# there, without this module, nothing is remembered, but FTA is still no longer shown before analysis.
 #
-# FISIERUL: /etc/enigma2/hds_acces_canale.json, {"v": 1, "c": {cheie: "f" | "c"}}, cheia din
-# HdsIndexCanale.cheie_din_ref („sid:ns:tsid:onid”), cel mult MAX_CANALE (cele mai vechi pleaca primele). Scris atomic
-# (temporar + fsync + os.replace), numai cand s-a schimbat ceva, cel mult o data la INTARZIERE_S (ca baza pistelor).
-# Nu depinde de setarea „Citirea pistelor la vizionare”: e doar ce s-a vazut pe ecran.
-# Un fisier care nu s-a putut citi nu e scris peste (Components/HdsFisierSigur.py): eroare de citire = numai citire
-# pana la o citire buna (memoria se uneste atunci peste fisier); JSON stricat = pus deoparte ca .stricat-AAAALLZZ
-# inaintea primei scrieri.
+# THE FILE: /etc/enigma2/hds_acces_canale.json, {"v": 1, "c": {key: "f" | "c"}}, the key from
+# HdsIndexCanale.cheie_din_ref ("sid:ns:tsid:onid"), at most MAX_CANALE (oldest go first). Written atomically (temporary
+# + fsync + os.replace), only when something changed, at most once every INTARZIERE_S (like the track database).
+# Does not depend on the "Read tracks on viewing" setting: it is only what was seen on
+# screen. A file that could not be read is not overwritten (Components/HdsFisierSigur.py): read error = read-only
+# until a good read (memory is then merged over the file); corrupted JSON = set aside as .corrupted-AAAALLZZ
+# before the first write.
 #
-# BAZA UNICA: memorie() da acum adaptorul MemorieBaza peste Components/HdsBazaCanale.py (grupa ca); acolo se
-# noteaza accesul numai de culegerea unita (Components/HdsCulegereCanale.py), dupa PMT. Clasa Memorie si fisierul de
-# mai sus raman pentru migrare (citite fara scriere) si pentru cazul in care baza unica nu se incarca.
+# SINGLE DATABASE: memory() now gives the MemorieBaza adapter over Components/HdsBazaCanale.py (ca group); there,
+# access is noted only by the unified collector (Components/HdsCulegereCanale.py), after PMT. The Memory class and the file
+# above remain for migration (read without write) and for the case where the single database does not load.
 #
-# PARTEA DE SUS E CURATA (fara enigma): probele pe PC in 
+# THE TOP PART IS CLEAN (no enigma): tests on PC in
 # test_acces_canale.py.
 
 from __future__ import absolute_import
@@ -37,7 +37,7 @@ import os
 try:
 	from Components import HdsIndexCanale as _X
 	from Components import HdsFisierSigur as _S
-except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+except ImportError:  # on PC, in tests, Components is actually the module folder.
 	import HdsIndexCanale as _X
 	import HdsFisierSigur as _S
 
@@ -59,7 +59,7 @@ def _jurnal(text):
 
 
 def cheie(ref_text):
-	"""Cheia canalului DVB („sid:ns:tsid:onid”) sau None (inregistrari, fisiere, fluxuri din retea)."""
+	"""DVB channel key ("sid:ns:tsid:onid") or None (recordings, files, network streams)."""
 	try:
 		k = _X.cheie_din_ref(ref_text)
 	except Exception:
@@ -68,7 +68,7 @@ def cheie(ref_text):
 
 
 def _programatorEnigma(functie, secunde):
-	"""O singura chemare, dupa `secunde`, pe firul enigma2 (eTimer); pe PC nu exista, deci None."""
+	"""A single call, after `secunde`, on thread enigma2 (eTimer); on PC it does not exist, so None."""
 	try:
 		from enigma import eTimer
 	except ImportError:
@@ -80,8 +80,8 @@ def _programatorEnigma(functie, secunde):
 
 
 class Memorie(object):
-	"""Starea tinuta minte a canalelor. `programeaza(functie, secunde)` pune scrierea pe mai tarziu (implicit eTimer);
-	cand intoarce None, scrierea se face pe loc."""
+	"""Remembered channel state. `schedule(function, seconds)` schedules the write for later (default is eTimer); when it
+	returns None, the write happens immediately."""
 
 	def __init__(self, cale=CALE, programeaza=None, monoton=None, ceas=None):
 		self.cale = cale
@@ -92,7 +92,7 @@ class Memorie(object):
 		self.fisier = _S.FisierJson(cale, MAX_OCTETI, VERSIUNE, jurnal=_jurnal, monoton=monoton, ceas=ceas)
 
 	def _citeste(self):
-		"""-> {cheie: cod}; gol si la o citire nereusita (starea ei ramane in self.fisier)."""
+		"""-> {key: code}; empty also on failed read (its state remains in self.file)."""
 		date = {}
 		obiect = self.fisier.citeste()
 		if obiect is None:
@@ -109,7 +109,7 @@ class Memorie(object):
 		return date
 
 	def _reciteste(self):
-		"""O citire noua; numai daca reuseste, ce s-a aflat in memorie se uneste peste fisier."""
+		"""A new read; only if successful, what was found in memory is merged over the file."""
 		disc = self._citeste()
 		if self.fisier.stare == _S.CITIT:
 			self._date = _S.uneste_peste(disc, self._date or {}, MAX_CANALE)
@@ -122,7 +122,7 @@ class Memorie(object):
 		return self._date
 
 	def stare(self, cheie_canal):
-		"""„fta”, „criptat” sau None (nu se stie)."""
+		""""fta", "encrypted" or None (unknown)."""
 		if not cheie_canal:
 			return None
 		return _STARE.get(self._toate().get(cheie_canal))
@@ -131,11 +131,11 @@ class Memorie(object):
 		return len(self._toate())
 
 	def toate(self):
-		"""{cheie: "fta" | "criptat"}, o copie (pentru migrarea in baza unica)."""
+		"""{key: "fta" | "encrypted"}, a copy (for migration to the unique base)."""
 		return dict((k, _STARE[v]) for k, v in self._toate().items())
 
 	def noteaza(self, cheie_canal, stare):
-		"""Tine minte starea aflata acum. -> True daca s-a schimbat ceva."""
+		"""Remembers the state found now. -> True if something changed."""
 		if not cheie_canal or stare not in _COD:
 			return False
 		date = self._toate()
@@ -143,7 +143,7 @@ class Memorie(object):
 		if date.get(cheie_canal) == cod:
 			return False
 		date.pop(cheie_canal, None)
-		date[cheie_canal] = cod           # la sfarsit: cele mai vechi pleaca primele cand lista e plina
+		date[cheie_canal] = cod           # At the end: oldest go first when the list is full.
 		while len(date) > MAX_CANALE:
 			del date[next(iter(date))]
 		self._murdar = True
@@ -166,7 +166,7 @@ class Memorie(object):
 		self.salveaza()
 
 	def salveaza(self):
-		"""Scrie fisierul, atomic, daca s-a schimbat ceva. -> True daca a scris."""
+		"""Writes the file, atomically, if something changed. -> True if it wrote."""
 		if not self._murdar:
 			return False
 		if not self.fisier.poate_scrie(self._reciteste):
@@ -201,20 +201,20 @@ def _stare_din_rand(rec):
 	return None
 
 
-# cat merge culegerea unita (Components/HdsCulegereCanale.py), accesul il noteaza numai ea, dupa PMT; notarea din
-# afisaj ar lua drept verificat si un CAID venit din lamedb inaintea PMT-ului
+# While unified collection (Components/HdsCulegereCanale.py) is running, access is noted only by it, after PMT; noting from
+# display would incorrectly count a CAID from lamedb as verified before the PMT.
 _NOTARE = {"din_afisaj": True}
 
 
 def lasa_notarea_culegerii():
-	"""Chemata de culegerea unita la pornire: de acum accesul se noteaza numai de ea."""
+	"""Called by unified collection at boot: from now on, access is noted only by it."""
 	_NOTARE["din_afisaj"] = False
 
 
 class MemorieBaza(object):
-	"""Adaptorul memoriei peste baza unica (Components/HdsBazaCanale.py, grupa ca), cu aceleasi metode ca Memorie:
-	starea se citeste din baza, randul desfacut numai la cerere; noteaza scrie grupa ca numai cand culegerea unita nu
-	merge. Scrierea pe disc e a bazei (pragul, standby, oprirea)."""
+	"""Memory adapter over the unique base (Components/HdsBazaCanale.py, ca group), with the same methods as Memory: state
+	is read from the base, row unpacked only on demand; note writes ca group only when unified collection is not running.
+	Disk write belongs to the base (threshold, standby, shutdown)."""
 
 	def __init__(self, B, b=None):
 		self._B = B
@@ -232,7 +232,7 @@ class MemorieBaza(object):
 		return self._vedere
 
 	def stare(self, cheie_canal):
-		"""„fta”, „criptat” sau None (nu se stie)."""
+		""""fta", "encrypted" or None (unknown)."""
 		if not cheie_canal:
 			return None
 		return self._privire().get(cheie_canal)
@@ -244,7 +244,7 @@ class MemorieBaza(object):
 		return dict(self._privire().items())
 
 	def noteaza(self, cheie_canal, stare):
-		"""-> True daca baza s-a schimbat. Nimic cat culegerea unita merge (ea noteaza accesul dupa PMT)."""
+		"""-> True if the base changed. Nothing while unified collection is running (it notes access after PMT)."""
 		if not cheie_canal or stare not in _COD or not _NOTARE["din_afisaj"]:
 			return False
 		return self._baza().actualizeaza(cheie_canal, {"ca": [1 if stare == CRIPTAT else 0, []]}, "v")
@@ -257,13 +257,13 @@ _MEMORIE = []
 
 
 def memorie():
-	"""Memoria procesului: adaptorul peste baza unica; memoria veche (fisierul de dinainte) numai daca baza unica nu
-	se incarca."""
+	"""Process memory: adapter over the unique base; old memory (previous file) only if the unique base does
+	not load."""
 	if not _MEMORIE:
 		try:
 			try:
 				from Components import HdsBazaCanale as B
-			except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+			except ImportError:  # on PC, in tests, Components is actually the module folder.
 				import HdsBazaCanale as B
 			_MEMORIE.append(MemorieBaza(B))
 		except Exception as e:
@@ -273,8 +273,8 @@ def memorie():
 
 
 def acces(ref_text, acum):
-	"""Starea de aratat pentru canalul `ref_text`: `acum` („fta”/„criptat”, aflata din PMT), tinuta minte pe loc; iar
-	cand `acum` e None (analiza n-a venit inca), starea tinuta minte sau None (nimic pe ecran)."""
+	"""Display state for channel `ref_text`: `acum` ("fta"/"encrypted", found from PMT), remembered on the spot; and when
+	`acum` is None (analysis hasn't arrived yet), the remembered state or None (nothing on screen)."""
 	k = cheie(ref_text)
 	m = memorie()
 	if acum in STARI:

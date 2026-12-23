@@ -1,6 +1,6 @@
 /* SoftCSA: the loop that feeds the hardware decoder with the stream descrambled in software. GPL-2.0-only.
  * Authors: WXbet, Betacentauri, 2026.
- * Modificat de moneasoftware.com si hdsatelit.com, 2026: only the loop (see servicedvbsoftdecoder.h). */
+ * Modified by moneasoftware.com and hdsatelit.com, 2026: only the loop (see servicedvbsoftdecoder.h). */
 #include <lib/service/servicedvbsoftdecoder.h>
 #include <lib/dvb/csaengine.h>
 #include <lib/dvb/demux.h>
@@ -202,7 +202,9 @@ int eDVBSoftDecoder::startRecorder()
 		m_record = 0;
 	}
 	ePtr<iDVBDemux> demux;
-	if (m_source_handler.getDataDemux(demux) || !demux)
+	if (m_input_demux)
+		demux = &m_input_demux->get();
+	else if (m_source_handler.getDataDemux(demux) || !demux)
 		return -1;
 	demux->createTSRecorder(m_record);
 	if (!m_record)
@@ -241,7 +243,42 @@ int eDVBSoftDecoder::startRecorder()
 		eWarning("[eDVBSoftDecoder] recorder start failed");
 		return -8;
 	}
+	if (m_input_demux)
+		m_input_deadline = softNowMs() + 3000;
 	return 0;
+}
+
+void eDVBSoftDecoder::recoverInput()
+{
+	m_input_retried = true;
+	eUsePtr<iDVBChannel> channel;
+	ePtr<iDVBDemux> data;
+	uint8_t from = 0, to = 0;
+	// The passive reader allocator reserves only an unused demux on this
+	// frontend's adapter. Ordinary getDemux would share the damaged input.
+	if (!m_source_handler.getChannel(channel) && channel &&
+		!m_source_handler.getDataDemux(data) && data && !data->getCADemuxID(from) &&
+		!static_cast<eDVBChannel*>((iDVBChannel*)channel)->getSpeechDemux(from, m_input_demux))
+	{
+		m_input_demux->get().getCADemuxID(to);
+		eWarning("[eDVBSoftDecoder] invalid clear video PES pid=%d, moving input demux %d -> %d", m_video_pid, from, to);
+		if (!startRecorder())
+			return;
+		eWarning("[eDVBSoftDecoder] alternate input failed to start, restoring live input");
+	}
+	else
+		eWarning("[eDVBSoftDecoder] invalid clear video PES pid=%d, reopening live filters", m_video_pid);
+	restoreInput();
+}
+
+void eDVBSoftDecoder::restoreInput()
+{
+	// Keep the reservation until startRecorder has stopped the previous thread.
+	ePtr<eDVBAllocatedDemux> previous = m_input_demux;
+	m_input_demux = 0;
+	m_input_deadline = 0;
+	if (startRecorder() < 0)
+		scheduleWriterRestart("input-restore-failed");
 }
 
 void eDVBSoftDecoder::stop()
@@ -276,6 +313,9 @@ void eDVBSoftDecoder::stop()
 		m_record_event_conn = 0;
 		m_record = 0;
 	}
+	m_input_demux = 0;
+	m_input_retried = false;
+	m_input_deadline = 0;
 	if (m_dvr_fd >= 0)
 	{
 		::close(m_dvr_fd);
@@ -438,27 +478,30 @@ void eDVBSoftDecoder::streamHealthCheck()
 		healthReason("paused");
 		return;
 	}
-	const int64_t now = softNowMs();
-	if (m_last_health_check >= 0)
-	{
-		const int64_t elapsed = now - m_last_health_check;
-		if (elapsed < 500)
-			return;
-		if (elapsed > 2000)
-		{
-			eDebug("[eDVBSoftDecoder] MainLoop was blocked for %lldms reason=gui-gap service=%llu callback=%llu",
-				(long long)elapsed, (unsigned long long)m_service_generation, (unsigned long long)m_health_generation);
-			healthReason("gui-gap");
-			// The gap is unobserved, not proof of a stalled decoder or progress.
-			armHealthTimer(false);
-			m_last_health_check = now;
-			return;
-		}
-	}
-	m_last_health_check = now;
+	const int64_t started = softNowMs();
+	if (m_last_health_check >= 0 && started - m_last_health_check < 500)
+		return;
 
+	// A synchronous driver read can itself block the main loop. Discard
+	// the sample before it can trigger recovery or refill either budget.
+	const int64_t previous = m_last_health_check >= 0 ? m_last_health_check : started;
+	const int64_t maxGapMs = 2000;
 	pts_t pts = 0;
-	const bool valid_pts = m_decoder->getPTS(0, pts) == 0 && pts >= 0;
+	const bool samplePts = started - previous <= maxGapMs;
+	const bool valid_pts = samplePts && m_decoder->getPTS(0, pts) == 0 && pts >= 0;
+	const int64_t now = samplePts ? softNowMs() : started;
+	if (now - previous > maxGapMs)
+	{
+		eDebug("[eDVBSoftDecoder] MainLoop was blocked for %lldms reason=gui-gap service=%llu callback=%llu "
+			"mono_ms=%lld pts_read_ms=%lld", (long long)(now - previous),
+			(unsigned long long)m_service_generation, (unsigned long long)m_health_generation,
+			(long long)now, (long long)(now - started));
+		healthReason("gui-gap");
+		armHealthTimer(false);
+		m_last_health_check = now;
+		return;
+	}
+	m_last_health_check = started;
 	// 33-bit PTS: a small forward distance across wrap is real progress;
 	// a backwards discontinuity cannot refill the recovery budget.
 	const uint64_t mask = (uint64_t(1) << 33) - 1;
@@ -487,17 +530,40 @@ void eDVBSoftDecoder::streamHealthCheck()
 		healthReason("input-unavailable");
 		return;
 	}
+	// Audio PTS may advance even when video arrives already damaged. Decide
+	// from this recorder's input, independently of PTS and other services.
+	if (m_descrambler && !health.waiting && m_video_pid > 0)
+	{
+		if (!m_input_retried && health.video_input == -m_video_pid && now - health.input_ms < 1500)
+		{
+			recoverInput();
+			return;
+		}
+		if (m_input_deadline)
+		{
+			if (health.video_input == m_video_pid)
+				m_input_deadline = 0;
+			else if (now >= m_input_deadline)
+			{
+				eWarning("[eDVBSoftDecoder] no usable video on alternate input, restoring live input");
+				restoreInput();
+				return;
+			}
+		}
+	}
 	if (health.waiting || (health.wait_end_ms > 0 && now - health.wait_end_ms < HOLD_GRACE_MS))
 	{
 		m_stall_since = -1;
 		const char *reason = health.waiting ? (health.decoder_wait ? "decoder-wait" : "cw-wait") :
 			(health.decoder_wait ? "decoder-grace" : "cw-grace");
 		if (strcmp(m_health_reason, reason))
-			eDebug("[eDVBSoftDecoder] wait reason=%s engine=%llu duration_ms=%lld total_ms=%lld service=%llu recorder=%llu",
+			eDebug("[eDVBSoftDecoder] wait reason=%s engine=%llu duration_ms=%lld total_ms=%lld service=%llu recorder=%llu "
+				"mono_ms=%lld wait_start_ms=%lld pts_read_ms=%lld",
 				reason, (unsigned long long)health.engine,
 				(long long)((health.waiting ? now : health.wait_end_ms) - health.wait_start_ms),
 				(long long)health.wait_total_ms, (unsigned long long)m_service_generation,
-				(unsigned long long)m_record_generation);
+				(unsigned long long)m_record_generation, (long long)now, (long long)health.wait_start_ms,
+				(long long)(now - started));
 		healthReason(reason);
 		return;
 	}
@@ -519,9 +585,11 @@ void eDVBSoftDecoder::streamHealthCheck()
 		healthReason(progressed ? "pts-progress" : (discontinuity ? "pts-discontinuity" : "pts-startup"));
 		return;
 	}
+	// Age input and waits at completion, but do not count time spent
+	// reading this sample as additional evidence of stagnant PTS.
 	if (m_stall_since < 0)
-		m_stall_since = now;
-	const int64_t stagnant = now - m_stall_since;
+		m_stall_since = started;
+	const int64_t stagnant = started - m_stall_since;
 	if (m_recovery_attempts >= 5)
 	{
 		healthReason("recovery-exhausted");
@@ -529,6 +597,13 @@ void eDVBSoftDecoder::streamHealthCheck()
 	}
 	if (stagnant < 1500)
 		return;
+	if (strcmp(m_health_reason, "pts-stagnant"))
+		eDebug("[eDVBSoftDecoder] pts-stagnant service=%llu recorder=%llu mono_ms=%lld pts=%lld "
+			"gui_interval_ms=%lld pts_read_ms=%lld ts_age_ms=%lld wait_age_ms=%lld decoder_wait=%d",
+			(unsigned long long)m_service_generation, (unsigned long long)m_record_generation,
+			(long long)now, (long long)pts, (long long)(started - previous), (long long)(now - started),
+			(long long)(now - health.input_ms), health.wait_end_ms ? (long long)(now - health.wait_end_ms) : -1LL,
+			(int)health.decoder_wait);
 	m_stream_stalled = true;
 	healthReason("pts-stagnant");
 	if (stagnant < 3000)
@@ -658,6 +733,7 @@ void eDVBSoftDecoder::updatePids()
 		return;
 	}
 
+	m_video_pid = program.videoStreams.empty() ? 0 : program.videoStreams.front().pid;
 	int timing_pid = -1, timing_type = -1;
 	std::set<int> pids_to_record;
 	pids_to_record.insert(0); // PAT

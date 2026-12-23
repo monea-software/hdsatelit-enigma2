@@ -2,40 +2,40 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# cauta_setari_web.py: „Caută în meniu” (fost „Caută setări”) in interfata web (HdsWebControl), perechea ecranului de pe televizor
-# Screens/HdsCautaSetari.py: cautarea este primul rand din orice pagina a meniului TV.
+# cauta_setari_web.py: "Search in menu" (formerly "Search settings") in the web interface (HdsWebControl), the pair of the TV
+# screen Screens/HdsCautaSetari.py: search is the first row of any TV menu page.
 #
-# Acelasi index si aceleasi reguli ca pe televizor (Components/HdsCautaSetari.py): meniurile, intrarile si randurile de
-# setari pe care le arata acum meniul receptorului (level=, requires=, conditional=), cautate in limba meniului si in
-# romana, fara diacritice si fara majuscule. La fiecare rezultat: drumul din meniu, valoarea de acum (numai la setarile
-# simple: Da / Nu, alegeri, numere), descrierea, si
-# - pagina web potrivita: un rand din setup.xml duce la pagina generica /settings?id=<cheie>&setare=<setarea> (pagina il
-#   alege si il arata); o intrare, la pagina ei (web= din menu.xml) sau la /settings?id=<cheie> pentru un <setup>; un
-#   rand al ecranelor noastre, la pagina ecranului (web=); un meniu fara pagina, la /menu;
-# - „Deschide pe televizor”: ecranul se deschide pe televizor cu cursorul pe rand (Components/HdsCautaSetari.deschide).
-#   Cererea trimite numai cheia rezultatului din index; modulul, ecranul si setarea vin din index, adica din fisierele
-#   imaginii, nu din retea. Nu se deschid din web intrarile <code>, oprirea si repornirea receptorului si extensiile
-#   (ca la /menu); pentru ele ramane telecomanda.
-# Campul „Caută în meniu” e si in capul panoului, al paginii /menu si al paginii /settings (trimite la pagina aceasta).
+# Same index and same rules as on the TV (Components/HdsCautaSetari.py): menus, entries, and setting rows that the
+# receiver menu currently shows (level=, requires=, conditional=), searched in the menu language and in Romanian,
+# without diacritics and without capitals. At each result: menu path, current value (only for simple settings:
+# Yes / No, choices, numbers), description, and
+# - appropriate web page: a row from setup.xml leads to generic page /settings?id=<key>&setting=<setting> (page
+#   chooses and shows it); an entry, to its page (web= from menu.xml) or to /settings?id=<key> for a <setup>;
+#   a row of our screens, to screen page (web=); a menu without page, to /menu;
+# - "Open on TV": the screen opens on the TV with the cursor on the row (Components/HdsCautaSetari.deschide). The request
+#   sends only the result key from the index; the module, screen, and setting come from the index, i.e., from the image files,
+#   not from the network. The <code> entries, receiver shutdown/restart, and extensions (like /menu) do not open from the
+#   web; the remote control remains for them. The
+# "Search in menu" field is also in the panel header, the /menu page, and the /settings page (it redirects to this page).
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/search-settings?q=<text>                 rezultatele (cel mult 60, cele mai potrivite intai)
-#   POST /api/search-settings-tv?cheie=<cheie>  deschide rezultatul pe televizor
-#   POST /api/search-settings-fix?cheie=a:<id>  CAU0512A: „Repara” la un raspuns pentru o problema deasa
-#                                               (Components/HdsCautaRaspunsuri.repara: numai reparatiile imaginii)
-#   GET  /search-settings                              pagina (?q=<text> cauta pe loc)
-# Raspunsurile la problemele dese (fel „raspuns”) au in plus: textul cu starea de acum, butonul „Repara” cand e ceva de
-# reparat, „Deschide pe televizor” si pagina web ale tintei lor si legatura la pagina de ajutor (/help#p=<cheie>).
+# Routes (common gate of HdsJsonResource; anything that changes something requires cookie, POST, same
+#   origin, and CSRF header): GET /api/search-settings?q=<text> results (at most 60, most relevant
+#   first) POST /api/search-settings-tv?key=<key> opens the result on the
+#   TV POST /api/search-settings-fix?key=a:<id> CAU0512A: "Repair" for a response to a common
+#                                               issue (Components/HdsCautaRaspunsuri.repara: image repairs
+#   only) GET /search-settings page (?q=<text> searches on the fly) Responses to
+# common issues ("response" type) additionally have: current status text, "Repair" button when something is
+# fixable, "Open on TV" and the web page of their target, and a link to the help page (/help#p=<key>).
 #
-# FIRUL: render_GET / render_POST asteapta pregatirea XML pe lucratorul comun cu TV;
-# publicarea indexului si raspunsul HTTP raman pe firul enigma2/reactor.
+# THREAD: render_GET / render_POST waits for XML preparation on the common worker with the
+# TV; index publishing and HTTP response remain on the enigma2/reactor thread.
 
 MAX_TEXT = 60
 MAX_CHEIE = 200
 
 
 def _t(text):
-	"""Traducerea enigma2; un text gol ramane gol (gettext ar da antetul fisierului .po)."""
+	"""Translation enigma2; an empty text remains empty (gettext would give the .po file header)."""
 	if not text:
 		return text or ""
 	try:
@@ -59,7 +59,7 @@ def _sw():
 
 
 def _paginaWeb(i):
-	"""Pagina web a rezultatului (vezi capul fisierului), sau "" cand ecranul n-are pereche decat pe televizor."""
+	"""Web page of result (see file header), or "" when screen has no pair except on TV."""
 	from urllib.parse import quote
 	if i.fel == "raspuns":
 		t = (i.date or {}).get("tinta")
@@ -76,7 +76,7 @@ def _paginaWeb(i):
 
 
 def _raspuns(i, C, config):
-	"""Campurile in plus ale unui raspuns la o problema deasa (CAU0512A)."""
+	"""Extra fields of a response to a frequent problem (CAU0512A)."""
 	from Components import HdsCautaRaspunsuri as R
 	r = i.date["raspuns"]
 	s = R.stare(r, config)
@@ -108,13 +108,13 @@ def rezultat(i, C, config=None):
 		"ajutor": i.ajutor,
 		"web": web,
 		"televizor": merge,
-		# o intrare cu pagina web (de exemplu resetarea sau oprirea, cu confirmare in pagina) nu are motiv
+		# an entry with web page (e.g., reset or shutdown, with page confirmation) has no reason
 		"motiv": "" if merge or web else _t("Se deschide numai din telecomandă."),
 	}
 
 
 def cauta(text, config=None, SystemInfo=None, idx=None):
-	"""GET /api/search-settings?q=: {"result", "text", "numar", "rezultate"}."""
+	"""GET /api/search-settings?q=: {"result", "text", "number", "results"}."""
 	C = _C()
 	text = (text or "")[:MAX_TEXT]
 	if idx is None:
@@ -125,7 +125,7 @@ def cauta(text, config=None, SystemInfo=None, idx=None):
 
 
 def deschide(cheie, sesiune=None, config=None, SystemInfo=None, laRezultat=None, idx=None):
-	"""POST /api/search-settings-tv?cheie=: deschide pe televizor un rezultat din indexul de acum."""
+	"""POST /api/search-settings-tv?key=: opens a result from current index on TV."""
 	C = _C()
 	if idx is None:
 		idx = C.index(config=config, SystemInfo=SystemInfo)
@@ -160,7 +160,7 @@ def deschide(cheie, sesiune=None, config=None, SystemInfo=None, laRezultat=None,
 
 
 def repara(cheie, config=None, SystemInfo=None, idx=None):
-	"""POST /api/search-settings-fix?cheie=a:<id>: „Repara” la un raspuns din indexul de acum."""
+	"""POST /api/search-settings-fix?key=a:<id>: "Fix" for a response from current index."""
 	C = _C()
 	if idx is None:
 		idx = C.index(config=config, SystemInfo=SystemInfo)
@@ -468,11 +468,11 @@ if(inceput){ $("text").value = inceput.slice(0, 60); cauta(); }
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -503,10 +503,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

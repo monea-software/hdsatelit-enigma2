@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from os import listdir, statvfs, makedirs, stat, major, minor, path, access, environ, readlink, symlink, unlink, rmdir, replace, fsync
 from Tools.Directories import SCOPE_HDD, resolveFilename
 from Tools.CList import CList
@@ -130,7 +130,7 @@ def unescapeMountPath(p):
 	return OCTAL_ESCAPE_RX.sub(lambda m: chr(int(m.group(1), 8)), p)
 
 class _MountSnapshot(list):
-	"""Aliasurile sunt rezolvate o data pentru aceeasi citire a montarilor."""
+	"""Aliases are resolved once per mount read."""
 	def __init__(self, pairs=()):
 		list.__init__(self, pairs)
 		self.real_sources = {}
@@ -203,6 +203,7 @@ BIND_NAMES = MEDIA_NAMES + (MMC_NAME,)
 MEDIA_BIND_ENV = "HDS_MEDIA_BIND"
 BIND_TIMEOUT = 10
 SYSTEM_MOUNT_BASE = "/run/media/"
+CHECKED_MOUNT = "/etc/udev/scripts/hds-check-mount"
 # The base system mounts USB partitions itself before enigma2 starts: the generic udev-extraconf mount.sh of
 # openembedded-core, in /run/media/<LABEL>-<device> (/run is on the internal flash). That mount stays where it is
 # (the flash procedure and the boot hook use that path); the stable name is a link in /media, a tmpfs that is empty
@@ -242,7 +243,7 @@ UTF8_FS = ("vfat",)
 FSTYPE_RETRIES = 5
 # 0.8.0 (MNT1): what a mount plan returns when its deadline passed (HarddiskManager.mountIfNeeded tries it again)
 LATE_PLAN = {"late": True}
-# Montarea din fstab are prioritate fata de incercarea Hotplug.
+# The fstab mount has priority over the Hotplug attempt.
 FSTAB_MOUNT_PENDING = "/dev/.hds-mountall-activ"
 GONE_CHECK_MS = 3000
 UUID_RX = re.compile(r"^[0-9A-Za-z-]{1,64}$")
@@ -270,16 +271,32 @@ def isMediaName(p):
 	p = (p or "").rstrip("/")
 	return p.startswith(MEDIA_ROOT) and p[len(MEDIA_ROOT):] in BIND_NAMES
 
+_MMC_DEVICE = re.compile(r"(mmcblk[0-9]+)(?:p([0-9]+))?")
+
 def isSdCard(device):
 	"""a partition of an SD card in the card slot (/sys/block/mmcblkN/device/type is SD), not the eMMC (MMC) the image runs
 	from, not an eMMC boot area"""
-	m = re.match(r"^(mmcblk[0-9]+)(p[0-9]+)?$", device or "")
+	m = _MMC_DEVICE.fullmatch(device or "")
 	if not m or isSpecialMmcArea(device):
 		return False
 	try:
 		return readFile("/sys/block/%s/device/type" % m.group(1)) == "SD"
 	except (IOError, OSError):
 		return False
+
+def _mmcProductName(device):
+	"""The MMC product name belongs to the parent disk, independently of the filesystem label."""
+	mmc = _MMC_DEVICE.fullmatch(device)
+	if not mmc:
+		return ""
+	for root in (SYS_BLOCK_DIR, SYS_CLASS_BLOCK):
+		try:
+			name = readFile(root + mmc.group(1) + "/device/name")
+			if name:
+				return name
+		except OSError:
+			pass
+	return ""
 
 # LCD1412A (forum 948, gobi2000, Amiko Viper 4K V10): a Samsung SPF photo frame starts as a disk (Mass Storage) and
 # LCD4linux switches it over USB to Mini Monitor a moment later, so the disk goes away again. With LCD4linux installed the
@@ -371,7 +388,7 @@ def machineFamily(nume=None):
 	return nume
 
 def dreamDataMounts():
-	"""Instantaneu mountinfo, inclusiv dispozitivul real al lui /dev/root. Numai pe lucrator."""
+	"""Instant mountinfo, including the real device of /dev/root. Worker thread only."""
 	with open("/proc/self/mountinfo", encoding="utf-8") as f:
 		text = f.read(262145)
 	if len(text) > 262144:
@@ -388,7 +405,7 @@ def dreamDataMounts():
 	return rows
 
 def dreamDataIdentity():
-	"""Datele One/Two: discul din profil, PARTNAME si LABEL, niciodata un indice de partitie."""
+	"""One/Two data: the disk from the profile, PARTNAME and LABEL, never a partition index."""
 	with open("/etc/hdsatelit-model", encoding="utf-8") as f:
 		text = f.read(16385)
 	if len(text) > 16384:
@@ -419,9 +436,9 @@ def dreamDataIdentity():
 	disk = disks.pop()
 	if readFile(sysBlockPath(disk) + "/removable") != "0" or readFile(sysBlockPath(disk) + "/device/type") != "MMC":
 		return
-	# DAT1412A (14.12.2026): nucleul Dream (AS1102, juandon) numeste intrarile din sysfs dupa eticheta (boot, dreambox-data,
-	# dreambox-rootfs, ...), nu mmcblk0pN; /proc/partitions pastreaza mmcblk0pN cu acelasi major:minor (179:N). diskPartitions
-	# le leaga dupa major:minor; nucleul si radacina se exclud si dupa nume, si dupa major:minor.
+	# DAT1412A (14.12.2026): the Dream kernel (AS1102, juandon) names sysfs entries by label (boot, dreambox-data,
+	# dreambox-rootfs, ...), not mmcblk0pN; /proc/partitions keeps mmcblk0pN with the same major:minor (179:N). diskPartitions
+	# links them by major:minor; the kernel and root are excluded by both name and major:minor.
 	parts = _blocuri().diskPartitions(disk, None, listdir, path.exists, readFile, SYS_CLASS_BLOCK, SYS_BLOCK_DIR, "/proc/partitions")
 	if len(parts) > 64:
 		return
@@ -435,7 +452,7 @@ def dreamDataIdentity():
 	if len(found) != 1 or found[0][1] in excluded or found[0][2] in excludedDevno:
 		return
 	sysName, device, devno = found[0]
-	# Fara cache blkid: o eticheta veche din udev nu autorizeaza montarea altei partitii.
+	# No blkid cache: an old label from udev does not authorize mounting another partition.
 	probe = subprocess.run(["blkid", "-c", "/dev/null", "-o", "export", "/dev/" + device],
 		stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=2)
 	values = dict(line.split("=", 1) for line in probe.stdout.splitlines() if "=" in line)
@@ -632,7 +649,7 @@ def _storagePathNamePeFir(place, device=None, mounts=None):
 				break
 		except OSError:
 			pass
-	name = model or deviceLabel(device)
+	name = model or deviceLabel(device) or _mmcProductName(base)
 	if not name:
 		return place
 	# Kernel sector counts are always in 512-byte units, including 4K-sector drives.
@@ -696,7 +713,7 @@ def mountArguments(device, fstype, target):
 	return ("mount", "mount", "-t", fsarg, "-o", options, "/dev/" + device, target)
 
 def isBootSlot(device):
-	# Numele partitiei vine din nucleu, fara citirea sistemului de fisiere.
+	# The partition name comes from the kernel, without reading the file system.
 	if device in _boot_slots:
 		return True
 	if device in _not_boot_slots:
@@ -729,7 +746,7 @@ def probeFsType(device):
 		return ""
 
 def probeBootSlot(device):
-	# Se cheama numai pe firul de citire, o data la conectare.
+	# Called only on the read thread, once upon connection.
 	if isBootSlot(device):
 		return True
 	try:
@@ -764,7 +781,7 @@ class Harddisk:
 		elif access("/dev/.devfsd", 0):
 			self.type = DEVTYPE_DEVFS
 		else:
-			# fara udev si fara devfs, /dev e static; numele dispozitivelor sunt ca la udev
+			# Without udev and devfs, /dev is static; device names are like udev.
 			self.type = DEVTYPE_UDEV
 
 		self.max_idle_time = 0
@@ -846,6 +863,8 @@ class Harddisk:
 		return "%d.%03d GB" % (cap//1000, cap%1000)
 
 	def model(self):
+		if self.device.startswith("mmcblk"):
+			return _mmcProductName(self.device) or self.device
 		try:
 			if self.device[:2] == "hd":
 				model = readFile('/proc/ide/' + self.device + '/model')
@@ -863,8 +882,8 @@ class Harddisk:
 		return _("Disc %s: metadate indisponibile") % self.device
 
 	def findMount(self):
-		"""HDSatelit: numele cerut de pluginurile altor imagini (interfata web straina): unde e montata acum o partitie a discului
-		(/dev/sda1 pentru sda, /dev/mmcblk1p1 pentru mmcblk1), sau None. Primul loc din /proc/mounts."""
+		"""HDSatelit: name required by other image plugins (foreign web interface): where a disk partition is currently mounted
+		(/dev/sda1 for sda, /dev/mmcblk1p1 for mmcblk1), or None. The first location from /proc/mounts."""
 		disc = path.realpath(self.dev_path or ("/dev/" + self.device))
 		for source, mountpoint in readMounts():
 			if not source.startswith("/dev/"):
@@ -878,7 +897,7 @@ class Harddisk:
 		return None
 
 	def free(self):
-		# 09.11.2026: API vechi sincron. O citire in curs nu inseamna disc absent.
+		# 09.11.2026: old synchronous API. A read in progress does not mean the disk is absent.
 		mountpoint = self.findMount()
 		if mountpoint:
 			try:
@@ -889,7 +908,7 @@ class Harddisk:
 		return -1
 
 	def freeAsync(self):
-		# 09.11.2026: citirea in fundal se cere explicit, cu None cat se asteapta.
+		# 09.11.2026: background reading is requested explicitly, with None while waiting.
 		from Components.HdsStocareDisc import statvfs as statCache
 		mountpoint = self.findMount()
 		value = statCache(mountpoint) if mountpoint else None
@@ -1139,13 +1158,13 @@ class Partition:
 		self._description = value
 
 	def stat(self):
-		# 09.11.2026: apelantii vechi primesc rezultatul final al acestei citiri.
+		# 09.11.2026: legacy callers receive the final result of this read.
 		if not self.mountpoint or self.device and isBootSlot(self.device):
 			return None
 		return statvfs(self.mountpoint)
 
 	def statAsync(self):
-		# 09.11.2026: ecranele care culeg ulterior aleg explicit cache-ul asincron.
+		# 09.11.2026: screens that collect later explicitly choose the asynchronous cache.
 		from Components.HdsStocareDisc import statvfs as statCache
 		if not self.mountpoint or self.device and isBootSlot(self.device):
 			return None
@@ -1174,8 +1193,8 @@ class Partition:
 			return None
 
 	def tabbedDescription(self):
-		# HDSatelit: numele din alte imagini (MediaScanner si lista de inregistrari ale lor): descrierea si locul, cu Tab intre ele;
-		# montarile din retea au deja un nume dat de om
+		# HDSatelit: names from other images (MediaScanner and their recording list): description and location, with a Tab between them;
+		# network mounts already have a human-given name.
 		if (self.mountpoint or "").startswith(("/media/net", "/media/autofs")):
 			return self.description
 		return "%s\t%s" % (self.description, self.mountpoint)
@@ -1343,7 +1362,7 @@ class HarddiskManager:
 			cmdline = ""
 		self.system_disk = rootDeviceName(cmdline, readMounts())
 		external_root = self.externalRoot()
-		# partitia discului mare de pe care porneste imaginea (sau None): ea ia /media/hdd inaintea unui stick tinut minte
+		# The large disk partition the image boots from (or None): it takes /media/hdd before a remembered stick.
 		self.system_partition = external_root["partitie"] if external_root else None
 		# 0.8.0 (HDD0312A): the disk of the image found only in mountinfo (a ZGEMMA started from its stick) holds /media/hdd
 		# only as a fallback, when no other partition takes it (_systemMountPlan, hddOwnerWaits)
@@ -1401,7 +1420,7 @@ class HarddiskManager:
 			not getattr(sys.modules.get("Screens.Standby"), "iesireCeruta", None))
 
 	def ensureDreamData(self):
-		"""O singura cerere; citirile pe lucrator, comenzile si notificarea pe UI."""
+		"""A single request; reads on the worker, commands and notification on the UI."""
 		if machineBuild() not in ("dreamone", "dreamtwo") or getattr(self, "_dream_data_request", None) is not None:
 			return False
 		request = {"dream_data": True}
@@ -1438,7 +1457,7 @@ class HarddiskManager:
 			rows = dreamDataMounts()
 			data = [r for r in rows if r[2] == "/data"]
 			if data:
-				# Init-ul ori utilizatorul au ales deja sursa. Nu o schimbam.
+				# Init or the user has already chosen the source. We do not change it.
 				return {"mounted": "/data"} if len(data) == 1 else None
 			identity = dreamDataIdentity()
 			if not identity or not inTermen():
@@ -1455,7 +1474,7 @@ class HarddiskManager:
 				makedirs("/data")
 			if not inTermen():
 				return
-			# Revede init-ul dupa citirea identitatii; nu suprapunem o montare sosita intre timp.
+			# Review init after reading identity; we do not overwrite a mount that arrived in the meantime.
 			current = dreamDataMounts()
 			if rows != current:
 				data = [r for r in current if r[2] == "/data"]
@@ -1469,7 +1488,7 @@ class HarddiskManager:
 		place = request["mounted"]
 		p = next((p for p in self.partitions if p.mountpoint == place), None)
 		if p is None:
-			# Loc fix, fara nume hdd, USB, scaner media sau preferinte de inregistrare.
+			# Fixed location, no hdd name, USB, media scanner, or recording preferences.
 			p = Partition(place, description=_("Date interne"))
 			self.partitions.append(p)
 		self._dream_data_request = None
@@ -1478,7 +1497,7 @@ class HarddiskManager:
 	def _dreamDataFinished(self, data, retval, extra_args):
 		request = extra_args[0]
 		device = request["device"]
-		# Dupa termen, procesul poate inca lucra; al doilea mount ramane interzis.
+		# After the timeout, the process may still be working; the second mount remains forbidden.
 		if device in self.mount_timeouts:
 			return
 		self.busy.pop(device, None)
@@ -1518,8 +1537,8 @@ class HarddiskManager:
 	def externalRoot(self):
 		"""the image runs from a big external disk, in a folder of its partition (Components/HdsStocare.discRadacina)"""
 		try:
-			from Components.HdsStocare import discRadacina, dateRadacina
-			return discRadacina() or dateRadacina()
+			from Components.HdsStocare import discRadacina, dateRadacina, discPartajatMontat
+			return discRadacina() or dateRadacina() or discPartajatMontat()
 		except Exception as err:
 			print("[Harddisk] where the image runs from: %s" % err)
 			return None
@@ -1551,9 +1570,9 @@ class HarddiskManager:
 	def _queueMountPlan(self, key, reader, callback, termen=3):
 		if getattr(self, "media_recovery_error", False):
 			return False
-		# 09.11.2026: zavorul workerilor nu garanteaza ordinea cererilor.
-		# Coada pastreaza discul de pornire, apoi ordinea din pendingOrder,
-		# fara nicio asteptare pe firul interfetei.
+		# 09.11.2026: worker lock does not guarantee request order. The
+		# queue keeps the boot disk, then the order from pendingOrder,
+		# without any waiting on the UI thread.
 		if not hasattr(self, "_mount_plan_queue"):
 			self._mount_plan_queue = []
 		if any(task[0] == key for task in self._mount_plan_queue):
@@ -1586,17 +1605,20 @@ class HarddiskManager:
 			return self._systemMountPlan(root)
 
 	def _systemMountPlan(self, root):
-		# Inregistrarile stau in radacina partitiei, in afara dosarului imaginii.
+		# Recordings are stored in the partition root, outside the image folder.
 		from Components.HdsStocareMontare import inTermen
 		if not inTermen():
 			return
 		if root.get("dosar_date"):
 			return self._systemDataPlan(root)
 		device = root["partitie"]
-		stable = [m.rstrip("/") for m in findMountpoints(device) if isMediaName(m)]
-		if stable:
-			# enigma2 started again: the mount from before is still there
-			place = stable[0]
+		mountpoints = findMountpoints(device)
+		stable = [m.rstrip("/") for m in mountpoints if isMediaName(m)]
+		hdd = MEDIA_ROOT + "hdd"
+		if hdd in stable and self.media_names.get(deviceUuid(device)) in (None, "hdd"):
+			return hdd, None
+		if stable and not self.canRestoreHdd(device, mountpoints):
+			return stable[0], None
 		else:
 			no_hdd = False
 			if root.get("rezerva"):
@@ -1605,6 +1627,8 @@ class HarddiskManager:
 					return {"wait": True}
 				no_hdd = state == "no"
 			name = self.freeMediaName(deviceUuid(device), no_hdd)
+			if stable and name != "hdd":
+				return stable[0], None
 			if name is None:
 				print("[Harddisk] no free name under %s for %s" % (MEDIA_ROOT, device))
 				return False
@@ -1627,7 +1651,22 @@ class HarddiskManager:
 				return
 			self.busy[device] = place
 			return place, args
-		return place, None
+
+	def canRestoreHdd(self, device, mountpoints):
+		"""A USB name given at boot does not exclude the hdd for the single disk.
+		We retain the manually chosen name and the priority of another data disk."""
+		# On a simple UI restart we retain the single mount. On boot
+		# with multiple aliases or an hdd folder remaining on tmpfs,
+		# we check whether the recordings name is still missing.
+		if not path.isdir(MEDIA_ROOT + "hdd") and len({m.rstrip("/") for m in mountpoints if isUnder(m, MEDIA_ROOT)}) < 2:
+			return False
+		uuid = deviceUuid(device)
+		if self.media_names.get(uuid) not in (None, "hdd") or self.cardLeavesHdd(uuid):
+			return False
+		if any(d != device and self.fallbackCandidate(d, p) for d, p in list(self.pending.items())):
+			return False
+		return not any(p.device and p.device != device and not getattr(p, "fallback", False)
+			and isMediaName(p.mountpoint) for p in self.partitions)
 
 	def _systemDataPlan(self, root):
 		"""Only a work-data bind on the USB root; never expose its whole filesystem.
@@ -1783,8 +1822,14 @@ class HarddiskManager:
 				return
 			self.addSystemPartition(root, place)
 			return
-		if place not in findMountpoints(root["partitie"]):
+		mounted = findMountpoints(root["partitie"])
+		if place not in mounted:
 			self.removeEmptyDir(place)
+			# If the additional mount fails, we do not lose the already mounted disk.
+			for other in mounted:
+				if isMediaName(other):
+					self.addSystemPartition(root, other.rstrip("/"))
+					break
 			return
 		if retval:
 			# HDD0312A (.129, 03.12): the mount is started before the main loop; when the loop starts later than
@@ -1798,7 +1843,7 @@ class HarddiskManager:
 		if root.get("dosar_date") and (device in self.pending or any(p.device == device for p in self.partitions)):
 			return True
 		try:
-			# o imagine poate porni si de pe un stick mare: il arata ca stick, nu ca hard disk
+			# An image can also boot from a large stick: it shows it as a stick, not a hard disk.
 			removable = readFile("/sys/block/%s/removable" % root["disc"]) == "1"
 		except (IOError, OSError):
 			removable = False
@@ -1807,7 +1852,7 @@ class HarddiskManager:
 		# not preferred without a question by Locul inregistrarilor)
 		p.fallback = bool(root.get("rezerva"))
 		p.date_imagine = dict(root) if root.get("dosar_date") else None
-		# 09.11.2026: culegerea intarziata de la pornire nu porneste MediaScanner.
+		# 09.11.2026: delayed collection at boot does not start MediaScanner.
 		p.notify_mount = False
 		self.announceMounted(device, place, p)
 		return True
@@ -1868,7 +1913,7 @@ class HarddiskManager:
 				self.cd = blockdev
 		except (OSError, ValueError):
 			error = True
-		# Marimea din sysfs nu porneste discul, spre deosebire de deschiderea /dev.
+		# The size from sysfs does not spin up the disk, unlike opening /dev.
 		try:
 			medium_found = int(readFile(devpath + "/size")) > 0
 		except (OSError, ValueError):
@@ -1908,9 +1953,9 @@ class HarddiskManager:
 			return False, True, False, False, [], False
 		storageNamesChanged()
 		_not_boot_slots.discard(device)
-		# 0.8.0 (MNT1, AS268, Vu+ Duo2 cu nucleul 3.13): pe sysfs-ul vechi DEVPATH-ul evenimentului e /block/sdb/sdb1, fara
-		# locul pe magistrala (fara /usb): stickul iesea 'not a USB or SATA disk'. Un DEVPATH care nu e sub /devices/ nu
-		# spune unde sta discul, deci locul se afla din /sys/block/<disc>/device, ca la pornire.
+		# 0.8.0 (MNT1, AS268, Vu+ Duo2 with kernel 3.13): on the old sysfs, the event DEVPATH is /block/sdb/sdb1, without the
+		# bus location (no /usb): the stick came out as 'not a USB or SATA disk'. A DEVPATH not under /devices/ does not say
+		# where the disk is, so the location is found from /sys/block/<disk>/device, as at boot.
 		if physdev and not physdev.startswith("/devices/"):
 			physdev = None
 		if not physdev:
@@ -2048,8 +2093,8 @@ class HarddiskManager:
 			from Components.HdsStocareMontare import inTermen
 			if not inTermen() or valid is not None and not valid():
 				return
-			# 09.11.2026: apelul legacy tine minte proprietarul si cand
-			# fisierul nu poate fi scris; pregatirea anulabila asteapta salvarea.
+			# 09.11.2026: the legacy call remembers the owner even when the
+			# file cannot be written; cancellable preparation waits for the save.
 			if valid is None:
 				self.hdd_uuid = uuid
 			with open(temp, "w") as f:
@@ -2227,9 +2272,9 @@ class HarddiskManager:
 		# hds-disc-hdd (the card or the disk the image runs from gave it up, ownerYieldsPlace)
 		if uuid and self.media_names.get(uuid) == "hdd":
 			return False
-		# Discul mare de pe care porneste imaginea ia /media/hdd fara setare (Wlad, forum 948): /media/hdd tinut minte
-		# pentru un stick nu il mai opreste. Numele ales de mana pentru stick (media_names) il opreste mai departe, din
-		# freeMediaName (reserved). Pe receptoarele care pornesc din memoria interna nu se schimba nimic.
+		# The large disk the image boots from takes /media/hdd without a setting (Wlad, forum 948): /media/hdd
+		# remembered for a stick no longer stops it. The name chosen by hand for the stick (media_names) stops it further,
+		# from freeMediaName (reserved). On receivers booting from internal memory, nothing changes.
 		system = getattr(self, "system_partition", None)
 		if system and uuid and uuid == deviceUuid(system) and not getattr(self, "system_fallback", False):
 			# 0.8.0 (HDD0312A): not for the stick of a ZGEMMA started from it, which only fills /media/hdd when no other
@@ -2345,8 +2390,8 @@ class HarddiskManager:
 			if not alive():
 				return False
 			symlink(target, alias)
-			# 09.11.2026: si un apel de sistem deja pornit poate termina dupa
-			# scoatere. Inlaturam numai legatura tocmai creata de aceasta lucrare.
+			# 09.11.2026: even an already started system call can finish
+			# after removal. We remove only the link just created by this job.
 			if not alive():
 				if path.islink(alias) and readlink(alias) == target:
 					unlink(alias)
@@ -2422,8 +2467,8 @@ class HarddiskManager:
 		if uuid and UUID_RX.fullmatch(uuid):
 			choices = [["", _("Automat")]]
 			label = path.basename(self.label_aliases.get(device, "")) or mediaLabelName(deviceLabel(device))
-			# 0.7.5 (MNT, tamiciav7 LinuxSat 164125): toate numele vechi, ca la Montarea discurilor (hdd, usb, usb2..usb8,
-			# mmc) si eticheta; freeMediaName il ia apoi intai pe cel ales, deci discul nu mai primeste si /media/hdd
+			# 0.7.5 (MNT, tamiciav7 LinuxSat 164125): all old names, as in Disk Mounting (hdd, usb, usb2..usb8, mmc) and
+			# label; freeMediaName then takes the chosen one first, so the disk no longer receives /media/hdd as well.
 			for name in list(MEDIA_NAMES) + [CHOSEN_EXTRA] + ([label] if label else []):
 				if name == value or self.mediaAssignmentFree(name, uuid):
 					choices.append([name, MEDIA_ROOT + name])
@@ -2434,13 +2479,13 @@ class HarddiskManager:
 			with self.media_name_lock:
 				if not hasattr(p, "_hds_media_connection"):
 					p._hds_media_connection = str(time.perf_counter_ns())
-			# Identitate publica a ofertei, nu autorizare. Fiecare citire are propriul termen.
+			# Public identity of the offer, not authorization. Each read has its own timeout.
 			oferta = json.dumps([device, uuid, p._hds_media_connection, time.monotonic() + 120, time.perf_counter_ns()])
 		return {"oferta": oferta, "valoare": value, "alegeri": choices, "amanat": bool(value and p and p.mountpoint != MEDIA_ROOT + value),
 			"mesaj": self.media_messages.get(device, ""), "uuid": uuid}
 
 	def mediaNameOfferValid(self, device, oferta, connection=True, readUuid=True):
-		"""Oferta afisata: UUID, conexiune si termen. None pastreaza contractul apelantilor vechi."""
+		"""Displayed offer: UUID, connection, and timeout. None keeps the contract of legacy callers."""
 		if oferta is None:
 			return True
 		try:
@@ -2494,7 +2539,7 @@ class HarddiskManager:
 			return {"result": False, "message": _("Discul s-a schimbat sau nu mai este conectat. Actualizează lista discurilor și alege din nou."), "amanat": False}
 		if not current():
 			return changed() if identity_changed else {"result": False, "message": _("Nu am putut ține minte numele discului. Încearcă din nou."), "amanat": False}
-		# 09.11.2026: si un nume ocupat acum de alt disc ramane protejat.
+		# 09.11.2026: even a name currently occupied by another disk remains protected.
 		yields = ""
 		if value and self.mediaAssignmentFree(value, uuid) and not self.mediaPlaceFree(MEDIA_ROOT + value, device):
 			# 0.8.0 (SBD1): the card (or the disk the image runs from) gives the name up at the next start
@@ -2549,10 +2594,10 @@ class HarddiskManager:
 		mounted = set((mountpoint.rstrip("/") or "/") for source, mountpoint in mounts)
 		reserved = set(self.busy.values()) | set(self.aliases.values())
 		reserved.update(MEDIA_ROOT + n for u, n in self.media_names.items() if u != uuid)
-		# 09.11.2026: numele traditional ramane ca alias de compatibilitate;
-		# preferinta se adauga numai cand se anunta noua montare.
-		# 0.7.5 (MNT): un nume vechi ales de om (hdd, usb, usb2..usb8, mmc) e primul incercat, cu aceleasi verificari; asa
-		# un stick ales „usb” nu mai ia intai /media/hdd. Un nume dupa eticheta ramane numai legatura (announceMounted).
+		# 09.11.2026: the traditional name remains as a compatibility alias; the
+		# preference is added only when the new mount is announced.
+		# 0.7.5 (MNT): an old human-chosen name (hdd, usb, usb2..usb8, mmc) is tried first, with the same checks; this way a
+		# stick chosen as "usb" no longer takes /media/hdd first. A name by label remains only a link (announceMounted).
 		chosen = self.media_names.get(uuid, "") if uuid else ""
 		names = list(MEDIA_NAMES)
 		if chosen in names or chosen == CHOSEN_EXTRA:
@@ -2595,6 +2640,8 @@ class HarddiskManager:
 			alias = MEDIA_ROOT + name
 			if any(isAliasOf(alias, m) for m in mountpoints):
 				self.media_alias_targets.setdefault(device, {})[alias] = readlink(alias)
+		if MEDIA_ROOT + "hdd" in mountpoints and preferred in ("", "hdd"):
+			return MEDIA_ROOT + "hdd"
 		for mountpoint in mountpoints:
 			if mountpoint.rstrip("/") in [MEDIA_ROOT + n for n in names]:
 				return mountpoint.rstrip("/")
@@ -2698,19 +2745,19 @@ class HarddiskManager:
 		timer.start(delay_ms, True)
 		self.mount_timers[key] = timer
 
-	# 0.7.7 (DRG, darog69, Vu+ Duo4K, forum 789 #2619): o pregatire de montare care trece de termen (firul de lucru incet la
-	# pornire, sau prea multe fire ocupate) nu mai scoate partitia din liste: se incearca din nou dupa 5, 15 si 30 s. Abia
-	# dupa a treia incercare cazuta ramane in afara, ca inainte (un disc care chiar nu raspunde nu tine interfata ocupata).
+	# 0.7.7 (DRG, darog69, Vu+ Duo4K, forum 789 #2619): a mount preparation that exceeds the timeout (worker thread slow at boot, or
+	# too many threads occupied) no longer removes the partition from lists: it is retried after 5, 15, and 30 s. Only after the
+	# third failed attempt does it remain out, as before (a disk that really does not respond does not keep the interface occupied).
 	MOUNT_RETRY_DELAYS_MS = (5000, 15000, 30000)
 
 	def retryLater(self, device, ce, rez=None):
-		"""True cand pregatirea partitiei `device` se mai incearca o data (scheduleMount); False dupa ultima incercare."""
+		"""True when the preparation of the `device` partition is retried (scheduleMount); False after the last attempt."""
 		if not hasattr(self, "mount_retries"):
 			self.mount_retries = {}
 		n = self.mount_retries.get(device, 0)
 		stare = (rez or {}).get("stare", "?")
-		# si textul erorii (de pilda eticheta indisponibila, din probeBootSlot): in jurnal se vede de ce pierde managerul un
-		# stick sau un disc (pagina /mount-disks si ecranul de pe televizor ramaneau goale)
+		# And the error text (e.g., label unavailable, from probeBootSlot): in the log, one can see why the manager loses
+		# a stick or disk (the /mount-disks page and the TV screen remained empty).
 		eroare = (rez or {}).get("eroare") or ""
 		if eroare:
 			stare = "%s: %s" % (stare, eroare)
@@ -2732,7 +2779,7 @@ class HarddiskManager:
 		return (owner, bool(getattr(p, "removable", True)), device)
 
 	def pendingDevices(self):
-		"""O singura vedere a UUID-urilor pentru ordonarea aceleiasi cozi."""
+		"""A single view of UUIDs for ordering the same queue."""
 		uuids = {}
 		if self.hdd_uuid:
 			try:
@@ -2824,7 +2871,14 @@ class HarddiskManager:
 			elif plan.get("args"):
 				target = plan["target"]
 				self.busy[device] = target
-				if not self.run(plan["args"], self.mountFinished, [device, target]):
+				args = plan["args"]
+				# The shared helper can be waiting for udev or repairing a dirty disk.
+				# Leave the usual mount timeout unchanged on older base systems.
+				if args[0] == CHECKED_MOUNT:
+					started = self.run(args, self.mountFinished, [device, target], timeout=600)
+				else:
+					started = self.run(args, self.mountFinished, [device, target])
+				if not started:
 					self.busy.pop(device, None)
 		if not self._queueMountPlan(("disc", device), lambda: self.mountPlan(device, p, quiet, mountedOnly), gata, termen=4):
 			# 0.8.0 (MNT1): a plan for this partition is still waiting in the queue (the pass at start that only names the
@@ -2859,7 +2913,12 @@ class HarddiskManager:
 		if mountpoints:
 			stable = None
 			if getattr(p, "usb", False) or getattr(p, "sata", False):
-				stable = self.stableMountpoint(device, mountpoints) or self.makeAlias(device, mountpoints[0])
+				stable = self.stableMountpoint(device, mountpoints)
+				if not stable:
+					stable = self.makeAlias(device, mountpoints[0])
+				elif (mountedOnly and stable.startswith(MEDIA_ROOT + "usb") and not path.islink(stable)
+					and self.canRestoreHdd(device, mountpoints) and self.freeMediaName(deviceUuid(device)) == "hdd"):
+					stable = self.makeAlias(device, stable, "hdd") or stable
 			elif getattr(p, "sd", False):
 				stable = self.stableMountpoint(device, mountpoints) or self.makeAlias(device, mountpoints[0], MMC_NAME)
 			return {"mounted": stable or mountpoints[0]}
@@ -2918,7 +2977,11 @@ class HarddiskManager:
 		if self.pending.get(device) is not p:
 			return
 		self.busy[device] = target
-		return {"args": mountArguments(device, fstype, target), "target": target}
+		args = mountArguments(device, fstype, target)
+		from os import X_OK
+		if access(CHECKED_MOUNT, X_OK):
+			args = (CHECKED_MOUNT, CHECKED_MOUNT, "/bin/mount") + args[2:]
+		return {"args": args, "target": target}
 
 	def mountFinished(self, data, retval, extra_args):
 		device, target = extra_args
@@ -2966,8 +3029,8 @@ class HarddiskManager:
 			return
 		self.pending[device] = p
 		def prepare():
-			# 09.11.2026: doua anunturi nu pot alege simultan acelasi alias
-			# de eticheta. Asteptarea zavorului ramane numai pe worker.
+			# 09.11.2026: two announcements cannot simultaneously choose the
+			# same label alias. The lock wait remains only on the worker.
 			with self.media_allocation_lock:
 				return prepareLocked()
 		def prepareLocked():
@@ -2978,8 +3041,8 @@ class HarddiskManager:
 				return
 			displayed = mountpoint
 			uuid = deviceUuid(device)
-			# 09.11.2026: scoaterea invalideaza identitatea, chiar daca citirea
-			# UUID/eticheta/cale se termina inaintea termenului general.
+			# 09.11.2026: removal invalidates the identity, even if the
+			# UUID/label/path read finishes before the general timeout.
 			if not valid():
 				return
 			if mountpoint.rstrip("/") == MEDIA_ROOT + "hdd" and not getattr(p, "fallback", False):
@@ -3007,8 +3070,8 @@ class HarddiskManager:
 				self.labelAlias(device, target, valid=valid)
 				if not valid():
 					return
-				# 09.11.2026: alegerea salvata se aplica aici, inainte de add,
-				# pastrand si aliasul traditional folosit de inregistrari.
+				# 09.11.2026: the saved choice is applied here, before add,
+				# also keeping the traditional alias used by recordings.
 				value = self.media_names.get(uuid, "")
 				if value and self.mediaLink(MEDIA_ROOT + value, target, device, valid=valid):
 					displayed = MEDIA_ROOT + value
@@ -3025,8 +3088,8 @@ class HarddiskManager:
 			if rez["stare"] != "gata":
 				self.mount_errors[device] = {"motiv": _("Discul nu răspunde la timp. Încearcă din nou."),
 					"detalii": rez.get("eroare", ""), "numai_citire": False}
-				# 0.7.7 (DRG): partitia ramane in asteptare si se anunta din nou; inainte ramanea in afara listelor pentru
-				# totdeauna, desi montarea /media/<nume> se facuse (darog69, Vu+ Duo4K: /mount-disks fara discuri)
+				# 0.7.7 (DRG): the partition remains pending and is announced again; before, it remained out of the lists forever,
+				# even though the /media/<name> mount had been done (darog69, Vu+ Duo4K: /mount-disks without disks).
 				if self.retryLater(device, "anuntul montarii", rez):
 					self.pending[device] = p
 				return
@@ -3042,8 +3105,8 @@ class HarddiskManager:
 			if getattr(p, "notify_mount", True):
 				self.on_partition_list_change("add", p)
 			self.applyPendingPaths(rez["valoare"].get("uuid"), p.mountpoint)
-		# 09.11.2026: si etichetele urmeaza ordinea cererilor, nu ordinea
-		# in care sistemul de operare programeaza firele de pregatire.
+		# 09.11.2026: labels also follow the order of requests, not
+		# the order in which the OS schedules preparation threads.
 		self._queueMountPlan(("anunta", device), prepare, gata)
 
 	def goneCheck(self, device):
@@ -3161,6 +3224,9 @@ class HarddiskManager:
 		return [x for x in parts if not x.device or x.device in devs]
 
 	def splitDeviceName(self, devname):
+		mmc = _MMC_DEVICE.fullmatch(devname)
+		if mmc:
+			return mmc.group(1), int(mmc.group(2) or 0)
 		# this works for: sdaX, hdaX, sr0 (which is in fact dev="sr0", part=""). It doesn't work for other names like mtdblock3, but they are blacklisted anyway.
 		dev = devname[:3]
 		part = devname[3:]
@@ -3170,12 +3236,15 @@ class HarddiskManager:
 		return dev, part and int(part) or 0
 
 	def getUserfriendlyDeviceName(self, dev, phys):
+		device = dev
 		dev, part = self.splitDeviceName(dev)
-		description = _("Disc %s: metadate indisponibile") % dev
+		name = _mmcProductName(dev)
+		if name:
+			return name if part <= 1 else "%s (%s)" % (name, device)
+		# Enumeration can run before language selection. Keep the cached fallback language-neutral.
+		description = device
 		have_model_descr = False
-		# 0.8.0: la un disc pus din mers `phys` e calea evenimentului (.../block/sda sau .../block/sda/sda1), iar modelul sta in
-		# .../block/sda/device/model; la pornire `phys` e chiar dosarul device. Inainte, orice stick pus din mers se numea
-		# "Disc sda: metadate indisponibile".
+		# At hotplug phys points to the event, at startup to the device directory.
 		for model_path in modelPaths(phys):
 			try:
 				model = readFile(model_path)
@@ -3199,7 +3268,7 @@ class HarddiskManager:
 				else:
 					description = pdescription
 		# not wholedisk and not partition 1
-		if part and part != 1:
+		if part and part != 1 and description != device:
 			description += " (Partition %d)" % part
 		return description
 
@@ -3217,11 +3286,11 @@ class HarddiskManager:
 				self.partitions.remove(x)
 				self.on_partition_list_change("remove", x)
 
-# numele cerute de pluginuri; definite INAINTE de crearea managerului (randul harddiskmanager de mai jos): la pornire
-# managerul anunta discurile deja montate pe un fir (announceMounted foloseste getProcMounts) inainte ca restul modulului
-# sa fie citit, iar un nume definit dupa randul acela da NameError si discul iesea din lista (Montarea discurilor goala)
+# Names required by plugins; defined BEFORE the manager creation (harddiskmanager row below): at boot, the manager
+# announces disks already mounted on a thread (announceMounted uses getProcMounts) before the rest of the module is
+# read, and a name defined after that row gives NameError and the disk dropped out of the list (Disk mounting empty).
 def getProcMounts():
-	"""randurile din /proc/mounts, despartite; [] cand nu se poate citi"""
+	"""Rows from /proc/mounts, split; [] when unreadable."""
 	try:
 		with open("/proc/mounts", "r", errors="replace") as f:
 			return [r.split() for r in f if r.strip()]
@@ -3240,8 +3309,8 @@ def bytesToHumanReadable(size_bytes, binary=False):
 
 harddiskmanager = HarddiskManager()
 
-# HDSatelit (CRF, forum 1276): primul disc mare legat primeste singur inregistrarile cand locul e pe un stick si omul n-a ales altul
-# (Components/HdsLocInregistrari.pazesteDiscMare; pe PC, fara eTimer, nu face nimic)
+# HDSatelit (CRF, forum 1276): the first large disk connected receives recordings alone when the location is on a stick and the user hasn't chosen
+# another (Components/HdsLocInregistrari.pazesteDiscMare; on PC, without eTimer, it does nothing).
 try:
 	from Components.HdsLocInregistrari import pazesteDiscMare
 	pazesteDiscMare(harddiskmanager)

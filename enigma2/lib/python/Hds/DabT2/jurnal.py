@@ -1,18 +1,18 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Jurnalul pluginurilor HdsDab si HdsT2mi. Facut de hdsatelit.com.
+"""HdsDab and HdsT2mi plugin log. Made by hdsatelit.com.
 
-Un singur fisier, /tmp/hdsdabt2.log, pentru amandoua pluginurile (fiecare linie are eticheta pluginului).
-Se roteste la 200 KB: fisierul curent devine .1 (o singura generatie), deci pe /tmp nu stau niciodata mai mult
-de 400 KB. Scrierea e protejata de un zavor, fiindca scriu si firele de lucru (descarcari, citiri HTTP).
+A single file, /tmp/hdsdabt2.log, for both plugins (each line has the plugin label). Rotates
+at 200 KB: current file becomes .1 (one generation), so no more than 400 KB ever stays on /tmp.
+Writing is protected by a lock, as worker threads (downloads, HTTP reads) also write.
 
-Erorile (exceptiile scrise de `eroare`) merg si in CALE_ERORI, in dosarul jurnalelor de pe memoria interna: raman
-dupa repornire (de acolo le trimit testerii) si le arata Jurnalele sistemului; cel mult MARIME_ERORI, apoi .1. Dosarul
-nu se face de aici (pe receptor il face paznicul), deci probele de pe PC nu scriu acolo.
+Errors (exceptions written by `eroare`) also go to CALE_ERORI, in the log folder on internal memory: they remain
+after reboot (testers send them from there) and are shown by System Logs; at most MARIME_ERORI, then .1. The folder is not
+created here (the watchdog creates it on the receiver), so PC tests do not write there.
 
-`pazit` imbraca un callback: orice exceptie se prinde, se scrie in jurnal si se intoarce valoarea de rezerva.
-O eroare a pluginului nu are voie sa ajunga in enigma2 (acolo ar da ecranul verde).
+`pazit` wraps a callback: any exception is caught, written to the log, and the fallback value is returned.
+A plugin error must not reach enigma2 (it would cause a green screen there).
 """
 import os
 import threading
@@ -29,15 +29,15 @@ _stare = {'cale': CALE, 'erori': CALE_ERORI, 'scrieri': 0}
 
 
 def seteaza_cale(cale, erori=None):
-    """Doar pentru probe pe PC."""
+    """For PC testing only."""
     _stare['cale'] = cale
     if erori is not None:
         _stare['erori'] = erori
 
 
 def _pastreaza_eroare(linie):
-    """Linia unei erori, adaugata la jurnalul erorilor de pe memoria interna (rotit la MARIME_ERORI, o copie .1);
-    numai cand dosarul exista, fara legaturi simbolice; adresele fluxurilor intregi (REGULA 0, ASI7). Nu arunca."""
+    """Error line, added to the error log on internal memory (rotated at MARIME_ERORI, one .1 copy); only
+    when the folder exists, without symbolic links; full stream addresses (RULE 0, ASI7). Do not discard."""
     c = _stare['erori']
     try:
         if not c or not os.path.isdir(os.path.dirname(c)) or os.path.islink(c):
@@ -48,7 +48,7 @@ def _pastreaza_eroare(linie):
         fd = os.open(c, os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, 'O_NOFOLLOW', 0), 0o600)
         try:
             os.write(fd, date)
-            # erorile sunt rare: fsync, ca sa ramana si dupa o repornire dura a receptorului
+            # Errors are rare: fsync, so they persist after a hard receiver reboot.
             os.fsync(fd)
         finally:
             os.close(fd)
@@ -74,7 +74,7 @@ def _roteste(c):
 
 
 def noteaza_criptat(eticheta, nume):
-    """Pastreaza diagnosticul purtatorului si in jurnalul urmarit la redare."""
+    """Keep carrier diagnostics in the log tracked during playback."""
     noteaza(eticheta, 'fluxul pornit e criptat si nu iese nimic: %s' % nume)
     try:
         from Components import HdsJurnal
@@ -84,12 +84,12 @@ def noteaza_criptat(eticheta, nume):
 
 
 def noteaza(eticheta, mesaj):
-    """Scrie o linie. Nu arunca niciodata."""
+    """Write a line. Never discard."""
     try:
         linie = '%s [%s] %s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), eticheta, mesaj)
         with _zavor:
             c = _stare['cale']
-            # verificarea marimii costa un stat; o facem la fiecare a 20-a scriere si la prima
+            # Size check costs a stat; we do it every 20th write and on the first.
             _stare['scrieri'] += 1
             if _stare['scrieri'] % 20 == 1:
                 _roteste(c)
@@ -100,8 +100,8 @@ def noteaza(eticheta, mesaj):
 
 
 def eroare(eticheta, unde):
-    """Scrie exceptia curenta, pe scurt (ultimele 12 linii din traceback), in jurnal si in jurnalul erorilor de pe
-    memoria interna."""
+    """Write the current exception, briefly (last 12 lines of traceback), to the log and the error log on
+    internal memory."""
     try:
         linii = traceback.format_exc().rstrip().splitlines()[-12:]
         mesaj = 'EROARE in %s: %s' % (unde, ' | '.join(l.strip() for l in linii))
@@ -113,10 +113,10 @@ def eroare(eticheta, unde):
 
 
 def pazit(eticheta, rezerva=None):
-    """Decorator: functia nu arunca niciodata. La eroare scrie in jurnal si intoarce `rezerva`.
+    """Decorator: the function never throws. On error writes to log and returns `rezerva`.
 
-    Daca `rezerva` e o functie, se cheama cu aceleasi argumente (asa extensia de zap poate intoarce
-    referinta primita, neatinsa)."""
+    If `rezerva` is a function, it is called with the same arguments (so the zap extension can return the
+    received reference, untouched)."""
     def decor(functie):
         nume = getattr(functie, '__name__', 'callback')
 

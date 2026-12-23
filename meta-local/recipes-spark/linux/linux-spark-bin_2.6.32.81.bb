@@ -26,6 +26,16 @@ PR = "r0"
 
 HDS_SPARK_BIN_DIR ?= "/oe/hds-binare/spark-gis8120"
 HDS_SPARK_MANIFEST = "${THISDIR}/../../files/hds-spark/gis8120-binare.sha256"
+# MDE1912B (19.12.2026): the other SH4 boards of this line (conf/machine/spark7162.conf, atevio7500.conf), with the binaries of
+# the public Open Vision 7.7 r435 image of each board (kernel 2.6.32.81_stm24_0218), prepared by
+# oe-build/sh4-musl/pregateste-binare-spark.py --model <MACHINEBUILD> --kv 2.6.32.81_stm24_0218 (R/STUDIU-MDE1912B.md).
+# The machine overrides beat :spark (both machines carry spark in MACHINEOVERRIDES); on spark nothing changes.
+KERNEL_VERSION:spark7162 = "2.6.32.81_stm24_0218"
+HDS_SPARK_BIN_DIR:spark7162 = "/oe/hds-binare/spark7162-amikoalien"
+HDS_SPARK_MANIFEST:spark7162 = "${THISDIR}/../../files/hds-spark/amikoalien-binare.sha256"
+KERNEL_VERSION:atevio7500 = "2.6.32.81_stm24_0218"
+HDS_SPARK_BIN_DIR:atevio7500 = "/oe/hds-binare/atevio7500"
+HDS_SPARK_MANIFEST:atevio7500 = "${THISDIR}/../../files/hds-spark/atevio7500-binare.sha256"
 SRC_URI = "file://${HDS_SPARK_MANIFEST} file://LICENSE-ST-firmware-spark"
 S = "${UNPACKDIR}"
 # fisierele binare nu trec prin fetcher (nu sunt in depozit): constructia se reface cand se schimba lista sumelor
@@ -88,6 +98,21 @@ do_deploy() {
 	install -m 0644 ${HDS_SPARK_BIN_DIR}/boot/uImage ${DEPLOYDIR}/uImage-${KERNEL_VERSION}.bin
 }
 addtask deploy after do_install before do_build
+# MDE1912B: on the Fortis HS8200 (atevio7500) the image runs from a USB stick and the receiver's loader reads the kernel from
+# boot/uImage of the stick root (Open Vision and Audioniek stick images), so there kernel-image carries /boot/uImage.
+do_install:append:atevio7500() {
+	install -m 0644 ${HDS_SPARK_BIN_DIR}/boot/uImage ${D}/boot/uImage
+}
+FILES:kernel-image:atevio7500 = "/boot/uImage"
+# AS1496 (22.12.2026, read on a Truman Top Box 2) and MOD2212A: stmcore-display-sti7105.ko asks for the firmware "component" (%s.fw), and in the public Open Vision
+# images of both STi7105 boards /lib/firmware/component.fw is a link to component_7105_hdk7105.fw. pregateste-binare-spark.py passes over links, so it was missing
+# here and the component output (YPbPr) of the video chip could stay unconfigured. The STi7111 boards (gis8120, fulanspark, skylink7111) have it as a file.
+do_install:append:spark7162() {
+	ln -s component_7105_hdk7105.fw ${D}/lib/firmware/component.fw
+}
+do_install:append:atevio7500() {
+	ln -s component_7105_hdk7105.fw ${D}/lib/firmware/component.fw
+}
 
 # RST0812A (08.12.2026): numele pachetului cu versiunea nucleului ca la kernel.bbclass (KERNEL_VERSION_PKG_NAME =
 # legitimize_package_name(KERNEL_VERSION): "_" -> "-", litere mici). opkg-build primeste numai [a-z0-9.+-] in numele

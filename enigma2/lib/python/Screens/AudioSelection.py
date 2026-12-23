@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .Screen import Screen
 from Components.ServiceEventTracker import ServiceEventTracker
 from Components.ActionMap import NumberActionMap
@@ -20,15 +20,15 @@ FOCUS_CONFIG, FOCUS_STREAMS = list(range(2))
 
 
 def _pistaActiva():
-	"""Semnul randului care merge acum (campul 5 al tuplului din streams). Text propriu, nu msgid-ul „Running”: acela
-	are in alte limbi sensul de program pornit sau de instalare, iar aici e pista aleasa."""
+	"""Mark of the row currently running (5 field of the tuple from streams). Own text, not the "Running" msgid: that has the meaning
+	of a running program or installation in other languages, while here it is the chosen track."""
 	return _("Activă")
 
 
 def _aceeasiSubtitrare(a, b):
-	"""HDSatelit: aceeasi subtitrare dupa primele 4 campuri (tip, pid, pagina, magazin/pagina
-	auxiliara). Subtitrarea pornita singura vine din getCachedSubtitle cu 4 campuri, randurile listei au 5,
-	deci comparatia intreaga (==) nu le potrivea niciodata: randul pornit nu era marcat, iar OK pe el nu o oprea."""
+	"""HDSatelit: same subtitle after the first 4 fields (type, pid, page, magazine/auxiliary
+	page). Subtitle started automatically comes from getCachedSubtitle with 4 fields, list rows have 5, so
+	the full comparison (==) never matched them: the running row was not marked, and OK on it did not stop it."""
 	try:
 		return bool(a) and bool(b) and len(a) >= 4 and len(b) >= 4 and tuple(a[:4]) == tuple(b[:4])
 	except TypeError:
@@ -36,10 +36,10 @@ def _aceeasiSubtitrare(a, b):
 
 
 def _tineMinte(functie, *argumente):
-	"""HDSatelit: ce alege omul de mana aici (pista audio, partea audio stanga/stereo/
-	dreapta, o subtitrare sau nicio subtitrare) se tine minte pe canal, pentru totdeauna, si are intaietate fata de
-	preferinte (Components/HdsPisteLimbi.py). Fara modul (inca lipsa din Components/Makefile.am) nu se tine minte
-	nimic."""
+	"""HDSatelit: what the user chooses manually here (audio track, left/stereo/right
+	audio part, a subtitle or no subtitle) is remembered on the channel, forever, and takes precedence over preferences
+	(Components/HdsPisteLimbi.py). Without the module (still missing from Components/Makefile.am) nothing is
+	remembered."""
 	try:
 		from Components import HdsPisteLimbi
 	except ImportError:
@@ -55,7 +55,7 @@ def _tineMinte(functie, *argumente):
 
 
 def _film():
-	"""Components/HdsSubtitrariFilm.py (subtitrarile din fisierele de langa film), sau None."""
+	"""Components/HdsSubtitrariFilm.py (subtitles from files next to the movie), or None."""
 	try:
 		from Components import HdsSubtitrariFilm
 		return HdsSubtitrariFilm
@@ -67,22 +67,22 @@ def _film():
 
 
 def _cautaSubtitrariInternet(session, **kwargs):
-	"""Randul "Caută subtitrări pe internet" (0.3.2): descarcarea subtitrarilor e in imagine
-	(Components/HdsSubtitrariInternet/ecrane.py), nu mai e pluginul separat cu descriptorul WHERE_AUDIOMENU. Se cheama ca
-	un plugin (runPlugin: session=, servicelist=); modulul se incarca abia la apasare."""
+	"""Row "Search for subtitles on the internet" (0.3.2): subtitle downloading is in the image
+	(Components/HdsSubtitrariInternet/ecrane.py), it is no longer a separate plugin with the WHERE_AUDIOMENU descriptor. It is called
+	like a plugin (runPlugin: session=, servicelist=); the module loads only upon pressing."""
 	from Components.HdsSubtitrariInternet.ecrane import cautaPeInternet
 	cautaPeInternet(session)
 
 
 def _potrivireSubtitrare(session, **kwargs):
-	"""Randul "Potrivirea subtitrării…" (subtitrarea de pe internet pe un canal TV sau o inregistrare): bara de potrivire
-	deasupra imaginii (Components/HdsSubtitrariInternet/ecrane.py)."""
+	"""Row "Subtitle matching..." (subtitle from the internet on a TV channel or recording): matching bar above
+	the image (Components/HdsSubtitrariInternet/ecrane.py)."""
 	from Components.HdsSubtitrariInternet.ecrane import potrivire
 	potrivire(session)
 
 
 def _tv():
-	"""Components/HdsSubtitrariInternet/tv.py (subtitrarile de pe internet pe canale TV si inregistrari .ts), sau None."""
+	"""Components/HdsSubtitrariInternet/tv.py (subtitles from the internet on TV channels and .ts recordings), or None."""
 	try:
 		from Components.HdsSubtitrariInternet import tv
 		return tv
@@ -94,7 +94,7 @@ def _tv():
 
 
 def _numeLimba(cod):
-	"""Numele limbii unei subtitrari (tradus), din codul din lista serviciului („ron”, „ro”, „eng”)."""
+	"""Name of a subtitle language (translated), from the code in the service list („ron”, „ro”, „eng”)."""
 	try:
 		from Components import HdsPisteLimbi
 		c = HdsPisteLimbi.limbaCanonica(cod)
@@ -108,10 +108,10 @@ def _numeLimba(cod):
 
 
 def limbaSubtitrare(tuplu, referinta=""):
-	"""Limba declarata are prioritate. Numai teletextul fara limba al serviciului cunoscut are rezerva.
-	Identitatea este documentata in HdsDvbIDate._cheieRef si HdsDvbILegare.cautaRef; baza livrata
-	data/hds-baza-pornire.jsonl.gz are pentru 283d:c00000:3fb:1 subtitrare DVB deu si teletext 775 fara limba.
-	Nu exista un camp tara generic: nu deducem limba din numele canalului sau din satelit."""
+	"""The declared language has priority. Only teletext without a language for a known service has a fallback.
+	The identity is documented in HdsDvbIDate._cheieRef and HdsDvbILegare.cautaRef; the base delivered in
+	data/hds-baza-pornire.jsonl.gz has for 283d:c00000:3fb:1 DVB subtitle deu and teletext 775 without language. There
+	is no generic country field: we do not deduce the language from the channel name or satellite."""
 	cod = str(tuplu[4] or "").strip() if len(tuplu) > 4 else ""
 	if cod.lower() not in ("", "und", "unk", "unknown", "<unknown>", "<necunoscut>", "xxx", "---"):
 		return cod
@@ -126,18 +126,18 @@ def limbaSubtitrare(tuplu, referinta=""):
 	return ""
 
 
-# codurile ISO 639 locale (qaa-qtz): de obicei versiunea originala a emisiunii; qad e descrierea audio
+# local ISO codes 639 (qaa-qtz): usually the original version of the broadcast; qad is audio description
 _COD_LOCAL = re.compile(r"^q[a-t][a-z]$")
-# limba pistei de sunet cand nu e o limba: aceleasi etichete ca playerul din web (HdsWebControl/player.js, tv_web.py)
+# audio track language when it is not a language: same tags as the web player (HdsWebControl/player.js, tv_web.py)
 _SUNET_NEDEFINIT = frozenset(("", "und", "unk", "xxx", "---"))
 _SUNET_DESCRIERE = frozenset(("qad", "nar"))
 _SUNET_ORIGINAL = frozenset(("orig", "original", "originalton", "ov", "vo", "vos"))
 
 
 def _limbaSunet(cod):
-	"""Eticheta limbii unei piste de sunet, tradusa: numele limbii („Germană”, nu „German”), „Nedefinită” pentru und si
-	codul gol, „Descriere audio” pentru qad / nar (si textul componentei care spune asta, „Audiodeskription”),
-	„Limba originală” pentru qaa-qtz si „Originalton”, „Altă limbă” pentru mis."""
+	"""Language label of an audio track, translated: language name („German”, not „German”), „Undefined” for und and empty
+	code, „Audio description” for qad / nar (and the component text that says this, „Audiodeskription”),
+	„Original language” for qaa-qtz and „Originalton”, „Other language” for mis."""
 	c = (cod or "").strip()
 	low = c.lower()
 	if low in _SUNET_NEDEFINIT:
@@ -157,20 +157,20 @@ def _limbaSunet(cod):
 	return _numeLimba(c)
 
 
-# eticheta subtitrarii dupa tipul din lista serviciului (subtype_t, lib/service/servicemp3.h): textul din film e „Text”,
-# un fisier are numele formatului; un tip necunoscut nu mai poate da o eroare de index
+# subtitle label by type from the service list (subtype_t, lib/service/servicemp3.h): text in the movie is „Text”,
+# a file has the format name; an unknown type can no longer cause an index error
 _ETICHETE_TIP = {1: "Text", 2: "SSA", 3: "ASS", 4: "SRT", 5: "VobSub", 6: "PGS", 7: "VTT", 8: "SUB", 9: "SUB",
 	10: "MPL2", 11: "TMPlayer", 12: "SAMI", 13: "DVB", 14: "Teletext"}
-# numerele fisierelor de langa film in lista serviciului (Components/HdsSubtitrariFilm.py, INDEX_FISIER)
+# numbers of files next to the movie in the service list (Components/HdsSubtitrariFilm.py, INDEX_FISIER)
 _PRIMUL_FISIER = 100
-# randul de la sfarsitul listei subtitrarilor la un film: „Alege alt fișier…” (navigatorul de fisiere)
+# row at the end of the subtitle list for a movie: „Choose another file…” (file browser)
 ALEGE_FISIER = "alege-fisier"
-# pasii intarzierii: OK pe rand ii schimba (0,1 s -> 1 s -> 10 s); tastele 1 si 3 muta cu 1 s
+# delay steps: OK on the row changes them (0,1 s -> 1 s -> 10 s); 1 and 3 keys move by 1 s
 _PASI_INTARZIERE = (100, 1000, 10000)
 
 
 def _setariSunet():
-	"""Components/HdsSetariSunet.py (intarzierea pistei pe canal), sau None."""
+	"""Components/HdsSetariSunet.py (track delay on channel), or None."""
 	try:
 		from Components import HdsSetariSunet
 		return HdsSetariSunet
@@ -180,7 +180,7 @@ def _setariSunet():
 
 
 def _downmixAcum(nume, rezerva):
-	"""ce face acum driverul (Components/AVSwitch.downmixAcum), altfel valoarea randului"""
+	"""what the driver is doing now (Components/AVSwitch.downmixAcum), otherwise the row value"""
 	try:
 		from Components.AVSwitch import downmixAcum
 		v = downmixAcum(nume)
@@ -190,8 +190,8 @@ def _downmixAcum(nume, rezerva):
 
 
 class _ConfigIntarziere(ConfigElement):
-	"""Intarzierea subtitrarilor la filmul care merge (ms): stanga/dreapta o muta cu pasul ales, OK schimba pasul.
-	Nu se salveaza in setari: se tine minte pe film (Components/HdsSubtitrariFilm.py)."""
+	"""Subtitle delay for the movie currently playing (ms): left/right moves it by the chosen step, OK changes the step.
+	Not saved in settings: it is remembered per movie (Components/HdsSubtitrariFilm.py)."""
 
 	def __init__(self, ms, pas=100, maxim=600000):
 		ConfigElement.__init__(self)
@@ -220,13 +220,16 @@ class _ConfigIntarziere(ConfigElement):
 	def getMulti(self, selected):
 		return ("text", self.getText())
 
-# HDSatelit: primul rand din lista subtitrarilor
-# (tasta SUB) e „Fără subtitrări”, cu acelasi text ca pagina 3 si ca /tracks in web. OK pe el opreste subtitrarea si tine
-# minte alegerea pe canal (HdsPisteLimbi, ca alegerea „Fără subtitrări” din pagina 3). Randul are in locul tuplului
-# acest semn, pe care getSubtitleList nu il da niciodata.
+# HDSatelit: the first row in the subtitle list
+# (SUB key) is „No subtitles”, with the same text as the 3 page and /tracks in web. OK on it stops the subtitle and remembers
+# the choice on the channel (HdsPisteLimbi, like the „No subtitles” choice from the 3 page). The row has this mark
+# instead of the tuple, which getSubtitleList never gives.
 FARA_SUBTITRARI = "fara-subtitrari"
-# cate pluginuri WHERE_AUDIOMENU primesc rand in ecran (randul "Caută subtitrări pe internet" al imaginii, din 0.3.2,
-# nu e plugin si nu se numara)
+# SUB1912A (Eduard 18.12 19:57): the row "Translated into <language>" under the subtitle tracks; OK turns the
+# translation of the text subtitles on or off on this channel (Components/HdsTraducereSubtitrari.comutaPeCanal)
+RAND_TRADUCERE = "traducere-subtitrari"
+# how many WHERE_AUDIOMENU plugins receive a row in the screen (the image's "Search for subtitles on the internet" row, from 0.3.2, is
+# not a plugin and is not counted)
 _MAX_PLUGINURI = 3
 
 class AudioSelection(Screen, ConfigListScreen):
@@ -286,8 +289,8 @@ class AudioSelection(Screen, ConfigListScreen):
 		streams = []
 		conflist = []
 		selectedidx = 0
-		# HDSatelit: tasta colorata -> randul ei (rosu AC3 downmix, verde canalul, galben meniul,
-		# albastru pluginul), tinut minte cand se face lista; inainte era pozitia fixa 0-3, pe care randul DTS o muta
+		# HDSatelit: colored key -> its row (red AC3 downmix, green channel, yellow menu, blue
+		# plugin), remembered when the list is created; before it was the fixed position 0-3, which the DTS row moved
 		self.colorRows = {}
 		self.pluginRow = None
 		self.randIntarziere = None
@@ -295,7 +298,8 @@ class AudioSelection(Screen, ConfigListScreen):
 		if self.settings.menupage.getValue() == PAGE_AUDIO:
 			self.setTitle(_("Select audio track"))
 			service = self.session.nav.getCurrentService()
-			self.audioTracks = audio = service and service.audioTracks()
+			from Components.HdsPisteLimbi import audioTracks
+			self.audioTracks = audio = audioTracks(service)
 			n = audio and audio.getNumberOfTracks() or 0
 			if SystemInfo["CanDownmixAC3"]:
 				self.settings.downmix = ConfigOnOff(default=_downmixAcum("ac3", config.av.downmix_ac3.value))
@@ -308,7 +312,7 @@ class AudioSelection(Screen, ConfigListScreen):
 				conflist.append(getConfigListEntry(_(eticheta), self.settings.downmix, _(ajutor) if ajutor else ""))
 				self["key_red"].setBoolean(True)
 
-			# DTS downmix, ca in enigma2-ul mai nou, fara tasta colorata
+			# DTS downmix, like in the newer enigma2, without the colored key
 			if SystemInfo.get("CanDownmixDTS"):
 				self.settings.downmix_dts = ConfigOnOff(default=_downmixAcum("dts", config.av.downmix_dts.value))
 				self.settings.downmix_dts.addNotifier(self.changeDTSDownmix, initial_call = False)
@@ -326,8 +330,8 @@ class AudioSelection(Screen, ConfigListScreen):
 				else:
 					conflist.append(('',))
 					self["key_green"].setBoolean(False)
-				# HDSatelit: intarzierea pistei de acum pe canalul de acum, adunata la cea a iesirii
-				# (Components/HdsSetariSunet.py); numai cu placa care o primeste si pe un canal DVB
+				# HDSatelit: delay of the current track on the current channel, added to the output's
+				# (Components/HdsSetariSunet.py); only with a board that receives it and on a DVB channel
 				s = _setariSunet() if SystemInfo.get("HdsSunetIntarziere") else None
 				pista = s.intarzierePista() if s is not None else None
 				if pista is not None:
@@ -348,7 +352,7 @@ class AudioSelection(Screen, ConfigListScreen):
 						selected = _pistaActiva()
 						selectedidx = x
 
-					# HDSatelit: numele limbilor traduse, ca la subtitrari; codurile care nu sunt o limba cu eticheta lor
+					# HDSatelit: names of translated languages, like for subtitles; codes that are not a language with their label
 					language = " / ".join(_limbaSunet(lang) for lang in languages)
 
 					streams.append((x, "", number, description, language, selected))
@@ -362,7 +366,7 @@ class AudioSelection(Screen, ConfigListScreen):
 			self.setTitle(_("Subtitle selection"))
 			self["key_red"].setBoolean(False)
 			self["key_green"].setBoolean(False)
-			# la un film din fisier: intarzierea, codarea (fisier text) si cadrele pe secunda (MicroDVD), pe filmul acesta
+			# for a movie from a file: delay, encoding (text file), and frames per second (MicroDVD), for this movie
 			self.randIntarziere = None
 			film = _film()
 			stare = film.stare(self.session) if film is not None else {"film": False}
@@ -398,8 +402,8 @@ class AudioSelection(Screen, ConfigListScreen):
 					self.settings.fps = ConfigSelection(choices=[(c, _(t)) for c, t in film.FPS_ALEGERI], default=stare["fps"])
 					self.settings.fps.addNotifier(self.changeFps, initial_call=False)
 					conflist.append(getConfigListEntry(_("Cadre pe secundă"), self.settings.fps))
-			# pe un canal TV cu imagine sau la o inregistrare .ts: cautarea pe internet (randul de jos) si, cu o subtitrare
-			# de pe internet pornita, potrivirea ei (Components/HdsSubtitrariInternet/tv.py)
+			# on a TV channel with image or a .ts recording: internet search (bottom row) and, with an internet
+			# subtitle started, matching it (Components/HdsSubtitrariInternet/tv.py)
 			self.laTv = False
 			self.potrivireTv = False
 			tv = _tv() if not stare["film"] else None
@@ -422,7 +426,7 @@ class AudioSelection(Screen, ConfigListScreen):
 					lambda: tv.reclama(sesiune), lambda: tv.reclama(sesiune))
 				conflist.append(getConfigListEntry(_("Reclamă"), self.settings.hds_reclama))
 			if not stare["film"]:
-				# canalele: randurile goale de sub pistele lor raman (asezarea de dinainte); la film setarile de mai sus
+				# channels: empty rows below their tracks remain (previous layout); for movies, the settings above
 				while len(conflist) < 2:
 					conflist.append(('',))
 
@@ -431,11 +435,14 @@ class AudioSelection(Screen, ConfigListScreen):
 			else:
 				sel = None
 
-			# primul rand: „Fără subtitrări” (vezi FARA_SUBTITRARI), pornit cand nu merge nicio subtitrare
+			# first row: „No subtitles” (see FARA_SUBTITRARI), started when no subtitle is running
 			vorbire = getattr(self.infobar, "hdsVorbire", None)
-			vorbire_activa = bool(vorbire and vorbire.lucrator and not vorbire.doar_proba)
-			streams.append((FARA_SUBTITRARI, "", "", _("Fără subtitrări"), "", "" if sel or vorbire_activa else _pistaActiva()))
+			vorbire_activa = False
 			if vorbire is not None:
+				from Components.HdsVorbireTV import selectata
+				vorbire_activa = selectata(self.infobar)
+			streams.append((FARA_SUBTITRARI, "", "", _("Fără subtitrări"), "", "" if sel or vorbire_activa else _pistaActiva()))
+			if vorbire is not None or getattr(self.infobar, "hdsPistePornire", None):
 				streams.append(("din-vorbire", "", "", _("Din vorbire (tradus)"), "", _pistaActiva() if vorbire_activa else ""))
 				if vorbire_activa:
 					selectedidx = 1
@@ -474,22 +481,29 @@ class AudioSelection(Screen, ConfigListScreen):
 
 					elif x[0] == 2:
 						description = _ETICHETE_TIP.get(x[2], _("<unknown>"))
-						number = str(x[1] + 1)	# pista din film, numarata de la 1 (ca in web)
+						number = str(x[1] + 1)	# track from the movie, counted from 1 (as in web)
 						if x[2] == 14:
-							# o pagina de teletext: numarul paginii, ca pe canalele de satelit
+							# a teletext page: page number, as on satellite channels
 							number = ""
 							description = "Teletext %d%02x" % ((x[3] >> 8) or 8, x[3] & 0xFF)
 						elif x[1] >= _PRIMUL_FISIER:
-							# un fisier de langa film: formatul si numele scurt; fara numar (100, 101 nu spun nimic)
+							# a file next to the movie: format and short name; without number (100, 101 say nothing)
 							number = ""
 							if len(x) > 6 and x[6]:
-								# numai partea care deosebeste fisierele („ro.forced.srt”), nu numele filmului
+								# only the part that distinguishes files („ro.forced.srt”), not the movie name
 								description = "%s  %s" % (description, film.numeAfisat(x[6], stare.get("nume", ""),
 									bool(x[4] and x[4] != "und")))
 
 					streams.append((x, "", number, description, language, selected))
 					idx += 1
-			# fara subtitrari pe canal ramane numai randul „Fără subtitrări” (inainte lista era goala)
+				# a text subtitle can be translated: the switch is here, one OK away (not only in the menu)
+				try:
+					from Components import HdsTraducereSubtitrari as T
+					streams.append((RAND_TRADUCERE, "", "", T.textRandTradusa(), "",
+						_pistaActiva() if T.traducereActivaAici() else ""))
+				except Exception as e:
+					print("[AudioSelection] translation row: %s" % e.__class__.__name__)
+			# without subtitles on the channel, only the „No subtitles” row remains (previously the list was empty)
 			if self.randIntarziere is not None:
 				streams.append((ALEGE_FISIER, "", "", _("Alege alt fișier…"), "", ""))
 
@@ -499,10 +513,10 @@ class AudioSelection(Screen, ConfigListScreen):
 		from Components.PluginComponent import plugins
 		from Plugins.Plugin import PluginDescriptor
 		
-		# pluginurile WHERE_AUDIOMENU: cate un rand fiecare (cel mult _MAX_PLUGINURI), tasta albastra pe primul. Un
-		# descriptor poate spune pe ce pagina are sens (hdsPagina = "audio" / "subtitles") si ca merge numai la un film din
-		# fisier (hdsNumaiFilm); fara aceste campuri apare peste tot, ca inainte. In playerul de filme (fara runPlugin in
-		# bara) pluginul se cheama direct, cu sesiunea, ca InfoBarPlugins.runPlugin.
+		# WHERE_AUDIOMENU plugins: one row each (at most _MAX_PLUGINURI), blue key on the first one. A descriptor can say
+		# on which page it makes sense (hdsPagina = "audio" / "subtitles") and that it only works for a movie from a file
+		# (hdsNumaiFilm); without these fields it appears everywhere, as before. In the movie player (without runPlugin in the bar)
+		# the plugin is called directly, with the session, as InfoBarPlugins.runPlugin.
 		self.pluginRows = {}
 		pagina = self.settings.menupage.getValue()
 		if pagina == PAGE_AUDIO:
@@ -518,10 +532,10 @@ class AudioSelection(Screen, ConfigListScreen):
 				print("[AudioSelection] software video: %s" % type(error).__name__)
 		laFilm = getattr(self, "laFilm", False) if pagina == PAGE_SUBTITLES else False
 		laTv = getattr(self, "laTv", False) if pagina == PAGE_SUBTITLES else False
-		# 0.3.2: "Caută subtitrări pe internet" (descarcarea subtitrarilor, in imagine, nu plugin) e primul rand in locul
-		# pluginurilor, numai pe pagina subtitrarilor, la un film din fisier, pe un canal TV cu imagine si la o inregistrare
-		# .ts; tasta albastra pe el. Se cheama ca un plugin (runPlugin). Cu o subtitrare de pe internet pornita pe canal,
-		# dupa el "Potrivirea subtitrării…" (bara de potrivire).
+		# 0.3.2: "Search for subtitles on the internet" (subtitle downloading, in the image, not plugin) is the first row
+		# instead of plugins, only on the subtitle page, for a movie from a file, on a TV channel with image, and for a .ts
+		# recording; blue key on it. It is called like a plugin (runPlugin). With an internet subtitle started on the
+		# channel, after it "Subtitle matching..." (matching bar).
 		if laFilm or laTv:
 			self["key_blue"].setBoolean(True)
 			self.colorRows[3] = self.pluginRow = len(conflist)
@@ -531,8 +545,8 @@ class AudioSelection(Screen, ConfigListScreen):
 			self.pluginRows[len(conflist)] = _potrivireSubtitrare
 			conflist.append(getConfigListEntry(_("Potrivirea subtitrării…"), ConfigNothing()))
 		for p in plugins.getPlugins(where=PluginDescriptor.WHERE_AUDIOMENU)[:_MAX_PLUGINURI]:
-			# descriptorul pluginului vechi HdsSubtitleDownloader, ramas pe un receptor care l-a pus din feed (opkg nu il
-			# scoate singur), ar dubla randul de mai sus
+			# descriptor of the old HdsSubtitleDownloader plugin, left on a receiver that installed it from the feed (opkg does not remove
+			# it automatically), would duplicate the row above
 			if (getattr(p, "path", None) or "").rstrip("/").endswith("/Extensions/HdsSubtitleDownloader"):
 				continue
 			if getattr(p, "hdsPagina", None) not in (None, pagina):
@@ -549,8 +563,8 @@ class AudioSelection(Screen, ConfigListScreen):
 
 		self["config"].list = conflist
 		self["config"].l.setList(conflist)
-		# AS542: randurile noastre, ca obiecte: un plugin isi poate pune randuri printre ele (AudioDelayPatch pune Sync Delay
-		# inaintea lui Menu), iar tastele cauta randurile tinute minte dupa obiect, nu dupa pozitie
+		# AS542: our rows, as objects: a plugin can put rows among them (AudioDelayPatch puts Sync Delay before
+		# Menu), and keys look for the remembered rows by object, not by position
 		self._hdsRanduriImagine = list(conflist)
 
 		self["streams"].list = streams
@@ -560,8 +574,8 @@ class AudioSelection(Screen, ConfigListScreen):
 		self.fillList()
 
 	def getSubtitleList(self):
-		# Playerul extern poate oferi numai sunet. Lista apartine interfetei lui
-		# de subtitrari, nu unui alt serviciu gasit in sesiune.
+		# The external player can provide only audio. The list belongs to its subtitle
+		# interface, not another service found in the session.
 		getSubtitle = getattr(self.infobar, "getCurrentServiceSubtitle", None)
 		if not callable(getSubtitle):
 			return []
@@ -570,9 +584,15 @@ class AudioSelection(Screen, ConfigListScreen):
 		return (getList() or []) if callable(getList) else []
 
 	def subtitlesEnabled(self):
-		# API1 (0.8.0): playerele pluginurilor (TVGardenPlayer) deschid lista de sunet fara subtitles_enabled: atunci subtitrarea
-		# e oprita, nu o cadere a interfetei (4 receptoare, JRN1)
-		return getattr(self.infobar, "subtitles_enabled", False)
+		# API1 (0.8.0): plugin players (TVGardenPlayer) open the audio list without subtitles_enabled: then the subtitle is
+		# stopped, not an interface crash (4 receivers, JRN1)
+		if not getattr(self.infobar, "subtitles_enabled", False):
+			return False
+		try:
+			from Components.HdsPisteLimbi import ascunsaAcum
+			return not ascunsaAcum()		# SPS2112A: read only by the voice: for the person the subtitles are off
+		except Exception:
+			return True
 
 	def enableSubtitle(self, subtitles):
 		if self.infobar is None:
@@ -588,7 +608,7 @@ class AudioSelection(Screen, ConfigListScreen):
 			self.infobar.subtitles_enabled = True
 
 	def changeAC3Downmix(self, downmix):
-		# pune valoarea, trece iesirea pe Manual daca era pe Automat, o singura scriere, salveaza (Components/AVSwitch.py)
+		# sets the value, switches the output to Manual if it was on Automatic, one write, saves (Components/AVSwitch.py)
 		from Components.AVSwitch import setDownmix
 		setDownmix("ac3", bool(downmix.getValue()))
 
@@ -597,7 +617,7 @@ class AudioSelection(Screen, ConfigListScreen):
 		setDownmix("dts", bool(downmix.getValue()))
 
 	def hasConfigPart(self):
-		"""randul curent are o setare (nu e un rand gol pus doar ca sa pastreze asezarea)"""
+		"""the current row has a setting (it is not an empty row put just to maintain the layout)"""
 		current = self["config"].getCurrent()
 		return current is not None and len(current) > 1
 
@@ -638,7 +658,7 @@ class AudioSelection(Screen, ConfigListScreen):
 			self["config"].getCurrentIndex() == self.randIntarziere)
 
 	def alegeFisier(self):
-		"""„Alege alt fișier…”: navigatorul de fisiere din dosarul filmului; fisierul ales intra in lista si porneste."""
+		"""„Choose another file…”: file browser in the movie folder; the chosen file enters the list and starts."""
 		from Screens.HdsSubtitrariFilm import HdsAlegeSubtitrare
 		dosar = None
 		try:
@@ -650,7 +670,7 @@ class AudioSelection(Screen, ConfigListScreen):
 		self.session.openWithCallback(self.__fisierAles, HdsAlegeSubtitrare, dosar)
 
 	def __fisierAles(self, ales=None):
-		"""`ales`: (calea, numarul in lista serviciului) de la navigator, care a adaugat deja fisierul; None = inapoi."""
+		"""`ales`: (path, number in service list) from the browser, which already added the file; None = back."""
 		f = _film()
 		if not ales or f is None:
 			return
@@ -662,18 +682,21 @@ class AudioSelection(Screen, ConfigListScreen):
 		self.close(0)
 
 	def changeAudio(self, audio):
-		track = int(audio)
-		if isinstance(track, int):
-			if self.session.nav.getCurrentService().audioTracks().getNumberOfTracks() > track:
-				self.audioTracks.selectTrack(track)
-				try:
-					from Components import HdsSunet
-					HdsSunet.laSchimbareaPistei(self.session.nav.getCurrentService())
-				except Exception as err:
-					print("[AudioSelection] iesirea Dolby dupa pista: %s" % err)
-				s = _setariSunet()
-				if s is not None:
-					s.laSchimbareaPistei()   # intarzierea pistei noi, dupa ce placa o porneste
+		try:
+			track = int(audio)
+		except (TypeError, ValueError, OverflowError):
+			# A plugin may pass its own stream key through to the native selector.
+			return
+		if 0 <= track < self.audioTracks.getNumberOfTracks():
+			self.audioTracks.selectTrack(track)
+			try:
+				from Components import HdsSunet
+				HdsSunet.laSchimbareaPistei(self.session.nav.getCurrentService())
+			except Exception as err:
+				print("[AudioSelection] iesirea Dolby dupa pista: %s" % err)
+			s = _setariSunet()
+			if s is not None:
+				s.laSchimbareaPistei()   # Apply the delay after the new track starts.
 
 	def keyLeft(self):
 		if self.focus == FOCUS_CONFIG:
@@ -689,8 +712,8 @@ class AudioSelection(Screen, ConfigListScreen):
 			p(session=self.session)
 
 	def _hdsPozitieAlNoastra(self, i):
-		"""AS542: pozitia in lista facuta de fillList a randului i din lista de acum; None cand randul e pus de un plugin.
-		Cand niciun rand al nostru nu se mai recunoaste (lista refacuta de altcineva), pozitia ramane i, ca inainte."""
+		"""AS542: position in the list made by fillList of row i from the current list; None when the row is put by a plugin.
+		When none of our rows are recognized anymore (list rebuilt by someone else), the position remains i, as before."""
 		lista = self["config"].getList() or []
 		ale_noastre = getattr(self, "_hdsRanduriImagine", None) or []
 		if not 0 <= i < len(lista):
@@ -703,7 +726,7 @@ class AudioSelection(Screen, ConfigListScreen):
 		return None
 
 	def _hdsPozitieAcum(self, j):
-		"""AS542: pozitia de acum a randului j din lista facuta de fillList (randurile puse de pluginuri o pot muta)."""
+		"""AS542: current position of row j from the list made by fillList (rows put by plugins can move it)."""
 		if j is None:
 			return None
 		lista = self["config"].getList() or []
@@ -715,8 +738,8 @@ class AudioSelection(Screen, ConfigListScreen):
 		return j
 
 	def _hdsFunctieRand(self, i):
-		"""AS542: functia unui rand pus in lista de un plugin, in felul altor imagini (getConfigListEntry(nume, element,
-		functie)); randurile noastre au numai numele si elementul."""
+		"""AS542: function of a row put in the list by a plugin, in the manner of other images (getConfigListEntry(name,
+		element, function)); our rows have only the name and element."""
 		try:
 			rand = (self["config"].getList() or [])[i]
 		except (IndexError, TypeError):
@@ -726,7 +749,7 @@ class AudioSelection(Screen, ConfigListScreen):
 		return None
 
 	def _hdsPrimaFunctie(self):
-		"""AS542: primul rand pus de un plugin cu functia lui, sau None."""
+		"""AS542: first row put by a plugin with its function, or None."""
 		return next((i for i in range(len(self["config"].getList() or [])) if self._hdsFunctieRand(i) is not None), None)
 
 	def keyRight(self, config = False):
@@ -738,7 +761,7 @@ class AudioSelection(Screen, ConfigListScreen):
 			if p is not None:
 				self.runPlugin(p)
 			elif f is not None:
-				# AS542: rand pus de un plugin cu functia lui (de pilda Sync Delay al AudioDelayPatch)
+				# AS542: row put by a plugin with its function (e.g., Sync Delay of AudioDelayPatch)
 				f()
 			elif self.hasConfigPart():
 				ConfigListScreen.keyRight(self)
@@ -758,7 +781,7 @@ class AudioSelection(Screen, ConfigListScreen):
 			self.colorkey(2)
 
 	def keyBlue(self):
-		# AS542: albastrul merge si fara rand albastru al imaginii, cand un plugin a pus in lista un rand cu functia lui
+		# AS542: blue works even without the image's blue row, when a plugin has put a row with its function in the list
 		if self["key_blue"].getBoolean() or self._hdsPrimaFunctie() is not None:
 			self.colorkey(3)
 
@@ -767,10 +790,10 @@ class AudioSelection(Screen, ConfigListScreen):
 		row = self._hdsPozitieAcum(self.colorRows.get(idx))
 		if idx == 2 and not (row is not None and 0 <= row < len(lista) and len(lista[row]) > 1
 				and lista[row][1] is self.settings.menupage):
-			# AS542: randul Menu dupa element, cand pozitia tinuta minte nu mai e a lui
+			# AS542: Menu row after element, when the remembered position is no longer its own
 			row = next((i for i, rand in enumerate(lista) if len(rand) > 1 and rand[1] is self.settings.menupage), row)
 		elif idx == 3 and row is None:
-			# AS542: fara rand albastru al imaginii, albastrul merge pe primul rand pus de un plugin cu functia lui
+			# AS542: without the image's blue row, blue works on the first row put by a plugin with its function
 			row = self._hdsPrimaFunctie()
 		if row is None:
 			return
@@ -802,13 +825,13 @@ class AudioSelection(Screen, ConfigListScreen):
 
 	def keyNumberGlobal(self, number):
 		if self._peIntarziere() and number in (1, 3):
-			# pe randul intarzierii: 1 = cu o secunda mai devreme, 3 = cu o secunda mai tarziu
+			# delay row: 1 = one second earlier, 3 = one second later
 			e = self.settings.intarziere
 			e.value = max(-e.maxim, min(e.maxim, e.value + (1000 if number == 3 else -1000)))
 			self["config"].invalidateCurrent()
 			return
-		# randul pe care scrie numarul apasat (pistele din film sunt numarate de la 1, dupa „Fără subtitrări”); fara un
-		# asemenea rand (canalele: pid-uri in hexazecimal), randul al n-lea, ca inainte (1 = „Fără subtitrări”)
+		# row displaying the pressed number (movie tracks are numbered from 1, after "No subtitles");
+		# without such a row (channels: hex pids), the n-th row, as before (1 = "No subtitles")
 		randuri = self["streams"].list
 		for i, rand in enumerate(randuri):
 			if rand[2] == str(number):
@@ -824,30 +847,35 @@ class AudioSelection(Screen, ConfigListScreen):
 			cur = self["streams"].getCurrent()
 			if self.settings.menupage.getValue() == PAGE_AUDIO and cur[0] is not None:
 				self.changeAudio(cur[0])
-				# AS533: pistele adaugate de pluginuri (de pilda cheia "ext_0" a pistelor radio de pe internet) nu sunt numere:
-				# pista se schimba ca inainte, numai memorarea pe canal se sare (int("ext_0") inchidea interfata)
+				# Plugins need the original key, but channel memory uses native track indices.
 				try:
 					pista = int(cur[0])
-				except (TypeError, ValueError):
+				except (TypeError, ValueError, OverflowError):
 					pista = None
-				if pista is not None:
+				if pista is not None and pista >= 0:
 					_tineMinte("noteazaAudio", self.session, pista)
 				self.__updatedInfo()
 			if self.settings.menupage.getValue() == PAGE_SUBTITLES and cur[0] == ALEGE_FISIER:
 				self.alegeFisier()
 				return
+			if self.settings.menupage.getValue() == PAGE_SUBTITLES and cur[0] == RAND_TRADUCERE:
+				self.comutaTraducerea()
+				return
 			if self.settings.menupage.getValue() == PAGE_SUBTITLES and cur[0] == "din-vorbire":
 				from Components.HdsVorbireTV import alege
-				alege(self.infobar)
+				if not alege(self.infobar):
+					from Screens.MessageBox import MessageBox
+					self.session.open(MessageBox, _("Nu am putut porni subtitrarea din vorbire. Încearcă din nou."), MessageBox.TYPE_INFO, timeout=3)
+					return
 				from Components import HdsVorbire
-				if not any(HdsVorbire.cheiPuse().values()):
+				if HdsVorbire.initConfig().recunoastere.value == "internet" and not any(HdsVorbire.cheiPuse().values()):
 					from Screens.HdsVorbire import HdsVorbire as EcranVorbire
 					self.session.openWithCallback(lambda *args: self.close(), EcranVorbire)
 					return
 				self.close()
 				return
 			if self.settings.menupage.getValue() == PAGE_SUBTITLES and cur[0] == FARA_SUBTITRARI:
-				# „Fără subtitrări”: oprita si tinuta minte pe canal, si cand era deja oprita (ca pagina 3)
+				# "No subtitles": disabled and remembered on the channel, even when it was already disabled (like page 3)
 				self.enableSubtitle(None)
 				_tineMinte("noteazaSubtitrare", self.session, None)
 				self.__updatedInfo()
@@ -870,6 +898,18 @@ class AudioSelection(Screen, ConfigListScreen):
 		elif self.focus == FOCUS_CONFIG:
 			self.keyRight()
 
+	def comutaTraducerea(self):
+		"""SUB1912A: OK on "Translated into ...": on/off on this channel; without a ready service, the settings of the
+		translation open (the row shows the new state when the screen comes back)"""
+		from Components import HdsTraducereSubtitrari as T
+		index = self["streams"].getIndex()
+		if T.comutaPeCanal() == T.STARE_CONFIGURARE:
+			from Screens.HdsTraducereSubtitrari import HdsTraducereSubtitrari as EcranTraducere
+			self.session.openWithCallback(lambda *args: self.__updatedInfo(), EcranTraducere)
+			return
+		self.__updatedInfo()
+		self["streams"].setIndex(index)
+
 	def cancel(self):
 		self.close(0)
 
@@ -880,15 +920,15 @@ class SubtitleSelection(AudioSelection):
 
 
 def __getattr__(nume):
-	"""HDSatelit: QuickSubtitlesConfigMenu, ecranul setarilor rapide ale subtitrarilor cerut de pluginurile scrise pentru
-	alte imagini. SubsSupport 2.0 il importa la pornire (plugin/subtitles.py) si il deschide din meniul subtitrarilor din
-	playerul lui cu session.open(QuickSubtitlesConfigMenu, self.infobar); o constructie cu importul nepazit nu pornea
-	deloc („cannot import name 'QuickSubtitlesConfigMenu'”, lordjedy, SF8008, 0.7.2). La noi aspectul subtitrarilor are un
-	singur ecran, „Aspectul subtitrărilor” (Screens/HdsSubtitrariAspect.py), acelasi din meniu si din web (/subtitles):
-	clasa e acel ecran, cu semnatura asteptata (session, infobar). Cu ea, SubsSupport nu mai pune stilul lui peste
-	subtitrarile din film si lasa stilul imaginii. Clasa se face la prima cerere (__getattr__ al modulului), ca
-	AudioSelection sa nu incarce ecranul aspectului la pornire; daca nu se poate face, numele lipseste ca inainte
-	(ImportError la import, pe care pluginurile il prind)."""
+	"""HDSatelit: QuickSubtitlesConfigMenu, the quick subtitle settings screen required by plugins written for other images.
+	SubsSupport 2.0 imports it at boot (plugin/subtitles.py) and opens it from the subtitle menu in its player with
+	session.open(QuickSubtitlesConfigMenu, self.infobar); a construct with an unguarded import would not start at all ("cannot
+	import name 'QuickSubtitlesConfigMenu'", lordjedy, SF8008, 0.7.2). For us, the subtitle appearance has a single screen,
+	"Subtitle appearance" (Screens/HdsSubtitrariAspect.py), the same from the menu and from the web (/subtitles): the class is
+	that screen, with the expected signature (session, infobar). With it, SubsSupport no longer applies its style over
+	the movie subtitles and leaves the image style. The class is created on the first request (__getattr__ of the
+	module), so that AudioSelection does not load the appearance screen at boot; if it cannot be done, the name is missing
+	as before (ImportError at import, which plugins catch)."""
 	if nume != "QuickSubtitlesConfigMenu":
 		raise AttributeError("module %r has no attribute %r" % (__name__, nume))
 	try:
@@ -900,7 +940,7 @@ def __getattr__(nume):
 	class QuickSubtitlesConfigMenu(HdsSubtitrariAspect):
 		def __init__(self, session, infobar=None, *argumente, **numite):
 			HdsSubtitrariAspect.__init__(self, session)
-			# skinul ecranului aspectului; QuickSubtitlesConfigMenu din tema e o fereastra mica, cu alte campuri
+			# appearance screen skin; QuickSubtitlesConfigMenu in the theme is a small window with other fields
 			self.skinName = ["HdsSubtitrariAspect"]
 			self.infobar = infobar or getattr(session, "infobar", None)
 

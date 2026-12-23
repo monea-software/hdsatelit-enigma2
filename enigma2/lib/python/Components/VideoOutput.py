@@ -15,11 +15,11 @@
 # the screens that change the mode start the playing channel again (applyNow), to show the new mode during the
 # confirmation. "Refresh rate by channel" = No (default): the chosen mode in all three files, no HDMI format
 # change at zap. Yes: the same resolution at the rate of the channel (1080p50 / 1080p / 1080p24). The choice is
-# saved even when it equals the default and is applied again at every start. Setari > Video lists only the
+# saved even when it equals the default and is applied again at every start. Settings > Video lists only the
 # modes the TV accepts (videomode_preferred), plus the saved mode, grouped by resolution and rate
 # (sortModes); the saved value stays the whole driver mode name (1080p50).
-# Setari > Video shows the mode as two rows, "Resolution" and "Frecventa" (the rates of that resolution, plus
-# "Automat dupa canal" = "Refresh rate by channel" Yes); they are derived from the two saved settings (splitMode,
+# Settings > Video shows the mode as two rows, "Resolution" and "Frequency" (the rates of that resolution, plus
+# "Automatic by channel" = "Refresh rate by channel" Yes); they are derived from the two saved settings (splitMode,
 # joinMode), which stay the only ones saved. The start wizard offers the HD and UHD resolutions at 50 and 60 Hz
 # (wizardModes). The web page /video and Setari > Video try a new setting the same way (tryVideo, keepVideo,
 # cancelVideo). What the screen shows while the receiver changes the channel is the driver file zapmode (or
@@ -101,7 +101,7 @@ WIZARD_LOW_RATES = ("25", "30")
 # the wizard list when the video output is missing (tests on a PC), in the order of sortModes, and its default
 WIZARD_FALLBACK = ("2160p50", "2160p", "1080p50", "1080p", "1080i50", "1080i", "720p50", "720p")
 WIZARD_DEFAULT = DEFAULT_MODES[0]
-# the value of the "Frecventa" row for "Automat dupa canal" (the mode then follows the rate of each channel)
+# the value of the "Frequency" row for "Auto by channel" (the mode then follows the rate of each channel)
 AUTO_RATE = "auto"
 AUTO_RATE_2530 = "auto2530"
 # what the screen shows while the channel changes: the driver file (the first that exists), the values in the order
@@ -172,8 +172,8 @@ TRY_LATER = "later"
 
 
 def _procFundal(functie, *argumente):
-	# fisierele driverului (/proc/msp, /proc/hisi), citite de pe firul principal: prin firul de fundal
-	# (Components/HdsProcFundal.py); fara modul (probele de pe PC), direct
+	# driver files (/proc/msp, /proc/hisi), read from the main thread: via background thread
+	# (Components/HdsProcFundal.py); without module (PC tests), directly.
 	try:
 		from Components import HdsProcFundal
 	except Exception:
@@ -208,7 +208,7 @@ def readText_direct(path):
 
 
 def readText(path):
-	"""Ca readText_direct; fisierele driverului (/proc/msp, /proc/hisi) le citeste pe firul de fundal."""
+	"""Read via readText_direct; driver files (/proc/msp, /proc/hisi) are read on the background thread."""
 	return _procFundal(readText_direct, path)
 
 
@@ -243,7 +243,7 @@ def modeLabel(mode):
 
 
 def hdrLabel(value):
-	"""Etichetele HDR pentru televizor si web; valoarea scrisa in driver ramane aceeasi."""
+	"""HDR labels for TV and web; the value written to the driver remains the same."""
 	return {
 		"auto": N_("Automat, după canal"),
 		"hdr10": N_("Mereu HDR10"),
@@ -318,9 +318,9 @@ def resolutionChoices(modes):
 
 
 def rateChoices(modes, group, auto=False):
-	"""[(value, label)] for the "Frecventa" row of one resolution: its modes as "50 Hz", "60 Hz", "24 Hz" (the whole
+	"""[(value, label)] for the "Frequency" row of one resolution: its modes as "50 Hz", "60 Hz", "24 Hz" (the whole
 	modeLabel when the mode has no rate or when two modes of the resolution have the same one, pal and 576i), then
-	"Automat dupa canal" (AUTO_RATE) when `auto`"""
+	"Auto by channel" (AUTO_RATE) when `auto`"""
 	members = groupModes(modes, group)
 	rates = [modeParts(mode)[1] for mode in members]
 	result = []
@@ -374,10 +374,10 @@ def zapLabel(value):
 
 
 def zapAsteaptaStabil(value=None):
-	"""Alegerea lin asteapta sincronizarea; accelerarea primului cadru nu o suprascrie.
+	"""The smooth choice waits for synchronization; accelerating the first frame does not overwrite it.
 
-	Citeste numai configuratia din memorie, comuna ecranului si paginii web.
-	Un driver fara randul zapmode pastreaza comportamentul sau de pana acum.
+	Reads only the configuration from memory, shared by the screen and the
+	web page. A driver without the zapmode row keeps its previous behavior.
 	"""
 	if value is None:
 		element = configElement(ZAP_ATTR)
@@ -447,8 +447,8 @@ def policy169Element():
 
 def zapDescription():
 	"""the help line of the zapmode row, on the screen and in the web page"""
-	# a doua propozitie (0.7.7): fondul negru din Screens/HdsEcranNegru.py, cand canalul nou nu da imagine; text separat,
-	# ca traducerile primei propozitii sa ramana
+	# second sentence (0.7.7): black background from Screens/HdsEcranNegru.py, when the new channel provides no image; separate text, so
+	# the translations of the first sentence remain
 	return _("Ce se vede cât receptorul trece pe alt canal. Cu „lin”, canalul nou apare abia când imaginea lui e stabilă, cu o clipă mai târziu.") + \
 		" " + _("Dacă noul canal nu dă imagine, după câteva secunde ecranul se face negru.")
 
@@ -621,17 +621,18 @@ class VideoOutput:
 		# gets the 50 Hz mode too, after the rate files, as OE-Alliance writes it (AVSwitch.setMode)
 		# (the Vu+ Duo 4K Lite keeps its own plan, rewriteLater, measured on the board)
 		infoDir = os.path.join(os.path.dirname(os.path.normpath(self.root)), "info")
+		model = (readText_direct(os.path.join(infoDir, "model")) or "").strip().lower()
 		# H8SE native driver: rate files alone left HDMI at 1080p50 even after a new video started.
 		# A direct write was verified at 720p50, 1080i50 and 1080p50 on the receiver.
-		nativeH8 = (readText_direct(os.path.join(infoDir, "model")) or "").strip().lower() in ("h8", "h8se") and \
+		nativeH8 = model in ("h8", "h8se") and \
 			(readText_direct(os.path.join(infoDir, "chipset")) or "").strip().lower() == "hi3798mv200"
-		self.novalerDirect = not self.simulation and \
-			(readText_direct(os.path.join(infoDir, "model")) or "").strip().lower() in \
+		self.novalerDirect = not self.simulation and model in \
 			("multibox", "multiboxse", "multiboxpro", "novaler4k", "novaler4kse", "novaler4kpro") and \
 			(readText_direct(os.path.join(infoDir, "chipset")) or "").strip().lower() in ("hi3798mv200", "3798mv200")
-		# These boards accepted the rate files while HDMI stayed at the old mode (AS492/AS613).
+		# PULSe 4K can keep 1080p50 active even with 2160p50 in the 50 Hz profile.
+		# Apply the active mode too, keeping the rate profiles for channel changes.
 		self.mainToo = not self.simulation and not self.duo4kLite and \
-			(chipsetBroadcom(infoDir) or nativeH8 or self.novalerDirect)
+			(chipsetBroadcom(infoDir) or nativeH8 or self.novalerDirect or model in ("pulse4k", "pulse4kmini"))
 		if self.duo4kLite:
 			self.choices["videomode"] = list(HdsPlacaVuplus.MODURI_DUO4KLITE)
 		# rate -> modes the driver accepts in that rate file; only for the files that exist
@@ -689,9 +690,9 @@ class VideoOutput:
 		return bool(self.rateChoices)
 
 	def autoMode(self, modes, group, low=False):
-		"""the mode saved with "Automat dupa canal" for a resolution of `modes` (its 50 Hz mode, else its first), or
-		None when the rate files would all get the same mode (no rate files, SD, 3D): then the "Frecventa" row has
-		no "Automat" for it"""
+		"""the mode saved with "Auto by channel" for a resolution of `modes` (its 50 Hz mode, else its first), or
+		None when the rate files would all get the same mode (no rate files, SD, 3D): then the "Frequency" row has
+		no "Auto" for it"""
 		if not self.rateChoices:
 			return None
 		members = groupModes(modes, group)
@@ -709,7 +710,7 @@ class VideoOutput:
 		return mode
 
 	def rateRow(self, modes, group):
-		"""the "Frecventa" row of a resolution, with "Automat dupa canal" where it changes something"""
+		"""the "Frequency" row of a resolution, with "Auto by channel" where it changes something"""
 		row = rateChoices(modes, group, self.autoMode(modes, group) is not None)
 		if self.autoMode(modes, group, low=True) is not None:
 			row.append((AUTO_RATE_2530, _("Automat 25/30 Hz")))
@@ -911,9 +912,8 @@ class VideoOutput:
 		names += [current for name, attr, current, choices in self.SETTINGS if self.choices[name]]
 		return dict((name, readText(self.root + name)) for name in names)
 
-	def restore(self, previous):
-		"""writes back a snapshot, in the same order as a new mode (videomode only as fallback, or when there are no
-		rate files); only values the driver file offers; True if all got to the driver"""
+	def restore(self, previous, requireActive=False):
+		"""Restore supported values in write order. A strict rollback needs the original active mode."""
 		self.cancelRewrite()  # Vu+ Duo 4K Lite: a pending rewrite of the new mode would undo the restore
 		ok = True
 		rates = {}
@@ -923,9 +923,12 @@ class VideoOutput:
 				rates[rate] = value
 		fallback = previous.get("videomode")
 		if not (fallback and fallback in self.choices.get("videomode", [])):
-			fallback = rates.get(50)
+			# The saved 50 Hz profile can be the very mode the driver just refused (AS492).
+			# Restore the profiles, but do not switch HDMI to a guessed mode or claim success.
+			fallback = None if requireActive else rates.get(50)
+			ok = not requireActive
 		if rates or fallback:
-			ok = self.modeReached(self.writeModeFiles(rates, fallback))
+			ok = self.modeReached(self.writeModeFiles(rates, fallback)) and ok
 		for name, attr, current, choices in self.SETTINGS:
 			if name == "videomode":
 				continue
@@ -963,7 +966,7 @@ class VideoOutput:
 				ok = self.write(current, value) and ok
 		if not self.simulation:
 			try:
-				from Components import HdsJurnalAfisaj  # hds-hdmi.log: modul aplicat, conectarea televizorului
+				from Components import HdsJurnalAfisaj  # hds-hdmi.log: applied mode, TV connection
 				HdsJurnalAfisaj.modAplicat(values, ok, self.lastModeReached)
 			except Exception:
 				pass
@@ -991,7 +994,7 @@ class VideoOutput:
 		previous = self.snapshot() if self.novalerDirect else None
 		ok = self.applyConfig()
 		if previous is not None and self.lastModeReached is False:
-			restored = self.restore(previous)
+			restored = self.restore(previous, requireActive=True)
 			self.lastModeReached = False
 			text = _("Modul video ales nu a fost aplicat. S-a revenit la modul anterior.") if restored else \
 				_("Modul video ales nu a fost aplicat. Nici revenirea la modul anterior nu a reușit.")
@@ -1383,7 +1386,7 @@ def applyNow(nav, output=None, necunoscut=False):
 
 
 def hdmiRecoveryContext(nav, output=None, sesiune=None):
-	"""Verificari in memorie, inaintea oricarei scrieri automate in driver."""
+	"""Memory checks, before any automatic write to the driver."""
 	output = output or videoOutput
 	mode = configElement("hds_videomode")
 	rate = configElement(VideoOutput.RATE_ATTR)
@@ -1441,9 +1444,9 @@ def hdmiRecoveryContext(nav, output=None, sesiune=None):
 
 
 def hdmiCycleMode(mod, output=None):
-	"""Modul Full HD prin care trece paza HDMI la pornirea televizorului (greseala 1180): aceeasi frecventa
-	(2160p50 -> 1080p50, 2160p -> 1080p), numai din lista driverului; None cand modul ales nu e 4K sau driverul nu
-	are niciun Full HD."""
+	"""Full HD mode through which the HDMI guard passes when the TV starts (error 1180): same frequency
+	(2160p50 -> 1080p50, 2160p -> 1080p), only from the driver list; None when the chosen mode is not 4K or the driver
+	has no Full HD."""
 	output = output or videoOutput
 	match = re.match(r"2160p(\d*)$", mod or "")
 	if output is None or not match:
@@ -1456,9 +1459,9 @@ def hdmiCycleMode(mod, output=None):
 
 
 def reapplyHdmi(nav, output=None, asteptat=None, sesiune=None, mod=None, inapoi=False):
-	"""Scrie modul ales (sau `mod`, modul Full HD al trecerii) si politica ratelor, fara schimbarea configuratiei.
-	`inapoi`: intoarcerea pe modul ales dupa trecere, facuta si cand reaplicarea nu mai e permisa acum (standby,
-	o inregistrare pornita intre timp), ca receptorul sa nu ramana pe Full HD; numai cand setarea e aceeasi."""
+	"""Writes the chosen mode (or `mod`, the Full HD mode of the pass) and rate policy, without changing the configuration.
+	`inapoi`: return to the chosen mode after the pass, done even when re-application is no longer allowed now (standby, a
+	recording started in the meantime), so the receiver does not remain on Full HD; only when the setting is the same."""
 	output = output or videoOutput
 	context = hdmiRecoveryContext(nav, output, sesiune)
 	rezultat = {"scris": False, "restart_cerut": False, "motiv": context["motiv"]}
@@ -1469,7 +1472,7 @@ def reapplyHdmi(nav, output=None, asteptat=None, sesiune=None, mod=None, inapoi=
 	ok = output.apply({"videomode": mod or context["mod"], "rate_by_channel": context["rate_by_channel"]})
 	rezultat["scris"] = bool(ok and output.lastModeReached)
 	if rezultat["scris"]:
-		# True inseamna cerere de restart, nu confirmare hardware. Urmeaza citirea MSP.
+		# True means a restart request, not a hardware confirmation. MSP reading follows.
 		rezultat["restart_cerut"] = bool(output.hasRates() and applyNow(nav, output, necunoscut=True))
 	return rezultat
 
@@ -1530,7 +1533,7 @@ def initPolicy169(output):
 
 
 class _VideoConfigView(ConfigSelection):
-	"""O setare citita la fiecare acces, fara scriere sau salvare proprie."""
+	"""A setting read at every access, without writing or saving itself."""
 	def __init__(self, read, choices):
 		self._read = read
 		ConfigSelection.__init__(self, choices=choices, default=read())
@@ -1540,11 +1543,11 @@ class _VideoConfigView(ConfigSelection):
 		return self._read()
 
 	def setValue(self, value):
-		# Pluginul poate incerca sa scrie; reglajele imaginii raman singura sursa.
+		# The plugin can try to write; image settings remain the only source.
 		pass
 
 	value = property(getValue, setValue)
-	# Nici incarcarea ulterioara a unor setari nu poate salva o valoare a vederii.
+	# Not even the subsequent loading of settings can save a view value.
 	saved_value = property(lambda self: None, lambda self, value: None)
 
 	def load(self):
@@ -1567,7 +1570,7 @@ class _VideoConfigView(ConfigSelection):
 
 
 def initVideoCompat(output):
-	"""Portul digital, rezolutia si ratele citite din reglajele video ale imaginii."""
+	"""Digital port, resolution and rates read from the image video settings."""
 	from Components.config import ConfigSubDict
 
 	def currentMode():
@@ -1589,7 +1592,7 @@ def initVideoCompat(output):
 
 	modes = output.choices.get("videomode", [])
 	groups = [value for value, label in resolutionChoices(modes)]
-	# VideoHardware expune deja numai iesirea digitala; HDMI este numele ei aici.
+	# VideoHardware already exposes only the digital output; HDMI is its name here.
 	config.av.videoport = _VideoConfigView(lambda: "HDMI", ["HDMI"])
 	modeViews = configElement("videomode")
 	if modeViews is None:
@@ -1612,7 +1615,7 @@ def initVideoCompat(output):
 		if output.autoMode(modes, group, low=True) is not None:
 			choices.append(AUTO_RATE_2530)
 		rateViews[group] = _VideoConfigView(lambda group=group: currentRate(group), choices)
-	# Unele pluginuri folosesc si numele complet din driver, de exemplu 1080p24.
+	# Some plugins also use the full name from the driver, for example 1080p24.
 	for mode in modes:
 		if mode in rateViews:
 			continue
@@ -1695,7 +1698,7 @@ def InitVideoOutput(root=None, msp=MSP, pidFile=DAEMON_PID, timer=None):
 			default=COLOR_DEFAULT)
 		setattr(config.av, COLOR_ATTR, element)
 		colors.start(element.value)
-	# numele cerute de pluginurile altor imagini (config.av.videoport, videomode, videorate): o greseala aici nu opreste modul video
+	# names required by other image plugins (config.av.videoport, videomode, videorate): an error here does not stop the video mode
 	try:
 		initVideoCompat(videoOutput)
 	except Exception as e:

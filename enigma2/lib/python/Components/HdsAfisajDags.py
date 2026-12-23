@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Panoul Dags: contractul KEYLED al SDK-ului HiSilicon, fara driver de text.
+"""Dags panel: HiSilicon SDK's KEYLED contract, without text driver.
 
-Afisajul primeste patru masti de segmente intr-un HI_U32. Tipul cipului este
-ales de initializarea placii; aici nu schimbam tipul sau citirea tastelor.
+The display receives four segment masks in an HI_U32. The chip type is chosen
+by the board initialization; we do not change the type or key reading here.
 """
 import os
 import struct
@@ -23,7 +23,7 @@ def disponibil(masina, exista=os.path.exists):
 
 
 def pachet(masti):
-    """Pozitia din stanga ocupa octetul inferior al cuvantului de 32 de biti."""
+    """The left position occupies the lower byte of the 32-bit word."""
     if len(masti) != 4 or any(type(m) is not int or not 0 <= m <= 255 for m in masti):
         raise ValueError('patru masti de segmente')
     return struct.pack('<I', sum(m << (8 * i) for i, m in enumerate(masti)))

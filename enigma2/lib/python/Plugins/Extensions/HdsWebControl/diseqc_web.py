@@ -2,33 +2,33 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# diseqc_web.py: "Proba DiSEqC" in interfata web (HdsWebControl), perechea ecranelor de pe televizor Meniu >
-# Orientarea si setarea antenei > Proba DiSEqC (entryID hds_antena_proba_diseqc; Plugins/SystemPlugins/DiseqcTester:
+# diseqc_web.py: "DiSEqC test" in web interface (HdsWebControl), pair of screens on TV Menu > Antenna
+# orientation and settings > DiSEqC test (entryID hds_antena_proba_diseqc; Plugins/SystemPlugins/DiseqcTester:
 # DiseqcTesterNimSelection -> DiseqcTesterTestTypeSelection -> DiseqcTester).
 #
-# Aceeasi alegere a tunerului (numai tunerele pe care le arata ecranul, cu acelasi text), aceleasi setari ale probei
-# (felul, oprirea dupa transpondere esuate sau reusite, jurnalul pe disc numai cu disc), din aceleasi functii ale
-# pluginului. Proba ruleaza pe televizor, in ecranul DiseqcTester, exact ca din telecomanda (TuneTest are nevoie de
-# ecran: timere, canalul brut, barele de progres); pagina il deschide si ii citeste starea (DiseqcTester.stareWeb),
-# deci televizorul si pagina arata acelasi lucru, iar o proba pornita din telecomanda se vede si aici. Oprirea din
-# pagina e EXIT-ul ecranului; la inchidere ecranul pune la loc canalul de dinainte. Pornirea muta antena si ia
-# tunerul: confirmare in doi pasi, numai din browserul conectat, si regula meniu_comun_web.ocupat (standby, scanare,
-# interfata nepornita); in plus nu porneste peste o proba deschisa sau pe un tuner care inregistreaza.
+# Same tuner choice (only tuners shown by screen, with same text), same test settings (type, stop after
+# failed or successful transponders, log to disk only with disk), from same plugin functions. Test runs
+# on TV, in screen DiseqcTester, exactly as from remote (TuneTest needs screen: timers, raw channel,
+# progress bars); page opens it and reads its status (DiseqcTester.stareWeb), so TV and page show the same
+# thing, and a test started from remote is also seen here. Stopping from page is screen EXIT; on close
+# screen puts back the previous channel. Starting moves antenna and takes tuner: two-step confirmation,
+# only from connected browser, and meniu_comun_web.busy rule (standby, scanning, interface not started);
+# additionally it does not start over an open test or on a tuner that is recording.
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/diseqc-test[?plan=<n>]        tunerele, alegerile, proba de pe televizor (sau ultima inchisa) cu
-#                                            planurile ei; plan=<n>: si rezultatul planului n, textul de pe ecran
-#   POST /api/diseqc-test-start?tuner=<slot>&fel=quick|random|complete&esuate=<-1..8>&reusite=<-1..8>&jurnal=0|1
-#                                            pas=intreaba -> intrebarea; cod=<cod> -> ecranul probei pe televizor
-#   POST /api/diseqc-test-stop           inchide proba (ca EXIT); canalul de dinainte porneste din nou
-#   GET  /diseqc-test                       pagina
+# Routes (common gate of HdsJsonResource; anything that changes requires cookie, POST, same origin
+#   and CSRF header): GET /api/diseqc-test[?plan=<n>] tuners, choices, test from TV (or last closed)
+#                                            with its plans; plan=<n>: also result of plan n, text on
+#   screen POST /api/diseqc-test-start?tuner=<slot>&type=quick|random|complete&failed=<-1..8>&successful=<-1..8>&log=0|1
+#                                            step=ask -> question; code=<code> -> test screen on
+#   TV POST /api/diseqc-test-stop closes test (like EXIT); previous channel
+#   starts again GET /diseqc-test page
 #
-# FIRUL: totul pe firul enigma2, scurt (citeste starea ecranului). Pe PC si in emulator nu exista tuner: probele dau un
-# Mediu fals. Fisierul nu importa nimic din enigma2 la incarcare.
+# THREAD: everything on thread enigma2, short (reads screen status). On PC and emulator there is no tuner: tests give
+# a fake Environment. File imports nothing from enigma2 on load.
 
 ARGUMENTE = ("tuner", "fel", "esuate", "reusite", "jurnal", "plan", "pas", "cod")
 
-# proba deschisa din pagina si ultima stare a unei probe inchise (a paginii sau din telecomanda)
+# test opened from page and last status of a closed test (from page or remote)
 _LUCRU = {"dialog": None, "final": None}
 
 
@@ -43,7 +43,7 @@ def _comun():
 
 
 class Mediu(object):
-	"""Ce foloseste pagina pe receptor: pluginul probei, sesiunea, ferestrele deschise. Probele dau unul fals."""
+	"""What the page uses on the receiver: test plugin, session, open windows. Stubs provide a fake one."""
 
 	def __init__(self, D=None, sesiune=None, ocupat=None, dialoguri=None, inregistrare=None):
 		self._D, self._sesiune, self._ocupat = D, sesiune, ocupat
@@ -63,14 +63,14 @@ class Mediu(object):
 		return self._ocupat(s) if self._ocupat is not None else _comun().ocupat(s)
 
 	def dialoguri(self, s):
-		"""ferestrele deschise pe televizor, cea din fata prima (scanare_web._dialoguri)"""
+		"""windows open on TV, the one in front first (scanare_web._dialoguri)"""
 		if self._dialoguri is not None:
 			return self._dialoguri(s)
 		from .scanare_web import _dialoguri
 		return _dialoguri(s)
 
 	def inregistrare(self, slot):
-		"""True cand o inregistrare foloseste tunerul (Components/HdsGasireSemnal, ca gasirea semnalului)"""
+		"""True when a recording uses the tuner (Components/HdsGasireSemnal, like signal finder)"""
 		if self._inregistrare is not None:
 			return self._inregistrare(slot)
 		try:
@@ -81,13 +81,13 @@ class Mediu(object):
 
 
 def argumente(request):
-	"""{cheie: text} numai pentru cheile stiute (fara token), cu valoarea intreaga"""
+	"""{key: text} only for known keys (without token), with integer value"""
 	rez = _comun().argumente(request, ARGUMENTE)
 	return rez
 
 
 def _dialog(M, s):
-	"""(fereastra DiseqcTester deschisa pe televizor, pornita din pagina?) sau (None, False)"""
+	"""(DiseqcTester window open on TV, started from page?) or (None, False)"""
 	if s is None:
 		return None, False
 	deschise = M.dialoguri(s)
@@ -104,8 +104,8 @@ def _dialog(M, s):
 
 
 def _urmareste(dlg):
-	"""La inchiderea probei (EXIT pe televizor sau Opreste din pagina) ramane ultima stare, cu rezultatul fiecarui plan,
-	ca pagina sa o arate si dupa. Ruleaza inaintea inchiderii ecranului (care opreste proba si pune canalul la loc)."""
+	"""On test closing (EXIT on TV or Stop from page) it keeps the last status, with the result of each plan, so the
+	page can show it afterwards. Runs before screen closing (which stops the test and restores the channel)."""
 	if getattr(dlg, "_hds_web_urmarit", False):
 		return
 	try:
@@ -135,7 +135,7 @@ def _plan(arg):
 
 
 def stare(arg, M):
-	"""Corpul lui GET /api/diseqc-test"""
+	"""Body of GET /api/diseqc-test"""
 	D = M.D
 	s = M.sesiune()
 	rez = {
@@ -166,7 +166,7 @@ def stare(arg, M):
 
 
 def _motivPornire(M, s, dlg):
-	"""de ce nu se poate porni acum o proba (None = se poate)"""
+	"""why a test cannot be started now (None = it can)"""
 	motiv = M.ocupat(s)
 	if motiv:
 		return motiv
@@ -176,7 +176,7 @@ def _motivPornire(M, s, dlg):
 
 
 def porneste(arg, request, M):
-	"""Pornirea probei, in doi pasi: intrebarea, apoi ecranul DiseqcTester pe televizor (ca OK in ecranul setarilor)"""
+	"""Starting the test, in two steps: prompt, then DiseqcTester screen on TV (like OK in settings screen)"""
 	D = M.D
 	C = _comun()
 	tinta = "|".join(arg.get(k, "") for k in ("tuner", "fel", "esuate", "reusite", "jurnal"))
@@ -234,7 +234,7 @@ def porneste(arg, request, M):
 
 
 def opreste(arg, request, M):
-	"""Opreste din pagina = EXIT in ecranul probei"""
+	"""Stop from page = EXIT in test screen"""
 	s = M.sesiune()
 	dlg, _din_web = _dialog(M, s)
 	if dlg is None:
@@ -246,8 +246,13 @@ def opreste(arg, request, M):
 	return {"result": True, "message": _t("Proba s-a închis. Canalul de dinainte pornește din nou.")}
 
 
+def _faraExtensie():
+	"""LOT2212Q: the package of the test is not on this receiver (Mediu.D); the TV hides its row then (data/menu.xml)."""
+	return {"result": False, "message": _t("Extensia nu este instalată.")}
+
+
 def rute(baza, resource, mediu=None):
-	"""({nume: resursa de sub /api}, {nume: resursa paginii}). `baza` e HdsJsonResource din plugin.py."""
+	"""({name: resource under /api}, {name: page resource}). `baza` is HdsJsonResource from plugin.py."""
 
 	def M():
 		return mediu if mediu is not None else Mediu()
@@ -256,6 +261,8 @@ def rute(baza, resource, mediu=None):
 		def render_GET(self, request):
 			try:
 				return self._raspunde(request, stare(argumente(request), M()))
+			except ImportError:
+				return self._raspunde(request, _faraExtensie())
 			except Exception as eroare:
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
@@ -266,11 +273,13 @@ def rute(baza, resource, mediu=None):
 		def render_POST(self, request):
 			try:
 				return self._raspunde(request, self.functie(argumente(request), request, M()))
+			except ImportError:
+				return self._raspunde(request, _faraExtensie())
 			except Exception as eroare:
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	def actiune(f):
 		r = ActiuneResource()
@@ -457,11 +466,11 @@ citeste();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -534,10 +543,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

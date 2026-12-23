@@ -2,16 +2,16 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# IptvSetup.py: televiziunea prin internet, pe televizor (Meniu > Setari > Surse Internet > IPTV). Ecranul arata listele si
-# conturile omului, ca niste cartele cu stare (desenul: design-web-stitch/skin-pro/iptv); omul alege ce i-a dat furnizorul
-# (playlist, cont, portal), scrie, iar canalele apar singure in lista de canale, la Sateliti, pe randul IPTV, fara repornire.
-# Pagina web /iptv (HdsWebControl/internet_web.py) face acelasi lucru.
+# IptvSetup.py: internet television, on TV (Menu > Settings > Internet Sources > IPTV). The screen shows the user's lists and accounts,
+# like cards with status (design: design-web-stitch/skin-pro/iptv); the user chooses what the provider gave (playlist, account,
+# portal), writes it, and channels appear automatically in the channel list, under Satellites, on the IPTV row, without reboot.
+# The /iptv web page (HdsWebControl/internet_web.py) does the same thing.
 #
-# Logica e in Components/HdsIptvSurse.py (sursele, buchetele), HdsIptvClient.py (serverul furnizorului) si HdsIptvLucru.py
-# (firul de lucru): aici nu se atinge reteaua si nu se tine nicio parola mai mult decat dureaza scrisul ei. Parola nu se arata:
-# randul ei incepe gol, iar la o sursa existenta gol inseamna 'ramane cum e'.
+# The logic is in Components/HdsIptvSurse.py (sources, bouquets), HdsIptvClient.py (provider server) and HdsIptvLucru.py (work
+# thread): the network is not touched here and no password is kept longer than its writing duration. The password is not shown: its
+# row starts empty, and for an existing source, empty means 'remains as is'.
 #
-# Imaginea e numai un client. Nu ofera continut si nu trimite omul spre vreun furnizor.
+# The image is only a client. It does not offer content and does not send the user to any provider.
 
 import os
 import time
@@ -37,7 +37,7 @@ def N_(text):
 
 
 def _transferInFir(ecran, lucru, gata):
-	"""Fisierele mari nu tin firul interfetei; inchiderea opreste callbackul."""
+	"""Large files do not block the interface thread; closing stops the callback."""
 	import threading
 	from enigma import eTimer
 	if getattr(ecran, '_transferOcupat', False):
@@ -67,15 +67,15 @@ def _transferInFir(ecran, lucru, gata):
 	threading.Thread(target=fir, name='IptvTransfer', daemon=True).start()
 
 
-# 0.7.7 (FLM2, Eduard 16.11 11:01): aplicatia IPTV are pe loc tot ce da sursa: OK deschide pagina ei (IptvCont), cu Canale TV,
-# Filme si Seriale; bifele grupelor din lista de canale trec in MENU
+# 0.7.7 (FLM2, Eduard 16.11 11:01): the IPTV application has everything the source provides on the spot: OK opens its page (IptvCont), with TV Channels,
+# Movies, and Series; group checkboxes in the channel list carry over to the MENU.
 T_OK_SURSA = N_("OK: channels, movies and series. INFO: player and picons. MENU: access details and groups.")
 T_CANALE_TV = N_("Canale TV")
 T_FILME = N_("Filme")
 T_SERIALE = N_("Seriale")
 
 
-# ------------------------------------------------------------------ cartelele
+# ------------------------------------------------------------------ smartcards
 
 _CULORI = {
 	"fond": ("hdsPanelSolid", 0x10162A),
@@ -110,7 +110,7 @@ def _culori():
 
 
 def _cartela(lat, inalt, gol, c, chenar, margine):
-	"""Spatiul dintre cartele, chenarul si fondul (acelasi desen ca lista imaginilor de pe stick)."""
+	"""Spacing between cards, border, and background (same design as the image list on the USB stick)."""
 	from Components.MultiContent import MultiContentEntryText as T
 	sus = inalt - gol
 	return [
@@ -123,7 +123,7 @@ def _cartela(lat, inalt, gol, c, chenar, margine):
 
 
 def _randCartela(cheie, titlu, detaliu, eticheta, culoare, lat, inalt, f, c, margine, pe_eticheta=None):
-	"""Randul din lista: semnul in fata, titlul, randul mic si, la dreapta, eticheta starii (poate lipsi). `f`: scara fata de 1920."""
+	"""List row: icon at the front, title, small row, and, on the right, the status label (optional). `f`: scale relative to 1920."""
 	from enigma import RT_HALIGN_CENTER, RT_HALIGN_LEFT, RT_VALIGN_CENTER
 	from Components.MultiContent import MultiContentEntryText as T
 	gol, chenar = int(14 * f), max(2, int(3 * f))
@@ -161,7 +161,7 @@ def textCanale(n):
 
 
 def textOra(ora):
-	"""Cand s-a adus lista ultima oara: azi la 08:10 sau data."""
+	"""When the list was last fetched: today at 08:10 or date."""
 	if not ora:
 		return ""
 	t = time.localtime(ora)
@@ -178,7 +178,7 @@ def textExpirare(ora):
 
 
 def detaliuSursa(p):
-	"""Randul mic al cartelei: felul, gazda, canalele si cand s-a adus lista; la o eroare, eroarea."""
+	"""Small card row: type, host, channels, and when the list was fetched; in case of error, the error message."""
 	if p.get("eroare"):
 		return _(p["eroare"])
 	parti = [_(I.NUME_FEL.get(p["fel"], p["fel"]))]
@@ -197,7 +197,7 @@ def detaliuSursa(p):
 
 
 def stareSursa(p, lucreaza):
-	"""(eticheta, cheia culorii): ce se vede in dreapta cartelei."""
+	"""(label, color key): what is visible on the right side of the card."""
 	if lucreaza:
 		return _("Se încarcă"), "lucru"
 	if p.get("neconectata"):
@@ -206,21 +206,21 @@ def stareSursa(p, lucreaza):
 		return _("Nu merge"), "rau"
 	if not p.get("ora"):
 		return _("Se încarcă"), "lucru"
-	# 0.7.7 (IPX, e-mailurile 6514 si 6520): fara HTTPS sursa tot merge (pana in 0.7.6 eticheta galbena "Fără HTTPS" statea in locul
-	# lui "Merge"); propozitia despre HTTPS ramane in randul de sus (mesajSursa). Nu si in randul mic al cartelei: acolo ar taia
-	# expirarea (masurat cu HdsRegular 25 px: 1156 px pe 1149 in romana, 1210 pe 1073 in turca)
+	# 0.7.7 (IPX, 6514 and 6520 emails): the source still works without HTTPS (until 0.7.6 the yellow label "No HTTPS" was in place of
+	# "Works"); the sentence about HTTPS remains in the top row (mesajSursa). Not in the small card row: it would cut off the expiration
+	# there (measured with HdsRegular 25 px: 1156 px on 1149 in Romanian, 1210 on 1073 in Turkish).
 	return _("Merge"), "bine"
 
 
 def mesajSursa(p):
-	"""Propozitia intreaga despre cartela aleasa, in randul de sus (acolo textul lung se deruleaza)."""
+	"""The full sentence about the selected card, in the top row (where long text scrolls)."""
 	if p.get("eroare"):
 		return _(p["eroare"])
 	parti = []
 	if p.get("fara_https"):
 		parti.append(_(I.T_FARA_HTTPS))
 	if p.get("taiate"):
-		# 0.7.7 (BQT, Ozgur e-mailul 6514): exact ce a intrat, canalele TV si filmele separat (acelasi text in web)
+		# 0.7.7 (BQT, Ozgur 6514 email): exactly what was imported, TV channels and movies separately (same text in web).
 		parti.append(C.textTaiate(p, _))
 	if p.get("sarite"):
 		parti.append(_("Câteva rânduri din listă nu se pot folosi și au fost sărite: %d.") % p["sarite"])
@@ -236,7 +236,7 @@ def mesajSursa(p):
 
 
 class _EcranCartele(Screen):
-	"""Lista de cartele, comuna celor doua ecrane: fonturile si marimile, din latimea listei din skin."""
+	"""Card list, common to both screens: fonts and sizes, from the skin list width."""
 
 	def _pregatesteLista(self):
 		from enigma import getDesktop, gFont
@@ -260,6 +260,9 @@ class _EcranCartele(Screen):
 
 
 class IptvSetup(_EcranCartele):
+	_cerereDemo = None
+	_eroareDemo = ""
+
 	skin = """
 	<screen name="IptvSetup" resolution="1920,1080" position="center,center" size="1500,800" title="IPTV">
 		<widget name="ghid" position="30,20" size="1440,50" font="Regular;26" noWrap="1" valign="center" />
@@ -301,7 +304,7 @@ class IptvSetup(_EcranCartele):
 		self._ceasBuchete.callback.append(self._verificaBuchete)
 		self._ceasStare = eTimer()
 		self._ceasStare.callback.append(self._arata)
-		# 0.7.5 (IPI): starea contului Xtream, ceruta pe un fir numai cat ecranul e deschis (config.usage.hds_iptv_cont)
+		# 0.7.5 (IPI): Xtream account status, requested on a thread only while the screen is open (config.usage.hds_iptv_cont).
 		self._conturi = {}
 		self._ceasCont = eTimer()
 		self._ceasCont.callback.append(self._ghid)
@@ -318,7 +321,7 @@ class IptvSetup(_EcranCartele):
 		L.nuAsculta(self._laRezultat)
 
 	def _stareCont(self, p):
-		"""Starea contului sursei alese: din memoria ecranului, altfel cerere pe un fir (o data pe deschidere). -> dict sau None."""
+		"""Status of the selected source account: from screen memory, otherwise request on a thread (once per opening). -> dict or None."""
 		if p is None or p.get("fel") != "xtream" or p.get("neconectata"):
 			return None
 		sid = p["id"]
@@ -331,7 +334,7 @@ class IptvSetup(_EcranCartele):
 		import threading
 
 		def lucru():
-			rez = False             # False = cerut, nu se stie (serverul nu raspunde, functia oprita); None = inca se asteapta
+			rez = False             # False = requested, unknown (server not responding, function disabled); None = still waiting.
 			try:
 				rez = C.stareContXtream(s) or False
 			except Exception as e:
@@ -342,6 +345,10 @@ class IptvSetup(_EcranCartele):
 		return None
 
 	def _laRezultat(self, sursa_id, mesaj, schimbat):
+		if sursa_id == self._cerereDemo:
+			# A failed first download removes the source before the UI is notified.
+			self._cerereDemo = None
+			self._eroareDemo = mesaj
 		self._arata()
 
 	def _arata(self):
@@ -358,11 +365,13 @@ class IptvSetup(_EcranCartele):
 			eticheta, culoare = stareSursa(p, L.inLucru(p["id"]))
 			rand.append(_randCartela(p["id"], p["nume"] or _(I.NUME_FEL.get(p["fel"], "IPTV")), detaliuSursa(p), eticheta.upper(), c[culoare], *a,
 				pe_eticheta=c["alb"] if culoare in ("lucru",) else c["inchis"]))
-		st = self._bucheteExistente
-		detaliu = _("%d buchete în Favorite") % len(st['buchete']) if st['buchete'] else _(B.T_GOL if st['gata'] else B.T_CITESTE)
+		detaliu = B.rezumat(self._bucheteExistente, _)
 		rand.append(_randCartela("buchete_existente", _(B.T_TITLU), detaliu, "", c["chenar_ales"], *a))
+		if not self._surse:
+			detaliu = _(self._eroareDemo) if self._eroareDemo else _("Canale gratuite care permit asta, cu acordul lor la vedere.")
+			rand.append(_randCartela("adauga_demo", _("Listă demo"), detaliu, "", c["chenar_ales"], *a))
 		rand.append(_randCartela("adauga", _("Adaugă o listă, un cont sau un portal"), "", "", c["chenar_ales"], *a))
-		# space71 (19.11.2026): preluarea automata a listelor M3U gasite si cererile in asteptare (IptvPreluare)
+		# space71 (19.11.2026): automatic retrieval of found M3U lists and pending requests (IptvPreluare).
 		rand.append(_randCartela("liste_m3u", _("Liste M3U găsite"), "", "", c["chenar_ales"], *a))
 		rand.append(_randCartela("legal_online_tv", "Legal Online TV Channels", _("Canale gratuite din Aplicații, verificate la două zile."), "", c["chenar_ales"], *a))
 		self["lista"].setList(rand)
@@ -375,29 +384,28 @@ class IptvSetup(_EcranCartele):
 			self._ceasStare.stop()
 
 	def _aleasa(self):
-		"""Sursa de sub cursor, sau None pe randul 'Adaugă'."""
+		"""Source under the cursor, or None on the 'Add' row."""
 		i = self["lista"].getSelectionIndex() if self["lista"].instance is not None else 0
 		return self._surse[i] if 0 <= i < len(self._surse) else None
 
 	def _peListeM3u(self):
-		"""Cursorul pe randul listelor M3U gasite (cel de dupa randul de adaugare)."""
-		try:
-			lista = self["lista"]
-			return lista.instance is not None and lista.getSelectionIndex() == len(self._surse) + 2
-		except (KeyError, TypeError, AttributeError):
-			return False
+		curent = self["lista"].getCurrent()
+		return bool(curent and curent[0] == "liste_m3u")
 
 	def _peLegalOnline(self):
-		try:
-			lista = self["lista"]
-			return lista.instance is not None and lista.getSelectionIndex() == len(self._surse) + 3
-		except (KeyError, TypeError, AttributeError):
-			return False
+		curent = self["lista"].getCurrent()
+		return bool(curent and curent[0] == "legal_online_tv")
 
 	def _ghid(self):
 		curent = self["lista"].getCurrent()
+		if curent and curent[0] == "adauga_demo":
+			self["ghid"].setText("OK: " + _("Adaugă") + " · " + _("Listă demo"))
+			return
 		if curent and curent[0] == "buchete_existente":
-			self["ghid"].setText(_(B.T_ZERO) if not self._surse else _("OK: vezi buchetele IPTV din Favorite."))
+			ghid = _("OK: vezi buchetele IPTV din Favorite.")
+			if not self._surse:
+				ghid = B.faraSurse(_) + ("  ·  " + ghid if self._bucheteExistente['buchete'] else "")
+			self["ghid"].setText(ghid)
 			return
 		if self._peLegalOnline():
 			self["ghid"].setText(_("OK: deschide Legal Online TV Channels din Aplicații."))
@@ -414,7 +422,7 @@ class IptvSetup(_EcranCartele):
 			cont = self._stareCont(p)
 			text_cont = C.textStareCont(cont) if cont else ""
 			if text_cont:
-				# starea contului spune ea data expirarii: nu de doua ori
+				# account status states the expiration date: not twice.
 				self["ghid"].setText("%s %s: %s. %s %s" % (taste, p["nume"], detaliuSursa(dict(p, expira=0)), text_cont,
 					mesajSursa(dict(p, expira=0))))
 			else:
@@ -424,7 +432,7 @@ class IptvSetup(_EcranCartele):
 		elif self._surse:
 			self["ghid"].setText(_("MENU: importă sau exportă surse IPTV.") + " " + _("Canalele apar în lista de canale, la Sateliți, pe rândul IPTV."))
 		else:
-			self["ghid"].setText(_(B.T_ZERO) + " " + _("Adaugă lista sau contul primit de la furnizorul tău. Canalele apar singure în lista de canale."))
+			self["ghid"].setText(B.faraSurse(_) + "  ·  " + _("Adaugă lista sau contul primit de la furnizorul tău. Canalele apar singure în lista de canale."))
 
 	def _verificaBuchete(self):
 		st = B.stare()
@@ -450,14 +458,17 @@ class IptvSetup(_EcranCartele):
 		self._ghid()
 
 	def _ok(self):
-		curent = self["lista"].getCurrent()
-		if curent and curent[0] == "buchete_existente":
-			self.session.openWithCallback(self._dupaCont, IptvBucheteExistente)
-			return
 		if self._peLegalOnline():
 			from Screens.HdsAplicatii import HdsAplicatii
 			ecran = self.session.open(HdsAplicatii)
 			ecran.onLayoutFinish.append(lambda: ecran.reumple("legal-online-tv"))
+			return
+		curent = self["lista"].getCurrent()
+		if curent and curent[0] == "adauga_demo":
+			self._demo()
+			return
+		if curent and curent[0] == "buchete_existente":
+			self.session.openWithCallback(self._dupaCont, IptvBucheteExistente)
 			return
 		p = self._aleasa()
 		if p is None and self._peListeM3u():
@@ -467,7 +478,7 @@ class IptvSetup(_EcranCartele):
 		elif p["fel"] == "demo":
 			self.session.open(IptvDespre)
 		else:
-			# 0.7.7 (FLM2): pagina sursei, cu tot ce da ea (canale, filme, seriale); un canal pornit de acolo inchide si meniurile
+			# 0.7.7 (FLM2): source page, with everything it provides (channels, movies, series); a channel started from there also closes the menus.
 			self.session.openWithCallback(self._dupaCont, IptvCont, p["id"])
 
 	def _dupaCont(self, inchide=False):
@@ -484,6 +495,8 @@ class IptvSetup(_EcranCartele):
 			actiuni = [(_("Date de acces"), "date"), (_("Grupele"), "grupe")]
 			actiuni.append((_("Player și piconuri"), "optiuni"))
 		actiuni.extend([(_("Importă surse IPTV din fișier"), "import_stalker"), (_("Exportă toate sursele IPTV"), "export_stalker")])
+		if I.fisierMultiStalker():
+			actiuni.append((_("Importă din MultiStalkerPro"), "multistalker"))
 		self.session.openWithCallback(self._alegeCont, ChoiceBox, title=p["nume"] if p else _("Surse IPTV"), list=actiuni)
 
 	def _playerSiPiconuri(self):
@@ -492,6 +505,9 @@ class IptvSetup(_EcranCartele):
 			self._alegeCont((None, "optiuni"))
 
 	def _alegeCont(self, ales=None):
+		if ales and ales[1] == "multistalker":
+			self._importStalker(multistalker=True)
+			return
 		if ales and ales[1] == "import_stalker":
 			self.session.openWithCallback(self._importStalker, IptvFisierStalker)
 			return
@@ -509,13 +525,13 @@ class IptvSetup(_EcranCartele):
 		else:
 			self.session.openWithCallback(self._dupaFormular, IptvDateAcces, p["fel"], p["id"])
 
-	def _importStalker(self, cale=None):
-		if cale:
+	def _importStalker(self, cale=None, multistalker=False):
+		if cale or multistalker:
 			from Components import HdsIptvTransfer as F
 			self['ghid'].setText(_("Se încarcă"))
 			def gata(date):
 				self.session.openWithCallback(self._dupaFormular, IptvImportStalker, date or dict(surse=[], rele=[], eroare=F.T_CITIRE))
-			_transferInFir(self, lambda: F.citesteFisier(cale), gata)
+			_transferInFir(self, F.citesteMultiStalker if multistalker else lambda: F.citesteFisier(cale), gata)
 
 	def _exportStalker(self, ales=None):
 		if not ales or ales[0] != "dosar":
@@ -541,8 +557,16 @@ class IptvSetup(_EcranCartele):
 			self.session.openWithCallback(self._dupaFormular, IptvDateAcces, fel)
 
 	def _demo(self):
-		"""Lista demo vine ca pachet din feedul imaginii; o pune firul de lucru, iar cartela arata cum merge."""
-		L.adaugaSiCere(I.sursaDemo())
+		"""Request the feed package only after an explicit selection."""
+		sursa = I.sursaDemo()
+		self._eroareDemo = ""
+		self._cerereDemo = sursa["id"]
+		try:
+			L.adaugaSiCere(sursa)
+		except OSError as e:
+			print("[IptvSetup] sursa nu s-a scris: %s" % e)
+			self["ghid"].setText(_("Sursele nu s-au putut salva. Verifică spațiul liber."))
+			return
 		self._arata()
 
 	def _dupaFormular(self, *rezultat):
@@ -571,7 +595,7 @@ class IptvSetup(_EcranCartele):
 
 
 def textRandGrupa(r):
-	"""Randul din lista grupelor: numele, cate grupe are o tara, cate canale."""
+	"""Group list row: name, how many groups a country has, how many channels."""
 	parti = [r["nume"]]
 	if r.get("grupe"):
 		parti.append(_(I.T_GRUPE_N) % r["grupe"])
@@ -582,7 +606,7 @@ def textRandGrupa(r):
 
 
 class IptvFisierStalker(Screen):
-	"""Alegere locala. EXIT nu citeste si nu schimba nimic."""
+	"""Local choice. EXIT does not read or change anything."""
 	skin = """
 	<screen name="IptvFisierStalker" resolution="1920,1080" position="center,center" size="1240,700" title="IPTV">
 		<widget name="hds_cale" position="10,10" size="1220,36" font="Regular;22" noWrap="1" />
@@ -617,7 +641,7 @@ class IptvFisierStalker(Screen):
 
 
 class IptvImportStalker(Screen):
-	"""Rezumatul este singurul pas inaintea adaugarii lotului."""
+	"""The summary is the only step before adding the batch."""
 	skin = """
 	<screen name="IptvImportStalker" resolution="1920,1080" position="center,center" size="1240,700" title="IPTV">
 		<widget name="text" position="20,20" size="1200,570" font="Regular;28" />
@@ -679,7 +703,7 @@ class IptvImportStalker(Screen):
 
 
 class IptvGrupe(Screen):
-	"""Ce grupe si tari se vad din lista unei surse: o lista cu bife. OK schimba bifa; la iesire se aplica singur."""
+	"""Which groups and countries are visible from a source's list: a list with checkboxes. OK toggles the checkbox; on exit, it applies automatically."""
 	skin = """
 	<screen name="IptvGrupe" resolution="1920,1080" position="center,center" size="1500,800" title="Grupele">
 		<widget name="ghid" position="30,20" size="1440,50" font="Regular;26" noWrap="1" valign="center" />
@@ -771,7 +795,7 @@ class IptvGrupe(Screen):
 
 
 class IptvAlege(_EcranCartele):
-	"""Ce i-a dat furnizorul: playlist, cont sau portal; plus lista demo."""
+	"""What the provider gave: playlist, account, or portal; plus the demo list."""
 	skin = """
 	<screen name="IptvAlege" resolution="1920,1080" position="center,center" size="1500,800" title="Adaugă">
 		<widget name="ghid" position="30,20" size="1440,50" font="Regular;26" noWrap="1" valign="center" />
@@ -781,7 +805,7 @@ class IptvAlege(_EcranCartele):
 	</screen>
 	"""
 
-	# textele se traduc la afisare (_arata); N_ le arata lui xgettext
+	# texts are translated upon display (_show); N_ shows them to xgettext.
 	FELURI = (
 		("publica", N_("Listă publică pe țară"), N_("Canale din iptv-org, adăugate ca sursă separată.")),
 		("m3u", N_("Playlist"), N_("O adresă de internet sau un fișier de pe stick.")),
@@ -820,8 +844,8 @@ class IptvAlege(_EcranCartele):
 
 
 class _ParolaNoua(ConfigPassword):
-	"""Parola scrisa acum pe televizor: se vede in clar (ConfigPassword cu `scrisa`); goala, randul ramane gol (un rand
-	gol lasa parola salvata cum e, deci "nepusă" ar spune altceva)."""
+	"""Password written now on the TV: visible in plain text (ConfigPassword with `scrisa`); empty, the row remains empty (an empty row
+	leaves the saved password as is, so "not set" would mean something else)."""
 
 	def getMulti(self, selected):
 		if not self.text:
@@ -829,7 +853,7 @@ class _ParolaNoua(ConfigPassword):
 		return ConfigPassword.getMulti(self, selected)
 
 
-# randurile fiecarui fel: (cheia sursei, numele randului, e parola); numele, titlurile si ghidul se traduc la afisare (N_)
+# rows for each type: (source key, row name, is password); names, titles, and guide are translated upon display (N_).
 _RANDURI = {
 	"publica": (("tara", N_("Codul țării (ro, dz...)"), False), ("nume", N_("Nume (opțional)"), False)),
 	"m3u": (("adresa", N_("Adresa listei"), False), ("nume", N_("Nume (opțional)"), False)),
@@ -850,7 +874,7 @@ T_PLAYER = N_("Player în buchete")
 
 
 def alegeriPlayer():
-	"""Playerele buchetelor IPTV (HdsIptvSurse.PLAYERE) la adaugarea sursei; aceleasi ca in Player si piconuri (IptvOptiuni)."""
+	"""IPTV bouquet players (HdsIptvSurse.PLAYERS) when adding a source; same as in Player and picons (IptvOptiuni)."""
 	return [("4097", _("4097 (implicit)")), ("5001", "5001 (gstreamer)"), ("5002", "5002 (exteplayer3)")]
 
 
@@ -858,8 +882,8 @@ _ANTETE = (("epg_personal", N_("Adresa ghidului (XMLTV)"), False), ("user_agent"
 
 
 class IptvDateAcces(Screen, ConfigListScreen):
-	"""Formularul unei surse: un rand pe camp, OK deschide tastatura, Verde verifica si salveaza. Cat se verifica, ecranul asteapta;
-	daca serverul refuza, omul vede de ce si poate schimba pe loc. O sursa noua care nu merge nu ramane in lista."""
+	"""Source form: one row per field, OK opens the keyboard, Green verifies and saves. While verifying, the screen waits; if the server
+	refuses, the user sees why and can change it on the spot. A new source that doesn't work is not kept in the list."""
 	skin = """
 	<screen name="IptvDateAcces" resolution="1920,1080" position="center,center" size="1500,800" title="Date de acces">
 		<widget name="config" position="30,30" size="1440,420" font="Regular;30" secondfont="Regular;28" itemHeight="64" scrollbarMode="showOnDemand" />
@@ -878,7 +902,7 @@ class IptvDateAcces(Screen, ConfigListScreen):
 			self.skin = self.skin.replace('position="30,470" size="1440,50"', 'position="30,452" size="1440,96"').replace('noWrap="1"', 'noWrap="0"')
 			self.skin = self.skin.replace('position="30,530" size="1440,120"', 'position="30,552" size="1440,100"')
 		Screen.__init__(self, session)
-		# fara sesiune: fara fereastra de ajutor a tastelor cu cifre, care ar sta pe marginea ecranului; textul se scrie cu tastatura (OK)
+		# no session: no numeric key help window, which would sit on the edge of the screen; text is written with the keyboard (OK).
 		ConfigListScreen.__init__(self, [], session=None)
 		self.fel = fel
 		self.sursa_id = sursa_id
@@ -909,15 +933,15 @@ class IptvDateAcces(Screen, ConfigListScreen):
 			if e_parola:
 				el = _ParolaNoua(default=self.vechi.get(cheie) or "", fixed_size=False)
 			else:
-				# kreidlerboy, LinuxSat #971520: derulam antetele lungi fara a taia valoarea salvata.
+				# kreidlerboy, LinuxSat #971520: scroll long headers without cutting the saved value.
 				implicit = I.macReceptor() if cheie == "mac" and fel == "stalker" and not sursa_id else ""
 				el = ConfigText(default=self.vechi.get(cheie) or implicit, fixed_size=False,
 					visible_width=60 if cheie in ("user_agent", "referer", "x_user_agent", "stb_type") else False)
 			self.campuri[cheie] = el
 			lista.append(getConfigListEntry(_(nume), el))
 			if cheie == "nume":
-				# XTP0 (0.8.0, ozgurc67): playerul buchetelor se alege si la adaugare, nu numai in Player si piconuri;
-				# din fabrica cel de acum (4097 la o sursa noua, al sursei la editare), deci nimic de facut daca nu vrei altul
+				# XTP0 (0.8.0, ozgurc67): bouquet player is chosen at addition as well, not just in Player and picons; factory default
+				# is the current one (4097 for a new source, the source's own for editing), so nothing to do if you don't want another.
 				el = ConfigSelection(default=I.playerSursa(self.vechi), choices=alegeriPlayer())
 				self.campuri["player"] = el
 				lista.append(getConfigListEntry(_(T_PLAYER), el))
@@ -941,7 +965,7 @@ class IptvDateAcces(Screen, ConfigListScreen):
 			return
 		el = x[1]
 		if isinstance(el, ConfigSelection):
-			self.keyRight()       # randul playerului: OK trece la playerul urmator, ca sageata dreapta
+			self.keyRight()       # player row: OK switches to the next player, like the right arrow.
 			return
 		e_parola = isinstance(el, ConfigPassword)
 
@@ -990,7 +1014,7 @@ class IptvDateAcces(Screen, ConfigListScreen):
 
 	def _date(self):
 		date = dict((k, el.value) for k, el in self.campuri.items())
-		# XTP0: playerul pleaca numai daca omul l-a schimbat; altfel un cont adaugat din nou isi pastreaza playerul
+		# XTP0: player only changes if the user changed it; otherwise, an account added again keeps its player.
 		if date.get("player") == I.playerSursa(self.vechi):
 			date.pop("player", None)
 		if self.fel == "xtream" and not date.get("parola"):
@@ -1008,12 +1032,19 @@ class IptvDateAcces(Screen, ConfigListScreen):
 			self["stare"].setText(_(eroare))
 			return
 		self.astept = sursa["id"]
-		if L.adaugaSiCere(sursa) is None:
+		# LOT2212Q: with the internal memory full, OK on the first source ended the interface (No space left on device:
+		# '/etc/enigma2/hds_iptv')
+		try:
+			refuz = "" if L.adaugaSiCere(sursa) is not None else I.textSursePline(_)
+		except OSError as e:
+			print("[IptvSetup] sursa nu s-a scris: %s" % e)
+			refuz = _("Sursele nu s-au putut salva. Verifică spațiul liber.")
+		if refuz:
 			self.astept = None
-			self["stare"].setText(I.textSursePline(_))
+			self["stare"].setText(refuz)
 			return
 		if self.sursa_id and self.sursa_id != sursa["id"]:
-			# Alta adresa sau alt utilizator: e alta sursa, iar cea veche pleaca.
+			# Different address or different user: it's a different source, and the old one is removed.
 			L.stergeSiReface(self.sursa_id)
 			self.sursa_id = None
 		self["stare"].setText(_(T_SE_VERIFICA))
@@ -1023,7 +1054,7 @@ class IptvDateAcces(Screen, ConfigListScreen):
 			return
 		self.astept = None
 		if mesaj:
-			# VOD0112A: si motivul, cand il stim (codul serverului, numele negasit, serverul care tace)
+			# VOD0112A: and the reason, when we know it (server code, name not found, silent server).
 			self["stare"].setText(L.textPentruOm(sursa_id, mesaj, _))
 			return
 		s = I.sursa(sursa_id) or {}
@@ -1035,8 +1066,8 @@ class IptvDateAcces(Screen, ConfigListScreen):
 
 
 class IptvPreluare(Screen, ConfigListScreen):
-	"""Preluarea automata a listelor M3U gasite (Da din fabrica) si cererile in asteptare, ca in pagina web /iptv.
-	Totul din memorie (Components/HdsIptvFisier): nimic de pe disc pe firul interfetei."""
+	"""Automatic retrieval of found M3U lists (Yes by default) and pending requests, like on the /iptv web page. Everything
+	from memory (Components/HdsIptvFisier): nothing from disk on the interface thread."""
 	skin = IptvDateAcces.skin
 
 	def __init__(self, session):
@@ -1044,7 +1075,7 @@ class IptvPreluare(Screen, ConfigListScreen):
 		Screen.__init__(self, session)
 		ConfigListScreen.__init__(self, [], session=None)
 		self.setTitle(_("Liste M3U găsite"))
-		# camp temporar: Renunta lasa setarea cum era
+		# temporary field: Cancel leaves the setting as it was.
 		self.automat = ConfigYesNo(default=F.preluareAutomata())
 		self["config"].list = [getConfigListEntry(_(F.T_AUTOMAT), self.automat)]
 		self["ghid"] = StaticText(_(F.T_NOTA_AUTOMAT))
@@ -1093,7 +1124,7 @@ class IptvPreluare(Screen, ConfigListScreen):
 
 
 class IptvOptiuni(Screen, ConfigListScreen):
-	"""Aceleasi doua optiuni pe televizor si in web, fara rescrierea datelor de acces."""
+	"""The same two options on the TV and in the web, without rewriting access data."""
 	skin = IptvDateAcces.skin
 
 	def __init__(self, session, sursa_id):
@@ -1123,7 +1154,7 @@ class IptvOptiuni(Screen, ConfigListScreen):
 
 
 def textRandCont(fel, r):
-	"""Textul unui rand din pagina sursei (IptvCont, fara enigma2, si in probe): r = datele randului."""
+	"""Text of a row on the source page (IptvCont, without enigma2, and in tests): r = row data."""
 	if fel == "sectiune":
 		return u"%s  ·  %s" % (r["titlu"], r["numar"]) if r.get("numar") else r["titlu"]
 	if fel == "grupa":
@@ -1144,20 +1175,20 @@ def textRandCont(fel, r):
 
 
 def sectiuniSursa(p):
-	"""Randurile de sus ale paginii sursei: Canale TV (cu numarul, deja stiut), Filme (la un playlist cu numarul lor), Seriale (cont
-	Xtream si, din VOD0112A, portal Stalker). Fara nimic cerut furnizorului: filmele si serialele se cer cand omul deschide randul."""
+	"""Top rows of the source page: TV Channels (with number, already known), Movies (for a playlist with their number), Series (Xtream account
+	and, from VOD0112A, Stalker portal). Nothing requested from the provider: movies and series are requested when the user opens the row."""
 	rez = [{"cheie": "canale", "titlu": _(T_CANALE_TV), "numar": textCanale(p["canale"]) if p.get("canale") else ""}]
 	if p.get("fel") in ("xtream", "stalker"):
 		rez.append({"cheie": V.FILME, "titlu": _(T_FILME), "numar": ""})
 		rez.append({"cheie": V.SERIALE, "titlu": _(T_SERIALE), "numar": ""})
 	elif p.get("fel") == "m3u" and I.areFilme(p):
-		# dupa fisierul filmelor (un playlist adus inainte de 0.7.7 isi are inca filmele in lista de canale, pana la aducere)
+		# after the movie file (a playlist fetched before 0.7.7 still has its movies in the channel list, until the next fetch).
 		rez.append({"cheie": V.FILME, "titlu": _(T_FILME), "numar": str(I.numarFilme(p))})
 	return rez
 
 
 class IptvBucheteExistente(Screen):
-	"""Buchetele locale raman distincte de conturi si nu sunt reimportate."""
+	"""Local bouquets remain distinct from accounts and are not re-imported."""
 	skin = """
 	<screen name="IptvBucheteExistente" resolution="1920,1080" position="center,center" size="1500,800" title="IPTV">
 		<widget name="ghid" position="30,20" size="1440,100" font="Regular;26" />
@@ -1193,8 +1224,8 @@ class IptvBucheteExistente(Screen):
 			self['lista'].setList(randuri)
 			self['lista'].moveToIndex(next((i for i, r in enumerate(randuri) if r[1]['fisier'] == fisier), 0))
 			self._versiune = st['versiune']
-		text = B.T_CITESTE if not st['gata'] else (B.T_DESCHIDE if st['buchete'] else B.T_GOL)
-		self['ghid'].setText(_(text) + (' ' + _(B.T_LIMITA) if st.get('incomplet') else ''))
+		text = "OK: " + _("Deschide") if st['buchete'] else B.rezumat(st, _)
+		self['ghid'].setText(text + (' ' + _(B.T_LIMITA) if st.get('incomplet') else ''))
 		self._ceas.start(1000, True)
 
 	def _ok(self):
@@ -1213,7 +1244,7 @@ class IptvBucheteExistente(Screen):
 
 
 def deschideBuchetExistent(session, buchet, callback):
-	"""API-ul public Dreambox: alegere simpla, mod, clearPath si enterPath dupa layout."""
+	"""Public API Dreambox: simple choice, mode, clearPath and enterPath by layout."""
 	from Screens.ChannelSelection import SimpleChannelSelection
 	from enigma import eServiceReference
 	ref = B.referinta(buchet['fisier'], buchet['tip'])
@@ -1233,8 +1264,8 @@ def deschideBuchetExistent(session, buchet, callback):
 			if hasattr(self, '_citireTimer'):
 				self._citireTimer.stop()
 				self._citire = None
-			# Numele implicit al unui flux fara descriere poate fi chiar URL-ul cu parola.
-			# Copiile pentru acest ecran primesc nume publice, in felii scurte, fara scriere in buchet.
+			# The default name of a stream without a description can be the URL itself with the
+			# password. Copies for this screen receive public names, in short slices, without writing to the bouquet.
 			if root.toString() != ref or justSet:
 				return SimpleChannelSelection.setRoot(self, root, justSet)
 			from enigma import eServiceCenter
@@ -1271,14 +1302,14 @@ def deschideBuchetExistent(session, buchet, callback):
 
 
 class IptvCont(Screen):
-	"""0.7.7 (FLM2, Eduard 16.11 11:01: 'Omul cand intra in aplicatie vrea sa aiba pe toate acolo'): pagina unei surse din aplicatia
-	IPTV. Sus: Canale TV, Filme, Seriale (ce are sursa); OK deschide, EXIT urca un nivel, iar titlul spune mereu al cui e
-	('Cont de proba › Filme › Actiune'). Canale TV: grupele, apoi canalele (OK porneste canalul si inchide meniurile). Filme:
-	categoriile, apoi titlurile (OK porneste filmul de unde ai ramas, in acelasi player ca Filme si seriale, cu aceeasi pozitie).
-	Seriale: categoriile, serialele, sezoanele, episoadele (dupa un episod porneste singur urmatorul). GALBEN cauta in filme sau
-	seriale, ALBASTRU arata descrierea. Lista e compacta (STANGA / DREAPTA = pagina) si nu cere nimic furnizorului pana nu
-	deschide omul un rand; canalele se citesc din fisierul sursei pe un fir, filmele si serialele prin Components/HdsVod (pe firele
-	lui), ca in Filme si seriale. Perechea web: pagina /iptv, butonul 'Deschide' (HdsWebControl/internet_web.py)."""
+	"""0.7.7 (FLM2, Eduard 16.11 11:01: 'When the user enters the application, they want everything to be there'): page of a source in the
+	IPTV application. Top: TV Channels, Movies, Series (what the source has); OK opens, EXIT goes up a level, and the title always
+	says whose it is ('Trial account › Movies › Action'). TV Channels: groups, then channels (OK starts the channel and closes menus).
+	Movies: categories, then titles (OK starts the movie from where you left off, in the same player as Movies and series, with the
+	same position). Series: categories, series, seasons, episodes (after an episode, the next one starts automatically). YELLOW searches
+	in movies or series, BLUE shows the description. The list is compact (LEFT / RIGHT = page) and requests nothing from the
+	provider until the user opens a row; channels are read from the source file on a thread, movies and series via Components/HdsVod (on
+	its threads), like in Movies and series. Web pair: /iptv page, 'Open' button (HdsWebControl/internet_web.py)."""
 	skin = """
 	<screen name="IptvCont" resolution="1920,1080" position="center,center" size="1500,800" title="IPTV">
 		<widget name="ghid" position="30,20" size="1440,50" font="Regular;26" noWrap="1" valign="center" />
@@ -1296,7 +1327,7 @@ class IptvCont(Screen):
 		self.sursa_id = sursa_id
 		self.p = next((x for x in I.citesteSursePublic() if x["id"] == sursa_id), {"id": sursa_id, "fel": "", "nume": ""})
 		self.numeSursa = self.p.get("nume") or _(I.NUME_FEL.get(self.p.get("fel"), "IPTV"))
-		# filmele si serialele sursei in Components/HdsVod: la portalul Stalker sub alt id (V.idSursaVod), la celelalte acelasi
+		# source movies and series in Components/HdsVod: for Stalker portal under a different id (V.idSursaVod), for others the same.
 		self.vod_id = V.idSursaVod(self.p)
 		self["lista"] = MenuList([])
 		self["ghid"] = Label("")
@@ -1309,17 +1340,17 @@ class IptvCont(Screen):
 			"yellow": self._cauta, "blue": self._descriere, "showEventInfo": self._descriere,
 			"up": self._sus, "down": self._jos, "left": self._paginaSus, "right": self._paginaJos,
 		}, -2)
-		# nivelurile: dict(fel, titlu, randuri, index, tip, ...); cel de sus e pe ecran
+		# levels: dict(type, title, rows, index, type, ...); the top one is on screen.
 		self._niveluri = []
-		self._cheie = None          # lucrarea HdsVod asteptata
+		self._cheie = None          # HdsVod work expected.
 		self._dupaLucrare = None
-		self._fir = None            # firul care citeste canalele
-		self._canale = None         # [(grupa, [(cheie, nume, directa)])], citite o data pe deschidere
+		self._fir = None            # thread that reads the channels.
+		self._canale = None         # [(group, [(key, name, direct)])], read once per opening.
 		self._ceas = eTimer()
 		self._ceas.callback.append(self._verifica)
 		self.onClose.append(self._laInchidere)
 		self._sectiune = sectiune
-		# metoda legata, nu lambda: GUISkin.createGUIScreen ia orice alt fel de functie din onLayoutFinish drept cod de executat
+		# bound method, not lambda: GUISkin.createGUIScreen takes any other type of function from onLayoutFinish as code to execute.
 		self.onLayoutFinish.append(self._laInceput)
 
 	def _laInceput(self):
@@ -1336,7 +1367,7 @@ class IptvCont(Screen):
 		self._cheie = None
 		self._canale = None
 
-	# ---------------------------------------------------------------- nivelurile
+	# ---------------------------------------------------------------- levels.
 
 	def _intra(self, fel, titlu, randuri, **date):
 		nivel = dict(date, fel=fel, titlu=titlu, randuri=randuri, index=0)
@@ -1408,7 +1439,7 @@ class IptvCont(Screen):
 		else:
 			self.close(False)
 
-	# ---------------------------------------------------------------- asteptarile (canalele pe un fir, filmele prin HdsVod)
+	# ---------------------------------------------------------------- waits (channels on a thread, movies via HdsVod).
 
 	def _asteapta(self, cheie, dupa):
 		if not cheie:
@@ -1535,7 +1566,7 @@ class IptvCont(Screen):
 	def _pornesteCanal(self, r):
 		try:
 			from enigma import eServiceReference
-			# VOD0112A: acelasi player ca in buchete (ales la sursa; 5002 la un portal Stalker, cand ServiceApp e incarcat)
+			# VOD0112A: same player as in bouquets (chosen at source; 5002 for a Stalker portal, when ServiceApp is loaded)
 			serviciu = eServiceReference(I.refCanal(self.sursa_id, r["cheie"], r.get("directa"), player=I.playerBuchet(self.p)))
 			serviciu.setName(r["nume"])
 			self.session.nav.playService(serviciu)
@@ -1632,7 +1663,7 @@ class IptvTextSerial(Screen):
 
 
 class IptvDespre(Screen):
-	"""Lista demo: fiecare canal cu pagina lui oficiala si citatul din care reiese ca permite redarea."""
+	"""Demo list: each channel with its official page and the quote from which it appears that playback is allowed."""
 	skin = """
 	<screen name="IptvDespre" resolution="1920,1080" position="center,center" size="1500,800" title="Listă demo">
 		<widget name="text" position="30,20" size="1440,690" font="Regular;28" scrollbarMode="showOnDemand" />

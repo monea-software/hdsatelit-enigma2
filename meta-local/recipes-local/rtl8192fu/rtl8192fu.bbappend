@@ -9,6 +9,7 @@
 KCFLAGS:append:u57 = " -mlong-calls"
 KCFLAGS:append:u571 = " -mlong-calls"
 KCFLAGS:append:u53 = " -mlong-calls"
+KCFLAGS:append:u55 = " -mlong-calls"
 
 # ZER1: fara depanare in driverul Wi-Fi livrat.
 PR:append = ".hdszer1"
@@ -19,3 +20,6 @@ do_configure:append() {
         bbfatal "Depanarea rtl8192fu a ramas activa"
     fi
 }
+
+
+require recipes-local/hds-mv200/abi.inc

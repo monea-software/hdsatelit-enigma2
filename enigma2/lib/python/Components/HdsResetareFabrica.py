@@ -2,20 +2,20 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsResetareFabrica.py: revenirea la setarile din fabrica (Meniu > Setari > Sistem & Dispozitive > Reset to Factory
-# Defaults), aceeasi pentru televizor (codul intrarii factory_reset din data/menu.xml, dupa Da in
-# Screens/FactoryReset.py) si pentru pagina web /reset-factory (HdsWebControl/resetare_web.py).
+# HdsResetareFabrica.py: return to factory settings (Menu > Settings > System & Devices > Reset to Factory
+# Defaults), the same for the TV (entry code factory_reset from data/menu.xml, after Yes in
+# Screens/FactoryReset.py) and for the web page /reset-factory (HdsWebControl/resetare_web.py).
 #
-# Pasii, in ordinea de dinainte, cand erau scrisi in menu.xml ca comenzi de shell:
-#   1. scrierile bazei canalelor se opresc (Components.HdsCulegereCanale.Scrieri.opreste()); o eroare aici nu opreste
-#      resetarea;
-#   2. /etc/enigma2 se sterge (era rm -R; ce nu se poate sterge ramane, ca la rm);
-#   3. /usr/share/enigma2/defaults se copiaza in /etc/enigma2 (era cp -R: legaturile raman legaturi, fisierele isi
-#      pastreaza drepturile). Daca /etc/enigma2 n-a disparut de tot, cp -R ar fi pus copia in /etc/enigma2/defaults;
-#      aici continutul ei se pune peste ce a ramas, deci rezultatul e acelasi cu al unei stergeri reusite;
-#   4. iesirea pe loc, os._exit(0), fara salvarea setarilor din memorie (iesirea curata ar scrie /etc/enigma2/settings
-#      la loc); enigma2.sh porneste apoi interfata din nou (codul 0 nu opreste si nu reporneste receptorul).
-# Fara shell: os si shutil. Fisierul nu importa nimic din enigma2 la incarcare (probele de pe PC dau dosarele lor).
+# Steps, in the previous order, when they were written in menu.xml as shell commands:
+#   1. channel database writes stop (Components.HdsCulegereCanale.Scrieri.opreste()); an error here does not stop
+#      the reset;
+#   2. /etc/enigma2 is deleted (was rm -R; what cannot be deleted remains, like with rm);
+#   3. /usr/share/enigma2/defaults is copied to /etc/enigma2 (was cp -R: links remain links, files keep their
+#      rights). If /etc/enigma2 did not disappear completely, cp -R would have put the copy in /etc/enigma2/defaults;
+#      here its content is put over what remained, so the result is the same as a successful deletion;
+#   4. immediate exit, os._exit(0), without saving settings from memory (clean exit would write /etc/enigma2/settings back);
+#      enigma2.sh then starts the interface again (code 0 does not stop and does not restart the receiver).
+# Without shell: os and shutil. File does not import anything from enigma2 on load (tests on PC provide their folders).
 
 import os
 import shutil
@@ -29,7 +29,7 @@ def _log(text):
 
 
 def opresteScrierile():
-	"""Pasul 1: scrierile bazei canalelor (HdsCulegereCanale) se opresc; o eroare se scrie in jurnal si atat."""
+	"""Step 1: channel database writes (HdsCulegereCanale) stop; an error is written to log and that's it."""
 	try:
 		from Components.HdsCulegereCanale import Scrieri
 		Scrieri.opreste()
@@ -38,7 +38,7 @@ def opresteScrierile():
 
 
 def sterge(cale):
-	"""Pasul 2, ca rm -R: dosarul cu tot ce e in el; o legatura sau un fisier se sterge singur; erorile nu opresc nimic."""
+	"""Step 2, like rm -R: folder with everything in it; a link or file deletes itself; errors do not stop anything."""
 	if os.path.islink(cale) or os.path.isfile(cale):
 		try:
 			os.remove(cale)
@@ -55,8 +55,8 @@ def _legatura(sursa, tinta):
 
 
 def copiaza(sursa, tinta):
-	"""Pasul 3, ca cp -R: dosarele, fisierele (continutul si drepturile) si legaturile (ca legaturi). False cand
-	`sursa` nu e un dosar (atunci nu se copiaza nimic, ca la cp)."""
+	"""Step 3, like cp -R: folders, files (content and permissions) and links (as links). False when
+	`sursa` is not a folder (then nothing is copied, like cp)."""
 	if not os.path.isdir(sursa):
 		_log("%s lipseste: nu se copiaza nimic" % sursa)
 		return False
@@ -84,7 +84,7 @@ def copiaza(sursa, tinta):
 
 
 def antenaCurenta():
-	"""Numai ramura Nims, cu valorile actuale inclusiv cele egale cu fabrica."""
+	"""Only Nims branch, with current values including those equal to factory."""
 	from Components.config import config, ConfigElement
 	rez = {}
 	def salvate(prefix, date):
@@ -113,7 +113,7 @@ def antenaCurenta():
 
 
 def reseteaza(etc=None, implicite=None, iesire=None, scrieri=None, pastreaza_antena=False, antena=None):
-	"""Toti pasii, in ordine. Implicit: ETC, IMPLICITE, os._exit (primeste 0) si opresteScrierile (pasul 1)."""
+	"""All steps, in order. Default: ETC, DEFAULTS, os._exit (receives 0) and opresteScrierile (step 1)."""
 	etc = etc or ETC
 	pastrate = (antena or antenaCurenta)() if pastreaza_antena else None
 	(scrieri or opresteScrierile)()
@@ -135,5 +135,5 @@ def reseteaza(etc=None, implicite=None, iesire=None, scrieri=None, pastreaza_ant
 
 
 def implicitele(implicite=None):
-	"""True cand dosarul cu valorile din fabrica exista (altfel, dupa resetare, interfata porneste fara setari)."""
+	"""True when the folder with factory values exists (otherwise, after reset, interface starts without settings)."""
 	return os.path.isdir(implicite or IMPLICITE)

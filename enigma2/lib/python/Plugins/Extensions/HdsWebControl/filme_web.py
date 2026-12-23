@@ -2,71 +2,72 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# filme_web.py: „Filmul de acum” in interfata web (HdsWebControl), perechea playerului de filme si a listei de filme de
-# pe televizor.
+# filme_web.py: "Current movie" in the web interface (HdsWebControl), the pair for the movie player and the movie list
+# on the TV.
 #
-# Pe televizor: lista de filme (Screens/MovieSelection.py: filmele si inregistrarile unui dosar, locul unde s-a ramas),
-# playerul de filme (MoviePlayer, Screens/InfoBar.py) cu InfoBarSeek (pauza, salturile cu cifrele, derularea cu >> si
-# <<), intrebarea de reluare (InfoBarCueSheetSupport) si mesajul pentru un film care nu se poate reda (InfoBarFilmRefuz,
-# textele in Components/HdsFilmRedare.py); setarile „La pornirea / oprirea / sfârșitul unui film”
-# (config.usage.on_movie_start, on_movie_stop, on_movie_eof, in setup.xml la Personalizare).
-# Aici: ce film merge (un fisier; un flux numai cand l-a pornit playerul de filme, nu un canal de pe internet din bara
-# principala), pozitia si lungimea, starea (redare, pauza, derulare, oprit dupa un refuz), locul tinut minte in
-# <film>.cuts, mesajul de refuz, butoanele (pauza si redare, salturi, derulare, „Sari la”), cele trei setari si lista
-# filmelor din dosarul listei de pe televizor, cu locul unde s-a ramas si pornirea unui film („Reia” sau „De la
-# început”, fara intrebare pe televizor).
-# Comenzile trec prin bara filmului de pe televizor (InfoBarSeek), ca televizorul sa arate aceeasi stare (">> 8x",
-# pauza); fara ea (un film pornit fara player), direct prin serviciu.
+# On TV: movie list (Screens/MovieSelection.py: movies and recordings in a folder, resume point), movie player
+# (MoviePlayer, Screens/InfoBar.py) with InfoBarSeek (pause, digit jumps, seeking with >> and <<), resume prompt
+# (InfoBarCueSheetSupport), and message for an unplayable movie (InfoBarFilmRefuz, texts in Components/HdsFilmRedare.py);
+# "On movie start / stop / end" settings (config.usage.on_movie_start, on_movie_stop,
+# on_movie_eof, in setup.xml under Personalization). Here: which movie is playing (a
+# file; a stream only when started by the movie player, not an internet channel from the main bar), position and
+# duration, status (playing, paused, seeking, stopped after refusal), resume point in <movie>.cuts,
+# refusal message, buttons (pause and play, jumps, seeking, "Jump to"), the three settings, and the list of
+# movies from the TV folder, with the resume point and movie start ("Resume" or "From beginning", without
+# a prompt on the TV). Commands pass
+# through the TV movie bar (InfoBarSeek) so the TV shows the same status (">> 8x", pause); without it (a
+# movie started without the player), directly through the service.
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/movies                                            filmul de acum si setarile
-#   POST /api/movies-command?fa=pauza|redare|inainte|inapoi     pauza, redare, derulare (ca >> si << pe telecomanda)
-#   POST /api/movies-command?fa=salt&secunde=-60..               salt inainte sau inapoi
-#   POST /api/movies-command?fa=la&secunde=N                     sari la o pozitie
-#   POST /api/movies-set?pornire=ask&oprire=..&sfarsit=..    setarile (oricare dintre ele)
-#   GET  /api/movies-list                                      filmele din dosarul listei de filme
-#   POST /api/movies-start?cale=..&de_la=loc|inceput          porneste pe televizor un film de sub locurile filmelor
-#                                                              (si din subdosare: PORNIREA, mai jos)
-#   GET  /movies                                                pagina
+# Routes (common gate HdsJsonResource: local network, then ?token= or the associated browser
+# cookie; anything that changes something requires, with cookie,
+#   POST, same origin and the panel's CSRF header): GET /api/movies current
+#   movie and settings POST /api/movies-command?fa=pause|play|forward|backward pause, play, seek
+#   (like >> and << on the remote; on a movie from the network they open the winding on the bar, Components/HdsDerulare.py:
+#   fa=go jumps to the place it reached, fa=stay goes on from where the movie was) POST /api/movies-command?fa=jump&seconds=-60..
+#   jump forward or backward POST /api/movies-command?fa=to&seconds=N
+#   jump to a position POST /api/movies-set?start=ask&stop=..&end=..
+#   settings (any of them) GET /api/movies-list movies from the movie list
+#   folder POST /api/movies-start?path=..&de_la=resume|start starts a movie on the TV from
+#                                                              under the movie locations
+#   (and subfolders: STARTING, below) GET /movies page
 #
-# DECODAREA: o inregistrare "Decodează mai târziu" inca nedecodata (Components/HdsDecodare.py, numai cu programul de
-# decodare pe receptor) are in lista "semn_decodare" (acelasi semn ca lista de pe televizor), iar pornirea ei raspunde cu
-# mesajul de pe televizor in loc sa dea ecran negru.
+# DECODING: a "Decode later" recording not yet decoded (Components/HdsDecodare.py, only with the decoder program on
+# the receiver) has "semn_decodare" in the list (the same sign as the TV list), and starting it responds with the message
+# from the TV instead of showing a black screen.
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2; comenzile sunt scurte (servicemp3 face salturile, pauza si
-# redarea pe firul filmului, lib/service/servicemp3.cpp). Lista filmelor citeste discul (dosarul, marimile, fisierele
-# .cuts si .meta) pe un fir separat; rezultatul se preda firului enigma2 printr-un eTimer, iar raspunsul pleaca la
-# sfarsit (NOT_DONE_YET). Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau sesiunea, bara,
-# setarile si modulul de texte ale lor.
+# THREAD: render_GET / render_POST runs on the enigma2 thread; commands are short (servicemp3 performs jumps, pause,
+# and play on the movie thread, lib/service/servicemp3.cpp). The movie list reads the disk (folder, sizes, .cuts and
+# .meta files) on a separate thread; the result is passed to the enigma2 thread via a eTimer, and the response
+# is sent at the end (NOT_DONE_YET). The file imports nothing from enigma2 on load: PC tests provide their session,
+# bar, settings, and text module.
 
 import os
 
 TIP_FILM = 4097
-# o inregistrare (.ts) merge ca serviciu DVB cu cale (1:0:0:0:0:0:0:0:0:0:<cale>, _referinta); un canal viu are tot
-# tipul 1, dar fara cale
+# A recording (.ts) runs as a DVB service with path (1:0:0:0:0:0:0:0:0:0:<path>, _reference); a live channel also has type
+# 1, but without path.
 TIP_DVB = 1
 SALT_MAX_S = 6 * 3600
 MAX_TEXT = 40
 MAX_CALE = 1024
 MAX_FILME = 500
-# fisiere numarate intr-un dosar (numai data si marimea) inainte de alegerea celor mai noi MAX_FILME: un dosar urias nu
-# tine firul listei la nesfarsit
+# files counted in a folder (only date and size) before choosing the newest MAX_FILME: a huge folder does not hold
+# the list thread indefinitely
 MAX_CANDIDATI = 10000
 TERMEN_LISTA_S = 20
-# fisierele listei de filme de pe televizor care au imagine: filmele servicemp3 (felurileFilmelor din servicemp3.cpp) si
-# inregistrarile (.ts); muzica din acelasi dosar nu e aici
+# movie list files on the TV that have an image: servicemp3 movies (felurileFilmelor from servicemp3.cpp) and
+# recordings (.ts); music from the same folder is not here
 EXTENSII_FILME = ("mkv", "webm", "mp4", "m4v", "mov", "3gp", "avi", "divx", "mpg", "mpeg", "vob", "dat", "flv", "ogv")
 EXTENSIE_INREGISTRARE = "ts"
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele din tabel se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: table texts are translated upon use."""
 	return text
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -75,7 +76,7 @@ def _t(text):
 		return text
 
 
-# (numele in cerere, setarea din config.usage, eticheta: aceeasi ca pe televizor, in setup.xml)
+# (name in request, setting from config.usage, label: same as on the TV, in setup.xml).
 SETARI = (
 	("pornire", "on_movie_start", N_("La pornirea unui film")),
 	("oprire", "on_movie_stop", N_("La oprirea unui film")),
@@ -83,11 +84,11 @@ SETARI = (
 	("iesire", "hds_exit_film", N_("EXIT în timpul filmului")),
 	("bara_salt", "show_infobar_on_skip", N_("Arată bara la salturi și derulare")),
 )
-# ce raspuns la intrebarea de reluare aduce pornirea din pagina (InfoBarCueSheetSupport.hdsPornireFilm)
+# What response to the resume prompt brings the start from the page (InfoBarCueSheetSupport.hdsPornireFilm).
 PORNIRI = {"loc": "resume", "inceput": "beginning"}
 
 TXT_FARA_FILM = N_("Niciun film nu merge acum.")
-TXT_FARA_DERULARE = N_("Derularea rapidă nu merge la acest film. Poți sări înainte sau înapoi.")
+TXT_FARA_DERULARE = N_("Derularea nu merge acum. Încearcă din nou după ce pornește filmul.")
 TXT_COMANDA = N_("Comanda nu există.")
 TXT_SECUNDE = N_("Numărul de secunde nu este bun.")
 TXT_FACUT = N_("Gata.")
@@ -126,7 +127,7 @@ def _f(F=None):
 
 
 def baraFilmului():
-	"""Bara de pe televizor care are serviciul (varful stivei ServiceEventTracker), daca stie derularea (InfoBarSeek)."""
+	"""Bar on the TV that has the service (top of ServiceEventTracker stack), if it knows seeking (InfoBarSeek)."""
 	try:
 		from Components.ServiceEventTracker import ServiceEventTracker
 		stiva = ServiceEventTracker.InfoBarStack
@@ -139,8 +140,26 @@ def baraFilmului():
 	return None
 
 
+def _derularea(bara):
+	"""The winding on the bar open on the TV for a movie from the network (Components/HdsDerulare.py), or None."""
+	return getattr(bara, "hdsDerulare", None) if bara is not None else None
+
+
+def _sePoateDerula(sesiune, bara, seek):
+	"""True when >> and << do something: winding with pictures (a file) or on the bar (a movie from the network)."""
+	try:
+		if seek.isCurrentlySeekable() & 2:
+			return True
+		if not hasattr(bara, "hdsDeruleaza"):
+			return False
+		from Components import HdsDerulare
+		return HdsDerulare.locul(sesiune) is not None
+	except Exception:
+		return False
+
+
 def _pts(rezultat):
-	"""(eroare, pts) de la getPlayPosition / getLength -> pts sau None."""
+	"""(error, pts) from getPlayPosition / getLength -> pts or None."""
 	try:
 		if rezultat and not rezultat[0] and rezultat[1] >= 0:
 			return int(rezultat[1])
@@ -150,7 +169,7 @@ def _pts(rezultat):
 
 
 def textStare(semn):
-	"""Semnul barei (">", "||", "END", ">> 8x", "<< 4x") pe intelesul oricui."""
+	"""Bar sign (">", "||", "END", ">> 8x", "<< 4x") for everyone to understand."""
 	semn = (semn or "").strip()
 	if semn in ("", ">"):
 		return _t(TXT_REDARE)
@@ -166,8 +185,8 @@ def textStare(semn):
 
 
 def adresaFaraAcces(cale):
-	"""Adresa unui flux fara utilizator, parola si parametri („http://u:p@gazda:8080/f.mkv?t=1” ->
-	„http://gazda:8080/f.mkv”): abonamentele de pe internet tin adesea datele de acces in adresa."""
+	"""Address of a stream without user, password and parameters ("http://u:p@host:8080/f.mkv?t=1"
+	-> "http://host:8080/f.mkv"): subscription URLs often contain credentials."""
 	schema, sep, rest = (cale or "").partition("://")
 	if not sep:
 		return cale or ""
@@ -178,8 +197,8 @@ def adresaFaraAcces(cale):
 
 
 def _filmul(sesiune, bara=None, F=None):
-	"""(referinta, serviciul) filmului care merge, sau (None, None). Un flux de pe internet conteaza numai cand l-a
-	pornit playerul de filme (bara are leavePlayer): un canal de pe internet din bara principala nu e un film."""
+	"""(reference, service) of the movie that is running, or (None, None). An internet stream counts only when
+	the movie player started it (bar has leavePlayer): an internet channel from the main bar is not a movie."""
 	if sesiune is None:
 		return None, None
 	try:
@@ -226,17 +245,17 @@ def _descriereFilm(sesiune, bara, F):
 	if not nume:
 		nume = cale.rsplit("/", 1)[-1]
 	if flux:
-		# numele unui flux fara datele de acces si fara parametrii adresei (adesea o cheie de abonament)
+		# Name of a stream without access data and without address parameters (often a subscription key).
 		nume = adresaFaraAcces(nume) if "://" in nume else nume.split("?", 1)[0].split("#", 1)[0].rsplit("@", 1)[-1]
 	pozitie = lungime = None
 	derulare = False
 	if seek is not None:
 		pozitie = _pts(seek.getPlayPosition())
 		lungime = _pts(seek.getLength())
-		try:
-			derulare = bool(seek.isCurrentlySeekable() & 2)
-		except Exception:
-			derulare = False
+		if pozitie is not None:
+			from Components import HdsTimpFilm
+			pozitie = HdsTimpFilm.pozitie(pozitie, cale)
+		derulare = _sePoateDerula(sesiune, bara, seek)
 	video = sunet = ""
 	verdict = None
 	if info is not None:
@@ -251,7 +270,10 @@ def _descriereFilm(sesiune, bara, F):
 	oprit = bool(verdict and verdict.get("refuza"))
 	ultima = _locTinutMinte(serviciu)
 	semn = bara.seekstate[3] if bara is not None and getattr(bara, "seekstate", None) else ">"
+	d = _derularea(bara)
 	return {
+		"tinta": None if d is None else {"loc": int(d.t.tinta), "text": d.t.text(), "viteza": d.t.semn(),
+			"mergi": _t(N_("Continuă de la %s")) % d.t.text(), "ramai": _t(N_("Rămâi la %s")) % d.t.text(d.t.inceput)},
 		"nume": nume,
 		"cale": adresaFaraAcces(cale) if flux else cale,
 		"flux": flux,
@@ -287,7 +309,7 @@ def _alegeri(element):
 
 
 def stare(sesiune=None, bara=None, cfg=None, F=None):
-	"""Pentru GET /api/movies."""
+	"""For GET /api/movies."""
 	F = _f(F)
 	c = _config(cfg)
 	if bara is None:
@@ -315,7 +337,7 @@ def _secunde(text, minim, maxim):
 
 
 def comanda(argumente, sesiune=None, bara=None, cfg=None, F=None):
-	"""POST /api/movies-command: ca tastele playerului de pe televizor."""
+	"""POST /api/movies-command: like the player keys on the TV."""
 	F = _f(F)
 	if bara is None:
 		bara = baraFilmului()
@@ -332,7 +354,29 @@ def comanda(argumente, sesiune=None, bara=None, cfg=None, F=None):
 	seek = serviciu.seek()
 	pauza = serviciu.pause()
 	try:
-		if fa in ("subtitrari", "subtitrari-lista"):
+		d = _derularea(bara)
+		if d is not None and fa in ("mergi", "ramai", "redare", "pauza", "salt", "la", "stop"):
+			# the winding on the bar is open on the TV: the same bar is moved from here
+			if fa in ("mergi", "redare"):
+				d.mergi()
+			elif fa == "ramai":
+				d.renunta()
+			elif fa == "pauza":
+				d.opreste()
+			elif fa == "stop":
+				d.opresteFilmul()
+			else:
+				s = _secunde(argumente.get("secunde"), -SALT_MAX_S if fa == "salt" else 0, SALT_MAX_S)
+				if s is None:
+					return _raspuns(False, TXT_SECUNDE)
+				if fa == "salt":
+					d.muta(s)
+				else:
+					d.pune(s)
+					d.mergi()
+		elif fa in ("mergi", "ramai"):
+			pass           # closed meanwhile from the remote
+		elif fa in ("subtitrari", "subtitrari-lista"):
 			if bara is None or getattr(sesiune, "current_dialog", None) is not bara or not getattr(bara, "execing", False):
 				return _raspuns(False, TXT_ALT_ECRAN)
 			bara.hdsSubtitleActiune(fa == "subtitrari-lista")
@@ -373,8 +417,10 @@ def comanda(argumente, sesiune=None, bara=None, cfg=None, F=None):
 				else:
 					seek.seekTo(s * 90000)
 		elif fa in ("inainte", "inapoi"):
-			if seek is None or not (seek.isCurrentlySeekable() & 2):
+			if seek is None or not _sePoateDerula(sesiune, bara, seek):
 				return _raspuns(False, TXT_FARA_DERULARE)
+			if bara is not None and _derularea(bara) is None and not (seek.isCurrentlySeekable() & 2) and not getattr(bara, "execing", True):
+				return _raspuns(False, TXT_ALT_ECRAN)
 			if bara is not None:
 				if fa == "inainte":
 					bara.seekFwd()
@@ -392,7 +438,7 @@ def comanda(argumente, sesiune=None, bara=None, cfg=None, F=None):
 
 
 def seteaza(argumente, sesiune=None, bara=None, cfg=None, F=None, configfile=None):
-	"""POST /api/movies-set: fiecare valoare trimisa trebuie sa fie printre alegeri, altfel nu se schimba nimic."""
+	"""POST /api/movies-set: each sent value must be among the choices, otherwise nothing changes."""
 	c = _config(cfg)
 	noi = {}
 	for nume, cheie, eticheta in SETARI:
@@ -424,10 +470,10 @@ def seteaza(argumente, sesiune=None, bara=None, cfg=None, F=None, configfile=Non
 	return rez
 
 
-# ------------------------------------------------------------------------------------------------ lista filmelor
+# ------------------------------------------------------------------------------------------------ movie list
 
 def dosarFilme(cfg=None):
-	"""Dosarul listei de filme de pe televizor, fara incarcarea ecranului ei."""
+	"""Movie list folder on the TV, without loading its screen."""
 	c = _config(cfg)
 	if cfg is None:
 		try:
@@ -452,8 +498,8 @@ def _extensie(nume):
 
 
 def _afisat(text):
-	"""Un nume de pe disc pentru pagina: enigma2 ruleaza cu locale-ul C, deci os.listdir da diacriticele ca octeti
-	scapati (surrogateescape); octetii se citesc ca UTF-8."""
+	"""A name from disk for the page: enigma2 runs with C locale, so os.listdir gives diacritics as escaped
+	bytes (surrogateescape); bytes are read as UTF-8."""
 	try:
 		return os.fsencode(text).decode("utf-8", "replace")
 	except (UnicodeError, TypeError):
@@ -461,7 +507,7 @@ def _afisat(text):
 
 
 def _caleDisc(cale):
-	"""Calea venita de la pagina (text UTF-8) ca nume de fisier pentru Python (invers lui _afisat)."""
+	"""Path coming from the page (UTF-8 text) as filename for Python (inverse of _displayed)."""
 	try:
 		return os.fsdecode(cale.encode("utf-8", "surrogateescape"))
 	except (UnicodeError, AttributeError):
@@ -469,9 +515,9 @@ def _caleDisc(cale):
 
 
 def _deschideObisnuit(cale):
-	"""Fisierul de langa film (.cuts, .meta) deschis pentru citire numai daca e un fisier obisnuit; None pentru o
-	legatura (ar putea arata in afara locului, de pilda spre un fisier cu parole), o teava sau un dispozitiv (citirea
-	s-ar putea bloca si ar tine firul listei) si pentru orice eroare."""
+	"""File next to the movie (.cuts, .meta) opened for reading only if it is a regular file; None
+	for a link (could point outside the place, e.g., to a password file), a pipe, or a device (reading
+	could block and hold the list thread) and for any error."""
 	import stat
 	try:
 		if os.path.islink(cale):
@@ -490,7 +536,7 @@ def _deschideObisnuit(cale):
 
 
 def _locDinCuts(cale):
-	"""Ultima pozitie (tipul 3) din <film>.cuts: perechi de 8 + 4 octeti big-endian, ca la inregistrari."""
+	"""Last position (type 3) from <film>.cuts: pairs of 8 + 4 big-endian bytes, like for recordings."""
 	f = _deschideObisnuit(cale + ".cuts")
 	if f is None:
 		return None
@@ -507,7 +553,7 @@ def _locDinCuts(cale):
 
 
 def _titluInregistrare(cale):
-	"""Titlul unei inregistrari din <inregistrare>.meta (al doilea rand), sau „”."""
+	"""Title of a recording from <recording>.meta (second row), or ""."""
 	f = _deschideObisnuit(cale + ".meta")
 	if f is None:
 		return ""
@@ -520,7 +566,7 @@ def _titluInregistrare(cale):
 
 
 def _decodare(D=None):
-	"""Components/HdsDecodare cand programul de decodare e pe receptor, altfel None (DECODAREA, sus)."""
+	"""Components/HdsDecodare when the decoding program is on the receiver, otherwise None (DECODING, above)."""
 	if D is None:
 		try:
 			from Components import HdsDecodare as D
@@ -533,8 +579,8 @@ def _decodare(D=None):
 
 
 def citesteLista(dosar, alfabetic=False, F=None, D=None):
-	"""Filmele si inregistrarile din dosar, cu marimea, data si locul unde s-a ramas. Citeste discul: ruleaza pe firul
-	listei (sau pe PC, in probe). None daca dosarul nu se poate citi."""
+	"""Movies and recordings from the folder, with size, date, and where it left off. Reads disk: runs on the list
+	thread (or on PC, in tests). None if the folder cannot be read."""
 	F = _f(F)
 	D = _decodare(D)
 	try:
@@ -558,8 +604,8 @@ def citesteLista(dosar, alfabetic=False, F=None, D=None):
 		candidati.append((st.st_mtime, nume, ext, cale, st))
 		if len(candidati) >= MAX_CANDIDATI:
 			break
-	# cele mai noi intai: intr-un dosar cu mai mult de MAX_FILME raman cele mai noi, nu cele venite primele din listdir
-	# (ordinea discului); .meta si .cuts se citesc numai pentru cele pastrate
+	# newest first: in a folder with more than MAX_FILME, the newest remain, not those that came first from
+	# listdir (disk order); .meta and .cuts are read only for those kept
 	candidati.sort(key=lambda x: -x[0])
 	intrari = []
 	for _mtime, nume, ext, cale, st in candidati[:MAX_FILME]:
@@ -596,7 +642,7 @@ def dateLista(cfg=None):
 
 
 def listaComanda(argumente, sesiune=None, cfg=None, M=None, centru=None, configfile=None):
-	"""Operatiile listei folosesc aceleasi setari si mutare ca ecranul receptorului."""
+	"""List operations use the same settings and move as the receiver screen."""
 	c = _config(cfg)
 	fa = argumente.get("fa", "")
 	locuri = locuriFilme(cfg)
@@ -655,9 +701,9 @@ def _alfabetic(cfg=None):
 
 
 class _FirLista(object):
-	"""Citirea listei pe un fir separat, cate una odata; cererile venite cat ea ruleaza primesc acelasi rezultat.
-	Rezultatul se preda firului enigma2 printr-un eTimer (40 ms); dupa TERMEN_LISTA_S raspunsul pleaca cu mesajul de
-	disc lent, iar firul isi termina lucrul singur."""
+	"""Reading the list on a separate thread, one by one; requests coming while it runs receive the same result. The
+	result is handed to thread enigma2 via a eTimer (40 ms); after TERMEN_LISTA_S the response leaves with the slow disk
+	message, and the thread finishes its work on its own."""
 
 	def __init__(self):
 		self.asteapta = []
@@ -712,17 +758,17 @@ class _FirLista(object):
 _firLista = _FirLista()
 
 
-# PORNIREA (/api/movies-start): orice film de sub locurile filmelor (locuriFilme: dosarele filmelor din setari,
-# dosarul implicit si dosarul de acum al listei de pe televizor), si din subdosarele lor, cu aceleasi paze ca dosarul
-# unei inregistrari puse din aplicatii (dirname la /api/timeradd, aplicatii_web.dosarCerut si _radacina): textul caii
-# absolut, fara „..”, fara caractere de control, cel mult MAX_CALE; calea REALA (dupa toate legaturile) sub calea reala
-# a unui loc, iar un loc care e chiar radacina („/”) nu se primeste; terminatia cunoscuta si la calea reala; un fisier
-# obisnuit. Inainte se primea numai un fisier direct din dosarul listei (proba de noapte 13-14.10: filmele din
-# /media/hdd/movie/filme-proba/ nu se puteau porni din web).
+# STARTING (/api/movies-start): any movie under the movie locations (locuriFilme: movie folders from settings,
+# default folder and the current folder of the list on the TV), and from their subfolders, with the same guards as the
+# folder of a recording placed from applications (dirname at /api/timeradd, aplicatii_web.dosarCerut and _root): absolute
+# path text, no "..", no control characters, at most MAX_CALE; REAL path (after all links) under the real path of a location,
+# and a location that is actually the root ("/") is not accepted; known extension also at the real path; a regular file.
+# Previously, only a file directly from the list folder was accepted (night test 13-14.10: movies from
+# /media/hdd/movie/filme-proba/ could not be started from web).
 
 def locuriFilme(cfg=None):
-	"""Locurile filmelor, cu „/” la coada, ca locurile inregistrarilor din aplicatii (temporizatoare_web._locuri):
-	config.movielist.videodirs, config.usage.default_path, plus dosarul de acum al listei de filme (dosarFilme)."""
+	"""Movie locations, with "/" at the end, like recording locations in applications (temporizatoare_web._locations):
+	config.movielist.videodirs, config.usage.default_path, plus the current folder of the movie list (dosarFilme)."""
 	c = _config(cfg)
 	try:
 		lista = list(c.movielist.videodirs.value or [])
@@ -744,8 +790,8 @@ def locuriFilme(cfg=None):
 
 
 def caleCeruta(text):
-	"""Calea unui film venita din cerere, verificata numai ca text (ca aplicatii_web.dosarCerut): absoluta, fara „..”,
-	fara \\x00 sau alte caractere de control, cel mult MAX_CALE. -> textul sau None."""
+	"""Path of a movie coming from a request, verified only as text (like aplicatii_web.dosarCerut): absolute, no "..",
+	no \\x00 or other control characters, at most MAX_CALE. -> its text or None."""
 	if not text or len(text) > MAX_CALE or any(ord(ch) < 0x20 or 0x7f <= ord(ch) <= 0x9f for ch in text):
 		return None
 	if not os.path.isabs(text) or ".." in text.replace("\\", "/").split("/"):
@@ -754,8 +800,8 @@ def caleCeruta(text):
 
 
 def filmSubLocuri(disc, locuri):
-	"""Calea pe disc a filmului: calea reala sub calea reala a unui loc (nu „/”), terminatia cunoscuta si la calea
-	reala, un fisier obisnuit (ca aplicatii_web._radacina si _deschideFlux). -> True / False."""
+	"""Disk path of the movie: real path under the real path of a location (not "/"), known extension also at the
+	real path, a regular file (like aplicatii_web._root and _openStream). -> True / False."""
 	real = os.path.realpath(disc)
 	ext = _extensie(os.path.basename(real))
 	if ext not in EXTENSII_FILME and ext != EXTENSIE_INREGISTRARE:
@@ -770,13 +816,13 @@ def filmSubLocuri(disc, locuri):
 
 
 def porneste(argumente, sesiune=None, cfg=None, deschide=None, F=None):
-	"""POST /api/movies-start: un film de sub locurile filmelor (PORNIREA, sus), pornit pe televizor. de_la=loc reia
-	de unde s-a ramas, de_la=inceput porneste de la inceput, fara ele intrebarea de pe televizor ramane cum e setata."""
+	"""POST /api/movies-start: a movie from under the movie locations (STARTING, above), started on the TV. de_la=location
+	resumes from where it left off, de_la=start starts from the beginning, without them the question on the TV remains as set."""
 	cale = caleCeruta(argumente.get("cale", ""))
 	ext = _extensie(cale or "")
 	bun = cale is not None and (ext in EXTENSII_FILME or ext == EXTENSIE_INREGISTRARE)
 	if bun:
-		# pentru Python calea trece prin octetii ei, pentru enigma2 (referinta) ramane textul UTF-8
+		# For Python, the path passes through its bytes; for enigma2 (reference), it remains UTF-8 text.
 		bun = filmSubLocuri(_caleDisc(cale), [_caleDisc(x) for x in locuriFilme(cfg)])
 	if not bun:
 		return {"result": False, "message": _t(TXT_FILM_LIPSA)}
@@ -793,7 +839,7 @@ def porneste(argumente, sesiune=None, cfg=None, deschide=None, F=None):
 def _referinta(cale):
 	from enigma import eServiceReference
 	if _extensie(cale) == EXTENSIE_INREGISTRARE:
-		# "%" si ":" codate: constructorul din text (service.cpp, decode) le citea drept %xx si sfarsitul caii (PCT0512A)
+		# "%" and ":" encoded: constructor from text (service.cpp, decode) read them as %xx and path end (PCT0512A)
 		return eServiceReference("1:0:0:0:0:0:0:0:0:0:" + cale.replace("%", "%25").replace(":", "%3a"))
 	return eServiceReference(TIP_FILM, 0, cale)
 
@@ -815,9 +861,9 @@ def _maiTarziu(ms, functie):
 
 
 def deschideFilmul(sesiune, cale, mod, dupaLista=False):
-	"""Pe televizor: in playerul de filme deschis, filmul se schimba; peste bara principala se deschide playerul; lista
-	de filme deschisa se inchide intai. Raspunsul la intrebarea de reluare (mod) ajunge in hdsPornireFilm, legat de cale.
-	(reusit, text)."""
+	"""On the TV: in the opened movie player, the movie changes; over the main bar, the player opens; the opened
+	movie list closes first. Response to the resume prompt (mode) reaches hdsPornireFilm, linked to path.
+	(success, text)."""
 	if sesiune is None:
 		return False, TXT_NU_MERGE
 	from Screens.InfoBar import InfoBar, MoviePlayer
@@ -832,8 +878,8 @@ def deschideFilmul(sesiune, cale, mod, dupaLista=False):
 		dialog.hdsPornireFilm = ales
 		dialog.movieSelected(ref)
 	elif isinstance(dialog, InfoBar):
-		# o inregistrare isi are semnele la pornire (intrebarea vine inainte ca open() sa se intoarca), un film dupa
-		# citirea lor pe firul lui: raspunsul sta pe clasa cat dureaza open(), apoi pe fereastra, daca nu l-a folosit
+		# A recording has its signs at startup (prompt comes before open() returns), a movie after reading them on
+		# its thread: response stays on the class as long as open() lasts, then on the window, if it didn't use it.
 		MoviePlayer.hdsPornireFilm = ales
 		try:
 			player = sesiune.open(MoviePlayer, ref)
@@ -855,7 +901,7 @@ def deschideFilmul(sesiune, cale, mod, dupaLista=False):
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token; numai cheile cunoscute."""
+	"""Request arguments as text: {key: text}, no token; only known keys."""
 	permise = set(x[0] for x in SETARI) | set(("fa", "secunde", "cale", "de_la", "destinatie", "confirmat", "ordine", "id", "channel", "tine"))
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
@@ -887,9 +933,9 @@ def softwareAlege(argumente, sesiune=None):
 
 
 def rute(baza, resource, sesiune=None, NOT_DONE_YET=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py; `sesiune`
-	e o functie care da sesiunea enigma2; cu NOT_DONE_YET (twisted.web.server) lista filmelor se citeste pe un fir si
-	raspunsul pleaca la sfarsit, fara el (probele de pe PC) pe loc."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py; `sesiune` is a
+	function that provides the enigma2 session; with NOT_DONE_YET (twisted.web.server) the movie list is read on a thread and
+	the response leaves at the end, without it (PC tests) on the spot."""
 
 	def _ses():
 		try:
@@ -898,7 +944,7 @@ def rute(baza, resource, sesiune=None, NOT_DONE_YET=None):
 			return None
 
 	class StareResource(baza):
-		"""GET /api/movies: numai citire."""
+		"""GET /api/movies: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -911,7 +957,7 @@ def rute(baza, resource, sesiune=None, NOT_DONE_YET=None):
 			return self._raspunde(request, softwareStare(_ses()))
 
 	class ListaResource(baza):
-		"""GET /api/movies-list: numai citire; discul se citeste pe firul listei."""
+		"""GET /api/movies-list: read-only; disk is read on the list thread."""
 
 		def render_GET(self, request):
 			try:
@@ -945,7 +991,7 @@ def rute(baza, resource, sesiune=None, NOT_DONE_YET=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class ComandaResource(_Schimba):
 		lucru = staticmethod(comanda)
@@ -963,7 +1009,7 @@ def rute(baza, resource, sesiune=None, NOT_DONE_YET=None):
 		lucru = staticmethod(softwareAlege)
 
 	class PaginaResource(resource.Resource):
-		"""GET /movies: pagina „Filmul de acum”."""
+		"""GET /movies: "Now Playing" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -983,7 +1029,7 @@ def rute(baza, resource, sesiune=None, NOT_DONE_YET=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /languages."""
+	"""Same gate as /languages."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -1001,8 +1047,8 @@ def pagina(request):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); modulul incarcat singur, fara pachet (probele de pe
-	PC), nu are meniul, deci ramane „Meniu”."""
+	"""Path from TV to screen (meniu_web.drumHtml); module loaded alone, without package (tests from PC),
+	has no menu, so it remains "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -1039,6 +1085,10 @@ PAGINA = """<!DOCTYPE html>
   .stare{color:var(--text-slab);font-size:.92rem;margin:0 0 10px;}
   .bara{height:10px;border-radius:5px;background:#0f1216;border:1px solid var(--bordura);overflow:hidden;margin:6px 0 4px;}
   .bara div{height:100%;width:0;background:var(--albastru);}
+  .bara{cursor:pointer;}
+  .bara.tinta div{background:var(--galben,#f5b83d);}
+  #tinta{border:1px solid var(--bordura);border-radius:8px;padding:10px 12px;margin:10px 0 0;}
+  #tinta b{font-size:1.4rem;}
   .timp{display:flex;justify-content:space-between;font-size:.9rem;color:var(--text-slab);}
   .butoane{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;}
   .butoane button{flex:1 1 auto;}
@@ -1083,8 +1133,11 @@ PAGINA = """<!DOCTYPE html>
       <div class="refuz ascuns" id="refuz"><div id="refuzText"></div><div class="tehnic" id="refuzTehnic"></div></div>
       <p class="nume" id="nume"></p>
       <p class="stare" id="stare"></p>
-      <div class="bara"><div id="progres"></div></div>
+      <div class="bara" id="baraFilm"><div id="progres"></div></div>
       <div class="timp"><span id="pozitie"></span><span id="lungime"></span></div>
+      <div id="tinta" class="ascuns"><b id="tintaLoc"></b> <span id="tintaViteza"></span>
+        <div class="butoane"><button type="button" class="verde" id="bMergi" data-fa="mergi"></button><button type="button" id="bRamai" data-fa="ramai"></button></div>
+      </div>
       <div class="butoane">
         <button type="button" data-fa="inapoi" id="bInapoi" title="Derulare înapoi, ca tasta &lt;&lt;">&lt;&lt; Înapoi</button>
         <button type="button" data-fa="salt" data-s="-60">−1 min</button>
@@ -1097,7 +1150,6 @@ PAGINA = """<!DOCTYPE html>
         <button type="button" data-fa="subtitrari">SUBT scurt</button>
         <button type="button" data-fa="subtitrari-lista">SUBT lung</button>
       </div>
-      <p class="nota ascuns" id="faraDerulare">Derularea rapidă nu merge la acest film (de exemplu la filmele de pe internet). Poți sări înainte sau înapoi cu butoanele de minute și secunde.</p>
       <div class="sari">
         <input type="text" id="la" inputmode="numeric" placeholder="Sari la, de exemplu 1:05:30" aria-label="Sari la">
         <button type="button" id="bLa">Sari</button>
@@ -1131,6 +1183,7 @@ var CFG = __CONFIG__;
 var DATE = null;
 var LISTA = null;
 var SCHIMBAT = false;
+var CEAS_TINTA = 0;
 function $(id){ return document.getElementById(id); }
 function el(tag, cls, text){ var e = document.createElement(tag); if(cls){ e.className = cls; } if(text !== undefined){ e.textContent = text; } return e; }
 function adresa(cale){
@@ -1168,12 +1221,16 @@ function arataFilm(f){
   $("stare").textContent = f.stare;
   $("pozitie").textContent = f.text_pozitie;
   $("lungime").textContent = f.text_lungime;
-  $("progres").style.width = (f.lungime && f.pozitie !== null) ? Math.min(100, Math.round(100 * f.pozitie / f.lungime)) + "%" : "0";
+  var t = f.tinta, loc = t ? t.loc : f.pozitie;
+  $("progres").style.width = (f.lungime && loc !== null) ? Math.min(100, Math.round(1000 * loc / f.lungime) / 10) + "%" : "0";
+  $("baraFilm").classList.toggle("tinta", !!t);
+  $("tinta").classList.toggle("ascuns", !t);
+  if(t){ $("tintaLoc").textContent = t.text; $("tintaViteza").textContent = t.viteza; $("bMergi").textContent = t.mergi; $("bRamai").textContent = t.ramai; }
+  clearTimeout(CEAS_TINTA); if(t){ CEAS_TINTA = setTimeout(function(){ citeste(false); }, 400); }
   $("bPauza").textContent = f.pauza ? "Redă" : "Pune pauză";
   Array.prototype.forEach.call(document.querySelectorAll("#film button, #film input"), function(b){ b.disabled = !!f.oprit; });
   $("bInainte").disabled = !f.derulare;
   $("bInapoi").disabled = !f.derulare;
-  $("faraDerulare").classList.toggle("ascuns", !!f.derulare || !!f.oprit);
   $("loc").textContent = f.text_loc ? ("Locul ținut minte pentru film: " + f.text_loc + ".") : "";
   var formate = [];
   if(f.imagine){ formate.push("imagine " + f.imagine); }
@@ -1301,6 +1358,11 @@ Array.prototype.forEach.call(document.querySelectorAll("button[data-fa]"), funct
     trimite("/api/movies-command", v, false, "mesaj");
   });
 });
+$("baraFilm").addEventListener("click", function(e){
+  var f = DATE && DATE.film, r = this.getBoundingClientRect();
+  if(!f || !f.lungime || f.oprit){ return; }
+  trimite("/api/movies-command", {fa: "la", secunde: String(Math.max(0, Math.min(f.lungime - 3, Math.round(f.lungime * (e.clientX - r.left) / r.width))))}, false, "mesaj");
+});
 $("bPauza").addEventListener("click", function(){
   trimite("/api/movies-command", {fa: (DATE && DATE.film && DATE.film.pauza) ? "redare" : "pauza"}, false, "mesaj");
 });
@@ -1346,9 +1408,9 @@ setInterval(function(){ citeste(false); software(); }, 2000);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 TEXTE_PAGINA = {
 	"html": (
 		N_("Filmul de acum"),
@@ -1362,8 +1424,6 @@ TEXTE_PAGINA = {
 		N_("Pune pauză"),
 		N_("+1 min"),
 		N_("Înainte &gt;&gt;"),
-		N_("Derularea rapidă nu merge la acest film (de exemplu la filmele de pe internet). Poți sări "
-			"înainte sau înapoi cu butoanele de minute și secunde."),
 		N_("Sari"),
 		N_("Filmele din dosar"),
 		N_("Aceleași filme ca în lista de filme de pe televizor."),
@@ -1419,10 +1479,10 @@ TEXTE_PAGINA["js"] += (
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

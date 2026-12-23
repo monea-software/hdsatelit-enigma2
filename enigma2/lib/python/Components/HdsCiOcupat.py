@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Gaseste procesul care tine slotul CI si il opreste numai la alegerea utilizatorului."""
+"""Finds the process holding the CI slot and stops it only at user choice."""
 import os
 import signal
 import threading
@@ -71,7 +71,7 @@ def query(slot):
 
 
 def stop_owner(slot, pid, stamp, proc='/proc', dev='/dev', kill=os.kill, pause=time.sleep):
-    """Identitatea si detinerea se verifica iar, ca un PID refolosit sa nu fie oprit."""
+    """Identity and ownership are re-verified, so a reused PID is not stopped."""
     if pid <= 1 or pid == os.getpid() or not stamp or identity(pid, proc) != stamp:
         return False
     if not any(row['pid'] == pid and row['start'] == stamp for row in owners(slot, proc, dev)):
@@ -85,7 +85,7 @@ def stop_owner(slot, pid, stamp, proc='/proc', dev='/dev', kill=os.kill, pause=t
 
 
 def recover(slot, pid, stamp, retry):
-    """Oprirea merge pe fir; redeschiderea slotului se face pe firul interfetei dupa eliberare."""
+    """Stopping runs on a thread; reopening the slot is done on the interface thread after release."""
     if slot in _RECOVERIES:
         return False
     from enigma import eTimer

@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""ABI62 privat, numai pentru modulul care il cere prin legaturile sale ELF."""
+"""Private ABI62, only for the module that requests it through its ELF links."""
 import os
 import re
 
@@ -20,7 +20,7 @@ def _media(nume):
 
 
 def plan(cale, eroare):
-    """Ordinea dependintelor private, fara incarcarea lor sau a pluginului."""
+    """Order of private dependencies, without loading them or the plugin."""
     if not isinstance(eroare, ImportError) or not isinstance(cale, str) or not os.path.isabs(cale):
         return None
     if not re.search(r'/Plugins/(?:Extensions|SystemPlugins)/[^/]+/(?:[^/]+/)*[^/]+\.so\Z', os.path.normpath(cale).replace('\\', '/')):
@@ -35,7 +35,7 @@ def plan(cale, eroare):
     necesare = [n for n in original[2] if _media(n)]
     if not necesare or set(necesare) - SONAME:
         return None
-    # Toate legaturile media sunt verificate inainte de prima incarcare.
+    # All media links are verified before the first load.
     ordine, vazute, active = [], set(), set()
     root = os.path.realpath(DOSAR)
 
@@ -65,7 +65,7 @@ def plan(cale, eroare):
 
 
 def completeaza(cale, eroare):
-    """O singura reluare a importului, cu SONAME reale, dupa verificarea intregului set."""
+    """A single import retry, with real SONAMEs, after verifying the entire set."""
     try:
         ordine = plan(cale, eroare)
         if not ordine:

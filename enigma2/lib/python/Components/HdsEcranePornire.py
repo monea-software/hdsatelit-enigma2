@@ -2,40 +2,40 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsEcranePornire.py: datele si comenzile ecranului de pornire (poza pusa de enigma2.sh cu showiframe
-# /usr/share/backdrop.mvi, inainte sa porneasca interfata). Aceeasi sursa pentru ecranul de pe televizor
-# (Screens/HdsEcranPornire.py) si pentru interfata web (HdsWebControl/ecran_pornire_web.py).
+# HdsEcranePornire.py: boot screen data and commands (picture set by enigma2.sh with showiframe
+# /usr/share/backdrop.mvi, before the interface starts). Same source for the TV screen
+# (Screens/HdsEcranPornire.py) and for the web interface (HdsWebControl/ecran_pornire_web.py).
 #
-# Galeria o instaleaza reteta hdsatelit-bootlogo in /usr/share/hdsatelit/ecrane-pornire/: cate un .mvi pentru fiecare
-# ecran (suplimentele vin din feed pe flash mic), feed.json cu numele pachetelor,
-# ecrane.json (grupele, ecranele, ecranul implicit si „inlocuiri”: ecranul scos din galerie -> cel care ii ia
-# locul) si mici/<id>.jpg, previzualizarile de 480x270. Pozele nu au niciun text: randul cu siturile si versiunea
-# imaginii se scrie pe OSD, peste poza, la pornire (Components/HdsSemnaturaPornire.py). La fel poza omului: se aduce
-# la 1920x1080 si se codeaza fara niciun rand scris in ea.
+# The gallery is installed by the hdsatelit-bootlogo recipe in /usr/share/hdsatelit/ecrane-pornire/: one .mvi for each screen
+# (supplements come from the feed on small flash), feed.json with package names,
+# ecrane.json (groups, screens, default screen and "replacements": screen removed from gallery -> the one taking
+# its place) and mici/<id>.jpg, previews of 480x270. Pictures have no text: the line with sites and image version is
+# written on OSD, over the picture, at boot (Components/HdsSemnaturaPornire.py). Same for the user's picture: it is brought
+# to 1920x1080 and encoded without any line written in it.
 #
-# Reguli:
-# 1. Octetii primiti din retea nu se scriu peste /usr/share/backdrop.mvi. Poza urcata se scrie intai in dosarul ei
-#    (/etc/enigma2/hdsatelit/ecrane-mele/), se converteste acolo, si abia fisierul .mvi rezultat se pune pe locul
-#    ecranului activ, prin scriere alaturi + os.replace (o pana de curent in mijloc lasa fisierul vechi intreg, nu
-#    unul pe jumatate, care ar opri receptorul la sigla).
-# 2. Niciun nume primit din retea nu intra intr-o cale. Se accepta doar identificatori din [a-z0-9-], iar calea
-#    construita e verificata la final cu os.path.realpath, sa stea chiar in dosarul ei.
-# 3. Memoria flash nu se umple: inainte de a primi o poza se verifica spatiul liber, se tin cel mult MAX_PROPRII
-#    ecrane proprii, iar poza sursa se pastreaza doar daca e mica.
-# 4. Punerea unui ecran nu reporneste interfata si nu atinge showiframe (vezi aplica() si nota de langa ea).
-# 5. Alegerea din galerie se pastreaza independent de opkg in ecrane-pastrate, langa setari. Reteta salveaza si
-#    alegerea versiunii vechi la prima migrare. verificaLaPornire() reface fundalul dupa o actualizare, fara retea.
-# 6. Ecranele din galerie se pot sterge, ca sa se elibereze loc (nu ecranul implicit, nici cel pus sau ales acum).
-#    Fisierele (.mvi si poza mica) se sterg de pe disc, iar id-ul se tine minte in ecrane-sterse.json, langa alegere:
-#    o actualizare a pachetului le aduce inapoi, iar verificaLaPornire() le sterge din nou. „Pune la loc” goleste
-#    lista; ecranele din feed redevin vizibile imediat si se descarca la alegere. Miniaturile lor si copiile
-#    pastrate ale alegerilor omului nu se sterg.
-# 7. Fara internet, alegerea unui supliment ramane in ecran-pornire-asteptare.json. Un fir separat reincearca la
-#    un minut si dupa repornire. Descarcarea nu tine zavorul comun al galeriei si nu blocheaza interfata.
+# Rules:
+# 1. Bytes received from network are not written over /usr/share/backdrop.mvi. Uploaded image is first written to its
+#    folder (/etc/enigma2/hdsatelit/ecrane-mele/), converted there, and only the resulting .mvi file is placed in the
+#    active screen location via write + os.replace (a power outage in the middle leaves the old file intact, not a
+#    half-written one that would stop the receiver at the logo).
+# 2. No name received from network enters a path. Only identifiers from [a-z0-9-] are accepted, and the constructed
+#    path is verified at the end with os.path.realpath to ensure it stays within its folder.
+# 3. Flash memory does not fill up: before receiving an image, free space is checked, at most MAX_PROPRII custom
+#    screens are kept, and the source image is kept only if small.
+# 4. Setting a screen does not restart the interface and does not touch showiframe (see aplica() and note next to it).
+# 5. Gallery selection is kept independently of opkg in ecrane-pastrate, next to settings. The recipe also saves the old
+#    version selection during the first migration. verificaLaPornire() restores the background after an update, without network.
+# 6. Gallery screens can be deleted to free up space (not the default screen, nor the one currently set or chosen).
+#    Files (.mvi and thumbnail) are deleted from disk, and the ID is remembered in ecrane-sterse.json, next to the
+#    selection: a package update brings them back, and verificaLaPornire() deletes them again. "Reset" clears the
+#    list; feed screens become visible immediately and are downloaded upon selection. Their thumbnails and
+#    kept copies of user choices are not deleted.
+# 7. Without internet, choosing a supplement remains in ecran-pornire-asteptare.json. A separate thread retries at one
+#    minute and after reboot. The download does not hold the gallery's common lock and does not block the interface.
 #
-# Numele grupelor si ale ecranelor: in ecrane.json in romana (si engleza, pentru cine citeste fisierul); pe televizor
-# se traduc in limba interfetei ca orice text (_t pe numele romanesc, NUME_GALERIE le arata lui xgettext), iar pagina
-# web, care e in romana, le ia romanesti.
+# Group and screen names: in ecrane.json in Romanian (and English, for those reading the file); on TV they are translated into
+# the interface language like any text (_t on the Romanian name, NUME_GALERIE shows them to xgettext), and the web page, which
+# is in Romanian, takes them as Romanian.
 
 from __future__ import absolute_import
 
@@ -49,7 +49,7 @@ import subprocess
 import threading
 import time
 
-# ------------------------------------------------------------------ locuri pe disc
+# ------------------------------------------------------------------ disk locations
 CALE_GALERIE = "/usr/share/hdsatelit/ecrane-pornire"
 CALE_GALERIE_MICI = CALE_GALERIE + "/mici"
 CALE_LISTA = CALE_GALERIE + "/ecrane.json"
@@ -57,26 +57,26 @@ CALE_ACTIV = "/usr/share/backdrop.mvi"
 CALE_PROPRII = "/etc/enigma2/hdsatelit/ecrane-mele"
 CALE_ALES = "/etc/enigma2/hdsatelit/ecran-pornire-ales.json"
 
-# ecranul pus de reteta ca /usr/share/backdrop.mvi, cand ecrane.json nu spune altul
+# screen set by recipe as /usr/share/backdrop.mvi, when ecrane.json does not specify another
 IMPLICIT = "grila"
 
-# ------------------------------------------------------------------ limite (si de ce atat)
-# Poza omului: 8 MB. O poza de telefon de 12 megapixeli in JPG are 3-6 MB, iar un PNG de 1920x1080 are 1,3-2,8 MB.
-# Mai mult n-are rost: imaginea se aduce oricum la 1920x1080, iar corpul cererii sta in memoria procesului enigma2
-# pana e citit intreg. Restul rutelor raman la 64 KB.
+# ------------------------------------------------------------------ limits (and why so much)
+# User picture: 8 MB. A phone picture of 12 megapixels in JPG is 3-6 MB, and a PNG of 1920x1080 is 1,3-2,8 MB. More is
+# pointless: the image is scaled to 1920x1080 anyway, and the request body stays in the enigma2 process memory until
+# fully read. The rest of the routes remain at 64 KB.
 MAX_POZA = 8 * 1024 * 1024
-# Sub atat nici nu are ce sa fie o poza adevarata (antetul singur e mai mare).
+# Below this, it cannot be a real image (the header alone is larger).
 MIN_POZA = 128
-# Bomba de decompresie: un PNG de 100 de octeti poate declara 60000x60000 si umple memoria decodorului. Latura maxima
-# acceptata; 10000 de puncte acopera orice aparat foto din comert.
+# Decompression bomb: a 100-byte PNG can declare 60000x60000 and fill decoder memory. Max supported
+# side; 10000 pixels covers any commercial camera.
 MAX_LATURA = 10000
-# Cate ecrane proprii se tin (memoria flash a receptorului e mica).
+# How many custom screens to keep (receiver flash memory is small).
 MAX_PROPRII = 6
-# Cate marcaje JPEG se citesc cel mult cautand marimea pozei (vezi masuraPoza).
+# Maximum JPEG markers read while searching for picture size (see masuraPoza).
 MAX_PASI_JPEG = 2000
-# Poza sursa se pastreaza (ca sa se poata reface ecranul) doar daca e sub atat.
+# Source image is kept (to be able to recreate the screen) only if below this.
 MAX_POZA_PASTRATA = 1024 * 1024
-# Sub atat spatiu liber nu se mai primeste nimic: un rootfs plin opreste receptorul cu totul, nu doar functia asta.
+# Below this free space, nothing is received: a full rootfs stops the receiver entirely, not just this function.
 MIN_SPATIU_LIBER = 20 * 1024 * 1024
 
 _ID_BUN = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
@@ -85,7 +85,7 @@ CONTRIBUTOR_ECHIPA = "echipa-hdsatelit"
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi pe PC."""
+	"""Translation enigma2 (_ function from builtins), or the text itself on PC."""
 	try:
 		return _(text)  # noqa: F821
 	except NameError:
@@ -93,12 +93,12 @@ def _t(text):
 
 
 def N_(text):
-	"""Marcheaza un text pentru xgettext (--keyword=N_) fara sa-l traduca acum."""
+	"""Mark a text for xgettext (--keyword=N_) without translating it now."""
 	return text
 
 
-# Numele romanesti ale grupelor si ecranelor din ecrane.json (reteta hdsatelit-bootlogo), ca xgettext sa le puna in
-# po/*.po; la afisare trec prin _t. O grupa sau un ecran nou in galerie se adauga si aici.
+# Romanian names of groups and screens from ecrane.json (hdsatelit-bootlogo recipe), so xgettext puts them in po/*.po;
+# when displayed they pass through _t. A new group or screen in the gallery is added here too.
 NUME_GALERIE = (
 	N_("Logo"), N_("Natură"), N_("Peisaje"), N_("Flori"), N_("Sărbători"), N_("Univers"), N_("Animale"),
 	N_("Picturi"),
@@ -111,12 +111,12 @@ NUME_GALERIE = (
 
 
 def _ro(d):
-	"""Numele romanesc al unei grupe sau al unui ecran din ecrane.json (id-ul daca lipseste)."""
+	"""Romanian name of a group or screen from ecrane.json (the ID if missing)."""
 	return d.get("ro") or d["id"]
 
 
 def _inLimba(d, limba):
-	"""Numele dintr-o limba scrisa in ecrane.json („ro”, „en”), altfel cel romanesc."""
+	"""Name from a language written in ecrane.json ("ro", "en"), otherwise the Romanian one."""
 	return d.get(limba) or _ro(d)
 
 
@@ -125,7 +125,7 @@ def _idBun(text):
 	return isinstance(text, str) and bool(_ID_BUN.match(text))
 
 
-# realpath-ul dosarelor noastre, o data pe dosar (lista() cere zeci de cai la fiecare desen al ecranului)
+# realpath of our folders, once per folder (lista() requests dozens of paths every time the screen is drawn)
 _RADACINI = {}
 
 
@@ -137,7 +137,7 @@ def _radacina(dosar):
 
 
 def _inDosar(dosar, nume):
-	"""Calea dosar/nume, dar numai daca dupa realpath chiar sta in dosar. Altfel None."""
+	"""Path folder/name, but only if after realpath it actually stays in the folder. Otherwise None."""
 	cale = os.path.join(dosar, nume)
 	try:
 		real = os.path.realpath(cale)
@@ -150,7 +150,7 @@ def _inDosar(dosar, nume):
 
 
 def caleEcran(sursa, id_ecran):
-	"""Fisierul .mvi al unui ecran, sau None daca sursa/id nu sunt bune ori fisierul nu exista."""
+	""".mvi file of a screen, or None if source/id are invalid or file does not exist."""
 	if sursa == "comunitate" and _galerieSigle is not None:
 		if not _galerieSigle._id(id_ecran):
 			return None
@@ -179,7 +179,7 @@ def _calePastrat(id_ecran):
 
 
 def _pachetFeed(id_ecran):
-	"""Numele vine numai din catalogul instalat de imagine, niciodata dintr-o cerere web."""
+	"""Name comes only from the catalog installed by the image, never from a web request."""
 	if not _idBun(id_ecran):
 		return None
 	try:
@@ -210,7 +210,7 @@ def _asteptareFeed():
 
 
 def _contextAlegere():
-	# Si galeria separata a comunitatii poate schimba fundalul in timpul descarcarii.
+	# The separate community gallery can also change the background during download.
 	sigla = _galerieSigle.status().get("roles", {}).get("backdrop") if _galerieSigle is not None else None
 	return {"alegere": _ales(), "sigla": sigla}
 
@@ -232,7 +232,7 @@ def _scrieAsteptareFeed(ident):
 
 
 def _instaleazaFeed(pachet):
-	# Instalatorul existent verifica semnaturile, baza, arhitectura, spatiul si lacatul opkg.
+	# Existing installer checks signatures, base, architecture, space, and opkg lock.
 	from Components import HdsLimbaRestaurare
 	return HdsLimbaRestaurare._instaleaza("/", [pachet], reinstaleaza=True)
 
@@ -253,7 +253,7 @@ def _reiaFeed():
 
 
 def _pornesteReluareFeed():
-	"""O singura asteptare in fundal, inclusiv dupa repornire; nu tine firul interfetei."""
+	"""A single background wait, including after reboot; does not hold the interface thread."""
 	global _FIR_FEED
 	if _FIR_FEED is not None and _FIR_FEED.is_alive():
 		return
@@ -269,8 +269,8 @@ def _pornesteReluareFeed():
 
 
 def caleMic(sursa, id_ecran):
-	"""Poza mica de previzualizare (JPG), sau None. La ecranele proprii, daca previzualizarea facuta pe receptor
-	lipseste, se intoarce poza sursa pastrata (tot o poza adevarata)."""
+	"""Preview thumbnail (JPG), or None. For custom screens, if the thumbnail made on the receiver is
+	missing, the kept source image is returned (also a real image)."""
 	if sursa == "comunitate" and _galerieSigle is not None:
 		return _galerieSigle.localPreview(id_ecran)
 	if sursa not in SURSE or not _idBun(id_ecran):
@@ -286,7 +286,7 @@ def caleMic(sursa, id_ecran):
 
 
 def tipulPozei(cale):
-	"""Tipul MIME al unei previzualizari, citit din primii octeti (nu dupa extensie)."""
+	"""MIME type of a preview, read from the first bytes (not by extension)."""
 	try:
 		with open(cale, "rb") as f:
 			inceput = f.read(8)
@@ -300,9 +300,9 @@ def tipulPozei(cale):
 	return None
 
 
-# ------------------------------------------------------------------ lista ecranelor
+# ------------------------------------------------------------------ list of screens
 def _citesteDate():
-	"""ecrane.json intreg, cu campurile verificate: {"grupe", "ecrane", "implicit", "inlocuiri"}."""
+	"""Entire ecrane.json, with verified fields: {"grupe", "ecrane", "implicit", "inlocuiri"}."""
 	gol = {"grupe": [], "ecrane": [], "implicit": IMPLICIT, "inlocuiri": {}}
 	try:
 		with open(CALE_LISTA, "r", encoding="utf-8") as f:
@@ -331,14 +331,14 @@ def _citesteLista():
 
 
 def implicit():
-	"""Ecranul pus de reteta, „Ecranul din fabrică” (grila, daca ecrane.json nu spune altul). Citeste numai lista, nu
-	cauta ecranul pus acum."""
+	"""Screen set by recipe, "Factory screen" (grid, if ecrane.json does not say otherwise). Reads only the list, does not search for
+	the currently set screen."""
 	return _citesteDate()["implicit"]
 
 
 def _amprenta(cale):
-	"""Marimea si un rezumat ieftin al fisierului, ca sa stim care ecran e cel activ fara sa citim toata galeria.
-	Nu e criptografie: doar ca sa recunoastem acelasi fisier."""
+	"""Size and a cheap summary of the file, so we know which screen is active without reading the whole gallery.
+	Not cryptography: just to recognize the same file."""
 	try:
 		marime = os.path.getsize(cale)
 		with open(cale, "rb") as f:
@@ -373,7 +373,7 @@ def _ales():
 def _scrieAles(sursa, id_ecran):
 	a = _ales()
 	if a is not None and a["sursa"] == sursa and a["id"] == id_ecran:
-		return  # aceeasi alegere: nimic de scris pe flash
+		return  # same choice: nothing to write to flash
 	try:
 		os.makedirs(os.path.dirname(CALE_ALES), exist_ok=True)
 		nou = CALE_ALES + ".nou"
@@ -386,18 +386,18 @@ def _scrieAles(sursa, id_ecran):
 				pass
 		os.replace(nou, CALE_ALES)
 	except OSError:
-		pass  # alegerea tot s-a aplicat; doar nu o putem tine minte
+		pass  # choice was still applied; we just can't remember it
 
 
-# ------------------------------------------------------------------ ecranele sterse din galerie
+# ------------------------------------------------------------------ screens deleted from gallery
 def _caleSterse():
-	"""ecrane-sterse.json, in acelasi dosar cu alegerea (/etc/enigma2/hdsatelit): trece si prin actualizari si prin
-	copia setarilor facuta la scrierea imaginii."""
+	"""ecrane-sterse.json, in the same folder as the choice (/etc/enigma2/hdsatelit): passes through both updates and
+	the settings copy made during image writing."""
 	return os.path.join(os.path.dirname(CALE_ALES), "ecrane-sterse.json")
 
 
 def sterse():
-	"""Id-urile ecranelor din galerie sterse de om, in ordinea stergerii."""
+	"""IDs of gallery screens deleted by the user, in order of deletion."""
 	try:
 		with open(_caleSterse(), "r", encoding="utf-8") as f:
 			date = json.load(f)
@@ -436,14 +436,14 @@ def _scrieSterse(ids):
 
 
 def _stergeFisiereleGaleriei(id_ecran):
-	"""Sterge .mvi si poza mica ale unui ecran din galerie. Intoarce cati octeti s-au eliberat."""
+	"""Deletes .mvi and thumbnail of a gallery screen. Returns how many bytes were freed."""
 	ales = _ales()
 	if ales and ales["sursa"] == "galerie" and ales["id"] == id_ecran:
 		return 0
 	eliberat = 0
 	for dosar, nume in ((CALE_GALERIE, id_ecran + ".mvi"), (CALE_GALERIE_MICI, id_ecran + ".jpg")):
 		if dosar == CALE_GALERIE_MICI and _pachetFeed(id_ecran):
-			continue  # miniatura ramane disponibila pentru alegerea din feed
+			continue  # thumbnail remains available for selection from the feed
 		cale = _inDosar(dosar, nume)
 		if cale and os.path.isfile(cale):
 			try:
@@ -456,7 +456,7 @@ def _stergeFisiereleGaleriei(id_ecran):
 
 
 def _refuzStergereGalerie(id_ecran, date=None):
-	"""De ce nu se poate sterge ecranul din galerie, sau None daca se poate."""
+	"""Why the gallery screen cannot be deleted, or None if it can."""
 	if date is None:
 		date = _citesteDate()
 	if id_ecran == date["implicit"]:
@@ -471,8 +471,8 @@ def _refuzStergereGalerie(id_ecran, date=None):
 
 
 def laLoc():
-	"""„Pune la loc ecranele șterse”: uita lista. Ce e inca pe disc se vede indata; restul revine cu urmatoarea
-	actualizare a pachetului galeriei. Intoarce (bun, mesaj)."""
+	""""Reset deleted screens": forgets the list. What is still on disk is seen immediately; the rest returns with
+	the next gallery package update. Returns (success, message)."""
 	ids = sterse()
 	if not ids:
 		return False, _t("Nu ai șters niciun ecran din galerie.")
@@ -487,8 +487,8 @@ def laLoc():
 
 
 def activ():
-	"""Ce ecran e pus acum, dupa FISIERUL de pe disc, nu doar dupa insemnare: o actualizare de pachet poate inlocui
-	backdrop.mvi pe sub noi. Intoarce {'sursa','id'} sau None."""
+	"""Which screen is currently set, by FILE on disk, not just by record: a package update can replace
+	backdrop.mvi under us. Returns {'sursa','id'} or None."""
 	if _galerieSigle is not None and _galerieSigle.managesBackdrop():
 		i = _galerieSigle.status().get("roles", {}).get("backdrop")
 		if not i:
@@ -501,17 +501,17 @@ def activ():
 		return {"sursa": "comunitate", "id": i["id"]}
 	a = _ales()
 	if a is None:
-		# omul n-a ales niciodata: e pus ecranul implicit din pachet, daca fisierul activ chiar e el
-		implicit = _citesteDate()["implicit"]
-		cale = caleEcran("galerie", implicit)
+		# user never chose: default screen from package is set, if the active file is indeed it
+		din_fabrica = implicit()      # a local named `implicit` hid the function from the whole of activ()
+		cale = caleEcran("galerie", din_fabrica)
 		if cale is not None and _amprenta(cale) == _amprenta(CALE_ACTIV):
-			return {"sursa": "galerie", "id": implicit}
+			return {"sursa": "galerie", "id": din_fabrica}
 		return None
 	cale = caleEcran(a["sursa"], a["id"])
 	if cale is None:
 		return None
 	if _amprenta(cale) != _amprenta(CALE_ACTIV):
-		return None  # cineva sau ceva a schimbat ecranul activ: nu spunem „pus acum” despre altul
+		return None  # someone or something changed the active screen: we don't call it "currently set" about another
 	return {"sursa": a["sursa"], "id": a["id"]}
 
 
@@ -521,7 +521,7 @@ def _numeFrumos(id_ecran):
 
 
 def proprii():
-	"""Ecranele facute din pozele omului, cel mai nou primul."""
+	"""Screens made from user images, newest first."""
 	rezultat = []
 	try:
 		nume_fisiere = sorted(os.listdir(CALE_PROPRII))
@@ -551,8 +551,8 @@ def proprii():
 
 
 def contextPrivat():
-	"""Pe firul interfetei: dovada receptorului pentru siglele private ale omului (HdsGalerieSigle.contextPrivat), sau
-	None. Se da mai departe lui lista(comunitate=True, privat=...) pe firul de lucru."""
+	"""On interface thread: receiver proof for user's private logos (HdsGalerieSigle.contextPrivat), or
+	None. Passed to lista(comunitate=True, privat=...) on the worker thread."""
 	if _galerieSigle is None:
 		return None
 	try:
@@ -562,8 +562,8 @@ def contextPrivat():
 
 
 def _autorEcran(e):
-	"""Autorul ecranului din fabrica: echipa, sau omul care ni l-a dat (campurile autor / autor_id din ecrane.json, cu
-	numele lui pe ecran, ca la ecranele din comunitate; 11.12.2026, oktus)."""
+	"""Author of the factory screen: team, or the person who gave it to us (author / autor_id fields in ecrane.json,
+	with their name on screen, like community screens; 11.12.2026, oktus)."""
 	nume = e.get("autor")
 	ident = e.get("autor_id")
 	if isinstance(nume, str) and nume.strip() and isinstance(ident, str) and _idBun(ident.lower()):
@@ -572,12 +572,12 @@ def _autorEcran(e):
 
 
 def lista(limba=None, comunitate=False, rezolutie="1920x1080", contributor=None, privat=None):
-	"""Tot ce trebuie ca sa se deseneze ecranul si pagina: grupele care au macar un ecran (o grupa ramasa goala nu
-	se arata), ecranele din galerie (fara cele sterse de om), ecranele proprii, ecranul implicit si care e pus acum.
-	limba=None: numele in limba interfetei (ecranul de pe televizor); „ro”: numele romanesti (pagina web, care e in
-	romana); alt cod: numele din ecrane.json in acea limba, daca il are."""
+	"""Everything needed to draw the screen and page: groups that have at least one screen (an empty group is not
+	shown), gallery screens (excluding those deleted by user), custom screens, default screen, and which one is currently
+	set. limba=None: name in interface language (TV screen); "ro": Romanian names (web page, which is in Romanian);
+	other code: name from ecrane.json in that language, if available."""
 	sigle, nota = _listaComunitate(comunitate, rezolutie, contributor, privat)
-	# un ecran din fabrica luat din galerie (galerie_id) nu apare a doua oara la comunitate
+	# a factory screen taken from the gallery (galerie_id) does not appear a second time in community
 	din_fabrica = set(e.get("galerie_id") for e in _citesteDate()["ecrane"] if e.get("galerie_id"))
 	sigle = [s for s in sigle if s["id"] not in din_fabrica]
 	numere = _galerieSigle.stats(online=comunitate) if _galerieSigle is not None else None
@@ -593,10 +593,10 @@ def lista(limba=None, comunitate=False, rezolutie="1920x1080", contributor=None,
 	iesire = []
 	for e in date["ecrane"]:
 		if e["id"] in date_sterse and e["id"] != date["implicit"] and not folosit("galerie", e["id"]):
-			continue  # sters de om; fisierul poate fi inca pe disc pana la verificarea de la pornire
+			continue  # deleted by user; file may still be on disk until boot verification
 		if caleEcran("galerie", e["id"]) is None and not _pachetFeed(e["id"]):
-			continue  # scris in lista, dar fisierul nu e instalat: nu-l aratam
-		# Keep local storage independent of authorship, including older catalogs.
+			continue  # Listed but file not installed: not shown Keep local
+		# storage independent of authorship, including older catalogs.
 		autor = _autorEcran(e)
 		iesire.append({
 			"id": e["id"],
@@ -606,7 +606,7 @@ def lista(limba=None, comunitate=False, rezolutie="1920x1080", contributor=None,
 			"grup": e.get("grup", ""),
 			"are_poza": caleMic("galerie", e["id"]) is not None,
 			"de_descarcat": caleEcran("galerie", e["id"]) is None,
-			# se poate sterge: nu ecranul din fabrica, nici cel pus sau ales acum (vezi sterge())
+			# can be deleted: not the factory screen, nor the one currently set or chosen (see sterge())
 			"se_sterge": e["id"] != date["implicit"] and not folosit("galerie", e["id"]),
 		})
 		if autor["id"] != CONTRIBUTOR_ECHIPA or e.get("galerie_id"):
@@ -616,7 +616,7 @@ def lista(limba=None, comunitate=False, rezolutie="1920x1080", contributor=None,
 	stiute = {"comunitate"} | set(g["id"] for g in date["grupe"])
 	for e in iesire:
 		if e["grup"] not in stiute:
-			e["grup"] = "altele"      # grupa lipsa din lista: ecranul nu dispare, sta la „Altele”
+			e["grup"] = "altele"      # missing group from list: screen does not disappear, stays in "Others"
 	cu_ecrane = set(e["grup"] for e in iesire)
 	iesire_grupe = [{"id": g["id"], "nume": _t(_ro(g)) if limba is None else _inLimba(g, limba)}
 		for g in date["grupe"] if g["id"] in cu_ecrane and g["id"] != "comunitate"]
@@ -643,7 +643,7 @@ def lista(limba=None, comunitate=False, rezolutie="1920x1080", contributor=None,
 				alegeri[om["id"]] = dict(om, sigle=0)
 			alegeri[om["id"]]["sigle"] += 1
 	if contributori is not None:
-		# Numarul serverului include si siglele mai vechi decat lista generala.
+		# Server number also includes logos older than the general list.
 		for om in contributori:
 			alegeri[om["id"]] = {k: om[k] for k in ("id", "nume", "sigle")}
 	return {
@@ -668,7 +668,7 @@ def lista(limba=None, comunitate=False, rezolutie="1920x1080", contributor=None,
 
 
 def ordoneaza(ecrane, ordine="implicit", contributor=None):
-	"""Egalitatile pastreaza ordinea listei implicite."""
+	"""Equalities preserve the order of the default list."""
 	if contributor:
 		ecrane = [e for e in ecrane if (e.get("contributor") or {}).get("id") == contributor]
 	if ordine not in ("likes", "downloads"):
@@ -682,7 +682,7 @@ def etichetaNumere(ecran):
 	return _t("Aprecieri: %(likes)d | Descărcări: %(downloads)d") % ecran
 
 
-# motivul scurt al unei sigle private, pe televizor si in web (codul vine de la galerie: items.motiv_privat)
+# short reason for a private logo, on TV and web (code comes from gallery: items.motiv_privat)
 MOTIV_PRIVAT = {
 	"marca": N_("are sigla altei firme"),
 	"internet": N_("poza există pe alte site-uri"),
@@ -691,15 +691,15 @@ MOTIV_PRIVAT = {
 
 
 def motivPrivat(ecran):
-	"""Motivul scurt, tradus, al unei sigle private; "" pentru celelalte."""
+	"""Short reason, translated, for a private logo; "" for others."""
 	if not ecran.get("privata"):
 		return ""
 	return _t(MOTIV_PRIVAT.get(ecran.get("motiv"), MOTIV_PRIVAT["echipa"]))
 
 
 def _listaComunitate(actualizeaza, rezolutie, contributor=None, privat=None):
-	"""Reteaua se citeste numai la cererea firului de lucru. Siglele private ale omului (08.11.2026) vin numai cu
-	privat (contextPrivat, citit pe firul interfetei) si numai pe un receptor legat de contul lui."""
+	"""Network is read only at the request of the worker thread. User's private logos (08.11.2026) come only with
+	private (contextPrivat, read on interface thread) and only on a receiver linked to their account."""
 	if _galerieSigle is None:
 		return [], _t("Siglele comunității apar când există rețea.")
 	M = _galerieSigle
@@ -721,9 +721,9 @@ def _listaComunitate(actualizeaza, rezolutie, contributor=None, privat=None):
 	try:
 		for i in M.downloaded():
 			if i["role"] == "backdrop" and i["resolution"] == rezolutie and M.localPath(i):
-				# Catalogul actual are numele contului la zi, inclusiv pentru copii vechi.
+				# Current catalog has the account name up to date, including for old copies.
 				om = (rez.get(i["id"]) or {}).get("contributor") or M._contributor(i.get("contributor"))
-				# privata: dupa lista de acum (aprobata intre timp = publica), altfel dupa ce s-a tinut minte la descarcare
+				# private: by current list (approved in the meantime = public), otherwise by what was remembered at download
 				acum = rez.get(i["id"])
 				privata = acum.get("privata", False) if acum is not None else i.get("privata") is True
 				motiv = acum.get("motiv") if acum is not None else i.get("motiv")
@@ -747,16 +747,16 @@ def _listaComunitate(actualizeaza, rezolutie, contributor=None, privat=None):
 
 
 def previzualizareComunitate(id_ecran):
-	"""Se cheama numai pe un fir de lucru, ca descarcarea siglei."""
+	"""Called only on a worker thread, like logo download."""
 	if _galerieSigle is None:
 		return {"ok": False}
 	return _galerieSigle.preview(id_ecran)
 
 
 def inlocuitor(id_ecran, date=None):
-	"""Ecranul din galerie care ia locul lui id_ecran cand acesta nu mai e instalat (sau l-a sters omul): cel din
-	„inlocuiri”, apoi primul din aceeasi grupa, apoi ecranul implicit. Intoarce un id care exista, sau None daca galeria
-	lipseste."""
+	"""Gallery screen that takes the place of id_ecran when it is no longer installed (or user deleted it): the one from
+	"replacements", then the first in the same group, then the default screen. Returns an existing ID, or None if gallery is
+	missing."""
 	if date is None:
 		date = _citesteDate()
 	fara = set(sterse()) - set([date["implicit"]])
@@ -767,7 +767,7 @@ def inlocuitor(id_ecran, date=None):
 	nou = date["inlocuiri"].get(id_ecran)
 	if nou in ids:
 		return nou
-	# grupa ecranului cerut; daca el nu mai e in lista, grupa ecranului care ii lua locul (sters si el de om)
+	# group of the requested screen; if it is no longer in the list, group of the screen that took its place (also deleted by user)
 	grup = None
 	for cautat in (id_ecran, nou):
 		for e in date["ecrane"]:
@@ -783,35 +783,35 @@ def inlocuitor(id_ecran, date=None):
 	return ids[0] if ids else None
 
 
-# ------------------------------------------------------------------ punerea ecranului
-# Un singur zavor pentru tot ce pune un ecran de pornire: ecranul de pe televizor, interfata web, firul de conversie
-# al unei poze urcate si verificarea de la pornire pot cere punerea in acelasi timp; fara zavor iesea un backdrop.mvi
-# amestecat din doua fisiere.
+# ------------------------------------------------------------------ setting the screen
+# A single lock for everything that sets a boot screen: the TV screen, web interface, the conversion thread of an
+# uploaded picture, and the boot check can request setting at the same time; without the lock, a mixed backdrop.mvi
+# would result from two files.
 try:
 	from Components import HdsGalerieSigle as _galerieSigle
 except ImportError:
 	_galerieSigle = None
 _ZAVOR_PUNERE = _galerieSigle.LOCK if _galerieSigle is not None else threading.RLock()
 
-# Un cadru I MPEG-2 incepe cu antetul de secventa 00 00 01 B3. Ecranele noastre au zeci de KB; sub 4 KB nu poate fi
-# un ecran intreg de 1920x1080.
+# An MPEG-2 I-frame starts with sequence header 00 00 01 B3. Our screens are tens of KB; below 4 KB it cannot
+# be a full 1920x1080 screen.
 _INCEPUT_MPEG2 = b"\x00\x00\x01\xb3"
 _MARIME_MINIMA = 4096
 
-# PUNEREA NU FACE NIMIC CAT MERGE INTERFATA, IN AFARA DE SCRIEREA FISIERULUI: nu reporneste enigma2, nu cheama si nu
-# opreste showiframe (pe u5/u4 el tine HDMI-ul si demux-ul; il porneste enigma2.sh cu backdrop.mvi NUMAI inainte de
-# enigma2 si il opreste NUMAI dupa ce enigma2 a iesit, iar el nu tine fisierul deschis), nu scrie in partitia logo.
-# Drumul: fisier temporar langa tinta, fsync, citit inapoi si comparat cu ecranul ales (marime si sha256), abia apoi
-# os.replace si fsync pe dosar. Ecranul nou se vede la urmatoarea pornire a receptorului. Lucrul se face pe un fir
-# separat, si din ecranul de pe televizor, si din web: firul enigma2 nu asteapta dupa memoria flash.
+# SETTING DOES NOTHING WHILE INTERFACE IS RUNNING, EXCEPT WRITING THE FILE: does not restart enigma2, does not call
+# or stop showiframe (on u5/u4 it holds HDMI and demux; enigma2.sh starts it with backdrop.mvi ONLY before enigma2
+# and stops it ONLY after enigma2 has exited, and it does not keep the file open), does not write to the logo
+# partition. Path: temporary file next to target, fsync, read back and compared with chosen screen (size and
+# sha256), only then os.replace and fsync on folder. New screen is seen at next receiver boot. Work is done on
+# a separate thread, both from TV screen and web: enigma2 thread does not wait for flash memory.
 
 
 class EroarePunere(OSError):
-	"""Copia ecranului nu a iesit identica cu fisierul ales (nu se pune nimic)."""
+	"""Screen copy was not identical to the chosen file (nothing is set)."""
 
 
 def _pareEcranBun(cale):
-	"""Fisierul chiar e un ecran de pornire? (marime cu sens si antet de secventa MPEG-2)"""
+	"""Is the file actually a boot screen? (sensible size and MPEG-2 sequence header)"""
 	try:
 		if os.path.getsize(cale) < _MARIME_MINIMA:
 			return False
@@ -822,7 +822,7 @@ def _pareEcranBun(cale):
 
 
 def _rezumat(cale):
-	"""sha256 al intregului fisier (ecranele au sute de KB: se citeste in bucati)."""
+	"""sha256 of the entire file (screens are hundreds of KB: read in chunks)."""
 	h = hashlib.sha256()
 	with open(cale, "rb") as f:
 		while True:
@@ -834,7 +834,7 @@ def _rezumat(cale):
 
 
 def _fsyncDosar(dosar):
-	"""Numele nou (dupa os.replace) ajunge pe flash abia cu fsync pe dosar. Unde nu se poate (Windows), nimic."""
+	"""New name (after os.replace) reaches flash only with fsync on folder. Where not possible (Windows), nothing."""
 	try:
 		fd = os.open(dosar or ".", os.O_RDONLY)
 	except (OSError, AttributeError):
@@ -848,9 +848,9 @@ def _fsyncDosar(dosar):
 
 
 def _curataRamase(tinta):
-	"""Sterge fisierele temporare ramase de la o punere intrerupta (cadere de curent intre copiere si mutare): numai
-	cele cu forma noastra, <tinta>.<pid>.<fir>.nou. Se cheama sub _ZAVOR_PUNERE, deci nu atinge o punere in curs din
-	acest proces."""
+	"""Deletes temporary files left from an interrupted setting (power failure between copy and move): only those with
+	our format, <target>.<pid>.<thread>.nou. Called under _ZAVOR_PUNERE, so it does not touch a setting in progress from
+	this process."""
 	dosar, nume = os.path.split(tinta)
 	tipar = re.compile(r"^%s\.[0-9]+\.[0-9]+\.nou$" % re.escape(nume))
 	try:
@@ -869,9 +869,9 @@ def _curataRamase(tinta):
 
 
 def _copiazaAtomic(sursa, tinta):
-	"""sursa -> tinta: temporar langa tinta, fsync, verificare (marime si sha256 egale cu sursa), os.replace, fsync pe
-	dosar. La orice esec temporarul se sterge, tinta ramane cum era si se arunca OSError (EroarePunere la verificare)."""
-	# nume temporar unic: doua puneri deodata nu mai scriu in acelasi fisier
+	"""source -> target: temporary next to target, fsync, verification (size and sha256 equal to source), os.replace, fsync on
+	folder. On any failure, temporary is deleted, target remains as it was and OSError (EroarePunere at verification) is raised."""
+	# unique temporary name: two settings at once do not write to the same file
 	nou = "%s.%d.%d.nou" % (tinta, os.getpid(), threading.current_thread().ident or 0)
 	try:
 		asteptat = _rezumat(sursa)
@@ -895,7 +895,7 @@ def _copiazaAtomic(sursa, tinta):
 
 
 def aplica(sursa, id_ecran, rezolutie="1920x1080", anunta=True):
-	# Pornirea tine deja zavorul fisierelor; nu asteapta dupa o descarcare in curs.
+	# Startup already holds the file lock; does not wait for a download in progress.
 	if not anunta:
 		return _aplica(sursa, id_ecran, rezolutie, anunta)
 	with _ZAVOR_CERERI:
@@ -909,9 +909,9 @@ def aplica(sursa, id_ecran, rezolutie="1920x1080", anunta=True):
 
 
 def _aplica(sursa, id_ecran, rezolutie="1920x1080", anunta=True):
-	"""Pune ecranul ales pe locul ecranului activ. Intoarce (bun, mesaj). Numai scrie fisierul (vezi sus): nu reporneste
-	interfata si nu atinge showiframe; ecranul se vede la urmatoarea pornire. Se cheama de pe un fir separat (ecranul
-	de pe televizor si web-ul), nu de pe firul enigma2."""
+	"""Sets the chosen screen to the active screen location. Returns (success, message). Only writes the file (see above):
+	does not restart interface and does not touch showiframe; screen is seen at next boot. Called from a separate
+	thread (TV screen and web), not from enigma2 thread."""
 	if sursa == "comunitate" and _galerieSigle is not None:
 		r = _galerieSigle.install(id_ecran, "backdrop", rezolutie)
 		if r.get("ok"):
@@ -941,8 +941,8 @@ def _aplica(sursa, id_ecran, rezolutie="1920x1080", anunta=True):
 	if cale is None:
 		return False, _t("Ecranul cerut nu există.")
 	if not _pareEcranBun(cale):
-		# un ecran ramas pe jumatate (cadere de curent la conversie, copiere intrerupta) NU ajunge ecran de pornire:
-		# receptorul ar porni fara imagine
+		# a screen left half-written (power failure during conversion, interrupted copy) DOES NOT become a boot screen:
+		# receiver would boot without image
 		return False, _t("Fișierul acelui ecran nu este întreg. Alege altul sau pune-l din nou.")
 	with _ZAVOR_PUNERE:
 		if context_descarcare is not None and context_descarcare != _contextAlegere():
@@ -979,7 +979,7 @@ def _aplica(sursa, id_ecran, rezolutie="1920x1080", anunta=True):
 		except OSError:
 			deja = False
 		if not deja:
-			# acelasi ecran pus din nou nu mai scrie nimic pe flash
+			# same screen set again writes nothing to flash
 			try:
 				_copiazaAtomic(cale, CALE_ACTIV)
 			except OSError as eroare:
@@ -991,11 +991,11 @@ def _aplica(sursa, id_ecran, rezolutie="1920x1080", anunta=True):
 
 
 def _verificaLocala():
-	"""Pune din nou ecranul ales, daca fisierul activ nu mai e el (actualizarea pachetului a pus la loc ecranul
-	implicit) sau daca ecranul ales a fost scos din galerie (atunci pe cel care ii ia locul). Intoarce
-	(ce s-a facut, sursa, id) pentru jurnal; nimic nu se scrie cand ecranul pus e deja cel bun."""
-	# ecranele sterse de om si aduse inapoi de o actualizare a pachetului se sterg din nou (fara cel implicit si fara
-	# cel ales, care nu se pot sterge oricum)
+	"""Sets the chosen screen again, if the active file is no longer it (package update replaced default screen) or
+	if the chosen screen was removed from gallery (then the one that takes its place). Returns (what was
+	done, source, id) for log; nothing is written when the set screen is already the right one."""
+	# screens deleted by user and brought back by a package update are deleted again (except default and chosen
+	# ones, which cannot be deleted anyway)
 	a = _ales()
 	implicit_ = implicit()
 	for id_sters in sterse():
@@ -1003,13 +1003,13 @@ def _verificaLocala():
 			if _stergeFisiereleGaleriei(id_sters):
 				print("[HdsEcranePornire] la pornire: sters din nou galerie/%s" % id_sters)
 	if a is None:
-		return "nimic", None, None       # omul n-a ales niciodata: ramane ecranul implicit din pachet
+		return "nimic", None, None       # user never chose: default screen from package remains
 	sursa, id_ecran = a["sursa"], a["id"]
 	if caleEcran(sursa, id_ecran) is None:
 		if sursa == "galerie":
 			nou = inlocuitor(id_ecran)
 		else:
-			nou = _citesteDate()["implicit"]    # poza proprie stearsa de pe disc: ecranul implicit
+			nou = _citesteDate()["implicit"]    # custom image deleted from disk: default screen
 		if nou is None or caleEcran("galerie", nou) is None:
 			return "fara-galerie", sursa, id_ecran
 		bun, _mesaj = aplica("galerie", nou, anunta=False)
@@ -1021,7 +1021,7 @@ def _verificaLocala():
 
 
 def _verifica():
-	# Zavorul comun inchide fereastra dintre verificare si copierea de la pornire.
+	# Common lock closes the window between verification and copy at boot.
 	with _ZAVOR_PUNERE:
 		if _galerieSigle is not None:
 			try:
@@ -1035,8 +1035,8 @@ def _verifica():
 
 
 def verificaLaPornire():
-	"""Chemata o data la pornirea interfetei: _verifica() pe un fir separat (citirea si, rar, scrierea pe flash nu tin
-	firul enigma2). Nu arunca: pornirea receptorului nu depinde de ea."""
+	"""Called once at interface startup: _verifica() on a separate thread (reading and, rarely, writing to flash do not hold the
+	enigma2 thread). Does not raise: receiver boot does not depend on it."""
 	def fir():
 		try:
 			ce, sursa, id_ecran = _verifica()
@@ -1053,8 +1053,8 @@ def verificaLaPornire():
 
 
 def sterge(id_ecran, sursa=None):
-	"""Sterge un ecran propriu sau unul din galerie. Fara sursa: poza proprie cu acest id, daca exista, altfel ecranul
-	din galerie. Nu se sterg ecranul din fabrica si ecranul pus sau ales acum. Intoarce (bun, mesaj)."""
+	"""Deletes a custom screen or one from the gallery. Without source: custom image with this ID, if it exists, otherwise gallery
+	screen. Factory screen and currently set or chosen screen are not deleted. Returns (success, message)."""
 	if not _idBun(id_ecran) or sursa not in (None,) + SURSE:
 		return False, _t("Ecranul cerut nu există.")
 	if sursa is None:
@@ -1082,7 +1082,7 @@ def sterge(id_ecran, sursa=None):
 
 
 def _stergeDinGalerie(id_ecran):
-	"""Sterge un ecran din galerie: fisierele de pe disc si id-ul tinut minte (vezi regula 6 de sus)."""
+	"""Delete a screen from the gallery: files on disk and the cached ID (see rule 6 above)."""
 	date = _citesteDate()
 	if not any(e["id"] == id_ecran for e in date["ecrane"]) or id_ecran in sterse():
 		return False, _t("Ecranul cerut nu există.")
@@ -1096,9 +1096,9 @@ def _stergeDinGalerie(id_ecran):
 	return True, _t("Ecranul a fost șters din galerie. „Pune la loc ecranele șterse” îl aduce înapoi.")
 
 
-# ------------------------------------------------------------------ poza omului: verificari
+# ------------------------------------------------------------------ user picture: checks
 def felPoza(octeti):
-	"""Ce fel de poza e, DUPA CONTINUT, nu dupa numele fisierului. 'jpg', 'png' sau None."""
+	"""Determine image type BY CONTENT, not by filename. 'jpg', 'png', or None."""
 	if not octeti or len(octeti) < MIN_POZA:
 		return None
 	if octeti[:3] == b"\xff\xd8\xff":
@@ -1109,7 +1109,7 @@ def felPoza(octeti):
 
 
 def masuraPoza(octeti, fel):
-	"""(latime, inaltime) citite din ANTETUL pozei, fara sa o decodam. None daca nu se pot citi."""
+	"""(width, height) read from the image HEADER, without decoding. None if unreadable."""
 	try:
 		if fel == "png":
 			if octeti[12:16] != b"IHDR":
@@ -1117,9 +1117,9 @@ def masuraPoza(octeti, fel):
 			latime, inaltime = struct.unpack(">II", octeti[16:24])
 			return int(latime), int(inaltime)
 		if fel == "jpg":
-			# Se cheama pe firul reactorului (web), deci pasii sunt numarati: octetii de umplutura se sar cu find()
-			# (in C), iar dupa MAX_PASI_JPEG marcaje fara SOF poza e socotita stricata. O poza adevarata are cateva
-			# zeci de marcaje inainte de SOF; 2000 de pasi tin cel mult cateva milisecunde.
+			# Called on the reactor (web) thread, so steps are counted: padding bytes are skipped with find() (in
+			# C), and after MAX_PASI_JPEG markers without SOF, the image is considered corrupt. A real image has
+			# dozens of markers before SOF; 2000 steps take at most a few milliseconds.
 			i = 2
 			n = len(octeti)
 			pasi = 0
@@ -1134,20 +1134,20 @@ def masuraPoza(octeti, fel):
 					continue
 				marcaj = octeti[i + 1]
 				if marcaj == 0xFF:
-					i += 1  # octeti de umplutura intre marcaje
+					i += 1  # padding bytes between markers
 					continue
 				if marcaj == 0x01 or 0xD0 <= marcaj <= 0xD8:
-					i += 2  # marcaje fara continut
+					i += 2  # markers without content
 					continue
 				if marcaj in (0xD9, 0xDA):
-					return None  # am ajuns la datele imaginii fara sa gasim marimea
+					return None  # reached image data without finding size
 				if marcaj == 0x00:
-					i += 2  # FF00: octet de umplutura in datele imaginii, nu un marcaj (ca in libjpeg)
+					i += 2  # FF00: padding byte in image data, not a marker (as in libjpeg)
 					continue
 				lungime = struct.unpack(">H", octeti[i + 2:i + 4])[0]
 				if lungime < 2:
 					return None
-				# SOF0..SOF15 poarta marimea; C4 (tabele Huffman), C8 si CC nu sunt SOF
+				# SOF0..SOF15 carry the size; C4 (Huffman tables), C8 and CC are not SOF
 				if 0xC0 <= marcaj <= 0xCF and marcaj not in (0xC4, 0xC8, 0xCC):
 					inaltime, latime = struct.unpack(">HH", octeti[i + 5:i + 9])
 					return int(latime), int(inaltime)
@@ -1159,7 +1159,7 @@ def masuraPoza(octeti, fel):
 
 
 def verificaPoza(octeti):
-	"""Toate verificarile pe octetii primiti din retea. (fel, latime, inaltime, mesaj_eroare)."""
+	"""All checks on bytes received from network. (type, width, height, mesaj_eroare)."""
 	if not octeti or len(octeti) < MIN_POZA:
 		return None, 0, 0, _t("Fișierul este gol sau prea mic pentru o poză.")
 	if len(octeti) > MAX_POZA:
@@ -1187,8 +1187,8 @@ def _spatiuLiber(dosar):
 
 
 def _taieLaCuvant(id_ecran, n):
-	"""id-ul de cel mult n semne, taiat la ultimul cuvant intreg: numele se vede pe ecran („poza-de-la-nunta”, nu
-	„poza-de-la-nunta-verisoa”). Un singur cuvant mai lung de n semne se taie oricum."""
+	"""ID of at most n characters, truncated at the last whole word: the name remains readable on screen ("wedding-photo",
+	not "wedding-pho"). A single word longer than n characters is truncated regardless."""
 	if len(id_ecran) <= n:
 		return id_ecran
 	taiat = id_ecran[:n + 1]
@@ -1198,8 +1198,8 @@ def _taieLaCuvant(id_ecran, n):
 
 
 def _idLiber(nume_cerut):
-	"""Un identificator numai din [a-z0-9-], plecand de la numele fisierului dat de om. Numele primit din retea NU
-	ajunge niciodata intr-o cale asa cum a venit."""
+	"""An identifier consisting only of [a-z0-9-], based on the filename provided by the user. The name received from the
+	network NEVER reaches a path as it was received."""
 	baza = os.path.basename((nume_cerut or "").replace("\\", "/"))
 	baza = os.path.splitext(baza)[0].lower()
 	for semn, inlocuitor_ in (("ă", "a"), ("â", "a"), ("î", "i"), ("ș", "s"), ("ş", "s"), ("ț", "t"), ("ţ", "t")):
@@ -1219,14 +1219,14 @@ def _idLiber(nume_cerut):
 	return candidat
 
 
-# ------------------------------------------------------------------ convertorul de pe receptor
-# Poza omului se face ecran de pornire NUMAI prin codorul nostru MPEG-2 (Components/HdsCodorMpeg2.py ->
-# lib/gdi/ecranpornire.cpp). Acela citeste marimea din antetul pozei si opreste pozele prea mari INAINTE de a cere
-# memorie, verifica din nou marimea dupa decodare, decodeaza cu libjpeg/libpng si aduce poza la 1920x1080 fara
-# deformare, fara niciun text scris in ea.
-# NU se trece la gst-launch-1.0, mpeg2enc sau ffmpeg: acele unelte nu au nicio poarta de marime, iar cu enigma2
-# compilat cu -fno-exceptions (configure.ac) o alocare cazuta nu se poate prinde, ci opreste receptorul fara niciun
-# mesaj. Codorul nostru e singurul drum; daca el refuza poza, omul primeste un mesaj limpede (HdsCodorMpeg2.MESAJE).
+# ------------------------------------------------------------------ receiver converter The user
+# picture becomes a boot screen ONLY through our MPEG-2 encoder (Components/HdsCodorMpeg2.py ->
+# lib/gdi/ecranpornire.cpp). It reads the size from the picture header and stops pictures that are too large BEFORE requesting
+# memory, verifies the size again after decoding, decodes with libjpeg/libpng, and scales the picture to 1920x1080
+# without distortion or any text written on
+# it. DO NOT switch to gst-launch-1.0, mpeg2enc or ffmpeg: those tools have no size gate, and with enigma2 compiled
+# with -fno-exceptions (configure.ac), a failed allocation cannot be caught, causing the receiver to stop without any
+# message. Our encoder is the only path; if it rejects the picture, the user gets a clear message (HdsCodorMpeg2.MESSAGES).
 
 
 def _unealta(nume):
@@ -1238,8 +1238,8 @@ def _unealta(nume):
 
 
 def pregatitDeConversie():
-	"""Numele codorului care face conversia, sau '' daca nu e in imagine (nu ar trebui sa se intample: HdsCodorMpeg2
-	face parte din imagine). Aratat si in pagina web (poate_converti)."""
+	"""Name of encoder doing the conversion, or '' if not in image (should not happen: HdsCodorMpeg2 is
+	part of image). Shown also in web page (poate_converti)."""
 	try:
 		from Components.HdsCodorMpeg2 import faceEcranPornire  # noqa: F401
 	except Exception:
@@ -1260,8 +1260,8 @@ def _ruleaza(comanda, timeout_s=120, intrare=None):
 
 
 def converteste(cale_poza, cale_mvi):
-	"""Poza omului -> cadru I MPEG-2 (1920x1080), fara niciun text scris in ea (randul cu siturile si versiunea il
-	scrie interfata peste poza, la pornire). (bun, mesaj, unealta_folosita). Scrie intai in .nou, apoi os.replace."""
+	"""User picture -> MPEG-2 I-frame (1920x1080), without any text written in it (line with sites and version is written
+	by interface over picture, at boot). (good, message, unealta_folosita). Write first in .new, then os.replace."""
 	nou = cale_mvi + ".nou"
 	eroare_codor = _t("Receptorul nu poate transforma poza în ecran de pornire (%s).")
 	try:
@@ -1281,8 +1281,8 @@ def converteste(cale_poza, cale_mvi):
 
 
 def _facePozaMica(cale_poza, cale_mica):
-	"""Previzualizarea mica pentru pagina web si pentru ecranul de pe televizor (480x270 JPG). Daca nu se poate, nu e
-	o problema: se arata un chenar gol. Se incearca doar cu ce exista deja pe receptor."""
+	"""Small preview for the web page and TV screen (480x270 JPG). If not possible, no problem: an empty
+	border is shown. Only attempts to use what already exists on the receiver."""
 	gst = _unealta("gst-launch-1.0")
 	if not gst:
 		return False
@@ -1303,10 +1303,10 @@ def _facePozaMica(cale_poza, cale_mica):
 	return False
 
 
-# ------------------------------------------------------------------ poza omului: tot drumul
+# ------------------------------------------------------------------ user picture: the whole path
 def primestePoza(octeti, nume_cerut="", aplica_acum=True):
-	"""Verifica octetii primiti, ii scrie in dosarul ecranelor proprii, converteste si (daca se cere) pune ecranul.
-	NICIODATA nu scrie octetii primiti peste ecranul activ."""
+	"""Verifies received bytes, writes them to the local screens folder, converts, and (if requested) sets the screen.
+	NEVER writes received bytes over the active screen."""
 	fel, latime, inaltime, eroare = verificaPoza(octeti)
 	if fel is None:
 		return {"result": False, "message": eroare}
@@ -1348,9 +1348,9 @@ def primestePoza(octeti, nume_cerut="", aplica_acum=True):
 	_facePozaMica(cale_poza, cale_mica)
 	try:
 		if os.path.getsize(cale_poza) > MAX_POZA_PASTRATA:
-			# Poza sursa mare NU se tine pe flash, nici daca previzualizarea nu s-a putut face: altfel sase poze de
-			# cate 8 MB ar ocupa 48 MB de rootfs (exact ce pazeste MIN_SPATIU_LIBER), iar pagina ar trimite spre
-			# telefon poza intreaga drept „previzualizare”. Fara previzualizare, chenarul arata „fara previzualizare”.
+			# Large source picture is NOT kept on flash, even if preview could not be made: otherwise six pictures
+			# of 8 MB each would occupy 48 MB of rootfs (exactly what MIN_SPATIU_LIBER guards), and the page
+			# would send the whole picture to the phone as "preview". Without preview, the frame shows "no preview".
 			_sterge(cale_poza)
 	except OSError:
 		pass

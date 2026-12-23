@@ -2,12 +2,12 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# subsro.py: sursa subs.ro, prin API-ul lor oficial v1.0 (https://api.subs.ro/v1.0, antetul X-Subs-Api-Key).
-# Fiecare om isi face cheia in profilul lui de pe subs.ro (au o cota zilnica pe cheie) si o scrie in setari; o singura
-# cheie, a omului (nu se trece la alta cheie cand se termina cota). Cautarea: intai dupa numele fisierului („release”),
-# apoi dupa titlu; la un film de pe un canal TV (tv.py) intai dupa ID-ul IMDb (/search/imdbid/tt..., cu "tt", ca in
-# exemplul din https://subs.ro/api) sau TMDb. Raspunsul nu are fps. Descarcarea da o arhiva (zip), din care se ia
-# subtitrarea (salvare.py). Nimic din cheie nu ajunge in jurnal.
+# subsro.py: subs.ro source, via their official v1.0 API (https://api.subs.ro/v1.0, X-Subs-Api-Key header). Each user
+# creates their key in their profile on subs.ro (they have a daily quota per key) and enters it in settings; a single key, the
+# user's own (it does not switch to another key when the quota is exhausted). Search: first by filename ("release"), then by
+# title; for a movie on a TV channel (tv.py), first by IMDb ID (/search/imdbid/tt..., with "tt", as in the example at
+# https://subs.ro/api) or TMDb. The response does not have fps. The download provides an archive (zip), from which the subtitle
+# is taken (salvare.py). Nothing from the key ends up in the log.
 
 from .. import retea
 from .. import limbi as LB
@@ -18,7 +18,7 @@ NUME = "subs.ro"
 ADRESA = "https://subs.ro"
 BAZA = "https://api.subs.ro/v1.0"
 MAX_REZULTATE = 40
-# limbile din API-ul lor (parametrul language)
+# languages from their API (language parameter)
 LIMBI = {"ron": "ro", "eng": "en", "ita": "ita", "fra": "fra", "deu": "ger", "hun": "ung", "ell": "gre", "por": "por",
 	"spa": "spa"}
 DIN_LIMBI = dict((v, k) for k, v in LIMBI.items())
@@ -82,7 +82,7 @@ def cauta(film, limbi, conturi, amprenta=None):
 		imdb = imdbBun(film.get("imdb"))
 		tmdb = (u"%s" % (film.get("tmdb") or u"")).strip()
 		if imdb:
-			# filmul de pe un canal TV: dupa ID-ul IMDb, cu "tt" (/search/imdbid/tt0133093)
+			# movie on a TV channel: by IMDb ID, with "tt" (/search/imdbid/tt0133093)
 			elemente = _cautaDupa("imdbid", imdb, cod, conturi)
 		elif tmdb.isdigit():
 			elemente = _cautaDupa("tmdbid", tmdb, cod, conturi)

@@ -2,24 +2,24 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsRetea.py: logica ecranelor de retea (Screens/NetworkSetup.py), aceeasi pe televizor si in interfata web
-# (Plugins/Extensions/HdsWebControl/retea_web.py, paginile /network si /dns):
-# - adaptoare(): placile din lista "Network Connection Setup" (cele citite de iNetwork, altfel cele configurate, altfel
-#   cele din /sys/class/net);
-# - placaImplicita() / alegePlacaImplicita(): placa implicita din /etc/default_gw (tasta galbena a listei, numai cu
-#   doua placi configurate), dupa care reteaua se reporneste;
-# - aplicaPlaca(): ce face OK in "Adapter settings" (atributele lui iNetwork, ifdown / ifup, /etc/network/interfaces);
-# - trebuieOpritaAlta() / opresteCelelalte(): intrebarea despre a doua placa configurata si raspunsul Da;
+# HdsRetea.py: network screen logic (Screens/NetworkSetup.py), same on TV and in the web interface
+# (Plugins/Extensions/HdsWebControl/retea_web.py, /network and /dns pages):
+# - adapters(): cards in "Network Connection Setup" list (those read by iNetwork, otherwise those configured, otherwise
+#   those from /sys/class/net);
+# - placaImplicita() / alegePlacaImplicita(): default adapter from /etc/default_gw (yellow key of the list, only with
+#   two adapters configured), after which the network restarts;
+# - aplicaPlaca(): what OK does in "Adapter settings" (attributes of iNetwork, ifdown / ifup, /etc/network/interfaces);
+# - trebuieOpritaAlta() / opresteCelelalte(): the prompt about the second configured adapter and the Yes response;
 # - scrieDns(): OK in "Nameserver settings" (/etc/resolv.conf);
-# - reporneste(): "Restart network" (iNetwork.restartNetwork, apoi placile citite din nou);
-# - legaturaEthtool(), confirmat(): citirea legaturii din ethtool si pragul probei retelei (cel mult 2 adrese care nu
-#   raspund din 3);
-# - stareAdaptor() / textStare() / pictogramaStare(): ce arata lista placilor pentru fiecare placa: pornita, cablu bagat
-#   sau legata la Wi-Fi (si semnalul), adresa IPv4, daca internetul trece pe ea (ruta implicita castigatoare).
-# Comenzile le dau functiile lui iNetwork (Components/Network.py: liste de argumente, fara shell, pe consola enigma2);
-# sfarsitul vine prin functia `gata`, pe firul enigma2, o singura data.
+# - restart(): "Restart network" (iNetwork.restartNetwork, then cards read again);
+# - legaturaEthtool(), confirmed(): reading the link from ethtool and the network test threshold (at most 2 unresponsive
+#   addresses from 3);
+# - stareAdaptor() / textStare() / pictogramaStare(): what the interface list shows for each interface: up, cable plugged in
+#   or Wi-Fi connected (and signal), IPv4 address, if internet traffic is routed through it (winning default route).
+# The commands are issued by iNetwork functions (Components/Network.py: argument lists, no shell, on enigma2 console);
+# termination comes via the `gata` function, on the enigma2 thread, once.
 #
-# Modulul nu importa nimic din enigma2 la incarcare: probele de pe PC dau o retea falsa (parametrul R).
+# The module imports nothing from enigma2 on load: PC tests provide a fake network (R parameter).
 
 import os
 
@@ -30,7 +30,7 @@ CALE_WIRELESS = "/proc/net/wireless"
 
 
 def retea(R=None):
-	"""iNetwork (Components/Network.py), sau reteaua falsa a probelor."""
+	"""iNetwork (Components/Network.py), or the fake network of tests."""
 	if R is not None:
 		return R
 	from Components.Network import iNetwork
@@ -38,7 +38,7 @@ def retea(R=None):
 
 
 def adaptoare(R=None):
-	"""Numele placilor, in ordinea listei de pe televizor."""
+	"""Card names, in the order of the list on the TV."""
 	R = retea(R)
 	placi = list(R.getAdapterList())
 	if not placi:
@@ -64,8 +64,8 @@ def _sterge(cale):
 
 
 def placaImplicita(R=None, cale=CALE_PLACA_IMPLICITA):
-	"""Numele placii implicite, sau None. Cu mai putin de doua placi configurate fisierul nu mai are rost si se sterge,
-	ca la fiecare citire a listei de pe televizor."""
+	"""Default card name, or None. With less than two configured cards the file is useless and is deleted,
+	as with every list read on the TV."""
 	R = retea(R)
 	if len(R.getConfiguredAdapters()) < 2 and os.path.exists(cale):
 		_sterge(cale)
@@ -75,7 +75,7 @@ def placaImplicita(R=None, cale=CALE_PLACA_IMPLICITA):
 
 
 def alegePlacaImplicita(placa, R=None, cale=CALE_PLACA_IMPLICITA):
-	"""Tasta galbena din lista placilor: True cand s-a schimbat ceva si reteaua trebuie repornita."""
+	"""Yellow button in card list: True when something changed and network needs restart."""
 	R = retea(R)
 	configurate = len(R.getConfiguredAdapters())
 	veche = _citeste(cale) if os.path.exists(cale) else None
@@ -90,7 +90,7 @@ def alegePlacaImplicita(placa, R=None, cale=CALE_PLACA_IMPLICITA):
 
 
 def _oData(gata):
-	"""gata(True) chemata o singura data (getInterfaces cheama la fiecare placa citita)."""
+	"""ready(True) called once (getInterfaces calls for every card read)."""
 	stare = [False]
 
 	def f(data=True):
@@ -102,7 +102,7 @@ def _oData(gata):
 
 
 def reporneste(gata=None, R=None):
-	"""Restart network: restartNetwork, apoi placile citite din nou; gata(True) la sfarsit."""
+	"""Restart network: restartNetwork, then cards read again; ready(True) at the end."""
 	R = retea(R)
 	citite = _oData(gata)
 
@@ -113,7 +113,7 @@ def reporneste(gata=None, R=None):
 
 
 def _comutarePornita():
-	"""Setarea trecerii singure (config.usage.hds_retea_comutare); fara setarile enigma2 incarcate (probele de pe PC):
+	"""Setting for automatic switching (config.usage.hds_retea_comutare); without enigma2 settings loaded (tests on PC):
 	False."""
 	import sys
 	if sys.modules.get("Components.config") is None:
@@ -126,9 +126,9 @@ def _comutarePornita():
 
 
 def trebuieOpritaAlta(placa, R=None, comutare=None):
-	"""True cand alta placa e configurata, iar aceasta nu: televizorul intreaba daca o opreste pe cealalta. Cu trecerea
-	singura pe alta retea pornita (Components/HdsComutareRetea.py) nu se intreaba: trecerea are nevoie de amandoua
-	placile pornite (cablul si Wi-Fi-ul), iar rutele le tine ea in ordine."""
+	"""True when another card is configured, and this one is not: TV asks if it stops the other. With automatic
+	switching to another network on (Components/HdsComutareRetea.py) it does not ask: switching needs both
+	cards started (cable and Wi-Fi), and it keeps the routes in order."""
 	R = retea(R)
 	if (_comutarePornita() if comutare is None else comutare):
 		return False
@@ -137,7 +137,7 @@ def trebuieOpritaAlta(placa, R=None, comutare=None):
 
 
 def opresteCelelalte(placa, gata, R=None):
-	"""Da la intrebarea despre a doua placa: celelalte placi configurate se opresc, apoi gata(True)."""
+	"""Yes to the question about the second card: other configured cards stop, then ready(True)."""
 	R = retea(R)
 	configurate = R.getConfiguredAdapters()
 	for x in configurate:
@@ -151,10 +151,10 @@ def opresteCelelalte(placa, gata, R=None):
 
 
 def aplicaPlaca(placa, sus, dhcp, ip, masca, poarta, stare_veche, gata, R=None, extra=None):
-	"""OK in "Adapter settings": atributele placii, ifdown / ifup si /etc/network/interfaces, apoi placile citite din
-	nou si gata(True). `ip`, `masca`, `poarta` sunt liste de 4 numere; poarta None = fara poarta. `stare_veche` e
-	atributul "up" de dinaintea schimbarii (False: placa doar porneste; altfel se opreste si porneste din nou).
-	`extra()` scrie randurile Wi-Fi ale extensiei WirelessLan, cand ecranul le are."""
+	"""OK in "Adapter settings": adapter attributes, ifdown / ifup and /etc/network/interfaces, then adapters read again
+	and done(True). `ip`, `masca`, `poarta` are lists of 4 numbers; gateway None = no gateway. `stare_veche` is the
+	"up" attribute from before the change (False: adapter just starts; otherwise it stops and starts again). `extra()`
+	writes the Wi-Fi rows of the WirelessLan extension, when the screen has them."""
 	R = retea(R)
 	R.setAdapterAttribute(placa, "up", sus)
 	R.setAdapterAttribute(placa, "dhcp", dhcp)
@@ -185,12 +185,12 @@ def aplicaPlaca(placa, sus, dhcp, ip, masca, poarta, stare_veche, gata, R=None, 
 
 
 def scrieDns(servere, R=None, pastreaza=False, cale_salvat=None):
-	"""OK in "Nameserver settings": lista noua (fara dubluri, ca addNameserver) scrisa in /etc/resolv.conf.
-	pastreaza=True (numai ecranul de pe televizor si pagina web /dns, adica alegerea omului): lista se pastreaza si in
-	/etc/enigma2/nameserversdns.conf (PRM1, 26.11.2026: altfel, cu DHCP, udhcpc rescria resolv.conf la pornire si la
-	reinnoire cu serverele routerului si cele puse de mana se pierdeau; numele fisierului e cel din OE-Alliance). Importul
-	setarilor nu pastreaza (lista lui vine din resolv.conf-ul altei imagini, adica de obicei serverele vechiului router).
-	OK fara nicio schimbare, cand nu exista inca o lista pastrata, nu pastreaza nimic (altfel s-ar fixa serverele DHCP)."""
+	"""OK in "Nameserver settings": new list (no duplicates, like addNameserver) written to /etc/resolv.conf.
+	keep=True (only TV screen and web page /dns, i.e., human choice): list is also kept in /etc/enigma2/nameserversdns.conf
+	(PRM1, 26.11.2026: otherwise, with DHCP, udhcpc rewrote resolv.conf at boot and renewal with router
+	servers and manually added ones were lost; filename is the one from OE-Alliance). Settings import does not
+	keep (its list comes from another image's resolv.conf, i.e., usually old router servers). OK without any
+	change, when a kept list does not exist yet, keeps nothing (otherwise DHCP servers would be fixed)."""
 	R = retea(R)
 	inainte = [list(x) for x in (getattr(R, "nameservers", None) or [])]
 	R.clearNameservers()
@@ -209,15 +209,15 @@ def scrieDns(servere, R=None, pastreaza=False, cale_salvat=None):
 		print("[HdsRetea] serverele de nume nu s-au putut pastra: %s" % e)
 
 
-# PRM1 (26.11.2026, Babadem, SF8008 si SF8008 Supreme pe DHCP): serverele de nume puse de om raman dupa repornire.
-# Fisierul il scrie numai OK in "Nameserver settings" (ecran, web, importul setarilor); scrierea retelei din alte ecrane nu-l
-# atinge, deci serverele routerului nu se fixeaza niciodata singure. Lista goala = fisierul sters = serverele de la DHCP.
-# Il citesc udhcpc (/etc/udhcpc.d/50default, la pornire si la fiecare reinnoire) si iNetwork la pornirea interfetei.
+# PRM1 (26.11.2026, Babadem, SF8008 and SF8008 Supreme on DHCP): name servers set by human remain after
+# reboot. File is written only by OK in "Nameserver settings" (screen, web, settings import); network writing from
+# other screens does not touch it, so router servers never fix themselves. Empty list = file deleted = DHCP
+# servers. Read by udhcpc (/etc/udhcpc.d/50default, at boot and every renewal) and iNetwork at interface boot.
 CALE_DNS_SALVAT = "/etc/enigma2/nameserversdns.conf"
 
 
 def _ip_dns(server):
-	"""[a, b, c, d] (forma lui iNetwork) sau "a.b.c.d" -> "a.b.c.d"; None daca nu e o adresa IPv4."""
+	"""[a, b, c, d] (iNetwork form) or "a.b.c.d" -> "a.b.c.d"; None if not an IPv4 address."""
 	try:
 		parti = [int(x) for x in (server.split(".") if isinstance(server, str) else server)]
 	except (TypeError, ValueError):
@@ -228,7 +228,7 @@ def _ip_dns(server):
 
 
 def salveazaDns(servere, cale=None):
-	"""Pastreaza lista omului (fara dubluri, in ordine); lista goala sterge fisierul."""
+	"""Keep human list (no duplicates, in order); empty list deletes file."""
 	cale = cale or CALE_DNS_SALVAT
 	ip = []
 	for server in servere or []:
@@ -249,7 +249,7 @@ def salveazaDns(servere, cale=None):
 
 
 def citesteDnsSalvat(cale=None):
-	"""Serverele pastrate ("a.b.c.d"), [] daca fisierul lipseste sau n-are niciun server bun."""
+	"""Kept servers ("a.b.c.d"), [] if file missing or has no good server."""
 	ip = []
 	for rand in (_citeste(cale or CALE_DNS_SALVAT) or "").splitlines():
 		bucati = rand.split()
@@ -261,8 +261,8 @@ def citesteDnsSalvat(cale=None):
 
 
 def aplicaDnsSalvat(cale=None, cale_resolv="/etc/resolv.conf"):
-	"""La pornirea interfetei: daca omul a pus servere si resolv.conf are altele (udhcpc vechi le-a rescris), resolv.conf
-	primeste lista lui. Intoarce lista pusa sau [] daca n-a fost nimic de facut."""
+	"""At interface boot: if human set servers and resolv.conf has others (old udhcpc rewrote them), resolv.conf
+	receives his list. Returns set list or [] if nothing to do."""
 	ip = citesteDnsSalvat(cale)
 	if not ip:
 		return []
@@ -279,9 +279,9 @@ def aplicaDnsSalvat(cale=None, cale_resolv="/etc/resolv.conf"):
 
 
 def scrieResolv(servere, cale="/etc/resolv.conf"):
-	"""Pastreaza DNS folosibil si semnatura resolverului, inclusiv pe un sistem vechi fara antet.
-	Scrierea pe loc pastreaza legatura simbolica folosita de unele sisteme. Inregistrarea proprie lasa
-	resolverul sa combine DNS-ul retelei cu cel al VPN-ului la urmatoarea actualizare."""
+	"""Keep usable DNS and resolver signature, including on an old system without
+	header. In-place writing keeps the symbolic link used by some systems. Own registration
+	lets resolver combine network DNS with VPN DNS at next update."""
 	vechi = (_citeste(cale) or "").splitlines()
 	ip = []
 	for s in servere or []:
@@ -297,7 +297,7 @@ def scrieResolv(servere, cale="/etc/resolv.conf"):
 				if a and a not in ip:
 					ip.append(a)
 	if not ip:
-		# O adresa fixa fara DNS poate folosi rezolvorul portii implicite.
+		# A fixed address without DNS can use the default gateway resolver.
 		for r in (_citeste(CALE_RUTE) or "").splitlines()[1:]:
 			p = r.split()
 			try:
@@ -328,7 +328,7 @@ def scrieResolv(servere, cale="/etc/resolv.conf"):
 						stderr=subprocess.PIPE, timeout=3)
 					if r.returncode:
 						raise OSError("resolvconf %s: cod %s" % (argumente[0], r.returncode))
-				# Fara furnizor DHCP inca, -u poate lasa numai antetul. Pastreaza plasa pana vine DHCP.
+				# Without DHCP provider yet, -u can leave only the header. Keep placeholder until DHCP comes.
 				if not any(r.split()[:1] == ["nameserver"] for r in (_citeste(cale) or "").splitlines()):
 					with open(cale, "w") as f:
 						f.write("# Generated by resolvconf\n" + continut)
@@ -338,7 +338,7 @@ def scrieResolv(servere, cale="/etc/resolv.conf"):
 
 
 def legaturaEthtool(text):
-	"""True / False dupa randul "Link detected:" din iesirea lui ethtool, None fara el."""
+	"""True / False after "Link detected:" line from ethtool output, None without it."""
 	if isinstance(text, bytes):
 		text = text.decode("utf-8", "replace")
 	stare = None
@@ -350,11 +350,11 @@ def legaturaEthtool(text):
 
 
 def confirmat(esecuri):
-	"""Proba retelei: adresa IP si serverele de nume sunt confirmate cand au raspuns cel putin una din cele 3 probe."""
+	"""Network probe: IP address and name servers are confirmed when at least one of the 3 probes responded."""
 	return esecuri <= 2
 
 
-# ---------------------------------------------------------------- starea fiecarei placi (lista placilor)
+# ---------------------------------------------------------------- status of each adapter (adapter list)
 
 def _fisier(radacina, cale):
 	t = _citeste(radacina + cale)
@@ -362,8 +362,8 @@ def _fisier(radacina, cale):
 
 
 def _ruta_castigatoare(radacina=""):
-	"""Placa rutei implicite pe care o foloseste nucleul: metrica cea mai mica, fara rutele unei placi fara legatura
-	(cablul scos; nucleul le sare cand ignore_routes_with_linkdown e pornit, Components/HdsComutareRetea.py)."""
+	"""Default route card used by kernel: lowest metric, without routes of a card without link (cable unplugged;
+	kernel skips them when ignore_routes_with_linkdown is on, Components/HdsComutareRetea.py)."""
 	rute = []
 	for rand in (_citeste(radacina + CALE_RUTE) or "").splitlines()[1:]:
 		p = rand.split()
@@ -381,7 +381,7 @@ def _ruta_castigatoare(radacina=""):
 
 
 def _nivel_wifi(radacina, placa):
-	"""Calitatea legaturii Wi-Fi in procente, din /proc/net/wireless (nivelul in dBm), sau None."""
+	"""Wi-Fi link quality in percent, from /proc/net/wireless (level in dBm), or None."""
 	for rand in (_citeste(radacina + CALE_WIRELESS) or "").splitlines()[2:]:
 		p = rand.replace(":", " ", 1).split()
 		if len(p) >= 4 and p[0] == placa:
@@ -398,8 +398,8 @@ def _nivel_wifi(radacina, placa):
 
 
 def adresaPlacii(placa):
-	"""Adresa IPv4 de acum a placii, din nucleu (SIOCGIFADDR, fara alt proces): "a.b.c.d", "" fara adresa, None cand nu
-	se poate afla (alt sistem decat Linux)."""
+	"""Current IPv4 address of card, from kernel (SIOCGIFADDR, no other process): "a.b.c.d", "" without address, None when
+	cannot be found (system other than Linux)."""
 	try:
 		import fcntl
 		import socket
@@ -417,10 +417,10 @@ def adresaPlacii(placa):
 
 
 def stareAdaptor(placa, ip=None, radacina="", wifi=None):
-	"""Starea de acum a placii, din fisierele nucleului (nimic trimis in retea):
-	{"pornita": bool, "legatura": True/False/None (cablul bagat sau Wi-Fi legat), "wifi": bool, "ip": "a.b.c.d" sau "",
-	"semnal": procent sau None, "internet": bool (ruta implicita castigatoare e pe ea), "activa": bool}.
-	`ip` = lista de 4 numere sau textul adresei (din iNetwork); None = nestiuta."""
+	"""Current status of card, from kernel files (nothing sent to network):
+	{"started": bool, "link": True/False/None (cable plugged or Wi-Fi connected), "wifi": bool, "ip": "a.b.c.d" or
+	"", "signal": percent or None, "internet": bool (winning default route is on it), "active": bool}.
+	`ip` = list of 4 numbers or address text (from iNetwork); None = unknown."""
 	flags = _fisier(radacina, SYS_NET + placa + "/flags")
 	try:
 		pornita = bool(int(flags, 16) & 1)
@@ -446,7 +446,7 @@ def stareAdaptor(placa, ip=None, radacina="", wifi=None):
 
 
 def textStare(st):
-	"""Randul de sub numele placii in lista: ce face placa acum, scurt (incape pe un rand al listei)."""
+	"""Line below card name in list: what card does now, short (fits on one list line)."""
 	if not st["pornita"]:
 		return _t("Oprită")
 	parti = []
@@ -472,8 +472,8 @@ def textStare(st):
 
 
 def pictogramaStare(st):
-	"""Pictograma placii: "activa" (bifa verde: pornita, legata, cu adresa), "oprita" (X rosu) sau "fara" (fara semn:
-	pornita, dar fara cablu / nelegata / fara adresa)."""
+	"""Card icon: "active" (green check: started, linked, with address), "stopped" (red X) or "none" (no sign:
+	started, but no cable / unlinked / no address)."""
 	if st["activa"]:
 		return "activa"
 	if not st["pornita"]:

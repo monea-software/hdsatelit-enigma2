@@ -1,66 +1,25 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-from Screens.Screen import Screen
-from Components.ActionMap import ActionMap
-from Components.Label import Label
-from Components.QRCode import QRCode
+"""Menu > Network & Internet > Tailscale; web: /tailscale (tailscale_web.py)."""
 from Components import HdsTailscale as T
-from enigma import eTimer
+from Screens.HdsReteaPrivata import HdsReteaPrivata
 
 
-class HdsTailscale(Screen):
-	skin = '''<screen position="center,center" size="1150,660" title="Tailscale">
-	<widget name="status" position="25,20" size="1100,75" font="Regular;25" />
-	<widget name="url" position="25,105" size="740,180" font="Regular;23" />
-	<widget name="qr" position="820,110" size="280,280" />
-	<widget name="lan" position="25,310" size="740,150" font="Regular;23" />
-	<widget name="help" position="25,480" size="1100,150" font="Regular;23" />
-	</screen>'''
+class HdsTailscale(HdsReteaPrivata):
+	titlu, M = 'Tailscale', T
 
-	def __init__(self, session):
-		Screen.__init__(self, session)
-		self.setTitle(_('Tailscale'))
-		self.deschis = True
-		self['status'], self['url'], self['lan'] = Label(''), Label(''), Label('')
-		self['qr'] = QRCode()
-		self['help'] = Label(_('VERDE: pornește și conectează · ROȘU: oprește\nGALBEN: rețeaua locală · ALBASTRU: instalează sau reîmprospătează\nDeschide legătura sau codul QR pe telefon pentru autentificare. EXIT: înapoi.'))
-		self['actions'] = ActionMap(['OkCancelActions', 'ColorActions'], dict(cancel=self.close,
-			green=lambda:self.cere('porneste'), red=lambda:self.cere('opreste'), yellow=self.retea, blue=self.actualizeaza), -1)
-		self.ceas = eTimer()
-		self.ceas.callback.append(self.deseneaza)
-		self.onShown.append(self.pornit)
-		self.onClose.append(self.inchis)
-
-	def pornit(self):
-		T.manager.cere()
-		self.deseneaza()
-		self.ceas.start(1000, False)
-
-	def inchis(self):
-		self.deschis = False
-		self.ceas.stop()
-
-	def cere(self, actiune, valoare=''):
-		T.manager.cere(actiune, valoare)
-		self.deseneaza()
-
-	def actualizeaza(self):
-		self.cere('citeste' if T.manager.stare()['instalat'] else 'instaleaza')
-
-	def deseneaza(self):
-		if not getattr(self, 'deschis', False):
-			return
-		T.manager.cere()
-		s = T.manager.stare()
-		self['status'].setText(T.text(s))
-		self['url'].setText(s['legatura'])
-		self['qr'].setText(s['legatura'])
-		self['lan'].setText(_('Rețele locale anunțate: %s\nAprobă rutele și accesul în contul tău Tailscale. Lasă câmpul gol pentru a retrage rutele.') % (s['retele'] or _('niciuna')))
-
-	def retea(self):
-		from Screens.VirtualKeyBoard import VirtualKeyBoard
-		def gata(valoare):
-			if getattr(self, 'deschis', False) and valoare is not None:
-				self.cere('retele', valoare)
-		self.session.openWithCallback(gata, VirtualKeyBoard,
-			title=_('Rețeaua locală, cu masca ei (exemplu: 192.168.1.0/24)'), text=T.manager.stare()['retele'])
+	def continut(self, s):
+		if not s['instalat']:
+			return '', '', _('Tailscale leagă receptorul de telefonul și calculatorul tău, de oriunde.'), dict(
+				green=(_('Instalează'), lambda: self.cere('instaleaza')))
+		detalii = [_('Rețeaua de acasă se vede de la distanță: %s') % (_('Da') + ' (' + s['retea'] + ')' if s['retea'] else _('Nu'))]
+		if s['retea']:
+			detalii.append(_('De făcut o singură dată: în contul tău Tailscale aprobă și rețeaua acestui receptor (subnet routes).'))
+		if s['legatura']:
+			detalii.append(s['legatura'])
+		oprire, pornire = (_('Oprește'), lambda: self.cere('opreste')), (_('Pornește'), lambda: self.cere('porneste'))
+		taste = dict(green=oprire if s['pornit'] else pornire, yellow=(_('Rețeaua de acasă'), lambda: self.cere('retea')))
+		if s['pornit'] and s['stare'] == 'NeedsLogin' and not s['legatura']:
+			# after a restart before the login was finished, or when the account asks for a new login
+			taste.update(green=(_('Leagă contul'), pornire[1]), red=oprire)
+		return '\n\n'.join(detalii), s['legatura'], _('Cât e oprit nu ocupă memorie. Contul rămâne legat și după oprire.'), taste

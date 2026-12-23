@@ -1,22 +1,22 @@
 /*
- * hdsvtuner.cpp: puntea vtuner, eDVBUsbAdapter (tunerele DVB pe USB in Setari tunere si la vizionare).
+ * hdsvtuner.cpp: vtuner bridge, eDVBUsbAdapter (DVB tuners on USB in Tuner settings and while watching).
  *
  * Dupa enigma2 OE-Alliance, lib/dvb/dvb.cpp (eDVBUsbAdapter, vtunerPump; GPL-2.0, autorii enigma2).
  * Modificat de moneasoftware.com si hdsatelit.com, 2026:
- *  - tunerele USB se tin minte in harta puntii si in /tmp/hds_tunere_usb (nu dupa sirul "VTUNER" din nim_sockets);
- *  - firul pompei (poll) se opreste singur cand stickul dispare si inchide demuxul lui, ca deconectarea USB sa se termine;
- *  - partile fara enigma2 sunt in hdsvtuner.h, probate pe PC;
- *  - ATS0612A (06.12.2026, SF8008 cu HVR-950Q, ATSC: cautarea mergea, vizionarea dadea negru): pe driverul vtunerc 1.x
- *    al placilor HiSilicon pompa da placii tot fluxul stickului cat timp placa cere ceva si tunerul USB e deschis (de
- *    ce: lib/dvb/hdsvtunerflux.h); scrie numai pachete intregi, in bucati mici; o scriere cazuta nu mai opreste pompa;
- *    mesajele vtuner se citesc si cat lipseste demuxul stickului; jurnalul spune unde se opresc datele.
+ *  - USB tuners are remembered in the bridge map and in /tmp/hds_tunere_usb (not by the "VTUNER" string from nim_sockets);
+ *  - the pump thread (poll) stops itself when the stick disappears and closes its demux, so that the USB disconnection finishes;
+ *  - parts without enigma2 are in hdsvtuner.h, tested on PC;
+ *  - ATS0612A (06.12.2026, SF8008 with HVR-950Q, ATSC: search worked, watching gave black): on the vtunerc 1.x driver of
+ *    HiSilicon boards the pump gives the board the entire stick stream as long as the board requests something and the USB
+ *    tuner is open (why: lib/dvb/hdsvtunerflux.h); writes only full packets, in small chunks; a failed write no longer stops the
+ *    pump; vtuner messages are read even while the stick demux is missing; the log says where the data stops.
  *
- * Cum merge: stickul are /dev/dvb/adapterN cu frontend0 si demux0. Puntea deschide primul /dev/misc/vtunerK liber al
- * placii si ii spune numele, tipul, FE_INFO, sistemele si adaptorul; driverul vtuner face un frontend virtual pe adapter0.
- * La cautarea frontend-urilor adapter0 (eDVBAdapterLinux), frontend-ul virtual primeste ca dispozitiv frontend-ul USB
- * (harta mappedFrontendName), deci enigma2 acordeaza stickul direct, iar demuxul placii primeste ca sursa frontend-ul
- * virtual. Firul vtunerPump asculta ce PID-uri cere placa (MSG_PIDLIST), le pune pe demuxul stickului si muta fluxul TS
- * din el in vtuner.
+ * How it works: the stick has /dev/dvb/adapterN with frontend0 and demux0. The bridge opens the first available /dev/misc/vtunerK
+ * of the tuner and tells it the name, type, FE_INFO, systems, and adapter; the vtuner driver creates a virtual frontend on adapter0.
+ * When searching for adapter0 frontends (eDVBAdapterLinux), the virtual frontend receives the USB frontend as a device (mappedFrontendName
+ * map), so enigma2 tunes the stick directly, and the tuner demux receives the virtual frontend as a source. The vtunerPump
+ * thread listens for which PIDs the tuner requests (MSG_PIDLIST), puts them on the stick's demux, and moves the TS stream from it
+ * into the vtuner.
  */
 #include <lib/base/eerror.h>
 #include <lib/dvb/dvb.h>
@@ -31,32 +31,22 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/ioctl.h>
+#include <sys/socket.h>
 #include <poll.h>
 #include <time.h>
 
-#if _IOC_NONE > 0               /* MIPS (Vu+ Solo SE): _IOC_NONE = 1 */
-#define VTUNER_GET_MESSAGE      1
-#define VTUNER_SET_RESPONSE     2
-#define VTUNER_SET_NAME         3
-#define VTUNER_SET_TYPE         4
-#define VTUNER_SET_HAS_OUTPUTS  5
-#define VTUNER_SET_FE_INFO      6
-#define VTUNER_SET_NUM_MODES    7
-#define VTUNER_SET_MODES        8
-#else                           /* ARM: _IOC_NONE = 0 */
-#define VTUNER_GET_MESSAGE     11
-#define VTUNER_SET_RESPONSE    12
-#define VTUNER_SET_NAME        13
-#define VTUNER_SET_TYPE        14
-#define VTUNER_SET_HAS_OUTPUTS 15
-#define VTUNER_SET_FE_INFO     16
-#define VTUNER_SET_NUM_MODES   17
-#define VTUNER_SET_MODES       18
-#endif
-#define VTUNER_SET_DELSYS      32
-#define VTUNER_SET_ADAPTER     33
+/* The ioctl numbers of the vtuner drivers are in lib/dvb/hdsvtuner.h (comenziVtuner, RTL2012A). */
 
 #define MSG_PIDLIST            14
+
+/* RTL2012A: the commands of this receiver's vtuner driver (lib/dvb/hdsvtuner.h comenziVtuner); the Dreambox One/Two
+   aml_vtuner speaks the plain 1..8 protocol even on ARM. HAVE_HDS_DREAM_VTUNER (configure.ac) is set on dreamone and
+   dreamtwo only: HAVE_DREAMBOX_MESON also covers the GT Media boards, whose vtuner is another driver. */
+#if defined(HAVE_HDS_DREAM_VTUNER) && HAVE_HDS_DREAM_VTUNER
+static const hdsvtuner::Comenzi s_vt = hdsvtuner::comenziVtuner(true, false);
+#else
+static const hdsvtuner::Comenzi s_vt = hdsvtuner::comenziVtuner(false, _IOC_NONE > 0);
+#endif
 
 std::map<std::string, std::string> eDVBAdapterLinux::mappedFrontendName;
 std::vector<hdsvtuner::Legatura> eDVBUsbAdapter::s_legaturi;
@@ -95,7 +85,7 @@ static ssize_t hdsScrieTot(int fd, const unsigned char *buf, size_t n)
 	return scris;
 }
 
-/* ATS0612A: ceasul pompei, in ms (monoton) */
+/* ATS0612A: pump clock, in ms (monotonic) */
 static long long hdsCeasMs()
 {
 	struct timespec t;
@@ -103,7 +93,7 @@ static long long hdsCeasMs()
 	return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
 
-/* ATS0612A: „TS data” din /proc/vtuner<N> (vtunerc 1.x: octetii primiti de demuxul placii legat de vtuner); -1 fara fisier */
+/* ATS0612A: "TS data" from /proc/vtuner<N> (vtunerc 1.x: bytes received by the tuner demux linked to the vtuner); -1 without file */
 static long long hdsTsDataVtuner(int vtunerid)
 {
 	char cale[64];
@@ -121,6 +111,30 @@ static long long hdsTsDataVtuner(int vtunerid)
 }
 
 DEFINE_REF(eDVBUsbAdapter);
+
+/* Probe read-only before opening frontend0 for writing. Starting the first
+   frontend's worker can delay a second open on shared DVB adapters. */
+static std::string hdsProbeSatellite(int nr)
+{
+	char path[80];
+	snprintf(path, sizeof(path), "/dev/dvb/adapter%d/frontend1", nr);
+	int fd = ::open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+	if (fd < 0)
+		return "";
+	dtv_property prop = {};
+	prop.cmd = DTV_ENUM_DELSYS;
+	dtv_properties props = {};
+	props.num = 1;
+	props.props = &prop;
+	int result = ::ioctl(fd, FE_GET_PROPERTY, &props);
+	::close(fd);
+	if (result < 0 || prop.u.buffer.len > sizeof(prop.u.buffer.data))
+		return "";
+	for (unsigned int i = 0; i < prop.u.buffer.len; ++i)
+		if (prop.u.buffer.data[i] == SYS_DVBS2)
+			return path;
+	return "";
+}
 
 eDVBUsbAdapter::eDVBUsbAdapter(int nr)
 	: eDVBAdapterLinux(nr, false), m_running(false), m_pumpThread(0), m_pumpStarted(false), m_demuxFd(-1), m_vtunerFd(-1),
@@ -140,12 +154,12 @@ eDVBUsbAdapter::eDVBUsbAdapter(int nr)
 	int vtunerid = nr - 1;
 	const char *type = 0;
 
-	/* frontend-ul virtual pe care il va face vtuner: urmatorul indice liber de pe adapter0 */
+	/* the virtual frontend that the vtuner will create: the next free index on adapter0 */
 	int virtual_fe = hdsvtuner::numaraFrontenduri("", 0);
 	snprintf(filename, sizeof(filename), "/dev/dvb/adapter0/frontend%d", virtual_fe);
 	m_virtualFrontendName = filename;
 
-	/* numele stickului */
+	/* stick name */
 	snprintf(filename, sizeof(filename), "/sys/class/dvb/dvb%d.frontend0/device/product", nr);
 	int file = ::open(filename, O_RDONLY | O_CLOEXEC);
 	if (file < 0)
@@ -160,6 +174,13 @@ eDVBUsbAdapter::eDVBUsbAdapter(int nr)
 		::close(file);
 	}
 
+	/* Two inputs but only one transport stream, e.g. TBS5580. */
+	if (hdsvtuner::frontendExista("", nr, 1) && !hdsvtuner::frontendExista("", nr, 2))
+	{
+		snprintf(filename, sizeof(filename), "/dev/dvb/adapter%d/demux1", nr);
+		if (::access(filename, F_OK) < 0)
+			m_usbSatelliteName = hdsProbeSatellite(nr);
+	}
 	snprintf(filename, sizeof(filename), "/dev/dvb/adapter%d/frontend0", nr);
 	int frontend = ::open(filename, O_RDWR | O_CLOEXEC);
 	if (frontend < 0)
@@ -233,8 +254,8 @@ eDVBUsbAdapter::eDVBUsbAdapter(int nr)
 	eDebug("[eDVBUsbAdapter] adapter%d/frontend0 (%s, %s) legat de vtuner%d, frontend virtual %s",
 		nr, nume.c_str(), type, vtunerid, m_virtualFrontendName.c_str());
 
-	/* ATS0612A: vtunerc 1.x (placile HiSilicon; face /proc/vtuner<N>): tabelul lui de PID-uri poate ramane plin sau cu
-	   PID-uri vechi (lib/dvb/hdsvtunerflux.h), deci placa primeste tot fluxul stickului si isi alege singura PID-urile */
+	/* ATS0612A: vtunerc 1.x (HiSilicon tuners; creates /proc/vtuner<N>): its PID table can remain full or with old
+	   PIDs (lib/dvb/hdsvtunerflux.h), so the tuner receives the entire stick stream and chooses the PIDs itself */
 	m_vtunerId = vtunerid;
 	{
 		char proc[64];
@@ -249,19 +270,26 @@ eDVBUsbAdapter::eDVBUsbAdapter(int nr)
 			"placa primeste numai PID-urile cerute");
 	}
 
+	/* RTL2012A: the strings are whole buffers of TEXT_VTUNER bytes: the Dreambox driver copies 31 bytes whatever the length */
 	char nume_ioctl[128];
 	snprintf(nume_ioctl, sizeof(nume_ioctl), "%s", nume.c_str());
-	char tip_ioctl[8] = {0};
+	char tip_ioctl[hdsvtuner::TEXT_VTUNER] = {0};
 	snprintf(tip_ioctl, sizeof(tip_ioctl), "%s", type);
-	::ioctl(m_vtunerFd, VTUNER_SET_NAME, nume_ioctl);
-	::ioctl(m_vtunerFd, VTUNER_SET_TYPE, tip_ioctl);
-	::ioctl(m_vtunerFd, VTUNER_SET_FE_INFO, &fe_info);
-	if (prop[0].u.buffer.len > 0)
-		::ioctl(m_vtunerFd, VTUNER_SET_DELSYS, prop[0].u.buffer.data);
-	::ioctl(m_vtunerFd, VTUNER_SET_HAS_OUTPUTS, "no");
-	::ioctl(m_vtunerFd, VTUNER_SET_ADAPTER, nr);
+	char iesiri_ioctl[hdsvtuner::TEXT_VTUNER] = "no";
+	int rez_nume = ::ioctl(m_vtunerFd, s_vt.set_name, nume_ioctl);
+	int rez_tip = ::ioctl(m_vtunerFd, s_vt.set_type, tip_ioctl);
+	int rez_info = ::ioctl(m_vtunerFd, s_vt.set_fe_info, &fe_info);
+	if (prop[0].u.buffer.len > 0 && s_vt.set_delsys >= 0)
+		::ioctl(m_vtunerFd, s_vt.set_delsys, prop[0].u.buffer.data);
+	::ioctl(m_vtunerFd, s_vt.set_has_outputs, iesiri_ioctl);
+	if (s_vt.set_adapter >= 0)
+		::ioctl(m_vtunerFd, s_vt.set_adapter, nr);
+	if (rez_nume < 0 || rez_tip < 0 || rez_info < 0)
+		eWarning("[eDVBUsbAdapter] vtuner%d: driverul a refuzat numele/tipul/FE_INFO (%d/%d/%d, %m)%s", vtunerid,
+			rez_nume, rez_tip, rez_info, s_vt.dream ? " (protocol Dreambox)" : "");
 
-	if (::pipe(m_pipeFd) == -1)
+	if ((m_usbSatelliteName.empty() ? ::pipe(m_pipeFd) :
+		::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, m_pipeFd)) == -1)
 	{
 		eWarning("[eDVBUsbAdapter] pipe (%m)");
 		m_pipeFd[0] = m_pipeFd[1] = -1;
@@ -279,6 +307,15 @@ eDVBUsbAdapter::eDVBUsbAdapter(int nr)
 	legatura.nume = nume;
 	legatura.sisteme = hdsvtuner::textSisteme(prop[0].u.buffer.data,
 		prop[0].u.buffer.len < sizeof(prop[0].u.buffer.data) ? prop[0].u.buffer.len : sizeof(prop[0].u.buffer.data), type);
+	if (!m_usbSatelliteName.empty() && (fe_info.type == FE_OFDM || fe_info.type == FE_QAM)
+		&& legatura.sisteme.find("DVB-S") == std::string::npos)
+	{
+		legatura.satellite = m_usbSatelliteName;
+		legatura.sisteme += ",DVB-S,DVB-S2";
+		eDebug("[eDVBUsbAdapter] %s shares vtuner%d with %s", m_usbSatelliteName.c_str(), vtunerid, m_usbFrontendName.c_str());
+	}
+	else
+		m_usbSatelliteName.clear();
 	s_legaturi.push_back(legatura);
 	s_adaptoare.push_back(this);
 
@@ -297,17 +334,24 @@ eDVBUsbAdapter::~eDVBUsbAdapter()
 	for (size_t i = 0; i < s_adaptoare.size(); ++i)
 		if (s_adaptoare[i] == this)
 		{
+			/* The two lists are populated together after a successful bind. */
+			s_legaturi.erase(s_legaturi.begin() + i);
+			mappedFrontendName.erase(m_virtualFrontendName);
 			s_adaptoare.erase(s_adaptoare.begin() + i);
 			break;
 		}
 	m_running = false;
-	if (m_pipeFd[1] >= 0)
+	if (m_pipeFd[1] >= 0 && !m_usbSatelliteName.empty())
+		::shutdown(m_pipeFd[1], SHUT_WR); // Keep the read side alive for a pending acknowledgement.
+	else if (m_pipeFd[1] >= 0)
 	{
 		::close(m_pipeFd[1]);
 		m_pipeFd[1] = -1;
 	}
 	if (m_pumpStarted)
 		pthread_join(m_pumpThread, NULL);
+	if (m_pipeFd[1] >= 0)
+		::close(m_pipeFd[1]);
 	if (m_pipeFd[0] >= 0)
 		::close(m_pipeFd[0]);
 	if (m_vtunerFd >= 0)
@@ -324,17 +368,19 @@ void *eDVBUsbAdapter::threadproc(void *arg)
 
 void *eDVBUsbAdapter::vtunerPump()
 {
-	/* pe PID-uri: cate PID-uri are filtrul de pe demuxul stickului; cu flux intreg: 1 = filtrul pe 0x2000 pornit */
+	/* on PIDs: how many PIDs the filter on the stick's demux has; with full stream: 1 = filter on 0x2000 enabled */
 	int pidcount = 0;
 	if (m_vtunerFd < 0 || m_pipeFd[0] < 0)
 		return NULL;
 
+	/* RTL2012A: room for the Dreambox format too (MSG_PIDLIST with 36 slots, frontend messages of 80 bytes) */
 	struct vtuner_message
 	{
 		int type;
-		unsigned short int pidlist[hdsvtuner::PIDURI];
-		unsigned char pad[64]; /* driverul poate copia mai mult decat stim: loc in plus */
+		unsigned short int pidlist[hdsvtuner::PIDURI_DREAM];
+		unsigned char pad[64]; /* the driver can copy more than we know: extra space */
 	};
+	bool piduri_peste = false;           /* RTL2012A: the Dreambox list asked more PIDs than the pump keeps (logged once) */
 
 #define DEMUX_BUFFER_SIZE (16 * 1024 * 188) /* 3 MB */
 	if (m_demuxFd >= 0)
@@ -342,12 +388,13 @@ void *eDVBUsbAdapter::vtunerPump()
 
 	std::vector<unsigned short> scoase, puse;
 	hdsvtuner::Sanatate san;
-	size_t rest = 0;                     /* octetii unui pachet neterminat, la inceputul lui m_buffer */
-	long long redeschide_ms = 0;         /* cand se incearca din nou demuxul stickului, dupa ce a disparut */
-	long long eroare_scriere_ms = -100000; /* ultimul rand de jurnal pentru o scriere cazuta (cel mult unul la 10 s) */
+	size_t rest = 0;                     /* bytes of an unfinished packet, at the beginning of m_buffer */
+	long long redeschide_ms = 0;         /* when the stick's demux is retried after it has disappeared */
+	long long eroare_scriere_ms = -100000; /* last log line for a failed write (at most one per 10 s) */
 	bool tabel_plin = false;
+	bool paused = false;
 
-	/* toate PID-urile din m_pidList pe demuxul stickului, de la zero (pompa pe PID-uri) */
+	/* all PIDs from m_pidList on the stick's demux, from zero (PID pump) */
 	auto punePiduri = [&]() {
 		pidcount = 0;
 		for (int i = 0; i < hdsvtuner::PIDURI; ++i)
@@ -374,7 +421,7 @@ void *eDVBUsbAdapter::vtunerPump()
 		}
 	};
 
-	/* tot fluxul stickului: filtrul pe 0x2000 de la zero; false = refuzat */
+	/* entire stick stream: filter on 0x2000 from zero; false = refused */
 	auto pornesteTot = [&]() -> bool {
 		struct dmx_pes_filter_params filter;
 		memset(&filter, 0, sizeof(filter));
@@ -385,9 +432,9 @@ void *eDVBUsbAdapter::vtunerPump()
 		return ::ioctl(m_demuxFd, DMX_SET_PES_FILTER, &filter) >= 0 && ::ioctl(m_demuxFd, DMX_START) >= 0;
 	};
 
-	/* fluxul intreg porneste cand placa cere ceva si enigma2 tine tunerul USB deschis, se opreste cand lipseste una */
+	/* the full stream starts when the tuner requests something and enigma2 keeps the USB tuner open, it stops when one is missing */
 	auto aplicaFluxIntreg = [&](long long acum) {
-		if (!m_fluxIntreg || m_demuxFd < 0)
+		if (paused || !m_fluxIntreg || m_demuxFd < 0)
 			return;
 		bool cereri = hdsvtuner::areCereri(m_pidList, hdsvtuner::PIDURI);
 		bool deschis = m_tunerDeschis.load();
@@ -439,29 +486,29 @@ void *eDVBUsbAdapter::vtunerPump()
 				rest = 0;
 				san.opreste();
 				/* Restore every PID still requested by the virtual frontend, even without a new MSG_PIDLIST. */
-				if (!m_fluxIntreg)
+				if (!paused && !m_fluxIntreg)
 					punePiduri();
 				eDebug("[eDVBUsbAdapter] %s: USB demux reopened, %d PID filters restored", m_usbFrontendName.c_str(), pidcount);
 			}
 		}
 		aplicaFluxIntreg(acum);
 
-		/* mesajele vtuner se citesc si fara demuxul stickului: un MSG_PIDLIST necitit tine semaforul driverului, iar
-		   urmatorul DMX_START/DMX_STOP de pe demuxul placii s-ar bloca in nucleu */
+		/* vtuner messages are read even without the stick's demux: an unread MSG_PIDLIST holds the driver semaphore, and
+		   the next DMX_START/DMX_STOP on the tuner's demux would block in the kernel */
 		struct pollfd pfd[3];
 		pfd[0].fd = m_pipeFd[0];
 		pfd[0].events = POLLIN;
 		pfd[1].fd = m_vtunerFd;
-		pfd[1].events = POLLPRI;        /* cererile placii (MSG_PIDLIST) */
+		pfd[1].events = POLLPRI;        /* tuner requests (MSG_PIDLIST) */
 		pfd[2].fd = m_demuxFd;
-		pfd[2].events = POLLIN;
+		pfd[2].events = paused ? 0 : POLLIN;
 		pfd[0].revents = pfd[1].revents = pfd[2].revents = 0;
 		int numar = m_demuxFd >= 0 ? 3 : 2;
 		int asteptare = -1;
 		if (m_demuxFd < 0)
 			asteptare = redeschide_ms > acum ? (int)(redeschide_ms - acum) : 0;
 		else if (m_fluxIntreg)
-			asteptare = 500;            /* tunerul deschis/inchis si sanatatea fluxului se verifica si fara evenimente */
+			asteptare = 500;            /* tuner open/closed status and stream health are checked even without events */
 		int gata = ::poll(pfd, numar, asteptare);
 		if (gata < 0)
 		{
@@ -470,16 +517,42 @@ void *eDVBUsbAdapter::vtunerPump()
 			eWarning("[eDVBUsbAdapter] %s: poll (%m), pompa se opreste", m_usbFrontendName.c_str());
 			break;
 		}
+		/* The shared USB demux starts the stream on the currently awake
+		   frontend. Stop it before changing inputs, retaining the PID list. */
+		if (pfd[0].revents == POLLIN)
+		{
+			unsigned char cmd;
+			if (hdsCitesteO(m_pipeFd[0], &cmd, 1) == 1)
+			{
+				if (!cmd)
+				{
+					paused = true;
+					if (m_demuxFd >= 0 && pidcount)
+						::ioctl(m_demuxFd, DMX_STOP);
+					pidcount = 0;
+					rest = 0;
+					san.opreste();
+					hdsScrieTot(m_pipeFd[0], &cmd, 1);
+				}
+				else if (paused)
+				{
+					paused = false;
+					if (!m_fluxIntreg && m_demuxFd >= 0)
+						punePiduri();
+				}
+				continue;
+			}
+		}
 		if (pfd[0].revents)
-			break; /* oprire ceruta (destructorul a inchis capatul de scriere) */
+			break; /* stop requested (destructor closed the write end) */
 		if (pfd[1].revents & (POLLERR | POLLHUP | POLLNVAL))
 		{
 			eWarning("[eDVBUsbAdapter] %s: vtuner raspunde cu eroare (0x%x), pompa se opreste", m_usbFrontendName.c_str(),
 				pfd[1].revents);
 			break;
 		}
-		/* stickul scos sau desprins de driver: dvb-core (dmxdev) da numai POLLERR, fara POLLIN, iar citirea fara blocare
-		   da EAGAIN; cu POLLERR si POLLIN e numai depasirea tamponului (citirea da EOVERFLOW, merge mai departe) */
+		/* stick removed or detached from driver: dvb-core (dmxdev) only gives POLLERR, no POLLIN, and non-blocking read
+		   gives EAGAIN; with POLLERR and POLLIN it is only buffer overflow (read gives EOVERFLOW, it continues) */
 		if (numar == 3 && ((pfd[2].revents & (POLLHUP | POLLNVAL)) || ((pfd[2].revents & POLLERR) && !(pfd[2].revents & POLLIN))))
 		{
 			eWarning("[eDVBUsbAdapter] %s: USB demux removed (0x%x), waiting for its return", m_usbFrontendName.c_str(), pfd[2].revents);
@@ -495,9 +568,30 @@ void *eDVBUsbAdapter::vtunerPump()
 			struct vtuner_message message;
 			memset(&message, 0, sizeof(message));
 			memset(message.pidlist, 0xff, sizeof(message.pidlist));
-			::ioctl(m_vtunerFd, VTUNER_GET_MESSAGE, &message);
+			message.type = -1;
+			int rez_mesaj = ::ioctl(m_vtunerFd, s_vt.get_message, &message);
+			hdsvtuner::FelMesaj fel = hdsvtuner::felMesaj(rez_mesaj, message.type, s_vt.dream, MSG_PIDLIST);
+			if (fel == hdsvtuner::MESAJ_NIMIC && rez_mesaj < 0 && s_vt.dream)
+				usleep(20000); /* RTL2012A: Dreambox: a refused GET_MESSAGE leaves POLLPRI set; do not spin on it */
+			else if (fel == hdsvtuner::MESAJ_RASPUNDE)
+			{
+				/* RTL2012A: Dreambox: a frontend message for the virtual frontend (enigma2 tunes the stick itself) is
+				   answered at once, so it does not hold back MSG_PIDLIST for its 2.5 s timeout */
+				::ioctl(m_vtunerFd, s_vt.set_response, &message);
+			}
+			else if (fel == hdsvtuner::MESAJ_PIDURI && s_vt.dream)
+			{
+				unsigned short compact[hdsvtuner::PIDURI];
+				int cerute = hdsvtuner::compacteazaPiduri(message.pidlist, hdsvtuner::PIDURI_DREAM, compact);
+				if (cerute > hdsvtuner::PIDURI && !piduri_peste)
+					eWarning("[eDVBUsbAdapter] %s: placa cere %d PID-uri, pompa tine %d", m_usbFrontendName.c_str(), cerute,
+						(int)hdsvtuner::PIDURI);
+				piduri_peste = cerute > hdsvtuner::PIDURI;
+				memset(message.pidlist, 0xff, sizeof(message.pidlist));
+				memcpy(message.pidlist, compact, sizeof(compact));
+			}
 
-			if (message.type == MSG_PIDLIST)
+			if (fel == hdsvtuner::MESAJ_PIDURI)
 			{
 				if (memcmp(m_pidList, message.pidlist, sizeof(m_pidList)))
 				{
@@ -510,7 +604,7 @@ void *eDVBUsbAdapter::vtunerPump()
 							m_fluxIntreg ? ", dar placa primeste tot fluxul" : "");
 					tabel_plin = plin;
 				}
-				if (!m_fluxIntreg && m_demuxFd >= 0)
+				if (!paused && !m_fluxIntreg && m_demuxFd >= 0)
 				{
 					hdsvtuner::schimbariPid(m_pidList, message.pidlist, scoase, puse);
 					for (size_t i = 0; i < scoase.size(); ++i)
@@ -547,12 +641,12 @@ void *eDVBUsbAdapter::vtunerPump()
 						}
 					}
 				}
-				/* fara demuxul stickului se tine minte numai cererea: se pune la redeschidere */
+				/* without the stick's demux, only the request is remembered: it is applied upon reopening */
 				memcpy(m_pidList, message.pidlist, sizeof(m_pidList));
 				aplicaFluxIntreg(hdsCeasMs());
 			}
 		}
-		if (numar == 3 && m_demuxFd >= 0 && (pfd[2].revents & (POLLIN | POLLERR)))
+		if (!paused && numar == 3 && m_demuxFd >= 0 && (pfd[2].revents & (POLLIN | POLLERR)))
 		{
 			ssize_t size = hdsCitesteO(m_demuxFd, m_buffer + rest, sizeof(m_buffer) - rest);
 			if (size > 0)
@@ -561,9 +655,9 @@ void *eDVBUsbAdapter::vtunerPump()
 				if (san.date(t, size))
 					eDebug("[eDVBUsbAdapter] %s: primul TS de pe stick la %lld ms dupa pornirea fluxului", m_usbFrontendName.c_str(),
 						t - san.pornit_ms);
-				/* numai pachete intregi si bucati mici: vtunerc taie ce nu e multiplu de 188, da EINVAL sub 188 octeti si ia
-				   un tampon kmalloc de marimea scrierii. O scriere cazuta nu opreste pompa: oprita, MSG_PIDLIST n-ar mai fi
-				   citit, iar demuxul placii s-ar bloca. */
+				/* only full packets and small chunks: vtunerc cuts what is not a multiple of 188, gives EINVAL under 188 bytes and takes
+				   a kmalloc buffer of the write size. A failed write does not stop the pump: if stopped, MSG_PIDLIST would no longer be
+				   read, and the tuner's demux would block. */
 				size_t total = rest + (size_t)size, trimis = 0;
 				while (total - trimis >= (size_t)hdsvtuner::PACHET)
 				{
@@ -590,7 +684,7 @@ void *eDVBUsbAdapter::vtunerPump()
 			}
 			else if (size < 0 && errno == EOVERFLOW)
 			{
-				rest = 0; /* tamponul stickului s-a golit: pachetul neterminat nu mai are continuare */
+				rest = 0; /* stick buffer emptied: the unfinished packet has no continuation */
 				san.depasiri++;
 			}
 			else if (size == 0 || errno != EAGAIN)
@@ -604,7 +698,7 @@ void *eDVBUsbAdapter::vtunerPump()
 				redeschide_ms = hdsCeasMs() + 1000;
 			}
 		}
-		/* sanatatea fluxului intreg: un 8VSB/QAM prins da mereu pachete (si cele nule); nimic = stickul nu trimite */
+		/* full stream health: a caught 8VSB/QAM always gives packets (even null ones); nothing = stick is not sending */
 		if (m_fluxIntreg && m_demuxFd >= 0 && pidcount > 0)
 		{
 			long long t = hdsCeasMs();
@@ -632,9 +726,9 @@ void *eDVBUsbAdapter::vtunerPump()
 			}
 		}
 	}
-	/* demuxul stickului se inchide pe orice iesire: la scoaterea stickului nucleul (dvb_dmxdev_release) asteapta pana il
-	   inchid toti, iar pana atunci deconectarea USB (si desprinderea facuta de librtlsdr pentru DAB+) ar ramane agatata.
-	   vtuner ramane deschis, ca frontend-ul virtual si randul din nim_sockets sa nu dispara sub interfata. */
+	/* the stick's demux closes on any exit: when the stick is removed, the kernel (dvb_dmxdev_release) waits until everyone closes
+	   it, and until then the USB disconnection (and detachment done by librtlsdr for DAB+) would remain hung. The vtuner remains
+	   open so that the virtual frontend and the row in nim_sockets do not disappear from under the interface. */
 	if (m_demuxFd >= 0)
 	{
 		::close(m_demuxFd);
@@ -644,14 +738,38 @@ void *eDVBUsbAdapter::vtunerPump()
 	return NULL;
 }
 
-/* ATS0612A: enigma2 a deschis sau a inchis frontend-ul USB (firul principal); pompa cu flux intreg citeste starea */
+/* ATS0612A: enigma2 opened or closed the USB frontend (main thread); the full stream pump reads the status */
 void eDVBUsbAdapter::tunerDeschis(const char *usb, bool deschis)
 {
 	if (!usb)
 		return;
-	for (size_t i = 0; i < s_adaptoare.size(); ++i)
-		if (s_adaptoare[i]->m_usbFrontendName == usb)
-			s_adaptoare[i]->m_tunerDeschis = deschis;
+	for (auto *adapter : s_adaptoare)
+	{
+		if (adapter->m_usbFrontendName != usb && adapter->m_usbSatelliteName != usb)
+			continue;
+		adapter->m_tunerDeschis = deschis;
+		if (adapter->m_usbSatelliteName.empty() || !adapter->m_running)
+			continue;
+		int fd = adapter->m_pipeFd[1];
+		unsigned char cmd = deschis ? 1 : 0;
+		if (::send(fd, &cmd, 1, MSG_NOSIGNAL | MSG_DONTWAIT) != 1)
+			eWarning("[eDVBUsbAdapter] %s: pump command failed (%m)", usb);
+		else if (!deschis)
+		{
+			/* Bound the wait if a device disappears during a transfer. */
+			pollfd ack = {fd, POLLIN, 0};
+			if (::poll(&ack, 1, 250) <= 0 || hdsCitesteO(fd, &cmd, 1) != 1)
+				eWarning("[eDVBUsbAdapter] %s: no demux stop acknowledgement", usb);
+		}
+	}
+}
+
+std::string eDVBUsbAdapter::satelliteInput(const char *usb)
+{
+	for (const auto *adapter : s_adaptoare)
+		if (adapter->m_usbFrontendName == usb)
+			return adapter->m_usbSatelliteName;
+	return "";
 }
 
 void eDVBUsbAdapter::scrieLista()

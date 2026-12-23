@@ -2,25 +2,25 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# montare_web.py: pagina /mount-disks, perechea ecranului „Montarea discurilor” de pe televizor
-# (Screens/HdsMontareDiscuri.py). Aceeasi logica (Components/HdsMontareDiscuri.py): locul fiecarui disc in /media (hdd,
-# usb, usb2.., mmc, eticheta; ramane si dupa repornire), demontarea ca sa-l scoti in siguranta si montarea la loc.
-#   GET  /api/mount-disks                                           discurile si lucrarea de acum
-#   POST /api/mount-disks-work?disc=<sdb1>&fel=loc&nume=<usb|gol>&oferta=<oferta randului>  locul ales, aplicat pe loc
-#   POST /api/mount-disks-work?disc=<sdb1>&fel=demontare|montare
-# 0.8.3 (MOW, dupa UID/UOT): locul se alege pentru discul AFISAT. Randul din /api/mount-disks are campul oferta (UUID-ul,
-# legatura si termenul discului citit, vezi Harddisk.mediaNameInfo); pagina o trimite neschimbata, iar backendul refuza
-# daca discul de pe sdb1 s-a schimbat intre timp sau oferta a expirat. Lipsa ofertei ajunge sir gol (refuz), nu None.
-# Fara confirmare (nimic nu se pierde); refuzul (o inregistrare sau timeshift-ul scrie pe disc, swap pornit pe el) vine
-# cu motivul, ca pe televizor. Citirea discurilor merge pe un fir, cu termen (HdsStocareDisc.cere); pagina intreaba din
-# nou cat asteapta. Fisierul nu importa nimic din enigma2 la incarcare (probele de pe PC dau modulul M).
-# 0.7.8 (MDP): discul de pe care porneste imaginea vine fara alegeri si fara butoane, cu nota lui (M.notaRand): de ce ramane
-# montat si unde se salveaza inregistrarile; locul si demontarea lui se refuza in M.porneste, ca pe televizor.
+# montare_web.py: /mount-disks page, the pair for the "Disk mounting" screen on the TV
+# (Screens/HdsMontareDiscuri.py). Same logic (Components/HdsMontareDiscuri.py): location of each disk in /media (hdd,
+# usb, usb2.., mmc, label; persists after reboot), unmounting for safe removal, and remounting. GET /api/mount-disks
+#   disks and current work POST /api/mount-disks-work?disc=<sdb1>&fel=loc&nume=<usb|gol>&oferta=<row
+#   offer> chosen location, applied instantly POST /api/mount-disks-work?disc=<sdb1>&fel=demontare|montare 0.8.3
+#   (MOW, by UID/UOT): location is chosen for the DISPLAYED
+# disk. The row from /api/mount-disks has the offer field (UUID, link, and term of the read disk, see Harddisk.mediaNameInfo);
+# the page sends it unchanged, and the backend refuses if the disk on sdb1 has changed in the meantime or the
+# offer has expired. Missing offer results in an empty string (refusal), not None. No confirmation (nothing is
+# lost); refusal (a recording or timeshift is writing to the disk, swap is on) comes with the reason, as on TV.
+# Disk reading runs on a thread, with a term (HdsStocareDisc.cere); the page asks again while waiting. The file
+# imports nothing from enigma2 at load time (PC tests provide module M). 0.7.8 (MDP): the disk from
+# which the image boots comes without choices and without buttons, with its note (M.notaRand): why it remains mounted
+# and where recordings are saved; its location and unmounting are refused in M.porneste, as on TV.
 
 TERMEN_CITIRE_S = 3
 MAX_DISC = 40
 MAX_NUME = 40
-MAX_OFERTA = 1024   # aceeasi margine ca Harddisk.mediaNameOfferValid (parserul comun nu taie nimic)
+MAX_OFERTA = 1024   # Same margin as Harddisk.mediaNameOfferValid (common parser cuts nothing).
 
 
 def _t(text):
@@ -62,9 +62,9 @@ def stare(M=None, cere=None, citireTerminata=None):
 		from Components.HdsStocareDisc import cere, stare as citireTerminata
 	elif citireTerminata is None:
 		citireTerminata = lambda cheie: None
-	# 0.7.7 (DRG, darog69, Vu+ Duo4K, forum 789 #2619): rezultatul citirii se tine 1 s, iar pagina intreaba din nou dupa
-	# 0,7 s; pe un receptor ocupat a doua intrebare venea dupa ce rezultatul expirase, pornea o citire noua si pagina ramanea
-	# la "Se citesc discurile...". Citirea terminata intre doua intrebari se ia acum inainte sa porneasca alta.
+	# 0.7.7 (DRG, darog69, Vu+ Duo4K, forum 789 #2619): reading result is kept for 1 s, and the page asks again after
+	# 0.7 s; on a busy receiver, the second request came after the result had expired, a new reading started, and the page
+	# remained at "Reading disks...". Reading finished between two requests is now taken before another starts.
 	terminata = citireTerminata(CHEIE_CITIRE)
 	rez = cere(CHEIE_CITIRE, M.lista, termen=TERMEN_CITIRE_S, varsta=1)
 	if rez["stare"] == "asteapta" and terminata is not None and terminata.get("stare") == "gata":
@@ -77,7 +77,7 @@ def stare(M=None, cere=None, citireTerminata=None):
 	else:
 		repara = getattr(M, "reparaNecunoscute", None)
 		if repara is not None:
-			# discurile montate pe care managerul nu le stie intra din nou in lista lui (pe firul interfetei)
+			# Mounted disks that the manager does not know enter its list again (on the interface thread).
 			repara(rez["valoare"] or [])
 		nota = getattr(M, "notaRand", None)
 		for r in rez["valoare"] or []:
@@ -86,15 +86,15 @@ def stare(M=None, cere=None, citireTerminata=None):
 
 
 def lucru(argumente, M=None):
-	"""POST /api/mount-disks-work: aceeasi lucrare ca pe televizor."""
+	"""POST /api/mount-disks-work: same work as on TV."""
 	M = _m(M)
 	fel = argumente.get("fel", "")
 	disc = argumente.get("disc", "")
-	nume = argumente.get("nume") if fel in (M.LOC, getattr(M, "RECUPERARE", "recuperare")) else None
+	nume = argumente.get("nume") if fel in (M.LOC, getattr(M, "RECUPERARE", "recuperare"), "copie_integrala") else None
 	if fel == M.LOC and nume is None:
 		return {"result": False, "message": _t("Alege un nume din listă."), "lucru": _lucru(M)}
 	if fel == M.LOC:
-		# oferta randului afisat, neschimbata; fara ea sir gol, pe care backendul il refuza (None ar fi contractul vechi)
+		# Offer of the displayed row, unchanged; without it, an empty string, which the backend refuses (None would be the old contract).
 		oferta = argumente.get("oferta")
 		bun, mesaj = M.porneste(fel, disc, nume, oferta=oferta if isinstance(oferta, str) else "")
 	else:
@@ -111,7 +111,7 @@ def argumente(request):
 
 
 def rute(baza, resource, M=None):
-	"""({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	class Stare(baza):
 		def render_GET(self, request):
@@ -130,7 +130,7 @@ def rute(baza, resource, M=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class Pagina(resource.Resource):
 		isLeaf = True
@@ -222,7 +222,11 @@ function disc(k, ocupat, lucru){
   if(k.schimb_hdd){ var h = buton("Use /media/hdd (keep existing data)", function(){ trimite(k, "schimb_hdd", null); }); h.disabled = ocupat; camp.appendChild(h); }
   if(k.poate_demonta){ var b = buton("Demontează", function(){ trimite(k, "demontare", null); }); b.disabled = ocupat; camp.appendChild(b); }
   if(k.poate_monta){ var c = buton("Montează la loc", function(){ trimite(k, "montare", null); }); c.disabled = ocupat; camp.appendChild(c); }
-  if(k.poate_recupera){ (k.destinatii_recuperare || []).forEach(function(d){ var r = buton("Recuperează numai prin citire în %s".replace("%s", d[1]), function(){ trimite(k, "recuperare", d[0]); }); r.disabled = ocupat; camp.appendChild(r); }); }
+  if(k.poate_recupera){ (k.destinatii_recuperare || []).forEach(function(d){
+    var r = buton("Recuperează numai prin citire în %s".replace("%s", d[1]), function(){ trimite(k, "recuperare", d[0]); }); r.disabled = ocupat; camp.appendChild(r);
+    var copy = buton("Copiază tot discul pe %s".replace("%s", d[1]), function(){ trimite(k, "copie_integrala", d[0]); });
+    copy.disabled = ocupat; camp.appendChild(copy);
+  }); }
   if(ocupat && lucru && lucru.fel === "recuperare" && lucru.disc === k.dispozitiv){ camp.appendChild(buton("Oprește recuperarea", function(){ trimite(k, "opreste_recuperare", null); })); }
   div.appendChild(camp);
   return div;
@@ -260,7 +264,7 @@ citeste();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginii
+# ---------------------------------------------------------------- page translation
 TEXTE_PAGINA = {
 	"html": (
 		N_("Montarea discurilor"),
@@ -280,6 +284,7 @@ TEXTE_PAGINA = {
 		N_("Demontează"),
 		N_("Montează la loc"),
 		N_("Recuperează numai prin citire în %s"),
+		N_("Copiază tot discul pe %s"),
 		N_("Oprește recuperarea"),
 		N_("Receptorul nu a putut citi discurile."),
 		N_("Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."),

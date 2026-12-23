@@ -252,10 +252,10 @@
 		<widget name="list" position="0,45" size="560,252" scrollbarMode="showOnDemand" />
 	</screen>
 	<!-- Choice box -->
-	<!-- Canale recente (Screens/HdsIstoricCanale.py), pentru temele fara ecranul lor; randul (cheie, numar, nume, emisiune, "acum") -->
+	<!-- Canale recente (Screens/HdsIstoricCanale.py), pentru temele fara ecranul lor; randul (cheie, numar, nume, emisiune, "acum", sigla) -->
 	<screen name="HdsIstoricCanale" position="60,40" size="560,500" title="Canale recente">
 		<widget source="list" render="Listbox" position="10,10" size="540,400" scrollbarMode="showOnDemand">
-			<convert type="TemplatedMultiContent">{"template": [MultiContentEntryText(pos=(5, 0), size=(30, 50), font=1, flags=RT_HALIGN_RIGHT | RT_VALIGN_CENTER, text=1), MultiContentEntryText(pos=(45, 2), size=(400, 26), font=0, flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER, text=2), MultiContentEntryText(pos=(45, 28), size=(490, 20), font=1, flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER, text=3), MultiContentEntryText(pos=(450, 2), size=(85, 26), font=1, flags=RT_HALIGN_RIGHT | RT_VALIGN_CENTER, text=4)], "fonts": [gFont("Regular", 22), gFont("Regular", 17)], "itemHeight": 50}</convert>
+			<convert type="TemplatedMultiContent">{"template": [MultiContentEntryPixmapAlphaBlend(pos=(40, 7), size=(60, 36), png=5, flags=BT_SCALE), MultiContentEntryText(pos=(5, 0), size=(30, 50), font=1, flags=RT_HALIGN_RIGHT | RT_VALIGN_CENTER, text=1), MultiContentEntryText(pos=(108, 2), size=(336, 26), font=0, flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER, text=2), MultiContentEntryText(pos=(108, 28), size=(414, 20), font=1, flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER, text=3), MultiContentEntryText(pos=(450, 2), size=(85, 26), font=1, flags=RT_HALIGN_RIGHT | RT_VALIGN_CENTER, text=4)], "fonts": [gFont("Regular", 22), gFont("Regular", 17)], "itemHeight": 50}</convert>
 		</widget>
 		<widget source="gol" render="Label" position="10,10" size="540,100" font="Regular;20" />
 		<widget source="hint" render="Label" position="10,420" size="540,70" font="Regular;18" />
@@ -1090,7 +1090,7 @@ self.instance.move(ePoint(orgpos.x() + (orgwidth - newwidth)//2, orgpos.y()))
 		<widget name="config" position="10,10" zPosition="1" size="360,275" scrollbarMode="showOnDemand" />
 	</screen>-->
 	<!-- Subtitle area -->
-	<screen name="SubtitleDisplay" position="0,0" size="720,576" zPosition="-1" flags="wfNoBorder" backgroundColor="transparent" />
+	<screen name="SubtitleDisplay" position="0,0" size="1920,1080" zPosition="-1" flags="wfNoBorder" backgroundColor="transparent" />
 	<!-- TextBox -->
 	<screen name="TextBox" position="center,center" size="550,400" title="Message...">
 		<widget name="text" position="0,0" size="540,390" font="Regular;18" />

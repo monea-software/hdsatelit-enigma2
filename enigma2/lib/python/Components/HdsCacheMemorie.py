@@ -1,13 +1,15 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Golirea manuala a cache-ului Linux, pe un singur fir, comuna ecranului Memorie si paginii web."""
+"""One background worker for scheduled and manual memory cache clearing."""
 import subprocess
 import threading
 
 _lock = threading.Lock()
 _ocupat = False
 _mesaj = ""
+_ceas = None
+_interval = 0
 
 
 def N_(text):
@@ -30,7 +32,7 @@ def permis():
 
 
 def goleste(cale="/proc/sys/vm/drop_caches", ruleaza=None):
-	"""sync inainte de drop_caches=3; niciun fisier al utilizatorului nu se sterge."""
+	"""sync before drop_caches=3; no user file is deleted."""
 	(ruleaza or subprocess.run)(["sync"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
 		timeout=10, check=True)
 	with open(cale, "w") as f:
@@ -55,9 +57,35 @@ def stare():
 
 
 def porneste():
-	global _ocupat, _mesaj
 	if not permis():
 		return False, OPRIT
+	return _pornesteFir()
+
+
+def programeaza(element):
+	"""Apply the interval on startup and on changes from either settings screen."""
+	global _ceas, _interval
+	minute = int(element.value)
+	if minute == _interval:
+		return
+	if _ceas is not None:
+		_ceas.stop()
+	if minute:
+		if _ceas is None:
+			from enigma import eTimer
+			_ceas = eTimer()
+			_ceas.callback.append(_laInterval)
+		_ceas.start(minute * 60000, False)
+	_interval = minute
+
+
+def _laInterval():
+	if _interval:
+		_pornesteFir()
+
+
+def _pornesteFir():
+	global _ocupat, _mesaj
 	with _lock:
 		if _ocupat:
 			return False, LUCRU

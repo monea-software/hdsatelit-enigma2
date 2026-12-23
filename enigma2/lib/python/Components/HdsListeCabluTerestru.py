@@ -1,27 +1,27 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""HdsListeCabluTerestru.py: listele de frecvente pentru scanarea prin cablu si pentru scanarea terestra.
+"""HdsListeCabluTerestru.py: frequency lists for cable scan and terrestrial scan.
 
-Scris de la zero.
+Written from scratch.
 
-Aici stau datele si regulile folosite de Screens/ScanerCablu.py, de Screens/ScanerTerestru.py si de interfata
-web, ca sa existe un singur adevar:
-  - cititorii pentru /etc/tuxbox/cables.xml si /etc/tuxbox/terrestrial.xml, cu tara fiecarei liste (atributul
-    countrycode, pe care lib/dvb/db.cpp nu il citeste, deci NimManager nu il are);
-  - emitatoarele romanesti ale retelei MUX1 (data/terestru-romania.json, sursa: lista oficiala Radiocom), pe judete;
-  - operatorii de cablu romanesti (data/cablu-romania.json: frecventa de pornire, rata, modulatia si sursele lor),
-    pusi inaintea listelor din cables.xml, care pentru Romania are numai lista „DIGI Bucharest”;
-  - tabelul canalelor terestre (VHF III 5-12, UHF 21-69) si maturarile de banda;
-  - tara utilizatorului si trecerea de la codul de 2 litere la cel de 3 litere din fisierele XML;
-  - ce primeste nucleul imaginii (lib/dvb/frontendparms.h, lib/dvb/frontend.cpp) si ce nu.
+Here stay the data and rules used by Screens/ScanerCablu.py, Screens/ScanerTerestru.py and web interface,
+so there is a single truth:
+  - readers for /etc/tuxbox/cables.xml and /etc/tuxbox/terrestrial.xml, with the country of each list (countrycode
+    attribute, which lib/dvb/db.cpp does not read, so NimManager does not have it);
+  - Romanian transmitters of the MUX1 network (data/terestru-romania.json, source: official Radiocom list), by county;
+  - Romanian cable operators (data/cablu-romania.json: startup frequency, rate, modulation and their sources),
+    placed before lists from cables.xml, which for Romania has only the "DIGI Bucharest" list;
+  - terrestrial channel table (VHF III 5-12, UHF 21-69) and band sweeps;
+  - user country and transition from 2-letter to 3-letter code in XML files;
+  - what the image core receives (lib/dvb/frontendparms.h, lib/dvb/frontend.cpp) and what not.
 
-Nu importa nimic din enigma la incarcare, ca sa poata fi incercat si pe PC
+Imports nothing from enigma on load, so it can be tested on PC
 (test_scanare_cablu_terestru.py).
 
-Unitatile, la granita cu nucleul (le schimba o singura data cine construieste transponderul, nimeni altcineva):
-  cablu:    frequency in kHz (prepare_cable din frontend.cpp o inmulteste cu 1000), symbol_rate in simboluri/s;
-  terestru: frequency in Hz (prepare_terrestrial o trimite neschimbata).
+Units, at the kernel boundary (changed only once by the transponder builder, no one else): cable:
+  frequency in kHz (prepare_cable in frontend.cpp multiplies it by 1000), symbol_rate in symbols/s;
+  terrestrial: frequency in Hz (prepare_terrestrial sends it unchanged).
 """
 from __future__ import absolute_import, unicode_literals
 import io
@@ -35,16 +35,16 @@ from Components.HdsLatimeText import (FONT_RAND_ALEGERE, INDENT, LATIME_RAND_ALE
 CALE_CABLURI = '/etc/tuxbox/cables.xml'
 CALE_TERESTRU = '/etc/tuxbox/terrestrial.xml'
 FISIER_ROMANIA = 'terestru-romania.json'
-# operatorii de cablu romanesti cu parametri verificati (frecventa de pornire, rata, modulatia, sursele); None = se
-# cauta langa datele imaginii (_cale_date); probele pun aici o cale anume
+# Romanian cable operators with verified parameters (start frequency, rate, modulation, sources); None =
+# search near image data (_data_path); tests put a specific path here
 FISIER_CABLU_ROMANIA = 'cablu-romania.json'
 CALE_CABLU_ROMANIA = None
 
 
 
 def _forma_ro(unu, multe, n):
-    """Fara Components/HdsPlural (modulul incarcat singur): pluralul din catalogul instalat de enigma2, daca e; altfel
-    forma romaneasca (msgid-urile sunt in romana): unu pentru n == 1, altfel multe, fara "de" ("20 canale")."""
+    """Without Components/HdsPlural (module loaded alone): plural from the catalog installed by enigma2, if any; otherwise
+    the Romanian form (msgids are in Romanian): one for n == 1, otherwise many, without "de" ("20 channels")."""
     try:
         import builtins
         f = getattr(getattr(builtins.__dict__.get("_"), "__self__", None), "ngettext", None)
@@ -56,9 +56,9 @@ def _forma_ro(unu, multe, n):
 
 
 def ngettext(unu, multe, n):
-    """Pluralul tradus (Components/HdsPlural.ngettext: formele din Plural-Forms ale limbii, intors ca Forma, al carei %
-    merge si cand forma pentru 1 n-are numarul, ca "un canal" din ro.po). Fara pachetul Components (probele de pe PC),
-    forma romaneasca de mai sus. Numele e cel stiut de xgettext."""
+    """Translated plural (Components/HdsPlural.ngettext: forms from the language's Plural-Forms, returned as Form, whose % works
+    even when the form for 1 does not have the number, like "un canal" from ro.po). Without the Components package (PC tests),
+    the Romanian form above. The name is the one known by xgettext."""
     try:
         from Components.HdsPlural import ngettext as plural
     except ImportError:
@@ -66,51 +66,51 @@ def ngettext(unu, multe, n):
     return plural(unu, multe, n)
 
 
-# ---------------------------------------------------------------- ce are nucleul (lib/dvb/frontendparms.h)
-# eDVBFrontendParametersCable, randurile 50-70
+# ---------------------------------------------------------------- what the core has (lib/dvb/frontendparms.h)
+# eDVBFrontendParametersCable, 50-70 rows
 CAB_MOD_AUTO, CAB_QAM16, CAB_QAM32, CAB_QAM64, CAB_QAM128, CAB_QAM256 = 0, 1, 2, 3, 4, 5
 CAB_MODULATII = (0, 1, 2, 3, 4, 5)
 CAB_FEC_AUTO = 0
 CAB_FEC = (0, 1, 2, 3, 4, 5, 6, 15)
 INV_AUTO = 2
 INVERSARI = (0, 1, 2)
-# eDVBFrontendParametersTerrestrial (lib/dvb/frontendparms.h, lib/dvb/hdsterestru.h): valorile DVB-T2 sunt adaugate
-# dupa Auto, deci numerele vechi raman
+# eDVBFrontendParametersTerrestrial (lib/dvb/frontendparms.h, lib/dvb/hdsterestru.h): DVB-T2 values are added
+# after Auto, so old numbers remain
 TER_BW_8, TER_BW_7, TER_BW_6, TER_BW_AUTO, TER_BW_5, TER_BW_1_712, TER_BW_10 = 0, 1, 2, 3, 4, 5, 6
 TER_BENZI = (0, 1, 2, 3, 4, 5, 6)
 TER_MOD_AUTO, TER_QAM256 = 3, 4
-TER_MODULATII = (0, 1, 2, 3, 4)            # QPSK, 16QAM, 64QAM, Auto, 256QAM (256QAM numai la DVB-T2)
+TER_MODULATII = (0, 1, 2, 3, 4)            # QPSK, 16QAM, 64QAM, Auto, 256QAM (256QAM only for DVB-T2)
 TER_FEC_AUTO, TER_TM_AUTO, TER_GI_AUTO, TER_IER_AUTO = 5, 2, 4, 4
-TER_FEC = (0, 1, 2, 3, 4, 5, 7, 8, 9)      # 1/2 2/3 3/4 5/6 7/8 Auto 8/9 3/5 4/5 (6 e scris diferit de liste: Auto)
-# DVB-T2: structura din nucleu are `system` (0 DVB-T, 1 DVB-T2) si `plp_id` (-1 = PLP-ul implicit), iar frontend.cpp
-# acordeaza terestrul prin proprietati (DTV_DELIVERY_SYSTEM, DTV_STREAM_ID). Codul de mai jos le pune numai daca
-# structura le are (nucleul_stie_dvbt2), ca probele sa poata folosi si o structura veche.
-# Un transponder fara sistem stiut (maturarea, canalul ales, listele fara atributul system) se cauta de doua ori,
-# intai DVB-T2, apoi DVB-T (cu_ambele_sisteme); nucleul nu mai incearca celalalt sistem pe o frecventa prinsa.
+TER_FEC = (0, 1, 2, 3, 4, 5, 7, 8, 9)      # 1/2 2/3 3/4 5/6 7/8 Auto 8/9 3/5 4/5 (6 is written differently than lists:
+# Auto) DVB-T2: kernel structure has `system` (0 DVB-T, 1 DVB-T2) and `plp_id` (-1 = default PLP), and frontend.cpp
+# tunes terrestrial via properties (DTV_DELIVERY_SYSTEM, DTV_STREAM_ID). The code below sets them only if the structure
+# has them (nucleul_stie_dvbt2), so that probes can also use an old structure. A transponder
+# without a known system (maturation, chosen channel, lists without system attribute) is searched twice, first
+# DVB-T2, then DVB-T (cu_ambele_sisteme); the kernel no longer tries the other system on a locked frequency.
 SISTEM_DVBT, SISTEM_DVBT2 = 0, 1
 CAMPURI_CABLU = ('frequency', 'symbol_rate', 'modulation', 'inversion', 'fec_inner')
 CAMPURI_TERESTRU = ('frequency', 'bandwidth', 'code_rate_HP', 'code_rate_LP', 'modulation', 'transmission_mode',
                     'guard_interval', 'hierarchy', 'inversion')
 CAMPURI_DVBT2 = ('system', 'plp_id')
 
-# ---------------------------------------------------------------- limite
-# Banda in care lucreaza tunerele de cablu si terestre din Europa: 47 MHz (VHF I) pana la 862 MHz (UHF 69).
+# ---------------------------------------------------------------- limits.
+# Band in which cable and terrestrial tuners operate in Europe: 47 MHz (VHF I) to 862 MHz (UHF 69).
 FRECV_MIN_MHZ, FRECV_MAX_MHZ = 47, 862
-# Rata de simbol la cablu: NimManager.py (scan_sr_ext1/2) primeste pentru maturare numai valori peste 450 si cel
-# mult 7230 kSymb/s. Retelele europene folosesc aproape toate 6900 sau 6875 kSymb/s.
+# Cable symbol rate: NimManager.py (scan_sr_ext1/2) receives only values above 450 and at most 7230
+# kSymb/s for maturation. European networks almost all use 6900 or 6875 kSymb/s.
 SR_CABLU_MIN, SR_CABLU_MAX = 450, 7230
 SR_CABLU_OBISNUITE = (6900, 6875)
-# Cat asteapta nucleul la o frecventa fara semnal inainte sa treaca la urmatoarea (frontend.cpp, calcLockTimeout,
-# cablu si terestru): 5 secunde. De aici vine durata cea mai lunga a unei maturari, aratata utilizatorului dinainte.
+# How long the kernel waits on a frequency without signal before moving to the next (frontend.cpp, calcLockTimeout,
+# cable and terrestrial): 5 seconds. This is the source of the longest maturation duration shown to the user beforehand.
 SECUNDE_ACORDARE = 5
 
-# Maturarea de cablu: raster de 8 MHz de la 122 la 858 MHz, 93 de frecvente, acelasi ca lista de maturare cu pas
-# de 8 MHz, SR 6875/6900 si QAM 64/256 din cables.xml. Se face aici, nu se ia din fisier, fiindca nu stim ce
-# versiune a fisierului e pe fiecare receptor.
+# Cable maturation: 8 MHz raster from 122 to 858 MHz, 93 frequencies, same as the maturation list with 8 MHz step, SR
+# 6875/6900 and QAM 64/256 from cables.xml. It is done here, not taken from the file, because we do not know
+# which version of the file is on each receiver.
 FRECVENTE_CABLU_MHZ = tuple(range(122, 859, 8))
 
-# Canalele terestre din Europa (planul GE06 al ITU, la fel ca lista „Europe, Middle East, Africa" din
-# terrestrial.xml): VHF III canalele 5-12 pe 7 MHz, de la 177,5 MHz; UHF canalele 21-69 pe 8 MHz, de la 474 MHz.
+# European terrestrial channels (ITU GE06 plan, same as the "Europe, Middle East, Africa" list in
+# terrestrial.xml): VHF III channels 5-12 on 7 MHz, from 177.5 MHz; UHF channels 21-69 on 8 MHz, from 474 MHz.
 CANALE_VHF = tuple(range(5, 13))
 CANALE_UHF = tuple(range(21, 70))
 
@@ -122,9 +122,9 @@ def _int(v, implicit):
         return implicit
 
 
-# ---------------------------------------------------------------- canale terestre
+# ---------------------------------------------------------------- terrestrial channels
 def frecventa_canal(canal):
-    """Frecventa centrala a canalului, in Hz, sau None pentru un canal care nu e in tabel."""
+    """Channel center frequency, in Hz, or None for a channel not in the table."""
     canal = _int(canal, 0)
     if canal in CANALE_UHF:
         return (474 + 8 * (canal - 21)) * 1000000
@@ -134,12 +134,12 @@ def frecventa_canal(canal):
 
 
 def latime_canal(canal):
-    """Latimea de banda a canalului, cu codul din nucleu: 8 MHz in UHF, 7 MHz in VHF III."""
+    """Channel bandwidth, with the kernel code: 8 MHz in UHF, 7 MHz in VHF III."""
     return TER_BW_7 if _int(canal, 0) in CANALE_VHF else TER_BW_8
 
 
 def canal_din_frecventa(hz):
-    """Canalul a carui frecventa centrala e la cel mult 1 MHz de cea data, sau None."""
+    """The channel whose center frequency is at most 1 MHz from the given one, or None."""
     for canal in CANALE_VHF + CANALE_UHF:
         if abs(frecventa_canal(canal) - _int(hz, 0)) <= 1000000:
             return canal
@@ -159,7 +159,7 @@ def mhz(hz):
 
 
 def hz_din_mhz(text):
-    """'474' -> 474000000, '177,5' sau '177.5' -> 177500000, orice altceva -> None."""
+    """'474' -> 474000000, '177,5' or '177.5' -> 177500000, anything else -> None."""
     try:
         valoare = float(str(text).strip().replace(',', '.'))
     except (ValueError, TypeError):
@@ -169,7 +169,7 @@ def hz_din_mhz(text):
     return int(round(valoare * 1000)) * 1000
 
 
-# ---------------------------------------------------------------- transpondere (dict, in unitatile nucleului)
+# ---------------------------------------------------------------- transponders (dict, in core units)
 def tp_cablu(frecventa_khz, sr_simb, modulatie=CAB_MOD_AUTO, fec=CAB_FEC_AUTO, inversare=INV_AUTO):
     return {'frequency': _int(frecventa_khz, 0), 'symbol_rate': _int(sr_simb, 0), 'modulation': _int(modulatie, 0),
             'fec_inner': _int(fec, 0), 'inversion': _int(inversare, INV_AUTO)}
@@ -177,7 +177,7 @@ def tp_cablu(frecventa_khz, sr_simb, modulatie=CAB_MOD_AUTO, fec=CAB_FEC_AUTO, i
 
 def tp_terestru(frecventa_hz, latime=TER_BW_AUTO, modulatie=TER_MOD_AUTO, inversare=INV_AUTO, sistem=None,
                 plp=None, crh=TER_FEC_AUTO, crl=TER_FEC_AUTO, gi=TER_GI_AUTO, tm=TER_TM_AUTO, ierarhie=TER_IER_AUTO):
-    """sistem: None (nestiut, de exemplu la maturare), SISTEM_DVBT sau SISTEM_DVBT2."""
+    """system: None (unknown, e.g., during maturation), SISTEM_DVBT or SISTEM_DVBT2."""
     return {'frequency': _int(frecventa_hz, 0), 'bandwidth': _int(latime, TER_BW_AUTO),
             'code_rate_HP': crh, 'code_rate_LP': crl, 'modulation': _int(modulatie, TER_MOD_AUTO),
             'transmission_mode': tm, 'guard_interval': gi, 'hierarchy': ierarhie,
@@ -189,17 +189,17 @@ def tp_canal(canal, sistem=None):
 
 
 def maturare_cablu(sr_uri=SR_CABLU_OBISNUITE, modulatii=(CAB_QAM256, CAB_QAM64), frecvente_mhz=FRECVENTE_CABLU_MHZ):
-    """Toate combinatiile frecventa x rata x modulatie. Nucleul le pastreaza pe toate (lib/dvb/scan.cpp, start:
-    la cablu, doua transpondere cu modulatie sau rata diferita nu sunt „acelasi canal")."""
+    """All frequency x rate x modulation combinations. The kernel keeps them all (lib/dvb/scan.cpp, start: for
+    cable, two transponders with different modulation or rate are not the "same channel")."""
     return [tp_cablu(f * 1000, sr * 1000, m) for f in frecvente_mhz for sr in sr_uri for m in modulatii]
 
 
-# UHF9 (0.8.0, Maumixio, forum 531): tarile in care banda 700 MHz (694-790 MHz, canalele 49-60; 61-69 erau date mai
-# demult, banda 800) a trecut de la televiziune la telefonia mobila. Acolo televiziunea terestra sta pe 470-694 MHz,
-# canalele 21-48 (Decizia UE 2017/899), deci "Toata banda" nu mai cauta 21-69.
-# Sursa: RSPG23-018 FINAL (Comisia Europeana, Radio Spectrum Policy Group, 14.06.2023, "State of play regarding award
-# of 5G pioneer bands"), coloana "700 MHz / Award": banda atribuita. Lipsesc cele unde nu era atribuita: Bulgaria,
-# Malta, Polonia, Serbia. O regiune din lista (felul "Regiune") cauta mai departe frecventele ei, oricare ar fi.
+# UHF9 (0.8.0, Maumixio, forum 531): countries where the 700 MHz band (694-790 MHz, channels 49-60; 61-69 were given
+# earlier, 800 band) moved from television to mobile telephony. There, terrestrial television stays on 470-694 MHz, channels
+# 21-48 (EU Decision 2017/899), so "All band" no longer searches 21-69. Source:
+# RSPG23-018 FINAL (European Commission, Radio Spectrum Policy Group, 14.06.2023, "State of play regarding award of 5G
+# pioneer bands"), "700 MHz / Award" column: assigned band. Missing are those where it was not assigned: Bulgaria,
+# Malta, Poland, Serbia. A region from the list (type "Region") searches its frequencies further, whatever they are.
 TARI_FARA_BANDA_700 = frozenset((
     'AT', 'BE', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'NL', 'PT',
     'RO', 'SK', 'SI', 'ES', 'SE', 'NO', 'IS', 'MK', 'LI'))
@@ -207,8 +207,8 @@ ULTIMUL_CANAL_FARA_700 = 48
 
 
 def ultimul_canal_uhf(tara=None):
-    """Ultimul canal UHF cautat de "Toata banda" in tara data (implicit a receptorului, dupa limba meniului): 48 unde
-    banda 700 MHz e a telefoniei mobile (TARI_FARA_BANDA_700), altfel 69."""
+    """Last UHF channel searched by "All band" in the given country (receiver default, based on menu language): 48 where the
+    700 MHz band is for mobile telephony (TARI_FARA_BANDA_700), otherwise 69."""
     if tara is None:
         tara = tara_utilizatorului()
     return ULTIMUL_CANAL_FARA_700 if (tara or '').upper() in TARI_FARA_BANDA_700 else CANALE_UHF[-1]
@@ -220,9 +220,9 @@ def maturare_terestru(cu_vhf=True, tara=None):
 
 
 def cu_ambele_sisteme(transpondere):
-    """Fiecare transponder fara sistem stiut (system None) devine doua: intai DVB-T2 (cele mai multe retele de acum),
-    apoi DVB-T. Cele cu sistem raman cum sunt. Nucleul (lib/dvb/scan.cpp) nu mai incearca a doua oara o frecventa
-    prinsa, deci pe un multiplex gasit costul e o singura acordare."""
+    """Each transponder without a known system (system None) becomes two: first DVB-T2 (most current networks), then DVB-T.
+    Those with a system remain as they are. The kernel (lib/dvb/scan.cpp) no longer tries a locked frequency a
+    second time, so on a found multiplex the cost is a single tuning."""
     rez = []
     for tp in transpondere:
         if tp.get('system') is None:
@@ -236,14 +236,14 @@ def cu_ambele_sisteme(transpondere):
 
 
 def minute_maxime(numar_transpondere):
-    """Cat poate dura cel mult o scanare (fiecare frecventa fara semnal costa SECUNDE_ACORDARE), in minute."""
+    """Maximum duration of a scan (each frequency without signal costs SECUNDE_ACORDARE), in minutes."""
     return max(1, (numar_transpondere * SECUNDE_ACORDARE + 59) // 60)
 
 
-# ---------------------------------------------------------------- ce primeste nucleul
+# ---------------------------------------------------------------- what the core receives
 def motiv_refuz_cablu(tp):
-    """De ce nu are rost sa trimitem transponderul (text), sau None. prepare_cable nu refuza nimic: orice cod
-    necunoscut devine Auto, iar o frecventa sau o rata gresita dau doar 0 canale, fara motiv."""
+    """Why it makes no sense to send the transponder (text), or None. prepare_cable refuses nothing: any unknown
+    code becomes Auto, and a wrong frequency or rate just yields 0 channels, without reason."""
     f, sr = tp.get('frequency', 0), tp.get('symbol_rate', 0)
     if not FRECV_MIN_MHZ * 1000 <= f <= FRECV_MAX_MHZ * 1000:
         return _('frecvența %s MHz e în afara benzii de cablu (%d-%d MHz)') % (mhz(f * 1000), FRECV_MIN_MHZ, FRECV_MAX_MHZ)
@@ -269,9 +269,9 @@ def motiv_refuz_terestru(tp):
 
 
 def nucleul_stie_dvbt2(clasa):
-    """True daca structura eDVBFrontendParametersTerrestrial are campul `system` (nucleul imaginii il are din 0.6.11;
-    o structura simulata fara el, in probe, da False). Se intreaba clasa, nu un obiect: la SWIG campurile structurii
-    sunt proprietati ale clasei."""
+    """True if the eDVBFrontendParametersTerrestrial structure has the `system` field (the image kernel has it from 0.6.11;
+    a simulated structure without it, in tests, gives False). The class is queried, not an object: in SWIG, structure
+    fields are class properties."""
     return hasattr(clasa, 'system')
 
 
@@ -280,9 +280,9 @@ def cere_dvbt2(transpondere):
 
 
 def in_parametri(clasa, tp):
-    """dict -> obiectul de nucleu (eDVBFrontendParametersCable sau ...Terrestrial); clasa se primeste ca proba sa
-    poata folosi una simulata. Campurile DVB-T2 se pun numai daca structura le are. Intoarce (obiect, nepuse):
-    nepuse = campurile cerute pe care nucleul nu le poate primi (DVB-T nu intra aici, e oricum ce trimite)."""
+    """dict -> kernel object (eDVBFrontendParametersCable or ...Terrestrial); the class is received so the test can
+    use a simulated one. DVB-T2 fields are set only if the structure has them. Returns (object, unset): unset =
+    requested fields that the kernel cannot receive (DVB-T does not enter here, it is what is sent anyway)."""
     parm = clasa()
     nepuse = []
     for camp, valoare in tp.items():
@@ -297,9 +297,9 @@ def in_parametri(clasa, tp):
 
 
 def tuner_pentru(nimmanager, tip):
-    """(slot, None) pentru primul tuner care stie `tip` ('DVB-C' sau 'DVB-T') si nu e trecut pe „nimic conectat"
-    in Setari tuner, sau (None, motiv). ScanSetup sare si el tunerele oprite; ServiceScan ar da pe ele doar o
-    eroare fara explicatie. Pe Viper 4K V20 tunerul B e combinat, DVB-C si DVB-T pe acelasi slot."""
+    """(slot, None) for the first tuner that knows `tip` ('DVB-C' or 'DVB-T') and is not set to "nothing connected" in
+    Tuner settings, or (None, reason). ScanSetup also skips disabled tuners; ServiceScan would only give an error
+    without explanation on them. On Viper 4K V20 tuner B is combined, DVB-C and DVB-T on the same slot."""
     oprit = None
     for nim in getattr(nimmanager, 'nim_slots', []):
         if not nim.isCompatible(tip):
@@ -319,10 +319,10 @@ def tuner_pentru(nimmanager, tip):
     return None, _('Receptorul nu are niciun tuner %s.') % fel
 
 
-# ---------------------------------------------------------------- tara utilizatorului
-# Codul de 2 litere (din config.osd.language, ca la operatorii de satelit) -> codul de 3 litere din cables.xml si
-# terrestrial.xml. Components/Language.py scrie sarba „YU" (nu „RS"); engleza are „EN", care nu e o tara, deci
-# pentru ea nu iese nicio potrivire si listele raman doar pe tari.
+# ---------------------------------------------------------------- user country. 2-letter
+# code (from config.osd.language, like satellite operators) -> 3-letter code from cables.xml and terrestrial.xml.
+# Components/Language.py writes Serbian as "YU" (not "RS"); English has "EN", which is not a country,
+# so it yields no match and lists remain by country only.
 ALFA3 = {
     'RO': 'ROU', 'MD': 'MDA', 'HU': 'HUN', 'BG': 'BGR', 'RS': 'SRB', 'YU': 'SRB', 'UA': 'UKR', 'DE': 'DEU',
     'AT': 'AUT', 'CH': 'CHE', 'NL': 'NLD', 'BE': 'BEL', 'FR': 'FRA', 'GB': 'GBR', 'IE': 'IRL', 'ES': 'ESP',
@@ -334,7 +334,7 @@ ALFA3 = {
 
 
 def nume_tara(cod3):
-    """Numele tarii in limba aleasa; codul, daca tara nu e in tabel."""
+    """Country name in the chosen language; the code, if the country is not in the table."""
     nume = {
         'ROU': _('România'), 'MDA': _('Republica Moldova'), 'HUN': _('Ungaria'), 'BGR': _('Bulgaria'),
         'SRB': _('Serbia'), 'UKR': _('Ucraina'), 'DEU': _('Germania'), 'AUT': _('Austria'), 'CHE': _('Elveția'),
@@ -351,19 +351,19 @@ def nume_tara(cod3):
 
 
 def tara_din_limba(limba):
-    """'ro_RO' -> 'RO'; 'sr_YU' -> 'RS'; '' daca limba nu are bucata de tara."""
+    """'ro_RO' -> 'RO'; 'sr_YU' -> 'RS'; '' if the language does not have a country part."""
     if not limba or '_' not in limba:
         return ''
     tara = limba.split('_', 1)[1].upper()
     return 'RS' if tara == 'YU' else tara
 
 
-_DIN_SATELIT = None      # functia din HdsOperatoriSatelit, cautata o singura data (False = lipseste)
+_DIN_SATELIT = None      # function from HdsOperatoriSatelit, searched only once (False = missing)
 
 
 def tara_utilizatorului():
-    """Codul de 2 litere al tarii utilizatorului. Intai din Components/HdsOperatoriSatelit.py (acelasi raspuns ca
-    la operatorii de satelit), apoi, daca modulul lipseste, din config.osd.language."""
+    """2-letter code of the user's country. First from Components/HdsOperatoriSatelit.py (same answer as for
+    satellite operators), then, if the module is missing, from config.osd.language."""
     global _DIN_SATELIT
     if _DIN_SATELIT is None:
         try:
@@ -390,10 +390,10 @@ def tara_alfa3(tara2=None):
     return ALFA3.get((tara2 or '').upper(), '')
 
 
-# ---------------------------------------------------------------- cititorii de fisiere
+# ---------------------------------------------------------------- file readers
 def _chei_unice(liste):
-    """Fiecare lista primeste o cheie unica, cea folosita in configuratie si in web: numele, iar la nume
-    repetate (cables.xml are, de exemplu, doua liste „Numericable-Belgium") numele urmat de „ (2)"."""
+    """Each list receives a unique key, the one used in configuration and on the web: the name, and for repeated
+    names (cables.xml has, for example, two "Numericable-Belgium" lists) the name followed by " (2)"."""
     vazute = {}
     for lista in liste:
         n = vazute.get(lista['nume'], 0) + 1
@@ -411,11 +411,11 @@ def _radacina(cale):
 
 
 def citeste_cabluri(cale=None):
-    """Listele din cables.xml: [{'cheie', 'nume', 'tara', 'flags', 'transpondere': [tp_cablu], 'ajustate'}].
-    Aceleasi reguli ca lib/dvb/db.cpp (readCables): frecventa taiata la 6 cifre (kHz), modulatia implicita QAM64,
-    FEC-ul implicit Auto, transponderele fara frecventa sau fara rata sarite. In plus fata de db.cpp: tara listei,
-    iar codurile pe care structura din nucleu nu le are (modulation 6 si fec_inner 9 din fisierele mai noi) trec pe
-    Auto aici, la vedere (se numara in 'ajustate'), nu tacut in prepare_cable."""
+    """Lists from cables.xml: [{'key', 'name', 'country', 'flags', 'transponders': [tp_cablu], 'adjusted'}].
+    Same rules as lib/dvb/db.cpp (readCables): frequency truncated to 6 digits (kHz), default modulation QAM64,
+    default FEC Auto, transponders without frequency or rate skipped. In addition to db.cpp: list country, and
+    codes that the kernel structure does not have (modulation 6 and fec_inner 9 from newer files) switch to Auto
+    here, visibly (counted in 'adjusted'), not silently in prepare_cable."""
     rad = _radacina(cale or CALE_CABLURI)
     if rad is None:
         return []
@@ -444,12 +444,12 @@ def citeste_cabluri(cale=None):
 
 
 def _fec_din_lista(v):
-    """code_rate din terrestrial.xml: 6 inseamna in liste lucruri diferite (None sau 6/7), deci Auto, ca in db.cpp."""
+    """code_rate from terrestrial.xml: 6 means different things in lists (None or 6/7), so Auto, as in db.cpp."""
     v = _int(v, TER_FEC_AUTO)
     return TER_FEC_AUTO if v == 6 else v
 
 
-# campurile terestre: (camp, valorile din nucleu, valoarea Auto)
+# terrestrial fields: (field, kernel values, Auto value)
 _VALIDE_TERESTRU = (('bandwidth', TER_BENZI, TER_BW_AUTO), ('modulation', TER_MODULATII, TER_MOD_AUTO),
                     ('guard_interval', (0, 1, 2, 3, 4, 5, 6, 7), TER_GI_AUTO),
                     ('transmission_mode', (0, 1, 2, 3, 4, 5, 6), TER_TM_AUTO),
@@ -458,10 +458,10 @@ _VALIDE_TERESTRU = (('bandwidth', TER_BENZI, TER_BW_AUTO), ('modulation', TER_MO
 
 
 def citeste_terestru(cale=None):
-    """Listele din terrestrial.xml, la fel ca citeste_cabluri. Ca lib/dvb/db.cpp (readTerrestrials): frecventa
-    centrala in Hz, valorile lipsa pe Auto, atributele `system` (0 DVB-T, 1 DVB-T2; lipsa = nestiut, None) si
-    `plp_id`. In plus: tara listei, iar codurile pe care structura din nucleu nu le are trec pe Auto la vedere (se
-    numara in 'ajustate'); code_rate 6 (scris diferit de liste) trece pe Auto tacut, ca in db.cpp."""
+    """Lists from terrestrial.xml, same as citeste_cabluri. Like lib/dvb/db.cpp (readTerrestrials): center frequency
+    in Hz, missing values to Auto, `system` attributes (0 DVB-T, 1 DVB-T2; missing = unknown, None) and `plp_id`.
+    In addition: list country, and codes that the kernel structure does not have switch to Auto visibly (counted in
+    'adjusted'); code_rate 6 (written differently than lists) switches to Auto silently, as in db.cpp."""
     rad = _radacina(cale or CALE_TERESTRU)
     if rad is None:
         return []
@@ -499,7 +499,7 @@ _CITITE = {}
 
 
 def _din_memorie(cititor, cale):
-    """Fisierele XML au sute de KB (cables.xml ~800 KB): se citesc o data si se recitesc numai cand se schimba."""
+    """XML files have hundreds of KB (cables.xml ~800 KB): they are read once and reread only when they change."""
     try:
         semn = os.path.getmtime(cale)
     except OSError:
@@ -511,13 +511,13 @@ def _din_memorie(cititor, cale):
 
 
 def liste_cablu(cale=None, cale_romania=None):
-    """Toate listele de cablu: intai operatorii din data/cablu-romania.json (cheile incep cu „ro:”, deci nu se pot
-    ciocni cu numele din cables.xml), apoi listele din cables.xml."""
+    """All cable lists: first operators from data/cablu-romania.json (keys start with "ro:", so they cannot collide
+    with names from cables.xml), then lists from cables.xml."""
     return citeste_cablu_romania(cale_romania) + _din_memorie(citeste_cabluri, cale or CALE_CABLURI)
 
 
 def liste_terestre(cale_xml=None, cale_romania=None):
-    """Toate listele terestre: intai cele romanesti (din lista Radiocom), apoi cele din terrestrial.xml."""
+    """All terrestrial lists: first the Romanian ones (from the Radiocom list), then those from terrestrial.xml."""
     return regiuni_romania(cale_romania) + _din_memorie(citeste_terestru, cale_xml or CALE_TERESTRU)
 
 
@@ -525,10 +525,10 @@ _CAI_DATE = {}
 
 
 def _cale_date(fisier):
-    """Unde se cauta un fisier de date: intai langa celelalte date ale imaginii (/usr/share/enigma2), apoi in
-    dosarul data/ al depozitului (PC si emulator). Acelasi tipar ca Components/HdsJurnalVersiuni.py. Calea gasita se
-    tine minte: listele se cer la fiecare sageata din scanere, iar resolveFilename si cautarea pe disc costau de
-    fiecare data (un fisier lipsa se cauta din nou data viitoare)."""
+    """Where a data file is searched: first next to other image data (/usr/share/enigma2), then in the
+    repository's data/ folder (PC and emulator). Same pattern as Components/HdsJurnalVersiuni.py. The found path
+    is remembered: lists are requested at every arrow in scanners, and resolveFilename and disk searching cost
+    every time (a missing file is searched again next time)."""
     if fisier in _CAI_DATE:
         return _CAI_DATE[fisier]
     cai = []
@@ -558,18 +558,18 @@ def _citeste_json_romania(cale):
 
 
 def citeste_romania(cale=None):
-    """data/terestru-romania.json, sau None daca lipseste ori e stricat."""
+    """data/terestru-romania.json, or None if missing or corrupted."""
     return _din_memorie(_citeste_json_romania, cale or _cale_date(FISIER_ROMANIA))
 
 
-# QAM din fisierul de date -> codul din nucleu (eDVBFrontendParametersCable)
+# QAM from data file -> kernel code (eDVBFrontendParametersCable)
 _QAM_CABLU = {16: CAB_QAM16, 32: CAB_QAM32, 64: CAB_QAM64, 128: CAB_QAM128, 256: CAB_QAM256}
 
 
 def _liste_din_json_cablu(cale):
-    """data/cablu-romania.json -> liste in forma celor din citeste_cabluri, plus 'fel' ('pornire': frecventele sunt
-    numai pornirea, restul vine din tabela de retea). Transponderele cu frecventa sau rata in afara limitelor se sar;
-    o modulatie necunoscuta trece pe Auto si se numara in 'ajustate'. Fisier lipsa sau stricat: lista goala."""
+    """data/cablu-romania.json -> lists in the form of those in citeste_cabluri, plus 'type' ('startup': frequencies are
+    only startup, the rest comes from the network table). Transponders with frequency or rate outside limits are skipped;
+    an unknown modulation switches to Auto and is counted in 'adjusted'. Missing or corrupted file: empty list."""
     if not cale or not os.path.exists(cale):
         return []
     try:
@@ -604,14 +604,14 @@ def _liste_din_json_cablu(cale):
 
 
 def citeste_cablu_romania(cale=None):
-    """Operatorii de cablu din data/cablu-romania.json, cititi o data si recititi numai cand fisierul se schimba."""
+    """Cable operators from data/cablu-romania.json, read once and reread only when the file changes."""
     cale = cale or CALE_CABLU_ROMANIA or _cale_date(FISIER_CABLU_ROMANIA)
     return _din_memorie(_liste_din_json_cablu, cale)
 
 
 def este_nota(rand):
-    """Un rand de lista de alegere fara cheie si cu text tras spre dreapta e o nota (un sfat), nu un titlu de grupa:
-    titlurile incep din margine, randurile de sub ele (si notele) cu trei spatii."""
+    """A choice list row without a key and with text pulled to the right is a note (a tip), not a group title:
+    titles start from the margin, rows below them (and notes) with three spaces."""
     return rand[1] is None and rand[0][:1] == ' '
 
 
@@ -622,8 +622,8 @@ def text_canale(lista_canale):
 
 
 def regiuni_romania(cale=None):
-    """Listele romanesti, facute din emitatoarele retelei MUX1: intai toata tara, apoi cate una pe judet.
-    Fiecare canal se cauta o singura data, pe 8 MHz, ca DVB-T2 (asa emite MUX1)."""
+    """Romanian lists, made from MUX1 network transmitters: first the whole country, then one per county. Each
+    channel is searched only once, on 8 MHz, as DVB-T2 (that is how MUX1 broadcasts)."""
     date = citeste_romania(cale)
     if not date:
         return []
@@ -646,7 +646,7 @@ def regiuni_romania(cale=None):
 
 
 def canale_romania(cale=None):
-    """{canal: numarul de emitatoare MUX1 pe el}, pentru semnul din lista de canale."""
+    """{channel: number of MUX1 transmitters on it}, for the sign in the channel list."""
     date = citeste_romania(cale) or {'emitatoare': []}
     rez = {}
     for e in date['emitatoare']:
@@ -657,8 +657,8 @@ def canale_romania(cale=None):
 
 
 def judete_pe_canal(cale=None):
-    """{canal: [judetele cu emitatoare MUX1 pe el, in ordine alfabetica]}. Reteaua MUX1 foloseste alt canal in fiecare
-    zona (canalul 21 e MUX1 numai in unele judete), deci semnul din lista de canale spune unde."""
+    """{channel: [counties with MUX1 transmitters on it, in alphabetical order]}. The MUX1 network uses a different channel in
+    each area (channel 21 is MUX1 only in some counties), so the sign in the channel list says where."""
     date = citeste_romania(cale) or {'emitatoare': []}
     rez = {}
     for e in date['emitatoare']:
@@ -670,14 +670,14 @@ def judete_pe_canal(cale=None):
 
 
 def _cheie_alfabetica(text):
-    """Ordinea alfabetica fara diacritice (Calarasi inainte de Cluj)."""
+    """Alphabetical order without diacritics (Calarasi before Cluj)."""
     import unicodedata
     return ''.join(ch for ch in unicodedata.normalize('NFD', text) if not unicodedata.combining(ch)).lower()
 
 
 def text_judete(judete, latime=None):
-    """Judetele, toate; cu `latime` (pixeli, fontul randului ferestrei de alegere): cate incap, apoi cate mai sunt
-    („Alba, Arad, Hunedoara și încă 4”). Lista intreaga ramane in previzualizarea canalului ales."""
+    """Counties, all; with `latime` (pixels, selection window row font): how many fit, then how many are left
+    ("Alba, Arad, Hunedoara and 4 more"). The full list remains in the chosen channel preview."""
     if latime is None:
         return ', '.join(judete)
     for k in range(len(judete), 0, -1):
@@ -690,12 +690,12 @@ def text_judete(judete, latime=None):
     return ''
 
 
-# ---------------------------------------------------------------- ordinea: intai tara utilizatorului, apoi pe tari
+# ---------------------------------------------------------------- order: user country first, then by country
 def ordoneaza_pe_tari(liste, tara3, cu_generale=True):
-    """(din_tara, pe_tari, generale):
-      din_tara = listele din tara utilizatorului, in ordinea lor;
-      pe_tari  = [(cod3, [liste])] pentru celelalte tari, ordonate dupa numele tarii;
-      generale = listele fara tara (numai daca cu_generale)."""
+    """(din_tara, pe_tari, general):
+      din_tara = lists from the user's country, in their order;
+      pe_tari = [(cod3, [lists])] for other countries, ordered by country name; general
+      = lists without a country (only if cu_generale)."""
     din_tara, tari, generale = [], {}, []
     for lista in liste:
         if not lista.get('tara'):
@@ -710,9 +710,9 @@ def ordoneaza_pe_tari(liste, tara3, cu_generale=True):
 
 
 def alegeri_pe_tari(liste, tara3, text_lista, cu_generale=True):
-    """Randurile pentru o lista de alegere (ChoiceBox si web): [(text, cheie)], cu titluri de grupa care au
-    cheia None. Blocul „Din tara ta" e mereu primul cand tara e cunoscuta; daca pentru ea nu avem
-    nimic, blocul o spune limpede, apoi urmeaza celelalte tari."""
+    """Rows for a choice list (ChoiceBox and web): [(text, key)], with group titles that have the None key.
+    The "From your country" block is always first when the country is known; if we have nothing for
+    it, the block says so clearly, then other countries follow."""
     din_tara, pe_tari, generale = ordoneaza_pe_tari(liste, tara3, cu_generale)
     randuri = []
     if tara3:

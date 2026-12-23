@@ -1,10 +1,10 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Client RPC propriu pentru daemonul Transmission, fara dependente Python externe.
+"""Own RPC client for Transmission daemon, without external Python dependencies.
 
-Contractul HTTP/JSON este cel public al daemonului. Operatiile sunt sincrone, ca
-API-ul cerut de plugin; au timeout si nu sunt reluate dupa un raspuns pierdut.
-Singura retransmitere HTTP este negocierea CSRF, inaintea executarii operatiei.
+The HTTP/JSON contract is the daemon's public interface. Operations are synchronous,
+as per the plugin's API; they have a timeout and are not retried after a lost
+response. The only HTTP retry is CSRF negotiation before operation execution.
 """
 import base64
 from collections import namedtuple

@@ -1,6 +1,6 @@
 /* SoftCSA (software descrambling of CSA-ALT with libdvbcsa). GPL-2.0-only.
  * Authors: WXbet, Betacentauri, 2026.
- * Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+ * Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #ifndef __dvbcwhandler_h
 #define __dvbcwhandler_h
 
@@ -71,7 +71,12 @@ public:
 	 * @param client_fd The fd that was given to ePMTClient
 	 */
 	void removeConnection(int client_fd);
+	// Server shutdown only, after the listener has stopped accepting clients.
+	void finishPmtConnections();
 	bool acceptsCw(int client_fd, uint32_t serviceId);
+	// Fresh dispatch only, excluding cache replays and other engines on this service.
+	bool liveTiming(int client_fd, uint32_t serviceId, const eDVBCSAEngine *engine,
+		int64_t &observed, int64_t &returned);
 
 	// Numeric observations only. A word interval is not a measured wait for a
 	// key, and neither a received word nor a GUI notification proves playback.
@@ -101,6 +106,8 @@ private:
 		int64_t replay_after_ms;
 		uint64_t generation = 0, words = 0, replays = 0;
 		int64_t registered_ms = 0, last_word_ms = 0, word_gap_ms = -1, reported_ms = 0;
+		uint64_t last_connection = 0;
+		int64_t returned_ms = 0;
 	};
 	std::multimap<uint32_t, CwTarget> m_targets;
 	uint64_t m_nextTarget = 0;
@@ -130,6 +137,7 @@ private:
 		std::vector<uint8_t> input;
 		hdsdvbapi::Output toClient, toSoftcam;
 		int64_t clientProgress = 0, softcamProgress = 0;
+		int64_t closeAfterEof = 0;
 		uint64_t inputBytes = 0, omittedFrames = 0;
 		bool guiPressure = false;
 	};

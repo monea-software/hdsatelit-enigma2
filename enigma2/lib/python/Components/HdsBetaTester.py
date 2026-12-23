@@ -2,38 +2,40 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsBetaTester.py: programul de beta testeri al imaginii. Logica pentru ecranele de pe televizor
-# (Screens/HdsBetaTester.py) si pentru pagina web /beta-tester (Plugins/Extensions/HdsWebControl/betatester_web.py).
+# HdsBetaTester.py: image beta tester program. Logic for TV screens (Screens/HdsBetaTester.py)
+# and for the /beta-tester web page (Plugins/Extensions/HdsWebControl/betatester_web.py).
 #
 # Ce face:
-# - setarile config.hds_beta: pornit, bifele pe feluri de date (FELURI, toate bifate din fabrica), numele si e-mailul
-#   optionale, identificatorul intamplator (32 de cifre hexa, os.urandom, nimic din receptor), versiunea notei de
-#   confidentialitate acceptata (nota), data acordului, raspunsul la intrebare, adresa serverului (ascunsa);
-# - contorul orei de functionare cumulate (fara standby): fisierul mic ORE, scris la 15 minute numai pana la intrebare,
-#   apoi la 60 de minute numai cat programul e pornit; tot acolo numaratoarea ecranelor, a schimbarilor de canal si a
-#   inregistrarilor (felul „utilizare”);
-# - intrebarea, o singura data, dupa o ora cumulata, numai peste televizorul in direct (bara de sus, fara film, fara
-#   inregistrare in curs, fara decalaj, fara standby); Nu = nu mai apare niciodata. In afara de ea, programul pune singur
-#   pe ecran numai anuntul notei noi (cine a acceptat o nota mai veche nu mai trimite nimic pana la acordul nou): la
-#   prima pornire dupa actualizare, in aceleasi conditii ca intrebarea, apoi cel mult o data pe zi, pana la acord
-#   (anuntNotaDatorat, Screens/HdsBetaTester.HdsBetaNotaNoua; in web, sus pe orice pagina). Trimiterile, erorile si
-#   coada plina raman in jurnal si in „Ce am trimis”;
-# - culegerea pe feluri (jurnale, canale, sistem, utilizare, receptor), curatarea (curata()), pachetul JSON comprimat
-#   gzip, coada pe disc (cel mult COADA_MAX pachete si COADA_OCTETI), trimiterea HTTPS pe un fir, ultimul pachet tinut
-#   pentru „Ce trimit acum”, lista „Ce am trimis”, mesajele testerului, raspunsurile echipei, profilul public si
-#   legarea unui cont prin coduri.
+# - config.hds_beta settings: enabled, checkboxes for data types (TYPES, all checked by default), optional
+#   name and email, random identifier (32 hex digits, os.urandom, nothing from the receiver), accepted
+#   privacy note version (note), agreement date, answer to question, server address (hidden);
+# - cumulative runtime counter (excluding standby): small HOURS file, written every 15 minutes only until the
+#   question, then every 60 minutes only while the program is running; also there the count of screens, channel
+#   changes and recordings ("usage" type);
+# - The prompt, once, after one cumulative hour, only over live TV (top bar, no movie, no recording in progress,
+#   no lag, no standby); No = never appears again. Apart from it, the program only displays the new note announcement
+#   on the screen (whoever accepted an older note sends nothing until the new agreement): at the first boot after
+#   update, under the same conditions as the prompt, then at most once a day, until agreement (anuntNotaDatorat,
+#   Screens/HdsBetaTester.HdsBetaNotaNoua; in web, at the top of any page). Submissions, errors and the full
+#   queue remain in the log and in "What I sent";
+# - collection by type (logs, channels, system, usage, receiver), cleaning (clean()), gzip compressed JSON
+#   package, disk queue (at most COADA_MAX packages and COADA_OCTETI), HTTPS sending on a thread, last package
+#   kept for "What I am sending now", "What I sent" list, tester messages, team responses, public profile and
+#   account linking via codes.
 #
-# Anonimizarea: fara adresa IP, MAC, serie, parole, chei, jetoane, liste de canale personale (favorite, fluxuri de pe
-# internet), numele retelei Wi-Fi, numele fisierelor din filme si inregistrari; nimic despre accesul conditionat
-# (randurile despre el se scot din jurnale, ecranele lui nu se numara, lista canalelor nu are PID-uri si nici CAID-uri).
-# Modelul vine numai din paza modelului (Components/HdsPazaModel.py, verdictul „potrivit”), nu de la om.
+# Anonymization: no IP address, MAC, serial, passwords, keys, tokens, personal channel lists (favorites, internet
+# streams), Wi-Fi network name, file names from movies and recordings; nothing about conditional access (lines
+# about it removed from logs, its screens not counted, channel list has no PIDs and no CAIDs). Model comes only
+# from model detection (Components/HdsPazaModel.py, verdict "match"), not from human. FAF1612P: the
+# tester may also pick the model he WANTS to test (hds_beta.model_dorit, sent only on the `profil` route as
+# model_dorit); it never replaces the detected model in packets, the consent or the counts.
 #
-# Firul: tic() ruleaza pe firul enigma2 la un minut (eTimer din porneste()); tot ce citeste fisiere mari sau vorbeste
-# cu serverul ruleaza pe firul Lucru, care primeste un instantaneu al setarilor (fara config din fir).
+# Thread: tic() runs on thread enigma2 every minute (eTimer from start()); everything that reads large files or talks to
+# the server runs on the Work thread, which receives a snapshot of settings (without config from thread).
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il incarca fara receptor. DOSAR, caile din
-# /proc si /sys si functia de trimitere se pot schimba pentru probe (HDS_BETA_DOSAR, argumentul `radacina`,
-# Trimitere(posteaza=...)).
+# The file imports nothing from enigma2 on load: PC tests load it without a receiver. FOLDER, paths in
+# /proc and /sys and the send function can be changed for tests (HDS_BETA_DOSAR, argument `radacina`,
+# Send(post=...)).
 
 import base64
 import _thread
@@ -52,8 +54,8 @@ try:
 except ImportError:
 	from HdsListeText import text_lista
 
-# Nota 4: identificatorul anonim ramane local si dupa stergerea datelor personale.
-# Nota 3: modulele de acces si pauza; pragul NOTA_MODULE ramane separat.
+# Note 4: the anonymous identifier remains local even after deleting personal data.
+# Note 3: access and pause modules; NOTA_MODULE threshold remains separate.
 NOTA = 5
 PROTOCOL = 1
 SERVER = "https://stb.hdsatelit.com/api/testeri/"
@@ -65,13 +67,13 @@ DOSAR = os.environ.get("HDS_BETA_DOSAR") or "/home/root/hds-beta"
 CALE_LOGS = "/home/root/logs"
 CALE_LAMEDB = "/etc/enigma2/lamedb"
 CALE_PAZNIC = "/home/root/hds-watchdog.log"
-# rezultatul ultimei rulari a probelor receptorului (le scrie modulul probelor, ecranul „Probele receptorului”)
+# result of the last receiver test run (written by the test module, "Receiver tests" screen)
 CALE_PROBE = "/home/root/hds-beta-probe.json"
 CALE_SERVER_PROBA = "/tmp/hds-beta-server"
 
 FELURI = ("jurnale", "canale", "sistem", "utilizare", "receptor", "probe")
 FELURI_MESAJ = ("greseala", "idee", "intrebare")
-# mesajul scris PRIMUL de echipa (bin/mesaje.php scrie, TODO 15.11 10:33): vine ca raspuns, fara text al testerului
+# message written FIRST by the team (bin/messages.php writes, TODO 15.11 10:33): comes as a response, without tester text
 FEL_ECHIPA = "echipa"
 
 ORA_S = 3600
@@ -79,18 +81,18 @@ TIC_S = 60
 SCRIERE_PANA_LA_INTREBARE_S = 900
 SCRIERE_DUPA_S = 3600
 ESANTION_S = 600
-FEREASTRA_PROCESOR_S = 3 * TIC_S      # cel mult atat intre cele doua citiri /proc/stat ale procesorului ocupat
+FEREASTRA_PROCESOR_S = 3 * TIC_S      # at most this much between the two /proc/stat reads of the busy CPU
 PRIMA_CULEGERE_S = 300
 JURNALE_LA_S = 6 * 3600
 ZI_S = 24 * 3600
 SAPTAMANA_S = 7 * ZI_S
 REINCERCARE_S = 3600
-# STR0112A (01.12.2026): dupa refuzuri trecatoare la rand (retea, 5xx, 429 de la nginx) asteptarea se dubleaza de la
-# REINCERCARE_S pana la REINCERCARE_MAX_S, cu pana la 10% in plus la intamplare, si tine si peste o repornire a interfetei
-# (stare.json "reia_la", "reluari"). Limita pe zi a serverului (429 cu "prea_multe": jurnale, pachete, mesaje pe zi UTC)
-# tine numai pachetele acelui fel pana dupa miezul noptii UTC, plus pana la LIMITA_ZI_INTAMPLARE_S (stare.json "plin");
-# celelalte pleaca. Masurat: pe 01.12 receptorul 6e9226f7 (SF8008) a atins 12 pachete de jurnale la 15:09Z, iar
-# raportul lui de la 16:12Z a stat in coada in spatele jurnalelor refuzate; in 30 de zile 174 de zile-receptor la limita.
+# STR0112A (01.12.2026): after transient consecutive refusals (network, 5xx, 429 from nginx) the wait doubles from
+# REINCERCARE_S up to REINCERCARE_MAX_S, with up to 10% extra at random, and lasts even across an interface restart
+# (stare.json "reia_la", "retries"). The server daily limit (429 with "prea_multe": logs, packages, messages per day
+# UTC) holds only the packages of that type until after midnight UTC, plus up to LIMITA_ZI_INTAMPLARE_S (stare.json
+# "full"); the others leave. Measured: on 01.12 receiver 6e9226f7 (SF8008) reached 12 log packages at 15:09Z,
+# and its report from 16:12Z stayed in the queue behind the refused logs; in 30 days 174 of receiver-days at the limit.
 REINCERCARE_MAX_S = 6 * 3600
 LIMITA_ZI_INTAMPLARE_S = 1800
 REINCERCARE_INTREBARE_S = 60
@@ -102,35 +104,35 @@ TRIMISE_MAX = 100
 TIMP_CERERE_S = 20
 JURNAL_MAX = 64 * 1024
 JURNALE_PE_ZI = 3
-# stivele interfetei pastrate de paznic la un blocaj moale, stivele blocajului dur (hds-blocaj-*, scrise inainte de
-# repornirea dura) si caderile enigma2 au limita lor pe zi si pleaca INAINTEA jurnalelor obisnuite: la 0.6.24, trei
-# jurnale hds-*.log mai noi le luau locul (pachetul 225, SF8008, doua blocaje moi fara nicio stiva)
+# interface stacks kept by the guard during a soft lock, hard lock stacks (hds-blocaj-*, written before hard
+# reboot) and enigma2 crashes have their daily limit and depart BEFORE regular logs: at 0.6.24, three newer
+# hds-*.log journals took their place (packet 225, SF8008, two soft locks without any stack)
 CADERI_PE_ZI = 6
-# jurnalele rare care spun ce au facut actualizarea, imaginea noua de pe internet si punerea la loc a copiei au si ele
-# limita lor pe zi, in afara celor obisnuite: altfel cele scrise des (hds-interfata, hds-zap, hds-tuner, hds-hdmi) le luau
-# locul si nu ajungeau niciodata la noi (greselile 1122 si 1123, Uclan Ustym 4K PRO, 09.11.2026)
+# rare logs that say what the update, new image from the internet and backup restoration did also have their daily
+# limit, apart from regular ones: otherwise frequently written ones (hds-interfata, hds-zap, hds-tuner, hds-hdmi) took
+# their place and never reached us (errors 1122 and 1123, Uclan Ustym 4K PRO, 09.11.2026)
 JURNALE_RARE = ("hds-actualizari", "hds-actualizare", "hds-imagine-online", "hds-restaurare")
-# chiar pe zi (rare_azi e in starea scrisa de firul Lucru); 6 = cat pleaca azi in ziua unei actualizari (varful masurat
-# pe pachetele testerilor, 23-25.11.2026: 6 pe zi), ca limita sa nu taie jurnalele actualizarii
+# even per day (rare_azi is in the state written by the Work thread); 6 = how much leaves today on the day of an update (peak
+# measured on tester packages, 23-25.11.2026: 6 per day), so the limit does not cut the update logs
 RARE_PE_ZI = 6
-# urma comenzilor de motor (lib/dvb/hdsurmamotor.cpp) are si ea locul ei pe zi: fara ea nu se vede cine a mutat antena si cand
-# a ajuns (Viper 4K V40, pachetul 1719: o cautare cu motorul cu "fara semnal" in rafala, iar hds-motor.log pierdea cele 3
-# locuri in fata lui hds-interfata, hds-zap si hds-tuner). Separat de cele rare: pe un receptor cu motor se schimba des.
+# Motor command logs (lib/dvb/hdsurmamotor.cpp) have a daily quota: without them, it is impossible to see who moved the antenna and
+# when it arrived (Viper 4K V40, package 1719: a motor search with "no signal" in a burst, and hds-motor.log lost the 3 spots
+# to hds-interfata, hds-zap, and hds-tuner). Separate from rare logs: on a receiver with a motor, this changes frequently.
 JURNALE_MOTOR = ("hds-motor.log",)
-# chiar pe zi (motor_azi e in starea scrisa); un singur fisier, deci cel mult unul pe pachet: 12 = cate pachete cu jurnale
-# primeste serverul pe zi (varful masurat pe un receptor cu motor tot 12), deci pleaca in orice pachet in care s-a schimbat,
-# dar o bucla de reporniri nu umple ziua numai cu el
+# Daily (motor_azi is in the written state); a single file, so at most one per package: 12 = how many log packages the server
+# receives per day (the peak measured on a receiver with a motor is also 12), so it goes in any package where it changed, but a
+# reboot loop does not fill the day with just this.
 MOTOR_PE_ZI = 12
-# modul video aplicat, conectarea televizorului si trecerea HDMI (Components/HdsJurnalAfisaj.py) au si ele locul lor pe zi:
-# fara el nu se vede ce s-a intamplat cu imaginea la trezirea din standby (SF8008, receptorul 00d90fe7: ecran negru cu
-# sunet dupa standby, iar in pachetele lui hds-hdmi.log pierdea cele 3 locuri in fata lui hds-interfata, hds-zap si
-# hds-decodor). Un singur fisier, deci cel mult o data pe pachet: practic in fiecare pachet in care s-a schimbat.
+# Video mode applied, TV connection, and HDMI switching (Components/HdsJurnalAfisaj.py) have their daily quota: without
+# it, one cannot see what happened to the image upon waking from standby (SF8008, receiver 00d90fe7: black screen
+# with sound after standby, and in its packages hds-hdmi.log lost the 3 spots to hds-interfata, hds-zap, and
+# hds-decodor). A single file, so at most once per package: practically in every package where it changed.
 JURNALE_HDMI = ("hds-hdmi.log",)
 HDMI_PE_ZI = 6
-# o inregistrare de la ultimul pachet (hds-inregistrari.log schimbat): jurnalul inregistrarilor si al decodorului pleaca pe
-# locul lor, langa celelalte (SF8008 0.7.9, 26.11.2026: sunetul canalului privit a pierit la REC pe acelasi canal codat, iar
-# in pachetele omului nu erau nici hds-inregistrari.log, nici hds-decodor.log, deci nu se vedea clipa in care a pierit).
-# Fara o inregistrare noua cele doua merg ca pana acum, printre cele obisnuite.
+# A recording since the last package (hds-inregistrari.log changed): the recording and decoder log go in their spots, next to
+# the others (SF8008 0.7.9, 26.11.2026: the sound of the watched channel vanished during REC on the same encrypted channel, and
+# in the user's packages there was neither hds-inregistrari.log nor hds-decodor.log, so the moment it vanished was not visible).
+# Without a new recording, the two proceed as before, among the usual ones.
 JURNALE_INREGISTRARE = ("hds-inregistrari.log", "hds-decodor.log")
 INREGISTRARE_PE_ZI = 12
 PAZNIC_RANDURI = 1000
@@ -156,12 +158,12 @@ _EMAIL = re.compile(r"\A[^@\s]{1,64}@[^@\s]{1,120}\.[^@\s.]{2,24}\Z")
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la afisare."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon display."""
 	return text
 
 
 def _t(text):
-	"""Traducerea enigma2, sau textul insusi (probele de pe PC)."""
+	"""Translation enigma2, or the text itself (PC tests)."""
 	if not text:
 		return text or ""
 	try:
@@ -175,7 +177,7 @@ def _jurnal(text):
 	print("[HdsBetaTester] %s" % text)
 
 
-# ------------------------------------------------------------------ textele comune (televizor, web, nota)
+# ------------------------------------------------------------------ common texts (TV, web, note)
 
 ETICHETE = {
 	"jurnale": (N_("Jurnalele de cădere și de erori"),
@@ -216,12 +218,12 @@ NOTA_SCURTA = N_("Datele le primește Eduard Monea, persoană fizică (mărcile 
 IDENTITATE_PASTRATA = N_("Identificatorul anonim, ales întâmplător, rămâne pe receptor pe termen nedeterminat, "
 	"inclusiv după ștergerea datelor. Numele, e-mailul, numele public, legarea contului, cheia profilului și "
 	"pachetele personale se șterg; identificatorul păstrat nu păstrează profilul sau înscrierea de pe server.")
-# anuntul notei noi (receptor si web): titlul, mesajul, ce e nou fata de nota de dinainte (paragrafele notei
-# situl-imaginii/date/nota-testeri.json, cuvant cu cuvant), starea din meniul testerului si butoanele
+# New note announcement (receiver and web): title, message, what is new compared to the previous note (paragraphs
+# from the image-site/data/nota-testeri.json, word for word), tester menu status, and buttons.
 NOTA_ANUNT_TITLU = N_("Nota de confidențialitate s-a schimbat")
 NOTA_ANUNT = N_("Nota de confidențialitate a beta testerilor s-a schimbat. Ca receptorul să trimită mai departe "
 	"jurnalele, citește ce e nou și acceptă.")
-# Noutatile includ si nota 3, pentru cine vine de la o nota mai veche.
+# News also includes note 3, for those coming from an older note.
 NOTA_NOUTATI = (
 	N_("Modulele de acces instalate: pentru fiecare, numele pachetului și versiunea lui, feedul din care se poate lua "
 		"aceeași versiune, dacă e modulul ales și dacă rulează. Fără fișierele lor de configurare, chei, servere, "
@@ -236,8 +238,8 @@ NOTA_BUTOANE = {
 	"mai_tarziu": (N_("Mai târziu"), N_("Îți amintim mâine.")),
 }
 NOTA_ACCEPTATA = N_("Mulțumim. Receptorul trimite din nou datele bifate.")
-# dupa prima activare (televizor si web, acelasi text din acceptaAcord) si in intrebarea de la iesire: multi porneau si
-# opreau des Beta tester, crezand ca e asistenta de la distanta
+# After first activation (TV and web, same text from acceptaAcord) and in the exit question: many frequently turned
+# Beta tester on and off, thinking it was remote support.
 DUPA_ACTIVARE = N_("Lasă Beta tester pornit: lucrează singur, în fundal. Dacă ieși din program cu ștergerea datelor, "
 	"datele personale se șterg și pierzi statutul de beta tester de pe site. Identificatorul anonim rămâne pe receptor.")
 NU_E_ASISTENTA = N_("Asistența de la distanță e altceva: o pornești numai când ai nevoie, din Meniu > Setări > "
@@ -247,8 +249,8 @@ LA_IESIRE = N_("Pierzi statutul de beta tester de pe site. Identificatorul anoni
 STERGERE_DISC = N_("Ștergerea nu s-a încheiat pe receptor din cauza unei erori de scriere. "
 	"Cererea salvată se reia automat; până atunci nu se trimit date personale.")
 CHEIE_DISC = N_("Cheia profilului nu poate fi citită sau salvată pe receptor. Profilul nu a fost schimbat.")
-# randul scurt de sub fiecare rand al meniului testerului si al celui neinscris (pe receptor si in web): exact ce
-# face randul
+# The short line below each line of the tester menu and the unregistered one (on receiver and web): exactly what the
+# line does.
 RANDURI_MENIU = {
 	"forum": N_("Ce scriu testerii acestui receptor; scrii și tu, cu capturi."),
 	"mesaj": N_("O greșeală, o idee sau o întrebare, direct echipei."),
@@ -272,8 +274,8 @@ RANDURI_VIZITATOR = {
 	"reia": N_("Aceeași înscriere: numele public și punctele XP rămân."),
 	"forum": N_("Citește ce scriu testerii acestui receptor."),
 }
-# avantajele aratate celui care nu e inscris (pe receptor si in web): (cheie, pictograma, titlu, rand); apar primele
-# AVANTAJE_ARATATE adevarate pe receptorul lui (cheile canal_testeri, forum numai daca exista modulul)
+# advantages shown to the unregistered user (on receiver and in web): (key, icon, title, row); the first true
+# AVANTAJE_ARATATE appear on his receiver (canal_testeri keys, forum only if the module exists)
 AVANTAJE = (
 	("canal_testeri", "actualizare", N_("Primești versiunile noi înaintea tuturor"),
 		N_("Din meniul testerului alegi să primești întâi versiunile pentru testeri.")),
@@ -288,8 +290,8 @@ AVANTAJE_ARATATE = 3
 
 
 def avantaje(exista):
-	"""Avantajele adevarate pe acest receptor, traduse: [(cheie, pictograma, titlu, rand)], cel mult AVANTAJE_ARATATE.
-	exista = {cheie: bool} pentru avantajele legate de un modul (canal_testeri, forum)."""
+	"""True advantages on this receiver, translated: [(key, icon, title, row)], at most AVANTAJE_ARATATE. exists
+	= {key: bool} for advantages related to a module (canal_testeri, forum)."""
 	rez = [(cheie, glif, _t(titlu), _t(rand)) for cheie, glif, titlu, rand in AVANTAJE if exista.get(cheie, True)]
 	return rez[:AVANTAJE_ARATATE]
 
@@ -337,7 +339,7 @@ def numeFelPachet(fel):
 	return _t(NUME_FEL_PACHET.get(fel, fel))
 
 
-# ------------------------------------------------------------------ fisierele
+# ------------------------------------------------------------------ files
 
 def cale(nume, dosar=None):
 	return os.path.join(dosar or DOSAR, nume)
@@ -352,7 +354,7 @@ def _asiguraDosar(dosar):
 
 
 def scrieAtomic(cale_fisier, octeti, mod=None):
-	"""Fisier temporar langa cel bun, fsync, os.replace (o cadere nu lasa un fisier pe jumatate)."""
+	"""Temporary file next to the good one, fsync, os.replace (a crash does not leave a half-written file)."""
 	_asiguraDosar(os.path.dirname(cale_fisier))
 	nou = cale_fisier + ".nou"
 	try:
@@ -416,7 +418,7 @@ def _cale(radacina, cale_fisier):
 
 
 def oraUtc(secunde=None):
-	"""„AAAA-LL-ZZTHH:MMZ”, la minut, in UTC (fara fusul orar al omului)."""
+	""""YYYY-MM-DDTHH:MMZ", to the minute, in UTC (without the user's timezone)."""
 	return time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(time.time() if secunde is None else secunde))
 
 
@@ -424,12 +426,12 @@ def ziUtc(secunde=None):
 	return time.strftime("%Y-%m-%d", time.gmtime(time.time() if secunde is None else secunde))
 
 
-# ------------------------------------------------------------------ amprenta receptorului
-# Identificatorul (id) e nou la fiecare acord, deci acelasi receptor instalat in mai multe sloturi, reinstalat sau intrat
-# din nou in program ar parea mai multi testeri. Amprenta il leaga de aparat fara sa-l arate: PBKDF2-HMAC-SHA256 din
-# adresa MAC a lui eth0 (litere mici, aa:bb:...) si CID-ul memoriei eMMC, despartite de |, cu o sare fixa; 16 octeti in
-# hexa (32 de semne). MAC-ul si CID-ul nu pleaca niciodata de pe receptor; din amprenta nu se pot afla. Se face o data pe
-# proces (pe fir, fara retea) si se tine in memorie. Fara MAC si fara CID: amprenta e goala.
+# ------------------------------------------------------------------ receiver fingerprint The
+# identifier (id) is new at every tuning, so the same receiver installed in multiple slots, reinstalled or entered into the program
+# again would appear as multiple testers. The fingerprint links it to the device without showing it: PBKDF2-HMAC-SHA256 from the
+# MAC address of eth0 (lowercase, aa:bb:...) and the CID of the eMMC memory, separated by |, with a fixed salt; 16 bytes in hex (32
+# of signs). The MAC and CID never leave the receiver; they cannot be found from the fingerprint. It is done once per process (on
+# thread, without network) and kept in memory. Without MAC and without CID: the fingerprint is empty.
 CALE_MAC = "/sys/class/net/eth0/address"
 CALE_CID = "/sys/block/mmcblk0/device/cid"
 SARE_AMPRENTA = b"hds-receptor-amprenta-v1"
@@ -439,7 +441,7 @@ _LACAT_AMPRENTA = threading.Lock()
 
 
 def calculeazaAmprenta(mac, cid):
-	"""Amprenta din MAC si CID (texte; lipsa = gol): 32 de semne hexa, sau "" cand lipsesc amandoua."""
+	"""Fingerprint from MAC and CID (texts; missing = empty): 32 hex characters, or "" when both are missing."""
 	mac = (mac or "").strip().lower()
 	if mac.replace(":", "").replace("0", "") == "":
 		mac = ""
@@ -451,7 +453,7 @@ def calculeazaAmprenta(mac, cid):
 
 
 def amprenta(radacina=""):
-	"""Amprenta acestui receptor, facuta o singura data pe proces."""
+	"""Fingerprint of this receiver, created once per process."""
 	global _amprenta
 	with _LACAT_AMPRENTA:
 		if _amprenta is None:
@@ -473,8 +475,8 @@ def _notaAcceptata():
 
 
 def cuAmprenta(corp):
-	"""Corpul unui pachet cu amprenta langa id (o copie). Amprenta pleaca numai cu nota 2 (cea care o descrie): nota din
-	corp sau, la corpurile fara nota (stergerea, profilul), nota acceptata pe receptor. Corpurile fara id raman cum sunt."""
+	"""Body of a package with fingerprint next to id (a copy). The fingerprint only leaves with note 2 (the one describing it): note from
+	the body or, for bodies without a note (deletion, profile), the note accepted on the receiver. Bodies without an id remain as they are."""
 	if not isinstance(corp, dict) or "id" not in corp or "amprenta" in corp:
 		return corp
 	try:
@@ -489,7 +491,7 @@ def cuAmprenta(corp):
 
 
 def identificatorNou():
-	"""32 de cifre hexa intamplatoare: nimic din receptor (MAC, serie, antetul placii)."""
+	"""32 random hex digits: nothing from the receiver (MAC, serial, board header)."""
 	return os.urandom(16).hex()
 
 
@@ -497,10 +499,10 @@ def idValid(text):
 	return bool(text) and bool(_ID.match(text))
 
 
-# ------------------------------------------------------------------ setarile
+# ------------------------------------------------------------------ settings
 
 def initConfig(config=None):
-	"""config.hds_beta, facut la prima folosire."""
+	"""config.hds_beta, created at first use."""
 	global _NOTA_LOCALA
 	if config is None:
 		from Components.config import config
@@ -515,7 +517,7 @@ def initConfig(config=None):
 		setattr(b, fel, ConfigYesNo(default=True))
 	b.nume = ConfigText(default="", fixed_size=False)
 	b.email = ConfigText(default="", fixed_size=False)
-	# "" = intrebarea nepusa inca, "da", "nu" (nu mai apare niciodata), "setari" (inscris singur din Setari)
+	# "" = question not yet asked, "yes", "no" (never appears again), "settings" (registered manually from Settings).
 	b.intrebare = ConfigText(default="", fixed_size=False)
 	b.id = ConfigText(default="", fixed_size=False)
 	b.nota = ConfigInteger(default=0, limits=(0, 9999))
@@ -524,9 +526,11 @@ def initConfig(config=None):
 	b.server = ConfigText(default=SERVER, fixed_size=False)
 	b.public = ConfigText(default="", fixed_size=False)
 	b.automat = ConfigYesNo(default=True)
+	# FAF1612P: the model the tester wants to test ("" = the detected one); display only, packets keep the detected model
+	b.model_dorit = ConfigText(default="", fixed_size=False)
 	config.hds_beta = b
-	# 0.7.8 punea Beta tester pornit din fabrica si il scria pe disc; fara identificator nu e o alegere a omului (acordul
-	# face mereu identificatorul), deci ramane oprit, ca pe orice receptor neinscris
+	# 0.7.8 set Beta tester on by default and wrote it to disk; without an identifier, it is not a user choice (the agreement
+	# always creates the identifier), so it remains off, like on any unregistered receiver.
 	if b.activ.value and not idValid(b.id.value):
 		b.activ.value = False
 		b.activ.save()
@@ -540,7 +544,7 @@ def _b(b=None):
 
 
 def salveaza(b=None):
-	"""Setarile pe disc pe loc (o cadere nu face intrebarea sa apara din nou)."""
+	"""Settings written to disk immediately (a crash does not make the question appear again)."""
 	global _NOTA_LOCALA, _REVIZIE_ACORD
 	b = _b(b)
 	_NOTA_LOCALA = int(b.nota.value)
@@ -559,20 +563,20 @@ def bife(b=None):
 
 
 def inscris(b=None):
-	"""Programul pornit, cu identificator si cu nota de acum acceptata (meniul testerului)."""
+	"""Program started, with identifier and currently accepted note (tester menu)."""
 	b = _b(b)
 	return (_STERGERE_DOSAR == DOSAR and _STERGERE is not None and _STERGERE.gata and _STERGERE.ok and
 		bool(b.activ.value) and idValid(b.id.value) and int(b.nota.value) >= NOTA)
 
 
 def notaVeche(b=None):
-	"""Inscris cu o nota mai veche: nimic nu mai pleaca pana la acordul nou (afara de stergere)."""
+	"""Registered with an older note: nothing leaves until a new agreement (except deletion)."""
 	b = _b(b)
 	return bool(b.activ.value) and idValid(b.id.value) and int(b.nota.value) < NOTA
 
 
 def serverValid(adresa):
-	"""https:// oriunde; http:// numai spre 127.0.0.1 sau o adresa din reteaua locala (probele)."""
+	"""https:// anywhere; http:// only to 127.0.0.1 or an address on the local network (tests)."""
 	adresa = (adresa or "").strip()
 	if adresa.startswith("https://") and len(adresa) > 12:
 		return True
@@ -585,8 +589,8 @@ def serverValid(adresa):
 
 
 def adresaServer(b=None):
-	"""Adresa serverului din setarea ascunsa. Pentru probe, un fisier in RAM (CALE_SERVER_PROBA, pierdut la repornire)
-	poate da un server de proba, numai http:// spre 127.0.0.1 sau reteaua locala."""
+	"""Server address from the hidden setting. For tests, a file in RAM (CALE_SERVER_PROBA, lost on reboot) can
+	provide a test server, only http:// to 127.0.0.1 or the local network."""
 	b = _b(b)
 	return _adresaServer(b.server.value)
 
@@ -603,7 +607,7 @@ def _adresaServer(valoare):
 
 
 def textNume(text, maxim):
-	"""Un text scris de om: fara caractere de control, fara spatii la capete, taiat."""
+	"""A text written by the user: no control characters, no leading/trailing spaces, trimmed."""
 	text = "".join(c for c in (text or "") if c >= " " and c != "\x7f").strip()
 	return text[:maxim]
 
@@ -618,8 +622,8 @@ def numePublicValid(text):
 
 
 def acceptaAcord(feluri, nume="", email="", b=None, de_unde="setari", acum=None, automat=True):
-	"""„Sunt de acord” (televizor sau web): bifele, numele si e-mailul, identificatorul (nou daca lipseste), nota de
-	acum. Setarile se scriu pe loc; acordul pleaca la server prin coada. -> (reusit, mesaj)"""
+	""""I agree" (TV or web): checkboxes, name and e-mail, identifier (new if missing), current note. Settings are written
+	immediately; the agreement leaves to the server via the queue. -> (success, message)"""
 	b = _b(b)
 	if not _reiaStergerea(b):
 		if _STERGERE is not None and not _STERGERE.gata:
@@ -641,7 +645,7 @@ def acceptaAcord(feluri, nume="", email="", b=None, de_unde="setari", acum=None,
 	b.acord.value = oraUtc(acum)
 	if b.intrebare.value not in ("da", "nu"):
 		b.intrebare.value = de_unde
-	# acordul de acum are deja ora de functionare: nu se mai retrimite la prima ora
+	# The current agreement already has the operating time: it is not resent at the first hour.
 	c = _starea.get("contor")
 	if c is not None and c.secunde >= ORA_S:
 		b.acord_ora.value = True
@@ -650,12 +654,12 @@ def acceptaAcord(feluri, nume="", email="", b=None, de_unde="setari", acum=None,
 	def dupaAcord(s):
 		s["nota_veche"] = False
 		s["fara_acord"] = False
-		# culegerea de acum tine loc de trimiterea zilnica de azi (nu a doua oara peste cateva minute)
+		# The current collection replaces today's daily submission (not a second time in a few minutes).
 		s["ultim_auto"] = int(time.time())
 	schimbaStare(dupaAcord)
 	_ceruteAcum["acord"] = True
 	_ceruteAcum["culegere"] = True
-	# numarul de testeri ai modelului se cere din nou (acum il numara si pe el)
+	# The number of testers for the model is requested again (now it counts them too).
 	_starea["numar_cand"] = None
 	text = _t("Felicitări, ești beta tester. Datele bifate pleacă de acum.")
 	if prima_activare:
@@ -665,7 +669,7 @@ def acceptaAcord(feluri, nume="", email="", b=None, de_unde="setari", acum=None,
 
 
 def schimbaBife(feluri, nume=None, email=None, b=None, automat=None):
-	"""Bifele schimbate din meniul testerului: pleaca un acord nou (serverul refuza apoi felurile debifate)."""
+	"""Checkboxes changed from the tester menu: a new agreement leaves (the server then refuses the unchecked types)."""
 	b = _b(b)
 	if not inscris(b):
 		return False, _t("Nu ești înscris în programul de beta testeri.")
@@ -688,16 +692,16 @@ def schimbaBife(feluri, nume=None, email=None, b=None, automat=None):
 
 
 def raspundeIntrebarii(da, b=None):
-	"""Raspunsul la intrebare, scris pe loc. Nu: nu mai apare niciodata."""
+	"""Answer to the question, written immediately. No: never appears again."""
 	b = _b(b)
 	b.intrebare.value = "da" if da else "nu"
 	salveaza(b)
 
 
 def modulCanalTesteri():
-	"""Components.HdsActualizari cu bifa canalului testerilor (Primeste intai versiunile pentru testeri), sau None:
-	randul din meniul testerului (TV si web) nu apare. Modulul exista si in 0.6.7, fara bifa, deci se verifica numele,
-	nu numai importul; importul e aici, nu sus (HdsActualizari intreaba si el acest modul)."""
+	"""Components.HdsActualizari with the tester channel checkbox (Receive tester versions first), or None: the line in the
+	tester menu (TV and web) does not appear. The module also exists in 0.6.7, without the checkbox, so the name is checked,
+	not just the import; the import is here, not above (HdsActualizari also asks this module)."""
 	try:
 		from Components import HdsActualizari as A
 		if hasattr(A, "testeri_pornit") and hasattr(A, "TEXT_BIFA_TESTERI") and hasattr(getattr(A, "actualizari", None),
@@ -709,7 +713,7 @@ def modulCanalTesteri():
 
 
 def canalTesteriPornit(A=None):
-	"""Bifa canalului testerilor e pusa? (False fara modul)"""
+	"""Is the tester channel checkbox checked? (False without module)."""
 	A = A or modulCanalTesteri()
 	try:
 		return bool(A is not None and A.testeri_pornit())
@@ -718,8 +722,8 @@ def canalTesteriPornit(A=None):
 
 
 def opresteCanalTesteri():
-	"""Cine iese din program nu mai primeste versiunile testerilor: bifa canalului testerilor se opreste.
-	Fara modulul acela sau fara bifa pornita nu face nimic."""
+	"""Those who exit the program no longer receive tester versions: the tester channel checkbox stops. Without that
+	module or without the checkbox turned on, it does nothing."""
 	A = modulCanalTesteri()
 	if A is None or not canalTesteriPornit(A):
 		return
@@ -839,6 +843,7 @@ class StergereLocala:
 			b.acord.value = ""
 			b.acord_ora.value = False
 			b.nume.value = b.email.value = b.public.value = ""
+			b.model_dorit.value = ""
 			b.automat.value = True
 			for fel in FELURI:
 				getattr(b, fel).value = True
@@ -927,7 +932,7 @@ class StergereLocala:
 
 
 def _canalDupaPauza():
-	"""Pornirea din nou dupa pauza (TODO 1391 b): canalul testerilor pus la loc cum era inainte de pauza."""
+	"""Restarting after pause (TODO 1391 b): tester channel set back to how it was before the pause."""
 	try:
 		if not citesteStare().get("canal_testeri_pauza"):
 			return
@@ -941,17 +946,17 @@ def _canalDupaPauza():
 
 
 def inPauza(b=None):
-	"""Beta tester pus pe pauza (TODO 1391 b): oprit, dar cu identificatorul si nota pastrate."""
+	"""Beta tester paused (TODO 1391 b): off, but with identifier and note kept."""
 	b = _b(b)
 	return not b.activ.value and idValid(b.id.value) and int(b.nota.value or 0) > 0
 
 
 def pauza(b=None):
-	"""„Pune pe pauză (păstrezi înscrierea)” (TODO 1391 b; Eduard 30.10.2026 11:10-11:13: oamenii pornesc si opresc des
-	Beta tester). Receptorul nu mai trimite nimic si iese din numaratoare prin ruta „iesire” a serverului (Api::iesire:
-	fara stergere, datele raman pana la termenele lor), dar pastreaza identificatorul, nota, bifele, numele, e-mailul,
-	numele public si cheia profilului. Pornirea din nou (acceptaAcord) foloseste acelasi identificator, iar serverul
-	intoarce aceeasi inscriere (iesit = NULL). Coada celorlalte pachete se goleste. -> (reusit, mesaj)"""
+	""""Pause (keep registration)" (TODO 1391 b; Eduard 30.10.2026 11:10-11:13: people frequently turn Beta tester on
+	and off). The receiver no longer sends anything and exits the count via the server's "exit" route (Api::exit:
+	without deletion, data remains until its deadlines), but keeps the identifier, note, checkboxes, name, e-mail,
+	public name, and profile key. Restarting (acceptaAcord) uses the same identifier, and the server returns the
+	same registration (exited = NULL). The queue of other packages is cleared. -> (success, message)"""
 	b = _b(b)
 	if _STERGERE_DOSAR == DOSAR and _STERGERE is not None and not _STERGERE.gata:
 		return False, _t("Se verifică datele programului în fundal. Așteaptă puțin.")
@@ -962,7 +967,7 @@ def pauza(b=None):
 	b.activ.value = False
 	salveaza(b)
 	_jurnal("pauza (inscrierea pastrata)")
-	# canalul testerilor se opreste pe pauza si se pune la loc la pornirea din nou (acceptaAcord), daca era pornit
+	# Tester channel stops on pause and is restored upon restart (acceptaAcord), if it was on.
 	canal = canalTesteriPornit()
 	schimbaStare(lambda st: st.__setitem__("canal_testeri_pauza", canal))
 	opresteCanalTesteri()
@@ -973,22 +978,22 @@ def pauza(b=None):
 		"tester, cu aceeași înscriere.")
 
 
-# ------------------------------------------------------------------ nota noua: anuntul si acordul dintr-o apasare
-# Cine a acceptat o nota mai veche (notaVeche) nu mai trimite nimic. Anuntul ii spune: pe receptor la prima pornire dupa
-# actualizare (cand bara canalului e libera, ca la intrebare, si la cel putin NOTA_ANUNT_DUPA_S de la pornire), apoi
-# cel mult o data pe zi (ziua locala in stare.json: nota_anunt_zi pe receptor, nota_web_zi pentru „Mai tarziu” din
-# web); in web sus pe orice pagina, pana la acord. „Accept” = acordul nou cu bifele, numele, e-mailul si trimiterea
-# automata de dinainte. Textul intreg al notei e in imagine (CALE_NOTA, copia lui situl-imaginii/date/nota-testeri.json
-# fara campul „despre”), ca omul sa-l citeasca pe receptor fara navigator.
+# ------------------------------------------------------------------ new note: announcement and agreement in one click
+# Whoever accepted an older note (notaVeche) sends nothing anymore. The announcement tells them: on the receiver at the first
+# boot after update (when the channel bar is free, as at a prompt, and at least NOTA_ANUNT_DUPA_S from boot), then at most
+# once a day (local day in stare.json: nota_anunt_zi on the receiver, nota_web_zi for "Later" from web); in web at the top
+# of any page, until agreement. "Accept" = the new agreement with the checkboxes, name, e-mail and the automatic sending
+# from before. The full text of the note is in the image (CALE_NOTA, the copy of image-site/data/nota-testeri.json without the
+# "about" field), so the user can read it on the receiver without a navigator.
 
 NOTA_ANUNT_DUPA_S = 120
-CEAS_BUN_DUPA = 1700000000      # ceasul receptorului e pus (dupa 2023); inainte de ora din retea nu se stie ziua
+CEAS_BUN_DUPA = 1700000000      # Receiver clock is set (after 2023); before the network time, the day is unknown.
 CALE_NOTA = os.environ.get("HDS_BETA_NOTA") or "/usr/share/enigma2/nota-testeri.json"
 NOTA_TEXT_MAX = 256 * 1024
 
 
 def ziLocala(secunde=None):
-	"""Ziua dupa ora receptorului, „AAAA-LL-ZZ”; "" cat ceasul nu e pus."""
+	"""Day according to receiver time, "YYYY-MM-DD"; "" while the clock is not set."""
 	secunde = time.time() if secunde is None else secunde
 	if secunde < CEAS_BUN_DUPA:
 		return ""
@@ -996,8 +1001,8 @@ def ziLocala(secunde=None):
 
 
 def anuntNotaDatorat(b=None, stare=None, acum=None, cheie="nota_anunt_zi"):
-	"""Anuntul notei noi e de aratat azi? Numai cu nota veche, cu ceasul pus si daca nu s-a aratat (sau amanat) azi.
-	`cheie`: nota_anunt_zi (receptorul) sau nota_web_zi (banda din web)."""
+	"""Is the new note announcement to be shown today? Only with the old note, with the clock set and if it hasn't been shown (or postponed)
+	today. `cheie`: nota_anunt_zi (the receiver) or nota_web_zi (the web banner)."""
 	if not notaVeche(b):
 		return False
 	zi = ziLocala(acum)
@@ -1008,7 +1013,7 @@ def anuntNotaDatorat(b=None, stare=None, acum=None, cheie="nota_anunt_zi"):
 
 
 def amanaAnuntNota(acum=None, cheie="nota_anunt_zi"):
-	"""Anuntul aratat azi sau „Mai tarziu”: revine a doua zi."""
+	"""Announcement shown today or "Later": returns the next day."""
 	zi = ziLocala(acum)
 	if zi:
 		schimbaStare(lambda s: s.__setitem__(cheie, zi))
@@ -1016,7 +1021,7 @@ def amanaAnuntNota(acum=None, cheie="nota_anunt_zi"):
 
 
 def acceptaNotaNoua(b=None):
-	"""„Accept” din anunt (receptor sau web): acordul pe nota de acum, cu alegerile de dinainte. -> (reusit, mesaj)"""
+	""""Accept" from announcement (receiver or web): agreement on the current note, with previous choices. -> (success, message)"""
 	b = _b(b)
 	if not notaVeche(b):
 		return False, _t("Nu ești înscris în programul de beta testeri.")
@@ -1028,7 +1033,7 @@ def acceptaNotaNoua(b=None):
 
 
 def noutatiNota():
-	"""Ce e nou in nota de acum, tradus: [text]."""
+	"""What is new in the current note, translated: [text]."""
 	d = _documentNota(CALE_NOTA)
 	if d:
 		n = d.get(limbaNotei()) or {}
@@ -1039,7 +1044,7 @@ def noutatiNota():
 
 
 def limbaNotei(limba_=None):
-	"""Limba copiei livrate; engleza pentru limbile fara traducere integrala."""
+	"""Language of the delivered copy; English for languages without full translation."""
 	limba_ = limba() if limba_ is None else limba_
 	cod = (limba_ or "").lower().replace("-", "_").split("_")[0]
 	return cod if cod in ("ar", "bg", "ca", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "fy", "hr", "hu", "is", "it", "lt", "lv", "nl", "no", "pl", "pt", "ro", "ru", "sk", "sl", "sq", "sr", "sv", "tr", "uk", "uz", "ka", "zh") else "en"
@@ -1050,8 +1055,8 @@ def adresaNotei(limba_=None):
 
 
 def _randuriNota(valoare):
-	"""Textul unui camp al unei sectiuni: paragrafele, randurile tabelului (eticheta: text), listele. Legaturile nu:
-	textul lor e deja in paragrafe."""
+	"""Text of a section field: paragraphs, table rows (label: text), lists. Links no: their text
+	is already in paragraphs."""
 	rez = []
 	for x in valoare if isinstance(valoare, list) else []:
 		if isinstance(x, str):
@@ -1081,7 +1086,7 @@ def _documentNota(cale_nota, limba_=None):
 
 
 def textNota(limba_=None, cale_nota=None):
-	"""Nota livrata in limba meniului; None cand lipseste ori versiunea nu corespunde."""
+	"""Note delivered in the menu language; None when missing or the version does not match."""
 	d = _documentNota(cale_nota or CALE_NOTA, limba_)
 	if d is None:
 		return None
@@ -1104,14 +1109,14 @@ def textNota(limba_=None, cale_nota=None):
 	return (n.get("titlu") or _t("Nota de confidențialitate")), text
 
 
-# cererile facute din ecran sau din web, culese de tic() pe firul enigma2
+# Requests made from the screen or web, collected by tic() on the enigma2 thread.
 _ceruteAcum = {}
 
 
-# ------------------------------------------------------------------ contorul orei si numaratoarea
+# ------------------------------------------------------------------ hour counter and count
 
 class Contor(object):
-	"""Orele de functionare cumulate (fara standby) si numaratoarea folosirii, in fisierul ORE (un JSON mic)."""
+	"""Cumulative operating hours (excluding standby) and usage count, in the ORE file (a small JSON)."""
 
 	def __init__(self, cale_fisier=None, ceas=None, citire=True):
 		self.cale = cale_fisier or cale("ore.json")
@@ -1160,7 +1165,7 @@ class Contor(object):
 		return self._scris is not None and acum - self._scris >= interval
 
 	def scrie(self, acum=None):
-		"""Salvare explicita, inclusiv la oprire: bariera fata de scrierile periodice."""
+		"""Explicit save, including at shutdown: barrier against periodic writes."""
 		self._scrieDate(self._fotografieScriere(acum))
 
 	def _fotografieScriere(self, acum):
@@ -1181,7 +1186,7 @@ class Contor(object):
 			_jurnal("contorul orei: %s" % e)
 
 	def scrieInFundal(self, acum=None):
-		"""O singura scriere activa si cel mult fotografia cea mai noua in asteptare."""
+		"""A single active write and at most the newest snapshot pending."""
 		cerere = self._fotografieScriere(acum)
 		with self._coadaLacat:
 			self._scriereCeruta = cerere
@@ -1212,7 +1217,7 @@ class Contor(object):
 			self.ecrane[nume] = self.ecrane.get(nume, 0) + 1
 
 	def utilizare(self):
-		"""Datele felului „utilizare” de pana acum; dupa trimitere se pune la zero (zeroUtilizare)."""
+		"""Data of the "usage" type so far; after sending, it is reset to zero (zeroUtilizare)."""
 		return {"ecrane": dict(self.ecrane), "zapuri": self.zapuri, "inregistrari": self.inregistrari}
 
 	def zeroUtilizare(self):
@@ -1222,21 +1227,21 @@ class Contor(object):
 
 
 def trebuieIntrebat(b, contor):
-	"""Intrebarea: inca nepusa, programul oprit, peste o ora cumulata."""
+	"""The question: not yet asked, program off, after one cumulative hour."""
 	return b.intrebare.value == "" and not bool(b.activ.value) and contor.secunde >= ORA_S
 
 
 def potIntreba(stare):
-	"""Numai peste televizorul in direct: `stare` = {standby, bara_libera, film, inregistrare, decalaj}."""
+	"""Only over live TV: `stare` = {standby, bara_libera, movie, recording, lag, repornire = a restart was decided}."""
 	return (not stare.get("standby") and stare.get("bara_libera") and not stare.get("film")
-		and not stare.get("inregistrare") and not stare.get("decalaj"))
+		and not stare.get("inregistrare") and not stare.get("decalaj") and not stare.get("repornire"))
 
 
-# ------------------------------------------------------------------ curatarea textelor
+# ------------------------------------------------------------------ cleaning texts
 
-# despre accesul conditionat, fara numele modulelor: orice cuvant terminat in „cam” / „camd” (cu cifre dupa), si cand e lipit
-# de urmatorul cu litera mare („SoftcamSetup”, „CamInfo”: „camera” ramane), numele lipite de orice („softcammanager”), cartelele,
-# ECM / EMM / CAID, interfetele CI, descifrarea, cuvintele de trei litere „?box” si protocoalele „cs123x”
+# About conditional access, without module names: any word ending in "cam" / "camd" (with digits after), and when attached to
+# the next word with a capital letter ("SoftcamSetup", "CamInfo": "camera" remains), names attached to anything ("softcammanager"),
+# cards, ECM / EMM / CAID, CI interfaces, decryption, three-letter words "?box", and protocols "cs123x".
 _ACCES = re.compile(r"[a-z0-9]*cams?d?[0-9]*(?!(?-i:[a-z]))|softcam|oscam|ncam|cccam|card|cartel|(?<![a-z])ecm|(?<![a-z])emm|caid|provid|"
 	r"(?<![a-z])ca[_ ]?(?:pmt|info|service|handler|descr)|(?<![a-z])ci[0-9+_ ]|ci\+|ciplus|dvbapi|descifr|decript|"
 	r"decrypt|descramb|scrambl|criptat|biss|(?<![a-z])cw(?![a-z])|(?<![a-z])[a-z]box(?![a-z])|(?<![a-z])cs[0-9]{3}x|"
@@ -1245,8 +1250,8 @@ _SECRET = re.compile(r"pass(?:word|wd)?|pwd|parol|(?<![a-z])psk|wpa|ssid|token|j
 	r"apikey|api_key|(?<![a-z])pin(?![a-z])|cookie|authoriz|bearer|credential|cheie|eyJ[\w-]{8,}\.[\w-]{8,}", re.I)
 _IP4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
 _IP6 = re.compile(r"(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{1,4}:){3,7}[0-9A-Fa-f]{1,4}(?![0-9A-Fa-f:])")
-# forma prescurtata, cu „::” (fe80::1234, mesajele nucleului despre IPv6 din hds-blocaj-*.txt; 02.11.2026): la stanga
-# si la dreapta nicio litera, ca std::string sau un „::” singur sa ramana
+# Shortened form, with "::" (fe80::1234, kernel messages about IPv6 from hds-blocaj-*.txt; 02.11.2026): no letters
+# to the left or right, so std::string or a single "::" remains.
 _IP6_SCURT = re.compile(r"(?<![0-9A-Za-z:])(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4}){0,6})?::"
 	r"(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4}){0,6})?(?![0-9A-Za-z:])")
 _MAC = re.compile(r"(?<![0-9A-Fa-f])(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f])")
@@ -1257,37 +1262,37 @@ _REF_IPTV = re.compile(r"(?:4097|5001|5002|8193|8739):0:[0-9A-Fa-f:]+%3a[^\s\"']
 
 
 def esteDeAcces(text):
-	"""Un rand sau un nume de ecran despre accesul conditionat (nu se trimite)."""
+	"""A line or screen name about conditional access (not sent)."""
 	return bool(_ACCES.search(text or ""))
 
 
 def esteEcranDeAcces(nume):
-	"""Numele clasei unui ecran despre accesul conditionat (HdsInterfeteCam, CiSelection, HdsModuleAcces...): cuvintele
-	lipite se despart intai."""
+	"""Class name of a screen about conditional access (HdsInterfeteCam, CiSelection, HdsModuleAcces...): attached words
+	are separated first."""
 	cuvinte = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", nume or "")
 	return esteDeAcces(cuvinte) or bool(re.search(r"(?<![a-z])(?:acces|access|module)(?![a-z])", cuvinte, re.I))
 
 
 def curata(text):
-	"""Textul intreg pentru echipa, numai cu parolele *** (0.8.0, Eduard 24.11.2026 11:39; in 0.7.8 si 0.7.9 pleca in clar)."""
+	"""Full text for the team, only with passwords *** (0.8.0, Eduard 24.11.2026 11:39; in 0.7.8 and 0.7.9 it left in cleartext)."""
 	from Components.HdsAsistentaControl import mascheazaParole
 	return mascheazaParole(text or "")
 
 
-# hds-zap.log (0.7.7, lib/service/hdsjurnalzap.cpp): si randurile zap-urilor reusite au la coada „| canal: nume=... ref=...”
-# (pentru asistenta, unde omul a cerut ajutorul). In pachetele testerilor canalul ramane numai pe randurile cu esec
-# („canalul care nu merge”, din nota 2); pe cele reusite (INFO) coada se taie, altfel jurnalul ar fi lista canalelor
-# privite, iar nota spune „fără listele tale de canale”.
+# hds-zap.log (0.7.7, lib/service/hdsjurnalzap.cpp): successful zap lines also have "| channel: name=... ref=..." at the end (for
+# support, where the user asked for help). In tester packages, the channel remains only on lines with failure ("the channel
+# that doesn't work", from note 2); on successful ones (INFO), the tail is cut, otherwise the log would be a list of watched
+# channels, and the note says "without your channel lists".
 _ZAP_REUSIT_CANAL = re.compile(r"^(.*\[INFO\] \[zap\] .*?) \| canal: .*$")
 
 
 def faraCanaleReusite(text):
-	"""Textul integral pentru echipa."""
+	"""Full text for the team."""
 	return text or ""
 
 
 def coada(text, maxim=JURNAL_MAX):
-	"""Ultima parte a unui text (eroarea e de obicei la sfarsit)."""
+	"""Last part of a text (the error is usually at the end)."""
 	if len(text) <= maxim:
 		return text
 	return "[...]\n" + text[-maxim:]
@@ -1302,23 +1307,23 @@ _CAMP_EXCEPTIE = re.compile(r"(?<![a-z0-9_])(?:" + _CHEI_EXCEPTIE + r")\s+[^\n]*
 
 
 def curataExceptie(text):
-	"""Textul intreg pentru echipa, numai cu parolele *** (ca la curata)."""
+	"""Full text for the team, only with passwords *** (like in clean)."""
 	return curata(text)
 
 
-# ------------------------------------------------------------------ felul „jurnale”
+# ------------------------------------------------------------------ type "logs"
 
 _CDATA_JURNAL = re.compile(r"<enigma2crashlog>\s*<!\[CDATA\[(.*?)\]\]>\s*</enigma2crashlog>", re.S)
 _VERSIUNE_XML = re.compile(r"<version>(.*?)</version>", re.S)
 _DATA_XML = re.compile(r"<crashdate>(.*?)</crashdate>", re.S)
-# FXC1 (0.8.0): stiva firului care a cazut, scrisa de main/bsod.cpp dupa jurnal (caderile native si eFatal)
+# FXC1 (0.8.0): stack of the crashed thread, written by main/bsod.cpp after the log (native crashes and eFatal).
 _CDATA_STIVA = re.compile(r"<enigma2stiva>\s*<!\[CDATA\[(.*?)\]\]>\s*</enigma2stiva>", re.S)
 
 
 def felJurnal(nume, text):
-	"""(fel, text de trimis) pentru un jurnal din /home/root/logs: nucleu (scris de bsod), plugin_extern (eroare intr-un
-	plugin extern, interfata a mers mai departe: Components/HdsPluginExtern), ecran (ecran cazut), actualizare,
-	extensii, eroare."""
+	"""(type, text to send) for a log from /home/root/logs: kernel (written by bsod), plugin_extern (error in an
+	external plugin, interface continued: Components/HdsPluginExtern), screen (crashed screen), update,
+	extensions, error."""
 	if nume.startswith("enigma2_crash_"):
 		if text.startswith("HD Satelit: raport de eroare, plugin extern"):
 			return "plugin_extern", text
@@ -1349,8 +1354,8 @@ def felJurnal(nume, text):
 	return "eroare", text
 
 
-# jurnalele imaginii care spun numai o stare buna (prima pornire fara dosarul SSH pe stick, serviciile merg, nicio copie
-# a altei imagini): nu pleaca si nu se numara la limita zilei (JURNALE_PE_ZI), altfel ocupau locul erorilor adevarate
+# Image logs that only state a good status (first boot without SSH folder on stick, services running, no copy of another image): do
+# not leave and are not counted towards the daily limit (JURNALE_PE_ZI), otherwise they would take the place of real errors.
 _STARE_BUNA = (
 	("hds-ssh", re.compile(r"prima pornire: niciun dosar hdsatelit/ssh pe stick")),
 	("hds-servicii", re.compile(r"stare ok\b")),
@@ -1360,7 +1365,7 @@ _CUVINTE_EROARE = re.compile(r"eroare|esec|eșec|error|fail|cazut|căzut|blocat|
 
 
 def doarStareBuna(nume, text):
-	"""Jurnalul se termina cu o stare buna stiuta si nu are niciun cuvant de eroare (atunci nu se trimite)."""
+	"""The log ends with a known good status and has no error words (then it is not sent)."""
 	randuri = [r for r in (text or "").splitlines() if r.strip()]
 	if not randuri:
 		return False
@@ -1371,15 +1376,15 @@ def doarStareBuna(nume, text):
 
 
 def jurnalPermis(nume):
-	"""Jurnalele imaginii din /home/root/logs care pot pleca: cele de cadere, stivele interfetei pastrate de paznic la un
-	blocaj si *.log; NU jurnalul sistemului (are adresele retelei si numele Wi-Fi) si nici jurnalele de depanare
-	intregi."""
+	"""Image logs from /home/root/logs that can leave: crash logs, interface stacks kept by the watchdog during a
+	freeze, and *.log; NOT the system log (it has network addresses and Wi-Fi names) and not full debug
+	logs."""
 	if not nume or "/" in nume or nume.startswith("."):
 		return False
-	# Auditul exploratorului ramane local; nici copiile editorului nu pleaca.
+	# Explorer audit remains local; editor copies do not leave either.
 	if nume.startswith("hds-fisiere.log") or ".hds-inainte" in nume:
 		return False
-	# Jurnalul interfetei are doua copii rotite, deja mascate la scriere.
+	# Interface log has two rotated copies, already masked upon writing.
 	if nume in ("hds-interfata.log", "hds-interfata.log.1", "hds-interfata.log.2"):
 		return True
 	if nume.startswith("messages") or nume.startswith("syslog") or nume.startswith("Enigma2-debug"):
@@ -1388,52 +1393,52 @@ def jurnalPermis(nume):
 		return True
 	if nume.startswith("enigma2-stive-") and nume.endswith(".txt"):
 		return True
-	# stivele firelor blocate si coada jurnalului nucleului, scrise de paznic inainte de o repornire dura
+	# Stacks of frozen threads and kernel log queue, written by the watchdog before a hard reboot.
 	if nume.startswith("hds-blocaj-") and nume.endswith(".txt"):
 		return True
 	return nume.startswith("hds-") and nume.endswith(".log")
 
 
 def esteCadere(nume):
-	"""Caderile, blocajele si hds-caderi.log (limita CADERI_PE_ZI, inaintea jurnalelor obisnuite)."""
+	"""Crashes, freezes, and hds-caderi.log (limit CADERI_PE_ZI, before usual logs)."""
 	return (nume == "hds-caderi.log" or nume.startswith("enigma2_crash_") or
 		nume.startswith("enigma2-stive-") or nume.startswith("hds-blocaj-"))
 
 
 def esteRar(nume):
-	"""Jurnalele actualizarii, ale imaginii noi si ale punerii la loc (limita RARE_PE_ZI, langa cele obisnuite)."""
+	"""Update logs, new image logs, and restore logs (limit RARE_PE_ZI, next to usual ones)."""
 	return nume.startswith(JURNALE_RARE)
 
 
 def esteMotor(nume):
-	"""Urma comenzilor de motor (limita MOTOR_PE_ZI, langa cele obisnuite si cele rare)."""
+	"""Motor command logs (limit MOTOR_PE_ZI, next to usual and rare ones)."""
 	return nume in JURNALE_MOTOR
 
 
 def esteHdmi(nume):
-	"""Jurnalul HDMI: modul aplicat, conectarea televizorului, trecerea (limita HDMI_PE_ZI, langa celelalte)."""
+	"""HDMI log: mode applied, TV connection, switching (limit HDMI_PE_ZI, next to others)."""
 	return nume in JURNALE_HDMI
 
 
 def inregistrareRecenta(nume_schimbate):
-	"""hds-inregistrari.log s-a schimbat de la ultimul pachet (o inregistrare a pornit, s-a oprit sau a cazut;
-	HdsJurnalInregistrari scrie la fiecare). `nume_schimbate`: numele jurnalelor noi sau schimbate ale pachetului."""
+	"""hds-inregistrari.log changed since the last package (a recording started, stopped or crashed;
+	HdsJurnalInregistrari writes at each). `nume_schimbate`: names of new or changed package logs."""
 	return JURNALE_INREGISTRARE[0] in nume_schimbate
 
 
 def esteInregistrare(nume, recenta):
-	"""Jurnalele inregistrarii si decodorului cand o inregistrare e din ultima ora (limita INREGISTRARE_PE_ZI)."""
+	"""Recording and decoder logs when a recording is from the last hour (limit INREGISTRARE_PE_ZI)."""
 	return bool(recenta) and nume in JURNALE_INREGISTRARE
 
 
-# stivele firelor Python ale enigma2 (faulthandler, scrise de paznic inainte sa opreasca o interfata care nu mai
-# raspunde): pleaca numai randurile formatului lui, ca in raportul pornirii (hds-raport.sh, rp_stive)
-# Antetul unui fir: pana la Python 3.13 "Thread 0x... (most recent call first):"; pe 3.14 cu numele firului intre paranteze
-# drepte ("Thread 0x... [hds-procesor] (...)"); un singur fir (faulthandler cu all_threads=False, SIGRTMIN+7 din 0.7.7):
-# "Stack (most recent call first):". Firul de stive al imaginii (HdsPaznic.textStive, 0.7.7) scrie antetul fara nume si
-# numele pe randul "# fir: <nume>" de imediat dinainte. Copia paznicului spune in cap cum au fost citite ("== stivele
-# Python (...)": din Python, deci lacatul Python era liber, sau din semnal); randul pleaca ca "stivele Python: ...", fara
-# "== " in fata, care in raportul pornirii incepe o sectiune.
+# Python thread stacks of enigma2 (faulthandler, written by the watchdog before stopping an unresponsive interface):
+# only its format rows leave, as in the boot report (hds-raport.sh, rp_stive) Thread header: up to
+# Python 3.13 "Thread 0x... (most recent call first):"; on 3.14 with the thread name in square brackets ("Thread 0x...
+# [hds-procesor] (...)"); a single thread (faulthandler with all_threads=False, SIGRTMIN+7 from 0.7.7): "Stack (most recent
+# call first):". The image stack thread (HdsPaznic.textStive, 0.7.7) writes the header without a name and the name on
+# the "# thread: <name>" row immediately before. The watchdog copy says at the top how they were read ("== Python stacks
+# (...)": from Python, so the Python lock was free, or from signal); the row leaves as "Python stacks: ...", without
+# "== " in front, which in the boot report starts a section.
 _STIVA_FIR = re.compile(r"^(Current thread|Thread) 0x[0-9A-Fa-f]+( \[(.*)\])? \(most recent call first\):$")
 _STIVA_UN_FIR = "Stack (most recent call first):"
 _STIVA_NUME = "# fir: "
@@ -1442,26 +1447,32 @@ _STIVA_CADRU = re.compile(r'^  File "([A-Za-z0-9_./-]+)", line ([0-9]+|\?\?\?) i
 _STIVA_PYTHON = re.compile(r"python3(\.[0-9]+)?/")
 _STIVA_NUME_SEMNE = re.compile(r"[^A-Za-z0-9 _.()-]")
 _STIVA_NUME_IP = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+")
-# cat se citeste dintr-un fisier de stive: in forma faulthandler cu toate firele firul principal ("Current thread") e
-# ULTIMUL, dupa firele vazute de nucleu si celelalte fire; cu 8 KiB se taia tocmai el la o interfata cu multe fire (cea mai
-# mare copie reala de pe receptorul de proba, cu 13 fire, are 4,8 KiB)
+# How much is read from a stack file: in faulthandler format with all threads, the main thread ("Current thread") is LAST,
+# after threads seen by the kernel and other threads; with 8 KiB, it was cut exactly at an interface with many threads (the
+# largest real copy on the test receiver, with 13 threads, has 4.8 KiB).
 STIVE_CITITE = 16384
 
 
 def numeFirStiva(nume):
-	"""Numele unui fir din antetul stivei: litere, cifre, spatiu si _ . ( ) -, o adresa IPv4 ca x.x.x.x, cel mult 40 de
-	semne; al unui modul de acces (regula cadrelor) e numai "modul-acces"."""
+	"""Name of a thread from the stack header: letters, digits, space and _ . ( ) -, an IPv4 address as x.x.x.x, at most
+	40 characters; an access module (frame rule) is only "access-module"."""
 	nume = _STIVA_NUME_IP.sub("x.x.x.x", _STIVA_NUME_SEMNE.sub("", nume or ""))[:40].strip()
 	if "cam" in nume.lower() or esteDeAcces(nume):
 		return "modul-acces"
 	return nume
 
 
+# LOT2212M: what the kernel saw of the threads of enigma2 (hds-watchdog.salveaza_context_proces: state, wchan, system call, kernel
+# stacks, memory). It holds no Python frame, so stiveCurate made all of these files empty (17 of 17 in the packages of 0.8.0),
+# and the reason of a hang in a driver was lost; it goes through curata, like the other logs.
+NUME_STIVE_NUCLEU = "-nucleu.txt"
+
+
 def stiveCurate(text):
-	"""Numai randurile stivei: firele fara adresa (cu numele firului, cand il are), cadrele ca fisier, rand si functie,
-	calea taiata la ce urmeaza dupa enigma2/python/ sau python3.N/ (alta cale: "(alt fisier)"); un cadru al unui modul de
-	acces e numai "(modul-acces)". Fara curata(): regulile lui scot randuri intregi cu nume obisnuite de functii, iar o
-	stiva cu goluri nu spune nimic."""
+	"""Only stack lines: threads without address (with thread name, when it has one), frames as file, line and
+	function, path cut to what follows enigma2/python/ or python3.N/ (other path: "(other file)"); an access module
+	frame is only "(access-module)". Without clean(): its rules remove entire lines with common function names, and a
+	stack with gaps says nothing."""
 	rez = []
 	nume_fir = ""
 	for rand in (text or "")[:STIVE_CITITE].splitlines():
@@ -1499,9 +1510,9 @@ def stiveCurate(text):
 
 
 def culegeJurnale(stare, dosar_logs=None, cale_paznic=None, acum=None, maxim=JURNALE_PE_ZI):
-	"""Jurnalele noi de la ultima trimitere (numele, marimea si ora tinute in stare["jurnale"]) si randurile noi din
-	jurnalul paznicului. -> date (dict) sau None cand nu e nimic nou. `stare` se schimba (se scrie dupa ce pachetul
-	e in coada)."""
+	"""New logs since the last submission (name, size and time kept in state["logs"]) and new rows from the watchdog
+	log. -> data (dict) or None when there is nothing new. `stare` changes (is written after the package is in
+	the queue)."""
 	dosar_logs = dosar_logs or CALE_LOGS
 	vazute = stare.setdefault("jurnale", {})
 	zi = ziUtc(acum)
@@ -1521,6 +1532,12 @@ def culegeJurnale(stare, dosar_logs=None, cale_paznic=None, acum=None, maxim=JUR
 	ramase_inregistrare = max(0, INREGISTRARE_PE_ZI - int(stare.get("inregistrare_azi", 0)))
 	noi = []
 	try:
+		# FLH2112A: the last rows of the interface log are in RAM until someone reads it
+		from Tools.HdsJurnalInterfata import pe_disc
+		pe_disc()
+	except Exception:
+		pass
+	try:
 		nume_fisiere = os.listdir(dosar_logs)
 	except OSError:
 		nume_fisiere = []
@@ -1538,10 +1555,10 @@ def culegeJurnale(stare, dosar_logs=None, cale_paznic=None, acum=None, maxim=JUR
 		if vazute.get(nume) == semn:
 			continue
 		noi.append((st.st_mtime, nume, cale_fisier, semn))
-	# intai caderile si blocajele (limita lor), apoi jurnalele obisnuite (limita lor); in fiecare grup, cele mai noi intai
+	# First crashes and freezes (their limit), then usual logs (their limit); in each group, newest first.
 	noi.sort(key=lambda x: (not esteCadere(x[1]), -x[0]))
-	# o inregistrare de la ultimul pachet incoace (jurnalul ei s-a schimbat), oricat de demult a fost trimis acela: la Catalin
-	# pachetul urmator a venit la ~20 de ore dupa REC
+	# A recording since the last package (its log changed), no matter how long ago that was sent: at Catalin's,
+	# the next package came ~20 hours after REC.
 	recenta = inregistrareRecenta([x[1] for x in noi])
 	jurnale = []
 	obisnuite = caderi = rare = motor = hdmi = inregistrare = 0
@@ -1564,7 +1581,7 @@ def culegeJurnale(stare, dosar_logs=None, cale_paznic=None, acum=None, maxim=JUR
 		if fel == "eroare" and doarStareBuna(nume, text):
 			vazute[nume] = semn
 			continue
-		if nume.startswith("enigma2-stive-"):
+		if nume.startswith("enigma2-stive-") and not nume.endswith(NUME_STIVE_NUCLEU):
 			text = stiveCurate(text)
 		elif crash:
 			text = curataExceptie(text)
@@ -1586,7 +1603,7 @@ def culegeJurnale(stare, dosar_logs=None, cale_paznic=None, acum=None, maxim=JUR
 			inregistrare += 1
 		else:
 			obisnuite += 1
-	# numele care nu mai exista ies din stare
+	# Names that no longer exist exit the state.
 	for nume in list(vazute):
 		if nume not in nume_fisiere:
 			del vazute[nume]
@@ -1603,7 +1620,8 @@ def culegeJurnale(stare, dosar_logs=None, cale_paznic=None, acum=None, maxim=JUR
 
 
 def _citesteCadere(cale_fisier):
-	"""De la inceput pana la sfarsitul enigma2crashlog, fara coada XML si fara limita pe stiva."""
+	"""From the beginning to the end of the native stack (enigma2stiva, after enigma2crashlog), without the lists of packages and
+	sums that follow. LOT2212Q: it ended with enigma2crashlog, so no package ever had the native stack that felJurnal looks for."""
 	try:
 		parti = []
 		bloc = False
@@ -1615,11 +1633,11 @@ def _citesteCadere(cale_fisier):
 				if "<enigma2crashlog>" in rand:
 					bloc = True
 				parti.append(rand)
-				# In CDATA, tagurile sunt textul exceptiei, nu structura XML.
+				# In CDATA, tags are exception text, not XML structure.
 				for semn in re.findall(r"<!\[CDATA\[|\]\]>", rand):
 					cdata = semn == "<![CDATA["
 				if bloc and not cdata and "</enigma2crashlog>" in rand:
-					break
+					bloc = False
 		return "".join(parti)
 	except OSError:
 		return None
@@ -1637,7 +1655,7 @@ def _citesteCoada(cale_fisier, maxim):
 
 
 def _randuriNoiPaznic(stare, cale_paznic):
-	"""Randurile noi din jurnalul paznicului (de la marimea tinuta minte; un fisier mai mic = rotit, de la inceput)."""
+	"""New lines from the watchdog log (from the remembered size; a smaller file = rotated, from the beginning)."""
 	try:
 		marime = os.path.getsize(cale_paznic)
 	except OSError:
@@ -1660,7 +1678,7 @@ def _randuriNoiPaznic(stare, cale_paznic):
 
 
 def ultimulJurnalCadere(dosar_logs=None):
-	"""(nume, text curatat) al celui mai nou jurnal de cadere, pentru atasarea la un mesaj; sau None."""
+	"""(name, cleaned text) of the newest crash log, for attachment to a message; or None."""
 	dosar_logs = dosar_logs or CALE_LOGS
 	try:
 		gasite = []
@@ -1682,7 +1700,7 @@ def ultimulJurnalCadere(dosar_logs=None):
 	return {"nume": nume[:120], "text": curataExceptie(text)}
 
 
-# ------------------------------------------------------------------ felul „canale”
+# ------------------------------------------------------------------ type "channels"
 
 def semnaturaLamedb(cale_lamedb=None):
 	try:
@@ -1705,8 +1723,8 @@ def _intreg16(text):
 
 
 def canaleDinLamedb(text):
-	"""Lista transponderelor de satelit cu serviciile lor, din lamedb (formatul 4): fara cablu si terestru, fara
-	PID-uri, fara CAID-uri, fara favorite. Pozitia in zecimi de grad (est pozitiv), frecventa in MHz, rata in kS/s."""
+	"""Satellite transponder list with services from lamedb (format 4): no cable/terrestrial, no PIDs, no
+	CAIDs, no favorites. Position in tenths of a degree (east positive), frequency in MHz, rate in kS/s."""
 	randuri = text.split("\n")
 	n = len(randuri)
 	i = 0
@@ -1768,8 +1786,8 @@ def canaleDinLamedb(text):
 
 
 def culegeCanale(stare, cale_lamedb=None, acum=None, cerut=False):
-	"""Lista canalelor la inscriere si dupa o scanare (lamedb schimbat), singur cel mult o data pe saptamana; cerut de
-	om („Trimite acum”) oricand s-a schimbat."""
+	"""Channel list at registration and after a scan (lamedb changed), at most once a week; requested by
+	user ("Send now") whenever changed."""
 	semn = semnaturaLamedb(cale_lamedb)
 	if semn is None:
 		return None
@@ -1788,7 +1806,7 @@ def culegeCanale(stare, cale_lamedb=None, acum=None, cerut=False):
 	return {"transpondere": canaleDinLamedb(text)}
 
 
-# ------------------------------------------------------------------ felul „sistem”
+# ------------------------------------------------------------------ type "system"
 
 def _meminfo(radacina=""):
 	rez = {}
@@ -1832,13 +1850,13 @@ def _sus(radacina=""):
 		return None
 
 
-# Procesorul ocupat de adevarat (0.7.7). Incarcarea medie (/proc/loadavg) numara si firele care dorm in starea D: pe
-# placile HiSilicon (SF8008, Viper) firele driverelor tin load ~12-13 cu procesorul ~85% liber, deci incarcare_medie iese
-# ~300% fara sa fie ceva ocupat. ocupat_medie / ocupat_max: procentul folosit al tuturor nucleelor din diferenta /proc/stat
-# fata de citirea de la ticul dinainte (fereastra ~TIC_S, fara nicio asteptare pe firul enigma2).
+# Processor busy with true (0.7.7). Average load (/proc/loadavg) also counts threads sleeping in D state: on HiSilicon
+# boards (SF8008, Viper) driver threads keep load ~12-13 with processor ~85% free, so incarcare_medie comes out ~300% without
+# anything being busy. ocupat_medie / ocupat_max: used percentage of all cores from the /proc/stat difference compared to
+# the reading from the previous tick (window ~TIC_S, without any wait on the enigma2 thread).
 def _statProcesor(radacina=""):
-	"""Primul rand "cpu" din /proc/stat: (total, liber) in tick-uri, primele 8 campuri, liber = idle + iowait (ca
-	HdsProcesor.parseStat); None daca lipseste."""
+	"""First "cpu" row from /proc/stat: (total, free) in ticks, first 8 fields, free = idle + iowait (like
+	HdsProcesor.parseStat); None if missing."""
 	text = _citesteText(_cale(radacina, "/proc/stat"), 1024) or ""
 	for rand in text.splitlines():
 		if rand.startswith("cpu "):
@@ -1853,8 +1871,8 @@ def _statProcesor(radacina=""):
 
 
 def procentOcupat(inainte, acum):
-	"""Procentul folosit al procesorului (toate nucleele, o zecimala) intre doua citiri _statProcesor; None fara
-	diferenta (prima citire, contorul luat de la capat)."""
+	"""CPU usage percentage (all cores, one decimal) between two _statProcessor readings; None if
+	no difference (first reading, counter reset)."""
 	if inainte is None or acum is None or acum[0] <= inainte[0]:
 		return None
 	total = acum[0] - inainte[0]
@@ -1888,8 +1906,8 @@ def memorieVideo(radacina=""):
 
 
 class Esantioane(object):
-	"""Esantioanele din zi (in memorie, la ESANTION_S): memoria disponibila, incarcarea, procesorul ocupat, temperatura,
-	memoria interfetei. Dupa trimitere se iau de la capat."""
+	"""Daily samples (in memory, at ESANTION_S): available memory, load, processor busy, temperature,
+	interface memory. After submission they start over."""
 
 	def __init__(self):
 		self.memorie = []
@@ -1914,8 +1932,8 @@ class Esantioane(object):
 			del lista[:-200]
 
 	def citeste(self, radacina="", stat_inainte=None, pid=None):
-		"""Un esantion. stat_inainte: citirea _statProcesor de la ticul dinainte (procesorul ocupat de atunci pana acum;
-		None = fara procesor in acest esantion). -> citirea _statProcesor de acum."""
+		"""A sample. stat_inainte: reading _statProcessor from the previous tick (processor busy from then until now;
+		None = no processor in this sample). -> current _statProcessor reading."""
 		m = _meminfo(radacina)
 		v = memorieVideo(radacina)
 		if v.get("folosita_kb") is not None:
@@ -1937,7 +1955,7 @@ class Esantioane(object):
 
 SONDAJ_TIMP_S = 5.0
 SONDAJ_OPRIRE_S = 1.0
-SONDAJ_PYTHON = "/usr/bin/python3"  # enigma2 nu este un interpretor Python
+SONDAJ_PYTHON = "/usr/bin/python3"  # enigma2 is not a Python interpreter
 _SONDAJ_COD = """import json, os, sys, time
 try:
     os.nice(max(0, 19 - os.nice(0)))
@@ -1952,10 +1970,10 @@ print(json.dumps(dict(es=vars(es), stat=stat, la=time.monotonic())))
 
 
 def _sondeazaSistem(cerere):
-	"""Numai pe lucrator: asteptari finite, inclusiv dupa oprirea copilului.
+	"""Worker only: finite waits, including after child process termination.
 
-	Un read de driver in D poate supravietui SIGKILL. Pastram atunci procesul
-	in cerere pana la reap, fara alt copil si fara wait nelimitat.
+	A driver read in D state can survive SIGKILL. We keep the process in the request
+	until reap, without another child and without indefinite wait.
 	"""
 	import subprocess
 	proces = None
@@ -1963,9 +1981,9 @@ def _sondeazaSistem(cerere):
 		if cerere.get('anulata'):
 			return
 		if not cerere['complet']:
-			# CPU1412A: intre esantioanele complete (ESANTION_S) se ia numai /proc/stat, care nu trece prin niciun
-			# driver (nu poate ramane in D): citit aici, pe lucrator, in loc de un python3 nou la fiecare TIC_S
-			# (~0,9 s CPU pe Zgemma H8.2H la fiecare minut, de 9 ori din 10).
+			# CPU1412A: between complete samples (ESANTION_S) only /proc/stat is taken, which does not go through
+			# any driver (cannot stay in D): read here, on the worker, instead of a new python3 every TIC_S
+			# (~0,9 s CPU on Zgemma H8.2H every minute, 9 times from 10).
 			cerere['date'] = dict(es=vars(Esantioane()), stat=_statProcesor(), la=time.monotonic())
 			return
 		proces = subprocess.Popen([SONDAJ_PYTHON, '-c', _SONDAJ_COD,
@@ -2002,7 +2020,7 @@ def _sondeazaSistem(cerere):
 
 
 class _SondajSistem:
-	"""Un slot; eTimer publica numai rezultatul generatiei si inscrierii curente."""
+	"""A slot; eTimer publishes only the result of the current generation and registration."""
 	def __init__(self):
 		self.cerere = None
 		self.ceas = None
@@ -2021,7 +2039,7 @@ class _SondajSistem:
 					proces.kill()
 				except OSError:
 					pass
-		# Nu uitam slotul unei citiri vechi: nici porneste() nu o poate dubla.
+		# We do not forget the slot of an old reading: not even start() can duplicate it.
 
 	def cere(self, acum, identificator):
 		self.preia()
@@ -2030,7 +2048,7 @@ class _SondajSistem:
 		if self.ceas is None:
 			try:
 				from enigma import eTimer
-			except ImportError:  # unelte fara bucla GUI
+			except ImportError:  # tools without GUI loop
 				return False
 			self.ceas = eTimer()
 			self.ceas.callback.append(self.preia)
@@ -2051,7 +2069,7 @@ class _SondajSistem:
 			return
 		if self.ceas is not None:
 			self.ceas.stop()
-		# poll este neblocant. Un copil ramas in D ocupa acelasi slot.
+		# poll is non-blocking. A child left in D occupies the same slot.
 		proces = cerere.get('proces')
 		if proces is None or proces.poll() is not None:
 			self.cerere = None
@@ -2112,7 +2130,7 @@ def dateSistem(es, pornire_s=None, reporniri=None, radacina=""):
 	}
 
 
-# ------------------------------------------------------------------ felul „receptor”
+# ------------------------------------------------------------------ type "receiver"
 
 def _txt(text, maxim=80):
 	return textNume((text or "").replace("\x00", " "), maxim)
@@ -2131,7 +2149,7 @@ def _idHex(text):
 
 
 def _dispozitiv(cale_dispozitiv):
-	"""(magistrala, id vvvv:pppp, nume, driver) pentru dispozitivul unei placi de retea (urmand legatura din /sys)."""
+	"""(bus, id vvvv:pppp, name, driver) for a network card device (following the link in /sys)."""
 	real = os.path.realpath(cale_dispozitiv).replace(os.sep, "/")
 	driver = ""
 	try:
@@ -2249,7 +2267,7 @@ def _tunere(radacina=""):
 		elif slot is not None and rand.startswith("Name:"):
 			slot["nume"] = _txt(rand[5:], 80)
 		elif slot is not None and re.match(r"Mode \d+:", rand) and len(slot["moduri"]) < 8:
-			# tunerele cu mai multe feluri (de pilda DVB-T2/C): fiecare mod, cum il spune driverul
+			# multi-standard tuners (e.g., DVB-T2/C): each mode, as reported by the driver
 			slot["moduri"].append(_txt(rand.split(":", 1)[1], 40))
 	for slot in rez:
 		if not slot["moduri"]:
@@ -2258,7 +2276,7 @@ def _tunere(radacina=""):
 
 
 def _partitii(radacina=""):
-	"""(emmc_kib, partitiile discului intern) din /proc/partitions."""
+	"""(emmc_kib, internal disk partitions) from /proc/partitions."""
 	from Tools.BlockDevices import internalMmcDisk
 	disc = internalMmcDisk(radacina)
 	emmc = None
@@ -2300,6 +2318,8 @@ def _hdmi(radacina=""):
 	moduri = (_citesteMic(_cale(radacina, "/proc/stb/video/videomode_choices")) or "").split()
 	hdr = (_citesteMic(_cale(radacina, "/proc/stb/video/hdmi_hdrtype_choices")) or "").split()
 	cec = any(os.path.exists(_cale(radacina, c)) for c in ("/dev/hdmi_cec", "/dev/cec0", "/dev/misc/hdmi_cec0"))
+	if not cec:
+		cec = os.path.exists(_cale(radacina, "/dev/cec")) and os.path.isdir(_cale(radacina, "/sys/class/cec"))
 	return {"moduri": [_txt(x, 20) for x in moduri[:32]], "hdr": [_txt(x, 20) for x in hdr[:16]], "cec": cec}
 
 
@@ -2331,8 +2351,8 @@ def _drivere(radacina=""):
 
 
 def pacheteNeconfigurate(radacina=""):
-	"""Numele pachetelor ramase „unpacked” / „half-configured” / „half-installed” in starea opkg (o extensie straina
-	care strica o actualizare), fara cele despre accesul conditionat."""
+	"""Package names left "unpacked" / "half-configured" / "half-installed" in opkg state (a foreign extension
+	breaking an update), excluding those about conditional access."""
 	text = _citesteText(_cale(radacina, "/var/lib/opkg/status"), 4 * 1024 * 1024) or ""
 	rez = []
 	for bloc in re.split(r"\n\s*\n", text.replace("\r", "")):
@@ -2347,14 +2367,14 @@ def pacheteNeconfigurate(radacina=""):
 	return rez
 
 
-# TODO 1389 (Eduard 30.10.2026 11:40): „să vedem ca betatester și modulele instalate și ce merge și nu merge”. Lista
-# modulelor de acces instalate pleaca in felul „receptor” numai cu nota NOTA_MODULE acceptata (nota 2 spunea „lista
-# pachetelor instalate nu pleaca”). Pentru fiecare modul: felul si sufixul scriptului, pachetul, versiunea, feedul din
-# care se poate lua aceeasi versiune, daca e ales si daca ruleaza. Fara fisiere de configurare, chei, servere sau
-# cititoare: numai ce scrie opkg si ce se vede in /proc (HdsModuleAcces.citeste). Forma: o lista de texte
-# „fel.sufix|pachet|versiune|feed|ales|pornit” (ales, pornit = 1 sau 0), fiindca serverul pastreaza fara schimbare
-# numai listele de valori simple (Pachete::campuriNoi; o lista de obiecte s-ar pierde pe tacute). Numele modulelor le
-# da receptorul la rulare; aici nu e scris niciunul.
+# TODO 1389 (Eduard 30.10.2026 11:40): "let's see as a betatester both the installed modules and what works and what
+# doesn't". The list of installed access modules leaves in the "receiver" type only with accepted NOTA_MODULE note (2
+# note said "list of installed packages does not leave"). For each module: type and script suffix, package, version, feed
+# from which the same version can be taken, if it is selected and if it is running. No configuration files, keys,
+# servers or readers: only what opkg writes and what is seen in /proc (HdsModuleAcces.read). Format: a list of
+# "type.suffix|package|version|feed|selected|started" strings (selected, started = 1 or 0), because the server keeps
+# only simple value lists unchanged (Packages::campuriNoi; an object list would be silently lost). Module names are given
+# by the receiver at runtime; none is written here.
 NOTA_MODULE = 3
 MODULE_MAX = 32
 LISTA_FEED_MAX = 16 * 1024 * 1024
@@ -2375,8 +2395,8 @@ def _versiunePachet(sistem, info_dir, pachet):
 
 
 def _feedPachete(sistem, conf, cautate):
-	"""{pachet: numele feedului} pentru pachetele `cautate` = {pachet: versiune}: primul feed (in ordinea din
-	configurarea opkg) a carui lista descarcata are pachetul cu aceeasi versiune. Un nume de feed ciudat devine „alt”."""
+	"""{package: feed name} for `cautate` packages = {package: version}: first feed (in the order from opkg
+	configuration) whose downloaded list has the package with the same version. A strange feed name becomes "other"."""
 	rez = {}
 	for nume in conf.nume_surse():
 		if len(rez) >= len(cautate):
@@ -2401,9 +2421,9 @@ def _feedPachete(sistem, conf, cautate):
 
 
 def moduleAcces(radacina="", sistem=None):
-	"""Lista modulelor de acces instalate (TODO 1389), ca texte „fel.sufix|pachet|versiune|feed|ales|pornit”; cel mult
-	MODULE_MAX. Intai scripturile modulelor (cu pachetul lor, daca au), apoi pachetele de module fara script. Nu
-	arunca: la orice eroare, lista goala."""
+	"""List of installed access modules (TODO 1389), as strings "type.suffix|package|version|feed|selected|running"; at
+	most MODULE_MAX. First module scripts (with their package, if any), then module packages without scripts. Do
+	not throw: on any error, empty list."""
 	try:
 		try:
 			from Components import HdsInterfeteCam as C, HdsModuleAcces as M
@@ -2447,8 +2467,8 @@ def moduleAcces(radacina="", sistem=None):
 
 
 def dateReceptor(model="", paza=None, radacina="", cu_module=False):
-	"""Datele receptorului (felul „receptor”): fara serii, fara MAC, fara numele retelei, fara IP. `cu_module`: si lista
-	modulelor de acces (numai cu nota NOTA_MODULE acceptata)."""
+	"""Receiver data ("receiver" type): no serials, no MAC, no network name, no IP. `cu_module`: and the access
+	module list (only with accepted NOTA_MODULE note)."""
 	paza = paza or {}
 	emmc, partitii = _partitii(radacina)
 	dt = ""
@@ -2457,7 +2477,7 @@ def dateReceptor(model="", paza=None, radacina="", cu_module=False):
 			dt = _txt(",".join(x.decode("ascii", "replace") for x in f.read(512).split(b"\0") if x))
 	except (OSError, IOError):
 		dt = ""
-	# versiunea placii data de driver (pe SF8008 „1.2V-20240104103144” la placa din 2024): numai primul rand, fara serie
+	# board version provided by driver (on SF8008 "1.2V-20240104103144" for the 2024 board): first row only, no serial.
 	versiune_placa = _txt((_citesteMic(_cale(radacina, "/proc/stb/info/version")) or "").strip().split("\n")[0], 60)
 	d = {
 		"placa": {"machinebuild": model, "cip": paza.get("cip", ""), "boxtype": paza.get("boxtype", ""), "dt": dt,
@@ -2482,10 +2502,10 @@ def sumaDate(date):
 	return hashlib.sha256(json.dumps(date, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
-# ------------------------------------------------------------------ felul „probe”
+# ------------------------------------------------------------------ type "probes"
 
 def culegeProbe(stare, cale_probe=None):
-	"""Rezultatul ultimei rulari a probelor, numai cand s-a schimbat (suma fisierului)."""
+	"""Result of the last test run, only when changed (file checksum)."""
 	cale_probe = cale_probe or CALE_PROBE
 	try:
 		if os.path.islink(cale_probe) or os.path.getsize(cale_probe) > PROBE_MAX:
@@ -2508,8 +2528,8 @@ def culegeProbe(stare, cale_probe=None):
 
 
 def trimiteProbe(rezultate, b=None):
-	"""Din modulul probelor („Trimite rezultatele”): pachetul `probe` in coada, numai pentru un tester inscris, cu
-	felul bifat. -> (reusit, mesaj)"""
+	"""From the test module ("Send results"): `probe` package in queue, only for a registered tester, with the type
+	checked. -> (success, message)"""
 	b = _b(b)
 	if not inscris(b):
 		return False, _t("Nu ești înscris în programul de beta testeri.")
@@ -2528,10 +2548,10 @@ def trimiteProbe(rezultate, b=None):
 	return True, _t("Rezultatele probelor au intrat în coadă și pleacă îndată ce receptorul are internet.")
 
 
-# ------------------------------------------------------------------ modelul si antetul pachetelor
+# ------------------------------------------------------------------ packet model and header
 
 def modelSiPaza(radacina=None):
-	"""(model, paza) din paza modelului: modelul numai cu verdictul „potrivit” (machinebuild din reguli)."""
+	"""(model, guard) from model guard: model only with "suitable" verdict (machinebuild from rules)."""
 	try:
 		from Components import HdsPazaModel as P
 	except ImportError:
@@ -2570,7 +2590,7 @@ def versiuneImagine(radacina=None):
 
 
 def antet(instantaneu, fel=None):
-	"""Campurile comune ale pachetelor `date`: {v, id, nota, fel, model, paza, versiune, limba, ore, cules}."""
+	"""Common fields of `date` packages: {v, id, note, type, model, guard, version, language, hours, collected}."""
 	a = {"v": PROTOCOL, "id": instantaneu["id"], "nota": instantaneu["nota"], "model": instantaneu["model"],
 		"paza": instantaneu["paza"], "versiune": instantaneu["versiune"], "limba": instantaneu["limba"],
 		"ore": instantaneu["ore"], "cules": oraUtc()}
@@ -2587,13 +2607,13 @@ def corpAcord(instantaneu):
 
 
 def instantaneu(b, contor, model="", paza=None, versiune="", limba=""):
-	"""Ce trebuie firului de lucru din setari, citit pe firul enigma2."""
+	"""What the worker thread needs from settings, read on the enigma2 thread."""
 	return {"id": b.id.value, "nota": int(b.nota.value), "acord": b.acord.value, "bife": bife(b),
 		"nume": b.nume.value, "email": b.email.value, "model": model, "paza": paza or {}, "versiune": versiune,
 		"limba": limba, "ore": contor.ore(), "server": adresaServer(b), "inscris": inscris(b)}
 
 
-# ------------------------------------------------------------------ coada, „Ce am trimis”, „Ce trimit acum”
+# ------------------------------------------------------------------ queue, "What I sent", "What I am sending now"
 
 _LACAT = threading.RLock()
 _RETEA = threading.RLock()
@@ -2608,7 +2628,7 @@ _ULTIMA_TRIMITERE = (None, None, None)
 
 
 def cerereActuala(cerere):
-	"""Un rezultat dinaintea stergerii nu mai poate reface datele, nici dupa reinscrierea cu acelasi id."""
+	"""A result from before deletion cannot restore data, not even after re-registration with the same id."""
 	return (getattr(cerere, "generatie", _GENERATIE) == _GENERATIE and
 		getattr(cerere, "revizie", _REVIZIE_ACORD) == _REVIZIE_ACORD)
 
@@ -2660,7 +2680,7 @@ def scrieStare(stare):
 
 
 def schimbaStare(functie):
-	"""Citeste starea, o schimba cu `functie(stare)` si o scrie, totul sub lacat (doua fire o pot schimba)."""
+	"""Reads state, changes it with `functie(stare)` and writes it, all under lock (two threads can change it)."""
 	with _LACAT:
 		stare = citesteStare()
 		functie(stare)
@@ -2694,8 +2714,8 @@ def _pachetPropriu(nume):
 
 
 def puneInCoada(ruta, fel, corp, limita=PACHET_MAX, marcaj=None):
-	"""Pachetul in coada: `ruta` = acord, date, mesaj, sterge. Peste limita pachetului nu intra (rand in jurnal);
-	peste COADA_MAX sau COADA_OCTETI pleaca intai cele mai vechi (nu si stergerea). -> numele fisierului sau None."""
+	"""Package in queue: `ruta` = agreement, data, message, delete. Above the package limit it does not enter (log
+	row); above COADA_MAX or COADA_OCTETI the oldest ones leave first (not the deletion). -> file name or None."""
 	brut, gz = comprima(cuAmprenta(corp))
 	if len(gz) > limita:
 		_jurnal("pachetul %s are %d octeti comprimat, peste %d: nu pleaca" % (fel, len(gz), limita))
@@ -2725,8 +2745,8 @@ def _taieCoada():
 			marimi[f] = 0
 	pastrate = list(fisiere)
 	while pastrate and (len(pastrate) > COADA_MAX or sum(marimi[f] for f in pastrate) > COADA_OCTETI):
-		# intai cele mai vechi pachete automate (date: jurnale, canale, sistem...), abia apoi mesajul sau acordul
-		# utilizatorului (STR0112A: jurnalele tinute de limita zilei umpleau coada)
+		# oldest automatic packages first (data: logs, channels, system...), only then the user message or
+		# agreement (STR0112A: logs kept by day limit were filling the queue)
 		vechi = next((f for f in sorted(pastrate, key=lambda x: (0 if "-date-" in x else 1, x)) if "-sterge-" not in f),
 			None)
 		if vechi is None:
@@ -2794,7 +2814,7 @@ def schimbaTrimis(fisier, stare, extra=None):
 
 
 def oraLocala(text):
-	"""„AAAA-LL-ZZTHH:MMZ” (UTC) -> „AAAA-LL-ZZ HH:MM” in ora receptorului; altfel textul ca atare."""
+	""""YYYY-MM-DDTHH:MMZ" (UTC) -> "YYYY-MM-DD HH:MM" in receiver time; otherwise text as is."""
 	try:
 		import calendar
 		return time.strftime("%Y-%m-%d %H:%M", time.localtime(calendar.timegm(time.strptime(text, "%Y-%m-%dT%H:%MZ"))))
@@ -2803,7 +2823,7 @@ def oraLocala(text):
 
 
 def ultimulPachet():
-	"""Octetii desfacuti ai ultimului pachet plecat (ca text JSON frumos), sau None."""
+	"""Unpacked bytes of the last sent package (as pretty JSON text), or None."""
 	try:
 		with open(cale("ultimul.json"), "rb") as f:
 			brut = f.read(8 * 1024 * 1024)
@@ -2813,7 +2833,7 @@ def ultimulPachet():
 
 
 def randuriTrimise(lista=None):
-	"""Randurile „Ce am trimis”: (data locala, felul, marimea, starea), cel mai nou sus."""
+	""""What I sent" rows: (local date, type, size, status), newest at the top."""
 	rez = []
 	for x in (citesteTrimise() if lista is None else lista):
 		cand = oraLocala(x.get("cand", ""))
@@ -2822,14 +2842,14 @@ def randuriTrimise(lista=None):
 	return rez
 
 
-# ------------------------------------------------------------------ trimiterea
+# ------------------------------------------------------------------ sending
 
 TRANSPORT_PROBA_S = 60
 TRANSPORT_RELUARE_S = 300
 
 
 def _retryAfter(text):
-	"""Termen absolut din Retry-After (secunde sau HTTP-date), fara a scurta cerinta serverului."""
+	"""Absolute deadline from Retry-After (seconds or HTTP-date), without shortening the server request."""
 	from email.utils import parsedate_to_datetime
 	try:
 		text = str(text or "").strip()
@@ -2841,7 +2861,7 @@ def _retryAfter(text):
 
 
 class _RaspunsHttp(tuple):
-	"""Perechea existenta (cod, corp), cu termenul optional al serverului."""
+	"""Existing pair (code, body), with optional server deadline."""
 	def __new__(cls, cod, corp, antete=None):
 		rez = tuple.__new__(cls, (cod, corp))
 		rez.reia_dupa = _retryAfter(antete.get("Retry-After")) if antete else 0.0
@@ -2849,7 +2869,7 @@ class _RaspunsHttp(tuple):
 
 
 def _eroareTransport(eroare):
-	"""Numai defecte de transport; discul, certificatul si erorile de program nu dovedesc lipsa retelei."""
+	"""Transport defects only; disk, certificate, and program errors do not prove network absence."""
 	import errno
 	import socket
 	import ssl
@@ -2866,7 +2886,7 @@ def _eroareTransport(eroare):
 
 
 def _posteazaHttp(url, gz, timp=TIMP_CERERE_S):
-	"""POST JSON comprimat; certificatul se verifica (contextul implicit). -> (cod HTTP, octetii raspunsului)."""
+	"""Compressed JSON POST; certificate is verified (default context). -> (HTTP code, response bytes)."""
 	from urllib.request import Request, urlopen
 	from urllib.error import HTTPError
 	cerere = Request(url, data=gz, method="POST", headers={"Content-Type": "application/json",
@@ -2895,17 +2915,17 @@ def _json(octeti):
 		return {}
 
 
-# ce face un raspuns: trimis, lasat (refuzat, nu se mai trimite), mai tarziu (ramane in coada)
+# what a response does: sent, dropped (refused, not sent again), later (remains in queue)
 TRIMIS, LASAT, MAI_TARZIU = "trimis", "lasat", "mai-tarziu"
-# limita pe zi a serverului (aplicatia, JSON "prea_multe"): pachetul ramane, iar coada merge mai departe
+# server daily limit (application, JSON "prea_multe"): the package remains, and the queue continues
 PLIN_ZI = "plin-zi"
 
 
 def hotarareRaspuns(cod, raspuns):
-	"""(ce, motiv) dupa codul HTTP: 429 si 5xx si o ruta inca necunoscuta (serverul nepus) = mai tarziu; 413, 400,
-	415, 403 fel_oprit = lasat; 409 nota_veche = lasat si oprit; 403 fara_acord = lasat, cu acordul retrimis.
-	Raspunsurile 413/429 date de nginx sunt HTML: nu se citeste `eroare` la ele. 429 in JSON cu "prea_multe" e limita
-	pe zi a aplicatiei (PLIN_ZI)."""
+	"""(what, reason) after HTTP code: 429 and 5xx and a still unknown route (server not set) = later; 413, 400, 415,
+	403 fel_oprit = left; 409 nota_veche = left and stopped; 403 fara_acord = left, with agreement resent.
+	413/429 responses given by nginx are HTML: `eroare` is not read for them. 429 in JSON with "prea_multe" is the
+	application daily limit (PLIN_ZI)."""
 	if 200 <= cod < 300:
 		return TRIMIS, ""
 	if cod == 429 and _json(raspuns).get("eroare") == "prea_multe":
@@ -2923,7 +2943,7 @@ def hotarareRaspuns(cod, raspuns):
 
 
 def miezulNoptiiUtc(acum=None):
-	"""Secunda de la care incepe ziua urmatoare a serverului (zilele lui sunt UTC)."""
+	"""Second from which the server's next day begins (its days are UTC)."""
 	acum = time.time() if acum is None else acum
 	return (int(acum) // ZI_S + 1) * ZI_S
 
@@ -2933,7 +2953,7 @@ def intamplare(n):
 
 
 def plinPanaLa(stare, acum=None):
-	"""{"ruta-fel": secunda} din stare.json "plin", numai limitele zilei inca valabile (cel mult doua zile inainte)."""
+	"""{"route-type": second} from stare.json "full", only daily limits still valid (at most two days back)."""
 	acum = time.time() if acum is None else acum
 	plin = stare.get("plin") if isinstance(stare, dict) else None
 	if not isinstance(plin, dict):
@@ -2944,19 +2964,19 @@ def plinPanaLa(stare, acum=None):
 
 
 def amanareDupaRefuz(reluari):
-	"""Asteptarea dupa al `reluari`-lea refuz trecator la rand: REINCERCARE_S, apoi dublata, cel mult REINCERCARE_MAX_S,
-	plus pana la 10% la intamplare (receptoarele refuzate deodata nu revin deodata)."""
+	"""Wait after the `reluari`-th consecutive transient refusal: REINCERCARE_S, then doubled, at most REINCERCARE_MAX_S,
+	plus up to 10% at random (receivers refused at once do not return at once)."""
 	baza = min(REINCERCARE_MAX_S, REINCERCARE_S * (2 ** max(0, min(int(reluari), 16) - 1)))
 	return baza + intamplare(baza // 10 + 1)
 
 
 def asteptareStare(acum=None, implicit=REINCERCARE_S):
-	"""Secundele pana la stare.json "reia_la" (refuz trecator sau limita zilei), sau `implicit` cand lipseste ori nu
-	are sens (ceasul mutat)."""
+	"""Seconds until stare.json "reia_la" (transient refusal or daily limit), or `implicit` when missing or makes
+	no sense (clock moved)."""
 	acum = time.time() if acum is None else acum
 	stare = citesteStare()
 	reia = stare.get("reia_la")
-	# Termenul explicit al serverului poate depasi plafonul backoff-ului local.
+	# Explicit server deadline can exceed local backoff ceiling.
 	if isinstance(stare.get("retry_after"), (int, float)) and stare["retry_after"] > acum:
 		return max(stare["retry_after"], reia if isinstance(reia, (int, float)) else 0) - acum
 	if isinstance(reia, (int, float)) and acum < reia <= acum + ZI_S + LIMITA_ZI_INTAMPLARE_S + REINCERCARE_MAX_S:
@@ -2965,7 +2985,7 @@ def asteptareStare(acum=None, implicit=REINCERCARE_S):
 
 
 class Trimitere(object):
-	"""Trimite coada, cel mai vechi intai (stergerea inaintea tuturor). Ruleaza pe firul Lucru."""
+	"""Send queue, oldest first (deletion before all). Runs on Work thread."""
 
 	def __init__(self, server, posteaza=None):
 		self.generatie = _GENERATIE
@@ -2989,14 +3009,14 @@ class Trimitere(object):
 			return rez
 
 	def _oprit(self, plecate, motiv="local", reia_dupa=0.0):
-		"""Oprire trecatoare (retea, 5xx, 429 de la nginx, stergerea neconfirmata): asteptarea creste."""
+		"""Transient stop (network, 5xx, 429 from nginx, unconfirmed deletion): wait increases."""
 		self.refuz_trecator = True
 		self.motiv_amanare = motiv
 		self.reia_dupa = reia_dupa
 		return plecate, True
 
 	def _tineReluarea(self):
-		"""reia_la si reluari in stare.json, ca asteptarea sa tina si peste o repornire a interfetei."""
+		"""reia_la and retries in stare.json, so the wait lasts even across an interface restart."""
 		if not cerereActuala(self):
 			return
 		acum = time.time()
@@ -3032,20 +3052,20 @@ class Trimitere(object):
 				s.pop("transport_proba_la", None)
 				s.pop("transport_reia_min", None)
 				if amanate and plin:
-					# pachetele tinute nu cer nimic pana dupa miezul noptii; firul revine totusi la cel mult o ora,
-					# ca alte feluri puse in coada intre timp (sistem, canale) sa nu astepte si ele miezul noptii
+					# held packages do not request anything until after midnight; thread returns anyway at most in one
+					# hour, so other types queued in the meantime (system, channels) do not wait for midnight too
 					s["reia_la"] = min(min(plin.values()), acum + REINCERCARE_S)
 				else:
 					s.pop("reia_la", None)
 			scris["reia_la"] = s.get("reia_la")
 		schimbaStare(schimba)
-		# cat asteapta firul (tic), fara o citire a discului pe interfata
+		# how long the thread waits (tick), without a disk read on the interface
 		reia = scris.get("reia_la")
 		self.asteptare_s = max(0.0, reia - acum) if isinstance(reia, (int, float)) else None
 
 	def _trimite(self):
-		"""-> (cate au plecat, oprit_pana_mai_tarziu). Pachetele unui fel ajuns la limita zilei serverului raman in
-		coada pana dupa miezul noptii UTC (stare.json "plin"), fara cerere; celelalte pleaca."""
+		"""-> (how many left, oprit_pana_mai_tarziu). Packages of a type reached the server daily limit remain in the
+		queue until after midnight UTC (stare.json "full"), without request; the others leave."""
 		fisiere = _fisiereCoada(strict=True)
 		fisiere.sort(key=lambda f: (0 if "-sterge-" in f else 1, f))
 		plecate = 0
@@ -3100,8 +3120,8 @@ class Trimitere(object):
 				if ruta == "sterge":
 					_ACORD_TRIMIS.clear()
 				if ce == PLIN_ZI:
-					# limita zilei a serverului: numai felul acesta asteapta; mesajul utilizatorului, acordul si
-					# celelalte feluri nu mai stau in spatele lui
+					# server daily limit: only this type waits; user message, agreement, and
+					# other types do not wait behind it
 					pana = max(miezulNoptiiUtc() + intamplare(LIMITA_ZI_INTAMPLARE_S),
 						getattr(rez, "reia_dupa", 0.0))
 					plin[cheie] = pana
@@ -3159,11 +3179,11 @@ class Trimitere(object):
 						return plecate, False
 					if motiv == "fara_acord" and ruta != "acord":
 						self.rezultate.append(("fara_acord", ""))
-		# pachete tinute pentru limita zilei: firul revine la reia_la, nu la fiecare minut
+		# packages held for daily limit: thread returns to reia_la, not every minute
 		return plecate, bool(self.amanate_zi)
 
 	def _cicluActual(self):
-		# Dupa oprire se contabilizeaza raspunsul POST-ului deja plecat, fara a incepe alt pachet.
+		# After stop, the response of the already sent POST is accounted for, without starting another package.
 		return getattr(self, "ciclu_transport", _starea.get("ciclu_transport", 0)) == _starea.get("ciclu_transport", 0)
 
 
@@ -3186,11 +3206,11 @@ def _mesajEroare(e):
 	return "%s: %s" % (type(e).__name__, e)
 
 
-# ------------------------------------------------------------------ culegerea pe fir
+# ------------------------------------------------------------------ gathering on thread
 
 def culegeSiPune(inst, sarcini, stare, es=None, utilizare=None, pornire_s=None, reporniri=None, radacina="",
 		dosar_logs=None, cale_lamedb=None, cale_paznic=None, acum=None, cale_probe=None, cerut=False):
-	"""Pachetele datorate, puse in coada. `sarcini` = felurile de cules acum. -> felurile puse in coada."""
+	"""Due packages, put in queue. `sarcini` = types to collect now. -> types put in queue."""
 	acum = time.time() if acum is None else acum
 	puse = []
 	ultim = stare.setdefault("ultim", {})
@@ -3233,7 +3253,7 @@ def culegeSiPune(inst, sarcini, stare, es=None, utilizare=None, pornire_s=None, 
 
 
 class Lucru(threading.Thread):
-	"""Firul care culege, pune in coada si trimite; rezultatele raman in .rezultate, culese de tic()."""
+	"""Thread that collects, queues, and sends; results remain in .results, collected by tick()."""
 
 	def __init__(self, inst, sarcini=(), trimite=True, es=None, utilizare=None, pornire_s=None, reporniri=None,
 			acord=False, posteaza=None, auto_zilnic=False, verifica_transport=False):
@@ -3266,7 +3286,7 @@ class Lucru(threading.Thread):
 			self.ciclu_transport == _starea.get("ciclu_transport", 0))
 
 	def _verificaTransport(self):
-		"""Numai pe lucrator: dovedeste accesul la server inaintea reluarii anticipate, cel mult una la cinci minute."""
+		"""Worker only: proves server access before early retry, at most one every five minutes."""
 		from urllib.error import HTTPError
 		with _RETEA:
 			stare = citesteStare()
@@ -3290,7 +3310,7 @@ class Lucru(threading.Thread):
 				return False
 			cod, _corp = rez
 			if not 200 <= cod < 300:
-				# Serverul raspunde, dar refuza: nu il etichetam drept lipsa retea.
+				# Server responds but refuses: we do not label it as network absence.
 				def refuz(s):
 					s["reia_motiv"] = "http"
 					pana = getattr(rez, "reia_dupa", 0.0)
@@ -3299,7 +3319,7 @@ class Lucru(threading.Thread):
 						s["reia_la"] = max(s.get("reia_la", 0), pana)
 				schimbaStare(refuz)
 				return False
-			# Rezervarea supravietuieste repornirii si este sub acelasi lacat ca trimiterea.
+			# Reservation survives restart and is under the same lock as sending.
 			schimbaStare(lambda s: s.__setitem__("transport_reia_min", time.time() + TRANSPORT_RELUARE_S))
 			t = Trimitere(self.inst["server"], self.posteaza)
 			t.generatie, t.revizie = self.generatie, self.revizie
@@ -3362,7 +3382,7 @@ class Lucru(threading.Thread):
 
 
 class Cerere(threading.Thread):
-	"""O cerere directa la server (raspunsuri, profil, legare), fara coada: .gata, .cod, .raspuns (dict)."""
+	"""A direct request to the server (responses, profile, binding), without queue: .ready, .code, .response (dict)."""
 
 	def __init__(self, server, ruta, corp, posteaza=None):
 		threading.Thread.__init__(self, name="hds-beta-cerere")
@@ -3392,22 +3412,24 @@ class Cerere(threading.Thread):
 					# Keep deletion, consent and profile on the same serialized network lane.
 					t = Trimitere(self.server, self.posteaza)
 					t.generatie = self.generatie
-					# STR0112A: pachetele de date si mesajele amanate (limita zilei, retea) nu opresc profilul sau jetonul
-					# de forum; le opresc numai o stergere, o iesire sau un acord inca neconfirmate
+					# STR0112A: data packages and postponed messages (daily limit, network) do not stop profile or forum
+					# token; only a deletion, an exit, or an unconfirmed agreement stop them
 					t.trimite()
 					ramase = _fisiereCoada(strict=True)
 					if any("-sterge-" in f for f in ramase):
 						raise OSError("Stergerea datelor asteapta confirmarea serverului")
-					# iesirea si acordul din coada pleaca inaintea acordului direct de mai jos (ordinea lor la server)
+					# exit and agreement from queue leave before the direct agreement below (their order at the server)
 					if any("-iesire-" in f or "-acord-" in f for f in ramase):
 						raise OSError("Acordul asteapta confirmarea serverului")
 					if not cerereActuala(self):
 						return
-					if not acord["model"] and not acord["paza"]:
-						acord["model"], acord["paza"] = modelSiPaza()
-					acord["versiune"] = versiuneImagine()
-					semnatura = _semnaturaAcord(acord)
-					if _ACORD_TRIMIS.get((self.server, acord["id"])) != semnatura:
+					# A cold cache is not a request to register again. Only expedite
+					# consent already requested locally and not yet sent by the queue.
+					semnatura = _semnaturaAcord(acord) if self.acord_cerut else None
+					if semnatura and _ACORD_TRIMIS.get((self.server, acord["id"])) != semnatura:
+						if not acord["model"] and not acord["paza"]:
+							acord["model"], acord["paza"] = modelSiPaza()
+						acord["versiune"] = versiuneImagine()
 						_, gz = comprima(cuAmprenta(acord))
 						cod, octeti = self.posteaza(self.server + "acord", gz)
 						if not 200 <= cod < 300 or int(_json(octeti).get("nota_minima") or 0) > NOTA:
@@ -3430,6 +3452,11 @@ class Cerere(threading.Thread):
 					return
 				self.cod, octeti = self.posteaza(self.url, gz)
 				self.raspuns = _json(octeti)
+				if acord is not None and cerereActuala(self):
+					import sys
+					verifica = getattr(sys.modules.get("Components.HdsForumReceptor"), "verificaProfil", None)
+					if verifica is not None:
+						verifica(acord["id"], self.cod, self.raspuns)
 				if self.ruta == "raspunsuri" and 200 <= self.cod < 300:
 					_raspunsuriAnterioare(self)
 					with _LACAT:
@@ -3447,11 +3474,11 @@ class Cerere(threading.Thread):
 			self.gata = True
 
 
-# ------------------------------------------------------------------ mesajele testerului
+# ------------------------------------------------------------------ tester messages
 
 def mesaj(fel, text, ecran="", cu_jurnal=False, captura=None, b=None, contor=None, acum=None):
-	"""Mesajul testerului in coada (Greseala / Idee / Intrebare), cu jurnalul ultimei erori si captura numai daca le-a
-	bifat omul. -> (reusit, mesaj)"""
+	"""Tester message in queue (Mistake / Idea / Question), with last error log and capture only if the user checked
+	them. -> (success, message)"""
 	b = _b(b)
 	if not inscris(b):
 		return False, _t("Nu ești înscris în programul de beta testeri.")
@@ -3493,16 +3520,16 @@ def mesaj(fel, text, ecran="", cu_jurnal=False, captura=None, b=None, contor=Non
 	return True, _t("Mesajul a intrat în coadă și pleacă îndată ce receptorul are internet.")
 
 
-# grab-ul capturii pentru raport: cel mult atat, apoi oprit, cu asteptarea marginita (HdsCapturi.ruleazaGrab); o
-# captura reala dureaza sub 2 s. Cele doua incercari (80/960, apoi 60/640) incap in asteptarea paginii web (30 s).
+# capture grab for report: at most this much, then stopped, with bounded wait (HdsCapturi.ruleazaGrab);
+# a real capture takes under 2 s. The two attempts (80/960, then 60/640) fit in the web page wait (30 s).
 CAPTURA_GRAB_S = 8
-# LucrareFundal-urile capturilor in curs (capturaOsdInFundal), tinute in viata pana la sfarsit
+# LucrareFundal-s of captures in progress (capturaOsdInFundal), kept alive until the end
 _capturiInLucru = []
 
 
 def _grabOsd(calitate, lat):
-	"""Octetii JPEG ai lui grab -o (numai meniurile), sau None. Niciodata pe firul enigma2: pe HiSilicon grab pornit de
-	acolo, cu bucla oprita cat asteapta, trece de termen (vezi Screens/HdsAsistentaSemn.GRAB)."""
+	"""JPEG bytes of grab -o (menus only), or None. Never on enigma2 thread: on HiSilicon grab started from there,
+	with loop stopped while waiting, exceeds deadline (see Screens/HdsAsistentaSemn.GRAB)."""
 	from Components import HdsCapturi
 	stare, cod, date = HdsCapturi.ruleazaGrab(["grab", "-q", "-s", "-o", "-j", str(calitate), "-r", str(lat)],
 		CAPTURA_GRAB_S)
@@ -3512,14 +3539,14 @@ def _grabOsd(calitate, lat):
 
 
 def _pentruRaport(date, ecrane, marime, calitate):
-	"""Copia curatata pentru echipa (fara valorile conturilor), JPEG, sau None la refuz. Pe firul enigma2: curatarea
-	citeste ecranele deschise."""
+	"""Cleaned copy for the team (without account values), JPEG, or None on refusal. On enigma2 thread: cleaning
+	reads open screens."""
 	from Components import HdsAsistentaControl as Control
 	date = Control.curataCapturaEchipa(date, ecrane, marime)
 	if not date:
 		return None
 	if date[:2] != b"\xff\xd8":
-		# Raportul primeste in continuare JPEG; PNG-ul cu zonele acoperite ramane numai in RAM.
+		# Report continues to receive JPEG; PNG with covered areas remains only in RAM.
 		from PIL import Image
 		with Image.open(io.BytesIO(date)) as imagine:
 			iesire = io.BytesIO()
@@ -3529,9 +3556,9 @@ def _pentruRaport(date, ecrane, marime, calitate):
 
 
 def capturaOsd(latime=CAPTURA_LATIME, ecrane=None, marime=None):
-	"""Captura pentru raportul echipei, fara valorile conturilor; fara context, None. Nu modifica fotografia omului.
-	Asteapta grab-ul pe loc: de pe firul enigma2 (ecranul TV, pagina web) se cheama capturaOsdInFundal. `ecrane` si
-	`marime` explicite sunt pentru probele pe PC."""
+	"""Capture for the team report, without account values; without context, None. Does not modify the human's photo.
+	Waits for the grab on the spot: from the enigma2 thread (TV screen, web page) capturaOsdInFundal is called.
+	`ecrane` and `marime` explicit are for PC tests."""
 	try:
 		if ecrane is None:
 			from Screens import HdsAsistentaSemn as Semn
@@ -3557,10 +3584,10 @@ def capturaOsd(latime=CAPTURA_LATIME, ecrane=None, marime=None):
 
 
 def capturaOsdInFundal(gata, latime=CAPTURA_LATIME):
-	"""capturaOsd pentru firul enigma2 (ecranul TV si pagina web; 0.7.5 FIR, TODO 15.11 06:15 (TRI, captura in fir)):
-	grab-ul pe un fir separat (LucrareFundal), iar stiva ecranelor, compararea ei si curatarea copiei pe firul enigma2,
-	ca la asistenta (Screens/HdsAsistentaSemn._captura). gata(octeti sau None) vine pe firul enigma2, o singura data.
-	Un ecran deschis sau inchis in timpul grab-ului: fara captura (zonele acoperite ar fi ale altui ecran)."""
+	"""capturaOsd for the enigma2 thread (TV screen and web page; 0.7.5 THREAD, TODO 15.11 06:15 (TRI, capture in thread)):
+	grab on a separate thread (LucrareFundal), and the screen stack, its comparison and copy cleaning on the enigma2 thread,
+	like in support (Screens/HdsAsistentaSemn._capture). done(bytes or None) comes on the enigma2 thread, only once.
+	A screen opened or closed during the grab: no capture (covered areas would belong to another screen)."""
 	def raspunde(date):
 		try:
 			gata(date)
@@ -3624,18 +3651,18 @@ def _tineRaspunsuriMemo(date):
 
 
 def _cuRaspunsuriPastrate(date):
-	"""Istoricul inscrierilor refacute ramane vizibil dupa raspunsul noului id."""
+	"""History of restored registrations remains visible after new id response."""
 	pastrate = citesteJson(cale("raspunsuri-pastrate.json"), {}) or {}
 	if not pastrate:
 		return date
 	mesaje = {str(m.get("mesaj")): m for m in date.get("mesaje", []) if isinstance(m, dict)}
-	# Arhiva poate fi mai noua decat raspunsuri.json dupa o intrerupere intre cele doua scrieri.
+	# Archive can be newer than raspunsuri.json after an interruption between the two writes.
 	mesaje.update((str(m.get("mesaj")), m) for m in pastrate.get("mesaje", []) if isinstance(m, dict))
 	return dict(date, mesaje=sorted(mesaje.values(), key=lambda m: _intreg(m.get("mesaj")), reverse=True))
 
 
 def _raspunsuriAnterioare(cerere):
-	"""Raspunsurile viitoare la mesajele vechi continua sa vina dupa reinscriere."""
+	"""Future responses to old messages continue to arrive after re-registration."""
 	with _LACAT_ARHIVA_RASPUNSURI:
 		if not cerereActuala(cerere):
 			return
@@ -3644,13 +3671,13 @@ def _raspunsuriAnterioare(cerere):
 	mesaje = {}
 	actual_in_arhiva = cerere.corp.get("id") in arhiva.get("inscrieri", [])
 	if actual_in_arhiva:
-		# Salvarea id-ului poate fi refuzata dupa arhivare: acel id este inca cel actual.
+		# Saving the id can be refused after archiving: that id is still the current one.
 		mesaje.update((str(m.get("mesaj")), m) for m in cerere.raspuns.get("mesaje", []) if isinstance(m, dict))
 	for identificator in ids:
 		if not cerereActuala(cerere):
 			return
 		try:
-			_, gz = comprima(cuAmprenta({"v": PROTOCOL, "id": identificator}))
+			_, gz = comprima(cuAmprenta(corpRaspunsuri(None, identificator)))
 			cod, octeti = cerere.posteaza(cerere.url, gz)
 			if 200 <= cod < 300:
 				for m in (_json(octeti).get("mesaje") or [])[:50]:
@@ -3661,7 +3688,7 @@ def _raspunsuriAnterioare(cerere):
 	if ids or actual_in_arhiva:
 		with _LACAT_ARHIVA_RASPUNSURI:
 			if cerereActuala(cerere):
-				# Reteaua a lasat loc unei reinscrieri: pastram ID-urile si mesajele ei.
+				# Network left room for a re-registration: we keep its IDs and messages.
 				acum = citesteJson(cale("raspunsuri-pastrate.json"), {}) or {}
 				pastrate = {str(m.get("mesaj")): m for m in acum.get("mesaje", []) if isinstance(m, dict)}
 				pastrate.update(mesaje)
@@ -3679,12 +3706,81 @@ def citesteRaspunsuri():
 	return date
 
 
+def corpRaspunsuri(b, identificator=None):
+	"""Body of the `raspunsuri` request. MSJ1912A: the running image version (and the model, when known) go with it, so
+	the server leaves out the team messages written for other versions or models (mesaje.tinta_*); older servers
+	ignore the extra fields."""
+	corp = {"v": PROTOCOL, "id": identificator if identificator is not None else b.id.value}
+	versiune = versiuneImagine()
+	if versiune:
+		corp["versiune"] = versiune
+	model = _starea.get("model") if isinstance(_starea, dict) else ""
+	if isinstance(model, str) and re.match(r"\A[a-z0-9_]{1,40}\Z", model):
+		corp["model"] = model
+	return corp
+
+
+FISIER_IMAGINE = "/etc/image-version"
+
+
+def dataImaginii(cale=None):
+	"""Build time of the running image as "YYYY-MM-DDTHH:MMZ" (the `cand` format of the server), from the version= row of
+	/etc/image-version (16 or 19 digits, the last 12 = YYYYMMDDHHMM, see HdsJurnalVersiuni.desparte_build); "" when
+	missing or another form."""
+	try:
+		with open(cale or FISIER_IMAGINE, "r", encoding="utf-8", errors="replace") as f:
+			text = f.read(4096)
+	except (OSError, IOError):
+		return ""
+	for rand in text.splitlines():
+		cheie, _semn, valoare = rand.partition("=")
+		valoare = valoare.strip()
+		if cheie.strip() == "version" and valoare.isdigit() and len(valoare) in (16, 19):
+			d = valoare[-12:]
+			if "2020" <= d[:4] <= "2099":
+				return "%s-%s-%sT%s:%sZ" % (d[0:4], d[4:6], d[6:8], d[8:10], d[10:12])
+	return ""
+
+
+def _toateCitite(date, prag=""):
+	"""{message: number of team replies older than `prag`} for every message in `date` (with the kept history); without
+	`prag` every reply counts. Replies come in time order, so the count is the run of the old ones."""
+	citite = {}
+	for m in _cuRaspunsuriPastrate(date).get("mesaje") or []:
+		if not isinstance(m, dict):
+			continue
+		rs = [x for x in m.get("raspunsuri") or [] if isinstance(x, dict)]
+		n = 0
+		for x in rs:
+			cand = x.get("cand") if isinstance(x.get("cand"), str) else ""
+			if prag and (not cand or cand >= prag):
+				break
+			n += 1
+		if n:
+			citite[str(m.get("mesaj"))] = n
+	return citite
+
+
 def tineRaspunsuri(raspuns):
-	"""Raspunsul serverului la `raspunsuri`, tinut pe receptor (cu ce a vazut omul pana acum)."""
+	"""Server response to `raspunsuri`, kept on the receiver (with what the human has seen so far).
+	MSJ1912A: a full image write keeps the registration id (settings copy, HdsCopieSetari) but not DOSAR
+	(tools/copie-setari-exceptii.json), so the first answer on an empty state brought back every old team message as
+	new (window and badge: the 0.7.x / 0.8.0 messages on a fresh 0.8.1). When raspunsuri.json does not exist yet,
+	the replies older than the image (its build time, dataImaginii) count as seen and announced; the ones written after
+	it (a message for this version sent before the user installed it) are still new. Without a readable image date,
+	everything the server has at that first answer counts as seen. A package update keeps DOSAR, so unseen messages
+	written before an online update are still announced."""
+	stare_noua = not os.path.exists(cale("raspunsuri.json"))
 	vechi = citesteRaspunsuri()
 	mesaje = [m for m in (raspuns.get("mesaje") or []) if isinstance(m, dict)][:50]
 	date = {"cand": oraUtc(), "mesaje": mesaje, "vazute": vechi.get("vazute") or {},
 		"anuntate": vechi.get("anuntate") or {}}
+	if stare_noua:
+		prag = dataImaginii()
+		citite = _toateCitite(date, prag)
+		date["vazute"], date["anuntate"] = dict(citite), dict(citite)
+		if citite:
+			_jurnal("raspunsurile: stare noua, %d mesaje mai vechi decat imaginea (%s) socotite citite" % (len(citite), prag or "-"))
 	try:
 		scrieJson(cale("raspunsuri.json"), date)
 		_tineRaspunsuriMemo(_cuRaspunsuriPastrate(date))
@@ -3695,7 +3791,7 @@ def tineRaspunsuri(raspuns):
 
 
 def tineRaspunsulCererii(cerere):
-	"""Ecranul si webul preiau raspunsul abia dupa salvarea facuta de lucrator."""
+	"""Screen and web take the response only after save done by worker."""
 	if not cerereActuala(cerere) or getattr(cerere, "eroare", ""):
 		return False
 	if getattr(cerere, "raspunsuri_salvate", False):
@@ -3733,7 +3829,7 @@ def _intreg(v):
 
 
 def deAnuntat(r=None):
-	"""Raspunsurile echipei pe care omul nu le-a vazut nici in lista, nici in fereastra: [(mesajul, raspunsurile noi)]."""
+	"""Team responses that the user has not seen in the list or window: [(message, new responses)]."""
 	r = citesteRaspunsuri() if r is None else r
 	vazute = r.get("vazute") or {}
 	anuntate = r.get("anuntate") or {}
@@ -3750,7 +3846,7 @@ def deAnuntat(r=None):
 
 
 def marcheazaAnuntate():
-	"""Ce e acum in raspunsuri.json a fost aratat in fereastra (nu se mai arata; insigna din meniu ramane pana la lista)."""
+	"""What is now in raspunsuri.json has been shown in the window (not shown anymore; menu badge remains until list)."""
 	r = citesteRaspunsuri()
 	r["anuntate"] = dict((str(m.get("mesaj")), len(m.get("raspunsuri") or [])) for m in r.get("mesaje") or []
 		if isinstance(m, dict))
@@ -3762,7 +3858,7 @@ def marcheazaAnuntate():
 
 
 def textAnunt(noi):
-	"""Textul ferestrei cu raspunsurile noi: mesajul echipei asa cum e, raspunsul cu inceputul mesajului omului."""
+	"""Window text with new responses: team message as is, response with beginning of user message."""
 	parti = []
 	for m, rs in noi:
 		texte = "\n\n".join((x.get("text") or "") for x in rs)
@@ -3778,7 +3874,7 @@ def textAnunt(noi):
 
 
 def textRaspunsuri(r=None):
-	"""Textul „Raspunsurile echipei”: fiecare mesaj cu starea lui si raspunsurile, cel mai nou sus."""
+	""""Team responses" text: each message with its status and responses, newest at the top."""
 	r = citesteRaspunsuri() if r is None else r
 	mesaje = r.get("mesaje") or []
 	locale = dict((m.get("local"), m) for m in citesteStare().get("mesaje") or [])
@@ -3808,7 +3904,7 @@ def textRaspunsuri(r=None):
 	return "\n\n".join(parti)
 
 
-# ------------------------------------------------------------------ profilul public si legarea
+# ------------------------------------------------------------------ public profile and linking
 
 def citesteCheie():
 	t = _citesteText(cale("cheie"), 128)
@@ -3825,7 +3921,7 @@ _REINSCRIERE = None
 
 
 def reinscrieProfilFundal(b=None, gata=None):
-	"""Pornire pe UI; numai fotografiile de octeti ajung la disc pe lucrator."""
+	"""Start on UI; only byte photos reach disk on worker."""
 	global _REINSCRIERE
 	if _REINSCRIERE is not None and not _REINSCRIERE.gata:
 		if gata is not None:
@@ -3852,7 +3948,7 @@ class ReinscriereProfil:
 			self.rezervare = TranzactieSetari()
 			self.fisier = configfile.CONFIG_FILE
 			self.nou = (identificatorNou(), oraUtc(), "")
-			# Snapshot nou, apoi memoria revine imediat la profilul inca persistent.
+			# New snapshot, then memory immediately returns to the still persistent profile.
 			try:
 				b.id.value, b.acord.value, b.public.value = self.nou
 				b.save()
@@ -3873,7 +3969,7 @@ class ReinscriereProfil:
 
 	def _scrieRezervat(self):
 		from Components.config import _scrieSigur
-		# Acest lacat apartine numai lucratorilor arhivei; UI nu-l asteapta.
+		# This lock belongs only to archive workers; UI does not wait for it.
 		with _LACAT_ARHIVA_RASPUNSURI:
 			raspunsuri = citesteRaspunsuri()
 			arhiva = citesteJson(cale("raspunsuri-pastrate.json"), {}) or {}
@@ -3916,7 +4012,7 @@ class ReinscriereProfil:
 			_GENERATIE += 1
 			_REVIZIE_ACORD += 1
 		elif not eroare:
-			# Acordul s-a schimbat in timpul discului: scriem fotografia curenta.
+			# The agreement changed during the disk: we write the current photo.
 			from Components.config import config, _octetiSetari
 			octeti = _octetiSetari(config.pickle())
 			def reface():
@@ -3956,11 +4052,11 @@ class ReinscriereProfil:
 
 
 def _reinscrieProfil(b=None):
-	"""Inscriere noua dupa pierderea cheii vechi, fara stergerea cozii sau a raspunsurilor.
+	"""New registration after losing old key, without deleting queue or responses.
 
-	Cheia locala ramane: serverul o poate primi cu noul id. Mesajele deja in coada
-	isi pastreaza id-ul original si se trimit in continuare sub acea inscriere.
-	Se apeleaza pe firul interfetei, dupa confirmarea utilizatorului.
+	Local key remains: server can receive it with new id. Messages already in
+	queue keep their original id and continue to be sent under that
+	registration. Called on interface thread, after user confirmation.
 	"""
 	global _GENERATIE, _REVIZIE_ACORD
 	b = _b(b)
@@ -3972,7 +4068,7 @@ def _reinscrieProfil(b=None):
 	b.acord.value = oraUtc()
 	b.public.value = ""
 	try:
-		# Separat de raspunsul noului id, care poate veni cu o lista goala.
+		# Separate from new id response, which can come with an empty list.
 		raspunsuri = citesteRaspunsuri()
 		arhiva = citesteJson(cale("raspunsuri-pastrate.json"), {}) or {}
 		ids = [i for i in arhiva.get("inscrieri", []) if idValid(i)]
@@ -4001,8 +4097,8 @@ def _reinscrieProfil(b=None):
 
 
 def cheieProfil():
-	"""Cheia receptorului pentru profil: facuta la prima nevoie, tinuta numai in DOSAR/cheie (0600), niciodata
-	aratata."""
+	"""Receiver key for profile: made at first need, kept only in FOLDER/key (0600), never
+	shown."""
 	try:
 		with open(cale("cheie"), "r", encoding="ascii") as f:
 			c = f.read(129).strip()
@@ -4025,7 +4121,7 @@ def cheieProfil():
 
 
 def corpProfil(ruta, b=None, **campuri):
-	"""Corpul unei cereri de profil (profil, profil-stare, cod-legare, leaga, dezleaga)."""
+	"""Body of a profile request (profile, profile-status, bind-code, bind, unbind)."""
 	b = _b(b)
 	corp = cuAmprenta({"v": PROTOCOL, "id": b.id.value, "cheie": cheieProfil()})
 	corp.update(campuri)
@@ -4040,7 +4136,8 @@ def contextProfil(b=None):
 	acord = {"v": PROTOCOL, "id": b.id.value, "nota": int(b.nota.value), "acord": b.acord.value or None,
 		"feluri": bife(b), "model": model, "paza": paza, "ore": _oreTinute(), "limba": limba(),
 		"nume": b.nume.value, "email": b.email.value}
-	return {"server": server, "acord": acord, "generatie": _GENERATIE, "revizie": _REVIZIE_ACORD}
+	return {"server": server, "acord": acord, "generatie": _GENERATIE, "revizie": _REVIZIE_ACORD,
+		"acord_cerut": bool(_ceruteAcum.get("acord"))}
 
 
 def cerereProfilContext(ctx, ruta, posteaza=None, **campuri):
@@ -4049,6 +4146,7 @@ def cerereProfilContext(ctx, ruta, posteaza=None, **campuri):
 	c = Cerere(ctx["server"], ruta, dict({"v": PROTOCOL, "id": acord["id"], "nota": acord["nota"]}, **campuri), posteaza)
 	c.server = ctx["server"]
 	c.acord = dict(acord)
+	c.acord_cerut = ctx.get("acord_cerut", False)
 	c.ruta = ruta
 	c.generatie = ctx["generatie"]
 	c.revizie = ctx["revizie"]
@@ -4056,7 +4154,7 @@ def cerereProfilContext(ctx, ruta, posteaza=None, **campuri):
 
 
 def cerereProfil(ruta, b=None, posteaza=None, **campuri):
-	"""Porneste cererea (pe fir) si o intoarce; ecranul sau pagina asteapta .gata."""
+	"""Starts request (on thread) and returns it; screen or page waits for .ready."""
 	b = _b(b)
 	if not inscris(b):
 		return None
@@ -4065,22 +4163,76 @@ def cerereProfil(ruta, b=None, posteaza=None, **campuri):
 	return c
 
 
-def textProfil(profil):
-	"""Starea profilului public pe intelesul omului."""
+def textProfil(profil, model_dorit=None):
+	"""Describe the public profile and any preferred test model."""
 	if not profil:
-		return _t("Nu apari public. Poți alege un nume public mai jos.")
-	parti = []
-	if profil.get("nume_public"):
-		parti.append(_t("Apari public ca „%s”.") % profil["nume_public"])
+		text = _t("Nu apari public. Poți alege un nume public mai jos.")
 	else:
-		parti.append(_t("Nu apari public."))
-	if profil.get("cont"):
-		parti.append(_t("Legat de contul „%s” de pe forum.") % profil["cont"])
-	return " ".join(parti)
+		parti = []
+		if profil.get("nume_public"):
+			parti.append(_t("Apari public ca „%s”.") % profil["nume_public"])
+		else:
+			parti.append(_t("Nu apari public."))
+		if profil.get("cont"):
+			parti.append(_t("Legat de contul „%s” de pe forum.") % profil["cont"])
+		text = " ".join(parti)
+	if model_dorit and modelDoritValid(model_dorit):
+		text += " " + _t("Modelul ales pentru test: %s.") % numeModelTest(model_dorit)
+	return text
+
+
+# ------------------------------------------------------------------ the model the tester wants to test (FAF1612P)
+# AS971/AS1034: an anonymous Viper 4K tester asked to be listed for H9 COMBO. The wanted model is a separate, optional
+# choice ("" = the detected model, as before). It goes to the server only on the `profil` route (key model_dorit), is
+# kept there per receiver fingerprint (stays after a reinstall) and only changes what the public tester list shows.
+
+_MODEL_DORIT = re.compile(r"\A[a-z0-9_]{1,40}\Z")
+# keys of the catalog that are not satellite receivers
+_FARA_TEST = ("hdspc",)
+
+
+def modelDoritValid(text):
+	return text == "" or bool(_MODEL_DORIT.match(text or ""))
+
+
+def numeModelTest(cheie):
+	"""Name of a machinebuild key in the list: the plain catalog key (the image has no catalog of model names; the
+	public page shows the server catalog name)."""
+	return cheie or ""
+
+
+def modeleDeTest():
+	"""[(machinebuild, name)] of the receivers in the image catalog (Components/HdsBoxInfoModele.py), sorted by name."""
+	try:
+		from Components import HdsBoxInfoModele as M
+	except ImportError:
+		try:
+			import HdsBoxInfoModele as M
+		except ImportError:
+			return []
+	chei = [k for k in M.MODELE if _MODEL_DORIT.match(k) and k not in _FARA_TEST]
+	return sorted(((k, numeModelTest(k)) for k in chei), key=lambda r: r[1].lower())
+
+
+def aplicaModelDorit(raspuns, b=None):
+	"""Keeps hds_beta.model_dorit as the server has it (also after a reinstall: the server keeps it per fingerprint).
+	An answer without the key (server older than FAF1612P) changes nothing. True when the answer had the key."""
+	if not isinstance(raspuns, dict) or "model_dorit" not in raspuns:
+		return False
+	v = raspuns["model_dorit"]
+	if v is None:
+		v = ""
+	if not isinstance(v, str) or not modelDoritValid(v):
+		return False
+	b = _b(b)
+	if b.model_dorit.value != v:
+		b.model_dorit.value = v
+		salveaza(b)
+	return True
 
 
 def mesajRaspunsProfil(cerere):
-	"""Mesajul pentru om dupa o cerere de profil terminata."""
+	"""Message for user after a finished profile request."""
 	if not cerereActuala(cerere):
 		if getattr(cerere, "generatie", _GENERATIE) == _GENERATIE:
 			return False, _t("Setările programului s-au schimbat între timp. Cererea nu mai este valabilă.")
@@ -4098,14 +4250,14 @@ def mesajRaspunsProfil(cerere):
 		return False, _t("Serverul nu are încă acordul tău. Mai încearcă peste câteva minute.")
 	if eroare == "cheie":
 		return False, _t("Cheia profilului nu corespunde înscrierii. Deschide Forumul receptorului pentru a reface înscrierea; mesajele tale sunt păstrate.")
-	# BTN1112A: orice alt raspuns neasteptat (si „nume_luat” al serverelor vechi): mesaj simplu, fara pasi pentru om, iar echipa primeste
-	# singura o cerere (mesajul intra in coada obisnuita, cel mult unul pe zi pentru aceeasi eroare)
+	# BTN1112A: any other unexpected response (and "nume_luat" of old servers): simple message, no steps for the human, and the team receives
+	# a request by itself (message enters the usual queue, at most one per day for the same error)
 	anuntaEchipaProfil(eroare or str(cerere.cod))
 	return False, _t("Nu am putut salva acum. Am anunțat echipa și ne ocupăm noi; nu trebuie să faci nimic.")
 
 
 def anuntaEchipaProfil(eroare, b=None):
-	"""Cerere automata catre echipa cand serverul raspunde altceva decat ok la o cerere de profil. O data pe zi pe eroare."""
+	"""Automatic request to team when server responds something other than ok to a profile request. Once a day per error."""
 	try:
 		b = _b(b)
 		zi = ziUtc(None)
@@ -4122,7 +4274,7 @@ def anuntaEchipaProfil(eroare, b=None):
 		return False
 
 
-# ------------------------------------------------------------------ pornirea pe receptor
+# ------------------------------------------------------------------ boot on receiver
 
 def limba():
 	try:
@@ -4159,7 +4311,7 @@ def contor():
 
 
 def numaraEcran(ecran):
-	"""Din Session.open (mytest.py): numele clasei ecranului deschis, numai cat programul e pornit."""
+	"""From Session.open (mytest.py): name of the open screen class, only while program is running."""
 	if not _starea["activ"]:
 		return
 	try:
@@ -4170,7 +4322,7 @@ def numaraEcran(ecran):
 
 
 def ultimulEcranTitlu(sesiune=None):
-	"""Titlul ecranului de sub meniul testerului (completarea „ecranul sau functia” din formular)."""
+	"""Title of the screen under the tester menu (completing "screen or function" from form)."""
 	sesiune = sesiune or _starea.get("sesiune")
 	try:
 		for dlg, _arata in reversed(getattr(sesiune, "dialog_stack", []) or []):
@@ -4189,7 +4341,12 @@ def ultimulEcranTitlu(sesiune=None):
 
 
 def _stareTelevizor(sesiune):
-	rez = {"standby": False, "bara_libera": False, "film": False, "inregistrare": False, "decalaj": False}
+	rez = {"standby": False, "bara_libera": False, "film": False, "inregistrare": False, "decalaj": False, "repornire": False}
+	try:
+		from Components.HdsRepornireHotarata import hotarata
+		rez["repornire"] = hotarata()
+	except Exception:
+		pass
 	try:
 		from Screens import Standby
 		rez["standby"] = Standby.inStandby is not None
@@ -4214,7 +4371,7 @@ def _stareTelevizor(sesiune):
 	return rez
 
 
-# ------------------------------------------------------------------ cati beta testeri are modelul acesta
+# ------------------------------------------------------------------ how many beta testers this model has
 
 NUMAR_PRIMA_S = 120
 NUMAR_LA_S = 12 * 3600
@@ -4222,7 +4379,7 @@ NUMAR_VECHI_S = 6 * 3600
 
 
 class CerereGet(threading.Thread):
-	"""GET la server (starea publica: numarul de testeri pe model), pe un fir: .gata, .cod, .raspuns."""
+	"""GET to server (public status: number of testers on model), on a thread: .ready, .code, .response."""
 
 	def __init__(self, url, citeste=None):
 		threading.Thread.__init__(self, name="hds-beta-stare")
@@ -4253,7 +4410,7 @@ def _citesteHttp(url, timp=TIMP_CERERE_S):
 
 
 def numarDinStare(raspuns, model):
-	"""Numarul de testeri ai modelului din raspunsul `stare`; None cand raspunsul nu e bun (randul nu apare)."""
+	"""Number of model testers from the `stare` response; None when the response is not good (row does not appear)."""
 	if not model or not isinstance(raspuns, dict):
 		return None
 	modele = raspuns.get("modele")
@@ -4267,7 +4424,7 @@ def numarDinStare(raspuns, model):
 
 
 def textNumarModel(n, nume_model=""):
-	"""Randul cu numarul de beta testeri ai modelului, sau "" (numar necunoscut: randul nu apare)."""
+	"""Row with number of beta testers of the model, or "" (unknown number: row does not appear)."""
 	if n is None:
 		return ""
 	if n == 0:
@@ -4281,8 +4438,8 @@ def textNumarModel(n, nume_model=""):
 
 
 def randNumar(b=None):
-	"""Randul de acum (din memorie), sau "". Un tester inscris nu primeste „fii primul” (serverul inca nu l-a numarat):
-	la zero, pentru el, randul lipseste."""
+	"""Current row (from memory), or "". A registered tester does not receive "be the first" (server has not counted him yet):
+	at zero, for him, the row is missing."""
 	n = _starea.get("numar")
 	if n == 0:
 		try:
@@ -4294,7 +4451,7 @@ def randNumar(b=None):
 
 
 def ceNumar(acum=None, vechime=NUMAR_VECHI_S, citeste=None):
-	"""Porneste cererea numarului daca cel stiut e mai vechi decat `vechime` (ecranul nu asteapta)."""
+	"""Starts number request if the known one is older than `vechime` (screen does not wait)."""
 	acum = time.monotonic() if acum is None else acum
 	model = _modelTinut()[0]
 	if not model or _starea.get("cerere_numar") is not None:
@@ -4322,15 +4479,15 @@ def _culegeNumar():
 		_starea["email_forum"] = c.raspuns.get("email_forum") is True
 
 
-# TODO 1860 b (Eduard 29.10.2026 16:26: „«Nu ai internet? Trimite prin cod QR» ar trebui să apară doar dacă chiar nu
-# are net”): o proba scurta la serverul testerilor, in fundal, cu timp limita; rezultatul tinut minte PROBA_SERVER_S.
-# Randul din meniul Beta tester (si cardul din web) apare numai cand proba a esuat.
+# TODO 1860 b (Eduard 29.10.2026 16:26: "No internet? Send via QR code" should only appear if there really
+# is no net): a short server test in the background with a time limit; result stored in PROBA_SERVER_S.
+# The Beta tester menu row (and web card) appears only when the test fails.
 PROBA_SERVER_S = 300
 PROBA_SERVER_TIMP_S = 8
 
 
 def probaServer(acum=None, citeste=None):
-	"""Porneste proba serverului daca rezultatul e mai vechi de PROBA_SERVER_S (ecranul nu asteapta)."""
+	"""Start server test if result is older than PROBA_SERVER_S (screen does not wait)."""
 	acum = time.monotonic() if acum is None else acum
 	c = _starea.get("cerere_proba")
 	if c is not None:
@@ -4351,7 +4508,7 @@ def probaServer(acum=None, citeste=None):
 
 
 def serverFaraRaspuns():
-	"""True numai cand ultima proba a serverului a esuat (fara retea, fara DNS, timp depasit, 5xx)."""
+	"""True only when the last server test failed (no network, no DNS, timeout, 5xx)."""
 	c = _starea.get("cerere_proba")
 	if c is not None and c.gata:
 		probaServer()
@@ -4359,18 +4516,18 @@ def serverFaraRaspuns():
 
 
 def legareForum():
-	"""BTN1112A (11.12.2026): nu mai exista drum cu cod QR sau cu 6 cifre pentru legarea contului. Serverul leaga singur
-	receptoarele aceluiasi om (acelasi nume public si acelasi e-mail din Beta tester), fara niciun pas pentru om."""
+	"""BTN1112A (11.12.2026): no more QR code or 6-digit paths for account linking. The server links the same
+	user's receivers automatically (same public name and e-mail from Beta tester), without any user steps."""
 	return False
 
 
 def emailForum():
-	"""BTN1112A: fara camp de e-mail pentru confirmare; e-mailul din Beta tester ajunge si la server si e de ajuns."""
+	"""BTN1112A: no e-mail field for confirmation; the e-mail from Beta tester reaches the server and is sufficient."""
 	return False
 
 
 def _calculeazaModel():
-	"""Modelul, paza si numele modelului, o data, pe un fir (paza citeste fisiere mici, dar nu pe firul enigma2)."""
+	"""Model, guard, and model name, once, on a thread (guard reads small files, but not on the enigma2 thread)."""
 	def lucru():
 		model, paza = modelSiPaza()
 		_starea["model"] = (model, paza)
@@ -4381,14 +4538,14 @@ def _calculeazaModel():
 
 
 def _pregatestePornirea(contor_viu):
-	"""Numai citiri, fara config sau obiecte native pe lucrator."""
+	"""Read-only, no config or native objects on the worker."""
 	rezultat = {"gata": False, "contor_viu": contor_viu, "generatie": _GENERATIE}
 	_starea["citire_pornire"] = rezultat
 	def lucru():
 		try:
 			rezultat["contor"] = Contor(contor_viu.cale)
 			rezultat["pornire_s"] = _sus()
-			# STR0112A: asteptarea trimiterii scrisa inainte de repornire (stare.json "reia_la"), citita tot aici
+			# STR0112A: wait time written before reboot (stare.json "reia_la"), read here as well.
 			rezultat["asteptare"] = (time.monotonic(), asteptareStare(implicit=0))
 			rezultat["transport_amanat"] = citesteStare().get("reia_motiv") == "transport"
 			rezultat["model"] = modelSiPaza()
@@ -4414,7 +4571,7 @@ def _adunaContor(viu, vechi):
 
 
 def _culegePornirea():
-	"""Aduna numai pe interfata contorul vechi cu evenimentele aparute intre timp."""
+	"""Aggregate only on the interface the old counter with events that occurred in the meantime."""
 	rezultat = _starea.get("citire_pornire")
 	if rezultat is None:
 		return True
@@ -4441,7 +4598,7 @@ def _culegePornirea():
 	return True
 
 
-# ------------------------------------------------------------------ trimiterea automata zilnica
+# ------------------------------------------------------------------ daily automatic sending
 
 ORA_AUTO = 3
 FEREASTRA_AUTO_S = 3 * 3600
@@ -4464,9 +4621,9 @@ def secundaZilei(acum_utc=None):
 
 
 def autoDatorat(ultim_auto, acum_utc, sus_s, abatere_s, secunda=None):
-	"""Trimiterea zilnica e datorata acum? In fereastra linistita (ORA_AUTO + abaterea, cel mult FEREASTRA_AUTO_S),
-	la cel putin AUTO_MINIM_S de la ultima; sau, peste AUTO_PIERDUT_S (receptorul oprit noaptea), la pornire, dupa
-	AUTO_PORNIRE_MIN_S + abaterea (cel mult AUTO_PORNIRE_MAX_S)."""
+	"""Is the daily send due now? In the quiet window (ORA_AUTO + deviation, at most FEREASTRA_AUTO_S), at
+	least AUTO_MINIM_S from the last one; or, over AUTO_PIERDUT_S (receiver off at night), at boot, after
+	AUTO_PORNIRE_MIN_S + deviation (at most AUTO_PORNIRE_MAX_S)."""
 	secunda = secundaZilei(acum_utc) if secunda is None else secunda
 	trecut = acum_utc - float(ultim_auto or 0)
 	if trecut < AUTO_MINIM_S:
@@ -4479,7 +4636,7 @@ def autoDatorat(ultim_auto, acum_utc, sus_s, abatere_s, secunda=None):
 
 
 def textUltimaTrimitere(secunde, acum=None):
-	"""„Ultima trimitere: azi, 04:12” / „ieri, 04:12” / data; "" daca nu a plecat nimic."""
+	""""Last send: today, 04:12" / "yesterday, 04:12" / date; "" if nothing has been sent."""
 	if not secunde:
 		return _t("Ultima trimitere: încă nimic.")
 	acum = time.time() if acum is None else acum
@@ -4500,7 +4657,7 @@ def randUltimaTrimitere():
 
 
 def trimiteAcum():
-	"""„Trimite acum”: toate felurile bifate pe loc in coada, apoi trimiterea."""
+	""""Send now": all checked types queued immediately, then send."""
 	b = initConfig()
 	if not inscris(b):
 		return False, _t("Nu ești înscris în programul de beta testeri.")
@@ -4510,10 +4667,10 @@ def trimiteAcum():
 	return True, _t("Se adună datele bifate și pleacă îndată ce receptorul are internet.")
 
 
-# ------------------------------------------------------------------ porneste, tic, opreste
+# ------------------------------------------------------------------ start, tick, stop
 
 def porneste(sesiune):
-	"""Din mytest.py, la pornire: contorul, intrebarea, culegerea si trimiterea, pe un eTimer de un minut."""
+	"""From mytest.py, at boot: counter, question, collection, and send, on a one-minute eTimer."""
 	b = initConfig()
 	_sondajSistem.anuleaza()
 	_starea['ultim_esantion'] = _starea['stat_procesor'] = None
@@ -4560,7 +4717,7 @@ def _laInregistrare(serviciu, ev):
 
 
 def opreste():
-	"""Din mytest.py, la iesirea interfetei: contorul scris (numai daca programul il mai scrie)."""
+	"""From mytest.py, on interface exit: counter written (only if the program still writes it)."""
 	_sondajSistem.anuleaza()
 	_starea["ciclu_transport"] = _starea.get("ciclu_transport", 0) + 1
 	_starea["transport_amanat"] = False
@@ -4572,8 +4729,8 @@ def opreste():
 		citire = _starea.get("citire_pornire")
 		if citire is not None:
 			if not _culegePornirea():
-				# La iesire salvarea este o bariera: se termina si citirea contorului,
-				# fara a astepta modelul sau celelalte date ale pornirii.
+				# On exit, saving is a barrier: counter reading also finishes,
+				# without waiting for the model or other boot data.
 				if citire.get("generatie", _GENERATIE) == _GENERATIE and citire.get("contor_viu", c) is c:
 					vechi = citire.get("contor")
 					_adunaContor(c, vechi if vechi is not None else Contor(c.cale))
@@ -4595,7 +4752,7 @@ def _reporniri():
 
 
 def tic(acum=None):
-	"""La un minut, pe firul enigma2."""
+	"""At one minute, on the enigma2 thread."""
 	try:
 		_tic(acum)
 	except Exception as e:
@@ -4619,17 +4776,17 @@ def _tic(acum=None):
 	c.tic(stare_tv.get("standby"), acum)
 	_starea["activ"] = bool(b.activ.value)
 	pornit = _starea["pornit_mono"] or acum
-	# contorul: la 15 minute pana la intrebare, apoi la 60 numai cat programul e pornit
+	# counter: at 15 minutes until the question, then at 60 only while the program is running.
 	if b.intrebare.value == "":
 		if c.trebuieScris(SCRIERE_PANA_LA_INTREBARE_S, acum):
 			c.scrieInFundal(acum)
 	elif b.activ.value and c.trebuieScris(SCRIERE_DUPA_S, acum):
 		c.scrieInFundal(acum)
-	# numarul de testeri ai modelului: la 2 minute dupa pornire, apoi la 12 ore (numai in memorie)
+	# number of model testers: 2 minutes after boot, then every 12 hours (in memory only).
 	_culegeNumar()
 	if acum - pornit >= NUMAR_PRIMA_S:
 		ceNumar(acum, NUMAR_LA_S)
-	# intrebarea
+	# the question
 	if trebuieIntrebat(b, c) and acum >= _starea["intrebare_pana"]:
 		if potIntreba(stare_tv):
 			_intreaba(sesiune)
@@ -4640,17 +4797,17 @@ def _tic(acum=None):
 		if not coadaGoala() and acum >= _starea["mai_tarziu_pana"] and _starea["lucru"] is None:
 			_pornesteLucru(b, (), acord=False)
 		return
-	# esantioanele felului "sistem"; procesorul ocupat din diferenta /proc/stat fata de ticul dinainte (o citire tinuta aici,
-	# nu in Esantioane, care se ia de la capat la fiecare trimitere; mai veche de FEREASTRA_PROCESOR_S nu se foloseste)
+	# samples of "system" type; CPU busy from the difference in /proc/stat compared to the previous tick (one reading
+	# kept here, not in Samples, which restarts at every send; older than FEREASTRA_PROCESOR_S is not used).
 	_sondajSistem.cere(acum, b.id.value)
 	if notaVeche(b):
-		# nimic nu pleaca; anuntul notei noi, cand omul e la televizor (o data pe zi)
+		# nothing leaves; new note announcement, when the user is watching TV (once a day).
 		if acum - pornit >= NOTA_ANUNT_DUPA_S and potIntreba(stare_tv) and anuntNotaDatorat(b):
 			_anuntaNota(sesiune)
 		return
 	if inscris(b):
 		_verificaRaspunsuri(b, acum, pornit, stare_tv, sesiune)
-	# acordul retrimis la prima ora (cine s-a inscris singur inainte de o ora)
+	# agreement resent at the first hour (for those who signed up themselves before one hour).
 	if not b.acord_ora.value and c.secunde >= ORA_S:
 		b.acord_ora.value = True
 		salveaza(b)
@@ -4665,7 +4822,7 @@ def _tic(acum=None):
 		ocupat = stare_tv.get("inregistrare") or opkgLucreaza()
 		sus_s = acum - pornit
 		if not _starea["jurnale_pornire"] and sus_s >= PRIMA_CULEGERE_S:
-			# dupa o cadere a interfetei sau o actualizare cazuta: jurnalele noi, imediat
+			# after an interface crash or a failed update: new logs, immediately.
 			if ocupat:
 				_starea["auto_pana"] = acum + AUTO_AMANARE_S
 			else:
@@ -4685,7 +4842,7 @@ def _tic(acum=None):
 		_pornesteLucru(b, (), trimite=False, verifica_transport=True)
 		return
 	if sarcini or acord or (trimite and not coadaGoala()):
-		# culegerea de dupa o repornire sau cea zilnica pune pachetele in coada, dar nu trimite cat tine asteptarea
+		# collection after a reboot or daily collection queues packets, but does not send while waiting.
 		_pornesteLucru(b, sarcini, acord=acord, auto_zilnic=auto_zilnic, trimite=trimite or acord)
 
 
@@ -4723,7 +4880,7 @@ def _culegeRezultate(b):
 	if getattr(lucru, "plecate", 0):
 		_starea["raspunsuri_datorat"] = True
 	if lucru.mai_tarziu:
-		# asteptarea scrisa de Trimitere in stare.json (crescatoare sau pana la limita zilei), adusa de fir
+		# wait time written by Send in stare.json (increasing or up to the day limit), brought by the thread.
 		cand, secunde = getattr(lucru, "asteptare", None) or (time.monotonic(), None)
 		_starea["mai_tarziu_pana"] = cand + (REINCERCARE_S if secunde is None else secunde)
 	for fel, valoare in lucru.rezultate:
@@ -4735,15 +4892,15 @@ def _culegeRezultate(b):
 		elif fel == "fara_acord":
 			_ceruteAcum["acord"] = True
 		elif fel == "acord_trimis":
-			# numarul de testeri ai modelului se cere din nou, acum ca serverul are acordul
+			# number of model testers requested again, now that the server has the agreement.
 			_starea["numar_cand"] = None
 
 
 def _verificaRaspunsuri(b, acum, pornit, stare_tv, sesiune):
-	"""Raspunsurile echipei (si mesajul scris primul de echipa) cerute la contactele care oricum au loc: o data la
-	PRIMA_CULEGERE_S dupa pornire si dupa fiecare trimitere cu pachete plecate, fara alt ceas. Ce e nou si nevazut apare
-	intr-o fereastra o singura data (anuntate, in raspunsuri.json: nici dupa o repornire), numai peste televizorul in
-	direct; altfel asteapta tic-ul urmator. Apoi ramane in lista Raspunsurile echipei."""
+	"""Team responses (and the message written first by the team) requested at contacts that occur anyway: once
+	at PRIMA_CULEGERE_S after boot and after every send with packets sent, without another clock. What is new and unseen
+	appears in a window only once (announced, in raspunsuri.json: not even after a reboot), only over live TV;
+	otherwise, it waits for the next tick. Then it remains in the Team Responses list."""
 	c = _starea.get("cerere_raspunsuri")
 	if c is not None:
 		if not c.gata:
@@ -4755,7 +4912,7 @@ def _verificaRaspunsuri(b, acum, pornit, stare_tv, sesiune):
 	elif _starea["raspunsuri_datorat"] or (not _starea["raspunsuri_pornire"] and acum - pornit >= PRIMA_CULEGERE_S):
 		_starea["raspunsuri_pornire"] = True
 		_starea["raspunsuri_datorat"] = False
-		c = Cerere(adresaServer(b), "raspunsuri", {"v": PROTOCOL, "id": b.id.value})
+		c = Cerere(adresaServer(b), "raspunsuri", corpRaspunsuri(b))
 		_starea["cerere_raspunsuri"] = c
 		c.start()
 		return
@@ -4765,7 +4922,7 @@ def _verificaRaspunsuri(b, acum, pornit, stare_tv, sesiune):
 
 
 def _anuntaRaspunsuri(sesiune):
-	"""Fereastra cu raspunsurile noi; anuntate se scrie inainte (o cadere a ecranului nu o repeta la un minut)."""
+	"""Window with new responses; announced is written beforehand (a screen crash does not repeat it at one minute)."""
 	noi = deAnuntat()
 	if not noi:
 		return
@@ -4779,8 +4936,8 @@ def _anuntaRaspunsuri(sesiune):
 
 
 def _intreaba(sesiune):
-	"""Intrebarea Da/Nu, o singura data. Raspunsul se scrie pe loc; Da deschide ecranul acordului. Cu numarul de
-	testeri ai modelului, cand e stiut (altfel fara randul lui)."""
+	"""Yes/No question, only once. Answer written immediately; Yes opens the agreement screen. With the number
+	of model testers, when known (otherwise without its row)."""
 	b = initConfig()
 	b.intrebare.value = "pusa"
 	salveaza(b)
@@ -4796,7 +4953,7 @@ def _intreaba(sesiune):
 
 
 def _anuntaNota(sesiune):
-	"""Anuntul notei noi pe ecran; ziua se scrie inainte (o cadere a ecranului nu-l repeta la un minut)."""
+	"""New note announcement on screen; day is written beforehand (a screen crash does not repeat it at one minute)."""
 	amanaAnuntNota()
 	try:
 		from Screens.HdsBetaTester import HdsBetaNotaNoua

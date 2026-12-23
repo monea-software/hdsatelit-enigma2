@@ -2,14 +2,14 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsFontInterfata: "Fontul interfetei" (Meniu > Interfata si aspect). In stanga familiile livrate cu imaginea (cea
-# folosita acum si cele fara literele limbii meniului sunt scrise in dreptul lor), in dreapta proba familiei de sub
-# cursor (titlu, text, cifre, litere, randul ales, eticheta si valoare), desenata cu fisierele ei, fara sa schimbe
-# interfata; jos descrierea, licenta, literele, marimea pe disc. Verde (sau OK) foloseste familia: se aplica pe loc
-# ecranelor deschise de acum si ramane la pornire. Galben deschide Fonturile Google (descarcarea altor fonturi).
-# Logica e in Components/HdsFontInterfata.py, aceeasi cu pagina web /font-interfata.
+# HdsFontInterfata: "Interface font" (Menu > Interface and appearance). On the left, families provided with the image
+# (the one currently used and those without menu language letters are written next to them), on the right, a sample of
+# the family under the cursor (title, text, digits, letters, chosen row, label and value), drawn with its files, without
+# changing the interface; below, description, license, letters, size on disk. Green (or OK) uses the family: it applies
+# instantly to screens opened from now on and remains at boot. Yellow opens Google Fonts (downloading other fonts).
+# Logic is in Components/HdsFontInterfata.py, same as the /font-interface web page.
 #
-# Skinul: HdsFontInterfata din skin.xml (cadrul HdsCadru1776); pe alt skin, rezerva de mai jos, pe 1280, scalata.
+# Skin: HdsFontInterfata from skin.xml (frame HdsCadru1776); on another skin, fallback below, on 1280, scaled.
 
 from enigma import eListboxPythonMultiContent, getDesktop, RT_HALIGN_LEFT, RT_HALIGN_RIGHT, RT_VALIGN_CENTER
 
@@ -54,7 +54,7 @@ SKIN_REZERVA = """
 	<widget name="key_yellow" position="603,624" size="269,32" font="Regular;19" foregroundColor="#00F2F4F8" backgroundColor="#0D10162A" transparent="1" valign="center" noWrap="1" zPosition="1" />
 </screen>"""
 
-# proba: (eticheta, rolul fontului, marimea la 1920, textul); textele sunt cele din "Marimea textului"
+# test: (label, font role, size at 1920, text); texts are those from "Text size"
 PROBA = (
 	("proba_titlu", "bold", 40, T.PROBA[0][3]),
 	("proba_text", "regular", 32, T.PROBA[1][3]),
@@ -93,7 +93,7 @@ def _culoare(cheie):
 
 
 class HdsFontInterfata(Screen):
-	"""Fontul interfetei: Sus / Jos alege familia, proba se schimba pe loc, Verde o foloseste."""
+	"""Interface font: Up / Down selects family, preview changes on the spot, Green uses it."""
 
 	def __init__(self, session):
 		self.skin = scaledSkin(SKIN_REZERVA)
@@ -124,11 +124,11 @@ class HdsFontInterfata(Screen):
 
 	def pregateste(self):
 		lista = self["lista"]
-		# fonturile puse din cod urmeaza Marimea textului (Components/HdsMarireText), iar cu textul marit randul creste
-		# odata cu ele (_inaltime; la 100 % aceleasi numere)
+		# fonts set from code follow Text size (Components/HdsMarireText), and with enlarged text the row grows
+		# with them (_height; at 100 % same numbers)
 		lista.l.setFont(0, MT.fontCod("Regular", int(32 * self.factor)))
 		lista.l.setFont(1, MT.fontCod("Fixed", int(24 * self.factor)))
-		# numele fiecarei familii scris cu fontul ei (fonturile 2, 3...; aliasurile de proba, fara sa schimbe interfata)
+		# name of each family written with its own font (fonts 2, 3...; preview aliases, without changing the interface)
 		for i, f in enumerate(F.FAMILII):
 			lista.l.setFont(2 + i, MT.fontCod(F.aliasProba(f["id"], "regular") or "Regular", int(32 * self.factor)))
 		lista.l.setItemHeight(self._inaltime())
@@ -180,8 +180,8 @@ class HdsFontInterfata(Screen):
 			if eticheta.instance is None:
 				continue
 			alias = F.aliasProba(f["id"], rol)
-			# fontul inaintea textului: setText redeseneaza cu fontul pus atunci; marimea ca a textelor din skin, cu
-			# Marimea textului (proba arata fontul asa cum va fi in interfata)
+			# font before text: setText redraws with the font set then; size like texts in skin, with Text
+			# size (preview shows the font as it will be in the interface)
 			eticheta.instance.setFont(MT.fontCod(alias or "Regular", int(round(baza * self.factor))))
 			eticheta.setText(_(text))
 		self["descriere"].setText(_(f["descriere"]))

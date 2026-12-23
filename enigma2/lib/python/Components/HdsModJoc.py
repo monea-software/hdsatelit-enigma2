@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Semnal HDMI optional, numai printr-un control si alegeri expuse de driver."""
+"""Optional HDMI signal, only through a control and choices exposed by driver."""
 import os
 import json
 
@@ -27,7 +27,7 @@ def read(path):
 
 
 def probe(root="/proc/stb/video"):
-	# Nu deducem suportul din numele placii sau versiunea HDMI. Fara alegeri nu scriem.
+	# We do not infer support from the board name or HDMI version. We do not write without choices.
 	for name, value, kind in (("hdmi_allm", "1", "ALLM"), ("hdmi_contenttype", "game", "AVI"), ("contenttype", "game", "AVI")):
 		path = os.path.join(root, name)
 		choices = read(path + "_choices").split()
@@ -142,14 +142,14 @@ class Controller:
 		if wanted and self.saved is None:
 			current = read(path)
 			if current == game:
-				return  # Semnalul era deja ales de altcineva.
+				return  # The signal was already selected by someone else.
 			if current not in read(path + "_choices").split():
 				return
 			if not self.remember(current):
 				return
 			self.saved = current
 			if not self.write(game):
-				# Si o scriere refuzata poate fi partial aplicata de driver.
+				# Even a refused write can be partially applied by the driver.
 				failure = self.error
 				if self.write(current):
 					self.saved = None

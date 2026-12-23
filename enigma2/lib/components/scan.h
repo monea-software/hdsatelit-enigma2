@@ -41,6 +41,8 @@ public:
 	void getLastServiceName(std::string &SWIG_OUTPUT);
 	
 	int getError();
+	bool hdsFaraTuner();
+	void hdsPauza(bool da);
 	void deferResults(bool defer);
 	int saveResults();
 
@@ -77,6 +79,10 @@ public:
 		hdsNitInformativ = 128 };
 
 	int start(int feid, int flags=0 );
+		/* RPT2212A: networkid is the third value given by extensions written for the other images (Abertis 1.5-1.6: start(feid, flags, 0));
+		   without it their scan ended with a TypeError. This scan reads every network, as with 0. A function of its own, so the one
+		   above keeps its symbol for compiled extensions. */
+	int start(int feid, int flags, int networkid);
 	SWIG_VOID(RESULT) getFrontend(ePtr<iDVBFrontend> &SWIG_OUTPUT);
 	SWIG_VOID(RESULT) getCurrentTransponder(ePtr<iDVBFrontendParameters> &SWIG_OUTPUT);
 };

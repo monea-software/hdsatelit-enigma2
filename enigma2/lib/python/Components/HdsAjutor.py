@@ -2,27 +2,27 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsAjutor.py: ajutorul receptorului, fara internet si fara poze (din 0.6.8). Aceleasi pagini ca ajutorul online
-# (stb.hdsatelit.com/ajutor), numai textul, in romana si in engleza; celelalte limbi ale interfetei vad paginile in
-# engleza, cu textele din jurul lor (titluri, butoane, numele partilor) in limba lor.
+# HdsAjutor.py: receiver help, without internet and without pictures (from 0.6.8). The same pages as online help
+# (stb.hdsatelit.com/help), text only, in Romanian and English; other interface languages see the pages in English,
+# with the surrounding text (titles, buttons, section names) in their language.
 #
-# Datele vin in pachetul hdsatelit-ajutor (separat de enigma2, se actualizeaza prin feed cand se schimba textele), in
-# DOSAR: index.json (capitolele, paginile, tabelul ecran -> pagina, textele din jur in cele 13 limbi), <limba>.dat
-# (paginile, fiecare comprimata separat cu dictionarul de la inceputul fisierului; locul ei in index.json) si
-# cauta-<limba>.dat (cuvintele fiecarei pagini, pentru cautare). Le scrie unealta site-ului, din aceeasi sursa ca
-# paginile lui de ajutor. Fara pachet, ecranele
-# spun ca ajutorul nu e instalat (TEXT_LIPSA) si nimic altceva nu se schimba.
+# Data comes in the hdsatelit-ajutor package (separate from enigma2, updated via feed when texts change), in FOLDER:
+# index.json (chapters, pages, screen -> page table, surrounding texts in the 13 languages), <language>.dat (pages,
+# each compressed separately with the dictionary at the beginning of the file; its location in index.json)
+# and cauta-<language>.dat (words of each page, for search). The site tool writes them, from the same source
+# as its help pages. Without the package,
+# screens say help is not installed (TEXT_LIPSA) and nothing else changes.
 #
-# Folosesc modulul: tasta HELP pe orice ecran (porneste(), din mytest.py: o legare globala a tastelor, cu prioritatea
-# imediat dupa navigator si HbbTV, care o primesc intai cat sunt pe ecran), ecranele Screens/HdsAjutor.py („Ajutor” din
-# meniul principal: capitolele, paginile, cautarea) si pagina web /help (HdsWebControl/ajutor_web.py).
+# I use the module: HELP key on any screen (porneste(), from mytest.py: a global key binding, with priority immediately
+# after the navigator and HbbTV, which receive it first while on screen), Screens/HdsAjutor.py screens ("Help" from
+# the main menu: chapters, pages, search) and the /help web page (HdsWebControl/ajutor_web.py).
 #
-# Ecranul -> pagina (pagina_ecranului): numele clasei ecranului si ale bazelor ei, cheia setup.xml a ecranului Setup,
-# intrarea de meniu care l-a deschis (meniul de dedesubt are cursorul pe ea), argumentul cu care s-a deschis (felul
-# scanarii, repornirea, ghidul multiplu), cheia submeniului; rezerva: pagina meniului de dedesubt, apoi cuprinsul.
+# Screen -> page (pagina_ecranului): the name of the screen class and its bases, the Setup screen setup.xml key,
+# the menu entry that opened it (the menu below has the cursor on it), the argument with which it was opened
+# (scan type, restart, multi-guide), the submenu key; fallback: the menu page below, then the table of contents.
 #
-# Nimic nu se incarca pana la prima folosire (fara cost la pornire, la zap sau in meniu); fisierul nu importa nimic
-# din enigma2 la incarcare, deci merge si in probele de pe PC.
+# Nothing loads until first use (no cost at boot, zap, or in menu); the file imports nothing from
+# enigma2 at load, so it also works in PC tests.
 
 import io
 import json
@@ -37,23 +37,23 @@ except NameError:
 		return text
 
 DOSAR = "/usr/share/hdsatelit-ajutor"
-# imediat dupa -0x7FFFFFFF (navigatorul, HbbTV, culegerea canalelor si captura le leaga acolo si iau tastele cat
-# sunt pe ecran), inaintea oricarei harti de taste a ecranelor
+# immediately after -0x7FFFFFFF (navigator, HbbTV, channel collection and capture bind there and
+# take keys while on screen), before any screen key map
 PRIORITATE_TASTE = -0x7FFFFFFE
 KEY_HELP = 138
 FLAG_MAKE = 0
 CAUTARE_MAXIM = 60
 LIMBI_TEXT_IMPLICIT = ("ro", "en")
 
-# ecranele peste care HELP nu deschide nimic: receptorul e in standby (televizorul poate fi stins)
+# screens over which HELP opens nothing: receiver is in standby (TV may be off)
 FARA_AJUTOR = ("Standby", "StandbySummary")
 
 def N_(text):
-	"""Marcaj pentru catalog; limba mesajului se alege la folosire, din dictionar."""
+	"""Catalog marker; message language is chosen at use, from dictionary."""
 	return text
 
 
-# mesajul de pe ecran cand pachetul ajutorului lipseste (index.json are textele, dar aici nu e niciun index)
+# on-screen message when help package is missing (index.json has texts, but there is no index here)
 TEXT_LIPSA = {
 	"ro": N_("Ajutorul nu e instalat pe acest receptor."),
 	"en": "The help is not installed on this receiver.",
@@ -69,10 +69,10 @@ TEXT_LIPSA = {
 	"ru": "Справка не установлена на этом приёмнике.",
 	"tr": "Yardım bu alıcıda kurulu değil.",
 }
-# textele din jur cand index.json nu le are (pachet mai vechi decat codul) sau cand pachetul lipseste: atunci ecranul
-# tastelor (HELP) si cautarea le cer tot de aici, iar fara ele aratau cheia (indemn_pagina, tastele_ecranului pe ALBASTRU:
-# proba REL8 pe receptorul de proba, 0.7.7 fara hdsatelit-ajutor, 17.11.2026). Toate cheile ecranelor si ale paginii web,
-# ca in index.json 2026.11.17.
+# surrounding texts when index.json does not have them (package older than code) or when package is missing: then key
+# screen (HELP) and search request them from here, and without them they showed the key (indemn_pagina, tastele_ecranului
+# on BLUE: REL8 test on test receiver, 0.7.7 without hdsatelit-ajutor, 17.11.2026). All screen and web page keys, as
+# in index.json 2026.11.17.
 TEXTE_REZERVA = {
 	"ro": {"ajutor": "Ajutor", "inchide": "Închide", "cuprins": "Cuprins", "cauta": "Caută",
 		"taste": _("Tastele acestui ecran"), "pagina_din": "Pagina %d din %d", "pagini_n": "%d pagini",
@@ -97,9 +97,9 @@ def _jurnal(text):
 	print("[HdsAjutor] %s" % text)
 
 
-# ------------------------------------------------------------------ textul de cautare
-# ACEEASI functie ca fa_ajutor_receptor.py normalizeaza (proba le compara): litere mici, fara diacritice, orice alt semn
-# decat litere si cifre devine spatiu. Fara unicodedata (pachet separat in imagine).
+# ------------------------------------------------------------------ search text SAME
+# function as fa_ajutor_receptor.py normalizes (test compares them): lowercase, no diacritics, any sign other than
+# letters and digits becomes a space. No unicodedata (separate package in image).
 _FARA_SEMNE = {}
 for _din, _in in (("ăâáàäãåā", "a"), ("îíìïī", "i"), ("șşśš", "s"), ("țţť", "t"), ("éèëêěē", "e"), ("óòöôõőø", "o"),
 		("úùüûůűū", "u"), ("çćč", "c"), ("ñńň", "n"), ("ýÿ", "y"), ("žźż", "z"), ("ř", "r"), ("ď", "d"), ("ğ", "g"),
@@ -113,7 +113,7 @@ def normalizeaza(text):
 	return " ".join("".join(c if c.isalnum() else " " for c in t).split())
 
 
-# ------------------------------------------------------------------ datele
+# ------------------------------------------------------------------ data
 _tinut = {"dosar": None, "semn": None, "index": None, "dictionare": {}}
 
 
@@ -130,8 +130,8 @@ def _semn(cale):
 
 
 def index():
-	"""index.json al pachetului (tinut in memorie cat nu se schimba fisierul), sau None cand pachetul lipseste ori
-	fisierul e stricat"""
+	"""package index.json (kept in memory as long as file does not change), or None when package is missing or
+	file is corrupted"""
 	cale = os.path.join(dosar(), "index.json")
 	semn = _semn(cale)
 	if semn is None:
@@ -161,7 +161,7 @@ def versiune():
 
 
 def limba_interfetei():
-	"""codul de doua litere al limbii interfetei („ro”, „en”, „de” ...), „ro” cand nu se poate afla"""
+	"""two-letter interface language code ("ro", "en", "de" ...), "ro" when it cannot be determined"""
 	try:
 		from Components.Language import language
 		cod = (language.getLanguage() or "").split("_")[0].lower()
@@ -171,7 +171,7 @@ def limba_interfetei():
 
 
 def limba_ui(limba=None):
-	"""limba textelor din jur: limba interfetei daca e una dintre cele 13, altfel engleza"""
+	"""surrounding text language: interface language if it is one of the 13, otherwise English"""
 	limba = limba or limba_interfetei()
 	idx = index() or {}
 	if limba in (idx.get("limbi") or TEXT_LIPSA):
@@ -180,7 +180,7 @@ def limba_ui(limba=None):
 
 
 def limba_text(limba=None):
-	"""limba paginilor: a interfetei cand paginile o au (romana, engleza), altfel engleza"""
+	"""page language: interface language when pages have it (Romanian, English), otherwise English"""
 	limba = limba or limba_interfetei()
 	idx = index() or {}
 	limbi = idx.get("limbi_text") or LIMBI_TEXT_IMPLICIT
@@ -188,15 +188,15 @@ def limba_text(limba=None):
 
 
 def in_engleza(limba=None):
-	"""True cand paginile se arata in alta limba decat a interfetei"""
+	"""True when pages are shown in a language other than the interface"""
 	limba = limba or limba_interfetei()
 	return limba_text(limba) != limba
 
 
 def text_cu(cheie, limba, valori):
-	"""text(cheie) % valori, fara sa poata cadea: un index de ajutor lipsa sau vechi (fara cheie, sau cu alte locuri de
-	format) facea TypeError in ecranul ajutorului si oprea interfata (rafejo, Vu+ Uno4K SE, 0.7.3, 11.11.2026: tasta Help,
-	„not all arguments converted” la pagina_din). Se incearca limba, engleza, romana si rezerva; la urma valorile goale."""
+	"""text(key) % values, without crashing: a missing or old help index (no key, or with other format placeholders)
+	caused TypeError in help screen and stopped the interface (rafejo, Vu+ Uno4K SE, 0.7.3, 11.11.2026: Help key, "not
+	all arguments converted" at pagina_din). Language, English, Romanian and fallback are tried; finally empty values."""
 	if not isinstance(valori, tuple):
 		valori = (valori,)
 	limba = limba_ui(limba)
@@ -212,7 +212,7 @@ def text_cu(cheie, limba, valori):
 
 
 def text(cheie, limba=None):
-	"""un text din jurul paginilor, in limba interfetei (rezerva: engleza, apoi romana, apoi cheia)"""
+	"""a text surrounding the pages, in interface language (fallback: English, then Romanian, then key)"""
 	limba = limba_ui(limba)
 	if cheie == "lipsa":
 		return TEXT_LIPSA.get(limba) or TEXT_LIPSA["en"]
@@ -225,7 +225,7 @@ def text(cheie, limba=None):
 
 
 def capitole(limba=None):
-	"""[{"i", "cod", "adresa", "titlu", "pagini": [index]}] in ordinea capitolelor; paginile dupa titlu, ca pe site"""
+	"""[{"i", "code", "address", "title", "pages": [index]}] in chapter order; pages by title, as on site"""
 	idx = index()
 	if not idx:
 		return []
@@ -263,7 +263,7 @@ def capitol_pagina(i):
 
 
 def cheie_pagina(i):
-	"""„capitol/pagina”, ca adresa paginii pe site"""
+	""""chapter/page", as page address on site"""
 	p = _pagina_index(i)
 	return p.get("c") if p else None
 
@@ -285,7 +285,7 @@ def cai_web(i):
 
 
 def adresa_online(i, limba=None):
-	"""adresa paginii pe site (cu poze), in limba paginilor"""
+	"""page address on site (with images), in page language"""
 	idx = index() or {}
 	ch = cheie_pagina(i)
 	if not ch:
@@ -309,14 +309,14 @@ def _dictionar(L):
 
 
 def pagina(i, limba=None):
-	"""Textul unei pagini: {"t": titlu, "p": [[parte, [element]]]}, sau None. Elementele, dupa parte (ultimul camp e
-	pagina legata sau -1):
-	  la_ce_foloseste, cum_ajungi, ce_vezi, diferente_receptoare, legat_de: [text, legatura]
-	  randuri:    [nume, valori, din_fabrica, ce_face, cand_o_schimbi, legatura]
-	  taste:      [tasta, ce_face, legatura]
-	  pas_cu_pas: [titlu, [pasi], legatura]
-	  probleme:   [problema, solutie, legatura]
-	Se citeste numai pagina ceruta (locul ei din index.json), nimic tinut in memorie."""
+	"""Text of a page: {"t": title, "p": [[part, [element]]]}, or None. Elements, by part (last field is
+	linked page or -1):
+	  la_ce_foloseste, cum_ajungi, ce_vezi, diferente_receptoare, legat_de: [text, link]
+	  lines: [name, values, din_fabrica, ce_face, cand_o_schimbi, link]
+	  keys: [key, ce_face, link] pas_cu_pas:
+	  [title, [steps], link] problems:
+	  [problem, solution, link] Only the
+	requested page is read (its place from index.json), nothing kept in memory."""
 	p = _pagina_index(i)
 	if p is None:
 		return None
@@ -376,7 +376,7 @@ def context_ajutor(dialog):
 
 
 def actualizeaza_taste(pg, context=None, dialog=None, config=None, pagina_key=None):
-	"""Textul pachetului de ajutor urmeaza profilul instalat, inclusiv cu pachet vechi."""
+	"""Help package text follows the installed profile, including with old package."""
 	from Components import HdsTasteRapide as T
 	if config is None:
 		try:
@@ -408,6 +408,8 @@ def actualizeaza_taste(pg, context=None, dialog=None, config=None, pagina_key=No
 			return dict(pg, p=cautare(pg.get("p", [])))
 		return pg
 	stare = {}
+	if context in ("epg", "epg_grid"):
+		stare["epg_screen"] = dialog
 	if context in ("live", "radio", "timeshift") and dialog is not None:
 		stare["pip"] = bool(getattr(getattr(dialog, "session", None), "pipshown", False))
 		try:
@@ -430,7 +432,7 @@ def actualizeaza_taste(pg, context=None, dialog=None, config=None, pagina_key=No
 				return _(Radio.DESCRIERI["taste_colorate"])
 			if re.search(r"(?:celor 8 rânduri|eight rows|8 rows)", text):
 				return _("Setările includ și alegerea comenzilor colorate ale radioului.")
-		# Numerele meniului raman valabile: arborele nu se schimba in aceasta fisa.
+		# Menu numbers remain valid: tree does not change in this sheet.
 		if context == "menu" and re.search(r"MENU.*(?:închide|inchide|closes)", text):
 			return descrie(("menu",))
 		chei = []
@@ -475,8 +477,8 @@ def actualizeaza_taste(pg, context=None, dialog=None, config=None, pagina_key=No
 		noi = [[_(Radio.ETICHETE[k]), valori(k), fabrica(k), _(Radio.DESCRIERI[k]), "", -1] for k in Radio.ORDINE]
 		parti = [[p, noi if p == "randuri" else r] for p, r in parti]
 	if context == "button_setup":
-		# Acest ecran are acum si apasari scurte si pluginuri instalate.
-		# pe randurile sagetilor: schimbarea canalului si volumul (cererea lui Ozgur, 11.11.2026)
+		# This screen now has both short presses and installed
+		# plugins. on arrow rows: channel change and volume (Ozgur's request, 11.11.2026)
 		sageti = {"up_short": _("Poți alege și Canalul următor sau Canalul anterior."),
 			"down_short": _("Poți alege și Canalul următor sau Canalul anterior."),
 			"left_short": _("Poți alege și Mai tare sau Mai încet, ca tastele de volum."),
@@ -493,7 +495,7 @@ def actualizeaza_taste(pg, context=None, dialog=None, config=None, pagina_key=No
 
 
 def legaturi(pg):
-	"""paginile legate dintr-o pagina, in ordinea in care apar, fara repetari"""
+	"""pages linked from a page, in the order they appear, without repetitions"""
 	rez = []
 	for _parte, elemente in (pg or {}).get("p") or []:
 		for e in elemente:
@@ -503,9 +505,9 @@ def legaturi(pg):
 
 
 def cauta(intrebare, limba=None, maxim=CAUTARE_MAXIM):
-	"""Paginile care au toate cuvintele intrebarii (fiecare ca inceput de cuvant, fara diacritice): [index], cele cu
-	cuvintele in titlu intai, apoi dupa cate cuvinte se potrivesc intreg. Cuvintele de o litera nu se cauta (in afara
-	cifrelor)."""
+	"""Pages that have all question words (each as word start, without diacritics): [index], those with words
+	in title first, then by how many words match entirely. Single-letter words are not searched (except
+	digits)."""
 	idx = index()
 	cuvinte = [w for w in normalizeaza(intrebare).split() if len(w) > 1 or w.isdigit()]
 	if not idx or not cuvinte:
@@ -537,7 +539,7 @@ def cauta(intrebare, limba=None, maxim=CAUTARE_MAXIM):
 	return [i for _s, i in gasite[:maxim]]
 
 
-# ------------------------------------------------------------------ ecranul -> pagina
+# ------------------------------------------------------------------ screen -> page
 def _clase(obj):
 	try:
 		return [c.__name__ for c in type(obj).__mro__]
@@ -546,7 +548,7 @@ def _clase(obj):
 
 
 def _intrare_meniu(dialog):
-	"""entryID-ul intrarii pe care sta cursorul unui ecran Menu (Screens/Menu.py), sau None"""
+	"""entryID of the entry on which a Menu screen cursor sits (Screens/Menu.py), or None"""
 	if dialog is None or "Menu" not in _clase(dialog):
 		return None
 	try:
@@ -557,7 +559,7 @@ def _intrare_meniu(dialog):
 
 
 def _pagina_meniu(dialog, e):
-	"""pagina unui ecran Menu: submeniul dupa cheia lui, meniul principal dupa clasa"""
+	"""Menu screen page: submenu by its key, main menu by class"""
 	nume = _clase(dialog)
 	if "Menu" not in nume:
 		return None
@@ -570,14 +572,14 @@ def _pagina_meniu(dialog, e):
 
 
 def pagina_ecranului(dialog, dedesubt=()):
-	"""Pagina de ajutor a ecranului `dialog` (indexul ei) sau None (atunci: cuprinsul). `dedesubt` = ecranele de sub
-	el, de la cel mai apropiat (session.dialog_stack intors)."""
+	"""Help page of `dialog` screen (its index) or None (then: table of contents). `dedesubt` = screens below
+	it, from the closest (session.dialog_stack reversed)."""
 	idx = index()
 	if not idx or dialog is None:
 		return None
 	e = idx.get("ecrane") or {}
 	dedesubt = list(dedesubt or ())
-	# bara a doua (ecran fara stiva, pus de bara de canale): cand e pe ecran, pagina ei
+	# second bar (screen without stack, placed by channel bar): when on screen, its page
 	a_doua = getattr(dialog, "secondInfoBarScreen", None)
 	if a_doua is not None and getattr(a_doua, "shown", False):
 		dedesubt.insert(0, dialog)
@@ -611,7 +613,7 @@ def pagina_ecranului(dialog, dedesubt=()):
 		return lista[0]
 	if din_meniu is not None:
 		return din_meniu
-	# rezerva: pagina celui mai apropiat meniu de dedesubt care are pagina (randurile lui descriu si ecranul acesta)
+	# fallback: page of the closest menu below that has a page (its rows also describe this screen)
 	for d in dedesubt:
 		i = _pagina_meniu(d, e)
 		if i is not None:
@@ -619,12 +621,12 @@ def pagina_ecranului(dialog, dedesubt=()):
 	return None
 
 
-# ------------------------------------------------------------------ tasta HELP
+# ------------------------------------------------------------------ HELP key
 def _ecranStrainCuHelp(d):
-	"""True cand ecranul de sus e al unui plugin strain (are o harta facuta de codul pluginului, Components/ActionMap.py
-	_hartaStraina, sau clasa lui e dintr-un plugin din afara imaginii) si are o harta legata acum care da HELP unei actiuni
-	a lui (HelpableScreen, displayHelp / displayHelpLong din HelpActions.straine). Atunci HELP e al pluginului, ca in
-	OE-Alliance. Ecranele noastre si pluginurile imaginii: False, ajutorul imaginii ramane. Orice nelamurire: False."""
+	"""True when top screen is of a foreign plugin (has a map made by plugin code, Components/ActionMap.py
+	_hartaStraina, or its class is from a plugin outside the image) and has a map bound now that gives HELP to one of
+	its actions (HelpableScreen, displayHelp / displayHelpLong from HelpActions.straine). Then HELP belongs to
+	the plugin, as in OE-Alliance. Our screens and image plugins: False, image help remains. Any doubt: False."""
 	try:
 		from Components.ActionMap import ActionMap, SUFIX_STRAINE
 		harti = [v for v in d.values() if isinstance(v, ActionMap) and getattr(v, "bound", False)]
@@ -658,19 +660,48 @@ def _ecranStrainCuHelp(d):
 
 
 class _Tasta(object):
-	"""Legarea globala a tastei HELP: pe orice ecran deschide pagina lui de ajutor (Screens/HdsAjutor.py)."""
+	"""Global HELP key binding: on any screen it opens its help page (Screens/HdsAjutor.py)."""
 
 	def __init__(self, session):
 		self.session = session
 		self.prinsa = False
+		self.amanata = None
+		self.ceas = None
+		if getattr(session, "hdsCititor", None) is not None:
+			from enigma import eTimer
+			self.ceas = eTimer()
+			self.ceas.callback.append(self._deschide)
+
+	def _deschide(self):
+		d, self.amanata = self.amanata, None
+		if d is not None and d is self.session.current_dialog:
+			try:
+				from Screens.HdsAjutor import deschideDinEcran
+				dedesubt = [x[0] for x in reversed(getattr(self.session, "dialog_stack", None) or [])]
+				deschideDinEcran(self.session, d, dedesubt)
+			except Exception as e:
+				_jurnal("tasta HELP: %s" % e)
 
 	def __call__(self, cod, steag):
 		if cod != KEY_HELP:
 			return 0
+		# With the reader installed, help opens on key release. Long HELP
+		# switches directly to reading, without an intermediate window.
+		if self.ceas is not None and self.amanata is not None:
+			if steag == 3:
+				self.amanata = None
+				self.session.hdsCititor.comuta()
+				return 1
+			if steag == 1:
+				self.ceas.start(1, True)
+				return 1
+			if steag == FLAG_MAKE:
+				self.ceas.stop()
 		if steag != FLAG_MAKE:
-			# ridicarea si repetarea tastei apasate de noi nu mai merg la ecranele de dedesubt
+			# raising and repeating the key pressed by us no longer go to screens below
 			return 1 if self.prinsa else 0
 		self.prinsa = False
+		self.amanata = None
 		try:
 			s = self.session
 			d = s.current_dialog
@@ -680,12 +711,12 @@ class _Tasta(object):
 			if any(n.startswith("HdsAjutor") for n in nume):
 				return 0
 			if _ecranStrainCuHelp(d):
-				# ecranul unui plugin strain care leaga el insusi HELP: tasta ajunge la plugin (displayHelp,
-				# displayHelpLong), ca in OE-Alliance; apasarea, tinerea si eliberarea trec toate (prinsa ramane False)
+				# screen of a foreign plugin that binds HELP itself: key reaches plugin (displayHelp,
+				# displayHelpLong), as in OE-Alliance; press, hold and release all pass (prinsa remains False)
 				return 0
-			dedesubt = [x[0] for x in reversed(getattr(s, "dialog_stack", None) or [])]
-			from Screens.HdsAjutor import deschideDinEcran
-			deschideDinEcran(s, d, dedesubt)
+			self.amanata = d
+			if self.ceas is None:
+				self._deschide()
 			self.prinsa = True
 			return 1
 		except Exception as e:
@@ -697,7 +728,7 @@ _legata = [None]
 
 
 def porneste(session):
-	"""Leaga tasta HELP pentru toate ecranele (o data, din mytest.py). Nu citeste nimic de pe disc."""
+	"""Binds HELP key for all screens (once, from mytest.py). Reads nothing from disk."""
 	if _legata[0] is not None:
 		return
 	from enigma import eActionMap

@@ -17,7 +17,8 @@ PACKAGE_ARCH = "${MACHINE_ARCH}"
 DEPENDS = "libusb-compat"
 RCONFLICTS:${PN} = "lirc"
 RREPLACES:${PN} = "lirc"
-PR = "r1.lrm1012a"
+# .sky1 (STU2112A): the Amiko SDH8900 table lircd.conf.09_00_0A joined the package (SKY2012A)
+PR = "r1.lrm1012a.sky1"
 SRC_URI = "https://downloads.sourceforge.net/project/lirc/LIRC/0.9.0/lirc-${PV}.tar.bz2 \
     file://lirc-0.9.0-neutrino-uinput-hack.diff \
     file://lirc-0.9.0-try_first_last_remote.diff \
@@ -29,6 +30,7 @@ SRC_URI = "https://downloads.sourceforge.net/project/lirc/LIRC/0.9.0/lirc-${PV}.
     file://lircd.init \
     file://lircd_spark.conf \
     file://lircd.conf.09_00_0B \
+    file://lircd.conf.09_00_0A \
 "
 SRC_URI[sha256sum] = "6323afae6ad498d4369675f77ec3dbb680fe661bea586aa296e67f2e2daba4ff"
 S = "${UNPACKDIR}/lirc-${PV}"
@@ -61,6 +63,8 @@ do_install:append() {
 	install -m 0755 ${UNPACKDIR}/lircd.init ${D}${sysconfdir}/init.d/lircd
 	install -m 0644 ${UNPACKDIR}/lircd_spark.conf ${D}${sysconfdir}/lircd.conf
 	install -m 0644 ${UNPACKDIR}/lircd.conf.09_00_0B ${D}${sysconfdir}/lircd.conf.09_00_0B
+	# SKY2012A (20.12.2026): Amiko Alien SDH8900 (vendor id 09_00_0A), rc09 key layout of evremote2 (see the file header)
+	install -m 0644 ${UNPACKDIR}/lircd.conf.09_00_0A ${D}${sysconfdir}/lircd.conf.09_00_0A
 	# Runtime volatil: init-ul lircd existent creeaza /var/run/lirc inaintea
 	# socketului; lircmd este doar client (-n -u CONFIG), fara init suplimentar.
 	rm -rf ${D}/var

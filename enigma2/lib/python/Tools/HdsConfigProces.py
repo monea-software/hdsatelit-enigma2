@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Proces persistent pentru fotografii primitive ale setarilor, fara obiecte GUI."""
+"""Persistent process for primitive settings snapshots, without GUI objects."""
 import atexit
 import hashlib
 import hmac
@@ -80,7 +80,7 @@ def _canal(text, baza):
 
 
 class Pregatire:
-    """Cel mult o fotografie si un temporar, publicat numai dupa autorizare."""
+    """At most one snapshot and one temporary, published only after authorization."""
     def __init__(self):
         self.nou = None
         self.parts = []
@@ -142,7 +142,7 @@ class Pregatire:
         self.data = data
         self.timpi['format_canal_encode'] = (time.perf_counter()-stamp[0], time.process_time()-stamp[1])
         stamp = (time.perf_counter(), time.process_time())
-        # Comparatia foloseste discul curent, inclusiv restaurari externe.
+        # Comparison uses the current disk, including external restores.
         if os.path.exists(self.tinta) and old == data:
             self.nou = None
             self.timpi['scriere_fsync'] = (0., 0.)
@@ -229,7 +229,7 @@ def _copil(port, token):
 
 
 class ProcesConfig:
-    """RPC numai de pe scriitor. Nicio asteptare IPC pe interfata."""
+    """RPC only from the writer. No IPC waiting on the interface."""
     def __init__(self, timeout=30):
         self.timeout = timeout
         self.proc = self.sock = None

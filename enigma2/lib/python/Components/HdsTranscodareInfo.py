@@ -2,20 +2,20 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsTranscodareInfo.py: ce poate receptorul la transcodare (un canal recodat spre telefon sau tableta), pentru
-# Informatii > Receptor si procesor (Screens/Information.py, HdsReceiverInfo) si pentru pagina web a aceluiasi ecran
-# (HdsWebControl/informatii_web.py citeste textul ecranului).
+# HdsTranscodareInfo.py: what the receiver can do for transcoding (a channel recoded for phone or tablet), for
+# Information > Receiver and processor (Screens/Information.py, HdsReceiverInfo) and for the web page of the same screen
+# (HdsWebControl/informatii_web.py reads the screen text).
 #
-# Numai ce se stie sigur, din doua locuri:
-# - profilul modelului (Components/HdsBoxInfoModele.py: transcoding / multitranscoding, din conf-ul masinii);
-# - nodurile driverului /proc/stb/encoder/<n>/ (aceleasi nume ca pluginul TransCodingSetup din OE-Alliance: bitrate,
-#   framerate, display_format, width, height, video_codec, audio_codec, level, profile), plus vcodec_choices (codecurile
-#   pe care le ofera codorul) si /dev/bcm_enc0 (codorul Broadcom fara noduri /proc).
-# Un codor = un dosar /proc/stb/encoder/<n> cu nodul bitrate (ca pluginul). Sesiunile simultane: una fara
-# multitranscoding; cu el, cate codoare, numai cand driverul arata mai multe (altfel nu se scrie). „Nu are codor hardware” numai cand e sigur (profilul nu declara
-# transcodarea si nici driverul nu arata un codor); ce nu se stie nu se scrie. Valorile de acum (debitul, rezolutia,
-# cadrele) sunt cele scrise de plugin sau de serviciul de transcodare in nodurile codorului 0.
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau radacina /proc si profilul.
+# Only what is known for sure, from two places:
+# - model profile (Components/HdsBoxInfoModele.py: transcoding / multitranscoding, from machine conf);
+# - driver nodes /proc/stb/encoder/<n>/ (same names as the TransCodingSetup plugin in OE-Alliance: bitrate, framerate,
+#   display_format, width, height, video_codec, audio_codec, level, profile), plus vcodec_choices (codecs offered by the
+#   encoder) and /dev/bcm_enc0 (Broadcom encoder without /proc nodes). One encoder =
+# one /proc/stb/encoder/<n> folder with the bitrate node (like the plugin). Simultaneous sessions: one
+# without multitranscoding; with it, as many as encoders, only when the driver shows more (otherwise not written). "No hardware encoder" only when certain (profile
+# does not declare transcoding and driver does not show an encoder); what is unknown is not written. Current values
+# (bitrate, resolution, framerate) are those written by the plugin or transcoding service in
+# encoder 0 nodes. The file imports nothing from enigma2 on load: PC tests provide /proc root and profile.
 
 import os
 
@@ -39,7 +39,7 @@ def _citeste(cale, n=256):
 
 
 def _profilModel():
-	"""Profilul receptorului din HdsBoxInfoModele ({} cand nu e cunoscut)."""
+	"""Receiver profile from HdsBoxInfoModele ({} when unknown)."""
 	try:
 		from Components.SystemInfo import SystemInfo
 		mb = SystemInfo.get("machinebuild") or ""
@@ -50,7 +50,7 @@ def _profilModel():
 
 
 def codoare(proc=PROC):
-	"""Numele dosarelor codoarelor (["0", "1"]): cele cu nodul bitrate, in ordine."""
+	"""Encoder folder names (["0", "1"]): those with the bitrate node, in order."""
 	try:
 		nume = sorted(os.listdir(proc))
 	except Exception:
@@ -59,8 +59,8 @@ def codoare(proc=PROC):
 
 
 def capabilitati(proc=PROC, dev=DEV, profil=None):
-	"""{"are": True/False/None, "multi": True/False/None, "codoare": n, "sesiuni": n sau None, "codecuri": [..],
-	"rezolutie": "1280x720" sau "", "format": "720p" sau "", "debit": biti/s sau None, "cadre": cadre/s sau None}."""
+	"""{"has": True/False/None, "multi": True/False/None, "encoders": n, "sessions": n or None, "codecs": [..],
+	"resolution": "1280x720" or "", "format": "720p" or "", "bitrate": bits/s or None, "framerate": frames/s or None}."""
 	profil = _profilModel() if profil is None else (profil or {})
 	cunoscut = bool(profil)
 	lista = codoare(proc)
@@ -80,8 +80,8 @@ def capabilitati(proc=PROC, dev=DEV, profil=None):
 		rez["multi"] = bool(profil.get("multitranscoding"))
 	elif lista:
 		rez["multi"] = len(lista) > 1
-	# sesiunile deodata: una fara multitranscodare; cu ea, cate codoare, numai cand driverul arata mai multe (un singur nod
-	# cu multitranscodare in profil nu spune cate sesiuni duce: nu se scrie)
+	# simultaneous sessions: one without multitranscoding; with it, as many as encoders, only when the driver shows more (a single multitranscoding
+	# node in profile does not say how many sessions it supports: not written)
 	if lista and not rez["multi"]:
 		rez["sesiuni"] = 1
 	elif len(lista) > 1:
@@ -111,13 +111,13 @@ def _debitText(biti):
 
 
 def _cadreText(v):
-	# nodul da cadrele pe 1000 de secunde (25000 = 25 fps, 23976 = 23,976 fps)
+	# node gives framerate per 1000 seconds (25000 = 25 fps, 23976 = 23.976 fps)
 	t = ("%.3f" % (v / 1000.0)).rstrip("0").rstrip(".")
 	return "%s fps" % t.replace(".", ",")
 
 
 def randuri(cap=None):
-	"""[(eticheta, valoare)] pentru sectiunea „Transcodarea spre telefon sau tabletă” (ecranul si web-ul)."""
+	"""[(label, value)] for the "Transcoding to phone or tablet" section (screen and web)."""
 	cap = capabilitati() if cap is None else cap
 	da, nu = _t("Da"), _t("Nu")
 	if cap["are"] is None:

@@ -2,14 +2,14 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Ecranul „Nu ai internet? Trimite prin cod QR” (TODO 1860 b; Eduard 29.10.2026 16:22-16:26), deschis din meniul Beta
-# tester numai cand receptorul nu ajunge la serverul nostru (HdsBetaTester.serverFaraRaspuns). In stanga rapoartele,
-# numite dupa problema omului (Components/HdsQrRapoarte.TITLURI): primul e codul general, mereu UN cod; in dreapta codul
-# raportului ales. Un raport specific prea mare e o secventa scurta (cel mult 4 coduri) care se schimba singura la 2 s;
-# pagina de pe telefon le citeste pe toate cu camera. OK mareste codul pe tot ecranul (si inapoi). Codurile se fac pe un
-# fir (citirea jurnalelor si codul QR, care pe receptor dureaza cam o secunda), ca interfata sa nu stea.
-# Perechea web: pagina /beta-tester, cardul „Receptorul nu ajunge la serverul nostru” (betatester_web.py), cu cate un
-# link pe raport, care pe telefon trimite raportul intreg dintr-o atingere.
+# "No internet? Send via QR code" screen (TODO 1860 b; Eduard 29.10.2026 16:22-16:26), opened from Beta tester menu
+# only when receiver does not reach our server (HdsBetaTester.serverFaraRaspuns). On the left the reports, named
+# after the user's problem (Components/HdsQrRapoarte.TITLES): first is the general code, always ONE code; on the right
+# the code of the selected report. A specific report too large is a short sequence (at most 4 codes) that changes
+# itself at 2 s; phone page reads them all with camera. OK enlarges code to full screen (and back). Codes are made
+# on a thread (reading logs and QR code, which takes about a second on receiver), so interface does
+# not hang. Web pair: /beta-tester page, "Receiver does not reach our server" card (betatester_web.py), with a
+# link per report, which on phone sends the full report with one tap.
 import threading
 
 from .Screen import Screen
@@ -54,8 +54,8 @@ class HdsQrRapoarte(Screen):
 			"right": self.jos,
 		}), -2)
 		self.mare = False
-		self.cache = {}          # fel -> [(adresa, matrice)]
-		self.lucru = {}          # fel -> fir in lucru
+		self.cache = {}          # type -> [(address, matrix)]
+		self.lucru = {}          # type -> thread in progress
 		self.pas = 0
 		self.fel_aratat = None
 		from enigma import eTimer
@@ -66,7 +66,7 @@ class HdsQrRapoarte(Screen):
 		self.onLayoutFinish.append(self._porneste)
 		self.onClose.append(self._opreste)
 
-	# ------------------------------------------------------------ codurile, pe un fir
+	# ------------------------------------------------------------ codes, on a thread
 
 	def _fel(self):
 		i = self["lista"].getSelectedIndex() or 0
@@ -109,7 +109,7 @@ class HdsQrRapoarte(Screen):
 					self.pas = 0
 					self._reface()
 		if not self.lucru:
-			# dupa cel ales, pe rand si celelalte (ca alegerea sa fie pe loc); cu toate gata, ceasul se opreste
+			# after the selected one, the others in turn (so selection is on the spot); with all done, clock stops
 			for f in R.FELURI:
 				if f not in self.cache:
 					self._fa(f)
@@ -117,7 +117,7 @@ class HdsQrRapoarte(Screen):
 			else:
 				self.ceas.stop()
 
-	# ------------------------------------------------------------ desenul
+	# ------------------------------------------------------------ drawing
 
 	def _canvas(self):
 		return "qr_mare" if self.mare else "qr"
@@ -199,7 +199,7 @@ class HdsQrRapoarte(Screen):
 			if getattr(r, "source", None) is self["qr"] and r.instance is not None:
 				(r.instance.hide if mare else r.instance.show)()
 
-	# ------------------------------------------------------------ tastele
+	# ------------------------------------------------------------ keys
 
 	def mareste(self):
 		self._arataMare(not self.mare)

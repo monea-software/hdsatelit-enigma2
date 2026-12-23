@@ -1,15 +1,15 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 import re
 
 
 def _modelToken(valoare):
-	"""Un nume ASCII intreg, fara spatii sau markup."""
+	"""A full ASCII name, without spaces or markup."""
 	v = valoare.strip()
 	return v if re.fullmatch(r"[A-Za-z0-9_.-]{1,40}", v) else ""
 
 
 def getModelName(radacina=""):
-	"""Modelul imaginii, apoi al placii. Radacina se schimba numai la probe."""
+	"""Image model, then board model. The root changes only during tests."""
 	def citeste(cale):
 		try:
 			with open(radacina + cale, "r", encoding="utf-8", errors="replace") as f:
@@ -24,7 +24,7 @@ def getModelName(radacina=""):
 			if model:
 				return model
 			break
-	# Unele drivere lasa un nume Dreambox in model, indiferent de placa.
+	# Some drivers leave a Dreambox name in the model, regardless of the board.
 	for cale in ("boxtype", "vumodel", "hwmodel", "gbmodel", "model"):
 		randuri = citeste("/proc/stb/info/" + cale).splitlines()
 		model = _modelToken(randuri[0]) if randuri else ""
@@ -89,6 +89,6 @@ class HardwareInfo:
 		return HardwareInfo.device_name
 
 	def has_hdmi(self):
-		"""Receptoarele imaginii au HDMI; o valoare explicita din BoxInfo are prioritate."""
+		"""Image receivers have HDMI; an explicit value from BoxInfo takes priority."""
 		from Components.SystemInfo import BoxInfo
 		return bool(BoxInfo.getItem("hdmi", True))

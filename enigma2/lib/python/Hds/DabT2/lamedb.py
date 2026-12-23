@@ -1,60 +1,61 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Serviciile purtatoare T2-MI in lamedb, pentru HdsT2mi. Facut de hdsatelit.com.
+"""T2-MI carrier services in lamedb, for HdsT2mi. Made by hdsatelit.com.
 
-Dovedit pe receptor: pachetele T2-MI ajung la noi doar prin portul 8001 al enigma2
-(streamserver). Streamserver-ul poate da doar un serviciu pe care enigma2 il stie din lamedb, deci pentru fiecare
-PID T2-MI de pe un transponder cu cel putin un feed ACTIV (invatat sau pornit de utilizator) scriem un SERVICIU
-PURTATOR (feed nou: la prima pornire, inainte de releu; „Refa buchetele" ii scoate pe cei ramasi fara feed activ):
-  - transponderul, cu MIS/PLS daca are (PLS doar cu is_id >= 0), FARA campurile T2-MI: cu ele enigma2 nu mai acordeaza;
-  - serviciul tip 1, SID ales de noi (unic, stabil), numele „HDSatelit T2-MI <PID>";
-  - a treia linie `p:HDSatelit T2-MI,c:00<PID hex, 4 cifre>,c:03<acelasi PID>,f:04`: PID-ul T2-MI pus ca PID video
-    si ca PCR in cache, iar f:04 (dxNoDVB) spune enigma2 sa nu caute PMT si sa foloseasca PID-urile din cache. Fara PCR
-    in cache, inregistrarea enigma2 din baza imaginii (servicedvbrecord.cpp doRecord) adauga PID-ul -1 (0xFFFF) primul in
-    filtrul demux-ului (vazut pe receptor prin serverul local 8001: program [(0, pat), (4097, video), (-1, pcr)], tuner
-    blocat, 0 octeti). Ca reloadServicelist sa ia linia noua, purtatorii se scot intai din memorie (reincarca_servicii).
-Releul T2 cere http://127.0.0.1:8001/<referinta purtatorului>; canalele din buchet raman tip 1 cu URL spre releu.
-Zap direct pe purtator nu se tine (dovedit); purtatorul nu intra in niciun buchet.
+Proven on receiver: T2-MI packets reach us only through enigma2 port 8001
+(streamserver). The streamserver can only provide a service that enigma2 knows from lamedb, so for every
+T2-MI PID on a transponder with at least one ACTIVE feed (learned or user-started) we write a CARRIER SERVICE
+(new feed: at first startup, before relay; "Rebuild bouquets" removes those left without an active feed):
+  - the transponder, with MIS/PLS if it has it (PLS only with is_id >= 0), WITHOUT T2-MI fields: enigma2 won't tune with them;
+  - service type 1, SID chosen by us (unique, stable), name "HDSatelit T2-MI <PID>";
+  - third line `p:HDSatelit T2-MI,c:00<PID hex, 4 digits>,c:03<same PID>,f:04`: T2-MI PID put as video PID and
+    PCR in cache, and f:04 (dxNoDVB) tells enigma2 not to look for PMT and to use PIDs from cache. Without PCR in cache,
+    enigma2 recording from the image base (servicedvbrecord.cpp doRecord) adds PID -1 (0xFFFF) first in the demux filter
+    (seen on receiver via local server 8001: program [(0, pat), (4097, video), (-1, pcr)], tuner blocked, 0 bytes).
+    For reloadServicelist to pick up the new line, carriers are first removed from memory (reincarca_servicii). T2
+relay requests http://127.0.0.1:8001/<carrier reference>; bouquet channels remain type 1 with URL to relay.
+Direct zap on carrier is not kept (proven); carrier does not enter any bouquet.
 
-Formatele (citite in eDVBDB din enigma2 7.6):
-  lamedb  (4): „eDVB services /4/", „transponders", blocuri de 3 randuri (cheie ns:tsid:onid, „\\ts ...", „/"),
-               „end", „services", blocuri de 3 randuri (sid:ns:tsid:onid:tip:0:0, nume, p:...), „end".
-               s frecventa:sr:pol:fec:pozitie(cu semn):inversiune:steaguri[:sistem:modulatie:rolloff:pilot[:is_id:pls_cod:pls_mod]]
-  lamedb5 (5): „t:ns:tsid:onid,s:...[,MIS/PLS:is_id:cod:mod]" si „s:sid:ns:tsid:onid:tip:0:0,"nume",p:...,c:00pid,f:4".
-7.6 citeste doar lamedb; lamedb5 se actualizeaza doar daca exista deja (imaginile care il folosesc il au).
+Formats (read in eDVBDB from enigma2 7.6):
+  lamedb (4): "eDVB services /4/", "transponders", 3-line blocks (key ns:tsid:onid, "\\ts ...", "/"), "end",
+               "services", 3-line blocks (sid:ns:tsid:onid:type:0:0, name, p:...), "end". s
+               frequency:sr:pol:fec:position(signed):inversion:flags[:system:modulation:rolloff:pilot[:is_id:pls_code:pls_mod]]
+  lamedb5 (5): "t:ns:tsid:onid,s:...[,MIS/PLS:is_id:code:mod]" and "s:sid:ns:tsid:onid:type:0:0,"name",p:...,c:00pid,f:4".
+7.6 reads only lamedb; lamedb5 updates only if it already exists (images using it have it).
 
-Felul abertis (fluxurile de distributie de pe 30W) are purtatorul ADEVARAT, serviciul de pe satelit al fluxului (SID-ul
-lui, transponderul scanat de receptor), cu furnizorul „Abertis 30°W” (FURNIZOR_ABERTIS) si numele fluxului, ca omul
-sa-l recunoasca in lista (scanarea il lasa fara nume, „11222H SID 0xbd1”, la un furnizor „DVB-S2 8PSK 11222H ...”):
-PMT-ul citit (f:01), PID-ul de date tinut minte (c:18), CAID-ul BISS tinut minte la fluxurile BISS. Se scrie pentru
-feed-urile active si pentru orice flux din lista al carui serviciu scanat e deja in lamedb (il inlocuieste, cu acelasi
-tip); un transponder nou se scrie numai pentru un feed activ.
-0.7.7 (asistenta 213800, Vu+ Uno 4K SE): pe aceeasi cheie sid:ns:tsid:onid pot fi mai multe servicii cu tipuri
-diferite (purtatorul altui automat "Abertis PID n", furnizorul ABERTIS, tip 1, PID-ul de date in c:15; serviciul scanat tip
-100 sau 12, fara PID de date), iar enigma2 le tine separat, dupa referinta CU tipul. Imaginea scrie mereu purtatorul ei,
-pe tipul serviciului scanat pe care il inlocuieste, si nu atinge randurile altor automate (furnizorul ABERTIS sau orice rand
-care tine minte PID-ul de date). Purtatorul lor (tip 1) nu se mai foloseste: la noi c:15 e pista de sunet AAC
-(eDVBService::setCachedAudio o sterge la redare), iar referinta lor luata cu tipul scanatului (ultimul din fisier) dadea
-serviciul fara PID de date: 0 octeti, ecran negru. Numai un rand al lor scris chiar cu tipul 100, cu PID-ul de date si fara
-nimic de inlocuit pe cheie, ramane purtatorul releului (_tip_purtator).
+Abertis type (distribution streams on 30W) has the TRUE carrier, the satellite service of the stream (its SID,
+transponder scanned by receiver), with provider "Abertis 30°W" (FURNIZOR_ABERTIS) and stream name, so the user
+recognizes it in the list (scan leaves it nameless, "11222H SID 0xbd1", at provider "DVB-S2 8PSK 11222H ..."): PMT
+read (f:01), data PID remembered (c:18), BISS CAID remembered for BISS streams. Written for active feeds and any
+stream in the list whose scanned service is already in lamedb (replaces it, with same type); a new transponder is
+written only for an active feed. 0.7.7 (support 213800, Vu+
+Uno 4K SE): on the same sid:ns:tsid:onid key there can be multiple services with different types (carrier of
+another automaton "Abertis PID n", provider ABERTIS, type 1, data PID in c:15; scanned service type 100 or 12, no data
+PID), and enigma2 keeps them separate, by reference WITH type. The image always writes its carrier, on the type of the
+scanned service it replaces, and does not touch rows of other automatons (provider ABERTIS or any row remembering the data
+PID). Their carrier (type 1) is no longer used: for us c:15 is the AAC audio track (eDVBService::setCachedAudio
+deletes it on playback), and their reference taken with the scanned type (last in file) gave the service without
+data PID: 0 bytes, black screen. Only one of their rows written exactly with type 100, with the data PID and nothing
+to replace on the key, remains the relay carrier (_tip_purtator).
 
-Editarea e sigura: fisierul se desparte in blocuri; ale noastre se recunosc dupa furnizorul „HDSatelit T2-MI" sau
-„Abertis 30°W" (servicii) si dupa ONID-ul 4844 fara alte servicii pe el (transpondere). Tot restul ramane octet cu octet. Un fisier care nu
-se intelege nu se atinge. Daca rezultatul e identic, nu se scrie nimic. Inainte de scriere se pastreaza o copie
-(lamedb.hds-copie), apoi fisier temporar + os.replace.
+Editing is safe: file is split into blocks; ours are recognized by provider "HDSatelit T2-MI" or "Abertis
+30°W" (services) and by ONID 4844 without other services on it (transponders). Everything else remains byte-for-byte. An unparseable
+file is not touched. If the result is identical, nothing is written. Before writing, a copy is kept
+(lamedb.hds-copie), then temporary file + os.replace.
 """
 import os
+import re
 
 from . import abertis, compat, jurnal, tuner
 
 FURNIZOR = 'HDSatelit T2-MI'
-# Si HdsDab scrie purtatori, pentru ETI in TS (ts2na, ts2na12, tsniv2ni) prin 8001. Fiecare plugin isi
-# recunoaste doar serviciile lui dupa furnizor, deci unul nu le sterge pe ale celuilalt; un transponder ONID 4844
-# ramane cat il foloseste oricare dintre ele.
+# HdsDab also writes carriers, for ETI in TS (ts2na, ts2na12, tsniv2ni) via 8001. Each plugin
+# recognizes only its services by provider, so one does not delete the other's; an ONID 4844 transponder
+# remains as long as either uses it.
 FURNIZORI = {'t2': FURNIZOR, 'dab': 'HDSatelit ETI'}
-FURNIZOR_ABERTIS = compat.text_nativ(u'Abertis 30\u00b0W')     # octeti UTF-8 pe 2.7, ca restul textului lamedb
-TIP_DATE = 100                 # tipul unui serviciu de date (asa il scrie scanarea pe purtatorii fara SDT)
+FURNIZOR_ABERTIS = compat.text_nativ(u'Abertis 30\u00b0W')     # UTF-8 bytes on 2.7, like the rest of the lamedb text.
+TIP_DATE = 100                 # Type of a data service (how scan writes it on carriers without SDT).
 FELURI_ETI = ('ts2na', 'ts2na12', 'tsniv2ni')
 ONID = 0x4844
 CALE4 = '/etc/enigma2/lamedb'
@@ -63,7 +64,7 @@ CALE5 = '/etc/enigma2/lamedb5'
 
 def _crc16(text):
     c = 0xFFFF
-    for b in bytearray(text.encode('utf-8')):       # bytearray: intregi si pe Python 2.7
+    for b in bytearray(text.encode('utf-8')):       # bytearray: integers even on Python 2.7.
         c ^= b << 8
         for _i in range(8):
             c = ((c << 1) ^ 0x1021) & 0xFFFF if c & 0x8000 else (c << 1) & 0xFFFF
@@ -72,7 +73,7 @@ def _crc16(text):
 
 # ---------------------------------------------------------------- purtatorii
 def _curata_id(feed_id):
-    """La fel ca buchete._curata_id (id-urile din servicii.json si din URL-uri)."""
+    """Same as bouquets._curata_id (IDs from servicii.json and URLs)."""
     return ''.join(ch for ch in str(feed_id) if ch.isalnum() or ch in '_-.')[:64]
 
 
@@ -83,7 +84,7 @@ def _al_tipului(f, tip):
 
 
 def _nume_purtator(f, pid):
-    """„Abertis 2050 RGE Nac (BISS)”: numele fluxului din lista, fara „(Abertis ...)” de la capat."""
+    """"Abertis 2050 RGE Nac (BISS)": stream name from list, without "(Abertis ...)" at the end."""
     import re
     nume = re.sub(r'\s*\(Abertis[^)]*\)\s*$', '', compat.text_nativ(f.get('nume') or '')).strip()
     nume = nume.replace('"', '').replace(',', ' ').strip()
@@ -104,26 +105,26 @@ def _ns_satelit(p):
     return (p['orbital_position'] << 16) | ((p['frequency'] // 1000) & 0x7FFF) | ((p['polarisation'] & 1) << 15)
 
 
-# tipurile pe care le ia purtatorul nostru cand tipul serviciului scanat e ocupat de randul altui automat (12 = serviciu de
-# date in DVB; 25 si 1 numai daca si acela e ocupat)
+# Types our carrier takes when the scanned service type is occupied by another automaton's row (12 = data service in
+# DVB; 25 and 1 only if that is also occupied).
 TIPURI_DE_REZERVA = (TIP_DATE, 12, 25, 1)
 
 
 def _rand_strain(rand_p):
-    """Randul "p:..." e al altui automat pentru fluxurile de pe 30W (furnizorul ABERTIS); merge si pe restul unei linii
-    lamedb5 (campurile despartite prin virgula)."""
+    """"p:..." row belongs to another automaton for 30W streams (provider ABERTIS); also works on the rest of a
+    lamedb5 line (fields separated by comma)."""
     return ('p:%s' % abertis.FURNIZOR_STRAIN) in str(rand_p or '').split(',')
 
 
 def _rand_pastrat(rand_p, pid):
-    """Un serviciu care nu e al nostru, de pe cheia unui purtator adevarat, ramane neatins: e al altui automat
-    (furnizorul ABERTIS) sau tine minte PID-ul de date al fluxului (in orice camp c:). Restul (serviciul scanat, fara
-    PID de date) il inlocuieste purtatorul nostru."""
+    """A service not ours, on the key of a true carrier, remains untouched: it belongs to another
+    automaton (provider ABERTIS) or remembers the stream's data PID (in any c: field). The rest (scanned service,
+    no data PID) is replaced by our carrier."""
     return _rand_strain(rand_p) or pid in _pid_uri_tinute_minte(rand_p)
 
 
 def _tip_cheie(cheie):
-    """Tipul serviciului dintr-o cheie sid:ns:tsid:onid:tip:... (lamedb si lamedb5); None daca nu se intelege."""
+    """Service type from a sid:ns:tsid:onid:type:... key (lamedb and lamedb5); None if not understood."""
     try:
         return int(cheie.split(':')[4])
     except (ValueError, IndexError):
@@ -131,11 +132,11 @@ def _tip_cheie(cheie):
 
 
 def _alege_tp(p, sid, tp_reali, identitate=None, strict=False):
-    """Transponderul purtatorului dintre cele din lamedb cu aceeasi pozitie, polarizare, frecventa (+-2 MHz) si is_id:
-    intai cel pe care e deja purtatorul nostru pentru SID, apoi cel cu orice serviciu pe SID, apoi cel mai apropiat ca
-    frecventa, cel cu namespace-ul frecventei si cel mai mic namespace. Ordinea din fisier nu conteaza (enigma2 rescrie
-    lamedb in ordinea lui). identitate: campurile T2-MI invatate filtreaza candidatii.
-    -> (ns, tsid, onid) sau None."""
+    """Carrier transponder among those in lamedb with same position, polarization, frequency (+-2 MHz) and is_id:
+    first the one where our carrier for SID already is, then the one with any service on SID, then the closest by
+    frequency, the one with frequency namespace, and the smallest namespace. Order in file doesn't matter (enigma2
+    rewrites lamedb in its order). identity: learned T2-MI fields filter candidates.
+    -> (ns, tsid, onid) or None."""
     ns_sat = _ns_satelit(p)
     randuri = tp_reali.get('randuri') or {}
     alese = []
@@ -143,7 +144,7 @@ def _alege_tp(p, sid, tp_reali, identitate=None, strict=False):
         if strict and (t['is_id'] != p['is_id'] or t.get('pls_cod', 0) != p['pls_code']
                        or t.get('pls_mod', 0) != p['pls_mode'] or t.get('plp', -1) >= 0):
             continue
-        # Identitatea T2-MI invatata are prioritate fata de lamedb vechi.
+        # Learned T2-MI identity has priority over old lamedb.
         if identitate and any(k in identitate and identitate[k] != t[k] for k in ('tsid', 'onid')):
             continue
         if t['poz'] == p['orbital_position'] and t['pol'] == p['polarisation'] and \
@@ -159,11 +160,11 @@ def _alege_tp(p, sid, tp_reali, identitate=None, strict=False):
 
 
 def _tip_purtator(randuri, pid, dupa_pid=False):
-    """Tipul purtatorului nostru pe cheia lui. randuri: [(tip, pid-uri, al_nostru, strain)] de pe cheie, in ordinea din
-    fisier. Tipurile randurilor pastrate (_rand_pastrat) nu se iau niciodata. -> (tip, inlocuieste, strain):
-    inlocuieste = pe cheie e deja purtatorul nostru sau un serviciu scanat pe care il inlocuim; strain = pe cheie nu e
-    nimic de inlocuit, iar referinta de date (tipul 100) e chiar a altui automat si tine minte PID-ul de date: releul o
-    foloseste pe aceea, nimic scris (listele lor scriu tipul 1, deci la ei nu se intampla; probele mai vechi o au)."""
+    """Type of our carrier on its key. rows: [(type, pids, al_nostru, foreign)] from the key, in the order from the
+    file. The types of kept rows (_row_kept) are never taken. -> (type, replace, foreign): replace = on the
+    key is already our carrier or a scanned service that we replace; foreign = on the key there is nothing to replace,
+    and the data reference (type 100) is actually from another automaton and remembers the data PID: the relay uses
+    that one, nothing written (their lists write type 1, so for them it doesn't happen; older tests have it)."""
     pastrate = set(r[0] for r in randuri if not r[2] and (r[3] or pid in r[1]))
     if dupa_pid:
         # A carrier owned by another PID has its own service reference.
@@ -186,12 +187,12 @@ def _tip_purtator(randuri, pid, dupa_pid=False):
 
 
 def _purtator_real(f, p, pid, cheie, tp_reali, doar_scanat=False):
-    """Felul abertis: purtatorul e serviciul adevarat al fluxului (SID-ul lui, transponderul de pe satelit), cu PMT-ul
-    citit si cu PID-ul de date tinut minte (abertis.py, punctul 1). Transponderul: _alege_tp (cheia lui: namespace,
-    tsid, onid); altfel tsid/onid din lista (feed['purtator']) si namespace-ul cu frecventa. Tipul: _tip_purtator (al
-    serviciului scanat cu aceeasi cheie, altfel 100, niciodata al unui rand pastrat). doar_scanat: None daca pe cheie nu
-    e nici purtatorul nostru, nici un serviciu scanat (pentru feed-urile care nu sunt active). Fara tsid si onid: None
-    (ramane purtatorul HDSatelit T2-MI)."""
+    """Abertis type: carrier is the true stream service (its SID, satellite transponder), with PMT read and
+    data PID remembered (abertis.py, point 1). Transponder: _alege_tp (its key: namespace, tsid, onid);
+    otherwise tsid/onid from list (feed['purtator']) and namespace with frequency. Type: _tip_purtator (of the
+    scanned service with same key, otherwise 100, never of a kept row). doar_scanat: None if on key there is
+    neither our carrier nor a scanned service (for feeds that are not active). Without tsid and onid: None
+    (HDSatelit T2-MI carrier remains)."""
     tp_reali = tp_reali or {}
     pt = f.get('purtator') or {}
     sid = abertis.sid_purtator(f)
@@ -208,10 +209,10 @@ def _purtator_real(f, p, pid, cheie, tp_reali, doar_scanat=False):
         return None
     if f.get('fel') == 't2mi' and ales is None and any(
             (t['ns'], t['tsid'], t['onid']) == (ns, tsid, onid) for t in tp_reali.get('tp') or []):
-        return None                        # cheia calculata apartine altui MIS/PLP/PLS
+        return None                        # the calculated key belongs to another MIS/PLP/PLS
     randuri = (tp_reali.get('randuri') or {}).get((sid, ns, tsid, onid)) or ()
     if f.get('fel') == 't2mi':
-        # Refolosim referinta completa numai cu PMT si acces compatibile in acelasi rand.
+        # We reuse the full reference only with compatible PMT and access in the same row.
         complete = []
         for r in (tp_reali.get('metadate') or {}).get((sid, ns, tsid, onid), {}).values():
             if (0 < r['pmt'] < 0x1FFF and not (r['steaguri'] & 4)
@@ -236,15 +237,15 @@ def _purtator_real(f, p, pid, cheie, tp_reali, doar_scanat=False):
     if f.get('fel') == 't2mi':
         x.update(nume='%s %d' % (FURNIZOR, pid), furnizor=FURNIZOR, pastreaza=True)
     if strain:
-        x.update(strain=True, real=False)       # referinta lor, nimic scris (compune4/compune5 il sar)
+        x.update(strain=True, real=False)       # their reference, nothing written (compune4/compune5 skips it).
     return x
 
 
 def tp_reali_din(text4):
-    """Ce stie lamedb-ul receptorului despre satelit: {'tp': [{ns, tsid, onid, poz, khz, pol, is_id}] (fara ale
-    noastre, ONID 4844), 'sv': {(sid, ns, tsid, onid): tip (al ultimului din fisier)}, 'randuri': {(sid, ns, tsid,
-    onid): [(tip, PID-urile tinute minte, al_nostru, al_altui_automat)] in ordinea din fisier}}. Pe aceeasi cheie pot fi
-    mai multe servicii cu tipuri diferite, pe care enigma2 le tine separat."""
+    """What the receiver's lamedb knows about the satellite: {'tp': [{ns, tsid, onid, pos, khz, pol, is_id}] (without
+    ours, ONID 4844), 'sv': {(sid, ns, tsid, onid): type (of the last one in the file)}, 'rows': {(sid, ns, tsid,
+    onid): [(type, remembered PIDs, al_nostru, al_altui_automat)] in order from the file}}. On the same key there can be
+    multiple services with different types, which enigma2 keeps separate."""
     rez = {'tp': [], 'sv': {}, 'randuri': {}, 'metadate': {}}
     try:
         _antet, tp, sv, _coada = desparte4(text4 or '')
@@ -272,7 +273,7 @@ def tp_reali_din(text4):
         except (ValueError, IndexError):
             continue
         rez['sv'][k] = tip
-        # enigma2 retine prima intrare pe referinta CU tip, fara unirea dublurilor.
+        # enigma2 retains the first entry on reference WITH type, without merging duplicates.
         rez['metadate'].setdefault(k, {}).setdefault(tip, _metadate_purtator(tip, b[2]))
         rez['randuri'].setdefault(k, []).append((tip, _pid_uri_tinute_minte(b[2]),
                                                  _al_nostru_furnizor(b[2], (FURNIZOR_ABERTIS, FURNIZOR)), _rand_strain(b[2])))
@@ -298,10 +299,10 @@ def _metadate_purtator(tip, rand):
 
 
 def _pid_uri_tinute_minte(rand_p):
-    """PID-urile tinute minte de un serviciu („p:...,c:TTPPPP,...”; TT zecimal, PPPP hex), cum le pune inregistrarea in
-    filtru (servicedvbrecord.cpp adaugaPidTinuteMinte): fara intrarile care nu sunt PID-uri (5-8: tipul video, canalul
-    de sunet, intarzierile) si fara cele pe care enigma2 nu le tine (22 si mai mult); din subtitrare (9) numai PID-ul,
-    bitii 16-31."""
+    """PIDs remembered by a service ("p:...,c:TTPPPP,..."; TT decimal, PPPP hex), as the recording puts them in the
+    filter (servicedvbrecord.cpp adaugaPidTinuteMinte): without entries that are not PIDs (5-8: video type, audio
+    channel, delays) and without those that enigma2 does not keep (22 and more); from subtitle (9) only the PID,
+    16-31 bits."""
     rez = set()
     for camp in str(rand_p or '').split(','):
         if not camp.startswith('c:') or len(camp) < 5:
@@ -326,16 +327,16 @@ def _t2mi_biss_real(f):
                     for k in ('tsid', 'onid') if k in pt))
 
 
-def purtatori(lista, active=None, tip='t2', tp_reali=None, straine=None):
-    """Lista unita de feed-uri -> purtatorii necesari (unul pe transponder + PID T2-MI), in ordine stabila.
+def purtatori(lista, active=None, tip='t2', tp_reali=None, straine=None, pregatiti=None):
+    """United list of feeds -> necessary carriers (one per transponder + T2-MI PID), in stable order.
 
-    active: multimea id-urilor de feed ACTIVE (invatate sau pornite de utilizator); doar pentru ele se scrie un
-    purtator (lamedb-ul utilizatorului nu primeste cate o intrare pentru fiecare feed din
-    lista). None = toate feed-urile T2 din lista (doar pentru probe si unelte).
-    Felul abertis: purtatorul adevarat (_purtator_real) cand se stiu tsid/onid, si pentru feed-urile care nu sunt
-    active, daca serviciul lor scanat e deja in lamedb (numele si furnizorul pe care omul le recunoaste). Si pentru
-    fluxurile de care se ocupa alt automat se scrie purtatorul nostru, langa randurile lor, pe care nu le atinge (0.7.7;
-    strain=True numai in cazul din _tip_purtator); `straine` ramane numai pentru cei care o dau inca."""
+    active: set of ACTIVE feed IDs (learned or user-started); a carrier is written only for them (user's
+    lamedb does not get an entry for every feed in the list). None = all T2 feeds
+    in the list (only for tests and tools). Abertis type: true carrier
+    (_purtator_real) when tsid/onid are known, and for feeds that are not active, if their scanned service
+    is already in lamedb (name and provider the user recognizes). For streams handled by another automaton,
+    our carrier is also written, next to their rows, which it doesn't touch (0.7.7; foreign=True only in
+    the case from _tip_purtator); `straine` remains only for those still providing it."""
     rez, vazute = [], set()
     # Reserve references locally, without changing the caller's lamedb snapshot.
     tp_reali = dict(tp_reali or {})
@@ -366,6 +367,8 @@ def purtatori(lista, active=None, tip='t2', tp_reali=None, straine=None):
                         tp_reali['randuri'].setdefault(k, []).append((real['tip'], {pid}, True, False))
                     if activ or not t2mi:
                         rez.append(real)
+                        if activ and pregatiti is not None:
+                            pregatiti.append((tp, f, real))
                     continue
                 if not activ:
                     continue
@@ -375,13 +378,15 @@ def purtatori(lista, active=None, tip='t2', tp_reali=None, straine=None):
             rez.append({'cheie': cheie, 'parametri': p, 'pid': pid, 'ns': ns, 'tsid': tsid, 'onid': ONID,
                         'sid': sid, 'nume': '%s %d' % (FURNIZORI[tip], pid), 'furnizor': FURNIZORI[tip],
                         'ref': '1:0:1:%X:%X:%X:%X:0:0:0:' % (sid, tsid, ONID, ns)})
+            if pregatiti is not None:
+                pregatiti.append((tp, f, rez[-1]))
     return rez
 
 
 def purtator_pentru(lista, tp, feed, cale4=None, radacina_cam='/'):
-    """Purtatorul feed-ului care porneste, acelasi pe care il scrie actualizeaza (la felul abertis: transponderul si
-    tipul din lamedb-ul receptorului), ca releul sa ceara exact referinta din lamedb. radacina_cam ramane numai pentru
-    cei care o dau inca (automatele altora nu mai schimba purtatorul, 0.7.7)."""
+    """Carrier of the feed that starts, the same one that update writes (abertis type: transponder and type from the
+    receiver's lamedb), so the relay requests exactly the reference from lamedb. radacina_cam remains only for those who
+    still provide it (others' automatons no longer change the carrier, 0.7.7)."""
     p = tuner.parametri(tp)
     cheie = '%d:%d:%d:%d:%d' % (p['orbital_position'], p['frequency'] // 1000, p['polarisation'], p['is_id'],
                                 int(feed.get('pid') or 0) & 0x1FFF)
@@ -400,13 +405,13 @@ def purtator_pentru(lista, tp, feed, cale4=None, radacina_cam='/'):
 
 
 def _fe_parti(p):
-    """Partile comune ale parametrilor de satelit, fara T2-MI. -> (baza, s2, mis) ca siruri."""
+    """Common parts of satellite parameters, excluding T2-MI. -> (base, s2, mis) as strings."""
     poz = p['orbital_position']
     poz = poz - 3600 if poz > 1800 else poz
     baza = '%d:%d:%d:%d:%d:%d:%d' % (p['frequency'], p['symbol_rate'], p['polarisation'], p['fec'], poz,
                                      p['inversion'], 0)
     are_mis = p['is_id'] >= 0 or p['pls_code'] > 0 or p['pls_mode'] not in (0, 1)
-    sistem = 1 if (p['system'] == 1 or are_mis) else 0       # MIS/PLS exista doar in DVB-S2
+    sistem = 1 if (p['system'] == 1 or are_mis) else 0       # MIS/PLS exists only in DVB-S2.
     s2 = '%d:%d:%d:%d' % (sistem, p['modulation'], p['rolloff'], p['pilot']) if sistem == 1 else ''
     mis = ''
     if sistem == 1 and are_mis:
@@ -425,13 +430,15 @@ def _ca_biss(x):
 
 
 def bloc_serviciu4(x):
+    nume = _nume_curat([x['nume']])
+    furnizor = _nume_curat([x.get('furnizor', FURNIZOR)])
     if x.get('real'):
-        # PMT citit (f:01, numai fara SDT), PID-ul de date in c:18 (cDATAPID, pus in fluxul 8001 de
-        # servicedvbrecord.cpp), CAID-ul BISS tinut minte la fluxurile BISS; tipul serviciului scanat
+        # PMT read (f:01, only without SDT), data PID in c:18 (cDATAPID, placed in the 8001 stream
+        # of servicedvbrecord.cpp), BISS CAID remembered for BISS streams; scanned service type.
         return ['%04x:%08x:%04x:%04x:%d:0:0' % (x['sid'], x['ns'], x['tsid'], x['onid'], x.get('tip', TIP_DATE)),
-                x['nume'], 'p:%s,c:18%04x%s,f:01' % (x.get('furnizor', FURNIZOR), x['pid'], _ca_biss(x))]
-    return ['%04x:%08x:%04x:%04x:1:0:0' % (x['sid'], x['ns'], x['tsid'], x['onid']), x['nume'],
-            'p:%s,c:00%04x,c:03%04x,f:04' % (x.get('furnizor', FURNIZOR), x['pid'], x['pid'])]
+                nume, 'p:%s,c:18%04x%s,f:01' % (furnizor, x['pid'], _ca_biss(x))]
+    return ['%04x:%08x:%04x:%04x:1:0:0' % (x['sid'], x['ns'], x['tsid'], x['onid']), nume,
+            'p:%s,c:00%04x,c:03%04x,f:04' % (furnizor, x['pid'], x['pid'])]
 
 
 def linie_transponder5(x):
@@ -441,14 +448,16 @@ def linie_transponder5(x):
 
 
 def linie_serviciu5(x):
+    nume = _nume_curat([x['nume']])
+    furnizor = _nume_curat([x.get('furnizor', FURNIZOR)])
     if x.get('real'):
         return 's:%04x:%08x:%04x:%04x:%d:0:0,"%s",p:%s,c:18%04x%s,f:1' % (
-            x['sid'], x['ns'], x['tsid'], x['onid'], x.get('tip', TIP_DATE), x['nume'], x.get('furnizor', FURNIZOR),
+            x['sid'], x['ns'], x['tsid'], x['onid'], x.get('tip', TIP_DATE), nume, furnizor,
             x['pid'], _ca_biss(x))
-    # c:TTPPPP: tipul pe 2 cifre, PID-ul pe 4 cifre hex (cu %x un PID sub 0x1000 iesea altfel decat il
-    # scrie enigma2 si fisierul parea mereu schimbat)
+    # c:TTPPPP: type on 2 digits, PID on 4 hex digits (with %x a PID under 0x1000 came out differently than
+    # enigma2 writes it and the file always seemed changed)
     return 's:%04x:%08x:%04x:%04x:1:0:0,"%s",p:%s,c:00%04x,c:03%04x,f:4' % (
-        x['sid'], x['ns'], x['tsid'], x['onid'], x['nume'], x.get('furnizor', FURNIZOR), x['pid'], x['pid'])
+        x['sid'], x['ns'], x['tsid'], x['onid'], nume, furnizor, x['pid'], x['pid'])
 
 
 # ---------------------------------------------------------------- lamedb (4)
@@ -456,11 +465,149 @@ class Stricat(ValueError):
     pass
 
 
+# At most this many extra rows are folded into one service name (a name with CR/LF from the SDT, AS1028).
+_MAX_RANDURI_NUME = 4
+
+
+def _pare_cheie(rand):
+    """True when the row can start a service block (the same test the parser always had: 6 fields)."""
+    return len(rand.split(':')) >= 6
+
+
+def _e_cheie_sv4(rand):
+    """Strict service key, as enigma2 writes it (sid:ns:tsid:onid:type:number: four hex fields, two ints). A "p:" row
+    never passes it, even with many cached PIDs (p:X,c:..,c:..,c:..,f:40 has more than 6 fields)."""
+    parti = rand.split(':')
+    if len(parti) < 6:
+        return False
+    try:
+        for k in range(4):
+            int(parti[k], 16)
+        int(parti[4])
+        int(parti[5])
+    except ValueError:
+        return False
+    return True
+
+
+# Keep the DVB short-name markers U+0086/U+0087. Python 2 reads UTF-8 bytes, not Unicode code points.
+_CONTROL = re.compile(r'[\x00-\x1f\x7f]|\xc2[\x80-\x85\x88-\x9f]|\xe2\x80[\xa8\xa9]' if bytes is str
+                      else r'[\x00-\x1f\x7f-\x85\x88-\x9f\u2028\u2029]')
+
+
+def _nume_curat(bucati):
+    """Join fragments and replace controls between words as in hdslistetext::faraRanduri."""
+    rez = ''
+    for p in _CONTROL.split('\n'.join(bucati)):
+        if p == '':
+            continue
+        if rez and not rez.endswith(' ') and not p.startswith(' '):
+            rez += ' '
+        rez += p
+    return rez
+
+
+def _bloc_serviciu_vindecat(randuri, i, capat):
+    """Service block starting at row i whose name was split by CR/LF -> (block, next row) or None.
+
+    enigma2 writes the SDT name as it is (db.cpp saveServicelist "%s\\n"), so "Viasat History HD\\r\\n" gives the rows
+    name+CR, empty, p:... (asistenta 426177). The rows up to the first "p:" row are the name, as long as none of them
+    is a service key or "end" (then the block really has no p: row and stays as it was)."""
+    for j in range(i + 2, min(capat, i + 3 + _MAX_RANDURI_NUME)):
+        r = randuri[j]
+        if r.startswith('p:'):
+            if j == i + 2:
+                return None
+            return [randuri[i], _nume_curat(randuri[i + 1:j]), r], j + 1
+        if r == 'end' or _e_cheie_sv4(r):
+            return None
+    return None
+
+
+# the rest of a p: row split by CR/LF: empty, or an optional piece of the provider name followed by ",x:..." fields
+_RAND_P_CONTINUAT = re.compile(r'^(|,.*|[^:,]*(,[A-Za-z]:[^,]*)+)$')
+
+
+def _bloc_furnizor_vindecat(randuri, i, capat):
+    """Provider row at i split by CR/LF -> (joined provider row, next row) or None.
+    The rows after it, up to the next service key or "end", are glued back to the p: row, but only rows that look
+    like the rest of a p: row (empty, ",c:..." or "provider,c:..."); anything else stays refused as before."""
+    j = i + 1
+    while j < capat and j < i + 1 + _MAX_RANDURI_NUME and randuri[j] != 'end' and not _e_cheie_sv4(randuri[j]):
+        if not _RAND_P_CONTINUAT.match(randuri[j]):
+            return None
+        j += 1
+    if j == i + 1 or j >= capat or not (randuri[j] == 'end' or _e_cheie_sv4(randuri[j])):
+        return None
+    rand_p = randuri[i]
+    for bucata in randuri[i + 1:j]:
+        if bucata == '':
+            continue
+        if not bucata.startswith(',') and not rand_p.endswith(' '):
+            rand_p += ' '
+        rand_p += bucata
+    return rand_p, j
+
+
+def repara_nume4(text):
+    """lamedb (4) text -> (text, number of names healed). Service names split over several rows by CR/LF (from the
+    SDT) are joined back on their row; everything else stays byte for byte. A file that is not lamedb (4): (text, 0).
+    Used by "Repara buchetele" (Components/HdsReparaBuchete.py)."""
+    if '\r' not in text and '\n\n' not in text:
+        return text, 0
+    try:
+        antet, tp, sv, coada, vindecate = _desparte4(text)
+    except Stricat:
+        return text, 0
+    if not vindecate:
+        return text, 0
+    randuri = [antet, 'transponders']
+    for b in tp:
+        randuri += b
+    randuri += ['end', 'services']
+    for b in sv:
+        randuri += b
+    randuri += ['end'] + coada
+    return '\n'.join(randuri) + '\n', len(vindecate)
+
+
+def refs_vindecate4(text):
+    """References of the services whose name/provider rows desparte4 heals in this lamedb (4) text. They are taken
+    out of the enigma2 memory before the reload (_de_scos): eDVBDB::addService keeps a service already loaded, so the
+    healed row would not reach the memory otherwise."""
+    try:
+        vindecate = _desparte4(text)[4]
+    except Stricat:
+        return set()
+    rez = set()
+    for cheie in vindecate:
+        parti = cheie.split(':')
+        try:
+            sid, ns, tsid, onid = (int(parti[k], 16) for k in range(4))
+            tip = int(parti[4])
+        except (ValueError, IndexError):
+            continue
+        rez.add('1:0:%X:%X:%X:%X:%X:0:0:0:' % (tip, sid, tsid, onid, ns))
+    return rez
+
+
 def desparte4(text):
-    """-> (antet, transpondere[[3 randuri]], servicii[[3 randuri]], coada[randuri]). Ridica Stricat."""
+    """-> (antet, transpondere[[3 randuri]], servicii[[3 randuri]], coada[randuri]). Ridica Stricat.
+    A service name split by CR/LF is healed into a normal 3-row block (AS1028), never dropped: compune4 rewrites the
+    whole file from these blocks."""
+    return _desparte4(text)[:4]
+
+
+def _desparte4(text):
     randuri = text.split('\n')
     if randuri and randuri[-1] == '':
         randuri.pop()
+    # Keep track of isolated trailing CRs in LF files. A Windows file uses CRLF from the header onwards.
+    originale = randuri
+    if '\r' in text:
+        randuri = [r[:-1] if r.endswith('\r') else r for r in randuri]
+        if originale and originale[0].endswith('\r'):
+            originale = randuri
     if not randuri or randuri[0].strip() != 'eDVB services /4/':
         raise Stricat('antet necunoscut')
     i = 1
@@ -480,21 +627,41 @@ def desparte4(text):
         raise Stricat('lipseste „services"')
     i += 1
     sv = []
-    while i < len(randuri) and randuri[i] != 'end':
-        if i + 2 >= len(randuri):
+    vindecate = []
+    n = len(randuri)
+    while i < n and randuri[i] != 'end':
+        if i + 2 >= n:
             raise Stricat('bloc de serviciu taiat la randul %d' % (i + 1))
-        if len(randuri[i].split(':')) < 6:
+        if not _pare_cheie(randuri[i]):
             raise Stricat('cheie de serviciu stricata la randul %d' % (i + 1))
-        sv.append(randuri[i:i + 3])
-        i += 3
-    if i >= len(randuri):
+        bloc, urm = randuri[i:i + 3], i + 3
+        if not bloc[2].startswith('p:'):
+            reparat = _bloc_serviciu_vindecat(randuri, i, n)
+            if reparat:
+                bloc, urm = reparat
+        # Both fields may have been split in the same SDT entry. Start from the actual provider row.
+        if bloc[2].startswith('p:') and urm < n and randuri[urm] != 'end' and not _e_cheie_sv4(randuri[urm]):
+            furnizor = _bloc_furnizor_vindecat(randuri, urm - 1, n)
+            if furnizor:
+                bloc[2], urm = furnizor
+        if _CONTROL.search(bloc[1]):
+            bloc[1] = _nume_curat([bloc[1]])
+        if _CONTROL.search(bloc[2]):
+            prefix = 'p:' if bloc[2].startswith('p:') else ''
+            nume, sep, date = bloc[2][len(prefix):].partition(',')
+            bloc[2] = prefix + _nume_curat([nume]) + sep + date
+        if urm != i + 3 or bloc[1] != originale[i + 1] or bloc[2] != originale[i + 2]:
+            vindecate.append(bloc[0])
+        sv.append(bloc)
+        i = urm
+    if i >= n:
         raise Stricat('lipseste „end" dupa servicii')
-    return randuri[0], tp, sv, randuri[i + 1:]
+    return randuri[0], tp, sv, randuri[i + 1:], vindecate
 
 
 def _cheie_sv(cheie):
-    """(sid, ns, tsid, onid) dintr-o cheie de serviciu, oricare ar fi tipul si restul campurilor; None daca nu se
-    intelege."""
+    """(sid, ns, tsid, onid) from a service key, regardless of the type and remaining fields; None if not
+    understood."""
     try:
         parti = cheie.split(':')
         return tuple(int(parti[k], 16) for k in range(4))
@@ -521,9 +688,9 @@ def compune4(text, lista_purtatori, furnizor=FURNIZOR):
     refolosite = set((x['sid'], x['ns'], x['tsid'], x['onid'], x['tip'])
                      for x in lista_purtatori if x.get('refoloseste'))
     lista_purtatori = [x for x in lista_purtatori if not x.get('strain')]
-    # purtatorii adevarati (felul abertis) iau locul serviciului scanat cu aceeasi cheie (un serviciu de date fara
-    # nume, „11222H SID 0xbd1”), oricare i-ar fi tipul; randurile altor automate de pe cheie raman (_rand_pastrat);
-    # transponderul lor e al receptorului si ramane, sau se scrie daca lipseste
+    # True carriers (Abertis style) replace the scanned service with the same key (a data service without a name,
+    # "11222H SID 0xbd1"), regardless of its type; rows of other automats on the key remain (_kept_row); their
+    # transponder is the receiver's and remains, or is written if missing.
     reali = dict(((x['sid'], x['ns'], x['tsid'], x['onid']), x) for x in lista_purtatori if x.get('real'))
 
     def ramane(b):
@@ -536,7 +703,7 @@ def compune4(text, lista_purtatori, furnizor=FURNIZOR):
             return True
         if x.get('pastreaza'):
             return True
-        # pe referinta noastra (acelasi tip) nu ramane nimic: enigma2 ar tine primul rand din fisier
+        # on our reference (same type) nothing remains: enigma2 would hold the first row from the file
         return _tip_cheie(b[0]) != x.get('tip', TIP_DATE) and _rand_pastrat(b[2], x['pid'])
     sv_straine = [b for b in sv if ramane(b)]
     folosite = set(_cheie_tp_din_serviciu4(b[0]) for b in sv_straine)
@@ -583,7 +750,7 @@ def compune5(text, lista_purtatori, furnizor=FURNIZOR):
     reali = dict(((x['sid'], x['ns'], x['tsid'], x['onid']), x) for x in lista_purtatori if x.get('real'))
 
     def al_nostru_s(r):
-        """Randul s: e al nostru sau il inlocuieste un purtator adevarat (ca ramane() din compune4)."""
+        """Row s: is it ours or does a real carrier replace it (like remains() from compune4)."""
         cheie = r[2:].split(',', 1)[0]
         if (_cheie_sv(cheie) or ()) + (_tip_cheie(cheie),) in refolosite:
             return False
@@ -615,7 +782,7 @@ def compune5(text, lista_purtatori, furnizor=FURNIZOR):
         if len(parti) >= 4:
             folosite.add('%s:%s:%s' % (parti[1].lower(), parti[2].lower(), parti[3].lower()))
     t_existente = set(r[2:].split(',', 1)[0].lower() for r in t_linii)
-    # transponderul unui purtator adevarat e al receptorului: ramane; se scrie numai daca lipseste
+    # The transponder of a true carrier is the receiver's: it remains; it is written only if missing.
     lista_t = [x for x in lista_purtatori if not (x.get('real') and
                                                   linie_transponder5(x).split(',', 1)[0][2:].lower() in t_existente)]
     ale_noastre = set(linie_transponder5(x).split(',', 1)[0][2:] for x in lista_t if not x.get('real'))
@@ -625,8 +792,8 @@ def compune5(text, lista_purtatori, furnizor=FURNIZOR):
         if k in ale_noastre or (k.endswith(':%04x' % ONID) and k not in folosite):
             continue
         t_pastrate.append(r)
-    # ordinea fisierului se pastreaza (comentariile raman unde le-a pus enigma2); ale noastre vin dupa ultima linie
-    # de acelasi fel
+    # file order is preserved (comments remain where enigma2 put them); ours come after the last line of
+    # the same type
     sterse_t = set(r for r in t_linii) - set(t_pastrate)
     noi_t, scrise_t = [], set()
     for x in lista_t:
@@ -651,7 +818,7 @@ def compune5(text, lista_purtatori, furnizor=FURNIZOR):
     if ultim_s is None:
         ultim_s = len(rez)
     if ultim_t is None:
-        # fara transpondere: inaintea primului serviciu (sau la sfarsit), dupa comentariul de transpondere daca e
+        # Without transponders: before the first service (or at the end), after the transponder comment if present.
         ultim_t = next((i for i, r in enumerate(rez) if r.startswith('s:')), len(rez))
         if ultim_t > 0 and rez[ultim_t - 1].startswith('#') and 'ervice' in rez[ultim_t - 1]:
             ultim_t -= 1
@@ -661,26 +828,30 @@ def compune5(text, lista_purtatori, furnizor=FURNIZOR):
 
 
 def _acelasi_continut5(vechi, nou):
-    """Aceleasi linii, oricare ar fi ordinea (enigma2 isi scrie singur fisierul in ordinea lui)."""
+    """Same lines, whatever the order (enigma2 writes its file in its own order)."""
     if vechi is None:
         return False
     return sorted(r for r in vechi.split('\n') if r) == sorted(r for r in nou.split('\n') if r)
 
 
 def _acelasi_continut4(vechi, nou):
-    """Acelasi antet, aceleasi blocuri de transpondere si servicii, aceeasi coada, oricare ar fi ordinea blocurilor."""
+    """Same header, same transponder and service blocks, same tail, regardless of block order."""
     if vechi is None:
         return False
     try:
-        a, b = desparte4(vechi), desparte4(nou)
+        a = _desparte4(vechi)
+        # A healed in-memory block still needs one write even when all carriers are already present.
+        if a[4]:
+            return False
+        b = desparte4(nou)
     except Stricat:
         return False
     return (a[0] == b[0] and a[3] == b[3] and sorted(map(tuple, a[1])) == sorted(map(tuple, b[1]))
             and sorted(map(tuple, a[2])) == sorted(map(tuple, b[2])))
 
 
-# ---------------------------------------------------------------- scriere
-_OCTETI_SUNT_TEXT = bytes is str     # Python 2.7: textul lamedb ramane octeti (nu exista 'surrogateescape')
+# ---------------------------------------------------------------- write
+_OCTETI_SUNT_TEXT = bytes is str     # Python 2.7: lamedb text remains bytes (no 'surrogateescape').
 
 
 def _din_octeti(date):
@@ -694,7 +865,7 @@ def _in_octeti(text):
         return text
     try:
         return text.encode('utf-8', 'surrogateescape')
-    except LookupError:              # Python 2.7 cu un text unicode (nume din JSON)
+    except LookupError:              # Python 2.7 with unicode text (names from JSON).
         return text.encode('utf-8', 'replace')
 
 
@@ -707,10 +878,10 @@ def _citeste(cale):
 
 
 def _citeste_transpondere(cale):
-    """Numai partea de transpondere a lamedb, pana la "services": serviciile (~95% din fisier, 1,2 MB din 1,3 MB in lista
-    din asistenta 213800) nu se mai decodeaza si nu se mai despart in randuri. transpondere_receptor ruleaza in firul
-    interfetei la zap (pornire._t2mi_strain) dupa fiecare schimbare a fisierului. Fara "services" la inceput de rand:
-    tot fisierul, ca inainte."""
+    """Only the transponder part of lamedb, up to "services": services (~95% of the file, 1,2 MB from 1,3 MB in the list
+    from 213800 assistance) are no longer decoded and no longer split into rows. transpondere_receptor runs in the
+    interface thread at zap (start._t2mi_strain) after each file change. Without "services" at the beginning of the row:
+    the whole file, as before."""
     date = bytearray()
     try:
         with open(cale, 'rb') as f:
@@ -744,7 +915,7 @@ def _scrie(cale, text_vechi, text_nou):
         with open(copie + '.tmp', 'wb') as f:
             f.write(_in_octeti(text_vechi))
         compat.inlocuieste(copie + '.tmp', copie)
-    # nume pe proces si fir: doi scriitori (ex. scriptul de dezinstalare si enigma2) nu impart fisierul temporar
+    # name on process and thread: two writers (e.g. uninstall script and enigma2) do not share the temporary file
     tmp = '%s.hds-tmp.%d.%d' % (cale, os.getpid(), _fir_curent())
     try:
         with open(tmp, 'wb') as f:
@@ -757,7 +928,7 @@ def _scrie(cale, text_vechi, text_nou):
         compat.inlocuieste(tmp, cale)
     except Exception:
         try:
-            os.remove(tmp)        # disc plin sau alta eroare: nu lasam temporare in /etc/enigma2
+            os.remove(tmp)        # Disk full or other error: we do not leave temporary files in /etc/enigma2.
         except OSError:
             pass
         raise
@@ -767,19 +938,22 @@ def _text_sau_gol(t):
     return t if isinstance(t, str) else ''
 
 
-def actualizeaza(lista, cale4=None, cale5=None, reincarca=True, active=None, tip='t2', radacina_cam='/'):
-    """Pune in lamedb (si lamedb5 daca exista) purtatorii feed-urilor active si ii scoate pe ai nostri care nu mai
-    sunt necesari. -> {'schimbat', 'purtatori', 'eroare'}. Nu arunca. `active`: vezi purtatori(). Configurarea
-    modulului de acces nu se atinge (abertis.py, punctul 2). Randurile altor automate nu se ating (_rand_pastrat).
-    radacina_cam ramane numai pentru cei care o dau inca."""
+def actualizeaza(lista, cale4=None, cale5=None, reincarca=True, active=None, tip='t2', radacina_cam='/',
+                 pregatiti=None):
+    """Add active feed carriers to lamedb (and lamedb5 if it exists) and remove our own that are no longer
+    needed. -> {'changed', 'carriers', 'error'}. Do not discard. `active`: see carriers(). Do not touch the
+    access module configuration (abertis.py, point 2). Do not touch other automations' rows (_row_kept).
+    radacina_cam remains only for those still providing it."""
     cale4 = cale4 or CALE4
     cale5 = cale5 or CALE5
     rez = {'schimbat': False, 'purtatori': 0, 'eroare': None}
     try:
         furnizor = FURNIZORI.get(tip, FURNIZOR)
         vechi4 = _citeste(cale4)
+        # Match each active feed to the exact carrier selected during this update,
+        # including shared PIDs and reference types reserved by sibling feeds.
         p = purtatori(lista, active, tip if tip in FURNIZORI else 't2',
-                      tp_reali_din(_text_sau_gol(vechi4)) if tip == 't2' else None)
+                      tp_reali_din(_text_sau_gol(vechi4)) if tip == 't2' else None, pregatiti=pregatiti)
         rez['purtatori'] = len([x for x in p if not x.get('strain')])
         baza4 = vechi4 if vechi4 is not None else 'eDVB services /4/\ntransponders\nend\nservices\nend\n'
         try:
@@ -789,6 +963,7 @@ def actualizeaza(lista, cale4=None, cale5=None, reincarca=True, active=None, tip
                 nou4, radio_refs = radiouri30w.completeaza4(nou4)
                 _de_scos.update(radio_refs)
         except Stricat as e:
+            rez['stricat'] = True
             rez['eroare'] = 'lamedb nu se intelege (%s), nu il ating' % e
             jurnal.noteaza('lamedb', rez['eroare'])
             return rez
@@ -809,10 +984,17 @@ def actualizeaza(lista, cale4=None, cale5=None, reincarca=True, active=None, tip
         if rez['schimbat']:
             _de_scos.update(refs_ale_noastre4(vechi4 or '', furnizor) |
                             set(x['ref'] for x in p if not x.get('strain')))
-            # si serviciile scanate inlocuite de purtatorii adevarati pe cheia lor (alt tip decat al nostru): altfel raman
-            # in memorie, enigma2 le scrie inapoi in lamedb la oprire si fisierul se rescrie la fiecare pornire
+            # and scanned services replaced by the real carriers on their key (different type than ours): otherwise they remain
+            # in memory, enigma2 writes them back to lamedb on shutdown and the file is rewritten at every boot
             if nou4 != vechi4 and vechi4 is not None:
                 _de_scos.update(refs_ale_noastre4(vechi4, toate=True) - refs_ale_noastre4(nou4, toate=True))
+                # and the services whose name was split by CR/LF (AS1028): reloaded with the healed row
+                vindecate = refs_vindecate4(vechi4)
+                if vindecate:
+                    rez['reparat'] = True
+                    _de_scos.update(vindecate)
+                    jurnal.noteaza('lamedb', '%d nume de servicii rupte pe mai multe randuri (CR/LF), reparate'
+                                   % len(vindecate))
             jurnal.noteaza('lamedb', '%d purtatori %s scrisi' % (len(p), furnizor))
             if reincarca:
                 reincarca_servicii()
@@ -822,10 +1004,10 @@ def actualizeaza(lista, cale4=None, cale5=None, reincarca=True, active=None, tip
     return rez
 
 
-# Serviciile noastre (purtatorii scrisi sau scosi la ultima actualizare) care se scot din memoria enigma2 inainte de
-# reincarcare: eDVBDB::addService (lib/dvb/db.cpp) nu inlocuieste un serviciu deja incarcat, deci linia noua din lamedb
-# (de exemplu PCR-ul din cache) n-ar ajunge in memorie, iar la oprire enigma2 scrie lamedb din memorie peste ea.
-# Actualizarea poate fi in fundal, reincarcarea in firul principal: multimea se goleste numai in reincarca_servicii.
+# Our services (carriers written or removed at the last update) that are removed from enigma2 memory before
+# reloading: eDVBDB::addService (lib/dvb/db.cpp) does not replace an already loaded service, so the new line from lamedb
+# (e.g., PCR from cache) would not reach memory, and on shutdown enigma2 writes lamedb from memory over it.
+# Update can be in the background, reloading in the main thread: the set is cleared only in reincarca_servicii.
 _de_scos = set()
 
 
@@ -833,20 +1015,22 @@ _PRINSE = {}
 
 
 def transpondere_receptor(cale4=None):
-    """Transponderele de satelit din lista de canale a receptorului (lamedb, sectiunea „transponders”), fara ale
-    noastre (ONID 4844): set de (pozitie 0..3599, frecventa kHz, polarizare 0..3, is_id sau -1). Lista se citeste din
-    nou numai cand fisierul s-a schimbat (marime, data), deci o refacere de buchet in firul principal nu o parcurge
-    de fiecare data. Fisier lipsa sau stricat: set gol."""
+    """Satellite transponders from the receiver's channel list (lamedb, "transponders" section), excluding
+    ours (ONID 4844): set of (position 0..3599, frequency kHz, polarization 0..3, is_id or -1). List is read again
+    only when the file has changed (size, date), so a bouquet rebuild in the main thread does not traverse it
+    every time. Missing or corrupted file: empty set."""
     cale4 = cale4 or CALE4
     try:
         st = os.stat(cale4)
     except OSError:
+        _PRINSE.clear()
         return set()
     semn = (cale4, st.st_size, getattr(st, 'st_mtime', 0))
     if _PRINSE.get('semn') == semn:
         return _PRINSE['tp']
     rez = set()
     t2mi = {}
+    satelit = {}
     text = _citeste_transpondere(cale4)
     if text:
         randuri = text.replace('\r', '').split('\n')
@@ -864,39 +1048,47 @@ def transpondere_receptor(cale4=None):
                     c = linie[3:].split(':')
                     poz = int(c[4])
                     is_id = int(c[11]) if len(c) > 11 else -1
-                    rez.add((poz + 3600 if poz < 0 else poz, int(c[0]), int(c[2]), is_id))
-                    # T2-MI scris de alte imagini (dupa pls_mode: t2mi_plp_id:t2mi_pid, ca in hdsmultistream.h)
+                    acord = (poz + 3600 if poz < 0 else poz, int(c[0]), int(c[2]), is_id)
+                    rez.add(acord)
+                    # T2-MI written by other images (after pls_mode: t2mi_plp_id:t2mi_pid, as in hdsmultistream.h).
                     plp = int(c[14]) if len(c) > 14 else -1
+                    if plp == -1:
+                        satelit[tuple(int(x, 16) for x in parti_cheie[:3])] = acord
                     if 0 <= plp <= 255:
                         pid_t2 = int(c[15]) if len(c) > 15 else 4096
                         t2mi[tuple(int(x, 16) for x in parti_cheie[:3])] = {
                             'poz': poz + 3600 if poz < 0 else poz, 'khz': int(c[0]), 'pol': int(c[2]), 'is_id': is_id,
                             'plp': plp, 'pid': pid_t2 if 0 < pid_t2 < 0x1FFF else 4096,
-                            # restul acordului (straine.feed_din_t2mi face din ele un feed cand lista noastra nu-l are):
-                            # sr:pol:fec:pozitie:inversare:steaguri:sistem:modulatie:rolloff:pilot:is_id:pls_code:pls_mode
+                            # rest of the tuning (foreign.feed_din_t2mi turns them into a feed when our list does not have
+                            # it): sr:pol:fec:position:inversion:flags:system:modulation:rolloff:pilot:is_id:pls_code:pls_mode
                             'sr': int(c[1]), 'fec': int(c[3]) if len(c) > 3 else 0,
                             'sistem': int(c[7]) if len(c) > 7 else 0, 'modulatie': int(c[8]) if len(c) > 8 else 0,
                             'rolloff': int(c[9]) if len(c) > 9 else 0, 'pls_cod': int(c[12]) if len(c) > 12 else 0,
                             'pls_mod': int(c[13]) if len(c) > 13 else 0}
                 except (ValueError, IndexError):
                     continue
-    _PRINSE['semn'], _PRINSE['tp'], _PRINSE['t2mi'] = semn, rez, t2mi
+    _PRINSE.update(semn=semn, tp=rez, t2mi=t2mi, satelit=satelit)
     return rez
 
 
+def acord_satelit(cheie):
+    """Cached DVB-S tuning without explicit PLP, keyed by namespace, TSID and ONID."""
+    return _PRINSE.get('satelit', {}).get(cheie)
+
+
 def transpondere_t2mi(cale4=None, doar_din_memorie=False):
-    """Transponderele cu T2-MI scrise de listele altor imagini (campurile t2mi_plp_id:t2mi_pid din lamedb, pe care
-    nucleul nostru nu le foloseste): {(ns, tsid, onid): {poz, khz, pol, is_id, plp, pid}}. Acelasi citit si aceeasi
-    memorie ca transpondere_receptor (lamedb se reciteste numai cand s-a schimbat). doar_din_memorie: fara nicio
-    citire de disc (din alt fir decat cel principal); {} daca nu s-a citit inca."""
+    """Transponders with T2-MI written by other image lists (t2mi_plp_id:t2mi_pid fields in lamedb, which
+    our kernel does not use): {(ns, tsid, onid): {pos, khz, pol, is_id, plp, pid}}. Same read and same memory
+    as transpondere_receptor (lamedb is only re-read when changed). doar_din_memorie: without any disk
+    read (from a thread other than the main one); {} if not read yet."""
     if not doar_din_memorie:
         transpondere_receptor(cale4)
     return _PRINSE.get('t2mi') or {}
 
 
 def refs_ale_noastre4(text, furnizor=FURNIZOR, toate=False):
-    """Referintele serviciilor noastre (dupa furnizor) dintr-un lamedb (4); toate=True: ale tuturor serviciilor. Un
-    fisier care nu se intelege: multime goala."""
+    """References of our services (after provider) from a lamedb (4); all=True: of all services. A file
+    that is not understood: empty set."""
     try:
         _antet, _tp, sv, _coada = desparte4(text)
     except Stricat:
@@ -917,12 +1109,12 @@ def refs_ale_noastre4(text, furnizor=FURNIZOR, toate=False):
 
 
 def reincarca_servicii():
-    """enigma2 reciteste lamedb. Doar din firul principal (scrierea de mai sus poate fi in fundal). Purtatorii nostri se
-    scot intai din memorie (_de_scos), ca reincarcarea sa-i ia asa cum sunt acum in fisier."""
+    """enigma2 re-reads lamedb. Only from the main thread (the write above can be in the background). Our carriers are first
+    removed from memory (_to_remove), so that the reload takes them as they are now in the file."""
     try:
         from enigma import eDVBDB, eServiceReference
         db = eDVBDB.getInstance()
-        scoate = getattr(db, 'removeService', None)      # lipseste in simulatorul probelor
+        scoate = getattr(db, 'removeService', None)      # missing in the test simulator
         while _de_scos:
             ref = _de_scos.pop()
             if scoate is None:

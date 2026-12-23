@@ -15,10 +15,11 @@ private:
 	void closeMixer(int fd);
 	
 	bool muted;
-	bool pistaPlaciiTacuta;   /* egalizatorul la canalele TV (HiSilicon): vezi setPistaPlaciiTacuta */
+	bool pistaPlaciiTacuta;   /* equalizer for TV channels (HiSilicon): see setPistaPlaciiTacuta */
 	int leftVol, rightVol;
+	int moviePercent = 100;
 #ifdef HAVE_DREAMBOX_MESON
-	bool alsaInAsteptare;     /* Dreambox One/Two: volumul nu a ajuns inca in ALSA "Master" (volume.cpp) */
+	bool alsaInAsteptare;     /* Dreambox One/Two: volume has not reached ALSA "Master" yet (volume.cpp) */
 #endif
 	
 	int checkVolume(int vol);
@@ -30,20 +31,28 @@ public:
 	void volumeDown(int left = 5, int right = 5);
 
 	void setVolume(int left, int right);
+	void setMoviePercent(int percent);
+	void setVolume(int level) { setVolume(level, level); }
 
 	void volumeMute();
 	void volumeUnMute();	
 	void volumeToggleMute();
-	/* egalizatorul (lib/service/servicedvb.cpp, numai HiSilicon): cat sunetul unui canal TV trece prin procesor, pista
-	   decodorului placii tace (AUDIO_SET_MUTE), iar decodorul ramane pe PID-ul adevarat. Tacerea omului ramane a lui:
-	   volumeUnMute nu reda pista placii cat e tacuta aici, iar isMuted spune numai tacerea omului. */
+#if defined(HAVE_HISILICON) && !defined(SWIG)
+	/* Physical output state, independent of DVB track mute. -1 if missing. */
+	static int iesiriHisiMute();
+	static bool mixerHisiMultibox();
+#endif
+	/* equalizer (lib/service/servicedvb.cpp, HiSilicon only): while a TV channel's audio passes through the processor, the card
+	   decoder track is silent (AUDIO_SET_MUTE), and the decoder remains on the true PID. The user's silence remains theirs: volumeUnMute
+	   does not play the card track while it is silent here, and isMuted only reports the user's silence. */
 	void setPistaPlaciiTacuta(bool tacuta);
 #if defined(HAVE_DREAMBOX_MESON) && !defined(SWIG)
-	/* Dreambox One/Two: pune din nou volumul in ALSA "Master" daca n-a ajuns (lib/dvb/decoder.cpp, la pornirea sunetului) */
+	/* Dreambox One/Two: set volume in ALSA "Master" again if it did not arrive (lib/dvb/decoder.cpp, at audio start) */
 	void reaplicaAlsa();
 #endif
 			
 	int getVolume();
+	int getMovieVolume() const { return leftVol * moviePercent / 100; }
 	bool isMuted();
 };
 

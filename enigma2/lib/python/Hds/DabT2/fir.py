@@ -1,21 +1,21 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Munca pentru firul principal al enigma2, ceruta din orice fir, fara asteptare. Facut de hdsatelit.com.
+"""Work for the enigma2 main thread, requested from any thread, without waiting. Made by hdsatelit.com.
 
-enigma2 e facut pentru un singur fir: ferestrele, tunerul (eDVBResourceManager), eTimer, Navigation se ating DOAR
-din bucla principala. Daca un alt plugin (sau o unealta) cheama Navigation.playService dintr-un fir al lui,
-extensiile noastre de zap ruleaza in firul acela; asa s-a blocat enigma2 cand o unealta a chemat zap-ul dintr-un
-fir twisted.
+enigma2 is made for a single thread: windows, tuner (eDVBResourceManager), eTimer, Navigation are touched
+ONLY from the main loop. If another plugin (or tool) calls Navigation.playService from its own thread,
+our zap extensions run in that thread; that's how enigma2 froze when a tool called zap from a twisted
+thread.
 
-  in_principal()             True daca firul curent e cel al buclei enigma2
-  programeaza(functie, *a)   pune functia in coada si trezeste bucla principala; se intoarce imediat
-  goleste()                  ruleaza coada (doar in firul principal)
+  in_principal() True if the current thread is the loop one enigma2
+  schedule(function, *a) puts the function in the queue and wakes up the main loop; returns
+  immediately empty() runs the queue (only in the main thread)
 
-Trezirea: twisted `reactor.callFromThread` (scrie intr-un fd de trezire, sigur din orice fir; reactorul enigma2
-ruleaza in bucla principala). Fara twisted: un eTimer creat si pornit in firul principal la pornirea sesiunii
-(`porneste_plasa`), la 500 ms. Bataia paznicului (la 10 s) goleste si ea coada, ca ultima plasa.
-Nimic de aici nu asteapta un alt fir.
+Wake-up: twisted `reactor.callFromThread` (writes to a wake-up fd, safe from any thread; the enigma2 reactor runs
+in the main loop). Without twisted: a eTimer created and started in the main thread at session start
+(`porneste_plasa`), at 500 ms. The watchdog beat (at 10 s) also empties the queue, as a last resort.
+Nothing here waits for another thread.
 """
 import collections
 import threading
@@ -30,7 +30,7 @@ _stare = {'ident': None, 'timer': None, 'legatura': None, 'trezire': None}
 
 
 def marcheaza_principal():
-    """Chemat din firul principal (pornirea sesiunii): tine minte care e firul buclei enigma2."""
+    """Called from main thread (session start): remembers which is the enigma2 loop thread."""
     _stare['ident'] = threading.current_thread().ident
 
 
@@ -59,7 +59,7 @@ def _trezeste():
 
 
 def programeaza(functie, *argumente):
-    """Ruleaza functie(*argumente) in firul principal, cat de curand. Nu asteapta si nu arunca."""
+    """Runs function(*arguments) in main thread, as soon as possible. Does not wait and does not throw."""
     _coada.append((functie, argumente))
     try:
         _trezeste()
@@ -88,7 +88,7 @@ def goleste():
 
 
 def porneste_plasa():
-    """Doar din firul principal. Daca twisted lipseste, un eTimer la 500 ms goleste coada."""
+    """Only from main thread. If twisted is missing, an eTimer at 500 ms clears the queue."""
     try:
         from twisted.internet import reactor  # noqa: F401
         return False
@@ -98,7 +98,7 @@ def porneste_plasa():
         if _stare['timer'] is None:
             from enigma import eTimer
             t = eTimer()
-            _stare['legatura'] = compat.conecteaza_timer(t, goleste)   # semnale-obiect: legatura tinuta cat traieste timerul
+            _stare['legatura'] = compat.conecteaza_timer(t, goleste)   # object-signals: link held for the lifetime of the timer
             _stare['timer'] = t
         _stare['timer'].start(PAS_PLASA_MS, False)
         return True

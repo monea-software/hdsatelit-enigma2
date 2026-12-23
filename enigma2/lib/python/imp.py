@@ -2,8 +2,8 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Pluginurile cer vechiul imp pentru surse si cod compilat. Incarcarea foloseste
-# importlib, cu numele, rezultatele si constantele interfetei vechi.
+# Plugins request the old imp for sources and compiled code. Loading uses importlib,
+# with the names, results, and constants of the old interface.
 
 import _imp
 import importlib
@@ -42,7 +42,7 @@ class _SourceLoader(machinery.SourceFileLoader):
 	def get_code(self, fullname):
 		if self._file is None:
 			return super().get_code(fullname)
-		# Un fisier primit are prioritate fata de copia de pe disc si de cache.
+		# A received file has priority over the copy on disk and cache.
 		fisier, self._file = self._file, None
 		return self.source_to_code(fisier.read(), self.path)
 
@@ -69,7 +69,7 @@ def _executa(spec):
 			modul = precedent
 		else:
 			modul = util.module_from_spec(spec)
-		# Reincarcarea pastreaza dictionarul si referintele la acelasi obiect.
+		# Reloading keeps the dictionary and references to the same object.
 		modul.__name__ = nume
 		modul.__loader__ = spec.loader
 		modul.__package__ = spec.parent
@@ -83,7 +83,7 @@ def _executa(spec):
 		spec.loader.exec_module(modul)
 		return sys.modules[nume]
 	except BaseException:
-		# Se reface intrarea; efectele codului deja executat nu se pot anula.
+		# The entry is remade; effects of already executed code cannot be undone.
 		if precedent is _LIPSA:
 			sys.modules.pop(nume, None)
 		else:
@@ -112,12 +112,12 @@ def load_source(name, pathname, file=None):
 
 
 def load_compiled(name, pathname, file=None):
-	# Validarea formatului si a versiunii .pyc ramane la importlib.
+	# Validation of .pyc format and version remains with importlib.
 	return _din_fisier(name, pathname, PY_COMPILED, file)
 
 
 def load_dynamic(name, pathname, file=None):
-	# Argumentul file este ignorat de interfata veche pentru extensii native.
+	# The file argument is ignored by the old interface for native extensions.
 	return _din_fisier(name, pathname, C_EXTENSION)
 
 
@@ -205,7 +205,7 @@ def reload(module):
 		raise ImportError("Modulul nu este in sys.modules", name=nume)
 	if spec is not None and isinstance(spec.loader,
 		(_SourceLoader, _CompiledLoader, machinery.ExtensionFileLoader)):
-		# Sursele incarcate prin cale pot fi in afara lui sys.path.
+		# Sources loaded via path can be outside sys.path.
 		return _executa(spec)
 	return importlib.reload(module)
 
@@ -238,7 +238,7 @@ def source_from_cache(path):
 	return util.source_from_cache(path)
 
 
-# Blocarea si identificarea modulelor interne apartin interpretorului CPython.
+# Blocking and identifying internal modules belong to the CPython interpreter.
 acquire_lock = _imp.acquire_lock
 release_lock = _imp.release_lock
 lock_held = _imp.lock_held
@@ -266,5 +266,5 @@ class NullImporter:
 		return None
 
 	def find_spec(self, fullname, target=None):
-		# importlib actual cauta aceasta metoda pentru o intrare din sys.path.
+		# importlib currently looks for this method for an entry from sys.path.
 		return None

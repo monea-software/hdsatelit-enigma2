@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Numele din liste vechi: UTF8 valid ramane, octetii vechi devin CP1252/Latin1."""
+"""Names from old lists: valid UTF8 remains, old bytes become CP1252/Latin1."""
 import re
 
 _VECHI = re.compile(r"[\udc80-\udcff]+")
@@ -14,21 +14,21 @@ def _vechi(m):
 
 
 def text_lista(text):
-	"""Text de afisat, fara pierderea literelor sau surrogate in JSON si widget-uri.
+	"""Text to display, without losing letters or surrogates in JSON and widgets.
 
-	Se decodifica numai octetii UTF8 invalizi, inclusiv intr-un nume mixt.
-	Octetii nedefiniti de CP1252 raman caracterele Latin1 corespunzatoare.
-	Pentru rescriere fara schimbari, apelantul pastreaza separat datele brute.
+	Only invalid UTF8 bytes are decoded, including in a mixed name.
+	Undefined CP1252 bytes remain corresponding Latin1 characters.
+	For rewriting without changes, the caller keeps raw data separately.
 	"""
-	# 0.7.7 (UIF): calea scurta, cu acelasi rezultat: octetii UTF-8 valizi (decodarea stricta merge) si textul fara
-	# surogate (ASCII, sau codarea stricta merge) n-au ce schimba, deci expresia nu mai trece peste tot textul (pe un
-	# lamedb de 2,2 MB 0,3-0,5 s pe ARM, cu lacatul Python tinut). Numai listele vechi (octeti CP1252) trec pe calea lunga.
+	# 0.7.7 (UIF): short path, same result: valid UTF-8 bytes (strict decoding works) and text without surrogates
+	# (ASCII, or strict encoding works) have nothing to change, so the expression no longer traverses the entire text
+	# (on a 2.2 MB lamedb 0.3-0.5 s on ARM, with Python lock held). Only old lists (CP1252 bytes) take the long path.
 	if isinstance(text, bytes):
 		try:
 			return text.decode("utf-8")
 		except UnicodeDecodeError:
 			text = text.decode("utf-8", "surrogateescape")
-	elif text.__class__ is str:   # o subclasa de str ia calea veche, care intoarce un str simplu
+	elif text.__class__ is str:   # a str subclass takes the old path, which returns a simple str
 		if text.isascii():
 			return text
 		try:

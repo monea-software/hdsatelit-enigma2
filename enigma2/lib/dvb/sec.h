@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #ifndef __dvb_sec_h
 #define __dvb_sec_h
 
@@ -6,6 +6,8 @@
 #include <list>
 
 #ifndef SWIG
+class eDVBFrontend;
+
 class eSecCommand
 {
 public:
@@ -28,17 +30,18 @@ public:
 		SET_ROTOR_MOVING,
 		SET_ROTOR_STOPPED,
 		DELAYED_CLOSE_FRONTEND,
-		/* HDSatelit (lib/dvb/hdsrotire.h): capatul tinerii pe 18 V a motorului, inainte de tensiunea
-		   tintei; nu schimba nimic pe fir, numai urma motorului */
+		/* HDSatelit (lib/dvb/hdsrotire.h): end of motor 18 V hold, before target voltage;
+		   changes nothing on the wire, motor trace only */
 		HDS_ROTIRE_GATA,
-		/* HDSatelit (lib/dvb/hdsrotire.h): proba de semnal pe tinta inaintea comenzii de motor (val: pornita,
-		   prinsa, fara semnal); nu schimba nimic pe fir, numai urma motorului */
+		/* HDSatelit (lib/dvb/hdsrotire.h): target signal test before motor command (val: started, locked,
+		   no signal); changes nothing on the wire, motor trace only */
 		HDS_PROBA_SEMNAL,
-		/* UNR1: asteptarea ramasa de la pornirea alimentarii fizice. */
+		/* UNR1: remaining wait from physical power startup. */
 		HDS_UNICABLE_PORNIRE,
-		/* ZGM1 (lib/dvb/hdsrotire.h): in bucla de semnal de dupa comanda de motor, acordarea din nou cand tunerul
-		   n-a vazut nimic de val citiri la rand (tunere care cauta o singura data, ca hi3716 pe ZGEMMA H8.2H Plus) */
-		HDS_REACORDARE_ROTOR
+		/* ZGM1 (lib/dvb/hdsrotire.h): in the signal loop after motor command, retuning when the tuner saw
+		   nothing of consecutive read values (tuners that scan only once, like hi3716 on ZGEMMA H8.2H Plus) */
+		HDS_REACORDARE_ROTOR,
+		HDS_SWITCH_POWER_WAIT
 	};
 	int cmd;
 	struct rotor
@@ -104,6 +107,8 @@ public:
 private:
 	iterator cur;
 public:
+	// Only an accepted 6B/6E frame can survive replacement of this tune.
+	bool rotorSent = false;
 	eSecCommandList()
 		:cur(secSequence.end())
 	{
@@ -122,6 +127,7 @@ public:
 	}
 	void clear()
 	{
+		rotorSent = false;
 		secSequence.clear();
 		cur=secSequence.end();
 	}
@@ -147,6 +153,7 @@ public:
 	}
 	eSecCommandList &operator=(const eSecCommandList &lst)
 	{
+		rotorSent = lst.rotorSent;
 		secSequence = lst.secSequence;
 		cur = begin();
 		return *this;
@@ -261,7 +268,7 @@ public:
 				m_lof_threshold;	// for 2 band universal lnb 11750 Mhz (band switch frequency)
 
 	bool m_increased_voltage; // use increased voltage ( 14/18V )
-	int m_lof_by_polarisation; // 0 banda, 1 H/V, 2 H/L si V/R
+	int m_lof_by_polarisation; // 0 band, 1 H/V, 2 H/L and V/R
 	int hdsLof(unsigned int frequency, int polarisation) const
 	{
 		if (m_lof_by_polarisation)
@@ -307,7 +314,7 @@ class eDVBRegisteredFrontend;
 namespace hdsurma { struct Acordare; }
 #endif
 
-/* HDSatelit: m_rotorMoving e o masca de biti intr-un int, deci atatea sloturi putem urmari */
+/* HDSatelit: m_rotorMoving is a bitmask in an int, so that is how many slots we can track */
 #define HDS_MAX_ROTOR_SLOTS 32
 
 class eDVBSatelliteEquipmentControl: public iDVBSatelliteEquipmentControl
@@ -346,23 +353,25 @@ private:
 	int m_not_linked_slot_mask;
 	bool m_canMeasureInputPower;
 	bool hdsMultipleRotors(int slot_mask) const;
-	/* HDSatelit: ce stie motorul despre miscarea curenta, ca ecranul de pe televizor si
-	   interfata web sa arate cifre adevarate (de unde, pana unde, cat a trecut), nu o animatie oarba.
-	   Se completeaza in prepare(), unde curRotorPos / orbital_position / RotorCmd / mrt sunt cunoscute;
-	   ceasul porneste abia cand frontendul chiar da SET_ROTOR_MOVING. */
+	/* HDSatelit: what the motor knows about current movement, so TV screen and web
+	   interface show true figures (from where, to where, elapsed time), not a blind animation.
+	   Completed in prepare(), where curRotorPos / orbital_position / RotorCmd / mrt are known; clock
+	   starts only when frontend actually issues SET_ROTOR_MOVING. */
 	struct hdsRotorMove
 	{
 		int valid;
-		int from_orbital;   /* zecimi de grad, -1 = necunoscut (dupa pornire, pana la prima confirmare) */
-		int to_orbital;     /* zecimi de grad */
-		int rotor_cmd;      /* valoarea gotoxx pe 16 biti, sau numarul pozitiei memorate */
-		int uses_gotoxx;    /* 1 = comanda 6E (unghi), 0 = comanda 6B (pozitie memorata) */
-		int seconds;        /* timpul maxim calculat de sec.cpp (mrt) */
-		long long start_ms; /* 0 = inca nu a pornit */
-		long long stop_ms;  /* 0 = inca nu s-a oprit */
-		int arrived;        /* 0 = oprita altfel, 1 = SET_ROTOR_STOPPED fara semnal, 2 = dupa semnal */
-		int tinere_ms;      /* cat se tine 18 V dupa comanda (tinta pe 13 V), 0 = deloc */
-		int rotire;         /* 0 = nimic, 1 = tinerea pe 18 V in curs, 2 = terminata */
+		int root, lnb; // Physical route of the automatic movement.
+		bool measured;
+		int from_orbital;   /* tenths of a degree, -1 = unknown (after startup, until first confirmation) */
+		int to_orbital;     /* tenths of a degree */
+		int rotor_cmd;      /* 16-bit gotoxx value, or stored position number */
+		int uses_gotoxx;    /* 1 = command 6E (angle), 0 = command 6B (stored position) */
+		int seconds;        /* maximum time calculated by sec.cpp (mrt) */
+		long long start_ms; /* 0 = has not started yet */
+		long long stop_ms;  /* 0 = has not stopped yet */
+		int arrived;        /* 0 = stopped otherwise, 1 = SET_ROTOR_STOPPED without signal, 2 = after signal */
+		int tinere_ms;      /* how long 18 V is held after command (target on 13 V), 0 = none */
+		int rotire;         /* 0 = none, 1 = 18 V hold in progress, 2 = finished */
 	};
 	hdsRotorMove m_hds_rotor[HDS_MAX_ROTOR_SLOTS];
 	static long long hdsNowMs();
@@ -376,13 +385,12 @@ public:
 #ifndef SWIG
 	eDVBSatelliteEquipmentControl(eSmartPtrList<eDVBRegisteredFrontend> &avail_frontends, eSmartPtrList<eDVBRegisteredFrontend> &avail_simulate_frontends);
 	RESULT prepare(iDVBFrontend &frontend, FRONTENDPARAMETERS &parm, const eDVBFrontendParametersSatellite &sat, int frontend_id, unsigned int tunetimeout);
+	bool hdsMayMove(const eDVBFrontendParametersSatellite &sat, eDVBFrontend *fe, int slot_mask);
 	void prepareTurnOffSatCR(iDVBFrontend &frontend, int satcr); // used for unicable
 	int canTune(const eDVBFrontendParametersSatellite &feparm, iDVBFrontend *, int frontend_id, int *highest_score_lnb=0);
 	bool currentLNBValid() { return m_lnbidx > -1 && m_lnbidx < (int)(sizeof(m_lnbs) / sizeof(eDVBSatelliteLNBParameters)); }
-	/* HDSatelit (WEB0512A): vreun LNB al tunerului (slot_mask, aceeasi masca pe care o da prepare()) care are pozitia
-	   orbitala e pe motor (DiSEqC 1.2)? Recuperarea acordarii (eDVBChannel::hdsReincearcaAcordarea) cere "fara comanda de
-	   motor" numai atunci; pe o antena fixa acel semn face canTune sa sara LNB-ul fara motor, deci prepare() intorcea -1. */
-	bool hdsSatelitCuMotor(int orbital_position, int slot_mask) const;
+	// Use the LNB selected for this tune, including the FBC root and shared route.
+	bool hdsSatelitCuMotor(const eDVBFrontendParametersSatellite &sat, iDVBFrontend *fe, int slot_mask);
 #endif
 	static eDVBSatelliteEquipmentControl *getInstance() { return instance; }
 	static void setParam(int param, int value);
@@ -419,10 +427,10 @@ public:
 	RESULT setLNBSatCR(int SatCR_idx);
 	RESULT setLNBSatCRvco(int SatCRvco);
 	RESULT setLNBSatCRpositions(int SatCR_positions);
-	/* format: 0 = EN50494, 1 = EN50607; PIN: -1 = oprit, 0..255 = activ. */
+	/* format: 0 = EN50494, 1 = EN50607; PIN: -1 = off, 0..255 = active. */
 	RESULT setLNBSatCRformat(int format);
 	RESULT setLNBSatCRpin(int pin);
-	/* Pozitia 0 pastreaza maparea automata dupa numarul LNB-ului. */
+	/* Position 0 preserves automatic mapping by LNB number. */
 	RESULT setLNBSatCRposition(int position);
 	RESULT getLNBSatCR();
 	RESULT getLNBSatCRvco();
@@ -439,82 +447,82 @@ public:
 	RESULT setTunerLinked(int from, int to);
 	RESULT setTunerDepends(int from, int to);
 	void setSlotNotLinked(int tuner_no);
-	/* HDSatelit: pozitia (zecimi de grad) e setata la vreun LNB? (cautarea rapida FastScan sare sateliti nesetati) */
+	/* HDSatelit: is position (tenths of a degree) set on any LNB? (FastScan skips unset satellites) */
 	bool isOrbitalPositionConfigured(int orbital_position);
-	/* VSZ1412A: vreun LNB are macar un satelit? (fara niciunul, configurarea tunerelor lipseste de tot) */
+	/* VSZ1412A: does any LNB have at least one satellite? (without any, tuner configuration is completely missing) */
 	bool hdsVreunSatelitSetat();
 
 	void setRotorMoving(int, bool); // called from the frontend's
 	bool isRotorMoving();
 	bool canMeasureInputPower() { return m_canMeasureInputPower; }
-/* HDSatelit: starea miscarii motorului, citita din Python (ecranul de pe televizor si ruta web).
-   Toate intorc numere simple, ca sa treaca prin SWIG fara nicio structura noua.
-   hdsNoteRotorMovement e chemata din prepare(); e publica si pentru probele din emulator, care nu au motor. */
+/* HDSatelit: motor movement status, read from Python (TV screen and web route). All return
+   simple numbers to pass through SWIG without any new structure.
+   hdsNoteRotorMovement is called from prepare(); it is public also for emulator tests, which have no motor. */
 	void hdsNoteRotorMovement(int slot, int from_orbital, int to_orbital, int rotor_cmd, int uses_gotoxx, int seconds);
-	int hdsRotorMovingSlot();            /* primul slot care se misca acum, -1 daca niciunul */
-	int hdsRotorInfoValid(int slot);     /* 1 daca stim ceva despre ultima miscare a slotului */
-	int hdsRotorFromOrbital(int slot);   /* zecimi de grad, -1 necunoscut */
-	int hdsRotorToOrbital(int slot);     /* zecimi de grad, -1 necunoscut */
-	int hdsRotorCmd(int slot);           /* valoarea comenzii trimise, -1 necunoscut */
-	int hdsRotorUsesGotoxx(int slot);    /* 1 = 6E (unghi), 0 = 6B (pozitie memorata) */
-	int hdsRotorSeconds(int slot);       /* timpul maxim calculat de sec.cpp, in secunde */
-	int hdsRotorElapsedMs(int slot);     /* de cand se misca, -1 daca nu a pornit */
-	int hdsRotorStoppedMs(int slot);     /* de cand s-a oprit, -1 daca inca se misca sau nu a pornit */
-/* HDSatelit: o oprire nu e mereu o sosire. setRotorMoving(slot, false) vine si din
-   closeFrontend (standby), din tune() (zap in timpul mersului) si din oprirea trimisa de Python, iar la timpul maxim
-   secventa da tot SET_ROTOR_STOPPED, fara semnal. Ca viteza motorului sa se invete numai din sosiri adevarate,
-   SET_ROTOR_STOPPED din frontend.cpp trece pe aici (oprirea plus semnul); e publica si pentru probele din emulator. */
-	void hdsNoteRotorArrived(int slot, int locked); /* opreste miscarea si o noteaza ca sosire (locked: 1 = cu semnal) */
-	int hdsRotorArrived(int slot);       /* 0 = oprita altfel sau inca in mers, 1 = sosire fara semnal, 2 = cu semnal */
-/* HDSatelit: pozitia motorului tinuta de nucleu, adica ROTOR_POS si ROTOR_CMD pe
-   radacina lantului de tunere al slotului (acelasi drum ca in prepare()). getData/setData nu trec prin SWIG, deci numai
-   asa ajung in Python.
-   - uitarea: dupa fiecare miscare manuala din "Rotirea antenei" (pas, miscare, mergi la pozitia N), altfel sec.cpp:735
-     nu mai trimite comanda la urmatorul acord pe acelasi satelit si antena ramane unde a lasat-o omul;
-   - citirea si redarea: pozitia confirmata se tine minte intre porniri (Components/HdsMotorPozitie.py), ca primul acord
-     de dupa pornire sa nu mai trimita o comanda de motor cand antena e deja acolo.
-   Se scrie si pe frontendurile simulate, ca verificarea de alocare (canTune) sa lucreze cu aceeasi pozitie. */
-	int hdsForgetRotorPosition(int slot);                              /* 1 daca slotul exista, altfel 0 */
-	int hdsKnownRotorPosition(int slot);                               /* ROTOR_POS in zecimi de grad, -1 necunoscut */
-	int hdsKnownRotorCmd(int slot);                                    /* ROTOR_CMD, -1 necunoscut */
-	int hdsRestoreRotorPosition(int slot, int orbital, int rotor_cmd); /* 1 daca slotul exista, altfel 0 */
-/* HDSatelit (urma motorului, lib/dvb/hdsurmamotor.h): cererea anuntata din Python inainte de ceva ce poate misca antena
-   (pagina web a motorului, ecranele); intra in randurile urmei cat e valabila (ttl_ms, cel mult 10 minute). Urma e in
-   /home/root/logs/hds-motor.log (si .1). */
+	int hdsRotorMovingSlot();            /* first slot moving now, -1 if none */
+	int hdsRotorInfoValid(int slot);     /* 1 if we know something about the slot's last movement */
+	int hdsRotorFromOrbital(int slot);   /* tenths of a degree, -1 unknown */
+	int hdsRotorToOrbital(int slot);     /* tenths of a degree, -1 unknown */
+	int hdsRotorCmd(int slot);           /* value of sent command, -1 unknown */
+	int hdsRotorUsesGotoxx(int slot);    /* 1 = 6E (angle), 0 = 6B (saved position) */
+	int hdsRotorSeconds(int slot);       /* maximum time calculated by sec.cpp, in seconds */
+	int hdsRotorElapsedMs(int slot);     /* since when it is moving, -1 if not started */
+	int hdsRotorStoppedMs(int slot);     /* since when it stopped, -1 if still moving or not started */
+/* HDSatelit: a stop is not always an arrival. setRotorMoving(slot, false) also comes
+   from closeFrontend (standby), from tune() (zap during movement), and from Python shutdown, and at max time the
+   sequence also gives SET_ROTOR_STOPPED, without signal. For motor speed to be learned only from true arrivals,
+   SET_ROTOR_STOPPED from frontend.cpp passes through here (stop plus flag); it is public also for emulator tests. */
+	void hdsNoteRotorArrived(int slot, int locked); /* stops movement and logs it as an arrival (locked: 1 = with signal) */
+	int hdsRotorArrived(int slot);       /* 0 = stopped otherwise or still moving, 1 = arrival without signal, 2 = with signal */
+/* HDSatelit: motor position held by core, i.e., ROTOR_POS and ROTOR_CMD on the tuner
+   chain root of the slot (same path as in prepare()). getData/setData do not pass through SWIG, so this is the only way
+   they reach Python.
+   - forgetting: after each manual move from "Antenna setup" (step, move, go to position N), otherwise sec.cpp:735 no
+     longer sends command on next tune to the same satellite and antenna stays where user left it;
+   - reading and playback: confirmed position is remembered between startups (Components/HdsMotorPozitie.py), so the first
+     tune after startup does not send a motor command when antenna is already there.
+   Written also on simulated frontends, so the allocation check (canTune) works with the same position. */
+	int hdsForgetRotorPosition(int slot);                              /* 1 if slot exists, otherwise 0 */
+	int hdsKnownRotorPosition(int slot);                               /* ROTOR_POS in tenths of a degree, -1 unknown */
+	int hdsKnownRotorCmd(int slot);                                    /* ROTOR_CMD, -1 unknown */
+	int hdsRestoreRotorPosition(int slot, int orbital, int rotor_cmd); /* 1 if slot exists, otherwise 0 */
+/* HDSatelit (motor trace, lib/dvb/hdsurmamotor.h): announced request from Python before anything that can move the
+   antenna (motor web page, screens); enters trace rows while valid (ttl_ms, at most 10 minutes). Trace is in
+   /home/root/logs/hds-motor.log (and .1). */
 	void hdsMotorCerere(const char *text, int ttl_ms);
-/* HDSatelit: tunerul cu motor sta fara semnal pe satelitul pe care nucleul crede
-   ca e deja antena, deci acordarea nu trimite nimic spre motor (goto_omis). Cand, o hotaraste
-   Components/HdsMotorPozitie.py; aici numai: pozitia crezuta se uita si tunerul folosit se acordeaza din nou pe ultima
-   lui acordare (aceeasi secventa: doua opriri, apoi comanda spre acelasi satelit), fara oprirea programului sau a
-   inregistrarii care tin canalul. 1 = pornita, 0 = tunerul nu e folosit, -1 = slot necunoscut, -2 = ultima acordare
-   nu e pe `orbital` sau tunerul e inchis (pozitia ramane), -3 = acordarea a dat eroare.
-   hdsMotorReaducere: randul "readucere" din urma (faza, incercarea, satelitul, timpii in ms, -1 = nu se stie). */
+/* HDSatelit: motor tuner stays without signal on the satellite the kernel
+   thinks the antenna is already on, so tuning sends nothing to the motor (goto_omis). When,
+   it decides Components/HdsMotorPozitie.py; here only: assumed position is looked at and the used tuner tunes
+   again on its last tuning (same sequence: two stops, then command to the same satellite), without stopping
+   the program or recording holding the channel. 1 = started, 0 = tuner not used, -1 = unknown slot, -2 = last
+   tuning not on `orbital` or tuner is closed (position remains), -3 = tuning error.
+   hdsMotorReaducere: previous "restore" row (phase, attempt, satellite, times in ms, -1 = unknown). */
 	int hdsReaduceAntena(int slot, int orbital);
 	int hdsMotorPasViu(int slot, bool east, int steps);
 	void hdsMotorReaducere(int slot, const char *faza, int incercare, int orbital, int fara_semnal_ms, int dupa_ms,
 		int mers_ms, int urmatoarea_s, int cod);
-/* HDSatelit (lib/dvb/hdsrotire.h): pe tunerele care nu masoara curentul motorului, motorul se roteste
-   pe 18 V; spre o tinta pe 13 V, 18 V se tine cat dureaza mutarea estimata. Modelul timpului unei mutari
-   (Components/HdsMotorViteza.py) si marginile arcului vizibil (Components/HdsMotorPlafon.py) le pune Python:
-   hdsSetRotorModel: vitezele in miimi de grad de motor pe secunda; hdsSetRotorArc: unghiurile motorului la
-   marginile arcului, zecimi de grad, est pozitiv (vest >= est = nu se stiu). hdsRotorTinereMs: tinerea ultimei mutari
-   a slotului, 0 = deloc (o sosire tinuta de 18 V nu spune viteza motorului). hdsRotireLa18V: 1 daca motorul slotului
-   se roteste pe 18 V (si comenzile manuale trebuie sa-l porneasca tot pe 18 V), 0 altfel. */
+/* HDSatelit (lib/dvb/hdsrotire.h): on tuners that do not measure motor current, motor rotates at
+   18 V; towards a 13 V target, 18 V is held for the duration of the estimated move. Move time model
+   (Components/HdsMotorViteza.py) and visible arc margins (Components/HdsMotorPlafon.py) are set by
+   Python: hdsSetRotorModel: speeds in thousandths of a motor degree per second; hdsSetRotorArc: motor
+   angles at arc margins, tenths of a degree, east positive (west >= east = unknown). hdsRotorTinereMs: slot's
+   last move hold, 0 = none (an arrival held by 18 V does not tell motor speed). hdsRotireLa18V: 1 if slot motor
+   rotates at 18 V (and manual commands must also start it at 18 V), 0 otherwise. */
 	void hdsSetRotorModel(int slot, int viteza_est_mgrade, int viteza_vest_mgrade);
 	void hdsSetRotorArc(int slot, int vest_zecimi, int est_zecimi);
 	int hdsRotorTinereMs(int slot);
 	int hdsRotireLa18V(int slot);
-/* HDSatelit (lib/dvb/hdsrotire.h): transponderele satelitilor motorului, pentru paza probei de semnal dinaintea
-   comenzii (geamanul pe alt satelit). hdsSetRotorTransponders: "orbital polarizare frecventa_khz rata;..." (gol = nu se
-   stiu: fara proba); hdsRotorTransponders: cate sunt puse pe slot, -1 = nepuse. */
+/* HDSatelit (lib/dvb/hdsrotire.h): motor satellite transponders, for signal probe guard before command (twin
+   on another satellite). hdsSetRotorTransponders: "orbital polarization frecventa_khz rate;..." (empty = unknown:
+   no probe); hdsRotorTransponders: how many are set on slot, -1 = not set. */
 	void hdsSetRotorTransponders(int slot, const char *lista);
 	int hdsRotorTransponders(int slot);
 #ifndef SWIG
-	/* chemata de frontend.cpp la HDS_ROTIRE_GATA: randul din urma motorului */
+	/* called by frontend.cpp at HDS_ROTIRE_GATA: motor movement finished */
 	void hdsRotireGata(int slot, const hdsurma::Acordare *acordare);
 #endif
 #ifndef SWIG
-	/* chemata de frontend.cpp la HDS_PROBA_SEMNAL (faza = hdsrotire::PROBA_*): randul din urma motorului */
+	/* called by frontend.cpp at HDS_PROBA_SEMNAL (phase = hdsrotire::PROBA_*): motor movement finished */
 	void hdsProbaSemnal(int slot, int faza, const hdsurma::Acordare *acordare);
 #endif
 };

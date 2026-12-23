@@ -11,6 +11,7 @@ HDS_MONTARI_FUNDAL:vusolo4k = "1"
 HDS_MONTARI_FUNDAL:vuuno4k = "1"
 HDS_MONTARI_FUNDAL:vuultimo4k = "1"
 HDS_MONTARI_FUNDAL:gbtrio4k = "1"
+HDS_MONTARI_FUNDAL:gbtrio4kpro = "1"
 SRC_URI:append = " ${@'file://hds-mountall' if d.getVar('HDS_MONTARI_FUNDAL') == '1' else ''}"
 PR:append = "${@'.hds35' if d.getVar('HDS_MONTARI_FUNDAL') == '1' else ''}"
 PACKAGE_ARCH:vuduo4k = "${MACHINE_ARCH}"
@@ -21,6 +22,7 @@ PACKAGE_ARCH:vusolo4k = "${MACHINE_ARCH}"
 PACKAGE_ARCH:vuuno4k = "${MACHINE_ARCH}"
 PACKAGE_ARCH:vuultimo4k = "${MACHINE_ARCH}"
 PACKAGE_ARCH:gbtrio4k = "${MACHINE_ARCH}"
+PACKAGE_ARCH:gbtrio4kpro = "${MACHINE_ARCH}"
 
 do_install:append() {
     if [ "${HDS_MONTARI_FUNDAL}" = 1 ]; then

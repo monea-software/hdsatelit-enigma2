@@ -2,34 +2,34 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsRadioAnaliza.py: nivelurile sunetului unui post de radio, din fluxul lui, pe orice format de sunet.
+# HdsRadioAnaliza.py: sound levels of a radio station, from its stream, on any sound format.
 #
-# Fluxul audio al postului se citeste in paralel cu decodorul, din demultiplexor, cu acelasi fel de filtru ca cititorul
-# de RDS al nucleului (eDVBPESReader din lib/dvb/demux.cpp): /dev/dvb/adapterA/demuxD deschis O_RDWR,
-# DMX_SET_BUFFER_SIZE 64 KB, DMX_SET_PES_FILTER cu DMX_IN_FRONTEND, DMX_OUT_TAP, DMX_PES_OTHER si
-# DMX_IMMEDIATE_START, DMX_STOP si close la oprire. Citirea e intr-un fir separat (poll cu 0,5 s, os.read), deci
-# firul enigma2 nu asteapta niciodata dupa demultiplexor. Sunetul auzit nu se atinge, iar fluxul e acelasi si cand
-# iesirea trimite AC-3 / DTS neschimbat spre bara de sunet, deci barele merg si atunci.
+# The station's audio stream is read in parallel with the decoder, from the demultiplexer, with the same kind of filter as
+# the kernel's RDS reader (eDVBPESReader from lib/dvb/demux.cpp): /dev/dvb/adapterA/demuxD open O_RDWR,
+# DMX_SET_BUFFER_SIZE 64 KB, DMX_SET_PES_FILTER with DMX_IN_FRONTEND, DMX_OUT_TAP, DMX_PES_OTHER and
+# DMX_IMMEDIATE_START, DMX_STOP and close on stop. Reading is in a separate thread (poll with 0,5 s, os.read), so
+# the enigma2 thread never waits for the demultiplexer. The heard sound is not touched, and the stream is the same
+# even when the output sends unchanged AC-3 / DTS to the soundbar, so bars work then too.
 #
-# Din PES se scoate fluxul elementar (stream id 0xC0-0xDF si 0xBD). Felul sunetului se afla din el (trei cadre la rand
-# de acelasi fel), iar barele se fac din datele fiecarui format, fara decodarea sunetului:
-# - MPEG-1/2 Layer II si Layer I (aici, in Python): factorii de scala ai celor 32 de subbenzi, adica varful semnalului
-#   din banda, in trepte de 2 dB (cam 250 de campuri de biti pe cadru). La 48 kHz o subbanda are 750 Hz;
-# - AAC (ADTS, LATM/LOAS; LC si miezul HE-AAC), AC-3, E-AC-3, DTS si PCM SMPTE 302M: in nucleu, eHdsSpectru
-#   (lib/dvb/hdsspectru.cpp): liniile spectrale AAC, exponentii AC-3 / E-AC-3, factorii de scala DTS, esantioanele PCM,
-#   adunate pe aceleasi 32 de benzi si aduse pe aceeasi scara ca la MP2. Aici se afla felul, se taie cadrele si se da
-#   nucleului cate un cadru, cel mult 32 pe secunda (la AAC fiecare al doilea, la AC-3 fiecare, la DTS fiecare al
-#   treilea); nucleul lucreaza fara GIL.
-# Pentru ecran si web rezultatul e acelasi pe orice format: (subbenzi, f0, f1), deci desenul nu stie de format.
+# From PES the elementary stream is extracted (stream id 0xC0-0xDF and 0xBD). The sound type is found from it (three consecutive
+# frames of the same type), and bars are made from each format's data, without sound decoding:
+# - MPEG-1/2 Layer II and Layer I (here, in Python): scale factors of the 32 subbands, i.e., signal peak in
+#   the band, in 2 dB steps (approx 250 bit fields per frame). At 48 kHz a subband is 750 Hz;
+# - AAC (ADTS, LATM/LOAS; LC and HE-AAC core), AC-3, E-AC-3, DTS and PCM SMPTE 302M: in kernel, eHdsSpectru
+#   (lib/dvb/hdsspectru.cpp): AAC spectral lines, AC-3 / E-AC-3 exponents, DTS scale factors, PCM samples, added on the
+#   same 32 bands and brought to the same scale as at MP2. Here the type is found, frames are cut and the kernel is
+#   given one frame, at most 32 per second (for AAC every second, for AC-3 every one, for DTS every third); the
+#   kernel works without GIL. For screen
+# and web the result is the same on any format: (subbands, f0, f1), so the drawing does not know about the format.
 #
-# Starea e cinstita: fara date in 3 secunde sau filtrul refuzat -> „fara-date”, cu motivul in cuvinte, o singura linie
-# in jurnal, fara reincercari in bucla. Un format cunoscut fara nucleu (imagine veche) sau cu cadre pe care nucleul nu
-# le poate citi -> „fara-bare”; un format necunoscut -> „necunoscut”. Firul nu arunca niciodata: orice greseala il
-# opreste cu starea „fara-date”.
+# The state is honest: no data in 3 seconds or filter refused -> "no-data", with the reason in words, a single
+# line in the log, without loop retries. A known format without kernel (old image) or with frames the kernel
+# cannot read -> "no-bars"; an unknown format -> "unknown". The thread never throws: any error stops it
+# with the "no-data" state.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare (eHdsSpectru se cauta la primul cadru care il cere); se poate proba
-# pe PC (probele dau un os si un fcntl falsi si pot da nucleul prin FABRICA_SPECTRU) si din fisier (SursaFisier), fara
-# demultiplexor.
+# The file imports nothing from enigma2 on load (eHdsSpectru is searched for at the first frame that requests it); it can be tested
+# on PC (tests provide a fake os and fcntl and can provide the kernel via FABRICA_SPECTRU) and from file (SursaFisier), without
+# a demuxer.
 
 import math
 import os
@@ -43,21 +43,21 @@ from collections import deque
 # ---------------------------------------------------------------- API-ul Linux DVB (linux/dvb/dmx.h)
 
 def _abi_ioctl():
-	"""Familia procesului, nu a nucleului (un proces pe 32 biti poate rula pe unul de 64)."""
+	"""Process family, not kernel (a 32-bit process can run on a 64-bit one)."""
 	try:
 		with open("/proc/self/exe", "rb") as f:
 			h = f.read(20)
 		if len(h) == 20 and h[:4] == b"\x7fELF" and h[4] in (1, 2) and h[5] in (1, 2):
 			masina = struct.unpack(("<" if h[5] == 1 else ">") + "H", h[18:20])[0]
-			# e_machine din linux/elf-em.h: SPARC, MIPS, SPARC32PLUS, PPC, PPC64, SPARCV9, Alpha.
+			# e_machine from linux/elf-em.h: SPARC, MIPS, SPARC32PLUS, PPC, PPC64, SPARCV9, Alpha.
 			return masina in (2, 8, 18, 20, 21, 43, 0x9026)
 	except (IOError, OSError):
 		pass
 	return platform.machine().lower().startswith(("mips", "ppc", "powerpc", "sparc", "alpha"))
 
 
-# Linux UAPI asm-generic/ioctl.h si exceptiile familiilor de mai sus. SPARC suprapune
-# bitul NONE cu al 14-lea bit de marime; constructorul nu trunchiaza campul de marime.
+# Linux UAPI asm-generic/ioctl.h and exceptions for the above families. SPARC overlaps
+# the NONE bit with the 14th size bit; constructor does not truncate the size field.
 _IOC_SIZEBITS, _IOC_DIRBITS, _IOC_NONE, _IOC_READ, _IOC_WRITE = (
 	(13, 3, 1, 2, 4) if _abi_ioctl() else (14, 2, 0, 2, 1))
 
@@ -66,8 +66,8 @@ def _IOC(directie, tip, nr, marime):
 	return (directie << (16 + _IOC_SIZEBITS)) | (marime << 16) | (ord(tip) << 8) | nr
 
 
-# struct dmx_pes_filter_params { __u16 pid; enum input; enum output; enum pes_type; __u32 flags; }: 20 de octeti,
-# cu doi octeti de aliniere dupa pid; ordinea octetilor e a masinii
+# struct dmx_pes_filter_params { __u16 pid; enum input; enum output; enum pes_type; __u32 flags; }: 20 bytes,
+# with two alignment bytes after pid; byte order is machine-native.
 PES_FILTRU = struct.Struct("=H2xIIII")
 DMX_START = _IOC(_IOC_NONE, "o", 41, 0)
 DMX_STOP = _IOC(_IOC_NONE, "o", 42, 0)
@@ -75,28 +75,28 @@ DMX_SET_PES_FILTER = _IOC(_IOC_WRITE, "o", 44, PES_FILTRU.size)
 DMX_SET_BUFFER_SIZE = _IOC(_IOC_NONE, "o", 45, 0)
 DMX_IN_FRONTEND = 0
 DMX_OUT_TAP = 1
-DMX_OUT_TSDEMUX_TAP = 3     # pachetele TS ale PID-ului (subtitrarile din vorbire, cand filtrul PES tace)
+DMX_OUT_TSDEMUX_TAP = 3     # TS packets of the PID (subtitles from speech, when PES filter is silent)
 DMX_PES_OTHER = 20
 DMX_IMMEDIATE_START = 4
 MARIME_TAMPON = 64 * 1024
 
 DEMUX = "/dev/dvb/adapter%d/demux%d"
 
-# ---------------------------------------------------------------- timpi si limite
+# ---------------------------------------------------------------- times and limits
 
-FARA_DATE_S = 3.0          # fara niciun octet atata timp: starea „fara-date”
+FARA_DATE_S = 3.0          # no bytes for this long: "no-data" status
 POLL_MS = 500
 CITIRE_MAX = 16384
-ES_MAX = 65536             # fluxul elementar nesincronizat nu creste peste atat
+ES_MAX = 65536             # unsynchronized elementary stream does not grow beyond this
 PES_MAX = 262144
-CADRE_TINUTE = 16          # ultimele cadre MP2 (cam 0,4 s la 48 kHz), pentru ferestrele cerute de ecran si de web
+CADRE_TINUTE = 16          # last MP2 frames (approx 0.4 s at 48 kHz), for windows requested by screen and web
 DEBIT_FEREASTRA_S = 2.0
-FACTOR_GOL = 63            # indicele factorului de scala pentru „nimic in banda”
-# banda de sus a postului: cea mai inalta subbanda cu date in ultimele BANDA_FEREASTRA_S secunde (codorul taie
-# frecventele inalte dupa debit: la 128-256 kbit/s pe la 15-17 kHz), numarata numai daca are date in cel putin
-# BANDA_PRAG din cadre (o subbanda atinsa rar ar lasa o bara aproape mereu goala). Urca in cel mult o secunda, coboara
-# numai dupa fereastra intreaga, ca barele sa nu se aseze altfel la fiecare pasaj linistit. Masurat pe muzica codata
-# MP2 la 256 kbit/s: cea mai inalta subbanda cu date e 19-23 din 27 (23 in 3% din cadre, 22 in 42%).
+FACTOR_GOL = 63            # scale factor index for "nothing in band" station
+# top band: highest subband with data in the last BANDA_FEREASTRA_S seconds (encoder cuts high frequencies
+# based on bitrate: at 128-256 kbit/s around 15-17 kHz), counted only if it has data in at least
+# BANDA_PRAG of frames (a rarely hit subband would leave a bar almost always empty). Rises in at most one second,
+# falls only after the full window, so bars don't jump on every quiet passage. Measured on MP2 music at
+# 256 kbit/s: highest subband with data is 19-23 out of 27 (23 in 3% of frames, 22 in 42%).
 BANDA_FEREASTRA_S = 10
 BANDA_PRAG = 0.1
 BANDA_MINIMA = 4
@@ -110,7 +110,7 @@ MODURI = ("stereo", "joint_stereo", "dual", "mono")
 
 
 def _biti_alocare(tabel):
-	"""Bitii campului de alocare pe fiecare subbanda, pentru tabelele B.2a-d din ISO 11172-3 si B.1 din 13818-3."""
+	"""Allocation field bits per subband, for tables B.2a-d from ISO 11172-3 and B.1 from 13818-3."""
 	if tabel in (0, 1):
 		return (4,) * 11 + (3,) * 12 + (2,) * ((27 if tabel == 0 else 30) - 23)
 	if tabel == 2:
@@ -124,7 +124,7 @@ BITI_ALOCARE = tuple(_biti_alocare(t) for t in range(5))
 
 
 def tabel_alocare(kbps, canale, frecventa, lsf):
-	"""Tabelul de alocare dupa debitul pe canal si esantionare (ca in ISO 11172-3, anexa B)."""
+	"""Allocation table based on channel bitrate and sampling (as in ISO 11172-3, annex B)."""
 	if lsf:
 		return 4
 	pe_canal = kbps // canale
@@ -138,8 +138,8 @@ def tabel_alocare(kbps, canale, frecventa, lsf):
 
 
 def antet_mp2(b, i):
-	"""Antetul cadrului MPEG-1/2 Layer II de la pozitia i: (lungime, kbps, frecventa, mod, extensie_mod, crc, lsf)
-	sau None."""
+	"""MPEG-1/2 Layer II frame header at position i: (length, kbps, frequency, mode, extensie_mod, crc, lsf)
+	or None."""
 	if i + 4 > len(b) or b[i] != 0xFF or (b[i + 1] & 0xE0) != 0xE0:
 		return None
 	v = (b[i + 1] >> 3) & 3
@@ -167,9 +167,9 @@ _ZERO = bytes(200)
 
 
 def factori_mp2(b, i, antet):
-	"""Factorii de scala ai cadrului: (subbenzi, [indicii canalului 0], [ai canalului 1 sau None]); pentru fiecare
-	subbanda cel mai mic indice din cadru (varful), FACTOR_GOL unde banda nu are nimic. None daca cadrul nu se poate
-	citi pana la capat (intrare stricata)."""
+	"""Frame scale factors: (subbands, [channel 0 indices], [channel 1 or None]); for each subband
+	the lowest index in the frame (peak), FACTOR_GOL where band has nothing. None if frame cannot be
+	read to the end (corrupt input)."""
 	lungime, kbps, frecv, mod, ext, crc, lsf = antet
 	canale = 1 if mod == 3 else 2
 	tabel = tabel_alocare(kbps, canale, frecv, lsf)
@@ -247,7 +247,7 @@ def factori_mp2(b, i, antet):
 
 
 def _banda_sus(factori):
-	"""Cea mai inalta subbanda cu date dintr-un cadru (subbenzi, f0, f1), sau -1 cand cadrul e gol (liniste)."""
+	"""Highest subband with data in a frame (subbands, f0, f1), or -1 when frame is empty (silence)."""
 	subbenzi, f0, f1 = factori
 	for sb in range(min(subbenzi, 32) - 1, -1, -1):
 		if f0[sb] < FACTOR_GOL or (f1 is not None and f1[sb] < FACTOR_GOL):
@@ -256,7 +256,7 @@ def _banda_sus(factori):
 
 
 def db_din_factor(indice):
-	"""Nivelul in dB (0 dB = plin) al unui indice de factor de scala: 2 * 2^(-i/3), deci 2,0 dB pe treapta."""
+	"""Level in dB (0 dB = full) of a scale factor index: 2 * 2^(-i/3), so 2.0 dB per step."""
 	if indice >= FACTOR_GOL:
 		return -120.0
 	return 6.02 - 2.0069 * indice
@@ -269,7 +269,7 @@ DEBITE_LSF_L1 = (0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 2
 
 
 def antet_mp1(b, i):
-	"""Antetul cadrului MPEG-1/2 Layer I: (lungime, kbps, frecventa, mod, extensie_mod, crc, lsf) sau None."""
+	"""MPEG-1/2 Layer I frame header: (length, kbps, frequency, mode, extensie_mod, crc, lsf) or None."""
 	if i + 4 > len(b) or b[i] != 0xFF or (b[i + 1] & 0xE0) != 0xE0:
 		return None
 	v = (b[i + 1] >> 3) & 3
@@ -287,7 +287,7 @@ def antet_mp1(b, i):
 
 
 def factori_mp1(b, i, antet):
-	"""Factorii de scala ai unui cadru Layer I (unul pe subbanda si canal): (32, f0, f1) ca factori_mp2, sau None."""
+	"""Layer I frame scale factors (one per subband and channel): (32, f0, f1) as factori_mp2, or None."""
 	lungime, kbps, frecv, mod, ext, crc, lsf = antet
 	canale = 1 if mod == 3 else 2
 	limita = (4 + ext * 4) if mod == 1 else 32
@@ -318,9 +318,9 @@ def factori_mp1(b, i, antet):
 	return (32, f[0], f[1] if canale == 2 else None)
 
 
-# ---------------------------------------------------------------- AC-3, E-AC-3, DTS, PCM 302M: antetele
+# ---------------------------------------------------------------- AC-3, E-AC-3, DTS, PCM 302M: headers
 
-# marimea cadrului AC-3 in cuvinte de 16 biti, pe frmsizecod // 2 si frecventa (48; 44,1; 32 kHz) (A/52, tabelul 5.18)
+# AC-3 frame size in 16-bit words, per frmsizecod // 2 and frequency (48; 44.1; 32 kHz) (A/52, table 5.18)
 _AC3_CUVINTE = ((64, 69, 96), (80, 87, 120), (96, 104, 144), (112, 121, 168), (128, 139, 192), (160, 174, 240),
 	(192, 208, 288), (224, 243, 336), (256, 278, 384), (320, 348, 480), (384, 417, 576), (448, 487, 672),
 	(512, 557, 768), (640, 696, 960), (768, 835, 1152), (896, 975, 1344), (1024, 1114, 1536), (1152, 1253, 1728),
@@ -331,8 +331,8 @@ _AC3_CANALE = (2, 1, 2, 3, 3, 4, 4, 5)
 
 
 def antet_ac3(b, i):
-	"""(lungime, kbps, frecventa, canale, lfe, bsid, acmod) pentru un cadru AC-3 (bsid <= 10), sau None. acmod 0 = doua
-	canale independente (1+1), nu stereo."""
+	"""(length, kbps, frequency, channels, lfe, bsid, acmod) for an AC-3 frame (bsid <= 10), or None. acmod 0 = two
+	independent channels (1+1), not stereo."""
 	if i + 8 > len(b) or b[i] != 0x0B or b[i + 1] != 0x77:
 		return None
 	fscod = b[i + 4] >> 6
@@ -344,7 +344,7 @@ def antet_ac3(b, i):
 	if fscod == 1:
 		lungime += 2 * (cod & 1)
 	acmod = b[i + 6] >> 5
-	# lfeon vine dupa campurile de amestec, a caror prezenta depinde de acmod
+	# lfeon comes after mixing fields, whose presence depends on acmod
 	poz = 3 + (2 if (acmod & 1) and acmod != 1 else 0) + (2 if acmod & 4 else 0) + (2 if acmod == 2 else 0)
 	lfe = (b[i + 6] >> (7 - poz)) & 1 if poz < 8 else (b[i + 7] >> (15 - poz)) & 1
 	frecv = _AC3_FRECVENTE[fscod] >> (bsid - 8 if bsid > 8 else 0)
@@ -356,8 +356,8 @@ _EAC3_BLOCURI = (1, 2, 3, 6)
 
 
 def antet_eac3(b, i):
-	"""(lungime, kbps, frecventa, canale, lfe, bsid, independent, blocuri, acmod) pentru un cadru E-AC-3 (bsid 11-16),
-	sau None. independent: programul 0 (al carui sunet da barele); cadrele dependente si ale altor programe se sar."""
+	"""(length, kbps, frequency, channels, lfe, bsid, independent, blocks, acmod) for an E-AC-3 frame (bsid 11-16), or
+	None. independent: program 0 (whose audio provides the bars); dependent frames and other programs are skipped."""
 	if i + 6 > len(b) or b[i] != 0x0B or b[i + 1] != 0x77:
 		return None
 	bsid = b[i + 5] >> 3
@@ -391,11 +391,11 @@ _DTS_DEBITE = (32, 56, 64, 96, 112, 128, 192, 224, 256, 320, 384, 448, 512, 576,
 
 
 def antet_dts(b, i):
-	"""(lungime, kbps, frecventa, canale, lfe, esantioane) pentru un cadru al nucleului DTS (big-endian, 16 biti), cu
-	extensia DTS-HD de dupa el inclusa in lungime cand exista, sau None."""
+	"""(length, kbps, frequency, channels, lfe, samples) for a DTS core frame (big-endian, 16-bit), with
+	DTS-HD extension included in length when present, or None."""
 	if i + 12 > len(b) or b[i:i + 4] != b"\x7f\xfe\x80\x01":
 		return None
-	if ((b[i + 4] >> 2) & 0x1F) != 31:          # esantioanele de la coada: mereu 32
+	if ((b[i + 4] >> 2) & 0x1F) != 31:          # samples at the end: always 32
 		return None
 	npcm = (((b[i + 4] & 1) << 6) | (b[i + 5] >> 2)) + 1
 	lungime = (((b[i + 5] & 3) << 12) | (b[i + 6] << 4) | (b[i + 7] >> 4)) + 1
@@ -407,7 +407,7 @@ def antet_dts(b, i):
 		return None
 	j = i + lungime
 	if j + 10 <= len(b) and b[j:j + 4] == b"\x64\x58\x20\x25":
-		# DTS-HD: substream-ul de extensie (sincronizarea 0x64582025) sta dupa nucleu; se sare cu el
+		# DTS-HD: extension substream (sync 0x64582025) sits after core; skipped over
 		mare = (b[j + 5] >> 5) & 1
 		if mare:
 			ext = ((((b[j + 6] & 0x01) << 19) | (b[j + 7] << 11) | (b[j + 8] << 3) | (b[j + 9] >> 5)) & 0xFFFFF) + 1
@@ -419,7 +419,7 @@ def antet_dts(b, i):
 
 
 def antet_s302m(b, i):
-	"""(lungime, kbps, 48000, canale, biti) pentru un pachet PCM SMPTE 302M (antetul AES3 de 4 octeti), sau None."""
+	"""(length, kbps, 48000, channels, bits) for a PCM SMPTE 302M packet (4-byte AES3 header), or None."""
 	if i + 4 > len(b):
 		return None
 	marime = (b[i] << 8) | b[i + 1]
@@ -433,16 +433,16 @@ def antet_s302m(b, i):
 	return (marime + 4, 48000 * canale * biti // 1000, 48000, canale, biti)
 
 
-# ---------------------------------------------------------------- AAC: antetele ADTS si LATM/LOAS
+# ---------------------------------------------------------------- AAC: ADTS and LATM/LOAS headers
 
 FRECVENTE_AAC = (96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350)
 
 
 def antet_adts(b, i):
-	"""(lungime, frecventa, canale, profil) sau None."""
+	"""(length, frequency, channels, profile) or None."""
 	if i + 7 > len(b) or b[i] != 0xFF or (b[i + 1] & 0xF6) != 0xF0:
 		return None
-	profil = (b[i + 2] >> 6) + 1          # tipul obiectului audio: 1 principal, 2 LC, 3 SSR
+	profil = (b[i + 2] >> 6) + 1          # audio object type: 1 main, 2 LC, 3 SSR
 	idx = (b[i + 2] >> 2) & 15
 	if idx >= len(FRECVENTE_AAC):
 		return None
@@ -454,7 +454,7 @@ def antet_adts(b, i):
 
 
 class _Biti(object):
-	"""Citire de biti pentru LATM (drum rar; nu trebuie sa fie rapid)."""
+	"""Bit reading for LATM (rare path; doesn't need to be fast)."""
 
 	def __init__(self, b, i, sfarsit):
 		self.b = b
@@ -473,7 +473,7 @@ class _Biti(object):
 
 
 def _asc(r):
-	"""AudioSpecificConfig: (tip obiect, frecventa, canale)."""
+	"""AudioSpecificConfig: (object type, frequency, channels)."""
 	tip = r.ia(5)
 	if tip == 31:
 		tip = 32 + r.ia(6)
@@ -495,8 +495,8 @@ def _latm_valoare(r):
 
 
 def antet_loas(b, i):
-	"""(lungime, config) pentru un cadru LOAS (sincronizare 0x2B7); config = (tip obiect, frecventa, canale) cand cadrul
-	poarta StreamMuxConfig, altfel None. None daca nu e cadru LOAS."""
+	"""(length, config) for a LOAS frame (sync 0x2B7); config = (object type, frequency, channels) when frame
+	carries StreamMuxConfig, else None. None if not a LOAS frame."""
 	if i + 3 > len(b) or b[i] != 0x56 or (b[i + 1] & 0xE0) != 0xE0:
 		return None
 	lungime = 3 + (((b[i + 1] & 0x1F) << 8) | b[i + 2])
@@ -509,15 +509,15 @@ def antet_loas(b, i):
 
 
 def config_loas(b, i, lungime):
-	"""(config, biti): configuratia AAC din StreamMuxConfig-ul cadrului LOAS de la i si cati biti de la inceputul
-	incarcaturii o cuprind; (None, 0) fara configuratie in cadru sau cand nu se poate citi."""
+	"""(config, bits): AAC configuration from the LOAS frame's StreamMuxConfig at i and how many bits from the
+	payload start it covers; (None, 0) without configuration in frame or when unreadable."""
 	try:
 		r = _Biti(b, i + 3, i + lungime)
-		if r.ia(1):                             # useSameStreamMux = 1: fara StreamMuxConfig
+		if r.ia(1):                             # useSameStreamMux = 1: no StreamMuxConfig
 			return (None, 0)
 		versiune = r.ia(1)
 		if versiune:
-			if r.ia(1):                         # audioMuxVersionA: nu se foloseste in DVB
+			if r.ia(1):                         # audioMuxVersionA: not used in DVB
 				return (None, 0)
 			_latm_valoare(r)                    # taraBufferFullness
 		r.ia(1)                                 # allStreamsSameTimeFraming
@@ -534,16 +534,16 @@ def config_loas(b, i, lungime):
 
 PROFILURI_AAC = {1: "AAC Main", 2: "AAC", 3: "AAC SSR", 4: "AAC LTP", 5: "HE-AAC", 29: "HE-AAC v2"}
 
-# ---------------------------------------------------------------- din PES in fluxul elementar
+# ---------------------------------------------------------------- from PES to elementary stream
 
 
 class Pes(object):
-	"""Reface pachetele PES din bucatile citite din demultiplexor si da mai departe partea de sunet (fluxul
-	elementar)."""
+	"""Reconstructs PES packets from chunks read from demuxer and passes on the audio part (elementary
+	stream)."""
 
 	def __init__(self):
 		self.tampon = bytearray()
-		# pachete audio private (0xBD) la rand al caror inceput e un antet PCM 302M cu marimea pachetului
+		# private audio packets (0xBD) in a row whose start is a PCM 302M header with packet size
 		self.s302m = 0
 
 	def _nota_302m(self, sid, pachet, inceput):
@@ -556,7 +556,7 @@ class Pes(object):
 		self.s302m = 0
 
 	def adauga(self, date):
-		"""-> fluxul elementar (bytes) scos din pachetele PES complete de pana acum."""
+		"""-> elementary stream (bytes) extracted from complete PES packets so far."""
 		t = self.tampon
 		t += date
 		iesire = bytearray()
@@ -574,7 +574,7 @@ class Pes(object):
 			lung = (t[4] << 8) | t[5]
 			audio = 0xC0 <= sid <= 0xDF or sid == 0xBD
 			if lung == 0:
-				# PES fara lungime (numai la video): pana la urmatorul inceput
+				# PES without length (video only): until the next start
 				j = t.find(b"\x00\x00\x01", 6)
 				if j < 0:
 					if len(t) > PES_MAX:
@@ -596,22 +596,22 @@ class Pes(object):
 		return bytes(iesire)
 
 
-# ---------------------------------------------------------------- nucleul pentru formatele fara factori de scala
+# ---------------------------------------------------------------- core for formats without scale factors
 
-# felul -> numarul lui la eHdsSpectru.cadru (lib/dvb/hdsspectru.h)
+# type -> its number in eHdsSpectru.frame (lib/dvb/hdsspectru.h)
 FEL_NUCLEU = {"adts": 1, "loas": 2, "ac3": 3, "eac3": 4, "dts": 5, "s302m": 6}
-CADRE_PE_SECUNDA_MAX = 32.0      # cate cadre pe secunda primeste nucleul, cel mult (ecranul deseneaza 20 pe secunda)
-INFO_NUCLEU_LA = 50              # dupa atatea cadre date nucleului se citesc din nou esantionarea si canalele lui
-RELE_PANA_LA_FARA_BARE = 24      # cadre refuzate de nucleu la rand, fara niciunul bun: „fara-bare”
+CADRE_PE_SECUNDA_MAX = 32.0      # maximum frames per second received by the kernel (the screen draws 20 per second)
+INFO_NUCLEU_LA = 50              # after this many frames given to the kernel, its sampling and channels are read again
+RELE_PANA_LA_FARA_BARE = 24      # frames rejected by the kernel in a row, with none good: "no-bars"
 
-# Pentru probe: o functie care intoarce un obiect cu cadru(fel, bytes) si info(), ca eHdsSpectru. None: se cauta
-# eHdsSpectru in enigma, o singura data.
+# For testing: a function that returns an object with frame(type, bytes) and info(), like eHdsSpectru. None: eHdsSpectru
+# is searched in enigma, only once.
 FABRICA_SPECTRU = None
 _spectru_cautat = [False, None]
 
 
 def fabrica_spectru():
-	"""Constructorul nucleului (eHdsSpectru), sau None cand imaginea nu il are (enigma2 vechi, PC)."""
+	"""The kernel constructor (eHdsSpectru), or None when the image does not have it (old enigma2, PC)."""
 	if FABRICA_SPECTRU is not None:
 		return FABRICA_SPECTRU
 	if not _spectru_cautat[0]:
@@ -625,7 +625,7 @@ def fabrica_spectru():
 
 
 def lungime_loas(b, i):
-	"""Lungimea unui cadru LOAS (numai antetul de 3 octeti), sau 0."""
+	"""The length of a LOAS frame (3-byte header only), or 0."""
 	if i + 3 > len(b) or b[i] != 0x56 or (b[i + 1] & 0xE0) != 0xE0:
 		return 0
 	lungime = 3 + (((b[i + 1] & 0x1F) << 8) | b[i + 2])
@@ -634,49 +634,49 @@ def lungime_loas(b, i):
 
 CODEC_TEXT = {"ac3": "AC-3", "eac3": "E-AC-3", "dts": "DTS", "s302m": "PCM"}
 
-# ---------------------------------------------------------------- recunoasterea felului si citirea cadrelor
+# ---------------------------------------------------------------- type recognition and frame reading
 
 
 class Flux(object):
-	"""Fluxul elementar: gaseste felul, citeste cadrele si tine ce afla. Fara fire; il hraneste Analizor."""
+	"""Elementary stream: finds the type, reads frames, and keeps what it finds. No threads; fed by Analyzer."""
 
 	def __init__(self, ceas=time.time):
 		self.ceas = ceas
 		self.es = bytearray()
-		self.fel = None              # „mp2”, „mp1”, „adts”, „loas”, „ac3”, „eac3”, „dts”, „s302m” cand e sigur
+		self.fel = None              # "mp2", "mp1", "adts", "loas", "ac3", "eac3", "dts", "s302m" when certain
 		self.info = {}
-		self.cadre = deque(maxlen=CADRE_TINUTE)   # (timp, subbenzi, f0, f1), din orice format
-		self.octeti = deque()        # (timp, octeti) pentru debitul masurat
+		self.cadre = deque(maxlen=CADRE_TINUTE)   # (time, subbands, f0, f1), from any format
+		self.octeti = deque()        # (time, bytes) for measured bitrate
 		self.numar_cadre = 0
 		self.cadre_rele = 0
 		self.octeti_primiti = 0
-		# [secunda, [cate cadre au avut subbanda k ca cea mai inalta cu date, pentru k = 0..31]]
+		# [second, [how many frames had subband k as the highest with data, for k = 0..31]]
 		self.benzi_sus = deque(maxlen=BANDA_FEREASTRA_S + 2)
-		self._banda_gata = (None, -1)                          # (secunda, banda de sus) calculata ultima data
+		self._banda_gata = (None, -1)                          # (second, top band) calculated last
 		self.lacat = threading.Lock()
-		# nucleul (formatele fara factori de scala)
+		# kernel (formats without scale factors)
 		self.nucleu = None
 		self._nucleu_cautat = False
-		self._pas = 1                # se da nucleului fiecare al `_pas`-lea cadru
+		self._pas = 1                # every `_pas`-th frame is given to the core
 		self._pana_la_nucleu = 0
 		self._date_nucleului = 0
 		self.nucleu_bune = 0
 		self.nucleu_rele_la_rand = 0
 		self._info_la = 0
-		self._config_loas = None     # (bitii configuratiei LOAS, masca ultimului octet, configuratia citita din ei)
-		# recunoasterea: pozitiile dinainte au fost cercetate la bucata de dinainte si nu incep niciun cadru, deci
-		# cautarea continua de aici (pe un sunet necunoscut costul ramane pe octetii noi, nu pe tot tamponul); inceputurile
-		# taiate de capatul datelor se incearca din nou cand vin octetii lor
+		self._config_loas = None     # (LOAS config bits, last byte mask, config read from them) recognition:
+		# previous positions were checked in the previous chunk and do not start any frame, so the search
+		# continues from here (on unknown audio the cost remains on new bytes, not the whole buffer); starts cut
+		# off by the end of data are retried when their bytes arrive
 		self._reluare = 0
 		self._taiate = []
-		# durata sunetului din cadrele citite (pentru debitul nominal al unui fisier de proba)
+		# audio duration from read frames (for the nominal bitrate of a test file)
 		self.durata_cadre = 0.0
 		self.octeti_cadre = 0
-		# pachete PES la rand care arata ca PCM 302M (Pes.s302m); 302M nu are sincronizare, deci numai atunci se
-		# incearca
+		# PES packets in a row that look like PCM 302M (Pes.s302m); 302M has no sync, so it is only attempted
+		# then
 		self.pachete_302m = 0
 
-	# ---- recunoasterea
+	# ---- recognition
 
 	def _lungime(self, fel, b, i):
 		if fel == "mp2":
@@ -698,20 +698,20 @@ class Flux(object):
 		return a[0] if a else 0
 
 	_FELURI = {0xFF: ("mp2", "mp1", "adts"), 0x56: ("loas",), 0x0B: ("ac3", "eac3"), 0x7F: ("dts",)}
-	# cati octeti cere antetul fiecarui fel (antet_*): cu mai putini, cadrul nu e stricat, ci taiat de capatul datelor
+	# how many bytes the header of each type requires (header_*): with fewer, the frame is not corrupted, but cut off by the end of data
 	_ANTET_MIN = {"mp2": 4, "mp1": 4, "adts": 7, "loas": 3, "ac3": 8, "eac3": 6, "dts": 12, "s302m": 4}
-	# primii doi octeti ai unui cadru posibil: 0xFF / 0x56 cu 111xxxxx dupa ei, 0x0B 0x77, 0x7F 0xFE (cautat in C, nu
-	# octet cu octet in Python)
+	# first two bytes of a possible frame: 0xFF / 0x56 with 111xxxxx after them, 0x0B 0x77, 0x7F 0xFE (searched in C, not
+	# byte by byte in Python)
 	_SINCRONIZARE = re.compile(b"[\xff\x56][\xe0-\xff]|\x0b\x77|\x7f\xfe")
 
 	def _recunoaste(self):
-		"""Cauta trei cadre la rand de acelasi fel; -> True daca felul e sigur (si fluxul incepe cu un cadru).
-		PCM 302M nu are sincronizare: se incearca numai la inceputul unui pachet (inceputul fluxului adunat).
-		Un inceput care pare bun dar e taiat de capatul datelor nu opreste cautarea: daca mai departe sunt trei cadre
-		intregi, castiga ele; altfel se asteapta restul de la primul inceput taiat. Nimic nu se cerceteaza de doua ori:
-		cautarea continua de unde a ramas la bucata de dinainte (self._reluare), iar inceputurile taiate de atunci
-		(self._taiate) se incearca din nou cu octetii noi; ce e inaintea lor si a locului de reluare se lasa. Pe un sunet
-		necunoscut costul pe bucata ramane pe octetii ei."""
+		"""Search for three frames in a row of the same type; -> True if the type is certain (and the stream starts
+		with a frame). PCM 302M has no sync: it is only attempted at the start of a packet (start of the gathered
+		stream). A start that looks good but is cut off by the end of data does not stop the search: if there are three
+		full frames further on, they win; otherwise, the rest is awaited from the first cut start. Nothing is checked
+		twice: the search continues from where it left off in the previous chunk (self._resume), and starts cut off
+		from then (self._cut) are retried with new bytes; what is before them and the resume point is left. On unknown
+		audio, the cost per chunk remains on its bytes."""
 		b = self.es
 		n = len(b)
 		taiate = []
@@ -741,7 +741,7 @@ class Flux(object):
 		while i + 4 <= n:
 			m = cauta(b, i)
 			if m is None:
-				i = max(i, n - 1)       # ultimul octet poate incepe un cadru cu octetii care vin
+				i = max(i, n - 1)       # the last byte may start a frame with incoming bytes
 				break
 			i = m.start()
 			if i + 4 > n:
@@ -756,7 +756,7 @@ class Flux(object):
 			if taiat:
 				taiate.append(i)
 			i += 1
-		# se pastreaza numai de la primul inceput taiat (sau de la locul de reluare)
+		# kept only from the first cut start (or from the resume point)
 		k = min(taiate[0] if taiate else i, i, n)
 		if k:
 			del b[:k]
@@ -765,9 +765,9 @@ class Flux(object):
 		return False
 
 	def _incearca(self, fel, b, i, n):
-		"""Trei cadre de felul `fel` de la i: felul se tine minte, fluxul incepe de la i si -> True; cadre bune pana la
-		capatul datelor (poate, cu restul): False; altfel None. Un antet caruia ii lipsesc octeti la capatul datelor e
-		„taiat” (False), nu stricat: se incearca din nou cu octetii care vin."""
+		"""Three frames of type `fel` from i: type is remembered, stream starts from i and -> True; good frames
+		until end of data (maybe, with remainder): False; otherwise None. A header missing bytes at the end of
+		data is "cut" (False), not corrupted: retry with incoming bytes."""
 		h = self._ANTET_MIN.get(fel, 4)
 		if i + h > n:
 			return False
@@ -792,14 +792,14 @@ class Flux(object):
 		self._taiate = []
 		return True
 
-	# ---- cadrele
+	# ---- frames
 
 	def adauga(self, es):
 		acum = self.ceas()
 		if es:
 			self.octeti_primiti += len(es)
 			self.es += es
-		# dupa o pierdere a sincronizarii se cauta din nou in ce a ramas (de cel mult cateva ori pe bucata)
+		# after a sync loss, it searches again in what remains (at most a few times per chunk)
 		for _incercare in range(8):
 			if self.fel is None and not self._recunoaste():
 				return
@@ -807,7 +807,7 @@ class Flux(object):
 				return
 
 	def _cadrele(self, acum):
-		"""Citeste cadrele intregi de la inceputul fluxului. -> True daca sincronizarea s-a pierdut pe drum."""
+		"""Reads full frames from the start of the stream. -> True if sync was lost along the way."""
 		b = self.es
 		i = 0
 		n = len(b)
@@ -828,8 +828,8 @@ class Flux(object):
 				self._nota_mpeg(a, acum, fel)
 				i += a[0]
 			else:
-				# antetul intreg inainte de citire: cateva octeti lipsa la capatul bucatii nu sunt o pierdere a
-				# sincronizarii (AC-3 cere 8, DTS 12)
+				# full header before reading: a few missing bytes at the end of the chunk are not a sync
+				# loss (AC-3 requires 8, DTS 12)
 				if i + self._ANTET_MIN.get(fel, 4) > n:
 					break
 				lung = self._lungime(fel, b, i)
@@ -838,7 +838,7 @@ class Flux(object):
 					return True
 				if i + lung > n:
 					break
-				# DTS: extensia DTS-HD de dupa nucleu intra in lungime numai cand antetul ei e in tampon
+				# DTS: the DTS-HD extension after the kernel enters the length only when its header is in the buffer
 				if fel == "dts" and i + lung + 10 > n:
 					break
 				self._cadru_nucleu(fel, b, i, lung, acum)
@@ -851,8 +851,8 @@ class Flux(object):
 		return False
 
 	def _pierdut(self, i):
-		"""Sincronizarea s-a pierdut (octeti lipsa sau stricati): se cauta din nou felul de la pozitia i. La PCM 302M
-		(fara sincronizare) se asteapta inceputul pachetului urmator."""
+		"""Sync lost (missing or corrupted bytes): the type is searched again from position i. For PCM
+		302M (no sync), it waits for the next packet start."""
 		if self.fel == "s302m":
 			del self.es[:]
 		else:
@@ -863,7 +863,7 @@ class Flux(object):
 		self.cadre_rele += 1
 
 	def _nota_nivele(self, acum, f):
-		"""Nivelele unui cadru (subbenzi, f0, f1), din orice format."""
+		"""Levels of a frame (subbands, f0, f1), from any format."""
 		with self.lacat:
 			self.cadre.append((acum, f[0], f[1], f[2]))
 		self.nota_banda(_banda_sus(f), acum)
@@ -874,8 +874,8 @@ class Flux(object):
 			self.octeti.popleft()
 
 	def debit_masurat(self):
-		"""kbit/s din octetii cadrelor din ultimele 2 secunde, sau 0."""
-		copie = list(self.octeti)     # firul analizorului o schimba; list() o copiaza dintr-o bucata
+		"""kbit/s from the bytes of frames in the last 2 seconds, or 0."""
+		copie = list(self.octeti)     # the analyzer thread changes it; list() copies it from a chunk
 		if len(copie) < 2:
 			return 0
 		t0 = copie[0][0]
@@ -909,7 +909,7 @@ class Flux(object):
 			if frecv and not info.get("din_nucleu"):
 				info["esantionare"] = frecv
 			if tip == 29:
-				info["canale"] = 2              # stereo parametric: un canal in flux, doua la iesire
+				info["canale"] = 2              # parametric stereo: one channel in the stream, two at the output
 			elif canale and not info.get("din_nucleu"):
 				info["canale"] = canale
 		self._nota_debit(lungime, acum)
@@ -922,16 +922,16 @@ class Flux(object):
 	def _he_aac(self):
 		return bool(self.info.get("sbr")) or str(self.info.get("codec", "")).startswith("HE-AAC")
 
-	# ---- formatele date nucleului
+	# ---- formats given to the core
 
 	def _config_aac(self, fel, b, i, lung):
-		"""Configuratia AAC (tip, frecventa, canale) din antetul cadrului: ADTS direct; LOAS numai cand cadrul poarta
-		StreamMuxConfig. Encoderele o repeta in fiecare cadru: se citeste bit cu bit o data, apoi se recunoaste dupa
-		aceiasi biti de la inceputul cadrului (fara citirea lor)."""
+		"""AAC configuration (type, frequency, channels) from the frame header: ADTS directly; LOAS only when the frame
+		carries StreamMuxConfig. Encoders repeat it in every frame: it is read bit by bit once, then recognized by the
+		same bits at the start of the frame (without reading them)."""
 		if fel == "adts":
 			a = antet_adts(b, i)
 			return (a[3], a[1], a[2]) if a else None
-		if i + 4 > len(b) or b[i + 3] & 0x80:           # useSameStreamMux: nimic nou in cadru
+		if i + 4 > len(b) or b[i + 3] & 0x80:           # useSameStreamMux: nothing new in the frame
 			return None
 		tinut = self._config_loas
 		if tinut:
@@ -952,13 +952,13 @@ class Flux(object):
 		return config
 
 	def _cadru_nucleu(self, fel, b, i, lung, acum):
-		"""Un cadru AAC / AC-3 / E-AC-3 / DTS / PCM: informatiile din antet si, la fiecare al `_pas`-lea, nivelele din
-		nucleu."""
+		"""An AAC / AC-3 / E-AC-3 / DTS / PCM frame: header information and, every `_pas`-th, core
+		levels."""
 		sare = False
 		if fel in ("adts", "loas"):
 			config = self._config_aac(fel, b, i, lung)
 			self._nota_aac(lung, config, acum)
-			# cadrele AAC au 1024 de esantioane ale nucleului; cu SBR esantionarea auzita e dublul lui
+			# AAC frames have 1024 kernel samples; with SBR, the heard sampling is double that
 			cps = (self.info.get("esantionare") or 48000) / 1024.0
 			if self._he_aac():
 				cps /= 2.0
@@ -985,7 +985,7 @@ class Flux(object):
 			if not sare:
 				info = dict(self.info) if self.info.get("format") == fel else {"format": fel, "bare": False}
 				info.update({"codec": CODEC_TEXT[fel], "esantionare": frecv, "canale": canale, "lfe": bool(lfe)})
-				# AC-3 / E-AC-3 cu acmod 0: doua canale mono independente (1+1), scrise „două canale”, ca la MP2 dual
+				# AC-3 / E-AC-3 with acmod 0: two independent mono channels (1+1), written as "two channels", like MP2 dual
 				if fel in ("ac3", "eac3") and a[-1] == 0:
 					info["mod"] = "dual"
 				else:
@@ -1000,7 +1000,7 @@ class Flux(object):
 				self._nota_durata(lungime, esantioane, frecv)
 		if sare:
 			return
-		# plafonul e adevarat (rotunjire in sus): AAC 47 -> fiecare al doilea, AC-3 31 -> fiecare, DTS 94 -> al treilea
+		# the ceiling is true (rounding up): AAC 47 -> every second, AC-3 31 -> every, DTS 94 -> third
 		self._pas = max(1, int(math.ceil(cps / CADRE_PE_SECUNDA_MAX - 1e-9)))
 		self._pana_la_nucleu -= 1
 		if self._pana_la_nucleu > 0:
@@ -1040,7 +1040,7 @@ class Flux(object):
 		return self.nucleu
 
 	def _info_din_nucleu(self, fel, nucleu):
-		"""La AAC nucleul stie ce nu se vede in antet: SBR (HE-AAC), stereo parametric, esantionarea auzita."""
+		"""For AAC, the kernel knows what is not visible in the header: SBR (HE-AAC), parametric stereo, heard sampling."""
 		try:
 			d = nucleu.info()
 		except Exception:
@@ -1065,21 +1065,21 @@ class Flux(object):
 		self.info = info
 
 	def are_nucleu(self):
-		"""False cand un format care cere nucleul nu il are (imagine veche); True in rest."""
+		"""False when a format requiring the kernel does not have it (old image); True otherwise."""
 		if self.fel not in FEL_NUCLEU:
 			return True
 		return self._nucleu() is not None
 
 	def debit_nominal(self):
-		"""Octeti pe secunda din lungimea si durata cadrelor citite (pentru fisierele de proba), sau 0."""
+		"""Bytes per second from the length and duration of read frames (for test files), or 0."""
 		if self.durata_cadre <= 0:
 			return 0
 		return int(self.octeti_cadre / self.durata_cadre)
 
-	# ---- ce citesc ecranul si web-ul
+	# ---- what the screen and web read
 
 	def nota_banda(self, sus, acum):
-		"""Cea mai inalta subbanda cu date a unui cadru (-1: cadru gol), numarata pe secunda."""
+		"""Highest subband with data of a frame (-1: empty frame), counted per second."""
 		if sus < 0:
 			return
 		secunda = int(acum)
@@ -1089,8 +1089,8 @@ class Flux(object):
 			self.benzi_sus[-1][1][min(sus, 31)] += 1
 
 	def banda_sus(self, acum=None):
-		"""Cea mai inalta subbanda cu date in cel putin BANDA_PRAG din cadrele din ultimele BANDA_FEREASTRA_S secunde,
-		sau -1 daca nu se stie. Se calculeaza cel mult o data pe secunda (ecranul o cere la fiecare cadru)."""
+		"""Highest subband with data in at least BANDA_PRAG of the frames from the last BANDA_FEREASTRA_S seconds,
+		or -1 if unknown. Calculated at most once per second (the screen requests it every frame)."""
 		if acum is None:
 			acum = self.ceas()
 		secunda = int(acum)
@@ -1116,9 +1116,9 @@ class Flux(object):
 		return sus
 
 	def nivele(self, fereastra, acum=None):
-		"""(subbenzi, f0, f1) cu cel mai mic indice (varful) din cadrele din ultimele `fereastra` secunde; daca in
-		fereastra n-a venit niciun cadru, cel mai nou cadru. None fara cadre. `subbenzi` se opreste la banda de sus
-		a postului (banda_sus), ca barele sa se intinda numai pe frecventele pe care postul le transmite."""
+		"""(subbands, f0, f1) with the lowest index (peak) from frames in the last `fereastra` seconds; if
+		no frame arrived in the window, the newest frame. None without frames. `subbenzi` stops at the
+		station's top band (banda_sus), so bars stretch only on frequencies the station transmits."""
 		if acum is None:
 			acum = self.ceas()
 		with self.lacat:
@@ -1149,13 +1149,13 @@ class Flux(object):
 			return acum - self.cadre[-1][0]
 
 
-# ---------------------------------------------------------------- sursele de date
+# ---------------------------------------------------------------- data sources
 
 
 class AnalizorOnline(object):
-	"""Acelasi contract ca Analizor, peste copia pasiva a serviciului GStreamer deja redat.
-	Nu deschide alta conexiune, demultiplexor sau decodor si nu asteapta un fir. Nucleul expira
-	spectrul cand nu mai vin mostre; oprirea nu poate lasa barele postului vechi pe cel nou."""
+	"""Same contract as Analyzer, over the passive copy of the GStreamer service already playing. Does
+	not open another connection, demuxer, or decoder and does not wait for a thread. The kernel expires the
+	spectrum when no more samples arrive; stopping cannot leave the old station's bars on the new one."""
 
 	def __init__(self, service, citeste=None, ceas=time.monotonic):
 		if citeste is None:
@@ -1169,7 +1169,7 @@ class AnalizorOnline(object):
 		self._stare = STARE_ASTEAPTA
 		self._nivele = None
 		self._oprit = False
-		self._fir = None  # contractul de succesiune al analizorului DVB; online nu creeaza fir Python
+		self._fir = None  # DVB analyzer succession contract; online does not create a Python thread
 		self._ultima = None
 
 	def porneste(self, inainte=None):
@@ -1230,7 +1230,7 @@ class AnalizorOnline(object):
 
 
 class SursaDemux(object):
-	"""Filtrul PES pe PID-ul audio, pe unul din demultiplexoarele date (in ordine)."""
+	"""PES filter on the audio PID, on one of the given demuxers (in order)."""
 
 	def __init__(self, pid, cai, os_mod=os, fcntl_mod=None, select_mod=None, iesire=DMX_OUT_TAP):
 		self.pid = pid
@@ -1252,7 +1252,7 @@ class SursaDemux(object):
 			self.select = select
 
 	def deschide(self, cale):
-		"""-> None daca filtrul merge, altfel motivul (text tehnic scurt, pentru jurnal)."""
+		"""-> None if the filter is running, otherwise the reason (short technical text, for log)."""
 		self._module()
 		self.inchide()
 		try:
@@ -1263,7 +1263,7 @@ class SursaDemux(object):
 			try:
 				self.fcntl.ioctl(fd, DMX_SET_BUFFER_SIZE, MARIME_TAMPON)
 			except (OSError, IOError):
-				pass            # ca in nucleu: tamponul implicit ramane, filtrul merge si asa
+				pass            # like in the kernel: the default buffer remains, the filter works anyway
 			self.fcntl.ioctl(fd, DMX_SET_PES_FILTER,
 				PES_FILTRU.pack(self.pid, DMX_IN_FRONTEND, self.iesire, DMX_PES_OTHER, DMX_IMMEDIATE_START))
 		except (OSError, IOError) as e:
@@ -1279,7 +1279,7 @@ class SursaDemux(object):
 		return None
 
 	def citeste(self, ms):
-		"""-> octetii sositi (poate b"") in cel mult `ms` milisecunde."""
+		"""-> bytes arrived (possibly b"") in at most `ms` milliseconds."""
 		if self.fd < 0:
 			return b""
 		gata = self.poll.poll(ms)
@@ -1288,7 +1288,7 @@ class SursaDemux(object):
 		try:
 			return self.os.read(self.fd, CITIRE_MAX)
 		except (OSError, IOError) as e:
-			if getattr(e, "errno", None) in (11, 4, 75):   # EAGAIN, EINTR, EOVERFLOW (tampon depasit: se continua)
+			if getattr(e, "errno", None) in (11, 4, 75):   # EAGAIN, EINTR, EOVERFLOW (buffer overflow: continuing)
 				return b""
 			raise
 
@@ -1306,23 +1306,23 @@ class SursaDemux(object):
 		self.poll = None
 
 
-# ---------------------------------------------------------------- fluxul releului local (DAB+ / DVB-T2 din satelit)
+# ---------------------------------------------------------------- local relay stream (DAB+ / DVB-T2 from satellite)
 
-CONECTARE_S = 2.0          # conectarea la releul local
-ANTET_S = 8.0              # raspunsul releului: el asteapta pana la 6 s sa apara postul in ansamblu
+CONECTARE_S = 2.0          # connecting to the local relay
+ANTET_S = 8.0              # relay response: it waits up to 6 s for the station to appear in the ensemble
 ANTET_MAX = 4096
-CITIRE_HTTP = 65536        # un program DVB-T2 vine in TS-ul intreg al PLP-ului (zeci de Mbit/s): bucati mari
-RECONECTARI_MAX = 5        # releul inchide conexiunea cat postul merge (repornit, client lent): cereri noi, cel mult
-RECONECTARE_PAUZA_S = 2.0  # ... atatea, la atata timp una de alta
-RECONECTARI_UITATE_S = 30.0  # fluxul merge atat dupa o cerere noua: numaratoarea o ia de la capat (ascultari lungi)
+CITIRE_HTTP = 65536        # a DVB-T2 program comes in the entire TS of the PLP (tens of Mbit/s): large chunks
+RECONECTARI_MAX = 5        # the relay closes the connection while the station is running (restarted, slow client): new requests, at most
+RECONECTARE_PAUZA_S = 2.0  # ... that many, at that time from each other
+RECONECTARI_UITATE_S = 30.0  # the stream runs that long after a new request: the count starts over (long listens)
 TS_PACHET = 188
 _SINCRON = b"\x47"
 
 
 def adresa_releu(cale):
-	"""Calea unei referinte (campul 11, cu %3a) -> (gazda, port, drum) daca e un flux al releului local DAB+ / DVB-T2
-	(http://127.0.0.1:<port>/dab/... sau /t2/...) ori al radioului DAB+ prin USB (/dab-rtl/..., a doua conexiune la aceeasi sesiune, fara alta
-	deschidere a stickului), altfel None. Numai adrese locale: barele nu cer nimic din retea."""
+	"""Path of a reference (field 11, with %3a) -> (host, port, path) if it is a local DAB+ / DVB-T2 relay stream
+	(http://127.0.0.1:<port>/dab/... or /t2/...) or DAB+ radio via USB (/dab-rtl/..., second connection to the same session, without opening the stick
+	again), otherwise None. Local addresses only: bars do not request anything from the network."""
 	try:
 		text = cale.decode("utf-8", "replace") if isinstance(cale, bytes) else ("%s" % cale)
 	except Exception:
@@ -1344,24 +1344,34 @@ def adresa_releu(cale):
 
 
 class FiltruTs(object):
-	"""Pachetele TS ale unui PID (sau ale primului PID cu sunet, cand pid e None), din bucati oarecare de flux (fara
-	granite de pachet), lipite ca din DMX_OUT_TAP: sarcina fiecarui pachet, de la PES-ul intai.
+	"""TS packets of a PID (or of the first PID with audio, when pid is None), from arbitrary stream chunks (no
+	packet boundaries), pasted as from DMX_OUT_TAP: payload of each packet, from the first PES.
 
-	Cautarea e in C, nu pachet cu pachet in Python: octetii 1 si 2 ai tuturor pachetelor aliniate se iau prin feliere
-	cu pas 188, iar in octetul 2 se cauta (bytes.find) numai locurile cu octetul de jos al PID-ului. In Python intra
-	doar pachetele gasite (pista audio: cateva sute pe secunda), si la DVB-T2, unde TS-ul PLP-ului are zeci de Mbit/s.
-	Sincronizarea (0x47 la fiecare 188 de octeti) se verifica la fiecare bucata, tot prin feliere; pierduta, se cauta
-	din nou."""
+	The search is in C, not packet by packet in Python: bytes 1 and 2 of all aligned packets are taken by slicing
+	with step 188, and in byte 2 only places with the low byte of the PID are searched (bytes.find). Only
+	found packets enter Python (audio track: a few hundred per second), and at DVB-T2, where the PLP TS has tens
+	of Mbit/s. Sync (0x47 every 188 bytes) is verified at every chunk, also by slicing; if lost, it searches
+	again."""
 
-	def __init__(self, pid=None):
+	def __init__(self, pid=None, de_la_pes=False):
 		self.pid = pid if pid is not None and 0 <= pid < 0x1FFF else None
+		self.precedent = None
+		self.salt = False
 		self._rest = b""
-		self.pachete = 0           # pachete ale PID-ului date mai departe
+		# SUB1812B: with de_la_pes the payload is passed only from a packet that starts a PES (payload_unit_start), and again
+		# from the next such packet after a continuity counter jump. A stream joined in the middle of a PES (the image's
+		# 8001 stream, AC-3 on 1:0:19:2775:409) otherwise gives the PES splitter a false 00 00 01 with a huge length.
+		self.de_la_pes = de_la_pes
+		self._in_pes = False
+		self._cc = None
+		self.salturi = 0           # continuity counter jumps seen (de_la_pes)
+		self.pachete = 0           # PID packets passed on
+		self.codate = 0            # SUB1812B: PID packets still scrambled (transport_scrambling_control set), not passed on
 		self.resincronizari = 0
 		self.octeti = 0
 
 	def _sincron(self, date, inceput):
-		"""Primul loc >= inceput de unde 0x47 se repeta la 188 de octeti de trei ori (sau pana la capat), sau -1."""
+		"""First location >= start where 0x47 repeats every 188 bytes three times (or until the end), or -1."""
 		i = date.find(_SINCRON, inceput)
 		while i >= 0:
 			bun = True
@@ -1373,12 +1383,12 @@ class FiltruTs(object):
 			if bun and i + TS_PACHET <= len(date):
 				return i
 			if bun:
-				return -1          # prea putine date dupa el: se asteapta bucata urmatoare
+				return -1          # too little data after it: the next chunk is awaited
 			i = date.find(_SINCRON, i + 1)
 		return -1
 
 	def _aliniate(self, date):
-		"""-> (inceputul primului pachet aliniat, numarul pachetelor intregi), cu sincronizarea verificata."""
+		"""-> (start of the first aligned packet, number of full packets), with sync verified."""
 		i = 0
 		while True:
 			if date[i:i + 1] != _SINCRON:
@@ -1392,7 +1402,7 @@ class FiltruTs(object):
 			sinc = date[i:i + n * TS_PACHET:TS_PACHET]
 			if sinc == _SINCRON * n:
 				return i, n
-			# primul pachet fara 0x47: pana la el totul e bun, de acolo se cauta din nou
+			# first packet without 0x47: everything before it is good, from there it searches again
 			rau = next(k for k in range(n) if sinc[k:k + 1] != _SINCRON)
 			if rau:
 				return i, rau
@@ -1402,7 +1412,7 @@ class FiltruTs(object):
 			self.resincronizari += 1
 
 	def _alege_pid(self, date, i, n):
-		"""Fara PID dat: primul pachet cu inceput de PES audio (MPEG 0xC0-0xDF sau privat cu sunet)."""
+		"""No PID given: first packet with audio PES start (MPEG 0xC0-0xDF or private with audio)."""
 		for k in range(n):
 			p = date[i + k * TS_PACHET:i + (k + 1) * TS_PACHET]
 			if not p[1] & 0x40:
@@ -1417,8 +1427,9 @@ class FiltruTs(object):
 				return ((p[1] & 0x1F) << 8) | p[2]
 		return None
 
-	def adauga(self, bucata):
-		"""Bucata de flux -> octetii pachetelor PID-ului (poate b"")."""
+	def adauga(self, bucata, continuitate=False):
+		"""Extract one PID, optionally reporting speech discontinuities per read."""
+		self.salt = False
 		if not bucata:
 			return b""
 		self.octeti += len(bucata)
@@ -1437,7 +1448,7 @@ class FiltruTs(object):
 			if self.pid is None:
 				self.pid = self._alege_pid(date, i, n)
 			if self.pid is not None:
-				self._scoate(date, i, n, iesire)
+				self._scoate(date, i, n, iesire, continuitate)
 			i += n * TS_PACHET
 		return bytes(iesire)
 
@@ -1447,7 +1458,25 @@ class FiltruTs(object):
 		j, n = self._aliniate(date[i:])
 		return (j + i if j >= 0 else -1), n
 
-	def _scoate(self, date, i, n, iesire):
+	def _audio_continuu(self, p, iesire):
+		# Speech needs a fresh PES boundary after loss. Drop even the prefix
+		# of this read: the caller will invalidate its partial audio window.
+		afc = (p[3] >> 4) & 3
+		invalid = (p[1] & 0x80 or p[3] & 0xc0 or not afc or
+			(afc == 2 and p[4] != 183) or (afc == 3 and p[4] > 182))
+		if not invalid and p == self.precedent:
+			return False
+		if (invalid or (afc & 2 and p[4] and p[5] & 0x80) or
+			(afc & 1 and self.precedent is not None and (p[3] - self.precedent[3]) % 16 != 1)):
+			self.precedent = None
+			self.salt = True
+			iesire.clear()
+		if invalid or not afc & 1 or (self.precedent is None and not p[1] & 0x40):
+			return False
+		self.precedent = p
+		return True
+
+	def _scoate(self, date, i, n, iesire, continuitate):
 		sus, jos = self.pid >> 8, self.pid & 0xFF
 		sfarsit = i + n * TS_PACHET
 		octet1 = date[i + 1:sfarsit:TS_PACHET]
@@ -1456,10 +1485,31 @@ class FiltruTs(object):
 		k = octet2.find(cauta)
 		while k >= 0:
 			b1 = octet1[k]
-			# TEI (pachet stricat) se sare; PID-ul intreg trebuie sa se potriveasca
-			if not b1 & 0x80 and b1 & 0x1F == sus:
+			# A transport error on the selected PID also breaks speech continuity.
+			if b1 & 0x1F == sus and (continuitate or not b1 & 0x80):
 				p = date[i + k * TS_PACHET:i + (k + 1) * TS_PACHET]
+				if p[3] & 0xC0:
+					# a scrambled payload is no PES: counted (the speech reader tells a missing key), never passed on
+					self.codate += 1
+					if continuitate:
+						self._audio_continuu(p, iesire)     # the break is reported to the speech reader
+					k = octet2.find(cauta, k + 1)
+					continue
+				if continuitate and not self._audio_continuu(p, iesire):
+					k = octet2.find(cauta, k + 1)
+					continue
 				afc = (p[3] >> 4) & 3
+				if self.de_la_pes and afc & 1:
+					cc = p[3] & 0x0F
+					if self._cc is not None and cc != (self._cc + 1) & 0x0F and cc != self._cc:
+						self._in_pes = False
+						self.salturi += 1
+					self._cc = cc
+					if p[1] & 0x40:
+						self._in_pes = True
+					if not self._in_pes:
+						k = octet2.find(cauta, k + 1)
+						continue
 				o = 4
 				if afc & 2:
 					o += 1 + p[4]
@@ -1470,7 +1520,7 @@ class FiltruTs(object):
 
 
 class _AsteptareSelect(object):
-	"""poll(ms) pe un singur soclu cu select.select, unde modulul select nu are poll."""
+	"""poll(ms) on a single socket with select.select, where the select module has no poll."""
 
 	def __init__(self, select_mod, sock):
 		self.select = select_mod
@@ -1482,17 +1532,17 @@ class _AsteptareSelect(object):
 
 
 class SursaHttp(object):
-	"""Fluxul postului cerut a doua oara de la releul local DAB+ / DVB-T2 (aceeasi cale ca playerul), pentru barele
-	unui post care nu vine din demultiplexorul tunerului: la tipul 1 cu sursa http (eHdsFluxHttp) sunetul trece prin
-	demultiplexorul redarii, unde un filtru DMX_IN_FRONTEND nu primeste nimic.
+	"""Stream of the station requested a second time from the local DAB+ / DVB-T2 relay (same path as player), for
+	bars of a station not coming from the tuner demuxer: at type 1 with http source (eHdsFluxHttp) the audio passes
+	through the playback demuxer, where a DMX_IN_FRONTEND filter receives nothing.
 
-	Releul da fiecarui client aceleasi bucati (un singur decodor DAB+ / un singur TS pe post, coada fixa pe client, cel
-	care nu citeste destul e deconectat singur), deci al doilea client nu atinge redarea si nu acordeaza nimic: tunerul
-	il tine controlorul (EDI) sau sesiunea 8001 a releului. Conexiunea se inchide la oprirea analizorului (cel mult
-	POLL_MS); fara clienti releul isi opreste sursa singur, iar la plecarea de pe post controlorul il opreste oricum.
+	The relay gives each client the same chunks (a single DAB+ decoder / a single TS per station, fixed queue per client, the one
+	that doesn't read enough is disconnected itself), so the second client does not touch playback and tunes nothing: the tuner
+	is held by the controller (EDI) or the relay's 8001 session. The connection closes when the analyzer stops (at most
+	POLL_MS); without clients, the relay stops its source itself, and upon leaving the station, the controller stops it anyway.
 
-	Raspunsul: TS (video/MP2T sau octetul 0x47) -> pachetele PID-ului audio (FiltruTs); sunet fara TS (LOAS / MP2 pe
-	4097, audio/aac sau audio/mpeg) -> impachetat in PES ca din demultiplexor (pes_din_es)."""
+	Response: TS (video/MP2T or byte 0x47) -> audio PID packets (FiltruTs); sound without TS (LOAS / MP2 on
+	4097, audio/aac or audio/mpeg) -> packed in PES as from demuxer (pes_din_es)."""
 
 	def __init__(self, cale_ref, pid=None, socket_mod=None, select_mod=None, ceas=time.time):
 		self.adresa = adresa_releu(cale_ref)
@@ -1504,8 +1554,9 @@ class SursaHttp(object):
 		self.sock = None
 		self.poll = None
 		self.fd = -1
-		self.fel = None             # "ts" sau "es"
+		self.fel = None             # "ts" or "es"
 		self.filtru = None
+		self.de_la_pes = False      # SUB1812B: FiltruTs(de_la_pes) for a stream joined in the middle (the 8001 stream)
 		self._prima = b""
 		self._oprire = None
 		self.inchis_de_releu = False
@@ -1514,7 +1565,7 @@ class SursaHttp(object):
 		self.reconectari = 0
 
 	def leaga_oprirea(self, eveniment):
-		"""Evenimentul de oprire al analizorului: asteptarea raspunsului se intrerupe la el."""
+		"""Analyzer stop event: waiting for the response is interrupted by it."""
 		self._oprire = eveniment
 
 	def _module(self):
@@ -1529,7 +1580,7 @@ class SursaHttp(object):
 		return self._oprire is not None and self._oprire.is_set()
 
 	def deschide(self, cale=None):
-		"""-> None daca releul trimite fluxul, altfel motivul (text tehnic scurt, pentru jurnal)."""
+		"""-> None if the relay sends the stream, otherwise the reason (short technical text, for log)."""
 		self._module()
 		self.inchide()
 		if self.adresa is None:
@@ -1552,14 +1603,14 @@ class SursaHttp(object):
 			self.poll = self.select.poll()
 			self.poll.register(self.fd, self.select.POLLIN | getattr(self.select, "POLLPRI", 0))
 		else:
-			self.poll = _AsteptareSelect(self.select, s)     # PC fara poll (probele de pe Windows)
+			self.poll = _AsteptareSelect(self.select, s)     # PC without poll (tests on Windows)
 		motiv = self._antet(drum)
 		if motiv:
 			self.inchide()
 		return motiv
 
 	def _antet(self, drum):
-		"""Citeste antetul raspunsului (cel mult ANTET_S, intrerupt de oprire). -> None sau motivul."""
+		"""Read response header (at most ANTET_S, interrupted by stop). -> None or reason."""
 		primit = b""
 		termen = self.ceas() + ANTET_S
 		while b"\r\n\r\n" not in primit:
@@ -1595,7 +1646,7 @@ class SursaHttp(object):
 		elif tip.startswith("audio/"):
 			self.fel = "es"
 		else:
-			self.fel = None          # se afla din primii octeti
+			self.fel = None          # found from the first bytes
 		self._prima = corp
 		return None
 
@@ -1605,16 +1656,16 @@ class SursaHttp(object):
 		return self.fel
 
 	def _reconecteaza(self):
-		"""Releul a inchis conexiunea cat postul merge inca (releul repornit de controlor, client lent aruncat): cel mult
-		RECONECTARI_MAX cereri noi, la RECONECTARE_PAUZA_S una de alta. Un releu oprit de tot (plecarea de pe post) refuza
-		conectarea pe loc, iar analizorul se opreste oricum odata cu postul. -> True daca fluxul vine din nou."""
+		"""Relay closed connection while station is still running (relay restarted by controller, slow client dropped): at
+		most RECONECTARI_MAX new requests, RECONECTARE_PAUZA_S apart. A relay turned off completely (leaving station) refuses
+		connection on the spot, and the analyzer stops anyway with the station. -> True if stream comes again."""
 		acum = self.ceas()
 		if (not self.inchis_de_releu or self.reconectari >= RECONECTARI_MAX or self._oprit()
 				or acum - self._inchis_la < RECONECTARE_PAUZA_S):
 			return False
 		self.reconectari += 1
 		if self.filtru is not None and self.filtru.pid is not None:
-			self.pid = self.filtru.pid           # PID-ul gasit in flux ramane
+			self.pid = self.filtru.pid           # The PID found in the stream remains
 		self.filtru = None
 		if self.deschide() is None:
 			self.inchis_de_releu = False
@@ -1624,7 +1675,7 @@ class SursaHttp(object):
 		return False
 
 	def citeste(self, ms):
-		"""-> pachetele PES ale sunetului sosite (poate b"") in cel mult `ms` milisecunde."""
+		"""-> audio PES packets arrived (possibly b"") in at most `ms` milliseconds."""
 		if self.sock is None and not self._reconecteaza():
 			return b""
 		date, self._prima = self._prima, b""
@@ -1636,25 +1687,25 @@ class SursaHttp(object):
 					raise
 				b = None
 			if b == b"":
-				# releul a inchis (repornit, client lent aruncat, post oprit): analizorul spune „datele s-au oprit”,
-				# iar citirile urmatoare cer fluxul din nou (_reconecteaza)
+				# relay closed (restarted, slow client thrown, station stopped): the analyzer says "data stopped", and
+				# subsequent reads request the stream again (_reconnect)
 				self.inchis_de_releu = True
 				self._inchis_la = self.ceas()
 				self.inchide()
 			elif b:
 				date += b
 				if self.reconectari and self.ceas() - self._reconectat_la >= RECONECTARI_UITATE_S:
-					self.reconectari = 0         # fluxul merge de mult dupa ultima cerere noua: alte opriri au iar voie
+					self.reconectari = 0         # the stream has been running for a long time after the last new request: other stops are allowed again
 		if not date:
 			return b""
 		fel = self._fel_din_date(date)
 		if fel is None:
-			self._prima = date        # prea putin ca sa se stie felul: se pastreaza pentru citirea urmatoare
+			self._prima = date        # too little to know the type: kept for the next read
 			return b""
 		if fel == "es":
 			return pes_din_es(date)
 		if self.filtru is None:
-			self.filtru = FiltruTs(self.pid)
+			self.filtru = FiltruTs(self.pid, de_la_pes=self.de_la_pes)
 		return self.filtru.adauga(date)
 
 	def inchide(self):
@@ -1669,8 +1720,8 @@ class SursaHttp(object):
 
 
 def _sunet_privat(p, o):
-	"""Un PES privat (0xBD) care incepe cu sunet: AC-3 / E-AC-3, DTS sau un antet PCM 302M a carui marime e chiar
-	marimea pachetului (teletextul si subtitrarile nu trec de nicio proba)."""
+	"""A private PES (0xBD) that starts with audio: AC-3 / E-AC-3, DTS or a PCM 302M header whose size is
+	exactly the packet size (teletext and subtitles do not pass any test)."""
 	if len(p) < o + 13 or p[o + 3] != 0xBD:
 		return False
 	inceput = o + 9 + p[o + 8]
@@ -1684,11 +1735,11 @@ def _sunet_privat(p, o):
 
 
 def pes_din_ts(date, pid=None):
-	"""Pachetele PES ale unui PID dintr-un flux de transport (188 de octeti pe pachet), lipite, ca din DMX_OUT_TAP.
-	Fara pid: primul PID care poarta PES audio MPEG (stream id 0xC0-0xDF), altfel primul cu sunet privat (0xBD:
-	AC-3, E-AC-3, DTS, PCM 302M). -> (pid, octeti)."""
+	"""PES packets of a PID from a transport stream (188 bytes per packet), pasted, as from DMX_OUT_TAP. Without
+	pid: first PID carrying MPEG audio PES (stream id 0xC0-0xDF), otherwise first with private audio (0xBD:
+	AC-3, E-AC-3, DTS, PCM 302M). -> (pid, bytes)."""
 	bucati = {}
-	candidati = []               # (pid, e MPEG) in ordinea aparitiei
+	candidati = []               # (pid, e MPEG) in order of appearance
 	for i in range(0, len(date) - 187, 188):
 		p = date[i:i + 188]
 		if p[0] != 0x47:
@@ -1713,7 +1764,7 @@ def pes_din_ts(date, pid=None):
 
 
 def pes_din_es(es, marime=2024):
-	"""Un flux elementar (MP2, ADTS) impachetat in pachete PES audio (stream id 0xC0), ca din demultiplexor."""
+	"""An elementary stream (MP2, ADTS) packed in audio PES packets (stream id 0xC0), as from demuxer."""
 	iesire = bytearray()
 	for i in range(0, len(es), marime):
 		bucata = es[i:i + marime]
@@ -1722,8 +1773,8 @@ def pes_din_es(es, marime=2024):
 
 
 class SursaFisier(object):
-	"""Fluxul unui post din fisier (TS sau PES), dat in bucati la viteza sunetului, in bucla. Pentru probele din
-	emulator si de pe PC, unde nu exista demultiplexor."""
+	"""Stream of a station from a file (TS or PES), given in chunks at audio speed, in a loop. For tests from
+	the emulator and on PC, where no demuxer exists."""
 
 	def __init__(self, cale, pid=None, octeti_pe_secunda=None, bucla=True, ceas=time.time, dormi=time.sleep):
 		self.cale = cale
@@ -1748,7 +1799,7 @@ class SursaFisier(object):
 		elif brut[:3] == b"\x00\x00\x01":
 			self.date = brut
 		else:
-			self.date = pes_din_es(brut)      # fisier .mp2 / .aac: fluxul elementar, fara PES
+			self.date = pes_din_es(brut)      # .mp2 / .aac file: elementary stream, without PES
 		if not self.date:
 			return "%s: nu are sunet" % self.cale
 		if not self.ops:
@@ -1759,12 +1810,12 @@ class SursaFisier(object):
 		return None
 
 	def _debit_estimat(self):
-		"""Octetii pe secunda ai fisierului, din lungimea si durata primelor cadre (orice format), plus antetele PES."""
+		"""Bytes per second of the file, from the length and duration of the first frames (any format), plus PES headers."""
 		pes = Pes()
 		es = pes.adauga(self.date[:400000])
 		fl = Flux(ceas=lambda: 0.0)
 		fl.pachete_302m = pes.s302m
-		fl._nucleu_cautat = True        # numai lungimile; nucleul nu trebuie aici
+		fl._nucleu_cautat = True        # lengths only; the kernel is not needed here
 		fl.adauga(es)
 		ops = fl.debit_nominal()
 		if ops:
@@ -1794,15 +1845,15 @@ class SursaFisier(object):
 		self.fd = -1
 
 
-# ---------------------------------------------------------------- analizorul (firul)
+# ---------------------------------------------------------------- analyzer (thread)
 
 STARE_OPRIT = "oprit"
 STARE_ASTEAPTA = "asteapta"
-STARE_BARE = "bare"                 # barele merg (orice format)
-STARE_FARA_BARE = "fara-bare"       # format cunoscut, dar fara nivele (imagine fara nucleu, cadre refuzate)
+STARE_BARE = "bare"                 # bars are running (any format)
+STARE_FARA_BARE = "fara-bare"       # known format, but without levels (image without kernel, rejected frames)
 STARE_ALTUL = "necunoscut"
 STARE_FARA_DATE = "fara-date"
-# numele vechi (ecranul, web-ul si probele de dinainte)
+# the old name (screen, web, and previous tests)
 STARE_MP2 = STARE_BARE
 STARE_AAC = STARE_FARA_BARE
 
@@ -1812,7 +1863,7 @@ def _jurnal(text):
 
 
 class Analizor(object):
-	"""Un fir care citeste sursa si hraneste Flux. start() si opreste() se cheama de pe firul enigma2 si nu asteapta."""
+	"""A thread that reads the source and feeds Flux. start() and stop() are called from the enigma2 thread and do not wait."""
 
 	def __init__(self, sursa, ceas=time.time, jurnal=_jurnal, fir=True):
 		self.sursa = sursa
@@ -1829,11 +1880,11 @@ class Analizor(object):
 		self.pornit_la = None
 		leaga = getattr(sursa, "leaga_oprirea", None)
 		if leaga is not None:
-			leaga(self._opreste)     # sursa care asteapta un raspuns (releul) se opreste odata cu analizorul
+			leaga(self._opreste)     # source waiting for a response (relay) stops with the analyzer
 
 	def porneste(self, inainte=None):
-		"""Porneste firul. `inainte`: analizorul de dinainte (firul nou il asteapta sa se inchida, ca pe PID-ul audio sa
-		nu fie doua filtre ale noastre deodata)."""
+		"""Start thread. `inainte`: previous analyzer (new thread waits for it to close, so there aren't two of
+		our filters on the audio PID at once)."""
 		self.stare = STARE_ASTEAPTA
 		self.pornit_la = self.ceas()
 		self._inainte = inainte
@@ -1871,7 +1922,7 @@ class Analizor(object):
 				self.stare = STARE_OPRIT
 
 	def _stare(self, stare, motiv="", nota=""):
-		"""`nota` (felul sunetului) intra numai in jurnal; `motiv` ajunge si in descriere()."""
+		"""`nota` (sound type) enters only the log; `motiv` also reaches description()."""
 		if stare != self.stare or motiv != self.motiv:
 			self.stare = stare
 			self.motiv = motiv
@@ -1879,14 +1930,14 @@ class Analizor(object):
 			self.jurnal("analizor: %s%s" % (stare, (" (%s)" % text) if text else ""))
 
 	def bucla(self):
-		"""Deschide pe rand caile sursei; fara date in FARA_DATE_S pe toate: starea „fara-date”, fara reincercari."""
+		"""Open source paths one by one; without data in FARA_DATE_S on all: "no-data" state, no retries."""
 		cai = getattr(self.sursa, "cai", None) or [None]
 		motive = []
 		for cale in cai:
 			if self._opreste.is_set():
 				return
 			if self.stare == STARE_FARA_DATE:
-				self._stare(STARE_ASTEAPTA)     # calea de dinainte n-a dat sunet; se incearca urmatoarea
+				self._stare(STARE_ASTEAPTA)     # the previous path gave no audio; the next one is attempted
 			motiv = self.sursa.deschide(cale) if cale is not None else self.sursa.deschide()
 			if motiv:
 				motive.append(motiv)
@@ -1902,13 +1953,13 @@ class Analizor(object):
 			self._stare(STARE_FARA_DATE, "; ".join(motive))
 
 	def _citeste_pana_la_oprire(self):
-		"""-> True daca a venit sunet (si s-a citit pana la oprire), False daca in FARA_DATE_S n-a venit niciun octet
-		de sunet. Octetii care nu sunt de sunet (PES video, alt serviciu cu acelasi PID) nu tin firul in asteptare:
-		dupa FARA_DATE_S fara sunet starea e „fara-date” si calea se lasa. Cand poll() raspunde fara date (POLLERR,
-		EAGAIN), o pauza scurta tine firul departe de procesor."""
+		"""-> True if sound arrived (and read until stop), False if no sound byte arrived in FARA_DATE_S. Non-sound
+		bytes (video PES, other service with same PID) do not keep the thread waiting: after FARA_DATE_S without
+		sound the state is "no-data" and the path is dropped. When poll() responds without data (POLLERR, EAGAIN), a
+		short pause keeps the thread away from the processor."""
 		inceput = self.ceas()
-		primit = False               # au venit octeti de sunet (flux elementar)
-		bruti = False                # au venit octeti pe filtru
+		primit = False               # audio bytes arrived (elementary stream)
+		bruti = False                # bytes arrived on filter
 		ultim = inceput
 		pauza = POLL_MS / 5000.0
 		while not self._opreste.is_set():
@@ -1934,7 +1985,7 @@ class Analizor(object):
 		return True
 
 	def hraneste(self, date):
-		"""Bucatile citite -> PES -> flux elementar -> cadre; starea dupa ce s-a aflat."""
+		"""Read chunks -> PES -> elementary stream -> frames; state after it was found."""
 		es = self.pes.adauga(date)
 		fl = self.flux
 		fl.pachete_302m = self.pes.s302m
@@ -1949,10 +2000,10 @@ class Analizor(object):
 					>= RELE_PANA_LA_FARA_BARE):
 				self._stare(STARE_FARA_BARE, nota=info.get("codec", fel))
 		elif fel is None and not fl.numar_cadre and fl.octeti_primiti > (262144 if fl.pachete_302m else 32768):
-			# pachetele PCM 302M au pana la ~20 KB, iar recunoasterea cere trei
+			# PCM 302M packets have up to ~20 KB, and recognition requires three
 			self._stare(STARE_ALTUL)
 
-	# ---- pentru ecran si web (de pe firul enigma2)
+	# ---- for screen and web (from enigma2 thread)
 
 	def nivele(self, fereastra=0.06):
 		if self.stare != STARE_BARE:
@@ -1960,7 +2011,7 @@ class Analizor(object):
 		return self.flux.nivele(fereastra)
 
 	def descriere(self):
-		"""Starea si datele sunetului, ca dictionar simplu (pentru ecran si pentru web)."""
+		"""Audio state and data, as a simple dictionary (for screen and web)."""
 		d = dict(self.flux.info)
 		d["stare"] = self.stare
 		d["motiv"] = self.motiv

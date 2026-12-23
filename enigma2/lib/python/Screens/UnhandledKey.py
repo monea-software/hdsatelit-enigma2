@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from enigma import ePoint, eSize
 from .Screen import Screen
 from Components.Label import Label
@@ -6,26 +6,26 @@ from Components.Pixmap import Pixmap
 
 
 class UnhandledKey(Screen):
-	"""Semnul aratat doua secunde cand tasta apasata nu face nimic pe ecranul de acum (InfoBarGenerics.InfoBarUnhandledKey);
-	nu ia focul (e un dialog al sesiunii, ca inainte)."""
+	"""Sign shown for two seconds when the pressed key does nothing on the current screen (InfoBarGenerics.InfoBarUnhandledKey); it does
+	not take focus (it is a session dialog, as before)."""
 
 	def __init__(self, session):
 		Screen.__init__(self, session)
 		self["UnhandledKeyPixmap"] = Pixmap()
-		# HDSatelit: in locul unui patrat fara explicatie, temele noastre scriu si de ce nu s-a intamplat nimic. Eticheta e chiar panoul (fundalul si colturile rotunjite din tema); o tema care n-o are (temele straine:
-		# numai poza) ramane cum era.
+		# HDSatelit: instead of a square without explanation, our themes also write why nothing happened. The label is the panel itself (the background and rounded corners from the theme); a theme that does not have it (foreign themes: only
+		# picture) remains as it was.
 		self["UnhandledKeyText"] = Label(_("Tastă nefolosită în acest ecran"))
 		self.onLayoutFinish.append(self.potrivesteLatimea)
 
 	def potrivesteLatimea(self):
-		"""Panoul cat textul din limba aleasa (de la 380 la 730 px la 1080p): eticheta se strange la textul ei cu tot cu
-		marginile (padding) si fereastra o data cu ea, iar marginea dreapta ramane unde a pus-o tema. Un text mai lung decat
-		eticheta din tema ramane in eticheta (nimic nu iese din ecran)."""
+		"""Panel as wide as the text in the chosen language (from 380 to 730 px at 1080p): the label shrinks to its text
+		including padding and the window with it, and the right margin remains where the theme placed it. Text longer than
+		the theme label remains in the label (nothing goes off-screen)."""
 		eticheta = self["UnhandledKeyText"]
 		if eticheta.instance is None or self.instance is None:
 			return
 		if eticheta.skinAttributes is None:
-			# tema n-are eticheta: nimic in plus fata de poza ei
+			# theme has no label: nothing extra besides its picture
 			eticheta.hide()
 			return
 		e = eticheta.instance

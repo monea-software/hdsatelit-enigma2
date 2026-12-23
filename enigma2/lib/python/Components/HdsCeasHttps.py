@@ -2,36 +2,36 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsCeasHttps.py: „ceasul receptorului e în urmă” la orice cerere HTTPS, nu numai la fonturi.
+# HdsCeasHttps.py: "receiver clock is behind" on any HTTPS request, not just for fonts.
 #
-# De ce: dupa un flash sau dupa o lunga oprire din priza receptorul porneste cu ora salvata (fake-hwclock), care poate fi
-# cu zile sau luni in urma, iar pana pune ora NTP sau un transponder certificatele site-urilor par „încă nevalabile”.
-# Pana la 0.2.5 numai fonturile spuneau ca de vina e ceasul; traducerea, listele DAB+ si DVB-T2, DVB-I, modelele OCR,
-# subtitrarile descarcate si pachetele dadeau o eroare de retea care il trimitea pe om sa verifice internetul.
+# Why: after a flash or a long power-off, the receiver starts with the saved time (fake-hwclock), which can be
+# days or months behind, and until it sets NTP time or a transponder, site certificates seem "still invalid".
+# Until 0.2.5 only fonts said the clock was to blame; translation, DAB+ and DVB-T2 lists, DVB-I, OCR models,
+# downloaded subtitles, and packages gave a network error that sent the user to check the internet.
 #
 # Ce face:
-#   1. felCertificat(eroare): ce spune eroarea despre certificat. Eroarea poate fi o exceptie (urllib, ssl, cu tot lantul
-#      ei: reason, __cause__, __context__, args) sau textul unui program (iesirea lui opkg). Codurile X509 din
-#      ssl.SSLCertVerificationError.verify_code au intaietate; altfel textul. NU_INCA („not yet valid”), EXPIRAT
-#      („has expired”), ALT (alt motiv stiut: nume gresit, emitent necunoscut, semnat de el insusi) sau NECUNOSCUT
-#      (verificarea a cazut, motivul nu se vede: opkg cu wget -q spune numai „wget returned 5”).
-#   2. judecaCeasul(): ora de acum fata de ce stie receptorul, cu aceleasi repere ca lib/dvb/dvbtime.cpp:
-#        IN_URMA    ora e inaintea limitei de jos: data construirii din /etc/image-version (minus o saptamana, ca in C++;
-#                   cel putin ORA_MINIMA_COD) sau ultima ora sigura salvata (minus o zi). Vadit gresita.
-#        IN_VIITOR  ora e dupa ORA_MAXIMA (2037, cat duce nucleul pe 32 de biti). Vadit gresita.
-#        NESIGUR    C++ spune ca ora nu e inca sigura (salvata, provizorie sau necunoscuta): exact cazul de dupa flash.
-#        None       ora e sigura (NTP, doua transpondere, RTC) sau nu se poate spune nimic.
-#   3. Ceasul e de vina numai asa: NU_INCA cu IN_URMA sau NESIGUR; EXPIRAT cu IN_VIITOR; NECUNOSCUT cu oricare dintre ele.
-#      ALT nu e niciodata ceasul. Cand ceasul nu e de vina, fiecare loc isi pastreaza mesajul lui obisnuit.
-#   4. Textul pentru om: ca ceasul e in urma (sau inainte, sau ora nu e sigura), ce ora arata si ce sa faca (Data si ora:
-#      „Sincronizează acum” sau un canal din satelit; ora nu se poate pune de mana in imagine). mesaj() e textul intreg,
-#      texte() il da in doua (cauza, ce faci) pentru paginile care le arata separat, scurt() e un singur rand.
-#   5. O resincronizare a orei prin Internet (HdsCeas, NTP), CEL MULT O DATA pe pornirea enigma2, numai cand sincronizarea
-#      e pornita (sursa „auto” sau „ntp”), nu ruleaza deja si HdsCeas a pornit-o (mytest.py). Cererea pleaca pe firul
-#      enigma2 (reactor.callFromThread din firele descarcarilor). Fara bucle: nicio descarcare nu se reia de aici.
-#   6. Verificarea certificatelor NU se atinge nicaieri: modulul doar citeste eroarea dupa ce verificarea a refuzat.
+#   1. felCertificat(error): what the error says about the certificate. The error can be an exception (urllib, ssl, with
+#      its whole chain: reason, __cause__, __context__, args) or program text (opkg output). X509 codes from
+#      ssl.SSLCertVerificationError.verify_code take precedence; otherwise the text. NU_INCA ("not yet valid"),
+#      EXPIRED ("has expired"), OTHER (other known reason: wrong name, unknown issuer, self-signed) or UNKNOWN
+#      (verification failed, reason not visible: opkg with wget -q only says "wget returned 5").
+#   2. judecaCeasul(): current time versus what the receiver knows, with the same benchmarks as lib/dvb/dvbtime.cpp:
+#        IN_URMA time is before the lower bound: build date from /etc/image-version (minus one week, as in C++; at least
+#                   ORA_MINIMA_COD) or the last saved safe time (minus one day). Obviously wrong. IN_VIITOR
+#        time is after ORA_MAXIMA (2037, as much as the kernel handles on 32 bits). Obviously
+#        wrong. UNSAFE C++ says the time is not yet safe (saved, provisional, or unknown): exactly the case after a
+#        flash. None time is safe (NTP, two transponders, RTC) or nothing can be said.
+#   3. The clock is at fault only like this: NU_INCA with IN_URMA or UNSAFE; EXPIRED with IN_VIITOR; UNKNOWN with any of
+#      them. OTHER is never the clock. When the clock is not at fault, each place keeps its usual message.
+#   4. Text for the user: that the clock is behind (or ahead, or time is not secure), what time it shows and what to do (Date
+#      and time: "Sync now" or a satellite channel; time cannot be set manually in the image). mesaj() is the full text,
+#      texte() gives it in two (cause, what to do) for pages that show them separately, scurt() is a single line.
+#   5. An Internet time resync (HdsCeas, NTP), AT MOST ONCE per enigma2 boot, only when sync is enabled (source
+#      "auto" or "ntp"), not already running and HdsCeas started it (mytest.py). Request leaves on the enigma2
+#      thread (reactor.callFromThread from download threads). No loops: no download resumes from here.
+#   6. Certificate verification is NOT touched anywhere: the module only reads the error after the verification has refused.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc direct.
+# The file does not import anything from enigma2 on load: PC tests use it directly.
 
 import calendar
 import re
@@ -46,39 +46,39 @@ except ImportError:
 	except ImportError:
 		_C = None
 
-# felul erorii de certificat
+# type of certificate error
 NU_INCA, EXPIRAT, ALT, NECUNOSCUT = "nu_inca", "expirat", "alt", "necunoscut"
-# ceasul
+# clock
 IN_URMA, IN_VIITOR, NESIGUR = "in_urma", "in_viitor", "nesigur"
 
 CALE_IMAGE_VERSION = "/etc/image-version"
-CALE_ORA_SIGURA = "/etc/hds-ora-sigura.data"   # aceeasi ca HdsCeas.CALE_ORA_SIGURA si HDS_ORA_SIGURA din dvbtime.cpp
+CALE_ORA_SIGURA = "/etc/hds-ora-sigura.data"   # same as HdsCeas.CALE_ORA_SIGURA and HDS_ORA_SIGURA from dvbtime.cpp
 
-# aceleasi repere ca lib/dvb/dvbtime.h
+# same benchmarks as lib/dvb/dvbtime.h
 MARJA_CONSTRUIRE_S = 7 * 86400
 ORA_MINIMA_COD = 1789776000      # 2026-09-19 00:00:00 UTC
 ORA_MAXIMA = 2145916799          # 2037-12-31 23:59:59 UTC
-# ultima ora sigura salvata: cu o zi de rabdare (C++ lasa 120 s), ca „vadit in urma” sa fie vadit
+# last saved secure time: with one day of patience (C++ leaves 120 s), so "obviously behind" is obvious
 MARJA_ORA_SIGURA_S = 86400
 
-# starile orei din C++ (ca HdsCeas): de la SIGURA_INTERNET in sus ora e sigura
+# C++ time states (like HdsCeas): from SIGURA_INTERNET upwards the time is safe
 SIGURA_INTERNET = 3
 
-# codurile X509_V_ERR din OpenSSL (ssl.SSLCertVerificationError.verify_code)
+# X509_V_ERR codes from OpenSSL (ssl.SSLCertVerificationError.verify_code)
 _COD_NU_INCA = (9, 11)           # CERT_NOT_YET_VALID, CRL_NOT_YET_VALID
 _COD_EXPIRAT = (10, 12)          # CERT_HAS_EXPIRED, CRL_HAS_EXPIRED
 
-# textele (mici), dupa ce s-a vazut ca e vorba de un certificat
+# texts (small), after it was seen that it is about a certificate
 _TEXT_NU_INCA = ("not yet valid", "not yet activated", "not_yet_valid")
 _TEXT_EXPIRAT = ("has expired", "cert_has_expired", "certificate expired")
 _TEXT_ALT = ("self signed", "self-signed", "unable to get local issuer", "unable to get issuer", "name mismatch",
 	"ip address mismatch", "doesn't match", "does not match", "not trusted", "unknown ca", "revoked",
 	"signature failure", "unsupported certificate purpose", "invalid ca", "path length")
 _TEXT_CERTIFICAT = ("certif",)
-# verificarea a cazut, fara motiv: wget (GNU) iese cu 5 la „SSL verification failure”; opkg cu wget -q spune numai atat
+# verification failed, no reason: wget (GNU) exits with 5 on "SSL verification failure"; opkg with wget -q says only that
 _RE_WGET_5 = re.compile(r"wget returned 5\b")
 
-_DIN_CEAS = object()             # stare implicita: se citeste din C++
+_DIN_CEAS = object()             # default state: read from C++
 
 
 def _(text):
@@ -93,10 +93,10 @@ def _jurnal(text):
 	print("[HdsCeasHttps] %s" % text)
 
 
-# ---------------------------------------------------------------- felul erorii
+# ---------------------------------------------------------------- error type
 
 def _lant(eroare):
-	"""Eroarea si cele din spatele ei (reason la URLError, __cause__, __context__, args), fara repetari, cel mult 8."""
+	"""The error and those behind it (reason in URLError, __cause__, __context__, args), no repetitions, at most 8."""
 	vazute = []
 	coada = [eroare]
 	while coada and len(vazute) < 8:
@@ -126,7 +126,7 @@ def _text(x):
 
 
 def felDinText(text):
-	"""Felul erorii de certificat dintr-un text (iesirea unui program, mesajul unei exceptii) sau None."""
+	"""Type of certificate error from a text (program output, exception message) or None."""
 	t = (text or u"").lower()
 	if not t:
 		return None
@@ -147,8 +147,8 @@ def felDinText(text):
 
 
 def felCertificat(eroare):
-	"""NU_INCA, EXPIRAT, ALT, NECUNOSCUT sau None (nu e o eroare de certificat). `eroare`: o exceptie, un text sau o
-	lista de randuri (iesirea unui program)."""
+	"""NU_INCA, EXPIRED, OTHER, UNKNOWN or None (not a certificate error). `eroare`: an exception, a text,
+	or a list of lines (program output)."""
 	if eroare is None:
 		return None
 	if isinstance(eroare, (list, tuple)):
@@ -172,7 +172,7 @@ def felCertificat(eroare):
 	return felDinText(u" ".join(texte))
 
 
-# ---------------------------------------------------------------- ceasul
+# ---------------------------------------------------------------- clock
 
 def _citesteMic(cale, maxim=4096):
 	try:
@@ -183,8 +183,8 @@ def _citesteMic(cale, maxim=4096):
 
 
 def oraConstruirii(text=None):
-	"""Data construirii din /etc/image-version („version=0<versiune><YYYYMMDDHHMM>”, Makefile.am) minus o saptamana, ca
-	hdsceas::oraDinImageVersion din dvbtime.cpp; 0 cand nu se poate citi."""
+	"""Build date from /etc/image-version ("version=0<version><YYYYMMDDHHMM>", Makefile.am) minus a week, as
+	hdsceas::oraDinImageVersion from dvbtime.cpp; 0 when it cannot be read."""
 	if text is None:
 		text = _citesteMic(CALE_IMAGE_VERSION)
 	m = re.search(r"(?m)^version=(\d{13,})\s*$", text or u"")
@@ -201,7 +201,7 @@ def oraConstruirii(text=None):
 
 
 def oraSiguraSalvata(cale=None):
-	"""Ultima ora sigura salvata de HdsCeas (secunde UTC) sau 0."""
+	"""Last secure time saved by HdsCeas (UTC seconds) or 0."""
 	text = _citesteMic(cale or CALE_ORA_SIGURA, 64).strip()
 	try:
 		return calendar.timegm(time.strptime(text, "%Y-%m-%d %H:%M:%S"))
@@ -210,8 +210,8 @@ def oraSiguraSalvata(cale=None):
 
 
 def limitaDeJos(construire=None, sigura=None):
-	"""Sub ora asta ceasul e vadit in urma: data construirii (cel putin ORA_MINIMA_COD, ca minimImagine din C++) si
-	ultima ora sigura salvata, minus o zi."""
+	"""Below this time the clock is obviously behind: build date (at least ORA_MINIMA_COD, like minimImagine from C++) and
+	the last saved safe time, minus one day."""
 	construire = oraConstruirii() if construire is None else construire
 	if not (ORA_MINIMA_COD < construire <= ORA_MAXIMA):
 		construire = ORA_MINIMA_COD
@@ -223,7 +223,7 @@ def limitaDeJos(construire=None, sigura=None):
 
 
 def stareCeas():
-	"""Starea orei din C++ (HdsCeas: 0 necunoscuta .. 5 sigura RTC) sau None (fara C++, de pilda pe PC)."""
+	"""Time state from C++ (HdsCeas: 0 unknown .. 5 RTC secure) or None (no C++, e.g., on PC)."""
 	if _C is None:
 		return None
 	try:
@@ -233,7 +233,7 @@ def stareCeas():
 
 
 def judecaCeasul(acum=None, stare=_DIN_CEAS, jos=None):
-	"""IN_URMA, IN_VIITOR, NESIGUR sau None (ceasul pare bun, sau nu se stie nimic despre el)."""
+	"""IN_URMA, IN_VIITOR, UNSAFE or None (clock seems good, or nothing is known about it)."""
 	acum = time.time() if acum is None else acum
 	jos = limitaDeJos() if jos is None else jos
 	if stare is _DIN_CEAS:
@@ -258,7 +258,7 @@ def _ceasulEDeVina(fel, ceas):
 
 
 def deVinaECeasul(eroare, acum=None, stare=_DIN_CEAS, jos=None):
-	"""IN_URMA, IN_VIITOR sau NESIGUR cand eroarea de certificat vine de la ceas, altfel None."""
+	"""IN_URMA, IN_VIITOR or UNSAFE when the certificate error comes from the clock, otherwise None."""
 	fel = felCertificat(eroare)
 	if fel is None or fel == ALT:
 		return None
@@ -266,7 +266,7 @@ def deVinaECeasul(eroare, acum=None, stare=_DIN_CEAS, jos=None):
 	return ceas if _ceasulEDeVina(fel, ceas) else None
 
 
-# ---------------------------------------------------------------- resincronizarea (o singura data)
+# ---------------------------------------------------------------- resynchronization (one time only)
 
 _RESINCRONIZARE = {"ceruta": False}
 _LACAT = threading.Lock()
@@ -287,8 +287,8 @@ def _peFirulPrincipal(functie):
 
 
 def ceareResincronizare(planifica=None):
-	"""Cere o sincronizare a orei prin Internet (HdsCeas), cel mult o data pe pornirea enigma2. -> True daca a cerut-o
-	acum. Nimic cand HdsCeas nu e pornit, cand sursa e numai transponderul sau cand o sincronizare merge deja."""
+	"""Requests an Internet time sync (HdsCeas), at most once per enigma2 boot. -> True if it requested it now.
+	Nothing when HdsCeas is not started, when source is only transponder or when a sync is already running."""
 	s = _C._unic[0] if _C is not None else None
 	if s is None:
 		return False
@@ -312,7 +312,7 @@ def ceareResincronizare(planifica=None):
 	return bool((planifica or _peFirulPrincipal)(sincronizeaza))
 
 
-# ---------------------------------------------------------------- textele pentru om
+# ---------------------------------------------------------------- human-readable texts
 
 def textOra(acum):
 	try:
@@ -343,8 +343,8 @@ def _scurt(ceas, ora):
 
 
 def texte(eroare, acum=None, stare=_DIN_CEAS, jos=None, resincronizeaza=True):
-	"""(cauza, ce_faci) cand eroarea de certificat vine de la ceas, altfel None. Cauza spune si ca ora se sincronizeaza
-	acum, cand s-a cerut chiar acum o resincronizare."""
+	"""(cause, ce_faci) when the certificate error comes from the clock, otherwise None. The cause also says that the time is
+	synchronizing now, when a resync was requested just now."""
 	acum = time.time() if acum is None else acum
 	ceas = deVinaECeasul(eroare, acum, stare, jos)
 	if ceas is None:
@@ -358,13 +358,13 @@ def texte(eroare, acum=None, stare=_DIN_CEAS, jos=None, resincronizeaza=True):
 
 
 def mesaj(eroare, acum=None, stare=_DIN_CEAS, jos=None, resincronizeaza=True):
-	"""Textul intreg (cauza si ce faci) cand eroarea de certificat vine de la ceas, altfel None."""
+	"""Full text (cause and what to do) when the certificate error comes from the clock, otherwise None."""
 	t = texte(eroare, acum, stare, jos, resincronizeaza)
 	return None if t is None else u"%s %s" % t
 
 
 def scurt(eroare, acum=None, stare=_DIN_CEAS, jos=None, resincronizeaza=True):
-	"""Un singur rand (ecranele cu loc putin), cand eroarea de certificat vine de la ceas, altfel None."""
+	"""A single line (screens with little space), when the certificate error comes from the clock, otherwise None."""
 	acum = time.time() if acum is None else acum
 	ceas = deVinaECeasul(eroare, acum, stare, jos)
 	if ceas is None:

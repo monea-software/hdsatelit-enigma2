@@ -2,38 +2,38 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsAfisajLitere.py: ce se poate desena pe afisajul din fata (4 cifre de 7 segmente) si cum: tabelul caracterelor,
-# transcrierea unui text in forme, potrivirea pe 4 pozitii, cadrele derularii, numerele cu punct, bara de nivel,
-# segmentul care inconjoara afisajul si previzualizarea (desen SVG si text).
+# HdsAfisajLitere.py: what can be drawn on the front display (4 digits of 7 segments) and how: character table,
+# text transcription into shapes, fitting on 4 positions, scroll frames, numbers with dots, level bar,
+# segment surrounding the display and preview (SVG drawing and text).
 #
-# Driverul primeste caractere, nu segmente: fiecare octet scris in /dev/dbox/oled0 aprinde o forma fixa, aleasa de
-# driver dupa valoarea octetului (drvFP_SetString, cate un cuvant pe octet). Pe afisaj pot aparea deci numai formele
-# pe care le are driverul: 53, cu locul gol si punctul singur (OCTET_PENTRU_FORMA). Tabelul de aici (FORME_CARACTERE)
-# spune, pentru fiecare caracter pe care il aratam, forma pe care o vrem; octetul trimis e cel care aprinde exact acea
-# forma. Asa literele pe care driverul le deseneaza greu de citit primesc forma cea mai apropiata dintre cele existente:
-# K si X ieseau ca C, M ca trei bare orizontale, V si W ca cifra 4. M si W au si o forma pe doua pozitii (rn, uu),
-# folosita cand incape.
+# The driver receives characters, not segments: each byte written in /dev/dbox/oled0 lights up a fixed shape,
+# chosen by the driver based on the byte value (drvFP_SetString, one word per byte). Only the shapes the driver
+# has can appear on the display: 53, with empty space and the single dot (OCTET_PENTRU_FORMA). The table here
+# (FORME_CARACTERE) says, for each character we show, the shape we want; the sent byte is the one that lights up
+# exactly that shape. Thus, letters that the driver draws hard to read get the closest existing shape: K and X came
+# out as C, M as three horizontal bars, V and W as digit 4. M and W also have a two-position shape (rn, uu),
+# used when it fits.
 #
-# Masca unei pozitii: bitul 0 = a (sus), 1 = b (dreapta sus), 2 = c (dreapta jos), 3 = d (jos), 4 = e (stanga jos),
-# 5 = f (stanga sus), 6 = g (mijloc), 7 = punctul. Pozitia 0 e cifra din stanga.
+# Mask of a position: bit 0 = a (top), 1 = b (top right), 2 = c (bottom right), 3 = d (bottom), 4 = e (bottom left),
+# 5 = f (top left), 6 = g (middle), 7 = dot. Position 0 is the leftmost digit.
 #
-# Reguli ale driverului de care tine scrierea (octetii intorsi de octeti() le respecta):
-#   - octetul 0 incheie sirul, iar pozitiile nescrise primesc masca implicita a driverului, nu locul gol: se scriu
-#     mereu toate pozitiile, locul gol ca spatiu (0x20);
-#   - un ':' pe pozitiile 2-4 ale sirului face ca nimic sa nu se afiseze, iar un sfarsit de rand (0x0A) de la capat e
-#     taiat: niciunul nu se trimite;
-#   - punctul (masca 0x80) se aprinde numai singur pe pozitie si numai pe primele doua pozitii: pe ultimele doua bitul 7
-#     il pune driverul tastelor, dupa alt semn. Textele obisnuite nu il folosesc (in derulare ar clipi).
+# Driver rules that writing respects (bytes returned by bytes() comply):
+#   - byte 0 terminates the string, and unwritten positions receive the driver's default mask, not empty space: all positions
+#     are always written, empty space as space (0x20);
+#   - a ':' at positions 2-4 of the string causes nothing to be displayed, and a line feed (0x0A) at the end
+#     is trimmed: neither is sent;
+#   - the dot (mask 0x80) lights up only alone in a position and only on the first two positions: on the last two, bit 7 is set
+#     by the key driver, after another sign. Ordinary texts do not use it (it would blink during scrolling).
 #
-# O litera are o singura forma, oricum ar fi scrisa (mare sau mica): numele canalelor amesteca marimile la intamplare,
-# iar la 3 m o forma constanta se citeste mai usor. Inainte de tabel textul se transcrie in litere latine fara semne:
-# diacriticele se scot, chirilica si greaca se transcriu, ghilimelele si punctul dispar, restul devine spatiu.
+# A letter has a single shape, however it is written (uppercase or lowercase): channel names mix sizes randomly, and at
+# 3 m a constant shape is easier to read. Before the table, text is transcribed into Latin letters without signs:
+# diacritics are removed, Cyrillic and Greek are transcribed, quotes and dots disappear, the rest becomes space.
 #
-# Fisierul e numai ASCII si nu importa nimic din enigma2: il folosesc afisajul, ecranul, pagina web si probele de pe PC.
+# The file is ASCII only and imports nothing from enigma2: it is used by the display, screen, web page, and PC tests.
 
 try:
 	import unicodedata
-except ImportError:     # receptor fara modulul unicodedata: diacriticele devin spatii
+except ImportError:     # receiver without the unicodedata module: diacritics become spaces
 	unicodedata = None
 
 LATIME = 4
@@ -44,7 +44,7 @@ _BITI = {"a": 0x01, "b": 0x02, "c": 0x04, "d": 0x08, "e": 0x10, "f": 0x20, "g": 
 
 
 def masca(segmente):
-	"""Masca din literele segmentelor: masca("bc") = 0x06."""
+	"""Mask from segment letters: mask("bc") = 0x06."""
 	m = 0
 	for s in segmente:
 		m |= _BITI[s]
@@ -52,16 +52,16 @@ def masca(segmente):
 
 
 def segmenteDin(m):
-	"""Literele segmentelor aprinse de masca m, in ordinea a..g si punctul."""
+	"""Letters of segments lit by mask m, in order a..g and dot."""
 	return "".join(s for s in "abcdefg." if m & _BITI[s])
 
 
-# ---------------------------------------------------------------- formele driverului
+# ---------------------------------------------------------------- driver shapes
 
-# Formele pe care le aprinde driverul si, pentru fiecare, octetul trimis (cand mai multi octeti aprind aceeasi forma,
-# unul singur, de preferat un caracter tiparibil). Numai formele de aici pot aparea pe afisaj.
+# Shapes lit by the driver and, for each, the sent byte (when multiple bytes light the same shape, only one,
+# preferably a printable character). Only the shapes here can appear on the display.
 OCTET_PENTRU_FORMA = {
-	0x00: 0x20,   # locul gol (spatiu)
+	0x00: 0x20,   # empty space (space)
 	0x01: 0x7E,   # a
 	0x02: 0x27,   # b
 	0x06: 0x31,   # b c
@@ -94,7 +94,7 @@ OCTET_PENTRU_FORMA = {
 	0x5C: 0x6F,   # c d e g
 	0x5E: 0x64,   # b c d e g
 	0x5F: 0x61,   # a b c d e g
-	0x63: 0xF8,   # a b f g (semnul de grad)
+	0x63: 0xF8,   # a b f g (degree sign)
 	0x64: 0x5C,   # c f g
 	0x66: 0x34,   # b c f g
 	0x67: 0x71,   # a b c f g
@@ -112,13 +112,13 @@ OCTET_PENTRU_FORMA = {
 	0x7B: 0x65,   # a b d e f g
 	0x7C: 0x62,   # c d e f g
 	0x7D: 0x36,   # a c d e f g
-	0x7F: 0x38,   # toate
-	0x80: 0x2E,   # numai punctul
+	0x7F: 0x38,   # all
+	0x80: 0x2E,   # dot only
 }
 
-# ---------------------------------------------------------------- tabelul caracterelor
+# ---------------------------------------------------------------- character table
 
-# Caracterul -> segmentele (un sir pe pozitie; M si W au doua pozitii). Cheile sunt caracterele de dupa transcriere.
+# Character -> segments (a string per position; M and W have two positions). Keys are characters after transcription.
 _LATE = {
 	" ": "",
 	"0": "abcdef", "1": "bc", "2": "abdeg", "3": "abcdg", "4": "bcfg",
@@ -131,24 +131,24 @@ _LATE = {
 	"F": "aefg",
 	"G": "acdef",
 	"H": "bcefg",
-	"I": "ef",             # bara din stanga: cea din dreapta e cifra 1
+	"I": "ef",             # left bar: the right one is digit 1
 	"J": "bcde",
-	"K": "cefg",           # ca un h: bratul de jos al lui k; driverul il desena C
+	"K": "cefg",           # like an h: bottom arm of k; driver drew it as C
 	"L": "def",
-	"M": ("eg", "ceg"),    # rn; driverul il desena ca trei bare
+	"M": ("eg", "ceg"),    # rn; the driver drew it as three bars
 	"N": "ceg",            # n
-	"O": "cdeg",           # o mic, ca sa nu semene cu cifra 0
+	"O": "cdeg",           # lowercase o, so it does not resemble digit 0
 	"P": "abefg",
 	"Q": "abcfg",          # q
 	"R": "eg",             # r
-	"S": "acdfg",          # la fel cu 5: alta forma nu exista
+	"S": "acdfg",          # same as 5: no other shape exists
 	"T": "defg",           # t
-	"U": "cde",            # u mic: U mare e pastrat pentru V
-	"V": "bcdef",          # U mare; driverul il desena ca 4
-	"W": ("cde", "cde"),   # uu; driverul il desena ca 4
-	"X": "bcefg",          # ca H: nicio forma nu are diagonale
+	"U": "cde",            # lowercase u: uppercase U is reserved for V
+	"V": "bcdef",          # Uppercase U; the driver drew it as 4
+	"W": ("cde", "cde"),   # uu; the driver drew it as 4
+	"X": "bcefg",          # like H: no shape has diagonals
 	"Y": "bcdfg",          # y
-	"Z": "abdeg",          # la fel cu 2
+	"Z": "abdeg",          # same as 2
 	"-": "g",
 	"_": "d",
 	"=": "dg",
@@ -162,11 +162,11 @@ _LATE = {
 	"<": "bcg",
 	">": "efg",
 	"+": "bcg",
-	"%": ("abfg", "cdeg"),  # semnul de grad si o mic, pe doua pozitii
-	u"\u00b0": "abfg",      # semnul de grad
+	"%": ("abfg", "cdeg"),  # degree sign and lowercase o, on two positions
+	u"\u00b0": "abfg",      # degree sign
 }
 
-# Forma pe o singura pozitie, pentru un text care altfel nu incape (potrivit()).
+# Single-position shape, for text that otherwise does not fit (fit()).
 _INGUSTE = {
 	"M": "ceg",
 	"W": "cde",
@@ -187,9 +187,9 @@ def _forme(tabel):
 FORME_CARACTERE = _forme(_LATE)
 FORME_INGUSTE = _forme(_INGUSTE)
 
-# ---------------------------------------------------------------- transcrierea
+# ---------------------------------------------------------------- transcription
 
-# Caracterele care nu se desfac in litera de baza plus semne (NFKD): transcrierea lor.
+# Characters that do not decompose into base letter plus signs (NFKD): their transcription.
 _SPECIALE = {
 	u"\u00df": "SS", u"\u00e6": "AE", u"\u00f8": "O", u"\u0153": "OE", u"\u0111": "D", u"\u0142": "L",
 	u"\u00fe": "TH", u"\u00f0": "D", u"\u0131": "I", u"\u0127": "H", u"\u0138": "K", u"\u014b": "N",
@@ -197,12 +197,12 @@ _SPECIALE = {
 	u"\u00a0": " ",
 }
 
-# Semnele care dispar (ghilimelele, apostroful, punctul, semnul exclamarii, punctul median U+00B7 din "l.l" catalan,
-# pe care NFKD il scoate si din U+0140) si cele care devin spatiu.
+# Signs that disappear (quotes, apostrophe, dot, exclamation mark, middle dot U+00B7 from Catalan "l.l", which
+# NFKD also removes from U+0140) and those that become space.
 _DISPAR = set(u"\"'`.!\u201c\u201d\u201e\u201f\u2018\u2019\u201a\u00ab\u00bb\u2039\u203a\u00b7")
 _SPATIU = set(u",;:|*#&@$^~\t\r\n")
 
-# Chirilica: U+0430 .. U+044F (a .. ya), dupa litera mica.
+# Cyrillic: U+0430 .. U+044F (a .. ya), after lowercase.
 _CHIRILICA = (
 	"A", "B", "V", "G", "D", "E", "ZH", "Z", "I", "I", "K", "L", "M", "N", "O", "P",
 	"R", "S", "T", "U", "F", "H", "TS", "CH", "SH", "SCH", "", "Y", "", "E", "YU", "YA",
@@ -212,7 +212,7 @@ _CHIRILICA_ALTE = {
 	u"\u0457": "I", u"\u0458": "J", u"\u0459": "LJ", u"\u045a": "NJ", u"\u045b": "C", u"\u045c": "K",
 	u"\u045e": "U", u"\u045f": "DZ", u"\u0491": "G",
 }
-# Greaca: U+03B1 .. U+03C9 (alfa .. omega), dupa litera mica.
+# Greek: U+03B1 .. U+03C9 (alpha .. omega), after lowercase.
 _GREACA = (
 	"A", "V", "G", "D", "E", "Z", "I", "TH", "I", "K", "L", "M", "N", "X", "O", "P",
 	"R", "S", "S", "T", "Y", "F", "CH", "PS", "O",
@@ -220,7 +220,7 @@ _GREACA = (
 
 
 def _litera(ch):
-	"""Un caracter (dupa NFKD, fara semne) -> sirul lui in caracterele tabelului."""
+	"""A character (after NFKD, without signs) -> its string in the table characters."""
 	if ch in _DISPAR:
 		return ""
 	if ch in _SPATIU:
@@ -252,8 +252,8 @@ def _text(text):
 
 
 def transcrie(text):
-	"""Textul in caracterele tabelului: litere latine mari fara semne, cifre si semnele desenabile; spatiile repetate
-	se strang, iar cele de la capete se taie."""
+	"""Text in table characters: uppercase Latin letters without signs, digits, and drawable signs; repeated spaces are
+	collapsed, and those at the ends are trimmed."""
 	text = _text(text)
 	if unicodedata is not None:
 		text = unicodedata.normalize("NFKD", text)
@@ -262,10 +262,10 @@ def transcrie(text):
 	return u" ".join(rez.split())
 
 
-# ---------------------------------------------------------------- formele unui text
+# ---------------------------------------------------------------- text shapes
 
 def forme(text, ingust=False):
-	"""Mastile pozitiilor pentru un text: M, W si % pe doua pozitii, afara de ingust=True."""
+	"""Position masks for a text: M, W, and % on two positions, unless narrow=True."""
 	rez = []
 	for c in transcrie(text):
 		f = (FORME_INGUSTE.get(c) if ingust else None) or FORME_CARACTERE.get(c, (GOL,))
@@ -274,13 +274,13 @@ def forme(text, ingust=False):
 
 
 def latimeText(text):
-	"""Cate pozitii ia textul pe afisaj (cu formele late)."""
+	"""How many positions the text takes on the display (with wide shapes)."""
 	return len(forme(text))
 
 
 def potrivit(text, latime=LATIME, dreapta=False):
-	"""Exact `latime` masti pentru un text fix: formele late daca incap, altfel cele inguste; ce tot nu incape se taie
-	la dreapta. dreapta=True aliniaza la dreapta (numere)."""
+	"""Exactly `latime` masks for a static text: wide shapes if they fit, otherwise narrow ones; whatever still doesn't fit is truncated
+	on the right. right=True aligns to the right (numbers)."""
 	f = forme(text)
 	if len(f) > latime:
 		f = forme(text, ingust=True)
@@ -290,9 +290,9 @@ def potrivit(text, latime=LATIME, dreapta=False):
 
 
 def cadre(text, latime=LATIME, pana_iese=False):
-	"""Cadrele derularii, fiecare de `latime` masti; un pas = o pozitie. Un text care incape da un singur cadru (cel
-	din potrivit()). Fara pana_iese derularea se opreste pe ultimele pozitii ale textului; cu pana_iese textul trece de
-	tot, pana la afisajul gol, ca sa reia de la capat."""
+	"""Scrolling frames, each of `latime` masks; one step = one position. Text that fits yields a single frame (the one from
+	potrivit()). Without pana_iese, scrolling stops at the last positions of the text; with pana_iese, the text passes completely,
+	until the display is empty, to restart from the beginning."""
 	f = forme(text)
 	if len(f) <= latime:
 		return [potrivit(text, latime)]
@@ -302,26 +302,26 @@ def cadre(text, latime=LATIME, pana_iese=False):
 
 
 def octeti(masti):
-	"""Octetii de scris in dispozitiv pentru mastile date; o masca pe care driverul nu o are devine spatiu. Niciodata
-	0x00, 0x0A sau ':'."""
+	"""Bytes to write to the device for the given masks; a mask the driver does not have becomes space. Never
+	0x00, 0x0A, or ':'."""
 	return bytes(bytearray(OCTET_PENTRU_FORMA.get(m, 0x20) for m in masti))
 
 
 def octetiText(text, latime=LATIME, dreapta=False):
-	"""Octetii unui text fix, exact `latime` (potrivit())."""
+	"""Bytes of a static text, exactly `latime` (potrivit())."""
 	return octeti(potrivit(text, latime, dreapta))
 
 
 # ---------------------------------------------------------------- forme speciale
 
-POZITII_CU_PUNCT = 2        # punctul se aprinde numai pe primele doua pozitii
-_TREPTE_BARA = (GOL, 0x08, 0x48, 0x49)     # nimic, o bara jos, doua bare, trei bare
+POZITII_CU_PUNCT = 2        # the dot lights up only on the first two positions
+_TREPTE_BARA = (GOL, 0x08, 0x48, 0x49)     # nothing, one bottom bar, two bars, three bars
 
 
 def potrivitCuPunct(text, latime=LATIME):
-	"""Un numar cu punct zecimal (0.45, 5.1, .75): punctul ia o pozitie a lui, cu punctul singur aprins, aliniat la
-	stanga. None cand punctul ar cadea dincolo de primele POZITII_CU_PUNCT pozitii sau cand textul nu incape: atunci
-	se alege alta forma (fara punct, numarul s-ar citi gresit)."""
+	"""A number with a decimal point (0.45, 5.1, .75): the point takes one of its positions, with only the point lit, left-aligned.
+	None when the point would fall beyond the first POZITII_CU_PUNCT positions or when the text doesn't fit: then another shape is
+	chosen (without the point, the number would be read incorrectly)."""
 	rez = []
 	for i, parte in enumerate(_text(text).split(".")):
 		if i > 0:
@@ -335,8 +335,8 @@ def potrivitCuPunct(text, latime=LATIME):
 
 
 def bara(fractie, latime=LATIME):
-	"""Un nivel intre 0 si 1 ca bara de la stanga la dreapta: fiecare pozitie are trei trepte (o bara jos, doua, trei),
-	deci 3 * latime trepte. Orice valoare peste 0 aprinde cel putin prima treapta."""
+	"""A level between 0 and 1 as a bar from left to right: each position has three steps (one bottom bar, two,
+	three), so 3 * width steps. Any value above 0 lights at least the first step."""
 	try:
 		f = float(fractie)
 	except (TypeError, ValueError):
@@ -351,9 +351,9 @@ def bara(fractie, latime=LATIME):
 
 
 def inel(latime=LATIME):
-	"""Cadrele unui segment care inconjoara afisajul (asteptare, cautare): sus de la stanga la dreapta, marginea din
-	dreapta, jos de la dreapta la stanga, marginea din stanga. Driverul nu are segmentul c singur, deci marginile sunt
-	intregi (b cu c in dreapta, e cu f in stanga)."""
+	"""Frames of a segment surrounding the display (waiting, searching): top from left to right, right edge,
+	bottom from right to left, left edge. The driver does not have segment c alone, so the edges are whole (b
+	with c on the right, e with f on the left)."""
 	rez = []
 
 	def cadru(i, m):
@@ -369,11 +369,11 @@ def inel(latime=LATIME):
 	return rez
 
 
-# ---------------------------------------------------------------- previzualizarea
+# ---------------------------------------------------------------- preview
 
 def desenText(masti):
-	"""Trei randuri de text, ca pe afisaj (jurnal, probe, documentatie). Fiecare pozitie are 3 coloane si o coloana
-	pentru punct."""
+	"""Three lines of text, as on the display (log, tests, documentation). Each position has 3 columns and one column
+	for the dot."""
 	r0, r1, r2 = [], [], []
 	for m in masti:
 		r0.append(" " + ("_" if m & 0x01 else " ") + "  ")
@@ -383,7 +383,7 @@ def desenText(masti):
 	return "\n".join("".join(r).rstrip() for r in (r0, r1, r2))
 
 
-# geometria unei pozitii in desenul SVG: celula 56 x 100, segmente de 10, pasul intre pozitii 74
+# geometry of a position in the SVG drawing: 56 x 100 cell, 10-unit segments, 74-unit step between positions
 _GROS = 10.0
 _LAT = 56.0
 _INALT = 100.0
@@ -404,7 +404,7 @@ def _segmenteGeometrie():
 	s = _GROS / 2.0
 	st, dr = s, _LAT - s
 	sus, mij, jos = s, _INALT / 2.0, _INALT - s
-	g = 1.5     # rostul dintre segmente
+	g = 1.5     # gap between segments
 	return (
 		(0x01, _orizontal(st + g, dr - g, sus)),
 		(0x02, _vertical(dr, sus + g, mij - g)),
@@ -420,8 +420,8 @@ _GEOMETRIE = _segmenteGeometrie()
 
 
 def svg(masti, inaltime=48, aprins="#ff3b30", stins="#3a1c1c", fundal="#0b0b0b", titlu=None):
-	"""Desenul pozitiilor ca SVG, cu segmentele aprinse si, mai sterse, cele stinse (pagina web, ecranul de alegere).
-	`inaltime` in pixeli; latimea urmeaza proportia. `titlu` (optional) e textul pentru cititoarele de ecran."""
+	"""Drawing of positions as SVG, with lit segments and, dimmer, the unlit ones (web page, selection screen).
+	`inaltime` in pixels; width follows the proportion. `titlu` (optional) is the text for screen readers."""
 	n = max(1, len(masti))
 	margine = 12.0
 	lat = margine * 2 + _PAS * (n - 1) + _LAT + 12.0

@@ -51,6 +51,6 @@ function url(p){return p+(CFG.jeton?'?token='+encodeURIComponent(CFG.jeton):'');
 function arata(d){document.getElementById('numai').value=d.numai?'da':'nu';document.getElementById('link').href=d.url;}
 fetch(url('/api/satellite-changes')).then(r=>r.json()).then(arata).catch(()=>document.getElementById('stare').textContent='__ERR__');
 document.getElementById('save').onclick=()=>{fetch(url('/api/satellite-changes-set'),{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','X-HDS-CSRF':CFG.csrf||''},body:'numai='+document.getElementById('numai').value}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(d=>{arata(d);document.getElementById('stare').textContent='__OK__';}).catch(()=>document.getElementById('stare').textContent='__ERR__');};</script></body></html>""" % (values[0],values[0],values[1],values[3],values[4],values[2],values[5],values[6])
-    # Textul scriptului este codificat ca literal JSON, fara markup din raspuns.
+    # Script text is encoded as a JSON literal, without markup from the response.
     html=html.replace("__CFG__",cfg).replace("'__ERR__'", json.dumps(_t("Nu am putut salva setările."),ensure_ascii=True)).replace("'__OK__'",json.dumps(_t("Setările au fost salvate."),ensure_ascii=True))
     return html.encode("utf-8")

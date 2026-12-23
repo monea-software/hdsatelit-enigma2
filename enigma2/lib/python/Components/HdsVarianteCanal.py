@@ -1,38 +1,37 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Variantele aceluiasi canal pe acelasi satelit (alt transponder, alt SID, SD si HD, criptat si necriptat).
+"""Variants of the same channel on the same satellite (different transponder, different SID, SD and HD, encrypted and unencrypted).
 
-In listele facute din lamedb (Toate canalele, un satelit, un furnizor, blocurile listei "Sateliți") un canal gasit de
-mai multe ori pe acelasi satelit se arata O SINGURA DATA; celelalte variante raman rezerva (trecerea singura pe
-urmatoarea: Components/HdsDvbIRezerva.py, Paznic) si se aleg de mana la MENU, "Alte variante (N)". lamedb si buchetele
-omului nu se schimba: gruparea e numai in afisare, iar buchetele (si numerele lor) raman cum le-a facut omul.
+In lists made from lamedb (All channels, one satellite, one provider, "Satellites" list blocks) a channel found multiple
+times on the same satellite is shown ONLY ONCE; other variants remain as reserve (automatic switch to the next:
+Components/HdsDvbIRezerva.py, Guard) and are chosen manually at MENU, "Other variants (N)". lamedb and user bouquets
+do not change: grouping is only in display, and bouquets (and their numbers) remain as the user made them.
 
-Aceeasi grupa: acelasi nume (normalizat ca in cautare, HdsIndexCanale.normalizeaza, fara un HD / FHD / SD la coada:
-"Antena 1" si "Antena 1 HD"), aceeasi pozitie de satelit, acelasi fel (TV sau radio). Acelasi canal de pe alt satelit,
-de pe cablu sau terestru ramane separat; un serviciu fara nume (numele facut la scanare, "12271H SID 0x200") nu intra.
+Variants share a normalized name (ignoring trailing HD / FHD / SD), satellite position, TV/radio type and
+original network ID. Cable, terrestrial and unnamed services are excluded.
 
-Varianta aratata (prima din ordine()): intai una care nu a cazut ultima oara, apoi alegerea omului de la "Alte
-variante", apoi necriptata, apoi una care a dat imagine (notata aici de rezerva sau masurata in baza unica,
-HdsBazaCanale grupa vd), apoi cu furnizorul scris, apoi HD; la egalitate frecventa si SID-ul (aceeasi ordine la fiecare
-citire). Notele rezervei (a cazut / a dat imagine) conteaza numai cu trecerea singura pe alta varianta pornita
-(config.usage.hds_variante_singure, _noteRezerva): cu Nu (din fabrica) rezerva nu mai scrie note, iar cele vechi (0.7.7
-le scria la fiecare canal care nu pornea, si dupa trezirea din standby cu tunerul inca neprins) ar fi tinut la
-nesfarsit alta varianta in locul celei obisnuite.
+Variant shown (first in order()): first one that didn't fail last time, then user's choice from "Other variants",
+then unencrypted, then one that gave image (noted here by reserve or measured in unique database, HdsBazaCanale
+vd group), then with provider written, then HD; at tie frequency and SID (same order at every read). Reserve notes (failed
+/ gave image) count only with automatic switch to another started variant (config.usage.hds_variante_singure,
+_noteRezerva): with No (factory default) the reserve no longer writes notes, and old ones (0.7.7 wrote them for every
+channel that didn't start, and after waking from standby with the tuner still not caught) would have kept another
+variant indefinitely instead of the usual one.
 
-Ce se tine minte (FISIER, mic, JSON): alegerea omului pe grupa si, pe canal, ora ultimei imagini si a ultimei cazute
-vazute de rezerva. Scris sigur (temporar + fsync + os.replace), numai cand se schimba ceva; un fisier care nu se poate
-citi nu se scrie peste.
+What is remembered (FILE, small, JSON): user's choice on group and, per channel, time of last image and last failed one
+seen by reserve. Safely written (temporary + fsync + os.replace), only when something changes; a file that cannot be
+read is not overwritten.
 
-Grupele se fac din textul lamedb (citire usoara: numai randurile serviciilor si pozitiile transponderelor), o data pe
-semnatura fisierului (data in nanosecunde, marimea, inode-ul). Nimic din enigma2 la incarcare: probele de pe PC il
-incarca direct.
+Groups are built from lamedb text (easy reading: only service lines and transponder positions), based
+on file signature (nanosecond timestamp, size, inode). Nothing from enigma2 at load: PC probes load
+it directly.
 
-Pregatirea grupelor foloseste un interpretor persistent cu prioritate mica. Firul parinte
-primeste blocuri marginite si publica numai fotografia completa, cu sursa revalidata.
-GUI nu asteapta lacatul parserului: foloseste fotografia sursei sau VarianteInLucru.
-Numerele complete si filtrate apartin aceleiasi fotografii. Alegerile si notele raman
-in parinte; schimbarea lor nu cere recitirea bazei neutre de preferinte.
+Group preparation uses a persistent interpreter with low priority. The parent thread receives
+bounded blocks and publishes only the complete snapshot, with revalidated source. GUI does
+not wait for the parser lock: it uses the source snapshot or VarianteInLucru. Complete
+and filtered numbers belong to the same snapshot. Choices and notes remain in the parent;
+changing them does not require re-reading the neutral preferences database.
 """
 from __future__ import absolute_import, unicode_literals
 
@@ -51,7 +50,7 @@ except ImportError:  # Python 2
 
 try:
 	from Components import HdsIndexCanale as X
-except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+except ImportError:  # on PC, in tests, Components is actually the module folder.
 	import HdsIndexCanale as X
 
 DIRECTOR = "/etc/enigma2"
@@ -59,20 +58,20 @@ LAMEDB = "lamedb"
 FISIER = "/etc/enigma2/hds_variante_canale.json"
 MAX_NOTE = 600
 MAX_ALESE = 400
-# Firul pregateste imediat numerele si grupele; reciteste numai dupa schimbarea lamedb.
+# The thread prepares numbers and groups immediately; it re-reads only after lamedb changes.
 INTARZIERE_FIR_S = 0.0
 PAS_FIR_S = 1.0
 _NUMERE = (None, {"tv": {}, "radio": {}}, {"tv": {}, "radio": {}})
 
 
 def _cedeaza(numar):
-	# Predare scurta a GIL-ului, fara pauze lungi care ar cobori frecventa placii.
+	# Short GIL release, without long pauses that would lower the tuner frequency.
 	if not (numar & 63) and threading.current_thread() is not threading.main_thread():
 		time.sleep(0.001)
 
 
 def _ascuns(date):
-	"""Steagul dxDontShow din lamedb este hexazecimal, ca in nucleu."""
+	"""The dxDontShow flag in lamedb is hexadecimal, as in the kernel."""
 	flags = 0
 	for camp in date.split(","):
 		if camp.startswith("f:"):
@@ -84,7 +83,7 @@ def _ascuns(date):
 
 
 def numere_din_lamedb(text):
-	"""Numerele antetelor, intr-o trecere, fara getName pe fiecare serviciu."""
+	"""Header numbers, in one pass, without getName on every service."""
 	rez = {"tv": {}, "radio": {}}
 	randuri = text.splitlines()
 	if not randuri or randuri[0] not in ("eDVB services /3/", "eDVB services /4/"):
@@ -99,7 +98,8 @@ def numere_din_lamedb(text):
 	dish = frozenset((128, 133, 137, 140, 144, 145, 150, 154, 160, 163, 164, 165, 166, 167, 168, 173, 174))
 	for numar, i in enumerate(range(i, final, 3), 1):
 		_cedeaza(numar)
-		if not randuri[i + 1] or randuri[i + 1] == "(...)" or _ascuns(randuri[i + 2]):
+		# no name or a dot placeholder: not shown in the lists, so not counted on the header either
+		if X.nume_de_umplutura(randuri[i + 1]) or _ascuns(randuri[i + 2]):
 			continue
 		try:
 			p = randuri[i].split(":")
@@ -117,9 +117,9 @@ def numere_din_lamedb(text):
 
 
 def numere_pregatite(tip):
-	"""None fara fir sau pana termina firul prima citire (lista ia atunci calea de rezerva, corecta); altfel ultima vedere
-	completa, fara lacat sau citire. PRF0312A (recenzia REV-PRF0312A, T2-2): firul porneste acum dupa poarta pornirii, deci lista
-	poate fi deschisa intre pornirea lui si sfarsitul primei citiri; {} de atunci ar fi aratat antetele fara numar."""
+	"""None without thread or until the thread finishes the first read (the list then takes the correct fallback path); otherwise the
+	last complete view, without lock or read. PRF0312A (REV-PRF0312A review, T2-2): the thread now starts after the boot gate, so the list
+	can be opened between its start and the end of the first read; {} would have shown headers without numbers since then."""
 	if _FIR["semn"] is None or _NUMERE[0] is None:
 		return None
 	sem, v = _MEMORIE["t"]
@@ -129,17 +129,17 @@ def numere_pregatite(tip):
 	return n[2 if toateVariantele() else 1][tip]
 
 
-# tipurile cu imagine HD dupa EN 300 468 (MPEG-2 HD, H.264 HD, H.265, H.265 UHD)
+# types with HD image per EN 300 468 (MPEG-2 HD, H.264 HD, H.265, H.265 UHD)
 TIPURI_HD = frozenset((0x11, 0x19, 0x1F, 0x20))
-# HD / FHD / SD la coada numelui (cuvant intreg, si in paranteze): "TLC HD", "Kanal Yek SD", "Pro TV (HD)"; 4K si UHD
-# raman in nume (de cele mai multe ori alt program)
+# HD / FHD / SD at the end of the name (whole word, also in parentheses): "TLC HD", "Kanal Yek SD", "Pro TV (HD)"; 4K and
+# UHD remain in the name (usually a different program)
 _SUFIX = r"^(.*?[^\s_.\-(\[])[\s_.\-]*[(\[]?\s*(?:F?HD|SD)\s*[)\]]?\s*$"
 _HD_IN_NUME = r"(?<![0-9a-z])(f?hd|uhd|4k)(?![0-9a-z])"
 
 
 @lru_cache(maxsize=2)
 def _expresie(text):
-	# Pregatirea grupelor o cere prima, pe lucrator, dupa importul modulului.
+	# Group preparation requests it first, on the worker, after module import.
 	return re.compile(text, re.I)
 
 
@@ -165,8 +165,8 @@ def _jurnal(text):
 
 
 def nume_de_baza(nume):
-	"""Numele fara HD / FHD / SD la coada ("Antena 1 HD" -> "Antena 1"); un nume care ar ramane prea scurt (sub doua
-	litere sau cifre) ramane intreg."""
+	"""Names without HD / FHD / SD at the end ("Antena 1 HD" -> "Antena 1"); a name that would remain too short (under two
+	letters or digits) stays whole."""
 	n = (nume or "").strip()
 	for _i in range(3):
 		m = _expresie(_SUFIX).match(n)
@@ -180,7 +180,28 @@ def nume_de_baza(nume):
 
 
 def cheie_grupa(nume, poz, tip):
-	return "%s|%d|%s" % (X.normalizeaza(nume_de_baza(nume)), poz, tip)
+	"""Legacy candidate key. Resolve network collisions after filtering services."""
+	nume = (nume or "").strip()
+	coada = nume[-3:].lower()
+	baza = nume_de_baza(nume) if coada.endswith(("hd", "sd", ")", "]")) else nume
+	return "%s|%d|%s" % (X.normalizeaza(baza), poz, tip)
+
+
+def _grupe_retea(grupe, baza, variante):
+	"""Both parsers provide canonical sid:ns:tsid:onid keys, even without a transponder record."""
+	retele = {}
+	for v in variante:
+		onid = v.cheie.rpartition(":")[2]
+		retele.setdefault(onid, []).append(v)
+	for onid, lista in retele.items():
+		if len(lista) < 2:
+			continue
+		g = baza
+		if len(retele) > 1:
+			g = baza + "|" + onid
+			for v in lista:
+				v.grupa = g
+		grupe[g] = lista
 
 
 class Varianta(object):
@@ -188,16 +209,16 @@ class Varianta(object):
 		"stype", "grupa")
 
 	def __init__(self, ref, cheie, nume, poz, tip, criptat, furnizor, hd, tp, tpk, frecv, sid, stype, grupa):
-		self.ref = ref                  # referinta, scrisa ca nucleul ("1:0:19:283D:3FB:1:C00000:0:0:0:")
+		self.ref = ref                  # reference, written like the kernel ("1:0:19:283D:3FB:1:C00000:0:0:0:")
 		self.cheie = cheie              # "sid:ns:tsid:onid" (HdsIndexCanale.cheie_din_ref)
 		self.nume = nume
 		self.poz = poz
-		self.tip = tip                  # 'tv' sau 'radio'
+		self.tip = tip                  # 'tv' or 'radio'
 		self.criptat = criptat
-		self.furnizor = furnizor        # furnizorul din SDT ('' pentru cel facut la scanare din transponder)
+		self.furnizor = furnizor        # provider from SDT ('' for the one created at scan from transponder)
 		self.hd = hd
 		self.tp = tp                    # "11538 H"
-		self.tpk = tpk                  # "ns:tsid:onid": acelasi transponder
+		self.tpk = tpk                  # "ns:tsid:onid": same transponder
 		self.frecv = frecv
 		self.sid = sid
 		self.stype = stype
@@ -207,10 +228,10 @@ class Varianta(object):
 		return "Varianta(%r, %r)" % (self.nume, self.ref)
 
 
-# ---------------------------------------------------------------- citirea usoara a lamedb
+# ---------------------------------------------------------------- easy lamedb reading
 
 def _transpondere(randuri, i, n):
-	"""-> ({(ns, tsid, onid) si textul cheii ("00c00000:03fb:0001"): (poz, tp, frecv)}, indicele de dupa "end")."""
+	"""-> ({(ns, tsid, onid) and key text ("00c00000:03fb:0001"): (pos, tp, freq)}, index after "end")."""
 	rez = {}
 	while i < n and randuri[i].strip() != "end":
 		cheie = randuri[i].strip().lower()
@@ -237,8 +258,8 @@ def _transpondere(randuri, i, n):
 
 
 def grupe_din_lamedb(text):
-	"""Textul lamedb -> {cheia grupei: [Varianta]} numai pentru grupele cu cel putin doua variante. Un fisier care nu se
-	intelege da {}."""
+	"""lamedb text -> {group key: [Variant]} only for groups with at least two variants. A file that cannot be parsed
+	yields {}."""
 	randuri = (text or "").split("\n")
 	n = len(randuri)
 	if n < 3 or not randuri[0].startswith("eDVB services /") or randuri[1].strip() != "transponders":
@@ -249,7 +270,6 @@ def grupe_din_lamedb(text):
 	i += 1
 	pe_grupa = {}
 	numar = 0
-	norm = X.normalizeaza
 	tv, radio = X.TIPURI_TV, X.TIPURI_RADIO
 	while i + 2 < n:
 		numar += 1
@@ -263,7 +283,7 @@ def grupe_din_lamedb(text):
 		if _ascuns(date):
 			continue
 		p = k.split(":")
-		if len(p) < 6 or not nume:
+		if len(p) < 6 or X.nume_de_umplutura(nume):
 			continue
 		try:
 			stype = int(p[4])
@@ -275,7 +295,7 @@ def grupe_din_lamedb(text):
 			tip = "radio"
 		else:
 			continue
-		# cheile din lamedb au aceeasi forma la transpondere si la servicii (lib/dvb/db.cpp: %08x:%04x:%04x)
+		# keys in lamedb have the same format for transponders and services (lib/dvb/db.cpp: %08x:%04x:%04x)
 		tp = tps.get(("%s:%s:%s" % (p[1], p[2], p[3])).lower())
 		if tp is not None:
 			poz = tp[0]
@@ -288,9 +308,7 @@ def grupe_din_lamedb(text):
 				continue
 		if " SID 0x" in nume and X._NUME_SCANARE.match(nume):
 			continue
-		coada = nume[-3:].lower()
-		baza = nume_de_baza(nume) if (coada[-2:] in ("hd", "sd") or coada[-1:] in (")", "]")) else nume
-		g = "%s|%d|%s" % (norm(baza), poz, tip)
+		g = cheie_grupa(nume, poz, tip)
 		pe_grupa.setdefault(g, []).append((p, stype, nume, date, tp))
 	rez = {}
 	for numar, (g, lista) in enumerate(pe_grupa.items(), 1):
@@ -330,19 +348,18 @@ def grupe_din_lamedb(text):
 			cheie = "%x:%x:%x:%x" % (sid, ns, tsid, onid)
 			variante.append(Varianta(ref, cheie, nume, int(g.rsplit("|", 2)[1]), g.rsplit("|", 1)[1], criptat,
 				furnizor, hd, tp[1] if tp else "", "%x:%x:%x" % (ns, tsid, onid), tp[2] if tp else 0, sid, stype, g))
-		if len(variante) >= 2:
-			rez[g] = variante
+		_grupe_retea(rez, g, variante)
 	return rez
 
 
-# ---------------------------------------------------------------- starea tinuta minte (alegerile si notele)
+# ---------------------------------------------------------------- remembered state (choices and notes)
 
 class Stare(object):
 	def __init__(self, cale=FISIER, ceas=None):
 		self.cale = cale
 		self.ceas = ceas or time.time
-		self.ales = {}      # grupa -> cheia variantei alese de om
-		self.note = {}      # cheia canalului -> [ora ultimei imagini, ora ultimei cazute]
+		self.ales = {}      # group -> key of the variant chosen by the user
+		self.note = {}      # channel key -> [last image time, last crash time]
 		self.versiune = 0
 		self._citit = False
 		self._numai_citire = False
@@ -352,7 +369,7 @@ class Stare(object):
 			return
 		self._citit = True
 		if not self.cale:
-			# numai in memorie (probele)
+			# in memory only (probes)
 			self.versiune += 1
 			return
 		try:
@@ -372,16 +389,35 @@ class Stare(object):
 								pass
 		except (IOError, OSError) as e:
 			if getattr(e, "errno", None) not in (2, 20):
-				# un fisier care nu s-a putut citi nu se scrie peste (ce se afla ramane in memorie)
+				# a file that could not be read is not overwritten (what is there remains in memory)
 				self._numai_citire = True
 				_jurnal("nu pot citi %s: %s" % (self.cale, e))
 		except ValueError as e:
 			_jurnal("%s stricat (%s): il scriu din nou" % (self.cale, e))
 		self.versiune += 1
 
-	def alegere(self, grupa):
+	def _cheie_alegere(self, grupa, cheie):
+		"""Keep the same preference slot when a rescan adds or removes a namesake."""
+		if not self.ales:
+			return grupa
+		if grupa.count("|") == 3:
+			baza, _, onid = grupa.rpartition("|")
+		elif cheie and grupa.count("|") == 2:
+			baza, onid = grupa, cheie.rpartition(":")[2]
+		else:
+			return grupa
+		retea = baza + "|" + onid
+		veche = self.ales.get(baza)
+		if retea in self.ales:
+			return retea
+		if not veche:
+			return grupa
+		# The old key had no ONID, but its selected service always did.
+		return baza if veche.rpartition(":")[2] == onid else retea
+
+	def alegere(self, grupa, cheie=None):
 		self._asigura()
-		return self.ales.get(grupa)
+		return self.ales.get(self._cheie_alegere(grupa, cheie))
 
 	def nota(self, cheie):
 		self._asigura()
@@ -389,8 +425,8 @@ class Stare(object):
 
 	def alege(self, grupa, cheie):
 		self._asigura()
-		self.ales[grupa] = cheie
-		# alegerea omului incepe curata: o cazuta veche a variantei nu o mai trimite la urma
+		self.ales[self._cheie_alegere(grupa, cheie)] = cheie
+		# human choice starts clean: an old crash of the variant no longer sends it to the end
 		n = self.note.get(cheie)
 		if n is not None and n[1] > n[0]:
 			n[1] = 0.0
@@ -404,7 +440,7 @@ class Stare(object):
 		vechi = list(n)
 		n[0 if merge else 1] = float(int(self.ceas()))
 		if merge and vechi[0] > vechi[1] and vechi[0] > 0:
-			# era deja bun: nicio scriere pentru fiecare vizionare
+			# it was already good: no write for every view
 			n[0] = vechi[0]
 			return False
 		while len(self.note) > MAX_NOTE:
@@ -429,11 +465,11 @@ class Stare(object):
 			_jurnal("nu pot scrie %s: %s" % (self.cale, e))
 
 
-# ---------------------------------------------------------------- grupele, ordinea si listele
+# ---------------------------------------------------------------- groups, order, and lists
 
 def _noteRezerva():
-	"""True cand notele rezervei intra in ordine: setarea config.usage.hds_variante_singure (Components/HdsListaSetari.py)
-	pornita, sau fara enigma2 / fara setare (probele de pe PC, ca inainte)."""
+	"""True when reserve notes enter the order: setting config.usage.hds_variante_singure (Components/HdsListaSetari.py)
+	enabled, or without enigma2 / without setting (PC probes, as before)."""
 	c = sys.modules.get("Components.config")
 	try:
 		el = getattr(getattr(getattr(c, "config", None), "usage", None), "hds_variante_singure", None)
@@ -449,7 +485,7 @@ def toateVariantele():
 
 
 class Variante(object):
-	"""Grupele unui lamedb, cu ordinea variantelor (stare: alegerile si notele; stiute(): cheile cu imagine masurata)."""
+	"""Groups of a lamedb, with variant order (state: choices and notes; known(): keys with measured image)."""
 
 	def __init__(self, grupe, stare=None, stiute=None):
 		self.grupe = grupe
@@ -479,7 +515,7 @@ class Variante(object):
 		return stiute, note, (self.stare.versiune, id(stiute), note)
 
 	def ordine(self, g, _context=None):
-		"""Variantele grupei, prima cea aratata."""
+		"""Group variants, the first one shown."""
 		lista = self.grupe.get(g)
 		if not lista:
 			return []
@@ -489,13 +525,13 @@ class Variante(object):
 			self._versiune = versiune
 		o = self._ordini.get(g)
 		if o is None:
-			ales = self.stare.alegere(g)
+			ales = self.stare.alegere(g, lista[0].cheie)
 			o = sorted(lista, key=lambda v: self._cheie_ordine(v, ales, stiute, note))
 			self._ordini[g] = o
 		return o
 
 	def grupa(self, ref):
-		"""Cheia grupei unei referinte (text), sau None."""
+		"""Group key of a reference (text), or None."""
 		if not ref:
 			return None
 		g = self.pe_ref.get(ref)
@@ -505,18 +541,18 @@ class Variante(object):
 		return self.pe_cheie.get(k) if k else None
 
 	def toate(self, ref):
-		"""Toate variantele canalului (si el), in ordine; [] pentru un canal fara variante."""
+		"""All channel variants (and itself), in order; [] for a channel without variants."""
 		g = self.grupa(ref)
 		return list(self.ordine(g)) if g is not None else []
 
 	def alternative(self, ref):
-		"""Celelalte variante ale canalului, in ordine."""
+		"""Other channel variants, in order."""
 		k = X.cheie_din_ref(ref) if ref else None
 		return [v for v in self.toate(ref) if v.cheie != k]
 
 	def ascunse(self, texte):
-		"""texte: referintele unei liste (in orice ordine) -> {referinta ascunsa: referinta aratata in locul ei}: dintre
-		variantele aceleiasi grupe aflate in lista ramane prima in ordine, celelalte se ascund."""
+		"""texts: references of a list (in any order) -> {hidden reference: reference shown in its place}: among variants
+		of the same group in the list, the first in order remains, the others are hidden."""
 		if toateVariantele():
 			return {}
 		pe_ref = self.pe_ref
@@ -532,8 +568,8 @@ class Variante(object):
 				continue
 			prezente = set(l)
 			cap = None
-			# Aceeasi fotografie pentru intreaga lista, nu cate o citire a bazei si
-			# a setarilor pentru fiecare grupa a aceluiasi apel.
+			# Same snapshot for the entire list, not one read of the database
+			# and settings for each group of the same call.
 			if context is None:
 				context = self._contextOrdine()
 			for v in self.ordine(g, _context=context):
@@ -546,7 +582,7 @@ class Variante(object):
 		return rez
 
 	def ascunse_pe_pozitii(self, tip):
-		"""{pozitie: cate variante se ascund} in lista unui satelit, pentru felul dat ('tv' / 'radio')."""
+		"""{position: how many variants are hidden} in a satellite's list, for the given type ('tv' / 'radio')."""
 		if toateVariantele():
 			return {}
 		rez = {}
@@ -556,7 +592,7 @@ class Variante(object):
 		return rez
 
 	def aratata(self, ref):
-		"""Varianta aratata in locul referintei (in liste cu toate variantele grupei), sau None."""
+		"""Variant shown in place of the reference (in lists with all group variants), or None."""
 		o = self.toate(ref)
 		return o[0] if o else None
 
@@ -571,9 +607,9 @@ def locuri_din_canale(canale, stare_=None, stiute=None):
 
 
 def locuri_din_canale_pasi(canale, stare_=None, stiute=None):
-	"""Canalele editorului de canale (Components/HdsEditorCanale.CanalInfo: cheie, ref, nume, poz, tip, acces, furnizor,
-	frecv, sid, stype, tp_cheie, tp_text) -> {cheie: (numarul grupei, locul in grupa)}, numai pentru grupele cu cel putin
-	doua variante; aceeasi grupa si aceeasi ordine ca listele (grupe_din_lamedb, Variante.ordine)."""
+	"""Channel editor channels (Components/HdsEditorCanale.CanalInfo: key, ref, name, pos, type, access, provider,
+	freq, sid, stype, tp_cheie, tp_text) -> {key: (group number, position in group)}, only for groups with at least
+	two variants; same group and same order as lists (grupe_din_lamedb, Variants.order)."""
 	pe_grupa = {}
 	for c in canale:
 		yield
@@ -582,7 +618,7 @@ def locuri_din_canale_pasi(canale, stare_=None, stiute=None):
 			continue
 		tip = getattr(c, "tip", "")
 		nume = (getattr(c, "nume", "") or "").strip()
-		if tip not in ("tv", "radio") or not nume or (" SID 0x" in nume and X._NUME_SCANARE.match(nume)):
+		if tip not in ("tv", "radio") or X.nume_de_umplutura(nume) or (" SID 0x" in nume and X._NUME_SCANARE.match(nume)):
 			continue
 		pe_grupa.setdefault(cheie_grupa(nume, poz, tip), []).append(c)
 	grupe = {}
@@ -603,7 +639,7 @@ def locuri_din_canale_pasi(canale, stare_=None, stiute=None):
 			variante.append(Varianta(c.ref, c.cheie, (c.nume or "").strip(), c.poz, c.tip, c.acces == "criptat",
 				furnizor, hd, getattr(c, "tp_text", "") or "", tpk, getattr(c, "frecv", 0) or 0, getattr(c, "sid", 0) or 0,
 				stype, g))
-		grupe[g] = variante
+		_grupe_retea(grupe, g, variante)
 	v = Variante(grupe, stare_ if stare_ is not None else stare(), stiute or _stiute)
 	rez = {}
 	for n, g in enumerate(sorted(grupe), 1):
@@ -614,8 +650,8 @@ def locuri_din_canale_pasi(canale, stare_=None, stiute=None):
 
 
 def text_varianta(v, acum=False):
-	"""Randul unei variante in alegerea de la MENU si in web: numele, transponderul, furnizorul (altfel SID-ul), FTA sau
-	Criptat."""
+	"""Variant row in the MENU choice and on web: name, transponder, provider (otherwise SID), FTA or
+	Encrypted."""
 	parti = [v.nume]
 	if v.tp:
 		parti.append(v.tp)
@@ -626,15 +662,15 @@ def text_varianta(v, acum=False):
 	return u" · ".join(parti)
 
 
-# ---------------------------------------------------------------- instanta procesului (receptorul)
+# ---------------------------------------------------------------- process instance (receiver)
 
-# (semnatura lamedb, Variante): un singur tuplu, schimbat dintr-o data (firul grupelor si interfata il citesc fara lacat)
+# (lamedb signature, Variants): a single tuple, changed all at once (group thread and interface read it without lock)
 _MEMORIE = {"t": (None, None)}
-# Numai lucratorii se serializeaza aici; GUI nu ia niciodata lacatul in modul separat.
+# Only workers serialize here; GUI never takes the lock in separate mode.
 _LACAT = threading.Lock()
-# Numai schimbari de tupluri, fara I/O, parser, callback sau asteptarea copilului.
+# Tuple changes only, no I/O, parser, callback, or child waiting.
 _PUBLICARE = threading.Lock()
-# firul grupelor: "semn" e al firului care merge acum (opreste() il sterge, firul iese la urmatoarea trezire)
+# group thread: "sign" belongs to the thread currently running (stop() clears it, thread exits at next wake-up)
 _FIR = {"semn": None, "eroare": None, "sem_gresit": None}
 _CERERE = {"t": (0, None, None)}
 _STARE = []
@@ -648,14 +684,14 @@ def stare():
 
 
 def setareSchimbata():
-	"""Trecerea singura pornita sau oprita schimba ordinea (notele rezervei, _noteRezerva): o versiune noua a starii reface
-	listele care o tin minte (ChannelSelection.hdsSemnaturaUmplerii, editorul de canale, pagina web), fara scriere pe disc."""
+	"""Single pass enabled or disabled changes the order (reserve notes, _noteRezerva): a new version of the state rebuilds
+	the lists that remember it (ChannelSelection.hdsSemnaturaUmplerii, channel editor, web page), without disk write."""
 	stare().versiune += 1
 
 
 def _semnatura(cale):
-	"""(data in ns, marime, inode) sau None. Nucleul scrie lamedb pe loc (lib/dvb/db.cpp saveServicelist, fopen "w"),
-	deci data intreaga in secunde nu ajunge: doua scrieri in aceeasi secunda cu aceeasi marime ar parea acelasi fisier."""
+	"""(data in ns, size, inode) or None. The kernel writes lamedb on the spot (lib/dvb/db.cpp saveServicelist, fopen "w"),
+	so the full date in seconds is not enough: two writes in the same second with the same size would look like the same file."""
 	try:
 		st = os.stat(cale)
 	except (IOError, OSError):
@@ -673,20 +709,23 @@ def _sem_lamedb(director):
 
 
 def _stiute():
-	"""Cheile canalelor cu imagine masurata in baza unica (grupa vd), numai daca baza procesului exista deja; tinute
-	pana la urmatoarea schimbare a grupei vd."""
+	"""Keys of channels with measured image in the unique database (vd group), only if the process database already
+	exists; kept until the next vd group change."""
 	try:
 		import sys
 		B = sys.modules.get("Components.HdsBazaCanale") or sys.modules.get("HdsBazaCanale")
 		b = B.baza_existenta() if B is not None else None
 		if b is None:
 			return _STIUTE["set"]
-		cheie = (id(b), b.versiune_grupe(("vd",)))
+		# VIT1412A: versiune_chei_cu changes only when a key with "vd" is added or removed; versiune_grupe
+		# increments on any base change, while on .133 a full-row search runs on every list open (100-360 ms)
+		ver = getattr(b, "versiune_chei_cu", None)
+		cheie = (id(b), ver(("vd",)) if ver is not None else b.versiune_grupe(("vd",)))
 		if cheie != _STIUTE["cheie"]:
 			nou = frozenset(b.chei_cu(("vd",)))
-			# PRF0112C: o masurare noua a unui canal deja masurat schimba versiunea grupei, nu si multimea cheilor; acelasi
-			# obiect ramane, deci ordinile tinute minte (Variante.ordine, dupa id(stiute)) nu se mai refac la fiecare
-			# deschidere a listei dupa un zap
+			# PRF0112C: a new measurement of an already measured channel changes the group version, not the set of keys;
+			# the same object remains, so remembered orders (Variante.ordine, by id(known)) are no longer rebuilt at
+			# every list opening after a zap
 			if nou != _STIUTE["set"]:
 				_STIUTE["set"] = nou
 			_STIUTE["cheie"] = cheie
@@ -697,7 +736,11 @@ def _stiute():
 
 
 class VarianteInLucru(Exception):
-	"""Indexul este pregatit de alt apelant; interfata poate reveni mai tarziu."""
+	"""Index is prepared by another caller; interface can return later."""
+
+
+# 2 (CSL1812A): placeholder names (".", ".1.") left out of numbers and groups; an older file is rebuilt.
+VERSIUNE_CACHE = 3
 
 
 def _proces_separat():
@@ -705,7 +748,7 @@ def _proces_separat():
 
 
 def _scrie_cache_variante(cale):
-	"""Numai in interpretorul separat: citirea sursei si pregatirea persistenta."""
+	"""Only in the separate interpreter: source reading and persistent preparation."""
 	import tempfile
 	sem = _sem_lamedb(os.path.dirname(cale))[1]
 	cache = cale + '.hds-variante'
@@ -722,7 +765,7 @@ def _scrie_cache_variante(cale):
 	fd, tmp = tempfile.mkstemp(prefix='.hds-variante-', dir=os.path.dirname(cale))
 	try:
 		with os.fdopen(fd, 'w', encoding='utf-8') as f:
-			f.write(json.dumps(['hds-variante', 1, list(sem)]) + '\n')
+			f.write(json.dumps(['hds-variante', VERSIUNE_CACHE, list(sem)]) + '\n')
 			f.write(json.dumps(['numere', numere]) + '\n')
 			for g, lista in grupe.items():
 				f.write(json.dumps(['grupa', g, [[getattr(v, a) for a in Varianta.__slots__] for v in lista]],
@@ -737,10 +780,10 @@ def _scrie_cache_variante(cale):
 
 
 def _citeste_cache_variante(cale, sem):
-	"""Desfacere scurta pe lucrator, cu cedare dupa fiecare grupa."""
+	"""Short unrolling on worker, with yield after each group."""
 	grupe, numere = {}, None
 	with open(cale + '.hds-variante', encoding='utf-8') as f:
-		if json.loads(f.readline()) != ['hds-variante', 1, list(sem)]:
+		if json.loads(f.readline()) != ['hds-variante', VERSIUNE_CACHE, list(sem)]:
 			raise ValueError('index variante invechit')
 		for linie in f:
 			r = json.loads(linie)
@@ -779,7 +822,7 @@ def _surse_variante_separate(cale, sem):
 
 
 def _cerePregatire(director, sem, asteptata=None):
-	"""O singura tinta. Actualizarea lucratorului este conditionata de generatie."""
+	"""Single target. Worker update is conditioned by generation."""
 	cale = os.path.abspath(director or DIRECTOR)
 	with _PUBLICARE:
 		veche = _CERERE["t"]
@@ -803,7 +846,7 @@ def _fotografie(grupe, numere, sem):
 
 
 def variante(director=None, fundal=False, asteapta=True, _cerere=None, _semn=None):
-	"""Fotografia completa; pe GUI rece se reia sigur, fara asteptare pe parser."""
+	"""Complete snapshot; on cold GUI it resumes safely, without waiting on the parser."""
 	global _NUMERE
 	if _semn is not None and _FIR["semn"] is not _semn:
 		raise VarianteInLucru()
@@ -848,7 +891,7 @@ def variante(director=None, fundal=False, asteapta=True, _cerere=None, _semn=Non
 				return cerere != _CERERE["t"] or _FIR["semn"] is not semn
 			grupe, numere = _fir.proces.cere(cale, sem, anulat=anulat)
 		else:
-			# API de date fara Enigma2, utilizat de uneltele PC si probele parserului.
+			# Data API without Enigma2, used by PC tools and parser probes.
 			with open(cale, 'rb') as f:
 				text = f.read().decode('utf-8', 'replace')
 			grupe, numere = grupe_din_lamedb(text), numere_din_lamedb(text)
@@ -878,11 +921,11 @@ def uita():
 		_NUMERE = (None, {"tv": {}, "radio": {}}, {"tv": {}, "radio": {}})
 
 
-# ---------------------------------------------------------------- firul grupelor
+# ---------------------------------------------------------------- groups thread
 
 def porneste(intarziere=None, pas=None, director=None, asteapta=None):
-	"""O data, la pornirea interfetei (mytest.py): firul care citeste grupele inainte ca omul sa deschida lista. A doua
-	chemare nu porneste alt fir (False). intarziere / pas / director / asteapta (functia de asteptare): pentru probe."""
+	"""Once, at interface start (mytest.py): the thread that reads groups before the user opens the list. Second
+	call does not start another thread (False). delay / step / directory / wait (wait function): for probes."""
 	if _FIR["semn"] is not None:
 		return False
 	if director is not None:
@@ -894,7 +937,7 @@ def porneste(intarziere=None, pas=None, director=None, asteapta=None):
 	args = (semn, INTARZIERE_FIR_S if intarziere is None else intarziere, PAS_FIR_S if pas is None else pas, director,
 		asteapta or time.sleep)
 	try:
-		# fara threading.Thread.start: el asteapta ca firul nou sa primeasca lacatul Python (FRD, HdsStareOsd.Cititor)
+		# without threading.Thread.start: it waits for the new thread to receive the Python lock (FRD, HdsStareOsd.Cititor)
 		_fire_joase.start_new_thread(_fir, args)
 	except Exception as e:
 		_FIR["semn"] = None
@@ -904,7 +947,7 @@ def porneste(intarziere=None, pas=None, director=None, asteapta=None):
 
 
 def opreste():
-	"""Firul grupelor iese la urmatoarea trezire (probele)."""
+	"""Group thread exits at the next wake-up (tests)."""
 	with _PUBLICARE:
 		_FIR["semn"] = None
 		veche = _CERERE["t"]
@@ -915,7 +958,7 @@ def _fir(semn, intarziere, pas, director, asteapta):
 	try:
 		asteapta(intarziere)
 		while _FIR["semn"] is semn:
-			# O alta lista poate inlocui tinta cat copilul citeste sursa precedenta.
+			# Another list can replace the target while the child reads the previous source.
 			cerere = _CERERE["t"]
 			tinta = cerere[1] or director
 			try:
@@ -924,8 +967,8 @@ def _fir(semn, intarziere, pas, director, asteapta):
 			except VarianteInLucru:
 				pass
 			except Exception as e:
-				# Niciun fallback la parser in parinte. Aceeasi eroare nu umple jurnalul;
-				# sursa stabila este reincercata, inclusiv dupa moartea copilului.
+				# No fallback to parser in parent. The same error does not fill the
+				# log; stable source is retried, including after child death.
 				text = type(e).__name__
 				if text != _FIR["eroare"]:
 					_FIR["eroare"] = text
@@ -934,7 +977,7 @@ def _fir(semn, intarziere, pas, director, asteapta):
 				break
 			asteapta(pas)
 	finally:
-		# Vechiul fir nu inchide cititorul unui fir repornit intre timp.
+		# The old thread does not close the reader of a thread restarted in the meantime.
 		if _LACAT.acquire(False):
 			try:
 				p = getattr(_fir, 'proces', None)
@@ -975,7 +1018,7 @@ def ascunse(texte):
 
 
 def ascunseGata(texte):
-	"""Aceeasi filtrare, fara asteptarea indexului ocupat pe firul interfetei."""
+	"""Same filtering, without waiting for the busy index on the interface thread."""
 	return variante(asteapta=False).ascunse(texte)
 
 def ascunse_pe_pozitii(tip):
@@ -987,7 +1030,7 @@ def ascunse_pe_pozitii(tip):
 
 
 def alege(ref):
-	"""Varianta aleasa de om la "Alte variante": ea se arata de acum in liste."""
+	"""Variant chosen by the user at "Other variants": it shows from now on in lists."""
 	try:
 		v = variante()
 		g = v.grupa(ref)
@@ -1001,7 +1044,7 @@ def alege(ref):
 
 
 def noteaza(ref, merge):
-	"""Rezerva a vazut canalul cu imagine (merge=True) sau cazut; numai pentru canalele cu variante."""
+	"""Reserve saw the channel with image (works=True) or crashed; only for channels with variants."""
 	try:
 		v = variante()
 		k = X.cheie_din_ref(ref)

@@ -2,40 +2,40 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsLnbAplicare.py - tot ce atinge setarile tunerului si nucleul pentru „Configurare LNB”, intr-un singur loc,
-# pentru ecranul de pe televizor (Screens/ConfigLNB.py) si pentru pagina web.
+# HdsLnbAplicare.py - everything touching tuner settings and the core for "LNB configuration", in one
+# place, for the TV screen (Screens/ConfigLNB.py) and for the web page.
 #
-# Cum se aplica (la fel ca „Setări tuner”, Screens/Satconfig.py:223-235, cu doua diferente cerute de siguranta):
-#   1. valorile noi se pun numai in `value` al elementelor din config.Nims[n], iar nucleul le primeste prin
-#      nimmanager.sec.update() (NimManager.py:134-250 si 252-480 citesc numai `.value`);
-#   2. `saved_value` ramane cel vechi pana la confirmare. configfile.save() scrie numai saved_value
-#      (config.py:1611-1640), deci orice scriere a setarilor in cele 60 de secunde, inclusiv cea de la oprirea
-#      programului (mytest.py:601-602), pune pe disc tot setarile de dinainte. Daca receptorul se opreste,
-#      cade sau e oprit de paznic inainte de confirmare, porneste singur pe ce era: nu trebuie niciun carlig la
-#      pornire si nicio setare neconfirmata nu poate ramane pe disc.
-#      O singura exceptie, fara urmari in nucleu: la trecerea din modul simplu in cel avansat, resturile
-#      `advanced.lnb.N` / `advanced.sat.X` din settings pe care nu le foloseste nimic (niciun satelit spre LNB-ul N,
-#      satelit care nu mai e in lista) nu se mai scriu, fiindca ConfigSubDict scrie numai copiii creati
-#      (config.py:1516-1522); la fel se intampla cand tunerul trece in avansat din „Setări tuner”. La intoarcere se
-#      pune la loc chiar obiectul ConfigNothing de dinainte, cu dictul lui intreg, deci urmatoarea scriere pune
-#      inapoi si resturile: dupa intoarcere, settings e ca inainte;
-#   3. la „Păstrez” se face save() pe campurile schimbate si configfile.save(); la „Nu”, EXIT sau dupa 60 de
-#      secunde valorile de dinainte se pun inapoi in `value` (campurile nou create iau iar valoarea lor de la
-#      creare, load()), apoi iar sec.update().
+# How it is applied (same as "Tuner settings", Screens/Satconfig.py:223-235, with two differences required for safety):
+#   1. new values are placed only in the `value` of elements in config.Nims[n], and the core receives them via
+#      nimmanager.sec.update() (NimManager.py:134-250 and 252-480 read only `.value`);
+#   2. `saved_value` remains the old one until confirmation. configfile.save() writes only saved_value
+#      (config.py:1611-1640), so any writing of settings in the 60 seconds, including the one at program shutdown
+#      (mytest.py:601-602), puts the previous settings on disk. If the receiver shuts down, crashes, or is
+#      turned off by the watchdog before confirmation, it starts by itself on what was there: no hook is needed at
+#      boot and no unconfirmed setting can remain on disk. One single
+#      exception, without consequences in the core: when switching from simple to advanced mode, the
+#      `advanced.lnb.N` / `advanced.sat.X` leftovers in settings that nothing uses (no satellite to LNB N, satellite that
+#      is no longer in the list) are no longer written, because ConfigSubDict writes only created children
+#      (config.py:1516-1522); the same happens when the tuner switches to advanced from "Tuner settings". Upon return,
+#      the same ConfigNothing object from before is put back, with its entire dict, so the next write puts the
+#      leftovers back too: after return, settings are as before;
+#   3. on "Keep" save() is performed on changed fields and configfile.save(); on "No", EXIT or after 60 seconds
+#      the previous values are put back into `value` (newly created fields take their value from creation
+#      again, load()), then sec.update() again.
 #
-# Nicio exceptie nu iese din modul spre enigma2: aplica(), pastreaza(), revino() si fiecare pas pe eTimer se pazesc
-# singure. O cadere se termina cu intoarcerea la ce era, un mesaj adevarat pentru om si un rand in jurnal; altfel
-# exceptia ar ajunge in ePython::call, care cheama bsodFatal (lib/python/python.cpp:201-209, main/bsod.cpp) si
-# opreste enigma2.
+# No exception exits the module towards enigma2: apply(), keep(), revert() and every step on eTimer guard themselves.
+# A crash ends with a return to the previous state, a true message for the user, and a line in the log; otherwise,
+# the exception would reach ePython::call, which calls bsodFatal (lib/python/python.cpp:201-209, main/bsod.cpp) and
+# stops enigma2.
 #
-# Proba de semnal: dupa sec.update() programul care ruleaza NU e reacordat. Si nici repornirea lui imediata nu
-# ajunge: acelasi program ia canalul pastrat inca 3 s dupa ultima folosire (lib/dvb/dvb.cpp:597-612, 664-686),
-# deci fara acord nou si fara setarile noi, iar proba ar arata semnal cu setarile VECHI. De aceea programul se
-# opreste, se asteapta 3,5 s pe eTimer si abia apoi porneste din nou. Nimic nu asteapta in bucla principala:
-# fiecare pas e pe eTimer (paznicul opreste enigma2 dupa 60 s de tacere).
-# Semnalul se crede numai daca e acelasi program si a pornit pe un tuner care foloseste LNB-urile schimbate: la
-# pornire nucleul alege iar tunerul (allocateFrontend dupa scorul canTune, dvb.cpp:358-389), deci cand LNB-ul nou nu
-# mai poate acorda canalul, acesta poate ajunge pe alt tuner, cu LNB-ul lui neschimbat.
+# Signal test: after sec.update() the running program is NOT retuned. And its immediate restart is not enough: the
+# same program takes the kept channel for another 3 s after last use (lib/dvb/dvb.cpp:597-612, 664-686), so without
+# a new tune and without the new settings, and the test would show signal with the OLD settings. That is why the
+# program stops, waits 3,5 s on eTimer and only then starts again. Nothing waits in the main loop: every step
+# is on eTimer (the watchdog stops enigma2 after 60 s of silence). The
+# signal is believed only if it is the same program and it started on a tuner that uses the changed LNBs: at
+# startup, the core chooses the tuner again (allocateFrontend by score canTune, dvb.cpp:358-389), so when the new LNB
+# can no longer tune the channel, it may end up on another tuner, with its unchanged LNB.
 
 import copy
 import json
@@ -46,15 +46,15 @@ import traceback
 from Components import HdsLnb
 
 CALE_INAINTE = "/etc/enigma2/hds-lnb-inainte.json"
-# fisierul ecranului vechi, scris si necitit de nimeni; se sterge o data, la prima schimbare pastrata
+# old screen file, written and read by no one; it is deleted once, at the first saved change
 CALE_FISIER_VECHI = "/etc/enigma2/hdsconfig_lnb.conf"
 
 SECUNDE_CONFIRMARE = 60
 SECUNDE_PROBA = 20
 MS_ELIBERARE_CANAL = 3500
 MS_PROBA = 500
-# fereastra in care tunerul poate avea setarea neconfirmata tine cel mult 3,5 + 20 + 60 + 3,5 s; o inregistrare
-# programata care s-ar pregati in ea s-ar acorda cu setarea neconfirmata, deci atunci nu se aplica nimic
+# the window in which the tuner can have the unconfirmed setting lasts at most 3.5 + 20 + 60 + 3.5s; a scheduled
+# recording that would prepare in it would tune with the unconfirmed setting, so then nothing is applied
 SECUNDE_FARA_INREGISTRARE = 120
 
 LIBER = "liber"
@@ -62,7 +62,7 @@ PROBA = "proba"
 CONFIRMARE = "confirmare"
 REVENIRE = "revenire"
 
-# ecranele care tin tunerul sau setarile lui; cat e deschis unul, nu se aplica nimic din pagina web
+# screens that hold the tuner or its settings; as long as one is open, nothing from the web page is applied
 ECRANE_OCUPATE = ("NimSetup", "ServiceScan", "ScanSetup", "ScanerSatelit", "ScanerMaiMultiSateliti", "Satfinder",
 	"HdsDishMotorEcran", "PositionerSetup", "HdsPositionerSetup", "DiseqcTester", "HdsDabPrincipal",
 	"HdsT2miPrincipal", "ConfigLNB")
@@ -74,7 +74,7 @@ def _jurnal(text):
 
 
 def _descrie(eroare):
-	"""exceptia intr-un singur rand, cu locul unde a cazut (jurnalul nu primeste un „Traceback” intreg)"""
+	"""the exception in a single line, with the place where it crashed (the log does not receive a full "Traceback")"""
 	loc = ""
 	try:
 		cadru = traceback.extract_tb(eroare.__traceback__)[-1]
@@ -98,7 +98,7 @@ def _navigatie():
 
 
 def _standby():
-	"""ecranul Standby cat timp receptorul e in standby (Screens/Standby.py:81-84), altfel None"""
+	"""the Standby screen while the receiver is in standby (Screens/Standby.py:81-84), otherwise None"""
 	try:
 		from Screens.Standby import inStandby
 	except Exception:
@@ -116,7 +116,7 @@ def _pipDeschis():
 
 
 def _referinta(ref):
-	"""textul unei referinte de program, ca doua referinte sa se poata compara (pe receptor sunt eServiceReference)"""
+	"""the text of a program reference, so that two references can be compared (on the receiver they are eServiceReference)"""
 	if ref is None:
 		return None
 	try:
@@ -137,7 +137,7 @@ def _ceas(functie):
 
 
 def _scrieAtomic(cale, text):
-	"""in .nou, fsync, apoi os.replace (cu reincercari); fisierul adevarat nu se deschide niciodata cu „w” """
+	"""in .new, fsync, then os.replace (with retries); the real file is never opened with "w" """
 	nou = cale + ".nou"
 	with open(nou, "w", encoding="utf-8") as f:
 		f.write(text)
@@ -157,8 +157,8 @@ def _scrieAtomic(cale, text):
 
 
 def _ordonate(perechi):
-	"""ordinea in care notificarile din NimManager fac ce trebuie: configMode face `advanced` (1347-1379),
-	sat.*.lnb face sectiunile LNB (1306-1345), lnb.*.lof si lnb.*.diseqcMode fac campurile lor (1208-1304)"""
+	"""the order in which notifications in NimManager do what is needed: configMode makes `advanced` (1347-1379),
+	sat.*.lnb makes LNB sections (1306-1345), lnb.*.lof and lnb.*.diseqcMode make their fields (1208-1304)"""
 	def rang(pereche):
 		cale = pereche[0]
 		if cale == "configMode":
@@ -174,8 +174,8 @@ def _ordonate(perechi):
 
 
 def instantaneu(cfg):
-	"""(frunze, adormite): valoarea ca text a fiecarei frunze a tunerului si, pentru `advanced` cand e ConfigNothing,
-	valorile vechi din settings pe care le tine in saved_value (config.py:1558-1571), puse pe cai"""
+	"""(leaves, sleeping): the text value of each leaf of the tuner and, for `advanced` when it is ConfigNothing, the
+	old values from settings that it keeps in saved_value (config.py:1558-1571), put on paths"""
 	frunze = {}
 	adormite = {}
 	for cale, el in HdsLnb.frunze(cfg):
@@ -200,8 +200,8 @@ def _aplatizeaza(dictionar, prefix, rez):
 
 
 def _pastreazaNimic(cfg):
-	"""in modul simplu: (obiectul ConfigNothing al lui `advanced`, o copie adanca a dictului din saved_value), luate
-	inainte de orice scriere; altfel None"""
+	"""in simple mode: (the ConfigNothing object of `advanced`, a deep copy of the dict from saved_value), taken
+	before any write; otherwise None"""
 	el = HdsLnb.element(cfg, "advanced")
 	if el is None or not HdsLnb._esteNimic(el):
 		return None
@@ -209,17 +209,17 @@ def _pastreazaNimic(cfg):
 
 
 def _punLaLocNimic(cfg, nimic):
-	"""la intoarcere, acelasi ConfigNothing in locul sectiunii `advanced` facute de conversie
-	(NimManager.configModeChanged), ca settings sa primeasca iar dictul intreg, cu resturile pe care sectiunea nu le
-	scrie. Ordinea conteaza: atribuirea pune in saved_value ce tine sectiunea parinte (config.py:1545-1551), iar dupa
-	un configfile.save() in fereastra acolo e deja dictul fara resturi; de aceea copia buna se pune DUPA. O conversie
-	de mai tarziu face `advanced` din nou din el, ca la pornire."""
+	"""upon return, the same ConfigNothing in place of the `advanced` section made by conversion
+	(NimManager.configModeChanged), so that settings receives the entire dict again, with the leftovers that the section does
+	not write. Order matters: the assignment puts into saved_value what the parent section keeps (config.py:1545-1551), and after
+	a configfile.save() in the window the dict without leftovers is already there; that is why the good copy is put AFTER. A
+	later conversion makes `advanced` again from it, like at boot."""
 	if nimic is None:
 		return
 	obiect, dictionar = nimic
 	try:
 		if HdsLnb._valoare(cfg, "configMode") == "advanced":
-			# modul nu s-a intors: fara sectiune, updateAdvanced ar cadea
+			# the mode did not return: without a section, updateAdvanced would crash
 			return
 		if HdsLnb.element(cfg, "advanced") is not obiect:
 			cfg.advanced = obiect
@@ -233,8 +233,8 @@ class EroareScriere(Exception):
 
 
 def scrieValori(cfg, perechi):
-	"""pune valorile numai in `value`, in ordinea buna, apoi reciteste; orice camp care nu primeste exact textul
-	cerut (element lipsa, alegere necunoscuta) opreste totul cu EroareScriere"""
+	"""Sets values only in `value`, in the correct order, then rereads; any field that does not receive the exact requested
+	text (missing element, unknown choice) stops everything with EroareScriere."""
 	for cale, text in _ordonate(perechi):
 		el = HdsLnb.element(cfg, cale)
 		if el is None or HdsLnb._esteNimic(el):
@@ -248,9 +248,9 @@ def scrieValori(cfg, perechi):
 
 
 def restaureaza(cfg, frunze):
-	"""valorile de dinainte inapoi in `value`: frunzele care existau iau textul din instantaneu, cele nou create
-	iau valoarea lor de la creare (load(): saved_value sau implicit). saved_value nu se atinge. Intoarce lista
-	cailor care nu s-au potrivit la recitire (se scrie in jurnal, nu se reia)."""
+	"""previous values back in `value`: leaves that existed take the text from the snapshot, newly created ones take
+	their value from creation (load(): saved_value or default). saved_value is not touched. Returns the list of
+	paths that did not match upon reread (it is written to the log, not retried)."""
 	perechi = []
 	noi = []
 	for cale, el in HdsLnb.frunze(cfg):
@@ -281,16 +281,16 @@ def restaureaza(cfg, frunze):
 
 
 def _schimbateDupa(date, cfg):
-	"""caile care s-au schimbat de la pastrare (din „Setări tuner”, „Rotirea antenei” sau din alt loc): valoarea de
-	acum fata de cea scrisa in copie la pastrare, pe caile care exista si acum si atunci. Caile care nu mai exista
-	(de exemplu `advanced` dupa o repornire in modul simplu) nu schimba nimic din ce face intoarcerea."""
+	"""paths that changed since saving (from "Tuner settings", "Antenna rotation" or elsewhere): current value versus
+	the one written in the copy at saving, on paths that exist both now and then. Paths that no longer exist
+	(e.g., `advanced` after a reboot in simple mode) do not change anything of what the return does."""
 	dupa = date.get("dupa") or {}
 	acum = instantaneu(cfg)[0]
 	return sorted(cale for cale, text in acum.items() if cale in dupa and dupa[cale] != text)
 
 
 def serviciulCurent():
-	"""programul care ruleaza, daca e de satelit: tunerul, orbitalul, frecventa (kHz), polarizarea si referinta"""
+	"""the running program, if it is a satellite one: tuner, orbital, frequency (kHz), polarization and reference"""
 	nav = _navigatie()
 	if nav is None:
 		return None
@@ -312,11 +312,11 @@ def serviciulCurent():
 
 
 def citesteSemnal():
-	"""(prins, calitate_procent, tuner): semnalul programului care ruleaza si tunerul pe care l-a pus nucleul
-	(tuner_number din getFrontendData, frontend.cpp:1483; lipseste cat timp canalul nu are inca tuner).
-	getFrontendStatus() FARA argument intoarce dictionarul (lib/service/iservice.h:452, servicedvb.cpp:2061-2076).
-	Calitatea e pe scara 0-65536 numai cand nucleul stie sa o calculeze in dB (frontend.cpp:960-966); altfel e
-	SNR-ul brut, cu alta scara, si nu se arata niciun procent. None pe locul a ce nu se stie."""
+	"""(locked, calitate_procent, tuner): signal of the running program and the tuner the kernel put it on (tuner_number
+	from getFrontendData, frontend.cpp:1483; missing while the channel does not yet have a tuner). getFrontendStatus()
+	WITHOUT argument returns the dictionary (lib/service/iservice.h:452, servicedvb.cpp:2061-2076). Quality is on the
+	0-65536 scale only when the kernel knows how to calculate it in dB (frontend.cpp:960-966); otherwise it is raw
+	SNR, with a different scale, and no percentage is shown. None in place of what is unknown."""
 	nav = _navigatie()
 	try:
 		serviciu = nav and nav.getCurrentService()
@@ -344,7 +344,7 @@ def citesteSemnal():
 
 
 def _motivInregistrare(nav):
-	"""de ce nu se poate aplica acum din cauza inregistrarilor, sau None"""
+	"""why it cannot be applied now due to recordings, or None"""
 	if nav is None:
 		return None
 	try:
@@ -354,7 +354,7 @@ def _motivInregistrare(nav):
 	if inregistrari:
 		return _("Se înregistrează acum. Schimbă LNB-ul după ce se termină înregistrarea.")
 	try:
-		# urmatoarea pregatire a unei inregistrari, ca Navigation.py:36 (-1: niciuna)
+		# next preparation of a recording, like Navigation.py:36 (-1: none)
 		urmatoarea = float(nav.RecordTimer.getNextRecordingTime())
 	except Exception:
 		return None
@@ -387,7 +387,7 @@ class _Aplicare(object):
 		self._legatura = None
 		self._inceput_proba = 0.0
 
-	# ------------------------------------------------------------ ceas si ascultatori
+	# ------------------------------------------------------------ clock and listeners
 
 	def _porneste(self, ms, pas):
 		if self._ceasObj is None:
@@ -412,8 +412,8 @@ class _Aplicare(object):
 			self._dupaCadere()
 
 	def _dupaCadere(self):
-		"""dupa o exceptie: inapoi la ce era; faza ajunge LIBER sau are un ceas pornit, deci nu ramane agatata pe
-		setarea neconfirmata, fara expirare"""
+		"""after an exception: back to what was there; the phase reaches FREE or has a clock started, so it does not remain stuck on
+		the unconfirmed setting, without expiration"""
 		if self.faza in (PROBA, CONFIRMARE):
 			try:
 				self.revino("eroare")
@@ -431,7 +431,7 @@ class _Aplicare(object):
 			except Exception as eroare:
 				_jurnal("ascultator: %s" % eroare)
 
-	# ------------------------------------------------------------ starea
+	# ------------------------------------------------------------ state
 
 	def stare(self):
 		return {"faza": self.faza, "slot": self.slot, "secunde": self.secunde, "mesaj": self.mesaj,
@@ -455,7 +455,7 @@ class _Aplicare(object):
 			_("Dacă nu răspunzi, revin singur la ce era. Secunde rămase: %d.") % max(0, self.secunde))
 
 	def raspunsImplicit(self):
-		"""cursorul intrebarii: pe „Da” numai cand s-a prins semnal (revizia, M6)"""
+		"""question cursor: on "Yes" only when signal was locked (revision, M6)"""
 		return bool(self.proba.get("prins"))
 
 	def _motivFaza(self):
@@ -463,10 +463,10 @@ class _Aplicare(object):
 			return _("Receptorul pornește din nou programul. Încearcă peste câteva secunde.")
 		return _("O altă schimbare de LNB așteaptă confirmarea.")
 
-	# ------------------------------------------------------------ aplicarea
+	# ------------------------------------------------------------ applying
 
 	def _actualizeazaNucleul(self, nm):
-		"""sec.update() pazit: (True, ms) sau (False, ms), cu caderea scrisa in jurnal"""
+		"""sec.update() guarded: (True, ms) or (False, ms), with the crash written in the log"""
 		t0 = time.time()
 		try:
 			nm.sec.update()
@@ -476,9 +476,9 @@ class _Aplicare(object):
 		return True, int((time.time() - t0) * 1000)
 
 	def _intoarce(self, nm, cfg, frunze, nimic, nucleu=True):
-		"""singurul drum inapoi, pentru orice cadere si pentru „Nu”: valorile de dinainte (restaureaza), `advanced`
-		pus la loc cand era ConfigNothing, apoi sec.update() (numai daca nucleul primise ceva). True cand nucleul are
-		iar setarile de dinainte. Nu arunca."""
+		"""the only way back, for any crash and for "No": previous values (restore), `advanced` put back when it was
+		ConfigNothing, then sec.update() (only if the core had received something). True when the core has the previous
+		settings again. Does not throw."""
 		try:
 			rele = restaureaza(cfg, frunze)
 			if rele:
@@ -491,13 +491,13 @@ class _Aplicare(object):
 		return self._actualizeazaNucleul(nm)[0]
 
 	def aplica(self, plan, de_unde="televizor", nm=None):
-		"""(True, "") daca s-a aplicat si a pornit proba, altfel (False, motivul). Nu arunca."""
+		"""(True, "") if it was applied and the test started, otherwise (False, reason). Does not throw."""
 		nm = nm or _nimmanager()
 		if self.faza != LIBER:
 			return False, self._motivFaza()
 		if plan.get("oprire"):
 			return False, plan["oprire"]
-		if plan.get("schimbare_satelit"):
+		if plan.get("schimbare_satelit") or plan.get("adaugati") or plan.get("eliminati"):
 			from Components import HdsCautareOarba
 			if HdsCautareOarba.cautare().in_curs():
 				return False, _("O căutare oarbă e în curs. Oprește-o înainte de a schimba satelitul.")
@@ -515,25 +515,28 @@ class _Aplicare(object):
 			frunze, adormite = instantaneu(cfg)
 			nimic = _pastreazaNimic(cfg)
 		except Exception as eroare:
-			# nimic scris inca: tunerul e cum era
+			# nothing written yet: the tuner is as it was
 			_jurnal("citirea tunerului %s inainte de aplicare a cazut (%s)" % (litera, _descrie(eroare)))
 			return False, _("Nu am putut aplica setările (%s). Am revenit la ce era.") % _("eroare internă, scrisă în jurnal")
-		# de aici pana la proba totul e pazit: o exceptie dintr-un notificator al lui NimManager (la `el.value = ...`)
-		# sau din sec.update() se termina cu intoarcerea la ce era, nu cu ecranul de eroare al lui enigma2
+		# from here to the test everything is guarded: an exception from a NimManager notifier (at `el.value = ...`)
+		# or from sec.update() ends with a return to what was there, not with enigma2's error screen
 		cauza = None
 		nucleu = False
 		durata = 0
 		try:
 			inainte = set(nm.getConfiguredSats() or ())
 			asteptati = set(inainte)
+			eliminati = set(plan.get("eliminati", ()))
+			asteptati.update(plan.get("adaugati", ()))
 			if plan.get("schimbare_satelit"):
 				din, spre = plan["schimbare_satelit"]
+				eliminati.add(din)
+				asteptati.add(spre)
+			if eliminati:
 				legate = HdsLnb.tunereCuAcelasiLnb(nm, plan["slot"])
 				altele = set(p[0] for n in nm.nim_slots if n.slot not in legate
 					for p in nm.getSatListForNim(n.slot))
-				if din not in altele:
-					asteptati.discard(din)
-				asteptati.add(spre)
+				asteptati.difference_update(eliminati - altele)
 			scrieValori(cfg, plan["tinta"])
 			nucleu = True
 			t0 = time.time()
@@ -586,8 +589,8 @@ class _Aplicare(object):
 			self._intraInConfirmare()
 			return
 		if _pipDeschis():
-			# canalul impartit cu imaginea din imagine nu se reacordeaza (dvb.cpp:615-624): proba ar arata semnalul
-			# prins cu setarile vechi, deci nu se face
+			# channel shared with picture-in-picture is not retuned (dvb.cpp:615-624): the test would show the signal locked
+			# with the old settings, so it is not done
 			self.proba["motiv"] = _("Nu am putut verifica semnalul: imaginea în imagine (PiP) ține canalul deschis.")
 			self._intraInConfirmare()
 			return
@@ -601,9 +604,9 @@ class _Aplicare(object):
 		self._porneste(MS_ELIBERARE_CANAL, self._reacordeazaPentruProba)
 
 	def _reacordeaza(self):
-		"""porneste din nou programul oprit; True numai daca a pornit acum. In standby nu porneste nimic: il da
-		ecranului Standby, care il porneste la trezire (Standby.py:73-75). Standby tine minte programul numai cand
-		l-a oprit el (52-58); aici programul era deja oprit de noi, deci fara asta la trezire ecranul ramanea negru."""
+		"""starts the stopped program again; True only if it started now. In standby nothing starts: it gives it to the
+		Standby screen, which starts it upon wake-up (Standby.py:73-75). Standby remembers the program only when it stopped
+		it (52-58); here the program was already stopped by us, so without this the screen remained black upon wake-up."""
 		nav = _navigatie()
 		if nav is None or self.ref is None:
 			return False
@@ -652,7 +655,7 @@ class _Aplicare(object):
 		trecut = time.time() - self._inceput_proba
 		acum = self._refCurenta()
 		if acum is not None and acum != _referinta(self.ref):
-			# temporizator de comutare, pagina web sau alt ecran: semnalul ar fi al altui program
+			# switching timer, web page or other screen: the signal would be of another program
 			self._probaNefacuta(_("Nu am putut verifica semnalul: între timp a pornit alt canal."), "alt canal")
 			return
 		if tuner is not None and tuner not in self.legate:
@@ -666,7 +669,7 @@ class _Aplicare(object):
 			return
 		if trecut >= SECUNDE_PROBA:
 			if prins:
-				# prins, dar nucleul nu a spus pe ce tuner: nu se poate sti daca e LNB-ul schimbat
+				# locked, but the core did not say on which tuner: it cannot be known if it is the changed LNB
 				self._probaNefacuta(_("Nu am putut verifica semnalul: nu știu pe ce tuner a pornit canalul."),
 					"tuner necunoscut")
 				return
@@ -693,13 +696,13 @@ class _Aplicare(object):
 		self._anunta()
 		self._porneste(1000, self._secunda)
 
-	# ------------------------------------------------------------ pastrarea si intoarcerea
+	# ------------------------------------------------------------ saving and restoring
 
 	def pastreaza(self, nm=None):
-		"""nu arunca: daca salvarea cade, saved_value se pune inapoi si tunerul se intoarce la ce era"""
+		"""does not throw: if saving crashes, saved_value is put back and the tuner returns to what was there"""
 		if self.faza not in (PROBA, CONFIRMARE):
 			return None
-		# pastrat chiar in cele 3,5 s de eliberare a canalului: programul porneste abia dupa ele, fara proba
+		# saved right in the 3.5s of channel release: the program starts only after them, without test
 		asteapta_program = self._pas == self._reacordeazaPentruProba
 		self._opreste()
 		salvate = []
@@ -712,7 +715,7 @@ class _Aplicare(object):
 					salvate.append((el, el.saved_value))
 					el.save()
 		except Exception as eroare:
-			# altfel urmatorul configfile.save() ar scrie o stare pe jumatate noua
+			# otherwise the next configfile.save() would write a half-new state
 			for el, vechi in reversed(salvate):
 				try:
 					el.saved_value = vechi
@@ -727,10 +730,11 @@ class _Aplicare(object):
 		except Exception as eroare:
 			_jurnal("scrierea setarilor (%s)" % _descrie(eroare))
 		try:
-			# „dupa” = starea de la pastrare: „Ce era înainte” se foloseste numai cat tunerul a ramas asa (m2)
+			# "after" = state at saving: "What was before" is used only as long as the tuner remained like that (m2)
 			_scrieAtomic(CALE_INAINTE, json.dumps({"slot": self.slot, "cand": time.strftime("%d.%m.%Y %H:%M"),
 				"frunze": self.frunze, "adormite": self.adormite, "rezumat": self.plan.get("rezumat", []),
 				"schimbare_satelit": self.plan.get("schimbare_satelit"),
+				"adaugati": self.plan.get("adaugati", []), "eliminati": self.plan.get("eliminati", []),
 				"dupa": instantaneu(cfg)[0]}, ensure_ascii=False, indent=1, sort_keys=True))
 		except Exception as eroare:
 			_jurnal("copia de dinainte (%s): %s" % (CALE_INAINTE, eroare))
@@ -760,9 +764,9 @@ class _Aplicare(object):
 			_jurnal("stergerea %s: %s" % (CALE_FISIER_VECHI, eroare))
 
 	def _inregistrariAtinse(self):
-		"""cate inregistrari merg acum pe un tuner cu LNB-ul schimbat si pe un satelit al lui. La aplicare nu era
-		niciuna (aplica() refuza altfel), deci au pornit in fereastra, acordate cu setarile noi; sec.update() nu le
-		reacordeaza."""
+		"""how many recordings are running now on a tuner with the changed LNB and on one of its satellites. At application there
+		were none (aplica() refuses otherwise), so they started in the window, tuned with the new settings; sec.update() does not
+		retune them."""
 		nav = _navigatie()
 		try:
 			inregistrari = list(nav.getRecordings() or []) if nav is not None else []
@@ -782,8 +786,8 @@ class _Aplicare(object):
 		return n
 
 	def revino(self, motiv="om", nm=None):
-		"""idempotent: a doua chemare (de exemplu raspunsul la o intrebare deja inchisa) nu mai face nimic. Nu arunca:
-		faza ajunge REVENIRE (cu ceas) sau LIBER, oricum ar merge sec.update()."""
+		"""idempotent: a second call (e.g., the answer to an already closed question) does nothing more. Does not throw: the
+		phase reaches RETURN (with clock) or FREE, either way sec.update() would run."""
 		if self.faza not in (PROBA, CONFIRMARE):
 			return None
 		self._opreste()
@@ -809,7 +813,7 @@ class _Aplicare(object):
 				"setările noi. Verifică înregistrarea."))
 		self.faza = LIBER
 		if self.ref is not None:
-			# programul a mers cu setarile noi: si el trebuie reacordat, cu aceeasi asteptare a canalului pastrat
+			# the program ran with the new settings: it too must be retuned, with the same waiting for the kept channel
 			self.faza = REVENIRE
 			nav = _navigatie()
 			try:
@@ -831,11 +835,11 @@ class _Aplicare(object):
 		self.faza = LIBER
 		self._anunta()
 
-	# ------------------------------------------------------------ „Ce era înainte”
+	# ------------------------------------------------------------ "What was before"
 
 	def copiaDeDinainte(self, slot):
-		"""copia scrisa la ultima pastrare pe acest tuner, sau None. O copie fara starea de dupa pastrare (scrisa de
-		o versiune dinainte a ecranului) nu se foloseste: nu se poate sti daca tunerul s-a schimbat de atunci."""
+		"""the copy written at the last save on this tuner, or None. A copy without the state after saving (written
+		by an older version of the screen) is not used: it cannot be known if the tuner changed since then."""
 		try:
 			with open(CALE_INAINTE, encoding="utf-8") as f:
 				date = json.load(f)
@@ -847,8 +851,8 @@ class _Aplicare(object):
 		return date
 
 	def copieFolosibila(self, slot, nm=None):
-		"""copia, numai daca tunerul e inca asa cum l-a lasat pastrarea (altfel „Ce era înainte” ar anula si ce s-a
-		schimbat intre timp din alt loc)"""
+		"""the copy, only if the tuner is still as the saving left it (otherwise "What was before" would also cancel what changed
+		in the meantime from elsewhere)"""
 		date = self.copiaDeDinainte(slot)
 		if date is None:
 			return None
@@ -860,10 +864,10 @@ class _Aplicare(object):
 			return None
 
 	def planCeEraInainte(self, slot, nm=None):
-		"""planul care duce tunerul inapoi la setarile de dinainte de ultima schimbare pastrata; trece prin aceeasi
-		proba si confirmare ca orice schimbare. Dupa pastrare, copia devine starea de acum, deci doua intoarceri la
-		rand duc inapoi la punctul de plecare. Daca tunerul s-a schimbat si din alt loc dupa pastrare, planul are
-		oprire (nu se aplica), cu caile schimbate spuse."""
+		"""the plan that takes the tuner back to the settings from before the last saved change; it goes through the
+		same test and confirmation as any change. After saving, the copy becomes the current state, so two returns in a
+		row lead back to the starting point. If the tuner also changed from elsewhere after saving, the plan has a
+		stop (not applied), with the changed paths stated."""
 		nm = nm or _nimmanager()
 		date = self.copiaDeDinainte(slot)
 		if date is None:
@@ -884,6 +888,10 @@ class _Aplicare(object):
 		plan = {"slot": slot, "tinta": [], "schimbari": [], "rezumat": [], "avertismente": [], "oprire": "",
 			"trece_in_avansat": False, "amprenta": HdsLnb.amprenta(cfg), "sateliti": [], "lnb_schimbate": [],
 			"motor": False, "motor_schimbat": False, "fel": "inainte"}
+		for dest, src in (("adaugati", "eliminati"), ("eliminati", "adaugati")):
+			pozitii = date.get(src)
+			if isinstance(pozitii, list) and all(type(p) is int and 0 <= p < 3600 for p in pozitii):
+				plan[dest] = pozitii
 		pereche = date.get("schimbare_satelit")
 		if isinstance(pereche, list) and len(pereche) == 2 and all(type(p) is int and 0 <= p < 3600 for p in pereche):
 			plan["schimbare_satelit"] = (pereche[1], pereche[0])
@@ -895,10 +903,10 @@ class _Aplicare(object):
 				plan["schimbari"].append((cale, acum, text))
 		model = HdsLnb.citeste(slot, nm)
 		plan["motor"] = bool(model.get("motor"))
-		# nu se stie care LNB se intoarce: se socoteste si al doilea cablu al motorului (proba de semnal)
+		# it is not known which LNB returns: the motor's second cable is also counted (signal test)
 		plan["motor_schimbat"] = plan["motor"]
-		# proba numai pe satelitii al caror drum il schimba intoarcerea (LNB-urile atinse, dupa lnbPentruSatelit), nu pe
-		# toti: un satelit cu LNB-ul lui anume, neatins, ar da „Semnal prins” pentru „toti satelitii”
+		# test only on satellites whose path the return changes (touched LNBs, after lnbPentruSatelit), not on all: a
+		# satellite with its own specific LNB, untouched, would give "Signal locked" for "all satellites"
 		plan["sateliti"] = HdsLnb.satelitiAtinsi(model, [cale for cale, _acum, _text in plan["schimbari"]])
 		plan["rezumat"].append(_("Revin la setările de dinainte de %s?") % date.get("cand", ""))
 		for rand in date.get("rezumat") or []:
@@ -917,10 +925,10 @@ class _Aplicare(object):
 			plan["avertismente"].append(HdsLnb.avertismentMotor())
 		return plan
 
-	# ------------------------------------------------------------ cine mai tine tunerul
+	# ------------------------------------------------------------ who else holds the tuner
 
 	def motivOcupat(self, sesiune=None, eu=None):
-		"""de ce nu se poate aplica acum, sau None; `eu` e ecranul care intreaba (nu se socoteste pe el)"""
+		"""Why it cannot be applied now, or None; `eu` is the screen that asks (not counted on it)."""
 		if self.faza != LIBER:
 			return self._motivFaza()
 		motiv = _motivInregistrare(_navigatie())
@@ -949,7 +957,7 @@ class _Aplicare(object):
 APLICARE = _Aplicare()
 
 
-# ------------------------------------------------------------------ interfata modulului
+# ------------------------------------------------------------------ module interface
 
 def stare():
 	return APLICARE.stare()
@@ -982,7 +990,7 @@ def planCeEraInainte(slot, nm=None):
 
 
 def areCopieDeDinainte(slot, nm=None):
-	"""tasta galbena „Ce era înainte” se arata numai cand copia se poate folosi"""
+	"""yellow key "What was before" is shown only when the copy can be used"""
 	return APLICARE.copieFolosibila(slot, nm) is not None
 
 

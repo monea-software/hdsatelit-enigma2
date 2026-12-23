@@ -2,14 +2,14 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# NetworkTime.py: numele pe care pluginurile straine (AutoBouquetsMaker, OpenTV Zapper) il importa ca sa afle cand s-a
-# schimbat ora receptorului: `from Components.NetworkTime import ntpsyncpoller` si `ntpsyncpoller.addTimeUpdatedCallback(f)`.
-# La noi ora o tine imaginea (Components/HdsCeas.py: transponderele, NTP, HTTPS); modulul acesta nu sincronizeaza nimic,
-# numai anunta pluginurile: la fiecare semnal m_timeUpdated din C++ (ora sigura, ora schimbata) cheama functiile lor, o
-# data pentru fiecare salt de peste 60 s, ca imaginile pentru care sunt scrise pluginurile.
-#   ntpSyncPoller / ntpsyncpoller       acelasi obiect (ambele nume sunt cerute)
-#   addTimeUpdatedCallback(f), removeTimeUpdatedCallback(f), onTimeUpdated (lista)
-#   startTimer(), stopTimer(), timeCheck()   cerute de unele pluginuri; aici numai verifica saltul orei
+# NetworkTime.py: the name that foreign plugins (AutoBouquetsMaker, OpenTV Zapper) import to find out when the receiver
+# time has changed: `from Components.NetworkTime import ntpsyncpoller` and `ntpsyncpoller.addTimeUpdatedCallback(f)`. For
+# us, the time is kept by the image (Components/HdsCeas.py: transponders, NTP, HTTPS); this module synchronizes nothing,
+# it only notifies plugins: for every m_timeUpdated signal from C++ (secure time, time changed) it calls their functions,
+# once for every jump over 60 s, like the images for which the plugins are written.
+#   ntpSyncPoller / ntpsyncpoller same object (both names are required)
+#   addTimeUpdatedCallback(f), removeTimeUpdatedCallback(f), onTimeUpdated (list)
+#   startTimer(), stopTimer(), timeCheck() required by some plugins; here it only checks the time jump
 from time import time
 
 PRAG_SALT = 60
@@ -22,7 +22,7 @@ class NTPSyncPoller:
 		self._legat = False
 
 	def _leaga(self):
-		"""m_timeUpdated se leaga la prima cerere a unui plugin (la import enigma poate lipsi, de pilda in probe)"""
+		"""m_timeUpdated is linked at the first request of a plugin (enigma import may be missing, e.g., in tests)."""
 		if self._legat:
 			return
 		try:

@@ -2,12 +2,12 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsDvbILegare: din o lista DVB-I, unde e fiecare canal pe satelit (tripleta DVB si pozitia orbitala din
-# DVBSDeliveryParameters) si adresa lui de internet (DASH sau HLS), ca un canal de satelit din lista receptorului sa
-# poata fi legat de varianta lui de internet: un singur rand in lista si rezerva cand satelitul nu se receptioneaza.
-# Cheia de legare e cea din referinta serviciului: SID:TSID:ONID si spatiul de nume (pozitia in zecimi de grad,
-# deplasata cu 16 biti; vestul ca 3600 minus pozitie). Partea de jos a spatiului de nume (frecventa, la unele
-# transpondere) nu intra in potrivire.
+# HdsDvbILegare: from a DVB-I list, where each channel is on satellite (DVB triplet and orbital position from
+# DVBSDeliveryParameters) and its internet address (DASH or HLS), so that a satellite channel from the receiver's list
+# can be linked to its internet variant: a single row in the list and fallback when the satellite is not received. The
+# binding key is the one from the service reference: SID:TSID:ONID and namespace (position in tenths of a degree,
+# shifted by 16 bits; west as 3600 minus position). The lower part of the namespace (frequency, for some
+# transponders) does not enter the match.
 from __future__ import absolute_import, unicode_literals
 
 import xml.etree.ElementTree as ET
@@ -24,7 +24,7 @@ def _text(el):
 
 
 def pozitieZecimi(text):
-	"""'19.2' -> 192, '-0.8' sau '0.8W' -> 3592 (vestul ca in referintele receptorului); None daca nu se poate citi"""
+	"""'19.2' -> 192, '-0.8' or '0.8W' -> 3592 (west as in receiver references); None if unreadable"""
 	t = (text or "").strip().upper().replace(",", ".")
 	vest = t.endswith("W") or t.startswith("-")
 	t = t.rstrip("EW").lstrip("+-").strip()
@@ -42,7 +42,7 @@ def spatiuNume(zecimi):
 
 
 def cheie(sid, tsid, onid, spatiu):
-	"""ca in referinta unui serviciu: SID:TSID:ONID:NS, hexazecimal, majuscule, fara zerouri in fata"""
+	"""as in a service reference: SID:TSID:ONID:NS, hexadecimal, uppercase, no leading zeros"""
 	return "%X:%X:%X:%X" % (sid, tsid, onid, spatiu)
 
 
@@ -57,8 +57,8 @@ def _url(inst):
 
 
 def _clar(url):
-	"""DRM0612A: adresa clara a postului in locul celei protejate (Components/HdsDvbIClar), ca si trecerea satelit ->
-	internet sa porneasca acelasi flux ca buchetul DVB-I"""
+	"""DRM0612A: clear station address instead of the protected one (Components/HdsDvbIClar), so that satellite -> internet
+	transition starts the same stream as the DVB-I bouquet"""
 	try:
 		from Components.HdsDvbIClar import clar
 	except ImportError:
@@ -67,8 +67,8 @@ def _clar(url):
 
 
 def legaturi(xml_bytes):
-	"""[{"nume", "sid", "tsid", "onid", "zecimi", "url"}] pentru serviciile care au loc pe satelit; url "" cand nu au
-	varianta de internet. [] la orice greseala sau lista suspecta."""
+	"""[{"name", "sid", "tsid", "onid", "tenths", "url"}] for services that have a satellite slot; url "" when
+	no internet variant. [] on any error or suspicious list."""
 	if not xml_bytes or len(xml_bytes) > MAX_LISTA:
 		return []
 	cap = xml_bytes[:4096].upper()
@@ -113,12 +113,12 @@ def legaturi(xml_bytes):
 
 
 def tabel(lista_legaturi):
-	"""{cheie fara partea de jos a spatiului de nume: legatura}, numai cele cu varianta de internet"""
+	"""{key without lower namespace part: link}, only those with an internet variant"""
 	return dict((cheie(l["sid"], l["tsid"], l["onid"], spatiuNume(l["zecimi"])), l) for l in lista_legaturi if l["url"])
 
 
 def cautaRef(ref, tab):
-	"""legatura pentru o referinta de serviciu ('1:0:19:283D:3FB:1:C00000:0:0:0:') sau None"""
+	"""link for a service reference ('1:0:19:283D:3FB:1:C00000:0:0:0:') or None"""
 	p = (ref or "").split(":")
 	if len(p) < 7:
 		return None
@@ -142,7 +142,7 @@ def _radacina(xml_bytes):
 
 
 def _tabelLcn(rad, regiune):
-	"""tabelul LCN pentru regiune: cel cu TargetRegion = regiune; altfel primul fara TargetRegion; altfel primul"""
+	"""LCN table for region: the one with TargetRegion = region; otherwise the first without TargetRegion; otherwise the first"""
 	tabele = [t for t in rad.iter() if _local(t.tag) == "LCNTable"]
 	if not tabele:
 		return None
@@ -161,9 +161,9 @@ def _tabelLcn(rad, regiune):
 
 
 def regiuni(xml_bytes):
-	"""[{"id", "nume", "nivel", "alegere"}] din RegionList, in ordinea din lista (regiunile copil dupa parinte, nivel
-	0 = de sus); "alegere" False pentru regiunile cu selectable="false" (grupuri). Numai regiunile care au un tabel LCN
-	al lor schimba numerotarea. [] cand lista nu are regiuni sau la orice greseala."""
+	"""[{"id", "name", "level", "choice"}] from RegionList, in list order (child regions after parent, level
+	0 = top); "choice" False for regions with selectable="false" (groups). Only regions with their own LCN
+	table change numbering. [] when list has no regions or on any error."""
 	rad = _radacina(xml_bytes)
 	if rad is None:
 		return []
@@ -192,8 +192,8 @@ def regiuni(xml_bytes):
 
 
 def numerotare(xml_bytes, regiune=""):
-	"""{nume serviciu: numar} din tabelul LCN al listei (cel al regiunii alese, altfel primul fara regiune; numarul
-	legat prin UniqueIdentifier), ca lista DVB-I sa vina in ordinea data de televiziuni. {} la orice greseala."""
+	"""{service name: number} from the list's LCN table (the chosen region's, otherwise the first without region; number
+	linked via UniqueIdentifier), so the DVB-I list follows the order given by broadcasters. {} on any error."""
 	rad = _radacina(xml_bytes)
 	if rad is None:
 		return {}

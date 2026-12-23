@@ -2,25 +2,25 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsTeletextCopie.py: copiile de teletext ale canalelor si setarile teletextului.
+# HdsTeletextCopie.py: teletext copies of channels and teletext settings.
 #
-# Nucleul strange in fundal toate paginile si subpaginile canalului care merge (lib/dvb/hdsteletext.cpp). Aici:
-#  - urmaritorul: cand caruselul e complet (cel putin 40 s pe canal si fiecare pagina primita de doua ori, adica
-#    caruselul a trecut tot de doua ori; sau 75 s nicio pagina noua, pentru caruselele mari si paginile rare), copia
-#    paginilor se scrie comprimata (zlib) pe disc, daca "Copie automata" e pornita si copia canalului lipseste sau are
-#    peste 6 ore. Integrarea 0.3.0: regula veche (25 s nicio SUBPAGINA noua) nu se indeplinea pe caruselele mari (24 HORAS,
-#    578 de subpagini, nicio copie in 5 minute; ARD nimic in 85 s; ZDF abia dupa ~4,5 minute);
-#  - locul: pe discul sau stickul montat (/media/hdd, /media/usb), altfel in /etc/enigma2; marginit la spatiul ales,
-#    copiile cele mai vechi pleaca primele. /media/hdd e de obicei o legatura spre /run/media/...: montarea se verifica
-#    pe calea reala (ismount pe legatura da False, iar copiile ajungeau pe memoria interna);
-#  - lista copiilor (canalul, data, paginile), incarcarea unei copii in nucleu (eHdsTeletext.copie: 0 televizorul,
-#    1 pagina web), fara tuner;
-#  - "Reimprospateaza": zap pe canal (motorul se roteste singur daca trebuie), caruselul complet (regula de sus), copia,
-#    inapoi la canalul de dinainte; cel mult 10 minute, iar fara nicio pagina de teletext 90 s; la esec rezultatul spune
-#    motivul si cate pagini s-au strans (text_rezultat, pentru televizor si web);
-#  - lista canalelor care au teletext (din lamedb, c:02 = PID-ul teletextului).
+# The kernel gathers in the background all pages and subpages of the running channel (lib/dvb/hdsteletext.cpp). Here:
+#  - tracker: when the carousel is complete (at least 40 s on the channel and each page received twice, i.e.,
+#    the carousel has cycled twice; or 75 s with no new page, for large carousels and rare pages), the page copy
+#    is written compressed (zlib) to disk if "Automatic copy" is on and the channel copy is missing or older than
+#    6 hours. Integration 0.3.0: the old rule (25 s no new SUBPAGE) was not met on large carousels (24 HORAS, 578
+#    subpages, no copy in 5 minutes; ARD nothing in 85 s; ZDF only after ~4.5 minutes);
+#  - location: on the mounted disk or stick (/media/hdd, /media/usb), otherwise in /etc/enigma2; limited to the chosen
+#    space, oldest copies are removed first. /media/hdd is usually a symlink to /run/media/...: mount is verified on the
+#    real path (ismount on the link returns False, and copies would end up on internal memory);
+#  - list of copies (channel, date, pages), loading a copy into the core (eHdsTeletext.copie: 0 TV, 1 web
+#    page), without tuner;
+#  - "Refresh": zap to channel (motor rotates itself if needed), complete carousel (rule above), copy, back to the
+#    previous channel; at most 10 minutes, and without any teletext page 90 s; on failure, the result states the
+#    reason and how many pages were collected (text_rezultat, for TV and web);
+#  - list of channels that have teletext (from lamedb, c:02 = teletext PID).
 #
-# Fisierul nu cere enigma2 la incarcare: probele de pe PC dau nucleul, ceasul si dosarul lor.
+# The file does not require enigma2 at load: tests on PC give their kernel, clock and folder.
 import hashlib
 import io
 import json
@@ -34,12 +34,12 @@ SUBDOSAR = "hdsteletext"
 INDEX = "index.json"
 SPATII_MB = ("5", "10", "20", "50", "100")
 SPATIU_IMPLICIT_MB = "20"
-VARSTA_MAX_S = 6 * 3600         # copia automata se reface dupa 6 ore
-PE_CANAL_MIN_S = 40             # caruselul complet: cel putin atat pe canal
-TRECERI_COMPLETE = 2            # si fiecare pagina primita de cel putin atatea ori (caruselul trecut tot de doua ori)
-FARA_PAGINI_NOI_S = 75          # sau atata timp nicio pagina noua (caruselele mari, paginile care nu se mai trimit)
-REIMPROSPATARE_MAX_S = 600      # reimprospatarea se opreste dupa 10 minute
-FARA_TELETEXT_S = 90            # reimprospatarea se opreste dupa atat timp pe canal fara nicio pagina de teletext
+VARSTA_MAX_S = 6 * 3600         # automatic copy is redone after 6 hours
+PE_CANAL_MIN_S = 40             # complete carousel: at least this long on the channel
+TRECERI_COMPLETE = 2            # and each page received at least this many times (carousel cycled twice)
+FARA_PAGINI_NOI_S = 75          # or this long with no new page (large carousels, pages no longer sent)
+REIMPROSPATARE_MAX_S = 600      # refresh stops after 10 minutes
+FARA_TELETEXT_S = 90            # refresh stops after this long on the channel without any teletext page
 PAS_MS = 5000
 MOTIV_INREGISTRARE = "inregistrare"
 MOTIV_TIMP = "timp"
@@ -48,7 +48,7 @@ MOTIV_ZAP = "zap"
 
 
 def N_(text):
-	"""Semnul pentru xgettext (--keyword=N_): textul se traduce cand se arata (text_rezultat)."""
+	"""Marker for xgettext (--keyword=N_): text is translated when displayed (text_rezultat)."""
 	return text
 
 
@@ -58,23 +58,23 @@ TEXT_ZAP = N_("Copia nu s-a reîmprospătat: receptorul nu a putut trece pe cana
 
 
 def setari():
-	"""config.plugins.hdsteletext (facute o data): hd (teletextul neted), contur, umbra, relief, copie_automata,
-	spatiu (MB), peste (felul ales pe televizor)."""
+	"""config.plugins.hdsteletext (done once): hd (smooth teletext), outline, shadow, relief, copie_automata,
+	space (MB), over (type chosen on TV)."""
 	from Components.config import config, ConfigSubsection, ConfigYesNo, ConfigSelection
 	import Plugins.Plugin  # noqa: F401  (config.plugins)
 	try:
 		return config.plugins.hdsteletext
-	except (KeyError, AttributeError):     # ConfigSubsection da KeyError pentru un nume necunoscut
+	except (KeyError, AttributeError):     # ConfigSubsection raises KeyError for an unknown name
 		pass
 	s = ConfigSubsection()
 	config.plugins.hdsteletext = s
-	# Teletextul neted (numele intern a ramas hd, deci cine l-a ales si l-a salvat ca "Teletext HD" ramane pe el) oprit
-	# din fabrica (integrarea 0.3.0): pe ARM o pagina HD ia 310-736 ms (ARD, ZDF) si 0,9-1,6 s (TVR), peste pragul de
-	# 300 ms; clasicul 140-180 ms.
+	# Smooth teletext (internal name remained hd, so whoever chose it and saved it as "Teletext HD" stays on it) disabled by
+	# default (integration 0.3.0): on ARM an HD page takes 310-736 ms (ARD, ZDF) and 0.9-1.6 s (TVR), above the 300 ms
+	# threshold; classic 140-180 ms.
 	s.hd = ConfigYesNo(default=False)
-	# conturul (numai in jurul a ce e deschis la culoare), umbra literelor si formele in relief
-	# (numai la neted) sunt optiuni, oprite din fabrica; inainte conturul si umbra se puneau singure, fara setare, deci
-	# dupa actualizare sunt oprite pentru toti
+	# outline (only around light-colored areas), letter shadow, and relief shapes (only for smooth)
+	# are options, disabled by default; previously outline and shadow were applied automatically, without settings, so after
+	# update they are disabled for everyone
 	s.contur = ConfigYesNo(default=False)
 	s.umbra = ConfigYesNo(default=False)
 	s.relief = ConfigYesNo(default=False)
@@ -92,16 +92,16 @@ def _nucleu(viu=True, loc=0):
 	return eHdsTeletext.getInstance() if viu else eHdsTeletext.copie(loc)
 
 
-# ---------------------------------------------------------------- locul si indexul
+# ---------------------------------------------------------------- location and index
 
 def montat(cale):
-	"""Cale montata, si cand e o legatura: /media/hdd e de obicei legatura spre /run/media/<eticheta>-sda1, iar
-	os.path.ismount pe legatura da False."""
+	"""Mounted path, and when it is a link: /media/hdd is usually a link to /run/media/<label>-sda1, and
+	os.path.ismount on the link returns False."""
 	return os.path.ismount(os.path.realpath(cale))
 
 
 def dosar(baze=DOSARE_DISC, flash=DOSAR_FLASH, montat=None):
-	"""Dosarul copiilor: pe primul disc sau stick montat si scriibil, altfel in /etc/enigma2."""
+	"""Copies folder: on the first mounted and writable disk or stick, otherwise in /etc/enigma2."""
 	montat = montat or globals()["montat"]
 	for b in baze:
 		try:
@@ -136,7 +136,7 @@ def _scrie_atomic(cale, octeti):
 			os.fsync(f.fileno())
 		os.replace(nou, cale)
 	except OSError:
-		# discul nu se poate scrie (plin, scos, montat numai pentru citire dupa erori): nu ramane un .nou pe jumatate
+		# disk not writable (full, removed, mounted read-only after errors): no half-written .new file remains
 		try:
 			os.remove(nou)
 		except OSError:
@@ -149,7 +149,7 @@ def scrie_index(d, index):
 
 
 def copii(d=None):
-	"""Lista copiilor, dupa numele canalului: [{"ref", "nume", "data", "pagini", "subpagini", "octeti", "fisier"}]."""
+	"""List of copies, by channel name: [{"ref", "name", "date", "pages", "subpages", "bytes", "file"}]."""
 	d = d or dosar()
 	for incercare in range(2):
 		index = citeste_index(d)
@@ -176,7 +176,7 @@ def copia(ref, d=None):
 
 
 def margineste(d, index, max_octeti, sterge_fisiere=True):
-	"""Pleaca copiile cele mai vechi pana cand toate incap in spatiul ales. -> referintele sterse."""
+	"""Remove oldest copies until all fit in the chosen space. -> deleted references."""
 	sterse = []
 	copii_dupa_data = sorted(index["copii"].items(), key=lambda kv: kv[1].get("data", 0))
 	total = sum(c.get("octeti", 0) for _, c in copii_dupa_data)
@@ -223,7 +223,7 @@ def _identitateDosar(d):
 
 
 def _curataCopii(d, index):
-	"""Numai payloaduri proprii neindexate, inclusiv o generatie ramasa dupa o intrerupere."""
+	"""Only own non-indexed payloads, including a generation left after an interruption."""
 	folosite = {c.get("fisier") for c in index["copii"].values()}
 	try:
 		for nume in os.listdir(d):
@@ -248,8 +248,8 @@ def _salveaza(ref, nume, nucleu=None, d=None, acum=None, max_octeti=None):
 	if pid <= 0 or subpagini <= 0:
 		return None
 	d = d or dosar()
-	# Pe receptor, descriptorul tine toate operatiile pe acelasi director chiar daca montarea dispare
-	# sau calea este preluata de alt mediu intre scrierea payloadului si confirmarea indexului.
+	# On the receiver, the descriptor keeps all operations on the same directory even if the mount disappears
+	# or the path is taken by another medium between payload writing and index confirmation.
 	if os.name == "posix":
 		try:
 			os.makedirs(d, exist_ok=True)
@@ -264,7 +264,7 @@ def _salveaza(ref, nume, nucleu=None, d=None, acum=None, max_octeti=None):
 
 
 def _salveazaInDosar(ref, nume, nucleu=None, d=None, acum=None, max_octeti=None):
-	"""Copia paginilor de acum ale canalului (nucleul viu) -> {"ref", "nume", "data", ...} sau None (fara pagini)."""
+	"""Copy of current channel pages (live core) -> {"ref", "name", "date", ...} or None (no pages)."""
 	n = nucleu if nucleu is not None else _nucleu()
 	if n is None or not ref:
 		return None
@@ -283,11 +283,11 @@ def _salveazaInDosar(ref, nume, nucleu=None, d=None, acum=None, max_octeti=None)
 	veche = index["copii"].get(ref) or {}
 	fisier_vechi = veche.get("fisier", "")
 	identica = bool(fisier_vechi) and _aceiasiOcteti(os.path.join(d, fisier_vechi), date)
-	# Generatia noua nu suprascrie fisierul indicat de index. Indexul este punctul de confirmare.
+	# New generation does not overwrite the file indicated by the index. The index is the confirmation point.
 	fisier = fisier_vechi if identica else "%s-%s.ttx" % (nume_fisier(ref)[:-4], hashlib.sha256(date).hexdigest())
 	info = {"nume": nume or "", "data": int(acum if acum is not None else time.time()), "pagini": pagini,
 		"subpagini": subpagini, "octeti": len(date), "fisier": fisier, "pid": pid}
-	# data ramane ultima verificare, pentru TV, web, regula celor 6 ore si eliminarea copiilor vechi.
+	# date remains the last check, for TV, web, 6-hour rule, and old copy removal.
 	info["data_continut"] = veche.get("data_continut", veche.get("data", info["data"])) if identica else info["data"]
 	try:
 		if _identitateDosar(d) != mediu:
@@ -297,12 +297,12 @@ def _salveazaInDosar(ref, nume, nucleu=None, d=None, acum=None, max_octeti=None)
 		if _identitateDosar(d) != mediu or not os.path.isfile(os.path.join(d, fisier)):
 			return None
 		index["copii"][ref] = info
-		# Nu stergem nimic din indexul vechi pana cand cel nou este scris cu succes.
+		# Do not delete anything from the old index until the new one is successfully written.
 		margineste(d, index, max_octeti if max_octeti is not None else _max_octeti(), sterge_fisiere=False)
 		scrie_index(d, index)
 	except OSError:
-		# discul nu se poate scrie: fara copie, iar interfata (copia automata ruleaza din urmaritor) merge mai departe
-		# Nu pastram un payload nou neconfirmat cand mediul este inca acelasi.
+		# disk not writable: no copy, and the interface (automatic copy runs from tracker) continues. We do not
+		# keep a new unconfirmed payload when the medium is still the same.
 		try:
 			if fisier not in confirmate and _identitateDosar(d) == mediu:
 				os.remove(os.path.join(d, fisier))
@@ -345,13 +345,13 @@ def _sterge(ref, d=None):
 
 
 def octeti_copie(ref, d=None):
-	"""Copia necomprimata (formatul nucleului) sau None."""
+	"""Uncompressed copy (core format) or None."""
 	c, date = _citesteCopia(ref, d)
 	return date
 
 
 def _citesteCopia(ref, d=None):
-	"""Octetii si metadatele aceleiasi generatii, fara asteptarea lucratorului care scrie."""
+	"""Bytes and metadata of the same generation, without waiting for the writing worker."""
 	d = d or dosar()
 	for incercare in range(2):
 		c = citeste_index(d)["copii"].get(ref)
@@ -364,13 +364,13 @@ def _citesteCopia(ref, d=None):
 			info["ref"] = ref
 			return info, date
 		except (IOError, OSError, KeyError, zlib.error):
-			# Generatia citita din index poate tocmai sa fi fost inlocuita si curatata.
+			# Generation read from index may have just been replaced and cleaned.
 			pass
 	return None, None
 
 
 def incarca(ref, loc=0, d=None, nucleu=None):
-	"""Copia canalului in nucleu (locul 0 televizorul, 1 pagina web), fara tuner. -> informatiile copiei sau None."""
+	"""Channel copy in core (0 TV, 1 web page), without tuner. -> copy information or None."""
 	info, date = _citesteCopia(ref, d)
 	n = nucleu if nucleu is not None else _nucleu(False, loc)
 	if date is None or n is None:
@@ -387,10 +387,10 @@ def data_text(secunde):
 		return ""
 
 
-# ---------------------------------------------------------------- canalele cu teletext
+# ---------------------------------------------------------------- channels with teletext
 
 def canale_cu_teletext(lamedb="/etc/enigma2/lamedb"):
-	"""Canalele TV din lamedb care au teletext (c:02): [(ref, nume)], dupa nume."""
+	"""TV channels from lamedb that have teletext (c:02): [(ref, name)], by name."""
 	try:
 		from Components import HdsIndexCanale
 		with io.open(lamedb, encoding="utf-8", errors="replace") as f:
@@ -402,10 +402,10 @@ def canale_cu_teletext(lamedb="/etc/enigma2/lamedb"):
 	return lista
 
 
-# ---------------------------------------------------------------- urmaritorul (fundalul)
+# ---------------------------------------------------------------- tracker (background)
 
 def ref_salvabila(ref):
-	"""Copii numai pentru canale (DVB sau flux http), nu pentru fisierele inregistrate."""
+	"""Copies only for channels (DVB or http stream), not for recorded files."""
 	if not ref or not ref.startswith("1:"):
 		return False
 	cale = ref.split(":", 10)[10] if ref.count(":") >= 10 else ""
@@ -413,7 +413,7 @@ def ref_salvabila(ref):
 
 
 class Urmaritor(object):
-	"""Urmareste caruselul canalului care merge; copia automata; reimprospatarea. Un singur obiect (porneste())."""
+	"""Tracks the carousel of the running channel; automatic copy; refresh. A single object (start())."""
 
 	def __init__(self, session=None, nucleu=None, ceas=time.time):
 		self.session = session
@@ -422,14 +422,14 @@ class Urmaritor(object):
 		self.ref = None
 		self.nume = ""
 		self.inceput = 0
-		self.ultima_crestere = 0        # cand a aparut ultima pagina noua
+		self.ultima_crestere = 0        # when the last new page appeared
 		self.subpagini = 0
 		self.pagini = 0
-		self.versiuni = {}              # pagina -> versiunea ei la pasul de dinainte (creste cand pagina vine din nou)
-		self.treceri = {}               # pagina -> de cate ori s-a primit de cand suntem pe canal
+		self.versiuni = {}              # page -> its version at the previous step (increases when the page comes again)
+		self.treceri = {}               # page -> how many times it has been received since we are on the channel
 		self.salvat = False
 		self.complet = False
-		self.reimprospatare = None      # {"ref", "inapoi", "inceput", "gata"}
+		self.reimprospatare = None      # {"ref", "back", "start", "done"}
 		self.timer = None
 		self._copieInCurs = None
 		self._decizieCopie = None
@@ -460,7 +460,7 @@ class Urmaritor(object):
 			"reimprospatare": dict((k, v) for k, v in self.reimprospatare.items() if k != "cb") if self.reimprospatare else None}
 
 	def pas(self, ref=None, nume=None):
-		"""Chemat la 5 s (sau din probe cu ref si nume date)."""
+		"""Called at 5 s (or from tests with given ref and name)."""
 		explicit = ref is not None
 		if ref is None:
 			ref, nume = self._ref_acum()
@@ -491,11 +491,11 @@ class Urmaritor(object):
 		r = self.reimprospatare
 		if (self.salvat and self.complet and subpagini > 0 and st[1] == self.pagini
 				and not (r and r["ref"] == ref and not r.get("gata"))):
-			# copia vizitei e facuta (sau nu trebuie facuta), caruselul e complet si nu a aparut nicio pagina: numararea
-			# trecerilor pagina cu pagina (cate un apel in nucleu pentru fiecare din cele pana la ~800 de pagini, la 5 s, cat
-			# se uita omul la canal) nu mai schimba nimic, fiindca trecerile numai cresc. Se numara din nou cand numarul
-			# paginilor din nucleu se schimba (o pagina noua face caruselul necomplet pana vine a doua oara) si la o
-			# reimprospatare pe acelasi canal (salvat = False).
+			# visit copy is done (or doesn't need to be done), carousel is complete and no page has appeared: counting
+			# passes page by page (one call to the core for each of the up to ~800 pages, at 5 s, while the user watches the
+			# channel) no longer changes anything, because passes only increase. It counts again when the number of pages
+			# in the core changes (a new page makes the carousel incomplete until it comes a second time) and on
+			# a refresh on the same channel (saved = False).
 			return self._reimprospatare_pas(acum, salvata)
 		pagini = self._numara_treceri(n, acum)
 		self.pagini = len(pagini)
@@ -514,11 +514,11 @@ class Urmaritor(object):
 				elif self._copieInCurs is None:
 					self._copiazaInFundal(n, acum)
 			else:
-				self.salvat = True       # nimic de facut pe vizita asta (copia e proaspata sau copia automata e oprita)
+				self.salvat = True       # nothing to do on this visit (copy is fresh or automatic copy is disabled)
 		return self._reimprospatare_pas(acum, salvata)
 
 	def _copiazaInFundal(self, n, acum):
-		# Nucleul se atinge numai aici, pe interfata. Lucratorul primeste o fotografie independenta.
+		# The core is touched only here, on the interface. The worker receives an independent snapshot.
 		stare = tuple(n.stare()[:3])
 		date = bytes(n.exporta())
 		limita = _max_octeti()
@@ -544,16 +544,16 @@ class Urmaritor(object):
 			self._copieInCurs = None
 
 	def _numara_treceri(self, n, acum):
-		"""Paginile de acum; pentru fiecare, de cate ori a venit: versiunea ei (lib/dvb/hdsteletext.cpp, versiunePagina)
-		creste la fiecare pachet primit, deci o versiune schimbata intre doi pasi (5 s) = pagina a venit din nou."""
+		"""Current pages; for each, how many times it arrived: its version (lib/dvb/hdsteletext.cpp, versiunePagina)
+		increases with every packet received, so a version changed between two steps (5 s) = page arrived again."""
 		try:
 			pagini = list(n.pagini())
 		except Exception:
 			return []
 		for p in pagini:
 			if self.treceri.get(p, 0) >= TRECERI_COMPLETE:
-				# primita deja de doua ori: pentru caruselul complet nu mai conteaza (trecerile numai cresc); fara apelul in
-				# nucleu pentru fiecare din cele pana la ~800 de pagini la fiecare pas (masurat in proces pe Octagon SF8008)
+				# already received twice: for the complete carousel it no longer matters (passes only increase); without the
+				# call to the core for each of the up to ~800 pages at each step (measured in process on Octagon SF8008)
 				continue
 			try:
 				v = n.versiune(p)
@@ -582,7 +582,7 @@ class Urmaritor(object):
 		return c is None or acum - c.get("data", 0) >= VARSTA_MAX_S
 
 	def _automatInFundal(self, ref, acum):
-		"""Citirea indexului nu ocupa ceasul UI; o decizie veche nu atinge canalul nou."""
+		"""Reading the index does not occupy the UI clock; an old decision does not touch the new channel."""
 		vizita = (ref, self.inceput)
 		stare = self._decizieCopie
 		if stare is not None:
@@ -613,12 +613,12 @@ class Urmaritor(object):
 			self._decizieCopie = None
 		return None
 
-	# ------------------------------------------------------------ reimprospatarea
+	# ------------------------------------------------------------ refresh
 
 	def reimprospateaza(self, ref, gata=None):
-		"""Zap pe canal, o trecere completa a caruselului, copia, apoi inapoi. gata(rezultat) la sfarsit:
-		{"ok", "ref", "copie"} sau {"ok": False, "motiv"}."""
-		# o inregistrare in curs: nu se schimba canalul (tunerul ei nu se ia, mai ales noaptea, pornit din web)
+		"""Zap to channel, one complete carousel pass, copy, then back. done(result) at the end:
+		{"ok", "ref", "copy"} or {"ok": False, "reason"}."""
+		# a recording in progress: do not change channel (its tuner is not taken, especially at night, started from web)
 		try:
 			inregistrari = self.session.nav.getRecordings()
 		except Exception:
@@ -640,7 +640,7 @@ class Urmaritor(object):
 				self._termina(False, MOTIV_ZAP)
 				return False
 		else:
-			self.salvat = False        # acelasi canal: copia se face din nou la caruselul complet
+			self.salvat = False        # same channel: copy is done again at complete carousel
 		return True
 
 	def _reimprospatare_pas(self, acum, salvata):
@@ -680,11 +680,11 @@ class Urmaritor(object):
 
 
 def text_rezultat(rez, tr=None):
-	"""Textul pentru om al unei reimprospatari esuate (televizorul si pagina web), tradus cu tr (implicit _ din
-	enigma2); "" cand motivul nu are un text al lui (atunci ecranul spune textul general)."""
+	"""Human-readable text of a failed refresh (TV and web page), translated with tr (implicit _ from enigma2);
+	"" when the reason does not have its own text (then the screen says the general text)."""
 	if tr is None:
 		try:
-			tr = _  # noqa: F821  (pus de enigma2 in builtins)
+			tr = _  # noqa: F821  (set by enigma2 in builtins)
 		except NameError:
 			tr = N_
 	motiv = (rez or {}).get("motiv")
@@ -701,7 +701,7 @@ _URMARITOR = []
 
 
 def porneste(session):
-	"""Pornit o data, din bara (Screens/InfoBar.py)."""
+	"""Started once, from the bar (Screens/InfoBar.py)."""
 	if _URMARITOR:
 		return _URMARITOR[0]
 	u = Urmaritor(session)

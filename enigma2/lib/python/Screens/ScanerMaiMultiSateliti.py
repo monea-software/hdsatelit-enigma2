@@ -1,32 +1,32 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""ScanerMaiMultiSateliti.py: felul 3 al scanarii de satelit, „Mai multi sateliti".
+"""ScanerMaiMultiSateliti.py: 3 type of satellite scan, "Multiple satellites".
 
-E mecanismul multisatelit din Screens/ScanSetup.py (o bifa pe fiecare satelit al antenei, apoi toate
-transponderele lor din satellites.xml, cu cautare in retea optionala), stins acolo prin permiteMultisat = False. Ecranul de
-aici il aprinde, fara nicio linie scrisa in ScanSetup.py:
-  - permiteMultisat = True si tipul pus direct pe multisatelit: nu mai apare „Un singur transponder" sau
-    „Un satelit", care au felurile lor in lista Satelit;
-  - in randul „Tuner" raman numai tunerele de satelit (altfel alegerea tunerului de cablu sau terestru ar fi
-    transformat ecranul intr-o a doua cale spre scanarea de cablu);
-  - "toti bifati" si lista bifelor vin din ScanerSatelit.sateliti_de_bifat (Gpiupiu, forum 801 #2502): cu motorul
-    DiSEqC 1.2 cu pozitii salvate (sau USALS pe satelit) lista are numai pozitiile puse in Setari tuner si se ofera;
-    cu motorul peste tot satellites.xml (206) se ofera numai cu locul antenei stabilit: lista are satelitii deasupra
-    orizontului, iar "toti bifati" bifeaza numai pe cei care au deja canale in lista (ScanerSatelit.sateliti_si_bife,
-    hotararea DSP 14.11 20:49; createSetup de aici pune bifele, ScanSetup le-ar bifa pe toate); fara loc nu se ofera (o
-    pornire ar plimba antena si pe pozitii pe care nu le vede). Satelitii ascunsi ies din lista prin Satexists,
-    singurul loc unde il cheama ScanSetup (bucla bifelor din createSetup);
-  - nu porneste spre un satelit spre care antena nu se roteste (motorul USALS cu locul nestabilit sau satelitul sub
-    orizont, ScanerSatelit.refuz_pozitii): fereastra spune de ce, iar la locul nestabilit OK deschide alegerea locului
-    (asistenta 289712: altfel o scanare de 1 h 40 min numai cu "fara semnal");
-  - cu motor, cautarea merge pe rand: cate o trecere pe satelit (ScanerSatelit.treceri_pe_satelit), deci antena
-    termina un satelit inainte sa se roteasca spre urmatorul;
-  - inainte de pornire, fiecare transponder trece prin motiv_refuz (Screens/ScanerSatelit.py), aceeasi poarta ca
-    la celelalte feluri: getInitialTransponderList din ScanSetup nu filtreaza nimic, iar un DVB-S2 cu FEC Auto
-    sau o rata sub limita driverului („symbol rate 990000 out of range" in dmesg) ar fi fost aruncat tacut de
-    nucleu;
-  - tastele au aceleasi nume ca in celelalte scanere („Înapoi”, „Caută acum”), puse dupa ScanSetup.__init__.
+It is the multisatellite mechanism from Screens/ScanSetup.py (a checkmark on each antenna satellite, then
+all their transponders from satellites.xml, with optional network scan), turned off there by permiteMultisat = False. The screen
+here turns it on, without any line written in ScanSetup.py:
+  - permiteMultisat = True and type set directly to multisatellite: "Single transponder" or "One satellite" no
+    longer appear, which have their types in the Satelit list;
+  - In the "Tuner" row, only satellite tuners remain (otherwise choosing the cable or terrestrial tuner would
+    have transformed the screen into a second path to the cable scan);
+  - "all checked" and the list of checkmarks come from ScanerSatelit.sateliti_de_bifat (Gpiupiu, forum 801 #2502): with the DiSEqC
+    1.2 motor with saved positions (or USALS on satellite) the list has only the positions set in Tuner settings and is offered; with
+    the motor everywhere satellites.xml (206) it is offered only with the antenna location established: the list has satellites above
+    the horizon, and "all checked" checks only those that already have channels in the list (ScanerSatelit.sateliti_si_bife, DSP
+    decision 14.11 20:49; createSetup from here sets the checkmarks, ScanSetup would check them all); without location it is not offered
+    (a start would move the antenna even to positions it doesn't see). Hidden satellites leave the list through Satexists,
+    the only place where ScanSetup calls it (checkmarks loop from createSetup);
+  - Does not start towards a satellite to which the antenna does not rotate (USALS motor with location not established or
+    satellite below the horizon, ScanerSatelit.refuz_pozitii): window says why, and at location not established OK opens location
+    selection (assistance 289712: otherwise a scan of 1 h 40 min only with "no signal");
+  - With motor, scan goes row by row: one pass per satellite (ScanerSatelit.treceri_pe_satelit), so the antenna
+    finishes one satellite before rotating to the next;
+  - Before starting, each transponder passes through motiv_refuz (Screens/ScanerSatelit.py), the same gate as for
+    other types: getInitialTransponderList from ScanSetup filters nothing, and a DVB-S2 with FEC Auto or a rate
+    below the driver limit ("symbol rate 990000 out of range" in dmesg) would have been silently discarded by the
+    kernel;
+  - Keys have the same names as in other scanners ("Back", "Scan now"), set after ScanSetup.__init__.
 """
 from Screens.ScanSetup import ScanSetup
 from Screens.MessageBox import MessageBox
@@ -34,25 +34,25 @@ from Screens.ScanerSatelit import motiv_refuz, sateliti_si_bife, roteste, trecer
 from Components.config import ConfigSelection
 from Components.NimManager import nimmanager
 
-# campurile lui eDVBFrontendParametersSatellite pe care le citeste motiv_refuz
+# Fields of eDVBFrontendParametersSatellite that motiv_refuz reads.
 CAMPURI_TP = ('frequency', 'symbol_rate', 'polarisation', 'fec', 'inversion', 'orbital_position', 'system',
               'modulation', 'rolloff', 'pilot')
 
 
-# fluxul unui transponder multistream, cu valorile implicite ale structurii (fara filtru, Gold 0): motiv_refuz verifica si
-# ca fluxul e DVB-S2 si codul PLS e in marginile lui
+# Stream of a multistream transponder, with default structure values (no filter, Gold 0): motiv_refuz also verifies that the stream
+# is DVB-S2 and the PLS code is within its limits.
 CAMPURI_FLUX = (('is_id', -1), ('pls_mode', 1), ('pls_code', 0))
 
 
 def din_parametri(parm):
-    """eDVBFrontendParametersSatellite -> dict cu aceleasi nume (ce primeste motiv_refuz), cu tot cu fluxul."""
+    """eDVBFrontendParametersSatellite -> dict with the same names (what motiv_refuz receives), including the stream."""
     rez = dict((c, getattr(parm, c, 0)) for c in CAMPURI_TP)
     rez.update((c, getattr(parm, c, implicit)) for c, implicit in CAMPURI_FLUX)
     return rez
 
 
 def filtreaza(tlist):
-    """(bune, sarite): sarite = [(parametri, motiv)], cele pe care nucleul nu le-ar primi."""
+    """(good, skipped): skipped = [(parameters, reason)], those that the kernel would not receive."""
     bune, sarite = [], []
     for parm in tlist:
         motiv = motiv_refuz(din_parametri(parm))
@@ -64,9 +64,9 @@ def filtreaza(tlist):
 
 
 def tunere_satelit():
-    """[(slot ca text, descriere)]: tunerele de satelit folosibile, dupa aceleasi reguli ca ScanSetup.createConfig
-    (fara cele puse pe "nimic", fara cele avansate fara sateliti, fara cele legate de un tuner de acelasi fel). 0.7.7
-    (SCN): regulile stau in ScanerSatelit.sloturi_satelit, ca randul "Tuner" din pagina web sa aiba aceleasi tunere."""
+    """[(slot as text, description)]: usable satellite tuners, following the same rules as ScanSetup.createConfig (without
+    those set to "nothing", without advanced ones without satellites, without those linked to a tuner of the same type).
+    0.7.7 (SCN): rules are in ScanerSatelit.sloturi_satelit, so the "Tuner" row on the web page has the same tuners."""
     from Screens.ScanerSatelit import sloturi_satelit, tunere_alegere
     return tunere_alegere(nimmanager, sloturi_satelit(nimmanager))
 
@@ -80,11 +80,11 @@ def are_motor(slot):
 
 class ScanerMaiMultiSateliti(ScanSetup):
     permiteMultisat = True
-    hdsFel = 'satelit/mai_multi'    # felul scanarii in /api/scan-latest (ScanSetup.startScan il pune in lista)
+    hdsFel = 'satelit/mai_multi'    # Scan type in /api/scan-latest (ScanSetup.startScan puts it in the list).
 
     def __init__(self, session):
         ScanSetup.__init__(self, session)
-        # fara ecran propriu in piele: se ia cel al lui ScanSetup (acelasi tipar ca DefaultSatLists)
+        # Without its own screen in the skin: takes that of ScanSetup (same pattern as DefaultSatLists).
         self.skinName = ['ScanerMaiMultiSateliti', 'ScanSetup']
         self.setTitle(_('Mai mulți sateliți'))
         for tasta, text in (('key_red', _('Înapoi')), ('key_green', _('Caută acum'))):
@@ -94,7 +94,9 @@ class ScanerMaiMultiSateliti(ScanSetup):
                 pass
         try:
             if self.scan_nims.value == '':
-                text = _('Niciun tuner de satelit configurat. Configurează antena în „Setări tuner”.')
+                from Screens.ScanerSatelit import avertizare_model_satelit
+                text = avertizare_model_satelit(nimmanager) or _(
+                    'Niciun tuner de satelit configurat. Configurează antena în „Setări tuner”.')
             elif self._roteste(self.scan_nims.value):
                 text = _('Bifează sateliții de căutat cu stânga sau dreapta, apoi apasă OK. Antena se rotește pe '
                          'rând spre fiecare satelit bifat.')
@@ -116,8 +118,8 @@ class ScanerMaiMultiSateliti(ScanSetup):
             return False
 
     def _de_bifat(self, slot):
-        """(pozitiile din lista bifelor, pozitiile bifate de "toti bifati") pentru tunerul slot, tinute minte cat sta
-        ecranul deschis; a doua multime goala = "toti bifati" nu se ofera."""
+        """(positions in the checkmark list, positions checked by "all checked") for the slot tuner, remembered while the
+        screen stays open; second set empty = "all checked" is not offered."""
         slot = str(slot)
         if slot not in self._bife:
             sateliti, bife = sateliti_si_bife(nimmanager, int(slot))
@@ -125,10 +127,10 @@ class ScanerMaiMultiSateliti(ScanSetup):
         return self._bife[slot]
 
     def createSetup(self):
-        """ScanSetup.createSetup bifeaza la "toti bifati" fiecare satelit din lista; aici raman bifati numai cei din
-        sateliti_si_bife (la motorul USALS peste tot: cei care au deja canale), ceilalti raman de bifat de om."""
-        # ScanSetup reface randurile si pune mereu NIT pe Da la multisatelit.
-        # Retinem alegerea si la schimbarea tunerului ori a felului bifelor.
+        """ScanSetup.createSetup checks each satellite in the list at "all checked"; here only those from sateliti_si_bife remain
+        checked (for USALS motor everywhere: those that already have channels), the others remain to be checked by the user."""
+        # ScanSetup remakes rows and always sets NIT to Yes on multisatellite.
+        # We retain the choice even when changing the tuner or checkmark type.
         retea = self.scan_networkScan.value
         ScanSetup.createSetup(self)
         self.scan_networkScan.value = retea
@@ -156,8 +158,8 @@ class ScanerMaiMultiSateliti(ScanSetup):
                 pass
 
     def Satexists(self, tlist, pos):
-        """ScanSetup.createSetup pune un satelit in lista bifelor numai cand Satexists da 0: aici se ascund si
-        pozitiile pe care sateliti_de_bifat nu le da (sub orizont, oprite de locul nestabilit)."""
+        """ScanSetup.createSetup puts a satellite in the checkmark list only when Satexists gives 0: here positions that
+        sateliti_de_bifat does not give are also hidden (below horizon, stopped by location not established)."""
         if ScanSetup.Satexists(self, tlist, pos):
             return 1
         try:
@@ -167,13 +169,13 @@ class ScanerMaiMultiSateliti(ScanSetup):
         return 0 if pos in pozitii else 1
 
     def createConfig(self, frontendData):
-        self._bife = {}     # inaintea lui ScanSetup.createConfig: Satexists il foloseste oricand e chemat
+        self._bife = {}     # Before ScanSetup.createConfig: Satexists uses it whenever it is called.
         rez = ScanSetup.createConfig(self, frontendData)
         self.scan_networkScan.value = _da(_citeste_config().get('retea_satelit', '1'))
         tunere = tunere_satelit()
         self.scan_nims = ConfigSelection(choices=tunere)
         alegeri = [('multisat', _('Bifez eu sateliții'))]
-        # "toti bifati" numai cand se poate pe fiecare tuner (alegerea e una singura pentru ecran)
+        # "all checked" only when possible on each tuner (the choice is a single one for the screen).
         if tunere and all(self._de_bifat(slot)[1] for slot, _d in tunere):
             if any(self._roteste(slot) for slot, _d in tunere):
                 alegeri.append(('multisat_yes', _('Toți sateliții motorului, bifați, pe rând')))
@@ -210,7 +212,7 @@ class ScanerMaiMultiSateliti(ScanSetup):
         ScanSetup.startScan(self, bune, flags, feid)
 
     def _refuza(self, text):
-        """Fereastra cu motivul; la locul antenei nestabilit, OK deschide direct alegerea locului (regula 1f)."""
+        """Reason window; if antenna location is not set, OK opens location selection directly (1f rule)."""
         try:
             from Components import HdsLocul
             fara_loc = not HdsLocul.stabilit()
@@ -223,7 +225,7 @@ class ScanerMaiMultiSateliti(ScanSetup):
 
     def _alegeLocul(self, rezultat=True):
         if rezultat is False:
-            return      # EXIT pe fereastra: omul nu vrea acum alegerea locului
+            return      # EXIT on window: user does not want location selection now
         try:
             from Screens.HdsLocul import deschide
             deschide(self.session, self._locAles)
@@ -232,12 +234,12 @@ class ScanerMaiMultiSateliti(ScanSetup):
 
     def _locAles(self, schimbat):
         if schimbat:
-            # lista bifelor depinde de loc (orizontul, satelitii USALS opriti): se socoteste din nou
+            # checkbox list depends on location (horizon, USALS satellites off): recalculating
             self._bife = {}
             self.createSetup()
 
     def _porneste_treceri(self, lista, sarite):
-        """Ca ScanSetup.startScan, cu lista de treceri gata facuta."""
+        """Like ScanSetup.startScan, with the pass list already prepared."""
         self._noteaza_sarite(sarite)
         from Screens.ServiceScan import ServiceScan
         if self.finished_cb:
@@ -248,7 +250,7 @@ class ScanerMaiMultiSateliti(ScanSetup):
     @staticmethod
     def _noteaza_sarite(sarite):
         if sarite:
-            # motivul e un text tradus (cu ș, ț); ascii() il scrie cu coduri, ca randul de jurnal sa nu poata opri
-            # pornirea cautarii pe o consola fara UTF-8 (UnicodeEncodeError)
+            # the reason is a translated text (with ș, ț); ascii() writes it with codes, so the log line cannot stop the
+            # search from starting on a non-UTF-8 console (UnicodeEncodeError)
             print('[ScanerMaiMultiSateliti] sarite %d transpondere pe care nucleul nu le primeste, primul: %s'
                   % (len(sarite), ascii(sarite[0][1])))

@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Catalog absent intr-un plugin cunoscut: textele sursa raman utilizabile."""
+"""Keep source strings usable for undecodable catalogs and known missing domains."""
 import gettext
 import os
 import sys
@@ -29,7 +29,7 @@ _fir = None
 
 
 def invalideaza():
-	"""O recitire ceruta explicit nu poate fi anulata de un I/O deja pornit."""
+	"""An explicitly requested re-read cannot be canceled by an already started I/O."""
 	global _generatie
 	with _lacat:
 		_generatie += 1
@@ -42,10 +42,10 @@ def invalideaza():
 
 
 def pregateste(domain, *args, **kwargs):
-	"""Programeaza contextul cunoscut, fara I/O pe apelant; Event semnaleaza sfarsitul.
+	"""Schedules known context, without I/O on caller; Event signals end.
 
-	Un context atipic nu este mutat pe alt fir (None). Semnalul nu garanteaza
-	succesul: traducere pastreaza exceptia, fallbackul si verificarea apelantului.
+	An atypical context is not moved to another thread (None). Signal does not
+	guarantee success: translation keeps exception, fallback, and caller verification.
 	"""
 	context = _context(domain, args, kwargs)
 	if context is None or context[0][3] is not _GNU_STANDARD:
@@ -101,7 +101,7 @@ def _pregatesteFundal():
 			try:
 				_incarca(cheie, lucrare["generatie"], gasit)
 			except Exception as eroare:
-				# Exceptia pregatirii se livreaza apelantului, niciodata catalogul expirat.
+				# Preparation exception is delivered to caller, never expired catalog.
 				with _conditie:
 					if lucrare["generatie"] == _generatie and _cataloage.get(cheie) is gasit:
 						_cataloage.pop(cheie, None)
@@ -116,14 +116,14 @@ def _pregatesteFundal():
 	finally:
 		with _conditie:
 			_fir = None
-			# O cerere poate sosi intre ultima verificare si iesirea firului.
+			# A request may arrive between the last check and thread exit.
 			if _pregatiri:
 				cheie, lucrare = next(iter(_pregatiri.items()))
 				_programeaza(cheie, lucrare["cand"])
 
 
 def _context(domain, args, kwargs):
-	# Argumentele neobisnuite raman la original, inclusiv codeset (scos din Python modern).
+	# Unusual arguments remain at original, including codeset (removed from modern Python).
 	if type(domain) is not str or len(args) > len(_PARAMETRI):
 		return None
 	date = dict(zip(_PARAMETRI, (None, None, None, False)))
@@ -153,14 +153,14 @@ def _context(domain, args, kwargs):
 		cls = gettext.GNUTranslations
 	if type(cls) is not type or not issubclass(cls, gettext.NullTranslations):
 		return None
-	# Directorul relativ depinde de cwd; find si open primesc aceeasi cale absoluta.
+	# Relative directory depends on cwd; find and open receive the same absolute path.
 	if not os.path.isabs(directory):
 		directory = os.path.join(os.getcwd(), directory)
 	return (domain, directory, tuple(languages), cls), fallback
 
 
 def _copie(catalog):
-	"""Fiecare apel isi poate modifica propriul lant de rezerva, ca in gettext."""
+	"""Each call can modify its own fallback chain, as in gettext."""
 	if catalog is None:
 		return None
 	copii = {}
@@ -192,7 +192,7 @@ def _catalog(cheie):
 			lucrare = _inLucru
 			if (lucrare is not None and lucrare["cheie"] == cheie and
 				lucrare["generatie"] == _generatie and current_thread() is not _fir):
-				# Daca pregatirea nu a terminat pana la termen, nu servim rezultatul vechi.
+				# If preparation did not finish by deadline, we do not serve the old result.
 				_conditie.wait()
 				continue
 			_cataloage.pop(cheie, None)
@@ -217,14 +217,23 @@ def _catalog(cheie):
 def _incarca(cheie, generatie, gasit):
 	domain, directory, languages, cls = cheie
 	cai = gettext.find(domain, directory, languages, all=True)
-	# Nu folosim memoria privata gettext: aceasta nu observa un MO inlocuit pe aceeasi cale.
+	# We do not use private gettext memory: it does not notice an MO replaced on the same path.
 	catalog = None
 	for cale in cai:
-		nou = _copie(_fisier(cale, cls, generatie))
+		try:
+			nou = _copie(_fisier(cale, cls, generatie))
+		except UnicodeDecodeError:
+			# One broken MO must not discard the other requested languages.
+			if cls is not _GNU_STANDARD:
+				raise
+			continue
 		if catalog is None:
 			catalog = nou
 		else:
 			catalog.add_fallback(nou)
+	if cai and catalog is None:
+		# Files were found but none decoded. Keep the missing-domain policy separate.
+		catalog = gettext.NullTranslations()
 	termen = monotonic() + _TERMEN
 	with _lacat:
 		if generatie == _generatie and _cataloage.get(cheie) is gasit:
@@ -237,7 +246,7 @@ def _incarca(cheie, generatie, gasit):
 
 
 def _fisier(cale, cls, generatie):
-	"""Acelasi MO imparte dictionarul verificat intre contexte, fara reparsare la termen."""
+	"""Same MO shares the verified dictionary between contexts, without re-parsing at deadline."""
 	cheie = (cls, os.path.abspath(cale))
 	with _lacat:
 		inainte = _fisiere.get(cheie)
@@ -274,7 +283,10 @@ def instaleaza():
 		try:
 			context = _context(domain, args, kwargs) if standard else None
 			if context is None:
-				return original(domain, *args, **kwargs)
+				try:
+					return original(domain, *args, **kwargs)
+				except UnicodeDecodeError:
+					return gettext.NullTranslations()
 			catalog = _catalog(context[0])
 			if catalog is not None:
 				return catalog

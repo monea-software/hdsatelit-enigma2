@@ -1,25 +1,25 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Controlerele de jocuri (PlayStation 4/5, Xbox, gamepad-uri si telecomenzi cu stick) comanda receptorul ca o telecomanda,
-pe cablu USB si prin Bluetooth, cu acelasi cod (BTF1512A, Eduard 15.12.2026 18:19-18:20).
+"""Game controllers (PlayStation 4/5, Xbox, gamepads and sticks with remote control) command the receiver like a remote control,
+via USB cable and Bluetooth, with the same code (BTF1512A, Eduard 15.12.2026 18:19-18:20).
 
-Drumul: nucleul face din controler un dispozitiv /dev/input/eventN (hid-sony, hid-playstation, xpad, hid-generic; pe
-Bluetooth prin hidp sau uhid). lib/driver/rcinput.cpp deschide orice eventN nou si il ia exclusiv (EVIOCGRAB), dar trimite
-mai departe numai EV_KEY: crucea (ABS_HAT0X/Y), stickurile si tragacii analogici (EV_ABS) nu ajungeau. Aici, in acelasi
-proces: gasim controlerul dupa ce stie sa trimita (butoane de gamepad sau joystick + axe), luam inapoi priza lui C++
-(EVIOCGRAB 0 pe descriptorul lui din /proc/self/fd), il luam noi exclusiv si citim evenimentele. Fiecare buton sau directie
-devine o tasta a telecomenzii receptorului (eRCMapper.inject, ca telecomanda virtuala din web): apasare, repetare cat e tinut
-(ca telecomanda adevarata, deci si apasarea lunga) si eliberare.
+Path: kernel makes the controller a /dev/input/eventN device (hid-sony, hid-playstation, xpad, hid-generic; on
+Bluetooth via hidp or uhid). lib/driver/rcinput.cpp opens any new eventN and grabs it exclusively (EVIOCGRAB), but
+forwards only EV_KEY: the cross (ABS_HAT0X/Y), sticks and analog triggers (EV_ABS) did not reach. Here, in the same
+process: we find the controller by what it knows how to send (gamepad or joystick buttons + axes), take back its
+C++ socket (EVIOCGRAB 0 on its descriptor from /proc/self/fd), take it exclusively ourselves and read events. Each button
+or direction becomes a receiver remote control key (eRCMapper.inject, like the virtual remote from web): press, repeat while
+held (like a real remote, so also long press) and release.
 
-Profilurile: unul din fabrica pentru fiecare familie (playstation, xbox, generic), ales singur dupa ID-ul USB/Bluetooth
-(Sony 054c, Microsoft 045e sau driverul xpad; restul generic). Butoanele au nume dupa locul lor (sud = X/Cruce sau A, est =
-Cerc sau B...), iar codul pe care il trimite fiecare buton depinde de driverul care s-a legat (hid-sony/hid-playstation
-fata de hid-generic, pe acelasi controler): ASEZARILE de mai jos, alese dupa ce stie dispozitivul (EVIOCGBIT).
-Omul schimba orice tasta din ecranul Screens/HdsControlere.py sau din pagina web /bluetooth („Apasa pe controler butonul pe
-care il vrei pentru OK”) si revine la profilul din fabrica. Schimbarile: /etc/enigma2/hds-controlere.json.
+Profiles: one factory default for each family (playstation, xbox, generic), chosen automatically by USB/Bluetooth ID
+(Sony 054c, Microsoft 045e or xpad driver; the rest generic). Buttons are named by their location (south = X/Cross or A,
+east = Circle or B...), and the code each button sends depends on the driver that bound (hid-sony/hid-playstation vs
+hid-generic, on the same controller): LAYOUTS below, chosen by what the device knows (EVIOCGBIT). The user
+changes any key from the Screens/HdsControlere.py screen or the /bluetooth web page ("Press the button on the controller
+you want for OK") and reverts to the factory profile. Changes: /etc/enigma2/hds-controlere.json.
 
-Fara importuri din enigma2 la incarcare: partea de logica se probeaza pe PC (tests/test_btf1512a_controlere.py).
+No imports from enigma2 on load: the logic part is tested on PC (tests/test_btf1512a_controlere.py).
 """
 import json
 import os
@@ -49,7 +49,7 @@ BTN_JOYSTICK, BTN_GAMEPAD, BTN_C, BTN_Z, BTN_THUMBR = 0x120, 0x130, 0x132, 0x135
 BTN_DPAD_UP, BTN_TRIGGER_HAPPY1 = 0x220, 0x2c0
 BUS_USB, BUS_BLUETOOTH = 0x03, 0x05
 
-# ---------------------------------------------------------------- actiunile (tastele telecomenzii receptorului)
+# ---------------------------------------------------------------- actions (receiver remote control keys)
 ACTIUNI = (
 	("ok", N_("OK"), 352), ("iesire", N_("Ieșire (EXIT)"), 174), ("meniu", N_("Meniu"), 139),
 	("info", N_("Info"), 358), ("epg", N_("EPG (ghidul TV)"), 365),
@@ -72,7 +72,7 @@ NIMIC = ""
 
 
 def cod_actiune(actiune):
-	"""Codul Linux al tastei unei actiuni: numele din ACTIUNI sau „cod:N” (orice tasta, din tabelele telecomenzilor)."""
+	"""Linux code of an action key: name from ACTIONS or "code:N" (any key, from remote control tables)."""
 	if actiune in COD_ACTIUNE:
 		return COD_ACTIUNE[actiune]
 	if isinstance(actiune, str) and actiune.startswith("cod:") and actiune[4:].isdigit():
@@ -92,7 +92,7 @@ def eticheta_actiune(actiune):
 		return _("tasta %s") % actiune[4:]
 	return _("nimic")
 
-# ---------------------------------------------------------------- butoanele fizice (nume dupa loc) si etichetele lor
+# ---------------------------------------------------------------- physical buttons (names by location) and their labels
 DIRECTII = ("sus", "jos", "stanga", "dreapta")
 BUTOANE_BAZA = ("sud", "est", "vest", "nord", "l1", "r1", "l2", "r2", "select", "start", "mod", "l3", "r3", "touchpad", "mute") + \
 	tuple("dpad_" + d for d in DIRECTII) + tuple("st_" + d for d in DIRECTII) + tuple("dr_" + d for d in DIRECTII)
@@ -113,14 +113,14 @@ ETICHETE = {
 FAMILII = (("playstation", N_("PlayStation 4 / 5")), ("xbox", N_("Xbox")), ("generic", N_("Alte controlere și telecomenzi")),
 	("ir_usb", N_("Telecomanda prin receptor IR pe USB")))
 
-# ---------------------------------------------------------------- receptoarele IR pe USB (Eduard 15.12 19:16)
-# Receptorul IR USB (mceusb, imon, stickurile rc-core) da un nod evdev cu EV_MSC/MSC_SCAN: codul IR decodat (NEC, RC-5,
-# RC-6). Un cod din profilul ir_usb devine tasta profilului; o tasta pe care nucleul o stie deja (harta MCE din nucleu,
-# rc-rc6-mce) trece mai departe cum e. Butoanele profilului: „ir_<cod hex>” si „key_<cod Linux>”.
-# Profilul din fabrica: telecomanda receptorului Amiko Viper 4K (NEC extins, adresa 0x02 0xCD, deci codul 0x02CDxx, ca
-# senzorul incorporat; tabela din Components/HdsTelecomenziDate.py, BUTOANE_VIPER). Alte telecomenzi: „Invata telecomanda”.
+# ---------------------------------------------------------------- USB IR receivers (Eduard 15.12 19:16) The
+# USB IR receiver (mceusb, imon, rc-core sticks) provides an evdev node with EV_MSC/MSC_SCAN: decoded IR code (NEC,
+# RC-5, RC-6). A code from profile ir_usb becomes a profile key; a key the kernel already knows (MCE map in kernel,
+# rc-rc6-mce) passes through as is. Profile buttons: "ir_<hex code>" and "key_<Linux code>".
+# Factory profile: receiver remote Amiko Viper 4K (extended NEC, address 0x02 0xCD, so code 0x02CDxx, like
+# the built-in sensor; table in Components/HdsTelecomenziDate.py, BUTOANE_VIPER). Other remotes: "Learn remote".
 IR_PROTOCOALE = ("nec", "rc-5", "rc-6")
-# receptoare IR USB cunoscute (mceusb, imon), pentru cand nucleul nu le leaga de rc-core (proba si nucleele fara rc-core)
+# known USB IR receivers (mceusb, imon), for when the kernel doesn't bind them to rc-core (test and kernels without rc-core)
 IR_USB_ID = frozenset(("0471:0815", "045e:006d", "1784:0001", "1784:0006", "1784:0007", "1784:0008", "1784:000a", "1784:0011",
 	"0609:031d", "0609:0322", "0609:0334", "0609:0353", "03ee:2501", "1509:9242", "1308:c001", "147a:e015", "147a:e016",
 	"147a:e017", "147a:e018", "15c2:0036", "15c2:0038", "15c2:003c", "15c2:0041", "15c2:0042", "15c2:0043", "15c2:0044",
@@ -156,7 +156,7 @@ def eticheta_buton(familie, buton):
 
 
 def butoane_familie(familie, harta=None):
-	"""Butoanele aratate pentru o familie, in ordinea din ecran."""
+	"""Buttons shown for a family, in screen order."""
 	if familie == "ir_usb":
 		return tuple(sorted(harta or FABRICA["ir_usb"]))
 	if familie == "playstation":
@@ -165,13 +165,13 @@ def butoane_familie(familie, harta=None):
 	return baza + BUTOANE_GENERICE if familie == "generic" else baza
 
 
-# ---------------------------------------------------------------- profilurile din fabrica (Eduard 15.12 18:19)
+# ---------------------------------------------------------------- factory profiles (Eduard 15.12 18:19)
 _COMUN = {"sud": "ok", "est": "iesire", "vest": "info", "nord": "epg", "l1": "canal_minus", "r1": "canal_plus",
 	"l2": "volum_minus", "r2": "volum_plus", "start": "meniu", "select": "text", "mod": "tv", "l3": "audio", "r3": "subtitrari"}
 for _d in DIRECTII:
 	_COMUN["dpad_" + _d] = _d
 	_COMUN["st_" + _d] = _d
-# cele patru taste colorate pe stickul drept, in sensul acelor de ceas de la stanga: rosu, verde, galben, albastru
+# the four colored keys on the right stick, clockwise from left: red, green, yellow, blue
 _COMUN.update({"dr_stanga": "rosu", "dr_sus": "verde", "dr_dreapta": "galben", "dr_jos": "albastru"})
 FABRICA = {
 	"playstation": dict(_COMUN, touchpad="meniu", mute="mut"),
@@ -182,25 +182,25 @@ FABRICA = {
 _DUPA_COD = dict((a[2], a[0]) for a in ACTIUNI)
 FABRICA["ir_usb"] = dict(("ir_%06x" % (NEC_VIPER | c), _DUPA_COD.get(k, "cod:%d" % k)) for k, c in _VIPER_NEC)
 
-# ---------------------------------------------------------------- asezarile: cod evdev -> buton, axe
-# hid-playstation (PS5, PS4 de la 5.12) si hid-sony de la 4.10 (PS4): codurile Linux dupa loc
+# ---------------------------------------------------------------- mappings: evdev code -> button,
+# hid-playstation axes (PS5, PS4 from 5.12) and hid-sony from 4.10 (PS4): Linux codes by location
 SONY_NOU = {0x130: "sud", 0x131: "est", 0x133: "nord", 0x134: "vest", 0x136: "l1", 0x137: "r1", 0x138: "l2", 0x139: "r2",
 	0x13a: "select", 0x13b: "start", 0x13c: "mod", 0x13d: "l3", 0x13e: "r3"}
-# hid-generic (PS5 pe nucleele noastre 3.x/4.x) si hid-sony mai vechi de 4.10 (PS4, ca pe .122): butoanele 1..15 din
-# descriptor, in ordinea Sony: Patrat, Cruce, Cerc, Triunghi, L1, R1, L2, R2, Share/Create, Options, L3, R3, PS, Touchpad, Mute
+# hid-generic (PS5 on our 3.x/4.x kernels) and hid-sony older than 4.10 (PS4, like on .122): buttons 1..15 from
+# descriptor, in Sony order: Square, Cross, Circle, Triangle, L1, R1, L2, R2, Share/Create, Options, L3, R3, PS, Touchpad, Mute
 SONY_VECHI = {0x130: "vest", 0x131: "sud", 0x132: "est", 0x133: "nord", 0x134: "l1", 0x135: "r1", 0x136: "l2", 0x137: "r2",
 	0x138: "select", 0x139: "start", 0x13a: "l3", 0x13b: "r3", 0x13c: "mod", 0x13d: "touchpad", 0x13e: "mute"}
-# xpad (Xbox 360/One pe cablu) si Xbox One/Series pe Bluetooth prin hid-generic: BTN_X (0x133) e butonul X din stanga
+# xpad (Xbox 360/One wired) and Xbox One/Series on Bluetooth via hid-generic: BTN_X (0x133) is the left X button
 XBOX = {0x130: "sud", 0x131: "est", 0x133: "vest", 0x134: "nord", 0x136: "l1", 0x137: "r1", 0x13a: "select", 0x13b: "start",
 	0x13c: "mod", 0x13d: "l3", 0x13e: "r3", 0x2c0: "dpad_stanga", 0x2c1: "dpad_dreapta", 0x2c2: "dpad_sus", 0x2c3: "dpad_jos"}
-# generic: codurile Linux ale gamepad-ului dupa sensul lor; joystick-ul (BTN_TRIGGER...) si restul ca butoane numerotate
+# generic: Linux gamepad codes by their direction; joystick (BTN_TRIGGER...) and the rest as numbered buttons
 GENERIC = {0x130: "sud", 0x131: "est", 0x133: "nord", 0x134: "vest", 0x136: "l1", 0x137: "r1", 0x138: "l2", 0x139: "r2",
 	0x13a: "select", 0x13b: "start", 0x13c: "mod", 0x13d: "l3", 0x13e: "r3",
 	0x220: "dpad_sus", 0x221: "dpad_jos", 0x222: "dpad_stanga", 0x223: "dpad_dreapta"}
 for _i in range(16):
 	GENERIC[BTN_JOYSTICK + _i] = "b%d" % (_i + 1)
 
-# axe: (stick stanga), (stick dreapta), (tragaci stanga, dreapta sau None cand tragacii sunt butoane)
+# axes: (left stick), (right stick), (left trigger, right or None when triggers are buttons)
 AXE = {
 	"sony_nou": ((ABS_X, ABS_Y), (ABS_RX, ABS_RY), None),
 	"sony_vechi": ((ABS_X, ABS_Y), (ABS_Z, ABS_RZ), None),
@@ -217,9 +217,9 @@ FORMAT_DATE = 1
 
 
 def date_comune():
-	"""Tabelele comune cu aplicatiile de PC (HD Satelit OS / Linux / Windows, PCP1312A): data/hds-intrari-profiluri.json.
-	Facut din codul de mai sus (python3 HdsControlere.py --date > data/hds-intrari-profiluri.json); imaginea il citeste la
-	pornire (incarca_date), deci o schimbare numai in fisier ajunge si pe receptor si pe PC."""
+	"""Tables shared with PC apps (HD Satelit OS / Linux / Windows, PCP1312A): data/hds-intrari-profiluri.json. Made
+	from the code above (python3 HdsControlere.py --date > data/hds-intrari-profiluri.json); the image reads it at
+	boot (incarca_date), so a change only in the file reaches both receiver and PC."""
 	return {
 		"format": FORMAT_DATE,
 		"despre": "Profilurile de taste ale controlerelor (PlayStation, Xbox, generice) si ale receptoarelor IR pe USB. "
@@ -244,7 +244,7 @@ def date_comune():
 
 
 def incarca_date(cale=CALE_DATE):
-	"""Profilurile din fabrica, etichetele si asezarile din fisierul comun, daca e bun; altfel raman cele din cod."""
+	"""Factory profiles, labels and layouts from the shared file, if valid; otherwise those in the code remain."""
 	try:
 		with open(cale, encoding="utf-8") as f:
 			d = json.load(f)
@@ -265,7 +265,7 @@ def incarca_date(cale=CALE_DATE):
 	ETICHETA_ACTIUNE.update((a[0], a[1]) for a in actiuni)
 	for f, harta in fabrica.items():
 		FABRICA[f] = dict((b, a) for b, a in harta.items() if actiune_valida(a))
-	# etichetele facute din bucati traduse (crucea, stickurile, butoanele numerotate, codurile IR) raman facute in cod
+	# labels made from translated pieces (cross, sticks, numbered buttons, IR codes) remain made in code
 	dinamice = ("dpad_", "st_", "dr_", "ir_", "key_")
 	for f, v in d["familii"].items():
 		ETICHETE.setdefault(f, {}).update((b, e) for b, e in v.get("butoane", {}).items()
@@ -275,13 +275,13 @@ def incarca_date(cale=CALE_DATE):
 	return True
 
 
-PRAG_APASARE, PRAG_ELIBERARE = 0.55, 0.35      # din jumatatea cursei stickului / din cursa tragaciului
-REPETARE_PRIMA_MS, REPETARE_MS = 400, 110        # ca o telecomanda: apasare lunga = a 4-a repetare (main/enigma.cpp)
+PRAG_APASARE, PRAG_ELIBERARE = 0.55, 0.35      # from half stick travel / from trigger travel
+REPETARE_PRIMA_MS, REPETARE_MS = 400, 110        # like a remote control: long press = 4-th repeat (main/enigma.cpp)
 TERMEN_INVATARE = 15.0
 
 
 def e_controler(chei, axe):
-	"""Un controler stie butoane de gamepad sau de joystick si are axe (crucea sau stickurile)."""
+	"""A controller knows gamepad or joystick buttons and has axes (cross or sticks)."""
 	are_butoane = any(BTN_JOYSTICK <= c <= BTN_THUMBR for c in chei) or any(BTN_TRIGGER_HAPPY1 <= c < BTN_TRIGGER_HAPPY1 + 4 for c in chei)
 	are_axe = any(a in axe for a in (ABS_X, ABS_Y, ABS_HAT0X, ABS_HAT0Y))
 	return are_butoane and are_axe
@@ -303,7 +303,7 @@ def alege_asezarea(familie, chei, axe, bus, driver=""):
 	return "generic_rx" if (ABS_RX in axe and ABS_RY in axe and ABS_Z not in axe) else "generic"
 
 
-# ---------------------------------------------------------------- profilurile (fabrica + schimbarile omului)
+# ---------------------------------------------------------------- profiles (factory + user changes)
 class Profiluri(object):
 	def __init__(self, cale=CALE_PROFILURI):
 		self.cale = cale
@@ -357,7 +357,7 @@ class Profiluri(object):
 		return bool(self.schimbari.get(familie))
 
 
-# ---------------------------------------------------------------- un controler: evenimente evdev -> butoane apasate/eliberate
+# ---------------------------------------------------------------- a controller: evdev events -> buttons pressed/released
 class Controler(object):
 	def __init__(self, nume, vendor, product, bus, chei, axe, driver="", cale=""):
 		self.nume, self.vendor, self.product, self.bus, self.cale, self.driver = nume, vendor, product, bus, cale, driver
@@ -369,7 +369,7 @@ class Controler(object):
 		self.valori = {}
 		self.stick = [p for p in (("st_", stick), ("dr_", dreapta)) if p[1][0] in self.axe and p[1][1] in self.axe]
 		self.tragaci = [p for p in (("l2", tragaci[0] if tragaci else None), ("r2", tragaci[1] if tragaci else None)) if p[1] in self.axe]
-		self.directie = {}               # prefix -> directia stickului tinuta acum
+		self.directie = {}               # prefix -> stick direction held now
 		self.apasate = set()
 		self.schimbate = set()
 
@@ -383,7 +383,7 @@ class Controler(object):
 		return (2.0 * (valoare - mn) / (mx - mn)) - 1.0       # -1 .. 1
 
 	def evenimente(self, lista):
-		"""lista de (tip, cod, valoare[, ora]); intoarce [(buton, apasat)] in ordinea in care s-au schimbat."""
+		"""list of (type, code, value[, time]); returns [(button, pressed)] in the order they changed."""
 		iesire = []
 		for e in lista:
 			tip, cod, valoare = e[0], e[1], e[2]
@@ -460,23 +460,23 @@ class Controler(object):
 
 
 EV_MSC, MSC_SCAN = 4, 4
-IR_ELIBERARE_S = 0.2            # fara alt cod in atat (NEC repeta la 108 ms, RC-6 la ~114 ms), tasta IR e eliberata
+IR_ELIBERARE_S = 0.2            # without other code in that (NEC repeats at 108 ms, RC-6 at ~114 ms), IR key is released
 
 
 class ControlerIr(Controler):
-	"""Receptor IR pe USB: MSC_SCAN -> butonul „ir_<cod>” (tinut cat vin repetarile), EV_KEY -> „key_<cod>” cand codul IR
-	nu e in profil (harta MCE a nucleului trece mai departe)."""
+	"""USB IR receiver: MSC_SCAN -> "ir_<code >" button (held as long as repeats come), EV_KEY -> "key_<code >" when IR
+	code is not in profile (kernel MCE map passes through)."""
 
 	def __init__(self, nume, vendor, product, bus, cale="", ceas=time.time):
-		# ceas: CLOCK_REALTIME, ca ora pusa de nucleu in fiecare input_event (ceasul implicit al evdev)
+		# clock: CLOCK_REALTIME, as the time set by the kernel in each input_event (default evdev clock)
 		self.nume, self.vendor, self.product, self.bus, self.cale, self.driver = nume, vendor, product, bus, cale, "rc"
 		self.familie, self.asezare = "ir_usb", "ir"
 		self.axe, self.directie = {}, {}
 		self.ceas = ceas
 		self.apasate = set()
-		self.ir = None                  # butonul IR tinut acum
+		self.ir = None                  # IR button held now
 		self.pana = 0.0
-		self.suprimate = set()          # tastele din nucleu ascunse de un cod IR din profil
+		self.suprimate = set()          # kernel keys hidden by an IR code from the profile
 		self.mapat = lambda buton: False
 		self.cadru_scan = None
 		self.cadru_taste = []
@@ -497,7 +497,7 @@ class ControlerIr(Controler):
 		return iesire
 
 	def _cadru(self, iesire):
-		# ora din nucleu: repetarile ramase in coada cat bucla a fost ocupata nu par apasari noi
+		# kernel time: repeats remaining in queue while loop was busy do not look like new presses
 		acum = self.cadru_ora if self.cadru_ora is not None else self.ceas()
 		ascunde = False
 		if self.cadru_scan is not None:
@@ -533,23 +533,23 @@ class ControlerIr(Controler):
 
 
 def e_receptor_ir(msc, usb_id, rc_core, bus=BUS_USB):
-	"""Receptor IR pe USB: are MSC_SCAN, e pe USB (senzorul IR al receptorului, ca meson-ir sau gpio-ir pe rc-core, NU se
-	atinge) si e un dispozitiv rc-core sau un receptor IR USB cunoscut."""
+	"""USB IR receiver: has MSC_SCAN, is on USB (receiver's IR sensor, like meson-ir or gpio-ir on rc-core, DO NOT
+	touch) and is an rc-core device or a known USB IR receiver."""
 	return MSC_SCAN in msc and bus == BUS_USB and (rc_core or usb_id in IR_USB_ID)
 
 
-# ---------------------------------------------------------------- managerul: butoane -> taste, repetari, invatarea
+# ---------------------------------------------------------------- manager: buttons -> keys, repeats, learning
 class Manager(object):
 	def __init__(self, injecteaza, profiluri=None, ceas=time.monotonic):
-		self.injecteaza = injecteaza    # (cod, fel) fel: 0 apasare, 1 eliberare, 2 repetare
+		self.injecteaza = injecteaza    # (code, type) type: 0 press, 1 release, 2 repeat
 		self.profiluri = profiluri if profiluri is not None else Profiluri()
 		self.ceas = ceas
 		self.lock = threading.RLock()
-		self.controlere = {}            # cheie -> Controler
-		self.tinute = {}                # (cheie, buton) -> [cod, urmatoarea repetare]
-		self.invatare = None            # {"familie", "actiune", "pana"}
-		self.rezultat = None            # {"familie", "actiune", "buton"} dupa invatare
-		self.ultimele = []              # ultimele taste trimise (pentru proba si pagina web)
+		self.controlere = {}            # path -> (fd, notifier)
+		self.tinute = {}                # (key, button) -> [code, next repeat]
+		self.invatare = None            # {"family", "action", "until"}
+		self.rezultat = None            # {"family", "action", "button"} after learning
+		self.ultimele = []              # last keys sent (for test and web page)
 
 	def adauga(self, cheie, controler):
 		with self.lock:
@@ -588,7 +588,7 @@ class Manager(object):
 				else:
 					continue
 			if invatat and apasat:
-				continue                # restul apasarilor din acelasi pachet (tasta din nucleu a codului IR invatat)
+				continue                # rest of presses from the same packet (kernel key of the learned IR code)
 			k = (cheie, buton)
 			if apasat:
 				cod = cod_actiune(harta.get(buton, NIMIC) if buton in harta or not buton.startswith("key_") else "cod:" + buton[4:])
@@ -609,7 +609,7 @@ class Manager(object):
 			print("[HdsControlere] tasta %d nu a plecat: %r" % (cod, e))
 
 	def repeta(self):
-		"""Chemat des cat timp e ceva tinut; intoarce True daca mai e ceva tinut."""
+		"""Called often while something is held; returns True if something is still held."""
 		with self.lock:
 			acum = self.ceas()
 			for cheie, c in list(self.controlere.items()):
@@ -653,7 +653,7 @@ class Manager(object):
 				"id": "%04x:%04x" % (c.vendor, c.product)} for c in self.controlere.values()]
 
 	def tabel(self, familie):
-		"""Randurile profilului unei familii: [(buton, eticheta buton, actiune, eticheta actiune)]."""
+		"""Rows of a family's profile: [(button, button label, action, action label)]."""
 		harta = self.profiluri.harta(familie)
 		randuri = []
 		for b in butoane_familie(familie, harta):
@@ -662,14 +662,14 @@ class Manager(object):
 		return randuri
 
 	def tabel_actiuni(self, familie):
-		"""Randurile pe tastele telecomenzii (ca la jocuri): [(actiune, eticheta, [etichetele butoanelor care o dau])]."""
+		"""Rows on remote control keys (like for games): [(action, label, [labels of buttons that trigger it])]."""
 		harta = self.profiluri.harta(familie)
 		toate = butoane_familie(familie, harta)
 		randuri = []
 		for a, eticheta, _cod in ACTIUNI:
 			butoane = [eticheta_buton(familie, b) for b in toate if harta.get(b) == a]
 			randuri.append((a, _(eticheta), butoane))
-		# tastele din tabelele telecomenzilor care nu sunt in lista (cod:N), la coada
+		# keys from remote control tables not in the list (code:N), at the end
 		for a in sorted(set(v for v in harta.values() if v.startswith("cod:")), key=lambda v: int(v[4:])):
 			randuri.append((a, eticheta_actiune(a), [eticheta_buton(familie, b) for b in toate if harta.get(b) == a]))
 		return randuri
@@ -681,7 +681,7 @@ class Manager(object):
 		return "playstation"
 
 
-# ---------------------------------------------------------------- legatura cu nucleul (ioctl) si cu enigma2
+# ---------------------------------------------------------------- link with kernel (ioctl) and enigma2
 def _ioc(directie, nr, marime, tip="E"):
 	if hasattr(os, "uname") and os.uname().machine.startswith("mips"):
 		d = {"n": 1, "r": 2, "w": 4}[directie]
@@ -719,7 +719,7 @@ def _biti(fd, ev, numar):
 
 
 def dosar_rc(cale):
-	"""Dosarul rc-core (/sys/class/rc/rcN) al nodului, daca e un receptor IR al nucleului, altfel None."""
+	"""rc-core folder (/sys/class/rc/rcN) of the node, if it is a kernel IR receiver, otherwise None."""
 	baza = "/sys/class/input/%s/device/device" % os.path.basename(cale)
 	if os.path.exists(os.path.join(baza, "protocols")):
 		return os.path.realpath(baza)
@@ -727,7 +727,7 @@ def dosar_rc(cale):
 
 
 def porneste_protocoalele(dosar):
-	"""NEC, RC-5 si RC-6 pornite pe receptorul IR (telecomenzile receptoarelor sunt NEC, MCE e RC-6)."""
+	"""NEC, RC-5 and RC-6 enabled on the IR receiver (receiver remotes are NEC, MCE is RC-6)."""
 	for p in IR_PROTOCOALE:
 		try:
 			with open(os.path.join(dosar, "protocols"), "w") as f:
@@ -737,7 +737,7 @@ def porneste_protocoalele(dosar):
 
 
 def citeste_dispozitiv(cale):
-	"""(nume, vendor, product, bus, chei, axe {cod: (min, max)}, driver, felul) sau None; felul: "controler" sau "ir"."""
+	"""(name, vendor, product, bus, keys, axes {code: (min, max)}, driver, type) or None; type: "controller" or "ir"."""
 	import fcntl
 	try:
 		fd = os.open(cale, os.O_RDONLY | os.O_NONBLOCK)
@@ -753,7 +753,7 @@ def citeste_dispozitiv(cale):
 		nume = bytearray(128)
 		fcntl.ioctl(fd, EVIOCGNAME(len(nume)), nume, True)
 		nume = bytes(nume).split(b"\0", 1)[0].decode("utf-8", "replace")
-		# dispozitivele receptorului insusi (telecomanda lui, panoul; eRCMapper::isOwnDevice) raman ale lui rcinput.cpp
+		# receiver's own devices (its remote, panel; eRCMapper::isOwnDevice) remain with rcinput.cpp
 		if nume.startswith("dreambox "):
 			return None
 		if e_controler(chei, axe_biti):
@@ -786,24 +786,24 @@ def citeste_dispozitiv(cale):
 
 
 def elibereaza_priza_cpp(cale):
-	"""Descriptorii lui rcinput.cpp (acelasi proces) pe nodul controlerului: EVIOCGRAB 0, ca priza sa fie a noastra."""
+	"""rcinput.cpp descriptors (same process) on the controller node: EVIOCGRAB 0, so the socket is ours."""
 	import fcntl
 	for fd in os.listdir("/proc/self/fd"):
 		try:
 			if os.readlink("/proc/self/fd/" + fd) == cale:
-				# argumentul lui EVIOCGRAB e valoarea insasi (0/1), nu un pointer: un buffer ar fi insemnat „ia”
+				# EVIOCGRAB argument is the value itself (0/1), not a pointer: a buffer would have meant "take"
 				fcntl.ioctl(int(fd), EVIOCGRAB, 0)
 		except (OSError, ValueError):
 			pass
 
 
 class Cititor(object):
-	"""In enigma2: cauta controlerele (la pornire si la 2 s, numai cand se schimba /dev/input), le citeste si da tastele."""
+	"""In enigma2: searches for controllers (at boot and every 2 s, only when /dev/input changes), reads them and provides keys."""
 
 	def __init__(self, manager):
 		from enigma import eTimer
 		self.manager = manager
-		self.deschise = {}              # cale -> (fd, notificator)
+		self.deschise = {}              # path -> (fd, notifier)
 		self.vazute = None
 		self.cautare = eTimer()
 		self.cautare.callback.append(self.cauta)
@@ -828,7 +828,7 @@ class Cititor(object):
 			if cale not in self.deschise:
 				try:
 					self.deschide(cale)
-				except Exception as e:   # un dispozitiv ciudat nu opreste cautarea celorlalte
+				except Exception as e:   # a strange device does not stop the search for others
 					print("[HdsControlere] %s: %r" % (cale, e))
 
 	def deschide(self, cale):
@@ -893,8 +893,8 @@ class Cititor(object):
 			self.repetare.start(40)
 
 	def _repeta(self):
-		# codurile IR venite cat bucla principala a fost ocupata (un meniu care se deschide) se citesc INAINTE de a hotari
-		# ca tasta IR a fost eliberata; altfel o tasta tinuta s-ar elibera si s-ar apasa din nou
+		# IR codes that arrived while the main loop was busy (a menu opening) are read BEFORE deciding that
+		# the IR key was released; otherwise a held key would release and press again
 		for cale, c in list(self.manager.controlere.items()):
 			if getattr(c, "ir", None):
 				self.citeste(cale)
@@ -919,7 +919,7 @@ _STARE = {}
 
 
 def manager():
-	"""Managerul comun (ecranul, pagina web); fara enigma2 (PC) nu citeste nimic."""
+	"""Common manager (screen, web page); without enigma2 (PC) it reads nothing."""
 	if "m" not in _STARE:
 		incarca_date()
 		_STARE["m"] = Manager(_injecteaza)
@@ -927,7 +927,7 @@ def manager():
 
 
 def porneste(session=None):
-	"""Pornit o data, din Screens/InfoBar.py. Nu pe HD Satelit OS (acolo SDL da controlerele)."""
+	"""Started once, from Screens/InfoBar.py. Not on HD Satelit OS (there SDL provides controllers)."""
 	if "c" in _STARE:
 		return _STARE["c"]
 	_STARE["c"] = None

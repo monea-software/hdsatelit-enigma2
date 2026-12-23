@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #include <cstdlib>
 #include <cstring>
 #include <lib/gdi/gpixmap.h>
@@ -130,7 +130,7 @@ gSurface::~gSurface()
 	{
 		if (data_phys)
 		{
-			// La iesire, Python poate lasa imagini dupa inchiderea managerului.
+			// On exit, Python may leave images after closing the manager.
 			if (gAccel *accel = gAccel::getInstance())
 				accel->accelFree(data_phys);
 		}
@@ -336,6 +336,30 @@ static void blit_8i_to_32_ab(__u32 *dst, __u8 *src, __u32 *pal, int width)
 	}
 }
 
+/* Straight ARGB source-over. A transparent panel must retain the source colour
+   without multiplying it by opacity twice. Only partial pixels read the OSD. */
+static inline void composite_argb(__u32 &dst, __u32 src)
+{
+	const unsigned int a = src >> 24;
+	if (!a)
+		return;
+	if (a == 255)
+	{
+		dst = src;
+		return;
+	}
+	const __u32 bg = dst;
+	const unsigned int da = bg >> 24;
+	const unsigned int coverage = a * 255 + da * (255 - a);
+	const unsigned int out = (coverage + 127) / 255;
+	const unsigned int weight = da == 255 ? a : (a * 255 * 255 + coverage / 2) / coverage;
+	const unsigned int rest = 255 - weight;
+	const unsigned int r = (((src >> 16) & 255) * weight + ((bg >> 16) & 255) * rest + 127) / 255;
+	const unsigned int g = (((src >> 8) & 255) * weight + ((bg >> 8) & 255) * rest + 127) / 255;
+	const unsigned int b = ((src & 255) * weight + (bg & 255) * rest + 127) / 255;
+	dst = (out << 24) | (r << 16) | (g << 8) | b;
+}
+
 /* the largest source or destination side for a scaled blit: the 16.16 fixed point in gPixmap::blit and the
    integer steps in blit_scaled_sw stay far from overflow */
 static const int blit_scale_max = 16384;
@@ -399,7 +423,10 @@ static void __attribute__((noinline)) blit_scaled_row_8(__u32 *d, const __u8 *s,
 	{
 		for (int x = 0; x < width; ++x)
 		{
-			d[x] = blend_8i_pixel(pal[s[rx]], d[x]);
+			if (flag & gPixmap::blitCompositeOn32)
+				composite_argb(d[x], pal[s[rx]]);
+			else
+				d[x] = blend_8i_pixel(pal[s[rx]], d[x]);
 			rx += inc_q;
 			rem += inc_r;
 			if (rem >= den)
@@ -448,7 +475,10 @@ static void __attribute__((noinline)) blit_scaled_row_32(__u32 *d, const __u32 *
 	{
 		for (int x = 0; x < width; ++x)
 		{
-			blend_32_pixel((unsigned char*)(d + x), (const unsigned char*)(s + rx));
+			if (flag & gPixmap::blitCompositeOn32)
+				composite_argb(d[x], s[rx]);
+			else
+				blend_32_pixel((unsigned char*)(d + x), (const unsigned char*)(s + rx));
 			rx += inc_q;
 			rem += inc_r;
 			if (rem >= den)
@@ -513,7 +543,7 @@ static inline __u32 premultiply_argb(__u32 c)
  * in uncached framebuffer memory). No allocation: 2 x 16 KB rows, 16 KB source row, palette on the stack.
  * Returns false (nothing drawn) when the area or the source span is too wide for the row buffers.
  */
-static bool __attribute__((noinline)) blit_scaled_bilinear(gSurface *dst, const gSurface *src, const eRect &pos, const eRect &area)
+static bool __attribute__((noinline)) blit_scaled_bilinear(gSurface *dst, const gSurface *src, const eRect &pos, const eRect &area, bool composite)
 {
 	const int srcw = src->x, srch = src->y;
 	const int pw = pos.width(), ph = pos.height();
@@ -627,7 +657,8 @@ static bool __attribute__((noinline)) blit_scaled_bilinear(gSurface *dst, const 
 			const unsigned int a = c >> 24;
 			if ((a == 0xFF) || (a == 0))
 			{
-				d[x] = a ? c : 0;
+				if (a || !composite)
+					d[x] = a ? c : 0;
 				continue;
 			}
 			unsigned int r = ((((c >> 16) & 0xFF) * recip[a]) + 32768) >> 16;
@@ -636,7 +667,11 @@ static bool __attribute__((noinline)) blit_scaled_bilinear(gSurface *dst, const 
 			if (r > 0xFF) r = 0xFF;
 			if (g > 0xFF) g = 0xFF;
 			if (b > 0xFF) b = 0xFF;
-			d[x] = (a << 24) | (r << 16) | (g << 8) | b;
+			const __u32 pixel = (a << 24) | (r << 16) | (g << 8) | b;
+			if (composite)
+				composite_argb(d[x], pixel);
+			else
+				d[x] = pixel;
 		}
 	}
 	return true;
@@ -868,16 +903,17 @@ static void __attribute__((noinline)) blit_scaled_sw(gSurface *dst, const gSurfa
 	if ((area.left() < pos.left()) || (area.top() < pos.top()) || (area.right() > pos.right()) || (area.bottom() > pos.bottom()))
 		return; /* area is always inside pos; anything else would be a caller error */
 
-	/* enlarging with a plain copy (DVB subtitles): mixed, not blocks; too wide areas stay on the nearest pixel */
+	const bool composite = flag & gPixmap::blitCompositeOn32;
+	/* Keep smooth enlargement for plain artwork, including translucent list rows. */
 	if (!(flag & (gPixmap::blitAlphaTest | gPixmap::blitAlphaBlend)) && (pw >= srcw) && (ph >= srch))
 	{
 		if (src->bpp != 8)
 		{
 			/* 32 bpp: smooth mix */
-			if (blit_scaled_bilinear(dst, src, pos, area))
+			if (blit_scaled_bilinear(dst, src, pos, area, composite))
 				return;
 		}
-		else
+		else if (!composite)
 		{
 			/* 8 bpp (DVB subtitles), as chosen in the settings: the nearest pixel (below), or sharp smooth edges,
 			   on the GPU when chosen and possible, else on the CPU (the same picture) */
@@ -891,6 +927,9 @@ static void __attribute__((noinline)) blit_scaled_sw(gSurface *dst, const gSurfa
 			}
 		}
 	}
+
+	if (composite)
+		flag = (flag & ~gPixmap::blitAlphaTest) | gPixmap::blitAlphaBlend;
 
 	/* source column of area.left() as quotient and remainder of den_x; each next pixel adds inc_q and inc_r */
 	const int den_x = 2 * pw;
@@ -997,6 +1036,11 @@ void gPixmap::blit(const gPixmap &src, const eRect &_pos, const gRegion &clip, i
 //		clip.extends.x(), clip.extends.y(), clip.extends.width(), clip.extends.height(),
 //		flag);
 	eRect pos = _pos;
+	/* A list can also target an indexed or RGB565 display. Preserve its legacy
+	   mode there and never pass the internal hint to a hardware blitter. */
+	const bool composite = (flag & blitCompositeOn32) && surface->bpp == 32;
+	if (!composite)
+		flag &= ~blitCompositeOn32;
 	
 //	eDebug("source size: %d %d", src.size().width(), src.size().height());
 	
@@ -1051,7 +1095,7 @@ void gPixmap::blit(const gPixmap &src, const eRect &_pos, const gRegion &clip, i
 		 * accelerator: blit_scaled_sharp_8 below keeps the letter edges crisp, the 2D engine (TDE on HiSilicon) would
 		 * scale them soft. */
 		bool scaled_from_8bpp = (flag & blitScale) && (src.surface->bpp == 8);
-		if (!scaled_from_8bpp && (surface->data_phys && src.surface->data_phys) && (gAccel::getInstance()))
+		if (!composite && !scaled_from_8bpp && (surface->data_phys && src.surface->data_phys) && (gAccel::getInstance()))
 			if (!gAccel::getInstance()->blit(surface, src.surface, area, srcarea, flag))
 				continue;
 
@@ -1104,7 +1148,12 @@ void gPixmap::blit(const gPixmap &src, const eRect &_pos, const gRegion &clip, i
 			dstptr+=area.left()+area.top()*surface->stride/4;
 			for (int y=0; y<area.height(); y++)
 			{
-				if (flag & blitAlphaTest)
+				if (composite)
+				{
+					for (int x = 0; x < area.width(); ++x)
+						composite_argb(dstptr[x], srcptr[x]);
+				}
+				else if (flag & blitAlphaTest)
 				{
 					int width=area.width();
 					/* 32 bpp pixels are 4 bytes: __u32, never unsigned long (8 bytes on 64 bit) */
@@ -1182,7 +1231,12 @@ void gPixmap::blit(const gPixmap &src, const eRect &_pos, const gRegion &clip, i
 				int width=area.width();
 				unsigned char *psrc=(unsigned char*)srcptr;
 				__u32 *dst=(__u32*)dstptr;
-				if (flag & blitAlphaTest)
+				if (composite)
+				{
+					for (int x = 0; x < width; ++x)
+						composite_argb(dst[x], pal[psrc[x]]);
+				}
+				else if (flag & blitAlphaTest)
 					blit_8i_to_32_at(dst, psrc, pal, width);
 				else if (flag & blitAlphaBlend)
 					blit_8i_to_32_ab(dst, psrc, pal, width);
@@ -1235,8 +1289,8 @@ void gPixmap::blit(const gPixmap &src, const eRect &_pos, const gRegion &clip, i
 			__u8 *srcptr=(__u8*)src.surface->data;
 			__u8 *dstptr=(__u8*)surface->data;
 
-			srcptr+=srcarea.left()+srcarea.top()*src.surface->stride;
-			dstptr+=area.left()+area.top()*surface->stride;
+			srcptr+=srcarea.left()*src.surface->bypp+srcarea.top()*src.surface->stride;
+			dstptr+=area.left()*surface->bypp+area.top()*surface->stride;
 
 			if (flag & blitAlphaBlend)
 				eWarning("ignore unsupported 32bpp -> 16bpp alphablend!");

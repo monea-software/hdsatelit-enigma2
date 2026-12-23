@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Faze native 0/2/1 pentru o singura tasta web tinuta, cu eliberare la pierderea clientului."""
+"""Native 0/2/1 phases for a single web key held down, with release upon client loss."""
 import time
 
 TERMEN_MS = 1000

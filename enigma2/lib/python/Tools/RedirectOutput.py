@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 import sys
 try:
 	from enigma import ePythonOutput
@@ -7,14 +7,14 @@ except Exception:
 
 class EnigmaOutput:
 	def write(self, data):
-		# Python 3: textul e deja str; SWIG il trece ca const char* (UTF-8)
+		# Python 3: the text is already str; SWIG passes it as const char* (UTF-8)
 		if isinstance(data, bytes):
 			data = data.decode("UTF-8", "replace")
 		if ePythonOutput is not None:
-			# enigma2.log trebuie sa ramana UTF-8 valid: enigma2.sh il trece prin grep si LogManager il arata.
-			# Inainte, argumentul const char * refuza un str cu surogate si escapul se facea pe ramura
-			# de mai jos; acum conversia reuseste, deci escapul se face AICI, altfel octetii Latin-1 ai unui
-			# nume de fisier ar intra bruti in jurnal si l-ar face binar.
+			# enigma2.log must remain valid UTF-8: enigma2.sh passes it through grep and LogManager shows it.
+			# Before, the const char * argument refused a str with surrogates and escaping was done on
+			# the branch below; now the conversion succeeds, so escaping is done HERE, otherwise Latin-1 bytes
+			# of a filename would enter the log raw and make it binary.
 			if not data.isascii():
 				try:
 					data.encode("utf-8")
@@ -41,7 +41,11 @@ class EnigmaOutput:
 def printException(kind, value, tb):
 	"""Keep uncaught tracebacks in the native crash ring even after sys.stderr is replaced."""
 	import traceback
-	traceback.print_exception(kind, value, tb, file=EnigmaOutput())
+	try:
+		traceback.print_exception(kind, value, tb, file=EnigmaOutput())
+	except Exception:
+		from Components.HdsPaznic import exceptieRezerva
+		EnigmaOutput().write(exceptieRezerva(kind, value, tb))
 
 if ePythonOutput is not None:
 	sys.stdout = sys.stderr = EnigmaOutput()

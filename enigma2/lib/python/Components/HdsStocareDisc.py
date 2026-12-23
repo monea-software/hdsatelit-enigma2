@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Citiri de disc la cerere, cu termen, fara asteptare pe firul interfetei.
+"""Disk reads on demand, with timeout, without waiting on interface thread.
 
-Un apel porneste cel mult o citire pentru aceeasi cheie. Culegerea rezultatului
-nu reporneste citirea blocata. Firele nu ating obiecte enigma2 si nu aplica
-setari. Un apel de sistem blocat nu poate fi oprit din Python; numarul firelor
-ramane limitat, iar raspunsul venit dupa termen nu este folosit.
+A call starts at most one read for the same key. Collecting the result does not
+restart the blocked read. Threads do not touch enigma2 objects and do not apply
+settings. A blocked system call cannot be stopped from Python; number of threads
+remains limited, and the answer arriving after timeout is not used.
 """
 
 import os
@@ -50,10 +50,10 @@ def _citeste(cheie, citire, functie):
 
 
 def cere(cheie, functie, termen=TERMEN, varsta=VARSTA):
-	"""Returneaza imediat {stare, valoare, eroare}; numai functie atinge discul.
+	"""Returns immediately {state, value, error}; only function touches the disk.
 
-	Rezultatele terminate se tin varsta secunde. Nu exista temporizator sau
-	prospatare proprie. Un ecran poate culege raspunsul prin acelasi apel.
+	Finished results are kept for age seconds. There is no timer or own
+	refresh. A screen can collect the answer through the same call.
 	"""
 	acum = time.monotonic()
 	with _zavor:
@@ -66,7 +66,7 @@ def cere(cheie, functie, termen=TERMEN, varsta=VARSTA):
 			for _timp, k in vechi[:max(1, len(_citiri) - MAX_REZULTATE + 1)]:
 				_citiri.pop(k, None)
 		if sum(1 for c in _citiri.values() if c["activ"]) >= MAX_FIRE:
-			# Si refuzul are rezultat de cules; ecranul nu asteapta un fir nepornit.
+			# Even the refusal has a result to collect; the screen does not wait for an unstarted thread.
 			citire = {"stare": "termen", "activ": False, "pana": acum,
 				"sfarsit": acum, "valoare": None, "eroare": ""}
 			_citiri[cheie] = citire
@@ -85,20 +85,20 @@ def cere(cheie, functie, termen=TERMEN, varsta=VARSTA):
 
 
 def stare(cheie):
-	"""Culege numai memoria, fara a porni o alta citire."""
+	"""Collects only memory, without starting another read."""
 	with _zavor:
 		citire = _citiri.get(cheie)
 		return _rezultat(citire, time.monotonic()) if citire else None
 
 
 def activ(cheie):
-	"""Lucrarea mai ruleaza, chiar daca raspunsul ei a depasit termenul."""
+	"""The work is still running, even if its answer exceeded the timeout."""
 	with _zavor:
 		return bool((_citiri.get(cheie) or {}).get("activ"))
 
 
 def uita(cheie=None):
-	"""Uita rezultatele terminate, de exemplu dupa hotplug; nu dubleaza firele blocate."""
+	"""Forgets finished results, for example after hotplug; does not duplicate blocked threads."""
 	with _zavor:
 		for k in list(_citiri):
 			if (cheie is None or k == cheie) and not _citiri[k]["activ"]:

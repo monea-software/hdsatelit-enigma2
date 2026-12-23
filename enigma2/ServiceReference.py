@@ -35,7 +35,15 @@ class ServiceReference(eServiceReference):
 
 	def isRecordable(self):
 		ref = self.ref
-		return ref.flags & eServiceReference.isGroup or (ref.type == eServiceReference.idDVB and ref.getPath() == "")
+		if ref.flags & eServiceReference.isGroup:
+			return True
+		if ref.type != eServiceReference.idDVB:
+			return False
+		path = ref.getPath()
+		if path == "":
+			return True
+		from Components.HdsCapLista import caleInregistrareT2
+		return caleInregistrareT2(path)
 
 # numele cerute de pluginuri
 service_types_tv_ref = eServiceReference('1:7:1:0:0:0:0:0:0:0:(type == 1) || (type == 17) || (type == 22) || (type == 25) || (type == 31) || (type == 134) || (type == 195)')

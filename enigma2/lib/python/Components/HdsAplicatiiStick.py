@@ -2,29 +2,30 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# NAV8 (0.8.0, Eduard 26.11.2026 07:50: „Pai nu poate sa instaleze pe stick sau hdd extern?”): aplicatiile mari (acum navigatorul
-# web) se instaleaza pe un stick sau pe un disc USB cand nu incap in memoria interna (ZGEMMA H8: rootfs-ul are ~173 MB liberi,
-# navigatorul cere ~170). Cum fac si imaginile OE-Alliance la „install to USB”: opkg cu o destinatie a lui (opkg install -d),
-# apoi legaturi din memoria interna spre fisierele de pe stick (ca ipkg-link / GNU stow), ca programul sa porneasca de unde il
-# cauta (/usr/bin, /usr/lib, /usr/libexec, /usr/share). Stickul trebuie sa aiba un sistem de fisiere cu legaturi si drepturi
-# (ext2/3/4 si celelalte de Linux); pe FAT32, exFAT sau NTFS pachetele nu se pot desface.
+# NAV8 (0.8.0, Eduard 26.11.2026 07:50: "But can't it install on stick or external hdd?"): large apps (now the web navigator)
+# are installed on a stick or USB disk when they do not fit in internal memory (ZGEMMA H8: rootfs has ~173 MB free, navigator
+# requires ~170). How OE-Alliance images also do "install to USB": opkg with its own destination (opkg install -d), then
+# links from internal memory to files on the stick (like ipkg-link / GNU stow), so the program starts from where it looks
+# for it (/usr/bin, /usr/lib, /usr/libexec, /usr/share). The stick must have a file system with links and permissions
+# (ext2/3/4 and other Linux ones); on FAT32, exFAT or NTFS packages cannot be unpacked.
 #
-# Legaturile din /usr trec printr-o SINGURA legatura stabila in memoria interna, RADACINA (/etc/hds-stick/radacina ->
-# <stick>/hds-aplicatii), deci un stick montat altundeva data viitoare (/media/usb in loc de /media/hdd) se leaga iar schimband
-# numai acea legatura. Destinatia opkg NU mai trece prin ea (STK0612A, mai jos): e calea reala a stickului.
-# Stickul e recunoscut dupa fisierul hds/id (acelasi numar si in /etc/hds-stick/id). Fara stick, legaturile raman fara tinta
-# (Enigma2 nu le foloseste; navigatorul e un proces separat) si destinatia opkg se scoate, ca actualizarile sa nu scrie nimic.
-# Separat de partea a doua a lui Vu+ Solo SE (Components/HdsParteaDoua: alta destinatie, alt inventar, alte fisiere).
+# The /usr links pass through a SINGLE stable link in internal memory, ROOT (/etc/hds-stick/radacina -> <stick>/hds-aplicatii),
+# so a stick mounted elsewhere next time (/media/usb instead of /media/hdd) links again by changing only that link. The opkg destination
+# does NOT pass through it (STK0612A, below): it is the real path of the stick. The stick is recognized by the
+# hds/id file (the same number also in /etc/hds-stick/id). Without the stick, the links remain broken (Enigma2 does not use them;
+# the browser is a separate process) and the opkg destination is removed so that updates do not write anything. Separate from the
+# second part of the Vu+ Solo SE (Components/HdsParteaDoua: different destination, different inventory, different files).
 import os
 import posixpath
 import re
 import subprocess
+import threading
 import time
 
 
 
 def _(text):
-    """Traducerea mesajelor la folosire; uneltele PC pastreaza sursa."""
+    """Translation of messages upon use; PC tools keep the source."""
     try:
         from builtins import _ as translate
     except ImportError:
@@ -32,37 +33,38 @@ def _(text):
     return translate(text)
 
 DOSAR = "etc/hds-stick"
-RADACINA = "etc/hds-stick/radacina"          # legatura stabila spre <stick>/hds-aplicatii
+RADACINA = "etc/hds-stick/radacina"          # stable link to <stick>/hds-aplicatii
 FISIER_ID = "etc/hds-stick/id"
 FISIER_LEGATURI = "etc/hds-stick/legaturi"
-FISIER_PACHETE = "etc/hds-stick/pachete"     # STK0512A: pachetele de pe stick, la ultima legare
-# STK0512A (05.12.2026): opkg citeste /etc/opkg/*.conf in ordine alfabetica, iar PRIMA destinatie citita e cea implicita.
-# „hds-stick.conf” venea inaintea lui opkg.conf (unde sta `dest root /`), deci cat stickul era legat orice `opkg install`
-# fara -d (Extensii, drivere, limbi, actualizarea imaginii) punea pachetele noi pe stick, fara legaturi (dovedit cu opkg
-# 0.10.0 din imagine: „Installing ... on hdsstick”). Numele de acum vine dupa opkg.conf; cel vechi se scoate la prima
-# reparare (pornirea interfetei, stick pus sau scos).
+FISIER_PACHETE = "etc/hds-stick/pachete"     # STK0512A: packages on the stick, at the last linking
+# STK0512A (05.12.2026): opkg reads /etc/opkg/*.conf in alphabetical order, and the FIRST destination read is the default one.
+# "hds-stick.conf" came before opkg.conf (where `dest root /` is), so while the stick was linked, any `opkg install` without -d
+# (Extensions, drivers, languages, image update) put new packages on the stick, without links (proven with opkg 0.10.0 from
+# the image: "Installing ... on hdsstick"). The current name comes after opkg.conf; the old one is removed at the first
+# repair (interface startup, stick inserted or removed).
 OPKG_CONF = "etc/opkg/zz-hds-stick.conf"
 OPKG_CONF_VECHI = "etc/opkg/hds-stick.conf"
 DEST = "hdsstick"
 DOSAR_STICK = "hds-aplicatii"
-# STK0612A (06.12.2026, AS543 pe un Vu+ Solo2 0.8.0): destinatia opkg era legatura stabila. opkg 0.10.0 desface cu
-# ARCHIVE_EXTRACT_UNLINK, iar pentru o intrare HARDLINK libarchive verifica tinta legaturii tari si STERGE orice legatura
-# simbolica din mijlocul caii (check_symlinks_fsobj), apoi face dosarele lipsa: /etc/hds-stick/radacina devenea un dosar
-# adevarat in memoria interna si restul pachetului (navigatorul, ~170 MB) s-ar fi desfacut acolo. Dovedit in receptorul
-# virtual cu opkg-ul imaginii (R/STK0612A/proba_cauza_hardlink.py). Acum destinatia opkg e calea reala a stickului
-# (<punct>/hds-aplicatii, fara nicio legatura in ea); listele pachetelor au deci in fata fie calea stabila (cele puse din
-# 0.8.0), fie calea reala de atunci: relDinLista le citeste pe amandoua.
+# STK0612A (06.12.2026, AS543 on a Vu+ Solo2 0.8.0): opkg destination was the stable link. opkg 0.10.0 unpacks with
+# ARCHIVE_EXTRACT_UNLINK, and for a HARDLINK entry libarchive checks the hard link target and DELETES any symbolic link in
+# the middle of the path (check_symlinks_fsobj), then creates missing folders: /etc/hds-stick/radacina became a real folder
+# in internal memory and the rest of the package (browser, ~170 MB) would have been unpacked there. Proven in the virtual
+# receiver with the image's opkg (R/STK0612A/proba_cauza_hardlink.py). Now the opkg destination is the real path
+# of the stick (<point>/hds-aplicatii, without any link in it); package lists therefore have either the stable path (those
+# put from 0.8.0) or the real path from then: relDinLista reads both.
 _PREFIX_LISTA = re.compile(r"^(?:/etc/hds-stick/radacina|/[^\t]*?/" + re.escape(DOSAR_STICK) + r")(?=/|$)")
-# sistemele de fisiere pe care opkg poate desface pachetele (legaturile bibliotecilor, bitul de executie)
+# file systems on which opkg can unpack packages (library links, execution bit)
 FS_BUNE = ("ext2", "ext3", "ext4", "btrfs", "xfs", "f2fs", "jfs", "reiserfs", "nilfs2")
 FS_FARA_LEGATURI = ("vfat", "msdos", "exfat", "fuseblk", "ntfs", "ntfs3")
 DISPOZITIV_USB = r"^/dev/sd[a-z]+[0-9]*$"
-# numai aceste radacini se leaga; /etc numai fisierele care nu exista (configurarea bazei ramane a bazei)
+# only these roots are linked; /etc only files that do not exist (base configuration remains base)
 RADACINI = ("usr/", "etc/")
 REZERVA_STICK_MIB = 64
-# in memoria interna ramane loc pentru setari, lista de canale, ghid si actualizari (H8: „lasam loc pentru setari”)
+# in internal memory, space remains for settings, channel list, guide, and updates (H8: "leave room for settings")
 REZERVA_INTERN_MIB = 64
-# unde merge instalarea (planLoc)
+EXTENSIE_MIB = 16
+# where the installation goes (planLoc)
 INTERN, STICK, FARA_STICK, STICK_LIPSA = "intern", "stick", "fara-stick", "stick-lipsa"
 
 
@@ -99,14 +101,47 @@ def liberMib(cale):
 	return s.f_bavail * s.f_frsize // (1024 * 1024)
 
 
+def automat():
+	"""Only act on a saved choice, never while browsing settings."""
+	try:
+		from Components.config import config
+		return config.usage.hds_spatiu_automat.saved_value == "true"
+	except (ImportError, AttributeError):
+		return False
+
+
+def _plin(rad):
+	try:
+		st = os.statvfs(_c(rad, ""))
+		used = st.f_blocks - st.f_bfree
+		return (st.f_blocks > 0 and st.f_frsize > 0 and st.f_bavail >= 0 and
+			(used > 9 * st.f_bavail or st.f_bavail * st.f_frsize < 100_000_000))
+	except (AttributeError, OSError):
+		return False
+
+
+def _disc(disp):
+	return re.sub(r"p\d+$" if disp.startswith("/dev/mmcblk") else r"\d+$", "", disp)
+
+
 def _stocari(rad=None):
-	"""[(dispozitiv, punct, fs, rw)]: stickurile si discurile USB/SATA externe montate in /media sau /run/media, o data pe
-	dispozitiv (punctul din /media intai: /media/hdd e numele vazut de om)"""
+	"""[(device, point, fs, rw)]: USB/SATA sticks and disks mounted in /media or /run/media, once per device
+	(point in /media first: /media/hdd is the name seen by the user)"""
 	pe_disp = {}
-	for disp, punct, fs, opt in montari(rad):
-		if not re.match(os.environ.get("HDS_STICK_DISPOZITIV") or DISPOZITIV_USB, disp):
-			continue
+	mounts = montari(rad)
+	root = next((d for d, p, f, o in mounts if p == "/"), "")
+	for disp, punct, fs, opt in mounts:
 		if not (punct.startswith("/media/") or punct.startswith("/run/media/")):
+			continue
+		card = re.fullmatch(r"/dev/(mmcblk\d+)(?:p\d+)?", disp)
+		if card:
+			# SD slots and onboard eMMC can use either index. Keep a paired card
+			# visible after automatic migration has been switched off.
+			if not (automat() or idLegat(rad)) or _citeste(_c(rad, "sys/block/%s/device/type" % card[1])) != "SD":
+				continue
+		elif not re.match(os.environ.get("HDS_STICK_DISPOZITIV") or DISPOZITIV_USB, disp):
+			continue
+		if _disc(disp) == _disc(root):
 			continue
 		rw = "ro" not in opt.split(",")
 		vechi = pe_disp.get(disp)
@@ -116,8 +151,8 @@ def _stocari(rad=None):
 
 
 def locuri(rad=None, liber=None):
-	"""Stocarile pe care se poate instala: [{punct, fs, liber_mib, dispozitiv}], cel mai mult loc intai. `liber` (teste)
-	inlocuieste statvfs."""
+	"""Storage where it can be installed: [{point, fs, liber_mib, device}], most space first. `liber` (tests)
+	replaces statvfs."""
 	rez = []
 	for disp, punct, fs, rw in _stocari(rad):
 		if fs not in FS_BUNE or not rw:
@@ -132,12 +167,12 @@ def locuri(rad=None, liber=None):
 
 
 def numeFs(fs):
-	"""numele sistemului de fisiere asa cum il stie omul"""
+	"""file system name as the user knows it"""
 	return {"vfat": "FAT32", "msdos": "FAT", "exfat": "exFAT", "fuseblk": "NTFS", "ntfs": "NTFS", "ntfs3": "NTFS"}.get(fs, fs)
 
 
 def stocariFaraLegaturi(rad=None):
-	"""Stickurile puse care nu se pot folosi pentru aplicatii (FAT32, exFAT, NTFS): [{punct, fs}]"""
+	"""Inserted sticks that cannot be used for apps (FAT32, exFAT, NTFS): [{point, fs}]"""
 	return [{"punct": p, "fs": fs} for _d, p, fs, _rw in _stocari(rad) if fs in FS_FARA_LEGATURI]
 
 
@@ -155,7 +190,7 @@ def idLegat(rad=None):
 
 
 def gasesteStick(rad=None):
-	"""Punctul de montare al stickului legat (cel cu hds-aplicatii/hds/id = /etc/hds-stick/id), sau "" """
+	"""Mount point of the linked stick (the one with hds-aplicatii/hds/id = /etc/hds-stick/id), or "" """
 	ident = idLegat(rad)
 	if not ident:
 		return ""
@@ -183,7 +218,7 @@ def _scrieDacaAltfel(cale, text):
 
 
 def _numaiDosare(cale):
-	"""True cand sub `cale` nu e niciun fisier si nicio legatura (numai dosare goale)"""
+	"""True when under `cale` there is no file and no link (only empty folders)"""
 	for _d, _ds, fisiere in os.walk(cale):
 		if fisiere:
 			return False
@@ -194,13 +229,13 @@ def _numaiDosare(cale):
 
 
 def _dosarDeoparte(rad):
-	"""STK0612A: RADACINA e un dosar adevarat in memoria interna (lasat de opkg cand destinatia trecea prin legatura, vezi
-	_PREFIX_LISTA). Numai cu dosare goale se sterge; cu fisiere se muta deoparte, intreg, langa ea
-	(radacina.dosar-<data>), ca nimic sa nu se piarda si legatura sa poata fi refacuta. Intoarce noul nume sau ""."""
+	"""STK0612A: ROOT is a real folder in internal memory (left by opkg when the destination went through the link, see
+	_PREFIX_LIST). Only deleted with empty folders; with files, it is moved aside, whole, next
+	to it (root.folder-<date>), so nothing is lost and the link can be remade. Returns the new name or ""."""
 	cale = _c(rad, RADACINA)
 	if not os.path.isdir(cale) or os.path.islink(cale):
 		if os.path.lexists(cale) and not os.path.islink(cale):
-			# un fisier obisnuit in locul legaturii: tot deoparte
+			# a regular file in place of the link: also moved aside
 			nou = cale + ".fisier-" + time.strftime("%Y%m%d-%H%M%S")
 			os.replace(cale, nou)
 			print("[HdsAplicatiiStick] %s era fisier, mutat la %s" % (cale, nou))
@@ -218,10 +253,10 @@ def _dosarDeoparte(rad):
 
 
 def _legaturaStabila(rad, punct):
-	"""RADACINA -> <punct>/hds-aplicatii (schimbata numai cand e alta; atomic, prin rename). Un dosar adevarat gasit in
-	locul ei (STK0612A) se scoate intai (_dosarDeoparte)."""
+	"""ROOT -> <point>/hds-aplicatii (changed only when different; atomic, via rename). A real folder found in its
+	place (STK0612A) is removed first (_folderAside)."""
 	cale = _c(rad, RADACINA)
-	# relativa (../../media/hdd/hds-aplicatii): duce la acelasi loc si intr-o radacina de proba sau de copie
+	# relative (../../media/hdd/hds-aplicatii): leads to the same place even in a test or copy root
 	tinta = posixpath.relpath(punct.rstrip("/") + "/" + DOSAR_STICK, "/" + posixpath.dirname(RADACINA))
 	try:
 		if os.readlink(cale) == tinta:
@@ -243,9 +278,9 @@ def _legaturaStabila(rad, punct):
 
 
 def destinatieReala(rad, punct):
-	"""STK0612A: calea reala (fara legaturi) a dosarului hds-aplicatii de pe stickul montat la `punct`, asa cum o vede
-	receptorul ("/media/hdd/hds-aplicatii"), sau "" cand stickul nu e montat acolo acum, dosarul lipseste ori e o legatura,
-	sau calea are spatii (opkg.conf nu le poate scrie). Asta e destinatia opkg: libarchive nu mai are nicio legatura de sters."""
+	"""STK0612A: the real path (without links) of the hds-aplicatii folder on the stick mounted at `punct`, as the receiver sees
+	it ("/media/hdd/hds-aplicatii"), or "" when the stick is not mounted there now, the folder is missing or is a link, or the
+	path has spaces (opkg.conf cannot write them). This is the opkg destination: libarchive no longer has any link to delete."""
 	if not punct or not any(p == punct for _d, p, _fs, _rw in _stocari(rad)):
 		return ""
 	baza = os.path.realpath(_c(rad, ""))
@@ -263,12 +298,12 @@ def destinatieReala(rad, punct):
 
 
 def puneDestinatiaOpkg(rad, pornita, punct=None):
-	"""Scrie destinatia opkg a stickului (pornita) sau o scoate. STK0612A: destinatia e calea reala a stickului
-	(destinatieReala), nu legatura stabila; cand stickul legat nu e montat sau dosarul lui lipseste, destinatia iese (o
-	instalare spre un stick lipsa ar scrie in memoria interna, /media e pe radacina). Intoarce True cand s-a schimbat."""
+	"""Writes the stick's opkg destination (started) or removes it. STK0612A: the destination is the real path of the
+	stick (destinatieReala), not the stable link; when the linked stick is not mounted or its folder is missing, the destination
+	exits (an installation to a missing stick would write to internal memory, /media is on root). Returns True when changed."""
 	vechi = _c(rad, OPKG_CONF_VECHI)
 	if os.path.lexists(vechi):
-		# STK0512A: numele vechi facea din stick destinatia implicita a oricarui opkg install
+		# STK0512A: the old name made the stick the default destination of any opkg install
 		os.remove(vechi)
 	cale = _c(rad, OPKG_CONF)
 	scrisa = _destinatieScrisa(rad)
@@ -288,8 +323,8 @@ def puneDestinatiaOpkg(rad, pornita, punct=None):
 
 
 def _prefixNou(cale, real):
-	"""`cale` dintr-o lista sau din Conffiles, cu prefixul real `real` cand avea un prefix real VECHI (alt punct de
-	montare); None cand ramane asa (legatura stabila, prefixul de acum, alta cale)"""
+	"""`cale` from a list or from Conffiles, with the real prefix `real` when it had an OLD real prefix (other mount
+	point); None when it remains as is (stable link, current prefix, other path)"""
 	m = _PREFIX_LISTA.match(cale)
 	if not m or m.group(0) in (real, _caleStabila()):
 		return None
@@ -297,11 +332,11 @@ def _prefixNou(cale, real):
 
 
 def aliniazaListe(rad, real):
-	"""STK0612A: listele (.list) si Conffiles din baza opkg a stickului au in fata calea destinatiei de la instalare. Dupa
-	ce stickul a fost montat altundeva (/media/usb in loc de /media/hdd), opkg ar sterge sau actualiza fisierele de la
-	vechea cale (dovedit: o extensie stearsa ramanea pe stick). Inainte de opkg (destinatieGata) si la repara, prefixul real
-	vechi devine cel de acum; cele cu legatura stabila (din 0.8.0) raman, merg prin ea. Semnul hds/prefix de pe stick sare
-	citirea cand nu s-a schimbat nimic. Intoarce cate fisiere s-au rescris."""
+	"""STK0612A: lists (.list) and Conffiles from the stick's opkg database have the installation destination path in front.
+	After the stick was mounted elsewhere (/media/usb instead of /media/hdd), opkg would delete or update files at the old
+	path (proven: a deleted extension remained on the stick). Before opkg (destinatieGata) and at repair, the old real prefix becomes
+	the current one; those with a stable link (from 0.8.0) remain, they go through it. The hds/prefix sign on the stick skips
+	reading when nothing has changed. Returns how many files were rewritten."""
 	if not real or not real.startswith("/") or not real.rstrip("/").endswith("/" + DOSAR_STICK):
 		return 0
 	baza = _c(rad, real.strip("/"))
@@ -357,7 +392,7 @@ def aliniazaListe(rad, real):
 
 
 def _scrieAtomicOctet(cale, text):
-	"""ca _scrieAtomic, cu octetii pastrati (numele de fisiere din liste pot avea orice octeti)"""
+	"""like _writeAtomic, with bytes preserved (filenames in lists can have any bytes)"""
 	nou = cale + ".nou"
 	with open(nou, "w", encoding="utf-8", errors="surrogateescape", newline="") as f:
 		f.write(text)
@@ -367,7 +402,7 @@ def _scrieAtomicOctet(cale, text):
 
 
 def _destinatieScrisa(rad):
-	"""calea destinatiei hdsstick din fisierul opkg al stickului, sau "" """
+	"""hdsstick destination path from the stick's opkg file, or "" """
 	for rand in _citeste(_c(rad, OPKG_CONF)).splitlines():
 		p = rand.split()
 		if len(p) >= 3 and p[0] == "dest" and p[1] == DEST:
@@ -376,10 +411,10 @@ def _destinatieScrisa(rad):
 
 
 def _curataUrmaInterna(rad, cale):
-	"""STK0612A: cu stickul scos si destinatia opkg inca scrisa, orice opkg (si `opkg update`) face
-	<punct>/hds-aplicatii/var/lib/opkg cu o stare goala in memoria interna (/media e pe radacina; dovedit in receptorul
-	virtual). Se sterge numai cand nu e pe nimic montat in afara radacinii si nu are niciun fisier cu continut (deci niciun
-	pachet). Nu arunca."""
+	"""STK0612A: With the stick removed and the opkg destination still set, any opkg command (including
+	`opkg update`) creates <point>/hds-aplicatii/var/lib/opkg with an empty state in internal memory (/media is at root; proven
+	in virtual receiver). It is only deleted when nothing is mounted outside the root and it contains no files (i.e., no packages).
+	Do not discard."""
 	try:
 		if not cale.startswith("/") or not cale.rstrip("/").endswith("/" + DOSAR_STICK) or cale.startswith("/etc/"):
 			return False
@@ -406,11 +441,11 @@ def _curataUrmaInterna(rad, cale):
 
 
 def destinatieGata(rad=None):
-	"""STK0612A: chiar inainte de ORICE opkg spre hdsstick (instalare, actualizare, stergere; televizor, pagina web,
-	navigatorul pus singur, calibrarea): stickul legat e montat, are dosarul hds-aplicatii, legatura stabila e legatura (un
-	dosar gasit in locul ei se scoate) si destinatia opkg e calea reala a stickului. Altfel destinatia opkg iese, ca opkg sa
-	nu scrie nimic in memoria interna. Garda de loc, nu de siguranta: apara memoria interna mica a receptorului.
-	None = gata, altfel textul pentru om."""
+	"""STK0612A: Just before ANY opkg command to hdsstick (install, update, remove; TV, web page, manually added browser,
+	calibration): the connected stick is mounted, it has the hds-aplicatii folder, the stable link is a link (a folder found in its place
+	is removed), and the opkg destination is the real path of the stick. Otherwise, the opkg destination is unset so that opkg does not
+	write anything to internal memory. A guard for location, not safety: it protects the receiver's small internal memory.
+	None = done, otherwise text for the user."""
 	text = _("Stickul ales pentru instalare nu mai este pus sau nu mai poate fi scris. Pune-l la loc și instalează din nou.")
 	try:
 		punct = gasesteStick(rad) if idLegat(rad) else ""
@@ -444,11 +479,11 @@ def _idNou():
 
 
 def leaga(punct, rad=None):
-	"""Pregateste stickul de la `punct` (dosarul hds-aplicatii si numarul lui) si il leaga de receptor. Daca un stick e deja
-	legat si e pus, il pastreaza pe acela. (bine, punct sau mesaj)"""
+	"""Prepares the stick from `punct` (hds-aplicatii folder and its number) and links it to the receiver. If a stick is already
+	linked and inserted, it keeps that one. (ok, point or message)"""
 	vechi = gasesteStick(rad)
 	if vechi:
-		# STK0612A: destinatia opkg (calea reala) inaintea legaturii, apoi garda: fara destinatie nu se instaleaza nimic
+		# STK0612A: opkg destination (real path) before the link, then the guard: without a destination, nothing is installed.
 		puneDestinatiaOpkg(rad, True, vechi)
 		_legaturaStabila(rad, vechi)
 		if destinatieGata(rad):
@@ -469,14 +504,14 @@ def leaga(punct, rad=None):
 	return True, punct
 
 
-# ---------------------------------------------------------------- pachetele de pe stick si legaturile
+# ---------------------------------------------------------------- packages on stick and links
 
 def _dosarOpkg(rad):
 	return os.path.join(_c(rad, RADACINA), "var", "lib", "opkg")
 
 
 def instalate(rad=None):
-	"""{nume: versiune} din status-ul destinatiei de pe stick (gol fara stick)"""
+	"""{name: version} from the destination status on the stick (empty without stick)"""
 	rez = {}
 	try:
 		with open(os.path.join(_dosarOpkg(rad), "status"), encoding="utf-8", errors="replace") as f:
@@ -496,9 +531,9 @@ def instalate(rad=None):
 
 
 def relDinLista(rand):
-	"""Calea unui rand din lista (.list) unui pachet de pe stick fata de dosarul hds-aplicatii ("usr/bin/x"), fara prefixul
-	destinatiei: legatura stabila (pachetele puse din 0.8.0) sau calea reala a stickului (din STK0612A, oricare punct de
-	montare de atunci). "" pentru dosarul insusi, None pentru o cale care nu e a destinatiei."""
+	"""The path of a row from a package's list (.list) on the stick relative to the hds-aplicatii folder ("usr/bin/x"), without the
+	destination prefix: stable link (packages installed since 0.8.0) or the real path of the stick (from STK0612A, any mount point
+	since then). "" for the folder itself, None for a path that is not part of the destination."""
 	cale = (rand or "").split("\t", 1)[0].strip()
 	m = _PREFIX_LISTA.match(cale)
 	if not m:
@@ -507,7 +542,7 @@ def relDinLista(rand):
 
 
 def fisiereDestinatie(rad=None):
-	"""{cale relativa: pachet} pentru fisierele (si legaturile) pachetelor de pe stick, numai sub RADACINI"""
+	"""{relative path: package} for files (and links) of packages on the stick, only under ROOTS"""
 	info = os.path.join(_dosarOpkg(rad), "info")
 	rez = {}
 	try:
@@ -544,7 +579,7 @@ def _aNoastra(cale, tinta):
 
 
 def _peStick(cale, rad=None):
-	"""True cand `cale` (o cale din memoria interna) duce, prin legaturi, in dosarul de pe stick"""
+	"""True when `cale` (a path in internal memory) leads, through links, to the folder on the stick"""
 	try:
 		r = os.path.realpath(cale)
 		s = os.path.realpath(_c(rad, RADACINA))
@@ -571,9 +606,9 @@ def _scrieInventar(rad, inv):
 
 
 def legaturiDorite(rad=None, inventar=None):
-	"""({cale: tinta}, [conflicte]): pentru fiecare fisier de pe stick, cel mai inalt dosar care nu exista in memoria interna
-	(sau e deja legatura noastra); cand toti parintii exista ca dosare ale bazei, fisierul insusi. O cale ocupata de baza
-	(fisier sau legatura straina) e conflict: fisierul bazei ramane, nu il acopar."""
+	"""({path: target}, [conflicts]): for each file on the stick, the highest folder that does not exist in internal memory
+	(or is already our link); when all parents exist as base folders, the file itself. A path occupied by the base (file
+	or foreign link) is a conflict: the base file remains, I do not overwrite it."""
 	inventar = inventar or {}
 	dorite, conflicte = {}, []
 	for rel in sorted(fisiereDestinatie(rad)):
@@ -595,8 +630,8 @@ def legaturiDorite(rad=None, inventar=None):
 
 
 def reconciliaza(rad=None, numai_scoate=False):
-	"""Aduce legaturile din memoria interna la listele pachetelor de pe stick. Scoate numai legaturile din inventar care
-	sunt inca ale noastre. {"puse", "scoase", "conflicte"}"""
+	"""Brings links from internal memory to the package lists on the stick. Removes only the links from the inventory
+	that are still ours. {"added", "removed", "conflicts"}"""
 	inv = citesteInventar(rad)
 	dorite, conflicte = ({}, []) if numai_scoate else legaturiDorite(rad, inv)
 	puse, scoase = [], []
@@ -622,7 +657,7 @@ def reconciliaza(rad=None, numai_scoate=False):
 		puse.append(rel)
 	_scrieInventar(rad, inv)
 	if not numai_scoate and gasesteStick(rad):
-		# STK0512A: numele pachetelor de pe stick raman stiute in memoria interna si cand stickul e scos (pachetPeStickLipsa)
+		# STK0512A: package names on the stick remain known in internal memory even when the stick is removed (pachetPeStickLipsa)
 		_scrieDacaAltfel(_c(rad, FISIER_PACHETE), "".join("%s\n" % n for n in sorted(instalate(rad))))
 	return {"puse": puse, "scoase": scoase, "conflicte": sorted(set(conflicte))}
 
@@ -635,8 +670,8 @@ def _ruleaza(argv, timp=120):
 
 
 def dupaInstalare(rad=None):
-	"""Dupa opkg install -d: legaturile, apoi cache-ul bibliotecilor si al fonturilor (scripturile pachetelor au rulat
-	inainte ca legaturile sa existe)"""
+	"""After opkg install -d: links, then library and font cache (package scripts ran
+	before the links existed)"""
 	r = reconciliaza(rad)
 	if not rad or rad == "/":
 		if os.access("/sbin/ldconfig", os.X_OK):
@@ -647,9 +682,9 @@ def dupaInstalare(rad=None):
 
 
 def repara(rad=None):
-	"""La pornirea interfetei si la fiecare stick pus sau scos: leaga stickul cu aplicatii (oriunde e montat acum), pune
-	destinatia opkg si legaturile; fara stick scoate destinatia opkg. Intoarce FARA (nimic pe stick), STICK sau STICK_LIPSA.
-	Nu arunca."""
+	"""At interface boot and every time a stick is inserted or removed: links the apps stick (wherever it is mounted now), sets the opkg
+	destination and links; without a stick it removes the opkg destination. Returns WITHOUT (nothing on stick), STICK or STICK_LIPSA. Do
+	not discard."""
 	try:
 		if not idLegat(rad):
 			puneDestinatiaOpkg(rad, False)
@@ -658,13 +693,13 @@ def repara(rad=None):
 		if not punct:
 			puneDestinatiaOpkg(rad, False)
 			return STICK_LIPSA
-		# STK0512A/STK0612A: destinatia opkg intai (numele vechi iese, calea reala intra) si apoi legatura: altfel o
-		# legatura care nu se poate face (un dosar in locul ei) lasa numele vechi, adica stickul destinatie implicita
+		# STK0512A/STK0612A: opkg destination first (old name out, real path in) and then the link: otherwise, a link
+		# that cannot be made (a folder in its place) leaves the old name, meaning the stick is the default destination.
 		puneDestinatiaOpkg(rad, True, punct)
 		_legaturaStabila(rad, punct)
 		try:
-			# un opkg pornit acum ar rescrie la iesire starea cu caile vechi; destinatieGata le aliniaza inaintea
-			# urmatorului opkg spre stick
+			# an opkg started now would rewrite the status with old paths at exit; destinatieGata aligns them before
+			# the next opkg to the stick
 			if not _opkgOcupat(rad):
 				aliniazaListe(rad, destinatieReala(rad, punct) or _destinatieScrisa(rad))
 		except Exception as e:
@@ -681,9 +716,9 @@ def repara(rad=None):
 
 
 def reparaRepede(rad=None):
-	"""Ca repara, fara reconcilierea legaturilor (care citeste toate listele de pe stick): numai legatura stabila spre
-	stickul legat, oriunde e montat acum, si destinatia opkg. Pentru prima citire a pluginurilor (PluginComponent), pe
-	firul interfetei; reconcilierea intreaga ramane la pornirea sesiunii (HdsLimbaRestaurare). Nu arunca."""
+	"""As repair, without link reconciliation (which reads all lists on the stick): only the stable link to the linked
+	stick, wherever it is mounted now, and the opkg destination. For the first reading of plugins (PluginComponent), on
+	the interface thread; full reconciliation remains at session boot (HdsLimbaRestaurare). Do not discard."""
 	try:
 		if not idLegat(rad):
 			puneDestinatiaOpkg(rad, False)
@@ -705,31 +740,54 @@ def reparaRepede(rad=None):
 
 
 def peStickLipsa(pachet, rad=None):
-	"""True cand `pachet` a fost instalat pe stickul legat, iar stickul nu e pus acum (legaturile lui duc nicaieri)"""
+	"""True when `pachet` was installed on the linked stick, and the stick is not inserted now (its links lead nowhere)"""
 	if not idLegat(rad) or gasesteStick(rad):
 		return False
-	# inventarul legaturilor ramane in memoria interna: programul (usr/bin/<pachet>) e o legatura noastra spre stick
+	# The link inventory remains in internal memory: the program (usr/bin/<package>) is our link to the stick
 	rel = "usr/bin/" + pachet
 	return citesteInventar(rad).get(rel, "").startswith(_caleStabila() + "/")
 
 
 def gbNecesari(trebuie_octeti):
-	"""Cati GB cel putin trebuie sa aiba stickul (rotunjit in sus, minim 1)"""
+	"""How many GB the stick must have at least (rounded up, minimum 1)"""
 	mib = trebuie_octeti // (1024 * 1024) + REZERVA_STICK_MIB
 	return max(1, (mib + 1023) // 1024)
 
 
+def _preferaDisc(plan, rad, liber, trebuie_octeti):
+	"""Keep room for updates when a large optional install would leave little flash.
+
+	This is only a preference. Preserve the existing internal plan if there is
+	no better compatible disk, including when a previously paired disk is away.
+	"""
+	intern = plan["liber_intern_mib"]
+	# Only large installs (16 MiB or more) justify using a removable disk.
+	if intern < 0 or trebuie_octeti < 16 * 1024 ** 2 or intern - plan["trebuie_mib"] >= 100:
+		return
+	legat = None
+	if idLegat(rad):
+		legat = gasesteStick(rad)
+		if not legat:
+			return
+	for disc in locuri(rad, liber):
+		if legat is not None and disc["punct"] != legat:
+			continue
+		if disc["liber_mib"] > intern and disc["liber_mib"] >= plan["trebuie_mib"] + REZERVA_STICK_MIB:
+			plan.update(unde=STICK, punct=disc["punct"], liber_stick_mib=disc["liber_mib"])
+			return
+
+
 def planLoc(trebuie_octeti, rad=None, liber_intern=None, liber=None):
-	"""Unde se instaleaza o aplicatie de `trebuie_octeti` (desfacuta): {"unde": INTERN / STICK / FARA_STICK / STICK_LIPSA,
-	"punct": stickul ales, "liber_intern_mib", "liber_stick_mib", "trebuie_mib", "gb": GB necesari pe stick, "fara_legaturi":
-	stickurile FAT32/NTFS puse}. Acelasi raspuns pentru cardul de pe televizor, pagina web si instalare."""
+	"""Where an app is installed from `trebuie_octeti` (unpacked): {"where": INTERNAL / STICK / FARA_STICK / STICK_LIPSA,
+	"point": chosen stick, "liber_intern_mib", "liber_stick_mib", "trebuie_mib", "gb": GB needed on stick,
+	"fara_legaturi": FAT32/NTFS sticks inserted}. Same answer for TV card, web page and installation."""
 	trebuie_mib = trebuie_octeti // (1024 * 1024) + 1
 	if liber_intern is None:
 		liber_intern = liberMib(_c(rad, ""))
 	d = {"unde": FARA_STICK, "punct": "", "liber_intern_mib": liber_intern, "liber_stick_mib": -1,
 		"trebuie_mib": trebuie_mib, "gb": gbNecesari(trebuie_octeti), "fara_legaturi": stocariFaraLegaturi(rad)}
 	if idLegat(rad):
-		# aplicatiile merg pe acelasi stick cu cele de dinainte (unul singur, ca legaturile sa ramana simple)
+		# Applications go on the same stick as previous ones (only one, so that links remain simple)
 		punct = gasesteStick(rad)
 		if not punct:
 			d["unde"] = STICK_LIPSA
@@ -738,9 +796,13 @@ def planLoc(trebuie_octeti, rad=None, liber_intern=None, liber=None):
 		d.update(punct=punct, liber_stick_mib=l)
 		d["unde"] = STICK if l >= trebuie_mib + REZERVA_STICK_MIB else FARA_STICK
 		return d
-	if liber_intern < 0 or liber_intern >= trebuie_mib + REZERVA_INTERN_MIB:
+	fits = liber_intern >= trebuie_mib + REZERVA_INTERN_MIB
+	if liber_intern < 0 or (fits and not (automat() and _plin(rad))):
 		d["unde"] = INTERN
+		_preferaDisc(d, rad, liber, trebuie_octeti)
 		return d
+	if fits:
+		d["unde"] = INTERN
 	for l in locuri(rad, liber):
 		if l["liber_mib"] >= trebuie_mib + REZERVA_STICK_MIB:
 			d.update(unde=STICK, punct=l["punct"], liber_stick_mib=l["liber_mib"])
@@ -748,26 +810,26 @@ def planLoc(trebuie_octeti, rad=None, liber_intern=None, liber=None):
 	return d
 
 
-# ---------------------------------------------------------------- STK0512A: orice pachet din feed
-# Eduard, 05.12.2026 08:47: „la toate receptoarele care au memorie de stocare mica in flash, iar imaginea noastra ocupa tot
-# locul, cum ia ulterior din feed restul, unde il instaleaza? Merge pe stick?” Calea NAV8 (opkg -d hdsstick si legaturile
-# din /usr si /etc) e acum a oricarui pachet pus de om din Extensii (televizor si pagina web): cand nu incape in memoria
-# interna cu REZERVA_INTERN_MIB si e pus un stick bun, pachetul si dependentele lui noi merg pe acelasi stick. Pe un receptor
-# cu loc nu se schimba nimic: memoria interna intai, iar un stick legat (navigatorul, calibrarea) nu trage pachetele mici
-# (planLoc al aplicatiilor mari le-ar fi trimis acolo). Fara stick: intern, ca pana acum, cat incape cu REZERVA_MINIMA_MIB;
-# altfel un mesaj, fara instalare pe jumatate.
+# ---------------------------------------------------------------- STK0512A: any package from feed
+# Eduard, 05.12.2026 08:47: "for all receivers that have small flash storage, and our image takes up all the space, how does it later
+# get the rest from the feed, where does it install it? Does it go on the stick?" The NAV8 path (opkg -d hdsstick and links in /usr
+# and /etc) is now for any package placed by the user from Extensions (TV and web page): when it doesn't fit in internal memory
+# with REZERVA_INTERN_MIB and a good stick is plugged in, the package and its new dependencies go on that same stick. On a receiver with
+# space, nothing changes: internal memory first, and a linked stick (browser, calibration) does not pull small packages (planLoc
+# of large applications would have sent them there). Without stick: internal, as before, as much as fits with REZERVA_MINIMA_MIB;
+# otherwise a message, without half-installation.
 
-# feedul nu are Installed-Size: marimea desfacuta = .ipk x FACTOR_DESFACUT. Masurat pe 05.12.2026 (R/STK0512A, toate
-# pachetele feedului 0.8.0 a16 si ale feedului extern, ocuparea in blocuri de 4 KiB): mediana 1,95 (all) - 4,33 (mips32el),
-# ponderat 1,9-3,1; pe UBIFS (memoria mica) fisierele sunt si comprimate, deci 4 nu ramane sub ce se scrie de fapt
+# the feed does not have Installed-Size: unpacked size = .ipk x FACTOR_DESFACUT. Measured on 05.12.2026 (R/STK0512A,
+# all feed packages 0.8.0 a16 and external feed, occupancy in blocks of 4 KiB): median 1,95 (all) - 4,33 (mips32el), weighted
+# 1,9-3,1; on UBIFS (small memory) files are also compressed, so 4 does not remain below what is actually written
 FACTOR_DESFACUT = 4
-# fara stick, sub atat nu se mai porneste opkg: starea si listele opkg cresc si ele, iar un ENOSPC la mijloc lasa pachetul pe
-# jumatate (pana acum nu se verifica nimic: opkg nu stie marimea fara Installed-Size)
+# Without a stick, opkg does not start below this: opkg state and lists also grow, and an ENOSPC in the middle leaves the package half-installed
+# (until now nothing is checked: opkg does not know the size without Installed-Size).
 REZERVA_MINIMA_MIB = 4
-# fisiere in /lib: nucleul le incarca la pornire sau la conectarea aparatului (inainte de stick) si au nevoie de depmod;
-# legaturile se fac numai sub /usr si /etc (RADACINI). Raman in memoria interna.
+# Files in /lib: the kernel loads them at startup or when the device is connected (before the stick) and they need depmod;
+# links are made only under /usr and /etc (ROOTS). They remain in internal memory.
 PREFIXE_INTERNE = ("kernel-module-", "firmware-", "linux-firmware")
-# cel putin un bloc pe pachet (fisierele de stare si listele opkg)
+# At least one block per package (state files and opkg lists)
 BLOC_MIN = 4096
 
 
@@ -776,7 +838,7 @@ def numaiIntern(nume):
 
 
 def nevoiePachete(pachete):
-	"""Octetii desfacuti estimati pentru pachetele care se instaleaza acum (obiecte cu .marime si .marime_instalat)"""
+	"""Estimated unpacked bytes for packages installing now (objects with .size and .marime_instalat)"""
 	total = 0
 	for p in pachete:
 		instalat = int(getattr(p, "marime_instalat", 0) or 0)
@@ -786,7 +848,7 @@ def nevoiePachete(pachete):
 
 
 def _locStick(punct, rad=None, liber=None):
-	"""liber_mib al stickului de la `punct` cand e bun (sistem de fisiere cu legaturi, scriere), altfel None"""
+	"""liber_mib of the stick from `punct` when it is good (file system with links, writing), otherwise None"""
 	for l in locuri(rad, liber):
 		if l["punct"] == punct:
 			return l["liber_mib"]
@@ -794,23 +856,26 @@ def _locStick(punct, rad=None, liber=None):
 
 
 def planPachet(trebuie_octeti, rad=None, liber_intern=None, liber=None, numai_intern=False):
-	"""Unde merge un pachet oarecare din feed (STK0512A), desfacut `trebuie_octeti`. Acelasi dictionar ca planLoc, plus
-	"lipsa" (stickul legat nu e pus) si "rezerva_mib". Ordinea: INTERN cand ramane REZERVA_INTERN_MIB (ca pana acum);
-	altfel STICK pe stickul legat (pus si cu loc), iar fara stick legat pe primul stick bun cu loc; altfel INTERN daca
-	incape cu REZERVA_MINIMA_MIB (purtarea de pana acum fara stick); altfel STICK_LIPSA (stickul legat nu e pus) sau
-	FARA_STICK (fara loc nicaieri; "punct" = stickul legat plin). `numai_intern`: drivere si firmware."""
+	"""Where any package from the feed goes (STK0512A), unpacked `trebuie_octeti`. Same dictionary as planLoc, plus "missing" (linked
+	stick is not inserted) and "rezerva_mib". Order: INTERNAL when it remains REZERVA_INTERN_MIB (as before); otherwise STICK on
+	the linked stick (inserted and with space), and without a linked stick on the first good stick with space; otherwise INTERNAL
+	if it fits with REZERVA_MINIMA_MIB (behavior until now without stick); otherwise STICK_LIPSA (linked stick is not inserted)
+	or FARA_STICK (no space anywhere; "point" = full linked stick). `numai_intern`: drivers and firmware."""
 	trebuie_mib = trebuie_octeti // (1024 * 1024) + 1
 	if liber_intern is None:
 		liber_intern = liberMib(_c(rad, ""))
 	d = {"unde": FARA_STICK, "punct": "", "liber_intern_mib": liber_intern, "liber_stick_mib": -1,
 		"trebuie_mib": trebuie_mib, "gb": gbNecesari(trebuie_octeti), "fara_legaturi": stocariFaraLegaturi(rad),
 		"lipsa": False, "rezerva_mib": REZERVA_STICK_MIB, "numai_intern": bool(numai_intern)}
-	if liber_intern < 0 or liber_intern >= trebuie_mib + REZERVA_INTERN_MIB:
+	prefer_external = not numai_intern and trebuie_octeti >= EXTENSIE_MIB * 1024 ** 2 and automat() and _plin(rad)
+	if liber_intern < 0 or (liber_intern >= trebuie_mib + REZERVA_INTERN_MIB and not prefer_external):
 		d["unde"] = INTERN
+		if not numai_intern:
+			_preferaDisc(d, rad, liber, trebuie_octeti)
 		return d
 	if not numai_intern:
 		if idLegat(rad):
-			# un singur stick pentru tot ce e pe stick, ca legaturile sa ramana simple (ca la aplicatiile NAV8)
+			# A single stick for everything on the stick, so that links remain simple (like for NAV8 applications)
 			punct = gasesteStick(rad)
 			if punct:
 				l = _locStick(punct, rad, liber)
@@ -833,7 +898,7 @@ def planPachet(trebuie_octeti, rad=None, liber_intern=None, liber=None, numai_in
 
 
 def identitate(punct, rad=None):
-	"""(dispozitivul, (st_dev, st_ino) al punctului, numarul stickului): acelasi stick inainte de opkg ca la confirmare"""
+	"""(device, (st_dev, st_ino) of the point, stick number): same stick before opkg as at confirmation"""
 	cale = _c(rad, punct.lstrip("/"))
 	try:
 		st = os.stat(cale)
@@ -846,15 +911,15 @@ def identitate(punct, rad=None):
 
 
 def acelasiStick(a, b):
-	"""Doua identitati (identitate()) sunt ale aceluiasi stick: acelasi dispozitiv si acelasi punct (st_dev, st_ino), iar
-	numarul stickului la fel cand amandoua il au (prima instalare il scrie abia dupa confirmare, in leaga)"""
+	"""Two identities (identity()) are the same stick: same device and same point (st_dev, st_ino), and the stick number
+	is the same when both have it (the first installation writes it only after confirmation, in link)"""
 	if not a or not b or list(a[:2]) != list(b[:2]):
 		return False
 	return not (a[2] and b[2]) or a[2] == b[2]
 
 
 def locLaFel(a, b):
-	"""Doua locuri confirmate (locConfirmat) sunt acelasi loc: acelasi fel, acelasi punct si acelasi stick"""
+	"""Two confirmed locations (locConfirmat) are the same location: same type, same point and same stick"""
 	a, b = a or {}, b or {}
 	if a.get("unde") != b.get("unde") or a.get("punct") != b.get("punct"):
 		return False
@@ -862,14 +927,14 @@ def locLaFel(a, b):
 
 
 def locConfirmat(loc, trebuie_octeti, rad=None):
-	"""Ce tine planul confirmat de om (se compara inainte de opkg si cand planul se reface din lista noua)"""
+	"""What holds the plan confirmed by the user (compared before opkg and when the plan is rebuilt from the new list)"""
 	return {"nevoie": int(trebuie_octeti), "unde": loc["unde"], "punct": loc["punct"],
 		"identitate": identitate(loc["punct"], rad) if loc["unde"] == STICK else None}
 
 
 def pregatestePachete(confirmat, rad=None, liber=None):
-	"""Chiar inainte de opkg -d hdsstick: acelasi stick ca la confirmare, inca bun si cu loc; il leaga (dosarul
-	hds-aplicatii, numarul, /etc/hds-stick/radacina, destinatia opkg). None = gata, altfel textul pentru om."""
+	"""Just before opkg -d hdsstick: same stick as at confirmation, still good and with space; links it (hds-aplicatii
+	folder, number, /etc/hds-stick/radacina, opkg destination). None = ready, otherwise text for user."""
 	punct = confirmat.get("punct") or ""
 	trebuie_mib = int(confirmat.get("nevoie") or 0) // (1024 * 1024) + 1
 	l = _locStick(punct, rad, liber) if punct else None
@@ -886,7 +951,7 @@ def pregatestePachete(confirmat, rad=None, liber=None):
 
 
 def _stari(rad=None):
-	"""{pachet: lista cuvintelor din Status} din baza opkg a stickului"""
+	"""{package: list of words from Status} from the stick's opkg database"""
 	rez = {}
 	try:
 		with open(os.path.join(_dosarOpkg(rad), "status"), encoding="utf-8", errors="replace") as f:
@@ -905,12 +970,12 @@ def _stari(rad=None):
 
 
 def nedesfacute(rad=None):
-	"""Pachetele de pe stick ramase „unpacked” / „half-configured”: postinst-ul lor a rulat inainte de legaturi"""
+	"""Packages on the stick left "unpacked" / "half-configured": their postinst ran before the links"""
 	return sorted(n for n, st in _stari(rad).items() if st[-1:] and st[-1] in ("unpacked", "half-configured"))
 
 
 def fisiereInAfara(nume=None, rad=None):
-	"""[(pachet, cale)] fisierele pachetelor de pe stick care nu sunt sub /usr sau /etc (pentru ele nu se fac legaturi)"""
+	"""[(package, path)] files of packages on the stick that are not under /usr or /etc (no links are made for them)"""
 	info = os.path.join(_dosarOpkg(rad), "info")
 	rez = []
 	try:
@@ -944,17 +1009,17 @@ def _opkg():
 
 
 def dupaPachete(rad=None, ruleaza=None):
-	"""Dupa opkg pe stick (instalare sau actualizare): legaturile, ldconfig si fc-cache (dupaInstalare), apoi `opkg
-	configure` pentru pachetele ramase nedesfacute (scripturile lor au rulat cand legaturile nu existau inca: un postinst
-	care scrie in /usr/lib/enigma2/... cadea), iar la sfarsit fisierele fara legatura. Nu arunca.
-	{"puse", "scoase", "conflicte", "configurate", "nereusite", "in_afara"}"""
+	"""After opkg on stick (install or update): links, ldconfig and fc-cache (dupaInstalare), then `opkg
+	configure` for packages left unpacked (their scripts ran when links did not exist yet: a postinst writing to
+	/usr/lib/enigma2/... would fail), and at the end files without a link. Do not discard.
+	{"installed", "removed", "conflicts", "configured", "failed", "in_afara"}"""
 	try:
 		r = reconciliaza(rad)
-	except Exception as e:  # noqa: BLE001  (rezultatul il da baza opkg a stickului)
+	except Exception as e:  # noqa: BLE001  (the result is provided by the stick's opkg database)
 		print("[HdsAplicatiiStick] legaturile dupa opkg: %r" % (e,))
 		r = {"puse": [], "scoase": [], "conflicte": []}
 	if (not rad or rad == "/") and r["puse"]:
-		# ca dupaInstalare, dar fc-cache (poate tine minute pe receptor) numai cand au venit fonturi
+		# like dupaInstalare, but fc-cache (can take minutes on receiver) only when fonts have arrived
 		if os.access("/sbin/ldconfig", os.X_OK):
 			_ruleaza(["/sbin/ldconfig"], 120)
 		if any("/fonts" in "/" + p for p in r["puse"]) and os.access("/usr/bin/fc-cache", os.X_OK):
@@ -973,8 +1038,8 @@ def dupaPachete(rad=None, ruleaza=None):
 
 
 def pachetPeStickLipsa(nume, rad=None):
-	"""True cand `nume` era pe stickul legat la ultima legare, iar stickul nu e pus acum (ca peStickLipsa, pentru orice
-	pachet): o instalare din nou l-ar pune a doua oara, in memoria interna"""
+	"""True when `nume` was on the linked stick at the last linking, and the stick is not inserted now (like peStickLipsa, for any
+	package): a re-installation would put it a second time, in internal memory"""
 	if not idLegat(rad) or gasesteStick(rad):
 		return False
 	try:
@@ -990,7 +1055,7 @@ def textPeStickLipsa():
 
 
 def textLocPachet(loc):
-	"""Valoarea randului „Locul instalării” din fereastra de confirmare (televizor si pagina web)"""
+	"""The value of the "Installation location" row in the confirmation window (TV and web page)"""
 	ramas = max(0, loc["liber_stick_mib"] - loc["trebuie_mib"])
 	return _("pe stick (%s), rămân %s liberi; extensia merge cât stickul e pus") % (loc["punct"], _mib(ramas))
 
@@ -1002,7 +1067,7 @@ def _mib(mib):
 
 
 def textNuIncapePachet(loc):
-	"""Ce vede omul cand pachetul nu are unde merge (STK0512A): cat trebuie, cat e liber si ce sa faca, pe scurt"""
+	"""What the user sees when the package has nowhere to go (STK0512A): how much is needed, how much is free, and what to do, in short"""
 	if loc["unde"] == STICK_LIPSA:
 		return _("Nu încape în memoria internă, iar stickul pe care receptorul pune extensiile nu e pus acum. Pune stickul la "
 			"loc și instalează din nou.")
@@ -1022,26 +1087,26 @@ def textNuIncapePachet(loc):
 		"din nou: extensia se pune singură pe el.") % loc["gb"]
 
 
-# ---------------------------------------------------------------- STK0612A: ce trebuie sa stea in memoria interna
-# AS543 (06.12.2026, Vu+ Solo2 0.8.0): cat hds-stick.conf venea inaintea lui opkg.conf (reparat in STK0512A), orice opkg
-# install fara -d punea pachetele pe stick: modulele de acces (OSCam, NCam) si bibliotecile lor, limbile, ajutorul, OCR-ul,
-# pachetele noi ale actualizarilor. De pe stick ele nu merg (modulele pornesc inaintea stickului, limbile se cauta in
-# memoria interna, pachetele imaginii nu au voie sa plece cu stickul). mutaInterne le muta singure in memoria interna, cu
-# fisierele si intrarea lor din baza opkg, numai cand incap (rezerva REZERVA_MINIMA_MIB, ca la o instalare fara stick);
-# aplicatiile puse pe stick cu voie (navigatorul, calibrarea, extensiile mari din Extensii) raman, legate. La fel pachetele
-# dintr-un dosar radacina.dosar-* (mutat deoparte de _dosarDeoparte): fisierele lor sunt deja in memoria interna, deci
-# trec in radacina prin redenumire, fara loc in plus.
+# ---------------------------------------------------------------- STK0612A: what must stay in internal memory AS543
+# (06.12.2026, Vu+ Solo2 0.8.0): as long as hds-stick.conf came before opkg.conf (fixed in STK0512A), any opkg install
+# without -d put packages on the stick: access modules (OSCam, NCam) and their libraries, languages, help, OCR, new update
+# packages. They don't work from the stick (modules start before the stick, languages are searched in internal memory,
+# image packages are not allowed to leave with the stick). mutaInterne moves them automatically to internal memory, with
+# their files and opkg database entry, only when they fit (reserve REZERVA_MINIMA_MIB, like an installation without a stick);
+# applications placed on the stick by choice (browser, calibration, large extensions from Extensions) remain, linked. Same
+# for packages in a root.folder-* folder (moved aside by _folderAside): their files are already in internal memory, so
+# they move to root by renaming, without extra space.
 
 PREFIXE_INTERNE_MUTARE = PREFIXE_INTERNE + ("enigma2-plugin-softcams-", "softcam-", "hdsatelit-ajutor", "hds-ocr",
 	"enigma2-locale-")
 _LIMBA_IMAGINII = re.compile(r"^enigma2-hdsatelit-po-[a-z]{2,3}$")
-# aplicatiile puse pe stick cu voie (NAV8, CAL0312A): raman acolo, legate
+# Applications put on the stick by choice (NAV8, CAL0312A): remain there, linked
 CU_VOIE_PE_STICK = ("hds-navigator", "hds-calibration-assets")
 
 
 def trebuieIntern(nume, imagine=(), pe_stick=()):
-	"""Pachetul nu merge de pe stick: drivere si firmware, modulele de acces, limbile si ajutorul, OCR-ul, sau e o parte
-	a imaginii (manifestul `imagine`)"""
+	"""The package does not work from the stick: drivers and firmware, access modules, languages and help, OCR, or it is part
+	of the image (`imagine` manifest)"""
 	if not nume or nume in CU_VOIE_PE_STICK:
 		return False
 	if nume.startswith(PREFIXE_INTERNE + ("enigma2-plugin-softcams-", "softcam-")):
@@ -1052,7 +1117,7 @@ def trebuieIntern(nume, imagine=(), pe_stick=()):
 
 
 def _strofe(cale):
-	"""[(nume, text)] din fisierul de stare opkg `cale` (textul strofei intocmai)"""
+	"""[(name, text)] from the opkg status file `cale` (the stanza text exactly)"""
 	try:
 		with open(cale, encoding="utf-8", errors="surrogateescape") as f:
 			text = f.read()
@@ -1073,7 +1138,7 @@ def _camp(strofa, cheie):
 
 
 def _depinde(strofa):
-	"""numele din Depends (fara versiuni si alternative)"""
+	"""The name from Depends (without versions and alternatives)"""
 	rez = []
 	for parte in _camp(strofa, "Depends").split(","):
 		n = parte.split("|")[0].strip().split(" ")[0].split("(")[0].strip()
@@ -1083,7 +1148,7 @@ def _depinde(strofa):
 
 
 def _optiuneOpkg(rad, nume, implicit):
-	"""`option <nume>` din /etc/opkg/*.conf (ultima gasita), altfel `implicit`"""
+	"""`option <name>` from /etc/opkg/*.conf (last found), otherwise `implicit`"""
 	val = implicit
 	d = _c(rad, "etc/opkg")
 	try:
@@ -1099,7 +1164,7 @@ def _optiuneOpkg(rad, nume, implicit):
 
 
 def _opkgOcupat(rad=None):
-	"""Ruleaza un opkg (lacatul lui e tinut, dupa /proc/locks), fara sa ia lacatul; False cand nu se poate sti"""
+	"""Runs an opkg (its lock is held, after /proc/locks), without taking the lock; False when it cannot be known"""
 	cale = _c(rad, _optiuneOpkg(rad, "lock_file", "/run/opkg.lock").lstrip("/"))
 	try:
 		st = os.stat(cale)
@@ -1122,8 +1187,8 @@ def _opkgOcupat(rad=None):
 
 
 def _lacatOpkg(rad):
-	"""lockf pe lacatul lui opkg cat se schimba bazele (un opkg pornit atunci asteapta sau cade cu „Could not lock”, nu
-	scrie peste); None cand ruleaza deja un opkg"""
+	"""lockf on the opkg lock while databases are changing (an opkg started then waits or fails with "Could not lock", does not
+	write over); None when an opkg is already running"""
 	cale = _c(rad, _optiuneOpkg(rad, "lock_file", "/run/opkg.lock").lstrip("/"))
 	try:
 		os.makedirs(os.path.dirname(cale), exist_ok=True)
@@ -1172,9 +1237,9 @@ def _scoateDinStare(cale, nume):
 
 
 def _mutaUnPachet(rad, sursa, db_sursa, nume, strofa, info_rad, stare_rad, inventar, redenumeste=False):
-	"""Muta pachetul `nume` din destinatia `sursa` (dosarul real: stickul sau radacina.dosar-*) in radacina: fisierele (prin
-	redenumire pe acelasi disc, altfel copie), intrarea din baza opkg (strofa, info/<nume>.*, lista cu caile radacinii).
-	Intoarce "" sau motivul pentru care a ramas (nimic schimbat)."""
+	"""Moves package `nume` from destination `sursa` (real folder: stick or root.folder-*) to root: files (by renaming
+	on the same disk, otherwise copy), entry from opkg database (stanza, info/<name>.*, list with root paths).
+	Returns "" or the reason why it remained (nothing changed)."""
 	import shutil
 	info_sursa = os.path.join(db_sursa, "info")
 	randuri = _randuriLista(os.path.join(info_sursa, nume + ".list"))
@@ -1187,12 +1252,12 @@ def _mutaUnPachet(rad, sursa, db_sursa, nume, strofa, info_rad, stare_rad, inven
 		if not rel or ".." in rel.split("/"):
 			continue
 		intrari.append((rel, sep + rest))
-	# intai verificarea: nicio cale a radacinii ocupata de altceva decat de legaturile noastre sau de dosare
+	# First the check: no root path occupied by anything other than our links or folders
 	for rel, _x in intrari:
 		src = os.path.join(sursa, *rel.split("/"))
 		dst = _c(rad, rel)
 		if _subLegaturaNoastra(rad, rel) or (os.path.islink(dst) and os.readlink(dst).startswith(_caleStabila() + "/")):
-			# calea (sau un parinte) e legatura noastra spre stick: locul din memoria interna e liber
+			# The path (or a parent) is our link to the stick: the location in internal memory is free
 			continue
 		if os.path.isdir(src) and not os.path.islink(src):
 			if os.path.lexists(dst) and not os.path.isdir(dst):
@@ -1205,13 +1270,13 @@ def _mutaUnPachet(rad, sursa, db_sursa, nume, strofa, info_rad, stare_rad, inven
 		if os.path.lexists(dst) and not (os.path.islink(dst) and inventar.get(rel) == os.readlink(dst)):
 			if not (os.path.islink(dst) and os.readlink(dst).startswith(_caleStabila() + "/")):
 				return "%s exista deja in memoria interna" % rel
-	# fisierele, dosarele intai (scurte inaintea celor lungi); de pe stick copie (alt disc), din radacina.dosar-* redenumire
+	# Files, folders first (short before long); from stick copy (different disk), from root.folder-* rename
 	acelasi = redenumeste
 	for rel, _x in sorted(intrari, key=lambda x: x[0].count("/")):
 		src = os.path.join(sursa, *rel.split("/"))
 		dst = _c(rad, rel)
-		# un parinte care e legatura noastra spre stick devine dosar adevarat (celelalte pachete primesc legaturi mai
-		# adanci la reconciliere)
+		# A parent that is our link to the stick becomes a real folder (other packages receive deeper links
+		# at reconciliation)
 		parti = rel.split("/")
 		for i in range(1, len(parti)):
 			p = _c(rad, "/".join(parti[:i]))
@@ -1237,7 +1302,7 @@ def _mutaUnPachet(rad, sursa, db_sursa, nume, strofa, info_rad, stare_rad, inven
 			nou = dst + ".hds-muta"
 			shutil.copy2(src, nou)
 			os.replace(nou, dst)
-	# baza opkg a radacinii: info/<nume>.*, lista cu caile radacinii, strofa (Conffiles cu caile radacinii)
+	# Root opkg database: info/<name>.*, list with root paths, stanza (Conffiles with root paths)
 	os.makedirs(info_rad, exist_ok=True)
 	for n in os.listdir(info_sursa):
 		if n.startswith(nume + ".") and n[len(nume) + 1:] and "." not in n[len(nume) + 1:] and n != nume + ".list":
@@ -1253,7 +1318,7 @@ def _mutaUnPachet(rad, sursa, db_sursa, nume, strofa, info_rad, stare_rad, inven
 		conf.append(r)
 	strofe = [s for n, s in _strofe(stare_rad) if n != nume] + ["\n".join(conf)]
 	_scrieAtomicOctet(stare_rad, "".join(s + "\n\n" for s in strofe))
-	# din destinatia veche: strofa, info, fisierele ramase (cele copiate de pe stick)
+	# From the old destination: stanza, info, remaining files (those copied from the stick)
 	_scoateDinStare(os.path.join(db_sursa, "status"), (nume,))
 	for n in os.listdir(info_sursa):
 		if n.startswith(nume + ".") and "." not in n[len(nume) + 1:]:
@@ -1275,7 +1340,7 @@ def _mutaUnPachet(rad, sursa, db_sursa, nume, strofa, info_rad, stare_rad, inven
 
 
 def _subLegaturaNoastra(rad, rel):
-	"""un dosar parinte al lui `rel` din memoria interna e o legatura noastra spre stick"""
+	"""A parent folder of `rel` in internal memory is our link to the stick"""
 	parti = rel.split("/")
 	for i in range(1, len(parti)):
 		p = _c(rad, "/".join(parti[:i]))
@@ -1288,8 +1353,8 @@ def _subLegaturaNoastra(rad, rel):
 
 
 def _stergeDinSursa(sursa, db, nume, fisiere=True):
-	"""Pachetul `nume` iese din destinatia `sursa`: strofa din status, info/<nume>.* si (fisiere) fisierele din lista lui,
-	numai cele de sub `sursa`"""
+	"""Package `nume` exits from destination `sursa`: stanza from status, info/<name>.* and (files) files from its list,
+	only those under `sursa`"""
 	info = os.path.join(db, "info")
 	randuri = _randuriLista(os.path.join(info, nume + ".list")) if fisiere else []
 	_scoateDinStare(os.path.join(db, "status"), (nume,))
@@ -1319,8 +1384,8 @@ def _stergeDinSursa(sursa, db, nume, fisiere=True):
 
 
 def _stergeDeoparte(sursa, rez):
-	"""radacina.dosar-* fara niciun pachet: resturile unei instalari cazute (fisiere fara lista, desfacute de opkg inainte
-	sa cada) nu sunt ale nimanui; dosarul e al nostru (_dosarDeoparte), iese intreg, cu marimea in jurnal"""
+	"""root.folder-* without any package: remains of a failed installation (files without a list, unpacked by opkg before it
+	failed) are nobody's; the folder is ours (_folderAside), it leaves entirely, with the size in the log"""
 	import shutil
 	resturi = _marimeMib([os.path.join(d, f) for d, _ds, fs in os.walk(sursa) for f in fs]) - 1
 	shutil.rmtree(sursa, ignore_errors=True)
@@ -1328,9 +1393,9 @@ def _stergeDeoparte(sursa, rez):
 
 
 def _deMutat(strofe_sursa, inst_rad, imagine, in_afara=(), pe_stick=()):
-	"""[(nume, esential)]: pachetele de mutat (trebuieIntern, sau cu fisiere in afara /usr si /etc) si dependintele lor
-	aflate tot acolo, in ordinea dependintelor (intai ele). esential = fara el nu merge un modul, o limba, un driver (rezerva
-	mica, ca la o instalare); altfel numai parte din manifestul imaginii (rezerva mare, memoria interna nu se umple)."""
+	"""[(name, essential)]: packages to move (trebuieIntern, or with files outside /usr and /etc) and their dependencies found
+	there too, in order of dependencies (them first). essential = without it a module, a language, a driver does not work (small reserve,
+	like an installation); otherwise only part of the image manifest (large reserve, internal memory does not fill up)."""
 	pe_loc = dict(strofe_sursa)
 	alese, ordine = {}, []
 
@@ -1353,12 +1418,12 @@ def _deMutat(strofe_sursa, inst_rad, imagine, in_afara=(), pe_stick=()):
 
 
 def mutaInterne(rad=None, imagine=(), liber=None):
-	"""STK0612A: muta in memoria interna pachetele de pe stick (si din radacina.dosar-*) care nu merg de acolo, cand incap.
-	Pe un fir, cu lacatul lui opkg. {"mutate": [...], "ramase": {nume: motiv}, "dublate": [...]} sau {"oprit": motiv}.
-	`liber` (probe): functia care da MiB liberi in memoria interna."""
+	"""STK0612A: moves to internal memory packages from the stick (and from root.folder-*) that do not work from there, when they fit.
+	On a thread, with its opkg lock. {"moved": [...], "remained": {name: reason}, "duplicated": [...]} or {"stopped": reason}.
+	`liber` (tests): function that gives free MiB in internal memory."""
 	rez = {"mutate": [], "ramase": {}, "dublate": []}
-	# Completarile scoase din imagine pentru loc au o destinatie externa autorizata.
-	# Nu sunt pachetele ajunse accidental pe stick in versiunile vechi.
+	# Additions removed from the image for space have an authorized external destination. They
+	# are not packages that accidentally ended up on the stick in old versions.
 	try:
 		from Components.HdsCompletariAutomate import pachete
 		pe_stick = pachete(rad or '/')
@@ -1387,7 +1452,7 @@ def mutaInterne(rad=None, imagine=(), liber=None):
 	try:
 		for sursa, db in surse:
 			strofe = _strofe(os.path.join(db, "status"))
-			# stickul e alt disc (copie, cu locul socotit); radacina.dosar-* e deja in memoria interna (redenumire)
+			# The stick is a different disk (copy, with space calculated); root.folder-* is already in internal memory (rename)
 			acelasi = not (real and sursa == surse[0][0])
 			if not strofe:
 				if acelasi:
@@ -1399,8 +1464,8 @@ def mutaInterne(rad=None, imagine=(), liber=None):
 			in_afara = set(x for x, _c in fisiereInAfara(rad=rad)) if real and sursa == surse[0][0] else set()
 			for n, esential in _deMutat(strofe, inst_rad, imagine, in_afara, pe_stick=pe_stick):
 				if n in inst_rad:
-					# e si in radacina (pus a doua oara acolo): copia din sursa iese intreaga (strofa, info, fisierele ei),
-					# cea din radacina ramane
+					# It is also in the root (put a second time there): the copy from the source leaves entirely (stanza, info, its files),
+					# the one in the root remains
 					_stergeDinSursa(sursa, db, n)
 					rez["dublate"].append(n)
 					continue
@@ -1441,3 +1506,287 @@ def mutaInterne(rad=None, imagine=(), liber=None):
 			", ".join(rez["mutate"]) or "-", ", ".join(rez["dublate"]) or "-", rez["ramase"] or "-",
 			", ".join(rez.get("sterse") or []) or "-"))
 	return rez
+
+
+# Only dedicated caches, never the settings, recordings or plugin tree as a whole.
+_IMAGINI = (
+	("usr/share/enigma2/picon", "picon"),
+	("etc/enigma2/picon", "hds-picon"),
+	("etc/enigma2/hds_iptv/sigle", "hds-iptv-sigle"),
+	("etc/enigma2/hds-dvbi-independent-picon", "hds-dvbi-independent-picon"),
+	("etc/enigma2/poster", "poster"),
+	("usr/share/enigma2/poster", "hds-poster"),
+)
+_EXT = "usr/lib/enigma2/python/Plugins/Extensions/"
+
+
+def _inventarDosar(src):
+	"""Detect writers, links and nested mounts before retiring a local copy."""
+	import stat
+	dev = os.stat(src).st_dev
+	items = {}
+	def visit(path):
+		with os.scandir(path) as entries:
+			for entry in entries:
+				s = os.lstat(entry.path)
+				if s.st_dev != dev or not (stat.S_ISDIR(s.st_mode) or stat.S_ISREG(s.st_mode)):
+					raise OSError("unexpected mount, link or special file")
+				items[os.path.relpath(entry.path, src)] = (s.st_ino, s.st_size, s.st_mtime_ns)
+				if stat.S_ISDIR(s.st_mode):
+					visit(entry.path)
+	visit(src)
+	return items
+
+
+def _copie(src, dst):
+	import shutil
+	shutil.copyfile(src, dst)
+	with open(dst, "rb+") as f:
+		os.fsync(f.fileno())
+	shutil.copystat(src, dst)
+	return dst
+
+
+def _necesar(rad, manual):
+	if not manual:
+		return automat() and _plin(rad)
+	return 0 <= _liberIntern(rad) < 100
+
+
+def _transfer(rad, punct, identity, rel, target, link=None, commit=None, owned=None, manual=False):
+	"""Stage on the destination. Switch only after a complete copy on the same mount."""
+	import shutil
+	import tempfile
+	src = _c(rad, rel)
+	dst = _c(rad, punct.lstrip("/") + "/" + target)
+	old = src + ".hds-local"
+	if os.path.islink(src) or not os.path.isdir(src) or os.path.lexists(old) or os.path.lexists(dst):
+		return False
+	if os.stat(src).st_dev != os.stat(rad or "/").st_dev or os.path.realpath(src) != os.path.abspath(src):
+		return False
+	items = _inventarDosar(src)
+	if owned is not None:
+		for path in items:
+			if (rel + "/" + path.replace(os.sep, "/") not in owned and
+					"__pycache__" not in path.split(os.sep) and not os.path.isdir(os.path.join(src, path))):
+				return False
+	size = sum(v[1] for v in items.values())
+	if not size or (commit and size < EXTENSIE_MIB * 1024 ** 2):
+		return False
+	mount = _c(rad, punct.lstrip("/"))
+	def present():
+		return (manual or automat()) and acelasiStick(identity, identitate(punct, rad))
+	if not present() or liberMib(mount) < REZERVA_STICK_MIB + 1 + size // (1024 ** 2):
+		return False
+	parent = os.path.dirname(dst)
+	if os.path.realpath(parent) != os.path.abspath(parent):
+		return False
+	if commit and (not leaga(punct, rad)[0] or gasesteStick(rad) != punct):
+		return False
+	os.makedirs(parent, exist_ok=True)
+	if os.stat(parent).st_dev != identity[1][0]:
+		return False
+	with tempfile.TemporaryDirectory(prefix=".hds-transfer-", dir=parent) as tmp:
+		stage = os.path.join(tmp, "data")
+		shutil.copytree(src, stage, symlinks=True, copy_function=_copie)
+		copied = _inventarDosar(stage)
+		if items.keys() != copied.keys() or any(v[1] != copied[k][1] for k, v in items.items()
+				if not os.path.isdir(os.path.join(src, k))):
+			return False
+		if not present() or os.path.lexists(dst) or not _necesar(rad, manual):
+			return False
+		os.rename(stage, dst)
+		try:
+			os.rename(src, old)
+			try:
+				os.symlink(link or dst, src, target_is_directory=True)
+				if not os.path.samefile(src, dst) or _inventarDosar(old) != items or not present():
+					raise OSError("source or mount changed")
+				if commit:
+					commit()
+			except Exception:
+				if os.path.islink(src):
+					os.unlink(src)
+				os.rename(old, src)
+				raise
+		except Exception:
+			if present() and not os.path.lexists(old):
+				os.rename(dst, stage)
+			raise
+	if present():
+		shutil.rmtree(old)
+	print("[HdsAplicatiiStick] %s -> %s (%d MiB)" % (rel, dst, size // 1024 ** 2))
+	return True
+
+
+def _inscrieExtensie(rad, point, name, stanza, rows, info, status, rel):
+	"""Move the opkg record last, under its lock. Keep original metadata until then."""
+	base = destinatieReala(rad, point)
+	if not base or gasesteStick(rad) != point:
+		raise OSError("storage disconnected")
+	db = _dosarOpkg(rad)
+	target = os.path.join(db, "info")
+	dest_status = os.path.join(db, "status")
+	os.makedirs(target, exist_ok=True)
+	previous = ""
+	if os.path.exists(dest_status):
+		with open(dest_status, encoding="utf-8", errors="surrogateescape") as f:
+			previous = f.read()
+	if re.search(r"^Package:\s*%s\s*$" % re.escape(name), previous, re.M):
+		raise OSError("package already present")
+	inventory = citesteInventar(rad)
+	packages = _c(rad, FISIER_PACHETE)
+	before = _citeste(packages)
+	files = [n for n in os.listdir(info) if n.startswith(name + ".") and "." not in n[len(name) + 1:]]
+	if name + ".list" not in files or any(os.path.lexists(os.path.join(target, n)) for n in files):
+		raise OSError("metadata already present")
+	try:
+		for n in files:
+			dest = os.path.join(target, n)
+			if n == name + ".list":
+				_scrieAtomicOctet(dest, "".join(base + "/" + r.lstrip("/") + "\n" for r in rows))
+			else:
+				_copie(os.path.join(info, n), dest)
+		_scrieAtomicOctet(dest_status, (previous.rstrip("\n") + "\n\n" if previous else "") + stanza + "\n\n")
+		_scrieInventar(rad, {**inventory, rel: _tinta(rel)})
+		_scrieDacaAltfel(packages, "".join(n + "\n" for n in sorted(instalate(rad))))
+		if gasesteStick(rad) != point or name not in instalate(rad):
+			raise OSError("storage disconnected")
+		entries = _strofe(status)
+		if (name, stanza) not in entries:
+			raise OSError("package list changed")
+		_scrieAtomicOctet(status, "".join(s + "\n\n" for n, s in entries if n != name))
+	except Exception:
+		_scrieInventar(rad, inventory)
+		_scrieDacaAltfel(packages, before + "\n")
+		if gasesteStick(rad) == point:
+			_scrieAtomicOctet(dest_status, previous)
+			for n in files:
+				try:
+					os.unlink(os.path.join(target, n))
+				except OSError:
+					pass
+		raise
+	for n in files:
+		try:
+			os.unlink(os.path.join(info, n))
+		except OSError as e:
+			print("[HdsAplicatiiStick] %s: %s" % (n, e))
+
+
+def _extensiiMari(rad, point, identity, imagine, manual=False):
+	"""Only optional packages wholly contained in one Extensions directory."""
+	if (idLegat(rad) and gasesteStick(rad) != point) or _opkgOcupat(rad) or re.search(r"\s", point):
+		return
+	if imagine is None:
+		try:
+			from Components import HdsModSigur
+			from Components.HdsPluginPolicy import PROTECTED
+			packages, source = HdsModSigur._pacheteImagine(_c(rad, HdsModSigur.LISTA_LICENTE.lstrip("/")))
+			if source != "lista":
+				return
+			imagine = set(packages).union(PROTECTED)
+		except (ImportError, OSError):
+			return
+	if not imagine:
+		return
+	info = _c(rad, _optiuneOpkg(rad, "info_dir", "/var/lib/opkg/info").lstrip("/"))
+	status = _c(rad, _optiuneOpkg(rad, "status_file", "/var/lib/opkg/status").lstrip("/"))
+	fd = _lacatOpkg(rad)
+	if fd is None:
+		return
+	moved = False
+	try:
+		for name, stanza in _strofe(status):
+			if not re.fullmatch(r"enigma2-plugin-extensions-[\w+.-]+", name) or trebuieIntern(name, imagine):
+				continue
+			if "installed" not in _camp(stanza, "Status").split() or "\nConffiles:" in stanza:
+				continue
+			rows = _randuriLista(os.path.join(info, name + ".list"))
+			paths = [r.split("\t")[0].strip("/") for r in rows]
+			paths = [p for p in paths if not _EXT.startswith(p + "/")]
+			if not paths or any(not p.startswith(_EXT) or ".." in p.split("/") for p in paths):
+				continue
+			rel = _EXT + paths[0][len(_EXT):].split("/")[0]
+			if not re.fullmatch(r"[\w-]+", rel[len(_EXT):]) or any(p != rel and not p.startswith(rel + "/") for p in paths):
+				continue
+			if not _necesar(rad, manual) or not acelasiStick(identity, identitate(point, rad)):
+				break
+			src = _c(rad, rel)
+			if os.path.islink(src) or not os.path.isdir(src):
+				continue
+			if _marimeMib(_c(rad, p) for p in paths) < EXTENSIE_MIB:
+				continue
+			if not idLegat(rad) and os.path.lexists(_c(rad, point.lstrip("/") + "/" + DOSAR_STICK)):
+				break
+			def register():
+				_inscrieExtensie(rad, point, name, stanza, rows, info, status, rel)
+
+			if _transfer(rad, point, identity, rel, DOSAR_STICK + "/" + rel,
+					_c(rad, RADACINA + "/" + rel), register, set(paths), manual):
+				moved = True
+	except OSError as e:
+		print("[HdsAplicatiiStick] opkg: %s" % e)
+	finally:
+		os.close(fd)
+	return moved
+
+
+_transfer_lock = threading.Lock()
+
+
+def elibereaza(rad=None, imagine=None, manual=False):
+	"""Serialize the one-shot action with automatic EPG and cache migration."""
+	if not _transfer_lock.acquire(False):
+		return ""
+	try:
+		return _elibereaza(rad, imagine, manual)
+	finally:
+		_transfer_lock.release()
+
+
+def _elibereaza(rad, imagine, manual):
+	if not _necesar(rad, manual):
+		return ""
+	options = []
+	bound = gasesteStick(rad)
+	for dev, point, fs, rw in _stocari(rad):
+		if manual and not re.fullmatch(DISPOZITIV_USB, dev):
+			continue
+		if not rw or fs not in FS_BUNE + FS_FARA_LEGATURI or not point.startswith("/media/"):
+			continue
+		path = _c(rad, point.lstrip("/"))
+		if os.path.islink(path) or not os.path.isdir(path):
+			continue
+		if (not rad or rad == "/") and os.stat(path).st_dev == os.stat("/").st_dev:
+			continue
+		free = liberMib(path)
+		if free > REZERVA_STICK_MIB:
+			options.append((point == bound, fs in FS_BUNE, free, point, dev))
+	if not options:
+		return ""
+	_paired, linux, _free, point, dev = max(options)
+	identity = identitate(point, rad)
+	if identity[0] != dev or not identity[1]:
+		return ""
+	moved = False
+	images = _IMAGINI
+	if manual:
+		images = [(rel, name) for rel, name in images if "poster" not in rel]
+		images.append(("picon", "hds-root-picon"))
+	for rel, target in images:
+		try:
+			if not _necesar(rad, manual):
+				break
+			# Preserve a pre-existing USB picon collection, including custom logos.
+			if manual and os.path.lexists(_c(rad, point.lstrip("/") + "/" + target)):
+				target = "hds-local-" + target
+			if _transfer(rad, point, identity, rel, target, manual=manual):
+				moved = True
+		except OSError as e:
+			print("[HdsAplicatiiStick] %s: %s" % (rel, e))
+	if linux and _necesar(rad, manual):
+		moved = _extensiiMari(rad, point, identity, imagine, manual) or moved
+	if manual and not moved:
+		return ""
+	return point if acelasiStick(identity, identitate(point, rad)) else ""

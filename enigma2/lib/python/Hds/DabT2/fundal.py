@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Munca blocanta (retea, fisiere mari) mutata din firul principal al enigma2. Facut de hdsatelit.com.
+"""Blocking work (network, large files) moved out of enigma2 main thread. Made by hdsatelit.com.
 
-Functia ruleaza intr-un fir separat; rezultatul se pune intr-o coada, iar un eTimer din firul principal il
-scoate si cheama callback-ul acolo. Asa callback-ul poate atinge ecrane si enigma2 fara griji.
-Timerul merge doar cat exista lucrari in curs (nu consuma nimic in rest).
-Firul se porneste cu _thread.start_new_thread, care NU asteapta ca firul nou sa porneasca (threading.Thread.start
-asteapta, iar daca alt fir tine GIL-ul blocat, firul principal ar sta si el).
+Function runs in a separate thread; result is put in a queue, and an eTimer from the main thread pulls it and
+calls the callback there. This way the callback can touch screens and enigma2 without worries. Timer
+runs only while jobs are in progress (consumes nothing otherwise). Thread
+starts with _thread.start_new_thread, which DOES NOT wait for the new thread to start (threading.Thread.start waits,
+and if another thread holds the GIL blocked, the main thread would also stall).
 """
 import collections
 import json
@@ -44,10 +44,10 @@ class _Pasi(object):
 
 
 class _Pregatiri(object):
-    """Un singur lucrator pentru inventarele tuturor copiilor DAB/T2 din proces.
+    """Single worker for inventories of all DAB/T2 copies in the process.
 
-    Fiecare next face cel mult o citire mica de proces. Lucrarile cerute direct
-    prin lanseaza au intaietate; inventarul nu tine zavorul scrierilor.
+    Each next performs at most one small process read. Requests made directly via
+    launch have priority; the inventory does not hold the write lock.
     """
     def __init__(self):
         self.zavor = threading.Lock()
@@ -75,7 +75,7 @@ class _Pregatiri(object):
                 if not self.coada:
                     self.activ = False
                     return
-                # O cerere noua nu asteapta inventarele celorlalti controlori.
+                # A new request does not wait for other controllers' inventories.
                 pas = next((p for p in self.coada if p.prioritar or p.anulat), self.coada[0])
                 self.coada.remove(pas)
                 urgent = self.urgente
@@ -107,7 +107,7 @@ class _Pregatiri(object):
             else:
                 with self.zavor:
                     self.coada.append(pas)
-            # Cedare reala inclusiv cand procesorul este ocupat cu Python pur.
+            # Real yield even when the processor is busy with pure Python.
             time.sleep(CEDARE_INVENTAR_S)
 
 
@@ -121,7 +121,7 @@ def _pregatiri():
 
 
 def _porneste_fir(tinta):
-    """Porneste tinta() intr-un fir nou, fara asteptare. Probele pot inlocui modulul threading (fir sincron)."""
+    """Starts target() in a new thread, without waiting. Probes can replace the threading module (sync thread)."""
     if getattr(threading, 'Thread', None) is not _THREAD_REAL:
         t = threading.Thread(target=tinta, name='hds-fundal')
         t.daemon = True
@@ -138,7 +138,7 @@ class Fundal(object):
         self._zavor = threading.Lock()
         self._in_curs = 0
         self._timer = None
-        self._legatura = None         # manierul legaturii timerului (semnale-obiect: tinut cat traieste timerul)
+        self._legatura = None         # timer link handler (object-signals: held for the lifetime of the timer)
         self._generatie = 0
         self._pasi = []
         self._pregatiri = _pregatiri()
@@ -149,7 +149,7 @@ class Fundal(object):
                 self._coada.append((gen, callback, rez))
 
     def lanseaza_pasi(self, iterator, la_gata=None):
-        """Inventar cooperant; intoarce un maner anulabil si promovabil la cerere."""
+        """Cooperative inventory; returns a handle that is cancellable and promotable on request."""
         pas = _Pasi(self, iterator, la_gata)
         self._pasi.append(pas)
         self._in_curs += 1
@@ -167,7 +167,7 @@ class Fundal(object):
         return self._in_curs
 
     def lanseaza(self, functie, la_gata, *args):
-        """functie(*args) in fir; la_gata(ok, rezultat_sau_mesaj) in firul principal."""
+        """function(*args) in thread; la_gata(ok, rezultat_sau_mesaj) in the main thread."""
         self._in_curs += 1
         gen = self._generatie
         with self._pregatiri.zavor:
@@ -223,7 +223,7 @@ class Fundal(object):
                 pass
 
     def opreste(self):
-        """Rezultatele care inca vin se arunca (callback-urile nu mai sunt chemate)."""
+        """Results still arriving are discarded (callbacks are no longer called)."""
         with self._zavor:
             for pas in self._pasi:
                 pas.anuleaza()
@@ -238,18 +238,18 @@ class Fundal(object):
                 pass
 
 
-# Conexiunile tinute spre releele locale. 0.1.4 (CLOSE_WAIT ramas in enigma2 spre 8890): o
-# conexiune libera ramasa in rezerva dupa ce releul s-a oprit nu o mai inchidea nimeni. Acum:
-#  - inchide_conexiunile(port) se cheama la oprirea releului, la tinere si la repornirea lui (pornire.Controlor);
-#  - o cerere pornita inainte de inchidere nu isi mai pune conexiunea in rezerva (epoca);
-#  - la refolosire, o conexiune pe care releul a inchis-o (socket citibil = sfarsit de flux) sau mai veche de
-#    VARSTA_MAX_S se inchide si se face alta;
-#  - cere_json(tine=False) cere Connection: close si inchide dupa raspuns (captura, rara, din alt plugin).
-_CONEXIUNI = {}                       # (gazda, port) -> (conexiune HTTP tinuta, libera; momentul eliberarii)
+# Connections kept to local relays. 0.1.4 (CLOSE_WAIT left in enigma2 towards 8890): a free
+# connection left in the pool after the relay stopped was not being closed by anyone. Now:
+#  - inchide_conexiunile(port) is called when stopping the relay, when holding, and when restarting it (start.Controller);
+#  - a request started before closing no longer puts its connection into the pool (epoch);
+#  - upon reuse, a connection that the relay has closed (socket readable = end of stream) or older than
+#    VARSTA_MAX_S is closed and a new one is made;
+#  - cere_json(hold=False) requests Connection: close and closes after response (capture, rare, from another plugin).
+_CONEXIUNI = {}                       # (host, port) -> (HTTP connection held, free; release time)
 _ZAVOR_CONEXIUNI = threading.Lock()
 _EPOCA = [0]
 CONEXIUNI_MAX = 4
-VARSTA_MAX_S = 20.0                   # sub TERMEN_TINUT_S (30 s) al releului: nu refolosim ce e pe cale sa inchida
+VARSTA_MAX_S = 20.0                   # under TERMEN_TINUT_S (30 s) of the relay: we do not reuse what is about to close
 
 
 def _monoton():
@@ -267,8 +267,8 @@ def _inchide(c):
 
 
 def _inchisa_de_celalalt(c):
-    """Conexiunea libera are ceva de citit? Pe o conexiune tinuta, intre cereri, asta inseamna ca releul a inchis-o
-    (sfarsit de flux) sau a trimis ceva nepotrivit: oricum nu se mai refoloseste. Nu asteapta (select cu 0)."""
+    """Does the free connection have something to read? On a kept connection, between requests, this means the relay has closed
+    it (end of stream) or sent something inappropriate: either way, it is not reused. Does not wait (select with 0)."""
     try:
         import select
         s = c.sock
@@ -310,11 +310,11 @@ def _ia_din_rezerva(cheie):
 
 
 def cere_json(url, timp=1.5, limita=LIMITA_JSON, tine=True):
-    """GET blocant catre releul local. Doar din fir separat. Fara proxy (adresa e 127.0.0.1).
-    tine=True: pe o conexiune tinuta (una libera pe gazda:port, refolosita de urmatoarea cerere); o conexiune
-    inchisa de releu intre timp se reface o data. tine=False: Connection: close, socketul se inchide dupa raspuns.
-    Cod diferit de 200 sau raspuns prea mare -> exceptie (ca inainte). Socketul se inchide pe orice drum in afara de
-    cel in care intra, viu si curat, in rezerva."""
+    """Blocking GET to the local relay. Only from a separate thread. No proxy (address is 127.0.0.1).
+    keep=True: on a kept connection (one free on host:port, reused by the next request); a connection closed by
+    the relay in the meantime is remade once. keep=False: Connection: close, the socket closes after the response. Code
+    other than 200 or response too large -> exception (as before). The socket closes on any path other than the one where
+    it enters, alive and clean, into the pool."""
     gazda, port, cale = _desparte_url(url)
     cheie = (gazda, port)
     epoca = _EPOCA[0]
@@ -340,7 +340,7 @@ def cere_json(url, timp=1.5, limita=LIMITA_JSON, tine=True):
             _inchide(c)
             c = None
             if refolosita and incercare == 0:
-                continue                  # releul a inchis conexiunea tinuta intre timp: una noua
+                continue                  # the relay closed the kept connection in the meantime: a new one.
             raise
         try:
             if tine and not inchide and len(date) <= limita and cod == 200:
@@ -359,8 +359,8 @@ def cere_json(url, timp=1.5, limita=LIMITA_JSON, tine=True):
 
 
 def inchide_conexiunile(port=None):
-    """Inchide conexiunile libere (toate, sau doar spre `port`). Cererile aflate in curs nu le mai pun inapoi in
-    rezerva. Nu asteapta nimic (close pe un socket local), deci merge si din firul principal."""
+    """Closes free connections (all, or only towards `port`). Ongoing requests no longer put them back into the pool.
+    Does not wait for anything (close on a local socket), so it works from the main thread too."""
     with _ZAVOR_CONEXIUNI:
         _EPOCA[0] += 1
         chei = [k for k in _CONEXIUNI if port is None or k[1] == port]
@@ -371,6 +371,6 @@ def inchide_conexiunile(port=None):
 
 
 def conexiuni_libere():
-    """Cate conexiuni stau in rezerva (probe, jurnal)."""
+    """How many connections are in the pool (probes, log)."""
     with _ZAVOR_CONEXIUNI:
         return len(_CONEXIUNI)

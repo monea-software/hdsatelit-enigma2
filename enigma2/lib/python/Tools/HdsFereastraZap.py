@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Lucrul de fundal cedeaza la pornirea canalului si dupa fiecare tasta."""
+"""Background work yields on channel start and after every key press."""
 import sys
 import threading
 import time
@@ -10,10 +10,10 @@ PAS_S = 0.05
 
 
 def ramas(ceas=None, de_la=None):
-	"""Cat mai tine fereastra zap-ului sau a ultimei taste (0.0 cand nu e niciuna); fara somn, de pe orice fir.
-	FIR1512A: lucratorii care isi masoara singuri asteptarea (HdsPachete._cedeaza) o citesc fara sa doarma.
-	de_la (ceasul monoton): zap-ul si tasta de dinainte nu conteaza; lucrul cerut chiar de tasta aceea (OK pe Extensii)
-	porneste imediat, numai tastele si zap-urile de dupa il opresc."""
+	"""As long as the zap window or last key remains (0.0 when none); no sleep, from any thread. FIR1512A:
+	workers that measure their own wait (HdsPachete._yield) read it without sleeping. de_la (monotonic
+	clock): the zap and previous key do not count; work requested by that very key (OK on Extensions) starts
+	immediately, only subsequent keys and zaps stop it."""
 	ceas = ceas or time.monotonic
 	modul = sys.modules.get("NavigationInstance")
 	nav = getattr(modul, "instance", None)
@@ -34,7 +34,7 @@ def ramas(ceas=None, de_la=None):
 
 
 def cedeaza(cu_pauze=None, ceas=None, dormi=None, pe_interfata=None):
-	"""Intoarce somnul adunat. Nu atinge servicii native si nu asteapta pe interfata."""
+	"""Returns accumulated sleep. Does not touch native services and does not wait on the interface."""
 	if pe_interfata is None:
 		pe_interfata = threading.current_thread() is threading.main_thread()
 	if pe_interfata:

@@ -1,34 +1,34 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Logica editorului de canale de pe televizor (Screens/HdsEditorCanale.py), fara nimic din enigma: se probeaza pe PC
-(teste/test_editor_canale_tv_logica.py).
+"""Channel editor logic on the TV (Screens/HdsEditorCanale.py), without anything from enigma: tested on PC
+(tests/test_editor_canale_tv_logica.py).
 
-Ecranul are doua coloane: SURSA (in stanga: toate canalele, satelitii, furnizorii, cautarea) si BUCHET (in dreapta:
-lista buchetelor, apoi intrarile unui buchet). Patru moduri, aratate mereu pe ecran:
-  RASFOIRE   - sagetile aleg randul; OK ia canalul (in buchet: pentru mutare; in sursa: il adauga in buchet);
-  SELECTEAZA - OK bifeaza / debifeaza randul si coboara; tastele colorate lucreaza pe cele bifate;
-  MUTA       - randurile luate („in mana”) se plimba prin buchet cu sagetile, CH+/CH- si cifrele; OK le lasa, EXIT le
-               pune inapoi; pe ecran se vede ordinea noua inainte sa fie facuta (o singura schimbare la lasare);
-  COPIAZA    - la fel, dar randurile luate sunt copii (din sursa sau din alt buchet), iar originalul ramane.
+The screen has two columns: SOURCE (left: all channels, satellites, providers, search) and BOUQUET (right: bouquet
+list, then entries of a bouquet). Four modes, always shown on screen: BROWSE -
+  arrows select the row; OK takes the channel (in bouquet: for moving; in source: adds it to the bouquet);
+  SELECT - OK checks / unchecks the row and moves down; colored buttons work on checked ones;
+  MOVE - taken rows ("in hand") move through the bouquet with arrows, CH+/CH- and digits; OK drops them, EXIT puts
+               them back; the new order is visible on screen before it is made (a single change upon dropping);
+  COPY - same, but taken rows are copies (from source or another bouquet), and the original remains.
 
-Aici: tabelul tastelor colorate dupa mod si coloana, textul indiciului, cifrele pentru pozitie (ca la schimbarea
-canalului: se aduna si se aplica dupa o pauza sau la OK), ordinea cu blocul mutat, bifele (si bifarea pe un interval,
-pentru Shift), tastele unei tastaturi puse in receptor (Ctrl si Shift tinute minte, scurtaturile ca in editorul web) si
-literele pentru scrisul direct in cautare."""
+Here: table of colored buttons by mode and column, hint text, digits for position (like channel changing:
+they accumulate and apply after a pause or at OK), order with the moved block, checks (and range checking,
+for Shift), keyboard keys put in the receiver (Ctrl and Shift remembered, shortcuts as in the web editor) and
+letters for direct writing in search."""
 
 RASFOIRE = 'rasfoire'
 MUTA = 'muta'
 COPIAZA = 'copiaza'
 SELECTEAZA = 'selecteaza'
-# ordinea din randul modurilor de pe ecran
+# order of the mode row on screen
 MODURI = (RASFOIRE, MUTA, COPIAZA, SELECTEAZA)
 SURSA = 0
 BUCHET = 1
 
 
 def _(text):
-	"""Traducerea imaginii (builtins._ pus de Components/Language.py); pe PC, in teste, textul asa cum e."""
+	"""Image translation (builtins._ set by Components/Language.py); on PC, in tests, text as is."""
 	try:
 		import builtins
 		f = builtins.__dict__.get('_')
@@ -40,7 +40,7 @@ def _(text):
 
 
 def N_(text):
-	"""Text de tradus mai tarziu (msgid gasit de xgettext), intors asa cum e."""
+	"""Text to be translated later (msgid found by xgettext), returned as is."""
 	return text
 
 
@@ -51,11 +51,11 @@ NUME_MOD = {
 	SELECTEAZA: N_('Selectează'),
 }
 
-# ---------------------------------------------------------------- tastele colorate
+# ---------------------------------------------------------------- colored keys
 
-# (actiunea, textul) pentru rosu, verde, galben, albastru; actiunea o leaga ecranul de functia lui. Cuvintele sunt
-# aceleasi ca in editorul web (API.md, „Numele actiunilor”): Adauga, Muta, Muta in..., Copiaza in..., Sterge, Selecteaza
-# tot / Deselecteaza tot.
+# (action, text) for red, green, yellow, blue; the screen links the action to its function. The words are
+# the same as in the web editor (API.md, "Action names"): Add, Move, Move to..., Copy to..., Delete, Select
+# all / Deselect all.
 _TASTE_MUTA = (('pune_inapoi', N_('Pune înapoi')), ('lasa', N_('Lasă aici')),
 	('capat', N_('La început / la sfârșit')), ('alt_buchet', N_('Mută în…')))
 _TASTE_COPIAZA = (('pune_inapoi', N_('Renunță')), ('lasa', N_('Lasă aici')),
@@ -73,9 +73,9 @@ _TASTE_CITIRE = (('', ''), ('', ''), ('', ''), ('', ''))
 
 
 def taste_colorate(mod, coloana, radacina=False, numai_citire=False):
-	"""(actiune, msgid) pentru cele patru taste colorate, dupa mod si coloana. radacina: coloana buchetului arata lista
-	buchetelor. numai_citire: lista e deschisa in alta parte (interfata web) si nu se schimba nimic; raman numai
-	tastele care nu schimba (sursa, filtrele)."""
+	"""(action, msgid) for the four colored buttons, by mode and column. root: bouquet column shows the bouquet
+	list. numai_citire: list is open elsewhere (web interface) and nothing changes; only buttons that do
+	not change remain (source, filters)."""
 	if mod == MUTA:
 		return _TASTE_MUTA
 	if mod == COPIAZA:
@@ -92,9 +92,9 @@ def taste_colorate(mod, coloana, radacina=False, numai_citire=False):
 
 
 def indiciu(mod, coloana, pe_dosar=False, radacina=False, cifre='', numai_citire=False):
-	"""Randul de indiciu de sub coloane: ce fac acum OK, sagetile si cifrele (msgid, netradus)."""
+	"""Hint row below columns: what OK, arrows, and digits do now (msgid, untranslated)."""
 	if cifre:
-		return None   # ecranul arata pozitia scrisa (text_cifre)
+		return None   # screen shows the written position (text_cifre)
 	if numai_citire:
 		return N_('Lista e deschisă acum în interfața web: aici doar o poți privi.')
 	if mod == MUTA:
@@ -114,21 +114,21 @@ def indiciu(mod, coloana, pe_dosar=False, radacina=False, cifre='', numai_citire
 	return N_('OK bifează sau debifează')
 
 
-# ---------------------------------------------------------------- cifrele pentru pozitie
+# ---------------------------------------------------------------- digits for position
 
 CIFRE_MAXIM = 5
 PAUZA_CIFRE_MS = 1500
 
 
 class Cifre(object):
-	"""Pozitia scrisa cu cifrele, ca la schimbarea canalului: cifrele se aduna (cel mult CIFRE_MAXIM) si se aplica dupa
-	PAUZA_CIFRE_MS fara alta cifra sau la OK. „0” singur nu e o pozitie (pozitiile incep de la 1)."""
+	"""Position written with digits, like channel changing: digits accumulate (at most CIFRE_MAXIM) and apply after
+	PAUZA_CIFRE_MS without another digit or at OK. "0" alone is not a position (positions start from 1)."""
 
 	def __init__(self):
 		self.text = ''
 
 	def apasa(self, cifra):
-		"""Adauga cifra (0-9). -> textul de acum."""
+		"""Add digit (0-9). -> current text."""
 		c = str(int(cifra) % 10)
 		if not self.text and c == '0':
 			return self.text
@@ -137,7 +137,7 @@ class Cifre(object):
 		return self.text
 
 	def ia(self):
-		"""Pozitia scrisa (de la 1) si golirea, sau None cand nu e scris nimic."""
+		"""Written position (from 1) and clearing, or None when nothing is written."""
 		t, self.text = self.text, ''
 		return int(t) if t else None
 
@@ -146,22 +146,22 @@ class Cifre(object):
 
 
 def text_cifre(cifre):
-	"""Textul aratat cat se scrie pozitia (msgid cu %s)."""
+	"""Text shown while writing the position (msgid with %s)."""
 	return _('Poziția: %s') % (cifre + '_')
 
 
 def pozitie_in_lista(pozitie, n):
-	"""Pozitia scrisa de om (de la 1) -> indicele randului (de la 0), cel mult ultimul; None pentru o lista goala."""
+	"""Position written by the user (from 1) -> row index (from 0), at most the last one; None for an empty list."""
 	if n <= 0 or pozitie is None:
 		return None
 	return max(0, min(int(pozitie) - 1, n - 1))
 
 
-# ---------------------------------------------------------------- blocul tinut in mana (MUTA, COPIAZA)
+# ---------------------------------------------------------------- block held in hand (MOVE, COPY)
 
 def ordine_cu_bloc(n, bloc, la):
-	"""MUTA: ordinea randurilor de pe ecran (indicii vechi) cu blocul pus la locul `la`. n = cate randuri are lista;
-	bloc = indicii luati (in ordinea lor din lista); la = cate randuri ramase stau inaintea blocului (0 .. n-len(bloc))."""
+	"""MOVE: order of rows on screen (old indices) with the block placed at `la`. n = how many rows the list has; block
+	= taken indices (in their order from the list); at = how many remaining rows stand before the block (0 .. n-len(block))."""
 	luate = set(bloc)
 	rest = [i for i in range(n) if i not in luate]
 	la = max(0, min(int(la), len(rest)))
@@ -169,8 +169,8 @@ def ordine_cu_bloc(n, bloc, la):
 
 
 def loc_initial(bloc):
-	"""MUTA: locul de pornire al blocului = cate randuri neluate stau inaintea primului rand luat (blocul pare ca
-	ramane pe loc pana la prima sageata)."""
+	"""MOVE: starting place of the block = how many untaken rows stand before the first taken row (the block seems to
+	stay in place until the first arrow)."""
 	if not bloc:
 		return 0
 	prim = min(bloc)
@@ -179,17 +179,17 @@ def loc_initial(bloc):
 
 
 def maxim_loc(n, k, copie):
-	"""Cel mai mare loc al blocului: la MUTA dupa cele n-k randuri ramase, la COPIAZA dupa toate n randurile."""
+	"""Largest place of the block: at MOVE after the n-k remaining rows, at COPY after all n rows."""
 	return n if copie else max(0, n - k)
 
 
 def muta_loc(la, pas, n, k, copie):
-	"""Locul blocului dupa un pas (+/-1 sau o pagina), intre 0 si maxim_loc."""
+	"""Place of the block after a step (+/-1 or a page), between 0 and maxim_loc."""
 	return max(0, min(int(la) + int(pas), maxim_loc(n, k, copie)))
 
 
 def muta_loc_circular(la, pas, n, k, copie):
-	"""Ca muta_loc, pentru o tasta Sus / Jos apasata: de la primul loc Sus duce la ultimul, de la ultimul Jos duce la primul."""
+	"""Like muta_loc, for an Up / Down button pressed: from the first place Up leads to the last, from the last Down leads to the first."""
 	maxim = maxim_loc(n, k, copie)
 	nou = int(la) + int(pas)
 	if nou < 0:
@@ -198,44 +198,44 @@ def muta_loc_circular(la, pas, n, k, copie):
 
 
 def rand_circular(i, pas, n):
-	"""Randul dupa o tasta Sus / Jos apasata, intr-o lista de n randuri, cu trecere de la un capat la celalalt."""
+	"""Row after an Up / Down button pressed, in a list of n rows, with wrapping from one end to the other."""
 	return (int(i) + int(pas)) % n if n else 0
 
 
 def loc_capat(la, n, k, copie):
-	"""Tasta galbena in MUTA / COPIAZA: la inceput; daca e deja acolo, la sfarsit."""
+	"""Yellow button in MOVE / COPY: to the beginning; if already there, to the end."""
 	return maxim_loc(n, k, copie) if la == 0 else 0
 
 
 def loc_din_pozitie(pozitie, n, k, copie):
-	"""Pozitia scrisa (de la 1) a primului rand al blocului -> locul blocului."""
+	"""Written position (from 1) of the first row of the block -> block place."""
 	if pozitie is None:
 		return None
 	return max(0, min(int(pozitie) - 1, maxim_loc(n, k, copie)))
 
 
 def tinta_operatie(n, bloc, la, copie):
-	"""Locul de dat partii comune la lasare: indicele randului din lista de dinainte inaintea caruia se pun randurile.
-	La COPIAZA lista nu pierde nimic, deci locul e chiar `la`. La MUTA locul e in lista fara randurile luate."""
+	"""Place to give to the common part upon dropping: index of the row from the previous list before which the rows are placed. At
+	COPY the list loses nothing, so the place is exactly `la`. At MOVE the place is in the list without the taken rows."""
 	return int(la)
 
 
 def schimbat(n, bloc, la, copie):
-	"""False cand lasarea nu schimba nimic (MUTA cu blocul la locul lui, si randurile luate erau la rand)."""
+	"""False when dropping changes nothing (MOVE with the block in its place, and taken rows were in order)."""
 	if copie:
 		return bool(bloc)
 	return ordine_cu_bloc(n, bloc, la) != list(range(n))
 
 
-# ---------------------------------------------------------------- bifele
+# ---------------------------------------------------------------- checkboxes
 
 class Bife(object):
-	"""Randurile bifate ale unei coloane, dupa cheia lor (aceeasi cheie ramane bifata si dupa o filtrare). ancora: randul
-	de la care pleaca bifarea pe interval (Shift + clic, Shift + sageata)."""
+	"""Checked rows of a column, by their key (the same key remains checked even after filtering). anchor: the row
+	from which range checking starts (Shift + click, Shift + arrow)."""
 
 	def __init__(self):
 		self.chei = set()
-		self.ordine = []    # ordinea bifarii (pentru blocul luat: ordinea din lista, nu asta)
+		self.ordine = []    # checking order (for the taken block: order from the list, not this)
 		self.ancora = None
 
 	def __len__(self):
@@ -245,7 +245,7 @@ class Bife(object):
 		return cheie in self.chei
 
 	def comuta(self, cheie):
-		"""Bifeaza sau debifeaza. -> True daca acum e bifat."""
+		"""Check or uncheck. -> True if currently checked."""
 		self.ancora = cheie
 		if cheie in self.chei:
 			self.chei.discard(cheie)
@@ -264,7 +264,7 @@ class Bife(object):
 			self.ordine = [c for c in self.ordine if c != cheie]
 
 	def interval(self, chei_lista, i_ancora, i):
-		"""Bifeaza randurile dintre ancora si i (inclusiv), din cheile listei de pe ecran."""
+		"""Check rows between anchor and i (inclusive), from the keys of the list on screen."""
 		if i_ancora is None:
 			i_ancora = i
 		a, b = sorted((i_ancora, i))
@@ -281,7 +281,7 @@ class Bife(object):
 		self.ancora = None
 
 	def pastreaza(self, chei_existente):
-		"""Scoate bifele randurilor care nu mai exista (dupa o schimbare sau o anulare)."""
+		"""Remove checks of rows that no longer exist (after a change or undo)."""
 		ex = set(chei_existente)
 		self.chei &= ex
 		self.ordine = [c for c in self.ordine if c in ex]
@@ -289,13 +289,13 @@ class Bife(object):
 			self.ancora = None
 
 	def indici(self, chei_lista):
-		"""Indicii randurilor bifate, in ordinea listei."""
+		"""Indices of checked rows, in list order."""
 		return [i for i, c in enumerate(chei_lista) if c in self.chei]
 
 
 # ---------------------------------------------------------------- tastatura pusa in receptor
 
-# codurile Linux (linux/input.h); eRCMapper traduce inainte Enter = OK, Esc = IESIRE, F1-F4 = culorile, F5 = MENU
+# Linux codes (linux/input.h); eRCMapper translates before Enter = OK, Esc = EXIT, F1-F4 = colors, F5 = MENU
 KEY_ESC, KEY_BACKSPACE, KEY_TAB, KEY_ENTER, KEY_SPACE = 1, 14, 15, 28, 57
 KEY_LEFTCTRL, KEY_RIGHTCTRL, KEY_LEFTSHIFT, KEY_RIGHTSHIFT, KEY_LEFTALT, KEY_RIGHTALT = 29, 97, 42, 54, 56, 100
 KEY_HOME, KEY_UP, KEY_PAGEUP, KEY_LEFT, KEY_RIGHT, KEY_END, KEY_DOWN, KEY_PAGEDOWN = 102, 103, 104, 105, 106, 107, 108, 109
@@ -307,18 +307,18 @@ FLAG_APASAT, FLAG_ELIBERAT, FLAG_REPETAT = 0, 1, 2
 CTRL = frozenset((KEY_LEFTCTRL, KEY_RIGHTCTRL))
 SHIFT = frozenset((KEY_LEFTSHIFT, KEY_RIGHTSHIFT))
 
-# litera fiecarei taste (asezarea obisnuita, QWERTY), pentru prima litera scrisa direct in cautare: dupa ea tastatura
-# trece in modul text si literele vin cu asezarea aleasa a tastaturii
+# letter of each key (usual layout, QWERTY), for the first letter written directly in search: after it, the keyboard
+# switches to text mode and letters come with the chosen keyboard layout
 LITERE = {16: 'q', 17: 'w', 18: 'e', 19: 'r', 20: 't', 21: 'y', 22: 'u', 23: 'i', 24: 'o', 25: 'p', 30: 'a', 31: 's',
 	32: 'd', 33: 'f', 34: 'g', 35: 'h', 36: 'j', 37: 'k', 38: 'l', 44: 'z', 45: 'x', 46: 'c', 47: 'v', 48: 'b', 49: 'n',
 	50: 'm'}
 
 
 class Modificatori(object):
-	"""Ctrl si Shift tinute apasat. eActionMap pierde eliberarea lui Ctrl cand intre apasare si eliberare a venit alta
-	tasta (action.cpp: eliberarea unei taste se trimite numai daca ea a fost ultima apasata), deci starea adevarata se
-	citeste, cand se poate, din nucleu (citeste() -> multimea codurilor apasate acum pe tastaturi, sau None); fara ea
-	(emulatorul, tastele trimise din program) Ctrl / Shift tin numai pana la urmatoarea tasta (consuma())."""
+	"""Ctrl and Shift held down. eActionMap loses the release of Ctrl when another key came between press and
+	release (action.cpp: key release is sent only if it was the last pressed), so the true state is read, when
+	possible, from the kernel (read() -> set of codes currently pressed on keyboards, or None); without it
+	(emulator, keys sent from program) Ctrl / Shift hold only until the next key (consume())."""
 
 	def __init__(self, citeste=None):
 		self.ctrl = set()
@@ -326,7 +326,7 @@ class Modificatori(object):
 		self.citeste = citeste
 
 	def tasta(self, cod, flag):
-		"""-> True daca tasta e Ctrl sau Shift (tinuta minte aici, nu are alt sens)."""
+		"""-> True if the key is Ctrl or Shift (remembered here, has no other meaning)."""
 		for grup, multime in ((CTRL, self.ctrl), (SHIFT, self.shift)):
 			if cod in grup:
 				if flag == FLAG_ELIBERAT:
@@ -355,7 +355,7 @@ class Modificatori(object):
 		return bool(a & SHIFT) if a is not None else bool(self.shift)
 
 	def consuma(self):
-		"""Dupa o tasta (sau un clic) care a folosit modificatorii: fara starea nucleului, ei nu mai tin."""
+		"""After a key (or click) that used modifiers: without the kernel state, they no longer hold."""
 		if self._apasate() is None:
 			self.goleste()
 
@@ -365,8 +365,8 @@ class Modificatori(object):
 
 
 def scurtatura(cod, ctrl=False, shift=False):
-	"""Actiunea unei taste de tastatura in editor (aceleasi ca in editorul web), sau None (tasta merge mai departe la
-	hartile de actiuni, ca de pe telecomanda: sagetile fara modificatori, cifrele, Enter = OK, Esc = IESIRE)."""
+	"""Action of a keyboard key in the editor (same as in the web editor), or None (key goes further to
+	action maps, like from remote control: arrows without modifiers, digits, Enter = OK, Esc = EXIT)."""
 	if ctrl:
 		return {
 			KEY_C: 'copiaza', KEY_X: 'taie', KEY_V: 'lipeste', KEY_Z: 'reface' if shift else 'anuleaza',
@@ -382,15 +382,15 @@ def scurtatura(cod, ctrl=False, shift=False):
 
 
 def litera(cod):
-	"""Litera unei taste (fara modificatori), pentru scrisul direct in cautare, sau None."""
+	"""Letter of a key (without modifiers), for direct writing in search, or None."""
 	return LITERE.get(cod)
 
 
-# ---------------------------------------------------------------- clipboardul (Ctrl+C / Ctrl+X / Ctrl+V)
+# ---------------------------------------------------------------- clipboard (Ctrl+C / Ctrl+X / Ctrl+V)
 
 class Clipboard(object):
-	"""Ce s-a copiat sau taiat cu tastatura: referintele (din sursa sau din buchet), buchetul de unde vin si daca e o
-	taiere (la lipire randurile se muta din buchetul lor, nu se copiaza). Ramane cat e deschis editorul."""
+	"""What was copied or cut with the keyboard: references (from source or bouquet), bouquet they come from and if it is
+	a cut (upon pasting rows move from their bouquet, not copied). Remains as long as the editor is open."""
 
 	def __init__(self):
 		self.refs = []
@@ -408,7 +408,7 @@ class Clipboard(object):
 		return not self.refs
 
 	def dupa_lipire(self):
-		"""Dupa o lipire a unei taieri, ce a fost taiat nu se mai lipeste o data (randurile s-au mutat)."""
+		"""After a paste of a cut, what was cut is not pasted again (rows moved)."""
 		if self.taiere:
 			self.refs = []
 			self.indici = []
@@ -416,7 +416,7 @@ class Clipboard(object):
 			self.taiere = False
 
 
-# ---------------------------------------------------------------- textele de stare
+# ---------------------------------------------------------------- status texts
 
 def _forma_ro(unu, multe, n):
 	try:
@@ -430,8 +430,8 @@ def _forma_ro(unu, multe, n):
 
 
 def ngettext(unu, multe, n):
-	"""Pluralul tradus (Components/HdsPlural: in ro.po singularul cu litere, „o schimbare”, si pluralul fara „de”);
-	pe PC, forma romaneasca. Numele e cel stiut de xgettext."""
+	"""Translated plural (Components/HdsPlural: in ro.po singular with letters, "o schimbare", and plural without "de"); on
+	PC, the Romanian form. The name is the one known by xgettext."""
 	try:
 		from Components.HdsPlural import ngettext as plural
 	except ImportError:
@@ -440,34 +440,34 @@ def ngettext(unu, multe, n):
 
 
 def text_nesalvate(n):
-	"""„3 schimbări nesalvate”; gol la 0."""
+	""""3 unsaved changes"; empty at 0."""
 	if not n:
 		return ''
 	return ngettext('%d schimbare nesalvată', '%d schimbări nesalvate', n) % n
 
 
 def text_bifate(n):
-	"""„2 rânduri bifate”; gol la 0."""
+	""""2 checked rows"; empty at 0."""
 	if not n:
 		return ''
 	return ngettext('%d rând bifat', '%d rânduri bifate', n) % n
 
 
 def text_canale(n):
-	"""„24 canale” (numarul unui buchet sau al unei surse)."""
+	""""24 channels" (number of a bouquet or source)."""
 	return ngettext('%d canal', '%d canale', n) % n
 
 
-# ---------------------------------------------------------------- locul listei de canale de unde se deschide editorul
+# ---------------------------------------------------------------- location of the channel list from where the editor is opened
 
-# pozitia din referintele cablului si ale terestrului (namespace >> 16), cu numele lor din partea comuna
+# position from cable and terrestrial references (namespace >> 16), with their names from the common part
 POZITII_SPECIALE = {0xFFFF: 'cablu', 0xEEEE: 'terestru'}
 
 
 def loc_din_radacina(cale):
-	"""Locul listei de canale (radacina ei, ca text de referinta) in editor: ('buchet', fisier), ('furnizor', nume),
-	('satelit', pozitie), ('sateliti',), ('furnizori',), ('toate',) sau None. pozitie = namespace >> 16, ca in
-	cererile listei (0..3599; 0xFFFF cablul, 0xEEEE terestrul). Furnizorii unui satelit (dosarul lui) dau satelitul."""
+	"""Location of the channel list (its root, as reference text) in the editor: ('bouquet', file), ('provider', name),
+	('satellite', position), ('satellites',), ('providers',), ('all',) or None. position = namespace >> 16, as in
+	list requests (0..3599; 0xFFFF cable, 0xEEEE terrestrial). Providers of a satellite (its folder) give the satellite."""
 	import re
 	t = cale or ''
 	m = re.search(r'FROM BOUQUET "([^"]+)"', t)
@@ -489,19 +489,19 @@ def loc_din_radacina(cale):
 
 
 def pozitie_din_ns(n):
-	"""Pozitia din referinta (namespace >> 16) -> pozitia partii comune (int sau „cablu” / „terestru”)."""
+	"""Position from reference (namespace >> 16) -> common part position (int or "cable" / "terrestrial")."""
 	return POZITII_SPECIALE.get(n, n)
 
 
-# ---------------------------------------------------------------- ordinea rezultatelor cautarii
+# ---------------------------------------------------------------- search result order
 
-# grupul filtrelor editorului in selectia filtrelor (Screens/HdsEditorCanaleUnelte.FILTRE_EDITOR); nu e un grup al
-# indexului cautarii
+# editor filter group in filter selection (Screens/HdsEditorCanaleUnelte.FILTRE_EDITOR); not a search
+# index group
 FILTRU_EDITOR = 'hds_editor'
 
 
 def cuvinte_simple(text):
-	"""Cuvintele unui nume pentru comparare: litere mici, fara diacritice, numai litere, cifre si „+”."""
+	"""Words of a name for comparison: lowercase, no diacritics, only letters, digits and "+"."""
 	import re
 	import unicodedata
 	t = u''.join(c for c in unicodedata.normalize('NFKD', text or u'') if not unicodedata.combining(c)).lower()
@@ -509,13 +509,13 @@ def cuvinte_simple(text):
 
 
 def decodeaza(text):
-	"""%xx dintr-o referinta (adresa unui flux), ca eServiceReference::decode."""
+	"""%xx from a reference (stream address), as eServiceReference::decode."""
 	import re
 	return re.sub(r'%([0-9A-Fa-f]{2})', lambda m: chr(int(m.group(1), 16)), text or '')
 
 
 def e_referinta(text):
-	"""Textul e o referinta de serviciu (1:0:19:2B66:3F3:1:C00000:0:0:0:), nu un nume."""
+	"""Text is a service reference (1:0:19:2B66:3F3:1:C00000:0:0:0:), not a name."""
 	import re
 	return bool(re.match(r'^\d+:\d+:[0-9A-Fa-f]+(:[0-9A-Fa-f]*){7}:', (text or '').strip()))
 
@@ -528,14 +528,14 @@ def _simplu_tipar(text):
 
 
 def potrivire_tipar(nume, tipar):
-	"""„*” = oricate semne, „?” = unul, pe tot numele (fara diacritice si majuscule): „*sport” = se termina cu sport,
-	„pro*” = incepe cu pro, „?tv” = trei semne cu tv la sfarsit."""
+	""""*" = any number of signs, "?" = one, on the whole name (no diacritics and uppercase): "*sport" = ends with sport,
+	"pro*" = starts with pro, "?tv" = three signs with tv at the end."""
 	import fnmatch
 	return fnmatch.fnmatchcase(u' '.join(cuvinte_simple(nume)), _simplu_tipar(tipar))
 
 
 def aproape(a, b):
-	"""Doua cuvinte la o singura greseala: o litera schimbata, lipsa, in plus sau doua vecine schimbate intre ele."""
+	"""Two words at a single mistake: one changed, missing, extra letter or two neighbors swapped between them."""
 	if a == b:
 		return True
 	la, lb = len(a), len(b)
@@ -555,26 +555,26 @@ def aproape(a, b):
 	return a[i:] == b[i + 1:]
 
 
-MIN_TOLERANT = 4            # cuvintele mai scurte se cauta exact
+MIN_TOLERANT = 4            # shorter words are searched exactly
 
 
 def _aproape_in(w, text):
-	"""O bucata din text (numele lipit, fara spatii) la o singura greseala de cuvantul w: „sprot” in „eurosport”."""
+	"""A piece of text (pasted name, no spaces) at a single word mistake w: "sprot" in "eurosport"."""
 	n = len(w)
 	for lung in (n, n - 1, n + 1):
 		if lung < 1:
 			continue
 		for i in range(0, len(text) - lung + 1):
 			bucata = text[i:i + lung]
-			# prima litera e cea scrisa (sau primele doua schimbate intre ele): fara ea, „sprot” ar gasi „prot” din Pro TV
+			# first letter is the written one (or first two swapped): without it, "sprot" would find "prot" from Pro TV
 			if (bucata[0] == w[0] or bucata[:2] == w[1::-1]) and aproape(w, bucata):
 				return True
 	return False
 
 
 def cauta_tolerant(canale, text, nume=lambda c: getattr(c, 'nume', '')):
-	"""Canalele ale caror nume au fiecare cuvant cautat, cu o greseala in cuvintele de MIN_TOLERANT+ litere, oriunde in
-	nume („sprot” gaseste „Sport 1” si „Eurosport”, „eurosprt” gaseste „Eurosport”)."""
+	"""Channels whose names have each searched word, with one mistake in words of MIN_TOLERANT+ letters, anywhere in the
+	name ("sprot" finds "Sport 1" and "Eurosport", "eurosprt" finds "Eurosport")."""
 	q = cuvinte_simple(text)
 	if not q:
 		return []
@@ -600,8 +600,8 @@ def cauta_tolerant(canale, text, nume=lambda c: getattr(c, 'nume', '')):
 
 
 def ordine_cautare(canale, text, nume=lambda c: getattr(c, 'nume', '')):
-	"""Rezultatele cautarii cu numele care incep cu textul intai, apoi cele cu un cuvant care incepe cu el, apoi
-	restul (numele care doar il contin, furnizorul, SID-ul, frecventa); in fiecare grupa ordinea primita ramane."""
+	"""Search results with names starting with the text first, then those with a word starting with it, then
+	the rest (names that only contain it, provider, SID, frequency); in each group the received order remains."""
 	q = cuvinte_simple(text)
 	if not q:
 		return list(canale)

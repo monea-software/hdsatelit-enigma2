@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Pista audio curenta si subtitrarea efectiv pornita, din serviciul imaginii."""
+"""Current audio track and effectively started subtitle, from the image service."""
 import sys
 from Components.Converter.Converter import Converter
 from Components.Converter.Poll import Poll
@@ -20,7 +20,8 @@ class TrackInfo(Poll, Converter):
 
 	def _audio(self, service):
 		try:
-			audio = service.audioTracks()
+			from Components.HdsPisteLimbi import audioTracks
+			audio = audioTracks(service)
 			if audio is None:
 				return "", ""
 			numar, index = int(audio.getNumberOfTracks()), int(audio.getCurrentTrack())
@@ -32,7 +33,7 @@ class TrackInfo(Poll, Converter):
 			return "", ""
 
 	def _subtitrare(self, service):
-		# Lista/cache-ul serviciului poate exista si cu subtitrarile oprite.
+		# Service list/cache can exist even with subtitles turned off.
 		modul = sys.modules.get("Components.HdsPisteLimbi")
 		bara = modul.infobarActiv() if modul is not None else C._proprietar(None)
 		if bara is None:
@@ -49,7 +50,7 @@ class TrackInfo(Poll, Converter):
 			for rand in (lista or [])[:256]:
 				if isinstance(rand, (tuple, list)) and len(rand) >= 5 and C.same_sub(pista, rand):
 					return rand
-			# Fisierele de langa film pot fi pornite fara sa fie in lista motorului.
+			# Files next to the movie can be started without being in the engine list.
 			return pista if len(pista) >= 5 and int(pista[0]) == 2 else None
 		except (AttributeError, TypeError, ValueError, RuntimeError):
 			return None

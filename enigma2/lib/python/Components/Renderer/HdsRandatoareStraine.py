@@ -2,11 +2,11 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsRandatoareStraine.py: randatoarele cerute de temele externe, pe care imaginea nu le are, cu numele din XML. Nu sunt fisiere proprii in
-# Components/Renderer, ca un pachet de tema care aduce un fisier cu acelasi nume sa se instaleze fara conflict si sa ramana al lui
-# (Components/HdsTemaExterna.py le arata importului numai cand nu exista fisierul). Modulul se incarca numai cand un ecran din tema cere
-# unul dintre ele. Din 11.11.2026 numele fara fisier se vad la import si sub tema HD Satelit (Components/Converter/__init__.py), pentru
-# pluginurile cu skin in cod; tot atunci: Cover, AudioIcon, SingleEpgList, AnalogClockLCD, RatingIconLabel.
+# HdsRandatoareStraine.py: renderers required by external themes, which the image does not have, with the names from XML. They are not own files in
+# Components/Renderer, so that a theme package that brings a file with the same name can install without conflict and remain its own
+# (Components/HdsTemaExterna.py shows them to the import only when the file does not exist). The module loads only when a screen in the theme
+# requests one of them. Since 11.11.2026, names without a file are visible at import and under the HD Satelit theme (Components/Converter/__init__.py),
+# for plugins with skin in code; also then: Cover, AudioIcon, SingleEpgList, AnalogClockLCD, RatingIconLabel.
 import math
 import os
 import re
@@ -18,12 +18,13 @@ from Components.Renderer.Renderer import Renderer
 from Components.Renderer.Label import Label
 from Components.Renderer.Picon import Picon
 from Components.VariableText import VariableText
+from Components.ScrollLabel import ScrollLabel as _ScrollLabel
 
 MAX_EMISIUNI = 10
 
 
 class OAWeatherPixmap(Renderer):
-	"""Pictograma reala aleasa de convertorul meteo, reincarcata numai la schimbarea caii."""
+	"""Actual icon chosen by weather converter, reloaded only on path change."""
 	GUI_WIDGET = ePixmap
 
 	def __init__(self):
@@ -58,17 +59,17 @@ class OAWeatherPixmap(Renderer):
 
 
 class XWeatherPixmap(OAWeatherPixmap):
-	"""Pictograma meteo din acelasi convertor propriu."""
+	"""Weather icon from the same proprietary converter."""
 	pass
 
 
 class MSNWeatherPixmap(OAWeatherPixmap):
-	"""Pictograma sursei meteo istorice, cu acelasi ciclu GUI si aceeasi decodare proprie."""
+	"""Historical weather source icon, with same GUI cycle and same proprietary decoding."""
 	pass
 
 
 class NitroPiconUni(OAWeatherPixmap):
-	"""Pictograma codului meteo, din tema sau din serviciul propriu."""
+	"""Weather code icon, from theme or proprietary service."""
 	def __init__(self):
 		OAWeatherPixmap.__init__(self)
 		self._caleTema = ""
@@ -117,15 +118,48 @@ class _Eticheta(Renderer, VariableText):
 	def postWidgetCreate(self, instance):
 		VariableText.postWidgetCreate(self, instance)
 
-	# MI7 (15.11.2026), ca Label.connect (TSR): Renderer.connect cheama deja changed, deci textul se cerea de doua ori la
-	# legare. Legatura ca in Element.connect, fara cererea din mijloc; textul se cere o data, dupa legatura completa.
+	# MI7 (15.11.2026), like Label.connect (TSR): Renderer.connect already calls changed, so text was requested twice on
+	# link. Link like in Element.connect, without the middle request; text is requested once, after complete link.
 	# CBS1 (0.7.8): a first request that raises undoes the link, as in Label.connect (Renderer.connectSingleRequest).
 	def connect(self, source):
 		self.connectSingleRequest(source)
 
 
+class ScrollLabel(_ScrollLabel, Renderer):
+	"""Connect a console source to the same paged widget used by native screens."""
+
+	def __init__(self):
+		Renderer.__init__(self)
+		_ScrollLabel.__init__(self)
+		self._bottom = False
+
+	def applySkin(self, desktop, parent):
+		options = _atributeProprii(self, ("autoScroll", "step", "scrollbarRadius"))
+		self._bottom = options.get("autoScroll", "").lower() in ("on", "yes", "1", "true")
+		return _ScrollLabel.applySkin(self, desktop, parent)
+
+	def changed(self, what):
+		text = "" if what[0] == self.CHANGED_CLEAR else getattr(self.source, "text", "")
+		self.setText(text, showBottom=self._bottom)
+
+
+class zInfoEvents(_Eticheta):
+	"""Event details for the subtitle search panel."""
+
+	def changed(self, what):
+		event = None if what[0] == self.CHANGED_CLEAR else getattr(self.source, "event", None)
+		lines = []
+		if event is not None:
+			for field in ("getEventName", "getShortDescription", "getExtendedDescription"):
+				getter = getattr(event, field, None)
+				value = getter() if getter else ""
+				if value and value not in lines:
+					lines.append(value)
+		self.text = "\n".join(lines)
+
+
 class ChannelNumber(_Eticheta):
-	"""Numarul canalului redat, acelasi ca pe bara imaginii; nimic cand canalul nu are numar."""
+	"""Number of the played channel, same as on the image bar; nothing when the channel has no number."""
 
 	def changed(self, what):
 		if what[0] == self.CHANGED_SPECIFIC and what[1] not in _EV_CANAL:
@@ -155,7 +189,7 @@ def textMarime(latime, inaltime, progresiv=-1):
 
 
 class VideoSize(_Eticheta):
-	"""Marimea imaginii canalului redat ("1920x1080", cu "i" sau "p" cand decodorul o spune); nimic fara imagine."""
+	"""Size of the played channel image ("1920x1080", with "i" or "p" when decoder says so); nothing without image."""
 
 	def changed(self, what):
 		if what[0] == self.CHANGED_SPECIFIC and what[1] not in _EV_VIDEO:
@@ -177,7 +211,7 @@ class VideoSize(_Eticheta):
 
 
 def randuri(evenimente, n, spatii, eticheta=""):
-	"""Textul pentru [(inceput, titlu), ...] (fara emisiunea de acum): cel mult n randuri, cu eticheta deasupra."""
+	"""Text for [(start, title), ...] (excluding current show): at most n rows, with label above."""
 	rez = [eticheta] if eticheta else []
 	for inceput, titlu in evenimente[:n]:
 		if not titlu:
@@ -187,8 +221,8 @@ def randuri(evenimente, n, spatii, eticheta=""):
 
 
 class NextEpgInfo(_Eticheta):
-	"""Emisiunile urmatoare ale canalului ales intr-o lista, din ghid, cate una pe rand. NumberOfItems (cate), noLabel (fara randul
-	"Urmeaza"), numOfSpaces (spatii intre ora si titlu); timeColor se primeste si se lasa deoparte (eticheta are o singura culoare)."""
+	"""Upcoming shows of the selected channel in a list, from guide, one per row. NumberOfItems (how many), noLabel (without
+	"Next" row), numOfSpaces (spaces between time and title); timeColor is received and set aside (label has a single color)."""
 
 	def __init__(self):
 		_Eticheta.__init__(self)
@@ -222,7 +256,7 @@ class NextEpgInfo(_Eticheta):
 			ref = getattr(self.source, "service", None)
 			if ref is None or not hasattr(ref, "toString"):
 				return ""
-			# de acum, cel mult cate + 1 (prima e cea de acum)
+			# from now, at most count + 1 (first is the current one)
 			gasite = eEPGCache.getInstance().lookupEvent(["IBT", (ref.toString(), 0, -1, 24 * 60)]) or []
 			evenimente = [(b, t) for (_i, b, t) in gasite[1:self.cate + 1] if b]
 			eticheta = ""
@@ -242,7 +276,7 @@ class NextEvents(NextEpgInfo):
 
 
 class xtraNxtEvnt(_Eticheta):
-	"""Ora si titlul emisiunilor din ghidul serviciului ales de sursa."""
+	"""Time and title of shows from the guide of the selected service."""
 
 	def __init__(self):
 		_Eticheta.__init__(self)
@@ -324,11 +358,11 @@ class xtraNxtEvnt(_Eticheta):
 
 
 class qatNxtEvnt(xtraNxtEvnt):
-	"""Casetele cu ora si titlul emisiunii, selectate prin snglEvent/nxtEvents."""
+	"""Boxes with time and show title, selected via snglEvent/nxtEvents."""
 
 
 class VolumeText(_Eticheta):
-	"""Volumul de acum ca numar (0-100), in fereastra volumului; sursa e ceasul, deci se reciteste cat fereastra se vede."""
+	"""Current volume as number (0-100), in volume window; source is clock, so it re-reads while window is visible."""
 
 	def changed(self, what):
 		try:
@@ -343,11 +377,11 @@ class VVolumeText(VolumeText):
 
 
 class Volume2Text(VolumeText):
-	"""Volumul nativ actual, inclusiv zero, pentru sursa ceasului temei."""
+	"""Actual native volume, including zero, for theme clock source."""
 
 
 class AXBlueVolume(VolumeText):
-	"""Numarul volumului, cu sursa ceasului ceruta in XML."""
+	"""Volume number, with clock source requested in XML."""
 
 
 class AXBlueEmptyEpg(Label):
@@ -376,7 +410,7 @@ class AXBlueEmptyEpg(Label):
 
 
 class AXBlueNextEvents(NextEpgInfo):
-	"""Urmatoarele trei emisiuni din ghidul referintei primite prin convertor."""
+	"""Next three shows from the guide of the reference received via converter."""
 	def __init__(self):
 		NextEpgInfo.__init__(self)
 		self.cate = 3
@@ -404,13 +438,13 @@ class AXBluePrimeTime(_Eticheta):
 
 
 try:
-	# randatorul imaginii (Components/Renderer/RunningText.py: movetype, direction, steptime, startdelay ...); VRunningText,
-	# numele din alte teme, e acelasi randator
+	# image renderer (Components/Renderer/RunningText.py: movetype, direction, steptime, startdelay ...); VRunningText, name
+	# from other themes, is the same renderer
 	from Components.Renderer.RunningText import RunningText
 except ImportError:
 	class RunningText(Label):
-		"""Rezerva, numai daca randatorul imaginii lipseste: o eticheta pe un rand, textul care nu incape deruleaza singur din
-		eLabel. Atributul options se lasa deoparte."""
+		"""Reserve, only if image renderer is missing: a label on one row, text that doesn't fit scrolls automatically from
+		eLabel. options attribute is set aside."""
 
 		def applySkin(self, desktop, parent):
 			atribute = [(a, v) for (a, v) in (self.skinAttributes or []) if a != "options"]
@@ -421,23 +455,23 @@ except ImportError:
 
 
 class AXBlueRunningText(RunningText):
-	"""Derularea proprie a imaginii, cu optiunile publice din tema."""
+	"""Image's own scrolling, with public options from theme."""
 
 
 class NitroFHDRun(RunningText):
-	"""Textul derulant foloseste implementarea proprie completa a imaginii."""
+	"""Scrolling text uses the image's complete own implementation."""
 
 
 class NitroRoll(RunningText):
-	"""Derularea orizontala a textului sursei, cu aceeasi oprire cand este ascuns."""
+	"""Horizontal scrolling of source text, with same stop when hidden."""
 
 
 class NitroRoll(RunningText):
-	"""Derularea textului lung al serviciului, pe motorul propriu."""
+	"""Scrolling of long service text, on proprietary engine."""
 
 
 class MaggyRunningText(RunningText):
-	"""Derularea proprie, inclusiv verticala, cu suspendare si eliberarea timerului."""
+	"""Proprietary scrolling, including vertical, with suspension and timer release."""
 
 
 class VRunningText(RunningText):
@@ -449,16 +483,16 @@ class RegularLabel(Label):
 
 
 class Rectangle(Renderer):
-	"""Un dreptunghi plin, de culoarea din backgroundColor."""
+	"""A solid rectangle, with color from backgroundColor."""
 	GUI_WIDGET = eLabel
 
 
 class PiconBg(Picon):
-	"""Sigla canalului; alphatest si scale raman ale ei."""
+	"""Channel logo; alphatest and scale remain its own."""
 
 
 class CiModuleControl(_Eticheta):
-	"""Sloturile CI reale: scoatere, initializare, numele modulului si slot oprit."""
+	"""Actual CI slots: removal, initialization, module name and slot stopped."""
 
 	def __init__(self):
 		_Eticheta.__init__(self)
@@ -538,11 +572,11 @@ class CiModuleControl(_Eticheta):
 
 
 class NitroCI(CiModuleControl):
-	"""Starea CI din acelasi backend al imaginii, cu numele cerut de XML."""
+	"""CI status from the same image backend, with name requested by XML."""
 
 
 def _atributeProprii(randator, nume):
-	"""Scoate din skinAttributes atributele randatorului (dictionar nume -> valoare); restul ajung la widget."""
+	"""Remove renderer attributes from skinAttributes (name -> value dictionary); rest go to widget."""
 	proprii, rest = {}, []
 	for (a, v) in (randator.skinAttributes or []):
 		if a in nume:
@@ -562,8 +596,8 @@ def _culoare(text, implicit):
 
 
 class Cover(Renderer):
-	"""Coperta filmului redat sau ales: <fisier>.jpg/.png/.jpeg langa film, apoi imaginea cu numele dosarului, apoi folder.jpg; fara
-	coperta, elementul se ascunde. Imaginea se potriveste in caseta."""
+	"""Cover of played or selected movie: <file>.jpg/.png/.jpeg next to movie, then image with folder name, then folder.jpg;
+	without cover, element is hidden. Image fits in box."""
 	GUI_WIDGET = ePixmap
 	EXTENSII = (".jpg", ".png", ".jpeg")
 
@@ -639,8 +673,8 @@ class Cover(Renderer):
 
 
 class AudioIcon(Renderer):
-	"""Imaginea <text>.png (de pilda numele codecului de sunet dat de convertor) din dosarul path= (cale intreaga sau fata de tema
-	activa si de skin_default); fara imagine, elementul se ascunde."""
+	"""Image <text>.png (e.g., audio codec name given by converter) from path= folder (full path or relative to active
+	theme and skin_default); without image, element is hidden."""
 	GUI_WIDGET = ePixmap
 
 	def __init__(self):
@@ -691,7 +725,7 @@ class AudioIcon(Renderer):
 
 
 class SingleEpgList(_Eticheta):
-	"""Emisiunile de dupa cea de acum, pe canalul sursei: "HH:MM Titlu", cate un rand, cel mult maxEvents (implicit 4)."""
+	"""Shows after the current one, on source channel: "HH:MM Title", one row each, at most maxEvents (default 4)."""
 
 	def __init__(self):
 		_Eticheta.__init__(self)
@@ -722,8 +756,8 @@ class SingleEpgList(_Eticheta):
 
 
 class AnalogClockLCD(Renderer):
-	"""Un ac de ceas desenat (convertorul AnalogClock da "NN,hour/min/sec"): lungimea linesize, grosimea linewidth, centrul in
-	mijlocul casetei positionwidth x positionheight; culoarea fColor (sau hColor/mColor/sColor), fondul bColor."""
+	"""A drawn clock hand (AnalogClock converter gives "NN,hour/min/sec"): length linesize, thickness linewidth, center in
+	middle of box positionwidth x positionheight; color fColor (or hColor/mColor/sColor), background bColor."""
 	GUI_WIDGET = eCanvas
 
 	def __init__(self):
@@ -805,7 +839,7 @@ class AnalogClockLCD(Renderer):
 		try:
 			self.instance.drawLine(cx, cy, x, y, float(self.linewidth), culoare)
 		except Exception:
-			# punct cu punct, cand canvasul nu are drawLine
+			# point by point, when canvas does not have drawLine
 			pasi = max(1, int(self.linesize))
 			for k in range(pasi + 1):
 				self.instance.fillRect(eRect(int(cx + (x - cx) * k / pasi), int(cy + (y - cy) * k / pasi), self.linewidth, self.linewidth), culoare)
@@ -813,8 +847,8 @@ class AnalogClockLCD(Renderer):
 
 
 class RatingIconLabel(Renderer):
-	"""Varsta minima a emisiunii (textul sursei: "12", "FSK 16" sau "12;#00ff0000" cu culoarea data) pe un fond colorat dupa
-	colors="varsta:culoare,..."; caseta se lungeste spre extendDirection (right, left, none) cu sidesMargin; fara varsta, se ascunde."""
+	"""Minimum age of show (source text: "12", "FSK 16" or "12;#00ff0000" with given color) on a background colored by
+	colors="age:color,..."; box extends towards extendDirection (right, left, none) with sidesMargin; without age, it is hidden."""
 	GUI_WIDGET = eLabel
 
 	def __init__(self):
@@ -864,7 +898,7 @@ class RatingIconLabel(Renderer):
 			if not m:
 				return self._ascunde()
 			n = int(m.group())
-			# varstele din ghid (0-15) inseamna varsta + 3
+			# ages from guide (0-15) mean age + 3
 			if n <= 15:
 				n += 3
 			varsta = str(n)
@@ -885,9 +919,9 @@ class RatingIconLabel(Renderer):
 		self.instance.show()
 
 
-# ---------------------------------------------------------------- Bhclock (agentul TM, 12.11.2026)
+# ---------------------------------------------------------------- Bhclock (TM agent, 12.11.2026)
 
-# Bhclock este numele public al aceluiasi ac 0..59, desenat de implementarea proprie EGclock.
+# Bhclock is the public name of the same 0..59 hand, drawn by proprietary EGclock implementation.
 from Components.Renderer.EGclock import EGclock as _EGclock
 
 
@@ -896,7 +930,7 @@ class Bhclock(_EGclock):
 
 
 
-# ---------------------------------------------------------------- pozele emisiunilor din cache-ul local
+# ---------------------------------------------------------------- broadcast pictures from local cache
 class _PozaXtraEvent(Renderer):
 	GUI_WIDGET = ePixmap
 	FEL = "poster"
@@ -1012,7 +1046,7 @@ class xtraPoster(_PozaXtraEvent):
 
 
 class xtraLogo(_PozaXtraEvent):
-	"""Sigla emisiunii din cache-ul local, cu acelasi ciclu GUI ca afisele."""
+	"""Show logo from local cache, with same GUI cycle as posters."""
 	FEL = "logo"
 
 
@@ -1026,11 +1060,16 @@ class _AfisCautat(_PozaXtraEvent):
 			self._hds_afis_cerut = None
 		_PozaXtraEvent.changed(self, what)
 
+	def _faraGhid(self):
+		return None
+
 	def _date(self, nume):
 		from Components import HdsAfiseTema as A
 		cheie = A.descriere(self.source, self._index)
+		if cheie is None and not self._index:
+			cheie = self._faraGhid()
 		if cheie is None:
-			self._hds_afis_cerut = None
+			self._hds_media_cerut = self._hds_afis_cerut = None
 			return {}
 		date = _PozaXtraEvent._date(self, cheie[0])
 		if date is None or date.get("poze", {}).get("poster"):
@@ -1051,11 +1090,34 @@ class _AfisCautat(_PozaXtraEvent):
 
 
 class EGPoster(_AfisCautat):
-	"""Afis real din cache local sau din cautarea proprie Despre film."""
+	"""Real poster from local cache or own movie info search."""
+
+
+class EGPosterVod(_AfisCautat):
+	"""Use the player title when the current movie has no guide entry."""
+
+	def _faraGhid(self):
+		from enigma import iServiceInformation
+		try:
+			info = self.source.service.info()
+			try:
+				titlu = (info.getInfoString(iServiceInformation.sTagTitle) or "").strip()
+			except (AttributeError, TypeError, RuntimeError):
+				titlu = ""
+			if not titlu:
+				titlu = (info.getName() or "").strip()
+				titlu = re.sub(r"(?i)\.(mkv|mp4|avi|mov|m4v|webm|m2?ts|mpg|mpeg)$", "", titlu).strip()
+		except (AttributeError, TypeError, RuntimeError):
+			return None
+		# Never use a playback address or a file path as a search query.
+		if not titlu or re.search(r"[/\\]|%2[fF]|%3[aA]|[?&]\w+=", titlu):
+			return None
+		from Components import HdsDespreFilm
+		return titlu[:512], "", "", 0, 0, HdsDespreFilm.limbaMeniului()
 
 
 class PosterX(_AfisCautat):
-	"""Afisul emisiunii curente sau urmatoare, cu indexul nexts din XML."""
+	"""Poster of current or next program, using nexts index from XML."""
 	def applySkin(self, desktop, parent):
 		atribute = []
 		for a, v in self.skinAttributes or ():
@@ -1070,8 +1132,16 @@ class PosterX(_AfisCautat):
 		return _AfisCautat.applySkin(self, desktop, parent)
 
 
+class iPosterX(PosterX):
+	"""Use the selected guide event and the image's existing poster cache."""
+
+
+class MetrixHDXPicon(Picon):
+	"""Resolve the service reference supplied by the vertical guide."""
+
+
 class AglarePosterX(PosterX):
-	"""Contractul XML al afiselor, pe cautarea si cache-ul propriu al imaginii."""
+	"""XML poster contract, based on own search and image cache."""
 
 	def __init__(self):
 		PosterX.__init__(self)
@@ -1082,12 +1152,12 @@ class AglarePosterX(PosterX):
 
 	def applySkin(self, desktop, parent):
 		rezultat = PosterX.applySkin(self, desktop, parent)
-		# Instanta si indexul din XML exista acum, chiar daca datele au venit mai devreme.
+		# Instance and XML index now exist, even if data arrived earlier.
 		self.changed((self.CHANGED_DEFAULT,))
 		return rezultat
 
 	def changed(self, what):
-		# Invalideaza abonamentele inainte de tic, inclusiv in intervalul delayPic.
+		# Invalidate subscriptions before tick, including within delayPic interval.
 		self._hds_afis_cerut = self._hds_media_cerut = None
 		self._afisGol = what[0] == self.CHANGED_CLEAR
 		from Components import HdsAfiseTema as A
@@ -1114,7 +1184,7 @@ class AglarePosterX(PosterX):
 		PosterX.preWidgetRemove(self, instance)
 
 	def _incarca(self):
-		# Livrarea backendului poate reintra in consumator cand goleste coada.
+		# Backend delivery can re-enter consumer when clearing the queue.
 		if not getattr(self, "_afisVizibil", False) or self._afisGol or self._afisIncarca:
 			return
 		self._afisIncarca = True
@@ -1140,13 +1210,17 @@ class xtraBackdrop(_PozaXtraEvent):
 	FEL = "backdrop"
 
 
+class iBackdrop(xtraBackdrop):
+	"""Reuse the event artwork cache and its asynchronous updates."""
+
+
 def _poligonMedia(canvas, puncte, culoare):
 	if len(puncte) < 3:
 		return
 	if hasattr(canvas, "fillPolygon"):
 		canvas.fillPolygon(puncte, culoare)
 		return
-	# Canvas-ul vechi are numai fillRect; aceeasi forma, fara o biblioteca noua.
+	# Old canvas only has fillRect; same shape, without a new library.
 	for y in range(max(0, int(min(p[1] for p in puncte))), int(math.ceil(max(p[1] for p in puncte)))):
 		sectiuni = []
 		for p, q in zip(puncte, puncte[1:] + puncte[:1]):
@@ -1171,7 +1245,7 @@ def _taieMedia(puncte, x):
 
 
 def varstaMedia(info, event=None):
-	"""Textul clasificarii din fisa, altfel varsta DVB. Nu traduce PG/R in varste inventate."""
+	"""Classification text from metadata, otherwise DVB age. Do not translate PG/R into invented ages."""
 	valoare = next((v for k, v in info.items() if str(k).lower() == "rated"), None)
 	text = str(valoare or "").strip().upper()
 	m = re.fullmatch(r"(?:FSK[ _-]*)?(\d{1,2})\+?", text) or re.fullmatch(r"(?:PG-|TV-|NC-)(\d{1,2})", text)
@@ -1252,7 +1326,7 @@ class _InsignaMedia(_PozaXtraEvent):
 
 
 class qatRunningText(RunningText):
-	"""Derulare pe motorul propriu, cu pauze la revenire si intre pagini."""
+	"""Scrolling on own engine, with pauses on return and between pages."""
 	_DEFAULTS = dict(getattr(RunningText, "_DEFAULTS", {}), pause=0, oneshot=0, pagedelay=0, pagelength=0)
 
 	def _option(self, name, value):
@@ -1284,7 +1358,7 @@ class qatRunningText(RunningText):
 			self._schedule(max(self._options["steptime"], self._options["pause"] or self._options["startdelay"]))
 			return
 		if self._options["movetype"] == "running":
-			# La fiecare revenire textul se poate opri in pozitia de citire.
+			# On each return, text can stop at the reading position.
 			if self._passes and self._options["oneshot"] and self._qatHomePass != self._passes:
 				if (position - self._initial) * (self._position - self._initial) <= 0:
 					self._position = self._initial
@@ -1299,7 +1373,7 @@ class qatRunningText(RunningText):
 
 
 class xtraParental(_InsignaMedia):
-	"""Clasificarea reala din fisa sau din ghid, desenata nativ."""
+	"""Actual classification from metadata or guide, natively rendered."""
 
 
 class xtraStar(_InsignaMedia):
@@ -1307,4 +1381,4 @@ class xtraStar(_InsignaMedia):
 
 
 class xtraStar2(xtraStar):
-	"""Nota 0..10, inclusiv fractiunea de stea, fara un bitmap obligatoriu."""
+	"""Rating 0..10, including star fraction, without a mandatory bitmap."""

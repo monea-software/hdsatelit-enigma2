@@ -1,28 +1,28 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# HDSatelit 0.7.4: listele desenate dintr-un sablon XML, forma standardului OE-Alliance pe care o folosesc temele si
-# pluginurile scrise pentru el (documentatia pentru dezvoltatori: network/list-templates, advanced/template-reference):
+# HDSatelit 0.7.4: lists drawn from an XML template, the OE-Alliance standard form used by themes and
+# plugins written for it (developer documentation: network/list-templates, advanced/template-reference):
 #
-#   <widget source="list" render="Listbox" position="..." size="...">
-#     <template name="Default" fonts="Regular;24,Regular;18" itemHeight="50">      (sau acelasi lucru in <templates>)
-#       <mode name="default" itemWidth="..." itemHeight="...">                      (fara <mode>: copiii sunt modul "default")
-#         <text index="Name" position="0,0" size="400,50" font="0" verticalAlignment="center" />
-#         <pixmap index="Image" position="..." size="..." alpha="blend" scale="centerScaled" />
-#         <rectangle position="..." size="..." backgroundColor="..." />
-#         <progress index="Progress" position="..." size="..." />
-#       </mode>
-#       <rowtemplate> ... </rowtemplate>                                            (randul isi alege forma dupa row[0])
+#   <widget source="list" render="Listbox" position="..."
+#     size="..."> <template name="Default" fonts="Regular;24,Regular;18" itemHeight="50"> (or the same in
+#       <templates>) <mode name="default" itemWidth="..." itemHeight="..."> (without <mode>: children are "default"
+#         mode) <text index="Name" position="0,0" size="400,50" font="0" verticalAlignment="center"
+#         /> <pixmap index="Image" position="..." size="..." alpha="blend" scale="centerScaled"
+#         /> <rectangle position="..." size="..." backgroundColor="..."
+#         /> <progress index="Progress" position="..."
+#       size="..."
+#       /> </mode> <rowtemplate> ... </rowtemplate> (row chooses form by row[0])
 #     </template>
 #   </widget>
 #
-# skin.py leaga singur convertorul (nu se scrie <convert type="XmlMultiContent">: argumentul e intern, un dict).
-# Sablonul se alege dupa List.template (implicit "Default"), modul dupa List.style (implicit "default"). Un index e un
-# numar (coloana randului) sau un nume din List.indexNames; o culoare "+Camp" se citeste din rand.
-# Iese aceeasi lista de tupluri pe care o desena si TemplatedMultiContent (eListboxPythonMultiContent: TEXT, PIXMAP*,
-# PROGRESS); dreptunghiul e un text gol cu fundal si chenar. Colturile rotunjite si degradeurile din sablon nu se
-# deseneaza inca (se primesc si se lasa deoparte). Ecranele si temele HD Satelit nu folosesc forma asta: fara <template>
-# in widget nimic nu se schimba.
+# skin.py binds the converter itself (do not write <convert type="XmlMultiContent">: the argument is internal, a
+# dict). The template is chosen by List.template (default "Default"), mode by List.style (default "default"). An index is
+# a number (row column) or a name from List.indexNames; a "+Field" color is read from the row. The
+# same list of tuples that TemplatedMultiContent used to draw comes out (eListboxPythonMultiContent: TEXT, PIXMAP*,
+# PROGRESS); the rectangle is an empty text with background and border. Rounded corners and gradients from the template
+# are not yet drawn (they are received and set aside). HD Satelit screens and themes do not use this form: without <template>
+# in widget nothing changes.
 import enigma
 from enigma import eListboxPythonMultiContent, gFont, RT_HALIGN_LEFT, RT_HALIGN_CENTER, RT_HALIGN_RIGHT, \
 	RT_VALIGN_TOP, RT_VALIGN_CENTER, RT_VALIGN_BOTTOM, RT_WRAP
@@ -46,8 +46,8 @@ _POZ_V = {"top": 0, "center": BT_VALIGN_CENTER, "middle": BT_VALIGN_CENTER, "bot
 
 
 def steaguriPoza(valoare):
-	"""scale= al unei poze din sablon -> steagurile poze din rand (BT_*): none/0, scale/1, keepAspect, centerScaled,
-	leftTop.. rightBottom (scalate, proportii pastrate), scaleXxx (aceleasi, numele vechi), moveXxx (nescalate, mutate)"""
+	"""scale= of a template image -> row image flags (BT_*): none/0, scale/1, keepAspect, centerScaled,
+	leftTop.. rightBottom (scaled, aspect preserved), scaleXxx (same, old names), moveXxx (unscaled, moved)."""
 	v = (valoare or "").strip()
 	if v in ("", "0", "none", "off"):
 		return 0
@@ -72,8 +72,8 @@ def steaguriPoza(valoare):
 
 
 def coordonata(text, parinte, scara=None):
-	"""o coordonata din sablon, fata de cutia randului sau a panoului (parinte, in pixeli deja scalati): un numar (scalat
-	cu scara (numarator, numitor)), center/c, e, e-N, c+N, N%; altceva -> 0"""
+	"""A template coordinate, relative to the row or panel box (parent, in already scaled pixels): a number (scaled by scale
+	(numerator, denominator)), center/c, e, e-N, c+N, N%; otherwise -> 0."""
 	t = (text or "0").strip()
 	def scaleaza(n):
 		return (2 * n * scara[0] + scara[1]) // (2 * scara[1]) if scara else n
@@ -108,8 +108,8 @@ def _pereche(text, implicit=("0", "0")):
 
 
 def umpleRand(tupluri, rand):
-	"""tuplurile unui sablon (indexurile = coloanele randului) -> intrarea listei fara sablon C++ ([None, tuplu, ...]): textele,
-	pozele, procentele si culorile "+Camp" citite din rand; o poza sau un procent lipsa nu se deseneaza"""
+	"""Template tuples (indexes = row columns) -> list entry without C++ template ([None, tuple, ...]): texts, images,
+	percentages, and "+Field" colors read from the row; a missing image or percentage is not drawn."""
 	def valoare(v):
 		if isinstance(v, int) and 0 <= v < len(rand):
 			return rand[v]
@@ -144,7 +144,7 @@ def umpleRand(tupluri, rand):
 
 
 class XmlMultiContent(StringList):
-	"""Lista de randuri (tupluri) a unei surse List, desenata dupa <template> din widget (vezi capul fisierului)."""
+	"""List of rows (tuples) of a List source, drawn according to <template> in the widget (see file header)."""
 
 	def __init__(self, args):
 		StringList.__init__(self, "")
@@ -168,7 +168,7 @@ class XmlMultiContent(StringList):
 		self.functieRand = False
 		self.dreptunghiPrimPlan = False
 
-	# --- scara temei (resolution= al ecranului) ---
+	# --- skin scale (screen resolution=) ---
 	def _sx(self):
 		return self.scara.sx if self.scara is not None and self.scara.scaleaza else None
 
@@ -192,9 +192,9 @@ class XmlMultiContent(StringList):
 				pass
 		return parseFont(text, ((1, 1), (1, 1)))
 
-	# --- citirea sablonului ---
+	# --- template reading ---
 	def _alegeSablon(self, nume):
-		"""elementul <template> cu numele cerut; fara el, "Default", apoi primul"""
+		"""<template> element with the requested name; without it, "Default", then the first one."""
 		if self.dom is None:
 			return None
 		toate = self.dom.findall("template")
@@ -207,7 +207,7 @@ class XmlMultiContent(StringList):
 		return toate[0] if toate else None
 
 	def _index(self, valoare):
-		"""index= -> numarul coloanei (int) sau None"""
+		"""index= -> column number (int) or None."""
 		if valoare is None:
 			return None
 		v = valoare.strip()
@@ -220,7 +220,7 @@ class XmlMultiContent(StringList):
 		return n
 
 	def _culoare(self, valoare):
-		"""o culoare din sablon -> argb (int) sau culoarea coloanei din rand (0xff000000 | index); None fara culoare"""
+		"""a template color -> argb (int) or row column color (0xff000000 | index); None if no color."""
 		if valoare is None or valoare == "":
 			return None
 		v = valoare.strip()
@@ -238,7 +238,7 @@ class XmlMultiContent(StringList):
 		except Exception as e:
 			print("[XmlMultiContent] culoarea %r: %s" % (v, e))
 			return None
-		# o culoare cu alfa ff s-ar citi ca index de coloana; ca in standard, alfa devine fe
+		# a color with alpha ff would be read as a column index; as in the standard, alpha becomes fe.
 		return argb - 0x1000000 if argb >> 24 == 0xff else argb
 
 	def _poza(self, cale):
@@ -251,7 +251,7 @@ class XmlMultiContent(StringList):
 			return None
 
 	def _cutie(self, element, x0, y0, w, h):
-		"""(x, y, latime, inaltime) ale unui element din sablon, fata de cutia parintelui (x0, y0, w, h)"""
+		"""(x, y, width, height) of a template element, relative to the parent box (x0, y0, w, h)."""
 		poz = element.get("position", "0,0")
 		if poz == "fill":
 			return x0, y0, w, h
@@ -285,7 +285,7 @@ class XmlMultiContent(StringList):
 		return tuple(self._ori(x, sf) for x in v)
 
 	def _elemente(self, parinte, x0, y0, w, h, rez):
-		"""copiii unui mod / rand / panou -> rez: lista de (tip, atribute citite); panourile se desfac"""
+		"""children of a mode / row / panel -> res: list of (type, read attributes); panels are expanded."""
 		cursorStanga, cursorDreapta = x0, x0 + w
 		orizontal = parinte.get("layout") == "horizontal"
 		try:
@@ -301,7 +301,7 @@ class XmlMultiContent(StringList):
 				continue
 			pozitie = (el.get("position") or "").split(",")
 			if orizontal and pozitie[0].strip() in ("left", "right"):
-				# panou orizontal: left/right iau loc de la stanga / dreapta; "e" in latime = locul ramas
+				# horizontal panel: left/right take space from left / right; "e" in width = remaining space.
 				ramas = max(0, cursorDreapta - cursorStanga)
 				pw, ph = _pereche(el.get("size"), ("0", "e"))
 				lat = coordonata(pw, ramas, self._sx())
@@ -322,7 +322,7 @@ class XmlMultiContent(StringList):
 			rez.append((tag, el, cutie))
 
 	def _conditie(self, el):
-		"""conditional= al unui element din sablon (cod al temei, ca in standard): fals sau gresit -> elementul nu se deseneaza"""
+		"""conditional= of a template element (skin code, as in standard): false or wrong -> element is not drawn."""
 		c = el.get("conditional")
 		if not c:
 			return True
@@ -334,7 +334,7 @@ class XmlMultiContent(StringList):
 			return False
 
 	def _tupluri(self, elemente):
-		"""(tag, element, cutie) -> tuplurile listei; indexurile raman numere (C++ le citeste din rand)"""
+		"""(tag, element, box) -> list tuples; indexes remain numbers (C++ reads them from the row)."""
 		rez = []
 		for tag, el, (x, y, w, h) in elemente:
 			fundal = self._culoare(el.get("backgroundColor"))
@@ -358,7 +358,7 @@ class XmlMultiContent(StringList):
 				except ValueError:
 					font = 0
 				if fundal is not None or fundalSel is not None or chenar:
-					# fundalul si chenarul acopera cutia intreaga, textul sta in cutia micsorata cu padding
+					# background and border cover the entire box, text stays in the box reduced by padding.
 					if st or su or dr or jo:
 						rez.append((eListboxPythonMultiContent.TYPE_TEXT, x, y, w, h, 0, RT_HALIGN_LEFT, "", None, None,
 							fundal, fundalSel, chenar, culoareChenar))
@@ -379,7 +379,7 @@ class XmlMultiContent(StringList):
 					steaguriPoza(el.get("scale"))))
 			elif tag == "rectangle":
 				if self.dreptunghiPrimPlan:
-					# lista de canale (template-reference): dreptunghiul se umple cu foregroundColor
+					# channel list (template-reference): rectangle is filled with foregroundColor.
 					fundal = self._culoare(el.get("foregroundColor")) if el.get("foregroundColor") else fundal
 					fundalSel = self._culoare(el.get("foregroundColorSelected")) if el.get("foregroundColorSelected") else fundalSel
 				rez.append((eListboxPythonMultiContent.TYPE_TEXT, x, y, w, h, 0, RT_HALIGN_LEFT, "", None, None,
@@ -394,7 +394,7 @@ class XmlMultiContent(StringList):
 		return rez
 
 	def citesteSablon(self, nume):
-		"""citeste <template> cu numele dat: fonturile, modurile ((latime, inaltime), tupluri) si randurile cu forma lor"""
+		"""reads <template> with the given name: fonts, modes ((width, height), tuples) and rows with their form."""
 		self.template = {"fonts": [], "modes": {}}
 		self.formeRand = None
 		sablon = self._alegeSablon(nume)
@@ -432,7 +432,7 @@ class XmlMultiContent(StringList):
 			self.template["rowTemplates"] = forme
 			self.template["rowSize"] = (latS, inaS)
 
-	# --- randurile cu forma lor (rowtemplate): fara sablon in C++, fiecare rand se face aici ---
+	# --- rows with their form (rowtemplate): without C++ template, each row is made here ---
 	def _rand(self, *rand):
 		forme = self.formeRand or [[]]
 		try:
@@ -443,7 +443,7 @@ class XmlMultiContent(StringList):
 			alegere = len(forme) - 1
 		return umpleRand(forme[alegere], rand)
 
-	# --- legatura cu sursa si cu lista ---
+	# --- link with source and list ---
 	def _randuri(self):
 		lista = self.source.list if self.source is not None else []
 		if all(isinstance(x, tuple) for x in lista):
@@ -466,7 +466,7 @@ class XmlMultiContent(StringList):
 			except Exception:
 				pass
 			if self.formeRand:
-				# forma randului se alege la desen (C++ cheama _rand pentru randurile vazute); fara sablon C++
+				# row form is chosen at draw time (C++ calls _row for visible rows); no C++ template.
 				self.content.setBuildFunc(self._rand)
 				self.functieRand = True
 				lat, ina = self.template["rowSize"]

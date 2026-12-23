@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Codul QR propriu pe canvas nativ, comun componentelor GUI si randatoarelor."""
+"""Native QR code on canvas, shared by GUI components and renderers."""
 from enigma import eCanvas, eRect, eSize, gRGB
 from Components.GUIComponent import GUIComponent
 from Components import HdsQr as Q

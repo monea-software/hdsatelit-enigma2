@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Identificator aleator pentru cota, fara cont, serie sau date ale listei IPTV."""
+"""Random identifier for quota, without account, serial, or IPTV list data."""
 import os
 import re
 import secrets
@@ -31,14 +31,14 @@ def _identificator(cale):
     try:
         fd=os.open(cale,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
     except FileExistsError:
-        # Un fisier existent stricat nu este schimbat dintr-o cerere de retea.
+        # An existing corrupted file is not changed by a network request.
         raise ValueError('identificator-traducere')
     with os.fdopen(fd,'w',encoding='ascii') as f:
         f.write(value+'\n');f.flush();os.fsync(f.fileno())
     return value
 
 
-# Ultima observatie a clientului, numai RAM. Nu activeaza serviciul sau rezervele.
+# Last client observation, RAM only. Does not activate the service or reserves.
 _stare_lock = threading.Lock()
 _stare = {"stare": "necunoscut", "cod": None, "fel": None}
 
@@ -48,6 +48,10 @@ def observa(cod=None, fel=None):
         _stare.update(stare="disponibil" if cod == 200 and not fel else "indisponibil", cod=cod, fel=fel)
 
 
-def stare():
+def stare(rezerva_oprita=False):
+    """Report a disabled legacy reserve without recording a synthetic HTTP response."""
     with _stare_lock:
-        return dict(_stare)
+        rezultat = dict(_stare)
+    if rezerva_oprita and rezultat["stare"] == "necunoscut":
+        rezultat["stare"] = "indisponibil"
+    return rezultat

@@ -21,7 +21,10 @@ PV = "0.1.0"
 # r10 (BTS1212N, AS546): randul "pornire dupa oprire brusca" si fara jurnalul sistemului (messages gol), daca interfata
 #     a scris inainte (proba: teste/test_rjf1212a_pornire_jurnal.py test_fara_messages_tot_se_noteaza)
 #     r10: NEU1212A, unirea 0.8.1 a celor doua r9 (BTS1212I si BTS1212N), ca pachetul sa urce pe receptoarele cu r9.
-PR = "r10"
+# r11: FLH2112A, the text of the kept sample says how old it can be (the watchdog writes it every 15 minutes, not 60 s)
+# r12 had /etc/modprobe.d/hds-r8188eu.conf, which enigma2-hdsatelit already writes with the same option and one more (build/root.mk of the
+# image): two packages with one file, so opkg stopped do_rootfs (canary, 22.12.2026). r13: without it; the option stays in the image.
+PR = "r13"
 
 SRC_URI = "file://hds-jurnal file://hds-wifi-jurnal file://hds-rtl8188fu.conf"
 S = "${UNPACKDIR}"

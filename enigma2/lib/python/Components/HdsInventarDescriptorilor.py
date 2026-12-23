@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Inventar proc limitat, fara deschiderea tintelor si fara procese externe.
+"""Limited proc inventory, without opening targets and without external processes.
 
-Numarul enumerat si clasele esantionate au acoperiri distincte. Un descriptor
-poate disparea sau fi refolosit intre apeluri; diferentele nu atribuie proprietari.
+The enumerated number and sampled classes have distinct coverage. A descriptor
+may disappear or be reused between calls; differences do not assign owners.
 """
 import errno
 import json
@@ -38,7 +38,7 @@ def _citeste(cale, maxim):
 
 def _identitate(baza, pid):
 	text = _citeste(os.path.join(baza, "stat"), 4096)
-	# comm poate contine spatii si paranteze. Campul 22 este al 20-lea dupa comm.
+	# comm may contain spaces and parentheses. Field 22 is the 20th after comm.
 	inceput, sfarsit = text.find("("), text.rfind(")")
 	if int(text[:inceput].strip()) != pid or sfarsit <= inceput:
 		raise ValueError("PID invalid")
@@ -63,12 +63,12 @@ def _tip(tinta):
 		return tinta if tinta in ("anon_inode:[eventfd]", "anon_inode:[eventpoll]",
 			"anon_inode:inotify", "anon_inode:[timerfd]", "anon_inode:[signalfd]") else "anon_inode"
 	if tinta.startswith("/"):
-		return "path"  # Fara stat/open: poate fi fisier, dispozitiv, director sau fisier sters.
+		return "path"  # No stat/open: can be a file, device, directory, or deleted file.
 	return "other"
 
 
 def esantion(proc="/proc", pid=None, masca=None, stop=None, buget=BUGET_S):
-	"""Numai pe worker. Buget verificat intre syscalluri, nu intrerupe un syscall blocat."""
+	"""Only on worker. Budget checked between syscalls, does not interrupt a blocked syscall."""
 	pid = os.getpid() if pid is None else int(pid)
 	baza = os.path.join(proc, str(pid))
 	inceput = time.monotonic()
@@ -105,7 +105,7 @@ def esantion(proc="/proc", pid=None, masca=None, stop=None, buget=BUGET_S):
 			else:
 				r["enumeration_complete"] = True
 		r["count"] = len(nume)
-		# Ordinea stabila face comparabile aceleasi FD; cele noi de sus sunt incluse.
+		# Stable order makes the same FDs comparable; new ones from the top are included.
 		nume.sort(key=int)
 		selectate = nume if len(nume) <= MAX_TINTE else nume[:MAX_TINTE // 2] + nume[-MAX_TINTE // 2:]
 		for fd in selectate:
@@ -113,7 +113,7 @@ def esantion(proc="/proc", pid=None, masca=None, stop=None, buget=BUGET_S):
 			try:
 				tinta = os.readlink(os.path.join(baza, "fd", fd))
 				tip = _tip(tinta)
-				# Masca inainte de plafon si de memorare, niciun fragment de secret trunchiat.
+				# Mask before ceiling and memory, no truncated secret fragment.
 				curat = masca(tinta) if masca is not None else None
 				if curat is None:
 					raise ValueError("masca lipsa")
@@ -141,7 +141,7 @@ def esantion(proc="/proc", pid=None, masca=None, stop=None, buget=BUGET_S):
 		r["state"] = ("cancelled" if isinstance(e, InterruptedError) else
 			"timeout" if isinstance(e, TimeoutError) else
 			"emfile" if getattr(e, "errno", None) in (errno.EMFILE, errno.ENFILE) else "unavailable")
-		# Nicio identitate neverificata nu furnizeaza tinte sau diferente.
+		# No unverified identity provides targets or differences.
 		r.update(targets={}, types={}, sampled=0, types_complete=False)
 	r["duration_ms"] = round((time.monotonic() - inceput) * 1000, 3)
 	return r
@@ -162,35 +162,77 @@ def diferenta(vechi, nou):
 	return r
 
 
+def _tipuriLaLimita():
+	"""Sample slots without opening a directory, importing modules or retaining paths."""
+	tipuri = {}
+	try:
+		limita = os.sysconf("SC_OPEN_MAX")
+	except (AttributeError, OSError, ValueError):
+		return {}
+	n = min(limita, MAX_TINTE)
+	pana = time.monotonic() + BUGET_S
+	for i in range(n):
+		if time.monotonic() >= pana:
+			break
+		try:
+			tip = _tip(os.readlink("/proc/self/fd/%d" % (i * limita // n)))
+		except OSError:
+			continue
+		tipuri[tip] = tipuri.get(tip, 0) + 1
+	return tipuri
+
+
 class Inventar(object):
-	"""Un worker fara coada; apelantul nu asteapta I/O si nu deschide fisiere."""
+	"""A worker without a queue; the caller does not wait for I/O and does not open files."""
 	def __init__(self):
 		self.lacat = threading.Lock()
 		self.activ = False
 		self.urmator = 0.0
 		self.ultim = None
 		self.stare = {"state": "not_sampled"}
+		self.presiune = None
 		self.generatie = 0
 
 	def eroare(self, e, operatie, jurnal):
-		if getattr(e, "errno", None) not in (errno.EMFILE, errno.ENFILE):
-			return
+		if getattr(e, "errno", None) in (errno.EMFILE, errno.ENFILE):
+			self._laLimita(e.errno, operatie, jurnal)
+
+	def _laLimita(self, cod, operatie, jurnal, faza=None):
 		with self.lacat:
-			anunta = self.stare.get("state") != "emfile"
+			acum = time.monotonic()
+			anunta = self.stare.get("state") != "emfile" or acum >= self.urmator
 			self.generatie += 1
-			self.urmator = time.monotonic() + RACIRE_S
-			self.stare = dict(state="emfile", utc=_utc(), operation=operatie, errno=e.errno,
+			self.urmator = acum + RACIRE_S
+			self.stare = dict(state="emfile", utc=_utc(), pid=os.getpid(), operation=operatie, errno=cod,
 				cached_utc=self.ultim.get("utc") if self.ultim else None)
 			r = dict(self.stare)
+			if faza:
+				r["phase"] = faza
+			if self.ultim:
+				r.update(cached_identity=self.ultim.get("identity"), cached_count=self.ultim.get("count"),
+					cached_limits=self.ultim.get("limits"))
 		if anunta:
+			# The network or command worker can still read proc links at EMFILE.
+			r["sampled_types"] = _tipuriLaLimita()
+			with self.lacat:
+				self.presiune = r
 			self._scrie(jurnal, r)
 
 	@staticmethod
 	def _scrie(jurnal, r):
 		try:
-			jurnal("FD " + json.dumps(r, ensure_ascii=True, sort_keys=True))
+			text = json.dumps(r, ensure_ascii=True, sort_keys=True)
+			# hds-interfata.log drops whole lines above 16 KiB. Keep the full
+			# masked sample in memory for info, but always log a usable summary.
+			if len(text) > 15000:
+				rezumat = dict(r, targets_omitted=True)
+				rezumat.pop("targets", None)
+				rezumat["delta"] = {k: v for k, v in r.get("delta", {}).items()
+					if k not in ("added", "removed", "changed")}
+				text = json.dumps(rezumat, ensure_ascii=True, sort_keys=True)
+			jurnal("FD " + text)
 		except Exception:
-			pass  # Calea existenta stdout poate fi inchisa; nu deschidem alta.
+			pass  # The existing stdout path may be closed; we do not open another.
 
 	def cere(self, operatie, faza, masca, jurnal, stop=None, proc="/proc", pid=None):
 		with self.lacat:
@@ -203,16 +245,17 @@ class Inventar(object):
 		def lucru():
 			try:
 				r = esantion(proc, pid, masca, stop)
+				if r["state"] == "emfile":
+					self._laLimita(r["errno"], operatie, jurnal, faza)
+					return
 				r.update(operation=operatie, phase=faza)
 				with self.lacat:
 					r["delta"] = diferenta(self.ultim, r)
 					if r["state"] == "ok":
 						self.ultim = r
-					# Nu sterge un EMFILE mai recent aparut in alt fir.
+					# Do not delete an EMFILE that appeared more recently in another thread.
 					if self.generatie == generatie:
 						self.stare = {k: r[k] for k in ("state", "utc", "pid")}
-					if r["state"] == "emfile":
-						self.urmator = time.monotonic() + RACIRE_S
 				self._scrie(jurnal, r)
 			except Exception as e:
 				with self.lacat:
@@ -232,5 +275,6 @@ class Inventar(object):
 
 	def raport(self):
 		with self.lacat:
-			# Referintele publicate sunt imutabile dupa incheierea esantionului.
-			return {"current": dict(self.stare), "worker_active": self.activ, "last_sample": self.ultim}
+			# Published references are immutable after the sample ends.
+			return {"current": dict(self.stare), "worker_active": self.activ, "last_sample": self.ultim,
+				"last_pressure": self.presiune}

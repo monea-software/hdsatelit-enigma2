@@ -4,7 +4,7 @@ SRCREV = "6489889ce5631364ad2f17d391e1a3ad969619f2"
 PV = "3.17.4"
 PKGV = "${PV}"
 SRC_URI += "file://wireguard-dns-header.patch file://hds-resolvconf-initialise"
-PR = "r5.hds2"
+PR = "r5.hds4"
 inherit update-rc.d
 INITSCRIPT_NAME = "hds-resolvconf"
 INITSCRIPT_PARAMS = "start 38 S ."

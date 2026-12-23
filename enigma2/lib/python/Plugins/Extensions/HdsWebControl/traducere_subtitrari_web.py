@@ -2,139 +2,144 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# traducere_subtitrari_web.py: „Traducerea subtitrărilor” in interfata web (HdsWebControl), perechea ecranului de pe
-# televizor (Screens/HdsTraducereSubtitrari.py) pentru traducerea automata a subtitrarilor text (teletext, fisiere si
-# textul citit din subtitrarile DVB). Tot aici, ca pe televizor: „Tradu bara de jos” (bara: titlurile emisiunii de acum
-# si urmatoare de pe bara de jos, cu traducerea pornita), „Tradu EPG” (epg) si contorul ghidului, din
-# Components/HdsTraducereEpg.py (starea are bara, bara_activ si traducere_pornita); "Tradu teletextul" (teletext),
-# "Teletextul tradus" (teletext_mod), "Tradu HbbTV" (hbbtv) si contorul lor, din Components/HdsTraducereTexte.py
-# (starea "texte_tradus"; zero cu ce=texte).
+# traducere_subtitrari_web.py: "Subtitle translation" in the web interface (HdsWebControl), the pair of the TV
+# screen (Screens/HdsTraducereSubtitrari.py) for automatic translation of text subtitles (teletext, files, and text
+# read from DVB subtitles). Also here, as on TV: "Translate bottom bar" (bar: titles of current and next show on the
+# bottom bar, with translation on), "Translate EPG" (epg) and guide counter, from Components/HdsTraducereEpg.py
+# (status has bar, bara_activ and traducere_pornita); "Translate teletext", "Translated teletext"
+# (teletext_mod), "Translate HbbTV" (hbbtv) and their counter, from Components/HdsTraducereTexte.py (status
+# "texte_tradus"; zero with what=texts).
 #
-# O SINGURA LOGICA: setarile (config.hds_traducere), serviciile, cheile, proba, contorul, instructiunile si textul de
-# confidentialitate vin din Components/HdsTraducereSubtitrari.py, exact ce foloseste ecranul. Notificarile puse de
-# modul pe setari leaga singure nucleul (eSubtitleWidget) la orice schimbare salvata de aici.
+# SINGLE LOGIC: settings (config.hds_traducere), services, keys, test, counter, instructions, and privacy text come
+# from Components/HdsTraducereSubtitrari.py, exactly what the screen uses. Notifications placed by the module
+# on settings link the core (eSubtitleWidget) by themselves to any change saved from here.
 #
-# CHEILE: se pot numai scrie si sterge. Raspunsurile spun doar daca un serviciu are cheie (chei().stare()), niciodata
-# cheia; cheia se primeste NUMAI din corpul unei cereri POST: scrisa in adresa (care ramane in istoricul browserului
-# si in jurnale) e refuzata si nu se salveaza. Twisted amesteca in request.args argumentele din adresa cu cele din
-# corp, deci adresa se citeste separat, din request.uri. Cheia unui server (LibreTranslate, compatibil OpenAI, adresa
-# proprie) se leaga de adresa salvata atunci si pleaca numai spre ea (T.cheiePentru): o adresa schimbata de aici
-# spre alt server nu primeste cheia veche. Cat timp fisierul cheilor a fost pus deoparte la pornire (nu se mai putea
-# citi pe acest receptor), starea are chei_din_nou (T.textCheiDinNou), aratat langa cheie, ca pe televizor.
+# KEYS: can only be written and deleted. Responses only say if a service has a key (chei().stare()), never the key; the
+# key is received ONLY from a POST request body: written in the address (which remains in browser history and logs) it
+# is rejected and not saved. Twisted mixes arguments from the address with those from the body in request.args, so
+# the address is read separately from request.uri. A server's key (LibreTranslate, compatible OpenAI, own address) is
+# linked to the address saved then and leaves only towards it (T.cheiePentru): an address changed from here to
+# another server does not receive the old key. As long as the key file was set aside at startup (could no longer be
+# read on this receiver), the status has chei_din_nou (T.textCheiDinNou), shown next to the key, as on TV.
 #
-# Rute (toate prin poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat;
-# ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/translation-subtitles              valorile, alegerile, ce cere fiecare serviciu, care serviciu are cheie,
-#                                               ce lipseste, confidentialitatea, instructiunile tuturor serviciilor si
-#                                               starea traducatorului (contorul, proba, pauza)
-#   POST /api/translation-subtitles-set      oricare dintre valori (si rezerve=cod,cod in ordine); o valoare rea
-#                                               refuza tot (nimic schimbat); principal=<cod> singur: „Fă-l principal”
-#   POST /api/translation-subtitles-key        corpul: serviciu=<cod>&cheie=<cheia> (cheie goala = stearsa); la
-#                                               serviciu=propriu cheia e valoarea antetului adresei proprii
-#   POST /api/translation-subtitles-test        porneste „Probează traducerea”; rezultatul vine in starea din GET
-#   POST /api/translation-subtitles-zero         contorul pus la zero
-#   GET  /translation-subtitles                  pagina
+# Routes (all via common gateway HdsJsonResource: local network, then ?token= or associated browser cookie;
+# changes require cookie, POST, same origin, and panel CSRF header): GET
+#   /api/translation-subtitles values, choices, what each service requires, which service has a key, what is
+#                                               missing, privacy, instructions for all services, and translator
+#                                               status (counter, test, pause) POST
+#   /api/translation-subtitles-set any of the values (and reserves=code,code in order); a bad value
+#                                               rejects everything (nothing changed); principal=<code > alone:
+#   "Make main" POST /api/translation-subtitles-key body: service=<code >&key=<key> (empty key =
+#                                               deleted); for service=own the key is the value of the
+#   own address header POST /api/translation-subtitles-test starts "Test translation"; result comes in the
+#   status from GET POST /api/translation-subtitles-zero counter
+#   set to zero GET /translation-subtitles page
 #
-# SERVICIILE apar in ordinea din T.SERVICII (Azure primul, cel din fabrica), cu eticheta scurta (T.ETICHETE) sub
-# alegere; avertismentul platii automate (Google Cloud) se arata sub alegerea serviciului si inaintea pasilor din
-# instructiuni.
+# SERVICES appear in the order from T.SERVICES (Azure first, the factory one), with short label (T.LABELS) under the
+# choice; automatic payment warning (Google Cloud) is shown under the service choice and before the steps in the
+# instructions.
 #
-# ADRESA PROPRIE (propriu): randurile ei (adresa-sablon, metoda, corpul, felul corpului, numele antetului, felul
-# raspunsului, calea) se vad numai cand e aleasa; corpul si felul lui numai la POST, calea numai la raspuns JSON.
-# Valoarea antetului e campul parola al cheii (ruta cheii, serviciu=propriu). La salvare se refuza o adresa rea (schema,
-# nume si parola, spatii, locuri in numele serverului, http in afara casei, adresa receptorului insusi: T.clasaAdresa,
-# la fel si la adresele LibreTranslate / compatibil OpenAI, cu mesajul tradus din modul), un nume de antet sau o cale
-# rea, un corp prea lung sau cu caractere de control; lipsa lui {text} si corpul JSON stricat le spune „ce lipseste”
-# (campurile se salveaza pe rand, deci nu se pot cere toate deodata). Corpul se pastreaza pe un singur rand
+# OWN ADDRESS (own): its rows (template-address, method, body, body type, header name, response type, path)
+# are seen only when chosen; body and its type only at POST, path only at JSON response. Header value is the
+# password field of the key (key route, service=own). At save, a bad address is refused (scheme, username and password,
+# spaces, places in server name, http outside the house, receiver address itself: T.clasaAdresa, same for LibreTranslate
+# / compatible OpenAI addresses, with the message translated from the module), a bad header name or path, a body
+# too long or with control characters; missing {text} and broken JSON body tells them "what is missing" (fields
+# are saved one by one, so they cannot be requested all at once). Body is kept on a single line
 # (T.curataCorp).
-# SERVICIILE DE REZERVA: lista in ordine (config.hds_traducere.rezerve, T.rezerve / T.rezerveValide), cu Sus, Jos,
-# Scoate si Adauga (numai serviciile care nu sunt deja in lant), salvata prin seteaza (rezerve=cod,cod); starea
-# fiecaruia (merge, asteapta, oprit dupa refuzurile cheii, oprit pana la schimbarea setarilor, nefolosit pentru
-# campuri lipsa) si contorul (pe rezerva, randurile fiecarui serviciu, trecerile) vin din stare(); starea
-# principalului sta langa numele lui. SERVICIILE OPRITE dupa refuzurile cheii (stare()["oprite"]: ce s-a
-# intamplat si ce faci, texte gata traduse din modul, ca mesajul de pe televizor) se arata in cardul probei.
-# GROQ SI CLOUDFLARE WORKERS: modelul (model_groq, model_cloudflare; modelele propuse din T.MODELE_GROQ si
-# T.MODELE_CLOUDFLARE in lista campului) si, la Cloudflare, ID-ul contului (cont_cloudflare, 32 de semne hex, verificat
-# la salvare cu T.contCloudflareBun, ca pe televizor).
-# REGIUNEA Azure se alege dintr-o lista (T.REGIUNI_AZURE, cu Global); o valoare veche din afara listei ramane
-# aratata ca atare. La proba: Detalii (codul exact al erorii) si regiunea gasita singura. Contorul: La timp, in
-# asteptare = traducerea a venit cat ecranul astepta gol (originalul nu s-a vazut); Traduse dupa afisare = numai
-# cand originalul chiar s-a vazut.
-# Sus, legatura spre pagina pas cu pas (/translation-configuration). Traducerea (proba, ultimele pagini) se
-# scrie in culoarea traducerii afisate sub original pe televizor (#fff3b0, lib/gui/esubtitle.cpp), originalul alb.
+# BACKUP SERVICES: list in order (config.hds_traducere.reserves, T.reserves / T.rezerveValide), with Up, Down,
+# Remove and Add (only services not already in the chain), saved via set (reserves=code,code); status of each
+# (running, waiting, stopped after key refusals, stopped until settings change, unused for missing fields)
+# and counter (on reserve, rows of each service, passes) come from state(); main status stays next to
+# its name. SERVICES STOPPED after key refusals (state()["stopped"]: what happened and what to do,
+# texts already translated from the module, like the message on TV) are shown in the probe card. GROQ AND
+# CLOUDFLARE WORKERS: model (model_groq, model_cloudflare; models proposed from T.MODELE_GROQ and
+# T.MODELE_CLOUDFLARE in the field list) and, at Cloudflare, account ID (cont_cloudflare, 32 hex characters, verified
+# on save with T.contCloudflareBun, as on TV). Azure
+# REGION is chosen from a list (T.REGIUNI_AZURE, with Global); an old value from outside the list remains shown
+# as such. At test: Details (exact error code) and the region found by itself. Counter: On time, waiting = translation
+# arrived while the screen was waiting empty (original not seen); Translated after display = only when the original
+# was actually seen. Above, link
+# to the step-by-step page (/translation-configuration). Translation (test, last pages) is written in the
+# color of the translation displayed under the original on TV (#fff3b0, lib/gui/esubtitle.cpp), original white.
 #
-# SERVICIUL PRINCIPAL: sus in cardul rezervelor „Serviciul principal: ...”; langa fiecare serviciu gata (starea
-# „gata”, T.serviciiGata: campurile complete) butonul „Fă-l principal”, in lista rezervelor si sub ea pentru cele gata
-# care nu sunt in lista. Butonul trimite principal=<cod> la seteaza, singur in cerere (T.punePrincipal: principalul nou
-# iese din rezerve, fostul intra primul; salvat pe loc). Pagina pas cu pas (/translation-configuration) trimite la fel.
-# LIMBA: mesajele raspunsurilor (refuzul unei valori, „Salvat.”), felurile erorilor, starea cheii si textele noi
-# ale paginii (randul „Tradu bara de jos”, starea lui din cardul ghidului) trec prin _t (traducerea enigma2, limba
-# meniului), ca mesajul sa fie intr-o singura limba si cand sfatul vine tradus din modul (T.textMotivAdresa). Numele
-# campurilor din mesajul de refuz sunt cele de pe televizor (deja traduse). Textele paginii vin in starea GET
-# („texte”); scriptul le pune peste cele romanesti din HTML (care raman pentru cine nu are limba).
-# STAREA CHEII: din T.stareCheie, ca pe televizor: „Cheie pusă pentru alt server (gazda): nu pleacă...” cand cheia
-# e legata de alta adresa decat cea de acum (cheie_oprita), cu clasa de avertisment. Nota „trebuie puse din nou” e
-# rosie numai la serviciile care cer cheie; la celelalte, o nota blanda, galbena.
+# MAIN SERVICE: top of the "Main service: ..." reserve card; next to each ready service ("ready" status, T.serviciiGata:
+# complete fields) is the "Make main" button, both in the reserve list and below it for ready services not in the list.
+# The button sends principal=<code_id> to settings, alone in the request (T.punePrincipal: the new main exits the reserves,
+# the former enters first; saved on the spot). The step-by-step page (/translation-configuration) sends the same. LANGUAGE:
+# response messages (value refusal, "Saved."), error types, key status, and new page texts (the "Translate bottom
+# bar" row, its status in the guide card) pass through _t (enigma2 translation, menu language), so the message is in
+# a single language even when the advice comes translated from the module (T.textMotivAdresa). The field names in the
+# refusal message are those from the TV (already translated). Page texts arrive in GET status ("texts"); the
+# script overlays them on the Romanian ones in the HTML (which remain for those without the language).
+# KEY STATUS: from T.stareCheie, as on the TV: "Key set for another server (host): not starting..." when the key
+# is linked to an address other than the current one (cheie_oprita), with a warning class. The "must be reset" note
+# is red only for services requiring a key; for others, a gentle yellow note.
 #
-# CANALELE FARA TRADUCERE (ca randul de pe televizor): starea are canale = T.stareCanale() ({"acum": cheia, numele si
-# oprit, sau None; "oprite": lista}). Randul Traducerea pe canalul de acum (Da/Nu) si Scoate din lista intra in
-# schimbarile nesalvate, ca restul paginii; la Salveaza: canal_acum=0|1 (canalul care merge acum) si scoate_canal=
-# cheile despartite prin rand nou, puse cu T.puneOpritPeCanal dupa celelalte setari.
+# CHANNELS WITHOUT TRANSLATION (like the TV row): status has channels = T.stareCanale() ({"now": key, name and off, or
+# None; "off": list}). The "Translation on current channel (Yes/No)" row and "Remove from list" enter unsaved
+# changes, like the rest of the page; on Save: canal_acum=0|1 (the channel currently running) and scoate_canal=
+# keys separated by a new line, placed with T.puneOpritPeCanal after other settings.
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2 (reactorul e bucla enigma2); apelurile sunt scurte, proba
-# merge pe firul ei (in modul). Fisierul nu importa nimic la incarcare: probele de pe PC dau modulul lor (T).
+# THREAD: render_GET / render_POST runs on the enigma2 thread (the reactor is the enigma2 loop); calls are short, the probe
+# runs on its own thread (in the module). The file imports nothing on load: PC probes provide their own module (T).
 
-MAX_ADRESA_PROPRIE = 500  # adresa-sablon a adresei proprii
+MAX_ADRESA_PROPRIE = 500  # template address of the own address
 CONTOR_WEB_S = 5
-PROBA_WEB_S = 15          # cat urmareste pagina o proba
-PROBA_GARDA_S = 20        # o proba „in lucru” mai veche de atat nu mai opreste una noua
+PROBA_WEB_S = 15          # how long the page tracks a test
+PROBA_GARDA_S = 20        # an "in progress" test older than this no longer stops a new one
 
-ALEGERI = ("serviciu", "limba", "afisare", "tarziu", "citire", "propriu_metoda", "propriu_tip_corp", "propriu_raspuns",
+ALEGERI = ("serviciu", "limba", "afisare", "sincron", "ritm", "tarziu", "citire", "propriu_metoda", "propriu_tip_corp", "propriu_raspuns",
 	"teletext_mod")
-# hds_fara_cheie: randul din pagina are clasa "ascuns" (serverul rezervei e oprit, vezi
-# Components/HdsTraducereSubtitrari.SERVER_FARA_CHEIE); valoarea omului se citeste si se trimite neschimbata.
-DA_NU = ("pornit", "dvb", "bara", "epg", "teletext", "hbbtv", "hds_fara_cheie")
-TEXTE = ("regiune", "adresa_libre", "adresa_openai", "model_gemini", "model_openai", "model_groq", "model_cloudflare",
-	"cont_cloudflare")
+# hds_fara_cheie: the row on the page has "hidden" class (reserve server is off, see
+# Components/HdsTraducereSubtitrari.SERVER_FARA_CHEIE); the user's value is read and sent unchanged.
+DA_NU = ("pornit", "dvb", "bara", "epg", "epg_lista", "citire_nvidia", "teletext", "hbbtv", "hds_fara_cheie")
+TEXTE = ("regiune", "adresa_libre", "adresa_openai", "model_gemini", "model_openai", "model_groq", "model_nvidia",
+	"model_cloudflare", "cont_cloudflare")
 ADRESE = ("adresa_libre", "adresa_openai")
 TEXTE_PROPRIU = ("propriu_adresa", "propriu_corp", "propriu_antet", "propriu_cale")
-CHEI_VALORI = ("pornit", "serviciu", "limba", "afisare", "tarziu", "citire", "dvb", "bara", "epg") + TEXTE + \
+CHEI_VALORI = ("pornit", "serviciu", "limba", "afisare", "sincron", "ritm", "tarziu", "citire", "dvb", "bara", "epg", "epg_lista",
+	"citire_nvidia") + TEXTE + \
 	("propriu_metoda", "propriu_tip_corp", "propriu_raspuns") + TEXTE_PROPRIU + \
 	("teletext", "teletext_mod", "hbbtv", "hds_fara_cheie")
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire, cu _t."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use with _t."""
 	return text
 
 
 NUME_CAMP = {
 	"pornit": N_("Traducerea automată"), "serviciu": N_("Serviciul"), "limba": N_("Limba traducerii"),
-		"afisare": N_("Afișarea"),
+		"afisare": N_("Afișarea"), "sincron": N_("Imaginea și traducerea"),
+		"ritm": N_("Subtitrările live și din vorbire"),
 	"tarziu": N_("Traducerea care întârzie"), "citire": N_("Timpul de citire"), "dvb": N_("Și subtitrările DVB"),
 	"regiune": N_("Regiunea"),
 	"adresa_libre": N_("Adresa serverului LibreTranslate"), "adresa_openai": N_("Adresa serverului compatibil OpenAI"),
 	"model_gemini": N_("Modelul Gemini"), "model_openai": N_("Modelul serverului compatibil OpenAI"),
-	"model_groq": N_("Modelul Groq"), "model_cloudflare": N_("Modelul Cloudflare Workers"),
+	"model_nvidia": N_("Modelul NVIDIA"), "model_groq": N_("Modelul Groq"),
+	"model_cloudflare": N_("Modelul Cloudflare Workers"),
 	"cont_cloudflare": N_("ID-ul contului Cloudflare"),
 	"propriu_adresa": N_("Adresa-șablon"), "propriu_metoda": N_("Metoda"), "propriu_corp": N_("Corpul cererii"),
 	"propriu_tip_corp": N_("Felul corpului"), "propriu_antet": N_("Numele antetului"), "propriu_raspuns": N_("Felul "
 		"răspunsului"),
 	"propriu_cale": N_("Calea traducerii"), "rezerve": N_("Serviciile de rezervă"), "bara": N_("Tradu bara de jos"),
-	"epg": N_("Tradu EPG"), "principal": N_("Serviciul principal"), "teletext": N_("Tradu teletextul"),
+	"citire_nvidia": N_("Citește subtitrările traduse cu NVIDIA"), "epg": N_("Tradu EPG"),
+	"epg_lista": N_("Tradu titlurile din lista de canale"),
+	"principal": N_("Serviciul principal"), "teletext": N_("Tradu teletextul"),
 	"teletext_mod": N_("Teletextul tradus"), "hbbtv": N_("Tradu HbbTV"),
 	"canal_acum": N_("Traducerea pe canalul de acum"), "scoate_canal": N_("Canalele fără traducere"),
 }
 
 
-# de ce nu e buna lista rezervelor (T.rezerveValide)
+# why the reserves list is not good (T.rezerveValide)
 SFAT_REZERVE = {
 	"necunoscut": N_("Lista rezervelor are un serviciu necunoscut."),
 	"dublura": N_("Un serviciu apare de două ori în lista rezervelor."),
 	"principal": N_("Serviciul ales nu intră și în lista rezervelor."),
 }
-# starea unui serviciu din lant (T.instanta().stareLant)
+# status of a service in the chain (T.instance().stareLant)
 TEXT_STARE_SERVICIU = {"merge": N_("gata"), "setari": N_("oprit până schimbi setările"), "lipsa": N_("nu se folosește")}
-# ce se adauga la mesajul unei valori refuzate a adresei proprii
+# what is added to the message of a refused own address value
 SFAT_PROPRIU = {
 	"adresa_gresita": N_("Adresa-șablon începe cu https:// (sau http:// pentru un server din rețeaua de acasă), fără "
 		"spații, fără nume și parolă și fără locuri în numele serverului."),
@@ -147,15 +152,15 @@ SFAT_PROPRIU = {
 	"propriu_corp": N_("Corpul are cel mult %d de semne, fără caractere de control."),
 }
 
-# felurile erorilor (Components/HdsTraducereSubtitrari.FELURI_EROARE) -> cum le scrie pagina
+# error types (Components/HdsTraducereSubtitrari.FELURI_EROARE) -> how the page writes them
 TEXT_EROARE = {"cheie": N_("cheie refuzată"), "cota": N_("cota terminată"), "retea": N_("fără rețea"),
 	"termen": N_("prea lent"), "raspuns": N_("răspuns neașteptat"), "limba": N_("limbă netradusă"),
 	"lipsa": N_("lipsă date"), "adresa": N_("adresă refuzată")}
-# de unde a venit o traducere din „ultimele”
+# where a translation from "latest" came from
 TEXT_DE_UNDE = {"memorie": N_("memorie"), "serviciu": N_("serviciu"), "rezerva": N_("rezervă"), "sarita": N_("sărită")}
 
-_PROBA_PORNITA = [None]   # time.monotonic() la ultima proba pornita de aici
-# numele unor campuri in mesajul de refuz: eticheta de pe televizor (deja tradusa) si serviciul ei
+_PROBA_PORNITA = [None]   # time.monotonic() at the last test started from here
+# field names in the refusal message: label from the receiver (already translated) and its service
 NUME_CAMP_TV = {
 	"pornit": N_("Traducerea subtitrărilor"), "dvb": N_("Și subtitrările DVB (imagini)"),
 	"regiune": N_("Regiunea (numai dacă resursa nu e Global)"), "propriu_adresa": N_("Adresa (șablon)"),
@@ -170,7 +175,7 @@ NUME_CAMP_SERVICIU = {
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins, cautata la fiecare apel), sau textul insusi fara ea (pe PC)."""
+	"""Translation enigma2 (the _ function from builtins, searched at each call), or the text itself without it (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -180,7 +185,7 @@ def _t(text):
 
 
 def numeCamp(camp):
-	"""numele campului in mesajul de refuz, tradus (eticheta de pe televizor)"""
+	"""field name in the refusal message, translated (label from the receiver)"""
 	if camp in NUME_CAMP_SERVICIU:
 		eticheta, serviciu = NUME_CAMP_SERVICIU[camp]
 		return "%s (%s)" % (_t(eticheta), serviciu)
@@ -188,13 +193,15 @@ def numeCamp(camp):
 
 
 def textEroare(fel, necunoscut=None):
-	"""numele felului unei erori, tradus; un fel necunoscut da `necunoscut` (implicit chiar felul)"""
+	"""name of an error type, translated; an unknown type gives `necunoscut` (implicitly the type itself)"""
 	return _t(TEXT_EROARE.get(fel, (fel or "") if necunoscut is None else necunoscut))
 
 
 def texte_pagina():
-	"""textele paginii care se schimba dupa limba receptorului; scriptul le pune peste cele romanesti din HTML"""
+	"""page texts that change according to the receiver's language; the script overlays them on the Romanian ones in HTML"""
 	return {
+		"citire_nvidia": _t("Citește subtitrările traduse cu NVIDIA"),
+		"citire_nvidia_nota": _tr().notaCitireNvidia(),
 		"bara": _t("Tradu bara de jos"),
 		"bara_nota": _t("Traduce titlurile emisiunii de acum și ale celei următoare de pe bara de jos, cu aceleași "
 			"servicii și chei. Merge când traducerea subtitrărilor e pornită și folosește foarte puțin din cotă: "
@@ -230,7 +237,7 @@ def texte_pagina():
 
 
 def _epg(E=None):
-	"""Components.HdsTraducereEpg (traducerea ghidului), modulul dat de probe, sau None"""
+	"""Components.HdsTraducereEpg (guide translation), module provided by tests, or None"""
 	if E is not None:
 		return E
 	try:
@@ -241,7 +248,7 @@ def _epg(E=None):
 
 
 def _stareEpg(E=None):
-	"""starea traducerii ghidului pentru pagina (contorul separat), sau None"""
+	"""guide translation status for the page (separate counter), or None"""
 	E = _epg(E)
 	if E is None:
 		return None
@@ -260,7 +267,7 @@ def _stareEpg(E=None):
 
 
 def _texte(X=None):
-	"""Components.HdsTraducereTexte (teletextul si HbbTV), modulul dat de probe, sau None"""
+	"""Components.HdsTraducereTexte (teletext and HbbTV), module provided by tests, or None"""
 	if X is not None:
 		return X
 	try:
@@ -271,7 +278,7 @@ def _texte(X=None):
 
 
 def _stareTexte(X=None):
-	"""starea traducerii teletextului si a HbbTV pentru pagina: {fel: {pornit, activ, memorie, pe_disc, contor}}"""
+	"""teletext and HbbTV translation status for the page: {type: {on, active, memory, pe_disc, counter}}"""
 	X = _texte(X)
 	if X is None:
 		return None
@@ -291,7 +298,7 @@ def _stareTexte(X=None):
 
 
 def _tr(T=None):
-	"""Components.HdsTraducereSubtitrari (sau modulul dat de probe)"""
+	"""Components.HdsTraducereSubtitrari (or module provided by tests)"""
 	if T is not None:
 		return T
 	from Components import HdsTraducereSubtitrari
@@ -320,7 +327,7 @@ def _oraDin(de_la):
 
 
 def _optiuni(element):
-	"""[[cod, text]] dintr-un ConfigSelection, in ordinea lui"""
+	"""[[code, text]] from a ConfigSelection, in its order"""
 	return [[c, element.description[c]] for c in element.choices]
 
 
@@ -333,6 +340,7 @@ def valori(s, T=None):
 		"regiune": s.regiune.value or "", "adresa_libre": s.adresa_libre.value or "",
 		"adresa_openai": s.adresa_openai.value or "", "model_gemini": s.model_gemini.value or "",
 		"model_openai": s.model_openai.value or "",
+		"model_nvidia": _valoare(s, "model_nvidia", "") or "",
 		"model_groq": _valoare(s, "model_groq", "") or "",
 		"model_cloudflare": _valoare(s, "model_cloudflare", "") or "",
 		"cont_cloudflare": _valoare(s, "cont_cloudflare", "") or "",
@@ -342,8 +350,12 @@ def valori(s, T=None):
 		"propriu_cale": s.propriu_cale.value or "",
 		"rezerve": list(T.rezerve(s)),
 		"bara": bool(_valoare(s, "bara", True)),
+		"citire_nvidia": bool(_valoare(s, "citire_nvidia", False)),
 		"epg": bool(_valoare(s, "epg", False)),
+		"epg_lista": bool(_valoare(s, "epg_lista", False)),
 		"citire": _valoare(s, "citire", "normal"),
+		"sincron": _valoare(s, "sincron", "da"),
+		"ritm": _valoare(s, "ritm", "propozitii"),
 		"teletext": bool(_valoare(s, "teletext", False)),
 		"teletext_mod": _valoare(s, "teletext_mod", "pagina"),
 		"hbbtv": bool(_valoare(s, "hbbtv", False)),
@@ -351,14 +363,14 @@ def valori(s, T=None):
 
 
 def fabricatie(s):
-	"""Valorile din fabrica, pentru semnul reglajelor ascunse; nu schimba configuratia."""
+	"""Factory values, for the hidden settings sign; does not change configuration."""
 	rez = dict((camp, getattr(s, camp).default) for camp in CHEI_VALORI)
 	rez["rezerve"] = [c for c in s.rezerve.default.split(",") if c]
 	return rez
 
 
 def _valoare(s, camp, implicit):
-	"""valoarea unei setari care poate lipsi (ConfigSubsection da KeyError, nu AttributeError)"""
+	"""value of a setting that may be missing (ConfigSubsection raises KeyError, not AttributeError)"""
 	try:
 		return getattr(s, camp).value
 	except (KeyError, AttributeError):
@@ -366,19 +378,21 @@ def _valoare(s, camp, implicit):
 
 
 def alegeri(T, s):
-	"""Alegerile, ca pe televizor; „Limba meniului” spune si limba de acum a meniului."""
+	"""Choices, like on the receiver; "Menu language" also states the current menu language."""
 	try:
 		meniu = "%s (%s)" % (s.limba.description["meniu"], T.numeLimba(T.limbaMeniului()))
 	except Exception:
 		meniu = s.limba.description["meniu"]
 	return {
-		# cu unde lucreaza fiecare: (pe internet) sau (local), dupa adresa pusa (T.numeCuLoc); din ele si lista
-		# rezervelor, Adauga un serviciu si randul serviciului principal din pagina
+		# with what each works: (on internet) or (local), according to the set address (T.numeCuLoc); from them
+		# and the reserves list, Add a service and the main service row on the page
 		"serviciu": [[c, T.numeCuLoc(c, s) if hasattr(T, "numeCuLoc") else T.numeServiciu(c)] for c in T.SERVICII],
 		"limba": [["meniu", meniu]] + [[c, T.numeLimba(c)] for c, n in T.LIMBI_TINTA],
 		"afisare": _optiuni(s.afisare),
 		"tarziu": _optiuni(s.tarziu),
 		"citire": _optiuni(s.citire),
+		"sincron": _optiuni(s.sincron),
+		"ritm": _optiuni(s.ritm),
 		"propriu_metoda": _optiuni(s.propriu_metoda),
 		"propriu_tip_corp": _optiuni(s.propriu_tip_corp),
 		"propriu_raspuns": _optiuni(s.propriu_raspuns),
@@ -387,8 +401,8 @@ def alegeri(T, s):
 
 
 def _stareTraducator(T):
-	"""instanta().stare() cu textele gata facute pentru pagina (timpii in secunde cu virgula, numele erorilor);
-	dictionarele din modul nu se schimba"""
+	"""instance().status() with texts ready-made for the page (times in seconds with comma, error names);
+	module dictionaries do not change"""
 	st = dict(T.instanta().stare())
 	c = dict(st.get("contor") or {})
 	erori = c.get("erori") or {}
@@ -421,7 +435,12 @@ def _stareTraducator(T):
 	lant = []
 	for x in st.get("lant") or []:
 		q = dict(x)
-		if x.get("stare") == "asteapta":
+		if x.get("serviciu") == "groq" and x.get("pe_zi") and x.get("motiv") == "cota":
+			q["stare_text"] = _t("limita zilnică atinsă, reîncerc peste %s") % _durata(x.get("asteapta_s"))
+			if st.get("pauza_s"):
+				st["cota_groq"] = u" ".join((T.textCotaGroq(None), _t("Reîncerc peste %s.") %
+					_durata(x.get("asteapta_s")), _t("Vrei să alegi alt serviciu de traducere?")))
+		elif x.get("stare") == "asteapta":
 			q["stare_text"] = _t("așteaptă încă %s (%s)") % (_durata(x.get("asteapta_s")),
 				textEroare(x.get("motiv"), ""))
 		elif x.get("stare") == "lipsa":
@@ -442,7 +461,7 @@ def _stareTraducator(T):
 		p["timp"] = _secunde(p.get("ms"))
 		st["proba"] = p
 	st["pauza_text"] = _durata(st.get("pauza_s")) if st.get("pauza_s") else ""
-	# serviciile oprite dupa refuzurile cheii: textul intreg (ce s-a intamplat, ce faci), ca pe televizor
+	# services turned off after key refusals: full text (what happened, what to do), like on the receiver
 	st["oprite_text"] = u" ".join(u"%s %s" % (o.get("text") or u"", o.get("ce_faci") or u"")
 		for o in st.get("oprite") or [])
 	return st
@@ -455,8 +474,8 @@ def _valoriChei(T):
 
 
 def stare(T=None):
-	"""Pentru GET /api/translation-subtitles (si raspunsul celorlalte rute, cu „message”). Fara nicio cheie: din
-	configuratie (care are cheia) pleaca numai textul celor lipsa si al confidentialitatii."""
+	"""For GET /api/translation-subtitles (and response of other routes, with "message"). Without any key: from
+	configuration (which has the key) only the text of missing items and privacy leaves."""
 	T = _tr(T)
 	s = T.initConfig()
 	cfg = T.configuratia(s)
@@ -479,16 +498,17 @@ def stare(T=None):
 		"cheie_fel": fel_cheie,
 		"cheie_text": text_cheie,
 		"texte": texte_pagina(),
-		# SBR: cu sfatul subtitrarilor gata facute de pe internet cand nimic din lant nu merge (ca pe televizor)
+		# SBR: with subtitle advice ready-made from the internet when nothing in the chain works (like on the receiver)
 		"lipsa_text": T.textCeLipsesteCuSfat(cfg, s) if hasattr(T, "textCeLipsesteCuSfat") else T.textCeLipseste(cfg),
 		"confidentialitate": T.textConfidentialitate(cfg),
 		"instructiuni": dict((c, T.instructiuni(c)) for c in T.SERVICII),
 		"feluri_eroare": [[f, textEroare(f)] for f in T.FELURI_EROARE],
 		"implicite": {"model_gemini": getattr(T, "MODEL_GEMINI_IMPLICIT", ""),
+			"model_nvidia": getattr(T, "MODEL_NVIDIA_IMPLICIT", ""),
 			"model_groq": getattr(T, "MODEL_GROQ_IMPLICIT", ""),
 			"model_cloudflare": getattr(T, "MODEL_CLOUDFLARE_IMPLICIT", "")},
-		# modelele propuse la Groq si la Cloudflare Workers (lista de sub camp, in pagina)
-		"modele_propuse": {"groq": list(getattr(T, "MODELE_GROQ", ())),
+		# models proposed for Groq and Cloudflare Workers (list under the field, on the page)
+		"modele_propuse": {"nvidia": list(getattr(T, "MODELE_NVIDIA", ())), "groq": list(getattr(T, "MODELE_GROQ", ())),
 			"cloudflare": list(getattr(T, "MODELE_CLOUDFLARE", ()))},
 		"stare": _stareTraducator(T),
 		"epg": _stareEpg(),
@@ -496,6 +516,7 @@ def stare(T=None):
 		"gata": list(T.serviciiGata(s)) if hasattr(T, "serviciiGata") else [],
 		"stari_chei": T.chei().stare_chei() if hasattr(T.chei(), "stare_chei") else {},
 		"canale": T.stareCanale() if hasattr(T, "stareCanale") else {"acum": None, "oprite": []},
+		"fara_cheie": list(T.textFaraCheie(s)) if T.poateFaraCheie(s) else [],
 	}
 	return T.faraSecrete(rez) if hasattr(T, "faraSecrete") else rez
 
@@ -508,23 +529,23 @@ def _cuMesaj(T, rezultat, mesaj):
 
 
 def textBun(v):
-	"""REGULA 0, WEB8: orice lungime si orice semn, afara de NUL si capetele de
-	rand (CR, LF), care ar rupe randul din fisierul de setari."""
+	"""RULE 0, WEB8: any length and any character, except NULL and line endings
+	(CR, LF), which would break the line in the settings file."""
 	return not any(c in "\x00\r\n" for c in v)
 
 
 def regiuneBuna(v):
-	"""regiunea resursei Azure: litere, cifre, liniute (de exemplu westeurope)"""
+	"""Azure resource region: letters, numbers, hyphens (e.g., westeurope)"""
 	return all((c.isalnum() and ord(c) < 128) or c in "-_" for c in v)
 
 
 def corpBun(v):
-	"""corpul-sablon primit din pagina: randuri noi si tab-uri permise (se fac spatii), alte caractere de control nu"""
+	"""template body received from the page: new lines and tabs allowed (converted to spaces), other control characters not"""
 	return not any((ord(c) < 32 and c not in u"\r\n\t") or 127 <= ord(c) < 160 for c in v)
 
 
 def motivPropriu(T, camp, v):
-	"""o valoare a adresei proprii (deja fara spatii la capete): "" daca e buna, altfel cheia din SFAT_PROPRIU"""
+	"""an own address value (already without trailing spaces): "" if good, otherwise the key from SFAT_PROPRIU"""
 	if not v:
 		return ""
 	if camp == "propriu_adresa":
@@ -541,15 +562,15 @@ def motivPropriu(T, camp, v):
 
 
 def _sfat(T, motiv, valoare=""):
-	"""ce se adauga la mesajul unei valori refuzate: SFAT_PROPRIU tradus; adresa receptorului insusi cu textul tradus
-	din modul (acelasi ca pe televizor)"""
+	"""what is added to the message of a refused value: translated SFAT_PROPRIU; address of the receiver itself with the translated text
+	from the module (same as on the receiver)"""
 	if motiv == "adresa_receptor":
 		return T.textMotivAdresa(motiv, valoare)
 	return _t(SFAT_PROPRIU[motiv]) % T.MAX_CORP_PROPRIU if motiv == "propriu_corp" else _t(SFAT_PROPRIU[motiv])
 
 
 def _principal(argumente, T, s, configfile=None):
-	"""„Fă-l principal” (principal=<cod>, singur in cerere): T.punePrincipal, apoi serviciul si rezervele salvate"""
+	""""Make main" (main=<code_>, alone in request): T.punePrincipal, then service and reserves saved"""
 	if any(camp in argumente for camp in CHEI_VALORI + ("rezerve",)):
 		return _cuMesaj(T, False, _t("Valoare greșită pentru: %s.") % numeCamp("principal") + " " +
 			_t("Nu s-a schimbat nimic."))
@@ -567,8 +588,21 @@ def _principal(argumente, T, s, configfile=None):
 	return _cuMesaj(T, True, mesaj)
 
 
+def _faraCheie(T, s, configfile=None):
+	"""fara_cheie=1, alone in the request: translation on with Google without a key (T.pornesteFaraCheie), then saved"""
+	T.pornesteFaraCheie(s)
+	campuri = ("pornit", "serviciu", "rezerve")
+	for camp in campuri:
+		getattr(s, camp).save()
+	if configfile is None:
+		from Components.config import configfile
+	if not _salveazaSetariConfirmat(configfile, campuri):
+		return _cuMesaj(T, False, _t("Setările nu s-au putut salva. Încearcă din nou."))
+	return _cuMesaj(T, True, _t("Salvat fără probă: traducerea subtitrărilor e pornită, cu %s.") % T.numeServiciu(s.serviciu.value))
+
+
 def _salveazaSetariConfirmat(configfile, campuri):
-	"""save() nu intoarce un rezultat. Recitirea verifica numai campurile cererii, inclusiv revenirea la implicit."""
+	"""save() does not return a result. Rereading only verifies request fields, including reverting to default."""
 	from Components.config import config
 	text = dict(rand.split("=", 1) for rand in config.pickle().splitlines() if "=" in rand)
 	chei = ["config.hds_traducere." + n for n in campuri]
@@ -582,9 +616,9 @@ def _salveazaSetariConfirmat(configfile, campuri):
 
 
 def seteaza(argumente, T=None, configfile=None, din_adresa=(), doar_proba=False, laGata=None, verificata=None):
-	"""POST /api/translation-subtitles-set: numai cheile date; toate se verifica INAINTE de orice schimbare (un
-	ConfigSelection primit cu o valoare necunoscuta ar pune tacut valoarea implicita); o valoare rea refuza tot.
-	principal=<cod> e o cerere aparte („Fă-l principal”, _principal)."""
+	"""POST /api/translation-subtitles-set: only given keys; all are verified BEFORE any change (a ConfigSelection
+	received with an unknown value would silently set the default value); a bad value refuses everything.
+	main=<code_> is a separate request ("Make main", _principal), and so is fara_cheie=1 (_faraCheie)."""
 	T = _tr(T)
 	s = T.initConfig()
 	modificari = []
@@ -605,10 +639,14 @@ def seteaza(argumente, T=None, configfile=None, din_adresa=(), doar_proba=False,
 		if modificari or doar_proba:
 			return _cuMesaj(T, False, _t("Nu s-a schimbat nimic."))
 		return _principal(argumente, T, s, configfile)
+	if "fara_cheie" in argumente:
+		if argumente["fara_cheie"] != "1" or modificari or doar_proba or any(c in argumente for c in CHEI_VALORI + ("rezerve",)):
+			return _cuMesaj(T, False, _t("Nu s-a schimbat nimic."))
+		return _faraCheie(T, s, configfile)
 	noi = {}
 	rele = []
 	sfaturi = []
-	adresa_rea = False		# o adresa LibreTranslate / compatibil OpenAI cu forma rea (nu a receptorului insusi)
+	adresa_rea = False		# a LibreTranslate address / OpenAI compatible with bad format (not of the receiver itself)
 	for camp in CHEI_VALORI:
 		if camp not in argumente:
 			continue
@@ -642,7 +680,7 @@ def seteaza(argumente, T=None, configfile=None, din_adresa=(), doar_proba=False,
 				rele.append(camp)
 				adresa_rea = adresa_rea or camp in ADRESE
 			elif camp == "cont_cloudflare" and v and not T.contCloudflareBun(v):
-				# ID-ul contului Cloudflare: 32 de semne hex (textul campului, ca pe televizor)
+				# Cloudflare account ID: 32 hex characters (field text, like on the receiver)
 				rele.append(camp)
 				sfat = _t("Pentru %s lipsește: %s.") % (T.numeServiciu("cloudflare"), _t(T._TEXT_CAMP["cont_gresit"]))
 				if sfat not in sfaturi:
@@ -661,7 +699,11 @@ def seteaza(argumente, T=None, configfile=None, din_adresa=(), doar_proba=False,
 			sfaturi.append(_t(SFAT_REZERVE[eroare]))
 		else:
 			noi["rezerve"] = ",".join(lista)
-	# canalele fara traducere: puse dupa celelalte setari (_puneCanalele)
+	elif "serviciu" in noi:
+		lista = T.faraPrincipal(s.rezerve.value, noi["serviciu"])
+		if lista != s.rezerve.value:
+			noi["rezerve"] = lista
+	# channels without translation: placed after other settings (_putChannels)
 	canal, scoase = None, []
 	if "canal_acum" in argumente and not doar_proba:
 		cheie_canal, nume_canal = T.canalDeAcum() if hasattr(T, "canalDeAcum") else (None, u"")
@@ -742,7 +784,7 @@ def seteaza(argumente, T=None, configfile=None, din_adresa=(), doar_proba=False,
 		from Components.config import configfile
 	if not _salveazaSetariConfirmat(configfile, noi) or not _puneCanalele(T, canal, scoase):
 		rez = _cuMesaj(T, False, _t("Setările nu s-au putut salva. Încearcă din nou."))
-		# Cheile au propria scriere. Reincercarea formularului nu repeta stergerile deja facute.
+		# Keys have their own writing. Form retry does not repeat deletions already made.
 		rez["chei_salvate"] = bool(modificari)
 		return rez
 	rez = _cuMesaj(T, True, _t("Cheia și setările sunt salvate pe receptor.") if modificari else _t("Salvat."))
@@ -754,8 +796,8 @@ def seteaza(argumente, T=None, configfile=None, din_adresa=(), doar_proba=False,
 
 
 def _puneCanalele(T, canal, scoase):
-	"""Canalele fara traducere, dupa celelalte setari: scoase din lista, apoi canalul de acum (cheia, oprit, numele).
-	-> False daca fisierul nu s-a putut scrie"""
+	"""Channels without translation, after other settings: removed from list, then current channel (key, off, name).
+	-> False if file could not be written"""
 	bine = True
 	for cheie in scoase:
 		bine = T.puneOpritPeCanal(cheie, False) and bine
@@ -765,13 +807,14 @@ def _puneCanalele(T, canal, scoase):
 
 
 def _raspunsCheie(T, rezultat, mesaj):
-	"""raspunsul rutei cheii: niciodata cheia, numai care serviciu are una"""
+	"""Key route reply: which service has a key and the saved values (Rule 0: the local web shows keys in clear;
+	the support channel hides them in HdsAsistentaControl)."""
 	return {"result": rezultat, "message": mesaj, "chei": T.chei().stare(),
 		"chei_valori": _valoriChei(T)}
 
 
 def cheie(argumente, din_adresa, T=None):
-	"""POST /api/translation-subtitles-key. `din_adresa` = numele argumentelor scrise in adresa."""
+	"""POST /api/translation-subtitles-key. `din_adresa` = names of arguments written in the address."""
 	T = _tr(T)
 	if "cheie" in din_adresa:
 		return _raspunsCheie(T, False, _t("Cheia nu se trimite în adresă: adresa rămâne în istoricul browserului și în "
@@ -799,7 +842,7 @@ def cheie(argumente, din_adresa, T=None):
 
 
 def proba(T=None, cfg=None):
-	"""POST /api/translation-subtitles-test: porneste proba si raspunde pe loc; pagina urmareste starea din GET."""
+	"""POST /api/translation-subtitles-test: starts test and responds on the spot; page tracks status from GET."""
 	import time
 	T = _tr(T)
 	t = T.instanta()
@@ -814,8 +857,8 @@ def proba(T=None, cfg=None):
 
 
 def contorLaZero(T=None, ce="", E=None, X=None):
-	"""POST /api/translation-subtitles-zero[?ce=epg|texte]: contorul subtitrarilor, al ghidului (ce=epg) sau al
-	teletextului si HbbTV (ce=texte)"""
+	"""POST /api/translation-subtitles-zero[?ce=epg|texts]: subtitle counter, guide (ce=epg) or
+	teletext and HbbTV (ce=texts)"""
 	T = _tr(T)
 	if ce == "texte":
 		X = _texte(X)
@@ -833,8 +876,8 @@ def contorLaZero(T=None, ce="", E=None, X=None):
 
 
 def argumente(request):
-	"""Argumentele cererii ca text intreg, fara token. REGULA 0 (pana dupa 1.0): toate campurile, fara taiere si fara
-	filtru pe numele cheilor."""
+	"""Request arguments as full text, without token. RULE 0 (until after 1.0): all fields, without truncation and without
+	filtering on key names."""
 	rez = {}
 	for nume, val in (getattr(request, "args", None) or {}).items():
 		if isinstance(nume, bytes):
@@ -849,7 +892,7 @@ def argumente(request):
 
 
 def cheiDinAdresa(request):
-	"""Numele argumentelor scrise in adresa (request.args le amesteca cu cele din corp)."""
+	"""Names of arguments written in the address (request.args mixes them with those from the body)."""
 	uri = getattr(request, "uri", b"") or b""
 	if isinstance(uri, bytes):
 		uri = uri.decode("utf-8", "replace")
@@ -857,15 +900,15 @@ def cheiDinAdresa(request):
 	try:
 		return set(k for k, v in parse_qsl(urlsplit(uri).query, keep_blank_values=True))
 	except ValueError:
-		return set(["cheie"])     # adresa care nu se poate citi: cheia nu se primeste
+		return set(["cheie"])     # unreadable address: key is not received
 
 
 def rute(baza, resource, T=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py; T e modulul
-	dat de probe (implicit Components.HdsTraducereSubtitrari, incarcat la prima cerere)."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py; T is the module
+	provided by tests (default Components.HdsTraducereSubtitrari, loaded at first request)."""
 
 	class StareResource(baza):
-		"""GET /api/translation-subtitles: numai citire."""
+		"""GET /api/translation-subtitles: read only."""
 
 		def render_GET(self, request):
 			try:
@@ -886,7 +929,7 @@ def rute(baza, resource, T=None):
 				return self._eroare(request, _t("Eroare pe receptor (%s).") % eroare.__class__.__name__, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class SeteazaResource(_Schimba):
 		def render_POST(self, request):
@@ -928,7 +971,7 @@ def rute(baza, resource, T=None):
 			return contorLaZero(T, argumente(request).get("ce", ""))
 
 	class CheieResource(baza):
-		"""POST /api/translation-subtitles-key: numai POST, cheia numai din corp; eroarea nu repeta nimic primit."""
+		"""POST /api/translation-subtitles-key: POST only, key only from body; error does not repeat anything received."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -942,7 +985,7 @@ def rute(baza, resource, T=None):
 				405)
 
 	class PaginaResource(resource.Resource):
-		"""GET /translation-subtitles: pagina „Traducerea subtitrărilor”."""
+		"""GET /translation-subtitles: "Subtitle translation" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -959,8 +1002,8 @@ def rute(baza, resource, T=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /subtitles: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser
-	neconectat primeste pagina de asociere. Pagina schimba ceva pe receptor, deci cu cookie primeste tokenul CSRF."""
+	"""Same gate as /subtitles: local network, then ?token= or associated browser cookie; an unconnected browser
+	receives the association page. The page changes something on the receiver, so with cookie it receives the CSRF token."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -978,8 +1021,8 @@ def pagina(request):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); modulul incarcat singur, fara pachet (probele de pe
-	PC), nu are meniul, deci ramane „Meniu”."""
+	"""Path from TV to screen (meniu_web.drumHtml); module loaded alone, without package (tests from PC),
+	has no menu, so it remains "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -988,18 +1031,19 @@ def _drumMeniu(id_intrare):
 
 
 def pagina_text(stil, config_pagina):
+	from html import escape
 	return _traducePagina(PAGINA).replace("__STIL_COMUN__", stil).replace("__CONFIG__",
 		config_pagina).replace("__DRUM_MENIU__",
 		_drumMeniu("hds_traducere_subtitrari")).replace("__CONTOR_MS__", str(CONTOR_WEB_S * 1000)).replace(
 		"__PROBA_MS__", str(PROBA_WEB_S * 1000)).replace("__MAX_CORP__", str(MAX_CORP_WEB)).replace(
-		"__MAX_ADRESA__", str(MAX_ADRESA_PROPRIE))
+		"__MAX_ADRESA__", str(MAX_ADRESA_PROPRIE)).replace("__EXEMPLU_GOOGLE__", escape(_tr().exempluGoogleFaraCheie()))
 
 
-MAX_CORP_WEB = 1000       # = T.MAX_CORP_PROPRIU (fisierul nu importa modulul la incarcare)
+MAX_CORP_WEB = 1000       # = T.MAX_CORP_PROPRIU (file does not import module on load)
 
 
-# Tot ce vine de la receptor (texte de subtitrari, erori, instructiuni) se pune numai cu textContent; adresa sursei
-# instructiunilor numai daca incepe cu http:// sau https://.
+# Everything coming from the receiver (subtitle texts, errors, instructions) is placed only with textContent; instruction
+# source address only if it starts with http:// or https://.
 PAGINA = """<!DOCTYPE html>
 <html lang="ro">
 <head>
@@ -1073,6 +1117,7 @@ PAGINA = """<!DOCTYPE html>
   </section>
   <section class="card" id="card-traducere">
     <h2>Traducerea</h2>
+    <div class="ascuns" id="fara-cheie"><div class="butoane"><button type="button" id="porneste-fara-cheie"></button></div><p class="nota" id="nota-fara-cheie"></p></div>
     <div class="rand" id="rand-pornit"><label for="alege-pornit">Traducerea automată</label><select id="alege-pornit"></select></div>
     <div class="rand ascuns" id="rand-canal_acum">
       <label for="alege-canal_acum">Traducerea pe canalul de acum</label><select id="alege-canal_acum"></select>
@@ -1118,7 +1163,8 @@ PAGINA = """<!DOCTYPE html>
       <input type="text" id="camp-propriu_cale" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="translatedText">
       <p class="nota tot">Chei și numere (de la 0) despărțite prin punct, de exemplu translatedText sau data.translations.0.translatedText; * ia toate elementele, lipite în ordine (de exemplu 0.*.0).</p>
     </div>
-    <p class="nota ascuns" id="ajutor-propriu">Exemplu, un LibreTranslate al tău din casă: adresa http://192.168.1.50:5000/translate, metoda POST, corpul JSON {"q": "{text}", "source": "{sursa}", "target": "{tinta}", "format": "text"}, răspunsul JSON, calea translatedText. Fiecare rând de subtitrare pleacă într-o cerere separată. Dacă proba nu merge, mesajul arată începutul răspunsului serverului.</p>
+    <p class="nota ascuns" id="exemplu-google" style="overflow-wrap:anywhere">__EXEMPLU_GOOGLE__</p>
+    <p class="nota ascuns" id="ajutor-propriu">Exemplu, un LibreTranslate al tău din casă: adresa http://192.168.1.50:5000/translate, metoda POST, corpul JSON {"q": "{text}", "source": "{sursa}", "target": "{tinta}", "format": "text"}, răspunsul JSON, calea translatedText. În acest exemplu, fiecare rând de subtitrare pleacă într-o cerere separată. Dacă proba nu merge, mesajul arată începutul răspunsului serverului.</p>
     <div class="rand" id="rand-regiune">
       <label for="camp-regiune">Regiunea</label>
       <select id="camp-regiune"></select>
@@ -1155,6 +1201,12 @@ PAGINA = """<!DOCTYPE html>
       <datalist id="modele-groq"></datalist>
       <p class="nota tot" id="nota-model_groq"></p>
     </div>
+    <div class="rand" id="rand-model_nvidia">
+      <label for="camp-model_nvidia">Modelul</label>
+      <input type="text" id="camp-model_nvidia" list="modele-nvidia" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <datalist id="modele-nvidia"></datalist>
+      <p class="nota tot" id="nota-model_nvidia"></p>
+    </div>
     <div class="rand" id="rand-model_cloudflare">
       <label for="camp-model_cloudflare">Modelul</label>
       <input type="text" id="camp-model_cloudflare" list="modele-cloudflare" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -1183,6 +1235,16 @@ PAGINA = """<!DOCTYPE html>
       <label for="alege-afisare">Afișarea</label><select id="alege-afisare"></select>
       <p class="nota tot">Sub original, traducerea se scrie cu <span class="traducere-sub">galben deschis</span>, ca s-o deosebești de original.</p>
     </div>
+    <div class="rand" id="rand-sincron">
+      <label for="alege-sincron">Imaginea și traducerea</label><select id="alege-sincron"></select>
+      <p class="nota tot">Ca textul și vocea să iasă odată cu imaginea, receptorul are nevoie de câteva secunde ca să asculte și să traducă. Cât timp traducerea sau dublajul sunt pornite, canalele care trebuie traduse pornesc cu o întârziere de până la 20 de secunde.</p>
+      <p class="nota tot">Canalele în limba ta și cele cu subtitrare în limba ta pornesc imediat.</p>
+      <p class="nota tot">E nevoie de un stick USB sau de un disc legat la receptor.</p>
+    </div>
+    <div class="rand" id="rand-ritm">
+      <label for="alege-ritm">Subtitrările live și din vorbire</label><select id="alege-ritm"></select>
+      <p class="nota tot">„Propoziții întregi”: la subtitrările live și la cele din vorbire, textul vine întreg, odată cu vocea dublajului, la 10-15 secunde după vorbire. „Imediat”: bucăți scurte, pe măsură ce vin. Subtitrările obișnuite, de film, vin ca înainte.</p>
+    </div>
     <div class="rand" id="rand-tarziu">
       <label for="alege-tarziu">Traducerea care întârzie</label><select id="alege-tarziu"></select>
       <p class="nota tot">Originalul nu apare înaintea traducerii: până vine ea, ecranul rămâne gol. „Se pune când vine”: traducerea se așteaptă. „Rămâne originalul”: după 2 secunde apare originalul și rămâne netradus. Un rând care nu se poate traduce (eroare, prea multe cereri) apare în original, cu „(netradus)” în față.</p>
@@ -1199,9 +1261,17 @@ PAGINA = """<!DOCTYPE html>
       <label for="alege-bara" id="eticheta-bara">Tradu bara de jos</label><select id="alege-bara"></select>
       <p class="nota tot" id="nota-bara">Traduce titlurile emisiunii de acum și ale celei următoare de pe bara de jos, cu aceleași servicii și chei. Merge când traducerea subtitrărilor e pornită și folosește foarte puțin din cotă: fiecare titlu se cere o singură dată. INFO de pe bară arată textul original. Cu „Tradu EPG” pornită, bara se traduce oricum.</p>
     </div>
+    <div class="rand" id="rand-citire_nvidia">
+      <label for="alege-citire_nvidia" id="eticheta-citire_nvidia"></label><select id="alege-citire_nvidia"></select>
+      <p class="nota tot" id="nota-citire_nvidia"></p>
+    </div>
     <div class="rand" id="rand-epg">
       <label for="alege-epg">Tradu EPG</label><select id="alege-epg"></select>
       <p class="nota tot">Traduce automat titlurile și descrierile emisiunilor care sunt pe ecran (bara de jos, a doua bară, ghidul, detaliile emisiunii, pagina Ghidul canalului) în limba traducerii, cu aceleași servicii și chei. Consumă din cota serviciului, de aceea din fabrică e oprită. Textul deja în limba ta nu se trimite, iar o traducere ținută minte nu se mai cere. În detaliile emisiunii, pe televizor, INFO arată textul original.</p>
+    </div>
+    <div class="rand" id="rand-epg_lista">
+      <label for="alege-epg_lista">Tradu titlurile din lista de canale</label><select id="alege-epg_lista"></select>
+      <p class="nota tot">Cu „Tradu EPG” activată, se traduc titlurile emisiunilor în curs de pe canalele vizibile în listă. Traducerile consumă din cota serviciului.</p>
     </div>
     <div class="rand" id="rand-teletext">
       <label for="alege-teletext" id="eticheta-teletext">Tradu teletextul</label><select id="alege-teletext"></select>
@@ -1254,6 +1324,13 @@ PAGINA = """<!DOCTYPE html>
     <dl class="valori" id="contor-valori"></dl>
     <ul class="erori" id="contor-erori"></ul>
     <p class="nota eroare ascuns" id="contor-pauza"></p>
+    <div class="ascuns" id="cota-groq">
+      <p role="status" id="cota-groq-text"></p>
+      <div class="butoane">
+        <button type="button" id="cota-groq-da">Da</button>
+        <button type="button" id="cota-groq-nu">Nu</button>
+      </div>
+    </div>
     <p class="nota ascuns" id="contor-ultima"></p>
     <h3 class="ascuns" id="contor-treceri-titlu">Treceri la alt serviciu</h3>
     <ul class="erori ascuns" id="contor-treceri"></ul>
@@ -1283,12 +1360,12 @@ PAGINA = """<!DOCTYPE html>
 </main>
 <script>
 var CFG = __CONFIG__;
-var ALEGERI = ["pornit", "serviciu", "limba", "afisare", "tarziu", "citire", "dvb", "bara", "epg", "propriu_metoda", "propriu_tip_corp", "propriu_raspuns", "teletext", "teletext_mod", "hbbtv", "hds_fara_cheie"];
-var AFISARE = {limba: 1, afisare: 1, tarziu: 1, citire: 1, dvb: 1, bara: 1, epg: 1, teletext: 1, teletext_mod: 1, hbbtv: 1};
-var TEXTE = ["regiune", "adresa_libre", "adresa_openai", "model_gemini", "model_openai", "model_groq", "model_cloudflare", "cont_cloudflare"];
+var ALEGERI = ["pornit", "serviciu", "limba", "afisare", "sincron", "ritm", "tarziu", "citire", "dvb", "bara", "epg", "epg_lista", "citire_nvidia", "propriu_metoda", "propriu_tip_corp", "propriu_raspuns", "teletext", "teletext_mod", "hbbtv", "hds_fara_cheie"];
+var AFISARE = {limba: 1, afisare: 1, sincron: 1, ritm: 1, tarziu: 1, citire: 1, dvb: 1, bara: 1, epg: 1, epg_lista: 1, citire_nvidia: 1, teletext: 1, teletext_mod: 1, hbbtv: 1};
+var TEXTE = ["regiune", "adresa_libre", "adresa_openai", "model_gemini", "model_openai", "model_groq", "model_nvidia", "model_cloudflare", "cont_cloudflare"];
 var TEXTE_PROPRIU = ["propriu_adresa", "propriu_corp", "propriu_antet", "propriu_cale"];
 var PROPRIU = ["propriu_adresa", "propriu_metoda", "propriu_tip_corp", "propriu_corp", "propriu_antet", "propriu_raspuns", "propriu_cale"];
-var DA_NU = {pornit: [["1", "Pornită"], ["0", "Oprită"]], dvb: [["1", "Da"], ["0", "Nu"]], bara: [["1", "Da"], ["0", "Nu"]], epg: [["1", "Da"], ["0", "Nu"]], teletext: [["1", "Da"], ["0", "Nu"]], hbbtv: [["1", "Da"], ["0", "Nu"]], hds_fara_cheie: [["1", "Da"], ["0", "Nu"]]};
+var DA_NU = {pornit: [["1", "Pornită"], ["0", "Oprită"]], dvb: [["1", "Da"], ["0", "Nu"]], bara: [["1", "Da"], ["0", "Nu"]], citire_nvidia: [["1", "Da"], ["0", "Nu"]], epg: [["1", "Da"], ["0", "Nu"]], epg_lista: [["1", "Da"], ["0", "Nu"]], teletext: [["1", "Da"], ["0", "Nu"]], hbbtv: [["1", "Da"], ["0", "Nu"]], hds_fara_cheie: [["1", "Da"], ["0", "Nu"]]};
 var CONTOR_MS = __CONTOR_MS__, PROBA_MS = __PROBA_MS__;
 var ultim = null;
 var instrAles = null;
@@ -1340,7 +1417,7 @@ function puneTot(d, fortat){
     initiale = JSON.parse(JSON.stringify(d.valori));
     d = Object.assign({}, d, {valori: Object.assign({}, d.valori, schimbari)});
   }
-  ["valori", "fabricatie", "alegeri", "cere", "chei", "chei_valori", "chei_din_nou", "chei_din_nou_bland", "cheie_fel", "cheie_text", "texte", "lipsa_text", "confidentialitate", "instructiuni", "feluri_eroare", "implicite", "modele_propuse", "regiuni", "stare", "epg", "texte_tradus", "gata", "stari_chei", "canale"].forEach(function(k){
+  ["valori", "fabricatie", "alegeri", "cere", "chei", "chei_valori", "chei_din_nou", "chei_din_nou_bland", "cheie_fel", "cheie_text", "texte", "lipsa_text", "confidentialitate", "instructiuni", "feluri_eroare", "implicite", "modele_propuse", "regiuni", "stare", "epg", "texte_tradus", "gata", "stari_chei", "canale", "fara_cheie"].forEach(function(k){
     if(d[k] !== undefined){ ultim[k] = d[k]; }
   });
   var v = ultim.valori;
@@ -1365,7 +1442,7 @@ function puneTot(d, fortat){
   var implicit = (ultim.implicite || {}).model_gemini || "";
   $("camp-model_gemini").placeholder = implicit;
   paragraf("nota-model_gemini", implicit ? "Implicit " + implicit + "." : "");
-  ["groq", "cloudflare"].forEach(function(c){
+  ["groq", "nvidia", "cloudflare"].forEach(function(c){
     var imp = (ultim.implicite || {})["model_" + c] || "", dl = $("modele-" + c);
     $("camp-model_" + c).placeholder = imp;
     paragraf("nota-model_" + c, imp ? "Implicit " + imp + "." : "");
@@ -1378,8 +1455,9 @@ function puneTot(d, fortat){
   TEXTE.forEach(function(k){ arata($("rand-" + k), seVedeCamp(k, serv, cere)); });
   PROPRIU.forEach(function(k){ arata($("rand-" + k), seVedePropriu(k, v)); });
   var propriu = serv === "propriu";
-  arata($("rand-cheie"), serv !== "microsoft");
+  arata($("rand-cheie"), serv !== "microsoft" && serv !== "google_gratuit");
   arata($("ajutor-propriu"), propriu);
+  arata($("exemplu-google"), propriu);
   $("eticheta-cheie").textContent = propriu ? "Valoarea antetului" : "Cheia API";
   $("cheie").placeholder = propriu ? "de exemplu Bearer și cheia" : "lipește cheia aici";
   var pusa = !!(ultim.chei && ultim.chei[serv]);
@@ -1400,13 +1478,15 @@ function puneTot(d, fortat){
   dn.classList.toggle("lipsa", !bland); dn.classList.toggle("avertisment", bland);
   $("eticheta-bara").textContent = tx("bara", "Tradu bara de jos");
   if(ultim.texte && ultim.texte.bara_nota){ $("nota-bara").textContent = ultim.texte.bara_nota; }
-  ["teletext", "teletext_mod", "hbbtv"].forEach(function(k){
+  ["citire_nvidia", "teletext", "teletext_mod", "hbbtv"].forEach(function(k){
     var e = $("eticheta-" + k); e.textContent = tx(k, e.textContent);
     var n = $("nota-" + k); n.textContent = tx(k + "_nota", n.textContent);
   });
   var l = $("lipsa"), editat = Object.keys(schimbari).length || Object.keys(cheiNoi).length || $("cheie").value.trim();
   l.textContent = editat ? "Schimbări nesalvate." : (ultim.lipsa_text || ""); arata(l, !!l.textContent);
   $("confidentialitate").textContent = (editat ? "Setările salvate: " : "") + (ultim.confidentialitate || "");
+  var fc = editat ? [] : (ultim.fara_cheie || []);
+  $("porneste-fara-cheie").textContent = fc[0] || ""; $("nota-fara-cheie").textContent = fc[1] || ""; arata($("fara-cheie"), !!fc.length);
   puneInstructiuni(fortat);
   puneProba();
   puneContor();
@@ -1459,7 +1539,7 @@ function retine(q, unde){
   mesaj(unde, "Schimbări nesalvate.");
 }
 function puneVedere(){
-  var avansate = ["tarziu", "citire", "bara", "epg", "teletext", "teletext_mod", "hbbtv"];
+  var avansate = ["tarziu", "citire", "bara", "epg_lista", "citire_nvidia", "teletext", "teletext_mod", "hbbtv"];
   avansate.forEach(function(k){ arata($("rand-" + k), toateReglajele); });
   ["card-rezerve", "chei-extra", "cheie-adauga-bloc"].forEach(function(k){ arata($(k), toateReglajele); });
   var ascunse = avansate.concat(["rezerve"]), serv = ultim.valori.serviciu, cere = ultim.cere[serv] || [];
@@ -1696,6 +1776,19 @@ function puneDiagnostic(){
   a.href = adresa("/tracks");
   arata(a, !!d.alternativa_pista);
 }
+var cotaGroqVazuta = false;
+function puneCotaGroq(text){
+  if(!text){ cotaGroqVazuta = false; }
+  $("cota-groq-text").textContent = text || "";
+  arata($("cota-groq"), !!text && !cotaGroqVazuta);
+}
+function raspunsGroq(da){
+  cotaGroqVazuta = true;
+  arata($("cota-groq"), false);
+  if(da){ $("alege-serviciu").focus(); }
+}
+$("cota-groq-da").addEventListener("click", function(){ raspunsGroq(true); });
+$("cota-groq-nu").addEventListener("click", function(){ raspunsGroq(false); });
 function puneContor(){
   puneDiagnostic();
   var s = ultim.stare || {}, c = s.contor || {};
@@ -1717,6 +1810,7 @@ function puneContor(){
   var erori = c.erori_lista || [];
   if(!erori.length){ var li0 = document.createElement("li"); li0.textContent = "Nicio eroare."; ul.appendChild(li0); }
   erori.forEach(function(e){ var li = document.createElement("li"); li.textContent = e[1] + ": " + e[2]; ul.appendChild(li); });
+  puneCotaGroq(s.cota_groq);
   paragraf("contor-pauza", s.pauza_s ? "Traducerea stă în pauză după erori încă " + s.pauza_text + "." : "");
   paragraf("oprite", s.oprite_text || "");
   var u = c.ultima_eroare;
@@ -1791,6 +1885,13 @@ function dateSchimbari(){
   if(lista.length){ q.set("chei_noi", JSON.stringify(lista)); }
   return q;
 }
+$("porneste-fara-cheie").addEventListener("click", function(){
+  var q = new URLSearchParams(), b = this; q.set("fara_cheie", "1"); b.disabled = true;
+  mesaj("mesaj-salvare", "Se salvează...");
+  cerere("/api/translation-subtitles-set", "POST", q).then(function(d){
+    b.disabled = false; if(d.valori){ puneTot(d, true); } mesaj("mesaj-salvare", d.message || "", !d.result);
+  }).catch(function(){ b.disabled = false; mesaj("mesaj-salvare", "Receptorul nu răspunde.", true); });
+});
 $("salveaza").addEventListener("click", function(){
   var q = dateSchimbari(), lista = listaChei();
   if(!Object.keys(schimbari).length && !lista.length){ mesaj("mesaj-salvare", "Nu s-a schimbat nimic."); return; }
@@ -1923,9 +2024,9 @@ citeste();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 TEXTE_PAGINA = {
 	"html": (
 		N_("HD Satelit fără cheie, ca rezervă"),
@@ -1964,7 +2065,7 @@ TEXTE_PAGINA = {
 			"data.translations.0.translatedText; * ia toate elementele, lipite în ordine (de exemplu 0.*.0)."),
 		N_("Exemplu, un LibreTranslate al tău din casă: adresa http://192.168.1.50:5000/translate, metoda "
 			"POST, corpul JSON {\"q\": \"{text}\", \"source\": \"{sursa}\", \"target\": \"{tinta}\", \"format\": \"text\"}, "
-			"răspunsul JSON, calea translatedText. Fiecare rând de subtitrare pleacă într-o cerere separată. "
+			"răspunsul JSON, calea translatedText. În acest exemplu, fiecare rând de subtitrare pleacă într-o cerere separată. "
 			"Dacă proba nu merge, mesajul arată începutul răspunsului serverului."),
 		N_("Regiunea"),
 		N_("Regiunea resursei Translator, ca în portal (Overview › Location), de exemplu Germany West "
@@ -1993,6 +2094,12 @@ TEXTE_PAGINA = {
 		N_("Afișarea"),
 		N_("Sub original, traducerea se scrie cu <span class=\"traducere-sub\">galben deschis</span>, ca s-o "
 			"deosebești de original."),
+		N_("Imaginea și traducerea"),
+		N_("Ca textul și vocea să iasă odată cu imaginea, receptorul are nevoie de câteva secunde ca să asculte și să traducă. Cât timp traducerea sau dublajul sunt pornite, canalele care trebuie traduse pornesc cu o întârziere de până la 20 de secunde."),
+		N_("Canalele în limba ta și cele cu subtitrare în limba ta pornesc imediat."),
+		N_("E nevoie de un stick USB sau de un disc legat la receptor."),
+		N_("Subtitrările live și din vorbire"),
+		N_("„Propoziții întregi”: la subtitrările live și la cele din vorbire, textul vine întreg, odată cu vocea dublajului, la 10-15 secunde după vorbire. „Imediat”: bucăți scurte, pe măsură ce vin. Subtitrările obișnuite, de film, vin ca înainte."),
 		N_("Traducerea care întârzie"),
 		N_("Originalul nu apare înaintea traducerii: până vine ea, ecranul rămâne gol. „Se pune când vine”: "
 			"traducerea se așteaptă. „Rămâne originalul”: după 2 secunde apare originalul și rămâne "
@@ -2013,6 +2120,8 @@ TEXTE_PAGINA = {
 			"cotă: fiecare titlu se cere o singură dată. INFO de pe bară arată textul original. Cu „Tradu "
 			"EPG” pornită, bara se traduce oricum."),
 		N_("Tradu EPG"),
+		N_("Tradu titlurile din lista de canale"),
+		N_("Cu „Tradu EPG” activată, se traduc titlurile emisiunilor în curs de pe canalele vizibile în listă. Traducerile consumă din cota serviciului."),
 		N_("Traduce automat titlurile și descrierile emisiunilor care sunt pe ecran (bara de jos, a doua "
 			"bară, ghidul, detaliile emisiunii, pagina Ghidul canalului) în limba traducerii, cu aceleași "
 			"servicii și chei. Consumă din cota serviciului, de aceea din fabrică e oprită. Textul deja în "
@@ -2055,7 +2164,7 @@ TEXTE_PAGINA = {
 		N_("lipește cheia aici"),
 		N_("translatedText"),
 		N_("gemma3:4b"),
-		# canalele fara traducere
+		# channels without translation
 		N_("Traducerea pe canalul de acum"),
 		N_("Nu: pe canalul acesta subtitrările nu se mai traduc și nu mai pornesc singure pentru traducere."),
 		N_("Canalele fără traducere"),
@@ -2141,7 +2250,7 @@ TEXTE_PAGINA = {
 		N_("Se pune contorul la zero..."),
 		N_("Receptorul nu a putut citi setările."),
 		N_("Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."),
-		# 0.7.4 (lotul h2 al traducerilor): textele sablonului care lipseau din lista
+		# 0.7.4 (h2 batch of translations): template texts missing from the list
 		N_("Toate reglajele"),
 		N_(". Cheie introdusă local, nesalvată (Salvează)"),
 		N_("Nu s-a schimbat nimic."),
@@ -2150,10 +2259,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

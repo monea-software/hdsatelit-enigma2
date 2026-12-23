@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Numele aplicatiei HbbTV din sursa, pentru eticheta temei. Implementare proprie."""
+"""HbbTV application name from source, for the theme label. Own implementation."""
 from Components.Converter.Converter import Converter
 
 

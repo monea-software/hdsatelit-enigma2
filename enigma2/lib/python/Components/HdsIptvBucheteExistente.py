@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Inventar local, separat de sursele IPTV. Nicio adresa de flux nu paraseste cititorul."""
+"""Local inventory, separate from IPTV sources. No stream address leaves the receiver."""
 import os
 import re
 import stat
@@ -9,12 +9,16 @@ import threading
 import time
 from urllib.parse import unquote
 
-T_TITLU = "Buchete IPTV existente"
-T_ZERO = "Nu ai surse în aplicație. Buchetele importate rămân în Favorite."
-T_GOL = "Nu am găsit buchete cu servicii IPTV în Favorite."
-T_CITESTE = "Se caută buchetele IPTV din Favorite..."
-T_LIMITA = "Unele buchete nu au putut fi verificate complet. Le poți deschide din Favorite."
-T_DESCHIDE = "OK: deschide buchetul din Favorite."
+
+def N_(text):
+	"""Mark shared labels for extraction, translating only at display time."""
+	return text
+
+
+T_TITLU = N_("Buchete IPTV existente")
+T_GOL = N_("Niciun rezultat.")
+T_CITESTE = N_("Se caută...")
+T_LIMITA = N_("Unele buchete nu au putut fi verificate complet. Le poți deschide din Favorite.")
 MAX_INDEX = 1024 * 1024
 MAX_BUCHET = 16 * 1024 * 1024
 MAX_TOTAL = 64 * 1024 * 1024
@@ -25,11 +29,21 @@ _LEGATURA = re.compile(r'^#SERVICE\s+1:7:[^\r\n]*?FROM BOUQUET "([^"]+)" ORDER B
 _SCHEMA = re.compile(r'^(?:https?|rtsp|rtmp|rtmps|udp|rtp|mms)://', re.I)
 
 
+def faraSurse(_):
+	return "%s (%s): 0" % (_("Surse IPTV"), _("aplicație"))
+
+
+def rezumat(st, _):
+	if st['gata'] and st['buchete']:
+		return _("%d buchete în Favorite") % len(st['buchete'])
+	return "%s  ·  %s" % (_("Favorite"), _(T_GOL if st['gata'] else T_CITESTE))
+
+
 def numePublic(text):
-	# Un nume poate fi chiar o adresa. Nu o aratam si nu o pastram in vedere.
+	# A name can even be an address. We do not show it and do not keep it in view.
 	text = " ".join(str(text).split())[:256]
 	text = re.sub(r'(?i)\b(?:https?|rtsp|rtmp|rtmps|udp|rtp|mms)(?::|%3a)\S+', '[...]', text)
-	# O referinta malformata cu ':' necodificat poate lasa numai coada userinfo drept nume.
+	# A malformed reference with an unencoded ':' can leave only the userinfo tail as the name.
 	return re.sub(r'\S+@\S+/\S+', '[...]', text)
 
 
@@ -44,7 +58,7 @@ def referinta(fisier, tip):
 
 
 class Inventar:
-	"""stare() nu face I/O. Un singur fir verifica semnele si publica o vedere completa."""
+	"""status() does not perform I/O. A single thread checks the signs and publishes a complete view."""
 	def __init__(self, director='/etc/enigma2', interval=2.0):
 		self.director = director
 		self.interval = interval
@@ -128,7 +142,7 @@ class Inventar:
 		if semn != self._semn(fisier):
 			raise RuntimeError('buchet schimbat')
 		rand = dict(fisier=fisier, tip=tip, nume=nume or numePublic(fisier), ip=ip, mixt=bool(alte)) if ip else None
-		# O citire taiata de buget se reia la urmatoarea verificare.
+		# A read cut by the budget resumes at the next check.
 		if not incomplet:
 			self._memorie[fisier] = semn, rand, incomplet
 		return rand, incomplet
@@ -172,7 +186,7 @@ class Inventar:
 				self._semne = semn
 				self._randuri, self._incomplet, self._gata = tuple(randuri), incomplet, True
 		except Exception:
-			# Nici continut, nici nume de fisiere/adrese in jurnal.
+			# Neither content nor file names/addresses in the log.
 			with self._lacat:
 				self._incomplet = True
 

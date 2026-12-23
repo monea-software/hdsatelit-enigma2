@@ -2,9 +2,9 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsRaportCanal.py (ecranele): "Raporteaza canalul asta" din meniul Beta tester. Un singur pas pentru om: tastatura
-# cu un rand optional (OK cu randul gol trimite la fel), apoi raportul pleaca si un mesaj scurt spune ca a intrat in
-# coada. Fara tastatura (alt skin, alt mediu) raportul pleaca fara rand. Logica: Components/HdsRaportCanal.py.
+# HdsRaportCanal.py (screens): "Report this channel" from Beta tester menu. A single step for the user: keyboard with an
+# optional row (OK with empty row sends the same), then report leaves and a short message says it entered the queue.
+# Without keyboard (other skin, other environment) report leaves without row. Logic: Components/HdsRaportCanal.py.
 
 from Screens.MessageBox import MessageBox
 
@@ -12,7 +12,7 @@ from Components import HdsRaportCanal as R
 
 
 def deschide(session):
-	"""Tastatura (randul omului, optional), apoi trimiterea; EXIT pe tastatura nu trimite nimic."""
+	"""Keyboard (user row, optional), then sending; EXIT on keyboard sends nothing."""
 	def gata(text):
 		if text is None:
 			return

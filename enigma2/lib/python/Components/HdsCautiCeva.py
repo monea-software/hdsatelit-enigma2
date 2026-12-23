@@ -2,33 +2,33 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsCautiCeva.py: „Cauti ceva?”, ajutorul din proprie initiativa (CAU0512A, Eduard 05.12.2026 14:40: receptorul sa
-# ajute singur omul cand nu gaseste setari, functii).
+# HdsCautiCeva.py: "Looking for something?", the proactive help (CAU0512A, Eduard 05.12.2026 14:40: the receiver should help the
+# user itself when they cannot find settings, functions).
 #
-# Cand omul intra si iese din meniuri fara sa deschida vreun ecran (PRAG_MENIURI meniuri diferite in FEREASTRA_S
-# secunde, fara nicio setare sau functie deschisa intre ele), la iesirea dintr-un submeniu apare o data o fereastra mica:
-# „Cauti ceva?” cu „Da, caut” (deschide „Cauta in meniu”), pana la trei scurtaturi spre raspunsurile la problemele dese
-# care tin de meniurile prin care a umblat (Components/HdsCautaRaspunsuri.py), „Nu acum” si „Nu mai arata” (opreste
-# optiunea). Cel mult o data la PAUZA_S; dupa doua „Nu acum” la rand, nu mai apare pana la repornirea interfetei.
+# When the user enters and exits menus without opening any screen (PRAG_MENIURI different menus in FEREASTRA_S seconds,
+# without any setting or function opened between them), upon exiting a submenu a small window appears once: "Looking for
+# something?" with "Yes, I'm looking" (opens "Search in menu"), up to three shortcuts to answers for common problems related
+# to the menus they navigated (Components/HdsCautaRaspunsuri.py), "Not now", and "Don't show again" (stops the option).
+# At most once per PAUZA_S; after two "Not now" in a row, it does not appear until the interface is restarted.
 #
-# Optiunea Da/Nu: config.usage.hds_cauti_ceva (Components/UsageConfig.py), in Setari generale (setup.xml, cheia usage) si
-# deci si in interfata web (/settings?id=usage). Pornita din fabrica, dupa a doua parere (R/CAU0512A/parere): cei care
-# au nevoie de ajutor sunt tocmai cei care nu gasesc setarile, deci nici optiunea; nu schimba nicio purtare veche.
-# Starea sta numai in memorie (numaratorile) si in config (optiunea): nicio cale noua pe disc.
+# Yes/No option: config.usage.hds_cauti_ceva (Components/UsageConfig.py), in General Settings (setup.xml, usage key) and therefore
+# also in the web interface (/settings?id=usage). Enabled by default, after a second opinion (R/CAU0512A/parere): those who need
+# help are precisely those who cannot find the settings, and thus not the option either; it does not change any old
+# behavior. The state stays only in memory (counters) and in config (the option): no new path on disk.
 #
-# Cat ruleaza o sesiune de asistenta (Components/HdsAsistenta), fereastra nu apare si nimic nu se numara: prin meniuri
-# umbla echipa, nu omul.
-# Legatura: Screens/Menu.py cheama laMeniu(meniu) la fiecare onExecBegin si laIesire(meniu) la onExecEnd. Un ecran care
-# nu e meniu, deschis dintr-un meniu, se vede asa: meniul A iese (onExecEnd) si tot A revine, fara alt meniu intre ele.
-# Fisierul nu importa nimic din enigma2 la incarcare (probele de pe PC).
+# While an assistance session is running (Components/HdsAsistenta), the window does not appear and nothing is counted: the team
+# navigates the menus, not
+# the user. Link: Screens/Menu.py calls laMeniu(menu) at every onExecBegin and laIesire(menu) at onExecEnd. A screen that is
+# not a menu, opened from a menu, is seen like this: menu A exits (onExecEnd) and the same A returns, without another menu
+# between them. The file imports nothing from enigma2 on loading (PC tests).
 
 import time
 
-PRAG_MENIURI = 4           # meniuri diferite vizitate fara nicio alegere
-PRAG_INTOARCERI = 2        # si macar atatea intoarceri dintr-un submeniu (o coborare adanca urmata de un EXIT nu ajunge)
-FEREASTRA_S = 90           # in atatea secunde
-PAUZA_S = 30 * 60          # intre doua ferestre
-REFUZURI_MAXIME = 2        # „Nu acum” la rand dupa care nu mai apare pana la repornire
+PRAG_MENIURI = 4           # different menus visited without any choice
+PRAG_INTOARCERI = 2        # and at least this many returns from a submenu (a deep descent followed by an EXIT is not enough)
+FEREASTRA_S = 90           # in that many seconds
+PAUZA_S = 30 * 60          # between two windows
+REFUZURI_MAXIME = 2        # "Not now" in a row after which it doesn't appear until restart
 MAX_SCURTATURI = 3
 
 
@@ -46,23 +46,23 @@ def _jurnal(text):
 
 
 class Stare(object):
-	"""Numaratorile; ceas() se poate inlocui in probe."""
+	"""Counters; ceas() can be replaced in tests."""
 
 	def __init__(self, ceas=time.monotonic):
 		self.ceas = ceas
-		self.vizite = []            # [(timp, cheia meniului)] de la ultima alegere
-		self.intoarceri = []        # [timp] intoarcerile dintr-un submeniu de la ultima alegere
-		self.iesit = None           # meniul (id) care tocmai a iesit, cu numarul de vizite de atunci
+		self.vizite = []            # [(time, menu key)] from last choice
+		self.intoarceri = []        # [time] returns from a submenu from last choice
+		self.iesit = None           # the menu (id) that just exited, with number of visits since then
 		self.ultimaFereastra = None
 		self.refuzuri = 0
-		self.oprit = False          # dupa REFUZURI_MAXIME, pana la repornire
+		self.oprit = False          # after REFUZURI_MAXIME, until restart
 
 	def _curata(self, acum):
 		self.vizite = [(t, k) for t, k in self.vizite if acum - t <= FEREASTRA_S]
 		self.intoarceri = [t for t in self.intoarceri if acum - t <= FEREASTRA_S]
 
 	def alegere(self):
-		"""Omul a deschis un ecran sau o functie: nu se invarte."""
+		"""User opened a screen or function: doesn't rotate."""
 		self.vizite = []
 		self.intoarceri = []
 
@@ -70,10 +70,10 @@ class Stare(object):
 		self.iesit = (ident, len(self.vizite), self.ceas())
 
 	def intrare(self, ident, cheie, nou):
-		"""Un meniu a devenit activ: nou (deschis acum) sau revenit. True cand trebuie aratata fereastra."""
+		"""A menu became active: new (opened now) or returned. True when window should be shown."""
 		acum = self.ceas()
 		if not nou and self.iesit is not None and self.iesit[0] == ident:
-			# acelasi meniu revine: daca intre timp nu s-a deschis alt meniu, omul a fost intr-un ecran (o alegere)
+			# same menu returns: if no other menu opened in the meantime, user was in a screen (a choice)
 			if len(self.vizite) == self.iesit[1]:
 				self.iesit = None
 				self.alegere()
@@ -82,7 +82,7 @@ class Stare(object):
 		self._curata(acum)
 		self.vizite.append((acum, cheie))
 		if nou:
-			return False                # numai la iesirea dintr-un submeniu (omul se intoarce, n-a gasit)
+			return False                # only upon exiting a submenu (user returns, didn't find)
 		self.intoarceri.append(acum)
 		diferite = len(set(k for _t, k in self.vizite))
 		if diferite < PRAG_MENIURI or len(self.intoarceri) < PRAG_INTOARCERI or self.oprit:
@@ -140,12 +140,12 @@ def laIesire(meniu):
 
 
 def laMeniu(meniu):
-	"""onExecBegin al unui meniu (Screens/Menu.py)."""
+	"""onExecBegin of a menu (Screens/Menu.py)."""
 	try:
 		nou = not getattr(meniu, "_hdsCautiVazut", False)
 		meniu._hdsCautiVazut = True
 		if _asistentaPornita():
-			# cat merge o asistenta, prin meniuri umbla echipa, nu omul: nimic numarat, nicio fereastra
+			# while assistance runs, team navigates menus, not user: nothing counted, no window
 			STARE.alegere()
 			return
 		if not STARE.intrare(id(meniu), _cheie(meniu), nou) or not pornit():
@@ -156,7 +156,7 @@ def laMeniu(meniu):
 
 
 def _amana(meniu):
-	"""Fereastra se deschide putin dupa revenire, numai daca meniul e tot deasupra si receptorul nu e in standby."""
+	"""Window opens shortly after return, only if menu is still on top and receiver is not in standby."""
 	from enigma import eTimer
 	ceas = eTimer()
 
@@ -165,20 +165,20 @@ def _amana(meniu):
 			sesiune = meniu.session
 			if getattr(sesiune, "current_dialog", None) is not meniu or _inStandby() or _asistentaPornita():
 				return
-			vizitate = set(k for _t, k in list(STARE.vizite))     # inainte ca aratata() sa le uite
+			vizitate = set(k for _t, k in list(STARE.vizite))     # before aratata() forgets them
 			STARE.aratata()
 			deschide(sesiune, meniu, vizitate)
 		except Exception as e:
 			_jurnal("fereastra: %s" % e)
 	ceas.callback.append(arata)
-	meniu._hdsCautiCeas = ceas      # tinut in viata cat meniul
+	meniu._hdsCautiCeas = ceas      # kept alive while the menu is active
 	ceas.start(300, True)
 
 
 def _asistentaPornita():
-	"""True cat o sesiune de asistenta e pornita (Components/HdsAsistenta: sesiune().activa(), adica verificare,
-	inregistrare, asteptare sau conectata): echipa umbla prin meniuri si fereastra l-ar incurca pe om (coordonatorul,
-	05.12 seara). Modulul se ia numai daca e deja incarcat: fara el nu poate fi nicio sesiune."""
+	"""True while an assistance session is running (Components/HdsAsistenta: sesiune().activa(), i.e., verifying,
+	recording, waiting or connected): team navigates menus and window would hinder the user (coordinator, 05.12
+	evening). Module is taken only if already loaded: without it there can be no session."""
 	import sys
 	A = sys.modules.get("Components.HdsAsistenta")
 	if A is None:
@@ -199,7 +199,7 @@ def _inStandby():
 
 
 def scurtaturi(cheiVizitate, idx=None):
-	"""Raspunsurile la problemele dese care tin de meniurile vizitate (tinta lor sta sub unul din ele): [intrare]."""
+	"""Answers to common problems related to visited menus (their target is under one of them): [entry]."""
 	if idx is None:
 		try:
 			from Components import HdsCautaSetari
@@ -215,7 +215,7 @@ def scurtaturi(cheiVizitate, idx=None):
 		t = (i.date or {}).get("tinta")
 		if t is None:
 			continue
-		# fara meniul principal (parintele tuturor) si fara chei goale: altfel s-ar potrivi orice raspuns
+		# without main menu (parent of all) and without empty keys: otherwise any answer would fit
 		chei = set(_cheieNod(p) for p in t.parinti[1:])
 		if t.fel == "grup":
 			chei.add(_cheieNod(t.nod))
@@ -238,7 +238,7 @@ def deschide(sesiune, meniu, vizitate=()):
 
 	def ales(ce=None):
 		if ce == "liniste":
-			return                  # timpul s-a scurs fara raspuns: nu e un refuz, fereastra revine dupa pauza
+			return                  # time elapsed without answer: not a refusal, window returns after pause
 		if ce is None or ce is False:
 			ce = "nu"               # EXIT
 		STARE.raspuns(ce if isinstance(ce, str) else "da")

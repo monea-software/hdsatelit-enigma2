@@ -2,46 +2,46 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# radio_web.py: „Radio pe receptor” in interfata web (HdsWebControl), perechea ecranului radio de pe televizor
-# (Screens/HdsEcranRadio.py) si a setarilor lui (Meniu > Audio > Ecranul radio).
+# radio_web.py: "Radio on receiver" in the web interface (HdsWebControl), pair of the radio screen on the TV
+# (Screens/HdsEcranRadio.py) and its settings (Menu > Audio > Radio screen).
 #
-# O SINGURA LOGICA: datele postului si textele randurilor vin din Components/HdsRadioDate.py (aceleasi functii ca pe
-# televizor), setarile si textele lor din Components/HdsRadioSetari.py, barele din Components/HdsRadioDesen.py
-# (tinte_bare, niveluri_canale) peste nivelele analizorului pe care il tine ecranul radio (Screens/HdsEcranRadio.py,
-# legatura()). Cat pagina cere benzile, analizorul merge (cerereWeb), chiar daca ecranul radio nu se vede; se opreste
-# singur la 5 secunde dupa ultima cerere.
+# SINGLE LOGIC: station data and row texts come from Components/HdsRadioDate.py (same functions as on the TV),
+# settings and their texts from Components/HdsRadioSetari.py, bars from Components/HdsRadioDesen.py (tinte_bare,
+# niveluri_canale) over the analyzer levels held by the radio screen (Screens/HdsEcranRadio.py, link()). While the
+# page requests the bands, the analyzer runs (cerereWeb), even if the radio screen is not visible; it stops itself
+# at 5 seconds after the last request.
 #
-# Pentru pagina de start (plugin.py, GET /api/statusinfo): semnal_panou, semnalul canalului care merge, ca pe bara.
+# For the start page (plugin.py, GET /api/statusinfo): semnal_panou, signal of the running channel, like on the bar.
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/radio              daca merge un post de radio, datele lui, textele randurilor, starea barelor, setarile
-#   GET  /api/radio-bands        barele (cate sunt alese pe televizor, pana la 24), nivelul stanga / dreapta, starea
-#                                analizorului, vizualizatorul si culorile alese; pagina le cere de 4 ori pe secunda,
-#                                numai cat e deschisa si merge un post de radio, si deseneaza acelasi vizualizator
-#   POST /api/radio-set?ecran=0|1&vizualizator=..&culori=..&bare=..&cadre=..&odihna=..&epg=..&bara_la_zap=0|1
-#   POST /api/radio-next?ce=vizualizator|culori
-#                                vizualizarea sau culorile urmatoare, ca tastele GALBEN / ALBASTRU de pe ecranul radio
-#                                (acelasi drum: LegaturaRadio.schimbaAlegerea, cu numele alegerii aratat si pe televizor;
-#                                fisierul setarilor se scrie o data, la cateva secunde dupa ultimul clic, nu la fiecare)
-#   GET  /radio                  pagina (textele ei noi vin traduse in __TEXTE__, ca pe televizor)
+# Routes (common gateway of HdsJsonResource: local network, then ?token= or associated browser cookie; anything
+# that changes requires cookie, POST, same origin and panel CSRF header):
+#   GET /api/radio if a radio station is running, its data, row texts, bar status, settings GET /api/radio-bands
+#   bars (how many are chosen on the TV, up to 24), left / right level, analyzer status, visualizer and
+#                                chosen colors; the page requests them 4 times per second, only while open and
+#                                a radio station is running, and draws the same visualizer POST
+#   /api/radio-set?screen=0|1&visualizer=..&colors=..&bars=..&frames=..&rest=..&epg=..&bara_la_zap=0|1
+#   POST /api/radio-next?what=visualizer|colors
+#                                next visualization or colors, like YELLOW / BLUE keys on the radio screen (same
+#                                path: LegaturaRadio.schimbaAlegerea, with the choice name shown on the TV too;
+#                                the settings file is written once, a few seconds after the last click, not every
+#   time) GET /radio page (its new texts come translated in __TEXTS__, like on the TV)
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2; apelurile sunt scurte (datele serviciului, o copie a
-# ultimelor nivele). Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulele lor.
+# THREAD: render_GET / render_POST runs on thread enigma2; calls are short (service data, a copy of the
+# latest levels). The file imports nothing from enigma2 on load: PC tests provide their modules.
 
 import json
 import os
 import time
 
 MAX_VALOARE = 40
-MAX_IMAGINE = 512 * 1024         # imaginea unui post DAB (SlideShow cere cel mult 50 KB)
+MAX_IMAGINE = 512 * 1024         # image of a DAB station (SlideShow requests at most 50 KB)
 BARE_WEB = 24
-SALVARE_MS = 8000        # ca pe televizor (Screens/HdsEcranRadio.SALVARE_MS): o scriere dupa ultimul clic
-_SALVARE = [None, None]  # [eTimer, configfile] pentru scrierea amanata fara ecranul radio
+SALVARE_MS = 8000        # like on TV (Screens/HdsEcranRadio.SALVARE_MS): one write after the last click
+_SALVARE = [None, None]  # [eTimer, configfile] for deferred writing without the radio screen
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -89,7 +89,7 @@ def _setari(S):
 
 
 class _CuNav(object):
-	"""Ce asteapta HdsRadioDate de la o sesiune: numai navigatia."""
+	"""What HdsRadioDate expects from a session: only navigation."""
 	__slots__ = ("nav",)
 
 	def __init__(self, nav):
@@ -97,27 +97,35 @@ class _CuNav(object):
 
 
 def semnal_panou(nav, RD=None):
-	"""Pentru pagina de start (GET /api/statusinfo, campul „semnal”): semnalul si calitatea canalului care merge, in
-	procente, si randul de langa ele, aceleasi ca barele SEMNAL / CALITATE de pe televizor si ca ecranul radio
-	(HdsRadioDate.semnal_acum). La un post DAB+ / program DVB-T2 din satelit: ale tunerului care tine purtatorul, cu
-	„fără date de la tuner” cand controlorul nu le-a citit inca. None fara navigatie sau la o eroare."""
+	"""For the start page (GET /api/statusinfo, "signal" field): signal and quality of the running channel, in
+	percent, and the row next to them, same as SIGNAL / QUALITY bars on TV and radio screen (HdsRadioDate.semnal_acum).
+	For a DAB+ station / DVB-T2 program from satellite: of the tuner holding the carrier, with "no data from
+	tuner" when the controller hasn't read them yet. None without navigation or on an error."""
 	if nav is None:
 		return None
 	if RD is None:
 		from Components import HdsRadioDate as RD
 	try:
+		from Components.Converter import HdsCommon as C
+		f = C.flux_nav(nav) if hasattr(C, "flux_nav") else None
+		if f is not None:
+			ms = f.get("raspuns_ms")
+			t = C.tampon_flux(f)
+			return {"internet": _("Internet"), "putere": None, "calitate": None, "db": None,
+				"date_flux": C.join([_("Ping %s") % ("%d ms" % ms) if ms is not None else "",
+					C.debit_flux(f)]), "text": C.join([_("tampon %s") % t if t else "", f.get("rezolutie", "")])}
 		rez = RD.semnal_acum(_CuNav(nav))
 	except Exception as eroare:
 		print("[HdsWebControl] semnalul pentru panou: %s" % eroare)
 		return None
-	# 0.7.5 (LCF, baderwabas): SNR-ul in dB, ca bara intai de pe televizor (HdsSignal QualityDb / SnrDb), numai cand placa
-	# da valoarea adevarata (HdsCommon.snr_db_serviciu); altfel None si pagina arata numai procentele
+	# 0.7.5 (LCF, baderwabas): SNR in dB, like the first bar on the TV (HdsSignal QualityDb / SnrDb), only when the tuner provides
+	# the true value (HdsCommon.snr_db_serviciu); otherwise None and the page shows only percentages.
 	if isinstance(rez, dict) and "db" not in rez:
 		try:
 			from Components.Converter import HdsCommon as C
 			db = C.snr_db_serviciu(nav.getCurrentService())
 			rez["db"] = round(db, 1) if db is not None else None
-			# textul gata scris, cu separatorul zecimal al limbii, ca pe televizor
+			# Text already written, with the language's decimal separator, as on the TV.
 			rez["db_text"] = (C.fmt_dec(db, 1) + u" dB") if db is not None else ""
 		except Exception as eroare:
 			print("[HdsWebControl] dB pentru panou: %s" % eroare)
@@ -126,7 +134,7 @@ def semnal_panou(nav, RD=None):
 
 
 def stare(sesiune=None, S=None, RD=None, DES=None, E=None):
-	"""Pentru GET /api/radio."""
+	"""For GET /api/radio."""
 	S, RD, DES, E = _module(S, RD, DES, E)
 	rez = {"result": True, "ordine": list(S.ORDINE), "setari": _setari(S), "radio": False,
 		"ecran_vizibil": S.ecran_radio_vizibil(), "ecran_pornit": S.ecran_pornit()}
@@ -179,14 +187,14 @@ def stare(sesiune=None, S=None, RD=None, DES=None, E=None):
 		"bare": RD.text_bare(analiza or {"stare": "asteapta"}, fel),
 		"bare_detaliu": RD.text_bare_detaliu(analiza or {"stare": "asteapta"}, fel),
 	}
-	# imaginea trimisa de un post DAB (MOT SlideShow), cand se vede si pe televizor: pagina o arata langa bare si o cere
-	# din nou (GET /api/radio-image) numai cand se schimba versiunea
+	# Image sent by a DAB station (MOT SlideShow), when visible on the TV: the page shows it next to the bars and requests
+	# it again (GET /api/radio-image) only when the version changes.
 	rez["imagine"] = versiune_imagine((d.get("rds") or {}).get("imagine"))
 	return rez
 
 
 def versiune_imagine(cale):
-	"""Un semn care se schimba odata cu imaginea postului (ora fisierului), sau "" cand nu e nicio imagine."""
+	"""A sign that changes with the station image (file time), or "" when there is no image."""
 	if not cale:
 		return ""
 	try:
@@ -197,7 +205,7 @@ def versiune_imagine(cale):
 
 
 def imagine_acum(sesiune, RD=None):
-	"""Calea imaginii postului care merge (aceeasi ca pe televizor, cu setarea „Imaginile posturilor DAB” respectata), sau ""."""
+	"""Path of the working station image (same as on the TV, with the "DAB station images" setting respected), or ""."""
 	if RD is None:
 		from Components import HdsRadioDate as RD
 	try:
@@ -217,9 +225,9 @@ def imagine_acum(sesiune, RD=None):
 
 
 def stare_flux(ref, nume, serviciu=None, piste=None, RD=None, receptie_flux=None):
-	"""Datele postului ales in browser, fara sa schimbam navigatia televizorului.
-	Serviciul poate fi inregistrarea sesiunii (frontendInfo), iar fara decodor
-	EPG-ul si receptia se citesc din cache/lista prin aceleasi functii RD.
+	"""Data of the station selected in the browser, without changing the TV navigation.
+	The service can be the session recording (frontendInfo), and without a decoder,
+	EPG and reception are read from the cache/list via the same RD functions.
 	"""
 	if RD is None:
 		from Components import HdsRadioDate as RD
@@ -250,7 +258,7 @@ def stare_flux(ref, nume, serviciu=None, piste=None, RD=None, receptie_flux=None
 				return statice.getInfoObject(obiect_ref, cheie) if statice is not None else None
 
 			def getEvent(self, numar):
-				# Urmatoarele evenimente sunt citite de RD din cache-ul EPG.
+				# The following events are read by RD from the EPG cache.
 				return statice.getEvent(obiect_ref) if statice is not None and numar == 0 else None
 
 		class Serviciu(object):
@@ -270,7 +278,7 @@ def stare_flux(ref, nume, serviciu=None, piste=None, RD=None, receptie_flux=None
 			return serviciu
 
 	analiza = None
-	# Analiza TV este utila numai cand PID-ul ascultat este chiar cel al paginii.
+	# TV analysis is useful only when the tuned PID is the same as the page's.
 	ales = next((p for p in (piste or []) if p.get("aleasa")), None)
 	if hasattr(serviciu, "rdsDecoder") and (ales is None or RD.pid_audio(serviciu) == ales.get("pid")):
 		try:
@@ -295,7 +303,7 @@ def stare_flux(ref, nume, serviciu=None, piste=None, RD=None, receptie_flux=None
 
 
 def _alegeri(S):
-	"""Vizualizarea si culorile de acum, cu numele lor (ca pe butoanele paginii si peste barele de pe televizor)."""
+	"""Current visualization and colors, with their names (as on the page buttons and over the TV bars)."""
 	rez = {}
 	for nume in S.TASTE_ALEGERI:
 		v = S.valoare(nume)
@@ -304,8 +312,8 @@ def _alegeri(S):
 
 
 def _salveazaAmanat(configfile):
-	"""Fara ecranul radio (fara LegaturaRadio): fisierul setarilor se scrie o data, la SALVARE_MS dupa ultimul clic, cu
-	un ceas al paginii (eTimer, cerut numai aici: fisierul nu importa nimic din enigma2 la incarcare)."""
+	"""Without the radio screen (without LegaturaRadio): the settings file is written once, at SALVARE_MS after the last
+	click, with a page clock (eTimer, requested only here: the file imports nothing from enigma2 on load)."""
 	try:
 		from enigma import eTimer
 	except ImportError:
@@ -326,9 +334,9 @@ def _salveazaAmanat(configfile):
 
 
 def urmatoarea(argumente, sesiune=None, S=None, RD=None, DES=None, E=None, configfile=None):
-	"""POST /api/radio-next?ce=vizualizator|culori: alegerea urmatoare, ca GALBEN / ALBASTRU pe televizor. Cine
-	cauta vizualizarea dorita apasa de mai multe ori la rand: setarea se schimba pe loc, iar fisierul setarilor (pe
-	eMMC) se scrie o data, la cateva secunde dupa ultimul clic (acelasi ceas ca tastele de pe televizor)."""
+	"""POST /api/radio-next?ce=visualizer|colors: next choice, like YELLOW / BLUE on the TV. Whoever searches
+	for the desired visualization presses multiple times in a row: the setting changes instantly, and the settings
+	file (on eMMC) is written once, a few seconds after the last click (same timer as the TV buttons)."""
 	S, RD, DES, E = _module(S, RD, DES, E)
 	nume = argumente.get("ce", "")
 	if nume not in S.TASTE_ALEGERI:
@@ -339,7 +347,7 @@ def urmatoarea(argumente, sesiune=None, S=None, RD=None, DES=None, E=None, confi
 	noua = None
 	if leg is not None:
 		try:
-			# porneste si scrierea amanata a ecranului radio (tSalvare)
+			# starts the deferred writing of the radio screen (tSalvare)
 			noua = leg.schimbaAlegerea(nume)
 		except Exception as eroare:
 			print("[HdsWebControl] radio: alegerea urmatoare pe ecran: %s" % eroare)
@@ -360,7 +368,7 @@ def _culoare_css(c):
 
 
 def _desen(S, DES):
-	"""Vizualizatorul, numarul de bare si culorile alese pe televizor, ca pagina sa deseneze la fel."""
+	"""Visualizer, number of bars, and colors chosen on the TV, so the page draws the same."""
 	fel = S.valoare("vizualizator")
 	try:
 		culori = [_culoare_css(c) for c in DES.tema(S.valoare("culori"))]
@@ -370,8 +378,8 @@ def _desen(S, DES):
 
 
 def _numeSigla(ref):
-	"""Numele siglei pentru /api/channels-logo (canale_web.nume_sigla, ca Renderer/Picon.py), sau None (si cu setarea
-	"Siglele canalelor (piconuri)" oprita)."""
+	"""Logo name for /api/channels-logo (canale_web.nume_sigla, like Renderer/Picon.py), or None (even with the
+	"Channel logos (picons)" setting off)."""
 	try:
 		from .canale_web import nume_sigla, sigle_pornite
 	except Exception:
@@ -383,7 +391,7 @@ def _numeSigla(ref):
 
 
 def benzi(sesiune=None, S=None, RD=None, DES=None, E=None, acum=None):
-	"""Pentru GET /api/radio-bands: barele din sunetul adevarat al postului, sau starea care spune de ce nu sunt."""
+	"""For GET /api/radio-bands: bars from the station's true audio, or the status explaining why they are missing."""
 	S, RD, DES, E = _module(S, RD, DES, E)
 	leg = _legatura(E)
 	rez = {"result": True, "t": acum if acum is not None else time.time(), "benzi": [], "stanga": 0.0, "dreapta": 0.0}
@@ -423,7 +431,7 @@ def _valoareAleasa(S, nume, text):
 
 
 def seteaza(argumente, sesiune=None, S=None, RD=None, DES=None, E=None, configfile=None):
-	"""POST /api/radio-set: toate valorile trimise trebuie sa fie printre alegeri, altfel nu se schimba nimic."""
+	"""POST /api/radio-set: all sent values must be among the choices, otherwise nothing changes."""
 	S, RD, DES, E = _module(S, RD, DES, E)
 	c = S.initConfig()
 	noi = {}
@@ -459,7 +467,7 @@ def seteaza(argumente, sesiune=None, S=None, RD=None, DES=None, E=None, configfi
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token; numai cheile cunoscute."""
+	"""Request arguments as text: {key: text}, no token; only known keys."""
 	from Components import HdsRadioSetari as S
 	return argumente_din(request, S.ORDINE)
 
@@ -479,8 +487,8 @@ def argumente_din(request, permise):
 
 
 def rute(baza, resource, sesiune=None, module=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py; `sesiune`
-	e o functie care da sesiunea enigma2; `module` (S, RD, DES, E) il dau probele de pe PC."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py; `sesiune` is a
+	function that gives the enigma2 session; `module` (S, RD, DES, E) are provided by PC tests."""
 	S, RD, DES, E = module or (None, None, None, None)
 
 	def _ses():
@@ -490,7 +498,7 @@ def rute(baza, resource, sesiune=None, module=None):
 			return None
 
 	class StareResource(baza):
-		"""GET /api/radio: numai citire."""
+		"""GET /api/radio: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -499,7 +507,7 @@ def rute(baza, resource, sesiune=None, module=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class BenziResource(baza):
-		"""GET /api/radio-bands: numai citire (tine analizorul pornit cateva secunde)."""
+		"""GET /api/radio-bands: read-only (keeps the analyzer running for a few seconds)."""
 
 		def render_GET(self, request):
 			try:
@@ -519,10 +527,10 @@ def rute(baza, resource, sesiune=None, module=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class UrmatoareaResource(baza):
-		"""POST /api/radio-next?ce=vizualizator|culori (GALBEN / ALBASTRU din pagina)."""
+		"""POST /api/radio-next?ce=visualizer|colors (YELLOW / BLUE from the page)."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -532,10 +540,10 @@ def rute(baza, resource, sesiune=None, module=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class ImagineResource(baza):
-		"""GET /api/radio-image: imaginea trimisa acum de postul DAB (sigla, coperta, stiri), numai citire."""
+		"""GET /api/radio-image: image currently sent by the DAB station (logo, cover, news), read-only."""
 
 		def render_GET(self, request):
 			S2, RD2, DES2, E2 = _module(S, RD, DES, E)
@@ -549,7 +557,7 @@ def rute(baza, resource, sesiune=None, module=None):
 			return date
 
 	class PaginaResource(resource.Resource):
-		"""GET /radio: pagina „Radio pe receptor”."""
+		"""GET /radio: "Radio on receiver" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -566,7 +574,7 @@ def rute(baza, resource, sesiune=None, module=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /languages si /clock."""
+	"""Same gate as /languages and /clock."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -584,8 +592,8 @@ def pagina(request):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); modulul incarcat singur, fara pachet (probele de pe
-	PC), nu are meniul, deci ramane „Meniu”."""
+	"""Path from TV to screen (meniu_web.drumHtml); module loaded alone, without package (tests from PC),
+	has no menu, so it remains "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -594,8 +602,8 @@ def _drumMeniu(id_intrare):
 
 
 def texte_pagina():
-	"""Textele paginii care se schimba dupa limba receptorului (traduse ca pe televizor); pagina le pune la incarcare
-	in locul celor romanesti scrise in HTML."""
+	"""Page texts that change according to the receiver language (translated as on the TV); the page loads them instead
+	of the Romanian ones written in HTML."""
 	return {
 		"viz": _t("Altă vizualizare"),
 		"cul": _t("Alte culori"),
@@ -611,12 +619,12 @@ def texte_pagina():
 
 
 def _json_script(d):
-	"""JSON pus intr-un <script>: fara „</” (care ar inchide scriptul) si fara caracterele de rand noi din JS."""
+	"""JSON placed in a <script>: without "</" (which would close the script) and without JS newline characters."""
 	return json.dumps(d, ensure_ascii=True).replace("</", "<\\/")
 
 
 def _litera(text):
-	"""Traducerea literei; fara traducere (probele de pe PC), prima litera a textului."""
+	"""Letter translation; without translation (PC tests), the first letter of the text."""
 	t = _t(text)
 	if not t or t == text:
 		t = text[:1]
@@ -627,11 +635,11 @@ def pagina_text(stil, config_pagina):
 	return _traducePagina(PAGINA).replace("__STIL_COMUN__", stil).replace("__CONFIG__",
 		config_pagina).replace("__TEXTE__",
 		_json_script(texte_pagina())).replace("__DRUM_MENIU__", _drumMeniu("hds_ecran_radio")).replace(
-		# literele barelor de nivel (canalul stang si cel drept), cate una, in limba paginii (N_ e definit mai jos,
-		# deci textele se iau aici, la randare)
-		# TRANSLATORS: o singura litera, prescurtarea pentru canalul stang al sunetului (en L)
+		# Level bar letters (left and right channel), one each, in the page language (N_ is defined below, so
+		# texts are fetched here, at render
+		# time) TRANSLATORS: a single letter, abbreviation for the left audio channel (en L).
 		"__NIVEL_S__", _litera(N_("S (stânga)"))).replace(
-		# TRANSLATORS: o singura litera, prescurtarea pentru canalul drept al sunetului (en R)
+		# TRANSLATORS: a single letter, abbreviation for the right audio channel (en R).
 		"__NIVEL_D__", _litera(N_("D (dreapta)")))
 
 
@@ -985,11 +993,11 @@ setInterval(benzi, 250);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -1037,10 +1045,10 @@ TEXTE_PAGINA["js"] += (N_("Scurt:"), N_("Lung:"))
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

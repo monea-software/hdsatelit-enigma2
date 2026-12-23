@@ -2,23 +2,23 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsServiceListSablon.py (0.7.4): randul listei de canale desenat dupa sablonul temei, forma standardului OE-Alliance
-# (documentatia pentru dezvoltatori: advanced/channel-templates, channel-styles, template-reference):
-#   <template component="serviceList" name="..." fonts="Regular;28,Regular;23">
-#     <mode name="services|bouquets|other" itemHeight="..."> <rectangle/> <panel layout="horizontal"> <pixmap index="Picon"/>
-#       <text index="Number"/> <text index="ServiceName"/> <text index="Title1"/> <progress index="Progress"/> ...
-# Se foloseste NUMAI cu o tema straina si numai cand config.channelSelection.screenStyle si widgetStyle aleg un sablon (din
-# fabrica, ca si acolo, lista e cea clasica; alegerea o face pluginul de setari al temei). Lista ramane cea din C++
-# (lib/service/listboxservice.cpp: navigarea, marcajele, mutarea, numerotarea cu semnele numerotate si numerele operatorului);
-# aici se face numai continutul fiecarui rand desenat: setTemplateBuildFunc(functie(serviciu, steaguri, numar)).
-# Parserul sabloanelor e cel al listelor cu sabloane XML (Components/Converter/XmlMultiContent.py).
+# HdsServiceListSablon.py (0.7.4): channel list row drawn according to the theme template, OE-Alliance standard format
+# (developer documentation: advanced/channel-templates, channel-styles, template-reference): <template
+#   component="serviceList" name="..." fonts="Regular;28,Regular;23"> <mode
+#     name="services|bouquets|other" itemHeight="..."> <rectangle/> <panel layout="horizontal"> <pixmap index="Picon"/> <text
+#       index="Number"/> <text index="ServiceName"/> <text index="Title1"/> <progress index="Progress"/> ... Used
+# ONLY with a third-party theme and only when config.channelSelection.screenStyle and widgetStyle choose a template (factory
+# default is the classic list; the choice is made by the theme's settings plugin). The list remains the one from
+# C++ (lib/service/listboxservice.cpp: navigation, markers, moving, numbering with numbered signs and operator numbers);
+# here only the content of each drawn row is done: setTemplateBuildFunc(function(service, flags, number)).
+# The template parser is that of XML template lists (Components/Converter/XmlMultiContent.py).
 from time import time
 
 from enigma import eServiceCenter, eServiceReference, eEPGCache, iServiceInformation
 
 from Components.Converter.XmlMultiContent import XmlMultiContent, umpleRand
 
-# coloanele randului virtual al unui canal (numele din template-reference); sablonul le cere dupa nume
+# columns of a channel's virtual row (names from template-reference); template requests them by name
 CAMPURI = ("ServiceName", "EntryName", "MarkerName", "FolderName", "Number", "Picon", "ServiceTypeImage", "CryptoImage",
 	"RecordingIndicator", "FolderImage", "MarkerImage", "IsInBouquetImage", "ServiceResolutionImage", "Progress",
 	"ProgressText", "Remain", "RemainDuration", "Elapsed", "ElapsedDuration", "ElapsedRemainDuration", "ServiceTypeName",
@@ -34,14 +34,14 @@ for _s in SUFIXE:
 		INDEX[_c + _s] = len(INDEX)
 COLOANE = len(INDEX)
 
-# steagurile randului, ca in lib/service/listboxservice.h (row*)
+# row flags, as in lib/service/listboxservice.h (row*)
 SELECTAT, MARCAT, SEMN, SEMN_NUMEROTAT, CANAL, DOSAR, INREGISTRAT, TRANSMIS, INDISPONIBIL = 1, 2, 4, 8, 16, 32, 64, 128, 256
 
 TTL_EPG = 30
 
 
 def semneLista(ref):
-	"""Detaliile randului mare, din baza DVB nativa, fara citiri de fisiere."""
+	"""Large row details, from native DVB database, without file reads."""
 	try:
 		from enigma import eDVBDB
 		from Components.config import config
@@ -76,8 +76,8 @@ def _minute(sec):
 
 
 def felulListei(root):
-	"""modul sablonului pentru o radacina: "other" (o lista de dosare: buchetele, satelitii, furnizorii), "bouquets" (un
-	buchet al omului) sau "services" (toate canalele, canalele unui satelit / furnizor)"""
+	"""template mode for a root: "other" (a list of folders: bouquets, satellites, providers), "bouquets" (a user
+	bouquet) or "services" (all channels, channels of a satellite / provider)"""
 	cale = root.getPath() if root is not None else ""
 	if "FROM BOUQUET \"bouquets." in cale or "FROM BOUQUET 'bouquets." in cale:
 		return "other"
@@ -89,8 +89,8 @@ def felulListei(root):
 
 
 def sablonAles():
-	"""(elementul <template component="serviceList">, numele ecranului ales) cand tema straina aleasa si setarile cer
-	lista dupa sablon; altfel (None, None)"""
+	"""(the <template component="serviceList"> element, chosen screen name) when foreign theme chosen and settings request
+	list by template; otherwise (None, None)"""
 	try:
 		import skin
 		from Components.config import config
@@ -106,9 +106,10 @@ def sablonAles():
 
 
 class SablonListaCanale(object):
-	"""un <template component="serviceList"> citit pentru o latime de rand si o scara (resolution= al ecranului)"""
+	"""a <template component="serviceList"> read for a row width and scale (screen resolution=)"""
 
-	def __init__(self, element, latime, scara=None):
+	def __init__(self, element, latime, scara=None, culoareTitlu=-1):
+		self.culoareTitlu = culoareTitlu
 		self.element = element
 		self.latime = latime
 		self.scara = scara
@@ -135,14 +136,21 @@ class SablonListaCanale(object):
 		inaS = XmlMultiContent._ori(ina, self.parser._sy())
 		elemente = []
 		self.parser._elemente(mod, 0, 0, self.latime, inaS, elemente)
-		self.moduri[nume] = (inaS, self.parser._tupluri(elemente))
+		tupluri = self.parser._tupluri(elemente)
+		if self.culoareTitlu >= 0:
+			# Override both text states once per template, without modifying the skin XML.
+			titluri = {INDEX["Title" + suf] for suf in SUFIXE}
+			for i, t in enumerate(tupluri):
+				if t[0] == 0 and t[7] in titluri:
+					tupluri[i] = t[:8] + (self.culoareTitlu, self.culoareTitlu) + t[10:]
+		self.moduri[nume] = (inaS, tupluri)
 		self.culori[nume] = dict((k, self.parser._culoare(mod.get(k))) for k in ("foregroundColor", "foregroundColorSelected",
 			"recordColor", "recordColorSelected") if mod.get(k))
 
 	def mod(self, nume):
 		return self.moduri.get(nume) or self.moduri.get("services") or list(self.moduri.values())[0]
 
-	# --- datele unui canal ---
+	# --- channel data ---
 	def _poza(self, cale):
 		p = self.poze.get(cale, False)
 		if p is False:
@@ -210,7 +218,7 @@ class SablonListaCanale(object):
 
 	@staticmethod
 	def _arata(nume):
-		"""config.channelSelection.show* (pluginul de setari al temei); fara setare: da"""
+		"""config.channelSelection.show* (theme settings plugin); without setting: yes"""
 		try:
 			from Components.config import config
 			s = getattr(config.channelSelection, nume, None)
@@ -220,10 +228,10 @@ class SablonListaCanale(object):
 
 	@staticmethod
 	def _numereLista():
-		"""Numerele canalelor din Setari lista de canale (config.usage.hds_lista_numere, Components/HdsListaSetari): cu Nu,
-		coloana Number a sablonului ramane goala, ca la showNumber al temei. Locul ei din sablon ramane (numele nu se
-		muta: asezarea e a temei). Coloana separata a emisiunii (hds_lista_coloane) nu se aplica aici: sablonul temei isi
-		pune singur emisiunea (Title1) unde vrea. Fara setare: da."""
+		"""Channel numbers from Channel list settings (config.usage.hds_lista_numere, Components/HdsListaSetari): with No,
+		template's Number column remains empty, like theme's showNumber. Its place in the template remains (name doesn't
+		move: layout is theme's). Separate show column (hds_lista_coloane) does not apply here: theme template puts the
+		show (Title1) itself where it wants. Without setting: yes."""
 		try:
 			from Components.config import config
 			s = getattr(config.usage, "hds_lista_numere", None)
@@ -231,15 +239,15 @@ class SablonListaCanale(object):
 		except Exception:
 			return True
 
-	def date(self, ref, steaguri, numar, nume=None):
-		"""randul virtual al canalului (COLOANE valori, in ordinea din INDEX)"""
+	def date(self, ref, steaguri, numar, nume=None, traduce=None):
+		"""channel virtual row (COLUMNS values, in INDEX order)"""
 		r = [None] * COLOANE
 		if nume is None:
 			try:
 				nume = eServiceCenter.getInstance().info(ref).getName(ref) or ""
 			except Exception:
 				nume = ""
-			# semnele de evidentiere din numele canalelor (0x86 / 0x87) nu se arata
+			# highlight markers in channel names (0x86 / 0x87) are not shown
 			nume = nume.replace("\x86", "").replace("\x87", "")
 		dosar = bool(steaguri & DOSAR)
 		semn = bool(steaguri & SEMN)
@@ -269,6 +277,8 @@ class SablonListaCanale(object):
 				suf = SUFIXE[i]
 				inceput, durata = int(x[0] or 0), int(x[1] or 0)
 				titlu, scurt, lung = x[2] or "", x[3] or "", x[4] if len(x) > 4 and x[4] else ""
+				if i == 0 and traduce and titlu and inceput <= acum < inceput + durata:
+					titlu = traduce(titlu)
 				r[INDEX["Title" + suf]] = titlu
 				r[INDEX["ShortDescription" + suf]] = scurt
 				r[INDEX["ExtendedDescription" + suf]] = lung
@@ -291,8 +301,8 @@ class SablonListaCanale(object):
 					r[INDEX["ElapsedRemainDuration"]] = "%s / +%s / %s" % (_minute(trecut), _minute(inceput + durata - acum), _minute(durata))
 		return tuple(r)
 
-	def rand(self, numeMod, ref, steaguri, numar, nume=None):
-		"""intrarea listei pentru un rand ([None, tuplu, ...]); culoarea numelui dupa starea randului"""
+	def rand(self, numeMod, ref, steaguri, numar, nume=None, traduce=None):
+		"""list entry for a row ([None, tuple, ...]); name color by row status"""
 		ina, tupluri = self.mod(numeMod)
 		culori = self.culori.get(numeMod, {})
 		culoare = None
@@ -302,13 +312,15 @@ class SablonListaCanale(object):
 		elif steaguri & INREGISTRAT and not steaguri & SELECTAT:
 			culoare = culori.get("recordColor")
 		if culoare is not None:
-			# culoarea numelui canalului (textele cu index="ServiceName"), inainte de umplere
+			# channel name color (texts with index="ServiceName"), before filling
 			nume_i = INDEX["ServiceName"]
 			tupluri = [t[:8] + (culoare, culoare) + t[10:] if t[0] == 0 and t[7] == nume_i and not isinstance(t[7], bool) else t
 				for t in tupluri]
-		rez = umpleRand(tupluri, self.date(ref, steaguri, numar, nume))
+		if traduce and not any(t[0] == 0 and t[7] == INDEX["Title1"] and t[3] > 0 and t[4] > 0 for t in tupluri):
+			traduce = None
+		rez = umpleRand(tupluri, self.date(ref, steaguri, numar, nume, traduce))
 		if steaguri & MARCAT:
-			# randul marcat (mutarea): un fundal pe tot randul, sub restul
+			# marked row (moving): a background on the whole row, under the rest
 			rez.insert(1, (0, 0, 0, self.latime, ina, 0, 0, "", None, None, MARCAT_FUNDAL, MARCAT_FUNDAL, None, None))
 		return rez
 

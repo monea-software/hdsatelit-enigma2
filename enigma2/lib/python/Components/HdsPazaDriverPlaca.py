@@ -2,57 +2,60 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsPazaDriverPlaca.py: driverul placii HiSilicon blocat (decodorul nu mai lucreaza deloc), vazut dupa pornirea unui canal,
-# si repornirea intreaga a receptorului, o singura data, cu o fraza pe ecran in limba meniului.
+# HdsPazaDriverPlaca.py: HiSilicon board driver locked (decoder no longer works at all), seen after starting a channel, and
+# full reboot of the receiver, only once, with a phrase on the screen in the menu language.
 #
-# DE CE (NVR0612A, din AS535, 05.12.2026, Novaler 4K PRO d7293ccd): dupa o oprire brusca a curentului, procesul driverului
-# placii (cel care are decodoarele de sunet libHA.AUDIO.* in maps: exe "/dev/exe (deleted)" pe Novaler, ZGEMMA H8/H9, PULSe;
-# /usr/bin/libreader pe SF8008 si celelalte cu libreader) a stat la 0 tic de procesor cu canalul pornit, desi pe PID-ul de
-# sunet veneau ~130 kbit/s: niciun sunet pe niciun canal, niciun zap reusit, ore in sir. Repornirea interfetei nu reporneste
-# acel proces; numai repornirea receptorului (dupa ea: 18 tic / 5 s cu un radio, sunet). Omul nu stie ca asta trebuie facut.
+# WHY (NVR0612A, from AS535, 05.12.2026, Novaler 4K PRO d7293ccd): after a sudden power outage, the board driver process (the
+# one that has libHA.AUDIO.* sound decoders in maps: exe "/dev/exe (deleted)" on Novaler, ZGEMMA H8/H9, PULSe; /usr/bin/libreader
+# on SF8008 and others with libreader) stayed at 0 processor ticks with the channel on, even though ~130 kbit/s were coming
+# on the sound PID: no sound on any channel, no successful zap, for hours. Restarting the interface does not restart that
+# process; only rebooting the receiver (after it: 18 ticks / 5 s with a radio, sound). The user doesn't know this must be done.
 #
-# MASURATOAREA (masurat pe 06.12: sanatos H8.2H Plus cu un canal DVB FTA 119-123 tic / 5 s, SF8008 cu IPTV 34-37, Novaler
-# ~43 (AS519); blocat 0): dupa pornirea unui canal, la PRIMA_MASURA_S si la A_DOUA_MASURA_S cate o fereastra de FEREASTRA_S
-# secunde: ticurile procesului driverului (utime + stime din /proc/<pid>/stat). Driverul e "blocat" numai cand AMBELE ferestre
-# dau 0 si, la fiecare masura, canalul e acelasi si e un canal DVB adevarat (nu flux, nu fisier), cu tunerul blocat pe semnal,
-# necriptat (sIsCrypted 0: un canal codat fara descifrare poate lasa decodorul fara lucru), cu PID de imagine sau de sunet,
-# fara timeshift (pauza opreste decodorul) si in afara standby-ului. Orice alta stare opreste seria fara hotarare.
-# Al treilea pas, numai dupa doua masuri cu 0: un filtru PES spre demuxul canalului (DMX_OUT_TAP, ca in AS535) pe PID-ul
-# de sunet (altfel de imagine), citit dupa DATE_S: sub DATE_MINIM octeti canalul nu emite (decodorul n-are ce face), deci
-# nu e un driver blocat si nu se face nimic.
+# MEASUREMENT (measured on 06.12: healthy H8.2H Plus with a DVB FTA channel 119-123 ticks / 5 s, SF8008 with IPTV 34-37, Novaler
+# ~43 (AS519); locked 0): after starting a channel, at PRIMA_MASURA_S and at A_DOUA_MASURA_S one window of FEREASTRA_S seconds
+# each: driver process ticks (utime + stime from /proc/<pid>/stat). The driver is "locked" only when BOTH windows give 0 and, at each
+# measurement, the channel is the same and is a real DVB channel (not stream, not file), with the tuner locked on signal, unencrypted
+# (sIsCrypted 0: a coded channel without decryption can leave the decoder without work), with a sound PID, without timeshift
+# (pause stops the decoder) and outside standby. Any other state stops the series without a verdict. The third step,
+# only after two measurements with 0: a PES filter to the channel demux (DMX_OUT_TAP, as in AS535) on the sound PID,
+# read after DATE_S: under DATE_MINIM bytes, or without any PES start in them, the channel is not broadcasting or is scrambled, so it
+# is not a locked driver and nothing is done.
 #
-# CE SE FACE (aceleasi paze ca la repornirea pentru film din Components/HdsMemorieDriver.py, hotarareFilm): receptorul treaz,
-# pornit de cel putin UPTIME_MINIM_S, ceasul potrivit, fara inregistrari acum sau in urmatoarele 30 de minute, fara intrebare
-# de repornire pe ecran, fara lucrari; o actualizare care asteapta deja repornirea receptorului (SEMN_DRIVER_NOU) o lasa pe
-# ea. PAZA IMPOTRIVA REPORNIRILOR IN LANT: aceeasi stare pe memoria interna ca celelalte reporniri de aici (CALE_NOAPTE din
-# HdsMemorieDriver, motivul MOTIV_DRIVER): cel mult o data pe pornire a receptorului si cel putin PAUZA_S (6 ore) de la ultima
-# repornire facuta de aici, oricare a fost. Cu pazele trecute: TEXT_REPORNESTE pe ecran ARATARE_S secunde, apoi
-# TryQuitMainloop 2 (Repornire receptor). Daca o paza o opreste (a doua oara in 6 ore: repornirea n-a ajutat; o inregistrare):
-# TEXT_DE_MANA pe ecran, o data pe pornirea interfetei, si randul in jurnalul paznicului. Nicio bucla: dupa repornire, alta
-# blocare in mai putin de 6 ore da numai mesajul.
+# WHAT IS DONE (same safeguards as for rebooting for a movie from Components/HdsMemorieDriver.py, hotarareFilm): receiver
+# awake, on for at least UPTIME_MINIM_S, clock set, no recordings now or in the next 30 minutes, no reboot question on
+# screen, no tasks; an update already waiting for a receiver reboot (SEMN_DRIVER_NOU) leaves it to that. SAFEGUARD
+# AGAINST CHAIN REBOOTS: same state on internal memory as the other reboots here (CALE_NOAPTE from HdsMemorieDriver,
+# reason MOTIV_DRIVER): at most once per receiver boot and at least PAUZA_S (6 hours) from the last reboot made from
+# here, whatever it was. With safeguards passed: TEXT_REPORNESTE on screen ARATARE_S seconds, then
+# TryQuitMainloop 2 (Receiver reboot). If a safeguard stops it (second time in 6 hours: reboot didn't help; a recording):
+# TEXT_DE_MANA on screen, once per interface boot, and the row in the watchdog log. No loop: after reboot, another lock
+# in less than 6 hours gives only the message.
 #
-# Placile care nu sunt HiSilicon (Broadcom, Dreambox): nimic (_hisilicon din HdsMemorieDriver). Fara procesul driverului
-# (nicio biblioteca libHA.AUDIO in maps): nimic.
+# Boards that are not HiSilicon (Broadcom, Dreambox): nothing (_hisilicon from HdsMemorieDriver). Without the driver process
+# (no libHA.AUDIO library in maps): nothing.
 #
-# Partea de sus nu importa enigma: probele de pe PC (teste/test_nvr0612a_driver_blocat_080.py) o folosesc direct.
+# The top part does not import enigma: PC tests (tests/test_nvr0612a_driver_blocat_080.py) use it directly.
 
 import json
 import os
+import re
+import threading
 import time
 
-PRIMA_MASURA_S = 12          # dupa evStart: canalul are timp sa se acordeze si sa porneasca decodorul
+PRIMA_MASURA_S = 12          # after evStart: channel has time to tune and start the decoder
 A_DOUA_MASURA_S = 30
-FEREASTRA_S = 5              # cat tine o masura (doua citiri ale ticurilor)
-UPTIME_MINIM_S = 60          # nicio repornire mai devreme de atat de la pornirea receptorului
-ARATARE_S = 8                # cat sta fraza pe ecran inainte de repornire
+FEREASTRA_S = 5              # how long a measure lasts (two tick readings)
+UPTIME_MINIM_S = 60          # no reboot earlier than this from receiver boot
+ARATARE_S = 8                # how long the phrase stays on screen before reboot
 MESAJ_DE_MANA_S = 30
 SEMN_DECODOR = b"libHA.AUDIO."
 MAPS_MAX_OCTETI = 1048576
-DATE_S = 2                   # cat sta deschis filtrul PES al confirmarii
-DATE_MINIM = 2000            # sub atatia octeti in DATE_S pe PID: canal fara emisie (sunetul MPEG de 128 kbit/s da ~32000)
+DATE_S = 2                   # how long the PES filter of the confirmation stays open
+DATE_MINIM = 2000            # below this many bytes in DATE_S on PID: channel without broadcast (128 kbit/s MPEG sound gives ~32000)
+# start of a PES packet with sound or image: always there in a clear stream, so its absence means scrambled bytes. "Unencrypted" above is
+# only "no CA descriptor in the PMT", which a BISS feed does not have either: the decoder is idle, not locked (RCA2212A B1).
+PES_CLAR = re.compile(rb"\x00\x00\x01[\xbd\xc0-\xef\xfd]")
 DEMUX = "/dev/dvb/adapter0/demux%d"
-DMX_SET_PES_FILTER = 0x40146F2C    # _IOW('o', 44, struct dmx_pes_filter_params)
-DMX_SET_BUFFER_SIZE = 0x6F2D       # _IO('o', 45)
 TAMPON_DATE = 1 << 20
 
 FAPTA_REPORNESTE = "reporneste"
@@ -80,7 +83,7 @@ def _log(text):
 
 
 def _md():
-	"""Components/HdsMemorieDriver (pazele, starea repornirilor, jurnalul paznicului); pe PC fisierul de langa."""
+	"""Components/HdsMemorieDriver (guards, reboot state, guard log); on PC the file next to it."""
 	try:
 		from Components import HdsMemorieDriver
 		return HdsMemorieDriver
@@ -93,10 +96,10 @@ def _md():
 		return m
 
 
-# ---------------------------------------------------------------- procesul driverului si ticurile lui
+# ---------------------------------------------------------------- driver process and its ticks
 
 def gasestePid(rad="/"):
-	"""PID-ul procesului driverului: primul proces cu o biblioteca libHA.AUDIO.* in maps, sau None."""
+	"""Driver process PID: first process with a libHA.AUDIO.* library in maps, or None."""
 	proc = os.path.join(rad, "proc")
 	try:
 		pids = sorted((p for p in os.listdir(proc) if p.isdigit()), key=int)
@@ -113,11 +116,11 @@ def gasestePid(rad="/"):
 
 
 def ticuri(pid, rad="/"):
-	"""utime + stime ale procesului (/proc/<pid>/stat, campurile 14 si 15), sau None (procesul nu mai e)."""
+	"""utime + stime of the process (/proc/<pid>/stat, fields 14 and 15), or None (process gone)."""
 	try:
 		with open(os.path.join(rad, "proc", str(pid), "stat"), "rb") as f:
 			text = f.read(4096).decode("latin-1")
-		# numele procesului (campul 2) poate avea spatii: campurile se numara dupa ultima paranteza
+		# process name (field 2) can have spaces: fields are counted after the last parenthesis
 		rest = text[text.rindex(")") + 2:].split()
 		return int(rest[11]) + int(rest[12])
 	except (IOError, OSError, ValueError, IndexError):
@@ -125,17 +128,19 @@ def ticuri(pid, rad="/"):
 
 
 def deschidePid(demux, pid):
-	"""Filtrul PES spre iesire (DMX_OUT_TAP, ca eDVBPESReader si Components/HdsAnalizaFlux) pe PID-ul dat, fara blocare."""
+	"""PES filter to output (DMX_OUT_TAP, like eDVBPESReader and Components/HdsAnalizaFlux) on the given PID, non-blocking."""
 	import fcntl
 	import struct
+	from Components.HdsDvbIoctl import Dmx
+	dmx = Dmx()
 	fd = os.open(DEMUX % int(demux), os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
 	try:
 		try:
-			fcntl.ioctl(fd, DMX_SET_BUFFER_SIZE, TAMPON_DATE)
+			fcntl.ioctl(fd, dmx.set_buffer_size, TAMPON_DATE)
 		except (IOError, OSError):
 			pass
-		# pid, intrarea frontend (0), iesirea tap (1), DMX_PES_OTHER (20), DMX_IMMEDIATE_START (4)
-		fcntl.ioctl(fd, DMX_SET_PES_FILTER, struct.pack("=H2xIIII", int(pid), 0, 1, 20, 4))
+		# pid, frontend input (0), tap output (1), DMX_PES_OTHER (20), DMX_IMMEDIATE_START (4)
+		fcntl.ioctl(fd, dmx.set_pes_filter, struct.pack("=H2xIIII", int(pid), 0, 1, 20, 4))
 	except Exception:
 		os.close(fd)
 		raise
@@ -143,10 +148,10 @@ def deschidePid(demux, pid):
 
 
 def citestePid(fd, maxim=64):
-	"""Octetii adunati de filtru (citit fara blocare, cel mult `maxim` bucati), apoi filtrul inchis. Un tampon depasit
-	(EOVERFLOW) inseamna ca au venit date: se socoteste plin."""
+	"""Bytes collected by the filter (read non-blocking, at most `maxim` pieces), then the filter closed; 0 when they are scrambled
+	(PES_CLAR). An exceeded buffer (EOVERFLOW) means data arrived: it is counted as full."""
 	import errno
-	n = 0
+	n, clar = 0, False
 	try:
 		for _i in range(maxim):
 			try:
@@ -159,18 +164,19 @@ def citestePid(fd, maxim=64):
 			if not b:
 				break
 			n += len(b)
+			clar = clar or PES_CLAR.search(b) is not None
 	finally:
 		try:
 			os.close(fd)
 		except OSError:
 			pass
-	return n
+	return n if clar else 0
 
 
-# ---------------------------------------------------------------- starea canalului si hotararea
+# ---------------------------------------------------------------- channel status and decision
 
 def stareBuna(s):
-	"""s: dictionarul starii de acum (vezi stareServiciu). -> (True, "") cand masura are inteles, altfel (False, motivul)."""
+	"""s: current status dictionary (see stareServiciu). -> (True, "") when the measurement makes sense, otherwise (False, reason)."""
 	if not s:
 		return False, "fara canal"
 	if s.get("standby"):
@@ -183,14 +189,15 @@ def stareBuna(s):
 		return False, "canal criptat"
 	if not s.get("tuner_blocat"):
 		return False, "tunerul nu e blocat pe semnal"
-	if (s.get("pid_video") or -1) <= 0 and (s.get("pid_sunet") or -1) <= 0:
-		return False, "fara PID de imagine sau de sunet"
+	if (s.get("pid_sunet") or -1) <= 0:
+		# the process measured is the one of the sound decoders
+		return False, "fara PID de sunet"
 	return True, ""
 
 
 def hotarare(md, standby, local, acum, ultima, boot, uptime_s, inregistrari, urmatoarea, intrebare, lucrari, driver_nou):
-	"""Ce se face pentru driverul blocat, fara efecte. md = HdsMemorieDriver (constantele pazelor).
-	-> (FAPTA_REPORNESTE | FAPTA_MESAJ | FAPTA_NIMIC, motivul scurt)."""
+	"""What is done for the blocked driver, without effects. md = HdsMemorieDriver (watchdog constants).
+	-> (FAPTA_REPORNESTE | FAPTA_MESAJ | FAPTA_NIMIC, short reason)."""
 	if standby:
 		return FAPTA_NIMIC, "receptorul e in standby"
 	if driver_nou:
@@ -205,7 +212,7 @@ def hotarare(md, standby, local, acum, ultima, boot, uptime_s, inregistrari, urm
 	except (TypeError, ValueError):
 		ora = 0
 	if local.tm_year < 2024:
-		# ceasul nepotrivit (fara internet dupa oprirea brusca): pauza nu se poate socoti, deci numai mesajul
+		# wrong clock (no internet after sudden power loss): pause cannot be calculated, so only message
 		return FAPTA_MESAJ, "ceasul nu e potrivit"
 	if ora > 0 and acum - ora < md.PAUZA_S:
 		return FAPTA_MESAJ, "alta repornire de curand"
@@ -221,14 +228,14 @@ def hotarare(md, standby, local, acum, ultima, boot, uptime_s, inregistrari, urm
 
 
 class Paza(object):
-	"""Seria de masuri dupa pornirea unui canal si fapta. Toate dependentele se pot da (probele de pe PC):
-	stare() -> dictionarul canalului de acum (cheia "ref" il deosebeste); programeaza(secunde, functie); pid() -> PID-ul
-	driverului sau None; tic(pid) -> ticurile sau None; receptor() -> {"inregistrari", "urmatoarea", "intrebare_pe_tv",
-	"lucrari_nume"}; arata(text, secunde); reporneste()."""
+	"""Series of measurements after starting a channel and action. All dependencies can be provided (tests
+	from PC): status() -> current channel dictionary (the "ref" key distinguishes it); schedule(seconds, function);
+	pid() -> driver PID or None; tick(pid) -> ticks or None; receiver() -> {"recordings", "next", "intrebare_pe_tv",
+	"lucrari_nume"}; show(text, seconds); restart()."""
 
 	def _sigur(self, functie):
-		"""Lucrarea data lui programeaza: o exceptie (starea canalului, /proc, demuxul) se scrie in jurnal si opreste seria,
-		nu ajunge in bucla enigma2 (ca la RefacereFilm.cere)."""
+		"""Job given to schedule: an exception (channel status, /proc, demux) is written to the log and stops the series, it does
+		not reach the enigma2 loop (as in RefacereFilm.request)."""
 		def lucrare():
 			try:
 				functie()
@@ -261,8 +268,8 @@ class Paza(object):
 		self.jurnal = jurnal or self.md.scrieJurnal
 		self.driverNou = driver_nou or self.md._driverNou
 		self.generatie = 0
-		self.ceruta = False      # repornirea ceruta: nimic mai mult pana la iesire
-		self.mesajSpus = False   # TEXT_DE_MANA o data pe pornirea interfetei
+		self.ceruta = False      # reboot requested: nothing more until exit
+		self.mesajSpus = False   # TEXT_DE_MANA once per interface startup
 		self.sanatosSpus = False
 		self.motiv = ""
 
@@ -282,7 +289,7 @@ class Paza(object):
 			ok, motiv = False, "alt canal"
 		return ok, motiv, s
 
-	def _incepe(self, g, n, ref):
+	def _incepe(self, g, n, ref, reluat=False):
 		if g != self.generatie or self.ceruta:
 			return
 		ok, motiv, s = self._stareaAcum(ref)
@@ -292,6 +299,8 @@ class Paza(object):
 		pid = self.pid()
 		if pid is None:
 			self.motiv = "fara procesul driverului"
+			if not reluat:		# it is being searched on a thread (_pidDriver)
+				self._programeaza(CAUTARE_S, lambda: self._incepe(g, n, ref, True))
 			return
 		t0 = self.tic(pid)
 		if t0 is None:
@@ -312,7 +321,7 @@ class Paza(object):
 		if t1 - t0 > 0:
 			self.motiv = "driverul lucreaza (%d tic in %d s)" % (t1 - t0, FEREASTRA_S)
 			if not self.sanatosSpus:
-				# o data pe pornirea interfetei, ca in jurnal sa se vada ca paza merge si cat lucreaza driverul
+				# once per interface boot, so the log shows the guard is running and how much the driver works
 				self.sanatosSpus = True
 				_log("%s, pid %d, canalul %s" % (self.motiv, pid, ref))
 			return
@@ -323,9 +332,9 @@ class Paza(object):
 		self._confirmaDate(g, ref, pid, s)
 
 	def _confirmaDate(self, g, ref, pid, s):
-		"""Al treilea pas: datele chiar vin pe PID-ul canalului (un canal fara emisie pe un transponder bun lasa si el
-		decodorul fara lucru, dar nu e un driver blocat): un filtru PES spre demuxul canalului, citit dupa DATE_S."""
-		pid_date = s.get("pid_sunet") if (s.get("pid_sunet") or -1) > 0 else s.get("pid_video")
+		"""Third step: data is actually coming on the channel PID (a channel without broadcast on a good transponder also
+		leaves the decoder idle, but it is not a locked driver): a PES filter to the channel demux, read after DATE_S."""
+		pid_date = s.get("pid_sunet")
 		demux = s.get("demux")
 		if demux is None or (pid_date or -1) <= 0:
 			self.motiv = "demuxul canalului nu se stie"
@@ -347,7 +356,7 @@ class Paza(object):
 				self.motiv = motiv
 				return
 			if octeti < DATE_MINIM:
-				self.motiv = "PID-ul %d fara date (%d octeti in %d s): canal fara emisie, nu driver blocat" % (pid_date, octeti, DATE_S)
+				self.motiv = "PID-ul %d fara date clare (%d octeti in %d s): canal fara emisie sau codat, nu driver blocat" % (pid_date, octeti, DATE_S)
 				_log(self.motiv)
 				return
 			_log("PID-ul %d: %d octeti in %d s, decodorul tot 0 tic" % (pid_date, octeti, DATE_S))
@@ -384,7 +393,7 @@ class Paza(object):
 		boot = self.boot()
 		if not md.scrieNoaptea({"zi": time.strftime("%Y-%m-%d", local), "ora": int(acum), "standby": 0, "liber_kb": -1,
 				"prag_kb": -1, "boot": boot, "motiv": md.MOTIV_DRIVER}, self.caleNoapte):
-			# fara semn pe disc s-ar putea reporni in lant: numai mesajul
+			# without disk sign it could reboot in a chain: only message
 			self.mesajSpus = True
 			self.arata(_(TEXT_DE_MANA), MESAJ_DE_MANA_S)
 			return FAPTA_MESAJ
@@ -396,10 +405,10 @@ class Paza(object):
 		return fapta
 
 
-# ---------------------------------------------------------------- legatura cu enigma2
+# ---------------------------------------------------------------- link with enigma2
 
 def _stareServiciu():
-	"""Starea canalului de acum, din NavigationInstance (firul enigma2)."""
+	"""Current channel state, from NavigationInstance (enigma2 thread)."""
 	import NavigationInstance
 	from enigma import eServiceReference, iServiceInformation
 	from Screens import Standby
@@ -457,26 +466,40 @@ def _arata(text, secunde):
 
 
 def _reporneste():
-	from Tools import Notifications
-	from Screens import Standby
-	Notifications.AddNotification(Standby.TryQuitMainloop, _md().COD_RECEPTOR)
+	from Components import HdsRepornireHotarata
+	from Screens.InfoBar import InfoBar
+	if InfoBar.instance is not None:
+		HdsRepornireHotarata.reporneste(InfoBar.instance.session, _md().COD_RECEPTOR)
 
 
 _paza = [None]
 _pidCache = [None]
+_cautare = {"fir": None, "la": None}
+CAUTARE_RARA_S = 600.0		# the driver process was not found: not searched again sooner
+CAUTARE_S = 2				# how long the guard waits for the search
 
 
-def _pidDriver():
-	"""PID-ul tinut minte cat procesul exista inca (acelasi nume); altfel cautat din nou."""
+def _pidDriver(gaseste=None, ceas=time.monotonic):
+	"""PID remembered as long as the process still exists. Searched on a thread: reading the maps of every process may wait for
+	one that is stuck in its storage, and this runs on the main loop a few seconds after a zap. None until it is found."""
 	p = _pidCache[0]
 	if p is not None and ticuri(p) is not None:
 		return p
-	_pidCache[0] = gasestePid()
-	return _pidCache[0]
+	_pidCache[0] = None
+	fir, acum = _cautare["fir"], ceas()
+	if (fir is not None and fir.is_alive()) or (_cautare["la"] is not None and acum - _cautare["la"] < CAUTARE_RARA_S):
+		return None
+	_cautare["la"] = acum
+
+	def cauta():
+		_pidCache[0] = (gaseste or gasestePid)()
+	_cautare["fir"] = threading.Thread(target=cauta, name="HdsPidDriver", daemon=True)
+	_cautare["fir"].start()
+	return None
 
 
 def porneste():
-	"""Din HdsMemorieDriver.porneste (HdsPaznic.porneste, mytest.py): numai pe placile HiSilicon, ascultatorul canalelor."""
+	"""From HdsMemorieDriver.start (HdsPaznic.start, mytest.py): only on HiSilicon boards, the channel listener."""
 	md = _md()
 	if not md._hisilicon() or _paza[0] is not None:
 		return

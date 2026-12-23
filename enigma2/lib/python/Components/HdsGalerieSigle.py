@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-# Galeria aprobata. Se apeleaza pe un fir de lucru, fara comenzi pe receptor.
+# Approved gallery. Called on a worker thread, without commands on the receiver.
 
 from __future__ import absolute_import
 
@@ -58,10 +58,10 @@ _CONTRIBUTOR_CATALOG = None
 _ANNOUNCE_LOCK = threading.RLock()
 _ANNOUNCING = set()
 _ANNOUNCE_STARTED = False
-# Siglele private ale omului (08.11.2026): cele care nu se pot publica (sigla altei firme, poza gasita pe alte site-uri,
-# hotararea echipei) raman ale autorului si le vede numai el, pe receptorul legat de contul lui. Dovada receptorului e
-# jetonul de forum de la serverul testerilor (Components/HdsForumReceptor.jeton), trimis in X-HDS-Jeton. Lista sta numai
-# in memorie; fara legare, fara retea sau la orice esec nu apare nimic si nu se strica nimic.
+# User's private logos (08.11.2026): those that cannot be published (another company's logo, photo found on other sites, team
+# decision) remain the author's and only they see them, on the receiver linked to their account. Receiver proof is the
+# forum token from the testers' server (Components/HdsForumReceptor.token), sent in X-HDS-Token. The list stays only in
+# memory; without linking, without network, or at any failure, nothing appears and nothing breaks.
 MOTIVE_PRIVATE = ("marca", "internet", "echipa")
 PAUZA_PRIVATE = 600
 _PRIVATE = None
@@ -70,7 +70,7 @@ _PRIVATE_PAUZA = 0
 
 
 def receiverId():
-	"""Numar aleator local, fara date despre receptor sau cont."""
+	"""Local random number, without data about the receiver or account."""
 	path = os.path.join(os.path.dirname(CALE_DATE), "galerie-receptor.id")
 	with _ANNOUNCE_LOCK:
 		try:
@@ -113,7 +113,7 @@ def _announcements():
 
 
 def _postDownload(id_, receiver):
-	"""POST fara cont, corp gol si cel mult 10 secunde de asteptare."""
+	"""POST without account, empty body, and at most 10 seconds wait."""
 	url = _url(API_URL + "descarcari/" + id_)
 	opener = build_opener(ProxyHandler({}), HTTPSHandler(context=ssl.create_default_context()), _NoRedirect())
 	request = Request(url, data=b"", headers={"X-HDS-Receptor": receiver,
@@ -121,7 +121,7 @@ def _postDownload(id_, receiver):
 	with opener.open(request, timeout=10) as response:
 		if response.getcode() != 200 or response.geturl() != url:
 			raise ValueError("anunt")
-		# Serverul nu trimite v la POST. Nu folosim cititorul catalogului.
+		# The server does not send v in POST. We do not use the catalog reader.
 		data = response.read(4097)
 		if len(data) > 4096:
 			raise ValueError("anunt")
@@ -159,7 +159,7 @@ def _launchAnnouncements(ids):
 
 
 def announceDownload(id_):
-	"""Chemata numai dupa punerea reusita. Esecul ramane nevazut."""
+	"""Called only after successful setting. Failure remains unseen."""
 	try:
 		if not _id(id_):
 			return
@@ -175,7 +175,7 @@ def announceDownload(id_):
 
 
 def startupAnnouncements():
-	"""O singura reincercare la pornire, apoi sigla ramane tinuta minte."""
+	"""A single retry at boot, then the logo remains cached."""
 	global _ANNOUNCE_STARTED
 	try:
 		with _ANNOUNCE_LOCK:
@@ -195,7 +195,7 @@ def startupAnnouncements():
 
 
 def stats(online=False):
-	"""Numerele se citesc numai pe firul de retea; fara retea nu le aratam."""
+	"""Numbers are read only on the network thread; without network we do not show them."""
 	global _STATS
 	with LOCK:
 		if not online:
@@ -220,7 +220,7 @@ def stats(online=False):
 
 
 def contributors(online=False):
-	"""Ordinea si XP-ul vin de la server. La esec uitam clasamentul."""
+	"""Order and XP come from the server. On failure, we forget the ranking."""
 	global _CONTRIBUTORS
 	with LOCK:
 		if not online:
@@ -252,14 +252,14 @@ class GalleryError(Exception):
 
 
 def _forumReceptor():
-	"""Modulul care tine jetonul de forum al receptorului (separat, ca probele sa-l poata inlocui)."""
+	"""Module that holds the receiver's forum token (separate, so tests can replace it)."""
 	from Components import HdsForumReceptor
 	return HdsForumReceptor
 
 
 def contextPrivat():
-	"""Pe firul interfetei (enigma2): ce trebuie firului de lucru ca sa ceara jetonul de forum, sau None daca receptorul
-	nu e beta tester inscris (atunci nu se cere nimic serverului testerilor). Nu porneste reteaua."""
+	"""On the interface thread (enigma2): what the worker thread needs to request the forum token, or None if the receiver is not a
+	registered beta tester (then nothing is requested from the testers' server). Does not start the network."""
 	try:
 		ctx = _forumReceptor()._context()
 	except Exception:
@@ -268,7 +268,7 @@ def contextPrivat():
 
 
 def _jetonForum(ctx):
-	"""Pe firul de lucru: jetonul de forum (tinut o ora in memorie de HdsForumReceptor), dovada receptorului."""
+	"""On the worker thread: forum token (held for one hour in memory by HdsForumReceptor), receiver proof."""
 	if not isinstance(ctx, dict) or not ctx.get("inscris"):
 		raise GalleryError("Receptorul nu este legat de un cont.")
 	try:
@@ -288,15 +288,15 @@ def _antetPrivat():
 
 
 def _privata(id_):
-	"""Sigla privata din memorie, sau None."""
+	"""Private logo from memory, or None."""
 	with LOCK:
 		return next((dict(i) for i in (_PRIVATE or []) if i["id"] == id_), None)
 
 
 def privateCatalog(ctx=None, online=False):
-	"""Siglele private ale omului: online=False numai memoria (firul interfetei). Cu online si ctx (din contextPrivat,
-	citit pe firul interfetei), pe firul de lucru: jetonul, apoi GET private. Receptor nelegat: lista goala. La esec
-	lista se uita si nu se mai incearca PAUZA_PRIVATE secunde (limita jetoanelor pe ora a serverului testerilor)."""
+	"""User's private logos: online=False only memory (interface thread). With online and ctx (from contextPrivat, read on
+	the interface thread), on the work thread: token, then GET private. Receiver not linked: empty list. On failure the
+	list is looked at and no further attempts are made for PAUZA_PRIVATE seconds (tester server token limit per hour)."""
 	global _PRIVATE, _PRIVATE_CTX, _PRIVATE_PAUZA
 	with LOCK:
 		if not online or ctx is None or time.monotonic() < _PRIVATE_PAUZA:
@@ -336,7 +336,7 @@ def _contributorId(value):
 
 
 def _contributor(value):
-	"""Contul incarcarii este separat de campul liber al autorului."""
+	"""Upload account is separate from the author's free field."""
 	if not isinstance(value, dict) or not _contributorId(value.get("id")):
 		return None
 	name = _text(value.get("nume"), 80)
@@ -376,7 +376,7 @@ class _NoRedirect(HTTPRedirectHandler):
 
 
 def _fetch(url, limit, mime, headers=None):
-	"""HTTPS verificat, fara proxy din mediu, redirectionari sau corp nelimitat. headers: numai X-HDS-Jeton (privatele)."""
+	"""HTTPS verified, no environment proxy, redirects, or unlimited body. headers: only X-HDS-Token (privates)."""
 	_url(url)
 	opener = build_opener(ProxyHandler({}), HTTPSHandler(context=ssl.create_default_context()), _NoRedirect())
 	antete = {"User-Agent": "HDSatelit-Galerie/1", "Accept-Encoding": "identity"}
@@ -441,7 +441,7 @@ def _item(value, privat=False):
 	if not isinstance(value, dict) or not _id(value.get("id")):
 		raise GalleryError("Sigla din galerie nu este valida.")
 	if privat:
-		# numai din GET private (cu jetonul receptorului): starea si codul motivului
+		# Only from GET private (with receiver token): status and motive code.
 		if value.get("state") != "private" or value.get("motiv_privat") not in MOTIVE_PRIVATE:
 			raise GalleryError("Sigla privata nu este valida.")
 	elif (value.get("approved") is False or value.get("status", "approved") != "approved" or
@@ -475,7 +475,7 @@ def _item(value, privat=False):
 	version = str(stamp if type(stamp) is int else 0) + ":" + "".join(hashes)
 	result["preview_tag"] = hashlib.sha256(version.encode("ascii")).hexdigest()[:24]
 	if privat:
-		# fara numere: o privata nu primeste like-uri si nu se numara
+		# No numbers: a private does not receive likes and is not counted.
 		result.update({"privata": True, "motiv": value["motiv_privat"]})
 	elif all(type(value.get(k)) is int and value[k] >= 0 for k in ("likes", "downloads")):
 		result.update({k: value[k] for k in ("likes", "downloads")})
@@ -483,7 +483,7 @@ def _item(value, privat=False):
 
 
 def cachedCatalog(contributor=None):
-	"""Numai memoria; citirea de pe firul interfetei nu porneste reteaua."""
+	"""Memory only; reading from the interface thread does not start the network."""
 	with LOCK:
 		if contributor:
 			cached = (_CONTRIBUTOR_CATALOG or {}).get(contributor)
@@ -540,7 +540,7 @@ def catalog(contributor=None):
 				if _CONTRIBUTOR_CATALOG is None:
 					_CONTRIBUTOR_CATALOG = {}
 				_CONTRIBUTOR_CATALOG[contributor] = (clean, time.monotonic(), more)
-				# TV si web pot alege oameni diferiti. Memoria ramane marginita.
+				# TV and web can choose different people. Memory remains limited.
 				while len(_CONTRIBUTOR_CATALOG) > 4:
 					old = min(_CONTRIBUTOR_CATALOG, key=lambda k: _CONTRIBUTOR_CATALOG[k][1])
 					del _CONTRIBUTOR_CATALOG[old]
@@ -576,7 +576,7 @@ def resolution(width=1920, height=1080):
 
 
 def _mpeg2(data, size):
-	"""Flux MPEG-2 elementar, dimensiuni HD si numai cadre I, fara decodor extern."""
+	"""Elementary MPEG-2 stream, HD dimensions and only I-frames, no external decoder."""
 	if size not in RESOLUTIONS or not 4096 <= len(data) <= MAX_MVI or data[:4] != b"\x00\x00\x01\xb3":
 		raise GalleryError("Fisierul nu este un ecran MPEG-2 HD intreg.")
 	expected = RESOLUTIONS[size]
@@ -640,7 +640,7 @@ def _sync(directory):
 
 
 def _atomic(path, data):
-	"""Scrie alaturi si verifica inainte de inlocuire."""
+	"""Write alongside and verify before replacement."""
 	directory = os.path.dirname(path)
 	os.makedirs(directory, exist_ok=True)
 	fd, temporary = tempfile.mkstemp(prefix=".hds-sigla-", dir=directory)
@@ -714,8 +714,8 @@ def _target(role):
 
 
 def caleRadio(current, comun=False):
-	"""Cu "Fundalul radio din fișierul comun" pe Da (config.misc.hds_radio_comun): fisierul comun, editabil direct, in
-	locul celui din tema HD Satelit; o cale proprie aleasa explicit ramane. Pe Nu (din fabrica) calea ramane ca in 0.8.0."""
+	"""With "Radio background from common file" set to Yes (config.misc.hds_radio_comun): common file, directly editable, instead
+	of the one from the HD Satelit theme; a custom path chosen explicitly remains. On No (factory) the path remains as in 0.8.0."""
 	standard = "/usr/share/enigma2/radio.mvi"
 	if comun and current in (standard, "/usr/share/enigma2/HDSatelit/radio.mvi") and os.path.isfile(standard):
 		return standard
@@ -723,10 +723,10 @@ def caleRadio(current, comun=False):
 
 
 def aplicaRadio(radiopic, comun, tema):
-	"""config.misc.radiopic dupa optiunea "Fundalul radio din fișierul comun", la pornire si pe loc la schimbarea ei
-	(pe receptor si in web): implicitul este fisierul comun cu Da si radio.mvi al temei cu Nu (`tema`, ca in 0.8.0); o
-	valoare care urma implicitul il urmeaza mai departe, deci nu se scrie in settings. Apoi locul in care galeria scrie
-	fundalul. Alegerea din galerie trece pe noul fisier la urmatoarea pornire (startup). -> calea folosita"""
+	"""config.misc.radiopic according to the "Radio background from common file" option, at boot and on the spot when changing
+	it (on receiver and in web): the default is the common file with Yes and the theme's radio.mvi with No (`tema`, as in 0.8.0);
+	a value that followed the default continues to follow it, so it is not written to settings. Then the location where the gallery
+	writes the background. The choice from the gallery switches to the new file at the next startup. -> path used"""
 	implicit = "/usr/share/enigma2/radio.mvi" if comun else tema
 	if radiopic.default != implicit:
 		if radiopic.value == radiopic.default:
@@ -741,7 +741,7 @@ def aplicaRadio(radiopic, comun, tema):
 
 
 def configureRadio(path):
-	"""Calea citita local din configuratia imaginii, niciodata dintr-o cerere web."""
+	"""Path read locally from image configuration, never from a web request."""
 	if not isinstance(path, str) or not path.startswith("/usr/share/enigma2/") or not path.endswith(".mvi"):
 		raise GalleryError("Calea locala a fundalului radio nu este valida.")
 	if os.path.realpath(path) != path or os.path.islink(path):
@@ -757,7 +757,7 @@ def _checked(data, meta):
 
 
 def _recover():
-	"""O intrerupere revine la fisierul si alegerea de dinaintea schimbarii."""
+	"""An interruption reverts to the file and choice from before the change."""
 	journal = _path("tranzactie.json")
 	try:
 		value = json.loads(_read(journal, 131072).decode("utf-8"))
@@ -838,7 +838,7 @@ def _cleanup(state):
 
 
 def downloaded():
-	"""Siglele pastrate pe receptor, inclusiv alegerea din versiunea veche."""
+	"""Logos kept on the receiver, including the choice from the old version."""
 	with LOCK:
 		try:
 			value = json.loads(_read(_path("descarcate.json"), MAX_JSON).decode("utf-8"))
@@ -864,7 +864,7 @@ def downloaded():
 
 
 def localPath(item):
-	"""Calea copiei verificate la descarcare; nu foloseste numele autorului."""
+	"""Path of the verified copy upon download; does not use the author's name."""
 	sha = item.get("sha256")
 	if not isinstance(sha, str) or not _SHA.fullmatch(sha):
 		return None
@@ -873,7 +873,7 @@ def localPath(item):
 
 
 def _preserveDownloads():
-	"""Pastreaza si alegerile facute inainte sa existe lista descarcarilor."""
+	"""Keeps choices made before the download list existed."""
 	items = downloaded()
 	if len(items) > MAX_ITEMS:
 		raise GalleryError("Lista siglelor descarcate este plina.")
@@ -1001,7 +1001,7 @@ def install(id_, role="backdrop", resolution="1920x1080"):
 		if cached:
 			item, meta = cached, cached
 		elif privata is not None:
-			# sigla privata a omului: aceleasi adrese, cu jetonul receptorului
+			# User's private logo: same addresses, with receiver token.
 			item = privata
 			meta = item["variants"].get(resolution, {}).get(role)
 			if meta is None:
@@ -1027,7 +1027,7 @@ def install(id_, role="backdrop", resolution="1920x1080"):
 				"resolution": resolution, "sha256": meta["sha256"], "size": meta["size"],
 				"contributor": item.get("contributor")}
 			if item.get("privata"):
-				# tinut minte pe receptor: si fara retea lista o arata marcata privata
+				# Cached on receiver: even without network, the list shows it marked as private.
 				record.update({"privata": True, "motiv": item.get("motiv")})
 			try:
 				already = state["roles"].get(role) == record and _read(target) == data
@@ -1054,7 +1054,7 @@ def install(id_, role="backdrop", resolution="1920x1080"):
 				_transaction(role, data, state)
 				_cleanup(state)
 		if not item.get("privata"):
-			# o privata nu se numara (serverul ar raspunde 404, iar anuntul s-ar reincerca la pornire)
+			# A private is not counted (server would respond 404, and the announcement would retry at boot).
 			announceDownload(id_)
 		return {"ok": True, "id": id_, "role": role, "resolution": resolution,
 			"message": "Sigla a fost pusa. Se vede la urmatoarea pornire sau deschidere a radioului."}
@@ -1071,7 +1071,7 @@ def _factory(role):
 		except ImportError:
 			pass
 	data = _read(source)
-	# Fisierele instalate de imagine sunt de incredere, dar nu se pune o copie trunchiata.
+	# Files installed by the image are trusted, but a truncated copy is not placed.
 	if len(data) < 4096 or data[:4] != b"\x00\x00\x01\xb3":
 		raise GalleryError("Sigla HD Satelit lipseste sau nu este intreaga.")
 	return data
@@ -1174,7 +1174,7 @@ def preview(id_):
 
 
 def managesBackdrop():
-	"""Sub LOCK: chiar si o alegere stricata impiedica suprascrierea ei la pornire."""
+	"""Under LOCK: even a broken choice prevents its overwrite at boot."""
 	try:
 		return "backdrop" in _state()["roles"]
 	except (GalleryError, OSError):
@@ -1182,7 +1182,7 @@ def managesBackdrop():
 
 
 def putLocalBackdrop(data):
-	"""Sub LOCK: o alegere locala explicita preia fundalul cu revenire la esec."""
+	"""Under LOCK: an explicit local choice takes the background with fallback on failure."""
 	_recover()
 	state = _state()
 	_preserveDownloads()
@@ -1192,7 +1192,7 @@ def putLocalBackdrop(data):
 
 
 def startup():
-	"""Fara retea: recupereaza o intrerupere si pastreaza alegerea la actualizare."""
+	"""Without network: recovers an interruption and keeps the choice upon update."""
 	startupAnnouncements()
 	with LOCK:
 		_recover()
@@ -1214,8 +1214,8 @@ def startup():
 					except FileNotFoundError:
 						factory = None
 					if current != factory:
-						# Inlocuirea locala are intaietate. Actualizarea care pune fisierul
-						# din fabrica primeste in continuare alegerea pastrata in galerie.
+						# Local replacement takes precedence. The update that puts the
+						# factory file continues to receive the choice kept in the gallery.
 						del state["roles"][role]
 						_atomic(_path("alegeri.json"), _encoded(state))
 						continue

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Rezultate de cautare valabile numai cat se construieste un ecran."""
+"""Screen-local lookups and bounded caches for packaged theme images."""
 import sys
 from contextvars import ContextVar
 from functools import wraps
@@ -13,6 +13,8 @@ from weakref import WeakKeyDictionary
 _cautari = ContextVar("hds_cautari_tema", default=None)
 MAX_INTRARI = 2048
 _generatie = 0
+_imaginiNative = {}
+_dosareNative = ("/usr/share/enigma2/HDSatelit/", "/usr/share/enigma2/skin_default/")
 _pixmaps = OrderedDict()
 _firPixmap = get_ident()
 _octetiPixmap = 0
@@ -28,18 +30,24 @@ class _Fotografie(dict):
 
 
 def invalideaza():
-	"""Instalarea invalideaza si fotografiile ecranelor deja in constructie."""
+	"""Invalidate packaged images and any screens still under construction."""
 	global _generatie, _octetiPixmap
 	_generatie += 1
+	_imaginiNative.clear()
 	_pixmaps.clear()
 	_indiciNativi.clear()
 	_octetiPixmap = 0
+	# Explicit cached=True loads also keep a separate path-only cache.
+	imagini = getattr(sys.modules.get("Tools.LoadPixmap"), "pixmap_cache", {})
+	for cale in tuple(imagini):
+		if _pngNativ(cale):
+			imagini.pop(cale, None)
 
 
 def peEcran(functie):
 	@wraps(functie)
 	def apel(*args, **kwargs):
-		# Inclusiv un ecran deschis din constructorul altuia are fotografia lui.
+		# Including a screen opened from another's constructor has its snapshot.
 		semn = _cautari.set(_Fotografie())
 		try:
 			semnOcupat = getattr(sys.modules.get("Components.HdsPaznic"), "lucruLung", None)
@@ -50,7 +58,7 @@ def peEcran(functie):
 
 
 def peEtape(iteratie):
-	"""Pastreaza fotografia lucrarii fara a o lasa activa intre doua ticuri GUI."""
+	"""Keep the work snapshot without leaving it active between two GUI ticks."""
 	memorie = _Fotografie()
 	try:
 		while True:
@@ -68,6 +76,11 @@ def peEtape(iteratie):
 		iteratie.close()
 
 
+def _pngNativ(cale):
+	return (isinstance(cale, str) and cale.startswith(_dosareNative)
+		and cale.endswith(".png") and "/../" not in cale)
+
+
 def retine(fel, cheie, functie, *args):
 	global _octetiPixmap
 	memorie = _cautari.get()
@@ -79,12 +92,21 @@ def retine(fel, cheie, functie, *args):
 	cheie = (fel, cheie)
 	if cheie in memorie:
 		return memorie[cheie]
-	persistent = fel == "pixmap" and memorie.fir == _firPixmap
+	gui = memorie.fir == _firPixmap
+	# Only packaged PNGs follow the theme generation. Overrides and plugin
+	# files may appear or disappear between two screens.
+	nativ = gui and ((fel == "exista" and _pngNativ(cheie[1])) or
+		(fel == "imagine2k" and _pngNativ(cheie[1][1])))
+	if nativ and cheie in _imaginiNative:
+		return _imaginiNative[cheie]
+	persistent = fel == "pixmap" and gui
 	semn = None
 	if persistent:
 		try:
-			st = _stat(cheie[1][0].partition("#")[0])
-			semn = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+			cale = cheie[1][0].partition("#")[0]
+			if not _pngNativ(cale):
+				st = _stat(cale)
+				semn = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
 		except (OSError, TypeError, AttributeError, IndexError):
 			pass
 		vechi = _pixmaps.get(cheie)
@@ -95,10 +117,16 @@ def retine(fel, cheie, functie, *args):
 					memorie[cheie] = vechi[0]
 				return vechi[0]
 			_octetiPixmap -= _pixmaps.pop(cheie)[1]
+	# A nested lookup may already have moved the screen to the next generation.
+	generatie = memorie.generatie
 	rezultat = functie(*args)
+	if generatie != _generatie:
+		return rezultat
+	if nativ and len(_imaginiNative) < MAX_INTRARI:
+		_imaginiNative[cheie] = rezultat
 	if persistent and rezultat is not None:
-		# Numai PNG-urile statice ale temei ajung aici, nu coperti sau /tmp.
-		# Plafon in octeti, nu doar in numar: un fundal 4K nu umple memoria.
+		# Only static theme PNGs reach here, not covers or /tmp. Byte
+		# ceiling, not just count: a 4K background does not fill memory.
 		try:
 			marime = rezultat.size()
 			octeti = marime.width() * marime.height() * 4
@@ -120,8 +148,8 @@ def ecraneNumite(radacina, nume, stabil=False):
 	if (memorie is None or memorie.fir != get_ident()) and not (stabil and get_ident() == _firPixmap):
 		return radacina.findall("screen")
 	if stabil:
-		# Numai XML-ul propriu incarcat prin skin; temele externe raman
-		# cu fotografia unui singur ecran. Reincarcarea temei invalideaza tot.
+		# Only own XML loaded via skin; external themes remain with a
+		# single screen snapshot. Reloading the theme invalidates everything.
 		try:
 			cheie = (len(radacina), _generatie)
 			vechi = _indiciNativi.get(radacina)
@@ -135,29 +163,15 @@ def ecraneNumite(radacina, nume, stabil=False):
 
 
 class _IndexEcrane:
-	"""Citeste XML-ul numai pana la candidatul cerut, in ordinea originala."""
+	"""Read XML only up to the requested candidate, in original order."""
 	def __init__(self, radacina):
 		citeste = getattr(radacina, "iterfind", radacina.findall)
 		self.ramase = iter(citeste("screen"))
 		self.numite = {}
 
 	def cauta(self, nume):
-		iteratie = self._cauta(nume)
-		def indexTema():
-			return next(iteratie)
-		semn = getattr(sys.modules.get("Components.HdsPaznic"), "lucruLung", None)
-		urmator = semn(indexTema) if semn else indexTema
-		try:
-			while True:
-				try:
-					ecran = urmator()
-				except StopIteration:
-					return
-				yield ecran
-		finally:
-			iteratie.close()
-
-	def _cauta(self, nume):
+		# Each consumer owns its cursor. Another lookup may extend the index
+		# between yields. Only scanning new XML needs a watchdog marker.
 		pozitie = 0
 		while True:
 			gasite = self.numite.get(nume, ())
@@ -166,11 +180,15 @@ class _IndexEcrane:
 				pozitie += 1
 				yield ecran
 				continue
-			# Alt iterator poate fi avansat cat consumatorul prelucreaza
-			# candidatul anterior; fiecare cautare isi pastreaza cursorul.
-			try:
-				ecran = next(self.ramase)
-			except StopIteration:
+			if self.ramase is None:
 				return
+			semn = getattr(sys.modules.get("Components.HdsPaznic"), "lucruLung", None)
+			(semn(self.indexTema) if semn else self.indexTema)(nume)
+
+	def indexTema(self, nume):
+		for ecran in self.ramase:
 			cheie = ecran.attrib.get("name", "")
 			self.numite.setdefault(cheie, []).append(ecran)
+			if cheie == nume:
+				return
+		self.ramase = None

@@ -2,168 +2,166 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsStandbyTv.py: iesirea HDMI si televizorul cat receptorul e in standby (config.hds_standby).
+# HdsStandbyTv.py: HDMI output and TV while the receiver is in standby (config.hds_standby).
 #
-# Iesirea HDMI: /proc/stb/hdmi/output primeste „off” / „on” (fara „\n”); se citeste gol, deci starea iesirii se ia din
-# starea driverului HDMI, /proc/msp/hdmi0: PhyOutputEnable YES / NO (si RunStatus OPEN START / OPEN STOP).
-#   - intrarea in standby (Screens/Standby.py, dupa ce inStandby e pus): intai CEC catre televizor (daca e ales), apoi
-#     /proc/stb/power/vfd dupa afisajul din fata („1” = afisajul ramane cum e, „0” = afisajul se goleste si textele
-#     urmatoare nu se mai arata pana la „on”), apoi „off”. Un semn in /tmp (tmpfs) spune ca iesirea e oprita de noi.
-#   - paza: platforma reporneste singura iesirea la fiecare conectare a televizorului (aprinderea televizorului
-#     coboara si urca HPD), fara sa tina seama de „off”. Cat standby-ul e deschis si numai dupa un „off” scris de noi,
-#     un eTimer citeste hdmi0 la PAZA_MS; daca PhyOutputEnable e iar YES, scrie din nou vfd si „off”. Cel mult
-#     PAZA_LIMITA rescrieri pe ora (un televizor care face HPD in bucla nu tine receptorul ocupat), cu un rand in
-#     jurnal la depasire. Fara /proc/msp/hdmi0 (alt receptor) nu exista paza.
-#   - iesirea din standby (Screens/Standby.py, inaintea pornirii canalului): paza oprita, „on” (numai daca „off” e al
-#     nostru), semnul sters, apoi CEC (daca e ales si trezirea nu e de la un temporizator) si o privire HdmiColors
-#     curand (Components/VideoOutput.py), ca o scriere YCbCr sa cada in aceleasi secunde cu pornirea iesirii.
-#   - pornirea enigma2 (mytest.py): intentia actualizarii de revenire in standby intra devreme in coada existenta,
-#     cu HDMI oprit. Fara aceasta intentie, iesirea ramasa oprita de instanta precedenta se reporneste.
-#   - oprirea completa (Screens/Standby.py, TryQuitMainloop cu 1, chiar inainte de quitMainloop; nu la repornire): cu
-#     „Stinge si televizorul (CEC)” aleasa, acelasi mesaj ca la intrarea in standby, apoi cel mult OPRIRE_ASTEAPTA_S
-#     pana termina scrierea si OPRIRE_LINIE_S cat pleaca mesajul pe fir (la iesirea enigma2 nodul se inchide, iar
-#     close() opreste CEC in driver). Din standby nimic: televizorul l-a primit la intrarea in standby.
+# HDMI output: /proc/stb/hdmi/output receives "off" / "on" (without "\n"); it reads empty, so output status is taken from
+# the HDMI driver status, /proc/msp/hdmi0: PhyOutputEnable YES / NO (and RunStatus OPEN START / OPEN STOP).
+#   - entering standby (Screens/Standby.py, after inStandby is set): first CEC to TV (if chosen), then
+#     /proc/stb/power/vfd after the front display ("1" = display remains as is, "0" = display clears and subsequent
+#     texts are not shown until "on"), then "off". A flag in /tmp (tmpfs) says the output is turned off by us.
+#   - watchdog: the platform restarts the output by itself at every TV connection (turning on the TV lowers and
+#     raises HPD), without considering "off". While standby is open and only after an "off" written by us, a eTimer reads
+#     hdmi0 at PAZA_MS; if PhyOutputEnable is YES again, it writes vfd and "off" again. At most PAZA_LIMITA
+#     rewrites per hour (a TV that does HPD in a loop does not keep the receiver busy), with a row in the log upon
+#     exceeding. Without /proc/msp/hdmi0 (another receiver) there is no watchdog.
+#   - exiting standby (Screens/Standby.py, before channel startup): guard stopped, "on" (only if "off" is
+#     ours), flag deleted, then CEC (if chosen and wake-up is not from a timer) and a quick HdmiColors
+#     look (Components/VideoOutput.py), so a YCbCr write falls in the same seconds as output startup.
+#   - enigma2 startup (mytest.py): intent to update return to standby enters the existing queue early, with
+#     HDMI off. Without this intent, the output left off by the previous instance is restarted.
+#   - full shutdown (Screens/Standby.py, TryQuitMainloop with 1, right before quitMainloop; not at reboot): with
+#     "Turn off TV (CEC)" chosen, the same message as at standby entry, then at most OPRIRE_ASTEAPTA_S until writing
+#     finishes and OPRIRE_LINIE_S while the message leaves the wire (at enigma2 exit the node closes, and
+#     close() stops CEC in the driver). From standby nothing: the TV received it at standby entry.
 #
-# CEC, scris aici peste nodul driverului /dev/hdmi_cec (un singur deschizator: close() opreste CEC in driver oricine
-# l-ar mai tine deschis, deci nimic altceva din imagine nu deschide nodul):
-#   - open() porneste CEC in driverul HDMI: driverul isi cauta singur o adresa logica libera si anunta el insusi
-#     <Report Physical Address> catre toti; close() opreste CEC;
-#   - write(): [destinatia, lungimea (codul + parametrii), codul, parametrii...], sursa o pune driverul; intoarce 0 cand
-#     CEC nu e gata (mesaj netrimis, fara eroare), altfel numarul de octeti, fara sa stie daca televizorul a confirmat;
-#   - ioctl(fd, 0) goleste coada mesajelor primite; ioctl(fd, 1, 4 octeti) da [adresa logica, adresa fizica (doi
-#     octeti), adresa logica];
-#   - read(): un flux de octeti cu mesajele primite, inregistrari [destinatia, lungimea (codul + parametrii), codul,
-#     parametrii...]; primul octet e destinatia (adresa noastra sau 0x0F), cine a trimis nu se afla; read() intoarce 0
-#     cand nu e nimic (nu blocheaza). poll() nu e trezit cand vine un mesaj, deci mesajele se citesc cu un eTimer
-#     (CITIRE_MS) cat nodul e deschis. Pe placile familiei libreader (V10, Octagon SF8008 si MINI: driverul hi_hdmicec
-#     al SDK-ului producatorului) driverul se poarta altfel (masurat pe un Octagon SF8008 Supreme, 0.7.1):
-#       - read() care cere mai mult decat un mesaj (read(fd, 256)) intoarce EFAULT, scrie in jurnalul nucleului
-#         "hdmicec_read: no enough data to receive" (kern.warn) si lasa mesajul in coada: asa nu se primea nimic, coada
-#         ramanea plina, poll(0) arata mereu un mesaj si citirea la 100 ms dadea 10 randuri pe secunda;
-#       - read() pe coada goala asteapta un mesaj (nu tine seama de O_NONBLOCK; "hdmicec read: receive cmd error" cand
-#         e intrerupt), iar open, poll, ioctl, write si close pe acelasi nod asteapta dupa el;
-#       - poll(0) arata corect daca e un mesaj in coada (nimic pe coada goala, POLLIN|POLLPRI cu un mesaj);
-#       - primul octet al mesajului e cel care l-a trimis (0 = televizorul), si la mesajele catre toti.
-#     Acolo un mesaj se citeste numai cand poll(0) il arata, cate unul: antetul (2 octeti), apoi exact lungimea lui;
-#     dupa fiecare mesaj iar poll(0). Fara citiri "de control" cand poll nu arata nimic: una ar astepta in driver.
-#     Tot acolo firul principal nu face NICIUN apel in driver: pe firul principal o citire care asteapta oprea interfata.
-#     Toate apelurile pe nod si citirea adresei din /proc/msp/hdmi0_sink le face, pe rand, firul de lucru CEC (FirCec);
-#     firul principal pune cererile in coada si ia rezultatele gata la pasii citirii, asteptand cel mult
-#     CITIRE_ASTEAPTA_S (pasul citirii nu asteapta: il ia un ceas dupa PRELUARE_MS). Un apel care nu se intoarce in
-#     CITIRE_BLOCATA_S, cu firul de lucru chiar in driver, opreste CEC pana se intoarce
-#     (nimic nu mai pleaca spre nod, nici ce era in coada; firul ramas in driver e de fundal si nu-l asteapta nimeni)
-#     si apare in pagina web ca "nu raspunde". 0.7.5 CEZ (lordjedy, SF8008: CEC oprit dupa un zap greu, pana la
-#     repornirea interfetei): starea firului de lucru se citeste din /proc/self/task/<tid>/wchan; in futex (GIL-ul tinut
-#     de firul principal la zap, coada) sau ruland, CEC nu se opreste, numai un rand "lent" in jurnal; un apel intors,
-#     oricat a durat, nu mai opreste CEC; iar CEC oprit se reia singur cand apelul din driver se intoarce (randul
-#     "reluat" in jurnalul CEC, anuntul pleaca din nou). Adresa fizica se tine minte dupa prima citire buna.
-# Numele: cel scris in setari (config.hds_standby.nume_tv) sau, gol, modelul citit pe receptor (model= din
-# /etc/hdsatelit-model, altfel /usr/lib/enigma.info), simplificat: fara diacritice, numai ASCII, fara primele cuvinte
-# (marca) cat e mai lung de NUME_MAX: "Amiko Viper 4K V20" -> "Viper 4K V20". /proc/stb/info/model nu se foloseste:
-# driverul de aici da acolo un nume fals de compatibilitate. Pachetul HDMI SPD (numele sursei in infoframe) nu se
-# trimite: driverul il trimite numai cu atributul pus de demonul platformei, care il tine oprit.
-# Nodul e deschis tot timpul pe un receptor care il are: numele receptorului pe televizor (lista intrarilor HDMI) vine
-# numai prin CEC. Partea pornita din fabrica e cea mai mica de care e nevoie pentru nume si nu schimba nimic pe
-# televizor: dupa deschidere (ANUNT_MS) <Report Physical Address> 0x84 si <Set OSD Name> 0x47 (repetate la
-# ANUNT_REPETA_MS cat CEC nu e gata), numele din nou la schimbarea setarii, si raspunsuri numai la intrebarile puse
-# receptorului: <Give OSD Name> 0x46 -> numele, <Give Physical Address> 0x83 -> 0x84, <Give Device Power Status> 0x8F
-# -> <Report Power Status> 0x90 (pornit sau standby), <Get CEC Version> 0x9F -> <CEC Version> 0x9E (1.3a),
-# <Give Device Vendor ID> 0x8C -> <Feature Abort> (nu avem un cod de producator). Raspunsurile merg catre televizor
-# (0), fiindca sursa intrebarii nu se afla. Mesajele catre toti si celelalte coduri nu primesc raspuns; din calea
-# numelui nu pleaca niciodata <Standby>, <Image View On>, <Active Source> sau <Inactive Source>.
-# Telecomanda televizorului (setarea "Comanda din telecomanda televizorului", config.hds_standby.cec_telecomanda, Da din
-# fabrica): <User Control Pressed> / <User Control Released> de la televizor devin tastele telecomenzii receptorului
-# (TASTE_CEC: codul CEC -> codul Linux al tastei Viper) pe calea obisnuita a tastelor (eRCMapper.inject), deci merg in
-# toate ecranele si in aplicatia HbbTV; aceeasi tasta din nou = repetarea, iar fara repetare sau ridicare in ELIBERARE_MS
-# tasta se ridica singura. OK scurt = OK; OK tinut OK_LUNG_MS = panoul "Mai multe taste" (ChoiceBox), cu tastele
-# receptorului pe care telecomanda televizorului nu le are si tabelul tastelor (TextBox). Puterea si volumul de la
-# televizor nu se trimit receptorului. <Menu Request> -> <Menu Status>; dupa fiecare <Active Source> al nostru,
-# <Menu Status> "activat" (receptorul cere tastele). Versiunea CEC: 1.4. Compatibilitate cu televizorul: vezi
-# COMPATIBILITATE_TV (codul de producator si legatura facuta prin comenzile proprii ale televizorului, cat tastele
-# televizorului sunt pornite). Sursa activa se afla NUMAI din mesaje (Rsen din
-# hdmi0 nu arata intrarea aleasa: ramane YES si cat televizorul e pe sursa lui), cu trei stari (Cec.activ): True = pe
-# noi (<Set Stream Path> / <Routing Change> / <Routing Information> spre adresa noastra, o tasta de la televizor),
-# False = stiut ca nu (<Active Source> al altcuiva, alta cale, <Standby> de la televizor, intrarea noastra in standby),
-# None = nu se stie (la pornirea enigma2, pana vine un mesaj). Dupa primul anunt bun, o data, <Request Active Source>
-# 0x85 catre toti: aparatul de pe ecran (sau televizorul, pe tunerul lui) raspunde cu <Active Source> si starea devine
-# False; fara raspuns ramane None. <Active Source> numai cand televizorul arata intrarea noastra: la mesajele
-# de mai sus, la <Request Active Source> daca suntem sursa, la trezirea facuta de om daca eram sursa la intrarea in
-# standby si nimic nu a spus altfel intre timp; la pornire nimic. Nu aprinde si nu muta televizorul. Adresa logica o
-# alege driverul (Viper 4K V20: 4, playback; Octagon SF8008: 3, tuner); tipul din <Report Physical Address> e cel al
-# adresei (TIP_DUPA_LOGICA, ca OE-Alliance; 0.7.5 CEC2, inainte mereu playback). Cat setarea e pornita, mesajele se
-# citesc la CITIRE_RAPIDA_MS.
-# Setarile de standby (Stinge si televizorul, Porneste televizorul la trezire) folosesc acelasi nod: <Standby> 0x36
-# catre televizor la intrarea in standby si la oprirea completa cand receptorul e pe ecran SAU nu se stie (0.7.5:
-# inainte numai cand era stiut pe ecran, deci dupa o pornire fara nicio tasta a televizorului pleca numai <Inactive
-# Source> si televizorul ramanea aprins, Wlad, forum 948); numai cand se stie ca televizorul arata altceva, doar
-# <Inactive Source> 0x9D. <Image View On> 0x04 catre televizor si <Active Source> 0x82 catre toti la iesire. Adresa
-# fizica: CECAddr din /proc/msp/hdmi0_sink (EDID-ul televizorului), altfel ioctl 1.
-# Televizorul -> receptorul (0.7.5, cererea lui wlad-sat, forum 1209; ca handle_tv_standby / handle_tv_wakeup din
-# OE-Alliance, fara setare noua):
-#   - receptorul in standby si televizorul alege intrarea lui (<Set Stream Path> / <Routing Change> / <Routing
-#     Information> spre adresa noastra, de pilda la aprinderea televizorului pe intrarea receptorului sau din lista
-#     SIMPLINK / Anynet+): receptorul se trezeste, cat „Comanda din telecomanda televizorului” e Da (din fabrica);
-#     0.8.0 CRW0: setarea "Porneste receptorul cand televizorul ii alege intrarea" (config.hds_standby.cec_trezire_cale,
-#     Da din fabrica) o poate opri: pe Nu receptorul ramane in standby, cu randul "trezire_ignorata" in jurnalul CEC. La
-#     orice iesire din standby, randul cu motivul (noteazaTrezirea: tasta POWER, CEC si mesajul, web, asistenta, temporizator)
-#     in jurnalul interfetei, in jurnalul CEC, in hds-zap.log si hds-hdmi.log si in /api/standby-tv (ultima_trezire);
-#   - televizorul se stinge (<Standby> de la televizor, catre toti sau catre noi) cand receptorul era pe ecran sau nu se
-#     stie: receptorul intra si el in standby, numai cu „Stinge si televizorul (CEC)” aleasa (se sting impreuna). Nu
-#     cat receptorul e deja in standby, se opreste sau tocmai s-a trezit (TREZIT_PAUZA_S: televizorul inca se stinge),
-#     si nici cat se incearca aprinderea televizorului (cel mult APRINDERE_TERMEN_S; proba pe Viper 4K V20 + LG: LG-ul
-#     care abia se stingea a trimis <Standby> la 23 s dupa trezire, iar receptorul trezit de om intra singur in standby).
-#   - televizorul trece de pe receptor pe alta intrare sau pe o aplicatie a lui (Wlad, forum 948 #2214: YouTube pe
-#     televizor; ca handle_tv_input + handle_tv_delaytime din OE-Alliance, dar o singura setare, Da/Nu, „Standby cand
-#     televizorul trece pe alta sursa (CEC)”, config.hds_standby.cec_alta_sursa, Nu din fabrica): <Active Source> al
-#     altcuiva, <Set Stream Path> / <Routing Change> / <Routing Information> spre alta adresa, cat receptorul era pe
-#     ecran (activ True, un <Routing Change> care pleaca de la adresa noastra, sau activ None si mesajul nu e raspunsul
-#     la intrebarea noastra <Request Active Source> din ultimele RASPUNS_SURSA_S). Receptorul intra in standby dupa
-#     ALTA_SURSA_PAUZA_S, numai daca televizorul nu s-a intors intre timp pe receptor (activ tot False): o comutare
-#     scurta nu-l opreste. La intrarea in standby pleaca numai <Inactive Source> (televizorul arata altceva, nu se
-#     stinge). LG trimite la trecerea pe o aplicatie <Routing Change> 1.0.0.0 -> 0.0.0.0 si <Active Source> 0.0.0.0.
-#   Pe familia libreader primul octet al mesajului e cel care l-a trimis, deci un mesaj catre toti nu are 0x0F:
-#   <Standby> se trateaza la fel, oricare ar fi primul octet. Totul pe firul principal (_primit vine din _preia).
-# Aprinderea televizorului (0.7.5 b, Wlad, forum 948 #2116/#2118, V10 + LG: „am pornit receptorul din oprit complet si
-# televizorul nu s-a aprins”): cu „Porneste televizorul la trezire (CEC)” aleasa, la trezirea facuta de om SI la pornirea
-# reala a receptorului (sistemul pornit de cel mult PORNIRE_UPTIME_S, nu repornirea interfetei, nu trezirea de la ceas,
-# nu cand interfata porneste in standby; primul pas dupa PORNIRE_DUPA_MS), <Image View On> + <Active Source> se trimit din
-# nou la APRINDERE_REPETA_MS (de la a doua oara si <Give Device Power Status>) pana cand: televizorul spune ca e pornit
-# (<Report Power Status> pornit, o tasta a lui, alegerea intrarii noastre), sau HDMI e sus (Rsen YES), adresa fizica se
-# stie si mesajul a plecat; ori pana trece APRINDERE_TERMEN_S, receptorul intra in standby sau televizorul arata alta
-# intrare. Rsen YES (si cele doua trimiteri bune fara /proc/msp/hdmi0) nu opresc aprinderea daca televizorul a raspuns dupa
-# inceput ca e in standby sau abia se aprinde (<Report Power Status> 01/02/03): pe LG-ul receptorului de probe Rsen ramane YES si cu
-# televizorul stins (proba pe receptor), iar aprinderea se oprea dupa o trimitere, cu televizorul inca stins.
-# La LG HPD cade ~5 s cand televizorul se aprinde (AS5): un singur mesaj trimis atunci se pierdea. Un rand in
-# jurnal la inceput si unul la sfarsit (ce s-a trimis, de cate ori, de ce s-a oprit), si intrarea „aprindere” in jurnalul CEC.
-# Codul televizorului (pentru legatura SIMPLINK): si fara intrebarea noastra, cand e sigur al televizorului (pe familia
-# libreader primul octet 0) sau e un cod din COMPATIBILITATE_TV. Altfel, la LG (Wlad, AS5), televizorul isi trimitea codul
-# primul, receptorul il arunca si raspundea la <Give Device Vendor ID> cu <Feature Abort>, iar LG dadea apoi numai
-# tastele de baza (sageti, OK, inapoi).
+# CEC, written here over the /dev/hdmi_cec driver node (a single opener: close() stops CEC in the driver regardless of
+# who else keeps it open, so nothing else from the image opens the node):
+#   - open() starts CEC in the HDMI driver: the driver searches for a free logical address itself and announces
+#     <Report Physical Address> to everyone; close() stops CEC;
+#   - write(): [destination, length (code + parameters), code, parameters...], source is set by the driver; returns 0 when
+#     CEC is not ready (message not sent, no error), otherwise number of bytes, without knowing if the TV confirmed;
+#   - ioctl(fd, 0) clears the received message queue; ioctl(fd, 1, 4 bytes) gives [logical address, physical address (two
+#     bytes), logical address];
+#   - read(): a stream of bytes with received messages, records [destination, length (code + parameters), code,
+#     parameters...]; the first byte is the destination (our address or 0x0F), who sent it is not known; read() returns 0
+#     when there is nothing (does not block). poll() is not woken when a message arrives, so messages are read with
+#     a eTimer (CITIRE_MS) while the node is open. On libreader family boards (V10, Octagon SF8008 and MINI: manufacturer
+#     SDK driver hi_hdmicec) the driver behaves differently (measured on a Octagon SF8008 Supreme, 0.7.1):
+#       - read() requesting more than one message (read(fd, 256)) returns EFAULT, writes to kernel log "hdmicec_read:
+#         no enough data to receive" (kern.warn) and leaves the message in the queue: this way nothing was received, the
+#         queue remained full, poll(0) always showed a message and reading at 100ms gave 10 rows per second;
+#       - read() on empty queue waits for a message (ignores O_NONBLOCK; "hdmicec read: receive cmd error" when
+#         interrupted), and open, poll, ioctl, write and close on the same node wait for it;
+#       - poll(0) correctly shows if there is a message in the queue (nothing on empty queue, POLLIN|POLLPRI with a message);
+#       - the first byte of the message is the one that sent it (0 = TV), and for messages to everyone. There,
+#     a message is read only when poll(0) shows it, one by one: header (2 bytes), then its exact length; after each message
+#     poll(0) again. No "control" reads when poll shows nothing: one would wait in the driver. Also there, the main thread
+#     makes NO calls to the driver: on the main thread a read that waits would stop the interface. All calls on the node and reading
+#     the address from /proc/msp/hdmi0_sink are made, one by one, by the CEC worker thread (FirCec); the main thread puts
+#     requests in the queue and takes the ready results at the read steps, waiting at most CITIRE_ASTEAPTA_S
+#     (the read step does not wait: it takes a clock after PRELUARE_MS). A call that does not return in CITIRE_BLOCATA_S,
+#     with the worker thread still in the driver, stops CEC until it returns (nothing leaves
+#     for the node, not even what was in the queue; the thread left in the driver is background and no one waits for it) and
+#     appears on the web page as "not responding". 0.7.5 CEZ (lordjedy, SF8008: CEC stopped after a heavy zap, until
+#     interface restart): the state of the worker thread is read from /proc/self/task/<tid>/wchan; in futex (GIL held by the main
+#     thread at zap, queue) or running, CEC does not stop, only a "slow" row in the log; a returned call, however long it
+#     took, no longer stops CEC; and stopped CEC resumes itself when the call from the driver returns ("resumed" row in
+#     the CEC log, announcement leaves again). The physical address is remembered after the first good read. Name:
+# the one written in settings (config.hds_standby.nume_tv) or, empty, the model read on the receiver (model= from
+# /etc/hdsatelit-model, otherwise /usr/lib/enigma.info), simplified: no diacritics, ASCII only, without the first words
+# (brand) if longer than NUME_MAX: "Amiko Viper 4K V20" -> "Viper 4K V20". /proc/stb/info/model is not used:
+# the driver here provides a fake compatibility name. The HDMI SPD packet (source name in infoframe) is not
+# sent: the driver only sends it with the attribute set by the platform daemon, which keeps
+# it off. The node is always open on a receiver that has it: the receiver's name on the TV (HDMI input list)
+# comes only via CEC. The part enabled by default is the minimum required for the name and does not change
+# anything on the TV: after opening (ANUNT_MS) <Report Physical Address> 0x84 and <Set OSD Name> 0x47
+# (repeated at ANUNT_REPETA_MS as long as CEC is not ready), the name again upon setting change, and responses
+# only to queries sent to the receiver: <Give OSD Name> 0x46 -> name, <Give Physical Address> 0x83 -> 0x84,
+# <Give Device Power Status> 0x8F -> <Report Power Status> 0x90 (on or standby), <Get CEC Version>
+# <Give Device Vendor ID> 0x8C -> broadcast <Device Vendor ID> even before TV discovery (see LG exception below).
+# Direct replies default to the TV (0) when the sender is unknown. A name query never changes power or routing.
+# Source> never leave the name path. TV remote (setting "Control from TV remote", config.hds_standby.cec_telecomanda,
+# Yes by default): <User Control Pressed> / <User Control Released> from the TV become receiver remote keys
+# (TASTE_CEC: CEC code -> Viper Linux key code) on the usual key path (eRCMapper.inject), so they work in
+# all screens and in the HbbTV app; same key again = repeat, and without repeat or release in ELIBERARE_MS
+# Key releases itself. Short OK = OK; held OK for OK_LUNG_MS = "More keys" panel (ChoiceBox), with receiver keys
+# not present on the TV remote and the key table (TextBox). TV power and volume are not sent to the receiver.
+# <Menu Request> -> <Menu Status>; after each of our <Active Source>, <Menu Status> "activated" (receiver
+# requests keys). CEC version: 1.4. TV compatibility: see COMPATIBILITATE_TV (vendor ID and link established
+# via TV's own commands, while TV keys are enabled). Active source is determined ONLY from messages (Rsen from
+# hdmi0 does not show the chosen input: it remains YES even while the TV is on
+# its own source), with three states (Cec.activ): True = on us (<Set Stream Path> / <Routing Change> / <Routing
+# Information> to our address, a key from the TV), False = known not to be (<Active Source> of someone else, other
+# path, <Standby> from TV, our input in standby), None = unknown (at enigma2 startup, until a message arrives). After
+# the first successful announcement, once, <Request Active Source> 0x85 to all: the device on screen (or TV, on its
+# tuner) responds with <Active Source> and the state becomes False; without response it remains None. <Active Source>
+# only when the TV shows our input: at the messages above, at <Request Active Source> if we are the source,
+# at human-triggered wake-up if we were the source when entering standby and nothing else said otherwise in the
+# meantime; at startup nothing. Does not turn on or move the TV. Logical address is chosen by the driver (Viper 4K
+# V20: 4, playback; Octagon SF8008: 3, tuner); type from <Report Physical Address> is that of the address
+# (TIP_DUPA_LOGICA, like OE-Alliance; 0.7.5 CEC2, previously always playback). While the setting is on, messages are
+# read at CITIRE_RAPIDA_MS.
+# Standby settings (Turn off TV, Turn on TV at wake-up) use the same node: <Standby> 0x36 to the TV upon
+# entering standby and upon complete shutdown when the receiver is on screen OR unknown (0.7.5: previously
+# only when known to be on screen, so after a boot without any TV key it only sent <Inactive Source> and the
+# TV remained on, Wlad, forum 948); only when it is known that the TV shows something else, only <Inactive
+# Source> 0x9D. <Image View On> 0x04 to the TV and <Active Source> 0x82 to all upon exit. Physical address:
+# CECAddr from /proc/msp/hdmi0_sink (TV EDID), otherwise ioctl 1. TV ->
+# receiver (0.7.5, wlad-sat request, forum 1209; like handle_tv_standby / handle_tv_wakeup from OE-Alliance,
+# without new setting):
+#   - receiver in standby and TV chooses its input (<Set Stream Path> / <Routing Change> / <Routing
+#     Information> to our address, e.g., when turning on the TV to the receiver input or from the SIMPLINK
+#     / Anynet+ list): receiver wakes up, while "Control via TV remote" is Yes (factory); 0.8.0 CRW0: setting
+#     "Wake up receiver when TV chooses its input" (config.hds_standby.cec_trezire_cale, factory Yes) can stop
+#     it: on No the receiver remains in standby, with "trezire_ignorata" row in the CEC log. At any exit from
+#     standby, the row with the reason (noteazaTrezirea: POWER key, CEC and message, web, support, timer) in the
+#     interface log, in the CEC log, in hds-zap.log and hds-hdmi.log, and in /api/standby-tv (ultima_trezire);
+#   - TV turns off (<Standby> from TV, to all or to us) when the receiver was on screen or unknown: receiver also
+#     enters standby, only with "Turn off TV (CEC)" selected (they turn off together). Not while the receiver
+#     is already in standby, shutting down, or just woke up (TREZIT_PAUZA_S: TV still turns off), nor while
+#     attempting to turn on the TV (at most APRINDERE_TERMEN_S; test on Viper 4K V20 + LG: the LG that had just
+#     turned off sent <Standby> 23 s after wake-up, and the receiver woken by human enters standby by itself).
+#   - the TV switches from the receiver to another input or to one of its apps (Wlad, forum 948 #2214: YouTube
+#     on TV; like handle_tv_input + handle_tv_delaytime from OE-Alliance, but a single setting, Yes/No, "Standby
+#     when TV switches to another source (CEC)", config.hds_standby.cec_alta_sursa, No from factory): <Active
+#     Source> from someone else, <Set Stream Path> / <Routing Change> / <Routing Information> to another address,
+#     as long as receiver was on screen (active True, a <Routing Change> originating from our address, or active None
+#     and message is not the answer to our <Request Active Source> from the last RASPUNS_SURSA_S). Receiver enters
+#     standby after ALTA_SURSA_PAUZA_S, only if TV hasn't switched back to receiver in the meantime (active still
+#     False): a brief switch doesn't stop it. On entering standby only <Inactive Source> is sent (TV shows
+#     something else, doesn't turn off). LG sends on switching to an app <Routing Change> 1.0.0.0 -> 0.0.0.0 and
+#   <Active Source> 0.0.0.0. On libreader family the first byte of the message is the sender, so a message to
+#   all doesn't have 0x0F: <Standby> is treated the same, whatever the first byte. Everything on the main thread
+# (_received comes from _takes). TV power-on (0.7.5 b, Wlad, forum 948 #2116/#2118, V10 + LG: "I turned on receiver
+# from complete off and TV didn't turn on"): with "Power on TV at wake (CEC)" selected, at human-initiated wake AND
+# at real receiver power-on (system booted for at most PORNIRE_UPTIME_S, not UI restart, not wake from timer, not
+# when UI starts in standby; first step after PORNIRE_DUPA_MS), <Image View On> + <Active Source> are sent again at
+# APRINDERE_REPETA_MS (from second time also <Give Device Power Status>) until <Active Source> has been sent
+# with our address and TV says it's on (<Report
+# Power Status> on, a key press from it, selection of our input), or HDMI is up (Rsen YES), physical address is
+# known and message has been sent; or until APRINDERE_TERMEN_S passes, receiver enters standby or TV shows
+# another input. Rsen YES (and the two good sends without /proc/msp/hdmi0) don't stop power-on if TV replied after
+# start that it's in standby or just turning on (<Report Power Status> 01/02/03): on LG of test receiver Rsen stays YES even
+# with TV off (test on receiver), and power-on stopped after one send, with TV still off. On LG HPD
+# drops ~5 s when TV turns on (AS5): a single message sent then would be lost. One log line at start
+# and one at end (what was sent, how many times, why it stopped), and the "power-on" entry in the CEC log. TV vendor
+# Trust the TV initiator for vendor identification. Destination-only nodes
+# still need the SIMPLINK fallback for unsolicited announcements at startup.
 #
-# Toate scrierile si citirile sunt prinse; erorile merg in jurnal, cel mult JURNAL_PE_CHEIE randuri de acelasi fel.
-# Jurnalul CEC (Cec.jurnalCec, in memorie, ultimele JURNAL_CEC_MAX intrari, citit prin jurnalCec() si
-# /api/standby-tv?jurnal=1): fiecare mesaj primit si trimis si fiecare tasta data mai departe, cu ora; plus de cate ori
-# coada driverului a fost golita dupa un inceput de neinteles (golite). Arata ce trimite televizorul la apasari repezi,
-# cand ajung tastele si unde se pierd, fara un al doilea cititor al nodului (care ar fura mesajele).
-# 0.7.5: acelasi jurnal (o stare pe un rand, apoi ultimele JURNAL_TMP_RANDURI intrari) si in /tmp/hds-cec.txt, scris
-# cel mult o data la JURNAL_TMP_MS dupa o intrare noua (tmpfs). Asistenta il citeste cu operatia existenta „citeste”
-# (/tmp e in tiparul ei), deci proba CEC se face la omul care are televizorul, fara web, fara SSH, fara operatie noua.
-# 0.7.6 (CVZ): un anunt primit identic cu intrarea de dinainte (MESAJE_STRANSE: <Device Vendor ID>, <Report Physical
-# Address>; acelasi mesaj, aceeasi destinatie, aceleasi date) nu face intrare noua: intrarea veche primeste repetat=N si
-# ultima=ora ultimului. Un LG stins trimite catre toti <Device Vendor ID> la ~10 s fara oprire (Viper 4K V20, 15.11.2026),
-# iar cele 200 de randuri ale fisierului se umpleau numai cu el in ~34 de minute. Nu e o intrebare pentru receptor (LG nu
-# trimite <Give Device Vendor ID>, iar OE-Alliance nu raspunde la 0x87), deci nu se trimite nimic in plus.
-# PRF0212B (repausul interfetei, 02.12.2026): pe .129 ceasul citirii batea de 10 ori pe secunda cat tastele
-# televizorului sunt pornite (din fabrica), chiar fara niciun mesaj. Pe nodul obisnuit (nu familia libreader, unde
-# firul principal nu atinge nodul) citirea vine acum si la cerere: un eSocketNotifier pe nod (poll, citire) cheama pasul
-# citirii cand driverul are un mesaj. Antetul de mai sus spune ca poll() nu era trezit pe placa masurata atunci, deci
-# notificatorul trebuie intai sa se dovedeasca: ceasul ramane la intervalul de pana acum (100 / 400 ms) pana cand
-# notificatorul a adus singur EVENIMENT_PROBA mesaje, fara niciun mesaj ratat; abia apoi ceasul trece la
-# CITIRE_LENTA_MS (plasa de siguranta) si tastele vin pe loc, fara ceas. Datele gasite de ceas reiau proba si intervalul
-# rapid, fara oprirea notificatorului: cele 20 ms nu dovedesc o tura de poll intr-o bucla ocupata. Numai EVENIMENT_GOALE
-# treziri la rand fara nimic de citit opresc notificatorul (un poll care arata mereu date ar invarti bucla).
-# Caile se pot muta sub un dosar cu HDS_PROBA_STANDBY_TV (emulatorul si probele de pe PC). Fisierul nu importa nimic
-# din enigma2 la incarcare: probele de pe PC il folosesc direct.
+# All reads and writes are captured; errors go to the log, at most JURNAL_PE_CHEIE lines of the same type. CEC log
+# (Cec.jurnalCec, in memory, last JURNAL_CEC_MAX entries, read via jurnalCec() and /api/standby-tv?log=1):
+# every message received and sent and every key passed on, with time; plus how many times the driver queue was cleared
+# after an incomprehensible start (cleared). Shows what the TV sends on rapid presses, when keys arrive and where they are
+# lost, without a second reader of the node (which would steal the messages). 0.7.5: same log (one
+# state per line, then the last JURNAL_TMP_RANDURI entries) and in /tmp/hds-cec.txt, written at most once at JURNAL_TMP_MS
+# after a new entry (tmpfs). Support reads it with the existing "read" operation (/tmp is in its pattern), so the CEC
+# test is done at the user's home, without web, without SSH, without a new operation. 0.7.6 (CVZ): an announcement
+# received identical to the previous entry (MESAJE_STRANSE: <Device Vendor ID>, <Report Physical Address>; same message,
+# same destination, same data) does not create a new entry: the old entry receives repeat=N and last=time of the last one.
+# A turned-off LG sends <Device Vendor ID> to everyone at ~10 s non-stop (Viper 4K V20, 15.11.2026), and the 200 lines of
+# the file were filling up only with it in ~34 minutes. It is not a question for the receiver (LG does not send <Give
+# Device Vendor ID>, and OE-Alliance does not respond to 0x87), so nothing extra is sent. PRF0212B (interface
+# idle, 02.12.2026): on .129 the read clock was ticking 10 times per second while the TV keys are on (factory
+# default), even without any message. On the standard node (not the libreader family, where the main thread does
+# not touch the node) the read now also comes on demand: a eSocketNotifier on the node (poll, read) calls the step
+# of reading when the driver has a message. The header above says that poll() was not woken on the board measured then,
+# so the notifier must first prove itself: the clock remains at the previous interval (100 / 400 ms) until the
+# notifier has brought EVENIMENT_PROBA messages on its own, without any missed message; only then does the
+# clock move to CITIRE_LENTA_MS (safety net) and keys come instantly, without the clock. Data found by the clock resumes
+# the test and the fast interval, without stopping the notifier: the 20 ms do not prove a poll round in a busy loop. Only
+# EVENIMENT_GOALE wakeups in a row without anything to read stop the notifier (a poll that always shows data
+# would spin the loop). Paths can be moved under a folder with HDS_PROBA_STANDBY_TV (emulator and PC tests). The file
+# imports nothing from enigma2 at load: PC tests use it directly.
 
 import errno
 import io
@@ -172,11 +170,11 @@ import re
 import sys
 import time
 try:
-	import unicodedata          # in imagine e in lib-dynload; fara el, numai diacriticele romanesti de mai jos
+	import unicodedata          # in the image it is in lib-dynload; without it, only the Romanian diacritics below
 except ImportError:
 	unicodedata = None
 
-# literele romanesti (si s, t cu sedila, scrierea veche) fara semne, cand unicodedata lipseste
+# Romanian letters (and s, t with cedilla, old spelling) without signs, when unicodedata is missing
 FARA_DIACRITICE = dict((ord(a), b) for a, b in zip(
 	u"\u0103\u00e2\u00ee\u0219\u021b\u015f\u0163\u0102\u00c2\u00ce\u0218\u021a\u015e\u0162", u"aaiststAAISTST"))
 
@@ -185,53 +183,55 @@ VFD_REL = "/proc/stb/power/vfd"
 HDMI0_REL = "/proc/msp/hdmi0"
 SINK_REL = "/proc/msp/hdmi0_sink"
 CEC_REL = "/dev/hdmi_cec"
-CEC_DREAM_REL = "/dev/misc/hdmi_cec0"   # Dreambox (DM900/DM920): alt nod, numai ioctl (NodCecDream, mai jos)
+CEC_AML_REL = "/dev/cec"
+CEC_DREAM_REL = "/dev/misc/hdmi_cec0"   # Dreambox (DM900/DM920): different node, only ioctl (NodCecDream, below)
 SEMN_REL = "/tmp/hds-hdmi-oprit"
 MODEL_REL = "/etc/hdsatelit-model"
 ENIGMA_INFO_REL = "/usr/lib/enigma.info"
-JURNAL_TMP_REL = "/tmp/hds-cec.txt"     # jurnalul CEC si pentru asistenta (op „citeste”), in tmpfs
+JURNAL_TMP_REL = "/tmp/hds-cec.txt"     # CEC log also for support ("read" op), in tmpfs
 
-OPRIRE_ASTEAPTA_S = 0.5     # oprirea completa: cat asteapta scrierea CEC (firul de lucru CEC) inainte de quitMainloop
-OPRIRE_LINIE_S = 0.35       # ... si apoi cat pleaca mesajele pe fir: 0.7.5 CEC4, doua <Standby> (catre televizor si catre
-                            # toti), ~52 ms pe fir fiecare + 17 ms pauza, plus reincercari de ~60 ms; pe SF8008 write() se
-                            # intoarce in 0-18 ms, inainte ca mesajul sa plece (masurat pe SF8008, ms= in randul "trimis")
-TEXT_OPRIRE_S = 1.0         # 0.7.7 (OSD): „Receptorul se oprește...” (Screens/Standby.py) sta pe ecran macar atat inainte
-                            # de „off” pe HDMI; timpul CEC de mai sus intra in el. CEC poate stinge televizorul mai devreme.
+OPRIRE_ASTEAPTA_S = 0.5     # complete shutdown: how long the CEC write (CEC work thread) waits before quitMainloop
+OPRIRE_LINIE_S = 0.35       # ... and then how long messages take on the wire: 0.7.5 CEC4, two <Standby> (to TV and
+                            # to all), ~52 ms on wire each + 17 ms pause, plus retries of ~60 ms; on SF8008 write()
+                            # returns in 0-18 ms, before the message leaves (measured on SF8008, ms= in "sent" row)
+TEXT_OPRIRE_S = 1.0         # 0.7.7 (OSD): "Receiver is shutting down..." (Screens/Standby.py) stays on screen at least this
+                            # long before "off" on HDMI; the CEC time above is included in it. CEC can turn off the TV earlier.
 PAZA_MS = 2500
-STANDBY_PORNIRE_VALABIL_S = 600  # vechimea maxima a intentiei tmpfs, nu o intarziere a pornirii
-PAZA_LIMITA = 30            # rescrieri ale lui „off” pe ora
-CULORI_DUPA_MS = 2000       # privirea HdmiColors dupa „on”
-SURSA_DUPA_TREZIRE_MS = 6000  # dupa trezire: <Active Source> din nou (daca eram sursa), cand imaginea a pornit
-NUME_DUPA_MS = 2000         # numele nou pleaca la televizor la atat dupa ultima schimbare a setarii
-ANUNT_MS = 3000             # anuntul CEC dupa deschiderea nodului
-ANUNT_REPETA_MS = 5000      # anuntul din nou cat CEC nu e gata (write = 0)
+STANDBY_PORNIRE_VALABIL_S = 600  # maximum age of tmpfs intent, not a boot delay
+PAZA_LIMITA = 30            # rewrites of "off" on the hour
+CULORI_DUPA_MS = 2000       # HdmiColors check after "on"
+SURSA_DUPA_TREZIRE_MS = 6000  # after wake-up: <Active Source> again (if we were the source), when the image has started
+NUME_DUPA_MS = 2000         # new name goes to the TV at this long after the last setting change
+ANUNT_MS = 3000             # CEC announcement after opening the node
+ANUNT_REPETA_MS = 5000      # announcement again while CEC is not ready (write = 0)
 ANUNT_INCERCARI = 12
-CITIRE_MS = 400             # citirea mesajelor primite, cat nodul e deschis
+CITIRE_MS = 400             # reading received messages, while the node is open
 CITIRI_PE_PAS = 8
-CITIRE_SIGURA_MS = 5000     # numai citirea pe firul principal cu poll (inFir=False, probele): o citire si cand poll(0) nu
-                            # arata nimic; pe firul de lucru CEC (familia libreader) nu: acolo o citire pe coada goala
-                            # asteapta in driver
-CITIRE_ASTEAPTA_S = 0.01    # familia libreader: cat asteapta firul principal o cerere pusa firului de lucru CEC liber
-                            # (scrierile, deschiderea, adresele: rezultatul lor merge la apelant)
-PRELUARE_MS = 10            # familia libreader: pasul citirii nu asteapta; rezultatul lui il ia un ceas dupa atat
-CITIRE_BLOCATA_S = 1.0      # familia libreader: un apel in driver care nu se intoarce in atat opreste CEC (numai cat firul
-                            # de lucru e chiar in driver, dupa wchan; CEC se reia singur cand apelul se intoarce)
-VERIFICA_FIR_S = 0.3        # cel mult o citire a starii firului de lucru (wchan) la atat, cat un apel e lung
+CITIRE_SIGURA_MS = 5000     # only reading on the main thread with poll (inFir=False, tests): a read even when poll(0) shows
+                            # nothing; on the CEC work thread (libreader family) no: there a read on an empty queue
+                            # waits in the driver
+CITIRE_ASTEAPTA_S = 0.01    # libreader family: how long the main thread waits for a request put to the free CEC work
+                            # thread (writes, opening, addresses: their result goes to the caller)
+PRELUARE_MS = 10            # libreader family: the read step does not wait; its result is taken by a clock after this long
+CITIRE_BLOCATA_S = 1.0      # libreader family: a call in the driver that does not return in this long stops CEC (only while the
+                            # work thread is actually in the driver, by wchan; CEC resumes itself when the call returns)
+VERIFICA_FIR_S = 0.3        # at most one read of the work thread state (wchan) at this long, while a call is long
 FIR_STARE_REL = "/proc/self/task/%d/stat"
 FIR_WCHAN_REL = "/proc/self/task/%d/wchan"
 JURNAL_PE_CHEIE = 5
-JURNAL_CEC_MAX = 500        # intrarile jurnalului CEC tinute in memorie (cele mai vechi ies)
-JURNAL_TMP_MS = 2000        # jurnalul CEC in JURNAL_TMP_REL: cel mult o scriere la atat dupa o intrare noua
-JURNAL_TMP_RANDURI = 200    # ultimele atatea intrari in fisier
-MESAJE_STRANSE = ("device_vendor_id", "report_physical_address")   # anunturi repetate identic: o intrare, repetat=N
+JURNAL_APASARI_S = 60       # Separate, renewable budget for key presses in the interface log.
+JURNAL_CEC_MAX = 500        # CEC log entries kept in memory (oldest ones exit)
+JURNAL_TMP_MS = 2000        # CEC log in JURNAL_TMP_REL: at most one write at this long after a new entry
+JURNAL_TMP_RANDURI = 200    # last N entries in file
+MESAJE_STRANSE = ("device_vendor_id", "report_physical_address")   # identically repeated announcements: one entry, repeated=N
 
-NUME_MAX = 14               # <Set OSD Name>: cel mult 14 caractere ASCII
+NUME_MAX = 14               # <Set OSD Name>: max 14 ASCII characters
 NUME_REZERVA = "HD Satelit"
 
 CEC_TV = 0x00
 CEC_TOTI = 0x0F
-CEC_LOGICA_IMPLICITA = 0x04  # Playback 1, adresa pe care o ia de obicei driverul
-CEC_LUNGIME_MAX = 16         # codul + cel mult 14 parametri (un mesaj CEC are cel mult 16 octeti)
+CEC_LOGICA_IMPLICITA = 0x04  # Playback 1, the address usually assigned by the driver
+CEC_LUNGIME_MAX = 16         # opcode + max 14 parameters (a CEC message has max 16 bytes)
 CEC_FEATURE_ABORT = 0x00
 CEC_IMAGE_VIEW_ON = 0x04
 CEC_STANDBY = 0x36
@@ -250,18 +250,18 @@ CEC_TIP_PLAYBACK = 0x04
 CEC_USER_CONTROL_PRESSED = 0x44
 CEC_USER_CONTROL_RELEASED = 0x45
 CEC_BARA_SUNET = 0x05        # Audio System
-# volumul trimis prin CEC (setarea "Volumul și MUTE prin CEC", config.hds_standby.cec_volum, Nu din fabrica): tastele
-# receptorului (KEY_VOLUMEUP, KEY_VOLUMEDOWN, KEY_MUTE) -> codul <User Control Pressed> (Volume Up, Volume Down, Mute),
-# ca volume_forwarding din OE-Alliance; cu setarea pornita si CEC deschis, volumul receptorului nu se mai schimba
+# volume sent via CEC (setting "Volume and MUTE via CEC", config.hds_standby.cec_volum, Not factory default): receiver
+# keys (KEY_VOLUMEUP, KEY_VOLUMEDOWN, KEY_MUTE) -> <User Control Pressed> code (Volume Up, Volume Down, Mute), like
+# volume_forwarding in OE-Alliance; with setting enabled and CEC active, receiver volume no longer changes
 VOLUM_TASTE = {115: 0x41, 114: 0x42, 113: 0x43}
-# tipul aparatului dupa adresa logica (standardul CEC: 1, 2, 9 inregistrare; 3, 6, 7, 10 tuner; 4, 8, 11 playback; 5 audio).
-# CEC2: driverul alege singur adresa logica (pe Octagon SF8008: 3, adica tuner; pe Viper 4K V20: 4), iar <Report Physical
-# Address> trimitea mereu tipul playback; OE-Alliance trimite tipul dat de driver, deci la ei adresa si tipul se potrivesc.
+# device type by logical address (CEC standard: 1, 2, 9 recording; 3, 6, 7, 10 tuner; 4, 8, 11 playback; 5 audio). CEC2:
+# driver selects logical address itself (on Octagon SF8008: 3, i.e., tuner; on Viper 4K V20: 4), and <Report Physical
+# Address> always sent playback type; OE-Alliance sends the type provided by the driver, so for them, address and type match.
 TIP_DUPA_LOGICA = {1: 0x01, 2: 0x01, 9: 0x01, 3: 0x03, 6: 0x03, 7: 0x03, 10: 0x03, 4: 0x04, 8: 0x04, 11: 0x04, 5: 0x05}
 CEC_VERSIUNE_14 = 0x05
 CEC_PORNIT = 0x00
 CEC_IN_STANDBY = 0x01
-CEC_SPRE_PORNIT = 0x02       # <Report Power Status>: in trecere spre pornit
+CEC_SPRE_PORNIT = 0x02       # <Report Power Status>: transitioning to on
 CEC_MOTIV_COD_NECUNOSCUT = 0x00
 CEC_GOLESTE = 0
 CEC_ADRESA = 1
@@ -270,41 +270,41 @@ CEC_VENDOR_COMMAND = 0x89
 CEC_VENDOR_COMMAND_WITH_ID = 0xA0
 CEC_GIVE_DECK_STATUS = 0x1A
 CEC_DECK_STATUS = 0x1B
-CEC_CASETA_ALTA = 0x1F       # <Deck Status>: "alta stare"
-CEC_STARE_CERUTA = (0x01, 0x03)   # <Give Deck Status>: "pornit", "o data" (la "oprit" nu se raspunde)
+CEC_CASETA_ALTA = 0x1F       # <Deck Status>: "other status"
+CEC_STARE_CERUTA = (0x01, 0x03)   # <Give Deck Status>: "on", "once" (no response for "off")
 
-# Compatibilitate cu televizorul. Unele televizoare trimit tastele telecomenzii numai unui aparat cu care au facut
-# legatura prin comenzile lor proprii (<Vendor Command>). Pentru ele: la <Give Device Vendor ID> raspundem cu codul
-# televizorului, iar la comenzile lui cu raspunsurile de mai jos (probate pe un televizor real). Codul televizorului:
-# primul <Device Vendor ID> venit cel mult COD_TV_ASTEPTARE_S dupa intrebarea noastra catre el.
-# Legatura LG (SIMPLINK) numai cu setarea „Legătura LG SIMPLINK (toate tastele)” (config.hds_standby.cec_lg_simplink, Nu
-# din fabrica): un LG care primeste codul lui de la receptor il trece in lista intrarilor ca aparat LG („LG Cititor DVD”,
-# dispozitivul de telecomanda universala gasit singur, cu marca LG si tipul DVD) si nu mai arata numele receptorului
-# (vazut in lista intrarilor LG-ului de langa receptorul de probe, HDMI 1; Octagonul fara legatura, pe HDMI 3, aparea cu numele lui).
-# Fara setare: <Feature Abort> la <Give Device Vendor ID> si fara raspuns la comenzile LG, deci numele adevarat si
-# tastele de baza ale telecomenzii LG (sagetile, OK, inapoi; restul din panoul „Mai multe taste”, OK tinut).
+# TV compatibility. Some TVs send remote control keys only to a device they have linked via their own
+# commands (<Vendor Command>). For these: at <Give Device Vendor ID> we respond with the TV code, and to
+# its commands with the responses below (tested on a real TV). TV code: the first <Device Vendor ID> received
+# within COD_TV_ASTEPTARE_S after our query to it. LG link (SIMPLINK) only with setting
+# "LG SIMPLINK link (all keys)" (config.hds_standby.cec_lg_simplink, Not factory default): an LG receiving its
+# code from the receiver adds it to the input list as an LG device ("LG DVD Player", the universal remote device
+# found automatically, with LG brand and DVD type) and no longer shows the receiver's name (seen in the LG
+# input list next to the test receiver, HDMI 1; Octagon without link, on HDMI 3, appeared with its own name). Without
+# setting: <Feature Abort> to <Give Device Vendor ID> and no response to LG commands, so the real name
+# and basic LG remote keys (arrows, OK, back; the rest from the "More keys" panel, OK held down).
 COMPATIBILITATE_TV = {
-	b"\x00\xe0\x91": "lg",       # LG Electronics (registrul IEEE: 00-E0-91; trimis de televizor pe cablu)
+	b"\x00\xe0\x91": "lg",       # LG Electronics (IEEE register: 00-E0-91; sent by TV over cable)
 }
-TREZIT_PAUZA_S = 10.0        # dupa trezirea receptorului, un <Standby> de la televizor nu-l mai pune in standby
-ALTA_SURSA_PAUZA_S = 60.0    # televizorul pe alta sursa atat timp: receptorul intra in standby (cec_alta_sursa)
-RASPUNS_SURSA_S = 5.0        # un <Active Source> venit atat dupa <Request Active Source> al nostru e raspunsul, nu o comutare
-# 0.7.5 CEC2 (tamiciav7, LinuxSat 164155, Octagon SF8008 + Samsung UE46F6500, Anynet+: televizorul ramanea aprins la standby):
-SURSA_AMANATA_S = 30.0       # un mesaj de sursa (<Active Source>, <Set Stream Path>, <Routing ...>) venit cat adresa noastra
-                             # fizica nu se stia inca se reia cand vine adresa, cel mult atat dupa; inainte, orice adresa parea
-                             # "alta" (chiar a noastra), activ devenea False si la standby pleca numai <Inactive Source>
-STANDBY_INAINTE_DE_HDMI_S = 0.5  # intrarea in standby: cat asteapta <Standby> (firul de lucru CEC) inainte de oprirea iesirii HDMI
-COD_FARA_PRODUCATOR = b"\x00\x00\x00"  # <Device Vendor ID> ca in OE-Alliance, la televizoarele stiute care nu sunt in
-                             # COMPATIBILITATE_TV (de pilda Samsung 00 00 f0); la LG si la codul nestiut ramane <Feature Abort>
+TREZIT_PAUZA_S = 10.0        # after receiver wakeup, a <Standby> from the TV no longer puts it into standby
+ALTA_SURSA_PAUZA_S = 60.0    # TV on another source for this long: receiver enters standby (cec_alta_sursa)
+RASPUNS_SURSA_S = 5.0        # an <Active Source> received after our <Request Active Source> is the response, not a switch
+# 0.7.5 CEC2 (tamiciav7, LinuxSat 164155, Octagon SF8008 + Samsung UE46F6500, Anynet+: TV remained on at standby):
+SURSA_AMANATA_S = 30.0       # a source message (<Active Source>, <Set Stream Path>, <Routing ...>) received while our physical address
+                             # was not yet known is retried when the address arrives, at most this long after; before, any address
+                             # seemed "other" (even our own), active became False and at standby only <Inactive Source> was sent
+STANDBY_INAINTE_DE_HDMI_S = 0.5  # standby entry: how long to wait for <Standby> (CEC worker thread) before turning off HDMI output
+COD_FARA_PRODUCATOR = b"\x00\x00\x00"  # Generic receiver ID, independent of TV discovery.
 COD_TV_ASTEPTARE_S = 2.0
-APRINDERE_REPETA_MS = 3000   # aprinderea televizorului: pasul (Image View On + Active Source din nou)
-APRINDERE_TERMEN_S = 45.0    # ... cel mult atat de la inceput
-PORNIRE_DUPA_MS = 4000       # la pornirea receptorului, primul pas al aprinderii dupa atat (nodul CEC si adresa)
-PORNIRE_UPTIME_S = 300.0     # „pornirea receptorului” = sistemul pornit de cel mult atat (nu repornirea interfetei)
+ANYNET_MENIU_S = 2.0         # Only match a prompt power reply during input selection.
+APRINDERE_REPETA_MS = 3000   # TV power on: step (Image View On + Active Source again)
+APRINDERE_TERMEN_S = 45.0    # ... at most this long from the start
+PORNIRE_DUPA_MS = 4000       # at receiver startup, the first power-on step after this long (CEC node and address)
+PORNIRE_UPTIME_S = 300.0     # “receiver startup” = system on for at most this long (not interface restart)
 COD_TV_REINTREBARE_S = 60.0
 LEGATURA_INCEPUT, LEGATURA_CONFIRMARE, LEGATURA_PORNIRE, LEGATURA_CERERE, LEGATURA_MOD = 0x01, 0x02, 0x03, 0x04, 0x05
 LEGATURA_RECONECTARE, LEGATURA_STARE = 0x0B, 0xA0
-LEGATURA_TIP = 0x05          # in confirmarea inceputului legaturii
+LEGATURA_TIP = 0x05          # in confirmation of the start of the link
 
 NUME_MESAJ = {CEC_STANDBY: "standby", CEC_INACTIVE_SOURCE: "inactive_source", CEC_IMAGE_VIEW_ON: "image_view_on",
 	CEC_ACTIVE_SOURCE: "active_source", CEC_REPORT_PHYSICAL_ADDRESS: "report_physical_address",
@@ -317,15 +317,15 @@ NUME_MESAJ = {CEC_STANDBY: "standby", CEC_INACTIVE_SOURCE: "inactive_source", CE
 	0x8D: "menu_request", 0x8E: "menu_status", 0x89: "vendor_command", 0xA0: "vendor_command_with_id",
 	0x1A: "give_deck_status", 0x1B: "deck_status"}
 
-# ---------------------------------------------------------------- telecomanda televizorului prin CEC
+# ---------------------------------------------------------------- TV remote via CEC
 
-CITIRE_RAPIDA_MS = 100      # citirea cat telecomanda televizorului e pornita (tastele raspund repede)
-CITIRE_LENTA_MS = 2000      # PRF0212B: ceasul citirii cand driverul anunta mesajele (notificatorul s-a dovedit)
-EVENIMENT_PROBA = 3         # PRF0212B: mesajele aduse de notificator, fara niciunul ratat, inainte ca ceasul sa se rareasca
-EVENIMENT_GOALE = 5         # PRF0212B: trezirile la rand fara nimic de citit dupa care notificatorul se opreste
-VERIFICARE_NOTIFICARE_MS = 20   # ragaz pentru notificator, apoi citire de rezerva chiar daca bucla a fost ocupata
-ELIBERARE_MS = 600          # o tasta fara repetare sau ridicare atata timp se socoteste ridicata (standardul: 550 ms)
-OK_LUNG_MS = 900            # OK tinut atat pe telecomanda televizorului deschide panoul "Mai multe taste"
+CITIRE_RAPIDA_MS = 100      # reading while the TV remote is on (keys respond quickly)
+CITIRE_LENTA_MS = 2000      # PRF0212B: read clock when driver announces messages (notifier proved)
+EVENIMENT_PROBA = 3         # PRF0212B: messages brought by notifier, without any missed, before the clock slows down
+EVENIMENT_GOALE = 5         # PRF0212B: consecutive wakeups with nothing to read after which the notifier stops
+VERIFICARE_NOTIFICARE_MS = 20   # delay for notifier, then backup read even if loop was busy
+ELIBERARE_MS = 600          # a key without repeat or release for this long is considered released (standard: 550 ms)
+OK_LUNG_MS = 900            # OK held for this long on TV remote opens "More keys" panel
 STEAG_APASARE, STEAG_RIDICARE, STEAG_REPETARE = 0, 1, 2
 CEC_USER_CONTROL_PRESSED = 0x44
 CEC_USER_CONTROL_RELEASED = 0x45
@@ -340,7 +340,16 @@ CEC_MENU_INACTIV = 0x01
 CEC_MENU_INTREBARE = 0x02
 CEC_UI_SELECT = 0x00
 
-# tastele telecomenzii receptorului (codurile Linux, ca in Components/HdsTelecomenziDate.BUTOANE_VIPER)
+# The libreader node omits the destination. Infer it only for opcodes with
+# a single addressing mode. Standby and vendor commands with ID allow both.
+CEC_DIFUZATE = (CEC_ACTIVE_SOURCE, CEC_REQUEST_ACTIVE_SOURCE, CEC_SET_STREAM_PATH,
+	CEC_ROUTING_CHANGE, CEC_ROUTING_INFORMATION, CEC_REPORT_PHYSICAL_ADDRESS, CEC_DEVICE_VENDOR_ID)
+CEC_DIRECTE = (CEC_GIVE_OSD_NAME, CEC_SET_OSD_NAME, CEC_GIVE_PHYSICAL_ADDRESS, CEC_GIVE_DEVICE_VENDOR_ID,
+	CEC_GIVE_DEVICE_POWER_STATUS, CEC_GET_CEC_VERSION, CEC_CEC_VERSION, CEC_FEATURE_ABORT, CEC_INACTIVE_SOURCE,
+	CEC_USER_CONTROL_PRESSED, CEC_USER_CONTROL_RELEASED, CEC_MENU_REQUEST, CEC_MENU_STATUS,
+	CEC_VENDOR_COMMAND, CEC_GIVE_DECK_STATUS, CEC_DECK_STATUS, CEC_IMAGE_VIEW_ON)
+
+# receiver remote keys (Linux codes, as in Components/HdsTelecomenziDate.BUTOANE_VIPER)
 T_OK, T_SUS, T_JOS, T_STANGA, T_DREAPTA = 352, 103, 108, 105, 106
 T_MENU, T_EXIT, T_EPG, T_INFO, T_AUDIO, T_TTX, T_SUBT, T_HELP, T_FAV = 139, 174, 365, 358, 392, 388, 370, 138, 364
 T_CH_PLUS, T_CH_MINUS, T_ANTERIOR, T_URMATOR = 402, 403, 412, 407
@@ -351,19 +360,19 @@ T_EMC, T_MPLAY, T_PORTAL, T_TIMER, T_TV, T_RADIO = 393, 395, 150, 359, 377, 385
 T_ECRAN1, T_ECRAN2, T_ECRAN3 = 373, 227, 438
 T_CIFRE = (11, 2, 3, 4, 5, 6, 7, 8, 9, 10)          # 0, 1, ... 9
 
-# codul din <User Control Pressed> (standardul HDMI-CEC 1.4, tabelul codurilor) -> tasta receptorului. Puterea,
-# volumul si MUTE nu sunt aici: le face televizorul (sau bara de sunet), iar puterea nu pune receptorul in standby.
+# code from <User Control Pressed> (HDMI-CEC 1.4 standard, code table) -> receiver key. Power, volume
+# and MUTE are not here: the TV (or soundbar) handles them, and power does not put the receiver in standby.
 TASTE_CEC = {
 	0x00: T_OK,             # Select
 	0x01: T_SUS, 0x02: T_JOS, 0x03: T_STANGA, 0x04: T_DREAPTA,
 	0x09: T_MENU,           # Root Menu
 	0x0A: T_MENU,           # Setup Menu
-	0x0B: T_EMC,            # Contents Menu: inregistrarile
+	0x0B: T_EMC,            # Contents Menu: recordings
 	0x0C: T_FAV,            # Favorite Menu
-	0x0D: T_EXIT,           # Exit (BACK pe telecomenzile televizoarelor)
+	0x0D: T_EXIT,           # Exit (BACK on TV remotes)
 	0x2B: T_OK,             # Enter
 	0x30: T_CH_PLUS, 0x31: T_CH_MINUS,
-	0x32: T_ANTERIOR,       # Previous Channel: canalul de dinainte
+	0x32: T_ANTERIOR,       # Previous Channel: previous channel
 	0x33: T_AUDIO,          # Sound Select
 	0x35: T_INFO,           # Display Information
 	0x36: T_HELP,
@@ -386,13 +395,13 @@ TASTE_CEC = {
 for _i, _cod in enumerate(T_CIFRE):
 	TASTE_CEC[0x20 + _i] = _cod
 
-# panoul "Mai multe taste" (OK tinut pe telecomanda televizorului): toate tastele receptorului afara de cele pe care
-# orice telecomanda de televizor le are (sagetile, OK, cifrele, CH+ / CH-) si de cele ale televizorului (POWER, VOL,
-# MUTE), in ordinea de pe telecomanda receptorului
+# "More keys" panel (OK held on TV remote): all receiver keys except those every TV
+# remote has (arrows, OK, digits, CH+ / CH-) and those of the TV (POWER, VOL, MUTE),
+# in the order on the receiver remote
 PANOU_TASTE = (T_MENU, T_EXIT, T_ECRAN1, T_ECRAN2, T_ECRAN3, T_ANTERIOR, T_URMATOR, T_EPG, T_INFO, T_AUDIO, T_TTX, T_SUBT,
 	T_ROSU, T_VERDE, T_GALBEN, T_ALBASTRU, T_EMC, T_PORTAL, T_MPLAY, T_TIMER, T_SALT_INAPOI, T_DERULARE_INAPOI,
 	T_DERULARE_INAINTE, T_SALT_INAINTE, T_PAUZA, T_STOP, T_REDARE, T_INREGISTRARE, T_TV, T_HELP, T_FAV, T_RADIO)
-# tastele receptorului de care se ocupa televizorul (nu se trimit receptorului prin CEC)
+# receiver keys handled by the TV (not sent to receiver via CEC)
 TASTE_TELEVIZOR = (116, 113, 115, 114)          # POWER, MUTE, VOL+, VOL-
 
 RADACINA = None
@@ -400,8 +409,8 @@ IESIRE = VFD = HDMI0 = SINK = CEC = SEMN = MODEL = ENIGMA_INFO = JURNAL_TMP = No
 
 
 def folosesteRadacina(radacina=None):
-	"""Caile driverului; `radacina` (sau HDS_PROBA_STANDBY_TV) muta toate caile sub un dosar."""
-	global RADACINA, IESIRE, VFD, HDMI0, SINK, CEC, SEMN, MODEL, ENIGMA_INFO, JURNAL_TMP, CEC_DREAM
+	"""Driver paths; `radacina` (or HDS_PROBA_STANDBY_TV) moves all paths under one folder."""
+	global RADACINA, IESIRE, VFD, HDMI0, SINK, CEC, SEMN, MODEL, ENIGMA_INFO, JURNAL_TMP, CEC_DREAM, CEC_AML
 	if radacina is None:
 		radacina = os.environ.get("HDS_PROBA_STANDBY_TV") or ""
 	RADACINA = radacina.rstrip("/\\")
@@ -413,11 +422,14 @@ def folosesteRadacina(radacina=None):
 	IESIRE, VFD, HDMI0, SINK, CEC, SEMN = (p(IESIRE_REL), p(VFD_REL), p(HDMI0_REL), p(SINK_REL), p(CEC_REL),
 		p(SEMN_REL))
 	MODEL, ENIGMA_INFO, JURNAL_TMP = p(MODEL_REL), p(ENIGMA_INFO_REL), p(JURNAL_TMP_REL)
-	# 0.8.0 (AS186, Maumixio DM920): fara /dev/hdmi_cec, nodul Dream; restul codului il vede prin NodCecDream ca pe cel
-	# obisnuit (pana acum meniul CEC era ascuns pe Dreambox: SystemInfo HdsCec = False)
-	CEC_DREAM = not os.path.exists(CEC) and os.path.exists(p(CEC_DREAM_REL))
+	# Prefer the existing drivers. AOCEC exposes a separate character device and sysfs class.
+	clasic = os.path.exists(CEC)
+	CEC_DREAM = not clasic and os.path.exists(p(CEC_DREAM_REL))
+	CEC_AML = not (clasic or CEC_DREAM) and os.path.exists(p(CEC_AML_REL)) and os.path.isdir(p("/sys/class/cec"))
 	if CEC_DREAM:
 		CEC = p(CEC_DREAM_REL)
+	elif CEC_AML:
+		CEC = p(CEC_AML_REL)
 
 
 folosesteRadacina()
@@ -426,7 +438,7 @@ _SPUSE = {}
 
 
 def _jurnal(text, cheie=None):
-	"""Un rand in jurnal (ASCII); cu `cheie`, cel mult JURNAL_PE_CHEIE randuri de acel fel la o pornire."""
+	"""A log line (ASCII); with `cheie`, at most JURNAL_PE_CHEIE lines of that type per boot."""
 	if cheie is not None:
 		n = _SPUSE.get(cheie, 0) + 1
 		_SPUSE[cheie] = n
@@ -441,8 +453,8 @@ def _jurnal(text, cheie=None):
 
 
 def _procFundal(functie, *argumente):
-	# fisierele driverului (/proc/msp, /proc/hisi), citite de pe firul principal: prin firul de fundal
-	# (Components/HdsProcFundal.py); fara modul (probele de pe PC), direct
+	# driver files (/proc/msp, /proc/hisi), read from the main thread: via background thread
+	# (Components/HdsProcFundal.py); without module (PC tests), directly.
 	try:
 		from Components import HdsProcFundal
 	except Exception:
@@ -451,7 +463,7 @@ def _procFundal(functie, *argumente):
 
 
 def citeste_direct(cale):
-	"""Textul unui fisier mic (/proc), sau None."""
+	"""Text of a small file (/proc), or None."""
 	try:
 		with io.open(cale, "r", encoding="latin-1") as f:
 			return f.read()
@@ -460,12 +472,12 @@ def citeste_direct(cale):
 
 
 def citeste(cale):
-	"""Ca citeste_direct; fisierele driverului (/proc/msp, /proc/hisi) le citeste pe firul de fundal."""
+	"""Like citeste_direct; reads driver files (/proc/msp, /proc/hisi) on the background thread."""
 	return _procFundal(citeste_direct, cale)
 
 
 def scrie(cale, valoare, cheie=None):
-	"""Scrie `valoare` fara „\\n”; True daca a mers. Eroarea merge in jurnal (limitat dupa `cheie`)."""
+	"""Writes `valoare` without "\\n"; True if successful. Error goes to log (limited by `cheie`)."""
 	try:
 		with io.open(cale, "w", encoding="ascii") as f:
 			f.write(u"%s" % valoare)
@@ -476,7 +488,7 @@ def scrie(cale, valoare, cheie=None):
 
 
 def camp(text, cheie):
-	"""Prima valoare a lui `cheie` intr-un text /proc/msp („Cheie   : valoare”, una sau doua perechi pe rand)."""
+	"""First value of `cheie` in a /proc/msp text ("Key : value", one or two pairs per line)."""
 	if not text:
 		return None
 	m = re.search(r"(?:^|\s)%s\s*:\s*(\S+(?: (?:START|STOP))?)" % re.escape(cheie), text, re.M)
@@ -484,7 +496,7 @@ def camp(text, cheie):
 
 
 def iesirePornita(text=None):
-	"""True / False dupa PhyOutputEnable din hdmi0 (citit acum daca `text` e None); None fara fisier sau camp."""
+	"""True / False based on PhyOutputEnable from hdmi0 (read now if `text` is None); None without file or field."""
 	if text is None:
 		if _mesonActiv():
 			from Components import HdsIesireMeson
@@ -497,9 +509,9 @@ def iesirePornita(text=None):
 
 
 def tvPeIntrare(text=None):
-	"""Rsen din hdmi0: True = televizorul tine terminatia pe legatura noastra (aprins); False = stins sau fara
-	terminatie; None = nu se stie. NU arata intrarea aleasa (ramane YES si cat televizorul e pe sursa lui), deci nu se
-	foloseste pentru sursa activa."""
+	"""Rsen from hdmi0: True = TV holds termination on our link (on); False = off or no termination;
+	None = unknown. Does NOT show chosen input (remains YES even while TV is on its own source), so it is
+	not used for active source."""
 	if text is None:
 		text = citeste(HDMI0)
 	v = camp(text, "Rsen")
@@ -508,7 +520,7 @@ def tvPeIntrare(text=None):
 	return v.upper() == "YES"
 
 
-# tvStins: hdmi0 citit cel mult o data la atatea secunde; (ora ultimei citiri pe ceasul monoton, raspunsul)
+# tvStins: hdmi0 read at most once every this many seconds; (time of last read on monotonic clock, response)
 TV_STINS_S = 5.0
 TV_CEC_EXPIRA_S = 90.0
 TV_CEC_INTREABA_S = 30.0
@@ -516,14 +528,14 @@ _TV_STINS = [None, False]
 
 
 def tvStins(acum=None):
-	"""True numai cand driverul HDMI spune sigur ca televizorul nu tine legatura cu receptorul (Rsen NO: stins sau in
-	standby, ori cablul scos); False cand e aprins sau cand nu se stie (fara fisier sau camp, de pilda in emulator).
-	Pentru lucrul care nu foloseste nimanui cu ecranul stins (recunoasterea si traducerea subtitrarilor). Citit cel mult
-	o data la TV_STINS_S secunde."""
+	"""True only when HDMI driver is certain the TV does not hold the link with the receiver (Rsen NO: off
+	or in standby, or cable unplugged); False when on or unknown (no file or field, e.g., in emulator).
+	For work that is useless with screen off (subtitle recognition and translation). Read at most once
+	every TV_STINS_S seconds."""
 	if acum is None:
 		acum = time.monotonic()
-	# CEC poate confirma standby chiar cu Rsen YES; unele placi nu au deloc MSP.
-	# Folosim numai cititorul deja pornit, fara alt descriptor sau cerere din acest apel.
+	# CEC can confirm standby even with Rsen YES; some boards have no MSP. We use
+	# only the already started reader, without another descriptor or request from this call.
 	stins = None
 	cec = getattr(_tv, "cec", None)
 	if cec is not None and getattr(cec, "radacinaPutereTv", None) == RADACINA:
@@ -538,7 +550,7 @@ def tvStins(acum=None):
 
 
 def contorHpd(text=None):
-	"""Conectarile vazute de driver (coloana HPD din randul WR al tabelului de evenimente), sau None."""
+	"""Connections seen by driver (HPD column in WR row of event table), or None."""
 	if text is None:
 		text = citeste(HDMI0)
 	if not text:
@@ -556,8 +568,8 @@ def contorHpd(text=None):
 
 
 def adresaDinSink(text=None):
-	"""Adresa fizica a receptorului din EDID-ul televizorului (CECAddr „03.00.00.00” = 3.0.0.0), ca doi octeti, sau
-	None (EDID nevalid, adresa 0.0.0.0, fisier lipsa)."""
+	"""Receiver physical address from TV EDID (CECAddr „03.00.00.00” = 3.0.0.0), as two bytes, or None
+	(invalid EDID, address 0.0.0.0, missing file)."""
 	if text is None:
 		text = citeste(SINK)
 	valid = camp(text, "CECAddrIsValid")
@@ -584,7 +596,7 @@ def textAdresa(adresa):
 
 
 def cadru(destinatie, cod, parametri=b""):
-	"""Octetii pentru write(): [destinatia, lungimea (codul + parametrii), codul, parametrii...]."""
+	"""Bytes for write(): [destination, length (opcode + parameters), opcode, parameters...]."""
 	parametri = bytes(bytearray(parametri))
 	return bytes(bytearray([destinatie & 0x0F, 1 + len(parametri), cod & 0xFF])) + parametri
 
@@ -593,10 +605,10 @@ def hexa(date):
 	return " ".join("%02x" % x for x in bytearray(date))
 
 
-# ---------------------------------------------------------------- numele pe televizor
+# ---------------------------------------------------------------- name on TV
 
 def textAscii(text):
-	"""`text` fara diacritice, numai caractere ASCII tiparibile (altele devin spatiu), spatiile stranse."""
+	"""`text` without diacritics, only printable ASCII characters (others become space), spaces collapsed."""
 	if not text:
 		return u""
 	if isinstance(text, bytes):
@@ -611,8 +623,8 @@ def textAscii(text):
 
 
 def simplificaModel(model, maxim=NUME_MAX):
-	"""Modelul care incape in `maxim` caractere: fara diacritice, fara primele cuvinte (marca) cat e prea lung, apoi
-	taiat. "Amiko Viper 4K V20" -> "Viper 4K V20"."""
+	"""Model that fits in `maximum` characters: without diacritics, without first words (brand) if too long, then
+	truncated. "Amiko Viper 4K V20" -> "Viper 4K V20"."""
 	cuvinte = [c for c in textAscii(model).split(u" ") if c]
 	while len(cuvinte) > 1 and len(u" ".join(cuvinte)) > maxim:
 		cuvinte.pop(0)
@@ -620,7 +632,7 @@ def simplificaModel(model, maxim=NUME_MAX):
 
 
 def _valoareDin(text, chei):
-	"""Prima valoare a uneia din `chei` (in ordinea lor) intr-un text cheie=valoare, fara ghilimele; "" daca lipseste."""
+	"""First value of one of `chei` (in their order) in a key=value text, without quotes; "" if missing."""
 	gasite = {}
 	for rand in (text or u"").splitlines():
 		rand = rand.strip()
@@ -637,7 +649,7 @@ def _valoareDin(text, chei):
 
 
 def areDate(fd):
-	"""True cand driverul are un mesaj in coada (poll cu timpul 0), False cand nu, None cand poll() nu merge pe nod"""
+	"""True when driver has a message in queue (poll with time 0), False when not, None when poll() doesn't work on node"""
 	try:
 		import select
 		p = select.poll()
@@ -649,11 +661,11 @@ def areDate(fd):
 
 
 def citireDupaPoll():
-	"""True pe placile al caror driver CEC scrie in jurnalul nucleului la fiecare citire goala (familia libreader)"""
+	"""True on boards whose CEC driver writes to kernel log on every empty read (libreader family)"""
 	try:
 		try:
 			from Components import HdsPlatforma
-		except ImportError:  # probele de pe PC: modulul incarcat singur, din dosarul Components
+		except ImportError:  # PC tests: module loaded alone, from the Components folder
 			import HdsPlatforma
 		return bool(HdsPlatforma.familiaLibreader())
 	except Exception:
@@ -661,8 +673,8 @@ def citireDupaPoll():
 
 
 def modelReceptor():
-	"""Modelul citit pe receptor: model= din /etc/hdsatelit-model (scris de reteta imaginii), altfel displaymodel sau
-	model din /usr/lib/enigma.info; "" daca nu se stie."""
+	"""Model read on receiver: model= from /etc/hdsatelit-model (written by image recipe), otherwise displaymodel
+	or model from /usr/lib/enigma.info; "" if unknown."""
 	for cale, chei in ((MODEL, ("model",)), (ENIGMA_INFO, ("displaymodel", "model"))):
 		try:
 			with io.open(cale, "r", encoding="utf-8", errors="replace") as f:
@@ -676,17 +688,17 @@ def modelReceptor():
 
 
 def numeImplicit():
-	"""Numele cand setarea e goala: modelul simplificat, altfel "HD Satelit"."""
+	"""Name when setting is empty: simplified model, otherwise "HD Satelit"."""
 	return simplificaModel(modelReceptor()) or NUME_REZERVA
 
 
 def numeAles(text):
-	"""Numele scris de om, asa cum il primeste televizorul: fara diacritice, cel mult NUME_MAX; "" daca e gol."""
+	"""Name written by human, as received by TV: without diacritics, max NUME_MAX; "" if empty."""
 	return textAscii(text)[:NUME_MAX].strip()
 
 
 def numeTv(text=None):
-	"""Numele trimis televizorului: cel din setari sau, gol, numeImplicit()."""
+	"""Name sent to TV: the one from settings or, if empty, numeImplicit()."""
 	if text is None:
 		try:
 			text = _cfg().nume_tv.value
@@ -702,14 +714,14 @@ def _inStandby():
 
 
 def _seOpreste():
-	"""True cat fereastra de oprire / repornire (TryQuitMainloop) e deschisa."""
+	"""True while the shutdown / reboot window (TryQuitMainloop) is open."""
 	import sys
 	m = sys.modules.get("Screens.Standby")
 	return bool(getattr(m, "inTryQuitMainloop", False))
 
 
 def _uptime():
-	"""Secundele de la pornirea sistemului (/proc/uptime), sau None."""
+	"""Seconds since system boot (/proc/uptime), or None."""
 	if not RADACINA:
 		try:
 			return time.clock_gettime(time.CLOCK_BOOTTIME)
@@ -723,7 +735,7 @@ def _uptime():
 
 
 def _trezitDeCeas():
-	"""True cand receptorul a pornit singur, de la ceas (temporizator); citirea pastrata de Tools.StbHardware."""
+	"""True when receiver started itself, from clock (timer); reading kept by Tools.StbHardware."""
 	try:
 		from Tools.StbHardware import getFPWasTimerWakeup
 		return bool(getFPWasTimerWakeup())
@@ -732,8 +744,8 @@ def _trezitDeCeas():
 
 
 def _standbyReceptor():
-	"""Receptorul in standby, ca la tasta POWER: prin coada notificarilor (o fereastra deschisa pe televizor nu e
-	rupta; la trezire Screens/Standby.stergeStandbyDinCoada scoate o cerere ramasa)."""
+	"""Receiver in standby, like POWER key: via notification queue (a window open on TV is not broken; at
+	wakeup Screens/Standby.stergeStandbyDinCoada removes a remaining request)."""
 	if _inStandby():
 		return False
 	from Tools import Notifications
@@ -745,7 +757,7 @@ def _standbyReceptor():
 
 
 def _trezesteReceptorul():
-	"""Iesirea din standby, ca la tasta POWER pe ecranul de standby."""
+	"""Exit from standby, like POWER key on standby screen."""
 	import sys
 	m = sys.modules.get("Screens.Standby")
 	ecran = getattr(m, "inStandby", None)
@@ -766,20 +778,20 @@ def _faTimer(functie):
 	return t
 
 
-_POLLIN, _POLLPRI = 0x001, 0x002   # valorile Linux ale lui poll() (eSocketNotifier le da mai departe nucleului)
+_POLLIN, _POLLPRI = 0x001, 0x002   # Linux values of poll() (eSocketNotifier passes them to kernel)
 
 
 def _faNotificator(fd, functie):
-	"""PRF0212B: functie(ce) pe firul principal cand nodul `fd` are ceva de citit (poll, POLLIN sau POLLPRI).
-	Ambele evenimente raman pentru driverii diferiti; pe ZGEMMA H8.2H Plus mesajele trezesc POLLIN. O citire facuta de
-	ceas inaintea notificatorului nu dovedeste ca driverul nu anunta mesajele."""
+	"""PRF0212B: function(what) on main thread when `fd` node has something to read (poll, POLLIN or
+	POLLPRI). Both events remain for different drivers; on ZGEMMA H8.2H Plus messages wake POLLIN. A read done by
+	clock before notifier does not prove driver doesn't announce messages."""
 	from enigma import eSocketNotifier
 	n = eSocketNotifier(fd, _POLLIN | _POLLPRI)
 	n.callback.append(functie)
 	return n
 
 
-# ---------------------------------------------------------------- setarile
+# ---------------------------------------------------------------- settings
 
 _disponibilitate = None
 _disponibilitateCai = None
@@ -838,35 +850,35 @@ def _pregatesteDisponibilitatea():
 			from Components.HdsDateFundal import Citire
 			_disponibilitate = Citire(_noduriDisponibile, _puneDisponibilitatea)
 	except (ImportError, AttributeError):
-		# Uneltele fara bucla enigma2 isi pastreaza rezultatul sincron.
+		# Tools without enigma2 loop keep their result synchronous.
 		_puneDisponibilitatea(_noduriDisponibile(cai))
 		return
 	_disponibilitate.cere(cai)
 
 def initConfig():
-	"""config.hds_standby si SystemInfo HdsHdmiStandby / HdsCec (randurile din setup.xml)."""
+	"""config.hds_standby and SystemInfo HdsHdmiStandby / HdsCec (rows from setup.xml)."""
 	from Components.config import config
 	if "hds_standby" not in config.content.items:
 		from Components.config import ConfigSubsection, ConfigYesNo, ConfigText
 		c = ConfigSubsection()
 		config.hds_standby = c
-		c.hdmi_oprit = ConfigYesNo(default=True)      # „Oprește HDMI în standby”
+		c.hdmi_oprit = ConfigYesNo(default=True)      # “Turn off HDMI in standby”
 		c.text_oprire_pana_iesire = ConfigYesNo(default=False)
 		c.intreaba_dupa_recovery = ConfigYesNo(default=False)
-		c.cec_stinge = ConfigYesNo(default=False)     # „Stinge și televizorul (CEC)”
-		c.cec_porneste = ConfigYesNo(default=False)   # „Pornește televizorul la trezire (CEC)”
-		c.cec_alta_sursa = ConfigYesNo(default=False)  # „Standby când televizorul trece pe altă sursă (CEC)”
-		c.nume_tv = ConfigText(default="", fixed_size=False)   # "Numele receptorului pe televizor" (gol = modelul)
-		c.cec_telecomanda = ConfigYesNo(default=True)  # "Comanda din telecomanda televizorului" (tastele prin CEC)
-		# 0.8.0 CRW0: "Porneste receptorul cand televizorul ii alege intrarea" (Da din fabrica = purtarea de dinainte)
+		c.cec_stinge = ConfigYesNo(default=False)     # “Turn off TV too (CEC)”
+		c.cec_porneste = ConfigYesNo(default=False)   # “Turn on TV at wakeup (CEC)”
+		c.cec_alta_sursa = ConfigYesNo(default=False)  # “Standby when TV switches to another source (CEC)”
+		c.nume_tv = ConfigText(default="", fixed_size=False)   # "Receiver name on TV" (empty = model)
+		c.cec_telecomanda = ConfigYesNo(default=True)  # "Command from TV remote" (keys via CEC) 0.8.0
+		# CRW0: "Turn on receiver when TV selects its input" (Yes by default = previous behavior)
 		c.cec_trezire_cale = ConfigYesNo(default=True)
-		c.cec_lg_simplink = ConfigYesNo(default=False)  # „Legătura LG SIMPLINK (toate tastele)” (vezi COMPATIBILITATE_TV)
+		c.cec_lg_simplink = ConfigYesNo(default=False)  # “LG SIMPLINK link (all keys)” (see COMPATIBILITATE_TV)
 		from Components.config import ConfigSelection
-		# "Volumul și MUTE prin CEC": nu (volumul receptorului), la televizor (0) sau la bara de sunet (5)
+		# "Volume and MUTE via CEC": no (receiver volume), at TV (0) or at soundbar (5)
 		c.cec_volum = ConfigSelection(default="nu", choices=[("nu", _t("Nu")), (str(CEC_TV), _t("la televizor")),
 			(str(CEC_BARA_SUNET), _t("la bara de sunet"))])
-		# pentru /settings (setari_web.py): textul se poate schimba si din web, cel mult NUME_MAX caractere; gol arata
-		# numele implicit
+		# for /settings (setari_web.py): text can also be changed from web, max NUME_MAX characters; empty shows
+		# default name
 		c.nume_tv.web_text_max = NUME_MAX
 		c.nume_tv.web_text_gol = numeImplicit
 		try:
@@ -877,16 +889,16 @@ def initConfig():
 		from Components.config import ConfigYesNo
 		config.hds_standby.cec_stinge_orice_sursa = ConfigYesNo(default=False)
 	if not hasattr(config.hds_standby, "cec_pornit"):
-		# 0.8.2 IRS1312A (Emi2027, forum 683): "HDMI-CEC", Da din fabrica (purtarea de pana acum). Nu: nodul CEC nu se
-		# deschide, deci enigma2 nu mai trimite si nu mai raspunde nimic, ca imaginile cu HDMI-CEC oprit. Pe Octagon SF8008
-		# (.134) driverul arata si atunci CECEnable YES in /proc/msp/hdmi0 (pornit la pornire, nu de enigma2)
+		# 0.8.2 IRS1312A (Emi2027, forum 683): "HDMI-CEC", Yes by default (previous behavior). No: CEC node does not
+		# open, so enigma2 no longer sends or responds to anything, like images with HDMI-CEC off. On Octagon SF8008
+		# (.134) driver shows CECEnable YES even then in /proc/msp/hdmi0 (started at boot, not by enigma2)
 		from Components.config import ConfigYesNo
 		config.hds_standby.cec_pornit = ConfigYesNo(default=True)
 	try:
 		from Components.SystemInfo import SystemInfo
 		_pregatesteDisponibilitatea()
-		# meniul „Standby și televizorul” (menu.xml): oricare din cele doua. Vu+ 4K n-au /proc/stb/hdmi/output, dar au
-		# CEC (/dev/hdmi_cec); fara asta tot meniul era ascuns, cu randurile CEC cu tot (0.7.4)
+		# "Standby and TV" menu (menu.xml): any of the two. Vu+ 4K don't have /proc/stb/hdmi/output, but have CEC
+		# (/dev/hdmi_cec); without this the whole menu was hidden, including CEC rows (0.7.4)
 		for nume in ("HdsHdmiStandby", "HdsCec", "HdsStandbyTv"):
 			SystemInfo.setdefault(nume, False)
 	except Exception as e:
@@ -901,7 +913,7 @@ def stingeOriceSursa():
 
 
 def _salvateVechi(config):
-	"""Valorile salvate ale ecranului vechi de preferinte CEC (config.hds_hdmicec), ca text."""
+	"""Saved values of old CEC preferences screen (config.hds_hdmicec), as text."""
 	vechi = config.content.items.get("hds_hdmicec")
 	if vechi is not None:
 		rez = {}
@@ -920,8 +932,8 @@ def _salvateVechi(config):
 
 
 def _migreaza(config, c):
-	"""Cine a pornit „Activează HDMI-CEC” cu „Pornește și TV-ul la ieșirea din standby” in ecranul vechi primeste
-	„Pornește televizorul la trezire (CEC)”, pana salveaza altceva (nimic nu se scrie aici)."""
+	"""Whoever turned on “Enable HDMI-CEC” with “Turn on TV too at standby exit” in the old screen receives
+	“Turn on TV at wakeup (CEC)”, until they save something else (nothing is written here)."""
 	if c.cec_porneste.saved_value is not None:
 		return
 	vechi = _salvateVechi(config)
@@ -937,7 +949,7 @@ def _cfg():
 
 
 def cecPornit():
-	"""Setarea "HDMI-CEC" (IRS1312A): False = nodul CEC ramane inchis, receptorul nu trimite si nu raspunde nimic."""
+	"""Setting "HDMI-CEC" (IRS1312A): False = CEC node remains closed, receiver sends and responds to nothing."""
 	try:
 		return bool(_cfg().cec_pornit.value)
 	except Exception:
@@ -945,7 +957,7 @@ def cecPornit():
 
 
 def telecomandaPornita():
-	"""Setarea "Comanda din telecomanda televizorului" (tastele televizorului prin CEC)."""
+	"""Setting "Command from TV remote" (TV keys via CEC)."""
 	try:
 		return bool(_cfg().cec_telecomanda.value)
 	except Exception:
@@ -953,7 +965,7 @@ def telecomandaPornita():
 
 
 def tintaVolum():
-	"""Adresa CEC care primeste volumul si MUTE (0 televizorul, 5 bara de sunet), sau None cu setarea pe Nu."""
+	"""CEC address receiving volume and MUTE (0 TV, 5 soundbar), or None with setting on No."""
 	try:
 		v = str(_cfg().cec_volum.value)
 	except Exception:
@@ -962,8 +974,8 @@ def tintaVolum():
 
 
 def mesajVolum(cod, steag):
-	"""(codul CEC, parametrii) pentru tasta de volum cod cu steagul enigma2 (0 apasare, 2 repetare, 1 ridicare), sau
-	None (alta tasta, tasta lunga)."""
+	"""(CEC code, parameters) for volume key code with enigma2 flag (0 press, 2 repeat, 1 release), or
+	None (other key, long key)."""
 	if cod not in VOLUM_TASTE:
 		return None
 	if steag in (0, 2):
@@ -974,8 +986,8 @@ def mesajVolum(cod, steag):
 
 
 def _laTastaVolum(cod, steag):
-	"""Legata in eActionMap inaintea tuturor ecranelor (StandbyTv.leaga): 1 = tasta luata (volumul a plecat prin CEC),
-	0 = merge mai departe ca pana acum."""
+	"""Bound in eActionMap before all screens (StandbyTv.leaga): 1 = key taken (volume went via
+	CEC), 0 = proceeds as before."""
 	if cod not in VOLUM_TASTE or _tv is None:
 		return 0
 	try:
@@ -986,8 +998,8 @@ def _laTastaVolum(cod, steag):
 
 
 def legaturaPornita(fel):
-	"""Legatura proprie a televizorului (COMPATIBILITATE_TV) aleasa de om: la LG setarea „Legătura LG SIMPLINK (toate
-	tastele)”, Nu din fabrica (cu ea LG arata receptorul ca aparat LG, nu cu numele lui)."""
+	"""TV's own link (COMPATIBILITATE_TV) chosen by human: for LG the setting “LG SIMPLINK link (all keys)”,
+	No by default (with it LG shows receiver as LG device, not with its name)."""
 	if fel != "lg":
 		return True
 	try:
@@ -997,7 +1009,7 @@ def legaturaPornita(fel):
 
 
 def standbyLaAltaSursa():
-	"""Setarea „Standby cand televizorul trece pe alta sursa (CEC)”."""
+	"""Setting “Standby when TV switches to another source (CEC)”."""
 	try:
 		return bool(_cfg().cec_alta_sursa.value)
 	except Exception:
@@ -1005,26 +1017,26 @@ def standbyLaAltaSursa():
 
 
 def trezireLaAlegere():
-	"""0.8.0 CRW0: setarea "Porneste receptorul cand televizorul ii alege intrarea" (Da din fabrica)."""
+	"""0.8.0 CRW0: setting "Turn on receiver when TV selects its input" (Yes by default)."""
 	try:
 		return bool(_cfg().cec_trezire_cale.value)
 	except Exception:
 		return True
 
 
-# ---------------------------------------------------------------- motivul trezirii (0.8.0 CRW0)
-# La fiecare iesire din standby un rand cu motivul: in jurnalul interfetei, in jurnalul CEC (intrarea "trezire_motiv"),
-# in hds-zap.log si hds-hdmi.log (pachetele de jurnale ale testerilor) si in /api/standby-tv (ultima_trezire). Motivul
-# il pune cine trezeste (CEC: alegerea intrarii; temporizatorul: trezitDeTemporizator; asistenta: tastaDeLaEchipa), altfel
-# laPower() (din Screens/Standby.Power, chemata pe loc de cine trezeste) il afla din stiva apelului: tasta, web,
-# asistenta. Un motiv pus mai vechi de MOTIV_VALABIL_S nu mai conteaza.
+# ---------------------------------------------------------------- wake reason (0.8.0 CRW0) At
+# every exit from standby a line with the reason: in the interface log, in the CEC log (entry "trezire_motiv"), in
+# hds-zap.log and hds-hdmi.log (tester log packets) and in /api/standby-tv (ultima_trezire). The reason is set by
+# whoever wakes it (CEC: input selection; timer: trezitDeTemporizator; assistant: tastaDeLaEchipa), otherwise laPower()
+# (from Screens/Standby.Power, called on the spot by whoever wakes it) finds it from the call stack: key, web,
+# assistant. A reason set older than MOTIV_VALABIL_S no longer counts.
 
 MOTIV_VALABIL_S = 5.0
 _MOTIV = {"motiv": None, "cand": 0.0}
 
 
 def motivTrezire(motiv):
-	"""Motivul urmatoarei iesiri din standby (daca vine in MOTIV_VALABIL_S)."""
+	"""Reason for next standby exit (if it arrives within MOTIV_VALABIL_S)."""
 	_MOTIV["motiv"] = motiv
 	_MOTIV["cand"] = time.monotonic()
 
@@ -1045,8 +1057,8 @@ def _uitaMotivul():
 
 
 def motivDinStiva(cadre):
-	"""Motivul trezirii dupa stiva apelului lui Standby.Power: `cadre` = [(fisier, functie)], de la cel mai vechi la cel
-	mai nou (traceback.extract_stack). Se cauta de la cel mai nou spre cel mai vechi."""
+	"""Wake reason after Standby.Power call stack: `cadre` = [(file, function)], from oldest to
+	newest (traceback.extract_stack). Searched from newest to oldest."""
 	for fisier, functie in reversed(list(cadre)):
 		nume = os.path.basename(fisier or "")
 		if nume.startswith("Standby.") or (nume.startswith("HdsStandbyTv.") and functie == "laPower"):
@@ -1066,8 +1078,8 @@ def motivDinStiva(cadre):
 
 
 def _tastaDeLaAsistenta():
-	"""True cat asistenta livreaza o tasta (HdsAsistentaControl.apasaTasta trece pe loc prin eActionMap, deci in stiva
-	ActionMap e mai nou decat asistenta)."""
+	"""True while assistance delivers a key (HdsAsistentaControl.apasaTasta passes immediately through eActionMap, so in ActionMap
+	stack it is newer than assistance)."""
 	m = sys.modules.get("Components.HdsAsistentaControl")
 	try:
 		return bool(m is not None and m.tastaDeLaEchipa())
@@ -1076,7 +1088,7 @@ def _tastaDeLaAsistenta():
 
 
 def laPower():
-	"""Din Screens/Standby.Power, inainte de close: motivul trezirii, daca nu l-a pus deja cine trezeste."""
+	"""From Screens/Standby.Power, before close: wakeup reason, if not already set by whoever wakes it."""
 	if _motivCerut() is not None:
 		return
 	if _tastaDeLaAsistenta():
@@ -1092,8 +1104,8 @@ def laPower():
 
 
 def vfdDorit():
-	"""„1” daca afisajul din fata arata ceva in standby (ora, ora si data, inregistrarea), „0” daca e ales „nimic”.
-	Fara afisajul nostru: „1” (afisajul ramane cum l-a lasat driverul)."""
+	"""“1” if front display shows something in standby (time, time and date, recording), “0” if “nothing” is chosen.
+	Without our display: “1” (display remains as driver left it)."""
 	try:
 		from Components import HdsAfisaj
 		if HdsAfisaj.tineCipAprins():
@@ -1106,31 +1118,31 @@ def vfdDorit():
 # ---------------------------------------------------------------- CEC
 
 class CerereCec(object):
-	"""O cerere pentru firul de lucru CEC: functie(*argumente) acolo, dupa(rezultat, eroare) pe firul principal. `ce`
-	spune in jurnal ce a ramas in driver; pornit si durata sunt pe ceasul firului."""
+	"""A request for the CEC worker thread: function(*arguments) there, after(result, error) on the main thread. `ce`
+	logs what remained in the driver; on and duration are on the thread clock."""
 
 	def __init__(self, ce, functie, argumente, dupa):
 		self.ce, self.functie, self.argumente, self.dupa = ce, functie, argumente, dupa
 		self.pornit = None
 		self.durata = 0.0
 		self.rezultat = self.eroare = self.raspuns = None
-		self.sarita = False          # 0.7.5 CEZ: pusa inainte de oprirea CEC: firul de lucru n-o mai face
-		self.lenta = False           # 0.7.5 CEZ: apelul a trecut de CITIRE_BLOCATA_S fara sa fie in driver (notat o data)
-		self.verificatLa = None      # 0.7.5 CEZ: cand s-a citit ultima oara starea firului pentru ea
+		self.sarita = False          # 0.7.5 CEZ: set before CEC stop: worker thread no longer does it
+		self.lenta = False           # 0.7.5 CEZ: call passed CITIRE_BLOCATA_S without being in driver (noted once)
+		self.verificatLa = None      # 0.7.5 CEZ: when thread status was last read for it
 		import threading
 		self.gata = threading.Event()
 
 
 class CecNefacut(OSError):
-	"""0.7.5 CEZ: cererea pusa inainte de oprirea CEC, sarita de firul de lucru (nu a ajuns in driver)."""
+	"""0.7.5 CEZ: request set before CEC stop, skipped by worker thread (did not reach driver)."""
 
 
 class FirCec(object):
-	"""Familia libreader: firul de lucru CEC. Un singur fir de fundal (daemon) face, pe rand, cererile puse de Cec._cere:
-	toate apelurile pe nodul CEC si citirea adresei din driverul HDMI. Un apel ramas in driver tine firul pe loc; Cec
-	opreste atunci CEC (opreste(): cererile ramase nu se mai fac, dupa lor primeste CecNefacut), iar firul nu-l asteapta
-	nimeni, nici la iesirea interfetei. Cand apelul se intoarce, Cec reia CEC (reia()). tid = numarul firului in nucleu
-	(wchan-ul lui spune daca e in driver)."""
+	"""libreader family: CEC worker thread. A single background thread (daemon) performs, one by one, requests placed by
+	Cec._cere: all calls on CEC node and address reading from HDMI driver. A call remaining in driver holds the thread; Cec
+	then stops CEC (opreste(): remaining requests are not performed, after them it receives CecNefacut), and no one waits for
+	the thread, not even at interface exit. When the call returns, Cec resumes CEC (reia()). tid = thread number in kernel
+	(its wchan says if it is in driver)."""
 
 	def __init__(self, ceas):
 		import queue
@@ -1151,11 +1163,25 @@ class FirCec(object):
 	def reia(self):
 		self.oprit = False
 
+	def incheie(self, laFinal):
+		"""Run cleanup on the device thread even if the watchdog suspended normal requests."""
+		self.laFinal = laFinal
+		self.coada.put(None)
+		self.fir.join(OPRIRE_ASTEAPTA_S)
+		if self.fir.is_alive():
+			_jurnal("AOCEC: driverul nu a terminat la iesire", "cec-aml-timeout")
+
 	def _lucreaza(self):
 		import threading
 		self.tid = threading.get_native_id()
 		while True:
 			c = self.coada.get()
+			if c is None:
+				try:
+					self.laFinal()
+				except OSError as e:
+					_jurnal("AOCEC close: %s" % e, "cec-aml-close")
+				return
 			if not self.oprit and not c.sarita:
 				c.pornit = self.ceas()
 				try:
@@ -1169,8 +1195,8 @@ class FirCec(object):
 
 
 def stareFir(tid):
-	"""0.7.5 CEZ: (starea, wchan) firului `tid` al interfetei, din /proc/self/task/<tid>/ (sub RADACINA in probe), sau
-	None daca nu se poate citi."""
+	"""0.7.5 CEZ: (status, wchan) of the interface `tid` thread, from /proc/self/task/<tid>/ (under ROOT in probes),
+	or None if unreadable."""
 	if tid is None:
 		return None
 	try:
@@ -1192,20 +1218,20 @@ stareFir_ = stareFir
 
 
 def firInDriver(stare):
-	"""0.7.5 CEZ (FR2, masurat pe Octagon: la 7 zap-uri cu motor firul de lucru a stat numai in futex): False numai cand
-	e sigur ca firul de lucru NU asteapta driverul: ruleaza (R) sau asteapta in futex (GIL-ul tinut de firul principal la
-	un zap greu, coada lui). In rest (hdmicec_*, poll, starea D, alt wchan, starea necitita) True: CEC se opreste, ca
-	inainte, si se reia singur cand apelul se intoarce."""
+	"""0.7.5 CEZ (FR2, measured on Octagon: at 7 motor zaps the worker thread stayed only in futex): False only when
+	certain the worker thread is NOT waiting for the driver: running (R) or waiting in futex (GIL held by the main thread
+	during a heavy zap, its queue). Otherwise (hdmicec_*, poll, D state, other wchan, unread state) True: CEC stops, as
+	before, and resumes itself when the call returns."""
 	if not stare:
 		return True
 	s, wchan = stare
 	return not (s == "R" or wchan.startswith("futex"))
 
 
-# functiile de mai jos ruleaza pe firul de lucru CEC (in stivele interfetei numele lor spune unde a ramas firul)
+# the functions below run on the CEC worker thread (in the interface stacks their names indicate where the thread remained)
 
 def _deschideNodul(deschide, ioctl, cale):
-	"""open() pe nod (porneste CEC in driver), apoi golirea cozii. Intoarce (fd, eroarea golirii sau None)."""
+	"""open() on node (starts CEC in driver), then flush queue. Returns (fd, flush error or None)."""
 	fd = deschide(cale, os.O_RDWR | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOCTTY", 0))
 	try:
 		ioctl(fd, CEC_GOLESTE, 0)
@@ -1215,9 +1241,9 @@ def _deschideNodul(deschide, ioctl, cale):
 
 
 def _scrieNodReincearca(scrie, fd, date, oprit):
-	"""Numai pe firul CEC: cel mult cinci incercari, cu pauze intreruptibile de 40 ms (pe Dreambox 20, ~0,8 s: ioctl 3
-	da EAGAIN cat driverul inca trimite mesajul dinainte, cu raspunsurile televizorului pe fir; masurat pe DM920, AS186:
-	cu 5 incercari cadeau give_device_vendor_id si cec_version dupa ~230 ms)."""
+	"""Only on CEC thread: at most five attempts, with 40 ms interruptible pauses (on Dreambox 20, ~0.8 s: ioctl 3 gives
+	EAGAIN while the driver is still sending the previous message, with TV responses on the wire; measured on DM920, AS186:
+	with 5 attempts give_device_vendor_id and cec_version failed after ~230 ms)."""
 	incercari = 20 if CEC_DREAM else 5
 	for i in range(incercari):
 		if oprit.is_set():
@@ -1232,8 +1258,8 @@ def _scrieNodReincearca(scrie, fd, date, oprit):
 
 
 def _adreseNod(ioctl, fd):
-	"""Adresa fizica din EDID-ul televizorului (/proc/msp/hdmi0_sink, citit direct: nu e firul principal) si octetii
-	lui ioctl 1 (sau eroarea lui)."""
+	"""Physical address from TV EDID (/proc/msp/hdmi0_sink, read directly: not the main thread) and ioctl
+	1 bytes (or its error)."""
 	sink = adresaDinSink()
 	buf = bytearray(4)
 	try:
@@ -1244,27 +1270,32 @@ def _adreseNod(ioctl, fd):
 
 
 def _citesteMesajNod(citeste, fd):
-	"""Un mesaj din driverul familiei libreader: antetul (primul octet, lungimea), apoi exact lungimea lui (driverul da
-	EFAULT si lasa mesajul in coada la o cerere mai mare decat mesajul). b"" daca nu e nimic."""
+	"""A message from the libreader family driver: header (first byte, length), then exactly its length (driver gives EFAULT
+	and leaves the message in the queue for a request larger than the message). b"" if nothing."""
 	antet = bytearray(citeste(fd, 2) or b"")
 	if len(antet) < 2 or not 1 <= antet[1] <= CEC_LUNGIME_MAX:
-		return bytes(antet)      # gol, sau un inceput de neinteles: _inregistrare goleste coada
+		return bytes(antet)      # empty, or an incomprehensible start: _register flushes the queue
 	return bytes(antet) + bytes(bytearray(citeste(fd, antet[1]) or b""))
 
 
-def _pasCitireNod(citeste, poll, ioctl, fd, cuPoll, adrese, fir):
-	"""Un pas al citirii pe firul de lucru CEC (familia libreader). Cu cuPoll un mesaj se citeste numai cand poll(0) il
-	arata, apoi iar poll(0) inaintea urmatorului: o citire pe coada goala asteapta in driver. Cel mult CITIRI_PE_PAS
-	mesaje (_citesteMesajNod). Fara cuPoll sau cu un poll care nu merge (None), mesaj dupa mesaj pana la primul gol. Cu
-	`adrese` si mesaje citite, si adresele (_adreseNod), ca raspunsurile la ele sa plece cu adresa logica buna. Intoarce
-	(datele, eroarea lui read(), adresele)."""
+def _pasCitireNod(citeste, poll, ioctl, fd, cuPoll, adrese, fir, citesteCadru=None):
+	"""A read step on the CEC worker thread (libreader family). With cuPoll a message is read only when poll(0) shows it, then
+	poll(0) again before the next: a read on an empty queue waits in the driver. At most CITIRI_PE_PAS messages (_readNodeMessage).
+	Without cuPoll or with a poll that doesn't work (None), message after message until the first empty one. With `adrese`
+	and read messages, also the addresses (_nodeAddresses), so that responses to them leave with the correct logical address.
+	Returns (data, read() error, addresses)."""
 	date = bytearray()
 	eroare = None
 	for _i in range(CITIRI_PE_PAS):
 		if fir.oprit or (cuPoll and poll(fd) is False):
 			break
 		try:
-			d = _citesteMesajNod(citeste, fd)
+			if citesteCadru:
+				d = citesteCadru(fd)
+				if d is None:  # Consumed a poll or an unrelated frame. Count it against the step limit.
+					continue
+			else:
+				d = _citesteMesajNod(citeste, fd)
 		except (IOError, OSError) as e:
 			eroare = e
 			break
@@ -1277,17 +1308,16 @@ def _pasCitireNod(citeste, poll, ioctl, fd, cuPoll, adrese, fir):
 
 
 class NodCecDream(object):
-	"""Nodul CEC Dreambox (/dev/misc/hdmi_cec0, nucleul Dream 3.14), aratat restului codului ca nodul obisnuit
-	(/dev/hdmi_cec). Driverul Dream nu are read()/write(), numai ioctl (ca ramura DREAMBOX din hdmi_cec.cpp OE-Alliance),
-	masurat pe un DM920 (AS186, 24.11.2026, televizor Samsung):
-	  - ioctl 4 (un int) dupa open() si dupa fiecare mesaj primit; intoarce in int adresa logica (03);
-	  - ioctl 1 -> 3 octeti [adresa fizica (doi octeti), adresa logica] (30 00 03 = 3.0.0.0, tuner);
-	  - ioctl 2 -> un mesaj primit, 19 octeti [sursa, destinatia, datele (16), lungimea]; pe coada goala EAGAIN pe loc;
-	  - ioctl 3 <- un mesaj de trimis, 19 octeti [destinatia, datele (16), lungimea, 1]; sursa o pune driverul;
-	  - poll() arata POLLIN cand e un mesaj in coada.
-	Aici: ioctl CEC_GOLESTE = golirea cozii (ioctl 2 cat poll arata ceva), CEC_ADRESA = [logica, fizica, logica],
-	scrie = cadrul [destinatia, lungimea, codul, parametrii] prin ioctl 3, citeste = inregistrari [destinatia, lungimea,
-	codul, parametrii] (destinatia primul octet, ca la nodul obisnuit) numai cand poll(0) arata un mesaj."""
+	"""Dreambox CEC node (/dev/misc/hdmi_cec0, Dream 3.14 kernel), shown to the rest of the code as the usual node
+	(/dev/hdmi_cec). The Dream driver has no read()/write(), only ioctl (like the DREAMBOX branch of hdmi_cec.cpp OE-Alliance),
+	measured on a DM920 (AS186, 24.11.2026, Samsung TV):
+	  - ioctl 4 (an int) after open() and after each received message; returns the logical address (03) in the int;
+	  - ioctl 1 -> 3 bytes [physical address (two bytes), logical address] (30 00 03 = 3.0.0.0, tuner);
+	  - ioctl 2 -> a received message, 19 bytes [source, destination, data (16), length]; on empty queue EAGAIN immediately;
+	  - ioctl 3 <- a message to send, 19 bytes [destination, data (16), length, 1]; source is set by the driver;
+	  - poll() shows POLLIN when there is a message in
+	CEC_GOLESTE drains pending messages. CEC_ADRESA returns [logical, physical, logical].
+	Writes use ioctl 3. Reads preserve both logical addresses in the CEC header byte."""
 
 	MESAJ = 19
 	PE_CITIRE = 8
@@ -1314,7 +1344,7 @@ class NodCecDream(object):
 		return fd
 
 	def _unMesaj(self, fd):
-		"""(destinatia, datele) sau None (coada goala, EAGAIN)"""
+		"""Return (CEC header, payload) or None for an empty queue."""
 		if self.poll(fd) is False:
 			return None
 		b = bytearray(self.MESAJ)
@@ -1328,7 +1358,8 @@ class NodCecDream(object):
 		lung = b[18]
 		if not 1 <= lung <= CEC_LUNGIME_MAX:
 			return (b[1] & 0x0F, b"")
-		return (b[1] & 0x0F, bytes(b[2:2 + lung]))
+		antet = ((b[0] & 0x0F) << 4) | (b[1] & 0x0F)
+		return antet, bytes(b[2:2 + lung])
 
 	def ioctl(self, fd, cerere, arg=0):
 		if cerere == CEC_GOLESTE:
@@ -1365,64 +1396,177 @@ class NodCecDream(object):
 			m = self._unMesaj(fd)
 			if m is None:
 				break
-			dest, corp = m
+			antet, corp = m
 			if corp:
-				iesire.extend(bytearray([dest, len(corp)]) + bytearray(corp))
+				iesire.extend(bytearray([antet, len(corp)]) + bytearray(corp))
 		return bytes(iesire)
 
 
+class NodCecAml:
+	"""Amlogic AOCEC. Only the CEC worker owns the device and its logical address."""
+
+	GET_PHYS = 0x80024300
+	SYS_CTRL = 0x40044308
+	ADD_LA = 0x4004430B
+	CLR_LA = 0x4004430C
+	SET_TYPE = 0x4004430D
+
+	def __init__(self, ioctl=None, poll=None, deschide=None, inchide=None, citeste=None, scrie=None):
+		self.control = ioctl
+		self.poll = poll or areDate
+		self.open = deschide or os.open
+		self.close = inchide or os.close
+		self.read = citeste or os.read
+		self.write = scrie or os.write
+		self.logica = None
+		self.fd = None
+
+	def deschide(self, cale, steaguri):
+		if self.control is None:
+			from fcntl import ioctl
+			self.control = ioctl
+		fd = self.open(cale, steaguri)
+		try:
+			self.control(fd, self.SYS_CTRL, 1)
+		except Exception:
+			self.close(fd)
+			raise
+		try:
+			self.control(fd, self.SET_TYPE, CEC_TIP_PLAYBACK)
+			self.control(fd, self.CLR_LA, 0)
+			for adresa in (4, 8, 11):
+				try:
+					self.control(fd, self.ADD_LA, adresa)
+				except OSError:
+					if adresa == 11:
+						raise
+					continue
+				self.logica = adresa
+				self.fd = fd
+				return fd
+		except Exception:
+			self.inchide(fd)
+			raise
+
+	def incheie(self):
+		# The GUI may have stopped before collecting the result of open().
+		if self.fd is not None:
+			self.inchide(self.fd)
+
+	def inchide(self, fd):
+		try:
+			for cerere in (self.CLR_LA, self.SYS_CTRL):
+				try:
+					self.control(fd, cerere, 0)
+				except OSError as e:
+					_jurnal("AOCEC ioctl %#x: %s" % (cerere, e), "cec-aml-close")
+		finally:
+			self.logica = None
+			self.fd = None
+			self.close(fd)
+
+	def ioctl(self, fd, cerere, arg=0):
+		if cerere == CEC_GOLESTE:
+			for _ in range(64):
+				if not self._cadru(fd):
+					break
+		elif cerere == CEC_ADRESA:
+			fizica = bytearray(2)
+			self.control(fd, self.GET_PHYS, fizica)
+			arg[:] = bytes((self.logica, fizica[1], fizica[0], self.logica))
+		else:
+			raise OSError(errno.ENOTTY, "AOCEC ioctl")
+		return 0
+
+	def _cadru(self, fd):
+		# One read consumes an entire frame, even when the caller asks for just the header.
+		if self.poll(fd) is not True:
+			return b""
+		return self.read(fd, 16)
+
+	def citeste(self, fd):
+		cadru = self._cadru(fd)
+		if not cadru:
+			return b""
+		sursa, destinatie = divmod(cadru[0], 16)
+		if len(cadru) < 2 or sursa == self.logica or destinatie not in (self.logica, CEC_TOTI):
+			return None
+		# The worker parser uses the initiator to route replies and identify TV commands.
+		return bytes((sursa, len(cadru) - 1)) + cadru[1:]
+
+	def scrie(self, fd, date):
+		if not 3 <= len(date) <= 17 or len(date) != date[1] + 2:
+			raise OSError(errno.EINVAL, "AOCEC frame")
+		antet = (self.logica << 4) | (date[0] & 15)
+		stare = self.write(fd, bytes((antet,)) + date[2:])
+		# AOCEC returns a bus status, not a byte count. Only BUSY is retryable.
+		if stare == 2:
+			raise OSError(errno.EAGAIN, "AOCEC busy")
+		if stare != 0:
+			raise OSError({1: errno.ENXIO, 3: errno.ETIMEDOUT}.get(stare, errno.EIO), "AOCEC status %s" % stare)
+		return len(date)
+
+
 class Cec(object):
-	"""Nodul CEC al driverului (deschis tot timpul pe un receptor care il are): numele pe televizor, raspunsurile la
-	intrebarile televizorului, trimiterea si starea ultimului mesaj."""
+	"""The driver's CEC node (open all the time on a receiver that has it): name on TV, responses
+	to TV queries, sending and status of the last message."""
 
 	def __init__(self, deschide=None, scrieFd=None, inchide=None, ioctl=None, ceas=None, timer=None, citesteFd=None,
 			nume=None, inStandby=None, telecomanda=None, injecteaza=None, panou=None, poll=None, dupaPoll=None,
 			inFir=None, stareFir=None, notificator=None):
-		# 0.8.0 (AS186): pe Dreambox nodul se citeste si se scrie prin NodCecDream (numai cand probele nu dau altele)
+		self.aml = None
+		self._finalizat = False
 		dream = NodCecDream(ioctl=ioctl) if CEC_DREAM else None
+		self.antetComplet = dream is not None and citesteFd is None
 		if dream is not None:
 			deschide = deschide or dream.deschide
 			scrieFd = scrieFd or dream.scrie
 			citesteFd = citesteFd or dream.citeste
 			ioctl = dream.ioctl
+		elif CEC_AML:
+			self.aml = NodCecAml(ioctl, poll, deschide, inchide, citesteFd, scrieFd)
+			deschide, inchide = self.aml.deschide, self.aml.inchide
+			ioctl, scrieFd = self.aml.ioctl, self.aml.scrie
+			# AOCEC writes wait for acknowledgment. The frame reader polls the device itself.
+			inFir, dupaPoll = True, False
 		self.deschideFd = deschide or os.open
 		self.pollFd = poll or areDate
-		self.dupaPoll = dupaPoll     # None = aflat la deschidere (citireDupaPoll); False dupa un poll care a mintit
-		self.citireSigura = None     # cand s-a facut ultima citire de control (familia libreader)
-		self.inFir = inFir           # None = ca dupaPoll, aflat o data: apelurile pe nod in firul de lucru CEC
-		self.blocat = False          # un apel in driver nu s-a intors: CEC oprit pana se intoarce (0.7.5 CEZ: apoi se reia)
-		self.stareFir = stareFir or stareFir_   # (starea, wchan) firului de lucru CEC; probele dau alta
-		self._deInchis = None        # 0.7.5 CEZ: nodul inchis cat CEC era oprit; close() se face la reluare
-		self._blocataLa = None       # 0.7.5 CEZ: cererea ramasa in driver cand s-a oprit CEC
-		self.reluari = 0             # 0.7.5 CEZ: de cate ori s-a reluat CEC singur dupa oprire
-		self._lucru = None           # firul de lucru CEC (FirCec), pornit la prima cerere
-		self._cereri = []            # cererile puse firului de lucru, cu rezultatul neluat inca (in ordine)
-		self._iau = False            # _iaRezultatele in curs (un dupa(...) care pune alta cerere nu o reia)
-		self._citireInCoada = False  # un pas al citirii e la firul de lucru (cel mult unul)
-		self._seDeschide = False     # deschiderea e la firul de lucru
+		self.dupaPoll = dupaPoll     # None = found at opening (citireDupaPoll); False after a poll that lied
+		self.citireSigura = None     # when the last control read was performed (libreader family)
+		self.inFir = inFir           # None = like dupaPoll, found once: calls on the node in the CEC worker thread
+		self.blocat = False          # a call in the driver did not return: CEC stopped until it returns (0.7.5 CEZ: then resumes)
+		self.stareFir = stareFir or stareFir_   # (status, wchan) of the CEC worker thread; probes provide another
+		self._deInchis = None        # 0.7.5 CEZ: node closed while CEC was stopped; close() is done upon resume
+		self._blocataLa = None       # 0.7.5 CEZ: request left in the driver when CEC stopped
+		self.reluari = 0             # 0.7.5 CEZ: how many times CEC resumed itself after stopping
+		self._lucru = None           # CEC worker thread (FirCec), started at the first request
+		self._cereri = []            # requests placed to the worker thread, with the result not yet taken (in order)
+		self._iau = False            # _getResults in progress (a after(...) that places another request does not resume it)
+		self._citireInCoada = False  # a read step is on the worker thread (at most one)
+		self._seDeschide = False     # opening is on the worker thread
 		self.scrieFd = scrieFd or os.write
 		self.inchideFd = inchide or os.close
 		self.citesteFd = citesteFd or os.read
 		self.ioctl = ioctl
 		self.ceas = ceas or time.time
-		self.ceasLucru = ceas or time.monotonic   # cat sta un apel in driver (un salt al orei nu opreste CEC)
+		self.ceasLucru = ceas or time.monotonic   # how long a call stays in the driver (a time jump does not stop CEC)
 		self.faceTimer = timer or _faTimer
-		# PRF0212B: citirea la cerere (eSocketNotifier pe nod); numai cu ceasurile adevarate ale enigma2 sau cand proba
-		# da un notificator fals; probele vechi (ceasul lor, fara notificator) merg ca inainte.
-		# PRF0212C: StandbyTv da mereu un ceas (timer or _faTimer), deci „timer is None” nu era niciodata adevarat pe
-		# receptor si notificatorul nu se facea (masurat pe .129: citirea la 100 ms, notificator False); ceasul adevarat
-		# al enigma2 (_faTimer) primeste si el notificatorul
+		# PRF0212B: read on demand (eSocketNotifier on node); only with true enigma2 clocks or when the probe provides
+		# a false notifier; old probes (their clock, without notifier) work as before. PRF0212C:
+		# StandbyTv always gives a clock (timer or _makeTimer), so "timer is None" was never true on the receiver
+		# and the notifier was not created (measured on .129: read at 100 ms, notifier False); the true enigma2
+		# clock (_makeTimer) also receives the notifier
 		self.faceNotificator = notificator if notificator is not None else (
 			_faNotificator if (timer is None or timer is _faTimer) else None)
 		self.notificator = None
-		self.modCitire = "ceas"      # "ceas" (intervalul de pana acum) sau "eveniment" (notificatorul dovedit)
-		self.octetiCititi = 0        # octetii cititi din nod pe firul principal (cine i-a luat: notificatorul sau ceasul)
-		self.aduseNotificator = 0    # citirile cu date facute la trezirea notificatorului
-		self.rateNotificator = 0     # citirile de rezerva cu date (nu dovedesc un defect al notificatorului)
-		self.goaleNotificator = 0    # trezirile la rand fara nimic de citit
-		self.notificatorRefuzat = None   # motivul pentru care notificatorul s-a oprit (pana la repornirea interfetei)
+		self.modCitire = "ceas"      # "clock" (interval so far) or "event" (proven notifier)
+		self.octetiCititi = 0        # bytes read from the node on the main thread (who took them: notifier or clock)
+		self.aduseNotificator = 0    # reads with data performed at notifier wakeup
+		self.rateNotificator = 0     # backup reads with data (do not prove a notifier defect)
+		self.goaleNotificator = 0    # consecutive wakeups with nothing to read
+		self.notificatorRefuzat = None   # reason why the notifier stopped (until interface restart)
 		self.timerVerificare = None
-		self._verificaDeLa = None    # octetiCititi cand ceasul a vazut un mesaj (poll(0)) si l-a lasat notificatorului
+		self._verificaDeLa = None    # octetiCititi when the clock saw a message (poll(0)) and left it to the notifier
 		self.nume = nume or numeTv
 		self.inStandby = inStandby or _inStandby
 		self.fd = None
@@ -1440,51 +1584,58 @@ class Cec(object):
 		self.timerCitire = None
 		self.incercariAnunt = 0
 		self.tampon = bytearray()
-		self.ultimul = None          # {"mesaj", "cand", "trimis"}
-		self.raspunde = None         # True = ultimul write a trimis, False = a intors 0 sau a cazut
+		self.ultimul = None          # {"message", "when", "sent"}
+		self.raspunde = None         # True = last write sent, False = returned 0 or failed
 		self.adresa = None
-		self.logica = None           # adresa logica data de driver (ioctl 1)
-		self.primite = 0             # mesajele primite de la deschidere
-		self.ultimaPrimire = None    # {"mesaj", "cand"}
-		self.numeTrimis = None       # {"nume", "cand", "trimis"}
-		self.numeCerut = None        # cand a cerut televizorul numele ultima oara (<Give OSD Name>)
+		self.logica = None           # logical address given by the driver (ioctl 1)
+		self.primite = 0             # messages received since opening
+		self.apasariPrimite = 0
+		self.ultimaApasarePrimita = None
+		self._inceputJurnalApasari = None
+		self._apasariScrise = 0
+		self.ultimaPrimire = None    # {"message", "when"}
+		self.numeTrimis = None       # {"name", "when", "sent"}
+		self.numeCerut = None        # when the TV last asked for the name (<Give OSD Name>)
 		self.telecomanda = telecomanda or telecomandaPornita
 		self.injecteaza = injecteaza or _injecteaza
 		self.panou = panou or deschidePanou
-		self._activ = None           # televizorul arata intrarea receptorului: True, False (stiut ca nu) sau None (nu se
-		                             # stie: la pornire, pana vine un mesaj); din mesajele CEC sau din raspunsul nostru;
-		                             # citit si scris prin proprietatea activ (fiecare schimbare, un rand in jurnalul CEC)
-		self.sursaAmanata = None     # (mesajul de sursa, cand): venit cat adresa noastra fizica nu se stia (SURSA_AMANATA_S)
-		self.codRefuzat = False      # am raspuns <Feature Abort> la <Give Device Vendor ID> cat codul televizorului nu se stia
-		self.sursaIntrebata = False  # <Request Active Source> trimis dupa primul anunt bun (o data)
-		self.trezitLa = None         # cand s-a trezit receptorul ultima oara (ceasul monoton; pauza la <Standby>)
-		self.standbyTv = None        # functia care pune receptorul in standby (probele o inlocuiesc)
-		self.trezesteReceptorul = None   # functia care trezeste receptorul (probele o inlocuiesc)
-		self.activLaStandby = False  # eram sursa la intrarea in standby, si nimic nu a spus altfel intre timp
-		self.meniuActiv = True       # <Menu Status> trimis televizorului
-		self.codTv = None            # codul de producator al televizorului (3 octeti), cand se stie
-		self.codTvIntrebat = None    # cand l-am intrebat ultima oara
-		self.tastaTinuta = None      # tasta receptorului apasata acum de pe telecomanda televizorului
-		self.tvRidica = False        # SMG1512A: televizorul a trimis macar o data <User Control Released> (apasare)
-		self.okAsteapta = False      # OK apasat, inca nehotarat: scurt (OK) sau tinut (panoul)
+		self._activ = None           # TV shows receiver input: True, False (known not to) or None (unknown: at
+		                             # startup, until a message arrives); from CEC messages or our response; read
+		                             # and written via active property (each change, one line in the CEC log)
+		self.sursaAmanata = None     # (source message, when): arrived while our physical address was unknown (SURSA_AMANATA_S)
+		self.sursaIntrebata = False  # <Request Active Source> sent after the first good announcement (once)
+		self.raspunsTunerInitial = False  # 0.0.0.0 at first query, before power command activation
+		self.trezitLa = None         # when the receiver last woke up (monotonic clock; pause at <Standby>)
+		self.standbyTv = None        # function that puts the receiver in standby (probes replace it)
+		self.trezesteReceptorul = None   # function that wakes up the receiver (probes replace it)
+		self.activLaStandby = False  # we were the source at standby entry, and nothing said otherwise in the meantime
+		self.meniuActiv = True       # <Menu Status> sent to the TV
+		self._meniuLaPornireTv = None
+		self.codTv = None            # TV manufacturer code (3 bytes), when known
+		self.codTvIntrebat = None    # when we last asked it
+		self.tastaTinuta = None      # receiver key currently pressed from the TV remote
+		self.tvRidica = False        # SMG1512A: the TV has sent at least once <User Control Released> (press)
+		self.okAsteapta = False      # OK pressed, still undecided: short (OK) or held (panel)
 		self.okLung = False
 		self.timerOk = None
 		self.timerEliberare = None
-		self.ultimaTasta = None      # {"ui", "cod", "cand"}
-		self.stareTv = None          # ultimul <Report Power Status> al televizorului (0 pornit, 1 standby, 2/3 in trecere)
+		self.ultimaTasta = None      # {"ui", "code", "when"}
+		self.stareTv = None          # last <Report Power Status> of the TV (0 on, 1 standby, 2/3 in transition)
 		self.putereTvStinsa = None
 		self.radacinaPutereTv = RADACINA
 		self.putereTvLa = self.putereTvConsumataLa = self.putereTvIntrebataLa = None
-		self.tvPornitLa = None       # ceasul monoton al ultimului semn ca televizorul e pornit (stare, tasta, alegerea noastra)
-		self.tvNepornitLa = None     # ceasul monoton al ultimului <Report Power Status> „nu e pornit” (standby, in trecere)
-		self.altaSursaLa = None      # ceasul monoton al ultimului mesaj care a spus ca televizorul arata altceva (sau s-a stins)
-		self.aprindereActiva = False  # StandbyTv incearca acum sa aprinda televizorul (un <Standby> de la el nu ne stinge)
-		self.sursaIntrebataLa = None  # ceasul monoton al ultimului <Request Active Source> trimis de noi
-		self.altaSursaPlanificata = None  # {"cand", "motiv"}: standby-ul de dupa trecerea televizorului pe alta sursa
+		self.tvPornitLa = None       # monotonic clock of the last sign that the TV is on (status, key, our choice)
+		self.tvNepornitLa = None     # monotonic clock of the last <Report Power Status> "not on" (standby, in transition)
+		self.altaSursaLa = None      # monotonic clock of the last message that said the TV shows something else (or turned off)
+		self.aprindereActiva = False  # StandbyTv is now trying to turn on the TV (a <Standby> from it does not turn us off)
+		self.sursaAprindere = None    # address and time of successful write from last step in pornesteTv
+		self.aprinsLaPornireLa = None  # end of successful power-on at receiver boot
+		self.sursaIntrebataLa = None  # monotonic clock of the last <Request Active Source> sent by us
+		self.altaSursaPlanificata = None  # {"when", "reason"}: standby after TV switched to another source
 		self.timerAltaSursa = None
-		self.jurnalCec = []          # jurnalul CEC, cel mult JURNAL_CEC_MAX intrari (cele mai vechi ies)
-		self.golite = 0              # golirile cozii driverului dupa un inceput de neinteles
-		self.timerJurnalTmp = None   # scrierea jurnalului CEC in JURNAL_TMP (asistenta), cel mult una la JURNAL_TMP_MS
+		self.jurnalCec = []          # CEC log, at most JURNAL_CEC_MAX entries (oldest exit)
+		self.golite = 0              # driver queue flushes after an incomprehensible start
+		self.timerJurnalTmp = None   # writing the CEC log to JURNAL_TMP (support), at most one at JURNAL_TMP_MS
 		self.jurnalTmpAsteapta = False
 
 	@property
@@ -1493,22 +1644,23 @@ class Cec(object):
 
 	@activ.setter
 	def activ(self, valoare):
-		"""Sursa activa (True / False / None); trecerea la False ("stiut ca televizorul arata altceva") se noteaza in jurnalul
-		CEC ("activ din=... la=False"), langa mesajul care a facut-o: la asistenta se vede de ce la standby a plecat numai
-		<Inactive Source>. Trecerile la True / None se vad din mesajele primite si trimise."""
+		"""Active source (True / False / None); switch to False ("known that TV shows something else") is noted in the CEC log
+		("active from=... to=False"), next to the message that caused it: in support one can see why only <Inactive Source>
+		left at standby. Switches to True / None are seen from received and sent messages."""
 		vechi = self._activ
 		self._activ = valoare
+		self.raspunsTunerInitial = False
 		if valoare is False and vechi is not False:
 			self._noteaza("activ", din=vechi, la=valoare)
 
 	def _noteaza(self, fel, **campuri):
-		"""O intrare in jurnalul CEC: ora, felul (primit, trimis, tasta, golit) si campurile date. Un anunt primit la fel
-		ca intrarea de dinainte (MESAJE_STRANSE) mareste repetat si muta ultima pe intrarea veche."""
+		"""A CEC log entry: time, type (received, sent, key, cleared) and data fields. An announcement received like the
+		previous entry (MESAJE_STRANSE) increments repeat and moves the last one to the old entry."""
 		try:
 			acum = round(self.ceas(), 3)
 			u = self.jurnalCec[-1] if self.jurnalCec else None
 			if (fel == "primit" and campuri.get("mesaj") in MESAJE_STRANSE and u is not None and u.get("fel") == "primit"
-					and all(u.get(k) == campuri.get(k) for k in ("dest", "mesaj", "date"))):
+					and all(u.get(k) == campuri.get(k) for k in ("initiator", "dest", "mesaj", "date", "activ"))):
 				u["repetat"] = u.get("repetat", 1) + 1
 				u["ultima"] = acum
 				self._jurnalTmpCurand()
@@ -1523,7 +1675,7 @@ class Cec(object):
 		self._jurnalTmpCurand()
 
 	def _jurnalTmpCurand(self):
-		"""Jurnalul CEC in JURNAL_TMP la JURNAL_TMP_MS dupa prima intrare noua (o rafala de taste = o scriere)."""
+		"""CEC log in JURNAL_TMP at JURNAL_TMP_MS after the first new entry (a burst of keys = one write)."""
 		if self.jurnalTmpAsteapta:
 			return
 		try:
@@ -1535,7 +1687,7 @@ class Cec(object):
 			_jurnal("jurnalul CEC in %s: %r" % (JURNAL_TMP, e), "cec-jurnal-tmp")
 
 	def fotografieJurnal(self):
-		"""Starea si copiile randurilor, luate pe interfata; formatarea nu atinge obiectul CEC."""
+		"""Status and copies of lines, taken on the interface; formatting does not touch the CEC object."""
 		setari = {}
 		try:
 			c = _cfg()
@@ -1547,18 +1699,23 @@ class Cec(object):
 		except Exception:
 			pass
 		u = self.ultimul or {}
-		stare = [("deschis", self.fd is not None), ("blocat", bool(self.blocat)), ("libreader", self.inFir),
+		stare = [("deschis", self.fd is not None), ("blocat", bool(self.blocat)), ("libreader", self.inFir and not self.aml),
 			("logica", self.logica), ("adresa", textAdresa(self.adresaStiuta())),
 			("activ", self.activ), ("cod_tv", hexa(bytearray(self.codTv)) if self.codTv else None),
 			("primite", self.primite), ("golite", self.golite), ("raspunde", self.raspunde),
 			("ultimul", ("%s/%s" % (u.get("mesaj"), "trimis" if u.get("trimis") else "netrimis")) if u else None),
 			("pid", os.getpid())] + sorted(setari.items())
-		# pid = procesul interfetei care a scris fisierul (0.7.5 ASY): un fisier ramas de la alt proces (o interfata
-		# mai veche, fara scriitor, ori o proba cu fisiere legate) se vede dupa el (TODO 14.11 19:13)
+		# pid = interface process that wrote the file (0.7.5 ASY): a file left by another process (an older
+		# interface, without writer, or a probe with linked files) is seen after it (TODO 14.11 19:13)
+		# Keep evidence of reception even after the corresponding frame has rolled out.
+		stare.append(("apasari", self.apasariPrimite))
+		if self.ultimaApasarePrimita is not None:
+			ui, activ, cand = self.ultimaApasarePrimita
+			stare.extend((("ultima_ui", "0x%02x" % ui), ("activ_la_apasare", activ), ("apasare_la", cand)))
 		return self.ceas(), stare, [dict(x) for x in self.jurnalCec[-JURNAL_TMP_RANDURI:]]
 
 	def textJurnal(self):
-		"""API sincron explicit pentru citirea textului complet."""
+		"""Explicit synchronous API for reading full text."""
 		return self._textJurnalFotografie(self.fotografieJurnal())
 
 	@staticmethod
@@ -1577,7 +1734,7 @@ class Cec(object):
 		return u"\n".join(randuri) + u"\n"
 
 	def scrieJurnalTmp(self):
-		"""API sincron explicit pentru unelte; interfata foloseste cereJurnalTmp."""
+		"""Explicit synchronous API for tools; interface uses cereJurnalTmp."""
 		self.jurnalTmpAsteapta = False
 		try:
 			text = self.textJurnal()
@@ -1605,7 +1762,7 @@ class Cec(object):
 			return False
 
 	def cereJurnalTmp(self):
-		"""Fotografia pe interfata, formatarea si scrierea atomica pe lucratorul unic."""
+		"""Snapshot on the interface, formatting and atomic writing on the single worker."""
 		self.jurnalTmpAsteapta = False
 		pornire = False
 		try:
@@ -1641,8 +1798,28 @@ class Cec(object):
 			except Exception as e:
 				_jurnal("formatarea jurnalului CEC: %s" % type(e).__name__, "cec-jurnal-tmp")
 
+	def _jurnalPrimire(self, dest, cod, parametri, mesaj):
+		"""Keep startup traffic from exhausting the key diagnostics budget."""
+		detalii = ""
+		cheie = "cec-primit"
+		if cod == CEC_USER_CONTROL_PRESSED and parametri:
+			# Capture the source before dispatch, even if remote control is disabled.
+			self.apasariPrimite += 1
+			self.ultimaApasarePrimita = (parametri[0], self.activ, self.ultimaPrimire["cand"])
+			acum = self.ceasLucru()
+			if self._inceputJurnalApasari is None or acum - self._inceputJurnalApasari >= JURNAL_APASARI_S:
+				self._inceputJurnalApasari = acum
+				self._apasariScrise = 0
+			if self._apasariScrise >= JURNAL_PE_CHEIE:
+				return
+			self._apasariScrise += 1
+			cheie = None
+			detalii = " ui=0x%02x activ=%s apasari=%d" % (parametri[0], self.activ, self.apasariPrimite)
+		date = hexa(bytearray([dest, cod]) + bytearray(parametri))
+		_jurnal("CEC primit: %s (%s)%s" % (mesaj, date, detalii), cheie)
+
 	def _tasta(self, cod, steag):
-		"""O tasta a receptorului data mai departe (injecteaza), trecuta si in jurnal."""
+		"""A receiver key passed along (inject), also entered in the log."""
 		self._noteaza("tasta", cod=cod, steag=steag)
 		self.injecteaza(cod, steag)
 
@@ -1659,13 +1836,15 @@ class Cec(object):
 		return self.fd is not None
 
 	def deschide(self, pe_fir=False):
+		if self._finalizat:
+			return False
 		if self.fd is not None:
 			return True
 		if pe_fir:
 			return self._deschideInFir()
 		if not os.path.exists(CEC):
 			return False
-		# Redeschiderea asteapta si close-ul vechi pus dupa o scriere EAGAIN.
+		# Reopening waits for the old close placed after an EAGAIN write.
 		if self._cuFir() or self._cereri or self.blocat or self._deInchis is not None:
 			return self._deschideInFir()
 		try:
@@ -1686,49 +1865,59 @@ class Cec(object):
 		self._pornesteAnuntul()
 		self._pornesteNotificatorul()
 		self._pornesteCitirea()
-		# 0.7.5 ASY: fisierul ramas de la alt proces (o interfata fara scriitor, o proba cu fisiere legate) se rescrie acum,
-		# nu abia la primul mesaj: doua randuri in tmpfs (TODO 14.11 19:13)
+		# 0.7.5 ASY: file left by another process (an interface without writer, a probe with linked files) is now rewritten, not
+		# just at the first message: two lines in tmpfs (TODO 14.11 19:13)
 		self.cereJurnalTmp()
 		return True
 
 	def _deschideInFir(self):
-		"""deschide() pe familia libreader: open() si golirea cozii le face firul de lucru CEC. Ceasul citirii porneste
-		acum (pasii lui iau raspunsul, si opresc CEC daca open() ramane in driver), anuntul cand nodul e deschis.
-		Intoarce True / False daca raspunsul a venit pe loc, altfel None."""
+		"""open() on libreader family: open() and queue flush are done by the CEC worker thread. Read clock starts now (its
+		steps take the response, and stop CEC if open() remains in the driver), announcement when node is open.
+		Returns True / False if response came immediately, otherwise None."""
 		if self._deschidereRestanta:
-			# O deschidere anulata trebuie intai preluata si inchisa, apoi cea noua.
+			# A cancelled open must first be retrieved and closed, then the new one.
 			if not self._seDeschide:
 				self._redeschideDupa = True
 			self._pornesteCitirea()
 			return None
-		if self._seDeschide or (self.blocat and not self._incearcaReluarea()):
+		if self._seDeschide:
 			return None
 		if self.fd is not None:
-			return True              # 0.7.5 CEZ: nodul deschis chiar de cererea intoarsa la reluarea de mai sus
+			return True
 		self._seDeschide = True
 		self._deschidereRestanta = True
+		self._redeschideDupa = False
 		self._pornesteCitirea()
-		return self._cere("deschiderea lui", _deschideNodul, (self.deschideFd, self._ioctlPe, CEC), self._deschisInFir, asteapta=False)
+		result = self._cere("deschiderea lui", _deschideNodul, (self.deschideFd, self._ioctlPe, CEC), self._deschisInFir, asteapta=False)
+		if self.blocat:
+			# No open was queued. Resume only after the previous close, unless cancelled.
+			self._seDeschide = self._deschidereRestanta = False
+			self._redeschideDupa = True
+			self._preiaDupa(CITIRE_MS)
+		return result
 
 	def _deschisInFir(self, rezultat, eroare):
 		self._deschidereRestanta = False
 		if not self._seDeschide:
-			# inchide() intre timp: nodul deschis acum se inchide la loc
+			# close() in the meantime: node opened now closes back
 			if eroare is None:
-				self._cere("inchiderea lui", self.inchideFd, (rezultat[0],), self._inchis)
+				self._inchideInFir(rezultat[0])
 			if self._redeschideDupa:
 				self._redeschideDupa = False
 				return self._deschideInFir()
 			return False
 		self._seDeschide = False
 		if isinstance(eroare, CecNefacut):
-			return self._deschideInFir()     # 0.7.5 CEZ: sarita cat CEC era oprit: din nou, dupa reluare
+			return self._deschideInFir()     # 0.7.5 CEZ: skipped while CEC was stopped: again, after resume
 		if eroare is not None:
 			if getattr(eroare, "errno", None) not in (errno.ENOENT, errno.ENOTDIR):
 				_jurnal("nu pot deschide %s: %s" % (CEC, eroare), "cec-deschide")
 			self._opresteTimer(self.timerCitire)
 			return False
 		self.fd, eroareGolire = rezultat
+		if self.aml:
+			# Reopening the node can claim a different playback address.
+			self.logica, self.adresa = self.aml.logica, None
 		import threading
 		self._scriereOprita = threading.Event()
 		_jurnal("CEC pornit (%s)" % CEC, "cec-pornit")
@@ -1738,7 +1927,7 @@ class Cec(object):
 			_jurnal("golirea cozii CEC: %r" % (eroareGolire,), "cec-goleste")
 		self._pornesteAnuntul()
 		if not self._cuFir():
-			# PRF0212B: nodul obisnuit (deschis tot prin firul de lucru, apoi citit pe firul principal): citirea la cerere
+			# PRF0212B: usual node (opened also via worker thread, then read on main thread): read on demand
 			self._pornesteNotificatorul()
 		self.cereJurnalTmp()
 		return True
@@ -1759,7 +1948,28 @@ class Cec(object):
 		except Exception as e:
 			_jurnal("citirea CEC: %r" % (e,), "cec-citire-timer")
 
+	def incheieAml(self, repornire):
+		"""No event loop remains. Never dispatch stale callbacks or close over a running write."""
+		if not self.aml or self._finalizat:
+			return
+		self._finalizat = True
+		if self._lucru is None:
+			return
+		self.fd = self._deInchis = None
+		self._seDeschide = self._deschidereRestanta = self._redeschideDupa = False
+		self._cereri.clear()
+		if repornire:
+			# Drop obsolete traffic on restart. On power-off keep the final standby frames.
+			self._scriereOprita.set()
+			self._lucru.opreste()
+		self._lucru.incheie(self.aml.incheie)
+
 	def inchide(self):
+		# Delayed source changes and the previous active input belong to this session.
+		self._opresteAltaSursa("CEC oprit")
+		self.sursaAmanata = None
+		self.activ = None
+		self.activLaStandby = self.sursaIntrebata = False
 		self.putereTvStinsa = None
 		self.putereTvLa = self.putereTvConsumataLa = self.putereTvIntrebataLa = None
 		self._scriereOprita.set()
@@ -1774,16 +1984,18 @@ class Cec(object):
 					pass
 		self.tampon = bytearray()
 		self._seDeschide = False
+		if self._cereri:
+			# A queued open can still be cancelled. A running one is closed on return.
+			for request in self._cereri:
+				if request.functie is _deschideNodul and request.pornit is None:
+					request.sarita = True
+			# The read timer is stopped. Collect any late open or blocked operation.
+			self._preiaDupa(CITIRE_MS if self.blocat else PRELUARE_MS)
 		if self.fd is None:
 			return
 		fd, self.fd = self.fd, None
 		if self._cuFir() or self._cereri:
-			# familia libreader: close() il face firul de lucru CEC, dupa cererile din coada; nu-l asteapta nimeni (dupa
-			# oprirea CEC nici nu se mai face: ar astepta acelasi driver; 0.7.5 CEZ: se face la reluarea CEC)
-			if self.blocat:
-				self._deInchis = fd
-			else:
-				self._cere("inchiderea lui", self.inchideFd, (fd,), self._inchis)
+			self._inchideInFir(fd)
 		else:
 			try:
 				self.inchideFd(fd)
@@ -1791,22 +2003,31 @@ class Cec(object):
 				_jurnal("inchiderea CEC: %s" % e, "cec-inchide")
 		_jurnal("CEC oprit", "cec-oprit")
 
-	def _inchis(self, rezultat, eroare):
-		if eroare is not None:
-			_jurnal("inchiderea CEC: %s" % eroare, "cec-inchide")
+	def _inchideInFir(self, fd):
+		# Retry only a skipped close, never a syscall that actually ran.
+		def inchis(rezultat, eroare):
+			if isinstance(eroare, CecNefacut):
+				self._inchideInFir(fd)
+			elif eroare is not None:
+				_jurnal("inchiderea CEC: %s" % eroare, "cec-inchide")
+		self._cere("inchiderea lui", self.inchideFd, (fd,), inchis, asteapta=False)
+		if self.blocat:
+			# _cere could not enqueue the close while the worker was suspended.
+			self._deInchis = fd
+			self._preiaDupa(CITIRE_MS)
 
 	def _dinIoctl(self, buf):
-		"""Octetii lui ioctl 1: [adresa logica, adresa fizica (doi octeti), adresa logica]. Tine minte adresa logica;
-		intoarce adresa fizica (doi octeti) sau None."""
-		if 0x01 <= buf[0] <= 0x0E:     # 0 e televizorul, 0x0F nicio adresa: driverul inca nu si-a gasit una
+		"""ioctl 1 bytes: [logical address, physical address (two bytes), logical address]. Remembers logical address;
+		returns physical address (two bytes) or None."""
+		if 0x01 <= buf[0] <= 0x0E:     # 0 is TV, 0x0F no address: driver hasn't found one yet
 			self.logica = buf[0]
-		if (buf[1] or buf[2]) and not (buf[1] == 0xFF and buf[2] == 0xFF):     # 0.0.0.0 si f.f.f.f: nicio adresa
+		if (buf[1] or buf[2]) and not (buf[1] == 0xFF and buf[2] == 0xFF):     # 0.0.0.0 and f.f.f.f: no address
 			return bytes(buf[1:3])
 		return None
 
 	def _adreseDinDriver(self):
-		"""ioctl 1: tine minte adresa logica; intoarce adresa fizica (doi octeti) sau None. Pe familia libreader nimic
-		aici: adresele le citeste firul de lucru CEC (la anunt si cu mesajele primite cat nu se stiu)."""
+		"""ioctl 1: remembers logical address; returns physical address (two bytes) or None. On libreader family nothing here:
+		addresses are read by the CEC worker thread (at announcement and with received messages while unknown)."""
 		if self.fd is None or self._cuFir():
 			return None
 		try:
@@ -1818,8 +2039,8 @@ class Cec(object):
 		return self._dinIoctl(buf)
 
 	def _adreseVenite(self, adrese):
-		"""(adresa din EDID, octetii lui ioctl 1 sau eroarea lui), de la firul de lucru: adresa logica si adresa fizica
-		tinute minte. Intoarce adresa fizica stiuta."""
+		"""(address from EDID, ioctl 1 bytes or its error), from worker thread: logical address and physical address
+		remembered. Returns known physical address."""
 		a, buf = adrese
 		if isinstance(buf, Exception):
 			_jurnal("adresa CEC din driver: %r" % (buf,), "cec-adresa")
@@ -1830,12 +2051,12 @@ class Cec(object):
 		if a is not None:
 			self.adresa = a
 			if self.sursaAmanata is not None:
-				self._reiaSursaAmanata()      # un mesaj de sursa venit cat adresa nu se stia (CEC2)
+				self._reiaSursaAmanata()      # a source message arrived while address was unknown (CEC2)
 		return self.adresa
 
 	def _cereAdresele(self, dupa=None):
-		"""Familia libreader: adresele citite de firul de lucru CEC; dupa(adresa fizica) cand vin. Intoarce ce intoarce
-		dupa (fara dupa, adresa fizica) daca au venit pe loc, altfel None."""
+		"""Libreader family: addresses read by the CEC worker thread; after(physical address) when they arrive. Returns what after returns
+		(without after, physical address) if they arrived immediately, otherwise None."""
 		def venite(adrese, eroare):
 			if eroare is not None:
 				_jurnal("adresa CEC: %r" % (eroare,), "cec-adresa")
@@ -1846,9 +2067,9 @@ class Cec(object):
 		return self._cere("citirea adreselor din", _adreseNod, (self._ioctlPe, self.fd), venite)
 
 	def adresaFizica(self):
-		"""Adresa fizica (doi octeti): din EDID-ul televizorului, altfel ioctl 1 al driverului; None daca nu se stie. Pe
-		familia libreader, cea tinuta minte; pana la prima citire buna o cere firului de lucru (vine pe loc sau mai
-		tarziu)."""
+		"""Physical address (two bytes): from TV EDID, otherwise driver ioctl 1; None if unknown. On libreader
+		family, the remembered one; until the first good read it asks the worker thread (arrives immediately or
+		later)."""
 		if self._cuFir():
 			if self.adresa is None and self.fd is not None and not self.blocat:
 				return self._cereAdresele()
@@ -1863,13 +2084,13 @@ class Cec(object):
 		return a
 
 	def tipAparat(self):
-		"""Tipul din <Report Physical Address>: cel care se potriveste cu adresa logica luata de driver (TIP_DUPA_LOGICA),
-		playback cat adresa logica nu se stie."""
+		"""Type from <Report Physical Address>: the one matching the logical address taken by the driver (TIP_DUPA_LOGICA),
+		playback while logical address is unknown."""
 		return TIP_DUPA_LOGICA.get(self.logica, CEC_TIP_PLAYBACK)
 
 	def _amanaSursa(self, mesaj):
-		"""Un mesaj de sursa (fel, adresa, vechi) venit cat adresa noastra fizica nu se stie: fara concluzie acum (nu e
-		"alta sursa"), reluat de _reiaSursaAmanata cand vine adresa. Ramane numai ultimul."""
+		"""A source message (type, address, old) arrived while our physical address is unknown: no conclusion now (not "other
+		source"), resumed by _resumePostponedSource when address arrives. Only the last one remains."""
 		try:
 			self.sursaAmanata = (mesaj, self.ceasLucru())
 		except Exception:
@@ -1878,7 +2099,7 @@ class Cec(object):
 		self._noteaza("sursa_amanata", motiv="adresa noastra nu se stie inca", adresa=textAdresa(mesaj[1]))
 
 	def _reiaSursaAmanata(self):
-		"""Adresa noastra a venit: mesajul de sursa amanat se judeca acum (daca nu e mai vechi de SURSA_AMANATA_S)."""
+		"""Our address arrived: the deferred source message is judged now (if not older than SURSA_AMANATA_S)."""
 		p, self.sursaAmanata = self.sursaAmanata, None
 		if p is None or self.adresa is None:
 			return
@@ -1889,24 +2110,24 @@ class Cec(object):
 				return
 			if fel == "sursa":
 				if adresa != self.adresa and not self._raspunsVechi(adresa, cand):
-					self._altaSursaActiva(adresa)
+					self._altaSursaActiva(adresa, cand)
 			else:
 				self._caleNoua(adresa, vechi)
 		except Exception as e:
 			_jurnal("mesajul de sursa amanat: %r" % (e,), "cec-sursa-amanata")
 
 	def adresaStiuta(self):
-		"""Pentru pagina web: adresa fizica tinuta minte; pe celelalte familii, daca nu e, cea din EDID, citita acum."""
+		"""For web page: physical address remembered; on other families, if missing, the one from EDID, read now."""
 		if self.adresa is not None or self._cuFir():
 			return self.adresa
 		return adresaDinSink()
 
 	def trimite(self, destinatie, cod, parametri=b"", dupa=None):
-		"""Un mesaj; True daca driverul l-a trimis (write > 0). Coada mesajelor primite nu se goleste aici: o intrebare
-		a televizorului venita intre doi pasi ai citirii trebuie sa primeasca raspuns. dupa(trimis), daca e dat, se
-		cheama cu rezultatul (si cand nodul e inchis sau CEC oprit: False) si trimite intoarce ce intoarce el. Pe familia
-		libreader scrierea o face firul de lucru CEC: cat e inca acolo, trimite intoarce None, iar rezultatul se noteaza
-		(si dupa se cheama) la un pas urmator al citirii."""
+		"""A message; True if driver sent it (write > 0). Received message queue is not flushed here: a TV query
+		arrived between two read steps must receive a response. after(sent), if given, is called with the result
+		(and when node is closed or CEC stopped: False) and send returns what it returns. On libreader family
+		writing is done by the CEC worker thread: while still there, send returns None, and the result is noted (and
+		after is called) at a subsequent read step."""
 		if self.fd is None or self._oprit():
 			return dupa(False) if dupa is not None else False
 		date = cadru(destinatie, cod, parametri)
@@ -1917,7 +2138,7 @@ class Cec(object):
 			return self._scris(destinatie, cod, date, n, eroare, dupa)
 		if self._cuFir() or self._cereri:
 			return self._cere("scrierea in", _scrieNodReincearca, (self.scrieFd, self.fd, date, oprit),
-				rezultat)
+				rezultat, asteapta=self.aml is None)
 		try:
 			n, eroare = self.scrieFd(self.fd, date), None
 		except OSError as e:
@@ -1928,7 +2149,7 @@ class Cec(object):
 		return self._scris(destinatie, cod, date, n, eroare, dupa)
 
 	def _scris(self, destinatie, cod, date, n, eroare=None, dupa=None):
-		"""Rezultatul scrierii unui mesaj (n octeti scrisi sau eroarea), notat in jurnal si in starea ultimului mesaj."""
+		"""Result of writing a message (n bytes written or error), noted in the log and in the last message status."""
 		if eroare is not None:
 			_jurnal("trimiterea CEC %s: %s" % (NUME_MESAJ.get(cod, hex(cod)), eroare), "cec-trimite")
 			n = 0
@@ -1936,7 +2157,7 @@ class Cec(object):
 		campuri = {}
 		durata = getattr(self, "_durataCerere", None)
 		if durata is not None:
-			# familia libreader (0.7.5 CEC4): cat a stat write() in driver; arata daca driverul asteapta linia CEC
+			# libreader family (0.7.5 CEC4): how long write() stayed in the driver; shows if driver is waiting for the CEC line
 			campuri["ms"] = int(round(durata * 1000))
 		self._noteaza("trimis", catre=destinatie & 0x0F, mesaj=NUME_MESAJ.get(cod, "%02x" % cod),
 			date=hexa(bytearray(date)[2:]), ok=trimis, **campuri)
@@ -1950,8 +2171,8 @@ class Cec(object):
 		return dupa(trimis) if dupa is not None else trimis
 
 	def trimiteNumele(self, destinatie=CEC_TV, dupa=None):
-		"""<Set OSD Name> cu numele de acum (numeTv: cel din setari sau modelul simplificat); dupa(trimis) ca la
-		trimite."""
+		"""<Set OSD Name> with current name (numeTv: from settings or simplified model); after(sent) as in
+		send."""
 		try:
 			nume = self.nume() or NUME_REZERVA
 		except Exception as e:
@@ -1967,9 +2188,9 @@ class Cec(object):
 		return self.trimite(destinatie, CEC_SET_OSD_NAME, nume.encode("ascii", "replace"), dupa=trimis)
 
 	def anunta(self):
-		"""Dupa deschidere: <Report Physical Address> catre toti si numele catre televizor; din nou la ANUNT_REPETA_MS
-		cat CEC nu e gata (write = 0), de cel mult ANUNT_INCERCARI ori. Pe familia libreader adresele le citeste firul de
-		lucru CEC, iar anuntul pleaca dupa ele."""
+		"""After opening: <Report Physical Address> to all and name to TV; again at ANUNT_REPETA_MS as long as CEC is not
+		ready (write = 0), at most ANUNT_INCERCARI times. On the libreader family, addresses are read by the CEC worker thread,
+		and the announcement leaves after them."""
 		if self.fd is None or self._oprit():
 			return
 		if self._cuFir():
@@ -1979,14 +2200,14 @@ class Cec(object):
 		self._anuntaLa(self.adresaFizica())
 
 	def _anuntaLa(self, a):
-		"""Anuntul cu adresa fizica `a` (None: fara <Report Physical Address>); restul dupa scrierea numelui."""
+		"""Announcement with physical address `a` (None: without <Report Physical Address>); rest after name writing."""
 		if a is not None:
 			self.trimite(CEC_TOTI, CEC_REPORT_PHYSICAL_ADDRESS, a + bytes(bytearray([self.tipAparat()])))
 		self.trimiteNumele(dupa=self._dupaAnunt)
 
 	def _dupaAnunt(self, ok):
-		"""Numele a plecat (ok) sau nu (CEC inca negata): anuntul din nou, apoi codul televizorului si sursa activa.
-		Nimic dupa oprirea CEC sau inchiderea nodului (ceasul anuntului ramane oprit)."""
+		"""Name left (ok) or not (CEC still denied): announcement again, then TV code and active source.
+		Nothing after CEC stop or node close (announcement clock remains stopped)."""
 		if self.fd is None or self.blocat:
 			return
 		if not ok and self.incercariAnunt < ANUNT_INCERCARI:
@@ -1998,16 +2219,16 @@ class Cec(object):
 			return
 		try:
 			if self.codTv is None and self.telecomanda():
-				self.intreabaCodTv()        # televizorul poate sa nu mai intrebe el (si-a tinut minte aparatul)
+				self.intreabaCodTv()        # TV might not ask anymore (it remembered the device)
 		except Exception as e:
 			_jurnal("codul televizorului: %r" % (e,), "cec-cod-tv")
 		self.intreabaSursa()
 		self.sursaDacaTvPeNoi()
 
 	def intreabaSursa(self):
-		"""O data, dupa primul anunt bun, cat nu se stie ce arata televizorul: <Request Active Source> catre toti. Aparatul
-		de pe ecran (sau televizorul, pe tunerul lui) raspunde cu <Active Source>; o adresa care nu e a noastra spune ca
-		televizorul arata altceva (activ = False), deci la standby si la oprire pleaca numai <Inactive Source>."""
+		"""Once, after the first good announcement, while it is unknown what the TV shows: <Request Active Source> to all.
+		The device on screen (or TV, on its tuner) responds with <Active Source>; an address that is not ours says
+		TV shows something else (active = False), so at standby and shutdown only <Inactive Source> leaves."""
 		if self.sursaIntrebata or self.activ is not None or self.fd is None:
 			return False
 		self.sursaIntrebata = True
@@ -2022,9 +2243,9 @@ class Cec(object):
 			return False
 
 	def sursaDacaTvPeNoi(self):
-		"""<Active Source> numai cand mesajele spun ca televizorul e pe intrarea receptorului (sursa acum, sau la
-		intrarea in standby fara alt mesaj de atunci) si tastele televizorului sunt pornite: televizorul afla cui
-		trimite tastele, fara sa fie aprins sau mutat. La pornire, fara mesaje, nimic."""
+		"""<Active Source> only when messages say TV is on receiver input (source now, or at standby
+		entry without another message since) and TV keys are on: TV finds out to whom it sends keys,
+		without being turned on or moved. At startup, without messages, nothing."""
 		try:
 			era = self.activ or self.activLaStandby
 			self.activLaStandby = False
@@ -2034,12 +2255,12 @@ class Cec(object):
 			_jurnal("sursa activa: %r" % (e,), "cec-sursa")
 		return False
 
-	# ---- mesajele primite
+	# ---- received messages
 
 	def _pasCitire(self):
 		try:
-			# Doar cat protectia are consumatori. Acelasi nod si acelasi lucrator
-			# confirma puterea; fara raspuns, observatia veche expira.
+			# Only while protection has consumers. Same node and same worker
+			# confirm power; without response, old observation expires.
 			acum = self.ceasLucru()
 			if (self.fd is not None and self.putereTvConsumataLa is not None
 				and 0 <= acum - self.putereTvConsumataLa < TV_CEC_INTREABA_S
@@ -2053,18 +2274,18 @@ class Cec(object):
 		except Exception as e:
 			_jurnal("citirea CEC: %r" % (e,), "cec-citire")
 
-	# ---- PRF0212B: citirea la cerere (notificatorul), cu ceasul ca plasa de siguranta
+	# ---- PRF0212B: read on demand (notifier), with clock as safety net
 
 	def stareCitire(self):
-		"""Cum se citesc mesajele primite: {"mod": "eveniment" / "ceas", "ms": intervalul ceasului, "aduse", "ratate",
-		"refuzat": motivul opririi notificatorului sau None}."""
+		"""How received messages are read: {"mode": "event" / "clock", "ms": clock interval, "brought", "missed",
+		"refused": reason for notifier stop or None}."""
 		return {"mod": self.modCitire if self.notificator is not None else "ceas", "ms": self.intervalCitire(),
 			"notificator": self.notificator is not None, "aduse": self.aduseNotificator, "ratate": self.rateNotificator,
 			"refuzat": self.notificatorRefuzat}
 
 	def _pornesteNotificatorul(self):
-		"""Notificatorul pe nodul deschis (nodul obisnuit, firul principal), la proba: ceasul ramane la intervalul de
-		pana acum pana cand notificatorul aduce EVENIMENT_PROBA mesaje fara niciunul ratat."""
+		"""Notifier on the open node (usual node, main thread), at test: clock stays at the interval until
+		now until the notifier brings EVENIMENT_PROBA messages without missing any."""
 		if self.faceNotificator is None or self.notificatorRefuzat or self.fd is None or self.notificator is not None:
 			return
 		self.modCitire = "ceas"
@@ -2077,8 +2298,8 @@ class Cec(object):
 			_jurnal("CEC: fara notificator pe nod (%r); citirea ramane la ceas" % (e,), "cec-eveniment")
 
 	def _opresteNotificatorul(self):
-		"""Notificatorul oprit (la inchiderea nodului sau dupa ce a ratat). Obiectul ramane tinut: se poate opri chiar din
-		chemarea lui, iar enigma2 nu are voie sa-l stearga atunci."""
+		"""Notifier stopped (at node close or after it missed). Object remains held: it can stop even from its own
+		call, and enigma2 is not allowed to delete it then."""
 		n, self.notificator = self.notificator, None
 		self.modCitire = "ceas"
 		self._verificaDeLa = None
@@ -2106,8 +2327,8 @@ class Cec(object):
 				_jurnal("citirea CEC: %r" % (e,), "cec-citire-timer")
 
 	def _laNotificare(self, _ce=None):
-		"""Driverul are ceva de citit: pasul citirii acum. Dupa EVENIMENT_PROBA citiri cu date si niciun mesaj ratat,
-		ceasul trece la CITIRE_LENTA_MS; EVENIMENT_GOALE treziri la rand fara date opresc notificatorul."""
+		"""The driver has something to read: current read step. After EVENIMENT_PROBA, if reads have data and no missed messages,
+		the clock switches to CITIRE_LENTA_MS; EVENIMENT_GOALE consecutive wakeups without data stop the notifier."""
 		try:
 			if self.notificator is None or self.fd is None:
 				return
@@ -2130,10 +2351,10 @@ class Cec(object):
 			_jurnal("citirea CEC: %r" % (e,), "cec-citire")
 
 	def _pasCuNotificator(self):
-		"""Pasul ceasului cu notificatorul pornit. Un mesaj aratat de poll(0) se lasa notificatorului: _verificaNotificarea
-		vine dupa VERIFICARE_NOTIFICARE_MS. Timerele sunt inainte de poll(), iar o bucla ocupata poate ajunge la verificare
-		inaintea notificatorului. Citirea de rezerva nu il opreste: reia proba lui cu ceasul rapid. Fara mesaj aratat,
-		citirea de pana acum ramane plasa de siguranta."""
+		"""Clock step with the notifier enabled. A message shown by poll(0) is left to the notifier: _verificaNotificarea
+		comes after VERIFICARE_NOTIFICARE_MS. Timers are before poll(), and a busy loop might reach the check before the
+		notifier. The backup read does not stop it: it resumes its probe with the fast clock. Without a shown
+		message, the read so far remains the safety net."""
 		if self._verificaDeLa is not None:
 			return
 		if self.pollFd(self.fd) is True:
@@ -2155,7 +2376,7 @@ class Cec(object):
 		try:
 			de_la, self._verificaDeLa = self._verificaDeLa, None
 			if de_la is None or self.fd is None or self.notificator is None or self.octetiCititi != de_la:
-				return       # notificatorul a luat mesajul intre timp (sau s-a oprit)
+				return       # the notifier took the message in the meantime (or stopped)
 			self.citeste()
 			if self.octetiCititi != de_la:
 				self._ratat("poll() nu a trezit bucla la un mesaj primit")
@@ -2163,8 +2384,8 @@ class Cec(object):
 			_jurnal("citirea CEC: %r" % (e,), "cec-citire")
 
 	def _ratat(self, motiv):
-		"""Ceasul a citit date. Aceasta nu dovedeste un defect al notificatorului: poate nu a primit inca o tura.
-		Driverul care nu trezeste ramane la ceasul rapid; unul bun poate dovedi din nou citirea la cerere."""
+		"""The clock read data. This does not prove a notifier defect: it might not have received a turn yet. A
+		driver that does not wake up remains on the fast clock; a good one can prove reading on demand again."""
 		self.rateNotificator += 1
 		self.aduseNotificator = 0
 		self.goaleNotificator = 0
@@ -2173,9 +2394,9 @@ class Cec(object):
 			self._repornesteCeasulCitirii()
 
 	def citeste(self):
-		"""Tot ce e acum in coada driverului, impartit in inregistrari; fiecare primeste raspunsul ei. Intoarce cate
-		inregistrari s-au citit. Nu blocheaza: read() da 0 cand coada e goala (pe familia libreader citirea o face firul
-		de lucru CEC, vezi _citesteInFir)."""
+		"""Everything currently in the driver queue, split into records; each receives its response. Returns how many records
+		were read. Does not block: read() returns 0 when the queue is empty (on the libreader family, reading is done by the CEC
+		worker thread, see _citesteInFir)."""
 		if self.blocat and not self._incearcaReluarea():
 			return 0
 		if self._cereri or (self.fd is not None and self._cuFir()):
@@ -2209,7 +2430,7 @@ class Cec(object):
 		return self._imparte()
 
 	def _imparte(self):
-		"""Inregistrarile intregi din tampon, fiecare cu raspunsul ei; intoarce cate au fost."""
+		"""The complete records from the buffer, each with its response; returns how many there were."""
 		n = 0
 		while True:
 			r = self._inregistrare()
@@ -2223,9 +2444,9 @@ class Cec(object):
 		return n
 
 	def _citesteInFir(self):
-		"""citeste() pe familia libreader. Pasul citirii (poll, read, adresele cat nu se stiu) il face firul de lucru CEC,
-		cel mult unul odata; aici se iau rezultatele gata (si raspunsul deschiderii), se verifica daca un apel a ramas
-		in driver si se impart inregistrarile. Firul principal nu atinge nodul."""
+		"""read() on the libreader family. The read step (poll, read, addresses while unknown) is performed by the CEC worker thread,
+		at most one at a time; here, ready results (and the open response) are retrieved, it is checked if a call remained in
+		the driver, and records are split. The main thread does not touch the node."""
 		self._iaRezultatele()
 		if self._oprit():
 			return 0
@@ -2233,11 +2454,12 @@ class Cec(object):
 			adrese = self.logica is None or self.adresa is None
 			self._citireInCoada = True
 			self._cere("citirea din", _pasCitireNod, (self.citesteFd, self.pollFd, self._ioctlPe, self.fd,
-				bool(self.dupaPoll), adrese, self._firDeLucru()), self._citit, asteapta=False)
+				bool(self.dupaPoll), adrese, self._firDeLucru(), self.aml.citeste if self.aml else None),
+				self._citit, asteapta=False)
 		return self._imparte()
 
 	def _citit(self, rezultat, eroare):
-		"""Rezultatul unui pas al citirii facut de firul de lucru CEC: datele in tampon, adresele."""
+		"""The result of a read step performed by the CEC worker thread: data in the buffer, addresses."""
 		self._citireInCoada = False
 		if eroare is not None:
 			_jurnal("citirea CEC: %r" % (eroare,), "cec-citire")
@@ -2252,8 +2474,8 @@ class Cec(object):
 			self.tampon.extend(bytearray(date))
 
 	def _cuFir(self):
-		"""Familia libreader: toate apelurile pe nod trec prin firul de lucru CEC (inFir, aflat o singura data, inainte
-		de primul apel)."""
+		"""libreader family: all calls on the node pass through the CEC worker thread (inFir, initialized once, before
+		the first call)."""
 		if self.inFir is None:
 			if self.dupaPoll is None:
 				self.dupaPoll = citireDupaPoll()
@@ -2266,15 +2488,15 @@ class Cec(object):
 		return self._lucru
 
 	def _cere(self, ce, functie, argumente, dupa, asteapta=True):
-		"""Familia libreader: functie(*argumente) pe firul de lucru CEC, dupa cererile puse inainte; dupa(rezultat,
-		eroare) pe firul principal, cand s-a terminat. Cu firul liber, firul principal asteapta cel mult CITIRE_ASTEAPTA_S
-		(un apel obisnuit ia sub o milisecunda); altfel rezultatul se ia la un pas urmator al citirii. Intoarce ce intoarce
-		dupa, sau None cand cererea nu s-a terminat inca (ori CEC e oprit si nu s-a mai pus).
-		Cu asteapta=False (pasul citirii, la CITIRE_MS, rezultatul nu merge la apelant) firul principal nu asteapta deloc:
-		rezultatul il ia un ceas dupa PRELUARE_MS (_preia), deci mesajele primite (si tastele de pe telecomanda
-		televizorului) vin tot in cateva milisecunde, nu la pasul urmator. Raportul 388460 (SF8008, procesorul plin de un
-		plugin): asteptarea de 10 ms tinea firul principal 10-19 ms pe pas in medie, cu varfuri de 90-170 ms, fiindca dupa
-		ea firul principal isi recapata GIL-ul tarziu (masurat pe Linux cu Python 3.14 si 1-3 fire ocupate)."""
+		"""libreader family: function(*arguments) on the CEC worker thread, after requests placed earlier; after(result,
+		error) on the main thread, when finished. With the thread free, the main thread waits at most CITIRE_ASTEAPTA_S (a
+		standard call takes under a millisecond); otherwise, the result is retrieved at a subsequent read step. Returns what
+		after returns, or None when the request is not finished yet (or CEC is stopped and it was
+		not placed). With asteapta=False (read step, at CITIRE_MS, the result does not go to the caller), the main thread does
+		not wait at all: the result is retrieved by a clock after PRELUARE_MS (_preia), so received messages (and
+		TV remote control keys) also arrive in a few milliseconds, not at the next step. Report 388460 (SF8008, CPU busy with
+		a plugin): the 10 ms wait held the main thread for 10-19 ms per step on average, with peaks of 90-170 ms, because after
+		it, the main thread regains the GIL late (measured on Linux with Python 3.14 and 1-3 busy threads)."""
 		if self._oprit():
 			return None
 		c = CerereCec(ce, functie, argumente, dupa)
@@ -2288,8 +2510,8 @@ class Cec(object):
 		return c.raspuns
 
 	def _preiaDupa(self, ms):
-		"""Ceasul (unul singur) care ia rezultatele firului de lucru CEC dupa `ms`. False daca nu se poate face un ceas
-		(fara eTimer, probele vechi): atunci _cere asteapta ca inainte."""
+		"""The clock (a single one) that retrieves CEC worker thread results after `ms`. False if a clock cannot be
+		created (no eTimer, old probes): then _cere waits as before."""
 		try:
 			t = getattr(self, "timerPreluare", None)
 			if t is None:
@@ -2303,21 +2525,24 @@ class Cec(object):
 			return False
 
 	def _preia(self):
-		"""Rezultatele gata ale firului de lucru CEC (pasul citirii) si inregistrarile venite cu ele, pe firul principal.
-		Daca firul de lucru n-a terminat inca, rezultatul il ia pasul urmator al citirii (care verifica si apelurile
-		ramase in driver)."""
+		"""Ready results of the CEC worker thread (read step) and records arrived with them, on the main thread. If the worker
+		thread has not finished yet, the result is retrieved by the next read step (which also checks for calls remaining
+		in the driver)."""
 		try:
 			self._iaRezultatele()
 			if not self._oprit():
 				self._imparte()
 				if self._cereri:
 					self._preiaDupa(PRELUARE_MS)
+			elif self.fd is None and (self._scriereOprita.is_set() or self._redeschideDupa):
+				# No periodic reads while disabled. Only finish the outstanding close.
+				self._preiaDupa(CITIRE_MS)
 		except Exception as e:
 			_jurnal("citirea CEC: %r" % (e,), "cec-citire")
 
 	def asteaptaScrierile(self, secunde):
-		"""Oprirea completa: cel mult `secunde`, pana termina firul de lucru CEC cererile puse (familia libreader), apoi
-		rezultatele lor. Pe celelalte placi scrierile sunt deja facute. Intoarce True daca nu mai e nimic in lucru."""
+		"""Full shutdown: at most `secunde`, until the CEC worker thread finishes the submitted requests (libreader family),
+		then their results. On other boards, writes are already done. Returns True if nothing is left in progress."""
 		termen = time.monotonic() + secunde
 		for c in list(self._cereri):
 			ramas = termen - time.monotonic()
@@ -2327,10 +2552,10 @@ class Cec(object):
 		return not self._cereri
 
 	def _iaRezultatele(self):
-		"""Familia libreader: rezultatele cererilor terminate de firul de lucru CEC, in ordinea lor, pana la prima
-		neterminata; dupa(...) al fiecareia, pe firul principal. 0.7.5 CEZ: un apel care a durat CITIRE_BLOCATA_S sau mai
-		mult, dar s-a intors, NU mai opreste CEC (durata o masoara firul de lucru dupa ce isi ia inapoi GIL-ul, deci la un
-		zap greu cuprinde si asteptarea dupa firul principal, lordjedy SF8008): numai un rand in jurnal."""
+		"""libreader family: results of requests finished by the CEC worker thread, in order, until the first
+		unfinished one; after(...) of each, on the main thread. 0.7.5 CEZ: a call that lasted CITIRE_BLOCATA_S or more,
+		but returned, no longer stops CEC (duration is measured by the worker thread after it regains the GIL, so during a
+		heavy zap it includes waiting for the main thread, lordjedy SF8008): only one line in the log."""
 		if self._iau:
 			return
 		self._iau = True
@@ -2339,7 +2564,7 @@ class Cec(object):
 				c = self._cereri.pop(0)
 				if c.durata >= CITIRE_BLOCATA_S and not c.lenta:
 					self._lent(c, c.durata, None, intors=True)
-				self._durataCerere = c.durata     # 0.7.5 CEC4: cat a stat apelul in driver (randul "trimis", ms=)
+				self._durataCerere = c.durata     # 0.7.5 CEC4: how long the call stayed in the driver (line "sent", ms=)
 				try:
 					c.raspuns = c.dupa(c.rezultat, c.eroare)
 				except Exception as e:
@@ -2350,11 +2575,13 @@ class Cec(object):
 			self._iau = False
 
 	def _oprit(self):
-		"""True cand CEC e oprit; pe familia libreader il opreste acum daca apelul la care e firul de lucru nu s-a
-		intors de CITIRE_BLOCATA_S si firul e chiar in driver (0.7.5 CEZ: wchan, firInDriver; in futex asteapta numai
-		GIL-ul sau coada, la un zap greu: un rand in jurnal, CEC merge mai departe). CEC oprit se reia aici cand apelul
-		ramas in driver s-a intors (_incearcaReluarea). Starea firului se citeste din /proc, nu de pe nodul CEC: firul
-		principal tot nu atinge nodul."""
+		"""True when CEC is stopped; on the libreader family, it stops it now if the call the worker thread is on has not returned
+		for CITIRE_BLOCATA_S and the thread is actually in the driver (0.7.5 CEZ: wchan, firInDriver; in futex it only waits for
+		the GIL or queue, during a heavy zap: one line in the log, CEC continues). Stopped CEC resumes here when the call remaining
+		in the driver has returned (_incearcaReluarea). Thread state is read from /proc, not from the CEC node: the main thread
+		still does not touch the node."""
+		if self._finalizat:
+			return True
 		if self.blocat:
 			return not self._incearcaReluarea()
 		for c in self._cereri:
@@ -2379,8 +2606,8 @@ class Cec(object):
 		return False
 
 	def _lent(self, c, durata, stare, intors=False):
-		"""0.7.5 CEZ: un apel care a trecut de CITIRE_BLOCATA_S fara sa fie in driver (sau intors intre timp): un rand in
-		jurnalul interfetei si unul in jurnalul CEC (o data pe cerere); CEC nu se opreste."""
+		"""0.7.5 CEZ: a call that passed CITIRE_BLOCATA_S without being in the driver (or returned in the meantime): one line
+		in the interface log and one in the CEC log (once per request); CEC does not stop."""
 		c.lenta = True
 		wchan = stare[1] if stare else ""
 		campuri = {"ce": c.ce, "s": round(durata, 1)}
@@ -2397,12 +2624,12 @@ class Cec(object):
 				c.ce, CEC, durata, wchan or "ruleaza"), "cec-lent")
 
 	def _blocheaza(self, c, durata, stare=None):
-		"""Un apel in driver facut de firul de lucru CEC nu s-a intors in CITIRE_BLOCATA_S: CEC oprit pana se intoarce,
-		fara alte apeluri, care ar astepta acelasi driver (cele din coada sunt sarite: dupa lor primeste CecNefacut);
-		firul ramas in driver e de fundal si nu-l asteapta nimeni. Ceasul citirii ramane pornit: pasii lui vad intoarcerea
-		apelului si reiau CEC (0.7.5 CEZ; inainte CEC ramanea oprit pana la repornirea interfetei)."""
+		"""A call in the driver made by the CEC worker thread did not return within CITIRE_BLOCATA_S: CEC stopped until it returns,
+		without other calls, which would wait for the same driver (those in the queue are skipped: after them it receives
+		CecNefacut); the thread remaining in the driver is background and no one waits for it. The read clock remains on: its steps see
+		the call return and resume CEC (0.7.5 CEZ; previously CEC remained stopped until interface restart)."""
 		if self._lucru is not None:
-			self._lucru.opreste()    # intai: un apel care se intoarce chiar acum nu mai ia urmatoarea cerere
+			self._lucru.opreste()    # first: a call that returns right now no longer takes the next request
 		self.blocat = True
 		self.raspunde = False
 		self._blocataLa = c
@@ -2423,10 +2650,10 @@ class Cec(object):
 			c.ce, CEC, durata, (", " + wchan) if wchan else ""), "cec-blocat")
 
 	def _incearcaReluarea(self):
-		"""0.7.5 CEZ (lordjedy, TODO 13.11 20:00 si 21:05): CEC oprit se reia singur cand apelul ramas in driver s-a
-		intors si firul de lucru a trecut de cererile sarite. Rezultatul apelului merge la dupa-ul lui (ca la orice
-		cerere), cererile sarite primesc CecNefacut; nodul inchis intre timp se inchide acum; cu nodul deschis, anuntul
-		(adresa si numele) pleaca din nou, iar citirea merge mai departe. True daca CEC merge acum."""
+		"""0.7.5 CEZ (lordjedy, TODO 13.11 20:00 and 21:05): stopped CEC resumes itself when the call remaining in the driver
+		has returned and the worker thread has passed the skipped requests. The call result goes to its after (as with any
+		request), skipped requests receive CecNefacut; the node closed in the meantime is closed now; with the node open, the
+		announcement (address and name) leaves again, and reading continues. True if CEC is running now."""
 		if not self.blocat:
 			return True
 		if any(not x.gata.is_set() for x in self._cereri):
@@ -2435,7 +2662,7 @@ class Cec(object):
 		ce = c.ce if c is not None else "apelul"
 		durata = c.durata if c is not None and c.pornit is not None else 0.0
 		if c is not None:
-			c.lenta = True               # randul "reluat" spune deja cat a durat
+			c.lenta = True               # the "resumed" line already says how long it took
 		self.blocat = False
 		self._blocataLa = None
 		self.reluari += 1
@@ -2446,7 +2673,10 @@ class Cec(object):
 		self._iaRezultatele()
 		if self._deInchis is not None:
 			fd, self._deInchis = self._deInchis, None
-			self._cere("inchiderea lui", self.inchideFd, (fd,), self._inchis)
+			self._inchideInFir(fd)
+		if self._redeschideDupa and not self._deschidereRestanta:
+			self._redeschideDupa = False
+			self._deschideInFir()
 		if self.fd is not None:
 			self.incercariAnunt = 0
 			self._pornesteAnuntul()
@@ -2454,13 +2684,12 @@ class Cec(object):
 		return not self.blocat
 
 	def _inregistrare(self):
-		"""(destinatia, codul, parametrii) de la inceputul tamponului, sau None daca nu e una intreaga. Un inceput de
-		neinteles goleste tamponul si coada driverului."""
+		"""Read a complete (driver header, opcode, operands) record, flushing malformed data."""
 		b = self.tampon
 		if len(b) < 2:
 			return None
-		dest, lung = b[0], b[1]
-		if dest > 0x0F or lung < 1 or lung > CEC_LUNGIME_MAX:
+		antet, lung = b[0], b[1]
+		if (not self.antetComplet and antet > 0x0F) or lung < 1 or lung > CEC_LUNGIME_MAX:
 			_jurnal("CEC: mesaj de neinteles (%s), coada golita" % hexa(b[:4]), "cec-stricat")
 			self.golite += 1
 			self._noteaza("golit", date=hexa(b[:8]))
@@ -2478,36 +2707,57 @@ class Cec(object):
 		cod = b[2]
 		parametri = bytes(b[3:2 + lung])
 		del b[:2 + lung]
-		return dest, cod, parametri
+		return antet, cod, parametri
 
 	def _destinatieRaspuns(self, dest):
-		"""Cui merge raspunsul: driverul da destinatia mesajului (noi), nu sursa, deci televizorului; daca primul octet
-		nu e adresa noastra, e chiar cel care a intrebat."""
+		"""Where the response goes: the driver gives the message destination (us), not the source, so to the TV; if the first
+		byte is not our address, it is the one who asked."""
 		noi = self.logica if self.logica is not None else CEC_LOGICA_IMPLICITA
 		return CEC_TV if dest == noi else dest
+
+	def _adresePrimite(self, antet, cod):
+		"""Return (initiator, destination), leaving unavailable addresses unknown."""
+		if self.antetComplet:
+			return divmod(antet, 16)
+		if not self.inFir:
+			return None, antet
+		if cod in CEC_DIFUZATE:
+			return antet, CEC_TOTI
+		return antet, self.logica if cod in CEC_DIRECTE else None
 
 	def _primit(self, dest, cod, parametri):
 		self.primite += 1
 		mesaj = NUME_MESAJ.get(cod, "%02x" % cod)
-		self._noteaza("primit", dest=dest, mesaj=mesaj, date=hexa(bytearray([cod]) + bytearray(parametri)))
+		initiator, destinatie = self._adresePrimite(dest, cod)
+		campuri = {}
+		if cod == CEC_USER_CONTROL_PRESSED and parametri:
+			campuri["ui"] = parametri[0]
+		self._noteaza("primit", initiator=initiator, dest=destinatie, activ=self.activ,
+			mesaj=mesaj, date=hexa(bytearray([cod]) + bytearray(parametri)), **campuri)
+		# Keep foreign frames in the trace, but never count them as local commands.
+		if self.antetComplet and destinatie != CEC_TOTI:
+			if self.logica is None:
+				self._adreseDinDriver()
+			if self.logica is not None and destinatie != self.logica:
+				return
 		self.ultimaPrimire = {"mesaj": mesaj, "cand": self.ceas()}
-		_jurnal("CEC primit: %s (%s)" % (mesaj, hexa(bytearray([dest, cod]) + bytearray(parametri))), "cec-primit")
+		self._jurnalPrimire(dest, cod, parametri, mesaj)
 		if cod in (CEC_SET_STREAM_PATH, CEC_ROUTING_CHANGE, CEC_ROUTING_INFORMATION) and len(parametri) >= 2:
-			# <Routing Change>: [adresa veche, adresa noua]; cea veche spune daca televizorul pleaca de la noi
+			# <Routing Change>: [old address, new address]; the old one says if the TV is leaving us
 			vechi = bytes(parametri[:2]) if cod == CEC_ROUTING_CHANGE and len(parametri) >= 4 else None
 			self._caleNoua(bytes(parametri[-2:]), vechi, mesaj)
 			return
 		if cod == CEC_ACTIVE_SOURCE and len(parametri) >= 2:
 			noi = self.adresaFizica()
 			if noi is None:
-				# adresa noastra nu se stie inca (familia libreader: primele secunde dupa deschidere): fara concluzie
+				# our address is not known yet (libreader family: first seconds after opening): no conclusion
 				self._amanaSursa(("sursa", bytes(parametri[:2]), None))
 			elif bytes(parametri[:2]) != noi and not self._raspunsVechi(bytes(parametri[:2])):
 				self._altaSursaActiva(bytes(parametri[:2]))
 			return
 		if cod == CEC_REQUEST_ACTIVE_SOURCE:
-			# raspunde numai cine e pe ecran: noi, numai daca asa spun mesajele (0.7.5 CEC2: si cu tastele televizorului
-			# oprite, ca OE-Alliance; altfel televizorul nu afla niciodata ca receptorul e sursa activa)
+			# only those on screen respond: us, only if messages say so (0.7.5 CEC2: and with TV keys disabled,
+			# like OE-Alliance; otherwise the TV never finds out the receiver is the active source)
 			try:
 				if not self.inStandby() and self.activ:
 					self.anuntaSursaActiva()
@@ -2515,41 +2765,52 @@ class Cec(object):
 				_jurnal("sursa activa: %r" % (e,), "cec-sursa")
 			return
 		if cod == CEC_DEVICE_VENDOR_ID and len(parametri) >= 3:
-			self._codPrimit(bytes(bytearray(parametri)[:3]), dest)
+			self._codPrimit(bytes(bytearray(parametri)[:3]), initiator)
 			return
-		if cod == CEC_VENDOR_COMMAND_WITH_ID and len(parametri) >= 3 and self.inFir and dest == CEC_TV:
-			# familia libreader: primul octet e cel care trimite, deci codul din comanda e sigur al televizorului (Samsung
-			# isi trimite comenzile Anynet+ asa, cu 00 00 f0)
-			self._codPrimit(bytes(bytearray(parametri)[:3]), dest)
+		if cod == CEC_VENDOR_COMMAND_WITH_ID and len(parametri) >= 3 and initiator == CEC_TV:
+			self._codPrimit(bytes(bytearray(parametri)[:3]), initiator)
 			return
 		if cod == CEC_REPORT_POWER_STATUS and parametri:
-			if self.inFir and dest != CEC_TV:
+			if initiator not in (None, CEC_TV):
 				return
-			# raspunsul televizorului la <Give Device Power Status> (catre noi; pe libreader primul octet e televizorul)
+			# TV response to <Give Device Power Status> (to us; on libreader the first byte is the TV)
 			self.stareTv = bytearray(parametri)[0]
 			self.putereTvStinsa = self.stareTv in (CEC_IN_STANDBY, 0x03) if self.stareTv in (0, 1, 2, 3) else None
 			self.putereTvLa = self.ceasLucru()
+			selectat, self._meniuLaPornireTv = self._meniuLaPornireTv, None
 			if self.stareTv == CEC_PORNIT:
 				self._tvPornit()
+				# Anynet+ can still be switching inputs during the initial Menu Status.
+				# Repeat only the menu announcement, never the source or power query.
+				if (selectat is not None and 0 <= self.putereTvLa - selectat <= ANYNET_MENIU_S
+						and self.codTv == b"\x00\x00\xf0" and self.activ and self.meniuActiv and not self.inStandby()):
+					self._meniuActivat()
 			else:
-				# standby (01) sau in trecere (02, 03): Rsen YES nu mai inseamna ca aprinderea a reusit
+				# standby (01) or transitioning (02, 03): Rsen YES no longer means power-on succeeded
 				try:
 					self.tvNepornitLa = self.ceasLucru()
 				except Exception:
 					pass
 			return
 		if cod == CEC_STANDBY:
-			if self.inFir and dest != CEC_TV:
+			if initiator not in (None, CEC_TV):
 				return
-			# televizorul se stinge: catre toti (V20: primul octet 0x0F) sau, pe familia libreader, cu primul octet al
-			# celui care trimite (0); acelasi lucru si catre noi
+			# TV turns off: to all (V20: first byte 0x0F) or, on libreader family, with the first
+			# byte of the sender (0); same thing to us
 			self._tvStins()
 			return
+		# No directed replies to an unregistered sender or a broadcast.
+		if initiator == CEC_TOTI:
+			return
+		dest = destinatie
 		if dest == CEC_TOTI:
-			return       # catre toti: fara raspuns
+			return       # to all: no response
+		if (cod in (CEC_USER_CONTROL_PRESSED, CEC_USER_CONTROL_RELEASED, CEC_MENU_REQUEST)
+				or (cod == CEC_FEATURE_ABORT and parametri and parametri[0] == CEC_MENU_STATUS)):
+			self._meniuLaPornireTv = None
 		if self.logica is None:
-			self._adreseDinDriver()     # o intrebare venita inaintea anuntului: adresa noastra din driver
-		catre = self._destinatieRaspuns(dest)
+			self._adreseDinDriver()     # a question arrived before the announcement: our address from the driver
+		catre = initiator if initiator is not None else self._destinatieRaspuns(dest)
 		if cod == CEC_GIVE_OSD_NAME:
 			self.numeCerut = self.ceas()
 			self.trimiteNumele(catre)
@@ -2565,13 +2826,11 @@ class Cec(object):
 		elif cod == CEC_GIVE_DEVICE_VENDOR_ID:
 			if self.felTv() is not None:
 				self.trimite(CEC_TOTI, CEC_DEVICE_VENDOR_ID, self.codTv)
-			elif self.codTv is not None and self.codTv not in COMPATIBILITATE_TV:
-				# televizor stiut fara legatura proprie la noi (Samsung 00 00 f0 si altele): ca OE-Alliance, un cod
-				# <Device Vendor ID> 00 00 00, nu <Feature Abort>
-				self.trimite(CEC_TOTI, CEC_DEVICE_VENDOR_ID, COD_FARA_PRODUCATOR)
-			else:
-				self.codRefuzat = True
+			elif self.codTv in COMPATIBILITATE_TV:
 				self.trimite(catre, CEC_FEATURE_ABORT, bytes(bytearray([cod, CEC_MOTIV_COD_NECUNOSCUT])))
+			else:
+				# TVs can query us several times before announcing their own ID at cold start.
+				self.trimite(CEC_TOTI, CEC_DEVICE_VENDOR_ID, COD_FARA_PRODUCATOR)
 				if self.codTv is None and self.telecomanda():
 					self.intreabaCodTv()
 		elif cod == CEC_GIVE_DECK_STATUS and parametri:
@@ -2599,11 +2858,11 @@ class Cec(object):
 				stare = CEC_MENU_ACTIV if self.meniuActiv and not self.inStandby() else CEC_MENU_INACTIV
 				self.trimite(catre, CEC_MENU_STATUS, bytes(bytearray([stare])))
 
-	# ---- telecomanda televizorului
+	# ---- TV remote control
 
 	def intervalCitire(self):
-		"""Citirea la 100 ms cat tastele televizorului sunt pornite (raspund repede), altfel la 400 ms. PRF0212B: cu
-		notificatorul dovedit (mesajele vin la cerere), ceasul e numai plasa de siguranta, la CITIRE_LENTA_MS."""
+		"""Reading at 100 ms while TV keys are on (they respond fast), otherwise at 400 ms. PRF0212B: with the
+		notifier proven (messages arrive on demand), the clock is only a safety net, at CITIRE_LENTA_MS."""
 		if self.modCitire == "eveniment" and self.notificator is not None:
 			return CITIRE_LENTA_MS
 		try:
@@ -2612,7 +2871,7 @@ class Cec(object):
 			return CITIRE_MS
 
 	def potrivesteCitirea(self):
-		"""Ceasul citirii dupa setarea tastelor; oprirea setarii ridica o tasta tinuta."""
+		"""Read clock after setting keys; stopping the setting lifts a held key."""
 		if self.fd is not None and self.timerCitire is not None:
 			try:
 				self.timerCitire.start(self.intervalCitire(), False)
@@ -2621,11 +2880,15 @@ class Cec(object):
 		try:
 			if not self.telecomanda():
 				self.opresteTastele()
+			elif self.fd is not None and self.activ and self.meniuActiv and not self.inStandby():
+				# Enabling remote control on the current input has no new Set Stream Path.
+				self._meniuActivat()
 		except Exception as e:
 			_jurnal("telecomanda televizorului: %r" % (e,), "cec-tasta")
 
 	def opresteTastele(self):
-		"""Nicio tasta ramasa apasata: la oprirea setarii, la intrarea in standby, la inchiderea nodului."""
+		"""Cancel pending menu activation and release keys when leaving this input."""
+		self._meniuLaPornireTv = None
 		self._opresteTimer(self.timerOk)
 		self.okAsteapta = False
 		self.okLung = False
@@ -2646,9 +2909,9 @@ class Cec(object):
 		t.start(ms, True)
 
 	def anuntaSursaActiva(self):
-		"""<Active Source> catre toti: receptorul e pe ecranul televizorului, deci tastele televizorului vin la el. Cu
-		tastele televizorului pornite, dupa el <Menu Status> "activat" (televizorul afla ca receptorul vrea tastele) si,
-		la trecerea pe noi, intrebarea starii televizorului."""
+		"""<Active Source> to all: the receiver is on the TV screen, so TV keys come to it. With
+		TV keys on, after it <Menu Status> "activated" (TV finds out the receiver wants the keys)
+		and, upon switching to us, TV status query."""
 		a = self.adresaFizica()
 		if a is None:
 			return False
@@ -2669,11 +2932,11 @@ class Cec(object):
 		if intreabaStarea:
 			self.trimite(CEC_TV, CEC_GIVE_DEVICE_POWER_STATUS)
 
-	# ---- compatibilitate cu televizorul
+	# ---- TV compatibility
 
 	def felTv(self):
-		"""Felul televizorului din COMPATIBILITATE_TV, sau None (cod necunoscut, fara nevoi aparte, tastele oprite, sau
-		legatura lui neleasa de om: la LG setarea „Legătura LG SIMPLINK”, vezi legaturaPornita)."""
+		"""TV type from COMPATIBILITATE_TV, or None (unknown code, no special needs, keys off, or its link not
+		understood by human: for LG the "LG SIMPLINK link" setting, see legaturaPornita)."""
 		if self.codTv is None:
 			return None
 		try:
@@ -2687,7 +2950,7 @@ class Cec(object):
 		return fel
 
 	def intreabaCodTv(self):
-		"""<Give Device Vendor ID> catre televizor, cel mult o data la COD_TV_REINTREBARE_S."""
+		"""<Give Device Vendor ID> to the TV, at most once per COD_TV_REINTREBARE_S."""
 		acum = self.ceas()
 		if self.codTvIntrebat is not None and acum - self.codTvIntrebat < COD_TV_REINTREBARE_S:
 			return False
@@ -2695,24 +2958,18 @@ class Cec(object):
 		return self.trimite(CEC_TV, CEC_GIVE_DEVICE_VENDOR_ID)
 
 	def _codPrimit(self, cod, dest=None):
-		"""<Device Vendor ID> (catre toti): al televizorului daca e sigur al lui (familia libreader: primul octet 0 = cine
-		l-a trimis), daca e un cod din COMPATIBILITATE_TV (televizorul isi trimite codul singur, de obicei primul, la
-		aprindere) sau daca vine curand dupa intrebarea noastra catre el (V20: driverul nu spune cine l-a trimis)."""
-		if self.codTv is not None:
+		"""Only use timing or known brands when the driver cannot tell us the sender."""
+		initiator = dest  # Keep the legacy keyword for callers supplying the first libreader byte.
+		if self.codTv is not None or initiator not in (None, CEC_TV):
 			return
-		sigur = (bool(self.inFir) and dest == CEC_TV) or cod in COMPATIBILITATE_TV
+		sigur = initiator == CEC_TV or cod in COMPATIBILITATE_TV
 		if not sigur and (self.codTvIntrebat is None or self.ceas() - self.codTvIntrebat > COD_TV_ASTEPTARE_S):
 			return
 		self.codTv = cod
 		_jurnal("codul televizorului: %s" % hexa(bytearray(cod)), "cec-cod-tv")
-		if self.codRefuzat and cod not in COMPATIBILITATE_TV:
-			# televizorul ne-a intrebat codul inainte sa-l stim pe al lui si a primit <Feature Abort>; acum, ca OE-Alliance,
-			# <Device Vendor ID> 00 00 00 catre toti (un aparat il poate trimite oricand)
-			self.codRefuzat = False
-			self.trimite(CEC_TOTI, CEC_DEVICE_VENDOR_ID, COD_FARA_PRODUCATOR)
 
 	def _tvPornit(self):
-		"""Un semn ca televizorul e pornit (starea lui, o tasta, alegerea intrarii noastre): aprinderea se poate opri."""
+		"""A sign that the TV is on (its status, a key, choosing our input): power-on can stop."""
 		self.putereTvStinsa = False
 		self.putereTvLa = self.ceasLucru()
 		try:
@@ -2721,20 +2978,20 @@ class Cec(object):
 			pass
 
 	def _altaSursa(self):
-		"""Un mesaj spune ca televizorul arata altceva sau s-a stins: o aprindere pornita inainte se opreste (omul a ales
-		altceva); un „stiut ca nu” mai vechi decat aprinderea nu o opreste."""
+		"""A message says the TV is showing something else or turned off: a power-on started earlier stops (the human chose
+		something else); a "known as no" older than the power-on does not stop it."""
 		try:
 			self.altaSursaLa = self.ceasLucru()
 		except Exception:
 			pass
 
 	def _legatura(self, catre, p):
-		"""Comenzile proprii ale televizorului pentru legatura cu aparatul (raspunsurile probate pe televizor)."""
+		"""The TV's own commands for linking with the device (responses tested on the TV)."""
 		c = p[0]
 		if c == LEGATURA_INCEPUT and len(p) == 1:
 			self.trimite(catre, CEC_VENDOR_COMMAND, bytes(bytearray([LEGATURA_CONFIRMARE, LEGATURA_TIP])))
 		elif c == LEGATURA_CERERE and len(p) == 2:
-			# tipul nostru (Playback): cu el televizorul trimite tastele
+			# our type (Playback): with it the TV sends keys
 			self.trimite(catre, CEC_VENDOR_COMMAND, bytes(bytearray([LEGATURA_MOD, CEC_TIP_PLAYBACK])))
 			if self.activ:
 				self._meniuActivat()
@@ -2742,12 +2999,12 @@ class Cec(object):
 		elif c in (LEGATURA_RECONECTARE, LEGATURA_STARE) and len(p) == 1:
 			self.trimite(catre, CEC_REPORT_POWER_STATUS, bytes(bytearray([CEC_SPRE_PORNIT])))
 			self.trimite(catre, CEC_REPORT_POWER_STATUS, bytes(bytearray([CEC_PORNIT])))
-		# LEGATURA_PORNIRE si celelalte: fara raspuns (tastele vin si asa)
+		# LEGATURA_PORNIRE and others: no response (keys come anyway)
 
 	def _caleNoua(self, adresa, vechi=None, mesaj=None):
-		"""<Set Stream Path> / <Routing Change> / <Routing Information>: televizorul arata intrarea `adresa` (`vechi`: de
-		unde a plecat, numai la <Routing Change>). Cat adresa noastra nu se stie, mesajul se amana (_amanaSursa): inainte
-		orice adresa, chiar a noastra, parea "alta", iar standby-ul trimitea apoi numai <Inactive Source> (CEC2)."""
+		"""<Set Stream Path> / <Routing Change> / <Routing Information>: TV shows input `adresa` (`vechi`: where it
+		left from, only at <Routing Change>). While our address is unknown, the message is deferred (_deferSource):
+		before, any address, even ours, seemed "other", and standby then sent only <Inactive Source> (CEC2)."""
 		noi = self.adresaFizica()
 		if noi is None:
 			self._amanaSursa(("cale", adresa, vechi))
@@ -2756,9 +3013,9 @@ class Cec(object):
 			self._opresteAltaSursa("televizorul a trecut din nou pe receptor")
 			self._tvPornit()
 			if self.telecomanda() and self.inStandby():
-				# televizorul a ales intrarea receptorului (aprins pe ea sau din lista SIMPLINK / Anynet+): trezirea; la
-				# iesirea din standby pleaca <Active Source> (laIesire). 0.8.0 CRW0: numai cu "Porneste receptorul cand
-				# televizorul ii alege intrarea" pe Da (din fabrica); pe Nu ramane in standby, cu randul "ignorat".
+				# the TV chose the receiver input (powered on to it or from the SIMPLINK / Anynet+ list): wake-up; upon
+				# exiting standby, <Active Source> leaves (laIesire). 0.8.0 CRW0: only with "Power on receiver when TV chooses
+				# its input" set to Yes (factory default); if No, it remains in standby, with the "ignored" line.
 				self.activ = True
 				motiv = "CEC %s catre %s (televizorul a ales intrarea receptorului)" % (mesaj or "alegerea intrarii",
 					textAdresa(adresa))
@@ -2769,6 +3026,9 @@ class Cec(object):
 					_jurnal("CEC: %s; ignorat, receptorul ramane in standby (Porneste receptorul cand televizorul ii "
 						"alege intrarea = Nu)" % motiv, "cec-trezire-ignorata")
 			elif self.telecomanda() and not self.inStandby():
+				if not self.activ:
+					# Only a transition to this input sends Give Device Power Status.
+					self._meniuLaPornireTv = self.ceasLucru()
 				self.anuntaSursaActiva()
 			else:
 				self.activ = True
@@ -2781,59 +3041,63 @@ class Cec(object):
 			deLaNoi = vechi is not None and vechi == noi
 			self._planificaAltaSursa(era, "televizorul a trecut pe %s" % textAdresa(adresa), deLaNoi)
 
-	def _altaSursaActiva(self, adresa):
-		"""<Active Source> al altui aparat (sau al televizorului insusi), cu adresa noastra stiuta si diferita."""
+	def _altaSursaActiva(self, adresa, cand=None):
+		"""<Active Source> of another device (or the TV itself), with our address known and different."""
 		era = self.activ
-		self.activ = False      # alt aparat (sau televizorul insusi) e pe ecran
+		self.activ = False      # another device (or the TV itself) is on screen
+		if era is None and adresa == b"\x00\x00" and self.trezitLa is None and self._raspunsLaIntrebare(cand):
+			self.raspunsTunerInitial = True
 		self._altaSursa()
 		self.activLaStandby = False
 		self.opresteTastele()
 		self._planificaAltaSursa(era, "alt aparat e pe ecran (Active Source %s)" % textAdresa(adresa))
 
 	def _raspunsVechi(self, adresa, cand=None):
-		"""0.7.5 CEC3: True (si randul "raspuns_vechi" in jurnal) pentru un <Active Source> strain venit in RASPUNS_SURSA_S
-		dupa <Request Active Source> al nostru cat aprindem televizorul (aprindereActiva). E raspunsul la intrebare, dat
-		inainte ca televizorul sa treaca pe receptor; aprinderea ne face oricum sursa. Nu schimba activ si nu opreste
-		aprinderea. Inainte (tamiciav7, Samsung, SF8008): la pornirea rece televizorul raspundea <Active Source> 0.0.0.0
-		la ~0,1 s dupa inceputul aprinderii, aprinderea se oprea ("televizorul arata alta intrare"), activ ramanea False
-		si la standby sau la oprire pleca numai <Inactive Source>: televizorul ramanea aprins. `cand`: ceasul la care a
-		venit mesajul (mesajele amanate pana la adresa noastra), altfel acum."""
+		"""Return True for an <Active Source> response within RASPUNS_SURSA_S of our query during TV power-on.
+
+		The response predates the TV switching to the receiver, so it must not change activ or stop the power-on loop.
+		During a cold boot, Samsung can send Active Source 0.0.0.0 just after that loop ends. Keep the response window
+		for that specific case; another input remains a real source change. `cand` is the monotonic receive time for a
+		deferred message, or the current time when omitted.
+		"""
+		if not self._raspunsLaIntrebare(cand):
+			return False
 		try:
-			if not self.aprindereActiva or self.sursaIntrebataLa is None:
-				return False
 			t = self.ceasLucru() if cand is None else cand
-			if not 0 <= t - self.sursaIntrebataLa < RASPUNS_SURSA_S:
+			if not self.aprindereActiva and not (adresa == b"\x00\x00" and self.activ is True and
+					self.aprinsLaPornireLa is not None and 0 <= t - self.aprinsLaPornireLa < RASPUNS_SURSA_S):
 				return False
 		except Exception:
 			return False
 		self._noteaza("raspuns_vechi", adresa=textAdresa(adresa),
-			motiv="raspunsul la Request Active Source cat aprindem televizorul")
-		_jurnal("CEC: raspuns_vechi: Active Source %s venit dupa intrebarea noastra, cat aprindem televizorul; nu schimba "
+			motiv="raspunsul la Request Active Source de la aprindere")
+		_jurnal("CEC: raspuns_vechi: Active Source %s venit dupa intrebarea noastra de la aprindere; nu schimba "
 			"sursa activa si nu opreste aprinderea" % textAdresa(adresa), "cec-raspuns-vechi")
 		return True
 
-	# ---- televizorul pe alta sursa -> standby (cec_alta_sursa)
+	# ---- TV on other source -> standby (cec_alta_sursa)
 
-	def _raspunsLaIntrebare(self):
-		"""True cat un mesaj poate fi raspunsul la <Request Active Source> al nostru (RASPUNS_SURSA_S)."""
+	def _raspunsLaIntrebare(self, cand=None):
+		"""True as long as a message can be the response to our <Request Active Source> (RASPUNS_SURSA_S)."""
 		try:
-			return self.sursaIntrebataLa is not None and self.ceasLucru() - self.sursaIntrebataLa < RASPUNS_SURSA_S
+			t = self.ceasLucru() if cand is None else cand
+			return self.sursaIntrebataLa is not None and 0 <= t - self.sursaIntrebataLa < RASPUNS_SURSA_S
 		except Exception:
 			return False
 
 	def _planificaAltaSursa(self, era, motiv, deLaNoi=False):
-		"""Televizorul a trecut pe alta sursa: cu „Standby cand televizorul trece pe alta sursa (CEC)” aleasa si numai
-		daca receptorul era pe ecran (era True, `deLaNoi`, sau era None fara sa fie raspunsul la intrebarea noastra),
-		standby-ul vine dupa ALTA_SURSA_PAUZA_S (_standbyAltaSursa). Intoarce True daca l-a planificat acum."""
+		"""The TV switched to another source: with "Standby when TV switches to other source (CEC)" chosen and only if
+		the receiver was on screen (it was True, `deLaNoi`, or it was None without being the response to our query),
+		standby comes after ALTA_SURSA_PAUZA_S (_standbyAltaSursa). Returns True if it scheduled it now."""
 		try:
 			if self.adresaFizica() is None:
-				return False      # adresa noastra nu se stie inca: orice adresa ar parea „alta” (chiar a noastra)
+				return False      # our address is not known yet: any address might seem "other" (even ours)
 			if not (era is True or deLaNoi or (era is None and not self._raspunsLaIntrebare())):
 				return False
 			if not standbyLaAltaSursa() or self.inStandby() or _seOpreste():
 				return False
 			if self.altaSursaPlanificata is not None:
-				return False      # se numara deja de la prima trecere (LG: Routing Change, apoi Active Source)
+				return False      # it is already counting from the first switch (LG: Routing Change, then Active Source)
 			self.altaSursaPlanificata = {"cand": self.ceasLucru(), "motiv": motiv}
 			_jurnal("CEC: %s; receptorul intra in standby peste %d s daca televizorul ramane acolo" % (
 				motiv, ALTA_SURSA_PAUZA_S), "cec-alta-sursa")
@@ -2845,7 +3109,7 @@ class Cec(object):
 			return False
 
 	def _opresteAltaSursa(self, motiv):
-		"""Standby-ul planificat nu mai vine (televizorul s-a intors pe receptor, receptorul intra in standby)."""
+		"""The scheduled standby no longer comes (TV returned to the receiver, receiver enters standby)."""
 		p, self.altaSursaPlanificata = self.altaSursaPlanificata, None
 		self._opresteTimer(self.timerAltaSursa)
 		if p is not None:
@@ -2853,7 +3117,7 @@ class Cec(object):
 			self._noteaza("standby_anulat", motiv=motiv)
 
 	def standbyPeste(self):
-		"""Secundele pana la standby-ul planificat (pagina web), sau None."""
+		"""Seconds until the scheduled standby (web page), or None."""
 		p = self.altaSursaPlanificata
 		if p is None:
 			return None
@@ -2863,8 +3127,8 @@ class Cec(object):
 			return None
 
 	def _standbyAltaSursa(self):
-		"""Pauza a trecut: standby numai daca televizorul arata tot altceva (activ False; o tasta a televizorului, alegerea
-		intrarii noastre sau trezirea au schimbat starea), setarea e tot Da si nu se aprinde chiar acum televizorul."""
+		"""Pause passed: standby only if the TV still shows something else (active False; a TV key, choosing our input,
+		or wake-up changed the state), the setting is still Yes, and the TV is not powering on right now."""
 		p, self.altaSursaPlanificata = self.altaSursaPlanificata, None
 		if p is None:
 			return False
@@ -2884,8 +3148,8 @@ class Cec(object):
 			return False
 
 	def apasa(self, ui):
-		"""<User Control Pressed>: tasta receptorului pe calea obisnuita a tastelor; OK scurt = OK, OK tinut = panoul
-		"Mai multe taste"; aceeasi tasta din nou = repetarea (tasta tinuta)."""
+		"""<User Control Pressed>: receiver key on the usual key path; short OK = OK, held OK =
+		"More keys" panel; same key again = repeat (held key)."""
 		cod = TASTE_CEC.get(ui)
 		self.ultimaTasta = {"ui": ui, "cod": cod, "cand": self.ceas()}
 		if cod is None:
@@ -2904,11 +3168,11 @@ class Cec(object):
 		if self.okAsteapta:
 			self._okGata()
 		if self.tastaTinuta == cod and cod in T_CIFRE and not self.tvRidica:
-			# SMG1512A (forum 683): un televizor care nu trimite niciodata <User Control Released> trimite aceeasi cifra
-			# de doua ori la rand (2-2-0, 7-3-3) exact ca o cifra tinuta; ca repetare NumberZap o arunca (cifrele merg
-			# numai pe apasare), deci 220 ajungea 20. La el o cifra venita din nou e o apasare noua, ca in imaginile
-			# OE-Alliance (acolo orice <User Control Pressed> e apasare) si ca libcec cand aparatul nu ridica tastele.
-			# Televizoarele care trimit Released (tvRidica) raman ca inainte: aceeasi tasta fara Released = tinuta.
+			# SMG1512A (forum 683): a TV that never sends <User Control Released> sends the same digit twice in a
+			# row (2-2-0, 7-3-3) exactly like a held digit; as a repeat, NumberZap discards it (digits only work
+			# on press), so 220 became 20. For it, a digit arriving again is a new press, like in OE-Alliance
+			# images (there any <User Control Pressed> is a press) and like libcec when the device does not lift
+			# keys. TVs that send Released (tvRidica) remain as before: same key without Released = held.
 			_jurnal("telecomanda televizorului: cifra %02x din nou fara <User Control Released>: apasare noua" % ui,
 				"cec-cifra-din-nou")
 			self._elibereaza()
@@ -2936,7 +3200,7 @@ class Cec(object):
 			self._tasta(cod, STEAG_RIDICARE)
 
 	def _okGata(self):
-		"""OK ridicat: scurt = OK pe receptor; dupa panou, nimic."""
+		"""OK lifted: short = OK on receiver; after panel, nothing."""
 		self._opresteTimer(self.timerOk)
 		self._opresteTimer(self.timerEliberare)
 		self.okAsteapta = False
@@ -2954,17 +3218,17 @@ class Cec(object):
 				_jurnal("panoul Mai multe taste: %r" % (e,), "cec-panou")
 
 	def _laEliberare(self):
-		"""Nicio repetare si nicio ridicare in ELIBERARE_MS: tasta se socoteste ridicata."""
+		"""No repeat and no lift in ELIBERARE_MS: key is considered lifted."""
 		if self.okAsteapta:
 			self._okGata()
 		else:
 			self._elibereaza()
 
-	# ---- televizorul -> receptorul
+	# ---- TV -> receiver
 
 	def _tvStins(self):
-		"""<Standby> de la televizor: tastele oprite; cu „Stinge si televizorul (CEC)” aleasa, receptorul intra si el in
-		standby daca era pe ecran sau nu se stie (nu cand televizorul arata altceva), afara de cazurile din seStingeCuTv."""
+		"""<Standby> from TV: keys off; with "Turn off TV too (CEC)" chosen, the receiver also enters standby if
+		it was on screen or unknown (not when the TV shows something else), except for cases in seStingeCuTv."""
 		self.putereTvStinsa = True
 		self.putereTvLa = self.ceasLucru()
 		era = self.activ
@@ -2981,9 +3245,9 @@ class Cec(object):
 			_jurnal("standby dupa televizor: %r" % (e,), "cec-tv-stins")
 
 	def seStingeCuTv(self):
-		"""True daca receptorul urmeaza televizorul in standby acum: setarea aleasa, receptorul pornit, nicio oprire sau
-		repornire in curs, nicio trezire in ultimele TREZIT_PAUZA_S (televizorul care se stinge chiar atunci) si nicio
-		aprindere a televizorului in curs (cel mult APRINDERE_TERMEN_S: televizorul care abia se stinge cand il aprindem)."""
+		"""True if the receiver follows the TV into standby now: setting chosen, receiver on, no shutdown
+		or restart in progress, no wake-up in the last TREZIT_PAUZA_S (TV turning off right then), and
+		no TV power-on in progress (at most APRINDERE_TERMEN_S: TV that just turns off when we turn it on)."""
 		try:
 			if not _cfg().cec_stinge.value:
 				return False
@@ -3010,9 +3274,9 @@ class Cec(object):
 	# ---- standby
 
 	def stingeTv(self, peIntrare, dupa=None):
-		"""Intrarea in standby: <Standby> catre televizor, sau numai <Inactive Source> cand se stie ca receptorul nu era
-		sursa activa (peIntrare False: sa nu stingem televizorul cuiva care se uita la altceva). None (nu se stie) =
-		<Standby>. dupa(trimis) ca la trimite."""
+		"""Entering standby: <Standby> to TV, or only <Inactive Source> when it is known the receiver was not the active
+		source (peIntrare False: so we don't turn off the TV of someone watching something else). None (unknown)
+		= <Standby>. after(sent) as in send."""
 		if peIntrare is False:
 			a = self.adresaFizica()
 			if a is None:
@@ -3021,14 +3285,15 @@ class Cec(object):
 		return self.trimite(CEC_TV, CEC_STANDBY, dupa=dupa)
 
 	def stingeToti(self, dupa=None):
-		"""0.7.5 CEC4: <Standby> si catre toti (0x0F), chemat numai dupa <Standby>-ul catre televizor, ca OE-Alliance
-		(HdmiCec.py: onEnterDeepStandby si messagesWithBroadcastStandby, "to ensure TV standby"). Samsungul lui tamiciav7
-		se aprindea la <Image View On>, dar ramanea aprins dupa <Standby> catre adresa 0. Toate aparatele CEC care asculta
-		intra in standby (bara de sunet, al doilea receptor), ca la OE-Alliance din fabrica. dupa(trimis) ca la trimite."""
+		"""0.7.5 CEC4: <Standby> also to all (0x0F), called only after <Standby> to the TV, like OE-Alliance
+		(HdmiCec.py: onEnterDeepStandby and messagesWithBroadcastStandby, "to ensure TV standby"). tamiciav7's
+		Samsung turned on at <Image View On>, but remained on after <Standby> to address 0. All CEC devices that
+		listen enter standby (soundbar, second receiver), like OE-Alliance factory default. after(sent) as in send."""
 		return self.trimite(CEC_TOTI, CEC_STANDBY, dupa=dupa)
 
 	def pornesteTv(self):
-		"""Iesirea din standby: <Image View On> catre televizor, apoi <Active Source> catre toti (intrarea noastra)."""
+		"""Exiting standby: <Image View On> to TV, then <Active Source> to all (our input)."""
+		self.sursaAprindere = None
 		ok = self.trimite(CEC_TV, CEC_IMAGE_VIEW_ON)
 		a = self.adresaFizica()
 		if a is None:
@@ -3036,19 +3301,28 @@ class Cec(object):
 			return ok
 		era = self.activ
 		self.activ = True
-		ok = self.trimite(CEC_TOTI, CEC_ACTIVE_SOURCE, a) and ok
+		# Result may come later from the CEC thread. Each step has its own confirmation:
+		# neither an old write nor <Menu Status> confirms this <Active Source>
+		self.sursaAprindere = sursa = {"adresa": a, "trimisaLa": None}
+
+		def trimisa(reusit):
+			if reusit:
+				sursa["trimisaLa"] = self.ceasLucru()
+			return reusit
+
+		ok = self.trimite(CEC_TOTI, CEC_ACTIVE_SOURCE, a, dupa=trimisa) and ok
 		self._meniuActivat(intreabaStarea=not era)
 		return ok
 
 
-# ---------------------------------------------------------------- tastele televizorului: injectarea, panoul, tabelul
+# ---------------------------------------------------------------- TV keys: injection, panel, table
 
 NUME_NATIV = "dreambox advanced remote control (native)"
 
 
 def _injecteaza(cod, steag):
-	"""O tasta pe calea obisnuita a tastelor, ca de pe telecomanda receptorului (eRCMapper.inject, ca telecomanda din
-	web): merge in toate ecranele si in aplicatia HbbTV. Fara eRCMapper (binar vechi): eActionMap.keyPressed."""
+	"""A key on the standard path, like from the receiver remote (eRCMapper.inject, like the web remote):
+	works in all screens and in the HbbTV app. Without eRCMapper (old binary): eActionMap.keyPressed."""
 	try:
 		from enigma import eRCMapper
 		m = eRCMapper.getInstance()
@@ -3062,7 +3336,7 @@ def _injecteaza(cod, steag):
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi pe PC."""
+	"""Translation enigma2 (_ function from builtins), or the text itself on PC."""
 	try:
 		import builtins
 		return builtins.__dict__["_"](text) if "_" in builtins.__dict__ else text
@@ -3074,8 +3348,8 @@ def N_(text):
 	return text
 
 
-# numele tastelor de pe telecomanda televizorului, dupa codul CEC pe care il trimite (cum sunt scrise de obicei pe
-# telecomenzile televizoarelor); cele cu litere mici se traduc
+# TV remote key names, based on the CEC code sent (as usually labeled on TV
+# remotes); lowercase ones are translated.
 NUME_TASTA_TV = {0x00: "OK", 0x01: N_("sus"), 0x02: N_("jos"), 0x03: N_("stânga"), 0x04: N_("dreapta"), 0x09: "MENU",
 	0x0A: "SETTINGS", 0x0B: "LIST", 0x0C: "FAV", 0x0D: "BACK", 0x2B: "ENTER", 0x30: "CH +", 0x31: "CH -", 0x32: "FLASHBK",
 	0x33: "AUDIO", 0x35: "INFO", 0x36: "HELP", 0x44: "PLAY", 0x45: "STOP", 0x46: "PAUSE", 0x47: "REC", 0x48: "REW",
@@ -3092,7 +3366,7 @@ T_OK_TINUT = N_("ține apăsat: Mai multe taste")
 
 
 def etichetaTastei(cod):
-	"""Numele tastei receptorului (eticheta de pe telecomanda Viper, tradusa)."""
+	"""Receiver key name (Viper remote label, translated)."""
 	try:
 		from Components import HdsTelecomenziDate as D
 		b = D.DUPA_COD.get(cod)
@@ -3104,8 +3378,8 @@ def etichetaTastei(cod):
 
 
 def tabelTaste():
-	"""Tabelul tastelor receptorului: [(cod, eticheta, ce se apasa pe telecomanda televizorului)], in ordinea de pe
-	telecomanda receptorului. Pentru ecran (TextBox din panou) si pentru pagina web /remote-tv."""
+	"""Receiver key table: [(code, label, TV remote key press)], in the order of the receiver
+	remote. For the screen (TextBox in panel) and for the /remote-tv web page."""
 	try:
 		from Components import HdsTelecomenziDate as D
 		coduri = [b[2] for b in D.BUTOANE_VIPER]
@@ -3142,8 +3416,8 @@ _panouDeschis = [False]
 
 
 def deschidePanou(session=None):
-	"""Panoul "Mai multe taste" (lista ChoiceBox din skin): tastele receptorului fara pereche pe telecomanda
-	televizorului; primul rand arata tabelul. Nimic in standby sau cat panoul e deja deschis."""
+	""""More keys" panel (ChoiceBox list in skin): receiver keys without a pair on the TV remote; the
+	first row shows the table. Nothing in standby or while the panel is already open."""
 	s = session or _sesiune
 	if s is None or _inStandby() or _panouDeschis[0]:
 		return False
@@ -3174,7 +3448,7 @@ def _dinPanou(ales=None):
 			except Exception:
 				pass
 		return
-	# tasta pleaca dupa inchiderea panoului, ca sa ajunga la ecranul de sub el
+	# Key is released after closing the panel so it reaches the screen underneath.
 	_timerPanou[1] = ales[1]
 	if _timerPanou[0] is None:
 		_timerPanou[0] = _faTimer(_tastaDinPanou)
@@ -3189,57 +3463,57 @@ def _tastaDinPanou():
 
 
 
-# ---------------------------------------------------------------- iesirea HDMI
+# ---------------------------------------------------------------- HDMI output
 
 class StandbyTv(object):
-	"""Starea pentru un enigma2 pornit: iesirea oprita de noi, paza, CEC."""
+	"""Status for a running enigma2: output turned off by us, guard, CEC."""
 
 	def __init__(self, ceas=None, timer=None, cec=None):
 		self.ceas = ceas or time.time
 		self.faceTimer = timer or _faTimer
-		# Cec cu ceasul dat (probele) sau cu ale lui: ora pentru jurnal, ceasul monoton pentru apelurile ramase in driver
+		# CEC with the given clock (tests) or its own: time for the log, monotonic clock for calls remaining in the driver.
 		self.cec = cec if cec is not None else Cec(ceas=ceas, timer=self.faceTimer)
-		self.oprit = False                # „off” scris de noi in standby-ul de acum
-		self.dormi = None                 # asteptarea scurta dupa mesajul CEC la standby (time.sleep; probele o inlocuiesc)
+		self.oprit = False                # "off" written by us in the current standby.
+		self.dormi = None                 # Short wait after the CEC message at standby (time.sleep; tests replace it).
 		self.timerPaza = None
 		self.pazaPornita = False
-		self.rescrieri = []               # momentele rescrierilor din paza (ultima ora)
+		self.rescrieri = []               # Moments of rewrites in the guard (last time).
 		self.limitaSpusa = False
 		self.ultimaRescriere = None
 		self.trezitTemporizator = False
-		self.ultimaTrezire = None          # 0.8.0 CRW0: {"motiv", "cand"} la ultima iesire din standby
+		self.ultimaTrezire = None          # 0.8.0 CRW0: {"reason", "when"} at the last exit from standby.
 		self.timerCulori = None
 		self.timerNume = None
 		self.timerSursa = None
 		self.legat = False
 		self.timerAprindere = None
-		self.aprindere = None             # {"motiv", "inceput", "trimiteri", "ok" (trimiteri bune la rand)} cat se aprinde
+		self.aprindere = None             # {"reason", "start", "sends", "ok" (successful consecutive sends)} while powering on.
 		self._standbyPornire = False
 		self._timerStandbyPornire = None
 		self._semnStandbyRamas = None
 		inStandbyCec = getattr(self.cec, "inStandby", _inStandby)
 		self.cec.inStandby = lambda: self._standbyPornire or inStandbyCec()
 
-	# ---- setarile
+	# ---- settings
 
 	def leaga(self):
-		"""Notificatorii setarilor: numele nou pleaca la televizor la NUME_DUPA_MS dupa ultima schimbare (nu la fiecare
-		litera; si dupa o anulare, care pune la loc numele salvat), iar "Nu" in standby porneste iesirea pe loc."""
+		"""Settings notifiers: new name leaves for TV at NUME_DUPA_MS after last change (not at every letter; and
+		after a cancel, which restores the saved name), and "No" in standby starts output immediately."""
 		if self.legat:
 			return
 		c = _cfg()
 		c.cec_stinge.addNotifier(self._laCec, initial_call=False)
 		c.cec_porneste.addNotifier(self._laCec, initial_call=False)
 		c.hdmi_oprit.addNotifier(self._laHdmi, initial_call=False)
-		# literele scrise pe televizor (changed), parasirea randului si /settings din web (changedFinal), anularea si
-		# salvarea (callNotifiersOnSaveAndCancel: anularea pune la loc numele salvat, care trebuie sa plece si el)
+		# Letters written on the TV (changed), leaving the row and /settings from web (changedFinal), cancel
+		# and save (callNotifiersOnSaveAndCancel: cancel restores the saved name, which must also be sent).
 		c.nume_tv.addNotifier(self._laNume, initial_call=False)
 		c.nume_tv.addNotifier(self._laNume, initial_call=False, immediate_feedback=False)
 		c.nume_tv.callNotifiersOnSaveAndCancel = True
 		c.cec_telecomanda.addNotifier(self._laTelecomanda, initial_call=False)
 		c.cec_pornit.addNotifier(self._laCec, initial_call=False)
-		# tastele de volum: inaintea tuturor ecranelor (dupa pazitorul tastelor din ActionMap, care le lasa sa treaca);
-		# cu setarea pe Nu functia le lasa mai departe, deci volumul receptorului merge ca pana acum
+		# Volume keys: before all screens (after the key guard in ActionMap, which lets them pass); with the
+		# setting on No, the function lets them through, so the receiver volume works as before.
 		try:
 			from enigma import eActionMap
 			try:
@@ -3252,9 +3526,9 @@ class StandbyTv(object):
 		self.legat = True
 
 	def laTastaVolum(self, cod, steag):
-		"""Volumul si MUTE spre televizor sau bara de sunet, cu setarea pornita si CEC deschis; 1 = tasta luata."""
+		"""Volume and MUTE to the TV or soundbar, with the setting on and CEC open; 1 = key captured."""
 		tinta = tintaVolum()
-		# CEC oprit (firul de lucru ramas in driver, blocat): volumul receptorului, ca sa nu se piarda tasta
+		# CEC off (worker thread left in driver, blocked): receiver volume, so the key is not lost.
 		if tinta is None or not self.cec.deschis() or getattr(self.cec, "blocat", False):
 			return 0
 		mesaj = mesajVolum(cod, steag)
@@ -3269,6 +3543,12 @@ class StandbyTv(object):
 			_jurnal("telecomanda televizorului: %r" % (e,), "setare-telecomanda")
 
 	def _laCec(self, element=None):
+		# AS186: standby after announcement is activated. Samsung had replied with its own
+		# tuner before configuration. Any subsequent switch had already cleared this hint
+		c = _cfg()
+		if (element is c.cec_stinge and element.value and self.cec.raspunsTunerInitial
+				and self.cec.codTv == b"\x00\x00\xf0"):
+			self.cec.activ = None
 		self.potrivesteCec()
 
 	def _laNume(self, element=None):
@@ -3280,7 +3560,7 @@ class StandbyTv(object):
 			_jurnal("numele pe televizor: %r" % (e,), "setare-nume")
 
 	def trimiteNumeleNou(self):
-		"""Numele de acum, numai daca difera de cel trimis ultima oara (sau acela nu a plecat)."""
+		"""Current name, only if it differs from the one sent last time (or if that one was not sent)."""
 		try:
 			if not self.cec.deschis():
 				return False
@@ -3301,23 +3581,28 @@ class StandbyTv(object):
 			_jurnal("setarea HDMI: %r" % (e,), "setare-hdmi")
 
 	def potrivesteCec(self):
-		"""Nodul CEC deschis pe orice receptor care il are, oricare ar fi setarile de standby: numele pe televizor vine
-		numai prin CEC. Setarile de standby hotarasc numai daca se trimit <Standby> / <Image View On>.
-		IRS1312A: cu "HDMI-CEC" pe Nu nodul se inchide (si nu se deschide): enigma2 nu mai trimite si nu raspunde nimic."""
+		"""CEC node open on any receiver that has it, regardless of standby settings: the name on the TV comes only
+		via CEC. Standby settings only decide if <Standby> / <Image View On> are sent. IRS1312A:
+		with "HDMI-CEC" on No, the node closes (and does not open): enigma2 no longer sends or responds to anything."""
 		try:
 			if not cecPornit():
-				if self.cec.deschis() or getattr(self.cec, "_seDeschide", False) or getattr(self.cec, "_deschidereRestanta", False):
+				if self.aprindere is not None:
+					self._opresteAprinderea("CEC oprit")
+				if self.cec.deschis() or getattr(self.cec, "_seDeschide", False) or \
+						getattr(self.cec, "_deschidereRestanta", False) or getattr(self.cec, "_redeschideDupa", False):
 					self.cec.inchide()
+					if self.timerSursa is not None:
+						self.timerSursa.stop()
 					_jurnal("CEC oprit din setari (HDMI-CEC pe Nu)", "cec-oprit-setare")
 				return
 			self.cec.deschide(pe_fir=True) if isinstance(self.cec, Cec) else self.cec.deschide()
 		except Exception as e:
 			_jurnal("CEC: %r" % (e,), "cec-potriveste")
 
-	# ---- scrierile
+	# ---- writes
 
 	def _opresteIesirea(self):
-		"""vfd dupa afisaj, apoi „off”; True daca „off” a ajuns la driver."""
+		"""VFD after display, then "off"; True if "off" reached the driver."""
 		if _mesonActiv():
 			from Components import HdsIesireMeson
 			return HdsIesireMeson.opreste(RADACINA)
@@ -3326,16 +3611,16 @@ class StandbyTv(object):
 		if vfd:
 			try:
 				from Components.HdsFunctiiImagine import disponibil as functieImagine
-			except ImportError:  # probele vechi incarca numai acest modul
+			except ImportError:  # old tests load only this module
 				functieImagine = None
 			if functieImagine is not None and functieImagine("afisaj"):
-				# Afisajul producatorului isi pastreaza propriul mod de standby.
+				# Manufacturer display keeps its own standby mode.
 				vfd = False
 		if vfd:
 			scrie(VFD, vfdDorit(), "vfd")
 		if not scrie(IESIRE, "off", "off"):
 			if vfd:
-				scrie(VFD, "1", "vfd")  # iesirea a ramas pornita: afisajul nu ramane gol
+				scrie(VFD, "1", "vfd")  # Output remained on: display does not stay blank.
 			return False
 		try:
 			with io.open(SEMN, "w", encoding="ascii") as f:
@@ -3364,21 +3649,23 @@ class StandbyTv(object):
 	# ---- standby
 
 	def laIntrare(self):
-		"""Din Screens/Standby.py, dupa ce inStandby e pus (canalul e deja oprit)."""
+		"""From Screens/Standby.py, after inStandby is set (channel is already stopped)."""
 		self._anuleazaPornire()
 		if self._semnStandbyRamas:
 			self._stergeIntentiaStandby(self._semnStandbyRamas)
 		self._incheieStandbyPornire()
-		_uitaMotivul()      # un motiv pus inaintea standby-ului nu e al trezirii urmatoare
+		_uitaMotivul()      # A reason set before standby is not for the next wake-up.
 		eraActiv = False
 		activMesaje = None
 		try:
-			activMesaje = self.cec.activ        # ce spun mesajele (pentru jurnal: Rsen NO sau un mesaj)
-			eraActiv = self.peEcran()           # True, False sau None (nu se stie)
+			activMesaje = self.cec.activ        # What the messages say (for log: Rsen NO or a message).
+			eraActiv = self.peEcran()           # True, False or None (unknown).
 			self.cec._opresteAltaSursa("receptorul a intrat in standby")
-			self.cec.sursaAmanata = None        # un mesaj de sursa amanat nu mai trezeste receptorul pus acum in standby
+			self.cec.sursaAmanata = None        # A postponed source message no longer wakes up the receiver now put in standby.
+			self.cec.raspunsTunerInitial = False
+			self.cec.aprinsLaPornireLa = None
 			self.cec.activLaStandby = eraActiv is True
-			self.cec._activ = False             # fara rand "activ" in jurnal: nu l-a schimbat un mesaj
+			self.cec._activ = False             # No "active" row in log: it was not changed by a message.
 			self.cec.opresteTastele()
 		except Exception as e:
 			_jurnal("tastele la standby: %r" % (e,), "cec-tasta")
@@ -3392,23 +3679,23 @@ class StandbyTv(object):
 		mesaj = "nimic (Stinge si televizorul = Nu)"
 		if c.cec_stinge.value:
 			mesaj = self._noteazaStingerea(eraActiv, activMesaje)
-		# 0.7.5 CEC3: in hds-interfata.log (ramane dupa oprire si repornire), nu numai in /tmp/hds-cec.txt
+		# 0.7.5 CEC3: in hds-interfata.log (remains after shutdown and restart), not only in /tmp/hds-cec.txt.
 		_jurnal("CEC la standby: mesaj=%s activ=%s pe_ecran=%s" % (mesaj, activMesaje, eraActiv), "cec-standby-mesaj")
 		if c.cec_stinge.value and self.cec.deschis():
 			try:
-				# <Standby> daca, dupa mesaje, receptorul era pe ecran sau nu se stie; numai <Inactive Source> cand se
-				# stie ca televizorul arata altceva
+				# <Standby> if, after messages, the receiver was on screen or unknown; only <Inactive Source> when it is known that
+				# the TV is showing something else.
 				tinta = None if stingeOriceSursa() else eraActiv
 				trimisCec = self.cec.stingeTv(tinta) is not False
 				if tinta is not False:
-					# 0.7.5 CEC4: dupa <Standby> catre televizor si catre toti, ca OE-Alliance (Samsung); niciodata dupa
-					# <Inactive Source>
+					# 0.7.5 CEC4: after <Standby> to the TV and to all, like OE-Alliance (Samsung); never after
+					# <Inactive Source>.
 					trimisCec = (self.cec.stingeToti() is not False) or trimisCec
-					self.cec.activLaStandby = False     # televizorul stins: la trezire nu mai e pe noi
+					self.cec.activLaStandby = False     # TV off: upon wake-up it is no longer on us.
 			except Exception as e:
 				_jurnal("CEC la standby: %r" % (e,), "cec-intrare")
-		# afisajul de 4 cifre in standby (power4x7standby, SF8008 / Ustym 4K PRO) dupa alegerea „In asteptare”, si cand
-		# iesirea HDMI ramane pornita: altfel driverul il tine stins (Components/HdsAfisaj.aplicaAfisajInAsteptare)
+		# 4-digit display in standby (power4x7standby, SF8008 / Ustym 4K PRO) after choosing "Standby", and when HDMI
+		# output remains on: otherwise the driver keeps it off (Components/HdsAfisaj.aplicaAfisajInAsteptare).
 		try:
 			from Components import HdsAfisaj
 			HdsAfisaj.aplicaAfisajInAsteptare(forteaza=True)
@@ -3417,8 +3704,8 @@ class StandbyTv(object):
 		if not c.hdmi_oprit.value or not _areIesire():
 			return
 		if trimisCec:
-			# 0.7.5 CEC2: iesirea HDMI se opreste numai dupa ce mesajul CEC a plecat (pe familia libreader il scrie firul
-			# de lucru CEC, dupa firul principal), ca la oprirea completa; inainte "off" putea ajunge la driver inaintea lui
+			# 0.7.5 CEC2: HDMI output stops only after the CEC message has been sent (on the libreader family it is written by
+			# the CEC worker thread, after the main thread), like in full shutdown; before, "off" could reach the driver earlier.
 			try:
 				self.cec.asteaptaScrierile(STANDBY_INAINTE_DE_HDMI_S)
 				(self.dormi or time.sleep)(OPRIRE_LINIE_S)
@@ -3430,12 +3717,12 @@ class StandbyTv(object):
 			self._pornestePaza()
 
 	def _noteazaStingerea(self, eraActiv, activMesaje=None, laOprire=False):
-		"""Un rand in jurnalul CEC la intrarea in standby cu "Stinge si televizorul" aleasa: ce stie receptorul (pe ecran:
-		True / False / None; activ = ce spuneau numai mesajele, deci pe_ecran False cu activ None = Rsen NO; adresele, Rsen,
-		starea nodului; raspunde_inainte = rezultatul scrierii de dinainte, al acestui mesaj e randul "trimis" urmator) si ce trimite (<Standby>, <Inactive Source> sau nimic, cu
-		motivul). Asistenta deosebeste asa: numai <Inactive Source> (receptorul credea ca televizorul arata altceva),
-		<Standby> trimis dar televizorul aprins (televizorul nu l-a luat in seama), nimic trimis (CEC oprit sau negata).
-		laOprire (0.7.5 CEC3): randul opririi complete (drum=oprire), unde pleaca mereu <Standby>. Intoarce mesajul."""
+		"""A line in the CEC log at standby entry with "Turn off TV too" chosen: what the receiver knows (on screen:
+		True / False / None; active = what only messages said, so pe_ecran False with active None = Rsen NO; addresses,
+		Rsen, node status; raspunde_inainte = result of previous write, of this message is the next "sent" line) and what it sends (<Standby>, <Inactive Source> or
+		nothing, with reason). Assistant distinguishes like this: only <Inactive Source> (receiver thought TV
+		showed something else), <Standby> sent but TV on (TV ignored it), nothing sent (CEC off or denied). laOprire
+		(0.7.5 CEC3): full shutdown line (path=shutdown), where <Standby> always leaves. Returns the message."""
 		mesaj = "nimic"
 		try:
 			cec = self.cec
@@ -3463,8 +3750,8 @@ class StandbyTv(object):
 		return mesaj
 
 	def peEcran(self):
-		"""Cec.activ (True, False, None = nu se stie); None devine False cand driverul HDMI spune sigur ca televizorul nu
-		tine legatura (Rsen NO: stins, sau intrarea noastra neluata pe televizoarele care o lasa fara terminatie)."""
+		"""Cec.active (True, False, None = unknown); None becomes False when the HDMI driver says for sure that the
+		TV is not connected (Rsen NO: off, or our input not taken on TVs that leave it without termination)."""
 		a = self.cec.activ
 		if a is None:
 			try:
@@ -3475,18 +3762,18 @@ class StandbyTv(object):
 		return a
 
 	def laOprire(self, dormi=None, desenatLa=None, final=False):
-		"""Din Screens/Standby.py, la oprirea completa (TryQuitMainloop 1), chiar inainte de quitMainloop; la repornire
-		(2, 3 si celelalte) Standby.py nu o cheama. Din standby nimic (televizorul si iesirea au fost tratate la intrare).
-		0.7.7 (OSD): desenatLa = ora (time.monotonic) la care Standby.py a desenat „Receptorul se oprește...”; „off” pe HDMI
-		se scrie abia dupa TEXT_OPRIRE_S de la desen (se asteapta numai cat a ramas dupa CEC), ca textul sa se vada.
-		0.7.5 CEC3, ca OE-Alliance (handle_deepstandby_events si tv_standby_notinputactive = Da din fabrica): cu "Stinge
-		si televizorul (CEC)" aleasa pleaca MEREU <Standby>, oricare ar fi sursa activa dupa mesaje (inainte numai
-		<Inactive Source> cand receptorul credea ca televizorul arata altceva: Samsungul lui tamiciav7 ramanea aprins),
-		0.7.5 CEC4: apoi <Standby> si catre toti (OE-Alliance: onEnterDeepStandby), apoi asteptarea scurta ca mesajele sa
-		plece. Apoi, cu "Opreste HDMI in standby" aleasa, "off" pe
-		/proc/stb/hdmi/output pe placile care il au: televizorul nu mai arata ultimul cadru, inghetat, cat se opreste
-		sistemul. In hds-interfata.log (ramane dupa oprire) randul cu mesajul plecat, activ si pe_ecran. Intoarce True
-		daca a trimis un mesaj CEC."""
+		"""From Screens/Standby.py, at full shutdown (TryQuitMainloop 1), just before quitMainloop; at reboot (2, 3 and
+		others) Standby.py does not call it. From standby nothing (TV and output were handled at input). 0.7.7 (OSD): desenatLa
+		= time (time.monotonic) at which Standby.py drew "Receiver is shutting down..."; "off" on HDMI is written only after
+		TEXT_OPRIRE_S from the drawing (waits only as much as remained after CEC), so that the text can be seen. 0.7.5
+		CEC3, like OE-Alliance (handle_deepstandby_events and tv_standby_notinputactive = Yes by default): with "Turn off TV
+		(CEC)" chosen, <Standby> ALWAYS leaves, whatever the active source is after the messages (before only <Inactive
+		Source> when the receiver thought the TV was showing something else: tamiciav7's Samsung remained on), 0.7.5 CEC4:
+		then <Standby> and to everyone (OE-Alliance: onEnterDeepStandby), then the short wait for messages to leave. Then,
+		with "Turn off HDMI in standby" chosen, "off" on
+		/proc/stb/hdmi/output on boards that have it: the TV no longer shows the last frame, frozen, while the system shuts
+		down. In hds-interfata.log (remains after shutdown) the line with the sent message, active and pe_ecran. Returns True
+		if it sent a CEC message."""
 		if _inStandby():
 			_jurnal("CEC la oprirea completa: mesaj=nimic (receptorul era in standby)", "cec-oprire-mesaj")
 			return False
@@ -3497,7 +3784,7 @@ class StandbyTv(object):
 			self._oprire_amanata = desenatLa
 			return False
 		activ = pe_ecran = None
-		rezultat = {}          # rezultatul fiecarei scrieri in driver (si din firul de lucru CEC): "tv", "toti"
+		rezultat = {}          # Result of each write to the driver (also from the CEC worker thread): "tv", "all".
 
 		def nota(cheie):
 			def scris(ok):
@@ -3515,7 +3802,7 @@ class StandbyTv(object):
 			if self.cec.deschis():
 				try:
 					self.cec.opresteTastele()
-					# None = <Standby>, fara poarta sursei active; 0.7.5 CEC4: apoi si catre toti, ca OE-Alliance
+					# None = <Standby>, without active source gate; 0.7.5 CEC4: then also to all, like OE-Alliance.
 					spreTv = self.cec.stingeTv(None, dupa=nota("tv"))
 					spreToti = self.cec.stingeToti(dupa=nota("toti"))
 					trimis = spreTv is not False or spreToti is not False
@@ -3535,21 +3822,23 @@ class StandbyTv(object):
 				hdmi = "off" if self._opresteIesirea() else "off nescris"
 		except Exception as e:
 			_jurnal("iesirea HDMI la oprirea completa: %r" % (e,), "cec-oprire")
-		# scris = <Standby> catre televizor, difuzat = <Standby> catre toti (CEC4); None = scrierea nu s-a terminat la timp;
-		# textul = cat a stat „Receptorul se oprește...” pe ecran inainte de „off” (0.7.7, OSD; "-" fara text sau fara off)
+		# written = <Standby> to TV, broadcast = <Standby> to all (CEC4); None = write did not finish in time; text = how
+		# long "Receiver is shutting down..." stayed on screen before "off" (0.7.7, OSD; "-" without text or without off).
 		_jurnal("CEC la oprirea completa: mesaj=%s %s scris=%s difuzat=%s activ=%s pe_ecran=%s hdmi=%s textul=%s" % (
 			mesaj, "trimis" if trimis else "netrimis", rezultat.get("tv"), rezultat.get("toti"), activ, pe_ecran, hdmi,
 			textul), "cec-oprire-mesaj")
 		return trimis
 
-	# ---- aprinderea televizorului (trezire si pornirea receptorului)
+	# ---- turning on TV (wake and receiver power on)
 
-	def aprindeTv(self, motiv, intarziere=0):
-		"""<Image View On> + <Active Source> acum (sau dupa `intarziere` ms) si din nou la APRINDERE_REPETA_MS, pana cand
-		televizorul e pornit si a primit mesajul (vezi _pasAprindere). Intoarce True daca aprinderea a pornit."""
+	def aprindeTv(self, motiv, intarziere=0, pornire=False):
+		"""<Image View On> + <Active Source> now (or after `intarziere` ms) and again at APRINDERE_REPETA_MS, until
+		TV is on and received the message (see _pasAprindere). Returns True if turning on started."""
 		if self.aprindere is not None:
 			self._opresteAprinderea("inlocuita (%s)" % motiv)
-		self.aprindere = {"motiv": motiv, "inceput": self.cec.ceasLucru(), "trimiteri": 0, "ok": 0}
+		self.aprindere = {"motiv": motiv, "inceput": self.cec.ceasLucru(), "trimiteri": 0, "ok": 0, "pornire": pornire}
+		self.cec.sursaAprindere = None
+		self.cec.aprinsLaPornireLa = None
 		self.cec.aprindereActiva = True
 		if self.timerAprindere is None:
 			self.timerAprindere = self.faceTimer(self._pasAprindere)
@@ -3559,7 +3848,7 @@ class StandbyTv(object):
 			self._pasAprindere()
 		return True
 
-	def _opresteAprinderea(self, motiv):
+	def _opresteAprinderea(self, motiv, reusita=False):
 		a, self.aprindere = self.aprindere, None
 		self.cec.aprindereActiva = False
 		if self.timerAprindere is not None:
@@ -3569,7 +3858,9 @@ class StandbyTv(object):
 				pass
 		if a is None:
 			return
-		_jurnal("CEC: aprinderea televizorului (%s) gata: %s; Image View On + Active Source trimise de %d ori" % (
+		if reusita and a["pornire"]:
+			self.cec.aprinsLaPornireLa = self.cec.ceasLucru()
+		_jurnal("CEC: aprinderea televizorului (%s) gata: %s; incercari: %d" % (
 			a["motiv"], motiv, a["trimiteri"]), "cec-aprindere-gata")
 		self.cec._noteaza("aprindere", motiv=a["motiv"], rezultat=motiv, trimiteri=a["trimiteri"])
 
@@ -3582,24 +3873,27 @@ class StandbyTv(object):
 			if _inStandby() or self._standbyPornire:
 				return self._opresteAprinderea("receptorul e in standby")
 			if cec.altaSursaLa is not None and cec.altaSursaLa > a["inceput"]:
-				# numai un mesaj venit dupa inceput: la pornire televizorul poate fi pe tunerul lui (raspunsul la
-				# <Request Active Source>), si tocmai atunci trebuie mutat pe receptor
+				# Only a message received after start: at startup the TV might be on its tuner (response to <Request Active
+				# Source>), and that is exactly when it must be switched to the receiver.
 				return self._opresteAprinderea("televizorul arata alta intrare")
-			if cec.tvPornitLa is not None and cec.tvPornitLa > a["inceput"]:
-				return self._opresteAprinderea("televizorul a raspuns ca e pornit")
 			if a["trimiteri"]:
-				# rezultatul scrierilor de la pasul trecut (pe familia libreader trimite le face firul de lucru)
-				ok = cec.raspunde is True and cec.adresaStiuta() is not None
+				# Result of writes from the previous step (on the libreader family the worker thread does the sends).
+				sursa = cec.sursaAprindere
+				trimisa = (sursa is not None and sursa["trimisaLa"] is not None and
+					sursa["trimisaLa"] >= a["inceput"] and sursa["adresa"] == cec.adresaStiuta())
+				if trimisa and cec.tvPornitLa is not None and cec.tvPornitLa > a["inceput"]:
+					return self._opresteAprinderea("televizorul a raspuns ca e pornit", reusita=True)
+				ok = trimisa and cec.raspunde is True
 				a["ok"] = a["ok"] + 1 if ok else 0
 				rsen = tvPeIntrare()
-				# televizorul a spus dupa inceput ca e in standby / abia se aprinde: Rsen YES (LG il tine si stins) si
-				# trimiterile bune nu dovedesc ca s-a aprins; se repeta pana spune „pornit” sau trece termenul
+				# TV said after start that it is in standby / just turning on: Rsen YES (LG keeps it off too) and
+				# successful sends do not prove it turned on; repeats until it says "on" or the deadline passes.
 				nepornit = cec.tvNepornitLa is not None and cec.tvNepornitLa >= a["inceput"]
 				if ok and rsen is True and not nepornit:
-					return self._opresteAprinderea("HDMI sus, adresa fizica luata, mesajul a plecat")
+					return self._opresteAprinderea("HDMI sus, adresa fizica luata, mesajul a plecat", reusita=True)
 				if rsen is None and a["ok"] >= 2 and not nepornit:
-					# fara /proc/msp/hdmi0 (de pilda Vu+ 4K) HDMI nu se vede: doua trimiteri bune la rand ajung
-					return self._opresteAprinderea("mesajul a plecat de doua ori (HDMI nu se poate citi)")
+					# Without /proc/msp/hdmi0 (e.g., Vu+ 4K) HDMI is not visible: two successful consecutive sends arrive.
+					return self._opresteAprinderea("mesajul a plecat de doua ori (HDMI nu se poate citi)", reusita=True)
 			if cec.ceasLucru() - a["inceput"] >= APRINDERE_TERMEN_S:
 				return self._opresteAprinderea("termenul de %d s a trecut fara raspunsul televizorului" % APRINDERE_TERMEN_S)
 			if cec.deschis() and not cec.blocat:
@@ -3616,11 +3910,11 @@ class StandbyTv(object):
 			self.timerAprindere.start(APRINDERE_REPETA_MS, True)
 
 	def aprindeLaPornire(self):
-		"""Din porneste (mytest.py): la pornirea reala a receptorului, cu „Porneste televizorul la trezire (CEC)” aleasa,
-		televizorul se aprinde ca la trezire. Nu la repornirea interfetei (sistemul pornit de mai mult de
-		PORNIRE_UPTIME_S), nu cand l-a pornit ceasul (temporizator), nu daca interfata e in standby."""
+		"""From starts (mytest.py): at real receiver power on, with "Turn on TV at wake (CEC)" chosen, TV
+		turns on like at wake. Not at interface reboot (system on for more than PORNIRE_UPTIME_S),
+		not when clock turned it on (timer), not if interface is in standby."""
 		try:
-			if not _cfg().cec_porneste.value or _inStandby() or self._standbyPornire:
+			if not cecPornit() or not _cfg().cec_porneste.value or _inStandby() or self._standbyPornire:
 				return False
 		except Exception:
 			return False
@@ -3630,7 +3924,7 @@ class StandbyTv(object):
 		if _trezitDeCeas():
 			_jurnal("CEC: receptorul pornit de ceas, televizorul nu se aprinde", "cec-aprindere")
 			return False
-		return self.aprindeTv("pornirea receptorului", PORNIRE_DUPA_MS)
+		return self.aprindeTv("pornirea receptorului", PORNIRE_DUPA_MS, pornire=True)
 
 	def _pornestePaza(self):
 		if not os.path.exists(HDMI0):
@@ -3652,7 +3946,7 @@ class StandbyTv(object):
 				pass
 
 	def pazeste(self):
-		"""Un pas al pazei: iesirea pornita de platforma (o conectare a televizorului) se opreste din nou."""
+		"""A step of the guard: output turned on by the platform (a TV connection) is stopped again."""
 		if not self.pazaPornita:
 			return
 		if not self.oprit or not (_inStandby() or self._standbyPornire):
@@ -3684,7 +3978,7 @@ class StandbyTv(object):
 			self.timerPaza.start(PAZA_MS, True)
 
 	def laIesire(self):
-		"""Din Screens/Standby.py, dupa inStandby = None si inaintea pornirii canalului."""
+		"""From Screens/Standby.py, after inStandby = None and before channel startup."""
 		self._anuleazaPornire()
 		if self._semnStandbyRamas:
 			self._stergeIntentiaStandby(self._semnStandbyRamas)
@@ -3693,12 +3987,12 @@ class StandbyTv(object):
 			stergeStandbyDinCoada()
 		self._incheieStandbyPornire()
 		try:
-			self.cec.trezitLa = self.cec.ceasLucru()    # un <Standby> de la televizor chiar acum nu-l mai stinge
+			self.cec.trezitLa = self.cec.ceasLucru()    # A <Standby> from the TV right now no longer turns it off.
 			if self.cec.activ is False:
-				# „stiut ca nu” era starea din standby (televizorul stins de noi sau pe altceva); dupa trezire omul poate
-				# aprinde televizorul de mana pe receptor fara niciun mesaj CEC, deci iar nu se stie (altfel oprirea
-				# completa de dupa trimitea numai <Inactive Source>, ca la Wlad). True (pus chiar acum de alegerea
-				# intrarii de la televizor) ramane.
+				# "Known as not" was the status in standby (TV turned off by us or on something else); after wake-up the user
+				# can turn on the TV manually to the receiver without any CEC message, so it is unknown again (otherwise
+				# the full shutdown afterwards sent only <Inactive Source>, like at Wlad). True (set just now
+				# by the TV input choice) remains.
 				self.cec.activ = None
 				self.cec.sursaIntrebata = False
 		except Exception:
@@ -3710,7 +4004,7 @@ class StandbyTv(object):
 		self.trezitTemporizator = False
 		self.noteazaTrezirea(temporizator)
 		try:
-			# Modulul este pornit de mytest; trezirea nu citeste un modul de pe disc.
+			# The module is started by mytest; wake-up does not read a module from disk.
 			oprire = sys.modules.get("Components.HdsOprireAutomata")
 			if oprire is not None:
 				oprire.laTrezire(temporizator)
@@ -3719,24 +4013,24 @@ class StandbyTv(object):
 		try:
 			c = _cfg()
 			if c.cec_porneste.value and not temporizator and self.cec.deschis():
-				self.aprindeTv("trezire")      # primul pas pe loc (ca inainte), apoi din nou pana raspunde televizorul
+				self.aprindeTv("trezire")      # First step immediately (as before), then again until the TV responds.
 			elif not temporizator and self.cec.deschis() and self.cec.telecomanda():
-				# dupa cateva secunde, cand imaginea a pornit: <Active Source> din nou numai daca receptorul era sursa
-				# la intrarea in standby si niciun mesaj nu a spus altfel (nu aprinde si nu muta televizorul)
+				# After a few seconds, when the image has started: <Active Source> again only if the receiver was the source
+				# at standby entry and no message said otherwise (does not turn on and does not move the TV).
 				if self.timerSursa is None:
 					self.timerSursa = self.faceTimer(self.cec.sursaDacaTvPeNoi)
 				self.timerSursa.start(SURSA_DUPA_TREZIRE_MS, True)
 			if self.cec.activ is None and not temporizator and not c.cec_porneste.value and \
 					not self.cec.activLaStandby and self.cec.deschis():
-				# trezit de om, fara „Porneste televizorul” si fara semn ca eram pe ecran: un televizor pe alta intrare
-				# spune asta (<Active Source> al altcuiva); de la temporizator nimic, ca pana acum
+				# Woken by user, without "Turn on TV" and without sign that we were on screen: a TV on another input
+				# says this (<Active Source> of someone else); from timer nothing, as before.
 				self.cec.intreabaSursa()
 		except Exception as e:
 			_jurnal("CEC la trezire: %r" % (e,), "cec-iesire")
 		self._culoriCurand()
 
 	def _culoriCurand(self):
-		"""O privire HdmiColors dupa CULORI_DUPA_MS (nu dupa un minut)."""
+		"""A look HdmiColors after CULORI_DUPA_MS (not after a minute)."""
 		try:
 			if self.timerCulori is None:
 				self.timerCulori = self.faceTimer(_privesteCulorile)
@@ -3768,12 +4062,12 @@ class StandbyTv(object):
 		elif self._standbyInCoada():
 			self._timerStandbyPornire.start(100, True)
 		else:
-			# Trezirea din web poate scoate cererea nedeschisa fara sa inchida un ecran Standby.
+			# Wake-up from web can remove the unfulfilled request without closing a Standby screen.
 			motivTrezire("interfata web (anularea standby-ului de la pornire)")
 			self.laIesire()
 
 	def _preiaStandbyLaPornire(self):
-		"""Acelasi semn scris de actualizare, consumat o data, prin coada obisnuita de standby."""
+		"""The same sign written by update, consumed once, through the standard standby queue."""
 		if self._standbyPornire:
 			return True
 		try:
@@ -3799,7 +4093,7 @@ class StandbyTv(object):
 		except Exception:
 			self._incheieStandbyPornire()
 			raise
-		# O cerere deja acceptata ramane standby si daca semnul a disparut intre citire si consum.
+		# A request already accepted remains standby even if the sign disappeared between reading and consumption.
 		self._stergeIntentiaStandby(cale)
 		if self._standbyPornire:
 			if _cfg().hdmi_oprit.value and _areIesire():
@@ -3865,7 +4159,7 @@ class StandbyTv(object):
 			job["ceas"].stop()
 
 	def laPornire(self, pe_fir=False):
-		"""La pornire: intentia actualizarii are prioritate fata de recuperarea iesirii HDMI."""
+		"""At startup: update intention has priority over HDMI output recovery."""
 		if self._preiaStandbyLaPornire():
 			return False
 		if pe_fir:
@@ -3880,8 +4174,8 @@ class StandbyTv(object):
 		return False
 
 	def noteazaTrezirea(self, temporizator=False):
-		"""0.8.0 CRW0: randul cu motivul iesirii din standby (jurnalul interfetei, jurnalul CEC, hds-zap.log,
-		hds-hdmi.log). Scrierea in fisiere trece prin HdsJurnal (firul jurnalelor, fara disc pe firul principal)."""
+		"""0.8.0 CRW0: row with the reason for standby exit (interface log, CEC log, hds-zap.log,
+		hds-hdmi.log). Writing to files goes through HdsJurnal (log thread, no disk on main thread)."""
 		motiv = _motivCerut()
 		if temporizator:
 			motiv = "temporizator (schimbarea canalului sau inregistrarea)"
@@ -3903,7 +4197,7 @@ class StandbyTv(object):
 		return motiv
 
 	def stare(self):
-		"""Pentru pagina web (standby_tv_web.py)."""
+		"""For the web page (standby_tv_web.py)."""
 		c = _cfg()
 		acum = self.ceas()
 		pornita = iesirePornita()
@@ -3922,14 +4216,14 @@ class StandbyTv(object):
 			"cec_stinge_orice_sursa": stingeOriceSursa(),
 			"cec_porneste": bool(c.cec_porneste.value),
 			"cec_alta_sursa": bool(c.cec_alta_sursa.value),
-			"cec_standby_peste": self.cec.standbyPeste(),   # secundele pana la standby-ul la alta sursa, sau None
+			"cec_standby_peste": self.cec.standbyPeste(),   # Seconds until standby to another source, or None.
 			"cec_deschis": self.cec.deschis(),
 			"cec_raspunde": self.cec.raspunde,
 			"cec_blocat": bool(self.cec.blocat),
 			"cec_ultimul": dict(self.cec.ultimul) if self.cec.ultimul else None,
 			"cec_primite": self.cec.primite,
 			"cec_golite": self.cec.golite,
-			"cec_citire": self.cec.stareCitire(),   # PRF0212B: la cerere (notificatorul) sau la ceas, si de ce
+			"cec_citire": self.cec.stareCitire(),   # PRF0212B: on request (notifier) or by clock, and why.
 			"cec_ultima_primire": dict(self.cec.ultimaPrimire) if self.cec.ultimaPrimire else None,
 			"nume_tv": numeTv(),
 			"nume_implicit": numeImplicit(),
@@ -3939,7 +4233,7 @@ class StandbyTv(object):
 			"cec_pornit": bool(getattr(c, "cec_pornit", None) is None or c.cec_pornit.value),
 			"cec_trezire_cale": bool(c.cec_trezire_cale.value),
 			"ultima_trezire": dict(self.ultimaTrezire) if self.ultimaTrezire else None,
-			"cec_activ": self.cec.activ,          # True, False sau None (nu se stie)
+			"cec_activ": self.cec.activ,          # True, False or None (unknown).
 			"cec_ultima_tasta": self._ultimaTasta(),
 			"adresa_fizica": textAdresa(self.cec.adresaStiuta()),
 		}
@@ -3962,7 +4256,7 @@ def _privesteCulorile():
 		_jurnal("culorile HDMI: %r" % (e,), "culori")
 
 
-# ---------------------------------------------------------------- legaturile din enigma2
+# ---------------------------------------------------------------- links in enigma2
 
 _tv = None
 
@@ -3975,7 +4269,7 @@ def instanta():
 
 
 def porneste(session=None):
-	"""Din mytest.py (runScreenTest): setarile, siguranta la pornire, nodul CEC (numele pe televizor)."""
+	"""From mytest.py (runScreenTest): settings, startup safety, CEC node (name on TV)."""
 	global _sesiune
 	initConfig()
 	if session is not None:
@@ -4011,8 +4305,8 @@ def laIesire():
 
 
 def laOprire(desenatLa=None):
-	"""Din Screens/Standby.py (TryQuitMainloop), numai la oprirea completa, chiar inainte de quitMainloop; desenatLa =
-	ora desenului textului de oprire (0.7.7, OSD), vezi HdsStandbyTv.laOprire."""
+	"""From Screens/Standby.py (TryQuitMainloop), only at full shutdown, right before quitMainloop; desenatLa = time
+	of text drawing for shutdown (0.7.7, OSD), see HdsStandbyTv.laOprire."""
 	try:
 		return instanta().laOprire(desenatLa=desenatLa)
 	except Exception as e:
@@ -4021,11 +4315,11 @@ def laOprire(desenatLa=None):
 
 
 def ascundeCadrulLaRepornire():
-	"""Inaintea demontarii OSD, opreste iesirea suportata de driver.
+	"""Before dismantling the OSD, stop the output supported by the driver.
 
-	Numai repornirea intregului receptor trece pe aici. Pornirea urmatoare
-	restabileste iesirea prin laPornire, inclusiv fara un semn pastrat in /tmp.
-	Nu trimite Standby prin CEC si nu schimba panoul frontal.
+	Only restarting the entire receiver goes through here. Next startup
+	restores output via laPornire, including without a sign kept in /tmp. Does not
+	send Standby via CEC and does not change the front panel.
 	"""
 	if not IESIRE or not os.path.exists(IESIRE):
 		return False
@@ -4037,22 +4331,39 @@ def ascundeCadrulLaRepornire():
 def incheieOprirea():
 	"""After settings and timer saves: retain the original CEC then HDMI order."""
 	try:
-		from Screens.Standby import iesireCeruta
-		if iesireCeruta == 2:
+		from Screens import Standby
+		if getattr(Standby, "iesireCeruta", None) == 2:
+			# The standalone recovery menu never runs our HDMI startup restore.
+			# Leave a live link alone, or undo our own standby blanking for a web request.
+			if getattr(Standby, "iesireSpreRecuperare", False):
+				if not IESIRE or not os.path.exists(IESIRE):
+					return False
+				if getattr(_tv, "oprit", False) or os.path.exists(SEMN):
+					ok = scrie(IESIRE, "on", "recuperare")
+					_jurnal("HDMI Recovery: %s" % ("on" if ok else "on nescris"), "hdmi-repornire")
+					return ok
+				_jurnal("HDMI Recovery: iesire pastrata", "hdmi-repornire")
+				return True
 			return ascundeCadrulLaRepornire()
-	except ImportError:
-		pass
-	if _tv is None:
-		return False
-	desenat = getattr(_tv, '_oprire_amanata', None)
-	if desenat is None:
-		return False
-	_tv._oprire_amanata = None
-	return _tv.laOprire(desenatLa=desenat, final=True)
+		if _tv is None:
+			return False
+		desenat = getattr(_tv, '_oprire_amanata', None)
+		if desenat is None:
+			return False
+		_tv._oprire_amanata = None
+		return _tv.laOprire(desenatLa=desenat, final=True)
+	finally:
+		cec = getattr(_tv, "cec", None)
+		if getattr(cec, "aml", None) is not None:
+			try:
+				from Screens.Standby import iesireCeruta
+			except ImportError:
+				iesireCeruta = None
+			cec.incheieAml(iesireCeruta in (2, 3))
 
 
 def trezitDeTemporizator():
-	"""Din RecordTimer.py, inaintea trezirii pentru un temporizator de schimbare a canalului: fara CEC la trezire."""
+	"""From RecordTimer.py, before wake-up for a channel change timer: no CEC at wake-up."""
 	instanta().trezitTemporizator = True
 
 
@@ -4065,14 +4376,14 @@ def stare():
 
 
 def jurnalCec():
-	"""Jurnalul CEC (cele mai vechi intai): [{t, fel, ...}], pentru /api/standby-tv?jurnal=1."""
+	"""CEC log (oldest first): [{t, type, ...}], for /api/standby-tv?log=1."""
 	try:
 		return [dict(x) for x in instanta().cec.jurnalCec]
 	except Exception as e:
 		_jurnal("jurnalul CEC: %r" % (e,), "jurnal-cec")
 		return []
 
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+# Startup durations separate CPU waiting, without private texts or arguments.
 try:
 	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
 except ImportError:

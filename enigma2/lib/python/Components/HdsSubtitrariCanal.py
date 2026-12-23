@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Intarzierea nativa DVB/teletext, memorata pe canal. Filmul si traducerea au ceasurile lor.
+"""Native DVB/teletext delay, memorized per channel. Movie and subtitle have their own clocks.
 
-aplica() este chemat la actualizarea serviciului, inaintea alegerii subtitrarii. Nu porneste subtitrari.
-TV (SUB) si web (/languages) folosesc aceeasi memorie si acelasi setter nativ.
+apply() is called on service update, before subtitle selection. Does not start subtitles. TV (SUB)
+and web (/languages) use the same memory and the same native setter.
 """
 import json
 import os

@@ -2,36 +2,37 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# calitate_imagine_web.py: „Calitatea imaginii” in interfata web (HdsWebControl), perechea ecranului de pe televizor
-# (Meniu > Setări > Video & Display Settings > Calitatea imaginii, Screens/HdsCalitateImagine.py).
+# calitate_imagine_web.py: "Picture quality" in the web interface (HdsWebControl), the pair of the TV screen (Menu
+# > Settings > Video & Display Settings > Picture quality, Screens/HdsCalitateImagine.py).
 #
-# O SINGURA LOGICA: profilurile, reglajele, scrierea in placa, comparatia si iesirea HDR sunt in
-# Components/HdsCalitateImagine.py; aici numai citirea argumentelor, verificarea lor si pagina.
+# SINGLE LOGIC: profiles, adjustments, writing to the board, comparison, and HDR output are in
+# Components/HdsCalitateImagine.py; here only argument reading, verification, and the page.
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/picture-quality              „Reglajele după canal”, profilul de acum, cele 9 profiluri cu reglajele lor
-#                                           (valoarea salvata, eticheta, descrierea, comparatia), iesirea HDR (alegerile
-#                                           primite de televizor, ce e scris acum, intrebarea in curs), textul brut
-#   POST /api/picture-quality-set      profil=<sd_sdr|...>, <reglaj>=0..100 (multiplu de 5), pornit=0|1; cu
-#   incearca=1
-#                                           valorile se vad pe loc fara sa se salveze (numai pentru profilul de acum;
-#                                           revin
-#                                           singure dupa 3 minute fara „Păstrează”); renunta=1 pune inapoi ce e salvat.
-#                                           O singura valoare gresita nu schimba nimic. fereastra=jos|colt: where the TV
-#                                           screen sits (saved at once, used when the TV screen opens next).
-#   POST /api/picture-quality-defaults    profil=<profil>|toate: valorile din fabrica, salvate
-#   POST /api/picture-quality-hdr          iesire=auto|hdr10|hlg|none: canalul porneste din nou si pe televizor apare
-#                                           intrebarea (20 s; fara raspuns revine iesirea de dinainte)
-#   POST /api/picture-quality-compare   reglaj=<cheie>&pornit=0|1: jumatate de ecran cu reglajul, jumatate fara;
-#                                           se opreste singura dupa 60 de secunde
-#   GET  /picture-quality                  pagina
+# Routes (common gateway of HdsJsonResource: local network, then ?token= or the associated browser cookie; what
+# changes something requires, with cookie, POST, same origin, and panel CSRF
+#   header): GET /api/picture-quality "Settings by channel", current profile, those 9 profiles with their settings
+#                                           (saved value, label, description, comparison), HDR output (choices received
+#                                           by the TV, what is currently written, pending question), raw POST text
+#   /api/picture-quality-set profile=<sd_sdr|...>, <setting>=0..100 (multiple of 5), on=0|1; with try=1
+#   values are
+#                                           seen immediately without saving (only for the current profile; they revert
+#                                           automatically
+#                                           after 3 minutes without "Keep"); cancel=1 puts back what is saved. A single
+#                                           wrong value changes nothing. window=bottom|corner: where the TV screen
+#                                           sits (saved at once, used when the TV screen opens next).
+#                                           culoare=standard|discret|imbunatatit: color profile, saved at once. POST
+#   /api/picture-quality-defaults profile=<profile>|all: factory values, saved POST
+#   /api/picture-quality-hdr output=auto|hdr10|hlg|none: the channel restarts and the question appears on the TV
+#                                           (20 s; without an answer, it reverts to the previous
+#   output) POST /api/picture-quality-compare setting=<key>&on=0|1: half screen with the setting, half without;
+#                                           stops automatically after 60
+#   seconds; setting=culoare: the two color profiles by turns, with the name on the TV. GET /picture-quality page
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2 (cateva scrieri scurte in /proc). Fisierul nu importa nimic
-# din enigma2 la incarcare: probele de pe PC dau modulul lor (M), setarile lor si sesiunea lor.
+# THREAD: render_GET / render_POST runs on thread enigma2 (a few short writes in /proc). The file imports nothing
+# from enigma2 on load: PC probes provide their module (M), their settings, and their session.
 
 MAX_TEXT = 40
-CHEI_FIXE = ("profil", "pornit", "incearca", "renunta", "iesire", "reglaj", "fereastra")
+CHEI_FIXE = ("profil", "pornit", "incearca", "renunta", "iesire", "reglaj", "fereastra", "culoare")
 CHEI_REGLAJE = ("luminozitate", "contrast", "saturatie", "nuanta", "claritate", "zgomot", "zgomot_cadru", "blocuri",
 	"contururi", "contrast_adaptiv", "culori")
 CHEI = CHEI_FIXE + CHEI_REGLAJE
@@ -39,7 +40,7 @@ ECRAN_TV = "HdsCalitateImagine"
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -61,7 +62,7 @@ def _config():
 
 
 def stare(M=None):
-	"""Pentru GET /api/picture-quality."""
+	"""For GET /api/picture-quality."""
 	M = _m(M)
 	M.initConfig()
 	c = M.calitate()
@@ -91,6 +92,10 @@ def stare(M=None):
 		"scris_nume": M.numeIesireHdr(c.hdrScris) if c.hdrScris else "", "intrebare": intrebare,
 		"tv": c.tv() if c.hdrOferit() else None}
 	rez["brut"] = (c.driver.citeste() or "") if c.oferit else ""
+	# color profile (Components/HdsProfilCuloare.py); offered only where the driver has contrast curves
+	rez["culoare"] = {"oferit": bool(c.culoareOferita()), "alegere": M.culoareSalvata(),
+		"alegeri": [[v, _t(eticheta)] for v, eticheta in M.PROFILURI_CULOARE], "alternare": c.alternare is not None,
+		"comparatie": bool(c.alternareOferita())}
 	# where the TV screen sits (row "Fereastra" on the TV)
 	rez["fereastra"] = {"alegere": config.hds_calitate.fereastra.value,
 		"alegeri": [[v, _t(eticheta)] for v, eticheta in M.FERESTRE]}
@@ -104,7 +109,7 @@ def _cuMesaj(rez, reusit, mesaj):
 
 
 def _valoare(text):
-	"""0..100, rotunjit la pasul de 5; None pentru orice altceva."""
+	"""0..100, rounded to a step of 5; None for anything else."""
 	try:
 		v = int(text)
 	except (TypeError, ValueError):
@@ -115,7 +120,7 @@ def _valoare(text):
 
 
 def _citeste(argumente, M):
-	"""Argumentele -> (valorile bune, None) sau (None, mesajul de eroare)."""
+	"""Arguments -> (good values, None) or (None, error message)."""
 	v = {}
 	for cheie in ("pornit", "incearca", "renunta"):
 		if cheie in argumente:
@@ -126,6 +131,10 @@ def _citeste(argumente, M):
 		if argumente["fereastra"] not in [x[0] for x in M.FERESTRE]:
 			return None, _t("Acțiune necunoscută.")
 		v["fereastra"] = argumente["fereastra"]
+	if "culoare" in argumente:
+		if argumente["culoare"] not in [x[0] for x in M.PROFILURI_CULOARE]:
+			return None, _t("Acțiune necunoscută.")
+		v["culoare"] = argumente["culoare"]
 	profil = argumente.get("profil")
 	reglaje = dict((k, argumente[k]) for k in CHEI_REGLAJE if k in argumente)
 	if profil is not None and profil not in M.PROFILURI:
@@ -162,13 +171,23 @@ def seteaza(argumente, M=None):
 		M.anuleaza()
 		return _cuMesaj(stare(M), True, _t("Am pus înapoi reglajele păstrate."))
 	if "fereastra" in v:
-		# saved at once, on its own (not part of "Păstrează"); the TV screen uses it the next time it opens
+		# saved at once, on its own (not part of "Keep"); the TV screen uses it the next time it opens
 		config.hds_calitate.fereastra.value = v["fereastra"]
 		config.hds_calitate.fereastra.save()
 		from Components.config import configfile
 		configfile.save()
 		if "pornit" not in v and not v.get("valori") and not v.get("incearca"):
 			return _cuMesaj(stare(M), True, _t("Păstrat. Fereastra stă așa când deschizi ecranul pe televizor."))
+	if "culoare" in v:
+		# saved at once, on its own, like the window
+		if not c.culoareOferita():
+			return _cuMesaj(stare(M), False, _t("Driverul acestui receptor nu are profil de culoare."))
+		M.pastreazaCuloarea(v["culoare"])
+		if "pornit" not in v and not v.get("valori") and not v.get("incearca"):
+			acum = c.profilAcum()
+			if acum is not None and not acum.endswith("_sdr"):
+				return _cuMesaj(stare(M), True, _t("Păstrat. Canalul de acum e HDR și rămâne neschimbat: profilul de culoare se vede pe canalele SDR."))
+			return _cuMesaj(stare(M), True, _t("Păstrat. Se vede și pe televizor."))
 	profil = v.get("profil")
 	if v.get("incearca"):
 		acum = c.profilAcum()
@@ -181,6 +200,8 @@ def seteaza(argumente, M=None):
 			valori.update(v.get("valori") or {})
 		else:
 			valori = M.valoriFabrica(acum.split("_")[0])
+		# settings by channel off = everything as from the factory, the color profile too
+		c.culoareIncercata = None if pornit else M.CULOARE_STANDARD
 		c.incearca(acum, valori, web=True)
 		return _cuMesaj(stare(M), True, _t("Se vede acum pe televizor. Apasă „Păstrează” ca să rămână."))
 	if "pornit" not in v and not v.get("valori"):
@@ -210,8 +231,8 @@ def implicite(argumente, M=None):
 
 
 def _ocupat(sesiune):
-	"""Refuzul pentru o iesire HDR noua: aceleasi conditii ca la Video (standby, cautare, alta intrebare) si ecranul
-	„Calitatea imaginii” deschis pe televizor."""
+	"""Refusal for a new HDR output: same conditions as Video (standby, search, another prompt) and the
+	"Picture quality" screen open on the TV."""
 	try:
 		from . import video_web
 		refuz = video_web.ocupat(sesiune)
@@ -240,7 +261,7 @@ def hdr(argumente, M=None, sesiune=None):
 	return _cuMesaj(stare(M), pornit, mesaj)
 
 
-def comparatie(argumente, M=None):
+def comparatie(argumente, M=None, sesiune=None):
 	"""POST /api/picture-quality-compare."""
 	M = _m(M)
 	M.initConfig()
@@ -250,8 +271,13 @@ def comparatie(argumente, M=None):
 		return _cuMesaj(stare(M), False, _t("„pornit” se alege cu 1 (da) sau 0 (nu)."))
 	if pornit == "0":
 		c.opresteComparatia()
+		c.opresteAlternarea()
 		return _cuMesaj(stare(M), True, _t("Comparația e oprită."))
 	cheie = argumente.get("reglaj")
+	if cheie == "culoare":
+		if not c.pornesteAlternarea(lambda nume: _peTelevizor(nume, sesiune)):
+			return _cuMesaj(stare(M), False, _t("Reglajul acesta nu are comparație pe canalul de acum."))
+		return _cuMesaj(stare(M), True, _t("Pe televizor: Standard și profilul ales, pe rând, cu numele în colț. Se oprește singură."))
 	if cheie not in M.CHEI or not c.comparatieOferita(cheie):
 		return _cuMesaj(stare(M), False, _t("Reglajul acesta nu are comparație pe canalul de acum."))
 	c.pornesteComparatia(cheie, secunde=M.SECUNDE_COMPARATIE)
@@ -259,8 +285,19 @@ def comparatie(argumente, M=None):
 		M.SECUNDE_COMPARATIE)
 
 
+def _peTelevizor(nume, sesiune):
+	"""Name of the color profile seen now, small in the corner of the TV (comparison started from the page)."""
+	if sesiune is None:
+		return
+	try:
+		from Screens.HdsCalitateImagine import arataNume
+		arataNume(sesiune, nume)
+	except Exception as e:
+		print("[HdsWebControl] profilul de culoare pe televizor: %s" % e)
+
+
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token; numai cheile cunoscute."""
+	"""Request arguments as text: {key: text}, no token; only known keys."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -275,8 +312,8 @@ def argumente(request):
 
 
 def rute(baza, resource, M=None, sesiune=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py; sesiune() da
-	sesiunea enigma2 (pentru intrebarea de pe televizor)."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py; session()
+	gives the enigma2 session (for the question on the TV)."""
 	sesiune = sesiune or (lambda: None)
 
 	def _raspunsSigur(self, request, functie):
@@ -286,7 +323,7 @@ def rute(baza, resource, M=None, sesiune=None):
 			return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class StareResource(baza):
-		"""GET /api/picture-quality: numai citire."""
+		"""GET /api/picture-quality: read-only."""
 
 		def render_GET(self, request):
 			return _raspunsSigur(self, request, lambda: stare(M))
@@ -299,7 +336,7 @@ def rute(baza, resource, M=None, sesiune=None):
 			return _raspunsSigur(self, request, lambda: self.functie(argumente(request)))
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class SeteazaResource(_Schimba):
 		def functie(self, a):
@@ -315,10 +352,10 @@ def rute(baza, resource, M=None, sesiune=None):
 
 	class ComparatieResource(_Schimba):
 		def functie(self, a):
-			return comparatie(a, M=M)
+			return comparatie(a, M=M, sesiune=sesiune())
 
 	class PaginaResource(resource.Resource):
-		"""GET /picture-quality: pagina „Calitatea imaginii”."""
+		"""GET /picture-quality: "Picture quality" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -342,7 +379,7 @@ def rute(baza, resource, M=None, sesiune=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /equalizer si /cpu."""
+	"""Same gate as /equalizer and /cpu."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -366,7 +403,7 @@ def pagina(request):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); modulul incarcat singur (probele de pe PC) da „Meniu”."""
+	"""Path from TV to screen (meniu_web.drumHtml); module loaded alone (PC tests) gives "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -375,7 +412,7 @@ def _drumMeniu(id_intrare):
 
 
 def _limba():
-	"""Limba receptorului pentru lang (de ex. „de” din „de_DE”); „ro” fara limba citibila (probele de pe PC)."""
+	"""Receiver language for lang (e.g., "de" from "de_DE"); "ro" without readable language (PC tests)."""
 	try:
 		from Components.Language import language
 		cod = (language.getLanguage() or "").split("_")[0].lower()
@@ -387,11 +424,11 @@ def _limba():
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
-# etichetele fixe ale paginii: __T_<CHEIE>__ in PAGINA, traduse si scapate pentru HTML
+# fixed page labels: __T_<KEY>__ in PAGE, translated and escaped for HTML
 ETICHETE = {
 	"CALIBRATION": N_("Test image"),
 	"TITLU": N_("Calitatea imaginii"),
@@ -408,16 +445,19 @@ ETICHETE = {
 	"HDR": N_("Ieșire HDR"),
 	"NOTA_HDR": N_("Automat: canalele HDR ies în HDR, celelalte în SDR. Mereu HDR10 sau HLG: și meniurile și canalele SDR ies în HDR, fără clipire la schimbarea canalului. Canalul pornește din nou și pe televizor apare o întrebare: fără răspuns în 20 de secunde revine ieșirea de dinainte."),
 	"INCEARCA_HDR": N_("Încearcă pe televizor"),
+	"CULOARE": N_("Profil de culoare"),
+	"NOTA_CULOARE": N_("Culori mai vii și contrast mai bun, cu aspect natural. Standard = reglajul din fabrică al receptorului."),
+	"COMPARATIE": N_("Comparație"),
 	"FEREASTRA": N_("Fereastra"),
 	"NOTA_FEREASTRA": N_("Unde stă fereastra pe televizor: jos, pe toată lățimea, sau mică, sus în stânga, ca să vezi mai mult din imagine."),
 	"BRUT": N_("Text brut"),
 	"NOTA_BRUT": N_("Ce arată acum blocul de calitate al plăcii (/proc/msp/pq)."),
 }
 
-# nota de la sfarsit: %s e drumul din meniul televizorului (HTML facut de meniu_web.drumHtml)
+# end note: %s is the path from the TV menu (HTML made by meniu_web.drumHtml)
 NOTA_JOS = N_("Aceleași reglaje sunt pe televizor, în %s. Luminozitatea, contrastul, saturația și nuanța schimbă și meniurile. Ce se vede cu adevărat se judecă pe televizor: capturile de ecran nu arată prelucrarea plăcii.")
 
-# textele scriptului, traduse pe receptor si date paginii ca JSON (TXT); %s se inlocuieste in ordine (fmt)
+# script texts, translated on the receiver and given to the page as JSON (TXT); %s is replaced in order (fmt)
 TEXTE_JS = {
 	"neasteptat": N_("Receptorul a răspuns neașteptat (HTTP %s)."),
 	"necitit": N_("Receptorul nu a putut citi reglajele."),
@@ -440,13 +480,13 @@ TEXTE_JS = {
 
 
 def _json(obiect):
-	"""JSON pentru interiorul lui <script>: fara „</” (nu poate inchide scriptul)."""
+	"""JSON for inside <script>: no "</" (cannot close the script)."""
 	import json
 	return json.dumps(obiect, ensure_ascii=False).replace("</", "<\\/")
 
 
 def pagina_text(stil, config_pagina):
-	"""Pagina cu etichetele traduse si scapate pentru HTML (quote=True: unele pot sta in atribute)."""
+	"""Page with labels translated and escaped for HTML (quote=True: some can stay in attributes)."""
 	import html
 	text = _traducePagina(PAGINA)
 	for cheie, eticheta in ETICHETE.items():
@@ -512,6 +552,15 @@ PAGINA = """<!DOCTYPE html>
       <label class="comutator"><input type="checkbox" id="pornit"> __T_PORNIT__</label>
     </div>
     <p class="nota" id="nota_pornit">__T_NOTA_PORNIT__</p>
+    <div id="rand_culoare" class="ascuns">
+      <div class="rand">
+        <label for="culoare">__T_CULOARE__</label>
+        <select id="culoare"></select>
+        <button type="button" id="culoare_comparatie">__T_COMPARATIE__</button>
+      </div>
+      <p class="nota">__T_NOTA_CULOARE__</p>
+      <p class="mesaj" id="mesaj_culoare"></p>
+    </div>
     <div class="rand" id="rand_profil">
       <label for="profil">__T_PROFIL__</label>
       <select id="profil"></select>
@@ -609,6 +658,7 @@ function arataReglaje(d){
 function arataStinse(){
   var p = $("pornit").checked;
   ["rand_profil", "lista", "implicite", "implicite_toate"].forEach(function(id){ $(id).classList.toggle("ascuns", !p); });
+  arataCuloarea();
   var acum = D && D.acum ? D.acum.profil : null;
   $("nota_profil").textContent = !p ? "" : (!acum ? TXT.fara_imagine :
     (PROFIL !== acum ? fmt(TXT.alt_profil, (profilDate(PROFIL) || {}).nume) : TXT.pe_loc));
@@ -630,6 +680,7 @@ function arataStarea(d){
   $("incearca_hdr").disabled = !!h.intrebare;
   (d.profiluri || []).forEach(function(p){ p.reglaje.forEach(function(r){ var b = $("c_" + r.cheie); if(b){ b.classList.toggle("ales", d.comparatie === r.cheie); } }); });
   $("text_brut").textContent = d.brut || "";
+  arataCuloarea();
   var f = d.fereastra, sf = $("fereastra");
   $("card_fereastra").classList.toggle("ascuns", !f);
   if(f){
@@ -639,6 +690,18 @@ function arataStarea(d){
     }
     if(document.activeElement !== sf){ sf.value = f.alegere; }
   }
+}
+function arataCuloarea(){
+  var k = D && D.culoare, sc = $("culoare");
+  $("rand_culoare").classList.toggle("ascuns", !k || !k.oferit || !$("pornit").checked);
+  if(!k){ return; }
+  if(sc.getAttribute("data-alegeri") !== JSON.stringify(k.alegeri)){
+    sc.textContent = ""; sc.setAttribute("data-alegeri", JSON.stringify(k.alegeri));
+    k.alegeri.forEach(function(a){ var o = document.createElement("option"); o.value = a[0]; o.textContent = a[1]; sc.appendChild(o); });
+  }
+  if(document.activeElement !== sc){ sc.value = k.alegere; }
+  $("culoare_comparatie").disabled = !k.comparatie;
+  $("culoare_comparatie").classList.toggle("ales", !!k.alternare);
 }
 function valori(){
   var q = {profil: PROFIL, pornit: $("pornit").checked ? "1" : "0"}, p = profilDate(PROFIL);
@@ -678,6 +741,13 @@ $("pornit").addEventListener("change", schimbare);
 $("fereastra").addEventListener("change", function(){
   trimite("/api/picture-quality-set", {fereastra: $("fereastra").value}).then(function(d){ mesaj("mesaj_fereastra", d.message, !d.result); });
 });
+$("culoare").addEventListener("change", function(){
+  trimite("/api/picture-quality-set", {culoare: $("culoare").value}).then(function(d){ mesaj("mesaj_culoare", d.message, !d.result); });
+});
+$("culoare_comparatie").addEventListener("click", function(){
+  var porneste = !(D.culoare && D.culoare.alternare);
+  trimite("/api/picture-quality-compare", {reglaj: "culoare", pornit: porneste ? "1" : "0"}).then(function(d){ mesaj("mesaj_culoare", d.message, !d.result); });
+});
 $("profil").addEventListener("change", function(){
   if(SCHIMBAT){ trimite("/api/picture-quality-set", {renunta: "1"}); }
   PROFIL = $("profil").value; construiesteLista(); SCHIMBAT = false; $("nepastrat").textContent = ""; arataStinse();
@@ -709,9 +779,9 @@ setInterval(function(){ if(!document.hidden){ citeste(false); } }, 2000);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 TEXTE_PAGINA = {
 	"html": (
 	),
@@ -722,10 +792,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

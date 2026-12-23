@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .Screen import Screen
 from Components.ActionMap import ActionMap
 from Components.Button import Button
@@ -78,10 +78,22 @@ class EventViewBase:
 		self.hdsTradus = False
 		self["hdsTraducereActions"] = ActionMap(["EventViewActions"], {"cancel": self.hdsInfo}, -1)
 		self["hdsTimerActions"] = ActionMap(["MenuActions"], {"menu": self.timerEdit})
-		# Despre film (Screens/HdsDespreFilm.py): TEXT in toate ecranele de informatii, albastru unde e liber
+		# About the movie (Screens/HdsDespreFilm.py): TEXT in all info screens, blue where free.
 		self["hdsDespreFilmActions"] = ActionMap(["InfobarTeletextActions"], {"startTeletext": self.hdsDespreFilm}, -1)
 		self.onShown.append(self.onCreate)
 		self.onClose.append(self.hdsLaInchidere)
+
+	def __getattr__(self, name):
+		# A plugin may register callbacks under obfuscated function names
+		# while its replacement constructor still uses the module names.
+		if name in ("__onShow", "do_translate", "setLanguage", "showEvent"):
+			from types import FunctionType
+			init = EventViewBase.__init__
+			if isinstance(init, FunctionType) and init.__globals__ is not globals():
+				callback = init.__globals__.get(name)
+				if isinstance(callback, FunctionType) and callback.__globals__ is init.__globals__:
+					return callback.__get__(self, type(self))
+		raise AttributeError("%r object has no attribute %r" % (type(self).__name__, name))
 
 	def hdsInfo(self):
 		if _E is not None and self.hdsTradus and not _E.esteOriginal():
@@ -276,6 +288,9 @@ class EventViewBase:
 			refstr = str(self.currentService)
 			if id is not None:
 				self.similarEPGCB(id, refstr)
+
+# Plugins patch EventView.setEvent on the class shared by both detail screens.
+EventView = EventViewBase
 
 class EventViewSimple(Screen, EventViewBase):
 	def __init__(self, session, Event, Ref, callback=None, similarEPGCB=None):

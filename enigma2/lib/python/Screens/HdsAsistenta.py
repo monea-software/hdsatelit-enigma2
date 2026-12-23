@@ -2,46 +2,46 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsAsistenta.py: ecranele "Asistență de la distanță" pe receptor, pentru oricine: Meniu > Setari > Asistenta de la
-# distanta (data/menu.xml). Logica e in Components/HdsAsistenta.py; aceleasi stari, aceleasi texte si acelasi jurnal
-# in interfata web (/assistance).
+# HdsAsistenta.py: "Remote Assistance" screens on the receiver, for anyone: Menu > Settings > Remote Assistance
+# (data/menu.xml). Logic is in Components/HdsAsistenta.py; same states, same texts, and same log in the
+# web interface (/assistance).
 #
-# Un clic, fara pasi in plus:
-# - HdsAsistentaAlege: pagina de pornire. Randul "Cât timp" (Stanga/Dreapta: cele cinci durate din A.DURATE_MIN, 2 ore
-#   alese la deschidere sau durata aleasa in pagina web), randul scurt (A.TEXT_SCURT) si Verde "Start"; INFO deschide
-#   HdsAsistentaTermeni, fereastra derulanta cu textul intreg, A.textTermeni, unde Verde "Start" porneste si el. OK face
-#   ce face Start (randul 170, olo, forum 1013), deci un singur pas. Start porneste pe loc asistenta completa (nivelul B),
-#   fara nicio intrebare, cu durata de pe rand si nevoia "Nimic anume".
-# - HdsAsistenta: intrarea din meniu. Cat asistenta e oprita deschide pe loc pagina de pornire (la prima executie,
-#   onFirstExecBegin: un ecran modal se deschide numai cand cel de dedesubt ruleaza); iesirea de pe pagina fara Start
-#   inchide si intrarea. Cat e pornita arata numai pana cand e pornita (A.textPana) si, dedesubt, jurnalul (fiecare
-#   cerere a echipei, cum promit termenii), cu Rosu "Oprește" (o intrebare scurta, "Nu" ales, Semn.intreabaOprirea: dupa
-#   Start Rosu sta in locul lui "Înapoi" de pe pagina de pornire; RCF 15.11.2026) si Verde "Schimbă durata" (lista celor
-#   cinci durate, Semn.alegeDurata: OK o schimba pe loc, socotita de acum, fara s-o opreasca). Codul sesiunii nu se
-#   arata nicaieri: el ramane intern, intre receptor, server si echipa. Deschis la o cerere din pagina web (un browser
-#   fara cod, vezi Screens/HdsAsistentaSemn.cerereWeb), deschide aceeasi pagina de pornire, cu durata aleasa acolo. Cat
-#   ecranele asistentei sunt deschise, banda de semn de sus (Screens/HdsAsistentaSemn.py) se ascunde: ecranul arata el
-#   starea si pana cand e pornita.
-#   Cat e pornita, sub antet stau doua randuri fixe (nu se deruleaza cu jurnalul): randul de stare (ce face echipa, ca
-#   pe banda de sus; conectata si fara lucru: TEXT_ECHIPA_VINE) si randul EXIT (TEXT_FOLOSESTI: omul poate folosi
-#   receptorul, asistenta ramane pornita, de unde revine aici); in legenda, langa Rosu "Oprește", "EXIT: la televizor".
-#   EXIT inchide ecranul cu True cat asistenta merge: Menu.menuClosed inchide atunci si meniurile de dedesubt, deci omul
-#   ajunge direct la imaginea canalului. Jurnalul se deruleaza singur la ultimul rand cand vine unul nou, cat omul e la
-#   capatul lui; daca a urcat cu Sus ca sa citeasca, ramane acolo pana coboara iar la capat.
-#   Cand echipa a trimis concluzii (op "concluzii"), Galben "Ultimele concluzii" le deschide din nou. Cat exista copia
-#   setarilor facuta cand a intrat echipa (A.stareCopie, si dupa oprire), ziua si ora ei sunt pe primul rand al
-#   textului si Albastru "Pune înapoi cum era" o pune la loc: o intrebare (Nu ales), apoi repornirea interfetei
-#   (Screens/HdsAsistentaSemn.puneInapoi: intrebarea nu sta aici, unde Start porneste fara nicio intrebare); sesiunea
-#   nu se opreste. Atunci ajutorul din dreapta jos ramane gol (ar acoperi legenda Albastra).
-# - HdsAsistentaConcluzii: fereastra "Ce am găsit și ce am făcut" (concluziile echipei si multumirile), modala, pana la
-#   OK; o deschide Screens/HdsAsistentaSemn.Controler cand sosesc concluziile si o data la sfarsitul sesiunii.
-# Albastru "Pune înapoi cum era" e si pe pagina de pornire (HdsAsistentaAlege), cu ziua si ora copiei sub text: dupa
-# oprire, intrarea din meniu deschide direct pagina de pornire.
+# One click, no extra steps:
+# - HdsAsistentaAlege: home page. "How long" row (Left/Right: the five durations from A.DURATE_MIN, 2 hours chosen at
+#   opening or duration chosen on web page), short row (A.TEXT_SCURT) and Green "Start"; INFO opens HdsAsistentaTermeni,
+#   scrolling window with full text, A.textTermeni, where Green "Start" also starts it. OK does what Start does (row
+#   170, olo, forum 1013), so a single step. Start immediately launches full assistance (level B), without any questions,
+#   with the duration from the row and "Nothing specific" need.
+# - HdsAsistenta: menu entry. While assistance is off it opens the home page immediately (at first execution,
+#   onFirstExecBegin: a modal screen opens only when the one underneath is running); exiting the page without Start closes
+#   the entry. While it is on it shows only until when it is on (A.textPana) and, underneath, the log (every team request,
+#   as terms promise), with Red "Stop" (a short question, "No" chosen, Sign.intreabaOprirea: after Start Red stays in place
+#   of "Back" from the home page; RCF 15.11.2026) and Green "Change duration" (list of the five durations, Sign.alegeDurata:
+#   OK changes it on the spot, calculated from now, without stopping it). Session code is not shown anywhere: it remains
+#   internal, between receiver, server and team. Opened at a request from the web page (a browser without code, see
+#   Screens/HdsAsistentaSemn.cerereWeb), it opens the same home page, with the duration chosen there. While assistance screens
+#   are open, the top sign bar (Screens/HdsAsistentaSemn.py) is hidden: the screen itself shows the status and until when
+#   it is on. While it is on, under
+#   the header there are two fixed rows (they don't scroll with the log): status row (what the team is doing, like on the
+#   top bar; connected and idle: TEXT_ECHIPA_VINE) and EXIT row (TEXT_FOLOSESTI: the user can use the receiver,
+#   assistance remains on, from where they return here); in the legend, next to Red "Stop", "EXIT: to TV". EXIT closes the
+#   screen with True while assistance is running: Menu.menuClosed then also closes the menus underneath, so the user reaches
+#   the channel image directly. The log scrolls itself to the last row when a new one comes, while the user is at the end
+#   of it; if they went up with Up to read, they stay there until they go back down to the end.
+#   When the team has sent conclusions (op "conclusions"), Yellow "Latest conclusions" opens them again. As long as the
+#   settings copy made when the team entered exists (A.stareCopie, and after stopping), its day and time are on the
+#   first row of the text and Blue "Restore previous" puts it back: a question (No chosen), then interface restart
+#   (Screens/HdsAsistentaSemn.puneInapoi: the question is not here, where Start starts without any question); the session does
+#   not stop. Then the help at the bottom right remains empty (it would cover the Blue legend).
+# - HdsAsistentaConcluzii: "What I found and what I did" window (team conclusions and thanks), modal, until OK; opened by
+#   Screens/HdsAsistentaSemn.Controller when conclusions arrive and once at the end of the session. Blue "Restore
+# previous state" is also on the home page (HdsAsistentaAlege), with the date and time of the backup below the text:
+# after shutdown, the menu entry opens the home page directly.
 #
-# Skinul: ecranele sunt in skinul HDSatelit (HDSatelit/skin.xml, cadrul HdsCadru1776); skinul de aici e rezerva pentru
-# alt skin ales, cu aceeasi geometrie (CORP_*); in skin.xml formele se numesc HdsAjutorDistanta (si fereastra
-# termenilor si a concluziilor) si HdsAjutorDistantaAlege (skinName). Tastele lui HdsAsistenta sunt StaticText (liniuta si textul se
-# ascund cand textul e gol): in skin.xml legenda lor o arata cadrul, in skinul de rezerva LEGENDA_ASISTENTA.
+# Skin: screens are in skin HDSatelit (HDSatelit/skin.xml, frame HdsCadru1776); the skin here is a fallback for another
+# chosen skin with the same geometry (CORP_*); in skin.xml the forms are called HdsAjutorDistanta (and the terms
+# and conclusions window) and HdsAjutorDistantaAlege (skinName). HdsAsistenta keys are StaticText (the dash and text hide when the
+# text is empty): in skin.xml their legend is shown by the frame, in the fallback skin LEGENDA_ASISTENTA.
 
 import re
 
@@ -60,31 +60,31 @@ from Screens import HdsAsistentaSemn as Semn
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_): textul se traduce la folosire."""
+	"""Marker for xgettext (--keyword=N_): text is translated at use."""
 	return text
 
 
-# sub randul "Cât timp": Stanga/Dreapta alege durata; OK porneste (ca Verde), INFO deschide termenii (pe receptor nu
-# exista legatura de apasat ca in web)
+# under "How long" row: Left/Right chooses duration; OK starts (like Green), INFO opens terms (on the receiver there
+# is no link to click like in web)
 TEXT_ALEGE_DURATA = N_("Stânga/Dreapta: alegi cât timp e pornită.")
 TEXT_OK_TERMENI = N_("OK sau VERDE: pornește asistența. INFO: termenii și condițiile.")
-# Verde pe ecranul asistentei pornite: lista celor cinci durate (Semn.alegeDurata)
+# Green on the started assistance screen: list of the five durations (Sign.alegeDurata)
 TEXT_SCHIMBA_DURATA = N_("Schimbă durata")
-# cat cererea asteapta echipa: omul poate iesi de pe ecran si se uita mai departe (banda de sus si anuntul de la
-# conectare ii spun ce se intampla)
+# while the request is waiting for the team: the user can exit the screen and watch further (top bar and connection
+# announcement tell them what is happening)
 TEXT_ASTEPTARE = N_("Te anunțăm când intrăm. Poți folosi receptorul între timp.")
-# cererea ramane valabila cat a ales omul; daca echipa nu intra imediat, omul n-o opreste prea devreme
+# the request remains valid as long as the user chose; if the team doesn't enter immediately, the user doesn't stop it too early
 TEXT_NU_OPRI = N_("Dacă nu intrăm imediat, las-o pornită măcar 30 de minute: poate ajutăm pe altcineva chiar acum.")
-# randul fix de sub antet, cat asistenta merge, in orice stare: omul afla ca poate folosi receptorul fara s-o opreasca si
-# cum revine aici; %s = calea din meniu (A.drumMeniu, numele ca in limba receptorului)
+# fixed row under header, while assistance is running, in any state: the user learns they can use the receiver without stopping
+# it and how to return here; %s = menu path (A.drumMeniu, name as in receiver language)
 TEXT_FOLOSESTI = N_("Apasă EXIT și folosești receptorul ca de obicei; asistența rămâne pornită. Revii aici din %s.")
-# legenda lui EXIT, langa Rosu "Oprește", cat asistenta merge
+# EXIT legend, next to Red "Stop", while assistance is running
 TEXT_TASTA_IESIRE = N_("EXIT: Înapoi")
-# randul de stare cat e conectata si echipa nu lucreaza acum: A.TEXT_CONECTAT fara partea cu EXIT, pe care o spune
-# randul fix TEXT_FOLOSESTI chiar dedesubt (aceeasi fraza scurta si in pagina web)
+# status row while connected and team is not working now: A.TEXT_CONECTAT without the EXIT part, which the fixed
+# row TEXT_FOLOSESTI says right underneath (same short phrase as on the web page)
 TEXT_ECHIPA_VINE = N_("Echipa se uită imediat ce poate.")
 
-# culorile skinului HDSatelit (rolurile din skin.xml), scrise ca valori pentru skinul de rezerva
+# HDSatelit skin colors (roles from skin.xml), written as values for the backup skin
 CULORI_SKIN = {
 	"hdsPanelDialog": "#10162A",
 	"hdsCell": "#282D3F",
@@ -100,9 +100,9 @@ CULORI_SKIN = {
 	"key_blue": "#3D7BE0",
 }
 
-# corpul ecranului, acelasi in skin.xml (in cadrul HdsCadru1776) si in skinul de rezerva: starea sus, cele doua randuri
-# fixe (numai pe ecranul asistentei, conditional: forma e si a termenilor si a concluziilor; cand nu incap, deruleaza in
-# sus si inapoi), textul (jurnalul sau termenii) si ajutorul din dreapta jos
+# screen body, same in skin.xml (in HdsCadru1776 frame) and in backup skin: status up, the two fixed rows (only
+# on assistance screen, conditional: the form is also for terms and conclusions; when they don't fit, they
+# scroll up and back), text (log or terms) and help at bottom right
 CORP_ASISTENTA = """
 		<widget source="antet" render="Label" position="32,104" size="1712,56" font="HdsBold;32" foregroundColor="hdsAmber" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="2" />
 		<widget source="rand_stare" render="RunningText" options="movetype=swimming,direction=top,wrap=1,startdelay=3000,steptime=60" conditional="rand_stare" position="32,164" size="1712,40" font="HdsBold;28" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" valign="center" zPosition="2" />
@@ -110,8 +110,8 @@ CORP_ASISTENTA = """
 		<widget name="text" position="32,288" size="1712,624" font="HdsRegular;26" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" zPosition="2" />
 		<widget source="ajutor" render="Label" position="904,936" size="840,48" font="HdsCond;26" foregroundColor="hdsLabel" backgroundColor="hdsPanelDialog" transparent="1" halign="right" valign="center" noWrap="1" zPosition="1" />"""
 
-# legenda celor doua taste (se ascunde cand tasta n-are text), numai in skinul de rezerva: in skin.xml o arata cadrul
-# HdsCadru1776 (si pentru tastele StaticText), iar o a doua legenda ar iesi peste ea in tema Pro
+# legend of the two keys (hides when key has no text), only in backup skin: in skin.xml the HdsCadru1776 frame shows
+# it (and for StaticText keys), and a second legend would come out over it in the Pro theme
 LEGENDA_ASISTENTA = """
 		<widget source="key_red" render="FixedLabel" conditional="key_red" objectTypes="key_red,StaticText" position="32,944" size="6,32" backgroundColor="key_red" zPosition="1">
 			<convert type="ConditionalShowHide" />
@@ -122,25 +122,25 @@ LEGENDA_ASISTENTA = """
 		</widget>
 		<widget source="key_green" render="Label" conditional="key_green" objectTypes="key_green,StaticText" position="476,936" size="404,48" font="HdsCond;28" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="1" />"""
 
-# a treia tasta (Galben "Ultimele concluzii"), numai pe ecranul asistentei, in skinul de rezerva; ajutorul din dreapta
-# jos e aliniat la dreapta, deci incape langa ea
+# fourth key (Yellow "Latest conclusions"), only on assistance screen, in backup skin; help at bottom right is
+# aligned to the right, so it fits next to it
 LEGENDA_GALBEN = """
 		<widget source="key_yellow" render="FixedLabel" conditional="key_yellow" objectTypes="key_yellow,StaticText" position="888,944" size="6,32" backgroundColor="hdsAmber" zPosition="1">
 			<convert type="ConditionalShowHide" />
 		</widget>
 		<widget source="key_yellow" render="Label" conditional="key_yellow" objectTypes="key_yellow,StaticText" position="904,936" size="404,48" font="HdsCond;28" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="1" />"""
 
-# a patra tasta (Albastru "Pune înapoi cum era") pe ecranul asistentei, in skinul de rezerva (pagina de pornire o are
-# in LEGENDA_ALEGE); cat se vede, ajutorul din dreapta jos ramane gol
+# fourth key (Blue "Restore previous") on assistance screen, in backup skin (home page has it in LEGENDA_ALEGE);
+# while it is visible, the help at bottom right remains empty
 LEGENDA_ALBASTRU = """
 		<widget source="key_blue" render="FixedLabel" conditional="key_blue" objectTypes="key_blue,StaticText" position="1316,944" size="6,32" backgroundColor="key_blue" zPosition="1">
 			<convert type="ConditionalShowHide" />
 		</widget>
 		<widget source="key_blue" render="Label" conditional="key_blue" objectTypes="key_blue,StaticText" position="1332,936" size="404,48" font="HdsCond;28" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="1" />"""
 
-# EXIT langa Rosu "Oprește", in restul slotului rosu (toate patru culorile pot fi pline deodata; "Oprește" are cel mult
-# 142 px in HdsCond 28 si 163 px in Regular 28, in toate limbile): liniuta gri si textul, ascunse cand textul e gol;
-# acelasi bloc in forma din skin.xml (acolo cadrul nu-l are, nu e o tasta de culoare). Cand nu incape, deruleaza.
+# EXIT next to Red "Stop", in the rest of the red slot (all four colors can be full at once; "Stop" has at most 142 px in
+# HdsCond 28 and 163 px in Regular 28, in all languages): gray dash and text, hidden when text is empty; same block in
+# the form from skin.xml (there the frame doesn't have it, it's not a color key). When it doesn't fit, it scrolls.
 LEGENDA_IESIRE = """
 		<widget source="tasta_iesire" render="FixedLabel" conditional="tasta_iesire" position="226,944" size="6,32" backgroundColor="hdsLabel" zPosition="1">
 			<convert type="ConditionalShowHide" />
@@ -154,10 +154,10 @@ CORP_ALEGE = """
 
 
 def _rezerva(nume, titlu, corp, legenda=""):
-	"""Skinul de rezerva (alt skin decat HDSatelit): acelasi corp, culorile ca valori, fonturile Regular/Bold."""
+	"""Backup skin (skin other than HDSatelit): same body, colors as values, Regular/Bold fonts."""
 	corp = re.sub(r'font="Hds(Bold|Regular|Cond);', lambda m: 'font="%s;' % ("Bold" if m.group(1) == "Bold" else
 		"Regular"), corp)
-	# numai valorile culorilor (source="key_red" ramane numele sursei)
+	# only color values (source="key_red" remains the source name)
 	corp = re.sub(r'((?:background|foreground)Color(?:Selected)?)="([A-Za-z_0-9]+)"', lambda m: '%s="%s"' % (
 		m.group(1), CULORI_SKIN.get(m.group(2), m.group(2))), corp)
 	return """
@@ -191,7 +191,7 @@ def _activa(s):
 
 
 def _drumMeniu():
-	"""Calea spre ecranul asistentei, in limba receptorului (A.drumMeniu: numele ca in meniu)."""
+	"""Path to assistance screen, in receiver language (A.drumMeniu: name as in menu)."""
 	try:
 		return A.drumMeniu()
 	except Exception:
@@ -204,20 +204,20 @@ class HdsAsistenta(Screen):
 
 	def __init__(self, session, din_web=None, nevoie="", detalii=""):
 		Screen.__init__(self, session)
-		# numele formei din skinul HDSatelit (skin.xml nu poate avea numele clasei: verificarea cuvintelor skinului)
+		# form name in HDSatelit skin (skin.xml cannot have the class name: skin word verification)
 		self.skinName = "HdsAjutorDistanta"
 		self.setTitle(_("Asistență de la distanță"))
-		# din_web: deschis la o cerere din pagina web (orice valoare in afara de None): durata aleasa acolo (minute) vine
-		# pe randul "Cât timp" al paginii de pornire (alta valoare: 2 ore); nevoia venita de acolo nu mai conteaza
+		# din_web: opened at a request from the web page (any value other than None): duration chosen there (minutes) comes on
+		# the "How long" row of the home page (other value: 2 hours); the need that came from there no longer matters
 		self.din_web = din_web is not None
 		try:
 			self.durata_web = int(din_web) if din_web is not None and int(din_web) in A.DURATE_MIN else None
 		except (TypeError, ValueError):
 			self.durata_web = None
 		self["antet"] = StaticText("")
-		# codul sesiunii nu se arata omului; "cod" ramane gol, pentru o tema mai veche care inca are randul lui
+		# session code is not shown to the user; "code" remains empty, for an older theme that still has its row
 		self["cod"] = StaticText("")
-		# cele doua randuri fixe de sub antet (randul de stare si randul EXIT) si legenda lui EXIT, cat asistenta merge
+		# the two fixed rows under the header (status row and EXIT row) and EXIT legend, while assistance is running
 		self["rand_stare"] = StaticText("")
 		self["rand_iesire"] = StaticText("")
 		self["tasta_iesire"] = StaticText("")
@@ -235,10 +235,10 @@ class HdsAsistenta(Screen):
 			"yellow": self._galben,
 			"blue": self._albastru,
 		}
-		# jurnalul urmeaza ultimul rand cat omul e la capatul lui (la deschidere: da); Sus il opreste, Jos pana la capat il
-		# reporneste
+		# log follows the last row while the user is at the end of it (at opening: yes); Up stops it, Down to the end
+		# restarts it
 		self._laCapat = True
-		# toate actiunile hartii de directii legate (fara "unknown action" in jurnal); Sus/Jos deruleaza textul
+		# all linked direction map actions (no "unknown action" in log); Up/Down scrolls text
 		for d, f in (("up", self._sus), ("down", self._jos), ("left", _nimic), ("right", _nimic)):
 			actiuni[d] = f
 			actiuni[d + "Repeated"] = f
@@ -251,19 +251,21 @@ class HdsAsistenta(Screen):
 		self.onClose.append(lambda: A.scoateObservator(self.reface))
 		A.adaugaObservator(self.reface)
 		self.onLayoutFinish.append(self._porneste)
-		# pagina de pornire se deschide la prima executie (nu la onLayoutFinish: atunci ecranul inca nu ruleaza si
-		# enigma2 refuza deschiderea unui ecran modal peste el)
+		# home page opens at first execution (not at onLayoutFinish: then the screen is not yet running and
+		# enigma2 refuses to open a modal screen over it)
 		self.onFirstExecBegin.append(self._laIntrare)
 
 	def _porneste(self):
 		self.ceas.start(1000, False)
-		# asezarea (applySkin) a pus textul din nou, de sus: reface il pune iar si coboara la ultimul rand
+		# layout (applySkin) put the text again, from the top: rebuild puts it again and goes down to the last row
 		self._text = None
 		self.reface()
 
 	def _laIntrare(self):
 		s = A.stare()
-		if s.get("disponibil") and not _activa(s):
+		# After "Finished", OK must not accidentally start a new session. Green
+		# continues to open the Start page, same for an explicit request from web.
+		if s.get("disponibil") and not _activa(s) and (self.din_web or not s.get("incheiere")):
 			self._deschidePagina(inchide_la_iesire=True)
 
 	def _deschidePagina(self, inchide_la_iesire=False):
@@ -276,15 +278,15 @@ class HdsAsistenta(Screen):
 	def _dupaPagina(self, pornita, inchide_la_iesire):
 		self.din_web = False
 		if pornita:
-			# dupa Start ecranul ramane deschis: arata pana cand e pornita
+			# after Start the screen remains open: it shows until when it is on
 			self.reface()
 		elif inchide_la_iesire and not _activa(A.stare()):
-			# iesirea de pe pagina de pornire fara Start: omul n-a vrut asistenta, nu ramane un ecran gol
+			# exiting the home page without Start: the user didn't want assistance, an empty screen doesn't remain
 			self.close()
 
 	def _puneText(self, text):
-		# ScrollLabel se intoarce sus la fiecare setText: textul se pune numai cand se schimba, apoi ultimul rand jos (omul
-		# era la capat) sau locul unde citea omul
+		# ScrollLabel returns to the top at every setText: text is put only when it changes, then last row down (user was at the end)
+		# or the place where the user was reading
 		if text == self._text:
 			return
 		g = self._geometrie()
@@ -297,9 +299,9 @@ class HdsAsistenta(Screen):
 		self["text"].setPos(g[1] if self._laCapat else min(vechi, g[1]))
 
 	def _geometrie(self):
-		"""(pozitia, capatul, pagina) textului derulant in puncte; capatul = pozitia cu ultimul rand jos in caseta, pe rand
-		intreg (goBottom din ScrollLabel merge pe pagini intregi si poate lasa sus un singur rand pe o pagina goala).
-		None cand textul incape intr-o pagina sau caseta nu e inca asezata."""
+		"""(position, end, page) of scrolling text in points; end = position with last row down in the box, on full
+		row (goBottom from ScrollLabel goes on full pages and can leave one single row at the top on an empty
+		page). None when text fits in a page or box is not yet laid out."""
 		t = self["text"]
 		eticheta = getattr(t, "long_text", None)
 		pagina = getattr(t, "pageHeight", 0) or 0
@@ -331,14 +333,15 @@ class HdsAsistenta(Screen):
 			self["text"].setPos(min(g[1], g[0] + g[2]))
 		self._laCapat = self._laCapatAcum()
 
-	def _randuriFixe(self, s=None):
-		"""Randul de stare si randul EXIT de sub antet, si legenda lui EXIT: pline cat asistenta merge (s), goale altfel."""
-		if s is None:
-			for nume in ("rand_stare", "rand_iesire", "tasta_iesire"):
+	def _randuriFixe(self, s):
+		"""After "Finished" only the EXIT legend remains, without the active session message."""
+		if not s.get("disponibil") or not _activa(s):
+			for nume in ("rand_stare", "rand_iesire"):
 				self[nume].setText("")
+			self["tasta_iesire"].setText(_(TEXT_TASTA_IESIRE) if s.get("disponibil") and s.get("incheiere") else "")
 			return
-		# A.textConectat: ce face echipa ("lucrează acum" / "a terminat...") sau, conectata si fara lucru, TEXT_CONECTAT,
-		# aici scurtat la TEXT_ECHIPA_VINE (EXIT il spune randul de dedesubt); in asteptare gol (textele ei sunt in jurnal)
+		# A.textConectat: what the team is doing ("working now" / "finished...") or, connected and idle, TEXT_CONECTAT, here
+		# shortened to TEXT_ECHIPA_VINE (EXIT says it in the row underneath); in waiting empty (its texts are in the log)
 		rand = s.get("rand_conectat") or ""
 		if rand and not s.get("activitate"):
 			rand = _(TEXT_ECHIPA_VINE)
@@ -346,7 +349,7 @@ class HdsAsistenta(Screen):
 		try:
 			iesire = _(TEXT_FOLOSESTI) % _drumMeniu()
 		except (TypeError, ValueError):
-			# o traducere fara %s (sau cu doua) nu strica ecranul: fraza romaneasca
+			# a translation without %s (or with two) doesn't break the screen: Romanian phrase
 			iesire = TEXT_FOLOSESTI % _drumMeniu()
 		self["rand_iesire"].setText(iesire)
 		self["tasta_iesire"].setText(_(TEXT_TASTA_IESIRE))
@@ -354,14 +357,14 @@ class HdsAsistenta(Screen):
 	def reface(self):
 		s = A.stare()
 		self["cod"].setText("")
-		# Galben: ultimele concluzii ale echipei, cand exista (si dupa oprire)
+		# Yellow: team's latest conclusions, when they exist (and after stopping)
 		self["key_yellow"].setText(_(A.TEXT_ULTIMELE_CONCLUZII) if s.get("are_concluzii") else "")
-		# Albastru: "Pune înapoi cum era", cat exista copia facuta cand a intrat echipa (si dupa oprire); ziua si ora ei
-		# pe primul rand al textului
+		# Blue: "Restore previous", while the copy made when the team entered exists (and after stopping); its day and time on
+		# the first row of the text
 		copie = s.get("copie")
 		self["key_blue"].setText(_(A.TEXT_PUNE_INAPOI) if copie else "")
 		sus = "\n\n".join(t for t in (copie["text"] if copie else "", s.get("text_actualizari"), s.get("diagnostic_retea")) if t)
-		self._randuriFixe(s if _activa(s) and s.get("disponibil") else None)
+		self._randuriFixe(s)
 		if not s.get("disponibil"):
 			self["antet"].setText(_("Funcția nu e disponibilă pe această imagine."))
 			self._puneText(sus)
@@ -379,23 +382,23 @@ class HdsAsistenta(Screen):
 				self["key_green"].setText(_(A.TEXT_SETARI_INTERNET))
 				self["key_red"].setText(_("Înapoi"))
 				return
-			# oprita (s-a oprit singura cat ecranul era deschis, sau sub pagina de pornire): Verde deschide pagina
-			self["antet"].setText(_("Oprită. O pornești tu, dacă vrei să ne ajuți."))
+			# stopped (it stopped itself while the screen was open, or under the home page): Green opens the page
+			self["antet"].setText(s.get("incheiere") or _("Oprită. O pornești tu, dacă vrei să ne ajuți."))
 			self._puneText("\n\n".join(t for t in (sus, jurnal) if t))
 			self["ajutor"].setText("")
 			self["key_green"].setText(_("Start"))
 			self["key_red"].setText(_("Înapoi"))
 			return
-		# pornita: numai pana cand ("Pornită până la ZZ.LL, HH:MM." / "Pornită, fără sfârșit; ..."), jurnalul dedesubt
+		# started: only until when ("Started until DD.MM, HH:MM." / "Started, without end; ..."), log underneath
 		self["antet"].setText(s.get("pana_text") or "")
 		if s.get("stare") == A.ASTEAPTA:
 			jurnal = _(TEXT_ASTEPTARE) + "\n" + _(TEXT_NU_OPRI) + "\n\n" + jurnal
-		# ce face echipa (A.textConectat) si ca EXIT o lasa pornita stau in randurile fixe de sub antet (_randuriFixe): cu
-		# jurnalul derulat la ultimul rand, un rand pus aici ar iesi din ecran; in text raman ziua copiei si jurnalul
+		# what the team is doing (A.textConectat) and that EXIT leaves it on stay in the fixed rows under the header (_fixedRows):
+		# with the log scrolled to the last row, a row put here would go off screen; in text remain the copy day and the log
 		self._puneText("\n\n".join(t for t in (sus, jurnal) if t))
-		# cu legenda Albastra, ajutorul (aliniat la dreapta, peste locul ei) ramane gol
+		# with Blue legend, help (aligned to the right, over its place) remains empty
 		self["ajutor"].setText("" if copie else _("Sus/Jos: tot textul"))
-		# cat asistenta merge, Verde schimba durata (cele cinci, socotite de acum), numai cat nu se opreste
+		# while assistance is running, Green changes duration (the five, calculated from now), only while it doesn't stop
 		self["key_green"].setText(_(TEXT_SCHIMBA_DURATA) if s.get("stare") != A.SE_OPRESTE else "")
 		self["key_red"].setText(_("Oprește"))
 
@@ -413,7 +416,7 @@ class HdsAsistenta(Screen):
 
 	def _internet(self):
 		if A.stare().get("eroare_pornire"):
-			# lista placilor ca din meniu: NetworkOverview cu o tema care il are numai pe el (Screens/HdsReteaStandard.py)
+			# list of boards as from menu: NetworkOverview with a theme that has only it (Screens/HdsReteaStandard.py)
 			from Screens.HdsReteaStandard import HdsListaPlaci
 			self.session.openWithCallback(self._dupaInternet, HdsListaPlaci)
 
@@ -425,36 +428,40 @@ class HdsAsistenta(Screen):
 		if not _activa(A.stare()):
 			self.close()
 			return
-		# dupa Start Rosu "Oprește" sta in locul lui "Înapoi" de pe pagina de pornire: o intrebare scurta, cu "Nu" ales
-		# (RCF, 15-16.11.2026: trei sesiuni oprite din greseala); "Nu" (si EXIT) lasa asistenta pornita si ecranul deschis
+		# After Red Start "Stop" stays in place of "Back" on the home page: a short question, with "No" selected (RCF,
+		# 15-16.11.2026: three sessions stopped by mistake); "No" (and EXIT) leaves the support running and the screen open
 		Semn.intreabaOprirea(self.session, self._dupaIntrebareaOpririi)
 
-	def _iesire(self):
-		# EXIT lasa asistenta pornita (si inainte de AST8); acum un anunt scurt ii spune omului ca merge in fundal si ca
-		# mesajele echipei vin peste televizor (Semn.anuntaIesirea)
+	def _iesire(self, la_tv=False):
+		# Local EXIT goes back one level. A support EXIT returns to TV.
 		if _activa(A.stare()):
+			import sys
+			control = sys.modules.get("Components.HdsAsistentaControl")
 			Semn.anuntaIesirea(self.session)
-			# Asistenta continua in fundal; EXIT revine numai in ecranul anterior.
-			self.close(False)
+			self.close(la_tv or (control is not None and control.tastaDeLaEchipa()))
 			return
 		self.close()
 
+	def iesireDeLaDistanta(self):
+		"""Finish a remote EXIT that the key map did not handle."""
+		self._iesire(la_tv=True)
+
 	def ascundeDeLaDistanta(self):
-		"""Echipa ascunde ecranul (op taste: "ascunde-asistenta" sau orice tasta cat ecranul e sus): sesiunea ramane pornita
-		si omul vede semnul mic; inchiderea e numai a acestei ferestre, meniurile de dedesubt raman deschise (AST0712A)."""
+		"""The team hides the screen (op keys: "hide-support" or any key while the screen is up): the session remains running
+		and the user sees the small sign; closing is only for this window, the menus underneath remain open (AST0712A)."""
 		self.close()
 
 	def _dupaIntrebareaOpririi(self, da):
 		if not da:
 			return
-		# AST8: o singura intrebare optionala, "De ce oprești?" (EXIT o sare); oprirea se face oricum, dupa ea, ca motivul
-		# sa plece cu inchiderea (Semn.intreabaMotivul)
+		# AST8: a single optional question, "Why stop?" (EXIT skips it); stopping happens anyway, after it, so the reason
+		# leaves with the closing (Sign.intreabaMotivul)
 		Semn.intreabaMotivul(self.session, self._opresteCuMotiv)
 
 	def _opresteCuMotiv(self, cod=""):
 		if _activa(A.stare()):
-			# Motivul spune locul (randul "oprita:" din jurnalul interfetei, A.Sesiune._scrieOprirea) si, cand omul l-a
-			# ales, de ce ("de om (ecran): terminat"); omul vede tot "de om"
+			# The reason states the location ("stopped:" row in the interface log, A.Session._writeStop) and, when the user chose
+			# it, why ("by user (screen): finished"); the user still sees "by user"
 			A.opreste(Semn.motivOprire(cod))
 		self.close()
 
@@ -468,10 +475,10 @@ class HdsAsistenta(Screen):
 
 
 class HdsAsistentaConcluzii(Screen):
-	"""Concluziile echipei la finalul asistentei: "Ce am găsit și ce am făcut", textul derulant (Sus/Jos), la sfarsit
-	multumirile. Sta pana la OK (sau EXIT); fara intrebari. intrare: {"text", "ora", "id"} (A.ultimeleConcluzii)."""
+	"""Team conclusions at the end of support: "What we found and what we did", scrolling text (Up/Down), at the end
+	the thanks. Stays until OK (or EXIT); no questions. input: {"text", "time", "id"} (A.ultimeleConcluzii)."""
 	skin = _rezerva("HdsAsistentaConcluzii", "Asistență de la distanță", CORP_ASISTENTA + LEGENDA_ASISTENTA)
-	# cate ferestre ale concluziilor sunt deschise acum (la sfarsitul sesiunii nu se deschide a doua daca e una)
+	# how many conclusion windows are open now (at the end of the session, a second one does not open if one is already open)
 	deschise = 0
 
 	def __init__(self, session, intrare=None):
@@ -486,7 +493,7 @@ class HdsAsistentaConcluzii(Screen):
 		self["text"] = ScrollLabel(A.textConcluzii(intrare, sfarsit=bool(intrare.get("sfarsit"))))
 		self["ajutor"] = StaticText(("%s  ·  %s" % (A.oraSfarsit(ora), _("Sus/Jos: tot textul"))) if ora else
 			_("Sus/Jos: tot textul"))
-		# concluziile sesiunii care merge acum: Rosu o opreste chiar de aici (omul nu mai cauta drumul prin meniu)
+		# conclusions of the currently running session: Red stops it right from here (the user no longer searches for the path through the menu)
 		self["key_red"] = StaticText(_("Oprește") if A.concluziiDeAcum(intrare) and not intrare.get("sfarsit") else "")
 		self["key_green"] = StaticText(_("OK"))
 		actiuni = {
@@ -505,12 +512,20 @@ class HdsAsistentaConcluzii(Screen):
 		HdsAsistentaConcluzii.deschise += 1
 		self.onClose.append(self._inchisa)
 
+	def inchideLaPornire(self):
+		# Screen.close defers a covered dialog until it regains focus. Stop blocking
+		# the new question now, without decrementing the counter again on close.
+		if self._inchisa in self.onClose:
+			self.onClose.remove(self._inchisa)
+			self._inchisa()
+			self.close()
+
 	def _inchisa(self):
 		HdsAsistentaConcluzii.deschise = max(0, HdsAsistentaConcluzii.deschise - 1)
 
 	def _rosu(self):
-		"""Numai pentru concluziile sesiunii de acum: aceeasi intrebare ca pe ecranul asistentei („Oprești asistența?”,
-		„Nu” ales, Semn.intreabaOprirea); numai Rosu + „Da” opresc asistenta (inainte Rosu oprea pe loc)."""
+		"""Only for the current session's conclusions: the same question as on the support screen ("Stop support?", "No" selected,
+		Sign.intreabaOprirea); only Red + "Yes" stop the support (previously Red stopped it on the spot)."""
 		if self["key_red"].getText() and A.concluziiDeAcum(self.intrare):
 			Semn.intreabaOprirea(self.session, self._dupaIntrebareaOpririi)
 
@@ -523,8 +538,8 @@ class HdsAsistentaConcluzii(Screen):
 
 
 class HdsAsistentaTermeni(Screen):
-	"""Fereastra derulanta cu termenii si conditiile intregi (A.textTermeni), deschisa cu INFO de pe pagina de pornire.
-	Verde "Start" o inchide cu close(True): pagina de pornire porneste atunci asistenta (tot numai cu randul de acord bifat)."""
+	"""Scrolling window with the full terms and conditions (A.textTermeni), opened with INFO from the home page. Green
+	"Start" closes it with close(True): the home page then starts the support (still only with the agreement row checked)."""
 	skin = _rezerva("HdsAsistentaTermeni", "Termenii și condițiile", CORP_ASISTENTA + LEGENDA_ASISTENTA)
 
 	def __init__(self, session):
@@ -556,8 +571,8 @@ class HdsAsistentaTermeni(Screen):
 
 
 class HdsAsistentaAlege(Screen, ConfigListScreen):
-	"""Pagina de pornire: randul "Cât timp", randul scurt si Start. minute: durata pusa pe rand la deschidere (din pagina
-	web); lipsa sau alta decat cele cinci: 2 ore. -> close(True) dupa pornire."""
+	"""Home page: "How long" row, short row and Start. minutes: duration set on the row at opening (from the web page);
+	missing or other than the five: 2 hours. -> close(True) after start."""
 	skin = _rezerva("HdsAsistentaAlege", "Asistență de la distanță", CORP_ALEGE, LEGENDA_ALEGE)
 
 	def __init__(self, session, de_la="televizor", minute=None, **_vechi):
@@ -566,12 +581,12 @@ class HdsAsistentaAlege(Screen, ConfigListScreen):
 		self.skinName = "HdsAjutorDistantaAlege"
 		self.setTitle(_("Asistență de la distanță"))
 		self.de_la = de_la if de_la in ("televizor", "web") else "televizor"
-		# bifat dinainte: omul apasa Start si atat
+		# pre-checked: the user presses Start and that's it
 		self.accept = ConfigYesNo(default=True)
-		# "Cât timp": numai cele cinci durate (A.alegeriDurata), Stanga/Dreapta le schimba (ConfigListScreen)
+		# "How long": only the five durations (A.alegeriDurata), Left/Right changes them (ConfigListScreen)
 		implicit = minute if minute in A.DURATE_MIN else A.DURATA_IMPLICITA_MIN
 		self.durata = ConfigSelection(default=str(implicit), choices=[(str(m), t) for m, t in A.alegeriDurata()])
-		# La prima pornire dupa reinstalare ecranul si backendul pot avea versiuni diferite.
+		# At the first start after reinstall, the screen and backend may have different versions.
 		self._internet_disponibil = callable(getattr(A, "asteaptaInternet", None)) and \
 			callable(getattr(A, "salveazaAsteaptaInternet", None)) and hasattr(A, "TEXT_OPTIUNE_INTERNET")
 		if self._internet_disponibil:
@@ -585,14 +600,14 @@ class HdsAsistentaAlege(Screen, ConfigListScreen):
 		self["text"] = StaticText("")
 		self["key_red"] = Button(_("Înapoi"))
 		self["key_green"] = Button(_("Start"))
-		# Galben: ultimele concluzii ale echipei, cand exista (dupa o sesiune, de aici le reciteste omul)
+		# Yellow: the team's latest conclusions, when they exist (after a session, the user re-reads them from here)
 		self["key_yellow"] = StaticText(_(A.TEXT_ULTIMELE_CONCLUZII) if A.ultimeleConcluzii() else "")
-		# Albastru: "Pune înapoi cum era", cat exista copia facuta cand a intrat echipa (dupa oprire, de aici)
+		# Blue: "Put back as it was", as long as the copy made when the team entered exists (after stopping, from here)
 		self._copie = A.stareCopie()
 		self["key_blue"] = StaticText(_(A.TEXT_PUNE_INAPOI) if self._copie else "")
 		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions", "InfoActions"], {
-			# OK legat aici (harta are OkCancelActions): OK porneste ca Verde (un singur pas); INFO: termenii.
-			# keyOK porneste si el: ConfigListScreen leaga tot OK de self.keyOK (SetupActions, prioritatea -1)
+			# OK linked here (map has OkCancelActions): OK starts like Green (a single step); INFO: terms.
+			# keyOK also starts: ConfigListScreen links all OK to self.keyOK (SetupActions, priority -1)
 			"ok": self.keyOK,
 			"info": self._termeni,
 			"cancel": self.close,
@@ -602,14 +617,14 @@ class HdsAsistentaAlege(Screen, ConfigListScreen):
 			"blue": self._albastru,
 		}, -2)
 		self._fara_bifa = False
-		# RUA1312A: sfatul cu VPN se arata o singura data pe pagina (un Start apasat iar dupa o pornire cazuta nu il repeta)
+		# RUA1312A: the VPN tip is shown only once on the page (a Start pressed again after a failed start does not repeat it)
 		self._vpn_aratat = False
 		self.accept.addNotifier(self._bifa, initial_call=False)
 		self._puneText()
 
 	def _puneText(self):
 		dedesubt = _(TEXT_ALEGE_DURATA) + "\n" + _(TEXT_OK_TERMENI)
-		# ziua si ora copiei pentru Albastru, la sfarsit
+		# day and time of the copy for Blue, at the end
 		copie = ("\n\n" + self._copie["text"]) if self._copie else ""
 		self["text"].setText(_(A.TEXT_SCURT) + "\n\n" + dedesubt + copie)
 
@@ -619,11 +634,11 @@ class HdsAsistentaAlege(Screen, ConfigListScreen):
 		self._puneText()
 
 	def keyOK(self):
-		# OK = Start (randul 170), oricare harta ia tasta (a noastra, -2, sau a lui ConfigListScreen, -1)
+		# OK = Start (row 170), any map takes the key (ours, -2, or ConfigListScreen's, -1)
 		self._start()
 
 	def _termeni(self):
-		# termenii si conditiile (INFO); Verde "Start" din fereastra lor porneste asistenta de aici
+		# terms and conditions (INFO); Green "Start" from their window starts the support from here
 		self.session.openWithCallback(self._dupaTermeni, HdsAsistentaTermeni)
 
 	def _dupaTermeni(self, porneste=None):
@@ -646,11 +661,11 @@ class HdsAsistentaAlege(Screen, ConfigListScreen):
 		return minute if minute in A.DURATE_MIN else A.DURATA_IMPLICITA_MIN
 
 	def _start(self):
-		# RUA1312A: receptor in Rusia (Components/HdsAsistentaRusia): intai sfatul cu VPN, o fereastra fara Da/Nu, care se
-		# inchide cu OK sau singura; asistenta porneste dupa ea, la fel. Inainte de pornire, nu dupa: dupa pornire vine
-		# indata intrebarea „Cu ce te ajut?”, iar doua ferestre modale una peste alta s-ar inchide in ordinea gresita.
-		# Callbackul ferestrei cheama iar _start, care acum trece mai departe (_vpn_aratat). Totul ramane in _start: probele
-		# vecine (test_ass1212a_as566) copiaza din clasa numai __init__, _start si _durataAleasa.
+		# RUA1312A: receiver in Russia (Components/HdsAsistentaRusia): first the VPN tip, a window without Yes/No, which closes
+		# with OK or by itself; support starts after it, the same way. Before starting, not after: after starting, the question
+		# "How can I help you?" comes immediately, and two modal windows one over the other would close in the wrong order.
+		# The window callback calls _start again, which now moves on (_vpn_shown). Everything remains in _start: neighbor probes
+		# (test_ass1212a_as566) copy only __init__, _start and _durationChosen from the class.
 		if not getattr(self, "_vpn_aratat", True):
 			try:
 				from Components import HdsAsistentaRusia as Rusia
@@ -662,13 +677,13 @@ class HdsAsistentaAlege(Screen, ConfigListScreen):
 					return
 			except Exception as e:
 				print("[HdsAsistenta] sfatul VPN: %r" % (e,))
-		# fara intrebari: asistenta completa, durata de pe randul "Cât timp", nevoia "Nimic anume"
+		# no questions: full support, duration from the "How long" row, "Nothing specific" need
 		if self._internet_disponibil and self.asteapta_internet.value != A.asteaptaInternet():
 			A.salveazaAsteaptaInternet(self.asteapta_internet.value)
 		reusit, mesaj = Semn.porneste(self.session, nivel=A.NIVEL_PORNIRE, durata_min=self._durataAleasa(),
 			de_la=self.de_la)
 		if not reusit:
-			# de ce n-a pornit, pe pagina (o fereastra deschisa inainte de close ar lasa pagina sub ea)
+			# why it didn't start, on the page (a window opened before close would leave the page underneath it)
 			self["text"].setText(_(A.TEXT_SCURT) + "\n\n" + (mesaj or ""))
 			return
 		self.close(True)

@@ -2,32 +2,32 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# egalizator_web.py: „Egalizator” in interfata web (HdsWebControl), perechea ecranului de pe televizor
-# (Meniu > Audio & Sound Tracks > Egalizator, Screens/HdsEgalizator.py).
+# egalizator_web.py: "Equalizer" in web interface (HdsWebControl), the pair of the screen on TV
+# (Menu > Audio & Sound Tracks > Equalizer, Screens/HdsEgalizator.py).
 #
-# O SINGURA LOGICA: setarile, presetarile, memoria pe post, textele starii si motorul sunt in
-# Components/HdsEgalizator.py; aici numai citirea argumentelor, verificarea lor si pagina.
+# SINGLE LOGIC: settings, presets, per-channel memory, status texts and engine are in
+# Components/HdsEgalizator.py; here only argument reading, their verification and the page.
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/equalizer             setarile (si cele obisnuite, „globale”), presetarile, postul de acum, starea in
-#                                    cuvinte, datele tehnice pe randuri („tehnic”), starea motorului (bruta, pentru
-#                                    „Text brut”)
-#   POST /api/equalizer-set     pornit=0|1, presetare=<cheie>, benzi=b0,...,b9 (-24..18), noapte=0|1, nivel=-12..12,
-#                                    pe_post=0|1, volum=auto|aici|placa, placa=<nume ALSA>, tv=0|1|placa (si la canalele
-#                                    TV; "placa" numai pe HiSilicon: egalizatorul placii, 5 benzi, fara intarziere),
-#                                    potrivire_tv=-300..300 (ms, din 10 in 10: sunetul fata de imagine la TV); cu
-#                                    incearca=1 valorile
-#                                    se aud pe loc fara sa se salveze (glisoarele, cat le misti); renunta=1 pune inapoi
-#                                    ce e salvat. O singura valoare gresita nu schimba nimic. pe_post=0 fara alte
-#                                    valori: postul uita reglajele lui, cele obisnuite raman cum erau.
-#                                    salveaza_manual=1 memoreaza benzile, nivelul si comprimarea in Manual.
-#                                    noapte ramane citibil pentru compatibilitate; pagina il alege prin presetare.
-#                                    efect=<identificator din efecte> alege efectul si pastreaza restul in Manual.
-#   GET  /equalizer                 pagina
+# Routes (common gateway HdsJsonResource: local network, then ?token= or associated browser cookie; requests that
+# change something require cookie, POST, same origin, and panel CSRF
+#   header): GET /api/equalizer settings (and usual "global" ones), presets, current channel, status in words,
+#                                    technical data in rows ("technical"), motor status (raw, for "Raw text") POST
+#                                    /api/equalizer-set
+#   on=0|1, preset=<key>, bands=b0,...,b9 (-24..18), night=0|1, level=-12..12, pe_post=0|1, volume=auto|here|board,
+#                                    board=<ALSA name>, tv=0|1|board (and on TV channels; "board" only on HiSilicon:
+#                                    board equalizer, 5 bands, without delay), potrivire_tv=-300..300 (ms, from
+#                                    10 in 10: sound vs image on TV); with try=1 values are heard on the spot
+#                                    without saving
+#                                    (sliders, as you move them); cancel=1 puts back what is saved. A single wrong
+#                                    value changes nothing. pe_post=0 without other values: the channel forgets
+#                                    its settings, the usual ones remain as they were. salveaza_manual=1
+#                                    memorizes bands, level and compression in Manual. night remains
+#                                    readable for compatibility; the page chooses it via preset. effect=<identifier
+#                                    from effects> chooses the effect and keeps the rest in Manual.
+#   GET /equalizer page
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2; apelurile sunt scurte (motorul noteaza setarile si raspunde
-# din memorie). Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (E).
+# THREAD: render_GET / render_POST runs on thread enigma2; calls are short (engine notes settings and responds
+# from memory). The file imports nothing from enigma2 on load: PC tests provide their module (E).
 
 MAX_TEXT = 80
 CHEI = ("pornit", "presetare", "benzi", "noapte", "nivel", "pe_post", "volum", "placa", "incearca", "renunta", "tv",
@@ -35,7 +35,7 @@ CHEI = ("pornit", "presetare", "benzi", "noapte", "nivel", "pe_post", "volum", "
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -52,7 +52,7 @@ def _e(E=None):
 
 
 def stare(E=None):
-	"""Pentru GET /api/equalizer."""
+	"""For GET /api/equalizer."""
 	E = _e(E)
 	s = E.stareCompleta()
 	s["result"] = True
@@ -79,7 +79,7 @@ def _intreg(text, jos, sus):
 
 
 def _citeste(argumente, E):
-	"""Argumentele -> (valorile bune, None) sau (None, mesajul de eroare)."""
+	"""Arguments -> (good values, None) or (None, error message)."""
 	v = {}
 	if argumente.get("tv") == "placa":
 		if not getattr(E, "placaExista", lambda: False)():
@@ -173,7 +173,7 @@ def seteaza(argumente, E=None):
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token; numai cheile cunoscute."""
+	"""Request arguments as text: {key: text}, no token; only known keys."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -181,8 +181,8 @@ def argumente(request):
 		if cheie not in CHEI:
 			continue
 		if cheie == "efect":
-			# Identificator exact: nu transformam liste/numere in text si nu reparam date gresite.
-			# Repetarea campului, octetii invalizi si spatiile sunt refuzate inaintea oricarei scrieri.
+			# Exact identifier: we do not transform lists/numbers into text and do not fix bad
+			# data. Field repetition, invalid bytes, and spaces are rejected before any write.
 			if cheie in rez or not isinstance(valori, (list, tuple)) or len(valori) != 1:
 				rez[cheie] = None
 				continue
@@ -202,10 +202,10 @@ def argumente(request):
 
 
 def rute(baza, resource, E=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	class StareResource(baza):
-		"""GET /api/equalizer: numai citire."""
+		"""GET /api/equalizer: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -223,10 +223,10 @@ def rute(baza, resource, E=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class PaginaResource(resource.Resource):
-		"""GET /equalizer: pagina „Egalizator”."""
+		"""GET /equalizer: "Equalizer" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -240,7 +240,7 @@ def rute(baza, resource, E=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /languages si /watchdog."""
+	"""Same gate as /languages and /watchdog."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -258,7 +258,7 @@ def pagina(request):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); modulul incarcat singur (probele de pe PC) da „Meniu”."""
+	"""Path from TV to screen (meniu_web.drumHtml); module loaded alone (PC tests) gives "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -638,11 +638,11 @@ setInterval(function(){ if(!document.hidden){ citeste(false); } }, 1000);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -698,10 +698,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

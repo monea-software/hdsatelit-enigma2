@@ -336,6 +336,29 @@ hds_AsCharPtr(PyObject *obj, char **cptr, int *alloc)
 %include <lib/base/ebase.h>
 %include <lib/base/smartptr.h>
 %include <lib/service/event.h>
+/* Accept Python sequences of transport PIDs in startTapToFD.
+   Hand-written typemap: std_vector.i generates iterator code that throws, and enigma2 is built with -fno-exceptions. */
+%typemap(in) const std::vector<int> & (std::vector<int> temp)
+{
+	if (!PySequence_Check($input)) {
+		PyErr_SetString(PyExc_TypeError, "expected a sequence of ints");
+		SWIG_fail;
+	}
+	Py_ssize_t n = PySequence_Size($input);
+	for (Py_ssize_t i = 0; i < n; i++) {
+		PyObject *o = PySequence_GetItem($input, i);
+		long v = o ? PyLong_AsLong(o) : -1;
+		Py_XDECREF(o);
+		if (PyErr_Occurred())
+			SWIG_fail;
+		temp.push_back((int)v);
+	}
+	$1 = &temp;
+}
+%typemap(typecheck, precedence=SWIG_TYPECHECK_INT32_ARRAY) const std::vector<int> &
+{
+	$1 = PySequence_Check($input) ? 1 : 0;
+}
 %include <lib/service/iservice.h>
 %include <lib/service/service.h>
 %immutable eFCCServiceManager::m_fcc_event;
@@ -355,6 +378,7 @@ hds_AsCharPtr(PyObject *obj, char **cptr, int *alloc)
 %immutable eDVBCI_UI::ciStateChanged;
 %immutable eSocket_UI::socketStateChanged;
 %immutable eDVBResourceManager::frontendUseMaskChanged;
+%immutable eDVBResourceManager::hdsSecRejected;
 %immutable eAVSwitch::vcr_sb_notifier;
 %immutable ePythonMessagePump::recv_msg;
 %immutable eDVBLocalTimeHandler::m_timeUpdated;
@@ -545,7 +569,10 @@ PyObject *getBestPlayableServiceReference(const eServiceReference &bouquet_ref, 
 
 /* starea SoftCSA (lib/dvb/cahandler.h): biblioteca, modulul legat cu protocolul 3, contoarele; Components/HdsSoftCsa.py */
 PyObject *hdsSoftCsaStare();
+void hdsAlegeDmxCsa(bool activ);
 int hdsSoftCsaCanal(const char *ref);
+
+void hdsSetAITReading(bool enabled);
 
 /* jurnalele componentelor (lib/base/hdsjurnal.h), din Components/HdsJurnal.py */
 void hdsJurnalScrie(const char *componenta, const char *nivel, const char *modul, const char *mesaj);

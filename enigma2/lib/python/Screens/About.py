@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .Screen import Screen
 from Components.ActionMap import ActionMap
 from Components.Sources.StaticText import StaticText
@@ -24,7 +24,7 @@ class About(Screen):
 		ram_total, ram_available = about.getRAMInfo()
 		storage_total, storage_free, storage_used = about.getStorageInfo("/")
 
-		# Surse individuale pentru skin_default sau skinuri clasice
+		# Individual sources for skin_default or classic skins
 		self["EnigmaVersion"] = StaticText("Enigma: " + enigma_ver)
 		self["ImageVersion"] = StaticText("HD Satelit: " + image_ver)
 		self["ReceiverName"] = StaticText(_("Receiver: %s") % receiver_name)
@@ -60,7 +60,7 @@ class About(Screen):
 			hdd_str = _("none")
 			self["hddA"] = StaticText(_("none"))
 
-		# Constructie text complet structurat pentru panourile AboutOE (HDSatelit si alte imagini)
+		# Construction of fully structured text for AboutOE panels (HDSatelit and other images)
 		lines = [
 			_("HARDWARE & DISPOZITIV"),
 			"  " + _("Receptor") + ": " + receiver_name,
@@ -70,6 +70,7 @@ class About(Screen):
 			"",
 			_("SISTEM & SOFTWARE"),
 			"  " + _("Distribuție") + ": " + image_ver,
+		] + ["  %s: %s" % neoficiala for neoficiala in (getattr(about, "textConstructie", lambda: None)(),) if neoficiala] + [
 			"  " + _("Versiune Enigma") + ": " + enigma_ver,
 			"  " + _("Versiune Kernel") + ": " + kernel_ver,
 			"  " + _("Timp funcționare") + ": " + uptime_str,
@@ -96,12 +97,12 @@ class About(Screen):
 		lines.append(_("DISPOZITIVE STOCARE"))
 		lines.append("  HDD: " + hdd_str)
 
-		# HDSatelit: lista de sateliti/cablu/terestru (satellites.xml/cables.xml/terrestrial.xml) vine din pachetul
-		# tuxbox-common (cod deschis), nu e compilata de noi; sursa e scrisa aici vizibil, cu acelasi text ca in
-		# "Despre imagine" (Screens/Information.py, HdsAbout), fara nume de comunitati sau situri straine
+		# HDSatelit: list of satellites/cable/terrestrial (satellites.xml/cables.xml/terrestrial.xml) comes from the tuxbox-common
+		# package (open source), it is not compiled by us; the source is written here visibly, with the same text as
+		# in "About image" (Screens/Information.py, HdsAbout), without names of foreign communities or sites
 		lines.append("")
 		lines.append(_("SURSA LISTEI DE CANALE"))
-		# 0.7.8: lista de sateliti din SatBase (capul fisierului imaginii o spune); cablul si terestrul raman din tuxbox-common
+		# 0.7.8: satellite list from SatBase (the image file header says so); cable and terrestrial remain from tuxbox-common
 		try:
 			from Components.HdsSatbaseContributii import sursa_listei, TEXT_LISTA
 			lista_satbase = sursa_listei()

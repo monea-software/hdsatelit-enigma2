@@ -2,33 +2,33 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsAparateRetea.py: utilitarul "Ce aparate sunt in retea" (din 0.4.4), aceeasi logica pe televizor
-# (Screens/HdsUnelteRetea.py, HdsAparateReteaScreen) si in interfata web (HdsWebControl/unelte_retea_web.py,
+# HdsAparateRetea.py: the "What devices are on the network" utility (from 0.4.4), same logic on TV
+# (Screens/HdsUnelteRetea.py, HdsAparateReteaScreen) and in the web interface (HdsWebControl/unelte_retea_web.py,
 # /network-devices).
 #
-# NUMAI IN RETEAUA LOCALA, NIMIC IN AFARA EI. Cum se afla aparatele:
-#   1. reteaua: placa prin care iese receptorul (ruta implicita), adresa lui si masca retelei (/proc/net/route,
-#      /proc/net/fib_trie). O retea mai mare de /22 nu se cauta toata: numai cele 254 de adrese din /24-ul receptorului.
-#   2. o cautare usoara: catre fiecare adresa din retea pleaca UN singur pachet UDP mic, intrebarea de nume NetBIOS
-#      (portul 137, "cum te cheama?"). Ca sa-l trimita, nucleul afla adresa fizica a fiecarui aparat (ARP), deci tabela
-#      de vecini (/proc/net/arp) se umple cu toate aparatele pornite; cele cu Windows sau Samba raspund si cu numele.
-#      FARA cautari de porturi: nicio conexiune TCP, niciun alt port. Pachetele pleaca cu o pauza mica intre ele.
-#   3. numele, numai de la aparatele din retea: raspunsurile NetBIOS de mai sus; o intrebare mDNS (adresa de grup
-#      224.0.0.251, portul 5353, raspunsul vine numai de la aparatele din aceeasi retea: telefoane, televizoare,
-#      imprimante); numele inverse (PTR) intrebate numai routerul sau serverele DNS din /etc/resolv.conf care au adresa
-#      LOCALA (routerul stie numele date prin DHCP). Un server DNS de pe internet (1.1.1.1 de pilda) NU se intreaba:
-#      ar afla adresele din casa.
-#   4. producatorul: dupa primele 6, 7 sau 9 cifre ale adresei fizice, din lista din imagine
-#      (/usr/share/enigma2/hds-producatori-mac.txt.gz, facuta din lista Wireshark, GPL-2.0-or-later; vezi Licente).
-#      O adresa "administrata local" (al doilea bit al primului octet) e aleasa la intamplare de aparat: telefoanele si
-#      tabletele noi o folosesc ca adresa privata in fiecare retea Wi-Fi.
-# Orice pachet trece prin Cautare._trimite, care il opreste daca destinatia nu e in reteaua receptorului (sau grupul
-# mDNS): proba de pe PC numara fiecare destinatie.
+# ONLY ON THE LOCAL NETWORK, NOTHING OUTSIDE IT. How devices are found:
+#   1. network: interface through which the receiver exits (default route), its address and network mask (/proc/net/route,
+#      /proc/net/fib_trie). A network larger than /22 is not fully scanned: only the 254 addresses in the receiver's /24.
+#   2. an easy scan: towards each address in the network goes ONE small UDP packet, the NetBIOS name query (port
+#      137, "what is your name?"). To send it, the kernel finds the physical address of each device (ARP), so the neighbor
+#      table (/proc/net/arp) fills with all powered-on devices; those with Windows or Samba also respond with the
+#      name. NO port scanning: no TCP connection, no other port. Packets leave with a small pause between them.
+#   3. name, only from network devices: NetBIOS responses above; an mDNS query (group address 224.0.0.251,
+#      port 5353, response comes only from devices on the same network: phones, TVs, printers); reverse
+#      names (PTR) queried only to the router or DNS servers in /etc/resolv.conf that have a LOCAL address
+#      (router knows names given via DHCP). An internet DNS server (e.g., 1.1.1.1) is NOT queried: it would
+#      learn home addresses.
+#   4. manufacturer: after the first 6, 7 or 9 digits of the physical address, from the list in
+#      the image (/usr/share/enigma2/hds-producatori-mac.txt.gz, made from the Wireshark list, GPL-2.0-or-later; see
+#      Licenses). A "locally administered" address (the second bit of the first octet) is chosen at random by the device: new
+#      phones and tablets use it as a private address on every Wi-Fi network.
+# Every packet passes through Cautare._trimite, which stops it if the destination is not on the receiver's network (or
+# mDNS group): the PC test counts every destination.
 #
-# FIRUL: totul merge pe un fir separat (socluri cu termen, cateva fisiere mici); ecranul si pagina citesc rezultatul din
-# memorie (rezultat()). O cautare tine cateva secunde; doua nu merg deodata.
+# THREAD: everything runs on a separate thread (sockets with timeout, a few small files); the screen and page read the result
+# from memory (rezultat()). A search takes a few seconds; two do not run at once.
 #
-# Modulul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc direct.
+# The module imports nothing from enigma2 on load: PC tests use it directly.
 
 import gzip
 import os
@@ -46,12 +46,12 @@ CALE_PRODUCATORI = "/usr/share/enigma2/hds-producatori-mac.txt.gz"
 MDNS = ("224.0.0.251", 5353)
 PORT_NETBIOS = 137
 PORT_DNS = 53
-PREFIX_MINIM = 22          # o retea mai mare: numai /24-ul receptorului
-PACHETE_PE_RAND = 16       # cate pachete pleaca inainte de o pauza
+PREFIX_MINIM = 22          # a larger network: only the receiver's /24
+PACHETE_PE_RAND = 16       # how many packets leave before a pause
 PAUZA_S = 0.02
-ASTEPTARE_ARP_S = 2.5      # dupa ultimul pachet: raspunsurile ARP si NetBIOS
-ASTEPTARE_NUME_S = 1.5     # mDNS si DNS invers
-INTREBARI_MDNS = 24        # cate intrebari intr-un pachet mDNS
+ASTEPTARE_ARP_S = 2.5      # after the last packet: ARP and NetBIOS responses
+ASTEPTARE_NUME_S = 1.5     # mDNS and reverse DNS
+INTREBARI_MDNS = 24        # how many queries in an mDNS packet
 PAUZA_INTRE_CAUTARI_S = 10.0
 
 
@@ -75,7 +75,7 @@ def _citeste(cale, maxim=262144):
 		return ""
 
 
-# ---------------------------------------------------------------- adrese
+# ---------------------------------------------------------------- addresses
 
 def ip_num(ip):
 	try:
@@ -92,7 +92,7 @@ def ip_text(n):
 
 
 def _hex_ip(h):
-	"""Adresa din /proc/net/route (8 cifre hexa, ordinea nucleului: 0100000A = 10.0.0.1) ca numar."""
+	"""Address from /proc/net/route (8 hex digits, kernel order: 0100000A = 10.0.0.1) as a number."""
 	try:
 		v = int(h, 16)
 	except ValueError:
@@ -118,7 +118,7 @@ def in_retea(ip, retea, prefix):
 
 
 def adresa_locala(ip):
-	"""Adresa dintr-o retea privata (RFC 1918), legatura locala sau CGNAT (nu de pe internet)."""
+	"""Address from a private network (RFC 1918), link-local or CGNAT (not from the internet)."""
 	n = ip_num(ip)
 	if n is None:
 		return False
@@ -138,12 +138,12 @@ def mac_curat(mac):
 
 
 def mac_aleatoare(mac):
-	"""Adresa "administrata local": aleasa de aparat (adresa privata a telefoanelor), nu data de fabricant."""
+	""""Locally administered" address: chosen by the device (phones' private address), not given by manufacturer."""
 	m = mac_curat(mac)
 	return bool(m) and bool(int(m[:2], 16) & 0x02)
 
 
-# ---------------------------------------------------------------- reteaua receptorului (pasiv, din fisierele nucleului)
+# ---------------------------------------------------------------- receiver network (passive, from kernel files)
 
 def _adrese_locale(radacina=""):
 	text = _citeste(radacina + CALE_FIB)
@@ -163,7 +163,7 @@ def _adrese_locale(radacina=""):
 
 
 def reteaua(radacina=""):
-	"""{"placa", "ip", "prefix", "retea" (numar), "poarta", "mac"} pentru placa rutei implicite, sau None."""
+	"""{"interface", "ip", "prefix", "network" (number), "gateway", "mac"} for the default route interface, or None."""
 	placa = ""
 	poarta = None
 	retele = []
@@ -201,8 +201,8 @@ def reteaua(radacina=""):
 
 
 def adrese_de_intrebat(r):
-	"""(adresele de intrebat, prefixul cautat): toate gazdele retelei in afara de receptor; o retea mai mare de
-	/PREFIX_MINIM se cauta numai in /24-ul receptorului."""
+	"""(addresses to query, scanned prefix): all network hosts except the receiver; a network larger than
+	/PREFIX_MINIM is scanned only in the receiver's /24."""
 	prefix = r["prefix"]
 	ip = ip_num(r["ip"])
 	if prefix < PREFIX_MINIM:
@@ -216,7 +216,7 @@ def adrese_de_intrebat(r):
 
 
 def tabela_arp(placa=None, radacina=""):
-	"""{ip: mac} din /proc/net/arp: numai intrarile complete (steagul 0x2), cu adresa fizica, pe placa data."""
+	"""{ip: mac} from /proc/net/arp: only complete entries (flag 0x2), with physical address, on the given interface."""
 	rez = {}
 	for rand in _citeste(radacina + CALE_ARP, 131072).splitlines()[1:]:
 		p = rand.split()
@@ -237,8 +237,8 @@ def tabela_arp(placa=None, radacina=""):
 
 
 def servere_dns_locale(r, radacina=""):
-	"""Serverele de unde se pot cere numele inverse fara sa iasa nimic din casa: routerul si serverele DNS cu adresa
-	locala din /etc/resolv.conf, numai din reteaua receptorului."""
+	"""Servers from which reverse names can be requested without anything leaving the house: router and DNS servers with local
+	address from /etc/resolv.conf, only from the receiver's network."""
 	rez = []
 	if r.get("poarta") and in_retea(r["poarta"], r["retea"], r["prefix"]):
 		rez.append(r["poarta"])
@@ -250,7 +250,7 @@ def servere_dns_locale(r, radacina=""):
 	return rez
 
 
-# ---------------------------------------------------------------- pachetele (NetBIOS, DNS, mDNS)
+# ---------------------------------------------------------------- packets (NetBIOS, DNS, mDNS)
 
 def _nume_netbios_codat(nume=b"*"):
 	nume = (nume + b"\0" * 16)[:16]
@@ -259,12 +259,12 @@ def _nume_netbios_codat(nume=b"*"):
 
 
 def intrebare_netbios(ident):
-	"""Intrebarea NBSTAT (RFC 1002, 4.2.17): "ce nume ai?", numele "*"."""
+	"""NBSTAT query (RFC 1002, 4.2.17): "what is your name?", name "*"."""
 	return struct.pack(">HHHHHH", ident, 0x0000, 1, 0, 0, 0) + _nume_netbios_codat() + struct.pack(">HH", 0x21, 1)
 
 
 def raspuns_netbios(date):
-	"""Numele aparatului (sau "") din raspunsul NBSTAT: primul nume unic cu sufixul 0x00 (al calculatorului)."""
+	"""Device name (or "") from NBSTAT response: first unique name with 0x00 suffix (computer's)."""
 	try:
 		if len(date) < 12:
 			return ""
@@ -305,8 +305,8 @@ def arpa(ip):
 
 
 def intrebare_ptr(ident, ips, unicast=False):
-	"""O intrebare DNS (sau mDNS) de tip PTR pentru fiecare adresa (numele invers). In mDNS bitul "raspunde-mi direct"
-	(QU) cere raspunsul la portul de unde a plecat intrebarea."""
+	"""A DNS (or mDNS) PTR query for each address (reverse name). In mDNS the "QU" bit requests
+	response to the port where the query originated."""
 	clasa = 0x8001 if unicast else 1
 	corp = b"".join(_nume_dns(arpa(ip)) + struct.pack(">HH", 12, clasa) for ip in ips)
 	steaguri = 0x0000 if unicast else 0x0100
@@ -314,7 +314,7 @@ def intrebare_ptr(ident, ips, unicast=False):
 
 
 def _citeste_nume(date, i, adancime=0):
-	"""(numele, pozitia de dupa el) dintr-un mesaj DNS, cu trimiterile (comprimarea) urmate."""
+	"""(name, position after it) from a DNS message, with pointers (compression) followed."""
 	parti = []
 	sfarsit = None
 	for _pas in range(64):
@@ -341,7 +341,7 @@ def _citeste_nume(date, i, adancime=0):
 
 
 def raspuns_ptr(date):
-	"""{ip: nume} din raspunsurile PTR ale unui mesaj DNS / mDNS (si din sectiunile in plus, unde mDNS le pune uneori)."""
+	"""{ip: name} from PTR responses of a DNS / mDNS message (and from extra sections, where mDNS sometimes puts them)."""
 	rez = {}
 	try:
 		if len(date) < 12:
@@ -369,7 +369,7 @@ def raspuns_ptr(date):
 
 
 def nume_scurt(nume):
-	"""Numele de aratat: fara domeniul retelei de acasa (".local", ".lan", ".home", ".fritz.box"...)."""
+	"""Name to display: without home network domain (".local", ".lan", ".home", ".fritz.box"...)."""
 	n = (nume or "").strip().rstrip(".")
 	if not n:
 		return ""
@@ -379,8 +379,8 @@ def nume_scurt(nume):
 # ---------------------------------------------------------------- producatorii
 
 def producatori(macs, cale=CALE_PRODUCATORI):
-	"""{mac: producator} pentru adresele date, dintr-o singura trecere prin lista (despachetata pe rand, fara sa stea
-	toata in memorie). Potrivirea cea mai lunga castiga (9, apoi 7, apoi 6 cifre)."""
+	"""{mac: manufacturer} for given addresses, from a single pass through the list (unpacked line by line, without
+	keeping all in memory). Longest match wins (9, then 7, then 6 digits)."""
 	dorite = {}
 	for m in macs:
 		c = mac_curat(m)
@@ -416,11 +416,11 @@ def text_producator(mac, gasit):
 	return _("necunoscut")
 
 
-# ---------------------------------------------------------------- cautarea (pe firul ei)
+# ---------------------------------------------------------------- search (on its thread)
 
 class Cautare(object):
-	"""Cautarea aparatelor. Pentru probe: `radacina` (fisierele nucleului false), `fabrica_soclu` (socket.socket fals),
-	`ceas`, `dormi`, `cale_producatori`, `nume_gazda`."""
+	"""Device discovery. For tests: `radacina` (fake kernel files), `fabrica_soclu` (fake socket.socket), `ceas`,
+	`dormi`, `cale_producatori`, `nume_gazda`."""
 
 	def __init__(self, radacina="", fabrica_soclu=None, ceas=None, dormi=None, cale_producatori=CALE_PRODUCATORI,
 			nume_gazda=None):
@@ -432,11 +432,11 @@ class Cautare(object):
 		self.nume_gazda = nume_gazda or socket.gethostname
 		self._zavor = threading.Lock()
 		self.r = None
-		self.trimise = []          # destinatiile (adresa, port) ale fiecarui pachet trimis
-		self.oprite = []           # destinatiile oprite de paza (n-ar trebui sa fie niciuna)
+		self.trimise = []          # destinations (address, port) of each sent packet
+		self.oprite = []           # destinations stopped by guard (there shouldn't be any)
 		self.st = {"stare": "nimic", "aparate": [], "retea": "", "mesaj": "", "cand": None, "faza": ""}
 
-	# ---- starea (citita de ecran si de pagina)
+	# ---- status (read by screen and page)
 	def rezultat(self):
 		with self._zavor:
 			st = dict(self.st)
@@ -450,7 +450,7 @@ class Cautare(object):
 	def lucreaza(self):
 		return self.rezultat()["stare"] == "lucreaza"
 
-	# ---- paza: nimic in afara retelei
+	# ---- guard: nothing outside the network
 	def _permis(self, ip):
 		if ip == MDNS[0]:
 			return True
@@ -468,14 +468,14 @@ class Cautare(object):
 				self.trimise.append(dest)
 				return True
 			except (OSError, socket.error):
-				# coada nucleului pentru adresele inca neaflate (ARP) e plina: o pauza mica si inca o data
+				# kernel queue for addresses not yet found (ARP) is full: a small pause and try again
 				if incercare == 0:
 					self.dormi(PAUZA_S * 5)
 		return False
 
-	# ---- pasii
+	# ---- steps
 	def porneste(self, pe_loc=False):
-		"""Porneste cautarea (pe un fir; pe_loc=True in probe). False daca una merge deja."""
+		"""Starts discovery (on a thread; pe_loc=True in tests). False if one is already running."""
 		with self._zavor:
 			if self.st["stare"] == "lucreaza":
 				return False
@@ -552,14 +552,14 @@ class Cautare(object):
 			except socket.timeout:
 				continue
 			except (OSError, socket.error):
-				# o eroare a soclului (un ICMP intors, de pilda): se asteapta mai departe, fara sa se roteasca in gol
+				# a socket error (e.g., returned ICMP): wait further, without spinning in vain
 				self.dormi(0.05)
 				continue
 			if dela and self._permis(dela[0]):
 				prelucreaza(date, dela[0])
 
 	def _netbios(self, adrese):
-		"""Cate un pachet NBSTAT spre fiecare adresa (umple tabela ARP), apoi raspunsurile: {ip: nume}."""
+		"""One NBSTAT packet to each address (fills ARP table), then responses: {ip: name}."""
 		nume = {}
 		s = self._soclu_udp()
 		try:
@@ -581,7 +581,7 @@ class Cautare(object):
 		return nume
 
 	def _culege_netbios(self, s, nume):
-		"""Raspunsurile venite deja (fara asteptare), ca sa nu se piarda cand coada soclului se umple."""
+		"""Responses already arrived (without waiting), so they aren't lost when the socket queue fills."""
 		try:
 			s.settimeout(0.0)
 			while True:
@@ -599,7 +599,7 @@ class Cautare(object):
 				pass
 
 	def _mdns(self, ips):
-		"""Numele inverse cerute prin mDNS (o intrebare pentru mai multe adrese); raspunde fiecare aparat de el insusi."""
+		"""Reverse names requested via mDNS (one query for multiple addresses); each device responds for itself."""
 		nume = {}
 		if not ips:
 			return nume
@@ -623,7 +623,7 @@ class Cautare(object):
 		return nume
 
 	def _dns_invers(self, ips):
-		"""Numele inverse cerute routerului (sau serverelor DNS locale): routerul le stie din DHCP."""
+		"""Reverse names requested to the router (or local DNS servers): router knows them from DHCP."""
 		nume = {}
 		servere = servere_dns_locale(self.r, self.radacina)
 		if not servere or not ips:
@@ -659,8 +659,8 @@ def cautare():
 
 
 def porneste():
-	"""Ecranul si pagina: porneste o cautare noua, daca nu merge una si daca ultima a pornit de mai mult de
-	PAUZA_INTRE_CAUTARI_S secunde. (True, "") sau (False, motivul)."""
+	"""Screen and page: starts a new scan, if one isn't running and if the last one started more than
+	PAUZA_INTRE_CAUTARI_S seconds ago. (True, "") or (False, reason)."""
 	c = cautare()
 	if c.lucreaza():
 		return False, _("O căutare e deja în curs.")
@@ -675,7 +675,7 @@ def rezultat():
 	return cautare().rezultat()
 
 
-# ---------------------------------------------------------------- pagina web a unui aparat (OK in lista de pe televizor)
+# ---------------------------------------------------------------- web page of a device (OK in the list on the TV)
 
 PORTURI_WEB = ((80, "http"), (443, "https"))
 TERMEN_WEB_S = 2.0
@@ -694,9 +694,9 @@ def _conecteaza(ip, port, termen):
 
 
 def adresa_web(ip, termen=TERMEN_WEB_S, conecteaza=None):
-	"""Adresa paginii web a unui aparat din lista: "http://ip/" cand raspunde portul 80, "https://ip/" cand raspunde
-	numai 443, "" cand niciunul. Numai adresele din retelele locale (adresa_locala): nimic spre internet. Se cheama pe un
-	fir (pana la doua conectari TCP cu termen)."""
+	"""Web page address of a device from the list: "http://ip/" when port 80 responds, "https://ip/" when only 443 responds,
+	"" when neither. Only addresses from local networks (adresa_locala): nothing towards the internet. Called on a thread
+	(up to two TCP connections with timeout)."""
 	if not adresa_locala(ip):
 		return ""
 	conecteaza = conecteaza or _conecteaza

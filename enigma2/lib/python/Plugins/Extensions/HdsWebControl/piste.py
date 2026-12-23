@@ -2,34 +2,34 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# piste.py: „Sunet și subtitrări” in interfata web (HdsWebControl).
+# piste.py: "Sound and subtitles" in the web interface (HdsWebControl).
 #
-# Orice ecran sau alegere facuta pe receptor are pereche in
-# interfata web. Afisajul detaliat (a doua bara, pagina 3) lasa acum alegerea pistei audio, a subtitrarii, a canalului
-# audio si a downmix-ului; aici sunt aceleasi liste si aceleasi alegeri, din browser.
+# Every screen or choice made on the receiver has a counterpart
+# in the web interface. The detailed display (second bar, page 3) now allows selection of the audio track, subtitle,
+# audio channel, and downmix; these are the same lists and choices, from the browser.
 #
-# O SINGURA LOGICA: listele si alegerile vin din Components/Converter/HdsCommon.py, exact ce foloseste afisajul de pe
-# televizor: aceleasi liste (Reader.track_list / sub_list, deci acelasi numar de pista), aceleasi functii de alegere
-# (piste_alege_audio, piste_alege_subtitrare, piste_alege_canal), care cheama modulul imaginii Components/HdsPisteLimbi.py
-# (tine minte alegerea facuta de mana pe canal). Dupa o alegere, daca afisajul e deschis pe televizor, se redeseneaza
-# (HdsCommon.page_refresh), ca semnul sa se mute si acolo.
+# SINGLE LOGIC: lists and choices come from Components/Converter/HdsCommon.py, exactly what the TV display uses:
+# same lists (Reader.track_list / sub_list, hence same track number), same selection functions (piste_alege_audio,
+# piste_alege_subtitrare, piste_alege_canal), which call the image module Components/HdsPisteLimbi.py (remembers the
+# choice made manually on the channel). After a selection, if the display is open on the TV, it redraws
+# (HdsCommon.page_refresh) so the marker moves there too.
 #
-# Rute (toate prin poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat;
-# ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/tracks                          listele si starea
-#   POST /api/track-audio?index=N
-#   POST /api/subtitle?id=<fel-pid-pagina-magazin> sau ?id=oprit
-#   POST /api/channel-audio?n=0|1|2            stanga, stereo, dreapta
-#   POST /api/downmix?tip=ac3|dts&pornit=0|1
-#   GET  /tracks                              pagina
-# Teletextul si HbbTV nu se deschid din web (sunt ecrane pe televizor); pagina spune doar daca exista.
+# Routes (all through the common HdsJsonResource gate: local network, then ?token= or associated browser
+# cookie; anything that changes something requires, with cookie, POST, same
+#   origin and the panel's CSRF header): GET /api/tracks
+#   lists and status POST
+#   /api/track-audio?index=N POST /api/subtitle?id=<type-pid-shop-page>
+#   or ?id=stopped POST /api/channel-audio?n=0|1|2 left,
+#   stereo, right POST
+#   /api/downmix?type=ac3|dts&on=0|1 GET /tracks
+# Teletext page and HbbTV do not open from web (they are TV screens); page only says if they exist.
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2 (reactorul e bucla enigma2), apelurile sunt scurte si
-# directe, fara fire. Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau un HdsCommon fals.
+# THREAD: render_GET / render_POST runs on thread enigma2 (reactor is loop enigma2), calls are short
+# and direct, no threads. File imports nothing from enigma2 on load: PC tests give a false HdsCommon.
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (probele de pe PC)."""
+	"""Translation enigma2 (_ function from builtins), or the text itself if it doesn't exist (PC probes)."""
 	if not text:
 		return text or ""
 	try:
@@ -49,7 +49,7 @@ def _hc(C=None):
 
 
 def _serviciu():
-	"""(serviciul redat, proprietarul subtitrarilor: bara InfoBar sau MoviePlayer). Oricare poate fi None."""
+	"""(service played, subtitle owner: InfoBar or MoviePlayer bar). Either can be None."""
 	service = prop = None
 	try:
 		import NavigationInstance
@@ -73,7 +73,7 @@ class _Sursa(object):
 
 
 def id_subtitrare(e):
-	"""Id-ul unei subtitrari in adresa: fel-pid-pagina-magazin (primele patru campuri ale tuplului)."""
+	"""Subtitle ID in address: type-pid-page-shop (first four fields of tuple)."""
 	try:
 		return "-".join(["%d" % int(x) for x in e[:4]])
 	except Exception:
@@ -81,7 +81,7 @@ def id_subtitrare(e):
 
 
 def stare(C=None, service=None, prop=None, cu_serviciu=True):
-	"""Listele si starea, pentru GET /api/tracks."""
+	"""Lists and status, for GET /api/tracks."""
 	C = _hc(C)
 	if cu_serviciu:
 		service, prop = _serviciu()
@@ -94,6 +94,12 @@ def stare(C=None, service=None, prop=None, cu_serviciu=True):
 	for i, (codec, limba, pid) in enumerate(rows):
 		rez["audio"].append({"index": i, "codec": codec, "limba": limba, "pid": pid, "pornita": i == cur})
 	subs, scur = r.sub_list()
+	try:
+		from Components.HdsPisteLimbi import ascunsaAcum
+		if ascunsaAcum():
+			scur = None		# SPS2112A: read only by the voice: for the person the subtitles are off
+	except Exception:
+		pass
 	for e in subs:
 		pornita = C.same_sub(e, scur)
 		try:
@@ -102,7 +108,7 @@ def stare(C=None, service=None, prop=None, cu_serviciu=True):
 			fel = -1
 		cod_limba = e[4] if len(e) > 4 else ""
 		if fel == 1 and not C.language_name(cod_limba):
-			# Aceeasi rezerva ca lista TV, numai cand teletextul nu are o limba declarata.
+			# Same fallback as TV list, only when teletext has no declared language.
 			try:
 				from Screens.AudioSelection import limbaSubtitrare
 			except ImportError:
@@ -114,20 +120,27 @@ def stare(C=None, service=None, prop=None, cu_serviciu=True):
 			"limba": C.language_name(cod_limba), "pornita": pornita, "nu_vine": _nuVine(e, r) if fel == 1 else ""})
 	try:
 		from Components import HdsVorbireTV as V
-		v = V.activ()
-		pornita = bool(v and v.lucrator and not v.doar_proba)
+		pornita = V.selectata(prop)
 		rez["subtitrari"].append({"id": "din-vorbire", "tip": -1, "text": _t("Din vorbire (tradus)"), "limba": "", "pornita": pornita})
 	except ImportError:
 		pornita = False
 	rez["fara_subtitrari"] = scur is None and not pornita
+	# SUB1912A: the switch "Translated into <language>" next to the subtitles, as in Subtitle selection on the TV
+	rez["traducere"] = None
+	if subs:
+		try:
+			from Components import HdsTraducereSubtitrari as T
+			rez["traducere"] = {"text": T.textRandTradusa(), "pornita": T.traducereActivaAici()}
+		except Exception as e:
+			print("[HdsWebControl] translation row: %s" % e.__class__.__name__)
 	rez["canal_audio"] = C.piste_canal(service)
 	ex = C.sel_extras(r)
 	for tip in ("ac3", "dts"):
 		c = C._cfg_downmix(tip) if tip in ex else None
 		rez["downmix_" + tip] = bool(c.value) if c is not None else None
-	# HbbTV: aceeasi sursa ca afisajul de pe televizor (HdsCommon.hbbtv_semnalat: nucleul cu sHBBTVUrl, altfel baza
-	# pistelor, Components/HdsPisteCanale.py); None = nu se stie. Inainte: mereu „nu”
-	# pe imaginea HDSatelit, al carei nucleu nu citeste AIT-ul.
+	# HbbTV: same source as TV display (HdsCommon.hbbtv_semnalat: kernel with sHBBTVUrl, otherwise track
+	# base, Components/HdsPisteCanale.py); None = unknown. Before: always "no"
+	# on HDSatelit image, whose kernel does not read AIT.
 	semnalat = getattr(C, "hbbtv_semnalat", None)
 	rez["hbbtv_semnalat"] = semnalat(r) if semnalat is not None else bool(r.gets("sHBBTVUrl"))
 	rez["teletext"] = r.geti("sTXTPID") > 0
@@ -135,8 +148,8 @@ def stare(C=None, service=None, prop=None, cu_serviciu=True):
 
 
 def _nuVine(e, r):
-	"""Langa o subtitrare teletext: „Canalul nu trimite acum subtitrări pe pagina 777.” cand teletextul canalului vine,
-	dar pagina nu (Components/HdsSubtitrareLipsa.py, acelasi semn ca mesajul de pe televizor); altfel ""."""
+	"""Next to a teletext subtitle: "The channel is not currently sending subtitles on page 777." when channel teletext
+	arrives, but the page does not (Components/HdsSubtitrareLipsa.py, same mark as TV message); otherwise ""."""
 	try:
 		from Components import HdsSubtitrareLipsa
 		if not HdsSubtitrareLipsa._mesajPornit():
@@ -183,6 +196,13 @@ def alege_subtitrare(id_ales, C=None, service=None, prop=None, cu_serviciu=True)
 			return {"result": False}
 		from Components import HdsVorbireTV as V
 		return {"result": V.alege(prop)}
+	if id_ales == "traducere":
+		from Components import HdsTraducereSubtitrari as T
+		stare_noua = T.comutaPeCanal()
+		if stare_noua == T.STARE_CONFIGURARE:
+			return {"result": False, "message": _t("Pune întâi un serviciu de traducere în pagina Traducerea subtitrărilor.")}
+		return {"result": True, "message": _t("Traducerea e pornită pe canalul acesta.") if stare_noua == T.STARE_PORNITA
+			else _t("Traducerea e oprită pe canalul acesta.")}
 	if id_ales == "oprit":
 		t = None
 	else:
@@ -231,7 +251,7 @@ def alege_downmix(tip, pornit, C=None, service=None, cu_serviciu=True):
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}."""
+	"""Request arguments as text: {key: text}."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -246,10 +266,10 @@ def argumente(request):
 
 
 def rute(baza, resource, C=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	class PisteResource(baza):
-		"""GET /api/tracks: listele si starea. Numai citire."""
+		"""GET /api/tracks: lists and status. Read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -270,7 +290,7 @@ def rute(baza, resource, C=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class PistaAudioResource(_Schimba):
 		def fa(self, a):
@@ -289,7 +309,7 @@ def rute(baza, resource, C=None):
 			return alege_downmix(a.get("tip", ""), a.get("pornit", ""), C)
 
 	class PaginaResource(resource.Resource):
-		"""GET /tracks: pagina „Sunet și subtitrări”."""
+		"""GET /tracks: "Sound and subtitles" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -306,8 +326,8 @@ def rute(baza, resource, C=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /scan: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser
-	neconectat primeste pagina de asociere. Pagina schimba ceva pe receptor, deci cu cookie primeste tokenul CSRF."""
+	"""Same gate as /scan: local network, then ?token= or associated browser cookie; an unconnected browser
+	receives the association page. The page changes something on the receiver, so with cookie it receives the CSRF token."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -420,6 +440,11 @@ function deseneaza(d){
     });
     if(p.nu_vine){ var n = document.createElement("p"); n.className = "nota"; n.textContent = p.nu_vine; s.appendChild(n); }
   });
+  if(d.traducere){
+    buton(s, d.traducere.text, d.traducere.pornita, function(){
+      var q = new URLSearchParams(); q.set("id", "traducere"); trimite("/api/subtitle", q);
+    });
+  }
   var alte = 0;
   if(d.canal_audio !== null){
     alte++;
@@ -459,11 +484,11 @@ setInterval(function(){ if(!document.hidden){ citeste(); } }, 5000);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -503,10 +528,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

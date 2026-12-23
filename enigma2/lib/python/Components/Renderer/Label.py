@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from Components.VariableText import VariableText
 from .Renderer import Renderer
 
@@ -10,36 +10,36 @@ class Label(VariableText, Renderer):
 		VariableText.__init__(self)
 
 	GUI_WIDGET = eLabel
+	_hdsClockFit = None
 
-	# HDSatelit 0.7.6 (TSR, raportul 2152): Renderer.connect (Element.connectUpstream) cheama deja changed, iar aici urma inca
-	# unul, deci fiecare eticheta cerea textul convertorului de doua ori cand se construieste ecranul (readSkin). Un convertor de
-	# tema care citeste din retea in getText (NOVTemp: 10,4 s la pornire) tinea firul interfetei de doua ori mai mult. Legatura
-	# se face ca in Element.connect, fara cererea din mijloc; textul se cere o singura data, dupa ce legatura e completa (ca a
-	# doua cerere de pana acum, a carei valoare ramanea).
-	# CBS1 (0.7.8): when that request raises, the link is undone (Renderer.connectSingleRequest); otherwise the label
-	# stayed in the converter's downstream list although readSkin skipped the widget, and the converter's Poll timer
-	# raised the same error from C++ every few seconds (CobaltFHD second infobar 10 and 13, FhromaExtra.py:72).
+	# HDSatelit 0.7.6 (TSR, report 2152): Renderer.connect (Element.connectUpstream) already calls changed, and another one
+	# followed here, so each label requested converter text twice when building the screen (readSkin). A theme converter reading
+	# from the network in getText (NOVTemp: 10.4 s at boot) held the UI thread twice as long. The link is made as in
+	# Element.connect, without the middle request; text is requested once, after the link is complete (like the second request
+	# until now, whose value remained). CBS1 (0.7.8):
+	# when that request raises, the link is undone (Renderer.connectSingleRequest); otherwise the label stayed in
+	# the converter's downstream list although readSkin skipped the widget, and the converter's Poll timer raised
+	# the same error from C++ every few seconds (CobaltFHD second infobar 10 and 13, FhromaExtra.py:72).
 	def connect(self, source):
 		self.connectSingleRequest(source)
 
 	def changed(self, what):
 		if what[0] == self.CHANGED_CLEAR:
-			self.text = ""
+			text = ""
 		else:
-			self.text = self.source.text
-		self.potrivesteMarit()
+			text = self.source.text
+		self.text = text
+		# VIT2212A: only a text with AM/PM, or one that had it, has something to fit; no call for the other ~120 texts of one channel change
+		if self._hdsClockFit is not None or (text and (text.__class__ is not str or text[-1] == "M")):
+			self.potrivesteMarit()
 
 	def applySkin(self, desktop, parent):
 		# Reapplying attributes without a font must start from the chosen font,
 		# not from the smaller font left by the preceding AM/PM fit.
 		self._restaureazaFontOra()
 		ret = Renderer.applySkin(self, desktop, parent)
-		font = getattr(self.instance, "getFont", lambda: None)() if self.instance is not None else None
+		# Save the native font only when an AM/PM fit actually needs it.
 		self._hdsClockFont = None
-		if font is not None:
-			from enigma import gFont
-			self._hdsClockFont = gFont(font.family, font.pointSize)
-		self._hdsClockFit = None
 		self.potrivesteMarit()
 		return ret
 
@@ -57,18 +57,28 @@ class Label(VariableText, Renderer):
 	# getting a smaller font. Only the optional AM/PM clock fits its expanded text in the clock box.
 	def potrivesteMarit(self):
 		inst = self.instance
-		font = getattr(self, "_hdsClockFont", None)
-		if inst is None or font is None:
+		if inst is None:
 			return
-		from Tools.HdsFormatOra import ora12, potrivesteEticheta, eOraAmPm
+		# VIT2112A: runs at every text of every label; the common case (no AM/PM) makes no calls
+		try:
+			self._hdsClockFont
+		except AttributeError:
+			return
 		text = self.text
-		if not (ora12() and eOraAmPm(text)):
-			# Ordinary labels do not use geometry, at either clock setting.
-			# Only leaving an actual fit needs to restore the chosen font.
-			self._restaureazaFontOra()
+		try:
+			fit = self._hdsClockFit
+		except AttributeError:
+			fit = None
+		clock = False
+		if text and (text.__class__ is not str or text[-1] == "M") and isinstance(text, str) and text.endswith((" AM", " PM")):
+			from Tools.HdsFormatOra import ora12, potrivesteEticheta, eOraAmPm
+			clock = eOraAmPm(text) and ora12()
+		if not clock:
+			if fit is not None:
+				self._restaureazaFontOra()
 			return
-		fit = getattr(self, "_hdsClockFit", None)
-		current = inst.getFont()
+		font = self._hdsClockFont
+		current = inst.getFont() if hasattr(inst, "getFont") else None
 		if current is None:
 			self._hdsClockFit = None
 			return

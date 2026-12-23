@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""O proba completa a iesirii si un cititor de fundal fara asteptare in interfata."""
+"""A complete output test and a background reader without waiting in the interface."""
 
 import copy
 import os
@@ -49,7 +49,7 @@ def _da(valoare):
 
 
 def _dinSectiune(perechi, cheie, sectiune):
-	# val() permite si o alta sectiune; aici conteaza strict sursa valorii.
+	# val() also allows another section; here strictly the source of the value matters.
 	for nume, valoare in perechi.din_sectiune(sectiune):
 		if nume.strip().lower() == cheie.lower():
 			return valoare.strip() or None
@@ -67,7 +67,7 @@ def _legatura(text):
 
 
 def _gp0(text):
-	"""Dreptunghiul Output al GP0; dreptunghiurile altor straturi se ignora."""
+	"""Output rectangle of GP0; rectangles of other layers are ignored."""
 	if not text:
 		return None
 	sectiune = None
@@ -98,12 +98,12 @@ def _gol(inceput=None):
 
 
 def citeste(radacina='/', urmarire=None):
-	"""Citeste numai nodurile necesare; campurile absente raman necunoscute."""
+	"""Reads only necessary nodes; absent fields remain unknown."""
 	inceput = time.monotonic()
 	proba = _gol(inceput)
 	def text(radacina, relativ):
-		# Un apel deja intrat in driver nu se poate anula. Dupa termen nu mai
-		# pornim alte citiri din acelasi lot; urmatorul lot incearca din nou.
+		# A call already entered in the driver cannot be canceled. After the deadline
+		# we do not start other reads from the same batch; the next batch tries again.
 		if time.monotonic() - inceput > TIMP_LOT:
 			return None
 		if urmarire is not None:
@@ -158,19 +158,19 @@ def citeste(radacina='/', urmarire=None):
 
 
 def _porneste_fir(tinta):
-	"""Un fir nou fara asteptarea pornirii lui: threading.Thread.start asteapta ca firul nou sa primeasca lacatul Python, iar
-	cat il tine alt fir, interfata sta (FRD, pachetul 2206: 2,9 s in wait si 3,0 s in is_alive, din paza HDMI). Probele il pot
-	inlocui."""
+	"""A new thread without waiting for it to start: threading.Thread.start waits for the new thread to acquire the Python lock, and while
+	another thread holds it, the interface hangs (FRD, package 2206: 2.9s in wait and 3.0s in is_alive, from HDMI guard). Tests can
+	replace it."""
 	_fire_joase.start_new_thread(tinta, ())
 
 
 class Cititor(object):
-	"""Un singur lot activ, inclusiv cand o citire ramane blocata in driver."""
+	"""A single active batch, including when a read remains stuck in the driver."""
 
 	def __init__(self, citire=None):
 		self._citire = None if citire is citeste else citire
 		self._lacat = threading.Lock()
-		self._activ = False  # un lot citeste acum (in locul lui is_alive pe fir)
+		self._activ = False  # a batch is now reading (instead of is_alive on the thread)
 		self._inceput = None
 		self._rezultat = None
 		self._lot = 0
@@ -224,7 +224,7 @@ class Cititor(object):
 			self._nod = nod
 
 	def diagnostic(self, acum):
-		"""Identifica lotul si citirea curenta fara acces suplimentar la driver."""
+		"""Identify the batch and current read without additional driver access."""
 		with self._lacat:
 			return 'lot=%d pid=%d tid=%s nod=%s durata=%.1fs inceput=%.3f' % (
 				self._lot, os.getpid(), self._tid if self._tid is not None else '-',
@@ -242,7 +242,7 @@ class Cititor(object):
 
 
 def actualizeaza(proba):
-	"""Publica o copie a lotului terminat, fara citiri suplimentare."""
+	"""Publish a copy of the finished batch, without additional reads."""
 	global _ULTIMA
 	if not isinstance(proba, dict):
 		return
@@ -251,7 +251,7 @@ def actualizeaza(proba):
 
 
 def ultima():
-	"""Copia ultimei probe sau None; varsta se masoara de la sfarsitul lotului."""
+	"""Copy of the last sample or None; age is measured from the end of the batch."""
 	with _LACAT_CACHE:
 		proba = copy.deepcopy(_ULTIMA)
 	if proba is not None:
@@ -263,7 +263,7 @@ def ultima():
 
 
 def modRaportat(proba):
-	"""Iesirea masurata are prioritate fata de nodul videomode pastrat de driver."""
+	"""Measured output takes priority over the videomode node kept by the driver."""
 	disp = (proba.get('disp') or '').split('/', 1)[0].strip()
 	m = re.fullmatch(r'(\d+)\s*[*xX]\s*(\d+)_(\d+)', disp)
 	if m:
@@ -305,7 +305,7 @@ def _dateStare(proba, necunoscut, legatura):
 
 
 def textStare(proba):
-	"""Rand compact pentru compararea iesirii inainte si dupa o schimbare."""
+	"""Compact row for comparing output before and after a change."""
 	if not proba:
 		return _('Starea ieșirii nu este disponibilă')
 	necunoscut = _('necunoscut')
@@ -315,13 +315,16 @@ def textStare(proba):
 
 
 def textJurnal(proba):
-	"""Format tehnic propriu; nici cheile, nici valorile de stare nu sunt traduse."""
+	"""Proprietary technical format; neither keys nor status values are translated."""
 	if not proba:
 		return 'Starea ieșirii nu este disponibilă'
 	necunoscut = 'necunoscut'
 	legatura = {True: 'da', False: 'nu', None: necunoscut}
 	text = 'mod %(mod)s | nod videomode %(nod)s | disp %(disp)s | OutColorSpace %(culoare)s | TMDS %(tmds)s | GP0 Output %(gp0)s | rate 50:%(hz50)s 60:%(hz60)s 24:%(hz24)s | hpd %(hpd)s | rsen %(rsen)s | proaspat %(proaspat)s complet %(complet)s tranzitie %(tranzitie)s | HPD %(HPD)s UnHPD %(UnHPD)s RsenCon %(RsenCon)s RsenDis %(RsenDis)s' % _dateStare(proba, necunoscut, legatura)
-	return text + _textAmhdmi(proba, necunoscut)
+	text += _textAmhdmi(proba, necunoscut)
+	if proba.get('backend') == 'amhdmitx':
+		text += ' audio_activ=%s' % legatura.get((proba.get('sunet') or {}).get('activ'), necunoscut)
+	return text
 
 
 def _textAmhdmi(proba, necunoscut):

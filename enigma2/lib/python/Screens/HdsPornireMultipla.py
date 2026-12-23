@@ -2,21 +2,21 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsPornireMultipla.py: lista imaginilor din meniul de oprire, pentru
-# receptoare cu bootoptions sau kexec instalat (SystemInfo["HdsMultiboot"]).
+# HdsPornireMultipla.py: list of images in the shutdown menu, for
+# receivers with bootoptions or kexec installed (SystemInfo["HdsMultiboot"]).
 #
-# La deschidere ecranul cauta imaginile instalate in memorie, pe card, pe stick si pe HDD (Components/HdsPornireMultipla.py:
-# STARTUP_N de pe partitia bootoptions sau, la Vu+ 4K cu kexec, de pe radacina flash de la /boot, cu Recovery ca locul 0,
-# nucleul si sistemul fiecarui loc), pe un fir separat, ca interfata sa nu stea, si le arata, oricare ar fi locul pornit,
-# cu imaginea pornita acum marcata; locurile goale nu apar. OK (sau VERDE) pe o imagine: o intrebare scurta, apoi
-# STARTUP scris sigur si repornirea receptorului in ea. Daca la repornire receptorul intreaba (o inregistrare, o lucrare) si
-# raspunzi Nu, STARTUP se pune la loc. Un loc care nu se alege spune de ce pe rand, iar OK arata motivul intreg. Cat ecranul
-# e deschis, lista se reface singura cand se pune sau se scoate un disc. ROSU inchide. Aceeasi lista si aceeasi alegere in
-# web: cardul flash din /power (HdsWebControl/alimentare_web.py).
-# Caseta notei are loc si pentru explicatia pornirii cazute, cu litere marite.
-# Pe receptoarele cu incarcatorul producatorului in STARTUP_RECOVERY (SF8008, Viper 4K V10 si inruditele) ultimul rand e
-# "Porneste in incarcator": o intrebare, apoi o singura pornire in incarcator (Components/HdsPornireMultipla.
-# pornesteIncarcator); la Nu pe ecranul de repornire se pune la loc numai STARTUP_ONCE.
+# At opening, the screen searches for images installed in memory, on card, on stick, and on HDD (Components/HdsPornireMultipla.py:
+# STARTUP_N from the bootoptions partition or, for Vu+ 4K with kexec, from the flash root at /boot, with Recovery as 0 location,
+# the kernel and system of each location), on a separate thread so the interface does not hang, and shows them, regardless of
+# the booted location, with the currently booted image marked; empty locations do not appear. OK (or GREEN) on an
+# image: a short question, then STARTUP written securely and receiver reboot into it. If the receiver asks at reboot (a recording,
+# a task) and you answer No, STARTUP is reset. A location that cannot be selected states why on the row, and OK shows the full
+# reason. While the screen is open, the list refreshes itself when a disk is inserted or removed. RED closes. Same list and
+# same selection in web: flash card from /power (HdsWebControl/alimentare_web.py).
+# The note box also has room for the explanation of a failed boot, with enlarged
+# letters. On receivers with the manufacturer's loader in STARTUP_RECOVERY (SF8008, Viper 4K V10 and relatives) the
+# last row is "Boot into loader": a question, then a single boot into the loader (Components/HdsPornireMultipla.
+# pornesteIncarcator); at No on the reboot screen, only STARTUP_ONCE is reset.
 
 import threading
 import time
@@ -60,6 +60,7 @@ def _cautaImagine(ecran):
 
 
 class HdsPornireMultipla(Screen):
+	stergere = False
 	skin = """
 	<screen name="HdsPornireMultipla" resolution="1920,1080" position="72,40" size="1240,1000" backgroundColor="hdsPanelDialog" flags="wfNoBorder" title="Repornește în altă imagine">
 		<panel name="HdsCadru1240" />
@@ -77,23 +78,25 @@ class HdsPornireMultipla(Screen):
 		self["key_green"] = StaticText("")
 		self["key_yellow"] = StaticText("")
 		from Components.SystemInfo import SystemInfo
-		self.usb = SystemInfo.get("HdsPornireStick", False)
-		self["key_blue"] = StaticText(_("Imagini pe stick") if self.usb else "")
+		self.intern = SystemInfo.get("HdsInstalareInterna", False)
+		self.usb = self.intern or SystemInfo.get("HdsPornireStick", False)
+		self["key_blue"] = StaticText(_("Instalează") if self.intern else _("Imagini pe stick") if self.usb else "")
 		self["lista"] = MenuList([])
 		self["nota"] = StaticText(_(P.CAUT))
-		self["actions"] = ActionMap(["SetupActions", "ColorActions", "InfoActions"], {
+		self["actions"] = ActionMap(["SetupActions", "ColorActions", "InfoActions", "MenuActions"], {
 			"info": lambda: _cautaImagine(self),
 			"left": lambda: self["lista"].pageUp(),
 			"right": lambda: self["lista"].pageDown(),
 			"ok": self.alege,
 			"green": self.alege,
 			"yellow": self.comutaFaraDisc,
-			"blue": lambda: self.usb and self.session.open(HdsPornireStick),
+			"blue": self.sterge,
+			"menu": self.deschideStick,
 			"cancel": self.close,
 			"red": self.close,
 		}, -2)
-		# GALBEN: setarea "Ascunde locurile fara disc" (AS561, 06.12.2026; Components/HdsPornireMultipla.ascundeFaraDisc),
-		# definita aici, pe firul interfetei, inainte de prima citire a listei
+		# YELLOW: "Hide locations without disk" setting (AS561, 06.12.2026; Components/HdsPornireMultipla.ascundeFaraDisc),
+		# defined here, on the interface thread, before the first list read
 		self._faraDisc = callable(getattr(P, "setareAscundeFaraDisc", None))
 		if self._faraDisc:
 			try:
@@ -103,9 +106,10 @@ class HdsPornireMultipla(Screen):
 				self._faraDisc = False
 		self.refaLista = False
 		self.stare = {"locuri": []}
-		self.citire = None      # ce intoarce firul citirii cat merge
-		self.semn = None        # discurile puse la ultima citire
+		self.citire = None      # what the read thread returns while running
+		self.semn = None        # disks inserted at the last read
 		self.inchis = False
+		self.reincearca = 0
 		self._semnCompatibil = callable(getattr(P, "semnDiscuri", None))
 		self["lista"].onSelectionChanged.append(self.butoane)
 		from enigma import eTimer
@@ -126,12 +130,13 @@ class HdsPornireMultipla(Screen):
 		self.ceasDiscuri.stop()
 
 	def citeste(self, verifica=False):
-		"""Citirea listei pe un fir: mounturile si citirile de pe card nu tin interfata pe loc."""
-		if self.inchis or self.citire is not None:
+		"""Reading the list on a thread: mounts and card reads do not keep the interface busy."""
+		if self.inchis or self.stergere or self.citire is not None:
 			return
 		self.citire = citire = {}
 		semnVechi = self.semn
 		stareVeche = self.stare
+		reincearca = self.reincearca
 		semnCompatibil = self._semnCompatibil
 
 		def lucreaza():
@@ -139,11 +144,16 @@ class HdsPornireMultipla(Screen):
 			try:
 				semn = (getattr(P, "semnLista", None) or P.semnDiscuri)() if semnCompatibil else None
 				citire["semn"] = semn
-				if verifica and semn == semnVechi and not stareVeche.get("eroare") and not stareVeche.get("indisponibil"):
+				# A poll checks the signature only. Retry failed scans less often,
+				# without delaying a disk change or an explicit refresh.
+				if verifica and semn == semnVechi and (not reincearca or time.monotonic() < reincearca):
 					citire["neschimbat"] = True
-					stare = stareVeche
-				elif P.disponibil():
+					citire["stare"] = stareVeche
+					return
+				if P.disponibil():
 					stare = P.locuri()
+					if hasattr(P, "locuriCuSpatiu"):
+						P.locuriCuSpatiu(stare)
 				else:
 					stare = {"locuri": [], "indisponibil": True}
 			except Exception as e:
@@ -167,8 +177,10 @@ class HdsPornireMultipla(Screen):
 		self.semn = self.citire.get("semn")
 		neschimbat = self.citire.get("neschimbat", False)
 		self.stare, self.citire = self.citire["stare"], None
-		if neschimbat:
+		if neschimbat and not self.refaLista:
 			return
+		incompleta = self.stare.get("eroare") or self.stare.get("indisponibil") or self.stare.get("citire_incompleta")
+		self.reincearca = time.monotonic() + 30 if incompleta else 0
 		title = (_(P.BA_BUTON) if self.stare.get("schema") == getattr(P, "FEL_BA", None) and
 			self.stare.get("schema") else _(P.TITLU))
 		ales = self._ales()
@@ -203,7 +215,7 @@ class HdsPornireMultipla(Screen):
 			self.ceasDiscuri.start(2000, False)
 
 	def veziDiscurile(self):
-		"""S-a pus sau s-a scos un disc: lista se reface, ca omul sa nu aiba de deschis ecranul din nou."""
+		"""A disk was inserted or removed: the list refreshes so the user does not have to open the screen again."""
 		if self._semnCompatibil:
 			self.citeste(verifica=True)
 
@@ -216,12 +228,63 @@ class HdsPornireMultipla(Screen):
 		if l and l.get("pregatire"):
 			self["key_green"].setText(_(P.BA_BUTON))
 			return
-		self["key_green"].setText(_(P.PASTREAZA) if l and l.get('pastreaza') else _(P.BUTON) if l and l.get("alegere") else "")
+		# BLUE deletes an inactive slot (FAO1612B); on the other rows it opens the USB images (MBS1612A), which MENU
+		# always opens too.
+		if l and l.get("stergere") and not self.stergere:
+			self["key_blue"].setText(_("Șterge locul"))
+		else:
+			self["key_blue"].setText(_("Instalează") if getattr(self, "intern", False) else _("Imagini pe stick") if getattr(self, "usb", False) else "")
+		buton = P.OPRIRE_SD if l and l.get("fel") == "android-sd" else P.BUTON
+		self["key_green"].setText(_(P.PASTREAZA) if l and l.get('pastreaza') else _(buton) if l and l.get("alegere") else "")
 		if self._faraDisc:
 			self["key_yellow"].setText(_(P.BUTON_ARATA_FARA_DISC) if P.ascundeFaraDisc() else _(P.BUTON_ASCUNDE_FARA_DISC))
 
+	def deschideStick(self):
+		if getattr(self, "usb", False) and not self.inchis and not self.stergere:
+			if getattr(self, "intern", False):
+				self.session.openWithCallback(lambda *_: self.citeste(), HdsPornireStick)
+			else:
+				self.session.open(HdsPornireStick)
+
+	def sterge(self):
+		from Screens.MessageBox import MessageBox
+		l = self._ales()
+		if self.inchis or self.stergere:
+			return
+		if not l or not l.get("stergere"):
+			self.deschideStick()
+			return
+		# FAG1612O (AS1033): with an HDD mounted, the same question offers a copy on the HDD before deleting; EXIT cancels
+		hdd = callable(getattr(P, "discCopie", None)) and P.discCopie()
+		if hdd:
+			from Screens.ChoiceBox import ChoiceBox
+			self.session.openWithCallback(lambda a: a and self.confirmatStergere(True, l, a[1]), ChoiceBox,
+				title=P.intrebareStergere(l), list=[(_(P.STERGE_DOAR), False), (_(P.STERGE_CU_COPIE), True)])
+			return
+		self.session.openWithCallback(lambda da: self.confirmatStergere(da, l), MessageBox,
+			P.intrebareStergere(l), MessageBox.TYPE_YESNO, default=False)
+
+	def confirmatStergere(self, da, l, copie=False):
+		if not da or self.inchis or self.stergere:
+			return
+		self.stergere = True
+		self.butoane()
+		self["nota"].setText(_(P.COPIEZ) % l["loc"] if copie else _("Șterg imaginea din locul %s...") % l["loc"])
+		ok, text = P.stergeLocFundal(l["loc"], l["stergere"], self.dupaStergere, copie=True) if copie else \
+			P.stergeLocFundal(l["loc"], l["stergere"], self.dupaStergere)
+		if not ok:
+			self.dupaStergere(False, text)
+
+	def dupaStergere(self, ok, text):
+		if self.inchis:
+			return
+		self.stergere = False
+		self.semn = None
+		self.refaLista = self.citire is not None
+		self.dupaBa(ok, text)
+
 	def comutaFaraDisc(self):
-		"""GALBEN: ascunde sau arata din nou locurile de pe discurile care nu sunt puse; setarea se salveaza si lista se reface."""
+		"""YELLOW: hide or show locations from disks that are not inserted; the setting is saved and the list refreshes."""
 		if self.inchis or not self._faraDisc:
 			return
 		P.schimbaAscundeFaraDisc(not P.ascundeFaraDisc())
@@ -234,7 +297,7 @@ class HdsPornireMultipla(Screen):
 
 	def alege(self):
 		from Screens.MessageBox import MessageBox
-		if self.inchis:
+		if self.inchis or self.stergere:
 			return
 		l = self._ales()
 		if not l:
@@ -250,6 +313,9 @@ class HdsPornireMultipla(Screen):
 		if l.get("acum"):
 			if l.get('pastreaza'):
 				ok, text = P.reporneste(self.session, l['loc'], asteptat=(l.get('date'), l['imagine']))
+				if getattr(text, "mutare", None):
+					self.dupaAlegere(ok, text, l["loc"], (l.get("date"), l["imagine"]))
+					return
 				self.session.open(MessageBox, text, MessageBox.TYPE_INFO if ok else MessageBox.TYPE_ERROR, timeout=5)
 				self.citeste()
 				return
@@ -264,13 +330,15 @@ class HdsPornireMultipla(Screen):
 				_(P.INTREBARE_INCARCATOR), MessageBox.TYPE_YESNO, default=True)
 			return
 		asteptat = (l.get("date"), l["imagine"])
+		# A package update can leave the previous component in memory.
 		self.session.openWithCallback(lambda da, loc=l["loc"]: self.confirmat(da, loc, asteptat), MessageBox,
+			_(P.INTREBARE) % asteptat[1] if not callable(getattr(P, "intrebare", None)) else
 			P.intrebare(l), MessageBox.TYPE_YESNO, default=True)
 
 	def confirmatIncarcator(self, da, date):
 		if not da or self.inchis:
 			return
-		# scrierea pe un fir (Components/HdsPornireMultipla.pornesteIncarcator); o greseala vine inapoi in dupaIncarcator
+		# writing on a thread (Components/HdsPornireMultipla.pornesteIncarcator); an error comes back in dupaIncarcator
 		ok, text = P.pornesteIncarcator(self.session, asteptat=date, rezultat=self.dupaIncarcator)
 		if not ok:
 			self.dupaIncarcator(ok, text)
@@ -282,14 +350,40 @@ class HdsPornireMultipla(Screen):
 		self.session.open(MessageBox, text, MessageBox.TYPE_ERROR, timeout=10)
 		self.citeste()
 
-	def confirmat(self, da, loc, asteptat=None):
+	def dupaAlegere(self, ok, text, loc, asteptat):
+		if self.inchis:
+			return
+		from Screens.MessageBox import MessageBox
+		if not ok and getattr(text, "mutare", None):
+			self.session.openWithCallback(lambda da: self.confirmat(da, loc, asteptat, text.mutare),
+				MessageBox, str(text), MessageBox.TYPE_YESNO, default=False)
+		elif ok and text == _(P.PASTRATA):
+			self.session.open(MessageBox, text, MessageBox.TYPE_INFO, timeout=5)
+			self.citeste()
+		else:
+			self.dupaIncarcator(ok, text)
+
+	def confirmat(self, da, loc, asteptat=None, mutare=None):
 		if not da or self.inchis:
 			return
-		ok, text = P.repornesteFundal(self.session, loc, asteptat=asteptat, rezultat=self.dupaIncarcator)
+		if loc == "android-sd":
+			if not P.opresteAndroidSD(self.session, asteptat):
+				self.dupaIncarcator(False, _(P.NEGASIT))
+			return
+		def gata(ok, text):
+			self.dupaAlegere(ok, text, loc, asteptat)
+		fundal = getattr(P, "repornesteFundal", None)
+		if callable(fundal):
+			ok, text = fundal(self.session, loc, asteptat=asteptat, rezultat=gata, mutare=mutare)
+		else:
+			# Never retry a write or drop the confirmed target for an older API.
+			try:
+				ok, text = P.reporneste(self.session, loc, asteptat=asteptat, mutare=mutare)
+			except (AttributeError, TypeError) as e:
+				print("[HdsPornireMultipla] reporneste: %r" % e)
+				ok, text = False, _(P.EROARE)
 		if not ok:
-			from Screens.MessageBox import MessageBox
-			self.session.open(MessageBox, text, MessageBox.TYPE_ERROR, timeout=10)
-			self.citeste()
+			gata(ok, text)
 
 	def confirmatBa(self, da, loc, asteptat):
 		if not da or self.inchis:
@@ -307,10 +401,10 @@ class HdsPornireMultipla(Screen):
 
 
 class HdsKexecInstalare(Screen):
-	"""Pornire multipla Vu+ (Kexec), din meniul Putere numai pe Vu+ 4K pornit direct din flash, fara pornire multipla
-	(SystemInfo["HdsKexecInstalabil"]). VERDE: aduce pachetul kexec-multiboot-<masina> din feedul extern (daca nu e deja),
-	o singura intrebare, apoi Components/HdsPornireMultipla.kexecInstaleaza (verificarile si scrierea, acolo) si
-	repornirea. Aceeasi instalare in web: cardul kexec din /power (HdsWebControl/alimentare_web.py)."""
+	"""Vu+ multiboot (Kexec), from the Power menu only on Vu+ 4K booted directly from flash, without multiboot
+	(SystemInfo["HdsKexecInstalabil"]). GREEN: fetches the kexec-multiboot-<machine> package from the external feed (if not
+	already there), a single prompt, then Components/HdsPornireMultipla.kexecInstaleaza (checks and writing, there)
+	and reboot. Same installation in web: kexec card in /power (HdsWebControl/alimentare_web.py)."""
 	skin = """
 	<screen name="HdsKexecInstalare" resolution="1920,1080" position="center,center" size="1240,560" title="Pornire multiplă Vu+ (Kexec)">
 		<widget source="nota" render="Label" position="30,25" size="1180,450" font="Regular;28" halign="left" valign="top" />
@@ -406,7 +500,7 @@ class HdsKexecInstalare(Screen):
 		from enigma import eTimer
 		self.ceas = eTimer()
 		self.ceas.callback.append(self.scrieAcum)
-		self.ceas.start(300, True)   # textul apare inainte de scrierea partitiei (o secunda sau doua)
+		self.ceas.start(300, True)   # text appears before partition writing (a second or two)
 
 	def scrieAcum(self):
 		if self.stare.get('actualizare') and not getattr(self,'scoatere',False):
@@ -516,7 +610,7 @@ class HdsPornireStick(Screen):
 			self["nota"].setText(l["text"])
 			return
 		if self.lucram:
-			# lucrarea s-a terminat: rezultatul ramane deasupra notei, lista se reciteste
+			# task finished: result remains above the note, list is re-read
 			self.lucram = False
 			self.rezultat = l["text"]
 			self.citire = None
@@ -618,7 +712,9 @@ class HdsPornireStick(Screen):
 		from Screens.ChoiceBox import ChoiceBox
 		alegeri = []
 		if self.stare.get("bootoptions"):
-			alegeri = [(_(self.S.SURSA_ZIP), "zip"), (_("Despre pregătirea discului"), "pregatire-externa")]
+			alegeri = [(_(self.S.SURSA_ZIP), "zip")]
+			if not self.stare.get("intern"):
+				alegeri.append((_("Despre pregătirea discului"), "pregatire-externa"))
 		if len(self.stare.get("locuri", [])) > 1:
 			alegeri.append((_("Caută după nume sau numărul locului"), "cauta"))
 		if self.stare.get("o_data_numai"):
@@ -692,6 +788,10 @@ class HdsPornireStick(Screen):
 			self._lucreaza("instaleaza", lambda: self.S.instaleaza(sursa, "", False))
 			return
 		if self.stare.get("bootoptions"):
+			if self.stare.get("intern") and not self.stare.get("tinte"):
+				from Screens.MessageBox import MessageBox
+				self.session.open(MessageBox, self.S.nota(self.stare), MessageBox.TYPE_INFO)
+				return
 			def tintaAleasa(alegere):
 				if alegere:
 					tinta = {k: alegere[1][k] for k in ("loc", "disc", "identitate")}

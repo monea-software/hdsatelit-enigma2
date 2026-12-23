@@ -42,9 +42,11 @@ public:
 	unsigned char *lfb;
 	void enableManualBlit();
 	void disableManualBlit();
+	/* CSC1912A: true when the driver accepted FBIO_SET_MANUAL_BLIT, so nothing drawn is shown before blit() */
+	bool manualBlit() const { return m_manual_blit == 1; }
 	int showConsole(int state);
 	int SetMode(unsigned int xRes, unsigned int yRes, unsigned int bpp);
-	void citesteModulPlacii(); // HD Satelit: xRes/yRes/bpp/stride/paginile de pe placa (dupa un SetMode refuzat)
+	void citesteModulPlacii(); // HD Satelit: xRes/yRes/bpp/stride/pages from the board (after a refused SetMode)
 	unsigned int getXRes() { return xRes; }
 	unsigned int getYRes() { return yRes; }
 	unsigned int getBpp() { return bpp; }

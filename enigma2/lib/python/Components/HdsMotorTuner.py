@@ -2,19 +2,19 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsMotorTuner.py - tunerul care are motorul: care e, cine il mai foloseste, luarea si darea lui inapoi, acordul.
+# HdsMotorTuner.py - the tuner that has the motor: which one it is, who else uses it, taking and giving it back, tuning.
 #
-# Il folosesc comenzile motorului (Components/HdsMotorComenzi.py) si tinerea minte a pozitiei
-# (Components/HdsMotorPozitie.py). La import nu se atinge nimic din enigma: `enigma`, `nimmanager`,
-# `NavigationInstance` se iau numai in functii, ca probele de pe PC sa poata pune obiecte false.
+# It is used by motor commands (Components/HdsMotorComenzi.py) and position memory
+# (Components/HdsMotorPozitie.py). During import, nothing from enigma is touched: `enigma`, `nimmanager`,
+# `NavigationInstance` are taken only in functions, so that PC tests can set fake objects.
 #
-# De unde vine fiecare lucru (lib/dvb si lib/python ale noastre):
-#   - tunerele cu motor       config.Nims (NimManager.py:977-1001; mod simplu „positioner" sau LNB avansat „1_2")
-#   - tunerele legate         configMode satposdepends / loopthrough / equal cu connectedTo (NimManager.py:165-180)
-#   - luarea tunerului,       Components/HdsGasireSemnal.py (LuareTuner, transpondere, acordeaza): un singur modul
-#     transponderele, acordul de acord pentru Gasire semnal si pentru motor
-#   - starea si semnalul      frontend.getFrontendStatus(dict) (frontend.cpp:1355-1400)
-#   - programul               NavigationInstance (Navigation.py:53, :83, :103, :111)
+# Where each thing comes from (our lib/dvb and lib/python):
+#   - tuners with motor config.Nims (NimManager.py:977-1001; simple "positioner" mode or advanced LNB "1_2")
+#   - linked tuners configMode satposdepends / loopthrough / equal with connectedTo (NimManager.py:165-180)
+#   - taking the tuner, Components/HdsGasireSemnal.py (LuareTuner, transponders, tune): a single module
+#     for transponders, tuning for Signal Finder and for motor
+#   - status and signal frontend.getFrontendStatus(dict) (frontend.cpp:1355-1400)
+#   - program NavigationInstance (Navigation.py:53, :83, :103, :111)
 import os
 import sys
 import time
@@ -23,31 +23,31 @@ import hashlib
 import tempfile
 import threading
 
-# peste cat timp o citire a semnalului e socotita prea lunga pentru bucla principala; atunci citirile stau 5 s, apoi se
-# reiau. Inainte se opreau pentru tot restul sesiunii (proba MOT0612A pe .110, hi3716: dupa o citire lunga omul care isi
-# cauta satelitul ramanea fara semnal)
+# after how long a signal reading is considered too long for the main loop; then readings pause for 5 s, then resume. Previously
+# they stopped for the rest of the session (test MOT0612A on .110, hi3716: after a long reading, the person searching for their
+# satellite was left without signal)
 CITIRE_SEMNAL_MAX_S = 0.05
 PAUZA_CITIRE_LENTA_S = 5
 FISIER_LACAT_PROBA = "/etc/enigma2/hds-fara-motor"
 
 
 def acum():
-	"""ceasul pentru durate (secunde). Probele de pe PC il inlocuiesc cu unul pe care il misca ele."""
+	"""clock for durations (seconds). PC tests replace it with one they move themselves."""
 	return time.monotonic()
 
 
 def acumPerete():
-	"""ora adevarata (secunde de la 1970), pentru cronometrele de inregistrare"""
+	"""true time (seconds since 1970), for recording timers"""
 	return time.time()
 
 
 def jurnal(text):
-	"""un rand scurt in jurnalul enigma2, numai la schimbari (niciodata pe fiecare bataie de ceas)"""
+	"""a short row in the enigma2 log, only on changes (never on every clock tick)"""
 	print("[HdsMotor] %s" % text)
 
 
 def cronometru(functie):
-	"""un eTimer legat de o functie, pe ambele feluri de legare din imagini (callback sau timeout.connect)"""
+	"""an eTimer linked to a function, on both types of linking in images (callback or timeout.connect)"""
 	from enigma import eTimer
 	t = eTimer()
 	try:
@@ -65,15 +65,15 @@ def controlSec():
 		return None
 
 
-# urma comenzilor de motor (lib/dvb/hdsurmamotor.cpp, /home/root/logs/hds-motor.log): cat ramane valabila cererea
-# anuntata nucleului; comenzile pleaca dupa tonul oprit si 13 V (cel mult 500 ms) sau dupa secventa nucleului
+# motor command trace (lib/dvb/hdsurmamotor.cpp, /home/root/logs/hds-motor.log): how long the request announced to
+# the kernel remains valid; commands leave after tone off and 13 V (at most 500 ms) or after the kernel sequence
 CERERE_MOTOR_MS = 8000
 
 
 def anuntaCererea(text):
-	"""Spune nucleului cine cere urmatoarele comenzi de motor ("ecran: motor pas", "web: gasire semnal"): randul din
-	urma motorului le arata la "cerere", valabil CERERE_MOTOR_MS. True daca nucleul a primit-o; pe o imagine fara urma
-	sau pe PC nu face nimic."""
+	"""Tell the kernel who requests the following motor commands ("screen: motor step", "web: signal finder"): the row
+	behind the motor shows them at "request", valid CERERE_MOTOR_MS. True if kernel received it; on an image without trace
+	or on PC it does nothing."""
 	sec = controlSec()
 	anunta = getattr(sec, "hdsMotorCerere", None) if sec is not None else None
 	if anunta is None:
@@ -86,11 +86,11 @@ def anuntaCererea(text):
 
 
 def lacatProba():
-	"""cu /etc/enigma2/hds-fara-motor se pot trimite numai oprirea si pornirea limitelor (proba pe receptor)"""
+	"""with /etc/enigma2/hds-fara-motor only limit stop and start can be sent (test on receiver)"""
 	return os.path.exists(FISIER_LACAT_PROBA)
 
 
-# ------------------------------------------------------------------ tunerele
+# ------------------------------------------------------------------ tuners
 
 def _nimmanager():
 	from Components.NimManager import nimmanager
@@ -103,12 +103,12 @@ def _nims():
 
 
 def numeTuner(slot):
-	"""„A", „B"... (asa scrie pe spatele receptorului)"""
+	""""A", "B"... (that is what is written on the back of the receiver)"""
 	return chr(ord("A") + int(slot))
 
 
 def tunereSatelit():
-	"""sloturile care pot primi satelit si nu sunt oprite in Setari tuner"""
+	"""slots that can receive satellite and are not disabled in Tuner settings"""
 	sloturi = []
 	try:
 		nm = _nimmanager()
@@ -125,9 +125,9 @@ def tunereSatelit():
 
 
 def areMotor(slot):
-	"""True numai daca tunerul chiar trimite comenzi de motor: mod simplu cu „positioner" (USALS), sau un LNB avansat
-	cu DiSEqC 1.2. getRotorSatListForNim (NimManager.py:989-993) spune „cu motor" si pentru un LNB 3601-3604 fara 1.2,
-	deci aici se verifica si modul LNB-ului (revizia m5g.6)."""
+	"""True only if the tuner actually sends motor commands: simple mode with "positioner" (USALS), or an advanced LNB
+	with DiSEqC 1.2. getRotorSatListForNim (NimManager.py:989-993) says "with motor" even for an LNB 3601-3604 without 1.2,
+	so here the LNB mode is also checked (revision m5g.6)."""
 	try:
 		nim = _nims()[slot]
 		mod = nim.configMode.value
@@ -148,12 +148,12 @@ def areMotor(slot):
 
 
 def tunereCuMotor():
-	"""[(slot, „A")] pentru tunerele de satelit care au motor"""
+	"""[(slot, "A")] for satellite tuners that have a motor"""
 	return [(slot, numeTuner(slot)) for slot in tunereSatelit() if areMotor(slot)]
 
 
 def tunereLegate(slot):
-	"""sloturile care folosesc aceeasi antena prin tunerul cu motor (satposdepends, loopthrough, equal)"""
+	"""slots that use the same antenna through the tuner with motor (satposdepends, loopthrough, equal)"""
 	legate = []
 	try:
 		nm = _nimmanager()
@@ -173,7 +173,7 @@ def tunereLegate(slot):
 
 
 def sateliti(slot):
-	"""[(orbital 0..3599, nume)] pentru tunerul cu motor, in ordinea din satellites.xml"""
+	"""[(orbital 0..3599, name)] for the tuner with motor, in the order from satellites.xml"""
 	try:
 		return [(int(x[0]), x[1]) for x in _nimmanager().getRotorSatListForNim(slot)]
 	except Exception:
@@ -181,10 +181,10 @@ def sateliti(slot):
 
 
 def primitDeNucleu(slot, orbital):
-	"""True cand nucleul are satelitul `orbital` pe tunerul `slot`, deci un acord pe el poate pune tensiunea si DiSEqC.
-	Din d45ed988b NimManager.SecConfigure nu da nucleului satelitii USALS sub orizont din locul antenei (hdsSubOrizont),
-	iar cu locul nestabilit niciun satelit USALS (hdsFaraLoc); aceeasi regula o are refuzul lui "Mergi la satelit"
-	(refuzFaraLoc, HdsLocul.refuzUsals). Pozitiile memorate fara USALS raman ale nucleului."""
+	"""True when the kernel has the satellite `orbital` on tuner `slot`, so a tune on it can set voltage and DiSEqC. From d45ed988b
+	NimManager.SecConfigure does not give the kernel USALS satellites below the horizon from the antenna location (hdsSubOrizont),
+	and with location unset no USALS satellite (hdsFaraLoc); the same rule applies to the refusal of "Go to satellite"
+	(refuzFaraLoc, HdsLocul.refuzUsals). Memorized positions without USALS remain the kernel's."""
 	try:
 		sub = _nimmanager().sec.hdsSubOrizontSloturi.get(slot, ())
 	except Exception:
@@ -195,9 +195,9 @@ def primitDeNucleu(slot, orbital):
 
 
 def satelitiPrimiti(slot):
-	"""sateliti(slot) fara cei pe care nucleul nu ii are (primitDeNucleu): referinta comenzilor motorului si lista
-	"Mergi la satelit" (televizor si web). Desenul rotirii foloseste mai departe lista intreaga (cei sub orizont stau sub
-	linia orizontului)."""
+	"""satellites(slot) excluding those the kernel does not have (primitDeNucleu): reference for motor commands and
+	"Go to satellite" list (TV and web). Rotation drawing continues to use the full list (those below horizon stay below
+	the horizon line)."""
 	return [(o, n) for o, n in sateliti(slot) if primitDeNucleu(slot, o)]
 
 
@@ -209,28 +209,48 @@ def numeSatelit(orbital):
 	return nume if nume and nume != "N/A" else ""
 
 
-def pozitieLegata(slot, pozitie):
-	"""orbitalul satelitului pe care setarile avansate il leaga de pozitia memorata N (fara USALS), altfel -1"""
+def _legaturiPozitii(slot):
+	"""Yield valid DiSEqC 1.2 memory numbers and their orbital positions in tuner order."""
 	try:
 		nim = _nims()[slot]
 		if nim.configMode.value != "advanced":
-			return -1
+			return
 		for orbital, sat in list(nim.advanced.sat.items()):
 			try:
 				numar = int(sat.lnb.value)
-				if not numar or int(orbital) >= 3600 or sat.usals.value:
+				if not numar or not 0 <= int(orbital) < 3600 or sat.usals.value:
 					continue
-				if nim.advanced.lnb[numar].diseqcMode.value == "1_2" and int(sat.rotorposition.value) == int(pozitie):
-					return int(orbital)
+				n = int(sat.rotorposition.value)
+				if 1 <= n <= 255 and nim.advanced.lnb[numar].diseqcMode.value == "1_2":
+					yield n, int(orbital)
 			except Exception:
 				continue
 	except Exception:
+		return
+
+
+def pozitieLegata(slot, pozitie):
+	"""Return the first satellite bound to this memory, or -1."""
+	try:
+		pozitie = int(pozitie)
+	except (TypeError, ValueError, OverflowError):
 		return -1
-	return -1
+	return next((o for n, o in _legaturiPozitii(slot) if n == pozitie), -1)
+
+
+def pozitiiMemorate(slot, catalog=None):
+	"""Use the same first binding as pozitieLegata, even with duplicate memory numbers."""
+	legaturi = {}
+	for n, orbital in _legaturiPozitii(slot):
+		legaturi.setdefault(n, orbital)
+	if not legaturi:
+		return []
+	nume = dict(sateliti(slot) if catalog is None else catalog)
+	return [(n, o, nume[o]) for n, o in sorted(legaturi.items()) if o in nume]
 
 
 def _locStabilit():
-	"""locul antenei (Components/HdsLocul.py): fara el copiile din Setari tuner nu inseamna nimic (implicitul neutru)"""
+	"""antenna location (Components/HdsLocul.py): without it, copies in Tuner settings mean nothing (neutral default)"""
 	try:
 		from Components import HdsLocul
 		return HdsLocul.stabilit()
@@ -239,7 +259,7 @@ def _locStabilit():
 
 
 def refuzFaraLoc(slot, orbital=None):
-	"""textul refuzului unei miscari USALS cu locul nestabilit (Mergi la satelit), altfel None"""
+	"""text of the refusal of a USALS move with location unset (Go to satellite), otherwise None"""
 	try:
 		from Components import HdsLocul
 		return HdsLocul.refuzUsals(slot, orbital)
@@ -249,9 +269,9 @@ def refuzFaraLoc(slot, orbital=None):
 
 
 def coordonateUsals(slot):
-	"""(„45,300 N", „23,270 E") din Setari tuner, in limba meniului (Components/HdsGrade.py), ca ecranul sa spuna cu ce
-	lucreaza USALS; None daca nu se stiu sau daca locul antenei nu e stabilit (atunci nucleul nu primeste nicio miscare
-	USALS)"""
+	"""("45,300 N", "23,270 E") from Tuner settings, in the menu language (Components/HdsGrade.py), so the screen says
+	what USALS is working with; None if unknown or if antenna location is not set (then the kernel receives no USALS
+	move)"""
 	if not _locStabilit():
 		return None
 	try:
@@ -269,7 +289,7 @@ def coordonateUsals(slot):
 				return None
 		try:
 			from Components import HdsGrade
-		except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+		except ImportError:  # on PC, in tests, Components is actually the module folder.
 			import HdsGrade
 		lat = float(sursa.latitude.float)
 		lon = float(sursa.longitude.float)
@@ -283,10 +303,10 @@ def coordonateUsals(slot):
 
 
 def coordonateUsalsNumere(slot):
-	"""(latitudine, longitudine) in grade, nord si est pozitive, din aceleasi setari ca coordonateUsals, adica cele cu
-	care nucleul calculeaza comanda 6E (sec.cpp:505-514); None daca nu se stiu. Nicio valoare inventata aici: unghiul
-	real de rotire (Components/HdsMotorViteza.py) se calculeaza numai din ce e scris in Setari tuner. Cu locul antenei
-	nestabilit: None."""
+	"""(latitude, longitude) in degrees, north and east positive, from the same settings as coordonateUsals, i.e., those
+	with which the kernel calculates command 6E (sec.cpp:505-514); None if unknown. No invented value here: the real rotation
+	angle (Components/HdsMotorViteza.py) is calculated only from what is written in Tuner settings. With antenna location
+	unset: None."""
 	if not _locStabilit():
 		return None
 	try:
@@ -313,7 +333,7 @@ def coordonateUsalsNumere(slot):
 		return None
 
 
-# ------------------------------------------------------------------ cine mai foloseste antena
+# ------------------------------------------------------------------ who else uses the antenna
 
 def _navigatie():
 	try:
@@ -324,8 +344,8 @@ def _navigatie():
 
 
 def inregistrarePeAntena(slot):
-	"""True daca o inregistrare foloseste tunerul cu motor sau unul legat de el. Daca tunerul unei inregistrari nu se
-	poate citi, raspunsul e True (partea sigura: nu miscam antena sub o inregistrare)."""
+	"""True if a recording uses the tuner with motor or one linked to it. If the tuner of a recording cannot be read,
+	the answer is True (safe side: we do not move the antenna during a recording)."""
 	nav = _navigatie()
 	if nav is None:
 		return False
@@ -346,11 +366,11 @@ def inregistrarePeAntena(slot):
 
 
 def secundePanaLaInregistrare():
-	"""Cate secunde mai sunt pana PORNESTE urmatoarea inregistrare sau urmatorul cronometru de schimbare a canalului;
-	None daca nu e nimic programat. Inceputul inregistrarii vine din HdsGasireSemnal.urmatoarea_inregistrare (numai
-	cronometrele in asteptare sau pregatite): getNextRecordingTime() intoarce -1 fara cronometre si SFARSITUL unei
-	inregistrari care merge (RecordTimer.py:700-707), care ar opri degeaba motorul. Cronometrele de schimbare a
-	canalului (getNextZapTime, RecordTimer.py:692-698) iau si ele tunerul, deci se numara (revizia m5c)."""
+	"""How many seconds until the next recording or next channel change timer STARTS; None if nothing is
+	scheduled. Recording start comes from HdsGasireSemnal.urmatoarea_inregistrare (only pending or
+	prepared timers): getNextRecordingTime() returns -1 without timers and the END of a running recording
+	(RecordTimer.py:700-707), which would stop the motor in vain. Channel change timers (getNextZapTime,
+	RecordTimer.py:692-698) also take the tuner, so they are counted (revision m5c)."""
 	nav = _navigatie()
 	if nav is None:
 		return None
@@ -373,7 +393,7 @@ def secundePanaLaInregistrare():
 
 
 def motivIndisponibil():
-	"""textul care spune de ce nu se pot da comenzi, sau None"""
+	"""text stating why commands cannot be given, or None"""
 	if not tunereSatelit():
 		return _("Receptorul nu are niciun tuner de satelit, deci motorul nu se poate comanda de aici.")
 	if not tunereCuMotor():
@@ -381,11 +401,11 @@ def motivIndisponibil():
 	return None
 
 
-# ------------------------------------------------------------------ transponderele (din modulul comun)
+# ------------------------------------------------------------------ transponders (from common module)
 
 def _gasire():
-	"""Components/HdsGasireSemnal: luarea tunerului, transponderele si acordul sunt scrise o singura data acolo
-	(un singur modul de acord); se importa aici, in functie, ca la import sa nu se incarce nimic"""
+	"""Components/HdsGasireSemnal: taking the tuner, transponders and tuning are written only once there
+	(a single tuning module); imported here, in function, so that nothing loads on import"""
 	from Components import HdsGasireSemnal
 	return HdsGasireSemnal
 
@@ -398,13 +418,13 @@ def _s2(slot):
 
 
 class _ListaTp(list):
-	"""Transponderele unui satelit; `prinse` = cate dintre primele au prins semnal pe acest receptor."""
+	"""Transponders of a satellite; `prinse` = how many of the first ones caught signal on this receiver."""
 	prinse = 0
 
 
 def _prinseDeAici(orbital):
-	"""(tsid, onid) ale transponderelor satelitului care au prins semnal pe acest receptor (istoricul semnalului);
-	multime goala cand istoricul nu stie nimic."""
+	"""(tsid, onid) of the satellite transponders that caught signal on this receiver (signal history);
+	empty set when history knows nothing."""
 	try:
 		from Components import HdsIstoricSemnal as I
 		gasite = set()
@@ -418,8 +438,8 @@ def _prinseDeAici(orbital):
 
 
 def transpondereBune(orbital, slot=None):
-	"""transponderele satelitului pe care nucleul le primeste (aceeasi filtrare ca la scanare si la Gasire semnal);
-	cele care au prins semnal pe acest receptor stau primele (lista are `prinse` = cate sunt)"""
+	"""transponders of the satellite that the kernel receives (same filtering as for scan and Signal Finder); those
+	that caught signal on this receiver stay first (list has `prinse` = how many there are)"""
 	try:
 		lista, _sarite = _gasire().transpondere(orbital, s2=_s2(slot) if slot is not None else True)
 	except Exception as e:
@@ -433,7 +453,7 @@ def transpondereBune(orbital, slot=None):
 	return rez
 
 
-# Referintele locale sunt numai candidati la acord, niciodata dovada pozitiei antenei.
+# Local references are only candidates for tuning, never proof of antenna position.
 REFERINTE_DISC_MAX = 256
 REFERINTE_SAT_MAX = 64
 REFERINTE_VARSTA_S = 90 * 86400
@@ -442,7 +462,7 @@ BAZA_MAX_TP = 16384
 
 
 def transponderReferinta(tp, orbital, slot=None):
-	"""Copie stricta a parametrilor acceptati de acord; None pentru date straine/incompatibile."""
+	"""Strict copy of parameters accepted by tuning; None for foreign/incompatible data."""
 	try:
 		campuri = ("frequency", "symbol_rate", "polarisation", "fec", "inversion", "orbital_position",
 			"system", "modulation", "rolloff", "pilot")
@@ -480,7 +500,7 @@ def transponderReferinta(tp, orbital, slot=None):
 
 
 def amprentaReferinte(slot):
-	"""Setarile curente ale tunerului/LNB-urilor, fara citire de disc si fara a le salva in fisier."""
+	"""Current tuner/LNB settings, without disk reading and without saving them to file."""
 	def valori(c):
 		if hasattr(c, "dict"):
 			return {str(k): valori(v) for k, v in c.dict().items()}
@@ -501,8 +521,8 @@ def _citesteLimitat(cale, limita):
 
 
 def _bazaReferinte(director):
-	"""Formatul Dreambox lamedb /3/ si /4/ (lib/dvb/hdsmultistream.h), numai pe worker.
-	Buchetele dau prioritate transponderului unui serviciu existent; o referinta lipsa nu inventeaza parametri.
+	"""Dreambox lamedb /3/ and /4/ format (lib/dvb/hdsmultistream.h), only on worker.
+	Bouquets prioritize the transponder of an existing service; a missing reference does not invent parameters.
 	"""
 	text = _citesteLimitat(os.path.join(director, "lamedb"), BAZA_MAX_OCTETI)
 	randuri = text.splitlines()
@@ -536,7 +556,7 @@ def _bazaReferinte(director):
 						tp[k] = a[j] if len(a) > j else implicit
 					if len(a) >= 14:
 						tp.update(is_id=a[11], pls_code=a[12], pls_mode=a[13])
-					# T2-MI nu dovedeste satelitul prin simplul lock al purtatoarei.
+					# T2-MI does not prove the satellite through simple carrier lock.
 					if len(a) > 14 and a[14] >= 0:
 						continue
 					if len(transpondere) < BAZA_MAX_TP:
@@ -548,10 +568,10 @@ def _bazaReferinte(director):
 				a = s.split(":")
 				if len(a) >= 5:
 					servicii.add(tuple(int(x,16) for x in a[:4]))
-					i += 2  # numele si furnizorul nu sunt referinte
+					i += 2  # name and provider are not references
 		except (ValueError, IndexError):
 			cheie = None
-	# Limite comune tuturor buchetelor, inclusiv listele IPTV mari.
+	# Limits common to all bouquets, including large IPTV lists.
 	buget = 4 * 1024 * 1024
 	nr_fisiere = 0
 	for nume in sorted(os.listdir(director)):
@@ -580,13 +600,15 @@ def _bazaReferinte(director):
 	for key, tp in sorted(transpondere.items(), key=lambda e: e[0] not in preferate):
 		lista = rez.setdefault(tp["orbital_position"], [])
 		if len(lista) < 512:
+			# Keep the transport identity from the lamedb key in the local snapshot only.
+			tp["tsid"], tp["onid"] = key[1:]
 			lista.append(tp)
 	return rez
 
 
 class ReferinteLocale(object):
-	"""Un singur worker pentru baza locala si fisierul separat al referintelor cu lock.
-	GUI citeste fotografii inlocuite atomic; workerul nu atinge enigma, config sau obiectele pozitiei.
+	"""A single worker for the local database and the separate file of references with
+	lock. GUI reads atomically replaced photos; worker does not touch enigma, config or position objects.
 	"""
 	def __init__(self, director):
 		self.director = director
@@ -681,7 +703,7 @@ class ReferinteLocale(object):
 						self.baza = baza
 						self._stampilat = stampila
 					else:
-						self._urmatoarea = 0  # schimbare in timpul citirii: reluare la bataia urmatoare
+						self._urmatoarea = 0  # change during reading: retry on next beat
 			except (OSError,ValueError):
 				self.baza = {}
 			self.citit = True
@@ -702,8 +724,8 @@ class ReferinteLocale(object):
 
 
 def alegeTransponder(bune):
-	"""transponderul de referinta: intai unul care a prins semnal pe acest receptor (daca istoricul stie), apoi unul
-	DVB-S cu rata mare (prinde cel mai usor), altfel primul"""
+	"""reference transponder: first one that caught signal on this receiver (if history knows), then a DVB-S one with
+	high rate (easiest to catch), otherwise the first one"""
 	if not bune:
 		return None
 	candidati = list(bune)[:getattr(bune, "prinse", 0)] or bune
@@ -714,7 +736,7 @@ def alegeTransponder(bune):
 
 
 def transponderText(tp):
-	"""„11362 H 22000 DVB-S 3/4" (acelasi text ca in Gasire semnal)"""
+	""""11362 H 22000 DVB-S 3/4" (same text as in Signal Finding)"""
 	if not tp:
 		return ""
 	try:
@@ -723,10 +745,79 @@ def transponderText(tp):
 		return ""
 
 
+def semnalConfirmat(stare):
+	"""RF only. FE_HAS_LOCK can still belong to the previous tune."""
+	lock = stare.get("tuner_locked")
+	return stare.get("tuner_state") == "LOCKED" and isinstance(lock, int) and lock == 1
+
+
+def orbitalDinTabele(tabele):
+	"""Only the actual TSID/ONID can identify the dish position."""
+	from Components import HdsAsistentaFlux as flux
+	tr = flux.compara_transport(tabele, {}).get("transport")
+	d = (tr or {}).get("livrare") or {}
+	poz = d.get("pozitie")
+	if d.get("fel") == "satelit" and isinstance(poz, int) and 0 <= poz <= 1800:
+		return poz if d["est"] else (-poz) % 3600
+	return None
+
+
+def demuxProgram(serviciu):
+	try:
+		from enigma import iServiceInformation
+		d = serviciu.info().getInfo(iServiceInformation.sUser + 46)
+		if isinstance(d, int) and d >= 0:
+			return d
+	except (AttributeError, ImportError, TypeError, RuntimeError):
+		pass
+	return None
+
+
+def demuxMotor(luare):
+	try:
+		d = luare.canal.hdsMotorDemux()
+		if isinstance(d, (tuple, list)):
+			d = d[-1]
+		if isinstance(d, int) and d >= 0:
+			return d
+	except Exception as e:
+		jurnal("motor demux: %r" % (e,))
+	return None
+
+
+class CitireOrbital:
+	"""One bounded read per tune. Only the demux number crosses threads."""
+
+	def __init__(self, demux):
+		self.orbital = None
+		self.gata = demux is None
+		self._stop = threading.Event()
+		if not self.gata:
+			try:
+				threading.Thread(target=self._citeste, args=(demux,), daemon=True, name="MotorNIT").start()
+			except RuntimeError:
+				self.gata = True
+
+	def _citeste(self, demux):
+		try:
+			from Components import HdsAsistentaFlux as flux
+			if not self._stop.is_set():
+				adapter, number = divmod(demux, 256)
+				tabele = flux.citeste(flux.SursaDemux(number, adapter), anulat=self._stop.is_set, acordat=True)
+				self.orbital = orbitalDinTabele(tabele)
+		except Exception as e:
+			jurnal("motor NIT: %r" % (e,))
+		finally:
+			self.gata = True
+
+	def anuleaza(self):
+		self._stop.set()
+
+
 def programPeTuner(slot):
-	"""(transponder, are_semnal) pentru programul care merge acum, citit inainte de oprirea lui, daca e pe tunerul
-	`slot`; altfel (None, False). Traducerea cheilor din getTransponderData(True) („polarization", „fec_inner",
-	frontend.cpp:1065-1077; revizia m5a) o face HdsGasireSemnal.transponder_din_serviciu."""
+	"""(transponder, are_semnal) for the program currently running, read before stopping it, if it is on tuner `slot`;
+	otherwise (None, False). Translation of keys from getTransponderData(True) ("polarization", "fec_inner",
+	frontend.cpp:1065-1077; revision m5a) is done by HdsGasireSemnal.transponder_din_serviciu."""
 	nav = _navigatie()
 	try:
 		serviciu = nav and nav.getCurrentService()
@@ -739,15 +830,15 @@ def programPeTuner(slot):
 		tp = _gasire().transponder_din_serviciu(serviciu, [o for o, _n in sateliti(slot)])
 		if tp is None:
 			return None, False
-		return tp, bool(_stareServiciu(info).get("tuner_locked"))
+		return tp, semnalConfirmat(_stareServiciu(info))
 	except Exception as e:
 		jurnal("programul curent nu se poate citi: %r" % (e,))
 		return None, False
 
 
 def _stareServiciu(info):
-	"""getFrontendStatus al serviciului nu are argument si intoarce dictionarul (iservice.h:452); imaginile vechi
-	cer un dictionar de umplut"""
+	"""getFrontendStatus of the service has no argument and returns the dictionary (iservice.h:452); old images require
+	a dictionary to be filled"""
 	try:
 		stare = info.getFrontendStatus()
 	except TypeError:
@@ -757,7 +848,7 @@ def _stareServiciu(info):
 
 
 def programulCurentPeSlot(slot):
-	"""(pe_slot, are_semnal) pentru programul care merge acum; folosit de HdsMotorPozitie"""
+	"""(pe_slot, are_semnal) for the program currently running; used by HdsMotorPozitie"""
 	nav = _navigatie()
 	try:
 		serviciu = nav and nav.getCurrentService()
@@ -767,13 +858,13 @@ def programulCurentPeSlot(slot):
 		date = info.getFrontendData() or {}
 		if date.get("tuner_number", -1) != slot:
 			return False, False
-		return True, bool(_stareServiciu(info).get("tuner_locked"))
+		return True, semnalConfirmat(_stareServiciu(info))
 	except Exception:
 		return False, False
 
 
 def sesiuneInfoBar():
-	"""sesiunea in care sta PiP-ul (revizia m5g.1); din web nu avem alta"""
+	"""session where PiP resides (revision m5g.1); from web we have no other"""
 	try:
 		from Screens.InfoBar import InfoBar
 		return InfoBar.instance and InfoBar.instance.session
@@ -790,8 +881,8 @@ def ecranStandby():
 
 
 def programCurent():
-	"""referinta programului care merge acum, sau None cand nu merge nimic. Arunca daca nu se poate citi (cine intreaba
-	alege atunci partea sigura: nu porneste nimic peste)."""
+	"""reference of the program currently running, or None when nothing is running. Throw if it cannot be read (whoever asks
+	then chooses the safe side: do not start anything over)."""
 	nav = _navigatie()
 	if nav is None:
 		raise RuntimeError("fara NavigationInstance")
@@ -807,21 +898,21 @@ def pornesteProgramul(ref):
 
 
 def tunerLaAltcineva():
-	"""True cat tunerul unic e tinut de cineva prin coordonatorul HdsComun (Gasire semnal, DAB+, T2-MI): acelasi obiect
-	din sys.modules pe care il folosesc ei (coordonator.py, obtine(); HdsGasireSemnal._coordonator)"""
+	"""True while the unique tuner is held by someone through the HdsComun coordinator (Signal Finding, DAB+, T2-MI): the
+	same object from sys.modules that they use (coordonator.py, obtain(); HdsGasireSemnal._coordonator)"""
 	m = sys.modules.get("hdsatelit_hds_coordonator")
 	coord = getattr(m, "coordonator", None) if m is not None else None
 	return coord is not None and getattr(coord, "detinator", None) is not None
 
 
-# ------------------------------------------------------------------ tunerul luat
+# ------------------------------------------------------------------ tuner taken
 
 def _acordFaraMotor(frontend, tp):
-	"""acordul pe frontendul unui canal brut FARA comanda de motor: nucleul pune comutatoarele, tensiunea si tonul, dar
-	nu trimite comanda de motor (setDVBS(parm, True), sec.cpp:497-498); aceleasi campuri (HdsGasireSemnal.copie_tp: cele
-	10 ale nucleului si fluxul unui transponder multistream) si aceeasi conversie (ScanerSatelit.in_parametri) ca
-	HdsGasireSemnal.acordeaza. Intoarce codul nucleului (0 = pornit); arunca
-	la o greseala."""
+	"""tuning on the frontend of a raw channel WITHOUT motor command: kernel sets switches, voltage and tone, but
+	does not send motor command (setDVBS(parm, True), sec.cpp:497-498); same fields (HdsGasireSemnal.copie_tp:
+	kernel's 10 ones and a multistream transponder stream) and same conversion (ScanerSatelit.in_parametri)
+	as HdsGasireSemnal.tune. Returns kernel code (0 = started); throws
+	on error."""
 	from enigma import eDVBFrontendParametersSatellite, eDVBFrontendParameters
 	from Screens.ScanerSatelit import in_parametri
 	g = _gasire()
@@ -833,8 +924,8 @@ def _acordFaraMotor(frontend, tp):
 
 
 def acordFaraMotor(frontend, tp):
-	"""acordul fara comanda de motor (verificarea readucerii pe alt transponder al aceluiasi satelit,
-	Components/HdsMotorPozitie.py): codul nucleului, -1 la o greseala (nu arunca)"""
+	"""tuning without motor command (verification of return to another transponder of the same satellite,
+	Components/HdsMotorPozitie.py): kernel code, -1 on error (does not throw)"""
 	if frontend is None or not tp:
 		return -1
 	try:
@@ -845,10 +936,10 @@ def acordFaraMotor(frontend, tp):
 
 
 class TunerMotor(object):
-	"""Tunerul cu motor, luat prin HdsGasireSemnal.LuareTuner (alocarea cu reincercari, coordonatorul extensiilor,
-	oprirea programului numai daca alocarea e refuzata, PiP-ul, punerea programului la loc, cu zapul facut intre timp
-	castigator). Aici se adauga numai ce ii trebuie motorului: acordul fara comanda de motor, starea acordului,
-	semnalul si predarea programului catre ecranul Standby."""
+	"""Motor tuner, taken via HdsGasireSemnal.LuareTuner (allocation with retries, extension coordinator,
+	stopping program only if allocation is refused, PiP, putting program back, with zap done in the meantime
+	as winner). Here only what the motor needs is added: tuning without motor command, tuning state,
+	signal and handing over program to Standby screen."""
 
 	def __init__(self, slot, la_cedare):
 		self.slot = slot
@@ -858,7 +949,7 @@ class TunerMotor(object):
 			self._cerere += 1
 			cerere = self._cerere
 			try:
-				# Cedarea opreste sincron motorul prin frontendul imprumutat, apoi lasa si acest alias.
+				# Surrender synchronously stops the motor through the borrowed frontend, then releases this alias too.
 				if la_cedare is not None:
 					la_cedare(motiv)
 			finally:
@@ -869,7 +960,7 @@ class TunerMotor(object):
 		self._ultimul_semnal = None
 
 	def ia(self, la_gata):
-		"""la_gata(True, "") cu frontendul luat, sau la_gata(False, "ocupat" | "inregistrare"); poate veni pe loc"""
+		"""la_gata(True, "") with frontend taken, or la_gata(False, "busy" | "recording"); can come on the spot"""
 		self._cerere += 1
 		cerere = self._cerere
 		def gata(ok, motiv):
@@ -885,22 +976,22 @@ class TunerMotor(object):
 		return bool(self.luare.am_oprit_canalul)
 
 	def tineMinteProgramul(self, ref):
-		"""programul oprit la o cedare de dinainte (HdsMotorComenzi, G3) trece pe luarea de acum: LuareTuner il pune la
-		loc la eliberare ca pe orice program oprit de ea (pune_canalul_la_loc), cu zapul facut intre timp castigator.
-		Numai daca luarea nu a oprit deja ea un program (acela ramane)."""
+		"""program stopped at a previous yielding (HdsMotorComenzi, G3) switches to current taking: LuareTuner puts it back
+		upon release like any program stopped by it (pune_canalul_la_loc), with zap done in the meantime as winner. Only if
+		the taking has not already stopped a program (that one remains)."""
 		l = self.luare
 		if ref is not None and not l.am_oprit_canalul:
 			l.am_oprit_canalul, l.oldref = True, ref
 
 	def acorda(self, tp, fara_motor):
-		"""Acordul cu motorul (fara_motor=False) e HdsGasireSemnal.acordeaza. Varianta fara comanda de motor
-		(nucleul pune comutatoarele, tensiunea si tonul, dar nu trimite comanda de motor, sec.cpp:497-498) nu exista
-		acolo; se face aici cu aceleasi campuri (copie_tp) si aceeasi conversie (ScanerSatelit.in_parametri),
-		schimband numai setDVBS(parm, True). Intoarce True daca nucleul a primit acordul: pe drumul bun tune() pune
-		starea TUNING pe loc (frontend.cpp:2529-2533); pe eroare intoarce un cod si starea ramane cea de dinainte."""
+		"""Tuning with motor (fara_motor=False) is HdsGasireSemnal.tune. Variant without motor command (kernel
+		sets switches, voltage and tone, but does not send motor command, sec.cpp:497-498) does not exist there; it
+		is done here with same fields (copie_tp) and same conversion (ScanerSatelit.in_parametri), changing
+		only setDVBS(parm, True). Returns True if kernel received tuning: on the right path tune() sets TUNING
+		state on the spot (frontend.cpp:2529-2533); on error returns a code and state remains the previous one."""
 		if self.frontend is None or not tp:
 			return False
-		# ultima valoare a semnalului e a acordului de dinainte: nu se mai arata in pauza citirii lente
+		# last signal value is from the previous tuning: no longer shown during slow reading pause
 		self._ultimul_semnal = None
 		try:
 			g = _gasire()
@@ -917,7 +1008,7 @@ class TunerMotor(object):
 		return self.stareAcord() == "TUNING"
 
 	def stareAcord(self):
-		"""IDLE / TUNING / FAILED / LOCKED / LOSTLOCK, sau „" daca nu se poate citi"""
+		"""IDLE / TUNING / FAILED / LOCKED / LOSTLOCK, or "" if it cannot be read"""
 		if self.frontend is None:
 			return ""
 		try:
@@ -928,19 +1019,18 @@ class TunerMotor(object):
 			return ""
 
 	def semnal(self):
-		"""{"prins": bool, "calitate": procent sau None, "citit": bool}. „Prins" = blocat si iesit din TUNING (pana
-		la SET_FRONTEND, FE_READ_STATUS poate arata inca blocarea de dinainte; aflat de firul Gasire semnal). Calitatea
-		vine pe scara 0..65535 si se scaleaza (revizia m5b) cu HdsGasireSemnal.la_suta. O citire mai lunga de 50 ms
-		pune citirile pe pauza (PAUZA_CITIRE_LENTA_S; bucla principala nu are voie sa stea)."""
+		"""Keep raw power available for alignment and report quality only on confirmed RF."""
 		gol = {"prins": False, "calitate": None, "citit": False}
 		if self.frontend is None:
 			return gol
-		# _citire_lenta: False sau ora pana la care citirile stau, dupa o citire lunga. In pauza: ultima valoare a
-		# aceluiasi acord fara miscare intre timp (acorda() si pornirea unei miscari o sterg), altfel „pauza”: randul
-		# semnalului ramane gol cateva secunde, nu arata o valoare veche si nici „nu se poate citi”
+		# _citire_lenta: False or the timestamp until which readings are paused after a long read. During pause: the last
+		# value of the same tuning without movement in between (acorda() and starting a movement clear it), otherwise "pause":
+		# the signal row remains empty for a few seconds, showing neither an old value nor "cannot read".
 		if self._citire_lenta and acum() < self._citire_lenta:
 			ultimul = getattr(self, "_ultimul_semnal", None)
 			return dict(ultimul) if ultimul else dict(gol, pauza=True)
+		# A failed or partial read must not revive the previous lock during backoff.
+		self._ultimul_semnal = None
 		inceput = acum()
 		try:
 			d = {}
@@ -952,21 +1042,27 @@ class TunerMotor(object):
 			jurnal("citirea semnalului a tinut peste 50 ms pe tunerul %s; urmatoarea peste %d s" % (numeTuner(self.slot), PAUZA_CITIRE_LENTA_S))
 		if "tuner_locked" not in d:
 			return {"prins": False, "calitate": None, "citit": False}
-		prins = bool(d.get("tuner_locked")) and d.get("tuner_state") != "TUNING"
+		try:
+			# The frontend masks power before lock. Use the same sample's unmasked
+			# level for alignment only, never as evidence of reception.
+			nivel = d.get("tuner_signal_power")
+			brut = d.get("tuner_signal_power_raw")
+			if d["tuner_locked"] == 0 and type(brut) is int and 0 <= brut <= 65535:
+				nivel = brut
+			putere = _gasire().la_suta(nivel)
+		except Exception:
+			putere = None
+		if not d["tuner_locked"] or not semnalConfirmat(d):
+			self._ultimul_semnal = dict(gol, putere=putere, citit=True)
+			return self._ultimul_semnal
 		try:
 			calitate = _gasire().la_suta(d.get("tuner_signal_quality"))
 		except Exception:
 			calitate = None
-		try:
-			putere = _gasire().la_suta(d.get("tuner_signal_power"))
-		except Exception:
-			putere = None
-		# SNR in dB (frontend.cpp: sutimi de dB; 0 sau 0x12345678 = nu se stie), numai cu semnal: pe ecranul motorului
-		# omul vede calitatea, SNR-ul si puterea (AGC) pe acelasi rand (cererea AS535, 06.12.2026)
-		rez = {"prins": prins, "calitate": calitate if prins else None, "putere": putere, "citit": True}
+		rez = {"prins": True, "calitate": calitate, "putere": putere, "citit": True}
 		try:
 			v = int(d.get("tuner_signal_quality_db"))
-			if prins and 0 < v < 0x12345:
+			if 0 < v < 0x12345:
 				rez["snr_db"] = v / 100.0
 		except (TypeError, ValueError):
 			pass
@@ -974,9 +1070,9 @@ class TunerMotor(object):
 		return rez
 
 	def semnalProaspat(self):
-		"""(semnal, secunde): o citire noua, fara pauza citirii lente a afisajului, cu aceleasi chei ca semnal(). O
-		foloseste numai reglajul fin automat (Components/HdsMotorReglajFin.py), care isi rareste singur citirile dupa cat
-		tine una; `secunde` = cat a tinut. semnal() ramane intreg (proba PRM2 il ruleaza singur)."""
+		"""(signal, seconds): a new reading, without pause of slow display reading, with same keys as signal(). Used only
+		by automatic fine adjustment (Components/HdsMotorReglajFin.py), which thins out its readings by itself based on how long
+		one takes; `secunde` = how long it took. signal() remains whole (test PRM2 runs it alone)."""
 		gol = {"prins": False, "calitate": None, "citit": False}
 		if self.frontend is None:
 			return gol, 0.0
@@ -989,7 +1085,7 @@ class TunerMotor(object):
 		durata = acum() - inceput
 		if "tuner_locked" not in d:
 			return gol, durata
-		prins = bool(d.get("tuner_locked")) and d.get("tuner_state") != "TUNING"
+		prins = semnalConfirmat(d)
 		try:
 			calitate = _gasire().la_suta(d.get("tuner_signal_quality"))
 		except Exception:
@@ -1004,17 +1100,17 @@ class TunerMotor(object):
 		return rez, durata
 
 	def elibereaza(self, reda_canalul=True, la_standby=False):
-		"""Tunerul dat inapoi (nucleul inchide frontendul dupa 3 s, dvb.h:41-47). Cat e deschis ecranul Standby programul
-		nu porneste: il primeste ecranul Standby, care il porneste la trezire (Standby.py:71-74).
+		"""Tuner released (kernel closes frontend after 3 s, dvb.h:41-47). While the Standby screen is open, the program does not
+		start: it is received by the Standby screen, which starts it upon wake-up (Standby.py:71-74).
 
-		`la_standby` fara ecran Standby inseamna ca omul a trezit deja receptorul inainte sa se termine oprirea
-		motorului (a doua apasare pe POWER, sub ~1,6 s cat asteapta oprirea dubla): Standby.py:81-84 pune inStandby
-		INAINTE de standbyCounter += 1, deci cand lantul a pornit ecranul exista. La inchidere el a pornit
-		prev_running_service, care era None (programul il oprisem noi, Standby.py:53-56), deci nu a pornit nimic:
-		programul il pune aici LuareTuner, ca la o iesire obisnuita."""
+		`la_standby` without a Standby screen means the user woke the receiver before the motor stop finished
+		(second POWER press, within the ~1.6 s wait for double stop): Standby.py:81-84 sets inStandby BEFORE
+		standbyCounter += 1, so when the chain started, the screen existed. Upon closing, it started
+		prev_running_service, which was None (we had stopped the program, Standby.py:53-56), so nothing started:
+		the program sets LuareTuner here, as in a normal exit."""
 		l = self.luare
 		self._cerere += 1
-		# Aliasul motorului se lasa inainte de orice callback sau reluare a programului.
+		# The motor alias is released before any callback or program resume.
 		self.frontend = None
 		standby = ecranStandby()
 		if reda_canalul and standby is not None:

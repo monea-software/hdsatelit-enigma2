@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from xml.sax import make_parser
 from xml.sax.handler import ContentHandler
 
@@ -33,7 +33,7 @@ def _zoneInstalate():
 
 
 class _ListaFusuri(list):
-	"""Lista istorica si cautare a zonelor IANA reale dupa aria geografica."""
+	"""Historical list and search of real IANA zones by geographic area."""
 	def get(self, arie, implicit=None):
 		disponibile = _zoneInstalate()
 		zone = sorted({zona for zona in (disponibile or (z for n, z in self))
@@ -92,25 +92,25 @@ class Timezones:
 		return [ str(x[0]) for x in self.timezones ]
 
 	def getDefaultTimezone(self):
-		# Implicit Romania (Bucuresti) sau Berlin / Europa Centrala
+		# Default Romania (Bucharest) or Berlin / Central Europe.
 		preferate = ("Europe/Bucharest", "Europe/Berlin", "Europe/Rome", "Europe/Paris", "Europe/Athens")
 		for pref in preferate:
 			for (a, b) in self.timezones:
 				if b == pref:
 					return a
-		# Daca nu gaseste exact, cauta orice zona europeana
+		# If it doesn't find an exact match, search for any European zone.
 		for (a, b) in self.timezones:
 			if b.startswith("Europe/"):
 				return a
-		# Niciodata Samoa / Pago Pago: cauta UTC sau primul
+		# Never Samoa / Pago Pago: search UTC or the first one.
 		for (a, b) in self.timezones:
 			if b == "UTC":
 				return a
 		return self.timezones[0][0]
 
-	# Fusul dupa internet nu mai e aici (intreba ip-api.com o data, la pornirea interfetei, si suprascria si fusul ales
-	# de om): Components/HdsFusTara.py, de la serverul nostru, numai cat config.timezone.automat e Da. Numele vechi ramane
-	# pentru cine il cheama: aceeasi aflare, nu alta cerere.
+	# Timezone by internet is no longer here (it used to query ip-api.com once, at interface startup, and overwrite the user's
+	# chosen zone): Components/HdsFusTara.py, from our server, only while config.timezone.automat is Yes. The old name remains
+	# for those who call it: same lookup, no new request.
 	def autoDetectTimezone(self):
 		try:
 			from Components import HdsFusTara

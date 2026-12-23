@@ -2,16 +2,16 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsMabrSetari: setarile DVB-MABR (IP multicast) si cautarea sesiunilor SAP, intr-un singur loc pentru ecranul de pe
-# televizor (Screens/HdsDvbMABR.py, Meniu > Setari > Surse Internet > DVB-MABR) si pentru pagina web /mabr
+# HdsMabrSetari: DVB-MABR (IP multicast) settings and SAP session search, in a single place for the TV screen
+# (Screens/HdsDvbMABR.py, Menu > Settings > Internet Sources > DVB-MABR) and for the /mabr web page
 # (HdsWebControl/internet_web.py).
 #
-# Setarile stau in /etc/enigma2/hdsmabr.conf: activ, autodiscover (descoperirea SAP/SD&S), interfata (fara rand pe
-# ecran; se pastreaza) si cate un rand grup = adresa:port pentru fiecare grup multicast adaugat de mana.
-# STAREA, cinstit: intrarea e marcata in lucru in meniu. Nicio parte a receptorului nu citeste inca hdsmabr.conf, iar
-# modulul de ascultare SAP (Plugins.SystemPlugins.HdsComun.dvb_nit_ip) nu e in imagine: cautarea spune asta.
+# Settings stay in /etc/enigma2/hdsmabr.conf: active, autodiscover (SAP/SD&S discovery), interface (no row on
+# screen; it is kept) and a group = address:port row for each multicast group added manually. STATUS,
+# honestly: the entry is marked as in progress in the menu. No part of the receiver reads hdsmabr.conf yet, and the
+# SAP listening module (Plugins.SystemPlugins.HdsComun.dvb_nit_ip) is not in the image: the search says so.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare.
+# The file imports nothing from enigma2 upon loading.
 
 import os
 import threading
@@ -25,11 +25,11 @@ _CAUTARE = {"in_curs": False, "rezultat": None, "ora": 0}
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect; textul se traduce la folosire cu _()"""
+	"""Marker for xgettext (--keyword=N_), no effect; text is translated at usage with _()"""
 	return text
 
 
-# modulul de ascultare SAP nu e in imagine (vezi sus): ce spune cautarea, pe televizor si in pagina web /mabr
+# SAP listening module is not in the image (see above): what the search says, on TV and web page /mabr
 TEXT_FARA_CAUTARE = N_("Căutarea grupurilor anunțate în rețea nu e încă în acest software. Grupurile se adaugă de mână.")
 
 
@@ -67,7 +67,7 @@ def citeste(cale=None):
 
 
 def scrie(config, cale=None):
-	"""-> True daca s-a scris (printr-un fisier .nou si o redenumire)."""
+	"""-> True if written (via a .new file and a rename)."""
 	cale = cale or CALE_CONFIG
 	linii = [
 		"# Configurare HdsDvbMABR: DVB-MABR IP Multicast HDSatelit",
@@ -93,12 +93,12 @@ def scrie(config, cale=None):
 
 
 def pornit(config, cheie):
-	"""activ / autodiscover ca adevarat sau fals (da, yes, 1)."""
+	"""active / autodiscover as true or false (yes, 1)."""
 	return str(config.get(cheie, "da")).lower() in ("da", "yes", "1", "true")
 
 
 def textStare(config):
-	"""Randul de sus al ecranului de pe televizor."""
+	"""Top row of the TV screen."""
 	return _("DVB-MABR: %s | Autodiscover SAP: %s | Grupuri manuale: %d") % (
 		_("ACTIV") if pornit(config, "activ") else _("INACTIV"),
 		_("DA") if pornit(config, "autodiscover") else _("NU"),
@@ -106,7 +106,7 @@ def textStare(config):
 
 
 def comuta(config, cheie):
-	"""OK sau Galben pe randurile "DVB-MABR activ" si "Autodiscover SAP/SD&S". -> False pentru alta cheie."""
+	"""OK or Yellow on "DVB-MABR active" and "Autodiscover SAP/SD&S" rows. -> False for other keys."""
 	if cheie not in ("activ", "autodiscover"):
 		return False
 	config[cheie] = "nu" if pornit(config, cheie) else "da"
@@ -118,8 +118,8 @@ def textGrup(adresa, port):
 
 
 def adaugaGrup(config, text):
-	"""Randul "+ Adauga grup manual": textul adresa:port, cu aceleasi verificari si mesaje ca pe televizor.
-	-> (reusit, mesaj)."""
+	"""Row "+ Add manual group": address:port text, with same checks and messages as on TV. ->
+	(success, message)."""
 	text = (text or "").strip()
 	if ":" not in text:
 		return False, _("Format invalid: trebuie adresa:port (ex. 239.1.1.1:9000).")
@@ -147,18 +147,18 @@ def adaugaGrup(config, text):
 
 
 def stergeGrup(config, index):
-	"""OK pe un grup: il scoate. -> (adresa, port) scos sau None."""
+	"""OK on a group: removes it. -> (address, port) removed or None."""
 	grupuri = config.get("grupuri", [])
 	if 0 <= index < len(grupuri):
 		return grupuri.pop(index)
 	return None
 
 
-# ------------------------------------------------------------------ cautarea sesiunilor SAP
-# Rezultatul unei cautari: {"sesiuni": [{"adresa", "port", "nume"}], "eroare": ""}; ecranul si pagina il scriu fiecare
-# in felul lor (pe televizor primele 3 sesiuni, in web toate), cu acelasi mesaj cand nu e nicio sesiune sau e o eroare.
+# ------------------------------------------------------------------ SAP session search.
+# Search result: {"sessions": [{"address", "port", "name"}], "error": ""}; the screen and page write it in their own
+# way (on TV the first 3 sessions, on web all), with the same message when there is no session or an error occurs.
 def cautaSesiuni(interfata, asculta=None):
-	"""Cautarea propriu-zisa (dureaza SECUNDE_CAUTARE); merge pe un fir separat."""
+	"""The actual search (takes SECUNDE_CAUTARE); runs on a separate thread."""
 	try:
 		if asculta is None:
 			from Plugins.SystemPlugins.HdsComun import dvb_nit_ip
@@ -167,14 +167,14 @@ def cautaSesiuni(interfata, asculta=None):
 		return {"sesiuni": [{"adresa": str(s.adresa_multicast), "port": int(s.port), "nume": str(s.nume or "")}
 			for s in sesiuni], "eroare": ""}
 	except ImportError:
-		# 0.6.2: text omenesc (inainte numele modulului, "dvb_nit_ip"); acelasi pe televizor si in web (mesajCautare)
+		# 0.6.2: human text (before the module name, "dvb_nit_ip"); same on TV and web (mesajCautare)
 		return {"sesiuni": [], "eroare": _(TEXT_FARA_CAUTARE)}
 	except Exception as eroare:
 		return {"sesiuni": [], "eroare": _("Eroare căutare: %s") % eroare}
 
 
 def mesajCautare(rezultat):
-	"""Mesajul unei cautari fara sesiuni (eroarea sau "nicio sesiune"); "" cand sunt sesiuni."""
+	"""Message of a search without sessions (error or "no session"); "" when there are sessions."""
 	if rezultat.get("eroare"):
 		return rezultat["eroare"]
 	if not rezultat.get("sesiuni"):
@@ -187,10 +187,10 @@ def stareCautare():
 
 
 def cauta(interfata, la_gata=None, asculta=None, pe_fir=True):
-	"""Albastru (Cauta SAP): cautarea pe un fir separat; `la_gata(rezultat)` vine pe firul enigma2
-	(reactor.callFromThread). -> False daca o cautare e deja in curs."""
+	"""Blue (Search SAP): search on a separate thread; `la_gata(rezultat)` comes on thread enigma2
+	(reactor.callFromThread). -> False if a search is already in progress."""
 	acum = time.time()
-	# o cautare "in curs" de mai mult de 60 s nu mai raspunde (dureaza SECUNDE_CAUTARE): nu mai opreste
+	# a search "in progress" for more than 60 s no longer responds (takes SECUNDE_CAUTARE): does not stop
 	if _CAUTARE["in_curs"] and acum - _CAUTARE["ora"] < 60:
 		return False
 	_CAUTARE.update(in_curs=True, rezultat=None, ora=acum)

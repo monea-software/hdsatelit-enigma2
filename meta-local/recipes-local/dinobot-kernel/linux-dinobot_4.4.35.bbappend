@@ -12,7 +12,9 @@ MACHINE_KERNEL_PR:append:u571 = ".xbd4"
 python do_hds_dinobot_ir() {
     import pathlib
     import re
-    if d.getVar('MACHINE') not in ('u57', 'u571'):
+    # HTB1912A (19.12.2026): u55 (Hitube 4K) gets the "OEM DVB only" part too: a DVB core in the kernel keeps the maker's
+    # dvbmodule from loading (V20, 16.12); the IR part below stays on u57/u571, where it was measured
+    if d.getVar('MACHINE') not in ('u57', 'u571', 'u55'):
         return
     config = (pathlib.Path(d.getVar('B')) / '.config').read_text()
     values = dict(re.findall(r'^CONFIG_(\w+)=(.*)$', config, re.M))
@@ -20,6 +22,8 @@ python do_hds_dinobot_ir() {
     conflicts = [name for name in forbidden if values.get(name) in ('y', 'm')]
     if conflicts or values.get('MEDIA_SUPPORT') != 'y':
         bb.fatal('Dinobot: expected MEDIA_SUPPORT=y and OEM DVB only, conflicts: %s' % ', '.join(conflicts))
+    if d.getVar('MACHINE') == 'u55':
+        return
     unused = ('IR_NEC_2HDR_40BIT_DECODER', 'IR_NEC_FULL_40BIT_DECODER', 'IR_NEC_FULL_48BIT_DECODER')
     if values.get('HISI_IR') in ('y', 'm'):
         bb.fatal('Dinobot: native HISI_IR selected; preserve its decoders before proceeding')

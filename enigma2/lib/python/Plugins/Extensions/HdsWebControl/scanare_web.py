@@ -2,43 +2,43 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# scanare_web.py: scanarea canalelor si orientarea antenei in interfata web (HdsWebControl).
+# scanare_web.py: channel scanning and antenna orientation in the web interface (HdsWebControl).
 #
-# La tasta MENU primele doua intrari sunt „Scanare" si „Orientarea și setarea antenei"; orice ecran de pe receptor
-# are pereche in interfata web. Aici sunt aceleasi doua sectiuni si aceleasi feluri de scanare, cu pornirea cautarii
-# din browser si starea ei (procent, canale gasite, transpondere, timp ramas, rezultat).
+# At the MENU key, the first two entries are "Scan" and "Antenna orientation and settings"; every screen on the receiver has
+# a counterpart in the web interface. Here are the same two sections and the same types of scan, with search initiation from
+# the browser and its status (percentage, channels found, transponders, time remaining, result).
 #
-# O SINGURA SURSA DE ADEVAR, NIMIC SCRIS A DOUA OARA:
-# - sectiunile, grupurile si felurile (ordinea si textele) se citesc din menu.xml, cu aceleasi reguli ca Menu.py
-#   (greutate, nivel). Pozitia unei intrari se scrie numai in menu.xml. Web-ul
-#   recunoaste o intrare dupa tinta ei (modulul, ecranul si felul dat ca argument), nu dupa locul in care sta, deci
-#   o mutare in menu.xml se vede singura si aici;
-# - ce se cere nucleului vine din pregateste() al fiecarui scaner (Screens/ScanerSatelit.py, ScanerCablu.py,
-#   ScanerTerestru.py), aceeasi functie pe care o foloseste ecranul de pe televizor;
-# - cautarea ruleaza pe televizor, in ecranul ServiceScan (Screens/ServiceScan.py), exact ca atunci cand e pornita
-#   din telecomanda; web-ul il deschide si ii citeste starea din etichetele lui si din Components/ServiceScan.py.
-#   DVB-T2 si DAB+ prin satelit: pagina arata intai planul (unde se roteste antena, cat dureaza: plan_fluxuri din
-#   ScanerSatelit.py) si cere confirmarea, apoi deschide pe televizor ecranul Screens/HdsScanareFluxuri.py cu
-#   cautarea pornita; ii citeste starea (stare_web) si ii trimite alegerile de la sfarsit (Ascultă un post, Înapoi
-#   la canalul meu, Caută din nou), deci televizorul si pagina arata acelasi lucru;
-# - calculatorul de unghiuri foloseste formula din Screens/PositionerSetup.py;
-# - rezultatul ultimei scanari (GET /api/scan-latest: transponderele si toate serviciile citite din SDT) il tine
-#   Components/HdsScanareUltima.py, scris de Components/ServiceScan.py din nucleu; aici numai se trimite.
+# SINGLE SOURCE OF TRUTH, NOTHING WRITTEN TWICE:
+# - sections, groups and types (order and texts) are read from menu.xml, with the same rules as Menu.py
+#   (weight, level). Entry position is written only in menu.xml. The web
+#   recognizes an entry by its target (module, screen and type given as argument), not by its location, so a
+#   move in menu.xml is seen here automatically;
+# - what is requested from the kernel comes from prepare() of each scanner (Screens/ScanerSatelit.py,
+#   ScanerCablu.py, ScanerTerestru.py), the same function used by the TV screen;
+# - search runs on the TV, in the ServiceScan screen (Screens/ServiceScan.py), exactly as when started from the
+#   remote control; web opens it and reads its state from its tags and from Components/ServiceScan.py. DVB-T2
+#   and satellite DAB+: page shows the plan first (where the antenna rotates, how long it takes: plan_fluxuri
+#   of ScanerSatelit.py) and requests confirmation, then opens the Screens/HdsScanareFluxuri.py screen
+#   on the TV with search started; reads its state (stare_web) and sends the end choices (Listen to station,
+#   Back to my channel, Search again), so the TV and page show the same thing;
+# - angle calculator uses the formula from Screens/PositionerSetup.py;
+# - the result of the last scan (GET /api/scan-latest: transponders and all services read from SDT) is held by
+#   Components/HdsScanareUltima.py, written by Components/ServiceScan.py from the kernel; here it is only sent.
 #
-# FIRUL ENIGMA2: tot ce atinge config, nimmanager, sesiunea sau ecranele ruleaza pe firul principal (reactorul e
-# chiar bucla enigma2). Singurul lucru lung, citirea listelor mari (cables.xml are ~800 KB, terrestrial.xml ~360 KB),
-# se face pe un fir separat, care citeste numai fisiere; raspunsul pleaca dupa un eTimer, nu dupa reactor.callLater
-# (masurat pe receptor: 90 s cu callLater, 1,5 s cu eTimer).
+# THREAD ENIGMA2: everything that touches config, nimmanager, session, or screens runs on the main thread (the reactor
+# is the enigma2 loop itself). The only long thing, reading large lists (cables.xml is ~800 KB, terrestrial.xml ~360 KB), is
+# done on a separate thread, which only reads files; the response leaves after a eTimer, not after reactor.callLater
+# (measured on receiver: 90 s with callLater, 1, 5 s with eTimer).
 #
-# POARTA: resursele API mostenesc HdsJsonResource din plugin.py (reteaua locala, apoi ?token= sau cookie-ul
-# browserului asociat; cu cookie, ce schimba ceva cere POST, aceeasi origine si antetul CSRF al panoului). Antetul
-# Host e verificat inainte, in _CerereHds.process. Pagina are aceeasi poarta ca /screens.
+# GATEWAY: API resources inherit HdsJsonResource from plugin.py (local network, then ?token= or associated browser
+# cookie; with cookie, anything that changes something requires POST, same origin, and panel CSRF header). The Host
+# header is checked before, in _CerereHds.process. The page has the same gateway as /screens.
 #
-# TEXTE: pagina si mesajele de aici sunt in romana, ca restul interfetei web. Textele care vin din scanere (motive,
-# previzualizari) si din menu.xml trec prin _(), deci vin in limba aleasa pe receptor.
+# TEXTS: the page and messages here are in Romanian, like the rest of the web interface. Texts coming from scanners (reasons,
+# previews) and from menu.xml pass through _(), so they come in the language chosen on the receiver.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: plugin.py il incarca abia cand construieste rutele, iar
-# probele de pe PC (teste/test_scanare_web.py) il pot incarca fara receptor.
+# The file imports nothing from enigma2 on load: plugin.py loads it only when building routes, and PC
+# tests (tests/test_scanare_web.py) can load it without a receiver.
 
 import ast
 import json
@@ -47,27 +47,27 @@ import threading
 import time
 import xml.etree.ElementTree as ET
 
-CALE_MENIU = None           # probele pun aici un menu.xml; pe receptor: resolveFilename(SCOPE_SKIN, "menu.xml")
+CALE_MENIU = None           # probes put a menu.xml here; on receiver: resolveFilename(SCOPE_SKIN, "menu.xml")
 
-# cheia paginii -> key-ul nodului din menu.xml (Menu.py deschide nodul, la tasta MENU)
+# page key -> node key from menu.xml (Menu.py opens the node, at MENU key)
 SECTIUNI = (("scanare", "scan"), ("antena", "hds_antena"))
 
 SCANERE = ("satelit", "cablu", "terestru", "atsc")
 
-# tinta din menu.xml (modul, ecran) -> scanerul; felul vine ca argument (<screen ...>"fel"</screen>)
+# target from menu.xml (module, screen) -> scanner; type comes as argument (<screen ...>"type"</screen>)
 TINTE_SCANARE = {
 	("ScanerSatelit", "ScanerSatelit"): "satelit",
 	("ScanerCablu", "ScanerCablu"): "cablu",
 	("ScanerTerestru", "ScanerTerestru"): "terestru",
-	("ScanerAtsc", "ScanerAtsc"): "atsc",       # ATS0312A: tunerele ATSC pe USB, numai cu tunerul in receptor
+	("ScanerAtsc", "ScanerAtsc"): "atsc",       # ATS0312A: USB ATSC tuners, only with tuner in receiver
 }
-# „Mai mulți sateliți" si „Căutare oarbă" au ecranul lor, fara argument. Căutarea oarbă se face cu un program
-# (ScanerOarba + hds-blindscan), nu cu ServiceScan; are pagina ei, /blind (oarba_web.py), la care duce butonul
-# felului (web= din menu.xml).
+# „More satellites" and „Blind scan" have their own screen, without argument. Blind scan is done with a program
+# (ScanerOarba + hds-blindscan), not with ServiceScan; it has its own page, /blind (oarba_web.py), to which the type button
+# leads (web= from menu.xml).
 TINTE_FEL_FIX = {("ScanerMaiMultiSateliti", "ScanerMaiMultiSateliti"): ("satelit", "mai_multi"),
                  ("ScanerOarba", "ScanerOarba"): ("satelit", "oarba")}
 
-# tinta din menu.xml -> cartela din sectiunea antenei
+# target from menu.xml -> card in antenna section
 TINTE_ANTENA = {
 	("Satconfig", "NimSelection"): "tuner",
 	("ConfigLNB", "ConfigLNB"): "lnb",
@@ -77,16 +77,16 @@ TINTE_ANTENA = {
 	("HdsLocul", "HdsLoculEcran"): "locul",
 }
 
-# Fluxul (ISI) si secventa PLS se cer ca pe televizor: randurile vin din ScanerSatelit.campuri_manual (cu
-# „Multistream” pe Da); PLP si PID apar numai cu T2-MI pe Da.
+# Stream (ISI) and PLS sequence are requested as on TV: rows come from ScanerSatelit.campuri_manual (with
+# „Multistream” on Yes); PLP and PID appear only with T2-MI on Yes.
 
 
-# LNB-ul pe care il pune nucleul in modul simplu (Components/NimManager.py, addLNBSimple: 9750/10600/11700 MHz)
+# LNB that the kernel puts in simple mode (Components/NimManager.py, addLNBSimple: 9750/10600/11700 MHz)
 LNB_UNIVERSAL = {"lof_jos": 9750, "lof_sus": 10600, "prag": 11700}
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	try:
 		return _(text)  # noqa: F821
 	except NameError:
@@ -112,7 +112,7 @@ def _caleMeniu():
 
 
 def _radacinaMeniu():
-	"""Radacina lui menu.xml, citita o data si recitita numai cand fisierul se schimba (~30 KB)."""
+	"""Root of menu.xml, read once and re-read only when the file changes (~30 KB)."""
 	cale = _caleMeniu()
 	try:
 		stare = os.stat(cale)
@@ -130,7 +130,7 @@ def _radacinaMeniu():
 
 
 def _nivelUtilizator():
-	"""config.usage.setup_level.index, ca in Menu.py (0 simplu, 1 intermediar, 2 expert); 0 daca nu se poate citi."""
+	"""config.usage.setup_level.index, as in Menu.py (0 simple, 1 intermediate, 2 expert); 0 if it cannot be read."""
 	try:
 		from Components.config import config
 		return int(config.usage.setup_level.index)
@@ -139,7 +139,7 @@ def _nivelUtilizator():
 
 
 def _cerintaIndeplinita(nod):
-	"""Atributul requires= din menu.xml, cu aceleasi reguli ca Menu.py (addItem/addMenu)."""
+	"""requires= attribute from menu.xml, with same rules as Menu.py (addItem/addMenu)."""
 	cerinta = nod.get("requires")
 	if not cerinta:
 		return True
@@ -160,8 +160,8 @@ def _greutate(nod):
 
 
 def _copiiVizibili(nod, nivel):
-	"""Copiii unui <menu>, filtrati si ordonati ca in Menu.__init__: <item> numai cu level <= nivelul
-	utilizatorului, <menu> mereu, apoi sortarea stabila dupa weight."""
+	"""Children of a <menu>, filtered and ordered as in Menu.__init__: <item> only with level
+	<= user level, <menu> always, then stable sort by weight."""
 	copii = []
 	for x in nod:
 		if x.get("copie"):
@@ -185,8 +185,8 @@ def _copiiVizibili(nod, nivel):
 
 
 def _tinta(intrare):
-	"""Ce deschide intrarea pe televizor: {"fel": "ecran", "modul", "ecran", "argumente"} (argumentele numai daca
-	sunt valori simple, citite cu ast.literal_eval, niciodata cu eval), {"fel": "cod", "text"} sau None."""
+	"""What the entry opens on TV: {"type": "screen", "module", "screen", "arguments"} (arguments only if
+	simple values, read with ast.literal_eval, never with eval), {"type": "code", "text"} or None."""
 	for x in intrare:
 		if x.tag == "screen":
 			modul = x.get("module") or ""
@@ -207,7 +207,7 @@ def _tinta(intrare):
 
 
 def _recunoaste(tinta):
-	"""(scaner, fel) pentru o intrare de scanare, ("antena", cheie) pentru una de antena, altfel (None, None)."""
+	"""(scanner, type) for a scan entry, ("antenna", key) for an antenna one, otherwise (None, None)."""
 	if not tinta:
 		return None, None
 	if tinta["fel"] == "ecran":
@@ -226,14 +226,14 @@ def _recunoaste(tinta):
 
 
 def _seDeschidePeTelevizor(tinta):
-	"""Web-ul deschide pe televizor numai ecrane din Screens cu argumente simple (fara <code>, fara eval)."""
+	"""Web opens on TV only screens from Screens with simple arguments (no <code>, no eval)."""
 	return bool(tinta and tinta["fel"] == "ecran" and tinta["argumente"] is not None
 		and tinta["modul"].isidentifier() and tinta["ecran"].isidentifier())
 
 
 def _cuSemn(nod):
-	"""Numele tradus al nodului, cu semnul „(în lucru)” / „(netestat)” din atributul stare=,
-	acelasi ca pe televizor (Screens/Menu.py si Components/HdsStareMeniu.py); fara modul, numele simplu."""
+	"""Translated node name, with the „(in progress)” / „(untested)” sign from the state= attribute,
+	same as on TV (Screens/Menu.py and Components/HdsStareMeniu.py); without module, the simple name."""
 	try:
 		from Components import HdsStareMeniu
 		return HdsStareMeniu.textNod(nod, _t)
@@ -266,9 +266,9 @@ def _nodSectiune(radacina, cheie_meniu):
 
 
 def structura():
-	"""Cele doua sectiuni, asa cum le arata televizorul la tasta MENU: [{"cheie", "id", "titlu", "web", "copii"}], cu
-	copiii in ordinea din Menu.py; un copil e un grup (submeniu) cu intrarile lui sau o intrare. Extensiile agatate
-	de un meniu prin cod (de exemplu importul de canale, agatat de „scan") nu sunt in menu.xml si nu apar aici."""
+	"""The two sections, as the TV shows them at MENU key: [{"key", "id", "title", "web", "children"}], with children
+	in the order from Menu.py; a child is a group (submenu) with its entries or an entry. Extensions attached to
+	a menu by code (e.g., channel import, attached to „scan") are not in menu.xml and do not appear here."""
 	radacina = _radacinaMeniu()
 	nivel = _nivelUtilizator()
 	sectiuni = []
@@ -297,7 +297,7 @@ def structura():
 
 
 def _cautaVizibil(nod, id_intrare, nivel):
-	"""Intrarea cu entryID-ul dat printre cele pe care televizorul le arata (_copiiVizibili, si in submeniuri)."""
+	"""Entry with the given entryID among those the TV shows (_visibleChildren, and in submenus)."""
 	for copil in _copiiVizibili(nod, nivel):
 		if copil.tag == "item" and copil.get("entryID") == id_intrare:
 			return copil
@@ -309,11 +309,11 @@ def _cautaVizibil(nod, id_intrare, nivel):
 
 
 def _intrareDupaId(id_intrare, nivel=None):
-	"""(nodul intrarii, sectiunea ei) pentru un entryID din cele doua sectiuni, altfel (None, None). Numai intrarile
-	pe care le arata si televizorul: level= fata de nivelul utilizatorului si requires=, cu aceleasi reguli ca
-	Menu.py: /api/scan-tv nu deschide ce televizorul ascunde (de exemplu „Liste implicite de canale”,
-	level 1, pentru un utilizator pe nivelul simplu). `nivel`: alt nivel decat al utilizatorului (NIVEL_ORICE: fara
-	filtrul de nivel, requires= ramane)."""
+	"""(entry node, its section) for a entryID from the two sections, otherwise (None, None). Only
+	entries that the TV also shows: level= relative to user level and requires=, with same rules
+	as Menu.py: /api/scan-tv does not open what the TV hides (e.g., „Default channel lists”,
+	level 1, for a user on simple level). `nivel`: level other than user's (NIVEL_ORICE: without level
+	filter, requires= remains)."""
 	radacina = _radacinaMeniu()
 	if nivel is None:
 		nivel = _nivelUtilizator()
@@ -327,7 +327,7 @@ def _intrareDupaId(id_intrare, nivel=None):
 	return None, None
 
 
-# ------------------------------------------------------------------ scanerele (importate abia la folosire)
+# ------------------------------------------------------------------ scanners (imported only upon use)
 def _modulScaner(scaner):
 	if scaner == "satelit":
 		import Screens.ScanerSatelit as modul
@@ -346,8 +346,8 @@ _LACAT_CITIRE = threading.Lock()
 
 
 def caiDeCitit(scaner):
-	"""Pe firul enigma2, inainte de firul separat: caile fisierelor de date. Aflarea lor trece prin enigma2
-	(eEnv.resolve, resolveFilename), deci nu se face pe celalalt fir; acolo se citesc numai fisierele."""
+	"""On the enigma2 thread, before the separate thread: data file paths. Finding them passes through enigma2
+	(eEnv.resolve, resolveFilename), so it is not done on the other thread; only files are read there."""
 	cai = {}
 	try:
 		if scaner == "satelit":
@@ -362,10 +362,10 @@ def caiDeCitit(scaner):
 
 
 def incalzeste(scaner, cai=None):
-	"""Pe firul separat: citeste o data listele mari ale scanerului, ca raspunsul de pe firul enigma2 sa le gaseasca
-	deja in memorie. Numai fisiere (cables.xml, terrestrial.xml, terestru-romania.json, operatori-satelit.json), cu
-	caile aflate inainte pe firul enigma2 (caiDeCitit): nimic din config, nimmanager sau ecrane. Doua cereri deodata
-	nu citesc acelasi fisier de doua ori (lacatul). Aceleasi cai ca pe firul enigma2, deci aceeasi memorie."""
+	"""On the separate thread: reads large scanner lists once, so the response from the enigma2 thread finds them
+	already in memory. Only files (cables.xml, terrestrial.xml, terestru-romania.json, operatori-satelit.json), with
+	paths found before on the enigma2 thread (caiDeCitit): nothing from config, nimmanager or screens. Two requests
+	at once do not read the same file twice (lock). Same paths as on the enigma2 thread, so same memory."""
 	cai = cai or {}
 	with _LACAT_CITIRE:
 		if scaner == "satelit":
@@ -384,7 +384,7 @@ def _optiuni(lista):
 
 
 def _valoareInLista(camp, implicit_primul=True):
-	"""Valoarea unui camp de tip lista care nu mai e in lista lui trece pe prima, ca in ecran (_normalizeaza)."""
+	"""Value of a list-type field that is no longer in its list passes to the first one, as in screen (_normalize)."""
 	coduri = [o["cod"] for o in camp["optiuni"] if o.get("cod") is not None]
 	if coduri and camp["valoare"] not in coduri and implicit_primul:
 		camp["valoare"] = coduri[0]
@@ -395,10 +395,10 @@ def _camp(cheie, eticheta, tip, optiuni=None, valoare="", nota=""):
 		"nota": nota}
 
 
-# ---- satelitul
+# ---- satellite
 def _valoriSatelit(S, fel, cerere):
-	"""Valorile ecranului de satelit (ultimele folosite, din fisierul lui de configurare), peste care vin cele din
-	cerere. Operatorul fiecarui fel sta in campul lui (CAMP_OPERATOR), dar pregateste() il vrea sub "operator"."""
+	"""Satellite screen values (last used, from its config file), over which those from the request come. The
+	operator of each type stays in its field (CAMP_OPERATOR), but prepare() wants it under "operator"."""
 	c = S._citeste_config()
 	c.pop("tip", None)
 	v = dict(c)
@@ -410,7 +410,7 @@ def _valoriSatelit(S, fel, cerere):
 		if cheie in c or cheie == "operator":
 			v[cheie] = valoare
 	v["fel"] = fel
-	# o pozitie trimisa de mai multe ori se cauta o data (si pregateste() le deduplica)
+	# a position sent multiple times is searched once (and prepare() deduplicates them)
 	pozitii = []
 	if "pozitii" in (cerere or {}):
 		alese = cerere["pozitii"] or []
@@ -427,9 +427,9 @@ def _valoriSatelit(S, fel, cerere):
 
 
 def _antenaSatelit(S):
-	"""(nimmanager, slot, [(pozitie, nume)], motor): primul tuner de satelit (slot, motor) si satelitii TUTUROR tunerelor
-	de satelit (ScanerSatelit.sateliti_receptor, ca pe televizor; tfrc, LinuxSat 164155: 39,0E pe al doilea tuner);
-	slot None fara tuner."""
+	"""(nimmanager, slot, [(position, name)], motor): first satellite tuner (slot, motor) and satellites of ALL satellite
+	tuners (ScanerSatelit.sateliti_receptor, as on TV; tfrc, LinuxSat 164155: 39,0E on the second tuner); slot
+	None without tuner."""
 	nim = S._nimmanager()
 	if nim is None:
 		return None, None, [], False
@@ -445,8 +445,8 @@ def _antenaSatelit(S):
 
 
 def _alegeFluxul(S, nim, slot, pozitie, ales=None):
-	"""Tunerul care are satelitul `pozitie` poate alege fluxul (ScanerSatelit.tuner_pentru, ca pe televizor); `ales` =
-	tunerul din randul "Tuner" (felul Dupa operator), cand il are."""
+	"""Tuner that has satellite `pozitie` can choose the stream (ScanerSatelit.tuner_pentru, as on TV); `ales` =
+	tuner in the "Tuner" row (type By operator), when it has it."""
 	if nim is None or slot is None:
 		return False
 	try:
@@ -461,9 +461,9 @@ def _alegeFluxul(S, nim, slot, pozitie, ales=None):
 
 
 def _campTuner(S, nim, v, sloturi, implicit):
-	"""Randul "Tuner" (0.7.7, SCN): aceleasi tunere si aceleasi nume ca pe televizor (ScanerSatelit.tunere_alegere),
-	numai cand sunt doua sau mai multe de ales. Alegerea tinuta minte ramane cand e una din ele, altfel `implicit`.
-	None fara rand."""
+	""""Tuner" row (0.7.7, SCN): same tuners and same names as on TV (ScanerSatelit.tunere_alegere), only when there
+	are two or more to choose from. The remembered choice remains when it is one of them, otherwise `implicit`. None
+	without row."""
 	if nim is None or not hasattr(S, "tunere_alegere") or len(sloturi or []) < 2:
 		return None
 	optiuni = [{"cod": cod, "text": text} for cod, text in S.tunere_alegere(nim, sloturi)]
@@ -475,9 +475,9 @@ def _campTuner(S, nim, v, sloturi, implicit):
 
 
 def _campTunerSatelit(S, nim, v, orbpos):
-	"""Randul "Tuner" al felurilor pe un satelit: numai cand satelitul e pe doua sau mai multe tunere (dorinelu, forum
-	795 #2793: tunerul A lasat pe 19,2E din fabrica, fara cablu, si B cu motorul); implicit tunerul canalului pornit, cand
-	are satelitul, altfel primul (ScanerSatelit.slot_pentru), ca pe televizor."""
+	""""Tuner" row of types on a satellite: only when the satellite is on two or more tuners (dorinelu, forum 795 #2793:
+	tuner A left on 19,2E from factory, without cable, and B with motor); default tuner of the started channel, when it has the
+	satellite, otherwise the first one (ScanerSatelit.slot_pentru), as on TV."""
 	if nim is None or orbpos is None or not hasattr(S, "tunere_pentru"):
 		return None
 	try:
@@ -490,8 +490,8 @@ def _campTunerSatelit(S, nim, v, orbpos):
 
 
 def _campLibere(S, v, campuri):
-	"""FTA6: randul "Canale de cautat" (Toate / Numai cele libere), ca ScanerSatelit._campuri; fara rand pe un
-	ScanerSatelit mai vechi, care nu-l are."""
+	"""FTA6: "Channels to search" row (All / Only free ones), as ScanerSatelit._fields; no row on an older
+	ScanerSatelit, which does not have it."""
 	if not hasattr(S, "CANALE_DE_CAUTAT"):
 		return
 	camp = _camp("libere", _t("Canale de căutat"), "lista", _optiuni(S.CANALE_DE_CAUTAT), str(v.get("libere", "0")))
@@ -501,7 +501,7 @@ def _campLibere(S, v, campuri):
 
 
 def _campuriSatelit(S, fel, v):
-	"""Aceleasi randuri ca ScanerSatelit._campuri, cu aceleasi texte (deci cu traducerile lor)."""
+	"""Same rows as ScanerSatelit._fields, with same texts (so with their translations)."""
 	nim, slot, sateliti, motor = _antenaSatelit(S)
 	pozitii = [p for p, _n in sateliti]
 	campuri = []
@@ -543,12 +543,12 @@ def _campuriSatelit(S, fel, v):
 				nota = _t("%s: niciun operator de acest fel. Operatorii din alte țări sunt în lista „Operator”.") \
 					% titlu
 			for op in lista:
-				# ca in lista de alegere de pe televizor (ScanerSatelit.intrari_alegere): randul sta sub titlul tarii,
-				# deci fara prefixul felului si fara tara
+				# like the selection list on the TV (ScanerSatelit.intrari_alegere): the row is under the country title, so without
+				# the type prefix and without the country
 				nume = S.nume_in_grupa(op) if hasattr(S, "nume_in_grupa") else op["nume"]
 				text = "%s, %s" % (nume, S.text_pozitie(op["pozitie"]))
 				vede = not pozitii or op["pozitie"] in pozitii
-				# tunerul care are satelitul poate alege fluxul: operatorii multistream se pot cauta, ca pe televizor
+				# the tuner that has the satellite can choose the stream: multistream operators can be searched, like on the TV
 				ales = v.get("tuner") if fel == "operator" else None
 				if op["cere_multistream"] and not _alegeFluxul(S, nim, slot, op["pozitie"], ales):
 					text += " " + _t("(tunerul nu alege fluxul)")
@@ -564,8 +564,8 @@ def _campuriSatelit(S, fel, v):
 		v["operator"] = valoare
 		campuri.append(_camp("operator", _t("Operator"), "lista", optiuni, valoare, nota))
 		if fel == "operator" and hasattr(S, "operator_dupa_id"):
-			# randul "Tuner", ca pe televizor, cand satelitul operatorului e pe doua tunere (DVB-T2 si DAB+ nu: acordul lor
-			# isi alege singur tunerul)
+			# the "Tuner" row, like on the TV, when the operator's satellite is on two tuners (DVB-T2 and DAB+ no: their tuning
+			# chooses the tuner itself)
 			op = S.operator_dupa_id(valoare)
 			camp = _campTunerSatelit(S, nim, v, op["pozitie"]) if op else None
 			if camp is not None:
@@ -576,12 +576,12 @@ def _campuriSatelit(S, fel, v):
 			if tip != "lista":
 				campuri.append(_camp(cheie, eticheta, "numeric", None, valoare))
 				continue
-			# numai valorile pe care nucleul le primeste pentru sistemul ales, ca stanga/dreapta pe televizor
+			# only the values that the kernel receives for the chosen system, like left/right on the TV
 			permise = [str(x) for x in S._coduri_permise(cheie, v, lista)]
 			optiuni = [{"cod": str(c), "text": text} for c, text in lista if str(c) in permise]
 			if valoare not in permise:
 				if cheie in ("fec", "mod") and S._sistem_nucleu(v) == S.SISTEM_DVB_S2:
-					text = _t("de ales, DVB-S2 nu primește Auto")
+					text = _t("Alege din listă")
 				else:
 					text = S._nume_valoare(lista, S._int(valoare, valoare))
 				optiuni.insert(0, {"cod": valoare, "text": text})
@@ -594,8 +594,8 @@ def _campuriSatelit(S, fel, v):
 	toti_permis = False
 	bife = None
 	if fel == "mai_multi":
-		# randul "Tuner", ca pe televizor (ecranul ScanSetup al felului): 0.7.7 (SCN, tfrc LinuxSat 164155), pana acum
-		# pagina cauta mereu pe primul tuner; numai cu doua sau mai multe tunere, alegerea tinuta minte
+		# the "Tuner" row, like on the TV (ScanSetup screen of the type): 0.7.7 (SCN, tfrc LinuxSat 164155), until now the
+		# page always searched on the first tuner; only with two or more tuners, the choice is remembered
 		if nim is not None and slot is not None and hasattr(S, "tunere_mai_multi"):
 			try:
 				sloturi = S.tunere_mai_multi(nim)
@@ -608,9 +608,9 @@ def _campuriSatelit(S, fel, v):
 				campuri.append(camp)
 			motor = S.are_motor(nim, slot)
 			sateliti = S.sateliti_tuner(nim, slot)
-		# aceeasi lista si aceleasi bife "Bifeaza toti" ca ecranul (ScanerSatelit.sateliti_si_bife): cu motorul peste
-		# tot satellites.xml lista are satelitii de deasupra orizontului din locul antenei, iar "Bifeaza toti" ii bifeaza
-		# numai pe cei care au deja canale in lista (hotararea DSP 14.11 20:49)
+		# the same list and the same "Check all" checkboxes as the screen (ScanerSatelit.sateliti_si_bife): with the motor
+		# everywhere satellites.xml the list has the satellites above the horizon from the antenna location, and "Check all" checks
+		# only those that already have channels in the list (DSP decision 14.11 20:49)
 		if nim is not None and slot is not None and hasattr(S, "sateliti_si_bife"):
 			sateliti, bife = S.sateliti_si_bife(nim, slot)
 			toti_permis = bool(bife)
@@ -624,6 +624,12 @@ def _campuriSatelit(S, fel, v):
 			[{"cod": str(p), "text": nume or S.text_pozitie(p)} for p, nume in sateliti],
 			[p for p in alese if p in [str(x) for x in pozitii]])
 		campuri.append(camp)
+	if fel in ("manual", "transponder"):
+		camp = _camp("buchet_satelit", _t("Adaugă în lista satelitului"), "lista",
+			_optiuni(S.DA_NU), str(v.get("buchet_satelit", "0")))
+		_valoareInLista(camp)
+		v["buchet_satelit"] = camp["valoare"]
+		campuri.append(camp)
 	if (fel in ("transponder", "satelit", "manual", "operator", "mai_multi") and hasattr(S, "GOLIRE")
 			and S.permite_golire(fel, v.get("operator"))):
 		camp = _camp("golire", _t("Golire înainte de căutare"), "lista", _optiuni(S.GOLIRE), str(v.get("golire", "no")))
@@ -632,11 +638,11 @@ def _campuriSatelit(S, fel, v):
 		campuri.append(camp)
 	info = {"motor": motor, "slot": slot, "are_tuner": slot is not None, "toti_permis": toti_permis}
 	if bife is not None and toti_permis:
-		# pozitiile bifate de "Bifeaza toti"; mai putine decat lista = numai cele cu canale (motorul USALS peste tot)
+		# the positions checked by "Check all"; fewer than the list = only those with channels (USALS motor everywhere)
 		info["bife"] = sorted(str(p) for p in bife)
 		info["bife_cu_canale"] = len(bife) < len(sateliti)
 		if info["bife_cu_canale"]:
-			# acelasi text ca pe televizor (Screens/ScanerMaiMultiSateliti.py)
+			# the same text as on the TV (Screens/ScanerMaiMultiSateliti.py)
 			info["nota_bife"] = _t("Bifați din oficiu: numai sateliții care au deja canale în listă (%d din %d); pe ceilalți îi poți bifa tu.") % (len(bife), len(sateliti))
 	return campuri, info
 
@@ -648,9 +654,9 @@ def _valoriPregateste(S, fel, v):
 	return valori
 
 
-# ---- cablul, terestrul si ATSC (acelasi ecran, EcranScaner)
+# ---- cable, terrestrial and ATSC (same screen, EcranScaner)
 def _clasaEcran(scaner, M):
-	"""Clasa ecranului de pe televizor a scanerului (fisierul configuratiei si potriveste_config)."""
+	"""The TV screen class of the scanner (configuration file and potriveste_config)."""
 	return getattr(M, {"cablu": "ScanerCablu", "terestru": "ScanerTerestru", "atsc": "ScanerAtsc"}[scaner])
 
 
@@ -659,8 +665,8 @@ def _valoriCabluTerestru(scaner, M, fel, cerere):
 	clasa = _clasaEcran(scaner, M)
 	c = C.citeste_config(clasa.CALE_CONFIG, M.config_implicit())
 	try:
-		# configuratia scrisa de o versiune veche, ca pe televizor: la terestru frecventa in Hz devine MHz, la cablu un
-		# operator din alta tara, salvat inainte ca alegerea omului sa fie tinuta minte, trece pe primul din tara lui
+		# configuration written by an old version, like on the TV: for terrestrial the frequency in Hz becomes MHz, for cable an
+		# operator from another country, saved before the user's choice was remembered, switches to the first one in its country
 		c = clasa.potriveste_config(None, c)
 	except Exception as eroare:
 		_jurnal("configuratia veche (%s): %s" % (scaner, eroare))
@@ -680,11 +686,11 @@ def _campuriCabluTerestru(M, fel, v):
 			randuri, note = [], []
 			for text, cod in M.alegeri(cheie):
 				if cod is None and text[:1] == " ":
-					# rand de nota (fara cheie, tras spre dreapta; HdsListeCabluTerestru.este_nota): sub lista, ca pe
-					# televizor, nu titlu de grupa in lista
+					# note row (no key, pulled to the right; HdsListeCabluTerestru.este_nota): under the list, like on
+					# the TV, not a group title in the list
 					note.append(text.strip())
 				elif cod is not None and str(cod).startswith("fel:"):
-					# randul care pe televizor deschide alt fel de scanare (Orange -> „Toată banda”): aici nota, cu drumul
+					# the row that on the TV opens another type of scan (Orange -> "All band"): here a note, with the path
 					nota_fel = getattr(M, "text_nota_web", None)
 					note.append((nota_fel(str(cod)) if nota_fel else "") or text.strip())
 				elif cod is None:
@@ -704,7 +710,7 @@ def _campuriCabluTerestru(M, fel, v):
 
 # ---- comun
 def _previzualizare(rez):
-	"""Ce se va cauta, sau de ce nu se poate: acelasi raspuns ca la pornire, fara listele de transpondere."""
+	"""What will be searched, or why it cannot be: the same answer as at boot, without the transponder lists."""
 	if rez.get("eroare"):
 		return {"eroare": rez["eroare"]}
 	p = {"text": rez.get("text", ""), "intrebare": rez.get("intrebare", "")}
@@ -725,8 +731,8 @@ def _numeFel(scaner, fel):
 
 
 def campuri(scaner, fel, cerere=None):
-	"""Randurile felului (aceleasi ca pe televizor), cu valorile ultimei folosiri peste care vin cele din cerere, plus
-	previzualizarea: ce se va cauta sau de ce nu se poate. Numai citire: nu scrie nimic si nu porneste nimic."""
+	"""Type rows (same as on the TV), with the last used values over which the request ones come, plus the
+	preview: what will be searched or why it cannot be. Read-only: it writes nothing and starts nothing."""
 	M = _modulScaner(scaner)
 	if M is None:
 		return {"result": False, "message": _t("Scaner necunoscut: %s.") % scaner}
@@ -759,7 +765,7 @@ def campuri(scaner, fel, cerere=None):
 		raspuns["nota_bife"] = info.get("nota_bife") or ""
 	if scaner == "satelit" and "hdscomun" in rez:
 		raspuns["plan"] = _planFluxuri(M, rez)
-	# felurile cu „(în lucru)” in menu.xml: de ce (ScanerSatelit.text_in_lucru, acelasi text ca pe televizor)
+	# types with "(in progress)" in menu.xml: why (ScanerSatelit.text_in_lucru, same text as on the TV)
 	if scaner == "satelit" and hasattr(M, "text_in_lucru"):
 		try:
 			raspuns["in_lucru"] = M.text_in_lucru(fel, _caleMeniu())
@@ -769,8 +775,8 @@ def campuri(scaner, fel, cerere=None):
 
 
 def _planFluxuri(M, rez):
-	"""Planul scanarii DAB+ / DVB-T2 (ScanerSatelit.plan_fluxuri, acelasi ca pe televizor): randurile (operator,
-	satelit, transponder, antena, durata) si textul cu ce se intampla la sfarsit. None daca nu se poate face."""
+	"""DAB+ / DVB-T2 scan plan (ScanerSatelit.plan_fluxuri, same as on the TV): the rows (operator, satellite,
+	transponder, antenna, duration) and the text with what happens at the end. None if it cannot be done."""
 	try:
 		plan = M.plan_fluxuri(rez, _sesiune())
 	except Exception as eroare:
@@ -779,15 +785,15 @@ def _planFluxuri(M, rez):
 	return {"randuri": [[str(e), str(v)] for e, v in plan.get("randuri") or []], "text": plan.get("text", "")}
 
 
-# ------------------------------------------------------------------ cautarea pe televizor
-# Starea cautarii pornite din web. Una singura o data, fie ServiceScan, fie ecranul scanarii DVB-T2 / DAB+ prin
-# satelit (HdsScanareFluxuri); una pornita din telecomanda se vede si ea (ecranul ei deschis pe televizor).
+# ------------------------------------------------------------------ TV search Status of the
+# search started from the web. Only one at a time, either ServiceScan, or the DVB-T2 / DAB+ satellite scan screen
+# (HdsScanareFluxuri); one started from the remote control is also visible (its screen open on the TV).
 _LUCRU = {"dialog": None, "fluxuri": None, "final": None, "scaner": "", "fel": "", "titlu": "", "text": "",
 	"pornit": None}
 
 
 def _sesiune():
-	"""Sesiunea enigma2 tinuta de plugin.py (porneste(), la WHERE_SESSIONSTART)."""
+	"""enigma2 session held by plugin.py (start(), at WHERE_SESSIONSTART)."""
 	try:
 		from . import plugin
 		return getattr(plugin, "_sesiune", None)
@@ -797,14 +803,14 @@ def _sesiune():
 
 def _inStandby():
 	try:
-		from Screens import Standby     # cu from: merge si cand pachetul nu are inca atributul submodulului
+		from Screens import Standby     # with from: it works even when the package does not yet have the submodule attribute
 		return Standby.inStandby is not None
 	except Exception:
 		return False
 
 
 def _dialoguri(sesiune):
-	"""Ferestrele deschise pe televizor: cea din fata, apoi cele de sub ea."""
+	"""Windows open on the TV: the one in front, then those below it."""
 	deschise = []
 	curent = getattr(sesiune, "current_dialog", None)
 	if curent is not None:
@@ -815,7 +821,7 @@ def _dialoguri(sesiune):
 
 
 def _dialogScanare(sesiune):
-	"""(fereastra ServiceScan deschisa, pornita din web?) sau (None, False)."""
+	"""(ServiceScan window open, started from the web?) or (None, False)."""
 	if sesiune is None:
 		return None, False
 	deschise = _dialoguri(sesiune)
@@ -829,7 +835,7 @@ def _dialogScanare(sesiune):
 	except Exception:
 		return None, False
 	for d in deschise:
-		# OPS9: cautarea dupa un operator M7 prin FastScan (ScanerSatelit.HdsScanareOperator) se vede ca ServiceScan
+		# OPS9: the search for a M7 operator via FastScan (ScanerSatelit.HdsScanareOperator) is seen as ServiceScan
 		if isinstance(d, ServiceScan) or getattr(d, "hdsScanareOperator", False):
 			_urmareste(d)
 			return d, False
@@ -837,8 +843,8 @@ def _dialogScanare(sesiune):
 
 
 def _urmareste(dlg):
-	"""La inchiderea ferestrei (Exit pe televizor sau Opreste din web) se pastreaza ultima stare, ca pagina sa
-	arate rezultatul si dupa aceea. onClose ruleaza inainte ca fereastra sa-si stearga componentele (Screen.doClose)."""
+	"""When closing the window (Exit on the TV or Stop from the web) the last state is kept, so that the
+	page shows the result even after that. onClose runs before the window clears its components (Screen.doClose)."""
 	if getattr(dlg, "_hds_web_urmarit", False):
 		return
 	try:
@@ -852,7 +858,8 @@ def _urmareste(dlg):
 				final = {"fel_lucru": "dvb", "gata": True}
 			final.update(inchisa=True, in_curs=False)
 			if not final.get("gata"):
-				final["oprita"] = True       # inchisa inainte de sfarsit (Exit pe televizor sau Opreste din web)
+				final.pop("reluare", None)
+				final["oprita"] = True       # closed before the end (Exit on the TV or Stop from the web)
 			if _LUCRU["dialog"] is dlg:
 				final.update(din_web=True, scaner=_LUCRU["scaner"], fel=_LUCRU["fel"], titlu=_LUCRU["titlu"],
 					text=_LUCRU["text"])
@@ -878,8 +885,8 @@ def _textEticheta(dlg, nume):
 
 
 def _reteaGasita(cscan):
-	"""Reteaua citita din NIT la sfarsitul scanarii, ca in caseta de pe televizor (Components/ServiceScan.hdsTexteRetea:
-	titlul, numele, datele, indiciul, traduse), plus frecventele anuntate de ea (Components/HdsRetele.py), sau None."""
+	"""The network read from NIT at the end of the scan, as in the box on the TV (Components/ServiceScan.hdsTexteRetea:
+	title, name, data, hint, translated), plus the frequencies announced by it (Components/HdsRetele.py), or None."""
 	try:
 		texte = cscan.hdsTexteRetea()
 	except Exception:
@@ -894,7 +901,7 @@ def _reteaGasita(cscan):
 		rez["frecvente"] = [{"mhz": "%g" % ((m.get("f_khz") or 0) / 1000.0), "mod": m.get("mod") or "",
 			"sr": m.get("sr"), "tsid": m.get("tsid")} for m in muxuri]
 		rez["frecvente_titlu"] = _("Frecvențe anunțate: %d") % len(muxuri)
-		# capul tabelului scurt (unitatile), ca tabelul sa incapa si pe telefon
+		# short table header (units), so the table fits on the phone too
 		rez["frecvente_coloane"] = ["MHz", _("Modulație"), "kS/s", "TSID"]
 	except Exception:
 		rez["frecvente"] = []
@@ -902,10 +909,10 @@ def _reteaGasita(cscan):
 
 
 def _citesteDialog(dlg):
-	"""Starea unei ferestre ServiceScan: aceleasi texte pe care le arata televizorul (etichetele ei) si numerele din
-	Components/ServiceScan.py. Numai citire: nu cheama nimic care schimba starea (de ex. etaSeconds)."""
+	"""Status of a ServiceScan window: the same texts that the TV shows (its labels) and the numbers from
+	Components/ServiceScan.py. Read-only: it calls nothing that changes the state (e.g. etaSeconds)."""
 	if hasattr(dlg, "hdsStareWeb"):
-		return dlg.hdsStareWeb()            # OPS9: ScanerSatelit.HdsScanareOperator (FastScan), aceleasi chei
+		return dlg.hdsStareWeb()            # OPS9: ScanerSatelit.HdsScanareOperator (FastScan), same keys
 	st = {
 		"fel_lucru": "dvb",
 		"stare_text": _textEticheta(dlg, "scan_state"),
@@ -918,7 +925,7 @@ def _citesteDialog(dlg):
 	}
 	rezultat = _textEticheta(dlg, "scan_result")
 	st["rezultat"] = [r for r in rezultat.split("\n") if r.strip()] if rezultat else []
-	# televizorul cu casete (skinul HDSatelit) tine in scan_result numai restul: tot textul si casetele vin din ecran
+	# the TV with boxes (HDSatelit skin) keeps in scan_result only the rest: all text and boxes come from the screen
 	try:
 		if hasattr(dlg, "hdsRezultatPentruWeb"):
 			st["rezultat"] = dlg.hdsRezultatPentruWeb()
@@ -940,19 +947,27 @@ def _citesteDialog(dlg):
 	try:
 		gata = bool(cscan.isDone())
 	except AttributeError:
-		gata = False                # starea se pune abia la pornirea cautarii (CScan.doRun)
+		gata = False                # the state is set only when starting the search (CScan.doRun)
 	st["gata"] = gata
 	if getattr(cscan, "hdsOperatorCriteriu", None) is not None:
 		st["operator"] = cscan.hdsOperatorCriteriu.get("id", "")
 		st["incompleta"] = bool(gata and not (getattr(cscan, "hdsOperatorStare", None) or {}).get("complet"))
+	if getattr(cscan, "hdsReluare", False):
+		st.update(reluare=True, incompleta=True, reia_label=_t("Continuă"), opreste_label=_t("Oprește"),
+			intrebare=st["retea"], retea="", transponder="")
 	st["confirm_result"] = bool(gata and getattr(cscan, "confirmResults", False) and not cscan.confirmResolved)
+	# On manual save, screen text was prepared before save. Boxes
+	# already read resultLines up to date, but simple result remains on page after close.
+	mesaj = getattr(cscan, "hdsSchimbareLista", "")
+	if mesaj and mesaj not in st["rezultat"]:
+		st["rezultat"].insert(0, mesaj)
 	st["keep_label"] = _t("Keep and play")
 	st["dab_dupa_terestru"] = bool(gata and getattr(dlg, "hdsDabDupaTerestru", lambda: False)())
 	if st["dab_dupa_terestru"]:
 		st["keep_label"] = _t("Continuă cu DAB+")
 	st["discard_label"] = _t("Discard")
 	st["signal_text"] = cscan.signalText() if hasattr(cscan, "signalText") else ""
-	# SCN1312A: panoul din dreapta al televizorului (semnalul transponderului, numaratoarea pe tipuri), aceleasi texte
+	# SCN1312A: the right panel of the TV (transponder signal, count by type), same texts
 	try:
 		st["panou"] = dlg.hdsTextePanou() if hasattr(dlg, "hdsTextePanou") else None
 	except Exception:
@@ -960,7 +975,7 @@ def _citesteDialog(dlg):
 	st["eroare"] = gata and getattr(cscan, "state", None) == getattr(cscan, "Error", 4)
 	if gata:
 		st["retea_gasita"] = _reteaGasita(cscan)
-	nucleu = getattr(cscan, "scan", None)      # sters intre treceri (execEnd), deci cu getattr
+	nucleu = getattr(cscan, "scan", None)      # cleared between passes (execEnd), so with getattr
 	try:
 		canale = int(getattr(cscan, "foundServices", 0) or 0)
 		if not gata and nucleu is not None and not getattr(cscan, "passFinished", False):
@@ -992,7 +1007,7 @@ def _citesteDialog(dlg):
 
 
 def _dialogFluxuri(sesiune):
-	"""(ecranul scanarii DVB-T2 / DAB+ deschis pe televizor, pornit din web?) sau (None, False)."""
+	"""(DVB-T2 / DAB+ scan screen open on the TV, started from the web?) or (None, False)."""
 	if sesiune is None:
 		return None, False
 	deschise = _dialoguri(sesiune)
@@ -1013,8 +1028,8 @@ def _dialogFluxuri(sesiune):
 
 
 def _stareFluxuri(dlg):
-	"""Starea ecranului scanarii DVB-T2 / DAB+ in forma paginii: fata ecranului (inainte, in curs, sfarsit), textul
-	de pe televizor, grupele si posturile gasite (fara referinte: pagina alege dupa pozitia in lista)."""
+	"""Status of the DVB-T2 / DAB+ scan screen in page form: screen face (before, in progress, end), text from
+	the TV, groups and stations found (no references: the page chooses by position in the list)."""
 	w = dlg.stare_web()
 	fata = w.get("fata")
 	return {"fel_lucru": "fluxuri", "fluxuri": w, "titlu_ecran": w.get("titlu", ""),
@@ -1025,8 +1040,8 @@ def _stareFluxuri(dlg):
 
 
 def _textBrutFluxuri(dlg, fata):
-	"""Textul brut al scanarii (raspunsul detectorului si notele, ca ALBASTRU pe televizor), numai la sfarsit.
-	Se face o singura data pe ecran (json.dumps pe firul enigma2), apoi se da din memorie la fiecare cerere."""
+	"""Raw scan text (detector response and notes, like BLUE on the TV), only at the end. It is done
+	once on the screen (json.dumps on the enigma2 thread), then given from memory at each request."""
 	if fata not in ("sfarsit", "inchis"):
 		return ""
 	gata = getattr(dlg, "_hds_web_text_brut", None)
@@ -1047,7 +1062,7 @@ def _textBrutFluxuri(dlg, fata):
 
 
 def _urmaresteFluxuri(dlg):
-	"""La inchiderea ecranului (alegere pe televizor, din pagina sau EXIT) ramane ultima stare, cu alegerea facuta."""
+	"""When closing the screen (selection on the TV, from the page or EXIT) the last state remains, with the choice made."""
 	if getattr(dlg, "_hds_web_urmarit", False):
 		return
 	try:
@@ -1076,7 +1091,7 @@ def _urmaresteFluxuri(dlg):
 
 
 def stare():
-	"""Starea cautarii, pentru pagina: {"activ": False} cand nu e nimic, altfel ce arata televizorul."""
+	"""Search status, for the page: {"active": False} when there is nothing, otherwise what the TV shows."""
 	sesiune = _sesiune()
 	dlgf, din_web = _dialogFluxuri(sesiune)
 	if dlgf is not None:
@@ -1103,20 +1118,20 @@ def stare():
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire, cu _t."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use with _t."""
 	return text
 
 
 MESAJ_FARA_SCANARE = N_("Nicio scanare de canale de la pornirea receptorului.")
-# /api/scan-tv pentru o intrare ascunsa de nivelul de meniu: numele ei, nivelul cerut (Intermediar sau
-# Expert), randul unde se alege nivelul (Mod de configurare) si drumul din meniu pana la el (deschidePeTelevizor)
+# /api/scan-tv for an entry hidden by the menu level: its name, the required level (Intermediate
+# or Expert), the row where the level is chosen (Setup Mode) and the menu path to it (deschidePeTelevizor)
 TXT_NIVEL_ASCUNS = N_("„%s” se vede numai cu nivelul de meniu %s. Îl alegi la rândul „%s”, în %s.")
-NIVEL_ORICE = 99            # _intrareDupaId fara filtrul de nivel (nivelurile de meniu sunt 0, 1, 2)
+NIVEL_ORICE = 99            # _entryById without the level filter (menu levels are 0, 1, 2)
 
 
 def ultima():
-	"""Raspunsul gata facut (octeti JSON) al ultimei scanari de servicii, din Components/HdsScanareUltima.py (scris de
-	Components/ServiceScan.py), sau None cand nu a fost nicio scanare de la pornirea receptorului. Numai citire."""
+	"""The ready-made response (JSON bytes) of the last service scan, from Components/HdsScanareUltima.py (written
+	by Components/ServiceScan.py), or None when there has been no scan since the receiver booted. Read-only."""
 	try:
 		from Components import HdsScanareUltima
 	except ImportError as eroare:
@@ -1126,7 +1141,7 @@ def ultima():
 
 
 def _ocupat(sesiune):
-	"""Textul refuzului cand nu se poate porni ceva nou pe televizor, altfel None."""
+	"""Refusal text when something new cannot be started on the TV, otherwise None."""
 	if sesiune is None:
 		return (_t("Interfața web nu are încă legătura cu ecranul receptorului. Așteaptă pornirea completă a "
 			"receptorului sau repornește-l, apoi încearcă din nou."))
@@ -1149,7 +1164,7 @@ def _ocupat(sesiune):
 
 
 def _gataDialog(dlg):
-	"""Cautarea din fereastra s-a terminat (ServiceScan: CScan.isDone; FastScan: hdsStareWeb)."""
+	"""The search from the window has finished (ServiceScan: CScan.isDone; FastScan: hdsStareWeb)."""
 	try:
 		if hasattr(dlg, "hdsStareWeb"):
 			return bool(dlg.hdsStareWeb().get("gata"))
@@ -1159,14 +1174,9 @@ def _gataDialog(dlg):
 
 
 def _salveazaConfigSatelit(S, fel, v):
-	"""Ca ecranul de pe televizor la Verde (_scrie_config): ultimele valori raman pentru data viitoare, si pe
-	televizor, si in pagina."""
+	"""Like the screen on the TV for Green (_write_config): the last values remain for next time, both on
+	the TV and on the page."""
 	c = S._citeste_config()
-	# Bifele web au acelasi fisier; cititorul ecranului de satelit nu foloseste acest camp.
-	from Screens.ScanerCablu import citeste_config
-	pozitii = citeste_config(S.CALE_CONFIG, {"pozitii": ""})["pozitii"]
-	if pozitii:
-		c["pozitii"] = pozitii
 	c.pop("tip", None)
 	for cheie in list(c.keys()):
 		if cheie in v and cheie not in ("operator", "operator_dvbt2", "operator_dab", "pozitii"):
@@ -1177,7 +1187,9 @@ def _salveazaConfigSatelit(S, fel, v):
 	if fel == "mai_multi":
 		c["pozitii"] = ",".join(str(p) for p in v.get("pozitii") or [])
 	S._scrie_config(c)
-	return citeste_config(S.CALE_CONFIG, dict.fromkeys(c)) == {k: str(x) for k, x in c.items()}
+	# The scanner also sees pending writes. The file alone may still contain the previous choice.
+	current = S._citeste_config()
+	return all(current.get(k) == str(x) for k, x in c.items())
 
 
 def _salveazaConfigCabluTerestru(scaner, M, fel, v):
@@ -1188,15 +1200,15 @@ def _salveazaConfigCabluTerestru(scaner, M, fel, v):
 		if cheie in v:
 			c[cheie] = str(v[cheie])
 	c["fel"] = fel
-	# cautarea pornita din pagina cu un operator = alegerea omului (ca _la_schimbare pe televizor): nu se mai muta
+	# search started from the page with an operator = user's choice (like _on_change on the TV): it no longer moves
 	if fel == "operator" and "operator_ales" in c:
 		c["operator_ales"] = "1"
 	C.scrie_config(clasa.CALE_CONFIG, c, clasa.ANTET_CONFIG)
 	return C.citeste_config(clasa.CALE_CONFIG, dict.fromkeys(c)) == {k: str(x) for k, x in c.items()}
 
 
-# Ordinea alegerilor unei file ramane valabila si cand citirea listelor se termina invers.
-# Identificatorul este numai pentru ordonare, fara rol de autentificare.
+# The order of a tab's choices remains valid even when reading the lists ends in reverse.
+# The identifier is only for ordering, with no authentication role.
 _PARAMETRI_VERSIUNI = {}
 MAX_FILE_PARAMETRI = 128
 
@@ -1219,7 +1231,7 @@ def _versiuneParametri(client, versiune):
 
 
 def salveazaParametrii(scaner, fel, cerere, client=None, versiune=None):
-	"""Pastreaza numai valorile valide ale formularului. Nu deschide ecranul si nu ia tunerul."""
+	"""Keep only valid form values. Do not open the screen and do not take the tuner."""
 	if client is not None and _PARAMETRI_VERSIUNI.get(client) != versiune:
 		return {"result": True, "depasit": True}
 	M = _modulScaner(scaner)
@@ -1239,14 +1251,14 @@ def salveazaParametrii(scaner, fel, cerere, client=None, versiune=None):
 	if rez.get("eroare") or rez.get("de_ales"):
 		return {"result": False, "message": rez.get("eroare") or rez.get("text", "")}
 	if scaner == "satelit" and fel == "manual":
-		# Pastreaza valorile pe care validarea le-a normalizat, nu codurile vechi din cerere.
+		# Keep the values that validation has normalized, not the old codes from the request.
 		tp = rez["transpondere"][0]
 		for camp, parametru in (("sistem", "system"), ("pol", "polarisation"), ("fec", "fec"),
 			("mod", "modulation"), ("rolloff", "rolloff"), ("pilot", "pilot"), ("inversare", "inversion"),
 			("pls_mod", "pls_mode"), ("pls_cod", "pls_code")):
 			if parametru in tp:
 				v[camp] = str(tp[parametru])
-	# Parametrii ascunsi ai altui fel raman cum i-a lasat omul, chiar daca o cerere ii trimite.
+	# Hidden parameters of another type remain as the user left them, even if a request sends them.
 	valori = {c["cheie"]: v[c["cheie"]] for c in campuri if c["cheie"] in v}
 	if scaner == "satelit":
 		pastrat = _salveazaConfigSatelit(M, fel, valori)
@@ -1258,8 +1270,8 @@ def salveazaParametrii(scaner, fel, cerere, client=None, versiune=None):
 
 
 def _pornesteFluxuri(S, sesiune, rez):
-	"""DVB-T2 / DAB+ prin satelit, dupa confirmarea din pagina: ecranul scanarii se deschide pe televizor cu cautarea
-	pornita (fata „in curs"). -> None sau textul refuzului."""
+	"""DVB-T2 / DAB+ via satellite, after confirmation from the page: the scan screen opens on the TV with the search
+	started ("in progress" face). -> None or the refusal text."""
 	try:
 		from Screens.HdsScanareFluxuri import HdsScanareFluxuri
 		dlg = sesiune.open(HdsScanareFluxuri, rez, True)
@@ -1274,9 +1286,9 @@ def _pornesteFluxuri(S, sesiune, rez):
 
 
 def fluxuri(actiune, post=None):
-	"""Alegerea din pagina pentru ecranul scanarii DVB-T2 / DAB+ de pe televizor: „asculta" (postul cu numarul
-	`post` din lista gasita; antena ramane pe satelitul scanat), „inapoi" (canalul de dinainte), „din_nou" (aceeasi
-	scanare inca o data) sau „porneste" (fata „inainte" deschisa din telecomanda). Ca tastele de pe televizor."""
+	"""Choice from the page for the DVB-T2 / DAB+ scan screen on the TV: "listen" (station with number
+	`post` from the found list; antenna remains on the scanned satellite), "back" (previous channel), "din_nou"
+	(same scan again) or "start" ("before" face opened from the remote). Like the keys on the TV."""
 	sesiune = _sesiune()
 	dlg, _din_web = _dialogFluxuri(sesiune)
 	if dlg is None:
@@ -1311,10 +1323,10 @@ def fluxuri(actiune, post=None):
 
 
 def porneste(scaner, fel, cerere=None, confirmat=False):
-	"""Porneste pe televizor felul de scanare ales, cu valorile date. Acelasi drum ca Verde in ecran: pregateste(),
-	apoi ServiceScan (sau CautareFluxuri la DVB-T2 si DAB+ prin satelit). Doua raspunsuri cer inca un pas din pagina:
-	"intrebare" (DVB-T2 pe care nucleul nu il stie inca: se porneste numai cu confirmat) si
-	„de_ales" (DVB-S2 fara FEC: se alege modulatia si FEC-ul, apoi se trimite din nou)."""
+	"""Starts the chosen scan type on the TV, with the given values. Same path as Green in the screen: prepare(), then
+	ServiceScan (or CautareFluxuri for DVB-T2 and DAB+ via satellite). Two responses require another step from the page:
+	"question" (DVB-T2 that the kernel does not know yet: it starts only with confirmed)
+	and "de_ales" (DVB-S2 without FEC: modulation and FEC are chosen, then sent again)."""
 	M = _modulScaner(scaner)
 	if M is None:
 		return {"result": False, "message": _t("Scaner necunoscut: %s.") % scaner}
@@ -1327,7 +1339,7 @@ def porneste(scaner, fel, cerere=None, confirmat=False):
 		return {"result": False, "message": refuz, "stare": stare()}
 	if scaner == "satelit":
 		v = _valoriSatelit(M, fel, cerere)
-		_campuriSatelit(M, fel, v)          # aceleasi normalizari ca in ecran (satelitul, transponderul, operatorul)
+		_campuriSatelit(M, fel, v)          # same normalizations as in the screen (satellite, transponder, operator)
 		rez = M.pregateste(fel, _valoriPregateste(M, fel, v))
 	else:
 		v = _valoriCabluTerestru(scaner, M, fel, cerere)
@@ -1341,7 +1353,7 @@ def porneste(scaner, fel, cerere=None, confirmat=False):
 	if rez.get("intrebare") and not confirmat:
 		return {"result": False, "message": rez.get("text", ""), "intrebare": rez["intrebare"]}
 	if "hdscomun" in rez and not confirmat:
-		# DVB-T2 / DAB+: intai planul (unde se roteste antena si cat dureaza), ca pe televizor, apoi confirmarea
+		# DVB-T2 / DAB+: first the plan (where the antenna rotates and how long it takes), like on the TV, then confirmation
 		plan = _planFluxuri(M, rez) or {"randuri": [], "text": rez.get("text", "")}
 		return {"result": False, "message": rez.get("text", ""), "intrebare": plan["text"], "plan": plan["randuri"],
 			"buton_da": _t("Pornește scanarea")}
@@ -1356,16 +1368,18 @@ def porneste(scaner, fel, cerere=None, confirmat=False):
 	try:
 		if scaner == "satelit":
 			for tp in rez["transpondere"]:
-				motiv = M.motiv_refuz(tp)      # poarta finala, ca ScanerSatelit._porneste
+				motiv = M.motiv_refuz(tp)      # final gate, like ScanerSatelit._starts
 				if motiv:
 					return {"result": False, "message": _t("Transponderul %s nu poate fi căutat: %s.") % (
 						M._descriere_tp(tp), motiv)}
 			from enigma import eDVBFrontendParametersSatellite
 			lista = [{"transponders": [M.in_parametri(eDVBFrontendParametersSatellite, tp) for tp in rez["transpondere"]],
-				"feid": rez["slot"], "flags": rez["flags"], "hds_fel": "satelit/%s" % fel}]   # felul, pentru /api/scan-latest
+				"feid": rez["slot"], "flags": rez["flags"], "hds_fel": "satelit/%s" % fel}]   # the type, for /api/scan-latest
+			if fel in ("manual", "transponder") and v.get("buchet_satelit") == "1":
+				lista[0]["hds_buchet_satelit"] = True
 			if "hds_operator" in rez:
 				lista[0]["hds_operator"] = rez["hds_operator"]
-			# cu motor, mai multi sateliti pe rand: cate o trecere pe satelit, ca pe televizor (ScanerMaiMultiSateliti)
+			# with motor, multiple satellites in a row: one pass per satellite, like on the TV (ScanerMaiMultiSateliti)
 			if fel == "mai_multi" and hasattr(M, "treceri_pe_satelit") and M.roteste(M._nimmanager(), rez["slot"]):
 				treceri = M.treceri_pe_satelit(lista[0]["transponders"], rez["slot"], rez["flags"], lista[0]["hds_fel"])
 				if len(treceri) > 1:
@@ -1373,13 +1387,13 @@ def porneste(scaner, fel, cerere=None, confirmat=False):
 		else:
 			lista = M.cerere_scanare(rez)
 		if scaner == "satelit" and "fastscan" in rez:
-			# OPS9: operatorii M7 prin tabelele lor FastScan, acelasi ecran ca din telecomanda
+			# OPS9: M7 operators via their FastScan tables, same screen as from the remote
 			dlg = sesiune.open(M.HdsScanareOperator, rez)
 		else:
 			from Screens.ServiceScan import ServiceScan
 			dlg = sesiune.open(ServiceScan, lista)
 	except Exception as eroare:
-		# Session.open cade daca televizorul e chiar intre doua ferestre (in_exec fals); se poate incerca din nou
+		# Session.open fails if the TV is right between two windows (in_exec false); it can be tried again
 		_jurnal("ServiceScan nu s-a deschis: %s" % eroare)
 		return {"result": False, "message": _t("Ecranul de căutare nu s-a deschis pe televizor (%s). Încearcă din "
 			"nou.") % eroare}
@@ -1399,12 +1413,14 @@ def porneste(scaner, fel, cerere=None, confirmat=False):
 	return {"result": True, "message": rez.get("text", ""), "stare": stare()}
 
 
-def opreste(keep=False):
-	"""Opreste cautarea (sau inchide rezultatul ramas pe televizor), ca tasta Exit in ServiceScan. La scanarea
-	DVB-T2 / DAB+: in timpul ei o opreste, iar la sfarsit inseamna „Înapoi la canalul meu" (acelasi lucru ca EXIT
-	pe televizor, unde e scris pe tasta rosie)."""
+def opreste(keep=False, alegere=""):
+	"""Stops the search (or closes the result left on the TV), like the Exit key in ServiceScan. During
+	DVB-T2 / DAB+ scan: it stops it, and at the end it means "Back to my channel" (same thing as EXIT on the
+	TV, where it is written on the red key)."""
 	sesiune = _sesiune()
 	dlgf, _din_web = _dialogFluxuri(sesiune)
+	if alegere and dlgf is not None:
+		return {"result": False, "stare": stare()}
 	if dlgf is not None:
 		if getattr(sesiune, "current_dialog", None) is not dlgf:
 			return {"result": False, "message": (_t("Pe televizor e deschisă altă fereastră peste scanare. Închide-o "
@@ -1426,18 +1442,31 @@ def opreste(keep=False):
 	if dlg is None:
 		return {"result": False, "message": _t("Nicio căutare deschisă pe televizor."), "stare": stare()}
 	if getattr(sesiune, "current_dialog", None) is not dlg:
-		# Session.close cere ca fereastra sa fie cea din fata; altfel s-ar inchide abia cand iese cea de deasupra
+		# Session.close requires the window to be the one in front; otherwise it would close only when the one above exits
 		return {"result": False, "message": (_t("Pe televizor e deschisă altă fereastră peste căutare. Închide-o "
 			"întâi (tasta Exit), apoi încearcă din nou.")), "stare": stare()}
 	gata = _gataDialog(dlg)
+	mesaj_lista = ""
 	try:
 		cscan = dlg.get("scan")
-		if cscan is not None and getattr(cscan, "confirmResults", False):
-			if keep and not gata:
-				return {"result": False, "message": _t("The scan is still running."), "stare": stare()}
+		if alegere:
+			if not getattr(cscan, "hdsReluare", False) or alegere not in ("reia", "renunta"):
+				return {"result": False, "stare": stare()}
+			if alegere == "reia":
+				dlg.ok()
+				return {"result": True, "message": "", "stare": stare()}
+			dlg.cancel()
+		elif not gata and keep:
+			return {"result": False, "message": _t("The scan is still running."), "stare": stare()}
+		elif not gata and hasattr(cscan, "hdsIntrerupe"):
+			if not cscan.hdsReluare:
+				dlg.cancel()
+			return {"result": True, "message": "", "stare": stare()}
+		elif cscan is not None and getattr(cscan, "confirmResults", False):
 			if keep:
 				if dlg.ok() is False:
 					return {"result": False, "message": _t("The scan results could not be saved. Please try again."), "stare": stare()}
+				mesaj_lista = getattr(cscan, "hdsSchimbareLista", "")
 			else:
 				dlg.cancel()
 		else:
@@ -1448,7 +1477,7 @@ def opreste(keep=False):
 	except Exception as eroare:
 		_jurnal("inchiderea ferestrei de scanare: %s" % eroare)
 		return {"result": False, "message": _t("Fereastra de căutare nu s-a închis (%s).") % eroare, "stare": stare()}
-	return {"result": True, "message": _t("Rezultatul s-a închis pe televizor.") if gata else _t("Căutarea s-a oprit."),
+	return {"result": True, "message": mesaj_lista or (_t("Rezultatul s-a închis pe televizor.") if gata else _t("Căutarea s-a oprit.")),
 		"stare": stare()}
 
 
@@ -1460,9 +1489,9 @@ def _nivelIntrare(nod):
 
 
 def _mesajNivel(nod, nivel_cerut):
-	"""Intrarea exista, dar nivelul de meniu al omului o ascunde (pagina deschisa cu alt nivel, o legatura salvata):
-	numele ei, nivelul cerut si unde se alege nivelul, cu numele de pe televizor (randul Setup Mode din ecranul
-	usage_setup, numele nivelurilor din Components/UsageConfig.py)."""
+	"""The entry exists, but the user's menu level hides it (page opened with another level, a saved link): its name,
+	the required level and where the level is chosen, with the name from the TV (Setup Mode row in the
+	usage_setup screen, level names from Components/UsageConfig.py)."""
 	nume = _t(nod.get("text") or "") or (nod.get("entryID") or "")
 	nume_nivel = _t("Expert") if nivel_cerut >= 2 else _t("Intermediate")
 	try:
@@ -1474,10 +1503,10 @@ def _mesajNivel(nod, nivel_cerut):
 
 
 def deschidePeTelevizor(id_intrare):
-	"""Deschide pe televizor ecranul unei intrari din cele doua sectiuni (Setari tuner, Configurare LNB, ...). Numai
-	intrari din menu.xml, dupa entryID; modulul, ecranul si argumentele vin din menu.xml, nu din cerere. O intrare
-	ascunsa de nivelul de meniu al omului nu se deschide, iar raspunsul spune nivelul si unde se alege; una ascunsa
-	de requires= (receptorul n-are functia) sau inexistenta primeste raspunsul de mai jos."""
+	"""Opens the screen of an entry from the two sections on the TV (Tuner settings, LNB configuration, ...). Only entries
+	from menu.xml, after entryID; the module, screen and arguments come from menu.xml, not from the request. An entry
+	hidden by the user's menu level does not open, and the response tells the level and where it is chosen; one hidden by
+	requires= (receiver does not have the function) or non-existent receives the response below."""
 	nod, sectiune = _intrareDupaId(id_intrare, NIVEL_ORICE)
 	if nod is None:
 		return {"result": False, "message": _t("Intrarea „%s” nu e în secțiunile de scanare și antenă.") % id_intrare}
@@ -1494,7 +1523,7 @@ def deschidePeTelevizor(id_intrare):
 	salveaza = bool(sectiune is not None and sectiune.get("flushConfigOnClose"))
 
 	def _laIesire(*_rezultat):
-		# nodul din meniu salveaza setarile la iesire (flushConfigOnClose); deschis din web, la fel
+		# the menu node saves settings on exit (flushConfigOnClose); opened from the web, the same
 		if salveaza:
 			try:
 				from Components.config import configfile
@@ -1516,7 +1545,7 @@ def deschidePeTelevizor(id_intrare):
 	return {"result": True, "message": _t("S-a deschis pe televizor: %s.") % _t(nod.get("text") or "")}
 
 
-# ------------------------------------------------------------------ antena (numai citire)
+# ------------------------------------------------------------------ antenna (read-only)
 def _valoareConfig(sectiune, nume, implicit=None):
 	try:
 		return getattr(sectiune, nume).value
@@ -1524,15 +1553,15 @@ def _valoareConfig(sectiune, nume, implicit=None):
 		return implicit
 
 
-# tipul din Components/HdsLnb.py -> valoarea lui advanced.lnb[k].lof, ca in cartela
+# the type from Components/HdsLnb.py -> its value advanced.lnb[k].lof, as in the card
 _FEL_DIN_TIP = {"universal": "universal_lnb", "banda_c": "c_band", "banda_c_5750": "c_band_5750",
 	"unicable": "unicable"}
 
 
 def _lnbDinModel(slot):
-	"""LNB-urile tunerului din Components/HdsLnb.py (aceeasi citire ca „Configurare LNB”), cu „toți sateliții”
-	(sat[3601..3604] spre LNB 33..36, gruparea din updateAdvanced) inclus:
-	dupa o trecere in modul avansat cu motor, satelitii nu au LNB anume, iar citirea de mai jos nu gasea nimic."""
+	"""LNBs of the tuner from Components/HdsLnb.py (same reading as "LNB Configuration"), with "all satellites"
+	(sat[3601..3604] to LNB 33..36, grouping from updateAdvanced) included: after
+	a pass in advanced mode with motor, satellites do not have a specific LNB, and the reading below found nothing."""
 	from Components import HdsLnb
 	rez = []
 	for l in HdsLnb.citeste(slot)["lnburi"]:
@@ -1545,8 +1574,8 @@ def _lnbDinModel(slot):
 
 
 def _lnbTuner(cfg, mod, pozitii, slot=None):
-	"""LNB-ul asa cum il vede nucleul: in modul simplu e mereu universal (NimManager.addLNBSimple); in modul
-	avansat, LNB-urile din Components/HdsLnb.py (cu „toți sateliții”), altfel LNB-ul fiecarui satelit, din
+	"""The LNB as the kernel sees it: in simple mode it is always universal (NimManager.addLNBSimple); in advanced
+	mode, the LNBs from Components/HdsLnb.py (with "all satellites"), otherwise the LNB of each satellite, from
 	config.Nims[n].advanced."""
 	if mod == "simple":
 		return [dict(LNB_UNIVERSAL, fel="universal_lnb", sateliti=[])]
@@ -1626,17 +1655,25 @@ def _tunere():
 				t[cheie] = bool(n.isCompatible(tip))
 			except Exception:
 				pass
-		# tunerul combinat DVB-T2/C: ce e legat la el (Components/NimManager.py: hds_fel), ales ca pe televizor
+		# combined DVB-T2/C tuner: what is connected to it (Components/NimManager.py: hds_fel), chosen like on the TV
 		if getattr(n, "isMultiType", lambda: False)():
+			from Components.NimManager import hdsAjutorTipTuner
 			element = n.config.multiType
 			t["tip"] = element.value
 			t["tip_alegeri"] = [{"valoare": v, "text": d} for v, d in element.choices.choices]
+			ajutor = hdsAjutorTipTuner(nimmanager, n)
+			if ajutor:
+				t["ajutor_tip"] = ajutor
 		if getattr(n, "isFBCLink", lambda: False)():
 			from Components.NimManager import hdsAlegeriModTuner, hdsTinteleFbc, hdsEroareFbc
 			t["mod_alegeri"] = [{"valoare": v, "text": d} for v, d in hdsAlegeriModTuner(nimmanager, n.slot).items()]
 			t["intrari_fbc"] = [{"valoare": str(v), "text": nimmanager.getNimDescription(v)} for v in hdsTinteleFbc(nimmanager, n.slot)]
 			t["intrare_fbc"] = n.config.connectedTo.value
 			t["eroare_fbc"] = hdsEroareFbc(nimmanager, n.slot)
+		elif t["satelit"] and "tip_alegeri" in t:
+			modes = _moduriSatelitCombinat(n)
+			if modes:
+				t["mod_alegeri"] = [{"valoare": v, "text": d} for v, d in modes]
 		fel = _felCombinat(nims, n.slot)
 		if fel is not None:
 			t["combinat"] = True
@@ -1672,7 +1709,7 @@ def _tunere():
 				except ImportError:
 					pass
 				if t["mod"] in ("equal", "loopthrough", "satposdepends"):
-					# litera tunerului legat, pentru oricate tunere (Vu+ Ultimo 4K: E..H), ca Satconfig.literaTunerLegat
+					# letter of the connected tuner, for any number of tuners (Vu+ Ultimo 4K: E..H), like Satconfig.literaTunerLegat
 					try:
 						spre = int(_valoareConfig(cfg, "connectedTo", ""))
 					except Exception:
@@ -1681,11 +1718,11 @@ def _tunere():
 				if t["mod"] == "simple" and t["diseqc"] == "positioner" and _locStabilit():
 					t["usals"] = _coordonateUsals(cfg)
 					if t["usals"]:
-						# scris de receptor, ca pe televizor (Components/HdsGrade.py): „45,300 N, 23,270 E”
+						# written by the receiver, like on the TV (Components/HdsGrade.py): "45,300 N, 23,270 E"
 						from Components import HdsGrade
 						t["usals_text"] = HdsGrade.coordonate(t["usals"]["latitudine"], t["usals"]["longitudine"], 3)
 				if _cereLoculAcum(n.slot):
-					# perechea ferestrei din Setari tuner (Satconfig.hdsCereLocul): motorul USALS fara locul antenei
+					# pair of the window from Tuner Settings (Satconfig.hdsCereLocul): USALS motor without antenna location
 					t["loc_nestabilit"] = True
 				t["lnb"] = _lnbTuner(cfg, t["mod"], [p for p, _n in sateliti], n.slot)
 			try:
@@ -1697,7 +1734,7 @@ def _tunere():
 			except Exception:
 				pass
 		tunere.append(t)
-	# tunerul B porneste singur daca are semnal (Components/HdsTunerB.py): aceeasi stare ca randul din Setari tuner
+	# tuner B starts by itself if it has signal (Components/HdsTunerB.py): same state as the row from Tuner Settings
 	try:
 		from Components import HdsTunerB
 		auto = HdsTunerB.stare()
@@ -1706,8 +1743,8 @@ def _tunere():
 	for t in tunere:
 		if auto and t["slot"] == auto["slot"]:
 			t["auto"] = {"text": auto["text_web"], "proba": auto["ok"] == "proba" and not auto["acum"]}
-	# Vu+ 4K cu FBC (Components/HdsFbcMutare.py): setarile lui B mutate singure pe A dupa 0.7.4, sau ce e de facut cand
-	# receptorul n-a putut dovedi in ce mufa e antena; acelasi text ca mesajul de pe televizor
+	# Vu+ 4K with FBC (Components/HdsFbcMutare.py): its B settings moved by themselves to A after 0.7.4, or what to do when
+	# the receiver could not prove which jack the antenna is in; same text as the message on the TV
 	try:
 		from Components import HdsFbcMutare
 		fbc = HdsFbcMutare.stare_web()
@@ -1720,8 +1757,7 @@ def _tunere():
 
 
 def probaTunerB():
-	"""POST /api/tuner-b-test: proba automata a tunerului B, acum (ca OK pe randul din Setari tuner). Proba merge in
-	fundal; pagina citeste rezultatul din /api/antenna."""
+	"""Queue the same standby check as the tuner setup screen."""
 	from Components import HdsTunerB
 	motiv = HdsTunerB.incearca_proba1(de_om=True)
 	if motiv:
@@ -1729,11 +1765,25 @@ def probaTunerB():
 	return {"result": True}
 
 
+def _moduriSatelitCombinat(n):
+	"""Allow a secondary switchable input to enter simple dish setup from the web."""
+	if (not getattr(n, "hds_usb_split", False) or not n.isCompatible("DVB-S") or n.isFBCLink()
+			or n.config_mode not in ("nothing", "simple")):
+		return []
+	mode = n.config.configMode
+	return [(v, mode.description[v]) for v in ("nothing", "simple") if v in mode.choices]
+
+
 def _felCombinat(nims, slot):
-	"""Alegerea "Legat la" a tunerului combinat (ConfigSelection), sau None la orice alt tuner."""
+	"""Only expose the stored antenna/cable preference while that input is active."""
 	try:
 		from Components.config import ConfigSelection
 		fel = getattr(nims[slot], "hds_fel", None)
+		if fel is not None and hasattr(nims[slot], "multiType"):
+			from Components.NimManager import nimmanager
+			nim = nimmanager.nim_slots[slot]
+			if not (nim.isCompatible("DVB-C") and nim.isCompatible("DVB-T")):
+				return None
 	except Exception:
 		return None
 	return fel if isinstance(fel, ConfigSelection) else None
@@ -1803,20 +1853,35 @@ def seteazaContractTuner(slot, cerere):
 			return {"result": False, "message": _t("Tip de tuner necunoscut.")}
 		elements = [n.config.multiType]
 	elif simplu is not None:
-		from Screens.Satconfig import hdsDateAntenaSimpla, hdsPorturiSimple
+		from Screens.Satconfig import NimSetup, hdsDateAntenaSimpla, hdsPorturiSimple
 		date = hdsDateAntenaSimpla(n)
 		if not date or simplu not in [x["valoare"] for x in date["alegeri"]]:
 			return {"result": False, "message": _t("Alege o conectare valabilă a antenei.")}
 		if cerere.get("anterior") != date["anterior"]:
 			return {"result": False, "message": _t("Setarea tunerului s-a schimbat între timp. Reîncarcă pagina.")}
 		elements = [n.config.diseqcMode]
+		neighbors = {}
 		for p in hdsPorturiSimple(simplu):
 			element = getattr(n.config, "diseqc" + p)
 			if cerere.get("port_" + p) not in element.choices:
 				return {"result": False, "message": _t("Alege un satelit valabil pentru fiecare port.")}
-			elements.append(element)
+			position = cerere["port_" + p]
+			neighbor = N.hdsNeighbor(n.config, p)
+			value = cerere.get("vecin_" + p, neighbor.value if position == element.value else "3601")
+			if value != "3601" and value not in dict(N.hdsNeighborChoices(element, position)):
+				return {"result": False, "message": _t("Alege un satelit valabil pentru fiecare port.")}
+			neighbors[p] = value
+			elements.extend((element, neighbor))
+		mesaj = NimSetup.hdsAvertizarePorturi(simplu, {p: cerere["port_" + p] for p in hdsPorturiSimple(simplu)})
+		if mesaj and cerere.get("confirma_porturi") != "1":
+			return {"result": False, "confirma_porturi": True, "message": mesaj}
+	elif not n.isFBCLink():
+		if ("intrare" in cerere or "intrare_anterioara" in cerere
+				or cerere.get("mod") not in dict(_moduriSatelitCombinat(n))):
+			return {"result": False, "message": _t("Alege o conectare valabilă a antenei.")}
+		elements = [n.config.configMode]
 	else:
-		if not n.isFBCLink() or cerere.get("mod") not in N.hdsAlegeriModTuner(N.nimmanager, slot):
+		if cerere.get("mod") not in N.hdsAlegeriModTuner(N.nimmanager, slot):
 			return {"result": False, "message": _t("Alege un mod valabil pentru acest tuner FBC.")}
 		elements = [n.config.configMode, n.config.connectedTo]
 	if simplu is None and "anterior" in cerere and cerere["anterior"] != elements[0].value:
@@ -1824,7 +1889,7 @@ def seteazaContractTuner(slot, cerere):
 	if not preferat and "intrare_anterioara" in cerere and cerere["intrare_anterioara"] != n.config.connectedTo.value:
 		return {"result": False, "message": _t("Setarea tunerului s-a schimbat între timp. Reîncarcă pagina.")}
 	old = [(e, e.value, e.saved_value) for e in elements]
-	fortat = [None]  # save_forced de dinainte al tipului (NimManager.hdsTipSalvatDeOm), pentru revenire
+	fortat = [None]  # Previous save_forced of the type (NimManager.hdsTipSalvatDeOm), for return
 	try:
 		tranzactie = C.TranzactieSetari()
 	except RuntimeError:
@@ -1838,8 +1903,10 @@ def seteazaContractTuner(slot, cerere):
 				e.value = value
 			if fortat[0] is not None:
 				n.config.multiType.save_forced = fortat[0]
+				if getattr(n, "hds_usb_split", False) and tip != old[0][1]:
+					N.hdsSwapUsbModes(n)
 			if preferat:
-				pass  # Preferinta se aplica numai dupa confirmarea scrierii.
+				pass  # The preference applies only after confirming the save.
 			elif tip is not None:
 				N.hdsAplicaTipTuner(N.nimmanager, slot, old[0][1])
 			else:
@@ -1881,6 +1948,7 @@ def seteazaContractTuner(slot, cerere):
 			n.config.diseqcMode.value = simplu
 			for p in hdsPorturiSimple(simplu):
 				getattr(n.config, "diseqc" + p).value = cerere["port_" + p]
+				getattr(n.config, "diseqcNeighbor" + p).value = neighbors[p]
 			N.nimmanager.sec.update()
 		else:
 			n.config.configMode.value = cerere["mod"]
@@ -1893,7 +1961,7 @@ def seteazaContractTuner(slot, cerere):
 				raise ValueError(motiv)
 			N.nimmanager.sec.update()
 		if not preferat and tip is not None:
-			# salvarea ceruta din web: tipul se scrie ca la salvarea de pe televizor
+			# save requested from the web: the type is written as when saving from the TV
 			fortat[0] = N.hdsTipSalvatDeOm(N.nimmanager, slot)
 		for e in elements:
 			e.save()
@@ -1926,8 +1994,8 @@ def seteazaContractTuner(slot, cerere):
 
 
 def seteazaLegat(slot, valoare):
-	"""POST /api/tuner-linked?slot=&fel=terestru|cablu: ce e legat la tunerul combinat, ca randul "Legat la" din ecranul
-	tunerului de pe televizor (Screens/Satconfig.py). Numai alegerea se schimba: tunerul ramane bun pentru amandoua."""
+	"""POST /api/tuner-linked?slot=&type=terrestrial|cable: what is connected to the combined tuner, like the "Linked to" row
+	from the tuner screen on the TV (Screens/Satconfig.py). Only the choice changes: the tuner remains good for both."""
 	try:
 		slot = int(slot)
 	except (TypeError, ValueError):
@@ -1951,7 +2019,7 @@ def seteazaLegat(slot, valoare):
 
 
 def seteazaSatelitFix(slot, pozitie):
-	"""Proba comuna LNB; pagina existenta de LNB confirma sau revine la ce era."""
+	"""Common LNB test; the existing LNB page confirms or returns to what it was."""
 	from Components import HdsLnb as L, HdsLnbAplicare as A
 	try:
 		slot = int(slot)
@@ -1973,8 +2041,8 @@ def seteazaSatelitFix(slot, pozitie):
 
 
 def _semnal():
-	"""Semnalul canalului care ruleaza acum (tunerul, prinderea, calitatea, SNR-ul, puterea), din frontendInfo al
-	serviciului. La serviciu getFrontendStatus() nu are argument si intoarce dictionarul (lib/service/iservice.h)."""
+	"""Signal of the channel currently running (tuner, lock, quality, SNR, power), from the service's frontendInfo.
+	For service getFrontendStatus() has no argument and returns the dictionary (lib/service/iservice.h)."""
 	rez = {"are": False}
 	try:
 		import NavigationInstance
@@ -2032,7 +2100,7 @@ def _numarDinText(text, minim, maxim):
 
 
 def _cereLoculAcum(slot):
-	"""True cand tunerul roteste antena cu USALS (dupa loc) si locul antenei nu e stabilit (ca Satconfig.hdsCereLocul)."""
+	"""True when the tuner rotates the antenna with USALS (by location) and the antenna location is not set (like Satconfig.hdsCereLocul)."""
 	try:
 		from Components import HdsLocul
 		return not HdsLocul.stabilit() and bool(HdsLocul.cereLoc(slot))
@@ -2041,7 +2109,7 @@ def _cereLoculAcum(slot):
 
 
 def _locStabilit():
-	"""locul antenei (Components/HdsLocul.py): fara el copiile din Setari tuner sunt neutre si nu se arata"""
+	"""antenna location (Components/HdsLocul.py): without it the copies from Tuner Settings are neutral and are not shown"""
 	try:
 		from Components import HdsLocul
 		return HdsLocul.stabilit()
@@ -2050,9 +2118,9 @@ def _locStabilit():
 
 
 def _calculator(lat=None, lon=None):
-	"""Unghiurile antenei spre fiecare satelit din satellites.xml, cu formula calculatorului de pe televizor
-	(Screens/PositionerSetup.py). Locul: cel dat in cerere, altfel locul antenei (Components/HdsLocul.py, acelasi ca
-	pe televizor si ca la motorul USALS). Numai citire: locul din cerere nu se salveaza."""
+	"""Antenna angles towards each satellite from satellites.xml, with the TV calculator formula (Screens/PositionerSetup.py).
+	Location: the one given in the request, otherwise the antenna location (Components/HdsLocul.py, same as on the TV
+	and as for the USALS motor). Read-only: the location from the request is not saved."""
 	from Screens.PositionerSetup import calculeazaUnghiuri, orbpozToGrade, initConfigPositioner, directieInCuvinte, \
 		puncteCardinale, satelitiCalculator, satelitCalculator
 	from Components.NimManager import nimmanager
@@ -2083,24 +2151,24 @@ def _calculator(lat=None, lon=None):
 	for grade, nume in lista:
 		pozitie = int(round(grade * 10)) % 3600
 		az, el, skew = calculeazaUnghiuri(rez["latitudine"], rez["longitudine"], orbpozToGrade(pozitie))
-		# unghiurile si ca text, cu separatorul limbii meniului, ca pe televizor (Screens/PositionerSetup.py)
+		# angles also as text, with the menu language separator, like on the TV (Screens/PositionerSetup.py)
 		sateliti.append({"pozitie": pozitie, "text": text_pozitie(pozitie), "nume": nume, "azimut": round(az, 1),
 			"elevatie": round(el, 1), "skew": round(skew, 1), "vizibil": el > 0,
 			"azimut_text": HdsGrade.numar(az, 1) + u"°", "elevatie_text": HdsGrade.numar(el, 1) + u"°",
 			"skew_text": HdsGrade.numar(skew, 1) + u"°",
-			# directia in cuvinte, aceeasi fraza ca pe televizor (Screens/PositionerSetup.directieInCuvinte)
+			# direction in words, same phrase as on the TV (Screens/PositionerSetup.directieInCuvinte)
 			"directie_text": directieInCuvinte(az, el, HdsGrade.numar)})
 	sateliti.sort(key=lambda s: orbpozToGrade(s["pozitie"]))
 	rez["sateliti"] = sateliti
 	rez["ales"] = sateliti[satelitCalculator(lista, (rez["latitudine"], rez["longitudine"]))]["pozitie"] if sateliti else None
-	# literele busolei din pagina (N, E, S, V in limba meniului)
+	# compass letters on the page (N, E, S, W in menu language)
 	rez["puncte"] = puncteCardinale()
 	return rez
 
 
 def antena(lat=None, lon=None, doar=""):
-	"""Datele sectiunii „Orientarea și setarea antenei": tunerele (modul, satelitii, motorul, LNB-ul), semnalul
-	canalului curent si unghiurile antenei. Numai citire; setarile se schimba din ecranele de pe televizor."""
+	"""Data of the "Antenna orientation and setting" section: tuners (mode, satellites, motor, LNB), current
+	channel signal and antenna angles. Read-only; settings are changed from the screens on the TV."""
 	rez = {"result": True}
 	if doar == "semnal":
 		rez["semnal"] = _semnal()
@@ -2110,8 +2178,14 @@ def antena(lat=None, lon=None, doar=""):
 	except Exception as eroare:
 		_jurnal("tunerele: %s" % eroare)
 		rez["tunere"] = []
+	else:
+		if not any(t["satelit"] for t in rez["tunere"]):
+			from Components.HdsPazaModel import avertizareTrioScanare
+			nota = avertizareTrioScanare()
+			if nota:
+				rez["avertizare_model"] = nota
 	try:
-		# oferta de repornire completa pentru tunerele FBC fara sincronizare (Components/HdsFbcFaraSincron.py), ca pe televizor
+		# full reboot offer for FBC tuners without synchronization (Components/HdsFbcFaraSincron.py), like on the TV
 		from Components import HdsFbcFaraSincron
 		oferta = HdsFbcFaraSincron.oferta_web()
 		if oferta:
@@ -2137,7 +2211,7 @@ def antena(lat=None, lon=None, doar=""):
 	except Exception as eroare:
 		_jurnal("locul antenei: %s" % eroare)
 		rez["locul"] = {"stabilit": False, "text": ""}
-	# 0.7.7: tunerul de rezerva din retea (Components/HdsTunerRezerva.py), sub tunere; alegerea in /settings?id=hds_tuner_rezerva
+	# 0.7.7: the backup tuner from the network (Components/HdsTunerRezerva.py), under tuners; choice in /settings?id=hds_tuner_rezerva
 	try:
 		from Components import HdsTunerRezerva
 		rez["rezerva"] = HdsTunerRezerva.stareWeb()
@@ -2146,11 +2220,11 @@ def antena(lat=None, lon=None, doar=""):
 	return rez
 
 
-# ------------------------------------------------------------------ cererea HTTP
+# ------------------------------------------------------------------ HTTP request
 def argumente(request):
-	"""Argumentele cererii (adresa si corpul formularului), ca text: {cheie: text}, iar "pozitii" ca lista. Fara
-	jeton. REGULA 0 (pana dupa 1.0): toate cheile si toate pozitiile, cu valoarea intreaga, fara filtru pe numele
-	cheilor."""
+	"""Request arguments (address and form body), as text: {key: text}, and "positions" as a list. No token.
+	RULE 0 (until after 1.0): all keys and all positions, with the integer value, without filter on key
+	names."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -2170,15 +2244,15 @@ def argumente(request):
 
 
 def rute(baza, resource, NOT_DONE_YET):
-	"""Resursele: (rutele de sub /api, resursa paginii). `baza` e HdsJsonResource din plugin.py: fiecare cerere trece
-	prin aceeasi poarta ca restul interfetei; `schimbaCeva = True` la ce porneste sau opreste ceva pe televizor."""
+	"""Resources: (routes under /api, page resource). `baza` is HdsJsonResource from plugin.py: each request passes through
+	the same gate as the rest of the interface; `schimbaCeva = True` for what starts or stops something on the TV."""
 
-	_ceasuri = []           # eTimer-ele in curs; fara referinta pastrata, GC-ul le culege si raspunsul nu mai vine
-	_legaturi = []          # variantele vechi de SWIG cer pastrarea obiectului de conexiune
+	_ceasuri = []           # eTimers in progress; without a kept reference, the GC collects them and the response no longer comes
+	_legaturi = []          # Old SWIG variants require keeping the connection object.
 
 	class _PeFir(baza):
-		"""Citirea listelor mari pe un fir separat, apoi raspunsul pe firul enigma2, dupa un eTimer (tiparul de la
-		fonturi, fara reactor.callLater). `citire` atinge numai fisiere; `lucru` ruleaza pe firul enigma2."""
+		"""Reading large lists on a separate thread, then the response on the enigma2 thread, after a eTimer (font
+		pattern, without reactor.callLater). `citire` touches only files; `lucru` runs on the enigma2 thread."""
 
 		TIMEOUT_S = 60
 
@@ -2221,7 +2295,7 @@ def rute(baza, resource, NOT_DONE_YET):
 				if "gata" in rezultat_fir or "eroare" in rezultat_fir:
 					_opreste()
 					if "eroare" in rezultat_fir:
-						# o lista care nu se poate citi nu opreste cererea: scanerul spune singur ce lipseste
+						# a list that cannot be read does not stop the request: the scanner says itself what is missing
 						_jurnal("citirea listelor: %s" % rezultat_fir["eroare"])
 					try:
 						corp = lucru()
@@ -2238,13 +2312,17 @@ def rute(baza, resource, NOT_DONE_YET):
 				ceas.callback.append(_verifica)
 			except AttributeError:
 				_legaturi.append(ceas.timeout.connect(_verifica))
-			threading.Thread(target=_fir, daemon=True).start()
+			try:
+				threading.Thread(target=_fir, daemon=True).start()
+			except Exception:
+				_opreste()    # OSW2012A: no registered timer left behind when the thread cannot start
+				raise
 			ceas.start(100, False)
 			return NOT_DONE_YET
 
 	class ScanareResource(_PeFir):
-		"""GET /api/scan: fara `scaner`, cele doua sectiuni din menu.xml si starea cautarii; cu `scaner` si `fel`,
-		randurile felului, cu valorile date si previzualizarea. Numai citire."""
+		"""GET /api/scan: without `scaner`, the two sections from menu.xml and the search status; with `scaner`
+		and `fel`, type rows, with given values and preview. Read-only."""
 
 		def render_GET(self, request):
 			cerere = argumente(request)
@@ -2258,8 +2336,8 @@ def rute(baza, resource, NOT_DONE_YET):
 			return self._peFir(request, lambda: incalzeste(scaner, cai), lambda: campuri(scaner, fel, cerere))
 
 	class PornesteResource(_PeFir):
-		"""POST /api/scan-start?scaner=&fel=&...: porneste cautarea pe televizor. Cu `confirmat=1` dupa o
-		intrebare. `actiune=parametri` pastreaza numai alegerile, fara pornire. Cu cookie cere POST, origine si CSRF."""
+		"""POST /api/scan-start?scanner=&type=&...: starts the search on the TV. With `confirmed=1` after a
+		question. `action=parameters` keeps only the choices, without starting. With cookie it requests POST, origin and CSRF."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -2289,7 +2367,7 @@ def rute(baza, resource, NOT_DONE_YET):
 		def render_GET(self, request):
 			if argumente(request).get("actiune") == "parametri":
 				return self._eroare(request, _t("Cererea nu este validă."), 405)
-			return self.render_POST(request)     # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)     # only with ?token= (scripts); from browser the gate requires POST
 
 		def _pastreaza(self, request, cerere):
 			scaner = cerere.pop("scaner", "")
@@ -2307,7 +2385,7 @@ def rute(baza, resource, NOT_DONE_YET):
 				lambda: salveazaParametrii(scaner, fel, cerere, client, versiune))
 
 	class StareResource(baza):
-		"""GET /api/scan-state: starea cautarii (procent, canale, transpondere, timp ramas, rezultat)."""
+		"""GET /api/scan-state: search status (percent, channels, transponders, time remaining, result)."""
 
 		def render_GET(self, request):
 			st = stare()
@@ -2315,9 +2393,9 @@ def rute(baza, resource, NOT_DONE_YET):
 			return self._raspunde(request, st)
 
 	class UltimaResource(baza):
-		"""GET /api/scan-latest: rezultatul ultimei scanari de servicii (transponderele incercate si toate serviciile
-		citite din SDT, vechi si noi), tinut pana la scanarea urmatoare. Numai citire: lista de canale si lamedb nu se
-		ating. Fara nicio scanare de la pornire: 200 cu result false (ruta exista, nu e nimic de dat)."""
+		"""GET /api/scan-latest: result of the last service scan (tried transponders and all services read
+		from SDT, old and new), kept until the next scan. Read-only: channel list and lamedb are not
+		touched. No scan since boot: 200 with result false (path exists, nothing to return)."""
 
 		def render_GET(self, request):
 			octeti = ultima()
@@ -2329,18 +2407,19 @@ def rute(baza, resource, NOT_DONE_YET):
 			return octeti
 
 	class OpresteResource(baza):
-		"""POST /api/scan-stop: opreste cautarea sau inchide rezultatul ramas pe televizor."""
+		"""POST /api/scan-stop: stops the search or closes the result remaining on the TV."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
-			return self._raspunde(request, opreste(keep=argumente(request).get("actiune") == "keep"))
+			act = argumente(request).get("actiune", "")
+			return self._raspunde(request, opreste(keep=act == "keep", alegere="" if act == "keep" else act))
 
 		def render_GET(self, request):
 			return self.render_POST(request)
 
 	class FluxuriResource(baza):
-		"""POST /api/scan-streams?actiune=asculta&post=<n> | inapoi | din_nou | porneste: alegerea pentru ecranul
-		scanarii DVB-T2 / DAB+ de pe televizor. Schimba ceva pe receptor: cu cookie cere POST si antetul CSRF."""
+		"""POST /api/scan-streams?action=listen&post=<n> | back | din_nou | start: choice for the DVB-T2 / DAB+
+		scan screen on the TV. Changes something on the receiver: with cookie requires POST and CSRF header."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -2348,10 +2427,10 @@ def rute(baza, resource, NOT_DONE_YET):
 			return self._raspunde(request, fluxuri(cerere.get("actiune", ""), cerere.get("post")))
 
 		def render_GET(self, request):
-			return self.render_POST(request)     # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)     # only with ?token= (scripts); from browser the gate requires POST
 
 	class TelevizorResource(baza):
-		"""POST /api/scan-tv?id=<entryID>: deschide pe televizor ecranul unei intrari din cele doua sectiuni."""
+		"""POST /api/scan-tv?id=<entryID>: opens the screen of an entry from the two sections on the TV."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -2361,7 +2440,7 @@ def rute(baza, resource, NOT_DONE_YET):
 			return self.render_POST(request)
 
 	class AntenaResource(baza):
-		"""GET /api/antenna[?lat=&lon=][&doar=semnal]: tunerele, LNB-ul, semnalul si unghiurile. Numai citire."""
+		"""GET /api/antenna[?lat=&lon=][&only=signal]: tuners, LNB, signal and angles. Read-only."""
 
 		def render_GET(self, request):
 			cerere = argumente(request)
@@ -2379,8 +2458,8 @@ def rute(baza, resource, NOT_DONE_YET):
 			return self._raspunde(request, {"result": ok})
 
 	class TunerLegatResource(baza):
-		"""POST /api/tuner-linked?slot=&fel=terestru|cablu: ce e legat la tunerul combinat DVB-T2/C. Schimba o setare:
-		cu cookie cere POST, aceeasi origine si antetul CSRF."""
+		"""POST /api/tuner-linked?slot=&type=terrestrial|cable: what is connected to the DVB-T2/C combo tuner. Changes a setting:
+		with cookie requires POST, same origin and CSRF header."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -2403,20 +2482,20 @@ def rute(baza, resource, NOT_DONE_YET):
 			return self._raspunde(request, seteazaLegat(cerere.get("slot"), cerere.get("fel", "")))
 
 		def render_GET(self, request):
-			return self.render_POST(request)     # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)     # only with ?token= (scripts); from browser the gate requires POST
 
 	class TunerBProbaResource(baza):
-		"""POST /api/tuner-b-test: proba automata a tunerului B, acum. Cu cookie cere POST, aceeasi origine si CSRF."""
+		"""Queue the standby check via POST with the usual origin and CSRF checks."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
 			return self._raspunde(request, probaTunerB())
 
 		def render_GET(self, request):
-			return self.render_POST(request)     # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)     # only with ?token= (scripts); from browser the gate requires POST
 
 	class PaginaResource(resource.Resource):
-		"""GET /scan[/...] si /antenna[/...]: aceeasi pagina, cu sectiunea si felul luate din adresa."""
+		"""GET /scan[/...] and /antenna[/...]: same page, with section and type taken from the address."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -2439,8 +2518,8 @@ def rute(baza, resource, NOT_DONE_YET):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /screens: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser
-	neconectat primeste pagina de asociere. Pagina porneste cautari, deci cu cookie primeste tokenul CSRF."""
+	"""Same gate as /screens: local network, then ?token= or the associated browser cookie; an unconnected browser
+	receives the association page. The page starts searches, so with cookie it receives the CSRF token."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -2448,7 +2527,7 @@ def pagina(request):
 		return _t("Acces permis doar din rețeaua locală.").encode("utf-8")
 	P._anteteHtml(request)
 	if P.PARAM_JETON in request.args and P._jetonValid(request):
-		config_pagina = P._configPanou("", P._jetonConfigurat(), "")   # jetonul de pe SERVER, nu cel primit
+		config_pagina = P._configPanou("", P._jetonConfigurat(), "")   # the token from the SERVER, not the one received
 	else:
 		secret, browser = P._sesiuneDinCerere(request)
 		if browser is None:
@@ -3130,7 +3209,7 @@ function deseneazaStarea(d){
   }
   if(f && d.alegere === "asculta"){ fel = "terminată, postul ales merge pe televizor"; }
   if(f && d.alegere === "inapoi"){ fel = "terminată, canalul de dinainte merge pe televizor"; }
-  linie(linii, "Starea", fel);
+  linie(linii, "Starea", d.reluare ? d.stare_text : fel);
   if(f){
     var unu = f.fel === "dab" ? "un post" : "un program", multe = f.fel === "dab" ? "posturi" : "programe";
     linie(linii, "Satelitul", f.satelit);
@@ -3146,7 +3225,7 @@ function deseneazaStarea(d){
     });
     if(f.fata === "sfarsit" && f.pozitie_inainte && f.are_canal){ linie(linii, "Canalul tău era pe", f.pozitie_inainte); }
   } else {
-    linie(linii, "Pe televizor", d.stare_text);
+    linie(linii, "Pe televizor", d.reluare ? d.intrebare : d.stare_text);
     linie(linii, "Canale găsite", d.canale);
     if(d.transpondere){ linie(linii, "Transpondere", d.transpondere[0] + " din " + d.transpondere[1]); }
     if(d.in_curs){ linie(linii, "Timp rămas", d.timp_ramas); }
@@ -3198,8 +3277,11 @@ function deseneazaStarea(d){
   var b = $("opreste");
   arata(b, !!d.activ);
   b.textContent = d.in_curs ? "Oprește căutarea" : "Închide rezultatul pe televizor";
-  arata($("keepResult"), !!(d.confirm_result || d.dab_dupa_terestru));
-  $("keepResult").textContent = d.keep_label || "";
+  arata($("keepResult"), !!(d.reluare || d.confirm_result || d.dab_dupa_terestru));
+  $("keepResult").textContent = d.reia_label || d.keep_label || "";
+  $("keepResult").dataset.actiune = d.reluare ? "reia" : "keep";
+  b.dataset.actiune = d.reluare ? "renunta" : "";
+  if(d.reluare){ b.textContent = d.opreste_label; }
   if(d.confirm_result){ b.textContent = d.discard_label || ""; }
   if(f){
     if(f.fata === "sfarsit"){ b.textContent = f.text_inapoi || "Înapoi la canalul meu"; }
@@ -3267,7 +3349,7 @@ function alegeFlux(actiune, post, b){
 $("dinNou").addEventListener("click", function(){ alegeFlux(this.getAttribute("data-actiune") || "din_nou", null, this); });
 $("keepResult").addEventListener("click", function(){
   const b = this; b.disabled = true;
-  cerere("/api/scan-stop", "POST", new URLSearchParams({actiune: "keep"})).then(function(d){
+  cerere("/api/scan-stop", "POST", new URLSearchParams({actiune: b.dataset.actiune})).then(function(d){
     b.disabled = false;
     mesaj($("mesajStare"), d.message, !d.result);
     if(d.stare){ deseneazaStarea(d.stare); }
@@ -3277,7 +3359,7 @@ $("keepResult").addEventListener("click", function(){
 $("opreste").addEventListener("click", function(){
   var b = $("opreste");
   b.disabled = true;
-  cerere("/api/scan-stop", "POST", new URLSearchParams()).then(function(d){
+  cerere("/api/scan-stop", "POST", new URLSearchParams({actiune: b.dataset.actiune})).then(function(d){
     b.disabled = false;
     mesaj($("mesajStare"), d.message, !d.result);
     if(d.stare){ deseneazaStarea(d.stare); }
@@ -3365,6 +3447,7 @@ function tunereSatelit(){
   return ((S.antena && S.antena.tunere) || []).filter(function(t){ return t.satelit; });
 }
 function cartelaTunere(c){
+  if(S.antena && S.antena.avertizare_model){ c.appendChild(el("p", "nota", S.antena.avertizare_model)); }
   if(S.antena && S.antena.fbc_sincron){
     c.appendChild(el("p", "nota", S.antena.fbc_sincron.text));
     var ar = el("a", "buton", S.antena.fbc_sincron.buton); ar.href = S.antena.fbc_sincron.web;
@@ -3397,7 +3480,7 @@ function cartelaTunere(c){
       if(t.proba_porturi){ linie(c, "DiSEqC", t.proba_porturi); }
       linie(c, "Motor", t.motor ? "da" : "nu");
       if(t.motor){
-        var rotire = el("a", "buton", "Rotirea antenei");
+        var rotire = el("a", "buton", "Rotirea antenei" + " (DiSEqC 1.2)");
         rotire.href = adresa("/motor");
         c.appendChild(rotire);
       }
@@ -3453,19 +3536,55 @@ function randAntenaSimpla(c, t){
     select.value = p.valoare; rand.appendChild(select); c.appendChild(rand);
     porturi.push({port: p.port, rand: rand, select: select});
   });
+  porturi.forEach(function(p, i){
+    p.extra = el("label", "eticheta", d.etichetaVecin.replace("%s", p.port));
+    p.neighbor = el("select", "");
+    p.extra.appendChild(p.neighbor); c.appendChild(p.extra);
+    p.refresh = function(value){
+      p.neighbor.textContent = "";
+      p.neighbor.add(new Option(d.faraVecin, "3601"));
+      var first = Number(p.select.value);
+      if(first < 3600){
+        d.porturi[i].alegeri.forEach(function(a){
+          var other = Number(a.valoare), delta = Math.abs(first - other);
+          if(other < 3600 && delta && Math.min(delta, 3600 - delta) <= 10){
+            p.neighbor.add(new Option(a.text, a.valoare));
+          }
+        });
+      }
+      p.neighbor.value = value;
+    };
+    p.select.onchange = function(){ p.refresh("3601"); vizibile(); };
+    p.refresh(d.porturi[i].vecin);
+  });
   function vizibile(){
     var active = {single: "A", toneburst_a_b: "AB", diseqc_a_b: "AB", diseqc_a_b_c_d: "ABCD"}[mod.value] || "";
-    porturi.forEach(function(p){ p.rand.hidden = active.indexOf(p.port) < 0; });
+    porturi.forEach(function(p){
+      p.rand.hidden = active.indexOf(p.port) < 0;
+      p.extra.hidden = p.rand.hidden || p.neighbor.options.length < 2;
+    });
   }
   mod.onchange = vizibile; vizibile();
   var salva = el("button", "buton", "Salvează"), inapoi = el("button", "buton", "Renunță");
   salva.type = inapoi.type = "button";
-  inapoi.onclick = function(){ mod.value = d.mod; porturi.forEach(function(p, i){ p.select.value = d.porturi[i].valoare; }); vizibile(); mesaj(stare, "", false); };
+  inapoi.onclick = function(){
+    mod.value = d.mod;
+    porturi.forEach(function(p, i){ p.select.value = d.porturi[i].valoare; p.refresh(d.porturi[i].vecin); });
+    vizibile(); mesaj(stare, "", false);
+  };
   salva.onclick = function(){
     salva.disabled = inapoi.disabled = true;
     var p = new URLSearchParams({slot: t.slot, simplu: mod.value, anterior: d.anterior});
-    porturi.forEach(function(x){ if(!x.rand.hidden){ p.set("port_" + x.port, x.select.value); } });
+    porturi.forEach(function(x){
+      if(!x.rand.hidden){ p.set("port_" + x.port, x.select.value); p.set("vecin_" + x.port, x.neighbor.value); }
+    });
     cerere("/api/tuner-linked", "POST", p).then(function(r){
+      if(r.confirma_porturi && window.confirm(r.message)){
+        p.set("confirma_porturi", "1");
+        return cerere("/api/tuner-linked", "POST", p);
+      }
+      return r;
+    }).then(function(r){
       if(r.result){ location.reload(); return; }
       mesaj(stare, r.message, true); salva.disabled = inapoi.disabled = false;
     }).catch(function(){ mesaj(stare, "Receptorul nu răspunde.", true); salva.disabled = inapoi.disabled = false; });
@@ -3520,10 +3639,9 @@ function randAuto(c, t){
   b.type = "button";
   b.onclick = function(){
     b.disabled = true;
-    mesaj(stare, "Se probează...");
     cerere("/api/tuner-b-test", "POST", new URLSearchParams()).then(function(d){
       if(!d.result){ mesaj(stare, d.message, true); b.disabled = false; return; }
-      setTimeout(incarcaAntena, 12000);
+      incarcaAntena();
     }).catch(function(){ mesaj(stare, "Receptorul nu răspunde.", true); b.disabled = false; });
   };
   c.appendChild(b);
@@ -3531,7 +3649,7 @@ function randAuto(c, t){
 }
 // tunerul combinat DVB-T2/C: "Legat la" (antena terestra sau cablu), aceeasi alegere ca pe televizor
 function randContractTuner(c, t, tip){
-  var titlu = tip ? "Tipul tunerului" : "Configurare FBC";
+  var titlu = tip ? "Tipul tunerului" : (t.intrari_fbc ? "Configurare FBC" : "Mod");
   var select = el("select", ""); select.setAttribute("aria-label", titlu);
   (tip ? t.tip_alegeri : t.mod_alegeri).forEach(function(a){
     var o = el("option", "", a.text); o.value = a.valoare; select.appendChild(o);
@@ -3551,7 +3669,7 @@ function randContractTuner(c, t, tip){
     var p = new URLSearchParams({slot: t.slot});
     p.set(tip ? "tip" : "mod", select.value);
     p.set("anterior", tip ? t.tip : t.mod);
-    if(!tip){ p.set("intrare_anterioara", t.intrare_fbc); }
+    if(!tip && t.intrari_fbc){ p.set("intrare_anterioara", t.intrare_fbc); }
     if(!intrare.hidden){ p.set("intrare", intrare.value); }
     cerere("/api/tuner-linked", "POST", p).then(function(d){
       if(d.result){ incarcaAntena(); return; }
@@ -3560,6 +3678,7 @@ function randContractTuner(c, t, tip){
   };
   var eticheta = el("label", "", titlu); eticheta.appendChild(select);
   c.appendChild(eticheta); c.appendChild(intrare); c.appendChild(b); c.appendChild(stare);
+  if(tip && t.ajutor_tip){ c.appendChild(el("p", "nota", t.ajutor_tip)); }
   if(t.eroare_fbc){ c.appendChild(el("p", "nota eroare", t.eroare_fbc)); }
 }
 function randLegat(c, t){
@@ -3586,7 +3705,7 @@ function randLegat(c, t){
 }
 function cartelaLnb(c){
   var tunere = tunereSatelit();
-  if(!tunere.length){ c.appendChild(el("p", "nota", "Receptorul nu are tuner de satelit.")); return; }
+  if(!tunere.length){ c.appendChild(el("p", "nota", (S.antena && S.antena.avertizare_model) || "Receptorul nu are tuner de satelit.")); return; }
   tunere.forEach(function(t){
     var lnb = t.lnb || [];
     if(!lnb.length){
@@ -3775,9 +3894,9 @@ pornestePagina();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 TEXTE_PAGINA = {
 	"html": (
 		N_("Așezarea setărilor tunerului"),
@@ -3803,6 +3922,7 @@ TEXTE_PAGINA = {
 		N_("Pentru programatori"),
 	),
 	"js": (
+		N_("Rotirea antenei"),
 		N_("browser deconectat"),
 		N_("Receptorul a răspuns neașteptat (HTTP"),
 		N_("Acest ecran se folosește pe televizor."),
@@ -3935,7 +4055,7 @@ TEXTE_PAGINA = {
 		N_("Se deschide pe televizor..."),
 		N_("Meniul receptorului nu se poate citi."),
 		N_("Meniul receptorului nu se poate citi, deci nu am ce arăta. Detalii în jurnalul receptorului."),
-		# tunerul combinat DVB-T2/C (cartela tunerelor): randul "Legat la" si salvarea alegerii
+		# DVB-T2/C combo tuner (tuner card): "Connected to" row and saving the choice
 		N_("Tuner preferat"),
 		N_("Anulează"),
 		N_("Legat la"),
@@ -3944,11 +4064,11 @@ TEXTE_PAGINA = {
 		N_("Intrare FBC cu mufă"),
 		N_("Păstrează alegerea"),
 		N_("Se salvează..."),
-		# 0.7.4 (lotul h2 al traducerilor): textele sablonului care lipseau din lista
+		# 0.7.4 (h2 batch of translations): template texts missing from the list
 		N_("Pornire automată"),
 		N_("Încearcă din nou"),
 		N_("Se probează..."),
-		# 0.7.7: tunerul de rezerva din retea, in cartela tunerelor
+		# 0.7.7: the backup tuner in the network, in the tuner card
 		N_("Tuner de rezervă din rețea"),
 		N_("Receptorul din casă"),
 		N_("Alege receptorul"),
@@ -3957,10 +4077,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

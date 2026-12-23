@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #ifndef __dvb_demux_h
 #define __dvb_demux_h
 
@@ -69,7 +69,7 @@ class eDVBSectionReader: public iDVBSectionReader, public sigc::trackable
 	int fd;
 	sigc::signal<void(const __u8*)> read;
 	ePtr<eDVBDemux> demux;
-	int active;
+	int active = 0;
 	int checkcrc;
 	void data(int);
 	ePtr<eSocketNotifier> notifier;
@@ -91,6 +91,7 @@ class eDVBPESReader: public iDVBPESReader, public sigc::trackable
 {
 	DECLARE_REF(eDVBPESReader);
 	int m_fd;
+	int m_pid = -1;
 	sigc::signal<void(const __u8*, int)> m_read;
 	ePtr<eDVBDemux> m_demux;
 	int m_active;
@@ -222,6 +223,8 @@ public:
 	int getCountPID(int slot);
 	uint64_t getCountedBytes(int slot);
 	std::shared_ptr<HdsVorbireTs> speechAudio();
+	std::shared_ptr<HdsVorbireTs> subtitleCopy(int slot);
+	RESULT setScratchTarget(int64_t keep_free);
 private:
 	RESULT startPID(int pid);
 	void stopPID(int pid);

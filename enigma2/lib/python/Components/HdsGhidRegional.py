@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Completeaza ghidul local din grile publicate, fara ore inventate."""
+"""Complete local guide from published grids, without invented hours."""
 import datetime
 import os
 from html.parser import HTMLParser
@@ -74,7 +74,7 @@ class ScheduleHTML(HTMLParser):
 
 
 def parse(html, now=None):
-    """Grila datata ori saptamanala explicita. Ultima emisiune fara sfarsit nu se inventeaza."""
+    """Dated or explicit weekly grid. Last broadcast without end time is not invented."""
     zone = ZoneInfo('Europe/Rome')
     today = datetime.datetime.fromtimestamp(time.time() if now is None else now, zone).date()
     if html.lstrip().startswith('<?xml') or html.lstrip().startswith('<epg '):
@@ -113,14 +113,14 @@ def parse(html, now=None):
     flush()
     entries = sorted(set(entries))
     if not entries:
-        # grile fara date si fara marcaje: zile scrise ca titluri (Tele One) sau intervale "Dal lunedi al venerdi" (Sestarete)
+        # grids without dates and markers: days written as titles (Tele One) or ranges "Dal lunedi al venerdi" (Sestarete)
         entries = _weeklyText(parser.tokens, today, zone) or _weeklyRanges(parser.tokens, today, zone)
     result = []
     floor = int(datetime.datetime.combine(today, datetime.time(), zone).timestamp())
     for current, following in zip(entries, entries[1:]):
         start, title, description = current[:3]
         if len(current) > 3:
-            continue  # ultima emisiune a zilei: sfarsitul nu e publicat, nu se inventeaza
+            continue  # last broadcast of the day: end is not published, not invented
         duration = following[0] - start
         if start >= floor - 86400 and start < floor + 8 * 86400 and 0 < duration <= 12 * 3600:
             result.append((start, duration, title[:256], '', description[:4096], 0))
@@ -137,7 +137,7 @@ def _dayDate(index, today):
 
 
 def _weeklyText(tokens, today, zone):
-    """Zile ca titluri simple, apoi perechi 'HH.MM' + titlu; fiecare zi se ia o singura data, "24.00" = miezul noptii urmator."""
+    """Days as simple titles, then 'HH.MM' + title pairs; each day taken once, "24.00" = next midnight."""
     entries, day, seen = [], None, set()
     for i, token in enumerate(tokens):
         name = _fold(token)
@@ -157,7 +157,7 @@ def _weeklyText(tokens, today, zone):
 
 
 def _weeklyRanges(tokens, today, zone):
-    """'Dal lunedi al venerdi' (ori o zi singura), apoi blocuri titlu, prezentatori, 'Dalle ore HH.MM'."""
+    """'Dal lunedi al venerdi' (or single day), then title blocks, presenters, 'Dalle ore HH.MM'."""
     entries, days, parts = [], [], []
     for token in tokens:
         text = _fold(token)
@@ -213,7 +213,7 @@ def parseWeeklyXML(text, today, zone):
 
 
 class PublishedGuide(HTMLParser):
-    """Datele absolute publicate pentru postul cerut, nu cardurile altor posturi."""
+    """Absolute published data for requested station, not other stations' cards."""
     def __init__(self, slug):
         super().__init__(convert_charrefs=True)
         self.path = '/guida-tv/' + slug + '/'
@@ -236,7 +236,7 @@ class PublishedGuide(HTMLParser):
 
 
 def parsePublished(text, slug, now=None):
-    """HTML public ori XMLTV local cu fus explicit; fara refolosirea grilei expirate."""
+    """Public HTML or local XMLTV with explicit timezone; without reusing expired grid."""
     now = time.time() if now is None else now
     entries = {}
     if text.lstrip().startswith('<tv') or text.lstrip().startswith('<?xml'):
@@ -244,9 +244,10 @@ def parsePublished(text, slug, now=None):
         if root.tag != 'tv':
             return []
         aliases = next((v[1] for v in REGIONAL.values() if v[0] == slug), ())
-        names = {_fold(n).replace(' ', '').replace('-', '') for n in aliases}
+        from Components.HdsIptvSurse import numeEpg
+        names = {numeEpg(n) for n in aliases}
         channels = {c.get('id') for c in root.findall('channel')
-            if any(_fold(n.text or '').replace(' ', '').replace('-', '') in names for n in c.findall('display-name'))}
+            if c.get('id') and any(numeEpg(n.text) in names for n in c.findall('display-name'))}
         for event in root.findall('programme'):
             if event.get('channel') not in channels:
                 continue
@@ -266,40 +267,244 @@ def parsePublished(text, slug, now=None):
     return [event for _, event in sorted(entries.items()) if event[0] + event[1] > now - 86400 and event[0] < now + 8 * 86400]
 
 
-def regionalReferences(directory=None):
-    """Reciteste buchetele dupa regenerare. Nu schimba sursele ori listele externe."""
-    result = {name: [] for name in REGIONAL}
+_EMPTY_IPTV = re.compile(r'^(?:4097|5001|5002):0:(?:1|16|19):(?:0{1,8}:){7}')
+# The local XMLTV map uses these two service IDs on transport 9. Never
+# allocate a number for an unknown station or replace a working local key.
+_LOCAL_SIDS = {'Euro TV': '333', 'Iunior TV': '334'}
+_LOST_IPTV = re.compile(r'^(?:4097|5001|5002):0:(?:191|1):0{0,5}(333|334):0{1,8}:0{1,8}:(?:[cC]{4}0000|0{1,8}):(?:0{1,8}:){3}')
+
+
+def _latestBackup(directory, entries):
+    """Exact restores leave the pre-restore bouquets in the importer's dated backup."""
+    latest = None
+    for entry in entries:
+        match = re.fullmatch(r'hds-backup-setari-([0-9]{8}_[0-9]{6})(?:-([0-9]{1,9}))?', entry)
+        if match:
+            path = os.path.join(directory, entry)
+            if not os.path.islink(path) and os.path.isdir(path):
+                item = (match[1], int(match[2] or 1), path)
+                if latest is None or item > latest:
+                    latest = item
+    return latest and latest[2]
+
+
+def _occupiedServices(directory, files, candidates, donors):
+    """Check proposed keys only, never build an in-memory index of all services."""
+    occupied = set()
+    if not candidates:
+        return occupied
+    # Filter by SID before converting fields on large lists.
+    sid = rb'0*(' + b'|'.join({key[0].encode('ascii') for key in candidates}) + rb'):'
+    pair = rb'([0-9a-f]{1,8}):' * 2
+    service = re.compile(rb'#SERVICE [0-9]+:0:[0-9a-f]+:' + sid + pair, re.I)
+    dvb = re.compile(sid + rb'[0-9a-f]+:' + pair, re.I)
+
+    def check(match):
+        if match:
+            key = tuple('%X' % int(value, 16) for value in match.groups())
+            if key in candidates:
+                occupied.add(key)
+
     try:
-        files = sorted(os.listdir(directory or BOUQUETS))
+        for filename in files:
+            path = os.path.join(directory, filename)
+            if os.path.isfile(path):
+                with open(path, 'rb') as source:
+                    for index, line in enumerate(source):
+                        match = service.match(line)
+                        if match and (filename, index) not in donors:
+                            check(match)
+    except OSError:
+        return candidates
+    try:
+        with open(os.path.join(directory, 'lamedb'), 'rb') as db:
+            for line in db:
+                if line.strip() == b'services':
+                    break
+            for line in db:
+                if line.strip() == b'end':
+                    break
+                check(dvb.match(line))
+                next(db, None)  # service name
+                next(db, None)  # provider and flags
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return candidates
+    return occupied
+
+
+def _replaceHeaders(path, before, changes):
+    """Replace only the missing fields, keeping the original bytes and line endings."""
+    import tempfile
+    import stat
+    tmp = None
+    try:
+        if not stat.S_ISREG(before.st_mode) or os.path.islink(path):
+            return False
+        with open(path, 'rb') as source, tempfile.NamedTemporaryFile(
+                dir=os.path.dirname(path), delete=False) as target:
+            tmp = target.name
+            written = 0
+            for index, line in enumerate(source):
+                if index in changes:
+                    old, new = changes[index]
+                    body = line.rstrip(b'\r\n')
+                    if body != b'#SERVICE ' + old.encode('utf-8', 'surrogateescape'):
+                        return False
+                    line = b'#SERVICE ' + new.encode('utf-8', 'surrogateescape') + line[len(body):]
+                    written += 1
+                target.write(line)
+            if written != len(changes):
+                return False
+            target.flush()
+            os.fsync(target.fileno())
+        os.chmod(tmp, stat.S_IMODE(before.st_mode))
+        after = os.lstat(path)
+        if (not os.path.samestat(before, after) or before.st_size != after.st_size
+                or before.st_mtime_ns != after.st_mtime_ns or before.st_ctime_ns != after.st_ctime_ns):
+            return False
+        os.replace(tmp, path)
+        tmp = None
+        return True
+    finally:
+        if tmp:
+            os.unlink(tmp)
+
+
+def regionalReferences(directory=None, *, repaired=None, imported=None, previous=None):
+    """Read live references. Only import and the guide worker request header repair."""
+    result = {name: [] for name in REGIONAL}
+    directory = directory or BOUQUETS
+    try:
+        entries = os.listdir(directory)
     except OSError:
         return result
-    files = [f for f in files if f.startswith(('userbouquet.', 'subbouquet.')) and f.endswith('.tv')]
+    files = sorted(f for f in entries if f.startswith(('userbouquet.', 'subbouquet.')) and f.endswith('.tv'))
     if not files:
         return result
     from Components import HdsIptvSurse as I
     from Components.HdsIptvClient import citesteBuchet
     aliases = {I.numeEpg(alias): name for name, (_, names, _) in REGIONAL.items() for alias in names}
-    for filename in files:
+
+    def scan(path, restore=False):
+        from itertools import chain, pairwise
+        import stat
         try:
-            with open(os.path.join(directory or BOUQUETS, filename), encoding='utf-8', errors='replace') as source:
-                lines = source.read().splitlines()
+            before = os.stat(path)
+            if not stat.S_ISREG(before.st_mode):
+                return
+            with open(path, encoding='utf-8', errors='surrogateescape', newline='\n') as source:
+                # One line of lookahead for #DESCRIPTION, even on large IPTV lists.
+                for i, (line, following) in enumerate(pairwise(chain(source, ('',)))):
+                    if not line.startswith('#SERVICE '):
+                        continue
+                    ref = line[9:].strip()
+                    if ref.split(':', 1)[0] not in I.PLAYERE:
+                        continue
+                    key = I.identitateEpg(ref)
+                    lost = _LOST_IPTV.match(ref) if restore and not key else None
+                    if not key and not (restore and (_EMPTY_IPTV.match(ref) or lost)):
+                        continue
+                    fragment = line + (following if following.startswith('#DESCRIPTION ') else '')
+                    channels = citesteBuchet(fragment)[0]
+                    name = aliases.get(I.numeEpg(channels[0]['nume'])) if channels else None
+                    if name and (not lost or _LOCAL_SIDS.get(name) == lost[1]):
+                        yield i, name, ref, key, before
         except OSError:
-            continue
-        for i, line in enumerate(lines):
-            if not line.startswith('#SERVICE '):
+            return
+
+    def native(fields):
+        # The EPG cache identifies events by SID, TSID and ONID alone.
+        return tuple(fields.split(':')[1:4])
+
+    def remember(table, name, key):
+        # Never borrow source-specific generated IPTV identifiers.
+        fields = key.split(':')[2:7]
+        if int(fields[4], 16) >> 16 != 0xFFFE:
+            table.setdefault(name, set()).add(':'.join(fields))
+
+    identities, missing, owners, donors = {}, {}, {}, set()
+    for filename in files:
+        path = os.path.join(directory, filename)
+        restore = (repaired is not None and (imported is None or filename in imported)
+                   and not filename.startswith(('userbouquet.hds', 'subbouquet.hds')))
+        for i, name, ref, key, before in scan(path, restore):
+            if not key:
+                missing.setdefault(filename, (before, []))[1].append((i, name, ref))
+            else:
+                if repaired is not None:
+                    owners.setdefault(tuple(key.split(':')[3:6]), set()).add(name)
+                    donors.add((filename, i))
+                if ref not in result[name]:
+                    result[name].append(ref)
+                    remember(identities, name, key)
+    # Resolve all previous copies before writing any file. A single surviving
+    # local mapping must win over the historical default in every duplicate.
+    if not missing:
+        return result
+    backups, historical = {}, {}
+    if previous is None and imported is None:
+        previous = _latestBackup(directory, entries)
+    if previous:
+        for filename in missing:
+            old = backups[filename] = {}
+            path = os.path.join(previous, filename)
+            if os.path.islink(path):
                 continue
-            ref = line[9:].strip()
-            if ref.split(':', 1)[0] not in I.PLAYERE or not I.identitateEpg(ref):
+            for _, name, _, key, _ in scan(path):
+                remember(old, name, key)
+                if name in _LOCAL_SIDS:
+                    remember(historical, name, key)
+
+    def proposed(filename, name):
+        keys = identities.get(name, backups.get(filename, {}).get(name, historical.get(name, ())))
+        if not keys and name in _LOCAL_SIDS:
+            return '1:%s:9:0:0' % _LOCAL_SIDS[name]
+        if len(keys) == 1:
+            return next(iter(keys))
+
+    candidates = set()
+    for filename, (_, rows) in missing.items():
+        for _, name, _ in rows:
+            key = proposed(filename, name)
+            if key:
+                owners.setdefault(native(key), set()).add(name)
+                # Active terrestrial/satellite simulcasts may share their DVB key.
+                if name in _LOCAL_SIDS or name not in identities:
+                    candidates.add(native(key))
+    occupied = _occupiedServices(directory, files, candidates, donors)
+    for filename, (before, rows) in missing.items():
+        if imported is None:
+            # The importer handles its own files before reloading the service list.
+            import sys
+            importer = sys.modules.get('Components.HdsImportSurse')
+            if importer and (not hasattr(importer, 'ocupat') or importer.ocupat()):
+                break
+        changes = {}
+        restored = []
+        for index, name, ref in rows:
+            key = proposed(filename, name)
+            if not key:
                 continue
-            fragment = line + '\n' + (lines[i + 1] if i + 1 < len(lines) and lines[i + 1].startswith('#DESCRIPTION ') else '')
-            channels = citesteBuchet(fragment)[0]
-            name = aliases.get(I.numeEpg(channels[0]['nume'])) if channels else None
-            if name and ref not in result[name]:
-                result[name].append(ref)
+            service = native(key)
+            if service in occupied or len(owners[service]) != 1:
+                continue
+            new = ref.split(':', 1)[0] + ':0:' + key + ':' + ref.split(':', 7)[7]
+            changes[index] = (ref, new)
+            restored.append((name, new))
+        try:
+            if changes and _replaceHeaders(os.path.join(directory, filename), before, changes):
+                repaired.append(filename)
+                for name, ref in restored:
+                    if ref not in result[name]:
+                        result[name].append(ref)
+        except OSError:
+            print('[HdsGhidRegional] header_update_failed')
     return result
 
 
-def collect(fetch=None, now=None, directory=None):
+def collect(fetch=None, now=None, directory=None, *, repaired=None):
     if fetch is None:
         def fetch(url):
             with urlopen(Request(url, headers={'User-Agent': 'HD-Satelit-EPG/1.0'}), timeout=8) as response:
@@ -307,21 +512,25 @@ def collect(fetch=None, now=None, directory=None):
             if len(data) > 1024 * 1024:
                 raise ValueError('size')
             return data.decode('utf-8', 'replace')
-    result, status = {}, {}
-    references = regionalReferences(directory)
+    result, status, schedules = {}, {}, {}
     for name, url, reference in SOURCES:
         try:
             text = fetch(url)
             events = parsePublished(text, REGIONAL[name][0], now) if name in REGIONAL else parse(text, now)
             status[name] = len(events)
             if events:
-                refs = [reference] if reference else []
-                if name in REGIONAL:
-                    refs += list(REGIONAL[name][2]) + references[name]
-                for ref in refs:
-                    result[ref] = events
+                schedules[name] = events
         except Exception:
             status[name] = 0
+    # Lists may have changed while fetching schedules. Read them just before import.
+    references = regionalReferences(directory, repaired=repaired)
+    for name, _, reference in SOURCES:
+        if name in schedules:
+            refs = [reference] if reference else []
+            if name in REGIONAL:
+                refs += list(REGIONAL[name][2]) + references[name]
+            for ref in refs:
+                result[ref] = schedules[name]
     return result, status
 
 
@@ -338,7 +547,7 @@ def enabled():
 
 
 def start():
-    """Un singur lucrator pentru reteaua publica; importul in cache ramane pe firul UI."""
+    """Single worker for the public network; cache import remains on the UI thread."""
     global _timer, _working
     if not enabled() or _working or _last is not None and time.monotonic() - _last < 6 * 3600:
         return
@@ -349,7 +558,8 @@ def start():
     _working = True
     def worker():
         global _pending
-        _pending = collect()
+        repaired = []
+        _pending = (*collect(repaired=repaired), repaired)
     threading.Thread(target=worker, daemon=True).start()
     _timer.start(1000, True)
 
@@ -366,19 +576,32 @@ def _apply():
     if _pending is None:
         _timer.start(1000, True)
         return
-    result, _status = _pending
+    result, _status, *updates = _pending
     _pending = None
+    if updates and updates[0]:
+        try:
+            from enigma import eDVBDB
+            eDVBDB.getInstance().reloadBouquets()
+        except Exception:
+            print('[HdsGhidRegional] bouquet_reload_failed')
     try:
         from enigma import eEPGCache
         cache = eEPGCache.getInstance()
+        imported = {}
+        count = 0
         for reference, events in result.items():
-            # Calea externa accepta TSID ori ONID nenul. Cheia EPG a fluxului este
-            # cea DVB, indiferent de playerul folosit la redare.
+            # Collapse repeated URLs for one service, keeping distinct players
+            # and broadcast references separate until the native conversion.
             parts = reference.split(':', 10)
+            header = ':'.join(parts[:10]) + ':'
+            if imported.get(header) is events:
+                continue
             if parts[0] in ('4097', '5001', '5002'):
                 reference = '1:' + ':'.join(parts[1:10]) + ':'
             cache.importEvents([reference], events)
-        print('[HdsGhidRegional] sources=%d references=%d events=%d unavailable=%d' % (len(SOURCES), len(result), sum(map(len, result.values())), sum(v == 0 for v in _status.values())))
+            imported[header] = events
+            count += len(events)
+        print('[HdsGhidRegional] sources=%d references=%d events=%d unavailable=%d' % (len(SOURCES), len(imported), count, sum(v == 0 for v in _status.values())))
     except Exception:
         print('[HdsGhidRegional] cache_import_failed')
     finally:

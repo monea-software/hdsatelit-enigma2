@@ -2,41 +2,41 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsWifiCanale.py: utilitarul "Cat de aglomerat e Wi-Fi-ul" (din 0.4.4), aceeasi logica pe televizor
-# (Screens/HdsUnelteRetea.py, HdsWifiCanaleScreen) si in interfata web (HdsWebControl/unelte_retea_web.py, /wifi-channels).
+# HdsWifiCanale.py: the "How crowded is the Wi-Fi" utility (from 0.4.4), same logic on the TV
+# (Screens/HdsUnelteRetea.py, HdsWifiCanaleScreen) and in the web interface (HdsWebControl/unelte_retea_web.py, /wifi-channels).
 #
-# Din rezultatele unei cautari Wi-Fi (fiecare punct de acces auzit, cu frecventa si puterea semnalului) se socoteste,
-# pentru canalele 1-13 din banda de 2,4 GHz:
-#   - cate retele se aud pe fiecare canal si cat de tare;
-#   - cat de incarcat e fiecare canal: o retea apasa pe canalul ei si, din ce in ce mai putin, pe cele 4 canale de o
-#     parte si de alta (un canal de 20 MHz are 4 canale vecine care se suprapun cu el): PONDERI. O retea care se aude
-#     tare apasa mai mult decat una abia auzita (putere());
-#   - canalul cel mai liber de recomandat pentru router, cu o explicatie in cuvinte simple. Canalele 1, 6 si 11 nu se
-#     suprapun intre ele, deci sunt alese inainte, daca nu e altul cu mult mai liber; 12 si 13 (permise in Europa) nu
-#     se recomanda decat daca sunt cu mult mai libere, fiindca unele telefoane si laptopuri nu le vad.
-# Reteaua la care e legat receptorul (si celelalte puncte ale ei: acelasi nume, sau aceeasi adresa fizica in afara de
-# ultimul octet, ca reteaua de oaspeti a aceluiasi router) nu se numara: sfatul e unde sa se mute chiar routerul omului.
+# From the results of a Wi-Fi scan (each access point heard, with frequency and signal strength), it calculates,
+# for channels 1-13 in the 2,4 GHz band:
+#   - how many networks are heard on each channel and how loudly;
+#   - how loaded each channel is: a network presses on its channel and, less and less, on the 4 channels on either
+#     side (a 20 MHz channel has 4 neighboring channels that overlap with it): WEIGHTS. A network that is heard
+#     loudly presses more than one barely heard (power());
+#   - the clearest channel to recommend for the router, with an explanation in simple words. Channels 1, 6 and 11 do not
+#     overlap with each other, so they are chosen first, unless another is much clearer; 12 and 13 (allowed in Europe)
+#     are not recommended unless they are much clearer, because some phones and laptops do not see them.
+# The network the receiver is connected to (and its other points: same name, or same physical address except for the last
+# octet, like the guest network of the same router) is not counted: the advice is where to move the user's router itself.
 #
-# Cautarea: intai prin wpa_supplicant (wpa_cli scan / scan_results: acelasi proces care face si conectarea, deci nu se
-# bat doua cautari pe placa), iar cand supplicantul nu porneste sau nu raspunde, prin "iwlist <placa> scan". Nimic nu
-# se trimite in retea in afara cautarii obisnuite a placii (probe request), aceeasi ca la lista retelelor.
+# Scanning: first via wpa_supplicant (wpa_cli scan / scan_results: the same process that handles connection, so two
+# scans don't clash on the card), and when the supplicant does not start or respond, via "iwlist <card> scan". Nothing
+# is sent to the network except the card's usual scan (probe request), the same as for the network list.
 #
-# Modulul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc direct.
+# The module imports nothing from enigma2 on load: PC tests use it directly.
 
 import re
 
 CANALE = tuple(range(1, 14))
-# cat apasa o retea pe un canal aflat la 0, 1, 2, 3, 4 canale de al ei (mai departe: deloc)
+# how much a network presses on a channel located at 0, 1, 2, 3, 4 channels from it (further: none)
 PONDERI = (1.0, 0.8, 0.6, 0.4, 0.2)
 NESUPRAPUSE = (1, 6, 11)
-# cat se adauga la incarcare cand se alege un canal (ca sa castige 1, 6, 11 la o diferenta mica)
+# how much is added to the load when a channel is chosen (to win 1, 6, 11 at a small difference)
 ADAOS_SUPRAPUS = 0.35
 ADAOS_12_13 = 0.15
-# "la fel de liber": diferenta sub care nu merita schimbat canalul routerului
+# "just as free": the difference below which it is not worth changing the router channel
 DIFERENTA_MICA = 0.25
 PRAG_LIBER = 0.6
 PRAG_FOARTE = 1.8
-# o incarcare de atat umple bara
+# a load of this much fills the bar
 INCARCARE_PLINA = 3.0
 
 LIBER = "liber"
@@ -52,10 +52,10 @@ def _(text):
 		return text
 
 
-# ---------------------------------------------------------------- frecvente, canale, puteri
+# ---------------------------------------------------------------- frequencies, channels, powers
 
 def canal(frecventa):
-	"""Canalul din banda de 2,4 GHz pentru frecventa in MHz (2412 -> 1 ... 2472 -> 13, 2484 -> 14), altfel None."""
+	"""The channel in the 2.4 GHz band for the frequency in MHz (2412 -> 1 ... 2472 -> 13, 2484 -> 14), otherwise None."""
 	try:
 		f = int(frecventa)
 	except (TypeError, ValueError):
@@ -86,8 +86,8 @@ def banda(frecventa):
 
 
 def dbm(semnal):
-	"""Puterea in dBm: valorile negative sunt deja dBm; cele pozitive (unele drivere dau procente 0-100) se aduc la o
-	valoare apropiata in dBm (100% = -50, 0% = -100), ca regula lui WlanTools.signalPercent intoarsa."""
+	"""Power in dBm: negative values are already dBm; positive ones (some drivers give 0-100 percentages) are brought
+	to a value close in dBm (100% = -50, 0% = -100), like WlanTools.signalPercent rule returned."""
 	if semnal is None:
 		return None
 	try:
@@ -100,14 +100,14 @@ def dbm(semnal):
 
 
 def putere(d):
-	"""Cat apasa o retea dupa puterea ei (0,05 .. 1): -45 dBm sau mai tare = 1, -70 dBm = 0,5, -95 dBm = 0,05."""
+	"""How much a network presses according to its power (0.05 .. 1): -45 dBm or louder = 1, -70 dBm = 0.5, -95 dBm = 0.05."""
 	if d is None:
 		return 0.05
 	return max(0.05, min(1.0, (d + 95.0) / 50.0))
 
 
 def treapta(d):
-	"""Treptele semnalului (1..4), aceleasi praguri ca pictograma retelei (HdsStareRetea.treapta_wifi)."""
+	"""Signal steps (1..4), same thresholds as the network icon (HdsStareRetea.treapta_wifi)."""
 	if d is None:
 		return 0
 	if d >= -55:
@@ -123,7 +123,7 @@ def cuvant_semnal(d):
 	return {4: _("foarte bun"), 3: _("bun"), 2: _("slab"), 1: _("foarte slab")}.get(treapta(d), _("necunoscut"))
 
 
-# ---------------------------------------------------------------- citirea cautarii
+# ---------------------------------------------------------------- reading search
 
 def _ssid_wpa(text):
 	from Components import WlanTools
@@ -131,7 +131,7 @@ def _ssid_wpa(text):
 
 
 def _ssid_bytes(text):
-	"""SSID-ul (octeti) din textul cu \\xNN si scapari simple (wpa_cli si iwlist le scriu la fel)."""
+	"""The SSID (bytes) from the text with \\xNN and simple escapes (wpa_cli and iwlist write them the same)."""
 	try:
 		return _ssid_wpa(text)
 	except ImportError:
@@ -174,8 +174,8 @@ def _punct(bssid, frecventa, semnal, ssid):
 
 
 def citeste_scan_results(text):
-	"""Fiecare punct de acces din iesirea "wpa_cli scan_results" (bssid, frecventa, semnal, steaguri, ssid), si cele
-	ascunse (ocupa si ele canalul). Ad-hoc si mesh se sar."""
+	"""Each access point from the "wpa_cli scan_results" output (bssid, frequency, signal, flags, ssid), and hidden ones (they
+	also occupy the channel). Ad-hoc and mesh are skipped."""
 	rez = []
 	for rand in (text or "").splitlines():
 		if not rand or rand.startswith("bssid"):
@@ -207,8 +207,8 @@ _MOD = re.compile(r"Mode:\s*(\S+)")
 
 
 def citeste_iwlist(text):
-	"""Fiecare celula din iesirea "iwlist <placa> scan" (wireless-tools). Semnalul: "Signal level=-48 dBm"; cand
-	driverul da numai procente ("Signal level=78/100" sau numai "Quality=52/70"), procentul. Ad-hoc se sare."""
+	"""Each cell from the "iwlist <card> scan" output (wireless-tools). Signal: "Signal level=-48 dBm"; when the driver
+	gives only percentages ("Signal level=78/100" or only "Quality=52/70"), the percentage. Ad-hoc is skipped."""
 	rez = []
 	cur = None
 
@@ -274,18 +274,18 @@ def citeste_iwlist(text):
 	return rez
 
 
-# ---------------------------------------------------------------- incarcarea canalelor si recomandarea
+# ---------------------------------------------------------------- channel loading and recommendation
 
 def _acelasi_router(a, b):
-	"""Doua adrese fizice care difera numai in ultimul octet: acelasi router (reteaua de oaspeti, alt SSID)."""
+	"""Two physical addresses that differ only in the last octet: the same router (guest network, different SSID)."""
 	a = (a or "").lower().split(":")
 	b = (b or "").lower().split(":")
 	return len(a) == 6 and len(b) == 6 and a[:5] == b[:5]
 
 
 def ale_mele(puncte, bssid_meu=None, ssid_meu=None):
-	"""Punctele care sunt ale retelei omului: chiar cel la care e legat receptorul, celelalte cu acelasi nume si
-	celelalte retele ale aceluiasi router."""
+	"""Points that are the user's network: the very one the receiver is connected to, the others with the same name and
+	the other networks of the same router."""
 	rez = set()
 	if not bssid_meu and not ssid_meu:
 		return rez
@@ -310,7 +310,7 @@ def text_nivel(n):
 
 
 def incarcari(puncte, mele=()):
-	"""{canal: incarcarea} pentru canalele 1-13, din punctele de 2,4 GHz care nu sunt ale omului."""
+	"""{channel: load} for channels 1-13, from 2.4 GHz points that are not the user's."""
 	rez = dict((c, 0.0) for c in CANALE)
 	for i, p in enumerate(puncte):
 		if i in mele or p["canal"] is None:
@@ -327,9 +327,9 @@ def scor(c, incarcare):
 
 
 def recomandat(inc, al_meu=None):
-	"""Canalul cu scorul cel mai mic (incarcarea, plus adaosurile pentru canalele care se suprapun cu doua din 1/6/11 si
-	pentru 12-13); la egalitate, canalul de acum al routerului omului (nu se cere o schimbare fara folos), apoi cel mai
-	mic."""
+	"""Channel with the lowest score (load, plus additions for channels overlapping with two of 1/6/11 and for
+	12-13); in case of a tie, the user's current router channel (no useless changes requested), then the
+	lowest."""
 	cel_mai_bun = min(CANALE, key=lambda c: (round(scor(c, inc[c]), 6), c))
 	if al_meu in inc and round(scor(al_meu, inc[al_meu]), 6) <= round(scor(cel_mai_bun, inc[cel_mai_bun]), 6):
 		return al_meu
@@ -337,14 +337,14 @@ def recomandat(inc, al_meu=None):
 
 
 def vecine(puncte, c, mele=()):
-	"""Cate retele (in afara de ale omului) se aud pe canalul c si pe cele care se suprapun cu el (cel mult 4 de o parte)."""
+	"""How many networks (besides the user's) are heard on channel c and those overlapping with it (at most 4 on one side)."""
 	return sum(1 for i, p in enumerate(puncte) if i not in mele and p["canal"] is not None and
 		abs(p["canal"] - c) < len(PONDERI))
 
 
 def analiza(puncte, bssid_meu=None, ssid_meu=None, poarta=""):
-	"""Tot ce arata ecranul si pagina: canalele 1-13 (retele, incarcare, procentul barei, nivelul), retelele auzite
-	(cele mai tari intai), canalul recomandat, canalul routerului omului si explicatia."""
+	"""Everything the screen and page show: channels 1-13 (networks, load, bar percentage, level), heard networks
+	(strongest first), recommended channel, user's router channel, and explanation."""
 	mele = ale_mele(puncte, bssid_meu, ssid_meu)
 	inc = incarcari(puncte, mele)
 	al_meu = None
@@ -383,7 +383,7 @@ def analiza(puncte, bssid_meu=None, ssid_meu=None, poarta=""):
 
 
 def explicatie(puncte, mele, inc, rec, al_meu, poarta=""):
-	"""Cateva fraze simple: ce canal, de ce, si cum se schimba."""
+	"""A few simple phrases: which channel, why, and how to change it."""
 	fraze = []
 	n_rec = vecine(puncte, rec, mele)
 	if not [p for i, p in enumerate(puncte) if i not in mele and p["canal"] is not None]:
@@ -418,20 +418,20 @@ def explicatie(puncte, mele, inc, rec, al_meu, poarta=""):
 	return fraze
 
 
-# ---------------------------------------------------------------- cautarea (pe firul enigma2, fara sa astepte)
+# ---------------------------------------------------------------- search (on thread enigma2, without waiting)
 
 _ultima = [None]
 
 
 def ultima():
-	"""Ultimul rezultat (al televizorului sau al paginii web), sau None."""
+	"""Last result (from the TV or web page), or None."""
 	return _ultima[0]
 
 
 class Cautare(object):
-	"""O cautare pe placa `placa`. gata(rezultat) se cheama o data, pe firul enigma2: rezultat = {"stare": "gata",
-	"sursa": "wpa_cli" / "iwlist", ...analiza()} sau {"stare": "eroare", "mesaj": ...}. `control`: fabrica WlanControl
-	(probele dau una falsa); `poarta`: functia care da adresa routerului (pentru fraza cu pagina routerului)."""
+	"""A search on the `placa` card. gata(result) is called once, on the enigma2 thread: result = {"stare": "gata",
+	"sursa": "wpa_cli" / "iwlist", ...analysis()} or {"stare": "eroare", "mesaj": ...}. `control`: WlanControl factory
+	(probes return a fake one); `poarta`: the function providing the router address (for the router page phrase)."""
 
 	def __init__(self, placa, gata, control=None, poarta=None, ceas=None):
 		if control is None:
@@ -526,7 +526,7 @@ def _poarta_implicita():
 
 
 def placi_wifi(sysfs="/sys/class/net"):
-	"""Placile Wi-Fi ale receptorului (dupa WlanTools.getWlanDriver), in ordinea numelui."""
+	"""Receiver Wi-Fi cards (by WlanTools.getWlanDriver), in name order."""
 	import os
 	try:
 		from Components import WlanTools

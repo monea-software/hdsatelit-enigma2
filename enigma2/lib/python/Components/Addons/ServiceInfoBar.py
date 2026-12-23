@@ -1,6 +1,6 @@
-# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Bara de capabilitati ale serviciului, alimentata de datele native si cititorul propriu."""
+"""Service capabilities bar, fed by native data and its own reader."""
 import re
 from types import SimpleNamespace
 from urllib.parse import unquote

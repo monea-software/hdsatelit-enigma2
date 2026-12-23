@@ -2,36 +2,36 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsRezolutieTv (0.7.5): rezolutia interfetei temei HD Satelit pe televizor, 1080p (1920x1080, ca pana acum) sau 2K
-# (2560x1440). Logica comuna a ecranului „Rezoluția interfeței” (Meniu > Interfata si aspect, Screens/HdsRezolutieTv.py),
-# a paginii web /tema-tv (HdsWebControl/tema_tv_web.py) si a pornirii (skin.py, loadSkinData).
+# HdsRezolutieTv (0.7.5): resolution of the HD Satelit theme interface on TV, 1080p (1920x1080, as before) or 2K
+# (2560x1440). Common logic for the "Interface resolution" screen (Menu > Interface and appearance, Screens/HdsRezolutieTv.py),
+# the webpage /tema-tv (HdsWebControl/tema_tv_web.py), and startup (skin.py, loadSkinData).
 #
-# - Tema ramane UNA, scrisa pe 1920x1080. La 2K, skin.py face ecranul final 2560x1440, iar ScaraEcran inmulteste cu 4/3
-#   pozitiile, marimile, fonturile, grosimile si pozele fisierelor HDSatelit cand le citeste (acelasi drum ca sub o tema
-#   straina 2K). Orice schimbare a temei intra deci singura si in 2K; nu exista un al doilea skin de tinut la zi.
-# - Setarea: config.skin.rezolutie_tv ("1080" / "1440"), facuta in skin.py (se citeste la pornire, inainte de ecrane).
-#   Se aplica la repornirea interfetei. Numai cu tema HD Satelit aleasa: o tema straina isi spune singura rezolutia.
-# - Se arata numai cand placa poate (poate2K): pe HiSilicon driverul interfetei hi_fb.ko trebuie sa fie cel peticit de
-#   stratul 0.7.5 (clasa OE-Alliance hisi-hifb-wqhd: limitele 1920/1080 din hifb_set_par si hifb_disp_setdispsize
-#   schimbate in 2560/1440) si memoria video sa tina doua pagini 2560x1440 (28800 KB; V20 are 40500, V10 49152). O limita
-#   tinuta minte de la un refuz al placii (HdsTemaExterna.REZOLUTIE_PLACA) o ascunde, pana vine alt driver. Celelalte
-#   placi (Broadcom: Vu+, Edision...) deocamdata nu: neprobate, iar pe Vu+ memoria video e fixata de bootloader.
-# - Intoarcerea singura la 1080p: placa refuza 2560x1440 la pornire (driverul vechi), driverul nu mai e cel peticit, sau
-#   interfata se opreste neasteptat in primele HdsSkinuri.PROBA_S secunde cu 2K (semnul probei in /tmp, ca la temele
-#   alese). Atunci setarea revine pe 1080p, ramane un motiv in /tmp si omul il afla o data, la pornirea sesiunii.
-# - 0.7.7 (SK2, Eduard 15.11.2026 23:13: „sa faci 2K si skinul nostru”): a treia valoare, „Automată” = 2K numai cand
-#   placa poate (poate2K), iesirea video aleasa e 2160p (televizor 4K; pe o iesire 1080p o interfata 2K e doar micsorata
-#   de placa) si nu exista adaugiri ale omului in skin_user.xml (acelea nu se scaleaza); altfel 1080p. Un refuz al placii
-#   in Automată nu schimba setarea si nu arata niciun mesaj (limita ramane tinuta minte numai pentru pornirea asta a
-#   receptorului: driverul peticit pus de actualizare se incarca abia la urmatoarea pornire); numai o oprire neasteptata
-#   in primele PROBA_S secunde pune setarea pe 1080p, cu explicatia o data. Valorile vechi ("1080", "1440") raman.
-# - 4K (3840x2160) nu se ofera (masurat in jurnalele testerilor, randul [gFBDC]): doua pagini 3840x2160 cer 64800 kB, iar
-#   memoria video a interfetei e 49152 kB pe SF8008 / Viper 4K V10 / Ustym 4K Pro / GigaBlue Trio 4K, 40500 kB pe Viper 4K
-#   V20/V40, 24300 kB pe GigaBlue Quad 4K Pro si Vu+ Duo 4K lite, 21600 kB pe Vu+ Uno 4K SE / Solo 4K / Duo 4K / Duo 4K SE /
-#   Zero 4K (Ultimo 4K si AX HD51 nemasurate); cu o singura pagina enigma2 ar desena direct pe ecranul vazut, iar driverul
-#   hi_fb (si cel peticit) refuza 3840x2160 (probat pe Viper 4K V20). Iesirea video 2160p e alta setare (Setari > Video) si merge.
+# - The theme remains ONE, written on 1920x1080. At 2K, skin.py makes the final screen 2560x1440, and ScaraEcran multiplies
+#   by 4/3 the positions, sizes, fonts, thicknesses and images of HDSatelit files when it reads them (same path as under
+#   a foreign theme 2K). Any theme change therefore enters 2K alone; there is no second skin to keep up to date.
+# - Setting: config.skin.rezolutie_tv ("1080" / "1440"), done in skin.py (read at startup, before screens). Applies
+#   on interface restart. Only with HD Satelit theme chosen: a foreign theme states its resolution itself.
+# - Shown only when the board can (poate2K): on HiSilicon the interface driver hi_fb.ko must be the one patched by the
+#   0.7.5 layer (OE-Alliance class hisi-hifb-wqhd: 1920/1080 limits from hifb_set_par and hifb_disp_setdispsize
+#   changed in 2560/1440) and video memory must hold two 2560x1440 pages (28800 KB; V20 has 40500, V10 49152). A limit
+#   remembered from a board refusal (HdsTemaExterna.REZOLUTIE_PLACA) hides it, until another driver comes. Other
+#   boards (Broadcom: Vu+, Edision...) for now no: untested, and on Vu+ video memory is fixed by the bootloader.
+# - Automatic return to 1080p: board refuses 2560x1440 at startup (old driver), driver is no longer the patched one, or
+#   interface stops unexpectedly in the first HdsSkinuri.PROBA_S seconds with 2K (probe flag in /tmp, as with chosen
+#   themes). Then setting reverts to 1080p, a reason remains in /tmp and the user finds out once, at session startup.
+# - 0.7.7 (SK2, Eduard 15.11.2026 23:13: "do 2K and our skin"): third value, "Auto" = 2K only when the tuner can
+#   (poate2K), the chosen video output is 2160p (TV 4K; on a 1080p output a 2K interface is only scaled down by the
+#   tuner) and there are no user additions in skin_user.xml (those do not scale); otherwise 1080p. A tuner refusal in
+#   Auto does not change the setting and shows no message (the limit remains remembered only for this receiver boot:
+#   the patched driver loaded by the update loads only at the next boot); only an unexpected shutdown in the first
+#   PROBA_S seconds sets the setting to 1080p, with a one-time explanation. Old values ("1080", "1440") remain.
+# - 4K (3840x2160) is not offered (measured in tester logs, row [gFBDC]): two 3840x2160 pages request 64800 kB, and the interface
+#   video memory is 49152 kB on SF8008 / Viper 4K V10 / Ustym 4K Pro / GigaBlue Trio 4K, 40500 kB on Viper 4K V20/V40, 24300 kB
+#   on GigaBlue Quad 4K Pro and Vu+ Duo 4K lite, 21600 kB on Vu+ Uno 4K SE / Solo 4K / Duo 4K / Duo 4K SE / Zero 4K (Ultimo 4K and
+#   AX HD51 unmeasured); with a single enigma2 page it would draw directly on the seen screen, and the hi_fb driver (and the
+#   patched one) refuses 3840x2160 (tested on Viper 4K V20). The 2160p video output is a different setting (Settings > Video) and works.
 #
-# Modulul nu importa nimic din enigma2 la incarcare (probele de pe PC dau config si caile).
+# The module imports nothing from enigma2 on load (PC tests provide config and paths).
 
 import glob
 import json
@@ -41,23 +41,23 @@ import time
 RAUTO = "auto"
 R1080 = "1080"
 R1440 = "1440"
-# PCX1112B (cerinta 16:46): 4K NATIV pe PC (HD Satelit OS, HD Satelit Windows/Linux): tema se deseneaza la 3840x2160 prin acelasi ScaraEcran (factor 2)
-# si fonturile/pozele la scara 2; pe receptoare nu se ofera (memoria video, vezi mai sus), deci valoarea exista numai ca identificator.
+# PCX1112B (16:46 requirement): NATIVE 4K on PC (HD Satelit OS, HD Satelit Windows/Linux): theme is drawn at 3840x2160 via the same ScaraEcran (factor
+# 2) and fonts/images at scale 2; on receivers it is not offered (video memory, see above), so the value exists only as an identifier.
 R2160 = "2160"
 VALORI = (RAUTO, R1080, R1440)
 VALORI_PC = VALORI + (R2160,)
-# implicitul, intr-un singur loc (skin.py il ia de aici): 1080p pana se probeaza HbbTV si viteza la 2K pe placile cu
-# driverul peticit (a doua parere, SK2 15.11.2026), apoi RAUTO
+# default, in one place (skin.py takes it from here): 1080p until HbbTV and speed at 2K are tested on boards with the
+# patched driver (second opinion, SK2 15.11.2026), then RAUTO
 IMPLICITA = R1080
 MARIMI = {R1080: (1920, 1080), R1440: (2560, 1440), R2160: (3840, 2160)}
 MARCAJ_OS = "/etc/hdsatelit-os"
 
 
 def pePC():
-	"""True pe HD Satelit OS (marcajul din imagine) si in programele de birou (HDS_PROGRAM=windows|linux): ecranul PC-ului hotaraste, nu memoria placii"""
+	"""True on HD Satelit OS (image flag) and in office programs (HDS_PROGRAM=windows|linux): PC screen decides, not board memory"""
 	return os.path.exists(MARCAJ_OS) or os.environ.get("HDS_PROGRAM") in ("windows", "linux") or os.environ.get("HDS_PC") == "1"
-# iesirea video aleasa (VideoOutput.py: config.av.hds_videomode, ex. "2160p50"); la pornirea temei (loadSkinData) setarea
-# nu e inca facuta (InitAVSwitch vine dupa), deci se citeste din settings, apoi modul de acum al placii
+# chosen video output (VideoOutput.py: config.av.hds_videomode, e.g., "2160p50"); at theme startup (loadSkinData) setting
+# is not yet made (InitAVSwitch comes after), so it is read from settings, then current board mode
 SETTINGS = "/etc/enigma2/settings"
 CHEIE_MOD_VIDEO = "config.av.hds_videomode="
 MOD_VIDEO_PROC = "/proc/stb/video/videomode"
@@ -65,9 +65,9 @@ SKIN_USER = "/etc/enigma2/skin_user.xml"
 
 HIFB = "/lib/modules/*/extra/hi_fb.ko"
 HIFB_PROC = "/proc/msp/hifb0"
-# doua pagini 2560x1440 x 4 octeti (fb.cpp cere yres_virtual = 2 x yres)
+# two 2560x1440 pages x 4 bytes (fb.cpp requires yres_virtual = 2 x yres)
 MEMORIE_2K_KB = 2 * 2560 * 1440 * 4 // 1024
-# HdsTemaExterna.REZOLUTIE_PLACA (aceeasi limita, scrisa si de refuzul temelor straine)
+# HdsTemaExterna.REZOLUTIE_PLACA (same limit, also written by foreign theme refusal)
 LIMITA = "/etc/enigma2/hds-rezolutie-placa.json"
 PROBA = "/tmp/hds-rezolutie-proba"
 REFUZ = "/tmp/hds-rezolutie-refuz"
@@ -79,7 +79,7 @@ MOTIV_PLACA = "placa"
 MOTIV_DRIVER = "driver"
 MOTIV_CADERE = "cadere"
 
-# semnaturile clasei OE-Alliance hisi-hifb-wqhd (aceleasi ca in unealta R2K/verifica_hifb_wqhd.py): (veche, peticita)
+# OE-Alliance class signatures hisi-hifb-wqhd (same as in R2K tool/verifica_hifb_wqhd.py): (old, patched)
 SEMNATURI = (
 	("383400e31e0d52e3", "a03500e30a0c52e3"),
 	("1e0d52e33e0000ca041091e5383400e3", "0a0c52e33e0000ca041091e5a03500e3"),
@@ -93,13 +93,13 @@ def N_(text):
 
 NUME = {RAUTO: N_("Automată"), R1080: N_("1080p (1920x1080)"), R1440: N_("2K (2560x1440)"), R2160: N_("4K (3840x2160)")}
 DESCRIERE = {
-	# un singur rand in fereastra de alegere de pe televizor (proba pe receptorul de probe: textul mai lung se derula)
+	# a single row in the choice window on TV (test on test receiver: longer text scrolled)
 	RAUTO: N_("2K pe televizoarele 4K (ieșirea 2160p), altfel 1080p."),
 	R1080: N_("Rezoluția obișnuită a temei HD Satelit."),
 	R1440: N_("Text și poze mai fine pe televizoarele 2K și 4K."),
 	R2160: N_("Interfața desenată direct la 4K, nu mărită din 1080p."),
 }
-# ce foloseste Automată acum, langa „aleasă” (ecranul si pagina)
+# what Automatic uses now, next to "chosen" (screen and page)
 TEXT_AUTO_ACUM = N_("aleasă, acum %s")
 NUME_SCURT = {R1080: "1080p", R1440: "2K", R2160: "4K"}
 TEXT_MOTIV = {
@@ -162,17 +162,17 @@ def _config(config=None):
 	return config
 
 
-# ------------------------------------------------------------------ ce poate placa
+# ------------------------------------------------------------------ what the tuner can do
 
 def caleHifb(tipar=None):
-	"""calea driverului interfetei HiSilicon (hi_fb.ko), sau None pe celelalte placi"""
+	"""HiSilicon interface driver path (hi_fb.ko), or None on other boards"""
 	gasite = sorted(glob.glob(tipar or HIFB))
 	return gasite[0] if gasite else None
 
 
 def hifbPeticit(cale):
-	"""True: hi_fb.ko are limitele 2560/1440 (peticul stratului 0.7.5) si nicio semnatura veche; False: driverul din
-	fabrica sau necunoscut; None: fisierul nu se poate citi"""
+	"""True: hi_fb.ko has 2560/1440 limits (0.7.5 layer patch) and no old signature; False: factory
+	or unknown driver; None: file cannot be read"""
 	try:
 		with open(cale, "rb") as f:
 			d = f.read()
@@ -184,7 +184,7 @@ def hifbPeticit(cale):
 
 
 def memoriaHifbKb(cale=None):
-	"""memoria video a interfetei in KB (/proc/msp/hifb0, „Total HD Buffer MemSize : 40500 KB”), sau None"""
+	"""interface video memory in KB (/proc/msp/hifb0, "Total HD Buffer MemSize : 40500 KB"), or None"""
 	try:
 		with open(cale or HIFB_PROC, encoding="utf-8", errors="replace") as f:
 			for rand in f:
@@ -198,10 +198,10 @@ def memoriaHifbKb(cale=None):
 
 
 def limitaTinuta(cale=None, driver=None):
-	"""(latime, inaltime) cea mai mare primita de placa la un refuz de dinainte, sau None. Cu `driver` (poate2K) refuzul
-	conteaza numai daca e de la pornirea asta a receptorului si mai nou decat fisierul driverului: actualizarea pune
-	hi_fb peticit pe disc, dar placa il incarca abia la urmatoarea pornire; un refuz din pornirea de dinainte nu mai
-	spune nimic despre driverul incarcat acum."""
+	"""(width, height) the largest received by the tuner at a previous refusal, or None. With `driver` (poate2K)
+	the refusal counts only if it is from this receiver boot and newer than the driver file: the update puts the
+	patched hi_fb on disk, but the tuner loads it only at the next boot; a refusal from the previous boot says
+	nothing about the driver loaded now."""
 	d = _citesteJson(cale or LIMITA)
 	if not d:
 		return None
@@ -221,7 +221,7 @@ def limitaTinuta(cale=None, driver=None):
 
 
 def poate2K(hifb=None, proc=None, limita=None):
-	"""True cand alegerea 2K are rost pe placa asta (vezi sus). hifb: tiparul driverului (probele)."""
+	"""True when 2K choice makes sense on this board (see above). hifb: driver pattern (probes)."""
 	if pePC():
 		return True
 	driver = caleHifb(hifb)
@@ -243,8 +243,8 @@ def _cai(cai, *nume):
 
 
 def modVideo(config=None, settings=None, proc=None):
-	"""iesirea video aleasa ("2160p50", "1080p50"...) sau "": setarea din memorie cand e facuta (in sesiune), altfel
-	randul ei din settings (la pornirea temei), altfel modul de acum al placii"""
+	"""chosen video output ("2160p50", "1080p50"...) or "": setting from memory when made (in session), otherwise
+	its row from settings (at theme startup), otherwise current board mode"""
 	try:
 		el = _config(config).av.content.items.get("hds_videomode")
 		if el is not None and el.value:
@@ -268,13 +268,13 @@ def modVideo(config=None, settings=None, proc=None):
 
 
 def iesire4K(config=None, settings=None, modproc=None):
-	"""True cand iesirea video e 2160p (televizor 4K)"""
+	"""True when video output is 2160p (4K TV)"""
 	return modVideo(config, settings, modproc).startswith("2160")
 
 
 def autoVrea2K(config=None, skinUser=None, **cai):
-	"""Automată alege 2K: placa poate, iesirea e 2160p si nu sunt adaugiri ale omului in skin_user.xml. skinUser: True/False
-	de la skin.py (fisierul chiar se aplica peste tema), None = se uita daca fisierul exista."""
+	"""Automatic chooses 2K: board can, output is 2160p and there are no user additions in skin_user.xml. skinUser:
+	True/False from skin.py (file actually applies over theme), None = checks if file exists."""
 	if skinUser is None:
 		skinUser = os.path.exists(cai.get("skinuser") or SKIN_USER)
 	if skinUser:
@@ -285,11 +285,11 @@ def autoVrea2K(config=None, skinUser=None, **cai):
 
 
 def autoAlege(config=None, **cai):
-	"""ce ar folosi Automată la pornirea interfetei: R1440 sau R1080"""
+	"""what Automatic would use at interface startup: R1440 or R1080"""
 	return R1440 if autoVrea2K(config, **cai) else R1080
 
 
-# ------------------------------------------------------------------ alegerea
+# ------------------------------------------------------------------ the choice
 
 def aleasa(config=None):
 	try:
@@ -302,7 +302,7 @@ def aleasa(config=None):
 
 
 def peEcran(latime=None):
-	"""rezolutia interfetei de acum (R1440 / R1080) dupa latimea desktopului, sau None cand nu se stie (PC)"""
+	"""current interface resolution (R1440 / R1080) by desktop width, or None when unknown (PC)"""
 	if latime is None:
 		try:
 			from enigma import getDesktop
@@ -317,8 +317,8 @@ def peEcran(latime=None):
 
 
 def eticheta(valoare, ales, acum=None, traducere=None):
-	"""randul unei valori in ecran si in pagina: numele, iar la cea aleasa „(aleasă)”; la Automată aleasa si ce
-	foloseste acum („(aleasă, acum 2K)”)"""
+	"""row of a value in screen and page: name, and for the chosen one "(chosen)"; at Automatic chosen and what
+	it uses now ("(chosen, now 2K)")"""
 	nume = _t(NUME.get(valoare, valoare), traducere)
 	if valoare != ales:
 		return nume
@@ -331,7 +331,7 @@ FEREASTRA_FIZICA = "/tmp/hds-ecran-fizic"
 
 
 def ecranFizic(cale=None):
-	"""(latime, inaltime) ale ecranului PC-ului, scrise de lib/gdi/sdl.cpp (SDL_GetDesktopDisplayMode) la deschiderea ferestrei, sau None"""
+	"""(width, height) of PC screen, written by lib/gdi/sdl.cpp (SDL_GetDesktopDisplayMode) at window opening, or None"""
 	try:
 		with open(cale or FEREASTRA_FIZICA, encoding="utf-8") as f:
 			l, i = f.read().strip().lower().split("x")
@@ -341,7 +341,7 @@ def ecranFizic(cale=None):
 
 
 def autoPC(cale=None):
-	"""Automată pe PC: interfata nativa la cat are ecranul (4K pe ecran 4K, 2K pe 2K, altfel 1080p); fara ecran cunoscut, 1080p"""
+	"""Automatic on PC: native interface at screen size (4K on 4K screen, 2K on 2K, otherwise 1080p); without known screen, 1080p"""
 	e = ecranFizic(cale)
 	if not e:
 		return R1080
@@ -353,24 +353,24 @@ def autoPC(cale=None):
 
 
 def valoriOferite():
-	"""Valorile din fereastra de alegere: 4K numai pe PC (pe receptoare ramane ca pana acum)"""
+	"""Values in choice window: 4K only on PC (on receivers it remains as before)"""
 	return list(VALORI_PC if pePC() else VALORI)
 
 
 def seAlege(config=None, **cai):
-	"""ecranul si pagina se arata: placa poate 2K, sau interfata e deja pe 2K (ca omul sa se poata intoarce)"""
+	"""screen and page are shown: board can 2K, or interface is already on 2K (so user can return)"""
 	return aleasa(config) in (R1440, R2160) or poate2K(**cai)
 
 
 def notaScalare(config=None):
-	"""Ocolirea scalarii HiSilicon, fara a schimba automat iesirea HDMI."""
+	"""Bypassing HiSilicon scaling, without automatically changing HDMI output."""
 	if aleasa(config) == R1440 and modVideo(config).startswith("1080"):
 		return N_("Dacă meniul 2K are dungi la ieșirea 1080p, alege Automată sau 1080p pentru interfață. Poți păstra 2K cu ieșirea video 2160p, dacă televizorul o acceptă.")
 	return ""
 
 
 def alege(valoare, config=None):
-	"""(schimbat, mesaj). Alegerea se salveaza pe loc; se vede dupa repornirea interfetei."""
+	"""(changed, message). Choice is saved on the spot; seen after interface restart."""
 	if valoare not in (VALORI_PC if pePC() else VALORI):
 		return False, N_("Alegere necunoscută.")
 	c = _config(config).skin.rezolutie_tv
@@ -388,7 +388,7 @@ def alege(valoare, config=None):
 
 
 def actualizeazaSystemInfo(config=None, **cai):
-	"""SystemInfo["HdsRezolutie2K"]: intrarea din meniu (requires=) se arata numai cand se poate alege"""
+	"""SystemInfo["HdsRezolutie2K"]: menu entry (requires=) shown only when selectable"""
 	try:
 		from Components.SystemInfo import SystemInfo
 		SystemInfo[SYSTEMINFO] = bool(seAlege(config, **cai))
@@ -396,10 +396,10 @@ def actualizeazaSystemInfo(config=None, **cai):
 		_jurnal("SystemInfo: %s" % eroare)
 
 
-# ------------------------------------------------------------------ pornirea (skin.py)
+# ------------------------------------------------------------------ startup (skin.py)
 
 def _caderiDupa(pornit, caderi=None):
-	"""o oprire neasteptata scrisa in /tmp/hds-enigma2.caderi la sau dupa `pornit` (ca HdsSkinuri._caderiDupa)"""
+	"""an unexpected shutdown written in /tmp/hds-enigma2.caderi at or after `pornit` (as HdsSkinuri._caderiDupa)"""
 	try:
 		with open(caderi or CADERI, encoding="utf-8", errors="replace") as f:
 			for rand in f:
@@ -412,7 +412,7 @@ def _caderiDupa(pornit, caderi=None):
 
 
 def refuza(motiv, detaliu="", config=None, refuz=None, proba=None):
-	"""2K nu porneste: alegerea revine pe 1080p (salvata la pornirea sesiunii), motivul ramane pentru om"""
+	"""2K fails to boot: selection reverts to 1080p (saved at session start), reason remains for the user"""
 	_sterge(proba or PROBA)
 	_scrieJson(refuz or REFUZ, {"motiv": motiv, "detaliu": detaliu, "aratat": False})
 	try:
@@ -425,8 +425,8 @@ def refuza(motiv, detaliu="", config=None, refuz=None, proba=None):
 
 
 def deCerutLaPornire(temaHds, config=None, mediu=None, proba=None, caderi=None, uptime=None, refuz=None, **cai):
-	"""skin.py, inainte de loadSkinData: marimea de cerut placii (2560, 1440) sau None (ramane cea din tema, 1080p).
-	Automată (SK2): numai cand autoVrea2K; altfel nimic cerut placii, fara mesaj (Vu+ si celelalte nu se intreaba deloc)."""
+	"""skin.py, before loadSkinData: resolution to request from the tuner (2560, 1440) or None (keep theme default, 1080p).
+	Automatic (SK2): only when autoVrea2K; otherwise nothing requested from the tuner, no message (Vu+ and others do not query at all)."""
 	proba = proba or PROBA
 	mediu = os.environ if mediu is None else mediu
 	ales = aleasa(config)
@@ -435,7 +435,7 @@ def deCerutLaPornire(temaHds, config=None, mediu=None, proba=None, caderi=None, 
 		return None
 	semn = _citesteJson(proba)
 	if semn and _caderiDupa(int(semn.get("pornit") or 0), caderi):
-		# oprirea neasteptata in proba 2K e singurul lucru care schimba si Automată (pe 1080p, cu explicatia)
+		# Unexpected shutdown during 2K test is the only thing that also changes Automatic (to 1080p, with explanation)
 		refuza(MOTIV_CADERE, "", config, refuz, proba)
 		return None
 	tinta = R2160 if ales == R2160 else R1440
@@ -458,10 +458,10 @@ def deCerutLaPornire(temaHds, config=None, mediu=None, proba=None, caderi=None, 
 
 
 def dupaRaspunsPlaca(cerut, primit, config=None, limita=None, refuz=None, proba=None, intreaba=None):
-	"""skin.py, dupa ce a cerut placii marimea: True = ecranul final e `cerut`. Refuzul (sau o placa ce nu se poate
-	intreba) lasa 1080p si tine minte limita, ca alegerea sa nu se mai arate pana la alt driver. intreaba(latime,
-	inaltime): la pornire placa sta pe modul de inceput (720x576) dupa un refuz; se intreaba si de 1920x1080, ca limita
-	tinuta minte sa fie cat poate placa, nu modul de inceput (ca HdsTemaExterna.verificaRezolutiaPlacii)."""
+	"""skin.py, after asking the tuner for the size: True = final screen is `cerut`. The refusal (or a tuner that cannot
+	be queried) leaves 1080p and remembers the limit, so the choice is not shown again until another driver. query(width,
+	height): at boot the tuner stays on the start mode (720x576) after a refusal; it also queries 1920x1080, so the remembered
+	limit is what the tuner can do, not the start mode (like HdsTemaExterna.verificaRezolutiaPlacii)."""
 	if primit and tuple(int(v) for v in primit) == tuple(cerut):
 		lim = limitaTinuta(limita)
 		if lim and (cerut[0] > lim[0] or cerut[1] > lim[1]):
@@ -485,8 +485,8 @@ def dupaRaspunsPlaca(cerut, primit, config=None, limita=None, refuz=None, proba=
 			pass
 	_scrieJson(limita or LIMITA, {"maxim": [int(primit[0]), int(primit[1])], "refuzat": list(cerut), "ora": int(time.time())})
 	if auto:
-		# Automată: setarea ramane, fara mesaj; limita tinuta minte opreste incercarea pana la urmatoarea pornire a
-		# receptorului (limitaTinuta cu driverul), cand se incarca driverul de pe disc
+		# Automatic: setting remains, no message; remembered limit stops attempts until next receiver
+		# boot (limitaTinuta with driver), when the driver is loaded from disk
 		_sterge(proba or PROBA)
 		_jurnal("Automată: placa a refuzat %dx%d, interfata ramane 1080p" % tuple(cerut))
 		return False
@@ -495,11 +495,11 @@ def dupaRaspunsPlaca(cerut, primit, config=None, limita=None, refuz=None, proba=
 
 
 def pornireReusita(proba=None):
-	"""interfata a mers HdsSkinuri.PROBA_S secunde: semnul probei se sterge (SkinSelector, _pornireReusita)"""
+	"""interface ran for HdsSkinuri.PROBA_S seconds: test flag is deleted (SkinSelector, _pornireReusita)"""
 	_sterge(proba or PROBA)
 
 
-# ------------------------------------------------------------------ ce afla omul
+# ------------------------------------------------------------------ what the user finds out
 
 def citesteRefuz(refuz=None):
 	return _citesteJson(refuz or REFUZ)
@@ -518,7 +518,7 @@ def textRefuz(r, traducere=None):
 
 
 def deAratat(refuz=None):
-	"""refuzul inca nespus omului (o singura data, la pornirea sesiunii), marcat ca spus"""
+	"""Refusal not yet told to the user (once, at session start), marked as told"""
 	r = citesteRefuz(refuz)
 	if not r or r.get("aratat"):
 		return None
@@ -528,7 +528,7 @@ def deAratat(refuz=None):
 
 
 def laPornireaSesiunii(traducere=None):
-	"""SkinSelector, la pornirea sesiunii: alegerea intoarsa pe 1080p se scrie in settings, omul afla o data de ce"""
+	"""SkinSelector, at session start: selection reverted to 1080p is written to settings, user is notified once why"""
 	r = deAratat()
 	if not r:
 		return None

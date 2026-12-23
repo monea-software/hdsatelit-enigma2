@@ -2,58 +2,58 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# editor_canale_web.py: editorul de canale in interfata web (HdsWebControl), pagina /channel-editor. Aceleasi date,
-# aceleasi operatii, aceeasi anulare si aceleasi copii de siguranta ca ecranele de pe televizor: totul trece prin
-# Components/HdsEditorCanale.py (sesiunea, o singura editare odata: televizorul sau un browser).
+# editor_canale_web.py: channel editor in web interface (HdsWebControl), page /channel-editor. Same
+# data, same operations, same undo and same backups as the screens on TV: everything goes through
+# Components/HdsEditorCanale.py (session, one edit at a time: TV or a browser).
 #
-# PAGINA, pe telefon si pe calculator (aceeasi pagina, asezarea dupa latime):
-# - lat (de la LATIME_DOUA px): doua coloane, „Adaugă canale” (sursa: toate, sateliti, furnizori, cautarea, filtrele)
-#   si „Buchet”; ingust: o singura coloana, cu comutarea „Buchet” / „Adaugă canale”;
-# - fiecare rand are bifa lui (selectia), manerul de mutare (tras cu mouse-ul sau cu degetul) si butonul „⋯” cu
-#   toate actiunile randului; jos, bara cu cel mult patru actiuni mari si „Mai mult”; „Anulează: <schimbarea>” mereu
-#   la vedere dupa o schimbare; inainte de orice stergere, intrebarea cu numarul randurilor;
-# - tastele de pe calculator sunt numai scurtaturi (sagetile, Shift / Ctrl + sageti, Space, Enter, Delete, Ctrl+C / X
-#   / V, Ctrl+Z / Y, Ctrl+A, Ctrl+S, F2, Esc); nimic nu cere tastatura;
-# - listele lungi (9000 de canale) se deseneaza numai cat se vede (lista virtuala, randuri de aceeasi inaltime);
-# - variantele aceluiasi canal pe acelasi satelit (Components/HdsVarianteCanal.py, ca lista de pe televizor): in sursa
-#   (toate, un satelit, un furnizor), fara text si fara filtre, se arata o singura varianta, cu semnul "+N"; celelalte
-#   se adauga din "⋯", "Alte variante (N)". Cautarea si filtrele arata toate variantele; buchetul ramane neatins.
+# PAGE, on phone and computer (same page, layout based on width):
+# - wide (from LATIME_DOUA px): two columns, "Add channels" (source: all, satellites, providers, search, filters) and
+#   "Bouquet"; narrow: a single column, with "Bouquet" / "Add channels" switching;
+# - each row has its checkbox (selection), move handle (drag with mouse or finger), and "⋯" button
+#   with all row actions; bottom bar with at most four major actions and "More"; "Undo: <change>" always
+#   visible after a change; before any deletion, prompt with the number of rows;
+# - computer keys are only shortcuts (arrows, Shift / Ctrl + arrows, Space, Enter, Delete, Ctrl+C / X / V, Ctrl+Z
+#   / Y, Ctrl+A, Ctrl+S, F2, Esc); nothing requires a keyboard;
+# - long lists (9000 channels) are drawn only as visible (virtual list, rows of the same height);
+# - variants of the same channel on the same satellite (Components/HdsVarianteCanal.py, as the list on TV): in source (all,
+#   one satellite, one provider), without text and without filters, a single variant is shown, with "+N" sign; the others
+#   are added from "⋯", "Other variants (N)". Search and filters show all variants; the bouquet remains untouched.
 #
-# RUTELE (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; cele care
-# schimba ceva cer, cu cookie, POST, aceeasi origine si antetul CSRF al panoului). `eu` = numarul paginii deschise
-# (facut in pagina), ca sesiunea sa fie a ei; numele browserului vine din asociere.
-#   GET  /api/channel-editor-state?eu=             cine editeaza, starea sesiunii (versiunea, anularea, nesalvate),
-#                                                  rezultatul ultimei lucrari in fundal (deschidere, salvare)
-#   POST /api/channel-editor-open?eu=&preia=   ia sesiunea (citirea in fundal) / o preia de la televizor
-#   POST /api/channel-editor-close?eu=
-#   GET  /api/channel-editor-bouquets?eu=&radio=    buchetele (arborele) si cele nelegate
-#   GET  /api/channel-editor-inputs?eu=&buchet=   randurile unui buchet (si ale listei buchetelor)
-#   GET  /api/channel-editor-services?eu=&radio=&de_la=&cate=   canalele din lamedb, pe pagini, si pozitiile
-#   POST /api/channel-editor-op?eu=                o operatie (corpul JSON: {"op": ..., ...}), cu anulare
-#   POST /api/channel-editor-save?eu=          salvarea (in fundal; rezultatul in -stare)
-#   GET  /api/channel-editor-backups?eu=             copiile de siguranta
-#   GET  /api/channel-editor-changes?eu=         ce s-a schimbat de la ultima salvare (numerele, buchetele)
-#   POST /api/channel-editor-return?eu=&id=      intoarcerea la o copie (in fundal)
-#   GET  /api/channel-editor-tools?eu=&fel=test|dubluri|moarte|goale|transpondere|probleme   grupele uneltelor
-#   GET  /api/channel-editor-tools?eu=&fel=compara&id=   lista de acum fata de o copie de siguranta
-#   GET  /api/channel-editor-tools?eu=&fel=verifica|compara_import|sigle_nefolosite|fluxuri
-#   GET  /api/channel-editor-details?eu=&cheie=    tot ce stie lamedb despre un canal (Mod avansat)
-#   GET  /api/channel-editor-transponder?eu=&tp=   parametrii unui transponder din lamedb (Mod avansat)
-#   GET  /api/channel-editor-backup?eu=&id=         o copie de siguranta, descarcata (tar.gz)
-#   GET  /api/channel-editor-satellites?eu=[&poz=]   satellites.xml: satelitii, sau transponderele unuia (Mod avansat)
-#   POST /api/channel-editor-satellites-op?eu=       o schimbare in satellites.xml (in memorie) / salvarea / renuntarea
-#   POST /api/channel-editor-logo?eu=&fel=pune|copiaza|sterge|redenumeste|sterge_nefolosite   siglele canalelor
-#                                                  (pune: PNG-ul in corp, prin editor-canale-import?fel=sigla)
-#   GET  /api/channel-editor-export?eu=&fel=tar.gz|zip|m3u&buchet=   lista sau buchetul, ca fisier
-#   POST /api/channel-editor-import?eu=&fel=arhiva|m3u&nume=   arhiva sau m3u in corp (octeti); arhiva: ce are
-#   POST /api/channel-editor-import-apply?eu=     arhiva despachetata pusa in editor (corpul: mod, ce, buchete)
-#   GET  /channel-editor                           pagina
+# ROUTES (common gateway HdsJsonResource: local network, then ?token= or associated browser cookie; those
+# that change something require cookie, POST, same origin, and panel CSRF header). `eu` = number of the
+# open page (made in page), so the session is its own; browser name comes
+#   from association. GET /api/channel-editor-state?me= who is editing, session state (version, undo,
+#                                                  unsaved), result of last background job (open, save)
+#   POST /api/channel-editor-open?me=&take= take session (background reading) / take it from
+#   TV POST /api/channel-editor-close?me=
+#   GET /api/channel-editor-bouquets?me=&radio= bouquets (tree) and unlinked ones
+#   GET /api/channel-editor-inputs?me=&bouquet= rows of a bouquet (and of the bouquets
+#   list) GET /api/channel-editor-services?me=&radio=&de_la=&count= channels from lamedb, in pages,
+#   and positions POST /api/channel-editor-op?me= an operation (JSON body: {"op": ..., ...}),
+#   with undo POST /api/channel-editor-save?me= save (in background; result in
+#   -status) GET /api/channel-editor-backups?me= backups GET
+#   /api/channel-editor-changes?me= what changed since last save (numbers, bouquets) POST
+#   /api/channel-editor-return?me=&id= revert to a copy (in background) GET
+#   GET  /api/channel-editor-tools?eu=&fel=test|dubluri|mutate|moarte|goale|transpondere|probleme   tool groups
+#   GET /api/channel-editor-tools?me=&type=compare&id= current list versus a backup GET
+#   /api/channel-editor-tools?me=&type=verify|compara_import|sigle_nefolosite|streams
+#   GET /api/channel-editor-details?me=&key= everything lamedb knows about a channel (Advanced
+#   mode) GET /api/channel-editor-transponder?me=&tp= parameters of a transponder from lamedb
+#   (Advanced mode) GET /api/channel-editor-backup?me=&id= a backup, downloaded (tar.gz)
+#   GET /api/channel-editor-satellites?me=[&pos=] satellites.xml: satellites, or transponders of one (Advanced
+#   mode) POST /api/channel-editor-satellites-op?me= a change in satellites.xml (in memory) / save / cancel
+#   POST /api/channel-editor-logo?me=&type=set|copy|delete|rename|sterge_nefolosite channel logos (set:
+#                                                  PNG in body, via channel-editor-import?type=logo) GET
+#   /api/channel-editor-export?me=&type=tar.gz|zip|m3u&bouquet= list or bouquet, as file
+#   POST /api/channel-editor-import?me=&type=archive|m3u&name= archive or m3u in body (bytes); archive:
+#   what it has POST /api/channel-editor-import-apply?me= unpacked archive put in editor (body:
+#   mode, what, bouquets) GET /channel-editor page
 #
-# FIRUL: operatiile sunt pe firul enigma2 si scurte (sub 50 ms pe o lista de 9000 de servicii, pe PC); citirea,
-# salvarea, intoarcerea si uneltele merg pe firul lor (HdsEditorCanale), iar raspunsul pleaca la sfarsit
-# (NOT_DONE_YET) sau starea se citeste din nou (-stare). Paginile listei de servicii (cel mult MAX_PAGINA randuri)
-# tin firul putin.
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau sesiunea lor.
+# THREAD: operations are on thread enigma2 and short (under 50 ms on a list of 9000 services, on PC); reading,
+# saving, returning, and tools run on their thread (HdsEditorCanale), and the response leaves at the
+# end (NOT_DONE_YET) or status is read again (-status). Service list pages (at most MAX_PAGINA rows) hold the
+# thread briefly.
+# The file imports nothing from enigma2 on load: PC tests provide their session.
 
 import json
 import os
@@ -68,17 +68,17 @@ DOSAR_IMPORT = "/tmp/hds-editor-import"
 CALE_OP = b"/api/channel-editor-op"
 CALE_IMPORT = b"/api/channel-editor-import"
 _EU = re.compile(r"^[A-Za-z0-9]{6,40}$")
-# 0.7.7 (UTF): id-ul unui buchet e numele fisierului lui, judecat ca in editor (Components/HdsEditorCanaleDate.
-# _NUME_FISIER; scrisa si aici: fisierul nu importa alte module la incarcare): fara / \ " : %, caractere de control (si
-# C1), LS si PS, octeti care nu sunt UTF-8 si punct la inceput; cel mult 250 de octeti UTF-8. Si numele cu diacritice,
-# spatiu sau & (Türksat 42E), pe care tiparul vechi, numai ASCII, le refuza.
+# 0.7.7 (UTF): a bouquet's ID is its filename, judged as in the editor (Components/HdsEditorCanaleDate.
+# _NUME_FISIER; written here too: file imports no other modules on load): no / \ " : %, control characters (and
+# C1), LS and PS, non-UTF-8 bytes, and no leading dot; at most 250 UTF-8 bytes. Also names with diacritics,
+# spaces, or & (Türksat 42E), which the old ASCII-only pattern rejected.
 MAX_OCTETI_BUCHET = 250
 _TIPAR_ID_BUCHET = re.compile('^[^.\\x00-\\x1f\\x7f-\\x9f/\\\\":%\\u2028\\u2029\\ud800-\\udfff]'
 	'[^\\x00-\\x1f\\x7f-\\x9f/\\\\":%\\u2028\\u2029\\ud800-\\udfff]*\\Z')
 
 
 class _IdBuchet(object):
-	"""_ID_BUCHET: match(id) ca la un tipar re (None sau potrivirea), cu lungimea numarata in octeti UTF-8."""
+	"""_ID_BUCHET: match(id) like a re pattern (None or the match), with length counted in UTF-8 bytes."""
 
 	def match(self, id_):
 		if not isinstance(id_, str):
@@ -111,7 +111,7 @@ def _jurnal(text):
 
 
 def _E():
-	"""Modulul comun (Components/HdsEditorCanale); pe PC il dau probele (sys.modules)."""
+	"""Common module (Components/HdsEditorCanale); on PC, tests provide it (sys.modules)."""
 	try:
 		from Components import HdsEditorCanale as E
 	except ImportError:
@@ -144,8 +144,8 @@ def _SI():
 
 
 def _reporneste_interfata(dupa_s=1.5):
-	"""SAT (0.7.7): TryQuitMainloop(3) pe sesiunea televizorului, peste `dupa_s` secunde (raspunsul paginii pleaca
-	intai), ca din meniul de oprire (pe televizor intreaba daca o inregistrare e in curs). -> True cand e pornita."""
+	"""SAT (0.7.7): TryQuitMainloop(3) on the TV session, after `dupa_s` seconds (page response leaves
+	first), like from the stop menu (on TV it asks if a recording is in progress). -> True when started."""
 	try:
 		from . import plugin as W
 		sesiune = W._sesiune
@@ -176,7 +176,7 @@ def _D():
 	return D
 
 
-# ---------------------------------------------------------------- argumentele
+# ---------------------------------------------------------------- arguments
 
 def argumente(request):
 	rez = {}
@@ -227,14 +227,14 @@ def _nume_browser(request):
 	return _t("un browser")
 
 
-# ---------------------------------------------------------------- starea paginii (rezultatele lucrarilor in fundal)
+# ---------------------------------------------------------------- page status (background job results)
 
-_REZULTAT = {}      # eu -> {"fel": ..., ...} (ultima lucrare in fundal a paginii)
-_SATELITI = {}      # satellites.xml schimbat in pagina si nesalvat: {"s": Sateliti, "schimbat": True}
+_REZULTAT = {}      # me -> {"type": ..., ...} (last background task of the page)
+_SATELITI = {}      # satellites.xml changed on page and unsaved: {"s": Satellites, "changed": True}
 
 
 def _sesiunea(eu):
-	"""Sesiunea paginii `eu`, sau (None, motiv)."""
+	"""Page session `eu`, or (None, reason)."""
 	E = _E()
 	s = E.sesiune()
 	if s is None or s.cine != E.WEB or s.id_client != eu:
@@ -271,7 +271,7 @@ def _info_sesiune(s):
 		"de_refacut": s.de_refacut()}
 
 
-# ---------------------------------------------------------------- randurile
+# ---------------------------------------------------------------- rows
 
 def _poz_cod(poz):
 	if isinstance(poz, int):
@@ -280,9 +280,9 @@ def _poz_cod(poz):
 
 
 def sigle_stiute():
-	"""Siglele gasite pe disc de pagina /channels (canale_web: numele -> calea), cu cautarea lor pornita pe firul ei daca
-	nu s-a facut sau e veche. Pana vine rezultatul randurile pleaca fara sigla (nicio cerere la /api/channels-logo care
-	ar da 404). Fara canale_web (probele de pe PC): None."""
+	"""Logos found on disk by the /channels page (canale_web: name -> path), with their search started on its own thread if
+	not done or if stale. Until the result arrives, rows leave without a logo (no request to /api/channels-logo which
+	would return 404). Without canale_web (PC tests): None."""
 	try:
 		from . import canale_web as CW
 	except ImportError:
@@ -328,7 +328,7 @@ def rand_intrare(x, sigle=None):
 
 
 def text_tp(k):
-	"""Cheia transponderului (ns, tsid, onid) ca text, pentru pagina."""
+	"""Transponder key (ns, tsid, onid) as text, for the page."""
 	try:
 		return "%08x:%04x:%04x" % tuple(k)
 	except (TypeError, ValueError):
@@ -336,7 +336,7 @@ def text_tp(k):
 
 
 def rand_serviciu(c, harta, sigle=None, varianta=None):
-	"""Randul unui canal; la coada grupa variantelor lui (numar, 0 = fara variante) si locul in grupa (0 = aratata)."""
+	"""Channel row; at the end, its variant group (number, 0 = no variants) and position in the group (0 = shown)."""
 	biti = (1 if c.ascuns else 0) | (2 if c.blocat else 0) | (4 if c.are_video else 0) | (8 if c.are_sunet else 0) | \
 		(16 if (c.steaguri or 0) & 64 else 0) | (32 if _U().hd_in_nume_sd(c.nume, c.stype) else 0)
 	g, loc = varianta or (0, 0)
@@ -349,8 +349,8 @@ def variante_editor(canale, versiune=None):
 
 
 def variante_editor_pasi(canale, versiune=None):
-	"""{cheia canalului: (numarul grupei, locul in grupa)} pentru canalele editorului cu variante pe acelasi satelit,
-	cu aceeasi grupa si aceeasi ordine ca lista de pe televizor (Components/HdsVarianteCanal.py); {} fara modul."""
+	"""{channel key: (group number, position in group)} for editor channels with variants on the same satellite,
+	with the same group and order as the TV list (Components/HdsVarianteCanal.py); {} without module."""
 	try:
 		try:
 			from Components import HdsVarianteCanal as V
@@ -370,12 +370,12 @@ def variante_editor_pasi(canale, versiune=None):
 		return {}
 
 
-_VARIANTE_EDITOR = [None, {}]   # ultima lista a paginilor (cheia ei) si locurile variantelor
+_VARIANTE_EDITOR = [None, {}]   # last page list (its key) and variant positions
 
 
 def rezumat(s):
-	"""Ce s-a schimbat de la ultima salvare (s.schimbari()): numerele canalelor, numele buchetelor noi, sterse si
-	schimbate, iar „lista” = lista buchetelor (radacina) schimbata (ordinea, ascunderea, un buchet pus sau scos)."""
+	"""What changed since the last save (s.changes()): channel numbers, new/deleted/changed bouquet
+	names, and "list" = bouquet list (root) changed (order, hidden, a bouquet added or removed)."""
 	x = s.schimbari()
 	D = _D()
 	baza = s._baza[1]
@@ -395,7 +395,7 @@ def rezumat(s):
 
 
 def _de_internet(s, bid):
-	"""Buchetul are mai multe fluxuri (adrese de internet) decat canale de satelit / cablu / terestru."""
+	"""The bouquet has more streams (internet addresses) than satellite / cable / terrestrial channels."""
 	b = s.d.buchete.get(bid)
 	if b is None:
 		return False
@@ -416,9 +416,9 @@ def buchete(s, a):
 
 
 def _nelegate_de_pus(s, radio, ordonat=True):
-	"""Lista orfana (Components/HdsBucheteOrfane.py): buchetele omului gasite pe disc, nelegate; fara ale imaginii (DAB+,
-	DVB-I, IPTV) si fara sub-buchete. Se socoteste aici, nu din ce trimite pagina. Ordinea din copia listei (copiile se
-	citesc) numai la punere; pentru numarul de pe buton, nu."""
+	"""Orphan list (Components/HdsBucheteOrfane.py): user bouquets found on disk, unlinked; excluding image ones (DAB+,
+	DVB-I, IPTV) and sub-bouquets. Calculated here, not from what the page sends. Order from the list copy (copies are
+	read) only when applying; for the button number, no."""
 	try:
 		from Components import HdsBucheteOrfane as O
 	except ImportError:
@@ -473,13 +473,13 @@ def servicii_pasi(s, a):
 	rez = {"result": True, "total": len(toate), "de_la": de_la, "randuri": randuri, "versiune": s.versiune()}
 	if de_la == 0:
 		rez["sateliti"] = [[_poz_cod(p), t, s.nume_satelit(p), n] for p, t, n in s.sateliti(radio)]
-		# furnizorii in ordinea listei "Furnizor" de pe receptor, cu numele aratat (Components/HdsFurnizori.py)
+		# providers in the order of the "Provider" list on the receiver, with the displayed name (Components/HdsFurnizori.py)
 		aratat = getattr(s, "furnizor_aratat", None)
 		rez["furnizori"] = [[f, aratat(f) if aratat is not None else f] for f, _n in s.furnizori(radio)]
 	return 200, rez
 
 
-# ---------------------------------------------------------------- operatiile
+# ---------------------------------------------------------------- operations
 
 def _ids(o, cheie="ids"):
 	v = o.get(cheie) or []
@@ -489,7 +489,7 @@ def _ids(o, cheie="ids"):
 
 
 def cheie_serviciu(ref):
-	"""Identitatea unui rand web include si tipul serviciului."""
+	"""Web row identity includes the service type."""
 	k = _D().k5_din_ref(ref)
 	return ":".join("%x" % p for p in k) if k is not None else ""
 
@@ -500,7 +500,7 @@ def _din_cheie(s, k):
 	parti = tuple(int(p, 16) for p in k.split(":"))
 	if len(parti) == 5:
 		return s.d.lamedb.servicii.get(parti)
-	# Paginile mai vechi dau patru campuri. O selectie ambigua se reface, nu se ghiceste tipul.
+	# Older pages provide four fields. An ambiguous selection is redone, type is not guessed.
 	sv = s.d.lamedb.dupa_cheie(k)
 	if len(sv) > 1:
 		raise _E().Eroare(_t("Lista de canale s-a schimbat. Alege din nou canalul."))
@@ -508,7 +508,7 @@ def _din_cheie(s, k):
 
 
 def _chei(s, o, cheie="chei"):
-	"""Cheile canalelor (sid:ns:tsid:onid:tip) -> referintele exacte din lamedb."""
+	"""Channel keys (sid:ns:tsid:onid:type) -> exact references in lamedb."""
 	v = o.get(cheie) or []
 	if not isinstance(v, list):
 		return []
@@ -521,7 +521,7 @@ def _chei(s, o, cheie="chei"):
 
 
 def _tp(text):
-	"""Cheia transponderului din textul paginii (ns:tsid:onid hex) -> (ns, tsid, onid); altfel Eroare."""
+	"""Transponder key from page text (ns:tsid:onid hex) -> (ns, tsid, onid); otherwise Error."""
 	if not isinstance(text, str) or not _TP.match(text):
 		raise _E().Eroare(_t("Transponderul nu mai există."))
 	return tuple(int(p, 16) for p in text.split(":"))
@@ -531,7 +531,7 @@ ORDINI = ("nume", "pozitie", "furnizor", "frecventa", "sid", "pozitie_nume", "fu
 
 
 def _campuri(o):
-	"""Campurile transponderului din pagina: frecventa in MHz, rata de simbol in kS/s -> unitatile din lamedb."""
+	"""Transponder fields from page: frequency in MHz, symbol rate in kS/s -> units from lamedb."""
 	v = o.get("campuri") if isinstance(o.get("campuri"), dict) else {}
 	rez = {}
 	for nume, x in v.items():
@@ -559,8 +559,8 @@ def _text(o, cheie, maxim=200):
 
 
 def _la(s, bid, o, dupa_scoatere=None):
-	"""Locul cerut: „inainte_de” = id-ul randului inaintea caruia se pune (None = la sfarsit), „pozitie” = numarul
-	randului (de la 1). dupa_scoatere: id-urile care se scot intai (mutarea)."""
+	"""Requested location: "inainte_de" = ID of the row before which it is placed (None = at the end), "position" =
+	row number (from 1). dupa_scoatere: IDs that are removed first (moving)."""
 	b = s.d.buchete.get(bid)
 	if b is None:
 		return None
@@ -574,7 +574,7 @@ def _la(s, bid, o, dupa_scoatere=None):
 
 
 def fa_operatia(s, o):
-	"""Operatia ceruta de pagina -> (raspunsul, ce s-a atins). Ridica E.Eroare cu textul pentru om."""
+	"""Operation requested by page -> (response, what was touched). Raises E.Error with text for the user."""
 	E = _E()
 	op = o.get("op")
 	rez = {}
@@ -619,7 +619,7 @@ def fa_operatia(s, o):
 			if x.fel != "canal" or x.serviciu is None:
 				raise E.Eroare(_t("Numai un canal se poate redenumi peste tot."))
 			rez["facut"] = s.redenumeste_serviciu(x.serviciu.ref, _text(o, "nume"))
-			# numele propriu din buchet (daca avea) pleaca, ca peste tot sa se vada acelasi
+			# custom name in bouquet (if any) is removed, so the same name is seen everywhere
 			if x.descriere:
 				s.redenumeste(bid, ind[0], _text(o, "nume"))
 		else:
@@ -631,6 +631,8 @@ def fa_operatia(s, o):
 		rez["facut"] = s.redenumeste_serviciu(refs[0], _text(o, "nume"))
 	elif op == "redenumeste_buchet":
 		rez["facut"] = s.redenumeste_buchet(_bid(o), _text(o, "nume", 100))
+	elif op == "nume_buchete_sateliti":
+		rez["n"] = s.nume_buchete_sateliti(bool(o.get("radio")))
 	elif op == "ascunde":
 		rez["n"] = s.ascunde(_chei(s, o), bool(o.get("da", True)))
 	elif op == "blocheaza":
@@ -746,7 +748,7 @@ def fa_operatia(s, o):
 			raise E.Eroare(_t("Nu știu din ce să fac buchetul."))
 		rez["buchete"] = s.buchete_din(fel, valori, bool(o.get("radio")))
 	elif op == "sterge_randuri":
-		# randuri din mai multe buchete (dublurile): {"randuri": [[buchet, id], ...]}
+		# rows from multiple bouquets (duplicates): {"rows": [[bouquet, id], ...]}
 		pe = {}
 		for r in (o.get("randuri") or [])[:20000]:
 			if isinstance(r, list) and len(r) == 2 and isinstance(r[0], str) and _ID_BUCHET.match(r[0]) and \
@@ -759,6 +761,12 @@ def fa_operatia(s, o):
 				s.scoate(bid, ind)
 				n += len(ind)
 		rez["n"] = n
+	elif op == "actualizeaza_mutate":
+		rows = o.get("randuri")
+		if not isinstance(rows, list) or not all(isinstance(r, list) and len(r) == 4 and type(r[1]) is int
+				and all(isinstance(r[k], str) for k in (0, 2, 3)) for r in rows):
+			raise E.Eroare(_t("Cererea nu e bună."))
+		rez["n"] = s.actualizeaza_mutate([tuple(r) for r in rows])
 	elif op == "repara_moarte":
 		U = _U()
 		alese = set()
@@ -791,7 +799,7 @@ def fa_operatia(s, o):
 
 
 def _servicii_atinse(s, o, rez):
-	"""Randurile noi ale canalelor atinse (redenumite, ascunse, blocate), ca pagina sa nu ceara toata lista."""
+	"""New rows of touched channels (renamed, hidden, blocked), so the page doesn't request the whole list."""
 	if o.get("op") not in ("ascunde", "blocheaza", "redenumeste_serviciu", "redenumeste"):
 		return
 	harta = s._harta_buchete()
@@ -811,10 +819,10 @@ def _servicii_atinse(s, o, rez):
 		rez["servicii"] = rand
 
 
-# ---------------------------------------------------------------- rutele
+# ---------------------------------------------------------------- routes
 
 def rute(baza, resource, NOT_DONE_YET=None):
-	"""({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	def _trimite(obiect, request, cod, corp):
 		try:
@@ -828,8 +836,8 @@ def rute(baza, resource, NOT_DONE_YET=None):
 			return argumente(request)
 
 		def _sesiune(self, request, a, scrie=False):
-			"""(sesiunea paginii, None) sau (None, raspunsul). scrie=True: cererea schimba ceva sau porneste o unealta,
-			deci asteapta si cat merge o unealta (care numai citeste; citirile nu o asteapta)."""
+			"""(page session, None) or (None, response). write=True: request changes something or starts a tool, so it
+			waits even while a tool is running (which only reads; reads do not wait for it)."""
 			eu = a.get("eu", "")
 			if not _EU.match(eu):
 				return None, self._eroare(request, _t("Pagina nu e bună. Deschide din nou editorul."), 400)
@@ -921,7 +929,7 @@ def rute(baza, resource, NOT_DONE_YET=None):
 				pass
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class InchideResource(_Baza):
 		schimbaCeva = True
@@ -930,7 +938,7 @@ def rute(baza, resource, NOT_DONE_YET=None):
 			a = self._a(request)
 			s = _sesiunea(a.get("eu", ""))
 			if a.get("satbase") == "1":
-				# Tranzitia SatBase nu are voie sa arunce nici ciorna canalelor, nici satellites.xml.
+				# SatBase transition must not discard channel drafts or satellites.xml.
 				s, err = self._sesiune(request, a, scrie=True)
 				if s is None:
 					return err
@@ -1034,7 +1042,7 @@ def rute(baza, resource, NOT_DONE_YET=None):
 			return self.render_POST(request)
 
 	class DetaliiResource(_Baza):
-		"""GET /api/channel-editor-details?cheie= (Mod avansat)."""
+		"""GET /api/channel-editor-details?key= (Advanced mode)."""
 
 		def render_GET(self, request):
 			a = self._a(request)
@@ -1055,7 +1063,7 @@ def rute(baza, resource, NOT_DONE_YET=None):
 			return self._ruleaza(request, f)
 
 	class TransponderResource(_Baza):
-		"""GET /api/channel-editor-transponder?tp= (Mod avansat)."""
+		"""GET /api/channel-editor-transponder?tp= (Advanced mode)."""
 
 		def render_GET(self, request):
 			a = self._a(request)
@@ -1071,7 +1079,7 @@ def rute(baza, resource, NOT_DONE_YET=None):
 			return self._ruleaza(request, f)
 
 	class CopieResource(_Baza):
-		"""GET /api/channel-editor-backup?id=: copia de siguranta, ca fisier tar.gz."""
+		"""GET /api/channel-editor-backup?id=: backup as a tar.gz file."""
 
 		def render_GET(self, request):
 			a = self._a(request)
@@ -1096,7 +1104,7 @@ def rute(baza, resource, NOT_DONE_YET=None):
 			return date
 
 	class SatelitiResource(_Baza):
-		"""GET /api/channel-editor-satellites[?poz=]: satellites.xml (cel schimbat in pagina, daca e unul nesalvat)."""
+		"""GET /api/channel-editor-satellites[?poz=]: satellites.xml (the one changed on the page, if unsaved)."""
 
 		def render_GET(self, request):
 			a = self._a(request)
@@ -1106,20 +1114,20 @@ def rute(baza, resource, NOT_DONE_YET=None):
 
 			def f():
 				S = _S()
-				# SAT (0.7.7): lista tinuta in pagina numai cu schimbari nesalvate; altfel cea de pe disc (o lista schimbata de mana
-				# sau o scriere cazuta nu mai ramane veche in pagina)
+				# SAT (0.7.7): list kept on the page only with unsaved changes; otherwise the one from disk (a manually changed or
+				# failed write list does not remain old on the page).
 				sat = _SATELITI.get("s") if _SATELITI.get("schimbat") else S.citeste()
 				_SATELITI["s"] = sat
 				r = {"result": True, "nesalvat": bool(_SATELITI.get("schimbat"))}
-				# SXP: cati sateliti ai listei imaginii lipsesc (butonul Pune la loc satelitii din imagine)
+				# SXP: number of satellites missing from the image list (Restore image satellites button).
 				r["lipsa_imagine"] = len(_SI().lipsa_din_imagine(sat))
-				# SXE: lista omului nu e lista imaginii (butonul Inapoi la lista imaginii)
+				# SXE: user list is not the image list (Back to image list button).
 				r["proprie"] = bool(_SI().diferita_de_imagine(sateliti=sat))
 				if a.get("poz", "") != "":
 					r["satelit"] = S.json_satelit(sat, a.get("poz"))
 				else:
 					r["sateliti"] = S.json(sat)
-					# SAT (0.7.7): tunerele care folosesc fiecare satelit (intrebarea stergerii spune ce se scoate de acolo)
+					# SAT (0.7.7): tuners using each satellite (the deletion prompt specifies what is being removed).
 					SI = _SI()
 					for x in r["sateliti"]:
 						folosit = SI.scoate_de_la_tunere([x["poz"]], aplica=False)
@@ -1129,8 +1137,8 @@ def rute(baza, resource, NOT_DONE_YET=None):
 			return self._ruleaza(request, f)
 
 	class SatelitiOpResource(_Baza):
-		"""POST /api/channel-editor-satellites-op: o schimbare in satellites.xml, tinuta in memorie pana la op=salveaza
-		(atunci copia fisierului vechi, scrierea, reincarcarea cand se poate) sau op=renunta."""
+		"""POST /api/channel-editor-satellites-op: a change in satellites.xml, kept in memory until
+		op=save (then backup old file, write, reload when possible) or op=cancel."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -1148,16 +1156,16 @@ def rute(baza, resource, NOT_DONE_YET=None):
 				if op == "renunta":
 					_SATELITI.clear()
 					return 200, {"result": True}
-				sat = _SATELITI.get("s") if _SATELITI.get("schimbat") else S.citeste()     # SAT (0.7.7): ca la GET
+				sat = _SATELITI.get("s") if _SATELITI.get("schimbat") else S.citeste()     # SAT (0.7.7): same as GET.
 				_SATELITI["s"] = sat
 				poz = o.get("poz")
 				v = o.get("valori") if isinstance(o.get("valori"), dict) else {}
 				rez = {"result": True}
 				reporneste = False
 				if op == "sterge_din_lista":
-					# SAT (0.7.7): fara Mod avansat, stergerea unui satelit se scrie pe loc (o singura intrebare in
-					# pagina), cu tunerele curatate; apoi interfata reporneste (alegerile tunerelor se fac la pornire),
-					# cand pagina o cere (editorul de canale n-are nimic nesalvat)
+					# SAT (0.7.7): without Advanced mode, deleting a satellite is written immediately (single prompt on
+					# the page), with tuners cleared; then the interface restarts (tuner selections are made at boot), when
+					# the page requests it (channel editor has nothing unsaved).
 					sat.sterge_satelit(poz)
 					op = "salveaza"
 					reporneste = bool(o.get("reporneste"))
@@ -1168,8 +1176,8 @@ def rute(baza, resource, NOT_DONE_YET=None):
 					rez["reincarcat"] = bool(S.reincarca())
 					_SATELITI.clear()
 					s.d.sateliti = _D().citeste_sateliti()
-					# SAT (0.7.7): satelitii scosi din fisier nu mai revin la pornire; tunerele care ii foloseau trec pe
-					# "nimic conectat" / LNB nefolosit (Components/HdsSatelitiImagine.scoate_de_la_tunere)
+					# SAT (0.7.7): satellites removed from the file do not return at boot; tuners that used them switch to
+					# "nothing connected" / unused LNB (Components/HdsSatelitiImagine.scoate_de_la_tunere).
 					sterse = inainte - set(x.poz for x in sat.lista)
 					rez["sterse"] = len(sterse)
 					if sterse:
@@ -1192,13 +1200,13 @@ def rute(baza, resource, NOT_DONE_YET=None):
 				elif op == "sterge_transponder":
 					sat.sterge_transponder(poz, _text(o, "cheie", 200))
 				elif op == "pune_la_loc_imagine":
-					# SXP: toti satelitii lipsa ai listei imaginii, adaugati (nimic sters); se scriu la Salveaza
+					# SXP: all missing satellites of the image list, added (nothing deleted); written on Save.
 					rez["puse"] = len(_SI().pune_la_loc_toti(sat))
 					if not rez["puse"]:
 						return 200, {"result": True, "nesalvat": bool(_SATELITI.get("schimbat")), "puse": 0}
 				elif op == "inapoi_la_imagine":
-					# SXE: lista intreaga a imaginii in locul celei a omului; se scrie la Salveaza (copia listei omului),
-					# Renunta o lasa cum era
+					# SXE: entire image list instead of the user's; written on Save (copy of user list), Cancel
+					# leaves it as it was.
 					_SATELITI["s"] = _SI().lista_imaginii(sat.cale)
 				else:
 					raise _E().Eroare(_t("Operația nu e cunoscută."))
@@ -1208,7 +1216,7 @@ def rute(baza, resource, NOT_DONE_YET=None):
 			return self._ruleaza(request, f)
 
 	class SiglaResource(_Baza):
-		"""POST /api/channel-editor-logo?fel=copiaza|sterge|redenumeste|sterge_nefolosite (corpul JSON)."""
+		"""POST /api/channel-editor-logo?type=copy|delete|rename|sterge_nefolosite (JSON body)."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -1242,7 +1250,7 @@ def rute(baza, resource, NOT_DONE_YET=None):
 			return self._ruleaza(request, f)
 
 	class SchimbariResource(_Baza):
-		"""GET /api/channel-editor-changes: ce s-a schimbat de la ultima salvare (numerele si buchetele)."""
+		"""GET /api/channel-editor-changes: what has changed since the last save (numbers and bouquets)."""
 
 		def render_GET(self, request):
 			a = self._a(request)
@@ -1302,7 +1310,7 @@ def rute(baza, resource, NOT_DONE_YET=None):
 			fel = a.get("fel", "")
 			U = _U()
 			functii = {"test": lambda: U.canale_test(s), "dubluri": lambda: U.dubluri(s),
-				"moarte": lambda: U.referinte_moarte(s), "goale": lambda: [U.buchete_goale(s)],
+				"mutate": lambda: s.canale_mutate(), "moarte": lambda: U.referinte_moarte(s), "goale": lambda: [U.buchete_goale(s)],
 				"transpondere": lambda: [U.transpondere_goale(s)],
 				"compara": lambda: s.compara(a.get("id", "")),
 				"verifica": lambda: s.verifica(),
@@ -1441,8 +1449,8 @@ def rute(baza, resource, NOT_DONE_YET=None):
 			return self._ruleaza(request, f)
 
 	class FiltreResource(_Baza):
-		"""GET /api/channel-editor-filters: grupele filtrelor bazei noastre si mastile fiecarui canal (indexul cautarii,
-		pe felii, prin executorul paginii /channels)."""
+		"""GET /api/channel-editor-filters: our base filter groups and masks for each channel (search index, in
+		slices, via the /channels page executor)."""
 
 		def render_GET(self, request):
 			a = self._a(request)
@@ -1501,9 +1509,9 @@ _IMPORT = {}
 
 
 def gen_filtre(CW, Mx, pas=200):
-	"""Generator (executorul PeBucati din canale_web): indexul cautarii (cel din memorie sau pregatit in fundal), apoi
-	grupele vizibile cu optiunile lor ([bit, eticheta, cate canale]) si mastile canalelor ({cheie: [masca pe grupa]}),
-	ca pagina sa filtreze singura: SAU in grupa, SI intre grupe, ca pe televizor."""
+	"""Generator (executor PeBucati from canale_web): search index (the one in memory or prepared in background), then
+	visible groups with their options ([bit, label, how many channels]) and channel masks ({key: [mask per group]}),
+	so the page filters by itself: OR in group, AND between groups, like on TV."""
 	index = yield from CW.gen_index(Mx)
 	try:
 		from Components import HdsIndexCanale as X
@@ -1561,8 +1569,8 @@ def grupa_json(g):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /channels: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser
-	neconectat primeste pagina de asociere."""
+	"""Same gate as /channels: local network, then ?token= or associated browser cookie; an unconnected
+	browser receives the association page."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -1874,6 +1882,9 @@ PAGINA = r"""<!DOCTYPE html>
   <span data-k="buchet_din_furnizor">Fă un buchet din acest furnizor</span>
   <span data-k="deschide">Deschide</span>
   <span data-k="redenumeste_buchet">Redenumește buchetul</span>
+  <span data-k="nume_buchete_sateliti">Numele buchetelor de sateliți în engleză cu poziția</span>
+  <span data-k="q_nume_sateliti">Redenumești buchetele de sateliți în engleză, cu poziția orbitală?</span>
+  <span data-k="nume_neschimbate">Nu sunt nume de schimbat.</span>
   <span data-k="copiaza_buchet">Copiază buchetul</span>
   <span data-k="sterge_buchet">Șterge buchetul</span>
   <span data-k="blocheaza_buchet">Blochează buchetul</span>
@@ -1881,6 +1892,9 @@ PAGINA = r"""<!DOCTYPE html>
   <span data-k="exporta_buchet">Descarcă buchetul (m3u)</span>
   <span data-k="unelte_test">Canale de test</span>
   <span data-k="unelte_dubluri">Dubluri</span>
+  <span data-k="unelte_mutate">Canale mutate</span>
+  <span data-k="actualizeaza_mutate">Actualizează</span>
+  <span data-k="q_mutate">Actualizezi canalele bifate la frecvențele găsite?</span>
   <span data-k="unelte_moarte">Canale care nu mai există</span>
   <span data-k="unelte_goale">Buchete goale</span>
   <span data-k="nelegate">Buchete găsite pe disc, care nu sunt în listă</span>
@@ -2697,6 +2711,14 @@ function meniuBuchet(){
   } else {
     if(laRadacina()){
       act.push({text: L("buchet_nou"), fa: function(){ buchetNou(null); }});
+      act.push({text: L("nume_buchete_sateliti"), fa: function(){
+        intreaba(L("q_nume_sateliti"), L("redenumeste"), function(){
+          op({op: "nume_buchete_sateliti", radio: S.radio}).then(function(r){
+            if(r && r.n){ incarcaArbore(); }
+            else if(r){ mesaj(L("nume_neschimbate")); }
+          });
+        });
+      }});
       if(S.dePus){ act.push({text: L("leaga_toate") + " (" + S.dePus + ")", clasa: "principal", fa: puneInapoiToate}); }
       ((S.nelegate || []).length <= MAX_NELEGATE_RANDURI ? S.nelegate || [] : []).forEach(function(n){
         act.push({text: L("lega") + ": " + n[1], fa: function(){ op({op: "leaga_buchet", buchet: n[0]}).then(function(){ incarcaArbore(); }); }});
@@ -3310,7 +3332,7 @@ function op(o, golesteSel){
     puneStarea(r);
     if(golesteSel){ S.sel = {}; S.nsel = 0; }
     if(o.op === "adauga" && r.n === 0){ mesaj(L("deja")); }
-    if(r.tot || o.op === "sterge_servicii" || o.op === "scoate_din_toate" || o.op === "sterge_transpondere"){ incarcaServicii(); }
+    if(r.tot || o.op === "actualizeaza_mutate" || o.op === "sterge_servicii" || o.op === "scoate_din_toate" || o.op === "sterge_transpondere"){ incarcaServicii(); }
     if(r.servicii){ actualizeazaServicii(r.servicii); }
     incarcaBuchet();
     if(S.sursa === "buchete"){ if(S.sursaBuchet){ reiaBuchetSursa(); } else { incarcaArbore().then(function(){ filtreaza(true); }); } }
@@ -4152,7 +4174,7 @@ function unealta(fel, titlu){
       actiuniGrupe.canale_scoase = [L("adu_inapoi"), "principal", function(x){ op({op: "readu_din_copie", id: decodeURIComponent(idCopie), chei: x.map(function(r){ return r[0]; })}).then(function(){ incarcaServicii(); unealta(fel, titlu); }); }];
     }
     function numara(){ var n = bife.filter(function(b){ return b.c.checked; }).length; actiune.disabled = !n; actiune.textContent = textActiune + (n ? " (" + n + ")" : ""); }
-    var textActiune = fel === "test" ? L("sterge_bifate_receptor") : fel === "moarte" ? L("repara") : fel === "dubluri" ? L("sterge_randuri") : fel === "transpondere" ? L("sterge_tp_bifate") :
+    var textActiune = fel === "test" ? L("sterge_bifate_receptor") : fel === "mutate" ? L("actualizeaza_mutate") : fel === "moarte" ? L("repara") : fel === "dubluri" ? L("sterge_randuri") : fel === "transpondere" ? L("sterge_tp_bifate") :
       fel === "fluxuri" ? L("scoate_din_buchete_bifate") : fel === "sigle_nefolosite" ? L("sterge_siglele_bifate") : L("sterge_buchet");
     r.grupe.forEach(function(g){
       var gr = el("div", "grupa");
@@ -4184,7 +4206,7 @@ function unealta(fel, titlu){
           if(x[9]){ vs += " · " + L("in_buchete") + x[9]; }
           t.appendChild(el("div", "d", vs));
         }
-        if(fel === "moarte"){ t.appendChild(el("div", "d", x[13] ? L("inlocuire") + x[13] : L("fara_inlocuire"))); }
+        if(fel === "moarte" || fel === "mutate"){ t.appendChild(el("div", "d", x[13] ? L("inlocuire") + x[13] : L("fara_inlocuire"))); }
         lab.appendChild(t); rd.appendChild(lab); gr.appendChild(rd);
         if(bifabil){ var b = {c: c, x: x, g: g.id}; bife.push(b); aleGrupei.push(b); c.addEventListener("change", numara); }
       });
@@ -4213,6 +4235,10 @@ function unealta(fel, titlu){
         intreaba(nCanale(alese.length) + ". " + L("q_sterge_receptor"), L("sterge_receptor"), function(){
           op({op: "sterge_servicii", chei: alese.map(function(x){ return x[0]; })}, true).then(function(r){ if(r){ unealta(fel, titlu); incarcaServicii(); } });
         }, true);
+      } else if(fel === "mutate"){
+        intreaba(nAlese(alese.length) + ". " + L("q_mutate"), L("actualizeaza_mutate"), function(){
+          op({op: "actualizeaza_mutate", randuri: alese.map(function(x){ return [x[11], x[12], x[1], x[15]]; })}).then(function(r){ if(r){ unealta(fel, titlu); } });
+        });
       } else if(fel === "moarte"){
         op({op: "repara_moarte", randuri: alese.map(function(x){ return [x[11], x[12]]; })}).then(function(r){ if(r){ unealta(fel, titlu); } });
       } else if(fel === "dubluri"){
@@ -4237,7 +4263,7 @@ function unealta(fel, titlu){
         alese.forEach(function(x){ op({op: "sterge_buchet", buchet: x[11]}); });
         setTimeout(function(){ unealta(fel, titlu); incarcaArbore(); }, 600);
       }
-    }, fel === "moarte" ? "principal" : "rosu");
+    }, (fel === "moarte" || fel === "mutate") ? "principal" : "rosu");
     actiune.disabled = true;
     bara.appendChild(actiune);
     bara.appendChild(buton(L("anuleaza"), function(){ $("anuleaza").click(); setTimeout(function(){ unealta(fel, titlu); }, 400); }));
@@ -4362,6 +4388,7 @@ function meniuAvansat(){
   listaActiuni(L("avansat"), [
     {text: L("unelte_test"), fa: function(){ unealta("test", L("unelte_test")); }},
     {text: L("unelte_dubluri"), fa: function(){ unealta("dubluri", L("unelte_dubluri")); }},
+    {text: L("unelte_mutate"), fa: function(){ unealta("mutate", L("unelte_mutate")); }},
     {text: L("unelte_moarte"), fa: function(){ unealta("moarte", L("unelte_moarte")); }},
     {text: L("unelte_goale"), fa: function(){ unealta("goale", L("unelte_goale")); }},
     {text: L("unelte_tp"), fa: function(){ unealta("transpondere", L("unelte_tp")); }},
@@ -4432,7 +4459,7 @@ deschide(false);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
+# ---------------------------------------------------------------- page translation
 TEXTE_PAGINA = {
 	"html": (
 		N_("Sursa"),
@@ -4503,6 +4530,9 @@ TEXTE_PAGINA = {
 		N_("Fă un buchet din acest furnizor"),
 		N_("Deschide"),
 		N_("Redenumește buchetul"),
+		N_("Numele buchetelor de sateliți în engleză cu poziția"),
+		N_("Redenumești buchetele de sateliți în engleză, cu poziția orbitală?"),
+		N_("Nu sunt nume de schimbat."),
 		N_("Copiază buchetul"),
 		N_("Șterge buchetul"),
 		N_("Blochează buchetul"),
@@ -4510,6 +4540,9 @@ TEXTE_PAGINA = {
 		N_("Descarcă buchetul (m3u)"),
 		N_("Canale de test"),
 		N_("Dubluri"),
+		N_("Canale mutate"),
+		N_("Actualizează"),
+		N_("Actualizezi canalele bifate la frecvențele găsite?"),
 		N_("Canale care nu mai există"),
 		N_("Buchete goale"),
 		N_("Buchete găsite pe disc, care nu sunt în listă"),
@@ -4762,7 +4795,7 @@ TEXTE_PAGINA = {
 		N_("Root"),
 		N_("Gold"),
 		N_("Combo"),
-		# 0.7.5 (PRB, 14.11.2026): textele sablonului care lipseau din lista
+		# 0.7.5 (PRB, 14.11.2026): template texts missing from the list
 		N_("TV"),
 	),
 	"js": (
@@ -4771,10 +4804,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

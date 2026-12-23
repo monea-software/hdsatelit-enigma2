@@ -132,6 +132,7 @@ private:
 	void insertIntoParent();
 	void doPaint(gPainter &painter, const gRegion &region, int layer);
 	void recalcClipRegionsWhenVisible();
+	bool insideHidden() const;
 	
 	void parentRemoved();
 	

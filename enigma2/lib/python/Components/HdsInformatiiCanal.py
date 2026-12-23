@@ -2,24 +2,24 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsInformatiiCanal: randurile ecranului Informatii despre canal (Screens/ServiceInfo.py, Meniu > Informatii despre
-# sistem > Channel Information, cele patru pagini de pe tastele colorate: Rosu Serviciu, Verde PID-uri, Galben
-# Multiplex, Albastru Stare tuner), facute o singura data pentru ecran si pentru pagina web /channel-information
-# (HdsWebControl/canal_info_web.py). Aceleasi surse (iServiceInformation al canalului de acum, frontendInfo, datele
-# transponderului din lista de canale) si aceeasi formatare (hex si zecimal, MHz, kS/s, procente).
+# HdsInformatiiCanal: rows of the Channel Information screen (Screens/ServiceInfo.py, Menu > System Information
+# > Channel Information, the four pages on the colored keys: Red Service, Green PIDs, Yellow Multiplex,
+# Blue Tuner Status), made once for the screen and for the /channel-information web page
+# (HdsWebControl/canal_info_web.py). Same sources (iServiceInformation of the current channel, frontendInfo, transponder
+# data from the channel list) and same formatting (hex and decimal, MHz, kS/s, percentages).
 #
-# Un rand e (eticheta, valoare, fel[, cifre]): fel TEXT, HEX, DEC, HEX_DEC, ca in ecran; randuriText() le scrie ca
-# ServiceInfoListEntry (eticheta cu doua puncte, valoarea formatata) si sare randurile fara valoare (None).
-# Ce ramane in ecran, pentru ca probele vechi il pazesc acolo: getReceiverConnectionInfo (legatura emulatorului cu
-# receptorul) si randul "Direct pe receptorul %s"; amandoua intra aici ca argumente.
+# A row is (label, value, type[, digits]): type TEXT, HEX, DEC, HEX_DEC, as in the screen; randuriText() writes
+# them as ServiceInfoListEntry (label with colon, formatted value) and skips rows without a value (None).
+# What remains in the screen, because old probes guard it there: getReceiverConnectionInfo (emulator connection with
+# the receiver) and the row "Direct on receiver %s"; both enter here as arguments.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: iServiceInformation, centrul de servicii, nimmanager si
-# convertorul transponderului se dau ca argumente.
+# The file imports nothing from enigma2 on load: iServiceInformation, service center, nimmanager, and
+# transponder converter are given as arguments.
 #
-# Toate textele aratate trec prin _() (EPG, 0.7.7, asistenta 058499: pe un receptor in slovaca valorile din Multiplex si
-# Stare tuner ramaneau in romana): si valorile, nu numai etichetele; sabloanele cu %s se traduc inainte de completare.
-# Raman netraduse numai cifrele, unitatile kS/s si %, prescurtarile tehnice (HDR, HDR10, HLG, PLP) si ce vine de la tuner,
-# din lista de canale sau de la om (numele, referinta, descrierea tunerului, traduse acolo unde se fac).
+# All displayed texts pass through _() (EPG, 0.7.7, 058499 assistance: on a Slovak receiver, values in Multiplex and Tuner
+# Status remained in Romanian): values too, not just labels; templates with %s are translated before completion. Only
+# digits, kS/s and % units, technical abbreviations (HDR, HDR10, HLG, PLP), and what comes from the tuner, channel list,
+# or user (names, reference, tuner description, translated where they are made) remain untranslated.
 
 TYPE_TEXT = 0
 TYPE_VALUE_HEX = 1
@@ -28,7 +28,7 @@ TYPE_VALUE_HEX_DEC = 3
 
 
 def randuriFlux(service, ref):
-	"""Aceleași măsurători IP ca în bare, pe ecranul canalului și în web."""
+	"""Same IP measurements as in bars, on the channel screen and in web."""
 	from types import SimpleNamespace
 	from Components.Converter import HdsCommon as C
 	r = C.Reader(SimpleNamespace(service=service, serviceref=ref), None)
@@ -49,7 +49,7 @@ def to_unsigned(x):
 
 
 def formateaza(b, valueType=TYPE_TEXT, param=4):
-	"""Valoarea unui rand, ca ServiceInfoListEntry: textul ramane, numerele dupa fel."""
+	"""The value of a row, as ServiceInfoListEntry: text remains, numbers according to type."""
 	if not isinstance(b, str):
 		if valueType == TYPE_VALUE_HEX:
 			b = ("0x%0" + str(param) + "x") % to_unsigned(b)
@@ -63,7 +63,7 @@ def formateaza(b, valueType=TYPE_TEXT, param=4):
 
 
 def randuriText(Labels):
-	"""[(eticheta cu doua puncte sau "", valoarea text)], ca ServiceInfo.fillList."""
+	"""[(label with colon or "", text value)], as ServiceInfo.fillList."""
 	rez = []
 	for item in Labels:
 		if item[1] is None:
@@ -74,7 +74,7 @@ def randuriText(Labels):
 
 
 def valoare(info, what):
-	"""ServiceInfo.getServiceInfoValue: -2 = text, -1 = N/A; fara info, ""."""
+	"""ServiceInfo.getServiceInfoValue: -2 = text, -1 = N/A; without info, ""."""
 	if info is None:
 		return ""
 	v = info.getInfo(what)
@@ -86,7 +86,7 @@ def valoare(info, what):
 
 
 def furnizor(info, I):
-	"""Furnizorul canalului, cu cel facut de scanare din transponder scris pentru om (Components/HdsFurnizori.py)."""
+	"""Channel provider, with the one made by scanning from the transponder written for humans (Components/HdsFurnizori.py)."""
 	v = valoare(info, I.sProvider)
 	try:
 		from Components.HdsFurnizori import aratat_in_informatii
@@ -96,7 +96,7 @@ def furnizor(info, I):
 
 
 def textHdr(info, I):
-	"""Gama imaginii din flux (evenimentul 17 al decodorului, sGamma): 0 SDR, 1 HDR, 2 HDR10, 3 HLG; "" cand nu se stie."""
+	"""Image range from the stream (decoder event 17, sGamma): 0 SDR, 1 HDR, 2 HDR10, 3 HLG; "" when unknown."""
 	s_gamma = getattr(I, "sGamma", None)
 	if info is None or s_gamma is None:
 		return ""
@@ -104,8 +104,8 @@ def textHdr(info, I):
 
 
 def reteaCanalului(refstr):
-	"""Ce se stie despre reteaua canalului din scanarile de dinainte (Components/HdsRetele.py): {"retea", "nid", "lcn"}
-	sau None (canal din afara retelelor citite, flux, modulul lipsa)."""
+	"""What is known about the channel network from previous scans (Components/HdsRetele.py): {"network", "nid", "lcn"}
+	or None (channel outside read networks, stream, missing module)."""
 	try:
 		from Components import HdsRetele
 	except ImportError:
@@ -117,8 +117,8 @@ def reteaCanalului(refstr):
 
 
 def randuriRetea(refstr, cuNumar=True):
-	"""Randurile retelei canalului: "Rețeaua: Cablu Targu Jiu (ID 53)" si, cand operatorul ii da un numar,
-	"Numărul operatorului: 23". Nimic pentru un canal fara retea stiuta."""
+	"""Channel network rows: "Network: Cablu Targu Jiu (ID 53)" and, when the operator gives it a number,
+	"Operator number: 23". Nothing for a channel without a known network."""
 	r = reteaCanalului(refstr)
 	if r is None:
 		return []
@@ -131,16 +131,14 @@ def randuriRetea(refstr, cuNumar=True):
 
 
 def numeSiReferinta(ref, ServiceReference):
-	"""(numele, referinta text) canalului de acum; fara canal, N/A."""
+	"""(name, text reference) of the current channel; without channel, N/A."""
 	if ref:
 		return ServiceReference(ref).getServiceName(), ref.toString()
 	return _("Not available"), _("Not available")
 
 
 def rezolutie(info, I, width, height):
-	"""„1920x1080”, ca pana acum; cu „Rezoluția întreagă în bara canalului” (config.usage.hds_rezolutie_intreaga, OPT1412A,
-	forum 531 #8859) si felul (i/p) si cadrele, ca in bara (Converter/HdsInfo._scan / _resolution): „1920x1080i 50”, deci
-	la fel pe ecranul Informatii canal si pe pagina web /channel-information. 720 si 2160 mereu p; altfel ce spune placa."""
+	"""Use the same optional scan type and frame rate as the info bar on TV and web."""
 	text = "%dx%d" % (width, height)
 	try:
 		from Components.config import config
@@ -152,14 +150,14 @@ def rezolutie(info, I, width, height):
 		from Components.Converter.HdsInfo import cadre_miimi
 		fps = cadre_miimi(info.getInfo(I.sFrameRate)) if hasattr(I, "sFrameRate") else 0
 		if scan == "i" and 0 < fps < 48000:
-			fps *= 2   # placa da cadre; la intretesut se scriu campurile: 1080i 50
+			fps *= 2   # board gives frames; for interlaced, fields are written: 1080i 50
 		return text + scan + ((" %d" % ((fps + 500) // 1000)) if fps > 0 else "")
 	except Exception:
 		return text
 
 
 def randuriServiciu(info, I, nume, refstr):
-	"""Rosu (Serviciu)."""
+	"""Red (Service)."""
 	aspect = valoare(info, I.sAspect)
 	if aspect in (1, 2, 5, 6, 9, 0xA, 0xD, 0xE):
 		aspect = _("4:3")
@@ -167,7 +165,7 @@ def randuriServiciu(info, I, nume, refstr):
 		aspect = _("16:9")
 	width = info and info.getInfo(I.sVideoWidth) or -1
 	height = info and info.getInfo(I.sVideoHeight) or -1
-	# reteaua din scanare si numarul operatorului, langa furnizor
+	# network from scan and operator number, next to provider
 	retea = tuple(randuriRetea(refstr))
 	if width != -1 and height != -1:
 		Labels = ((_("Name"), nume, TYPE_TEXT),
@@ -208,8 +206,8 @@ def randuriPid(info, I):
 
 
 def dateFrontend(feinfo, ref, info, centru, I):
-	"""Galben (Multiplex): datele tunerului. 1. cele vii ale redarii; 2. fara tuner_type, transponderul din lista de
-	canale (lamedb); 3. rezerva prin informatiile serviciului."""
+	"""Yellow (Multiplex): tuner data. 1. live playback ones; 2. without tuner_type, transponder from channel
+	list (lamedb); 3. fallback via service information."""
 	frontendData = None
 	if feinfo:
 		try:
@@ -236,7 +234,7 @@ def dateFrontend(feinfo, ref, info, centru, I):
 
 
 def _mhz(freq, satelit):
-	# unitatea din catalogul enigma2 ("MHz"; in rusa si ucraineana "МГц")
+	# unit from enigma2 catalog ("MHz"; in Russian and Ukrainian "МГц")
 	if satelit:
 		if freq > 1000000:
 			return "%d %s" % (freq // 1000, _("MHz"))
@@ -261,14 +259,14 @@ def _ksps(sr):
 
 
 def protocolFlux(refstr):
-	"""Tipul manifestului din calea URL, fara sa expuna adresa sau parametrii ei."""
+	"""Manifest type from URL path, without exposing its address or parameters."""
 	from urllib.parse import unquote, urlsplit
 	text = str(refstr or "")
 	if not text.lower().startswith(("http://", "https://")):
 		parti = text.split(":", 10)
 		if len(parti) < 11:
 			return None
-		# Referinta codifica separat URL-ul si titlul; ':' delimiteaza campul.
+		# Reference encodes URL and title separately; ':' delimits the field.
 		text = unquote(parti[10].split(":", 1)[0])
 	try:
 		url = urlsplit(text)
@@ -276,7 +274,7 @@ def protocolFlux(refstr):
 		return None
 	if url.scheme.lower() not in ("http", "https"):
 		return None
-	# Decodam numai calea URI, dupa separarea autoritatii, query-ului si fragmentului.
+	# We decode only the URI path, after separating authority, query, and fragment.
 	cale = unquote(url.path).lower()
 	if cale.endswith(".mpd"):
 		return _("MPEG-DASH")
@@ -286,7 +284,7 @@ def protocolFlux(refstr):
 
 
 def randuriTransponder(frontendDataOrg, refstr, rec_info, ConvertToHumanReadable):
-	"""Randurile multiplexului (si ale ecranului deschis cu o referinta, din lista de canale)."""
+	"""Multiplex rows (and of the screen opened with a reference, from the channel list)."""
 	Labels = []
 	if not frontendDataOrg or not frontendDataOrg.get("tuner_type"):
 		protocol = protocolFlux(refstr)
@@ -304,7 +302,7 @@ def randuriTransponder(frontendDataOrg, refstr, rec_info, ConvertToHumanReadable
 	tp = ConvertToHumanReadable(frontendDataOrg)
 	ttype = frontendDataOrg.get("tuner_type", "")
 
-	# tunerul folosit
+	# tuner used
 	tuner_num = frontendDataOrg.get("tuner_number")
 	if tuner_num is None:
 		if ttype == "DVB-S":
@@ -312,7 +310,7 @@ def randuriTransponder(frontendDataOrg, refstr, rec_info, ConvertToHumanReadable
 		elif ttype in ("DVB-C", "DVB-T"):
 			tuner_num = 1
 		else:
-			# fara tuner_number si cu alt ttype, chr(65 + None) ar cadea: tunerul 0
+			# without tuner_number and with another ttype, chr(65 + None) would fail: tuner 0
 			tuner_num = 0
 
 	if rec_info["is_pc_emu"]:
@@ -349,7 +347,7 @@ def randuriTransponder(frontendDataOrg, refstr, rec_info, ConvertToHumanReadable
 		Labels.append((_("FEC"), tp.get("fec_inner", _("Not available")), TYPE_TEXT))
 		Labels.append((_("Inversiune"), tp.get("inversion", _("Auto")), TYPE_TEXT))
 	elif ttype == "DVB-T":
-		# sistemul si PLP-ul spuse de tuner (Tools/Transponder.py: "DVB-T" sau "DVB-T2")
+		# system and PLP stated by tuner (Tools/Transponder.py: "DVB-T" or "DVB-T2")
 		sistem = tp.get("system", "DVB-T")
 		Labels.append((_("Tip transmisie"), _("Terestru digital (%s)") % sistem, TYPE_TEXT))
 		Labels.extend(randuriRetea(refstr, cuNumar=False))
@@ -364,7 +362,7 @@ def randuriTransponder(frontendDataOrg, refstr, rec_info, ConvertToHumanReadable
 		Labels.append((_("Code rate LP"), tp.get("code_rate_lp", _("Not available")), TYPE_TEXT))
 		Labels.append((_("Inversiune"), tp.get("inversion", _("Auto")), TYPE_TEXT))
 	elif ttype == "ATSC":
-		# ATS0312A: tunerele ATSC pe USB (Tools/Transponder.py: modulatia, sistemul si canalul RF)
+		# ATS0312A: USB ATSC tuners (Tools/Transponder.py: modulation, system, and RF channel)
 		Labels.append((_("Tip transmisie"), "ATSC (%s)" % tp.get("system", "ATSC"), TYPE_TEXT))
 		Labels.extend(randuriRetea(refstr, cuNumar=False))
 		Labels.append((_("Frecvență"), _mhz(tp.get("frequency", 0), False), TYPE_TEXT))
@@ -372,9 +370,9 @@ def randuriTransponder(frontendDataOrg, refstr, rec_info, ConvertToHumanReadable
 			Labels.append((_("Canal RF"), tp.get("channel"), TYPE_TEXT))
 		Labels.append((_("Modulație"), tp.get("modulation", _("Not available")), TYPE_TEXT))
 		Labels.append((_("Inversiune"), tp.get("inversion", _("Auto")), TYPE_TEXT))
-	# LAN0112A (Lanus, 01.12.2026: 'In questa pagina puoi fare visualizzare Referente 1_19_0_820000_0...'): referinta
-	# serviciului si la canalele din satelit, cablu si terestru, ca la canalele de internet de mai sus; pe receptor si in web.
-	# Primul rand: pagina are mai multe randuri decat incap (la DVB-S2 12), iar la coada ar fi cerut derularea.
+	# LAN0112A (Lanus, 01.12.2026: 'In questa pagina puoi fare visualizzare Referente 1_19_0_820000_0...'): service
+	# reference also for satellite, cable, and terrestrial channels, as for the internet channels above; on receiver and in web.
+	# First row: the page has more rows than fit (at DVB-S2 12), and at the end it would have requested scrolling.
 	if refstr:
 		Labels.insert(0, (_("Referință serviciu"), refstr, TYPE_TEXT))
 	return Labels
@@ -384,11 +382,19 @@ def _procent(brut):
 	return "%d %%" % (brut * 100 // 65536)
 
 
+def _referintaRedata(service, ref_text):
+	"""Navigation may retain the requested DVB channel while the player uses a relay URL."""
+	if service is not None:
+		try:
+			from enigma import iServiceInformation
+			return service.info().getInfoString(iServiceInformation.sServiceref) or ref_text
+		except Exception:
+			pass
+	return ref_text
+
+
 def diagnosticTuner(feinfo, ref=None, nav=None):
-	"""Un esantion local, fara cache: LOCK confirma numai sincronizarea RF, nu PMT sau imaginea.
-	Identitatea se verifica de o parte si de alta a statisticilor native, citite o singura data.
-	NavigationInstance deja incarcat permite si ecranului deschis inainte de zap sa citeasca serviciul curent.
-	"""
+	"""Read RF status once between identity checks. Lock does not imply decoded video."""
 	if nav is None:
 		import sys
 		nav = getattr(sys.modules.get("NavigationInstance"), "instance", None)
@@ -405,14 +411,29 @@ def diagnosticTuner(feinfo, ref=None, nav=None):
 
 	schimbat = False
 	ref_text = referinta(ref)
+	service = None
 	if nav is not None:
 		try:
 			curenta = nav.getCurrentlyPlayingServiceReference()
 			schimbat = referinta(curenta) != ref_text
 			service = nav.getCurrentService()
-			feinfo = service.frontendInfo() if service is not None else None
 		except Exception:
 			feinfo, schimbat = None, True
+	redat = _referintaRedata(service, ref_text)
+	sursa = rec = None
+	if "//127.0.0.1" in redat or "//localhost" in redat.lower():
+		from Hds.DabT2 import server8001
+		sursa = server8001.ref_releu(redat)
+	if sursa:
+		# The outer namespace is offset by one. Only the URL contains the original DVB key.
+		schimbat = schimbat or not server8001.aceeasi_sursa_releu(ref_text, sursa)
+		rec = None if schimbat else server8001.inregistrare_releu(sursa)
+	if sursa or nav is not None:
+		furnizor = rec if sursa else service
+		try:
+			feinfo = furnizor.frontendInfo() if furnizor is not None else None
+		except Exception:
+			feinfo = None
 	prima = date(lambda: feinfo.getFrontendData()) if feinfo is not None else {}
 	status = date(lambda: feinfo.getFrontendStatus()) if feinfo is not None else {}
 	ultima = date(lambda: feinfo.getFrontendData()) if feinfo is not None else {}
@@ -423,7 +444,12 @@ def diagnosticTuner(feinfo, ref=None, nav=None):
 			schimbat = schimbat or referinta(nav.getCurrentlyPlayingServiceReference()) != ref_text
 		except Exception:
 			schimbat = True
-	# Slotul este metadatum nativ, nu un parametru din lista de canale.
+	if sursa:
+		schimbat = (schimbat or server8001.inregistrare_releu(sursa) is not rec
+			or _referintaRedata(service, ref_text) != redat)
+		if schimbat:
+			prima, status = {}, {}
+	# Only native metadata identifies a slot.
 	slot = prima.get("tuner_number")
 	are_identitate = isinstance(slot, int) and not isinstance(slot, bool) and slot >= 0
 	stare = status.get("tuner_state")
@@ -434,7 +460,7 @@ def diagnosticTuner(feinfo, ref=None, nav=None):
 		protocolFlux(ref_text) is not None or not ref_text.startswith("1:"))
 	if schimbat:
 		text = _("Serviciul sau tunerul s-a schimbat în timpul citirii")
-	elif fara_tuner:
+	elif fara_tuner and not sursa:
 		text = _("Fără tuner DVB pentru serviciul curent")
 	else:
 		text = {
@@ -444,12 +470,12 @@ def diagnosticTuner(feinfo, ref=None, nav=None):
 			"LOSTLOCK": _("Semnal pierdut"),
 			"IDLE": _("Inactiv / În așteptare semnal"),
 		}.get(stare, _("Date tuner insuficiente"))
-	return {"status": status, "date": prima, "confirmat": confirmat, "stare": text,
+	return {"status": status, "date": prima, "confirmat": confirmat, "stare": text, "releu": bool(sursa),
 		"lock_brut": lock if lock_valid else None, "schimbat": schimbat}
 
 
 def masuratoareTuner(diagnostic, text):
-	"""Pastreaza valoarea bruta; eticheta precizeaza ca nu confirma receptia curenta."""
+	"""Keeps raw value; label specifies it does not confirm current reception."""
 	return text if diagnostic["confirmat"] else _("%s (neconfirmat)") % text
 
 
@@ -475,21 +501,26 @@ def randuriDiagnosticTuner(diagnostic, cu_db=False):
 
 
 def randuriTuner(rec_info, feinfo, ref, centru, I, nimmanager, mod_receptie, diagnostic=None):
-	"""Albastru (Stare tuner). `mod_receptie` = randul "Direct pe receptorul %s" deja facut de apelant (pe receptor)."""
+	"""Blue (Tuner status). `mod_receptie` = "Direct on receiver %s" row already made by caller (on receiver)."""
 	Labels = []
 	if diagnostic is None:
 		diagnostic = diagnosticTuner(feinfo, ref)
+	tuner_releu = None
+	if diagnostic.get("releu"):
+		slot = diagnostic["date"].get("tuner_number")
+		tuner_releu = (_("Tuner %s de pe receptor") % chr(65 + slot)
+			if type(slot) is int and 0 <= slot < 26 else _("Not available"))
 	if rec_info["is_pc_emu"]:
 		if rec_info["is_connected"]:
 			Labels.append((_("Conexiune tunere"), _("Conectat prin rețea la receptor (DVB-TR)"), TYPE_TEXT))
-			# protocolul HdsTunerRetea nu trimite numele modelului, doar adresa si portul
+			# HdsTunerRetea protocol does not send model name, only address and port
 			Labels.append((_("Receptor fizic"), _("Receptor conectat prin rețea (%s)") % rec_info["receiver_target"], TYPE_TEXT))
 			Labels.append((_("Tunere preluate"), ", ".join(rec_info["connected_tuners"]), TYPE_TEXT))
 
-			# tunerul canalului de acum
+			# current channel's tuner
 			frontendData = diagnostic["date"]
 			tuner_num = frontendData.get("tuner_number") if frontendData else None
-			if tuner_num is None and ref:
+			if tuner_releu is None and tuner_num is None and ref:
 				info = centru.info(ref)
 				tp = info and info.getInfoObject(ref, I.sTransponderData)
 				if tp:
@@ -498,7 +529,9 @@ def randuriTuner(rec_info, feinfo, ref, centru, I, nimmanager, mod_receptie, dia
 						tuner_num = 0
 					elif ttype in ("DVB-C", "DVB-T"):
 						tuner_num = 1
-			if tuner_num == 0:
+			if tuner_releu is not None:
+				canal_tuner = tuner_releu
+			elif tuner_num == 0:
 				canal_tuner = _("Tuner A Satelit DVB-S2X (Slot 0 pe receptor)")
 			elif tuner_num == 1:
 				canal_tuner = _("Tuner B Cablu DVB-C (Slot 1 pe receptor)")
@@ -512,14 +545,14 @@ def randuriTuner(rec_info, feinfo, ref, centru, I, nimmanager, mod_receptie, dia
 
 			Labels.extend(randuriDiagnosticTuner(diagnostic, cu_db=True))
 		else:
-			# emulator neconectat la receptor: pasii de conectare
+			# emulator not connected to receiver: connection steps
 			Labels.append((_("Stare conexiune"), _("Receptor neconectat (Niciun tuner activ)"), TYPE_TEXT))
 			Labels.append((_("Mod emulator"), _("Rulare autonomă pe PC (fără preluare tunere)"), TYPE_TEXT))
 			Labels.append(("", "-" * 96, TYPE_TEXT))
 			Labels.append((_("Cum conectezi"), _("Urmează pașii de mai jos pentru a prelua tunerele receptorului:"), TYPE_TEXT))
 			Labels.append((_("Pasul 1 (Găsire)"), _("În fereastra Receptoare din rețea din bara emulatorului, apasă Caută în rețea"), TYPE_TEXT))
 			Labels.append(("", "  " + _("(sau apasă Adaugă după IP și introdu adresa receptorului, de ex: 192.168.1.10)"), TYPE_TEXT))
-			# numele receptorului: din regulile modelului cand exista, altfel cel al receptorului de azi
+			# receiver name: from model rules when existing, otherwise today's receiver name
 			try:
 				from Components.About import about
 				nume_receptor = about.valoareDinReguli("machinebuild") or "viper4kv20"
@@ -531,9 +564,11 @@ def randuriTuner(rec_info, feinfo, ref, centru, I, nimmanager, mod_receptie, dia
 			Labels.append((_("Pasul 5 (Tunere)"), _("Apasă Alege tunerele și bifează: Tuner A (Satelit DVB-S2X) și/sau Tuner B (Cablu DVB-C)"), TYPE_TEXT))
 			Labels.append((_("Pasul 6 (Pornire)"), _("Apasă Folosește în emulator. Tunerele receptorului vor fi conectate instantaneu prin rețea."), TYPE_TEXT))
 	else:
-		# direct pe receptor: numele receptorului (about.getReceiverName, dat de apelant) si descrierile reale ale
-		# tunerelor, raportate de driver (nimmanager.getNimDescription)
+		# direct on receiver: receiver name (about.getReceiverName, given by caller) and real tuner descriptions,
+		# reported by driver (nimmanager.getNimDescription)
 		Labels.append((_("Mod recepție"), mod_receptie, TYPE_TEXT))
+		if tuner_releu is not None:
+			Labels.append((_("Tuner canal curent"), tuner_releu, TYPE_TEXT))
 		nume_sloturi = [_("Tuner A"), _("Tuner B"), _("Tuner C"), _("Tuner D")]
 		for idx in range(min(nimmanager.getSlotCount(), len(nume_sloturi))):
 			try:

@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from enigma import iPlayableService, iRdsDecoder
 from Screens.Screen import Screen
 from Components.ActionMap import NumberActionMap
@@ -26,7 +26,7 @@ class RdsInfoDisplay(Screen):
 		self["RadioText"] = Label()
 		self["RtpText"] = Label()
 		self["RassLogo"] = Pixmap()
-		# API1 (0.8.0): poza postului DAB din temele altor imagini (MaxyPro: 6 receptoare); ascunsa, imaginea DAB o arata in alt loc
+		# API1 (0.8.0): DAB station image from other image themes (MaxyPro: 6 receivers); hidden, the DAB image shows it elsewhere
 		self["DabImage"] = Pixmap()
 
 		self.onLayoutFinish.append(self.hideWidgets)
@@ -37,8 +37,8 @@ class RdsInfoDisplay(Screen):
 		for x in (self["RadioText"],self["RtpText"],self["RassLogo"],self["DabImage"]):
 			x.hide()
 
-	# textele trec prin Components/HdsRdsText.py: decodate in setul lor de caractere (EBU Latin, ISO-8859, UTF-8) si
-	# aratate numai daca sunt text valid
+	# texts pass through Components/HdsRdsText.py: decoded in their character set (EBU Latin, ISO-8859, UTF-8) and
+	# shown only if they are valid text
 	def RadioTextChanged(self):
 		service = self.session.nav.getCurrentService()
 		decoder = service and service.rdsDecoder()

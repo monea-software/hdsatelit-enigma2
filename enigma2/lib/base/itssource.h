@@ -5,7 +5,12 @@
 
 class iTsSource: public iObject
 {
+	bool m_timeshift_recording = false;
 public:
+	/* Set before playback starts, only for the buffer recorded by this service. */
+	void setTimeshiftRecording() { m_timeshift_recording = true; }
+	bool isTimeshiftRecording() const { return m_timeshift_recording; }
+
 	 /* NOTE: should only be used to get current position or filelength */
 	virtual off_t lseek(off_t offset, int whence)=0;
 	

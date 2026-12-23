@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from os import path as os_path, listdir
 from re import compile as re_compile, search as re_search
 from socket import *
@@ -95,9 +95,9 @@ class Network:
 
 	def onRemoteRootFS(self):
 		if self.remoteRootFS == None:
-			# HDSatelit: fara /proc/mounts (/proc demontat la oprire, pornire din alt multiboot) raspunsul e "nu", fara
-			# sa opreasca interfata (raportul 858016, Vu+ Uno4K SE 0.7.3: FileNotFoundError aici); se reincearca la
-			# urmatorul apel, nu se tine minte
+			# HDSatelit: without /proc/mounts (/proc unmounted at shutdown, boot from another multiboot) the answer is "no",
+			# without stopping the interface (report 858016, Vu+ Uno4K SE 0.7.3: FileNotFoundError here); it retries
+			# at the next call, not remembered.
 			try:
 				with open('/proc/mounts', 'r', encoding="utf-8", errors="surrogateescape") as fp:
 					mounts = fp.readlines()
@@ -301,7 +301,7 @@ class Network:
 		servere = [tuple(n) for n in self.nameservers]
 		with self._dnsLock():
 			from Components.HdsRetea import scrieResolv, citesteDnsSalvat
-			# Salvarea placii nu fixeaza DNS-ul DHCP al vechiului router.
+			# Saving the board does not fix the old router's DHCP DNS.
 			scrieResolv(servere if inregistreaza else citesteDnsSalvat())
 
 	def loadNetworkConfig(self,iface,callback = None):
@@ -373,8 +373,8 @@ class Network:
 
 	def _citesteNameserverConfig(self):
 		resolv = None
-		# PRM1 (26.11.2026): serverele puse de om in "Nameserver settings" (/etc/enigma2/nameserversdns.conf) trec inaintea
-		# celor scrise de udhcpc la pornire, ca sa nu se piarda la repornire pe DHCP
+		# PRM1 (26.11.2026): servers set by the user in "Nameserver settings" (/etc/enigma2/nameserversdns.conf) take precedence
+		# over those written by udhcpc at startup, so they are not lost on DHCP reboot.
 		try:
 			from Components.HdsRetea import aplicaDnsSalvat
 			if aplicaDnsSalvat():
@@ -678,6 +678,13 @@ class Network:
 	def restartNetworkFinished(self,extra_args):
 		( callback ) = extra_args
 		ipv6AfterNetwork()
+		# HDSatelit (HSP1512A): ifup gave the WiFi card back to the home network; the receiver's own WiFi network
+		# (Components/HdsReteaWifiReceptor.py) starts again if the user left it on
+		try:
+			from Components import HdsReteaWifiReceptor
+			HdsReteaWifiReceptor.dupaRepornireaRetelei()
+		except Exception as e:
+			print("[Network.py] receiver WiFi network after restart: %s" % e)
 		if callback is not None:
 			callback(True)
 

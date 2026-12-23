@@ -2,10 +2,10 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsDabUsb.py: intrarea „Radio DAB+ prin USB” din Scanare. Cu pluginul DabTerestru instalat se deschide direct ecranul lui. Fara el se
-# deschide ecranul de aici: starea stickului si, cu un singur OK, pregatirea (descarca si instaleaza programul de receptie). La sfarsitul
-# instalarii ecranul se inlocuieste singur cu al pluginului, fara repornire.
-# Tot lucrul e in Components/HdsDabUsb.py, acelasi cu al paginii web /dab-terrestrial; aici se arata numai starea, de doua ori pe secunda.
+# HdsDabUsb.py: "DAB+ Radio via USB" entry from Scan. With the DabTerestru plugin installed, its screen opens directly. Without it, the
+# screen here opens: stick status and, with a single OK, preparation (downloads and installs the reception program). At the end of
+# installation, the screen replaces itself with the plugin's one, without
+# rebooting. All work is in Components/HdsDabUsb.py, the same as the web page /dab-terrestrial; here only the status is shown, twice per second.
 from enigma import eTimer
 
 from Components import HdsDabUsb as D
@@ -48,7 +48,7 @@ def _nume_font(nume):
 
 
 def _ecranPlugin():
-	"""Clasa ecranului pluginului, sau None cand pluginul lipseste ori nu se incarca."""
+	"""Plugin screen class, or None when the plugin is missing or does not load."""
 	if not D.plugin_instalat():
 		return None
 	try:
@@ -60,7 +60,7 @@ def _ecranPlugin():
 
 
 def HdsDabUsb(session, *argumente, cauta=False):
-	"""Ce deschide meniul: ecranul pluginului, daca e, altfel pregatirea."""
+	"""What the menu opens: plugin screen, if present, otherwise preparation."""
 	ecran = _ecranPlugin()
 	if ecran is not None:
 		return ecran(session, cauta=cauta) if getattr(ecran, "HDS_CONTINUA", False) else ecran(session)

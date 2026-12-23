@@ -2,28 +2,28 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsCapturi.py: capturile de ecran ale receptorului (tasta de captura, galeria, forumul receptorului, pagina web).
+# HdsCapturi.py: receiver screenshots (capture key, gallery, receiver forum, web page).
 #
-# Locurile:
-# - "stick": o partitie montata de pe o stocare externa (stick, cititor de carduri sau disc USB), scrisa si locala:
-#   nu in RAM, nu din retea, nu pe memoria interna (discul radacinii). Stick-ul are intaietate fata de un disc. Capturile
-#   stau in <punct>/hds-capturi/;
-# - "memorie": memoria receptorului, DOSAR_MEMORIE, cu o limita mica (MEMORIE_MAX_CAPTURI si MEMORIE_MAX_OCTETI; cele
-#   mai vechi se sterg) si fara scriere cand ar ramane sub LIBER_MINIM octeti liberi.
-# Numele: captura-AAAA-LL-ZZ-HHMMSS.jpg (ora locala; doua capturi in aceeasi secunda primesc -2, -3...). Pozele urcate
-# din web pot fi si PNG: captura-...png. Numai numele de felul acesta se citesc, se dau si se sterg (lista alba).
+# Locations:
+# - "stick": a partition mounted from external storage (stick, card reader, or USB disk), written and local:
+#   not in RAM, not from network, not on internal memory (root disk). The stick has priority over a disk. Captures
+#   stay in <point>/hds-capturi/;
+# - "memory": receiver memory, DOSAR_MEMORIE, with a small limit (MEMORIE_MAX_CAPTURI and MEMORIE_MAX_OCTETI; the oldest
+#   are deleted) and no writing when it would remain below LIBER_MINIM free bytes. Name:
+# captura-AAAA-LL-ZZ-HHMMSS.jpg (local time; two captures in the same second receive -2, -3...). Pictures uploaded from
+# the web can also be PNG: capture-...png. Only names of this type are read, shared, and deleted (whitelist).
 #
-# Captura (fa): grab, JPEG, toata rezolutia. Imaginea canalului intra numai cand decodorul e gata, dupa paza capturilor
-# din interfata web (Plugins/Extensions/HdsWebControl/captura_sigura.py); altfel, sau fara paza, numai meniurile
-# (grab -o). Nimic in standby. fa() asteapta grab-ul (cel mult TIMP_GRAB_S, apoi procesul e oprit): se cheama pe un
-# fir; LucrareCaptura (faPeFir) e firul gata facut.
+# Capture (fa): grab, JPEG, full resolution. The channel image enters only when the decoder is ready, after guarding captures from
+# the web interface (Plugins/Extensions/HdsWebControl/captura_sigura.py); otherwise, or without guarding, only menus (grab
+# -o). Nothing in standby. fa() waits for the grab (at most TIMP_GRAB_S, then the process is stopped): it is called on a thread;
+# LucrareCaptura (faPeFir) is the ready-made thread.
 #
-# Tasta de captura (porneste, din mytest.py): legare globala a tastelor, ca tasta HELP (Components/HdsAjutor.py):
-# KEY_CONTEXT_MENU (a treia tasta cu desen de ecran de pe telecomanda Viper) si KEY_SYSRQ (Print Screen pe o tastatura
-# USB), oriunde in afara de standby. Dupa captura, un mesaj mic sus in dreapta (Screens/HdsForumReceptor.py,
-# HdsCapturaSalvata), care nu ia tastele; mesajul de dinainte se ascunde inainte de captura, ca sa nu intre in ea.
+# Capture key (starts, from mytest.py): global key binding, like the HELP key (Components/HdsAjutor.py): KEY_CONTEXT_MENU
+# (the third key with a screen icon on the Viper remote control) and KEY_SYSRQ (Print Screen on a USB keyboard), anywhere
+# except standby. After capture, a small message at the top right (Screens/HdsForumReceptor.py, HdsCapturaSalvata),
+# which does not intercept keys; the previous message is hidden before the capture so it does not appear in it.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc direct (_proba schimba sursele).
+# The file does not import anything from enigma2 on load: PC tests use it directly (_test changes sources).
 
 import os
 import re
@@ -38,9 +38,9 @@ DOSAR_MEMORIE = "/home/root/hds-capturi"
 MEMORIE_MAX_CAPTURI = 15
 MEMORIE_MAX_OCTETI = 20 * 1024 * 1024
 LIBER_MINIM = 50 * 1024 * 1024
-# loc liber cerut pe stick peste marimea capturii
+# Free space required on stick above capture size.
 LIBER_STICK = 1024 * 1024
-# o poza adaugata din web: cat primeste forumul pe o poza (25 de bucati de 160 KB)
+# A picture added from web: how much the forum receives per picture (25 pieces of 160 KB).
 ADAUGA_MAX = 25 * 160 * 1024
 CALITATE_JPEG = 85
 TIMP_GRAB_S = 10
@@ -51,28 +51,28 @@ PAUZA_RELUARE_VIDEO_S = 0.12
 STICK = "stick"
 MEMORIE = "memorie"
 
-# locurile in care se monteaza stocarea externa (numele stabile si montarile udev)
+# Locations where external storage is mounted (stable names and udev mounts).
 PREFIXE = ("/media/", "/run/media/", "/mnt/")
-# dispozitivele de stocare locala (fara retea: sursa unei partajari nu incepe cu /dev/)
+# Local storage devices (no network: share source does not start with /dev/).
 _DISPOZITIV = re.compile(r"\A/dev/(sd[a-z]+|mmcblk[0-9]+|nvme[0-9]+n[0-9]+|hd[a-z]+|vd[a-z]+)p?[0-9]*\Z")
 _NUME = re.compile(r"\Acaptura-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}(?:-[0-9]{1,3})?\.(?:jpg|png)\Z")
 _JPEG = b"\xff\xd8\xff"
 _PNG = b"\x89PNG\r\n\x1a\n"
 
-# sursele citite, schimbate de probele de pe PC: montarile, /sys/block, /proc/cmdline, statvfs, realpath, dispozitivul
-# radacinii, starea de standby si comanda de captura
+# Sources read, changed by PC tests: mounts, /sys/block, /proc/cmdline, statvfs, realpath, root
+# device, standby state, and capture command.
 _proba = {}
 
 _lacat = threading.RLock()
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la afisare."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon display."""
 	return text
 
 
 def _t(text):
-	"""Traducerea enigma2, sau textul insusi (probele de pe PC)."""
+	"""Translation enigma2, or the text itself (PC tests)."""
 	if not text:
 		return text or ""
 	try:
@@ -91,7 +91,7 @@ def _stocare():
 	return HdsStocare
 
 
-# ------------------------------------------------------------------ locurile
+# ------------------------------------------------------------------ locations
 
 def _montari():
 	m = _proba.get("montari")
@@ -101,13 +101,13 @@ def _montari():
 
 
 def _discul(dispozitiv):
-	"""/dev/sda1 -> sda, /dev/mmcblk1p1 -> mmcblk1; "" pentru altceva."""
+	"""/dev/sda1 -> sda, /dev/mmcblk1p1 -> mmcblk1; "" for anything else."""
 	m = _DISPOZITIV.match(dispozitiv or "")
 	return m.group(1) if m else ""
 
 
 def discRadacina(montari=None):
-	"""Discul memoriei interne (al radacinii '/'): din montari, apoi din root= din /proc/cmdline; "" daca nu se stie."""
+	"""Internal memory disk (of root '/'): from mounts, then from root= in /proc/cmdline; "" if unknown."""
 	disc = ""
 	for punct, _fel, disp in (montari if montari is not None else _montari()):
 		if punct == "/":
@@ -154,8 +154,8 @@ def _radacinaAltaImagine(punct):
 
 
 def _stick():
-	"""(punct, amovibil) pentru stocarea externa folosita acum, sau None. Stick-ul (removable = 1) are intaietate;
-	la egalitate, primul montat sub /media/. Radacina altei imagini (loc de multiboot pe stick) nu se ia."""
+	"""(point, removable) for the external storage currently used, or None. Stick (removable = 1) has priority; in case of
+	a tie, the first one mounted under /media/. Root of another image (multiboot location on stick) is not taken."""
 	montari = _montari()
 	radacina = discRadacina(montari) or "mmcblk0"
 	S = _stocare()
@@ -196,7 +196,7 @@ def _dosarAles():
 
 
 def _locAles(dosar):
-	"""Pastreaza alegerea si cand discul lipseste, fara a scrie in locul lui pe flash."""
+	"""Keeps the choice even when the disk is missing, without writing to the flash in its place."""
 	rez = {"cheie": STICK, "nume": _t("Screenshot folder"), "dosar": dosar,
 		"disponibil": False, "amovibil": False, "personalizat": True}
 	if not dosar or not os.path.isabs(dosar) or "\x00" in dosar:
@@ -219,7 +219,7 @@ def _locAles(dosar):
 
 
 def locuri():
-	"""[{cheie, nume, dosar, disponibil}]: intai stick-ul (sau discul USB), apoi memoria receptorului."""
+	"""[{key, name, folder, available}]: first stick (or USB disk), then receiver memory."""
 	dosar = _dosarAles()
 	s = _stick() if dosar is None else None
 	if dosar is not None:
@@ -250,7 +250,7 @@ def _loc(cheie, lista_locuri=None):
 
 
 def locImplicit(lista_locuri=None):
-	"""Unde merge o captura noua: pe stick cand e, altfel in memoria receptorului."""
+	"""Where a new capture goes: on stick when present, otherwise in receiver memory."""
 	lista_locuri = lista_locuri if lista_locuri is not None else locuri()
 	s = _loc(STICK, lista_locuri)
 	if s and s.get("personalizat"):
@@ -258,14 +258,14 @@ def locImplicit(lista_locuri=None):
 	return s if s and s["disponibil"] else _loc(MEMORIE, lista_locuri)
 
 
-# ------------------------------------------------------------------ lista, calea, stergerea
+# ------------------------------------------------------------------ list, path, deletion
 
 def numeValid(nume):
 	return isinstance(nume, str) and bool(_NUME.match(nume))
 
 
 def _fisiere(dosar):
-	"""[(nume, cale, cand, marime)] ale capturilor din dosar (numai fisiere obisnuite cu nume din lista alba)."""
+	"""[(name, path, when, size)] of captures in the folder (only regular files with names from the whitelist)."""
 	rez = []
 	try:
 		nume = os.listdir(dosar)
@@ -286,7 +286,7 @@ def _fisiere(dosar):
 
 
 def lista(cheie=None):
-	"""[{nume, cale, loc, cand (secunde UNIX), marime}] din locul `cheie` (sau din amandoua), cele mai noi primele."""
+	"""[{name, path, location, when (UNIX seconds), size}] from `cheie` location (or from both), newest first."""
 	rez = []
 	for l in locuri():
 		if (cheie is not None and l["cheie"] != cheie) or not l["disponibil"] or not l["dosar"]:
@@ -298,8 +298,8 @@ def lista(cheie=None):
 
 
 def cale(nume, loc):
-	"""Calea sigura a capturii `nume` din locul `loc`, sau None (nume din afara listei albe, loc lipsa, fisier lipsa
-	sau care nu e fisier obisnuit)."""
+	"""Safe path of capture `nume` from `loc` location, or None (name outside whitelist, missing location, missing
+	file or not a regular file)."""
 	if not numeValid(nume):
 		return None
 	l = _loc(loc)
@@ -315,7 +315,7 @@ def cale(nume, loc):
 
 
 def sterge(nume, loc):
-	"""-> (reusit, mesaj)."""
+	"""-> (success, message)."""
 	c = cale(nume, loc)
 	if c is None:
 		return False, _t("Captura nu mai există.")
@@ -328,7 +328,7 @@ def sterge(nume, loc):
 	return True, ""
 
 
-# ------------------------------------------------------------------ scrierea
+# ------------------------------------------------------------------ writing
 
 def _liber(dosar):
 	f = _proba.get("liber")
@@ -351,7 +351,7 @@ def _numeNou(dosar, extensie, acum=None):
 
 
 def _scrie(cale_fisier, octeti):
-	"""Fisier .nou langa cel final, fsync, os.replace (o cadere nu lasa o captura pe jumatate)."""
+	""".nou file next to the final one, fsync, os.replace (a crash does not leave a half-finished capture)."""
 	nou = cale_fisier + ".nou"
 	try:
 		with open(nou, "wb") as f:
@@ -368,7 +368,7 @@ def _scrie(cale_fisier, octeti):
 
 
 def limiteazaMemoria(dosar=None):
-	"""In memoria receptorului: cel mult MEMORIE_MAX_CAPTURI si MEMORIE_MAX_OCTETI; cele mai vechi se sterg."""
+	"""In receiver memory: at most MEMORIE_MAX_CAPTURI and MEMORIE_MAX_OCTETI; oldest are deleted."""
 	dosar = dosar or _proba.get("memorie", DOSAR_MEMORIE)
 	with _lacat:
 		f = sorted(_fisiere(dosar), key=lambda x: (x[2], x[0]))
@@ -383,7 +383,7 @@ def limiteazaMemoria(dosar=None):
 
 
 def _salveaza(octeti, extensie, l, acum=None, valida=None):
-	"""Scrie poza in locul `l` -> (reusit, cale_sau_mesaj)."""
+	"""Write picture to `l` location -> (success, cale_sau_mesaj)."""
 	dosar = l["dosar"]
 	with _lacat:
 		try:
@@ -421,7 +421,7 @@ def inStandby():
 
 
 def _paza():
-	"""Paza decodorului (captura_sigura), sau None (atunci numai meniurile, fara imaginea canalului)."""
+	"""Decoder guard (captura_sigura), or None (then only menus, without channel image)."""
 	try:
 		from Plugins.Extensions.HdsWebControl import captura_sigura
 		return captura_sigura
@@ -430,14 +430,14 @@ def _paza():
 
 
 def motivRefuzCaptura():
-	"""Captura nu se mai refuza pentru ecranele cu secrete (arata ce e pe televizor).
-	Ramane functia, ca apelantii (tasta de captura, pagina forumului) sa mearga neschimbati."""
+	"""Capture is no longer refused for screens with secrets (shows what is
+	on TV). Function remains, so callers (capture key, forum page) work unchanged."""
 	return ""
 
 
 def imagineaCanalului():
-	"""True cand captura poate lua si imaginea canalului (decodorul e gata, nu in standby); altfel numai meniurile.
-	Pe firul enigma2 (citeste starea receptorului)."""
+	"""True when capture can also take the channel image (decoder is ready, not in standby); otherwise only menus.
+	On the enigma2 thread (reads receiver state)."""
 	f = _proba.get("imagine")
 	if f is not None:
 		return bool(f())
@@ -450,8 +450,8 @@ def imagineaCanalului():
 		_jurnal("paza capturii: %s" % e)
 		return False
 	if ce != "da":
-		# CPT1: o captura fara imaginea canalului (numai meniurile, -o) iese neagra cand pe ecran nu e niciun meniu:
-		# motivul ramane in jurnal
+		# CPT1: a capture without channel image (only menus, -o) comes out black when no menu is on screen: the
+		# reason remains in the log.
 		_jurnal("captura fara imaginea canalului (numai meniurile): %s %s" % (ce, motiv))
 	return ce == "da"
 
@@ -461,8 +461,8 @@ def _comandaGrab(cu_imagine):
 
 
 def _ruleaza(comanda):
-	"""(cod, octeti) ai lui grab; (None, b"") cand lipseste sau nu termina in TIMP_GRAB_S. Dupa kill() asteptarea e
-	marginita (un grab blocat in driver nu tine firul pe loc)."""
+	"""(code, bytes) of grab; (None, b"") when missing or does not end in TIMP_GRAB_S. After kill() waiting is
+	bounded (a grab blocked in driver does not hold the thread)."""
 	f = _proba.get("grab")
 	if f is not None:
 		return f(comanda)
@@ -470,28 +470,28 @@ def _ruleaza(comanda):
 	return (cod, iesire) if stare == "ok" else (None, b"")
 
 
-# procesele grab oprite cu kill() care n-au iesit (blocate in driver, starea D): cat traieste unul, ruleazaGrab nu
-# porneste altul (s-ar bloca la fel)
+# grab processes stopped with kill() that did not exit (blocked in driver, D state): as long as one lives, ruleazaGrab does not start
+# another (it would block the same way)
 _grabRamase = []
 _lacatGrab = threading.Lock()
 _executieGrab = threading.Lock()
 
 
 def grabRamasInViata():
-	"""True cat un grab oprit cu kill() n-a iesit inca; poll() il si culege cand a iesit."""
+	"""True as long as a grab stopped with kill() hasn't exited yet; poll() also collects it when it has exited."""
 	with _lacatGrab:
 		_grabRamase[:] = [p for p in _grabRamase if p.poll() is None]
 		return bool(_grabRamase)
 
 
 def ruleazaGrab(comanda, termen_s, oprire_s=OPRIRE_GRAB_S):
-	"""(stare, cod, octeti), cu paza comuna si asteptare marginita pe lucrator."""
+	"""(state, code, bytes), with common guard and bounded wait on worker."""
 	stare, cod, iesire, _erori = ruleazaGrabDetaliat(comanda, termen_s, oprire_s)
 	return stare, cod, iesire
 
 
 def ruleazaGrabDetaliat(comanda, termen_s, oprire_s=OPRIRE_GRAB_S):
-	"""Aceeasi paza pentru web, asistenta si capturi locale, inclusiv stderr pentru diagnosticul web."""
+	"""Same guard for web, support, and local captures, including stderr for web diagnostics."""
 	if not _executieGrab.acquire(False):
 		return "ocupat", None, b"", b""
 	try:
@@ -501,7 +501,7 @@ def ruleazaGrabDetaliat(comanda, termen_s, oprire_s=OPRIRE_GRAB_S):
 
 
 def _origineCaptura():
-	"""Numai atribute Python deja publicate de navigatie; fara apeluri enigma2 pe lucrator."""
+	"""Only Python attributes already published by navigation; no enigma2 calls on the worker."""
 	import sys
 	nav = getattr(sys.modules.get("NavigationInstance"), "instance", None)
 	standby = getattr(sys.modules.get("Screens.Standby"), "inStandby", None)
@@ -509,9 +509,9 @@ def _origineCaptura():
 
 
 def _zonaVideoNeagra(date):
-	"""True pentru zona centrala neagra, False pentru detalii, None daca rasterul nu se poate citi.
-	Bara canalului de jos si siglele de la margini nu confirma stratul video. Un cadru nocturn poate fi la fel de
-	negru: rezultatul cere cel mult o reluare, nu refuza imaginea si nu foloseste marimea fisierului.
+	"""True for black center area, False for details, None if raster cannot be read. The
+	bottom channel bar and edge logos do not confirm the video layer. A night frame can be just as black:
+	the result requires at most a retry, do not reject the image and do not use file size.
 	"""
 	try:
 		from io import BytesIO
@@ -531,7 +531,7 @@ def _zonaVideoNeagra(date):
 
 
 def _grabCuReluareVideo(comanda, termen_s, oprire_s):
-	"""Cel mult doua citiri sub acelasi zavor si termen. OSD explicit nu solicita video."""
+	"""At most two reads under the same lock and timeout. Explicit OSD does not request video."""
 	origine = _origineCaptura()
 	termen = time.monotonic() + termen_s
 	prima = _ruleazaGrabDetaliat(comanda, termen_s, oprire_s)
@@ -556,15 +556,15 @@ def _grabCuReluareVideo(comanda, termen_s, oprire_s):
 		return "anulata", None, b"", b""
 	if a_doua[0] == "ok" and a_doua[1] == 0 and _zonaVideoNeagra(a_doua[2]) is False:
 		return a_doua
-	# Un negru real sau o reluare esuata nu pierd prima captura valida.
+	# A real black or a failed retry does not lose the first valid capture.
 	return prima
 
 
 def _ruleazaGrabDetaliat(comanda, termen_s, oprire_s):
-	"""grab cu asteptarea marginita, pe un fir separat (niciodata pe firul enigma2: pe HiSilicon grab pornit de acolo,
-	cu bucla oprita cat asteapta, trece de termen). Intoarce (stare, cod, stdout, stderr).
-	Dupa termen procesul e oprit si asteptat cel mult oprire_s; daca tot nu iese ramane in _grabRamase.
-	Toate caile de captura folosesc aceeasi paza, inclusiv raportul beta testerului."""
+	"""grab with bounded waiting, on a separate thread (never on enigma2 thread: on HiSilicon grab started from there, with
+	loop stopped while waiting, passes deadline). Returns (state, code, stdout, stderr). After
+	deadline the process is killed and waited for at most oprire_s; if it still doesn't exit it remains in
+	_grabRemaining. All capture paths use the same guard, including the beta tester report."""
 	if grabRamasInViata():
 		_jurnal("grab: cel de dinainte, oprit dupa termen, n-a iesit inca")
 		return "ramas", None, b"", b""
@@ -596,7 +596,7 @@ def _ruleazaGrabDetaliat(comanda, termen_s, oprire_s):
 
 
 def _fa(cu_imagine=None, loc=None, paza=None, origine=None):
-	"""fa(), plus daca stick-ul e amovibil (pentru mesajul de dupa captura) -> (reusit, cale_sau_mesaj, loc, amovibil)."""
+	"""fa(), plus if stick is removable (for message after capture) -> (success, cale_sau_mesaj, location, removable)."""
 	origine = _origineCaptura() if origine is None else origine
 	cs = paza if paza is not None else _paza()
 	lista_locuri = locuri()
@@ -629,14 +629,14 @@ def _fa(cu_imagine=None, loc=None, paza=None, origine=None):
 
 
 def fa(cu_imagine=None, loc=None):
-	"""Captura de acum -> (reusit, cale_sau_mesaj, loc). cu_imagine: True cu imaginea canalului, False numai meniurile,
-	None dupa paza (imagineaCanalului, citita aici). loc: "stick", "memorie" sau None (stick-ul cand e). Asteapta
-	grab-ul (cel mult TIMP_GRAB_S): se cheama pe un fir (sau faPeFir)."""
+	"""Current capture -> (success, cale_sau_mesaj, location). cu_imagine: True with channel image, False only menus,
+	None after guard (imagineaCanalului, read here). location: "stick", "memory" or None (stick when it is). Waits
+	for grab (at most TIMP_GRAB_S): called on a thread (or faPeFir)."""
 	return _fa(cu_imagine, loc)[:3]
 
 
 def felPoza(octeti):
-	""""jpg", "png" sau "" dupa primii octeti."""
+	""""jpg", "png" or "" based on the first bytes."""
 	if octeti[:3] == _JPEG:
 		return "jpg"
 	if octeti[:8] == _PNG:
@@ -645,8 +645,8 @@ def felPoza(octeti):
 
 
 def adauga(octeti, loc=None):
-	"""O poza urcata din web pusa intre capturi -> (reusit, nume_sau_mesaj). Numai JPEG sau PNG (dupa primii octeti),
-	cel mult ADAUGA_MAX."""
+	"""A picture uploaded from web put between captures -> (success, nume_sau_mesaj). Only JPEG or PNG (by first bytes),
+	at most ADAUGA_MAX."""
 	if not isinstance(octeti, (bytes, bytearray)) or not octeti:
 		return False, _t("Poza trebuie să fie JPG sau PNG.")
 	fel = felPoza(octeti)
@@ -662,17 +662,17 @@ def adauga(octeti, loc=None):
 	return (True, os.path.basename(rez)) if ok else (False, rez)
 
 
-# ------------------------------------------------------------------ captura pe un fir
+# ------------------------------------------------------------------ capture on a thread
 
 class LucrareCaptura(threading.Thread):
-	"""fa() pe un fir: .gata, .reusit, .cale (sau ""), .mesaj (text pentru om la nereusita), .loc, .amovibil."""
+	"""do() on a thread: .done, .success, .path (or ""), .message (human text on failure), .location, .removable."""
 
 	def __init__(self, cu_imagine, loc=None):
 		threading.Thread.__init__(self, name="hds-captura")
 		self.daemon = True
 		self.cu_imagine = cu_imagine
 		self.origine = _origineCaptura()
-		# paza decodorului, luata pe firul enigma2 (captura_sigura)
+		# decoder guard, taken on enigma2 thread (captura_sigura)
 		self.paza = _paza()
 		self.loc_cerut = loc
 		self.gata = False
@@ -697,7 +697,7 @@ class LucrareCaptura(threading.Thread):
 
 
 class _CapturaCazuta(object):
-	"""O captura care nici n-a putut porni: terminata, nereusita."""
+	"""A capture that could not even start: finished, failed."""
 
 	def __init__(self, loc):
 		self.gata, self.reusit, self.cale, self.loc, self.amovibil = True, False, "", loc or "", True
@@ -708,8 +708,8 @@ class _CapturaCazuta(object):
 
 
 class LucrarePregatita(object):
-	"""Captura pornita pe firul enigma2 (paza decodorului se citeste acolo), apoi grab pe un fir. Aceleasi campuri ca
-	LucrareCaptura (luate de la firul ei, odata pornit); join() asteapta firul."""
+	"""Capture started on enigma2 thread (decoder guard is read there), then grab on a thread. Same fields as LucrareCaptura
+	(taken from its thread, once started); join() waits for the thread."""
 
 	def __init__(self, cu_imagine=None, loc=None):
 		self.cu_imagine = cu_imagine
@@ -717,7 +717,7 @@ class LucrarePregatita(object):
 		self.fir = None
 
 	def porneste(self):
-		"""Pe firul enigma2: paza imaginii se citeste acum, apoi grab pe un fir."""
+		"""On the enigma2 thread: image guard is read now, then grab on a thread."""
 		try:
 			cu_imagine = imagineaCanalului() if self.cu_imagine is None else self.cu_imagine
 			fir = LucrareCaptura(cu_imagine, self.loc_cerut)
@@ -743,20 +743,20 @@ class LucrarePregatita(object):
 
 
 def faPeFir(cu_imagine=None, loc=None):
-	"""Porneste captura pe un fir si o intoarce (LucrarePregatita). Paza imaginii se citeste pe firul enigma2, pe loc."""
+	"""Starts capture on a thread and returns it (LucrarePregatita). Image guard is read on enigma2 thread, on the spot."""
 	l = LucrarePregatita(cu_imagine, loc)
 	l.porneste()
 	return l
 
 
 def textSalvata(loc, amovibil=True):
-	"""Primul rand al mesajului de dupa captura."""
+	"""First line of the post-capture message."""
 	if loc == MEMORIE:
 		return _t("Captură salvată în memoria receptorului")
 	return _t("Captură salvată pe stick") if amovibil else _t("Captură salvată pe disc")
 
 
-# ------------------------------------------------------------------ tasta de captura
+# ------------------------------------------------------------------ capture key
 
 PRIORITATE_TASTE = -0x7FFFFFFE
 KEY_CONTEXT_MENU = 438
@@ -764,12 +764,12 @@ KEY_SYSRQ = 99
 TASTE = (KEY_CONTEXT_MENU, KEY_SYSRQ)
 FLAG_MAKE = 0
 PAS_MS = 200
-# dupa ascunderea mesajului de dinainte, o clipa pentru redesenarea ecranului inainte de grab
+# after hiding the previous message, a moment for screen redraw before grab
 ASTEPTARE_ASCUNDERE_MS = 150
 MESAJ_S = 3
 
 _stare = {"sesiune": None, "lucru": None, "ceas": None, "mesaj": None, "ceas_mesaj": None, "pornire": None}
-# cine vrea sa afle de o captura noua facuta cu tasta (galeria deschisa): functie(cale), pe firul enigma2
+# who wants to know about a new capture made with a key (gallery open): function(path), on the enigma2 thread
 _ascultatori = []
 
 
@@ -791,8 +791,8 @@ def _ceas(functie):
 
 
 def captureaza(sesiune=None):
-	"""Captura ceruta de om (tasta sau o tasta colorata tinuta apasata): pe firul enigma2, fara sa astepte. -> True
-	cand a pornit."""
+	"""Capture requested by human (key or a colored key held down): on the enigma2 thread, without waiting. -> True
+	when started."""
 	sesiune = sesiune or _stare.get("sesiune")
 	if sesiune is None or _stare.get("lucru") is not None or _stare.get("pornire") is not None:
 		return False
@@ -800,13 +800,13 @@ def captureaza(sesiune=None):
 		return False
 	_stare["sesiune"] = sesiune
 	ascuns = _ascundeMesajul()
-	# CPT1 (AS125): anuntul din mijlocul ecranului (Screens/HdsAnuntRetea, de pilda modulul lipsa) intra in captura, chiar
-	# daca tasta capturii tocmai l-a ascuns; captura se face tocmai ca omul sa afle ce scria acolo. Il ascunde dupa
-	# captura (_anuntDupaCaptura); grab-ul asteapta redesenarea, ca la mesajul de mai sus
+	# CPT1 (AS125): the center-screen announcement (Screens/HdsAnuntRetea, e.g., missing module) enters the capture, even if
+	# the capture key just hid it; the capture is done precisely so the human knows what was written there. Hides it
+	# after capture (_announcementAfterCapture); grab waits for redraw, like the message above
 	if _anuntPentruCaptura():
 		ascuns = True
-	# eticheta cititorului (Arată hop-urile și cititorul, Components/HdsEcm) nu intra in captura: ecranele o scot pe loc,
-	# iar grab-ul asteapta redesenarea ca la mesaj
+	# reader label (Shows hops and reader, Components/HdsEcm) does not enter the capture: screens remove it immediately,
+	# and grab waits for redraw like the message
 	try:
 		from Components import HdsEcm
 		ascuns = HdsEcm.ascundeCititorul() or ascuns
@@ -828,13 +828,13 @@ def captureaza(sesiune=None):
 
 
 def _modulAnunt():
-	"""Screens.HdsAnuntRetea numai daca e deja incarcat (fara el nu e niciun anunt; nimic citit de pe disc aici)."""
+	"""Screens.HdsAnuntRetea only if already loaded (without it there is no announcement; nothing read from disk here)."""
 	import sys
 	return sys.modules.get("Screens.HdsAnuntRetea")
 
 
 def _anuntPentruCaptura():
-	"""Anuntul de pe ecran tinut (sau aratat din nou) pentru captura -> True cand intra in ea."""
+	"""On-screen announcement held (or shown again) for capture -> True when it enters it."""
 	try:
 		A = _modulAnunt()
 		return bool(A is not None and A.tinePentruCaptura())
@@ -908,7 +908,7 @@ def _arataMesajul(titlu, detaliu):
 
 
 def _ascundeMesajul():
-	"""Ascunde mesajul de dupa captura -> True daca era pe ecran."""
+	"""Hide post-capture message -> True if it was on screen."""
 	m = _stare.get("mesaj")
 	c = _stare.get("ceas_mesaj")
 	if c is not None:
@@ -924,8 +924,8 @@ def _ascundeMesajul():
 
 
 class _Tasta(object):
-	"""Legarea globala a tastelor de captura: apasarea face captura; ridicarea si repetarea tastei prinse nu mai merg la
-	ecranele de dedesubt."""
+	"""Global capture key binding: press triggers capture; release and repeated key press no longer go to
+	underlying screens."""
 
 	def __init__(self, sesiune, taste=None):
 		self.sesiune = sesiune
@@ -953,7 +953,7 @@ _legata = [None]
 
 
 def porneste(sesiune):
-	"""Leaga tastele de captura o data, din mytest.py; profilul placii se citeste numai aici."""
+	"""Bind capture keys once, from mytest.py; board profile is read only here."""
 	if _legata[0] is not None:
 		return
 	from enigma import eActionMap
@@ -961,7 +961,7 @@ def porneste(sesiune):
 	try:
 		from Components import HdsPlatforma
 		if (HdsPlatforma.masinaDinReguli() or HdsPlatforma.tipPlaca()) == "ustym4kpro":
-			taste += (59, 60)  # KEY_F1 / KEY_F2 de pe telecomanda; tastatura USB este deja tradusa de rcmapper.
+			taste += (59, 60)  # KEY_F1 / KEY_F2 from remote control; USB keyboard is already translated by rcmapper.
 	except ImportError:
 		pass
 	t = _Tasta(sesiune, taste=taste)

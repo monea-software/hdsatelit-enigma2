@@ -1,6 +1,7 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 import os
 import platform
+import re
 
 try:
 	from enigma import eDVBResourceManager
@@ -12,7 +13,10 @@ from Tools.Directories import fileExists, resolveFilename, SCOPE_PLUGINS
 from Tools.HardwareInfo import HardwareInfo, getModelName
 
 SystemInfo = { }
-SystemInfo['HdsTailscale'] = platform.system() == 'Linux' and platform.machine().lower() in ('arm', 'armv5l', 'armv6l', 'armv7l', 'armv8l', 'aarch64')
+# Receivers with a package of their own: Go needs Linux 3.2 and has no SH4 port, ZeroTier is built for the same processors.
+_arhitectura = platform.machine().lower() if platform.system() == 'Linux' else ''
+SystemInfo['HdsZeroTier'] = _arhitectura in ('arm', 'armv5l', 'armv6l', 'armv7l', 'armv8l', 'aarch64', 'mips', 'mipsel')
+SystemInfo['HdsTailscale'] = SystemInfo['HdsZeroTier'] and not re.match(r'2\.|3\.[01]\D', platform.release())
 try:
 	from enigma import eFCCServiceManager
 	SystemInfo["FastChannelChange"] = eFCCServiceManager.getInstance().isAvailable()
@@ -47,8 +51,8 @@ def countFrontpanelLEDs():
 SystemInfo["NumFrontpanelLEDs"] = countFrontpanelLEDs()
 SystemInfo["FrontpanelDisplay"] = fileExists("/dev/dbox/oled0") or fileExists("/dev/dbox/lcd0")
 SystemInfo["FrontpanelDisplayGrayscale"] = fileExists("/dev/dbox/oled0")
-# Pluginurile pot intreba inainte de InitLcd. Citim instanta deja creata de
-# Enigma2; detectia nu deschide din Python un alt dispozitiv.
+# Plugins can query before InitLcd. We read the instance already created by
+# Enigma2; detection does not open another device from Python.
 try:
 	from enigma import eDBoxLCD
 	_afisaj_nativ = eDBoxLCD.getInstance()
@@ -56,7 +60,7 @@ try:
 except Exception:
 	SystemInfo["Display"] = False
 SystemInfo["DeepstandbySupport"] = HardwareInfo().get_device_name() != "dm800"
-# Functiile producatorului apar numai cu pachetul pus in imaginea modelului.
+# Manufacturer functions appear only with the package installed in the model image.
 def _functieImagine(nume):
 	try:
 		from Components.HdsFunctiiImagine import disponibil
@@ -79,19 +83,19 @@ except Exception:
 SystemInfo["model"] = _device_name or "viper4k"
 SystemInfo["boxtype"] = _device_name or "viper4k"
 
-# Marca/model/familie SoC/kernel de afisare (inainte scrise fix "Amiko"/"Viper 4K"/"hisilicon"/
-# "4.4.35", neconditionat -- pe un al doilea receptor, cu alta marca/SoC/arhitectura, ar fi aratat gresit
-# peste tot unde aceste chei SystemInfo sunt citite, inclusiv SystemInfo["ArchIsARM"], folosit de cod
-# stock Enigma2 pentru logica UI conditionata de arhitectura (ARM vs MIPS). Detectie reala, acelasi tipar
-# deja folosit la HdsStartWizard/BoxInfo (Components.About, about.getReceiverName()/getChipset()) --
-# fara import circular, About.py nu importa SystemInfo.
+# SoC brand/model/family/display kernel (previously hardcoded as "Amiko"/"Viper 4K"/"hisilicon"/"4.4.35",
+# unconditionally -- on a second receiver, with a different brand/SoC/architecture, it would have displayed
+# incorrectly wherever these SystemInfo keys are read, including SystemInfo["ArchIsARM"], used by stock
+# Enigma2 code for architecture-dependent UI logic (ARM vs MIPS). Real detection, same pattern already used
+# in HdsStartWizard/BoxInfo (Components.About, about.getReceiverName()/getChipset()) -- without
+# circular import, About.py does not import SystemInfo.
 try:
 	from Components.About import about as _about
 	_marca = _about.getBrand()
 	_modelul = _about.getModel()
 	_chipset_text = _about.getChipset() or ""
 	_kernel_text = _about.getKernelVersionString()
-	# numele de constructie din regulile modelului (/etc/hdsatelit-model), rezerva cand driverul nu da un nume
+	# Build name from model rules (/etc/hdsatelit-model), fallback when the driver does not provide a name.
 	_about_mb = _about.valoareDinReguli("machinebuild")
 except Exception:
 	_marca = ""
@@ -106,10 +110,10 @@ SystemInfo["displaymodel"] = _modelul or "HD Satelit"
 SystemInfo["distro"] = "hdsatelit"
 SystemInfo["displaydistro"] = "HD Satelit"
 SystemInfo["displaytype"] = ""
-# masina pentru pluginuri (machinebuild, model, boxtype): intai cea din regulile imaginii (/etc/hdsatelit-model:
-# viper4kv20, viper4kv30, viper4kv40...), fiindca driverul placii scrie in /proc/stb/info/model un nume vechi de
-# Dreambox ("dm8000"), iar un plugin ar crede ca ruleaza pe alt receptor.
-# Numele brut din HardwareInfo ramane pentru consumatorii hardware.
+# Machine for plugins (machinebuild, model, boxtype): first the one from image rules (/etc/hdsatelit-model: viper4kv20,
+# viper4kv30, viper4kv40...), because the board driver writes an old Dreambox name ("dm8000") to /proc/stb/info/model,
+# and a plugin would think it is running on a different receiver. The
+# raw name from HardwareInfo remains for hardware consumers.
 SystemInfo["machinebuild"] = _device_name or _about_mb or "unknown"
 SystemInfo["model"] = SystemInfo["machinebuild"]
 SystemInfo["boxtype"] = SystemInfo["machinebuild"]
@@ -120,9 +124,9 @@ except Exception:
 	_arhitectura = ""
 SystemInfo["architecture"] = _arhitectura
 SystemInfo["ArchIsARM"] = int(_arhitectura.startswith(("arm", "aarch64")))
-# versiunea bazei de constructie, pentru pluginurile care o arata (interfetele web straine: „OE version”). Era scris fix
-# un nume strain cu versiunea 5.5, gresita: imaginea e construita pe baza 6.0 de la 0.7.0. Daca
-# /usr/lib/enigma.info are vreodata oe=, valoarea de acolo are intaietate.
+# Build base version, for plugins that display it (foreign web interfaces: "OE version"). A foreign name with version
+# 5.5 was hardcoded, which is incorrect: the image is built on base 6.0 since 0.7.0. If
+# /usr/lib/enigma.info ever contains oe=, the value there takes precedence.
 SystemInfo["oe"] = "6.0"
 try:
 	with open("/usr/lib/enigma.info") as _f:
@@ -133,8 +137,8 @@ try:
 					SystemInfo["oe"] = _oe
 except (IOError, OSError):
 	pass
-# versiunea imaginii din /etc/image-version ("0.6.7"), aceeasi ca in Despre; fara numar de constructie separat, ca
-# pluginurile care le lipesc ("versiune.constructie") sa arate numai versiunea
+# Image version from /etc/image-version ("0.6.7"), same as in About; no separate build number, so
+# plugins that concatenate them ("version.build") show only the version.
 try:
 	_versiune_imagine = _about.getImageVersionString().split(" ")[0]
 except Exception:
@@ -144,40 +148,48 @@ SystemInfo["imagebuild"] = ""
 SystemInfo["driversdate"] = "2026-09-16"
 SystemInfo["kernel"] = _kernel_text or "unknown"
 
-# 0.2.6: panoul skinului HDSatelit (pachetul hdsatelit-skin,
-# Plugins/Extensions/HdsSkinSetari) are intrarea lui in Setari > Interfata si aspect (data/menu.xml,
-# requires="HdsSkinSetari"); fara pachetul skinului intrarea nu se vede, in loc sa cada la deschidere
+# 0.2.6: The HDSatelit skin panel (hdsatelit-skin package,
+# Plugins/Extensions/HdsSkinSetari) has its entry in Settings > Interface and appearance (data/menu.xml,
+# requires="HdsSkinSetari"); without the skin package, the entry is hidden instead of crashing on open.
 SystemInfo["HdsSkinSetari"] = fileExists(resolveFilename(SCOPE_PLUGINS, "Extensions/HdsSkinSetari/ecrane.py"))
-# 0.3.2: SystemInfo["HdsSubtitleDownloader"] scos: descarcarea subtitrarilor e in imagine (Components/HdsSubtitrariInternet),
-# intrarea hds_descarcare_subtitrari din data/menu.xml nu mai are requires
-# VPN-ul (Components/HdsVpn.py) numai cu programele lui in imagine (openvpn sau wg, din 0.4.0; aceleasi cai ca
-# HdsVpn.PROGRAM_OPENVPN si HdsVpn.PROGRAM_WG, aceeasi regula ca HdsVpn.disponibil()): fara ele intrarea din meniu
-# (data/menu.xml, requires="HdsVpn"), pagina web /vpn, pornirea din mytest.py si prefixul navigatorului lipsesc, iar
-# modulul nici nu se incarca
+# 0.3.2: SystemInfo["HdsSubtitleDownloader"] removed: subtitle downloading is in the image (Components/HdsSubtitrariInternet),
+# the hds_descarcare_subtitrari entry in data/menu.xml no longer requires
+# it. VPN (Components/HdsVpn.py) only with its programs in the image (openvpn or wg, since 0.4.0; same paths as
+# HdsVpn.PROGRAM_OPENVPN and HdsVpn.PROGRAM_WG, same rule as HdsVpn.disponibil()): without them, the menu entry
+# (data/menu.xml, requires="HdsVpn"), the /vpn web page, startup from mytest.py, and browser prefix are missing, and the
+# module does not even load.
 SystemInfo["HdsVpn"] = os.access("/usr/sbin/openvpn", os.X_OK) or os.access("/usr/bin/wg", os.X_OK)
-# inregistrarile "Decodează mai târziu" (Components/HdsDecodare.py) numai cu programul de decodare pe receptor (aceeasi
-# cale ca HdsDecodare.CALE_PROGRAM): fara el randurile din setup.xml (requires="HdsDecodare") si din /settings lipsesc
+# "Decode later" recordings (Components/HdsDecodare.py) only with the decoding program on the receiver (same path as
+# HdsDecodare.CALE_PROGRAM): without it, the rows in setup.xml (requires="HdsDecodare") and /settings are missing.
 SystemInfo["HdsDecodare"] = os.access("/usr/bin/hds-decodare", os.X_OK)
-# Radio DAB+ prin USB (data/menu.xml, requires="HdsDabUsb"; 10.11.2026, 0.7.3): randul si pagina din meniul web numai cu
-# pluginul DabTerestru instalat (aceeasi cale ca Components/HdsDabUsb.PLUGIN). Pachetele lui nu sunt inca in feed, deci
-# randul nu mai duce la un ecran care nu are ce instala; conditia se scoate cand pachetele sunt in feed si probate.
+# DAB+ radio via USB (data/menu.xml, requires="HdsDabUsb"; 10.11.2026, 0.7.3): the row and page in the web menu only with the
+# DabTerestru plugin installed (same path as Components/HdsDabUsb.PLUGIN). Its packages are not yet in the feed, so the row no longer
+# leads to a screen that has nothing to install; the condition will be removed when the packages are in the feed and tested.
 SystemInfo["HdsDabUsb"] = os.path.isfile("/usr/lib/enigma2/python/Plugins/Extensions/DabTerestru/plugin.py") or os.path.isfile("/usr/lib/enigma2/python/Plugins/Extensions/DabTerestru/plugin.pyc")
-# Navigatorul web (data/menu.xml, requires="HdsNavigator" la "Navigator web" si "Setari navigator web"; SNV, 0.7.6): numai
-# cu lansatorul pe receptor (aceeasi cale ca HdsNavigator/lansator.CALE_LANSATOR). Pe Vu+ Solo SE si celelalte MIPS
-# navigatorul nu e in imagine pana trece poarta WPE WebKit pentru mips32el; intrarile revin singure cand pachetul e pus.
+# DiSEqC test (data/menu.xml, requires="HdsProbaDiseqc"; LOT2212Q): since 0.8.0 the plugin is a package of its own. Where it is not
+# installed, OK on the row stopped the interface (No module named 'Plugins.SystemPlugins.DiseqcTester').
+SystemInfo["HdsProbaDiseqc"] = any(os.path.isfile("/usr/lib/enigma2/python/Plugins/SystemPlugins/DiseqcTester/plugin" + x) for x in (".py", ".pyc"))
+# Web browser (data/menu.xml, requires="HdsNavigator" for "Web browser" and "Web browser settings"; SNV, 0.7.6): only with the
+# launcher on the receiver (same path as HdsNavigator/lansator.CALE_LANSATOR). On Vu+ Solo SE and other MIPS, the browser is
+# not in the image until it passes the WPE WebKit gate for mips32el; entries return automatically when the package is installed.
 SystemInfo["HdsNavigator"] = os.access("/usr/bin/hds-navigator", os.X_OK)
-# Servicii cu cont (data/menu.xml, requires="HdsServiciiNative"; UNI0212A, observatia REV0212A): Max si Disney+ cer
-# decriptarea Widevine prin elementul GStreamer al lui hds-ocdm, pe care enigma2-hdsatelit il cere numai pe arm
-# (RDEPENDS:${PN}:append:arm = " hds-ocdm-gstreamer"). Pe MIPS (si unde lipseste pachetul) randul nu mai duce la un ecran
-# care nu poate reda, nici pe televizor, nici in meniul web; revine singur cand elementul e pe receptor.
+# CAN2112B: the image of a receiver with small memory names here the packages it keeps for the stick (Components/HdsCompletariAutomate).
+try:
+	SystemInfo["HdsCompletari"] = os.path.getsize("/etc/hds-completari-automate") > 1
+except OSError:
+	SystemInfo["HdsCompletari"] = False
+# Account-based services (data/menu.xml, requires="HdsServiciiNative"; UNI0212A, observation REV0212A): Max and Disney+ require
+# Widevine decryption via the hds-ocdm GStreamer element, which enigma2-hdsatelit requests only on arm (RDEPENDS:${PN}:append:arm
+# = " hds-ocdm-gstreamer"). On MIPS (and where the package is missing), the row no longer leads to a screen that cannot play,
+# neither on the TV nor in the web menu; it returns automatically when the element is on the receiver.
 SystemInfo["HdsServiciiNative"] = os.path.isfile("/usr/lib/gstreamer-1.0/libgsthdswvdecrypt.so")
 _yt_baza = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Screens", "HdsYouTube.")
 SystemInfo["HdsYouTube"] = os.path.exists(_yt_baza + "py") or os.path.exists(_yt_baza + "pyc")
-# HD Satelit OS (imaginea pentru PC x64, PCX1112B): „Pornire”, sloturile A/B, stickurile si lista tastelor (data/menu.xml, requires="HdsPornirePC");
-# numai cu marcajul pus de reteta hdspc-slot-ab (nu pe receptoare si nu in programele de birou HD Satelit Windows/Linux).
+# HD Satelit OS (image for PC x64, PCX1112B): "Startup", A/B slots, sticks, and key list (data/menu.xml, requires="HdsPornirePC"); only with
+# the flag set by the hdspc-slot-ab recipe (not on receivers and not in HD Satelit Windows/Linux office programs).
 SystemInfo["HdsPornirePC"] = os.path.exists("/etc/hdsatelit-os")
-# Lista imaginilor din meniul de oprire: bootoptions sau kexec deja instalat.
-# Aceeasi capacitate arata lista si in interfata web.
+# List of images in the shutdown menu: bootoptions or kexec already installed. The same
+# capability shows the list in the web interface as well.
 try:
 	from Components import HdsPornireMultipla as _pornireMultipla
 	SystemInfo["HdsMultiboot"] = _pornireMultipla.disponibil()
@@ -186,18 +198,27 @@ except Exception as _e:
 	print("[SystemInfo] HdsMultiboot: %s" % type(_e).__name__)
 	SystemInfo["HdsMultiboot"] = False
 	SystemInfo["HdsMultibootEroare"] = type(_e).__name__
-# ZGEMMA H8.2H Plus / H8.2H SE: imaginile de pe stick (Components/HdsPornireStick.py, MB1 27.11.2026): intrarea Imagini pe
-# stick din meniul Putere si cardul "stick" din /power. Separat de HdsMultiboot: acela deschide si drumurile de
-# scriere ale actualizarii (HdsSoftwareUpdate), care pe NAND ar scrie memoria interna.
+# ZGEMMA H8.2H Plus / H8.2H SE: images on stick (Components/HdsPornireStick.py, MB1 27.11.2026): the Images on stick entry
+# in the Power menu and the "stick" card in /power. Separate from HdsMultiboot: that one also opens the update
+# write paths (HdsSoftwareUpdate), which on NAND would write to internal memory.
+def _areInstalareInterna():
+	# A missing or partially upgraded installer must not hide the boot selector.
+	try:
+		return bool(_pornireStick.viperIntern())
+	except (AttributeError, NameError, OSError):
+		return False
+
 try:
 	from Components import HdsPornireStick as _pornireStick
 	SystemInfo["HdsPornireStick"] = _pornireStick.disponibil()
+	SystemInfo["HdsInstalareInterna"] = bool(SystemInfo.get("HdsMultiboot") and _areInstalareInterna())
 except Exception as _e:
 	print("[SystemInfo] HdsPornireStick: %r" % (_e,))
 	SystemInfo["HdsPornireStick"] = False
-# Vu+ 4K pornit direct din flash, fara pornire multipla: intrarea Pornire multipla Vu+ (Kexec) din meniul Putere si
-# cardul ei din /power (Components/HdsPornireMultipla.py, kexecInstalabil; KXC 15.11.2026); pana la prima
-# proba a unui tester numai cu pachetul kexec-multiboot al masinii instalat sau cu /etc/enigma2/hds-kexec-proba (KXH).
+	SystemInfo["HdsInstalareInterna"] = False
+# Vu+ 4K booted directly from flash, without multiboot: the Vu+ Multiboot (Kexec) entry in the Power menu and its
+# card in /power (Components/HdsPornireMultipla.py, kexecInstalabil; KXC 15.11.2026); until the first
+# tester trial, only with the machine's kexec-multiboot package installed or with /etc/enigma2/hds-kexec-proba (KXH).
 try:
 	if not SystemInfo["HdsMultibootEroare"] and not SystemInfo["HdsMultiboot"]:
 		SystemInfo["HdsKexecInstalabil"] = _pornireMultipla.kexecInstalabil()
@@ -219,7 +240,7 @@ SystemInfo["HdsMultibootCitire"] = False
 
 
 def _sloturiCompatPornireMultipla(dupa=0):
-	"""Numai pe fir: acelasi inventar ro ca Tools, None cand citirea nu e dovedita."""
+	"""Wired only: same ro inventory as Tools, None when reading is not verified."""
 	from Tools.MultiBoot import MultiBoot
 	rez = MultiBoot._citesteInventar(dupa=dupa)
 	sloturi = rez["sloturi"]
@@ -255,20 +276,21 @@ def recitestePornireMultipla(porneste=True, proaspat=False):
 			try:
 				disponibil = bool(_pornireMultipla.disponibil())
 				instalabil = bool(_pornireMultipla.kexecInstalabil())
-				rezultat = {"HdsMultiboot": disponibil, "HdsKexecInstalabil": instalabil, "HdsMultibootEroare": ""}
+				rezultat = {"HdsInstalareInterna": bool(disponibil and _areInstalareInterna()),
+					"HdsMultiboot": disponibil, "HdsKexecInstalabil": instalabil, "HdsMultibootEroare": ""}
 				try:
 					sloturi = _sloturiCompatPornireMultipla(dupa=cerut) if disponibil else {}
 					rezultat["canMultiBoot"] = sloturi or {}
 					if sloturi is None:
 						rezultat["HdsMultibootEroare"] = "OSError"
 				except Exception as eroare:
-					# O lista necitita nu anuleaza capacitatea aparatului deja verificata.
+					# An unread list does not cancel the already verified device capability.
 					rezultat["canMultiBoot"] = {}
 					rezultat["HdsMultibootEroare"] = type(eroare).__name__
 			except Exception as eroare:
 				# Read failure is distinct from a successful unsupported result.
 				print("[SystemInfo] HdsMultiboot: %s" % type(eroare).__name__)
-				rezultat = {"HdsMultiboot": False, "HdsKexecInstalabil": False, "HdsMultibootEroare": type(eroare).__name__,
+				rezultat = {"HdsInstalareInterna": False, "HdsMultiboot": False, "HdsKexecInstalabil": False, "HdsMultibootEroare": type(eroare).__name__,
 					"canMultiBoot": {}}
 			with _pmZavor:
 				citire["rezultat"] = rezultat
@@ -284,7 +306,7 @@ def recitestePornireMultipla(porneste=True, proaspat=False):
 
 
 def _pornesteSloturiCompat():
-	"""Pregateste inventarul extensiilor si fara deschiderea meniului de pornire multipla."""
+	"""Prepare the extension inventory even without opening the multiboot menu."""
 	if not SystemInfo.get("HdsMultiboot"):
 		return
 	vechi = SystemInfo.get("canMultiBoot")
@@ -351,7 +373,7 @@ class BoxInfoClass:
 
 BoxInfo = BoxInfoClass()
 
-# numele cerute de pluginuri
+# Names required by plugins
 def getBoxDisplayName():
 	return (BoxInfo.getItem("displaybrand") or BoxInfo.getItem("brand") or "", BoxInfo.getItem("displaymodel") or BoxInfo.getItem("model") or "")
 
@@ -367,7 +389,7 @@ def getMachineName():
 MODEL = BoxInfo.getItem("model")
 DISPLAYBRAND = BoxInfo.getItem("displaybrand") or BoxInfo.getItem("brand") or ""
 
-# Tipul imaginii este acelasi pe care il arata pagina Despre.
+# The image type is the same as shown on the About page.
 try:
 	IMAGETYPE = _about.getImageTypeString()
 except (AttributeError, NameError):
@@ -376,12 +398,12 @@ SystemInfo.setdefault("imagetype", IMAGETYPE)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Compatibilitatea cu pluginurile si skin-urile scrise pentru celelalte imagini Enigma2 (OEA4, 11.11.2026). Numai ADAUGA:
-# o cheie care are deja o valoare mai sus ramane neschimbata (proba teste/test_systeminfo_boxinfo_oea_074.py compara
-# dict-ul de dinainte de bloc cu cel de dupa). Pluginurile citesc SystemInfo["Cheie"] fara paza, deci o cheie lipsa le
-# opreste cu KeyError; aici primesc valoarea placii sau, unde imaginea nu are functia, False.
-# /usr/lib/enigma.info ramane intentionat mic (hdsatelit-image.bb), deci cheile placii vin din Components/HdsBoxInfoModele.py
-# (generat din conf-urile masinilor) si din ce se vede pe receptor (/proc, /dev, /etc/init.d).
+# Compatibility with plugins and skins written for other Enigma2 images (OEA4, 11.11.2026). Only ADD: a key that already
+# has a value above remains unchanged (test_systeminfo_boxinfo_oea_074.py compares the dict before and after the
+# block). Plugins read SystemInfo["Key"] without protection, so a missing key stops them with a KeyError; here they
+# receive the board value or, where the image lacks the function, False. /usr/lib/enigma.info
+# remains intentionally small (hdsatelit-image.bb), so board keys come from Components/HdsBoxInfoModele.py (generated
+# from machine confs) and from what is visible on the receiver (/proc, /dev, /etc/init.d).
 def _oeaFisier(cale):
 	return os.path.isfile(cale)
 
@@ -402,7 +424,7 @@ def _oeaRand(cale, implicit=""):
 
 
 def _oeaPune(cheie, valoare):
-	"""Pune cheia numai cand lipseste sau e goala ("" sau None); False/0 puse de noi raman."""
+	"""Set the key only when missing or empty ("" or None); False/0 set by us remain."""
 	if SystemInfo.get(cheie) in (None, ""):
 		SystemInfo[cheie] = valoare
 
@@ -415,9 +437,9 @@ def _oeaPlugin(nume):
 	return False
 
 
-_oeaChei = set(SystemInfo.keys())  # cheile noastre, de dinainte de strat
+_oeaChei = set(SystemInfo.keys())  # our keys, from before the layer.
 
-# 1. Fisierele de informatii standard (/usr/lib/enigma.info, /usr/lib/enigma.conf): cheile lor numai unde lipsesc.
+# 1. Standard info files (/usr/lib/enigma.info, /usr/lib/enigma.conf): their keys only where missing.
 _oeaInfo, _oeaConf = [], []
 for _cale, _lista in (("/usr/lib/enigma.info", _oeaInfo), ("/usr/lib/enigma.conf", _oeaConf)):
 	try:
@@ -446,7 +468,7 @@ for _cale, _lista in (("/usr/lib/enigma.info", _oeaInfo), ("/usr/lib/enigma.conf
 		except Exception:
 			pass
 		if _lista is _oeaConf and _k not in _oeaChei:
-			SystemInfo[_k] = _v  # enigma.conf = suprascrierea omului, ca in celelalte imagini Enigma2; numai peste cheile stratului
+			SystemInfo[_k] = _v  # enigma.conf = user override, as in other Enigma2 images; only over layer keys.
 		else:
 			_oeaPune(_k, _v)
 _oeaInfo.sort()
@@ -454,7 +476,7 @@ _oeaConf.sort()
 SystemInfo.setdefault("checksumerror", False)
 SystemInfo.setdefault("overrideactive", bool(_oeaConf))
 
-# 2. Valorile placii (platform, mediaservice, rcname, displaytype, mtd*, kernelfile, hdmi, ci...) pe machinebuild.
+# 2. Board values (platform, mediaservice, rcname, displaytype, mtd*, kernelfile, hdmi, ci...) on machinebuild.
 try:
 	from Components.HdsBoxInfoModele import valori as _valoriPlaca
 	for _k, _v in _valoriPlaca(SystemInfo.get("machinebuild")).items():
@@ -463,9 +485,9 @@ try:
 except Exception as _e:
 	print("[SystemInfo] HdsBoxInfoModele: %r" % (_e,))
 
-# 3. Numele imaginii in forma standard: tot ale noastre.
-# imgversion: versiunea care ruleaza acum (/etc/image-version, schimbat de fiecare actualizare prin pachete), peste cea din
-# /usr/lib/enigma.info de la pasul 1, care pana in 0.7.5 ramanea pe imaginea scrisa (Octagon 13.11.2026: 0.7.1 cu 0.7.4 instalata)
+# 3. Image name in standard format: all ours. imgversion:
+# the version currently running (/etc/image-version, changed by every package update), over the one from /usr/lib/enigma.info
+# from step 1, which until 0.7.5 remained on the flashed image (Octagon 13.11.2026: 0.7.1 with 0.7.4 installed).
 if SystemInfo.get("imageversion"):
 	SystemInfo["imgversion"] = SystemInfo["imageversion"]
 _oeaPune("imgversion", SystemInfo.get("imageversion", ""))
@@ -482,11 +504,11 @@ for _k, _v in (("hdmi", False), ("yuv", False), ("rca", False), ("avjack", False
 		("wqhdskin", False), ("e2egl", False), ("smallflash", False), ("middleflash", False), ("multilib", False),
 		("vfdsymbol", False), ("kexecmb", False), ("chkrootmb", False), ("hasUBIMB", False), ("dboxlcd", False),
 		("singlecore", False), ("rctype", 0), ("rcidnum", 2), ("hdmistandbymode", 0), ("timerwakeupmode", 0)):
-	SystemInfo.setdefault(_k, _v)  # emulatorul si un receptor necunoscut: valorile implicite standard
+	SystemInfo.setdefault(_k, _v)  # emulator and an unknown receiver: standard default values.
 SystemInfo.setdefault("platform", SystemInfo.get("model", ""))
 SystemInfo.setdefault("mediaservice", "servicegstreamer")
 SystemInfo.setdefault("rcname", "")
-# OE-Alliance (OEA10): numele modelului telecomenzii (dosarul pozei ei) sub numele cerut de RemoteControlSelection si de alte pluginuri
+# OE-Alliance (OEA10): remote control model name (its image folder) under the name required by RemoteControlSelection and other plugins.
 SystemInfo.setdefault("rc_model", SystemInfo.get("rcname") or "dmm1")
 SystemInfo.setdefault("mtdblack", "mtd")
 SystemInfo.setdefault("compiledate", "")
@@ -494,14 +516,14 @@ for _k in ("mtdkernel", "mtdrootfs", "mtdbootfs", "kernelfile", "rootfile", "ima
 	SystemInfo.setdefault(_k, "")
 
 
-# 4. Functiile de modul cerute de pluginuri (aceleasi nume si valori intoarse ca in celelalte imagini Enigma2; codul e al nostru).
+# 4. Module functions required by plugins (same names and returned values as in other Enigma2 images; the code is ours).
 SOFTCAM = "/etc/init.d/softcam"
 NOEMU = "/etc/enigma2/noemu"
 DEGREE = "°"
 
 
 def getBoxName():
-	"""Numele scurt al receptorului folosit de pluginuri la cautari (familia, unde mai multe modele au aceeasi placa)."""
+	"""Short receiver name used by plugins for searches (family, where multiple models have the same board)."""
 	nume = SystemInfo.get("machinebuild") or ""
 	for familie in ("sf8008m", "sf8008", "ustym4kpro"):
 		if nume.startswith(familie):
@@ -600,7 +622,7 @@ def getWakeOnLANType(fisier):
 
 
 class VideoCodec:
-	"""Numele codecului dupa tipul fluxului video (iServiceInformation.sVideoType)."""
+	"""Codec name by video stream type (iServiceInformation.sVideoType)."""
 	NAMES = ("MPEG2", "AVC", "H263", "VC1", "MPEG4-VC", "VC1-SM", "MPEG1", "HEVC", "VP8", "VP9", "XVID", "N/A 11", "N/A 12",
 		"DIVX 3.11", "DIVX 4", "DIVX 5", "AVS", "N/A 17", "VP6", "N/A 19", "N/A 20", "SPARK")
 	EXTRA_NAMES = {40: "AVS2"}
@@ -610,7 +632,7 @@ class VideoCodec:
 		return VideoCodec.NAMES[videoType] if 0 <= videoType < len(VideoCodec.NAMES) else VideoCodec.EXTRA_NAMES.get(videoType, default)
 
 
-# 5. Cheile vazute pe receptor (/proc/stb, /dev, pluginuri, servicii). Fara citiri pe /proc/stb/video/zapmode (SF8008).
+# 5. Keys seen on the receiver (/proc/stb, /dev, plugins, services). No reads on /proc/stb/video/zapmode (SF8008).
 try:
 	from enigma import eGetEnigmaDebugLvl as _nivel
 	_nivelJurnal = int(_nivel())
@@ -664,7 +686,7 @@ for _k, _v in (
 	("HasChkrootMultiboot", False),
 	("canchkroot", False),
 	("CanNotDoSimultaneousTranscodeAndPIP", _mb in ("vusolo4k",)),
-	("canRecovery", ("usb_update.bin", "none") if _mb in ("sf8008", "sf8008m", "ustym4kpro", "viper4k", "gbtrio4k") else False),
+	("canRecovery", ("usb_update.bin", "none") if _mb in ("sf8008", "sf8008m", "ustym4kpro", "viper4k", "gbtrio4k", "og2s4k", "gbtrio4kpro", "ustym4ks2ottx") else False),
 	("CanUse3DModeChoices", _oeaFisier("/proc/stb/fb/3dmode_choices")),
 	("ChipsetString", getChipsetString()),
 	("CIPlusHelper", os.path.exists("/usr/bin/ciplushelper")),
@@ -747,7 +769,7 @@ for _k, _v in (
 	("CanChangeOsdPosition", _oeaAcces("/proc/stb/fb/dst_left")),
 	("CanChangeOsdPositionAML", False),
 	("OSD3DCalibration", _oeaAcces("/proc/stb/fb/3dmode")),
-	# starea redarii, schimbata de ecrane la standard; aici numai valoarea de pornire
+	# playback state, changed by screens to standard; here only the initial value.
 	("SeekStatePlay", False),
 	("StatePlayPause", False),
 	("StandbyState", False),
@@ -755,15 +777,15 @@ for _k, _v in (
 	("FCCactive", False),
 ):
 	SystemInfo.setdefault(_k, _v)
-# Sunetul si imaginea: la standard aceste chei vin cu setari config.av.* pe care imaginea noastra nu le are (sunetul il
-# reglam in ecranele noastre de sunet); True fara setarea lor ar face pluginul sa caute o setare lipsa. Deci False.
+# Sound and image: by standard these keys come with config.av.* settings that our image does not have (we adjust sound
+# in our sound screens); True without their setting would make the plugin look for a missing setting. So False.
 for _k in ("CanDownmixAAC", "CanDownmixAACPlus", "CanDownmixDTS", "CanAACTranscode", "CanAC3plusTranscode", "CanAC4",
 		"CanDTSHD", "CanTrueHD", "CanWMAPRO", "CanBTAudio", "CanBTAudioDelay", "Can3DSurround", "Can3DSpeaker",
 		"CanAutoVolume", "CanPcmMultichannel", "supportPcmMultichannel", "Canaudiosource", "Canedidchecking", "HDRSupport",
 		"havecolorspace", "havecolorimetry", "haveboxmode", "havehdmicolordepth", "havedeinterlace", "havesyncmode",
 		"haveamlhdrsupport", "havehdmihdrtype", "havehdmihdrosd", "have24hz"):
 	SystemInfo.setdefault(_k, False)
-# Aceleasi chei, in forma ceruta de unele pluginuri scrise pe aceeasi baza (Videomode, AutoResolution, QuadPiP, panourile de setari)
+# Same keys, in the format required by some plugins written on the same base (Videomode, AutoResolution, QuadPiP, settings panels).
 for _k in ("HasColorimetry", "HasHdrType", "HasQuadpip"):
 	SystemInfo.setdefault(_k, False)
 SystemInfo.setdefault("MachineBrand", SystemInfo.get("displaybrand", ""))
@@ -790,16 +812,16 @@ for _slot in range(SystemInfo.get("CommonInterface") or 0):
 	SystemInfo.setdefault("CI%dSupportsHighBitrates" % _slot, _oeaAcces("/proc/stb/tsmux/ci%d_tsclk" % _slot))
 	SystemInfo.setdefault("CI%dRelevantPidsRoutingSupport" % _slot, _oeaAcces("/proc/stb/tsmux/ci%d_relevant_pids_routing" % _slot))
 SystemInfo.setdefault("InformationCommitLogs", [])
-# Codorul placii (TRC): transcodarea unui canal spre telefon (transtreamproxy pe portul 8002, pe Vu+ cu codor) si pluginurile
-# care o regleaza. Pe model: masina o declara in profil (transcoding / multitranscoding, pasul 2, din conf-ul masinii; un
-# receptor fara profil trece numai dupa placa) si driverul arata codorul (/proc/stb/encoder/0 sau /dev/bcm_enc0).
-# H.265 numai cand codorul il ofera (vcodec_choices); decodarea H.265 nu inseamna codare.
+# Board encoder (TRC): transcoding a channel to a phone (transtreamproxy on port 8002, on Vu+ with encoder) and the plugins that adjust
+# it. On model: machine declares it in the profile (transcoding / multitranscoding, step 2, from machine conf; a receiver without
+# a profile passes only after the board) and the driver shows the encoder (/proc/stb/encoder/0 or /dev/bcm_enc0). H.265
+# only when the encoder offers it (vcodec_choices); H.265 decoding does not mean encoding.
 try:
 	from Components.HdsBoxInfoModele import valori as _valoriCodor
 	_profilCunoscut = bool(_valoriCodor(_mb))
 except Exception:
 	_profilCunoscut = False
-# DM900 isi pastreaza detectia codorului dupa dispozitiv, ca inaintea profilului nou.
+# DM900 keeps its encoder detection by device, as before the new profile.
 _codorPlaca = bool(SystemInfo.get("transcoding") or SystemInfo.get("multitranscoding") or not _profilCunoscut or _mb == "dm900") and (
 	os.path.isdir("/proc/stb/encoder/0") or os.path.exists("/dev/bcm_enc0"))
 SystemInfo.setdefault("HasTranscoding", _codorPlaca)
@@ -810,7 +832,7 @@ except Exception as _e:
 	print("[SystemInfo] updateSysSoftCam: %r" % (_e,))
 
 
-# 6. Metodele BoxInfo cerute de pluginuri, pe langa getItem/setItem de mai sus.
+# 6. BoxInfo methods required by plugins, besides getItem/setItem above.
 def _oeaSetItem(self, item, value, immutable=False):
 	SystemInfo[item] = value
 	return True
@@ -837,8 +859,11 @@ def _oeaCpuSerial(self):
 	try:
 		with open("/proc/cpuinfo") as f:
 			for rand in f:
-				if rand.startswith("Serial"):
-					return rand.split(":", 1)[1].strip()
+				cheie, _, serie = rand.partition(":")
+				if cheie.strip() == "Serial":
+					serie = serie.strip()
+					if serie.lower().removeprefix("0x").strip("0"):
+						return serie
 	except Exception:
 		pass
 	return "Undefined"
@@ -872,7 +897,7 @@ BoxInfoClass.getCPUArch = lambda self: "ARM64" if SystemInfo.get("ArchIsARM64") 
 BoxInfoClass.getCPUBrand = lambda self: "HiSilicon" if SystemInfo.get("HiSilicon") else ("Broadcom" if (SystemInfo.get("socfamily") or "").startswith("bcm") else "Undefined")
 BoxInfoClass.getFlashType = lambda self: "Small - Tiny image" if SystemInfo.get("SmallFlash") else ("Middle - Lite image" if SystemInfo.get("MiddleFlash") else "Normal - Standard image")
 
-# 7. Numele de modul (citite o data, ca in celelalte imagini Enigma2).
+# 7. Module names (read once, as in other Enigma2 images).
 ARCHITECTURE = SystemInfo.get("architecture", "")
 BRAND = SystemInfo.get("brand", "")
 SOC_FAMILY = SystemInfo.get("socfamily", "")

@@ -5,13 +5,9 @@
 #   A (HDS_VARIANTA=usb): sistemul intreg (fara reducerea hdsflashmic, cu completarile) pe stick sau disc USB:
 #     hdsatelit-vusolo/{rootfs.tar.bz2, imageversion} in ${IMAGE_NAME}_stick.zip (classes/hds-usb-image.bbclass,
 #     hds_usb_stick_propriu); pornirea mica a noastra in NAND (recipes-vusolo/images/hdsatelit-pornire-stick-image.bbappend).
-#   B (HDS_VARIANTA=nand, implicita; suprascrierea hdsflashmic): tot sistemul in NAND, UBIFS ca la Solo SE, dar taiat
-#     dupa files/hds-nand-mica-vusolo.txt si cu sursa .py a enigma2 inlocuita de capul care ruleaza .pyc-ul (files/
-#     hds-nand-mica.py, aceeasi unealta ca la DM500HD/DM800SE B): 89,9 MiB UBI masurat pe PC, ~12,8 MiB liberi in df.
-#     Nucleul linux-vuplus 3.9.6 n-are SQUASHFS, XZ si niciun sistem de unire (unionfs/aufs/overlayfs), deci forma DM500HD
-#     (squashfs + strat scriibil) nu exista aici; UBIFS e deja comprimat (zlib) si scriibil. Pachetele imaginii stau pe loc
-#     (hold): o versiune noua a lui enigma2-hdsatelit ar aduce inapoi ~15 MiB de sursa .py, mai mult decat locul liber, deci
-#     versiunea noua vine ca imagine noua (marcajul varianta=nand-mica, citit de Components/HdsActualizari.py din imagine).
+#   B (NAND): stage a compressed, immutable base in a writable UBIFS root.
+#   Keep the package hold and variant marker so online updates cannot overwrite this layout.
+#   The old estimate and the final half-partition check both apply.
 # Totul sub suprascrierea :vusolo (si :hdsusb / conditia hdsflashmic), deci pe celelalte masini nu se schimba nimic.
 #
 # Portile smoke si vendor leaga raportul de arhiva DEPLOY_DIR_IMAGE/HDS_MARCAJ_ZIP: pe varianta A arhiva sistemului e
@@ -50,7 +46,7 @@ hds_vusolo_nand_rootfs() {
 	L=${HDS_VUSOLO_NAND_LISTA}
 	r=${IMAGE_ROOTFS}
 	[ -x "$P" ] || bbfatal "Vu+ Solo B: lipseste python3-native ($P)"
-	$P $U scoate $r $L --raport ${T}/vusolo-nand-scoate.json || bbfatal "Vu+ Solo B: scoaterea pachetelor a cazut"
+	$P $U scoate $r $L --stick --raport ${T}/vusolo-nand-scoate.json || bbfatal "Vu+ Solo B: scoaterea pachetelor a cazut"
 	$P $U importuri $r $L --raport ${T}/vusolo-nand-importuri.json \
 		|| bbfatal "Vu+ Solo B: enigma2 nu ar porni (importuri lipsa, ${T}/vusolo-nand-importuri.json)"
 	$P -X no_debug_ranges $U pyc $r --raport ${T}/vusolo-nand-pyc.json || bbfatal "Vu+ Solo B: .pyc-urile nu s-au refacut"
@@ -108,3 +104,31 @@ hds_vusolo_zram_rootfs() {
 	install -m 0755 ${HDS_VUSOLO_ZRAM_SCRIPT} $r${sysconfdir}/init.d/hds-zram-pornire
 	ln -sf ../init.d/hds-zram-pornire $r${sysconfdir}/rcS.d/S06hds-zram-pornire
 }
+
+# Only the archive comparison uses the compacted copy. Run PC/QEMU on the installed root.
+HDS_SMOKE_PLUGIN_ROOT:vusolo:hdsflashmic = "${WORKDIR}/solo-stage/root"
+HDS_SOLO_PACK := "${THISDIR}/../../files/hds-solo-pack.py"
+do_rootfs[depends] += "${@'squashfs-tools-native:do_populate_sysroot' if d.getVar('HDS_VUSOLO_NAND') == '1' else ''}"
+do_rootfs[file-checksums] += "${HDS_SOLO_PACK}:True"
+do_image_ubifs[file-checksums] += "${HDS_SOLO_PACK}:True ${HDS_VUSOLO_NAND_UNEALTA}:True"
+do_image_ubifs[depends] += "${@'squashfs-tools-native:do_populate_sysroot python3-native:do_populate_sysroot' if d.getVar('HDS_VUSOLO_NAND') == '1' else ''}"
+
+hds_solo_stage() {
+    stage=${WORKDIR}/solo-stage
+    rm -rf "$stage"
+    mkdir -p "$stage"
+    # The size gate calls this from do_rootfs outside pseudo, where "cp -a" cannot keep root ownership and fails
+    # (20.12.2026 22:41, vusolo-nand). Ownership only matters for the real image (IMAGE_CMD runs under pseudo, where
+    # cp -a works); for the size estimate a copy without ownership is the same size.
+    if ! cp -a "${IMAGE_ROOTFS}" "$stage/root" 2>/dev/null; then
+        rm -rf "$stage/root"
+        cp -dR --preserve=mode,timestamps,links "${IMAGE_ROOTFS}" "$stage/root"
+    fi
+    ${HDS_VUSOLO_NAND_PYTHON} ${HDS_VUSOLO_NAND_UNEALTA} compacteaza "$stage/root" || bbfatal "Solo compact"
+    ${HDS_VUSOLO_NAND_PYTHON} ${HDS_SOLO_PACK} "$stage/root" "$stage/data" || bbfatal "Solo squashfs"
+}
+
+IMAGE_CMD:ubifs:vusolo:hdsflashmic = "hds_solo_stage; mkfs.ubifs -r ${WORKDIR}/solo-stage/root -o ${IMGDEPLOYDIR}/${IMAGE_NAME}.ubifs ${MKUBIFS_ARGS}"
+
+# SquashFS and XZ are built into the NAND kernel. Check the original mtd1 size too.
+IMAGE_CMD:ubi:append:vusolo:hdsflashmic = " hds_paza_nucleu_partitie; "

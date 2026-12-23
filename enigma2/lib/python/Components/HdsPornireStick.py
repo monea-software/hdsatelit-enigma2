@@ -3,35 +3,35 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # USB multiboot for H8, H8 SE and H9 NAND. Other boards use separate backends.
-# Il folosesc ecranul Screens/HdsPornireMultipla.HdsPornireStick (Meniu > Standby si repornire > Imagini pe stick) si
-# cardul "stick" din pagina web /power (HdsWebControl/alimentare_web.py), deci amandoua arata si fac la fel.
-# (MB1, 27.11.2026; Eduard 19:47: „sa il faci inainte de lansare”.)
+# Uses screen Screens/HdsPornireMultipla.HdsPornireStick (Menu > Standby and restart > Images on stick) and the
+# 'stick' card from web page /power (HdsWebControl/alimentare_web.py), so both display and function identically.
+# (MB1, 27.11.2026; Eduard 19:47: 'do it before release'.)
 #
-# Cum porneste receptorul (dovedit de USB1 pe .129 in 27.11, nimic scris pe mtd0-8): nucleul din mtd8 are un initramfs
-# OE-Alliance (acelasi /init pe h8 si h8se) care la fiecare pornire cauta sda..sdd cu p1 FAT si p2 ext4 cu eticheta
-# "rootfs", citeste STARTUP de pe p1 (numai root=, rootsubdir= si rootfstype=) si porneste <p2>/linuxrootfsN. Cand
-# subdosarul lipseste sau n-are sbin/init, porneste singur memoria interna (ubi0:rootfs). Cand a pornit un loc, copiaza
-# el insusi STARTUP_N peste STARTUP. Nu stie de STARTUP_ONCE.
-#   p1 (FAT, "STARTUP"): STARTUP, STARTUP_FLASH and one STARTUP_N per installed image.
-#   p2 (ext4, "rootfs"): linuxrootfsN directories, created on demand.
-#   p3 (swap):            pornit singur de Components/HdsSwap.py
-# Pe stick /proc/cmdline ramane root=ubi0:rootfs: locul pornit se citeste din /proc/self/mountinfo (randul radacinii are
-# campul root /linuxrootfsN pe partitia ext4), memoria interna din radacina ubifs.
+# How the receiver boots (per USB1 on .129 in 27.11, nothing on mtd0-8): kernel in mtd8 has OE-Alliance initramfs
+# (same /init on h8 and h8se) that on each boot scans sda..sdd for p1 FAT and p2 ext4 labeled 'rootfs', reads
+# STARTUP from p1 (only root=, rootsubdir=, rootfstype=) and boots <p2>/linuxrootfsN. If subdirectory
+# missing or lacks sbin/init, boots internal memory (ubi0:rootfs). Once a location boots, it overwrites STARTUP
+# with STARTUP_N. Unaware of STARTUP_ONCE. p1 (FAT,
+#   'STARTUP'): STARTUP, STARTUP_FLASH and one STARTUP_N per installed image. p2
+#   (ext4, 'rootfs'): linuxrootfsN directories, created on demand.
+#   p3 (swap): booted solely by Components/HdsSwap.py. On
+# stick /proc/cmdline root=ubi0:rootfs persists; booted location read from /proc/self/mountinfo (root line has
+# root /linuxrootfsN on partition ext4), internal memory from ubifs root.
 #
-# Ce face (fiecare intoarce (bun, textul pentru om)):
-#   locuri()          memoria interna + linuxrootfsN de pe stick, cu numele si versiunea citite din dosarul fiecaruia;
-#   alege(loc, o_data) STARTUP = STARTUP_N (sau STARTUP_FLASH); "o data": pornirea urmatoare in loc, apoi inapoi la cel
-#                     implicit (marcajul STARTUP.hds-o-data pe p1, pus la loc de scriptul rcS pus in locul ales sau, pentru
-#                     memoria interna, de laPornire() din mytest.py);
-#   lucrari lungi pe un fir (una odata, starea in LUCRAREA): pregatesteStick (sterge stickul: p1 FAT 32 MiB, p2 ext4
-#                     "rootfs", p3 swap 1 GB; numai din memoria interna), instaleaza (din feedul nostru, dintr-un zip de pe
-#                     stick sau dintr-o adresa, cu sau fara setarile de acum), stergeLoc. Arhivele altor echipe care au
-#                     numai rootfs.ubi (imaginea pentru memoria interna) le desface Components/HdsCititorUbi.py intr-un
-#                     proces separat; la imaginile straine pregatesteStraina() pune driverele h8, "hold" pe pachetele
-#                     care pot scrie nucleul sau partitiile de pornire si setarile tunerului (MB3, 27.11.2026).
-# Nu se scrie niciodata pe mtd0-mtd8 si nici pe memoria interna; numai pe stick.
+# What it does (each returns (good, text for user)):
+#   locations() internal memory + linuxrootfsN from stick, with the name and version read from each folder; choose(loc,
+#   o_data) STARTUP = STARTUP_N (or STARTUP_FLASH); "once": next startup in location, then back to the default one
+#                     (STARTUP.hds-o-data marker on p1, put back by the rcS script placed in the chosen location or, for
+#                     internal memory, by laPornire() from mytest.py);
+#   long jobs on a thread (one at a time, status in JOB): pregatesteStick (delete stick: p1 FAT 32 MiB, p2 ext4
+#                     "rootfs", p3 swap 1 GB; only from internal memory), install (from our feed, from a zip on stick or
+#                     from an address, with or without current settings), stergeLoc. Archives from other teams that
+#                     have only rootfs.ubi (the image for internal memory) are unpacked by Components/HdsCititorUbi.py
+#                     in a separate process; for foreign images pregatesteStraina() puts h8 drivers, "hold" on
+#                     packages that can write the kernel or startup partitions and tuner settings (MB3, 27.11.2026).
+# It never writes to mtd0-mtd8 and not to internal memory; only to stick.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau `radacina` (un receptor fals) si `ruleaza`.
+# The file imports nothing from enigma2 on load: PC tests give `radacina` (a fake receiver) and `ruleaza`.
 
 import os
 import re
@@ -63,7 +63,7 @@ UA = "hdsatelit-receptor/1"
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_): textul se traduce la folosire."""
+	"""Marker for xgettext (--keyword=N_): text is translated at use."""
 	return text
 
 
@@ -173,10 +173,10 @@ def _marimeText(octeti):
 	return "%.1f GB" % gb if gb >= 1 else "%d MB" % (octeti // 1024 // 1024)
 
 
-# ------------------------------------------------------------------ receptorul si stickul
+# ------------------------------------------------------------------ receiver and stick
 
 def model(radacina=None):
-	"""{cheie: valoare} din /etc/hdsatelit-model (machine=, kernel_part=, machinebuild=)."""
+	"""{key: value} from /etc/hdsatelit-model (machine=, kernel_part=, machinebuild=)."""
 	d = {}
 	for rand in _text(_cale(radacina, "etc/hdsatelit-model")).splitlines():
 		k, semn, v = rand.partition("=")
@@ -187,19 +187,32 @@ def model(radacina=None):
 
 def disponibil(radacina=None):
 	"""NAND profiles use the USB-aware initramfs. eMMC models use their own selector."""
-	if model(radacina).get("machine") in ("ustym4kpro", "sf8008"):
+	placa = model(radacina).get("machine", "")
+	if placa in ("ustym4kpro", "sf8008"):
 		return True
-	if model(radacina).get("machine", "").startswith(("u5", "viper4k")):
+	if placa.startswith(("u5", "viper4k")):
 		from Components import HdsUsbV20
 		return HdsUsbV20.disponibil(radacina)
-	if model(radacina).get("machine") not in MASINI:
+	if placa not in MASINI:
 		return False
 	mtd = _text(_cale(radacina, "proc/mtd"))
 	return '"kernel"' in mtd and '"rootfs"' in mtd
 
 
+def viperIntern(radacina=None):
+	"""Match the commercial model as well as the board, including shared u57."""
+	d = model(radacina)
+	m = d.get("machine", "")
+	b = d.get("machinebuild") or _text(_cale(radacina, "etc/hostname")).strip() or m
+	return b if m in {"viper4k": ("viper4k",), "viper4kv30": ("u57", "viper4kv30"),
+		"viper4kv40": ("u571", "viper4kv40")}.get(b, ()) else ""
+
+
 def modulPentruModel(radacina=None):
-	"""Ecran comun, mecanism propriu fiecarui receptor."""
+	"""Common screen, mechanism specific to each receiver."""
+	if viperIntern(radacina):
+		from Components.HdsPornireStickBootoptions import Intern
+		return Intern
 	if model(radacina).get("machine") in ("ustym4kpro", "sf8008"):
 		from Components import HdsPornireStickBootoptions
 		return HdsPornireStickBootoptions
@@ -226,7 +239,7 @@ def textLoc(uuid, loc, radacina=None):
 
 
 def blkid(dispozitiv, radacina=None):
-	"""{TYPE, LABEL, UUID...} pentru /dev/<nume>. Pe PC: fisierul <radacina>/blkid/<nume> cu randul lui blkid."""
+	"""{TYPE, LABEL, UUID...} for /dev/<name>. On PC: file <root>/blkid/<name> with the blkid row."""
 	nume = dispozitiv.rsplit("/", 1)[-1]
 	if radacina:
 		text = _text(_cale(radacina, "blkid/" + nume))
@@ -240,7 +253,7 @@ def blkid(dispozitiv, radacina=None):
 
 
 def discuri(radacina=None):
-	"""[{"disc": "sda", "marime": octeti, "nume": ...}] pentru discurile sd[a-d] din /proc/partitions."""
+	"""[{"disc": "sda", "size": bytes, "name": ...}] for sd[a-d] disks from /proc/partitions."""
 	rez = []
 	for rand in _text(_cale(radacina, "proc/partitions")).splitlines():
 		c = rand.split()
@@ -252,7 +265,7 @@ def discuri(radacina=None):
 
 
 def stickul(radacina=None):
-	"""Stickul pregatit, ca /init: primul sd[a-d] cu p1 vfat si p2 cu eticheta rootfs (ext4); None cand nu e."""
+	"""The prepared stick, as /init: first sd[a-d] with p1 vfat and p2 with rootfs label (ext4); None when not present."""
 	for d in discuri(radacina):
 		b1, b2 = blkid(d["disc"] + "1", radacina), blkid(d["disc"] + "2", radacina)
 		if b1.get("TYPE") != "vfat" or b2.get("LABEL") != "rootfs" or b2.get("TYPE") != "ext4":
@@ -267,7 +280,7 @@ def stickul(radacina=None):
 
 
 def _montari(radacina=None):
-	"""[(sursa, punct, root, fel)] din /proc/self/mountinfo; fara el din /proc/mounts (root "/")."""
+	"""[(source, point, root, type)] from /proc/self/mountinfo; otherwise from /proc/mounts (root "/")."""
 	rez = []
 	info = _text(_cale(radacina, "proc/self/mountinfo"))
 	for rand in info.splitlines():
@@ -286,7 +299,7 @@ def _montari(radacina=None):
 
 
 def pornitAcum(radacina=None):
-	"""{"loc": "flash" | "N" | "", "dev": partitia}: din ce loc ruleaza imaginea de acum."""
+	"""{"loc": "flash" | "N" | "", "dev": partition}: from which slot the current image is running."""
 	for sursa, punct, root, fel in _montari(radacina):
 		if punct != "/":
 			continue
@@ -299,7 +312,7 @@ def pornitAcum(radacina=None):
 
 
 def _punct(dispozitiv, radacina=None):
-	"""Unde e montata toata partitia (root "/"), cu radacina; None cand nu e."""
+	"""Where the whole partition is mounted (root "/"), with root; None when not present."""
 	for sursa, punct, root, fel in _montari(radacina):
 		if sursa == dispozitiv and root == "/" and punct != "/":
 			return _cale(radacina, punct)
@@ -328,7 +341,7 @@ def _monteaza(dispozitiv, fel, optiuni=None):
 
 
 def _deschide(dispozitiv, fel, radacina=None, monteaza=None, optiuni=None):
-	"""(dosarul partitiei, demonteaza sau None); (None, None) cand nu se poate."""
+	"""(partition folder, unmount or None); (None, None) when not possible."""
 	p = _punct(dispozitiv, radacina)
 	if p:
 		return p, None
@@ -368,7 +381,7 @@ def _bun(dosar):
 
 
 def _tintaStartup(date):
-	"""Locul din textul unui STARTUP: "flash", "N" sau ""."""
+	"""The slot from a STARTUP text: "flash", "N" or ""."""
 	text = (date or b"").decode("ascii", "replace")
 	p = dict(x.split("=", 1) for x in text.split() if "=" in x)
 	m = RX_LOC.match(p.get("rootsubdir", ""))
@@ -380,7 +393,7 @@ def _tintaStartup(date):
 
 
 def _citesteODate(p1):
-	"""(boot_id, locul tinta, STARTUP de pus la loc) din marcajul o_data; None cand nu e."""
+	"""(boot_id, target slot, STARTUP to restore) from the o_data flag; None when not present."""
 	d = _citeste(os.path.join(p1, O_DATA), 8192)
 	if not d:
 		return None
@@ -436,8 +449,8 @@ def intrebare(row, o_data=False):
 
 
 def locuri(radacina=None, monteaza=None, pregatire=False, verifica=None):
-	"""{"stick": {...} sau None, "locuri": [...], "liber": "N" sau "", "acum", "implicit", "o_data", "eroare", "liber_octeti"}.
-	Fiecare loc: loc ("flash" sau "N"), imagine, acum, implicit, o_data, porneste (se poate alege), sterge, strica."""
+	"""{"stick": {...} or None, "locations": [...], "free": "N" or "", "current", "default", "o_data", "error", "liber_octeti"}.
+	Each location: location ("flash" or "N"), image, current, default, o_data, boot (can be selected), erase, corrupt."""
 	acum = pornitAcum(radacina)["loc"]
 	rez = {"disponibil": disponibil(radacina), "stick": None, "locuri": [], "liber": "", "acum": acum, "implicit": "",
 		"o_data": "", "eroare": False, "liber_octeti": 0, "discuri": discuri(radacina)}
@@ -510,7 +523,7 @@ def locuri(radacina=None, monteaza=None, pregatire=False, verifica=None):
 
 
 def randuri(stare):
-	"""Textele randurilor, in ordinea locurilor."""
+	"""Row texts, in the order of the slots."""
 	rez = []
 	for l in stare.get("locuri", []):
 		cap = _(FLASH_NUME) if l["loc"] == FLASH else _(LOC_NUME) % l["loc"]
@@ -532,7 +545,7 @@ def nota(stare):
 
 
 def publice(stare):
-	"""Starea fara obiecte, pentru web."""
+	"""State without objects, for web."""
 	st = stare.get("stick")
 	return {"result": True, "stick": {"disc": st["disc"], "marime": _marimeText(st["marime"]), "nume": st["nume"]} if st else None,
 		"locuri": [dict(l, intrebare=intrebare(l), odata=intrebare(l, True)) for l in stare.get("locuri", [])], "randuri": randuri(stare), "nota": nota(stare),
@@ -542,7 +555,7 @@ def publice(stare):
 		"pe_flash": stare.get("acum") == FLASH, "lucrare": stareLucrare()}
 
 
-# ------------------------------------------------------------------ alegerea
+# ------------------------------------------------------------------ the choice
 
 def _scrie(dosar, nume, date):
 	try:
@@ -557,8 +570,8 @@ def _bootId(radacina=None):
 
 
 def _hookText():
-	"""Scriptul rcS pus in locul ales "o data": pune la loc STARTUP de dinainte si se sterge. Merge pe orice imagine
-	Enigma2 cu sysvinit (busybox sh, blkid, mount)."""
+	"""The rcS script placed in the chosen slot "o data": restores the previous STARTUP and deletes itself. Works on any Enigma2
+	image with sysvinit (busybox sh, blkid, mount)."""
 	return """#!/bin/sh
 # HD Satelit (HdsPornireStick): o singura pornire in aceasta imagine; pune la loc STARTUP de dinainte, apoi se sterge.
 for p in /dev/sda1 /dev/sdb1 /dev/sdc1 /dev/sdd1; do
@@ -612,7 +625,7 @@ def _scoateHookuri(p2):
 
 
 def alege(loc, o_data=False, radacina=None, monteaza=None, identitate=None):
-	"""STARTUP = locul ales (o_data: numai pornirea urmatoare). (True, imaginea) sau (False, motivul)."""
+	"""STARTUP = chosen slot (o_data: next boot only). (True, image) or (False, reason)."""
 	loc = str(loc)
 	stare = locuri(radacina, monteaza, verifica=loc)
 	gasit = [l for l in stare["locuri"] if l["loc"] == loc]
@@ -678,7 +691,7 @@ def alege(loc, o_data=False, radacina=None, monteaza=None, identitate=None):
 
 
 def inapoi(radacina=None, monteaza=None):
-	"""Repornirea a fost oprita pe ecran: STARTUP de dinainte, fara marcaj si fara scriptul o_data."""
+	"""Reboot was stopped on screen: previous STARTUP, without flag and without o_data script."""
 	st = stickul(radacina)
 	if not st:
 		return False
@@ -713,8 +726,8 @@ def inapoi(radacina=None, monteaza=None):
 
 
 def laPornire(radacina=None, monteaza=None):
-	"""Din mytest.py, o data la pornire: marcajul "o data" lasat de o pornire de dinainte (boot_id altul) se pune la loc.
-	Acopera memoria interna (nu primeste scriptul rcS) si locurile care n-au pornit. True cand a pus la loc."""
+	"""From mytest.py, once at boot: the "o data" flag left by a previous boot (different boot_id) is restored. Covers
+	internal memory (does not receive rcS script) and slots that did not boot. True when restored."""
 	if not disponibil(radacina):
 		return False
 	st = stickul(radacina)
@@ -741,7 +754,7 @@ def laPornire(radacina=None, monteaza=None):
 
 
 def porneste():
-	"""Chemat din mytest.py: laPornire pe un fir, dupa 15 s (stickul apare dupa pornire)."""
+	"""Called from mytest.py: laPornire on a thread, after 15 s (stick appears after boot)."""
 	if not disponibil():
 		return
 
@@ -757,7 +770,7 @@ def porneste():
 
 
 def reporneste(sesiune, loc, o_data=False, dupa_ms=0, fabrica_ceas=None, radacina=None, monteaza=None, Standby=None, identitate=None):
-	"""Scrie alegerea, apoi TryQuitMainloop(2). La Nu pe ecranul de repornire, inapoi(). (True, text) sau (False, motiv)."""
+	"""Write selection, then TryQuitMainloop(2). On No on the reboot screen, back(). (True, text) or (False, reason)."""
 	if sesiune is None:
 		return False, _(EROARE)
 	acum = pornitAcum(radacina)["loc"] == str(loc)
@@ -786,7 +799,7 @@ def reporneste(sesiune, loc, o_data=False, dupa_ms=0, fabrica_ceas=None, radacin
 	return True, (_(GATA_O_DATA) if o_data else _(GATA_DE_ACUM)) % imagine
 
 
-# ------------------------------------------------------------------ lucrarile lungi (una odata, pe un fir)
+# ------------------------------------------------------------------ long jobs (one at a time, on a thread)
 
 LUCRAREA = {"ce": "", "lucreaza": False, "text": "", "gata": False, "ok": False, "cand": 0}
 _zavor = threading.Lock()
@@ -802,7 +815,7 @@ def _progres(text):
 
 
 def pornesteLucrare(ce, functie, fir=None):
-	"""functie() -> (ok, text), pe un fir. (True, text de inceput) sau (False, OCUPAT)."""
+	"""function() -> (ok, text), on a thread. (True, start text) or (False, BUSY)."""
 	with _zavor:
 		if LUCRAREA["lucreaza"]:
 			return False, _(OCUPAT)
@@ -827,7 +840,7 @@ def pornesteLucrare(ce, functie, fir=None):
 
 
 def _ruleaza(cerere, intrare=None, shell=False):
-	"""(cod, iesirea) pentru o comanda; pe receptor."""
+	"""(code, output) for a command; on the receiver."""
 	try:
 		p = subprocess.Popen(cerere, shell=shell, stdin=subprocess.PIPE if intrare is not None else subprocess.DEVNULL,
 			stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -860,8 +873,8 @@ sync
 
 
 def pregatesteStick(disc, radacina=None, ruleaza=None):
-	"""Sterge stickul `disc` (sda..sdd) si il pregateste: p1 FAT32 32 MiB "STARTUP", p2 ext4 "rootfs", p3 swap 1 GB (pe
-	stickurile de cel putin 8 GB). Numai din memoria interna. (ok, text). Pe un fir (pornesteLucrare)."""
+	"""Wipe `disc` (sda..sdd) and prepare it: p1 FAT32 32 MiB "STARTUP", p2 ext4 "rootfs", p3 swap 1 GB (on sticks
+	of at least 8 GB). Only from internal memory. (ok, text). On a thread (pornesteLucrare)."""
 	ruleaza = ruleaza or _ruleaza
 	if pornitAcum(radacina)["loc"] != FLASH:
 		return False, _(PREGATESTE_DIN_FLASH)
@@ -870,7 +883,7 @@ def pregatesteStick(disc, radacina=None, ruleaza=None):
 		return False, _(DISC_NECUNOSCUT)
 	dev = "/dev/" + disc
 	_progres(_(PREGATESC))
-	# swap-ul si montarile de pe stick (setarile, copiile) se opresc intai
+	# swap and mounts from the stick (settings, copies) are stopped first
 	for rand in _text(_cale(radacina, "proc/swaps")).splitlines()[1:]:
 		c = rand.split()
 		if c and c[0].startswith(dev):
@@ -904,15 +917,15 @@ def pregatesteStick(disc, radacina=None, ruleaza=None):
 			dem1()
 	if st.get("swap"):
 		ruleaza(["swapon", st["swap"]])
-	# montarea obisnuita (/media/...) o refac regulile udev
+	# the usual mount (/media/...) is recreated by udev rules
 	ruleaza(["udevadm", "trigger", "--action=add", "--subsystem-match=block"])
 	return True, _(PREGATIT)
 
 
-# ---- instalarea
+# ---- installation
 
 def zipuri(radacina=None, monteaza=None):
-	"""Arhivele .zip de pe stick si de pe discurile montate (radacina lor, hdsatelit/imagini-stick si un nivel mai jos)."""
+	""".zip archives on the stick and mounted disks (their root, hdsatelit/imagini-stick and one level down)."""
 	rez, vazute = [], set()
 	puncte = [punct for sursa, punct, root, fel in _montari(radacina)
 		if sursa.startswith("/dev/sd") and root == "/" and punct != "/" and fel in ("ext4", "vfat", "exfat", "ntfs", "fuseblk")]
@@ -933,8 +946,8 @@ def zipuri(radacina=None, monteaza=None):
 
 
 def alegeMembru(nume, masina=""):
-	"""Din numele unei arhive: rootfs.tar.bz2 (intai cel din dosarul masinii), altfel .tar.xz/.tar.gz, altfel rootfs.ubi
-	(imaginea NAND a altor echipe, desfacuta de HdsCititorUbi); "" cand nu e."""
+	"""From an archive name: rootfs.tar.bz2 (first the one in the machine folder), otherwise .tar.xz/.tar.gz, otherwise rootfs.ubi
+	(NAND image of other teams, unpacked by HdsCititorUbi); "" when not present."""
 	for sufix in ("rootfs.tar.bz2", "rootfs.tar.xz", "rootfs.tar.gz", "rootfs.ubi"):
 		gasite = [n for n in nume if n.endswith(sufix) and not n.endswith("/")]
 		if gasite:
@@ -968,7 +981,7 @@ def _descarcaAdresa(adresa, cale, progres, deschide=None):
 
 
 def _zipFeed(dosar, progres, canal="public"):
-	"""(cale, None) sau (None, motiv): imaginea pentru stick a modelului din lista semnata a feedului."""
+	"""(path, None) or (None, reason): image for the stick of the model from the signed feed list."""
 	try:
 		from Components import HdsImagineOnline as O
 	except ImportError:
@@ -997,7 +1010,7 @@ def _zipFeed(dosar, progres, canal="public"):
 FISIERE_SETARI = ("etc/network/interfaces", "etc/wpa_supplicant.conf", "etc/wpa_supplicant.wlan0.conf",
 	"etc/wpa_supplicant.wlan1.conf", "etc/resolv.conf", "etc/hostname", "etc/timezone", "etc/localtime")
 DOSARE_SETARI = ("etc/tuxbox/config", "usr/keys", "etc/dropbear", "home/root/.ssh")
-# imaginile altor echipe: canalele si listele, fara settings (o tema sau un plugin pe care nu-l au o pot opri la pornire)
+# other teams' images: channels and lists, without settings (a theme or plugin they don't have can stop it at boot)
 CANALE = re.compile(r"^(lamedb5?|bouquets\.(tv|radio)|userbouquet\..*|blacklist|whitelist|satellites\.xml|cables\.xml|"
 	r"terrestrial\.xml|timers\.xml|autotimer\.xml)$")
 
@@ -1027,8 +1040,8 @@ def _python(dosar):
 
 
 def copiazaSetari(dosar, radacina=None):
-	"""Setarile imaginii de acum in imaginea din `dosar`: canalele, reteaua si Wi-Fi-ul, cheile (OSCam, usr/keys), ssh si,
-	cand imaginea e tot HD Satelit, toate setarile enigma2 si pluginurile care ii lipsesc (aceeasi versiune de Python)."""
+	"""Settings of the current image in the image from `dosar`: channels, network and Wi-Fi, keys (OSCam, usr/keys),
+	ssh and, when the image is also HD Satelit, all enigma2 settings and plugins it lacks (same Python version)."""
 	acum = _cale(radacina, "/")
 	a_noastra = os.path.isfile(os.path.join(dosar, "etc", "hdsatelit-model"))
 	e2 = os.path.join(acum, "etc", "enigma2")
@@ -1060,8 +1073,8 @@ def copiazaSetari(dosar, radacina=None):
 
 
 def instaleaza(sursa, loc="", setari=True, radacina=None, monteaza=None, ruleaza_tar=None, deschide=None, ruleaza_ubi=None):
-	"""Pune o imagine in locul `loc` (implicit primul liber). sursa: {"fel": "feed"}, {"fel": "zip", "cale": ...} sau
-	{"fel": "adresa", "adresa": ...}. (ok, text). Pe un fir (pornesteLucrare)."""
+	"""Put an image in `loc` slot (default first free). source: {"type": "feed"}, {"type": "zip", "path": ...} or
+	{"type": "url", "url": ...}. (ok, text). On a thread (pornesteLucrare)."""
 	stare = locuri(radacina, monteaza)
 	st = stare["stick"]
 	if not st:
@@ -1165,9 +1178,9 @@ def instaleaza(sursa, loc="", setari=True, radacina=None, monteaza=None, ruleaza
 
 
 def _desfaUbi(z, membru, descarcari, dosar, loc, ruleaza_ubi=None):
-	"""rootfs.ubi din zip: intai copiat pe stick (zip-ul nu se poate citi pe sarite), apoi desfacut in `dosar` de
-	HdsCititorUbi.py intr-un proces python3 separat (interfata nu se ingreuneaza, memoria se elibereaza la sfarsit).
-	Fisierul .ubi se sterge dupa. True cand a mers."""
+	"""rootfs.ubi from zip: first copied to stick (zip cannot be read randomly), then unpacked in `dosar` by
+	HdsCititorUbi.py in a separate python3 process (interface is not slowed down, memory is freed at the end). .ubi
+	file is deleted after. True when it worked."""
 	cale = os.path.join(descarcari, ".hds-loc%s.ubi" % loc)
 	marime = z.getinfo(membru).file_size or 1
 	try:
@@ -1217,7 +1230,7 @@ def _cititorUbi(cale, dosar, loc):
 	return cod == 0
 
 
-# pachetele al caror postinst poate scrie nucleul sau partitiile de pornire (mtd0-8): raman pe loc in imaginile straine
+# packages whose postinst can write the kernel or boot partitions (mtd0-8): remain in place in foreign images
 RX_HOLD = re.compile(r"^(kernel-image|kernel-[0-9]|kernel$)|-(bootargs|recovery|fastboot|bootlogo|param|partitions)-|"
 	r"^(bootargs|recovery|fastboot|bootlogo)-")
 CHEI_SETARI = re.compile(r"^config\.(Nims\.|av\.|timezone\.|osd\.language=|misc\.country=)")
@@ -1276,7 +1289,7 @@ def pregatesteStraina(dosar, setari=True, radacina=None):
 			os.remove(os.path.join(e2, "lamedb5"))
 		except OSError:
 			pass
-	# 3. settings: numai tunerul, motorul, video, ora si limba; restul imaginii ramane al ei
+	# 3. settings: only tuner, motor, video, time and language; the rest of the image remains as is
 	noi = []
 	for r in (_text(os.path.join(acum, "etc", "enigma2", "settings"), 4 * 1024 * 1024) or "").splitlines():
 		if CHEI_SETARI.match(r) and "hds" not in r.split("=", 1)[0].lower():
@@ -1299,7 +1312,7 @@ def pregatesteStraina(dosar, setari=True, radacina=None):
 
 
 def _despacheteaza(flux, marime, optiune, dosar, loc):
-	"""Arhiva tar din `flux` (membrul din zip) prin tar-ul receptorului, cu progresul. True cand tar a iesit cu 0."""
+	"""Tar archive from `flux` (member from zip) via receiver's tar, with progress. True when tar exited with 0."""
 	p = subprocess.Popen(["tar", optiune, "-", "-C", dosar], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
 		stderr=subprocess.PIPE)
 	n = 0
@@ -1322,7 +1335,7 @@ def _despacheteaza(flux, marime, optiune, dosar, loc):
 
 
 def stergeLoc(loc, radacina=None, monteaza=None, ruleaza=None):
-	"""Sterge linuxrootfsN si STARTUP_N; cand STARTUP pornea locul acela, STARTUP = memoria interna. (ok, text)."""
+	"""Delete linuxrootfsN and STARTUP_N; when STARTUP was booting that slot, STARTUP = internal memory. (ok, text)."""
 	loc = str(loc)
 	stare = locuri(radacina, monteaza)
 	st = stare["stick"]

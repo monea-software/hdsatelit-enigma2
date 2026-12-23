@@ -8,6 +8,7 @@
 #include <lib/base/message.h>
 #include <sys/types.h>
 #include <lib/base/rawfile.h>
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <condition_variable>
@@ -88,12 +89,18 @@ public:
 		   LOOP_DROP_MS. */
 	void setDvrLoop(bool loop) { m_dvr_loop = loop ? 1 : 0; }
 	bool dvrLoop() const { return m_dvr_loop != 0; }
-	
+
+		/* LOT2212C: the target is a scratch file, deleted when it ends (the timeshift buffer). Set before start(); 0 = off.
+		   The thread stops writing, with evtTargetFull, once fewer than `keep_free` bytes are left on its storage: a stick
+		   filled to the last byte holds the whole receiver. And it does not wait for the storage at its end (fdatasync):
+		   stop() joins it on the main loop, where the rest of the memory still to be written took minutes on a slow stick. */
+	void setScratchTarget(int64_t keep_free) { m_scratch_keep_free = keep_free; }
+
 	enum { evtEOF, evtReadError, evtWriteError, evtUser };
 		/* the SoftCSA loop on the generic path (SCB0112A): the dvr has taken nothing since the thread started (sent
 		   about once a second while it lasts), and the first part it took after that. Far from evtUser + n, which the
 		   playback of eDVBChannel uses for its own events. */
-	enum { evtDvrRefused = evtUser + 100, evtDvrAccepted };
+	enum { evtDvrRefused = evtUser + 100, evtDvrAccepted, evtTargetFull };
 	sigc::signal<void(int)> m_event;
 
 	void installSigUSR1Handler();
@@ -105,7 +112,7 @@ protected:
 	virtual int filterRecordData(const unsigned char *data, int len, size_t &current_span_remaining);
 private:
 	iFilePushScatterGather *m_sg;
-	int m_stop;
+	std::atomic<int> m_stop;
 	/* READ_SIZE bytes per read; the recording of a demux on HiSilicon reads up to BUFFER_SIZE (5 blocks of the
 	   recording buffer of the chip, 48128 bytes = 256 packets each), see eFilePushThread::thread */
 	enum { READ_SIZE = 65536, BUFFER_SIZE = 5 * 48128 };
@@ -121,6 +128,8 @@ private:
 	volatile int m_trick_play = 0; /* setTrickPlay */
 	int m_dvr_loop = 0; /* setDvrLoop */
 	enum { DVR_LOOP_PART = 348 * 188 }; /* 65424 bytes, whole packets, about the write of a playback (READ_SIZE) */
+	int64_t m_scratch_keep_free = 0; /* setScratchTarget */
+	enum { SCRATCH_CHECK = 4 * 1024 * 1024 }; /* bytes written between two looks at the free space */
 
 	ePtr<iTsSource> m_source;
 	std::shared_ptr<eFilePushStartup> m_startup;

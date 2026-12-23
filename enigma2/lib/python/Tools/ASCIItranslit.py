@@ -1,5 +1,5 @@
 # -*- coding:utf-8 -*-
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 
 ASCIItranslit = { \
 0x0022: "''", \

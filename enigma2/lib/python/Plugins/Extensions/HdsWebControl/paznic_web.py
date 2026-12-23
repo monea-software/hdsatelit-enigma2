@@ -2,29 +2,29 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# paznic_web.py: „Paznicul receptorului” in interfata web (HdsWebControl).
+# paznic_web.py: "Receiver guard" in the web interface (HdsWebControl).
 #
-# Orice setare de pe receptor are pereche in interfata web.
-# Pe televizor: Meniu > Sistem & Dispozitive > Paznicul receptorului (Screens/HdsPaznic.py). Aici: aceleasi doua
-# setari (repornirea interfetei cand nu mai raspunde, asteptarea), aceeasi stare si ultimele randuri din jurnalul
-# paznicului, din aceeasi logica (Components/HdsPaznic.py). Deasupra starii, cat paznicul o spune, informatia despre
-# memoria pozelor si a filmelor (stare.avertisment, cand lipseste); sub stare, memoria decodorului masurata
-# (stare.memorie_driver, Components/HdsMemorieDriver.py), apoi ultima blocare de la un plugin extern (stare.plugin_tinut,
-# PZI0612A: acelasi text ca mesajul de pe televizor). Numai informatie, fara alarma. Perechea setarii
-# "Elibereaza memoria decodorului in standby" (config.hds_paznic.repornire_noapte). AVH0112A: si "Reporneste fortat cand
-# oprirea se agata" (config.hds_paznic.repornire_fortata, implicit Da; /etc/init.d/hds-oprire-paza din hdsatelit-watchdog).
+# Every setting on the receiver has a pair in the web
+# interface. On TV: Menu > System & Devices > Receiver guard (Screens/HdsPaznic.py). Here: same two settings
+# (interface restart when it stops responding, wait), same status and last rows from the guard log, from the
+# same logic (Components/HdsPaznic.py). Above the status, as much as the guard says, information about picture
+# and movie memory (stare.avertisment, when missing); below the status, measured decoder memory
+# (stare.memorie_driver, Components/HdsMemorieDriver.py), then the last crash from an external plugin (stare.plugin_tinut,
+# PZI0612A: same text as the message on TV). Information only, no alarm. Pair of the setting
+# "Free decoder memory in standby" (config.hds_paznic.repornire_noapte). AVH0112A: and "Force restart when shutdown
+# hangs" (config.hds_paznic.repornire_fortata, default Yes; /etc/init.d/hds-oprire-paza from hdsatelit-watchdog).
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/watchdog                                      setarile, alegerile, starea si jurnalul
-#   POST /api/watchdog-set?interfata=0|1&asteptare=60|120|300&noapte=0|1&fortat=0|1   schimba si salveaza (oricare)
-#   GET  /watchdog                                          pagina
+# Routes (common gate HdsJsonResource; anything changing requires cookie, POST, same
+#   origin, and CSRF header): GET /api/watchdog settings, choices, status,
+#   and log POST /api/watchdog-set?interface=0|1&wait=60|120|300&night=0|1&forced=0|1
+#   changes and saves (any) GET /watchdog page
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2; apelurile sunt scurte (citesc doua fisiere mici). Fisierul
-# nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (P) si setarile lor (config).
+# THREAD: render_GET / render_POST runs on the enigma2 thread; calls are short (read two small files). The file
+# imports nothing from enigma2 on load: PC tests provide their module (P) and settings (config).
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (probele de pe PC)."""
+	"""Translation enigma2 (_ function from builtins), or the text itself if it doesn't exist (PC probes)."""
 	if not text:
 		return text or ""
 	try:
@@ -48,7 +48,7 @@ def _setari(P, config=None):
 
 
 def _noapte(config=None):
-	"""config.hds_paznic.repornire_noapte (Components/HdsMemorieDriver.py); lipsa sau necitita = Da, ca din fabrica."""
+	"""config.hds_paznic.repornire_noapte (Components/HdsMemorieDriver.py); missing or unread = Yes, as from factory."""
 	try:
 		if config is None:
 			from Components import HdsMemorieDriver
@@ -61,7 +61,7 @@ def _noapte(config=None):
 
 
 def _fortat(P, config=None):
-	"""config.hds_paznic.repornire_fortata (Components/HdsPaznic.py); lipsa sau necitita = Da, ca din fabrica."""
+	"""config.hds_paznic.repornire_fortata (Components/HdsPaznic.py); missing or unread = Yes, as from factory."""
 	try:
 		if config is None:
 			P.initConfig()
@@ -73,7 +73,7 @@ def _fortat(P, config=None):
 
 
 def stare(P=None, config=None):
-	"""Pentru GET /api/watchdog."""
+	"""For GET /api/watchdog."""
 	P = _p(P)
 	interfata, asteptare = _setari(P, config)
 	return {
@@ -89,7 +89,7 @@ def stare(P=None, config=None):
 
 
 def seteaza(argumente, P=None, config=None):
-	"""POST /api/watchdog-set: o valoare straina nu schimba nimic."""
+	"""POST /api/watchdog-set: a foreign value changes nothing."""
 	P = _p(P)
 	interfata = argumente.get("interfata")
 	asteptare = argumente.get("asteptare")
@@ -123,7 +123,7 @@ def seteaza(argumente, P=None, config=None):
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token."""
+	"""Request arguments as text: {key: text}, without token."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -138,7 +138,7 @@ def argumente(request):
 
 
 def _cheiePagina(P):
-	"""Cheie limitata la paznic; cheia pentru scripturi nu pleaca spre pagina."""
+	"""Key limited to watchdog; script key does not leave for the page."""
 	import hashlib
 	import hmac
 	jeton = P._jetonConfigurat()
@@ -148,7 +148,7 @@ def _cheiePagina(P):
 
 
 def rute(baza, resource, P=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	class PaznicResource(baza):
 		def render(self, request):
@@ -156,12 +156,12 @@ def rute(baza, resource, P=None):
 			cheie = Web._antet(request, b"x-hds-paznic")
 			if not cheie or Web.PARAM_JETON in request.args:
 				return super().render(request)
-			# REGULA 0, WEB8: cu cheia paginii, fara verificarea ei, a retelei, a metodei si a
-			# antetului CSRF
+			# RULE 0, WEB8: with page key, without checking it, network, method, and
+			# CSRF header
 			return resource.Resource.render(self, request)
 
 	class StareResource(PaznicResource):
-		"""GET /api/watchdog: numai citire."""
+		"""GET /api/watchdog: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -179,10 +179,10 @@ def rute(baza, resource, P=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class PaginaResource(resource.Resource):
-		"""GET /watchdog: pagina „Paznicul receptorului”."""
+		"""GET /watchdog: "Receiver Watchdog" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -190,14 +190,14 @@ def rute(baza, resource, P=None):
 			from . import cadru_web, paza_model_web, plugin as Web
 			if (Web.PARAM_JETON in request.args and Web._jetonValid(request)
 					and cadru_web.deImbracat(request, corp) and not paza_model_web.inPaza()):
-				# Cadrul se face aici fara cheia pentru scripturi. Invelirea comuna
-				# primeste o pagina deja pregatita pentru afisare inline.
+				# The frame is made here without script keys. The common wrapper
+				# receives a page already prepared for inline display.
 				secret, _browser = Web._sesiuneDinCerere(request)
 				csrf = Web.csrfPentru(secret) if secret else ""
 				html = corp.decode("utf-8", "surrogateescape")
 				ctx = cadru_web.context(request, html, Web, "", csrf)
 				corp = cadru_web.imbraca(html, ctx).encode("utf-8", "surrogateescape")
-				# Evita o a doua citire a contextului de catre cadrul comun.
+				# Avoids a second context read by the common frame.
 				request.setHeader(b"content-disposition", b"inline")
 			return corp
 
@@ -209,7 +209,7 @@ def rute(baza, resource, P=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /acceleration si /clock."""
+	"""Same gate as /acceleration and /clock."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -230,8 +230,8 @@ def pagina(request):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); modulul incarcat singur, fara pachet (probele de pe
-	PC), nu are meniul, deci ramane „Meniu”."""
+	"""Path from TV to screen (meniu_web.drumHtml); module loaded alone, without package (tests from PC),
+	has no menu, so it remains "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -383,11 +383,11 @@ setInterval(citeste, 5000);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -426,10 +426,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

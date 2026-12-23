@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 import os
 import struct
 import threading
@@ -24,9 +24,9 @@ from Components.SkinIcon import nativ, pictograma, fontPictograme
 #   Length} and, with the description shown, MovieListMinimal{NameDate,Date}. "Tags" is also where the channel
 #   goes when the recordings have no tags; "Service" is the channel when there are tags.
 
-# HDSatelit: inregistrarile care asteapta decodarea ("Decodează mai târziu", Components/HdsDecodare.py) au dupa nume
-# semnul "[Se decodează mai târziu]", in orice fel de lista; numai cu programul de decodare pe receptor (altfel nu se
-# verifica nimic). Fisierele se verifica o data, la incarcarea listei.
+# HDSatelit: recordings waiting for decoding ("Decode later", Components/HdsDecodare.py) have the "[Decoding
+# later]" sign after the name, in any type of list; only with the decoding program on the receiver (otherwise
+# nothing is checked). Files are checked once, when loading the list.
 
 # OE-Alliance: a skin with MovieListNativeIcons=1 gets in front of the name the state of the recording as a glyph of
 # the font <alias name="MovieListIcons"/> (enigma2icons by default): MovieListIcon_unwatched, MovieListIcon_part_1_4 ..
@@ -40,7 +40,7 @@ _MUTARE_LACAT = threading.Lock()
 
 
 def caiInregistrariActive(session):
-	"""Fisiere in curs de inregistrare sau redare, verificate pe firul interfetei."""
+	"""Files currently recording or playing, checked on the interface thread."""
 	nav = session.nav
 	active = []
 	temporizatoare = getattr(getattr(nav, "RecordTimer", None), "timer_list", ())
@@ -52,7 +52,7 @@ def caiInregistrariActive(session):
 			cale = getattr(t, "Filename", "") or getattr(t, "filename", "")
 			if cale:
 				active.extend((cale, cale + ".ts"))
-	# O inregistrare care nu are un temporizator cunoscut nu se muta pe ghicite.
+	# A recording that does not have a known timer is not moved by guessing.
 	if nav.getRecordings() and not active:
 		raise ValueError(_("Nu se pot verifica înregistrările în curs."))
 	ref = nav.getCurrentlyPlayingServiceReference()
@@ -64,7 +64,7 @@ def caiInregistrariActive(session):
 
 
 def _mutaFaraInlocuire(sursa, tinta):
-	"""Mutare atomica pe acelasi disc, fara suprascriere nici daca apare un fisier intre verificari."""
+	"""Atomic move on the same disk, without overwriting even if a file appears between checks."""
 	if os.name == "nt":
 		os.rename(sursa, tinta)
 		return
@@ -75,8 +75,8 @@ def _mutaFaraInlocuire(sursa, tinta):
 	except ImportError:
 		redenumeste = None
 	if redenumeste is None:
-		# Legaturile dure pastreaza aceeasi protectie pe un Python fara ctypes.
-		# Un disc fara acest suport refuza operatia inainte sa se atinga sursa.
+		# Hard links keep the same protection on a Python without ctypes. A disk
+		# without this support refuses the operation before the source is touched.
 		os.link(sursa, tinta)
 		try:
 			os.unlink(sursa)
@@ -92,8 +92,8 @@ def _mutaFaraInlocuire(sursa, tinta):
 
 
 def mutaInregistrarea(cale, destinatie, active=()):
-	"""Muta filmul cu fisierele asociate pe acelasi disc. Orice refuz lasa sursele intacte.
-	Un esec dupa prima redenumire readuce fisierele deja mutate; nu se inlocuieste niciun fisier existent."""
+	"""Move the movie with associated files on the same disk. Any refusal leaves sources intact.
+	A failure after the first rename brings back the already moved files; no existing file is replaced."""
 	import stat
 	from Components.HdsSubtitrariFilm import EXTENSII as extensiiSubtitrari
 	from Components.HdsPisteLimbi import limbaCanonica
@@ -124,8 +124,8 @@ def mutaInregistrarea(cale, destinatie, active=()):
 		for nume in sorted(os.listdir(os.path.dirname(cale))):
 			if nume.startswith(prefix) and len(nume[len(prefix):]) == 3 and nume[len(prefix):].isdigit():
 				fisiere.append(os.path.join(os.path.dirname(cale), nume))
-			# Numai numele exact al filmului, eventual urmat de o limba cunoscuta.
-			# Un alt film care doar incepe cu acelasi cuvant nu isi pierde subtitrarea.
+			# Only the exact movie name, possibly followed by a known language.
+			# Another movie that just starts with the same word does not lose its subtitle.
 			radacina, extensie = os.path.splitext(nume)
 			if extensie.lower() not in extensiiSubtitrari or nume == os.path.basename(cale):
 				continue
@@ -286,14 +286,14 @@ class MovieList(GUIComponent):
 			stari[cale] = "part_%d_4" % min(4, parte // 25) if parte else "unwatched"
 		return pictograma("MovieList", stari[cale]) or (stari[cale] != "unwatched" and pictograma("MovieList", "unwatched") or None)
 
-	# THM0112B: textOffset="x,y" al listei (tema Simplu, randurile ca niste carduri): textele randului stau la x puncte
-	# de marginile cardului; fara el (Clasic, Pro), ca pana acum
+	# THM0112B: textOffset="x,y" of the list (Simple theme, rows like cards): row texts stay at x points from
+	# card edges; without it (Classic, Pro), as before.
 	hdsMargine = 0
 	_hdsSigle = None
 
 	def hdsSigle(self):
-		"""Siglele canalelor in randuri, cu tema Simplu (Components/HdsSigleRand), facute la primul rand desenat, la
-		inaltimea randului (se reface cand se schimba felul listei); None cu Clasic si Pro."""
+		"""Channel logos in rows, with Simple theme (Components/HdsSigleRand), made at the first drawn row,
+		at row height (redone when list type changes); None with Classic and Pro."""
 		inaltime = self.l.getItemSize().height()
 		if self._hdsSigle is None or (self._hdsSigle and self._hdsSigle.inaltimeRand != inaltime):
 			from Components.HdsSigleRand import esteSimplu, masuri, SigleRand
@@ -310,7 +310,7 @@ class MovieList(GUIComponent):
 	def applySkin(self, desktop, parent):
 		for atribut, valoare in (self.skinAttributes or ()):
 			if atribut == "textOffset":
-				# cu scara ecranului, ca in skin.py (la 720p skinul vine deja rescris la rezolutia ecranului, scara 1)
+				# with screen scale, as in skin.py (at 720p the skin comes already rewritten to screen resolution, scale 1).
 				try:
 					x = max(0, int(str(valoare).split(",")[0]))
 				except (ValueError, TypeError):
@@ -365,8 +365,8 @@ class MovieList(GUIComponent):
 			t = FuzzyTime(begin)
 			begin_string = t[0] + ", " + t[1]
 		
-		# THM0212A: cu tema Simplu sigla canalului inregistrarii intr-un card in stanga randului (HdsSigleRand); textele
-		# care incep din stanga se muta dupa ea, cele asezate de la marginea din dreapta raman pe loc
+		# THM0212A: with Simple theme, the recording channel logo in a card on the left of the row (HdsSigleRand);
+		# texts starting from the left move after it, those placed from the right edge stay put.
 		dx = 0
 		sigle = self.hdsSigle()
 		if sigle is not None:
@@ -548,7 +548,7 @@ class MovieList(GUIComponent):
 	def moveDown(self):
 		self.instance.moveSelection(self.instance.moveDown)
 
-# numele cerute de pluginuri
+# Names required by plugins
 MOVIE_EXTENSIONS = frozenset((".ts", ".stream", ".mp4", ".mkv", ".mpg", ".mpeg", ".mpe", ".avi", ".vob", ".m2ts", ".mts", ".m4v", ".mov", ".flv", ".wmv", ".divx", ".iso", ".img", ".webm"))
 AUDIO_EXTENSIONS = frozenset((".mp3", ".mp2", ".m4a", ".m2a", ".mka", ".flac", ".ogg", ".oga", ".dts", ".wav", ".wave", ".wma", ".ac3", ".aac"))
 DVD_EXTENSIONS = frozenset((".iso", ".img", ".nrg"))
@@ -557,7 +557,7 @@ KNOWN_EXTENSIONS = MOVIE_EXTENSIONS | AUDIO_EXTENSIONS | DVD_EXTENSIONS | IMAGE_
 
 
 class StubInfo:
-	"""Informatia unui fisier care nu e serviciu: numele, marimea si data din disc."""
+	"""Information of a file that is not a service: name, size, and date from disk."""
 	def getName(self, serviceref):
 		return os.path.split(serviceref.getPath())[1]
 
@@ -590,7 +590,7 @@ justStubInfo = StubInfo()
 
 
 def resetMoviePlayState(cutsFileName, ref=None):
-	"""Scoate pozitia de redare (reperul de tip 3) din fisierul .cuts."""
+	"""Remove playback position (type 3 marker) from the .cuts file."""
 	try:
 		with open(cutsFileName, "rb") as f:
 			date = f.read()

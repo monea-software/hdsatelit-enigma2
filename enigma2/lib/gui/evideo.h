@@ -17,6 +17,9 @@ public:
 	~eVideoWidget();
 	void setDecoder(int target);
 	void setFBSize(eSize size);
+	/* Resubmit the visible rectangle after the decoder starts. */
+	void refreshPosition();
+	static bool isVideoWindowActive(int decoder);
 #ifndef SWIG
 	/* RPA0612A (AS568): primul eveniment video al canalului redat (servicedvb.cpp); pe DM900/DM920 ecranul intreg se
 	   aplica din nou dupa el (lib/gui/evideo.cpp) */

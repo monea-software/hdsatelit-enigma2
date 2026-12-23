@@ -2,24 +2,24 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# portal_web.py: starea HbbTV a canalului care ruleaza, in interfata web (HdsWebControl).
+# portal_web.py: HbbTV status of the running channel, in the web interface (HdsWebControl).
 #
-# Pereche web a tastei PORTAL din bara (Components/HdsPortal.py): aceeasi stare si acelasi mesaj pe care il arata
-# televizorul peste lista extensiilor. Panoul („Acum pe receptor”) il arata pe randul „HbbTV”: valoarea scurta, iar
-# dedesubt, mai mic, mesajul intreg (se vede si pe telefon).
+# Web pair for the PORTAL key in the bar (Components/HdsPortal.py): same status and message shown by the TV over
+# the extension list. The panel ("Now on receiver") shows it on the "HbbTV" row: the short value, and below it,
+# smaller, the full message (also visible on the phone).
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat):
-#   GET /api/portal    {"result", "activ", "stare": da|nu|nu_stiu|fara_dvb|fara_canal, "hbbtv": true|false|null,
-#                       "scurt", "text", "ref"}
-# Numai citire: nimic de schimbat, deci fara POST. Tasta PORTAL nu e pe telecomanda desenata in panou; prin API se
-# trimite ca orice tasta (/api/remotecontrol?command=150, KEY_WWW), iar starea ei e randul de mai sus.
+# Routes (common gateway of HdsJsonResource: local network, then ?token= or associated browser cookie): GET
+#   /api/portal {"result", "active", "status": yes|no|nu_stiu|fara_dvb|fara_canal, "hbbtv": true|false|null,
+#                       "short", "text", "ref"}
+# Read-only: nothing to change, so no POST. The PORTAL key is not on the remote control drawn in the panel; via API
+# it is sent like any key (/api/remotecontrol?command=150, KEY_WWW), and its status is the row above.
 #
-# FIRUL: render_GET ruleaza pe firul enigma2; cererea citeste numai memoria bazei pistelor (un rand), sub o
-# milisecunda. Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (Po).
+# THREAD: render_GET runs on thread enigma2; the request only reads the track base memory (one row), under
+# a millisecond. The file imports nothing from enigma2 on load: PC tests provide their module (Po).
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -36,7 +36,7 @@ def _po(Po=None):
 
 
 def stare(Po=None, nav=None):
-	"""Pentru GET /api/portal."""
+	"""For GET /api/portal."""
 	Po = _po(Po)
 	st, hb = Po.stare_hbbtv(nav)
 	ref = ""
@@ -54,11 +54,11 @@ def stare(Po=None, nav=None):
 
 
 def rute(baza, resource=None, Po=None, nav=None):
-	"""Resursele de sub /api: {nume: resursa}. `baza` e HdsJsonResource din plugin.py; `resource` (twisted) nu
-	trebuie: nu e nicio pagina, randul sta in panou."""
+	"""Resources under /api: {name: resource}. `baza` is HdsJsonResource from plugin.py; `resource` (twisted) is not
+	needed: there is no page, the row stays in the panel."""
 
 	class StareResource(baza):
-		"""GET /api/portal: numai citire."""
+		"""GET /api/portal: read-only."""
 
 		def render_GET(self, request):
 			try:

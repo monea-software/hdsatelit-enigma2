@@ -2,44 +2,44 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsFcc.py (FCS0412A, 04.12.2026; cererea din asistenta AS444, Vu+ Solo4K): schimbarea rapida a canalului (FCC, Fast
-# Channel Change), pornita si oprita din setarea config.usage.hds_fcc, randul „Schimbare rapidă a canalului (FCC)” din
-# Setări listă de canale (data/setup.xml, cheia hds_lista_canale; MENU in lista de canale > Setări) si din web
-# (/settings?id=hds_lista_canale). Setarea e pusa in Components/HdsListaSetari.py, cu celelalte ale ecranului.
+# HdsFcc.py (FCS0412A, 04.12.2026; request from AS444 wizard, Vu+ Solo4K): fast channel change (FCC), started and
+# stopped from the config.usage.hds_fcc setting, the "Fast Channel Change (FCC)" row in Channel List Settings
+# (data/setup.xml, key hds_lista_canale; MENU in channel list > Settings) and from the web
+# (/settings?id=hds_lista_canale). The setting is put in Components/HdsListaSetari.py, with the others in the screen.
 #
-# Partea nativa (lib/service/servicefcc.cpp, FCC0312A) acorda un canal in fundal pe un dispozitiv /dev/fccN al driverului
-# si il preia la zap fara reacordare (lib/nav/core.cpp, takePrepared). Aici e numai comutatorul si alegerea canalelor de
-# pregatit, scrise de noi (ideea comutatorului vine din pluginurile FCC ale altor imagini, codul nu):
-# - FCC exista numai daca managerul nativ gaseste noduri /dev/fccN (isAvailable); SystemInfo["FastChannelChange"] vine din
-#   aceeasi detectie, deci randul din meniu si din web apare numai pe aceste receptoare. Fara liste de modele;
-# - Nu (din fabrica): nimic atins. Nicio scriere in /proc, nicio cerere catre manager, niciun ascultator la zap;
-# - Da: /proc/stb/frontend/fbc/fcc = enable (numai cand nodul exista si, daca driverul da fcc_choices, numai o valoare de
-#   acolo; fara linie noua), apoi setFCCEnable(1) si SystemInfo["FCCactive"] = True. Trecerea Da -> Nu face invers:
-#   intai setFCCEnable(0) (canalul afisat trece pe decodorul obisnuit fara oprire, pregatirile se elibereaza), apoi
-#   disable in /proc. Canalul de acum nu se reporneste: pregatirea vecinilor incepe pe loc, iar primul zap pe un vecin
-#   pregatit e deja rapid;
-# - dupa fiecare zap (evStart / evTunedIn ale canalului principal), dupa ASTEPTARE_MS (zap-urile repezi se aduna intr-unul
-#   singur): canalul urmator si cel anterior din lista in care e canalul (cum merg tastele sus/jos: marcajele sar, la
-#   capat lista se reia), apoi canalul de dinainte din istoric (tasta 0). Cel mult MAXIM canale si cel mult cate
-#   dispozitive are driverul minus unul (unul ramane canalului afisat). Cele care nu mai sunt vecine si cele cazute (stare
-#   2) se opresc, cele noi se pregatesc. Numai canale DVB (fara cale, fara grup); radioul il refuza managerul;
-# - in standby, cat PiP-ul e deschis si cand ce se reda nu e canalul listei (film, player, alt program) nu se pregateste
-#   nimic, iar ce era pregatit se elibereaza;
-# - inregistrarile au intaietate in nucleu (eNavigation::recordService elibereaza pregatirile inainte de alocare), deci aici
-#   nu se opreste nimic in plus la inregistrare. PiP-ul (Screens/PictureInPicture.py) porneste serviciul direct prin
-#   eServiceCenter, nu prin eNavigation, deci cheama el elibereaza() inainte, ca pregatirile sa-i lase tunerele.
-# Tot lucrul se face pe un ceas, niciodata in ascultatorul zap-ului; o eroare ramane in jurnal si nu strica zap-ul.
-# Fisierul se poate incarca si pe PC (probele): enigma se importa numai in functii; RADACINA muta /proc intr-un dosar fals.
+# The native part (lib/service/servicefcc.cpp, FCC0312A) tunes a channel in the background on a /dev/fccN driver device and
+# takes it over at zap without retuning (lib/nav/core.cpp, takePrepared). Here is only the switch and the choice of channels
+# to prepare, written by us (the switch idea comes from other images' FCC plugins, the code does not):
+# - FCC exists only if the native manager finds /dev/fccN nodes (isAvailable); SystemInfo["FastChannelChange"] comes
+#   from the same detection, so the menu and web line appears only on these receivers. No model lists;
+# - No (factory default): nothing touched. No writing to /proc, no request to manager, no zap listener;
+# - Yes: /proc/stb/frontend/fbc/fcc = enable (only when node exists and, if driver gives fcc_choices, only a value from there;
+#   no newline), then setFCCEnable(1) and SystemInfo["FCCactive"] = True. Yes -> No transition does the reverse: first
+#   setFCCEnable(0) (displayed channel moves to regular decoder without stop, preparations are released), then disable
+#   in /proc. Current channel is not restarted: neighbor preparation starts on the spot, and the first zap to a prepared
+#   neighbor is already fast;
+# - after each zap (evStart / evTunedIn of the main channel), after ASTEPTARE_MS (fast zaps add up into one): next and previous
+#   channel from the list the channel is in (how up/down keys work: markers skip, at the end the list resumes), then
+#   the channel from before in history (0 key). At most MAXIM channels and at most as many devices as the driver
+#   has minus one (one remains for the displayed channel). Those that are no longer neighbors and those that failed (state
+#   2) are stopped, new ones are prepared. Only DVB channels (no path, no group); radio is refused by the manager;
+# - in standby, while PiP is open and when what is playing is not a list channel (movie, player, other program) nothing is
+#   prepared, and what was prepared is released;
+# - recordings have priority in the kernel (eNavigation::recordService releases preparations before allocation), so nothing
+#   extra is stopped here during recording. PiP (Screens/PictureInPicture.py) starts the service directly via
+#   eServiceCenter, not via eNavigation, so it calls release() itself beforehand, so that preparations leave the
+# tuners to it. All work is done on a timer, never in the zap listener; an error remains in the log and does not spoil
+# the zap. The file can also be loaded on PC (tests): enigma is imported only in functions; ROOT moves /proc to a fake folder.
 
 import os
 
 PROC_FCC = "/proc/stb/frontend/fbc/fcc"
-RADACINA = ""          # probele de pe PC pun aici o radacina falsa
-ASTEPTARE_MS = 400     # de la ultimul eveniment de zap pana la pregatirea vecinilor
-MAXIM = 3              # urmatorul, anteriorul, cel de dinainte din istoric
+RADACINA = ""          # PC tests put a fake root here
+ASTEPTARE_MS = 400     # from the last zap event until neighbor preparation
+MAXIM = 3              # next, previous, the one before in history
 MARCAJ = 64            # eServiceReference.isMarker
-DOSAR = 1              # eServiceReference.isDirectory (buchet, dosar)
-ASCUNS = 512           # eServiceReference.isInvisible (randul nu se vede in lista)
+DOSAR = 1              # eServiceReference.isDirectory (bouquet, folder)
+ASCUNS = 512           # eServiceReference.isInvisible (line is not visible in the list)
 
 _stare = {"activ": False, "sesiune": None, "ceas": None, "lucreaza": False, "legat": False}
 
@@ -49,7 +49,7 @@ def _jurnal(text):
 
 
 def manager():
-	"""Managerul nativ, numai pe un receptor cu FCC (noduri /dev/fccN); None altfel, si pe o imagine fara partea nativa."""
+	"""Native manager, only on a receiver with FCC (/dev/fccN nodes); None otherwise, and on an image without the native part."""
 	try:
 		from enigma import eFCCServiceManager
 		m = eFCCServiceManager.getInstance()
@@ -63,7 +63,7 @@ def esteActiv():
 
 
 def scrieProc(activ):
-	"""enable / disable in /proc/stb/frontend/fbc/fcc. -> True scris, False refuzat sau cazut, None fara nod."""
+	"""enable / disable in /proc/stb/frontend/fbc/fcc. -> True written, False refused or failed, None without node."""
 	cale = RADACINA + PROC_FCC
 	if not os.path.exists(cale):
 		return None
@@ -94,7 +94,7 @@ def _systemInfo(activ):
 
 
 def aplica(activ):
-	"""Porneste sau opreste FCC. -> starea de dupa (False pe un receptor fara FCC, unde nu se atinge nimic)."""
+	"""Starts or stops FCC. -> status after (False on a receiver without FCC, where nothing is touched)."""
 	m = manager()
 	if m is None:
 		_stare["activ"] = False
@@ -117,7 +117,7 @@ def aplica(activ):
 
 
 def _setareSchimbata(el):
-	"""Notificatorul setarii: stanga/dreapta pe televizor, anularea, salvarea din web. Aceeasi valoare = nimic."""
+	"""Setting notifier: left/right on TV, cancel, save from web. Same value = nothing."""
 	activ = bool(el.value)
 	if activ != _stare["activ"]:
 		try:
@@ -127,19 +127,19 @@ def _setareSchimbata(el):
 
 
 def porneste(session):
-	"""Din mytest.py, dupa Navigation. Pe un receptor fara FCC nu leaga nimic. -> True daca s-a legat de setare."""
+	"""From mytest.py, after Navigation. On a receiver without FCC it links nothing. -> True if it linked to the setting."""
 	_stare["sesiune"] = session
 	if manager() is None:
 		return False
 	from Components.config import config
 	if getattr(config.usage, "hds_fcc", None) is None:
-		from Components import HdsListaSetari  # noqa: F401  (pune setarea)
+		from Components import HdsListaSetari  # noqa: F401  (set the setting)
 	config.usage.hds_fcc.addNotifier(_setareSchimbata, initial_call=True)
 	return True
 
 
 def elibereaza():
-	"""Pregatirile cedeaza tunerele (PiP-ul, inainte sa-si porneasca serviciul). Cu FCC oprit nu cere nimic managerului."""
+	"""Preparations yield the tuners (PiP, before starting its service). With FCC off it asks nothing of the manager."""
 	if not _stare["activ"]:
 		return False
 	m = manager()
@@ -172,7 +172,7 @@ def _dezleaga():
 
 
 def _eveniment(ev):
-	"""Ascultatorul zap-ului: numai porneste ceasul."""
+	"""Zap listener: only starts the timer."""
 	try:
 		from enigma import iPlayableService
 		if ev in (iPlayableService.evStart, iPlayableService.evTunedIn):
@@ -194,7 +194,7 @@ def programeaza():
 
 
 def cheie(ref):
-	"""Ca eServiceReference::operator< din nucleu: tipul, cele 8 numere si calea; fara nume si fara semne."""
+	"""Like eServiceReference::operator< from kernel: type, the 8 numbers and the path; without name and without flags."""
 	if ref is None:
 		return None
 	parti = ref.toString().split(":")
@@ -214,7 +214,7 @@ def _inStandby():
 
 
 def _vecin(randuri, i, pas):
-	"""Primul rand dupa i in directia pas, cum merg tastele sus/jos: marcajele si dosarele sar, lista se reia la capat."""
+	"""First line after i in step direction, as up/down keys work: markers and folders skip, list restarts at the end."""
 	n = len(randuri)
 	for k in range(1, n):
 		r = randuri[(i + pas * k) % n]
@@ -225,7 +225,7 @@ def _vecin(randuri, i, pas):
 
 
 def canaleDePregatit(session, limita):
-	"""Referintele de pregatit, in ordinea folosirii: urmatorul, anteriorul, cel de dinainte din istoric."""
+	"""References to prepare, in order of use: next, previous, the one before in history."""
 	if limita <= 0 or session is None or _inStandby() or getattr(session, "pipshown", False):
 		return []
 	from Screens.InfoBar import InfoBar
@@ -234,7 +234,7 @@ def canaleDePregatit(session, limita):
 	nav = getattr(session, "nav", None)
 	if lista is None or nav is None:
 		return []
-	# referinta ceruta (grupul, daca e un grup), ca in istoricul listei
+	# requested reference (group, if it is a group), as in list history
 	curent = getattr(nav, "getCurrentServiceReferenceOriginal", nav.getCurrentlyPlayingServiceOrGroup)()
 	istoric = getattr(lista, "history", None) or []
 	poz = getattr(lista, "history_pos", 0)
@@ -242,7 +242,7 @@ def canaleDePregatit(session, limita):
 		return []
 	k = cheie(curent)
 	if cheie(istoric[poz][-1]) != k:
-		return []   # se reda altceva decat canalul listei: film, player, alt program
+		return []   # something other than a list channel is playing: movie, player, other program
 	candidati = []
 	try:
 		randuri = list(lista.servicelist.getList() or [])
@@ -263,7 +263,7 @@ def canaleDePregatit(session, limita):
 
 
 def sincronizeaza(m, dorite):
-	"""Opreste ce nu mai e dorit (si ce a cazut), porneste ce lipseste. Canalul afisat (stare 1) nu se atinge."""
+	"""Stops what is no longer desired (and what failed), starts what is missing. Displayed channel (status 1) is not touched."""
 	from enigma import eServiceReference
 	m.stopFCCService()
 	vrute = {}

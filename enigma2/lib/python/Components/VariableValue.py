@@ -1,12 +1,12 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
-# eSlider.setValue/setRange iau un int pe 32 de biti: o valoare mai mare (de pilda pozitia din timeshift cu PTS-ul
-# nereparat, „fixup PTS failed”) dadea OverflowError in poll si oprea interfata (cod 137). Valoarea se strange in int32.
+# Modified by moneasoftware.com and hdsatelit.com, 2026
+# eSlider.setValue/setRange take a 32-bit int: a larger value (e.g., position in timeshift with unrepaired PTS,
+# "fixup PTS failed") gave OverflowError in poll and stopped the interface (code 137). The value is clamped in int32.
 _INT_MIN = -2147483648
 _INT_MAX = 2147483647
 
 
 def intSigur(valoare):
-	"""valoarea ca int pe 32 de biti (strans la margini); 0 pentru ce nu e numar"""
+	"""value as 32-bit int (clamped to edges); 0 for non-numbers."""
 	try:
 		valoare = int(valoare)
 	except (TypeError, ValueError, OverflowError):

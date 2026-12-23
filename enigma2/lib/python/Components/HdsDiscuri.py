@@ -2,71 +2,71 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsDiscuri.py: initializarea (formatarea) si verificarea discurilor si a stick-urilor USB. O singura logica pentru
-# ecranele de pe televizor (Screens/HarddiskSetup.py: HarddiskSelection, HarddiskFsckSelection, HarddiskSetup,
-# HarddiskWait; Meniu > Setari > Inregistrari & Stocare > Format Hard Drive / Check Disk Health) si pentru pagina web
-# /disks (Plugins/Extensions/HdsWebControl/disc_web.py).
+# HdsDiscuri.py: initialization (formatting) and checking of disks and USB sticks. Single logic for TV screens
+# (Screens/HarddiskSetup.py: HarddiskSelection, HarddiskFsckSelection, HarddiskSetup, HarddiskWait;
+# Menu > Settings > Recording & Storage > Format Hard Drive / Check Disk Health) and for the /disks web page
+# (Plugins/Extensions/HdsWebControl/disc_web.py).
 #
-# CE SE OFERA (discuriOferite): hard diskurile din harddiskmanager.hdd (nedetasabile, ca HDDList) si, in plus,
-# stick-urile si cititoarele de carduri USB (detasabile: /sys/block/sdX/removable = 1, cu mediu inauntru). Niciodata
-# discul de pe care porneste sistemul, memoria interna (mmcblk) sau alte nume decat sd* si hd*.
+# WHAT IS OFFERED (discuriOferite): hard disks from harddiskmanager.hdd (non-removable, like HDDList)
+# and, additionally, USB sticks and card readers (removable: /sys/block/sdX/removable = 1, with media inside).
+# Never the boot disk, internal memory (mmcblk), or names other than sd* and hd*.
 #
-# CE SE SCRIE PE DISC (formateaza): o singura partitie de la sectorul 2048 (1 MiB, aliniata), facuta cu sfdisk dupa ce
-# se sterg semnaturile vechi (--wipe always, si pe partitia noua), apoi sistemul de fisiere:
-#   - ext4 pe hard diskuri (singurul) si, al doilea in alegere, pe stick-uri: mkfs.ext4 al imaginii (e2fsprogs 1.47.3; /etc/mke2fs.conf al
-#     imaginii nu cere orphan_file, deci nucleul 4.4 il monteaza), fara blocuri rezervate (-m 0), pe discurile de peste
-#     4 GB cu -T largefile (un inod la 1 MB, ca inainte). ext4 tine fisiere oricat de mari (inregistrarile si timeshift-ul),
-#     se repara singur dupa o oprire brusca si e sistemul pe care receptorul il foloseste si pentru el; un calculator
-#     cu Windows nu il citeste fara programe in plus;
-#   - FAT32 numai pe stick-uri, primul in alegere (televizor si web): mkfs.fat -F 32 (dosfstools 4.2 din imagine), partitia de tip c. Il citeste
-#     orice calculator si de pe el scrie Maintenance Mode imaginea pe receptor (dosarul amiko/), dar un fisier are cel
-#     mult 4 GB: o inregistrare lunga se rupe in bucati;
-#   - exFAT NU: imaginea nu are mkfs.exfat (nici exfatprogs, nici exfat-utils, verificat in manifestul imaginii 0.3.0)
-#     si nucleul 4.4.35 al receptorului nu monteaza exFAT; NTFS nu: ntfs-3g din imagine numai monteaza.
-# Eticheta: HDSATELIT. Dupa scriere, sistemul montat de baza (udev mount.sh) si enigma2 (Harddisk.py, legaturile
-# /media/hdd, /media/usb...) primesc evenimentul "add" al partitiei noi, ca la un stick pus in receptor; lucrarea
-# asteapta montarea si face dosarul movie. Inainte nu se monta nimic: Harddisk.mount() cauta discul in /etc/fstab, pe
-# care imaginea nu il are (Harddisk.initialize, check, mount si mkfs nu mai sunt chemate de nimic din imagine).
-# Tipul vechi al partitiei nu poate fi citit de enigma2 in timpul formatarii: la "remove" (sfdisk reciteste tabela)
-# /etc/udev/scripts/device-info.sh sterge /dev/fstype/<partitie>, iar la "add" fara sistem de fisiere (semnaturile
-# sterse) nu scrie nimic; Harddisk.mountIfNeeded asteapta deci tipul nou si monteaza numai dupa mkfs.
+# WHAT IS WRITTEN TO DISK (format): a single partition from sector 2048 (1 MiB, aligned), created with sfdisk after
+# clearing old signatures (--wipe always, also on the new partition), then the filesystem:
+#   - ext4 on hard drives (the only one) and, second choice, on sticks: mkfs.ext4 of the image (e2fsprogs 1.47.3; image /etc/mke2fs.conf
+#     does not require orphan_file, so kernel 4.4 mounts it), without reserved blocks (-m 0), on disks over 4 GB
+#     with -T largefile (one inode per 1 MB, as before). ext4 holds files of any size (recordings and timeshift),
+#     self-repairs after a sudden shutdown, and is the system the receiver uses for itself; a Windows computer
+#     does not read it without extra software;
+#   - FAT32 only on sticks, first choice (TV and web): mkfs.fat -F 32 (dosfstools 4.2 from image), partition type c. Any computer reads
+#     it, and the Maintenance Mode image is written to the receiver from it (amiko/ folder), but a file has at
+#     most 4 GB: a long recording is split into pieces;
+#   - exFAT NO: the image lacks mkfs.exfat (no exfatprogs, no exfat-utils, verified in image manifest 0.3.0) and the
+#     receiver's 4.4.35 kernel does not mount exFAT; NTFS no: ntfs-3g from the image only mounts. Label:
+# HDSATELIT. After writing, the base mounted system (udev mount.sh) and enigma2 (Harddisk.py, links /media/hdd,
+# /media/usb...) receive the "add" event for the new partition, like a stick inserted into the receiver; the job waits
+# for mounting and creates the movie folder. Previously nothing was mounted: Harddisk.mount() looks for the disk in /etc/fstab,
+# which the image lacks (Harddisk.initialize, check, mount and mkfs are no longer called by anything in the image).
+# The old partition type cannot be read by enigma2 during formatting: on "remove" (sfdisk rereads the table)
+# /etc/udev/scripts/device-info.sh deletes /dev/fstype/<partition>, and on "add" without a filesystem (signatures cleared)
+# it writes nothing; Harddisk.mountIfNeeded therefore waits for the new type and mounts only after mkfs.
 #
-# VERIFICAREA (verifica): fiecare partitie cu ext2, ext3 sau ext4 (fsck.ext4 -f -p) sau FAT (fsck.fat -a), apoi fiecare
-# montare de dinainte se pune la loc cum era (acelasi loc, acelasi tip, aceleasi optiuni; dupa o verificare reusita, pentru
-# scriere, si daca nucleul o pusese pe numai citire la o eroare), deci legaturile /media/hdd si /media/usb raman bune.
-# TERMENUL SI OPRIREA (Wlad, Amiko Viper 4K V10, forum 948 #2103/#2105, asistenta 272685, 13.11.2026): pe un stick cu tabela FAT
-# stricata rau (sute de "invalid access to FAT" cu valori la intamplare in dmesg) fsck.fat nu se mai termina, iar ecranul de
-# asteptare nu avea nicio tasta: omul a ramas blocat. Acum fiecare fsck are un termen (TERMEN_STICK_S la un stick, TERMEN_DISC_S la
-# un hard disk) si se poate opri oricand (opresteLucru: EXIT pe televizor, "Oprește verificarea" in web): intai SIGINT (fsck.ext4
-# se opreste curat; fsck.fat fara -w scrie reparatiile abia la sfarsit, deci oprit nu schimba nimic), dupa OPRIRE_BLANDA_S SIGKILL.
-# Tot asa cand memoria libera scade sub MEMORIE_MINIMA_KB (fsck.fat tine in memorie tabela si lanturile; V10 are 948 MB).
-# Starea trece pe loc in "eroare" cu motivul (oprit / a durat prea mult), chiar daca procesul e prins in I/O-ul unui stick mort si
-# nu moare; firul acela nu mai scrie peste starea noua, iar o lucrare noua asteapta pana se termina (_firViu). Iesirea lui fsck
-# merge in IESIRE_FSCK (/tmp), nu in jurnalul enigma2; jurnalul primeste comanda, durata, codul si ultimele randuri.
-# exFAT si NTFS (montate prin FUSE: fuseblk) nu se verifica aici: E_FARA_SISTEM, cu textul lui.
+# VERIFICATION (check): each partition with ext2, ext3 or ext4 (fsck.ext4 -f -p) or FAT (fsck.fat -a), then each previous
+# mount is restored as it was (same location, same type, same options; after a successful check, for writing, and if the
+# kernel had set it to read-only due to an error), so links /media/hdd and /media/usb remain valid. TIMEOUT AND STOP
+# (Wlad, Amiko Viper 4K V10, forum 948 #2103/#2105, support 272685, 13.11.2026): on a stick with a severely corrupted FAT table
+# (hundreds of "invalid access to FAT" with random values in dmesg) fsck.fat never finishes, and the waiting screen had no
+# keys: the user was stuck. Now each fsck has a timeout (TERMEN_STICK_S for a stick, TERMEN_DISC_S for a hard disk) and can be
+# stopped at any time (opresteLucru: EXIT on TV, "Stop check" on web): first SIGINT (fsck.ext4 stops cleanly; fsck.fat without -w
+# writes repairs only at the end, so stopping changes nothing), after OPRIRE_BLANDA_S SIGKILL. Likewise when free memory drops below
+# MEMORIE_MINIMA_KB (fsck.fat keeps the table and chains in memory; V10 has 948 MB). The status immediately switches to
+# "error" with the reason (stopped / took too long), even if the process is caught in the I/O of a dead stick and does not die;
+# that thread no longer overwrites the new status, and a new job waits until it finishes (_liveThread). The fsck output goes
+# to IESIRE_FSCK (/tmp), not the log enigma2; the log receives the command, duration, code, and last lines. exFAT
+# and NTFS (mounted via FUSE: fuseblk) are not checked here: E_FARA_SISTEM, with its own text.
 #
-# INAINTE DE LUCRU (cu discul ales):
-#   - continut(): ce se pierde, spus pe nume: copiile setarilor HD Satelit (hdsatelit/copii-setari, citite de
-#     restaurarea de la prima pornire), imaginea pentru scrierea receptorului (amiko/<model>/ din Maintenance Mode) si
-#     alte imagini (<dosar>/<model>/rootfs.tar.bz2), inregistrarile din movie/, fisierul de swap, cat e ocupat;
-#   - folosire(): swap-ul pornit pe disc (refuz si pe televizor si in web: altfel discul nu se poate demonta),
-#     timeshift-ul sau o inregistrare care scrie pe disc, un fisier deschis de receptor pe disc (de pilda un film redat);
-#   - inregistrarile receptorului: una in curs sau una care incepe in mai putin de PRAG_INREGISTRARE_S secunde.
-#   Pagina web refuza formatarea si verificarea in toate aceste cazuri (motiveRefuz); televizorul le spune in intrebare
-#   si omul alege (afara de swap, unde discul nu s-ar putea demonta).
-# PRAG_INREGISTRARE_S = 10 minute: o formatare (stergere, partitie, sistem de fisiere, montare) tine pana la doua
-# minute, o verificare a unui disc mare cateva minute; intre timp discul nu e montat, deci o inregistrare care ar
-# porni atunci pe el ar cadea. Zece minute acopera lucrarea si pregatirea inregistrarii (comutarea pe canal se face
-# inainte de inceput), cu rezerva; e mai mult decat cele 6 minute ale intrebarii de oprire (TryQuitMainloop), fiindca
-# o repornire tine sub un minut.
+# BEFORE WORKING (with the chosen disk):
+#   - content(): what is lost, named explicitly: HD Satelit settings backups (hdsatelit/settings-backups,
+#     read by first-boot restore), image for receiver writing (amiko/<model>/ from Maintenance Mode) and other
+#     images (<folder>/<model>/rootfs.tar.bz2), recordings from movie/, swap file, how much is occupied;
+#   - usage(): swap enabled on disk (refused on both TV and web: otherwise the disk cannot be unmounted),
+#     timeshift or a recording writing to disk, a file opened by the receiver on disk (e.g., a movie being played);
+#   - receiver recordings: one in progress or one starting in less than PRAG_INREGISTRARE_S seconds. The web
+#   page refuses formatting and verification in all these cases (motiveRefuz); the TV tells them in the question and the
+#   man chooses (except for swap, where the disk could not be unmounted).
+# PRAG_INREGISTRARE_S = 10 minutes: a format (delete, partition, file system, mount) takes up to two minutes, a
+# verification of a large disk several minutes; meanwhile the disk is not mounted, so a recording that would
+# start then on it would fail. Ten minutes covers the work and recording preparation (channel switching is done
+# before the start), with a reserve; it is more than the 6 minutes of the stop question (TryQuitMainloop), because a
+# reboot takes under a minute.
 #
-# - ruleaza() / pornesteFir(): lucrarea pe un fir separat (si pe televizor: ecranul de asteptare intreaba starea, deci
-#   interfata ramane vie si evenimentele discului ajung la enigma2), o singura lucrare deodata; stareLucru(),
-#   textLucru(): progresul si rezultatul cu textele televizorului ("Initializing Harddisk...", "Everything is fine",
-#   "Unable to initialize harddisk. Error: ...").
+# - run() / pornesteFir(): the job on a separate thread (and on TV: the waiting screen asks for status, so
+#   the interface remains alive and disk events reach enigma2), one job at a time; stareLucru(),
+#   textLucru(): progress and result with TV texts ("Initializing Harddisk...", "Everything is fine", "Unable
+#   to initialize harddisk. Error: ...").
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau managerul de discuri, dosarele si uneltele
-# (Unelte: comenzile, /proc/mounts, /proc/swaps, asteptarile).
+# File imports nothing from enigma2 on load: PC tests provide the disk manager, folders, and tools
+# (Tools: commands, /proc/mounts, /proc/swaps, timeouts).
 
 import os
 import re
@@ -83,22 +83,22 @@ LUCRU_EROARE = "eroare"
 
 EXT4 = "ext4"
 FAT32 = "vfat"
-# ordinea alegerii pe un stick: FAT32 primul (il citeste orice calculator, de pe el scrie Maintenance Mode imaginea),
-# ext4 al doilea; pe un hard disk numai ext4 (sisteme)
+# choice order on a stick: FAT32 first (readable by any computer, used to write the Maintenance Mode image),
+# ext4 second; on a hard disk only ext4 (systems).
 SISTEME = (FAT32, EXT4)
 ETICHETA = "HDSATELIT"
-# tipul partitiei in tabela MBR: Linux, respectiv W95 FAT32 (LBA)
+# partition type in the MBR table: Linux, or W95 FAT32 (LBA)
 TIP_PARTITIE = {EXT4: "83", FAT32: "c"}
 INCEPUT_PARTITIE = 2048
 MARE_MB = 4 * 1024
 
-# vezi capul fisierului
+# see file header.
 PRAG_INREGISTRARE_S = 600
 ASTEAPTA_PARTITIA_S = 15
 ASTEAPTA_MONTAREA_S = 30
 
-# numele pe care Harddisk.model() le stie (hdX: /proc/ide, sdX: /sys/block/.../device); memoria interna (mmcblk) si
-# discurile NVMe nu sunt oferite
+# names known to Harddisk.model() (hdX: /proc/ide, sdX: /sys/block/.../device); internal memory (mmcblk) and
+# NVMe disks are not offered.
 _DISC_RX = re.compile(r"^(sd[a-z]+|hd[a-z]+)$")
 _STICK_RX = re.compile(r"^sd[a-z]+$")
 _OCTAL = re.compile(r"\\([0-7]{3})")
@@ -111,7 +111,7 @@ FISIER_SWAP = "swapfile.hds"
 EXT_FILME = (".ts",)
 MAX_LISTARE = 5000
 
-# Erorile, cu textele lui Harddisk.errorList (aceleasi coduri: rezultatul negativ e locul in lista)
+# Errors, using Harddisk.errorList texts (same codes: negative result is the index in the list).
 ERORI = ("Everything is fine", "Creating partition failed", "Mkfs failed", "Mount failed", "Create movie folder failed",
 	"Fsck failed", "Please Reboot", "Filesystem contains uncorrectable errors", "Unmount failed",
 	"Pe disc nu e niciun sistem de fișiere pe care receptorul îl poate verifica (ext2, ext3, ext4 sau FAT).",
@@ -133,24 +133,24 @@ E_MEMORIE = -12
 E_STRUCTURI = -13
 ERORI += ("Discul are structuri incompatibile sau nu poate fi citit. Folosește recuperarea numai pentru citire din Montarea discurilor, pe alt suport.",)
 
-# termenul unei verificari (masurat pe receptorul de probe, 13.11.2026: un FAT32 sanatos de 160 MB in 1 s, unul cu tabela stricata in 9 s, dar
-# unul de 4 GB cu tabela stricata nu se terminase nici dupa 7 minute); un hard disk mare cu ext4 cere cateva minute. Peste termen
-# verificarea se opreste (si pe ecran, si in web)
+# timeout for a check (measured on the test receiver, 13.11.2026: a healthy 160 MB FAT32 in 1 s, one with a broken table in 9 s, but a 4 GB one
+# with a broken table did not finish even after 7 minutes); a large hard disk with ext4 requires several minutes. Beyond the timeout,
+# the check stops (both on screen and in web).
 TERMEN_STICK_S = 5 * 60
 TERMEN_DISC_S = 30 * 60
 OPRIRE_BLANDA_S = 5
-# ecranul de asteptare inchide singur dupa termen + atat, si daca procesul nu a murit (I/O-ul unui stick mort)
+# the wait screen closes itself after timeout + extra, even if the process has not died (I/O of a dead stick).
 REZERVA_ECRAN_S = 20
 IESIRE_FSCK = "/tmp/hds-verificare-disc.log"
-# /tmp e in RAM: pe un FAT stricat fsck.fat scrie un rand pe cluster (11 MB in 15 s pe receptorul de probe), deci fisierul se goleste cand trece
-# de atat si raman numai randurile de la urma
+# /tmp is in RAM: on a broken FAT, fsck.fat writes one line per cluster (11 MB in 15 s on the test receiver), so the file is cleared when it
+# exceeds this, leaving only the last lines.
 IESIRE_MAX = 256 * 1024
-# codurile intoarse de Unelte.ruleaza cand procesul a fost oprit (codurile de iesire ale programelor sunt 0-255)
+# codes returned by Unelte.ruleaza when the process was stopped (program exit codes are 0-255).
 COD_OPRIT = 1000
 COD_TERMEN = 1001
 COD_MEMORIE = 1002
-# masurat pe receptorul de probe (Viper 4K V20, 13.11.2026): pe un FAT32 de 4 GB cu tabela stricata fsck.fat -a nu se terminase dupa 7 minute si
-# ajunsese la 115 MB (pe 160 MB: 9 s, 36 MB); V10 are 948 MB, din care ~550 liberi. Sub atata memorie libera fsck se opreste.
+# measured on the test receiver (Viper 4K V20, 13.11.2026): on a 4 GB FAT32 with a broken table, fsck.fat -a did not finish after 7 minutes
+# and reached 115 MB (on 160 MB: 9 s, 36 MB); V10 has 948 MB, of which ~550 free. Below this free memory, fsck stops.
 MEMORIE_MINIMA_KB = 64 * 1024
 MEMINFO = "/proc/meminfo"
 
@@ -170,7 +170,7 @@ def N_(text):
 	return text
 
 
-# textele de mai jos se traduc la afisare
+# the texts below are translated upon display.
 N_("Pe disc nu e niciun sistem de fișiere pe care receptorul îl poate verifica (ext2, ext3, ext4 sau FAT).")
 N_("Verificarea a durat prea mult și a fost oprită.")
 N_("Verificarea a fost oprită: receptorul rămânea fără memorie.")
@@ -187,11 +187,11 @@ def _hm(hm=None):
 	return harddiskmanager
 
 
-# ------------------------------------------------------------------ uneltele (comenzi si fisiere ale sistemului)
+# ------------------------------------------------------------------ tools (system commands and files)
 
 class Unelte(object):
-	"""Ce atinge sistemul: comenzile (liste de argumente, fara shell), /proc/mounts, /proc/swaps, /dev, sysfs si
-	asteptarile. Probele de pe PC dau o subclasa."""
+	"""What the system touches: commands (argument lists, no shell), /proc/mounts, /proc/swaps, /dev, sysfs,
+	and timeouts. PC tests provide a subclass."""
 	sys_block = "/sys/block"
 	sys_class_block = "/sys/class/block"
 	dev = "/dev"
@@ -201,7 +201,7 @@ class Unelte(object):
 	fstype = "/dev/fstype"
 
 	def memorieLibera(self):
-		"""MemAvailable in kB (None cand nu se poate citi)."""
+		"""MemAvailable in kB (None when unreadable)."""
 		try:
 			with open(MEMINFO) as f:
 				for rand in f:
@@ -212,10 +212,10 @@ class Unelte(object):
 		return None
 
 	def ruleaza(self, argumente, date=None, termen=None, oprire=None, iesire=None, memorie_minima=None):
-		"""Codul de iesire al programului (127 cand nu porneste, ca /bin/sh). Cu `termen` (secunde) sau `oprire` (un
-		threading.Event): procesul se urmareste la jumatate de secunda si se opreste (SIGINT, apoi SIGKILL) la termen
-		(COD_TERMEN), cand se cere oprirea (COD_OPRIT) sau cand memoria libera scade sub `memorie_minima` kB (COD_MEMORIE);
-		`iesire`: fisierul in care scrie programul (altfel nicaieri)."""
+		"""Program exit code (127 when it does not start, like /bin/sh). With `termen` (seconds) or `oprire` (a
+		threading.Event): the process is tracked at half a second and stopped (SIGINT, then SIGKILL) at timeout
+		(COD_TERMEN), when stop is requested (COD_OPRIT) or when free memory drops below `memorie_minima` kB (COD_MEMORIE);
+		`iesire`: file where the program writes (otherwise nowhere)."""
 		import subprocess
 		_jurnal("ruleaza: %s" % " ".join(argumente))
 		if termen is None and oprire is None:
@@ -229,7 +229,7 @@ class Unelte(object):
 		try:
 			if iesire:
 				try:
-					# O_APPEND: dupa golirea din bucla de mai jos programul scrie iar de la inceputul fisierului
+					# O_APPEND: after clearing from the loop below, the program writes again from the beginning of the file.
 					f = open(iesire, "wb")
 					f.close()
 					f = open(iesire, "ab")
@@ -274,14 +274,14 @@ class Unelte(object):
 				_pastreazaCoada(iesire, IESIRE_MAX)
 
 	def opresteProces(self, p):
-		"""SIGINT (fsck se opreste curat), apoi SIGKILL; nu asteapta la nesfarsit un proces prins in I/O (stare D)."""
+		"""SIGINT (fsck stops cleanly), then SIGKILL; does not wait indefinitely for a process stuck in I/O (state D)."""
 		import signal
 		import subprocess
 		for semnal, asteapta in ((signal.SIGINT, OPRIRE_BLANDA_S), (getattr(signal, "SIGKILL", signal.SIGTERM), OPRIRE_BLANDA_S)):
 			try:
 				p.send_signal(semnal)
 			except ValueError:
-				continue   # SIGINT nu exista pe Windows (probele de pe PC): trece la oprirea tare
+				continue   # SIGINT does not exist on Windows (PC tests): proceeds to hard stop.
 			except OSError:
 				return
 			try:
@@ -292,7 +292,7 @@ class Unelte(object):
 		_jurnal("procesul %s nu s-a oprit (prins in I/O); merg mai departe" % p.pid)
 
 	def iesire(self, argumente):
-		"""Textul scris de program (gol la eroare)."""
+		"""Text written by the program (empty on error)."""
 		import subprocess
 		try:
 			return subprocess.run(list(argumente), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -301,7 +301,7 @@ class Unelte(object):
 			return ""
 
 	def montari(self):
-		"""[(sursa, locul, tipul, optiunile)] din /proc/mounts, in ordinea lor."""
+		"""[(source, mountpoint, type, options)] from /proc/mounts, in their order."""
 		rez = []
 		try:
 			with open(self.proc_mounts, encoding="utf-8", errors="surrogateescape") as f:
@@ -326,7 +326,7 @@ class Unelte(object):
 		return rez
 
 	def deschise(self):
-		"""Fisierele tinute deschise de procesul acesta (enigma2): caile reale."""
+		"""Files kept open by this process (enigma2): real paths."""
 		rez = []
 		try:
 			nume = os.listdir(self.dosar_fd)
@@ -363,7 +363,7 @@ class Unelte(object):
 			return False
 
 	def tipSistem(self, dispozitiv):
-		"""Sistemul de fisiere de pe /dev/<dispozitiv>: dupa udev (/dev/fstype, scris de device-info.sh), altfel blkid."""
+		"""Filesystem on /dev/<device>: via udev (/dev/fstype, written by device-info.sh), otherwise blkid."""
 		try:
 			with open(os.path.join(self.fstype, dispozitiv), encoding="utf-8", errors="replace") as f:
 				t = f.read().strip()
@@ -390,8 +390,8 @@ def _recuperare():
 
 
 def diagnosticDisc(cale, oprire=None):
-	# Un dispozitiv absent nu are structuri de diagnosticat. Uneltele de scriere
-	# primesc in continuare calea, care trebuie sa existe la executia lor.
+	# An absent device has no structures to diagnose. Writing tools
+	# still receive the path, which must exist at execution.
 	if not os.path.exists(cale):
 		return None
 	try:
@@ -407,8 +407,8 @@ def _structuriSuspecte(u, disc, oprire=None):
 
 
 def _pastreazaCoada(cale, maxim):
-	"""La sfarsit fisierul iesirii pastreaza numai ultimii `maxim` octeti (golirea din timpul rularii merge numai unde fisierul
-	e deschis cu O_APPEND si de program, pe Linux)."""
+	"""At the end, the output file keeps only the last `maxim` bytes (clearing during runtime works only where the file is opened
+	with O_APPEND and by the program, on Linux)."""
 	try:
 		with open(cale, "r+b") as f:
 			f.seek(0, 2)
@@ -431,14 +431,14 @@ def _u(unelte=None):
 
 
 def _cale(*parti):
-	"""Calea unui dispozitiv sau a unui fisier din /sys, mereu cu "/" (si in probele de pe PC)."""
+	"""Path of a device or a file in /sys, always with "/" (also in PC tests)."""
 	return "/".join([parti[0].rstrip("/")] + [p.strip("/") for p in parti[1:]])
 
 
-# ------------------------------------------------------------------ discurile oferite
+# ------------------------------------------------------------------ offered disks
 
 def numePartitie(disc, n):
-	"""Numele partitiei n a discului, ca la nucleu: sda -> sda1, mmcblk0 -> mmcblk0p1, loop7 -> loop7p1."""
+	"""Name of partition n of the disk, as per kernel: sda -> sda1, mmcblk0 -> mmcblk0p1, loop7 -> loop7p1."""
 	return "%s%s%d" % (disc, "p" if disc[-1:].isdigit() else "", n)
 
 
@@ -451,8 +451,8 @@ def _citeste(cale):
 
 
 class DiscDetasabil(object):
-	"""Un stick sau un cititor de carduri USB (removable = 1): ce arata ecranele, ca Harddisk (model, magistrala,
-	capacitatea). Nu porneste nimic (Harddisk porneste hdparm si ceasul de somn al discului)."""
+	"""A stick or USB card reader (removable = 1): what the screens show, like Harddisk (model,
+	bus, capacity). Starts nothing (Harddisk starts hdparm and disk sleep timer)."""
 	detasabil = True
 
 	def __init__(self, device, sys_block="/sys/block"):
@@ -487,7 +487,7 @@ class DiscDetasabil(object):
 
 
 def textDisc(hdd):
-	"""Textul din lista televizorului (HarddiskManager.HDDList): "model - magistrala (capacitate)"."""
+	"""Text from the TV list (HarddiskManager.HDDList): "model - bus (capacity)"."""
 	text = hdd.model() + " - " + hdd.bus()
 	cap = hdd.capacity()
 	if cap != "":
@@ -500,7 +500,7 @@ def esteDetasabil(hdd):
 
 
 def _detasabile(hm, sys_block, luate):
-	"""Stick-urile si cititoarele USB: sdX cu removable = 1 si cu mediu (marimea peste 0)."""
+	"""Sticks and USB readers: sdX with removable = 1 and with media (size over 0)."""
 	sistem = getattr(hm, "system_disk", None)
 	rez = []
 	try:
@@ -522,8 +522,8 @@ def _detasabile(hm, sys_block, luate):
 
 
 def discuriOferite(hm=None, sys_block="/sys/block"):
-	"""[(text, disc)]: hard diskurile (ca HDDList) apoi stick-urile USB, fara discul sistemului si fara memoria
-	interna."""
+	"""[(text, disk)]: hard disks (like HDDList) then USB sticks, excluding the system disk and internal
+	memory."""
 	hm = _hm(hm)
 	sistem = getattr(hm, "system_disk", None)
 	rez = []
@@ -546,7 +546,7 @@ def discuriOferite(hm=None, sys_block="/sys/block"):
 
 
 def discul(dispozitiv, hm=None, sys_block="/sys/block"):
-	"""discul cu numele `dispozitiv` (de exemplu "sda"), numai dintre discurile oferite; altfel None."""
+	"""disk with name `dispozitiv` (e.g., "sda"), only from the offered disks; otherwise None."""
 	for _text, hdd in discuriOferite(hm, sys_block):
 		if hdd.device == dispozitiv:
 			return hdd
@@ -554,13 +554,13 @@ def discul(dispozitiv, hm=None, sys_block="/sys/block"):
 
 
 def sisteme(hdd):
-	"""Sistemele de fisiere de ales la formatare, in ordinea alegerii: ext4 pe hard diskuri, FAT32 sau ext4 pe
-	stick-uri."""
+	"""Filesystems to choose from when formatting, in order of choice: ext4 on hard disks, FAT32 or ext4
+	on sticks."""
 	return SISTEME if esteDetasabil(hdd) else (EXT4,)
 
 
 def sistemImplicit(hdd):
-	"""Sistemul folosit cand nu e ales altul: primul din alegere (FAT32 pe un stick, ext4 pe un hard disk)."""
+	"""System used when none is chosen: the first in the choice (FAT32 on a stick, ext4 on a hard disk)."""
 	return sisteme(hdd)[0]
 
 
@@ -576,14 +576,14 @@ def numeSistem(sistem):
 
 
 def etichetaSistem(sistem):
-	"""Randul scurt din alegerea de pe televizor (ChoiceBox); explicatia intreaga e in intrebare (textSistem)."""
+	"""The short line from the TV choice (ChoiceBox); the full explanation is in the question (textSistem)."""
 	if sistem == FAT32:
 		return _("FAT32: se citește pe orice calculator")
 	return _("ext4: pentru înregistrări și timeshift")
 
 
 def butonDa(hdd, fel):
-	"""Textul raspunsului Da al intrebarii (televizor si web)."""
+	"""Text of the Yes answer to the question (TV and web)."""
 	if fel != INITIALIZARE:
 		return _("Da, verifică")
 	return _("Da, formatează") if esteDetasabil(hdd) else _("Da, inițializează")
@@ -597,8 +597,8 @@ def _montari(mounts=None):
 
 
 def partitii(dispozitiv, sys_block="/sys/block", mounts=None):
-	"""[{"nume": "sda1", "montare": ["/media/hdd"]}] pentru partitiile discului (ca getBlockDevInfo: intrarile din
-	/sys/block/<disc> care incep cu numele discului)."""
+	"""[{"name": "sda1", "mount": ["/media/hdd"]}] for disk partitions (like getBlockDevInfo: entries in
+	/sys/block/<disk> starting with the disk name)."""
 	try:
 		nume = sorted(x for x in os.listdir(os.path.join(sys_block, dispozitiv)) if x.startswith(dispozitiv))
 	except OSError:
@@ -612,7 +612,7 @@ def partitii(dispozitiv, sys_block="/sys/block", mounts=None):
 
 
 def descriere(hdd, sys_block="/sys/block", mounts=None):
-	"""Ce arata ecranul HarddiskSetup (Model, Capacity, Bus) si, in plus, partitiile, montarile si felul discului."""
+	"""What the HarddiskSetup screen shows (Model, Capacity, Bus) and, additionally, partitions, mounts, and disk type."""
 	return {
 		"dispozitiv": hdd.device,
 		"text": textDisc(hdd),
@@ -625,10 +625,10 @@ def descriere(hdd, sys_block="/sys/block", mounts=None):
 	}
 
 
-# ------------------------------------------------------------------ ce e pe disc si cine il foloseste
+# ------------------------------------------------------------------ what is on disk and who uses it
 
 def _alDiscului(sursa, disc, dev="/dev"):
-	"""True cand /dev/<sursa> e discul sau o partitie a lui (sda, sda1; nu sdaa)."""
+	"""True when /dev/<source> is the disk or one of its partitions (sda, sda1; not sdaa)."""
 	baza = _cale(dev, disc)
 	if not sursa.startswith(baza):
 		return False
@@ -637,7 +637,7 @@ def _alDiscului(sursa, disc, dev="/dev"):
 
 
 def montariDisc(disc, unelte=None):
-	"""[(sursa, locul, tipul, optiunile)] ale discului si ale partitiilor lui."""
+	"""[(source, mountpoint, type, options)] of the disk and its partitions."""
 	u = _u(unelte)
 	rez = []
 	for sursa, loc, tip, optiuni in u.montari():
@@ -653,7 +653,7 @@ def montariDisc(disc, unelte=None):
 
 
 def _sub(cale, puncte):
-	"""cale e chiar unul din puncte sau sub el."""
+	"""path is exactly one of the points or below it."""
 	cale = (cale or "").rstrip("/") + "/"
 	for p in puncte:
 		p = p.rstrip("/") + "/"
@@ -683,8 +683,8 @@ def _listeaza(dosar):
 
 
 def continut(puncte):
-	"""Ce se pierde la formatare, spus pe nume, din locurile unde e montat discul (numai citiri scurte: listari de
-	dosar, fara cautare in adancime). [texte]"""
+	"""What is lost during formatting, named, from the places where the disk is mounted (only short reads:
+	folder listings, no deep search). [texts]"""
 	rez = []
 	copii = []
 	imagini = []
@@ -742,8 +742,8 @@ def continut(puncte):
 
 
 def stareInregistrari(nav=None, config=None, InfoBar=None):
-	"""Ce stie receptorul acum (pe firul enigma2): {"in_curs": numarul, "urmatoarea": ora (0 = niciuna), "fisiere":
-	[fisierele inregistrarilor care merg], "timeshift": locul timeshift-ului pornit sau ""}."""
+	"""What the receiver knows now (on thread enigma2): {"in_curs": number, "next": time (0 = none), "files":
+	[files of ongoing recordings], "timeshift": location of started timeshift or ""}."""
 	rez = {"in_curs": 0, "urmatoarea": 0, "fisiere": [], "timeshift": ""}
 	if nav is None:
 		try:
@@ -782,7 +782,7 @@ def stareInregistrari(nav=None, config=None, InfoBar=None):
 
 
 def folosire(disc, inregistrari=None, unelte=None):
-	"""Cine foloseste discul acum: [(cheie, text)], cheile "swap", "timeshift", "inregistrare", "deschis"."""
+	"""Who is using the disk now: [(key, text)], keys "swap", "timeshift", "recording", "open"."""
 	u = _u(unelte)
 	inregistrari = inregistrari or {}
 	montari = montariDisc(disc, u)
@@ -802,7 +802,7 @@ def folosire(disc, inregistrari=None, unelte=None):
 		timeshift = True
 	if timeshift:
 		rez.append(("timeshift", _("Timeshift-ul (pauza) scrie acum pe acest disc.")))
-	# Filename al unei inregistrari e calea fara extensie; pe disc se scriu <Filename>.ts, .ap, .sc, .meta
+	# Filename of a recording is the path without extension; <Filename>.ts, .ap, .sc, .meta are written to disk.
 	inceputuri = [x for f in inregistrari.get("fisiere") or [] for x in (f, _real(f))]
 	scrise = [f for f in inregistrari.get("fisiere") or [] if _sub(f, puncte) or _sub(_real(f), reale)]
 	if scrise:
@@ -816,7 +816,7 @@ def folosire(disc, inregistrari=None, unelte=None):
 
 
 def motiveInregistrari(inregistrari, acum=None):
-	"""Inregistrarile receptorului care opresc lucrarea din web: [(cheie, text)]."""
+	"""Receiver recordings that stop the web job: [(key, text)]."""
 	inregistrari = inregistrari or {}
 	acum = time.time() if acum is None else acum
 	rez = []
@@ -829,12 +829,12 @@ def motiveInregistrari(inregistrari, acum=None):
 
 
 def motiveRefuz(disc, inregistrari=None, unelte=None, acum=None):
-	"""Pentru pagina web: tot ce opreste formatarea sau verificarea discului acum: [(cheie, text)]."""
+	"""For the web page: everything that stops disk formatting or checking now: [(key, text)]."""
 	return motiveInregistrari(inregistrari, acum) + folosire(disc, inregistrari, unelte)
 
 
 def intrebare(hdd, fel, sistem=None, inregistrari=None, unelte=None, acum=None):
-	"""(intrebarea, [detaliile]) ca pe televizor, cu ce se pierde si cine foloseste discul."""
+	"""(question, [details]) as on the TV, with what is lost and who is using the disk."""
 	u = _u(unelte)
 	text = textDisc(hdd)
 	if fel == INITIALIZARE:
@@ -862,11 +862,11 @@ def intrebare(hdd, fel, sistem=None, inregistrari=None, unelte=None, acum=None):
 	return q, detalii
 
 
-# ------------------------------------------------------------------ lucrarea
+# ------------------------------------------------------------------ work
 
 def stareLucru():
-	"""Lucrarea de acum. O verificare care a trecut de termen cu REZERVA_ECRAN_S (procesul nu s-a oprit, de pilda prins in
-	I/O-ul unui stick mort) se incheie aici cu motivul, ca televizorul si pagina web sa nu astepte dupa ea."""
+	"""Current job. A check that exceeded the timeout by REZERVA_ECRAN_S (process did not stop, e.g., stuck in
+	I/O of a dead stick) ends here with the reason, so the TV and web page do not wait for it."""
 	l = _stare["lucru"]
 	if l is not None and l["stare"] == LUCRU_IN_LUCRU and l["fel"] == VERIFICARE and l.get("termen"):
 		if time.time() - (l.get("timp") or time.time()) > l["termen"] + REZERVA_ECRAN_S:
@@ -881,18 +881,18 @@ def inLucru():
 
 
 def _firViu():
-	"""Firul unei lucrari oprite inca nu s-a terminat (de pilda fsck prins in I/O-ul unui stick mort, sau montarea la loc)."""
+	"""The thread of a stopped job has not finished yet (e.g., fsck stuck in I/O of a dead stick, or remounting)."""
 	fir = _stare.get("fir")
 	return fir is not None and fir.is_alive()
 
 
 def termenVerificare(hdd):
-	"""Cate secunde poate tine verificarea discului: un stick mai putin decat un hard disk."""
+	"""How many seconds the disk check can last: a stick less than a hard disk."""
 	return TERMEN_STICK_S if esteDetasabil(hdd) else TERMEN_DISC_S
 
 
 def _incepe(hdd, fel, sistem):
-	"""Pune starea "in lucru" pentru disc; False daca alta lucrare merge deja (sau firul uneia oprite inca lucreaza)."""
+	"""Sets "in progress" status for the disk; False if another job is already running (or the thread of a stopped one is still working)."""
 	try:
 		text = textDisc(hdd)
 	except Exception:
@@ -910,10 +910,10 @@ def _incepe(hdd, fel, sistem):
 
 
 def opresteLucru(motiv=E_OPRIT):
-	"""EXIT pe televizor, "Oprește verificarea" in web, sau termenul trecut (motiv E_TERMEN): opreste verificarea in lucru.
-	Starea trece PE LOC in "eroare" cu motivul, ca ecranul sa se poata inchide si cand procesul nu moare; firul opreste
-	fsck-ul si pune la loc montarile. Formatarea nu se opreste la jumatate (discul ar ramane fara sistem de fisiere).
-	True daca era o verificare in lucru."""
+	"""EXIT on TV, "Stop check" in web, or timeout passed (reason E_TERMEN): stops the running check. Status changes
+	IMMEDIATELY to "error" with the reason, so the screen can close even when the process does not die; the thread
+	stops fsck and restores mounts. Formatting does not stop halfway (disk would remain without a filesystem).
+	True if a check was in progress."""
 	if motiv not in (E_OPRIT, E_TERMEN):
 		motiv = E_OPRIT
 	with _lacat:
@@ -931,7 +931,7 @@ def opresteLucru(motiv=E_OPRIT):
 
 
 def _demonteaza(montari, u):
-	"""Demonteaza (cele mai adanci locuri intai). (bun, [montarile demontate])."""
+	"""Unmounts (deepest locations first). (good, [unmounted mounts])."""
 	facute = []
 	for m in sorted(montari, key=lambda x: -len(x[1])):
 		if u.ruleaza(("umount", m[1])) != 0:
@@ -942,14 +942,14 @@ def _demonteaza(montari, u):
 
 
 def _pentruScriere(optiuni):
-	"""Optiunile unei montari, cu ro inlocuit de rw: dupa o verificare reusita, un disc pus de nucleu pe numai citire la o
-	eroare (errors=remount-ro) trebuie sa se poata scrie din nou. Numai optiunea intreaga: errors=remount-ro ramane."""
+	"""Options of a mount, with ro replaced by rw: after a successful check, a disk set by the kernel to read-only due
+	to an error (errors=remount-ro) must be writable again. Only the full option: errors=remount-ro remains."""
 	return ",".join("rw" if o == "ro" else o for o in (optiuni or "").split(","))
 
 
 def _monteazaLaLoc(montari, u, scriere=False):
-	"""Pune la loc montarile de dinainte (cele mai scurte locuri intai), cu acelasi tip si aceleasi optiuni (`scriere`: pentru
-	scriere, si daca erau pe numai citire)."""
+	"""Puts back previous mounts (shortest locations first), with the same type and options (`scriere`: for
+	writing, and if they were read-only)."""
 	bun = True
 	for sursa, loc, tip, optiuni in sorted(montari, key=lambda x: len(x[1])):
 		u.faDosar(loc)
@@ -967,7 +967,7 @@ def _monteazaLaLoc(montari, u, scriere=False):
 
 
 def _cauta(u, conditie, secunde):
-	"""Asteapta pana cand conditie() e adevarata (o data pe secunda), cel mult `secunde`."""
+	"""Waits until condition() is true (once per second), at most `secunde`."""
 	for _i in range(int(secunde) + 1):
 		r = conditie()
 		if r:
@@ -977,8 +977,8 @@ def _cauta(u, conditie, secunde):
 
 
 def formateaza(disc, sistem=EXT4, unelte=None, marime_mb=0, verifica_nume=True):
-	"""Formatarea discului `disc` (numele, de exemplu "sdb"). (rezultat, locul unde s-a montat): rezultat 0 = bine,
-	negativ = locul erorii in ERORI. Ruleaza pe un fir separat (comenzi si asteptari)."""
+	"""Formatting disk `disc` (name, e.g., "sdb"). (result, location where it was mounted): result 0 = good, negative
+	= error location in ERRORS. Runs on a separate thread (commands and waits)."""
 	u = _u(unelte)
 	if verifica_nume and not _DISC_RX.match(disc or ""):
 		return E_PARTITIE, ""
@@ -1009,9 +1009,9 @@ def formateaza(disc, sistem=EXT4, unelte=None, marime_mb=0, verifica_nume=True):
 		comanda += (cale_part,)
 	if u.ruleaza(comanda) != 0:
 		return E_MKFS, ""
-	# ca la un stick pus acum in receptor: udev (mount.sh) monteaza in /run/media, enigma2 pune legatura stabila
-	# 0.8.0 (MNT1): pe sysfs-ul vechi (Vu+ Duo2, nucleul 3.13) nu exista /sys/class/block; partitia sta sub disc in /sys/block.
-	# Fara 'add' udev nu afla de sistemul de fisiere nou: nu il monteaza si nu scrie /dev/fstype.
+	# like a stick inserted now into the receiver: udev (mount.sh) mounts in /run/media, enigma2 puts stable link 0.8.0
+	# (MNT1): on old sysfs (Vu+ Duo2, kernel 3.13) /sys/class/block does not exist; partition stays under disk in /sys/block. Without 'add',
+	# udev does not learn about the new filesystem: it does not mount it and does not write /dev/fstype.
 	if not u.scrie(_cale(u.sys_class_block, part, "uevent"), "add"):
 		u.scrie(_cale(u.sys_block, disc, part, "uevent"), "add")
 	montat = _cauta(u, lambda: [m[1] for m in montariDisc(disc, u) if os.path.basename(m[0]) == part],
@@ -1025,8 +1025,8 @@ def formateaza(disc, sistem=EXT4, unelte=None, marime_mb=0, verifica_nume=True):
 
 
 def _partitiiDeVerificat(disc, u, montari):
-	"""[(partitia, comanda)] pentru partitiile cu un sistem de fisiere stiut; fara partitii, discul intreg (un stick
-	fara tabela de partitii)."""
+	"""[(partition, command)] for partitions with a known filesystem; without partitions, the whole disk (a stick
+	without partition table)."""
 	tipuri = dict((os.path.basename(s), t) for s, _l, t, _o in montari)
 	try:
 		nume = sorted(x for x in os.listdir(os.path.join(u.sys_block, disc)) if x.startswith(disc))
@@ -1046,8 +1046,8 @@ def _partitiiDeVerificat(disc, u, montari):
 
 
 def _ruleazaUrmarit(u, comanda, termen, oprire):
-	"""Comanda cu termen si oprire, cand uneltele le stiu (Unelte.ruleaza); falsurile mai vechi ale probelor primesc numai
-	comanda. (codul, urmarit)."""
+	"""Command with timeout and stop, when tools know them (Unelte.ruleaza); older test fakes receive only the
+	command. (code, monitored)."""
 	try:
 		import inspect
 		parametri = inspect.signature(u.ruleaza).parameters
@@ -1059,7 +1059,7 @@ def _ruleazaUrmarit(u, comanda, termen, oprire):
 
 
 def _jurnalIesire(cale, randuri=15):
-	"""Ultimele randuri scrise de fsck, in jurnalul enigma2 (raportul testerului le arata)."""
+	"""Last lines written by fsck, in the enigma2 log (tester report shows them)."""
 	try:
 		with open(cale, "rb") as f:
 			f.seek(0, 2)
@@ -1073,8 +1073,8 @@ def _jurnalIesire(cale, randuri=15):
 
 
 def verifica(disc, unelte=None, verifica_nume=True, termen=None, oprire=None):
-	"""Verificarea discului: fiecare partitie stiuta, apoi montarile de dinainte puse la loc. (rezultat, locul). `termen`:
-	secundele pentru toate partitiile (None: fara termen); `oprire`: threading.Event, setat de opresteLucru."""
+	"""Disk verification: each known partition, then previous mounts put back. (result, location). `termen`:
+	seconds for all partitions (None: no timeout); `oprire`: threading.Event, set by opresteLucru."""
 	u = _u(unelte)
 	pana = time.monotonic() + termen if termen else None
 	if verifica_nume and not _DISC_RX.match(disc or ""):
@@ -1122,14 +1122,14 @@ def verifica(disc, unelte=None, verifica_nume=True, termen=None, oprire=None):
 
 
 def _alLucrarii(gen):
-	"""Starea de acum e tot a lucrarii `gen` si nu a fost deja incheiata de opresteLucru."""
+	"""Current status is still of job `gen` and has not already been ended by opresteLucru."""
 	l = _stare["lucru"]
 	return l is not None and l.get("gen") == gen and not l.get("oprit")
 
 
 def _fa(hdd, fel, sistem, unelte=None):
-	"""Formatarea sau verificarea si rezultatul in stare; o exceptie se tine minte si merge mai departe. Dupa o oprire
-	(opresteLucru) starea ramane cea pusa acolo."""
+	"""Formatting or checking and result in status; an exception is remembered and continues. After a stop
+	(opresteLucru) the status remains as set there."""
 	gen = (_stare["lucru"] or {}).get("gen")
 	termen = (_stare["lucru"] or {}).get("termen") or None
 	oprire = _stare.get("oprire")
@@ -1163,14 +1163,14 @@ def _fa(hdd, fel, sistem, unelte=None):
 
 
 def ruleaza(hdd, fel, sistem=None, unelte=None):
-	"""Lucrarea pe firul care cheama (probele). Daca alta lucrare merge deja, None, fara sa faca nimic."""
+	"""Job on the calling thread (tests). If another job is already running, None, without doing anything."""
 	if not _incepe(hdd, fel, sistem):
 		return None
 	return _fa(hdd, fel, sistem, unelte)
 
 
 def pornesteFir(hdd, fel, porneste=None, sistem=None, unelte=None):
-	"""Lucrarea pe un fir separat (televizorul si pagina web). (True, text) daca a pornit, (False, motivul) altfel."""
+	"""Job on a separate thread (TV and web page). (True, text) if started, (False, reason) otherwise."""
 	if fel not in FELURI:
 		return False, _("Lucrare necunoscută.")
 	if fel == INITIALIZARE and sistem is not None and sistem not in sisteme(hdd):
@@ -1182,7 +1182,7 @@ def pornesteFir(hdd, fel, porneste=None, sistem=None, unelte=None):
 		try:
 			_fa(hdd, fel, sistem, unelte)
 		except Exception:
-			pass   # tinuta minte in stare
+			pass   # remembered in state
 
 	if porneste is None:
 		t = threading.Thread(target=lucru, name="HdsDiscuri")
@@ -1195,7 +1195,7 @@ def pornesteFir(hdd, fel, porneste=None, sistem=None, unelte=None):
 
 
 def textLucru(lucru):
-	"""Textele ecranelor de pe televizor: in curs (HarddiskWait), apoi rezultatul (HarddiskSetup.hddReady)."""
+	"""TV screen texts: in progress (HarddiskWait), then result (HarddiskSetup.hddReady)."""
 	if not lucru:
 		return ""
 	if lucru["stare"] == LUCRU_IN_LUCRU:

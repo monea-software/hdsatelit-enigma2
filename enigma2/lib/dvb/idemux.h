@@ -1,4 +1,4 @@
-/* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
+/* Modified by moneasoftware.com and hdsatelit.com, 2026 */
 #ifndef __dvb_idemux_h
 #define __dvb_idemux_h
 
@@ -66,6 +66,8 @@ public:
 				/* about every second while it lasts (lib/service/servicedvbsoftdecoder.cpp) */
 		eventDvrAccepted,
 				/* ... and the first part it took after that */
+		eventTargetFull,
+				/* setScratchTarget: the storage is almost full, the recorder writes nothing more; stop() is still due */
 	};
 	virtual RESULT connectEvent(const sigc::slot<void(int)> &event, ePtr<eConnection> &conn)=0;
 
@@ -87,6 +89,12 @@ public:
 	virtual int getCountPID(int slot) { (void)slot; return -1; }
 	virtual uint64_t getCountedBytes(int slot) { (void)slot; return 0; }
 	virtual std::shared_ptr<HdsVorbireTs> speechAudio() { return {}; }
+		/* IAT2112A: the same passive copy for the subtitles, slot 0 and 1 (one PID each), see hdscoadasubtitrari.h */
+	virtual std::shared_ptr<HdsVorbireTs> subtitleCopy(int slot) { (void)slot; return {}; }
+		/* LOT2212C: the target is a scratch file, deleted after stop() (the timeshift buffer): writing ends with
+		   eventTargetFull below `keep_free` free bytes, and stop() does not wait until the storage took everything.
+		   Before start(). -1 from a recorder that cannot. */
+	virtual RESULT setScratchTarget(int64_t keep_free) { (void)keep_free; return -1; }
 };
 
 #endif

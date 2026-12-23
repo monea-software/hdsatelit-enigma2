@@ -2,94 +2,94 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsPaznic.py: legatura dintre enigma2 si paznicul receptorului (hds-watchdog.py, reteta hdsatelit-watchdog).
+# HdsPaznic.py: the connection between enigma2 and the receiver guard (hds-watchdog.py, hdsatelit-watchdog recipe).
 #
-# De ce: la o scanare de mai multi sateliti cu motor paznicul oprea enigma2 la jumatatea ei. Paznicul se uita numai la
-# interfata web (/api/statusinfo): daca tacea 60 de secunde, trimitea
-# SIGTERM. Interfata web merge pe aceeasi bucla cu enigma2, deci orice operatie lunga de pe firul principal (o mutare de
-# motor, un acord greu) o facea sa taca, iar paznicul lua asta drept blocare.
+# Why: during a multi-satellite scan with a motor, the guard stopped enigma2 halfway through. The guard looks only at the
+# web interface (/api/statusinfo): if it was silent for 60 seconds, it
+# sent SIGTERM. The web interface runs on the same loop as enigma2, so any long operation on the main thread (a motor move,
+# a difficult tuning) made it silent, and the guard took this as a freeze.
 #
-# Ce face acest modul (paznicul citeste, nu scrie nimic in enigma2):
-#   1. BATAIA: la fiecare BATAIE_S secunde, un eTimer de pe firul principal scrie CALE_BATAIE (/var/run e in RAM pe
-#      receptor) cu pid-ul procesului, ceasul monoton (time.monotonic(), adica CLOCK_MONOTONIC, acelasi pentru toate
-#      procesele; nu sare cand ora se muta prin NTP sau transponder) si semnul „ocupat”. Daca firul principal
-#      se blocheaza, bataia se opreste. E al doilea semn de viata, pe langa interfata web: paznicul reporneste interfata
-#      numai cand AMANDOUA tac (sau numai bataia, cand interfata web e oprita din setari), niciodata numai pe tacerea web.
-#   2. SEMNUL „OCUPAT”: scanarea (Components/ServiceScan), citirea pistelor (HdsPisteCanale.Actualizare) si rotirea
-#      antenei (isRotorMoving, citit la fiecare bataie) spun pana cand (ceas monoton) paznicul sa astepte, chiar daca
-#      bataia s-a oprit. Semnul se scrie PE LOC la inceput (nu la urmatoarea bataie), ca sa fie pe disc si cand firul se
-#      blocheaza imediat dupa pornire. Cat tine lucrul, fiecare bataie il prelungeste; o inregistrare uitata (lucru
-#      oprit fara liber()) cade singura dupa OCUPAT_MAXIM_S.
-#   3. SETARILE (config.hds_paznic): paznicul le citeste din /etc/enigma2/settings, unde enigma2 scrie numai valorile
-#      schimbate. Valorile implicite de aici sunt aceleasi cu cele din hds-watchdog.py (INTERFATA_IMPLICIT,
-#      ASTEPTARE_IMPLICITA_S, ASTEPTARI_PERMISE_S); testul test_paznic_sistem le compara.
-#   4. STAREA: paznicul scrie CALE_STARE la fiecare verificare; ecranul „Paznicul receptorului” (Screens/HdsPaznic.py)
-#      si pagina web /watchdog (HdsWebControl/paznic_web.py) o citesc de aici, cu aceleasi texte.
-#   5. REDAREA (nivelul 5 al paznicului: decodorul video care nu mai porneste din lipsa de memorie in
-#      nucleu): fiecare bataie scrie si ce reda interfata (redare=tv: un serviciu cu pista video, in afara standby-ului;
-#      radio, standby, nimic) si daca o inregistrare merge sau incepe in INREGISTRARE_CURAND_S secunde (inregistrare=1).
-#      Paznicul reporneste receptorul pentru decodor numai cu redare=tv si inregistrare=0; cand ele lipsesc sau nu se
-#      pot citi (redare= gol, inregistrare=-1) nu reporneste nimic. Tot aici criptat= (1/0, -1 nu se stie) si video=
-#      (latimea imaginii decodate, 0 sau -1 fara imagine): le citeste numai raportul pornirii (tools/hds-raport.sh),
-#      ca sa deosebeasca un canal TV in clar fara imagine (decodorul tinut de alt program) de unul criptat.
-#   6. MEMORIA POZELOR SI A FILMELOR: cand demonul platformei nu si-a putut mapa la pornire
-#      memoria prin care driverul video primeste poza posturilor de radio si filmele, paznicul scrie in stare
-#      memorie_es=lipsa si memorie_es_cheie=<pid-ul demonului>. enigma2 nu mai scrie atunci in video0 si audio0 (nucleul
-#      ar cadea, lib/dvb/hdspazavideo.h), deci poza radio si filmele nu merg pana la repornirea receptorului. Niciun
-#      mesaj pe televizor: ecranul si pagina paznicului arata starea ca informatie (stare()["avertisment"]), iar
-#      repornirea in standby (punctul 7) o socoteste ca memorie sub prag.
-#   7. MEMORIA DECODORULUI (Components/HdsMemorieDriver.py): cea mai mare bucata libera din vmalloc, masurata inainte
-#      de esecul de la punctul 6. Bataia tine cea mai mica masuratoare din afara standby-ului si intreaba repornirea in
-#      standby (config.hds_paznic.repornire_noapte); stare() da valoarea (memorie_driver) pentru ecran si web. Niciun
-#      mesaj pe televizor.
-#   8. SETARILE PE DISC: dupa fiecare bataie, setarile salvate in memorie de la ultima scriere (un meniu confirmat,
-#      volumul) se scriu in /etc/enigma2/settings (Components/config.py, salveazaSchimbarile), numai cand s-a schimbat
-#      ceva; ultimul canal ramane cum e pe disc (il tine Components/HdsCanalTinut.py, dupa 60 s pe ecran). De ce: settings il scrie iesirea curata a enigma2, iar paznicul opreste o interfata care
-#      nu mai raspunde cu SIGTERM (bucla twisted nu prinde semnalul, deci procesul moare pe loc) si apoi SIGKILL, fara
-#      iesirea curata: ce era numai in memorie se pierdea. Firul principal blocat nu mai schimba nimic, deci tot ce s-a
-#      salvat inainte de blocaj e deja pe disc (afara de ultimele cel mult BATAIE_S secunde).
-#   9. PLUGINURILE EXTERNE CARE TIN FIRUL PRINCIPAL: un plugin al altcuiva face uneori un lucru lung chiar pe firul
-#      principal (AJPanel numara toate fisierele unui dosar inainte de
-#      copiere; altele cheama opkg cu os.system sau citesc o adresa fara termen). La celelalte imagini interfata sta pana
-#      termina; la noi paznicul o oprea dupa 120 s fara bataie. Un fir de supraveghere (SupraveghetorPluginExtern) se
-#      uita la fiecare PAS_PLUGIN_EXTERN_S secunde: cand bataia lipseste de PRAG_PLUGIN_EXTERN_S si stiva firului
-#      principal trece printr-un plugin extern (HdsPluginExtern.pluginDinCale), pune semnul „ocupat”
-#      plugin-extern:<nume> pentru DURATA_PLUGIN_EXTERN_S, cu bataia VECHE in fisier (o tacere ramane tacere), si il
-#      prelungeste cat pluginul inca lucreaza, cel mult TOTAL_PLUGIN_EXTERN_S de la ultima bataie. Dupa aceea, sau cand
-#      firul principal nu mai e intr-un plugin extern, semnul se scoate si paznicul face ce face la orice blocaj
-#      (stivele, repornirea). Prima bataie noua scoate semnul si scrie in jurnal cat a tinut pluginul firul.
-#      Afisajul din fata (0.7.4): cat asteapta paznicul, pe afisajul de 4 cifre scrie TEXT_AFISAJ_PLUGIN („bUSY”), din
-#      firul de supraveghere (desenul obisnuit al afisajului merge pe firul principal, care e tinut), o data pe tacere;
-#      nu in asteptare si nu pe afisajele color (pe ele deseneaza tot firul principal). Prima bataie noua reface
-#      afisajul pe loc (HdsAfisaj.actualizeaza). Pluginurile stiute muta oricum lucrul greu pe un fir
-#      (Components/HdsFirPluginuri.py), deci la ele firul principal nu ajunge sa fie tinut.
-#      9b (0.7.8): acelasi semn cand firul principal NU e intr-un plugin extern, dar lucreaza infometat (timpul lui de
-#      procesor din /proc/self/task/<tid>/stat creste intre doua priviri, dar sub PRAG_PRINCIPAL_PLIN nuclee), iar firele unui
-#      plugin extern (stiva lor trece prin plugin) au luat intre timp cel putin PRAG_FIRE_PLUGIN nuclee: un plugin cu multe
-#      fire de procesor (siglele Bouquet Maker Xtream, 20 de fire PIL pe 2 nuclee) lasa firului principal prea putin
-#      procesor, deci o pagina web de cateva secunde trecea de 120 s si paznicul oprea o interfata care mergea. Firul principal
-#      care nu lucreaza deloc (asteapta un lacat, e blocat) sau care are procesor din plin (o bucla a noastra) nu primeste
-#      semnul: paznicul face ce facea. Aceleasi plafoane (DURATA_PLUGIN_EXTERN_S, TOTAL_PLUGIN_EXTERN_S).
-#      9c (PZI0612A, 06.12.2026): dupa PRAG_RAPORT_PLUGIN_S de asteptare pleaca raportul pluginului (cauza "tine-interfata",
-#      cu stiva si pachetul lui), iar dupa blocare omul vede un mesaj mic: ce plugin, cat, ca nu am oprit nimic si ce facem
-#      (sectiunea "punctul 9c" de mai jos). Pluginul nu se dezactiveaza.
-#  10. CINE TINE FIRUL PRINCIPAL (0.7.5, lotul PRN: blocajele din primele minute pe Viper 4K V10, SF8008, Trio, Ustym).
-#      Bataia de 10 s si pragul paznicului (120 s) nu vad tacerile de cateva secunde, cand tastele stau la coada si apare
-#      rotita. Un ceas de TIC_S pe firul principal (numai in memorie) si firul de supraveghere (la PAS_FIR_S) scriu un
-#      rand in jurnalul paznicului pentru orice tacere de ~PRAG_FIR_OCUPAT_S (masurata intre batai, +-1 s, deci de la ~2 s):
-#      cat, la cat timp de la pornire si locul
-#      din cod (FirOcupat). La prima bataie, un rand cu durata pornirii si pasii ei lenti (pasPornire, din
-#      PluginComponent si mytest.py), iar la orice TryQuitMainloop un rand cu codul si ecranele deschise (cerereIesire).
-#      Jurnalul paznicului pleaca mereu in pachetul beta testerului, deci urmatorul pachet spune singur cine a fost.
-#  11. STIVELE TUTUROR FIRELOR LA CEREREA PAZNICULUI (0.7.7): un fir al imaginii (StiveLaCerere, pornit din capul
-#      mytest.py) asteapta pe teava CALE_CERERE_STIVE si scrie stivele tuturor firelor citite din Python, in forma
-#      faulthandler, la coada fisierului de stive. Paznicul il intreaba intai pe el; semnalele faulthandler din mytest.py
-#      raman pentru interfata care tine lacatul Python (atunci firul acesta nu poate raspunde).
+# What this module does (the guard reads, writes nothing to enigma2):
+#   1. HEARTBEAT: every BATAIE_S seconds, a eTimer from the main thread writes CALE_BATAIE (/var/run is in RAM on the
+#      receiver) with the process pid, monotonic clock (time.monotonic(), i.e., CLOCK_MONOTONIC, same for all processes;
+#      does not jump when time is moved by NTP or transponder) and "busy" sign. If the main thread blocks, the
+#      heartbeat stops. It is the second sign of life, besides the web interface: the watchdog restarts the interface only
+#      when BOTH are silent (or only the heartbeat, when web interface is turned off in settings), never only on web silence.
+#   2. "BUSY" SIGN: scanning (Components/ServiceScan), reading tracks (HdsPisteCanale.Update) and rotating antenna (isRotorMoving,
+#      read at every heartbeat) tell until when (monotonic clock) the watchdog should wait, even if the heartbeat stopped.
+#      The sign is written ON THE SPOT at the beginning (not at the next heartbeat), so it is on disk even when the thread
+#      blocks immediately after boot. As long as work lasts, every heartbeat extends it; a forgotten recording (work stopped
+#      without free()) falls by itself after OCUPAT_MAXIM_S.
+#   3. SETTINGS (config.hds_paznic): the watchdog reads them from /etc/enigma2/settings, where enigma2 writes only the
+#      changed values. The default values here are the same as those in hds-watchdog.py (INTERFATA_IMPLICIT,
+#      ASTEPTARE_IMPLICITA_S, ASTEPTARI_PERMISE_S); test_paznic_sistem test compares them.
+#   4. STATUS: the watchdog writes CALE_STARE at every check; "Receiver watchdog" screen (Screens/HdsPaznic.py) and
+#      /watchdog web page (HdsWebControl/paznic_web.py) read it from here, with the same texts.
+#   5. PLAYBACK (watchdog 5 level: video decoder that no longer starts due to lack of memory in kernel):
+#      every heartbeat also writes what the interface is playing (playback=tv: a service with video track, outside standby;
+#      radio, standby, nothing) and if a recording is running or starts in INREGISTRARE_CURAND_S seconds (recording=1). The
+#      watchdog restarts the receiver for the decoder only with playback=tv and recording=0; when they are missing or
+#      cannot be read (playback= empty, recording=-1) it restarts nothing. Also here encrypted= (1/0, -1 unknown) and
+#      video= (width of decoded image, 0 or -1 without image): it reads them only on boot report (tools/hds-raport.sh),
+#      to distinguish a clear TV channel without image (decoder held by another program) from an encrypted one.
+#   6. IMAGE AND MOVIE MEMORY: when the platform daemon could not map the memory at startup
+#      through which the video driver receives radio station images and movies, the watchdog writes in status
+#      memorie_es=lipsa and memorie_es_cheie=<daemon_pid>. enigma2 then stops writing to video0 and audio0 (the kernel would
+#      crash, lib/dvb/hdspazavideo.h), so radio images and movies do not work until the receiver is restarted. No
+#      message on TV: the watchdog screen and page show the status as information (stare()["avertisment"]), and the
+#      restart in standby (point 7) counts it as memory below threshold.
+#   7. DECODER MEMORY (Components/HdsMemorieDriver.py): the largest free chunk in vmalloc, measured before the failure
+#      in point 6. The heartbeat keeps the smallest measurement from outside standby and prompts a restart in standby
+#      (config.hds_paznic.repornire_noapte); stare() provides the value (memorie_driver) for the screen and web.
+#      No message on TV.
+#   8. SETTINGS ON DISK: after every heartbeat, settings saved in memory from the last write (a confirmed menu, volume)
+#      are written to /etc/enigma2/settings (Components/config.py, salveazaSchimbarile), only when something changed; last
+#      channel remains as it is on disk (held by Components/HdsCanalTinut.py, after 60 s on screen). Why: settings writes the clean exit of enigma2, and the watchdog stops an interface that no longer
+#      responds with SIGTERM (twisted loop does not catch the signal, so the process dies on the spot) and then SIGKILL,
+#      without clean exit: what was only in memory was lost. The blocked main thread changes nothing anymore, so everything
+#      saved before the block is already on disk (except the last at most BATAIE_S seconds).
+#   9. EXTERNAL PLUGINS HOLDING THE MAIN THREAD: someone else's plugin sometimes does a long task right on the main thread
+#      (AJPanel counts all files in a folder before copying; others call
+#      opkg with os.system or read an address without timeout). On other images the interface freezes until it finishes; with us
+#      the watchdog stopped it after 120 s without a heartbeat. A watchdog thread (SupraveghetorPluginExtern) checks every
+#      PAS_PLUGIN_EXTERN_S seconds: when the heartbeat is missing for PRAG_PLUGIN_EXTERN_S and the main thread stack
+#      passes through an external plugin (HdsPluginExtern.pluginDinCale), it sets the "busy" flag
+#      plugin-extern:<name> for DURATA_PLUGIN_EXTERN_S, with the OLD heartbeat in the file (a silence remains a silence),
+#      and extends it as long as the plugin is still working, at most TOTAL_PLUGIN_EXTERN_S from the last heartbeat. Afterwards,
+#      or when the main thread is no longer in an external plugin, the flag is removed and the watchdog does what it does
+#      for any hang (stacks, restart). The first new heartbeat removes the flag and logs how long the plugin held
+#      the thread. Front display (0.7.4): while the watchdog waits, on the 4-digit display it writes TEXT_AFISAJ_PLUGIN ("bUSY"),
+#      from the watchdog thread (the usual display drawing runs on the main thread, which is held), once per silence; not while
+#      waiting and not on color displays (on them the entire main thread draws). The first new heartbeat refreshes
+#      the display immediately (HdsAfisaj.actualizeaza). Known plugins move heavy work to a thread anyway
+#      (Components/HdsFirPluginuri.py), so for them the main thread does not end up being held.
+#      9b (0.7.8): the same flag when the main thread is NOT in an external plugin, but is working starved (its time of
+#      processor from /proc/self/task/<tid>/stat increases between two looks, but under PRAG_PRINCIPAL_PLIN cores), and the threads of an
+#      external plugin (their stack passes through the plugin) have taken at least PRAG_FIRE_PLUGIN cores in the meantime: a plugin with
+#      many processor threads (Bouquet Maker Xtream logos, 20 PIL threads on 2 cores) leaves the main thread too little processor,
+#      so a web page of a few seconds exceeded 120 s and the watchdog stopped an interface that was running. The main thread that is not
+#      working at all (waiting for a lock, is blocked) or has plenty of processor (our own loop) does not receive the flag: the
+#      watchdog does what it used to do. Same thresholds (DURATA_PLUGIN_EXTERN_S, TOTAL_PLUGIN_EXTERN_S). 9c (PZI0612A,
+#      06.12.2026): after PRAG_RAPORT_PLUGIN_S of waiting, the plugin report starts (cause "hold-interface", with the stack and its
+#      package), and after blocking, the user sees a small message: which plugin, how much, that we didn't stop anything and what we
+#      are doing (section "point 9c" below). The plugin is not deactivated.
+#  10. WHO IS HOLDING THE MAIN THREAD (0.7.5, PRN batch: hangs in the first minutes on Viper 4K V10, SF8008, Trio, Ustym).
+#      The 10 s heartbeat and the watchdog threshold (120 s) do not see silences of a few seconds, when keys queue up and the
+#      spinner appears. A TIC_S clock on the main thread (only in memory) and the watchdog thread (at PAS_FIR_S) write a
+#      line in the watchdog log for any silence of ~PRAG_FIR_OCUPAT_S (measured between heartbeats, +-1 s, so from ~2 s): how much,
+#      how long after boot, and the code location
+#      (FirOcupat). At the first heartbeat, a line with the boot duration and its slow steps (pasPornire, from
+#      PluginComponent and mytest.py), and at every TryQuitMainloop a line with the code and open screens (cerereIesire).
+#      The watchdog log always goes into the beta tester's package, so the next package says by itself who it was.
+#  11. STACKS OF ALL THREADS AT GUARD'S REQUEST (0.7.7): an image thread (StiveLaCerere, started from the head
+#      of mytest.py) waits on pipe CALE_CERERE_STIVE and writes the stacks of all threads read from Python, in
+#      faulthandler format, to the end of the stack file. The guard asks him first; faulthandler signals from mytest.py
+#      remain for the interface that holds the Python lock (then this thread cannot respond).
 #
-# Paznicul placii (watchdog-ul hardware, 60 s) si oprirea la un blocaj de nucleu (fir in stare D) raman mereu pornite;
-# setarea de aici priveste numai repornirea interfetei cand nu mai raspunde.
+# The adapter guard (hardware watchdog, 60 s) and shutdown on a kernel freeze (thread in D state) remain always on; the
+# setting here concerns only the interface restart when it no longer responds.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc direct.
+# The file does not import anything from enigma2 on load: PC tests use it directly.
 
 import os
 import re
@@ -98,8 +98,23 @@ import threading
 import time
 
 
+def exceptieRezerva(tip, valoare, stiva):
+	"""Keep the original frames even when Python cannot decode instruction positions."""
+	randuri = ["Traceback (most recent call last):\n"]
+	while stiva is not None:
+		cod = stiva.tb_frame.f_code
+		randuri.append('  File "%s", line %s, in %s\n' % (cod.co_filename, stiva.tb_lineno or "?", cod.co_name))
+		stiva = stiva.tb_next
+	try:
+		mesaj = str(valoare)
+	except Exception:
+		mesaj = "<unprintable>"
+	randuri.append("%s: %s\n" % (getattr(tip, "__name__", "Exception"), mesaj))
+	return "".join(randuri)
+
+
 def scrieExceptie(tip, valoare, stiva, cale=None):
-	"""Proba completa inainte de PyErr_Print/bsodFatal, independent de inelul C++ de 16 KiB."""
+	"""Complete test before PyErr_Print/bsodFatal, independent of the 16 KiB C++ ring."""
 	import traceback
 	cale = cale or os.environ.get("HDS_CADERE_PYTHON", "/tmp/hds-cadere.python")
 	nou = cale + ".nou"
@@ -111,7 +126,10 @@ def scrieExceptie(tip, valoare, stiva, cale=None):
 					f.write("uptime=%s\n" % up.read().split()[0])
 			except OSError:
 				f.write("uptime=necunoscut\n")
-			traceback.print_exception(tip, valoare, stiva, file=f)
+			try:
+				traceback.print_exception(tip, valoare, stiva, file=f)
+			except Exception:
+				f.write(exceptieRezerva(tip, valoare, stiva))
 			f.flush()
 			os.fsync(f.fileno())
 		os.replace(nou, cale)
@@ -121,11 +139,25 @@ def scrieExceptie(tip, valoare, stiva, cale=None):
 
 
 def instaleazaExceptii():
-	"""PyErr_Print cheama sys.excepthook inainte ca bsodFatal sa trimita SIGKILL."""
+	"""PyErr_Print calls sys.excepthook before bsodFatal sends SIGKILL."""
 	import sys
 	vechi = sys.excepthook
 	if getattr(vechi, "_hds_exceptie", False):
 		return
+
+	# Some plugins omit bytecode positions. CPython's traceback iterator then
+	# raises StopIteration before print_exc, extract_tb or format_exc can finish.
+	# Return missing positions only for that instruction, preserving tb_lineno.
+	import traceback
+	pozitie = getattr(traceback, "_get_code_position", None)
+	if callable(pozitie) and not getattr(pozitie, "_hds_pozitie", False):
+		def pozitieCod(cod, indice):
+			try:
+				return pozitie(cod, indice)
+			except StopIteration:
+				return (None, None, None, None)
+		pozitieCod._hds_pozitie = True
+		traceback._get_code_position = pozitieCod
 
 	def pastreaza(tip, valoare, stiva):
 		scrieExceptie(tip, valoare, stiva)
@@ -136,71 +168,71 @@ def instaleazaExceptii():
 CALE_BATAIE = "/var/run/hds-paznic.bataie"
 CALE_STARE = "/var/run/hds-paznic.stare"
 CALE_JURNAL = "/home/root/hds-watchdog.log"
-# 0.7.6 (WDG): semnul iesirii cerute, scris cand bucla principala s-a oprit (iesireInceputa); hds-watchdog.py opreste
-# procesul care nu iese in IESIRE_CERUTA_S secunde de la el (asistenta 430032, repornirea interfetei cu o tema straina)
+# 0.7.6 (WDG): the requested exit flag, written when the main loop has stopped (iesireInceputa); hds-watchdog.py stops the
+# process that does not exit in IESIRE_CERUTA_S seconds from it (430032 assistance, interface restart with a foreign theme)
 CALE_IESIRE = "/var/run/hds-paznic.iesire"
 
-BATAIE_S = 10                   # cat de des scrie bucla principala bataia
-DURATA_SCANARE_S = 20 * 60      # cat asteapta paznicul dupa ultima bataie a unei scanari (o mutare de motor, un acord greu)
-DURATA_PISTE_S = 10 * 60        # citirea pistelor: pe fiecare transponder asteapta motorul cat merge, apoi 30 s semnalul
-DURATA_MOTOR_S = 6 * 60         # o rotire de la un capat la altul, la viteza cea mai mica presupusa de nucleu
-DURATA_PLUGINURI_S = 5 * 60     # lista de pluginuri citita din nou: cat poate sta importul unui singur plugin
-TOTAL_PLUGINURI_S = 20 * 60     # toata citirea, oricate pluginuri lente ar avea omul; un plugin care nu mai iese se opreste tot
-OCUPAT_MAXIM_S = 6 * 3600       # o inregistrare „ocupat” mai veche de atat se socoteste uitata si se scoate
-INREGISTRARE_CURAND_S = 10 * 60 # o inregistrare care incepe in atatea secunde conteaza ca inregistrare in curs
+BATAIE_S = 10                   # how often the main loop writes the heartbeat
+DURATA_SCANARE_S = 20 * 60      # how long the watchdog waits after the last heartbeat of a scan (a motor move, a difficult tuning)
+DURATA_PISTE_S = 10 * 60        # reading tracks: on each transponder it waits for the motor as long as it moves, then 30s for the signal
+DURATA_MOTOR_S = 6 * 60         # a rotation from one end to the other, at the lowest speed assumed by the kernel
+DURATA_PLUGINURI_S = 5 * 60     # list of plugins read again: how long the import of a single plugin can take
+TOTAL_PLUGINURI_S = 20 * 60     # the entire reading, no matter how many slow plugins the user has; a plugin that does not exit stops everything
+OCUPAT_MAXIM_S = 6 * 3600       # a "busy" recording older than this is considered forgotten and is removed
+INREGISTRARE_CURAND_S = 10 * 60 # a recording starting in this many seconds counts as an ongoing recording
 
-# ce reda interfata (redare= in bataie)
+# what the interface is playing (playing= in heartbeat)
 REDARE_TV = "tv"
 REDARE_RADIO = "radio"
 REDARE_STANDBY = "standby"
 REDARE_NIMIC = "nimic"
 REDARI = (REDARE_TV, REDARE_RADIO, REDARE_STANDBY, REDARE_NIMIC)
 
-# aceleasi valori ca in hds-watchdog.py (testul test_paznic_sistem le compara)
+# same values as in hds-watchdog.py (test_paznic_sistem test compares them)
 INTERFATA_IMPLICIT = True
 ASTEPTARE_IMPLICITA_S = 120
 ASTEPTARI_PERMISE_S = (60, 120, 300)
-# AVH0112A (01.12.2026, asistenta AS348): "Reporneste fortat cand oprirea se agata" (config.hds_paznic.repornire_fortata).
-# O citeste scriptul de oprire /etc/init.d/hds-oprire-paza (hdsatelit-watchdog r28) din settings: numai randul
-# "config.hds_paznic.repornire_fortata=false" il opreste, deci lipsa randului (valoarea din fabrica) = Da.
+# AVH0112A (01.12.2026, support AS348): "Force restart when shutdown hangs" (config.hds_paznic.repornire_fortata). The
+# shutdown script /etc/init.d/hds-oprire-paza (hdsatelit-watchdog r28) reads it from settings: only the line
+# "config.hds_paznic.repornire_fortata=false" stops it, so the absence of the line (factory value) = Yes.
 REPORNIRE_FORTATA_IMPLICIT = True
 
-# memoria pozelor si a filmelor (memorie_es= in starea paznicului)
+# image and movie memory (memorie_es= in watchdog status)
 MEMORIE_ES_LIPSA = "lipsa"
 
-# motivele din semnul „ocupat” (cuvinte scurte, fara spatii; paznicul le scrie in jurnal asa cum sunt)
+# reasons in the "busy" flag (short words, no spaces; the watchdog writes them in the log as they are)
 MOTIV_SCANARE = "scanare"
 MOTIV_PISTE = "piste"
 MOTIV_MOTOR = "motor"
-MOTIV_OARBA = "oarba"           # cautarea oarba pe satelit (Components/HdsCautareOarba.py)
-MOTIV_PLUGINURI = "pluginuri"   # lista de pluginuri citita din nou (Components/PluginComponent.py); pluginuri:<dosar> cat se importa acela
+MOTIV_OARBA = "oarba"           # blind scan on satellite (Components/HdsCautareOarba.py)
+MOTIV_PLUGINURI = "pluginuri"   # list of plugins read again (Components/PluginComponent.py); plugins:<folder> how long that one takes to import
 CHEIE_PLUGINURI = "lista-pluginuri"
-MOTIV_PLUGIN_EXTERN = "plugin-extern"   # plugin-extern:<dosar>: un plugin extern tine firul principal (punctul 9)
-MOTIV_ACTUALIZARE = "actualizare"   # opkg instaleaza o actualizare (Components/HdsActualizari.py, 0.7.4): o iesire a enigma2 l-ar opri
+MOTIV_PLUGIN_EXTERN = "plugin-extern"   # plugin-extern:<folder>: an external plugin holds the main thread (point 9)
+MOTIV_ACTUALIZARE = "actualizare"   # opkg installs an update (Components/HdsActualizari.py, 0.7.4): an enigma2 exit would stop it
 CHEIE_PLUGIN_EXTERN = "plugin-extern"
 
-# punctul 9: pluginurile externe care tin firul principal
-PRAG_PLUGIN_EXTERN_S = 2 * BATAIE_S + 5    # doua batai ratate si putin: un lucru de cateva secunde nu se socoteste
-PAS_PLUGIN_EXTERN_S = 5                    # cat de des se uita firul de supraveghere
-DURATA_PLUGIN_EXTERN_S = 60                # cat asteapta paznicul dupa fiecare privire in care pluginul inca lucreaza
-TOTAL_PLUGIN_EXTERN_S = 10 * 60            # cel mult atat de la ultima bataie; dupa, paznicul face ce face la orice blocaj
-TEXT_AFISAJ_PLUGIN = "bUSY"                # pe afisajul de 4 cifre cat asteapta paznicul (se citeste „busy”)
-# punctul 9c (PZI0612A, 06.12.2026): raportul pluginului care tine interfata si mesajul de dupa
-PRAG_RAPORT_PLUGIN_S = ASTEPTARE_IMPLICITA_S   # de cand tine pluginul firul pleaca raportul (pragul implicit al paznicului)
-CALE_PLUGIN_TINUT = "/var/run/hds-paznic.plugin"   # marcajul (RAM): pluginul, cat a tinut, raportul, mesajul aratat
-PLUGIN_TINUT_ARATA_S = 30 * 60             # dupa repornire, mesajul numai pentru o blocare terminata de cel mult atat
-DURATA_MESAJ_PLUGIN_MS = 20000             # cat sta mesajul mic pe ecran
-INTARZIERE_MESAJ_PLUGIN_MS = 15000         # dupa repornire: mesajul vine dupa ce s-a asezat interfata
-INTARZIERE_COADA_PLUGIN_S = 60             # dupa repornire: coada rapoartelor pleaca dupa ce reteaua e gata
-ASTEAPTA_RAPORT_PLUGIN_S = 2 * BATAIE_S    # pluginul a terminat singur: mesajul asteapta raspunsul serverului cel mult atat
+# point 9: external plugins that hold the main thread
+PRAG_PLUGIN_EXTERN_S = 2 * BATAIE_S + 5    # two missed heartbeats and a bit: a task of a few seconds is not counted
+PAS_PLUGIN_EXTERN_S = 5                    # how often the monitoring thread checks
+DURATA_PLUGIN_EXTERN_S = 60                # how long the watchdog waits after each check where the plugin is still working
+TOTAL_PLUGIN_EXTERN_S = 10 * 60            # at most this much from the last heartbeat; after, the watchdog does what it does for any freeze
+TEXT_AFISAJ_PLUGIN = "bUSY"                # on the 4-digit display how long the watchdog waits (reads "busy") point
+# 9c (PZI0612A, 06.12.2026): report of the plugin holding the interface and the message afterwards
+PRAG_RAPORT_PLUGIN_S = ASTEPTARE_IMPLICITA_S   # from when the plugin holds the thread the report starts (watchdog's default threshold)
+CALE_PLUGIN_TINUT = "/var/run/hds-paznic.plugin"   # marker (RAM): plugin, how long it held, report, message shown
+PLUGIN_TINUT_ARATA_S = 30 * 60             # after restart, message only for a freeze finished by at most this much
+DURATA_MESAJ_PLUGIN_MS = 20000             # how long the small message stays on screen
+INTARZIERE_MESAJ_PLUGIN_MS = 15000         # after restart: message comes after the interface has settled
+INTARZIERE_COADA_PLUGIN_S = 60             # after restart: report queue goes out after the network is ready
+ASTEAPTA_RAPORT_PLUGIN_S = 2 * BATAIE_S    # plugin finished on its own: message waits for server response at most this much
 ASTEPT = "astept"
-# punctul 9b: firele unui plugin extern tin procesorul, iar firul principal lucreaza incet (0.7.8)
-PRAG_FIRE_PLUGIN = 0.5                     # cat procesor (in nuclee) iau firele pluginului intre doua priviri ca sa conteze
-PRAG_PRINCIPAL_PLIN = 0.6                  # firul principal care ia atat sau mai mult nu e infometat: tacerea e a lui
+# point 9b: threads of an external plugin hold the processor, and the main thread works slowly (0.7.8)
+PRAG_FIRE_PLUGIN = 0.5                     # how much processor (in cores) the plugin threads take between two checks to count
+PRAG_PRINCIPAL_PLIN = 0.6                  # the main thread that takes this much or more is not starved: the silence is its own
 CALE_FIR_STAT = "/proc/self/task/%d/stat"
 
 
-# MemTotal este criteriul general; modelele vechi cer aceeasi grija si cu mai mult RAM.
+# MemTotal is the general criterion; older models require the same care even with more RAM.
 MODELE_RAM_PUTIN = frozenset(("dm800se", "dm800sev2", "dm800", "dm500hd",
 	"dm500hdv2", "dm7020hd", "dm7020hdv2", "vusolo", "vuduo"))
 _memoriePutina = None
@@ -249,7 +281,7 @@ def pornireInCurs(liniste=120):
 
 
 def lucruLung(functie):
-	"""Semnul este al firului GUI; un import pe lucrator nu fabrica batai."""
+	"""The flag belongs to the GUI thread; an import on a worker does not create heartbeats."""
 	from functools import wraps
 	@wraps(functie)
 	def apel(*args, **kwargs):
@@ -265,8 +297,8 @@ def lucruLung(functie):
 
 
 def dupaPornire(functie, modul=None):
-	"""Asteapta InfoBar si linistea initiala; numai importul merge pe lucrator.
-	Configurarea eTimer si a componentelor ramane pe GUI.
+	"""Wait for InfoBar and initial silence; only the import runs on the worker.
+	eTimer and component configuration remain on the GUI.
 	"""
 	from enigma import eTimer
 	ceas = eTimer()
@@ -320,22 +352,22 @@ def _jurnal(text):
 	print("[HdsPaznic] %s" % text)
 
 
-# ---------------------------------------------------------------- setarile
+# ---------------------------------------------------------------- settings
 
 def initConfig():
-	"""config.hds_paznic: „Reporneste interfata cand nu mai raspunde”, „Asteapta inainte de repornire” si „Reporneste
-	fortat cand oprirea se agata”."""
+	"""config.hds_paznic: "Restart interface when it stops responding", "Wait before restart", and "Force
+	restart when shutdown hangs"."""
 	from Components.config import config
 	if "hds_paznic" not in config.content.items:
 		from Components.config import ConfigSubsection, ConfigYesNo, ConfigSelection
 		config.hds_paznic = ConfigSubsection()
 		config.hds_paznic.interfata = ConfigYesNo(default=INTERFATA_IMPLICIT)
 		config.hds_paznic.asteptare = ConfigSelection(default=str(ASTEPTARE_IMPLICITA_S), choices=alegeriAsteptare())
-	# separat, ca la HdsMemorieDriver (repornire_noapte): subsectiunea poate fi facuta inainte, fara setarea aceasta
+	# separately, as in HdsMemorieDriver (repornire_noapte): the subsection can be done before, without this setting
 	if not hasattr(config.hds_paznic, "repornire_fortata"):   # SetareLipsa e AttributeError
 		try:
 			from Components.config import ConfigYesNo
-		except ImportError:   # numai probele de pe PC, cu un config fara ConfigYesNo
+		except ImportError:   # only PC tests, with a config without ConfigYesNo
 			return
 		config.hds_paznic.repornire_fortata = ConfigYesNo(default=REPORNIRE_FORTATA_IMPLICIT)
 
@@ -356,10 +388,10 @@ def textDurata(secunde):
 	return _("%d minute") % minute
 
 
-# ---------------------------------------------------------------- semnul „ocupat” si bataia
+# ---------------------------------------------------------------- "busy" flag and heartbeat
 
 class Bataie(object):
-	"""Registrul „ocupat” si bataia scrisa pe disc. Un singur obiect pe proces (bataie())."""
+	""""Busy" register and heartbeat written to disk. A single object per process (bataie())."""
 
 	def __init__(self, cale=None, ceas=None, pid=None, rotor=None, redare=None, standby=None, imagine=None, setari=None,
 			acordare=None, fundal=False):
@@ -371,23 +403,23 @@ class Bataie(object):
 		self.rotor = rotor if rotor is not None else _rotorSeMisca
 		self.redare = redare if redare is not None else _redareAcum
 		self.imagine = imagine if imagine is not None else _imagineAcum
-		self.redareFel = ""     # una din REDARI la ultima citire; "" = nu se stie
-		self.inregistrare = -1  # 1: inregistrare acum sau curand, 0: niciuna, -1: nu se stie
-		self.criptat = -1       # serviciul de acum: 1 criptat, 0 in clar, -1 nu se stie (tools/hds-raport.sh)
-		self.video = -1         # latimea imaginii decodate a serviciului de acum; 0 sau -1: nicio imagine
-		# acord=: de ce nu porneste canalul de acum (nr. 77, 09.11.2026): rapoartele "fara imagine" aratau decodorul
-		# oprit, dar cauza era acordarea (un tuner nesetat pentru satelitul canalului); fara jurnalul interfetei nu se
-		# vedea. Numele din Components/HdsEcranNegru.py (configurare, fara_tuner, acordare, fara_pat, fara_sid, fara_pmt),
-		# gol cand nu e nicio eroare sau nu se stie.
+		self.redareFel = ""     # one of the PLAYBACKS at the last read; "" = unknown
+		self.inregistrare = -1  # 1: recording now or soon, 0: none, -1: unknown
+		self.criptat = -1       # current service: 1 encrypted, 0 clear, -1 unknown (tools/hds-raport.sh)
+		self.video = -1         # width of the decoded image of the current service; 0 or -1: no image tuned=:
+		# why the current channel (no. 77, 09.11.2026) does not start: "no image" reports showed the decoder stopped, but
+		# the cause was tuning (a tuner not set for the channel's satellite); without the interface log, it was not visible.
+		# Names from Components/HdsEcranNegru.py (configuration, fara_tuner, tuning, fara_pat, fara_sid, fara_pmt), empty
+		# when there is no error or it is unknown.
 		self.acordare = acordare if acordare is not None else _acordareAcum
 		self.acord = ""
 		self.eroareRedare = None
-		self.ocupat = {}        # cheie -> [motiv, durata_s, inceput, pana_la]
+		self.ocupat = {}        # key -> [reason, durata_s, start, pana_la]
 		self.eroareScriere = None
 		self.timer = None
 		self.scrieri = 0
-		# punctul 9: registrul si fisierul se ating si din firul de supraveghere; ultimaBataie = ceasul ultimei scrieri
-		# de pe firul principal (firul de supraveghere scrie cu ea, nu cu ora lui)
+		# point 9: the registry and file are also accessed from the watchdog thread; ultimaBataie = clock of the last write from
+		# the main thread (the watchdog thread writes with it, not with its own time)
 		self.lacat = threading.RLock()
 		self.ultimaBataie = None
 		self.primaBataie = None
@@ -398,19 +430,19 @@ class Bataie(object):
 		self._scriereActiva = False
 		self._scriereStop = False
 		self.supraveghetor = None
-		# punctul 9c: firul de supraveghere a scris marcajul pluginului care tine interfata; prima bataie noua il citeste
+		# point 9c: the monitoring thread wrote the marker of the plugin holding the interface; the first new heartbeat reads it
 		self.pluginTinut = False
 		self.pluginTinutDe = None
-		# punctul 10: ceasul de 1 s si firul de supraveghere care spune cine tine firul principal
+		# point 10: the 1s clock and the monitoring thread that says who holds the main thread
 		self.firOcupat = None
 		self.timerTic = None
-		# memoria decodorului: cea mai mica masuratoare se tine numai in afara standby-ului
+		# decoder memory: the smallest measurement is kept only outside standby
 		self.standby = standby if standby is not None else _inStandby
 
-	# ---- registrul ----
+	# ---- registry ----
 
 	def incepe(self, cheie, motiv, durata_s):
-		"""Un lucru lung incepe (sau continua): paznicul asteapta cel putin durata_s de la ultima bataie. Se scrie pe loc."""
+		"""A long task starts (or continues): the watchdog waits at least durata_s from the last heartbeat. Written on the spot."""
 		with self.lacat:
 			acum = self.ceas()
 			vechi = self.ocupat.get(cheie)
@@ -419,7 +451,7 @@ class Bataie(object):
 			self.scrie(acum)
 
 	def termina(self, cheie):
-		"""Lucrul s-a terminat (sau s-a oprit): semnul lui dispare. Se scrie pe loc."""
+		"""The task finished (or stopped): its sign disappears. Written on the spot."""
 		with self.lacat:
 			if self.ocupat.pop(cheie, None) is not None:
 				self.scrie()
@@ -430,11 +462,11 @@ class Bataie(object):
 				_jurnal("semnul „ocupat” %s (%s) tine de peste %d ore, il scot" % (cheie, motiv, OCUPAT_MAXIM_S // 3600))
 				del self.ocupat[cheie]
 			else:
-				# cat timp lucrul inca e inregistrat, fiecare bataie il prelungeste
+				# as long as the task is still recorded, every heartbeat extends it
 				self.ocupat[cheie][3] = acum + durata
 
 	def semn(self, acum=None):
-		"""(motive, pana_la): motivele lucrurilor in curs, fara repetari, si termenul cel mai departat (0 = nimic)."""
+		"""(reasons, pana_la): reasons for ongoing tasks, without repetitions, and the furthest deadline (0 = nothing)."""
 		if acum is None:
 			acum = self.ceas()
 		motive = []
@@ -447,11 +479,11 @@ class Bataie(object):
 			pana = max(pana, pana_la)
 		return motive, pana
 
-	# ---- bataia ----
+	# ---- beat ----
 
 	def pas(self):
-		"""O bataie (din eTimer, pe firul principal). Nu arunca niciodata: o eroare aici nu are voie sa lase paznicul
-		fara bataie din cauza unui defect al bataii insesi, cand interfata web e oprita."""
+		"""A heartbeat (from eTimer, on the main thread). Never throw: an error here must not leave the watchdog without
+		a heartbeat due to a heartbeat defect itself, when the web interface is off."""
 		try:
 			acum = self.ceas()
 			try:
@@ -467,7 +499,7 @@ class Bataie(object):
 						acum + DURATA_MOTOR_S]
 				else:
 					self.ocupat.pop(MOTIV_MOTOR, None)
-				# punctul 9: firul principal merge din nou, deci pluginul extern a terminat
+				# point 9: the main thread is running again, so the external plugin has finished
 				plugin = self.ocupat.pop(CHEIE_PLUGIN_EXTERN, None)
 				if plugin is not None and self.ultimaBataie is not None:
 					_jurnal("%s a tinut firul principal %d s; paznicul a asteptat" % (plugin[0], int(acum - self.ultimaBataie)))
@@ -477,8 +509,8 @@ class Bataie(object):
 				self.scrie(acum)
 			if plugin is not None:
 				_afisajInapoi()
-			# punctul 9c: pluginul a lasat firul in acest proces dupa ce a pornit raportul: mesajul mic (o data); cat
-			# raportul inca pleaca, cel mult ASTEAPTA_RAPORT_PLUGIN_S, ca mesajul sa spuna daca datele au ajuns
+			# point 9c: the plugin left the thread in this process after starting the report: small message (once); as long as
+			# the report is still sending, at most ASTEAPTA_RAPORT_PLUGIN_S, so the message says if the data arrived
 			if self.pluginTinut:
 				if self.pluginTinutDe is None:
 					self.pluginTinutDe = acum
@@ -493,9 +525,9 @@ class Bataie(object):
 		self.asiguraJurnalulInterfetei()
 
 	def asiguraJurnalulInterfetei(self):
-		"""Firul care muta iesirea interfetei in hds-interfata.log (Tools/HdsJurnalInterfata.asigura): oprit, porneste din
-		nou; blocat, se spune unde sta. Ce s-a facut ramane si in jurnalul paznicului (asistenta AS351, 02.12.2026: jurnalul
-		interfetei s-a oprit fara nicio urma). Nu arunca."""
+		"""Thread that moves the interface output to hds-interfata.log (Tools/HdsJurnalInterfata.ensure): stopped, starts
+		again; blocked, it says where it hangs. What was done remains in the watchdog log (AS351 assistance, 02.12.2026: interface
+		log stopped without a trace). Do not discard."""
 		try:
 			from Tools import HdsJurnalInterfata
 			text = HdsJurnalInterfata.asigura()
@@ -503,8 +535,8 @@ class Bataie(object):
 			text = "jurnalul interfetei: %r" % (e,)
 		if text:
 			_jurnal(text)
-			# si in hds-paznic.log (firul C++ al jurnalelor): cand firul jurnalului interfetei sta, randul de mai sus nu
-			# ajunge in hds-interfata.log
+			# and in hds-paznic.log (C++ log thread): when the interface log thread is stuck, the line above does
+			# not reach hds-interfata.log
 			try:
 				from Components import HdsJurnal
 				HdsJurnal.avert("paznic", "HdsJurnalInterfata", text)
@@ -512,8 +544,8 @@ class Bataie(object):
 				pass
 
 	def salveazaSetarile(self):
-		"""Punctul 8: setarile salvate in memorie de la ultima scriere ajung pe disc, dupa bataie (o scriere inceata pe
-		memoria interna nu intarzie bataia). O eroare intra in jurnal o singura data, pana merge din nou. Nu arunca."""
+		"""Point 8: settings saved in memory from the last write reach the disk, after the heartbeat (a slow write to internal
+		memory does not delay the heartbeat). An error enters the log only once, until it works again. Do not throw."""
 		try:
 			self.setari()
 			if self.eroareSetari is not None:
@@ -525,8 +557,8 @@ class Bataie(object):
 			self.eroareSetari = repr(e)
 
 	def verificaMemoriaDriver(self):
-		"""Memoria decodorului (Components/HdsMemorieDriver.py): citirile memoriei (crezute numai dupa un minut sub
-		prag), cea mai mica masuratoare din afara standby-ului si repornirea in standby. Nimic pe ecran. Nu arunca."""
+		"""Decoder memory (Components/HdsMemorieDriver.py): memory readings (believed only after a minute below
+		threshold), the lowest measurement outside standby and restart in standby. Nothing on screen. Do not discard."""
 		from Components.HdsResursePC import pePC
 		if pePC():
 			return
@@ -541,8 +573,8 @@ class Bataie(object):
 			_jurnal("memoria decodorului: %r" % (e,))
 
 	def citesteRedarea(self):
-		"""redareFel si inregistrare din self.redare(); la orice eroare sau raspuns strain: „nu se stie” (o singura linie
-		in jurnal pana la urmatoarea citire reusita). Nu arunca."""
+		"""redareFel and recording from self.playback(); on any error or foreign response: "unknown" (a single line in
+		the log until the next successful read). Do not discard."""
 		try:
 			fel, inregistrare = self.redare()
 			if fel not in REDARI or inregistrare not in (0, 1):
@@ -554,14 +586,14 @@ class Bataie(object):
 			if self.eroareRedare is None:
 				_jurnal("redarea nu se poate citi: %r" % (e,))
 			self.eroareRedare = repr(e)
-		# criptat= si video= (raportul pornirii, tools/hds-raport.sh: canal TV fara imagine); fara jurnal la eroare
+		# encrypted= and video= (boot report, tools/hds-raport.sh: TV channel without image); no log on error
 		try:
 			criptat, video = self.imagine()
 			self.criptat = int(criptat) if int(criptat) in (0, 1) else -1
 			self.video = int(video) if -1 <= int(video) <= 16384 else -1
 		except Exception:
 			self.criptat, self.video = -1, -1
-		# acord= (raportul pornirii); in fisier intra numai un nume scurt din litere mici si _
+		# tune= (startup report); only a short name of lowercase letters and _ enters the file
 		try:
 			acord = self.acordare()
 			self.acord = acord if isinstance(acord, str) and len(acord) <= 20 and \
@@ -570,7 +602,7 @@ class Bataie(object):
 			self.acord = ""
 
 	def text(self, acum, bataie=None):
-		"""bataie: ceasul scris in campul bataie=; implicit acum (o bataie adevarata, de pe firul principal)."""
+		"""heartbeat: clock written in the heartbeat= field; default now (a real heartbeat, from the main thread)."""
 		motive, pana = self.semn(acum)
 		return ("pid=%d\nbataie=%.3f\nocupat=%s\nocupat_pana=%.3f\nredare=%s\ninregistrare=%d\ncriptat=%d\nvideo=%d\n"
 			"acord=%s\nprima_bataie=%s\ninfobar=%.3f\npornire=%.3f\n"
@@ -579,8 +611,8 @@ class Bataie(object):
 			"" if self.primaBataie is None else "%.3f" % self.primaBataie, _infoBarLa, _pornireDurata))
 
 	def scrie(self, acum=None, bataieVeche=False):
-		"""bataieVeche: scrierea firului de supraveghere (punctul 9): numai semnul „ocupat” e nou, bataia ramane cea de
-		pe firul principal, ca paznicul sa vada mai departe de cand tace firul."""
+		"""bataieVeche: writing the watchdog thread (point 9): only the "busy" flag is new, the heartbeat remains the one from the
+		main thread, so the watchdog can see further from when the thread is silent."""
 		if acum is None:
 			acum = self.ceas()
 		with self.lacat:
@@ -588,7 +620,7 @@ class Bataie(object):
 				return
 			text = self.text(acum, self.ultimaBataie if bataieVeche else None)
 			if self._scrieFundal:
-				# Ora apartine bataii UI, niciodata lucratorului care ajunge mai tarziu la disc.
+				# The time belongs to the UI heartbeat, never to the worker that arrives later at the disk.
 				if not bataieVeche:
 					self.ultimaBataie = acum
 				self._cereScriere(text)
@@ -707,8 +739,8 @@ class Bataie(object):
 
 
 def textMemorieEs(activ=None):
-	"""Informatia de pe ecranul si pagina paznicului cand memoria pozelor si a filmelor lipseste (niciun mesaj pe
-	televizor), cu propozitia eliberarii dupa setarea repornirii in standby."""
+	"""Information on the watchdog screen and page when image and movie memory is missing (no message on
+	TV), with the release sentence after setting the reboot in standby."""
 	text = _("Filmele și imaginea posturilor de radio nu pot porni acum; canalele TV merg.")
 	try:
 		from Components import HdsMemorieDriver
@@ -735,9 +767,9 @@ def _rotorSeMisca():
 
 
 def _redareAcum():
-	"""(redare, inregistrare) din enigma2. redare: „standby” cat ecranul Standby e deschis, „tv” pentru un serviciu cu
-	pista video, „radio” pentru unul fara, „nimic” fara serviciu. inregistrare: 1 cand o inregistrare merge sau incepe in
-	INREGISTRARE_CURAND_S secunde, altfel 0. Arunca daca navigatia lipseste (bataia scrie atunci „nu se stie”)."""
+	"""(playback, recording) from enigma2. playback: "standby" while the Standby screen is open, "tv" for a service with a
+	video track, "radio" for one without, "nothing" without a service. recording: 1 when a recording is running or starts in
+	INREGISTRARE_CURAND_S seconds, otherwise 0. Discard if navigation is missing (the heartbeat then writes "unknown")."""
 	import NavigationInstance
 	nav = NavigationInstance.instance
 	if nav is None:
@@ -761,9 +793,9 @@ def _redareAcum():
 
 
 def _imagineAcum():
-	"""(criptat, video) ale serviciului de acum, pentru raportul pornirii (tools/hds-raport.sh): criptat 1/0 (sIsCrypted),
-	video = latimea imaginii decodate (sVideoWidth; 0 sau -1 cat decodorul nu a dat nicio imagine). (-1, -1) fara
-	serviciu."""
+	"""(encrypted, video) of the current service, for the boot report (tools/hds-raport.sh): encrypted 1/0 (sIsCrypted), video
+	= width of the decoded image (sVideoWidth; 0 or -1 while the decoder has not given any image). (-1, -1) without
+	service."""
 	import NavigationInstance
 	nav = NavigationInstance.instance
 	serviciu = nav and nav.getCurrentService()
@@ -775,10 +807,10 @@ def _imagineAcum():
 
 
 def _acordareAcum():
-	"""Eroarea acordarii serviciului de acum, pentru raportul pornirii: numele din Components/HdsEcranNegru.py pentru
-	sDVBState (ultimul eveniment al eDVBServicePMTHandler: eventMisconfiguration = configurare, niciun tuner setat
-	pentru acest canal; eventNoResources = fara_tuner, toate ocupate; eventTuneFailed = acordare, fara semnal; ...).
-	"" fara serviciu sau cand acordarea a mers."""
+	"""Tuning error of the current service, for the boot report: name from Components/HdsEcranNegru.py for
+	sDVBState (last event of eDVBServicePMTHandler: eventMisconfiguration = configuration, no tuner set
+	for this channel; eventNoResources = fara_tuner, all busy; eventTuneFailed = tuning, no signal; ...). ""
+	without service or when tuning worked."""
 	import NavigationInstance
 	nav = NavigationInstance.instance
 	serviciu = nav and nav.getCurrentService()
@@ -790,10 +822,10 @@ def _acordareAcum():
 	return eroare_acordare(info.getInfo(iServiceInformation.sDVBState)) or ""
 
 
-# ---------------------------------------------------------------- punctul 9: pluginul extern pe firul principal
+# ---------------------------------------------------------------- point 9: external plugin on the main thread
 
 def _cadrulFiruluiPrincipal():
-	"""Cadrul de acum al firului principal (sys._current_frames), sau None."""
+	"""Current frame of the main thread (sys._current_frames), or None."""
 	try:
 		return sys._current_frames().get(threading.main_thread().ident)
 	except Exception:
@@ -801,14 +833,14 @@ def _cadrulFiruluiPrincipal():
 
 
 def _pluginDinCale(cale):
-	"""(fel, nume) al pluginului extern din calea unui fisier (aceeasi hotarare ca rapoartele pluginurilor externe)."""
+	"""(type, name) of the external plugin from a file path (same decision as external plugin reports)."""
 	from Components.HdsPluginExtern import pluginDinCale
 	return pluginDinCale(cale)
 
 
 def pluginExternInStiva(cadru, pluginDinCale=None, adancime=200):
-	"""Numele pluginului extern al celui mai adanc cadru (cel care lucreaza acum) din stiva care incepe la `cadru`,
-	sau None cand stiva nu trece prin niciun plugin extern."""
+	"""Name of the external plugin of the deepest frame (the one working now) from the stack starting at `cadru`, or None
+	when the stack does not pass through any external plugin."""
 	pluginDinCale = pluginDinCale or _pluginDinCale
 	while cadru is not None and adancime > 0:
 		try:
@@ -823,12 +855,12 @@ def pluginExternInStiva(cadru, pluginDinCale=None, adancime=200):
 
 
 def _nativPrincipal():
-	"""Id-ul firului principal in nucleu (/proc/self/task/<tid>), sau None."""
+	"""Main thread ID in the kernel (/proc/self/task/<tid>), or None."""
 	return getattr(threading.main_thread(), "native_id", None)
 
 
 def _fireAlte():
-	"""[(id-ul in nucleu, cadrul de sus)] ale firelor Python, in afara de cel principal si de cel care priveste."""
+	"""[(kernel ID, top frame)] of Python threads, except the main one and the watching one."""
 	cadre = sys._current_frames()
 	eu, principal = threading.get_ident(), threading.main_thread().ident
 	rez = []
@@ -843,7 +875,7 @@ def _fireAlte():
 
 
 def _cpuFir(nativ):
-	"""Timpul de procesor al firului (utime + stime, in ticuri), sau None."""
+	"""Thread CPU time (utime + stime, in ticks), or None."""
 	try:
 		with open(CALE_FIR_STAT % nativ) as f:
 			camp = f.read().rsplit(")", 1)[1].split()
@@ -860,11 +892,11 @@ def _ticuriPeSecunda():
 
 
 def _semnAfisaj():
-	"""Functia care scrie TEXT_AFISAJ_PLUGIN pe afisajul de 4 cifre, facuta pe firul principal (importurile aici); ea
-	insasi nu importa nimic nou. Fara afisaj de 4 cifre, in asteptare sau pe un afisaj color nu scrie nimic. Nu arunca."""
+	"""Function that writes TEXT_AFISAJ_PLUGIN on the 4-digit display, done on the main thread (imports here); it itself
+	imports nothing new. Without a 4-digit display, in standby or on a color display it writes nothing. Do not discard."""
 	try:
 		from Components import HdsAfisaj, HdsAfisajLitere
-		from Components import HdsAfisajCompat     # noqa: F401 (Afisaj.scrie il ia din sys.modules)
+		from Components import HdsAfisajCompat     # noqa: F401 (Display.write takes it from sys.modules)
 	except Exception:
 		return lambda: False
 	octeti = HdsAfisajLitere.octetiText(TEXT_AFISAJ_PLUGIN).decode("latin-1")
@@ -874,7 +906,7 @@ def _semnAfisaj():
 			a = HdsAfisaj._afisaj
 			if a is None or type(a) is not HdsAfisaj.Afisaj or getattr(a, "inAsteptare", False):
 				return False
-			return bool(a.scrie(octeti))    # ultim = textul nostru: primul pas al afisajului scrie din nou ce arata
+			return bool(a.scrie(octeti))    # last = our text: the first step of the display writes again what it shows
 		except Exception as e:
 			_jurnal("semnul pe afisaj: %r" % (e,))
 			return False
@@ -882,7 +914,7 @@ def _semnAfisaj():
 
 
 def _afisajInapoi():
-	"""Pe firul principal, dupa ce pluginul extern a lasat firul: afisajul arata din nou ce arata (pasul lui acum)."""
+	"""On the main thread, after the external plugin has released the thread: the display shows again what it was showing (its step now)."""
 	try:
 		from Components import HdsAfisaj
 		HdsAfisaj.actualizeaza()
@@ -890,26 +922,26 @@ def _afisajInapoi():
 		_jurnal("afisajul dupa pluginul extern: %r" % (e,))
 
 
-# ---------------------------------------------------------------- punctul 9c: raportul si mesajul (PZI0612A, 06.12.2026)
-# Pana acum, cand un plugin extern tinea firul principal (THAMER 7 Channels pe Novaler 4K PRO, 05.12: ~26 de minute de
-# calcul in fiecare ora), omul vedea 10 minute ecranul inghetat, fara nicio explicatie, apoi repornirea; echipa nu primea
-# nimic. Acum:
-#   - cand pluginul tine firul de PRAG_RAPORT_PLUGIN_S (pragul implicit al paznicului), firul de supraveghere porneste
-#     raportul pluginului (Components/HdsPluginExtern.raporteazaTineInterfata, cauza "tine-interfata", stiva firului
-#     principal si pachetul de fisiere), cu minute bune inainte de oprire: dupa scoaterea semnului paznicul opreste
-#     interfata in cel mult 15 s, prea putin pentru raport;
-#   - marcajul CALE_PLUGIN_TINUT (in RAM) tine pluginul, de cand tine firul, starea raportului si daca paznicul a renuntat
-#     (scris INAINTE ca semnul sa dispara);
-#   - pluginul termina singur: la prima bataie noua, un mesaj mic pe ecran (cat a tinut, datele primite); paznicul
-#     renunta si opreste interfata: dupa repornire acelasi mesaj, cu "am repornit interfata" si "pluginul a ramas pornit".
-#     Nimic nu se dezactiveaza (Eduard, 05.12 22:51). Ecranul si pagina paznicului arata ultima blocare (stare()).
-# Fara raportor si fara marcaj (probele vechi), supravegherea face ce facea.
+# ---------------------------------------------------------------- point 9c: report and message (PZI0612A, 06.12.2026) Until
+# now, when an external plugin held the main thread (THAMER 7 Channels on Novaler 4K PRO, 05.12: ~26 minutes of calculation
+# every hour), the user saw 10 minutes the frozen screen, without any explanation, then restart; the team received
+# nothing. Now:
+#   - when the plugin holds the thread for PRAG_RAPORT_PLUGIN_S (watchdog default threshold), the watchdog thread starts
+#     the plugin report (Components/HdsPluginExtern.raporteazaTineInterfata, cause "hold-interface", main thread
+#     stack and file package), with good minutes before shutdown: after removing the flag, the watchdog stops the
+#     interface in at most 15 s, too little for the report;
+#   - the CALE_PLUGIN_TINUT flag (in RAM) holds the plugin, since it holds the thread, report status and if the watchdog gave up
+#     (written BEFORE the flag disappears);
+#   - the plugin finishes by itself: at the first new heartbeat, a small message on the screen (how long it held, data received);
+#     the watchdog gives up and stops the interface: after reboot the same message, with "restarted interface" and "plugin remained
+#     on". Nothing is deactivated (Eduard, 05.12 22:51). The watchdog screen and page show the last lock (state()). Without
+# reporter and without mark (old tests), the watchdog does what it used to do.
 _lacatMarcaj = threading.Lock()
 
 
 def _cadreDinFir(cadru, adancime=200):
-	"""[(fisier, rand, functie)] de la cel mai de jos cadru (mytest.py) la `cadru`, copiate pe loc (firul acela merge mai
-	departe). Fara importuri: se cheama din firul de supraveghere."""
+	"""[(file, line, function)] from the lowest frame (mytest.py) to `cadru`, copied on the spot (that thread
+	continues). No imports: called from the watchdog thread."""
 	rez = []
 	while cadru is not None and adancime > 0:
 		cod = getattr(cadru, "f_code", None)
@@ -925,7 +957,7 @@ def _cadreDinFir(cadru, adancime=200):
 
 
 def pluginSiFelInStiva(cadru, pluginDinCale=None, adancime=200):
-	"""(fel, nume) al pluginului extern al celui mai adanc cadru din stiva, sau None (ca pluginExternInStiva, cu felul)."""
+	"""(type, name) of the external plugin of the deepest frame in the stack, or None (like pluginExternInStiva, with the type)."""
 	pluginDinCale = pluginDinCale or _pluginDinCale
 	while cadru is not None and adancime > 0:
 		try:
@@ -940,8 +972,8 @@ def pluginSiFelInStiva(cadru, pluginDinCale=None, adancime=200):
 
 
 def scrieMarcaj(schimbari, cale=None, nou=False):
-	"""Marcajul pluginului care tine interfata (cheie=valoare, in RAM): citit, schimbat, scris intreg. nou=True: altul
-	in locul celui vechi. True daca s-a scris. Nu arunca."""
+	"""Mark of the plugin holding the interface (key=value, in RAM): read, changed, written whole. new=True: another one
+	instead of the old one. True if written. Do not throw."""
 	cale = cale or CALE_PLUGIN_TINUT
 	with _lacatMarcaj:
 		d = {} if nou else (citesteCheiValori(cale) or {})
@@ -958,8 +990,8 @@ def scrieMarcaj(schimbari, cale=None, nou=False):
 
 
 def textMesajPluginTinut(d, repornit=False, pentruOm=True):
-	"""Mesajul mic de pe ecran (si randul din ecranul si pagina paznicului, cu pentruOm=False) dupa o blocare: ce plugin,
-	cat, ce s-a facut si ce facem noi. d: marcajul."""
+	"""Small message on screen (and line in the watchdog screen and page, with pentruOm=False) after a hang: which plugin, how
+	much, what was done and what we are doing. d: flag."""
 	nume = d.get("nume") or "?"
 	durata = textDurata(_intreg(d.get("secunde")))
 	if repornit:
@@ -981,8 +1013,8 @@ def textMesajPluginTinut(d, repornit=False, pentruOm=True):
 
 
 def textPluginTinut(d):
-	"""Randul din ecranul si pagina paznicului: ultima blocare de la un plugin extern (din marcaj), sau "" cand nu e
-	niciuna terminata in aceasta pornire a receptorului."""
+	"""Line in the watchdog screen and page: last lock from an external plugin (from mark), or ""
+	when none is finished in this receiver boot."""
 	if not d or not d.get("nume") or (d.get("aratat") != "1" and d.get("terminat") != "1"):
 		return ""
 	ora = _intreg(d.get("ora"))
@@ -991,7 +1023,7 @@ def textPluginTinut(d):
 
 
 def _arataMesajPlugin(text):
-	"""Mesajul mic care se inchide singur (Screens/HdsAnuntRetea), pe firul principal. True daca s-a aratat."""
+	"""Small message that closes itself (Screens/HdsAnuntRetea), on the main thread. True if shown."""
 	try:
 		from Screens.InfoBar import InfoBar
 		sesiune = InfoBar.instance.session if InfoBar.instance is not None else None
@@ -1006,9 +1038,9 @@ def _arataMesajPlugin(text):
 
 
 def dupaPluginTinut(pid, acum, cale=None, arata=None, ceasPerete=None, asteapta=False):
-	"""Pe firul principal, la prima bataie dupa ce pluginul a lasat firul in acelasi proces (interfata n-a fost
-	oprita): mesajul mic, o singura data. Textul; ASTEPT cand asteapta=True si raportul inca pleaca; None fara mesaj.
-	Nu arunca."""
+	"""On the main thread, at the first heartbeat after the plugin released the thread in the same process (interface was
+	not stopped): small message, only once. The text; WAIT when waiting=True and report is still sending; None without message. Do
+	not throw."""
 	try:
 		cale = cale or CALE_PLUGIN_TINUT
 		d = citesteCheiValori(cale)
@@ -1027,8 +1059,8 @@ def dupaPluginTinut(pid, acum, cale=None, arata=None, ceasPerete=None, asteapta=
 		text = textMesajPluginTinut(d, repornit=False)
 		aratat = (arata or _arataMesajPlugin)(text)
 		if not aratat and asteapta:
-			return ASTEPT        # sesiunea nu e gata: din nou la bataia urmatoare
-		# aratat=1 numai dupa ce mesajul chiar a aparut (sau dupa ultima incercare), ca sa nu se piarda
+			return ASTEPT        # session not ready: again at the next heartbeat
+		# shown=1 only after the message actually appeared (or after the last attempt), so it is not lost
 		scrieMarcaj({"aratat": 1}, cale)
 		jurnalPaznic("pluginul extern %s a tinut firul principal %d s si a terminat; raportul: %s; mesajul pe ecran: %s"
 			% (d.get("nume"), secunde, d.get("raport") or "nu", "da" if aratat else "nu"))
@@ -1041,12 +1073,12 @@ def dupaPluginTinut(pid, acum, cale=None, arata=None, ceasPerete=None, asteapta=
 _ceasMesajPlugin = [None]
 
 
-INCERCARI_MESAJ_PLUGIN = 8                 # dupa repornire: cate incercari (la INTARZIERE_MESAJ_PLUGIN_MS) pana apare sesiunea
+INCERCARI_MESAJ_PLUGIN = 8                 # after restart: how many attempts (at INTARZIERE_MESAJ_PLUGIN_MS) until the session appears
 
 
 def incearcaMesajPlugin(text, cheie, ramase, cale=None, arata=None, din_nou=None):
-	"""Din eTimer, dupa repornire: mesajul; aratat=1 in marcaj numai dupa ce a aparut (sau dupa ultima incercare) si
-	numai daca marcajul e tot al aceleiasi blocari (cheie = (pid, inceput)). Altfel incearca din nou. True = aratat."""
+	"""From eTimer, after reboot: the message; shown=1 in mark only after it appeared (or after the last attempt)
+	and only if the mark is still of the same lock (key = (pid, start)). Otherwise try again. True = shown."""
 	cale = cale or CALE_PLUGIN_TINUT
 	aratat = (arata or _arataMesajPlugin)(text)
 	if not aratat and ramase > 0:
@@ -1061,7 +1093,7 @@ def incearcaMesajPlugin(text, cheie, ramase, cale=None, arata=None, din_nou=None
 
 
 def _programeazaMesajPlugin(text, cheie, ramase=INCERCARI_MESAJ_PLUGIN):
-	"""Mesajul dupa repornire, dintr-un eTimer (interfata abia porneste)."""
+	"""Message after reboot, from an eTimer (interface just starting)."""
 	from enigma import eTimer
 	t = eTimer()
 	t.callback.append(lambda: incearcaMesajPlugin(text, cheie, ramase))
@@ -1070,9 +1102,9 @@ def _programeazaMesajPlugin(text, cheie, ramase=INCERCARI_MESAJ_PLUGIN):
 
 
 def pluginTinutDeDinainte(pid=None, acum=None, cale=None, programeaza=None, coada=None):
-	"""Din porneste(), in procesul pornit dupa ce paznicul a oprit interfata tinuta de un plugin extern: mesajul (cu
-	"am repornit interfata") si coada rapoartelor trimisa pe loc. Numai o data pe marcaj, numai pentru o blocare
-	terminata de cel mult PLUGIN_TINUT_ARATA_S. Textul, sau None. Nu arunca."""
+	"""From start(), in the process started after the watchdog stopped the interface held by an external plugin: the
+	message (with "restarted interface") and the report queue sent on the spot. Only once per flag, only for a hang
+	finished by at most PLUGIN_TINUT_ARATA_S. The text, or None. Do not discard."""
 	try:
 		cale = cale or CALE_PLUGIN_TINUT
 		pid = os.getpid() if pid is None else pid
@@ -1087,7 +1119,7 @@ def pluginTinutDeDinainte(pid=None, acum=None, cale=None, programeaza=None, coad
 		if d.get("renuntat") != "1" or not 0 <= acum - sfarsit <= PLUGIN_TINUT_ARATA_S:
 			scrieMarcaj({"aratat": 1}, cale)
 			return None
-		# o singura data pe marcaj: procesul acesta il ia (repornit); aratat=1 vine dupa ce mesajul chiar apare
+		# only once per mark: this process takes it (restarted); shown=1 comes after the message actually appears
 		scrieMarcaj({"repornit": 1}, cale)
 		d.update({"repornit": "1"})
 		text = textMesajPluginTinut(d, repornit=True)
@@ -1110,8 +1142,8 @@ def pluginTinutDeDinainte(pid=None, acum=None, cale=None, programeaza=None, coad
 
 
 def _raportorTineInterfata():
-	"""Functia care porneste raportul pluginului care tine interfata, legata aici, pe firul principal (firul de
-	supraveghere nu importa nimic). None fara HdsPluginExtern."""
+	"""Function that starts the report of the plugin holding the interface, linked here, on the main thread (watchdog
+	thread imports nothing). None without HdsPluginExtern."""
 	try:
 		from Components import HdsPluginExtern as E
 	except Exception as e:
@@ -1125,31 +1157,31 @@ def _raportorTineInterfata():
 
 
 class SupraveghetorPluginExtern(object):
-	"""Punctul 9 din capul fisierului. pas() e o singura privire (testele o cheama direct); porneste() o face pe un fir
-	al lui, la fiecare PAS_PLUGIN_EXTERN_S secunde."""
+	"""Point 9 from the head of the file. step() is a single look (tests call it directly); start() does it on its
+	own thread, every PAS_PLUGIN_EXTERN_S seconds."""
 
 	def __init__(self, bataie, cadru=None, pluginDinCale=None, semn=None, fire=None, cpu=None, principal=None,
 			ticuri=None, raporteaza=None, marcaj=None, ceasPerete=None):
 		self.b = bataie
-		# punctul 9c: raporteaza(fel, nume, cadre, secunde, fire) porneste raportul (Bataie.porneste da raportorul legat
-		# pe firul principal); marcaj: calea marcajului. Fara ele (probele vechi): nici raport, nici marcaj.
+		# point 9c: report(type, name, frames, seconds, threads) starts the report (Heartbeat.start gives the reporter
+		# linked on the main thread); mark: mark path. Without them (old tests): no report, no mark.
 		self.raporteaza = raporteaza
 		self.marcaj = marcaj
 		self.ceasPerete = ceasPerete or time.time
-		self.raportPentru = None    # ultimaBataie a tacerii pentru care a pornit raportul
-		self.lucru = None           # firul raportului (sau _Raportat), cu .gata, .ok, .in_coada
-		self.stareRaport = ""       # "", "pornit", "trimis", "coada", "lasat"
-		self.fireRaport = False     # 9b: firele pluginului tin procesorul, firul principal merge incet (nu e tinut)
+		self.raportPentru = None    # ultimaBataie of the silence for which the report started
+		self.lucru = None           # report thread (or _Reported), with .ready, .ok, .in_coada
+		self.stareRaport = ""       # "", "started", "sent", "queue", "left"
+		self.fireRaport = False     # 9b: plugin threads hold the CPU, main thread runs slowly (not held)
 		self.cadru = cadru or _cadrulFiruluiPrincipal
 		self.semn = semn if semn is not None else _semnAfisaj()
-		# punctul 9b: celelalte fire, timpul lor de procesor, firul principal (probele le dau false)
+		# point 9b: other threads, their CPU time, main thread (tests give them false)
 		self.fire = fire or _fireAlte
 		self.cpu = cpu or _cpuFir
 		self.principal = principal or _nativPrincipal
 		self.ticuri = ticuri or _ticuriPeSecunda()
-		self.esantion = None    # (ceasul, {fir: ticuri}) la privirea de dinainte, cat tace bataia
-		# hotararea se ia o data, aici, pe firul principal: firul de supraveghere nu importa nimic (firul principal poate
-		# sta chiar in importul unui plugin, cu lacatul importurilor luat)
+		self.esantion = None    # (clock, {thread: ticks}) at the previous look, while the heartbeat
+		# is silent the decision is made once, here, on the main thread: watchdog thread imports nothing (main thread can
+		# be stuck even in a plugin import, with the import lock taken)
 		if pluginDinCale is None:
 			try:
 				from Components.HdsPluginExtern import pluginDinCale
@@ -1157,7 +1189,7 @@ class SupraveghetorPluginExtern(object):
 				_jurnal("supravegherea pluginurilor externe fara HdsPluginExtern: %r" % (e,))
 				pluginDinCale = lambda cale: None
 		self.pluginDinCale = pluginDinCale
-		self.anuntat = None     # (ultimaBataie, nume) pentru care s-a scris deja in jurnal
+		self.anuntat = None     # (ultimaBataie, name) for which it was already written in the log
 		self.stop = threading.Event()
 		self.fir = None
 
@@ -1166,8 +1198,8 @@ class SupraveghetorPluginExtern(object):
 			self.b.scrie(acum, bataieVeche=True)
 
 	def pas(self):
-		"""Intoarce ce a hotarat: "viu" (bataia e proaspata), "nu-e-plugin" (firul principal tace in afara unui
-		plugin extern: paznicul hotaraste ca la orice tacere), "asteapta:<nume>", "prea-mult:<nume>"."""
+		"""Returns what it decided: "alive" (heartbeat is fresh), "not-a-plugin" (main thread is silent outside
+		an external plugin: watchdog decides as for any silence), "wait:<name>", "too-much:<name>"."""
 		b = self.b
 		acum = b.ceas()
 		ultima = b.ultimaBataie
@@ -1195,8 +1227,8 @@ class SupraveghetorPluginExtern(object):
 				return "nu-e-plugin"
 			motiv = "%s:%s" % (MOTIV_PLUGIN_EXTERN, nume)
 			if acum - ultima >= TOTAL_PLUGIN_EXTERN_S:
-				# punctul 9c: marcajul pentru mesajul de dupa repornire, INAINTE ca semnul sa dispara (dupa el paznicul
-				# opreste interfata in cel mult o verificare); un fisier mic in RAM
+				# point 9c: mark for the message after reboot, BEFORE the sign disappears (after it the watchdog
+				# stops the interface in at most one check); a small file in RAM
 				try:
 					self._renunta(nume, cadru, ultima, acum, fire)
 				except Exception as e:
@@ -1229,11 +1261,11 @@ class SupraveghetorPluginExtern(object):
 			_jurnal("raportul pluginului care tine interfata: %r" % (e,))
 		return ("asteapta-fire:" if fire else "asteapta:") + nume
 
-	# ---- punctul 9c: raportul si marcajul (firul de supraveghere: fara importuri, fara eTimer) ----
+	# ---- point 9c: report and flag (watchdog thread: no imports, no eTimer) ----
 
 	def _felSiFire(self, nume, cadru, fire):
-		"""(fel, [(firul, cadre)]): felul pluginului (Extensions, SystemPlugins) si, cand firele lui tin procesorul (9b),
-		stivele lor."""
+		"""(type, [(thread, frames)]): plugin type (Extensions, SystemPlugins) and, when its threads hold the CPU (9b),
+		their stacks."""
 		p = pluginSiFelInStiva(cadru, self.pluginDinCale)
 		fel = p[0] if p and p[1] == nume else None
 		alte = []
@@ -1247,7 +1279,7 @@ class SupraveghetorPluginExtern(object):
 		return fel, alte
 
 	def _poateRaporta(self, nume, fire, cadru, ultima, acum):
-		"""Pluginul tine firul de cel putin PRAG_RAPORT_PLUGIN_S: raportul (o data pe tacere) si marcajul."""
+		"""Plugin holds the thread for at least PRAG_RAPORT_PLUGIN_S: report (once per silence) and flag."""
 		if self.raporteaza is None or self.raportPentru == ultima or acum - ultima < PRAG_RAPORT_PLUGIN_S:
 			return
 		self.raportPentru = ultima
@@ -1258,7 +1290,7 @@ class SupraveghetorPluginExtern(object):
 		self.stareRaport = "pornit" if self.lucru is not None else ""
 		self.fireRaport = bool(fire)
 		if self.b.ultimaBataie != ultima:
-			return      # firul principal a lasat pluginul chiar acum: fara marcaj, mesajul nu mai are rost
+			return      # main thread released the plugin just now: no mark, message no longer makes sense
 		self._marcheaza(fel, nume, ultima, acum, nou=True)
 		self._raportLaZi()
 		_jurnal("pluginul extern %s tine firul principal de %d s: raportul %s" % (nume, int(acum - ultima),
@@ -1274,14 +1306,14 @@ class SupraveghetorPluginExtern(object):
 		if nou:
 			date.update({"renuntat": 0, "aratat": 0, "terminat": 0, "repornit": 0, "fire": int(self.fireRaport)})
 		date.update(alte)
-		# 9b: firul principal nu e tinut, numai infometat, deci o bataie poate veni cat firele pluginului inca lucreaza:
-		# fara mesajul "a terminat" in acelasi proces (ar fi neadevarat); raportul, marcajul si mesajul de dupa o repornire
-		# raman
+		# 9b: main thread is not held, only starved, so a heartbeat can come while plugin threads are still working:
+		# no "finished" message in the same process (it would be untrue); report, mark and message after a reboot
+		# remain
 		if scrieMarcaj(date, self.marcaj, nou=nou) and not self.fireRaport:
 			self.b.pluginTinut = True
 
 	def _renunta(self, nume, cadru, ultima, acum, fire=0):
-		"""Paznicul nu mai asteapta: marcajul spune ca interfata va fi oprita (mesajul de dupa repornire)."""
+		"""Watchdog no longer waits: mark says the interface will be stopped (message after reboot)."""
 		if self.marcaj is None:
 			return
 		nou = self.raportPentru != ultima
@@ -1292,7 +1324,7 @@ class SupraveghetorPluginExtern(object):
 		self._marcheaza(fel, nume, ultima, acum, nou=nou, renuntat=1)
 
 	def _raportLaZi(self):
-		"""Raportul pornit s-a terminat: starea lui in marcaj (trimis, coada, lasat)."""
+		"""Started report finished: its status in mark (sent, queue, released)."""
 		lucru = self.lucru
 		if lucru is None or self.stareRaport != "pornit" or not getattr(lucru, "gata", False):
 			return
@@ -1304,9 +1336,9 @@ class SupraveghetorPluginExtern(object):
 		_jurnal("raportul pluginului care tine interfata: %s" % self.stareRaport)
 
 	def _pluginPeFire(self, acum):
-		"""Punctul 9b: (numele, cate fire) al pluginului extern ale carui fire au luat cel putin PRAG_FIRE_PLUGIN nuclee de
-		la privirea de dinainte, cat firul principal a lucrat si el (timpul lui de procesor a crescut); altfel (None, 0).
-		Prima privire a unei taceri numai noteaza timpii."""
+		"""Point 9b: (name, how many threads) of the external plugin whose threads took at least PRAG_FIRE_PLUGIN cores
+		from the previous look, while the main thread also worked (its processor time increased); otherwise (None, 0).
+		The first look of a silence only notes the times."""
 		principal = self.principal()
 		pluginuri = {}
 		for nativ, cadru in self.fire():
@@ -1321,16 +1353,16 @@ class SupraveghetorPluginExtern(object):
 		inainte, self.esantion = self.esantion, (acum, ticuri)
 		if inainte is None or principal not in ticuri or principal not in inainte[1]:
 			return None, 0
-		# media de la privirea de dinainte a aceleiasi taceri, oricat de departe: cand lacatul Python e foarte cautat si firul
-		# acesta priveste rar, o privire rara tot spune cine a luat procesorul
+		# average from the previous look of the same silence, no matter how far: when the Python lock is highly sought and
+		# this thread looks rarely, a rare look still says who took the CPU
 		durata = acum - inainte[0]
 		if durata <= 0:
 			return None, 0
 		principal_s = (ticuri[principal] - inainte[1][principal]) / self.ticuri
 		if principal_s <= 0:
-			return None, 0          # firul principal n-a lucrat deloc: asteapta sau e blocat, nu e infometat
+			return None, 0          # main thread did not work at all: it waits or is blocked, not starved
 		if principal_s >= PRAG_PRINCIPAL_PLIN * durata:
-			return None, 0          # firul principal are procesor: tacerea e a lui (o bucla a noastra), ca pana acum
+			return None, 0          # main thread has CPU: the silence is its own (a loop of ours), as until now
 		pe = {}
 		for nativ, p in pluginuri.items():
 			if nativ in ticuri and nativ in inainte[1]:
@@ -1347,7 +1379,7 @@ class SupraveghetorPluginExtern(object):
 		return p, n
 
 	def _bucla(self):
-		# la PAS_FIR_S: privirea punctului 10; la PAS_PLUGIN_EXTERN_S: pas() de mai sus, ca inainte
+		# at PAS_FIR_S: look at point 10; at PAS_PLUGIN_EXTERN_S: step() from above, as before
 		pas_s = min(PAS_FIR_S, PAS_PLUGIN_EXTERN_S)
 		trecut = 0.0
 		inceput = monotonic()
@@ -1359,7 +1391,7 @@ class SupraveghetorPluginExtern(object):
 					sampler._mostra()
 				except Exception:
 					pass
-			# PLG 0.7.7: cat a stat firul acesta peste pas_s ca sa ruleze din nou (lacatul Python tinut de alt cod)
+			# PLG 0.7.7: how long this thread stayed over pas_s to run again (Python lock held by other code)
 			intarziere = monotonic() - inceput - pas_s
 			fir = getattr(self.b, "firOcupat", None)
 			if fir is not None:
@@ -1392,12 +1424,12 @@ class SupraveghetorPluginExtern(object):
 		self.fir = None
 
 
-# ---------------------------------------------------------------- punctul 10: cine tine firul principal (0.7.5, PRN)
+# ---------------------------------------------------------------- point 10: who holds the main thread (0.7.5, PRN)
 
 def jurnalPaznic(text, cale=None):
-	"""Un rand „enigma2: ...” in jurnalul paznicului (CALE_JURNAL), care pleaca mereu in pachetul beta testerului (fara
-	limita pe zi, Components/HdsBetaTester._randuriNoiPaznic), si acelasi text in jurnalul interfetei. Deschis, scris la
-	coada si inchis la fiecare rand (paznicul scrie si el la coada aceluiasi fisier). Nu arunca."""
+	"""A line "enigma2: ..." in the watchdog log (CALE_JURNAL), which always goes into the beta tester's package (no daily
+	limit, Components/HdsBetaTester._newWatchdogLines), and the same text in the interface log. Opened, written to the end
+	and closed at each line (the watchdog also writes to the end of the same file). Do not discard."""
 	_jurnal(text)
 	cale = cale or os.environ.get("HDS_WATCHDOG_LOG", CALE_JURNAL)
 	try:
@@ -1408,7 +1440,7 @@ def jurnalPaznic(text, cale=None):
 
 
 def _scurt(cale):
-	"""Calea fisierului fara dosarul de instalare: Components/HdsX.py, Plugins/Extensions/Y/plugin.py, python3.14/z.py."""
+	"""File path without the installation folder: Components/HdsX.py, Plugins/Extensions/Y/plugin.py, python3.14/z.py."""
 	cale = cale or "?"
 	i = cale.rfind("/python/")
 	if i >= 0:
@@ -1421,44 +1453,44 @@ _BUCLA = ("e2reactor.py", "mytest.py", "twisted/")
 
 
 def locDinCadru(cadru, adancime=200):
-	"""Unde e firul principal: (interior, intrare) ca texte „Fisier.py:rand functie” (interior = cadrul care lucreaza acum,
-	intrare = primul cadru de dupa bucla enigma2, adica cine a fost chemat din C++), sau None cand firul e in bucla C++
-	(cadrul de sus e e2reactor.py, poll: lucreaza cod C++ sau un driver) ori cadrul nu se stie."""
+	"""Where the main thread is: (inner, entry) as texts "Fisier.py:line function" (inner = the frame working now, entry =
+	the first frame after the enigma2 loop, i.e., who was called from C++), or None when the thread is in the C++ loop
+	(top frame is e2reactor.py, poll: C++ code or a driver is working) or the frame is unknown."""
 	if cadru is None:
 		return None
 	cod = cadru.f_code
 	fisier = cod.co_filename or ""
 	if fisier.endswith("e2reactor.py"):
 		return None
-	interior = "%s:%d %s" % (_scurt(fisier), cadru.f_lineno, cod.co_name)
+	interior = "%s:%d %s" % (_scurt(fisier), cadru.f_lineno or 0, cod.co_name)
 	intrare = interior
 	c = cadru
 	while c is not None and adancime > 0:
 		f = c.f_code.co_filename or ""
 		if any(b in f for b in _BUCLA):
 			break
-		intrare = "%s:%d %s" % (_scurt(f), c.f_lineno, c.f_code.co_name)
+		intrare = "%s:%d %s" % (_scurt(f), c.f_lineno or 0, c.f_code.co_name)
 		c = c.f_back
 		adancime -= 1
 	return interior, intrare
 
 
-# HDSatelit 0.7.6 (FRZ, rapoartele 2150, 2149, 2096): „isdir <- Screen.py execBegin” nu spunea cine a chemat isdir, iar
-# „os.stat <- ActionMap.action” cu 2 priviri in 11 s nu separa citirea de asteptarea GIL-ului sau planificarea procesului.
-# Randul are cadrul de mijloc si locul cel mai des vazut al celorlalte fire Python. Cadrul unui alt fir este o observatie,
-# nu dovada ca acesta tinea lacatul: un apel C precum time.sleep lasa in Python cadrul apelantului sau.
+# HDSatelit 0.7.6 (FRZ, reports 2150, 2149, 2096): "isdir <- Screen.py execBegin" did not say who called isdir, and
+# "os.stat <- ActionMap.action" with 2 looks in 11 s did not separate reading from GIL waiting or process scheduling. The
+# line has the middle frame and the most seen place of other Python threads. Another thread's frame is an observation,
+# not proof that it held the lock: a C call like time.sleep leaves the caller's frame in Python: one.
 _ASTEAPTA = ("wait", "_wait_for_tstate_lock", "select", "poll", "accept", "recv", "recv_into", "readline", "sleep",
 	"_worker", "join")
-# PRF0312A (03.12.2026, receptorul 29a50a83, SF8008, jurnalele 15921-16023): la fiecare pornire randul numea
-# "hds-procesor-raport HdsProcesorRaport.py:485 _bucla", iar randul 485 e time.sleep(PAS_S): firul dormea intr-un apel C,
-# deci cadrul lui Python era al apelantului (_bucla), nu "sleep". Acum se citeste si randul sursei (linecache, numai pe
-# firul paznicului): un fir oprit intr-un apel de asteptare din C nu mai e "observat" ca lucrand.
+# PRF0312A (03.12.2026, receiver 29a50a83, SF8008, logs 15921-16023): at each boot the line named
+# "hds-procesor-raport HdsProcesorRaport.py:485 _loop", and line 485 is time.sleep(PAS_S): the thread was sleeping in a C
+# call, so its Python frame was the caller's (_loop), not "sleep". Now the source line is also read (linecache, only on
+# the watchdog thread): a thread stopped in a wait call from C is no longer "observed" as working.
 _APEL_ASTEPTARE = re.compile(r"(?:^|[^\w])(?:sleep|wait|wait_for|select|poll|accept|recv|recv_into|recvfrom|readline|"
 	r"acquire|communicate|waitpid)\s*\(")
 
 
 def _randAsteapta(cadru):
-	"""Adevarat cand randul de sus al cadrului cheama o asteptare din C (time.sleep, Event.wait, select, recv ...)."""
+	"""True when the top frame line calls a wait from C (time.sleep, Event.wait, select, recv ...)."""
 	try:
 		import linecache
 		text = linecache.getline(cadru.f_code.co_filename or "", cadru.f_lineno)
@@ -1472,7 +1504,7 @@ def _bibliotecaPython(scurt):
 
 
 def lantDinCadru(cadru, maxim=12):
-	"""Apelantii fara argumente sau variabile, pentru biblioteci si module impachetate."""
+	"""Callers without arguments or variables, for libraries and packaged modules."""
 	rez = []
 	while cadru is not None and len(rez) < maxim:
 		cod = cadru.f_code
@@ -1484,8 +1516,8 @@ def lantDinCadru(cadru, maxim=12):
 
 
 def mijlocDinCadru(cadru, adancime=200):
-	"""Cadrul de mijloc ca text „Fisier.py:rand functie”: deasupra celui interior, primul din codul imaginii sau al unui plugin,
-	altul decat intrarea; None cand stiva n-are asa ceva (doua cadre, numai biblioteca)."""
+	"""Middle frame as text "Fisier.py:line function": above the inner one, the first from the image code or a plugin, other
+	than the entry; None when the stack has no such thing (two frames, library only)."""
 	loc = locDinCadru(cadru)
 	if loc is None:
 		return None
@@ -1495,7 +1527,7 @@ def mijlocDinCadru(cadru, adancime=200):
 		f = c.f_code.co_filename or ""
 		if any(b in f for b in _BUCLA):
 			return None
-		text = "%s:%d %s" % (_scurt(f), c.f_lineno, c.f_code.co_name)
+		text = "%s:%d %s" % (_scurt(f), c.f_lineno or 0, c.f_code.co_name)
 		if text == intrare:
 			return None
 		if not _bibliotecaPython(_scurt(f)) and text != interior:
@@ -1505,10 +1537,10 @@ def mijlocDinCadru(cadru, adancime=200):
 	return None
 
 
-# TDN0112S (TODO 15.11 11:03 TSR; grupul 69f62f22 pe 0.8.0: 16 opriri pe 14 receptoare, pana la 35 s, numai
-# 'skin.py readSourceWidget'): cand firul principal construieste un ecran al temei, randul spune si piesa temei la care
-# lucreaza (ecranul, sursa, convertorul, randatorul), citita din variabilele cadrului readSourceWidget; numai text scurt,
-# nimic scos din tema. Un convertor al temei care citeste discul sau reteaua la construire se vede asa pe nume.
+# TDN0112S (TODO 15.11 11:03 TSR; group 69f62f22 on 0.8.0: 16 freezes on 14 receivers, up to 35 s, only
+# 'skin.py readSourceWidget'): when the main thread builds a skin screen, the row also states the skin component it is
+# working on (screen, source, converter, renderer), read from the readSourceWidget frame variables; short text only, nothing
+# extracted from the skin. A skin converter that reads disk or network during construction appears by name.
 _CHEI_PIESA = (("name", "ecranul"), ("wsource", "sursa"), ("ctype", "convertorul"), ("wrender", "randatorul"))
 
 
@@ -1519,7 +1551,7 @@ def _textScurt(v, maxim=60):
 
 
 def piesaTemaDinCadru(cadru, adancime=200):
-	"""'ecranul X, sursa S, convertorul C, randatorul R' cand stiva trece prin skin.py readSourceWidget; altfel None."""
+	"""'screen X, source S, converter C, renderer R' when the stack passes through skin.py readSourceWidget; otherwise None."""
 	c = cadru
 	while c is not None and adancime > 0:
 		cod = c.f_code
@@ -1540,7 +1572,7 @@ def piesaTemaDinCadru(cadru, adancime=200):
 
 
 def _ticuriFir(tid, root=None):
-	"""utime+stime (ticuri) ale firului tid al procesului, din /proc/self/task/<tid>/stat, sau None."""
+	"""utime+stime (ticks) of the process tid thread, from /proc/self/task/<tid>/stat, or None."""
 	try:
 		with open(os.path.join(root or _ROOT_PROC, "self", "task", str(int(tid)), "stat")) as f:
 			camp = f.read(512).rsplit(")", 1)[1].split()
@@ -1553,22 +1585,22 @@ _ticuriVazute = {}
 
 
 def _cadreleAltorFire(ticuri=None):
-	"""[(numele firului, cadrul de sus)] pentru firele Python in afara de cel principal si cel care priveste.
-	JRZ0112C (7e9811f3, 7f8170f4, f9946885, c2f6d02e, e323dc5b, 32074e65, 25de8f44, b9786e73, 90481fe6; 0.8.0): randurile
-	"ocupat" de 15-26 s numeau "hds-procesor-raport HdsProcesorRaport.py:485 _bucla", adica un fir care dormea in
-	time.sleep (apel C, fara cadru Python propriu, deci scapat de _ASTEAPTA). Starea R/S nu ajuta: cat priveste paznicul,
-	orice alt fir Python asteapta lacatul (S). Se compara timpul de procesor al firului (utime+stime) cu privirea de
-	dinainte: un fir care nu a folosit procesorul intre doua priviri nu se mai numeste; la prima privire sau fara /proc
-	ramane ca inainte."""
+	"""[(thread name, top frame)] for Python threads other than the main and watchdog threads. JRZ0112C (7e9811f3,
+	7f8170f4, f9946885, c2f6d02e, e323dc5b, 32074e65, 25de8f44, b9786e73, 90481fe6; 0.8.0): "busy" rows of 15-26 s named
+	"hds-procesor-raport HdsProcesorRaport.py:485 _loop", i.e., a thread sleeping in time.sleep (C call, no Python
+	frame of its own, thus escaped _WAIT). R/S state does not help: as far as the watchdog is concerned, any other Python thread
+	is waiting for the lock (S). The thread's CPU time (utime+stime) is compared with the previous observation: a thread
+	that did not use the CPU between two observations is no longer named; at the first observation or without /proc it
+	remains as before."""
 	try:
 		ticuri = ticuri or _ticuriFir
 		cadre = sys._current_frames()
 		fire = dict((t.ident, t) for t in threading.enumerate())
 		eu, principal = threading.get_ident(), threading.main_thread().ident
 		rez, vazute = [], {}
-		# PRN0712A (07.12.2026): nici firul hds-stive al paznicului (StiveLaCerere): lucreaza numai cand hds-watchdog ii cere
-		# stivele chiar in tacerea firului principal, deci randul "ocupat" il numea pe el ca firul care tine lacatul (pachetele
-		# 18992, 19016, 19056, 19146: "hds-stive HdsPaznic.py _bucla (20)"), in locul cauzei
+		# PRN0712A (07.12.2026): neither the watchdog's hds-stive thread (StiveLaCerere): it only works when hds-watchdog requests
+		# the stacks during the main thread's silence, so the "busy" row named it as the thread holding the lock (packets 18992, 19016,
+		# 19056, 19146: "hds-stive HdsPaznic.py _loop (20)"), instead of the actual cause.
 		servitor = getattr(_stiveLaCerere[0], "fir", None)
 		for i, c in cadre.items():
 			if i in (eu, principal):
@@ -1592,7 +1624,7 @@ def _cadreleAltorFire(ticuri=None):
 
 
 def locAltFir(cadru):
-	"""Locul de sus al altui fir, sau None cand firul asteapta (wait, get, select, sleep ...) ori e in bucla."""
+	"""Top location of another thread, or None when the thread is waiting (wait, get, select, sleep...) or looping."""
 	if cadru is None:
 		return None
 	cod = cadru.f_code
@@ -1603,11 +1635,11 @@ def locAltFir(cadru):
 		return None
 	if _randAsteapta(cadru):
 		return None
-	return "%s:%d %s" % (_scurt(f), cadru.f_lineno, cod.co_name)
+	return "%s:%d %s" % (_scurt(f), cadru.f_lineno or 0, cod.co_name)
 
 
 def _secundeDeLaPornire():
-	"""Cate secunde are procesul (/proc/self/stat campul 22 fata de /proc/uptime), sau None."""
+	"""How many seconds the process has (field 22 of /proc/self/stat vs /proc/uptime), or None."""
 	try:
 		with open("/proc/self/stat") as f:
 			camp = f.read().rsplit(")", 1)[1].split()
@@ -1618,45 +1650,45 @@ def _secundeDeLaPornire():
 		return None
 
 
-PRAG_FIR_OCUPAT_S = 3.0         # firul principal tace atat (ceasul de 1 s nu a batut): un rand in jurnalul paznicului
-INCA_OCUPAT_S = 60.0            # o tacere care tine atat primeste un rand pe loc (paznicul o poate opri la 120 s)
-TIC_S = 1                       # ceasul mic de pe firul principal (numai in memorie, nimic pe disc)
-PAS_FIR_S = 1                   # cat de des se uita firul de supraveghere la el
-RANDURI_FIR_MAX = 20            # cel mult atatea randuri „ocupat” pe proces
-# PLG 0.7.7 (randurile de 3,0-3,6 s cu o singura privire din pachetele 2186, 2206 si din 0.7.6: 2454, 2459, 2500): privirile
-# incepeau abia la PRAG_FIR_OCUPAT_S de tacere, deci la o tacere de 3-4 s una singura era chiar numarul asteptat si randul nu
-# putea spune nici daca firul principal lucra, nici daca astepta lacatul Python tinut de alt fir. Acum privirile incep de la
-# PRAG_PRIVIRI_S, iar randul spune si cat a stat paznicul insusi dupa lacatul Python: un fir care nu poate privi la secunda
-# inseamna ca altcineva (alt fir sau C++) tine lacatul fara pauza. Randul se scrie tot ca inainte: numai cand o privire a
-# prins tacerea la PRAG_FIR_OCUPAT_S sau mai mult (acelasi numar de randuri, plafonul RANDURI_FIR_MAX neschimbat).
-# Intarzierea include si planificarea sau citirile paznicului; nu este o masuratoare separata a lacatului Python.
+PRAG_FIR_OCUPAT_S = 3.0         # the main thread is silent for this long (the 1 s clock did not tick): a row in the watchdog log.
+INCA_OCUPAT_S = 60.0            # a silence lasting this long receives a row immediately (the watchdog can stop it at 120 s).
+TIC_S = 1                       # the small clock on the main thread (memory only, nothing on disk).
+PAS_FIR_S = 1                   # how often the watchdog thread checks it.
+RANDURI_FIR_MAX = 20            # at most so many "busy" lines on PLG process
+# 0.7.7 (lines of 3,0-3,6 s with a single look from 2186, 2206 packages and from 0.7.6: 2454, 2459, 2500): looks started only
+# at PRAG_FIR_OCUPAT_S of silence, so at a silence of 3-4 s only one was the expected number and the line could not say if the
+# main thread was working or waiting for the Python lock held by another thread. Now looks start from PRAG_PRIVIRI_S, and
+# the line also says how long the watchdog itself stayed after the Python lock: a thread that cannot look at the second means
+# someone else (another thread or C++) holds the lock without pause. The line is written as before: only when a look
+# caught the silence at PRAG_FIR_OCUPAT_S or more (same number of lines, threshold RANDURI_FIR_MAX unchanged). The
+# delay also includes the watchdog's scheduling or reads; it is not a separate measurement of the Python lock.
 PRAG_PRIVIRI_S = 1.0
 PRAG_ASTEPTARE_PAZNIC_S = 1.0
-PRAG_PAS_PORNIRE_S = 3.0        # un pas al pornirii (importul, AUTOSTART sau SESSIONSTART al unui plugin) mai lung intra in rand
+PRAG_PAS_PORNIRE_S = 3.0        # a startup step (import, AUTOSTART or SESSIONSTART of a plugin) that is longer enters the row.
 
 
-# OPK0 (25.11.2026, tamiciav7: tastele raspund dupa 2-3 s, uneori 10-15 s; jurnalele aveau numai locul din cod): langa
-# randul "ocupat" si cand incarcarea sare, starea receptorului din /proc, citita pe firul de supraveghere (nimic pe firul
-# principal): incarcarea (/proc/loadavg), cat la suta din procesor a stat dupa disc (iowait, /proc/stat), sectoarele scrise
-# pe discuri (/proc/diskstats) si primele 3 procese dupa procesor (/proc/<pid>/stat), pe ultimele ~10 s sau pe tacere.
-PAS_SISTEM_S = 5                # cat de des se ia o mostra a sistemului (de pe firul de supraveghere)
-# PRF0112C: trecerea prin toate procesele (/proc/<pid>/stat, ~150 de fisiere) la fiecare mostra tinea firul paznicului
-# la 3,6-10% dintr-un nucleu pe ZGEMMA H8.2H Plus .129 (din 22% cat lua interfata in repaus). Incarcarea, procesorul,
-# discul si memoria raman la PAS_SISTEM_S; procesele se citesc la PAS_PROCESE_S si cand chiar trebuie scrise (un salt
-# al incarcarii: o mostra intreaga pe loc). Procentele proceselor se socotesc pe intervalul adevarat dintre mostrele
-# intregi, deci raman corecte.
+# OPK0 (25.11.2026, tamiciav7: keys respond after 2-3 s, sometimes 10-15 s; logs only had the code location): next
+# to the "busy" row and when load spikes, the receiver state from /proc, read on the watchdog thread (nothing on the
+# main thread): load (/proc/loadavg), CPU percentage spent waiting for disk (iowait, /proc/stat), sectors written to
+# disks (/proc/diskstats) and the top 3 processes by CPU (/proc/<pid>/stat), over the last ~10 s or during silence.
+PAS_SISTEM_S = 5                # how often a system sample is taken (from the watchdog thread) PRF0112C:
+# passing through all processes (/proc/<pid>/stat, ~150 files) at each sample held the watchdog thread at 3,6-10%
+# of a core on ZGEMMA H8.2H Plus .129 (from 22% that the interface took at rest). Load, processor, disk and memory
+# remain at PAS_SISTEM_S; processes are read at PAS_PROCESE_S and when they really need to be written (a load
+# jump: a whole sample on the spot). Process percentages are calculated on the true interval between whole samples,
+# so they remain correct.
 PAS_PROCESE_S = 15
-FEREASTRA_SISTEM_S = 10         # pe cat timp se socotesc diferentele, cand nu e o tacere
-SALT_INCARCARE = 1.0            # incarcarea pe 1 minut creste atat fata de cea mai mica din ultimele ~30 s: un rand
-PAUZA_SALT_S = 120              # cel mult un rand de salt la atatea secunde
-RANDURI_SALT_MAX = 20           # si cel mult atatea pe proces
+FEREASTRA_SISTEM_S = 10         # the time period over which differences are calculated, when not silent.
+SALT_INCARCARE = 1.0            # 1-minute load increases by this much compared to the lowest in the last ~30 s: a row.
+PAUZA_SALT_S = 120              # at most one spike row every this many seconds.
+RANDURI_SALT_MAX = 20           # and at most this many per process.
 _ROOT_PROC = "/proc"
 
 
 def _citeste(cale):
-	"""PRF0212A (02.12.2026): os.open/os.read in loc de open(); pe ZGEMMA H8.2H Plus open() in mod text costa ~1 ms de
-	procesor pe fisier, os.read ~0,15 ms, iar mostra cu procese (la PAS_PROCESE_S) citeste ~140 de fisiere stat.
-	Arunca OSError ca open(); textul stricat se inlocuieste (inainte UnicodeDecodeError, prinsa tot de apelanti)."""
+	"""PRF0212A (02.12.2026): use os.open/os.read instead of open(); on ZGEMMA H8.2H Plus, open() in text mode costs ~1
+	ms of CPU per file, os.read ~0,15 ms, and the process sample (at PAS_PROCESE_S) reads ~140 stat files. It
+	throws OSError like open(); corrupted text is replaced (previously UnicodeDecodeError, also caught by callers)."""
 	fd = os.open(cale, os.O_RDONLY | getattr(os, "O_BINARY", 0))
 	try:
 		parti = []
@@ -1671,7 +1703,7 @@ def _citeste(cale):
 
 
 def mostraMemorieProces(proc=None):
-	"""Numai contoare ale procesului curent, inclusiv pe nucleele fara smaps_rollup."""
+	"""Only current process counters, including on cores without smaps_rollup."""
 	valori = {}
 	try:
 		with open((proc or _ROOT_PROC) + "/self/status", "r") as f:
@@ -1691,7 +1723,7 @@ def mostraMemorieProces(proc=None):
 
 
 class MemorieProces(object):
-	"""Evolutia memoriei la cinci minute, fara liste de obiecte, cai sau date ale aplicatiilor."""
+	"""Memory evolution at five minutes, without object lists, paths or application data."""
 	def __init__(self, scrie):
 		self.scrie = scrie
 		self.prima = None
@@ -1714,9 +1746,9 @@ class MemorieProces(object):
 
 
 def mostraSistem(proc=None, ceas=None, procese=True):
-	"""O mostra: {t, load (3 valori), cpu (total, iowait in tic-uri), scris (sectoare), procese {pid: (nume, tic-uri)}}.
-	Ce nu se poate citi lipseste din dict (fara exceptii). procese=False: fara trecerea prin toate procesele (mostra
-	usoara, PRF0112C: cheia "procese" lipseste)."""
+	"""A sample: {t, load (3 values), cpu (total, iowait in ticks), written (sectors), processes {pid: (name, ticks)}}.
+	What cannot be read is missing from the dict (no exceptions). processes=False: no traversal of all processes (light
+	sample, PRF0112C: "processes" key missing)."""
 	proc = proc or _ROOT_PROC
 	m = {"t": (ceas or monotonic)()}
 	memorie_proces = mostraMemorieProces(proc)
@@ -1740,18 +1772,20 @@ def mostraSistem(proc=None, ceas=None, procese=True):
 	except Exception:
 		pass
 	try:
-		scris = 0
+		citit = scris = 0
 		for rand in _citeste(proc + "/diskstats").splitlines():
 			c = rand.split()
-			# discurile intregi si partitiile lor ar numara de doua ori: numai cele fara cifra la coada (sda, mmcblk0)
-			# sau mmcblkN (fara pN)
+			# entire disks and their partitions would count twice: only those without a trailing digit (sda, mmcblk0) or
+			# mmcblkN (without pN).
 			if len(c) > 9 and (not c[2][-1:].isdigit() or (c[2].startswith("mmcblk") and "p" not in c[2][6:])):
 				scris += int(c[9])
+				citit += int(c[5])
 		m["scris"] = scris
+		m["citit"] = citit
 	except Exception:
 		pass
-	# OPT1 (0.8.0, Eduard 28.11.2026 08:58): memoria si swap-ul, ca randul „ocupat” sa spuna si daca receptorul era fara memorie
-	# (pana acum jurnalele trimise nu aveau niciun semn despre memorie: JRN1, O5). kB din /proc/meminfo.
+	# OPT1 (0.8.0, Eduard 28.11.2026 08:58): memory and swap, so the "busy" row also states if the receiver was out
+	# of memory (until now, sent logs had no sign of memory: JRN1, O5). kB from /proc/meminfo.
 	try:
 		mem = {}
 		for rand in _citeste(proc + "/meminfo").splitlines():
@@ -1767,6 +1801,10 @@ def mostraSistem(proc=None, ceas=None, procese=True):
 		pass
 	if cu_procese:
 		procese = {}
+		# Only sample storage counters under load, on the existing full sweep.
+		masoara_io = bool(m.get("load") and m["load"][0] >= 4)
+		blocate, trafic, navigator = [], {}, []
+		buget_io = 64
 		try:
 			for n in os.listdir(proc):
 				if not n.isdigit():
@@ -1776,12 +1814,27 @@ def mostraSistem(proc=None, ceas=None, procese=True):
 					nume = t[t.index("(") + 1:t.rindex(")")]
 					c = t[t.rindex(")") + 2:].split()
 					procese[int(n)] = (nume, int(c[11]) + int(c[12]))
+					if c[0] == "D" and len(blocate) < 5:
+						blocate.append(nume)
+					if len(navigator) < 5 and nume.startswith(("hds-navigator", "WPEWeb", "WPENetwork", "WPEGPU")):
+						navigator.append("%s(%s)" % (nume, n))
+					if masoara_io and buget_io and int(c[20]) > 0:
+						# Ignore kernel threads. Pair PID with start time across samples.
+						buget_io -= 1
+						io = dict(line.split(":", 1) for line in _citeste("%s/%s/io" % (proc, n)).splitlines() if ":" in line)
+						trafic[(int(n), c[19])] = (int(io["read_bytes"]), int(io["write_bytes"]))
 				except Exception:
 					continue
 			m["procese"] = procese
+			if navigator:
+				m["navigator"] = navigator
+			if blocate:
+				m["blocate"] = blocate
+			if trafic:
+				m["trafic"] = trafic
 		except Exception:
 			pass
-	# Procesorul intregului enigma2 nu spune cat a lucrat firul interfetei.
+	# The CPU of the entire enigma2 does not state how much the interface thread worked.
 	try:
 		baza = "%s/self/task/%d" % (proc, os.getpid())
 		campuri = _citeste(baza + "/stat").rsplit(")", 1)[1].split()
@@ -1795,8 +1848,8 @@ def mostraSistem(proc=None, ceas=None, procese=True):
 
 
 def textSistem(veche, noua):
-	"""Textul "sistem: incarcarea 1.20 0.80 0.50, iowait 35%, scris 2.4 MB in 10 s, procese: opkg 80%, enigma2 20%"
-	(diferentele intre doua mostre); '' cand nu e nimic de spus"""
+	"""Text "system: load 1.20 0.80 0.50, iowait 35%, written 2.4 MB in 10 s, processes: opkg 80%, enigma2 20%" (differences
+	between two samples); '' when there is nothing to say."""
 	parti = []
 	if noua.get("load"):
 		parti.append("incarcarea %s" % " ".join("%.2f" % x for x in noua["load"]))
@@ -1813,8 +1866,24 @@ def textSistem(veche, noua):
 				parti.append("procesor folosit %d%%" % int(round(100.0 * lucru / total)))
 		if "scris" in veche and "scris" in noua:
 			parti.append("scris %.1f MB in %d s" % ((noua["scris"] - veche["scris"]) * 512 / 1048576.0, int(round(dt))))
+		if "citit" in veche and noua.get("citit", 0) > veche["citit"]:
+			parti.append("citit %.1f MB" % ((noua["citit"] - veche["citit"]) / 2048.0))
+		anterior = veche.get("trafic", {})
+		top = []
+		for cheie, (r, w) in noua.get("trafic", {}).items():
+			if cheie in anterior:
+				r0, w0 = anterior[cheie]
+				if r >= r0 and w >= w0 and (r > r0 or w > w0):
+					top.append((r - r0 + w - w0, noua["procese"][cheie[0]][0], r - r0, w - w0))
+		if top:
+			parti.append("I/O citit/scris: " + ", ".join("%s %d/%d KiB" % (name, r // 1024, w // 1024)
+				for _, name, r, w in sorted(top, reverse=True)[:3]))
+	if noua.get("navigator"):
+		parti.append("navigator: " + ", ".join(noua["navigator"]))
+	if noua.get("blocate"):
+		parti.append("D: " + ", ".join(noua["blocate"]))
 	if noua.get("memorie"):
-		# OPT1: memoria libera acum si swap-ul folosit (din mostra noua; nu cere o mostra veche)
+		# OPT1: free memory now and swap used (from the new sample; does not request an old sample).
 		liber, total, swap_total, swap_liber = noua["memorie"]
 		parti.append("memorie libera %d din %d MB" % (liber // 1024, total // 1024))
 		if swap_total > 0:
@@ -1844,7 +1913,7 @@ def textSistem(veche, noua):
 					if t > vp[pid][1]:
 						crestere.append((t - vp[pid][1], nume))
 				elif t > 0:
-					# pornit intre cele doua mostre (opkg, un script): tot procesorul lui e din fereastra
+					# started between the two samples (opkg, a script): all its CPU is from the window.
 					crestere.append((t, nume))
 			crestere.sort(reverse=True)
 			if crestere:
@@ -1852,13 +1921,13 @@ def textSistem(veche, noua):
 	return ("sistem: " + ", ".join(parti)) if parti else ""
 
 
-# OPK1 (25.11.2026, tamiciav7: tastele raspund dupa 2-3 s, uneori 10-15 s): tasta intarziata in jurnalul paznicului.
-# lib/driver/rcinput.cpp (masoaraTasta) compara deja ora pusa de nucleu in fiecare eveniment al telecomenzii cu ora la care
-# enigma2 il citeste si scrie "[intarziere] ... intarziere=N ms" in hds-taste.log (de la 300 ms). Jurnalul acela se bate pe
-# cele 3 locuri pe zi ale pachetului de tester, deci nu ajunge la noi; jurnalul paznicului pleaca mereu. Pe firul de
-# supraveghere (nimic pe firul principal), la PAS_TASTE_S, se citeste numai ce s-a adaugat in hds-taste.log de la privirea
-# dinainte; o intarziere de cel putin PRAG_TASTA_MS da un rand in jurnalul paznicului, cel mult unul la PAUZA_TASTA_S
-# (cele dintre ele se numara in randul urmator).
+# OPK1 (25.11.2026, tamiciav7: keys respond after 2-3 s, sometimes 10-15 s): delayed key in the watchdog log.
+# lib/driver/rcinput.cpp (masoaraTasta) already compares the time set by the kernel in each remote control event with the
+# time at which enigma2 reads it and writes "[delay] ... delay=N ms" to hds-taste.log (from 300 ms). That log competes for
+# the 3 daily slots of the tester package, so it doesn't reach us; the watchdog log always leaves. On the monitoring
+# thread (nothing on the main thread), at PAS_TASTE_S, only what was added to hds-taste.log since the last look is read;
+# a delay of at least PRAG_TASTA_MS gives one line in the watchdog log, at most one at PAUZA_TASTA_S (those
+# between them are counted in the next line).
 CALE_TASTE = "hds-taste.log"
 PRAG_TASTA_MS = 1000
 PAUZA_TASTA_S = 10
@@ -1872,13 +1941,13 @@ def _caleTaste():
 
 
 class TasteIntarziate(object):
-	"""Din FirOcupat.privire (firul de supraveghere). pas() -> randul scris acum, sau None."""
+	"""From FirOcupat.look (monitoring thread). step() -> line written now, or None."""
 
 	def __init__(self, ceas=None, scrie=None, cale=None):
 		self.ceas = ceas or monotonic
 		self.scrie = scrie or jurnalPaznic
 		self.cale = cale or _caleTaste()
-		self.loc = None          # pana unde s-a citit (None: inca nimic; prima privire sare ce era dinainte)
+		self.loc = None          # up to where it was read (None: nothing yet; first observation skips what was there before).
 		self.ultimaPrivire = None
 		self.ultimRand = None
 		self.sarite = 0
@@ -1897,7 +1966,7 @@ class TasteIntarziate(object):
 		if self.loc is None:
 			self.loc = marime
 			return None
-		if marime < self.loc:      # fisierul s-a rotit (.log.1) sau a fost sters: de la inceputul celui nou
+		if marime < self.loc:      # the file rotated (.log.1) or was deleted: from the beginning of the new one.
 			self.loc, self.rest = 0, ""
 		if marime == self.loc:
 			return None
@@ -1932,18 +2001,18 @@ class TasteIntarziate(object):
 
 
 class FirOcupat(object):
-	"""Punctul 10. tic() pe firul principal (eTimer la TIC_S); privire() pe firul de supraveghere, la PAS_FIR_S. Cand
-	firul principal tace peste PRAG_FIR_OCUPAT_S, fiecare privire ia locul lui din stiva (locDinCadru); cand tacerea se
-	termina, un rand: cat a tinut, la cat timp de la pornire si locul vazut cel mai des. Daca nicio privire nu a prins
-	cod Python (firul principal tine lacatul Python in C++, deci firul de supraveghere nu poate rula), randul spune „in
-	C++”: atunci stivele paznicului (hds-watchdog.py, peste 120 s) au si firele vazute de nucleu. Nimic pe ecran."""
+	"""Point 10. tick() on the main thread (eTimer to TIC_S); look() on the monitoring thread, at PAS_FIR_S. When the main
+	thread is silent for over PRAG_FIR_OCUPAT_S, each look takes its place from the stack (locDinCadru); when the silence
+	ends, a line: how long it lasted, at what time from boot, and the most frequently seen location. If no look caught Python
+	code (the main thread holds the Python lock in C++, so the monitoring thread cannot run), the line says "in C++": then
+	the watchdog stacks (hds-watchdog.py, over 120 s) also have the threads seen by the kernel. Nothing on screen."""
 
 	def __init__(self, ceas=None, cadru=None, scrie=None, varsta=None, alteFire=None, mostra=None, taste=None,
 			mostraUsoara=None):
 		self.ceas = ceas or monotonic
-		# OPK0: mostrele sistemului (cele din ultimele ~30 s) si randurile de salt al incarcarii
+		# OPK0: system samples (those from the last ~30 s) and load spike rows.
 		self.mostra = mostra or (lambda: mostraSistem(ceas=self.ceas))
-		# PRF0112C: mostra fara procese intre doua mostre intregi (numai cand mostra nu e data din afara, ca in probe)
+		# PRF0112C: sample without processes between two full samples (only when the sample is not provided from outside, as in tests).
 		self.mostraUsoara = mostraUsoara or (None if mostra else (lambda: mostraSistem(ceas=self.ceas, procese=False)))
 		self.ultimaIntreaga = None
 		self.mostre = []
@@ -1953,28 +2022,28 @@ class FirOcupat(object):
 		self.scrie = scrie or jurnalPaznic
 		self.memorieProces = MemorieProces(self.scrie)
 		self.varsta = varsta or _secundeDeLaPornire
-		# OPK1: tasta intarziata (hds-taste.log, rcinput.cpp) in jurnalul paznicului
+		# OPK1: delayed key (hds-taste.log, rcinput.cpp) in the watchdog log
 		self.taste = taste or TasteIntarziate(ceas=self.ceas, scrie=self.scrie)
 		self.alteFire = alteFire or _cadreleAltorFire
 		self.ultimTic = None
-		self.inceput = None     # ultimTic de dinaintea tacerii de acum
+		self.inceput = None     # ultimTic from before the current silence
 		self.priviri = {}
-		self.mijloace = {}      # (interior, intrare) -> {mijloc: priviri}
-		self.altele = {}        # „numele firului locul” -> priviri (celelalte fire Python care lucrau)
+		self.mijloace = {}      # (interior, input) -> {middle: looks}
+		self.altele = {}        # “thread name location” -> observations (other Python threads that were working).
 		self.lanturi = {}
-		self.piese = {}         # piesa temei in constructie (piesaTemaDinCadru) -> priviri
-		self.anuntat = False    # randul „inca ocupat” al tacerii de acum
+		self.piese = {}         # theme piece under construction (piesaTemaDinCadru) -> views
+		self.anuntat = False    # the "still busy" row of the current silence.
 		self.randuri = 0
-		self.asteptat = 0.0     # cea mai mare intarziere a paznicului in tacerea de acum
-		self._intarziere = None  # cat a stat firul paznicului inaintea privirii care urmeaza (intarzierePaznic)
-		self.pragVazut = False   # o privire a prins tacerea de acum la PRAG_FIR_OCUPAT_S sau mai mult (randul, ca inainte)
+		self.asteptat = 0.0     # the largest watchdog delay during the current silence.
+		self._intarziere = None  # how long the watchdog thread stayed before the following look (intarzierePaznic)
+		self.pragVazut = False   # a look caught the current silence at PRAG_FIR_OCUPAT_S or more (the line, as before)
 
 	def tic(self):
 		self.ultimTic = self.ceas()
 
 	def _loc(self):
-		"""(textul locului, priviri in el, priviri in total): intrarea (cine a fost chemat din bucla) vazuta cel mai des,
-		cu cadrul interior cel mai des vazut sub ea; C++ cand nu s-a prins niciun cadru Python."""
+		"""(location text, observations in it, total observations): the entry (who was called from the loop) seen most often,
+		with the inner frame most often seen below it; C++ when no Python frame was caught."""
 		if not self.priviri:
 			return "in C++ (bucla enigma2 sau un apel in driver)", 0, 0
 		total = sum(self.priviri.values())
@@ -1996,13 +2065,13 @@ class FirOcupat(object):
 		return "%s <- %s" % (interior, intrare), n, total
 
 	def _lacat(self, durata, total):
-		"""Privirile rare arata o intarziere, fara a dovedi care fir tinea lacatul."""
+		"""Rare observations show a delay, without proving which thread held the lock."""
 		asteptate = max(1.0, (durata - _pragPriviri() + TIC_S) / float(PAS_FIR_S or 1))
 		if total * 2 >= asteptate:
 			return ""
 		if not self.altele:
-			# PRN0712A (REV-PRN0712A G5): intarzierea ramane in rand si cand niciun alt fir nu e numit (de ex. numai hds-stive
-			# lucra, iar el nu mai e numit)
+			# PRN0712A (REV-PRN0712A G5): the delay remains in the row even when no other thread is named (e.g., only hds-stive was working,
+			# and it is no longer named).
 			return "; esantionare intarziata (%d priviri in loc de ~%d)" % (total, int(asteptate))
 		loc, n = max(self.altele.items(), key=lambda x: x[1])
 		return "; esantionare intarziata (%d priviri in loc de ~%d), alt fir observat: %s (%d)" % (total, int(asteptate), loc, n)
@@ -2028,13 +2097,13 @@ class FirOcupat(object):
 			sistem, context, piesa)
 
 	def _sistem(self, deLa=None):
-		"""OPK0: starea sistemului de la mostra luata inainte de deLa (inceputul tacerii) sau de acum ~10 s, pana acum"""
+		"""OPK0: system state from the sample taken before deLa (start of silence) or from now ~10 s, until now"""
 		try:
 			acum = self.mostra()
 			veche = None
 			limita = deLa if deLa is not None else acum["t"] - FEREASTRA_SISTEM_S
 			if self.mostraUsoara is not None:
-				# PRF0112C: procentele proceselor cer o mostra cu procese
+				# PRF0112C: process percentages require a process sample.
 				veche = self._intreagaLa(limita)
 			else:
 				for m in self.mostre:
@@ -2047,14 +2116,14 @@ class FirOcupat(object):
 			return ""
 
 	def esantion(self):
-		"""OPK0: din privire(), pe firul de supraveghere: o mostra la PAS_SISTEM_S; un rand cand incarcarea pe 1 minut sare
-		cu SALT_INCARCARE fata de cea mai mica din mostrele de acum 10-30 s (cel mult unul la PAUZA_SALT_S). -> randul"""
+		"""OPK0: from look(), on the monitoring thread: a sample at PAS_SISTEM_S; a line when the load on 1 minute jumps by
+		SALT_INCARCARE compared to the lowest of the samples from now 10-30 s (at most one at PAUZA_SALT_S). -> the line"""
 		acum = self.ceas()
 		if self.mostre and acum - self.mostre[-1]["t"] < PAS_SISTEM_S:
 			return None
 		m = self._mostraLaPas(acum)
-		# mostra cu incarcarea cea mai mica dintre cele de acum 10-30 s (incarcarea pe 1 minut urca incet: 3 procese care
-		# iau tot procesorul o urca cu ~1 in 30 s)
+		# sample with the lowest load among those from 10-30 s ago (1-minute load rises slowly: 3 processes taking
+		# all CPU raise it by ~1 in 30 s).
 		veche = None
 		for x in self.mostre:
 			if x["t"] <= m["t"] - FEREASTRA_SISTEM_S and x.get("load") and (veche is None or x["load"][0] < veche["load"][0]):
@@ -2072,7 +2141,7 @@ class FirOcupat(object):
 		self.randuriSalt += 1
 		vecheText, nouaText = veche, m
 		if self.mostraUsoara is not None and "procese" not in m:
-			# PRF0112C: o mostra intreaga pe loc pentru procese, fata de mostra intreaga cea mai apropiata de veche
+			# PRF0112C: a full sample immediately for processes, compared to the full sample closest to the old one.
 			nouaText = self.mostra()
 			self.ultimaIntreaga = acum
 			self.mostre[-1] = nouaText
@@ -2083,7 +2152,7 @@ class FirOcupat(object):
 		return rand
 
 	def _mostraLaPas(self, acum):
-		"""Mostra de la PAS_SISTEM_S: intreaga (cu procesele) o data la PAS_PROCESE_S, altfel usoara (PRF0112C)."""
+		"""Sample from PAS_SISTEM_S: full (with processes) once at PAS_PROCESE_S, otherwise light (PRF0112C)."""
 		if self.mostraUsoara is None or self.ultimaIntreaga is None or acum - self.ultimaIntreaga >= PAS_PROCESE_S:
 			m = self.mostra()
 			if self.mostraUsoara is not None and "procese" in m:
@@ -2092,7 +2161,7 @@ class FirOcupat(object):
 		return self.mostraUsoara()
 
 	def _intreagaLa(self, t):
-		"""Mostra cu procese cea mai noua de la t sau dinainte (altfel cea mai veche cu procese), sau None."""
+		"""The newest process sample from t or before (otherwise the oldest with processes), or None."""
 		cu = [x for x in self.mostre if "procese" in x]
 		inainte = [x for x in cu if x["t"] <= t]
 		return inainte[-1] if inainte else (cu[0] if cu else None)
@@ -2107,11 +2176,11 @@ class FirOcupat(object):
 		return rand
 
 	def intarzierePaznic(self, secunde):
-		"""Din bucla paznicului, inaintea privirii: cat a stat firul lui peste pas ca sa ruleze din nou (lacatul Python)."""
+		"""From the watchdog loop, before the observation: how long its thread waited over the step to run again (Python lock)."""
 		self._intarziere = secunde
 
 	def privire(self):
-		"""O privire. -> randul scris acum, sau None."""
+		"""An observation. -> the row written now, or None."""
 		intarziere, self._intarziere = self._intarziere, None
 		try:
 			self.esantion()
@@ -2167,10 +2236,10 @@ class FirOcupat(object):
 			return None
 		if self.inceput is None:
 			return None
-		# tacerea s-a terminat: de la ultimul tic dinainte pana la primul de dupa, fara pasul ceasului
+		# silence ended: from the last tick before to the first after, without the clock step.
 		durata = max(0.0, tic - self.inceput - TIC_S)
 		rand = None
-		# (fara nicio privire in tacere, inceput pus din afara: ca inainte)
+		# (no observation during silence, start set from outside: as before).
 		if durata >= PRAG_FIR_OCUPAT_S - TIC_S and not self.anuntat and (self.pragVazut or not self.priviri):
 			rand = self._scrie(self._rand(durata))
 		self.inceput, self.priviri, self.anuntat = None, {}, False
@@ -2183,17 +2252,17 @@ class FirOcupat(object):
 
 
 def _pragPriviri():
-	"""de la cata tacere incep privirile (cel mult pragul randului)"""
+	"""from how much silence observations begin (at most the row threshold)."""
 	return min(PRAG_PRIVIRI_S, PRAG_FIR_OCUPAT_S)
 
 
-# pasii lenti ai pornirii (inainte de prima bataie firul de supraveghere nu merge: bucla enigma2 inca nu ruleaza)
+# slow startup steps (before the first beat the watchdog thread does not run: enigma2 loop is not yet running).
 _pasiPornire = []
 
 
 def pasPornire(fel, nume, secunde):
-	"""Din PluginComponent (import, autostart) si mytest.py (sessionstart), la prima pornire: un pas mai lung de
-	PRAG_PAS_PORNIRE_S se tine minte pentru randul pornirii (randPornire, la prima bataie). Nu arunca."""
+	"""From PluginComponent (import, autostart) and mytest.py (sessionstart), at first boot: a step longer than
+	PRAG_PAS_PORNIRE_S is remembered for the boot line (randPornire, at the first beat). Do not throw."""
 	try:
 		if secunde >= PRAG_PAS_PORNIRE_S and len(_pasiPornire) < 50:
 			_pasiPornire.append((float(secunde), str(nume), str(fel)))
@@ -2203,7 +2272,7 @@ def pasPornire(fel, nume, secunde):
 
 
 def randPornire(varsta, pasi=None):
-	"""Textul randului pornirii, sau None cand pornirea a fost scurta si fara pasi lenti."""
+	"""Startup row text, or None when startup was short and without slow steps."""
 	pasi = sorted(_pasiPornire if pasi is None else pasi, reverse=True)
 	if not pasi and (varsta is None or varsta < 60):
 		return None
@@ -2213,38 +2282,48 @@ def randPornire(varsta, pasi=None):
 
 
 def cerereIesire(cod, ecrane):
-	"""Din mytest.py, cand se deschide TryQuitMainloop: un rand cu codul cerut si ecranele deschise (cine a cerut
-	repornirea). Iesirea merge mai departe neschimbata; daca omul raspunde Nu, randul paznicului „a iesit” nu urmeaza."""
+	"""From mytest.py, when TryQuitMainloop opens: a row with the requested code and open screens (who requested
+	the restart). Exit proceeds unchanged; if the user answers No, the watchdog "exited" row does not follow."""
 	try:
-		# aceleasi numere ca in tools/enigma2.sh.in si Screens/Standby.py (QUIT_*)
+		# same numbers as in tools/enigma2.sh.in and Screens/Standby.py (QUIT_*).
 		feluri = {0: "repornirea interfetei", 1: "oprire", 2: "repornirea receptorului", 3: "repornirea interfetei",
 			4: "actualizarea afisajului din fata", 5: "cadere"}
 		jurnalPaznic("cerere de iesire: cod %s (%s), ecranele: %s" % (cod, feluri.get(cod, "alt cod"),
 			" > ".join(ecrane) or "niciunul"))
 		_cerere[0] = (cod, list(ecrane))
+		if cod == 3:
+			# The visible screen need not be the requester. Skip Session wrappers
+			# and record only the call sites, never arguments or source lines.
+			cadru = sys._getframe(1)
+			while cadru and cadru.f_code.co_filename.endswith("mytest.py") and cadru.f_code.co_name in ("open", "openWithCallback"):
+				cadru = cadru.f_back
+			if cadru is not sys._getframe(1):
+				lant = lantDinCadru(cadru, maxim=6)
+				if lant:
+					jurnalPaznic("apelanti repornire interfata (cod 3): " + lant)
 	except Exception:
 		pass
 
 
-# 0.7.6 (WDG): ultima cerere de iesire (cod, ecrane) vazuta de cerereIesire, pentru semnul iesirii
+# 0.7.6 (WDG): last exit request (code, screens) seen by cerereIesire, for the exit flag
 _cerere = [None]
 
 
 def _curat(text, maxim=160):
-	"""Un singur rand, fara '=' la inceput si fara semne de control, cel mult maxim caractere (pentru semnul iesirii)."""
+	"""A single row, without '=' at the beginning and without control characters, at most max characters (for the exit sign)."""
 	return " ".join(str(text).split())[:maxim]
 
 
 def _codIesireCeruta():
-	"""Codul iesirii care incepe: al ferestrei TryQuitMainloop inca deschise (Screens/Standby.py: inTryQuitMainloop si
-	quitMainloopCode), altfel None (quitMainloop chemat direct de un plugin, SIGTERM din afara: codul nu se stie)."""
+	"""The starting exit code: of the TryQuitMainloop window still open (Screens/Standby.py: inTryQuitMainloop and
+	quitMainloopCode), otherwise None (quitMainloop called directly by a plugin, SIGTERM from outside: code is unknown)."""
 	try:
 		from Screens import Standby
 		if getattr(Standby, "inTryQuitMainloop", False):
 			return int(Standby.quitMainloopCode)
-		# 0.7.7 (UPD, dorinelu forum 795 #2668): fara intrebare (nicio inregistrare) TryQuitMainloop se inchide inainte sa
-		# se arate, deci inTryQuitMainloop nu se pune; codul il tine acum close(True) (Standby.iesireCeruta). Fara el,
-		# repornirea receptorului agatata la iesire ajungea dupa paznic numai repornirea interfetei.
+		# 0.7.7 (UPD, dorinelu forum 795 #2668): without a question (no recording) TryQuitMainloop closes before showing,
+		# so inTryQuitMainloop is not set; the code now keeps it close(True) (Standby.iesireCeruta). Without it, the
+		# receiver reboot hanging at exit reached only the interface restart after the watchdog.
 		cod = getattr(Standby, "iesireCeruta", None)
 		if cod is not None:
 			return int(cod)
@@ -2262,16 +2341,16 @@ def _temaAcum():
 
 
 def textSemnIesire(pid, ceas, cod, tema, ecrane):
-	"""Textul semnului iesirii cerute: randuri cheie=valoare, citite de hds-watchdog.py (citeste_semn_iesire)."""
+	"""Text of the requested exit flag: key=value lines, read by hds-watchdog.py (citeste_semn_iesire)."""
 	return "pid=%d\nceruta=%.3f\ncod=%s\ntema=%s\necrane=%s\n" % (pid, ceas, "-" if cod is None else int(cod),
 		_curat(tema), _curat(" > ".join(ecrane or []), 240))
 
 
 def iesireInceputa(cale=None, ceas=None, pid=None, cod="implicit", tema=None):
-	"""Din mytest.py, imediat dupa runReactor(): bucla principala s-a oprit si incepe iesirea (salvarile, oprirea
-	modulelor, apoi oprirea Python). Semnul (pid, ceasul monoton, codul cerut, tema, ecranele) ii spune lui hds-watchdog.py
-	ca de acum procesul trebuie sa iasa; daca nu iese in IESIRE_CERUTA_S secunde, il opreste si scrie in hds-caderi.log.
-	Scris in RAM, atomic. Nu arunca."""
+	"""From mytest.py, immediately after runReactor(): main loop stopped and exit begins (saves, module shutdown, then
+	Python shutdown). The flag (pid, monotonic clock, requested code, theme, screens) tells hds-watchdog.py that from now on
+	the process must exit; if it does not exit in IESIRE_CERUTA_S seconds, it stops it and writes to hds-caderi.log. Written
+	to RAM, atomic. Do not throw."""
 	try:
 		cale = cale or CALE_IESIRE
 		if cod == "implicit":
@@ -2290,46 +2369,46 @@ def iesireInceputa(cale=None, ceas=None, pid=None, cod="implicit", tema=None):
 		_jurnal("semnul iesirii: %r" % (e,))
 
 
-# 0.7.7 (IES, asistenta 695315): firele straine care tin iesirea. Dupa "reached rl -1" (salvarile C++ facute: lista de
-# canale, EPG) Py_Finalize cheama threading._shutdown, care asteapta FARA termen toate firele non-daemon. Un plugin sau o
-# tema straina care tine un fir non-daemon fara sfarsit (un server web, o descarcare de postere) tinea procesul viu dupa
-# iesire, iar paza WDG il oprea abia dupa IESIRE_CERUTA_S (45 s) din hds-watchdog.py: o repornire a interfetei din meniu
-# dura ~1,5 minute. pazaFirelorLaIesire (din mytest.py, dupa iesireInceputa) inlocuieste numai pasul de la coada lui
-# threading._shutdown (threading._thread_shutdown, Python 3.13 si mai nou), dupa functiile threading._register_atexit:
-# firele non-daemon sunt asteptate cel mult ASTEPTARE_FIRE_S secunde (cat ruleaza opkg, pana termina, ca la paznic);
-# firele imaginii (numele incep cu PREFIXE_FIRE_IMAGINE: lucruri cu capat, de pilda editorul de canale care scrie lista)
-# sunt asteptate mai departe, pana cu MARJA_PAZA_S inaintea pazei, ca inainte de IES; cele ramase se scriu (nume, plugin, loc) in jurnalul paznicului si in hds-caderi.log (acelasi rand o singura data pana
-# la repornirea receptorului) si nu mai sunt asteptate. Py_Finalize le trateaza apoi ca pe firele daemon (raman oprite
-# cand cer lacatul Python), iar restul iesirii merge ca inainte: functiile atexit (si golirea jurnalului interfetei),
-# golirea stdout, codul iesirii pus de enigma2. Nimic salvat nu se pierde: salvarile s-au facut inainte, in mytest.py si
-# in C++. Paza join-ului executorului acopera si _python_exit din functiile de iesire,
-# care ruleaza inainte de _thread_shutdown, si (AVH0112A) copiile vechi ale lui concurrent.futures din pluginuri, al caror
-# _python_exit din atexit cheama join cu un termen urias. Celelalte blocaje din Py_Finalize raman la paza de 45 s.
-ASTEPTARE_FIRE_S = 5.0          # cat mai asteapta iesirea firele non-daemon dupa salvari
-PAZA_IESIRE_S = 45              # IESIRE_CERUTA_S din hds-watchdog.py, socotita de la iesireInceputa
-MARJA_PAZA_S = 5                # asteptarea se termina cu atatea secunde inaintea pazei
-PAS_FIRE_S = 0.25               # cat de des se uita la firele asteptate
-PREFIXE_FIRE_IMAGINE = ("Hds", "hds-")   # numele firelor imaginii (firele straine nu le folosesc)
+# 0.7.7 (IES, support 695315): foreign threads holding the exit. After "reached rl -1" (C++ saves done: channel list,
+# EPG) Py_Finalize calls threading._shutdown, which waits WITHOUT a timeout for all non-daemon threads. A plugin or foreign
+# theme holding a non-daemon thread indefinitely (a web server, a poster download) kept the process alive after exit, and
+# the WDG guard stopped it only after IESIRE_CERUTA_S (45 s) from hds-watchdog.py: an interface restart from the menu took
+# ~1,5 minutes. pazaFirelorLaIesire (from mytest.py, after iesireInceputa) replaces only the step at the tail of
+# threading._shutdown (threading._thread_shutdown, Python 3.13 and newer), after the threading._register_atexit functions:
+# non-daemon threads are waited for at most ASTEPTARE_FIRE_S seconds (as long as opkg runs, until it finishes, like
+# at the watchdog); image threads (names start with PREFIXE_FIRE_IMAGINE: things with an end, for example the channel
+# editor writing the list) are waited for further, until MARJA_PAZA_S before the guard, as before IES; the remaining ones are written (name, plugin, location) to the watchdog log and hds-caderi.log (the
+# same line only once until receiver reboot) and are no longer waited for. Py_Finalize then treats them like daemon threads
+# (they remain stopped when requesting the Python lock), and the rest of the exit proceeds as before: atexit functions
+# (and flushing the interface log), stdout flushing, exit code set by enigma2. Nothing saved is lost: saves were done
+# before, in mytest.py and in C++. The executor join guard also covers _python_exit from
+# exit functions, which run before _thread_shutdown, and (AVH0112A) old copies of concurrent.futures from plugins, whose
+# _python_exit from atexit calls join with a huge timeout. Other blocks in Py_Finalize remain at the 45 s guard.
+ASTEPTARE_FIRE_S = 5.0          # how much longer the exit waits for non-daemon threads after saves.
+PAZA_IESIRE_S = 45              # IESIRE_CERUTA_S from hds-watchdog.py, calculated from iesireInceputa
+MARJA_PAZA_S = 5                # waiting ends this many seconds before the guard.
+PAS_FIRE_S = 0.25               # how often it checks for expected threads
+PREFIXE_FIRE_IMAGINE = ("Hds", "hds-")   # names of image threads (foreign threads are not used)
 CALE_CADERI = "/home/root/logs/hds-caderi.log"
-CALE_FIRE_IESIRE = "/tmp/hds-fire-iesire.semn"   # firele ultimului rand din hds-caderi.log (RAM: pana la repornire)
+CALE_FIRE_IESIRE = "/tmp/hds-fire-iesire.semn"   # last line threads from hds-caderi.log (RAM: until reboot)
 MAX_RAND_FIRE = 600
-_pazaFire = [None]              # (ceasul monoton al instalarii, threading._thread_shutdown de dinainte)
+_pazaFire = [None]              # (installation's monotonous clock, threading._thread_shutdown from before)
 _pazaPoolLa = [None]
 
 
 def pazaAsteptariiPool():
-	"""Pastreaza functiile de iesire ale executorelor, dar margineste join-ul lor fara termen."""
+	"""Keep executor exit functions, but bound their join without timeout."""
 	vechi = threading.Thread.join
 	if getattr(vechi, "_hds_pool_iesire", False):
 		return
 
 	def join(fir, timeout=None):
-		# Numai firul care iese si numai hook-ul executorului. Join-urile salvarilor si toate firele de lucru au
-		# contractul obisnuit. AVH0112A (asistenta AS348, pachetele 12023, 12170, 14995: Vu+ Zero 4K si DM920, 0.8.0):
-		# copia veche a lui concurrent.futures din pluginul E2m3u2bouquet (modules/futures/thread.py, _python_exit din
-		# atexit) tinea iesirea peste 45 s cu pana la 50 de fire ocupate cu descarcari; copiile vechi cheama
-		# t.join(sys.maxint), adica un termen urias (pe ARM 32 de biti sys.maxsize = 2^31-1 s). Un termen care trece de
-		# bugetul iesirii se margineste ca join-ul fara termen; unul scurt ramane al apelantului.
+		# Only the exiting thread and only the executor hook. Save joins and all worker threads have the usual
+		# contract. AVH0112A (AS348 support, packages 12023, 12170, 14995: Vu+ Zero 4K and DM920, 0.8.0): the old
+		# concurrent.futures copy from the E2m3u2bouquet plugin (modules/futures/thread.py, _python_exit from atexit)
+		# held the exit for over 45 s with up to 50 threads occupied with downloads; old copies call
+		# t.join(sys.maxint), i.e., a huge timeout (on 32-bit ARM sys.maxsize = 2^31-1 s). A timeout exceeding the exit
+		# budget is bounded like the join without timeout; a short one remains the caller's.
 		if _pazaFire[0] is None or threading.get_ident() != threading.main_thread().ident:
 			return vechi(fir, timeout)
 		try:
@@ -2367,7 +2446,7 @@ def pazaAsteptariiPool():
 
 
 def fireleCareTinIesirea(fire=None, eu=None):
-	"""Firele pe care threading._shutdown le-ar astepta: non-daemon, vii, altele decat firul care iese si cel principal."""
+	"""Threads that threading._shutdown would wait for: non-daemon, alive, other than the exiting and main thread."""
 	if fire is None:
 		fire = threading.enumerate()
 	if eu is None:
@@ -2384,13 +2463,13 @@ def fireleCareTinIesirea(fire=None, eu=None):
 
 
 def alImaginii(fir):
-	"""True pentru un fir al imaginii (dupa nume, PREFIXE_FIRE_IMAGINE)."""
+	"""True for an image thread (by name, PREFIXE_FIRE_IMAGINE)."""
 	return str(getattr(fir, "name", "") or "").startswith(PREFIXE_FIRE_IMAGINE)
 
 
 def asteaptaFirele(fire, termen_s, ocupat=None, ceas=None, pas=PAS_FIRE_S):
-	"""Asteapta firele cel mult termen_s secunde; dupa termen, mai departe numai cat ocupat() e adevarat (opkg ruleaza:
-	o iesire acum l-ar opri la jumatate). -> firele inca vii."""
+	"""Wait for threads at most termen_s seconds; after the timeout, continue only as long as occupied() is true (opkg is running:
+	an exit now would stop it halfway). -> threads still alive."""
 	ceas = ceas or monotonic
 	sfarsit = ceas() + max(0.0, termen_s)
 	while True:
@@ -2413,7 +2492,7 @@ def asteaptaFirele(fire, termen_s, ocupat=None, ceas=None, pas=PAS_FIRE_S):
 
 
 def _opkgOcupat():
-	"""True cat ruleaza opkg (Components/HdsActualizari.instalare_in_curs)."""
+	"""True while opkg is running (Components/HdsActualizari.instalare_in_curs)."""
 	try:
 		from Components.HdsActualizari import instalare_in_curs
 		return bool(instalare_in_curs())
@@ -2422,8 +2501,8 @@ def _opkgOcupat():
 
 
 def descriereFir(fir, cadru=None, pluginDinCale=None):
-	"""Un fir ramas pe scurt: numele (fara numele modulelor de acces, ca in fisierul stivelor), pluginul extern din stiva
-	lui, unde sta acum si primul cadru din afara bibliotecii Python (al cui e codul)."""
+	"""A thread left briefly: the name (without access module names, as in the stack file), the external plugin in its stack,
+	where it is now, and the first frame outside the Python library (whose code it is)."""
 	text = _textFir(getattr(fir, "name", "?")) or "?"
 	if cadru is None:
 		return text
@@ -2433,13 +2512,13 @@ def descriereFir(fir, cadru=None, pluginDinCale=None):
 		plugin = None
 	if plugin:
 		text += " [%s]" % _textFir(plugin)
-	sus = "%s:%d %s" % (_scurt(cadru.f_code.co_filename), cadru.f_lineno, cadru.f_code.co_name)
+	sus = "%s:%d %s" % (_scurt(cadru.f_code.co_filename), cadru.f_lineno or 0, cadru.f_code.co_name)
 	text += " la %s" % sus
 	c, adancime = cadru, 200
 	while c is not None and adancime > 0:
 		scurt = _scurt(c.f_code.co_filename)
 		if not _bibliotecaPython(scurt):
-			loc = "%s:%d %s" % (scurt, c.f_lineno, c.f_code.co_name)
+			loc = "%s:%d %s" % (scurt, c.f_lineno or 0, c.f_code.co_name)
 			if loc != sus:
 				text += " din %s" % loc
 			break
@@ -2449,8 +2528,8 @@ def descriereFir(fir, cadru=None, pluginDinCale=None):
 
 
 def textFireRamase(fire, cadre=None, pluginDinCale=None):
-	"""(cheia, textul) pentru firele ramase: cheia = descrierile lor (aceleasi fire, acelasi rand), textul = randul din
-	jurnale, cel mult MAX_RAND_FIRE caractere."""
+	"""(key, text) for remaining threads: key = their descriptions (same threads, same line), text = the line from
+	logs, at most MAX_RAND_FIRE characters."""
 	if cadre is None:
 		try:
 			cadre = sys._current_frames()
@@ -2463,9 +2542,9 @@ def textFireRamase(fire, cadre=None, pluginDinCale=None):
 
 
 def scrieRandCaderi(text, cheie, cale=None, cale_semn=None):
-	"""Randul in hds-caderi.log ("AAAA-LL-ZZ HH:MM:SS text", ca hds-watchdog.py si enigma2.sh), cu fsync; acelasi rand
-	(aceeasi cheie) o singura data pana la repornirea receptorului, ca o repornire des a interfetei sa nu impinga caderile
-	adevarate afara din jurnal. -> True daca l-a scris. Nu arunca."""
+	"""Line in hds-caderi.log ("YYYY-MM-DD HH:MM:SS text", like hds-watchdog.py and enigma2.sh), with fsync;
+	same line (same key) only once until receiver reboot, so a frequent interface restart doesn't push real
+	crashes out of the log. -> True if written. Do not raise."""
 	cale = cale or os.environ.get("HDS_CADERI_JURNAL") or CALE_CADERI
 	cale_semn = cale_semn or CALE_FIRE_IESIRE
 	try:
@@ -2493,10 +2572,10 @@ def scrieRandCaderi(text, cheie, cale=None, cale_semn=None):
 
 
 def _asteaptaFireleLaIesire():
-	"""threading._thread_shutdown cat iese enigma2 (chemat de threading._shutdown din Py_Finalize): firele non-daemon
-	asteptate cu termen (ale imaginii pana aproape de paza); cele ramase scrise si lasate.
-	Hotararea nu depinde de scrierea in jurnale."""
-	# 0.7.8 (SSO): aici s-au terminat salvarile C++ (~eMain: lista de canale, ghidul); randul iesirii le masoara
+	"""threading._thread_shutdown as enigma2 exits (called by threading._shutdown from Py_Finalize): non-daemon threads
+	waited for with timeout (image ones until near watchdog); remaining ones written and left.
+	The decision does not depend on log writing."""
+	# 0.7.8 (SSO): here the C++ saves finished (~eMain: channel list, guide); the exit line measures them
 	_pasiIesire["fire"] = monotonic()
 	if _pazaFire[0] is None:
 		return None
@@ -2516,12 +2595,12 @@ def _asteaptaFireleLaIesire():
 	except Exception as e:
 		_jurnal("firele la iesire: %r" % (e,))
 		ramase = []
-	# Instalarea poate avea un copil nativ fara fir Python enumerabil. Iesirea nu-i taie scrierile.
+	# The installation may have a native child without an enumerable Python thread. Exit does not cut its writes.
 	while _opkgOcupat():
 		time.sleep(PAS_FIRE_S)
 	if not ramase:
-		# _thread.start_joinable_thread poate crea fire care nu apar in threading.enumerate().
-		# Dupa asteptarea cu termen nu revenim la _thread_shutdown, care le-ar astepta fara termen.
+		# _thread.start_joinable_thread can create threads that do not appear in threading.enumerate(). After
+		# the timeout wait, we do not return to _thread_shutdown, which would wait for them without timeout.
 		return None
 	try:
 		cheie, text = textFireRamase(ramase)
@@ -2537,8 +2616,8 @@ _asteaptaFireleLaIesire._hds_iesire = True
 
 
 def pazaFirelorLaIesire(modul=None, ceas=None):
-	"""Din mytest.py, dupa iesireInceputa: pune _asteaptaFireleLaIesire in locul lui threading._thread_shutdown, pentru
-	Py_Finalize. -> False cand Python-ul nu are acel pas (inainte de 3.13): iesirea asteapta firele ca inainte. Nu arunca."""
+	"""From mytest.py, after iesireInceputa: puts _waitThreadsAtExit in place of threading._thread_shutdown, for
+	Py_Finalize. -> False when Python does not have that step (before 3.13): exit waits for threads as before. Do not throw."""
 	modul = threading if modul is None else modul
 	try:
 		vechi = getattr(modul, "_thread_shutdown", None)
@@ -2559,48 +2638,48 @@ def pazaFirelorLaIesire(modul=None, ceas=None):
 
 
 
-# 0.7.8 (SSO, e-mailurile 6529 si 6531, Vu+ Solo SE): CAT TINE IESIREA INTERFETEI SI CE O TINE. Omul vede ecranul negru
-# (sau textul iesirii) cat iese interfata, dar jurnalele nu spuneau ce pas tine: randul "a iesit" din hds-watchdog.py se
-# scrie la verificarea paznicului (din 15 in 15 s), nu la iesire, de unde se citise 7-15 s in loc de 3-9 s. Acum fiecare
-# pas are ceasul lui (time.monotonic), iar la atexit (dupa salvarile C++ si dupa paza firelor IES) un rand merge in
-# jurnalul paznicului (deci in pachetul beta testerului) si in hds-interfata.log:
-#   iesirea interfetei pana la curatenia Python: 1.6 s (cod 3); pasii cei mai lenti: salvarile C++ (...) 1.0 s, ...
-# DUPA atexit mai urmeaza curatenia Python din Py_Finalize si iesirea din nucleu, pe care randul nu le vede: masurat pe
-# doua receptoare ARM de proba, 0.7.7, cea mai mare parte a iesirii (3,0-3,5 s din 4,5-5,2 s), aproape toata in
-# trecerile complete ale GC peste tot heap-ul. De aceea:
-# - la atexit se scriu in semnul iesirii (CALE_IESIRE) ora cererii si ora atexit (pe /proc/uptime), iar enigma2.sh scrie
-#   ora exacta a sfarsitului procesului (sfarsit= in /tmp/hds-enigma2.iesire); la pornirea urmatoare randul
-#   "iesirea de dinainte" spune durata adevarata, de la cerere pana dispare procesul, si cat a tinut partea de dupa atexit;
-# - CURATENIE_RAPIDA: la atexit, dupa ce totul e salvat (setarile, listele, ghidul, CEC, jurnalele), gc.freeze() muta
-#   toate obiectele in generatia permanenta, deci trecerile GC din Py_Finalize nu le mai parcurg. Raman ca inainte:
-#   functiile atexit inregistrate inainte (golirea jurnalelor, logging, weakref.finalize), golirea stdout, codul iesirii
-#   pus de enigma2, golirea modulelor inca folosite de altele (obiectele lor fara cicluri se distrug prin numarare).
-#   CE SE PIERDE (Python nu garanteaza oricum finalizatorii la iesire; proba test_sso_pasi_iesire_078): nu se mai distrug
-#   obiectele prinse in cicluri care sunt gunoi la iesire (si cele ramase de mai demult, si cele care devin gunoi la
-#   golirea modulelor) si nici cele tinute numai de dictionarul unui modul pe care nu-l mai foloseste nimeni
-#   (dictionarul e in ciclu cu functiile lui), de pilda globalele din mytest.py. Memoria si
-#   fisierele deschise le elibereaza nucleul. Urmari posibile: un fisier lasat deschis de un plugin nu-si goleste
-#   tamponul, iar un proces copil pornit de un plugin printr-un eConsoleAppContainer tinut asa nu mai e oprit la
-#   repornirea interfetei (la oprire si la repornirea receptorului il opreste sistemul; pe receptoarele de proba enigma2
-#   nu avea niciun copil cand era liniste). Obiectele C++ legate de Python se distrug mai rar dupa "reached rl -1", deci
-#   si caderile 139 de la iesire vazute pe receptorul de proba au mai putine prilejuri (DEDUS).
-# Pasii: de la cererea omului (Screens/Standby.py, TryQuitMainloop.close: iesireCerutaLa) pana la quitMainloop
-# (iesireQuitLa) = "textul si CEC" (textul pe ecran, mesajele CEC si HDMI la oprire); pana la intoarcerea din runReactor =
-# "bucla"; apoi fiecare pas din mytest.py (pasIesire dupa el: timpul de la marcajul de dinainte); de la ultimul pas Python
-# pana la paza firelor din Py_Finalize = "salvarile C++ (lista de canale, ghidul)" (~eMain: lamedb, epg.dat, nivelurile
-# C++); de acolo pana la atexit = "firele ramase" (paza firelor IES; fara ea, Python vechi, cele doua intr-un pas). O
-# iesire care nu vine din TryQuitMainloop (quitMainloop chemat de un plugin, SIGTERM) se masoara de la sfarsitul buclei.
-# Numai ceasuri si un rand scris: ce se salveaza si ordinea pasilor nu se schimba.
-PRAG_PAS_IESIRE_S = 0.2         # pasii mai scurti nu se numesc in rand (intra numai in total)
-CURATENIE_RAPIDA = True         # gc.freeze() la atexit, dupa salvari (vezi mai sus)
-CALE_IESIRE_SH = "/tmp/hds-enigma2.iesire"   # semnul scris de enigma2.sh dupa iesire (cod, uptime, parinte, sfarsit)
-PASI_IESIRE_IN_RAND = 6         # cati pasi lenti se numesc
-CEREREA_VECHE_S = 120           # o ora a cererii mai veche de atat nu e a acestei iesiri
+# 0.7.8 (SSO, e-mails 6529 and 6531, Vu+ Solo SE): HOW LONG THE INTERFACE EXIT TAKES AND WHAT HOLDS IT. The user sees
+# a black screen (or exit text) while the interface exits, but the logs didn't say which step holds: the "exited" line
+# from hds-watchdog.py is written at the watchdog check (from 15 to 15 s), not at exit, from where 7-15 s was read
+# instead of 3-9 s. Now each step has its own clock (time.monotonic), and at atexit (after C++ saves and after the
+# IES thread guard) a line goes to the watchdog log (so into the beta tester
+#   package) and hds-interfata.log: interface exit until Python cleanup: 1.6 s (code 3); slowest steps: C++ saves
+# (...) 1.0 s, ... AFTER atexit there is still Python cleanup from Py_Finalize and kernel exit, which the line does
+# not see: measured on two test ARM receivers, 0.7.7, most of the exit (3,0-3,5 s from 4,5-5,2 s), almost all
+# in full GC passes over the entire heap. Therefore:
+# - at atexit, the request time and atexit time (on /proc/uptime) are written to the exit flag (CALE_IESIRE), and enigma2.sh
+#   writes the exact process end time (end= in /tmp/hds-enigma2.iesire); at the next boot the "previous
+#   exit" line tells the true duration, from request until the process disappears, and how long the part after atexit took;
+# - CURATENIE_RAPIDA: at atexit, after everything is saved (settings, lists, guide, CEC, logs), gc.freeze() moves
+#   all objects to the permanent generation, so GC passes from Py_Finalize no longer traverse them. Remaining as
+#   before: atexit functions registered before (log flushing, logging, weakref.finalize), stdout flushing, exit code
+#   set by enigma2, flushing modules still used by others (their objects without cycles are destroyed by counting).
+#   WHAT IS LOST (Python does not guarantee finalizers at exit anyway; test test_sso_pasi_iesire_078): objects caught in
+#   cycles that are garbage at exit are no longer destroyed (both those left from before, and those that become
+#   garbage at module flushing) nor those held only by a module dictionary that no one uses anymore (the
+#   dictionary is in a cycle with its functions), for example globals from mytest.py. Memory
+#   and open files are released by the kernel. Possible consequences: a file left open by a plugin does not flush
+#   its buffer, and a child process started by a plugin through a eConsoleAppContainer held like that is no
+#   longer stopped at interface restart (at shutdown and receiver reboot the system stops it; on test receivers enigma2
+#   had no children when it was quiet). C++ objects linked to Python are destroyed less often after "reached rl -1",
+#   so the 139 crashes at exit seen on the test receiver have fewer opportunities (DEDUCED).
+# Steps: from user request (Screens/Standby.py, TryQuitMainloop.close: iesireCerutaLa) until quitMainloop
+# (iesireQuitLa) = "text and CEC" (text on screen, CEC and HDMI messages at shutdown); until return from runReactor =
+# "loop"; then each step from mytest.py (pasIesire after it: time from the previous mark); from the last Python step
+# until thread watch in Py_Finalize = "C++ saves (channel list, guide)" (~eMain: lamedb, epg.dat, C++ levels); from there
+# until atexit = "remaining threads" (EXIT thread watch; without it, old Python, the two in one step). An exit not
+# coming from TryQuitMainloop (quitMainloop called by a plugin, SIGTERM) is measured from the end of the loop. Only clocks
+# and one written line: what is saved and the order of steps does not change.
+PRAG_PAS_IESIRE_S = 0.2         # shorter steps are not named in the line (only included in total)
+CURATENIE_RAPIDA = True         # gc.freeze() at atexit, after saves (see above)
+CALE_IESIRE_SH = "/tmp/hds-enigma2.iesire"   # mark written by enigma2.sh after exit (code, uptime, parent, end)
+PASI_IESIRE_IN_RAND = 6         # how many slow steps are called
+CEREREA_VECHE_S = 120           # a request time older than that is not of this exit
 _pasiIesire = {"inceput": None, "ultim": None, "pasi": [], "cod": None, "fire": None, "inregistrat": False}
 
 
 def _oraStandby(nume):
-	"""Ora (monotonic) pusa de Screens/Standby.py la cererea iesirii (iesireCerutaLa, iesireQuitLa), sau None."""
+	"""Time (monotonic) set by Screens/Standby.py at exit request (iesireCerutaLa, iesireQuitLa), or None."""
 	try:
 		from Screens import Standby
 		v = getattr(Standby, nume, None)
@@ -2610,8 +2689,8 @@ def _oraStandby(nume):
 
 
 def incepePasiiIesirii(cod="implicit", ceas=None, cerere="implicit", quit_la="implicit", inregistreaza=True):
-	"""Din mytest.py, imediat dupa iesireInceputa (bucla s-a oprit): primii pasi din orele lui Standby.py si randul de la
-	sfarsit (atexit). Nu arunca: iesirea nu depinde de el."""
+	"""From mytest.py, immediately after iesireInceputa (loop stopped): first steps from Standby.py times and the line at the
+	end (atexit). Do not throw: exit does not depend on it."""
 	try:
 		if cod == "implicit":
 			cod = _codIesireCeruta()
@@ -2637,7 +2716,7 @@ def incepePasiiIesirii(cod="implicit", ceas=None, cerere="implicit", quit_la="im
 
 
 def pasIesire(nume, ceas=None):
-	"""Din mytest.py, dupa fiecare pas al iesirii: timpul de la marcajul de dinainte, pe numele pasului. Nu arunca."""
+	"""From mytest.py, after each exit step: time from previous mark, by step name. Do not raise."""
 	try:
 		if _pasiIesire["ultim"] is None:
 			return
@@ -2649,7 +2728,7 @@ def pasIesire(nume, ceas=None):
 
 
 def randIesire(total, pasi, cod=None, prag=PRAG_PAS_IESIRE_S, cati=PASI_IESIRE_IN_RAND):
-	"""Textul randului iesirii: totalul pana la atexit, codul si pasii cei mai lungi peste prag (cel mai lung intai)."""
+	"""Exit line text: total until atexit, code, and longest steps over threshold (longest first)."""
 	lungi = sorted([(s, n) for n, s in pasi if s >= prag], key=lambda x: -x[0])[:cati]
 	text = "iesirea interfetei pana la curatenia Python: %.1f s" % max(0.0, total)
 	if cod is not None:
@@ -2660,7 +2739,7 @@ def randIesire(total, pasi, cod=None, prag=PRAG_PAS_IESIRE_S, cati=PASI_IESIRE_I
 
 
 def pasiiIesirii(ceas=None):
-	"""(totalul, pasii) de pana acum, cu pasii C++ si firele socotiti din ora pazei firelor; None inainte de inceput."""
+	"""(total, steps) so far, with C++ steps and threads counted from the thread watch time; None before start."""
 	if _pasiIesire["inceput"] is None or _pasiIesire["ultim"] is None:
 		return None
 	acum = monotonic() if ceas is None else ceas
@@ -2675,7 +2754,7 @@ def pasiiIesirii(ceas=None):
 
 
 def _uptime():
-	"""/proc/uptime ca float (acelasi ceas cu enigma2.sh), sau None."""
+	"""/proc/uptime as float (same clock as enigma2.sh), or None."""
 	try:
 		with open("/proc/uptime") as f:
 			return float(f.read().split()[0])
@@ -2684,7 +2763,7 @@ def _uptime():
 
 
 def _citesteSemn(cale):
-	"""Randurile cheie=valoare ale unui semn mic din RAM, ca dict (gol daca lipseste)."""
+	"""Key=value lines of a small mark in RAM, as dict (empty if missing)."""
 	d = {}
 	try:
 		with open(cale, encoding="utf-8", errors="replace") as f:
@@ -2699,8 +2778,8 @@ def _citesteSemn(cale):
 
 
 def scrieOreleIesirii(inceput, ceas=None, cale=None, up=None, parinte=None):
-	"""La atexit: ora cererii si ora atexit (pe /proc/uptime) adaugate la semnul iesirii, atomic, pentru randul de la
-	pornirea urmatoare. Cheile noi (cerere_up, atexit_up, parinte) nu schimba ce citesc hds-watchdog.py si enigma2.sh."""
+	"""At atexit: request time and atexit time (on /proc/uptime) added to the exit flag, atomic, for the line at
+	the next boot. New keys (cerere_up, atexit_up, parent) do not change what hds-watchdog.py and enigma2.sh read."""
 	cale = cale or CALE_IESIRE
 	acum = monotonic() if ceas is None else ceas
 	up = _uptime() if up is None else up
@@ -2725,7 +2804,7 @@ def scrieOreleIesirii(inceput, ceas=None, cale=None, up=None, parinte=None):
 
 
 def curatenieRapida(modul_gc=None):
-	"""La atexit, dupa salvari: gc.freeze() (vezi CURATENIE_RAPIDA). -> True daca s-a facut."""
+	"""At atexit, after saves: gc.freeze() (see CURATENIE_RAPIDA). -> True if done."""
 	if not CURATENIE_RAPIDA:
 		return False
 	try:
@@ -2742,8 +2821,8 @@ def curatenieRapida(modul_gc=None):
 
 
 def laSfarsitulIesirii(ceas=None, scrie=None, modul_gc=None):
-	"""atexit (ruleaza primul dintre functiile atexit, fiind inregistrat la urma): randul iesirii pana la curatenia
-	Python, orele in semnul iesirii, apoi curatenia rapida. O singura data. -> textul sau None. Nu arunca."""
+	"""atexit (runs first among atexit functions, being registered last): exit line until Python
+	cleanup, times in exit mark, then fast cleanup. Only once. -> text or None. Do not raise."""
 	try:
 		rez = pasiiIesirii(ceas)
 		if rez is None:
@@ -2764,8 +2843,8 @@ def laSfarsitulIesirii(ceas=None, scrie=None, modul_gc=None):
 
 
 def randIesireDeDinainte(semn=None, semn_sh=None):
-	"""La pornire (porneste, inainte sa stearga semnul): durata adevarata a iesirii procesului de dinainte, din orele
-	scrise la atexit si din sfarsitul scris de enigma2.sh (acelasi parinte). -> textul sau None."""
+	"""At boot (starts, before deleting the mark): true duration of the previous process's exit, from times
+	written at atexit and end written by enigma2.sh (same parent). -> text or None."""
 	d = _citesteSemn(CALE_IESIRE) if semn is None else semn
 	sh = _citesteSemn(os.environ.get("HDS_IESIRE", CALE_IESIRE_SH)) if semn_sh is None else semn_sh
 	try:
@@ -2785,8 +2864,8 @@ _unic = [None]
 
 
 def _salveazaSetarile():
-	"""Punctul 8, cu configfile din enigma2. Fara Components.config sau fara functia (probele altor module pe PC):
-	nimic, fara rand in jurnal."""
+	"""Point 8, with configfile from enigma2. Without Components.config or without the function (other modules' tests on
+	PC): nothing, no line in log."""
 	try:
 		from Components.config import configfile
 	except ImportError:
@@ -2803,34 +2882,34 @@ def bataie():
 
 
 def porneste():
-	"""Din mytest.py, dupa pornirea sesiunii: setarile si bataia."""
+	"""From mytest.py, after session start: settings and heartbeat."""
 	global _pornireDurata
 	_pornireDurata = _secundeDeLaPornire() or 0.0
-	# 0.7.8 (SSO): inainte, cat a tinut de fapt iesirea procesului de dinainte (randul "iesirea de dinainte")
+	# 0.7.8 (SSO): before, how long the previous process's exit actually took ("previous exit" line)
 	try:
 		rand = randIesireDeDinainte()
 		if rand:
 			jurnalPaznic(rand)
 	except Exception as e:
 		_jurnal("iesirea de dinainte: %r" % (e,))
-	# 0.7.6 (WDG): semnul iesirii ramas de la procesul de dinainte nu mai conteaza (hds-watchdog.py cere si pid-ul lui)
+	# 0.7.6 (WDG): exit mark left from the previous process no longer matters (hds-watchdog.py also asks for its pid)
 	try:
 		os.remove(CALE_IESIRE)
 	except OSError:
 		pass
 	initConfig()
-	# punctul 9c: dupa o repornire facuta din cauza unui plugin care tinea interfata, mesajul (o data) si coada rapoartelor
+	# point 9c: after a restart caused by a plugin that held the interface, the message (once) and report queue
 	pluginTinutDeDinainte()
 	bataie().porneste()
 	_jurnal("bataia pornita (%s, la %d s)" % (bataie().cale, BATAIE_S))
-	# punctul 10: cat a tinut pornirea si pasii ei lenti (pluginurile), un rand in jurnalul paznicului
+	# point 10: how long the boot and its slow steps (plugins) took, a line in the watchdog log
 	try:
 		rand = randPornire(_secundeDeLaPornire())
 		if rand:
 			jurnalPaznic(rand)
 	except Exception as e:
 		_jurnal("randul pornirii: %r" % (e,))
-	# setarea repornirii de noapte si, dupa o repornire de noapte, intrarea in standby
+	# nightly restart setting and, after a nightly restart, entering standby
 	try:
 		from Components import HdsMemorieDriver
 		HdsMemorieDriver.porneste()
@@ -2839,13 +2918,13 @@ def porneste():
 
 
 def opreste():
-	"""Din mytest.py, la iesirea din enigma2: bataia se opreste si fisierul ei se sterge (procesul urmator scrie altul)."""
+	"""From mytest.py, at enigma2 exit: heartbeat stops and its file is deleted (next process writes another)."""
 	if _unic[0] is not None:
 		_unic[0].opreste()
 
 
 def ocupat(cheie, motiv, durata_s):
-	"""Pentru scanare, citirea pistelor si alte lucruri lungi: nu arunca niciodata."""
+	"""For scanning, track reading, and other long things: never raise."""
 	try:
 		bataie().incepe(cheie, motiv, durata_s)
 	except Exception as e:
@@ -2859,7 +2938,7 @@ def liber(cheie):
 		_jurnal("liber(%s): %r" % (cheie, e))
 
 
-# ---------------------------------------------------------------- starea, pentru ecran si web
+# ---------------------------------------------------------------- state, for screen and web
 
 def citesteCheiValori(cale, maxim=4096):
 	try:
@@ -2906,7 +2985,7 @@ def textMotive(motive):
 
 
 def stare(cale_stare=None, acum=None, pid_paznic_viu=None):
-	"""Starea pentru ecran si web: dictionar simplu, cu textul gata de aratat. Nu arunca."""
+	"""Status for screen and web: simple dictionary, with text ready to show. Do not raise."""
 	cale_stare = cale_stare or CALE_STARE
 	acum = monotonic() if acum is None else acum
 	viu = pid_paznic_viu or _procesExista
@@ -2932,12 +3011,12 @@ def stare(cale_stare=None, acum=None, pid_paznic_viu=None):
 		"memorie_driver": {},
 		"plugin_tinut": "",
 	}
-	# punctul 9c: ultima blocare de la un plugin extern (marcajul din RAM), ca rand de informatie
+	# point 9c: last freeze from an external plugin (mark in RAM), as info line
 	try:
 		rez["plugin_tinut"] = textPluginTinut(citesteCheiValori(CALE_PLUGIN_TINUT))
 	except Exception:
 		pass
-	# memoria decodorului (vmalloc) se masoara aici, pe receptor: nu depinde de paznic; numai informatie
+	# decoder memory (vmalloc) is measured here, on the receiver: does not depend on watchdog; info only
 	try:
 		from Components import HdsMemorieDriver
 		rez["memorie_driver"] = HdsMemorieDriver.stare()
@@ -2976,7 +3055,7 @@ def stare(cale_stare=None, acum=None, pid_paznic_viu=None):
 		rez["ocupat_ramas_s"] = _intreg(d.get("ocupat_ramas"))
 	rez["memorie_es"] = d.get("memorie_es", "")
 	rez["memorie_es_cheie"] = d.get("memorie_es_cheie", "")
-	# numai de la un paznic viu: o stare veche (paznicul oprit) nu mai spune nimic despre receptorul de acum
+	# only from a live watchdog: an old status (watchdog stopped) says nothing about the current receiver
 	if rez["ruleaza"] and rez["memorie_es"] == MEMORIE_ES_LIPSA:
 		rez["avertisment"] = textMemorieEs()
 	rez["text"] = textStare(rez)
@@ -2984,9 +3063,9 @@ def stare(cale_stare=None, acum=None, pid_paznic_viu=None):
 
 
 def stareServicii(cale_stare=None, acum=None, pid_paznic_viu=None):
-	"""Serviciile de sistem (D-Bus, avahi, numele hdsatelit.local), din starea paznicului (nivelul 6 din
-	hds-watchdog.py): {'ruleaza', 'servicii' (ok, repornit, esec sau ''), 'detaliu', 'ora' (ultima pornire facuta de
-	paznic, ora de perete, 0 = niciuna), 'reporniri', 'text'}. Nu arunca."""
+	"""System services (D-Bus, avahi, hdsatelit.local name), from watchdog status (level 6 in
+	hds-watchdog.py): {'running', 'services' (ok, restarted, failure or ''), 'detail', 'time' (last boot done by
+	watchdog, wall clock, 0 = none), 'restarts', 'text'}. Do not raise."""
 	rez = {"ruleaza": False, "servicii": "", "detaliu": "", "ora": 0, "reporniri": 0, "text": ""}
 	try:
 		d = citesteCheiValori(cale_stare or CALE_STARE) or {}
@@ -3008,7 +3087,7 @@ def stareServicii(cale_stare=None, acum=None, pid_paznic_viu=None):
 
 
 def textServicii(s):
-	"""Un rand pentru "Informatii jurnale" si pagina web: serviciile de sistem pe intelesul omului."""
+	"""A line for "Log Information" and web page: system services in human-readable terms."""
 	if not s.get("ruleaza") or not s.get("servicii"):
 		return _("Paznicul nu a verificat încă serviciile de sistem (o face la 3 minute după pornire).")
 	if s.get("servicii") == "esec":
@@ -3022,8 +3101,8 @@ def textServicii(s):
 
 
 def stareEs(cale_stare=None, acum=None, pid_paznic_viu=None):
-	"""Numai memoria pozelor si a filmelor, din starea paznicului (pentru repornirea in standby): {'ruleaza',
-	'memorie_es', 'memorie_es_cheie'}; ruleaza = paznicul viu, cu stare noua. Nu arunca."""
+	"""Only image and movie memory, from watchdog state (for standby restart): {'running', 'memorie_es',
+	'memorie_es_cheie'}; running = watchdog alive, with new state. Do not throw."""
 	rez = {"ruleaza": False, "memorie_es": "", "memorie_es_cheie": ""}
 	try:
 		d = citesteCheiValori(cale_stare or CALE_STARE)
@@ -3064,7 +3143,7 @@ def textStare(s):
 
 
 def ultimeleRanduriJurnal(cale=None, randuri=8, maxim=16384):
-	"""Ultimele randuri din jurnalul paznicului (texte tehnice, fara diacritice), pentru ecran si web."""
+	"""Last lines from the watchdog log (technical texts, no diacritics), for screen and web."""
 	cale = cale or CALE_JURNAL
 	try:
 		with open(cale, "rb") as f:
@@ -3079,12 +3158,12 @@ def ultimeleRanduriJurnal(cale=None, randuri=8, maxim=16384):
 	return [r for r in text.splitlines() if r.strip()][-randuri:]
 
 
-# ---------------------------------------------------------------- schimbarea setarilor (ecran si web)
+# ---------------------------------------------------------------- settings change (screen and web)
 
 def seteaza(interfata=None, asteptare=None, noapte=None, fortat=None):
-	"""Schimba si salveaza setarile (pe disc, ca paznicul sa le vada la urmatoarea verificare). Intoarce (reusit, mesaj).
-	noapte = repornirea de noapte cand memoria decodorului e farmitata (Components/HdsMemorieDriver.py); fortat = repornirea
-	fortata cand oprirea receptorului se agata (hds-oprire-paza, citita din settings la oprire)."""
+	"""Change and save settings (to disk, so the watchdog sees them at the next check). Returns (success, message).
+	night = nightly restart when decoder memory is fragmented (Components/HdsMemorieDriver.py); forced = forced restart
+	when receiver shutdown hangs (hds-oprire-paza, read from settings at shutdown)."""
 	from Components.config import config, configfile
 	initConfig()
 	if fortat is not None:
@@ -3111,43 +3190,53 @@ def seteaza(interfata=None, asteptare=None, noapte=None, fortat=None):
 	return True, _("Salvat. Paznicul folosește setarea de la următoarea verificare (cel mult 15 secunde).")
 
 
-# ---------------------------------------------------------------- punctul 11: stivele tuturor firelor, la cererea paznicului
+# ---------------------------------------------------------------- point 11: stacks of all threads, at watchdog request
 
-CALE_CERERE_STIVE = "/tmp/hds-stive-%d.cerere"   # teava (FIFO) pe care hds-watchdog.py cere stivele; %d = pid-ul enigma2
+CALE_CERERE_STIVE = "/tmp/hds-stive-%d.cerere"   # pipe (FIFO) on which hds-watchdog.py requests stacks; %d = enigma2 pid
 PREFIX_CERERE_STIVE = "hds-stive-"
-MAX_CADRE_STIVA = 100                             # cat scrie faulthandler pentru un fir
-SFARSIT_STIVE = "# sfarsit cererea "              # ultimul rand al raspunsului, cu semnul cererii (paznicul il cauta)
+MAX_CADRE_STIVA = 100                             # how much faulthandler writes for a thread
+SFARSIT_STIVE = "# sfarsit cererea "              # last line of the response, with request mark (watchdog looks for it)
 
 
 def _textFir(nume):
-	"""Numele firului pentru randul cu # (ramane in fisierul de pe receptor): litere, cifre si semnele obisnuite; al unui
-	modul de acces e numai "(modul-acces)"."""
+	"""Thread name for the line with # (remains in the file on the receiver): letters, digits, and usual signs; an access
+	module's is only "(access-module)"."""
 	nume = "".join(c for c in str(nume)[:40] if c.isalnum() or c in " _.-()[]")
 	return "(modul-acces)" if "cam" in nume.lower() else nume
 
 
 def _numeFire():
-	"""{ident: numele firului}, fara lacatul din threading (firul principal poate sta oriunde cand se cer stivele)."""
+	"""Snapshot names and native IDs without importing or taking the threading lock."""
 	try:
-		return dict((t.ident, t.name) for t in list(threading._active.values()))
+		fire = {t.ident: (getattr(t, "native_id", None), t.name) for t in list(threading._active.values())}
+		completeaza = getattr(sys.modules.get("Tools.HdsFirFundal"), "fireActive", None)
+		if completeaza:
+			fire = completeaza(fire)
+		return fire
 	except Exception:
 		return {}
 
 
 def textStive(cadre, nume=None, principal=None, eu=None, cerere=""):
-	"""Stivele firelor (cadre: {ident: cadrul de sus}, ca sys._current_frames()) in forma faulthandler, pe care o citesc
-	raportul pornirii (tools/hds-raport.sh, rp_stive), pachetul beta testerului (HdsBetaTester.stiveCurate) si raportul de
-	procesor: antetul "Thread 0x... (most recent call first):" (firul principal "Current thread", ca in stivele paznicului
-	de pana acum), apoi '  File "cale", line N in functie', cadrul de sus primul, cel mult MAX_CADRE_STIVA, si un rand gol.
-	Firul care scrie nu apare. Numele firelor stau pe randuri cu #, pe care cititorii de mai sus le lasa deoparte. Ultimul
-	rand: SFARSIT_STIVE si semnul cererii. Numai lucruri deja incarcate: nimic importat, niciun lacat de luat."""
+	"""Thread stacks (frames: {ident: top frame}, like sys._current_frames()) in faulthandler format, which the
+	boot report (tools/hds-raport.sh, rp_stive), beta tester package (HdsBetaTester.stiveCurate) and CPU report read:
+	header "Thread 0x... (most recent call first):" (main thread "Current thread", like watchdog stacks until now),
+	then ' File "path", line N in function', top frame first, at most MAX_CADRE_STIVA, and an empty line. The thread
+	that writes does not appear. Thread names are on lines with #, which the readers above leave aside. Last line:
+	SFARSIT_STIVE and request flag. Only things already loaded: nothing imported, no lock to take."""
 	nume = nume or {}
 	r = ["# stivele tuturor firelor Python ale enigma2, citite din Python la cererea paznicului"]
 	for ident in sorted(cadre, key=lambda i: (i != principal, i)):
 		if ident == eu:
 			continue
 		adresa = ident & 0xFFFFFFFFFFFFFFFF
-		r.append("# fir: %s" % _textFir(nume.get(ident, "?")))
+		fir = nume.get(ident, "?")
+		tid, nume_fir = fir if isinstance(fir, tuple) else (None, fir)
+		eticheta = _textFir(nume_fir)
+		if tid:
+			sufix = " (tid %d)" % tid
+			eticheta = eticheta[:40 - len(sufix)] + sufix
+		r.append("# fir: %s" % eticheta)
 		r.append("%s 0x%0*x (most recent call first):" % ("Current thread" if ident == principal else "Thread",
 			8 if adresa < (1 << 32) else 16, adresa))
 		c, n = cadre[ident], 0
@@ -3165,18 +3254,18 @@ def textStive(cadre, nume=None, principal=None, eu=None, cerere=""):
 
 
 def _semnCerere(date):
-	"""semnul cererii din ce a scris paznicul (ultimul cuvant, numai litere si cifre)"""
+	"""request mark from what the watchdog wrote (last word, letters and digits only)"""
 	cuvinte = date.decode("ascii", "replace").split()
 	return "".join(c for c in cuvinte[-1] if c.isalnum())[:32] if cuvinte else ""
 
 
 class StiveLaCerere(object):
-	"""Punctul 11 (0.7.7). Un fir al imaginii asteapta cererile paznicului (hds-watchdog.py, cere_stivele) pe teava
-	CALE_CERERE_STIVE si scrie stivele tuturor firelor Python la coada fisierului de stive, acelasi pe care il primeste
-	faulthandler in mytest.py, in aceeasi forma. Citite din Python (sys._current_frames, cu lacatul Python luat), stivele
-	celorlalte fire nu se schimba sub citire; citite din manerul de semnal (faulthandler cu toate firele), cat alt fir ruleaza
-	cod Python, au oprit enigma2 (SIGSEGV in libpython, 1 din ~318 pe receptorul de proba). Cand lacatul Python e tinut (interfata chiar
-	sta), firul nu poate raspunde, iar paznicul trece la faulthandler: atunci niciun alt fir nu ruleaza cod Python."""
+	"""Point 11 (0.7.7). An image thread waits for watchdog requests (hds-watchdog.py, cere_stivele) on pipe CALE_CERERE_STIVE
+	and writes the stacks of all Python threads to the end of the stack file, the same one that faulthandler receives in
+	mytest.py, in the same format. Read from Python (sys._current_frames, with Python lock taken), the stacks of other threads
+	do not change under reading; read from signal handler (faulthandler with all threads), while another thread runs Python code,
+	they stopped enigma2 (SIGSEGV in libpython, 1 from ~318 on test receiver). When the Python lock is held (interface is actually stuck),
+	the thread cannot respond, and the watchdog moves to faulthandler: then no other thread runs Python code."""
 
 	def __init__(self, fd, cale=None, pid=None):
 		self.fd = fd
@@ -3186,7 +3275,7 @@ class StiveLaCerere(object):
 		self.fir = None
 
 	def deschide(self):
-		"""Teava acestui proces, noua; tevile ramase de la procese care nu mai exista se sterg."""
+		"""This process's pipe, new; pipes left from processes that no longer exist are deleted."""
 		dosar = os.path.dirname(self.cale) or "."
 		try:
 			for n in os.listdir(dosar):
@@ -3208,11 +3297,11 @@ class StiveLaCerere(object):
 		except OSError:
 			pass
 		os.mkfifo(self.cale, 0o600)
-		# O_RDWR: deschiderea nu asteapta un scriitor, iar citirea asteapta (nu intoarce sfarsitul) dupa ce paznicul inchide
+		# O_RDWR: opening does not wait for a writer, and reading waits (does not return EOF) after the watchdog closes
 		self.citire = os.open(self.cale, os.O_RDWR)
 
 	def raspunde(self, cerere=""):
-		"""Stivele o data, intr-o singura scriere la coada fisierului. Nu arunca."""
+		"""Stacks once, in a single write to the end of the file. Do not raise."""
 		try:
 			text = textStive(sys._current_frames(), _numeFire(), threading.main_thread().ident, threading.get_ident(),
 				cerere)
@@ -3246,8 +3335,8 @@ _stiveLaCerere = [None]
 
 
 def pornesteStiveLaCerere(fisier):
-	"""Din capul mytest.py, cu fisierul de stive deschis la coada (acelasi ca al faulthandler). -> StiveLaCerere sau None.
-	Nu arunca."""
+	"""From mytest.py head, with stack file opened at the end (same as faulthandler). -> StiveLaCerere or None. Do
+	not throw."""
 	if _stiveLaCerere[0] is None:
 		try:
 			s = StiveLaCerere(fisier if isinstance(fisier, int) else fisier.fileno())

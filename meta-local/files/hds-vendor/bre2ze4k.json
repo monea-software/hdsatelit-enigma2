@@ -1,0 +1,254 @@
+{
+ "format": 1,
+ "ready": true,
+ "model": "bre2ze4k",
+ "generated_by": "pregateste-vendor-surse.py + fa-catalog-vendor.py Model; referinta din surse, radacina imaginii nu e citita; fara imagine construita",
+ "bootstrap": {
+  "rootfs_read": false,
+  "manifest_read": false,
+  "pkgdata_read": false,
+  "coverage_required": "fa-catalog-vendor.py --acoperire pe prima constructie reala"
+ },
+ "layers": {
+  "meta-oe-alliance": "87fb81188",
+  "openembedded-core": "ae5caface"
+ },
+ "excluded": [],
+ "sources": [
+  {
+   "package": "gfutures-dvb-modules-bre2ze4k",
+   "kind": "dl",
+   "name": "bre2ze4k-drivers-4.10.12-20250429.zip",
+   "sha256": "001026054a16a976d6e52c5aa187a6f39f5b6ddaa5f5ca1bb57f0e41e76af710",
+   "recipe": "meta-oe-alliance/meta-brands/meta-gfutures/recipes-drivers/gfutures-dvb-modules-bre2ze4k.bb"
+  },
+  {
+   "package": "hd-v3ddriver-hd51",
+   "kind": "dl",
+   "name": "hd51-v3ddriver-20250217.zip",
+   "sha256": "fc06f47c9791c3aea0d696e1c04e2a2af950beca493bcfa563968b94d23d1a19",
+   "recipe": "meta-oe-alliance/meta-brands/meta-gfutures/recipes-graphics/libgles/hd-v3ddriver-hd51.bb"
+  },
+  {
+   "package": "firmware-mn8847x",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb"
+  }
+ ],
+ "packages": {
+  "firmware-mn8847x": {
+   "source_sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "source": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb",
+   "version": "1.0-r0.hds1",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb",
+     "sha256": "736fa9c2ac8313a12d550ad607697c78a6d70110757d5575052f46d7f514a1dd"
+    },
+    {
+     "path": "meta-local-hds-bre2ze4k/recipes-local/firmware-mn8847x/firmware-mn8847x.bbappend",
+     "sha256": "f30c7fdad8d931f09f01ba9b0c6473306f4e2b70e947bc4772c2d57645600927"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "gfutures-dvb-modules-bre2ze4k": {
+   "source_sha256": "001026054a16a976d6e52c5aa187a6f39f5b6ddaa5f5ca1bb57f0e41e76af710",
+   "source": "bre2ze4k-drivers-4.10.12-20250429.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-gfutures/recipes-drivers/gfutures-dvb-modules-bre2ze4k.bb",
+   "version": "4.10.12+20250429-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-gfutures/recipes-drivers/gfutures-dvb-modules-bre2ze4k.bb",
+     "sha256": "181a6127c29389d83d0851c3d961248ca68fdc5d46bd1a9e62eef13ba98ddaa6"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "hd-v3ddriver-hd51": {
+   "source_sha256": "fc06f47c9791c3aea0d696e1c04e2a2af950beca493bcfa563968b94d23d1a19",
+   "source": "hd51-v3ddriver-20250217.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-gfutures/recipes-graphics/libgles/hd-v3ddriver-hd51.bb",
+   "version": "20250217-r2",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-gfutures/recipes-graphics/libgles/hd-v3ddriver-hd51.bb",
+     "sha256": "768d6669c48dcae9754e8bfedf1781105a37e5297568da98f900d85533c5cf12"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  }
+ },
+ "files": [
+  {
+   "path": "/lib/firmware/dvb-demod-mn88472-02.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:dvb-demod-mn88472-02.fw",
+   "algorithm": "sha256",
+   "hash": "7c5f7cd2675d0c69cae61bc4f0a442d9a0f7907fdc16fbd4c2ca34ab6c8cb94e"
+  },
+  {
+   "path": "/lib/firmware/dvb-demod-mn88473-01.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  },
+  {
+   "path": "/lib/firmware/mn88472.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88472.fw",
+   "algorithm": "sha256",
+   "hash": "42845f794903eed6a4fd2c5628655dd258cac1c99cc9ba83af5f0adb575d9e19"
+  },
+  {
+   "path": "/lib/firmware/mn88473.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  },
+  {
+   "path": "/etc/modules-load.d/_bre2ze4k.conf",
+   "package": "gfutures-dvb-modules-bre2ze4k",
+   "source": "do_install from gfutures-dvb-modules.inc: echo ${MACHINE_DRIVER}_1.._4 >> _${MACHINE_DRIVER}.conf",
+   "algorithm": "sha256",
+   "hash": "dc7d64be96b8f5f56edc5addb0aa7a7b83a3b996fa13c6551a84b9b8e718e3ad"
+  },
+  {
+   "path": "/lib/modules/4.10.12/extra/bre2ze4k_1.ko",
+   "package": "gfutures-dvb-modules-bre2ze4k",
+   "source": "bre2ze4k-drivers-4.10.12-20250429.zip:bre2ze4k_1.ko",
+   "algorithm": "sha256",
+   "hash": "11c3cf2444620508cd15fe7ebeb742dac924e0714da3aa240da18da43d1c1ff1"
+  },
+  {
+   "path": "/lib/modules/4.10.12/extra/bre2ze4k_2.ko",
+   "package": "gfutures-dvb-modules-bre2ze4k",
+   "source": "bre2ze4k-drivers-4.10.12-20250429.zip:bre2ze4k_2.ko",
+   "algorithm": "sha256",
+   "hash": "ba94adb186de698072ca37be732f5cadd802e5acd19d72e4e8589aee09823342"
+  },
+  {
+   "path": "/lib/modules/4.10.12/extra/bre2ze4k_3.ko",
+   "package": "gfutures-dvb-modules-bre2ze4k",
+   "source": "bre2ze4k-drivers-4.10.12-20250429.zip:bre2ze4k_3.ko",
+   "algorithm": "sha256",
+   "hash": "2e05c853c01c520be788a730a8c660ce260e1f2a6e3300f562ad1a34fa4b1a22"
+  },
+  {
+   "path": "/lib/modules/4.10.12/extra/bre2ze4k_4.ko",
+   "package": "gfutures-dvb-modules-bre2ze4k",
+   "source": "bre2ze4k-drivers-4.10.12-20250429.zip:bre2ze4k_4.ko",
+   "algorithm": "sha256",
+   "hash": "003b9b956c4a0bf62728c3102ed254c07490b925f4df27aa15f9359104cacea3"
+  },
+  {
+   "path": "/usr/lib/libEGL.so",
+   "package": "hd-v3ddriver-hd51",
+   "source": "meta-oe-alliance/meta-brands/meta-gfutures/recipes-graphics/libgles/hd-v3ddriver-hd51.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libEGL.so.1"
+  },
+  {
+   "path": "/usr/lib/libEGL.so.1",
+   "package": "hd-v3ddriver-hd51",
+   "source": "meta-oe-alliance/meta-brands/meta-gfutures/recipes-graphics/libgles/hd-v3ddriver-hd51.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libEGL.so.1.4"
+  },
+  {
+   "path": "/usr/lib/libEGL.so.1.4",
+   "package": "hd-v3ddriver-hd51",
+   "source": "meta-oe-alliance/meta-brands/meta-gfutures/recipes-graphics/libgles/hd-v3ddriver-hd51.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so",
+   "package": "hd-v3ddriver-hd51",
+   "source": "meta-oe-alliance/meta-brands/meta-gfutures/recipes-graphics/libgles/hd-v3ddriver-hd51.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv1_CM.so.1"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so.1",
+   "package": "hd-v3ddriver-hd51",
+   "source": "meta-oe-alliance/meta-brands/meta-gfutures/recipes-graphics/libgles/hd-v3ddriver-hd51.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv1_CM.so.1.1"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so.1.1",
+   "package": "hd-v3ddriver-hd51",
+   "source": "meta-oe-alliance/meta-brands/meta-gfutures/recipes-graphics/libgles/hd-v3ddriver-hd51.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so",
+   "package": "hd-v3ddriver-hd51",
+   "source": "meta-oe-alliance/meta-brands/meta-gfutures/recipes-graphics/libgles/hd-v3ddriver-hd51.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv2.so.2"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so.2",
+   "package": "hd-v3ddriver-hd51",
+   "source": "meta-oe-alliance/meta-brands/meta-gfutures/recipes-graphics/libgles/hd-v3ddriver-hd51.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv2.so.2.0"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so.2.0",
+   "package": "hd-v3ddriver-hd51",
+   "source": "meta-oe-alliance/meta-brands/meta-gfutures/recipes-graphics/libgles/hd-v3ddriver-hd51.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so"
+  },
+  {
+   "path": "/usr/lib/libgbm.so",
+   "package": "hd-v3ddriver-hd51",
+   "source": "meta-oe-alliance/meta-brands/meta-gfutures/recipes-graphics/libgles/hd-v3ddriver-hd51.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libgbm.so.1"
+  },
+  {
+   "path": "/usr/lib/libgbm.so.1",
+   "package": "hd-v3ddriver-hd51",
+   "source": "meta-oe-alliance/meta-brands/meta-gfutures/recipes-graphics/libgles/hd-v3ddriver-hd51.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so"
+  },
+  {
+   "path": "/usr/lib/libnexus.so",
+   "package": "hd-v3ddriver-hd51",
+   "source": "hd51-v3ddriver-20250217.zip:libnexus.so",
+   "algorithm": "sha256",
+   "hash": "795d243ee8b88606ac9d36826106cfd78eabd642a0318f29eddfa5b89ad3a8c4"
+  },
+  {
+   "path": "/usr/lib/libnxpl.so",
+   "package": "hd-v3ddriver-hd51",
+   "source": "hd51-v3ddriver-20250217.zip:libnxpl.so",
+   "algorithm": "sha256",
+   "hash": "a125b583e85bd2fbdeb69a4f52095752a51ac97702aa3ed1c932151d9c4bf449"
+  },
+  {
+   "path": "/usr/lib/libv3ddriver.so",
+   "package": "hd-v3ddriver-hd51",
+   "source": "hd51-v3ddriver-20250217.zip:libv3ddriver.so",
+   "algorithm": "sha256",
+   "hash": "6c3ef21164c72179ad76daf413d00d9e7105da9278816745b082fa084809405e",
+   "exception": {
+    "reason": "reteta OE-Alliance hd-v3ddriver.inc: patchelf --set-soname libv3ddriver.so",
+    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-gfutures/recipes-graphics/libgles/hd-v3ddriver.inc (sha256 e3865d7d0b29740abec779304cebd2335aa32046c1218e020dfa7e6f2a190574); patchelf-native 0.19.2 (openembedded-core ae5caface, builds/hds070/sf8008/tmp/sysroots-components/x86_64/patchelf-native/usr/bin/patchelf, sha256 3c239da9c60acc7e11b63d623f6a915fb5d055367461f33f669621c6e561092b)",
+    "algorithm": "sha256",
+    "hash": "9fb23e5ef388a047c17a167db803a1ce1b1a5c508ba5fe53c088d2bf01ce65a2"
+   }
+  }
+ ]
+}

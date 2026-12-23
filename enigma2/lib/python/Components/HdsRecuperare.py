@@ -2,43 +2,43 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsRecuperare.py - dosarul in care Maintenance Mode (actualizatorul Amiko din p7) cauta imaginea pe stick.
+# HdsRecuperare.py - the folder where Maintenance Mode (the Amiko updater from p7) searches for the image on the USB stick.
 #
-# Memoria interna NU se citeste: nimic de aici nu deschide ceva din /dev si nu atinge p6 (deviceinfo).
-# Calea se CALCULEAZA exact cum o calculeaza showiframe (binarul Dinobot, md5 bb955c2a6eb937c97283da0e031b3b27,
-# functia box_upd_default la 0x29c84). La fiecare pornire, showiframe (update_box_type, 0x2a5a8) citeste din p6
-# eticheta "BOX_TYPE:<tip> UPD_PATH:<cale>" si o rescrie daca difera de ce calculeaza. Loader-ul Amiko din
-# Maintenance Mode citeste aceeasi eticheta si cauta imaginea pe stick in <cale> (din consola:
-# "get_dev_update_info ... {2 u57 ---------- /amiko/viper4kv20}", apoi
+# Internal memory is NOT read: nothing here opens anything from /dev or touches p6 (deviceinfo). The path
+# is CALCULATED exactly as showiframe calculates it (Dinobot binary, md5 bb955c2a6eb937c97283da0e031b3b27, function
+# box_upd_default at 0x29c84). At each boot, showiframe (update_box_type, 0x2a5a8) reads the "BOX_TYPE:<type>
+# UPD_PATH:<path>" tag from p6 and rewrites it if it differs from what it calculates. The Amiko loader in
+# Maintenance Mode reads the same tag and searches for the image on the stick in <path> (from console:
+# "get_dev_update_info ... {2 u57 ---------- /amiko/viper4kv20}", then
 # "Searching image files in /newroot//amiko/viper4kv20").
 #
-# Ordinea din binar:
-#   1. /proc/stb/info/upd_path: daca read() da MAI MULT de 1 octet, calea = continutul pana la primul \n
-#      (daca nu e, pana la primul \r) si numele nu se mai citeste. Fisierul il scrie /etc/init.d/loadmodules
-#      (pachet Dinobot) din "imagedir=" din /usr/lib/enigma.info. Imaginea HDSatelit nu are enigma.info,
-#      deci acolo e numai "\n" (o imagine care il are gol ajunge asa la "/'e2/update'").
-#   2. altfel FISIERUL /etc/hostname (nu numele din nucleu), cel mult 64 de octeti, taiat la fel, cautat
-#      EXACT (litere mari si mici, spatii) in tabelul fix de mai jos. Un nume care nu e in tabel, sau un
-#      /etc/hostname lipsa, da o cale GOALA, iar showiframe scrie atunci "UPD_PATH:" gol in p6. Ce face
-#      loader-ul Amiko cu o cale goala nu e dovedit.
-# Ce e mai sus vine din dezasamblarea binarului (radare2).
-# ETICHETA GOALA: in pasul 2 binarul copiaza numele fara terminator intr-un tampon de pe stiva negolit (0x29e64-0x29ef0),
-# deci potrivirea depinde de ce era pe stiva. Pe 0.7.0 (V20) dupa nume a urmat gunoi la fiecare pornire (consola:
-# "box_hostname is viper4kv20J7jjj"), calea a iesit goala si eticheta s-a rescris cu "UPD_PATH:" gol. Cu eticheta goala,
-# Maintenance Mode cauta in /dinobot/<BOX_TYPE> (consola: "Searching image files in /newroot/dinobot/u57/"). Cand calea
-# vine din tabelul pe nume (sau nu se afla), `rezerva` = /dinobot/<tip>: imaginea se pune pe stick in ambele dosare.
+# Order from binary:
+#   1. /proc/stb/info/upd_path: if read() gives MORE than 1 byte, path = content until the first \n (if not,
+#      until the first \r) and the name is no longer read. The file is written by /etc/init.d/loadmodules (Dinobot
+#      package) from "imagedir=" in /usr/lib/enigma.info. The HDSatelit image does not have enigma.info, so there
+#      is only "\n" there (an image that has it empty ends up like that at "/'e2/update'").
+#   2. otherwise FILE /etc/hostname (not the name from the kernel), at most 64 bytes, cut the same way, searched
+#      EXACTLY (uppercase and lowercase, spaces) in the fixed table below. A name not in the table, or a missing
+#      /etc/hostname, gives an EMPTY path, and showiframe then writes an empty "UPD_PATH:" in p6. What the Amiko
+#      loader does with an empty path is unproven. What
+# is above comes from disassembling the binary (radare2). EMPTY
+# TAG: in step 2 the binary copies the name without a terminator into an uncleared stack buffer (0x29e64-0x29ef0), so the match
+# depends on what was on the stack. On 0.7.0 (V20) after the name, there was garbage at each boot (console: "box_hostname
+# is viper4kv20J7jjj"), the path came out empty and the tag was rewritten with an empty "UPD_PATH:". With an empty tag, Maintenance
+# Mode searches in /dinobot/<BOX_TYPE> (console: "Searching image files in /newroot/dinobot/u57/"). When the path comes
+# from the name table (or is not found), `rezerva` = /dinobot/<type>: the image is placed on the stick in both folders.
 #
-# Dosarul din regulile modelului: /etc/hdsatelit-model (scris la construirea imaginii) poate avea „upd_path=”, dosarul
-# ales pentru model (pe Viper 4K V20 chiar calea din tabel pentru viper4kv20). enigma2.sh il pune in
-# /proc/stb/info/upd_path inainte de showiframe, deci la pasul 1 calea vine de acolo si sursa se arata ca „regulile
-# modelului”. Ordinea de mai sus ramane neschimbata (asa calculeaza showiframe): daca bufferul a ramas gol (un fisier
-# de reguli fara camp, un driver fara nod), calea vine tot din tabelul dupa nume, iar dosarul din reguli se arata numai
-# ca cel asteptat.
+# Folder from model rules: /etc/hdsatelit-model (written during image build) can have "upd_path=", the folder chosen for the
+# model (on Viper 4K V20 even the path from the table for viper4kv20). enigma2.sh puts it in /proc/stb/info/upd_path
+# before showiframe, so at step 1 the path comes from there and the source is shown as "model rules". The order above
+# remains unchanged (that's how showiframe calculates): if the buffer remained empty (a rules file without a field, a
+# driver without a node), the path still comes from the table by name, and the folder from the rules is shown only as the
+# expected one.
 #
-# Primul Amiko Viper 4K (V10, 0.6.3; Components/HdsPlatforma.py): showiframe-ul lui (Amiko) nu scrie nicio eticheta,
-# driverul nu are /proc/stb/info/upd_path, iar recuperarea e alta: arhiva de recuperare a producatorului
-# (<data>_recovery_emmc.zip, cu usb_update.bin), pusa pe stick dupa instructiunile lui. De aceea pe V10 seAplica() e
-# fals (nimic despre Maintenance Mode), iar Informatii Receptor arata randuriV10().
+# First Amiko Viper 4K (V10, 0.6.3; Components/HdsPlatforma.py): its showiframe (Amiko) writes no label, the driver has
+# no /proc/stb/info/upd_path, and recovery is different: the manufacturer's recovery archive (<data>_recovery_emmc.zip,
+# with usb_update.bin), placed on the stick according to its instructions. That is why on V10 seAplica() is false
+# (nothing about Maintenance Mode), and Receiver Information shows randuriV10().
 
 import os
 
@@ -48,8 +48,8 @@ except NameError:
 	def _(text):
 		return text
 
-# (nume din /etc/hostname, cale scrisa in p6), in ordinea comparatiilor din box_upd_default.
-# "dinobot4kpro" apare de doua ori si in binar; a doua comparatie nu se atinge niciodata.
+# (name from /etc/hostname, path written in p6), in the order of comparisons in box_upd_default.
+# "dinobot4kpro" appears twice in the binary; the second comparison is never reached.
 TABEL_NUME = (
 	(b"anadol4k", b"/dinobot/u5"),
 	(b"dinobot4k", b"/dinobot/u5"),
@@ -77,7 +77,7 @@ TABEL_NUME = (
 	(b"vipers", b"/amiko/vipers"),
 )
 
-# numele cu care imaginea iese din build pe Amiko Viper 4K V20 (base-files: hostname = "${MACHINEBUILD}")
+# the name with which the image exits the build on Amiko Viper 4K V20 (base-files: hostname = "${MACHINEBUILD}")
 NUME_VIPER4KV20 = "viper4kv20"
 
 SURSA_UPD_PATH = "upd_path"
@@ -85,10 +85,10 @@ SURSA_REGULI = "reguli"
 SURSA_NUME = "hostname"
 SURSA_NECUNOSCUTA = "necunoscut"
 
-# regulile modelului (aceeasi cale ca in Components/HdsPazaModel.FISIER_REGULI), fata de radacina
+# model rules (same path as in Components/HdsPazaModel.FISIER_REGULI), relative to root
 FISIER_REGULI = "etc/hdsatelit-model"
 _CARACTERE_DOSAR = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_./-")
-# Numele binarului nu dovedeste familia placii: exista si pe alte receptoare.
+# The binary name does not prove the board family: it exists on other receivers too.
 MASINI_DINOBOT = tuple(_nume.decode("ascii") for _nume, _cale in TABEL_NUME) + (
 	"viper4kv30", "viper4kv40", "u5", "u51", "u52", "u53", "u532", "u533",
 	"u54", "u55", "u42", "u43", "u57", "u571")
@@ -96,7 +96,7 @@ MASINI_OCTAGON = ("sf8008", "sf8008m")
 
 
 def _citeste(cale, maxim):
-	"""octetii cititi (cel mult `maxim`, un singur read, ca in binar) sau None daca fisierul nu se deschide"""
+	"""the bytes read (at most `maximum`, a single read, as in the binary) or None if the file does not open"""
 	try:
 		with open(cale, "rb") as f:
 			return f.read(maxim)
@@ -105,7 +105,7 @@ def _citeste(cale, maxim):
 
 
 def _taie(date):
-	"""ca in binar: pana la primul \\n, daca nu e pana la primul \\r, altfel tot; apoi strcmp se opreste la NUL"""
+	"""as in the binary: up to the first \\n, if not then up to the first \\r, otherwise everything; then strcmp stops at NUL"""
 	i = date.find(b"\n")
 	if i < 0:
 		i = date.find(b"\r")
@@ -119,8 +119,8 @@ def _text(date):
 
 
 def _vizibil(text):
-	"""pentru ecran: caracterele de control se scriu ca \\r, \\t sau \\xNN. Altfel un /etc/hostname scris cu CRLF
-	s-ar afisa „viper4kv20” (cu \\r nevazut) si ar parea ca tocmai numele bun nu e cunoscut."""
+	"""for the screen: control characters are written as \\r, \\t or \\xNN. Otherwise, an /etc/hostname written with CRLF would
+	display "viper4kv20" (with an invisible \\r) and it would seem that the correct name is not known."""
 	rez = []
 	for ch in text or "":
 		if ch == "\r":
@@ -135,8 +135,8 @@ def _vizibil(text):
 
 
 def dosarDinReguli(radacina="/"):
-	"""„upd_path=” din regulile modelului (primul rand cu cheia, ca la garda din enigma2.sh), sau "" daca lipseste ori
-	nu e o cale sigura (/ la inceput, numai litere, cifre, _ . / -, cel mult 60 de caractere). Nu arunca niciodata."""
+	""""upd_path=" from the model rules (first line with the key, like the guard in enigma2.sh), or "" if missing
+	or not a safe path (/ at the beginning, only letters, digits, _ . / -, max 60 characters). Never throws."""
 	date = _citeste(os.path.join(radacina, FISIER_REGULI), 16384)
 	if not date:
 		return ""
@@ -155,9 +155,9 @@ def dosarDinReguli(radacina="/"):
 
 
 def calculeaza(radacina="/"):
-	"""Ce ar scrie showiframe in p6 la urmatoarea lui pornire. Intoarce un dict:
-	boxtype (text), cale (text, "" = necunoscuta), sursa (SURSA_*), nume (textul din /etc/hostname sau None),
-	reguli (dosarul din regulile modelului, "" daca lipseste). Nu arunca niciodata."""
+	"""What showiframe would write in p6 at its next boot. Returns a dict:
+	boxtype (text), path (text, "" = unknown), source (SOURCE_*), name (text from /etc/hostname or
+	None), rules (folder from model rules, "" if missing). Never throws."""
 	def c(rel):
 		return os.path.join(radacina, rel)
 	boxtype = _citeste(c("proc/stb/info/boxtype"), 32)
@@ -170,13 +170,13 @@ def calculeaza(radacina="/"):
 		"rezerva": "",
 	}
 	if rez["boxtype"] and all(ch in _CARACTERE_DOSAR for ch in rez["boxtype"]):
-		# ETICHETA GOALA (sus): pana nu se stie ca nu e goala, si dosarul pe care il ia atunci Maintenance Mode
+		# EMPTY LABEL (above): until it is known that it is not empty, and the folder that Maintenance Mode takes then
 		rez["rezerva"] = "/dinobot/" + rez["boxtype"]
 	upd = _citeste(c("proc/stb/info/upd_path"), 64)
 	if upd is not None and len(upd) > 1:
 		rez["cale"] = _text(_taie(upd))
 		rez["sursa"] = SURSA_REGULI if rez["reguli"] and rez["cale"] == rez["reguli"] else SURSA_UPD_PATH
-		rez["rezerva"] = ""   # calea data in buffer o ia showiframe asa cum e (fara tamponul de pe stiva)
+		rez["rezerva"] = ""   # the path given in the buffer is taken by showiframe as is (without the stack buffer)
 		return rez
 	nume = _citeste(c("etc/hostname"), 64)
 	if nume is None:
@@ -192,8 +192,8 @@ def calculeaza(radacina="/"):
 
 
 def dosarePeStick(info):
-	"""Dosarele de pe stick in care trebuie pusa imaginea ca Maintenance Mode s-o gaseasca: cel calculat si, cand
-	eticheta poate fi goala, cel de rezerva (ETICHETA GOALA, sus). Fara dubluri, in ordinea asta."""
+	"""The folders on the stick where the image must be placed for Maintenance Mode to find it: the calculated one and,
+	when the label can be empty, the reserve one (EMPTY LABEL, above). No duplicates, in this order."""
 	rez = []
 	for cale in (info.get("cale"), info.get("rezerva")):
 		d = dosarPeStick(cale)
@@ -203,17 +203,17 @@ def dosarePeStick(info):
 
 
 def dosarPeStick(cale):
-	"""'/amiko/viper4kv20' -> 'amiko/viper4kv20/' (asa se scrie pe stick, fata de radacina lui); '' ramane ''"""
+	"""'/amiko/viper4kv20' -> 'amiko/viper4kv20/' (this is how it is written on the stick, relative to its root); '' remains ''"""
 	cale = (cale or "").strip("/")
 	return cale + "/" if cale else ""
 
 
 def esteV10(radacina="/"):
-	"""True pe primul Amiko Viper 4K (Components/HdsPlatforma.py); False si cand modulul nu se poate incarca"""
+	"""True on the first Amiko Viper 4K (Components/HdsPlatforma.py); False also when the module cannot be loaded"""
 	try:
 		try:
 			from Components import HdsPlatforma
-		except ImportError:      # probele de pe PC incarca fisierul singur
+		except ImportError:      # PC tests load the file alone
 			import importlib.util
 			spec = importlib.util.spec_from_file_location("HdsPlatforma", os.path.join(os.path.dirname(
 				os.path.abspath(__file__)), "HdsPlatforma.py"))
@@ -225,9 +225,9 @@ def esteV10(radacina="/"):
 
 
 def esteNand(radacina="/"):
-	"""True pe receptoarele cu memorie NAND (stocare=nand in regulile modelului; Vu+ Solo SE, din 0.7.0): acolo nu exista
-	Maintenance Mode, nici eticheta lui; imaginea se scrie de pe stick de incarcatorul receptorului (CFE).
-	Nu arunca niciodata."""
+	"""True on receivers with NAND memory (storage=nand in model rules; Vu+ Solo SE, from 0.7.0): there is no Maintenance
+	Mode there, nor its label; the image is written from the stick by the receiver's bootloader
+	(CFE). Never throws."""
 	date = _citeste(os.path.join(radacina, FISIER_REGULI), 16384)
 	if not date:
 		return False
@@ -242,13 +242,13 @@ def esteNand(radacina="/"):
 
 
 def seAplica(radacina="/"):
-	"""True numai pentru modelele Dinobot cunoscute, cu actualizatorul prezent."""
+	"""True only for known Dinobot models, with the updater present."""
 	return os.path.exists(os.path.join(radacina, "usr/bin/showiframe")) and \
 		modelRecuperare(radacina) in MASINI_DINOBOT and not esteNand(radacina)
 
 
 def modelRecuperare(radacina="/"):
-	"""Modelul din regulile imaginii, apoi din driver. Numele de gazda nu alege recuperarea."""
+	"""The model from the image rules, then from the driver. The hostname does not choose the recovery."""
 	date = _citeste(os.path.join(radacina, FISIER_REGULI), 16384)
 	for rand in _text(date or b"").splitlines():
 		cheie, sep, valoare = rand.strip().partition("=")
@@ -259,7 +259,7 @@ def modelRecuperare(radacina="/"):
 
 
 def randuriEcran(radacina="/"):
-	"""Aceeasi recuperare pe TV si in web, dupa modelul receptorului."""
+	"""Same recovery on TV and in web, according to the receiver model."""
 	model = modelRecuperare(radacina)
 	if model in MASINI_OCTAGON:
 		return [_("Recuperare prin Recovery From USB (stick USB):"),
@@ -273,14 +273,14 @@ def randuriEcran(radacina="/"):
 
 
 def randuriV10():
-	"""Randurile pentru ecranul Informatii Receptor pe primul Amiko Viper 4K (V10)"""
+	"""The rows for the Receiver Information screen on the first Amiko Viper 4K (V10)"""
 	return [_("Recuperare cu un stick USB:"),
 		_("  Pe acest receptor se folosește arhiva de recuperare a producătorului"),
 		_("  (fișierul …_recovery_emmc.zip, cu usb_update.bin), după instrucțiunile lui.")]
 
 
 def randuriInformatii(info, model=None):
-	"""Randurile pentru ecranul Informatii Receptor, din rezultatul lui calculeaza()"""
+	"""The rows for the Receiver Information screen, from the result of calculeaza()"""
 	l = [_("Recuperare prin Maintenance Mode (stick USB):")]
 	dosar = dosarPeStick(info.get("cale"))
 	reguli = info.get("reguli") or ""
@@ -315,7 +315,7 @@ def randuriInformatii(info, model=None):
 
 
 def textConfirmare(info):
-	"""O fraza pentru ultima confirmare dinaintea scrierii reale"""
+	"""A phrase for the final confirmation before the actual write"""
 	dosare = dosarePeStick(info)
 	if len(dosare) > 1:
 		return _("Pentru recuperare, pune imaginea pe stick în dosarele %s și %s.") % (_vizibil(dosare[0]),

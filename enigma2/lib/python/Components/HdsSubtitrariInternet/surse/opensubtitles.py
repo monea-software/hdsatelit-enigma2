@@ -2,22 +2,22 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# opensubtitles.py: sursa OpenSubtitles.com, prin API-ul lor oficial REST v1 (https://api.opensubtitles.com/api/v1).
+# opensubtitles.py: OpenSubtitles.com source, through their official REST API v1 (https://api.opensubtitles.com/api/v1).
 #
-# Regulile lor, respectate aici:
-# - o cheie de aplicatie („Api-Key”), a proiectului sau scrisa de utilizator. Cheia nu e in cod: vine
-#   din setarile descarcarii (conturi, criptat) sau din fisierul FISIER_CHEIE pus de imagine; fara ea sursa nu cauta;
-# - fiecare om cu contul lui (nume de utilizator, nu adresa de e-mail, si parola); descarcarea cere contul (20 pe zi cu
-#   un cont gratuit, 1000 cu VIP; contorul se reface la miezul noptii UTC);
-# - User-Agent „HDSatelit vX.Y”; cel mult 5 cereri pe secunda (retea.py); parametrii in ordine alfabetica;
-# - login rar: jetonul se tine DURATA_JETON_S (20 de ore, ei il dau pentru 24) in FISIER_JETON (/tmp, 0600, se sterge la
-#   repornire); dupa un 401 la login nu se mai incearca cu aceleasi date (limitele lor de login);
-# - legatura de descarcare expira in 3 ore: nu se tine, se foloseste pe loc;
-# - pe planul gratuit ei pot pune o reclama la inceputul sau sfarsitul subtitrarii (se spune in setari).
-# Cautarea: la un film din fisier dupa titlu, an si amprenta; la un film de pe un canal TV (tv.py) dupa imdb_id (numarul
-# fara "tt") sau tmdb_id, apoi dupa titlu si an daca nu e nimic. In rezultate: fps-ul copiei (pentru viteza pe TV) si
-# semnul subtitrarilor traduse automat (ai_translated, machine_translated), puse la coada listei.
-# Nimic din jetoane, parole sau chei nu ajunge in jurnal.
+# Their rules, respected here:
+# - an application key ("Api-Key"), of the project or written by the user. The key is not in the code: it comes from
+#   download settings (accounts, encrypted) or from the FISIER_CHEIE file put by the image; without it the source does not search;
+# - each user with their account (username, not e-mail address, and password); download requires the account (20 per day
+#   with a free account, 1000 with VIP; counter resets at midnight UTC);
+# - User-Agent "HDSatelit vX.Y"; at most 5 requests per second (retea.py); parameters in alphabetical order;
+# - rare login: the token is kept for DURATA_JETON_S (20 hours, they give it for 24) in FISIER_JETON (/tmp, 0600, deleted at
+#   reboot); after a 401 at login, no more attempts are made with the same data (their login limits);
+# - download link expires in 3 hours: not kept, used on the spot;
+# - on the free plan they can put an ad at the beginning or end of the subtitle (it is said in settings).
+# Search: for a movie from a file by title, year and fingerprint; for a movie from a TV channel (tv.py) by imdb_id (number
+# without "tt") or tmdb_id, then by title and year if there is nothing. In results: copy fps (for speed on TV) and the
+# sign of auto-translated subtitles (ai_translated, machine_translated), put at the end of the list.
+# Nothing from tokens, passwords or keys reaches the log.
 
 import hashlib
 import json
@@ -37,7 +37,7 @@ FISIER_JETON = "/tmp/hds-opensubtitles-jeton.json"
 DURATA_JETON_S = 20 * 3600
 MAX_REZULTATE = 60
 
-_NEREUSITE = set()     # amprentele (sha256) datelor de login respinse cu 401: nu se mai incearca
+_NEREUSITE = set()     # fingerprints (sha256) of login data rejected with 401: no more attempts
 
 
 def _t(text):
@@ -96,7 +96,7 @@ def _scrieJeton(conturi, jeton, baza, ceas=time.time):
 
 
 def uitaJetonul():
-	"""La schimbarea sau stergerea contului: jetonul vechi nu mai e bun."""
+	"""When changing or deleting the account: the old token is no longer good."""
 	try:
 		os.unlink(FISIER_JETON)
 	except OSError:
@@ -105,7 +105,7 @@ def uitaJetonul():
 
 
 def autentifica(conturi):
-	"""-> (jeton, adresa de baza) sau ridica EroareSursa. Refoloseste jetonul tinut minte."""
+	"""-> (token, base address) or raises EroareSursa. Reuses the remembered token."""
 	if not configurat(conturi):
 		raise EroareSursa(_t("An OpenSubtitles application key is required. Create one in your OpenSubtitles.com profile under API Consumers and enter it in subtitle download settings."))
 	utilizator = (conturi or {}).get("os_utilizator", "")
@@ -151,13 +151,13 @@ def cauta(film, limbi, conturi, amprenta=None):
 	imdb = imdbBun(film.get("imdb"))
 	tmdb = (u"%s" % (film.get("tmdb") or u"")).strip()
 	if film.get("serial") and imdb and film.get("sezon") is not None:
-		# episod de serial: ID-ul SERIALULUI (parent_imdb_id) cu sezonul si episodul; fara retragere pe alt fel de cautare
+		# series episode: SERIES ID (parent_imdb_id) with season and episode; without fallback to another type of search
 		rez = _cauta({"languages": ",".join(_limbiOs(limbi)), "parent_imdb_id": int(imdb[2:]),
 			"season_number": film["sezon"], "episode_number": film.get("episod")}, conturi)
 		if rez:
 			return rez
 	elif imdb or tmdb.isdigit():
-		# filmul de pe un canal TV: dupa ID (imdb_id e numarul fara "tt"), apoi dupa titlu daca nu e nimic
+		# movie from a TV channel: by ID (imdb_id is the number without "tt"), then by title if there is nothing
 		parametri = {"languages": ",".join(_limbiOs(limbi))}
 		if imdb:
 			parametri["imdb_id"] = int(imdb[2:])
@@ -182,7 +182,7 @@ def _intSauNone(v):
 
 
 def _imdbSerie(detalii):
-	"""ID-ul IMDb al serialului din campurile sursei (feature_details.parent_imdb_id), "tt..." sau "" fara el."""
+	"""IMDb ID of the series from the source fields (feature_details.parent_imdb_id), "tt..." or "" without it."""
 	try:
 		return "tt%07d" % int(detalii.get("parent_imdb_id"))
 	except (TypeError, ValueError):
@@ -242,7 +242,7 @@ def descarca(rezultat, conturi):
 
 
 def verifica(conturi):
-	"""Autentificarea si contorul de descarcari (pentru „Verifică”)."""
+	"""Authentication and download counter (for "Check")."""
 	jeton, baza = autentifica(conturi)
 	cod, antete, corp = retea.cerere("GET", baza + "/infos/user", _antete(conturi, jeton))
 	d = (retea.json_din(corp) or {}).get("data") or {}
@@ -254,7 +254,7 @@ def verifica(conturi):
 
 
 def iesire(conturi):
-	"""/logout la schimbarea contului (jetonul vechi nu mai trebuie)."""
+	"""/logout when changing the account (the old token is no longer needed)."""
 	jeton, baza = _citesteJeton(conturi)
 	if jeton:
 		try:

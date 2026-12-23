@@ -2,31 +2,31 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# culegere_canale_web.py: „Scanare detaliată” in interfata web (HdsWebControl), perechea ecranului de pe
-# televizor (Meniu > Scanare, Screens/HdsCulegereTotala.py).
+# culegere_canale_web.py: "Detailed scan" in the web interface (HdsWebControl), the pair of the screen
+# on the TV (Menu > Scan, Screens/HdsCulegereTotala.py).
 #
-# O SINGURA LOGICA: planul, estimarea, reluarea, judecata, oprirea si toate textele vin din
-# Components/HdsCulegereTotala.py; pornirea deschide ecranul de progres pe televizor (Screens/HdsCulegereTotala.
-# porneste_pe_televizor), ca si cum omul ar fi apasat Verde acolo, deci orice tasta de pe telecomanda o opreste la fel.
+# SINGLE LOGIC: plan, estimation, resume, judgment, stop, and all texts come from
+# Components/HdsCulegereTotala.py; starting opens the progress screen on the TV (Screens/HdsCulegereTotala.
+# porneste_pe_televizor), as if the person had pressed Green there, so any key on the remote control stops it the same way.
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/collection-channels?pozitie=toti|192&fta=0|1&necunoscute=0|1     alegerile, planul (cate canale, cat dureaza,
-#        reluarea) si trecerea in curs sau ultima; cu doar_stare=1 numai trecerea (pagina o cere la 3 s cat merge si
-#        la 15 s altfel; planul, care citeste baza, numai la o schimbare a alegerilor si la sfarsitul unei treceri)
-#   POST /api/collection-channels-start?pozitie=..&fta=..&necunoscute=..&de_la_capat=0|1   porneste pe televizor
-#   POST /api/collection-channels-stop                                       opreste; canalul de dinainte revine
-#   GET  /detailed-scan si /collection-channels (adresa veche)               pagina
+# Routes (common gate of HdsJsonResource: local network, then ?token= or the associated browser cookie;
+# anything that changes something requires cookie, POST, same origin,
+#   and panel CSRF header): GET /api/collection-channels?position=all|192&fta=0|1&unknown=0|1 choices, plan (how many
+#        channels, how long, resume) and current or last scan; with doar_stare=1 only the scan (the page requests
+#        it at 3 s while running and at 15 s otherwise; the plan, which reads the database, only at a change
+#   of choices and at the end of a scan) POST /api/collection-channels-start?position=..&fta=..&unknown=..&de_la_capat=0|1
+#   starts on the TV POST /api/collection-channels-stop stops; the previous channel returns
+#   GET /detailed-scan and /collection-channels (old address) page
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2. Planul citeste lamedb numai cand s-a schimbat (tinut in
-# memorie de modul) si randurile bazei care au grupele cerute; cat merge trecerea pagina cere numai starea. Fisierul nu
-# importa nimic din enigma2 la incarcare: probele de pe PC dau furnizorul lor (M).
+# THREAD: render_GET / render_POST runs on the enigma2 thread. The plan reads lamedb only when it has changed (kept in memory
+# by the module) and the database rows that have the requested groups; while the scan is running, the page requests only the status.
+# The file imports nothing from enigma2 at loading: tests on PC give their provider (M).
 
 TOTI = "toti"
 
 
 class _Furnizor(object):
-	"""Modulele adevarate ale imaginii, importate abia la prima cerere."""
+	"""The image's actual modules, imported only on the first request."""
 
 	@property
 	def C(self):
@@ -48,7 +48,7 @@ def _m(M=None):
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -58,7 +58,7 @@ def _t(text):
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token."""
+	"""Request arguments as text: {key: text}, without token."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -73,7 +73,7 @@ def argumente(request):
 
 
 def optiuni(argumente_, C):
-	"""Alegerile din cerere; fara ele, cele ale ultimei treceri (ca reluarea sa se vada), altfel cele implicite."""
+	"""Choices from the request; without them, those of the last pass (so the resume can be seen), otherwise the default ones."""
 	if not any(k in argumente_ for k in ("pozitie", "fta", "necunoscute")):
 		vechi = C.citeste_stare() or {}
 		o = vechi.get("optiuni")
@@ -85,7 +85,7 @@ def optiuni(argumente_, C):
 
 
 def rulare(C):
-	"""Trecerea in curs sau ultima, cu randurile de pe televizor; None daca n-a fost niciuna de la pornire."""
+	"""Current or last pass, with the rows from the TV; None if there hasn't been any since startup."""
 	s = C.stare_rulare()
 	if not s:
 		return None
@@ -129,7 +129,7 @@ def stare(argumente_, M=None):
 
 
 def porneste(argumente_, M=None):
-	"""POST /api/collection-channels-start: ecranul de progres pe televizor, cu alegerile din cerere."""
+	"""POST /api/collection-channels-start: progress screen on the TV, with the choices from the request."""
 	M = _m(M)
 	C = M.C
 	sesiune = M.sesiune()
@@ -152,7 +152,7 @@ def opreste(M=None):
 
 
 def rute(baza, resource, M=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	class StareResource(baza):
 		def render_GET(self, request):
@@ -176,7 +176,7 @@ def rute(baza, resource, M=None):
 				return self._eroare(request, _t("Eroare pe receptor."), 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class PornesteResource(_Schimba):
 		def fa(self, a):
@@ -187,7 +187,7 @@ def rute(baza, resource, M=None):
 			return opreste(M)
 
 	class PaginaResource(resource.Resource):
-		"""GET /detailed-scan si adresa veche /collection-channels: pagina."""
+		"""GET /detailed-scan and old address /collection-channels: page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -202,8 +202,8 @@ def rute(baza, resource, M=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /watchdog: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser neconectat
-	primeste pagina de asociere. Pagina porneste si opreste trecerea, deci cu cookie primeste tokenul CSRF."""
+	"""Same gateway as /watchdog: local network, then ?token= or the associated browser cookie; an unconnected browser receives
+	the association page. The page starts and stops the pass, so with a cookie it receives the CSRF token."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -221,7 +221,7 @@ def pagina(request):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); fara pachet (probele de pe PC) ramane „Meniu”."""
+	"""The path from the TV to the screen (meniu_web.drumHtml); without the package (PC tests) it remains "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -411,11 +411,11 @@ citeste(false);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -444,10 +444,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

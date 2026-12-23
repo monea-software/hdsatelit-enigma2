@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Durata fazelor temei la pornire, fara citirea atributelor sau variabilelor utilizatorului."""
+"""Duration of theme phases at boot, without reading user attributes or variables."""
 from functools import wraps
 from time import monotonic as _ceas
 try:
@@ -27,9 +27,9 @@ def _timpCpu():
 
 
 def masoaraTema(functie, nume=None):
-	"""Doar codul nativ si crearea obiectelor raman pe firul care le-a cerut."""
-	# Atributele si widgeturile sunt deja cuprinse in readSkin/applySkin.
-	# Ceasul CPU pe fiecare atribut costa mai mult decat multe atribute.
+	"""Only native code and object creation remain on the thread that requested them."""
+	# Attributes and widgets are already included in readSkin/applySkin.
+	# CPU clock per attribute costs more than many attributes.
 	if functie.__module__ == "skin" and functie.__name__ != "readSkin":
 		return functie
 	nume = nume or "%s.%s" % (functie.__module__, functie.__qualname__)
@@ -78,7 +78,7 @@ def importaLaPornire(nume):
 
 
 def instaleazaMasuratori(spatiu, nume):
-	"""Leaga numai functii Python deja definite, fara importuri de servicii sau widgeturi."""
+	"""Link only already defined Python functions, without importing services or widgets."""
 	for cale in nume:
 		parti = cale.split('.')
 		dictionar = spatiu
@@ -91,8 +91,8 @@ def instaleazaMasuratori(spatiu, nume):
 			functie = dictionar.get(parti[-1])
 			if not hasattr(functie, '__code__') or getattr(functie, '_hdsMasuraPornire', False):
 				continue
-			# Masuram ecranul intreg. Convertoarele, parsarea, setterele si
-			# incarcatoarele sunt chemate de mii de ori in aceeasi faza.
+			# We measure the entire screen. Converters, parsing, setters, and
+			# loaders are called thousands of times in the same phase.
 			modul = functie.__module__
 			if not (modul.startswith("Screens.") and parti[-1] == "__init__" or
 					modul == "Components.GUISkin" or

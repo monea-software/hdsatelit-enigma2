@@ -19,6 +19,9 @@ CFLAGS:append:gbquad4kpro = " -DBROADCOM_PLATFORM"
 CFLAGS:append:gbx34k = " -DBROADCOM_PLATFORM"
 # AX HD51 (MHD): EGL din hd-v3ddriver-hd51 (Broadcom v3d-nxpl, gfutures-arm.inc)
 CFLAGS:append:ax51 = " -DBROADCOM_PLATFORM"
+CFLAGS:append:bre2ze4k = " -DBROADCOM_PLATFORM"
+# Axas E4HD Ultra 4K (MDA1912B): EGL from ceryon-v3ddriver-8100s (Broadcom v3d-nxpl, ceryon-arm.inc)
+CFLAGS:append:e4hdultra = " -DBROADCOM_PLATFORM"
 # Galaxy Innovations ET11000 (ETX0412A, 04.12.2026; masina et1x000): EGL din et-v3ddriver-et1x000 (Broadcom v3d-nxpl, antetele
 # et-v3ddriver-headers); macro-ul nu strica daca antetul nu-l cere
 CFLAGS:append:et1x000 = " -DBROADCOM_PLATFORM"
@@ -28,6 +31,9 @@ CFLAGS:append:osmini4k = " -DBROADCOM_PLATFORM"
 CFLAGS:append:osmio4k = " -DBROADCOM_PLATFORM"
 # Zgemma H17 COMBO (MH7): EGL din airdigital-v3ddriver-h17 (Broadcom v3d-nxpl, airdigital-arm.inc)
 CFLAGS:append:zgemmah17combo = " -DBROADCOM_PLATFORM"
+CFLAGS:append:zgemmah17twin = " -DBROADCOM_PLATFORM"
+# Formuler F1 (MDC1912B): EGL from formuler-v3ddriver-formuler1 (Broadcom v3d-nxpl, headers formuler-v3ddriver-headers)
+CFLAGS:append:formuler1 = " -DBROADCOM_PLATFORM"
 # Dreambox DM900 si DM920 (MDM dm900 egl): EGL din libvc5dream (Dream, Broadcom VC5); antetul nu e citit inca (arhiva
 # nedescarcata), definitia e ca pe celelalte Broadcom si nu strica daca antetul nu o foloseste. Se vede la constructie.
 CFLAGS:append:dm900 = " -DBROADCOM_PLATFORM"

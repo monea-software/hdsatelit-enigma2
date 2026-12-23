@@ -2,51 +2,51 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# antena_web.py: „Configurare LNB”, „Găsire semnal” si comenzile din „Rotirea antenei” in interfata web
+# antena_web.py: "LNB configuration", "Signal finder" and commands from "Antenna rotation" in the web interface
 # (HdsWebControl).
 #
-# Sectiunea „Orientarea și setarea antenei” cu tunerul, LNB-ul, motorul, calculatorul, gasirea semnalului si DiSEqC
-# la indemana; orice ecran de pe televizor are si pagina lui in interfata web. Aici sunt trei dintre ele.
+# The "Antenna orientation and settings" section with tuner, LNB, motor, calculator, signal finder and DiSEqC
+# at hand; every screen on the TV also has its page in the web interface. Here are three of them.
 #
-# O SINGURA LOGICA, NIMIC SCRIS A DOUA OARA: tot ce citeste, planifica, scrie, acordeaza sau misca vine din aceleasi
-# module ca ecranele de pe televizor:
-#   - Configurare LNB  Components/HdsLnb.py (citeste, planifica, detalii) si Components/HdsLnbAplicare.py (aplica,
-#                      proba de semnal, pastreaza, revino, motivOcupat, „Ce era înainte”);
-#   - Găsire semnal    Components/HdsGasireSemnal.py (tunere, transpondere, masurare(): porneste, schimba,
-#                      reacordeaza, opreste, stare, tine_viu), cu cine="web";
-#   - Rotirea antenei  Components/HdsMotorComenzi.py (comenzi(): pas, continuu, pozitii, limite, mergi la satelit,
-#                      opreste, mentine, elibereaza), cu stapan="web", si Components/HdsMotorStare.py pentru afisaj;
-#   - Locul antenei    Components/HdsLocul.py (locul unic al motorului USALS, tabelul tarilor si oraselor, seteaza),
-#                      acelasi ca ecranul Screens/HdsLocul.py; pagina /antenna/locul. Locul dupa internet:
-#                      Components/HdsLoculInternet.py (aceeasi cautare, CAUTARE, ca pe televizor).
-# Web-ul adauga numai ce nu are un ecran: alegerea valorilor din formular, verificarea lor si textele paginii.
+# SINGLE LOGIC, NOTHING WRITTEN TWICE: everything that reads, plans, writes, tunes or moves comes from the same
+# modules as the screens on the TV:
+#   - LNB Configuration Components/HdsLnb.py (read, schedule, details) and Components/HdsLnbAplicare.py (apply,
+#                      signal test, keep, return, motivOcupat, "What was before");
+#   - Signal finder Components/HdsGasireSemnal.py (tuners, transponders, measure(): start, change,
+#                      retune, stop, state, tine_viu), with who="web";
+#   - Antenna Rotation Components/HdsMotorComenzi.py (commands(): step, continuous, positions, limits, go to satellite,
+#                      stop, maintain, release), with master="web", and Components/HdsMotorStare.py for display;
+#   - Antenna location Components/HdsLocul.py (unique location of USALS motor, country and city table, sets),
+#                      same as Screens/HdsLocul.py screen; page /antenna/locul. Location via internet:
+#                      Components/HdsLoculInternet.py (same search, SEARCH, as on TV). The
+# web adds only what a screen doesn't have: choosing form values, verifying them and page texts.
 #
-# ADRESELE: cele din data/menu.xml (web="/antenna/lnb", "/motor", "/antenna/signal", regula din 19:13: meniul web se
-# construieste din menu.xml). /antenna ramane pagina din scanare_web.py; /antenna/lnb si /antenna/signal duc la paginile
-# de aici (PaginaAntena alege dupa restul adresei).
+# ADDRESSES: those from data/menu.xml (web="/antenna/lnb", "/motor", "/antenna/signal", rule from 19:13: web menu is built
+# from menu.xml). /antenna remains the page from scanare_web.py; /antenna/lnb and /antenna/signal lead to the pages here
+# (PaginaAntena chooses by the rest of the address).
 #
-# POARTA: resursele API mostenesc HdsJsonResource din plugin.py (reteaua locala, apoi ?token= sau cookie-ul
-# browserului asociat; antetul Host e verificat inainte, in _CerereHds.process). Tot ce misca motorul, porneste o
-# masurare (acordul poate misca motorul) sau schimba LNB-ul cere POST (GET = 405), numai cu cookie-ul unui browser
-# asociat (cu ?token= = 403), din pagina receptorului (Origin egal cu Host) si cu antetul CSRF al paginii. Citirile
-# merg cu GET, cu cookie sau cu jeton.
+# GATEWAY: API resources inherit HdsJsonResource from plugin.py (local network, then ?token= or associated
+# browser cookie; Host header is checked before, in _CerereHds.process). Everything that moves the motor, starts a
+# measurement (tuning can move the motor) or changes the LNB requires POST (GET = 405), only with the cookie of an
+# associated browser (with ?token= = 403), from the receiver page (Origin equals Host) and with the page CSRF header. Reads
+# go with GET, with cookie or token.
 #
-# FIRUL ENIGMA2: totul ruleaza pe firul principal (reactorul e chiar bucla enigma2), dar nimic nu asteapta: modulele
-# de mai sus isi fac singure asteptarile pe eTimer (proba LNB-ului, alocarea tunerului, mersul motorului). Aici nu e
-# niciun sleep, nicio bucla de asteptare si niciun reactor.callLater.
+# THREAD ENIGMA2: everything runs on the main thread (the reactor is the loop enigma2 itself), but nothing
+# waits: the modules above do their own waiting on eTimer (LNB test, tuner allocation, motor movement).
+# There is no sleep, no wait loop and no reactor here.callLater.
 #
-# TEXTE: paginile si mesajele scrise aici sunt in romana, ca restul interfetei web. Textele care vin din module (planul,
-# proba, verdictul, motivele) trec prin _() acolo, deci vin in limba aleasa pe receptor. Unde pagina spune acelasi lucru
-# ca ecranul, se foloseste acelasi text (acelasi msgid), prin _t().
+# TEXTS: pages and messages written here are in Romanian, like the rest of the web interface. Texts coming from modules (plan,
+# test, verdict, reasons) pass through _() there, so they come in the language chosen on the receiver. Where the page says the
+# same thing as the screen, the same text (same msgid) is used, via _t().
 #
-# URMA MOTORULUI: nucleul scrie fiecare comanda trimisa motorului, cu cine a
-# cerut-o, in /home/root/logs/hds-motor.log (si .1), din lib/dvb/hdsurmamotor.cpp. Aici: GET /api/motor-commands?urma=N
-# o citeste (numai fisierul, cele mai noi randuri intai, cu o propozitie pentru om), iar inainte de orice comanda din
-# web (motorul, Gasire semnal) nucleul afla ca vine din web (eDVBSatelliteEquipmentControl.hdsMotorCerere), ca randul
-# sa spuna cine a cerut-o. Ruta e un parametru al lui /api/motor-commands: rutele noi s-ar lega si in plugin.py.
+# MOTOR TRACE: the kernel writes every command sent to the motor, with who
+# requested it, in /home/root/logs/hds-motor.log (and .1), from lib/dvb/hdsurmamotor.cpp. Here: GET /api/motor-commands?urma=N
+# reads it (only the file, newest rows first, with a sentence for humans), and before any command from the web (motor,
+# Signal finder) the kernel finds out it comes from the web (eDVBSatelliteEquipmentControl.hdsMotorCerere), so the row
+# says who requested it. Route is a parameter of /api/motor-commands: new routes would also link in plugin.py.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: plugin.py il incarca la pornire, iar probele de pe PC
-# (teste/test_antena_web.py) il pot incarca fara receptor.
+# The file imports nothing from enigma2 on load: plugin.py loads it at startup, and PC tests
+# (teste/test_antena_web.py) can load it without a receiver.
 
 import hashlib
 import json
@@ -55,31 +55,31 @@ import os
 TENSIUNI = ("polarization", "13V", "18V")
 TONURI = ("band", "on", "off")
 CAMPURI_MANUAL = ("frecventa", "sr", "pol", "sistem", "fec", "mod", "rolloff", "pilot",
-	# fluxul unui transponder multistream (DVB-S2), ca pe televizor: multistream 0/1, is_id (gol = numai PLS), PLS
+	# multistream transponder stream (DVB-S2), like on TV: multistream 0/1, is_id (empty = PLS only), PLS
 	"multistream", "is_id", "pls_mod", "pls_cod", "t2mi", "t2mi_plp", "t2mi_pid")
-# GST7: frecventa terestra sau de cablu scrisa de mana (numele din cerere -> numele din transponder_din_campuri_tc)
+# GST7: terrestrial or cable frequency written by hand (name from request -> name from transponder_din_campuri_tc)
 CAMPURI_MANUAL_TC = (("frecventa", "frecventa"), ("latime", "latime"), ("sistem_t", "sistem"), ("sr", "sr"),
 	("mod_c", "mod"))
-# pana la ANT0712A comenzile de aici cereau intai "Da" (confirmat=1); acum pleaca direct, numele ramane pentru probe
+# until ANT0712A, commands here required "Yes" first (confirmed=1); now they execute directly, the name remains for testing
 ACTIUNI_CU_INTREBARE = {"memoreaza": "memoreaza", "limita_est": "limita_est", "limita_vest": "limita_vest",
 	"limite_oprite": "limite_oprite"}
 ECRAN_MOTOR = "HdsDishMotorEcran"
 
-# urma comenzilor de motor scrisa de nucleu (lib/dvb/hdsurmamotor.cpp; dosarul se schimba cu HDS_URMA_MOTOR_DIR, la fel
-# ca acolo)
+# motor command log written by the kernel (lib/dvb/hdsurmamotor.cpp; folder changes with HDS_URMA_MOTOR_DIR, same
+# as there)
 DOSAR_URMA_MOTOR = "/home/root/logs"
 FISIER_URMA_MOTOR = "hds-motor.log"
 URMA_IMPLICIT = 100
 URMA_MAX = 500
 URMA_CITIRE_MAX = 512 * 1024
-# cat ramane valabila cererea anuntata nucleului inainte de o comanda din web (comenzile pleaca dupa tonul oprit, 13 V
-# si 500 ms, sau dupa ce se termina secventa nucleului: cel mult cateva secunde)
+# how long the request announced to the kernel remains valid before a web command (commands depart after tone off, 13
+# V and 500 ms, or after the kernel sequence finishes: at most a few seconds)
 CERERE_MOTOR_MS = 8000
 _UNICABLE_LUCRU = None
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire, cu _t."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use with _t."""
 	return text
 
 
@@ -95,7 +95,7 @@ MESAJ_DOAR_BROWSER = N_("Comenzile acestea se dau numai din pagina receptorului,
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	try:
 		return _(text)  # noqa: F821
 	except NameError:
@@ -112,7 +112,7 @@ def _plugin():
 
 
 def _sesiune():
-	"""Sesiunea enigma2 tinuta de plugin.py (porneste(), la WHERE_SESSIONSTART)."""
+	"""enigma2 session held by plugin.py (start(), at WHERE_SESSIONSTART)."""
 	try:
 		return getattr(_plugin(), "_sesiune", None)
 	except Exception:
@@ -142,7 +142,7 @@ def _dialoguri(sesiune):
 
 
 def _ecranDeschis(nume_clasa):
-	"""True daca pe televizor e deschis ecranul cu clasa data (in fata sau sub alte ferestre)."""
+	"""True if the screen with the given class is open on the TV (in front or behind other windows)."""
 	for d in _dialoguri(_sesiune()):
 		if d.__class__.__name__ == nume_clasa:
 			return True
@@ -150,9 +150,9 @@ def _ecranDeschis(nume_clasa):
 
 
 def argumente(request):
-	"""Argumentele cererii (adresa si corpul formularului): (dict cheie -> text, None). Toate campurile, cu valoarea
-	intreaga, fara "token" (al formularului, nu un camp). REGULA 0: pana dupa 1.0 fara limite din
-	precautie, deci fara refuz peste un numar de campuri, fara taierea valorilor si fara filtru pe numele cheilor."""
+	"""Request arguments (address and form body): (dict key -> text, None). All fields, with integer value,
+	without "token" (form token, not a field). RULE 0: until after 1.0 no limits as a
+	precaution, so no refusal over a number of fields, no value truncation, and no filter on key names."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -166,7 +166,7 @@ def argumente(request):
 	return rez, None
 
 
-# ================================================================== Configurare LNB
+# ================================================================== LNB configuration
 def _lnb():
 	from Components import HdsLnb, HdsLnbAplicare
 	return HdsLnb, HdsLnbAplicare
@@ -178,7 +178,7 @@ def _nm():
 
 
 def _unicableLnbs():
-	# Numai LNB-urile avansate deja alese pe tuner.
+	# Only advanced LNBs already selected on the tuner.
 	from Components.config import ConfigNothing
 	manager = _nm()
 	result = []
@@ -285,7 +285,7 @@ def unicableSeteaza(cerere, expected=None):
 	if expected is not None and apply.instantaneu(cfg)[0] != expected:
 		return {"result": False, "message": _t("Setările tunerului s-au schimbat. Alege din nou.")}
 	manager, slot = plan["manager"], plan["slot"]
-	# Validarea este gata inainte de prima schimbare.
+	# Validation is complete before the first change.
 	from Components.config import config, configfile
 	before = unicableSnapshot(cfg)
 	try:
@@ -355,13 +355,12 @@ def _unicableResume(session, service, apply, martor=None):
 
 
 def _voie(model, lnb):
-	"""Ce se poate schimba pe LNB-ul dat: exact randurile pe care le arata ecranul (ConfigLNB._construieste). In modul
-	simplu se schimba numai tipul (si comenzile la 13 V, pe tot tunerul)."""
+	"""Use the same editing permissions as ConfigLNB."""
 	if not model.get("editabil"):
 		return {"tip": False, "rest": False, "port": False}
 	simplu = model.get("mod") == "simple"
 	return {"tip": bool(lnb.get("editabil_tip")), "rest": bool(lnb.get("editabil_rest")) and not simplu,
-		"port": bool(lnb.get("editabil_port")) and not simplu}
+		"port": bool(lnb.get("editabil_port"))}
 
 
 def _alegeriTensiune(L, lnb):
@@ -382,7 +381,7 @@ def _alegeriPort(L, lnb):
 
 
 def _ajutorLnb():
-	"""Aceleasi texte de ajutor ca pe televizor (Screens/ConfigLNB.py, _ajutor), deci aceleasi traduceri."""
+	"""Same help texts as on TV (Screens/ConfigLNB.py, _ajutor), therefore same translations."""
 	L, _A = _lnb()
 	return {
 		"bandstacked": L.ajutorBandstacked(),
@@ -397,7 +396,7 @@ def _ajutorLnb():
 			"cazul în care un comutator cere altceva."),
 		"ton": _t("Tonul de 22 kHz alege banda de sus la LNB-ul universal sau ieșirea unui comutator de 22 kHz."),
 		"tensiune_marita": _t("Ridică puțin tensiunea spre LNB, pentru cabluri lungi. Cât anume, hotărăște placa tunerului."),
-		"port": _t("Portul comutatorului DiSEqC la care e legat acest LNB."),
+		"port": L.ajutorPort(), "intrari": L.ajutorIntrari(),
 		"diseqc13V": _t("Trimite comenzile DiSEqC la 13 V. Unele comutatoare și motoare o cer."),
 		"proba": _t("Ce face receptorul pentru un transponder de pe acest satelit: frecvența intermediară, tensiunea "
 			"și tonul."),
@@ -407,8 +406,8 @@ def _ajutorLnb():
 
 
 def stareAplicare():
-	"""Starea aplicarii (HdsLnbAplicare.stare()) plus ce arata intrebarea de pe televizor: rezultatul probei si
-	alegerea implicita (pe „Da” numai cu semnal prins)."""
+	"""Application status (HdsLnbAplicare.stare()) plus what the TV question shows: probe result and
+	default choice (on "Yes" only with signal locked)."""
 	_L, A = _lnb()
 	st = dict(A.stare())
 	faza = st.get("faza")
@@ -421,8 +420,8 @@ def stareAplicare():
 
 
 def lnbDate(slot=None):
-	"""GET /api/lnb[?slot=N]: tunerele de satelit, LNB-urile tunerului ales cu valorile, alegerile si „Probă de calcul”
-	ale fiecaruia, plus starea aplicarii. Numai citire."""
+	"""GET /api/lnb[?slot=N]: satellite tuners, LNBs of the chosen tuner with values, choices, and "Calculation probe"
+	for each, plus application status. Read-only."""
 	L, A = _lnb()
 	rez = {"result": True, "tunere": [], "slot": -1, "model": None, "lnburi": [], "aplicare": stareAplicare(),
 		"copie": False, "ocupat": "", "mesaj": "", "ajutor": _ajutorLnb(),
@@ -430,7 +429,8 @@ def lnbDate(slot=None):
 		"tipuri": {"personalizat": L.TIP_PERSONALIZAT, "universal": L.TIP_UNIVERSAL}}
 	tunere = list(L.tunereSatelit())
 	if not tunere:
-		rez["mesaj"] = _t("Receptorul nu are niciun tuner de satelit.")
+		from Components.HdsPazaModel import avertizareTrioScanare
+		rez["mesaj"] = avertizareTrioScanare() or _t("Receptorul nu are niciun tuner de satelit.")
 		return rez
 	ales = _int(slot)
 	if ales not in tunere:
@@ -445,6 +445,11 @@ def lnbDate(slot=None):
 		"simplu": model["mod"] == "simple", "antena": model["antena"], "motiv": model["motiv"],
 		"editabil": bool(model["editabil"]), "diseqc13V": bool(model["diseqc13V"]), "amprenta": model["amprenta"],
 		"motor": bool(model.get("motor"))}
+	rez["intrari"] = [(u, L.textPort(u)) for u in L.INTRARI_11]
+	rez["pozitii11"] = L.satelitiIntrari(model, nm)
+	rez["satelitiFix"] = L.alegeriSatelitFix(model, nm)
+	if rez["satelitiFix"]:
+		rez["etichetaFix"] = _t("Satelit (antenă fixă)")
 	for lnb in model["lnburi"]:
 		try:
 			proba = L.probaDeCalcul(lnb, nm, serviciu, model)
@@ -461,6 +466,8 @@ def lnbDate(slot=None):
 				"ton": _alegeriTon(L, lnb), "comanda": _alegeriPort(L, lnb)},
 			"proba": proba,
 		})
+	if rez["satelitiFix"]:
+		rez["lnburi"][0]["satelit"] = str(model["lnburi"][0]["sateliti"][0])
 	try:
 		rez["copie"] = bool(A.areCopieDeDinainte(ales))
 	except Exception as eroare:
@@ -470,15 +477,20 @@ def lnbDate(slot=None):
 
 
 def _alegeriDinCerere(L, model, cerere):
-	"""Ciorna din formular: (alegeri, None) sau (None, textul greselii). Pagina trimite numai campurile schimbate, cu
-	cheile l_<id>_<camp> (id-ul LNB-ului cu litere mici). Fiecare valoare se verifica fata de alegerile ecranului; un
-	camp pe care ecranul nu il lasa schimbat nu se poate schimba nici de aici."""
+	"""Form draft: (choices, None) or (None, error text). The page sends only changed fields, with keys
+	l_<id>_<field> (LNB id in lowercase). Each value is verified against screen choices; a field the
+	screen does not allow to change cannot be changed from here either."""
 	alegeri = L.alegeriDinModel(model)
 	for lnb in model["lnburi"]:
 		prefix = "l_%s_" % str(lnb["id"]).lower()
 		voie = _voie(model, lnb)
 		a = alegeri["lnb"][lnb["id"]]
 		eticheta = lnb["eticheta"]
+		if prefix + "satelit" in cerere:
+			poz = cerere[prefix + "satelit"]
+			if poz not in dict(L.alegeriSatelitFix(model, _nm())):
+				return None, _t("Satelitul nu se poate alege pentru acest LNB.")
+			alegeri["satelit"] = poz
 		cheie = prefix + "tip"
 		if cheie in cerere and cerere[cheie] != a["tip"]:
 			if not voie["tip"] or cerere[cheie] not in L.TIPURI_DE_ALES:
@@ -510,21 +522,22 @@ def _alegeriDinCerere(L, model, cerere):
 				if not voie["rest"]:
 					return None, _t("%s: tensiunea mărită nu se poate schimba aici.") % eticheta
 				a["tensiune_marita"] = valoare
+	alegeri["intrari"] = {k[4:]: v for k, v in cerere.items() if k.startswith("sat_u") and v}
 	if "diseqc13v" in cerere:
 		alegeri["diseqc13V"] = cerere["diseqc13v"] in ("1", "da", "true", "on")
 	return alegeri, None
 
 
 def _semnPlan(plan):
-	"""Semnul planului vazut in previzualizare: aplicarea se face numai daca planul refacut pe server e acelasi."""
+	"""Plan sign seen in preview: application occurs only if the plan rebuilt on the server is the same."""
 	date = {"slot": plan.get("slot"), "fel": plan.get("fel"), "amprenta": plan.get("amprenta"),
 		"tinta": [list(x) for x in plan.get("tinta") or []]}
 	return hashlib.sha1(json.dumps(date, sort_keys=True, ensure_ascii=True).encode("ascii")).hexdigest()
 
 
 def _planDinCerere(cerere):
-	"""(plan, None) sau (None, motiv). „fel=inainte”: planul lui „Ce era înainte” (HdsLnbAplicare.planCeEraInainte);
-	altfel planul ciornei (HdsLnb.planifica), cu aceleasi verificari ca ecranul (ConfigLNB._salveaza)."""
+	"""(plan, None) or (None, reason). "type=before": plan of "What was before" (HdsLnbAplicare.planCeEraInainte);
+	otherwise draft plan (HdsLnb.planifica), with the same checks as the screen (ConfigLNB._salveaza)."""
 	L, A = _lnb()
 	slot = _int(cerere.get("slot"))
 	if slot not in list(L.tunereSatelit()):
@@ -561,7 +574,7 @@ def _planPentruWeb(plan):
 
 
 def lnbProba(cerere):
-	"""„Probă de calcul” pentru ciorna din formular, pe fiecare LNB (numai citire, fara plan)."""
+	""""Calculation probe" for the form draft, on each LNB (read-only, no plan)."""
 	L, A = _lnb()
 	slot = _int(cerere.get("slot"))
 	if slot not in list(L.tunereSatelit()):
@@ -576,6 +589,9 @@ def lnbProba(cerere):
 	proba = {}
 	for lnb in model["lnburi"]:
 		dupa = L.lnbDupaAlegeri(model, alegeri, lnb["id"])
+		if "satelit" in alegeri:
+			dupa["sateliti"] = [int(alegeri["satelit"])]
+			model = dict(model, lnburi=[dupa])
 		try:
 			proba[str(lnb["id"]).lower()] = L.probaDeCalcul(dupa, nm, serviciu, model)
 		except Exception as e:
@@ -585,8 +601,8 @@ def lnbProba(cerere):
 
 
 def lnbPlan(cerere):
-	"""POST /api/lnb-plan: ce s-ar schimba (previzualizarea „Ce se schimbă” sau „Ce era înainte”). Nu scrie nimic.
-	Ca pe televizor, previzualizarea nu se deschide cat tunerul e ocupat (motivOcupat)."""
+	"""POST /api/lnb-plan: what would change (preview "What changes" or "What was before"). Writes
+	nothing. Like on TV, preview does not open while tuner is busy (motivOcupat)."""
 	if cerere.get("doar") == "proba":
 		return lnbProba(cerere)
 	_L, A = _lnb()
@@ -600,8 +616,8 @@ def lnbPlan(cerere):
 
 
 def lnbAplica(cerere):
-	"""POST /api/lnb-apply: planul se reface pe server si se aplica numai daca e acelasi cu cel din previzualizare
-	(semnul). Apoi HdsLnbAplicare face ce face si pentru televizor: sec.update(), proba de semnal, intrebarea cu 60 s."""
+	"""POST /api/lnb-apply: the plan is rebuilt on the server and applied only if it is the same as the one in
+	the preview (sign). Then HdsLnbAplicare does what it does for the TV: sec.update(), signal probe, 60s question."""
 	_L, A = _lnb()
 	ocupat = A.motivOcupat(_sesiune())
 	if ocupat:
@@ -621,8 +637,8 @@ def lnbAplica(cerere):
 
 
 def lnbRaspuns(cerere):
-	"""POST /api/lnb-response?raspuns=pastrez|revin: raspunsul la „Păstrezi noile setări?” pentru o schimbare pornita
-	din web. Una pornita pe televizor se raspunde acolo (acolo e deschisa intrebarea)."""
+	"""POST /api/lnb-response?response=keep|revert: response to "Keep new settings?" for a change started from
+	the web. One started on the TV is answered there (the question is open there)."""
 	_L, A = _lnb()
 	st = A.stare()
 	raspuns = cerere.get("raspuns")
@@ -645,7 +661,7 @@ def lnbRaspuns(cerere):
 	return {"result": rezultat is not None, "message": st.get("mesaj") or "", "aplicare": st}
 
 
-# ================================================================== Găsire semnal
+# ================================================================== Signal finder
 def _gasire():
 	from Components import HdsGasireSemnal
 	return HdsGasireSemnal
@@ -663,7 +679,7 @@ def _serviciuCurent():
 def _tuneriSemnal(G):
 	tunere = []
 	for t in G.tunere():
-		# GSW2 D: "departe" = in afara cursei motorului, prea jos sau sub orizont (se intreaba inainte de comanda)
+		# GSW2 D: "far" = outside motor range, too low or below horizon (asked before command)
 		sateliti = [{"poz": s["poz"], "nume": s["nume"], "vizibil": bool(s.get("vizibil", True)),
 			"departe": s.get("departe") or "", "text": G.text_satelit(s)} for s in t["sateliti"]]
 		tunere.append({"slot": t["slot"], "nume": t["nume"], "s2": bool(t["s2"]), "ms": bool(t.get("ms")),
@@ -674,8 +690,8 @@ def _tuneriSemnal(G):
 
 
 def _listaTC(G, tuner, tp=None):
-	"""GST7: frecventele unui tuner terestru sau de cablu (lista din Setari tuner, ca pe televizor), cu cea a lui tp
-	aleasa; aceleasi chei ca _listaTranspondere, plus numele listei."""
+	"""GST7: frequencies of a terrestrial or cable tuner (list from Tuner settings, like on TV), with the tp
+	one chosen; same keys as _listaTranspondere, plus list name."""
 	lista, nume = G.frecvente_tc(tuner["slot"], tuner["fel"])
 	ales = G.potriveste_tc(tp, lista) if tp is not None else (0 if lista else -1)
 	return {"transpondere": [{"text": e["text"], "tp": e["tp"], "tsid": -1, "onid": -1} for e in lista], "sarite": 0,
@@ -688,7 +704,7 @@ def _listaTranspondere(G, tuner, poz, tp=None):
 	text_sarite = ""
 	if sarite:
 		try:
-			# acelasi text ca pe televizor (cu „de” de la 20 in sus), scris o singura data in modul
+			# same text as on TV (with "of" from 20 upwards), written once in the module
 			text_sarite = G._text_sarite(sarite)
 		except Exception as eroare:
 			_jurnal("textul transponderelor sarite: %s" % eroare)
@@ -697,7 +713,7 @@ def _listaTranspondere(G, tuner, poz, tp=None):
 
 
 def _plsModuri():
-	"""Secventele PLS ale randului de pe televizor (Screens/ScanerSatelit.PLS_MODURI): Gold, Root, Combo."""
+	"""PLS sequences of the row on TV (Screens/ScanerSatelit.PLS_MODURI): Gold, Root, Combo."""
 	try:
 		from Screens.ScanerSatelit import PLS_MODURI
 		return [[c, n] for c, n in PLS_MODURI]
@@ -720,8 +736,8 @@ def semnalInstrumente(cerere=None, cfg=None, fisier=None):
 
 
 def semnalStare(tine_viu=True):
-	"""Starea masurarii (Masurare.stare(), acelasi dictionar ca pe televizor). Cererea de stare a paginii tine
-	masurarea web-ului pornita (tine_viu); fara cereri 30 s, modulul o opreste singur si pune programul la loc."""
+	"""Measurement state (Measure.state(), same dictionary as on TV). Page state request keeps web
+	measurement running (tine_viu); without 30 s requests, module stops it itself and puts program back."""
 	m = _gasire().masurare()
 	if tine_viu and m.cine == "web" and not m.ecran_deschis:
 		m.tine_viu()
@@ -730,15 +746,15 @@ def semnalStare(tine_viu=True):
 	s["result"] = True
 	try:
 		s.update(semnalInstrumente())
-	except (ImportError, AttributeError):
+	except (ImportError, AttributeError, KeyError):
 		pass
 	return s
 
 
 def semnalDate():
-	"""GET /api/find-signal: tunerele de satelit cu satelitii lor, transponderul de la care porneste pagina (al
-	masurarii care merge, altfel al programului de pe ecran, ca pe televizor), listele pentru transponderul batut de
-	mana si starea masurarii. Numai citire: deschiderea paginii nu opreste nimic."""
+	"""GET /api/find-signal: satellite tuners with their satellites, the transponder from which the page starts
+	(of the running measurement, otherwise the screen's program, like on TV), lists for the manually entered
+	transponder, and measurement status. Read-only: opening the page stops nothing."""
 	G = _gasire()
 	m = G.masurare()
 	tunere = _tuneriSemnal(G)
@@ -752,7 +768,7 @@ def semnalDate():
 		if initial is None and m.slot is not None and m.slot >= 0 and m.tp is not None:
 			initial = {"slot": m.slot, "tp": dict(m.tp), "din": "masurare"}
 		if initial is None:
-			# GSW2 D: programul nu e pe satelit (IPTV, fisier, nimic): satelitul pe care sta antena, nu primul din lista
+			# GSW2 D: the program is not on satellite (IPTV, file, nothing): the satellite the antenna is on, not the first in the list
 			initial = _initialFaraProgram(G, tunere)
 	if initial is not None:
 		tuner = [t for t in tunere if t["slot"] == initial["slot"]]
@@ -771,14 +787,14 @@ def semnalDate():
 	liste = {"polarizari": G.polarizari(), "sisteme": G.sisteme(True), "fec_dvbs": G.fec_dvbs(),
 		"fec_dvbs2": G.fec_dvbs2(), "modulatii": G.modulatii_dvbs2(), "rolloffuri": G.rolloffuri(), "piloti": G.piloti(),
 		"latimi": G.latimi(), "sisteme_t": G.sisteme_terestre(), "modulatii_c": G.modulatii_cablu(),
-		"pls_moduri": _plsModuri()}
+		"pls_moduri": _plsModuri(), "probe_lnb": G.probe_lnb() if hasattr(G, "probe_lnb") else []}
 	return {"result": True, "tunere": tunere, "initial": initial, "liste": liste, "stare": semnalStare(False),
 		"sistem_s2": G.SISTEM_DVB_S2}
 
 
 def _programAcum(G, tunere=None):
-	"""Programul de acum si transponderul lui (HdsGasireSemnal.program_acum), cu programul oprit de masurare daca e
-	cazul (butonul „Transponderul canalului de acum” dupa o masurare pe alt transponder), sau None."""
+	"""Current program and its transponder (HdsGasireSemnal.program_acum), with the program stopped by measurement if
+	applicable (button "Current channel transponder" after a measurement on another transponder), or None."""
 	m = G.masurare()
 	oprit = getattr(m.tuner, "oldref", None) if getattr(m.tuner, "am_oprit_canalul", False) else None
 	try:
@@ -790,8 +806,8 @@ def _programAcum(G, tunere=None):
 
 
 def _initialFaraProgram(G, tunere):
-	"""Primul tuner de satelit cu sateliti, pe satelitul de la HdsGasireSemnal.pozitie_implicita, cu primul lui
-	transponder ales (pagina doar il arata; masurarea porneste numai la apasare)."""
+	"""First satellite tuner with satellites, on the satellite at HdsGasireSemnal.pozitie_implicita, with its first
+	transponder chosen (page only shows it; measurement starts only on press)."""
 	for t in tunere:
 		if t["fel"] != "S" or not t["sateliti"]:
 			continue
@@ -805,7 +821,7 @@ def _initialFaraProgram(G, tunere):
 
 
 def _alegereProgram(G, prog):
-	"""Ce trebuie aratat in pagina pentru transponderul programului: tunerul, satelitul, lista si cel ales."""
+	"""What must be shown on the page for the program's transponder: tuner, satellite, list, and the chosen one."""
 	t = _tunerSemnal(G, prog["slot"])
 	if t is None:
 		return None
@@ -819,9 +835,9 @@ def _alegereProgram(G, prog):
 
 
 def semnalProgram(cerere):
-	"""POST /api/find-signal-start cu tp=program (butonul „Transponderul canalului de acum”, GSW2 B): alege
-	tunerul, satelitul si transponderul programului de acum si porneste masurarea; pe transponderul lui masurarea nu
-	ia tunerul si programul merge mai departe (modul A)."""
+	"""POST /api/find-signal-start with tp=program (button "Current channel transponder", GSW2 B): selects the
+	tuner, satellite, and current program transponder and starts measurement; on its transponder, the measurement does
+	not take the tuner and the program continues (mode A)."""
 	G = _gasire()
 	m = G.masurare()
 	prog = _programAcum(G)
@@ -851,7 +867,7 @@ def _tunerSemnal(G, slot):
 
 
 def semnalTranspondere(cerere):
-	"""GET /api/find-signal-transponders?slot=&poz=: transponderele pe care tunerul le poate acorda pe satelit."""
+	"""GET /api/find-signal-transponders?slot=&pos=: transponders the tuner can tune on the satellite."""
 	G = _gasire()
 	t = _tunerSemnal(G, _int(cerere.get("slot")))
 	if t is None:
@@ -870,10 +886,10 @@ def semnalTranspondere(cerere):
 
 
 def semnalPorneste(cerere):
-	"""POST /api/find-signal-start: masoara transponderul ales (tp=<numarul din lista>) sau pe cel batut de mana
-	(tp=manual, cu campurile lui), exact cum e ales. Daca masurarea web-ului merge pe acelasi tuner, schimba
-	transponderul (Masurare.schimba); altfel o porneste (Masurare.porneste). Cat e deschis ecranul pe televizor,
-	modulul refuza cu motivul lui."""
+	"""POST /api/find-signal-start: measures the chosen transponder (tp=<number from list>) or the manually entered one
+	(tp=manual, with its fields), exactly as chosen. If the web measurement is running on the same tuner, it changes
+	the transponder (Masurare.schimba); otherwise it starts it (Masurare.porneste). While the screen is open on the TV, the
+	module refuses with its reason."""
 	if (cerere or {}).get("tp") == "program":
 		return semnalProgram(cerere)
 	G = _gasire()
@@ -882,8 +898,8 @@ def semnalPorneste(cerere):
 	t = _tunerSemnal(G, slot)
 	if t is not None and t["fel"] != "S":
 		return _semnalPornesteTC(G, m, slot, t, cerere)
-	# GSW2 D fara intrebare (ANT0712A, cererea: "Mișcă ce vrei"): spre un satelit departat comanda pleaca
-	# direct, iar motivul vine in detaliile masurarii (Masurare.detalii), ca pe televizor
+	# GSW2 D without question (ANT0712A, request: "Move whatever you want"): towards a distant satellite the command
+	# departs directly, and the reason comes in the measurement details (Masurare.detalii), like on TV
 	_anuntaMotor("web: gasire semnal")
 	if t is None:
 		return {"result": False, "message": _t("Tunerul ales nu mai este printre tunerele de satelit. Reîncarcă "
@@ -910,13 +926,19 @@ def semnalPorneste(cerere):
 			reusit, text = m.arata_refuz(eroare, slot, cine="web")
 			return {"result": False, "message": eroare if reusit else text, "stare": semnalStare(False)}
 		extra = {"tsid": -1, "onid": -1, "sarite": sarite, "fara_lista": not lista}
-	# acelasi tuner = tunerul tinut chiar pe slotul cerut, nu numai slotul aratat (dupa un refuz pe alt slot, m.slot e
-	# cel nou, iar tunerul poate fi inca al celui vechi; verificarea finala, Mediu 1)
-	if m.cine == "web" and m.slot == slot and getattr(m, "din_program", False) and m.tp == tp and m.faza not in ("oprita", "refuzat"):
-		# GSW2 A: acelasi transponder al programului, masurat deja din tunerul lui
+	probe = cerere.get("proba_lnb", "")
+	if probe:
+		if probe not in getattr(G, "PROBE_LNB", {}):
+			return {"result": False, "message": _t("Alege o comandă validă pentru proba LNB."), "stare": semnalStare(False)}
+		extra["proba_lnb"] = probe
+	# same tuner = the tuner held on the requested slot, not just the slot shown (after a refusal on another slot, m.slot
+	# is the new one, and the tuner may still be the old one's; final check, Medium 1)
+	if m.cine == "web" and m.slot == slot and getattr(m, "din_program", False) and not probe and m.tp == tp and m.faza not in ("oprita", "refuzat"):
+		# GSW2 A: same program transponder, already measured from its tuner
 		return {"result": True, "message": "", "stare": semnalStare()}
 	if m.cine == "web" and m.slot == slot and m.tuner.slot == slot and (m.tuner.are_tuner() or m.tuner.asteapta()):
-		if m.tp == tp and m.faza not in ("oprita", "refuzat"):
+		same = m.aceeasi_masurare(tp, extra) if hasattr(m, "aceeasi_masurare") else m.tp == tp and not probe
+		if same and m.faza not in ("oprita", "refuzat"):
 			return {"result": True, "message": "", "stare": semnalStare()}
 		reusit, text = m.schimba(tp, extra, cine="web")
 	else:
@@ -925,8 +947,8 @@ def semnalPorneste(cerere):
 
 
 def _semnalPornesteTC(G, m, slot, t, cerere):
-	"""GST7: ca semnalPorneste, pe un tuner terestru sau de cablu: frecventa din lista (tp=<numarul>) sau scrisa de
-	mana (tp=manual: frecventa, latime, sistem_t / sr, mod_c). Fara motor, deci fara anuntul motorului."""
+	"""GST7: like semnalPorneste, on a terrestrial or cable tuner: frequency from list (tp=<number>) or written by hand
+	(tp=manual: frequency, width, sistem_t / sr, mod_c). Without motor, so without motor announcement."""
 	lista, _nume = G.frecvente_tc(slot, t["fel"])
 	extra = {"tsid": -1, "onid": -1, "sarite": 0, "fara_lista": False}
 	ales = cerere.get("tp", "")
@@ -952,8 +974,8 @@ def _semnalPornesteTC(G, m, slot, t, cerere):
 
 
 def semnalReacordeaza(cerere):
-	"""POST /api/find-signal-retune: acelasi transponder, din nou (tasta galbena de pe televizor); cu ce=canale,
-	canalele de pe transponder (semnalCanale, TRL6)."""
+	"""POST /api/find-signal-retune: same transponder, again (yellow key on TV); with what=channels,
+	channels from transponder (semnalCanale, TRL6)."""
 	if (cerere or {}).get("ce") == "canale":
 		return semnalCanale(cerere)
 	if _gasire().fel_tp(_gasire().masurare().tp) == "S":
@@ -963,16 +985,16 @@ def semnalReacordeaza(cerere):
 
 
 def semnalCanale(cerere):
-	"""POST /api/find-signal-retune cu ce=canale: citeste canalele de pe transponderul prins (PAT si SDT), fara
-	scanare si fara salvare (tasta albastra de pe televizor, TRL6). Lista vine in stare: canale, canale_stare,
-	canale_rezumat. Pe ruta reacordarii, ca sa nu ceara o ruta noua in plugin.py."""
+	"""POST /api/find-signal-retune with what=channels: reads channels from caught transponder (PAT and SDT),
+	without scanning and without saving (blue key on TV, TRL6). List comes in state: channels, canale_stare,
+	canale_rezumat. On retune route, so it doesn't ask for a new route in plugin.py."""
 	reusit, text = _gasire().masurare().cere_canale(cine="web")
 	return {"result": bool(reusit), "message": text or "", "stare": semnalStare()}
 
 
 def semnalOpreste(cerere):
-	"""POST /api/find-signal-stop: da tunerul inapoi si porneste programul oprit de masurare. Numai pentru
-	masurarea web-ului: cea de pe televizor se opreste de acolo."""
+	"""POST /api/find-signal-stop: gives the tuner back and starts the program stopped by measurement.
+	Only for web measurement: the one on TV stops from there."""
 	m = _gasire().masurare()
 	if m.cine != "web":
 		return {"result": True, "message": "", "stare": semnalStare(False)}
@@ -980,15 +1002,15 @@ def semnalOpreste(cerere):
 	return {"result": bool(reusit), "message": text or "", "stare": semnalStare(False)}
 
 
-# ================================================================== Rotirea antenei: comenzile
+# ================================================================== Antenna rotation: commands
 def _motor():
 	from Components import HdsMotorComenzi, HdsMotorTuner
 	return HdsMotorComenzi, HdsMotorTuner
 
 
 def motorDate(cerere=None):
-	"""GET /api/motor-commands[?slot=N]: ce trebuie paginii ca sa dea comenzi: de ce nu se poate (daca e cazul),
-	tunerele cu motor, satelitii pentru „Mergi la satelit” (ca lista de pe televizor), locul USALS, starea comenzilor."""
+	"""GET /api/motor-commands[?slot=N]: what the page needs to issue commands: why it cannot (if applicable),
+	tuners with motor, satellites for "Go to satellite" (like list on TV), USALS location, command status."""
 	C, T = _motor()
 	c = C.comenzi()
 	slot = _int((cerere or {}).get("slot"))
@@ -996,24 +1018,30 @@ def motorDate(cerere=None):
 		c.alegeSlot(slot)
 	d = C.stareComenzi()
 	slot = d.get("slot", -1)
-	rez = {"result": True, "motiv": c.motivIndisponibil() or "", "tunere": [], "slot": slot, "sateliti": [],
+	rez = {"result": True, "motiv": c.motivIndisponibil() or "", "tunere": [], "slot": slot, "sateliti": [], "memorate": [],
 		"curent": None, "usals": "", "pasi": list(C.PASI), "comenzi": d, "ecran_deschis": _ecranDeschis(ECRAN_MOTOR)}
 	rez["tunere"] = [{"slot": s, "nume": _t("Tunerul %s") % n} for s, n in T.tunereCuMotor()]
 	if slot is not None and slot >= 0:
 		from Components.HdsMotorStare import gradeText
 		from Components.DishMath import orbitalToDegrees
-		# ca lista de pe televizor: numai satelitii pe care nucleul ii are (cei USALS sub orizont ar fi refuzati, d45ed988b;
-		# asistenta 457322, 15.11.2026)
+		# like list on TV: only satellites the kernel has (those USALS below horizon would be refused, d45ed988b;
+		# support 457322, 15.11.2026)
 		rez["sateliti"] = [{"orbital": o, "text": "%s (%s)" % (nume, gradeText(orbitalToDegrees(o)))}
 			for o, nume in T.satelitiPrimiti(slot)]
+		if (cerere or {}).get("aliniere") == "1":
+			sats, best = C.satelitiAliniere(slot)
+			rez["aliniere"] = {"sateliti": [o for o, name in sats], "propus": best}
 		L = _locul()
 		if L.stabilit():
 			rez["usals"] = _t("Locul antenei: %s") % L.textLoc()
-		# „Mergi la satelit" cere locul antenei pe acest tuner (USALS) si locul nu e stabilit
+		# "Go to satellite" requires antenna location on this tuner (USALS) and the location is not set
 		rez["loc_nestabilit"] = bool(L.refuzUsals(slot))
 		toti = T.sateliti(slot)
+		if hasattr(T, "pozitiiMemorate"):
+			rez["memorate"] = [{"numar": n, "orbital": o, "text": "%03d   |   %s" % (n, nume or C.satelitText(o))}
+				for n, o, nume in T.pozitiiMemorate(slot, toti)]
 		if toti and not rez["sateliti"] and not rez["loc_nestabilit"]:
-			# toti sub orizont din locul scris: acelasi motiv ca in banda televizorului
+			# all below horizon from the written location: same reason as in the TV band
 			rez["sub_orizont"] = T.refuzFaraLoc(slot, toti[0][0]) or ""
 	rez["locul"] = _locul().stare()
 	poz_tp = _int((cerere or {}).get("tp_orbital"))
@@ -1025,7 +1053,7 @@ def motorDate(cerere=None):
 		for i, tp in enumerate(T.transpondereBune(poz_tp, slot))]
 		if poz_tp is not None and poz_tp in [o for o, _n in ascultare] else [])
 	rez["unghi_manual"] = getattr(C, "unghiManualPermis", lambda: False)()
-	# unde e antena acum (randul ales din liste, ca pe televizor; MOT0612A)
+	# where the antenna is now (row chosen from lists, like on TV; MOT0612A)
 	curent = getattr(c, "orbitalCurent", None)
 	if curent is not None:
 		rez["curent"] = curent()
@@ -1033,8 +1061,8 @@ def motorDate(cerere=None):
 		rez["curent"] = c.referinta.get("orbital_position")
 	elif c.pozitie_stiuta is not None:
 		rez["curent"] = c.pozitie_stiuta
-	# „Păstrează aici poziția pentru satelit" (cererea AS535, 06.12.2026): satelitul ascultat, numarul propus sau motivul,
-	# ca pe televizor (Galben, primul rand)
+	# "Keep position here for satellite" (request AS535, 06.12.2026): satellite listened to, proposed number or reason,
+	# like on TV (Yellow, first row)
 	pastrare = getattr(c, "pastrarePropusa", None)
 	if pastrare is not None:
 		try:
@@ -1047,10 +1075,10 @@ def motorDate(cerere=None):
 
 
 def motorComanda(cerere):
-	"""POST /api/motor-command?actiune=...: o comanda a motorului, prin aceleasi functii ca tastele ecranului, cu
-	stapan="web". Cat se misca motorul, orice comanda doar il opreste (regula modulului). ANT0712A (cererea:
-	"Mișcă ce vrei"): toate comenzile pleaca direct, ca pe televizor; `confirmat` nu mai trebuie, iar "intrebare"
-	ramane mereu goala (pentru paginile vechi din cache)."""
+	"""POST /api/motor-command?action=...: a motor command, through same functions as screen keys, with
+	owner="web". While motor is moving, any command just stops it (module rule). ANT0712A (request: "Move
+	what you want"): all commands leave directly, as on TV; `confirmat` is no longer needed, and "question"
+	always remains empty (for old pages in cache)."""
 	C, _T = _motor()
 	c = C.comenzi()
 	actiune = cerere.get("actiune", "")
@@ -1082,33 +1110,41 @@ def motorComanda(cerere):
 			ok, text = c.laReferinta("web")
 		elif actiune == "la_satelit":
 			ok, text = c.laSatelit(cerere.get("orbital"), "web")
+		elif actiune == "aliniere":
+			ok, text = c.laSatelit(cerere.get("orbital"), "web", aliniere=True)
 		elif actiune == "reper_satelit":
 			ok, text = c.reperApoiSatelit(cerere.get("orbital"), "web")
 		elif actiune == "la_unghi":
 			ok, text = c.laUnghi(cerere.get("grade"), "web")
 		elif actiune == "asculta":
-			# satelitul pe care se masoara semnalul, antena nu se misca (televizorul: tasta 2)
+			# satellite on which signal is measured, antenna does not move (TV: key 2)
 			if "tp" in cerere:
 				tp, text = C.transponderAscultare(cerere.get("orbital"), c._slotAles(), cerere)
 				ok, text = c.asculta(cerere.get("orbital"), "web", transponder=tp) if tp is not None else (False, text)
 			else:
 				ok, text = c.asculta(cerere.get("orbital"), "web")
 		elif actiune == "reglaj_fin":
-			# reglajul fin automat pe satelitul masurat (televizorul: tasta 5); oprirea e „opreste”, ca la orice miscare
+			# automatic fine-tuning on the measured satellite (TV: key 5); stopping is "stop", like for any movement
 			ok, text = c.reglajFin("web")
+		elif actiune == "memoreaza_reglaj":
+			ok, text = c.confirmaReglaj(cerere.get("pozitie"), cerere.get("id"), "web")
 		elif actiune == "pastreaza":
-			# pozitia memorata in motor si legata de satelitul ascultat in Setari tuner (televizorul: Galben, primul rand)
+			# position stored in the motor and linked to the satellite listened to in Tuner settings (TV: Yellow, first row)
 			ok, text = c.pastreaza(cerere.get("pozitie"), True, "web")
 		elif actiune == "limite_pornite":
 			ok, text = c.limitePornite("web")
 		elif actiune == "memoreaza":
-			ok, text = c.memoreaza(cerere.get("pozitie"), True, "web")
+			if "orbital_memorat" in cerere and (slot is None or slot != c._slotAles() or
+					_int(cerere["orbital_memorat"]) != _T.pozitieLegata(slot, cerere.get("pozitie"))):
+				ok, text = False, _t("Setările tunerului s-au schimbat. Alege din nou.")
+			else:
+				ok, text = c.memoreaza(cerere.get("pozitie"), True, "web")
 		elif actiune == "limita_est":
 			ok, text = c.limitaEst(True, "web")
 		elif actiune == "limita_vest":
 			ok, text = c.limitaVest(True, "web")
 		elif actiune == "limite_oprite":
-			# avertismentul (opritorul, cablul) vine in mesajul de la sfarsit, ca pe televizor
+			# warning (stopper, cable) comes in the message at the end, like on TV
 			ok, text = c.limiteOprite(True, "web")
 		else:
 			ok, text = False, _t("Comandă necunoscută.")
@@ -1119,8 +1155,8 @@ def motorComanda(cerere):
 
 
 def _anuntaMotor(text):
-	"""Spune nucleului cine cere urmatoarele comenzi de motor (intra in urma, hds-motor.log), valabil CERERE_MOTOR_MS.
-	Pe PC sau pe o imagine fara urma nu face nimic."""
+	"""Tells kernel who requests next motor commands (enters trace, hds-motor.log), valid CERERE_MOTOR_MS. On
+	PC or image without trace it does nothing."""
 	try:
 		from enigma import eDVBSatelliteEquipmentControl
 		sec = eDVBSatelliteEquipmentControl.getInstance()
@@ -1136,7 +1172,7 @@ def _dosarUrma():
 
 
 def _pozitieUrma(orbital):
-	"""pozitia din urma (zecimi de grad, 3600 - x pentru vest, -1 necunoscuta) ca text, de exemplu 19,2 grade Est"""
+	"""position from log (tenths of a degree, 3600 - x for west, -1 unknown) as text, e.g., 19.2 degrees East"""
 	try:
 		o = int(orbital)
 	except (TypeError, ValueError):
@@ -1150,7 +1186,7 @@ def _pozitieUrma(orbital):
 
 
 def _textUrma(r):
-	"""o propozitie pentru om dintr-un rand al urmei"""
+	"""a human-readable sentence from a log row"""
 	ev = r.get("eveniment")
 	ora = str(r.get("ora", ""))
 	cine = str(r.get("motiv") or "")
@@ -1206,7 +1242,7 @@ def _textUrma(r):
 
 
 def _durataUrma(ms):
-	"""milisecundele din urma ca text scurt: 12,4 s, 1 min 5 s"""
+	"""milliseconds from log as short text: 12.4 s, 1 min 5 s"""
 	try:
 		ms = int(ms)
 	except (TypeError, ValueError):
@@ -1222,7 +1258,7 @@ _PLECARE_URMA = {"stiuta": N_("de la poziția știută"), "zona": N_("de undeva 
 
 
 def _textTensiuneComanda(r):
-	"""campurile rotirii pe 18 V din randul comenzii de motor (lib/dvb/hdsrotire.h)"""
+	"""18 V rotation fields from the motor command row (lib/dvb/hdsrotire.h)"""
 	try:
 		grade = ("%.1f" % float(r.get("rotire_grade", 0))).replace(".", ",")
 	except (TypeError, ValueError):
@@ -1237,14 +1273,14 @@ def _textTensiuneComanda(r):
 	return text + _t(_PROBA_URMA.get(r.get("proba"), ""))
 
 
-# proba de semnal dinaintea comenzii (lib/dvb/hdsrotire.h), in randul comenzii de motor
+# signal probe before the command (lib/dvb/hdsrotire.h), in the motor command row
 _PROBA_URMA = {"fara_semnal": N_("; înainte, cu antena pe loc, transponderul nu a dat semnal"),
 	"geaman": N_("; fără încercarea cu antena pe loc: transponderul are un geamăn pe alt satelit al motorului"),
 	"fara_lista": N_("; fără încercarea cu antena pe loc: lista transponderelor nu era încă în receptor")}
 
 
 def _textProbaSemnal(r, ora, cine):
-	"""randul "proba_semnal": semnalul tintei incercat cu antena pe loc, inaintea comenzii de motor"""
+	"""row "proba_semnal": target signal tried with antenna in place, before motor command"""
 	inceput = "%s, tunerul %s: " % (ora, r.get("tuner"))
 	unde = _pozitieUrma(r.get("sat", -1))
 	if r.get("faza") == "prinsa":
@@ -1258,7 +1294,7 @@ def _textProbaSemnal(r, ora, cine):
 
 
 def _textTensiuneRotire(r, ora, cine):
-	"""randul "tensiune_rotire": capatul tinerii pe 18 V sau mersul oprit in timpul ei"""
+	"""row "tensiune_rotire": end of holding on 18 V or movement stopped during it"""
 	inceput = "%s, tunerul %s: " % (ora, r.get("tuner"))
 	unde = _pozitieUrma(r.get("sat", -1))
 	if r.get("faza") == "gata":
@@ -1271,7 +1307,7 @@ def _textTensiuneRotire(r, ora, cine):
 
 
 def _textReaducere(r, ora, cine):
-	"""randul "readucere" (Components/HdsMotorPozitie.py)"""
+	"""row "re-bring" (Components/HdsMotorPozitie.py)"""
 	faza = r.get("faza")
 	inc = r.get("incercare")
 	unde = _pozitieUrma(r.get("sat", -1))
@@ -1346,9 +1382,9 @@ def _textReaducere(r, ora, cine):
 
 
 def motorUrma(cerere=None):
-	"""GET /api/motor-commands?urma=N: ultimele N randuri (implicit URMA_IMPLICIT, cel mult URMA_MAX) din urma comenzilor
-	de motor, cele mai noi intai, fiecare cu o propozitie pentru om in "text". Numai citire de fisier, cel mult
-	URMA_CITIRE_MAX octeti de la capatul fiecaruia; un rand stricat se numara in "nevalide" si se sare."""
+	"""GET /api/motor-commands?trace=N: last N rows (default URMA_IMPLICIT, at most URMA_MAX) from motor
+	command trace, newest first, each with a sentence for human in "text". File read only, at most
+	URMA_CITIRE_MAX bytes from end of each; a broken row is counted in "invalid" and skipped."""
 	n = _int((cerere or {}).get("urma"), 1, URMA_MAX) or URMA_IMPLICIT
 	cale = os.path.join(_dosarUrma(), FISIER_URMA_MOTOR)
 	lista, nevalide, exista = [], 0, False
@@ -1364,7 +1400,7 @@ def motorUrma(cerere=None):
 		exista = True
 		linii = date.split(b"\n")
 		if marime > URMA_CITIRE_MAX:
-			linii = linii[1:]    # primul rand poate fi taiat de citirea de la capat
+			linii = linii[1:]    # first row can be truncated by reading from the end
 		for linie in linii:
 			linie = linie.strip()
 			if not linie:
@@ -1392,14 +1428,14 @@ def _intrebareMotor(c, actiune, pozitie):
 		return None
 
 
-# ================================================================== Locul antenei
+# ================================================================== Antenna position
 def _locul():
 	from Components import HdsLocul
 	return HdsLocul
 
 
 def _grade(text, maxim):
-	"""„44,426" sau „-8.61" -> float in [-maxim, maxim], altfel None"""
+	""""44.426" or "-8.61" -> float in [-maximum, maximum], otherwise None"""
 	try:
 		x = float(str(text).strip().replace(",", "."))
 	except (TypeError, ValueError):
@@ -1419,14 +1455,14 @@ def _loculInternet():
 
 
 def _stareInternet():
-	"""starea cautarii dupa internet (aceeasi ca pe televizor) si daca receptorul are ruta spre internet (citita
-	local, fara nicio conexiune)"""
+	"""internet search status (same as on TV) and if the receiver has a route to the internet (read locally,
+	without any connection)"""
 	I = _loculInternet()
 	L = _locul()
 	st = I.CAUTARE.stare()
 	st["retea"] = bool(I.retea())
-	# LOC2: locul dupa internet e cel implicit; "automat" = pagina il afla singura la deschidere (si cu VPN pe receptor:
-	# cererea iese direct, LOC3), "fel" = textul
+	# LOC2: location via internet is the default; "automatic" = page finds it itself on opening (and with VPN on receiver:
+	# request goes out directly, LOC3), "type" = text
 	st["automat"] = bool(L.automat())
 	st["fel"] = I.textFel()
 	if st["stare"] == I.GASIT and st.get("scris"):
@@ -1435,11 +1471,11 @@ def _stareInternet():
 
 
 def loculDate(cerere=None):
-	"""GET /api/location[?tara=RO]: locul de acum, tarile si (cu tara=) orasele tarii, din tabelul din imagine (nicio
-	cerere pe internet), plus starea cautarii dupa internet (internet.retea spune daca pagina arata optiunea)"""
+	"""GET /api/location[?country=RO]: current location, countries and (with country=) cities of the country, from the table in
+	the image (no internet request), plus internet search status (internet.network says if the page shows the option)"""
 	L = _locul()
-	# toata lumea (LOC1, 0.8.0): numele tarilor in limba meniului, in ordinea lor; "implicita" = tara aleasa data trecuta
-	# sau tara limbii meniului (pagina nu mai porneste pe Romania pentru oricine)
+	# everyone (LOC1, 0.8.0): country names in menu language, in their order; "default" = country chosen last time or
+	# country of menu language (page no longer starts on Romania for everyone)
 	tari = L.tariAfisate()
 	rez = {"result": True, "locul": L.stare(), "tari": [[cod, nume] for cod, nume in tari], "sursa_date": L.ATRIBUIRE,
 		"implicita": L.taraImplicita()}
@@ -1450,9 +1486,9 @@ def loculDate(cerere=None):
 		if tara not in dict(tari):
 			return {"result": False, "message": _t("Țara nu e în tabel.")}
 		rez["tara"] = tara
-		# al patrulea camp: coordonatele scrise ca pe televizor (lista oraselor din Screens/HdsLocul.py), in limba
-		# meniului; pagina nu le mai scrie singura
-		# LOC2: mii de orase intr-o tara mare, deci limba coordonatelor se afla o singura data (textCoordonateLista)
+		# fourth field: coordinates written as on TV (city list from Screens/HdsLocul.py), in menu language; page
+		# no longer writes them itself LOC2:
+		# thousands of cities in a large country, so coordinate language is found only once (textCoordonateLista)
 		orase = L.orase(tara)
 		rez["orase"] = [[nume, lat / 1000.0, lon / 1000.0, text]
 			for (nume, lat, lon), text in zip(orase, L.textCoordonateLista(orase))]
@@ -1460,10 +1496,10 @@ def loculDate(cerere=None):
 
 
 def loculInternetPorneste(cerere=None):
-	"""POST /api/location-internet: porneste cautarea; locul gasit se scrie singur, cu sau fara motor (ANT0712A, ca pe
-	televizor). Fara ruta spre internet nu pleaca nicio cerere (starea spune de ce). Cu singur=1 (pagina
-	abia deschisa) numai cat locul e cel dupa internet (cu VPN pe receptor cererea iese direct); fara el (butonul)
-	locul redevine cel dupa internet."""
+	"""POST /api/location-internet: starts search; found location is written automatically, with or without motor (ANT0712A, like
+	on TV). Without route to internet, no request departs (status says why). With alone=1 (page just opened) only
+	while location is the one via internet (with VPN on receiver request goes out directly); without it (button) location
+	reverts to the one via internet."""
 	I = _loculInternet()
 	L = _locul()
 	if (cerere or {}).get("singur"):
@@ -1476,21 +1512,21 @@ def loculInternetPorneste(cerere=None):
 
 
 def loculInternetStare(cerere=None):
-	"""GET /api/location-internet-state: starea cautarii (pagina o intreaba cat timp se cauta) si locul de acum"""
+	"""GET /api/location-internet-state: search status (page asks it while searching) and current location"""
 	return {"result": True, "internet": _stareInternet(), "locul": _locul().stare()}
 
 
 def loculSeteaza(cerere):
-	"""POST /api/location-set: tara= si oras= (din tabel), lat= si lon= (grade, nord si est pozitive) sau internet=
-	(semnul locului gasit dupa internet; paginile de pana la 0.8.0). Acelasi HdsLocul.seteaza ca pe televizor: locul unic,
-	copiile din Setari tuner, settings, nucleul."""
+	"""POST /api/location-set: country= and city= (from table), lat= and lon= (degrees, north and east positive)
+	or internet= (sign of location found via internet; pages up to 0.8.0). Same HdsLocul.set as on TV: unique location,
+	copies in Tuner settings, settings, kernel."""
 	L = _locul()
 	info = ""
 	if cerere.get("renunta_internet"):
 		ok = _loculInternet().CAUTARE.renunta(str(cerere["renunta_internet"]))
 		return {"result": ok, "message": "", "locul": L.stare()}
 	elif cerere.get("internet"):
-		# numai locul aratat in pagina (semnul lui), cat e inca valabil
+		# Only the location shown on the page (its marker), as long as it is still valid.
 		ok, text = _loculInternet().CAUTARE.foloseste(str(cerere.get("internet")))
 	elif cerere.get("tara") or cerere.get("oras"):
 		tara, oras = cerere.get("tara", ""), cerere.get("oras", "")
@@ -1503,9 +1539,9 @@ def loculSeteaza(cerere):
 		if lat is None or lon is None:
 			return {"result": False, "message": _t(MESAJ_COORDONATE), "locul": L.stare()}
 		lat_mii, lon_mii = int(round(lat * 1000)), int(round(lon * 1000))
-		# ca pe televizor (Screens/HdsLocul.py, ANT0712A): departe de tara, cu o varianta apropiata, fara intrebare;
-		# varianta se salveaza singura numai cand e dovedita (HdsLocul.locScris), iar randul de informatie vine dupa
-		# "Locul antenei este acum". varianta=scris (paginile vechi din cache, dupa "Nu") scrie ce s-a scris, fara rand.
+		# as on TV (Screens/HdsLocul.py, ANT0712A): far from country, with a close variant, without question;
+		# variant saves itself only when proven (HdsLocul.locScris), and info row comes after "Antenna position
+		# is now". variant=written (old pages from cache, after "No") writes what was written, without row.
 		if cerere.get("varianta", "") == "scris":
 			info = ""
 		else:
@@ -1518,10 +1554,10 @@ def loculSeteaza(cerere):
 	return {"result": bool(ok), "message": text or "", "locul": L.stare()}
 
 
-# ================================================================== rutele
+# ================================================================== routes
 def _restulCaii(request):
-	"""Primul segment de dupa /antenna/ („lnb”, „semnal”) sau "". Pe o resursa isLeaf, Twisted lasa restul adresei in
-	request.postpath; request.path ramane rezerva."""
+	"""The first segment after /antenna/ ("lnb", "signal") or "". On an isLeaf resource, Twisted leaves the rest of the address in
+	request.postpath; request.path remains the fallback."""
 	rest = getattr(request, "postpath", None)
 	if rest:
 		primul = rest[0]
@@ -1535,13 +1571,13 @@ def _restulCaii(request):
 
 
 def rute(baza, resource, NOT_DONE_YET, pagina_antena=None):
-	"""Resursele: (rutele de sub /api, resursa paginii /antenna). `baza` e HdsJsonResource din plugin.py: fiecare cerere
-	trece prin aceeasi poarta ca restul interfetei. `pagina_antena` e resursa paginii /antenna din scanare_web.py, care
-	primeste tot ce nu e /antenna/lnb sau /antenna/semnal. Pagina /motor ramane resursa din plugin.py, care cheama
-	paginaMotor() de aici."""
+	"""Resources: (routes under /api, page resource /antenna). `baza` is HdsJsonResource from plugin.py: each request passes through
+	the same gate as the rest of the interface. `pagina_antena` is the /antenna page resource from scanare_web.py, which receives
+	everything that is not /antenna/lnb or /antenna/semnal. /motor page remains resource from plugin.py, which calls
+	paginaMotor() from here."""
 
 	class _Citire(baza):
-		"""GET, numai citire: cu cookie sau cu jeton. `lucru(cerere)` intoarce corpul JSON."""
+		"""GET, read-only: with cookie or token. `lucru(cerere)` returns JSON body."""
 
 		def render_GET(self, request):
 			cerere, eroare = argumente(request)
@@ -1555,9 +1591,9 @@ def rute(baza, resource, NOT_DONE_YET, pagina_antena=None):
 			return self._raspunde(request, corp)
 
 	class _Comanda(baza):
-		"""POST, schimba ceva (misca motorul, acordeaza tunerul, scrie setari): numai din pagina receptorului, cu
-		cookie-ul browserului asociat, aceeasi origine si antetul CSRF (_verificaAcces cu schimbaCeva). Cu ?token=,
-		refuz: aceste comenzi au nevoie de pagina, cu intrebarile si paza ei. GET = 405."""
+		"""POST, changes something (moves motor, tunes tuner, writes settings): only from receiver page, with
+		associated browser cookie, same origin and CSRF header (_checkAccess with schimbaCeva). With ?token=,
+		refuse: these commands need the page, with its questions and guard. GET = 405."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -1576,7 +1612,7 @@ def rute(baza, resource, NOT_DONE_YET, pagina_antena=None):
 			return self._eroare(request, _t("Comanda se trimite cu POST, din pagina receptorului."), 405)
 
 	class _CitireCuFormular(baza):
-		"""POST fara nicio schimbare (planul LNB-ului, cu toate campurile ciornei in corp): aceeasi poarta, fara CSRF."""
+		"""POST without any changes (LNB plan, with all draft fields in body): same gate, no CSRF."""
 
 		def render_POST(self, request):
 			cerere, eroare = argumente(request)
@@ -1589,9 +1625,9 @@ def rute(baza, resource, NOT_DONE_YET, pagina_antena=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % e, 500)
 			return self._raspunde(request, corp)
 
-	# ---- Configurare LNB
+	# ---- LNB configuration
 	class LnbResource(_Citire):
-		"""GET /api/lnb[?slot=N]: tunerul, LNB-urile, alegerile si starea aplicarii."""
+		"""GET /api/lnb[?slot=N]: the tuner, LNBs, selections, and application status."""
 		def lucru(self, cerere):
 			return lnbDate(cerere.get("slot"))
 
@@ -1672,12 +1708,12 @@ def rute(baza, resource, NOT_DONE_YET, pagina_antena=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % error, 500)
 
 	class LnbPlanResource(_CitireCuFormular):
-		"""POST /api/lnb-plan: ce s-ar schimba (sau, cu doar=proba, „Probă de calcul” pentru ciorna). Nu scrie nimic."""
+		"""POST /api/lnb-plan: what would change (or, with just=test, "Calculation test" for the draft). Writes nothing."""
 		def lucru(self, cerere):
 			return lnbPlan(cerere)
 
 	class LnbAplicaResource(_Comanda):
-		"""POST /api/lnb-apply: aplica planul vazut in previzualizare (semn=), cu proba si intrebarea de 60 s."""
+		"""POST /api/lnb-apply: applies the plan seen in preview (marker=), with test and 60s prompt."""
 		def lucru(self, cerere):
 			return lnbAplica(cerere)
 
@@ -1687,25 +1723,25 @@ def rute(baza, resource, NOT_DONE_YET, pagina_antena=None):
 			return lnbRaspuns(cerere)
 
 	class LnbStareResource(_Citire):
-		"""GET /api/lnb-state: proba, intrebarea si secundele ramase."""
+		"""GET /api/lnb-state: test, prompt, and remaining seconds."""
 		def lucru(self, cerere):
 			st = stareAplicare()
 			st["result"] = True
 			return st
 
-	# ---- Găsire semnal
+	# ---- Signal finder
 	class SemnalResource(_Citire):
-		"""GET /api/find-signal: tunerele, satelitii, transponderul de pornire, listele si starea masurarii."""
+		"""GET /api/find-signal: tuners, satellites, start transponder, lists, and measurement status."""
 		def lucru(self, cerere):
 			return semnalDate()
 
 	class SemnalTranspondereResource(_Citire):
-		"""GET /api/find-signal-transponders?slot=&poz=: transponderele satelitului."""
+		"""GET /api/find-signal-transponders?slot=&pos=: satellite transponders."""
 		def lucru(self, cerere):
 			return semnalTranspondere(cerere)
 
 	class SemnalStareResource(_Citire):
-		"""GET /api/find-signal-state: nivelul, calitatea, BER-ul, blocarea, verdictul (si tine masurarea pornita)."""
+		"""GET /api/find-signal-state: level, quality, BER, lock, verdict (and keeps measurement running)."""
 		def lucru(self, cerere):
 			return semnalStare()
 
@@ -1714,7 +1750,7 @@ def rute(baza, resource, NOT_DONE_YET, pagina_antena=None):
 			return semnalInstrumente(cerere)
 
 	class SemnalPornesteResource(_Comanda):
-		"""POST /api/find-signal-start: masoara transponderul ales."""
+		"""POST /api/find-signal-start: measures the chosen transponder."""
 		def lucru(self, cerere):
 			return semnalPorneste(cerere)
 
@@ -1728,45 +1764,45 @@ def rute(baza, resource, NOT_DONE_YET, pagina_antena=None):
 		def lucru(self, cerere):
 			return semnalOpreste(cerere)
 
-	# ---- Rotirea antenei: comenzile (afisajul ramane /api/motor, in plugin.py)
+	# ---- Antenna rotation: commands (display remains /api/motor, in plugin.py)
 	class MotorComenziResource(_Citire):
-		"""GET /api/motor-commands: tunerele cu motor, satelitii, locul USALS, starea comenzilor; cu ?urma=N, ultimele N
-		rânduri din urma comenzilor de motor (motorUrma)."""
+		"""GET /api/motor-commands: tuners with motor, satellites, USALS position, command state; with ?trace=N, last
+		N rows from motor command trace (motorUrma)."""
 		def lucru(self, cerere):
 			if cerere.get("urma") is not None:
 				return motorUrma(cerere)
 			return motorDate(cerere)
 
 	class MotorComandaResource(_Comanda):
-		"""POST /api/motor-command?actiune=...: o comanda a motorului."""
+		"""POST /api/motor-command?action=...: a motor command."""
 		def lucru(self, cerere):
 			return motorComanda(cerere)
 
-	# ---- Locul antenei
+	# ---- Antenna position
 	class LoculResource(_Citire):
-		"""GET /api/location[?tara=RO]: locul antenei, tarile si orasele unei tari."""
+		"""GET /api/location[?country=RO]: antenna location, countries, and cities of a country."""
 		def lucru(self, cerere):
 			return loculDate(cerere)
 
 	class LoculSeteazaResource(_Comanda):
-		"""POST /api/location-set: locul din tabel (tara, oras), scris (lat, lon) sau gasit dupa internet (internet)."""
+		"""POST /api/location-set: location from table (country, city), written (lat, lon), or found via internet (internet)."""
 		def lucru(self, cerere):
 			return loculSeteaza(cerere)
 
 	class LoculInternetResource(_Comanda):
-		"""POST /api/location-internet: porneste cautarea locului dupa internet (numai din browserul conectat: cu ?token=
-		nu pleaca nicio cerere spre internet)."""
+		"""POST /api/location-internet: starts location search via internet (only from connected browser: no request
+		to the internet leaves with ?token=)."""
 		def lucru(self, cerere):
 			return loculInternetPorneste(cerere)
 
 	class LoculInternetStareResource(_Citire):
-		"""GET /api/location-internet-state: starea cautarii locului dupa internet."""
+		"""GET /api/location-internet-state: status of location search via internet."""
 		def lucru(self, cerere):
 			return loculInternetStare(cerere)
 
-	# ---- paginile
+	# ---- pages
 	class PaginaAntena(resource.Resource):
-		"""GET /antenna[/...]: /antenna/lnb, /antenna/signal si /antenna/location sunt paginile de aici; restul e pagina din
+		"""GET /antenna[/...]: /antenna/lnb, /antenna/signal, and /antenna/location are the pages from here; the rest is the page from
 		scanare_web.py."""
 		isLeaf = True
 
@@ -1810,11 +1846,11 @@ def rute(baza, resource, NOT_DONE_YET, pagina_antena=None):
 	return api, PaginaAntena()
 
 
-# ================================================================== paginile
+# ================================================================== pages
 def _pagina(request, sablon):
-	"""Aceeasi poarta ca /antenna si /screens: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser
-	neconectat primeste pagina de asociere. Paginile dau comenzi, deci cu cookie primesc tokenul CSRF; cu ?token=
-	pagina doar arata (comenzile cer browserul conectat)."""
+	"""Same gate as /antenna and /screens: local network, then ?token= or associated browser cookie; an unconnected browser
+	receives the pairing page. Pages issue commands, so with cookie they receive the CSRF token; with ?token= the page
+	only displays (commands require connected browser)."""
 	P = _plugin()
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -1822,7 +1858,7 @@ def _pagina(request, sablon):
 		return _t("Acces permis doar din rețeaua locală.").encode("utf-8")
 	P._anteteHtml(request)
 	if P.PARAM_JETON in request.args and P._jetonValid(request):
-		config_pagina = P._configPanou("", P._jetonConfigurat(), "")   # jetonul de pe SERVER, nu cel primit
+		config_pagina = P._configPanou("", P._jetonConfigurat(), "")   # the token from the SERVER, not the one received
 	else:
 		secret, browser = P._sesiuneDinCerere(request)
 		if browser is None:
@@ -1848,10 +1884,10 @@ def paginaLocul(request):
 	return _pagina(request, _traducePagina(PAGINA_LOCUL))
 
 
-# ------------------------------------------------------------------ ce au in comun cele trei pagini
-# Stilul general (_STIL_COMUN) vine din plugin.py la cerere (__STIL_COMUN__), ca la scanare_web.py; aici e numai ce e
-# al acestor pagini. Totul se aseaza si pe telefon (375 px): o singura coloana, butoane care trec pe randul urmator,
-# niciun element mai lat decat ecranul.
+# ------------------------------------------------------------------ what the three pages have in
+# common General style (_COMMON_STYLE) comes from plugin.py on request (__COMMON_STYLE__), like scanare_web.py; here
+# is only what belongs to these pages. Everything fits on phone (375 px): one column, buttons that move to next
+# row, no element wider than screen.
 _STIL_PAGINI = """
   main{max-width:760px;margin:0 auto;}
   h1{font-size:1.25rem;margin:0 0 4px;}
@@ -1887,12 +1923,12 @@ _STIL_PAGINI = """
   footer{margin:16px 0 0;color:var(--text-slab);font-size:.85rem;display:flex;flex-wrap:wrap;gap:8px 18px;}
 """
 
-# Legaturile din subsolul celor trei pagini: aceleasi locuri ca in subsolul panoului.
+# Links in the footer of the three pages: same locations as in the panel footer.
 _SUBSOL = "<footer>__MENIU_ANTENA__</footer>"
 
 
 def subsolMeniu():
-	"""Legaturile antenei in ordinea TV, fara o lista separata."""
+	"""Antenna links in TV order, without a separate list."""
 	from html import escape
 	try:
 		from .meniu_web import sectiune
@@ -1903,9 +1939,9 @@ def subsolMeniu():
 	return "\n".join('<a href="%s">%s</a>' % (escape(c["web"], quote=True), escape(c["text"]))
 		for c in noduri if c.get("web"))
 
-# Ajutoarele de JavaScript ale paginilor (aceleasi ca in pagina /antenna): adresa cu jetonul in modul jeton, cererea cu
-# antetul CSRF si keepalive la inchiderea paginii, elemente create numai cu textContent (niciun text venit din receptor
-# nu intra ca HTML).
+# JavaScript helpers for pages (same as in /antenna page): address with token in token mode, request with CSRF
+# header and keepalive on page close, elements created only with textContent (no text coming from the receiver
+# enters as HTML).
 _JS_COMUN = """
 var CFG = __CONFIG__;
 function $(id){ return document.getElementById(id); }
@@ -1983,8 +2019,8 @@ Array.prototype.forEach.call(document.querySelectorAll("footer a"), function(a){
 """
 
 
-# ------------------------------------------------------------------ Locul antenei
-# Acelasi tabel si aceeasi functie de salvare ca ecranul de pe televizor (Screens/HdsLocul.py): Components/HdsLocul.py.
+# ------------------------------------------------------------------ Antenna position
+# Same table and same save function as the screen on TV (Screens/HdsLocul.py): Components/HdsLocul.py.
 PAGINA_LOCUL = """<!DOCTYPE html>
 <html lang="ro">
 <head>
@@ -2213,7 +2249,7 @@ cerere("/api/location").then(function(d){
 """
 
 
-# ------------------------------------------------------------------ Configurare LNB
+# ------------------------------------------------------------------ LNB configuration
 PAGINA_LNB = """<!DOCTYPE html>
 <html lang="ro">
 <head>
@@ -2400,6 +2436,7 @@ function parametri(){
       p.set("l_" + l.cheie + "_" + camp, v === true ? "1" : (v === false ? "0" : String(v)));
     });
   });
+  Object.keys(S.ciorna.intrari || {}).forEach(function(u){ p.set("sat_" + u, S.ciorna.intrari[u]); });
   if(S.d13v !== null && S.d13v !== S.date.model.diseqc13V){ p.set("diseqc13v", S.d13v ? "1" : "0"); }
   return p;
 }
@@ -2479,6 +2516,21 @@ function deseneazaCampuri(){
   } else {
     citit(c, "Port DiSEqC", l.port_text);
     if(v.tip){ c.appendChild(el("p", "nota", a.fix)); }
+  }
+  if(S.date.satelitiFix.length){
+    alegere(c, S.date.etichetaFix, l, "satelit", S.date.satelitiFix);
+  }
+  var ports = S.date.lnburi.map(function(x){ return valoare(x, "comanda"); });
+  var extra = {id: "intrari"};
+  if(S.date.pozitii11.length > 1 && (S.ciorna.intrari || ports.some(function(p){ return /^u[0-9]+$/.test(p); }))){
+    c.appendChild(el("p", "nota", a.intrari));
+    S.date.intrari.forEach(function(pair){
+      var u = pair[0];
+      extra[u] = "";
+      if(ports.indexOf(u) === -1 || valoare(extra, u)){
+        alegere(c, pair[1], extra, u, S.date.pozitii11);
+      }
+    });
   }
   $("proba").textContent = S.proba[l.cheie] !== undefined ? S.proba[l.cheie] : l.proba;
 }
@@ -2700,7 +2752,7 @@ incarca(null);
 """
 
 
-# ------------------------------------------------------------------ Găsire semnal
+# ------------------------------------------------------------------ Signal finder
 PAGINA_SEMNAL = """<!DOCTYPE html>
 <html lang="ro">
 <head>
@@ -2734,6 +2786,10 @@ PAGINA_SEMNAL = """<!DOCTYPE html>
   </div>
   <label class="eticheta" for="transponder" id="etichetaTransponder">Transponder</label>
   <select id="transponder"></select>
+  <div id="randProbaLnb">
+    <label class="eticheta" for="probaLnb">Probă LNB</label>
+    <select id="probaLnb"></select>
+  </div>
   <p class="nota" id="sarite"></p>
   <div id="manual" class="ascuns">
     <div class="doua">
@@ -2835,6 +2891,7 @@ function puneFelul(){
   var fel = felAles();
   arata($("rotireSemnal"), fel === "S" && !!tunerAles().motor);
   arata($("randSatelit"), fel === "S");
+  arata($("randProbaLnb"), fel === "S" && !!S.date.liste.probe_lnb.length);
   $("etichetaTransponder").textContent = fel === "S" ? "Transponder" : "Frecvența";
   arata($("randT"), fel === "T");
   arata($("randC"), fel === "C");
@@ -2857,6 +2914,7 @@ function aWebului(){
 }
 function puneListe(){
   var L = S.date.liste;
+  optiuni($("probaLnb"), L.probe_lnb, S.date.stare.proba_lnb || "");
   optiuni($("pol"), L.polarizari, "0");
   optiuni($("mod"), L.modulatii, "2");
   optiuni($("fec2"), L.fec_dvbs2, "3");
@@ -2952,6 +3010,7 @@ function parametri(){
     return p;
   }
   p.set("poz", $("satelit").value);
+  if($("probaLnb").value){ p.set("proba_lnb", $("probaLnb").value); }
   p.set("tp", ales);
   if(ales === "manual"){
     var s2 = $("sistem").value === String(S.date.sistem_s2);
@@ -2991,6 +3050,7 @@ function trimite(cale, p){
 function masoara(){ return trimite("/api/find-signal-start", parametri()); }
 // GSW2 B: tunerul, satelitul si transponderul programului de acum, alese dintr-o apasare
 function puneAlegerea(a){
+  $("probaLnb").value = "";
   if(S.ceasAcord){ clearTimeout(S.ceasAcord); S.ceasAcord = null; }
   if(String(a.slot) !== $("tuner").value){ $("tuner").value = String(a.slot); puneSistemele(); puneFelul(); }
   puneSatelitii(a.poz !== undefined ? a.poz : (a.tp ? a.tp.orbital_position : null));
@@ -3215,6 +3275,10 @@ function citeste(){
 
 $("tuner").addEventListener("change", function(){ puneSistemele(); puneFelul(); puneSatelitii(null); incarcaTranspondere().then(laSchimbare); });
 $("satelit").addEventListener("change", function(){ incarcaTranspondere().then(laSchimbare); });
+$("probaLnb").addEventListener("change", laSchimbare);
+["tuner", "satelit", "transponder"].forEach(function(id){
+  $(id).addEventListener("change", function(){ $("probaLnb").value = ""; });
+});
 $("transponder").addEventListener("change", function(){
   arataManual();
   if($("transponder").value === "manual" && S.lista && S.lista.length && S.stare && S.stare.tp){
@@ -3237,6 +3301,8 @@ $("reacord").addEventListener("click", function(){ trimite("/api/find-signal-ret
 $("canale").addEventListener("click", function(){ S.duLaCanale = true; trimite("/api/find-signal-retune", new URLSearchParams({ce: "canale"})); });
 $("opreste").addEventListener("click", function(){
   // ANT0712A: oprirea pleaca direct; cu antena in drum, un rand spune ce se intampla cu ea (ca pe televizor)
+  clearTimeout(S.ceasAcord);
+  $("probaLnb").value = "";
   var inDrum = !!(S.stare && S.stare.iesirea_opreste_antena);
   trimite("/api/find-signal-stop").then(function(d){
     if(inDrum && d && d.result !== false){ mesaj($("mesaj"), "Antena s-a oprit din drum; merge unde trebuie la următorul canal de satelit."); }
@@ -3293,14 +3359,14 @@ porneste();
 """
 
 
-# ------------------------------------------------------------------ Rotirea antenei
-# Afisajul e cel de pana acum (mutat aici din plugin.py, neschimbat la desen), cu trei reparatii:
-# cand pozitia nu se stie (dupa o mutare de mana sau o oprire pe drum) antena nu se mai
-# deseneaza pe plecare si nici pe tinta, iar celula „Acum” spune de ce; cartela nu se face verde cand motorul a fost
-# oprit (numai la o sosire adevarata); „Oprire singură în” cat merge o comanda cu plafon. Sub afisaj sunt comenzile, in
-# aceeasi ordine si cu aceleasi reguli ca banda ecranului de pe televizor.
-# Desenul: acelasi ca pe televizor (Screens/HdsDishMotor.py), cu aceleasi cifre;
-# satelitii vin din `sateliti` al starii (numai orbital si grade), iar gradele de langa puncte sunt scrise din cifre.
+# ------------------------------------------------------------------ Antenna rotation.
+# The display is the same as before (moved here from plugin.py, drawing unchanged), with three fixes: when
+# the position is unknown (after manual movement or a stop during transit), the antenna is no
+# longer drawn at the departure or target point, and the "Now" cell explains why; the card does not turn green when the motor
+# has stopped (only upon a true arrival); "Stop alone in" while a command with a ceiling is running. Below the display are the
+# commands, in the same order and with the same rules as the TV screen band.
+# Drawing: same as on the TV (Screens/HdsDishMotor.py), with the same digits; satellites
+# come from `sateliti` of the status (orbital and degrees only), and the degrees next to the points are written as digits.
 PAGINA_MOTOR = """<!DOCTYPE html>
 <html lang="ro">
 <head>
@@ -3366,6 +3432,7 @@ PAGINA_MOTOR = """<!DOCTYPE html>
     <div class="stare-comenzi" id="limite"></div>
     <div class="mesaj avert" id="mesajMotor" role="status"></div>
     <div class="stare-comenzi" id="semnalMotor"></div>
+    <a id="salveazaMotor" href="#pozitie" hidden>Poziții memorate</a>
     <button type="button" class="buton secundar" id="motorTone" aria-pressed="false"></button>
     <div class="butoane"><button type="button" class="buton rosu oprire" id="oprire">Oprește motorul</button></div>
     <div class="pasi">
@@ -3382,7 +3449,9 @@ PAGINA_MOTOR = """<!DOCTYPE html>
       <button type="button" class="buton secundar" id="contEst">Mișcare spre est</button>
     </div>
     <p class="nota">Mișcarea fără oprire merge până la a doua apăsare, până la Oprește motorul sau până la oprirea singură. Cât se mișcă motorul, orice comandă doar îl oprește.</p>
-    <div class="butoane"><button type="button" class="buton secundar" id="reglajFin">Reglaj fin automat</button></div>
+    <div class="butoane"><button type="button" class="buton secundar" id="reglajFin">Reglaj fin automat</button>
+      <button type="button" class="buton" id="memoreazaReglaj" hidden></button></div>
+    <p class="nota"><a href="/settings?id=hds_osd_semnal&amp;setare=config.usage.hds_motor_confirma_reglaj">Confirmarea numărului după reglajul fin</a></p>
     <p class="nota">Receptorul caută singur, cu pași mici spre vest și spre est, locul cu semnalul cel mai bun pe satelitul măsurat și oprește antena acolo. Durează 1-5 minute; orice comandă îl oprește.</p>
 
     <h3>Mergi la satelit</h3>
@@ -3390,6 +3459,14 @@ PAGINA_MOTOR = """<!DOCTYPE html>
     <p class="nota" id="usals"></p>
     <p class="nota"><a id="legaturaLoc" href="/antenna/location">Schimbă locul antenei</a></p>
     <div class="butoane"><button type="button" class="buton" id="mergiSatelit">Mergi la satelit</button><button type="button" class="buton" id="reperSatelit">Reperul 0, apoi satelitul ales</button></div>
+    <details id="ghidMotor">
+      <summary>Am mutat antena. Realiniere USALS</summary>
+      <p class="nota">Verifică locul antenei, verticalitatea stâlpului și elevația motorului.</p>
+      <label id="alegeReper" for="reperMotor">Alege un satelit puternic. Bip la LOCK.</label>
+      <select id="reperMotor"></select>
+      <p class="nota" id="sfatMotor"></p>
+      <button type="button" class="buton" id="aliniaza" disabled>Realiniere USALS</button>
+    </details>
     <div id="unghiManual" hidden>
       <label for="unghiMotor">Manual motor angle</label>
       <input class="text" id="unghiMotor" inputmode="decimal" value="0.00">
@@ -3412,6 +3489,7 @@ PAGINA_MOTOR = """<!DOCTYPE html>
     <div class="butoane"><button type="button" class="buton secundar" id="asculta">Măsoară semnalul pe acest satelit</button></div>
 
     <h3>Poziții memorate</h3>
+    <select id="pozitieMemorata" aria-label="Poziții memorate" hidden></select>
     <label class="eticheta" for="pozitie">Numărul poziției (1-255)</label>
     <input class="text" id="pozitie" inputmode="numeric" value="1">
     <div class="butoane">
@@ -3568,7 +3646,7 @@ function deseneaza(d){
   if (stiuta) {
     // raza semnalului: varful pe bolta, unde e indreptata antena, baza pe gura talerului; aurie cand a ajuns pe tinta
     const f = pe(uAcum, TALER_DEPARTE + TALER_RAZA), varf = pe(uAcum, RAZA);
-    const straturi = repaus || (d.a_ajuns && !d.manual && !d.fara_semnal_la_sosire) ? CON_SOSIT : CON_MERS;
+    const straturi = repaus || (d.a_ajuns && d.pozitie_confirmata && !d.manual && !d.fara_semnal_la_sosire) ? CON_SOSIT : CON_MERS;
     [TALER_DESCHIDERE, TALER_DESCHIDERE * 0.45].forEach((deschidere, i) => {
       s += poligonSvg([varf, pe(uAcum + 180 - deschidere, TALER_RAZA, f[0], f[1]), pe(uAcum + 180 + deschidere, TALER_RAZA, f[0], f[1])],
         straturi[i][0], straturi[i][1]);
@@ -3675,7 +3753,7 @@ function afiseaza(d){
   S.frame = frame;
   // verde numai la o sosire adevarata; dupa o oprire (manual) miscarea s-a terminat, dar antena nu a ajuns nicaieri stiut;
   // dupa timpul maxim fara semnal (fara_semnal_la_sosire) nu se stie nici ca a ajuns
-  $("cutie").className = "card" + (d.a_ajuns && !d.manual && !d.fara_semnal_la_sosire ? " ajuns" : "");
+  $("cutie").className = "card" + (d.a_ajuns && d.pozitie_confirmata && !d.manual && !d.fara_semnal_la_sosire ? " ajuns" : "");
   goleste(continut);
   continut.insertAdjacentHTML("beforeend", deseneaza(d));
   if (d.incarcare) return;
@@ -3734,11 +3812,40 @@ const MISCARE = ["misca_manual", "misca_nucleu", "trimite", "oprire"];
 
 function slotAles(){ return $("tunerMotor").value || (S.info ? String(S.info.slot) : ""); }
 let motorInfoGeneration = 0;
+function pozitiiMemorate(d){
+  const list = $("pozitieMemorata"), input = $("pozitie"), rows = d.memorate || [];
+  if (S.slotPozitie !== d.slot) S.pozitieScrisa = false;
+  S.slotPozitie = d.slot;
+  const current = rows.find(row => row.orbital === d.curent);
+  if (!S.pozitieScrisa) input.value = String(current ? current.numar : (d.pastrare || {}).pozitie || (rows.length ? "" : 1));
+  // A refresh must not silently reassign a number the user already picked.
+  const selected = rows.find(row => row.numar === Number(input.value));
+  if (S.pozitieScrisa && S.orbitalScris !== (selected ? selected.orbital : -1)){
+    input.value = "";
+    S.orbitalScris = -1;
+    mesaj($("mesajMotor"), "Setările tunerului s-au schimbat. Alege din nou.", true);
+  }
+  list.hidden = !rows.length;
+  optiuni(list, [["", "Introducere manuală"]].concat(rows.map(row => [row.numar, row.text])),
+    input.value && selected ? selected.numar : "");
+}
+function scriePozitie(){
+  S.pozitieScrisa = true;
+  const row = ((S.info || {}).memorate || []).find(r => r.numar === Number($("pozitie").value));
+  S.orbitalScris = row ? row.orbital : -1;
+  $("pozitieMemorata").value = row ? String(row.numar) : "";
+}
+$("pozitieMemorata").addEventListener("change", function(){
+  $("pozitie").value = this.value;
+  scriePozitie();
+});
+$("pozitie").addEventListener("input", scriePozitie);
 function incarcaInfo(){
   const slot = slotAles();
   const generation = ++motorInfoGeneration;
   const args = new URLSearchParams();
   if(slot !== "") args.set("slot", slot);
+  if($("ghidMotor").open) args.set("aliniere", "1");
   if($("satelitAscultat").value !== "") args.set("tp_orbital", $("satelitAscultat").value);
   return cerere("/api/motor-commands?" + args).then(function(d){
     if(generation !== motorInfoGeneration) return;
@@ -3748,6 +3855,15 @@ function incarcaInfo(){
     arata($("randTunerMotor"), d.tunere.length > 1);
     const ales = $("satelitMotor").value;
     optiuni($("satelitMotor"), d.sateliti.map(s => [s.orbital, s.text]), ales !== "" ? ales : (d.curent !== null ? d.curent : ""));
+    if(d.aliniere){
+      const select = $("reperMotor"), best = d.aliniere.propus;
+      const sats = d.sateliti.filter(s => d.aliniere.sateliti.includes(s.orbital));
+      const keep = select.dataset.slot === String(d.slot) && select.value !== "";
+      optiuni(select, sats.map(s => [s.orbital, s.text]), keep ? select.value : (best == null ? d.curent : best));
+      select.dataset.slot = String(d.slot);
+      select.dataset.best = best == null ? "" : String(best);
+      $("aliniaza").disabled = !sats.length;
+    }
     // satelitul pe care se masoara semnalul (antena nu se misca) si pozitia pastrata pentru el (cererea AS535)
     const ascultat = $("satelitAscultat").value;
     optiuni($("satelitAscultat"), d.sateliti.map(s => [s.orbital, s.text]), ascultat !== "" ? ascultat : (d.curent !== null ? d.curent : ""));
@@ -3760,7 +3876,7 @@ function incarcaInfo(){
     $("pastreaza").hidden = !p.text || !!p.motiv;
     $("pastreaza").textContent = p.text || "";
     $("pastrareMotiv").textContent = p.motiv || "";
-    if (p.pozitie && !S.pozitieScrisa) $("pozitie").value = String(p.pozitie);
+    pozitiiMemorate(d);
     // fara locul antenei „Mergi la satelit” nu porneste (motorul USALS calculeaza unghiul din el)
     $("usals").textContent = d.loc_nestabilit ? "Locul antenei nu e stabilit, deci „Mergi la satelit” nu pornește. Alege-l mai întâi." : (d.usals || "");
     $("unghiManual").hidden = !d.unghi_manual;
@@ -3816,14 +3932,31 @@ function deseneazaComenzile(c){
   // reglajul fin automat: progresul sau rezultatul, pana la comanda urmatoare (o eroare a motorului are intaietate)
   if (c.reglaj_text && !(c.eroare && text)) { text = c.reglaj_text; greseala = !!c.reglaj_eroare; }
   if (c.lacat_proba) text = "Mod de probă: se pot trimite numai oprirea și pornirea limitelor.";
+  const guide = c.aliniere;
+  if(guide && !c.eroare) text = guide.text;
+  const select = $("reperMotor");
+  const check = guide && guide.reper != null;
+  if(check && select.dataset.checked !== String(guide.tinta)){
+    const next = Array.from(select.options).find(o => +o.value !== guide.reper && +o.value !== guide.tinta);
+    if(next) select.value = next.value;
+    select.dataset.checked = String(guide.tinta);
+  } else if(!check) delete select.dataset.checked;
+  $("alegeReper").textContent = check ? "Verifică alt satelit fără să miști suportul" : "Alege un satelit puternic. Bip la LOCK.";
+  $("aliniaza").textContent = check ? "Verificare USALS" : "Realiniere USALS";
+  $("sfatMotor").textContent = guide ? guide.text : (!select.options.length ? "Alege un satelit cu USALS disponibil din locul antenei." :
+    (select.value === select.dataset.best ? "Propunere după semnalul din istoric" : ""));
   const m = $("mesajMotor");
   m.textContent = text;
   m.className = "mesaj " + (greseala ? "eroare" : "avert");
   $("reglajFin").textContent = c.reglaj ? "Oprește reglajul fin" : "Reglaj fin automat";
   $("reglajFin").classList.toggle("misca", !!c.reglaj);
-  // ANT0712A: dupa reglajul fin pozitia se memoreaza singura (nicio intrebare); memorarea se spune in c.reglaj_text
+  const oferta = c.reglaj_propune, salveaza = $("memoreazaReglaj");
+  salveaza.hidden = !oferta || oferta.stapan !== "web" || !!c.lacat_proba;
+  salveaza.textContent = salveaza.hidden ? "" : oferta.text;
+  salveaza.onclick = salveaza.hidden ? null : () => comanda("memoreaza_reglaj", {pozitie: oferta.pozitie, id: oferta.id});
   $("semnalMotor").textContent = [c.satelit_curent_text, textSemnal(c),
     (c.semnal || {}).varf_text].filter(Boolean).join("\\n");
+  $("salveazaMotor").hidden = !(c.semnal && c.semnal.citit && c.semnal.prins) || !!c.reglaj || !!c.lacat_proba;
   const misca = MISCARE.indexOf(c.stare) !== -1;
   $("oprire").classList.toggle("misca", misca);
   $("termina").disabled = !c.tuner_luat || c.stapan !== "web";
@@ -3834,10 +3967,13 @@ try { MOTOR_AUDIO.enabled = localStorage.getItem("hdsMotorTone") === "yes"; } ca
 function motorAudioStop(){
   if(MOTOR_AUDIO.timer){ clearTimeout(MOTOR_AUDIO.timer); MOTOR_AUDIO.timer = null; }
 }
+function motorAudioEnabled(c){
+  return c && c.aliniere ? MOTOR_AUDIO.guide && c.stapan === "web" && c.aliniere.lock : MOTOR_AUDIO.enabled;
+}
 function motorAudioTick(){
   MOTOR_AUDIO.timer = null;
   var c = MOTOR_AUDIO.state, s = c && c.semnal;
-  if(!MOTOR_AUDIO.enabled || !s || !c.tuner_luat || document.hidden){ return; }
+  if(!motorAudioEnabled(c) || !s || !c.tuner_luat || document.hidden){ return; }
   var context = MOTOR_AUDIO.context;
   if(context && context.state === "running"){
     var q = s.prins ? (s.calitate || 0) : 0;
@@ -3852,20 +3988,31 @@ function motorAudioTick(){
   }
   MOTOR_AUDIO.timer = setTimeout(motorAudioTick, Math.max(220, 1200 - (s.calitate || 0) * 9));
 }
+function motorAudioStart(){
+  try {
+    var Audio = window.AudioContext || window.webkitAudioContext;
+    if(Audio && !MOTOR_AUDIO.context) MOTOR_AUDIO.context = new Audio();
+    if(MOTOR_AUDIO.context) MOTOR_AUDIO.context.resume().catch(function(){});
+  } catch(e){}
+}
 $("motorTone").addEventListener("click", function(){
-  MOTOR_AUDIO.enabled = !MOTOR_AUDIO.enabled;
-  try { localStorage.setItem("hdsMotorTone", MOTOR_AUDIO.enabled ? "yes" : "no"); } catch(e){}
-  var Audio = window.AudioContext || window.webkitAudioContext;
-  if(MOTOR_AUDIO.enabled && Audio && !MOTOR_AUDIO.context){ MOTOR_AUDIO.context = new Audio(); }
-  if(MOTOR_AUDIO.enabled && MOTOR_AUDIO.context){ MOTOR_AUDIO.context.resume().catch(function(){}); }
+  if(MOTOR_AUDIO.state && MOTOR_AUDIO.state.aliniere){
+    MOTOR_AUDIO.guide = !MOTOR_AUDIO.guide;
+    if(MOTOR_AUDIO.guide) motorAudioStart();
+  } else {
+    MOTOR_AUDIO.enabled = !MOTOR_AUDIO.enabled;
+    try { localStorage.setItem("hdsMotorTone", MOTOR_AUDIO.enabled ? "yes" : "no"); } catch(e){}
+    if(MOTOR_AUDIO.enabled) motorAudioStart();
+  }
   motorAudioStop();
   textSemnal(MOTOR_AUDIO.state || {});
 });
 function textSemnal(c){
   MOTOR_AUDIO.state = c;
-  $("motorTone").textContent = MOTOR_AUDIO.enabled ? (c.tone_yes || "") : (c.tone_no || "");
-  $("motorTone").setAttribute("aria-pressed", MOTOR_AUDIO.enabled ? "true" : "false");
-  if(!MOTOR_AUDIO.enabled || !c.tuner_luat){ motorAudioStop(); }
+  const enabled = c.aliniere ? MOTOR_AUDIO.guide : MOTOR_AUDIO.enabled;
+  $("motorTone").textContent = enabled ? (c.tone_yes || "") : (c.tone_no || "");
+  $("motorTone").setAttribute("aria-pressed", enabled ? "true" : "false");
+  if(!motorAudioEnabled(c) || !c.tuner_luat){ motorAudioStop(); }
   else if(!MOTOR_AUDIO.timer){ motorAudioTick(); }
   if (!c.tuner_luat) return "";
   // pe scurt („7,0°V 11680 H”) si cu SNR-ul si puterea (AGC) scrise de receptor, ca pe televizor (cererea AS535)
@@ -3921,10 +4068,23 @@ $("pasMare").addEventListener("click", () => comanda("marime", {delta: 1}));
 $("contVest").addEventListener("click", () => comanda("continuu", {est: 0}));
 $("contEst").addEventListener("click", () => comanda("continuu", {est: 1}));
 $("mergiSatelit").addEventListener("click", () => { if ($("satelitMotor").value !== "") comanda("la_satelit", {orbital: $("satelitMotor").value}); });
+$("ghidMotor").addEventListener("toggle", () => { if($("ghidMotor").open) incarcaInfo(); });
+$("reperMotor").addEventListener("change", () => deseneazaComenzile(S.comenzi));
+$("aliniaza").addEventListener("click", () => {
+  if($("reperMotor").value === "") return;
+  MOTOR_AUDIO.guide = true;
+  motorAudioStart();
+  comanda("aliniere", {orbital: $("reperMotor").value});
+});
 $("reperSatelit").addEventListener("click", () => { if ($("satelitMotor").value !== "") comanda("reper_satelit", {orbital: $("satelitMotor").value}); });
 $("mergiUnghi").addEventListener("click", () => comanda("la_unghi", {grade: $("unghiMotor").value}));
 $("laPozitie").addEventListener("click", () => { const n = pozitieScrisa(); if (n) comanda("la_pozitie", {pozitie: n}); });
-$("memoreaza").addEventListener("click", () => { const n = pozitieScrisa(); if (n) comanda("memoreaza", {pozitie: n}); });
+$("memoreaza").addEventListener("click", () => {
+  const n = pozitieScrisa();
+  if (!n || !S.info || String(S.info.slot) !== slotAles()) return;
+  const row = (S.info.memorate || []).find(r => r.numar === n);
+  comanda("memoreaza", {pozitie: n, orbital_memorat: row ? row.orbital : -1});
+});
 $("laZero").addEventListener("click", () => comanda("la_referinta"));
 $("satelitAscultat").addEventListener("change", () => incarcaInfo());
 $("transponderMotor").addEventListener("change", () => { $("manualMotor").hidden = $("transponderMotor").value !== "manual"; });
@@ -3935,13 +4095,14 @@ $("asculta").addEventListener("click", () => {
 });
 $("reglajFin").addEventListener("click", () => comanda(S.comenzi.reglaj ? "opreste" : "reglaj_fin"));
 $("pastreaza").addEventListener("click", () => { const n = pozitieScrisa(); if (n) comanda("pastreaza", {pozitie: n}); });
-$("pozitie").addEventListener("input", () => { S.pozitieScrisa = true; });
 $("limitaEst").addEventListener("click", () => comanda("limita_est"));
 $("limitaVest").addEventListener("click", () => comanda("limita_vest"));
 $("limitePornite").addEventListener("click", () => comanda("limite_pornite"));
 $("limiteOprite").addEventListener("click", () => comanda("limite_oprite"));
 $("termina").addEventListener("click", () => comanda("elibereaza"));
 $("tunerMotor").addEventListener("change", incarcaInfo);
+// A first manual step can acquire a reference before the next periodic refresh.
+$("salveazaMotor").addEventListener("click", incarcaInfo);
 $("legaturaLoc").href = adresa("/antenna/location");
 function aWebului(){ return !!CFG.csrf && S.comenzi.tuner_luat && S.comenzi.stapan === "web"; }
 // pagina ascunsa (pe telefon si cand ecranul se stinge singur, dupa ~30 s fara atingere, sau alta aplicatie): se
@@ -3964,7 +4125,7 @@ window.addEventListener("pagehide", function(){ motorAudioStop(); if(MOTOR_AUDIO
 async function citeste(){
   let d;
   try { d = await cerere("/api/motor"); }
-  catch(e){ $("subtitlu").textContent = "Receptorul nu răspunde."; programeaza(); return; }
+  catch(e){ motorAudioStop(); $("subtitlu").textContent = "Receptorul nu răspunde."; programeaza(); return; }
   if (d.result === false && d.message){ $("subtitlu").textContent = d.message; programeaza(); return; }
   afiseaza(d);
   if (d.comenzi) deseneazaComenzile(d.comenzi);
@@ -3987,9 +4148,9 @@ citeste();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 TEXTE_PAGINA = {
 	"html": (
 		N_("Sunet: oprit"),
@@ -4047,7 +4208,7 @@ TEXTE_PAGINA = {
 		N_("Lățimea de bandă"),
 		N_("Roll-off"),
 		N_("Pilot"),
-		# fluxul multistream (aceleasi texte ca randurile de pe televizor, Screens/ScanerSatelit.py)
+		# multistream stream (same texts as rows on the TV, Screens/ScanerSatelit.py)
 		N_("Multistream"),
 		N_("Fluxul (ISI, 0-255)"),
 		N_("Secvența PLS"),
@@ -4074,12 +4235,17 @@ TEXTE_PAGINA = {
 		N_("Mișcare spre est"),
 		N_("Mișcarea fără oprire merge până la a doua apăsare, până la Oprește motorul sau până la oprirea "
 			"singură. Cât se mișcă motorul, orice comandă doar îl oprește."),
-		# reglajul fin automat (televizorul: tasta 5; cererea de pe forum 829)
+		# automatic fine-tuning (TV: key 5; forum request 829)
 		N_("Reglaj fin automat"),
+		N_("Confirmarea numărului după reglajul fin"),
 		N_("Receptorul caută singur, cu pași mici spre vest și spre est, locul cu semnalul cel mai bun pe satelitul "
 			"măsurat și oprește antena acolo. Durează 1-5 minute; orice comandă îl oprește."),
 		N_("Mergi la satelit"),
 		N_("Reperul 0, apoi satelitul ales"),
+		N_("Am mutat antena. Realiniere USALS"),
+		N_("Verifică locul antenei, verticalitatea stâlpului și elevația motorului."),
+		N_("Alege un satelit puternic. Bip la LOCK."),
+		N_("Realiniere USALS"),
 		N_("Manual motor angle"),
 		N_("Move to motor angle"),
 		N_("Enter a motor angle from -90 to 90 degrees (east +, west -)."),
@@ -4089,7 +4255,7 @@ TEXTE_PAGINA = {
 		N_("Mergi la poziția memorată"),
 		N_("Memorează aici poziția"),
 		N_("Mergi la poziția 0 (referința motorului)"),
-		# satelitul pe care se masoara semnalul, antena nu se misca (cererea AS535, 06.12.2026)
+		# satellite on which the signal is measured, antenna does not move (request AS535, 06.12.2026)
 		N_("Măsoară semnalul pe"),
 		N_("Transponder / frecvență"),
 		N_("Introducere manuală"),
@@ -4110,10 +4276,10 @@ TEXTE_PAGINA = {
 		N_("Pas mai mic"),
 		N_("Pas mai mare"),
 		N_("Satelitul"),
-		# Gasire semnal: canalele de pe transponder (aceleasi texte ca pe televizor, Components/HdsGasireSemnal.py)
+		# Signal finding: channels on the transponder (same texts as on the TV, Components/HdsGasireSemnal.py)
 		N_("Canalele de aici"),
 		N_("Televiziunile de pe această frecvență"),
-		# GSW2: transponderul programului de acum
+		# GSW2: transponder of the current program
 		N_("Transponderul canalului de acum"),
 		N_("Pe transponderul programului de acum măsurarea citește tunerul lui, iar programul merge mai departe. Pe alt "
 			"transponder măsurarea ia tunerul: programul se oprește dacă folosește același tuner și pornește la loc când "
@@ -4121,7 +4287,7 @@ TEXTE_PAGINA = {
 	),
 	"js": (
 		N_("Sunet: bip"), N_("Sunet: voce"), N_("Sunet: bip și voce"), N_("Sunet: oprit"),
-		# GSW2: Gasire semnal
+		# GSW2: Signal Finder
 		N_("Receptorul nu răspunde"),
 		N_("Pornește de la transponderul programului de acum."),
 		N_("Programul de acum nu e de pe satelit: pornește de la satelitul pe care stă antena."),
@@ -4181,6 +4347,7 @@ TEXTE_PAGINA = {
 		N_("Transponder"),
 		N_("Cea mai bună calitate (10 s)"),
 		N_("Încercări"),
+		N_("Probă LNB"),
 		N_("Măsoară acest transponder"),
 		N_("Pornește măsurarea"),
 		N_("Găsirea semnalului e deschisă pe televizor. De aici se vede măsurarea de acolo."),
@@ -4254,8 +4421,14 @@ TEXTE_PAGINA = {
 		N_(": recepționat"),
 		N_(": fără semnal"),
 		N_("Poziția trebuie să fie un număr între 1 și 255."),
-		# butonul reglajului fin automat, dupa starea lui
+		# automatic fine-tuning button, based on its status
 		N_("Oprește reglajul fin"),
+		N_("Alege un satelit cu USALS disponibil din locul antenei."),
+		N_("Verifică alt satelit fără să miști suportul"),
+		N_("Propunere după semnalul din istoric"),
+		N_("Alege un satelit puternic. Bip la LOCK."),
+		N_("Verificare USALS"),
+		N_("Realiniere USALS"),
 		N_("Reglaj fin automat"),
 		N_("Serviciul %d"),
 		N_("Se citesc canalele de pe transponder..."),
@@ -4265,10 +4438,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

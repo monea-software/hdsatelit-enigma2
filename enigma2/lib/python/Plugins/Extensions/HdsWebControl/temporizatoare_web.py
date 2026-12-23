@@ -2,55 +2,55 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# temporizatoare_web.py: „Înregistrări programate” in interfata web (HdsWebControl).
+# temporizatoare_web.py: "Scheduled recordings" in the web interface (HdsWebControl).
 #
-# Pe televizor: tasta TIMER sau Meniu > Înregistrări (Screens/TimerEdit.py, TimerEditList), fereastra unei inregistrari
-# (Screens/TimerEntry.py, TimerEntry) si jurnalul ei (TimerLog). Aici: aceeasi lista, cu aceeasi stare si aceleasi
-# detalii, locul inregistrarilor noi cu spatiul liber (si drumul spre /storage cand trebuie ales), adaugarea si
-# modificarea cu aceleasi campuri ca fereastra (canal, ce face, repetarea si zilele, ziua, orele, nume, descriere,
-# „După înregistrare”, locul), stergerea, oprirea / pornirea din nou (si cele trei alegeri pentru una repetata care
-# merge acum), „Șterge cele terminate” si jurnalul unei inregistrari pe intelesul oricui.
+# On TV: TIMER key or Menu > Recordings (Screens/TimerEdit.py, TimerEditList), recording window
+# (Screens/TimerEntry.py, TimerEntry) and its log (TimerLog). Here: same list, with same status and
+# details, location of new recordings with free space (and path to /storage when needed), adding and
+# modifying with same fields as window (channel, action, repetition and days, day, times, name, description,
+# "After recording", location), deletion, stop / start again (and the three choices for a repeating one
+# that is running now), "Delete finished" and recording log in plain language.
 #
-# O SINGURA LOGICA: starea, detaliile, locul, orele implicite, oprirea celei repetate, modificarea cu verificarea
-# suprapunerii si textele jurnalului vin din Components/HdsInregistrariProgramate.py (ca pe televizor); punerea si
-# scoaterea unui temporizator din Components/HdsTemporizare.py (ca a doua bara si ghidul): la suprapunere se scurteaza
-# intai cele care se lungesc singure, apoi se raporteaza lista suprapusa. Dupa orice schimbare se cheama
-# RecordTimer.stateChanged, ca lista deschisa pe televizor sa se refaca singura.
+# SINGLE LOGIC: status, details, location, default times, stopping a repeating one, modification with
+# overlap check and log texts come from Components/HdsInregistrariProgramate.py (like on TV); adding and
+# removing a timer from Components/HdsTemporizare.py (like second bar and guide): on overlap, those that extend
+# themselves are shortened first, then the overlapped list is reported. After any change,
+# RecordTimer.stateChanged is called, so the list open on TV refreshes itself.
 #
-# Lista: toate cele care nu s-au terminat (cel mult MAX_LISTA), apoi cele terminate, cele mai noi primele, cel mult
-# MAX_TERMINATE; cate terminate nu se arata se spune separat („Șterge cele terminate” le scoate pe toate). Asa o lista cu
-# sute de terminate nu ascunde una viitoare si raspunsul ramane scurt pe firul enigma2.
+# List: all that have not finished (at most MAX_LISTA), then finished ones, newest first, at most MAX_TERMINATE; how
+# many finished ones are not shown is said separately ("Delete finished" removes them all). Thus a list with hundreds of
+# finished ones does not hide a future one and the response remains short on thread enigma2.
 #
-# Temporizatoarele nu au un numar al lor: fiecare primeste un id din canal, inceput, sfarsit si nume (numele poate avea
-# octeti ne-UTF-8 din timers.xml, citit cu surrogateescape, deci codarea e cu surrogatepass); o cerere cu un id care nu
-# mai exista (lista s-a schimbat intre timp) nu schimba nimic si cere reincarcarea paginii.
+# Timers do not have their own number: each receives an id from channel, start, end and name (name can have non-UTF-8
+# bytes from timers.xml, read with surrogateescape, so encoding is with surrogatepass); a request with an id that no
+# longer exists (list changed in the meantime) changes nothing and requests page reload.
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/timers                          lista, locul, orele implicite, locurile de ales
-#   POST /api/timers-add?ref=&zi=AAAA-LL-ZZ&inceput=HH:MM&sfarsit=HH:MM&nume=&descriere=&doar_comuta=0|1
-#        &repetare=o_data|zilnic|luni_vineri|zile&zile=0,1,..(0 = luni)&dupa=nimic|asteptare|oprire|automat&loc=
-#        &decodare=acum|maitarziu (numai cu programul de decodare pe receptor, DECODAREA mai jos)
-#        &dosar=<dosar ales navigand> (aceeasi validare ca /api/recording-locations-folders)
-#   POST /api/timers-edit?id=&... (aceleasi campuri; ref, nume, loc lipsa = neschimbate)
-#   POST /api/timers-delete?id=&confirmat=1            sterge una (Rosu)
-#   POST /api/timers-stop?id=&oprit=1|0             o opreste sau o porneste din nou (Galben)
-#   POST /api/timers-stop?id=&alegere=stoponlycurrent|stopall|stoponlycoming   una repetata care merge acum
-#   POST /api/timers-clean?confirmat=1                sterge cele terminate (Albastru)
-#   GET  /api/timers-log?id=                        jurnalul unei inregistrari (INFO pe televizor)
-#   POST /api/timers-log-clear?id=&confirmat=1    goleste jurnalul
-#   GET  /timers                                      pagina
-# Canalul se alege in pagina din listele de pe televizor, prin rutele paginii „Canale” (canale_web.py:
-# /api/channels-bouquets, /api/channels-list, /api/channels-now), nu dintr-o lista facuta a doua oara aici.
+# Routes (common gate of HdsJsonResource: local network, then ?token= or associated browser cookie; what
+# changes something requires, with cookie, POST, same origin and
+#   panel CSRF header): GET /api/timers list, location, default times, locations to
+#   choose from POST /api/timers-add?ref=&day=YYYY-MM-DD&start=HH:MM&end=HH:MM&name=&description=&doar_comuta=0|1
+#        &repeat=o_data|daily|luni_vineri|days&days=0,1,..(0 = monday)&after=nothing|wait|stop|automatic&location=
+#        &decoding=now|later (only with decoding program on receiver, DECODING below)
+#        &folder=<folder chosen by navigating> (same validation as
+#   /api/recording-locations-folders) POST /api/timers-edit?id=&... (same
+#   fields; ref, name, location missing = unchanged) POST
+#   /api/timers-delete?id=&confirmed=1 delete one (Red) POST /api/timers-stop?id=&stopped=1|0
+#   stop or restart it (Yellow) POST /api/timers-stop?id=&choice=stoponlycurrent|stopall|stoponlycoming
+#   a repeated one running now POST /api/timers-clean?confirmed=1 delete
+#   finished ones (Blue) GET /api/timers-log?id= log of a recording (INFO on TV)
+#   POST /api/timers-log-clear?id=&confirmed=1 clear log
+#   GET /timers page Channel is chosen in the page
+# from the lists on the TV, through the "Channels" page routes (canale_web.py:
+# /api/channels-bouquets, /api/channels-list, /api/channels-now), not from a list created twice here.
 #
-# DECODAREA: alegerea "Decriptează acum" / "Decodează mai târziu" a unei inregistrari (Components/HdsDecodare.py, ca
-# randul "Decriptarea" din fereastra de pe televizor) exista in raspuns ("decodare") si in formular numai cu programul de
-# decodare pe receptor; fara el campul din cerere nu se citeste si temporizatorul ramane cum e.
+# DECODING: "Decrypt now" / "Decode later" choice for a recording (Components/HdsDecodare.py, like the
+# "Decryption" row in the TV window) exists in the response ("decodare") and in the form only with the receiver
+# decoder; without it, the request field is not read and the timer remains as is.
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2. Locul si spatiul liber se citesc pe un fir separat
-# (HdsInregistrariProgramate.stareLocNou): raspunsul da ce se stie, iar pagina intreaba din nou peste cateva secunde.
-# Pagina cere lista la 30 s si numai cat e vizibila. Fisierul nu importa nimic din enigma2 la incarcare: probele de pe
-# PC dau RecordTimer-ul, fabrica de temporizatoare, verificarea suprapunerii si numele canalelor.
+# THREAD: render_GET / render_POST runs on thread enigma2. Location and free space are read on a separate
+# thread (HdsInregistrariProgramate.stareLocNou): the response provides known data, and the page polls again after
+# a few seconds. The page requests the list at 30 s and only while visible. The file imports nothing from enigma2
+# on load: PC tests provide the RecordTimer, timer factory, overlap check, and channel names.
 
 import re
 import time
@@ -70,7 +70,7 @@ DUPA = (("nimic", 0), ("asteptare", 1), ("oprire", 2), ("automat", 3))
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -94,7 +94,7 @@ def _ht(T=None):
 
 
 def _decodare(D=None):
-	"""Components/HdsDecodare cand programul de decodare e pe receptor, altfel None (alegerea nu exista)."""
+	"""Components/HdsDecodare when decoding program is on receiver, otherwise None (choice does not exist)."""
 	if D is None:
 		try:
 			from Components import HdsDecodare as D
@@ -125,14 +125,14 @@ def _refText(t):
 
 
 def idDe(t):
-	"""Id-ul unui temporizator in pagina: din canal, inceput, sfarsit si nume (12 cifre hexazecimale)."""
+	"""ID of a timer on the page: from channel, start, end and name (12 hexadecimal digits)."""
 	import hashlib
 	cheie = u"%s|%d|%d|%s" % (_refText(t), int(t.begin), int(t.end), getattr(t, "name", "") or "")
 	return hashlib.sha1(cheie.encode("utf-8", "surrogatepass")).hexdigest()[:12]
 
 
 def _text(s):
-	"""Text pentru JSON: un nume cu octeti ne-UTF-8 (surogate) se arata cu semnul de inlocuire."""
+	"""Text for JSON: a name with non-UTF-8 bytes (surrogates) is shown with the replacement sign."""
 	s = s or ""
 	try:
 		s.encode("utf-8")
@@ -151,7 +151,7 @@ def _gaseste(rt, id_, H):
 
 
 def _schimbat(rt, t):
-	"""Lista deschisa pe televizor (TimerEditList asculta on_state_change) se reface singura."""
+	"""List opened on TV (TimerEditList listens to on_state_change) refreshes itself."""
 	try:
 		rt.stateChanged(t)
 	except Exception as eroare:
@@ -159,7 +159,7 @@ def _schimbat(rt, t):
 
 
 def _repetare(repeated):
-	"""(repetare, [zilele]) din bitii temporizatorului (bitul 0 = luni)."""
+	"""(repeat, [days]) from timer bits (bit 0 = monday)."""
 	repeated = int(repeated or 0) & 127
 	zile = [z for z in range(7) if repeated & (1 << z)]
 	if not repeated:
@@ -172,8 +172,8 @@ def _repetare(repeated):
 
 
 def _ziOra(ts):
-	"""(AAAA-LL-ZZ, HH:MM) in ora locala a receptorului: formularul paginii se umple cu ele, nu cu ora browserului
-	(care poate fi in alt fus orar decat receptorul care citeste inapoi campurile)."""
+	"""(YYYY-MM-DD, HH:MM) in receiver local time: page form fills with them, not browser time (which may
+	be in a different time zone than the receiver reading back the fields)."""
 	lt = time.localtime(int(ts))
 	return "%d-%02d-%02d" % (lt.tm_year, lt.tm_mon, lt.tm_mday), "%02d:%02d" % (lt.tm_hour, lt.tm_min)
 
@@ -193,7 +193,7 @@ def _intrare(t, procesat, H, acum=None):
 	elif procesat:
 		galben = None
 	elif ruleaza:
-		# una repetata care merge: cele trei alegeri de pe televizor; una simpla care merge nu se opreste cu Galben
+		# one repeated that is running: the three choices on TV; a simple one that is running does not stop with Yellow
 		galben = "repetata" if repetat else None
 	else:
 		galben = "opreste"
@@ -244,7 +244,7 @@ def _loc(H, L=None):
 
 
 def _locuri(t=None, locuri=None):
-	"""Locurile care se pot alege (ca in fereastra de pe televizor: dosarele filmelor, plus locul de acum)."""
+	"""Places that can be chosen (as in the window on TV: movie folders, plus current location)."""
 	if locuri is None:
 		locuri = []
 		try:
@@ -274,7 +274,7 @@ def _oreImplicite(H, acum=None):
 
 
 def stare(rt=None, H=None, L=None, acum=None, locuri=None):
-	"""Pentru GET /api/timers."""
+	"""For GET /api/timers."""
 	H = _hip(H)
 	rt = _rt(rt)
 	lista = H.listaDin(rt, False)
@@ -310,7 +310,7 @@ def _cuMesaj(rez, bun, mesaj):
 
 
 def _momentul(zi, ora):
-	"""(AAAA, LL, ZZ) + (HH, MM) -> secunde (ora locala a receptorului) sau None."""
+	"""(YYYY, MM, DD) + (HH, MM) -> seconds (receiver local time) or None."""
 	try:
 		return int(time.mktime((zi[0], zi[1], zi[2], ora[0], ora[1], 0, 0, 0, -1)))
 	except (OverflowError, ValueError):
@@ -351,13 +351,13 @@ def _mesajSuprapunere(suprapuse, H):
 	alte = _numeSuprapuse(suprapuse, H)
 	if alte:
 		return _t("Se suprapune cu alte înregistrări programate: %s. Schimbă orele sau șterge una dintre ele.") % alte
-	# TimerSanityCheck intoarce numai temporizatorul nou cand niciun tuner nu poate lua canalul
+	# TimerSanityCheck returns only the new timer when no tuner can take the channel
 	return _t("Niciun tuner nu poate recepționa acest canal la ora aleasă.") + " " + _t("Verifică antena și tunerele.")
 
 
 def _campuri(argumente, t, acum, locuri):
-	"""Campurile ferestrei din argumentele cererii -> (campuri, None) sau (None, mesaj). `t` e temporizatorul
-	modificat (None la adaugare): ce lipseste din cerere ramane cum e la el."""
+	"""Window fields from request arguments -> (fields, None) or (None, message). `t` is the modified
+	timer (None on add): what is missing from the request remains as is."""
 	zi = _citesteZi(argumente.get("zi"))
 	inceput = _citesteOra(argumente.get("inceput"))
 	if "doar_comuta" in argumente or t is None:
@@ -374,7 +374,7 @@ def _campuri(argumente, t, acum, locuri):
 	end = _momentul(zi, sfarsit)
 	if begin is None or end is None:
 		return None, _t("Ziua și orele se scriu ca 2026-09-27 și 20:30.")
-	# ca pe televizor (TimerEntry.getBeginEnd): o ora de sfarsit inaintea celei de inceput e a doua zi
+	# as on TV (TimerEntry.getBeginEnd): an end time before the start time is the next day
 	if end < begin:
 		end += 86400
 	repetare = argumente.get("repetare") or ("o_data" if t is None else _repetare(getattr(t, "repeated", 0))[0])
@@ -425,7 +425,7 @@ def _campuri(argumente, t, acum, locuri):
 
 
 def _serviciu(ref, serviciu):
-	"""(ServiceReference, None) sau (None, mesaj)."""
+	"""(ServiceReference, None) or (None, message)."""
 	if not ref or len(ref) > MAX_REF or not _REF.match(ref):
 		return None, _t("Alege canalul.")
 	if serviciu is None:
@@ -436,8 +436,8 @@ def _serviciu(ref, serviciu):
 	except Exception:
 		inregistrabil = False
 	if not inregistrabil:
-		# 0.3.0: un program DVB-T2 / post DAB+ din satelit: limita, cu textul de pe televizor
-		# (Components/HdsInregistrariProgramate.textLimitaInregistrare), fara referinta
+		# 0.3.0: a DVB-T2 program / DAB+ station from satellite: limit, with text from TV
+		# (Components/HdsInregistrariProgramate.textLimitaInregistrare), no reference
 		try:
 			from Components import HdsInregistrariProgramate as HIP
 			limita = HIP.textLimitaInregistrare(ref, _t)
@@ -465,8 +465,8 @@ def _mesajGata(intr, H, nume):
 
 def adauga(argumente, rt=None, H=None, T=None, fabrica=None, serviciu=None, acum=None, nume_din_ghid=None,
 		loc_nou=None, locuri=None):
-	"""POST /api/timers-add. `fabrica` (probele) primeste aceleasi argumente ca RecordTimerEntry,
-	`serviciu` face ServiceReference, `nume_din_ghid(ref, moment)` da titlul emisiunii din ghid (sau "")."""
+	"""POST /api/timers-add. `fabrica` (tests) receives same arguments as RecordTimerEntry,
+	`serviciu` does ServiceReference, `nume_din_ghid(ref, moment)` gives show title from guide (or "")."""
 	H = _hip(H)
 	T = _ht(T)
 	rt = _rt(rt)
@@ -512,7 +512,7 @@ def adauga(argumente, rt=None, H=None, T=None, fabrica=None, serviciu=None, acum
 		intr.repeatedbegindate = campuri["repeatedbegindate"]
 	if "hdsDecodareMaiTarziu" in campuri:
 		intr.hdsDecodareMaiTarziu = campuri["hdsDecodareMaiTarziu"]
-	# temporizatorul de comutare (justplay): mesajele spun comutarea, nu inregistrarea
+	# switching timer (justplay): messages say switching, not recording
 	comutare = bool(campuri["justplay"])
 	try:
 		rez, suprapuse = T.pune(intr, rt)
@@ -525,13 +525,13 @@ def adauga(argumente, rt=None, H=None, T=None, fabrica=None, serviciu=None, acum
 			(_t("Nu am pus comutarea.") if comutare else _t("Nu am pus înregistrarea.")) + " " +
 			_mesajSuprapunere(suprapuse, H))
 	if not H.existaInca(rt, intr):
-		# RecordTimer.record nu pune o dublura (TimerSanityCheck.doubleCheck) si intoarce tot None
+		# RecordTimer.record does not put a duplicate (TimerSanityCheck.doubleCheck) and returns all None
 		return _cuMesaj(stare(rt, H, locuri=locuri), False, _t("Există deja o comutare la fel.") if comutare else
 			_t("Există deja o înregistrare la fel."))
 	_schimbat(rt, intr)
 	mesaj = _mesajGata(intr, H, _text(nume))
 	if not getattr(intr, "justplay", False):
-		# unde se va salva (sau ce e de facut fara disc), langa „Gata”: acelasi text ca randul locului de sus
+		# where it will be saved (or what to do without disk), next to "Ready": same text as the location row above
 		loc = _textLocProgramare(H)
 		if loc:
 			mesaj += " " + loc
@@ -539,8 +539,8 @@ def adauga(argumente, rt=None, H=None, T=None, fabrica=None, serviciu=None, acum
 
 
 def modifica(argumente, rt=None, H=None, verificare=None, serviciu=None, acum=None, locuri=None):
-	"""POST /api/timers-edit (Verde in fereastra unei inregistrari). Verificarea suprapunerii ca pe
-	televizor; la suprapunere nu se schimba nimic. `verificare` (TimerSanityCheck) si `serviciu` sunt pentru probe."""
+	"""POST /api/timers-edit (Green in a recording window). Overlap check as on TV;
+	on overlap nothing changes. `verificare` (TimerSanityCheck) and `serviciu` are for tests."""
 	H = _hip(H)
 	rt = _rt(rt)
 	acum = time.time() if acum is None else acum
@@ -569,7 +569,7 @@ def modifica(argumente, rt=None, H=None, verificare=None, serviciu=None, acum=No
 
 
 def sterge(argumente, rt=None, H=None, T=None):
-	"""POST /api/timers-delete?id=&confirmat=1 (Rosu pe televizor)."""
+	"""POST /api/timers-delete?id=&confirmed=1 (Red on TV)."""
 	H = _hip(H)
 	T = _ht(T)
 	rt = _rt(rt)
@@ -587,9 +587,9 @@ def sterge(argumente, rt=None, H=None, T=None):
 
 
 def opreste(argumente, rt=None, H=None, verificare=None):
-	"""POST /api/timers-stop?id=&oprit=1|0 (Galben pe televizor), sau &alegere= pentru una repetata care
-	merge acum. Pornirea din nou trece prin aceeasi verificare de suprapunere ca pe televizor (TimerSanityCheck);
-	`verificare` e pentru probe."""
+	"""POST /api/timers-stop?id=&stopped=1|0 (Yellow on TV), or &choice= for one repeated that
+	is running now. Starting again goes through the same overlap check as on TV (TimerSanityCheck);
+	`verificare` is for tests."""
 	H = _hip(H)
 	rt = _rt(rt)
 	id_ = argumente.get("id", "")
@@ -637,14 +637,14 @@ def opreste(argumente, rt=None, H=None, verificare=None):
 			return _cuMesaj(stare(rt, H), False, _t("Există deja o înregistrare la fel; am lăsat-o pe aceasta oprită."))
 		mesaj = _t("Am pornit din nou „%s”.") % nume
 	rt.timeChanged(t)
-	# timeChanged() numai reordoneaza in memorie; saveTimer() o tine si dupa o repornire (ca pe televizor)
+	# timeChanged() only reorders in memory; saveTimer() keeps it even after a restart (as on TV)
 	rt.saveTimer()
 	_schimbat(rt, t)
 	return _cuMesaj(stare(rt, H), True, mesaj)
 
 
 def curata(argumente, rt=None, H=None):
-	"""POST /api/timers-clean?confirmat=1 (Albastru pe televizor)."""
+	"""POST /api/timers-clean?confirmed=1 (Blue on TV)."""
 	H = _hip(H)
 	rt = _rt(rt)
 	if argumente.get("confirmat") != "1":
@@ -658,7 +658,7 @@ def curata(argumente, rt=None, H=None):
 
 
 def jurnal(argumente, rt=None, H=None):
-	"""GET /api/timers-log?id= (INFO pe televizor): randurile pe intelesul oricui, cu mesajul original."""
+	"""GET /api/timers-log?id= (INFO on TV): rows in plain language, with original message."""
 	H = _hip(H)
 	rt = _rt(rt)
 	id_ = argumente.get("id", "")
@@ -673,7 +673,7 @@ def jurnal(argumente, rt=None, H=None):
 
 
 def golesteJurnal(argumente, rt=None, H=None):
-	"""POST /api/timers-log-clear?id=&confirmat=1 (Albastru in jurnalul de pe televizor)."""
+	"""POST /api/timers-log-clear?id=&confirmed=1 (Blue in TV log)."""
 	H = _hip(H)
 	rt = _rt(rt)
 	if argumente.get("confirmat") != "1":
@@ -691,7 +691,7 @@ def golesteJurnal(argumente, rt=None, H=None):
 
 
 def _numeDinGhid(ref, moment):
-	"""Titlul emisiunii din ghid la `moment` pe canalul `ref` (sau "")."""
+	"""Show title from guide at `moment` on channel `ref` (or "")."""
 	try:
 		from enigma import eEPGCache, eServiceReference
 		ev = eEPGCache.getInstance().lookupEventTime(eServiceReference(ref), int(moment))
@@ -701,7 +701,7 @@ def _numeDinGhid(ref, moment):
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token; numai cheile cunoscute."""
+	"""Request arguments as text: {key: text}, no token; only known keys."""
 	permise = set(("ref", "zi", "inceput", "sfarsit", "nume", "descriere", "doar_comuta", "repetare", "zile", "dupa",
 		"loc", "id", "confirmat", "oprit", "alegere"))
 	rez = {}
@@ -718,7 +718,7 @@ def argumente(request):
 
 
 def rute(baza, resource, rt=None, H=None, T=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	class _Citeste(baza):
 		lucru = None
@@ -730,11 +730,11 @@ def rute(baza, resource, rt=None, H=None, T=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class StareResource(_Citeste):
-		"""GET /api/timers: numai citire."""
+		"""GET /api/timers: read only."""
 		lucru = staticmethod(lambda a: stare(rt, H))
 
 	class JurnalResource(_Citeste):
-		"""GET /api/timers-log: numai citire."""
+		"""GET /api/timers-log: read only."""
 		lucru = staticmethod(lambda a: jurnal(a, rt=rt, H=H))
 
 	class _Schimba(baza):
@@ -748,7 +748,7 @@ def rute(baza, resource, rt=None, H=None, T=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class AdaugaResource(_Schimba):
 		lucru = staticmethod(lambda a: adauga(a, rt=rt, H=H, T=T, nume_din_ghid=_numeDinGhid))
@@ -769,7 +769,7 @@ def rute(baza, resource, rt=None, H=None, T=None):
 		lucru = staticmethod(lambda a: golesteJurnal(a, rt=rt, H=H))
 
 	class PaginaResource(resource.Resource):
-		"""GET /timers: pagina „Înregistrări programate”."""
+		"""GET /timers: "Scheduled recordings" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -789,7 +789,7 @@ def rute(baza, resource, rt=None, H=None, T=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /languages si /clock."""
+	"""Same gate as /languages and /clock."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -807,8 +807,8 @@ def pagina(request):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml, cu numele intrarii din meniu, tradus); modulul incarcat
-	singur, fara pachet (probele de pe PC), nu are meniul, deci ramane „Meniu”."""
+	"""Path from TV to screen (meniu_web.drumHtml, with menu entry name, translated); module loaded alone,
+	without package (PC tests), has no menu, so it remains "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -1279,11 +1279,11 @@ document.addEventListener("visibilitychange", function(){ if(!document.hidden &&
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -1332,7 +1332,7 @@ TEXTE_PAGINA = {
 		N_("Pe televizor poți alege și direct o emisiune din ghidul TV: acolo marginile de dinainte și de "
 			"după se pun singure."),
 		N_("Aceeași listă este pe televizor, la tasta TIMER sau în __DRUM_MENIU__."),
-		# 0.7.5 (PRB, 14.11.2026): textele sablonului care lipseau din lista
+		# 0.7.5 (PRB, 14.11.2026): template texts missing from the list
 		N_("TV"),
 	),
 	"js": (
@@ -1380,10 +1380,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

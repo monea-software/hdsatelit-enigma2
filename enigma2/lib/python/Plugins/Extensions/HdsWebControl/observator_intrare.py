@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Observare in cititorul nativ, compatibila cu exclusivitatea telecomenzii.
+"""Observation in the native reader, compatible with remote control exclusivity.
 
-Numai dispozitivul virtual unic al probei are evenimente exportate. Orice alta
-sursa opreste proba; codurile ei nu ies din proces. Nu schimba asocieri sau grab.
+Only the unique virtual device of the test has exported events. Any other source stops
+the test; its codes do not leave the process. Does not change associations or grab.
 """
 import re
 import sys
@@ -19,7 +19,7 @@ NATIVE_DEVICE = "dreambox advanced remote control (native)"
 
 
 def screen_state():
-	"""Numai fotografia obiectelor deja afisate, fara construirea arborelui web."""
+	"""Only the photograph of already displayed objects, without building the web tree."""
 	module = sys.modules.get("Plugins.Extensions.HdsWebControl.plugin")
 	session = getattr(module, "_sesiune", None)
 	dialog = getattr(session, "current_dialog", None)
@@ -103,9 +103,9 @@ class Observer:
 				self.active = False
 				self.blocked, self.reason = True, "capture_changed"
 			else:
-				# Reinnoirea aceluiasi captureListen NU intrerupe observarea si
-				# NU sterge coada/tastele tinute (fresh=false in cititorul nativ).
-				# Limita ramane120s daca clientul nu mai cere starea.
+				# Renewing the same captureListen DOES NOT interrupt observation and DOES
+				# NOT clear the queue/held keys (fresh=false in the native reader). Limit
+				# ramane120s if the client no longer requests the status.
 				if time.monotonic() - self.capture_start >= 50:
 					if not self.mapper.setCapture(self.mapper.captureListen, 0, 120, 120):
 						self.blocked, self.reason = True, "capture_renew_failed"

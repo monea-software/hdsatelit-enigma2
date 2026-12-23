@@ -652,6 +652,21 @@ rz_urmareste() {
 			[ -n "$rz_cpu_ref" ] || rz_cpu_ref=$rz_c
 			rz_st=$((rz_a - rz_prog_t))
 			[ "$rz_st" -le "$rz_dt" ] || rz_st=$rz_dt
+			# La o pornire lenta, Tools/Profile poate avansa sub pragul de procesor.
+			# Numai la termen citim ora ultimului pas din HdsBaraPornire.pas.
+			# Este acelasi ceas ca /proc/uptime. Nu reinnoim termenul la fiecare citire.
+			if [ "$rz_st" -ge "$HDS_REZERVA_COD" ] && [ -s "$HDS_BARA_DOSAR/pasi" ]; then
+				rz_ultim=$(awk -v de_la="$rz_prog_t" '
+					END { if (NF >= 2 && $1 ~ /^[0-9]+[.][0-9][0-9]$/ && int($1) > de_la) print int($1) }
+				' "$HDS_BARA_DOSAR/pasi" 2>/dev/null)
+				if [ -n "$rz_ultim" ]; then
+					rz_dupa=$(rz_acum)
+					if [ "$rz_ultim" -le "$rz_dupa" ]; then
+						rz_prog_t=$rz_ultim
+						rz_st=$((rz_dupa - rz_prog_t))
+					fi
+				fi
+			fi
 			rz_max=$((HDS_REZERVA_ASTEPTARE * HDS_REZERVA_PROGRES_X))
 			[ "$rz_max" -le "$HDS_REZERVA_PROGRES_MAX" ] || rz_max=$HDS_REZERVA_PROGRES_MAX
 			[ "$rz_max" -ge "$HDS_REZERVA_ASTEPTARE" ] || rz_max=$HDS_REZERVA_ASTEPTARE

@@ -2,65 +2,65 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsDvbIRezerva: trecerea singura pe internet cand satelitul nu se receptioneaza si intoarcerea pe satelit cand revine,
-# plus mesajul pentru canalele DVB-I oprite pentru tara omului.
+# HdsDvbIRezerva: automatic fallback to internet when satellite is not received and return to satellite when it returns, plus
+# the message for DVB-I channels blocked for the user's country.
 #
-# Cum merge (o bataie la BATAIE_MS pe firul enigma2, pornita de pluginul DVB-I la pornirea sesiunii):
-#   - pe un canal de satelit care are si varianta de internet (Components/HdsDvbIDate.legaturaRef) si cu setarea
-#     "Trecere singura pe internet" pornita, tunerul fara semnal PRAG_S secunde la rand, cu antena oprita => programul
-#     trece pe adresa de internet a canalului (aceeasi lista, acelasi serviciu), cu numele canalului in referinta (bara
-#     arata numele, nu adresa .mpd) si un mesaj scurt. Canalul tinut minte ramane cel de satelit;
-#   - cat antena e in drum nu se trece pe internet: semnalul lipseste pentru ca antena nu a ajuns, nu pentru ca satelitul
-#     nu se receptioneaza. Rotirea in curs pe tunerul programului, dupa nucleu (Mediu.rotire, lib/dvb/sec.cpp): motorul
-#     in mers (de la SET_ROTOR_MOVING pana la oprire, inclusiv tinerea pe 18 V si asteptarea semnalului de la capat),
-#     comanda notata si motorul inca nepornit (proba de semnal cu antena pe loc si opririle dinaintea comenzii; dupa o
-#     proba prinsa starea ramane asa pana la urmatoarea comanda, de aceea se crede cel mult ROTIRE_ANUNTATA_S de la
-#     prima vedere) sau o mutare a readucerii (mai jos). Numaratoarea PRAG_S incepe din nou dupa oprirea motorului:
-#     trecerea vine numai daca si cu antena oprita satelitul tot nu se receptioneaza. Pe un tuner fara motor (sau pe o
-#     imagine fara functiile nucleului) totul ramane ca inainte;
-#   - cat merge internetul, transponderul canalului se incearca pe tunerul liber, FARA comanda de motor
-#     (HdsMotorTuner.acordFaraMotor, ca verificarea readucerii), la PASI_S; prins de PRINDERI ori la rand => programul se
-#     intoarce pe satelit;
-#   - regula antenei (15.10): antena nu se roteste des; intai verificarea pe alte transpondere ale aceluiasi satelit.
-#     Pe un receptor cu motor, readucerea (Components/HdsMotorPozitie.py) vede programul inlocuit ca program al
-#     tunerului, fara semnal (programInlocuit, refSatelit, esteRefRezerva): verificarea pe referinte merge cat imaginea
-#     vine de pe internet (tunerul e liber, deci nimic nu se opreste); daca nicio referinta nu se prinde, readucerea
-#     cere programul de satelit inapoi (predaSatelitului: internetul se opreste, iar tunerul verificarii pune la loc
-#     canalul de satelit, deci nucleul trimite comanda de motor ca pana acum). Pasii rotirilor raman ai readucerii;
-#     cat o rotire e in curs, aici nu se trece pe internet;
-#   - un zap al omului, standby-ul sau oprirea setarii opresc totul fara alt zap;
-#   - un canal DVB-I pornit (din buchetul DVB-I sau prin trecere) si oprit pentru tara omului (incercarea din casa:
-#     Components/HdsDvbIIncercare, 403/451/401) => mesajul cu tasta spre setarea VPN (Screens/HdsDvbI.HdsDvbIOprit),
-#     cel mult o data la MESAJ_PAUZA_S pe canal; o incercare mai veche de REINCERCARE_S se face din nou la pornire.
+# How it works (a beat at BATAIE_MS on the enigma2 thread, started by the DVB-I plugin at session start):
+#   - on a satellite channel that also has an internet variant (Components/HdsDvbIDate.legaturaRef) and with the
+#     "Auto-switch to internet" setting turned on, tuner without signal for PRAG_S consecutive seconds, with antenna off =>
+#     program switches to the channel's internet address (same list, same service), with the channel name in the reference (bar
+#     shows name, not .mpd address) and a short message. The remembered channel remains the satellite one;
+#   - as long as the antenna is moving, it does not switch to internet: signal is missing because the antenna hasn't arrived, not
+#     because the satellite isn't received. Rotation in progress on the program's tuner, according to the kernel (Medium.rotation,
+#     lib/dvb/sec.cpp): motor running (from SET_ROTOR_MOVING until stop, including holding on 18 V and waiting for signal
+#     from the end), command noted and motor not yet started (signal test with antenna in place and stops before the command;
+#     after a caught test the state remains so until the next command, that's why at most ROTIRE_ANUNTATA_S is believed
+#     from first sight) or a return move (below). The PRAG_S count starts again after the motor stops: the switch comes
+#     only if, even with the antenna stopped, the satellite is still not received. On a tuner without a motor (or on an
+#     image without kernel functions) everything remains as before;
+#   - as long as the internet works, the channel's transponder is tried on the free tuner, WITHOUT motor
+#     command (HdsMotorTuner.acordFaraMotor, like the return check), at PASI_S; caught by CATCHES in a row => program
+#     returns to satellite;
+#   - antenna rule (15.10): antenna does not rotate often; first check on other transponders of the same satellite. On
+#     a receiver with a motor, the return (Components/HdsMotorPozitie.py) sees the replaced program as the tuner's
+#     program, without signal (programInlocuit, refSatelit, esteRefRezerva): reference check works while the image comes
+#     from the internet (tuner is free, so nothing stops); if no reference is caught, the return requests the satellite
+#     program back (predaSatelitului: internet stops, and the check tuner puts the satellite channel back, so the
+#     kernel sends the motor command as before). Rotation steps remain those of the return; while a rotation is
+#     in progress, it does not switch to internet here;
+#   - a user zap, standby, or setting shutdown stop everything without another zap;
+#   - a DVB-I channel started (from DVB-I bouquet or via fallback) and blocked for the user's country (home test:
+#     Components/HdsDvbIIncercare, 403/451/401) => message with key to VPN setting (Screens/HdsDvbI.HdsDvbIOprit),
+#     at most once per MESAJ_PAUZA_S per channel; a test older than REINCERCARE_S is performed again at startup.
 #
-# Variantele aceluiasi canal pe acelasi satelit (Components/HdsVarianteCanal.py: alt transponder, alt SID, SD / HD,
-# criptat / necriptat; in liste se arata numai una): pe acelasi ceas, INAINTEA trecerii pe internet,
-#   - programul de satelit nu merge (verdictul ecranului negru, Components/HdsEcranNegru: fara semnal, frecventa goala,
-#     postul mutat, fara PMT, criptat nedecriptat, fara imagine; radioul si o bara fara urmaritor: fara semnal PRAG_S
-#     secunde) cel putin PRAG_VARIANTA_S secunde => programul trece TACUT pe urmatoarea varianta neincercata, in
-#     ordinea listei (cele de pe acelasi transponder sar cand vina e a transponderului: fara semnal, frecventa goala).
-#     Nicio varianta nu merge: inapoi pe prima, pana la urmatorul zap (de acolo poate porni trecerea pe internet);
-#   - cat urmeaza o varianta, mesajul ecranului negru nu se arata (variantaUrmeaza); varianta care da imagine
-#     PRAG_MERGE_S secunde si cea cazuta se noteaza (HdsVarianteCanal.noteaza), ca lista sa o arate data viitoare pe
-#     cea care merge;
-#   - ca la internet: canalul tinut minte, istoricul si numerele din buchete raman ale omului (playService direct);
-#     OK in lista pe canalul inlocuit nu il porneste din nou (inlocuitDe); rotirea antenei, readucerea si standby-ul
-#     opresc schimbarea; o varianta aleasa de om la MENU ("Alte variante") nu se inlocuieste pana la urmatorul zap;
-#   - DVJ (15.11.2026, AS30): canalul criptat si nimic care sa decripteze (niciun modul CI in slot, niciun modul de
-#     acces care ruleaza, niciunul ales care inca porneste: Mediu.faraModul) => variantele criptate (dupa lamedb) nu se
-#     mai incearca, numai cele necriptate. Inainte omul cu PRO TV HD la pornire astepta ~30 s la fiecare pornire cat
-#     rezerva trecea prin cele trei variante PRO TV, toate criptate. Un modul pornit mai tarziu decripteaza singur
-#     canalul acordat, iar la urmatorul zap variantele se incearca din nou;
-#   - DVR (15.11.2026, dupa RDS 15caf6979 care trata numai tunerul la 0%): un transponder cazut cu "fara semnal" ramane
-#     mort pana la urmatorul zap (variantele de pe el nu se mai incearca, nici dupa o varianta de pe alt transponder).
-#     Dupa MORTI_SATELIT transpondere moarte ale satelitului (variantele sunt pe acelasi satelit) restul nu se mai
-#     incearca: omul nu mai asteapta ~40 s la zap, ci ~18 s, apoi vine internetul. Polarizarea conteaza (Mediu.polarizari,
-#     dupa tensiunea LNB-ului: H si L pe 18 V, V si R pe 13 V): cand toate transponderele moarte sunt pe o singura
-#     polarizare (de pilda H mort si V viu, ca pe Octagon), variantele de pe cealalta polarizare se incearca mai departe,
-#     pana cade si una de acolo. Fara polarizare stiuta: dupa doua transpondere moarte nimic.
+# Variants of the same channel on the same satellite (Components/HdsVarianteCanal.py: different transponder, different SID, SD
+# / HD, encrypted / unencrypted; in lists only one is shown): on the same clock, BEFORE internet fallback,
+#   - satellite program does not work (black screen verdict, Components/HdsEcranNegru: no signal, empty frequency,
+#     moved station, no PMT, encrypted undecrypted, no image; radio and a bar without tracker: no signal for PRAG_S
+#     seconds) at least PRAG_VARIANTA_S seconds => program switches SILENTLY to the next untried variant, in
+#     list order (those on the same transponder skip when the fault is the transponder's: no signal, empty frequency).
+#     No variant works: back to the first, until next zap (from there the switch to internet can start);
+#   - A variant is pending, the black screen message is hidden (variantaUrmeaza); the variant providing image
+#     for PRAG_MERGE_S seconds and the failed one are noted (HdsVarianteCanal.noteaza), so the list shows the working
+#     one next time;
+#   - Like internet: the remembered channel, history, and bouquet numbers remain the user's (playService direct); OK
+#     in the list on the replaced channel does not restart it (inlocuitDe); antenna rotation, return, and standby
+#     stop the switch; a variant chosen by the user in MENU ("Other variants") is not replaced until the next zap;
+#   - DVJ (15.11.2026, AS30): encrypted channel and nothing to decrypt (no CI module in slot, no access module running,
+#     none selected that is still starting: Mediu.faraModul) => encrypted variants (per lamedb) are no longer attempted,
+#     only unencrypted ones. Previously, the user with PRO TV HD at startup waited ~30 s at each boot as the reserve
+#     cycled through the three PRO TV variants, all encrypted. A module started later decrypts the tuned channel
+#     automatically, and at the next zap, the variants are attempted again;
+#   - DVR (15.11.2026, after RDS 15caf6979 which handled only the tuner at 0%): a transponder that drops with "no signal"
+#     stays dead until the next zap (variants on it are not retried, not even after a variant from another transponder).
+#     After MORTI_SATELIT dead transponders of the satellite (variants are on the same satellite) the rest are not
+#     retried: the user no longer waits ~40 s at zap, but ~18 s, then the internet comes. Polarization matters (Mediu.polarizari,
+#     after LNB voltage: H and L on 18 V, V and R on 13 V): when all dead transponders are on a single polarization
+#     (e.g., H dead and V alive, as on Octagon), variants on the other polarization are retried until one of those
+#     also drops. Without known polarization: after two dead transponders, nothing.
 #
-# Legatura cu enigma2 sta in Mediu (inlocuit in probele de pe PC); logica e in Paznic.
-# Variantele DVB cer hds_variante_singure (Nu); rezerva DVB-I ramane separata (Da).
+# The link with enigma2 is in Mediu (replaced in PC tests); the logic is in Paznic. DVB
+# variants require hds_variante_singure (No); DVB-I reserve remains separate (Yes).
 from __future__ import absolute_import, unicode_literals
 
 import sys
@@ -68,29 +68,31 @@ import threading
 import time
 
 BATAIE_MS = 2000
-PRAG_S = 6                    # satelitul fara semnal atatea secunde: internet (Fara semnal din bara apare la 4 s)
-# comanda de motor notata de nucleu si motorul inca nepornit: proba de semnal (16 x 250 ms) cu tonul, tensiunea si
-# pauzele ei, plus o bataie; o stare mai veche (proba prinsa, secventa intrerupta) nu mai opreste trecerea
+PRAG_S = 6                    # Satellite without signal for so many seconds: internet (No signal from the bar appears
+# at 4 s) motor command noted by the kernel and motor not yet started: signal test (16 x 250 ms) with tone, voltage, and
+# its pauses, plus a heartbeat; an older state (test caught, sequence interrupted) no longer stops the transition
 ROTIRE_ANUNTATA_S = 15
-PASI_S = (20, 40, 60, 120, 300)   # incercarile transponderului canalului cat merge internetul, apoi la 300 s
-PRINDERI = 2                  # citiri cu semnal la rand pentru intoarcere
-ASTEPTARE_PROBA_S = 8         # cat se asteapta semnalul la o incercare
-MESAJ_PAUZA_S = 30 * 60       # acelasi canal oprit pe tara: mesajul cel mult o data in atat
-REINCERCARE_S = 10 * 60       # la pornirea unui canal DVB-I, o incercare mai veche de atat se face din nou
-# DRM1: nici pe varianta de internet criptata cu DRM (Components/HdsDvbIIncercare.DRM): receptorul n-o poate reda
+PASI_S = (20, 40, 60, 120, 300)   # channel transponder attempts while internet is running, then at 300 s
+PRINDERI = 2                  # consecutive signal readings for return
+ASTEPTARE_PROBA_S = 8         # how long to wait for signal during an attempt
+MESAJ_PAUZA_S = 30 * 60       # same channel stopped by country: message at most once in this time
+REINCERCARE_S = 10 * 60       # at DVB-I channel startup, an attempt older than this is performed again DRM1:
+# not even on the internet variant encrypted with DRM (Components/HdsDvbIIncercare.DRM): the receiver cannot play it
 STARI_FARA_TRECERE = ("oprit_tara", "adresa_moarta", "drm")
-# variantele: verdictele ecranului negru (Components/HdsEcranNegru) dupa care programul trece pe alta varianta
-PRAG_VARIANTA_S = 2           # verdictul tine atatea secunde (cu mesajul ascuns cat urmeaza o varianta)
-PRAG_MERGE_S = 12             # varianta pornita de rezerva fara niciun verdict atatea secunde: notata ca buna
+# variants: black screen verdicts (Components/HdsEcranNegru) after which the program switches to another variant
+PRAG_VARIANTA_S = 2           # verdict lasts this many seconds (with message hidden while a variant is pending)
+PRAG_MERGE_S = 12             # variant started by reserve without any verdict for this many seconds: noted as good
 CODURI_VARIANTA = ("fara_semnal", "frecventa_goala", "post_mutat", "fara_pmt", "criptat", "fara_imagine")
-CODURI_TRANSPONDER = ("fara_semnal", "frecventa_goala")   # vina transponderului: variantele de pe el sar
-# DVJ: "nimic nu decripteaza" se citeste din nou dupa atatea secunde (modulele, sloturile CI, /proc); un modul ales se
-# socoteste "in pornire" atatea secunde de la pornirea rezervei (scriptul lui poate porni procesul dupa enigma2)
+CODURI_TRANSPONDER = ("fara_semnal", "frecventa_goala")   # transponder fault: its variants are skipped
+# DVJ: "nothing decrypts" is read again after this many seconds (modules, CI slots, /proc); a selected module is
+# considered "starting" for this many seconds from reserve startup (its script may start the process after enigma2)
 MODUL_TINUT_S = 15
 MODUL_PORNIRE_S = 120
-# DVR: atatea transpondere ale satelitului cazute cu "fara semnal" in acelasi sir de incercari opresc variantele
+# DVR: this many dead satellite transponders with "no signal" in the same attempt sequence stop the variants
 MORTI_SATELIT = 2
-# polarizarea -> tensiunea LNB-ului care o da (circulara stanga ca orizontala, dreapta ca verticala)
+ISTORIC_SEMNAL_S = 30 * 60
+MAX_TP_FARA_SEMNAL = 128
+# polarization -> LNB voltage providing it (circular left as horizontal, right as vertical)
 TENSIUNE_POLARIZARE = {"H": "H", "L": "H", "V": "V", "R": "V"}
 TIPURI_RADIO = (2, 10)
 
@@ -120,8 +122,8 @@ def _t(text):
 
 
 def cheie(ref):
-	"""referinta fara nume, cu campurile ca numere si calea decodata: aceeasi pentru textul scris de noi si pentru
-	toString() al nucleului (care o codifica din nou in felul lui); () pentru o referinta goala"""
+	"""reference without name, with fields as numbers and decoded path: same for our written text and for the
+	kernel's toString() (which encodes it again in its own way); () for an empty reference"""
 	p = (ref or "").split(":")
 	if len(p) < 10:
 		return ()
@@ -142,13 +144,13 @@ def acelasi(a, b):
 
 
 def canalDvb(ref):
-	"""Canal DVB in direct; un film poate avea tipul 1, dar are cale."""
+	"""Live DVB channel; a movie may have type 1, but has a path."""
 	k = cheie(ref)
 	return len(k) == 11 and k[0] == 1 and not k[10] and not k[1]
 
 
 def transponderRef(ref):
-	""""ns:tsid:onid" (hex, fara zerouri) al unei referinte DVB, ca HdsVarianteCanal.Varianta.tpk; "" altfel"""
+	""""ns:tsid:onid" (hex, no leading zeros) of a DVB reference, like HdsVarianteCanal.Varianta.tpk; "" otherwise"""
 	k = cheie(ref)
 	if len(k) < 10:
 		return ""
@@ -158,9 +160,9 @@ def transponderRef(ref):
 		return ""
 
 
-# ------------------------------------------------------------------ legatura cu enigma2
+# ------------------------------------------------------------------ link with enigma2
 class Mediu(object):
-	"""Tot ce atinge enigma2; probele de pe PC dau unul fals cu aceleasi metode."""
+	"""Everything enigma2 touches; PC tests yield a false one using the same methods."""
 
 	def __init__(self, sesiune=None):
 		self.sesiune = sesiune
@@ -171,9 +173,9 @@ class Mediu(object):
 		return time.monotonic()
 
 	def varianteSingure(self):
-		"""Inlocuirea automata este oprita pana o porneste omul."""
+		"""Automatic replacement is stopped until the user starts it."""
 		try:
-			from Components import HdsListaSetari  # noqa: F401  (pune setarea, daca lista n-a fost inca deschisa)
+			from Components import HdsListaSetari  # noqa: F401  (sets the setting, if the list has not been opened yet)
 			from Components.config import config
 			return bool(config.usage.hds_variante_singure.value)
 		except Exception:
@@ -183,7 +185,7 @@ class Mediu(object):
 		return getattr(self._nav(), "hdsGeneratieZap", 0)
 
 	def schimbarePermisa(self):
-		"""Nu ia resurse si nu schimba redarea in timpul altor activitati."""
+		"""Does not consume resources and does not change playback during other activities."""
 		try:
 			if self.standby() or self.sesiune is None or getattr(self.sesiune, "pipshown", False):
 				return False
@@ -212,7 +214,7 @@ class Mediu(object):
 			return ""
 
 	def semnal(self):
-		"""(slot, blocat) pentru programul de acum; (-1, None) cand nu e pe un tuner sau nu se poate citi"""
+		"""(slot, locked) for the current program; (-1, None) when not on a tuner or cannot be read"""
 		try:
 			from Components import HdsMotorTuner as T
 			serviciu = self._nav().getCurrentService()
@@ -225,9 +227,9 @@ class Mediu(object):
 			return -1, None
 
 	def nivelZero(self):
-		"""True cand tunerul programului de acum nu vede nicio purtatoare (nivel si calitate 0, neblocat): satelitul nu
-		ajunge deloc la receptor (cablul, LNB-ul fara curent, intrarea tunerului), deci nicio alta varianta de pe el nu
-		poate merge; None cand nu se poate citi"""
+		"""True when the current program's tuner sees no carrier (level and quality 0, unlocked): satellite does
+		not reach the receiver at all (cable, LNB without power, tuner input), so no other variant on it can
+		work; None when it cannot be read"""
 		try:
 			from Components import HdsMotorTuner as T
 			serviciu = self._nav().getCurrentService()
@@ -243,7 +245,7 @@ class Mediu(object):
 			return None
 
 	def transponder(self, slot):
-		"""transponderul programului de acum (forma acordului fara motor), citit cat merge"""
+		"""current program's transponder (tuning format without motor), read while running"""
 		try:
 			from Components import HdsMotorTuner as T
 			return T.programPeTuner(slot)[0]
@@ -291,7 +293,7 @@ class Mediu(object):
 		return D.stareUrl(url)
 
 	def readucere(self):
-		"""starea readucerii antenei (Components/HdsMotorPozitie.stareReaducere), fara sa incarce modulul"""
+		"""antenna return state (Components/HdsMotorPozitie.stareReaducere), without loading the module"""
 		m = sys.modules.get("Components.HdsMotorPozitie")
 		try:
 			return m.stareReaducere() if m is not None else {"activa": False}
@@ -307,10 +309,10 @@ class Mediu(object):
 			return False
 
 	def rotire(self, slot):
-		"""ce face motorul tunerului `slot` dupa nucleu (lib/dvb/sec.cpp): ("merge", None) cat motorul e in mers;
-		("anuntata", (de_la, la, comanda)) cand comanda e notata (hdsNoteRotorMovement), dar motorul inca nu a pornit
-		(ceasul miscarii porneste la SET_ROTOR_MOVING, dupa proba de semnal); ("", None) altfel, pe un tuner fara motor
-		si pe o imagine fara functiile nucleului"""
+		"""what the `slot` tuner motor does according to the kernel (lib/dvb/sec.cpp): ("running", None) while the motor is
+		in motion; ("announced", (de_la, at, command)) when the command is noted (hdsNoteRotorMovement), but the motor has not
+		yet started (movement clock starts at SET_ROTOR_MOVING, after signal test); ("", None) otherwise, on a tuner without a motor
+		and on an image without kernel functions"""
 		try:
 			from Components import HdsMotorTuner as T
 			sec = T.controlSec()
@@ -357,7 +359,16 @@ class Mediu(object):
 			return
 		try:
 			from Screens.HdsDvbI import HdsDvbIOprit
-			self.sesiune.openWithCallback(la_inchidere, HdsDvbIOprit, text, titlu, cu_vpn)
+			from Tools import Notifications
+
+			# InfoBar may deliver the dialog after a zap. Never retry on the new service.
+			ref = self.refCurent()
+
+			def inchis(*rezultat):
+				if self.refCurent() == ref:
+					la_inchidere(*rezultat)
+
+			Notifications.AddNotificationWithCallback(inchis, HdsDvbIOprit, text, titlu, cu_vpn)
 		except Exception as e:
 			print("[HdsDvbIRezerva] ecranul canalului oprit: %r" % (e,))
 
@@ -370,8 +381,8 @@ class Mediu(object):
 			return False
 
 	def verdict(self):
-		"""(urmarit, verdict) al ecranului negru pentru programul de acum (Components/HdsEcranNegru, _STARE pus de
-		urmaritorul barii); urmarit False cand urmaritorul lipseste (alt skin, modul lipsa)"""
+		"""(tracked, verdict) of the black screen for the current program (Components/HdsEcranNegru, _STARE set by the
+		bar tracker); tracked False when the tracker is missing (different skin, missing module)"""
 		m = sys.modules.get("Components.HdsEcranNegru")
 		try:
 			st = getattr(m, "_STARE", None) if m is not None else None
@@ -382,7 +393,7 @@ class Mediu(object):
 			return False, None
 
 	def variante(self, ref):
-		"""celelalte variante ale canalului pe acelasi satelit, in ordinea listei: [(referinta, transponder)]"""
+		"""other channel variants on the same satellite, in list order: [(reference, transponder)]"""
 		try:
 			from Components import HdsVarianteCanal as V
 			return [(v.ref, v.tpk) for v in V.alternative(ref)]
@@ -391,7 +402,7 @@ class Mediu(object):
 			return []
 
 	def varianteCriptate(self, ref):
-		"""cheile (cheie()) variantelor criptate ale canalului `ref`, dupa lamedb (HdsVarianteCanal: CAID scris)"""
+		"""keys (key()) of the channel `ref`'s encrypted variants, per lamedb (HdsVarianteCanal: CAID written)"""
 		try:
 			from Components import HdsVarianteCanal as V
 			return set(cheie(v.ref) for v in V.alternative(ref) if v.criptat)
@@ -400,8 +411,8 @@ class Mediu(object):
 			return set()
 
 	def polarizari(self, ref):
-		"""{cheie(): "H" sau "V"} pentru toate variantele canalului `ref` (si el), dupa transponderul din lamedb
-		("11538 H"; circulara L ca H si R ca V, dupa tensiunea LNB-ului); "" cand nu se stie (cablu, terestru)"""
+		"""{key(): "H" or "V"} for all variants of channel `ref` (and itself), per transponder in lamedb
+		("11538 H"; circular L as H and R as V, per LNB voltage); "" when unknown (cable, terrestrial)"""
 		try:
 			from Components import HdsVarianteCanal as V
 			rez = {}
@@ -414,9 +425,9 @@ class Mediu(object):
 			return {}
 
 	def faraModul(self):
-		"""True cand nimic de pe receptor nu poate decripta: niciun modul CI in slot, niciun modul de acces care ruleaza
-		(din lista modulelor sau pornit de alt program, Components/HdsModuleAcces) si niciunul ales care inca porneste
-		(primele MODUL_PORNIRE_S secunde); None cand nu se poate citi. Raspunsul se tine MODUL_TINUT_S secunde."""
+		"""True when nothing on the receiver can decrypt: no CI module in slot, no access module running (from module
+		list or started by another program, Components/HdsModuleAcces) and none selected that is still starting (first
+		MODUL_PORNIRE_S seconds); None when it cannot be read. The answer is kept for MODUL_TINUT_S seconds."""
 		acum = time.monotonic()
 		t = self._modul["t"]
 		if t is not None and 0 <= acum - t < MODUL_TINUT_S:
@@ -433,8 +444,8 @@ class Mediu(object):
 					if any(e.pids for e in st.emulatoare):
 						rez = False
 					elif any(e.ales for e in st.emulatoare) and acum - self._inceput < MODUL_PORNIRE_S:
-						# numai un script care exista si e cel ales (legatura spre un script sters, ramasa dupa o
-						# restaurare, nu porneste nimic)
+						# only a script that exists and is the selected one (link to a deleted script, remaining
+						# after a restore, starts nothing)
 						rez = False
 				if rez and M.pornite_de_alt_program(stari=stari):
 					rez = False
@@ -445,7 +456,7 @@ class Mediu(object):
 		return rez
 
 	def mesajDinNou(self):
-		"""mesajul ecranului negru se hotaraste din nou (nu mai urmeaza nicio varianta)"""
+		"""black screen message is decided again (no more variants pending)"""
 		m = sys.modules.get("Components.HdsEcranNegru")
 		try:
 			leg = m._STARE.get("legatura") if m is not None else None
@@ -470,7 +481,7 @@ class Mediu(object):
 			return _t(T_TARA_LISTEI)
 
 	def incearcaInFundal(self, url, la_gata):
-		"""incercarea din casa a unei adrese pe un fir; la_gata(stare, cod) pe firul enigma2"""
+		"""in-house attempt of an address on a thread; la_gata(status, code) on thread enigma2"""
 		def fir():
 			try:
 				from Components import HdsDvbIIncercare as I
@@ -488,15 +499,15 @@ class Mediu(object):
 		threading.Thread(target=fir, name="HdsDvbI-incercare-canal", daemon=True).start()
 
 	def proba(self, slot, tp, la_gata):
-		"""transponderul canalului incercat pe tunerul liber, fara comanda de motor; la_gata(True / False) pe firul enigma2.
-		Nu opreste nimic: daca tunerul nu se poate lua fara oprirea programului, raspunsul e False."""
+		"""channel transponder tried on the free tuner, without motor command; la_gata(True / False) on thread enigma2. Does not
+		stop anything: if the tuner cannot be taken without stopping the program, the response is False."""
 		p = Proba(slot, tp, la_gata)
 		p.porneste()
 		return p
 
 
 class Proba(object):
-	"""O incercare a transponderului canalului de satelit pe tunerul liber (LuareTuner + acordFaraMotor + citiri)."""
+	"""An attempt of the satellite channel transponder on the free tuner (LuareTuner + acordFaraMotor + readings)."""
 
 	def __init__(self, slot, tp, la_gata):
 		self.slot, self.tp, self.la_gata = slot, tp, la_gata
@@ -506,8 +517,8 @@ class Proba(object):
 		self.gata = False
 
 	def porneste(self):
-		# alocarea directa, fara LuareTuner: cu internetul pe televizor tunerul e liber; daca nu e (o inregistrare, o
-		# extensie), nu se opreste nimic si incercarea se socoteste fara semnal
+		# direct allocation, without LuareTuner: with internet on TV the tuner is free; if not (a recording, an
+		# extension), nothing is stopped and the attempt is considered as no signal
 		try:
 			from enigma import eDVBResourceManager
 			canal = eDVBResourceManager.getInstance().allocateRawChannel(self.slot)
@@ -542,13 +553,13 @@ class Proba(object):
 			self._termina(False)
 
 	def anuleaza(self):
-		"""Opreste ceasul si lasa tunerul fara a chema rezultatul."""
+		"""Stops the clock and leaves the tuner without calling the result."""
 		if self.gata:
 			return
 		self.gata = True
 		if self.ceas is not None:
 			self.ceas.stop()
-		# canalul brut se lasa: frontendul se inchide singur (lib/dvb/dvb.h, dec_use)
+		# raw channel is left: frontend closes itself (lib/dvb/dvb.h, dec_use)
 		self.canal = self.fe = None
 
 	def _termina(self, prins):
@@ -565,24 +576,25 @@ class Proba(object):
 class Paznic(object):
 	def __init__(self, mediu):
 		self.m = mediu
-		self.activa = None        # trecerea pe internet in curs (dict) sau None
-		self.fara_de = None       # de cand programul de satelit de acum e fara semnal
-		self.urmarit = ""         # programul de satelit urmarit
-		self.fara_trecere = ""    # programul pe care nu se trece pe internet pana la urmatorul zap (varianta oprita)
-		self.dvbi_vazut = ""      # ultimul canal DVB-I pornit (pentru mesajul si incercarea la pornire)
-		self.mesaje = {}          # url -> ora ultimului mesaj
-		self.jurnal = []          # ce s-a facut (pentru probe si pentru /api)
-		self.anuntata = None      # ((slot, de_la, la, comanda), prima vedere) a comenzii de motor notate si nepornite
-		self.astept_rotirea = False   # s-a scris in jurnal ca trecerea asteapta oprirea antenei
+		self.activa = None        # internet transition in progress (dict) or None
+		self.fara_de = None       # since when the current satellite program has been without signal
+		self.urmarit = ""         # monitored satellite program
+		self.fara_trecere = ""    # program on which we do not switch to internet until the next zap (variant stopped)
+		self.dvbi_vazut = ""      # last DVB-I channel started (for the message and attempt at startup)
+		self.mesaje = {}          # url -> time of last message
+		self.jurnal = []          # what was done (for tests and for /api)
+		self.anuntata = None      # ((slot, de_la, at, command), first sight) of the noted and unstarted motor command
+		self.astept_rotirea = False   # logged that the transition is waiting for antenna stop
 		self._setari = (0, None)
-		# variantele (HdsVarianteCanal): sirul de incercari de la zap-ul omului: {"inceput", "incercate" (chei),
-		# "pornit" (programul pornit aici), "pornit_la", "notat"}; programul fara variante pana la urmatorul zap; verdictul
-		# vazut (ref, cod, de cand); varianta aleasa de om la MENU, de pastrat dupa zap-ul ei
+		# variants (HdsVarianteCanal): the string of attempts from the user's zap: {"start", "tried" (keys),
+		# "started" (program started here), "pornit_la", "noted"}; program without variants until next zap; seen verdict
+		# (ref, code, since when); variant chosen by user at MENU, to be kept after its zap
 		self.lant = None
 		self.fara_variante = ""
 		self.nu_merge = None
 		self.ales_de_om = ""
 		self.manuala = ""
+		self.pierderi = {}  # Transponder -> (expiry on the monotonic clock, repeated loss).
 		self.generatie = self._generatieZap()
 
 	def _generatieZap(self):
@@ -590,7 +602,7 @@ class Paznic(object):
 		return f() if f is not None else None
 
 	def _porneste(self, ref):
-		# Zap-ul nostru apartine incercarii; orice alta cerere o invalideaza.
+		# Our zap belongs to the attempt; any other request invalidates it.
 		self.m.porneste(ref)
 		self.generatie = self._generatieZap()
 
@@ -606,7 +618,7 @@ class Paznic(object):
 		self.fara_variante = self.manuala
 
 	def _suspendaProba(self):
-		# Pastreaza originea DVB, dar invalideaza orice rezultat deja programat.
+		# Keeps DVB origin, but invalidates any already scheduled result.
 		a = self.activa
 		if a is not None:
 			a["bilet_proba"] = object()
@@ -616,7 +628,7 @@ class Paznic(object):
 			a["proba"] = False
 
 	def _uitaIncercarea(self):
-		"""Anuleaza fara zap inapoi si fara scrierea setarilor omului."""
+		"""Cancels without zap back and without writing user settings."""
 		a = self.activa
 		self.activa = None
 		proba = a.get("sarcina_proba") if a is not None else None
@@ -634,7 +646,7 @@ class Paznic(object):
 		del self.jurnal[:-50]
 
 	def setari(self):
-		"""setarile, citite din nou cel mult o data la 10 s"""
+		"""settings, read again at most once every 10 s"""
 		acum = self.m.acum()
 		if self._setari[1] is None or acum - self._setari[0] > 10:
 			try:
@@ -648,7 +660,7 @@ class Paznic(object):
 		return str(s.get("activ", "da")).lower() in ("da", "yes", "1", "true") and \
 			str(s.get("rezerva", "da")).lower() in ("da", "yes", "1", "true")
 
-	# ---- ce intreaba readucerea antenei (Components/HdsMotorPozitie.py)
+	# ---- what prompts the antenna return (Components/HdsMotorPozitie.py)
 	def programInlocuit(self, slot):
 		a = self.activa
 		if a is None or a["slot"] != slot or not acelasi(self.m.refCurent(), a["internet"]):
@@ -666,14 +678,14 @@ class Paznic(object):
 		return a is not None and acelasi(ref, a["internet"])
 
 	def probaInCurs(self, slot):
-		"""True cat incercarea transponderului canalului tine tunerul `slot` (canalul brut, pana la ASTEPTARE_PROBA_S):
-		readucerea asteapta, ca LuareTuner sa nu opreasca imaginea de pe internet ca sa ia tunerul"""
+		"""True while the channel transponder attempt holds the `slot` tuner (raw channel, until ASTEPTARE_PROBA_S):
+		return waits, so LuareTuner does not stop internet image to take the tuner"""
 		a = self.activa
 		return a is not None and a["slot"] == slot and bool(a["proba"])
 
 	def predaSatelitului(self, slot, luare=None):
-		"""readucerea nu a prins nicio referinta si roteste antena: internetul se opreste, iar tunerul verificarii pune
-		la loc programul de satelit (ca dupa o verificare care l-a oprit). -> True daca era o trecere aici"""
+		"""return caught no reference and rotates the antenna: internet stops, and the verification tuner puts back
+		the satellite program (as after a verification that stopped it). -> True if a transition was here"""
 		a = self.activa
 		if a is None or a["slot"] != slot:
 			return False
@@ -690,7 +702,7 @@ class Paznic(object):
 				print("[HdsDvbIRezerva] programul de satelit pentru readucere: %r" % (e,))
 		return True
 
-	# ---- bataia
+	# ---- the beat
 	def bate(self):
 		acum = self.m.acum()
 		ref = self.m.refCurent()
@@ -703,7 +715,8 @@ class Paznic(object):
 		if self.ales_de_om and acelasi(ref, self.ales_de_om):
 			self.manuala = self.fara_variante = ref
 			self.ales_de_om = ""
-		if not ref.startswith("4097:"):
+		flux = ref.startswith(("4097:", "5002:"))
+		if not flux:
 			self.dvbi_vazut = ""
 		pornite = self._variantePornite()
 		if not pornite:
@@ -718,8 +731,8 @@ class Paznic(object):
 				self.dvbi_vazut = ref
 			self._uitaIncercarea()
 			self.urmarit = ref
-			# Un canal DVB-I ales manual pastreaza mesajul opririi pe tara.
-			if ref.startswith("4097:") and not self.m.standby():
+			# A manually chosen DVB-I channel keeps the country-blocked message.
+			if flux and not self.m.standby():
 				self._canalDvbI(acum, ref)
 			return
 		if self.activa is not None:
@@ -733,13 +746,19 @@ class Paznic(object):
 			self._varianteLaZap(ref, acum)
 		if not ref:
 			return
-		if pornite and canalDvb(ref) and not acelasi(ref, self.fara_variante) and self._bateVariante(acum, ref):
-			# o varianta urmeaza sau tocmai a pornit: trecerea pe internet asteapta
-			self.fara_de = None
-			return
+		if pornite and canalDvb(ref):
+			# A lock on any service, including a manual choice, clears the carrier's history.
+			if self.pierderi:
+				tp = transponderRef(ref)
+				if tp in self.pierderi and (self.pierderi[tp][0] <= acum or self.m.semnal()[1]):
+					del self.pierderi[tp]
+			if not acelasi(ref, self.fara_variante) and self._bateVariante(acum, ref):
+				# Wait for the next DVB alternative before trying the internet.
+				self.fara_de = None
+				return
 		if ref == self.fara_trecere:
 			return
-		if ref.startswith("4097:"):
+		if flux:
 			self._canalDvbI(acum, ref)
 			return
 		self.dvbi_vazut = ""
@@ -755,7 +774,7 @@ class Paznic(object):
 		slot, blocat = self.m.semnal()
 		if blocat is None or slot < 0:
 			return
-		# citita si cu semnal: prima vedere a unei comenzi notate si nepornite se tine minte cat mai devreme
+		# read and with signal: first sight of a noted and unstarted command is remembered as early as possible
 		rotire = self._rotireInCurs(slot, acum)
 		if not rotire:
 			self.astept_rotirea = False
@@ -764,11 +783,11 @@ class Paznic(object):
 			return
 		r = self.m.readucere()
 		if r.get("activa") and r.get("slot") == slot and r.get("in_curs"):
-			# o rotire (sau o ocolire) e in curs: programul de satelit ramane al readucerii
+			# a rotation (or bypass) is in progress: satellite program remains the return's
 			self.fara_de = None
 			return
 		if rotire:
-			# antena e in drum: numaratoarea incepe din nou dupa oprirea motorului
+			# antenna is on the way: countdown starts again after motor stop
 			if not self.astept_rotirea:
 				self.astept_rotirea = True
 				self._noteaza("fara semnal pe %s cat antena se roteste: trecerea pe internet asteapta oprirea motorului"
@@ -783,7 +802,7 @@ class Paznic(object):
 		st, cod, _ora = self.m.stareUrl(leg["url"])
 		if st in STARI_FARA_TRECERE:
 			self.fara_de = None
-			self.fara_trecere = ref   # pe acest program nu se mai incearca pana la urmatorul zap
+			self.fara_trecere = ref   # on this program no more attempts until next zap
 			if st == "oprit_tara":
 				self._mesajOprit(acum, leg["url"], leg["nume"], cod, rezerva=True)
 			return
@@ -799,13 +818,13 @@ class Paznic(object):
 		self._porneste(internet)
 		self.m.anunta(_t(T_PE_INTERNET) % leg["nume"])
 
-	# ---- variantele aceluiasi canal pe acelasi satelit
+	# ---- variants of the same channel on the same satellite
 	def _varianteLaZap(self, ref, acum):
 		l = self.lant
 		if l is not None and l["pornit"] and acelasi(ref, l["pornit"]):
-			l["pornit_la"] = acum   # programul pornit aici de rezerva
+			l["pornit_la"] = acum   # program started here by reserve
 			return
-		# zap-ul omului (sau alt program): sirul de incercari se termina
+		# user zap (or other program): attempt sequence ends
 		self.lant = None
 		self.nu_merge = None
 		if self.ales_de_om and acelasi(ref, self.ales_de_om):
@@ -816,7 +835,7 @@ class Paznic(object):
 		self.ales_de_om = ""
 
 	def alesDeOm(self, ref):
-		"""varianta aleasa de om la MENU ("Alte variante"): nu se inlocuieste pana la urmatorul zap"""
+		"""variant chosen by user in MENU ("Other variants"): not replaced until next zap"""
 		self.ales_de_om = ref
 		if acelasi(self.m.refCurent(), ref):
 			self.manuala = ref
@@ -828,14 +847,20 @@ class Paznic(object):
 			self.nu_merge = None
 			self.fara_variante = ref
 
+	def _pierdereSemnal(self, tp, acum):
+		# Pop and reinsert to evict the least recent failure first.
+		expira, _ = self.pierderi.pop(tp, (acum, False))
+		self.pierderi[tp] = (acum + ISTORIC_SEMNAL_S, expira > acum)
+		if len(self.pierderi) > MAX_TP_FARA_SEMNAL:
+			del self.pierderi[next(iter(self.pierderi))]
+
 	def _candidati(self, ref, cod=None):
-		"""variantele inca neincercate ale programului `ref`, in ordine; cand vina e a transponderului (cod), fara cele
-		de pe acelasi transponder"""
+		"""Keep eligible alternatives in list order within each signal priority."""
 		if not hasattr(self.m, "variante"):
-			return []   # un mediu fara variante (alte probe, alte module): ca inainte
+			return []   # an environment without variants (other tests, other modules): as before
 		if cod == "fara_semnal" and self._faraPurtatoare():
-			# tunerul la 0% (nicio purtatoare): variantele sunt toate pe acelasi satelit, deci nici una nu poate merge;
-			# omul nu mai asteapta ~40 s la fiecare zap (asistenta 921501), iar trecerea pe internet vine dupa PRAG_S
+			# tuner at 0% (no carrier): variants are all on the same satellite, so none can work; user no
+			# longer waits ~40 s at each zap (support 921501), and internet transition comes after PRAG_S
 			return []
 		l = self.lant
 		incercate = l["incercate"] if l is not None else ()
@@ -843,18 +868,25 @@ class Paznic(object):
 		rez = [(r, tpv) for r, tpv in self.m.variante(ref) if cheie(r) not in incercate and not (tp and tpv == tp)]
 		morti = self._morti(ref, cod) if rez else {}
 		if morti:
-			# DVR: transponderele moarte ale satelitului (si polarizarea lor) taie variantele care nu pot merge
+			# DVR: dead satellite transponders (and their polarization) cut variants that cannot work
 			pol = self._polarizari(ref) if len(morti) >= MORTI_SATELIT else {}
 			rez = [x for x in rez if not self._peMort(x, morti, pol)]
 		if rez and cod == "criptat" and self._faraModul():
-			# DVJ: nimic nu decripteaza, deci nicio varianta criptata nu poate da imagine; raman cele necriptate
+			# DVJ: nothing decrypts, so no encrypted variant can provide image; remaining are unencrypted ones
 			criptate = self._criptate(ref)
 			rez = [x for x in rez if cheie(x[0]) not in criptate]
+		if len(rez) > 1 and self.pierderi:
+			# A repeated loss lowers priority only. A last resort can still recover.
+			acum = self.m.acum()
+			def laCoada(varianta):
+				expira, repetat = self.pierderi.get(varianta[1], (0, False))
+				return repetat and expira > acum
+			rez.sort(key=laCoada)
 		return rez
 
 	def _morti(self, ref, cod):
-		"""{transponder: polarizare} al transponderelor cazute cu fara_semnal in sirul de acum, plus al lui `ref` cand
-		verdictul lui e fara_semnal (inca neinscris in sir)"""
+		"""{transponder: polarization} of transponders that failed with fara_semnal in the current string, plus that of `ref` when
+		its verdict is fara_semnal (not yet entered in the string)"""
 		l = self.lant
 		morti = dict(l.get("morti") or {}) if l is not None else {}
 		if cod == "fara_semnal":
@@ -864,7 +896,7 @@ class Paznic(object):
 		return morti
 
 	def _polarizari(self, ref):
-		"""Mediu.polarizari; {} cand mediul nu stie (alte probe, alte module)"""
+		"""Mediu.polarizari; {} when environment doesn't know (other tests, other modules)"""
 		f = getattr(self.m, "polarizari", None)
 		try:
 			return dict(f(ref) or {}) if f is not None else {}
@@ -875,8 +907,8 @@ class Paznic(object):
 		return self._polarizari(ref).get(cheie(ref), "")
 
 	def _peMort(self, varianta, morti, pol):
-		"""True cand varianta (referinta, transponder) nu poate merge: transponderul ei e mort, sau satelitul are
-		MORTI_SATELIT transpondere moarte si polarizarea ei e moarta (H mort si V viu: variantele pe V raman)"""
+		"""True when variant (reference, transponder) cannot work: its transponder is dead, or satellite has
+		MORTI_SATELIT dead transponders and its polarization is dead (H dead and V alive: variants on V remain)"""
 		r, tpv = varianta
 		if tpv and tpv in morti:
 			return True
@@ -884,12 +916,12 @@ class Paznic(object):
 			return False
 		moarte = set(p for p in morti.values() if p)
 		if len(moarte) != 1:
-			return True   # ambele polarizari moarte sau niciuna stiuta: satelitul nu se receptioneaza
+			return True   # both polarizations dead or none known: satellite is not received
 		p = pol.get(cheie(r), "")
 		return not p or p in moarte
 
 	def _faraModul(self):
-		"""nimic nu decripteaza (Mediu.faraModul); False cand mediul nu stie sau nu se poate citi (ca inainte)"""
+		"""nothing decrypts (Mediu.faraModul); False when environment doesn't know or cannot be read (as before)"""
 		f = getattr(self.m, "faraModul", None)
 		try:
 			return f is not None and f() is True
@@ -904,7 +936,7 @@ class Paznic(object):
 			return set()
 
 	def _faraPurtatoare(self):
-		"""tunerul programului de acum la 0% (Mediu.nivelZero); False cand mediul nu stie sau nu se poate citi"""
+		"""current program's tuner at 0% (Mediu.nivelZero); False when environment doesn't know or cannot be read"""
 		f = getattr(self.m, "nivelZero", None)
 		try:
 			return bool(f is not None and f())
@@ -912,7 +944,7 @@ class Paznic(object):
 			return False
 
 	def variantaUrmeaza(self, ref, cod=None):
-		"""True cand programul `ref` mai are o varianta de incercat (mesajul ecranului negru asteapta)"""
+		"""True when program `ref` still has a variant to attempt (black screen message waits)"""
 		if not canalDvb(ref) or acelasi(ref, self.fara_variante) or self.activa is not None:
 			return False
 		if not self._variantePornite() or not self._permisa():
@@ -922,7 +954,7 @@ class Paznic(object):
 		return bool(self._candidati(ref, cod))
 
 	def inlocuitDe(self, ref):
-		"""programul pornit aici in locul canalului `ref` (varianta care merge), sau None"""
+		"""program started here instead of channel `ref` (working variant), or None"""
 		if not self._variantePornite() or self.generatie != self._generatieZap():
 			return None
 		l = self.lant
@@ -932,7 +964,7 @@ class Paznic(object):
 		return acum if acelasi(acum, l["pornit"]) else None
 
 	def _codNuMerge(self, acum, ref):
-		"""(cod, urmarit): de ce nu merge programul `ref` acum (verdictul ecranului negru), sau (None, urmarit)"""
+		"""(code, tracked): why program `ref` doesn't work now (black screen verdict), or (None, tracked)"""
 		urmarit, v = self.m.verdict()
 		radio = False
 		try:
@@ -943,14 +975,14 @@ class Paznic(object):
 			if v is not None and acelasi(v.get("ref"), ref) and v.get("cod") in CODURI_VARIANTA:
 				return v.get("cod"), True
 			return None, True
-		# radioul (fara verdict) si o bara fara urmaritor: numai lipsa semnalului
+		# radio (no verdict) and a bar without tracker: only signal loss
 		slot, blocat = self.m.semnal()
 		if slot >= 0 and blocat is False:
 			return "fara_semnal", False
 		return None, False
 
 	def _bateVariante(self, acum, ref):
-		"""-> True cand bataia e a variantelor (una urmeaza sau tocmai a pornit)"""
+		"""-> True when heartbeat is the variants' (one pending or just started)"""
 		if not hasattr(self.m, "variante") or self.m.standby():
 			self.nu_merge = None
 			return False
@@ -960,7 +992,7 @@ class Paznic(object):
 			self.nu_merge = None
 			if urmarit and l is not None and l["pornit"] and acelasi(ref, l["pornit"]) and not l["notat"] and \
 					acum - l["pornit_la"] >= PRAG_MERGE_S:
-				# varianta pornita aici da imagine: lista o arata de acum pe ea
+				# variant started here provides image: list shows it from now on
 				l["notat"] = True
 				self._noteaza("varianta merge: %s" % ref)
 				self.m.noteazaVarianta(ref, True)
@@ -996,6 +1028,10 @@ class Paznic(object):
 		if cod == "fara_semnal":
 			morti = l.setdefault("morti", {})
 			nou = self._morti(ref, cod)
+			# Only count a confirmed loss once per tuning chain, never during a preview.
+			for tp in nou:
+				if tp not in morti:
+					self._pierdereSemnal(tp, acum)
 			if len(nou) >= MORTI_SATELIT and len(morti) < MORTI_SATELIT and not alt and \
 					any(cheie(r) not in l["incercate"] for r, _tp in self.m.variante(ref)):
 				self._noteaza("fara semnal pe %d transpondere ale satelitului (%s): celelalte variante nu se mai incearca"
@@ -1008,7 +1044,7 @@ class Paznic(object):
 			self.fara_variante = l["inceput"]
 			if acelasi(ref, l["inceput"]):
 				self._noteaza("nicio varianta nu merge pentru %s (%s)" % (ref, cod))
-				# mesajul ecranului negru, ascuns cat urma o varianta, se hotaraste din nou
+				# black screen message, hidden while a variant was pending, is decided again
 				self.m.mesajDinNou()
 				return False
 			self._noteaza("nicio varianta nu merge (%s): inapoi pe %s" % (cod, l["inceput"]))
@@ -1016,16 +1052,16 @@ class Paznic(object):
 			self._porneste(l["inceput"])
 			return True
 		self._noteaza("%s nu merge (%s): trece pe varianta %s" % (ref, cod, urm))
-		# Si un playService refuzat este o incercare; nu repeta tinta la infinit.
+		# Even a refused playService is an attempt; do not repeat target infinitely.
 		l["incercate"].add(cheie(urm))
 		l["pornit"], l["pornit_la"], l["notat"] = urm, acum, False
 		self._porneste(urm)
 		return True
 
 	def _rotireInCurs(self, slot, acum):
-		"""True cat antena tunerului `slot` e in drum: motorul in mers, sau comanda notata si motorul inca nepornit cel
-		mult ROTIRE_ANUNTATA_S de la prima vedere a aceleiasi comenzi (o stare ramasa de la o proba prinsa nu opreste
-		trecerea, nici dupa un zap pe acelasi satelit, care nu trimite comanda noua)"""
+		"""True while `slot` tuner antenna is on the way: motor running, or command noted and motor not yet started at
+		most ROTIRE_ANUNTATA_S from first sight of same command (state remaining from a caught test does not stop transition,
+		not even after a zap on the same satellite, which sends no new command)"""
 		stare, comanda = self.m.rotire(slot)
 		if stare == "merge":
 			self.anuntata = None
@@ -1053,7 +1089,7 @@ class Paznic(object):
 	def _bateInternet(self, acum, ref):
 		a = self.activa
 		if not acelasi(ref, a["internet"]):
-			# zap-ul omului, standby-ul sau readucerea au pornit altceva: nimic de pus la loc
+			# user zap, standby, or return started something else: nothing to put back
 			self.activa = None
 			self.urmarit = ref
 			self.fara_de = None
@@ -1066,7 +1102,7 @@ class Paznic(object):
 			return
 		r = self.m.readucere()
 		if r.get("activa") and r.get("slot") == a["slot"] and (r.get("verificare") or r.get("ocolire") or r.get("in_curs")):
-			return   # tunerul e al readucerii acum
+			return   # tuner is the return's now
 		if self.m.motorMerge(a["slot"]):
 			return
 		a["proba"] = True
@@ -1103,7 +1139,7 @@ class Paznic(object):
 			self._porneste(a["sat"])
 			self.m.anunta(_t(T_INAPOI) % a["nume"])
 
-	# ---- canalele DVB-I pornite (mesajul pentru cele oprite pe tara)
+	# ---- DVB-I channels started (message for those stopped by country)
 	def _canalDvbI(self, acum, ref):
 		if ref == self.dvbi_vazut:
 			return
@@ -1138,7 +1174,7 @@ class Paznic(object):
 	def _mesajOprit(self, acum, url, nume, cod, rezerva=False):
 		if not self._poateMesaj(acum, url):
 			return
-		# AS344: ecranul VPN arata canalul refuzat si pe ce drum a fost incercat (prin VPN, cu tara iesirii, sau direct)
+		# AS344: VPN screen shows the refused channel and the path it was attempted on (via VPN, with exit country, or direct)
 		try:
 			from Components import HdsVpn
 			HdsVpn.noteazaRefuz(nume, url, cod)
@@ -1164,7 +1200,7 @@ class Paznic(object):
 		self.m.mesajOprit(_t(T_MOARTA), _t(T_MOARTA_TEXT) % (nume, int(cod or 404)), False, lambda *r: None)
 
 	def _dupaMesaj(self, url, vpn_deschis=False, *rest):
-		"""dupa setarea VPN canalul se incearca din nou; daca merge si e inca pe ecran, porneste iar"""
+		"""after VPN setting the channel is attempted again; if it works and is still on screen, it starts again"""
 		if not vpn_deschis:
 			return
 		ref = self.m.refCurent()
@@ -1176,7 +1212,7 @@ class Paznic(object):
 		self.m.incearcaInFundal(url, gata)
 
 
-# ------------------------------------------------------------------ instanta (o sesiune)
+# ------------------------------------------------------------------ instance (a session)
 _PAZNIC = [None]
 _CEAS = [None]
 _CEAS_PORNIT = [False]
@@ -1184,7 +1220,7 @@ _DIAGNOSTIC = [None]
 
 
 def actualizeazaCeas():
-	"""Nicio bataie de inlocuire cand ambele optiuni sunt oprite."""
+	"""No replacement heartbeat when both options are off."""
 	p, c = _PAZNIC[0], _CEAS[0]
 	if p is None or c is None:
 		return
@@ -1197,7 +1233,7 @@ def actualizeazaCeas():
 
 
 def _serviciuSchimbat(eveniment):
-	"""Diagnosticul DVB-I manual se trezeste la zap, fara ceas de inlocuire."""
+	"""Manual DVB-I diagnostic wakes up at zap, without replacement clock."""
 	from enigma import iPlayableService
 	p = _PAZNIC[0]
 	if p is None:
@@ -1214,7 +1250,7 @@ def _serviciuSchimbat(eveniment):
 
 
 def opresteVariantele():
-	"""Oprirea variantelor DVB nu opreste rezerva DVB-I."""
+	"""Stopping DVB variants does not stop DVB-I reserve."""
 	p = _PAZNIC[0]
 	if p is not None:
 		p._uitaVariantele()
@@ -1222,7 +1258,7 @@ def opresteVariantele():
 
 
 def rezervaSchimbata(pornita):
-	"""Anuleaza numai proba DVB-I; lantul DVB ramane independent."""
+	"""Cancels only DVB-I test; DVB chain remains independent."""
 	p = _PAZNIC[0]
 	if p is not None:
 		p._setari = (0, None)
@@ -1236,7 +1272,7 @@ def rezervaSchimbata(pornita):
 
 
 def porneste(sesiune):
-	"""din pluginul DVB-I, la pornirea sesiunii: bataia la BATAIE_MS pe firul enigma2"""
+	"""from DVB-I plugin, at session startup: heartbeat at BATAIE_MS on enigma2 thread"""
 	if _PAZNIC[0] is not None:
 		return _PAZNIC[0]
 	p = Paznic(Mediu(sesiune))
@@ -1267,7 +1303,7 @@ def _bateSigur():
 
 
 def programInlocuit(slot):
-	"""orbitalul satelitului canalului inlocuit acum de internet pe tunerul `slot`, sau None (HdsMotorPozitie)"""
+	"""orbital of the satellite channel now replaced by internet on `slot` tuner, or None (HdsMotorPozitie)"""
 	p = _PAZNIC[0]
 	return p.programInlocuit(slot) if p is not None else None
 
@@ -1293,7 +1329,7 @@ def probaInCurs(slot):
 
 
 def stare():
-	"""pentru pagina web si probe: trecerea in curs, fara obiecte"""
+	"""for web page and tests: transition in progress, without objects"""
 	p = _PAZNIC[0]
 	if p is None or p.activa is None:
 		return {"activa": False}
@@ -1302,7 +1338,7 @@ def stare():
 
 
 def variantaUrmeaza(ref, cod=None):
-	"""mesajul ecranului negru asteapta: programul mai are o varianta de incercat (Screens/HdsEcranNegru.py)"""
+	"""black screen message waits: program still has a variant to attempt (Screens/HdsEcranNegru.py)"""
 	p = _PAZNIC[0]
 	try:
 		return p.variantaUrmeaza(ref, cod) if p is not None and cod in CODURI_VARIANTA else False
@@ -1312,7 +1348,7 @@ def variantaUrmeaza(ref, cod=None):
 
 
 def inlocuitDe(ref):
-	"""programul pornit de rezerva in locul canalului `ref` (o varianta a lui), sau None (Screens/ChannelSelection.zap)"""
+	"""program started by reserve instead of channel `ref` (a variant of it), or None (Screens/ChannelSelection.zap)"""
 	p = _PAZNIC[0]
 	try:
 		return p.inlocuitDe(ref) if p is not None else None
@@ -1322,14 +1358,22 @@ def inlocuitDe(ref):
 
 
 def alesDeOm(ref):
-	"""varianta aleasa de om la MENU, pastrata pana la urmatorul zap"""
+	"""variant chosen by user in MENU, kept until next zap"""
 	p = _PAZNIC[0]
 	if p is not None:
 		p.alesDeOm(ref)
 
 
+def refuzLaZap(nume, cod, reia):
+	"""Queue the refusal before a player exists, even during a screen transition."""
+	from Tools import Notifications
+	from Screens.HdsDvbI import HdsDvbIOprit
+	Notifications.AddNotificationWithCallback(reia, HdsDvbIOprit,
+		_t(T_REFUZ_TEXT) % (nume, cod), _t(T_REFUZ), True)
+
+
 def arataRefuzAcces(ref, info=None):
-	"""Aceeasi fereastra pentru refuzul deja masurat al canalului DVB-I, o data pe canal."""
+	"""Same window for already measured refusal of DVB-I channel, once per channel."""
 	p = _PAZNIC[0]
 	if p is None or ref is None:
 		return False

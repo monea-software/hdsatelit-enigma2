@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Surse independente pentru panou. Numai citire, limite de timp si marime."""
+"""Independent sources for the panel. Read-only, time and size limits."""
 import datetime as dt
 import io
 import json
@@ -77,7 +77,7 @@ def coperta(cale):
 
 
 def luna(acum):
-	# Aproximatie vizuala cu luna sinodica medie, epoca luna noua 06.01.2000 UTC.
+	# Visual approximation with mean synodic month, new moon epoch 06.01.2000 UTC.
 	faza = ((acum - 947182440) / (29.53059 * 86400)) % 1
 	return dict(faza=faza, iluminare=(1 - math.cos(2 * math.pi * faza)) / 2)
 
@@ -119,7 +119,7 @@ def agenda(sursa, acum):
 		reguli = rruleset();reguli.rdate(start)
 		if e.get("RRULE"):
 			text = e["RRULE"].to_ical().decode("ascii")
-			# Agendele au evenimente zilnice sau mai rare. O regula pe secunde poate consuma lucratorul nelimitat.
+			# Schedules have daily or less frequent events. A per-second rule can consume the worker indefinitely.
 			if any("FREQ=" + n in text for n in ("SECONDLY", "MINUTELY", "HOURLY")) or start.year < azi.year - 20:
 				continue
 			reguli.rrule(rrulestr(text, dtstart=start))
@@ -139,7 +139,7 @@ def agenda(sursa, acum):
 
 
 def statie(adresa):
-	# WeatherLink Live Local API: temperaturile senzorului ISS sunt Fahrenheit.
+	# WeatherLink Live Local API: ISS sensor temperatures are in Fahrenheit.
 	d = json.loads(descarca(adresa.rstrip("/") + "/v1/current_conditions", ("application/json",)))
 	rez = []
 	for c in d.get("data", {}).get("conditions", []):
@@ -154,7 +154,7 @@ def statie(adresa):
 
 
 def gazda(text):
-	# Gazda simpla, IPv4, IPv6 sau nume DNS. Fara cale, comenzi sau date de acces.
+	# Simple host, IPv4, IPv6 or DNS name. No path, commands or access data.
 	if not isinstance(text, str) or not re.fullmatch(r"[a-zA-Z0-9.:%_-]{1,253}", text):
 		raise ValueError("Gazda")
 	return text
@@ -237,7 +237,7 @@ def posta(cale):
 
 
 def salveazaPosta(server, utilizator, parola, port="993", dosar="/etc/enigma2/hds-afisaj"):
-	"""Contul ramane local, separat de config si de raspunsurile web. Apel numai pe lucrator."""
+	"""Account remains local, separate from config and web responses. Call only on the worker."""
 	gazda(server)
 	if not isinstance(utilizator, str) or not utilizator.strip() or len(utilizator) > 320 or any(ord(c) < 32 for c in utilizator):
 		raise ValueError("Cont posta")

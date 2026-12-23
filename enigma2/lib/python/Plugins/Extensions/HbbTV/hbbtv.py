@@ -1,6 +1,7 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Fereastra HbbTV ceruta de extensii, peste navigatorul si controlorul imaginii."""
+"""HbbTV window requested by extensions, over the image browser and controller."""
+from enigma import eTimer
 from Screens.Screen import Screen
 from Components import HdsHbbtvPornire as H
 
@@ -18,7 +19,7 @@ class _MediuFereastra(H.Mediu):
 			self.ecran.hide()
 
 	def lasa(self):
-		# Monitorul inregistrarilor apartine acestei ferestre, nu sesiunii globale.
+		# Recording monitor belongs to this window, not the global session.
 		self._inregistrari_generatie = None
 		if self._inregistrari_ceas is not None:
 			self._inregistrari_ceas.stop()
@@ -46,13 +47,15 @@ class _ControlorFereastra(H.Controlor):
 
 
 class HbbTVWindow(Screen):
-	"""session.openWithCallback(callback, HbbTVWindow, url, app): callback fara argumente la iesire."""
+	"""session.openWithCallback(callback, HbbTVWindow, url, app): callback without arguments on exit."""
 	skin = '<screen position="0,0" size="1,1" flags="wfNoBorder" backgroundColor="#ff000000" />'
 
 	def __init__(self, session, url, app=None):
 		Screen.__init__(self, session)
 		self._url = url
 		self._controlor = _ControlorFereastra(_MediuFereastra(self))
+		self._ceas = eTimer()
+		self._ceas.callback.append(self._urmareste)
 		self.onFirstExecBegin.append(self._porneste)
 		self.onClose.append(self._inchide)
 
@@ -63,15 +66,22 @@ class HbbTVWindow(Screen):
 			adresa = urlsplit(url)
 			if adresa.scheme not in ("http", "https") or not adresa.hostname:
 				raise ValueError("HbbTV URL")
-			c._porneste(url, {"autostart": False}, "")
-			if not self.closing and c.nav is None:
-				self.close()
+			c._porneste(url, {"autostart": False}, c._din_mediu("ref_curent", ""))
+			if not self.closing:
+				self._ceas.start(250, False)
 		except Exception:
 			if not self.closing:
 				self._inchide()
 			raise
 
+	def _urmareste(self):
+		"""The browser starts later, after its files are prepared on a thread; without it the window has nothing to show."""
+		if not self.closing and self._controlor.nav is None and not self._controlor.inPregatire():
+			self._ceas.stop()
+			self.close()
+
 	def _inchide(self):
+		self._ceas.stop()
 		c = self._controlor
 		c.inchide(motiv="fereastra inchisa")
 		if c.nav is None:

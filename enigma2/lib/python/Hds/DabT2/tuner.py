@@ -1,29 +1,29 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Tine tunerul de satelit acordat pe transponderul unui feed. Facut de hdsatelit.com.
+"""Keeps the satellite tuner tuned to a feed transponder. Made by hdsatelit.com.
 
-Cum lucreaza (lucruri dovedite pe Amiko Viper 4K V20, cu puntea de masurare):
-  - canalul brut se ia cu eDVBResourceManager.allocateRawChannel(slot) si se acordeaza cu
-    frontend.tune(eDVBFrontendParameters cu setDVBS). Acordul ramane in picioare doar cat tinem referinta
-    la canal; cand o dam drumul (None), tunerul se elibereaza.
-  - alocarea goleste singura canalul pastrat in cache de enigma2 (dvb.cpp, allocateRawChannel).
-  - semnalul se citeste prin ioctl pe frontend (FE_READ_STATUS etc.), NU prin getFrontendStatus, care da zero.
-    SNR-ul e o valoare relativa pe 16 biti; se da in procente, niciodata in dB.
-  - cutia are si un tuner DVB-C/T2 care raporteaza lock permanent. Se citeste doar un frontend de satelit.
-  - cu motor: cat timp antena se roteste, lock-ul poate veni de pe pozitia parasita. Nu il credem pana nu
-    s-a oprit motorul (isRotorMoving) si nu a trecut timpul de asezare (4 s + jumatate de secunda pe grad).
-  - cu motor si pozitia necunoscuta (dupa pornirea receptorului, pana o reda HdsMotorPozitie): sec.cpp trimite
-    comanda motorului si tine „rotorul in miscare” pana vede lock-ul sau pana la MOTOR_RUNNING_TIMEOUT (360 s),
-    deci isRotorMoving() poate ramane adevarat si cu antena deja pe satelit (vazut pe receptor: „nu vine semnal” dupa
-    69 s, al doilea acord a prins imediat). Dupa asezare + REACORD_DUPA_S fara lock se da un acord din nou, o singura
-    data: comanda motorului a plecat de atata timp, deci nucleul primeste pozitia tinta (hdsRestoreRotorPosition,
-    cu comanda trimisa, cand nucleul spune ca miscarea era spre acelasi satelit), iar acordul nou nu mai roteste
-    nimic si se uita direct dupa lock.
+How it works (proven on Amiko Viper 4K V20, with measuring bridge):
+  - raw channel is taken with eDVBResourceManager.allocateRawChannel(slot) and tuned with
+    frontend.tune(eDVBFrontendParameters with setDVBS). The tune remains active only as long as we hold the channel
+    reference; when we release it (None), the tuner is freed.
+  - allocation clears the channel kept in the enigma2 cache by itself (dvb.cpp, allocateRawChannel).
+  - signal is read via ioctl on the frontend (FE_READ_STATUS etc.), NOT via getFrontendStatus, which returns
+    zero. SNR is a 16-bit relative value; given in percent, never in dB.
+  - the box also has a DVB-C/T2 tuner that reports permanent lock. Only a satellite frontend is read.
+  - with motor: while the antenna is rotating, the lock may come from the abandoned position. We don't trust it
+    until the motor has stopped (isRotorMoving) and the settling time has passed (4 s + half a second per degree).
+  - with motor and unknown position (after receiver boot, until HdsMotorPozitie restores it): sec.cpp sends the motor
+    command and keeps "rotor moving" until it sees the lock or until MOTOR_RUNNING_TIMEOUT (360 s), so isRotorMoving()
+    can remain true even with the antenna already on the satellite (seen on receiver: "no signal" after 69 s, second tune
+    caught it immediately). After settling + REACORD_DUPA_S without lock, a tune is performed again, only once: the motor
+    command has been gone for so long, so the kernel receives the target position (hdsRestoreRotorPosition, with command
+    sent, when the kernel says the movement was towards the same satellite), and the new tune doesn't rotate anything
+    and looks directly for the lock.
 
-Nimic de aici nu blocheaza: asteptarea lock-ului e un eTimer la 500 ms, iar rezultatul vine prin callback.
-Citirile de frontend (ioctl FE_GET_INFO / FE_READ_*) se fac intr-un fir de fundal: un driver care nu raspunde nu
-opreste bucla principala. In firul principal raman doar apelurile enigma2 (alocarea canalului, tune, rotorul).
+Nothing here blocks: waiting for the lock is an eTimer at 500 ms, and the result comes via callback.
+Frontend reads (ioctl FE_GET_INFO / FE_READ_*) are done in a background thread: a driver that doesn't respond
+doesn't stop the main loop. Only enigma2 calls (channel allocation, tune, rotor) remain in the main thread.
 """
 import os
 import struct
@@ -31,7 +31,7 @@ import struct
 from . import compat, fundal, jurnal
 from .limba import _
 
-# duratele acordului (asezarea, termenul, alocarea) pe ceasul monoton: nu sare cand ora se potriveste din retea
+# tune durations (settling, timeout, allocation) on monotonic clock: it doesn't jump when the time is synced from the network
 _monoton = compat.monoton
 
 ET = 'tuner'
@@ -49,16 +49,16 @@ SISTEM = {'DVB-S': 0, 'DVB-S2': 1, 'DVB-S2X': 1}
 MODULATIE = {'AUTO': 0, 'QPSK': 1, '8PSK': 2, 'QAM16': 3, '16APSK': 4, '32APSK': 5}
 FEC = {'AUTO': 0, '1/2': 1, '2/3': 2, '3/4': 3, '5/6': 4, '7/8': 5, '8/9': 6, '3/5': 7, '4/5': 8, '9/10': 9}
 PLS_MOD = {'ROOT': 0, 'GOLD': 1, 'COMBO': 2}
-# roll-off-ul DVB-S2 (eDVBFrontendParametersSatellite): implicit 0,35; unele transpondere nu se prind pe HiSilicon cu
-# alt roll-off decat al lor (30W 11347 H: numai cu 0,20, ca in lista receptorului facuta de scanarea din NIT)
+# DVB-S2 roll-off (eDVBFrontendParametersSatellite): default 0.35; some transponders are not caught on HiSilicon with
+# a roll-off other than their own (30W 11347 H: only with 0.20, as in the receiver list made by NIT scan)
 ROLLOFF = {'0.35': 0, '0.25': 1, '0.20': 2, '0.2': 2}
 
 POZITIE_NECUNOSCUTA = 9999
 PAS_MS = 500
-ALOCARE_PAS_MS = 150        # tunerul refuzat (streamserverul inca il tine dupa 8001): reincercare la atat
-ALOCARE_MAX_S = 3.0         # ... cel mult atat, apoi „tunerul de satelit e ocupat"
-REACORD_DUPA_S = 6          # pozitia motorului necunoscuta: fara lock la asezare + atat, un acord din nou
-TERMEN_REACORD_S = 45       # ... si dupa el se mai asteapta lock-ul cel mult atat
+ALOCARE_PAS_MS = 150        # tuner refused (streamserver still holds it after 8001): retry at this time
+ALOCARE_MAX_S = 3.0         # ... at most this much, then "satellite tuner is busy"
+REACORD_DUPA_S = 6          # motor position unknown: no lock at settling + this much, a tune again
+TERMEN_REACORD_S = 45       # ... and after it we wait for the lock at most this much
 
 
 def _int(v, implicit=0):
@@ -69,7 +69,7 @@ def _int(v, implicit=0):
 
 
 def _rolloff(v):
-    """'0.20' / '0,20' / 2 -> codul enigma2; lipsa sau necunoscut -> 0 (0,35)."""
+    """'0.20' / '0,20' / 2 -> enigma2 code; missing or unknown -> 0 (0.35)."""
     if v is None:
         return 0
     s = str(v).replace(',', '.')
@@ -79,9 +79,9 @@ def _rolloff(v):
 
 
 def parametri(tp):
-    """Transponderul din lista (format frecvente.json) -> dictionar de intregi pentru enigma2.
+    """Transponder from the list (frecvente.json format) -> dictionary of integers for enigma2.
 
-    frecventa in kHz, sr in simboluri/s, pozitie in zecimi de grad (192 = 19,2E; vestul ca 3600 - x)."""
+    frequency in kHz, sr in symbols/s, position in tenths of a degree (192 = 19.2E; west as 3600 - x)."""
     poz = _int(tp.get('pozitie'))
     if poz < 0:
         poz += 3600
@@ -90,7 +90,7 @@ def parametri(tp):
     are_pls = tp.get('pls_cod') is not None and _int(tp.get('pls_cod'), 0) > 0 or \
         str(pls).upper() in ('GOLD', 'COMBO', '1', '2')
     if is_id < 0 and are_pls:
-        # Dovedit pe HiSilicon (39E 11760 H): PLS se aplica doar cu is_id >= 0. Cu -1 nu prinde nimic.
+        # Proven on HiSilicon (39E 11760 H): PLS applies only with is_id >= 0. With -1 it catches nothing.
         is_id = 0
     return {
         'frequency': _int(tp.get('frecventa')),
@@ -110,7 +110,7 @@ def parametri(tp):
 
 
 def arc_grade(de_la, la):
-    """Arcul parcurs de motor intre doua pozitii enigma2 (zecimi de grad). Necunoscut -> 40 de grade."""
+    """Arc traveled by the motor between two enigma2 positions (tenths of a degree). Unknown -> 40 degrees."""
     if de_la is None or la is None or de_la == POZITIE_NECUNOSCUTA:
         return 40.0
     a = de_la if de_la <= 1800 else de_la - 3600
@@ -123,11 +123,11 @@ def secunde_asezare(arc):
 
 
 def pozitie_motor_stiuta(slot):
-    """Unde e motorul tunerului `slot` (zecimi de grad, ca orbital_position), sau None daca nu se stie.
+    """Where the `slot` tuner motor is (tenths of a degree, like orbital_position), or None if unknown.
 
-    Intai pozitia tinuta de nucleu (eDVBSatelliteEquipmentControl.hdsKnownRotorPosition, in imaginea HD Satelit):
-    e aceeasi dupa care SEC-ul hotaraste daca trimite comanda motorului, deci pe acelasi satelit nu se asteapta
-    nimic; -1 = nestiuta (dupa pornire, pana o reda HdsMotorPozitie). Alte imagini: config.misc.lastrotorposition."""
+    First the position held by the kernel (eDVBSatelliteEquipmentControl.hdsKnownRotorPosition, in HD Satelit image): it's
+    the same one after which the SEC decides whether to send the motor command, so on the same satellite nothing is
+    waited for; -1 = unknown (after boot, until HdsMotorPozitie restores it). Other images: config.misc.lastrotorposition."""
     try:
         from enigma import eDVBSatelliteEquipmentControl
         v = int(eDVBSatelliteEquipmentControl.getInstance().hdsKnownRotorPosition(slot))
@@ -147,9 +147,9 @@ def pozitie_necunoscuta(v):
 
 
 def pozitie_dupa_miscare(slot, poz):
-    """Nucleul a notat o miscare a motorului tunerului `slot` spre `poz`: tine minte acea pozitie, cu comanda trimisa
-    (hdsRestoreRotorPosition), ca un acord nou pe acelasi satelit sa nu mai roteasca nimic. -> True daca s-a pus.
-    Alte imagini (fara aceste functii) sau o miscare spre alt satelit: False."""
+    """Kernel noted a movement of tuner `slot` towards `poz`: remembers that position, with the command sent
+    (hdsRestoreRotorPosition), so a new tune on the same satellite does not rotate anything. -> True if set. Other images
+    (without these functions) or a movement towards another satellite: False."""
     try:
         from enigma import eDVBSatelliteEquipmentControl
         sec = eDVBSatelliteEquipmentControl.getInstance()
@@ -165,29 +165,29 @@ def cheie_transponder(tp):
     return (p['orbital_position'], p['frequency'] // 1000, p['polarisation'], p['is_id'])
 
 
-# ---------------------------------------------------------------- motorul antenei si sesiunea 8001
-# Releele DAB+ si DVB-T2 din satelit cer fluxul purtatorului pe 127.0.0.1:8001; tunerul il acordeaza inregistrarea
-# serverului 8001 (server8001.py), deci si motorul il roteste sec.cpp, in timp ce releul asteapta primele date.
-# Releul (t2mi_decap -w, surse.CititorHttp) inchide sesiunea dupa termenul primelor date, iar inchiderea elibereaza
-# frontendul: motorul se opreste la jumatate, iar sesiunea urmatoare trimite din nou oprirea si comanda, cu aceeasi
-# asteptare. Inregistrarea nu se inchide singura la un acord cazut (eDVBServiceRecord nu pune eroarea la
-# evTuneFailed), deci termenul releului e singura taiere. Cu pozitia antenei necunoscuta si tinta pe 13 V sec.cpp
-# tine 18 V cat drumul cel mai lung posibil si abia apoi cauta semnalul (lib/dvb/hdsrotire.h), deci semnalul poate veni
-# dupa 137-167 s, peste cele 90 s ale releelor: canalul nu pornea niciodata.
-# De aceea, cand un tuner primeste satelitul feed-ului prin motor, termenul primelor date e un plafon: cel obisnuit
-# plus cel mai lung timp pe care sec.cpp il poate da unei mutari. Plafonul nu intarzie nimic cand semnalul vine
-# (datele pornesc la sosire) si nu hotaraste esecul: pe acela il hotaraste controlorul (pornire.py), cand motorul s-a
-# oprit si datele tot nu vin.
-TERMEN_8001_S = 90             # termenul obisnuit al releelor (releu_t2.TERMEN_8001_S, releu_dab, surse.pachete_ts)
-MOTOR_TIMP_IMPLICIT_S = 360    # config.sec.motor_running_timeout implicit (NimManager): plecarea necunoscuta
-MOTOR_DRUM_STIUT_MAX_S = 363   # sec.cpp cu plecarea stiuta: 0,5 grade pe secunda + 3 s, pentru 180 de grade
-MOTOR_BUCLA_S = 10             # bucla de semnal de dupa tinerea pe 18 V, cel putin (lib/dvb/hdsrotire.h BUCLA_MIN_S)
-MOTOR_MARJA_S = 20             # oprirea, comenzile DiSEqC, proba de semnal dinaintea comenzii (4 s), pornirea sesiunii
+# ---------------------------------------------------------------- antenna motor and 8001 session.
+# DAB+ and DVB-T2 satellite relays request the carrier stream on 127.0.0.1:8001; the tuner tunes it to the 8001 server
+# recording (server8001.py), so the motor also rotates it sec.cpp, while the relay waits for the first data. The relay
+# (t2mi_decap -w, surse.CititorHttp) closes the session after the first data timeout, and the closing releases the
+# frontend: the motor stops halfway, and the next session sends the stop and command again, with the same wait. The
+# recording does not close itself on a failed tune (eDVBServiceRecord does not put the error at evTuneFailed),
+# so the relay timeout is the only cutoff. With unknown antenna position and target on 13 V sec.cpp, it holds 18 V for
+# the longest possible path and only then searches for the signal (lib/dvb/hdsrotire.h), so the signal may come after 137-167
+# s, over the 90 s of the relays: the channel never started. That is why, when
+# a tuner receives the feed satellite via motor, the first data timeout is a ceiling: the usual one plus the longest
+# time sec.cpp can give to a move. The ceiling does not delay anything when the signal arrives (data starts upon
+# arrival) and does not decide the failure: that is decided by the controller (pornire.py), when the motor has stopped and
+# data still does not arrive.
+TERMEN_8001_S = 90             # standard relay timeout (releu_t2.TERMEN_8001_S, releu_dab, surse.pachete_ts)
+MOTOR_TIMP_IMPLICIT_S = 360    # default config.sec.motor_running_timeout (NimManager): unknown departure
+MOTOR_DRUM_STIUT_MAX_S = 363   # sec.cpp with known departure: 0.5 degrees per second + 3 s, for 180 degrees
+MOTOR_BUCLA_S = 10             # signal loop after holding on 18 V, at least (lib/dvb/hdsrotire.h BUCLA_MIN_S)
+MOTOR_MARJA_S = 20             # shutdown, DiSEqC commands, signal test before command (4 s), session start
 
 
 def ajunge_cu_motorul(pozitie):
-    """True daca vreun tuner de satelit primeste pozitia `pozitie` (zecimi de grad, 0..3599) prin motor (DiSEqC 1.2
-    sau USALS, si in configurarea avansata). Fara NimManager (probe, alte medii): False."""
+    """True if any satellite tuner receives position `pozitie` (tenths of a degree, 0..3599) via motor (DiSEqC 1.2 or USALS,
+    and in advanced configuration). Without NimManager (probes, other environments): False."""
     try:
         from Components.NimManager import nimmanager
     except Exception:
@@ -207,9 +207,9 @@ def ajunge_cu_motorul(pozitie):
 
 
 def timp_maxim_motor():
-    """Cel mai lung timp (secunde) cat sec.cpp poate tine o mutare a motorului inainte sa dea acordul drept cazut:
-    timpul maxim din setari (plecarea necunoscuta; HdsMotorPlafon pune in nucleu cel mult atat) sau drumul de 180 de
-    grade cu plecarea stiuta, plus bucla de semnal si marja."""
+    """Longest time (seconds) that sec.cpp can hold a motor move before declaring the tune failed: the maximum
+    time from settings (unknown departure; HdsMotorPlafon puts at most this much in the kernel) or the 180-degree
+    path with known departure, plus signal loop and margin."""
     try:
         from Components.config import config
         setare = int(config.sec.motor_running_timeout.value)
@@ -219,9 +219,9 @@ def timp_maxim_motor():
 
 
 def termen_8001(tp, din_feed=None):
-    """Termenul primelor date pe 8001 (secunde, intreg) pentru releul feed-ului de pe transponderul `tp`, cand antena
-    poate avea de rotit; None cand niciun tuner nu ajunge la satelit prin motor (ramane termenul obisnuit al releului).
-    din_feed: termenul pus in feed (daca e mai mare, ramane el)."""
+    """First data timeout on 8001 (seconds, integer) for the feed relay from transponder `tp`, when the antenna may
+    have to rotate; None when no tuner reaches the satellite through the motor (the relay's usual timeout remains).
+    din_feed: timeout put in the feed (if it's larger, it remains)."""
     try:
         pozitie = parametri(tp)['orbital_position']
     except Exception:
@@ -235,7 +235,7 @@ def termen_8001(tp, din_feed=None):
     return int(max(TERMEN_8001_S + timp_maxim_motor(), din_feed))
 
 
-# ---------------------------------------------------------------- citirea frontend-ului, prin ioctl
+# ---------------------------------------------------------------- frontend reading, via ioctl
 def _deschide(cale):
     return os.open(cale, os.O_RDONLY | os.O_NONBLOCK)
 
@@ -260,7 +260,7 @@ def e_satelit(cale):
 
 
 def citeste_semnal(cale):
-    """{'lock', 'semnal_la_suta', 'calitate_la_suta', 'ber'} sau {} daca nu se poate citi. Nu arunca."""
+    """{'lock', 'semnal_la_suta', 'calitate_la_suta', 'ber'} or {} if it cannot be read. Does not raise."""
     rez = {}
     try:
         import fcntl
@@ -282,11 +282,11 @@ def citeste_semnal(cale):
     if 'stare' in rez:
         rez['lock'] = bool(rez['stare'] & FE_HAS_LOCK)
     if 'agc' in rez:
-        rez['semnal_la_suta'] = int(round(rez['agc'] * 100.0 / 65535.0))     # int si pe 2.7 (round da float)
+        rez['semnal_la_suta'] = int(round(rez['agc'] * 100.0 / 65535.0))     # int even on 2.7 (round returns float)
     if 'snr' in rez:
         rez['calitate_la_suta'] = int(round(rez['snr'] * 100.0 / 65535.0))
-    # Fara semnal prins, procentele aratate sunt 0, ca in bara enigma2 (lib/dvb/frontend.cpp, readFrontendData):
-    # un tuner neprins da zgomotul vazut de AGC (90% fara cablu pe un tuner de cablu). agc/snr raman brute.
+    # Without signal caught, the percentages shown are 0, as in the enigma2 bar (lib/dvb/frontend.cpp, readFrontendData):
+    # an uncaught tuner gives the noise seen by AGC (90% without cable on a cable tuner). agc/snr remain raw.
     if rez.get('lock') is False:
         for cheie in ('semnal_la_suta', 'calitate_la_suta'):
             if cheie in rez:
@@ -295,7 +295,7 @@ def citeste_semnal(cale):
 
 
 def cale_frontend(slot):
-    """Frontend-ul de satelit pentru slot. Pe cutiile cu un adaptor, frontendN = slotul N."""
+    """Satellite frontend for slot. On boxes with an adapter, frontendN = slot N."""
     cale = '/dev/dvb/adapter0/frontend%d' % slot
     if os.path.exists(cale) and e_satelit(cale):
         return cale
@@ -308,8 +308,8 @@ def cale_frontend(slot):
 
 
 def _legat(nimmanager, nim):
-    """Tunerul primeste semnalul prin altul de acelasi fel (loopthrough, satposdepends): sarit, ca la scanare
-    (Screens/ScanerSatelit.sloturi_satelit, ScanSetup); 0.7.7, SCN."""
+    """The tuner receives the signal through another of the same type (loopthrough, satposdepends): skipped, as in
+    scanning (Screens/ScanerSatelit.sloturi_satelit, ScanSetup); 0.7.7, SCN."""
     if getattr(nim, 'config_mode', '') not in ('loopthrough', 'satposdepends'):
         return False
     try:
@@ -320,8 +320,8 @@ def _legat(nimmanager, nim):
 
 
 def alege_slot(pozitie):
-    """Primul tuner DVB-S care are pozitia in lista lui de sateliti; altfel primul DVB-S; altfel 0. Fara tunerele
-    "nimic conectat" si fara cele legate de un tuner de acelasi fel, ca scanerul (aceeasi alegere la poarta si la acord)."""
+    """First DVB-S tuner that has the position in its satellite list; otherwise first DVB-S; otherwise 0. Without "nothing
+    connected" tuners and without those linked to a tuner of the same type, like the scanner (same choice at gate and tune)."""
     try:
         from Components.NimManager import nimmanager
     except Exception:
@@ -356,14 +356,14 @@ def alege_slot(pozitie):
 
 
 def citire_frontend(slot, cale=None):
-    """In firul de fundal: calea frontend-ului de satelit (daca nu e stiuta) si semnalul. -> (cale, semnal)."""
+    """In the background thread: satellite frontend path (if unknown) and signal. -> (path, signal)."""
     if not cale:
         cale = cale_frontend(slot)
     return cale, citeste_semnal(cale)
 
 
 class Tuner(object):
-    """Un singur acord tinut. Stari: liber, acord, rotire, prins, esuat."""
+    """A single tune held. States: free, tune, rotating, caught, failed."""
 
     def __init__(self, eticheta='tuner'):
         self.et = eticheta
@@ -388,16 +388,16 @@ class Tuner(object):
         self.alocari = 0
         self.eliberari = 0
         self._timer_alocare = None
-        self._conexiuni = []          # manierele legaturilor timerelor (semnale-obiect: tinute cat traiesc timerele)
+        self._conexiuni = []          # timer link handling (object-signals: kept as long as timers live)
         self._alocare_pana = 0.0
         self._p = self._poz = self._fp = self._tp_cerut = None
-        self._necunoscuta = False     # acordul a pornit cu pozitia motorului necunoscuta
+        self._necunoscuta = False     # tuning started with unknown motor position
         self._reacordat = False
         self.reacorduri = 0
         self.fundal = fundal.Fundal(eticheta)
         self.ultimul_semnal = {}
 
-    # ---- intrebari
+    # ---- questions
     def tinut(self):
         return self.canal is not None
 
@@ -405,16 +405,16 @@ class Tuner(object):
         return self.canal is not None and self.stare == 'prins' and self.cheie == cheie_transponder(tp)
 
     def semnal(self):
-        """Ultimul semnal citit in fundal (fara ioctl in firul principal)."""
+        """Last signal read in background (no ioctl in main thread)."""
         return dict(self.ultimul_semnal) if self.canal is not None else {}
 
     def ramas_s(self):
-        """Secundele ramase pana la termenul acordului de acum (bataia pentru paznic), pe ceasul acordului."""
+        """Seconds remaining until current tuning timeout (watchdog), on tuning clock."""
         return max(0, int(self._termen - (_monoton() - self._inceput)))
 
-    # ---- acordul
+    # ---- tuning
     def acordeaza(self, tp, la_gata, la_stare=None, fara_motor=False):
-        """Porneste acordul. la_gata(ok, mesaj) se cheama o singura data. Intoarce False daca a cazut imediat."""
+        """Start tuning. la_gata(ok, message) is called only once. Returns False if it failed immediately."""
         self.elibereaza()
         self._la_gata, self._la_stare = la_gata, la_stare
         p = parametri(tp)
@@ -428,7 +428,7 @@ class Tuner(object):
         self.slot, self._rotor = alege_slot(poz)
         fara_comanda_motor = bool(fara_motor and self._rotor)
         if fara_motor:
-            self._rotor = False       # transmisia web nu porneste miscarea sau recuperarea pozitiei motorului
+            self._rotor = False       # web streaming does not start motor movement or position recovery
         try:
             from enigma import (eDVBFrontendParameters, eDVBFrontendParametersSatellite,
                                 eDVBResourceManager)
@@ -450,7 +450,7 @@ class Tuner(object):
             try:
                 setattr(s, camp, p[camp])
             except Exception:
-                pass   # imagini mai vechi nu au is_id / pls
+                pass   # older images lack is_id / pls
         fp = eDVBFrontendParameters()
         fp.setDVBS(s, fara_comanda_motor)
         self._p, self._poz, self._fp, self._tp_cerut = p, poz, fp, tp
@@ -458,9 +458,9 @@ class Tuner(object):
         return self._aloca_si_acordeaza()
 
     def _aloca_si_acordeaza(self):
-        """0.1.4: dupa un canal T2 (sau ETI) prin 8001, streamserverul enigma2 elibereaza tunerul abia cand bucla
-        principala prelucreaza inchiderea sesiunii. O alocare refuzata se reincearca din eTimer la ALOCARE_PAS_MS, cel
-        mult ALOCARE_MAX_S, fara asteptare in firul principal; abia apoi „tunerul de satelit e ocupat"."""
+        """0.1.4: after a T2 (or ETI) channel via 8001, the enigma2 streamserver releases the tuner only when the
+        main loop processes the session closure. A refused allocation is retried from eTimer to ALOCARE_PAS_MS, at
+        most ALOCARE_MAX_S, without waiting in the main thread; only then "satellite tuner is busy"."""
         from enigma import eDVBResourceManager
         p, poz, fp, tp = self._p, self._poz, self._fp, self._tp_cerut
         canal = eDVBResourceManager.getInstance().allocateRawChannel(self.slot)
@@ -490,7 +490,7 @@ class Tuner(object):
         self.alocari += 1
         self.tp = tp
         self.cheie = cheie_transponder(tp)
-        self.cale = None                  # se afla in fundal, la prima citire
+        self.cale = None                  # is in background, at first read
         self.ultimul_semnal = {}
         fe.tune(fp)
         self.stare = 'acord'
@@ -569,8 +569,8 @@ class Tuner(object):
             self._termina(False, _('nu vine semnal pe %s') % text_transponder(self.tp))
 
     def _acord_din_nou(self, trecut):
-        """Pozitia motorului era necunoscuta la acord si lock-ul nu a venit: o singura data, pozitia tinta data
-        nucleului (comanda motorului a plecat de la acord) si acordul din nou, pe acelasi canal brut."""
+        """Motor position was unknown at tuning and lock did not arrive: once, target position sent to
+        kernel (motor command sent from tuning) and tuning again, on the same raw channel."""
         self._reacordat = True
         self.reacorduri += 1
         pus = pozitie_dupa_miscare(self.slot, self._poz)
@@ -584,11 +584,11 @@ class Tuner(object):
         self._vazut_miscare = False
         self._oprit_la = None
         self._lock_la_rand = 0
-        # timpul de asezare a trecut: lock-ul se citeste imediat ce nucleul nu mai socoteste motorul in miscare
+        # settling time passed: lock is read as soon as the kernel no longer considers the motor moving
         self._termen = max(self._termen, trecut + TERMEN_REACORD_S)
 
     def _semnal_venit(self, ok, rez):
-        """In firul principal, cu rezultatul citirii din fundal."""
+        """In main thread, with the result of the background read."""
         try:
             if self.canal is None or self.stare not in ('acord', 'rotire') or self._la_gata is None:
                 return
@@ -608,9 +608,9 @@ class Tuner(object):
             self._termina(False, _('eroare interna'))
 
     def reimprospateaza(self):
-        """Dupa prindere, cat tinem tunerul: o citire noua de semnal in fundal (din paza, la 2 s).
+        """After lock, how long we hold the tuner: a new signal read in background (from watchdog, at 2 s).
 
-        Fara ea ultimul_semnal ar ramane cel de la prindere. Nu asteapta nimic in firul principal.
+        Without it, ultimul_semnal would remain the one from the grab. It does not wait for anything in the main thread.
         """
         if self.canal is None or self.stare != 'prins' or self.fundal.in_curs() != 0:
             return False
@@ -619,7 +619,7 @@ class Tuner(object):
 
     def _la_reimprospatare(self, canal):
         def venit(ok, rez):
-            # doar pentru acelasi canal inca tinut (intre timp tunerul poate fi eliberat sau reacordat)
+            # only for the same channel still held (meanwhile the tuner can be released or retuned)
             try:
                 if self.canal is not canal or self.stare != 'prins' or not ok or not isinstance(rez, tuple):
                     return
@@ -669,7 +669,7 @@ class Tuner(object):
         self.canal = None
 
     def elibereaza(self):
-        """Da tunerul inapoi. Sincron: dupa intoarcere tunerul e liber pentru enigma2."""
+        """Return the tuner. Synchronous: after return, the tuner is free for enigma2."""
         self._opreste_timer()
         if self._timer_alocare is not None:
             try:
@@ -688,8 +688,8 @@ class Tuner(object):
 
 
 def text_pozitie(poz):
-    """192 -> „19,2°E", 3550 -> „5,0°V" („5.0°W" in engleza): aceleasi tipare traduse „%s E" / „%s V" si separatorul
-    zecimal al limbii meniului, prin Components/HdsGrade.py, ca pe restul ecranelor; „?" cand nu e o pozitie"""
+    """192 -> "19,2°E", 3550 -> "5,0°V" ("5.0°W" in English): same patterns translated "%s E" / "%s V" and the decimal separator
+    of the menu language, via Components/HdsGrade.py, as on the rest of the screens; "?" when it is not a position."""
     try:
         poz = int(poz)
     except (TypeError, ValueError):
@@ -697,10 +697,10 @@ def text_pozitie(poz):
     try:
         try:
             from Components.HdsGrade import pozitieOrbitala
-        except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+        except ImportError:  # on PC, in tests, Components is actually the module folder.
             from HdsGrade import pozitieOrbitala
     except ImportError:
-        # pachetul pornit fara imagine (pluginul de sine statator, probele cu enigma simulat): tiparele lui, cu virgula
+        # package started without image (standalone plugin, tests with simulated enigma): its patterns, with comma
         if poz > 1800:
             return _('%s V') % _zecimal((3600 - poz) / 10.0)
         return _('%s E') % _zecimal(poz / 10.0)
@@ -712,7 +712,7 @@ def _zecimal(x):
 
 
 def cere_multistream(tp):
-    """Transponderul cere filtrul de flux (ISI) sau un cod PLS altul decat cel implicit (radacina 1)."""
+    """Transponder requires stream filter (ISI) or a PLS code other than the default (root 1)."""
     tp = tp or {}
     if tp.get('is_id') not in (None, -1):
         return True
@@ -724,7 +724,7 @@ _nucleu_ms = []
 
 
 def nucleu_multistream():
-    """eDVBFrontendParametersSatellite are is_id / pls_mode / pls_code (citit o data). Fara enigma: False."""
+    """eDVBFrontendParametersSatellite has is_id / pls_mode / pls_code (read once). Without enigma: False."""
     if not _nucleu_ms:
         try:
             from enigma import eDVBFrontendParametersSatellite
@@ -736,7 +736,7 @@ def nucleu_multistream():
 
 
 def multistream_neprins(tp):
-    """Transponderul cere multistream, iar nucleul nu-l are: acordul ar prinde alt flux sau nimic."""
+    """Transponder requires multistream, and the kernel does not have it: tuning would catch another stream or nothing."""
     return cere_multistream(tp) and not nucleu_multistream()
 
 

@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Alegerea pornirii se confirma numai dupa salvarea intreaga pe disc."""
+"""Startup choice is confirmed only after full save to disk."""
 import builtins
 from contextvars import ContextVar
 import errno
@@ -25,7 +25,7 @@ class _SalvareEsuata(Exception):
 
 
 class _Scriere:
-	"""Fisier temporar pe acelasi volum; tinta ramane intacta pana la close reusit."""
+	"""Temporary file on the same volume; target remains intact until successful close."""
 	def __init__(self, cale):
 		self.cale, self.temporar, self.fisier, self.inchis = cale, None, None, False
 		fd = None

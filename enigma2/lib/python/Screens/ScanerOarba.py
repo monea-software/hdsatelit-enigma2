@@ -1,27 +1,27 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""ScanerOarba.py: ecranul 'Căutare oarbă pe satelit' (Scanare > Satelit).
+"""ScanerOarba.py: 'Blind scan on satellite' screen (Scan > Satelit).
 
-Scris de la zero.
+Written from scratch.
 
-Cipul tunerului cauta singur transponderele pe toata banda, fara frecvente stiute dinainte (programul nostru
-hds-blindscan). Ecranul are doua fete: alegerile (satelitul, banda, polarizarile, rata minima; satelitul e implicit cel
-pe care sta antena acum, iar din 0.7.7 se alege cu Stanga/Dreapta dintre cei la care se ajunge fara sa se miste antena:
-comutatorul DiSEqC / toneburst il trimite programul; la antena cu motor si satelitii la care se poate roti, iar
-antena se roteste intai) si cautarea (progresul si lista: fiecare
-transponder cunoscut al satelitului cu 'găsit' / 'se caută', cele noi cu 'nou'), apoi 'Scanează canalele' = un
-ServiceScan obisnuit pe cunoscute si noi.
+The tuner chip searches for transponders across the entire band by itself, without pre-known frequencies (our
+hds-blindscan program). The screen has two sides: settings (satellite, band, polarizations, minimum rate; satellite defaults
+to the one the antenna is currently on, and from 0.7.7 you choose via Left/Right among those reachable without moving the
+antenna: the DiSEqC switch / toneburst is sent by the program; for a motorized antenna and satellites it can rotate
+to, the antenna rotates first) and searching (progress and list: each
+known transponder of the satellite with 'found' / 'searching', new ones with 'new'), then 'Scan channels' = a
+regular ServiceScan on known and new ones.
 
-Tot lucrul e in Components/HdsCautareOarba.py: o singura cautare pe receptor, aceeasi pe care o vede si o porneste
-pagina web /blind; ecranul doar o arata. EXIT in timpul cautarii o opreste curat (dupa bucata de banda in curs).
+All work is in Components/HdsCautareOarba.py: a single search on the receiver, the same one the /blind web page sees
+and starts; the screen just displays it. EXIT during the search stops it cleanly (after the current band segment).
 
-Lista nu mai amesteca ce a gasit cautarea cu ce era in lista
-satelitului. Cat merge cautarea: numai purtatoarele gasite pana acum, cea mai noua sus (frecventa, polarizarea, rata,
-sistemul), iar caseta Durata e cronometrul (cat a trecut, cat mai tine treapta). La sfarsit, pe sectiuni cu numaratori:
-Noi (fiecare „se păstrează” din fabrica; Albastru o lasa deoparte sau o pune la loc), Deja în listă, Căzute la acordare
-(dupa „Scanează canalele”), Din listă, negăsite si separat cele incarcate efectiv in lista de canale.
-OK sau Verde: „Scanează canalele” cu cele pastrate, o tasta.
+The list no longer mixes what the search found with what was
+in the satellite list. While searching: only carriers found so far, the newest at the top (frequency, polarization,
+rate, system), and the Duration box is the timer (time elapsed, time remaining for the step). At the end, in sections
+with counters: New (each „kept” from factory; Blue discards it or puts it back), Already in list, Failed to tune (after
+„Scan channels”), From list, not found, and separately those actually loaded into the channel list.
+OK or Green: „Scan channels” with the kept ones, one key.
 """
 from __future__ import absolute_import, unicode_literals
 
@@ -38,19 +38,19 @@ RAND_CAUTA = '_cauta'
 RAND_SATBASE = 'satbase'
 RAND_CONTRIBUTII = '_contributii'
 RAND_NAVIGATOR = '_navigator'
-# 0.8.0 (AMR4): randurile de cap ale sectiunilor raportului si cele din lista satelitului negasite (chei proprii, ca
-# HdsCursorLista sa tina cursorul pe acelasi rand cand lista se reface)
+# 0.8.0 (AMR4): report section headers and those from the not-found satellite list (custom keys, so HdsCursorLista
+# keeps the cursor on the same row when the list is rebuilt)
 RAND_SECTIUNE = '_sectiune_'
 RAND_LISTA = '_lista_'
 RAND_INCARCAT = '_incarcat_'
-# 0.7.7 (M30): la antena cu motor randul "Satelit" are zeci de sateliti; de la atatia alegeri, OK deschide lista lor
+# 0.7.7 (M30): for motorized antenna, the "Satelit" row has dozens of satellites; from so many choices, OK opens their list
 PRAG_LISTA_SATELITI = 8
-# DSG2: casetele cautarii, in ordinea din skin (HdsCautareOarba.casete)
+# DSG2: search boxes, in the order from the skin (HdsCautareOarba.boxes)
 CASETE = ('transp', 'progres', 'durata')
 
 
 def _vede(eticheta, da):
-    """Arata sau ascunde o eticheta (casetele DSG2)."""
+    """Show or hide a label (DSG2 boxes)."""
     f = getattr(eticheta, 'show' if da else 'hide', None)
     if f is not None:
         f()
@@ -64,8 +64,8 @@ def _nume_valoare(lista, cod):
 
 
 class ScanerOarba(Screen):
-    """Fereastra: <screen name="ScanerOarba"> din skinul HDSatelit; pe alt skin, skin_rezerva din
-    Screens/ScanerCablu.py, cu aceleasi cote ca scanerul de satelit."""
+    """Window: <screen name="ScanerOarba"> from the HDSatelit skin; on another skin, skin_rezerva from
+    Screens/ScanerCablu.py, with the same dimensions as the satellite scanner."""
 
     COTE = {'lista_h': 564, 'rand': 47, 'eticheta': 440, 'linie_y': 680, 'preview_y': 692, 'preview_h': 160,
             'stare_y': 856, 'stare_h': 64}
@@ -84,14 +84,14 @@ class ScanerOarba(Screen):
                             'motor': False, 'sateliti': [], 'pozitie': None, 'slot': None}
         self._doua_benzi = O.are_doua_benzi(self._antena.get('osc'))
         self._config = dict(O.ULTIMELE)
-        # 0.7.7 (WLD, Wlad forum 948 #2359): satelitul ales in randul "Satelit" (None = cel pe care sta antena, al
-        # canalului pornit); nu intra in ULTIMELE: fiecare deschidere porneste de la canalul pornit
+        # 0.7.7 (WLD, Wlad forum 948 #2359): satellite chosen in the "Satelit" row (None = the one the antenna is on,
+        # of the active channel); does not enter RECENT: each opening starts from the active channel
         self._pozitie = None
-        # fata cu lista: cand cautarea merge (pornita de aici sau din web) sau cand am pornit-o din acest ecran
+        # list side: when search is running (started from here or from web) or when I started it from this screen
         self._urmareste = self._c.in_curs()
         self._mesaj = ''
-        # 0.8.0 (AMR4): randurile noi ale raportului aratat (cheie -> rand, pentru Albastru si eticheta lui); raportul s-a
-        # aratat o data (cursorul pus pe prima noua); "Scanează canalele" pornita de aici (al doilea OK nu o reia)
+        # 0.8.0 (AMR4): new rows of the displayed report (key -> row, for Blue and its label); report shown once (cursor
+        # placed on the first new one); "Scan channels" started from here (second OK does not restart it)
         self._noi = {}
         self._raport_aratat = False
         self._scanat = False
@@ -103,7 +103,7 @@ class ScanerOarba(Screen):
         self['key_green'] = StaticText('')
         self['key_yellow'] = StaticText('')
         self['key_blue'] = StaticText('')
-        # DSG2: casetele cautarii (skinul HDSatelit: blocul DSG2 din ecranul ScanerOarba); pe alt skin ramane preview
+        # DSG2: search boxes (HDSatelit skin: DSG2 block from ScanerOarba screen); on another skin it remains preview
         for k in CASETE:
             for parte in ('box', 'lin', 'cap', 'num', 'sub'):
                 self['oarba_%s_%s' % (parte, k)] = Label('')
@@ -116,24 +116,24 @@ class ScanerOarba(Screen):
             'upRepeated': self._sus, 'downRepeated': self._jos,
         }, -1)
         self._c.adauga_ascultator(self._schimbare)
-        # 0.8.0 (AMR4): cronometrul merge din secunda in secunda, si cand programul nu scrie nimic
+        # 0.8.0 (AMR4): timer runs second by second, even when the program writes nothing
         adauga_ceas = getattr(self._c, 'adauga_ascultator_ceas', None)
         if adauga_ceas is not None:
             adauga_ceas(self._la_ceas)
-        # 0.7.7 (BSC): pe Vu+ Solo SE, aducerea programului Vu+ la prima cautare: pasul cu timpul scurs si esecul, aici
+        # 0.7.7 (BSC): on Vu+ Solo SE, bringing the Vu+ program to the first search: the step with elapsed time and failure, here
         self._i = O.instalare_vuplus()
         self._i.adauga_ascultator(self._la_instalare)
         self.onClose.append(self._la_inchidere)
         self.setTitle(_('Căutare oarbă pe satelit'))
         self._arata()
-        # casetele se stiu numai dupa ce skinul s-a pus (hdsAreCasete)
+        # boxes are known only after the skin is loaded (hdsAreCasete)
         if hasattr(self, 'onLayoutFinish'):
             self.onLayoutFinish.append(self._arata)
-        # 0.8.0 (AMR4): dupa „Scanează canalele” ecranul se arata din nou: cele cazute la acordare trec in sectiunea lor
+        # 0.8.0 (AMR4): after „Scan channels” the screen is shown again: those failed to tune move to their section
         if hasattr(self, 'onShown'):
             self.onShown.append(self._la_aratare)
 
-    # ---------------------------------------------------------------- ce se arata
+    # ---------------------------------------------------------------- what is shown
     def _fata_lista(self):
         return self._urmareste or self._c.in_curs()
 
@@ -147,13 +147,16 @@ class ScanerOarba(Screen):
         rez = [('pozitie', _('Satelit'), None)]
         if self._doua_benzi:
             rez.append(('banda', _('Banda'), O.alegeri_traduse('banda')))
-        # BSC0512A: pe un satelit circular (banda C pe 3,0E) randul spune stanga/dreapta, cu aceleasi valori
+        # BSC0512A: on a circular satellite (C band on 3,0E) the row says left/right, with the same values
         rez += [('polarizari', _('Polarizările'), O.alegeri_polarizari(self._antena)),
+                ('frecventa_min', _('Frecvență de la (MHz)'), None),
+                ('frecventa_max', _('Frecvență până la (MHz)'), None),
                 ('manual', _('Intervale manuale'), O.alegeri_traduse('manual')),
                 ('intervale', _('Frecvențe start-stop (MHz)'), None),
                 ('curata', _('Căutare oarbă curată, fără catalog'), O.alegeri_traduse('curata')),
                 ('trepte', _('Treptele căutării'), O.alegeri_traduse('trepte')),
                 ('rata_min', _('Rata minimă'), O.alegeri_traduse('rata_min')),
+                ('rata_max', _('Rata până la (kS/s)'), None),
                 ('golire', _('Golire înainte de căutare'), O.alegeri_traduse('golire'))]
         return rez
 
@@ -164,6 +167,7 @@ class ScanerOarba(Screen):
         randuri = []
         for cheie, eticheta, lista in self._campuri():
             valoare = (self._text_satelit() if cheie == 'pozitie' else
+                       self._config.get(cheie) or _('Oricare') if cheie in O.LIMITE else
                        self._config.get('intervale', '') if cheie == 'intervale' else
                        _nume_valoare(lista, self._config.get(cheie)))
             randuri.append((eticheta, cheie, valoare, self._culoare_valorii))
@@ -181,15 +185,15 @@ class ScanerOarba(Screen):
         self['key_blue'].setText(_('Plaje și filtre'))
 
     def _text_alegeri(self):
-        """Randul de stare de sub alegeri: aducerea programului Vu+ (pasul sau esecul), refuzul ultimei porniri sau ajutorul."""
+        """Status row below settings: bringing the Vu+ program (step or failure), refusal of the last start, or help."""
         if self._i.in_curs():
             return self._i.text()
         try:
             rand = self._rand()
         except Exception:
-            rand = None           # lista nu e inca facuta
+            rand = None           # list not yet created
         if rand and rand[1] in (RAND_SATBASE, RAND_CONTRIBUTII):
-            # 0.7.8 (SBT): ce pleaca si randul despre nume, pe acelasi ecran cu bifa; vazut = id-ul de tester poate pleca
+            # 0.7.8 (SBT): what leaves and the row about the name, on the same screen with the checkmark; seen = tester id can leave
             return '%s %s' % (_(SB.TEXT_EXPLICATIE), _(SB.TEXT_NUME))
         return self._mesaj or self._i.text() or _('Sus/Jos alege rândul, Stânga/Dreapta sau OK schimbă, Verde '
                                                   'pornește, EXIT oprește.')
@@ -206,12 +210,12 @@ class ScanerOarba(Screen):
 
     @staticmethod
     def _cu_sistem(sistem, text):
-        """Sistemul masurat, sau cel salvat dupa scanare din NIT, urmat de starea purtatoarei."""
+        """Measured system, or the one saved after NIT scan, followed by carrier status."""
         return ', '.join(x for x in (sistem, text) if x)
 
     def _randuri_raport(self, c):
-        """0.8.0 (AMR4): randurile de la sfarsit, pe sectiuni (HdsCautareOarba.sectiuni): capul fiecareia cu numaratoarea
-        (Noi si Deja în listă mereu, celelalte numai cand au ceva), apoi purtatoarele ei."""
+        """0.8.0 (AMR4): rows at the end, by sections (HdsCautareOarba.sections): header of each with the counter (New and
+        Already in list always, others only when they have something), then its carriers."""
         rez = []
         sect = c.sectiuni_acum()
         self._noi = dict((r['cheie'], r) for r in dict(sect).get('noi', []))
@@ -246,23 +250,23 @@ class ScanerOarba(Screen):
             randuri = self._randuri_raport(c)
             pune_randurile(self['lista'], randuri)
             if not self._raport_aratat:
-                # prima aratare a raportului: cursorul pe prima purtatoare noua (Albastru se vede de la inceput)
+                # first report display: cursor on the first new carrier (Blue is visible from the beginning)
                 self._raport_aratat = True
                 prima = [i for i, r in enumerate(randuri) if r[1] in self._noi]
                 self['lista'].setIndex(prima[0] if prima else 0)
         else:
-            # 0.8.0 (AMR4): cat merge cautarea, numai ce a gasit pana acum, cea mai noua sus (text scurt: in germana
-            # sau maghiara randul lung nu incape)
+            # 0.8.0 (AMR4): while search is running, only what it has found so far, the newest at the top (short text: in German
+            # or Hungarian the long row does not fit)
             self._noi = {}
             self._raport_aratat = False
-            # o cautare noua (si una pornita din pagina web): primul OK din raportul ei porneste iar scanarea
+            # a new search (and one started from the web page): the first OK in its report starts the scan again
             self._scanat = False
             randuri = [(O.text_tp(r['tp']), r['cheie'], self._cu_sistem(r['sistem'], O.text_gasita(r['stare'])),
                         self._culoare_valorii) for r in c.gasite_acum()]
             if not randuri and c.in_curs():
                 randuri = [(_('Se caută...'), '', '', self._culoare_valorii)]
-            # cursorul sus ramane sus, pe cea mai noua (altfel pune_randurile il tine pe aceeasi purtatoare si fereastra
-            # aluneca spre cele vechi); daca omul a coborat in lista, ramane unde era
+            # top cursor stays at the top, on the newest (otherwise pune_randurile keeps it on the same carrier and the window slides
+            # towards the old ones); if the user moved down in the list, it stays where it was
             sus = self._index() in (0, None)
             pune_randurile(self['lista'], randuri)
             if sus and randuri:
@@ -279,20 +283,20 @@ class ScanerOarba(Screen):
         self._eticheta_albastra()
 
     def _arata_starea(self):
-        """Casetele (cu cronometrul), randul satelitului si randul de stare; chemat si din secunda in secunda."""
+        """Boxes (with timer), satellite row and status row; called even second by second."""
         c = self._c
         satelit = c.nume_satelit or self._text_satelit()
         if c.satelit_schimbat:
             loc = _('Transponderele găsite arată că antena stă pe %s.') % satelit
         else:
             loc = _('Satelit: %s') % satelit
-        # cu casete, randul satelitului sta sub ele (oarba_loc), iar preview ramane gol; altfel, ca inainte
+        # with boxes, the satellite row stays below them (oarba_loc), and preview remains empty; otherwise, as before
         self['preview'].setText('' if self.hdsArataCasetele(c.stare(), loc) else loc)
         self['stare'].setText(c.text_stare())
 
     def _rand_ales(self):
-        """0.8.0 (AMR4): randul raportului de sub cursor cand e o purtatoare noua (se poate lasa deoparte), altfel None.
-        Din randurile noi ale raportului aratat (_noi), fara sa se socoteasca din nou la fiecare Sus/Jos."""
+        """0.8.0 (AMR4): report row below the cursor when it is a new carrier (can be left aside), otherwise None.
+        From the new rows of the displayed report (_new), without recalculating at each Up/Down."""
         if not self._fata_lista() or not self._c.gata_sau_oprita():
             return None
         rand = self._rand()
@@ -321,12 +325,12 @@ class ScanerOarba(Screen):
             print('[ScanerOarba] aratarea din nou: %s' % e)
 
     def hdsAreCasete(self):
-        """True cand skinul are casetele (blocul DSG2 din ecranul ScanerOarba al skinului HDSatelit)."""
+        """True when the skin has the boxes (DSG2 block from ScanerOarba screen of HDSatelit skin)."""
         return bool(getattr(self['oarba_num_transp'], 'skinAttributes', None))
 
     def hdsArataCasetele(self, st, loc=''):
-        """DSG2: casetele cautarii din HdsCautareOarba.casete(st); st None (fata alegerilor) sau fara casete in skin: le
-        ascunde. In tema Pro se vede fundalul casetei, in Clasic linia subtire de sus. True cand le-a aratat."""
+        """DSG2: search boxes from HdsCautareOarba.boxes(st); st None (settings side) or no boxes in skin: hides them.
+        In Pro theme the box background is visible, in Classic the thin top line. True when it showed them."""
         lista = O.casete(st) if st is not None and self.hdsAreCasete() else []
         pro = False
         if lista:
@@ -349,8 +353,8 @@ class ScanerOarba(Screen):
 
     def _schimbare(self, _c):
         try:
-            # o cautare pornita din web cu ecranul deja deschis: ecranul o urmareste pana la capat (altfel, la sfarsit,
-            # in_curs() e fals si ecranul ramanea pe ultimul progres, cu 'Oprește')
+            # a search started from the web with the screen already open: the screen follows it to the end (otherwise, at the end,
+            # in_curs() is false and the screen remained on the last progress, with 'Stop')
             if self._c.in_curs():
                 self._urmareste = True
             if self._fata_lista():
@@ -358,7 +362,7 @@ class ScanerOarba(Screen):
         except Exception as e:
             print('[ScanerOarba] actualizarea ecranului: %s' % e)
 
-    # ---------------------------------------------------------------- taste
+    # ---------------------------------------------------------------- keys
     def _rand(self):
         return self['lista'].getCurrent()
 
@@ -376,13 +380,13 @@ class ScanerOarba(Screen):
         self._eticheta_albastra()
 
     def _alegeri_satelit(self):
-        """[(pozitie, nume, slot)] din randul "Satelit" (HdsCautareOarba.antena), cu doua sau mai multe: se alege."""
+        """[(position, name, slot)] from the "Satelit" row (HdsCautareOarba.antenna), with two or more: choose."""
         return self._antena.get('alegeri') or []
 
     def _schimba_satelitul(self, pas):
-        """Stanga/Dreapta/OK pe randul "Satelit": urmatorul satelit din alegeri (comutatorul DiSEqC / toneburst al lui
-        il trimite programul; la motor antena se roteste inainte de cautare). Tunerul, LNB-ul (deci si randul Banda) si
-        nota sunt ale lui."""
+        """Left/Right/OK on the "Satelit" row: next satellite from settings (its DiSEqC switch / toneburst is
+        sent by the program; for motor, antenna rotates before search). Tuner, LNB (so the Band row) and
+        note are its own."""
         alegeri = self._alegeri_satelit()
         if len(alegeri) < 2:
             return
@@ -392,7 +396,7 @@ class ScanerOarba(Screen):
         self._pune_satelitul(pozitii[(i + pas) % len(pozitii)])
 
     def _pune_satelitul(self, noua):
-        """Satelitul ales (din Stanga/Dreapta sau din lista): antena, tunerul, LNB-ul si randul Banda ale lui."""
+        """Chosen satellite (from Left/Right or from list): antenna, tuner, LNB and Band row are its own."""
         try:
             antena = O.antena(self.session, noua)
         except Exception as e:
@@ -427,12 +431,18 @@ class ScanerOarba(Screen):
 
     def ok(self):
         if self._fata_lista():
-            # 0.8.0 (AMR4): la sfarsit OK = „Scanează canalele”, ca Verde (din fabrica toate cele noi se pastreaza); o
-            # singura data: dupa intoarcerea din scanare un OK nu o mai porneste de la capat (Verde da)
+            # 0.8.0 (AMR4): at the end OK = „Scan channels”, like Green (by default all new ones are kept); only
+            # once: after returning from scan an OK does not start it from the beginning (Green does)
             if not self._c.in_curs() and not self._scanat:
                 self.verde()
             return
         rand = self._rand()
+        if rand and rand[1] in O.LIMITE:
+            from Screens.VirtualKeyBoard import VirtualKeyBoard
+            cheie = rand[1]
+            self.session.openWithCallback(lambda text: self._limita_aleasa(cheie, text), VirtualKeyBoard,
+                title=rand[0], text=self._config.get(cheie, ''))
+            return
         if rand and rand[1] == 'intervale':
             from Screens.VirtualKeyBoard import VirtualKeyBoard
             self.session.openWithCallback(self._intervale_alese, VirtualKeyBoard,
@@ -447,6 +457,19 @@ class ScanerOarba(Screen):
         else:
             self._cicleaza(1)
 
+    def _limita_aleasa(self, cheie, text):
+        if text is None or self._fata_lista():
+            return
+        text = text.strip()
+        if not O.valoare_buna(cheie, text):
+            self._mesaj = _('Verifică rata minimă și rata maximă (100-70000 kS/s).') if cheie == 'rata_max' else _(
+                'Verifică frecvențele și banda LNB-ului.')
+        else:
+            self._mesaj = ''
+            self._config[cheie] = text
+            O.ULTIMELE.update(self._config)
+        self._arata_alegerile()
+
     def _intervale_alese(self, text):
         if text is not None and not self._fata_lista() and O.valoare_buna('intervale', text):
             self._config['intervale'] = text
@@ -454,8 +477,8 @@ class ScanerOarba(Screen):
             self._arata_alegerile()
 
     def _lista_satelitilor(self):
-        """0.7.7 (M30): OK pe randul "Satelit" cu multe alegeri (antena cu motor): lista satelitilor, cursorul pe cel de
-        acum; Stanga/Dreapta merg in continuare unul cate unul."""
+        """0.7.7 (M30): OK on the "Satelit" row with many choices (motorized antenna): satellite list, cursor on
+        the current one; Left/Right continue one by one."""
         lista = [(n, p) for p, n, _s in self._alegeri_satelit()]
         cur = self._antena.get('pozitie')
         sel = 0
@@ -472,7 +495,7 @@ class ScanerOarba(Screen):
             self._schimba_satelitul(1)
 
     def _satbase(self, rand):
-        """0.7.8 (SBT): Contribuțiile mele la SatBase; SatBase in navigator (fara navigator: acelasi ecran, cu codul QR)."""
+        """0.7.8 (SBT): My contributions to SatBase; SatBase in navigator (without navigator: same screen, with QR code)."""
         try:
             from Screens.HdsSatbaseContributii import HdsSatbaseContributii
             if rand == RAND_NAVIGATOR:
@@ -500,8 +523,8 @@ class ScanerOarba(Screen):
                 self._scanat = True
 
     def albastru(self):
-        """0.8.0 (AMR4): pe o purtatoare noua din raport, o lasa deoparte sau o pune la loc (nu merge la „Scanează
-        canalele”); alegerea e a cautarii, deci se vede si in pagina web."""
+        """0.8.0 (AMR4): on a new carrier from the report, leave it aside or put it back (does not go to „Scan channels”);
+        the choice belongs to the search, so it is also seen on the web page."""
         if not self._fata_lista():
             from Screens.ScanerOarbaAvansata import ScanerOarbaAvansata
             self.session.open(ScanerOarbaAvansata)
@@ -514,26 +537,26 @@ class ScanerOarba(Screen):
         if not self._fata_lista():
             self._cicleaza(1)
         elif not self._c.in_curs():
-            # 'Caută din nou': inapoi la alegeri
+            # 'Search again': back to settings
             self._urmareste = False
             self._arata_alegerile()
 
     def inapoi(self):
         if self._c.in_curs():
-            # EXIT in timpul cautarii: o opreste curat si ramane pe lista gasite
+            # EXIT during search: stops it cleanly and stays on the found list
             self._c.opreste()
             self._arata_cautarea()
             return
         self.close()
 
-    # ---------------------------------------------------------------- cautarea
+    # ---------------------------------------------------------------- search
     def cauta(self):
         if self._antena.get('motiv'):
             self['stare'].setText(self._antena['motiv'])
             return
         refuz = O.porneste_pe_receptor(self.session, O.cerere_din(dict(self._config, pozitie=self._pozitie)))
         if refuz:
-            # aducerea programului Vu+ isi scrie singura pasul si esecul (_text_alegeri); celelalte refuzuri raman aici
+            # bringing the Vu+ program writes its own step and failure (_settings_text); other refusals remain here
             dela_instalare = self._i.in_curs() or (self._i.esec_recent() and refuz == self._i.eroare)
             self._mesaj = '' if dela_instalare else refuz
             self._arata_alegerile()
@@ -545,7 +568,7 @@ class ScanerOarba(Screen):
         self._arata_cautarea()
 
     def _la_inchidere(self):
-        # cautarea (daca mai merge) continua; o vede pagina web, iar la sfarsit canalul de dinainte porneste din nou
+        # search (if still running) continues; the web page sees it, and at the end the previous channel starts again
         self._c.scoate_ascultator(self._schimbare)
         scoate_ceas = getattr(self._c, 'scoate_ascultator_ceas', None)
         if scoate_ceas is not None:

@@ -2,51 +2,51 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsComutareRetea.py: trecerea singura pe alta retea cand se pierde internetul, si inapoi (din 0.4.4).
+# HdsComutareRetea.py: automatic switch to another network when the internet is lost, and back (from 0.4.4).
 #
-# CAILE: cablul (o placa fara fir cu randuri in /etc/network/interfaces) si retelele Wi-Fi salvate (blocurile cu nume
-# din /etc/wpa_supplicant.conf, pe o placa Wi-Fi cu randurile wpa-conf in /etc/network/interfaces), in ordinea aleasa:
-# "Cablul, apoi Wi-Fi" (din fabrica) sau "Wi-Fi, apoi cablul"; retelele Wi-Fi intre ele in ordinea din fisier. Cu o
-# singura cale (de pilda numai cablul) nu se face nimic. Setarea e PORNITA din fabrica (config.usage.hds_retea_comutare).
+# PATHS: cable (a wireless card with rows in /etc/network/interfaces) and saved Wi-Fi networks (blocks with names from
+# /etc/wpa_supplicant.conf, on a Wi-Fi card with wpa-conf rows in /etc/network/interfaces), in the chosen order: "Cable,
+# then Wi-Fi" (factory default) or "Wi-Fi, then cable"; Wi-Fi networks among themselves in the order from the file.
+# With a single path (e.g., only cable) nothing is done. The setting is ENABLED by default (config.usage.hds_retea_comutare).
 #
-# CAND: internetul il verifica Components/HdsStareRetea.py (aceleasi raspunsuri ca pictograma din bara). Dupa primul
-# raspuns rau se cere o verificare noua la REVERIFICARE_S, nu la un minut; dupa PRAG_TRECERE raspunsuri rele la rand
-# receptorul incearca pe rand celelalte cai: o porneste (daca era oprita), asteapta adresa, verifica internetul CHIAR
-# PRIN EA (intrebarea DNS legata de placa, SO_BINDTODEVICE) si numai daca merge ramane pe ea. Fara nicio cale buna,
-# totul ramane cum era si se incearca din nou dupa PAUZA_DUPA_ESEC_S.
-# INAPOI: cat sta pe alta cale, calea preferata se verifica la intervalul verificarii internetului, tot prin ea (cablul
-# si Wi-Fi-ul pot fi pornite deodata); dupa PRAG_INAPOI raspunsuri bune la rand receptorul se intoarce. Doua retele
-# Wi-Fi pe aceeasi placa nu se pot verifica deodata: la PAUZA_WIFI_INAPOI_S receptorul incearca preferata (daca se
-# aude) si, daca nu merge, se intoarce pe cea de acum.
-# NU: in timpul unei actualizari (HdsActualizari, opkg), al unei inregistrari dintr-o sursa din retea si (pentru
-# intoarcere) al unui canal din retea privit pe televizor: trecerea se amana pana se termina.
+# WHEN: internet is checked by Components/HdsStareRetea.py (same answers as the icon in the bar). After the first bad
+# response, a new check is requested at REVERIFICARE_S, not at one minute; after PRAG_TRECERE bad responses in a row,
+# the receiver tries the other paths one by one: starts it (if it was off), waits for an address, checks the internet
+# THROUGH IT (DNS query linked to the card, SO_BINDTODEVICE) and only if it works does it stay on it. Without any good
+# path, everything remains as it was and it tries again after PAUZA_DUPA_ESEC_S.
+# BACK: while it stays on another path, the preferred path is checked at the internet check interval, also through it
+# (cable and Wi-Fi can be on at the same time); after PRAG_INAPOI good responses in a row, the receiver returns. Two
+# Wi-Fi networks on the same card cannot be checked at once: at PAUZA_WIFI_INAPOI_S the receiver tries the preferred
+# one (if it hears it) and, if it does not work, it
+# returns to the current one. NO: during an update (HdsActualizari, opkg), a recording from a network source, and
+# (for returning) a network channel watched on TV: the switch is postponed until it finishes.
 #
-# CUM: rutele explicite, fara repornirea retelei. Ruta implicita a caii parasite se muta la METRICA_REZERVA (ramane,
-# ca sa poata fi verificata), calea noua isi pune ruta ei (DHCP: udhcpc reinnoit; static: poarta din interfaces).
-# Inapoi: ruta veche la metrica ei, placa pornita de noi se opreste. Doua retele Wi-Fi: wpa_cli select_network, apoi
-# adresa noua prin udhcpc (eliberare + cerere). Fisierele de setari NU se schimba: dupa o repornire receptorul porneste
-# pe calea lui obisnuita si o ia de la capat.
+# HOW: explicit routes, without network restart. The default route of the abandoned path moves to METRICA_REZERVA
+# (remains, so it can be checked), the new path puts its route (DHCP: udhcpc renewed; static: gateway from
+# interfaces). Back: old route at its metric, card started by us stops. Two Wi-Fi networks: wpa_cli select_network,
+# then new address via udhcpc (release + request). Settings files do NOT change: after a reboot the receiver
+# starts on its usual path and starts over.
 #
-# ADRESA: pe cablul care merge inca (routerul fara internet) adresa ramane. Cand cablul e scos si placa lui are adresa
-# scrisa de om (static in interfaces), adresa aceea se pune si pe placa Wi-Fi (daca e in aceeasi retea), iar ruta
-# implicita prin Wi-Fi pleaca de la ea: receptorul raspunde la aceeasi adresa si pe Wi-Fi (muta_adresa_fixa); la
-# intoarcere se ia de pe Wi-Fi. Altfel receptorul are adresa primita pe Wi-Fi. Se anunta: mesajul de pe televizor
-# (adresa), numele hdsatelit.local (avahi il publica din nou cu adresa rutei implicite: /etc/init.d/hds-nume-local),
-# pagina /network (cardul trecerii).
+# ADDRESS: on the cable that still works (router without internet) the address remains. When the cable is unplugged and its card
+# has an address written by the user (static in interfaces), that address is also put on the Wi-Fi card (if it is in the same
+# network), and the default route via Wi-Fi leaves from it: the receiver responds to the same address on Wi-Fi too
+# (muta_adresa_fixa); upon return it is taken from Wi-Fi. Otherwise, the receiver has the address received on Wi-Fi. Announced:
+# message on TV (address), name hdsatelit.local (avahi publishes it again with the default route address: /etc/init.d/hds-nume-local),
+# /network page (switch card).
 #
-# NUCLEUL (pregateste_nucleul, la pornire): rutele unei placi fara legatura (cablul scos) nu se mai folosesc
-# (ignore_routes_with_linkdown), altfel ruta prin cablul scos castiga si nimic nu iese pe Wi-Fi; fiecare placa raspunde
-# la ARP numai pentru adresele ei (arp_ignore = 1, arp_announce = 2), ca doua placi in aceeasi retea sa nu raspunda una
-# in locul celeilalte; verificarea adresei de plecare a pachetelor primite e cea larga (rp_filter = 2): cu cea stricta
-# (1, din sysctl.conf) raspunsurile venite pe placa care nu are ruta castigatoare se aruncau, deci nici verificarea
-# internetului prin cealalta placa, nici calculatorul pe Wi-Fi nu primeau raspuns.
+# KERNEL (pregateste_nucleul, at boot): routes of a disconnected card (cable unplugged) are no longer used
+# (ignore_routes_with_linkdown), otherwise the route via the unplugged cable wins and nothing goes out on Wi-Fi; each card
+# responds to ARP only for its addresses (arp_ignore = 1, arp_announce = 2), so two cards in the same network do not respond
+# in each other's place; the check of the source address of received packets is the wide one (rp_filter = 2): with the strict
+# one (1, from sysctl.conf) responses coming on the card that does not have the winning route were dropped, so neither
+# the internet check via the other card nor the computer on Wi-Fi received a response.
 #
-# CABLUL SCOS: cand placa rutei castigatoare e un cablu fara legatura, trecerea porneste pe loc (fara cele 3
-# verificari). Fara nicio retea Wi-Fi salvata, pe televizor se spune o data de ce receptorul nu poate trece singur.
+# CABLE UNPLUGGED: when the winning route board is a cable without a connection, the transition starts immediately (without
+# the 3 checks). With no saved Wi-Fi network, the TV displays a date explaining why the receiver cannot transition on its own.
 #
-# FIRUL: deciziile pe firul enigma2 (tic() la TIC_MS, eTimer din porneste()); comenzile (ip, ifup, ifdown, wpa_cli,
-# kill) pe un fir separat, numai liste de argumente (fara shell), cu termen. Fisierul nu importa nimic din enigma2 la
-# incarcare: probele de pe PC dau un sistem fals.
+# THREAD: decisions on the enigma2 thread (tic() at TIC_MS, eTimer from start()); commands (ip, ifup, ifdown, wpa_cli,
+# kill) on a separate thread, argument lists only (no shell), with timeout. The file imports nothing from enigma2
+# upon loading: PC tests provide a fake system.
 
 import json
 import os
@@ -58,20 +58,20 @@ import threading
 import time
 
 TIC_MS = 3000
-PRAG_TRECERE = 3            # raspunsuri rele la rand inainte de trecere
-PRAG_INAPOI = 2             # verificari bune la rand ale caii preferate inainte de intoarcere
-REVERIFICARE_S = 10.0       # dupa un raspuns rau, urmatoarea verificare
-PAUZA_DUPA_ESEC_S = 600.0   # dupa o incercare fara nicio cale buna
-PAUZA_WIFI_INAPOI_S = 900.0 # doua retele Wi-Fi pe aceeasi placa: cat de des se incearca preferata
-PROBA_MINIM_S = 30.0        # cat de des se verifica, cel mult, calea preferata
+PRAG_TRECERE = 3            # bad responses in a row before switching
+PRAG_INAPOI = 2             # good checks in a row of the preferred path before reverting
+REVERIFICARE_S = 10.0       # after a bad response, the next check
+PAUZA_DUPA_ESEC_S = 600.0   # after an attempt without any good path
+PAUZA_WIFI_INAPOI_S = 900.0 # two Wi-Fi networks on the same interface: how often the preferred one is tried
+PROBA_MINIM_S = 30.0        # how often the preferred path is checked, at most
 METRICA_REZERVA = 300
 TERMEN_ADRESA_S = 40.0
 TERMEN_ASOCIERE_S = 30.0
 TERMEN_RUTA_S = 10.0
 TERMEN_COMANDA_S = 60
 SO_BINDTODEVICE = getattr(__import__("socket"), "SO_BINDTODEVICE", 25)
-# semnalele lui udhcpc (Linux: USR1 = cere adresa din nou, USR2 = elibereaza adresa); numerele de pe ARM/x86 cand
-# modulul signal nu le are (probele de pe Windows)
+# udhcpc signals (Linux: USR1 = request address again, USR2 = release address); numbers on ARM/x86 when
+# the signal module lacks them (Windows tests)
 SEMNAL_CERE = getattr(signal, "SIGUSR1", 10)
 SEMNAL_ELIBEREAZA = getattr(signal, "SIGUSR2", 12)
 
@@ -82,11 +82,11 @@ SYS_NET = "/sys/class/net/"
 CTRL_WPA = "/var/run/wpa_supplicant"
 NUME_LOCAL = "/etc/init.d/hds-nume-local"
 STARE_NUME_LOCAL = "/var/run/hds-nume-local.stare"
-SERVICIU_NUME_LOCAL = "/usr/bin/hds-nume-local.py"   # serviciul nou, din pachetul hdsatelit-nume-local 0.2.0
+SERVICIU_NUME_LOCAL = "/usr/bin/hds-nume-local.py"   # new service, from the hdsatelit-nume-local 0.2.0 package
 VIRTUALE = ("lo", "tun", "tap", "wg", "ppp", "ipsec", "gre", "sit", "dummy", "docker", "veth", "br-")
 CONF_NUCLEU = "/proc/sys/net/ipv4/conf/"
 SETARI_NUCLEU = (("ignore_routes_with_linkdown", "1"), ("arp_ignore", "1"), ("arp_announce", "2"), ("rp_filter", "2"))
-TERMEN_SINGURA_S = 15.0     # dupa ifup: cat se asteapta ca supplicantul sa se lege singur, inainte de select_network
+TERMEN_SINGURA_S = 15.0     # after ifup: how long to wait for the supplicant to connect by itself, before select_network
 
 CABLU = "cablu"
 WIFI = "wifi"
@@ -102,15 +102,15 @@ def _(text):
 		return text
 
 
-# UIF6 (AS58, asistenta 927511): ultimul nume local citit, ca (valoare, ora monotona). Il pun citirile cu caile din
-# fabrica (firul de citire al comutatorului, la 1 s); firul interfetei il ia prin nume_local_stiut(), fara nicio citire
-# de fisier (altfel astepta lacatul Python tinut de alt fir: "firul principal ocupat 5.6 s").
+# UIF6 (AS58, support 927511): last read local name, as (value, monotonic time). Set by readings with factory paths
+# (switch reading thread, at 1 s); the interface thread gets it via nume_local_stiut(), without any file reading (otherwise
+# it would wait for the Python lock held by another thread: "main thread busy 5.6 s").
 _nume_local = [None]
 NUME_LOCAL_PROASPAT_S = 30.0
 
 
 def nume_local_confirmat(*argumente, **numite):
-	"""Citirea numelui local (_nume_local_citit); cu caile din fabrica tine minte si rezultatul, pentru
+	"""Reading the local name (_nume_local_citit); with factory paths, it also remembers the result for
 	nume_local_stiut()."""
 	nume = _nume_local_citit(*argumente, **numite)
 	if not argumente and not numite:
@@ -119,13 +119,13 @@ def nume_local_confirmat(*argumente, **numite):
 
 
 def nume_local_stiut():
-	"""Ultimul nume local citit. Pe firul interfetei fara citire de fisier, oricat de vechi; pe alt fir (lucratorul
-	HTTPS) citit din nou cand e mai vechi de NUME_LOCAL_PROASPAT_S. Inca necitit deloc: citirea pe loc, o data."""
+	"""Last read local name. On the interface thread without file reading, no matter how old; on another thread
+	(HTTPS worker) read again when older than NUME_LOCAL_PROASPAT_S. Not yet read: read on the spot, once."""
 	stiut = _nume_local[0]
 	if stiut is not None and (threading.current_thread() is threading.main_thread()
 			or 0 <= time.monotonic() - stiut[1] < NUME_LOCAL_PROASPAT_S):
 		return stiut[0]
-	# Cititorul periodic publica rezultatul; nici prima afisare nu asteapta discul.
+	# Periodic reader publishes the result; even the first display does not wait for the disk.
 	if threading.current_thread() is threading.main_thread():
 		return ""
 	return nume_local_confirmat()
@@ -133,11 +133,11 @@ def nume_local_stiut():
 
 def _nume_local_citit(cale=STARE_NUME_LOCAL, proc="/proc", acum=None, init=NUME_LOCAL,
 		serviciu_nou=SERVICIU_NUME_LOCAL):
-	"""Numele confirmat de avahi, cu ambele procese vii si o stare recenta.
-	Serviciul vechi (pachetul hdsatelit-nume-local 0.1.0, pana la 0.7.3) nu scrie fisierul de stare: cu el pe receptor
-	(initul, fara serviciul nou) se arata hdsatelit.local ca in 0.7.2. Serviciul nou (0.2.0, din 0.7.4) scrie starea cat
-	merge si o sterge la oprire: fara fisier inseamna ca numele nu e publicat (greseala 1218), deci nu se arata nimic.
-	Cu fisierul, verificarea stricta de mai jos."""
+	"""Name confirmed by avahi, with both processes alive and a recent status.
+	Old service (hdsatelit-nume-local package 0.1.0, up to 0.7.3) does not write the status file: with it on the receiver
+	(init, without the new service), hdsatelit.local is shown as in 0.7.2. New service (0.2.0, from 0.7.4) writes the status
+	while running and deletes it on shutdown: no file means the name is not published (error 1218), so nothing is
+	shown. With the file, the strict check below."""
 	if not os.path.exists(cale):
 		return "hdsatelit.local" if os.path.exists(init) and not os.path.exists(serviciu_nou) else ""
 	try:
@@ -154,7 +154,7 @@ def _nume_local_citit(cale=STARE_NUME_LOCAL, proc="/proc", acum=None, init=NUME_
 				return ""
 		nume = stare["nume"]
 		baza = nume[:-6] if nume.endswith(".local") else ""
-		# hdsatelit2 din pachetul 0.2.1 (fara liniuta, Eduard 14.11.2026); hdsatelit-2 de la 0.2.0, pana se actualizeaza
+		# hdsatelit2 from package 0.2.1 (no hyphen, Eduard 14.11.2026); hdsatelit-2 from 0.2.0, until updated
 		coada = baza[10:] if baza.startswith("hdsatelit-") else baza[9:] if baza.startswith("hdsatelit") else None
 		if baza == "hdsatelit" or (coada and coada.isascii() and coada.isdigit()):
 			return nume
@@ -164,10 +164,10 @@ def _nume_local_citit(cale=STARE_NUME_LOCAL, proc="/proc", acum=None, init=NUME_
 
 
 def _citeste_strict(cale, maxim):
-	"""PRF0212D: ca open(cale, encoding="utf-8").read(maxim) (OSError fara fisier, UnicodeDecodeError la octeti
-	stricati), dar cu os.open/os.read: numele local se citeste la fiecare pas al firului (trei fisiere), iar pe ZGEMMA
-	H8.2H Plus un open() in mod text costa ~0,6-1 ms de procesor, os.read ~0,15 ms. Fisierele citite (starea numelui
-	local, /proc/<pid>/stat) sunt ASCII, deci maxim in octeti = maxim in litere."""
+	"""PRF0212D: like open(path, encoding="utf-8").read(max) (OSError if file missing, UnicodeDecodeError
+	on corrupted bytes), but with os.open/os.read: local name is read at each thread step (three files), and on
+	ZGEMMA H8.2H Plus an open() in text mode costs ~0.6-1 ms of CPU, os.read ~0.15 ms. Read files (local name
+	status, /proc/<pid>/stat) are ASCII, so max in bytes = max in letters."""
 	fd = os.open(cale, os.O_RDONLY | getattr(os, "O_BINARY", 0))
 	try:
 		parti = []
@@ -184,7 +184,7 @@ def _citeste_strict(cale, maxim):
 
 
 def _ipv6DupaRetea():
-	"""Dupa ifup: IPv6 oprit se aplica din nou (ifup porneste clientul IPv6; Components/HdsIpv6.dupaRetea)."""
+	"""After ifup: IPv6 disabled is applied again (ifup starts the IPv6 client; Components/HdsIpv6.dupaRetea)."""
 	try:
 		from Components import HdsIpv6
 		HdsIpv6.dupaRetea()
@@ -197,8 +197,8 @@ def _jurnal(text):
 
 
 def _citeste(cale, maxim=262144):
-	"""PRF0212A (02.12.2026): os.open/os.read in loc de open(); firul de citire face asta la fiecare secunda (caile,
-	rutele, legatura placilor), iar pe ZGEMMA H8.2H Plus un open() costa ~0,6-1 ms de procesor, os.read ~0,15 ms."""
+	"""PRF0212A (02.12.2026): os.open/os.read instead of open(); the reading thread does this every second (paths,
+	routes, interface link), and on ZGEMMA H8.2H Plus an open() costs ~0.6-1 ms of CPU, os.read ~0.15 ms."""
 	try:
 		fd = os.open(cale, os.O_RDONLY | getattr(os, "O_BINARY", 0))
 	except (IOError, OSError):
@@ -219,11 +219,11 @@ def _citeste(cale, maxim=262144):
 		os.close(fd)
 
 
-# ---------------------------------------------------------------- setarile
+# ---------------------------------------------------------------- settings
 
 def initConfig():
-	"""config.usage.hds_retea_comutare (Da din fabrica) si config.usage.hds_retea_ordine ("cablu" din fabrica). Chemata
-	din Components/UsageConfig.py, ca randurile din setup.xml sa le gaseasca."""
+	"""config.usage.hds_retea_comutare (Yes by default) and config.usage.hds_retea_ordine ("cable" by default). Called
+	from Components/UsageConfig.py, so that setup.xml rows can be found."""
 	from Components.config import config, ConfigYesNo, ConfigSelection
 	u = config.usage
 	if "hds_retea_comutare" not in u.content.items:
@@ -253,10 +253,10 @@ def ordinea():
 	return v if v in (CABLU, WIFI) else CABLU
 
 
-# ---------------------------------------------------------------- caile (pasiv, din fisiere)
+# ---------------------------------------------------------------- paths (passive, from files)
 
 def stanze(text):
-	"""{placa: {"metoda": "dhcp"/"static"/..., "wpa": bool, "poarta": "a.b.c.d" sau ""}} din /etc/network/interfaces."""
+	"""{interface: {"method": "dhcp"/"static"/..., "wpa": bool, "gateway": "a.b.c.d" or ""}} from /etc/network/interfaces."""
 	rez = {}
 	cur = None
 	for rand in text.splitlines():
@@ -297,7 +297,7 @@ def _ip_num(ip):
 
 
 def prefix(masca):
-	"""Lungimea prefixului din "255.255.255.0" sau "24"; None cand nu se intelege."""
+	"""Prefix length from "255.255.255.0" or "24"; None when not understood."""
 	if masca is None:
 		return None
 	masca = str(masca).strip()
@@ -320,8 +320,8 @@ def aceeasi_retea(a, b, lungime):
 
 
 def pregateste_nucleul(radacina=""):
-	"""SETARI_NUCLEU pe toate placile (si "all", "default" pentru cele care apar mai tarziu, de pilda un stick Wi-Fi):
-	numarul valorilor schimbate. Numai /proc, nimic scris pe disc: se pune din nou la fiecare pornire."""
+	"""SETARI_NUCLEU on all interfaces (and "all", "default" for those appearing later, e.g., a Wi-Fi stick):
+	number of changed values. Only /proc, nothing written to disk: reset at every boot."""
 	baza = radacina + CONF_NUCLEU
 	try:
 		placi = sorted(os.listdir(baza))
@@ -356,7 +356,7 @@ def _e_wifi(radacina, nume):
 
 
 def cai(radacina="", ordine=None):
-	"""Caile, in ordinea de incercare: [{"id", "fel", "placa", "ssid" (octeti, la Wi-Fi), "nume"}]."""
+	"""Paths, in order of attempt: [{"id", "type", "interface", "ssid" (bytes, for Wi-Fi), "name"}]."""
 	from Components import WlanTools
 	ordine = ordine or ordinea()
 	st = stanze(_citeste(radacina + CALE_INTERFACES))
@@ -366,8 +366,10 @@ def cai(radacina="", ordine=None):
 		placi = []
 	cabluri, wifi = [], []
 	conf = None
+	# the access point module board (receiver Wi-Fi network, HSP1512A) is not a route to the internet
+	ap = _citeste(radacina + "/var/run/hds-retea-wifi/placa", 64).strip()
 	for p in placi:
-		if _virtuala(p) or p not in st:
+		if _virtuala(p) or p not in st or p == ap:
 			continue
 		if _e_wifi(radacina, p):
 			if not st[p]["wpa"]:
@@ -391,7 +393,7 @@ def text_cale(c):
 
 
 def rute_implicite(radacina=""):
-	"""[(placa, poarta, metrica)] din /proc/net/route, in ordinea nucleului (castiga metrica cea mai mica)."""
+	"""[(interface, gateway, metric)] from /proc/net/route, in kernel order (lowest metric wins)."""
 	rez = []
 	for rand in _citeste(radacina + CALE_RUTE, 16384).splitlines()[1:]:
 		p = rand.split()
@@ -417,10 +419,10 @@ def ruta_castigatoare(radacina=""):
 	return min(enumerate(r), key=lambda x: (x[1][2], x[0]))[1]
 
 
-# ---------------------------------------------------------------- paza (actualizare, inregistrare, canal din retea)
+# ---------------------------------------------------------------- guard (update, recording, network channel)
 
 def _ref_din_retea(ref):
-	"""O referinta de serviciu cu o adresa de retea care nu e a receptorului insusi (127.x, localhost)."""
+	"""A service reference with a network address that is not the receiver's own (127.x, localhost)."""
 	t = (ref or "").lower().replace("%3a", ":")
 	if "://" not in t:
 		return False
@@ -429,8 +431,8 @@ def _ref_din_retea(ref):
 
 
 def motiv_ocupat(inapoi=False):
-	"""Textul pentru care trecerea se amana acum, sau "": actualizarea, inregistrarea dintr-o sursa din retea si, la
-	intoarcere, un canal din retea privit pe televizor (intoarcerea l-ar intrerupe)."""
+	"""Text for which switching is currently deferred, or "": update, recording from a network source, and, when
+	reverting, a network channel being watched on TV (reverting would interrupt it)."""
 	try:
 		a = sys.modules.get("Components.HdsActualizari")
 		if a is not None and (a.actualizari.ocupat() or a.opkg_ocupat()):
@@ -455,10 +457,10 @@ def motiv_ocupat(inapoi=False):
 	return ""
 
 
-# ---------------------------------------------------------------- comenzile (pe firul lucrului)
+# ---------------------------------------------------------------- commands (on the work thread)
 
 class Sistem(object):
-	"""Comenzile si fisierele, pe receptor. Probele de pe PC dau un sistem fals cu aceleasi metode."""
+	"""Commands and files, on the receiver. PC tests provide a fake system with the same methods."""
 
 	def __init__(self, radacina=""):
 		self.radacina = radacina
@@ -470,7 +472,7 @@ class Sistem(object):
 		time.sleep(s)
 
 	def cmd(self, argv, termen=TERMEN_COMANDA_S):
-		"""(codul, iesirea) unei comenzi date ca lista (fara shell); 127 cand programul lipseste."""
+		"""(code, output) of a command given as a list (no shell); 127 when the program is missing."""
 		try:
 			r = subprocess.run(list(argv), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=termen)
 			return r.returncode, r.stdout.decode("utf-8", "replace")
@@ -494,7 +496,7 @@ class Sistem(object):
 		os.kill(pid, sig)
 
 	def proba_dns(self, placa, server, nume, termen):
-		"""Intrebarea DNS a lui HdsStareRetea, legata de placa (pleaca numai pe acolo, oricare e ruta implicita)."""
+		"""HdsStareRetea DNS query, bound to the interface (leaves only via there, regardless of the default route)."""
 		import socket
 		from Components import HdsStareRetea as S
 		ident = struct.unpack(">H", os.urandom(2))[0]
@@ -520,18 +522,18 @@ class Sistem(object):
 
 
 class Lucru(object):
-	"""Pasii unei treceri, pe firul lucrului. trece() si inapoi() intorc un dict cu "bun" si ce s-a facut (ca sa se
-	poata desface): rutele mutate la rezerva cu metrica lor veche, placa pornita de noi, reteaua Wi-Fi de dinainte."""
+	"""Steps of a switch, on the work thread. trece() and inapoi() return a dict with "good" and what was done (so it
+	can be undone): routes moved to reserve with their old metric, interface started by us, previous Wi-Fi network."""
 
 	def __init__(self, sistem):
 		self.s = sistem
 
-	# ---- citiri
+	# ---- readings
 	def adresa(self, placa):
 		return self.adresa_si_prefix(placa)[0]
 
 	def adresa_si_prefix(self, placa):
-		"""(prima adresa IPv4 a placii, lungimea prefixului) sau ("", None)."""
+		"""(first IPv4 address of the interface, prefix length) or ("", None)."""
 		cod, iesire = self.s.cmd(("ip", "-4", "-o", "addr", "show", "dev", placa), 10)
 		if cod != 0:
 			return "", None
@@ -545,13 +547,13 @@ class Lucru(object):
 		return "", None
 
 	def legatura(self, placa):
-		"""True / False dupa /sys/class/net/<placa>/carrier; None cand placa e oprita (fisierul nu se poate citi)."""
+		"""True / False after /sys/class/net/<interface>/carrier; None when the interface is down (file cannot be read)."""
 		t = self.s.fisier(SYS_NET + placa + "/carrier").strip()
 		return True if t == "1" else (False if t == "0" else None)
 
 	def cablu_bagat(self, placa):
-		"""Cablul e bagat? Pe o placa oprita, legatura se afla numai pornind-o (ip link set up) cateva secunde; daca
-		nu e cablu, placa se opreste la loc."""
+		"""Is the cable plugged in? On a down interface, the link is found only by starting it (ip link set up) for a few seconds; if there
+		is no cable, the interface stops again."""
 		v = self.legatura(placa)
 		if v is not None:
 			return v
@@ -565,7 +567,7 @@ class Lucru(object):
 		return [(p, g, m) for p, g, m in self.s.rute() if p == placa]
 
 	def ruta_buna(self, placa):
-		"""Placa are o ruta implicita care nu e la rezerva."""
+		"""The interface has a default route that is not in reserve."""
 		return [r for r in self.rute_placa(placa) if r[2] != METRICA_REZERVA]
 
 	def wpa(self, placa, *argumente):
@@ -580,7 +582,7 @@ class Lucru(object):
 		return None
 
 	def id_retea(self, placa, ssid):
-		"""Numarul retelei in supplicant (wpa_cli list_networks) dupa nume, sau None."""
+		"""Network number in the supplicant (wpa_cli list_networks) by name, or None."""
 		from Components import WlanTools
 		cod, iesire = self.wpa(placa, "list_networks")
 		if cod != 0:
@@ -608,7 +610,7 @@ class Lucru(object):
 			self.s.dormi(pas)
 
 	def se_aude(self, placa, ssid):
-		"""Reteaua `ssid` apare in cautarea supplicantului cu un semnal folosibil (cel putin -80 dBm)."""
+		"""The `ssid` network appears in the supplicant scan with a usable signal (at least -80 dBm)."""
 		from Components import WlanTools
 		self.wpa(placa, "scan")
 		self.s.dormi(4.0)
@@ -626,7 +628,7 @@ class Lucru(object):
 					return True
 		return False
 
-	# ---- schimbari
+	# ---- changes
 	def muta_ruta(self, placa, poarta, din_metrica, in_metrica):
 		if not poarta or din_metrica == in_metrica:
 			return
@@ -634,7 +636,7 @@ class Lucru(object):
 		self.s.cmd(("ip", "route", "del", "default", "via", poarta, "dev", placa, "metric", str(din_metrica)), 10)
 
 	def reinnoieste_dhcp(self, placa, elibereaza=False):
-		"""udhcpc al placii (pornit de ifup, /var/run/udhcpc.<placa>.pid): eliberare (USR2) si cerere (USR1)."""
+		"""udhcpc of the interface (started by ifup, /var/run/udhcpc.<interface>.pid): release (USR2) and request (USR1)."""
 		try:
 			pid = int(self.s.fisier("/var/run/udhcpc.%s.pid" % placa).strip())
 		except ValueError:
@@ -649,8 +651,8 @@ class Lucru(object):
 			return False
 
 	def pune_ruta(self, placa, poarta_statica=""):
-		"""Ruta implicita a placii, care sa castige: o ruta lasata la rezerva se aduce la 0; altfel o pune DHCP
-		(udhcpc reinnoit) sau, la adresa fixa, poarta din interfaces. True daca placa are o ruta care nu e la rezerva."""
+		"""Default route of the interface, which should win: a route left in reserve is brought to 0; otherwise DHCP sets it
+		(udhcpc renewed) or, for a fixed address, the gateway from interfaces. True if the interface has a route that is not in reserve."""
 		if self.ruta_buna(placa):
 			return True
 		for p, g, m in self.rute_placa(placa):
@@ -663,8 +665,8 @@ class Lucru(object):
 			self.reinnoieste_dhcp(placa)
 		if self.asteapta(lambda: self.ruta_buna(placa), TERMEN_RUTA_S):
 			return True
-		# scriptul udhcpc vechi (busybox-udhcpc fara reteta noastra) pune ruta fara "dev": nucleul o duce pe alta placa
-		# (cablul scos). Atunci ruta prin placa noua se pune aici, cu poarta din reteaua ei (luata din rutele de acum)
+		# old udhcpc script (busybox-udhcpc without our recipe) sets the route without "dev": the kernel moves it to another interface (cable
+		# unplugged). Then the route via the new interface is set here, with the gateway from its network (taken from current routes)
 		ip, lungime = self.adresa_si_prefix(placa)
 		for _p, g, _m in self.s.rute():
 			if g and ip and aceeasi_retea(g, ip, lungime):
@@ -673,13 +675,13 @@ class Lucru(object):
 		return False
 
 	def nume_local(self):
-		"""hdsatelit.local cu adresa de acum (scriptul nu schimba nimic cand adresa e aceeasi)."""
+		"""hdsatelit.local with current address (script changes nothing when the address is the same)."""
 		if self.s.exista(NUME_LOCAL):
 			self.s.cmd((NUME_LOCAL, "start"), 20)
 
 	def alege_wifi(self, placa, ssid):
-		"""Supplicantul trece pe reteaua salvata `ssid` (select_network; apoi toate retelele pornite din nou, ca
-		supplicantul sa le poata folosi ca de obicei); True cand s-a asociat."""
+		"""Supplicant switches to the saved `ssid` network (select_network; then all networks started again,
+		so the supplicant can use them as usual); True when associated."""
 		n = self.id_retea(placa, ssid)
 		if n is None:
 			return False
@@ -689,9 +691,9 @@ class Lucru(object):
 		return bool(bun)
 
 	def muta_adresa_fixa(self, cablu, placa):
-		"""Cablul scos avea adresa scrisa de om: aceeasi adresa si pe placa Wi-Fi (adresa a doua, langa cea primita
-		acolo), iar ruta implicita prin Wi-Fi pleaca de la ea. Numai cand adresa e in reteaua Wi-Fi-ului. Intoarce ce
-		s-a facut (pentru intoarcere) sau None."""
+		"""The unplugged cable had a manually assigned address: same address also on the Wi-Fi interface (second address, next to
+		the one received there), and the default route via Wi-Fi starts from it. Only when the address is in the Wi-Fi network.
+		Returns what was done (for reverting) or None."""
 		st = stanze(self.s.fisier(CALE_INTERFACES)).get(cablu, {})
 		fixa = st.get("adresa", "")
 		if st.get("metoda") != "static" or _ip_num(fixa) is None:
@@ -713,8 +715,8 @@ class Lucru(object):
 		return {"adresa": fixa, "prefix": lungime, "placa": placa, "poarta": poarta, "metrica": metrica}
 
 	def ia_adresa_fixa(self, f):
-		"""Desface muta_adresa_fixa: ruta implicita prin Wi-Fi fara adresa fixa (intai, altfel nucleul o sterge odata
-		cu adresa), apoi adresa luata de pe placa Wi-Fi."""
+		"""Undoes muta_adresa_fixa: default route via Wi-Fi without fixed address (first, otherwise the kernel deletes it along with the
+		address), then the address removed from the Wi-Fi interface."""
 		if not f:
 			return
 		if self.rute_placa(f["placa"]):
@@ -723,9 +725,9 @@ class Lucru(object):
 		self.s.cmd(("ip", "addr", "del", "%s/%d" % (f["adresa"], f["prefix"]), "dev", f["placa"]), 10)
 
 	def trece(self, din, spre, poarta_statica=""):
-		"""De pe calea `din` (sau None) pe calea `spre`; la esec totul ramane ca inainte.
-		{"bun", "pornita_de_noi", "mutate": [(placa, poarta, metrica veche)], "ssid_vechi", "adresa", "adresa_fixa",
-		"motiv" (la esec: pasul care n-a mers, pentru jurnal, /network si mesajul de pe televizor)}."""
+		"""From path `din` (or None) to path `spre`; on failure everything remains as before.
+		{"good", "pornita_de_noi", "moved": [(board, gate, old metric)], "ssid_vechi", "address", "adresa_fixa",
+		"reason" (on failure: the step that didn't work, for log, /network and the message on the TV)}."""
 		rez = {"bun": False, "pornita_de_noi": False, "mutate": [], "ssid_vechi": None, "adresa": "",
 			"adresa_fixa": None, "motiv": ""}
 		placa = spre["placa"]
@@ -740,8 +742,8 @@ class Lucru(object):
 					_jurnal("ifup %s: cod %d %s" % (placa, cod, iesire.strip()[-160:]))
 				_ipv6DupaRetea()
 				if spre["fel"] == WIFI:
-					# supplicantul pornit de ifup se leaga singur de o retea salvata; select_network numai daca nu
-					# s-a legat de cea ceruta
+					# supplicant started by ifup connects by itself to a saved network; select_network only if it didn't
+					# connect to the requested one
 					self.asteapta(lambda: self.ssid_acum(placa) is not None, TERMEN_SINGURA_S)
 			if spre["fel"] == WIFI and self.ssid_acum(placa) != spre["ssid"]:
 				rez["ssid_vechi"] = self.ssid_acum(placa)
@@ -752,7 +754,7 @@ class Lucru(object):
 			if not self.asteapta(lambda: self.adresa(placa), TERMEN_ADRESA_S):
 				rez["motiv"] = _("routerul nu a dat o adresă IP")
 				return self._esec(din, spre, rez)
-			# rutele caii vechi la rezerva: raman, ca sa poata fi verificata, dar nu mai castiga
+			# routes of the old path to reserve: remain, so it can be verified, but no longer win
 			if din is not None:
 				for p, g, m in self.ruta_buna(din["placa"]):
 					if g:
@@ -762,7 +764,7 @@ class Lucru(object):
 				rez["motiv"] = _("routerul nu a dat o rută spre internet")
 				return self._esec(din, spre, rez)
 		else:
-			# doua retele Wi-Fi pe aceeasi placa
+			# two Wi-Fi networks on the same interface
 			rez["ssid_vechi"] = self.ssid_acum(placa)
 			if not self.alege_wifi(placa, spre["ssid"]):
 				rez["motiv"] = _("placa Wi-Fi nu s-a legat la rețeaua %s") % spre["nume"]
@@ -789,8 +791,8 @@ class Lucru(object):
 		return rez
 
 	def inapoi(self, preferata, spre, facut):
-		"""Desface trecerea de pe `preferata` pe `spre` (facut = ce a intors trece): rutele inapoi la metrica lor,
-		placa pornita de noi oprita, reteaua Wi-Fi de dinainte aleasa din nou."""
+		"""Undo the switch from `preferata` to `spre` (done = what switch returned): routes back to their metric, newly
+		started interface stopped, previously chosen Wi-Fi network re-selected."""
 		facut = facut or {}
 		self.ia_adresa_fixa(facut.get("adresa_fixa"))
 		for p, g, m in facut.get("mutate", []):
@@ -804,12 +806,12 @@ class Lucru(object):
 		return {"bun": True, "adresa": self.adresa(preferata["placa"]) if preferata is not None else ""}
 
 
-# ---------------------------------------------------------------- deciziile (pe firul enigma2)
+# ---------------------------------------------------------------- decisions (on thread enigma2)
 
 class Comutator(object):
-	"""Starea trecerii si hotararile. tic() numai pe firul enigma2; pasii (Lucru) pe firul lor, sau pe loc in probe
-	(porneste_fir=False). Toate trecerile pornesc din starea obisnuita (NORMAL): din COMUTAT se intoarce intai pe
-	calea preferata, deci ce e de desfacut e mereu o singura trecere."""
+	"""Switch status and decisions. tic() only on the enigma2 thread; steps (Work) on their own thread, or immediately in
+	tests (porneste_fir=False). All switches start from the normal state (NORMAL): from SWITCHED it first returns to the
+	preferred path, so what needs to be undone is always a single switch."""
 
 	def __init__(self, urmaritor=None, sistem=None, ceas=None, porneste_fir=True, anunta=None, cai_fn=None,
 			ocupat=None, pornita_fn=None, interval=None):
@@ -819,7 +821,7 @@ class Comutator(object):
 		self.ceas = ceas or time.monotonic
 		self.porneste_fir = porneste_fir
 		self.anunta = anunta
-		self.anunta_rau = None      # mesajul unei treceri care n-a mers (text, cale); porneste() il pune
+		self.anunta_rau = None      # message of a switch that didn't work (text, path); porneste() sets it
 		self.cai_fn = cai_fn or (lambda: cai(self.sistem.radacina))
 		self._cai_implicit = cai_fn is None
 		self.ocupat = ocupat or motiv_ocupat
@@ -827,9 +829,9 @@ class Comutator(object):
 		self.interval = interval
 		self._zavor = threading.Lock()
 		self.mod = NORMAL
-		self.preferata = None       # calea parasita (la ea se intoarce)
-		self.activa = None          # calea pe care a trecut
-		self.facut = None           # ce a facut trecerea (de desfacut la intoarcere)
+		self.preferata = None       # abandoned path (reverts to it)
+		self.activa = None          # path switched to
+		self.facut = None           # what the switch did (to be undone upon reverting)
 		self.rele = 0
 		self.bune_pref = 0
 		self.ultim_gen = None
@@ -845,33 +847,33 @@ class Comutator(object):
 		self.adresa = ""
 		self.treceri = 0
 		self.intoarceri = 0
-		self.anuntat_pierderea = False  # mesajul de esec / "nicio retea Wi-Fi salvata": o data la fiecare pierdere
-		# 0.7.7 (UIF): citirile tic-ului (caile, rutele, legatura placilor) pe un fir, ca in Components/HdsStareRetea.py
-		# (CitireFir, de ce): pusa de citeste_pe_fir() din porneste(); None = pe loc, ca inainte (probele de pe PC)
+		self.anuntat_pierderea = False  # failure message / "no saved Wi-Fi network": once per 0.7.7 (UIF)
+		# loss: tic readings (paths, routes, interface link) on one thread, as in Components/HdsStareRetea.py
+		# (CitireFir, why): set by citeste_pe_fir() from start(); None = immediately, as before (PC tests)
 		self.citire = None
-		self._ordine = ordinea()    # ordinea cailor (setarea), citita pe firul enigma2 si data firului de citire
-		self._f = None              # fotografia folosita de tic-ul de acum (None = citirile pe loc)
-		# ora monotona la care s-a terminat ultimul pas pe firul lucrului (rute, adrese, Wi-Fi schimbate): o fotografie
-		# inceputa inainte nu se mai foloseste
+		self._ordine = ordinea()    # order of paths (setting), read on the enigma2 thread and given to the reading thread
+		self._f = None              # snapshot used by the current tic (None = on-the-spot readings)
+		# monotonic time when the last step on the work thread finished (routes, addresses, Wi-Fi changed): a snapshot
+		# started before is no longer used
 		self._t_lucru_gata = None
 
 	def citeste_pe_fir(self):
 		if self.citire is None:
 			from Components import HdsStareRetea
-			# PRF0212D: citirea intreaga numai la o schimbare (anuntul nucleului, fisierele de setari, ordinea), altfel
-			# fotografia de dinainte confirmata, cu numele local citit din nou (tine de ceas: starea lui avahi)
+			# PRF0212D: full reading only on a change (kernel announcement, settings files, order), otherwise the
+			# previous snapshot confirmed, with the local name read again (clock-related: its avahi status)
 			self.citire = HdsStareRetea.CitireFir(self.fotografie_retea, "HdsComutareRetea-citire",
 				semne=self.semne_citire, completeaza=self.cu_nume_local).porneste()
 		return self.citire
 
 	def fotografie(self):
-		"""Pe firul de citire: tot ce citeste tic-ul din fisiere, cu ordinea data de firul enigma2 (caile date din afara,
-		cai_fn, in probe, se cer ca atare)."""
+		"""On the reading thread: everything the tic reads from files, with the order given by the enigma2 thread (paths given from outside,
+		cai_fn, in tests, are requested as such)."""
 		return self.cu_nume_local(self.fotografie_retea())
 
 	def fotografie_retea(self):
-		"""fotografie() fara numele local: numai ce se schimba odata cu reteaua (placile, rutele, legatura) sau cu
-		fisierele de setari (caile)."""
+		"""snapshot() without local name: only what changes with the network (interfaces, routes, link) or
+		with settings files (paths)."""
 		lista = cai(self.sistem.radacina, self._ordine) if self._cai_implicit else self.cai_fn()
 		rute = self.sistem.rute()
 		placi = set(c["placa"] for c in lista) | set(x[0] for x in rute)
@@ -885,8 +887,8 @@ class Comutator(object):
 		return d
 
 	def semne_citire(self, _rez=None):
-		"""PRF0212D: ce schimba caile fara niciun anunt al nucleului: ordinea aleasa si fisierele de setari (interfaces,
-		wpa_supplicant.conf). Caile date din afara (probe) se cer la fiecare pas: None nu se potriveste cu un tuplu."""
+		"""PRF0212D: what changes paths without any kernel announcement: chosen order and settings files (interfaces,
+		wpa_supplicant.conf). Paths given from outside (tests) are requested at each step: None does not match a tuple."""
 		if not self._cai_implicit:
 			return object()
 		from Components import HdsStareRetea
@@ -919,7 +921,7 @@ class Comutator(object):
 		except Exception:
 			return 60
 
-	# ---- starea pentru web si televizor
+	# ---- status for web and TV
 	def stare(self):
 		try:
 			lista = self.cai_fn()
@@ -931,7 +933,7 @@ class Comutator(object):
 			"lucreaza": self.lucreaza, "amanat": self.amanat, "ultimul": self.ultimul, "t_ultimul": self.t_ultimul,
 			"fara_alternative": len(lista) < 2, "nume_local": nume_local_stiut()}
 
-	# ---- pe firul enigma2
+	# ---- on thread enigma2
 	def tic(self, acum=None):
 		acum = self.ceas() if acum is None else acum
 		if self.citire is not None:
@@ -954,7 +956,7 @@ class Comutator(object):
 		if self.mod == NORMAL:
 			scos = self._cablu_scos(lista)
 			if scos:
-				# cablul scos e un raspuns sigur: trecerea porneste acum, fara cele 3 verificari
+				# unplugged cable is a sure response: switching starts now, without the 3 checks
 				self.rele = max(self.rele, PRAG_TRECERE)
 			if len(lista) >= 2 and self.rele >= PRAG_TRECERE and self._se_poate(acum, False):
 				self.rele = 0
@@ -966,9 +968,9 @@ class Comutator(object):
 					"Conectează receptorul o dată la Wi-Fi (Rețea și internet), apoi trecerea se face singură."),
 					None, rau=True)
 			return
-		# pe alta cale (COMUTAT)
+		# on another path (SWITCHED)
 		if self.rele >= PRAG_TRECERE and self._se_poate(acum, False):
-			# si calea de acum a pierdut internetul: inapoi pe preferata, apoi celelalte (fara cea de acum)
+			# and the current path has lost internet: back to preferred, then the others (excluding the current one)
 			self.rele = 0
 			self._porneste(acum, "inapoi_si_trece", self._lucru_inapoi_si_trece, lista)
 			return
@@ -977,7 +979,7 @@ class Comutator(object):
 			return
 		if self.facut and self.facut.get("adresa_fixa") and self.preferata["fel"] == CABLU and \
 				self._legatura(self.preferata["placa"]) is True:
-			# cablul e bagat la loc: adresa fixa ramane numai pe cablu (altfel doua placi raspund la ea pana la intoarcere)
+			# cable plugged back in: fixed address remains only on cable (otherwise two interfaces respond to it until reverting)
 			self._porneste(acum, "ia_adresa", self._lucru_ia_adresa)
 			return
 		if self.preferata["placa"] != self.activa["placa"]:
@@ -994,7 +996,7 @@ class Comutator(object):
 				self._porneste(acum, "incearca_inapoi", self._lucru_incearca_inapoi)
 
 	def _cablu_scos(self, lista):
-		"""Placa rutei castigatoare e un cablu fara legatura (scos din receptor sau din router)."""
+		"""The winning route interface is a cable without link (unplugged from receiver or router)."""
 		try:
 			r = self._rute()
 		except Exception:
@@ -1045,7 +1047,7 @@ class Comutator(object):
 				pass
 
 	def _reafirma(self, acum):
-		"""Cat sta pe alta placa: daca ruta caii parasite castiga din nou (udhcpc a reinnoit-o), se muta iar la rezerva."""
+		"""How long it stays on another interface: if the abandoned path's route wins again (udhcpc renewed it), it moves back to reserve."""
 		if self.activa is None or self.preferata is None or self.activa["placa"] == self.preferata["placa"]:
 			return
 		r = self._rute()
@@ -1055,7 +1057,7 @@ class Comutator(object):
 		if castiga[0] == self.preferata["placa"] and castiga[2] != METRICA_REZERVA:
 			self._porneste(acum, "reafirma", self._lucru_reafirma)
 
-	# ---- lucrul pe fir
+	# ---- thread work
 	def _porneste(self, acum, fel, functie, *argumente):
 		self.lucreaza = True
 		pref, activa, facut = self.preferata, self.activa, self.facut
@@ -1082,7 +1084,7 @@ class Comutator(object):
 		return st.get("poarta", "") if st.get("metoda") == "static" else ""
 
 	def _calea_de_acum(self, lista):
-		"""Calea pe care iese acum receptorul: placa rutei implicite si, la Wi-Fi, reteaua la care e legata."""
+		"""Path the receiver currently exits through: default route interface and, for Wi-Fi, the network it is connected to."""
 		r = self.sistem.rute()
 		if not r:
 			return None
@@ -1120,8 +1122,8 @@ class Comutator(object):
 		return self.lucru.inapoi(pref, activa, facut)
 
 	def _lucru_inapoi_si_trece(self, pref, activa, facut, lista):
-		"""Calea de acum (activa) a pierdut si ea internetul: intai preferata (daca merge prin ea, ramane acolo), apoi
-		celelalte, fara cea de acum. Fara nicio cale buna ramane pe preferata (starea obisnuita)."""
+		"""The current (active) path has also lost internet: first preferred (if it works through it, it stays there), then the
+		others, excluding the current one. Without any good path, it stays on preferred (usual state)."""
 		r = self.lucru.inapoi(pref, activa, facut)
 		if pref is not None and self.lucru.internet_prin(pref["placa"], 1):
 			r["inapoi"] = True
@@ -1131,9 +1133,9 @@ class Comutator(object):
 		return rez
 
 	def _lucru_ia_adresa(self, pref, activa, facut):
-		# fara nume_local aici: adresa fixa raspunde acum pe cablu, unde arata deja numele; ruta implicita e inca prin
-		# Wi-Fi, fara adresa fixa, iar scriptul ar fi anuntat adresa primita pe Wi-Fi pana la intoarcere (17.10: .126
-		# intre 09:44:48 si 09:46:04). Intoarcerea (inapoi) il cheama cu ruta prin cablu.
+		# without nume_local here: fixed address now responds on cable, where the name already shows; default route is still via
+		# Wi-Fi, without fixed address, and the script would have announced the address received on Wi-Fi until the return (17.10:
+		# .126 between 09:44:48 and 09:46:04). The return (back) calls it with the route via cable.
 		self.lucru.ia_adresa_fixa(facut.get("adresa_fixa"))
 		facut["adresa_fixa"] = None
 		return {"bun": True}
@@ -1154,7 +1156,7 @@ class Comutator(object):
 			return {"bun": False, "neauzita": True}
 		return self.lucru.trece(activa, pref)
 
-	# ---- rezultatele (pe firul enigma2)
+	# ---- results (on thread enigma2)
 	def _primeste(self, acum):
 		with self._zavor:
 			r = self.rezultat
@@ -1162,8 +1164,8 @@ class Comutator(object):
 		if r is None:
 			return
 		self.lucreaza = False
-		# pasii de pe firul lucrului au schimbat poate rutele: restul acestui tic citeste pe loc, nu din fotografia
-		# luata la inceputul lui (urmatoarele iau numai fotografii incepute dupa _t_lucru_gata)
+		# work thread steps may have changed routes: the rest of this tic reads on the spot, not from the snapshot
+		# taken at its beginning (subsequent ones take only snapshots started after _t_lucru_gata)
 		self._f = None
 		fel, rez = r
 		if fel in ("trece", "inapoi_si_trece"):
@@ -1222,7 +1224,7 @@ class Comutator(object):
 	def _noteaza(self, text, cale, rau=False):
 		linii = [text]
 		if self.adresa and not rau:
-			# UIF6: numele din fotografia firului de citire; fara ea (probele, citirea pe loc) citit ca inainte
+			# UIF6: name from the reading thread snapshot; without it (tests, on-the-spot reading) read as before
 			f = self._f
 			nume = f["nume_local"] if f is not None and "nume_local" in f else nume_local_confirmat()
 			if nume:
@@ -1255,8 +1257,8 @@ def stare():
 
 
 def curata_wpa_la_pornire(cale=CALE_WPA):
-	"""Blocul "orice retea deschisa" din fisierul vechi al pachetului wpa-supplicant (WlanTools.isWildcardBlock) se
-	scoate o data, la pornire: altfel supplicantul pornit de ifup s-ar putea lega de reteaua deschisa a unui vecin."""
+	"""The "any open network" block from the old wpa-supplicant package file (WlanTools.isWildcardBlock) is
+	removed once, at boot: otherwise the supplicant started by ifup could connect to a neighbor's open network."""
 	try:
 		from Components import WlanTools
 		if not os.path.exists(cale):
@@ -1265,9 +1267,9 @@ def curata_wpa_la_pornire(cale=CALE_WPA):
 			text = f.read()
 		curat, scoase = WlanTools.cleanConf(text)
 		if scoase and WlanTools.writeConfAtomic(cale, curat):
-			_jurnal("%d bloc(uri) fara nume de retea scoase din %s" % (scoase, cale))
-			# supplicantul pornit deja de ifup le tine inca in memorie: il pune sa citeasca fisierul din nou (pe un fir,
-			# pornirea nu asteapta)
+			_jurnal("%d bloc(uri) scoase sau reparate in %s" % (scoase, cale))
+			# supplicant already started by ifup still holds them in memory: forces it to read the file again (on a thread,
+			# boot does not wait)
 			try:
 				placi = [p for p in os.listdir(CTRL_WPA) if not p.startswith(".")]
 			except OSError:
@@ -1287,7 +1289,7 @@ def curata_wpa_la_pornire(cale=CALE_WPA):
 
 
 def porneste(session=None):
-	"""Din mytest.py, dupa HdsStareRetea.porneste(session): ceasul de TIC_MS pe firul enigma2 si mesajul pe ecran."""
+	"""From mytest.py, after HdsStareRetea.porneste(session): TIC_MS clock on the enigma2 thread and on-screen message."""
 	pregateste_nucleul()
 	curata_wpa_la_pornire()
 	c = comutator()

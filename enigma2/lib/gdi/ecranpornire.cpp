@@ -2,38 +2,38 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * Ecranul de pornire facut din poza utilizatorului, si semnatura scrisa peste poza de pornire.
+ * Startup screen made from user photo, and signature written over the startup photo.
  *
- * Drumul intreg: poza (de pe stick sau urcata din interfata web) -> suprafata 1920x1080 umpluta si
- * decupata simetric, fara deformare -> (numai daca se cere un rand: fasia de jos intunecata cat trebuie si
- * randul scris peste ea) -> codorul MPEG-2 (saveMVI din lib/gdi/emvi.h, singurul loc unde se face trecerea
- * BGRA -> planuri Y/Cb/Cr) -> fisierul cerut.
+ * Full path: image (from USB or uploaded via web interface) -> 1920x1080 surface filled and
+ * symmetrically cropped, no distortion -> (only if a line is requested: bottom strip darkened as needed and
+ * line written over it) -> MPEG-2 encoder (saveMVI in lib/gdi/emvi.h, the only place where BGRA -> Y/Cb/Cr
+ * plane conversion occurs) -> requested file.
  *
- * Imaginea nu mai scrie niciun rand in poze: randul cu siturile si versiunea imaginii se deseneaza pe OSD,
- * peste poza pusa de showiframe, cat se incarca interfata (deseneazaSemnaturaPornire, la sfarsitul fisierului,
- * chemata din Components/HdsSemnaturaPornire.py). Randul scris in poza ramane pentru un text dat anume:
- * HdsRegular 34 px, centrat, literele terminate la 44 de pixeli de marginea de jos, umbra moale dedesubt,
- * fasia hotarata dupa cel mai luminos pixel de sub litere (nu dupa media benzii) si un contur intunecat
- * subtire, ca sa se citeasca peste orice poza.
+ * The image no longer writes any lines on pictures: the line with sites and image version is drawn on the OSD,
+ * over the picture placed by showiframe, while the interface loads (deseneazaSemnaturaPornire, at the end of the
+ * file, called from Components/HdsSemnaturaPornire.py). The line written on the picture remains for a specific
+ * given text: HdsRegular 34 px, centered, letters ending 44 pixels from the bottom edge, soft shadow underneath,
+ * strip determined by the brightest pixel under the letters (not by the band average) and a thin dark
+ * outline, so it is readable over any picture.
  *
- * Ce s-a aflat citind codul din jur, ca sa nu se mai caute o data:
- *  - NU se foloseste ePicLoad: resizePic() incadreaza poza intreaga si lasa bare in loc sa decupeze
- *    (picload.cpp 764-785), reglajele lui se pot pune numai prin setPara(PyObject*), deci nu din C++,
- *    iar getData() numara barele de sus si de jos cu ox in loc de max_x (picload.cpp 1006 si 1045),
- *    deci la o poza si mai ingusta, si mai scunda, barele ies gresit.
- *  - loadJPG si loadPNG pot intoarce 8 biti pe pixel: poze alb-negru (epng.cpp 208) si PNG cu paleta
- *    (epng.cpp 67-68). Citirea pixelilor le trateaza anume, altfel o poza alb-negru ar iesi aiurea.
- *  - Textul se deseneaza cu eTextPara, nu cu gPainter: comenzile gPainter intra intr-o coada catre
- *    firul gRC (grc.cpp 54-92) si nu se poate astepta terminarea lor; eTextPara::blit deseneaza pe loc.
- *  - eTextPara::blit nu amesteca cu ce era dedesubt, ci scrie o culoare gata amestecata intre fundal si
- *    scris (font.cpp 736-757), deci textul se deseneaza intai pe o ciorna alba pe negru si se ia din ea
- *    numai acoperirea, din octetul rosu; acoperirea deplina acolo este 239, nu 255.
- *  - Un gDC proaspat facut are zona de taiere GOALA (grc.cpp 602-605), iar blit face
- *    "clip = dc.getClip() & area" (font.cpp 765): fara sa i se puna zona de taiere nu s-ar desena nimic.
- *  - Marimea pozei se citeste din antet (JPEG SOFn, PNG IHDR) INAINTE de decodare: o poza uriasa ar cere
- *    o alocare care poate cadea, iar un new cazut ar lua enigma2 cu el.
- *  - Pozele facute cu telefonul tinut vertical vin culcate: se intoarce dupa eticheta EXIF (picexif.cpp
- *    430-431 tine numarul 1..8 in m_exifinfo->Orient).
+ * What was found by reading the surrounding code, so it doesn't have to be searched for again:
+ *  - ePicLoad is NOT used: resizePic() frames the whole picture and leaves bars instead of cropping
+ *    (picload.cpp 764-785), its settings can only be set via setPara(PyObject*), so not from C++, and
+ *    getData() counts top and bottom bars with ox instead of max_x (picload.cpp 1006 and 1045), so
+ *    for an even narrower or shorter picture, the bars come out wrong.
+ *  - loadJPG and loadPNG can return 8 bits per pixel: black-and-white pictures (epng.cpp 208) and PNG with palette (epng.cpp
+ *    67-68). Pixel reading treats them specifically, otherwise a black-and-white picture would come out garbled.
+ *  - Text is drawn with eTextPara, not gPainter: gPainter commands enter a queue to the gRC thread
+ *    (grc.cpp 54-92) and their completion cannot be awaited; eTextPara::blit draws on the spot.
+ *  - eTextPara::blit does not blend with what is underneath, but writes a color already blended between
+ *    background and text (font.cpp 736-757), so the text is first drawn on a white-on-black draft and only the
+ *    coverage is taken from it, from the red byte; full coverage there is 239, not 255.
+ *  - A freshly created gDC has an EMPTY clipping area (grc.cpp 602-605), and blit performs
+ *    "clip = dc.getClip() & area" (font.cpp 765): without setting the clipping area, nothing would be drawn.
+ *  - Picture size is read from the header (JPEG SOFn, PNG IHDR) BEFORE decoding: a huge picture would require an
+ *    allocation that might fail, and a failed new would take enigma2 down with it.
+ *  - Pictures taken with the phone held vertically come out sideways: it is rotated according to the EXIF tag (picexif.cpp
+ *    430-431 holds the number 1..8 in m_exifinfo->Orient).
  */
 
 #include <lib/gdi/ecranpornire.h>
@@ -59,57 +59,57 @@
 #include <lib/gui/ewidget.h>
 #include <lib/gui/ewidgetdesktop.h>
 
-/* marimea ecranului de pornire: aceeasi ca la ecranele gata facute si ca in antetul MPEG-2 */
+/* boot screen size: same as for pre-made screens and as in the MPEG-2 header */
 static const int LATIME = mpeg2intra::LATIME;
 static const int INALTIME = mpeg2intra::INALTIME;
 
-/* randul de jos, masurat pe ecranele facute cu compune-modern.py */
+/* bottom line, measured on screens made with compune-modern.py */
 static const int MARIME_FONT = 34;
-static const int LITERE_DE_JOS = 44;		/* de la marginea de jos pana sub litere */
-/* Ciorna in care se deseneaza randul: 96 de pixeli. NU se micsoreaza. Randul de baza al textului cade
-   la inaltimea de urcare a fontului (in jur de 27 de pixeli), deci literele se termina pe la 35, iar
-   umbra estompata se intinde inca vreo 15 pixeli in jurul lor: are loc si deasupra, si dedesubt. */
+static const int LITERE_DE_JOS = 44;		/* from the bottom edge to under the letters */
+/* Draft where the line is drawn: 96 pixels. DO NOT shrink. The text baseline falls at the
+   font ascent height (around 27 pixels), so letters end around 35, and the blurred
+   shadow extends another 15 pixels around them: there is room both above and below. */
 static const int INALTIME_FASIE = 96;
-static const int RAZA_UMBRA = 5;		/* trei treceri cu raza asta = o estompare cat sigma 6 */
+static const int RAZA_UMBRA = 5;		/* three passes with this radius = a blur like sigma 6 */
 static const int UMBRA_TARIE = 220;
 static const int TEXT_TARIE = 245;
 static const int TEXT_B = 246, TEXT_G = 226, TEXT_R = 214;
 
-/* Conturul intunecat al literelor: harta literelor latita cu un disc mic (DISC_CONTUR, mai jos) si
-   amestecata spre negru. Pixelii lipiti de litere ies intotdeauna intunecati, deci literele se citesc si
-   pe o poza foarte framantata (dungi, frunze, multime), nu numai pe una luminoasa. Pe o poza intunecata
-   nu se vede. */
+/* Dark outline of letters: letter map widened with a small disc (DISC_CONTUR, below) and blended
+   towards black. Pixels glued to letters always come out dark, so letters are readable even on a
+   very busy picture (stripes, leaves, crowd), not just on a bright one. On a dark picture, it is not
+   visible. */
 static const int CONTUR_TARIE = 255;
 static const int RAZA_CONTUR = 2;
 
-/* Fasia intunecata de sub text: numai daca poza e deschisa acolo unde cad literele si umbra lor, si numai
-   cat trebuie (vezi umbreste_fasia). Culoarea si trecerea lina sunt cele din compune-modern.py. */
-static const int FASIE_SUS = 160;		/* de la marginea de jos: unde incepe trecerea lina */
-static const int FASIE_PLIN = 80;		/* de la marginea de jos: de unde e deplina */
+/* Dark strip under text: only if the picture is bright where the letters and their shadow fall, and only as much
+   as needed (see umbreste_fasia). The color and smooth transition are those from compune-modern.py. */
+static const int FASIE_SUS = 160;		/* from the bottom edge: where the smooth transition begins */
+static const int FASIE_PLIN = 80;		/* from the bottom edge: where it is full */
 static const int FASIE_B = 18, FASIE_G = 8, FASIE_R = 4;
-static const int FASIE_CEL_MAI_DESCHIS = 18;	/* cel mai mare canal al culorii fasiei */
-/* Cat de luminos poate ramane, dupa fasie, oricare canal al oricarui pixel din jurul literelor. Literele
-   ies (205, 217, 237), cu luminanta relativa 0,687; un gri de 77 (tinta plus 1, din impartirea care taie)
-   are 0,074, deci cel mai rau caz e (0,687 + 0,05) / (0,074 + 0,05) = 5,9:1, peste cele 4,5:1 cerute de
-   WCAG AA. Nu 88 (4,9:1 pe hartie): codarea MPEG-2 ia literelor putin (croma pe jumatate) si adauga
-   fundalului 3-4 trepte de zgomot, iar la 88 un gri uniform de 100 ajungea la televizor la 4,3:1.
-   Masurat pe martori si pe cadrul desfacut. */
+static const int FASIE_CEL_MAI_DESCHIS = 18;	/* the largest channel of the strip color */
+/* How bright any channel of any pixel around the letters can remain after the strip. Letters come out (205,
+   217, 237), with relative luminance 0.687; a gray of 77 (target plus 1, from the division that truncates) has
+   0.074, so the worst case is (0.687 + 0.05) / (0.074 + 0.05) = 5.9:1, above the 4.5:1 required by WCAG AA.
+   Not 88 (4.9:1 on paper): MPEG-2 encoding takes a little from the letters (chroma halved) and adds 3-4
+   steps of noise to the background, and at 88 a uniform gray of 100 reached the TV at 4.3:1. Measured
+   on test patterns and the unpacked frame. */
 static const int FASIE_TINTA = 76;
-/* pana unde se masoara lumina pozei in jurul literelor: cat se intinde umbra (3 treceri cu raza 5), plus 1 */
+/* up to where the picture light is measured around the letters: how much the shadow extends (3 passes with radius 5), plus 1 */
 static const int MARGINE_LITERE = 3 * RAZA_UMBRA + 1;
 
-/* peste atat nu se mai poate cere cuantizare mai buna: fisierul trebuie sa incapa in showiframe */
+/* beyond this, better quantization cannot be requested: the file must fit in showiframe */
 static const int MARIME_MAXIMA = 400 * 1024;
 
 static const int FEL_JPEG = 1;
 static const int FEL_PNG = 2;
 
-/* acoperirea deplina a unei glife, asa cum o scrie eTextPara::blit pe 32 de biti: BLEND(0,255,240) */
+/* full coverage of a glyph, as written by eTextPara::blit on 32 bits: BLEND(0,255,240) */
 static const int ACOPERIRE_PLINA = 239;
 
-/* ------------------------------------------------------- masurarea pozei, inainte de decodare */
+/* ------------------------------------------------------- picture measurement, before decoding */
 
-/* Marimea pozei, citita din antet, fara sa se decodeze nimic. Intoarce 0, sau codul din ecranpornire.h. */
+/* Picture size, read from header, without decoding anything. Returns 0, or the code from ecranpornire.h. */
 static int masoara_fisierul(const char *cale, int &latime, int &inaltime, int &fel)
 {
 	unsigned char cap[32];
@@ -125,8 +125,8 @@ static int masoara_fisierul(const char *cale, int &latime, int &inaltime, int &f
 	static const unsigned char semn_png[8] = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
 	if (!memcmp(cap, semn_png, sizeof(semn_png)) && !memcmp(cap + 12, "IHDR", 4))
 	{
-		/* citit ca unsigned: cap[16] << 24 pe int ar fi depasire cu semn (purtare nedefinita) chiar in
-		   poarta de siguranta. PNG lasa pana la 2^31-1 pe latura; peste atat, refuzam. */
+		/* read as unsigned: cap[16] << 24 on int would be signed overflow (undefined behavior) right in
+		   the safety gate. PNG allows up to 2^31-1 per side; beyond that, we refuse. */
 		unsigned int lw = ((unsigned int)cap[16] << 24) | ((unsigned int)cap[17] << 16)
 			| ((unsigned int)cap[18] << 8) | cap[19];
 		unsigned int lh = ((unsigned int)cap[20] << 24) | ((unsigned int)cap[21] << 16)
@@ -144,13 +144,13 @@ static int masoara_fisierul(const char *cale, int &latime, int &inaltime, int &f
 		fclose(f);
 		return -2;
 	}
-	/* JPEG: se sare din segment in segment pana la primul SOFn, care poarta marimea. Sincronizarea pe
-	   marcaje e IDENTICA cu next_marker din libjpeg (jdmarker.c), altfel scanerul si decodorul ar putea
-	   citi marimi diferite: un marcaj adevarat e 0xFF urmat de codul lui; octetii care nu sunt 0xFF se
-	   sar, 0xFF-urile de umplutura se inghit, iar un 0x00 dupa 0xFF e octet ascuns (FF00) in datele
-	   imaginii, nu un marcaj. Fara asta, un fisier facut anume ar fi pus dupa un segment octetii unui SOF
-	   fals FARA 0xFF inainte, iar scanerul l-ar fi crezut pe cand libjpeg ar fi decodat alta marime, si
-	   poarta s-ar fi facut pe cifre false (verificare-siguranta.md, G2a). */
+	/* JPEG: jump from segment to segment until the first SOFn, which carries the size. Marker synchronization
+	   is IDENTICAL to next_marker from libjpeg (jdmarker.c), otherwise the scanner and decoder could read different
+	   sizes: a true marker is 0xFF followed by its code; bytes that are not 0xFF are skipped, padding 0xFFs
+	   are swallowed, and a 0x00 after 0xFF is a hidden byte (FF00) in the image data, not a marker. Without
+	   this, a specially crafted file would place the bytes of a fake SOF AFTER a segment WITHOUT a preceding
+	   0xFF, and the scanner would believe it while libjpeg would have decoded a different size, and the gate
+	   would have been built on false figures (verificare-siguranta.md, G2a). */
 	if (fseek(f, 2, SEEK_SET))
 	{
 		fclose(f);
@@ -159,7 +159,7 @@ static int masoara_fisierul(const char *cale, int &latime, int &inaltime, int &f
 	for (;;)
 	{
 		int c = fgetc(f);
-		while (c != 0xFF)		/* sari peste tot ce nu e 0xFF (junk dinaintea marcajului) */
+		while (c != 0xFF)		/* skip everything that is not 0xFF (junk before the marker) */
 		{
 			if (c == EOF)
 			{
@@ -168,7 +168,7 @@ static int masoara_fisierul(const char *cale, int &latime, int &inaltime, int &f
 			}
 			c = fgetc(f);
 		}
-		do				/* inghite 0xFF-urile de umplutura dintre marcaje */
+		do				/* swallow padding 0xFFs between markers */
 			c = fgetc(f);
 		while (c == 0xFF);
 		if (c == EOF)
@@ -177,19 +177,19 @@ static int masoara_fisierul(const char *cale, int &latime, int &inaltime, int &f
 			return -2;
 		}
 		if (c == 0x00)
-			continue;		/* FF00: octet ascuns in date, nu un marcaj */
+			continue;		/* FF00: hidden byte in data, not a marker */
 		int marcaj = c;
 		if (marcaj == 0x01 || (marcaj >= 0xD0 && marcaj <= 0xD8))
-			continue;		/* TEM, RSTn, SOI: marcaje fara continut */
+			continue;		/* TEM, RSTn, SOI: markers without content */
 		if (marcaj == 0xD9 || marcaj == 0xDA)
-			break;			/* EOI / SOS: a inceput poza propriu-zisa, SOFn nu mai vine */
+			break;			/* EOI / SOS: the actual picture has started, SOFn will not come */
 		unsigned char lungime[2];
 		if (fread(lungime, 1, 2, f) != 2)
 			break;
 		int lung = (lungime[0] << 8) | lungime[1];
 		if (lung < 2)
 			break;
-		/* SOF0..SOF15 poarta marimea; C4 = DHT, C8 = JPG, CC = DAC nu sunt SOF. Progresivul e SOF2 (C2). */
+		/* SOF0..SOF15 carry the size; C4 = DHT, C8 = JPG, CC = DAC are not SOF. Progressive is SOF2 (C2). */
 		bool sofn = marcaj >= 0xC0 && marcaj <= 0xCF
 			&& marcaj != 0xC4 && marcaj != 0xC8 && marcaj != 0xCC;
 		if (sofn)
@@ -210,7 +210,7 @@ static int masoara_fisierul(const char *cale, int &latime, int &inaltime, int &f
 	return -2;
 }
 
-/* Cum trebuie privita poza, dupa eticheta EXIF (1..8; 1 sau lipsa = asa cum e in fisier). */
+/* How the picture should be viewed, according to the EXIF tag (1..8; 1 or missing = as is in the file). */
 static int orientarea_pozei(const char *cale, int fel)
 {
 	if (fel != FEL_JPEG)
@@ -226,9 +226,9 @@ static int orientarea_pozei(const char *cale, int fel)
 	return orient;
 }
 
-/* ------------------------------------------------------- poza, adusa la marimea ecranului */
+/* ------------------------------------------------------- picture, scaled to screen size */
 
-/* Un pixel din poza decodata, oricum ar fi ea: 32 de biti B,G,R,A, 8 biti cu paleta sau 8 biti gri. */
+/* A pixel from the decoded picture, whatever it may be: 32-bit B,G,R,A, 8-bit with palette, or 8-bit gray. */
 static inline void ia_pixelul(const gSurface *s, const unsigned char *rand, int x, int &b, int &g, int &r)
 {
 	if (s->bypp >= 4)
@@ -250,8 +250,8 @@ static inline void ia_pixelul(const gSurface *s, const unsigned char *rand, int 
 	b = g = r = v;
 }
 
-/* Din pozitia asa cum se vede poza (dupa EXIF) in pozitia din fisier. Cele opt orientari sunt numai
-   oglindiri si rotiri de cate un sfert, deci se schimba doar indicii, fara nicio poza intermediara. */
+/* From the position as the picture is seen (after EXIF) to the position in the file. The eight orientations
+   are only mirrors and quarter-turns, so only indices change, without any intermediate picture. */
 static inline void catre_sursa(int orient, int rw, int rh, int lx, int ly, int &rx, int &ry)
 {
 	switch (orient)
@@ -260,9 +260,9 @@ static inline void catre_sursa(int orient, int rw, int rh, int lx, int ly, int &
 	case 3: rx = rw - 1 - lx; ry = rh - 1 - ly; break;
 	case 4: rx = lx; ry = rh - 1 - ly; break;
 	case 5: rx = ly; ry = lx; break;
-	/* 6 = "randul 0 e la dreapta, coloana 0 e sus" (telefonul tinut vertical, cea mai deasa
-	   valoare); 8 = "randul 0 e la stanga, coloana 0 e jos". Nu se confunda intre ele: ar iesi
-	   poza intoarsa cu 180 de grade. */
+	/* 6 = "row 0 is on the right, column 0 is top" (phone held vertically, most frequent value);
+	   8 = "row 0 is on the left, column 0 is bottom". Do not confuse them: the picture would
+	   come out rotated 180 degrees. */
 	case 6: rx = ly; ry = rh - 1 - lx; break;
 	case 7: rx = rw - 1 - ly; ry = rh - 1 - lx; break;
 	case 8: rx = rw - 1 - ly; ry = lx; break;
@@ -279,8 +279,8 @@ static inline void ia_logic(const gSurface *ss, int orient, int rw, int rh, int 
 	ia_pixelul(ss, rand, rx, b, g, r);
 }
 
-/* Micsorare: fiecare pixel al ecranului e media pixelilor de poza care cad in el. Asa nu apar treptele
-   si licaririle pe care le-ar da luarea unui singur pixel din patru. */
+/* Shrinking: each screen pixel is the average of the picture pixels that fall into it. This way, the steps and
+   flickering that would result from taking one pixel out of four do not appear. */
 static void micsoreaza(const gSurface *ss, gSurface *ts, int orient, int rw, int rh,
 	int cx, int cy, int cw, int ch)
 {
@@ -326,7 +326,7 @@ static void micsoreaza(const gSurface *ss, gSurface *ts, int orient, int rw, int
 	}
 }
 
-/* Marire (poza mai mica decat ecranul): amestec intre cei patru pixeli vecini, ca sa nu iasa patratele. */
+/* Enlarging (picture smaller than screen): blend between the four neighboring pixels, so squares do not appear. */
 static void mareste(const gSurface *ss, gSurface *ts, int orient, int rw, int rh,
 	int cx, int cy, int cw, int ch)
 {
@@ -369,21 +369,21 @@ static void mareste(const gSurface *ss, gSurface *ts, int orient, int rw, int rh
 	}
 }
 
-/* Poza umple tot ecranul, fara deformare: se pastreaza bucata de 16:9 din mijloc, iar ce depaseste se
-   taie in parti egale. Asa face si unealta de pe calculator (compune-modern.py), nu bare negre. */
+/* Picture fills the whole screen, without distortion: the 16:9 piece in the middle is kept, and what exceeds
+   is cut in equal parts. This is what the computer tool (compune-modern.py) does, no black bars. */
 static void umple_si_decupeaza(gPixmap &sursa, gPixmap &tinta, int orient)
 {
 	const gSurface *ss = sursa.surface;
 	gSurface *ts = tinta.surface;
 	int rw = ss->x, rh = ss->y;
-	int lw = (orient >= 5) ? rh : rw;	/* marimea asa cum se vede poza */
+	int lw = (orient >= 5) ? rh : rw;	/* size as the picture is seen */
 	int lh = (orient >= 5) ? rw : rh;
 	int tw = ts->x, th = ts->y;
 	int cw = lw, ch = lh;
 	if ((long long)lw * th > (long long)lh * tw)
-		cw = (int)(((long long)lh * tw) / th);	/* mai lata: se taie din stanga si din dreapta */
+		cw = (int)(((long long)lh * tw) / th);	/* wider: cut from left and right */
 	else
-		ch = (int)(((long long)lw * th) / tw);	/* mai inalta: se taie de sus si de jos */
+		ch = (int)(((long long)lw * th) / tw);	/* taller: cut from top and bottom */
 	if (cw < 1)
 		cw = 1;
 	if (ch < 1)
@@ -395,19 +395,19 @@ static void umple_si_decupeaza(gPixmap &sursa, gPixmap &tinta, int orient)
 		mareste(ss, ts, orient, rw, rh, cx, cy, cw, ch);
 }
 
-/* ------------------------------------------------------- fasia de jos si randul de jos */
+/* ------------------------------------------------------- bottom strip and bottom row */
 
-/* Fasia de jos se intuneca numai daca poza e deschisa CHIAR ACOLO unde cad literele si umbra lor
-   (dreptunghiul x0..x1, y0..y1 de pe ecran), si numai atat cat sa se citeasca randul.
-   Se ia cel mai luminos canal al ORICARUI pixel din dreptunghi, nu media: o pata luminoasa exact sub
-   litere (o lampa, zapada, un perete alb) nu misca media unei benzi intunecate, dar sterge literele (masurat:
-   1,26:1 cu media). Nici o medie pe petice nu ajunge: la dungi fine
-   alb-negru media e 127, dar jumatate din pixelii de langa litere sunt albi.
-   Canalul cel mai mare, nu luma BT.601: un verde curat are luma 149, dar se vede mult mai luminos. Daca
-   toate canalele ajung sub FASIE_TINTA, orice culoare ajunge acolo.
-   Taria se socoteste din tinta: cat trebuie amestecat spre culoarea fasiei ca cel mai luminos canal sa
-   coboare la FASIE_TINTA. Sub tinta nu se pune nimic; peste ea, exact cat trebuie. Pe calculator marginea
-   de sus a fasiei e estompata cu o gaussiana; aici e o trecere lina, care se vede la fel. */
+/* The bottom strip is darkened only if the picture is bright RIGHT THERE where the letters and their shadow
+   fall (rectangle x0..x1, y0..y1 on screen), and only as much as needed to read the line. The
+   brightest channel of ANY pixel in the rectangle is taken, not the average: a bright spot exactly under the
+   letters (a lamp, snow, a white wall) does not move the average of a dark band, but erases the letters (measured: 1.26:1
+   with average). Nor does an average on patches suffice: for fine black-and-white
+   stripes the average is 127, but half the pixels near the letters are white. The
+   largest channel, not BT.601 luma: a clean green has luma 149, but looks much brighter. If all channels fall
+   below FASIE_TINTA, any color reaches there. The intensity is calculated
+   from the target: how much must be blended towards the strip color so that the brightest channel drops to
+   FASIE_TINTA. Below the target, nothing is added; above it, exactly as much as needed. On the computer, the top edge
+   of the strip is blurred with a Gaussian; here it is a smooth transition, which looks the same. */
 static void umbreste_fasia(gSurface *s, int x0, int y0, int x1, int y1)
 {
 	int inaltime = s->y, latime = s->x;
@@ -436,13 +436,13 @@ static void umbreste_fasia(gSurface *s, int x0, int y0, int x1, int y1)
 	}
 	if (varf <= FASIE_TINTA)
 		return;
-	/* rotunjit in sus; amestecul de mai jos taie spre zero, deci canalul iese cel mult cu 1 peste tinta */
+	/* rounded up; the blend below cuts towards zero, so the channel comes out at most 1 above the target */
 	int tarie = (255 * (varf - FASIE_TINTA) + (varf - FASIE_CEL_MAI_DESCHIS) - 1)
 		/ (varf - FASIE_CEL_MAI_DESCHIS);
 	if (tarie > 255)
 		tarie = 255;
-	/* literele si umbra lor stau toate in partea deplina: daca dreptunghiul incepe mai sus, urca si
-	   trecerea lina */
+	/* letters and their shadow all sit in the full part: if the rectangle starts higher, the smooth transition
+	   also moves up */
 	int plin = inaltime - FASIE_PLIN;
 	if (y0 < plin)
 		plin = y0;
@@ -465,8 +465,8 @@ static void umbreste_fasia(gSurface *s, int x0, int y0, int x1, int y1)
 	}
 }
 
-/* Estompare: trei treceri cu media pe o fereastra, cat o gaussiana de sigma 6, ca umbra textului sa fie
-   moale si pe o poza incarcata. */
+/* Blur: three passes with the average on a window, like a Gaussian of sigma 6, so the text shadow is
+   soft even on a busy picture. */
 static void estompeaza(unsigned char *harta, unsigned char *ajutor, int latime, int inaltime, int raza)
 {
 	int fereastra = 2 * raza + 1;
@@ -503,9 +503,9 @@ static void estompeaza(unsigned char *harta, unsigned char *ajutor, int latime, 
 	}
 }
 
-/* Discul cu care se lateste harta literelor ca sa iasa conturul: deplasarea si greutatea (din 256).
-   Plin pana la un pixel si jumatate de marginea literei, apoi o margine moale pana la RAZA_CONTUR, ca
-   marginea conturului sa nu iasa in trepte. */
+/* The disc with which the letter map is widened to create the outline: displacement and weight (out of
+   256). Full up to a pixel and a half from the letter edge, then a soft edge up to RAZA_CONTUR, so the
+   outline edge does not come out in steps. */
 struct PunctDisc
 {
 	int dx, dy, greutate;
@@ -518,11 +518,11 @@ static const PunctDisc DISC_CONTUR[] = {
 	{ -1, -2, 64 }, { 1, -2, 64 }, { -1, 2, 64 }, { 1, 2, 64 },
 };
 
-/* Randul de jos, centrat. Textul se deseneaza intai singur, alb pe negru, pe o ciorna deoparte, pentru
-   ca eTextPara::blit nu amesteca cu ce era dedesubt (font.cpp 736-757): desenat de-a dreptul peste poza
-   ar lasa un contur de culoarea fundalului dat. Din ciorna se ia numai cat de tare acopera literele
-   fiecare pixel (harta), si cu ea se pune peste poza, in ordine: fasia (masurata sub litere), umbra
-   moale, conturul intunecat, textul. */
+/* Bottom line, centered. Text is drawn first alone, white on black, on a separate draft, because eTextPara::blit
+   does not blend with what was underneath (font.cpp 736-757): drawn directly over the picture would leave an
+   outline of the given background color. From the draft, only how strongly the letters cover each pixel
+   (map) is taken, and with it, it is placed over the picture, in order: the strip (measured under the letters),
+   soft shadow, dark outline, text. */
 static int scrie_randul_de_jos(gPixmap &ecran, const std::string &text)
 {
 	if (!fontRenderClass::getInstance())
@@ -536,14 +536,14 @@ static int scrie_randul_de_jos(gPixmap &ecran, const std::string &text)
 	memset(cs->data, 0, (size_t)cs->stride * cs->y);
 
 	ePtr<gDC> dc = new gDC(ciorna);
-	dc->getClip() = gRegion(eRect(0, 0, cs->x, cs->y));	/* un gDC nou are zona de taiere goala */
+	dc->getClip() = gRegion(eRect(0, 0, cs->x, cs->y));	/* a new gDC has an empty clipping area */
 
 	ePtr<eTextPara> para = new eTextPara(eRect(0, 0, cs->x, cs->y));
 	ePtr<gFont> font = new gFont("HdsRegular", MARIME_FONT);
 	para->setFont(font);
 	if (para->renderString(text.c_str(), 0) < 0)
 	{
-		/* skinul nostru inregistreaza si numele obisnuit; un skin strain poate sa nu aiba HdsRegular */
+		/* our skin also registers the common name; a foreign skin might not have HdsRegular */
 		para = new eTextPara(eRect(0, 0, cs->x, cs->y));
 		font = new gFont("Regular", MARIME_FONT);
 		para->setFont(font);
@@ -563,7 +563,7 @@ static int scrie_randul_de_jos(gPixmap &ecran, const std::string &text)
 
 	int pixeli = cs->x * cs->y;
 	std::vector<unsigned char> harta(pixeli), umbra(pixeli), ajutor(pixeli);
-	/* dreptunghiul literelor se ia din acoperire, cu marginea moale a literelor cu tot */
+	/* the letter rectangle is taken from the coverage, including the soft edge of the letters */
 	int lx0 = cs->x, ly0 = cs->y, lx1 = -1, ly1 = -1;
 	for (int y = 0; y < cs->y; y++)
 	{
@@ -571,7 +571,7 @@ static int scrie_randul_de_jos(gPixmap &ecran, const std::string &text)
 		unsigned char *iesire = &harta[(long)y * cs->x];
 		for (int x = 0; x < cs->x; x++)
 		{
-			int a = rand[x * 4 + 2] * 255 / ACOPERIRE_PLINA;	/* scrisul e alb: acoperirea e in rosu */
+			int a = rand[x * 4 + 2] * 255 / ACOPERIRE_PLINA;	/* the text is white: coverage is in red */
 			iesire[x] = (unsigned char)(a > 255 ? 255 : a);
 			if (a)
 			{
@@ -591,15 +591,15 @@ static int scrie_randul_de_jos(gPixmap &ecran, const std::string &text)
 		return -6;
 	}
 
-	/* fasia se masoara unde cad pe ecran literele si umbra lor (ciorna are latimea ecranului) */
+	/* the strip is measured where the letters and their shadow fall on the screen (the draft has the screen width) */
 	umbreste_fasia(es, lx0 - MARGINE_LITERE, ly0 + deplasare - MARGINE_LITERE,
 		lx1 + MARGINE_LITERE, ly1 + deplasare + MARGINE_LITERE);
 
 	umbra = harta;
 	estompeaza(&umbra[0], &ajutor[0], cs->x, cs->y, RAZA_UMBRA);
 
-	/* conturul se face in "ajutor", de care estomparea nu mai are nevoie: harta latita cu DISC_CONTUR,
-	   numai in jurul literelor */
+	/* the outline is made in "help", which the blur no longer needs: map widened with DISC_CONTUR,
+	   only around the letters */
 	std::vector<unsigned char> &contur = ajutor;
 	memset(&contur[0], 0, (size_t)pixeli);
 	int puncte = (int)(sizeof(DISC_CONTUR) / sizeof(DISC_CONTUR[0]));
@@ -664,7 +664,7 @@ static int scrie_randul_de_jos(gPixmap &ecran, const std::string &text)
 	return 0;
 }
 
-/* ------------------------------------------------------- functiile chemate din Python */
+/* ------------------------------------------------------- functions called from Python */
 
 int pregatesteEcranPornire(ePtr<gPixmap> &iesire, const std::string &poza, const std::string &rand_de_jos)
 {
@@ -678,8 +678,8 @@ int pregatesteEcranPornire(ePtr<gPixmap> &iesire, const std::string &poza, const
 		eDebug("[EcranPornire] %s is %dx%d, too big to decode", poza.c_str(), latime, inaltime);
 		return -3;
 	}
-	/* enigma2 se compileaza cu -fno-exceptions, deci o alocare cazuta nu se poate prinde, ci opreste
-	   receptorul; de aceea poarta de mai sus opreste pozele prea mari INAINTE de a se cere memoria. */
+	/* enigma2 is compiled with -fno-exceptions, so a failed allocation cannot be caught, but stops the
+	   receiver; that is why the gate above stops pictures that are too large BEFORE memory is requested. */
 	ePtr<gPixmap> sursa;
 	if (fel == FEL_JPEG)
 		loadJPG(sursa, poza.c_str());
@@ -688,9 +688,9 @@ int pregatesteEcranPornire(ePtr<gPixmap> &iesire, const std::string &poza, const
 	if (!sursa || !sursa->surface || !sursa->surface->data
 		|| sursa->surface->x < 1 || sursa->surface->y < 1)
 		return -4;
-	/* A doua poarta: dupa decodare, marimea ADEVARATA a pozei (data de libjpeg / libpng), nu cea citita
-	   din antet de masoara_fisierul. Daca cele doua nu se potrivesc (un JPEG facut anume ca sa pacaleasca
-	   scanerul din antet), oprim AICI, inainte de gPixmap-ul ecranului si de prelucrare. */
+	/* Second gate: after decoding, the TRUE size of the picture (given by libjpeg / libpng), not the
+	   one read from the header by masoara_fisierul. If the two do not match (a JPEG specially crafted to
+	   fool the header scanner), we stop HERE, before the screen gPixmap and processing. */
 	if ((long long)sursa->surface->x * sursa->surface->y > (long long)ECRAN_PORNIRE_MAXIM_PIXELI)
 	{
 		eDebug("[EcranPornire] %s decoded to %dx%d, over the pixel limit", poza.c_str(),
@@ -699,10 +699,10 @@ int pregatesteEcranPornire(ePtr<gPixmap> &iesire, const std::string &poza, const
 	}
 	ePtr<gPixmap> ecran = new gPixmap(eSize(LATIME, INALTIME), 32);
 	umple_si_decupeaza(*sursa, *ecran, orientarea_pozei(poza.c_str(), fel));
-	sursa = 0;				/* poza intreaga nu mai trebuie: se elibereaza acum */
-	/* Textul gol inseamna poza fara niciun rand scris in ea: randul cu siturile si versiunea il scrie interfata
-	   peste poza, la pornire (deseneazaSemnaturaPornire, mai jos). Un text dat se scrie jos, centrat, cu fasia
-	   pusa de scrie_randul_de_jos dupa ce stie unde cad literele. */
+	sursa = 0;				/* the whole picture is no longer needed: free it now */
+	/* Empty text means a picture without any line written on it: the line with sites and version is written by the interface over
+	   the picture, at boot (deseneazaSemnaturaPornire, below). A given text is written at the bottom, centered, with the strip
+	   placed by scrie_randul_de_jos after it knows where the letters fall. */
 	if (!rand_de_jos.empty())
 	{
 		stare = scrie_randul_de_jos(*ecran, rand_de_jos);
@@ -713,7 +713,7 @@ int pregatesteEcranPornire(ePtr<gPixmap> &iesire, const std::string &poza, const
 	return 0;
 }
 
-/* Conversia propriu-zisa: poza -> suprafata 1920x1080 -> cadru I MPEG-2 in fisierul cerut. */
+/* The actual conversion: picture -> 1920x1080 surface -> MPEG-2 I-frame in the requested file. */
 static int fa_ecran_pornire(const std::string &poza, const std::string &fisier, const std::string &rand_de_jos,
 	int cod_cuantizare)
 {
@@ -726,14 +726,14 @@ static int fa_ecran_pornire(const std::string &poza, const std::string &fisier, 
 	if (cod_cuantizare > 31)
 		cod_cuantizare = 31;
 
-	/* Bucla merge pana cand fisierul intra sub MARIME_MAXIMA sau pana cand cuantizarea ajunge la 31 (cea
-	   mai aspra). showiframe primeste fisierul intreg in memorie, iar o poza cu mult detaliu (iarba,
-	   frunze, multime, zapada batuta de soare) da un fisier mult mai mare decat ecranele noastre
-	   desenate. La fiecare pas cuantizarea se dubleaza (4 -> 8 -> 16 -> 31), deci cel mult patru treceri
-	   de la pornirea obisnuita. Daca nici la 31 nu incape, NU lasam un fisier peste prag pe disc:
-	   showiframe l-ar putea refuza si receptorul ar porni fara ecran; il stergem si refuzam. Trecerea
-	   BGRA -> planuri se face din nou la fiecare incercare, inauntrul lui saveMVI, dar e o plimbare
-	   liniara peste pixeli, mult mai ieftina decat codarea. */
+	/* The loop runs until the file fits under MARIME_MAXIMA or until quantization reaches 31 (the
+	   coarsest). showiframe receives the whole file in memory, and a picture with much detail (grass,
+	   leaves, crowd, sun-beaten snow) gives a much larger file than our drawn screens. At each
+	   step, quantization doubles (4 -> 8 -> 16 -> 31), so at most four passes from the usual start.
+	   If it doesn't fit even at 31, we DO NOT leave a file over the threshold on disk: showiframe
+	   might refuse it and the receiver would boot without a screen; we delete it and refuse. The
+	   BGRA -> plane conversion is done again at each attempt, inside saveMVI, but it is a linear
+	   walk over pixels, much cheaper than encoding. */
 	for (;;)
 	{
 		int raspuns = saveMVI(fisier.c_str(), ecran, cod_cuantizare);
@@ -753,7 +753,7 @@ static int fa_ecran_pornire(const std::string &poza, const std::string &fisier, 
 		}
 		if (cod_cuantizare >= 31)
 		{
-			/* nici la cuantizarea cea mai aspra nu incape: nu lasam un fisier peste prag pe disc */
+			/* doesn't fit even at the coarsest quantization: we don't leave a file over the threshold on disk */
 			eDebug("[EcranPornire] %s: %d bytes even at quantiser code 31, over %d; refusing",
 				fisier.c_str(), (int)masura.st_size, MARIME_MAXIMA);
 			unlink(fisier.c_str());
@@ -771,14 +771,14 @@ static int fa_ecran_pornire(const std::string &poza, const std::string &fisier, 
 int faEcranPornire(const std::string &poza, const std::string &fisier, const std::string &rand_de_jos,
 	int cod_cuantizare)
 {
-	/* Se cheama din Python, de pe un fir separat (ecranul de pe televizor, interfata web). Legaturile SWIG se fac cu
-	   -nothreads, deci fara pasul de mai jos GIL-ul ar ramane luat toata conversia (secunde pe ARM), iar firul
-	   enigma2 (tastele, ceasurile, web-ul) ar astepta dupa ea. Fara text de scris in poza (cum le face imaginea
-	   acum), nimic din conversie nu atinge Python sau motorul de fonturi al interfetei: decodarea, aducerea la
-	   1920x1080, codarea si scrierea fisierului lucreaza numai cu memoria lor, iar eDebug merge din orice fir. Deci
-	   GIL-ul se elibereaza cat tine conversia. Cu un text dat, scrie_randul_de_jos foloseste fontRenderClass, pe
-	   care il foloseste si firul enigma2 cand deseneaza: atunci GIL-ul ramane luat, ca pana acum. La fel cand
-	   functia e chemata fara GIL (din C++). */
+	/* Called from Python, from a separate thread (TV screen, web interface). SWIG bindings are made with -nothreads, so
+	   without the step below, the GIL would remain held for the entire conversion (seconds on ARM), and the enigma2
+	   thread (keys, clocks, web) would wait for it. Without text to write on the picture (as the image does now),
+	   nothing from the conversion touches Python or the interface font engine: decoding, bringing to 1920x1080,
+	   encoding, and writing the file work only with their own memory, and eDebug works from any thread. So the GIL is
+	   released for the duration of the conversion. With a given text, scrie_randul_de_jos uses fontRenderClass,
+	   which the enigma2 thread also uses when drawing: then the GIL remains held, as before. Same when the function
+	   is called without GIL (from C++). */
 	if (!rand_de_jos.empty() || !Py_IsInitialized() || !PyGILState_Check())
 		return fa_ecran_pornire(poza, fisier, rand_de_jos, cod_cuantizare);
 	int stare;
@@ -788,25 +788,25 @@ int faEcranPornire(const std::string &poza, const std::string &fisier, const std
 	return stare;
 }
 
-/* ------------------------------------------------------- semnatura de pe poza de pornire */
+/* ------------------------------------------------------- signature on the boot logo */
 
-/* Masurile semnaturii, pe un ecran de 1920x1080: capsula intunecata, pe jumatate straveziei, cu textul centrat in
-   ea, centrata jos. Pe alt OSD (720x576 inainte de incarcarea skinului, 1280x720) capsula se face la aceste masuri
-   si se pune micsorata, deci dupa ce placa video intinde OSD-ul pe tot ecranul arata la fel. */
+/* Signature measurements, on a 1920x1080 screen: dark capsule, half-transparent, with text centered in it, centered at
+   the bottom. On another OSD (720x576 before skin loading, 1280x720) the capsule is made to these measurements and
+   placed shrunk, so after the video card stretches the OSD to the full screen, it looks the same. */
 static const int SEMN_FONT = 30;
 static const int SEMN_INALTIME = 56;
-static const int SEMN_MARGINE_TEXT = 32;	/* stanga si dreapta textului, in capsula */
-static const int SEMN_JOS = 40;			/* de la marginea de jos a ecranului pana sub capsula */
+static const int SEMN_MARGINE_TEXT = 32;	/* left and right of the text, in the capsule */
+static const int SEMN_JOS = 40;			/* from the bottom edge of the screen to under the capsule */
 static const int SEMN_LATIME_MAXIMA = 1800;
 static const int SEMN_FUNDAL_R = 10, SEMN_FUNDAL_G = 14, SEMN_FUNDAL_B = 26;
 static const int SEMN_FUNDAL_OPAC = 184;	/* 0 stravezie, 255 plina */
 static const int SEMN_TEXT_R = 240, SEMN_TEXT_G = 246, SEMN_TEXT_B = 252;
 
-/* locul ultimei semnaturi pe OSD, ca ascundeSemnaturaPornire() sa ceara redesenarea numai acolo */
+/* location of the last signature on the OSD, so ascundeSemnaturaPornire() requests redrawing only there */
 static eRect semnatura_zona;
 
-/* Textul asezat pe un rand, cu primul font care il poate scrie: aliasul inregistrat de Components/HdsSemnaturaPornire.py
-   (HdsSemnatura), apoi fontul obisnuit al skinului (Regular). */
+/* Text placed on one line, with the first font that can write it: the alias registered by Components/HdsSemnaturaPornire.py
+   (HdsSemnatura), then the skin's usual font (Regular). */
 static ePtr<eTextPara> semnatura_text(const std::string &text, int latime, int inaltime)
 {
 	static const char *fonturi[] = { "HdsSemnatura", "Regular" };
@@ -821,8 +821,8 @@ static ePtr<eTextPara> semnatura_text(const std::string &text, int latime, int i
 	return 0;
 }
 
-/* Cat din pixelul (x, y) cade in dreptunghiul cu colturi rotunde latime x inaltime, raza r (0..256): marginea
-   rotunjita e netezita pe o jumatate de pixel. */
+/* How much of pixel (x, y) falls into the rectangle with rounded corners width x height, radius r (0..256): the
+   rounded edge is smoothed over half a pixel. */
 static int acoperire_capsula(int x, int y, int latime, int inaltime, int r)
 {
 	int cx = x < r ? r : (x >= latime - r ? latime - r - 1 : x);
@@ -863,8 +863,8 @@ int deseneazaSemnaturaPornire(const std::string &text)
 	if (latime > SEMN_LATIME_MAXIMA)
 		latime = SEMN_LATIME_MAXIMA;
 
-	/* capsula, la masurile pentru 1920x1080: fundalul cu colturi rotunde, scris de-a dreptul in pixeli (ARGB pe
-	   32 de biti, alfa 255 = plin) */
+	/* capsule, at measurements for 1920x1080: background with rounded corners, written directly in pixels (32-bit
+	   ARGB, alpha 255 = full) */
 	ePtr<gPixmap> capsula = new gPixmap(eSize(latime, SEMN_INALTIME), 32);
 	gSurface *cs = capsula->surface;
 	for (int y = 0; y < cs->y; y++)
@@ -877,21 +877,21 @@ int deseneazaSemnaturaPornire(const std::string &text)
 		}
 	}
 
-	/* textul, centrat in capsula: eTextPara::blit scrie direct in pixeli culoarea amestecata intre fundal si scris,
-	   cu tot cu alfa (font.cpp, bpp 32), deci fundalul dat e chiar culoarea capsulei (gRGB: alfa 0 = plin) */
+	/* text, centered in the capsule: eTextPara::blit writes directly in pixels the color blended between background and text,
+	   including alpha (font.cpp, bpp 32), so the given background is indeed the capsule color (gRGB: alpha 0 = full) */
 	ePtr<eTextPara> asezat = semnatura_text(text, latime, SEMN_INALTIME);
 	if (!asezat)
 		return -6;
 	asezat->realign(eTextPara::dirCenter);
 	eRect cutie = asezat->getBoundBox();
 	ePtr<gDC> cdc = new gDC(capsula);
-	cdc->getClip() = gRegion(eRect(0, 0, cs->x, cs->y));	/* un gDC nou are zona de taiere goala */
+	cdc->getClip() = gRegion(eRect(0, 0, cs->x, cs->y));	/* a new gDC has an empty clipping area */
 	int dy = (SEMN_INALTIME - cutie.height()) / 2 - cutie.top();
 	asezat->blit(*cdc, ePoint(0, dy),
 		gRGB(SEMN_FUNDAL_R, SEMN_FUNDAL_G, SEMN_FUNDAL_B, 255 - SEMN_FUNDAL_OPAC),
 		gRGB(SEMN_TEXT_R, SEMN_TEXT_G, SEMN_TEXT_B, 0));
 
-	/* pe OSD, jos, centrat, la scara OSD-ului de acum */
+	/* on OSD, at the bottom, centered, at the current OSD scale */
 	int w = latime * ecran.width() / LATIME;
 	int h = SEMN_INALTIME * ecran.height() / INALTIME;
 	int x = (ecran.width() - w) / 2;

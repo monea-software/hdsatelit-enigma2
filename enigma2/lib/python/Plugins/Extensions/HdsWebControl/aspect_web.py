@@ -2,28 +2,28 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# aspect_web.py: paginile web ale ecranelor de aspect si de informatii, adunate intr-un singur loc, ca plugin.py sa le
-# lege cu doua bucle (rutele de sub /api si paginile de la radacina):
-#   marime_text_web     /size-text        Meniu > Interfata si aspect > Marimea textului (Screens/FontSetup.py)
-#   margini_web         /screen-margins      Meniu > Interfata si aspect > Marginile ecranului (Screens/OSDCalibration.py)
-#   font_interfata_web  /font-interface     Meniu > Interfata si aspect > Fontul interfetei (Screens/HdsFontInterfata.py)
-#   culori_web          /colours-skin        Setari skin > Culori pe roluri (pluginul skinului, HdsSkinSetari)
-#   informatii_tabel_web /information        Informatii despre sistem ca tabele (inlocuieste ruta din informatii_web.py)
-#   tema_tv_web         /theme-tv            Meniu > Interfata si aspect > Tema interfetei (Clasic / Pro, numai pe TV;
-#                                           Screens/HdsTemaInterfata.py)
-#   meniu_pagini_web    paginile intrarilor de meniu care se deschideau numai pe televizor (alimentarea, discurile,
-#                                           jurnalele, reteaua, media, extensiile si celelalte; lista in modulul lui)
-#   playlisturi_web     /playlists        listele de canale gata facute pentru playerele din casa (numai in web;
-#                                           butonul din /channels)
+# aspect_web.py: web pages for aspect and information screens, gathered in one place, so plugin.py can
+# link them with two loops (routes under /api and pages at
+#   the root): marime_text_web /size-text Menu > Interface and aspect > Text size (Screens/FontSetup.py)
+#   margini_web /screen-margins Menu > Interface and aspect > Screen margins (Screens/OSDCalibration.py)
+#   font_interfata_web /font-interface Menu > Interface and aspect > Interface font (Screens/HdsFontInterfata.py)
+#   culori_web /colours-skin Skin settings > Role-based colors (skin plugin, HdsSkinSetari)
+#   informatii_tabel_web /information System information as tables (replaces route in informatii_web.py)
+#   tema_tv_web /theme-tv Menu > Interface and aspect > Interface theme (Classic / Pro, only on
+#                                           TV; Screens/HdsTemaInterfata.py)
+#   meniu_pagini_web pages of menu entries that only opened on the TV (power, disks, logs,
+#                                           network, media, extensions and others; list in its module)
+#   playlisturi_web /playlists channel lists ready for home players (web only; button
+#                                           in /channels)
 #
-# Fiecare modul are rute(baza, resource) -> ({nume: resursa /api}, {nume: resursa pagina}). Un modul care nu se poate
-# incarca nu strica restul: se scrie in jurnal si paginile lui lipsesc.
+# Each module has routes(base, resource) -> ({name: /api resource}, {name: page resource}). A module that cannot load does
+# not break the rest: it is written in the log and its pages are missing.
 
 MODULE = ("marime_text_web", "margini_web", "font_interfata_web", "culori_web", "informatii_tabel_web", "tema_tv_web",
 	"meniu_pagini_web", "playlisturi_web", "vremea_web", "ci_web")
 
 
-# Adresele se leaga fara importul paginilor la pornire.
+# Addresses are linked without importing pages at boot.
 AMANATE = {
 	'marime_text_web': ((b'size-text', b'size-text-set'), (b'size-text',)),
 	'margini_web': ((b'screen-margins', b'screen-margins-set'), (b'screen-margins',)),
@@ -80,7 +80,7 @@ def _t(text):
 
 
 def ecmAspect(argumente=None):
-	"""Aceeasi configuratie si salvare ca butonul INFO din Tema interfetei."""
+	"""Same configuration and save as the INFO button in the Interface theme."""
 	from Components import HdsEcmTema as E
 	if argumente is not None:
 		value = argumente.get("compact")
@@ -112,7 +112,7 @@ def ruteEcm(baza):
 
 
 def paginaEcm(date):
-	"""Extinde numai pagina autorizata a temei, pastrand poarta si cerere/CSRF."""
+	"""Extends only the authorized theme page, keeping the gate and request/CSRF."""
 	if not isinstance(date, bytes) or b"var CFG =" not in date:
 		return date
 	from html import escape

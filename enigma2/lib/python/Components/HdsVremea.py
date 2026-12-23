@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# Vreme comuna pentru tema, afisaj si web. Memoria nu se scrie pe disc.
+# Common weather for theme, display, and web. Memory is not written to disk.
 
 import errno
 import ast
@@ -17,9 +17,9 @@ from urllib.request import Request, urlopen
 
 
 PERIOADA = 30 * 60
-# AS179 (0.8.0): dupa o cerere cazuta (retea, open-meteo, orasul negasit) urmatoarea vine dupa acesti pasi, nu dupa
-# PERIOADA; dupa ultimul pas ramane PERIOADA. Dupa un refuz de limita (HTTP 429, 503) tot PERIOADA, ca sa nu se ceara des
-# (Tools/Weatherinfo.py, DRG). Jurnalul are un rand la primul esec dintr-un sir si unul la revenire.
+# AS179 (0.8.0): after a failed request (network, open-meteo, city not found) the next one comes after these steps, not after
+# PERIOD; after the last step it remains PERIOD. After a limit refusal (HTTP 429, 503) it is still PERIOD, so as not to request often
+# (Tools/Weatherinfo.py, DRG). The log has one row at the first failure in a series and one at recovery.
 REINCERCARI = (60, 120, 300, 600)
 CODURI_LIMITA = (429, 503)
 TIMEOUT = 8
@@ -28,8 +28,8 @@ UNITATI = ("C", "F", "K")
 TEME = ("nu", "bara", "principal", "ambele")
 ZILE = ("1", "2", "3")
 SCARI = ("100", "85", "75")
-# VRM6 (pirobi1, LinuxSat 164191 #971391): locul vremii cand e in bara canalului: "sus" langa ceas, in randul emisiunii
-# (din fabrica, ca acum), sau "jos" = panoul mai mare din coltul din dreapta al barei, cum era inainte de 0.7.7
+# VRM6 (pirobi1, LinuxSat 164191 #971391): the weather location when it is in the channel bar: "up" next to the clock, in the program
+# row (factory default, as now), or "down" = the larger panel in the bottom right corner of the bar, as it was before 0.7.7
 LOCURI_BARA = ("sus", "jos")
 POZE = "/usr/share/enigma2/vremea"
 PROGNOZA = "https://api.open-meteo.com/v1/forecast"
@@ -40,7 +40,7 @@ _observatori_setari = []
 
 
 def observaSetari(functie):
-	"""Notificari pe firul GUI, dupa salvarea comuna TV/web."""
+	"""Notifications on the GUI thread, after common TV/web saving."""
 	if functie not in _observatori_setari:
 		_observatori_setari.append(functie)
 
@@ -95,7 +95,7 @@ def textTemperatura(celsius, unitate="C"):
 	if celsius is None:
 		return ""
 	v = temperatura(celsius, unitate)
-	# Jumatatile se rotunjesc in afara lui zero, la fel in toate locurile.
+	# Halves are rounded away from zero, the same in all places.
 	n = int(math.copysign(math.floor(abs(v) + 0.5), v))
 	return "%d%s" % (n, "K" if unitate == "K" else "°" + unitate)
 
@@ -108,7 +108,7 @@ def textPatru(celsius, unitate="C"):
 		t = t[:-1]
 	if len(t) <= 4:
 		return t
-	# Nu taiem semnul sau cifrele unei temperaturi care nu incape.
+	# We do not cut the sign or digits of a temperature that does not fit.
 	return "----"
 
 
@@ -118,15 +118,15 @@ def initConfig():
 	if "hds_vremea" not in config.content.items:
 		config.hds_vremea = ConfigSubsection()
 		c = config.hds_vremea
-		# aceleasi texte ca alegerile din ecranul Vremea (Screens/HdsVremea.UNITATI si LOCURI), traduse la afisare
+		# the same texts as the choices in the Weather screen (Screens/HdsVremea.UNITS and LOCATIONS), translated on display
 		c.unitate = ConfigSelection(default="C", choices=[
 			("C", N_("Celsius")), ("F", N_("Fahrenheit")), ("K", N_("Kelvin"))])
 		c.oras = ConfigText(default="", fixed_size=False)
 		c.tema = ConfigSelection(default="nu", choices=[
 			("nu", N_("Nu")), ("bara", N_("Bara canalului")),
 			("principal", N_("Ecranul principal")), ("ambele", N_("Ambele"))])
-		# 0.7.8 (CR3, Ozgur 18.11.2026): omul a ales "Vremea pe TV" macar o data (pe televizor sau in web). enigma2 nu salveaza
-		# valoarea egala cu cea din fabrica, deci "Nu" ales de om nu se deosebeste altfel de "Nu" din fabrica (seteaza).
+		# 0.7.8 (CR3, Ozgur 18.11.2026): the user has chosen "Weather on TV" at least once (on TV or in web). enigma2 does not save the value
+		# equal to the factory one, so "No" chosen by the user is not distinguished otherwise from "No" from factory (settings).
 		c.tema_aleasa = ConfigYesNo(default=False)
 	c = config.hds_vremea
 	if not hasattr(c, "bara_orizontala"):
@@ -134,7 +134,7 @@ def initConfig():
 	if not hasattr(c, "zile_bara"):
 		c.zile_bara = ConfigSelection(default="3", choices=[
 			("1", N_("1 zi")), ("2", N_("2 zile")), ("3", N_("3 zile"))])
-	for nume in ("compact", "permanent"):
+	for nume in ("compact", "permanent", "oras_bara"):
 		if not hasattr(c, nume):
 			setattr(c, nume, ConfigYesNo(default=False))
 	if not hasattr(c, "oras_vechi"):
@@ -190,22 +190,22 @@ def setari():
 			loc_bara=getattr(getattr(c, "loc_bara", None), "value", "sus"),
 			bara_orizontala=bool(c.bara_orizontala.value),
 			zile_bara=c.zile_bara.value, compact=bool(c.compact.value), permanent=bool(c.permanent.value),
-			oras_vechi=bool(c.oras_vechi.value))
+			oras_bara=bool(c.oras_bara.value), oras_vechi=bool(c.oras_vechi.value))
 		if rez["oras"]:
 			rez["oras_nume"] = _oras(rez["oras"])["nume"]
 		return rez
 	except (ImportError, KeyError, AttributeError, TypeError, ValueError):
 		return dict(unitate="C", oras="", oras_nume="", tema="nu", zile="1", scara="100", loc_bara="sus", oras_vechi=False,
-			bara_orizontala=False, zile_bara="3", compact=False, permanent=False)
+			bara_orizontala=False, zile_bara="3", compact=False, permanent=False, oras_bara=False)
 
 
 def seteaza(valori):
-	if not isinstance(valori, dict) or set(valori) - {"unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi", "bara_orizontala", "zile_bara", "compact", "permanent"}:
+	if not isinstance(valori, dict) or set(valori) - {"unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi", "bara_orizontala", "zile_bara", "compact", "permanent", "oras_bara"}:
 		return False, _t("Setare necunoscută.")
 	nou = {}
 	try:
 		for k, v in valori.items():
-			if k in ("oras_vechi", "bara_orizontala", "compact", "permanent"):
+			if k in ("oras_vechi", "bara_orizontala", "compact", "permanent", "oras_bara"):
 				if type(v) is not bool and (not isinstance(v, str) or v not in ("da", "nu")):
 					raise ValueError()
 				v = v is True or v == "da"
@@ -228,11 +228,11 @@ def seteaza(valori):
 		for e in [getattr(c, k) for k in nou] + ([c.tema] if "tema" not in nou else [])
 		+ ([c.tema_aleasa] if hasattr(c, "tema_aleasa") else [])]
 	mesaj = _t("Vremea este setată.")
-	# 0.7.8 (CR3, Ozgur 18.11.2026, regula 1f): cine alege un oras vrea sa vada vremea; cu "Vremea pe TV" lasat pe "Nu" din
-	# fabrica nu aparea nicaieri si parea o greseala. Alegerea unui oras nou o pune singura in bara canalului si o spune;
-	# un "Nu" ales de om (tema_aleasa) ramane, iar cine nu alege oras ramane cum era.
+	# 0.7.8 (CR3, Ozgur 18.11.2026, rule 1f): whoever chooses a city wants to see the weather; with "Weather on TV" left at "No" from
+	# factory it appeared nowhere and seemed a mistake. Choosing a new city puts it alone in the channel bar and announces it; a "No"
+	# chosen by human (tema_aleasa) remains, and whoever does not choose a city remains as it was.
 	schimbat = False
-	# Pe televizor si in web la fel: webul trimite mereu toate cele trei campuri, deci "ales de om" = schimbat de om.
+	# On TV and in web the same: the web always sends all three fields, so "chosen by user" = changed by user.
 	aleasa = getattr(c, "tema_aleasa", None)
 	tema_schimbata = "tema" in nou and nou["tema"] != c.tema.value
 	if aleasa is None:
@@ -274,7 +274,7 @@ def seteaza(valori):
 			try:
 				functie()
 			except Exception:
-				# O fereastra inchisa nu anuleaza setarile deja salvate.
+				# A closed window does not cancel already saved settings.
 				pass
 	return True, mesaj
 
@@ -293,7 +293,7 @@ def _citesteJson(url):
 
 
 def _limbaOrase():
-	"""Numele oraselor urmeaza limba meniului, inclusiv limba de rezerva."""
+	"""City names follow the menu language, including the fallback language."""
 	try:
 		from Components.Language import limbaInterfata
 		valoare = limbaInterfata()
@@ -313,7 +313,7 @@ def _limbaOrase():
 
 
 def cautaOrase(nume):
-	"""Apel cu retea: ecranele si web il ruleaza pe fir separat."""
+	"""Network call: screens and web run it on a separate thread."""
 	nume = _text(nume, 80)
 	if len(nume) < 2:
 		return []
@@ -346,11 +346,11 @@ def mesajCautare(motiv):
 
 
 def _faraRetea(eroare):
-	"""Ruta sau rezolvarea numelui lipseste, fara o alta cerere de retea."""
+	"""Route or name resolution missing, without another network request."""
 	coduri = {getattr(errno, nume, None) for nume in
 		("ENETDOWN", "ENETUNREACH", "EHOSTDOWN", "EHOSTUNREACH")}
 	coduri.discard(None)
-	# URLError pastreaza eroarea de socket in reason.
+	# URLError keeps the socket error in reason.
 	for _pas in range(4):
 		if isinstance(eroare, socket.gaierror):
 			return True
@@ -364,7 +364,7 @@ def _faraRetea(eroare):
 
 
 def cautaOraseRezultat(nume):
-	"""Un singur rezultat si aceleasi motive pentru ecran si interfata web."""
+	"""A single result and the same reasons for screen and web interface."""
 	try:
 		nume = _text(nume, 80)
 	except (TypeError, ValueError):
@@ -403,7 +403,7 @@ def _fus():
 
 
 def _campMeteo(nod, cheie):
-	"""Citeste un singur camp local, inclusiv daca extensia nu este incarcata."""
+	"""Reads a single local field, including if the extension is not loaded."""
 	if isinstance(nod, dict):
 		return nod.get(cheie)
 	continut = getattr(nod, "content", None)
@@ -416,7 +416,7 @@ def _campMeteo(nod, cheie):
 
 
 def orasDinExtensie(radacina):
-	"""Doar oras/coordonate din configuratia vremii, fara import de extensie sau scriere."""
+	"""Only city/coordinates from weather configuration, without extension import or writing."""
 	pluginuri = _campMeteo(radacina, "plugins")
 	for nume in ("OAWeather", "WeatherPlugin2", "WeatherMSN"):
 		nod = _campMeteo(pluginuri, nume)
@@ -435,7 +435,7 @@ def orasDinExtensie(radacina):
 
 
 def orasImplicit():
-	"""Oras meteo ales optional; altfel fusul, niciodata antena sau localizare IP."""
+	"""Weather city chosen optionally; otherwise the timezone, never antenna or IP location."""
 	try:
 		from Components.config import config
 		if initConfig().oras_vechi.value:
@@ -510,7 +510,7 @@ def _prognoza(v, oras):
 	rez = dict(temperatura=t, oras=oras["nume"], stare=stare,
 		pictograma=POZE + "/" + poza + ".png" if cod_curent is not None else "", cod=cod_curent,
 		actualizat=time.time())
-	# Unitati fixate in cererea comuna: Celsius, km/h, grade si procente.
+	# Units fixed in the common request: Celsius, km/h, degrees and percentages.
 	for camp, sursa, minim, maxim in (
 		("resimtita", "apparent_temperature", -150, 100),
 		("umiditate", "relative_humidity_2m", 0, 100),
@@ -524,9 +524,12 @@ def _prognoza(v, oras):
 	if not isinstance(zile, dict):
 		zile = {}
 	rez["zile"] = []
-	for i, zi in enumerate(("azi", "maine", "poimaine", "a_treia")):
-		# Data si codul provin din aceeasi pozitie a seriilor furnizorului.
-		# Nu construim o zi lipsa adunand 24 de ore si nu reutilizam codul de azi.
+	days = ("azi", "maine", "poimaine", "a_treia")
+	if _seriePrognoza(zile, "time", 4) or _seriePrognoza(zile, "time", 5):
+		days += ("a_patra", "a_cincea")
+	for i, zi in enumerate(days):
+		# Date and code come from the same position of the provider's series. We
+		# do not build a missing day by adding 24 hours and we do not reuse today's code.
 		data = _ziPrognoza(_seriePrognoza(zile, "time", i))
 		cod = _codPrognoza(_seriePrognoza(zile, "weather_code", i))
 		rez[zi + "_data"], rez[zi + "_cod"] = data, cod
@@ -562,8 +565,8 @@ def _optional(valoare, minim, maxim):
 		return None
 
 
-def baraOrizontala(date, unitate="C", acum=None):
-	"""Model comun TV/web. Zilele sunt datele locale ale sursei, nu secunde UTC."""
+def baraOrizontala(date, unitate="C", acum=None, zile_viitoare=3):
+	"""Common TV/web model. Days are the source's local dates, not UTC seconds."""
 	lipsa = _t("Indisponibil")
 	def temp(v):
 		return textTemperatura(v, unitate) if v is not None else lipsa
@@ -577,7 +580,7 @@ def baraOrizontala(date, unitate="C", acum=None):
 			pictograma=d.get("pictograma", ""), minim=temp(d.get("min")), maxim=temp(d.get("max")),
 			precipitatii=procent(d.get("precipitatii")), rasarit=d.get("rasarit") or lipsa, apus=d.get("apus") or lipsa)
 	zile = date.get("zile") or []
-	# Un cache de ieri nu este etichetat drept prognoza de azi dupa miezul noptii.
+	# A cache from yesterday is not labeled as today's forecast after midnight.
 	azi_local = _ziPrognoza(acum) if acum else _ziPrognoza(str(date.get("ora_locala", ""))[:10])
 	try:
 		from datetime import datetime
@@ -590,7 +593,7 @@ def baraOrizontala(date, unitate="C", acum=None):
 		from datetime import timedelta
 		calendar = DataCalendar.fromisoformat(azi_local)
 		dupa_data = {d.get("data"): d for d in zile}
-		zile = [dupa_data.get((calendar + timedelta(days=i)).isoformat(), {}) for i in range(4)]
+		zile = [dupa_data.get((calendar + timedelta(days=i)).isoformat(), {}) for i in range(zile_viitoare + 1)]
 		data_curenta = _ziPrognoza(str(date.get("ora_locala", ""))[:10])
 		if data_curenta and data_curenta != azi_local:
 			date = dict(date)
@@ -607,7 +610,7 @@ def baraOrizontala(date, unitate="C", acum=None):
 		vant=("%g km/h" % vant) if vant is not None else lipsa,
 		directie=_t(puncte[int((directie + 22.5) // 45) % 8]) if directie is not None else lipsa,
 		pictograma=date.get("pictograma", ""), azi=azi,
-		zile=[zi(zile[i] if i < len(zile) else {}) for i in range(1, 4)])
+		zile=[zi(zile[i] if i < len(zile) else {}) for i in range(1, zile_viitoare + 1)])
 
 
 def _seriePrognoza(zile, cheie, i):
@@ -638,6 +641,7 @@ class Serviciu(object):
 		self._ceas = ceas or time.monotonic
 		self._lacat = threading.Lock()
 		self._cheie = None
+		self._zile = 4
 		self._date = {}
 		self._urmator = 0
 		self._ocupat = False
@@ -645,8 +649,8 @@ class Serviciu(object):
 		self._esecuri = 0
 
 	def _esec(self, cheie, motiv, limita=False):
-		"""Cererea pentru `cheie` a cazut: urmatoarea dupa pasul din REINCERCARI, sau dupa PERIOADA la un refuz de limita
-		(apelat sub lacat)."""
+		"""Request for `cheie` failed: next after step from RETRIES, or after PERIOD at a limit refusal (called
+		under lock)."""
 		if cheie != self._cheie:
 			return
 		pas = REINCERCARI[self._esecuri] if self._esecuri < len(REINCERCARI) and not limita else PERIOADA
@@ -655,25 +659,32 @@ class Serviciu(object):
 		if self._esecuri == 1:
 			print("[HdsVremea] cerere esuata: %s; reincerc in %d s" % (motiv, pas))
 
-	def citeste(self, oras):
-		"""Intoarce imediat memoria; cel mult un fir pentru cererea noua."""
+	def citeste(self, oras, zile=4):
+		"""Returns memory immediately; at most one thread for the new request."""
 		cheie = json.dumps(oras, sort_keys=True, ensure_ascii=False)
 		with self._lacat:
 			if cheie != self._cheie:
 				self._cheie = cheie
+				self._zile = 4
 				self._date = {}
 				self._urmator = 0
 				self._esecuri = 0
+			# Share the longer result with shorter views without alternating requests.
+			if zile > self._zile and not self._ocupat:
+				self._zile = zile
+				if not self._esecuri:
+					self._urmator = 0
 			if oras and not self._ocupat and self._ceas() >= self._urmator:
 				self._ocupat = True
+				self._zile = zile
 				self._urmator = self._ceas() + PERIOADA
 				self._fir = threading.Thread(target=self._lucreaza,
-					args=(dict(oras), cheie), name="HdsVremea")
+					args=(dict(oras), cheie, zile), name="HdsVremea")
 				self._fir.daemon = True
 				self._fir.start()
 			return dict(self._date)
 
-	def _lucreaza(self, oras, cheie):
+	def _lucreaza(self, oras, cheie, zile=4):
 		try:
 			if "cauta" in oras:
 				lista = cautaOrase(oras["cauta"])
@@ -687,7 +698,7 @@ class Serviciu(object):
 				latitude=oras["latitudine"], longitude=oras["longitudine"],
 				current="temperature_2m,weather_code,is_day,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m",
 				daily="temperature_2m_min,temperature_2m_max,weather_code,precipitation_probability_max,sunrise,sunset",
-				forecast_days=4, temperature_unit="celsius", wind_speed_unit="kmh", timezone="auto"))
+				forecast_days=zile, temperature_unit="celsius", wind_speed_unit="kmh", timezone="auto"))
 			nou = _prognoza(self._citeste_json(url), oras)
 			with self._lacat:
 				if cheie == self._cheie:
@@ -696,7 +707,7 @@ class Serviciu(object):
 						print("[HdsVremea] cererea merge din nou dupa %d esecuri" % self._esecuri)
 					self._esecuri = 0
 		except Exception as e:
-			# Fara retea ramane ultima valoare a aceluiasi oras.
+			# Without network, the last value of the same city remains.
 			with self._lacat:
 				self._esec(cheie, "%s: %s" % (e.__class__.__name__, e), getattr(e, "code", None) in CODURI_LIMITA)
 		finally:
@@ -707,10 +718,10 @@ class Serviciu(object):
 _serviciu = Serviciu()
 
 
-def date():
+def date(zile=4):
 	s = setari()
 	try:
 		oras = _oras(s["oras"]) if s["oras"] else orasImplicit()
 	except (TypeError, ValueError):
 		oras = None
-	return _serviciu.citeste(oras)
+	return _serviciu.citeste(oras, zile) if zile != 4 else _serviciu.citeste(oras)

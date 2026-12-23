@@ -16,7 +16,7 @@
 #include <condition_variable>
 #include <deque>
 #include <mutex>
-#include <thread>
+#include <lib/base/hdsfir.h>
 
 /* ------------------------------------------------------------------ VobSub */
 
@@ -668,8 +668,10 @@ void eHdsCititorImagini::configureaza(int fel, const std::string &cale, const st
 	if (m_stare->porneste)
 	{
 		/* the thread starts with the first picture file and is detached: it holds the state, not the object */
-		m_stare->porneste = false;
-		std::thread(firCititor, m_stare).detach();
+		std::shared_ptr<Stare> stare = m_stare;
+		eHdsFir fir;
+		m_stare->porneste = !fir.porneste([stare] { firCititor(stare); });
+		fir.detach();
 	}
 }
 

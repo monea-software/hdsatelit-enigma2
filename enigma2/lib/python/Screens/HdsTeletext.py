@@ -2,29 +2,29 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsTeletext.py: vizualizatorul de teletext al imaginii, pe tasta TEXT din bara (Screens/InfoBar.py,
+# HdsTeletext.py: image teletext viewer, on the TEXT key in the bar (Screens/InfoBar.py,
 # hdsTeletextSauMesaj).
 #
-# Paginile le culege nucleul cat timp canalul merge (lib/dvb/hdsteletext.cpp), deci o pagina vazuta o data in carusel
-# se arata pe loc. Desenul il face widgetul eHdsTeletextWidget (lib/gui/ehdsteletext.cpp), cu fontul din skin:
-# "Teletext clasic" sau "Teletext neted" (mozaicul netezit; numele intern a ramas hd), cu optiunile oprite din fabrica:
-# conturul literelor (numai la cele deschise la culoare), umbra literelor si, numai la neted, formele in relief.
-# Paginile pot veni si dintr-o copie salvata (Components/HdsTeletextCopie.py), fara tuner.
+# Pages are collected by the kernel while the channel is running (lib/dvb/hdsteletext.cpp), so a page seen once in the
+# carousel is shown immediately. Rendering is done by the eHdsTeletextWidget widget (lib/gui/ehdsteletext.cpp),
+# using the skin font: "Classic Teletext" or "Smooth Teletext" (smoothed mosaic; internal name remains hd), with factory-disabled
+# options: letter outline (only for light-colored ones), letter shadow, and, only for smooth, relief shapes.
+# Pages can also come from a saved copy (Components/HdsTeletextCopie.py), without a tuner.
 #
-# Tastele: cifrele (trei, pagina 100-899, se vad in antet cat le tastezi), SUS / JOS si CH+ / CH- pagina urmatoare /
-# dinainte dintre cele primite, STANGA / DREAPTA subpaginile, OK tine subpagina (sau o lasa sa mearga singura),
-# tastele colorate (FastText, altfel TOP, altfel -1 / +1 / +100 / pagina de pornire), INFO arata ce e ascuns, TEXT
-# trece intre pe tot ecranul si peste imagine, AUDIO arata pagina de acum in original sau tradusa, MENU (clasic sau
-# neted, conturul, umbra, relieful, traducerea, copiile, reimprospatarea), EXIT inchide (sau sterge cifrele tastate).
+# Keys: digits (three, 100-899 page, visible in header while typing), UP / DOWN and CH+ / CH- for next/previous
+# page from those received, LEFT / RIGHT for subpages, OK holds the subpage (or lets it run), colored keys
+# (FastText, otherwise TOP, otherwise -1 / +1 / +100 / home page), INFO shows hidden content, TEXT toggles
+# between full-screen and over-image, AUDIO shows the current page in original or translated, MENU (classic
+# or smooth, outline, shadow, relief, translation, copies, refresh), EXIT closes (or clears typed digits).
 #
-# TRADUCEREA (setarea "Tradu teletextul", oprita din fabrica; Components/HdsTraducereTeletext.py): pagina se arata intai
-# originala; textul ei pleaca la tradus in fundal (desenul nu asteapta), iar cand vine traducerea ecranul e chemat
-# (hdsTraducereEpg) si o pune: in pagina (randurile traduse peste celule, eHdsTeletextWidget.setTraducere) sau intr-un
-# panou in dreapta, langa pagina micsorata (setarea "Teletextul tradus"). Un indiciu mic pe ecran spune starea si tasta
-# AUDIO (originalul paginii de acum; alta pagina vine iar tradusa). Panoul si indiciul sunt o fereastra separata
-# (PanouTraducere, cu skinul ei), deci merg pe orice skin. Un nucleu fara setTraducere arata traducerea in panou.
+# TRANSLATION ("Translate teletext" setting, factory-disabled; Components/HdsTraducereTeletext.py): the page is shown in original first;
+# its text is sent for translation in the background (rendering does not wait), and when the translation arrives, the screen is
+# called (hdsTraducereEpg) and applies it: in the page (translated rows over cells, eHdsTeletextWidget.setTraducere) or in a panel
+# on the right, next to the shrunken page ("Translated teletext" setting). A small indicator on screen shows the status and the AUDIO
+# key (original of current page; another page arrives translated again). The panel and indicator are a separate window
+# (PanouTraducere, with its own skin), so they work on any skin. A kernel without setTraducere shows the translation in the panel.
 #
-# Perechea in web: /teletext (Plugins/Extensions/HdsWebControl/teletext_web.py), din aceleasi module comune
+# Web counterpart: /teletext (Plugins/Extensions/HdsWebControl/teletext_web.py), from the same common modules
 # (Components/HdsTeletext.py, Components/HdsTeletextCopie.py).
 from enigma import eHdsTeletextWidget, eHdsTeletext, eTimer, getDesktop, eSize, ePoint
 
@@ -36,15 +36,15 @@ from Components import HdsTeletextCopie as C
 from Screens.Screen import Screen
 
 MESAJ_MS = 2500
-LATIME_CU_PANOU = 60    # cu traducerea in panou: pagina in stanga, pe atatea procente din latimea ecranului
-MESAJ_LUNG_MS = 8000    # motivul unei reimprospatari esuate (doua randuri de citit)
+LATIME_CU_PANOU = 60    # with translation in panel: page on the left, on so many percent of screen width
+MESAJ_LUNG_MS = 8000    # reason for a failed refresh (two rows to read)
 CEAS_MS = 250
 FAZA_MS = 500
-LOC_COPIE = 0           # locul copiei de pe televizor in nucleu (eHdsTeletext.copie(0))
+LOC_COPIE = 0           # location of the copy from the TV in the kernel (eHdsTeletext.copy(0))
 
 
 class PaginaTeletext(GUIComponent):
-	"""Widgetul paginii (eHdsTeletextWidget): fontul din skin, felul, starea din antet si pagina."""
+	"""Page widget (eHdsTeletextWidget): font from skin, type, status from header and page."""
 	GUI_WIDGET = eHdsTeletextWidget
 
 	def __init__(self):
@@ -59,7 +59,7 @@ def _setari():
 
 
 def _valoare(s, nume):
-	"""Valoarea unei optiuni (False daca setarea lipseste)."""
+	"""Value of an option (False if setting is missing)."""
 	try:
 		return bool(getattr(s, nume).value)
 	except Exception:
@@ -67,7 +67,7 @@ def _valoare(s, nume):
 
 
 def _salveaza(element):
-	"""Setarea scrisa pe loc in /etc/enigma2/settings (ca formatul imaginii din bara), nu numai la oprire."""
+	"""Setting written on the spot in /etc/enigma2/settings (like image format in bar), not only on shutdown."""
 	element.save()
 	try:
 		from Components.config import configfile
@@ -77,7 +77,7 @@ def _salveaza(element):
 
 
 def _fontHds(nume):
-	"""fontul HD Satelit cu rolul `nume` sub un skin strain (skin.fontHds); cu HDSatelit ales, `nume`"""
+	"""HD font Satelit with role `nume` under a foreign skin (skin.fontHds); with HDSatelit chosen, `nume`"""
 	try:
 		import skin
 		return skin.fontHds(nume)
@@ -85,10 +85,10 @@ def _fontHds(nume):
 		return nume
 
 
-# ---------------------------------------------------------------- traducerea paginii
+# ---------------------------------------------------------------- page translation
 
 def _setariTraducere():
-	"""config.hds_traducere (Components/HdsTraducereSubtitrari.py), sau None"""
+	"""config.hds_traducere (Components/HdsTraducereSubtitrari.py), or None"""
 	try:
 		from Components import HdsTraducereSubtitrari
 		return HdsTraducereSubtitrari.initConfig()
@@ -97,7 +97,7 @@ def _setariTraducere():
 
 
 def _modTraducere():
-	""""pagina" sau "panou" cand "Tradu teletextul" e pornita, altfel None"""
+	""""page" or "panel" when "Translate teletext" is on, otherwise None"""
 	s = _setariTraducere()
 	try:
 		if s is None or not s.teletext.value:
@@ -108,7 +108,7 @@ def _modTraducere():
 
 
 def _traducereTeletext():
-	"""Components/HdsTraducereTeletext.py (traducerea comuna a paginilor), sau None"""
+	"""Components/HdsTraducereTeletext.py (common page translation), or None"""
 	try:
 		from Components import HdsTraducereTeletext
 		return HdsTraducereTeletext
@@ -118,7 +118,7 @@ def _traducereTeletext():
 
 
 def _octetiPagina(numar, subcod, nucleu):
-	"""celulele paginii aratate (eHdsTeletext.pagina, fara antet), sau None"""
+	"""cells of the shown page (eHdsTeletext.page, without header), or None"""
 	n = nucleu if nucleu is not None else T.nucleu()
 	if n is None:
 		return None
@@ -130,8 +130,8 @@ def _octetiPagina(numar, subcod, nucleu):
 
 
 class PanouTraducere(Screen):
-	"""Panoul traducerii si indiciul, o fereastra deasupra teletextului (cu skinul ei; locul il da HdsTeletext). Skinul e
-	scris pe 1920x1080 (resolution=): sub un skin cu alta rezolutie se micsoreaza odata cu ecranul, cu fonturile HD
+	"""Translation panel and hint, a window above teletext (with its skin; location given by HdsTeletext). Skin is written
+	on 1920x1080 (resolution=): under a skin with another resolution it shrinks with the screen, with HD fonts
 	Satelit (skin.py, scaraEcran)."""
 	skin = """<screen name="HdsTeletextTraducere" resolution="1920,1080" position="1180,60" size="700,960" flags="wfNoBorder" backgroundColor="transparent" zPosition="1">
 		<widget name="panou" position="0,0" size="700,850" font="Regular;28" foregroundColor="#ffffff" backgroundColor="#14181f" valign="top" zPosition="1" />
@@ -155,8 +155,8 @@ class HdsTeletext(Screen):
 		self.setTitle(_("Teletext"))
 		self["pagina"] = PaginaTeletext()
 		self["mesaj"] = Label("")
-		self.copie = None           # informatiile copiei aratate (Components/HdsTeletextCopie.copia) sau None = direct
-		self.nucleu = None          # None = canalul care merge; altfel eHdsTeletext.copie(LOC_COPIE)
+		self.copie = None           # information of the shown copy (Components/HdsTeletextCopie.copy) or None = direct
+		self.nucleu = None          # None = current running channel; otherwise eHdsTeletext.copy(LOC_COPIE)
 		if copie:
 			info = C.incarca(copie, LOC_COPIE)
 			if info is not None:
@@ -171,16 +171,16 @@ class HdsTeletext(Screen):
 		self.tastare = T.Tastare()
 		self.gasita = False
 		self.faza = 0
-		self.tradus_original = False    # AUDIO: pagina de acum in original (alta pagina vine iar tradusa)
-		self._trad_rez = None           # rezultatul traducerii aratat (Components/HdsTraducereTeletext.Rezultat)
-		self._trad_pus = None           # rezultatul pus in nucleu (setTraducere)
-		self._trad_forteaza = False     # a venit o traducere: pagina se cere din nou
-		self._trad_panou = False        # pagina e micsorata pentru panou
+		self.tradus_original = False    # AUDIO: current page in original (another page comes translated again)
+		self._trad_rez = None           # translation result shown (Components/HdsTraducereTeletext.Result)
+		self._trad_pus = None           # result put in kernel (setTraducere)
+		self._trad_forteaza = False     # a translation arrived: page is requested again
+		self._trad_panou = False        # page is shrunk for panel
 		self._trad_dialog = None        # PanouTraducere
-		self._trad_vazut = None         # (geometria, panoul, indiciul) aratate
-		self._mesaj_x = None            # locul casetei de mesaj din skin (x), fara panou
+		self._trad_vazut = None         # (geometry, panel, hint) shown
+		self._mesaj_x = None            # location of message box from skin (x), without panel
 		self.mesaj_temporar = ""
-		self.mesaj_loc = None       # (pozitia, marimea) casetei de mesaj din skin; un mesaj lung o inalta cat ii trebuie
+		self.mesaj_loc = None       # (position, size) of message box from skin; a long message raises it as needed
 		self["actiuni"] = ActionMap(["NumberActions", "ColorActions", "DirectionActions", "OkCancelActions",
 			"HdsTeletextActions"], {
 			"1": lambda: self.cifra(1), "2": lambda: self.cifra(2), "3": lambda: self.cifra(3),
@@ -204,24 +204,24 @@ class HdsTeletext(Screen):
 		self.ceas_mesaj.callback.append(self.mesajExpirat)
 		self.onLayoutFinish.append(self.porneste)
 		self.onClose.append(self.opreste)
-		# panoul (fereastra lui, deasupra) pleaca odata cu teletextul cand se deschide un meniu peste el, apoi revine
+		# panel (its window, above) leaves with teletext when a menu opens over it, then returns
 		self.onHide.append(self._laAscundere)
 		self.onShow.append(self._laAratare)
 
-	# ---------------------------------------------------------------- pornire si oprire
+	# ---------------------------------------------------------------- start and stop
 
 	def porneste(self):
 		w = self["pagina"].instance
 		desktop = getDesktop(0).size()
-		# pe orice skin pagina are tot ecranul: widgetul (si fereastra) cat desktopul
+		# on any skin the page has the whole screen: widget (and window) as the desktop
 		self.instance.move(ePoint(0, 0))
 		self.instance.resize(eSize(desktop.width(), desktop.height()))
 		w.move(ePoint(0, 0))
 		w.resize(eSize(desktop.width(), desktop.height()))
 		s = _setari()
 		w.setPeste(1 if s is not None and s.peste.value else 0)
-		w.setHd(1 if s is not None and s.hd.value else 0)     # neted oprit din fabrica (0.3.0)
-		# optiunile, oprite din fabrica
+		w.setHd(1 if s is not None and s.hd.value else 0)     # smooth factory-disabled (0.3.0)
+		# options, factory-disabled
 		for nume in ("contur", "umbra", "relief"):
 			getattr(w, "set" + nume.capitalize())(1 if s is not None and _valoare(s, nume) else 0)
 		w.setSursa(LOC_COPIE if self.nucleu is not None else -1)
@@ -250,7 +250,7 @@ class HdsTeletext(Screen):
 				print("[HdsTeletext] panoul traducerii:", e)
 			self._trad_dialog = None
 
-	# ---------------------------------------------------------------- pagina
+	# ---------------------------------------------------------------- page
 
 	def textStare(self):
 		if self.tastare.in_curs:
@@ -284,10 +284,10 @@ class HdsTeletext(Screen):
 		self.mesajPagina()
 		self.traducePagina()
 
-	# ---------------------------------------------------------------- traducerea
+	# ---------------------------------------------------------------- translation
 
 	def hdsTraducereEpg(self):
-		"""traducatorul (Components/HdsTraducereTexte.py): au venit traduceri, sau setarea s-a schimbat"""
+		"""translator (Components/HdsTraducereTexte.py): translations arrived, or setting changed"""
 		self._trad_forteaza = True
 		self.traducePagina()
 
@@ -301,7 +301,7 @@ class HdsTeletext(Screen):
 			return ""
 
 	def traducePagina(self):
-		"""pagina aratata, tradusa daca setarea e pornita: textul ei pleaca in fundal, traducerea se pune cand vine"""
+		"""shown page, translated if setting is on: its text goes in background, translation is put when it arrives"""
 		w = self["pagina"].instance
 		if w is None:
 			return
@@ -327,14 +327,14 @@ class HdsTeletext(Screen):
 		self._puneTraducerea(rez, mod)
 
 	def _puneTraducerea(self, rez, mod, original=False):
-		"""traducerea in nucleu (modul pagina) sau in panou, si indiciul; mod None = traducerea oprita"""
+		"""translation in kernel (page mode) or in panel, and hint; mode None = translation off"""
 		w = self["pagina"].instance
 		if w is None:
 			return
 		self._trad_rez = rez
 		cu_nucleu = hasattr(w, "setTraducere")
 		if mod == "pagina" and not cu_nucleu:
-			mod = "panou"            # nucleu vechi: traducerea numai in panou
+			mod = "panou"            # old kernel: translation only in panel
 		M = _traducereTeletext()
 		tradus = rez is not None and M is not None and rez.fel == M.FEL_TRADUS and not original
 		if cu_nucleu:
@@ -377,7 +377,7 @@ class HdsTeletext(Screen):
 		return _("Traducerea nu are un serviciu gata: Meniu, Traducerea subtitrărilor")
 
 	def _potrivestePagina(self, cu_panou):
-		"""pagina pe tot ecranul sau micsorata in stanga, langa panou"""
+		"""page full screen or shrunk on the left, next to panel"""
 		if cu_panou == self._trad_panou:
 			return
 		self._trad_panou = cu_panou
@@ -385,7 +385,7 @@ class HdsTeletext(Screen):
 		desktop = getDesktop(0).size()
 		latime = desktop.width() * LATIME_CU_PANOU // 100 if cu_panou else desktop.width()
 		w.resize(eSize(latime, desktop.height()))
-		# mesajele raman in mijlocul paginii (nu sub panou)
+		# messages remain in the middle of the page (not under panel)
 		l = self["mesaj"].instance
 		if l is not None:
 			if self.mesaj_loc is None:
@@ -398,7 +398,7 @@ class HdsTeletext(Screen):
 			self.potrivesteMesajul()
 
 	def _arataDialog(self, fel, panou, indiciu):
-		"""fel: "panou" (panoul in dreapta, indiciul sub el), "pagina" (numai indiciul, langa pagina) sau None"""
+		"""type: "panel" (panel on the right, hint under it), "page" (only hint, next to page) or None"""
 		d = self._trad_dialog
 		if d is None or d.instance is None:
 			return
@@ -437,8 +437,8 @@ class HdsTeletext(Screen):
 				d["panou"].hide()
 			i.move(ePoint(0, ina - ina_indiciu))
 			i.resize(eSize(lat, ina_indiciu))
-			# indiciul urmeaza Marimea textului (Components/HdsMarireText); panoul de deasupra isi alege singur litera
-			# cea mai mare care incape (_scriePanou), neschimbat
+			# hint follows Text size (Components/HdsMarireText); panel above chooses for itself the largest
+			# letter that fits (_writePanel), unchanged
 			from Components import HdsMarireText as MT
 			i.setFont(MT.fontCod(_fontHds("Regular"), max(14, H * (24 if fel == "panou" else 22) // 1080)))
 		d["indiciu"].setText(indiciu or u"")
@@ -457,7 +457,7 @@ class HdsTeletext(Screen):
 			self._trad_dialog.show()
 
 	def _scriePanou(self, d, text, inaltime):
-		"""textul panoului, cu litera cea mai mare la care incape (de la 30 in jos, la 1080 de randuri)"""
+		"""panel text, using the largest possible font (from 30 down, to 1080 rows)"""
 		from enigma import gFont
 		p = d["panou"].instance
 		H = getDesktop(0).size().height()
@@ -472,7 +472,7 @@ class HdsTeletext(Screen):
 				break
 
 	def schimbaTraducerea(self):
-		"""AUDIO: pagina de acum in original sau tradusa"""
+		"""AUDIO: current page in original or translated"""
 		if _modTraducere() is None:
 			self.anunta(_("Traducerea teletextului e oprită. O pornești din MENU."))
 			return
@@ -482,7 +482,7 @@ class HdsTeletext(Screen):
 			_("Pagina tradusă. AUDIO: originalul."))
 
 	def schimbaSetareaTraducerii(self, nume):
-		"""din MENU: "teletext" (pornita / oprita) sau "teletext_mod" (in pagina / in panou), scrise pe loc"""
+		"""from MENU: "teletext" (on / off) or "teletext_mod" (in page / in panel), written on the spot"""
 		s = _setariTraducere()
 		if s is None:
 			return
@@ -527,8 +527,8 @@ class HdsTeletext(Screen):
 			self["mesaj"].hide()
 
 	def potrivesteMesajul(self):
-		"""Caseta mesajului din skin are loc de doua randuri; un mesaj lung (motivul unei reimprospatari esuate) o
-		inalta cat ii trebuie (cel mult de 4 ori), ramanand centrata; un mesaj scurt o aduce inapoi."""
+		"""The skin message box has room for two rows; a long message (reason for a failed refresh) expands
+		it as needed (up to 4 times), remaining centered; a short message brings it back."""
 		l = self["mesaj"].instance
 		if l is None:
 			return
@@ -560,14 +560,14 @@ class HdsTeletext(Screen):
 			return
 		self.tastare.sterge()
 		if numar != self.numar:
-			self.tradus_original = False     # alta pagina: iar tradusa
-			self._trad_pus = None             # nucleul uita traducerea paginii de dinainte (setPagina)
+			self.tradus_original = False     # other page: translated again
+			self._trad_pus = None             # the kernel forgets the translation of the previous page (setPagina)
 		self.numar = numar
 		self.subcod = -1
 		self.tinut = False
 		self.aratPagina()
 
-	# ---------------------------------------------------------------- tastele
+	# ---------------------------------------------------------------- keys
 
 	def cifra(self, cifra):
 		numar = self.tastare.apasa(cifra)
@@ -648,7 +648,7 @@ class HdsTeletext(Screen):
 		self.anunta(_("Teletext neted") if hd else _("Teletext clasic"))
 
 	def schimbaOptiune(self, nume):
-		"""Conturul, umbra sau relieful: pornit / oprit, scris pe loc in setari si aratat pe pagina."""
+		"""Outline, shadow or relief: on / off, written on the spot in settings and shown on the page."""
 		s = _setari()
 		pornit = not _valoare(s, nume)
 		if s is not None:
@@ -663,7 +663,7 @@ class HdsTeletext(Screen):
 			"relief": (_("Formele în relief pornite"), _("Formele în relief oprite")),
 		}[nume][0 if pornit else 1])
 
-	# ---------------------------------------------------------------- MENU: clasic sau neted, optiunile, copiile
+	# ---------------------------------------------------------------- MENU: classic or smooth, options, copies
 
 	def meniu(self):
 		from Screens.ChoiceBox import ChoiceBox
@@ -675,7 +675,7 @@ class HdsTeletext(Screen):
 		lista.append((_("Contur litere: oprește") if _valoare(s, "contur") else _("Contur litere: pornește"), "contur"))
 		lista.append((_("Umbra literelor: oprește") if _valoare(s, "umbra") else _("Umbra literelor: pornește"), "umbra"))
 		if hd:
-			# formele in relief se vad numai la teletextul neted
+			# relief shapes are only visible in smooth teletext
 			lista.append((_("Forme în relief: oprește") if _valoare(s, "relief") else _("Forme în relief: pornește"),
 				"relief"))
 		mod_tr = _modTraducere()
@@ -737,7 +737,7 @@ class HdsTeletext(Screen):
 			self.sursa(ales[1])
 
 	def sursa(self, ref):
-		"""Paginile din copia canalului `ref`, sau din canalul care merge (ref None)."""
+		"""Pages from the copy of channel `ref`, or from the currently running channel (ref None)."""
 		w = self["pagina"].instance
 		if ref:
 			info = C.incarca(ref, LOC_COPIE)
@@ -784,7 +784,7 @@ class HdsTeletext(Screen):
 		elif rez.get("motiv") == C.MOTIV_INREGISTRARE:
 			self.anunta(_("Acum se înregistrează, deci canalul nu se schimbă. Încearcă după înregistrare."))
 		else:
-			# ce s-a intamplat si cate pagini s-au strans (C.text_rezultat), altfel textul general
+			# what happened and how many pages were collected (C.text_rezultat), otherwise general text
 			self.anunta(C.text_rezultat(rez, _) or _("Copia nu s-a putut reîmprospăta."), MESAJ_LUNG_MS)
 
 	def iesire(self):
@@ -796,14 +796,14 @@ class HdsTeletext(Screen):
 
 
 def lista_copii():
-	"""Copiile pentru o lista de alegere: [(text, ref)]."""
+	"""Copies for a selection list: [(text, ref)]."""
 	return [("%s  %s  (%d)" % (c.get("nume") or c["ref"], C.data_text(c.get("data")), c.get("pagini", 0)), c["ref"])
 		for c in C.copii()]
 
 
 def deschide(session):
-	"""TEXT pe bara: deschide vizualizatorul. Pe un canal fara teletext, copiile salvate (daca sunt) sau un mesaj
-	scurt. Fals = nucleul nu are teletextul (o imagine veche): bara spune mesajul ei de dinainte."""
+	"""TEXT on bar: opens the viewer. On a channel without teletext, saved copies (if any) or a short message.
+	False = kernel does not have teletext (an old image): bar says its previous message."""
 	if not T.disponibil():
 		return False
 	if T.are_teletext():

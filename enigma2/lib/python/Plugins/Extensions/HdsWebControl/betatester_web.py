@@ -2,36 +2,36 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# betatester_web.py: „Beta tester” in interfata web (HdsWebControl).
+# betatester_web.py: "Beta tester" in the web interface (HdsWebControl).
 #
-# Orice setare de pe receptor are pereche in interfata web.
-# Pe televizor: Meniu > Setari > Beta tester (Screens/HdsBetaTester.py). Aici: acelasi acord (felurile bifate din
-# fabrica, fiecare cu randul lui, numele si e-mailul optionale, bifa notei nebifata, „Sunt de acord” numai cu ea),
-# acelasi meniu al testerului (vizibil numai dupa inscriere): mesajul, „Ce am trimis”, raspunsurile echipei, datele
-# trimise, „Ce trimit acum”, aparitia publica si legarea unui cont, nota, iesirea cu stergerea. Aceeasi logica:
+# Any setting on the receiver has a pair in the web
+# interface. On TV: Menu > Settings > Beta tester (Screens/HdsBetaTester.py). Here: same agreement (types
+# checked by default, each with its row, name and email optional, note checkbox unchecked, "I agree" only with
+# it), same tester menu (visible only after enrollment): message, "What I sent", team responses, sent data,
+# "What I am sending now", public appearance and account linking, note, exit with deletion. Same logic:
 # Components/HdsBetaTester.py.
 #
-# Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/beta-tester                   starea, textele, bifele, „Ce am trimis”, „Ce trimit acum”, raspunsurile
-#   POST /api/beta-tester-execute?fa=<ce>        acord, bife, mesaj, profil, leaga, cod-legare, profil-stare, dezleaga,
-#                                           raspunsuri, iesire (iesirea in doi pasi: pas=intreaba, apoi cod=),
-#                                           accepta-nota (acordul pe nota noua cu alegerile de dinainte),
-#                                           nota-mai-tarziu (banda notei noi revine maine)
-# Cat nota acceptata e mai veche, cadru_web.py pune sus pe orice pagina banda anuntului (bandaNota); pe /beta-tester,
-# in locul ei, caseta notei noi cu starea „Trimiterea e oprita pana accepti nota noua”.
-#   GET  /api/beta-tester-job?n=<nr>    rezultatul unei cereri spre server pornite de fa (profil, raspunsuri)
-#   GET  /beta-tester                       pagina
+# Routes (common gate of HdsJsonResource; anything that changes something requires, with cookie, POST, same origin
+#   and CSRF header): GET /api/beta-tester status, texts, checkboxes, "What I sent", "What I am sending now",
+#   responses POST /api/beta-tester-execute?fa=<what> agreement, checkboxes, message, profile, link, link-code,
+#                                           profile-status, unlink, responses, exit (two-step exit: step=ask,
+#                                           then code=), accept-note (agreement on new note with previous
+#                                           choices), note-later (new note bar returns
+# tomorrow) As long as the accepted note is older, cadru_web.py puts the announcement bar at the top of any page (bandaNota);
+# on /beta-tester, in its place, the new note box with status "Sending is stopped until
+#   you accept the new note". GET /api/beta-tester-job?n=<nr> result of a request to the server started by
+#   fa (profile, responses) GET /beta-tester page
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2; cererile spre server ruleaza pe firul lor
-# (HdsBetaTester.Cerere), iar pagina intreaba de rezultat. Fisierul nu importa nimic din enigma2 la incarcare: probele
-# de pe PC dau modulul lor (B) si setarile lor.
+# THREAD: render_GET / render_POST runs on the enigma2 thread; requests to the server run on their thread
+# (HdsBetaTester.Request), and the page asks for the result. The file does not import anything from enigma2 upon loading: PC
+# tests provide their module (B) and their settings.
 
 import itertools
 import json
 from html import escape
 
 CAMPURI = ("fa", "nume", "email", "nota", "fel", "text", "ecran", "jurnal", "captura", "nume_public", "cod", "pas",
-	"n", "automat") + ("jurnale", "canale", "sistem", "utilizare", "receptor", "probe")
+	"n", "automat", "model_dorit") + ("jurnale", "canale", "sistem", "utilizare", "receptor", "probe")
 _LUCRARI = {}
 _NUMAR = itertools.count(1)
 MAX_LUCRARI = 16
@@ -54,13 +54,13 @@ def _b(B=None):
 
 
 def _cont():
-	"""Contul meu (Components/HdsContReceptor.py): aceleasi texte ca pe receptor."""
+	"""My account (Components/HdsContReceptor.py): same texts as on the receiver."""
 	from Components import HdsContReceptor
 	return HdsContReceptor
 
 
 def _modulExista(nume):
-	"""Pagina altui modul al imaginii (probele) se arata numai daca modulul exista."""
+	"""The page of another image module (tests) is shown only if the module exists."""
 	try:
 		import importlib.util
 		return importlib.util.find_spec(nume) is not None
@@ -74,11 +74,11 @@ def _mc():
 
 
 def stare(B=None, b=None):
-	"""Pentru GET /api/beta-tester."""
+	"""For GET /api/beta-tester."""
 	B = _b(B)
 	b = b if b is not None else B.initConfig()
 	inscris = B.inscris(b)
-	# pus pe pauza (TODO 1391 b): formularul acordului cu alegerile de dinainte, iar acordul pastreaza identificatorul
+	# paused (TODO 1391 b): agreement form with previous choices, and the agreement keeps the identifier
 	pauza = not inscris and B.inPauza(b)
 	rez = {
 		"result": True,
@@ -130,12 +130,15 @@ def stare(B=None, b=None):
 			for _cheie, glif, titlu, rand in B.avantaje(existaAvantaje(B))]})
 	if inscris:
 		rez.update({
-			# identificatorul salvat nu pleaca spre browser, nici cu stelute; numai ca e pus
+			# the saved identifier does not go to the browser, not even with asterisks; it is only set
 			"id_pus": bool(b.id.value),
 			"id": b.id.value,
 			"acord": B.oraLocala(b.acord.value),
 			"nota": int(b.nota.value),
 			"public": b.public.value,
+			# FAF1612P: the model the tester wants to test ("" = this receiver) and the choices of the receiver screen
+			"model_dorit": b.model_dorit.value,
+			"modele_test": modeleTest(B, b),
 			"feluri_mesaj": [[f, _t(B.FELURI_MESAJ_TEXT[f])] for f in B.FELURI_MESAJ],
 			"text_id": textIdentificator(B, b),
 			"automat_text": _t("(automat în fiecare zi)") if b.automat.value else "",
@@ -160,8 +163,8 @@ def stare(B=None, b=None):
 	return rez
 
 
-# paginile altor module, aratate in meniul testerului numai daca modulul exista (probele receptorului; asistenta de
-# la distanta e pentru oricine, in Setari: /assistance)
+# pages of other modules, shown in the tester menu only if the module exists (receiver tests; remote
+# assistance is for everyone, in Settings: /assistance)
 PAGINI_ALTE = (
 	("/probe", "Probele receptorului", "Screens.HdsProbe"),
 )
@@ -172,7 +175,7 @@ def _paginaArata(cale, modul):
 
 
 def existaAvantaje(B):
-	"""Avantajele legate de un modul, aratate numai daca modulul e pe receptor (ca pe receptor)."""
+	"""Advantages linked to a module, shown only if the module is on the receiver (as on the receiver)."""
 	return {
 		"canal_testeri": B.modulCanalTesteri() is not None,
 		"forum": _modulExista("Screens.HdsForumReceptor"),
@@ -180,7 +183,7 @@ def existaAvantaje(B):
 
 
 def dataScurta(text):
-	""""AAAA-LL-ZZ HH:MM" -> "ZZ.LL.AAAA"; altfel textul ca atare."""
+	""""YYYY-MM-DD HH:MM" -> "DD.MM.YYYY"; otherwise the text as is."""
 	import re
 	m = re.match(r"\A(\d{4})-(\d{2})-(\d{2})", text or "")
 	return "%s.%s.%s" % (m.group(3), m.group(2), m.group(1)) if m else (text or "")
@@ -195,7 +198,7 @@ def _forum():
 
 
 def insignaForum():
-	"""Mesajele noi de pe forum de la ultima vizita (HdsForumReceptor.mesajeNoiCunoscute), ca text; "" fara ele."""
+	"""New forum messages since the last visit (HdsForumReceptor.mesajeNoiCunoscute), as text; "" without them."""
 	F = _forum()
 	if F is None or not _modulExista("Screens.HdsForumReceptor"):
 		return ""
@@ -203,8 +206,8 @@ def insignaForum():
 
 
 def verificaForum():
-	"""O citire a forumului in fundal, cel mult una la cateva minute (pagina nu o asteapta); True cand a pornit una
-	acum: pagina isi cere starea inca o data peste cateva secunde, ca sa arate numarul."""
+	"""A background forum read, at most one every few minutes (the page does not wait for it); True when one started
+	just now: the page requests its status again after a few seconds to show the number."""
 	F = _forum()
 	if F is None or not _modulExista("Screens.HdsForumReceptor"):
 		return False
@@ -212,7 +215,7 @@ def verificaForum():
 
 
 def numeForum(b):
-	"""Numele cu care apare omul pe forum (cel dat de forum sau cel public), "" cand nu se stie inca."""
+	"""The name the person appears with on the forum (the one given by the forum or the public one), "" when not yet known."""
 	try:
 		from Components import HdsForumReceptor
 		nume = HdsForumReceptor.numePublic()
@@ -222,8 +225,8 @@ def numeForum(b):
 
 
 def canalTesteri(B):
-	"""Bifa canalului testerilor (Primeste intai versiunile pentru testeri) pentru pagina, sau None fara ea. Se schimba
-	prin POST /api/actualizari-testeri (pornit=1|0), ruta modulului canalului testerilor."""
+	"""Tester channel checkbox (Receive tester versions first) for the page, or None without it. Changed via
+	POST /api/actualizari-testeri (started=1|0), the tester channel module route."""
 	A = B.modulCanalTesteri()
 	if A is None:
 		return None
@@ -232,9 +235,9 @@ def canalTesteri(B):
 
 
 def rapoarteQr(B, b):
-	"""Cardul „Nu ai internet?” (perechea web a ecranului Screens/HdsQrRapoarte.py): {titlu, text, rapoarte: [[titlu,
-	link]]}. Fiecare link are raportul intreg intr-o singura adresa (CONTRACT-QR, n = 1): pagina stb.hdsatelit.com/q/
-	il trimite singura cand telefonul il deschide. {} daca modulul lipseste."""
+	""""No internet?" card (web pair of the Screens/HdsQrRapoarte.py screen): {title, text, reports: [[title,
+	link]]}. Each link has the entire report in a single address (CONTRACT-QR, n = 1): the stb.hdsatelit.com/q/ page
+	sends it itself when the phone opens it. {} if the module is missing."""
 	try:
 		from Components import HdsQrRapoarte as R
 	except Exception:
@@ -254,7 +257,7 @@ def rapoarteQr(B, b):
 
 
 def textNotaNoua(B):
-	"""Textele anuntului notei noi (aceleasi ca pe receptor), pentru pagina /beta-tester si banda de pe orice pagina."""
+	"""New note announcement texts (same as on the receiver), for the /beta-tester page and the banner on any page."""
 	return {
 		"titlu": _t(B.NOTA_ANUNT_TITLU),
 		"anunt": _t(B.NOTA_ANUNT),
@@ -270,9 +273,9 @@ def textNotaNoua(B):
 
 
 def bandaNota(B=None):
-	"""Banda anuntului notei noi, pusa de cadru_web sus pe orice pagina (HTML gata, tradus), cat nota acceptata e mai
-	veche si „Mai tarziu” din web nu s-a apasat azi; "" altfel. Accept si Mai tarziu merg prin /api/beta-tester-execute, cu
-	jetonul sau antetul CSRF din antetul cadrului (#hdsAntet)."""
+	"""New note announcement banner, placed by cadru_web at the top of any page (HTML ready, translated), as long as the accepted
+	note is older and "Later" from the web was not pressed today; "" otherwise. Accept and Later go through /api/beta-tester-execute,
+	with the token or CSRF header from the frame header (#hdsAntet)."""
 	import html as _html
 	try:
 		B = _b(B)
@@ -283,8 +286,8 @@ def bandaNota(B=None):
 		return ""
 	e = _html.escape
 	noutati = "".join("<li>%s</li>" % e(x) for x in t["noutati"])
-	# sablonul nu are text de tradus (locurile __NUME__ primesc textele deja traduse); trece totusi prin traducere,
-	# ca orice sablon de pagina
+	# the template has no text to translate (the __NAME__ placeholders receive already translated texts); it still goes through translation,
+	# like any page template
 	banda = _traducePagina(BANDA_NOTA)
 	for loc, text in (("__TITLU__", e(t["titlu"])), ("__ANUNT__", e(t["anunt"])), ("__CE_E_NOU__", e(t["ce_e_nou"])),
 			("__NOUTATI__", noutati), ("__ACCEPT_RAND__", e(t["accept_rand"])), ("__ADRESA__", e(t["adresa"])),
@@ -326,6 +329,17 @@ BANDA_NOTA = """<section id="hdsNotaNoua" role="alert" style="margin:0 0 16px;pa
 </section>"""
 
 
+def modeleTest(B, b):
+	"""[[key, name]] of the wanted-model choice, the same as on the receiver (Screens/HdsBetaTester.HdsBetaPublic)."""
+	detectat = B._starea.get("nume_model") or ""
+	lista = [["", (_t("Acest receptor (%s)") % detectat) if detectat else _t("Acest receptor")]]
+	lista += [[k, n] for k, n in B.modeleDeTest()]
+	ales = b.model_dorit.value
+	if ales and ales not in [r[0] for r in lista] and B.modelDoritValid(ales):
+		lista.append([ales, B.numeModelTest(ales)])
+	return lista
+
+
 def textIdentificator(B, b):
 	return _t("Identificatorul tău: %s.\nAcordul din %s, nota de confidențialitate versiunea %d.") % (
 		b.id.value, B.oraLocala(b.acord.value), int(b.nota.value))
@@ -350,9 +364,9 @@ def _lucrare(cerere, ruta):
 
 
 class _MesajCuCaptura(object):
-	"""Mesajul cu captura (0.7.5 FIR, TODO 15.11 06:15 (TRI, captura in fir)): grab-ul merge pe un fir separat
-	(B.capturaOsdInFundal), mesajul intra in coada la intoarcere, pe firul enigma2, iar pagina afla rezultatul prin
-	/api/beta-tester-job, ca la profil. Inainte grab-ul rula aici, in cererea web, pe firul enigma2."""
+	"""Message with capture (0.7.5 FIR, TODO 15.11 06:15 (TRI, capture in thread)): grab runs on a separate thread
+	(B.capturaOsdInFundal), the message enters the queue upon return, on the enigma2 thread, and the page finds out the result via
+	/api/beta-tester-job, like for the profile. Previously, the grab ran here, in the web request, on the enigma2 thread."""
 
 	def __init__(self):
 		self.gata, self.ok, self.mesaj = False, False, ""
@@ -376,7 +390,7 @@ def fa(arg, B=None, b=None, mc=None, captura=None):
 			automat=arg.get("automat", "1") == "1")
 		return {"result": ok, "message": mesaj}
 	if ce == "accepta-nota":
-		# acordul pe nota noua cu alegerile de dinainte (le are receptorul; pagina nu trimite nimic personal)
+		# agreement on the new note with previous choices (the receiver has them; the page sends nothing personal)
 		ok, mesaj = B.acceptaNotaNoua(b)
 		return {"result": ok, "message": mesaj}
 	if ce == "nota-mai-tarziu":
@@ -397,7 +411,7 @@ def fa(arg, B=None, b=None, mc=None, captura=None):
 		ok, mesaj = B.pauza(b)
 		return {"result": ok, "message": mesaj}
 	if ce == "raport-canal":
-		from Components import HdsRaportCanal  # canalul de acum + ultimele randuri din jurnalele tunerului si zap-ului
+		from Components import HdsRaportCanal  # current channel + last lines from the tuner and zap logs
 		ok, mesaj = HdsRaportCanal.trimite(None, arg.get("text", ""), B)
 		return {"result": ok, "message": mesaj}
 	if ce == "mesaj":
@@ -416,7 +430,7 @@ def fa(arg, B=None, b=None, mc=None, captura=None):
 			if ok and poza is None:
 				mesaj += " " + _t("Captura nu s-a putut face; mesajul pleacă fără ea.")
 			lucrare_.termina(ok, mesaj)
-		# `captura` (probele): functia care face captura si cheama trimite(octeti sau None)
+		# `captura` (probes): the function that performs the capture and calls send(bytes or None)
 		(captura or B.capturaOsdInFundal)(trimite)
 		return _lucrare(lucrare_, "mesaj")
 	if ce in ("leaga", "cod-legare") and not B.legareForum():
@@ -429,8 +443,16 @@ def fa(arg, B=None, b=None, mc=None, captura=None):
 				"liniuță.")}
 		if not B.emailValid(email):
 			return {"result": False, "message": _t("Adresa de e-mail nu pare bună.")}
-		campuri = {"nume_public": nume or None}
-		if B.emailForum():
+		campuri = {}
+		if "nume_public" in arg:
+			campuri["nume_public"] = nume or None
+		# FAF1612P: sent only when the page changed it (a choice made by the team is not overwritten blindly)
+		if "model_dorit" in arg:
+			model = arg.get("model_dorit", "").strip()
+			if not B.modelDoritValid(model):
+				return {"result": False, "message": _t("Modelul ales nu e bun.")}
+			campuri["model_dorit"] = model or None
+		if B.emailForum() and "email" in arg:
 			campuri["email"] = email or None
 		return _lucrare(B.cerereProfil("profil", b, **campuri), "profil")
 	if ce == "leaga":
@@ -442,10 +464,10 @@ def fa(arg, B=None, b=None, mc=None, captura=None):
 	if ce in ("cod-legare", "profil-stare", "dezleaga"):
 		return _lucrare(B.cerereProfil(ce, b), ce)
 	if ce == "cont":
-		# CNT1112A: Contul meu (receptoarele, mesajele si asistentele din contul de pe site), de la ruta cont-receptor
+		# CNT1112A: My account (receivers, messages, and assistance from the account on the site), from the cont-receptor route
 		return _lucrare(_cont().porneste(b), "cont-receptor")
 	if ce == "raspunsuri":
-		c = B.Cerere(B.adresaServer(b), "raspunsuri", {"v": B.PROTOCOL, "id": b.id.value})
+		c = B.Cerere(B.adresaServer(b), "raspunsuri", B.corpRaspunsuri(b))
 		c.marcheaza_raspunsuri_vazute = True
 		c.start()
 		return _lucrare(c, "raspunsuri")
@@ -467,7 +489,7 @@ def fa(arg, B=None, b=None, mc=None, captura=None):
 
 
 def lucrare(arg, B=None, b=None):
-	"""GET /api/beta-tester-job?n=: {gata, result, message, profil, adresa, cod}."""
+	"""GET /api/beta-tester-job?n=: {ready, result, message, profile, address, code}."""
 	B = _b(B)
 	b = b if b is not None else B.initConfig()
 	try:
@@ -507,16 +529,22 @@ def lucrare(arg, B=None, b=None):
 			"ca tester”. E valabilă 10 minute.")
 		return rez
 	profil = c.raspuns.get("profil")
+	vechi, modelVechi = b.public.value, b.model_dorit.value
 	b.public.value = (profil or {}).get("nume_public") or ""
-	B.salveaza(b)
-	_uitaJetonulForumului()
-	rez["profil"] = B.textProfil(profil)
+	B.aplicaModelDorit(c.raspuns, b)
+	if vechi != b.public.value and modelVechi == b.model_dorit.value:
+		B.salveaza(b)
+	if ruta != "profil-stare" or vechi != b.public.value:
+		_uitaJetonulForumului()
+	rez["profil"] = B.textProfil(profil, b.model_dorit.value)
+	rez["public"] = b.public.value
+	rez["model_dorit"] = b.model_dorit.value
 	rez["message"] = rez["profil"]
 	return rez
 
 
 def _uitaJetonulForumului():
-	"""Numele public s-a schimbat: jetonul forumului (cu numele vechi in el) se uita, ca forumul sa arate numele nou."""
+	"""Public name changed: the forum token (with the old name in it) is checked, so the forum shows the new name."""
 	try:
 		from Components import HdsForumReceptor
 		HdsForumReceptor.uitaJetonul()
@@ -525,7 +553,7 @@ def _uitaJetonulForumului():
 
 
 def rute(baza, resource, B=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py."""
 
 	class StareResource(baza):
 		def render_GET(self, request):
@@ -572,7 +600,7 @@ def rute(baza, resource, B=None):
 
 
 def paginaNota(stil, config_pagina, B=None):
-	"""Aceeasi copie si limba ca pe receptor, inclusiv fara acces la site."""
+	"""Same copy and language as on the receiver, including without access to the site."""
 	B = _b(B)
 	nota = B.textNota()
 	if nota is None:
@@ -773,6 +801,7 @@ __STIL_PAGINI__
           <p class="nota emailcont ascuns">E-mailul (opțional) îți face un cont pe forum: primești o legătură și îți pui parola acolo, de pe orice aparat.</p>
           <p class="intrebare" id="profil"></p>
           <div class="rand"><label for="numePublic">Numele public</label><input type="text" id="numePublic" maxlength="40"></div>
+          <div class="rand"><label for="modelDorit">Modelul pe care îl testezi</label><select id="modelDorit"></select></div>
           <div class="rand emailcont ascuns"><label for="emailCont">E-mailul pentru cont (opțional)</label><input type="email" id="emailCont" maxlength="120"></div>
           <div class="butoane"><button type="button" class="principal" id="salveazaProfil">Salvează</button><button type="button" id="nuPublic">Nu mai apar public</button></div>
           <div class="rand forum ascuns"><label for="cod6">Codul de 6 cifre de pe site</label><input type="text" id="cod6" maxlength="6" inputmode="numeric"></div>
@@ -850,6 +879,8 @@ function eroareBeta(e){
 cerere = cerereBeta;
 nimicNuRaspunde = eroareBeta;
 var STARE = null;
+var MODEL_DORIT = "";
+var NUME_PUBLIC = "";
 var LOC_CONFIRMARE = $("confirmare").parentNode;
 function feluri(cutie, lista){
   cutie.textContent = "";
@@ -875,6 +906,20 @@ function avantaje(lista){
     var s = document.createElement("span"); s.textContent = a[2]; t.appendChild(s);
     d.appendChild(t); cutie.appendChild(d);
   });
+}
+function arataProfil(d){
+  // Keep edits made while the server was answering. Update the comparison values before the next save.
+  var nume = $("numePublic"), model = $("modelDorit"), ales = d.model_dorit || "";
+  $("valoarePublic").textContent = d.public || "";
+  if(nume.value === NUME_PUBLIC){ nume.value = d.public || ""; }
+  NUME_PUBLIC = d.public || "";
+  if(model.value === MODEL_DORIT && ales !== MODEL_DORIT){
+    if(!Array.prototype.some.call(model.options, function(o){ return o.value === ales; })){
+      model.add(new Option(ales, ales));
+    }
+    model.value = ales;
+  }
+  MODEL_DORIT = ales;
 }
 function arata(d){
 
@@ -922,7 +967,10 @@ function arata(d){
     feluri($("feluriMeniu"), d.feluri);
     $("numeMeniu").value = d.nume || ""; $("emailMeniu").value = d.email || "";
     $("automatMeniu").checked = !!d.automat;
-    $("numePublic").value = d.public || "";
+    $("numePublic").value = NUME_PUBLIC = d.public || "";
+    var md = $("modelDorit"); md.textContent = "";
+    (d.modele_test || []).forEach(function(m){ var o = document.createElement("option"); o.value = m[0]; o.textContent = m[1]; md.appendChild(o); });
+    md.value = d.model_dorit || ""; MODEL_DORIT = d.model_dorit || "";
     var s = $("felMesaj"); s.textContent = "";
     (d.feluri_mesaj || []).forEach(function(f){ var o = document.createElement("option"); o.value = f[0]; o.textContent = f[1]; s.appendChild(o); });
     if(d.ecran){ $("ecranMesaj").value = d.ecran; }
@@ -932,7 +980,7 @@ function arata(d){
   $("notaScurta").textContent = d.nota_scurta;
   $("ultima").textContent = d.ultima || "";
   $("automatUltima").textContent = d.automat_text || "";
-  $("valoarePublic").textContent = d.public || "";
+  arataProfil(d);
   document.querySelectorAll(".forum").forEach(function(e){ e.classList.toggle("ascuns", !d.legare_forum); });
   document.querySelectorAll(".emailcont").forEach(function(e){ e.classList.toggle("ascuns", !d.email_forum); });
   var pagini = (d.pagini || []).map(function(p){ return p[0]; });
@@ -1008,7 +1056,7 @@ function asteapta(n, dupa, pas){
       throw new Error("Rezultatul încă nu este confirmat. Verifică starea înainte de a trimite din nou.");
     }
     mesaj(d.message, !d.result);
-    if(d.profil){ $("profil").textContent = d.profil; }
+    if(d.profil){ $("profil").textContent = d.profil; arataProfil(d); }
     if(dupa){ dupa(d); }
     citeste(); return d;
   });
@@ -1061,10 +1109,23 @@ $("cereCont").addEventListener("click", cereCont);
 $("r-cont").addEventListener("toggle", function(){ if($("r-cont").open && !$("contStare").textContent){ cereCont(); } });
 $("cereRaspunsuri").addEventListener("click", function(){ var q = new URLSearchParams(); q.set("fa", "raspunsuri"); fa(q); });
 $("r-raspunsuri").addEventListener("toggle", function(){ if($("r-raspunsuri").open && STARE && STARE.insigna_raspunsuri){ var q = new URLSearchParams(); q.set("fa", "raspunsuri"); fa(q); } });
-$("salveazaProfil").addEventListener("click", function(){
-  var q = new URLSearchParams(); q.set("fa", "profil"); q.set("nume_public", $("numePublic").value); q.set("email", $("emailCont").value); fa(q);
+// A profile read can change the local settings revision. Finish it before starting a write.
+var profilInCurs = Promise.resolve();
+function cereProfil(q){
+  profilInCurs = profilInCurs.then(function(){ return fa(q); });
+}
+$("r-public").addEventListener("toggle", function(){
+  // An assignment may have changed on the server since installation. Read it only on demand.
+  if(this.open && STARE && STARE.inscris){ cereProfil(new URLSearchParams({fa: "profil-stare"})); }
 });
-$("nuPublic").addEventListener("click", function(){ var q = new URLSearchParams(); q.set("fa", "dezleaga"); fa(q); });
+$("salveazaProfil").addEventListener("click", function(){
+  var q = new URLSearchParams(); q.set("fa", "profil");
+  if($("numePublic").value !== NUME_PUBLIC){ q.set("nume_public", $("numePublic").value); }
+  if(STARE.email_forum){ q.set("email", $("emailCont").value); }
+  if($("modelDorit").value !== MODEL_DORIT){ q.set("model_dorit", $("modelDorit").value); }
+  cereProfil(q);
+});
+$("nuPublic").addEventListener("click", function(){ cereProfil(new URLSearchParams({fa: "dezleaga"})); });
 $("leaga").addEventListener("click", function(){ var q = new URLSearchParams(); q.set("fa", "leaga"); q.set("cod", $("cod6").value); fa(q); });
 $("codLegare").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("fa", "cod-legare");
@@ -1087,11 +1148,11 @@ setInterval(function(){ if(STARE && STARE.inscris){ citeste(); } }, 30000);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -1134,6 +1195,7 @@ TEXTE_PAGINA = {
 		N_("E-mailul (opțional) îți face un cont pe forum: primești o legătură și îți pui parola acolo, de "
 			"pe orice aparat."),
 		N_("Numele public"),
+		N_("Modelul pe care îl testezi"),
 		N_("E-mailul pentru cont (opțional)"),
 		N_("Nu mai apar public"),
 		N_("Codul de 6 cifre de pe site"),
@@ -1173,10 +1235,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

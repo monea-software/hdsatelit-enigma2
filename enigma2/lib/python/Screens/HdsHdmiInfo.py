@@ -1,16 +1,16 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Ecranul „Informații HDMI" (MENU > Informații Sistem > Informații HDMI). Doar in imaginea HDSatelit.
+"""„HDMI Information" screen (MENU > System Information > HDMI Information). Only in HDSatelit image.
 
-Trei coloane pe intelesul oricui (iesirea, culoarea si imaginea decodata; legatura, protectia la copiere si
-sunetul; televizorul) si o pagina pentru cunoscatori cu textul brut al driverului (tasta albastra; Stanga/Dreapta
-schimba fisierul). Datele si textele sunt in Components/HdsHdmiDate.py, testate pe PC cu starea reala a
-receptorului. Un singur eTimer (o bataie pe secunda): la doua batai se reciteste starea, la fiecare se scrie
-varsta ei in randul de jos; se opreste la inchidere.
-Coloanele se deruleaza pe pagini (Sus, Jos, CH+, CH-): randurile incep cu randul insusi, nu cu None, pentru ca eListbox
-muta pagina numai pe randuri selectabile (ca in Screens/Information.py); valorile prea lungi se rup pe mai multe randuri
-(HdsInformatiiTabel.rupt) in loc sa fie scurtate.
+Three columns for everyone (output, color and decoded image; link, copy protection and sound;
+TV) and a page for experts with raw driver text (blue button; Left/Right changes file). Data and
+texts are in Components/HdsHdmiDate.py, tested on PC with real receiver state. A single
+eTimer (one beat per second): at two beats state is re-read, at each one its age is written in
+the bottom row; stops on close. Columns scroll
+by pages (Up, Down, CH+, CH-): rows start with the row itself, not None, because eListbox moves page only
+on selectable rows (as in Screens/Information.py); values too long break into multiple rows
+(HdsInformatiiTabel.rupt) instead of being shortened.
 """
 import time
 
@@ -26,9 +26,9 @@ from Components.ScrollLabel import ScrollLabel
 from Components import HdsHdmiDate as D
 
 BATAIE_MS = 1000
-CITIRE_LA = 2            # batai intre doua citiri (2 s)
+CITIRE_LA = 2            # beats between two reads (2 s)
 
-# culorile din skinul HDSatelit si rezerva pentru un alt skin (0xRRGGBB, opac)
+# colors from the HDSatelit skin and reserve for another skin (0xRRGGBB, opaque)
 CULORI = {
 	'titlu': ('hdsBrandLight', 0x9FB4FF),
 	'linie': ('hdsTrack', 0x2A3350),
@@ -66,7 +66,7 @@ def _factor():
 
 
 def _font(alias, nume, marime, inaltime):
-	"""(gFont, inaltimea randului) din aliasul skinului (<alias name="HdsHdmi..."/>), altfel rezerva scalata."""
+	"""(gFont, row height) from skin alias (<alias name="HdsHdmi..."/>), otherwise scaled reserve."""
 	try:
 		import skin
 		if alias in skin.fonts:
@@ -74,14 +74,14 @@ def _font(alias, nume, marime, inaltime):
 			return skin.parseFont(alias, ((1, 1), (1, 1))), v[2] or inaltime
 	except Exception:
 		pass
-	# fara alias (alt skin): fontul pus din cod, cu Marimea textului si fontul HD Satelit (Components/HdsMarireText)
+	# without alias (other skin): font set from code, with Text Size and HD Satelit font (Components/HdsMarireText)
 	f = _factor()
 	from Components import HdsMarireText as MT
 	return MT.fontCod(nume, int(marime * f)), MT.inaltimeCod(int(inaltime * f))
 
 
 class HdsHdmiInfo(Screen, HelpableScreen):
-	# rezerva pentru un skin fara acest ecran (skinul HDSatelit il are, cu aliasurile de fonturi HdsHdmi*)
+	# reserve for a skin without this screen (HDSatelit skin has it, with font aliases HdsHdmi*)
 	skin = """
 	<screen name="HdsHdmiInfo" position="center,center" size="1240,690" title="Informații HDMI">
 		<widget name="coloana1" position="10,10" size="393,612" itemHeight="34" selectionDisabled="1" scrollbarMode="showNever" transparent="1" zPosition="2" />
@@ -99,9 +99,9 @@ class HdsHdmiInfo(Screen, HelpableScreen):
 		Screen.__init__(self, session)
 		HelpableScreen.__init__(self)
 		self.setTitle(_(D.TITLU))
-		self.radacina = radacina       # alt dosar doar la probe (emulatorul nu are /proc/msp)
+		self.radacina = radacina       # different folder only for testing (emulator doesn't have /proc/msp)
 		self.stare = None
-		self.ultimaCitire = None       # time.monotonic() la ultima citire care a gasit ceva
+		self.ultimaCitire = None       # time.monotonic() at last read that found something
 		self.bataie = 0
 		self.randuri = [None, None, None]
 		self.latimi = [0, 0, 0]
@@ -115,7 +115,7 @@ class HdsHdmiInfo(Screen, HelpableScreen):
 			self['coloana%d' % i] = MenuList([], content=eListboxPythonMultiContent)
 		self['brut'] = ScrollLabel('')
 		self['actualizat'] = Label('')
-		# TAB1412A: bara de derulare din dreapta coloanelor (HdsInformatiiTabel.arata_bara), ca in Informatii
+		# TAB1412A: scroll bar to the right of columns (HdsInformatiiTabel.arata_bara), as in Information
 		self['derulare'] = Label('')
 		self['derulare_cursor'] = Label('')
 		self['key_red'] = Label(_('Închide'))
@@ -136,16 +136,16 @@ class HdsHdmiInfo(Screen, HelpableScreen):
 			'right': (self.keyDreapta, _('Fișierul următor (text brut)')),
 			'upRepeated': self.keySus,
 			'downRepeated': self.keyJos,
-			'leftRepeated': self._nimic,         # tinuta apasat, Stanga/Dreapta nu sar peste fisiere
+			'leftRepeated': self._nimic,         # held down, Left/Right do not skip files
 			'rightRepeated': self._nimic,
-			# ridicarea tastei: nimic de facut, dar legata, ca jurnalul sa nu scrie „unknown action"
+			# key release: nothing to do, but bound, so log doesn't write "unknown action"
 			'upUp': self._nimic,
 			'downUp': self._nimic,
 			'leftUp': self._nimic,
 			'rightUp': self._nimic,
 		}, -1)
-		# CH+ si CH- (si |<< >>|) dau pagina: contextul listei de canale, ca in Screens/Information.py; tastele colorate
-		# din el merg la aceleasi functii (altfel jurnalul scrie "unknown action")
+		# CH+ and CH- (and |<< >>|) give page: channel list context, as in Screens/Information.py; colored buttons in
+		# it go to the same functions (otherwise log writes "unknown action")
 		self['pagini'] = ActionMap(['ChannelSelectBaseActions'], {
 			'nextBouquet': self.keySus,
 			'prevBouquet': self.keyJos,
@@ -156,9 +156,9 @@ class HdsHdmiInfo(Screen, HelpableScreen):
 			'showProviders': self._nimic,
 			'showFavourites': self.keyAlbastru,
 		}, -1)
-		# PAGE+ si PAGE-, HOME si END ajungeau numai la listele din C++
-		# (ListboxActions, context nativ): mutau numai prima coloana vazuta, iar randul de jos ramanea pe pagina veche.
-		# Prinse aici, cu contextul Python HdsPaginiActions (data/keymap.xml), ca Screens/Information.py.
+		# PAGE+ and PAGE-, HOME and END reached only lists in C++
+		# (ListboxActions, native context): moved only the first visible column, and the bottom row remained on the old page.
+		# Caught here, with Python HdsPaginiActions context (data/keymap.xml), like Screens/Information.py.
 		self['listaTaste'] = ActionMap(['HdsPaginiActions'], {
 			'pageUp': self.keySus,
 			'pageDown': self.keyJos,
@@ -171,13 +171,13 @@ class HdsHdmiInfo(Screen, HelpableScreen):
 		self.onLayoutFinish.append(self._pregateste)
 		self.onClose.append(self._laInchidere)
 
-	# ------------------------------------------------------------ pregatire si oprire
+	# ------------------------------------------------------------ preparation and shutdown
 
 	def _pregateste(self):
 		self.fontTitlu, self.inaltime = _font('HdsHdmiTitlu', 'Regular', 28, 42)
 		self.fontEticheta, _h = _font('HdsHdmiEticheta', 'Regular', 26, 42)
 		self.fontValoare, _h = _font('HdsHdmiValoare', 'Regular', 28, 42)
-		# fontul si marimea de acum, pentru masurarea textelor (HdsInformatiiTabel.scurtat, ca in Screens/Information.py)
+		# current font and size, for text measurement (HdsInformatiiTabel.shortened, as in Screens/Information.py)
 		self.masura = {}
 		for i, (g, nume, marime) in enumerate(((self.fontTitlu, 'HdsBold', 28), (self.fontEticheta, 'HdsCond', 26),
 				(self.fontValoare, 'HdsCond', 28))):
@@ -193,8 +193,8 @@ class HdsHdmiInfo(Screen, HelpableScreen):
 			lista.l.setFont(2, self.fontValoare)
 			lista.l.setItemHeight(self.inaltime)
 			lista.selectionEnabled(False)
-			# pagina cu pagina (ca in Screens/Information.py): MenuList pune derularea din setari (implicit rand cu rand),
-			# iar atunci paginile ecranului nu mai cad pe granitele socotite cu perPagina
+			# page by page (as in Screens/Information.py): MenuList puts scrolling from settings (default row by row), and
+			# then screen pages no longer fall on boundaries calculated with perPagina
 			try:
 				lista.instance.setScrollMargin(0)
 			except Exception:
@@ -203,7 +203,7 @@ class HdsHdmiInfo(Screen, HelpableScreen):
 				self.latimi[i] = lista.instance.size().width()
 			except Exception:
 				self.latimi[i] = int(544 * _factor())
-		# randurile unei pagini: inaltimea listei / inaltimea randului (atatea muta eListbox la o pagina)
+		# page rows: list height / row height (that many eListbox moves per page)
 		try:
 			self.perPagina = max(1, self['coloana1'].instance.size().height() // self.inaltime)
 		except Exception:
@@ -219,7 +219,7 @@ class HdsHdmiInfo(Screen, HelpableScreen):
 		except ValueError:
 			pass
 
-	# ------------------------------------------------------------ citirea, o data la 2 s
+	# ------------------------------------------------------------ reading, once every 2 s
 
 	def _bate(self):
 		self.bataie += 1
@@ -231,7 +231,7 @@ class HdsHdmiInfo(Screen, HelpableScreen):
 	def _citeste(self):
 		try:
 			s = D.citeste(self.radacina, anterior=self.stare, brut=self.brutVizibil)
-		except Exception as e:           # citeste() nu arunca; paza in plus, ecranul nu cade
+		except Exception as e:           # read() does not throw; extra guard, screen doesn't crash
 			_jurnal('citire: %s' % e)
 			s = None
 		if s is not None and s.gasit:
@@ -239,12 +239,12 @@ class HdsHdmiInfo(Screen, HelpableScreen):
 			self.ultimaCitire = time.monotonic()
 		elif self.stare is None:
 			self.stare = s if s is not None else D.Stare()
-		# altfel raman datele bune de data trecuta, iar randul de jos arata cat de vechi sunt
+		# otherwise good data from last time remains, and bottom row shows how old they are
 		self._deseneaza()
 		self._arataVarsta()
 
 	def _ales(self):
-		"""modul ales in Setari > Video (config.av.hds_videomode din Components/VideoOutput.py), daca exista"""
+		"""mode selected in Settings > Video (config.av.hds_videomode from Components/VideoOutput.py), if it exists"""
 		try:
 			from Components.config import config
 			el = config.av.content.items.get('hds_videomode')
@@ -270,8 +270,8 @@ class HdsHdmiInfo(Screen, HelpableScreen):
 			_jurnal('bara de derulare: %r' % (e,))
 
 	def _pagina(self):
-		"""(pagina, pagini) a coloanelor: Sus si Jos muta cursorul listelor cu cate o pagina intreaga, deci pagina e
-		cursorul / randurile unei pagini, pe coloana cea mai lunga."""
+		"""(page, pages) of columns: Up and Down move list cursor by one whole page, so page is
+		cursor / rows of a page, on the longest column."""
 		n = max(1, self.perPagina)
 		pagina, pagini = 1, 1
 		for i in range(3):
@@ -283,7 +283,7 @@ class HdsHdmiInfo(Screen, HelpableScreen):
 				pass
 		return min(pagina, pagini), pagini
 
-	# ------------------------------------------------------------ desenul
+	# ------------------------------------------------------------ drawing
 
 	def _deseneaza(self):
 		try:
@@ -294,7 +294,7 @@ class HdsHdmiInfo(Screen, HelpableScreen):
 		for i in range(3):
 			col = self._incapute(coloane[i] if i < len(coloane) else [], self.latimi[i])
 			if col == self.randuri[i]:
-				continue                   # nimic schimbat: lista nu se redeseneaza
+				continue                   # nothing changed: list is not redrawn
 			self.randuri[i] = col
 			lista = self['coloana%d' % (i + 1)]
 			try:
@@ -308,9 +308,9 @@ class HdsHdmiInfo(Screen, HelpableScreen):
 			self._deseneazaBrut()
 
 	def _incapute(self, col, w):
-		"""Coloana cu textele prea lungi rupte pe mai multe randuri: eticheta si valoarea continua fiecare sub ea (sub cea
-		mai scurta locul ramane gol), un titlu continua pe randul urmator (linia ramane sub ultimul rand); fiecare text
-		cu masurile fontului lui (0 titlu, 1 eticheta, 2 valoare), ca in _intrare."""
+		"""Column with texts too long broken into multiple rows: label and value continue each below it (under the shortest
+		one the space remains empty), a title continues on the next row (line remains under the last row); each text
+		with its font measurements (0 title, 1 label, 2 value), as in _entry."""
 		from Components import HdsInformatiiTabel as T
 		if w <= 0:
 			return col
@@ -334,8 +334,8 @@ class HdsHdmiInfo(Screen, HelpableScreen):
 		return rez
 
 	def _intrare(self, r, w):
-		# primul element e randul insusi, nu None: eListbox muta pagina numai pe randuri selectabile; selectia nu se
-		# vede (selectionEnabled(False))
+		# first element is the row itself, not None: eListbox moves page only on selectable rows; selection is not
+		# visible (selectionEnabled(False))
 		c = self.c
 		h = self.inaltime
 		if r[0] == 'titlu':
@@ -347,7 +347,7 @@ class HdsHdmiInfo(Screen, HelpableScreen):
 					backcolor=c['linie'], backcolor_sel=c['linie']),
 			]
 		if r[0] == 'titlu_sus':
-			# randurile de deasupra ale unui titlu rupt (_incapute), fara linia de sub titlu
+			# rows above a broken title (_unfitted), without the line under the title
 			return [r, MultiContentEntryText(pos=(0, 0), size=(w, h), font=0, flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER,
 				text=r[1], color=c['titlu'], color_sel=c['titlu'])]
 		_tip, eticheta, valoare, ton = r
@@ -361,8 +361,8 @@ class HdsHdmiInfo(Screen, HelpableScreen):
 		]
 
 	def _s(self, text, latime, font):
-		"""Textul unei celule, intreg: titlurile, etichetele si valorile prea lungi sunt rupte pe mai multe randuri de
-		_incapute, deci nu mai e nimic de scurtat cu "..."."""
+		"""Text of a cell, whole: titles, labels and values too long are broken into multiple rows by _unfitted,
+		so there is nothing left to shorten with "..."."""
 		return text
 
 	def _deseneazaBrut(self, sus=False):
@@ -384,14 +384,14 @@ class HdsHdmiInfo(Screen, HelpableScreen):
 			self['brut'].pageDown()
 
 	def _paginaBruta(self):
-		"""pagina la care e derulat textul brut, ca improspatarea sa nu-l duca inapoi sus"""
+		"""page to which raw text is scrolled, so refreshing doesn't take it back to the top"""
 		try:
 			b = self['brut']
 			return int(-b.long_text.position().y() // b.pageHeight) if b.pageHeight > 0 else 0
 		except Exception:
 			return 0
 
-	# ------------------------------------------------------------ taste
+	# ------------------------------------------------------------ keys
 
 	def _nimic(self):
 		pass
@@ -404,7 +404,7 @@ class HdsHdmiInfo(Screen, HelpableScreen):
 			self['brut'].show()
 			self['key_blue'].setText(_('Pe scurt'))
 			self.textBrut = None
-			self._citeste()                # dosarele /proc/stb intregi, doar cat se vede pagina bruta
+			self._citeste()                # whole /proc/stb folders, only as much as the raw page is visible
 			self._deseneazaBrut(sus=True)
 		else:
 			self['brut'].hide()
@@ -431,7 +431,7 @@ class HdsHdmiInfo(Screen, HelpableScreen):
 			self._arataVarsta()
 
 	def keyInceput(self):
-		"""HOME: prima pagina (toate coloanele, sau textul brut)."""
+		"""HOME: first page (all columns, or raw text)."""
 		if self.brutVizibil:
 			self['brut'].firstPage()
 		else:
@@ -440,7 +440,7 @@ class HdsHdmiInfo(Screen, HelpableScreen):
 			self._arataVarsta()
 
 	def keySfarsit(self):
-		"""END: ultima pagina; fiecare coloana la ultimul ei rand (pagina e a celei mai lungi)."""
+		"""END: last page; each column at its last row (page belongs to the longest one)."""
 		if self.brutVizibil:
 			self['brut'].lastPage()
 		else:

@@ -2,43 +2,43 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsSemnaturaPornire.py: randul „HD Satelit <versiune> · moneasoftware.com & hdsatelit.com” scris peste poza de
-# pornire, cat se incarca interfata. Poza (/usr/share/backdrop.mvi) o pune showiframe pe stratul video, fara niciun
-# text in ea; randul se deseneaza pe OSD, deasupra ei, de lib/gdi/ecranpornire.cpp (deseneazaSemnaturaPornire): o
-# capsula intunecata, pe jumatate stravezie, cu textul centrat, jos, in acelasi loc peste orice poza, si cu versiunea
-# imaginii, ca omul sa vada dupa o actualizare ca s-a instalat cea noua.
+# HdsSemnaturaPornire.py: the "HD Satelit <version> · moneasoftware.com & hdsatelit.com" line written over the boot
+# image, while the interface loads. The image (/usr/share/backdrop.mvi) is placed by showiframe on the video layer, without
+# any text in it; the line is drawn on the OSD, above it, by lib/gdi/ecranpornire.cpp (deseneazaSemnaturaPornire): a dark
+# capsule, half-transparent, with centered text, at the bottom, in the same place over any image, and with the image version,
+# so the user can see after an update that the new one was installed.
 #
-# Cum il cheama mytest.py (trei locuri, fiecare in try/except: pornirea nu depinde de el):
-#   1. arata() cat mai devreme, dupa profile("PYTHON_START"): OSD-ul are atunci 720x576, iar capsula se face la
-#      masurile pentru 1920x1080 si se pune micsorata (placa video intinde OSD-ul pe tot ecranul);
-#   2. arata() din nou dupa skin.loadSkinData(): skinul schimba rezolutia OSD-ului, iar gFBDC::setResolution sterge
-#      tot ce era desenat, deci capsula se pune din nou, la rezolutia skinului;
-#   3. ascundeLaPrimulDesen() tot atunci: la primul pas al buclei principale (cand se deschide primul ecran) cere
-#      desktopului redesenarea locului capsulei. De obicei nici nu e nevoie (schimbarea rezolutiei face desktopul sa
-#      redeseneze tot ecranul), dar un skin cu rezolutia de pornire nu ar sterge-o altfel.
+# How mytest.py calls it (three places, each in try/except: boot does not depend on it):
+#   1. show() as early as possible, after profile("PYTHON_START"): OSD is then 720x576, and the capsule is made
+#      at 1920x1080 measurements and placed scaled down (video board stretches OSD to full screen);
+#   2. show() again after skin.loadSkinData(): skin changes OSD resolution, and gFBDC::setResolution clears
+#      everything drawn, so the capsule is placed again, at skin resolution;
+#   3. ascundeLaPrimulDesen() at the same time: at the first step of the main loop (when the first screen opens) it asks
+#      the desktop to redraw the capsule location. Usually it is not even needed (resolution change makes the desktop redraw
+#      the whole screen), but a skin with the boot resolution would not clear it otherwise.
 #
-# Textul nu se traduce: la primul pas limba interfetei nu e inca incarcata, iar „HD Satelit 0.1.6” se citeste la fel
-# in orice limba. Fontul (HdsRegular din imagine) se inregistreaza aici sub numele HdsSemnatura, fiindca la primul pas
-# skinul nu a inregistrat inca niciun font; addFont pe un fisier care nu e font opreste enigma2 (lib/gdi/font.cpp),
-# deci fisierul se verifica inainte (marime si semnatura TrueType/OpenType).
-# Modulul nu importa nimic din enigma la incarcare, ca sa poata fi incercat pe PC.
+# Text is not translated: at the first step the interface language is not yet loaded, and "HD Satelit 0.1.6" reads the
+# same in any language. The font (HdsRegular from image) is registered here under the name HdsSemnatura, because at the
+# first step the skin has not yet registered any font; addFont on a file that is not a font stops enigma2 (lib/gdi/font.cpp),
+# so the file is verified beforehand (size and signature TrueType/OpenType).
+# The module imports nothing from enigma on loading, so it can be tested on PC.
 #
-# 0.7.7 (OSD; e-mailul 6416, Vu+ Solo SE; TODO 15.11 14:22): in coltul din dreapta jos „Enigma2 pornește...”, ca omul sa
-# stie ca interfata se incarca. Se pune din mytest.py dupa skin.loadSkinData (arataColt, inaintea lui arata()): o fereastra
-# mica pe desktop, cu aceleasi culori si aceeasi inaltime ca semnatura, desenata pe loc (bucla principala nu merge inca);
-# desenul poate sterge capsula, de aceea arata() vine dupa. Pleaca odata cu semnatura, la primul pas al buclei. Inainte de
-# skin (primul arata()) nu exista fonturi si stil de ferestre, deci textul apare de la incarcarea skinului pana la primul
-# ecran. Limba interfetei nu e inca activata: limba se citeste din setari (config.osd.language), traducerea din catalogul
-# gettext al ei, incarcat separat (fara sa schimbe limba interfetei); fara traducere, engleza.
+# 0.7.7 (OSD; e-mail 6416, Vu+ Solo SE; TODO 15.11 14:22): in the bottom right corner "Enigma2 is starting...", so the user
+# knows the interface is loading. It is placed from mytest.py after skin.loadSkinData (arataColt, before show()): a small window
+# on the desktop, with the same colors and same height as the signature, drawn on the spot (main loop not running yet); the
+# drawing can clear the capsule, that's why show() comes after. It leaves with the signature, at the first step of the loop. Before
+# the skin (first show()) there are no fonts and window styles, so the text appears from skin loading until the first screen.
+# Interface language is not yet activated: language is read from settings (config.osd.language), translation from its gettext
+# catalog, loaded separately (without changing interface language); without translation, English.
 
 #
-# HOT0212A (TDN0112S nr 217; cererea lui lme, forum 1582 #2792): steagul limbii alese, cu alegerea „Language flag on the
-# startup screen” (config.usage.hds_steag_pornire, Nu din fabrica; Setari si /settings?id=usage). Alegerea si limba se citesc
-# din fisierul de setari (la pornire config nu e incarcat), deci dupa o schimbare a limbii pornirea urmatoare arata steagul
-# limbii noi. Steagurile sunt cele ale listei de limbi (data/countries, 60x40), alese la fel ca acolo: partea de dupa „_” din
-# codul limbii (ro_RO -> ro.png, fy_x-FY -> x-fy.png). Locul: in mijloc, chiar deasupra capsulei cu „HD Satelit <versiune>”
-# (sub ea raman numai 40 de puncte pana la marginea ecranului) si sub panoul barei de pornire (HdsBaraPornire.PANOU). Se pune
-# odata cu textul din colt (dupa skin.loadSkinData) si pleaca odata cu el, la primul pas al buclei.
+# HOT0212A (TDN0112S no 217; lme request, forum 1582 #2792): language flag of the chosen language, with the choice "Language
+# flag on the startup screen" (config.usage.hds_steag_pornire, No by default; Settings and /settings?id=usage). Choice and language
+# are read from the settings file (at startup config is not loaded), so after a language change the next startup shows the new
+# language flag. Flags are those from the language list (data/countries, 60x40), chosen the same way as there: the part after "_"
+# in the language code (ro_RO -> ro.png, fy_x-FY -> x-fy.png). Location: in the middle, just above the capsule with "HD Satelit
+# <version>" (below it remain only 40 points to the screen edge) and below the startup bar panel (HdsBaraPornire.PANOU). It is
+# placed with the corner text (after skin.loadSkinData) and leaves with it, at the first loop step.
 
 import os
 import re
@@ -51,38 +51,38 @@ FONTURI = (
 	"/usr/share/enigma2/HDSatelit/fonts/HdsRegular.ttf",
 )
 IMAGE_VERSION = "/etc/image-version"
-# un font adevarat are zeci de KB; sub atat fisierul e taiat
+# a real font has tens of KB; below that the file is truncated
 MARIME_MINIMA_FONT = 10 * 1024
 SEMNATURI_FONT = (b"\x00\x01\x00\x00", b"OTTO", b"true", b"ttcf")
 LUNGIME_BUILD = 16
-# o parte a versiunii cu doua cifre (0.3.10): fiecare parte pe doua cifre (Makefile.am, HdsJurnalVersiuni)
+# a part of the version with two digits (0.3.10): each part on two digits (Makefile.am, HdsJurnalVersiuni)
 LUNGIME_BUILD_LUNG = 19
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textul se traduce in textColt."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: text is translated in textColt."""
 	return text
 
 
-# textul din colt: cheia (romana, ca toate textele imaginii) si rezerva engleza
-# TRANSLATORS: la pornire, in coltul din dreapta jos, pana la primul ecran („Enigma2” ramane asa; in turca promis
-# „Enigma2 başlatılıyor...”)
+# corner text: key (Romanian, like all image texts) and English fallback TRANSLATORS:
+# at startup, in the bottom right corner, until the first screen ("Enigma2" remains as is; in Turkish promised
+# "Enigma2 başlatılıyor...")
 TEXT_COLT = N_("Enigma2 pornește...")
 TEXT_COLT_EN = "Enigma2 is starting..."
 CALE_SETARI = "/etc/enigma2/settings"
-# masurile pe 1920x1080 (ca semnatura din lib/gdi/ecranpornire.cpp: font 30, inaltime 56, 40 de jos, culorile ei);
-# 48 de la marginea din dreapta: zona sigura a ecranului (ca rotita din stanga sus, main/enigma.cpp)
+# 1920x1080 dimensions (like the signature in lib/gdi/ecranpornire.cpp: font 30, height 56, 40 from bottom, its
+# colors); 48 from the right edge: screen safe area (like the top left spinner, main/enigma.cpp)
 COLT_FONT = 30
 COLT_INALTIME = 56
 COLT_MARGINE_TEXT = 32
 COLT_JOS = 40
 COLT_DREAPTA = 48
-COLT_FUNDAL = (10, 14, 26, 255 - 184)   # gRGB: al patrulea = transparenta (0 plin)
+COLT_FUNDAL = (10, 14, 26, 255 - 184)   # gRGB: fourth = transparency (0 full)
 COLT_TEXT = (240, 246, 252, 0)
 COLT_Z = 100
 
-# steagul (HOT0212A): masurile pe 1920x1080; capsula semnaturii are SEMN_INALTIME si sta la SEMN_JOS de marginea de jos
-# (lib/gdi/ecranpornire.cpp); STEAG_SPATIU intre steag si capsula
+# flag (HOT0212A): measurements on 1920x1080; signature capsule has SEMN_INALTIME and is positioned at SEMN_JOS from the bottom
+# edge (lib/gdi/ecranpornire.cpp); STEAG_SPATIU between flag and capsule
 CHEIE_STEAG = "config.usage.hds_steag_pornire"
 LIMBA_FABRICA = "ro_RO"
 DOSARE_STEAGURI = ("/usr/share/enigma2/countries",)
@@ -95,8 +95,8 @@ SEMN_JOS = 40
 _font_pus = [False]
 _ceasuri = []
 _legaturi = []
-_colt = []      # [fereastra, eticheta] cat se vede textul din colt
-_steag = []     # [fereastra, pixmap] cat se vede steagul
+_colt = []      # [window, label] visibility of the corner text
+_steag = []     # [window, pixmap] while the flag is visible
 
 
 def _jurnal(text):
@@ -104,9 +104,9 @@ def _jurnal(text):
 
 
 def versiuneImagine(cale=IMAGE_VERSION):
-	"""„0.1.6” din randul version= al /etc/image-version (16 cifre: felul, major, minor, revizia, data si ora
-	constructiei; 19 cifre cand o parte are doua cifre, "0.3.10"). Sir gol daca fisierul lipseste sau randul are alta
-	forma (alta imagine, emulatorul)."""
+	""""0.1.6" from the version= line of /etc/image-version (16 digits: type, major, minor, revision, build date
+	and time; 19 digits when a part has two digits, "0.3.10"). Empty string if file is missing or line has a different
+	format (other image, emulator)."""
 	try:
 		with open(cale, "rb") as f:
 			text = f.read(4096).decode("utf-8", "replace")
@@ -126,8 +126,8 @@ def versiuneImagine(cale=IMAGE_VERSION):
 
 
 def textSemnatura(versiune=None):
-	"""Randul scris peste poza: „HD Satelit 0.1.6 · moneasoftware.com & hdsatelit.com”; fara versiune cunoscuta,
-	numai siturile."""
+	"""Line written over the image: "HD Satelit 0.1.6 · moneasoftware.com & hdsatelit.com"; without known version,
+	only the sites."""
 	if versiune is None:
 		versiune = versiuneImagine()
 	if versiune:
@@ -136,7 +136,7 @@ def textSemnatura(versiune=None):
 
 
 def fontBun(cale):
-	"""Fisierul pare un font TrueType/OpenType intreg (marime si primii patru octeti)."""
+	"""The file appears to be a full TrueType/OpenType font (size and first four bytes)."""
 	try:
 		if os.path.getsize(cale) < MARIME_MINIMA_FONT:
 			return False
@@ -160,7 +160,7 @@ def _puneFont():
 
 
 def arata():
-	"""Deseneaza semnatura pe OSD, la rezolutia de acum. True daca s-a desenat. Nu arunca."""
+	"""Draw the signature on the OSD, at current resolution. True if drawn. Do not throw."""
 	try:
 		_puneFont()
 		from enigma import deseneazaSemnaturaPornire
@@ -174,7 +174,7 @@ def arata():
 
 
 def valoareSetari(nume, cale=None):
-	"""Valoarea cheii `nume` din fisierul de setari, sau "" (fisier lipsa, rand lipsa: valoarea din fabrica)."""
+	"""The value of key `nume` from the settings file, or "" (missing file, missing line: factory value)."""
 	try:
 		with open(cale or CALE_SETARI, "rb") as f:
 			text = f.read(1024 * 1024).decode("utf-8", "replace")
@@ -188,18 +188,18 @@ def valoareSetari(nume, cale=None):
 
 
 def limbaSetari(cale=None):
-	"""config.osd.language din fisierul de setari („tr_TR”), sau "" (fisier lipsa, rand lipsa: limba din fabrica)."""
+	"""config.osd.language from the settings file ("tr_TR"), or "" (file missing, line missing: factory language)."""
 	return valoareSetari("config.osd.language", cale)
 
 
 def steagPornit(cale=None):
-	"""Alegerea „Language flag on the startup screen” din fisierul de setari (Nu din fabrica: config nu scrie valoarea din
-	fabrica, deci numai randul „=True” o porneste)."""
+	""""Language flag on the startup screen" choice from the settings file (Not factory: config does not write the factory
+	value, so only the "=True" line enables it)."""
 	return valoareSetari(CHEIE_STEAG, cale).lower() == "true"
 
 
 def _dosareSteaguri():
-	"""Dosarul steagurilor temei (ca lista de limbi, Screens/LanguageSelection.py), apoi cel al imaginii."""
+	"""Theme flags folder (like language list, Screens/LanguageSelection.py), then the image's folder."""
 	rez = []
 	try:
 		from Tools.Directories import resolveFilename, SCOPE_CURRENT_SKIN
@@ -210,8 +210,8 @@ def _dosareSteaguri():
 
 
 def fisierSteag(limba=None, dosar=None):
-	"""Calea steagului limbii „ro_RO” (partea de dupa „_”, cu litere mici, ca lista de limbi), din `dosar` sau din dosarele
-	steagurilor; limba goala = cea din fabrica; None cand nu e niciun steag pentru ea."""
+	"""Path of the language flag "ro_RO" (the part after "_", in lowercase, like the language list), from `dosar` or from the
+	flag folders; empty language = factory default; None when there is no flag for it."""
 	limba = limba or LIMBA_FABRICA
 	tara = (limba.split("_", 1)[1] if "_" in limba else limba).lower()
 	if not re.match(r"^[a-z0-9-]{1,8}$", tara):
@@ -224,8 +224,8 @@ def fisierSteag(limba=None, dosar=None):
 
 
 def arataSteag():
-	"""Dupa skin.loadSkinData, cu alegerea pornita: steagul limbii alese deasupra semnaturii (vezi antetul), desenat pe loc.
-	True daca s-a pus. Nu arunca. Dupa el trebuie chemat arata() (desenul desktopului poate sterge capsula)."""
+	"""After skin.loadSkinData, with choice enabled: chosen language flag above the signature (see header), drawn on the spot.
+	True if placed. Do not throw. After it, show() must be called (desktop drawing may clear the capsule)."""
 	try:
 		if not steagPornit(CALE_SETARI):
 			return False
@@ -271,7 +271,7 @@ def arataSteag():
 
 
 def ascundeSteag():
-	"""Steagul pleaca (locul lui se redeseneaza la urmatorul desen al desktopului). Nu arunca."""
+	"""Flag leaves (its place is redrawn at the next desktop draw). Do not throw."""
 	if not _steag:
 		return
 	try:
@@ -291,8 +291,8 @@ def _dosarCataloage():
 
 
 def textColt(limba=None, dosar=None):
-	"""„Enigma2 pornește...” in limba data (implicit cea din setari, „ro_RO” din fabrica): din catalogul gettext al limbii,
-	incarcat separat; o limba fara catalog sau fara traducere ia engleza (catalogul en, apoi TEXT_COLT_EN). Nu arunca."""
+	""""Enigma2 starting..." in the given language (default is the one from settings, "ro_RO" from factory): from the language's gettext catalog,
+	loaded separately; a language without a catalog or without translation defaults to English (en catalog, then TEXT_COLT_EN). Do not discard."""
 	if limba is None:
 		limba = limbaSetari() or "ro_RO"
 	if limba.split("_")[0].lower() == "ro":
@@ -311,8 +311,8 @@ def textColt(limba=None, dosar=None):
 
 
 def arataColt(text=None):
-	"""Dupa skin.loadSkinData: textul din coltul din dreapta jos (vezi antetul), desenat pe loc. True daca s-a pus. Nu
-	arunca. Dupa el trebuie chemat arata() (desenul desktopului poate sterge capsula)."""
+	"""After skin.loadSkinData: bottom right corner text (see header), drawn on the spot. True if placed. Do not
+	throw. After it, show() must be called (desktop drawing may clear the capsule)."""
 	try:
 		from enigma import eWindow, eLabel, eSize, ePoint, gFont, gRGB, getDesktop
 		if text is None:
@@ -332,7 +332,7 @@ def arataColt(text=None):
 		except Exception:
 			pass
 		eticheta = eLabel(fereastra.child())
-		# HdsRegular (aliasul semnaturii) cand s-a putut inregistra, altfel fontul obisnuit al skinului
+		# HdsRegular (signature alias) when it could be registered, otherwise the skin's regular font
 		eticheta.setFont(gFont(ALIAS_FONT if _font_pus[0] else "Regular", max(8, int(round(COLT_FONT * fy)))))
 		eticheta.setNoWrap(1)
 		eticheta.resize(eSize(lw, inaltime))
@@ -366,14 +366,14 @@ def arataColt(text=None):
 
 
 def ascundeColt():
-	"""Fereastra din colt pleaca (locul ei se redeseneaza la urmatorul desen al desktopului). Nu arunca."""
+	"""Corner window leaves (its place is redrawn at the next desktop draw). Do not throw."""
 	if not _colt:
 		return
 	try:
 		_colt[0].hide()
 	except Exception as eroare:
 		_jurnal("textul din colt nu s-a ascuns: %s" % eroare)
-	del _colt[1:]     # eticheta (copilul ferestrei) intai, apoi fereastra
+	del _colt[1:]     # label (window child) first, then window
 	del _colt[:]
 
 
@@ -390,7 +390,7 @@ def _ascunde():
 
 
 def ascundeLaPrimulDesen():
-	"""La primul pas al buclei principale, locul semnaturii se redeseneaza (vezi antetul). Nu arunca."""
+	"""At the first step of the main loop, the signature place is redrawn (see header). Do not throw."""
 	try:
 		from enigma import eTimer
 		ceas = eTimer()

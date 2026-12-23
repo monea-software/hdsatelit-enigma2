@@ -2,49 +2,49 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# osd_strat.py: stratul grafic al receptorului (meniurile, bara de informatii, subtitrarea, ghidul, tot ce deseneaza
-# enigma2 pe ecran) pentru browser, ca strat separat, cu transparenta, peste imaginea live (GET /api/tv-osd, tv_web.py).
+# osd_strat.py: receiver graphic layer (menus, info bar, subtitles, guide, everything enigma2 draws on screen)
+# for the browser, as a separate layer, with transparency, over the live image (GET /api/tv-osd, tv_web.py).
 #
-# DE UNDE: /dev/fb0 (hifb), numai citire. Marimea din /sys/class/graphics/fb0 (mode, stride, bits_per_pixel) si pagina
-# afisata din pan (enigma2 poate avea doua pagini, gFBDC::flip). Pixelii: 32 de biti, octetii B, G, R, A; alfa 0 unde
-# se vede imaginea canalului. Python-ul imaginii nu are mmap, deci citirea e cu os.pread, rand cu rand.
+# SOURCE: /dev/fb0 (hifb), read-only. Size from /sys/class/graphics/fb0 (mode, stride, bits_per_pixel) and displayed
+# page from pan (enigma2 can have two pages, gFBDC::flip). Pixels: 32 bits, bytes B, G, R, A; alpha 0 where the
+# channel image is visible. The image Python lacks mmap, so reading is done with os.pread, row by row.
 #
-# CAT COSTA (masurat pe Amiko Viper 4K V20, cu meniul principal deschis, timp de procesor):
-#   citirea paginii intregi (8 MB) 57-81 ms; crc32 pe 8 MB 32 ms; un rand din 8 (135 de randuri) + crc32 11 ms;
-#   deflate BGRA 960x540 29 ms (44 KB), 1920x1080 110 ms (134 KB); schimbarea culorilor BGRA->RGBA pentru PNG ar mai
-#   costa 39 ms la 960x540 si 154 ms la 1920x1080, de aceea browserul primeste BGRA brut (comprimat gzip) si il
-#   deseneaza el pe un canvas. `grab -o -p` (unealta de captura) costa 1,1 s pe cadru, `-r 960` 0,45 s.
-#   Din nou pe 0.3.40 (codarea intreaga, mediana din 5): 960x540 129 ms (citire 36, crc 19, un pixel din
-#   doi + deflate 76; 43 KB), 1920x1080 248 ms (citire 64, crc 35, deflate 143; 132 KB). zlib Z_RLE si Z_HUFFMAN_ONLY
-#   sunt mai lente si mai mari; citirea dintr-o bucata castiga numai ~7 ms.
+# COST (measured on Amiko Viper 4K V20, with main menu open, processor time): reading
+#   entire page (8 MB) 57-81 ms; crc32 on 8 MB 32 ms; one row from 8 (135 rows) + crc32 11 ms; deflate BGRA
+#   960x540 29 ms (44 KB), 1920x1080 110 ms (134 KB); changing colors BGRA->RGBA for PNG would cost another 39 ms
+#   at 960x540 and 154 ms at 1920x1080, which is why the browser receives raw BGRA (gzip compressed) and draws
+#   it itself on a canvas. `grab -o -p` (capture tool) costs 1,1 s per frame, `-r 960` 0,45 s. Again
+#   on 0.3.40 (entire encoding, median from 5): 960x540 129 ms (read 36, crc 19, one pixel out of
+#   two + deflate 76; 43 KB), 1920x1080 248 ms (read 64, crc 35, deflate 143; 132 KB). zlib Z_RLE and Z_HUFFMAN_ONLY
+#   are slower and larger; reading in one chunk only saves ~7 ms.
 #
-# MARIMEA: pagina cere stratul la latimea pe care il arata (latimea casetei x devicePixelRatio). Peste jumatate din
-# latimea framebufferului se trimite toata latimea (pas 1, 1920x1080 pe receptorul de proba), iar browserul il micsoreaza el, cu
-# netezire: textul ramane clar ca pe televizor. Pasul 2 (un pixel din doi) numai pentru ecranele mici (cel mult 960 de
-# pixeli pe receptorul de proba), unde 1920 nu s-ar vedea. Mai multi clienti: cea mai mare latime ceruta in ultimele PAS_MARE_S
-# secunde, pentru toti (un singur cadru verificat si codat, deci procesorul nu se dubleaza). Cu bugetul de mai jos,
-# o animatie (lista derulata cu o tasta la 0,4 s, masurat 12 s) ia ~21-22% dintr-un nucleu si la 960 si la 1920; la
-# 1920 vin ~0,7 cadre noi pe secunda fata de ~1,0 la 960. Cu lista deschisa si nemiscata, verificarile iau 5% (960)
-# si 8% (1920) dintr-un nucleu.
+# SIZE: page requests layer at the width it displays (box width x devicePixelRatio). Over half the framebuffer
+# width, the full width is sent (step 1, 1920x1080 on test receiver), and the browser shrinks it itself, with smoothing: text
+# remains as clear as on TV. Step 2 (one pixel out of two) only for small screens (at most 960 pixels on test
+# receiver), where 1920 would not be visible. Multiple clients: highest width requested in the last PAS_MARE_S seconds, for
+# all (a single frame verified and encoded, so processor usage does not double). With the budget below, an animation
+# (list scrolled with a key at 0,4 s, measured 12 s) takes ~21-22% of a core at 960 and 1920; at 1920 there are
+# ~0,7 new frames per second compared to ~1,0 at 960. With the list open and stationary, checks take 5% (960)
+# and 8% (1920) of a core.
 #
-# SEMNUL "S-A SCHIMBAT": randurile trimise (toate la pas 1; unul din doi la pas 2) se impart in FAZE grupe (randul i
-# intra in faza i % FAZE). O verificare citeste o singura faza (un rand din 8 al celor trimise) si ii compara crc32 cu
-# cel de la ultima codare; fazele se rotesc. Orice schimbare mai inalta de FAZE randuri se vede la prima verificare,
-# una mai mica in cel mult FAZE verificari. Abia la o schimbare se citesc toate randurile si se codeaza cadrul.
+# "CHANGED" FLAG: sent rows (all at step 1; one out of two at step 2) are divided into FAZE groups (row i
+# enters phase i % FAZE). A check reads a single phase (one row out of 8 of those sent) and compares its crc32
+# with the one from the last encoding; phases rotate. Any change higher than FAZE rows is seen at the first
+# check, a smaller one in at most FAZE checks. Only upon a change are all rows read and the frame encoded.
 #
-# PROCESORUL: o verificare cel mult o data la INTERVAL_MIN_S, oricati clienti ar cere. Dupa o codare de E secunde,
-# urmatoarea verificare vine dupa cel putin FACTOR_BUGET * E: cand ceva se misca fara oprire (o animatie), codarea ia
-# cel mult 1 / (1 + FACTOR_BUGET) dintr-un nucleu. Munca ruleaza pe un fir separat (tv_web), nu pe firul enigma2; os.pread,
-# zlib.crc32 si compresia elibereaza GIL-ul.
+# PROCESSOR: one check at most once every INTERVAL_MIN_S, regardless of how many clients request. After an E second
+# encoding, the next check comes after at least FACTOR_BUGET * E: when something moves without stopping (an animation),
+# encoding takes at most 1 / (1 + FACTOR_BUGET) of a core. Work runs on a separate thread (tv_web), not the enigma2 thread; os.pread,
+# zlib.crc32 and compression release the GIL.
 #
-# FEREASTRA IMAGINII: unele ecrane micsoreaza imaginea canalului intr-o fereastra (listele de canale ale skinului, cu
-# render="Pig"; HbbTV). lib/gui/evideo.cpp o scrie in /proc/stb/vmpeg/0/dst_left|top|width|height (hex, in coordonate
-# 720x576; 0 0 0 0 = ecran intreg). Raspunsul stratului o duce paginii (antetul x-hds-video, procente din ecran), iar
-# player.js pune imaginea din browser in acelasi loc, sub strat. Citirea costa 0,18 ms (4 noduri cu os.read, masurat pe
-# Amiko Viper 4K V20). Cand fereastra s-a schimbat, stratul se verifica la cererea urmatoare fara sa astepte
-# INTERVAL_MIN_S sau bugetul codarii: ecranul care a micsorat imaginea s-a desenat si el.
+# IMAGE WINDOW: some screens shrink the channel image into a window (skin channel lists, with render="Pig"; HbbTV).
+# lib/gui/evideo.cpp writes it to /proc/stb/vmpeg/0/dst_left|top|width|height (hex, in 720x576 coordinates; 0 0 0 0 = full
+# screen). The layer response carries it to the page (x-hds-video header, percentage of screen), and player.js places
+# the browser image in the same spot, under the layer. Reading costs 0,18 ms (4 nodes with os.read, measured on Amiko Viper
+# 4K V20). When the window has changed, the layer is checked at the next request without waiting for INTERVAL_MIN_S
+# or the encoding budget: the screen that shrunk the image has also drawn itself.
 #
-# Fisierul nu importa nimic din enigma2: probele de pe PC dau un framebuffer fals (un fisier sau o clasa).
+# The file imports nothing from enigma2: PC tests provide a fake framebuffer (a file or a class).
 
 import array
 import binascii
@@ -55,7 +55,7 @@ import zlib
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (probele de pe PC)."""
+	"""Translation enigma2 (_ function from builtins), or the text itself if it doesn't exist (PC probes)."""
 	if not text:
 		return text or ""
 	try:
@@ -68,7 +68,7 @@ INTERVAL_MIN_S = 0.25
 FACTOR_BUGET = 3.0
 NIVEL_ZLIB = 1
 LATIME_IMPLICITA = 960
-PAS_MARE_S = 10.0            # dupa o cerere la toata latimea, toti clientii primesc toata latimea atatea secunde
+PAS_MARE_S = 10.0            # after a full-width request, all clients receive full width for that many seconds
 CALE_FB = "/dev/fb0"
 CALE_SYS = "/sys/class/graphics/fb0"
 CALE_VMPEG = "/proc/stb/vmpeg/0"
@@ -83,7 +83,7 @@ def _citesteText(cale):
 
 
 def geometrieDinSys(cale_sys=CALE_SYS):
-	"""(latime, inaltime, stride, biti, y_pagina) din /sys, sau None. `mode` arata ca 'U:1920x1080p-0'."""
+	"""(width, height, stride, bits, y_pagina) from /sys, or None. `mode` shows as 'U:1920x1080p-0'."""
 	mod = _citesteText(os.path.join(cale_sys, "mode"))
 	l = h = 0
 	try:
@@ -121,8 +121,8 @@ def geometrieDinSys(cale_sys=CALE_SYS):
 
 
 def fereastraDin720(x, y, l, h):
-	"""(x, y, l, h) din 720x576 (dst_*) -> (x, y, l, h) in procente din ecran, cu doua zecimale; ecranul intreg (0 0 0 0,
-	o latime sau o inaltime zero) = (0, 0, 100, 100). Dreptunghiul se taie la marginile ecranului."""
+	"""(x, y, w, h) from 720x576 (dst_*) -> (x, y, w, h) in screen percentages, with two decimals; full screen (0 0 0
+	0, a zero width or height) = (0, 0, 100, 100). The rectangle is clipped to the screen edges."""
 	if l <= 0 or h <= 0:
 		return (0.0, 0.0, 100.0, 100.0)
 	x0 = min(max(x, 0), 720)
@@ -136,8 +136,8 @@ def fereastraDin720(x, y, l, h):
 
 
 def fereastraVideo(cale=CALE_VMPEG):
-	"""Fereastra imaginii pe televizor (decodorul 0), in procente (fereastraDin720), sau None cand nodurile lipsesc (PC,
-	emulatorul, alt driver). Un nod gol sau care nu e numar hex = 0 (ecranul intreg)."""
+	"""Image window on the TV (decoder 0), in percentages (fereastraDin720), or None when nodes are missing (PC, emulator,
+	other driver). An empty node or one that is not a hex number = 0 (full screen)."""
 	v = []
 	for nume in ("dst_left", "dst_top", "dst_width", "dst_height"):
 		try:
@@ -158,19 +158,19 @@ def fereastraVideo(cale=CALE_VMPEG):
 
 
 def textFereastra(f):
-	"""Textul antetului x-hds-video: "x,y,l,h" in procente, fara zerourile de la coada ("61.25,13.37,33.33,33.33",
-	ecranul intreg "0,0,100,100")."""
+	"""x-hds-video header text: "x,y,w,h" in percentages, without trailing zeros ("61.25,13.37,33.33,33.33",
+	full screen "0,0,100,100")."""
 	return ",".join(("%.2f" % n).rstrip("0").rstrip(".") for n in f)
 
 
 def _adauga(semn, crc_rand):
-	"""Semnul unei faze: crc32 peste crc32-urile randurilor ei, in ordine (fiecare rand se trece o singura data prin
-	crc32, si la verificare, si la codare)."""
+	"""Sign of a phase: crc32 over the row crc32s, in order (each row passes through crc32 only once, both
+	at verification and at encoding)."""
 	return zlib.crc32(crc_rand.to_bytes(4, "little"), semn)
 
 
 class Framebuffer(object):
-	"""Citirea /dev/fb0 deschis numai pentru citire. Probele dau alta cale si alta geometrie."""
+	"""Reading /dev/fb0 opened read-only. Tests provide a different path and geometry."""
 
 	def __init__(self, cale=CALE_FB, cale_sys=CALE_SYS, geometrie=None):
 		self._cale = cale
@@ -198,30 +198,30 @@ class Framebuffer(object):
 
 
 class _Stare(object):
-	"""Ce stie stratul pentru un pas (1 = toata latimea, 2 = jumatate)."""
+	"""What the layer knows for a step (1 = full width, 2 = half)."""
 
 	def __init__(self):
 		self.epoca = None
-		self.cheie = None            # (l, h, stride, y_pagina): alta cheie = cadrul se citeste din nou
-		self.crc = [None] * FAZE     # crc32 al fiecarei faze la ultima codare
+		self.cheie = None            # (w, h, stride, y_pagina): different key = frame is read again
+		self.crc = [None] * FAZE     # crc32 of each phase at the last encoding
 		self.faza = 0
 		self.gen = 0
-		self.date = None             # cadrul comprimat (gzip)
+		self.date = None             # compressed frame (gzip)
 		self.marime = (0, 0)
-		self.gol = True              # tot cadrul e transparent
-		self.urmatoarea = 0.0        # nicio verificare inainte de acest moment (ceasul monoton)
+		self.gol = True              # the whole frame is transparent
+		self.urmatoarea = 0.0        # no verification before this moment (monotonic clock)
 		self.ultima_codare_s = 0.0
-		self.grabit = False          # fereastra imaginii s-a schimbat: verificarea nu asteapta `urmatoarea`
+		self.grabit = False          # image window changed: verification does not wait for `urmatoarea`
 
 
 class Strat(object):
-	"""Cadrele stratului, cerute din firele separate ale rutei. Un singur lacat: o verificare odata."""
+	"""Layer frames, requested from separate route threads. A single lock: one verification at a time."""
 
 	def __init__(self, fb=None, ceas=time.monotonic, semn=None, fereastra=None):
 		self.fb = fb or Framebuffer()
 		self._fereastra = fereastra or fereastraVideo
 		self._fereastra_vazuta = None
-		self._mare_pana = 0.0            # pana atunci (ceasul monoton) toti primesc toata latimea (pasPentru)
+		self._mare_pana = 0.0            # until then (monotonic clock) everyone receives full width (pasPentru)
 		self._ceas = ceas
 		self._semn = semn or binascii.hexlify(os.urandom(4)).decode("ascii")
 		self._lacat = threading.Lock()
@@ -230,9 +230,9 @@ class Strat(object):
 		self.codari = 0
 
 	def fereastra(self):
-		"""Fereastra imaginii de acum (procente) sau None. Cand difera de cea de la cererea de dinainte, fiecare pas se
-		verifica la cererea asta (grabit), nu dupa INTERVAL_MIN_S: lista de canale s-a deschis sau s-a inchis, deci si
-		stratul s-a schimbat. Pe firul enigma2; doar o atribuire, fara lacat."""
+		"""Current image window (percentages) or None. When it differs from the one in the previous request, each step
+		is verified at this request (hurriedly), not after INTERVAL_MIN_S: the channel list opened or closed, so the
+		layer also changed. On thread enigma2; just an assignment, no lock."""
 		try:
 			f = self._fereastra()
 		except Exception:
@@ -245,8 +245,8 @@ class Strat(object):
 
 	@staticmethod
 	def pas(latime_ceruta, latime_fb):
-		"""1 sau 2: jumatate de latime numai cand clientul arata stratul pe cel mult jumatate din latimea lui (si stratul
-		e mare); altfel toata latimea, pe care browserul o micsoreaza cu netezire (textul ramane clar)."""
+		"""1 or 2: half width only when the client shows the layer on at most half of its width (and the layer is
+		large); otherwise full width, which the browser shrinks with smoothing (text remains clear)."""
 		try:
 			latime_ceruta = int(latime_ceruta)
 		except (TypeError, ValueError):
@@ -256,8 +256,8 @@ class Strat(object):
 		return 1
 
 	def pasPentru(self, latime_ceruta, latime_fb):
-		"""Pasul trimis acestui client: pas(), dar dupa o cerere la toata latimea toti primesc toata latimea inca
-		PAS_MARE_S secunde (cea mai mare latime ceruta de curand): un singur cadru se verifica si se codeaza."""
+		"""Step sent to this client: step(), but after a full-width request everyone receives full width for another
+		PAS_MARE_S seconds (the largest width recently requested): a single frame is verified and encoded."""
 		p = self.pas(latime_ceruta, latime_fb)
 		acum = self._ceas()
 		if p == 1:
@@ -270,9 +270,9 @@ class Strat(object):
 		return '"%s-%d-%d-%d"' % (self._semn, pas, st.epoca, st.gen)
 
 	def dinMemorie(self, latime_ceruta, etag_client=None, latime_fb=None):
-		"""Pe firul enigma2, fara sa citeasca nimic: raspunsul gata facut daca nu e vremea unei verificari (sau daca
-		alta verificare e in lucru si exista un cadru), altfel None (atunci se cheama cadru() pe un fir)."""
-		epoca = 0  # fara bariera ecranelor cu secrete, o singura epoca
+		"""On thread enigma2, without reading anything: ready-made response if it is not time for a verification (or if another
+		verification is in progress and a frame exists), otherwise None (then frame() is called on a thread)."""
+		epoca = 0  # no barrier of screens with secrets, a single epoch
 		if latime_fb is None:
 			g = self.fb.geometrie()
 			if g is None:
@@ -290,8 +290,8 @@ class Strat(object):
 		return None
 
 	def cadru(self, latime_ceruta, etag_client=None):
-		"""Pe un fir separat: verifica (si la schimbare codeaza) apoi da raspunsul. -> dict cu 'cod' (200, 304, 403, 503),
-		'etag', 'date', 'marime', 'gol'."""
+		"""On a separate thread: verify (and encode upon change) then provide the response. -> dict with 'code' (200, 304, 403, 503),
+		'etag', 'data', 'size', 'empty'."""
 		with self._lacat:
 			epoca = 0
 			g = self.fb.geometrie()
@@ -318,7 +318,7 @@ class Strat(object):
 			return {"cod": 304, "etag": e}
 		return {"cod": 200, "etag": e, "date": st.date, "marime": st.marime, "gol": st.gol}
 
-	# ------------------------------------------------------------ citirea
+	# ------------------------------------------------------------ reading
 	@staticmethod
 	def _randuri(h, p):
 		return list(range(0, h, p))
@@ -367,18 +367,18 @@ class Strat(object):
 			crc[i % FAZE] = _adauga(crc[i % FAZE], c)
 			bucati.append(r)
 		if st.date is not None and crc == st.crc and st.marime == (len(range(0, l, p)), len(ys)):
-			return  # schimbarea a fost numai in coloanele care nu se trimit: acelasi cadru
+			return  # change was only in columns that are not sent: same frame
 		self.codari += 1
 		brut = b"".join(bucati)
 		latime = l
 		if p > 1:
-			# un pixel din p pe orizontala: array e cea mai iute cale fara numpy (masurat: 31 ms fata de 50 ms cu
-			# memoryview pe randuri, la 960x540)
+			# a pixel from p horizontally: array is the fastest path without numpy (measured: 31 ms vs 50 ms with
+			# memoryview on rows, at 960x540)
 			px = array.array("I")
 			px.frombytes(brut)
 			brut = px[::p].tobytes()
 			latime = len(range(0, l, p))
-		# toate randurile goale (zero, cum curata enigma2): nimic desenat, browserul doar sterge stratul
+		# all rows empty (zero, as enigma2 cleans): nothing drawn, the browser just clears the layer
 		st.gol = goale == len(ys)
 		c = zlib.compressobj(NIVEL_ZLIB, zlib.DEFLATED, 31)
 		st.date = c.compress(brut) + c.flush()

@@ -2,7 +2,7 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Alocarea tastelor barei. Lista si salvarea sunt comune cu pagina web.
+# Bar key mapping. The list and save are shared with the web page.
 
 from .Screen import Screen
 from Components.ActionMap import ActionMap
@@ -13,10 +13,38 @@ from Components import HdsTasteRapide
 
 
 class InfoBarButtonSetup(object):
-	"""Punctul public al hook-urilor de taste, fara o a doua harta de actiuni."""
+	"""Public hook point for keys, without a second action map."""
 
 	def ButtonSetupGlobal(self, key):
-		# Zero lasa executia HDS sa continue. Un hook poate consuma tasta.
+		# Zero lets HDS execution continue. A hook can consume the key.
+		try:
+			from Components.config import config
+			from Components import HdsTasteRapide as taste
+			valoare = taste.taste_vechi(config).get(key)
+		except (ImportError, AttributeError, KeyError):
+			return 0
+		if not isinstance(valoare, str) or "Plugins/" not in valoare:
+			return 0
+		cheie = taste.CHEI_VECHI.get(key)
+		if not cheie or taste.actiune_aleasa(cheie, config) != taste.VALORI_IMPLICITE[cheie]:
+			return 0
+		if taste.scurtatura_privire(cheie, config) or taste.actiune_asezare(cheie, config):
+			return 0
+		# An old config left on disk must not block the
+		# key: warn once, then use normal function.
+		semn = (key, valoare)
+		if semn in getattr(self, "_tasteAnuntate", ()):
+			return 0
+		from Components.PluginComponent import plugins
+		ramase, lipsa = taste.separa_tinte(valoare, plugins.pluginuriDeDeschis())
+		if lipsa and not ramase:
+			from Screens.MessageBox import MessageBox
+			self.session.open(MessageBox, _("Plugin indisponibil (%s)") % ", ".join(lipsa),
+				MessageBox.TYPE_INFO, timeout=6)
+			if not hasattr(self, "_tasteAnuntate"):
+				self._tasteAnuntate = set()
+			self._tasteAnuntate.add(semn)
+			return 1
 		return 0
 
 
@@ -75,12 +103,12 @@ class HdsButtonSetup(Screen, ConfigListScreen):
 			self.onClose.append(self._profil_inchide)
 		self._profiluri_actiune = ConfigNothing()
 		self._salvare_profil_actiune = ConfigNothing()
-		# randul care deschide alegerea randurilor de pe ALBASTRU (HdsListaAlbastra, mai jos)
+		# row that opens the row selection on BLUE (HdsListaAlbastra, below)
 		self._lista_albastra_actiune = ConfigNothing()
 		self.reface_lista()
 
 	def _randuri(self):
-		# textele traduse la afisare (text_tasta): listele se fac la import, uneori inainte de limba aleasa
+		# translated texts on display (text_tasta): lists are created at import, sometimes before the chosen language
 		t = HdsTasteRapide.text_tasta
 		randuri = [(t(k, text), getattr(config.usage, k)) for k, _v, text in HdsTasteRapide.PROFIL_SETARI] + [
 			(t(k, text), getattr(config.hds_buttons, k)) for k, text in HdsTasteRapide.SCURTE + HdsTasteRapide.BUTOANE]
@@ -106,9 +134,9 @@ class HdsButtonSetup(Screen, ConfigListScreen):
 		if curent is None:
 			return
 		text, element = curent[:2]
-		# ASI7 (22.11.2026, asistenta 125948): fara return la fereastra deschisa. ePython::call ia orice raspuns care nu
-		# e numar drept "tasta nefolosita" si trimite OK mai departe la config_actions (prio -1), care cheama iar
-		# keyOK: Lista butonului albastru se deschidea de doua ori. Cu None, ActionMap da 1 si OK se opreste aici.
+		# ASI7 (22.11.2026, 125948 support): no return to the open window. ePython::call takes any response that is
+		# not a number as an "unused key" and sends OK further to config_actions (prio -1), which calls keyOK
+		# again: The blue button list was opening twice. With None, ActionMap gives 1 and OK stops here.
 		if element is self._profiluri_actiune:
 			self.profiluri()
 			return
@@ -128,7 +156,7 @@ class HdsButtonSetup(Screen, ConfigListScreen):
 				element.value = raspuns[1]
 				self["config"].invalidate(curent)
 
-		# Fara cifre sau culori care ar alege din greseala o functie.
+		# No digits or colors that would accidentally select a function.
 		self.session.openWithCallback(ales, ChoiceBox, title=text,
 			list=lista, keys=[""] * len(lista), selection=pozitie)
 
@@ -244,7 +272,7 @@ class HdsButtonSetup(Screen, ConfigListScreen):
 			return
 		self._profil_inchide()
 		for element, valoare in self._initiale:
-			# Profilul aplicat din web cat ecranul era deschis ramane salvat.
+			# The profile applied from the web while the screen was open remains saved.
 			if element.saved_value != self._salvate_initial.get(id(element)):
 				element.cancel()
 			else:
@@ -253,11 +281,11 @@ class HdsButtonSetup(Screen, ConfigListScreen):
 
 
 class HdsListaAlbastra(Screen):
-	"""Ce apare in lista butonului ALBASTRU (Lista extensiilor) si in ce ordine (cererea lui tamiciav7, LinuxSat
-	22.11.2026). Sus, bifate, randurile listei, in ordinea lor; dedesubt tot ce se mai poate pune: scurtaturile gata
-	(actualizarea softului, informatiile de sistem, procesorul, repornirea retelei, testul de viteza), functiile tastelor,
-	meniurile si pluginurile. OK pune sau scoate randul, GALBEN si ALBASTRU il muta, ROSU pune lista din fabrica. Totul se
-	salveaza pe loc (Components/HdsTasteRapide.schimba_albastru, aceeasi ca pagina web /list-blue)."""
+	"""What appears in the BLUE button list (Extensions list) and in what order (tamiciav7's request,
+	LinuxSat 22.11.2026). Top, checked, list rows, in their order; below, everything else that can be added:
+	ready shortcuts (software update, system info, processor, network restart, speed test), key functions, menus,
+	and plugins. OK adds or removes the row, YELLOW and BLUE move it, RED resets the factory list. Everything is saved
+	on the spot (Components/HdsTasteRapide.schimba_albastru, same as web page /list-blue)."""
 
 	skin = """
 	<screen name="HdsListaAlbastra" resolution="1920,1080"
@@ -325,7 +353,7 @@ class HdsListaAlbastra(Screen):
 			self["lista"].moveToIndex(max(0, min(index, len(self.randuri) - 1)))
 
 	def _curent(self):
-		# dupa pozitia cursorului in randurile ecranului (nu dupa ce intoarce lista desenata)
+		# by cursor position in screen rows (not by what the drawn list returns)
 		i = self["lista"].getSelectedIndex()
 		if i is None or not 0 <= i < len(self.randuri):
 			return None
@@ -341,7 +369,7 @@ class HdsListaAlbastra(Screen):
 	def comuta(self):
 		ident = self._curent()
 		if ident:
-			# cursorul ramane pe loc, ca omul sa poata bifa mai multe randuri din catalog unul dupa altul
+			# cursor remains in place, so the user can check multiple catalog rows one after another
 			index = self["lista"].getSelectedIndex()
 			st = self._schimba("comuta", ident)
 			if st is not None:

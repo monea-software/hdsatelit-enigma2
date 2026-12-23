@@ -222,6 +222,7 @@ public:
 	void setItemHeight(int h);
 	int getItemHeight() const { return m_itemheight; }
 	int getTopIndex() const { return m_top; }
+	int getIndexAt(int x, int y) const;
 	int getItemsPerPage() const { return m_items_per_page; }
 	void setSelectionEnable(int en);
 

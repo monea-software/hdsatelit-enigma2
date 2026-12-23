@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Ocuparea locurilor linuxrootfs de pe partitia comuna, masurata numai in fundal.
+"""Occupancy of linuxrootfs locations on the common partition, measured only in the background.
 
-Foloseste montarea suplimentara a partitiei active din HdsPornireMultipla. Nu monteaza
-alte discuri si nu scrie in locurile imaginilor. du -x nu intra in montari imbricate.
+Uses the additional mount of the active partition from HdsPornireMultipla. Does not mount
+other disks and does not write to image locations. du -x does not enter nested mounts.
 """
 import os
 import re
@@ -65,7 +65,7 @@ def _fir():
 
 
 def stare():
-	"""Fotografia din memorie; prima cerere porneste o singura citire, urmatoarea dupa cinci minute."""
+	"""Snapshot from memory; the first request starts a single read, the next one after five minutes."""
 	global _ocupat
 	with _lock:
 		if not _ocupat and (_ultima is None or time.monotonic() - _cand > 300):

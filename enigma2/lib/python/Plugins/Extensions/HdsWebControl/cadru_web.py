@@ -2,90 +2,91 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# cadru_web.py: cadrul comun al paginilor interfetei web (HdsWebControl): antetul, meniul pe grupe, temele si culorile.
+# cadru_web.py: common framework for web interface pages (HdsWebControl): header, group menu, themes and colors.
 #
-# UN SINGUR LOC. Paginile nu se schimba: _CerereHds.render (plugin.py) trece raspunsul fiecarei cereri prin
-# imbracaRaspuns(). Se imbraca numai o pagina HTML intreaga (raspuns 200, text/html, fara Content-Disposition, care
-# incepe cu <!DOCTYPE html>), ceruta cu GET de un browser care a trecut poarta (_verificaAcces: reteaua locala, apoi
-# ?token= sau cookie-ul browserului asociat, sau browserul „liber” din casa cand codul nu se cere). Nu se ating: /api,
-# rutele aplicatiilor de telefon, pagina de asociere, pagina de paza a modelului, raspunsurile NOT_DONE_YET (scrise pe
-# bucati), JSON, imaginile, 403/401. O eroare aici lasa pagina neimbracata, ca inainte (jurnal, cel mult o data pe minut).
+# ONE SINGLE PLACE. Pages do not change: _RequestHds.render (plugin.py) passes each request's response
+# through imbracaRaspuns(). Only a full HTML page is wrapped (response 200, text/html, without Content-Disposition,
+# starting with <!DOCTYPE html>), requested with GET by a browser that passed the gate (_verifyAccess: local
+# network, then ?token= or the associated browser cookie, or the "free" browser at home when the code is not
+# requested). Not touched: /api, phone app routes, pairing page, model guard page, NOT_DONE_YET responses (written
+# in pieces), JSON, images, 403/401. An error here leaves the page unwrapped, as before (log, at most once per minute).
 #
-# ANTETUL: „HD Satelit” (duce la panou), calea (unde esti, numele de pe televizor), numele receptorului in retea si
-# versiunea imaginii, starea pe scurt (canalul sau standby, din /api/statusinfo, o data la 15 s, oprita cat fila e
-# ascunsa; pe panou o trimite chiar panoul, prin window.HDS_ANTET), ceasul si butonul Meniu.
+# HEADER: "HD Satelit" (leads to panel), path (where you are, name on TV), receiver name on network and image
+# version, status in brief (channel or standby, from /api/statusinfo, once every 15 s, stopped while tab is hidden;
+# on panel it is sent by the panel itself, via window.HDS_ANTET), clock and Menu button.
 #
-# MENIUL PE GRUPE se face la rulare din data/menu.xml (meniu_web.arbore: aceleasi reguli ca televizorul, level=,
-# requires=, weight=, numele traduse si semnele „(în lucru)” / „(netestat)”). La fiecare intrare: pagina ei (web=),
-# pagina de setari (<setup id> -> /settings?id=), altfel, daca ecranul se poate deschide din web, legatura spre /menu
-# cu semnul TV (acolo e „Deschide pe televizor”); intrarile care nu se deschid din web (cod, oprire, repornire) nu se
-# arata, iar o grupa fara nimic de aratat nu se arata deloc (ele raman in /menu, cu motivul). In plus fata de
-# televizor: Panou sus, apoi meniul TV, apoi Alte pagini cu paginile din afara meniului TV.
-# Scurtaturile tastelor telecomenzii se adauga numai la final, daca nu sunt deja in meniul TV.
-# Alte pagini foloseste si legaturile din registrul paginilor web
-# (plugin._REGISTRU_PAGINI, fostul subsol „Toate paginile” al panoului, scos din pagina in 0.3.0; pe un plugin.py mai
-# vechi, subsolul panoului) care nu sunt nici in menu.xml, nici in „Principal”.
+# GROUP MENU is made at runtime from data/menu.xml (meniu_web.tree: same rules as TV, level=, requires=,
+# weight=, translated names and "(in progress)" / "(untested)" signs). For each entry: its page (web=), settings
+# page (<setup id> -> /settings?id=), otherwise, if the screen can be opened from the web, link to /menu with TV
+# sign (there is "Open on TV"); entries that do not open from the web (code, stop, restart) are not shown, and
+# a group with nothing to show is not shown at all (they remain in /menu, with the reason). In addition
+# to TV: Panel at top, then TV menu, then Other pages with pages outside the TV menu.
+# Remote control key shortcuts are added only at the end, if they are not already in the
+# TV menu. Other pages also uses links from the web page registry
+# (plugin._PAGE_REGISTRY, former "All pages" footer of the panel, removed from page in 0.3.0; on an older
+# plugin.py, panel footer) which are neither in menu.xml nor in "Main".
 #
-# TEMELE (facute EXACT dupa ecranele Google Stitch aprobate: Pro si Clasic, cu valorile masurate din codul lor). Din
-# Stitch se ia designul (culori,
-# materiale, butoane, carduri, meniu, campuri, tabele, colturi, umbre, distante); a noastra raman geometria paginilor
-# (locul si forma elementelor) si functiile.
-# - Pro: densa; bara laterala mereu deschisa pe ecranele late (sigla in patrat, grupele cu MAJUSCULE mici, intrarea
-#   aleasa plina, albastra), antetul de sticla cu numele receptorului, pastila starii si ceasul, cardurile de sticla cu
-#   umbra si titlul cu linie dedesubt, butoanele mici cu colturi de 8 px, butonul principal albastru.
-# - Clasic: ca meniul de pe televizor: fundal plin, „HD SATELIT | Meniu › ...” sus si butonul mare „Meniu” (meniul e un
-#   sertar), titlul mare si subtire cu linie chihlimbarie pe toata latimea, randurile pline cu 3 px intre ele, randul
-#   ales mai deschis cu text crem si bara chihlimbarie de 6 px, butoanele mari.
-# - Pe telefon (ambele teme, ca in ecranele Stitch de telefon): bara de jos Telecomanda (panoul), Canale, Ghid TV,
-#   Radio, Mai mult (deschide meniul), fiecare numai cand ruta exista.
-# Fontul e al skinului (HdsRegular, HdsBold, HdsCond; Open Sans, OFL) in locul celor din Stitch (Plus Jakarta Sans,
-# Outfit), servit de /frame/<nume>.ttf; iconitele sunt SVG in pagina, desenate aici. Nimic de pe internet.
+# THEMES (made EXACTLY after approved Google Stitch screens: Pro and Classic, with values measured from their code).
+# Design is taken from Stitch
+# (colors, materials, buttons, cards, menu, fields, tables, corners, shadows, distances); ours remain page geometry
+# (location and shape of elements) and functions.
+# - Pro: dense; sidebar always open on wide screens (logo in square, groups with small CAPS, chosen
+#   entry full, blue), glass header with receiver name, status pill and clock, glass cards with shadow
+#   and title with underline, small buttons with 8 px corners, blue main button.
+# - Classic: like the TV menu: full background, "HD SATELIT | Menu › ..." at the top and large "Menu" button (menu
+#   is a drawer), large and thin title with amber line across the full width, full rows with 3 px between them,
+#   chosen row lighter with cream text and 6 px amber bar, large buttons.
+# - On phone (both themes, as in phone Stitch screens): bottom bar Remote (panel), Channels, TV Guide, Radio,
+#   More (opens menu), each only when the route exists. Font is the
+# skin's (HdsRegular, HdsBold, HdsCond; Open Sans, OFL) instead of those from Stitch (Plus Jakarta Sans, Outfit),
+# served by /frame/<name>.ttf; icons are SVG in the page, drawn here. Nothing from the internet.
 #
-# CULORILE (alegerea de culori in web, independenta de televizor): „Ca pe televizor” (implicit) =
-# blocul <colors> al skinului HDSatelit (skin.xml), pe care panoul skinului il rescrie la alegerea paletei; sau oricare
-# din paletele de pe televizor (palete.txt din pluginul HdsSkinSetari, citit din fisierul instalat al skinului, cu
-# derivarea lui, paleta.py). Alegerea din web NU scrie nimic in skin si nici in alegerea de pe televizor.
-# Contrastul WCAG AA (4,5:1; 7:1 pentru textul de baza) se calculeaza si se impune la fiecare pereche text / fundal
-# (PERECHI), pe orice paleta, inchisa sau luminoasa.
+# COLORS (color choice in web, independent of TV): "As on TV" (default) = <colors> block
+# of skin HDSatelit (skin.xml), which the skin panel rewrites upon palette choice; or any of the palettes
+# on TV (palete.txt from plugin HdsSkinSetari, read from the skin's installed file, with its
+# derivation, paleta.py). Web choice DOES NOT write anything to the skin nor to the TV choice.
+# WCAG AA contrast (4,5:1; 7:1 for base text) is calculated and enforced for every text / background
+# pair (PAIRS), on any palette, dark or light.
 #
-# ALEGEREA: in /settings, caseta „Aspectul interfeței web” (setari_web.py). Implicitele (tema si culorile) se tin pe
-# receptor (config.plugins.hdswebcontrol.tema_web si culori_web, facute aici la nevoie); fiecare browser poate alege
-# altceva (cookie-urile hds_tema si hds_culori), care au intaietate. Tema web si tema skinului de pe televizor sunt
-# setari INDEPENDENTE.
+# CHOICE: in /settings, "Web interface appearance" box (setari_web.py). Defaults (theme and colors) are kept on the
+# receiver (config.plugins.hdswebcontrol.tema_web and culori_web, created here as needed); each browser can choose
+# something else (hds_tema and hds_culori cookies), which take precedence. Web theme and TV skin theme are
+# INDEPENDENT settings.
 #
-# TEXTUL DE UN RAND CARE NU INCAPE (clasa hds-derulant: antetul, capul meniului, paginile) nu se taie cu "...": se
-# deruleaza, ca pe televizor (SCRIPT_DERULANT si stilul lui: 2 s pe loc, 40 px/s spre stanga pana se vede capatul,
-# 2 s, inapoi la inceput). Textul care incape nu se atinge. In liste, clasa hds-derulant-rand pe rand: se misca numai
-# randul ales (.ales, aria-current, aria-selected), cel cu mouse-ul sau cu focusul; celelalte arata inceputul, taiat
-# curat. Cu prefers-reduced-motion textul sta, taiat curat.
+# SINGLE-LINE TEXT THAT DOES NOT FIT (hds-derulant class: header, menu head, pages) is not cut with "...": it
+# scrolls, like on TV (SCRIPT_DERULANT and its style: 2 s in place, 40 px/s to the left until the end is seen, 2
+# s, back to start). Text that fits is not touched. In lists, hds-derulant-rand class per row: only the chosen row moves
+# (.chosen, aria-current, aria-selected), the one with the mouse or focus; others show the beginning, cleanly cut.
+# With prefers-reduced-motion, text stays, cleanly cut.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il incarca fara receptor.
+# The file imports nothing from enigma2 on load: PC tests load it without a receiver.
 
 import json
 import os
 import re
+import sys
 import time
 
 TEME = ("clasic", "pro")
 TEMA_IMPLICITA = "clasic"
 COOKIE_TEMA = "hds_tema"
 COOKIE_CULORI = "hds_culori"
-CULORI_TV = "tv"            # „Ca pe televizor”: blocul <colors> al skinului
-CULORI_SKIN = "implicit"    # paleta implicita a skinului (HD Satelit), ca pe televizor
+CULORI_TV = "tv"            # "As on TV": <colors> block of the skin
+CULORI_SKIN = "implicit"    # default skin palette (HD Satelit), as on TV
 _RE_ID_PALETA = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 
-# probele pun aici skin.xml, /etc/image-version si palete.txt
+# tests put skin.xml, /etc/image-version and palete.txt here
 CALE_SKIN = None
 CALE_VERSIUNE = "/etc/image-version"
 CALE_PALETE = None
 DOSAR_SKIN_SETARI = "/usr/lib/enigma2/python/Plugins/Extensions/HdsSkinSetari"
 
-# fonturile skinului (data/fonts/Makefile.am le pune in /usr/share/fonts; pachetul skinului si in HDSatelit/fonts)
+# skin fonts (data/fonts/Makefile.am puts them in /usr/share/fonts; skin package also in HDSatelit/fonts)
 FONTURI = ("HdsRegular.ttf", "HdsBold.ttf", "HdsCond.ttf")
 DOSARE_FONTURI = ("/usr/share/fonts", "/usr/share/enigma2/HDSatelit/fonts")
 
-# culorile implicite ale skinului HDSatelit (blocul <colors> din HDSatelit/skin.xml, fara alfa), pentru receptorul fara
-# skin sau cu skin.xml necitit
+# default HDSatelit skin colours (<colors> block from HDSatelit/skin.xml, without alpha), for receiver without skin
+# or with unreadable skin.xml
 CULORI_IMPLICITE = {
 	"hdsPanelSolid": "#10162a",
 	"hdsText": "#f2f4f8",
@@ -107,16 +108,16 @@ CULORI_IMPLICITE = {
 	"key_blue": "#3d7be0",
 }
 
-# textul inchis pe butonul galben al paginilor (.b-galben{color:#241d00} in panou)
+# dark text on the yellow button of the pages (.b-yellow{color:#241d00} in dashboard)
 TEXT_PE_GALBEN = "#241d00"
 ALB = "#ffffff"
 NEGRU = "#000000"
 PRAG_TEXT = 4.5      # WCAG 2.x AA, text obisnuit
-PRAG_TEXT_MARE = 7.0  # textul de baza: ca skinul (paleta.py cere 7 pentru hdsText)
-PRAG_CHENAR = 3.0    # WCAG 1.4.11, linii si chenare care spun ceva (linia titlului, pagina curenta)
+PRAG_TEXT_MARE = 7.0  # base text: like the skin (paleta.py asks for 7 for hdsText)
+PRAG_CHENAR = 3.0    # WCAG 1.4.11, lines and borders that mean something (title line, current page)
 
-# Perechile verificate (text, fundal, prag) pentru fiecare tema; aceleasi si in probe (test_web_meniu_teme_contrast).
-# „#ffffff” si TEXT_PE_GALBEN sunt culorile scrise direct de pagini pe butoanele colorate.
+# Verified pairs (text, background, threshold) for each theme; the same in probes (test_web_meniu_teme_contrast).
+# "#ffffff" and TEXT_PE_GALBEN are the colors written directly by pages on colored buttons.
 PERECHI = (
 	("--text", "--fundal", PRAG_TEXT_MARE), ("--text", "--panou", PRAG_TEXT_MARE), ("--text", "--panou-2", PRAG_TEXT),
 	("--text", "--camp", PRAG_TEXT), ("--text", "--buton", PRAG_TEXT), ("--text", "--buton-peste", PRAG_TEXT),
@@ -140,9 +141,9 @@ PERECHI = (
 	("--chihlimbar", "--antet", PRAG_CHENAR), ("--chihlimbar", "--ales", PRAG_CHENAR),
 )
 
-# Culorile scrise direct in <style>-urile paginilor vechi, puse pe variabilele temei la servire (numai in paginile
-# imbracate). SUPRAFETE: in orice proprietate (fundaluri, chenare). TEXT: numai in declaratiile „color:” (aceleasi
-# culori folosite ca fundal pentru butoane sau benzi raman cum sunt: ele au textul lor inchis).
+# Colours written directly in the <style> of old pages, put on theme variables at serving (only in wrapped pages).
+# SURFACES: in any property (backgrounds, borders). TEXT: only in "color:" declarations (same colours used
+# as background for buttons or banners remain as they are: they have their own dark text).
 CULORI_SUPRAFETE = {
 	"#14171c": "var(--fundal)",
 	"#1c2129": "var(--panou)",
@@ -182,15 +183,15 @@ CULORI_TEXT = {
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
-# Pagina principala ramane deasupra meniului TV.
+# The main page remains above the TV menu.
 PRINCIPAL = (
 	("/", N_("Panou")),
 )
-# Paginile tastelor, fara loc in MENU, apar la final numai cand ruta exista.
+# Key pages, without a place in MENU, appear at the end only when the route exists.
 PAGINI_TASTE = (
 	("/channels", N_("Canale")),
 	("/search", N_("Căutare canale")),
@@ -204,14 +205,14 @@ PAGINI_TASTE = (
 	("/teletext", N_("Teletext")),
 	("/mosaic", N_("Mozaic")),
 )
-# bara de jos de pe telefon (ecranele Stitch de telefon): (cale, text, iconita); „Mai mult” deschide meniul
+# bottom bar on phone (phone Stitch screens): (path, text, icon); "More" opens the menu
 BARA_JOS = (
 	("/", N_("Telecomandă"), "telecomanda"),
 	("/channels", N_("Canale"), "canale"),
 	("/guide", N_("Ghid TV"), "ghid"),
 	("/radio", N_("Radio"), "radio"),
 )
-# paginile deschise dintr-o alta pagina (nu din meniu): calea lor trece prin pagina-parinte
+# pages opened from another page (not from menu): their path goes through the parent page
 PARINTI = {
 	"/interfaces-cam": "/conditional-access",
 	"/ocr-languages": "/subtitles",
@@ -219,13 +220,13 @@ PARINTI = {
 	"/settings-from-backup": "/import",
 	"/playlists": "/channels",
 }
-# rutele care nu sunt pagini (nu se imbraca niciodata, oricare ar fi raspunsul)
+# routes that are not pages (never wrapped, whatever the response)
 FARA_CADRU = ("api", "web", "picon", "file", "grab", "t", "asociere", "disconnect", "frame", "favicon.ico",
 	"protection-model")
 MAX_PAGINA = 4 * 1024 * 1024
 DURATA_CACHE_S = 60
 
-# familiile paletelor, in ordinea si cu numele de pe televizor (HdsSkinSetari: fam_<id>)
+# palette families, in the order and with the names from TV (HdsSkinSetari: fam_<id>)
 FAMILII = (
 	("bleumarin", N_("Bleumarin")),
 	("negru", N_("Negru")),
@@ -243,7 +244,7 @@ FAMILII = (
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -253,7 +254,7 @@ def _t(text):
 
 
 def _e(text):
-	"""Text scapat pentru HTML (si in atribute intre ghilimele duble)."""
+	"""Text escaped for HTML (and in double-quoted attributes)."""
 	return (u"%s" % (text or "")).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
 
@@ -261,7 +262,7 @@ _JURNAL = {"cand": -3600.0}
 
 
 def _jurnal(text):
-	"""Cel mult un rand pe minut: o pagina ceruta des nu umple jurnalul cu aceeasi eroare."""
+	"""At most one line per minute: a frequently requested page does not fill the log with the same error."""
 	acum = time.monotonic()
 	if acum - _JURNAL["cand"] >= 60:
 		_JURNAL["cand"] = acum
@@ -280,14 +281,14 @@ def _hex(r, g, b):
 
 
 def amesteca(a, b, t):
-	"""Culoarea a spre b cu fractia t (0 = a, 1 = b)."""
+	"""Color a to b with fraction t (0 = a, 1 = b)."""
 	ra, ga, ba = _rgb(a)
 	rb, gb, bb = _rgb(b)
 	return _hex(ra + (rb - ra) * t, ga + (gb - ga) * t, ba + (bb - ba) * t)
 
 
 def luminanta(culoare):
-	"""Luminanta relativa WCAG (0 negru, 1 alb)."""
+	"""WCAG relative luminance (0 black, 1 white)."""
 	def canal(v):
 		v = v / 255.0
 		return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
@@ -296,7 +297,7 @@ def luminanta(culoare):
 
 
 def contrast(a, b):
-	"""Raportul de contrast WCAG intre doua culori (1 ... 21)."""
+	"""WCAG contrast ratio between two colors (1 ... 21)."""
 	la, lb = luminanta(a), luminanta(b)
 	if la < lb:
 		la, lb = lb, la
@@ -304,13 +305,13 @@ def contrast(a, b):
 
 
 def _capatOpus(fond):
-	"""Albul sau negrul, cel care se vede mai bine pe fond."""
+	"""White or black, whichever is more visible on the background."""
 	return ALB if contrast(ALB, fond) >= contrast(NEGRU, fond) else NEGRU
 
 
 def asigura(text, fonduri, prag=PRAG_TEXT, spre=None):
-	"""Culoarea textului mutata in pasi mici spre `spre` (alb sau negru; implicit capatul opus primului fond) pana
-	trece pragul pe toate fondurile date; cel mult 40 de pasi, apoi capatul insusi."""
+	"""Text color moved in small steps towards `spre` (white or black; default the opposite end of the first background) until
+	it passes the threshold on all given backgrounds; at most 40 steps, then the end itself."""
 	if isinstance(fonduri, str):
 		fonduri = (fonduri,)
 	if spre is None:
@@ -324,7 +325,7 @@ def asigura(text, fonduri, prag=PRAG_TEXT, spre=None):
 
 
 def fondPentru(text, fond, prag=PRAG_TEXT):
-	"""Fondul unui buton mutat in pasi mici departe de culoarea textului lui pana trece pragul."""
+	"""Button background moved in small steps away from its text color until it passes the threshold."""
 	spre = NEGRU if luminanta(text) > 0.5 else ALB
 	c = fond
 	for _i in range(40):
@@ -334,10 +335,10 @@ def fondPentru(text, fond, prag=PRAG_TEXT):
 	return spre
 
 
-# ------------------------------------------------------------------ culorile skinului (blocul <colors> din skin.xml)
+# ------------------------------------------------------------------ skin colors (the <colors> block in skin.xml)
 _SKIN = {"cale": None, "semn": None, "culori": None}
 _RE_CULOARE = re.compile(r'<color\s+name="([A-Za-z0-9_]+)"\s+value="#([0-9A-Fa-f]{6,8})"\s*/>')
-CITIRE_SKIN = 65536  # blocul <colors> e la inceputul fisierului (ca HdsSkinSetari/paleta.py, CITIRE_INCEPUT)
+CITIRE_SKIN = 65536  # the <colors> block is at the beginning of the file (like HdsSkinSetari/paleta.py, CITIRE_INCEPUT)
 _CALE_SKIN_REZOLVATA = {}
 
 
@@ -358,7 +359,7 @@ def _caleSkin():
 
 
 def culoriDinText(text):
-	"""{rol: "#rrggbb"} din blocul <colors> al unui skin.xml (valorile Enigma2 #AARRGGBB: alfa se scoate)."""
+	"""{role: "#rrggbb"} from the <colors> block of a skin.xml (Enigma2 #AARRGGBB values: alpha is removed)."""
 	a = text.find("<colors>")
 	b = text.find("</colors>", a + 1)
 	if a < 0 or b < 0:
@@ -370,8 +371,8 @@ def culoriDinText(text):
 
 
 def culoriSkin():
-	"""Culorile skinului, citite o data si recitite numai cand skin.xml se schimba (mtime); rolurile lipsa sau un
-	skin necitit iau valorile implicite."""
+	"""Skin colors, read once and re-read only when skin.xml changes (mtime); missing roles or an
+	unread skin take default values."""
 	cale = _caleSkin()
 	try:
 		semn = os.path.getmtime(cale)
@@ -392,10 +393,10 @@ def culoriSkin():
 	return dict(_SKIN["culori"])
 
 
-# ------------------------------------------------------------------ paletele de pe televizor (HdsSkinSetari)
-# palete.txt: „id|familie|mod|panou|text|brand|brandL|amber|good|warn|bad|taste” (culorile RRGGBB), facut de
-# tools/fa_palete.py al skinului. Derivarea paletei intregi (rolurile skinului) e a skinului: paleta.deriva din
-# acelasi dosar, incarcat dupa cale (fara importuri din enigma2); fara el, o derivare simpla din culorile de baza.
+# ------------------------------------------------------------------ palettes on the TV (HdsSkinSetari) palete.txt:
+# "id|family|mode|panel|text|brand|brandL|amber|good|warn|bad|taste" (RRGGBB colors), made by the skin's
+# tools/fa_palete.py. Derivation of the entire palette (skin roles) belongs to the skin: paleta.deriva in the
+# same folder, loaded by path (without imports from enigma2); without it, a simple derivation from base colors.
 _PALETE = {"cale": None, "semn": None, "lista": [], "modul": None}
 _TASTE_SIMPLE = {
 	"n": ("#e5484d", "#46b06a", "#e8b93a", "#3d7be0"),
@@ -418,7 +419,7 @@ def _calePalete():
 
 
 def _modulPaleta(dosar):
-	"""paleta.py al skinului (acelasi dosar cu palete.txt), incarcat dupa cale; None daca lipseste sau nu merge."""
+	"""paleta.py of the skin (same folder as palete.txt), loaded by path; None if missing or failing."""
 	cale = os.path.join(dosar, "paleta.py")
 	if not os.path.isfile(cale):
 		return None
@@ -436,8 +437,8 @@ def _modulPaleta(dosar):
 
 
 def citestePalete(text):
-	"""[(id, familie, baza)] din textul unui palete.txt; baza = {"mod", "panou", "text", "brand", "brandL", "amber",
-	"good", "warn", "bad", "taste"} cu culorile „#rrggbb”. Randurile stricate si dublurile se sar."""
+	"""[(id, family, base)] from the text of a palete.txt; base = {"mod", "panel", "text", "brand", "brandL", "amber",
+	"good", "warn", "bad", "taste"} with "#rrggbb" colors. Corrupted lines and duplicates are skipped."""
 	rez = []
 	vazute = set([CULORI_SKIN, CULORI_TV])
 	for rand in text.splitlines():
@@ -458,7 +459,7 @@ def citestePalete(text):
 
 
 def palete():
-	"""Paletele de pe televizor [(id, familie, baza)], recitite numai cand palete.txt se schimba; [] fara skin."""
+	"""Palettes from the receiver [(id, family, base)], re-read only when palete.txt changes; [] if no skin."""
 	cale = _calePalete()
 	try:
 		semn = os.path.getmtime(cale)
@@ -483,8 +484,8 @@ def _rolHex(v):
 
 
 def culoriDinBaza(baza, modul=None):
-	"""Culorile web (cheile din CULORI_IMPLICITE) ale unei palete: derivarea skinului (paleta.deriva) cand e
-	incarcata, altfel una simpla din culorile de baza."""
+	"""Web colors (keys in CULORI_IMPLICITE) of a palette: skin derivation (paleta.deriva) when
+	loaded, otherwise a simple one from base colors."""
 	if modul is not None:
 		try:
 			b = {"mod": baza["mod"], "taste": baza.get("taste", "n")}
@@ -507,8 +508,8 @@ def culoriDinBaza(baza, modul=None):
 
 
 def culoriPaleta(pid):
-	"""Culorile web pentru alegerea `pid`: CULORI_TV = skin.xml (ca pe televizor), CULORI_SKIN = paleta implicita a
-	skinului, altfel paleta cu acel id din palete.txt; None pentru un id necunoscut."""
+	"""Web colors for choosing `pid`: CULORI_TV = skin.xml (as on TV), CULORI_SKIN = skin's default palette,
+	otherwise the palette with that id from palete.txt; None for an unknown id."""
 	if pid == CULORI_TV:
 		return culoriSkin()
 	if pid == CULORI_SKIN:
@@ -533,7 +534,7 @@ def numeFamilie(fam):
 
 
 def numePaleta(pid):
-	"""„Bleumarin 03”, ca pe televizor; „HD Satelit” pentru paleta implicita a skinului."""
+	""""Navy 03", as on the receiver; "HD Satelit" for the skin's default palette."""
 	if pid == CULORI_TV:
 		return _t("Ca pe televizor")
 	if pid == CULORI_SKIN:
@@ -543,15 +544,15 @@ def numePaleta(pid):
 
 
 def _mostre(c):
-	"""Patru culori pentru cartonasul paletei (ca in ecranul Stitch „Tema și culori”): fundalul, randul, accentul si
-	culoarea de evidentiere."""
+	"""Four colors for the palette card (as in the Stitch "Theme and colors" screen): background, row, accent,
+	and highlight color."""
 	plin = c["hdsPanelSolid"]
 	return [amesteca(plin, NEGRU, 0.2) if luminanta(plin) < 0.35 else plin, amesteca(plin, c["hdsText"], 0.08),
 		c["hdsBrand"], c["hdsBrandLight"]]
 
 
 def listaCulori():
-	"""Pentru /api/theme-web: „Ca pe televizor”, paleta skinului si familiile cu variantele lor, fiecare cu mostrele."""
+	"""For /api/theme-web: "As on receiver", skin palette and families with their variants, each with samples."""
 	tv = culoriSkin()
 	fam = {}
 	ordine = []
@@ -569,10 +570,10 @@ def listaCulori():
 		"familii": familii}
 
 
-# ------------------------------------------------------------------ implicitele web tinute pe receptor
+# ------------------------------------------------------------------ web defaults kept on the receiver
 def _configWeb():
-	"""config.plugins.hdswebcontrol cu tema_web si culori_web (facute aici la prima nevoie); None pe PC sau inainte ca
-	pluginul sa-si fi facut sectiunea (nu o facem noi: initConfigHdsWebControl din plugin.py o face cu tot ce trebuie)."""
+	"""config.plugins.hdswebcontrol with tema_web and culori_web (made here at first need); None on PC or before the plugin
+	has created its section (we don't do it: initConfigHdsWebControl from plugin.py does it with everything necessary)."""
 	try:
 		from Components.config import config, ConfigSelection, ConfigText
 	except Exception:
@@ -592,7 +593,7 @@ def _configWeb():
 
 
 def implicite():
-	"""(tema, culori) implicite pentru browserele fara alegere proprie, tinute pe receptor."""
+	"""Default (theme, colors) for browsers without their own selection, kept on the receiver."""
 	s = _configWeb()
 	tema, culori = TEMA_IMPLICITA, CULORI_TV
 	if s is not None:
@@ -607,7 +608,7 @@ def implicite():
 
 
 def seteazaImplicite(tema=None, culori=None):
-	"""Schimba implicitele de pe receptor (numai interfata web; skinul si televizorul raman neatinse)."""
+	"""Changes the defaults on the receiver (web interface only; skin and receiver remain untouched)."""
 	if tema is not None and tema not in TEME:
 		return {"result": False, "message": _t("Tema necunoscută.")}
 	if culori is not None and not culoareValida(culori):
@@ -631,8 +632,8 @@ def seteazaImplicite(tema=None, culori=None):
 		"tema_implicita": t, "culori_implicite": c}
 
 
-# ------------------------------------------------------------------ variabilele temelor
-# variabilele care sunt culori de text (in PERECHI, primul element); celelalte sunt fundaluri
+# ------------------------------------------------------------------ theme variables
+# variables that are text colors (in PAIRS, first element); the others are backgrounds
 TEXTE = ("--text", "--text-2", "--text-slab", "--legatura", "--marca", "--eroare", "--atentie", "--bine",
 	"--chihlimbar", "--ales-text")
 ORDINE = ("--fundal", "--panou", "--panou-2", "--rand", "--camp", "--buton", "--buton-peste", "--bordura",
@@ -642,8 +643,8 @@ ORDINE = ("--fundal", "--panou", "--panou-2", "--rand", "--camp", "--buton", "--
 
 
 def _repara(d, spre):
-	"""Ultima trecere peste PERECHI: un text sub prag se muta spre `spre`; daca nici capatul nu ajunge, fundalul se muta
-	departe de text. Pe o paleta obisnuita nu schimba nimic; pe una aleasa prost aduce totul la prag."""
+	"""Last pass over PAIRS: a text below threshold moves towards `spre`; if even the end doesn't reach, the background moves away from
+	the text. On a normal palette it changes nothing; on a poorly chosen one it brings everything to the threshold."""
 	for _runda in range(8):
 		stricat = False
 		for a, b, prag in PERECHI:
@@ -662,23 +663,23 @@ def _repara(d, spre):
 
 
 def variabile(tema, c=None):
-	"""Lista ordonata (variabila CSS, valoare) a temei, din culorile date (skinul sau paleta aleasa in web); contrastul
-	AA e impus aici (PERECHI). Amestecurile sunt potrivite asa incat, pe culorile implicite ale skinului, valorile sa
-	cada pe cele masurate in ecranele Stitch (design-stitch-masurat.json; proba: test_web_meniu_teme_stitch).
-	Directia se alege o data, dupa panoul skinului: pe un panou inchis textul merge spre alb si fundalurile spre negru,
-	pe unul luminos invers; panoul insusi se muta daca nici textul cel mai departat nu ar trece de 8:1 pe el."""
+	"""Ordered list (CSS variable, value) of the theme, from given colors (skin or palette chosen in web); AA contrast
+	is enforced here (PAIRS). Mixes are adjusted so that, on the skin's default colors, values fall on those
+	measured in Stitch screens (design-stitch-masurat.json; probe: test_web_meniu_teme_stitch). Direction
+	is chosen once, after the skin panel: on a dark panel text goes towards white and backgrounds towards black, on
+	a light one vice versa; the panel itself moves if even the furthest text would not pass 8:1 on it."""
 	if c is None:
 		c = dict(CULORI_IMPLICITE)
 	plin = c["hdsPanelSolid"]
 	luminos = luminanta(plin) > 0.35
-	spre = NEGRU if luminos else ALB      # spre text
-	adanc = ALB if luminos else NEGRU     # spre fundalul mai adanc
+	spre = NEGRU if luminos else ALB      # towards text
+	adanc = ALB if luminos else NEGRU     # towards the deeper background
 	plin = fondPentru(spre, plin, 8.0)
 	text0 = asigura(c["hdsText"], plin, PRAG_TEXT_MARE, spre)
 	brand, brand_l = c["hdsBrand"], c["hdsBrandLight"]
 	if tema == "pro":
-		# Stitch Pro: pagina #0e1323, bara laterala #161b2b, cardurile de sticla #151a2a, panourile din carduri #181d2e,
-		# butoanele #25293a, antetul rgba(8,13,29,.8), intrarea aleasa rgba(55,78,161,.4) cu text #b7c4ff
+		# Stitch Pro: page #0e1323, sidebar #161b2b, glass cards #151a2a, card panels #181d2e, buttons
+		# #25293a, header rgba(8,13,29,.8), selected input rgba(55,78,161,.4) with text #b7c4ff
 		fundal = amesteca(plin, adanc, 0.12)
 		antet = amesteca(plin, adanc, 0.40)
 		meniu = amesteca(plin, text0, 0.025)
@@ -695,8 +696,8 @@ def variabile(tema, c=None):
 		slab = amesteca(c["hdsLabel"], plin, 0.22)
 		marca = amesteca(brand_l, spre, 0.20)
 	else:
-		# Stitch Clasic (ca meniul de pe televizor): pagina #10162a, randurile #1b2436, randul ales #3a4658 cu text
-		# crem #f3e3c3, textul slab #8b96a8, butoanele #24314c cu chenar #38486b, campurile #242f44
+		# Stitch Classic (like the receiver menu): page #10162a, rows #1b2436, selected row #3a4658 with cream
+		# text #f3e3c3, faint text #8b96a8, buttons #24314c with border #38486b, fields #242f44
 		fundal = plin
 		antet = amesteca(plin, adanc, 0.25)
 		meniu = plin
@@ -740,7 +741,7 @@ def variabile(tema, c=None):
 
 
 def verificaContrast(v):
-	"""[(text, fundal, raport, prag)] pentru perechile din PERECHI care nu trec pragul (lista goala = tot trece)."""
+	"""[(text, background, ratio, threshold)] for pairs in PAIRS that do not pass the threshold (empty list = everything passes)."""
 	d = dict(v)
 	rez = []
 	for a, b, prag in PERECHI:
@@ -759,7 +760,7 @@ def _blocVariabile(tema, c):
 		"".join("%s:%s;" % (nume, valoare) for nume, valoare in v))
 
 
-# ------------------------------------------------------------------ iconitele (SVG in pagina, linii de 24 x 24)
+# ------------------------------------------------------------------ icons (SVG in page, lines of 24 x 24)
 ICONITE = {
 	"panou": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
 	"canale": "M3 5h18v12H3zM8 21h8M10.5 8.5v5l4-2.5z",
@@ -784,18 +785,18 @@ ICONITE = {
 	"inchide": "M6 6l12 12M18 6L6 18",
 	"ceas": "M12 4a8 8 0 1 0 0.01 0M12 8v4l2.5 2",
 }
-# iconita grupei sau a intrarii de sus din meniu (dupa entryID / key din menu.xml si dupa calea paginii)
+# Group icon or top entry in the menu (by entryID / key from menu.xml and by page path)
 ICONITE_MENIU = {
 	"/": "panou", "/channels": "canale", "/guide": "ghid", "/radio": "radio", "/movies": "filme", "/tracks": "sunet",
 	"/teletext": "teletext", "/search": "cautare",
 	"hds_scanare": "scanare", "hds_antena": "antena", "info_screen": "informatii", "setup_selection": "setari",
 	"hds_media": "media", "timer_edit": "temporizator", "plugin_selection": "aplicatii",
-	"hds_aplicatii": "canale",   # meniul „Aplicații” (0.7.5): televizorul cu semnul de redare
+	"hds_aplicatii": "canale",   # "Applications" menu (0.7.5): receiver with play sign
 }
 
 
 def _simboluri():
-	"""Iconitele o singura data in pagina (<symbol>), folosite apoi cu <use href="#hi-...">."""
+	"""Icons once in the page (<symbol>), then used with <use href="#hi-...">."""
 	parti = []
 	for nume in sorted(ICONITE):
 		parti.append(u'<symbol id="hi-%s" viewBox="0 0 24 24"><path d="%s"/></symbol>' % (nume, ICONITE[nume]))
@@ -810,11 +811,11 @@ def _ic(nume, clasa="hds-ic"):
 	return u'<svg class="%s" aria-hidden="true" focusable="false"><use href="#hi-%s"/></svg>' % (clasa, nume)
 
 
-# ------------------------------------------------------------------ stilul cadrului
-# Prefixele: P = html.hds-cadru[data-tema="pro"], C = html.hds-cadru[data-tema="clasic"]. Fiecare color-mix() are
-# inainte o declaratie simpla a aceleiasi proprietati: un browser fara color-mix() o pastreaza pe aceea. Stilul cadrului vine dupa
-# <style>-urile paginii, deci cu un selector cel putin la fel de tare castiga; regulile componentelor (butoane,
-# carduri, campuri, randuri, tabele) au prefixul temei si bat regulile paginilor (h1, .card, button, .taste button).
+# ------------------------------------------------------------------ frame style
+# Prefixes: P = html.hds-cadru[data-theme="pro"], C = html.hds-cadru[data-theme="classic"]. Each color-mix()
+# has a simple declaration of the same property before it: a browser without color-mix() keeps that one. Frame style comes
+# after page <style>s, so with a selector at least as strong it wins; component rules (buttons, cards,
+# fields, rows, tables) have the theme prefix and beat page rules (h1, .card, button, .taste button).
 STIL_COMUN = """
 @font-face{font-family:"Hds";src:url("/frame/HdsRegular.ttf") format("truetype");font-weight:300 500;font-display:swap;}
 @font-face{font-family:"Hds";src:url("/frame/HdsBold.ttf") format("truetype");font-weight:600 800;font-display:swap;}
@@ -1194,9 +1195,9 @@ html.hds-cadru[data-tema="clasic"] .tl .tl-dpad button.tl-ok{border:2px solid va
 html.hds-cadru[data-tema="clasic"] .tl .tl-comutator{border-radius:4px;}
 """
 
-# Randul de sub antet (randSusHtml): casuta „Caută în meniu”, butonul modulului de acces, bara sectiunilor (de la
-# LAT_BARA px, in ambele teme; Pro nu mai are bara laterala, WMN2 13.11.2026). Culorile numai din perechile
-# verificate (PERECHI): --text pe --buton si --panou, --ales-text pe --ales, --bine pe --bine-fond, --chihlimbar pe --panou.
+# Row below header (randSusHtml): "Search in menu" box, access module button, section bar (from LAT_BARA
+# px, in both themes; Pro no longer has a sidebar, WMN2 13.11.2026). Colors only from verified pairs
+# (PAIRS): --text on --button and --panel, --chosen-text on --chosen, --good on --good-bg, --amber on --panel.
 STIL_BARA = """
 .hds-rand-sus{position:relative;z-index:49;display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 8px;
   margin:-20px -16px 20px calc(-1 * var(--st));padding:8px 16px 8px var(--st);background:var(--antet);
@@ -1285,8 +1286,8 @@ _STIL = {}
 
 
 def stil(c=None):
-	"""Tot stilul cadrului: fonturile, variabilele celor doua teme din culorile date si asezarea. Tinut minte pe
-	culori (cel mult 16 seturi: fiecare browser isi poate alege paleta)."""
+	"""Entire frame style: fonts, variables of the two themes from the given colors, and layout. Remembered
+	by colors (at most 16 sets: each browser can choose its palette)."""
 	if c is None:
 		c = culoriSkin()
 	cheie = tuple(sorted(c.items()))
@@ -1299,7 +1300,7 @@ def stil(c=None):
 	return text
 
 
-# compatibil cu probele si paginile care citeau STIL_CADRU (asezarea, fara variabile)
+# compatible with probes and pages that read STIL_CADRU (layout, without variables)
 STIL_CADRU = STIL_COMUN + STIL_PRO + STIL_CLASIC + STIL_BARA
 
 _RE_STIL = re.compile(r"(<style[^>]*>)(.*?)(</style>)", re.S | re.I)
@@ -1308,29 +1309,29 @@ _RE_COLOR = re.compile(r"(^|[;{\s])(color\s*:\s*)(#[0-9a-fA-F]{6})\b")
 
 
 def culoriPeTema(css):
-	"""Culorile scrise direct de paginile vechi (CULORI_SUPRAFETE oriunde, CULORI_TEXT numai la „color:”) puse pe
-	variabilele temei. Definitiile de variabile ale paginii (:root{--fundal:#14171c}) raman cum sunt: tema le
-	redefineste ea, cu un selector mai tare (altfel ar iesi --fundal:var(--fundal), o variabila care se cere pe ea)."""
+	"""Colors written directly by old pages (CULORI_SUPRAFETE anywhere, CULORI_TEXT only at "color:") put on theme
+	variables. Page variable definitions (:root{--background:#14171c}) remain as they are: the theme redefines them,
+	with a stronger selector (otherwise it would result in --background:var(--background), a variable that calls itself)."""
 	css = _RE_COLOR.sub(lambda m: m.group(1) + m.group(2) + CULORI_TEXT.get(m.group(3).lower(), m.group(3)), css)
 	return _RE_HEX.sub(lambda m: m.group(0) if m.group(1) else CULORI_SUPRAFETE.get(m.group(2).lower(), m.group(2)),
 		css)
 
 
-# ------------------------------------------------------------------ meniul pe grupe
+# ------------------------------------------------------------------ menu by groups
 def _cale(href):
-	"""Calea fara fragment (pentru potrivirea cu pagina curenta); /settings?id= isi pastreaza id-ul."""
+	"""Path without fragment (for matching the current page); /settings?id= keeps its id."""
 	return (href or "").split("#", 1)[0]
 
 
 def _intrare(c):
-	"""O intrare din meniu_web.arbore() -> {"text", "href", "tv", "id"} sau None (nu se deschide din web)."""
+	"""An entry from meniu_web.tree() -> {"text", "href", "tv", "id"} or None (does not open from web)."""
 	comun = {"text": c["text"], "id": c.get("id") or ""}
 	if c.get("pictograma"):
 		comun["pictograma"] = c["pictograma"]
 	if c.get("web"):
 		return dict(comun, href=c["web"], tv=False)
-	# setup_web (setarile web ale unui plugin, FWC4) ramane numai butonul in plus din /menu: meniul de sus duce, ca
-	# inainte, la setarile imaginii sau la randul intrarii (deschiderea pe televizor)
+	# setup_web (web settings of a plugin, FWC4) remains only as the extra button in /menu: the top menu leads,
+	# as before, to image settings or the entry row (opening on the receiver)
 	if c.get("setup"):
 		from .meniu_web import hrefIntrare
 		return dict(comun, href=hrefIntrare(dict(c, setup_web="")), tv=False)
@@ -1341,7 +1342,7 @@ def _intrare(c):
 
 
 def _grupa(g, adancime):
-	"""O grupa din arbore -> {"text", "href", "copii", "id"} sau None cand nu are nimic de aratat."""
+	"""A group from the tree -> {"text", "href", "children", "id"} or None when it has nothing to show."""
 	copii = []
 	for c in g.get("copii", []):
 		if c.get("tip") == "grup":
@@ -1352,7 +1353,7 @@ def _grupa(g, adancime):
 			copii.append(x)
 	href = g.get("web") or ""
 	if href and any(x.get("href") == href for x in copii):
-		href = ""   # pagina grupei e deja la una dintre intrari (de exemplu Acces condiționat)
+		href = ""   # group page is already at one of the entries (e.g., Conditional Access)
 	if not copii and not href:
 		return None
 	return {"text": g.get("text") or "", "href": href, "copii": copii, "id": g.get("id") or "",
@@ -1360,7 +1361,7 @@ def _grupa(g, adancime):
 
 
 def _toateCaile(lista, rez):
-	"""Caile paginilor din meniu (fara intrarile TV, care duc numai la o ancora din /menu)."""
+	"""Menu page paths (excluding TV entries, which only lead to an anchor in /menu)."""
 	for x in lista:
 		if x.get("href") and not x.get("tv"):
 			rez.add(_cale(x["href"]).split("?", 1)[0])
@@ -1369,8 +1370,8 @@ def _toateCaile(lista, rez):
 
 
 def registru(panou):
-	"""[(cale, text)] din registrul paginilor (primul <footer> al textului dat, dupa _legaturiDisponibile: numai
-	paginile care exista, cu semnele de stare), in ordinea de acolo."""
+	"""[(path, text)] from the page registry (first <footer> of the given text, after _availableLinks: only
+	existing pages, with status signs), in the order therein."""
 	a = panou.find("<footer>")
 	b = panou.find("</footer>", a + 1)
 	if a < 0 or b < 0:
@@ -1379,8 +1380,8 @@ def registru(panou):
 
 
 def meniu(arbore, legaturi, rute):
-	"""Grupele meniului web: [{"text", "href", "copii", "fel"}]. `arbore` = meniu_web.arbore()["meniu"] (sau None),
-	`legaturi` = registru(...), `rute` = numele rutelor de pe radacina (set de str), pentru grupa „Principal”."""
+	"""Web menu groups: [{"text", "href", "children", "type"}]. `arbore` = meniu_web.tree()["menu"] (or
+	None), `legaturi` = registry(...), `rute` = route names on root (set of str), for "Main" group."""
 	grupe = []
 	principal = []
 	for href, text in PRINCIPAL:
@@ -1404,7 +1405,7 @@ def meniu(arbore, legaturi, rute):
 	grupe.extend(tv)
 	vazute = _toateCaile(grupe, set())
 	alte = []
-	# Mai intai tastele uzuale, apoi registrul; paginile TV isi pastreaza locul din XML.
+	# First the usual keys, then the registry; TV pages keep their place from XML.
 	taste = [(h, _t(t)) for h, t in PAGINI_TASTE if h.strip("/") in rute]
 	for href, text in taste + list(legaturi):
 		if href not in vazute and _cale(href) != CALE_CAUTA:
@@ -1416,7 +1417,7 @@ def meniu(arbore, legaturi, rute):
 
 
 def _gaseste(lista, cale, parinti):
-	"""Lantul de noduri (de la grupa de sus pana la intrarea cu href == cale), sau None; prima potrivire castiga."""
+	"""Node chain (from the top group to the entry with href == path), or None; first match wins."""
 	for x in lista:
 		if x.get("href") and not x.get("tv") and _cale(x["href"]) == cale:
 			return parinti + [x]
@@ -1428,15 +1429,15 @@ def _gaseste(lista, cale, parinti):
 
 
 def _hrefGrupa(x):
-	"""O grupa din cale fara pagina ei: /menu#g-<id> deschide grupa in meniul complet (meniu_web.py), ca toate
-	treptele caii sa fie clicabile; "" cand grupa n-are id."""
+	"""A group from path without its page: /menu#g-<id> opens the group in the full menu (meniu_web.py), so
+	all path steps are clickable; "" when group has no id."""
 	from .meniu_web import hrefIntrare
 	return hrefIntrare(dict(x, tip="grup"))
 
 
 def drumPagina(grupe, cale, titlu=""):
-	"""Calea din antet: [(text, href sau "")]. Pagina din meniu: „Meniu” sau „Panou”, grupele, pagina; altfel
-	pagina-parinte (PARINTI) si titlul paginii."""
+	"""Header path: [(text, href or "")]. Menu page: "Menu" or "Panel", groups, page; otherwise
+	parent-page (PARENTS) and page title."""
 	if cale in ("/", "/panel"):
 		return [(_t("Panou"), "")]
 	lant = _gaseste(grupe, cale, [])
@@ -1459,7 +1460,7 @@ def drumPagina(grupe, cale, titlu=""):
 
 
 def _cuJeton(href, jeton):
-	"""Adresa cu ?token= (modul jeton); HTML-ul o scapa abia la scriere."""
+	"""Address with ?token= (token module); HTML escapes it only upon writing."""
 	if not jeton:
 		return href
 	from urllib.parse import quote
@@ -1469,7 +1470,7 @@ def _cuJeton(href, jeton):
 
 
 def _iconita(x, sus):
-	"""Pictograma TV din XML; pentru paginile web raman simbolurile cadrului."""
+	"""TV icon from XML; for web pages, frame symbols remain."""
 	glif = x.get("pictograma") or ""
 	if calePictograma("meniu-" + glif + ".png"):
 		return ('<span class="hds-ic hds-pictograma" aria-hidden="true" '
@@ -1481,7 +1482,7 @@ def _iconita(x, sus):
 
 
 def _legaturaHtml(x, cale, jeton, clasa="", sus=False):
-	# o intrare TV duce la o ancora din /menu: nu e pagina curenta nici cand esti pe /menu
+	# a TV entry leads to an anchor in /menu: it is not the current page even when you are on /menu
 	curent = not x.get("tv") and _cale(x["href"]) == cale
 	semn = ""
 	if x.get("tv"):
@@ -1515,7 +1516,7 @@ def _grupaHtml(g, cale, jeton, clasa):
 
 
 def meniuHtml(grupe, cale, jeton=""):
-	"""Grupele ca <details> (fara JavaScript se deschid si se inchid singure), pagina curenta cu aria-current."""
+	"""Groups as <details> (without JavaScript they open and close themselves), current page with aria-current."""
 	parti = []
 	for g in grupe:
 		if g.get("fel") == "principal" and len(g.get("copii", [])) == 1:
@@ -1528,7 +1529,7 @@ def meniuHtml(grupe, cale, jeton=""):
 
 
 def baraJosHtml(cale, rute, jeton=""):
-	"""Bara de jos de pe telefon: paginile tastelor (numai cele cu ruta) si „Mai mult”, care deschide meniul."""
+	"""Bottom bar on phone: key pages (only those with a route) and "More", which opens the menu."""
 	parti = []
 	for href, text, ic in BARA_JOS:
 		ruta = href.strip("/").split("/", 1)[0]
@@ -1542,15 +1543,15 @@ def baraJosHtml(cale, rute, jeton=""):
 	return u'<nav class="hds-jos" aria-label="%s">%s</nav>' % (_e(_t("Paginile principale")), u"".join(parti))
 
 
-# ------------------------------------------------------------------ bara de sus pe ecranele late (WMN, 13.11.2026)
-# Pe PC si pe tableta culcata (de la LAT_BARA px), sub antet: casuta „Caută în meniu”, butonul interfetei web a modulului
-# de acces care ruleaza (numai cand ruleaza unul), apoi sectiunile meniului ca butoane, pe unul sau doua randuri, toate
-# la vedere, ca pe situl HD Satelit. Sectiunile si submeniurile vin din aceleasi grupe ca sertarul (meniu(), adica
-# data/menu.xml dupa weight, prin meniu_web.arbore): o ordine noua pe televizor e singura si aici. Un buton cu
-# subsectiuni deschide in jos submeniul lui la mouse (CSS :hover), la tastatura (focusul in el) si la atingere (prima
-# atingere il deschide, a doua deschide pagina). Submeniul cu subgrupe (Setări, Scanare) e pe coloane: titlul subgrupei
-# si intrarile ei sub el. Pe telefon bara nu se vede (raman sertarul si bara de jos); casuta si butonul modulului raman
-# sus. Intrarea de sus spre /search-settings nu are buton: casuta e chiar ea.
+# ------------------------------------------------------------------ top bar on wide screens (WMN, 13.11.2026) On
+# PC and tablet in landscape (from LAT_BARA px), below header: "Search in menu" box, button for the running access
+# module web interface (only when one is running), then menu sections as buttons, on one or two rows, all visible,
+# like on the HD Satelit site. Sections and submenus come from the same groups as the drawer (menu(), i.e.,
+# data/menu.xml by weight, via meniu_web.tree): a new order on TV is the only one here too. A button with
+# subsections opens its submenu downwards on mouse (CSS :hover), on keyboard (focus inside it) and on touch (first
+# touch opens it, second opens the page). Submenu with subgroups (Settings, Scan) is in columns: subgroup title and
+# its entries below it. On phone the bar is not visible (drawer and bottom bar remain); box and module button remain
+# at the top. Top entry to /search-settings has no button: the box is it.
 LAT_BARA = 960
 CALE_CAUTA = "/search-settings"
 
@@ -1566,7 +1567,7 @@ def _baraLegatura(x, cale, jeton, clasa="hds-bara-leg"):
 
 
 def _baraFrunze(lista, cale, jeton, adanc, parti):
-	"""Intrarile unei subgrupe, in ordinea meniului; o subgrupa mai adanca: titlul ei (mai mic), apoi intrarile ei."""
+	"""Entries of a subgroup, in menu order; a deeper subgroup: its title (smaller), then its entries."""
 	for x in lista:
 		if "copii" in x:
 			if x.get("href"):
@@ -1579,7 +1580,7 @@ def _baraFrunze(lista, cale, jeton, adanc, parti):
 
 
 def _baraSubHtml(g, cale, jeton):
-	"""Submeniul unei sectiuni: blocuri (o subgrupa cu titlul ei, sau intrarile de la rand dintre subgrupe)."""
+	"""Section submenu: blocks (a subgroup with its title, or entries in a row between subgroups)."""
 	blocuri = []
 	simple = []
 	if g.get("href"):
@@ -1608,7 +1609,7 @@ def _numarFrunze(g):
 
 
 def baraHtml(grupe, cale, jeton=""):
-	"""Sectiunile meniului ca bara orizontala (vezi capul sectiunii), in ordinea grupelor."""
+	"""Menu sections as a horizontal bar (see section header), in group order."""
 	sectiuni = []
 	for g in grupe:
 		if g.get("fel") == "principal":
@@ -1647,8 +1648,8 @@ def baraHtml(grupe, cale, jeton=""):
 
 
 def randSusHtml(ctx):
-	"""Randul de sub antet: casuta „Caută în meniu” (propunerile vin din /api/search-settings), butonul modulului de
-	acces care ruleaza (ascuns pana il gaseste scriptul) si bara sectiunilor (ctx["bara_html"])."""
+	"""Row below header: "Search in menu" box (suggestions come from /api/search-settings), button for the
+	running access module (hidden until script finds it) and section bar (ctx["bara_html"])."""
 	jeton = ctx.get("jeton") or ""
 	jeton_formular = u'<input type="hidden" name="token" value="%s">' % _e(jeton) if jeton else u""
 	return u"".join((
@@ -1669,11 +1670,11 @@ def randSusHtml(ctx):
 	))
 
 
-# Derularea textului de un rand care nu incape (clasa hds-derulant), pereche cu stilul din STIL_COMUN: numai textul
-# care iese din cutie intra intr-un span interior (hds-derulant-in), mutat de un @keyframes facut aici pentru durata
-# lui (opririle raman de 2 s la orice lungime). Se masoara dupa incarcare, la schimbarea textului (MutationObserver), a
-# marimii (ResizeObserver) si dupa incarcarea fonturilor; o pagina care isi pune singura alt font cheama
-# window.HDS_DERULANT.verifica(). Acelasi text pus din nou (starea din antet) continua derularea de unde era.
+# Scrolling text of a row that doesn't fit (hds-derulant class), paired with style from STIL_COMUN: only text
+# that goes out of the box enters an inner span (hds-derulant-in), moved by a @keyframes made here for its
+# duration (pauses remain 2 s at any length). Measured after loading, on text change (MutationObserver), size
+# change (ResizeObserver) and after font loading; a page that sets another font itself calls
+# window.HDS_DERULANT.check(). Same text put again (header state) continues scrolling from where it was.
 SCRIPT_DERULANT = u"""<script>
 (function(){
   if(window.HDS_DERULANT || !window.requestAnimationFrame || !document.body){ return; }
@@ -1811,10 +1812,10 @@ SCRIPT_DERULANT = u"""<script>
 </script>"""
 
 
-# Scriptul randului de sub antet (randSusHtml), lipit la inceputul lui SCRIPT_CADRU (in acelasi <script>): submeniurile
-# barei la atingere si la tastatura, propunerile casutei „Caută în meniu” (/api/search-settings) si butonul modulului de acces
-# care ruleaza (/api/conditional-access-interfaces, la 30 s, oprit cat fila e ascunsa; un raspuns „ocupat” lasa butonul cum
-# era, numai o lista goala il ascunde). Textele vin traduse in atributele data-t-* ale randului.
+# Script for row below header (randSusHtml), pasted at the beginning of SCRIPT_CADRU (in the same <script>): bar
+# submenus on touch and keyboard, "Search in menu" box suggestions (/api/search-settings) and running access module button
+# (/api/conditional-access-interfaces, at 30 s, stopped while tab is hidden; a "busy" response leaves the button as it
+# was, only an empty list hides it). Texts come translated in the row's data-t-* attributes.
 SCRIPT_BARA = u"""(function(){
   var R = document.getElementById("hdsRandSus"), A = document.getElementById("hdsAntet");
   if(!R){ return; }
@@ -2067,12 +2068,12 @@ SCRIPT_CADRU = u"""<script>
 </script>"""
 
 
-# scriptul randului de sus intra in acelasi <script> cu al antetului, la inceput (antetul are tot un singur script al
-# lui); sirul de mai sus ramane scriptul antetului singur, pentru probele care il citesc din sursa
+# top row script enters the same <script> as the header's, at the beginning (the header also has its own single
+# script); the string above remains the header script alone, for tests that read it from source
 SCRIPT_CADRU = SCRIPT_CADRU.replace(u"<script>\n", u"<script>\n" + SCRIPT_BARA, 1)
 
 def _pictogramaRetea():
-	"""Pictograma retelei din antet (stare_retea_web.py), cu starea de acum; "" la orice eroare."""
+	"""Network icon from header (stare_retea_web.py), with current state; "" on any error."""
 	try:
 		from . import stare_retea_web
 		return stare_retea_web.antet_html()
@@ -2082,8 +2083,8 @@ def _pictogramaRetea():
 
 
 def antetHtml(ctx):
-	"""Antetul, umbra, meniul (sertarul) si bara de jos de pe telefon, plus scriptul lor.
-	`ctx` vine din context()."""
+	"""Header, shadow, menu (drawer), and bottom bar on phone, plus their script. `ctx`
+	comes from context()."""
 	jeton = ctx.get("jeton") or ""
 	from Tools.HdsFormatOra import ora12
 	cale = ctx.get("cale") or "/"
@@ -2159,8 +2160,8 @@ def titluPagina(html):
 
 
 def imbraca(html, ctx):
-	"""Pagina cu cadrul: tema si culorile pe <html>, culorile vechi pe variabile, stilul inaintea lui </head>,
-	antetul si meniul imediat dupa <body>. O pagina fara aceste repere se intoarce neschimbata."""
+	"""Page with frame: theme and colors on <html>, old colors on variables, style before </head>, header
+	and menu immediately after <body>. A page without these markers returns unchanged."""
 	m_html = _RE_HTML.search(html)
 	a_head = html.find("</head>")
 	m_body = _RE_BODY.search(html)
@@ -2189,15 +2190,15 @@ def imbraca(html, ctx):
 		u"\n", antetHtml(ctx), u"\n", ctx.get("banda_nota") or u"", html[m_body.end():]))
 
 
-# ------------------------------------------------------------------ contextul unei cereri pe receptor
+# ------------------------------------------------------------------ context of a request on the receiver
 _CACHE = {"cheie": None, "cand": 0.0, "grupe": None}
 _VERSIUNE = {"semn": None, "text": ""}
 
 
 def versiuneImagine(cale=None):
-	""""0.2.8" din randul version= al /etc/image-version (16 cifre: felul, major, minor, revizia, data constructiei;
-	19 cifre cand o parte are doua cifre: felul, apoi major, minor si revizia pe cate doua cifre, "0.3.10"); sir gol
-	cand lipseste sau are alta forma. Recitit numai cand fisierul se schimba."""
+	""""0.2.8" from the version= row of /etc/image-version (16 digits: type, major, minor, revision, build date; 19
+	digits when a part has two digits: type, then major, minor, and revision on two digits each, "0.3.10"); empty
+	string when missing or in another format. Re-read only when file changes."""
 	cale = cale or CALE_VERSIUNE
 	try:
 		semn = (cale, os.path.getmtime(cale))
@@ -2223,7 +2224,7 @@ def versiuneImagine(cale=None):
 
 
 def numeReceptor():
-	"""Numele receptorului in retea (cel dat routerului), ca in setarile de retea de pe televizor."""
+	"""Receiver name on the network (the one given to the router), as in network settings on the receiver."""
 	try:
 		import socket
 		nume = socket.gethostname().strip().split(".", 1)[0]
@@ -2250,7 +2251,7 @@ def _cookie(request, nume):
 
 
 def temaDinCerere(request):
-	"""Tema aleasa in acest browser (cookie-ul hds_tema), numai una din TEME; altfel cea implicita de pe receptor."""
+	"""Theme chosen in this browser (hds_tema cookie), only one of THEMES; otherwise the default one from the receiver."""
 	valoare = _cookie(request, COOKIE_TEMA)
 	if valoare in TEME:
 		return valoare
@@ -2258,8 +2259,8 @@ def temaDinCerere(request):
 
 
 def culoriDinCerere(request):
-	"""Schema de culori aleasa in acest browser (cookie-ul hds_culori): „tv”, „implicit” sau un id din palete.txt;
-	altfel cea implicita de pe receptor."""
+	"""Color scheme chosen in this browser (hds_culori cookie): "tv", "default" or an id from palete.txt; otherwise
+	the default one from the receiver."""
 	valoare = _cookie(request, COOKIE_CULORI)
 	if valoare and _RE_ID_PALETA.match(valoare) and culoareValida(valoare):
 		return valoare
@@ -2267,7 +2268,7 @@ def culoriDinCerere(request):
 
 
 def caleCerere(request):
-	"""Calea paginii, ca in href-urile meniului: /settings?id=<cheie> pastreaza id-ul, restul fara argumente."""
+	"""Page path, as in menu hrefs: /settings?id=<key> keeps the id, the rest without arguments."""
 	cale = getattr(request, "path", b"/") or b"/"
 	if isinstance(cale, bytes):
 		cale = cale.decode("utf-8", "replace")
@@ -2299,24 +2300,28 @@ def _ruteRadacina(request):
 
 def _cheieCache(rute, legaturi):
 	from . import scanare_web
+	info = getattr(sys.modules.get("Components.SystemInfo"), "SystemInfo", {})
 	cale = scanare_web._caleMeniu()
 	try:
 		stare = os.stat(cale)
-		semn = (stare.st_mtime_ns, stare.st_size)
+		semn = (stare.st_mtime_ns, stare.st_size, info.get("HdsIptvConfigurat", False))
 	except OSError:
 		semn = None
+	grupat = False
 	try:
 		from Components.config import config
+		usage = getattr(config, "usage", None)
+		grupat = getattr(getattr(usage, "hds_meniu_submeniuri", None), "value", False)
 		limba = config.osd.language.value
 	except Exception:
 		limba = ""
-	return (cale, semn, limba, _campMeniu(), scanare_web._nivelUtilizator(), tuple(sorted(rute)), legaturi)
+	return (cale, semn, limba, _campMeniu(), grupat, scanare_web._nivelUtilizator(), tuple(sorted(rute)), legaturi)
 
 
 def grupeMeniu(rute, legaturi):
-	"""Grupele meniului, tinute minte cat nu se schimba menu.xml, limba, nivelul si rutele (cel mult DURATA_CACHE_S,
-	ca semnele de stare si requires= sa se vada fara repornire). `legaturi`: registrul (lista) sau functia care il face,
-	chemata numai cand grupele se refac (verifica accelerarea, procesorul, afisajul: nu la fiecare pagina)."""
+	"""Menu groups, remembered as long as menu.xml, language, level and routes do not change (at most DURATA_CACHE_S,
+	so status signs and requires= are seen without restart). `legaturi`: registry (list) or function that makes it,
+	called only when groups are rebuilt (checks acceleration, processor, display: not on every page)."""
 	lista = None if callable(legaturi) else tuple(legaturi)
 	cheie = _cheieCache(rute, lista)
 	acum = time.monotonic()
@@ -2333,7 +2338,7 @@ def grupeMeniu(rute, legaturi):
 
 def _registruPanou(P):
 	try:
-		# registrul cu numele traduse (plugin._registruTradus); pe un plugin.py mai vechi, ca inainte
+		# registry with translated names (plugin._translatedRegistry); on an older plugin.py, as before
 		tradus = getattr(P, "_registruTradus", None)
 		if tradus is not None:
 			return registru(P._legaturiDisponibile(tradus()))
@@ -2389,7 +2394,7 @@ def _culoriPeFir(aleasa, implicita):
 
 
 def _cadruPeFir(corp, foto):
-	"""Numai fisiere si siruri, pe fotografia valorilor facuta de interfata."""
+	"""Only files and strings, on the snapshot of values taken by the interface."""
 	culori, c, versiune = _culoriPeFir(foto["aleasa"], foto["implicita"])
 	grupe = foto["grupe"]
 	if grupe is None:
@@ -2405,7 +2410,7 @@ def _cadruPeFir(corp, foto):
 
 
 def imbracaRaspunsAsync(request, corp):
-	"""Aceeasi poarta si acelasi context Enigma2; citirea skinului si a versiunii se face pe lucrator."""
+	"""Same gate and same Enigma2 context; skin and version reading is done on worker."""
 	try:
 		return _incepeCadruAsync(request, corp)
 	except Exception as eroare:
@@ -2428,7 +2433,7 @@ def _incepeCadruAsync(request, corp):
 	jeton = P._jetonConfigurat() if mod == "jeton" else ""
 	secret, _browser = P._sesiuneDinCerere(request) if not jeton else (None, None)
 	csrf = P.csrfPentru(secret) if secret else ""
-	# Numai valorile primitive trec pe lucrator, nici cererea, nici configurarea vie.
+	# Only primitive values pass to the worker, neither the request nor the live configuration.
 	s = _configWeb()
 	implicita = s.culori_web.value if s is not None else CULORI_TV
 	aleasa = _cookie(request, COOKIE_CULORI)
@@ -2487,14 +2492,14 @@ def _incepeCadruAsync(request, corp):
 		except Exception as e:
 			cazut(e)
 
-	# Fir separat de sigle si inregistrari; eTimer preda rezultatul si cand
-	# trezirea Twisted intarzie. La termen ramane pagina fara cadrul comun.
+	# Separate thread for logos and recordings; eTimer hands over the result even when
+	# Twisted wake-up is delayed. On deadline, the page remains without the common frame.
 	canale_web._m().in_fir(lambda: _cadruPeFir(corp, foto), preda, fel="cadru", termen_s=12)
 	return NOT_DONE_YET
 
 
 def bandaReceptoare():
-	"""Lista se completeaza dupa descoperirea DNS-SD, fara sa intarzie pagina."""
+	"""List is completed after DNS-SD discovery, without delaying the page."""
 	return '<aside id="hds-receptoare" hidden><strong>%s</strong><ul></ul></aside><script>(function(){' \
 		'function read(){fetch("/frame/receptoare-locale").then(function(r){return r.json();}).then(function(d){' \
 		'var box=document.getElementById("hds-receptoare");if(!box)return;var rows=d.receivers||[];' \
@@ -2507,8 +2512,8 @@ def bandaReceptoare():
 
 
 def bandaSpatiu(cale=None):
-	"""Anuntul memoriei interne aproape pline (Components/HdsJurnalSistem.anuntSpatiu, perechea anuntului de pe
-	ecran), sus pe orice pagina cat / e sub prag; fara citiri de disc aici (starea verificarii de la 30 s)."""
+	"""Internal memory almost full announcement (Components/HdsJurnalSistem.anuntSpatiu, pair of the on-screen
+	announcement), at the top on any page while / is below threshold; no disk reads here (check state from 30 s)."""
 	try:
 		from Components import HdsJurnalSistem
 		if cale is not None and not HdsJurnalSistem.pePC():
@@ -2527,8 +2532,8 @@ def bandaSpatiu(cale=None):
 
 
 def bandaNota(cale):
-	"""Anuntul notei noi a beta testerilor (betatester_web.bandaNota), sus pe orice pagina afara de /beta-tester (care
-	are caseta ei); "" fara nota veche sau la orice eroare."""
+	"""Beta tester new note announcement (betatester_web.bandaNota), at the top on any page except /beta-tester (which
+	has its own box); "" without old note or on any error."""
 	if cale.rstrip("/") == "/beta-tester":
 		return u""
 	try:
@@ -2548,7 +2553,7 @@ def _antetRaspuns(request, nume):
 
 
 def deImbracat(request, corp):
-	"""Raspunsul e o pagina HTML intreaga, de imbracat? (fara poarta: aceea se verifica in imbracaRaspuns)"""
+	"""Is the response a whole HTML page, to be wrapped? (without gate: that is checked in imbracaRaspuns)"""
 	if getattr(request, "hdsFaraCadru", False):
 		return False
 	if not isinstance(corp, bytes) or not corp.startswith(b"<!DOCTYPE html>") or len(corp) > MAX_PAGINA:
@@ -2570,8 +2575,8 @@ def deImbracat(request, corp):
 
 
 def imbracaRaspuns(request, corp):
-	"""Pentru _CerereHds.render: corpul imbracat, sau acelasi corp cand nu e o pagina de imbracat, cand cererea n-a
-	trecut poarta ori la orice eroare (pagina ramane cum era)."""
+	"""For _HdsRequest.render: wrapped body, or the same body when it is not a page to be wrapped, when the request has
+	not passed the gate, or on any error (page remains as it was)."""
 	try:
 		if not deImbracat(request, corp):
 			return corp
@@ -2587,7 +2592,7 @@ def imbracaRaspuns(request, corp):
 		jeton = P._jetonConfigurat() if mod == "jeton" else ""
 		csrf = ""
 		if not jeton:
-			# acelasi token CSRF pe care il primesc paginile (CFG.csrf), pentru cererea de stare din antet
+			# same CSRF token that pages receive (CFG.csrf), for the status request in the header
 			secret, _browser = P._sesiuneDinCerere(request)
 			csrf = P.csrfPentru(secret) if secret else ""
 		html = corp.decode("utf-8", "surrogateescape")
@@ -2598,21 +2603,21 @@ def imbracaRaspuns(request, corp):
 		return corp
 
 
-# ------------------------------------------------------------------ fonturile si pictogramele TV
+# ------------------------------------------------------------------ TV fonts and icons
 _FONTURI_CITITE = {}
 _PICTOGRAME_CITITE = None
 
 
 def calePictograma(nume):
-	"""Numai un glif local al meniului TV, fara cai primite de la client."""
+	"""Only a local glyph of the TV menu, without paths received from the client."""
 	global _PICTOGRAME_CITITE
 	if not re.fullmatch(r"meniu-[a-z0-9-]{1,40}\.png", nume):
 		return None
 	memo = _PICTOGRAME_CITITE
 	if memo is not None and memo[0] == CALE_SKIN and time.monotonic() < memo[1]:
 		return memo[2].get(nume)
-	# Meniul cere sute de glifuri pe fiecare pagina. Citim directorul o data,
-	# fara cate un stat pentru fiecare legatura; schimbarile apar in cel mult doua secunde.
+	# Menu requests hundreds of glyphs on each page. We read the directory
+	# once, without a stat for each link; changes appear in at most two seconds.
 	dosar = os.path.join(os.path.dirname(_caleSkin()), "meniu", "deschis")
 	gasite = {}
 	try:
@@ -2625,7 +2630,7 @@ def calePictograma(nume):
 					continue
 	except OSError:
 		pass
-	# Publicam fotografia numai dupa citire. Celelalte fire folosesc dictionarul complet.
+	# We publish the snapshot only after reading. Other threads use the complete dictionary.
 	_PICTOGRAME_CITITE = (CALE_SKIN, time.monotonic() + 2.0, gasite)
 	return gasite.get(nume)
 
@@ -2655,7 +2660,7 @@ def _citesteFont(nume):
 
 
 def rute(resource, pe_fir=False):
-	"""Resursa /frame: fonturile si pictogramele locale, fara setari sau actiuni."""
+	"""/frame resource: local fonts and icons, without settings or actions."""
 	class CadruResource(resource.Resource):
 		isLeaf = True
 
@@ -2705,7 +2710,7 @@ def rute(resource, pe_fir=False):
 
 
 def stareJson():
-	"""Pentru probe si depanare: implicitele, culorile skinului si perechile care nu trec (trebuie sa fie goale)."""
+	"""For tests and debugging: defaults, skin colors, and pairs that do not pass (must be empty)."""
 	c = culoriSkin()
 	tema, culori = implicite()
 	return json.dumps({"tema_implicita": tema, "culori_implicite": culori, "culori": c,

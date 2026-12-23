@@ -1,12 +1,12 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Sigla serviciului semnalata de lista DVB-I, fara descarcare in parser."""
+"""Service logo signaled by the DVB-I list, without download in the parser."""
 from urllib.parse import urljoin, urlsplit
 
 
 
 def comprimaPng(date):
-	"""Recomprima numai PNG mari deja validate, fara schimbarea pixelilor."""
+	"""Recompress only large, already validated PNGs, without changing pixels."""
 	if len(date) < 512 * 1024 or not date.startswith(b'\x89PNG\r\n\x1a\n'):
 		return date
 	import struct

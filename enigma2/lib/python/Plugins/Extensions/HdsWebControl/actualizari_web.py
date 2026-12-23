@@ -2,43 +2,43 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# actualizari_web.py: "Actualizare software" prin pachete in interfata web (HdsWebControl), perechea ecranului
-# Screens/HdsActualizari.py. Aceeasi stare si aceleasi actiuni, din Components/HdsActualizari.py (o singura lucrare
-# odata: ce porneste pagina se vede si pe televizor, si invers).
+# actualizari_web.py: "Software update" via packages in the web interface (HdsWebControl), the pair of the
+# Screens/HdsActualizari.py screen. Same state and actions, from Components/HdsActualizari.py (one task at a time:
+# what starts on the page is visible on the TV, and vice versa).
 #
-# Rute (poarta comuna a HdsJsonResource; cele care schimba ceva cer POST + antetul CSRF al panoului, sau ?token=):
-#   GET  /api/updates                 starea: imaginea, canalul, rezultatul cautarii, progresul, jurnalul scurt
-#   POST /api/updates-search           porneste cautarea (stare.json, opkg update, planul)
-#   POST /api/updates-install      instaleaza planul; actualizare=<N> = numarul intern al publicarii aratate in
-#                                         pagina (cu versiunea ei), altfel nimic
-#   POST /api/updates-daily          zilnic=1|0: verificarea zilnica (numai anunta)
-#   POST /api/updates-auto-restart  repornire_singura=1|0: dupa actualizare interfata se reporneste singura,
-#                                         cu numaratoarea pe televizor (1, din fabrica), sau se intreaba (0); 0.7.8 RIA
-#   POST /api/updates-automatic         automat=1|0: Actualizari automate (0.8.0, AUT1; 1 din fabrica): versiunile noi
-#                                         din feed se instaleaza singure in standby sau noaptea
-#   POST /api/updates-restart      reporneste interfata pe calea sigura (TryQuitMainloop 3), numai dupa instalare;
-#                                         cu memoria decodorului farmitata si fara inregistrare tot receptorul
-#                                         (TryQuitMainloop 2, Components/HdsMemorieDriver.py; la fel actualizarea rapida)
-#   POST /api/updates-quick           actualizarea rapida: cauta, instaleaza ce gaseste si reporneste interfata,
-#                                         totul pe receptor (Components/HdsActualizari.actualizeazaRapid); pagina numai
-#                                         urmareste pasii si asteapta sa revina interfata cu versiunea noua
-#   POST /api/updates-repair          "Repară imaginea" (0.7.8, RPR8): pune la loc din feedul semnat fisierele imaginii
-#                                         sterse si reporneste interfata (Components/HdsActualizari.reparaImaginea), ca
-#                                         randul cu acelasi nume de pe televizor; fara intrebari, pagina urmareste pasii
-#   GET  /updates                     pagina (aceeasi poarta ca /watchdog)
-# Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (A) si sesiunea.
+# Routes (common gateway of HdsJsonResource; those that change something require POST + panel CSRF header, or
+#   ?token=): GET /api/updates status: image, channel, search result, progress, short log POST /api/updates-search
+#   starts search (stare.json, opkg update, plan) POST /api/updates-install installs
+#   plan; actualizare=<N> = internal number of the release shown on the page (with its version), otherwise
+#                                         nothing POST /api/updates-daily
+#   zilnic=1|0: daily check (notification only) POST /api/updates-auto-restart
+#   repornire_singura=1|0: after update, the interface restarts itself, with countdown on TV (1, factory
+#                                         default), or asks (0); 0.7.8 RIA POST /api/updates-automatic automat=1|0:
+#   Automatic updates (0.8.0, AUT1; 1 factory default): new versions from the feed install themselves in standby
+#                                         or at night POST /api/updates-restart restarts the
+#   interface on the safe path (TryQuitMainloop 3), only after installation; with corrupted decoder memory
+#                                         and no recording, the whole receiver (TryQuitMainloop 2,
+#                                         Components/HdsMemorieDriver.py; same for fast update) POST /api/updates-quick
+#   fast update: searches, installs what it finds and restarts the interface, all on the receiver
+#                                         (Components/HdsActualizari.actualizeazaRapid); the page only tracks steps
+#                                         and waits for the interface to return with the new version.
+#   POST /api/updates-repair "Repair image" (0.7.8, RPR8): restores deleted image files from the signed feed
+#                                         and restarts the interface (Components/HdsActualizari.reparaImaginea),
+#                                         like the row with the same name on the TV; no questions, the page tracks
+#   the steps GET /updates page (same gateway as /watchdog) The file
+# imports nothing from enigma2 on load: PC tests provide their own module (A) and session.
 
 import json
 import re
 
 try:
 	from html import escape as _escape
-except ImportError:  # Python 2 (probele vechi)
+except ImportError:  # Python 2 (old tests).
 	from cgi import escape as _escape
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -55,34 +55,41 @@ def _a(A=None):
 
 
 def stare(A=None):
-	"""Corpul lui GET /api/updates"""
+	"""Body of GET /api/updates"""
 	A = _a(A)
 	rez = A.actualizari.stare_publica()
 	r = rez.get("rezultat") or {}
 	rez["texte_motive"] = [_t(x) for x in r.get("texte_motive") or []]
-	rez["text_imagine_noua"] = _t(A.TEXT_IMAGINE_NOUA) if r.get("stare") == A.IMAGINE_NOUA else ""
-	# 0.7.5 (JAK): actualizarea de dinainte ramasa la jumatate se termina prin aceasta instalare, ca pe televizor
+	rez["text_imagine_noua"] = ""
+	if r.get("stare") == A.IMAGINE_NOUA:
+		rez["text_imagine_noua"] = rez["text_stare"] if r.get("punte") else _t(A.TEXT_IMAGINE_NOUA)
+	# 0.7.5 (JAK): previous update stuck halfway finishes via this installation, as on the TV
 	rez["text_reinstalare"] = _t(getattr(A, "TEXT_REINSTALARE", "")) if r.get("reinstalare") and \
 		r.get("stare") == A.DISPONIBILA else ""
-	# "Ce e nou" grupat pe versiuni (de la cea instalata pana la cea de pe server), in limba receptorului, ca pe
-	# televizor (Components/HdsActualizari.noutati); un feed vechi da numai versiunea de pe server
+	# "What's new" grouped by version (from the installed one to the one on the server), in the receiver's language,
+	# as on the TV (Components/HdsActualizari.noutati); an old feed only provides the server version
 	rez["noutati"] = [{"versiune": v, "titlu": _t("Ce e nou în %s:") % v, "randuri": randuri}
 		for v, randuri in A.noutati(r.get("server") or {})]
-	# "Un pachet, 14 MB", "2 pachete, 14 MB": pluralul dupa numar, cu formele limbii, si marimea scrisa ca pe televizor
-	# (Screens/HdsActualizari text_pachete, HdsPachete.marime_text); textul vine gata, fara %s ramas (13.11.2026: cine citea
-	# raspunsul direct vedea „3 pachete, %s”; pagina inlocuia %s, acum nu mai are ce inlocui)
+	# "One package, 14 MB", "2 packages, 14 MB": plural after the number, with language forms, and size written as on the TV
+	# (Screens/HdsActualizari text_pachete, HdsPachete.marime_text); text arrives ready, no %s left (13.11.2026: those reading the response
+	# directly saw "3 packages, %s"; the page used to replace %s, now there is nothing to replace)
 	n = len(r.get("pachete") or [])
 	rez["text_pachete"] = _pachete(n, _marime(r.get("marime"))) if n else ""
-	# intrebarea de repornire (TryQuitMainloop) e pe televizor: pagina o spune cand repornirea rapida nu se face
+	if r.get("nota_dolby") and r.get("poate_instala"):
+		rez["intrebare_dolby"] = _t("Instalezi versiunea %s (%s)?") % (
+			(r.get("server") or {}).get("versiune", ""), rez["text_pachete"]) + " " + r["nota_dolby"]
+	if rez.get("repornire_receptor") and hasattr(A, "text_driver_nou"):
+		rez["text_repornire_receptor"] = A.text_driver_nou(A.actualizari.radacina)
+	# restart prompt (TryQuitMainloop) is on the TV: the page states it when a quick restart is not performed
 	rez["intrebare_pe_tv"] = _intrebare_pe_tv()
-	# 0.7.4: o repornire (sau oprire) ceruta cat ruleaza opkg asteapta pe televizor sfarsitul instalarii
-	# (Screens/Standby.py TryQuitMainloop); pagina o spune pe un rand
+	# 0.7.4: a restart (or shutdown) requested while opkg is running waits on the TV for the installation to finish
+	# (Screens/Standby.py TryQuitMainloop); the page states it on a row
 	rez["asteapta_instalarea"] = _asteapta_instalarea()
-	# 0.7.8 (RIA): setarea repornirii singure dupa actualizare (perechea randului de pe televizor); None cu un
-	# Components/HdsActualizari mai vechi in memorie (randul si butonul lipsesc atunci)
+	# 0.7.8 (RIA): automatic restart setting after update (paired with the row on the TV); None with an
+	# older Components/HdsActualizari in memory (row and button are missing then)
 	rez["repornire_singura"] = _repornire_singura(A)
-	# 0.7.8 (RPR8): rezultatul ultimei reparatii, tradus (pagina il arata dupa repornirea interfetei); fara butonul
-	# "Repară imaginea" cu un Components/HdsActualizari mai vechi in memorie
+	# 0.7.8 (RPR8): result of the last repair, translated (the page shows it after the interface restarts); no
+	# "Repair image" button with an older Components/HdsActualizari in memory
 	rez["poate_repara"] = hasattr(A.actualizari, "reparaImaginea")
 	ultima = rez.get("reparatie_ultima") or {}
 	rez["text_reparatie"] = (A.text_reparatie(ultima.get("puse") or [], ultima.get("nepuse") or []) or
@@ -119,7 +126,7 @@ def _asteapta_instalarea():
 
 
 def _marime(octeti):
-	"""marimea ca pe televizor („27,6 MB”), „?” cand nu se stie"""
+	"""size as on the TV ("27.6 MB"), "?" when unknown"""
 	try:
 		from Components.HdsPachete import marime_text
 		return marime_text(octeti) or "?"
@@ -128,7 +135,7 @@ def _marime(octeti):
 
 
 def _pachete(n, marime=None):
-	"""„3 pachete, 27,6 MB”; fara marime (None) ramane %s in locul ei"""
+	""""3 packages, 27.6 MB"; without size (None) %s remains in its place"""
 	try:
 		from Components.HdsImportSurse import ngettext
 	except ImportError:
@@ -139,7 +146,7 @@ def _pachete(n, marime=None):
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token."""
+	"""Request arguments as text: {key: text}, without token."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -163,7 +170,7 @@ def cauta(A=None):
 
 
 def anunt(arg, A=None):
-	"""Aceleași acțiuni ca fereastra TV, prin poarta comună a panoului."""
+	"""Same actions as the TV window, via the common panel gate."""
 	A = _a(A)
 	actiune = arg.get('actiune')
 	if actiune == 'setare' and arg.get('pornit') in ('0', '1'):
@@ -217,8 +224,8 @@ def zilnic(arg, A=None):
 
 
 def automat(arg, A=None):
-	"""POST /api/updates-automatic (0.8.0, AUT1): automat=1 (din fabrica: versiunile noi din feed se instaleaza singure in
-	standby sau noaptea, apoi se arata ce s-a schimbat) sau 0 (numai anuntul)"""
+	"""POST /api/updates-automatic (0.8.0, AUT1): automatic=1 (default: new versions from the feed install themselves in
+	standby or at night, then changes are shown) or 0 (notification only)"""
 	A = _a(A)
 	v = arg.get("automat")
 	f = getattr(A, "seteaza_automat", None)
@@ -234,14 +241,14 @@ def automat(arg, A=None):
 
 
 def repornire_singura(arg, A=None):
-	"""POST /api/updates-auto-restart: repornire_singura=1 (din fabrica: dupa actualizare interfata se reporneste
-	singura, cu numaratoarea pe televizor) sau 0 (se intreaba pe televizor si ramane butonul din pagina)"""
+	"""POST /api/updates-auto-restart: repornire_singura=1 (factory default: after update interface
+	restarts itself, with countdown on TV) or 0 (asks on TV and button remains on page)"""
 	A = _a(A)
 	v = arg.get("repornire_singura")
 	f = getattr(A, "seteaza_repornire_singura", None)
 	if v not in ("0", "1") or f is None:
 		rez = stare(A)
-		# fara text nou pentru o cerere gresita (numai scripturile o pot trimite); cu modulul vechi din memorie, ce lipseste
+		# no new text for a bad request (only scripts can send it); with the old module in memory, what is missing
 		rez.update({"result": False, "message": "" if f is not None else
 			_t("Actualizarea s-a instalat. Repornește interfața înainte de altceva.")})
 		return rez
@@ -272,8 +279,8 @@ def reporneste(sesiune, A=None):
 
 
 def _codRepornire(s, inregistrari=None):
-	"""3 (interfata) sau 2 (receptorul intreg: memoria decodorului farmitata, nicio inregistrare;
-	Components/HdsMemorieDriver.py). Fara modul (probele de pe PC) sau la o eroare: 3, ca inainte."""
+	"""3 (interface) or 2 (entire receiver: decoder memory fragmented, no recording;
+	Components/HdsMemorieDriver.py). Without module (PC tests) or on error: 3, as before."""
 	try:
 		from Components.HdsMemorieDriver import codRepornireDupaActualizare
 	except Exception:
@@ -285,9 +292,9 @@ def _codRepornire(s, inregistrari=None):
 
 
 def rapid(sesiune, A=None):
-	"""POST /api/updates-quick: cauta, instaleaza ce gaseste si reporneste interfata, pe receptor
-	(Components/HdsActualizari.actualizeazaRapid); pagina numai urmareste pasii. Cand o cautare sau o instalare e deja
-	in lucru (sau o actualizare instalata asteapta repornirea), raspunsul spune asta si nu porneste nimic."""
+	"""POST /api/updates-quick: searches, installs what it finds, and restarts the interface, on the
+	receiver (Components/HdsActualizari.actualizeazaRapid); the page only tracks steps. When a search or installation is
+	already in progress (or an installed update is awaiting restart), the response states this and starts nothing."""
 	A = _a(A)
 	pornit = A.actualizari.actualizeazaRapid(reporneste_rapid(sesiune))
 	rez = stare(A)
@@ -297,9 +304,9 @@ def rapid(sesiune, A=None):
 
 
 def repara(sesiune, A=None):
-	"""POST /api/updates-repair (0.7.8, RPR8): "Repară imaginea", pe receptor (Components/HdsActualizari.reparaImaginea):
-	cauta, pune la loc din feedul semnat fisierele imaginii sterse, spune ce a pus si reporneste interfata; pagina numai
-	urmareste pasii. Cand alta operatie e in lucru, raspunsul spune asta si nu porneste nimic."""
+	"""POST /api/updates-repair (0.7.8, RPR8): "Repair image", on the receiver (Components/HdsActualizari.reparaImaginea): searches,
+	restores deleted image files from the signed feed, states what it restored, and restarts the interface; the page only tracks
+	steps. When another operation is in progress, the response states this and starts nothing."""
 	A = _a(A)
 	f = getattr(A.actualizari, "reparaImaginea", None)
 	if f is None:
@@ -314,11 +321,11 @@ def repara(sesiune, A=None):
 
 
 def reporneste_rapid(sesiune, Standby=None, stare_receptor=None):
-	"""Repornirea data modului rapid: aceeasi cale ca reporneste() (sesiunea, TryQuitMainloop 3), deschisa cu
-	openWithCallback (chemat numai cand interfata nu reporneste, adica la Nu pe televizor). Numai cand TryQuitMainloop
-	nu ar intreba: cu o intrebare de repornire deja pe ecran, cu o inregistrare in curs sau peste mai putin de 6 minute
-	ori cu o lucrare in fundal intoarce de ce asteapta (Components/HdsAlimentare.stareReceptor, aceleasi reguli ca
-	Screens/Standby.py), iar modul rapid incearca din nou mai tarziu."""
+	"""Restart given to the quick module: same path as reporneste() (session, TryQuitMainloop 3), opened with
+	openWithCallback (called only when the interface does not restart, i.e., at No on the TV). Only when TryQuitMainloop
+	would not prompt: with a restart prompt already on screen, with a recording in progress or starting in less than 6
+	minutes, or with a background task, it returns why it is waiting (Components/HdsAlimentare.stareReceptor, same rules
+	as Screens/Standby.py), and the quick module tries again later."""
 	def reporneste(la_refuz):
 		s = sesiune() if sesiune else None
 		if s is None:
@@ -342,8 +349,8 @@ def reporneste_rapid(sesiune, Standby=None, stare_receptor=None):
 
 
 def rute(baza, resource, sesiune=None, A=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py; `sesiune`
-	intoarce sesiunea enigma2 (pentru repornire)."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py; `sesiune`
+	returns the enigma2 session (for restart)."""
 
 	class StareResource(baza):
 		def render_GET(self, request):
@@ -363,7 +370,7 @@ def rute(baza, resource, sesiune=None, A=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	def actiune(f):
 		r = ActiuneResource()
@@ -371,7 +378,7 @@ def rute(baza, resource, sesiune=None, A=None):
 		return r
 
 	class PaginaResource(resource.Resource):
-		"""GET /updates: pagina "Actualizare software"."""
+		"""GET /updates: "Software update" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -403,7 +410,7 @@ def _limba():
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /watchdog."""
+	"""Same gate as /watchdog."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -433,8 +440,8 @@ def _e(text):
 
 
 def texte():
-	"""Textele scrise de scriptul paginii, traduse pe receptor"""
-	return {
+	"""Translated update prompts for the current restart target."""
+	text = {
 		"citeste": _t("Se citește starea..."),
 		"nuRaspunde": _t("Receptorul nu răspunde. Verifică dacă este pornit și în aceeași rețea."),
 		"imaginea": _t("Versiunea instalată"),
@@ -455,23 +462,24 @@ def texte():
 		"intrebare": _t("Instalezi versiunea %s? La sfârșit interfața trebuie repornită."),
 		"gata": _t("Pachete gata: %d din %d."),
 		"repornesteNota": _t("Repornește interfața ca să folosești actualizarea."),
-		# 0.7.7 (DRV): actualizarea a schimbat driverul placii; se incarca numai la pornirea receptorului
+		# 0.7.7 (DRV): update changed the board driver; loads only on receiver startup
 		"repornesteReceptorNota": _t("Actualizarea a schimbat driverul plăcii. Receptorul trebuie repornit ca să-l încarce."),
 		"repornesteReceptor": _t("Repornește receptorul"),
 		"repornesteInterfata": _t("Repornește interfața"),
 		"intrebareReceptor": _t("Instalezi versiunea %s? La sfârșit receptorul trebuie repornit, ca să încarce driverul nou al "
 			"plăcii."),
-		# actualizarea rapida: intrebarea, pasii si ce se vede dupa repornire
+		# quick update: prompt, steps, and what is seen after restart
 		"rapidIntrebare": _t("Pornești actualizarea rapidă? Dacă există o actualizare, se instalează, apoi interfața se "
 			"repornește singură."),
-		# 0.7.8 (RIA): pe Repornire singura = Nu intrebarea nu promite repornirea singura (treaz se intreaba pe televizor),
-		# iar nota de sub buton se ascunde
+		# 0.7.8 (RIA): on Auto restart = No, the prompt does not promise an automatic restart (when awake it asks on the TV), and
+		# the note under the button is hidden
 		"rapidIntrebareNu": _t("Pornești actualizarea rapidă? Dacă există o actualizare, se instalează, apoi pe televizor "
 			"apare întrebarea de repornire (în standby interfața se repornește singură)."),
 		"pasCaut": _t("Caut actualizarea"),
 		"pasInstalez": _t("Instalez versiunea %s"),
 		"pasInstalezFara": _t("Instalez actualizarea"),
 		"pasRepornesc": _t("Repornesc interfața"),
+		"asteptReceptor": _t("Receptorul repornește..."),
 		"astept": _t("Interfața repornește. Aștept să revină..."),
 		"actualizat": _t("Actualizat la %s."),
 		"altaVersiune": _t("Interfața a repornit cu versiunea %s, nu cu %s."),
@@ -480,17 +488,36 @@ def texte():
 		"nerepornita": _t("Interfața nu s-a repornit. Apasă Repornește interfața."),
 		"asteaptaInstalarea": _t("Se instalează pachete software. Repornirea cerută așteaptă pe televizor sfârșitul "
 			"instalării."),
-		# 0.7.8 (RIA): randul si butonul setarii repornirii singure, ca pe televizor
+		# 0.7.8 (RIA): row and button for the auto restart setting, as on the TV
 		"repornireSingura": _t("Repornire singură"),
-		# 0.8.0 (AUT1): randul si butonul actualizarilor automate, ca pe televizor
+		# 0.8.0 (AUT1): row and button for automatic updates, as on the TV
 		"automat": _t("Actualizări automate"),
 		"anuntImportant": _t("Arată anunțul actualizărilor importante"),
 		"da": _t("Da"),
 		"nu": _t("Nu"),
-		# 0.7.8 (RPR8): pasii lui "Repară imaginea"
+		# 0.7.8 (RPR8): steps for "Repair image"
 		"pasVerific": _t("Verific fișierele imaginii"),
 		"pasPun": _t("Pun la loc fișierele lipsă"),
 	}
+
+	if _dreamOaspete():
+		text.update(
+			intrebare=_t("Instalezi versiunea %s? La sfârșit receptorul trebuie repornit."),
+			repornesteReceptorNota=_t("La sfârșit receptorul trebuie repornit."),
+			rapidIntrebare=_t("Pornești actualizarea rapidă? Dacă există o actualizare, se instalează, apoi receptorul se repornește singur."),
+			rapidIntrebareNu=_t("Pornești actualizarea rapidă? La sfârșit receptorul trebuie repornit."),
+			pasRepornesc=_t("Receptorul repornește..."),
+			astept=_t("Receptorul repornește. Pagina se poate reîncărca după două minute."),
+			nerepornita=_t("Repornește receptorul"))
+	return text
+
+
+def _dreamOaspete():
+	try:
+		from Components.HdsPlatforma import dreamOaspete
+	except ImportError:
+		return False
+	return dreamOaspete()
 
 
 def pagina_text(stil, config_pagina, limba="ro"):
@@ -511,11 +538,14 @@ def pagina_text(stil, config_pagina, limba="ro"):
 		"__T_REPORNESTE__": _e(_t("Repornește interfața")),
 		"__T_ZILNIC_PORNESTE__": _e(_t("Pornește verificarea zilnică")),
 		"__T_ZILNIC_OPRESTE__": _e(_t("Oprește verificarea zilnică")),
-		# 0.8.0 (AUT1): cu Actualizari automate pornite, versiunea noua din feed se instaleaza singura
+		# 0.8.0 (AUT1): with Automatic updates enabled, the new version from the feed installs itself
 		"__T_ZILNIC_NOTA__": _e(_t("Verificarea zilnică anunță pe televizor o actualizare nouă.") + " " +
 			_t("Receptorul instalează singur actualizările în standby sau noaptea, apoi arată ce s-a schimbat.")),
 		"__T_JURNAL__": _e(_t("Jurnalul operației")),
 	}
+	if _dreamOaspete():
+		valori["__T_RAPID_NOTA__"] = _e(_t("La sfârșit receptorul trebuie repornit."))
+		valori["__T_REPORNESTE__"] = _e(_t("Repornește receptorul"))
 	return re.sub(r"__[A-Z_]+__", lambda m: valori.get(m.group(0), m.group(0)), _traducePagina(PAGINA))
 
 
@@ -573,6 +603,7 @@ PAGINA = u"""<!DOCTYPE html>
 <p class="mesaj" id="mesaj"></p>
 <section class="card rau ascuns" id="anuntCard" dir="auto" aria-live="polite"><h2 id="anuntTitlu"></h2><p class="text" id="anuntText"></p><div class="bara"><button type="button" class="principal" id="anuntAcum"></button><button type="button" id="anuntAmanare"></button></div></section>
 <section class="card ascuns" id="rapidCard" aria-live="polite"><ol class="pasi" id="pasi"></ol><p class="text" id="rapidText"></p></section>
+<p class="nota ascuns" id="personalizari" role="status"></p>
 <section class="card" id="randuri"></section>
 <section class="card ascuns" id="detalii"><p class="text" id="text"></p><div id="noutati"></div></section>
 <div class="bara">
@@ -634,11 +665,21 @@ function rand(r, e, v, clasa){
 // (4 = toti trei facuti, 0 = fara pasi), daca el a mers prost (rau), textul de sub pasi, detaliul pasului de acum,
 // peste cate ms se citeste din nou (0 = gata) si daca s-a terminat bine (bun).
 function pasRapid(R, d, acum){
+  // Keep the restart target while the receiver is offline.
+  if(d && d.repornire){
+    R.receptor = !!d.repornire_receptor;
+    R.nota = R.receptor && d.text_repornire_receptor;
+  } else if(d && d.faza === "instalez"){
+    R.receptor = !!(d.rezultat && d.rezultat.repornire_receptor);
+    R.nota = R.receptor && d.rezultat.nota_dolby;
+  }
+  var astept = R.nota || (R.receptor ? T.asteptReceptor : T.astept);
+  var nerepornita = R.nota || (R.receptor ? T.repornesteReceptorNota : T.nerepornita);
   if(!d){
     if(R.pas === 3){
       R.cazut = R.cazut || acum;
       if(acum - R.cazut > 240000){ return {pas: 3, rau: true, text: T.nuRevine, peste: 0}; }
-      return {pas: 3, text: T.astept, peste: 3000};
+      return {pas: 3, text: astept, peste: 3000};
     }
     R.tacere = R.tacere || acum;
     if(acum - R.tacere > 240000){ return {pas: R.pas, rau: true, text: T.nuRaspunde, peste: 0}; }
@@ -666,10 +707,9 @@ function pasRapid(R, d, acum){
     R.pas = 3;
     if(d.rapid_pas === "repornesc"){
       R.repornire = R.repornire || acum;
-      // un minut fara sa cada interfata: o intrebare pe televizor, sau repornirea nu s-a facut
-      // (butonul Reporneste interfata se arata din nou: textul trimite la el)
-      if(acum - R.repornire > 60000){ return {pas: 3, text: d.intrebare_pe_tv ? T.intrebareTv : T.nerepornita, peste: 5000, reporneste: true}; }
-      return {pas: 3, text: T.astept, peste: 1500};
+      // Re-enable the matching restart button if the server is still up after a minute.
+      if(acum - R.repornire > 60000){ return {pas: 3, text: d.intrebare_pe_tv ? T.intrebareTv : nerepornita, peste: 5000, reporneste: true}; }
+      return {pas: 3, text: astept, peste: 1500};
     }
     // asteapta inregistrarea, lucrarea din fundal sau raspunsul de pe televizor: textul vine de pe receptor
     R.repornire = 0;
@@ -679,7 +719,7 @@ function pasRapid(R, d, acum){
   if(R.repara && R.pas <= 1 && (d.rapid_pas === "intreaga" || d.rapid_pas === "nepusa")){ return {pas: 0, bun: d.rapid_pas === "intreaga", rau: d.rapid_pas !== "intreaga", text: d.mesaj || "", peste: 0}; }
   if(R.pas <= 1 && x.stare === "la-zi"){ return {pas: 0, bun: true, text: d.text_stare || "", peste: 0}; }
   if(R.pas === 3 || x.stare === "instalata"){
-    return {pas: 3, rau: true, text: d.rapid_pas === "refuzata" ? (d.mesaj || "") : T.nerepornita, peste: 0};
+    return {pas: 3, rau: true, text: d.rapid_pas === "refuzata" ? (d.mesaj || "") : nerepornita, peste: 0};
   }
   var instalare = R.pas === 2 || ["disponibila", "imagine-noua", "nesemnata", "eroare-instalare"].indexOf(x.stare) !== -1;
   return {pas: instalare ? 2 : 1, rau: true, text: "", peste: 0};
@@ -689,6 +729,7 @@ function arataRapid(r){
   if(r.pas){
     var pasi = RAPID.repara ? [T.pasVerific, T.pasPun, T.pasRepornesc] :
       [T.pasCaut, RAPID.tinta ? T.pasInstalez.replace("%s", RAPID.tinta) : T.pasInstalezFara, T.pasRepornesc];
+    if(RAPID.receptor){ pasi[2] = T.repornesteReceptor; }
     pasi.forEach(function(t, i){
       var n = i + 1;
       var li = element("li", n < r.pas ? "facut" : (n === r.pas ? (r.rau ? "rau" : "acum") : ""));
@@ -713,6 +754,8 @@ function arata(d){
   $("anuntImportant").textContent = T.anuntImportant + ": " + (d.anunt_important ? T.da : T.nu);
   if(d.rapid && !RAPID){ RAPID = {inainte: d.imagine_text || "", pas: 1, repara: !!d.repara, ultimaVeche: -1}; }
   var rr = RAPID ? pasRapid(RAPID, d, Date.now()) : null;
+  $("personalizari").textContent = d.personalizari || "";
+  $("personalizari").className = d.personalizari ? "nota" : "nota ascuns";
   var r = $("randuri"); r.textContent = "";
   var i = d.imagine || {}, x = d.rezultat || {}, s = x.server || {};
   // omul vede numai versiunea; imaginea de baza (de pe stick) numai la avertizarea de imagine noua
@@ -760,7 +803,7 @@ function arata(d){
   if(lucreaza){
     stareText = d.pas || "";
     if(d.faza === "instalez" && d.progres && d.progres[1]){ stareText = T.gata.replace("%d", d.progres[0]).replace("%d", d.progres[1]) + " " + stareText; }
-  } else if(d.repornire){ stareText = d.repornire_receptor ? T.repornesteReceptorNota : T.repornesteNota; }
+  } else if(d.repornire){ stareText = d.text_repornire_receptor || (d.repornire_receptor ? T.repornesteReceptorNota : T.repornesteNota); }
   $("mesaj").textContent = rr ? "" : stareText;
   if(rr){ arataRapid(rr); } else { $("rapidCard").className = "card ascuns"; }
   // butonul de actualizare rapida si nota lui, numai cand se poate porni
@@ -771,7 +814,7 @@ function arata(d){
   $("repara").className = rapid && d.poate_repara ? "" : "ascuns";
   $("reparaNota").className = "nota" + (rapid && d.poate_repara ? "" : " ascuns");
   // 0.7.8 (RIA): pe Repornire singura = Nu nota, care promite repornirea singura, se ascunde (treaz se intreaba pe televizor)
-  if(d.repornire_singura === false){ $("rapidNota").className = "nota ascuns"; }
+  if(d.repornire_singura === false || x.repornire_receptor){ $("rapidNota").className = "nota ascuns"; }
   $("instaleaza").className = "principal" + (!lucreaza && !d.repornire && x.poate_instala ? "" : " ascuns");
   // cat interfata se reporneste singura, nu; cat asteapta o inregistrare, da (repornirea de acum, cu intrebarea de pe
   // televizor)
@@ -812,7 +855,10 @@ function trimite(cale, date){
 $("rapid").addEventListener("click", function(){
   // 0.7.8 (RIA): pe Repornire singura = Nu intrebarea spune ca repornirea se intreaba pe televizor
   var nu = !!(ULTIMA && ULTIMA.repornire_singura === false);
-  if(nu ? !confirm(T.rapidIntrebareNu) : !confirm(T.rapidIntrebare)){ return; }
+  var plan = ULTIMA && ULTIMA.rezultat;
+  if(plan && plan.repornire_receptor){
+    if(!confirm(ULTIMA.intrebare_dolby || T.intrebareReceptor.replace("%s", (plan.server || {}).versiune || ""))){ return; }
+  } else if(nu ? !confirm(T.rapidIntrebareNu) : !confirm(T.rapidIntrebare)){ return; }
   var inainte = (ULTIMA && ULTIMA.imagine_text) || "";
   cerere("/api/updates-quick", "POST", new URLSearchParams()).then(function(d){
     RAPID = d.result ? {inainte: d.imagine_text || inainte, pas: 1} : null;
@@ -834,7 +880,7 @@ $("repara").addEventListener("click", function(){
 $("instaleaza").addEventListener("click", function(){
   var s = (ULTIMA && ULTIMA.rezultat && ULTIMA.rezultat.server) || {};
   var cuReceptor = !!(ULTIMA && ULTIMA.rezultat && ULTIMA.rezultat.repornire_receptor);
-  if(!confirm((cuReceptor ? T.intrebareReceptor : T.intrebare).replace("%s", s.versiune || ""))){ return; }
+  if(!confirm((ULTIMA && ULTIMA.intrebare_dolby) || (cuReceptor ? T.intrebareReceptor : T.intrebare).replace("%s", s.versiune || ""))){ return; }
   RAPID = null;
   var q = new URLSearchParams(); q.set("actualizare", String(s.actualizare));
   trimite("/api/updates-install", q);
@@ -870,11 +916,11 @@ citeste();
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: texts are translated upon use."""
 	return text
 
 
@@ -888,10 +934,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

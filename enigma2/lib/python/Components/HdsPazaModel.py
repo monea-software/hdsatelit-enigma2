@@ -2,103 +2,103 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsPazaModel.py: paza de model. Imaginea se scrie si porneste numai pe receptorul pentru care e construita.
+# HdsPazaModel.py: model safeguard. The image is written and boots only on the receiver it is built for.
 #
-# Regulile stau intr-un singur fisier, /etc/hdsatelit-model, scris la construire de reteta imaginii
-# (hdsatelit-image.bb): numele receptorului, cipul, tipul placii din driver, antetul de fabrica al partitiei
-# deviceinfo (HW=) si asezarea partitiilor data de bootloader. Acelasi fisier, plus versiunea si sumele SHA-256 ale lui
-# kernel.bin si rootfs.tar.bz2, intra in pachetul de actualizare ca e2/update/hdsatelit-model (marcajul pachetului).
-# Il citesc: acest modul (pe firul enigma2 si pe PC, in scripturile de pregatire), garda de la pornire din
-# tools/enigma2.sh.in (awk) si pagina web paza_model_web.py. Fara fisierul de reguli (emulatorul de pe PC, alta
-# imagine) paza „nu se aplica” si nu schimba nimic.
+# Rules are in a single file, /etc/hdsatelit-model, written at build time by the image recipe
+# (hdsatelit-image.bb): receiver name, chip, board type from driver, factory header of deviceinfo partition
+# (HW=) and partition layout given by bootloader. The same file, plus version and SHA-256 sums of kernel.bin and
+# rootfs.tar.bz2, enters the update package as e2/update/hdsatelit-model (package marker). It is read by: this
+# module (on thread enigma2 and on PC, in preparation scripts), boot guard from tools/enigma2.sh.in
+# (awk) and web page paza_model_web.py. Without the rules file (emulator on PC, other image) the
+# safeguard "does not apply" and changes nothing.
 #
-# Versiunea din texte ("Acest software (HD Satelit x.y.z)", ecranul, /protection-model, /update): cea care ruleaza acum,
-# din /etc/image-version (versiuneAcum), nu version= din reguli, care ramane al imaginii scrise pe receptor si nu se
-# schimba printr-o actualizare prin pachete (0.6.2: dupa 0.6.1 pagina spunea "HD Satelit 0.6.0"). Imaginea scrisa se
-# arata separat, numai cand difera ("Imaginea de bază", ca in Despre imagine).
+# Version from texts ("This software (HD Satelit x.y.z)", screen, /protection-model, /update): the one running now, from
+# /etc/image-version (versiuneAcum), not version= from rules, which remains of the image written on the receiver and
+# does not change through a package update (0.6.2: after 0.6.1 the page said "HD Satelit 0.6.0"). The written image
+# is shown separately, only when it differs ("Base image", as in About image).
 #
-# Amprenta receptorului:
-# - cipul: CHIP_VERSION din /proc/msp/sys (driverul HiSilicon il citeste din cip);
-# - partitiile: blkdevparts din /proc/cmdline (tabela data de bootloader) si marimea partitiei nucleului din
+# Receiver fingerprint:
+# - chip: CHIP_VERSION from /proc/msp/sys (HiSilicon driver reads it from the chip);
+# - partitions: blkdevparts from /proc/cmdline (table given by bootloader) and kernel partition size from
 #   /proc/partitions;
-# - placa: campul HW= din antetul partitiei deviceinfo (primii 4 KiB, scrisi din fabrica). Din antet se pastreaza numai
-#   HW= si MAGICNUM=; adresa MAC din acelasi antet nu se pastreaza nicaieri;
-# - tipul placii din driver: /proc/stb/info/boxtype (dovedeste driverul, nu receptorul; intra in potrivire ca pe PC sa se
-#   poata proba un driver strain);
-# - eticheta de la 0x3F6000 a partitiei deviceinfo („BOX_TYPE:<tip> UPD_PATH:<cale>”): o scrie showiframe al imaginii
-#   care a rulat, din tipul placii spus de driverul ei. Pe un receptor de alt tip (de exemplu u571), la prima pornire a
-#   imaginii noastre, eticheta e inca a lui, singurul semn care il deosebeste cand cipul si partitiile sunt la fel. De
-#   aceea un BOX_TYPE care exista si difera de regula e nepotrivire („eticheta”); o eticheta lipsa nu hotaraste nimic,
-#   iar UPD_PATH (numele modelului) se arata numai.
-# - memoria interna (eMMC): marimea discului intreg mmcblk0 din /proc/partitions. Amiko Viper 4K V30 are aceeasi placa,
-#   acelasi cip, acelasi tip de placa (u57) si aceeasi asezare a partitiilor ca V20; numai memoria interna difera (8 GB
-#   fata de 4 GB: 3,66 GiB, 3837952 KiB, pe V20). Regulile pot da limitele (emmc_min_kib=, emmc_max_kib=, in KiB);
-#   regulile scrise pe receptoarele de azi nu le au si nu se schimba printr-o actualizare (vin cu imaginea), deci
-#   pentru machinebuild=viper4kv20 fara limite in reguli se foloseste EMMC_IMPLICIT: cel mult EMMC_MAXIM_V20_KIB (5 GiB,
-#   cu marja fata de ambele). Hotaraste in ambele trepte; fara limite (alt model) nu se verifica. Un disc intreg
-#   nelistat nu hotaraste nimic (ca eticheta lipsa): pe un receptor adevarat /proc/partitions il listeaza mereu, iar un
-#   /proc/partitions necitit cade deja la "kernel"; uneltele de pe PC dau uneori numai randurile p9 si p10.
-# - modelul placii (cheia model_id, codurile E108 si E208): numele de modele cunoscute (MODELE_CUNOSCUTE) din arborele
-#   dispozitivului (DT: bolt/board, model, compatible) si din nodurile driverului (/proc/stb/info/model, gbmodel,
-#   vumodel, boxtype). Valoarea numeste receptorul in mesaj si da pagina lui (MODELE_PLACI). Regulile fara model_id=
-#   (toate modelele de pana la 0.7.1): opreste numai un DT care numeste un model cunoscut diferit, fara cel cerut; un DT
-#   lipsa, generic sau necunoscut nu hotaraste (nodurile driverului le compara deja cheia boxtype). Regulile cu
-#   model_id= (placi al caror tip din driver e comun mai multor modele, de pilda gigablue): modelul cerut trebuie sa fie
-#   printre cele citite; niciunul citit = E208, numai altele = E108.
-# Informative: board_revision (o constanta din driver, aceeasi pe toate placile u57), tunerele
-# si, pentru ecranul de diagnostic si pagina web (informatiiPornire), ce da incarcatorul receptorului in /proc/cmdline
-# (MACHINEBUILD=, OEM= si MODEL= din partitia lui bootargs, pe Octagon de pilda MODEL=sf8008, si mem=), codul tunerelor
-# din driver (/proc/stb/info/type), numele cipului din driver (/proc/stb/info/chipset) si versiunea driverelor din
-# /proc/msp/sys (randul SDK_VERSION). Pe Octagon SF8008, SF8008 MINI si pe primul Viper 4K tipul placii din driver e o
-# constanta a driverului imaginii care ruleaza (hi-dvb.ko: sf8008, sf8008m, viper4k, oricare ar fi placa), iar eticheta
-# din deviceinfo nu exista (showiframe-ul lor nu o scrie): acolo MODEL= din bootargs e singurul semn care vine de la
-# receptor. El numai numeste receptorul in mesaj (numeReceptor) si alege textul recuperarii (octagon), nu hotaraste
-# nimic (nemasurat pe un aparat). Fara tipul placii din driver, dar cu procesorul citit, driverul placii nu s-a incarcat
-# (driverLipsa): mesajul o spune asa.
-# Niciodata seria (/proc/stb/info/sn) sau adresa MAC.
+# - board: HW= field from deviceinfo partition header (first 4 KiB, written at factory). From the header only HW= and
+#   MAGICNUM= are kept; MAC address from the same header is not kept anywhere;
+# - board type from driver: /proc/stb/info/boxtype (proves the driver, not the receiver; enters matching so a foreign
+#   driver can be tested on PC);
+# - label at 0x3F6000 of deviceinfo partition ("BOX_TYPE:<type> UPD_PATH:<path>"): written by the image's showiframe
+#   that ran, from the board type stated by its driver. On a receiver of a different type (e.g., u571), at the first boot
+#   of our image, the label is still its own, the only sign that distinguishes it when chip and partitions are the same.
+#   That is why a BOX_TYPE that exists and differs from the rule is a mismatch ("label"); a missing label decides
+#   nothing, and UPD_PATH (model name) is only shown.
+# - internal memory (eMMC): the size of the whole disk mmcblk0 from /proc/partitions. Amiko Viper 4K V30 has the same
+#   board, same chip, same board type (u57) and same partition layout as V20; only the internal memory differs (8 GB
+#   vs 4 GB: 3, 66 GiB, 3837952 KiB, on V20). Rules can provide limits (emmc_min_kib=, emmc_max_kib=, in KiB);
+#   rules written on current receivers don't have them and don't change via update (they come with the image),
+#   so for machinebuild=viper4kv20 without limits in rules, EMMC_IMPLICIT is used: at most EMMC_MAXIM_V20_KIB (5 GiB,
+#   with margin from both). Decides in both steps; without limits (other model) it is not checked. An unlisted
+#   whole disk decides nothing (like a missing label): on a real receiver /proc/partitions always lists it, and an
+#   unread /proc/partitions already fails at "kernel"; PC tools sometimes give only p9 and p10 lines.
+# - board model (model_id key, E108 and E208 codes): known model names (MODELE_CUNOSCUTE) from the device tree (DT:
+#   bolt/board, model, compatible) and driver nodes (/proc/stb/info/model, gbmodel, vumodel, boxtype). The value
+#   names the receiver in the message and provides its page (MODELE_PLACI). Rules without model_id= (all models up
+#   to 0.7.1): stop only if a DT names a known model different from the required one; a missing, generic, or unknown DT
+#   is inconclusive (driver nodes already compare the boxtype key). Rules with model_id= (boards where the driver
+#   type is common to multiple models, e.g., gigablue): the required model must be among those read; none read = E208,
+#   only others = E108. Informative: board_revision (a driver constant,
+# same on all u57 boards), tuners, and for the diagnostic screen and web page (informatiiPornire),
+# what the receiver bootloader provides in /proc/cmdline (MACHINEBUILD=, OEM=, and MODEL= from the bootargs partition,
+# e.g., on Octagon MODEL=sf8008, and mem=), tuner code from the driver (/proc/stb/info/type), chip name from the driver
+# (/proc/stb/info/chipset), and driver version from /proc/msp/sys (SDK_VERSION row). On Octagon SF8008, SF8008
+# MINI, and the first Viper 4K, the board type from the driver is a constant of the running image driver (hi-dvb.ko:
+# sf8008, sf8008m, viper4k, regardless of the board), and the deviceinfo label does not exist (showiframe does not
+# write it): there, MODEL= from bootargs is the only sign coming from the receiver. It only names the receiver in
+# the message (numeReceptor) and chooses the recovery text (octagon), it does not decide anything (unmeasured
+# on a device). Without the board type from the driver, but with the processor read, the board driver did not load.
+# (driverLipsa): the message says it like
+# this. Never the serial (/proc/stb/info/sn) or MAC address.
 #
-# Numele partitiilor nucleului si ale sistemului (0.6.3): pe V20, V30 si V40 ele se numesc "kernel" si "rootfs" in
-# blkdevparts. Primul Amiko Viper 4K (V10, masina viper4k) le numeste altfel: nucleul in "linuxkernel1" (p12, cu inca
-# trei locuri linuxkernel2-4) si sistemul intr-un subdosar (rootsubdir=linuxrootfs1) al partitiei "userdata" (p16).
-# Regulile pot da numele cu cheile optionale kernel_name= si rootfs_name= (numai litere, cifre si _; altfel regulile
-# sunt stricate); fara ele raman "kernel" si "rootfs", deci regulile de azi dau exact verdictul de pana acum. Locul
-# nucleului se socoteste dupa numele din regulile cu care se compara (_diferente, locNucleu): amprenta pastreaza toata
-# lista partitiilor si toate marimile din /proc/partitions, fiindca actualizarea din meniu citeste amprenta o data si o
-# compara cu marcajul fiecarui pachet (al unui alt model poate avea alte nume).
+# Kernel and system partition names (0.6.3): on V20, V30 and V40 they are called "kernel" and "rootfs" in blkdevparts.
+# The first Amiko Viper 4K (V10, machine viper4k) calls them differently: kernel in "linuxkernel1" (p12, with three more
+# places linuxkernel2-4) and system in a subfolder (rootsubdir=linuxrootfs1) of the "userdata" partition (p16). Rules
+# can give names with optional keys kernel_name= and rootfs_name= (only letters, digits and _; otherwise rules are
+# broken); without them they remain "kernel" and "rootfs", so today's rules give exactly the verdict as before. Kernel
+# location is calculated after the name in the rules it compares with (_differences, locNucleu): fingerprint keeps the whole
+# list of partitions and all sizes from /proc/partitions, because the menu update reads the fingerprint once and compares
+# it with the marker of each package (another model's might have other names).
 # At startup unread fields only warn; package installation still fails closed.
 #
-# Multiboot (pornireMultiboot, aceeasi regula in garda din enigma2.sh): /proc/cmdline arata alt slot decat cel de baza
-# al regulilor cand kernel= e altul decat /dev/<kernel_part>, cand root= lipseste sau e altul decat /dev/<rootfs_part>
-# (USB, UUID=, alt disc, alta partitie) sau cand rootsubdir= e altul decat linuxrootfs1 (slotul de baza pe HiSilicon).
-# Atunci partitiile (tabela, locul si marimea nucleului si a sistemului) descriu slotul, nu receptorul: daca numai ele
-# nu se potrivesc, receptorul trece (comparaPornire), iar diagnosticul arata slotul pornit si o nota daca nu s-a putut
-# citi. Daca si altceva nu se potriveste (alt receptor), verdictul si lista raman ca pana acum. Pe pornirea obisnuita
-# (slotul de baza), fara cmdline citit si pe NAND partitiile raman dovada, ca inainte. La verificarea unui pachet,
-# compara() pastreaza cerintele stricte din marcaj. Instalarea in locul care ruleaza (verificaPachetLoc: Imagine noua de
-# pe stick si de pe internet, ca si copia completa) primeste aceeasi toleranta ca garda, NUMAI pe Broadcom pe eMMC: acolo
-# locul nucleului si al radacinii vine din kernel= si root= ale locului pornit (AX HD51 locurile 2-4, Duo 4K Lite
-# locurile 2-8), nu din marcaj. Pe HiSilicon locul se ia dupa numele partitiilor din blkdevparts, nu dupa locul pornit;
-# acolo si pe NAND toleranta nu se aplica.
+# Multiboot (pornireMultiboot, same rule in guard from enigma2.sh): /proc/cmdline shows a different slot than the base rule slot
+# when kernel= is different from /dev/<kernel_part>, when root= is missing or different from /dev/<rootfs_part> (USB, UUID=,
+# other disk, other partition) or when rootsubdir= is different from linuxrootfs1 (the base slot on HiSilicon). Then the
+# partitions (table, location and size of the kernel and system) describe the slot, not the receiver: if only these do not match,
+# the receiver passes (comparaPornire), and the diagnostic shows the booted slot and a note if it could not be read. If anything
+# else does not match (different receiver), the verdict and list remain as before. On normal boot (base slot), without cmdline
+# read and on NAND, the partitions remain the proof, as before. When checking a package, compare() keeps the strict
+# requirements from the tag. Installation in the running location (verificaPachetLoc: New image from stick and from internet,
+# like the full copy) receives the same tolerance as the guard, ONLY on Broadcom on eMMC: there, the location of the kernel and
+# root comes from the kernel= and root= of the booted location (AX HD51 locations 2-4, Duo 4K Lite locations 2-8), not
+# from the tag. On HiSilicon, the location is taken from the partition names in blkdevparts, not from the booted location; there
+# and on NAND, the tolerance does not apply.
 #
-# Doua trepte. Treapta intai (modelul confirmat pe un receptor adevarat; regulile fara „confirmat=nu”, cum sunt toate
-# cele scrise pana acum): toate cheile de mai sus hotarasc. Treapta a doua (un model nou, cu regulile inca neverificate
-# pe aparat, „confirmat=nu”): hotarasc numai cipul, tipul placii (din driver si din eticheta, fata de lista din
-# „boxtype=”, de exemplu u57,u571) si locul nucleului si al sistemului (partitiile kernel si rootfs pe locurile din
-# reguli, amandoua prezente); placa (HW=), tabela partitiilor si marimea nucleului sunt numai avertismente: interfata
-# porneste, iar o nota arata valorile citite („model neconfirmat”). „boxtype=” poate fi o lista si in treapta intai; o
-# singura valoare se compara ca pana acum. Memoria interna si modelul placii hotarasc in ambele trepte.
+# Two stages. First stage (model confirmed on a real receiver; rules without "confirmed=no", like all those written
+# so far): all the keys above decide. Second stage (a new model, with rules not yet verified on the device,
+# "confirmed=no"): only the chip, board type (from driver and label, compared to the list in "boxtype=", for
+# example u57,u571) and the kernel and system location (kernel and rootfs partitions at the locations in the
+# rules, both present) decide; the board (HW=), partition table and kernel size are only warnings: the interface
+# starts, and a note shows the read values ("unconfirmed model"). "boxtype=" can be a list in the first stage as
+# well; a single value is compared as before. Internal memory and board model decide in both stages.
 #
-# La pornire hotaraste garda din enigma2.sh (inaintea lui showiframe) si scrie verdictul in /tmp/hds-paza-model.stare
-# (RAM), impreuna cu valorile citite. verdict() foloseste acel fisier ca singura sursa pentru stare si pentru randurile
-# amprentei (dupa el a pornit sau nu showiframe); ce se citeste acum diferit se da separat („nepotriviri_acum”).
-# Numai daca fisierul lipseste se face aici aceeasi comparatie. inPaza() citeste numai regulile si fisierul de stare
-# (fara amprenta), fiindca il cheama panoul web la fiecare cerere.
-# La scriere (actualizarea din meniu, Screens/HdsSoftwareUpdate.py) se cere marcajul pachetului, potrivirea lui cu
-# amprenta si sumele SHA-256 ale fisierelor care se scriu; lucrarile lungi (dezarhivarea, sumele) ruleaza pe un fir
-# separat (LucrareFundal), rezultatul se culege cu un eTimer.
+# At boot, the guard from enigma2.sh decides (before showiframe) and writes the verdict to /tmp/hds-paza-model.stare
+# (RAM), together with the read values. verdict() uses that file as the only source for status and for the fingerprint
+# rows (after it, showiframe booted or not); what is read differently now is given separately ("nepotriviri_acum").
+# Only if the file is missing is the same comparison done here. inPaza() reads only the rules and the status file
+# (without fingerprint), because the web panel calls it at every
+# request. On write (update from menu, Screens/HdsSoftwareUpdate.py), the package tag, its match with the fingerprint,
+# and the SHA-256 sums of the files being written are required; long tasks (unzipping, sums) run on a separate thread
+# (LucrareFundal), the result is collected with a eTimer.
 #
-# Fisierul nu importa nimic din enigma2 la incarcare; toate citirile primesc `radacina`, ca probele de pe PC sa dea un
-# receptor fals. HDS_PAZA_RADACINA si HDS_PAZA_STARE sunt numai pentru probe; pe receptor nu le pune nimeni.
+# The file imports nothing from enigma2 on load; all reads receive `radacina`, so that PC tests provide a fake
+# receiver. HDS_PAZA_RADACINA and HDS_PAZA_STARE are only for tests; no one puts them on the receiver.
 
 import hashlib
 import os
@@ -112,12 +112,12 @@ def _(text):
 	except ImportError:
 		return text
 
-FISIER_REGULI = "etc/hdsatelit-model"          # fata de radacina
-# versiunea care ruleaza acum (randul version=, build-ul de 16 sau 19 cifre): o scrie pachetul enigma2-hdsatelit, deci
-# o actualizare prin pachete o schimba; version= din FISIER_REGULI ramane al imaginii scrise pe receptor (0.6.2)
-FISIER_VERSIUNE = "etc/image-version"          # fata de radacina
+FISIER_REGULI = "etc/hdsatelit-model"          # compared to the
+# root, the currently running version (version= row, the 16 or 19-digit build): it is written by the enigma2-hdsatelit package,
+# so a package update changes it; version= from FISIER_REGULI remains that of the image written on the receiver (0.6.2)
+FISIER_VERSIUNE = "etc/image-version"          # relative to root
 FISIER_STARE = "/tmp/hds-paza-model.stare"
-NUME_MARCAJ = "hdsatelit-model"                # in e2/update/, langa kernel.bin
+NUME_MARCAJ = "hdsatelit-model"                # in e2/update/, next to kernel.bin
 FORMAT = "1"
 DISTRO = "hdsatelit"
 MARIME_MAXIMA_TEXT = 16384
@@ -126,52 +126,52 @@ DEPLASARE_ETICHETA = 0x3F6000
 OCTETI_ETICHETA = 256
 BLOC_SUMA = 1024 * 1024
 
-# cheile care hotarasc, in ordinea din mesaj; primele cinci se socotesc si cand regulile sunt stricate
+# deciding keys, in the order of the message; the first five are calculated even when rules are broken
 CHEI_AMPRENTA = ("cip", "hw", "partitii", "kernel", "boxtype", "eticheta", "model_id", "emmc")
 CHEI_DE_BAZA = CHEI_AMPRENTA[:5]
-# treapta a doua: cheile care dau numai avertisment (la „kernel” numai marimea; locul hotaraste)
+# stage two: keys that only give a warning (for "kernel" only the size; the location decides)
 CHEI_AVERTISMENT = ("hw", "partitii", "kernel")
-# cheile slotului pornit: la o pornire de multiboot nu sunt dovada receptorului (comparaPornire)
+# booted slot keys: during a multiboot startup, they are not proof of the receiver (comparaPornire)
 CHEI_SLOT = ("partitii", "kernel")
-# slotul de baza pe HiSilicon (rootsubdir= al pornirii obisnuite)
+# base slot on HiSilicon (rootsubdir= of normal startup)
 SUBDOSAR_BAZA = "linuxrootfs1"
-# cheia si valoarea care pun regulile in treapta a doua (orice alta valoare, sau lipsa, = treapta intai)
+# the key and value that put the rules into stage two (any other value, or absence, = stage one)
 CHEIE_CONFIRMAT = "confirmat"
 NECONFIRMAT = "nu"
-# memoria interna NAND (stocare=nand; Vu+ Solo SE, din 0.7.0): cipul din /proc/stb/info/chipset, tipul placii din
-# /proc/stb/info/vumodel, partitiile din /proc/mtd (mtd0, mtd1 ...), fara antet de fabrica (hw=-), fara eticheta, fara
-# eMMC. Lipsa cheii = eMMC, ca pana acum.
+# NAND internal memory (stocare=nand; Vu+ Solo SE, from 0.7.0): chip from /proc/stb/info/chipset, board type from
+# /proc/stb/info/vumodel, partitions from /proc/mtd (mtd0, mtd1 ...), without factory header (hw=-), without label, without
+# eMMC. Key absence = eMMC, as before.
 CHEIE_STOCARE = "stocare"
 STOCARE_NAND = "nand"
 FARA_ANTET = "-"
-# modelele confirmate pe un receptor adevarat DUPA ce imaginea lor a fost construita cu "confirmat=nu" (regulile vin cu
-# imaginea, deci o actualizare prin pachete nu le schimba): Amiko Viper 4K V30, din 0.6.6 (probat de un tester pe
-# un receptor adevarat: merge). Pentru ele nota si mesajul "Model neconfirmat: software pentru testeri" nu mai
-# apar (confirmat()); valorile citite care difera raman randuri tehnice in mesaj si in pagina. Treapta DECIZIEI ramane cea din reguli (treapta()): pe V30 valorile hw, partitii si marimea
-# nucleului din reguli sunt inca cele de la V20, nemasurate pe un V30, iar treapta intai le-ar face hotaratoare si ar
-# putea opri interfata pe un V30 adevarat; garda din enigma2.sh (awk) le trateaza la fel. Regulile V30 primesc valorile
-# masurate (si fara confirmat=nu) in imaginea urmatoare. V40: confirmat din 0.7.5 (mai jos).
-# Vu+ Ultimo4K (vuultimo4k), din 0.7.5: 0.7.4 alfa probat de un tester pe un receptor adevarat (13.11.2026: cipul 7444s,
-# placa ultimo4k, modulele FBC, mai multe ore). Regulile lui raman cu confirmat=nu si kernel_kib=0 (nemasurat), deci
-# treapta a doua, din acelasi motiv ca la V30; aici pleaca numai nota.
-# AX HD51 (ax51, aceeasi imagine si placa la Mut@nt HD51), Vu+ Duo4K Lite (vuduo4klite) si Amiko Viper 4K V40 (viper4kv40),
-# din 0.7.5: 0.7.4 alfa pornit de beta testeri pe receptoare adevarate (13.11.2026: modelul recunoscut singur, canale
-# acordate; la V40 si cablul si motorul). Regulile lor raman cu confirmat=nu, ca la V30; aici pleaca numai nota.
-# Vu+ Zero4K (vuzero4k) si Vu+ Duo4K SE (vuduo4kse), din 0.7.5: trecute in beta pe 14.11.2026 (0.7.4 pornit pe receptorul
-# unui beta tester inscris din meniu, paza "potrivit"; alfa_beta_zilnic.py). Aici pleaca numai nota, ca la V30.
-# 12.12.2026: confirmari individuale din orele GUI si asistentele testerilor.
-# Variantele cu aceeasi placa raman separate; aici se schimba numai nota.
+# models confirmed on a real receiver AFTER their image was built with "confirmat=nu" (rules come with the image, so a
+# package update does not change them): Amiko Viper 4K V30, from 0.6.6 (tested by a tester on a real receiver: works).
+# For them, the note and the message "Unconfirmed model: software for testers" no longer appear (confirmat());
+# the read values that differ remain technical rows in the message and on the page. The DECISION stage remains the one from the rules (treapta()): on V30, the hw, partition, and kernel size
+# values from the rules are still those from V20, unmeasured on a V30, and stage one would make them decisive and could
+# stop the interface on a real V30; the enigma2.sh guard (awk) treats them the same. V30 rules receive the measured values
+# (and without confirmat=nu) in the next image. V40: confirmed from 0.7.5 (below). Vu+ Ultimo4K
+# (vuultimo4k), from 0.7.5: 0.7.4 alpha tested by a tester on a real receiver (13.11.2026: 7444s chip, ultimo4k board, FBC
+# modules, several hours). Its rules remain with confirmat=nu and kernel_kib=0 (unmeasured), so stage two, for the
+# same reason as V30; here only the note goes away. AX HD51 (ax51, same
+# image and board as Mut@nt HD51), Vu+ Duo4K Lite (vuduo4klite), and Amiko Viper 4K V40 (viper4kv40), from 0.7.5: 0.7.4 alpha
+# started by beta testers on real receivers (13.11.2026: model recognized on its own, channels tuned; on V40 both
+# cable and motor). Their rules remain with confirmat=nu, like V30; here only the note goes away. Vu+ Zero4K
+# (vuzero4k) and Vu+ Duo4K SE (vuduo4kse), from 0.7.5: moved to beta on 14.11.2026 (0.7.4 started on a beta tester's receiver
+# enrolled from the menu, "suitable" guard; alfa_beta_zilnic.py). Here only the note goes away, like V30.
+# 12.12.2026: individual confirmations from GUI hours and tester assistance.
+# Variants with the same board remain separate; here only the note changes.
 MODELE_CONFIRMATE = (
 	"viper4kv30", "vuultimo4k", "ax51", "vuduo4klite", "viper4kv40", "vuzero4k", "vuduo4kse",
 	"pulse4k", "pulse4kmini", "dm520", "dreamone", "dreamtwo", "gi11000", "gbx34k",
 	"novaler4k", "novaler4kpro", "novaler4kse", "dual", "vusolo2", "vuzero",
 	"zgemmah9combo", "zgemmah9twinse", "zgemmah92hse", "zgemmah17combo", "zgemmah7",
 )
-# cheile obligatorii ale fisierului de reguli si ale marcajului
+# mandatory keys of the rules file and the marker
 CHEI_REGULI = ("format", "distro", "model", "machinebuild", "chip", "boxtype", "hw", "partitions", "kernel_part",
 	"kernel_kib", "rootfs_part")
 CHEI_SUME = ("kernel_sha256", "rootfs_sha256")
-# cheile optionale cu numele partitiilor nucleului si ale sistemului in blkdevparts, si numele lor fara cheie
+# optional keys with the names of the kernel and system partitions in blkdevparts, and their names without the key
 CHEI_NUME_PARTITII = (("kernel_name", "kernel"), ("rootfs_name", "rootfs"))
 FISIERE_SUME = (("kernel_sha256", "kernel.bin"), ("rootfs_sha256", "rootfs.tar.bz2"))
 
@@ -179,7 +179,7 @@ STARE_POTRIVIT = "potrivit"
 STARE_NEPOTRIVIT = "nepotrivit"
 STARE_NU_SE_APLICA = "nu-se-aplica"
 
-# motivele refuzului unui pachet
+# reasons for package refusal
 PACHET_BUN = "bun"
 REFUZ_FARA_MARCAJ = "fara-marcaj"
 REFUZ_MARCAJ_STRICAT = "marcaj-stricat"
@@ -188,83 +188,133 @@ REFUZ_NECITIT = "necitit"
 REFUZ_SUMA = "suma"
 REFUZ_SCHIMBAT = "schimbat"
 REFUZ_ORM = "orm"
-# Arhivele Vu+ 4K de pe site au nucleul in vuplus/<model>/kernel_auto.bin, nu in kernel.bin. Ambele instalari (de pe stick si
-# de pe internet) le recunosc; scriereVuplusPermisa admite numai modelul si locul confirmate. Nucleul se copiaza cu
-# numele kernel.bin (programul de scriere ia drept nucleu orice nume care contine kernel si .bin), deci sumele, semnul fisierelor
-# si verificarea simularii raman cele de acum.
+# Vu+ 4K archives on the site have the kernel in vuplus/<model>/kernel_auto.bin, not in kernel.bin. Both installations (from stick
+# and internet) recognize them; scriereVuplusPermisa admits only the confirmed model and location. The kernel is copied
+# with the name kernel.bin (the writing program takes as kernel any name containing kernel and .bin), so the sums, file signature, and
+# simulation verification remain as they are now.
 REFUZ_VUPLUS = "vuplus"
 NUME_NUCLEU_VUPLUS = "kernel_auto.bin"
 SCRIERE_VUPLUS = False
-# Nu exista o deschidere globala. Fiecare arhiva trece poarta de model si planul locului pornit.
+# There is no global opening. Each archive passes the model gate and the booted location plan.
 MODELE_SCRIERE_VUPLUS = ("vuduo4k", "vuduo4kse", "vuduo4klite", "vusolo4k", "vuultimo4k", "vuuno4k", "vuuno4kse", "vuzero4k")
 
-# tipuri de placa din eticheta si un receptor cunoscut de acel tip (oe-alliance, u571.conf); numai pentru mesaj
+# board types from the label and a known receiver of that type (oe-alliance, u571.conf); for message only
 EXEMPLU_TIP = {"u571": "Amiko Viper 4K V40", "sf8008": "Octagon SF8008 4K UHD", "sf8008m": "Octagon SF8008 MINI 4K",
 	"viper4k": "Amiko Viper 4K V10", "ustym4kpro": "Uclan Ustym 4K PRO", "gbmv200": "GigaBlue UHD TRIO 4K",
 	"dual": "Qviart DUAL 4K UHD", "dagsmv200": "Qviart DUAL 4K UHD",
-	"pulse4k": "AB-COM PULSe 4K", "pulse4kmini": "AB-COM PULSe 4K MINI"}
-# masinile Octagon: recuperarea e din meniul de pornire al receptorului (Recovery From USB), nu Maintenance Mode
+	"pulse4k": "AB-COM PULSe 4K", "pulse4kmini": "AB-COM PULSe 4K MINI", "og2s4k": "Qviart OG 2S 4K",
+	"gbtrio4kpro": "GigaBlue UHD TRIO 4K PRO",
+	"ustym4ks2ottx": "Uclan Ustym 4K S2 OTT X"}
+# Octagon machines: recovery is from the receiver's boot menu (Recovery From USB), not Maintenance Mode
 MASINI_OCTAGON = ("sf8008", "sf8008m")
-# Ustym 4K PRO are buton RECOVERY in spate (manualul producatorului); textul spune numai butonul: secventa de pornire nu e probata aici
+# Ustym 4K PRO has a RECOVERY button on the back (manufacturer's manual); the text only mentions the button: the boot sequence is not tested here
 MASINA_UCLAN = "ustym4kpro"
 
-# memoria interna: limitele pentru regulile care nu le scriu, dupa machinebuild (min_kib, max_kib; None = fara limita)
+# internal memory: limits for rules that do not write them, by machinebuild (min_kib, max_kib; None = no limit)
 EMMC_MAXIM_V20_KIB = 5 * 1024 * 1024
 EMMC_IMPLICIT = {"viper4kv20": (None, EMMC_MAXIM_V20_KIB)}
-# un receptor cunoscut cu memoria interna mai mare / mai mica decat cea ceruta de reguli; numai pentru mesaj
+# a known receiver with internal memory larger / smaller than required by the rules; for message only
 EXEMPLU_EMMC = {("viper4kv20", "mare"): "Amiko Viper 4K V30", ("viper4kv30", "mica"): "Amiko Viper 4K V20"}
 
 _CARACTERE_SIGURE = re.compile(r"[^A-Za-z0-9_.:/ ,()'=?+-]")
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
-# Familia receptorului (0.7.1, lotul vuplus4k: Vu+ Solo 4K, Uno 4K SE, Duo 4K). Fara cheie: HiSilicon, ca pana acum.
-# Cu „familie=broadcom” amprenta se citeste altfel, fiindca pe Broadcom nu exista /proc/msp/sys, blkdevparts si partitia
-# deviceinfo: cipul din /proc/stb/info/chipset; tipul placii din /proc/stb/info/boxtype sau, cand lipseste,
-# /proc/stb/info/vumodel (ca getBoxProc din Tools/StbHardware.py al altor imagini); sistemul din root= al lui
-# /proc/cmdline; nucleul din kernel= al lui /proc/cmdline (AX HD51, din STARTUP) sau, cand lipseste (Vu+: linia e fortata
-# in nucleu), partitia kernel_part= din reguli, numai daca exista in /proc/partitions. Placa (hw=) si tabela
-# (partitions=, poate fi "-") nu se citesc si nu se compara. Valorile chipset si vumodel sunt fixe in driverul imaginii
-# care ruleaza (ca boxtype pe HiSilicon), deci modelele Broadcom raman cu „confirmat=nu” pana la fisa unui tester.
-# Broadcom cu memorie NAND („familie=broadcom” si „stocare=nand”, Vu+ Solo SE, unirea loturilor vuplus4k si mips-solose):
-# amprenta din amprentaNandDinTexte (cipul, tipul placii, tabela din /proc/mtd), locul nucleului si al sistemului dupa
-# numele partitiilor din /proc/mtd, iar tabela se compara (avertisment in treapta a doua); placa tot nu se compara.
-# Cipul se compara fara „bcm” in fata pe amandoua (_cipFaraBcm); regulile Broadcom il scriu cum il da driverul (7241).
+# Receiver family (0.7.1, vuplus4k batch: Vu+ Solo 4K, Uno 4K SE, Duo 4K). Without key: HiSilicon, as before. With
+# "familie=broadcom", the fingerprint is read differently, because on Broadcom there is no /proc/msp/sys, blkdevparts, and
+# deviceinfo partition: chip from /proc/stb/info/chipset; board type from /proc/stb/info/boxtype or, when
+# missing, /proc/stb/info/vumodel (like getBoxProc from Tools/StbHardware.py of other images); system from root=
+# of /proc/cmdline; kernel from kernel= of /proc/cmdline (AX HD51, from STARTUP) or, when missing (Vu+: line is forced in
+# kernel), kernel_part= partition from rules, only if it exists in /proc/partitions. Board (hw=) and table
+# (partitions=, can be "-") are not read and not compared. Chipset and vumodel values are fixed in the running image
+# driver (like boxtype on HiSilicon), so Broadcom models remain with "confirmat=nu" until a tester's sheet. Broadcom
+# with NAND memory ("familie=broadcom" and "stocare=nand", Vu+ Solo SE, merging vuplus4k and mips-solose batches):
+# fingerprint from amprentaNandDinTexte (chip, board type, table from /proc/mtd), kernel and system location by partition
+# names from /proc/mtd, and the table is compared (warning in stage two); the board is still not compared. The chip
+# is compared without "bcm" in front on both (_cipFaraBcm); Broadcom rules write it as the driver gives it (7241).
 CHEIE_FAMILIE = "familie"
-# chip=- in regulile Broadcom: cipul nu se citeste si nu se compara (AX HD51, nodul chipset nesigur; MHD 12.11.2026)
+# chip=- in Broadcom rules: the chip is not read and not compared (AX HD51, chipset node unreliable; MHD 12.11.2026)
 FARA_CIP = "-"
 FAMILIE_BROADCOM = "broadcom"
 FAMILIE_MESON64 = "meson64"
-FAMILII = (FAMILIE_BROADCOM, "hisilicon", "amlogic-sm1", FAMILIE_MESON64)
+FAMILIE_GX = "amlogic-gx"
+FAMILIE_RK = "rockchip"
+FAMILII = (FAMILIE_BROADCOM, "hisilicon", "amlogic-sm1", FAMILIE_MESON64, FAMILIE_GX, FAMILIE_RK)
+# SM1 machines (familie=amlogic-sm1) and the board each one runs on (model_id= and boxtype= of its rules); a machine
+# missing from PLACA_SM1 is its own board. TWF1712A: starnet-twin4000 = STARNET Twin 4000, a GT Combo C20 variant.
+MASINI_SM1 = ("gtcombo", "gtxcombo", "xcyber", "hk1box", "mecoolk5", "starnet-twin4000")
+PLACA_SM1 = {"xcyber": "gtxcombo", "starnet-twin4000": "twin4000"}
+PLACI_SM1 = ("gtcombo", "gtxcombo", "hk1box", "mecoolk5", "twin4000")
+# CTV1912A (19.12.2026): Amlogic GXL Android TV boxes on the OE-Alliance mainline SD image (amlgxlsd, Linux 7.3), booted
+# only from a card or stick (familie=amlogic-gx). The board is the mainline reference device tree the box starts with
+# (X96 mini = P281, "amlogic,p281"); the chip is read from the model of that tree ("Meson GXL"). The kernel names every
+# board "amlgxlsd" in /proc/stb/info, so the tree is the only board evidence.
+MASINI_GX = ("x96mini",)
+PLACA_GX = {"x96mini": "p281"}
+PLACI_GX = ("p281",)
+CIP_GX = "gxl"
+
+
+def placaGx(text_dt):
+	"""(board, chip) of an amlogic-gx box from the lowercase device tree text; "" for what is not read."""
+	placa = "p281" if "amlogic,p281" in text_dt else ""
+	return placa, (CIP_GX if placa and "meson gxl" in text_dt else "")
+
+
+# RBX2012A (20.12.2026): Rockchip Android TV boxes on our mainline machines (familie=rockchip), one raw image on the eMMC
+# or an SD card. The board is the compatible of our device tree (HK1 RBOX R1 = "hk1,rbox-r1"), the chip its SoC compatible
+# ("rockchip,rk3318"); the kernel has no /proc/stb/info of a receiver, so the tree is the only board evidence.
+MASINI_RK = ("hk1rboxr1",)
+PLACA_RK = {"hk1rboxr1": "rboxr1"}
+PLACI_RK = ("rboxr1",)
+CIP_RK = "rk3318"
+
+
+def placaRk(text_dt):
+	"""(board, chip) of a rockchip box from the lowercase device tree text; "" for what is not read."""
+	placa = "rboxr1" if "hk1,rbox-r1" in text_dt else ""
+	return placa, (CIP_RK if placa and "rockchip,rk3318" in text_dt else "")
 
 # Startup evidence only. Unknown values remain visible as warnings; package checks stay strict.
 # Values from our hardware profiles, not a guess based on a receiver name.
-TIPURI_CUNOSCUTE = frozenset("gtcombo gtxcombo H9Combo H9Twin h9combo h9twin H9TwinSE H9ComboSE h9combose h9twinse "
+TIPURI_CUNOSCUTE = frozenset("gtcombo gtxcombo twin4000 p281 rboxr1 H9Combo H9Twin h9combo h9twin H9TwinSE H9ComboSE h9combose h9twinse "
 	"H9.2H.SE H9S.SE H9.S.SE H9.2S.SE H9SE H9SSE h9.2h.se h9s.se h9.s.se h9.2s.se h9se h9sse zgemmah92hse zgemmah9sse H9.2H H9.2S H9.S H9.T H9.SPLUS H9.S.PLUS H9 h9.2h h9.2s h9.s h9.t h9.splus h9.s.plus h9 zgemmah92h zgemmah92s zgemmah9s zgemmah9splus zgemmah9t "
-	"zgemmah9twinse zgemmah9combose dm7020hd dm8000 dm800se dm900 dm920 dreamone dreamtwo et11000 ET11000 duo2 duo4k duo4kse gbmv200 "
-	"gigablue h7 H7 zgemmah7 sf4008 SF4008 h8 h8se h17 H17 h17combo H17Combo H17COMBO zgemmah17combo hd51 multiboxpro novaler4kpro "
+	"zgemmah9twinse zgemmah9combose dm7020hd dm8000 dm800se dm900 dm920 dreamone dreamtwo et11000 ET11000 duo2 duo4k duo4kse gbmv200 gbtrio4kpro "
+	"gigablue h7 H7 zgemmah7 sf4008 SF4008 h8 h8se h17 H17 h17combo H17Combo H17COMBO zgemmah17combo hd51 bre2ze4k multiboxpro novaler4kpro h17twin H17TWIN H17Twin zgemmah17twin formuler1 FORMULER1 F1 ini-1000sv INI-1000SV mbmini "
 	"multiboxse novaler4kse osmini4k osmio4k osmio4kplus pulse4k pulse4kmini PULSe4KMINI PULSE4KMINI Pulse4KMini dual dagsmv200 sf8008 sf8008m sh1 lc h3 zgemmass zgemmas2s zgemmash1 zgemmash2 zgemmaslc zgemmahs zgemmah2s zgemmah2h zgemmah2splus zgemmah3ac zgemmah32tc "
-	"solo2 solo4k solose sx88v2 sx988 u57 u571 ultimo4k uno4kse ustym4kpro viper4k vuplus zero zero4k".split())
+	"og2s4k solo2 solo4k solose sx88v2 sx988 u57 u571 ultimo4k uno4kse ustym4kpro ustym4ks2ottx viper4k vuplus zero zero4k".split())
 CIPURI_CUNOSCUTE = frozenset("7241 7251s 7252s 72604 7278 7356 7358 7362 7581 7376 7424 7444s hi3716mv430 hi3796mv200 hi3798mv200 hi3798mv300 hi3798cv200".split())
 PLACI_CUNOSCUTE = frozenset(("00000001", "U5SLIM", "U5TWIN"))
 
-# Modelul placii (cheia model_id, cifra 08 a codurilor E108 si E208). Numele scurte ale modelelor cunoscute, cum le dau
-# arborele dispozitivului (DT) si nodurile driverului, fara "vu" in fata, in ordine alfabetica (garda din enigma2.sh le
-# scrie in aceeasi ordine). Un nume generic al cipului (brcm,bcm7252s) sau unul necunoscut nu numeste niciun model.
-MODELE_CUNOSCUTE = ("dm900", "dm920", "dreamone", "dreamtwo", "gtcombo", "gtxcombo", "duo4k", "duo4klite", "duo4kse", "gbmv200", "gbquad4k", "gbquad4kpro", "gbtrio4k", "gbue4k", "gbx34k", "h8", "h8se",
+# Board model (model_id key, digit 08 of E108 and E208 codes). Short names of known models, as given by the
+# device tree (DT) and driver nodes, without "vu" in front, in alphabetical order (enigma2.sh guard writes
+# them in the same order). A generic chip name (brcm, bcm7252s) or an unknown one does not name any model.
+MODELE_CUNOSCUTE = ("dm900", "dm920", "dreamone", "dreamtwo", "gtcombo", "gtxcombo", "hk1box", "mecoolk5", "twin4000", "duo4k", "duo4klite", "duo4kse", "gbmv200", "gbquad4k", "gbquad4kpro", "gbtrio4k", "gbtrio4kpro", "gbue4k", "gbx34k", "h8", "h8se",
 	"protek4k", "sf8008", "sf8008m", "solo4k", "ultimo4k", "uno4k", "uno4kse", "ustym4kpro", "viper4k", "viper4kv20",
 	"viper4kv30", "viper4kv40", "zero4k")
-# alt nume al aceleiasi placi (/proc/stb/info/gbmodel pe GigaBlue UHD Quad 4K Pro)
+# another name for the same board (/proc/stb/info/gbmodel on GigaBlue UHD Quad 4K Pro)
 ALIAS_MODELE = {"quad4kpro": "gbquad4kpro"}
-# placile cu nume pentru om si pagina pe site; model_id= din reguli poate fi numai una din ele. Tipul din driver al
-# placilor GigaBlue (gigablue) e comun mai multor modele: regulile lor cer modelul exact prin model_id=.
+# boards with human-readable names and site page; model_id= in rules can only be one of them. The driver type of GigaBlue
+# boards (gigablue) is common to multiple models: their rules require the exact model via model_id=.
 MODELE_PLACI = {
 	"gtcombo": ("GT Media GT Combo C20", "gtmedia-gt-combo"),
 	"gtxcombo": ("GT Media GTX Combo C21", "gtmedia-gtx-combo"),
+	# TV box S905X3 booted from card/stick (AML1312A); our dts has compatible hk1,hk1box
+	"hk1box": ("HK1 BOX S905X3", "hk1-box-s905x3"),
+	# TV box S905X3 with tuner, booted from card/stick (MCK1312A); our dts has compatible mecool,mecoolk5
+	"mecoolk5": ("Mecool K5", "mecool-k5"),
+	# STARNET Twin 4000 (TWF1712A): a GT Combo C20 board booted from a USB stick; its device tree model is "STARNET Twin 4000"
+	"twin4000": ("STARNET Twin 4000", "starnet-twin-4000"),
+	# X96 mini S905W (CTV1912A): an Android TV box on the mainline P281 device tree, booted from a card or stick
+	"p281": ("X96 mini S905W", "x96-mini-s905w"),
+	# HK1 RBOX R1 (RBX2012A): an Android TV box Rockchip RK3318 on our mainline device tree, image on eMMC or SD card
+	"rboxr1": ("HK1 RBOX R1", "hk1-rbox-r1"),
 	"dreamone": ("Dreambox One", "dreambox-dreamone"),
 	"dreamtwo": ("Dreambox Two", "dreambox-dreamtwo"),
 	"h8": ("ZGEMMA H8.2H PLUS", "zgemma-h8-2h-plus"),
 	"h8se": ("ZGEMMA H8.2H SE", "zgemma-h8-2h-se"),
 	"gbx34k": ("GigaBlue UHD X3 4K", "gigablue-uhd-x3-4k"),
+	# GigaBlue UHD TRIO 4K PRO (GBT0112A): its hi-dvb.ko writes "gbtrio4kpro" in boxtype and in gbmodel
+	"gbtrio4kpro": ("GigaBlue UHD TRIO 4K PRO", "gigablue-uhd-trio-4k-pro"),
 	"gbquad4k": ("GigaBlue UHD QUAD 4K", "gigablue-uhd-quad-4k"),
 	"gbue4k": ("GigaBlue UHD UE 4K", "gigablue-uhd-ue-4k"),
 	"gbquad4kpro": ("GigaBlue UHD Quad 4K Pro", "gigablue-uhd-quad-4k-pro"),
@@ -284,11 +334,15 @@ MODELE_PORNIRE = {
 	"pulse4kmini": ("AB-COM PULSe 4K MINI", "ab-com-pulse-4k-mini"),
 	"sf8008": ("Octagon SF8008 4K UHD", "octagon-sf8008-4k-uhd"),
 	"sf8008m": ("Octagon SF8008 MINI 4K", "octagon-sf8008-mini-4k"),
+	# Qviart OG 2S 4K (OGS1712A): MODEL=og2s4k in the bootargs of the vendor loader
+	"og2s4k": ("Qviart OG 2S 4K", "qviart-og-2s-4k"),
+	# Uclan Ustym 4K S2 OTT X (MDD1912B): MODEL=ustym4ks2ottx in the bootargs of the vendor loader (ustym4ks2ottx-partitions-20230217)
+	"ustym4ks2ottx": ("Uclan Ustym 4K S2 OTT X", "uclan-ustym-4k-s2-ott-x"),
 }
 
 
 def numeScurt(text):
-	"""Numele scurt al unui model: litere mici, fara "vu" in fata, cu ALIAS_MODELE (la fel in garda din enigma2.sh)"""
+	"""Short name of a model: lowercase, without "vu" in front, with ALIAS_MODELE (same in enigma2.sh guard)"""
 	text = (text or "").lower()
 	if text.startswith("vu"):
 		text = text[2:]
@@ -296,15 +350,17 @@ def numeScurt(text):
 
 
 def modeleDinTexte(*texte):
-	"""Modelele cunoscute numite in texte (octeti sau text): numele scurte, sortate, unite cu virgula; "" cand niciunul.
-	Cuvintele se despart la orice caracter care nu e litera sau cifra ASCII (ca tr -c 'A-Za-z0-9' in garda)."""
+	"""Known models named in texts (bytes or text): short names, sorted, joined with commas; "" when none. Words are
+	split at any character that is not an ASCII letter or digit (like tr -c 'A-Za-z0-9' in the guard)."""
 	gasite = set()
 	for text in texte:
 		if isinstance(text, bytes):
 			text = text.decode("ascii", "replace")
 		text = (text or "").encode("ascii", "replace").decode("ascii")
 		text = text.replace("gtmedia,gt-combo", "gtcombo").replace("gtmedia,gtx-combo", "gtxcombo")
-		# Denumirea SE nu trebuie despartita intr-un model h8 fals.
+		# STARNET Twin 4000 (TWF1712A): DT model "STARNET Twin 4000" and our compatible "starnet,twin4000" name one board
+		text = re.sub(r"(?i)starnet[\s,]+twin[\s-]*4000", "twin4000", text)
+		# The SE designation must not be split into a fake h8 model.
 		text = text.lower().replace("h8.2h.se", "h8se")
 		for cuvant in re.split(r"[^a-z0-9]+", text.lower()):
 			if numeScurt(cuvant) in MODELE_CUNOSCUTE:
@@ -313,24 +369,24 @@ def modeleDinTexte(*texte):
 
 
 def modelCerut(reguli):
-	"""Modelul cerut de reguli: model_id=, altfel numele scurt din machinebuild= (numai pentru texte)"""
+	"""Model required by rules: model_id=, otherwise the short name from machinebuild= (for texts only)"""
 	reguli = reguli or {}
 	return reguli.get("model_id") or numeScurt(reguli.get("machinebuild", ""))
 
 
 def modelDtDiferit(reguli, dt):
-	"""Regulile fara model_id=: True numai cand DT numeste un model cunoscut diferit de cele cerute (tipurile din
-	boxtype= si machinebuild=) si niciunul cerut. DT lipsa, generic sau necunoscut nu hotaraste."""
+	"""Rules without model_id=: True only when DT names a known model different from the required ones (types from
+	boxtype= and machinebuild=) and none required. Missing, generic, or unknown DT is inconclusive."""
 	cerute = [numeScurt(x) for x in tipuriPlaca(reguli)] + [numeScurt(reguli.get("machinebuild", ""))]
 	gasite = [x for x in modeleDinTexte(dt).split(",") if x]
 	return bool(gasite) and not any(x in cerute for x in gasite)
 
 
 def modelDiferit(reguli, a):
-	"""True cand modelul placii arata alt receptor (cheia model_id). Cu model_id= in reguli, modelul cerut trebuie sa fie
-	printre cele citite din toate sursele (a["model_id"]); niciunul citit da valoarea goala (E208), numai altele E108.
-	Fara model_id= hotaraste numai DT (modelDtDiferit). Un model numit in DT intra si in a["model_id"] (aceleasi fisiere,
-	citite cel putin pe lungimea lui a["dt"]), deci fara model_id= valoarea nu e niciodata goala: numai E108."""
+	"""True when the board model indicates a different receiver (model_id key). With model_id= in rules, the required
+	model must be among those read from all sources (a["model_id"]); none read gives the empty value (E208), only others
+	E108. Without model_id=, only DT decides (modelDtDiferit). A model named in DT also enters a["model_id"] (same files,
+	read at least for the length of a["dt"]), so without model_id= the value is never empty: only E108."""
 	cerut = (reguli or {}).get("model_id")
 	if cerut:
 		return cerut not in (a.get("model_id") or "").split(",")
@@ -338,7 +394,7 @@ def modelDiferit(reguli, a):
 
 
 def paginaModel(a):
-	"""Pagina receptorului citit (un singur model cunoscut, cu pagina), sau "" """
+	"""Page of the read receiver (a single known model, with page), or "" """
 	model = MODELE_PLACI.get((a or {}).get("model_id"))
 	if not model and not (a or {}).get("model_id"):
 		model = MODELE_PORNIRE.get((a or {}).get("pornire_model"))
@@ -346,7 +402,7 @@ def paginaModel(a):
 
 
 def broadcom(reguli):
-	"""True pentru regulile unui receptor Broadcom („familie=broadcom”)"""
+	"""True for Broadcom receiver rules ("family=broadcom")"""
 	# Both families expose the model nodes and an eMMC root in cmdline.
 	return (reguli or {}).get(CHEIE_FAMILIE) in (FAMILIE_BROADCOM, FAMILIE_MESON64)
 
@@ -364,8 +420,8 @@ def _cale(radacina, rel):
 
 
 def _procFundal(functie, *argumente):
-	# fisierele driverului (/proc/msp, /proc/hisi), citite de pe firul principal: prin firul de fundal
-	# (Components/HdsProcFundal.py); fara modul (probele de pe PC), direct
+	# driver files (/proc/msp, /proc/hisi), read from the main thread: via background thread
+	# (Components/HdsProcFundal.py); without module (PC tests), directly.
 	try:
 		from Components import HdsProcFundal
 	except Exception:
@@ -374,7 +430,7 @@ def _procFundal(functie, *argumente):
 
 
 def _citesteOcteti_direct(cale, maxim, deplasare=0):
-	"""cel mult `maxim` octeti de la `deplasare`, sau None daca nu se poate citi (numai citire, O_RDONLY)"""
+	"""at most `maxim` bytes from `deplasare`, or None if it cannot be read (read-only, O_RDONLY)"""
 	try:
 		with open(cale, "rb") as f:
 			if deplasare:
@@ -385,7 +441,7 @@ def _citesteOcteti_direct(cale, maxim, deplasare=0):
 
 
 def _citesteOcteti(cale, maxim, deplasare=0):
-	"""Ca _citesteOcteti_direct; fisierele driverului (/proc/msp, /proc/hisi) le citeste pe firul de fundal."""
+	"""Like _readBytes_direct; reads driver files (/proc/msp, /proc/hisi) on the background thread."""
 	return _procFundal(_citesteOcteti_direct, cale, maxim, deplasare)
 
 
@@ -397,19 +453,19 @@ def _citesteText(cale, maxim=MARIME_MAXIMA_TEXT):
 
 
 def _simplu(text, maxim=32):
-	"""numai litere, cifre, _ . - (ca tr -cd in garda din enigma2.sh), cel mult `maxim`"""
+	"""only letters, digits, _ . - (like tr -cd in the guard from enigma2.sh), at most `maxim`"""
 	return re.sub(r"[^A-Za-z0-9_.-]", "", text or "")[:maxim]
 
 
 def curat(text, maxim=80):
-	"""textul fara caractere de control sau semne ciudate, taiat; pentru ecran, web si fisierul de stare"""
+	"""text without control characters or weird signs, truncated; for screen, web, and status file"""
 	return _CARACTERE_SIGURE.sub("", text or "")[:maxim].strip()
 
 
-# ------------------------------------------------------------------ fisierul de reguli si marcajul pachetului
+# ------------------------------------------------------------------ rules file and package marker
 
 def cheiValori(text):
-	"""{cheie: valoare} din randuri „cheie=valoare”; randurile goale si cele cu # se sar; prima aparitie castiga"""
+	"""{key: value} from "key=value" lines; skip empty lines and those with #; first occurrence wins"""
 	rez = {}
 	for rand in (text or "").splitlines():
 		rand = rand.strip()
@@ -423,7 +479,7 @@ def cheiValori(text):
 
 
 def reguliValide(reguli, cu_sume=False):
-	"""True daca are toate cheile, formatul si distributia noastra (si sumele, la marcajul pachetului)"""
+	"""True if it has all keys, format, and our distribution (and sums, at packet mark)"""
 	if not reguli:
 		return False
 	for cheie in CHEI_REGULI + (CHEI_SUME if cu_sume else ()):
@@ -433,17 +489,34 @@ def reguliValide(reguli, cu_sume=False):
 		return False
 	if CHEIE_FAMILIE in reguli and reguli[CHEIE_FAMILIE] not in FAMILII:
 		return False
-	gtmedia = reguli.get("machinebuild") in ("gtcombo", "gtxcombo")
+	# Boards SM1: GT Media and TV boxes HK1 BOX S905X3 (hk1box, AML1312A) and Mecool K5 (mecoolk5, MCK1312A), only from card/stick
+	gtmedia = reguli.get("machinebuild") in MASINI_SM1
 	if gtmedia != (reguli.get(CHEIE_FAMILIE) == "amlogic-sm1"):
 		return False
-	if gtmedia and (reguli.get("model_id") != reguli["machinebuild"] or
-			reguli.get("boxtype") != reguli["machinebuild"] or reguli.get("chip") != "sm1"):
+	# XCONN X-CYBER (xcyber, AML1312A): GTX Combo board, its device tree also has compatible gtmedia,gtx-combo
+	placa_sm1 = PLACA_SM1.get(reguli.get("machinebuild"), reguli.get("machinebuild"))
+	if gtmedia and (reguli.get("model_id") != placa_sm1 or
+			reguli.get("boxtype") != placa_sm1 or reguli.get("chip") != "sm1"):
+		return False
+	# CTV1912A: amlogic-gx TV boxes (X96 mini): the board of PLACA_GX in model_id= and boxtype=, chip gxl
+	gx = reguli.get("machinebuild") in MASINI_GX
+	if gx != (reguli.get(CHEIE_FAMILIE) == FAMILIE_GX):
+		return False
+	if gx and (reguli.get("model_id") != PLACA_GX[reguli["machinebuild"]] or
+			reguli.get("boxtype") != PLACA_GX[reguli["machinebuild"]] or reguli.get("chip") != CIP_GX):
+		return False
+	# RBX2012A: rockchip TV boxes (HK1 RBOX R1): the board of PLACA_RK in model_id= and boxtype=, chip rk3318
+	rk = reguli.get("machinebuild") in MASINI_RK
+	if rk != (reguli.get(CHEIE_FAMILIE) == FAMILIE_RK):
+		return False
+	if rk and (reguli.get("model_id") != PLACA_RK[reguli["machinebuild"]] or
+			reguli.get("boxtype") != PLACA_RK[reguli["machinebuild"]] or reguli.get("chip") != CIP_RK):
 		return False
 	if reguli.get(CHEIE_FAMILIE) == "hisilicon" and reguli.get("model_id") not in ("h8", "h8se"):
 		return False
 	if "model_id" in reguli and reguli["model_id"] not in MODELE_PLACI:
 		return False
-	if not ((broadcom(reguli) or reguli.get("familie") == "amlogic-sm1") and reguli.get("partitions") == "-") and partitiiDinReguli(reguli.get("partitions")) is None:
+	if not ((broadcom(reguli) or reguli.get("familie") in ("amlogic-sm1", FAMILIE_GX, FAMILIE_RK)) and reguli.get("partitions") == "-") and partitiiDinReguli(reguli.get("partitions")) is None:
 		return False
 	if not reguli.get("kernel_kib", "").isdigit():
 		return False
@@ -460,8 +533,8 @@ def reguliValide(reguli, cu_sume=False):
 
 
 def citesteReguli(radacina=None):
-	"""Regulile imaginii care ruleaza, sau None daca fisierul lipseste (paza nu se aplica). Un fisier care exista dar
-	nu se intelege da un dict gol: paza se aplica si nimic nu se potriveste."""
+	"""Rules of the running image, or None if the file is missing (guard does not apply). An existing but
+	unparseable file yields an empty dict: guard applies and nothing matches."""
 	text = _citesteText(_cale(radacina, FISIER_REGULI))
 	if text is None:
 		return None
@@ -469,11 +542,63 @@ def citesteReguli(radacina=None):
 	return reguli if reguliValide(reguli) else {}
 
 
+# X-CYBER AS A GUEST (XCB1712A, 17.12.2026). On the XCONN X-CYBER the HD Satelit image runs only as a guest, in a slot of
+# the XC boot chain: one kernel shared by every image on the receiver (mmcblk0p9 on eMMC, partition 4 on a stick), the
+# linuxrootfsN slots on XCDATA (mmcblk0p10; XC_OPENATV_USB on a stick), the STARTUP_N records on XCSTARTUP (XCBOOT on a
+# stick), the recovery on XCORM. The kernel and the modules are those of slot 1. From here we NEVER write the shared
+# kernel, the whole XCDATA, XCSTARTUP or the eMMC (Android): writing an image (from a stick, online, a restored backup),
+# the board driver package from the menu and choosing the place in STARTUP stop when oaspeteXC() is True. Ordinary
+# package updates stay. The signs, any one is enough, reads only, no blkid and no mounts:
+#   - machinebuild=xcyber in etc/hdsatelit-model: in 0.8.1 the X-CYBER has no other boot chain of ours;
+#   - an xc.* parameter in /proc/cmdline (xc.slotinit=1 and xc.emmc=1 of the shared XC kernel);
+#   - the "xconn,x-cyber" compatible in /proc/device-tree/compatible;
+#   - an XC label in /dev/disk/by-label (ETICHETE_XC);
+#   - /run/xc-boot/xc/raw-kernel-v1 with "XC raw kernel v1" (the XC images put it there when they run).
+# On GT Combo / GTX Combo with the GTX chain (GTX* labels, gtx.slotinit) and on every other model the answer is False.
+ETICHETE_XC = ("XCSTARTUP", "XCDATA", "XCBOOT", "XC_OPENATV_USB", "XCORM")
+SEMN_XC = "run/xc-boot/xc/raw-kernel-v1"
+TEXT_SEMN_XC = "XC raw kernel v1"
+
+
+def oaspeteXC(radacina=None):
+	"""True when image runs as guest in X-CYBER XC boot chain (see above); False otherwise. Does not
+	raise exceptions: a failed read is not a sign."""
+	try:
+		reguli = cheiValori((_citesteOcteti_direct(_cale(radacina, FISIER_REGULI), 16384) or b"").decode("utf-8", "replace"))
+		if reguli.get("machinebuild") == "xcyber":
+			return True
+		# UNR1712F (17.12.2026): the other signs count only on the Amlogic SM1 boards. An XC stick plugged into another
+		# receiver (an SF8008, a Vu+) is not its boot chain and must not stop its image writes. A rules file of a known
+		# model outside the amlogic-sm1 family answers False; without a rules file every sign still counts.
+		if reguli.get("machinebuild") and reguli.get(CHEIE_FAMILIE) != "amlogic-sm1":
+			return False
+		cmd = (_citesteOcteti_direct(_cale(radacina, "proc/cmdline"), 16384) or b"").decode("ascii", "replace")
+		if any(c.startswith("xc.") for c in cmd.split()):
+			return True
+		dt = _citesteOcteti_direct(_cale(radacina, "proc/device-tree/compatible"), 4096) or b""
+		if b"xconn,x-cyber" in dt.split(b"\0"):
+			return True
+		for eticheta in ETICHETE_XC:
+			if os.path.lexists(_cale(radacina, "dev/disk/by-label/" + eticheta)):
+				return True
+		semn = (_citesteOcteti_direct(_cale(radacina, SEMN_XC), 64) or b"").decode("ascii", "replace")
+		return semn.strip() == TEXT_SEMN_XC
+	except Exception as eroare:
+		print("[HdsPazaModel] oaspeteXC: %r" % (eroare,))
+		return False
+
+
+def textOaspeteXC():
+	return _("Pe X-CYBER, HD Satelit rulează într-un slot al meniului de pornire XC. Nucleul și celelalte sloturi "
+		"sunt comune tuturor imaginilor de pe receptor, deci de aici nu scriem nimic peste ele. Imaginea nouă se pune într-un "
+		"slot liber, din instalatorul XC. Nu s-a scris nimic.")
+
+
 def versiuneAcum(radacina=None):
-	"""Versiunea care ruleaza acum, "0.6.1", din etc/image-version (HdsJurnalVersiuni: build_curent si
-	versiune_din_build); "" cand fisierul lipseste, are alta forma sau HdsJurnalVersiuni nu se poate incarca (copia
-	singura a acestui fisier din scripturile de pregatire). Regulile spun numai imaginea scrisa pe receptor, care nu se
-	schimba printr-o actualizare prin pachete."""
+	"""Version currently running, "0.6.1", from etc/image-version (HdsJurnalVersiuni: build_curent and
+	versiune_din_build); "" when the file is missing, has another format or HdsJurnalVersiuni cannot be loaded
+	(the single copy of this file from the preparation scripts). Rules only state the image written on the receiver,
+	which does not change via package update."""
 	J = None
 	try:
 		from Components import HdsJurnalVersiuni as J
@@ -496,17 +621,17 @@ def versiuneAcum(radacina=None):
 
 
 def versiuni(reguli, radacina=None):
-	"""(versiunea de acum, imaginea scrisa) pentru texte: versiunea de acum din etc/image-version, altfel cea din
-	reguli; imaginea scrisa (version= din reguli) numai cand difera de cea de acum, altfel sirul gol"""
+	"""(current version, flashed image) for texts: current version from etc/image-version, otherwise the one from
+	rules; flashed image (version= from rules) only when different from current, otherwise empty string"""
 	baza = (reguli or {}).get("version") or ""
 	acum = versiuneAcum(radacina) or baza
 	return acum, (baza if baza and baza != acum else "")
 
 
-# ------------------------------------------------------------------ partitiile
+# ------------------------------------------------------------------ partitions
 
 def _kib(marime):
-	"""'32M' -> 32768, '1024K' -> 1024, '1G' -> 1048576, '512' (octeti) -> 0.5 rotunjit in jos; '-' sau gunoi -> None"""
+	"""'32M' -> 32768, '1024K' -> 1024, '1G' -> 1048576, '512' (bytes) -> 0.5 rounded down; '-' or garbage -> None"""
 	m = re.match(r"^(\d+)([KkMmGg]?)$", marime or "")
 	if not m:
 		return None
@@ -522,8 +647,8 @@ def _kib(marime):
 
 
 def numePartitii(reguli):
-	"""(numele partitiei nucleului, numele partitiei sistemului) in blkdevparts, dupa reguli: kernel_name= si
-	rootfs_name=, altfel "kernel" si "rootfs" (si cand valoarea e stricata: atunci reguliValide le refuza oricum)"""
+	"""(kernel partition name, system partition name) in blkdevparts, according to rules: kernel_name= and
+	rootfs_name=, otherwise "kernel" and "rootfs" (and when the value is corrupted: then reguliValide rejects them anyway)"""
 	rez = []
 	for cheie, implicit in CHEI_NUME_PARTITII:
 		v = (reguli or {}).get(cheie) or ""
@@ -532,8 +657,8 @@ def numePartitii(reguli):
 
 
 def partitiiDinReguli(text):
-	"""'boot:1M,...,kernel:32M,rootfs' -> [('boot', 1024), ..., ('kernel', 32768), ('rootfs', None)]; None daca e
-	stricat (fara spatii, ca in garda din enigma2.sh)"""
+	"""'boot:1M,...,kernel:32M,rootfs' -> [('boot', 1024), ..., ('kernel', 32768), ('rootfs', None)]; None if
+	corrupted (no spaces, as in enigma2.sh guard)"""
 	rez = []
 	for bucata in (text or "").split(","):
 		if ":" in bucata:
@@ -550,7 +675,7 @@ def partitiiDinReguli(text):
 
 
 def blkdevpartsBrut(cmdline, disc="mmcblk0"):
-	"""Partea pentru `disc` din primul cuvant blkdevparts= din /proc/cmdline, ca text („1M(boot),...”), sau "" """
+	"""Part for `disc` from the first blkdevparts= word from /proc/cmdline, as text ("1M(boot),..."), or "" """
 	for cuvant in (cmdline or "").split(" "):
 		cuvant = cuvant.strip("\n")
 		if not cuvant.startswith("blkdevparts="):
@@ -563,7 +688,7 @@ def blkdevpartsBrut(cmdline, disc="mmcblk0"):
 
 
 def partitiiDinText(brut):
-	"""'1M(boot),...,-(others)' -> [(nume, kib sau None pentru „-”)]; None daca lipseste sau o intrare e stricata"""
+	"""'1M(boot),...,-(others)' -> [(name, kib or None for "-")]; None if missing or an entry is corrupted"""
 	if not brut or re.search(r"[^A-Za-z0-9_@(),.-]", brut):
 		return None
 	rez = []
@@ -576,12 +701,12 @@ def partitiiDinText(brut):
 
 
 def partitiiDinCmdline(cmdline, disc="mmcblk0"):
-	"""blkdevparts pentru `disc` din /proc/cmdline -> [(nume, kib sau None)], sau None"""
+	"""blkdevparts for `disc` from /proc/cmdline -> [(name, kib or None)], or None"""
 	return partitiiDinText(blkdevpartsBrut(cmdline, disc))
 
 
 def _indexDeviceinfo(brut):
-	"""Locul (de la 1) al primei intrari care contine „(deviceinfo)” in textul blkdevparts, sau None"""
+	"""Index (from 1) of the first entry containing "(deviceinfo)" in the blkdevparts text, or None"""
 	if not brut or re.search(r"[^A-Za-z0-9_@(),.-]", brut):
 		return None
 	for i, bucata in enumerate(brut.split(","), 1):
@@ -591,7 +716,7 @@ def _indexDeviceinfo(brut):
 
 
 def textPartitii(lista):
-	"""[(nume, kib)] -> 'boot:1M,...,rootfs:7200M,others:-' (pentru ecran, web si fisierul de stare)"""
+	"""[(name, kib)] -> 'boot:1M,...,rootfs:7200M,others:-' (for screen, web, and status file)"""
 	if not lista:
 		return ""
 	bucati = []
@@ -606,7 +731,7 @@ def textPartitii(lista):
 
 
 def _marimiProcPartitions(text):
-	"""{nume: kib} din /proc/partitions"""
+	"""{name: kib} from /proc/partitions"""
 	rez = {}
 	for rand in (text or "").splitlines():
 		c = rand.split()
@@ -616,7 +741,7 @@ def _marimiProcPartitions(text):
 
 
 def _campuriAntet(date):
-	"""numai HW= si MAGICNUM= din antetul deviceinfo (restul, cu adresa MAC, nu se pastreaza)"""
+	"""HW= and MAGICNUM= only from deviceinfo header (the rest, with MAC address, is not kept)"""
 	rez = {}
 	if not date:
 		return rez
@@ -630,7 +755,7 @@ def _campuriAntet(date):
 
 
 def _eticheta(date):
-	"""'BOX_TYPE:u57 UPD_PATH:/amiko/viper4kv20' din zona etichetei deviceinfo, sau ''"""
+	"""'BOX_TYPE:u57 UPD_PATH:/amiko/viper4kv20' from deviceinfo label area, or ''"""
 	if not date:
 		return ""
 	i = date.find(b"BOX_TYPE:")
@@ -645,32 +770,32 @@ def _faraGhilimele(text):
 
 
 def tipDinEticheta(eticheta):
-	"""BOX_TYPE din eticheta, fara ghilimele ('' daca lipseste); aceeasi regula ca in garda din enigma2.sh"""
+	"""BOX_TYPE from label, without quotes ('' if missing); same rule as in enigma2.sh guard"""
 	m = re.search(r"BOX_TYPE:([^ ]*)", eticheta or "")
 	return _faraGhilimele(m.group(1)) if m else ""
 
 
 def caleDinEticheta(eticheta):
-	"""UPD_PATH din eticheta, fara ghilimele ('' daca lipseste)"""
+	"""UPD_PATH from label, without quotes ('' if missing)"""
 	m = re.search(r"UPD_PATH:([^ ]*)", eticheta or "")
 	return _faraGhilimele(m.group(1)) if m else ""
 
 
-# ------------------------------------------------------------------ amprenta receptorului
+# ------------------------------------------------------------------ receiver fingerprint
 
 def amprentaDinTexte(msp_sys=None, boxtype=None, cmdline=None, partitions=None, antet=None, eticheta=None,
 		board_revision=None, compatibil=None, nim_sockets=None, nume_partitii=("kernel", "rootfs"), tip=None,
 		chipset=None, familie=None, vumodel=None, kernel_part=None, model_placa=None, gbmodel=None):
-	"""Amprenta din ce s-a citit (None = necitit). `antet`: primii 4 KiB ai partitiei deviceinfo, ca octeti (se
-	pastreaza numai HW= si MAGICNUM=); `eticheta`: cei 256 de octeti de la 0x3F6000 ai aceleiasi partitii;
-	`compatibil`: arborele dispozitivului (bolt/board, model si compatible, fiecare cel mult 128 de octeti, despartite
-	prin octetul 0), ca octeti. `model_placa`, `gbmodel`, `vumodel`: /proc/stb/info/model, gbmodel, vumodel (cel mult
-	64 de octeti); impreuna cu DT si `boxtype` dau model_id (modeleDinTexte). Folosita de amprenta() si de scripturile
-	de pe PC care primesc textele prin ssh (urca-pe-stick). Chei: cip, boxtype, partitii (text), partitii_lista,
-	kernel_part, kernel_kib, rootfs_part, rootfs_kib, hw, magicnum, eticheta, board_revision, dt, model_id, tunere,
-	marimi_partitii (toate marimile din /proc/partitions, pentru locNucleu). `nume_partitii`: numele nucleului si al sistemului pentru
-	kernel_part si rootfs_part (numePartitii(reguli); implicit "kernel" si "rootfs"). `tip` si `chipset`:
-	/proc/stb/info/type si /proc/stb/info/chipset; ele si cheile din informatiiPornire sunt numai informative."""
+	"""Fingerprint from what was read (None = unread). `antet`: first 4 KiB of the deviceinfo partition, as
+	bytes (only HW= and MAGICNUM= are kept); `eticheta`: those 256 bytes from 0x3F6000 of the same
+	partition; `compatibil`: device tree (bolt/board, model and compatible, each at most 128 bytes, separated by the
+	0 byte), as bytes. `model_placa`, `gbmodel`, `vumodel`: /proc/stb/info/model, gbmodel, vumodel (at most 64
+	bytes); together with DT and `boxtype` they give model_id (modeleDinTexte). Used by fingerprint() and PC scripts
+	that receive the texts via ssh (upload-to-stick). Keys: chip, boxtype, partitions (text), partitii_lista,
+	kernel_part, kernel_kib, rootfs_part, rootfs_kib, hw, magicnum, label, board_revision, dt, model_id, tuners,
+	marimi_partitii (all sizes from /proc/partitions, for locNucleu). `nume_partitii`: kernel and system names for kernel_part and
+	rootfs_part (numePartitii(rules); default "kernel" and "rootfs"). `tip` and `chipset`: /proc/stb/info/type
+	and /proc/stb/info/chipset; they and the keys from informatiiPornire are only informative."""
 	a = {}
 	a["cip"] = ""
 	for rand in (msp_sys or "").split("\n"):
@@ -687,7 +812,7 @@ def amprentaDinTexte(msp_sys=None, boxtype=None, cmdline=None, partitions=None, 
 	marimi = _marimiProcPartitions(partitions)
 	a["marimi_partitii"] = marimi
 	a["kernel_part"], a["kernel_kib"], a["rootfs_part"], a["rootfs_kib"] = _loc(lista, marimi, nume_partitii)
-	# multiboot: nucleul locului pornit (kernel= din /proc/cmdline) se arata; verdictul ramane pe tabela (_loc)
+	# multiboot: kernel of the booted location (kernel= from /proc/cmdline) is shown; verdict remains on the table (_loc)
 	a["kernel_pornit"], a["rootsubdir"] = nucleuPornit(cmdline)
 	a["emmc_kib"] = marimi.get("mmcblk0", "")
 	campuri = _campuriAntet(antet) if _indexDeviceinfo(brut) is not None else {}
@@ -703,11 +828,11 @@ def amprentaDinTexte(msp_sys=None, boxtype=None, cmdline=None, partitions=None, 
 			tunere.append(curat(rand[5:], 40))
 	a["tunere"] = tunere[:8]
 	if familie == FAMILIE_BROADCOM:
-		# Broadcom (CHEIE_FAMILIE): `vumodel` = /proc/stb/info/vumodel, `kernel_part` = kernel_part= din reguli
+		# Broadcom (CHEIE_FAMILIE): `vumodel` = /proc/stb/info/vumodel, `kernel_part` = kernel_part= from rules
 		c = _cuvinteCmdline(cmdline)
 		a["cip"] = _simplu((chipset or "").split("\n")[0])
-		# tipul placii: boxtype, altfel vumodel (Vu+), altfel model (Dreambox DM900/DM920, MDM: driverele Dream dau
-		# numai /proc/stb/info/model), ca garda din enigma2.sh; numai pe eMMC (aici): amprentaNandDinTexte nu ia model
+		# board type: boxtype, otherwise vumodel (Vu+), otherwise model (Dreambox DM900/DM920, MDM: Dream drivers give
+		# only /proc/stb/info/model), as guard from enigma2.sh; only on eMMC (here): amprentaNandDinTexte does not take model
 		a["boxtype"] = (a["boxtype"] or _simplu((vumodel or "").split("\n")[0])
 			or _simplu((model_placa or "").split("\n")[0]))
 		a["partitii_lista"] = []
@@ -725,13 +850,13 @@ def amprentaDinTexte(msp_sys=None, boxtype=None, cmdline=None, partitions=None, 
 
 
 def _partitieDinCmdline(valoare):
-	"""'mmcblk0p4' din '/dev/mmcblk0p4' (root= sau kernel= din /proc/cmdline); "" pentru orice altceva"""
+	"""'mmcblk0p4' from '/dev/mmcblk0p4' (root= or kernel= from /proc/cmdline); "" for anything else"""
 	m = re.match(r"^/dev/(mmcblk[0-9]+p[0-9]+)$", valoare or "")
 	return m.group(1) if m else ""
 
 
 def _cuvinteCmdline(cmdline):
-	"""{cheie: valoare} din cuvintele cheie=valoare ale lui /proc/cmdline; prima aparitie castiga"""
+	"""{key: value} from key=value words of /proc/cmdline; first occurrence wins"""
 	rez = {}
 	for cuvant in (cmdline or "").split():
 		cheie, egal, valoare = cuvant.partition("=")
@@ -741,8 +866,8 @@ def _cuvinteCmdline(cmdline):
 
 
 def _valoareSlot(c, cheie):
-	"""Valoarea lui kernel=, root= sau rootsubdir= din cuvintele lui /proc/cmdline (_cuvinteCmdline); "" cand lipseste,
-	are alte caractere sau trece de 160 (la fel in garda din enigma2.sh)"""
+	"""Value of kernel=, root= or rootsubdir= from /proc/cmdline words (_cmdlineWords); "" when missing, has
+	other characters, or exceeds 160 (same in enigma2.sh guard)"""
 	text = c.get(cheie, "")
 	if len(text) > 160 or not re.match(r"^[A-Za-z0-9_./:=+-]+$", text):
 		return ""
@@ -750,10 +875,10 @@ def _valoareSlot(c, cheie):
 
 
 def pornireMultiboot(reguli, cmdline):
-	"""True cand /proc/cmdline arata pornirea dintr-un slot de multiboot, nu din slotul de baza al regulilor: kernel=
-	altul decat /dev/<kernel_part>, root= lipsa sau altul decat /dev/<rootfs_part> (USB, UUID=, alt disc, alta
-	partitie), rootsubdir= altul decat linuxrootfs1. False fara cmdline citit, pe NAND (tabela din /proc/mtd e a
-	receptorului) si cu reguli stricate: atunci partitiile raman dovada. Aceeasi regula in garda din enigma2.sh."""
+	"""True when /proc/cmdline shows boot from a multiboot slot, not from the base slot of the rules: kernel= other
+	than /dev/<kernel_part>, root= missing or other than /dev/<rootfs_part> (USB, UUID=, other disk, other
+	partition), rootsubdir= other than linuxrootfs1. False without read cmdline, on NAND (the /proc/mtd table is
+	the receiver's) and with corrupted rules: then partitions remain the proof. Same rule in enigma2.sh guard."""
 	if not (cmdline or "").split() or not reguliValide(reguli) or nand(reguli):
 		return False
 	c = _cuvinteCmdline(cmdline)
@@ -763,7 +888,7 @@ def pornireMultiboot(reguli, cmdline):
 
 
 def slotDinCmdline(cmdline, marimi=None):
-	"""Slotul pornit, numai pentru diagnostic. Nu presupune slotul din reguli."""
+	"""Booted slot, for diagnostic only. Does not assume the slot from rules."""
 	c = _cuvinteCmdline(cmdline)
 	marimi = marimi or {}
 	def cale(cheie):
@@ -787,10 +912,10 @@ def slotDinCmdline(cmdline, marimi=None):
 
 
 def informatiiPornire(msp_sys=None, cmdline=None, tip=None, chipset=None):
-	"""Valorile numai informative, pentru ecranul de diagnostic si pagina web (nu intra in potrivire, nici in fisierul
-	de stare al garzii): pornire_masina, pornire_oem, pornire_model (MACHINEBUILD=, OEM=, MODEL= din /proc/cmdline,
-	date de incarcatorul receptorului din partitia lui bootargs), ram (mem=), tip_tunere (/proc/stb/info/type), chipset
-	(/proc/stb/info/chipset), versiune_drivere (randul SDK_VERSION din /proc/msp/sys). "" = necitit sau lipsa."""
+	"""Values only informative, for the diagnostic screen and web page (not included in matching, nor in the guard's
+	status file): pornire_masina, pornire_oem, pornire_model (MACHINEBUILD=, OEM=, MODEL= from /proc/cmdline, given
+	by the receiver bootloader from its bootargs partition), ram (mem=), tip_tunere (/proc/stb/info/type), chipset
+	(/proc/stb/info/chipset), versiune_drivere (line SDK_VERSION from /proc/msp/sys). "" = unread or missing."""
 	c = _cuvinteCmdline(cmdline)
 	vd = re.search(r"SDK_VERSION[ \t]*:[ \t]*\[?([A-Za-z0-9_.-]+)", msp_sys or "")
 	return {"pornire_masina": _simplu(c.get("MACHINEBUILD")), "pornire_oem": _simplu(c.get("OEM")),
@@ -799,37 +924,57 @@ def informatiiPornire(msp_sys=None, cmdline=None, tip=None, chipset=None):
 		"versiune_drivere": _simplu(vd.group(1), 64) if vd else ""}
 
 
-def octagon(a, reguli=None):
-	"""True cand receptorul pare un Octagon (recuperarea din meniul lui de pornire): OEM=octagon spus de incarcatorul
-	receptorului; fara OEM=, regulile unei masini Octagon si nicio eticheta (eticheta o lasa numai imaginile Dinobot si
-	Amiko). Numai pentru textul recuperarii."""
-	a = a or {}
+def marcaRecuperare(a, reguli=None):
+	"""Recovery advice only. A shared build machine does not identify the bootloader."""
+	reguli = reguli or {}
 	oem = (a.get("pornire_oem") or "").lower()
 	if oem:
-		return oem == "octagon"
-	return (reguli or {}).get("machine") in MASINI_OCTAGON and not a.get("eticheta")
+		return oem if oem in ("octagon", "uclan", "amiko") else ""
+	if a.get("eticheta"):
+		return "amiko" if numeDinEticheta(a) else ""
+	model = reguli.get("machinebuild") or reguli.get("machine")
+	if model in MASINI_OCTAGON:
+		return "octagon"
+	if model == MASINA_UCLAN:
+		return "uclan"
+	if model in ("viper4kv20", "viper4kv30", "viper4kv40"):
+		return "amiko"
+	return ""
+
+
+def octagon(a, reguli=None):
+	"""True when receiver seems to be an Octagon (recovery from its boot menu): OEM=octagon stated by receiver
+	bootloader; without OEM=, rules of an Octagon machine and no label (label is left only by Dinobot and
+	Amiko images). For recovery text only."""
+	a = a or {}
+	return marcaRecuperare(a, reguli) == "octagon"
 
 
 def uclan(a, reguli=None):
-	"""True cand receptorul pare un Uclan: OEM=uclan spus de incarcatorul receptorului; fara OEM=, regulile masinii Ustym si nicio
-	eticheta, ca la octagon(). Numai pentru textul recuperarii."""
+	"""True when receiver seems to be a Uclan: OEM=uclan stated by receiver bootloader; without OEM=, rules of Ustym machine
+	and no label, like octagon(). For recovery text only."""
 	a = a or {}
-	oem = (a.get("pornire_oem") or "").lower()
-	if oem:
-		return oem == "uclan"
-	return (reguli or {}).get("machine") == MASINA_UCLAN and not a.get("eticheta")
+	return marcaRecuperare(a, reguli) == "uclan"
+
+
+def mesajFaraScriere():
+	return _("Ca să nu strice receptorul, software-ul nu scrie nimic în memoria lui și nu pornește mai departe.")
+
+
+def recuperareGenerica():
+	return _("Urmează instrucțiunile producătorului pentru recuperarea receptorului.")
 
 
 def driverLipsa(a):
-	"""True cand tipul placii din driver nu s-a putut citi, dar procesorul da: driverul placii (pe HiSilicon hi-dvb.ko,
-	care face /proc/stb) nu s-a incarcat. Nu e un semn al altui receptor."""
+	"""True when board type from driver could not be read, but processor does: board driver (on HiSilicon hi-dvb.ko,
+	which creates /proc/stb) did not load. Not a sign of another receiver."""
 	a = a or {}
 	return not a.get("boxtype") and bool(a.get("cip"))
 
 
 def _loc(lista, marimi, nume_partitii, nand=False):
-	"""(kernel_part, kernel_kib, rootfs_part, rootfs_kib) dupa numele partitiilor; "" pentru ce nu se gaseste. Pe NAND
-	partitiile se numesc mtd0, mtd1 ... (de la 0), pe eMMC mmcblk0p1, mmcblk0p2 ... (de la 1)."""
+	"""(kernel_part, kernel_kib, rootfs_part, rootfs_kib) by partition names; "" for what is not found. On NAND
+	partitions are named mtd0, mtd1 ... (from 0), on eMMC mmcblk0p1, mmcblk0p2 ... (from 1)."""
 	nume = [n for n, _k in (lista or [])]
 	kn, rn = nume_partitii
 	if nand:
@@ -842,13 +987,13 @@ def _loc(lista, marimi, nume_partitii, nand=False):
 
 
 def nand(reguli):
-	"""True pentru regulile unui receptor cu memorie NAND (stocare=nand; Vu+ Solo SE, din 0.7.0)"""
+	"""True for rules of a receiver with NAND memory (storage=nand; Vu+ Solo SE, since 0.7.0)"""
 	return (reguli or {}).get(CHEIE_STOCARE) == STOCARE_NAND
 
 
 def partitiiDinMtd(text):
-	"""/proc/mtd -> [(nume, kib)] in ordinea mtd0, mtd1 ...; numele curatate ca in garda din enigma2.sh (orice alt semn
-	decat litere, cifre si _ devine _: „rootfs(redundant)” -> rootfs_redundant_); None daca nu se poate citi"""
+	"""/proc/mtd -> [(name, kib)] in order mtd0, mtd1 ...; names cleaned as in enigma2.sh guard (any sign other
+	than letters, digits, and _ becomes _: "rootfs(redundant)" -> rootfs_redundant_); None if unreadable"""
 	rez = []
 	for rand in (text or "").splitlines():
 		m = re.match(r'^mtd([0-9]+):\s+([0-9a-fA-F]+)\s+[0-9a-fA-F]+\s+"([^"]*)"', rand)
@@ -860,10 +1005,10 @@ def partitiiDinMtd(text):
 def amprentaNandDinTexte(chipset=None, vumodel=None, boxtype=None, mtd=None, nim_sockets=None,
 		nume_partitii=("kernel", "rootfs"), tip=None, compatibil=None, cmdline=None, partitions=None, model_placa=None,
 		gbmodel=None):
-	"""Amprenta unui receptor cu NAND (stocare=nand): cipul din /proc/stb/info/chipset, tipul placii din
-	/proc/stb/info/vumodel (altfel /proc/stb/info/boxtype), partitiile din /proc/mtd. Aceleasi chei ca
-	amprentaDinTexte, cu model_id din aceleasi surse; hw, eticheta si emmc_kib raman goale (placa nu are antet de
-	fabrica, nici eticheta, nici eMMC)."""
+	"""Fingerprint of a receiver with NAND (storage=nand): chip from /proc/stb/info/chipset, board type
+	from /proc/stb/info/vumodel (otherwise /proc/stb/info/boxtype), partitions from /proc/mtd.. Same keys
+	as amprentaDinTexte, with model_id from the same sources; hw, label and emmc_kib remain empty (board has no
+	factory header, no label, no eMMC)."""
 	a = {}
 	a["cip"] = _simplu((chipset or "").split("\n")[0])
 	bt = _simplu((vumodel or "").split("\n")[0])
@@ -894,37 +1039,37 @@ def amprentaNandDinTexte(chipset=None, vumodel=None, boxtype=None, mtd=None, nim
 
 
 def _cipFaraBcm(text):
-	"""'BCM7241' / 'bcm7241' / '7241' -> '7241' (pe Broadcom si pe NAND cipul se compara fara „bcm” in fata, ca in
-	enigma2.sh; driverul Vu+ scrie cipul fara el, iar regulile lui il scriu la fel)"""
+	"""'BCM7241' / 'bcm7241' / '7241' -> '7241' (on Broadcom and NAND the chip is compared without "bcm" prefix, as in
+	enigma2.sh; Vu+ driver writes the chip without it, and its rules write it the same)"""
 	t = (text or "").lower()
 	return t[3:] if t.startswith("bcm") else t
 
 
 def locNucleu(reguli, a):
-	"""(kernel_part, kernel_kib, rootfs_part, rootfs_kib) ale amprentei `a` dupa numele partitiilor din `reguli`; o
-	amprenta fara marimi (din alta parte decat amprentaDinTexte) da valorile ei."""
+	"""(kernel_part, kernel_kib, rootfs_part, rootfs_kib) of the `a` fingerprint by partition names from `reguli`; a
+	fingerprint without sizes (from elsewhere than amprentaDinTexte) gives its values."""
 	marimi = a.get("marimi_partitii")
 	if isinstance(marimi, dict) and (a.get("nand") or nand(reguli)):
-		# NAND (si Broadcom cu NAND, Vu+ Solo SE): locul dupa numele partitiilor din /proc/mtd (mtd0, mtd1 ...)
+		# NAND (and Broadcom with NAND, Vu+ Solo SE): location by partition names from /proc/mtd (mtd0, mtd1 ...)
 		return _loc(a.get("partitii_lista"), marimi, numePartitii(reguli), nand=True)
 	if not isinstance(marimi, dict) or broadcom(reguli):
-		# Broadcom pe eMMC: locul vine din /proc/cmdline si din reguli (amprentaDinTexte), nu din numele partitiilor
+		# Broadcom on eMMC: location comes from /proc/cmdline and rules (amprentaDinTexte), not from partition names
 		return (a.get("kernel_part") or "", a.get("kernel_kib", ""), a.get("rootfs_part") or "",
 			a.get("rootfs_kib", ""))
 	return _loc(a.get("partitii_lista"), marimi, numePartitii(reguli))
 
 
 def amprenta(radacina=None, reguli=None):
-	"""Ce spune receptorul despre el acum (amprentaDinTexte cu fisierele de sub `radacina`). Valorile care nu se pot
-	citi sunt "" (cheile hotaratoare) sau lipsesc. Partitia deviceinfo se ia dupa locul ei in blkdevparts. `reguli`:
-	numele partitiilor nucleului si ale sistemului (numePartitii); fara ele "kernel" si "rootfs". Familia (broadcom())
-	si kernel_part= pentru Broadcom vin din `reguli` sau, fara ele, din regulile imaginii care ruleaza; la fel memoria
-	NAND (nand(): stocare=nand, Vu+ Solo SE), cu amprenta din amprentaNandDinTexte."""
+	"""What the receiver says about itself now (amprentaDinTexte with files under `radacina`). Values that cannot be
+	read are "" (decisive keys) or missing. The deviceinfo partition is taken according to its place in blkdevparts.
+	`reguli`: kernel and system partition names (numePartitii); without them "kernel" and "rootfs". Family (broadcom()) and
+	kernel_part= for Broadcom come from `reguli` or, without them, from the running image's rules; same for NAND memory
+	(nand(): storage=nand, Vu+ Solo SE), with fingerprint from amprentaNandDinTexte."""
 	fam = reguli if reguli is not None else citesteReguli(radacina)
 	cmdline = _citesteText(_cale(radacina, "proc/cmdline"), 4096)
 	dt = b"\0".join(_citesteOcteti(_cale(radacina, "proc/device-tree/" + nume), 128) or b""
 		for nume in ("bolt/board", "model", "compatible"))
-	# modelul placii din nodurile driverului (model_id; aceleasi fisiere si lungimi ca in garda din enigma2.sh)
+	# board model from driver nodes (model_id; same files and lengths as in enigma2.sh guard)
 	model_placa = _citesteText(_cale(radacina, "proc/stb/info/model"), 64)
 	gbmodel = _citesteText(_cale(radacina, "proc/stb/info/gbmodel"), 64)
 	vumodel = _citesteText(_cale(radacina, "proc/stb/info/vumodel"), 64)
@@ -951,10 +1096,32 @@ def amprenta(radacina=None, reguli=None):
 			partitions=_citesteText(_cale(radacina, "proc/partitions"), 65536),
 			nim_sockets=_citesteText(_cale(radacina, "proc/bus/nim_sockets"), 8192))
 		text_dt = dt.decode("ascii", "replace").lower()
-		a["boxtype"] = a["model_id"] if a["model_id"] in ("gtcombo", "gtxcombo") else ""
-		# DTS-ul BSP SM1 declara familia generica G12A; modelul exact de placa o restrange.
+		# TWF1712A: the STARNET Twin 4000 tree keeps the GT Combo compatible (our kernel drivers need it); the STARNET
+		# model name is the more exact board, so it wins over the generic GT Combo name.
+		if "twin4000" in a["model_id"].split(","):
+			a["model_id"] = "twin4000"
+		a["boxtype"] = a["model_id"] if a["model_id"] in PLACI_SM1 else ""
+		# The SM1 BSP DTS declares the generic G12A family; the exact board model restricts it.
 		a["cip"] = "sm1" if a["boxtype"] and "amlogic,g12a" in text_dt.replace("amlogic, g12a", "amlogic,g12a") else ""
 		a["multiboot"] = True
+		return a
+	if (fam or {}).get("familie") == FAMILIE_GX:
+		# CTV1912A: amlogic-gx box on the mainline kernel: board and chip from the device tree only (placaGx)
+		a = amprentaDinTexte(compatibil=dt, cmdline=cmdline,
+			partitions=_citesteText(_cale(radacina, "proc/partitions"), 65536),
+			nim_sockets=_citesteText(_cale(radacina, "proc/bus/nim_sockets"), 8192))
+		a["model_id"], a["cip"] = placaGx(dt.decode("ascii", "replace").lower())
+		a["boxtype"] = a["model_id"]
+		a["multiboot"] = True
+		return a
+	if (fam or {}).get("familie") == FAMILIE_RK:
+		# RBX2012A: rockchip box on our mainline kernel: board and chip from the device tree only (placaRk)
+		a = amprentaDinTexte(compatibil=dt, cmdline=cmdline,
+			partitions=_citesteText(_cale(radacina, "proc/partitions"), 65536),
+			nim_sockets=_citesteText(_cale(radacina, "proc/bus/nim_sockets"), 8192))
+		a["model_id"], a["cip"] = placaRk(dt.decode("ascii", "replace").lower())
+		a["boxtype"] = a["model_id"]
+		a["multiboot"] = False
 		return a
 	antet = eticheta = None
 	di = _indexDeviceinfo(blkdevpartsBrut(cmdline))
@@ -986,7 +1153,7 @@ def amprenta(radacina=None, reguli=None):
 		a["boxtype"] = _simplu(model_placa.split("\n")[0]) or a["boxtype"]
 	if (model_placa or "").strip() in ("h8", "h8se") and a["boxtype"] not in TIPURI_CUNOSCUTE:
 		a["boxtype"] = model_placa.strip()
-	# pornirea dintr-un slot de multiboot (pornireMultiboot): partitiile descriu slotul, nu receptorul
+	# startup from a multiboot slot (pornireMultiboot): partitions describe the slot, not the receiver
 	a["multiboot"] = pornireMultiboot(fam, cmdline)
 	if (fam or {}).get("machinebuild") == "gbquad4kpro":
 		try:
@@ -999,9 +1166,9 @@ def amprenta(radacina=None, reguli=None):
 
 
 def amprentaDinStare(st, baza=None):
-	"""Amprenta scrisa de garda in fisierul de stare, peste `baza` (amprenta de acum): fiecare cheie scrisa de garda
-	(cip, hw, boxtype, model_id, partitii, kernel, eticheta) ia valoarea de la pornire; o cheie lipsa din fisier ramane
-	cea de acum. Pentru randurile verdictului de la pornire."""
+	"""Fingerprint written by the guard in the status file, over `baza` (current fingerprint): each key written by the
+	guard (chip, hw, boxtype, model_id, partitions, kernel, label) takes the value from startup; a missing key from the file
+	remains the current one. For the verdict lines at startup."""
 	a = dict(baza or {})
 	st = st or {}
 	for cheie in ("cip", "hw", "boxtype", "model_id"):
@@ -1026,23 +1193,23 @@ def amprentaDinStare(st, baza=None):
 
 
 def treapta(reguli):
-	"""2 pentru regulile unui model neconfirmat ("confirmat=nu"), altfel 1 (si fara reguli). Treapta DECIZIEI (ce
-	cheie opreste si ce cheie numai avertizeaza), aceeasi cu a garzii din enigma2.sh; nota "model neconfirmat" tine de
-	confirmat()."""
+	"""2 for rules of an unconfirmed model ("confirmed=no"), otherwise 1 (and without rules). DECISION step
+	(which key stops and which key only warns), same as enigma2.sh guard; "unconfirmed model" note relates to
+	confirmed()."""
 	return 2 if (reguli or {}).get(CHEIE_CONFIRMAT) == NECONFIRMAT else 1
 
 
 def confirmat(reguli):
-	"""True pentru un model confirmat: regulile fara "confirmat=nu" sau un model din MODELE_CONFIRMATE (V30,
-	Ultimo4K). Hotaraste numai textele: nota de la pornire si mesajul ecranului si al paginii paza de model."""
+	"""True for a confirmed model: rules without "confirmed=no" or a model from MODELE_CONFIRMATE (V30,
+	Ultimo4K). Decides only the texts: startup note and the screen and model guard page message."""
 	reguli = reguli or {}
 	return treapta(reguli) == 1 or reguli.get("machinebuild", "") in MODELE_CONFIRMATE
 
 
 def tipuriPlaca(reguli):
-	"""Lista din „boxtype=” („u57” -> ["u57"], „u57,u571” -> ["u57", "u571"]); fara spatii, fara intrari goale"""
+	"""List from "boxtype=" ("u57" -> ["u57"], "u57,u571" -> ["u57", "u571"]); no spaces, no empty entries"""
 	tipuri = [t.strip() for t in ((reguli or {}).get("boxtype") or "").split(",") if t.strip()]
-	# Acelasi model: nodul nativ si denumirea citita din boxtype in fabrica.
+	# Same model: native node and name read from boxtype in factory.
 	for nativ, denumire in (("h8", "H8.2H"), ("h8se", "H8.2H.SE")):
 		if nativ in tipuri or denumire in tipuri:
 			tipuri.extend(t for t in (nativ, denumire) if t not in tipuri)
@@ -1050,8 +1217,8 @@ def tipuriPlaca(reguli):
 
 
 def limiteEmmc(reguli):
-	"""(min_kib, max_kib) pentru memoria interna (None = fara limita la acel capat), sau None cand nu se verifica.
-	Din reguli (emmc_min_kib=, emmc_max_kib=, numai cifre), altfel EMMC_IMPLICIT dupa machinebuild."""
+	"""(min_kib, max_kib) for internal memory (None = no limit at that end), or None when not checked. From
+	rules (emmc_min_kib=, emmc_max_kib=, digits only), otherwise EMMC_IMPLICIT by machinebuild."""
 	reguli = reguli or {}
 	mic, mare = reguli.get("emmc_min_kib", "").strip(), reguli.get("emmc_max_kib", "").strip()
 	mic = int(mic) if mic.isdigit() else None
@@ -1062,14 +1229,14 @@ def limiteEmmc(reguli):
 
 
 def textEmmc(kib):
-	"""'3748 MiB'; "" pentru o marime necitita"""
+	"""'3748 MiB'; "" for an unread size"""
 	if kib == "" or kib is None:
 		return ""
 	return "%d MiB" % (int(kib) // 1024)
 
 
 def _emmcAfara(reguli, kib):
-	"""None cand marimea e in limite, nu se verifica sau nu e listata; "mare" / "mica" altfel"""
+	"""None when size is within limits, not checked, or not listed; "large" / "small" otherwise"""
 	lim = limiteEmmc(reguli)
 	if lim is None or kib == "" or kib is None:
 		return None
@@ -1082,10 +1249,10 @@ def _emmcAfara(reguli, kib):
 
 
 def _diferente(reguli, a):
-	"""{cheie: (asteptat, gasit)} pentru fiecare cheie care nu se potriveste, dupa regula treptei intai; la „kernel”
-	si „kernel_loc” (numai locul nucleului si al sistemului, fara marime). Regulile trebuie sa fie valide."""
+	"""{key: (expected, found)} for each key that does not match, after first step rule; at "kernel"
+	and "kernel_loc" (only kernel and system location, without size). Rules must be valid."""
 	d = {}
-	if reguli.get("familie") == "amlogic-sm1":
+	if reguli.get("familie") in ("amlogic-sm1", FAMILIE_GX, FAMILIE_RK):
 		for cheie, asteptat, gasit in (("cip", reguli["chip"], a.get("cip", "")),
 			("boxtype", reguli["boxtype"], a.get("boxtype", "")),
 			("model_id", reguli.get("model_id", ""), a.get("model_id", ""))):
@@ -1094,7 +1261,7 @@ def _diferente(reguli, a):
 		return d
 	cip = a.get("cip", "")
 	if broadcom(reguli) and reguli["chip"] == FARA_CIP:
-		# chip=- (MHD, AX HD51): pe placile Broadcom al caror driver nu da un cip sigur, cipul nu se compara (ca hw=-)
+		# chip=- (MHD, AX HD51): on Broadcom boards whose driver does not provide a certain chip, the chip is not compared (like hw=-)
 		cip_rau = False
 	elif nand(reguli) or broadcom(reguli):
 		cip_rau = not cip or _cipFaraBcm(cip) != _cipFaraBcm(reguli["chip"])
@@ -1102,10 +1269,10 @@ def _diferente(reguli, a):
 		cip_rau = not cip or cip.lower() != reguli["chip"].lower()
 	if cip_rau:
 		d["cip"] = (reguli["chip"], cip)
-	# Broadcom (CHEIE_FAMILIE) si hw=- (placa fara antet de fabrica, NAND): placa nu se citeste, deci nu se compara
+	# Broadcom (CHEIE_FAMILIE) and hw=- (board without factory header, NAND): board is not read, so it is not compared
 	if not broadcom(reguli) and reguli["hw"] != FARA_ANTET and (not a.get("hw") or a.get("hw") != reguli["hw"]):
 		d["hw"] = (reguli["hw"], a.get("hw", ""))
-	# Broadcom pe eMMC (partitions=-): tabela nu se citeste; pe NAND tabela vine din /proc/mtd si se compara
+	# Broadcom on eMMC (partitions=-): table is not read; on NAND table comes from /proc/mtd and is compared
 	if broadcom(reguli) and (not nand(reguli) or reguli["partitions"] == "-"):
 		asteptat = []
 	else:
@@ -1139,8 +1306,8 @@ def _diferente(reguli, a):
 
 
 def compara(reguli, a):
-	"""[(cheie, asteptat, gasit)] pentru fiecare cheie hotaratoare care nu se potriveste; "" la gasit = necitit.
-	In treapta a doua hotarasc numai cipul, tipul placii, eticheta si locul nucleului si al sistemului."""
+	"""[(key, expected, found)] for each decisive key that does not match; "" at found = unread.
+	In second step only chip, board type, label, and kernel/system location decide."""
 	if not reguliValide(reguli):
 		return [(c, "", valoareGasita(a, c)) for c in CHEI_DE_BAZA]
 	d = _diferente(reguli, a)
@@ -1152,8 +1319,8 @@ def compara(reguli, a):
 
 
 def avertismente(reguli, a):
-	"""[(cheie, asteptat, gasit)] pentru ce nu se potriveste, dar nu opreste nimic: numai in treapta a doua, cand
-	locul nucleului si al sistemului e bun (placa, tabela partitiilor, marimea nucleului); altfel []"""
+	"""[(key, expected, found)] for what does not match, but stops nothing: only in second step, when
+	kernel and system location are good (board, partition table, kernel size); otherwise []"""
 	if not reguliValide(reguli) or treapta(reguli) != 2:
 		return []
 	d = _diferente(reguli, a)
@@ -1161,9 +1328,9 @@ def avertismente(reguli, a):
 
 
 def comparaPornire(reguli, a, dovezi=False):
-	"""compara() pentru verdictul de la pornire. La o pornire de multiboot (a["multiboot"], pornireMultiboot) partitiile
-	descriu slotul pornit: cand numai ele nu se potrivesc, receptorul trece. Daca si altceva nu se potriveste (alt
-	receptor), lista ramane intreaga, ca pana acum. Pe pornirea obisnuita partitiile raman dovada."""
+	"""compare() for the startup verdict. At a multiboot startup (a["multiboot"], pornireMultiboot) partitions describe
+	the started slot: when only they don't match, the receiver passes. If something else doesn't match (other
+	receiver), the list remains whole, as before. On regular startup, partitions remain the proof."""
 	nepotriviri = compara(reguli, a)
 	# Only the actual startup opts into evidence filtering. Restore/install callers retain strict checks.
 	if dovezi and reguliValide(reguli):
@@ -1178,6 +1345,10 @@ def dovadaPornire(reguli, a, cheie):
 	if cheie == "cip":
 		if reguli.get("familie") == "amlogic-sm1":
 			return a.get("cip") == "sm1"
+		if reguli.get("familie") == FAMILIE_GX:
+			return a.get("cip") == CIP_GX
+		if reguli.get("familie") == FAMILIE_RK:
+			return a.get("cip") == CIP_RK
 		return _cipFaraBcm(a.get("cip")) in CIPURI_CUNOSCUTE
 	if cheie in ("boxtype", "eticheta"):
 		tip = (a.get("boxtype") or "") if cheie == "boxtype" else tipDinEticheta(a.get("eticheta"))
@@ -1215,8 +1386,8 @@ def avertismentePornire(reguli, a):
 
 
 def nucleuPornit(cmdline):
-	"""(partitia nucleului pornit, ex. "mmcblk0p15", rootsubdir) din kernel= si rootsubdir= din /proc/cmdline; "" cand lipsesc
-	sau sunt ciudate."""
+	"""(booted kernel partition, e.g., "mmcblk0p15", rootsubdir) from kernel= and rootsubdir= from /proc/cmdline; "" when
+	missing or weird."""
 	kp, rsd = "", ""
 	for cuvant in (cmdline or "").split():
 		if cuvant.startswith("kernel=/dev/") and not kp:
@@ -1235,11 +1406,11 @@ def textKernel(kernel_part, kernel_kib, rootfs_part):
 
 
 def valoareGasita(a, cheie):
-	"""Valoarea citita pentru o cheie hotaratoare, ca text ("" = necitit; la eticheta, "" = fara eticheta)"""
+	"""Value read for a decisive key, as text ("" = unread; at label, "" = no label)"""
 	if cheie == "kernel":
 		if "kernel_text" in a:
 			return a["kernel_text"]
-		# multiboot: slotul pornit, asa cum il da /proc/cmdline (ca randul kernel= al garzii)
+		# multiboot: booted slot, as provided by /proc/cmdline (like guard's kernel= line)
 		if a.get("multiboot") and "slot_text" in a:
 			return a["slot_text"]
 		kpo = a.get("kernel_pornit") or ""
@@ -1255,7 +1426,7 @@ def valoareGasita(a, cheie):
 
 
 def asteptat_text(reguli, cheie):
-	"""Valoarea asteptata a unei chei hotaratoare, ca text"""
+	"""Expected value of a decisive key, as text"""
 	if not reguli:
 		return ""
 	if cheie == "cip":
@@ -1284,8 +1455,8 @@ def asteptat_text(reguli, cheie):
 
 
 def verifica(radacina=None, reguli=None):
-	"""{stare, reguli, amprenta, nepotriviri, avertismente, treapta}. stare: STARE_NU_SE_APLICA fara fisierul de
-	reguli, altfel STARE_POTRIVIT sau STARE_NEPOTRIVIT."""
+	"""{status, rules, fingerprint, mismatches, warnings, step}. status: STARE_NU_SE_APLICA without rules
+	file, otherwise STARE_POTRIVIT or STARE_NEPOTRIVIT."""
 	if reguli is None:
 		reguli = citesteReguli(radacina)
 	if reguli is None:
@@ -1293,7 +1464,7 @@ def verifica(radacina=None, reguli=None):
 			"treapta": 1, "versiune": "", "versiune_baza": ""}
 	a = amprenta(radacina, reguli)
 	nepotriviri = comparaPornire(reguli, a, dovezi=True)
-	# multiboot pe receptorul potrivit: partitiile slotului se arata numai informativ, cu nota slotului
+	# multiboot on the right receiver: slot partitions are shown only informatively, with slot note
 	informative = bool(a.get("multiboot")) and not nepotriviri
 	avert = [] if nepotriviri else avertismentePornire(reguli, a)
 	if informative:
@@ -1305,10 +1476,10 @@ def verifica(radacina=None, reguli=None):
 		"treapta": treapta(reguli), "versiune": acum, "versiune_baza": baza}
 
 
-# ------------------------------------------------------------------ verdictul de la pornire
+# ------------------------------------------------------------------ startup verdict
 
 def stareaPornirii(cale=None):
-	"""Fisierul scris de garda din enigma2.sh ({cheie: valoare}), sau None daca nu exista"""
+	"""File written by guard from enigma2.sh ({key: value}), or None if it does not exist"""
 	text = _citesteText(cale or caleStare(), 4096)
 	if text is None:
 		return None
@@ -1320,12 +1491,12 @@ def _stareValida(st):
 
 
 def verdict(radacina=None, cale_stare=None):
-	"""Verdictul pentru interfata, dict-ul lui verifica() plus:
-	- „sursa”: pornire (fisierul garzii) sau acum (fara fisier: comparatia de acum);
-	- „amprenta_verdict”: amprenta dupa care s-a dat verdictul (la pornire, cea din fisierul garzii);
-	- „nepotriviri_acum”: ce nu se potriveste citit acum (poate diferi de pornire, de exemplu un driver cazut).
-	Cu verdictul de la pornire, starea si „nepotriviri” vin numai din fisierul garzii, ca ecranul si pagina web sa nu se
-	contrazica; „amprenta” ramane cea de acum (pentru ce se arata numai informativ)."""
+	"""Verdict for interface, dict of verify() plus:
+	- "source": boot (guard file) or now (without file: current comparison);
+	- „amprenta_verdict”: fingerprint by which the verdict was given (at startup, the one from the guard file);
+	- „nepotriviri_acum”: what doesn't match read now (may differ from startup, e.g., a crashed driver). With the
+	startup verdict, status and "mismatches" come only from the guard file, so the screen and web page don't contradict each
+	other; "fingerprint" remains the current one (for what is shown only informatively)."""
 	v = verifica(radacina)
 	v["sursa"] = "acum"
 	v["amprenta_verdict"] = v["amprenta"]
@@ -1337,7 +1508,7 @@ def verdict(radacina=None, cale_stare=None):
 	if not _stareValida(st):
 		return v
 	a_p = amprentaDinStare(st, v["amprenta"])
-	# garda scrie randul slot= numai la o pornire de multiboot; trecuta, partitiile au fost numai informative
+	# guard writes slot= line only on multiboot boot; passed, partitions were only informative
 	v["partitii_informative"] = "slot" in st and st["stare"] == STARE_POTRIVIT
 	v["nota_slot"] = a_p.get("slot_nota", "") if v["partitii_informative"] else ""
 	v["sursa"] = "pornire"
@@ -1363,8 +1534,8 @@ def verdict(radacina=None, cale_stare=None):
 
 
 def inPaza(radacina=None, cale_stare=None):
-	"""True cand interfata trebuie sa arate numai mesajul (alt receptor, sau amprenta necitita). Citeste numai regulile
-	si verdictul garzii; amprenta se citeste numai cand verdictul lipseste."""
+	"""True when interface must show only the message (other receiver, or unread fingerprint). Reads only rules
+	and guard verdict; fingerprint is read only when verdict is missing."""
 	try:
 		reguli = citesteReguli(radacina)
 		if reguli is None:
@@ -1387,13 +1558,13 @@ def inchisLaEroare(radacina=None, cale_stare=None):
 		return False
 
 
-# ------------------------------------------------------------------ textele
+# ------------------------------------------------------------------ texts
 
 def numeReceptor(a, reguli=None, nepotriviri=None):
-	"""Numele receptorului pentru fraza simpla, dupa eticheta din deviceinfo (nu e dovada: se arata numai pe o
-	nepotrivire). UPD_PATH /amiko/viper4kvNN (cu sau fara ghilimele) da numele; altfel un BOX_TYPE diferit de regula
-	da „un receptor <tip>” (cu un exemplu, cand il stim). O eticheta cu numele din reguli nu se crede (o imagine de-a
-	noastra pornita inainte pe alt receptor o rescrie asa). Eticheta bruta nu intra niciodata aici (randurile tehnice)."""
+	"""Receiver name for simple phrase, by label from deviceinfo (not proof: shown only on mismatch).
+	UPD_PATH /amiko/viper4kvNN (with or without quotes) gives the name; otherwise a BOX_TYPE different from rule
+	gives "a <type> receiver" (with an example, when we know it). A label with the name from rules is not trusted
+	(our image booted before on another receiver rewrites it so). Raw label never enters here (technical lines)."""
 	model = MODELE_PLACI.get(a.get("model_id"))
 	if model:
 		return model[0]
@@ -1407,14 +1578,14 @@ def numeReceptor(a, reguli=None, nepotriviri=None):
 		if tip in EXEMPLU_TIP:
 			return _("un receptor %(tip)s (de exemplu %(model)s)") % {"tip": tip, "model": EXEMPLU_TIP[tip]}
 		return _("un receptor %s") % tip
-	# fara eticheta (Octagon, primul Viper 4K): modelul spus de incarcatorul receptorului (MODEL= din bootargs), cand e
-	# altul decat al regulilor
+	# without label (Octagon, first Viper 4K): model stated by receiver bootloader (MODEL= from bootargs), when
+	# different from rules
 	model = a.get("pornire_model") or ""
 	if model and not (reguli and (model == reguli.get("machinebuild") or model in tipuriPlaca(reguli))):
 		if model in EXEMPLU_TIP:
 			return _("un receptor %(tip)s (de exemplu %(model)s)") % {"tip": model, "model": EXEMPLU_TIP[model]}
 		return _("un receptor %s") % model
-	# acelasi tip de placa, dar alta memorie interna (de pilda un Amiko Viper 4K V30 cu imaginea pentru V20)
+	# same board type, but different internal memory (e.g., an Amiko Viper 4K V30 with V20 image)
 	if nepotriviri and "emmc" in [n[0] for n in nepotriviri]:
 		afara = _emmcAfara(reguli, a.get("emmc_kib", ""))
 		model = EXEMPLU_EMMC.get(((reguli or {}).get("machinebuild", ""), afara))
@@ -1428,15 +1599,15 @@ def numeReceptor(a, reguli=None, nepotriviri=None):
 
 
 def numeDinEticheta(a, reguli=None):
-	"""True daca eticheta numeste un model Amiko Viper 4K (UPD_PATH /amiko/viper4kvNN): atunci eticheta bruta nu mai
-	trebuie aratata (numele e in fraza simpla, sau e chiar numele nostru, scris de o imagine de-a noastra)"""
+	"""True if label names an Amiko Viper 4K model (UPD_PATH /amiko/viper4kvNN): then raw label should no
+	longer be shown (name is in simple phrase, or it is our name, written by one of our images)"""
 	return bool(re.match(r"^/?amiko/viper4kv(\d+)/?$", caleDinEticheta(a.get("eticheta"))))
 
 
 def textPentru(reguli, versiune=None):
-	""""Acest software (HD Satelit 0.1.6) este pentru receptorul ...". `versiune` = cea care ruleaza acum (verifica():
-	"versiune", din etc/image-version); fara ea, version= din reguli (imaginea scrisa, care ramane aceeasi dupa o
-	actualizare prin pachete: dupa 0.6.1 pagina spunea inca 0.6.0)"""
+	""""This software (HD Satelit 0.1.6) is for the receiver ...". `versiune` = the one running now (verify():
+	"version", from etc/image-version); without it, version= from rules (written image, which remains the same
+	after a package update: after 0.6.1 the page still said 0.6.0)"""
 	valori = {"model": reguli.get("model") or "?", "hw": reguli.get("hw") or "?", "cip": reguli.get("chip") or "?"}
 	versiune = versiune or reguli.get("version")
 	if versiune:
@@ -1447,7 +1618,7 @@ def textPentru(reguli, versiune=None):
 
 
 def textPentruPachet(marcaj):
-	"""„Acest pachet (HD Satelit 0.1.6) este pentru receptorul ...” (refuzul unui pachet pentru alt receptor)"""
+	""""This package (HD Satelit 0.1.6) is for the receiver ..." (refusal of a package for a different receiver)"""
 	valori = {"model": marcaj.get("model") or "?", "hw": marcaj.get("hw") or "?", "cip": marcaj.get("chip") or "?",
 		"versiune": marcaj.get("version") or "?"}
 	return _("Acest software (HD Satelit %(versiune)s) este pentru receptorul %(model)s (placa %(hw)s, procesor "
@@ -1455,7 +1626,7 @@ def textPentruPachet(marcaj):
 
 
 def textAlTau(a, reguli=None, nepotriviri=None):
-	"""„Receptorul tău: ...”"""
+	""""Your receiver: ...\""""
 	return _("Receptorul tău: %(model)s, placa %(hw)s, procesor %(cip)s.") % {
 		"model": numeReceptor(a, reguli, nepotriviri),
 		"hw": a.get("hw") or _("necunoscută"),
@@ -1463,7 +1634,7 @@ def textAlTau(a, reguli=None, nepotriviri=None):
 
 
 def eticheteAmprenta():
-	"""{cheie hotaratoare: numele ei pentru om}, pentru ecran si pentru web"""
+	"""{decisive key: its human-readable name}, for the screen and for the web"""
 	return {
 		"cip": _("Procesorul"),
 		"hw": _("Placa (antetul partiției deviceinfo)"),
@@ -1477,8 +1648,8 @@ def eticheteAmprenta():
 
 
 def primaDiferentaKernel(asteptat, gasit):
-	"""(asteptat, gasit) scurtate la prima parte care difera din doua texte „mmcblk0p9 32768 KiB, mmcblk0p10”: nucleul
-	(partitia si marimea), altfel partitia sistemului; textele intregi daca nu se vede nicio diferenta"""
+	"""(expected, found) shortened to the first differing part of two texts "mmcblk0p9 32768 KiB, mmcblk0p10": the
+	kernel (partition and size), otherwise the system partition; full texts if no difference is visible"""
 	def parti(text):
 		nucleu, _v, sistem = (text or "").partition(", ")
 		return nucleu, sistem
@@ -1492,7 +1663,7 @@ def primaDiferentaKernel(asteptat, gasit):
 
 
 def randuriTehnice(nepotriviri):
-	"""Cate un rand pentru fiecare nepotrivire (se arata mai mic, dupa fraza simpla)"""
+	"""One line for each mismatch (shown smaller, after the simple phrase)"""
 	etichete = eticheteAmprenta()
 	randuri = []
 	for cheie, asteptat, gasit in nepotriviri:
@@ -1514,8 +1685,8 @@ def randuriTehnice(nepotriviri):
 
 
 def primaDiferenta(asteptat, gasit):
-	"""(locul de la 1, intrarea asteptata, intrarea gasita) la prima partitie care nu se potriveste, din doua liste
-	„nume:marime,...” (o intrare asteptata fara marime primeste orice marime); pe ecran, in locul listelor intregi"""
+	"""(location from 1, expected entry, found entry) at the first partition that does not match, from two lists
+	"name:size,..." (an expected entry without size accepts any size); on screen, instead of the full lists"""
 	a = asteptat.split(",")
 	g = gasit.split(",")
 	for i, intrare in enumerate(a):
@@ -1527,12 +1698,12 @@ def primaDiferenta(asteptat, gasit):
 
 
 def necitit(nepotriviri):
-	"""True daca o nepotrivire vine numai din ce nu s-a putut citi"""
+	"""True if a mismatch comes only from what could not be read"""
 	return bool(nepotriviri) and all(not gasit for _c, _a, gasit in nepotriviri)
 
 
 def randEticheta(a, reguli=None):
-	"""Randul tehnic cu eticheta bruta, cand exista si nu numeste un model Amiko Viper 4K (altfel [])"""
+	"""Technical line with raw label, when it exists and does not name an Amiko Viper 4K model (otherwise [])"""
 	eticheta = a.get("eticheta") or ""
 	if not eticheta or numeDinEticheta(a, reguli):
 		return []
@@ -1540,8 +1711,8 @@ def randEticheta(a, reguli=None):
 
 
 def mesajPornire(v):
-	"""(titlu, [fraze simple], [randuri tehnice]) pentru ecranul de pe televizor si pentru web; amprenta e cea dupa care
-	s-a dat verdictul"""
+	"""(title, [simple phrases], [technical lines]) for the TV screen and for the web; the fingerprint is the one used
+	for the verdict"""
 	reguli = v.get("reguli") or {}
 	a = v.get("amprenta_verdict") or v.get("amprenta") or {}
 	nep = v.get("nepotriviri") or []
@@ -1562,25 +1733,50 @@ def mesajPornire(v):
 		titlu = _("Software pentru alt receptor")
 		fraze = [textPentru(reguli, v.get("versiune")), textAlTau(a, reguli, nep)]
 		tehnice = randuriTehnice(nep) + randEticheta(a, reguli)
-	fraze.append(_("Ca să nu strice receptorul, software-ul nu scrie nimic în memoria lui și nu pornește mai departe."))
+	fraze.append(mesajFaraScriere())
+	marca = marcaRecuperare(a, reguli)
 	pagina = paginaModel(a)
 	if pagina:
 		fraze.append(_("Imaginea pentru receptorul tău și pașii de instalare: %s") % pagina)
-	elif octagon(a, reguli):
+	elif marca == "octagon":
 		fraze.append(_("Pune la loc software-ul potrivit cu un stick USB, cum arată producătorul receptorului "
 			"(la Octagon: ține apăsat Standby pe receptor la pornire, apoi Recovery From USB)."))
-	elif uclan(a, reguli):
+	elif marca == "uclan":
 		fraze.append(_("Pune la loc software-ul potrivit cu un stick USB, cum arată producătorul receptorului "
 			"(la Uclan Ustym 4K PRO: butonul RECOVERY din spate)."))
-	else:
+	elif marca == "amiko":
 		fraze.append(_("Pune la loc software-ul potrivit cu un stick USB, cum arată producătorul receptorului "
 			"(la Amiko: Maintenance Mode)."))
+	else:
+		fraze.append(recuperareGenerica())
 	return titlu, fraze, tehnice
 
 
+_TRIO = {"gbtrio4k": "TRIO 4K", "gbtrio4kpro": "TRIO 4K PRO"}
+
+
+def avertizareTrio(reguli, a):
+	"""The DVB driver identifies its own build. Only flag two matching boot hints, never change the verdict."""
+	imagine = (reguli or {}).get("machinebuild")
+	model = (a or {}).get("pornire_model")
+	if imagine not in _TRIO or model not in _TRIO or imagine == model or a.get("pornire_masina") != model:
+		return ""
+	return _("La pornire apare %s. Imaginea pentru %s folosește alt driver de satelit. "
+		"Alege imaginea pentru modelul de pe etichetă.") % (_TRIO[model], _TRIO[imagine])
+
+
+def avertizareTrioScanare(radacina=None):
+	"""Read only the image marker and boot arguments when no satellite frontend is present."""
+	reguli = citesteReguli(radacina)
+	if (reguli or {}).get("machinebuild") not in _TRIO:
+		return ""
+	cmdline = _citesteText(_cale(radacina, "proc/cmdline"), 4096)
+	return avertizareTrio(reguli, informatiiPornire(cmdline=cmdline))
+
+
 def mesajNeconfirmat(v):
-	"""(titlu, [fraze], [randuri tehnice]) pentru un model neconfirmat (treapta a doua) care a trecut paza: interfata
-	porneste; randurile tehnice sunt avertismentele (valorile citite care difera de cele asteptate)"""
+	"""(title, [phrases], [technical lines]) for an unconfirmed model (second stage) that passed the guard: the interface
+	starts; technical lines are the warnings (read values that differ from the expected ones)"""
 	reguli = v.get("reguli") or {}
 	return (_("Model neconfirmat: software pentru testeri"), [textPentru(reguli, v.get("versiune")),
 		_("Modelul acesta nu este încă confirmat pe un receptor adevărat. Software-ul pornește, dar e numai pentru "
@@ -1589,14 +1785,18 @@ def mesajNeconfirmat(v):
 
 
 def mesajStare(v):
-	"""(titlu, [fraze], [randuri tehnice]) pentru orice stare (pagina web o arata si pe receptorul potrivit)"""
+	"""(title, [phrases], [technical lines]) for any state (the web page shows it on the correct receiver too)"""
 	if v.get("stare") == STARE_NEPOTRIVIT:
 		return mesajPornire(v)
-	if v.get("stare") == STARE_POTRIVIT and not confirmat(v.get("reguli")):
-		return mesajNeconfirmat(v)
 	if v.get("stare") == STARE_POTRIVIT:
-		# un model confirmat dupa scrierea imaginii (MODELE_CONFIRMATE) poate avea inca avertismente: randuri tehnice
-		# la multiboot partitiile slotului nu s-au comparat: fraza nu le pomeneste
+		nota = avertizareTrio(v.get("reguli"), v.get("amprenta"))
+		if nota:
+			return (_("Verifică modelul GigaBlue"), [nota, textPentru(v["reguli"], v.get("versiune"))],
+				randuriTehnice(v.get("avertismente") or []))
+		if not confirmat(v.get("reguli")):
+			return mesajNeconfirmat(v)
+		# a confirmed model after writing the image (MODELE_CONFIRMATE) may still have warnings: technical lines at
+		# multiboot slot partitions didn't compare: the phrase doesn't mention them
 		potrivit = _("This receiver matches the hardware required by the software.") if v.get("partitii_informative") \
 			else _("Receptorul acesta se potrivește: procesorul, placa și partițiile sunt cele cerute de software.")
 		return (_("Receptorul este cel potrivit"), [textPentru(v.get("reguli") or {}, v.get("versiune")), potrivit],
@@ -1606,8 +1806,8 @@ def mesajStare(v):
 
 
 def notaNeconfirmat(radacina=None, cale_stare=None):
-	"""Textul notei de la pornire pentru un model neconfirmat care a trecut paza (titlul pe primul rand, frazele,
-	apoi randurile tehnice), sau None (model confirmat, alt receptor, fara reguli). Pentru mytest.py."""
+	"""The boot note text for an unconfirmed model that passed the guard (title on the first line, phrases,
+	then technical lines), or None (confirmed model, different receiver, no rules). For mytest.py."""
 	reguli = citesteReguli(radacina)
 	if not reguli or confirmat(reguli):
 		return None
@@ -1619,8 +1819,8 @@ def notaNeconfirmat(radacina=None, cale_stare=None):
 
 
 def randuriAcum(v):
-	"""Randurile tehnice pentru ce se citeste acum altfel decat la pornire ([] cand e la fel sau fara verdict de la
-	pornire); pagina web le arata separat, sub „Citit acum”"""
+	"""Technical lines for what is read now differently than at boot ([] when it is the same or without a verdict from
+	boot); the web page shows them separately, under "Read now\""""
 	if v.get("sursa") != "pornire":
 		return []
 	pornire = list(v.get("nepotriviri") or []) + list(v.get("avertismente") or [])
@@ -1632,19 +1832,22 @@ def randuriAcum(v):
 	return randuriTehnice(acum)
 
 
-# ------------------------------------------------------------------ pachetul de actualizare
+# ------------------------------------------------------------------ update package
 
 def verificaPachet(text_marcaj, radacina=None, a=None):
-	"""Marcajul pachetului fata de receptorul acesta, fara sume (repede, pe firul enigma2). `a` e amprenta data (o
-	singura citire pentru toate pachetele listei; scripturile de pe PC o citesc prin ssh); fara ea se citeste acum de
-	sub `radacina`. Intoarce (cod, text pentru om, marcajul ca dict). cod = PACHET_BUN sau REFUZ_*."""
+	"""Package marker against this receiver, without sums (fast, on enigma2 thread). `a` is the given fingerprint
+	(a single read for all packages in the list; PC scripts read it via ssh); without it, it is read now from under
+	`radacina`. Returns (code, text for human, marker as dict). code = PACHET_BUN or REFUZ_*."""
 	if text_marcaj is None:
 		return REFUZ_FARA_MARCAJ, textRefuz(REFUZ_FARA_MARCAJ), {}
 	marcaj = cheiValori(text_marcaj)
 	if not reguliValide(marcaj, cu_sume=True):
 		return REFUZ_MARCAJ_STRICAT, textRefuz(REFUZ_MARCAJ_STRICAT), marcaj
-	# Kernelul SM1 este comun sloturilor ORM; scriitorul generic nu cunoaste politica lui.
-	if marcaj.get("familie") == "amlogic-sm1" or (citesteReguli(radacina) or {}).get("machinebuild") in ("gtcombo", "gtxcombo"):
+	# The SM1 kernel is common to ORM slots; the generic writer does not know its policy. CTV1912A: the same on the
+	# amlogic-gx boxes, whose card slots and shared kernel belong to the amlx3sd boot menu and recovery.
+	# RBX2012A: the rockchip boxes too: their image is one raw disk image (loader + system) written as a whole.
+	if marcaj.get("familie") in ("amlogic-sm1", FAMILIE_GX, FAMILIE_RK) or \
+			(citesteReguli(radacina) or {}).get("machinebuild") in MASINI_SM1 + MASINI_GX + MASINI_RK:
 		return REFUZ_ORM, textRefuz(REFUZ_ORM), marcaj
 	if a is None:
 		a = amprenta(radacina)
@@ -1656,11 +1859,11 @@ def verificaPachet(text_marcaj, radacina=None, a=None):
 
 
 def verificaPachetLoc(text_marcaj, radacina=None, a=None):
-	"""verificaPachet pentru un pachet care se scrie in locul care ruleaza acum (Imagine noua de pe stick, Imagine noua
-	de pe internet). Pe Broadcom pe eMMC pornit dintr-un loc de multiboot (a["multiboot"]) nucleul si radacina sunt ale
-	locului pornit (kernel=, root=), nu cele de baza din marcaj: daca numai ele difera (comparaPornire, ca garda de la
-	pornire), pachetul e bun. Alt receptor (cip, tipul placii, modelul), un marcaj stricat sau fara sume, ce nu s-a putut
-	citi si orice pornire obisnuita raman refuzate ca la verificaPachet; HiSilicon si NAND nu se schimba."""
+	"""verificaPachet for a package written in the place currently running (New image from stick, New image from internet).
+	On Broadcom on eMMC started from a multiboot place (a["multiboot"]) the kernel and root are those of the started place
+	(kernel=, root=), not the base ones from the marker: if only they differ (comparaPornire, like the startup guard),
+	the package is good. Other receiver (chip, board type, model), a corrupted marker or without sums, what couldn't be
+	read and any regular startup remain refused as at verificaPachet; HiSilicon and NAND don't change."""
 	if a is None:
 		a = amprenta(radacina)
 	cod, text, marcaj = verificaPachet(text_marcaj, radacina=radacina, a=a)
@@ -1671,7 +1874,7 @@ def verificaPachetLoc(text_marcaj, radacina=None, a=None):
 
 
 def _partitieGptVuplus(nume, radacina=None):
-	"""Nume GPT unic pe eMMC, citit fara managerul de pornire (puntea poate avea unul mai vechi)."""
+	"""Unique GPT name on eMMC, read without the boot manager (the bridge may have an older one)."""
 	baza = _cale(radacina, "sys/class/block")
 	try:
 		gasite = []
@@ -1690,7 +1893,7 @@ def _partitieGptVuplus(nume, radacina=None):
 
 
 def tintaVuplus(cmdline, reguli=None, radacina=None):
-	"""Plan propriu pentru locul pornit. Nu modifica pornirea si nu scrie locul Recovery kexec."""
+	"""Own plan for the booted location. Does not modify boot and does not write the Recovery kexec location."""
 	r = citesteReguli(radacina) if reguli is None else reguli
 	masina = (r or {}).get("machinebuild")
 	if masina not in MODELE_SCRIERE_VUPLUS or not broadcom(r) or nand(r):
@@ -1720,7 +1923,7 @@ def tintaVuplus(cmdline, reguli=None, radacina=None):
 			"subdosar": sub, "radacina": root, "nucleu": "/oldroot_remount/%s/zImage" % sub, "loc": loc, "kernel_pornit": kernel}
 	loc = ""
 	if sub:
-		# Lite are opt nuclee separate, iar sistemele sunt subdosare pe userdata. GPT confirma perechea.
+		# Lite has eight separate cores, and systems are subfolders on userdata. GPT confirms the pair.
 		if masina != "vuduo4klite":
 			raise ValueError(textVuplus())
 		m = re.fullmatch(r"linuxrootfs([1-8])", sub)
@@ -1741,8 +1944,8 @@ def tintaVuplus(cmdline, reguli=None, radacina=None):
 
 
 def scriereVuplusPermisa(text_marcaj, cmdline, radacina=None):
-	"""Admite numai imaginea proprie verificabila a aceluiasi model, pentru un plan cunoscut.
-	Sumele continutului, mediul, copia si simularea sunt obligatorii in apelanti, dupa extragere."""
+	"""Admits only the verifiable own image of the same model, for a known plan. Content
+	sums, environment, copy and simulation are mandatory in callers, after extraction."""
 	try:
 		r = citesteReguli(radacina) or {}
 		m = cheiValori(text_marcaj or "")
@@ -1760,7 +1963,7 @@ def scriereVuplusPermisa(text_marcaj, cmdline, radacina=None):
 
 
 def radacinaVuplusConfirmata(tinta, radacina=None):
-	"""Radacina montata chiar pe dispozitivul planului; un oaspete mutat de initramfs nu trece."""
+	"""Root mounted directly on the plan device; a guest moved by initramfs does not pass."""
 	import stat
 	try:
 		rad = os.stat(_cale(radacina, ""))
@@ -1775,7 +1978,7 @@ def radacinaVuplusConfirmata(tinta, radacina=None):
 
 
 def simulareVuplus(iesire, tinta):
-	"""Destinatii, mod si subdosar exact unice; succesul tiparit de program nu este o dovada."""
+	"""Destinations, mode and subfolder exactly unique; success printed by the program is not proof."""
 	randuri = [r.strip().lower() for r in (iesire or "").splitlines()]
 	if any(x in "\n".join(randuri) for x in ("error", "not found", "missing", "no such file", "aborting", "flashing currently not running image", "flashing without rootsubdir check")):
 		return False
@@ -1802,8 +2005,8 @@ def simulareVuplus(iesire, tinta):
 
 
 def textRefuz(cod, marcaj=None, a=None, nepotriviri=None, fisier=None):
-	"""Textul refuzului unui pachet; paragraful simplu se termina mereu cu „Nu s-a scris nimic pe receptor.”, iar
-	randurile tehnice (daca sunt) vin dupa un rand gol. `fisier`: un nume sau o lista de nume (la REFUZ_SUMA)."""
+	"""Package refusal text; simple paragraph always ends with "Nothing written to receiver.", and
+	technical lines (if any) follow an empty line. `fisier`: a name or a list of names (at REFUZ_SUMA)."""
 	nimic = _("Nu s-a instalat nimic pe receptor.")
 	if cod == REFUZ_ORM:
 		t = _("Instalează această imagine din Open Recovery Manager, pe un mediu de probă separat.")
@@ -1841,7 +2044,7 @@ def textRefuz(cod, marcaj=None, a=None, nepotriviri=None, fisier=None):
 
 
 def scurtRefuz(cod):
-	"""Cateva cuvinte pentru randul pachetului din lista (refuzurile incep toate cu „nu se poate instala”)"""
+	"""A few words for the package row in the list (refusals all start with "cannot install")"""
 	if cod == PACHET_BUN:
 		return _("pentru acest receptor, se verifică la OK")
 	if cod == REFUZ_FARA_MARCAJ:
@@ -1858,21 +2061,21 @@ def scurtRefuz(cod):
 
 
 def textVuplus():
-	"""Refuz comun cand modelul, marcajul sau locul Vu+ nu pot fi confirmate."""
+	"""Common refusal when the model, marking or Vu+ location cannot be confirmed."""
 	return _("Modelul sau locul de instalare nu a putut fi confirmat. Pornește imaginea din locul pe care vrei să îl "
 		"înlocuiești și verifică din nou. Pentru o copie completă veche, fă o copie nouă din Copia completă a imaginii.")
 
 
 def randSusRefuz(cod):
-	"""Randul de sus al ecranului de actualizare dupa un refuz: „Nu se scrie: ... Nu s-a scris nimic pe receptor.”"""
+	"""Top line of the update screen after a refusal: "Not writing: ... Nothing was written to the receiver.\""""
 	scurt = scurtRefuz(cod)
 	return "%s%s. %s" % (scurt[:1].upper(), scurt[1:], _("Nu s-a instalat nimic pe receptor."))
 
 
 def sumeSha256(dosar, oprit=None, progres=None):
-	"""{cheie_suma: hex} pentru kernel.bin si rootfs.tar.bz2 din `dosar` (citire in bucati de 1 MiB; pe un fir separat,
-	hashlib elibereaza GIL-ul). `oprit` e o functie: True = se renunta (intoarce None). `progres`: un dict in care se
-	scriu „total” (octetii de citit) si „gata” (cei cititi), ca ecranul sa arate procentul."""
+	"""{cheie_suma: hex} for kernel.bin and rootfs.tar.bz2 from `dosar` (read in chunks of 1 MiB; on a separate thread,
+	hashlib releases the GIL). `oprit` is a function: True = abort (returns None). `progres`: a dict where "total"
+	(bytes to read) and "done" (bytes read) are written, so the screen shows the percentage."""
 	rez = {}
 	if progres is not None:
 		total = 0
@@ -1899,7 +2102,7 @@ def sumeSha256(dosar, oprit=None, progres=None):
 
 
 def sumeGresite(marcaj, sume):
-	"""Numele fisierelor ale caror sume nu sunt cele din marcaj (lista goala = toate bune)"""
+	"""Names of files whose sums are not those in the marking (empty list = all good)"""
 	gresite = []
 	for cheie, nume in FISIERE_SUME:
 		if not sume or sume.get(cheie) != (marcaj or {}).get(cheie):
@@ -1908,8 +2111,8 @@ def sumeGresite(marcaj, sume):
 
 
 def semnFisiere(dosar):
-	"""(marime, mtime) pentru kernel.bin, rootfs.tar.bz2 si marcaj; None la un fisier lipsa. Se compara inainte de
-	scriere cu cel luat la verificarea sumelor."""
+	"""(size, mtime) for kernel.bin, rootfs.tar.bz2 and marking; None for a missing file. Compared before writing
+	with the one taken during sum verification."""
 	semn = []
 	for nume in ("kernel.bin", "rootfs.tar.bz2", NUME_MARCAJ):
 		try:
@@ -1921,8 +2124,8 @@ def semnFisiere(dosar):
 
 
 class LucrareFundal(object):
-	"""functie() pe un fir separat; la_sfarsit(rezultat, eroare) pe firul enigma2, cules de un eTimer la 100 ms.
-	Apelantul tine obiectul in viata pana la sfarsit (altfel eTimer-ul e cules)."""
+	"""function() on a separate thread; la_sfarsit(result, error) on the enigma2 thread, collected by a eTimer at 100 ms.
+	The caller keeps the object alive until the end (otherwise the eTimer is collected)."""
 
 	def __init__(self, functie, la_sfarsit, interval_ms=100):
 		from enigma import eTimer
@@ -1957,7 +2160,7 @@ class LucrareFundal(object):
 			la_sfarsit(self._rez.get("r"), self._rez.get("e"))
 
 	def opreste(self):
-		"""Rezultatul nu mai e dorit; firul se opreste la urmatoarea bucata citita."""
+		"""The result is no longer wanted; the thread stops at the next read chunk."""
 		self._oprit = True
 		self._la_sfarsit = None
 		self._ceas.stop()

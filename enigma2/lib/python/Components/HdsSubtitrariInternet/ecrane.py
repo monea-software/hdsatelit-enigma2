@@ -2,29 +2,29 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# ecrane.py: ecranele descarcarii subtitrarilor de pe internet pentru filmul care merge. Din 0.3.2 fac parte din imagine
-# (pachetul enigma2-hdsatelit, Components/HdsSubtitrariInternet), nu mai sunt plugin separat (ce se
-# poate pune direct in imagine nu sta in lista de pluginuri); inainte erau pluginul HdsSubtitleDownloader.
-# Fara descriptori de plugin:
-# - setarile, "Descărcare subtitrări", se deschid din meniul audio ("Audio & Sound Tracks"), langa celelalte intrari ale
-#   subtitrarilor (data/menu.xml, entryID hds_descarcare_subtitrari, mereu in imagine; Screens/HdsDescarcareSubtitrari.py
-#   numeste ecranul);
-# - cautarea, "Caută subtitrări pe internet", e un rand al ecranului tastei SUB (Screens/AudioSelection.py, numai pe
-#   pagina subtitrarilor si numai la un film din fisier), care cheama cautaPeInternet() de mai jos;
+# ecrane.py: screens for downloading subtitles from the internet for the currently playing movie. Since 0.3.2, they are part of the
+# image (enigma2-hdsatelit package, Components/HdsSubtitrariInternet), no longer a separate plugin (what can be
+# put directly into the image does not stay in the plugin list); previously they were the HdsSubtitleDownloader plugin.
+# Without plugin descriptors:
+# - settings, "Download subtitles", are opened from the audio menu ("Audio & Sound Tracks"), next to other subtitle
+#   entries (data/menu.xml, entryID hds_descarcare_subtitrari, always in the image; Screens/HdsDescarcareSubtitrari.py
+#   names the screen);
+# - search, "Search for subtitles on the internet", is a row on the SUB key screen (Screens/AudioSelection.py, only
+#   on the subtitle page and only for a movie from a file), which calls cautaPeInternet() below;
 # - in web: /download-subtitles (HdsWebControl/descarcare_subtitrari_web.py).
 #
-# Sursele: numai servicii cu API oficial si cu permisiune pentru aplicatii, fiecare un modul in surse/ care se poate
-# scoate repede: OpenSubtitles.com (cheia aplicatiei HD Satelit si contul fiecarui om), subs.ro si SubDL (cheia API a
-# fiecarui om). Subtitrarea se cauta la cererea omului, pentru fisierul lui, si se salveaza langa film; nu trece prin
-# serverele HD Satelit si nu se tine nicaieri altundeva. Citirea ei o face imaginea (Components/HdsSubtitrariFilm.py).
+# Sources: only services with official API and permission for applications, each a module in sources/ that can be removed
+# quickly: OpenSubtitles.com (HD Satelit application key and each user's account), subs.ro and SubDL (each user's API key).
+# The subtitle is searched at the user's request, for their file, and saved next to the movie; it does not pass through
+# HD Satelit servers and is not kept anywhere else. Reading it is done by the image (Components/HdsSubtitrariFilm.py).
 #
-# Ecranele (numai sagetile si OK):
-# - "Caută subtitrări pe internet" (randul din ecranul tastei SUB, numai la un film din fisier): randurile
-#   "Caută din nou", "Textul căutat" (OK = tastatura), "Limbile" (stanga/dreapta), "Conturi" (OK = setarile), apoi
-#   rezultatele pe doua linii; OK pe un rezultat il descarca, il pune langa film si il porneste;
-# - "Descărcare subtitrări" (meniul, vezi mai sus): conturile si cheile (OK = tastatura; valorile secrete nu se arata,
-#   se vede numai "scrisă"), "Verifică sursele", "Șterge contul OpenSubtitles", textele despre reguli.
-# Conturile stau criptate in conturi.py; cautarea si descarcarea in lucru.py (aceleasi si pentru pagina web).
+# Screens (only arrows and OK):
+# - "Search for subtitles on the internet" (row on the SUB key screen, only for a movie from a file): rows
+#   "Search again", "Searched text" (OK = keyboard), "Languages" (left/right), "Accounts" (OK = settings), then
+#   results on two lines; OK on a result downloads it, puts it next to the movie, and starts it;
+# - "Download subtitles" (menu, see above): accounts and keys (OK = keyboard; secret values are not shown, only
+#   "written" is seen), "Verify sources", "Delete OpenSubtitles account", texts about rules.
+# Accounts are kept encrypted in conturi.py; search and download in lucru.py (the same for the web page).
 
 import threading
 
@@ -42,7 +42,7 @@ from .conturi import Conturi
 from .surse import EroareSursa, module
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am: --keyword=N_): textele din tabele se traduc abia la afisare, cu _t()."""
+	"""Marker for xgettext (po/Makefile.am: --keyword=N_): texts in tables are translated only at display time, with _t()."""
 	return text
 
 
@@ -53,10 +53,10 @@ def _t(text):
 	return _(text)
 
 
-# ------------------------------------------------------------------ setarile (conturile si cheile)
+# ------------------------------------------------------------------ settings (accounts and keys)
 
 class _Camp(ConfigElement):
-	"""Un rand de setare care arata un text (valoarea nu se arata cand e secreta); OK il schimba (ecranul)."""
+	"""A setting row that shows a text (the value is not shown when it is secret); OK changes it (screen)."""
 
 	def __init__(self, cheie, secret, text):
 		ConfigElement.__init__(self)
@@ -76,7 +76,7 @@ class _Camp(ConfigElement):
 		return ("text", self._value)
 
 
-# (cheia din conturi, eticheta, secret)
+# (key from accounts, label, secret)
 CAMPURI = (
 	("os_utilizator", N_("OpenSubtitles: nume de utilizator"), False),
 	("os_parola", N_("OpenSubtitles: parola"), True),
@@ -84,8 +84,8 @@ CAMPURI = (
 	("subsro_cheie", N_("subs.ro: cheia API"), True),
 	("subdl_cheie", N_("SubDL: cheia API"), True),
 )
-# cheile care, scrise, se pot si sterge de pe televizor (alegerea „Șterge cheia”); parola contului pleaca cu „Șterge contul
-# OpenSubtitles”
+# keys that, once written, can also be deleted from the TV ("Delete key" option); the account password goes away with "Delete OpenSubtitles
+# account"
 CHEI_STERSE_DE_PE_TV = ("os_cheie_aplicatie", "subsro_cheie", "subdl_cheie")
 
 DESCRIERI = {
@@ -106,7 +106,7 @@ NOTA = N_("Subtitrările se caută la cererea ta, pentru fișierul tău, și se 
 
 
 class HdsDescarcareSetari(Screen, ConfigListScreen):
-	"""Conturile si cheile surselor; OK pe un rand deschide tastatura de pe ecran."""
+	"""Source accounts and keys; OK on a row opens the on-screen keyboard."""
 
 	skin = """
 	<screen name="HdsDescarcareSetari" position="center,center" size="1240,900" title="Descărcare subtitrări">
@@ -184,7 +184,7 @@ class HdsDescarcareSetari(Screen, ConfigListScreen):
 			self.session.openWithCallback(self._stergeConfirmat, MessageBox,
 				_t("Ștergi contul OpenSubtitles de pe receptor?"), MessageBox.TYPE_YESNO, default=False)
 		elif cheie in CHEI_STERSE_DE_PE_TV and self.conturi.stare().get(cheie):
-			# o cheie scrisa: scrie alta sau sterge-o (ca la cheile traducerii); in web la fel, cu „Șterge”
+			# a written key: write another or delete it (like for translation keys); same in web, with "Delete"
 			from Screens.ChoiceBox import ChoiceBox
 			self.session.openWithCallback(lambda alegere: self._alegereCheie(cheie, c[0], alegere), ChoiceBox,
 				title=c[0], list=[(_t("Scrie cheia nouă"), "scrie"), (_t("Șterge cheia"), "sterge")])
@@ -204,7 +204,7 @@ class HdsDescarcareSetari(Screen, ConfigListScreen):
 		if not da:
 			return
 		if cheie.startswith("os_"):
-			self._iesireOpenSubtitles()		# ca la scriere si ca in web (jetonul vechi nu mai foloseste)
+			self._iesireOpenSubtitles()		# like for writing and like in web (the old token no longer works)
 		if not self.conturi.schimba(**{cheie: None}):
 			self.session.open(MessageBox, _t("Datele nu s-au putut scrie pe receptor."), MessageBox.TYPE_ERROR, timeout=8)
 		self._faLista()
@@ -212,7 +212,7 @@ class HdsDescarcareSetari(Screen, ConfigListScreen):
 	def _scrieCheia(self, cheie, titlu, secret):
 		from Screens.VirtualKeyBoard import VirtualKeyBoard
 		text = self.conturi.citeste().get(cheie, "")
-		# hdsSecret: cu asistenta pornita, prima tasta din parola sau cheie cere oprirea ei (in orice limba)
+		# hdsSecret: with assistance enabled, the first key of the password or key requires disabling it (in any language)
 		self.session.openWithCallback(lambda valoare: self._scris(cheie, valoare), VirtualKeyBoard,
 			title=titlu, text=text, hdsSecret=bool(secret))
 
@@ -251,7 +251,7 @@ class HdsDescarcareSetari(Screen, ConfigListScreen):
 		self["description"].setText(_t("Se verifică sursele..."))
 
 		def lucreaza():
-			# citirea conturilor (fisier, HMAC) si cererile, toate pe fir
+			# reading accounts (file, HMAC) and requests, all on the thread
 			self._rezultatVerificare = "\n".join(LU.verificaSurse(self.conturi.citeste(), module()))
 		self._rezultatVerificare = None
 		self._verificare = threading.Thread(target=lucreaza)
@@ -270,9 +270,9 @@ class HdsDescarcareSetari(Screen, ConfigListScreen):
 		self["description"].setText(self._rezultatVerificare)
 
 
-# ------------------------------------------------------------------ cautarea si descarcarea
+# ------------------------------------------------------------------ search and download
 
-# alegerile de limbi (stanga / dreapta pe randul „Limbile”): preferintele receptorului, apoi cateva
+# language choices (left / right on the "Languages" row): receiver preferences, then a few others
 def _alegeriLimbi():
 	implicite = LB.implicite()
 	alegeri = [implicite]
@@ -283,7 +283,7 @@ def _alegeriLimbi():
 
 
 class HdsDescarcareCautare(Screen):
-	"""Cautarea pentru filmul care merge si rezultatele; OK pe un rezultat il descarca si il porneste."""
+	"""Search for the currently playing movie and results; OK on a result downloads and starts it."""
 
 	skin = """
 	<screen name="HdsDescarcareCautare" position="center,center" size="1240,900" title="Caută subtitrări pe internet">
@@ -343,7 +343,7 @@ class HdsDescarcareCautare(Screen):
 	def _reface(self):
 		s = self.lucrare.stare()
 		info = s.get("film") or {}
-		# fiecare rand pe doua linii: sus ce e, jos detaliile (la rezultate: sursa si semnele, ca sa se vada intotdeauna)
+		# each row on two lines: top is what it is, bottom is details (for results: source and flags, so they are always visible)
 		randuri = [
 			(_t("Caută din nou"), ""),
 			(_t("Textul căutat: %s") % (self.text or info.get("titlu") or ""), ""),
@@ -382,7 +382,7 @@ class HdsDescarcareCautare(Screen):
 			self.limbi = (self.limbi + directie) % len(self.alegeriLimbi)
 			self._reface()
 		else:
-			# o pagina (7 randuri) in sus sau in jos
+			# one page (7 rows) up or down
 			self["list"].setIndex(max(0, min(i + 7 * directie, self["list"].count() - 1)))
 
 	def ok(self):
@@ -412,11 +412,11 @@ class HdsDescarcareCautare(Screen):
 		self.session.open(HdsDescarcareSetari)
 
 
-# ------------------------------------------------------------------ pe un canal TV sau pe o inregistrare .ts (tv.py)
+# ------------------------------------------------------------------ on a TV channel or a .ts recording (tv.py)
 
 class RandTv(ConfigElement):
-	"""Un rand de reglaj (bara de potrivire si tasta SUB): textul din `text()`; stanga, dreapta si OK cheama functiile
-	date (None = tasta nu face nimic)."""
+	"""A adjustment row (matching bar and SUB key): text from `text()`; left, right, and OK call the given functions
+	(None = key does nothing)."""
 
 	def __init__(self, text, stanga=None, dreapta=None, ok=None):
 		ConfigElement.__init__(self)
@@ -442,15 +442,15 @@ class RandTv(ConfigElement):
 
 
 def _scurt(text):
-	"""Replica pe un rand (fara <i>, randurile unite cu " / "), intreaga: cand nu incape, deruleaza (lib/gui/elabel.h)."""
+	"""Subtitle line on one row (without <i>, rows joined with " / "), entire: when it does not fit, it scrolls (lib/gui/elabel.h)."""
 	return u" / ".join(r.replace(u"<i>", u"").replace(u"</i>", u"").strip() for r in (text or u"").split(u"\n") if r.strip())
 
 
 class HdsPotrivireSubtitrare(Screen, ConfigListScreen):
-	"""Bara "Potrivirea subtitrării", deasupra imaginii (sus; subtitrarea ramane la vedere): replica dinainte /
-	urmatoarea (stanga / dreapta: replica aleasa incepe acum), +/- 0,5 s, Reclamă (si tasta GALBEN), viteza, Acum
-	începe filmul, oprirea. Jos: replica urmatoare, ca omul sa stie pe care o asteapta. Aceeasi asezare ca setarile rapide
-	ale subtitrarii (QuickSubtitlesConfigMenu din skin), deci fara ecran nou in skin."""
+	""""Subtitle matching" bar, above the image (top; subtitle remains visible): previous / next line
+	(left / right: chosen line starts now), +/- 0.5s, Advertisement (and YELLOW key), speed, Movie starts
+	now, stop. Bottom: next line, so the user knows which one they are waiting for. Same layout as subtitle quick
+	settings (QuickSubtitlesConfigMenu from skin), so no new screen in the skin."""
 
 	skin = """
 	<screen name="HdsPotrivireSubtitrare" position="72,40" size="1000,520" title="Potrivirea subtitrării" flags="wfNoBorder" backgroundColor="#20101318">
@@ -493,7 +493,7 @@ class HdsPotrivireSubtitrare(Screen, ConfigListScreen):
 		self.onClose.append(self._ceas.stop)
 
 	def _porneste(self):
-		# o data pe secunda: pozitia se scrie in secunde, iar redesenarea barei costa (masurat in emulator)
+		# once per second: position is written in seconds, and redrawing the bar is costly (measured in emulator)
 		self._bate()
 		self._ceas.start(1000, False)
 
@@ -539,9 +539,9 @@ class HdsPotrivireSubtitrare(Screen, ConfigListScreen):
 
 
 class HdsDescarcareCautareTv(HdsDescarcareCautare):
-	"""Cautarea pe un canal TV sau pe o inregistrare: filmul din EPG (identificat in Wikidata; OK pe primul rand =
-	alegerea dintre mai multe filme sau titlul scris de mana), apoi subtitrarile deja pe receptor si cele gasite la surse.
-	OK pe o subtitrare o pune pe canal; ecranul se inchide si se deschide bara de potrivire. Aceeasi asezare ca
+	"""Search on a TV channel or a recording: movie from EPG (identified in Wikidata; OK on the first row = choice
+	between multiple movies or manually written title), then subtitles already on the receiver and those found at sources.
+	OK on a subtitle puts it on the channel; the screen closes and the matching bar opens. Same layout as
 	HdsDescarcareCautare."""
 
 	RAND_FILM, RAND_CAUTA, RAND_TEXT, RAND_LIMBI, RAND_CONTURI = range(5)
@@ -686,7 +686,7 @@ class HdsDescarcareCautareTv(HdsDescarcareCautare):
 			self._reface()
 
 	def _textScris(self, text):
-		# "Textul căutat" pe TV: titlul scris intra si in identificare (ID-ul se schimba cu filmul)
+		# "Searched text" on TV: the written title also enters identification (ID changes with the movie)
 		self._titluScris(text)
 
 
@@ -694,9 +694,9 @@ _CEAS_BARA = [None]
 
 
 def _baraPesteImagine(session):
-	"""Bara de potrivire peste imagine: ecranul tastei SUB (sub cautare sau sub randul "Potrivirea subtitrării…") se
-	inchide intai, altfel ar acoperi imaginea si subtitrarea; bara se deschide dupa inchidere (un ecran se deschide
-	numai peste unul care ruleaza)."""
+	"""Matching bar over the image: the SUB key screen (under search or under the "Subtitle matching..." row)
+	closes first, otherwise it would cover the image and subtitle; the bar opens after closing (a screen opens
+	only over one that is running)."""
 	d = session.current_dialog
 	if d is not None and d.__class__.__name__ in ("AudioSelection", "SubtitleSelection"):
 		d.close(0)
@@ -713,20 +713,20 @@ def _deschideBara(session, rezultat=None):
 
 
 def potrivire(session, **kwargs):
-	"""Randul "Potrivirea subtitrării…" din tasta SUB (ca un plugin: runPlugin)."""
+	""""Subtitle matching..." row from the SUB key (like a plugin: runPlugin)."""
 	_baraPesteImagine(session)
 
 
-# ------------------------------------------------------------------ intrarile
-# Setarile (HdsDescarcareSetari) se deschid din meniu (data/menu.xml, hds_descarcare_subtitrari). Cautarea porneste din
-# randul "Caută subtitrări pe internet" al ecranului tastei SUB (Screens/AudioSelection.py, numai pe pagina
-# subtitrarilor: la un film din fisier, pe un canal TV cu imagine si la o inregistrare .ts), in bara TV si in playerul
-# de filme. Din 0.3.2 fara descriptor de plugin: randul e pus direct de AudioSelection, in locul unde era descriptorul
-# WHERE_AUDIOMENU, cu acelasi text.
+# ------------------------------------------------------------------ Settings
+# entries (HdsDescarcareSetari) open from menu (data/menu.xml, hds_descarcare_subtitrari). Search starts from
+# "Search subtitles on internet" row of SUB key screen (Screens/AudioSelection.py, only on subtitle page:
+# on a movie from file, on a TV channel with image and on a .ts recording), in TV bar and movie player. From
+# 0.3.2 without plugin descriptor: row is put directly by AudioSelection, in the place where descriptor WHERE_AUDIOMENU
+# was, with the same text.
 
 def cautaPeInternet(session, **kwargs):
-	"""Deschide cautarea pentru filmul care merge (din fisier, sau de pe canal / din inregistrare: tv.py); altfel un
-	mesaj. kwargs: ce mai da bara (servicelist)."""
+	"""Opens search for the currently playing movie (from file, or from channel / recording: tv.py); otherwise a message.
+	kwargs: what else the bar provides (servicelist)."""
 	cale = LU.filmulDeAcum()
 	if cale:
 		session.open(HdsDescarcareCautare, cale)

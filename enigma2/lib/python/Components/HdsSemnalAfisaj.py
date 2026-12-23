@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Instrumentele finderului, fara acces la tuner sau schimbarea canalului."""
+"""Finder tools, without access to the tuner or channel changing."""
 import math
 import struct
 import threading
@@ -30,7 +30,7 @@ def pcm(frecventa, rata=22050):
 
 
 def partitura(stare):
-	"""Aceeasi regula ca bipPas din pagina web: calitate, nu nivelul fara lock."""
+	"""Same rule as bipPas from the web page: quality, not level without lock."""
 	if stare.get('faza') in (None, 'oprita', 'fara_tuner'):
 		return None
 	q = procent(stare.get('calitate_la_suta')) if stare.get('blocat') else 0
@@ -82,7 +82,7 @@ def deseneaza(c, stare, latime, inaltime, ac=False, led=False):
 
 
 class Bip:
-	"""Un singur fir audio ALSA, oprit la iesire; nu atinge navigarea Enigma2."""
+	"""A single ALSA audio thread, stopped on exit; does not touch Enigma2 navigation."""
 	def __init__(self, dispozitiv="default"):
 		self.dispozitiv = dispozitiv
 		self.parametri = None

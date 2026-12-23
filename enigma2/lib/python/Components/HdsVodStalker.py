@@ -1,24 +1,24 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Filmele si serialele unui portal Stalker (MAC) in 'Filme si seriale' si in aplicatia IPTV (VOD0112A, dupa asistenta AS346 din
-01.12.2026: pana atunci un portal dadea numai canalele, iar filmele lui nu se vedeau nicaieri).
+"""Movies and series from a Stalker portal (MAC) in 'Movies and series' and in IPTV app (VOD0112A, per AS346 support from
+01.12.2026: until then a portal gave only channels, and its movies were not seen anywhere).
 
-Doua forme de portal, recunoscute dupa comanda (cmd) titlurilor, o data pe portal:
-- emularea Stalker a panourilor Xtream (forma probata pe receptorul utilizatorului la AS346): filmele in type=vod, serialele in
-  type=series; cmd e base64 dintr-un JSON ({"type": "movie", "stream_id", "target_container"} la film, {"type": "series",
-  "series_id", "season_num"} la sezon). Un serial are id-ul "N:N"; sezoanele vin din get_ordered_list cu movie_id, fiecare cu
-  numerele episoadelor in "series". Redarea: create_link type=vod cu cmd (si series=N la episod).
-- portalul clasic (Ministra): totul in type=vod, cmd "/media/<id>.mpg". Un serial e un titlu cu numerele episoadelor in "series"
-  (create_link cu acelasi cmd si series=N) sau, la Ministra 5, un titlu cu is_series=1 ale carui sezoane, episoade si fisiere se cer
-  cu movie_id, season_id, episode_id (create_link cu cmd "/media/file_<id>.mpg"). create_link poate da si o lista (o reclama
-  inaintea filmului): se ia fluxul, nu reclama. Serialele au aceleasi categorii ca filmele.
+Two portal forms, recognized by title command (cmd), once per portal:
+- Stalker emulation of Xtream panels (form tested on user's receiver at AS346): movies in type=vod, series in type=series;
+  cmd is base64 of a JSON ({"type": "movie", "stream_id", "target_container"} for movie, {"type": "series", "series_id",
+  "season_num"} for season). A series has ID "N:N"; seasons come from get_ordered_list with movie_id, each with episode
+  numbers in "series". Playback: create_link type=vod with cmd (and series=N for episode).
+- classic portal (Ministra): everything in type=vod, cmd "/media/<id>.mpg". A series is a title with episode numbers in "series"
+  (create_link with same cmd and series=N) or, at Ministra 5, a title with is_series=1 whose seasons, episodes, and files are requested
+  with movie_id, season_id, episode_id (create_link with cmd "/media/file_<id>.mpg"). create_link can also give a list (an
+  ad before the movie): stream is taken, not the ad. Series have same categories as movies.
 
-Sursa din 'Filme si seriale' are alt id decat portalul (idStalker): HdsIptvAdrese.antete ia ALTE_SURSE inaintea canalelor vii, iar
-canalele portalului raman neatinse. Vorbeste cu portalul prin aceeasi stare ca ele (jetonul, C._starePortal), deci nu cere alt
-jeton. Cheile de redare: v<id>.<ext> film, e<serial>s<sezon>e<n> episod (la Ministra 5: e<titlu>s<id sezon>e<id episod>; la un
-serial clasic fara sezoane: s0). Comanda se tine numai in memorie; dupa o repornire (Continua, Favorite) se reface din cheie (AS346:
-fara stream_source merge, numai cu id nu). Nicio adresa, niciun MAC nu se scrie pe disc sau in jurnal."""
+The source in 'Movies and series' has a different ID than the portal (idStalker): HdsIptvAdrese.headers take ALTE_SURSE before live channels,
+and portal channels remain untouched. It talks to the portal using the same state as them (the token, C._portalState), so it does not request
+another token. Playback keys: v<id>.<ext> movie, e<series>s<season>e<n> episode (for Ministra 5: e<title>s<season id>e<episode id>; for
+a classic series without seasons: s0). The command is kept only in memory; after a reboot (Continue, Favorites) it is rebuilt from the key
+(AS346: without stream_source it works, only with ID it does not). No address, no MAC is written to disk or log."""
 import base64
 import json
 import re
@@ -37,12 +37,12 @@ from Components import HdsVod as V
 
 FILME, SERIALE = V.FILME, V.SERIALE
 XTREAM, CLASIC = "xtream", "clasic"
-PAGINI_RAND = 25          # 14 titluri pe pagina la portalurile probate
+PAGINI_RAND = 25          # 14 titles per page on tested portals
 PAGINI_RECENTE = 5
 PAGINI_CAUTARE = 8
 PAGINI_SEZOANE = 10
 TERMEN_RAND_S = 40
-LINK_S = 30               # acelasi link de la create_link a slujit trei cereri Range (AS346)
+LINK_S = 30               # The same link from create_link served three Range requests (AS346)
 MAX_COMENZI = 8000
 MAX_INFO = 1500
 _ID = re.compile(r"^[0-9]{1,12}(x[0-9]{1,12})?$")
@@ -54,11 +54,11 @@ _CAMPURI = ("name", "description", "genres_str", "director", "actors", "rating_i
 	"age", "time", "country", "series", "is_series", "has_files")
 
 _lacat = threading.Lock()
-_comenzi = OrderedDict()  # cheia de redare -> (cmd, series), numai in memorie
-_info = OrderedDict()     # (sid, tip, id) -> campurile titlului din lista
-_linkuri = {}             # cheia de redare -> (ora, adresa), numai in memorie
-_fel = {}                 # sid -> XTREAM sau CLASIC (forma portalului)
-_rezerva = {}             # sid -> ora (monoton) la care forma n-a putut fi aflata: CLASIC pana la REZERVA_S, fara cereri noi
+_comenzi = OrderedDict()  # Playback key -> (cmd, series), memory only
+_info = OrderedDict()     # (sid, type, id) -> title fields from the list
+_linkuri = {}             # Playback key -> (time, address), memory only
+_fel = {}                 # sid -> XTREAM or CLASSIC (portal format)
+_rezerva = {}             # sid -> time (monotonic) at which the format could not be found: CLASSIC until REZERVA_S, without new requests
 REZERVA_S = 300
 
 
@@ -79,7 +79,7 @@ def _json64(cmd):
 
 
 def felComanda(cmd):
-	"""Forma portalului dupa comanda unui titlu: XTREAM (base64 JSON cu type), CLASIC (/media/... sau o adresa), None (nu se stie)."""
+	"""Portal format after requesting a title: XTREAM (base64 JSON with type), CLASSIC (/media/... or an address), None (unknown)."""
 	if not isinstance(cmd, str) or not cmd.strip():
 		return None
 	if "/media/" in cmd or "://" in cmd:
@@ -88,7 +88,7 @@ def felComanda(cmd):
 
 
 def _ext(cmd):
-	"""Extensia fisierului din comanda unui film: target_container (emularea Xtream); la portalul clasic mpg."""
+	"""File extension from movie request: target_container (Xtream emulation); mpg for classic portal."""
 	d = _json64(cmd or "")
 	if not d:
 		return "mpg"
@@ -113,7 +113,7 @@ def _ora(v):
 
 
 def _numere(v):
-	"""Numerele episoadelor din campul "series" (lista de numere sau de texte), in ordine, fara dubluri."""
+	"""Episode numbers from the "series" field (list of numbers or text), in order, no duplicates."""
 	rez = []
 	for n in v if isinstance(v, list) else ():
 		n = V._numar(n)
@@ -127,7 +127,7 @@ def _esteSerial(f):
 
 
 def _legatura(js):
-	"""Adresa fluxului din raspunsul create_link: un dict cu cmd sau o lista in care reclama vine inaintea filmului."""
+	"""Stream address from create_link response: a dict with cmd or a list where the ad precedes the movie."""
 	if isinstance(js, list):
 		js = next((x for x in reversed(js) if isinstance(x, dict) and x.get("cmd") and x.get("media_type") not in _RECLAME), None)
 	return C._adresaDinComanda(js.get("cmd") if isinstance(js, dict) else None)
@@ -149,10 +149,10 @@ class SursaStalker(V.Sursa):
 	def idBun(self, x):
 		return bool(_ID.match(str(x or "")))
 
-	# ---------------------------------------------------------------- cererile la portal
+	# ---------------------------------------------------------------- portal requests
 
 	def _api(self, par):
-		"""O cerere la portal cu jetonul tinut (al canalelor); un jeton refuzat se cere din nou o singura data."""
+		"""One request to the portal with the held token (of the channels); a rejected token is requested again only once."""
 		stare = C._starePortal(self.s)
 		for incercare in (1, 2):
 			with stare["lacat"]:
@@ -172,14 +172,14 @@ class SursaStalker(V.Sursa):
 		return ses[0] if ses else (self.s.get("baza") or "")
 
 	def felPortal(self):
-		"""XTREAM sau CLASIC; o singura cerere (primul film al listei), tinut minte cat ruleaza interfata."""
+		"""XTREAM or CLASSIC; single request (first movie in list), cached while the interface is running."""
 		with _lacat:
 			fel = _fel.get(self.id)
 			rezerva = _rezerva.get(self.id)
 		if fel:
 			return fel
 		if rezerva is not None and time.monotonic() - rezerva < REZERVA_S:
-			return CLASIC              # aflat de curand ca nu se stie: fara doua cereri la fiecare titlu
+			return CLASIC              # Recently discovered as unknown: no two requests per title
 		r = self._api({"type": "vod", "action": "get_ordered_list", "category": "*", "genre": "*", "sortby": "added", "p": 1,
 			"fav": "0", "hd": "0"})
 		data = r.get("data") if isinstance(r, dict) else None
@@ -188,7 +188,7 @@ class SursaStalker(V.Sursa):
 			if fel:
 				break
 		if not fel:
-			# fara filme cu comenzi cunoscute (un portal emulat numai cu seriale): type=series are categorii numai la emulare
+			# No movies with known commands (portal emulated with series only): type=series has categories only in emulation
 			try:
 				js = self._api({"type": "series", "action": "get_categories"})
 			except C.EroareIptv:
@@ -196,7 +196,7 @@ class SursaStalker(V.Sursa):
 			if not any(isinstance(c, dict) and V._numar(c.get("id")) for c in (js if isinstance(js, list) else ())):
 				with _lacat:
 					_rezerva[self.id] = time.monotonic()
-				return CLASIC          # clasic acum, tinut minte numai REZERVA_S: apoi se uita din nou
+				return CLASIC          # classic now, only REZERVA_S remembered: then it looks again
 			fel = XTREAM
 		with _lacat:
 			_fel[self.id] = fel
@@ -209,7 +209,7 @@ class SursaStalker(V.Sursa):
 				_fel.setdefault(self.id, fel)
 
 	def _tip(self, tip):
-		"""Felul cererii pentru filme sau seriale: la portalul clasic serialele stau tot in vod."""
+		"""Request type for movies or series: on classic portals, series are also in vod."""
 		return "series" if tip == SERIALE and self.felPortal() == XTREAM else "vod"
 
 	def _pagini(self, tip, pagini, termen=600, **extra):
@@ -237,10 +237,10 @@ class SursaStalker(V.Sursa):
 			v = v[0] if v else ""
 		v = str(v or "").strip()
 		if v.startswith("/") and not v.startswith("//"):
-			v = urljoin(self._baza().rstrip("/") + "/", v)     # o cale de la radacina gazdei portalului
+			v = urljoin(self._baza().rstrip("/") + "/", v)     # A path from the portal host root
 		return V._poza(v)
 
-	# ---------------------------------------------------------------- titlurile
+	# ---------------------------------------------------------------- titles
 
 	def _titlu(self, tip, f):
 		if not isinstance(f, dict):
@@ -316,8 +316,8 @@ class SursaStalker(V.Sursa):
 			"varsta": V._text(f.get("age"), 10), "durata": V._durata(int(V._numar(f.get("time")) or 0) * 60), "video": "", "audio": ""}
 
 	def _dinDisc(self, tip, titlu_id):
-		"""Titlul care nu e in memorie (Adaugate recent din fisier, Continua, Favorite dupa o repornire): numele de pe disc, apoi o
-		cautare pe server dupa nume, ca sa vina celelalte campuri. -> (cheia filmului sau "", numele)"""
+		"""Title not in memory (Recently added from file, Continue, Favorites after reboot): name from disk, then
+		a server search by name to retrieve other fields. -> (movie key or "", name)"""
 		cheie, nume = "", ""
 		for t in V.recenteDinDisc(self.id, tip)[1]:
 			if str(t.get("id")) == titlu_id:
@@ -331,9 +331,9 @@ class SursaStalker(V.Sursa):
 					if tip == FILME and not cheie and k.startswith("%s/v%s." % (self.id, titlu_id)):
 						cheie, nume = k.split("/", 1)[1], x.get("nume") or nume
 					elif tip == SERIALE and not nume and k == "%s/s%s" % (self.id, titlu_id):
-						nume = x.get("nume") or ""                  # serialul din Favorite
+						nume = x.get("nume") or ""                  # Series from Favorites
 					elif tip == SERIALE and not nume and k.startswith(self.id + "/") and str(x.get("serial") or "") == titlu_id:
-						nume = x.get("serial_nume") or ""           # un episod din Continua
+						nume = x.get("serial_nume") or ""           # An episode from Continue
 		except Exception:
 			pass
 		if nume:
@@ -401,8 +401,8 @@ class SursaStalker(V.Sursa):
 		return sezoane, prima
 
 	def _sezoaneClasic(self, titlu_id, f):
-		"""Serialul unui portal clasic: numerele episoadelor din titlu (un singur sezon, cheia cu s0) sau, la Ministra 5, sezoanele si
-		episoadele cerute cu movie_id si season_id (redarea cere fisierul episodului abia la pornire)."""
+		"""Classic portal series: episode numbers from title (single season, s0 key) or, for Ministra 5, seasons and episodes
+		requested via movie_id and season_id (playback requests the episode file only upon start)."""
 		poza = self._poza(f.get("screenshot_uri"))
 		numere = _numere(f.get("series"))
 		if numere and V._numar(titlu_id):
@@ -429,10 +429,10 @@ class SursaStalker(V.Sursa):
 				sezoane.append({"numar": nr, "episoade": lista})
 		return sezoane, None
 
-	# ---------------------------------------------------------------- redarea
+	# ---------------------------------------------------------------- playback
 
 	def _comanda(self, cheie):
-		"""(cmd, series) pentru create_link: din memorie sau refacute din cheie (dupa o repornire)."""
+		"""(cmd, series) for create_link: from memory or reconstructed from key (after reboot)."""
 		with _lacat:
 			v = _comenzi.get(cheie)
 		if v and v[0]:
@@ -451,7 +451,7 @@ class SursaStalker(V.Sursa):
 				"season_num": int(m.group(2))}).encode()).decode(), m.group(3)
 		if m.group(2) == "0":
 			return "/media/%s.mpg" % m.group(1), m.group(3)
-		# Ministra 5: fisierul episodului (movie_id, season_id, episode_id)
+		# Ministra 5: episode file (movie_id, season_id, episode_id)
 		for x in self._pagini(SERIALE, 1, 30, movie_id=m.group(1), season_id=m.group(2), episode_id=m.group(3)):
 			cmd = x.get("cmd") if isinstance(x, dict) else None
 			if isinstance(cmd, str) and cmd and len(cmd) <= I.MAX_ADRESA:
@@ -467,11 +467,11 @@ class SursaStalker(V.Sursa):
 		A.porneste()
 		cale = "http://127.0.0.1:%d/media/%s/%s" % (I.PORT, self.id, cheie)
 		sid, tsid, onid, ns = I.numereCanal(self.id, cheie)
-		# acelasi player ca filmele contului Xtream si ale serverelor de acasa (servicemp3, cu salturi si Range): probat la AS346
+		# Same player as Xtream account movies and home servers (servicemp3, with skips and Range): tested on AS346
 		return "4097:0:1:%X:%X:%X:%X:0:0:0:%s:" % (sid, tsid, onid, ns, cale.replace(":", "%3a"))
 
 	def adresaFlux(self, cheie):
-		"""Releul (HdsIptvAdrese /media/), pe firul lui: adresa de la create_link; nu se scrie nicaieri."""
+		"""Relay (HdsIptvAdrese /media/), on its own thread: address from create_link; not written anywhere."""
 		acum = time.monotonic()
 		with _lacat:
 			v = _linkuri.get(cheie)
@@ -481,7 +481,7 @@ class SursaStalker(V.Sursa):
 		if not c:
 			return None
 		if felComanda(c[0]) == CLASIC and "/media/" not in c[0]:
-			adr = C._adresaDinComanda(c[0])           # o adresa a furnizorului data direct in lista (rtsp_url)
+			adr = C._adresaDinComanda(c[0])           # A provider address given directly in the list (rtsp_url)
 		else:
 			adr = _legatura(self._api({"type": "vod", "action": "create_link", "cmd": c[0], "series": c[1], "forced_storage": "0",
 				"disable_ad": "0", "download": "0"}))
@@ -496,5 +496,5 @@ class SursaStalker(V.Sursa):
 		return C._antetePortal(self.s, self._baza())
 
 
-# in "Filme si seriale" de la incarcare, si cand modulul acesta e importat inaintea lui HdsVod
+# In "Movies and series" at load, and when this module is imported before HdsVod
 V._CLASE["stalker"] = SursaStalker

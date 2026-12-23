@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# HdsPlacaVuplus.py: ocolisurile de hardware ale placii Vu+ Duo 4K Lite (BCM7252S, aceeasi placa cu GigaBlue UHD Quad
-# 4K Pro, driverele platform-util), luate ca idee din imaginea producatorului si scrise aici:
-# - lista modurilor video din driver (videomode_choices) e gresita: folosim lista fixa a placii (MODURI_DUO4KLITE);
-# - un mod video nou nu se aplica la prima scriere: dupa o secunda se scrie un mod diferit, iar dupa inca una modul
-#   ales (Components/VideoOutput.py, VideoOutput.writeMode).
-# Placa se recunoaste dupa /proc/stb/info/vumodel, scris la pornire de vuplus-ddbootup: „vuduo4klite” (stratul
-# OE-Alliance) sau „duo4klite” (imaginea producatorului). Fara aparat de proba: de confirmat de un tester.
+# HdsPlacaVuplus.py: hardware workarounds for the Vu+ Duo 4K Lite board (BCM7252S, same board as GigaBlue UHD Quad 4K
+# Pro, platform-util drivers), taken as an idea from the manufacturer's image and written here:
+# - the list of video modes from the driver (videomode_choices) is wrong: we use the board's fixed list (MODURI_DUO4KLITE);
+# - a new video mode is not applied on the first write: after one second a different mode is written, and after another,
+#   the chosen mode (Components/VideoOutput.py, VideoOutput.writeMode).
+# The board is recognized by /proc/stb/info/vumodel, written at startup by vuplus-ddbootup: "vuduo4klite"
+# (OE-Alliance layer) or "duo4klite" (manufacturer's image). Without a test device: to be confirmed by a tester.
 import os
 
 NUME_DUO4KLITE = ("vuduo4klite", "duo4klite")
@@ -25,7 +25,7 @@ def _citeste(cale):
 
 
 def caleInfo(radacinaVideo):
-	"""dosarul /proc/stb/info langa /proc/stb/video (radacinaVideo se termina cu /proc/stb/video/; probele dau alt dosar)"""
+	"""the /proc/stb/info folder next to /proc/stb/video (radacinaVideo ends with /proc/stb/video/; tests yield a different folder)"""
 	return os.path.join(os.path.dirname(os.path.normpath(radacinaVideo)), "info")
 
 
@@ -34,5 +34,5 @@ def esteDuo4kLite(dosarInfo="/proc/stb/info"):
 
 
 def modIntermediar(mod):
-	"""un mod SD diferit de cel ales, scris inainte de el ca driverul sa vada o schimbare"""
+	"""an SD mode different from the chosen one, written before it so the driver sees a change"""
 	return "480p" if (mod or "").startswith("576") else "576p"

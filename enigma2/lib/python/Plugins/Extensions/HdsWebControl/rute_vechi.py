@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Compatibilitatea adreselor distribuite inainte de redenumirea rutelor web.
+"""Compatibility of addresses distributed before renaming web routes.
 
-Inventarul complet este documentat si in doc/web-paths-english.tsv.
-Paginile primesc 301; API-urile folosesc resursa existenta, inclusiv la POST.
+The complete inventory is also documented in doc/web-paths-english.tsv.
+Pages receive 301; APIs use the existing resource, including for POST.
 """
 
 RUTE = (
@@ -767,7 +767,7 @@ _TV = {b"canale.m3u": b"channels.m3u", b"ghid.xml": b"guide.xml", b"sigla": b"lo
 
 
 def caleApi(cale):
-	"""Aceeasi cale interna si aceleasi limite, fara raspuns HTTP de redirectare."""
+	"""Same internal path and same limits, without HTTP redirect response."""
 	drum, semn, interogare = cale.partition(b"?")
 	final = b"/" if drum.endswith(b"/") else b""
 	cheie = drum[:-1] if final else drum
@@ -779,14 +779,14 @@ def caleApi(cale):
 
 def _calePagina(cale, radacinaVeche, radacinaNoua):
 	drum, semn, interogare = cale.partition(b"?")
-	# Cheia aparatului si numele siglei raman exact cum au venit in adresa.
+	# Device key and logo name remain exactly as they came in the address.
 	if drum.startswith(b"/tv-extern/"):
 		parti = drum.split(b"/")
 		if len(parti) >= 4:
 			parti[1] = b"tv-external"
 			parti[3] = _TV.get(parti[3], parti[3])
 			return b"/".join(parti) + semn + interogare
-	# Cel mult doua segmente fixe, indiferent de cate rute sunt in inventar.
+	# At most two fixed segments, regardless of how many routes are in the inventory.
 	parti = drum.split(b"/", 3)
 	veche = b"/".join(parti[:3])
 	noua = _PAGINI.get(veche)
@@ -799,11 +799,11 @@ def _calePagina(cale, radacinaVeche, radacinaNoua):
 
 
 def instaleaza(radacina, resource):
-	"""Se cheama dupa legarea rutelor noi; resursele lor nu sunt inlocuite.
+	"""Called after binding new routes; their resources are not replaced.
 
-	Un nume vechi de API se leaga numai la ruta noua care exista pe acest receptor: o ruta noua lipsa (de pilda dupa
-	un import pazit care a cazut) ramane lipsa si sub numele vechi, cu acelasi 404, si nu opreste interfata web.
-	Un nume deja folosit in arbore nu se schimba."""
+	An old API name binds only to the new route that exists on this receiver: a missing new route (e.g., after a guarded
+	import that failed) remains missing under the old name, with the same 404, and does not stop the web interface. A
+	name already used in the tree does not change."""
 	class PaginaVeche(resource.Resource):
 		isLeaf = True
 

@@ -1,17 +1,17 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# HDS-MARCA: skin HDSatelit, Monea Software pentru HD Satelit, 2026
-# Functii comune pentru convertoarele skinului HDSatelit (hdsatelit.com).
-# Nu e convertor: nu se pune in <convert type="...">.
+# HDS-BRAND: skin HDSatelit, Monea Software for HD Satelit, 2026
+# Common functions for skin converters HDSatelit (hdsatelit.com). Not
+# a converter: do not put in <convert type="...">.
 #
-# Reguli pentru tot fisierul (receptoarele au putine resurse si o exceptie
-# scapata aici inseamna ecran de eroare):
-# - nicio functie publica nu arunca exceptie; totul intoarce u"" / None / [] / {}
-# - fara retea si fara ceasuri proprii; citirile periodice folosesc lucratorul
-#   comun al imaginii, dupa pornirea interfetei
-# - memoria nu creste: fiecare memo are marime fixa
-# - se compileaza pe Python 2.7 si 3.x (fara f-string, fara adnotari)
+# Rules for the whole file (receivers have few resources and an exception
+# missed here means an error screen):
+# - no public function throws an exception; everything returns u"" / None / [] / {}.
+# - no network and no own clocks; periodic reads use the image's
+#   common worker, after interface startup.
+# - memory does not grow: each memo has a fixed size.
+# - compiles on Python 2.7 and 3.x (no f-string, no annotations).
 from __future__ import absolute_import
 
 import os
@@ -43,7 +43,7 @@ except NameError:
 	_unicode = str
 	PY2 = False
 
-# ceasul se poate inlocui in teste
+# clock can be replaced in tests.
 _now = _time_now
 
 SEP = u" · "
@@ -51,10 +51,10 @@ DEG = u"°"
 RECEPTIE_JSON = "/tmp/hdsatelit/receptie.json"
 
 
-# ---------------------------------------------------------------- texte
+# ---------------------------------------------------------------- texts
 
 def u(s):
-	"""Orice valoare -> text unicode, fara exceptie."""
+	"""Any value -> unicode text, without exception."""
 	if s is None:
 		return u""
 	if isinstance(s, _unicode):
@@ -79,7 +79,7 @@ def u(s):
 
 
 def out(s):
-	"""Text pentru enigma2: str cu octeti UTF-8 pe Python 2, str pe Python 3."""
+	"""Text for enigma2: str with UTF-8 bytes on Python 2, str on Python 3."""
 	try:
 		if PY2:
 			if isinstance(s, _unicode):
@@ -100,7 +100,7 @@ _logged = set()
 
 
 def log_once(where, err):
-	"""Un singur mesaj pe fel de eroare, nu la fiecare eveniment."""
+	"""A single message per error type, not at every event."""
 	try:
 		key = (where, err.__class__.__name__)
 		if key in _logged or len(_logged) > 64:
@@ -111,17 +111,17 @@ def log_once(where, err):
 		pass
 
 
-# ---------------------------------------------------------------- limba
+# ---------------------------------------------------------------- language
 
-# code: codul modulului de limba ("ro", "pt_br", "zh_hk"...); t: tabelul limbii active (doar ea e in
-# memorie, engleza e in _EN); gen creste la fiecare schimbare de limba
+# code: language module code ("ro", "pt_br", "zh_hk"...); t: active language table (only it is in
+# memory, English is in _EN); gen increases at every language change.
 _lang = {"raw": object(), "code": "en", "t": {}, "gen": 0}
 
 
 def refresh_lang():
-	"""Citeste config.osd.language; ieftin, se cheama doar la evStart si la constructie.
-	Modulul limbii se incarca doar cand limba se schimba."""
-	# Limba activata este deja hotarata; configuratia salvata e necesara numai pana la prima activare.
+	"""Reads config.osd.language; cheap, called only at evStart and construction. The
+	language module is loaded only when the language changes."""
+	# The activated language is already decided; saved configuration is necessary only until the first activation.
 	raw = None
 	try:
 		lg = sys.modules.get("Components.Language")
@@ -166,16 +166,16 @@ def tr(key):
 		if v is None:
 			return u(key)
 	if key[:1] == "_":
-		return v  # separatoarele pot fi goale
+		return v  # separators can be empty
 	return v or _EN.get(key) or u(key)
 
 
-# Limbile de la dreapta la stanga. enigma2 (lib/gdi/font.cpp) da textul prin fribidi cu directia luata din
-# prima litera „tare": un rand care incepe cu araba devine paragraf de la dreapta la stanga, iar bucatile
-# latine si numerele din el isi schimba ordinea („474 MHz · DVB-T2 · ارضي" iesea „MHz · DVB-T2 474 · ارضي")
-# si randul se lipeste la dreapta in coloanele facute pentru stanga. Un semn LRM (U+200E, fara latime,
-# prezent in fonts/HdsScripturi.ttf) pus in fata tine paragraful de la stanga la dreapta; cuvintele arabe
-# raman scrise corect de la dreapta la stanga in interiorul lui.
+# Right-to-left languages. enigma2 (lib/gdi/font.cpp) gives text via fribidi with direction taken from
+# the first "strong" letter: a line starting with Arabic becomes a right-to-left paragraph, and the
+# Latin pieces and numbers in it change order ("474 MHz · DVB-T2 · ارضي" came out "MHz · DVB-T2 474 ·
+# ارضي") and the line sticks to the right in columns made for the left. An LRM mark (U+200E,
+# zero-width, present in fonts/HdsScripturi.ttf) placed in front keeps the paragraph left-to-right;
+# Arabic words remain written correctly right-to-left inside it.
 RTL_LANGS = ("ar", "fa", "he")
 _LRM = u"‎"
 
@@ -189,10 +189,10 @@ def _are_rtl(s):
 
 
 def ltr(s):
-	"""Textul pentru afisare, cand limba e RTL si textul are litere RTL: LRM in fata (paragraf de la stanga
-	la dreapta) si LRM inaintea cifrelor si literelor latine care vin dupa un cuvant RTL. Fara al doilea,
-	fribidi lipeste numarul de cuvantul arab dinaintea lui („ارضي · 474 MHz" iesea „474 · ارضي MHz").
-	Intre doua cuvinte RTL nu se pune nimic, ca ordinea lor sa ramana de la dreapta la stanga."""
+	"""Text for display, when language is RTL and text has RTL letters: LRM in front (left-to-right
+	paragraph) and LRM before numbers and Latin letters that come after an RTL word. Without the second,
+	fribidi sticks the number to the Arabic word before it ("ارضي · 474 MHz" came out "474 · ارضي
+	MHz"). Nothing is placed between two RTL words, so that their order remains right-to-left."""
 	try:
 		if not s or _lang["code"] not in RTL_LANGS or not _are_rtl(s):
 			return s
@@ -213,7 +213,7 @@ def ltr(s):
 		return s
 
 
-# greaca se scrie cu majuscule fara accent
+# Greek is written in uppercase without accents.
 _EL_FARA_ACCENT = {0x386: 0x391, 0x388: 0x395, 0x389: 0x397, 0x38A: 0x399, 0x38C: 0x39F, 0x38E: 0x3A5, 0x38F: 0x3A9,
 	0x390: 0x3AA, 0x3B0: 0x3AB}
 
@@ -260,7 +260,7 @@ def fmt_dec(x, digits=1):
 
 
 def fmt_mhz(mhz, group=False):
-	"""MHz ca intreg daca e intreg, altfel cu o zecimala."""
+	"""MHz as integer if it is an integer, otherwise with one decimal."""
 	try:
 		whole = int(mhz)
 		frac = mhz - whole
@@ -276,8 +276,8 @@ def fmt_mhz(mhz, group=False):
 
 
 def orbital(pos):
-	"""192 -> „19,2°E”; literele si separatorul limbii barei („5,0°V” in romana, „5.0°W” in engleza), aceleasi ca pe
-	ecrane si in web (Components/HdsGrade.py); fara modul, forma de dinainte."""
+	"""192 -> "19,2°E"; bar language letters and separator ("5,0°V" in Romanian, "5.0°W" in English), same as on screens
+	and on the web (Components/HdsGrade.py); without module, the previous form."""
 	try:
 		pos = int(pos)
 	except Exception:
@@ -287,7 +287,7 @@ def orbital(pos):
 	try:
 		try:
 			from Components.HdsGrade import pozitieOrbitala
-		except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+		except ImportError:  # on PC, in tests, Components is actually the module folder.
 			from HdsGrade import pozitieOrbitala
 		text = pozitieOrbitala(pos, lang_code())
 		if text:
@@ -324,7 +324,7 @@ ASPECT_43 = (1, 2, 5, 6, 9, 0xA, 0xD, 0xE)
 
 
 def ival(d, key, default=-1):
-	"""Valoare intreaga dintr-un dictionar, sau default."""
+	"""Integer value from a dictionary, or default."""
 	try:
 		v = d.get(key, default)
 		if v is None:
@@ -335,7 +335,7 @@ def ival(d, key, default=-1):
 
 
 def to_mhz(value):
-	"""Frecventa in MHz din Hz, kHz sau MHz (imaginile difera: terestru in Hz, restul in kHz)."""
+	"""Frequency in MHz from Hz, kHz or MHz (images differ: terrestrial in Hz, the rest in kHz)."""
 	try:
 		v = float(value)
 	except Exception:
@@ -367,7 +367,7 @@ def terrestrial_channel(mhz):
 
 # ---------------------------------------------------------------- CAID
 
-# (inceput, sfarsit, nume). Registrul DVB castiga unde imaginile nu sunt de acord.
+# (start, end, name). DVB registry wins where images do not agree.
 CAID_TABLE = (
 	(0x0100, 0x01FF, u"Seca Mediaguard"),
 	(0x0200, 0x02FF, u"CCETT"),
@@ -456,13 +456,13 @@ CAID_TABLE = (
 	(0x7BE0, 0x7BE1, u"DRE-Crypt"),
 	(0xAA00, 0xAA01, u"BestCAS"),
 )
-# cel mai ingust interval primul
+# narrowest interval first.
 _CAID_SORTED = tuple(sorted(CAID_TABLE, key=lambda e: (e[1] - e[0], e[0])))
 _caid_memo = {}
 
 
 def caid_name(caid):
-	"""Numele sistemului, sau None daca nu e in tabel."""
+	"""System name, or None if not in the table."""
 	try:
 		caid = int(caid)
 	except Exception:
@@ -498,7 +498,7 @@ def clean_caids(raw):
 
 
 def group_caids(caids):
-	"""[(nume, [caid, ...]), ...] in ordinea CAID-urilor."""
+	"""[(name, [caid, ...]), ...] in CAID order."""
 	groups = []
 	index = {}
 	for c in caids:
@@ -514,8 +514,8 @@ def group_caids(caids):
 
 _sat_names = {}
 _sat_xml = {"loaded": False, "names": {}, "semn": None, "path": None}
-# intai /etc/enigma2 (lista pusa de om are intaietate), apoi /etc/tuxbox: fisierul ales de nucleu (lib/dvb/db.cpp,
-# aceeasi alegere in HdsEditorCanaleDate.alege_sateliti); /usr/share/tuxbox numai cand niciunul nu e bun (numai nume)
+# first /etc/enigma2 (list put by human has priority), then /etc/tuxbox: file chosen by the kernel (lib/dvb/db.cpp,
+# same choice in HdsEditorCanaleDate.alege_sateliti); /usr/share/tuxbox only when none is good (only names).
 SAT_XML_PATHS = ("/etc/enigma2/satellites.xml", "/etc/tuxbox/satellites.xml", "/usr/share/tuxbox/satellites.xml")
 
 
@@ -534,10 +534,10 @@ def _clean_sat(name):
 
 
 def _load_sat_xml():
-	"""Numele din satellites.xml ({pozitie: nume}), folosite doar cand nimmanager nu raspunde. Fisierul e cel ales de
-	nucleu (HdsEditorCanaleDate.alege_sateliti: se citeste si e XML bine format, intai /etc/enigma2, apoi /etc/tuxbox),
-	altfel /usr/share/tuxbox daca e bun; un XML stricat sau trunchiat nu da niciun nume, ca in nucleu. Se citesc din nou
-	numai cand se schimba unul din fisiere (semnatura lor); atunci se uita si numele tinute in _sat_names."""
+	"""Names from satellites.xml ({position: name}), used only when nimmanager does not respond. The file is the one chosen
+	by the kernel (HdsEditorCanaleDate.alege_sateliti: it is read and is well-formed XML, first /etc/enigma2, then /etc/tuxbox),
+	otherwise /usr/share/tuxbox if it is good; a broken or truncated XML gives no name, as in the kernel. They are read again
+	only when one of the files changes (their signature); then the names kept in _sat_names are also forgotten."""
 	names = {}
 	semn = path = None
 	try:
@@ -558,7 +558,7 @@ def _load_sat_xml():
 		else:
 			path, lista = None, ()
 		if any(s == D.NECITIBIL for _p, s in stari):
-			semn = None                  # o citire picata poate fi trecatoare: data viitoare se alege din nou
+			semn = None                  # a failed read can be transient: next time it is chosen again.
 		for pos, name in lista:
 			prev = names.get(pos)
 			if prev is None or (u"Ku" in name and u"Ku" not in prev):
@@ -578,7 +578,7 @@ def sat_name(pos):
 	except Exception:
 		return u""
 	if _sat_xml["loaded"]:
-		_load_sat_xml()                  # fisierul schimbat (reparat, inlocuit): fara nume vechi
+		_load_sat_xml()                  # changed file (repaired, replaced): no old names.
 	if pos in _sat_names:
 		return _sat_names[pos]
 	name = u""
@@ -610,7 +610,7 @@ def sat_full(pos):
 # ---------------------------------------------------------------- referinta
 
 def parse_ref(sref):
-	"""Desface referinta: tip, tip serviciu, SID..., cale (URL decodat)."""
+	"""Unpacks reference: type, service type, SID..., path (decoded URL)."""
 	r = {"type": -1, "stype": -1, "fields": [], "path": u"", "url": False, "host": u"", "urlpath": []}
 	s = u(sref)
 	if not s:
@@ -627,6 +627,9 @@ def parse_ref(sref):
 		pass
 	if len(f) > 10:
 		path = f[10].replace(u"%3a", u":").replace(u"%3A", u":")
+		# Some players return a literal scheme separator instead of %3a.
+		if len(f) > 11 and f[11].startswith(u"//") and path.isalpha():
+			path += u":" + f[11]
 		r["path"] = path
 		if u"://" in path:
 			r["url"] = True
@@ -634,7 +637,7 @@ def parse_ref(sref):
 				rest = path.split(u"://", 1)[1]
 				hostpart = rest.split(u"/", 1)[0]
 				if u"@" in hostpart:
-					hostpart = hostpart.split(u"@")[-1]  # fara nume si parola
+					hostpart = hostpart.split(u"@")[-1]  # no username and password.
 				r["host"] = hostpart
 				r["urlpath"] = rest.split(u"/")[1:] if u"/" in rest else []
 			except Exception:
@@ -642,20 +645,21 @@ def parse_ref(sref):
 	return r
 
 
-# tipurile de serviciu radio din DVB, cum le socoteste si enigma2 in lista de radio: 0x02 si 0x0A
+# DVB radio service types, as enigma2 counts them in the radio list: 0x02 and 0x0A.
 RADIO_STYPES = (2, 10)
-# terminatii de flux doar audio (radio pe internet cu tip 1 in referinta)
+# audio-only stream endings (internet radio with type 1 in reference).
 AUDIO_EXT = (u".mp3", u".aac", u".aacp", u".m4a", u".ogg", u".oga", u".opus", u".flac", u".wma", u".pls")
+_VIDEO_NODES = {"sVideoWidth": ("xres", 16), "sVideoHeight": ("yres", 16), "sFrameRate": ("framerate", 10)}
 
 
 def is_audio_url(path):
-	"""Adresa unui flux doar audio, dupa terminatie (fara ?parametri si #)."""
+	"""Address of an audio-only stream, after the ending (without ?parameters and #)."""
 	p = u(path).lower().split(u"?", 1)[0].split(u"#", 1)[0].rstrip(u"/")
 	return p.endswith(AUDIO_EXT)
 
 
 def norm_ref(sref):
-	"""Primele 11 campuri, litere mici (pentru comparatia cu receptie.json)."""
+	"""First 11 fields, lowercase (for comparison with receptie.json)."""
 	try:
 		return u":".join(u(sref).strip().split(u":")[:11]).lower()
 	except Exception:
@@ -680,7 +684,7 @@ _rj = {"checked": -1000.0, "mtime": None, "data": None}
 
 
 def _citesteReceptie(cale=None):
-	"""(mtime, date) din receptie.json; (None, None) fara fisier; date None la JSON stricat sau peste 64 KiB."""
+	"""(mtime, date) from receptie.json; (None, None) without file; date None on broken JSON or over 64 KiB."""
 	cale = cale or RECEPTIE_JSON
 	try:
 		st = os.stat(cale)
@@ -703,13 +707,13 @@ def _citesteReceptie(cale=None):
 
 
 def receptie(sref):
-	"""Datele pluginului pentru serviciul redat, sau None.
+	"""Plugin data for the played service, or None.
 
-	Cel mult un os.stat la 2 s, citire doar la mtime nou, valabil 15 s,
-	doar pentru acelasi serviciu. JSON stricat: ignorat pana la urmatorul mtime.
-	TDN0112S (TODO 15.11 10:03 si 10:55, grupul df498b50 pe 0.8.0: firul interfetei oprit pana la 5 s in receptie,
-	stat + citire + json pe firul ei, cat alt fir tinea lacatul Python): dupa pornirea interfetei citirea o face
-	lucratorul comun (HdsProcFundal.citestePeriodic, ca citirile periodice JRL1); interfata ia ultima fotografie.
+	At most one os.stat every 2 s, read only at new mtime, valid 15 s, only
+	for the same service. Broken JSON: ignored until the next mtime. TDN0112S (TODO
+	15.11 10:03 and 10:55, group df498b50 on 0.8.0: interface thread stopped up to 5 s in reception, stat + read + json
+	on its thread, while another thread held the Python lock): after interface startup the reading is done by the
+	common worker (HdsProcFundal.citestePeriodic, like JRL1 periodic reads); the interface takes the last snapshot.
 	"""
 	try:
 		now = _now()
@@ -766,49 +770,140 @@ def rj_dict(d, key):
 		return {}
 
 
-def iptv_flux(r):
-	"""Masuratori ale canalului IP, comune barelor si paginii web; None pentru alta receptie.
+class _SursaNav(object):
+	def __init__(self, nav):
+		self.navcore = nav
+		self.service = nav.getCurrentService()
+		self.serviceref = nav.getCurrentlyPlayingServiceReference()
 
-	Releul pastreaza masuratorile lui. Un flux direct foloseste numai datele
-	playerului, fara cereri de retea si fara procente inventate.
-	"""
-	if r.info() is None:
+
+def flux_nav(nav):
+	"""For the web panel and FrontendStatus session source, never for a tuner."""
+	try:
+		r = Reader(_SursaNav(nav), None)
+		f = iptv_flux(r)
+		if f is not None:
+			f = dict(f)
+			w, h = r.geti("sVideoWidth"), r.geti("sVideoHeight")
+			if w > 0 and h > 0:
+				f["rezolutie"] = u"%dx%d" % (w, h)
+		return f
+	except (AttributeError, TypeError, RuntimeError):
 		return None
-	if "8897/tv/" in (r.sref() or ""):
+
+
+def iptv_ref(r):
+	"""Returned reference, including before info() and for local lists with online tracks."""
+	return r._memo("iptv_ref", lambda: _iptv_ref(r))
+
+
+def _iptv_ref(r):
+	s = r.sref() or u""
+	if not s or (s.startswith(("4097:", "5001:", "5002:")) and not s.split(":", 10)[-1]):
+		try:
+			nav = getattr(r.source, "navcore", None)
+			ref = nav.getCurrentlyPlayingServiceReference() if nav is not None else None
+			s = (ref or r.source.serviceref).toString()
+		except (AttributeError, RuntimeError):
+			return None
+	if s.lower().startswith(("http://", "https://", "rtmp://", "rtmps://")):
+		s = "4097:0:1:0:0:0:0:0:0:0:" + s.replace(":", "%3a")
+	desfa = getattr(r, "ref", None)    # a stopped reader (HdsInfo._CititorOprit) only has the text
+	ref = desfa() if desfa is not None and s == r.sref() else parse_ref(s)
+	path = ref["path"]
+	if path.lower() in ("http", "https", "rtmp", "rtmps", "rtsp", "streamlink"):
+		# Some players return the URL with : unencoded.
+		path = s.split(":", 10)[-1].split("://", 1)
+		if len(path) != 2:
+			return None
+		ref = parse_ref(":".join(s.split(":", 10)[:10]) + ":" + ("%3a//".join(path)).replace(":", "%3a"))
+		path = ref["path"]
+	if path.startswith(("/tmp/hds-online-tv/", "/tmp/hds-youtube/hds-youtube-")) and "/../" not in path and path.endswith((".m3u8", ".mpd")):
+		return s, ref
+	if not ref["url"] or not path.lower().startswith(("http://", "https://", "rtmp://", "rtmps://", "rtsp://", "rtp://", "udp://", "streamlink://")):
+		return None
+	if is_local_host(ref["host"]):
+		up = ref["urlpath"]
+		if host_port(ref["host"]) in (5237, 8888) or (up and (up[0].lower() in ("dab", "t2", "t2mi") or up[0].startswith("1:0:"))):
+			return None
+	return s, ref
+
+
+def iptv_flux(r):
+	"""A single snapshot for both bars and web. Native objects remain on the interface thread."""
+	return r._memo("iptv_flux", lambda: _iptv_flux(r))
+
+
+def _iptv_flux(r):
+	canal = iptv_ref(r)
+	if not canal:
+		return None
+	sref, ref = canal
+	f = {"direct": True}
+	if "8897/tv/" in sref:
 		try:
 			from Components import HdsIptvAdrese
-			f = HdsIptvAdrese.stareCale(r.sref())
-			if f is not None:
-				return f
+			stare = HdsIptvAdrese.stareCale(sref)
+			if stare is not None:
+				f = dict(stare)
 		except ImportError:
 			pass
-	ref = r.ref()
-	if not ref["url"] or r.kind() != "ip":
-		return None
-	# Si pachetul temei poate avea un Reader mai vechi: releul local DVB ramane receptie DVB.
-	if is_local_host(ref["host"]) and len(ref["urlpath"]) == 1 and ref["urlpath"][0].startswith("1:0:"):
-		return None
-	f = {"direct": True}
 	try:
 		service = r.service()
 		stream = service and service.streamed()
 		charge = stream.getBufferCharge() if stream else None
-		pct = charge[0] if charge else None
-		initial = charge is not None and len(charge) >= 4 and tuple(charge[:4]) == (0, 0, 0, -1)
-		if not initial and isinstance(pct, (int, float)) and 0 <= pct <= 100:
-			f["buffer_pct"] = pct
-		# GStreamer: avg-in-rate este in octeti/s; tagul BITRATE poate fi numai al pistei audio.
-		if charge and len(charge) > 1 and isinstance(charge[1], (int, float)) and charge[1] > 0:
-			f["viteza"] = int(charge[1] * 8)
-	except (AttributeError, TypeError, IndexError, RuntimeError):
+		if charge and tuple(charge[:4]) != (0, 0, 0, -1):
+			pct = charge[0]
+			if isinstance(pct, (int, float)) and 0 <= pct <= 100:
+				f["buffer_pct"] = pct
+				# The configured capacity and percentage give an estimate. charge[3] is the time to full.
+				if len(charge) >= 5 and 0 < charge[4] <= 0x7fffffff:
+					f["tampon_kb"] = int(round(charge[4] * pct / 102400.0))
+			if len(charge) > 1 and isinstance(charge[1], (int, float)) and charge[1] > 0:
+				f.setdefault("viteza", int(charge[1] * 8))
+	except (AttributeError, TypeError, IndexError, RuntimeError, ValueError, OverflowError):
 		pass
+	if f.get("direct"):
+		try:
+			from Components import HdsBaraFlux
+			nav = getattr(getattr(r, "source", None), "navcore", None)
+			cheie = (hash(sref), getattr(nav, "hdsGeneratieZap", None))
+			jurnal = sys.modules.get("Components.HdsJurnalZapFlux")
+			curent = getattr(getattr(jurnal, "_urmaritor", None), "curent", None) or {}
+			pid = getattr(curent.get("es"), "player_pid", None) if curent.get("referinta") == sref else None
+			if not pid and ref["type"] not in (5001, 5002):
+				pid = "self"
+			lista = None if ref["url"] else ref["path"]
+			tcp = HdsBaraFlux.masuratori(cheie, pid, ref["host"], lista)
+			f.update(tcp)
+		except (ImportError, RuntimeError, OSError):
+			pass
 	return f
+
+
+def tampon_flux(f):
+	if f.get("tampon_s") is not None:
+		return (u"%.1f s" % f["tampon_s"]).replace(u".", u",")
+	if f.get("tampon_kb") is not None:
+		return u"%d KB" % f["tampon_kb"]
+	if f.get("coada_kb") is not None:
+		return u"%d KB" % f["coada_kb"]
+	if f.get("buffer_pct") is not None:
+		return u"%d%%" % f["buffer_pct"]
+	return u""
+
+
+def debit_flux(f):
+	bps = f.get("viteza")
+	if bps is None:
+		return u""
+	return (u"%.*f Mb/s" % (2 if 0 < bps < 1000000 else 1, bps / 1000000.0)).replace(u".", u",")
 
 
 # ---------------------------------------------------------------- transponder
 
 def tp_kind(tp):
-	"""'s', 'c', 't', 'a', 'dab' sau '' dupa tuner_type (tipul vine din transponder, nu din tuner)."""
+	"""'s', 'c', 't', 'a', 'dab' or '' after tuner_type (type comes from transponder, not from tuner)."""
 	try:
 		t = u(tp.get("tuner_type")).upper()
 	except Exception:
@@ -942,8 +1037,8 @@ def system_text(tp, kind):
 
 
 def tp_line(tp, kind, short=False):
-	"""Randul tehnic din InfoBar pentru un transponder DVB. `short`: la satelit fara numele satelitului si fara FEC
-	(randul barei de jos, unde stau si SEMNAL / CALITATE; amandoua sunt pe pagina 1 a celei de-a doua bare)."""
+	"""Technical line in InfoBar for a DVB transponder. `short`: on satellite without satellite name and without
+	FEC (bottom bar line, where SIGNAL / QUALITY also stay; both are on page 1 of the second bar)."""
 	if kind == "s":
 		pos = ival(tp, "orbital_position")
 		sys_part = join([sat_system(tp), SAT_MOD.get(ival(tp, "modulation"), u""), u"" if short else fec_text(tp, "s")], u" ")
@@ -976,11 +1071,11 @@ def carrier_short(tp):
 	return u""
 
 
-# ---------------------------------------------------------------- pagina tehnica extinsa: transponder
+# ---------------------------------------------------------------- extended technical page: transponder
 
 TER_HIER = {1: u"α=1", 2: u"α=2", 3: u"α=4"}
 ON_OFF_AUTO = {0: "off", 1: "on", 2: "auto"}
-# tipul serviciului din referinta (EN 300 468, service_type); None = cheie de traducere in al doilea camp
+# service type from reference (EN 300 468, service_type); None = translation key in the second field.
 SERVICE_TYPES = {
 	0x01: (u"TV SD MPEG-2", None), 0x02: (u"", "radio"), 0x03: (u"", "teletext"), 0x0A: (u"AAC", "radio"),
 	0x0C: (u"", "data_service"), 0x11: (u"TV HD MPEG-2", None), 0x16: (u"TV SD H.264", None),
@@ -989,7 +1084,7 @@ SERVICE_TYPES = {
 
 
 def enum_auto(tp, key, table, auto_value):
-	"""Valoare din tabel; auto_value -> „auto" tradus; necunoscut -> gol."""
+	"""Value from table; auto_value -> translated "auto"; unknown -> empty."""
 	v = ival(tp, key)
 	if v == auto_value:
 		return tr("auto")
@@ -1002,7 +1097,7 @@ def on_off(tp, key):
 
 
 def code_rate_text(tp):
-	"""HP 2/3, iar LP doar cand exista ierarhie (alfa 1, 2 sau 4)."""
+	"""HP 2/3, and LP only when hierarchy exists (alpha 1, 2 or 4)."""
 	hp = enum_auto(tp, "code_rate_hp", TER_RATE, 5)
 	if not hp:
 		return u""
@@ -1015,7 +1110,7 @@ def code_rate_text(tp):
 
 
 def terr_channel_text(tp):
-	"""CH22 UHF / CH5 VHF, doar pe rasterul european si cu latimea de banda potrivita (8 MHz UHF, 7 MHz VHF)."""
+	"""CH22 UHF / CH5 VHF, only on European raster and with appropriate bandwidth (8 MHz UHF, 7 MHz VHF)."""
 	mhz = to_mhz(tp.get("frequency") if isinstance(tp, dict) else None)
 	if mhz is None:
 		return u""
@@ -1040,7 +1135,7 @@ def service_type_text(stype):
 
 
 def namespace_text(ref_fields, ns_int):
-	"""Namespace-ul din referinta (campul 7), altfel din sNamespace; hex cu majuscule."""
+	"""Namespace from reference (field 7), otherwise from sNamespace; hex with uppercase."""
 	try:
 		if len(ref_fields) > 6:
 			v = int(ref_fields[6], 16) & 0xFFFFFFFF
@@ -1059,7 +1154,7 @@ def namespace_text(ref_fields, ns_int):
 
 
 def id_dec_hex(vals, width):
-	"""`1019 · 1 (03FB · 0001)`; valorile negative sunt „-"."""
+	"""`1019 · 1 (03FB · 0001)`; negative values are "-"."""
 	if not vals or max(vals) <= 0:
 		return u""
 	dec = join([(u"%d" % v) if v >= 0 else u"-" for v in vals])
@@ -1067,17 +1162,17 @@ def id_dec_hex(vals, width):
 	return u"%s (%s)" % (dec, hx)
 
 
-# ---------------------------------------------------------------- pagina tehnica extinsa: acces, piste
+# ---------------------------------------------------------------- extended technical page: access, tracks
 
 MAX_ROWS = 6
-# randurile care se pot cere din skin (`AudioTrack,n`, `CaRow,n`...): pana la 32; „+N” (more_text) numara tot peste 6,
-# cat arata varianta de 624 px; varianta pe tot ecranul isi da numarul de randuri vazute (`SelAudio,1,11`)
+# lines that can be requested from skin (`AudioTrack,n`, `CaRow,n`...): up to 32; "+N" (more_text) counts everything over 6,
+# as much as the 624 px variant shows; full-screen variant gives its number of seen lines (`SelAudio,1,11`).
 ROW_LIMIT = 32
 
 
 def clean_caidpids(raw):
-	"""[(caid, ecm_pid)] fara dubluri, in ordinea CAID-urilor; ecm_pid -1 cand lipseste.
-	Elementele pot avea 2 sau 3 campuri (pe unele imagini vechi 2)."""
+	"""[(caid, ecm_pid)] without duplicates, in CAID order; ecm_pid -1 when missing.
+	Elements can have 2 or 3 fields (on some old images 2)."""
 	if not isinstance(raw, (list, tuple)):
 		return []
 	seen = set()
@@ -1105,7 +1200,7 @@ def clean_caidpids(raw):
 
 
 def ca_rows(caidpids, caids):
-	"""Randurile de acces: din PMT cu PID-ul ECM; CAID-urile fara PID (din lista de canale) la sfarsit."""
+	"""Access lines: from PMT with ECM PID; CAIDs without PID (from channel list) at the end."""
 	rows = []
 	have = set()
 	for caid, pid in caidpids:
@@ -1129,7 +1224,7 @@ SUB_FILE_KIND = {1: u"Text", 2: u"SSA", 3: u"ASS", 4: u"SRT", 5: u"VobSub", 6: u
 
 
 def sub_text(e):
-	"""Un rand de subtitrare din getSubtitleList: DVB · germană / TXT 150 · germană / SRT · engleză."""
+	"""A subtitle line from getSubtitleList: DVB · German / TXT 150 · German / SRT · English."""
 	try:
 		kind = int(e[0])
 	except Exception:
@@ -1146,7 +1241,7 @@ def sub_text(e):
 		except Exception:
 			return join([u"TXT", lang])
 	if kind == 2:
-		# la un fisier de langa film, si numele lui, cand tuplul il are
+		# to a file next to the movie, and its name, when the tuple has it.
 		return join([SUB_FILE_KIND.get(ival({"k": e[2]}, "k"), u"") or tr("n_subs"), lang, e[6] if len(e) > 6 else u""])
 	return u""
 
@@ -1185,12 +1280,12 @@ def audio_codec(desc):
 
 
 _lang_memo = {}
-# coduri locale sau fara o limba anume (nedeterminat, mai multe, fara vorbire, versiunea originala)
+# local codes or without a specific language (undetermined, multiple, no speech, original version).
 _FARA_LIMBA = (u"und", u"mul", u"mis", u"zxx", u"qaa")
 
 
 def _limba_iso639(low):
-	"""Numele limbii dupa Tools/ISO639.py (cod de 2 sau 3 litere), tradus daca imaginea are traducerea, sau gol."""
+	"""Language name according to Tools/ISO639.py (2 or 3 letter code), translated if the image has the translation, or empty."""
 	if not (len(low) in (2, 3) and low.isalpha()) or low in _FARA_LIMBA or low.startswith(u"q"):
 		return u""
 	try:
@@ -1207,8 +1302,8 @@ def _limba_iso639(low):
 
 
 def _ca_tabelul(nume):
-	"""Numele unei limbi din afara tabelului skinului (din traducerile imaginii: „Suedeză”) scris ca numele din tabel:
-	cu litera mica in limbile interfetei care le scriu asa („germană”, deci „suedeză”), neschimbat in rest."""
+	"""Name of a language outside the skin table (from image translations: "Swedish") written like the name in the table:
+	lowercase in interface languages that write them that way ("German", so "Swedish"), unchanged otherwise."""
 	if not nume or not nume[:1].isupper():
 		return nume
 	model = tr(u"lang_deu")
@@ -1218,12 +1313,12 @@ def _ca_tabelul(nume):
 
 
 def language_name(code):
-	"""Numele limbii unei piste, in limba receptorului, NUMAI cand textul e chiar o limba: un cod ISO 639 („deu”,
-	„ger”, „de”, „deu/eng”) sau numele unei limbi („Deutsch”). getLanguage() da uneori textul componentei din EIT
-	(„Stereo”, „Originalton”, „Audiodeskription”): acela nu e o limba si nu se arata (gol). Recunoasterea e cea a
-	alegerii pistelor (Components/HdsPisteLimbi.limbiDinText, cu tabelul Tools/ISO639.py); numele vin din tabelul
-	skinului (lang_*) sau, pentru celelalte limbi, din traducerile imaginii. Pe imaginile fara HdsPisteLimbi (skinul
-	pe alta imagine) raman numai codurile din Tools/ISO639.py, pe care il au toate imaginile enigma2."""
+	"""Track language name, in receiver language, ONLY when the text is a language: an ISO 639 code ("deu", "ger",
+	"de", "deu/eng") or a language name ("Deutsch"). getLanguage() sometimes returns the EIT component text
+	("Stereo", "Originalton", "Audiodeskription"): that is not a language and is not shown (empty). Recognition is
+	based on track selection (Components/HdsPisteLimbi.limbiDinText, with the Tools/ISO639.py table); names come
+	from the skin table (lang_*) or, for other languages, from image translations. On images without HdsPisteLimbi
+	(skin on another image), only codes from Tools/ISO639.py remain, which all enigma2 images have."""
 	c = u(code).strip()
 	if not c:
 		return u""
@@ -1259,19 +1354,19 @@ def language_name(code):
 	return v
 
 
-# stream_content al componentelor de sunet din EIT (EN 300 468, descriptorul componentei): 2 MPEG-1 Layer II, 4 AC-3,
-# 6 AAC / HE-AAC, 7 DTS
+# stream_content of EIT audio components (EN 300 468, component descriptor): 2 MPEG-1 Layer II, 4 AC-3, 6
+# AAC / HE-AAC, 7 DTS
 _EIT_SUNET = (2, 4, 6, 7)
-# cuvintele care spun numai felul sunetului (le arata deja codecul): un text al componentei facut numai din ele nu e o
-# varianta a pistei
+# words that only describe the sound type (already shown by the codec): a component text consisting only of these is not
+# a track variant
 _SUNET_TEHNIC = frozenset((u"stereo", u"mono", u"dual", u"dolby", u"digital", u"surround", u"ac3", u"ac-3", u"eac3",
 	u"e-ac-3", u"aac", u"he-aac", u"mpeg", u"mp2", u"dd", u"dd+", u"ddp", u"dts", u"hd", u"sd", u"hq", u"audio", u"ton",
 	u"tonspur", u"sound", u"channel", u"channels", u"kanal", u"multichannel", u"mehrkanal", u"mehrkanalton",
 	u"zweikanal", u"zweikanalton", u"atmos", u"2ch", u"6ch", u"pcm"))
 
 
-# codurile ISO 639 ale pistelor de sunet care nu sunt o limba: aceleasi etichete ca ecranul AUDIO (Screens/AudioSelection.py)
-# si playerul din web (HdsWebControl/player.js), din traducerile imaginii
+# ISO 639 codes of audio tracks that are not a language: same labels as the AUDIO screen (Screens/AudioSelection.py)
+# and web player (HdsWebControl/player.js), from image translations
 _SUNET_NEDEFINIT = (u"und", u"unk", u"xxx", u"---")
 _SUNET_DESCRIERE = (u"qad", u"nar")
 
@@ -1284,8 +1379,8 @@ def _tradus(text):
 
 
 def _eticheta_fara_limba(low):
-	"""Eticheta unui cod de pista care nu e o limba (litere mici), sau None pentru orice alt text: „Nedefinită” (und),
-	„Descriere audio” (qad, nar), „Altă limbă” (mis), originala (qaa-qtz, tabelul skinului)."""
+	"""Label of a track code that is not a language (lowercase), or None for any other text: "Undefined" (und),
+	"Audio description" (qad, nar), "Other language" (mis), original (qaa-qtz, skin table)."""
 	if low in _SUNET_NEDEFINIT:
 		return _tradus(u"Nedefinită")
 	if low in _SUNET_DESCRIERE:
@@ -1298,9 +1393,9 @@ def _eticheta_fara_limba(low):
 
 
 def varianta_pistei(text):
-	"""Ce spune textul componentei din EIT despre o pista audio cand nu e o limba si nici numai felul sunetului:
-	„Audiodeskription”, „Originalton”, „Klare Sprache” (asa cum il trimite postul). Gol pentru „Stereo”, „Dolby
-	Digital 5.1” si altele ca ele, si pentru numele de limbi."""
+	"""What the EIT component text says about an audio track when it is neither a language nor just the sound
+	type: "Audiodeskription", "Originalton", "Klare Sprache" (as sent by the station). Empty for "Stereo",
+	"Dolby Digital 5.1" and similar, and for language names."""
 	t = u(text).strip()
 	if not t or language_name(t):
 		return u""
@@ -1317,8 +1412,8 @@ def varianta_pistei(text):
 
 
 def componente_sunet(info):
-	"""[(cod ISO 639, text)] ale componentelor de sunet ale emisiunii de acum (EIT, getComponentData: tag, tip,
-	stream_content, ISO 639, text), in ordinea lor; [] fara emisiune sau fara descriptorii componentelor."""
+	"""[(ISO 639 code, text)] of the current event's audio components (EIT, getComponentData: tag,
+	type, stream_content, ISO 639, text), in order; [] if no event or no component descriptors."""
 	try:
 		ev = info.getEvent(0) if info is not None else None
 		lista = ev.getComponentData() if ev is not None else None
@@ -1335,12 +1430,12 @@ def componente_sunet(info):
 
 
 def limba_pistei(text, componente, vazute):
-	"""(numele limbii, varianta) ale unei piste audio. getLanguage() da codul ISO 639 al pistei sau, cand emisiunea are
-	descriptorul componentei in EIT, textul lui („Stereo”, „Audiodeskription”) in locul codului (getTrackInfo din
-	lib/service/servicedvb.cpp). Atunci limba se ia din codul ISO al aceleiasi componente: componenta de sunet cu acelasi
-	text; la mai multe cu acelasi text, a cata e pista printre cele cu textul acela (`vazute`: {text: cate piste au
-	trecut}). `componente`: componente_sunet(info), sau o functie care le da (citite numai cand trebuie). Varianta:
-	textul componentei cand spune ceva despre pista (varianta_pistei), „originală” la codul qaa fara alt text."""
+	"""(language name, variant) of an audio track. getLanguage() provides the ISO 639 code of the track or, when the broadcast
+	has the component descriptor in EIT, its text ("Stereo", "Audiodeskription") instead of the code (getTrackInfo from
+	lib/service/servicedvb.cpp). Then the language is taken from the ISO code of the same component: sound component with the same
+	text; for multiple with the same text, which track it is among those with that text (`vazute`: {text: how many tracks have
+	passed}). `componente`: componente_sunet(info), or a function that provides them (read only when needed). Variant:
+	component text when it says something about the track (varianta_pistei), "original" for qaa code without other text."""
 	t = u(text).strip()
 	nume = language_name(t)
 	if nume or not t:
@@ -1379,29 +1474,40 @@ def _fe_const(name):
 
 
 def ref_din_flux(sref):
-	"""Serviciul se reda dintr-un flux (cale cu URL: releul DAB+ / DVB-T2 local, IPTV), deci nu are tuner al lui. Un
-	astfel de serviciu pe tipul 1 e un canal PVR fara frontend: enigma2 da 0 pe tot la frontendInfo (lockState 0,
-	frontendNumber 0), adica „tunerul A fara semnal”, ceea ce nu e adevarat."""
-	return bool(parse_ref(sref)["url"])
+	"""The service is played from a stream (path with URL: local DAB+ / DVB-T2 relay, IPTV), so it has no tuner of its own.
+	Such a service on type 1 is a PVR channel without a frontend: enigma2 returns 0 for everything in frontendInfo
+	(lockState 0, frontendNumber 0), i.e., "tuner A no signal", which is not true."""
+	# VIT2212A: asked several times at every reading of the tuner, for the same channel: the last answer is kept with its reference
+	global _stream_ref
+	known = _stream_ref
+	if sref.__class__ is str and known[0] == sref:
+		return known[1]
+	rez = bool(parse_ref(sref)["url"])
+	if sref.__class__ is str:
+		_stream_ref = (sref, rez)
+	return rez
+
+
+_stream_ref = (None, False)
 
 
 def flux_releu(sref):
-	"""Post DAB+ / program DVB-T2 din satelit venit prin releul local (http://127.0.0.1:<port>/dab/... sau /t2/...):
-	are un purtator tinut de un tuner al receptorului, chiar daca semnalul lui nu se stie inca."""
+	"""DAB+ station / DVB-T2 program from satellite received via local relay (http://127.0.0.1:<port>/dab/... or
+	/t2/...): has a carrier held by a receiver tuner, even if its signal is not yet known."""
 	r = parse_ref(sref)
 	return (bool(r["url"]) and is_local_host(r["host"]) and bool(r["urlpath"])
 		and r["urlpath"][0].lower() in (u"dab", u"t2", u"t2mi"))
 
 
 def _din_procent(p):
-	"""Procent 0-100 -> valoarea pe 16 biti pe care percent16 o duce inapoi exact in acelasi procent."""
+	"""Percentage 0-100 -> 16-bit value that percent16 converts back to exactly the same percentage."""
 	return (max(0, min(100, int(p))) * 65535 + 99) // 100
 
 
 def semnal_purtator(sref):
-	"""Semnalul tunerului care tine purtatorul unui flux local (DAB+ / DVB-T2 din satelit), din receptie.json, in
-	forma lui frontend_status: {'power','quality','lock','ber','number'}, numai cheile citite de controlor; None cand
-	fisierul lipseste, e vechi, e al altui serviciu sau nu are inca nicio valoare de semnal."""
+	"""Signal of the tuner holding the carrier of a local stream (DAB+ / DVB-T2 from satellite), from receptie.json,
+	in its frontend_status form: {'power','quality','lock','ber','number'}, only keys read by the controller; None
+	when the file is missing, old, belongs to another service, or has no signal value yet."""
 	p = rj_dict(receptie(sref) or {}, "purtator")
 	val = {}
 	for cheie, din in (("power", "semnal"), ("quality", "calitate")):
@@ -1421,9 +1527,9 @@ def semnal_purtator(sref):
 
 
 def ref_releu_dvb(sref):
-	"""Referinta DVB a canalului redat prin Stream Relay de pe receptor (http://127.0.0.1:<port>/<referinta>, ca la
-	HdsStreamRelay.textReleu), sau "" pentru orice alt serviciu. Bara arata pentru el datele canalului de satelit, nu
-	„Flux IP · flux local” (Eduard, 11.11.2026: omul a ales un canal de satelit)."""
+	"""DVB reference of the channel played via Stream Relay on the receiver (http://127.0.0.1:<port>/<reference>, as
+	in HdsStreamRelay.textReleu), or "" for any other service. The bar shows satellite channel data for it, not "IP
+	stream · local stream" (Eduard, 11.11.2026: the user chose a satellite channel)."""
 	import re
 	r = parse_ref(sref)
 	if not r["url"] or not is_local_host(r["host"]) or len(r["urlpath"]) != 1:
@@ -1433,8 +1539,8 @@ def ref_releu_dvb(sref):
 
 
 def tp_releu(sref):
-	"""Datele transponderului canalului de satelit redat prin Stream Relay, din lista de canale (ca la orice canal), fara
-	sa ceara tunerul; {} daca nu e un canal prin releu sau nu se stie."""
+	"""Transponder data of the satellite channel played via Stream Relay, from the channel list (as for any channel),
+	without querying the tuner; {} if not a relayed channel or unknown."""
 	tinta = ref_releu_dvb(sref)
 	if not tinta:
 		return {}
@@ -1450,9 +1556,9 @@ def tp_releu(sref):
 
 
 def fe_releu(sref):
-	"""Canal redat prin Stream Relay (OSCam/NCam, http://127.0.0.1:<port>/<referinta DVB>): frontendInfo al tunerului
-	care il tine, prin sesiunea serverului local 8001 de la care releul ia fluxul; None pentru orice alt serviciu. Canalul
-	redat e un flux fara tuner al lui: fara asta, bara arata semnal 0 si calitate 0 (Eduard, receptorul de probe SF8008, 11.11.2026)."""
+	"""Channel played via Stream Relay (OSCam/NCam, http://127.0.0.1:<port>/<DVB reference>): frontendInfo of the tuner
+	holding it, via the local 8001 server session from which the relay takes the stream; None for any other service. The played
+	channel is a stream without its own tuner: without this, the bar shows signal 0 and quality 0 (Eduard, test receiver SF8008, 11.11.2026)."""
 	if not ref_din_flux(sref):
 		return None
 	try:
@@ -1464,12 +1570,12 @@ def fe_releu(sref):
 
 
 def fe_pentru(service, sref):
-	"""frontendInfo de citit pentru serviciul redat: al lui; la Stream Relay, al tunerului care tine canalul; la alte
-	fluxuri, niciunul (zerourile canalului PVR nu sunt o masura)."""
+	"""frontendInfo to read for the played service: its own; for Stream Relay, the tuner holding the channel; for
+	other streams, none (PVR channel zeros are not a measurement)."""
 	if ref_din_flux(sref):
 		if flux_releu(sref):
-			# Releele DAB/T2 au o sesiune reala pe purtator. Folosim
-			# valorile normalizate de driverul imaginii, nu ioctl-ul brut.
+			# DAB/T2 relays have a real session on the carrier. We use
+			# values normalized by the image driver, not the raw ioctl.
 			p = rj_dict(receptie(sref) or {}, "purtator")
 			ref = p.get("sref")
 			if ref:
@@ -1483,14 +1589,14 @@ def fe_pentru(service, sref):
 	return service and service.frontendInfo()
 
 
-# cheile starii tunerului si constantele iFrontendInformation din care se citesc
+# tuner status keys and iFrontendInformation constants from which they are read
 _FE_CHEI = (("power", "signalPower"), ("quality", "signalQuality"), ("ber", "bitErrorRate"), ("lock", "lockState"),
 	("number", "frontendNumber"))
 FE_TOATE = tuple(k for k, c in _FE_CHEI)
 
 
 def _citeste_chei(fe, val, chei, incercat):
-	"""citeste in val cheile din chei care lipsesc si nu s-au incercat inca; True cand macar una s-a citit"""
+	"""reads into val the keys from keys that are missing and have not been attempted yet; True when at least one has been read"""
 	got = False
 	for key, cname in _FE_CHEI:
 		if key not in chei or key in val or key in incercat:
@@ -1508,14 +1614,14 @@ def _citeste_chei(fe, val, chei, incercat):
 
 
 def frontend_status(service, sref, chei=None):
-	"""{'power','quality','ber','lock','number'} citite din placa, memo 0,5 s pe serviciu. La un serviciu redat dintr-un
-	flux: tunerul care tine purtatorul (semnal_purtator, cu 'purtator': True) sau None, niciodata zerourile canalului
-	PVR.
+	"""{'power','quality','ber','lock','number'} read from the tuner, memo 0,5 s on service. For a service played from
+	a stream: the tuner holding the carrier (semnal_purtator, with 'carrier': True) or None, never PVR channel
+	zeros.
 
-	chei: numai acestea se citesc (implicit toate). Pe Vu+ fiecare citire e un ioctl pe I2C, cu firul principal blocat
-	cat dureaza (6 ms pe Duo 4K, mai mult pe Solo SE): bara temei arata numai nivelul si calitatea, deci cere numai
-	("power",) si ("quality",). In memo se tin numai numere, niciun obiect enigma2 (un serviciu tinut aici n-ar mai fi
-	eliberat la schimbarea canalului); o cheie lipsa ceruta in memo se citeste atunci, o singura data."""
+	keys: only these are read (default all). On Vu+ each read is an I2C ioctl, with the main thread blocked for
+	the duration (6ms on Duo 4K, longer on Solo SE): the theme bar shows only level and quality, so it requests
+	only ("power",) and ("quality",). Memo stores only numbers, no enigma2 objects (a service stored here would
+	not be released on channel change); a missing key requested in memo is read then, only once."""
 	chei = FE_TOATE if chei is None else chei
 	now = _now()
 	if _fe_memo["ref"] == sref and 0.0 <= now - _fe_memo["t"] < 0.5:
@@ -1560,7 +1666,7 @@ def frontend_status(service, sref, chei=None):
 		log_once("frontend", e)
 		val = None
 		complet = True
-	# O citire lenta nu trebuie sa expire fotografia chiar inainte de publicarea ei.
+	# A slow read must not expire the snapshot just before publishing it.
 	_fe_memo["t"] = _now()
 	_fe_memo["ref"] = sref
 	_fe_memo["val"] = val
@@ -1614,10 +1720,10 @@ def tuner_name(number):
 	return name
 
 
-# ---------------------------------------------------------------- serviciul, citit o data pe eveniment
+# ---------------------------------------------------------------- service, read once per event
 
 def isi(name):
-	"""Constanta iServiceInformation, sau None pe imaginile unde lipseste."""
+	"""iServiceInformation constant, or None on images where it is missing."""
 	try:
 		return getattr(_ISI, name, None)
 	except Exception:
@@ -1625,25 +1731,25 @@ def isi(name):
 
 
 def hbbtv_semnalat(r):
-	"""HbbTV pe canalul care ruleaza: True / False / None (nu se stie).
-	Un nucleu cu sHBBTVUrl raspunde el. Nucleul imaginii HDSatelit citeste AIT-ul si da
-	sAITPID din PMT (lib/dvb/pmt.cpp): 0 = fara AIT HbbTV, peste 0 = PID-ul AIT. Cat PMT-ul nu e citit (-1), si pe
-	imaginile fara sAITPID, raspunsul vine din baza pistelor (Components/HdsPisteCanale.py, citita din PMT); un canal
-	pe care baza nu-l stie e „nu se stie”, nu „nu”. Daca AIT-ul are si o aplicatie de pornit la ROSU: hbbtv_rosu."""
+	"""HbbTV on the running channel: True / False / None (unknown). A kernel
+	with sHBBTVUrl answers itself. The image kernel HDSatelit reads the AIT and provides
+	sAITPID from PMT (lib/dvb/pmt.cpp): 0 = no AIT HbbTV, over 0 = AIT PID. As long as the PMT is not read (-1), and on
+	images without sAITPID, the answer comes from the track database (Components/HdsPisteCanale.py, read from PMT); a channel
+	the database doesn't know is "unknown", not "no". If the AIT also has an application to start on RED: hbbtv_rosu."""
 	try:
 		from Components.HdsDvbIHbbtv import din_info
 		if din_info(r.info(), _ISI) is not None:
 			return True
 	except (ImportError, AttributeError):
 		pass
-	# Nucleul nostru are sHBBTVUrl in enum (din OE-Alliance), dar servicedvb nu-l completeaza (mereu ""): un URL gol nu
-	# inseamna „nu” cand nucleul da si sAITPID, care hotaraste mai jos (14.11.2026, Eduard: semnul rosu fara textul HbbTV).
+	# Our kernel has sHBBTVUrl in enum (from OE-Alliance), but servicedvb does not populate it (always ""): an empty URL does
+	# not mean "no" when the kernel also provides sAITPID, which decides below (14.11.2026, Eduard: red sign without HbbTV text).
 	if isi("sHBBTVUrl") is not None:
 		if r.gets("sHBBTVUrl"):
 			return True
 		if isi("sAITPID") is None:
 			return False
-	# nucleul care da PID-ul AIT din PMT (sAITPID: -1 PMT necitit sau program din cache, 0 fara AIT, altfel PID-ul)
+	# kernel providing the AIT PID from PMT (sAITPID: -1 PMT unread or program from cache, 0 no AIT, otherwise the PID)
 	if isi("sAITPID") is not None:
 		v = r.geti("sAITPID")
 		if v >= 0:
@@ -1660,9 +1766,9 @@ def hbbtv_semnalat(r):
 
 
 def hbbtv_rosu(r):
-	"""Semnul rosu HbbTV din bara: True cand AIT-ul citit de nucleu pe canalul redat are o aplicatie de pornit la ROSU
-	si setarea semnului e pornita (Components/HdsHbbtv.arata_semn, numai pe imaginea HDSatelit). Pe imaginile fara
-	sAITPID / sHBBTVAit sau fara modul: False."""
+	"""Red sign HbbTV in the bar: True when the AIT read by the kernel on the played channel has an application to start
+	on RED and the sign setting is on (Components/HdsHbbtv.arata_semn, only on HDSatelit image). On images without
+	sAITPID / sHBBTVAit or without module: False."""
 	if isi("sAITPID") is None or isi("sHBBTVAit") is None:
 		return False
 	def fn():
@@ -1672,9 +1778,9 @@ def hbbtv_rosu(r):
 
 
 def rosu_deschide_hbbtv(r):
-	"""ROSU pe bara deschide aplicatia HbbTV a canalului redat: HbbTV pornit din setari si AIT-ul citit are o aplicatie
-	de pornit (aceeasi conditie ca HdsHbbtvPornire.hotarare_rosu; fara setarea semnului, care tine numai de semn).
-	Pe imaginile fara sAITPID / sHBBTVAit sau fara modul: False."""
+	"""RED on the bar opens the HbbTV application of the played channel: HbbTV started from settings and the read AIT has an
+	application to start (same condition as HdsHbbtvPornire.hotarare_rosu; without the sign setting, which only concerns the sign).
+	On images without sAITPID / sHBBTVAit or without module: False."""
 	if isi("sAITPID") is None or isi("sHBBTVAit") is None:
 		return False
 	def fn():
@@ -1690,10 +1796,10 @@ def rosu_deschide_hbbtv(r):
 
 
 def rosu_text(r):
-	"""Legenda tastei ROSII din bara (tema Pro, HdsInfo RedKeyText): „HbbTV” pe canalele
-	unde ROSU deschide aplicatia HbbTV (Screens/InfoBar.hdsHbbtvRosu o ia inaintea inregistrarii); altfel ce i-a
-	alocat omul tastei (Components/HdsTasteRapide, scurt), iar fara alocare „Înregistrează” (functia obisnuita a
-	tastei pe bara). O alocare „Nimic” lasa legenda goala."""
+	"""RED key legend in the bar (Pro theme, HdsInfo RedKeyText): "HbbTV" on channels where RED
+	opens the HbbTV application (Screens/InfoBar.hdsHbbtvRosu takes precedence over recording); otherwise what the user
+	assigned to the key (Components/HdsTasteRapide, short), and without assignment "Record" (the usual function of the key
+	on the bar). A "Nothing" assignment leaves the legend empty."""
 	if rosu_deschide_hbbtv(r):
 		return u"HbbTV"
 	try:
@@ -1702,8 +1808,8 @@ def rosu_text(r):
 		if a == "none":
 			return u""
 		if a != "default":
-			# listele tastelor se fac la import, uneori inainte de traducere: textul se traduce din nou la afisare
-			# (HdsTasteRapide.text_tasta, 553b0a53c); un text deja tradus trece neschimbat
+			# key lists are created at import, sometimes before translation: text is translated again at display
+			# (HdsTasteRapide.text_tasta, 553b0a53c); an already translated text passes unchanged
 			text = HdsTasteRapide.text_actiune(a)
 			traduce = getattr(HdsTasteRapide, "text_tasta", None)
 			return u(traduce("red", text) if traduce else text)
@@ -1713,7 +1819,7 @@ def rosu_text(r):
 
 
 def text_hbbtv(r):
-	"""„da” / „nu are” (canalul nu anunta HbbTV) / „nu se știe” (nu s-a citit inca) pentru afisaj."""
+	""""yes" / "none" (channel does not announce HbbTV) / "unknown" (not read yet) for display."""
 	v = hbbtv_semnalat(r)
 	return tr("unknown") if v is None else (tr("yes") if v else tr("no_value"))
 
@@ -1724,20 +1830,21 @@ class Snap(object):
 
 _snap = [None]
 _page_readings = _thread_local()
+_page_lots = [0]    # how many such batches are under way, on any thread
 
 
 def snapshot(source, what):
-	"""Datele citite din serviciu se impart intre toate convertoarele care primesc acelasi eveniment.
+	"""Data read from the service is shared among all converters receiving the same event.
 
-	Sursa trimite acelasi tuplu `what` tuturor convertoarelor legate de ea, deci
-	`what is` + aceeasi sursa inseamna acelasi moment. Nu se tine niciun obiect enigma2
-	(serviciul nu ramane viu dupa schimbare), doar valori Python.
+	The source sends the same `what` tuple to all converters linked to it, so
+	`what is` + same source means the same moment. No enigma2 object is kept (the service
+	does not remain alive after change), only Python values.
 	"""
 	lot = getattr(_page_readings, "lot", None)
 	if lot is not None:
 		if what is None or what is lot[0]:
-			# Numai valori Python, cel mult 16 surse, numai in apelul sincron al paginii.
-			# Sursa se tine aici doar pana la finally, ca id-ul ei sa nu fie refolosit.
+			# Keep the source and optional reader only until _page_notify returns.
+			# Never put either in the snapshot shared beyond this call.
 			key = id(source)
 			entry = lot[1].get(key)
 			if entry is not None and entry[0] is source:
@@ -1746,9 +1853,9 @@ def snapshot(source, what):
 			s.what, s.src, s.f = lot[0], key, {}
 			if len(lot[1]) >= 16:
 				lot[1].clear()
-			lot[1][key] = (source, s)
+			lot[1][key] = (source, s, None)
 			return s
-		# Un eveniment nou intrat in timpul desenarii invalideaza citirile lotului.
+		# A new event entering during drawing invalidates the batch reads.
 		lot[1].clear()
 	s = _snap[0]
 	if what is not None and s is not None and s.what is what and s.src == id(source):
@@ -1762,8 +1869,120 @@ def snapshot(source, what):
 	return s
 
 
+_IP_VIDEO_TYPES = {
+	"MPEG1": 6, "MPEG2": 0, "MPEG4": 4, "H263": 2, "H264": 1, "AVC": 1,
+	"H265": 7, "HEVC": 7, "VC1": 3, "AVS": 16, "AVS2": 40, "VP8": 8, "VP9": 9,
+}
+
+
+def _ip_video_type(label):
+	# GStreamer may include a profile or report a caps name instead of a tag.
+	name = label.partition("(")[0].strip().upper()
+	if name.startswith("VIDEO/X-"):
+		name = name[8:]
+	if name.endswith(" VIDEO"):
+		name = name[:-6]
+	return _IP_VIDEO_TYPES.get(name.replace(".", "").replace("-", ""), -1)
+
+
+def _stream_video_type(r):
+	ref = r.ref()
+	path = ref["path"]
+	# A literal URL has a colon inside field 10, which parse_ref usually sees escaped.
+	if not ref["url"]:
+		fields = r.sref().split(":", 10)
+		path = fields[10] if len(fields) == 11 else ""
+		scheme, separator, _ = path.partition("://")
+		if not separator or not scheme.isalpha():
+			return -1
+	if ref["stype"] in RADIO_STYPES or is_audio_url(path) or path.lower().startswith(("dab://", "file://")):
+		return -1
+	if ref["url"] and r.kind() != "ip":
+		return -1
+	tag = r.gets("sTagVideoCodec")
+	video = _ip_video_type(tag)
+	if video >= 0:
+		return video
+	if "8897/tv/" in path:
+		from Components import HdsIptvAdrese
+		state = HdsIptvAdrese.stareCale(r.sref())
+		if state and state.get("video_type") is not None:
+			return state["video_type"]
+	# Decoder state is global. Ignore it before video starts and for ambiguous
+	# multi-decoder reports. Never infer a codec from the picture size.
+	if r.geti("sVideoHeight") <= 0:
+		return -1
+	try:
+		with open("/proc/vfmw/scd", encoding="ascii", errors="replace") as status:
+			types = set()
+			for line in status.read(16384).splitlines():
+				key, _, value = line.partition(":")
+				if key.strip() == "Cfg standard":
+					types.add(_ip_video_type(value))
+			if len(types) == 1:
+				return types.pop()
+	except OSError:
+		pass
+	return -1
+
+
+def page_reader(source, what):
+	"""Share native service handles only within one synchronous page notification."""
+	lot = getattr(_page_readings, "lot", None)
+	if lot is None or (what is not None and what is not lot[0]):
+		return None
+	key = id(source)
+	entry = lot[1].get(key)
+	if entry is not None and entry[0] is source and entry[2] is not None:
+		return entry[2]
+	# Reader obtains the bounded, source-specific snapshot and performs no I/O.
+	reader = Reader(source, what)
+	lot[1][key] = (source, lot[1][key][1], reader)
+	return reader
+
+
+# VIT2212A (22.12.2026): one Reader for all the converters that receive the same service event. Each of the ~120 texts of a channel change made
+# its own and asked the kernel again for the same service and the same information. session.CurrentService opens this around the
+# sending of one event and closes it at the end of it, whatever happens inside; the closed Reader gives back the service and its
+# information at once (nothing of the old channel lives past the start of the new one), and an event that comes while another one
+# is being sent has its own, after which the first one starts with a new Reader.
+_event_reader = [None, None, None]    # the message being sent, the source, its Reader
+
+
+def event_begin(what):
+	"""-> what event_end needs"""
+	before = _event_reader[0]
+	_event_let_go()
+	_event_reader[0] = what
+	return before
+
+
+def event_end(before):
+	_event_let_go()
+	_event_reader[0] = before
+
+
+def _event_let_go():
+	r, _event_reader[1], _event_reader[2] = _event_reader[2], None, None
+	if r is not None:
+		r._service = r._info = False
+
+
+def event_reader(source, what):
+	"""The Reader of the event being sent, for its source; for anything else, an ordinary one."""
+	e = _event_reader
+	if what is None or e[0] is not what:
+		return Reader(source, what)
+	if e[1] is source:
+		return e[2]
+	r = Reader(source, what)
+	if e[1] is None:
+		e[1], e[2] = source, r
+	return r
+
+
 class Reader(object):
-	"""Citiri lenese din serviciul curent; fiecare valoare o singura data pe eveniment."""
+	"""Lazy reads from the current service; each value once per event."""
 
 	def __init__(self, source, what):
 		self.source = source
@@ -1804,6 +2023,27 @@ class Reader(object):
 		f[key] = v
 		return v
 
+	def _ip_tv(self):
+		# Decoder 0 may still contain the last TV picture during radio or file playback.
+		ref = self.ref()
+		return (ref["url"] and ref["stype"] not in RADIO_STYPES and not ref["path"].lower().startswith(("file:", "/"))
+			and not is_audio_url(ref["path"]) and self.kind() == "ip" and not ref_releu_dvb(self.sref()))
+
+	def decoder_video(self, name):
+		"""Return a missing IPTV video field from the main decoder, or zero if unavailable."""
+		if name not in _VIDEO_NODES or not self._memo("ip_tv", self._ip_tv):
+			return 0
+		node, base = _VIDEO_NODES[name]
+		try:
+			# As in decoder.cpp, even digit-only sizes are hex (780 x 438 = Full HD).
+			with open("/proc/stb/vmpeg/0/" + node) as stream:
+				value = int(stream.read().strip(), base)
+			if 0 < value <= (120000 if base == 10 else 16384):
+				return value
+		except (IOError, OSError, ValueError):
+			pass
+		return 0
+
 	def geti(self, name):
 		def fn():
 			c = isi(name)
@@ -1811,8 +2051,13 @@ class Reader(object):
 			if c is None or i is None:
 				return -1
 			v = i.getInfo(c)
-			return int(v) if v is not None else -1
+			v = int(v) if v is not None else -1
+			if v <= 0 and name in _VIDEO_NODES:
+				return self.decoder_video(name) or v
+			return v
 		v = self._memo("i:" + name, fn)
+		if name == "sVideoType" and (v is None or v < 0):
+			v = self._memo("ip:video_type", lambda: _stream_video_type(self))
 		return -1 if v is None else v
 
 	def gets(self, name):
@@ -1826,7 +2071,7 @@ class Reader(object):
 		return v or u""
 
 	def sref(self):
-		"""Referinta din info; daca imaginea o da goala, cea tinuta de sursa (session.CurrentService.serviceref)."""
+		"""Reference from info; if the image returns it empty, the one held by the source (session.CurrentService.serviceref)."""
 		s = self.gets("sServiceref")
 		if s or self.info() is None:
 			return s
@@ -1885,8 +2130,8 @@ class Reader(object):
 		return self.geti("sIsCrypted") == 1 or bool(self.caids())
 
 	def acces_acum(self):
-		"""„criptat” / „fta” din analiza de acum (CAID-urile sau sIsCrypted din PMT), None cat nu s-a aflat inca:
-		nucleul da sIsCrypted = -1 pana vine PMT-ul (servicedvb.cpp), iar -1 nu inseamna FTA."""
+		""""encrypted" / "fta" from current analysis (CAIDs or sIsCrypted from PMT), None until found: kernel
+		returns sIsCrypted = -1 until PMT arrives (servicedvb.cpp), and -1 does not mean FTA."""
 		if self.caids() or self.geti("sIsCrypted") == 1:
 			return "criptat"
 		if self.geti("sIsCrypted") == 0:
@@ -1894,9 +2139,9 @@ class Reader(object):
 		return None
 
 	def acces(self):
-		"""Ce arata bara pentru acces: starea de acum; pana vine analiza, cea tinuta minte pe canal (modulul imaginii
-		Components/HdsAccesCanale.py), iar fara ea None = nimic pe ecran. Pe imaginile
-		fara modul nu se tine minte nimic, dar nici nu se mai arata FTA inainte de analiza."""
+		"""What the bar shows for access: current state; until analysis arrives, the one remembered on the channel (image
+		module Components/HdsAccesCanale.py), and without it None = nothing on screen. On
+		images without the module nothing is remembered, but FTA is no longer shown before analysis."""
 		def fn():
 			acum = self.acces_acum()
 			try:
@@ -1920,10 +2165,10 @@ class Reader(object):
 		return self._memo("caidpids", fn) or []
 
 	def track_list(self):
-		"""([(codec, limba, pid), ...], indicele pistei curente sau -1). Toate pistele audio."""
+		"""([(codec, language, pid), ...], index of current track or -1). All audio tracks."""
 		def fn():
 			s = self.service()
-			a = s and s.audioTracks()
+			a = piste_sunet(s)
 			if not a:
 				return ([], -1)
 			n = int(a.getNumberOfTracks() or 0)
@@ -1939,7 +2184,7 @@ class Reader(object):
 			comp = []
 
 			def componente():
-				# componentele EIT se citesc o singura data, numai daca o pista are textul componentei in locul limbii
+				# EIT components are read once, only if a track has component text instead of language
 				if not comp:
 					comp.append(componente_sunet(self.info()))
 				return comp[0]
@@ -1967,15 +2212,16 @@ class Reader(object):
 					lang = piste.limbaAudio(s, k, lang)
 				nume, varianta = limba_pistei(lang, componente, vazute)
 				limbi.append(nume)
-				# pistele „Audiodeskription” / „Originalton” raman deosebite: varianta langa limba
-				rows.append((audio_codec(desc), join([nume, varianta]), pid))
+				# "Audiodeskription" / "Originalton" tracks remain distinct: variant next to language
+				# the channels are known only from a home server
+				rows.append((join([audio_codec(desc), u(getattr(ti, "canale", u""))]), join([nume, varianta]), pid))
 			self.f["limbi_piste"] = limbi
 			return (rows, cur if 0 <= cur < n else -1)
 		v = self._memo("tracks", fn)
 		return v if v else ([], -1)
 
 	def sub_list(self):
-		"""(lista de tupluri din getSubtitleList cu cel putin 5 campuri, pista pornita sau None)."""
+		"""(list of tuples from getSubtitleList with at least 5 fields, started track or None)."""
 		def fn():
 			s = self.service()
 			sub = s and s.subtitle()
@@ -1998,10 +2244,10 @@ class Reader(object):
 		return self._memo("rj", lambda: receptie(self.sref()))
 
 	def audio(self):
-		"""(numar piste, codec pista curenta, limba pista curenta)."""
+		"""(number of tracks, current track codec, current track language)."""
 		def fn():
 			s = self.service()
-			a = s and s.audioTracks()
+			a = piste_sunet(s)
 			if not a:
 				return (0, u"", u"")
 			n = int(a.getNumberOfTracks() or 0)
@@ -2029,7 +2275,7 @@ class Reader(object):
 				pass
 			nume = language_name(lang)
 			if not nume and lang:
-				# textul componentei din EIT in locul limbii: limba din codul ISO al componentei, ca in track_list
+				# EIT component text instead of language: language from the component's ISO code, as in track_list
 				self.track_list()
 				limbi = self.f.get("limbi_piste") or []
 				nume = limbi[cur] if 0 <= cur < len(limbi) else u""
@@ -2047,7 +2293,7 @@ class Reader(object):
 		return self._memo("subs", fn) or 0
 
 	def kind(self):
-		"""Felul receptiei: s, c, t, a, dab_native, dab_relay, dab_streamer, t2mi_url, ip, file, record sau ''."""
+		"""Reception type: s, c, t, a, dab_native, dab_relay, dab_streamer, t2mi_url, ip, file, record or ''."""
 		def fn():
 			if self.info() is None:
 				return ""
@@ -2068,7 +2314,7 @@ class Reader(object):
 				if u"dab" in up and is_local_host(host):
 					return "dab_relay"
 				if ref_releu_dvb(self.sref()):
-					# canal de satelit (cablu, terestru) prin Stream Relay: felul transponderului lui
+					# satellite channel (cable, terrestrial) via Stream Relay: its transponder type
 					k = tp_kind(self.tp())
 					if k:
 						return k
@@ -2108,7 +2354,7 @@ class Reader(object):
 		return k == "ip" and bool(rj_dict(self.rj() or {}, "t2"))
 
 	def carrier_tp(self):
-		"""Transponderul purtator pentru DAB sau T2-MI venit ca flux: din json, din URL, din referinta 4115."""
+		"""Carrier transponder for DAB or T2-MI received as stream: from json, from URL, from 4115 reference."""
 		def fn():
 			d = self.rj()
 			p = rj_dict(d or {}, "purtator")
@@ -2139,7 +2385,7 @@ _static_tp_memo = {"ref": None, "tp": {}}
 
 
 def static_tp(cref):
-	"""Transponderul din lista de canale pentru o referinta (fara acordare)."""
+	"""Transponder from channel list for a reference (without tuning)."""
 	if _static_tp_memo["ref"] == cref:
 		return _static_tp_memo["tp"]
 	tp = {}
@@ -2163,7 +2409,7 @@ def static_tp(cref):
 # ================================================================ OSD extins
 
 def reader_etp(r):
-	"""(transponder, fel) pentru campurile de receptie; la DAB/T2-MI prin flux, purtatorul. Memo pe eveniment."""
+	"""(transponder, type) for reception fields; for DAB/T2-MI via stream, the carrier. Memo per event."""
 	def fn():
 		k = r.kind()
 		if k in ("s", "c", "t", "a"):
@@ -2183,15 +2429,15 @@ def reader_etp(r):
 	return v if v else ({}, "")
 
 
-# ---------------------------------------------------------------- optiuni comune: pagina si filtre de receptie
+# ---------------------------------------------------------------- common options: page and reception filters
 
 FILTERS = ("OnS", "OnC", "OnT", "OnT1", "OnT2", "OnDvb", "OnIp", "OnRotor")
-# felurile de receptie prin flux care au un purtator DVB tinut de un tuner al receptorului (reader_etp)
+# stream reception types that have a DVB carrier held by a receiver tuner (reader_etp)
 FEL_FLUX_PURTATOR = ("dab_native", "dab_relay", "dab_streamer", "t2mi_url", "ip")
 
 
 def parse_page_filters(tokens):
-	"""(pagina 1..6 sau 0, filtre) din bucatile argumentului: `P2`, `OnS`, `OnC`... Restul se ignora."""
+	"""(page 1..6 or 0, filters) from argument chunks: `P2`, `OnS`, `OnC`... The rest is ignored."""
 	page = 0
 	filters = []
 	for t in tokens:
@@ -2204,7 +2450,7 @@ def parse_page_filters(tokens):
 
 
 def filter_ok(r, filters):
-	"""Adevarat daca felul receptiei se potriveste cu macar un filtru (fara filtre: mereu)."""
+	"""True if reception type matches at least one filter (no filters: always)."""
 	if not filters:
 		return True
 	if r.info() is None:
@@ -2226,7 +2472,7 @@ def filter_ok(r, filters):
 			n = fe_number(r)
 			if n >= 0 and has_rotor(n, ival(tp, "orbital_position")):
 				return True
-		# un post DAB+ / un program DVB-T2 venit prin releu: semnalul e al tunerului care tine purtatorul (DVB)
+		# a DAB+ station / DVB-T2 program received via relay: signal is that of the tuner holding the carrier (DVB)
 		if f == "OnDvb" and (k in ("s", "c", "t", "a") or (k in FEL_FLUX_PURTATOR and ek in ("s", "c", "t", "a"))):
 			return True
 		if f == "OnIp" and k not in ("s", "c", "t", "a", "") and ek not in ("s", "c", "t", "a"):
@@ -2234,24 +2480,24 @@ def filter_ok(r, filters):
 	return False
 
 
-# ---------------------------------------------------------------- pagini (SecondInfoBar: manual, cu rotire doar la cerere)
+# ---------------------------------------------------------------- pages (SecondInfoBar: manual, with rotation only on request)
 
 PAGES = (1, 2, 3, 4, 5, 6)
-# ordinea in care se arata paginile: ghidul canalului (5) primul, apoi paginile tehnice. Numerele din skin (P1..P6,
-# Page,<n>) raman; se schimba doar locul lor in lista paginilor valide, deci pozitia, punctele si titlul.
+# order in which pages are shown: channel guide (5) first, then technical pages. Numbers from skin (P1..P6,
+# Page,<n>) remain; only their place in the valid page list changes, thus position, dots, and title.
 PAGE_ORDER = (5, 1, 2, 3, 4, 6)
 EPG_PAGE = 5
 PAGE_KEYS = {1: "page_reception", 2: "page_antenna", 3: "page_av", 4: "page_service", 5: "page_guide", 6: "page_receiver"}
-# cat timp ramane valabila cererea de redeschidere a barei pe ghid dupa un ecran deschis din ea (secunde)
+# how long the request to reopen the bar on the guide remains valid after a screen opened from it (seconds)
 PAGE_RESUME_S = 5.0
-# 0 = manual (implicit): pagina se schimba doar din tastele ecranului (stanga / dreapta) si ramane
-# pe loc oricat sta ecranul deschis. Altfel secundele pe pagina, alese in panoul de setari al skinului (HdsSkinSetari):
-# config.plugins.HdsSkin.pagina, sau `rotire=` / `pagina=` din fisierul lui, daca pluginul nu a definit inca optiunea
+# 0 = manual (default): page changes only from screen keys (left / right) and stays put as
+# long as the screen is open. Otherwise seconds per page, chosen in the skin settings panel (HdsSkinSetari):
+# config.plugins.HdsSkin.page, or `rotation=` / `page=` from its file, if the plugin has not defined the option yet
 PAGE_MANUAL = 0.0
 PAGE_PERIOD = PAGE_MANUAL
 PAGE_PERIODS = (0, 4, 5, 6, 7, 8, 10, 12, 15, 20)
-# o versiune mai veche a panoului scria `pagina=7` in orice .conf salvat, si cand nu alesese nimeni timpul (7 era
-# implicitul); deci `pagina=7` nu e o alegere: se trece mai departe (config, apoi manual). Celelalte valori vechi raman.
+# an older version of the panel wrote `page=7` in any saved .conf, and when no one had chosen the time (7
+# was the default); so `page=7` is not a choice: it moves on (config, then manual). Other old values remain.
 PAGE_OLD_DEFAULT = 7
 PAGE_CONF = "/etc/enigma2/hdsatelit-culori.conf"
 
@@ -2260,18 +2506,18 @@ try:
 except Exception:
 	_weakref = None
 
-# active = pagina aratata; valid = paginile cu date pentru serviciul redat, in ordinea PAGE_ORDER; t0 = cand a pornit
-# numaratoarea rotirii; period = secundele pe pagina (0 = manual), citite o data la fiecare aratare (page_start), nu la
-# tic; neatins = de la aratare omul nu a apasat nicio tasta de pagina sau de cursor (atunci bara trece singura pe ghid
-# cand vine EPG-ul); reia = (serviciu, id emisiune, moment) dupa un ecran deschis din bara, ca bara sa se redeschida
-# pe ghid cu cursorul pe aceeasi emisiune
+# active = shown page; valid = pages with data for the played service, in PAGE_ORDER; t0 = when rotation count
+# started; period = seconds per page (0 = manual), read once per show (page_start), not per tick; untouched = since
+# showing, the user has not pressed any page or cursor key (then the bar switches to guide by itself when EPG
+# arrives); resume = (service, event id, moment) after a screen opened from the bar, so the bar reopens on the
+# guide with the cursor on the same event
 _pages = {"active": 5, "valid": PAGE_ORDER, "t0": 0.0, "slot": 0, "shown": False, "period": PAGE_PERIOD,
 	"neatins": False, "reia": None}
 _page_conf = {"mtime": None, "v": None}
 
 
 def _page_period_value(v):
-	"""Secundele pe pagina din text (0 = manual), doar valorile din panou; altfel None. Nu arunca."""
+	"""Seconds per page from text (0 = manual), only values from the panel; otherwise None. Do not throw."""
 	try:
 		n = int(v.strip())
 	except Exception:
@@ -2280,9 +2526,9 @@ def _page_period_value(v):
 
 
 def _page_period_conf():
-	"""Alegerea din fisierul panoului; recitit doar cand se schimba mtime. None daca lipseste.
-	`rotire=` (forma noua): 0 = manual sau secundele. `pagina=` (forma veche), doar cand lipseste `rotire=`:
-	7 = implicitul vechi, nu o alegere (None); celelalte valori raman."""
+	"""Choice from the panel file; reread only when mtime changes. None if missing.
+	`rotation=` (new form): 0 = manual or seconds. `page=` (old form), only when `rotation=` is missing:
+	7 = old default, not a choice (None); other values remain."""
 	try:
 		st = os.stat(PAGE_CONF)
 	except Exception:
@@ -2311,9 +2557,9 @@ def _page_period_conf():
 
 
 def page_period_read():
-	"""Secundele pe pagina, 0 = manual: fisierul panoului HdsSkinSetari (scris atomic la salvare; ramane si cand
-	/etc/enigma2/settings nu apuca sa se salveze), altfel optiunea din config, altfel manual.
-	Ieftin (un stat, fisierul doar cand s-a schimbat); se cheama doar din page_start. Nu arunca."""
+	"""Seconds per page, 0 = manual: HdsSkinSetari panel file (written atomically on save; remains even when
+	/etc/enigma2/settings fails to save), otherwise option from config, otherwise manual.
+	Cheap (a stat, file only when changed); called only from page_start. Do not throw."""
 	v = _page_period_conf()
 	if v is not None:
 		return v
@@ -2325,7 +2571,7 @@ def page_period_read():
 	except Exception:
 		pass
 	return PAGE_PERIOD
-# pagina (0 = orice schimbare) -> {id: convertor}, cu referinte slabe (nu tin convertorul viu)
+# page (0 = any change) -> {id: converter}, with weak references (do not keep converter alive)
 _page_subs = {}
 
 
@@ -2334,11 +2580,13 @@ def page_active():
 
 
 def page_hidden(page):
-	"""Convertorul paginii `page` (P<n>) nu are ce arata: pagina nu e cea activa sau ecranul cu pagini e ascuns. Cat e
-	ascuns, page_stop lasa activa prima pagina din ordine (ghidul), deci verificarea numai a paginii active ar face
-	convertoarele ei sa se recalculeze la fiecare eveniment al serviciului (la fiecare zap, de cateva ori), pentru un
-	ecran care nu se vede. La aratare page_start le reimprospateaza."""
-	return bool(page) and (not _pages["shown"] or _pages["active"] != page)
+	"""The converter of the `page` (P<n>) page has nothing to show: page is not active or the page screen is hidden.
+	While hidden, page_stop leaves the first page in order (guide) active, so checking only the active page
+	would make its converters recalculate on every service event (on every zap, several times), for a screen
+	that is not visible. On showing, page_start refreshes them."""
+	if not page:
+		return False
+	return not _pages["shown"] or _pages["active"] != page
 
 
 def page_valid():
@@ -2380,8 +2628,8 @@ def _page_targets(pages):
 
 
 def _page_notify(targets, what=None):
-	"""Lot sincron: contractul vechi _on_page() ramane valabil, Reader imparte valorile.
-	Refresh-ul explicit se transmite mereu; numai page_set identic este deja oprit."""
+	"""Synchronous batch: the old _on_page() contract remains valid, Reader splits values.
+	Explicit refresh is always transmitted; only identical page_set is already stopped."""
 	if not targets:
 		return
 	previous = getattr(_page_readings, "lot", None)
@@ -2389,10 +2637,11 @@ def _page_notify(targets, what=None):
 		previous[1].clear()
 	lot = [what, {}]
 	_page_readings.lot = lot
+	_page_lots[0] += 1
 	try:
 		refresh_lang()
-		# Contract optional cu memoria pe tura GUI. Doua schimbari pot avea acelasi
-		# t0 pe un ceas cu rezolutie mica; noul lot trebuie sa vada serviciul actual.
+		# Optional contract with memory on GUI turn. Two changes can have the same
+		# t0 on a low-resolution clock; the new batch must see the current service.
 		mod = sys.modules.get("Components.Converter.HdsInfo")
 		clear = getattr(mod, "golesteCitiriPagina", None)
 		if clear is not None:
@@ -2414,11 +2663,12 @@ def _page_notify(targets, what=None):
 		if previous is not None:
 			previous[1].clear()
 		_page_readings.lot = previous
+		_page_lots[0] -= 1
 
 
 def page_set(active, valid=None):
-	"""Schimba pagina activa (si lista paginilor valide); anunta doar convertoarele atinse. Intoarce True daca s-a schimbat ceva.
-	La schimbarea paginii (tasta sau rotire) numaratoarea rotirii o ia de la capat: pagina aleasa sta o perioada intreaga."""
+	"""Changes the active page (and valid page list); notifies only affected converters. Returns True if something changed.
+	On page change (key or rotation) the rotation count starts over: the chosen page stays for a full period."""
 	old = _pages["active"]
 	oldvalid = _pages["valid"]
 	valid = page_order(valid if valid is not None else oldvalid) or (1,)
@@ -2440,7 +2690,7 @@ def page_set(active, valid=None):
 
 
 def page_order(pages):
-	"""Paginile date, fara dubluri, in ordinea de aratare (PAGE_ORDER); numerele necunoscute se lasa deoparte."""
+	"""Given pages, without duplicates, in order of showing (PAGE_ORDER); unknown numbers are left aside."""
 	try:
 		have = set([int(p) for p in pages])
 	except Exception:
@@ -2449,9 +2699,9 @@ def page_order(pages):
 
 
 def valid_pages(r):
-	"""Paginile cu date pentru serviciul redat, in ordinea de aratare: 5 ghidul doar cu EPG (emisiunea de acum din
-	serviciu sau program in cache-ul EPG), 1 receptia mereu, 2 antena doar la receptie DVB, 3 imagine si sunet cand
-	ruleaza ceva, 4 serviciu la DVB si inregistrari, 6 receptor mereu."""
+	"""Data pages for the played service, in display order: 5 guide with EPG only (current event or
+	program in EPG cache), 1 reception always, 2 antenna for DVB reception only, 3 image and sound when
+	playing, 4 service for DVB and recordings, 6 receiver always."""
 	pages = set([1, 6])
 	try:
 		if r.info() is not None:
@@ -2469,7 +2719,7 @@ def valid_pages(r):
 
 
 def _page_before(valid, cur):
-	"""Pagina valida care vine in ordine chiar inaintea lui `cur`; daca nu e niciuna, prima valida de dupa ea."""
+	"""Valid page coming right before `cur`; if none, the first valid one after it."""
 	try:
 		k = PAGE_ORDER.index(cur)
 	except ValueError:
@@ -2484,7 +2734,7 @@ def _page_before(valid, cur):
 
 
 def page_next(valid, cur, d):
-	"""Pagina de la `d` locuri de `cur` in lista `valid` (ordinea de aratare), cu trecere de la un capat la altul."""
+	"""Page at `d` positions from `cur` in the `valid` list (display order), with wrap-around."""
 	valid = tuple(valid) or (1,)
 	if cur not in valid:
 		return valid[0]
@@ -2492,8 +2742,8 @@ def page_next(valid, cur, d):
 
 
 def page_touch():
-	"""O tasta a omului pe bara (pagina, cursor, descriere): bara nu mai e „neatinsa”, cererea de redeschidere se
-	sterge, iar rotirea (daca e aleasa) o ia de la capat, ca pagina sa nu se schimbe sub mana lui."""
+	"""User key on the bar (page, cursor, description): bar is no longer "untouched", reopen request is cleared,
+	and rotation (if enabled) starts over so the page doesn't change under the user's hand."""
 	_pages["neatins"] = False
 	_pages["reia"] = None
 	_pages["t0"] = _now()
@@ -2501,8 +2751,8 @@ def page_touch():
 
 
 def page_step(d):
-	"""Tasta de pagina: urmatoarea (d > 0) sau precedenta pagina valida, dupa locul in ordinea de aratare, cu trecere
-	de la un capat la altul. Intoarce pagina aratata."""
+	"""Page key: next (d > 0) or previous valid page, by display order, with wrap-around.
+	Returns the displayed page."""
 	nxt = page_next(_pages["valid"], _pages["active"], d)
 	page_touch()
 	page_set(nxt)
@@ -2510,14 +2760,14 @@ def page_step(d):
 
 
 def page_resume_set(sref, event_id):
-	"""Dupa un ecran deschis din bara (temporizator, ghid): bara se redeschide pe ghid, cu cursorul pe emisiunea
-	`event_id`, daca serviciul e acelasi si nu au trecut mai mult de PAGE_RESUME_S secunde."""
+	"""After a screen opened from the bar (timer, guide): bar reopens on the guide, with the cursor on the `event_id`
+	event, if the service is the same and no more than PAGE_RESUME_S seconds have passed."""
 	_pages["reia"] = (norm_ref(sref), event_id, _now())
 
 
 def _page_resume(r):
-	"""Id-ul emisiunii din cererea de redeschidere, daca e inca valabila pentru serviciul redat; altfel None (si
-	cererea expirata se sterge)."""
+	"""Event ID from the reopen request, if still valid for the played service; otherwise None (and
+	expired request is cleared)."""
 	v = _pages.get("reia")
 	if not v:
 		return None
@@ -2530,9 +2780,15 @@ def _page_resume(r):
 
 
 def page_start(r):
-	"""Ecranul se arata (sau serviciul se schimba cat se vede): prima pagina valida din ordine (ghidul cand exista
-	EPG); dupa un ecran deschis din bara, ghidul cu cursorul pe aceeasi emisiune. Cu rotire, numaratoarea porneste
-	de acum. Se cheama de doua ori la aratare (ecranul si PageTick): cererea de redeschidere nu se consuma aici."""
+	"""Screen is shown (or service changes while visible): first valid page in order (guide when EPG exists);
+	after a screen opened from the bar, guide with cursor on the same event. With rotation, the count
+	starts from now. Called twice on show (screen and PageTick): reopen request is not consumed here."""
+	# VIT2112A: the data of the receiver page (model, image, chip, cores) is read in the background and its texts are not asked again
+	# when it arrives: started here, with the bar, it is ready before the keys can reach that page (it stayed empty the first time)
+	try:
+		box_info()
+	except Exception as e:
+		log_once("box_info", e)
 	era_ascuns = not _pages["shown"]
 	_pages["shown"] = True
 	_pages["t0"] = _now()
@@ -2548,16 +2804,16 @@ def page_start(r):
 	if eid is not None and EPG_PAGE in valid:
 		target = EPG_PAGE
 		epg_select_id(eid)
-	# aceeasi pagina ca la ascundere: page_set nu anunta nimic, deci pagina se redeseneaza aici: ghidul mereu (cursorul
-	# sters la ascundere, sau pus pe emisiunea de dinainte de ecranul deschis din bara), oricare alta la trecerea din
-	# ascuns in vazut (cat a fost ascuns ecranul, convertoarele ei nu s-au recalculat: page_hidden)
+	# Same page as on hide: page_set announces nothing, so the page is redrawn here: guide always (cursor cleared on
+	# hide, or placed on the event before the screen opened from the bar), any other on transition from hidden to
+	# visible (while the screen was hidden, its converters were not recalculated: page_hidden).
 	if not page_set(target, valid) and (target == EPG_PAGE or era_ascuns):
 		page_refresh(target)
 
 
 def page_stop():
-	"""Ecranul se ascunde: inapoi la prima pagina din ordine, ca la urmatoarea deschidere sa se vada intai ea. Cererea
-	de redeschidere nu se sterge aici (ecranul deschis din bara o ascunde)."""
+	"""Screen is hidden: back to the first page in order, so that it is seen first on the next opening. Reopen
+	request is not cleared here (screen opened from the bar hides it)."""
 	era_vazut = _pages["shown"]
 	_pages["shown"] = False
 	_pages["slot"] = 0
@@ -2566,16 +2822,16 @@ def page_stop():
 	ca_reset()
 	valid = _pages["valid"]
 	if not page_set(valid[0] if valid else 1) and era_vazut:
-		# Chiar si ghidul ramas activ trebuie golit cand ecranul dispare.
+		# Even the guide remaining active must be cleared when the screen disappears.
 		_page_notify(_page_targets((0, _pages["active"])))
 
 
 def page_tick(r, dirty=False):
-	"""Chemat de PageTick la fiecare 500 ms si cand vin date noi despre serviciu (dirty, de ex. EPG-ul).
-	Manual (period 0): pagina nu se misca singura; la dirty se reface doar lista paginilor valide si pagina ramane
-	aceeasi cat e valida. Cu rotire: nu citeste nimic daca nu a venit randul schimbarii; pagina urmatoare dupa ordinea
-	de aratare. Cat bara e neatinsa, ghidul care tocmai a devenit valid (EPG venit dupa aratare) trece in fata.
-	Pagina care nu mai e valida trece pe cea valida dinaintea ei in ordine (1 e mereu valida)."""
+	"""Called by PageTick every 500 ms and when new service data arrives (dirty, e.g., EPG). Manual (period
+	0): page does not move by itself; on dirty, only the valid page list is rebuilt and the page remains the same
+	as long as it is valid. With rotation: reads nothing if it is not the change turn; next page by display order. While
+	the bar is untouched, the guide that just became valid (EPG arrived after show) moves to the front. A page
+	that is no longer valid moves to the valid one before it in order (1 is always valid)."""
 	if not _pages["shown"]:
 		return False
 	period = _pages["period"]
@@ -2604,12 +2860,12 @@ def page_tick(r, dirty=False):
 
 
 def page_dots():
-	"""`·  •  ·  ·` : un semn pe fiecare pagina valida, `•` pe cea activa (fontul skinului nu are cercuri)."""
+	"""`· • · ·` : a mark on each valid page, `•` on the active one (skin font has no circles)."""
 	return u"  ".join([u"•" if p == _pages["active"] else u"·" for p in _pages["valid"]])
 
 
 def page_position():
-	"""(pozitia paginii active intre cele valide, 1..n; n)."""
+	"""(position of the active page among valid ones, 1..n; n)."""
 	valid = _pages["valid"]
 	try:
 		return valid.index(_pages["active"]) + 1, len(valid)
@@ -2618,9 +2874,9 @@ def page_position():
 
 
 def page_refresh(page=None):
-	"""Redeseneaza convertoarele unei pagini (implicit cea activa) fara s-o schimbe, doar cat se vede ecranul.
-	Chemat dupa o alegere din afisaj sau din web: selectTrack si enableSubtitles nu trimit niciun eveniment de serviciu.
-	Toti primesc acelasi `what` nou, deci serviciul se citeste o singura data (Reader / snapshot). True daca a anuntat."""
+	"""Redraws a page's converters (default the active one) without changing it, only while the screen is
+	visible. Called after a selection from the display or web: selectTrack and enableSubtitles send no service event.
+	All receive the same new `what`, so the service is read only once (Reader / snapshot). True if announced."""
 	if not _pages["shown"]:
 		return False
 	page = _pages["active"] if page is None else page
@@ -2630,24 +2886,24 @@ def page_refresh(page=None):
 	return bool(targets)
 
 
-# ---------------------------------------------------------------- pagina 3: cursorul si alegerile din afisaj
-# Afisajul detaliat e interactiv pe pagina 3 (Video, audio): sus / jos muta un cursor pe o singura lista, in ordinea
-# pistele audio, „Fara subtitrari”, subtitrarile, apoi „Alte alegeri” (canal audio, downmix AC3 / DTS). OK alege
-# randul: pe imaginea HDSatelit din Screens/SecondInfoBar.py, pe celelalte din HdsSkinSetari/taste_afisaj.py. Starea
-# sta aici, langa pagini, ca sa mearga pe orice imagine care are skinul. Cursorul se tine dupa cheie (pista i, tuplul
-# subtitrarii, numele alegerii), nu dupa pozitie: o lista reordonata nu muta cursorul pe alta pista; o pista care
-# dispare il lasa pe randul de la aceeasi pozitie (taiat la ultimul rand).
-# Alegerea efectiva a pistei si a subtitrarii NU se face aici: se cheama modulul imaginii Components/HdsPisteLimbi.py
-# (tine minte alegerea facuta de mana pe canal); doar unde lipseste (alte imagini) se merge pe drumul clasic.
+# ---------------------------------------------------------------- page 3: cursor and display choices Detailed
+# display is interactive on page 3 (Video, audio): up / down moves a cursor on a single list, in the order of audio
+# tracks, "No subtitles", subtitles, then "Other choices" (audio channel, downmix AC3 / DTS). OK selects the row: on
+# the HDSatelit image from Screens/SecondInfoBar.py, on others from HdsSkinSetari/taste_afisaj.py. The state stays here,
+# next to the pages, so it works on any image that has the skin. The cursor is tracked by key (track i, subtitle tuple,
+# choice name), not by position: a reordered list does not move the cursor to another track; a track that disappears
+# leaves it on the row at the same position (truncated to the last row). The
+# actual choice of track and subtitle is NOT done here: the image module Components/HdsPisteLimbi.py is called (it
+# remembers the manual choice per channel); only where it is missing (other images) is the classic path followed.
 
 SEL_PAGE = 3
-# k = cheia randului sub cursor; cat timp omul nu a apasat sus / jos (mut False) cursorul sta pe pista audio pornita
-# i = ultima pozitie (pentru cheia care dispare); top = primul rand vazut in coloana; vis = randurile vazute (din skin)
+# k = row key under cursor; as long as user hasn't pressed up / down (mut False) cursor stays on active audio
+# track i = last position (for disappearing key); top = first row seen in column; vis = rows seen (from skin).
 _sel = {"k": None, "i": 0, "mut": False, "top": {"a": 0, "s": 0}, "vis": {"a": MAX_ROWS, "s": MAX_ROWS}}
 
 
 def sel_reset():
-	"""La aratare, la zap si la ascundere: cursorul revine pe pista audio pornita, listele sus."""
+	"""On show, on zap, and on hide: cursor returns to the active audio track, lists at the top."""
 	_sel["k"] = None
 	_sel["i"] = 0
 	_sel["mut"] = False
@@ -2655,7 +2911,7 @@ def sel_reset():
 
 
 def sel_visible(col, n):
-	"""Skinul spune cate randuri se vad in coloana `a` (sunet) sau `s` (subtitrari, cu „Fara subtitrari”)."""
+	"""Skin specifies how many rows are visible in column `a` (sound) or `s` (subtitles, with "No subtitles")."""
 	try:
 		n = int(n)
 		if col in ("a", "s") and 1 <= n <= ROW_LIMIT:
@@ -2665,7 +2921,7 @@ def sel_visible(col, n):
 
 
 def sub_key(e):
-	"""Cheia unei subtitrari: primele 4 campuri ale tuplului (fel, PID, pagina, magazin), ca in same_sub."""
+	"""Subtitle key: first 4 fields of the tuple (type, PID, page, magazine), as in same_sub."""
 	try:
 		return tuple([int(x) for x in e[:4]])
 	except Exception:
@@ -2681,7 +2937,7 @@ def _sysinfo(name):
 
 
 def _cfg_downmix(kind):
-	"""config.av.downmix_ac3 / downmix_dts, sau None pe imaginile unde lipseste."""
+	"""config.av.downmix_ac3 / downmix_dts, or None on images where missing."""
 	try:
 		mod = sys.modules.get("Components.config")
 		return getattr(mod.config.av, "downmix_" + kind, None)
@@ -2690,9 +2946,9 @@ def _cfg_downmix(kind):
 
 
 def sel_extras(r):
-	"""Alegerile din dreapta, doar cele care se pot folosi aici: canalul audio (daca serviciul are piste si
-	audioChannel), downmix AC3 / DTS (daca placa il stie), „Revino la alegerea automata” (doar cand canalul are o
-	alegere facuta de mana, tinuta minte de HdsPisteLimbi). HbbTV e doar un rand de citit, nu intra in cursor."""
+	"""Selections on the right, only those usable here: audio channel (if service has tracks and
+	audioChannel), AC3 / DTS downmix (if board supports it), "Return to automatic selection" (only when channel
+	has a manual selection, remembered by HdsPisteLimbi). HbbTV is just a read-only row, not in the cursor."""
 	def fn():
 		out = []
 		if r.track_list()[0] and piste_canal(r.service()) is not None:
@@ -2708,7 +2964,7 @@ def sel_extras(r):
 
 
 def sel_items(r):
-	"""Lista randurilor alegibile, in ordinea cursorului: ("a", i), ("s", None), ("s", cheie), ("x", nume)."""
+	"""List of selectable rows, in cursor order: ("a", i), ("s", None), ("s", key), ("x", name)."""
 	rows = r.track_list()[0]
 	subs = r.sub_list()[0]
 	items = [("a", k) for k in range(len(rows))]
@@ -2723,7 +2979,7 @@ def sel_items(r):
 
 
 def _sel_home(r):
-	"""Unde sta cursorul pana la prima apasare: pista audio pornita; fara piste, subtitrarea pornita sau „Fara subtitrari”."""
+	"""Where the cursor stays until the first press: active audio track; without tracks, active subtitle or "No subtitles"."""
 	rows, cur = r.track_list()
 	if rows:
 		return ("a", cur if cur >= 0 else 0)
@@ -2732,7 +2988,7 @@ def _sel_home(r):
 
 
 def sel_pos(r):
-	"""(randurile alegibile, pozitia cursorului). Nu schimba nimic in afara de pozitia tinuta minte."""
+	"""(selectable rows, cursor position). Changes nothing except the remembered position."""
 	items = sel_items(r)
 	if not items:
 		return items, -1
@@ -2748,7 +3004,7 @@ def sel_pos(r):
 
 
 def sel_move(r, d):
-	"""Sus (-1) / jos (+1); de la capat se trece la celalalt capat, ca in liste. True daca s-a mutat."""
+	"""Up (-1) / down (+1); from the end it wraps to the other end, as in lists. True if moved."""
 	items, i = sel_pos(r)
 	if i < 0 or len(items) < 2:
 		return False
@@ -2760,8 +3016,8 @@ def sel_move(r, d):
 
 
 def sel_column(r, col):
-	"""(numarul de randuri al coloanei, pozitia cursorului in ea sau -1). `a` = piste audio; `s` = „Fara subtitrari”
-	(randul 0) si subtitrarile; `x` = alegerile din dreapta."""
+	"""(number of rows in the column, cursor position in it or -1). `a` = audio tracks; `s` = "No subtitles"
+	(row 0) and subtitles; `x` = selections on the right."""
 	items, i = sel_pos(r)
 	k = items[i] if i >= 0 else None
 	if col == "a":
@@ -2784,7 +3040,7 @@ def sel_column(r, col):
 
 
 def sel_top(r, col):
-	"""Primul rand vazut in coloana `a` / `s`: lista se deruleaza cat sa se vada cursorul."""
+	"""First row seen in column `a` / `s`: list scrolls to keep cursor visible."""
 	if col not in ("a", "s"):
 		return 0
 	n, j = sel_column(r, col)
@@ -2801,13 +3057,13 @@ def sel_top(r, col):
 
 
 def sel_on_row(r, col, n):
-	"""Adevarat cand cursorul e pe randul vazut n (1..) al coloanei."""
+	"""True when cursor is on visible row n (1..) of the column."""
 	cnt, j = sel_column(r, col)
 	return j >= 0 and j == sel_top(r, col) + n - 1
 
 
 def sel_more(r, col):
-	"""„1-6 / 14” cand coloana are mai multe randuri decat se vad; altfel nimic."""
+	""""1-6 / 14" when column has more rows than visible; otherwise nothing."""
 	n = sel_column(r, col)[0]
 	v = _sel["vis"].get(col, MAX_ROWS)
 	if n <= v:
@@ -2817,7 +3073,7 @@ def sel_more(r, col):
 
 
 def extra_text(r, name):
-	"""„Canal audio: Stereo”, „Downmix AC3: pornit”."""
+	""""Audio channel: Stereo", "AC3 Downmix: on"."""
 	if name == "canal":
 		c = piste_canal(r.service())
 		val = {0: tr("sel_left"), 1: tr("sel_stereo"), 2: tr("sel_right")}.get(c, u"")
@@ -2831,8 +3087,8 @@ def extra_text(r, name):
 
 
 def sel_ok(r, prop):
-	"""OK pe pagina 3: alege randul de sub cursor. `prop` = proprietarul barei (InfoBar sau MoviePlayer), pentru
-	subtitrari. OK pe subtitrarea deja pornita o opreste (ca in ecranul Audio). True daca s-a schimbat ceva."""
+	"""OK on page 3: selects row under cursor. `prop` = bar owner (InfoBar or MoviePlayer), for subtitles.
+	OK on already active subtitle stops it (as in Audio screen). True if something changed."""
 	items, i = sel_pos(r)
 	if i < 0:
 		return False
@@ -2861,7 +3117,7 @@ def sel_ok(r, prop):
 
 
 def alege_extra(service, name):
-	"""Canalul audio trece la urmatorul (stanga, stereo, dreapta); downmix-ul se comuta si se salveaza."""
+	"""Audio channel switches to next (left, stereo, right); downmix is toggled and saved."""
 	if name == "canal":
 		c = piste_canal(service)
 		if c is None:
@@ -2879,7 +3135,7 @@ def alege_extra(service, name):
 			setDownmix = None
 		try:
 			if setDownmix is not None:
-				# imaginea HDSatelit: pune valoarea, trece iesirea pe Manual daca era pe Automat, o singura scriere
+				# HDSatelit image: sets value, switches output to Manual if it was Automatic, single write.
 				setDownmix(name, not _downmix_acum(name, c))
 			else:
 				c.value = not c.value
@@ -2891,8 +3147,8 @@ def alege_extra(service, name):
 
 
 def _downmix_acum(name, c):
-	"""Downmix-ul AC3 / DTS pe care il face driverul acum (Components/AVSwitch.downmixAcum pe imaginea HDSatelit: pe
-	„Automat” valoarea randului din setari nu e cea folosita); pe alte imagini valoarea din setari."""
+	"""AC3 / DTS downmix that the driver is doing now (Components/AVSwitch.downmixAcum on HDSatelit image: on "Automatic"
+	the row value from settings is not the one used); on other images the value from settings."""
 	try:
 		from Components.AVSwitch import downmixAcum
 		v = downmixAcum(name)
@@ -2902,8 +3158,8 @@ def _downmix_acum(name, c):
 
 
 def sunet_stare(r):
-	"""Ce se trimite pentru pista de sunet care merge si de ce (Components/HdsSunet.stare, numai pe imaginea HDSatelit):
-	{"text", "motiv", "volum", ...}, sau None pe alte imagini si fara pista. O citire pe pas al barei (memo)."""
+	"""What is sent for the running audio track and why (Components/HdsSunet.stare, only on HDSatelit image): {"text",
+	"reason", "volume", ...}, or None on other images and without track. One read per bar step (memo)."""
 	def fn():
 		try:
 			from Components import HdsSunet
@@ -2914,20 +3170,20 @@ def sunet_stare(r):
 	return r._memo("sunet_stare", fn)
 
 
-# ---------------------------------------------------------------- stratul subtire spre HdsPisteLimbi (un singur loc)
-# Pe imaginea HDSatelit alegerea o face modulul Components/HdsPisteLimbi.py (acelasi drum ca pornirea automata dupa
-# limba; tine minte alegerea de mana pe canal, definitiv). Numele sunt cele din API-ul lui:
-# alegeAudioDeMana(session, index), alegeSubtitrareDeMana(session, tuplu, infobar=),
-# stareCanal(session), uitaAlegeri(session), reaplicaAcum(session). Canalul audio (stanga / stereo / dreapta) nu e in
-# modul: selectChannel direct. Unde modulul lipseste (alte imagini, sau o imagine HDSatelit mai veche), drumul clasic
-# al imaginii: selectTrack al serviciului, iar la subtitrari metoda enableSubtitle a barei (pe alte imagini) sau,
-# pe imaginea HDSatelit, AudioSelection.enableSubtitle (chemata, nu copiata). Toate intorc True / False si nu arunca.
+# ---------------------------------------------------------------- thin layer to HdsPisteLimbi (single place) On the
+# HDSatelit image, the choice is made by the Components/HdsPisteLimbi.py module (same path as automatic startup by
+# language; remembers the manual choice per channel, permanently). The names are those from its
+# API: alegeAudioDeMana(session, index), alegeSubtitrareDeMana(session, tuple, infobar=),
+# stareCanal(session), uitaAlegeri(session), reaplicaAcum(session). The audio channel (left / stereo / right) is not in
+# the module: selectChannel directly. Where the module is missing (other images, or an older HDSatelit image), the classic
+# image path: selectTrack of the service, and for subtitles the bar's enableSubtitle method (on other images) or,
+# on the HDSatelit image, AudioSelection.enableSubtitle (called, not copied). All return True / False and do not raise.
 
 _pl_mod = [False]
 
 
 def _pl():
-	"""Modulul Components.HdsPisteLimbi sau None; importul se incearca o singura data."""
+	"""Components.HdsPisteLimbi module or None; import is attempted only once."""
 	if _pl_mod[0] is False:
 		try:
 			from Components import HdsPisteLimbi as M
@@ -2935,6 +3191,12 @@ def _pl():
 		except Exception:
 			_pl_mod[0] = None
 	return _pl_mod[0]
+
+
+def piste_sunet(service):
+	"""The sound tracks of the service; for a film of a home server, those the server knows (HdsPisteLimbi.audioTracks)."""
+	fn = _pl_fn("audioTracks")
+	return fn(service) if fn is not None else service and service.audioTracks()
 
 
 def _pl_fn(name):
@@ -2960,7 +3222,7 @@ def piste_alege_audio(service, index, session=None):
 			log_once("alegeAudioDeMana", e)
 			return False
 	try:
-		a = service and service.audioTracks()
+		a = piste_sunet(service)
 		if a and 0 <= int(index) < int(a.getNumberOfTracks() or 0):
 			a.selectTrack(int(index))
 			return True
@@ -2970,7 +3232,7 @@ def piste_alege_audio(service, index, session=None):
 
 
 class _UmbraAudio(object):
-	"""Ce foloseste AudioSelection.enableSubtitle din ecranul lui: doar bara (self.infobar)."""
+	"""What AudioSelection.enableSubtitle uses from its screen: only the bar (self.infobar)."""
 	__slots__ = ("infobar",)
 
 	def __init__(self, infobar):
@@ -2988,7 +3250,7 @@ def _proprietar(prop):
 
 
 def piste_alege_subtitrare(prop, t):
-	"""t = tuplul din getSubtitleList sau None (oprite)."""
+	"""t = tuple from getSubtitleList or None (stopped)."""
 	prop = _proprietar(prop)
 	if prop is None:
 		return False
@@ -3016,7 +3278,7 @@ def piste_alege_subtitrare(prop, t):
 
 
 def piste_subtitrare_pornita(prop):
-	"""Tuplul subtitrarii care se vede, sau None."""
+	"""Tuple of the visible subtitle, or None."""
 	prop = _proprietar(prop)
 	try:
 		if prop is not None and prop.subtitles_enabled:
@@ -3027,7 +3289,7 @@ def piste_subtitrare_pornita(prop):
 
 
 def piste_canal(service):
-	"""0 stanga, 1 stereo, 2 dreapta, sau None cand serviciul nu are canal audio."""
+	"""0 left, 1 stereo, 2 right, or None when service has no audio channel."""
 	try:
 		ch = service and service.audioChannel()
 		if ch:
@@ -3053,9 +3315,9 @@ _MEMO_GOL = {"are": False, "a": None, "s": False, "s_t": None}
 
 
 def piste_memorat(r):
-	"""Ce tine minte HdsPisteLimbi pe canalul care merge (alegerea facuta de mana, definitiva):
-	are = exista o alegere; a = indicele pistei audio alese de mana (sau None); s = subtitrarea aleasa de mana
-	(True) sau nu; s_t = tuplul ei (None = „Fara subtitrari” tinut minte). O data pe citire (Reader)."""
+	"""What HdsPisteLimbi remembers on the running channel (manual selection, permanent):
+	are = choice exists; a = index of manually chosen audio track (or None); s = subtitle manually chosen
+	(True) or not; s_t = its tuple (None = "No subtitles" remembered). Once per read (Reader)."""
 	def fn():
 		f = _pl_fn("stareCanal")
 		session = _sesiune(None)
@@ -3077,7 +3339,7 @@ def piste_memorat(r):
 
 
 def piste_uita():
-	"""„Revino la alegerea automata”: HdsPisteLimbi uita alegerea de mana a canalului si aplica pe loc preferintele."""
+	""""Return to automatic selection": HdsPisteLimbi forgets the channel's manual selection and applies preferences on the spot."""
 	f = _pl_fn("uitaAlegeri")
 	g = _pl_fn("reaplicaAcum")
 	session = _sesiune(None)
@@ -3101,7 +3363,7 @@ _epg = {"gen": 0, "ref": None, "t": -1000.0, "g": -1, "val": (), "what": None}
 
 
 def epg_changed(what=None):
-	"""Chemat la evUpdatedEventInfo: lista emisiunilor urmatoare se reciteste (o data pe eveniment, oricati convertori)."""
+	"""Called at evUpdatedEventInfo: list of next events is re-read (once per event, regardless of number of converters)."""
 	if what is not None and _epg["what"] is what:
 		return
 	_epg["what"] = what
@@ -3150,7 +3412,7 @@ def _rating_age(ev):
 
 
 def ev_dict(ev):
-	"""O emisiune (eServiceEvent) ca dictionar de valori Python, sau None cand nu are nume. Nu arunca."""
+	"""An event (eServiceEvent) as a Python dictionary of values, or None when it has no name. Does not raise."""
 	if not ev:
 		return None
 	name = u(_call(ev, "getEventName")).strip()
@@ -3169,7 +3431,7 @@ def ev_dict(ev):
 
 
 def event_data(r, n):
-	"""Emisiunea n (0 acum, 1 urmatoarea) a serviciului redat, ca dictionar de valori Python, sau None."""
+	"""Event n (0 now, 1 next) of the played service, as a Python dictionary of values, or None."""
 	def fn():
 		i = r.info()
 		if i is None:
@@ -3204,14 +3466,14 @@ def genre_text(level1):
 
 
 def rating_text(rating):
-	"""Varsta din descriptorul DVB: 1..15 inseamna rating + 3 ani (EN 300 468); restul nu se arata."""
+	"""Age from DVB descriptor: 1..15 means rating + 3 years (EN 300 468); rest is not shown."""
 	if 1 <= rating <= 15:
 		return u"%d+" % (rating + 3)
 	return u""
 
 
 def next_events(r):
-	"""[(inceput, titlu), ...] emisiunile de dupa cea curenta, din cache-ul EPG al imaginii; memo 60 s pe serviciu."""
+	"""[(start, title), ...] events after the current one, from image EPG cache; memo 60 s per service."""
 	if not r.sref():
 		return ()
 	cutoff = _now()
@@ -3223,45 +3485,45 @@ def next_events(r):
 
 
 def event_line(ev):
-	"""Randul orelor unei emisiuni: „10:02-10:15 · 13 min · Știri · 12+”; genul si varsta doar cand exista."""
+	"""Event time row: "10:02-10:15 · 13 min · News · 12+"; genre and age only when they exist."""
 	if not ev:
 		return u""
 	return join([event_times_text(ev), genre_text(ev.get("genre", -1)), rating_text(ev.get("rating", -1))])
 
 
-# ---------------------------------------------------------------- pagina 5: ghidul canalului, navigabil
-# Lista din dreapta: emisiunile serviciului redat de acum inainte (prima e cea de acum), din cache-ul EPG al imaginii,
-# cerute o singura data (lookupEvent „IBDT” pe 24 de ore) si recitite la EPG nou sau dupa 60 s; cand cursorul ajunge
-# la capat se cere bucata urmatoare, pana la EPG_DAYS zile si EPG_ROWS randuri. Descrierile se cer numai pentru
-# emisiunea aleasa (lookupEventId). Cursorul se tine dupa id-ul emisiunii, ca la pagina 3 dupa cheie.
-# Tastele (sus / jos, OK, INFO, culorile, REC, EPG) le leaga Screens/SecondInfoBar.py pe imaginea HDSatelit si
-# HdsSkinSetari/taste_afisaj.py (doar sus / jos) pe celelalte imagini; functiile de aici nu tin de nicio imagine.
+# ---------------------------------------------------------------- page 5: channel guide, navigable Right
+# list: programs of the currently played service from now on (the first is the current one), from the image's EPG cache,
+# requested once (lookupEvent "IBDT" on 24 hours) and re-read on new EPG or after 60 s; when the cursor reaches the
+# end, the next chunk is requested, up to EPG_DAYS days and EPG_ROWS rows. Descriptions are requested only for
+# the chosen program (lookupEventId). The cursor is tracked by program ID, like on page 3 by key.
+# Keys (up / down, OK, INFO, colors, REC, EPG) are linked by Screens/SecondInfoBar.py on the HDSatelit image
+# and HdsSkinSetari/taste_afisaj.py (only up / down) on other images; the functions here are image-independent.
 
 EPG_ROWS = 100
 EPG_DAYS = 7
 EPG_CHUNK = 1440
 EPG_TTL = 60.0
 EPG_VIS = 8
-# rows = (id, inceput, durata, titlu); span = minutele cerute pana acum de la t (bucatile urmatoare adauga la el)
+# rows = (id, start, duration, title); span = minutes requested so far from t (next chunks add to it).
 _epg_list = {"ref": None, "g": -1, "t": -1000.0, "rows": (), "span": EPG_CHUNK, "done": False}
 _epg_lucru = None
-# id = emisiunea sub cursor; i = ultima pozitie (pentru id-ul care dispare); mut = omul a apasat sus / jos (abia atunci
-# se deseneaza cursorul); top = primul rand vazut; vis = randurile vazute (le spune skinul, EpgRow,<n>,<vazute>);
-# drawn = skinul activ deseneaza lista (un convertor EpgRow s-a creat): numai atunci tastele ghidului lucreaza
+# id = event under cursor; i = last position (for disappearing id); mut = user pressed up / down (only then
+# is cursor drawn); top = first row seen; vis = rows seen (skin specifies, EpgRow,<n>,<seen>); drawn
+# = active skin draws the list (an EpgRow converter was created): only then do guide keys work.
 _epg_sel = {"id": None, "i": 0, "mut": False, "top": 0, "vis": EPG_VIS, "drawn": False}
-# tastele ghidului legate de ecranul imaginii (SecondInfoBar): numai atunci se scriu textele tastelor colorate
-# on = tastele ghidului legate de ecranul imaginii; desc = descrierea intreaga a emisiunii alese e pe ecran
+# guide keys bound to image screen (SecondInfoBar): only then are color key texts written on =
+# guide keys bound to image screen; desc = full description of chosen event is on screen.
 _epg_keys = {"on": False, "desc": False}
-# randul scurt din banda dupa o inregistrare pusa din bara
+# short row in the band after a recording set from the bar.
 _epg_note = {"text": u"", "until": 0.0}
-# ultima emisiune ceruta cu lookupEventId (un singur loc: descrierea se cere doar pentru randul ales)
+# last event requested with lookupEventId (single place: description is requested only for the chosen row).
 _epg_ev = {"key": None, "val": None}
 EPG_NOTE_S = 4.0
 
 
 def _epg_query_ref(sref):
-	"""Referinta pentru cache-ul EPG: nucleul primeste numai referinte DVB (tip 1); un flux cu SID (tip 4097, 5001...)
-	se cauta cu partea DVB a referintei, cum o pun importurile de EPG. None cand nu se poate cere nimic."""
+	"""Reference for EPG cache: kernel receives only DVB references (type 1); a stream with SID (type 4097, 5001...) is
+	searched with the DVB part of the reference, as EPG imports put it. None when nothing can be requested."""
 	f = u(sref).split(u":")
 	if len(f) < 10:
 		return None
@@ -3287,13 +3549,13 @@ def _epg_cache():
 
 
 def _epg_read(sref, start, minutes):
-	"""[(id, inceput, durata, titlu)] din cache pentru `minutes` minute de la `start` (-1 = acum), in ordinea timpului."""
+	"""[(id, start, duration, title)] from cache for `minutes` minutes from `start` (-1 = now), in time order."""
 	ref = _epg_query_ref(sref)
 	cache = _epg_cache()
 	if ref is None or cache is None:
 		return []
-	# lookupEvent parseaza nativ cu GIL-ul luat. O zi intreaga intr-un
-	# singur apel ar opri GUI chiar daca apelul vine dintr-un fir separat.
+	# lookupEvent parses natively with GIL taken. A whole day in a single
+	# call would stop the GUI even if the call comes from a separate thread.
 	from time import sleep
 	rows = []
 	seen = set()
@@ -3319,7 +3581,7 @@ def _epg_read(sref, start, minutes):
 				rows.append((eid, begin, max(dur, 0), title[:120]))
 		if len(rows) >= EPG_ROWS:
 			break
-		# Cedeaza explicit GIL-ul intre cel mult o ora de program nativ.
+		# Explicitly yields GIL between at most one hour of native code.
 		if offset + 60 < minutes:
 			sleep(.001)
 	rows.sort(key=lambda x: x[1])
@@ -3327,7 +3589,7 @@ def _epg_read(sref, start, minutes):
 
 
 def _epg_cere(sref, start, minutes, continua=False):
-	"""O singura citire de ghid in fundal; numai valorile ajung inapoi pe GUI."""
+	"""Single guide read in background; only values reach back to the GUI."""
 	global _epg_lucru
 	if _epg_lucru is not None:
 		return
@@ -3352,7 +3614,7 @@ def _epg_cere(sref, start, minutes, continua=False):
 				m["span"] = minutes
 				m["done"] = False
 			m["g"], m["t"] = semn[1], _now()
-		# Si dupa zap in timpul citirii: pagina cere acum serviciul actual.
+		# And after zap during reading: page now requests the current service.
 		page_refresh(EPG_PAGE)
 	def esec(eroare):
 		log_once("epg fundal", getattr(eroare, "value", eroare))
@@ -3365,7 +3627,7 @@ def _epg_cere(sref, start, minutes, continua=False):
 
 
 def _eit_rows(r):
-	"""Acum si urmeaza din serviciu (EIT), cand cache-ul EPG nu are nimic (canale fara program pe zile)."""
+	"""Now and next from service (EIT), when EPG cache has nothing (channels without daily program)."""
 	rows = []
 	for n in (0, 1):
 		ev = event_data(r, n)
@@ -3375,8 +3637,8 @@ def _eit_rows(r):
 
 
 def epg_list(r):
-	"""Emisiunile serviciului redat pentru ghid, de acum inainte: ((id, inceput, durata, titlu), ...). Inregistrarile
-	si fisierele nu au lista (cache-ul nu are program pentru ele). Memo pe serviciu; nu arunca."""
+	"""Events of the played service for the guide, from now on: ((id, start, duration, title), ...). Recordings
+	and files have no list (cache has no program for them). Memo on service; does not raise."""
 	try:
 		if r.info() is None or r.kind() in ("record", "file", ""):
 			return ()
@@ -3403,8 +3665,8 @@ def epg_list(r):
 
 
 def epg_more(r):
-	"""Cursorul a ajuns la capatul listei: se cere bucata urmatoare (inca EPG_CHUNK minute), pana la EPG_DAYS zile si
-	EPG_ROWS randuri. True daca lista a crescut."""
+	"""Cursor reached end of list: next chunk is requested (another EPG_CHUNK minutes), up to EPG_DAYS days
+	and EPG_ROWS rows. True if list grew."""
 	m = _epg_list
 	try:
 		sref = r.sref()
@@ -3423,7 +3685,7 @@ def epg_more(r):
 
 
 def epg_reset():
-	"""La aratare, la zap si la ascundere: cursorul pe emisiunea de acum, nedesenat, lista sus."""
+	"""On show, on zap, and on hide: cursor on current event, undrawn, list at top."""
 	_epg_sel["id"] = None
 	_epg_sel["i"] = 0
 	_epg_sel["mut"] = False
@@ -3431,7 +3693,7 @@ def epg_reset():
 
 
 def epg_visible(n):
-	"""Skinul spune cate randuri se vad in lista (EpgRow,<n>,<vazute>); de aici se stie si ca lista e desenata."""
+	"""Skin specifies how many rows are visible in the list (EpgRow,<n>,<seen>); from here it is also known that the list is drawn."""
 	try:
 		n = int(n)
 		if 1 <= n <= ROW_LIMIT:
@@ -3442,18 +3704,18 @@ def epg_visible(n):
 
 
 def epg_keys_on(on=True):
-	"""Ecranul imaginii (SecondInfoBar) leaga tastele ghidului: textele tastelor colorate se pot arata."""
+	"""Image screen (SecondInfoBar) binds guide keys: color key texts can be shown."""
 	_epg_keys["on"] = bool(on)
 
 
 def epg_select_id(eid):
-	"""Cursorul pe emisiunea cu id-ul dat (dupa un ecran deschis din bara), desenat."""
+	"""Cursor on event with given ID (after a screen opened from the bar), drawn."""
 	_epg_sel["id"] = eid
 	_epg_sel["mut"] = True
 
 
 def epg_pos(r):
-	"""(randurile, pozitia cursorului). Nemutat: emisiunea de acum (randul 0). Id disparut: aceeasi pozitie."""
+	"""(rows, cursor position). Unmoved: current event (row 0). Disappeared ID: same position."""
 	rows = epg_list(r)
 	if not rows:
 		return rows, -1
@@ -3472,8 +3734,8 @@ def epg_pos(r):
 
 
 def epg_move(r, d):
-	"""Sus (-1) / jos (+1). Prima apasare: jos trece pe emisiunea urmatoare, sus arata cursorul pe cea de acum. Sus pe
-	primul rand ramane acolo (lista e in timp, nu cerc); jos pe ultimul cere bucata urmatoare. True daca s-a schimbat."""
+	"""Up (-1) / down (+1). First press: down moves to next event, up shows cursor on current one. Up on
+	first row stays there (list is in time, not circle); down on last requests next chunk. True if changed."""
 	rows, i = epg_pos(r)
 	if i < 0:
 		return False
@@ -3491,18 +3753,18 @@ def epg_move(r, d):
 
 
 def epg_moved():
-	"""Omul a mutat cursorul (se deseneaza fundalul randului ales)."""
+	"""User moved the cursor (the background of the selected row is drawn)."""
 	return bool(_epg_sel["mut"])
 
 
 def epg_desc_set(on):
-	"""Ecranul imaginii a deschis (sau a inchis) descrierea intreaga a emisiunii alese peste ghid."""
+	"""Image screen opened (or closed) the full description of the chosen event over the guide."""
 	_epg_keys["desc"] = bool(on)
 
 
 def epg_help_text(r):
-	"""Randul de ajutor al ghidului, dupa ce fac acum sagetile si OK: in descriere (sus / jos deruleaza, OK = meniul
-	emisiunii), cu cursorul mutat (OK = descrierea) sau nemutat (OK inchide bara). Gol unde tastele nu lucreaza."""
+	"""Guide help row, after what arrows and OK do now: in description (up / down scrolls, OK = event menu),
+	with cursor moved (OK = description) or unmoved (OK closes bar). Empty where keys don't work."""
 	if not epg_keys_work(r):
 		return u""
 	if _epg_keys.get("desc"):
@@ -3513,14 +3775,14 @@ def epg_help_text(r):
 
 
 def ca_help_text(r):
-	"""Pe pagina accesului, numai cand lista CAID-urilor se deruleaza cu sus / jos (tastele imaginii legate)."""
+	"""On access page, only when CAID list scrolls with up / down (bound image keys)."""
 	if not _epg_keys["on"] or len(ca_entries(r)) <= _ca_view["vis"]:
 		return u""
 	return tr("ca_help")
 
 
 def epg_top(r):
-	"""Primul rand vazut: lista se deruleaza cat sa se vada cursorul."""
+	"""First row seen: list scrolls to keep cursor visible."""
 	rows, i = epg_pos(r)
 	v = _epg_sel["vis"]
 	top = _epg_sel["top"]
@@ -3536,14 +3798,14 @@ def epg_top(r):
 
 
 def epg_row(r, n):
-	"""Randul vazut n (1..) al listei, sau None."""
+	"""Visible row n (1..) of the list, or None."""
 	rows = epg_list(r)
 	k = epg_top(r) + n - 1
 	return rows[k] if 0 <= k < len(rows) else None
 
 
 def epg_on_row(r, n):
-	"""Cursorul desenat e pe randul vazut n."""
+	"""Drawn cursor is on visible row n."""
 	if not _epg_sel["mut"]:
 		return False
 	rows, i = epg_pos(r)
@@ -3551,7 +3813,7 @@ def epg_on_row(r, n):
 
 
 def epg_more_text(r):
-	"""„1-8 / 42” cand lista are mai multe randuri decat se vad; altfel nimic."""
+	""""1-8 / 42" when list has more rows than visible; otherwise nothing."""
 	rows = epg_list(r)
 	v = _epg_sel["vis"]
 	if len(rows) <= v:
@@ -3561,13 +3823,13 @@ def epg_more_text(r):
 
 
 def epg_chosen(r):
-	"""Randul ales: cel de sub cursor, sau emisiunea de acum cat cursorul nu s-a mutat; None fara lista."""
+	"""Chosen row: the one under cursor, or current event while cursor hasn't moved; None without list."""
 	rows, i = epg_pos(r)
 	return rows[i] if i >= 0 else None
 
 
 def epg_lookup_id(sref, eid):
-	"""Emisiunea `eid` din cache-ul EPG, ca dictionar (ev_dict), sau None. Un singur loc tinut minte."""
+	"""Event `eid` from EPG cache, as dictionary (ev_dict), or None. Single place remembered."""
 	key = (norm_ref(sref), eid)
 	if _epg_ev["key"] == key:
 		return _epg_ev["val"]
@@ -3588,7 +3850,7 @@ def epg_lookup_id(sref, eid):
 
 
 def epg_event(r):
-	"""Emisiunea aleasa, cu descrieri: dictionarul lui ev_dict. La inregistrari, emisiunea inregistrarii."""
+	"""Chosen event, with descriptions: ev_dict dictionary. For recordings, the recording's event."""
 	def fn():
 		row = epg_chosen(r)
 		now = event_data(r, 0)
@@ -3608,13 +3870,13 @@ def epg_event(r):
 
 
 def epg_short_line(ev):
-	"""Textul scurt al emisiunii pe un singur rand: randurile din EIT fara cel care repeta titlul (sau inceputul lui),
-	unite cu „ · ”; gol cand nu ramane nimic in afara titlului."""
+	"""Short event text on a single line: EIT rows without the one repeating the title (or its start), joined
+	with " · "; empty when nothing remains besides the title."""
 	return SEP.join(_epg_short_parts(ev))
 
 
 def _epg_short_parts(ev):
-	"""Randurile textului scurt din EIT, fara cel care repeta titlul (sau inceputul lui) si fara dubluri."""
+	"""Rows of short EIT text, without the one repeating the title (or its start) and without duplicates."""
 	if not ev:
 		return []
 	name = u" ".join(u(ev.get("name")).split())
@@ -3628,17 +3890,17 @@ def _epg_short_parts(ev):
 	return parts
 
 
-# Textul scurt prea lung pentru randul lui (0.7.5, EPI; dorinelu, forum 795 #2516): unele posturi pun tot filmul in
-# campul scurt si lasa descrierea lunga goala. Randul scurt al ghidului din panoul info (EpgSelShort) e unul singur si
-# derula textul, iar zona mare (EpgSelLong) ramanea goala. Masura randului scurt e cea din tema HDSatelit (HdsRegular
-# 33, 852 px; Marimea textului se aplica in text_width); in tema compacta (fontul 28) un text care ar incapea la 28,
-# dar nu la 33, merge si el in zona mare, unde se vede intreg. Fara tabel de latimi se numara semnele.
+# Short text too long for its row (0.7.5, EPI; dorinelu, forum 795 #2516): some channels put the entire movie in the short
+# field and leave the long description empty. The short guide row in the info panel (EpgSelShort) is a single line and scrolls
+# the text, while the large area (EpgSelLong) remained empty. The short row size is the one from the HDSatelit skin (HdsRegular
+# 33, 852 px; text size applies to text_width); in the compact skin (font 28), a text that would fit at 28 but not at 33
+# also goes to the large area, where it is fully visible. Without a width table, characters are counted.
 EPG_RAND_SCURT = ("HdsRegular", 33, 852)
 EPG_RAND_SCURT_SEMNE = 56
 
 
 def epg_short_fits(text):
-	"""Adevarat cand `text` incape pe randul scurt al ghidului (aceeasi margine ca fit)."""
+	"""True when `text` fits on the short guide row (same margin as fit)."""
 	font, size, width = EPG_RAND_SCURT
 	try:
 		w = text_width(text, font, size)
@@ -3651,10 +3913,10 @@ def epg_short_fits(text):
 
 
 def epg_descrieri(ev):
-	"""(randul scurt, zona mare) ale emisiunii, pentru ghidul din panoul info si pagina web /guide: o singura decizie.
-	Randul scurt: textul scurt pe un rand (epg_short_line), gol cand repeta titlul. Zona mare: descrierea lunga, goala
-	cand lipseste sau repeta textul scurt ori titlul. Cand zona mare e goala si textul scurt nu incape pe randul lui,
-	zona mare primeste textul scurt, cu randurile lui din EIT, iar randul scurt ramane gol."""
+	"""(short row, large area) of the program, for the info panel guide and /guide web page: a single decision. Short row:
+	short text on one line (epg_short_line), empty when repeating the title. Large area: long description, empty when missing
+	or repeating the short text or title. When the large area is empty and the short text does not fit on its row, the large
+	area receives the short text, with its lines from EIT, and the short row remains empty."""
 	if not ev:
 		return u"", u""
 	parts = [] if ev.get("short") == ev.get("name") else _epg_short_parts(ev)
@@ -3675,7 +3937,7 @@ def _local(t):
 
 
 def epg_day_offset(t):
-	"""Zile de azi pana la ziua lui t (0 azi, 1 maine...), dupa ceasul receptorului."""
+	"""Days from today to day t (0 today, 1 tomorrow...), according to the receiver clock."""
 	a = _local(_now())
 	b = _local(t)
 	if a is None or b is None:
@@ -3688,8 +3950,8 @@ def epg_day_offset(t):
 
 
 def epg_when_text(r):
-	"""Eticheta emisiunii alese: „Acum”, „Urmează”, „Azi 21:45”, „Mâine 06:30”, „Luni 06:30”; „Înregistrare” la
-	inregistrari."""
+	"""Selected program label: "Now", "Next", "Today 21:45", "Tomorrow 06:30", "Mon 06:30"; "Recording" for
+	recordings."""
 	if r.kind() in ("record", "file"):
 		return tr("epg_recording") if event_data(r, 0) else u""
 	ev = epg_event(r)
@@ -3714,7 +3976,7 @@ def epg_when_text(r):
 
 
 def epg_row_text(r, n):
-	"""„10:15  Shift”; pe alta zi decat azi cu ziua in fata: „Lu 06:30  Știrile dimineții”."""
+	""""10:15 Shift"; on a day other than today with the day in front: "Mo 06:30 Morning News"."""
 	row = epg_row(r, n)
 	if row is None:
 		return u""
@@ -3727,10 +3989,10 @@ def epg_row_text(r, n):
 	return u"%s  %s" % (t, epg_tr("titlu", title))
 
 
-# ---------------------------------------------------------------- traducerea automata a ghidului
-# Pe imaginea HDSatelit, cu „Tradu EPG” pornita, titlurile si descrierile din ghid trec prin
-# Components/HdsTraducereEpg.py: traducerea din memorie sau originalul pe loc; cand vine traducerea, pagina ghidului se
-# reciteste (page_refresh). Pe celelalte imagini modulul lipseste si textul ramane neschimbat.
+# ---------------------------------------------------------------- automatic guide translation On the
+# HDSatelit image, with "Translate EPG" on, titles and descriptions from the guide pass through
+# Components/HdsTraducereEpg.py: translation from memory or the original on the spot; when the translation arrives, the guide page
+# is re-read (page_refresh). On other images the module is missing and the text remains unchanged.
 
 class _AscultaGhidul(object):
 	def hdsTraducereEpg(self):
@@ -3744,7 +4006,7 @@ _epg_tr = {"incarcat": False, "mod": None, "cine": _AscultaGhidul()}
 
 
 def epg_tr(fel, text):
-	"""Textul unei emisiuni (fel: titlu, scurta, lunga) tradus de traducerea automata a ghidului, sau neschimbat."""
+	"""Text of a program (type: title, short, long) translated by the automatic guide translation, or unchanged."""
 	if not text:
 		return text
 	if not _epg_tr["incarcat"]:
@@ -3758,8 +4020,8 @@ def epg_tr(fel, text):
 	if m is None:
 		return text
 	try:
-		# a doua bara ascunsa (paginile ei se calculeaza si atunci) nu cere traduceri noi: la aratare paginile se
-		# recitesc (page_set) si atunci cer ce lipseste
+		# the second hidden bar (its pages are calculated then too) does not request new translations: upon showing, pages are
+		# re-read (page_set) and then request what is missing.
 		return m.text(fel, text, _epg_tr["cine"], False, bool(_pages.get("shown")))
 	except Exception as e:
 		log_once("epg_tr", e)
@@ -3767,7 +4029,7 @@ def epg_tr(fel, text):
 
 
 def epg_row_now(r, n):
-	"""Randul vazut n e emisiunea de acum."""
+	"""The row seen n is the current program."""
 	row = epg_row(r, n)
 	if row is None:
 		return False
@@ -3787,7 +4049,7 @@ def _timer_list():
 
 
 def timer_ref(t):
-	"""Referinta unui temporizator, ca text normalizat."""
+	"""Reference of a timer, as normalized text."""
 	try:
 		sr = getattr(t, "service_ref", None)
 		ref = getattr(sr, "ref", sr)
@@ -3797,14 +4059,14 @@ def timer_ref(t):
 		return u""
 
 
-# un temporizator de comutare nu are durata: e al emisiunii care incepe la cel mult atatea secunde de el
+# a zap timer has no duration: it belongs to the program starting at most that many seconds from it.
 TIMER_ZAP_S = 900
 
 
 def epg_timer_for(sref, eid, begin, dur, timers=None):
-	"""Temporizatorul pus pe emisiune, sau None: acelasi serviciu si acelasi id; fara id, o inregistrare al carei
-	interval acopera mijlocul emisiunii sau o comutare care porneste aproape de inceputul ei (TIMER_ZAP_S).
-	`timers` = lista deja citita (o data pe desen)."""
+	"""Timer set on a program, or None: same service and same id; without id, a recording whose interval
+	covers the middle of the program or a zap that starts near its beginning (TIMER_ZAP_S).
+	`timers` = list already read (once per draw)."""
 	me = norm_ref(sref)
 	if not me:
 		return None
@@ -3817,7 +4079,7 @@ def epg_timer_for(sref, eid, begin, dur, timers=None):
 				continue
 			teit = getattr(t, "eit", None)
 			if teit is not None and eid is not None and int(eid) >= 0:
-				# amandoua au id: numai acelasi id e al emisiunii (orele ar prinde si vecinii scurti)
+				# both have id: only the same id belongs to the program (times would also catch short neighbors).
 				if int(teit) == int(eid):
 					return t
 				continue
@@ -3832,8 +4094,8 @@ def epg_timer_for(sref, eid, begin, dur, timers=None):
 
 
 def epg_row_timer(r, n):
-	"""„inregistrare”, „comutare” (doar comutare) sau "" pentru randul vazut n. Lista temporizatoarelor se citeste
-	o data pe desen (memo pe eveniment)."""
+	""""recording", "zap" (zap only) or "" for the row seen n. The timer list is read once
+	per draw (memo on event)."""
 	row = epg_row(r, n)
 	if row is None:
 		return u""
@@ -3847,21 +4109,21 @@ def epg_row_timer(r, n):
 
 
 def epg_live(r):
-	"""Serviciu viu cu program (nu inregistrare, nu fisier): temporizatorul si inregistrarea au sens."""
+	"""Live service with program (not recording, not file): timer and recording make sense."""
 	return r.info() is not None and r.kind() not in ("record", "file", "") and bool(epg_list(r))
 
 
 def epg_keys_work(r):
-	"""Tastele ghidului lucreaza: legate de ecranul imaginii, lista desenata de skin, pagina ghidului pe ecran."""
+	"""Guide keys work: linked to the image screen, list drawn by skin, guide page on screen."""
 	return _epg_keys["on"] and _epg_sel["drawn"] and _pages["active"] == EPG_PAGE and _pages["shown"]
 
 
 def epg_key_text(r, color):
-	"""Textul tastei colorate pe ghid, numai unde tasta chiar lucreaza si cat nu se vede randul scurt din banda."""
+	"""Colored key text on the guide, only where the key actually works and as long as the short row in the band is not visible."""
 	if not epg_keys_work(r) or epg_note() or not epg_live(r):
 		return u""
 	if color in ("red", "green"):
-		# pe o emisiune cu temporizator si rosul si verdele il scot (cu intrebare), deci amandoua scriu „Anulează”
+		# on a program with a timer, both red and green remove it (with prompt), so both write "Cancel".
 		ev = epg_event(r)
 		if ev and epg_timer_for(r.sref(), ev["id"], ev["begin"], ev["dur"]) is not None:
 			return tr("epg_key_untimer")
@@ -3874,23 +4136,23 @@ def epg_key_text(r, color):
 
 
 def epg_note_set(text, secs=EPG_NOTE_S):
-	"""Randul scurt din banda („Înregistrare pusă: ...”), cateva secunde."""
+	"""Short row in the band ("Recording set: ..."), a few seconds."""
 	_epg_note["text"] = u(text)[:120]
 	_epg_note["until"] = _now() + float(secs)
 
 
 def epg_note():
-	"""Randul scurt din banda, cat e valabil; altfel nimic."""
+	"""Short row in the band, as long as it is valid; otherwise nothing."""
 	if _epg_note["text"] and _now() < _epg_note["until"]:
 		return _epg_note["text"]
 	_epg_note["text"] = u""
 	return u""
 
 
-# ---------------------------------------------------------------- tunerul si setarile antenei (doar citite)
+# ---------------------------------------------------------------- tuner and antenna settings (read-only)
 
 def cvalue(obj, *names):
-	"""Valoarea unei setari config (obj.a.b.value) sau None, fara exceptie."""
+	"""Value of a config setting (obj.a.b.value) or None, without exception."""
 	try:
 		for n in names:
 			if isinstance(n, int) or (isinstance(n, str) and n.isdigit()):
@@ -3903,7 +4165,7 @@ def cvalue(obj, *names):
 
 
 def csub(obj, *names):
-	"""Obiectul config de la capatul drumului, sau None."""
+	"""Config object at the end of the path, or None."""
 	try:
 		for n in names:
 			if isinstance(n, int):
@@ -3916,7 +4178,7 @@ def csub(obj, *names):
 
 
 def nim_config(n, kind="s"):
-	"""config.Nims[n] pe tipul de receptie: unele imagini au subsectiuni (dvbs, dvbc, dvbt), altele sunt plate."""
+	"""config.Nims[n] by reception type: some images have subsections (dvbs, dvbc, dvbt), others are flat."""
 	try:
 		mod = sys.modules.get("Components.config")
 		nim = mod.config.Nims[int(n)]
@@ -3943,8 +4205,8 @@ def nim_slot(n):
 
 
 def fe_number(r):
-	"""Numarul tunerului care reda (0 = A), sau -1. Fara citire din placa (frontendNumber nu face ioctl). La un serviciu
-	redat dintr-un flux: tunerul care tine purtatorul, din receptie.json, sau -1 (enigma2 ar da 0, adica „A”)."""
+	"""Number of the tuner that is playing (0 = A), or -1. No reading from the board (frontendNumber does not do ioctl). For a service
+	played from a stream: the tuner holding the carrier, from receptie.json, or -1 (enigma2 would give 0, i.e., "A")."""
 	def fn():
 		fe = fe_releu(r.sref())
 		if fe is None and ref_din_flux(r.sref()):
@@ -3985,10 +4247,10 @@ def tuner_full(n, kind):
 					typ = u""
 				if typ:
 					break
-	# „DVB-S2 NIM · DVB-S2”: tipul care se citeste deja in descriere nu se mai scrie o data
+	# "DVB-S2 NIM · DVB-S2": the type already read in the description is not written again.
 	if typ == desc or (typ and typ.upper() in desc.upper()):
 		typ = u""
-	# tipul ales pe un tuner combinat poate fi altul decat receptia de acum (DVB-C pe un tuner care reda DVB-T2): atunci nu se scrie
+	# the type chosen on a combined tuner can be different from the current reception (DVB-C on a tuner playing DVB-T2): then it is not written.
 	prefix = {"s": u"DVB-S", "c": u"DVB-C", "t": u"DVB-T", "a": u"ATSC"}.get(kind)
 	if typ and prefix and not typ.upper().startswith(prefix):
 		typ = u""
@@ -4023,17 +4285,17 @@ def _port_letter(nim, orbpos):
 
 
 def _adv_sat_lnb(nim, orbpos):
-	"""(numarul LNB, sectiunea LNB) in modul avansat, sau (0, None).
-	HDSatelit: aceeasi regula ca SecConfigure.updateAdvanced (NimManager.py:267-283):
-	un satelit din lista ia LNB-ul lui anume sau, cand nu are (lnb 0), LNB-ul „toti satelitii” (sat[3601..3604] ->
-	LNB 33..36, motorul). Fara asta, dupa trecerea tunerului cu motor din modul simplu in cel avansat (Configurare LNB
-	sau Setari tuner) bara nu mai vedea motorul, LNB-ul si DiSEqC-ul. Alocarea anume are intaietate, ca in
-	Components/HdsLnb.lnbPentruSatelit; regula e scrisa aici, fara import de acolo, fiindca bara o citeste des."""
+	"""(LNB number, LNB section) in advanced mode, or (0, None). HDSatelit:
+	same rule as SecConfigure.updateAdvanced (NimManager.py:267-283): a satellite from the
+	list takes its specific LNB or, when it doesn't have one (lnb 0), the "all satellites" LNB (sat[3601..3604] -> LNB 33..36,
+	the motor). Without this, after switching the motor tuner from simple to advanced mode (LNB Configuration or Tuner Settings),
+	the bar no longer saw the motor, LNB, and DiSEqC. Specific allocation takes precedence, as in
+	Components/HdsLnb.lnbPentruSatelit; the rule is written here, without importing from there, because the bar reads it often."""
 	try:
 		sats = nim.advanced.sat
 		num = int(sats[int(orbpos)].lnb.value)
 	except Exception:
-		# satelitul nu e in lista tunerului: nici „toti satelitii” nu il iau (updateAdvanced 272-276)
+		# the satellite is not in the tuner list: even "all satellites" do not take it (updateAdvanced 272-276).
 		return 0, None
 	if num <= 0:
 		for x in (3601, 3602, 3603, 3604):
@@ -4052,8 +4314,8 @@ def _adv_sat_lnb(nim, orbpos):
 
 
 def _adv_usals(nim, orbpos, num):
-	"""nucleul misca motorul prin USALS (NimManager.py:477-480): la LNB 34-36 mereu, altfel dupa `usals` al
-	satelitului; la LNB 33 („toti satelitii”) dupa cel al lui sat[3601]"""
+	"""the kernel moves the motor via USALS (NimManager.py:477-480): at LNB 34-36 always, otherwise according to the
+	satellite's `usals`; at LNB 33 ("all satellites") according to that of sat[3601]."""
 	if num >= 34:
 		return True
 	return bool(cvalue(nim, "advanced", "sat", (3601 + num - 33) if num > 32 else int(orbpos), "usals"))
@@ -4063,7 +4325,7 @@ CSW_PORT = {"AA": u"A", "AB": u"B", "BA": u"C", "BB": u"D"}
 
 
 def diseqc_text(n, orbpos):
-	"""1.0 · port B / toneburst B / 1.1 · port A · intrare 3 / 1.2 / fara."""
+	"""1.0 · port B / toneburst B / 1.1 · port A · input 3 / 1.2 / none."""
 	nim = nim_config(n, "s")
 	mode = u(cvalue(nim, "configMode"))
 	if mode == u"simple":
@@ -4103,14 +4365,14 @@ def diseqc_text(n, orbpos):
 	return u""
 
 
-# (lofl, lofh, prag) in MHz pentru LNB-urile cu valori fixe in imagini
+# (lofl, lofh, threshold) in MHz for LNBs with fixed values in images.
 LNB_UNIVERSAL = (9750, 10600, 11700)
 LNB_CIRCULAR = (10750, 10750, 10750)
 LNB_C_BAND = (5150, 5150, 5150)
 
 
 def lnb_params(n, orbpos):
-	"""(fel, (lofl, lofh, prag) sau None) din setarile tunerului; fel = universal, circular, c_band, user, unicable, ka_sat sau ''."""
+	"""(type, (lofl, lofh, threshold) or None) from tuner settings; type = universal, circular, c_band, user, unicable, ka_sat or ''."""
 	nim = nim_config(n, "s")
 	mode = u(cvalue(nim, "configMode"))
 	if mode == u"simple":
@@ -4163,7 +4425,7 @@ def lnb_text(n, orbpos):
 
 
 def lnb_band_text(n, tp):
-	"""joasă · 1.744 MHz (banda si frecventa intermediara calculate din setarile LNB; doar la LNB cunoscut)."""
+	"""low · 1.744 MHz (band and intermediate frequency calculated from LNB settings; only for known LNB)."""
 	pos = ival(tp, "orbital_position")
 	mhz = to_mhz(tp.get("frequency") if isinstance(tp, dict) else None)
 	if mhz is None or pos < 0:
@@ -4195,7 +4457,7 @@ def _speed(val):
 
 
 def rotor_mode_text(n, orbpos):
-	"""USALS · 2,3°/s / manual · 2,3°/s (doar cand tunerul are motor)."""
+	"""USALS · 2.3°/s / manual · 2.3°/s (only when the tuner has a motor)."""
 	nim = nim_config(n, "s")
 	mode = u(cvalue(nim, "configMode"))
 	section = None
@@ -4220,8 +4482,8 @@ def has_rotor(n, orbpos):
 
 
 def usals_angle_text(n, orbpos):
-	"""„USALS 12,3°E”: unghiul la care se roteste motorul pentru satelitul `orbpos`, din coordonatele din Setari tuner
-	(aceeasi socoteala ca nucleul, Components/DishMath.py). Numai pe imaginea HDSatelit si numai la USALS; altfel gol."""
+	""""USALS 12.3°E": the angle to which the motor rotates for the `orbpos` satellite, from the coordinates in Tuner Settings
+	(same calculation as the kernel, Components/DishMath.py). Only on the HDSatelit image and only for USALS; otherwise empty."""
 	try:
 		if n < 0 or orbpos < 0 or not rotor_mode_text(n, orbpos).startswith(u"USALS"):
 			return u""
@@ -4230,11 +4492,11 @@ def usals_angle_text(n, orbpos):
 		if not c:
 			return u""
 		a = DishMath.motorAngle(DishMath.orbitalToDegrees(orbpos), c[0], c[1])
-		# literele limbii barei, ca pozitiile (Components/HdsGrade.py)
+		# bar language letters, as positions (Components/HdsGrade.py)
 		try:
 			try:
 				from Components.HdsGrade import pozitie
-			except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+			except ImportError:  # on PC, in tests, Components is actually the module folder.
 				from HdsGrade import pozitie
 			text = u(pozitie(a, 1, lang_code()))
 		except Exception:
@@ -4245,7 +4507,7 @@ def usals_angle_text(n, orbpos):
 
 
 def rotor_position():
-	"""(pozitia din config.misc.lastrotorposition, motorul se misca) sau (-1, False)."""
+	"""(position from config.misc.lastrotorposition, motor is moving) or (-1, False)."""
 	pos = -1
 	try:
 		mod = sys.modules.get("Components.config")
@@ -4269,22 +4531,22 @@ def antenna_5v_text(n):
 	return tr("on") if v else tr("off")
 
 
-# ---------------------------------------------------------------- semnal cinstit (SNR)
+# ---------------------------------------------------------------- honest signal (SNR)
 
-# placi la care imaginea scoate dB dintr-o formula pe numele placii, fara legatura cu masura reala
+# boards where the image extracts dB from a formula on the board name, unrelated to the real measurement.
 FAKE_DB_NIMS = (u"DVB-S2 NIM",)
 SNR_RANGE = {"s": 25.0, "c": 50.0, "t": 45.0, "a": 45.0}
 _snr_memo = {"t": -1000.0, "ref": None, "val": None}
 
 
 def frontend_snr(service, sref):
-	"""{'db': sutimi de dB sau -1, 'raw': 0..65535 sau -1, 'number': tuner}, memo 0,5 s."""
+	"""{'db': hundredths of dB or -1, 'raw': 0..65535 or -1, 'number': tuner}, memo 0.5 s."""
 	now = _now()
 	if _snr_memo["ref"] == sref and 0.0 <= now - _snr_memo["t"] < 0.5:
 		return _snr_memo["val"]
 	val = None
 	try:
-		# un serviciu redat dintr-un flux nu are tuner al lui (zerourile canalului PVR nu sunt o masura)
+		# a service played from a stream does not have its own tuner (PVR channel zeros are not a measurement).
 		fe = fe_pentru(service, sref)
 		if fe:
 			val = {"db": -1, "raw": -1, "number": -1}
@@ -4306,7 +4568,7 @@ def frontend_snr(service, sref):
 
 
 def snr_db_honest(snr, kind):
-	"""dB doar daca placa nu e in lista celor cu formula falsa si valoarea e plauzibila pentru felul receptiei; altfel None."""
+	"""dB only if the board is not in the list of those with a false formula and the value is plausible for the reception type; otherwise None."""
 	if not snr:
 		return None
 	db = snr.get("db", -1)
@@ -4325,7 +4587,7 @@ def snr_db_honest(snr, kind):
 
 
 def snr_raw_pct(snr):
-	"""SNR brut al driverului in procente; None cand placa nu da nimic (0 = fara citire)."""
+	"""Driver raw SNR in percent; None when the board gives nothing (0 = no reading)."""
 	try:
 		raw = int(snr.get("raw", -1))
 	except Exception:
@@ -4348,12 +4610,12 @@ def tuner_state(service, sref):
 	try:
 		fe = fe_releu(sref)
 		if fe is None and ref_din_flux(sref):
-			# flux: starea tunerului care tine purtatorul, dupa lock-ul citit de controlor; nestiut = gol
+			# stream: state of the tuner holding the carrier, according to the lock read by the controller; unknown = empty.
 			lock = ival(semnal_purtator(sref) or {}, "lock")
 			val = u"LOCKED" if lock == 1 else (u"LOSTLOCK" if lock == 0 else u"")
 		else:
 			fe = fe or (service and service.frontendInfo())
-			# getFrontendStatus are starea; getAll(False) facea in plus dictionarul transponderului si al tunerului
+			# getFrontendStatus has the state; getAll(False) additionally created the transponder and tuner dictionary.
 			citeste = getattr(fe, "getFrontendStatus", None) if fe else None
 			d = citeste() if citeste is not None else None
 			if not isinstance(d, dict) and fe:
@@ -4375,7 +4637,7 @@ def tuner_reincercare(service, sref):
 	return _state_memo.get("reincercare", 0)
 
 
-# ---------------------------------------------------------------- receptorul (fisiere citite rar, memo pe modul)
+# ---------------------------------------------------------------- receiver (files read rarely, memo on module)
 
 PROC_STAT = "/proc/stat"
 PROC_MEMINFO = "/proc/meminfo"
@@ -4392,8 +4654,8 @@ TEMP_FILES = (
 
 
 def _procFundal(functie, *argumente):
-	# fisierele driverului (/proc/msp, /proc/hisi), citite de pe firul principal: prin firul de fundal
-	# (Components/HdsProcFundal.py); fara modul (probele de pe PC), direct
+	# driver files (/proc/msp, /proc/hisi), read from the main thread: via background thread
+	# (Components/HdsProcFundal.py); without module (PC tests), directly.
 	try:
 		from Components import HdsProcFundal
 	except Exception:
@@ -4411,7 +4673,7 @@ def _citiriPeriodice():
 
 
 def read_small_direct(path, limit=16384):
-	"""Continutul unui fisier mic ca text, sau None daca lipseste."""
+	"""Content of a small file as text, or None if missing."""
 	try:
 		f = open(path, "rb")
 		try:
@@ -4423,7 +4685,7 @@ def read_small_direct(path, limit=16384):
 
 
 def read_small(path, limit=16384):
-	"""Ca read_small_direct; fisierele driverului (/proc/msp, /proc/hisi) le citeste pe firul de fundal."""
+	"""Like read_small_direct; driver files (/proc/msp, /proc/hisi) are read on the background thread."""
 	return _procFundal(read_small_direct, path, limit)
 
 
@@ -4437,13 +4699,13 @@ def _kv_file(text):
 	return d
 
 
-# regulile modelului pentru care e construita imaginea (aceleasi ca in Components/HdsPazaModel.py)
+# model rules for which the image is built (same as in Components/HdsPazaModel.py)
 HDSATELIT_MODEL = "/etc/hdsatelit-model"
 
 
 def _model_din_reguli():
-	"""(marca, model) din primul „model=” al regulilor modelului: „Amiko Viper 4K V20” -> (u"Amiko", u"Viper 4K
-	V20"); numai litere, cifre, spatii si . _ - + ( ), cel mult 60 de caractere; (u"", u"") fara fisier sau cheie"""
+	"""(brand, model) from the first "model=" of the model rules: "Amiko Viper 4K V20" -> (u"Amiko", u"Viper 4K
+	V20"); only letters, digits, spaces and . _ - + ( ), at most 60 characters; (u"", u"") without file or key."""
 	for line in (read_small(HDSATELIT_MODEL) or u"").splitlines():
 		line = line.strip()
 		if line.startswith(u"#") or u"=" not in line:
@@ -4460,7 +4722,7 @@ _box = {"val": None}
 
 
 def box_info():
-	"""Marca, modelul, imaginea, cipul si nucleele, citite o singura data."""
+	"""Brand, model, image, chip and cores, read only once."""
 	if _box["val"] is not None:
 		return _box["val"]
 	if _citiriPeriodice():
@@ -4497,7 +4759,7 @@ def _box_infoCitit(_cheie=None):
 			info["model"] = iv.get(u"machine_name", u"")
 			info["distro"] = info["distro"] or iv.get(u"distro", u"") or iv.get(u"creator", u"")
 			info["version"] = info["version"] or iv.get(u"version", u"")
-		# numele din regulile modelului (pe V20 acelasi ca textul de mai jos); textul scris aici ramane rezerva
+		# name from model rules (on V20 same as text below); the text written here remains a reserve.
 		marca_reguli, model_reguli = _model_din_reguli()
 		if not info["model"]:
 			if model_reguli:
@@ -4507,7 +4769,7 @@ def _box_infoCitit(_cheie=None):
 				try:
 					bt = (read_small("/proc/stb/info/boxtype", 64) or u"").strip().lower()
 					hn = (read_small("/etc/hostname", 64) or u"").strip().lower()
-					# primul Viper 4K (V10): driverul spune viper4k si numele de gazda e viper4k (fara v20)
+					# first Viper 4K (V10): driver says viper4k and hostname is viper4k (without v20).
 					if bt == u"viper4k" or hn == u"viper4k":
 						info["brand"] = info["brand"] or u"Amiko"
 						info["model"] = u"Viper 4K V10"
@@ -4520,7 +4782,7 @@ def _box_infoCitit(_cheie=None):
 			if model_reguli:
 				info["model"] = model_reguli
 			else:
-				# numele gazdei pus de imagine spune sigur varianta placii (viper4kv20)
+				# the hostname set by the image surely tells the board variant (viper4kv20).
 				hn = (read_small("/etc/hostname", 64) or u"").strip().lower()
 				if u"viper4kv20" in hn:
 					info["model"] = u"Viper 4K V20"
@@ -4531,8 +4793,8 @@ def _box_infoCitit(_cheie=None):
 		hw = u""
 		for line in cpu.splitlines():
 			low = line.lower()
-			# un nucleu = „processor : <numar>”; nucleele ARMv7 au si randul „Processor : ARMv7 ...” (fara numar),
-			# care nu e alt nucleu
+			# a core = "processor : <number>"; ARMv7 cores also have the line "Processor : ARMv7 ..." (without number), which
+			# is not another core.
 			if low.startswith(u"processor") and u":" in low and low.split(u":", 1)[1].strip().isdigit():
 				cores += 1
 			elif not hw and (low.startswith(u"hardware") or low.startswith(u"system type") or low.startswith(u"model name")) and u":" in line:
@@ -4558,16 +4820,16 @@ def box_name():
 
 
 def image_version_text(text=None):
-	"""Versiunea din /etc/image-version cand are forma OE (`version=` cu 16 cifre: felul, major, minor, revizia,
-	AAAALLZZ, hhmm): "0.1.4"; felul 1 = experimentala. Cu 19 cifre (o parte a versiunii are doua cifre)
-	major, minor si revizia stau pe cate doua cifre: "0.3.10". Gol pe celelalte forme. Se citeste o
-	singura data, cu box_info."""
+	"""Version from /etc/image-version when it has the OE form (`version=` with 16 digits: type, major, minor,
+	revision, YYYYMMDD, hhmm): "0.1.4"; type 1 = experimental. With 19 digits (part of the version has two
+	digits) major, minor and revision stay on two digits each: "0.3.10". Empty on other forms. Read
+	only once, with box_info."""
 	try:
 		if text is None:
 			text = read_small(IMAGE_VERSION, 4096)
 		v = _kv_file(text).get(u"version", u"").strip()
 		if len(v) == 19 and v.isdigit() and all(u"0" <= c <= u"9" for c in v):
-			# aceeasi zi si ora la sfarsit; versiunea fara zerourile din fata fiecarei parti
+			# same day and time at the end; version without leading zeros for each part.
 			ver = u"%d.%d.%d" % (int(v[1:3]), int(v[3:5]), int(v[5:7]))
 			v = v[0] + u"000" + v[7:]
 		else:
@@ -4583,8 +4845,8 @@ def image_version_text(text=None):
 
 
 def image_name(scurt=False):
-	"""HD Satelit 0.1.4 pe imaginea noastra; pe celelalte numele si versiunea date de imagine. scurt: fara partea din
-	paranteza (data versiunii, numarul constructiei), pentru locurile inguste."""
+	"""HD Satelit 0.1.4 on our image; on others the name and version given by the image. short: without the
+	part in parentheses (version date, build number), for tight spaces."""
 	b = box_info()
 	ver = b.get("ver_text", u"")
 	distro = b["distro"]
@@ -4599,16 +4861,16 @@ def image_name(scurt=False):
 
 
 def chipset_text(with_cores=True):
-	"""Cipul receptorului („Hi3798MV200”), cu „Număr nuclee: 4” dupa el cand `with_cores` (altfel numarul are randul
-	lui, cores_text)."""
+	"""Receiver chip ("Hi3798MV200"), with "Cores number: 4" after it when `with_cores` (otherwise the number has its own
+	line, cores_text)."""
 	b = box_info()
 	soc = b["soc"].strip()
 	low = soc.lower()
 	if low.startswith(u"hisi"):
-		# numele cipului dat de HiSilicon: Hi3798MV200 (socfamily=hisi3798mv200 in enigma.info), la fel ca din chipset
+		# chip name given by HiSilicon: Hi3798MV200 (socfamily=hisi3798mv200 in enigma.info), same as from chipset.
 		soc = u"Hi" + soc[4:].upper()
 	elif len(low) > 4 and low[:2] in (u"37", u"38") and low[:4].isdigit():
-		# cipurile HiSilicon pentru receptoare apar fara prefix in /proc/stb/info/chipset (3798mv200)
+		# HiSilicon chips for receivers appear without prefix in /proc/stb/info/chipset (3798mv200).
 		soc = u"Hi" + soc.upper()
 	elif low.startswith(u"bcm"):
 		soc = u"Broadcom BCM" + soc[3:].upper()
@@ -4623,15 +4885,15 @@ def chipset_text(with_cores=True):
 
 
 def cores_text():
-	"""Numarul nucleelor procesorului („4”), gol cand nu se stie sau e unul singur (randul se ascunde)."""
+	"""Number of processor cores ("4"), empty when unknown or only one (the row is hidden)."""
 	n = box_info()["cores"]
 	return (u"%d" % n) if n > 1 else u""
 
 
 _cpu = {"t": -1000.0, "sample": None, "prev": None}
-# pasul obisnuit intre doua citiri din /proc/stat; o caseta care abia s-a aratat cere unul mai scurt (HdsSignal)
+# usual step between two reads from /proc/stat; a box that just appeared requests a shorter one (HdsSignal).
 CPU_PAS_S = 1.5
-# cat de veche poate fi masurarea pazei procesorului folosita la prima afisare (paza masoara la 5 s)
+# how old the processor guard measurement used at the first display can be (guard measures at 5 s).
 CPU_PAZA_S = 15.0
 
 
@@ -4648,7 +4910,7 @@ def _cpu_read():
 
 
 def cpu_sample(min_gap=CPU_PAS_S):
-	"""O citire din /proc/stat, cel mult una la min_gap secunde (implicit 1,5 s) pentru toate widgeturile."""
+	"""A read from /proc/stat, at most one every min_gap seconds (default 1.5 s) for all widgets."""
 	now = _now()
 	if 0.0 <= now - _cpu["t"] < min_gap:
 		return
@@ -4662,10 +4924,10 @@ def cpu_sample(min_gap=CPU_PAS_S):
 
 
 def cpu_load(min_gap=CPU_PAS_S):
-	"""Procentul de procesor folosit intre ultimele doua citiri (cel mult 60 s distanta), sau None. Fara o diferenta
-	proaspata: masurarea pazei procesorului (numai pe imaginea HDSatelit, la 5 s, _cpu_paza). Daca nici ea nu e si
-	min_gap e mic (o caseta care abia s-a aratat), citirea noua se face dupa numai atatea secunde de la cea dinainte.
-	Procentul apare la prima afisare sau aproape pe loc, fara sa blocheze ecranul si fara valori mai vechi de 60 s."""
+	"""Processor percentage used between the last two reads (at most 60 s apart), or None. Without a fresh difference:
+	processor guard measurement (only on HDSatelit image, at 5 s, _cpu_paza). If that is also missing and min_gap is small
+	(a box that just appeared), the new read is done after only that many seconds from the previous one. The percentage
+	appears at the first display or almost immediately, without blocking the screen and without values older than 60 s."""
 	cpu_sample()
 	v = _cpu_percent()
 	if v is None:
@@ -4677,8 +4939,8 @@ def cpu_load(min_gap=CPU_PAS_S):
 
 
 def _cpu_paza():
-	"""Procentul masurat de paza procesorului intre ultimii ei doi pasi (Components/HdsProcesor.folositRecent, cel
-	mult CPU_PAZA_S secunde), sau None pe alte imagini si cand paza nu merge."""
+	"""Percentage measured by the processor guard between its last two steps (Components/HdsProcesor.folositRecent, at most
+	CPU_PAZA_S seconds), or None on other images and when the guard is not running."""
 	p = procesor_modul()
 	if p is None:
 		return None
@@ -4691,7 +4953,7 @@ def _cpu_paza():
 
 
 def _cpu_percent():
-	"""Procentul dintre ultimele doua citiri din _cpu, sau None (lipsa, mai departe de 60 s, numaratori stricate)."""
+	"""Percentage between the last two reads from _cpu, or None (missing, further than 60 s, broken counters)."""
 	prev = _cpu["prev"]
 	cur = _cpu["sample"]
 	if not prev or prev[1] is None or cur is None:
@@ -4721,7 +4983,7 @@ def _calculeazaMemo(key):
 
 
 def _memo_file(key, max_age, fn):
-	"""Rezultatul lui fn tinut max_age secunde (si „lipsa"), ca N widgeturi sa citeasca o singura data."""
+	"""Result of fn held for max_age seconds (and "missing"), so N widgets read only once."""
 	now = _now()
 	e = _file_memo.get(key)
 	if e is not None and 0.0 <= now - e[0] < max_age:
@@ -4745,7 +5007,7 @@ def _memo_file(key, max_age, fn):
 
 
 def mem_free():
-	"""(liber MB, total MB) sau None."""
+	"""(free MB, total MB) or None."""
 	def fn():
 		text = read_small(PROC_MEMINFO, 8192)
 		if not text:
@@ -4766,7 +5028,7 @@ def mem_free():
 
 
 def temperature():
-	"""Temperatura in grade, din primul senzor gasit, sau None (fara senzor randul ramane gol)."""
+	"""Temperature in degrees, from the first sensor found, or None (without sensor the row remains empty)."""
 	def fn():
 		import re
 		for path, div in TEMP_FILES:
@@ -4789,7 +5051,7 @@ _procesor = {"m": None, "cautat": False}
 
 
 def procesor_modul():
-	"""Components/HdsProcesor (numai pe imaginea HDSatelit), cautat o singura data; None pe alte imagini."""
+	"""Components/HdsProcesor (only on HDSatelit image), searched only once; None on other images."""
 	if not _procesor["cautat"]:
 		_procesor["cautat"] = True
 		try:
@@ -4801,8 +5063,8 @@ def procesor_modul():
 
 
 def procesor_camp(cheie):
-	"""Un camp din HdsProcesor.campuriBara() (setata = modul si plafonul, tensiune, trepte = timpul pe fiecare
-	frecventa), din citirea memorata 2 s a modulului; text gol pe alte imagini sau cand nu se poate citi."""
+	"""A field from HdsProcesor.campuriBara() (set = module and ceiling, voltage, steps = time on each
+	frequency), from the module's 2 s memoized read; empty text on other images or when it cannot be read."""
 	p = procesor_modul()
 	if p is None:
 		return u""
@@ -4817,8 +5079,8 @@ def procesor_camp(cheie):
 
 
 def trepte_text(v):
-	"""„400: 89% · 600: 5%” -> „400 MHz: 89% ·600 MHz: 5%” cu spatii care nu se rup in pereche: in coloana ingusta
-	fiecare pereche ramane intreaga, iar randul se rupe inainte de „·”, nu dupa el."""
+	""""400: 89% · 600: 5%" -> "400 MHz: 89% · 600 MHz: 5%" with non-breaking spaces in pairs: in the narrow
+	column each pair remains whole, and the row breaks before "·", not after it."""
 	parti = []
 	for p in u(v).split(SEP):
 		p = p.strip()
@@ -4835,7 +5097,7 @@ def trepte_text(v):
 
 
 def procesor_temperatura():
-	"""Temperatura procesorului din citirea de 2 s a HdsProcesor, sau None (atunci temperature(), memorata 20 s)."""
+	"""Processor temperature from the 2 s HdsProcesor read, or None (then temperature(), memoized 20 s)."""
 	p = procesor_modul()
 	if p is None:
 		return None
@@ -4868,7 +5130,7 @@ def uptime_text(sec):
 
 
 def stream_clients():
-	"""Numarul clientilor de flux (fara adrese), sau 0/None pe imaginile fara API."""
+	"""Number of stream clients (without addresses), or 0/None on images without API."""
 	def fn():
 		mod = sys.modules.get("enigma")
 		srv = getattr(mod, "eStreamServer", None)
@@ -4882,9 +5144,9 @@ def stream_clients():
 		try:
 			cnt = 0
 			citit = False
-			# HDSatelit: clientii din reteaua locala se numara pe IPv4 si pe IPv6
-			# (acelasi tipar ca alaturi, in HdsComun/sesiuni8001.py) -- un client pe
-			# retea locala prin IPv6 nu era numarat deloc altfel.
+			# HDSatelit: clients on the local network are counted on IPv4 and IPv6 (same
+			# pattern as next to it, in HdsComun/sesiuni8001.py) -- a client on the local
+			# network via IPv6 was not counted at all otherwise.
 			for cale in ("/proc/net/tcp", "/proc/net/tcp6"):
 				tcp = read_small(cale, 32768)
 				if not tcp:
@@ -4896,14 +5158,14 @@ def stream_clients():
 						loc = parts[1]
 						st = parts[3]
 						if st == "01" and (loc.endswith(":1F41") or loc.endswith(":1F42")):
-							# HDSatelit: pluginurile
-							# proprii HdsDab/HdsT2mi/HdsDvbI se conecteaza CHIAR ELE, prin bucla locala
-							# (127.0.0.1 / ::1), la acest port ca sa preia purtatorul de la
-							# streamserver-ul enigma2 -- o astfel de conexiune arata identic cu un
-							# client extern real -- umfland numarul afisat userului exact cand se uita
-							# la un canal DAB/T2-MI. "0100007F" e 127.0.0.1 in hex (ordinea de octeti
-							# folosita de kernel in acest fisier, verificat direct); IPv6 loopback
-							# (::1) apare complet ca zerouri urmate de "1".
+							# HDSatelit: own plugins
+							# HdsDab/HdsT2mi/HdsDvbI connect THEMSELVES, via local loop (127.0.0.1 /
+							# ::1), to this port to take the carrier from the enigma2
+							# streamserver -- such a connection looks identical to a real external
+							# client -- inflating the number shown to the user exactly when watching
+							# a DAB/T2-MI channel. "0100007F" is 127.0.0.1 in hex (byte order used by
+							# the kernel in this file, verified directly); IPv6 loopback (::1)
+							# appears completely as zeros followed by "1".
 							rem = parts[2] if len(parts) >= 3 else ""
 							rem_upper = rem.upper()
 							e_loopback = rem_upper.startswith("0100007F:") or rem_upper.startswith("00000000000000000000000001000000:")
@@ -4916,13 +5178,13 @@ def stream_clients():
 	return _memo_file("stream", 4.0, fn)
 
 
-# ================================================================ CAM-ul care decodeaza
+# ================================================================ CAM that decodes
 #
-# Doar doua surse: API-ul CI din enigma2 (eDVBCI_UI, eDVBCIInterfaces) si starea standard a serviciului
-# (sIsCrypted, sCAIDs, evVideoSizeChanged dupa evStart, sVideoHeight). Nu se citeste niciun fisier sau proces
-# al vreunui program de decodare si nu se deschide nicio legatura de retea.
-# Singurul fisier citit e /proc/stb/tsmux/input<n> (driverul receptorului: prin ce slot CI trece tunerul),
-# doar cand exista sloturi CI gata, cel mult o data pe schimbare de serviciu sau de stare CI.
+# Only two sources: the CI API from enigma2 (eDVBCI_UI, eDVBCIInterfaces) and the standard service
+# state (sIsCrypted, sCAIDs, evVideoSizeChanged after evStart, sVideoHeight). No file or process of
+# any decoding program is read and no network connection is opened. The
+# only file read is /proc/stb/tsmux/input<n> (receiver driver: through which CI slot the tuner
+# passes), only when CI slots are ready, at most once per service or CI state change.
 
 try:
 	from enigma import eDVBCI_UI as _CI_UI
@@ -4938,13 +5200,13 @@ TSMUX_INPUT = "/proc/stb/tsmux/input%d"
 CAM_NAME_MAX = 32
 CAM_KINDS = ("s", "c", "t", "a")
 
-# what = ultimul eveniment tratat; start = None (niciun evStart / evEnd vazut), True dupa evStart, False dupa evEnd; video = evVideoSizeChanged dupa evStart;
-# gen = creste la fiecare ciStateChanged; hooked = abonat la ciStateChanged; slots = numarul sloturilor (-1 necitit);
-# tsmux = {tuner: slot} citit din driver pana la urmatorul zap
-# t_start = cand a pornit serviciul redat (evStart), ca raspunsul camului scris inainte sa nu fie luat drept al lui
+# what = last event handled; start = None (no evStart / evEnd seen), True after evStart, False after evEnd; video = evVideoSizeChanged after evStart; gen
+# = increments at each ciStateChanged; hooked = subscribed to ciStateChanged; slots = number of slots (-1 unread);
+# tsmux = {tuner: slot} read from driver until next zap;
+# t_start = when the played service started (evStart), so the cam response written before is not taken as its own.
 _cam = {"what": None, "start": None, "video": False, "gen": 0, "hooked": False, "slots": -1, "tsmux": {},
 	"t_start": None}
-# {id: convertor}, cu referinte slabe (nu tin convertorul viu)
+# {id: converter}, with weak references (do not keep the converter alive).
 _cam_subs = _weakref.WeakValueDictionary() if _weakref is not None else {}
 
 
@@ -4963,7 +5225,7 @@ def _ci_if():
 
 
 def cam_slots():
-	"""Numarul sloturilor CI (citit o singura data; 0 cand imaginea nu are API sau receptorul nu are CI)."""
+	"""Number of CI slots (read only once; 0 when the image has no API or the receiver has no CI)."""
 	n = _cam["slots"]
 	if n >= 0:
 		return n
@@ -4981,7 +5243,7 @@ def cam_slots():
 
 
 def _ci_changed(slot=-1):
-	"""Chemat de enigma2 (ciStateChanged): starea unui slot sau a decodarii s-a schimbat."""
+	"""Called by enigma2 (ciStateChanged): state of a slot or decoding has changed."""
 	try:
 		_cam["gen"] += 1
 		_cam["tsmux"] = {}
@@ -4995,7 +5257,7 @@ def _ci_changed(slot=-1):
 
 
 def cam_subscribe(conv):
-	"""Convertorul primeste _on_cam() la schimbarea starii CI. Abonamentul la enigma2 se pune o singura data."""
+	"""The converter receives _on_cam() upon CI state change. Subscription to enigma2 is set only once."""
 	try:
 		_cam_subs[id(conv)] = conv
 	except Exception:
@@ -5021,14 +5283,14 @@ def cam_unsubscribe(conv):
 		pass
 
 
-# ------------------------------------------------------------ inregistrarile in curs (semnul REC)
+# ------------------------------------------------------------ ongoing recordings (REC sign)
 
 _rec_subs = {}
 _rec = {"hooked": False}
 
 
 def inregistrari_in_curs():
-	"""Cate inregistrari merg acum (Navigation.getRecordings, ca sursa session.RecordState); 0 fara navigare."""
+	"""How many recordings are running now (Navigation.getRecordings, as session.RecordState source); 0 without navigation."""
 	try:
 		import NavigationInstance
 		nav = NavigationInstance.instance
@@ -5047,8 +5309,8 @@ def _rec_event(*args):
 
 
 def rec_subscribe(conv):
-	"""Convertorul primeste _on_rec() cand porneste sau se opreste o inregistrare. Abonamentul la enigma2
-	(Navigation.record_event) se pune o singura data, cand navigarea exista."""
+	"""The converter receives _on_rec() when a recording starts or stops. Subscription to enigma2
+	(Navigation.record_event) is set only once, when navigation exists."""
 	try:
 		_rec_subs[id(conv)] = conv
 	except Exception:
@@ -5074,7 +5336,7 @@ def rec_unsubscribe(conv):
 
 
 def cam_event(what, name):
-	"""evStart / evEnd / evVideoSizeChanged ale serviciului redat. Acelasi `what` se trateaza o singura data."""
+	"""evStart / evEnd / evVideoSizeChanged of the played service. The same `what` is handled only once."""
 	try:
 		if what is not None and _cam["what"] is what:
 			return
@@ -5092,17 +5354,17 @@ def cam_event(what, name):
 
 
 def cam_start():
-	"""Serviciul redat a pornit acum (chemat si de imagine la evStart, cand niciun convertor CAM nu e treaz)."""
+	"""Played service started now (also called by image at evStart, when no CAM converter is awake)."""
 	_cam["t_start"] = _now()
 
 
 def cam_picture(r):
-	"""Imaginea se decodeaza: evVideoSizeChanged venit dupa evStart si inaltime video reala.
+	"""Image is decoding: evVideoSizeChanged came after evStart and real video height.
 
-	In enigma2 nu exista un semn „codat" pentru serviciul redat. Decodorul nu poate citi antetul video din
-	pachete codate, deci evenimentul de marime vine doar cand imaginea chiar se decodeaza. Inaltimea singura nu
-	ajunge (pe unele imagini ramane cea a canalului dinainte). Daca evStart nu a fost vazut (convertor creat
-	dupa zap), ramane doar inaltimea."""
+	In enigma2 there is no "coded" sign for the played service. The decoder cannot read the video header from
+	coded packets, so the size event comes only when the image is actually decoding. Height alone is not enough
+	(on some images it remains that of the previous channel). If evStart was not seen (converter created after
+	zap), only the height remains."""
 	try:
 		if r.geti("sVideoHeight") <= 0:
 			return False
@@ -5123,7 +5385,7 @@ def _clean_name(s):
 
 
 def ci_module_name(slot):
-	"""Numele dat de modulul din slot (Application Information), sau `CI <n>` cand modulul nu da nume."""
+	"""Name given by the module in the slot (Application Information), or `CI <n>` when the module gives no name."""
 	name = u""
 	try:
 		ui = _ci_ui()
@@ -5146,7 +5408,7 @@ def _ci_state(ui, slot):
 
 
 def _ci_decoding(ui, slot):
-	"""Starea decodarii (2 = modulul CI+ decodeaza); -1 pe imaginile fara getDecodingState."""
+	"""Decoding state (2 = CI+ module is decoding); -1 on images without getDecodingState."""
 	fn = getattr(ui, "getDecodingState", None)
 	if fn is None:
 		return -1
@@ -5157,7 +5419,7 @@ def _ci_decoding(ui, slot):
 
 
 def _tsmux_slot(n):
-	"""Slotul CI prin care trece tunerul n dupa driver (`CI0` -> 0), sau -1. Memo pana la urmatorul zap / schimbare CI."""
+	"""CI slot through which tuner n passes according to driver (`CI0` -> 0), or -1. Memo until next zap / CI change."""
 	if n < 0:
 		return -1
 	memo = _cam["tsmux"]
@@ -5189,9 +5451,9 @@ def _as_list(x):
 
 
 def ci_slot_matches(r, slot):
-	"""Serviciul redat poate trece prin slot, dupa aceeasi regula ca enigma2 (recheckPMTHandlers):
-	referinta, furnizorul sau un CAID din regulile slotului; fara reguli, un CAID anuntat de modul.
-	In plus, driverul (tsmux) poate spune direct ca tunerul trece prin slot (doar dovada pentru, niciodata impotriva)."""
+	"""The played service may pass through the slot, following the same rule as enigma2 (recheckPMTHandlers):
+	reference, provider, or a CAID from the slot rules; without rules, a CAID announced by the module.
+	Additionally, the driver (tsmux) can state directly that the tuner passes through the slot (proof for only, never against)."""
 	if _tsmux_slot(fe_number(r)) == slot:
 		return True
 	ci = _ci_if()
@@ -5240,10 +5502,10 @@ def ci_slot_matches(r, slot):
 
 
 def cam_source(r):
-	"""("ci", slot) modul CI, ("other", -1) imagine decodata fara modul CI potrivit, ("", -1) nimic de aratat.
+	"""("ci", slot) CI module, ("other", -1) decoded image without a suitable CI module, ("", -1) nothing to show.
 
-	FTA, fara serviciu, inregistrare, fisier, flux: nimic. Codat fara imagine si fara modul CI+ care decodeaza: nimic.
-	Memo pe eveniment (toate convertoarele CAM ale aceluiasi eveniment citesc o singura data)."""
+	FTA, no service, recording, file, stream: nothing. Encrypted without image and without a CI+ module that
+	decodes: nothing. Memo on event (all CAM converters of the same event read only once)."""
 	def fn():
 		if r.info() is None or r.kind() not in CAM_KINDS or not r.crypted():
 			return ("", -1)
@@ -5377,8 +5639,8 @@ def decodor_nume(d):
 
 
 def cam_name(r):
-	"""Numele modulului CI care decodeaza; cand imaginea se decodeaza fara modul CI, numele camului ales in gestiunea
-	modulelor de acces (access_module_name); `Altele` (tradus) numai cand nu se afla nimic; altfel gol."""
+	"""Name of the CI module that decodes; when the image is decoded without a CI module, the name of the CAM chosen in the access
+	module management (access_module_name); `Altele` (translated) only when nothing is found; otherwise empty."""
 	kind, slot = cam_source(r)
 	if kind == "ci":
 		return ci_module_name(slot)
@@ -5387,11 +5649,11 @@ def cam_name(r):
 	return u""
 
 
-# ---------------------------------------------------------------- pagina 4: camul care decripteaza acum
-# Ce spune camul care decripteaza (CAID-ul, PID-ul ECM, furnizorul, timpul, protocolul, local sau prin retea) si numele
-# camului ales in gestiunea camurilor le da modulul imaginii Components/HdsEcm.py; skinul (care merge si pe alte
-# imagini) nu citeste nimic al vreunui cam. Fara modul: nicio caseta, niciun rand de la cam, CAM = „Altele”.
-# Numele cititorului, adresele si porturile nu ajung niciodata aici.
+# ---------------------------------------------------------------- page 4: CAM currently decrypting What
+# the CAM that decrypts says (CAID, ECM PID, provider, time, protocol, local or network) and the name of the CAM
+# chosen in CAM management are provided by the image module Components/HdsEcm.py; the skin (which also works
+# on other images) reads nothing from any CAM. Without the module: no box, no row from the CAM, CAM =
+# "Others". Reader name, addresses, and ports never reach here.
 
 ECM_FRESH_S = 120.0
 ECM_ROWS = 4
@@ -5400,7 +5662,7 @@ _ecm_mod = [False]
 
 
 def _ecm():
-	"""Modulul imaginii Components.HdsEcm, sau None; importul se incearca o singura data."""
+	"""The image module Components.HdsEcm, or None; the import is attempted only once."""
 	if _ecm_mod[0] is False:
 		try:
 			from Components import HdsEcm
@@ -5411,7 +5673,7 @@ def _ecm():
 
 
 def ecm_info():
-	"""Ce spune camul care decripteaza acum (dictionarul lui HdsEcm.stare, cu `mtime`), sau {}."""
+	"""What the cam that is currently decrypting says (HdsEcm.stare dictionary, with `mtime`), or {}."""
 	m = _ecm()
 	if m is None:
 		return {}
@@ -5431,10 +5693,10 @@ def _service_caids(r):
 
 
 def ecm_active(r):
-	"""CAID-ul prin care se decripteaza acum serviciul redat, sau -1: numai daca raspunsul camului e proaspat
-	(ECM_FRESH_S), e scris dupa pornirea serviciului (t_start; altfel e al canalului dinainte, chiar cu acelasi CAID),
-	CAID-ul lui e al canalului si, cand PMT-ul da PID-urile ECM ale CAID-ului, PID-ul raspunsului e unul dintre ele.
-	Canal nedecriptat: -1."""
+	"""The CAID through which the played service is currently being decrypted, or -1: only if the cam response is fresh
+	(ECM_FRESH_S), it is written after the service start (t_start; otherwise it belongs to the previous channel, even with the same
+	CAID), its CAID belongs to the channel and, when the PMT provides the ECM PIDs of the CAID, the response PID is one of them.
+	Undecrypted channel: -1."""
 	try:
 		if r.info() is None or r.kind() not in CAM_KINDS:
 			return -1
@@ -5448,7 +5710,7 @@ def ecm_active(r):
 		if not -5.0 <= age <= ECM_FRESH_S:
 			return -1
 		t0 = _cam.get("t_start")
-		# t0 din viitor = ceasul receptorului s-a dat inapoi dupa pornire: nu se mai poate compara
+		# t0 from the future = receiver clock was set back after startup: cannot compare anymore
 		if t0 is not None and t0 <= acum + 5.0 and _cam.get("start") is not False and mtime < t0 - 1.0:
 			return -1
 		caids = _service_caids(r)
@@ -5490,7 +5752,7 @@ def _ecm_caid(r, d):
 
 
 def ecm_system_name(caid, d=None):
-	"""Numele sistemului pentru CAID (tabelul skinului), altfel ce scrie camul, altfel 0x...."""
+	"""System name for the CAID (skin table), otherwise what the cam writes, otherwise 0x...."""
 	name = caid_name(caid)
 	if name:
 		return name
@@ -5500,7 +5762,7 @@ def ecm_system_name(caid, d=None):
 
 
 def ecm_display_name(caid, d=None):
-	"""Prezentarea compacta nu schimba numele si campurile din detaliile tehnice."""
+	"""Compact presentation does not change the names and fields in the technical details."""
 	from Components.HdsEcmTema import compact
 	name = ecm_system_name(caid, d)
 	if compact():
@@ -5510,7 +5772,7 @@ def ecm_display_name(caid, d=None):
 
 
 def ecm_display_systems(text):
-	"""Numai nume de sisteme deja separate de metadatele ori sursa ECM."""
+	"""Only system names already separated from metadata or ECM source."""
 	from Components.HdsEcmTema import compact
 	if not compact():
 		return text
@@ -5520,14 +5782,14 @@ def ecm_display_systems(text):
 
 
 def ecm_rows(r, cititor=True):
-	"""Randurile „de la CAM” pentru pagina 4, numai cand camul decripteaza acum canalul: sistemul si CAID-ul, PID-ul
-	ECM si furnizorul, timpul ECM si pasii, protocolul si locul (local / prin retea)."""
+	""""From CAM" rows for page 4, only when the cam is currently decrypting the channel: system and CAID, ECM PID
+	and provider, ECM time and steps, protocol and location (local / via network)."""
 	caid = ecm_active(r)
 	if caid <= 0:
 		return []
 	d = ecm_info()
 	rows = [u"%s: %s · CAID %04X" % (tr("ecm_system"), ecm_system_name(caid, d), caid)]
-	# furnizorul 000000 = niciun furnizor (nu se arata); pasii retelei (hops) numai la cerere (ecm_sursa, mai jos)
+	# provider 000000 = no provider (not shown); network hops only on request (ecm_sursa, below)
 	prov = u""
 	if d.get("prov", -1) > 0:
 		prov = u"%06X" % d["prov"]
@@ -5535,7 +5797,7 @@ def ecm_rows(r, cititor=True):
 		prov = join([prov, d["prov_name"]], u" ")
 	rows.append(join([(u"%s: %d" % (tr("ecm_pid"), d["pid"])) if d.get("pid", 0) > 0 else u"",
 		(u"%s: %s" % (tr("provider"), prov)) if prov else u""]))
-	# hop-urile si eticheta cititorului numai cu alegerea „Arată hop-urile și cititorul” (ecm_sursa; fara adrese)
+	# hops and reader label only with "Show hops and reader" selection (ecm_sursa; without addresses)
 	src = ecm_sursa() if cititor else {}
 	rows.append(join([(u"%s: %d ms" % (tr("ecm_time"), d["ms"])) if d.get("ms", -1) >= 0 else u"",
 		(u"%s: %d" % (tr("ecm_hop"), src["hops"])) if "hops" in src else u""]))
@@ -5547,13 +5809,13 @@ def ecm_rows(r, cititor=True):
 	return [x for x in rows if x][:ECM_ROWS]
 
 
-_ecm_conv = []         # weakref.ref la convertoarele care pot arata eticheta (HdsSignal EcmRow / EcmLine)
+_ecm_conv = []         # weakref.ref to converters that can show the label (HdsSignal EcmRow / EcmLine)
 _ecm_legat = [False]
 
 
 def ecm_inregistreaza(conv):
-	"""Un convertor care poate arata eticheta cititorului: se redeseneaza pe loc cand HdsEcm.ascundeCititorul o ascunde
-	(inainte de o captura), chiar daca ecranul lui e ascuns."""
+	"""A converter that can show the reader label: it redraws on the spot when HdsEcm.ascundeCititorul hides it
+	(before a capture), even if its screen is hidden."""
 	import weakref
 	_ecm_conv[:] = [w for w in _ecm_conv if w() is not None]
 	_ecm_conv.append(weakref.ref(conv))
@@ -5576,8 +5838,8 @@ def _ecm_redeseneaza():
 
 
 def ecm_sursa():
-	"""Hop-uri/cititor si gazda serverului, fiecare numai cu alegerea sa pornita.
-	HdsEcm.sursa le ascunde la capturi/asistenta; nu transmite porturi sau autentificare."""
+	"""Hops/reader and server host, each only with its option turned on. HdsEcm.source
+	hides them during captures/support; does not transmit ports or authentication."""
 	m = _ecm()
 	if m is None or not hasattr(m, "sursa"):
 		return {}
@@ -5588,13 +5850,13 @@ def ecm_sursa():
 		return {}
 
 
-# ---------------------------------------------------------------- bara canalului: randul ECM; a doua bara: debitul DVB
-# Alegerile din Preferinte OSD (config.usage.hds_bara_ecm, config.usage.hds_debit_bara, Components/UsageConfig.py) se
-# citesc la fiecare tic al convertorului (HdsSignal EcmLine / Debit), deci o schimbare din meniu sau din web se vede la
-# tic, fara repornire. Pe o imagine fara ele: implicitul dat aici (randul ECM oprit, debitul fara statistici).
+# ---------------------------------------------------------------- channel bar: ECM row; second bar: DVB bitrate Choices
+# from OSD Preferences (config.usage.hds_bara_ecm, config.usage.hds_debit_bara, Components/UsageConfig.py) are read
+# at every converter tick (HdsSignal EcmLine / Bitrate), so a change from the menu or web is seen at the tick, without
+# restart. On an image without them: the default given here (ECM row off, bitrate without statistics).
 
 def optiune_usage(nume, implicit):
-	"""config.usage.<nume>.value, sau `implicit` cand setarea lipseste (alte imagini) ori nu se poate citi."""
+	"""config.usage.<name>.value, or `implicit` when the setting is missing (other images) or cannot be read."""
 	try:
 		from Components.config import config
 		el = getattr(config.usage, nume, None)
@@ -5603,23 +5865,25 @@ def optiune_usage(nume, implicit):
 		return implicit
 
 
-def ecm_line(r, cititor=True, campuri=False):
-	"""Cu alegerea pornita, sistemele si CAID-urile PMT raman vizibile si fara ECM valid (ECM: --).
-	Numai un ECM valid adauga timpul, protocolul si detaliile permise de ecm_sursa; PMT-ul nu dovedeste decriptarea."""
+def ecm_line(r, cititor=True, campuri=False, scurt=False):
+	"""With the option on, PMT systems and CAIDs remain visible even without a valid ECM (ECM: --).
+	Only a valid ECM adds the time, protocol, and details allowed by ecm_sursa; the PMT does not prove decryption."""
 	def rezultat(parts):
 		return parts if campuri else join(parts)
-	ci = ci_bar_line(r)
+	ci = "" if scurt else ci_bar_line(r)
 	if ci:
 		return rezultat([ecm_display_systems(ci)])
 	if not optiune_usage("hds_bara_ecm", False):
 		return rezultat([])
 	caid = ecm_active(r)
 	if caid <= 0:
+		if scurt:
+			return rezultat([])
 		# no ECM for this service: a CI module proven by the CAM field (memory only)
 		dec = decodor_memorie(r)
 		if dec.get("kind") == "ci":
 			return rezultat([decodor_nume(dec), ecm_display_systems(dec.get("system", u""))])
-		# PMT-ul descrie sistemele oferite de canal, chiar daca ECM-ul lipseste sau nu mai este valabil.
+		# The PMT describes the systems offered by the channel, even if the ECM is missing or no longer valid.
 		if r.kind() not in DVB_KINDS_ALL:
 			return rezultat([])
 		caids = sorted(set(c for c in r.caids() if 0 < c <= 0xFFFF))
@@ -5629,16 +5893,22 @@ def ecm_line(r, cititor=True, campuri=False):
 		if len(caids) > 2:
 			ids += u" +%d" % (len(caids) - 2)
 		return rezultat([ecm_display_systems(access_head(r)), (u"CAID " + ids) if ids else u"", _("ECM: --")])
+	# Both rows share the validated service and the same source visibility policy.
+	src = ecm_sursa() if cititor else {}
+	if scurt:
+		parts = [src.get("server") or src.get("cititor") or "", "CAID %04X" % caid]
+		if "hops" in src:
+			parts.append("%s: %d" % (tr("ecm_hop"), src["hops"]))
+		return rezultat(parts)
 	d = ecm_info()
 	parts = [ecm_display_name(caid, d), u"CAID %04X" % caid]
-	# OPT1412A: identul (furnizorul) raspunsului, ca pe pagina 4 (ecm_rows), cu „Identul în rândul ECM”; 000000 = niciunul
+	# OPT1412A: the response ident (provider), as on page 4 (ecm_rows), with "Ident in ECM row"; 000000 = none
 	if optiune_usage("hds_bara_ecm_ident", False) and d.get("prov", -1) > 0:
 		parts.append(u"ID %06X" % d["prov"])
 	if d.get("ms", -1) >= 0:
 		parts.append(u"%d ms" % d["ms"])
 	if d.get("protocol"):
 		parts.append(d["protocol"])
-	src = ecm_sursa() if cititor else {}
 	if "hops" in src:
 		parts.append(u"%s: %d" % (tr("ecm_hop"), src["hops"]))
 	if src.get("cititor"):
@@ -5651,12 +5921,12 @@ def ecm_line(r, cititor=True, campuri=False):
 
 
 DEBIT_KINDS = ("s", "c", "t", "a")
-DEBIT_PAS_S = 0.8          # doua citiri mai apropiate de atat sunt acelasi tic (eticheta, valoarea si statisticile)
+DEBIT_PAS_S = 0.8          # two readings closer than this are the same tick (label, value, and statistics)
 _debit = {"ref": None, "t": -1000.0, "n": 0, "sum": 0, "min": 0, "max": 0, "v": -1, "a": -1}
 
 
 def debit_mod():
-	"""„nu”, „da” sau „statistici” (config.usage.hds_debit_bara); o valoare straina = „da”."""
+	""""no", "yes" or "statistics" (config.usage.hds_debit_bara); an unknown value = "yes"."""
 	v = optiune_usage("hds_debit_bara", "da")
 	return v if v in ("nu", "da", "statistici") else "da"
 
@@ -5666,10 +5936,10 @@ def debit_reset():
 
 
 def debit_citeste(r, sref):
-	"""(video, sunet) in kbit/s masurate de enigma2 pe canalele DVB (iServiceInformation sVideoBitrate / sAudioBitrate:
-	numaratorul din demux porneste la prima intrebare, da -1 sau 0 pana la prima fereastra si se opreste singur la 5 s
-	fara intrebari), sau (-1, -1): alt fel de receptie, enigma2 fara masurare sau alegerea „nu”. O citire video > 0 intra
-	o singura data pe tic in minimul, maximul si media canalului; la alt canal se pornesc din nou."""
+	"""(video, audio) in kbit/s measured by enigma2 on DVB channels (iServiceInformation sVideoBitrate / sAudioBitrate: the
+	demux counter starts at the first query, gives -1 or 0 until the first window and stops itself after 5 s without
+	queries), or (-1, -1): other type of reception, enigma2 without measurement or the "no" option. A video reading > 0 enters
+	the channel's minimum, maximum, and average once per tick; on another channel they start again."""
 	if debit_mod() == "nu" or isi("sVideoBitrate") is None or r.kind() not in DEBIT_KINDS:
 		return -1, -1
 	acum = _now()
@@ -5693,8 +5963,8 @@ def fmt_mbps(kbit):
 
 
 def debit_text(r, sref, fel=u""):
-	"""fel "": „8,4 Mbps · 192 kbps” (videoul, sunetul; partea necunoscuta lipseste); "Label": eticheta, numai cand e
-	o valoare; "Stat": „min 6,1 · max 12,3 · medie 8,2 Mbps” (alegerea „statistici”, dupa macar o citire video)."""
+	"""type "": "8.4 Mbps · 192 kbps" (video, audio; unknown part missing); "Label": label, only when there is a
+	value; "Stat": "min 6.1 · max 12.3 · avg 8.2 Mbps" ("statistics" option, after at least one video reading)."""
 	v, a = debit_citeste(r, sref)
 	if v <= 0 and a <= 0:
 		return u""
@@ -5709,7 +5979,7 @@ def debit_text(r, sref, fel=u""):
 
 
 def access_module_name():
-	"""Numele camului ales in gestiunea modulelor de acces (HdsEcm.nume_cam), sau gol."""
+	"""Name of the CAM chosen in the access module management (HdsEcm.nume_cam), or empty."""
 	m = _ecm()
 	if m is None:
 		return u""
@@ -5721,7 +5991,7 @@ def access_module_name():
 
 
 def ca_entries(r):
-	"""[(caid, ecm_pid)] ale canalului: din PMT cu PID-ul ECM, apoi CAID-urile din lista de canale (pid -1)."""
+	"""[(caid, ecm_pid)] of the channel: from PMT with ECM PID, then CAIDs from the channel list (pid -1)."""
 	if r.kind() not in DVB_KINDS_ALL:
 		return []
 	rows = []
@@ -5739,7 +6009,7 @@ DVB_KINDS_ALL = ("s", "c", "t", "a", "record")
 
 
 def ca_visible(n):
-	"""Skinul spune cate randuri de CAID se vad pe pagina 4 (CaSys,<n>,<vazute>)."""
+	"""The skin says how many CAID rows are visible on page 4 (CaSys,<n>,<visible>)."""
 	try:
 		n = int(n)
 		if 1 <= n <= ROW_LIMIT:
@@ -5753,7 +6023,7 @@ def ca_reset():
 
 
 def ca_scroll(r, d):
-	"""Sus / jos pe pagina 4: lista CAID-urilor se deruleaza cu un rand. True daca s-a miscat."""
+	"""Up / down on page 4: the CAID list scrolls by one row. True if it moved."""
 	n = len(ca_entries(r))
 	v = _ca_view["vis"]
 	top = max(0, min(_ca_view["top"] + d, max(0, n - v)))
@@ -5764,7 +6034,7 @@ def ca_scroll(r, d):
 
 
 def ca_entry(r, n):
-	"""Randul vazut n (1..) al listei CAID, dupa derulare, sau None."""
+	"""The visible row n (1..) of the CAID list, after scrolling, or None."""
 	rows = ca_entries(r)
 	v = _ca_view["vis"]
 	top = max(0, min(_ca_view["top"], max(0, len(rows) - v)))
@@ -5779,7 +6049,7 @@ def ca_ids_text(entry):
 
 
 def ca_count_text(r):
-	"""„Număr CAID-uri: 11”, cu „1-7 / 11” cand lista se deruleaza."""
+	""""CAID count: 11", with "1-7 / 11" when the list scrolls."""
 	rows = ca_entries(r)
 	if not rows:
 		return u""
@@ -5792,14 +6062,14 @@ def ca_count_text(r):
 
 
 def access_groups(r):
-	"""[(nume, [caid...])] ale canalului, in ordinea CAID-urilor."""
+	"""[(name, [caid...])] of the channel, in CAID order."""
 	return group_caids(r.caids())
 
 
 def access_short(r, without=-1, max_chars=0):
-	"""Accesul pe scurt, ca in bara: „Seca Mediaguard / Viaccess” (cel mult doua sisteme), „CRIPTAT”/„FTA” cand nu
-	sunt CAID-uri, nimic cat nu se stie. `without` = CAID-ul decriptat acum: sistemul lui se scoate din text.
-	`max_chars` > 0: numai sistemele care incap impreuna in atatea litere (celelalte se sar, nu se taie pe jumatate)."""
+	"""Access in short, as in the bar: "Seca Mediaguard / Viaccess" (at most two systems), "ENCRYPTED"/"FTA" when there
+	are no CAIDs, nothing while unknown. `without` = the currently decrypted CAID: its system is removed from the
+	text. `max_chars` > 0: only systems that fit together in that many letters (others are skipped, not cut in half)."""
 	k = r.kind()
 	if k not in DVB_KINDS_ALL:
 		return u""
@@ -5823,8 +6093,8 @@ def access_short(r, without=-1, max_chars=0):
 
 
 def access_head(r):
-	"""Capul paginii accesului: sistemul prin care se decripteaza acum primul, apoi celelalte, cel mult doua nume si
-	„+N” pentru restul („Nagravision / Irdeto +2”)."""
+	"""Access page header: the system through which the first is currently being decrypted, then the others, at most two names
+	and "+N" for the rest ("Nagravision / Irdeto +2")."""
 	if r.kind() not in DVB_KINDS_ALL:
 		return u""
 	caids = r.caids()
@@ -5844,14 +6114,14 @@ def access_head(r):
 
 
 def active_system_short(r):
-	"""Sistemul prin care se decripteaza acum, cu numele scurt din bara (grupul CAID-ului), sau gol."""
+	"""The system through which it is currently being decrypted, with the short name from the bar (CAID group), or empty."""
 	caid = ecm_active(r)
 	if caid <= 0:
 		return u""
 	return ecm_display_name(caid)
 
 
-# ---------------------------------------------------------------- pagina 6: procesorul si reteaua
+# ---------------------------------------------------------------- page 6: CPU and network
 
 CPUFREQ_DIR = "/sys/devices/system/cpu/cpu0/cpufreq/"
 NET_ROUTE = "/proc/net/route"
@@ -5867,7 +6137,7 @@ def _read_int(path):
 
 
 def cpu_freq():
-	"""(frecventa de acum, plafonul) in kHz din cpufreq (numai citire), sau None. Tinut 1,5 s."""
+	"""(current frequency, ceiling) in kHz from cpufreq (read-only), or None. Held for 1.5 s."""
 	def fn():
 		cur = _read_int(CPUFREQ_DIR + "scaling_cur_freq")
 		if cur <= 0:
@@ -5888,7 +6158,7 @@ def freq_text(khz):
 
 
 def cpu_freq_text():
-	"""„600 MHz · maxim 1,2 GHz”, sau gol pe placile fara cpufreq."""
+	""""600 MHz · max 1.2 GHz", or empty on boards without cpufreq."""
 	f = cpu_freq()
 	if not f:
 		return u""
@@ -5897,7 +6167,7 @@ def cpu_freq_text():
 
 
 def _hex_ipv4(h):
-	"""Adresa IPv4 din /proc/net/route (8 cifre hex, ordinea octetilor a nucleului: 0100000A = 10.0.0.1)."""
+	"""IPv4 address from /proc/net/route (8 hex digits, kernel byte order: 0100000A = 10.0.0.1)."""
 	try:
 		v = int(h, 16)
 		return (v & 0xFF, (v >> 8) & 0xFF, (v >> 16) & 0xFF, (v >> 24) & 0xFF)
@@ -5906,7 +6176,7 @@ def _hex_ipv4(h):
 
 
 def _local_ipv4():
-	"""Adresele IPv4 ale receptorului, din /proc/net/fib_trie (randurile „/32 host LOCAL”), fara bucla locala."""
+	"""Receiver IPv4 addresses, from /proc/net/fib_trie ("/32 host LOCAL" rows), excluding loopback."""
 	text = read_small(NET_FIB, 65536) or u""
 	last = None
 	out = []
@@ -5931,9 +6201,9 @@ def _ip_tuple(s):
 
 
 def net_default():
-	"""(interfata, adresa IPv4, e Wi-Fi) pentru ruta implicita, citite din /proc (fara nimic trimis in retea si fara
-	socluri): interfata din /proc/net/route, adresa ei din /proc/net/fib_trie (cea din reteaua interfetei).
-	("", "", False) fara retea. Tinut 5 s."""
+	"""(interface, IPv4 address, is Wi-Fi) for the default route, read from /proc (without anything sent to the network and without
+	sockets): interface from /proc/net/route, its address from /proc/net/fib_trie (the one in the interface network). ("",
+	"", False) without network. Held for 5 s."""
 	def fn():
 		text = read_small(NET_ROUTE, 16384) or u""
 		iface = u""
@@ -5969,9 +6239,9 @@ def net_default():
 
 
 def internet_state():
-	"""True / False / None (nu s-a aflat inca). Convertorul nu intreaba reteaua: raspunsul il da modulul imaginii
-	Components/HdsStareRetea.py (o proba pe firul lui, rar, numai cand se cere); pe celelalte imagini None. Fara ruta
-	implicita raspunsul e False."""
+	"""True / False / None (not found yet). The converter does not query the network: the response is given by the image
+	module Components/HdsStareRetea.py (a probe on its thread, rarely, only when requested); on other images None. Without a default
+	route the response is False."""
 	if not net_default()[0]:
 		return False
 	try:
@@ -5986,7 +6256,7 @@ def internet_state():
 
 
 def net_link_text():
-	"""„Cablu” / „Wi-Fi” / „fără rețea”."""
+	""""Cable" / "Wi-Fi" / "no network"."""
 	iface, ip, wifi = net_default()
 	if not iface:
 		return tr("net_none")
@@ -5994,7 +6264,7 @@ def net_link_text():
 
 
 def net_internet_text():
-	"""„da” / „nu” / „se verifică” pe imaginea HDSatelit; pe celelalte „nu se știe” (nu au proba)."""
+	""""yes" / "no" / "checking" on the HDSatelit image; on others "unknown" (no probe)."""
 	v = internet_state()
 	if v is None:
 		try:
@@ -6005,14 +6275,14 @@ def net_internet_text():
 	return tr("yes") if v else tr("no")
 
 
-# ---------------------------------------------------------------- latimea textului si scurtarea cu „…”
-# eLabel taie textul unui rand (noWrap) la marginea widgetului, in mijlocul literei si fara semn. Widgeturile cu
-# Fit=<font>:<marime>:<latime> in argumentul convertorului primesc textul scurtat dupa latimea lui in pixeli, cu „…”.
-# FIT_TABLES[(font, marime)]: avansul fiecarei litere din FIT_CHARS, in pixeli intregi, scris ca chr(48 + latime)
-# („/” = litera pe care fontul nu o are); facute din fisierele .ttf ale skinului (HDSatelit/fonts) cu FreeType, pentru
-# perechile folosite in skin. Alta marime a aceluiasi font: tabelul cel mai apropiat, marit sau micsorat. O litera din
-# afara tabelului se socoteste cat cea mai lata litera a fontului, deci textul iese mai scurt, niciodata taiat. Marirea
-# fonturilor din setarile imaginii (skin.getFontScalePercent, numai pe imaginea HDSatelit) se tine in seama.
+# ---------------------------------------------------------------- text width and truncation with "..."
+# eLabel cuts a row's text (noWrap) at the widget edge, in the middle of the letter and without a sign. Widgets
+# with Fit=<font>:<size>:<width> in the converter argument receive text shortened by its width in pixels, with
+# "...". FIT_TABLES[(font, size)]: advance of each letter from FIT_CHARS, in integer pixels, written as chr(48
+# + width) ("/" = letter the font does not have); made from the skin's .ttf files (HDSatelit/fonts) with FreeType,
+# for pairs used in the skin. Different size of the same font: closest table, scaled up or down. A letter outside
+# the table is counted as the widest letter of the font, so the text comes out shorter, never cut. Scaling fonts
+# from image settings (skin.getFontScalePercent, only on HDSatelit image) is taken into account.
 
 FIT_RANGES = ((0x20, 0x7E), (0xA0, 0x17F), (0x218, 0x21B), (0x386, 0x3CE), (0x400, 0x45F), (0x2011, 0x2014),
 	(0x2018, 0x201E), (0x2022, 0x2022), (0x2026, 0x2026))
@@ -6084,7 +6354,7 @@ def _fit_index():
 
 
 def _font_scale():
-	"""Procentul de marire a fonturilor din setarile imaginii (100 pe celelalte imagini)."""
+	"""Font scaling percentage from image settings (100 on other images)."""
 	s = _fit_memo["scala"]
 	if s is None:
 		try:
@@ -6103,7 +6373,7 @@ def _font_scale():
 
 
 def _fit_table(font, size):
-	"""(tabelul, factorul) pentru fontul `font` de marimea `size`, sau (None, 1.0) cand fontul nu are tabel."""
+	"""(table, factor) for `font` of size `size`, or (None, 1.0) when the font has no table."""
 	best = None
 	for (f, s), tab in FIT_TABLES.items():
 		if f != font:
@@ -6116,7 +6386,7 @@ def _fit_table(font, size):
 
 
 def text_width(text, font, size):
-	"""Latimea in pixeli a textului pe un rand, cu fontul skinului `font` de marimea `size`; None fara tabel."""
+	"""Text width in pixels on a row, with skin font `font` of size `size`; None without table."""
 	size = max(1, int(size) * _font_scale() // 100)
 	tab, k = _fit_table(font, size)
 	if tab is None:
@@ -6137,8 +6407,8 @@ def text_width(text, font, size):
 
 
 def fit(text, font, size, width):
-	"""Textul scurtat cu „…” ca sa incapa pe un rand in `width` pixeli; neschimbat cand incape sau fara tabel.
-	Se lasa o margine (2 % din latime, cel putin 4 px) pentru rotunjirile desenarii."""
+	"""Text shortened with "…" to fit on a row in `width` pixels; unchanged when it fits or without
+	table. A margin is left (2% of width, at least 4 px) for drawing rounding."""
 	text = u(text)
 	if not text or u"\n" in text:
 		return text
@@ -6167,7 +6437,7 @@ _fitParsate = {}
 
 
 def parse_fit(tokens):
-	"""(font, marime, latime) din bucata `Fit=HdsBold:38:852` a argumentului, sau None."""
+	"""(font, size, width) from the `Fit=HdsBold:38:852` piece of the argument, or None."""
 	for tk in tokens:
 		tk = str(tk).strip()
 		if not tk.startswith("Fit="):
@@ -6187,21 +6457,21 @@ def parse_fit(tokens):
 	return None
 
 
-# ---------------------------------------------------------------- transponderul canalului ales in lista (0.7.5, LCF)
-# Cererea lui baderwabas (LinuxSat 164126, 14.11.2026): in lista de canale, sub cursor, frecventa si parametrii
-# transponderului canalului ales, fara sa-l pornesti. Datele vin din lista de canale a receptorului (lamedb, prin
-# eStaticServiceDVBInformation.getInfoObject(ref, sTransponderData)), deci tunerul nu se atinge. Screens/ChannelSelection.py
-# (SelectionEventInfo, sursa hdsTpAles) le pune in panoul listei; pagina web /channels le are din indexul canalelor.
+# ---------------------------------------------------------------- transponder of the channel chosen in the list (0.7.5,
+# LCF) baderwabas's request (LinuxSat 164126, 14.11.2026): in the channel list, under the cursor, frequency and transponder
+# parameters of the chosen channel, without starting it. Data comes from the receiver's channel list (lamedb, via
+# eStaticServiceDVBInformation.getInfoObject(ref, sTransponderData)), so the tuner is not touched. Screens/ChannelSelection.py
+# (SelectionEventInfo, source hdsTpAles) puts them in the list panel; the /channels web page has them from the channel index.
 
-# eServiceReference: idDVB si steagurile care nu sunt un canal (dosar, marcaj, grup de alternative)
+# eServiceReference: idDVB and flags that are not a channel (folder, marker, alternative group)
 _REF_DVB = 1
 _REF_NU_CANAL = 1 | 2 | 4 | 64 | 128 | 256
 
 
 def text_transponder_ales(tp):
-	"""Randul de sub lista pentru datele unui transponder (dictul sTransponderData):
-	satelit "19,2°E · 11.856 MHz V · 27500 3/4 · DVB-S2 8PSK", cablu "Cablu · 346 MHz · 6900 · QAM256",
-	terestru "Terestru · 482 MHz CH22 · DVB-T2 · 8 MHz"; "" cand datele lipsesc sau nu se inteleg."""
+	"""The row below the list for transponder data (sTransponderData dict): satellite
+	"19.2°E · 11.856 MHz V · 27500 3/4 · DVB-S2 8PSK", cable "Cable · 346 MHz · 6900 · QAM256", terrestrial
+	"Terrestrial · 482 MHz CH22 · DVB-T2 · 8 MHz"; "" when data is missing or not understood."""
 	if not isinstance(tp, dict) or not tp:
 		return u""
 	kk = tp_kind(tp)
@@ -6219,8 +6489,8 @@ def text_transponder_ales(tp):
 
 
 def transponder_ales(ref, centru=None):
-	"""Datele transponderului unui canal DVB din lista (fara tuner), sau {} pentru dosare, marcaje, canale de internet,
-	inregistrari si referinte fara transponder in lamedb. centru = eServiceCenter.getInstance() (probele dau altul)."""
+	"""Transponder data of a DVB channel from the list (without tuner), or {} for folders, markers, internet channels,
+	recordings, and references without transponder in lamedb. center = eServiceCenter.getInstance() (probes give another)."""
 	try:
 		if ref is None or ref.type != _REF_DVB or (ref.flags & _REF_NU_CANAL) or ref.getPath():
 			return {}
@@ -6237,9 +6507,9 @@ def transponder_ales(ref, centru=None):
 
 
 def referinta_scurta(text):
-	"""0.7.7 (SRF, tfrc LinuxSat 164118 #970941): referinta canalului in forma din care se fac numele siglelor,
-	primele 10 campuri si ":" la capat ("1:0:19:2B66:3F6:1:C00000:0:0:0:"), fara calea si numele de dupa ele; literele
-	raman cum le da referinta (Tools/PiconResolver.nume_sigle nu le schimba). "" cand textul nu are cele 10 campuri."""
+	"""0.7.7 (SRF, tfrc LinuxSat 164118 #970941): channel reference in the format used to create logo names, first 10
+	fields and ":" at the end ("1:0:19:2B66:3F6:1:C00000:0:0:0:"), without the path and name after them; letters remain as the
+	reference gives them (Tools/PiconResolver.nume_sigle does not change them). "" when the text does not have those 10 fields."""
 	campuri = (text or u"").split(u":")
 	if len(campuri) < 10 or not all(campuri[:10]):
 		return u""
@@ -6247,37 +6517,35 @@ def referinta_scurta(text):
 
 
 def referinta_aleasa(ref):
-	"""0.7.7 (SRF): referinta canalului ales, din eServiceReference (fara tuner); "" cand nu se poate citi.
-	In locul SID-ului din 0.7.5 (LCS): tfrc a cerut de fapt referinta, nu Service ID."""
+	"""0.7.7 (SRF): reference of the selected channel, from eServiceReference (without tuner); "" when it cannot be read.
+	Instead of the SID from 0.7.5 (LCS): tfrc actually requested the reference, not the Service ID."""
 	try:
 		return referinta_scurta(ref.toString())
 	except Exception:
 		return u""
 
 
-def rand_transponder_ales(ref, centru=None):
-	"""Textul gata de pus in panoul listei pentru canalul ales (cu semnul de directie al limbilor de la dreapta la
-	stanga, ca barele), cu referinta canalului la capat (0.7.7, SRF; in 0.7.5 era SID-ul); "" cand canalul nu are
-	transponder. Un singur rand, fara \\n: cand e mai lung decat randul temei, eLabel il deruleaza (eDerulare)."""
+def rand_transponder_ales(ref, centru=None, cu_referinta=True):
+	"""Format the selected channel's data, optionally omitting its reference before RTL handling."""
 	t = text_transponder_ales(transponder_ales(ref, centru))
-	if t:
+	if t and cu_referinta:
 		t = join([t, referinta_aleasa(ref)])
 	return ltr(t) if t else u""
 
 
 def semnal_in_db():
-	"""0.7.7 (SRF, tfrc LinuxSat 164118 #970941): alegerea "Calitatea semnalului in bara canalului"
-	(config.usage.hds_semnal_unitate, Components/HdsListaSetari.py): True = dB (din fabrica, ca de la LCF incoace),
-	False = procente, ca inainte de LCF. Se citeste la fiecare tic, deci schimbarea din meniu sau din web se vede pe loc.
-	Tine numai locurile unde LCF a pus dB: bara intai (HdsSignal QualityDb si SnrDb) si pagina de start din web
-	(snr_db_serviciu); a doua bara si Informatii canal (SnrHonest) raman cum erau."""
+	"""0.7.7 (SRF, tfrc LinuxSat 164118 #970941): "Signal quality in channel bar" selection
+	(config.usage.hds_semnal_unitate, Components/HdsListaSetari.py): True = dB (factory default, as since LCF), False
+	= percentage, as before LCF. It is read at every tick, so the change from the menu or web is seen on the spot. It only
+	affects the places where LCF put dB: first bar (HdsSignal QualityDb and SnrDb) and web start page
+	(snr_db_serviciu); second bar and Channel Information (SnrHonest) remain as they were."""
 	return optiune_usage("hds_semnal_unitate", "db") != "procent"
 
 
 def snr_db_serviciu(service):
-	"""SNR-ul in dB al canalului redat, numai cand placa da o valoare adevarata (snr_db_honest), altfel None.
-	Pentru pagina web (radio_web.semnal_panou), aceeasi regula ca bara intai (HdsSignal SnrDb); None si cand omul a
-	ales procentele (semnal_in_db, 0.7.7 SRF)."""
+	"""SNR in dB of the played channel, only when the tuner provides a true value (snr_db_honest), otherwise None.
+	For the web page (radio_web.semnal_panou), same rule as the first bar (HdsSignal SnrDb); None also when the user
+	chose percentages (semnal_in_db, 0.7.7 SRF)."""
 	if service is None or not semnal_in_db():
 		return None
 	try:
@@ -6294,7 +6562,7 @@ def snr_db_serviciu(service):
 		log_once("snr_db_serviciu", e)
 		return None
 
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+# Startup durations separate CPU waiting, without private texts or arguments.
 try:
 	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
 except ImportError:

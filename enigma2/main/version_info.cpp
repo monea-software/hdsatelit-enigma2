@@ -6,7 +6,7 @@
 #endif
 const char *enigma2_date = ENIGMA2_COMMIT_DATE;
 
-/* numele fix al constructiei (jurnalul unei caderi): numele ramurii git din care s-a construit nu intra in executabil */
+/* fixed build name (crash log): the name of the git branch from which it was built does not enter the executable */
 const char *enigma2_branch = "hdsatelit";
 
 #ifndef ENIGMA2_REV

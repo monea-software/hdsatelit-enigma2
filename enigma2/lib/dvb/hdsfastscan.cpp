@@ -2,11 +2,11 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * hdsfastscan.cpp: eFastScan, cautarea rapida a canalelor dupa tabelele FastScan (vezi hdsfastscan.h).
+ * hdsfastscan.cpp: eFastScan, fast channel search using FastScan tables (see hdsfastscan.h).
  *
- * Paza: tabelele se elibereaza numai la pornirea urmatoare sau la distrugere (niciodata in semnalul lor), iar sfarsitul
- * cautarii (canalul eliberat, scanCompleted) vine dintr-un ceas separat, nu din semnalul canalului sau al cititorului de
- * sectiuni: Python-ul poate sterge obiectul chiar in scanCompleted, deci dupa el nu se mai atinge nimic.
+ * Guard: tables are freed only at the next boot or upon destruction (never in their signal), and the end of
+ * the search (channel freed, scanCompleted) comes from a separate clock, not from the channel or section reader
+ * signal: Python can delete the object right in scanCompleted, so nothing is touched after it.
  */
 
 #include <lib/dvb/hdsfastscan.h>
@@ -22,7 +22,7 @@
 #include <string.h>
 #include <algorithm>
 
-/* ---- adunarea sectiunilor ---- */
+/* ---- section aggregation ---- */
 
 int eHdsSectiuniFastScan::createTable(unsigned int nr, const __u8 *data, unsigned int max)
 {
@@ -30,7 +30,7 @@ int eHdsSectiuniFastScan::createTable(unsigned int nr, const __u8 *data, unsigne
 	if (!total || !max || nr >= max)
 		return 0;
 	if (m_cate && max != m_cate)
-		m_sectiuni.clear(); /* tabela s-a schimbat intre timp: se ia de la capat */
+		m_sectiuni.clear(); /* table changed in the meantime: restart */
 	m_cate = max;
 	m_sectiuni[nr] = std::string((const char *)data, total);
 	/*emit*/ progres((int)m_sectiuni.size(), (int)max);
@@ -67,7 +67,7 @@ eFastScan::eFastScan(int pid, const char *providername, eDVBFrontendParametersSa
 	  m_numerotareOriginala(originalnumbering), m_numeFixe(fixedserviceinfo), m_buchetRadio(createRadioBouquet),
 	  m_faraNesetati(dropunconfigured), m_versiune(-1), m_hdsGolire(false), m_hdsPastreazaSursele(false), m_stare(-1), m_rezultat(-1)
 {
-	/* numele fisierului buchetului: numele operatorului fara spatii (userbouquet.SkylinkCzechRepublic.tv) */
+	/* bouquet filename: operator name without spaces (userbouquet.SkylinkCzechRepublic.tv) */
 	m_numeFisier = replace_all(m_operator, " ", "");
 	m_transponder.no_rotor_command_on_tune = false;
 	m_sfarsit = eTimer::create(eApp);
@@ -115,7 +115,7 @@ void eFastScan::laSfarsit()
 	int rezultat = m_rezultat;
 	if (rezultat >= 0)
 		/*emit*/ scanProgress(100);
-	/*emit*/ scanCompleted(rezultat); /* ultimul lucru: obiectul poate fi sters aici */
+	/*emit*/ scanCompleted(rezultat); /* last thing: the object can be deleted here */
 }
 
 void eFastScan::start(int frontendid)
@@ -152,8 +152,8 @@ void eFastScan::start(int frontendid)
 		termina(-1);
 		return;
 	}
-	/* paza: fara semnal in 120 s (si cu motorul care se roteste de la un capat la altul) cautarea se opreste; un tuner fara
-	   antena poate ramane in acordare fara sa spuna vreodata „nereusit” */
+	/* guard: no signal within 120 s (and with the motor rotating from one end to the other) the search stops; a tuner without
+	   an antenna can remain in tuning without ever saying "failed" */
 	m_paza->start(120000, true);
 }
 
@@ -174,7 +174,7 @@ void eFastScan::stareCanal(iDVBChannel *canal)
 	if (stare == iDVBChannel::state_ok && !m_fst)
 	{
 		m_paza->stop();
-		/* semnal prins: intai serviciile (FST), apoi reteaua (FNT), de pe acelasi PID */
+		/* signal locked: first services (FST), then network (FNT), from the same PID */
 		m_fst = new eHdsSectiuniFastScan();
 		m_fnt = new eHdsSectiuniFastScan();
 		CONNECT(m_fst->progres, eFastScan::progresFst);
@@ -261,7 +261,7 @@ void eFastScan::startFile(const char *fnt, const char *fst)
 	int rezultat = -1;
 	if (are)
 	{
-		/* aceeasi adunare ca din demux (CRC verificat, sectiunile in ordine, cele in plus ignorate) */
+		/* same assembly as from demux (CRC verified, sections in order, extra ones ignored) */
 		ePtr<eHdsSectiuniFastScan> tFst = new eHdsSectiuniFastScan(), tFnt = new eHdsSectiuniFastScan();
 		std::vector<std::string> s = hdsfastscan::imparteSectiuni(continutFst);
 		for (size_t i = 0; i < s.size(); ++i)
@@ -282,13 +282,13 @@ void eFastScan::startFile(const char *fnt, const char *fst)
 	/*emit*/ scanCompleted(rezultat);
 }
 
-/* tipurile de serviciu de radio (EN 300 468 tabelul 87): 0x02 radio, 0x07 FM, 0x0A radio cu codare avansata */
+/* radio service types (EN 300 468 table 87): 0x02 radio, 0x07 FM, 0x0A advanced codec radio */
 static bool eRadio(int tip)
 {
 	return tip == 0x02 || tip == 0x07 || tip == 0x0A;
 }
 
-/* buchetul operatorului (userbouquet.<nume>.tv/.radio): golit daca exista, facut si pus in bouquets.tv/.radio daca nu */
+/* operator bouquet (userbouquet.<name>.tv/.radio): cleared if it exists, created and added to bouquets.tv/.radio if not */
 static eBouquet *buchetulOperatorului(eDVBDB *db, const std::string &fisier, int tip)
 {
 	std::string cerere = "FROM BOUQUET \"" + fisier + "\" ORDER BY bouquet";
@@ -311,7 +311,7 @@ static eBouquet *buchetulOperatorului(eDVBDB *db, const std::string &fisier, int
 			r->flushChanges();
 		}
 	}
-	db->loadBouquet(fisier.c_str()); /* fisierul nu exista inca: intra in lista buchetelor gol */
+	db->loadBouquet(fisier.c_str()); /* file does not exist yet: enters the bouquet list empty */
 	b = NULL;
 	db->getBouquet(ref, b);
 	if (b)
@@ -319,7 +319,7 @@ static eBouquet *buchetulOperatorului(eDVBDB *db, const std::string &fisier, int
 	return b;
 }
 
-/* buchetul umplut in ordinea numerelor; cu numerotarea operatorului golurile devin semne numerotate „-” */
+/* bouquet filled in number order; with operator numbering, gaps become numbered "-" signs */
 static void umpleBuchet(eBouquet *b, const std::string &nume, const std::map<int, eServiceReferenceDVB> &canale, bool numerotareOriginala, bool favorite)
 {
 	if (!b)
@@ -328,7 +328,7 @@ static void umpleBuchet(eBouquet *b, const std::string &nume, const std::map<int
 		b->m_bouquet_name = nume;
 	else
 	{
-		/* Favoritele omului raman: se scot numai canalele care intra din nou, ca sa nu apara de doua ori */
+		/* User favorites remain: only channels that are re-imported are removed, so they don't appear twice */
 		for (std::map<int, eServiceReferenceDVB>::const_iterator c = canale.begin(); c != canale.end(); ++c)
 			b->m_services.remove(c->second);
 		numerotareOriginala = false;
@@ -356,7 +356,7 @@ int eFastScan::aplica(const std::vector<std::string> &sFnt, const std::vector<st
 		return -1;
 	eDVBSatelliteEquipmentControl *sec = eDVBSatelliteEquipmentControl::getInstance();
 
-	/* pozitia fiecarui transponder (tsid, onid) primit; tipul fiecarui serviciu din lista FNT */
+	/* position of each received transponder (tsid, onid); type of each service from the FNT list */
 	typedef std::pair<uint16_t, uint16_t> CheieTp;
 	typedef std::pair<CheieTp, uint16_t> CheieSv;
 	std::map<CheieTp, int> pozitii;
@@ -389,7 +389,7 @@ int eFastScan::aplica(const std::vector<std::string> &sFnt, const std::vector<st
 		}
 
 	std::map<int, eServiceReferenceDVB> tv, radio;
-	/* Golirea se face numai dupa tabele valide cu servicii pentru satelitul cautat. */
+	/* Clearing is done only after valid tables with services for the searched satellite are found. */
 	if (m_hdsGolire)
 	{
 		bool areCanale = false;
@@ -458,7 +458,7 @@ int eFastScan::aplica(const std::vector<std::string> &sFnt, const std::vector<st
 	if (sarite)
 		eDebug("[eFastScan] %d transpondere sarite: sateliti nesetati la tuner", sarite);
 
-	/* serviciile: noi din tabela; cele care exista primesc numele operatorului numai cu numele fixe */
+	/* services: new from table; existing ones receive the operator name only with fixed names */
 	int noi = 0;
 	for (size_t i = 0; i < servicii.size(); ++i)
 		for (size_t j = 0; j < servicii[i].servicii.size(); ++j)
@@ -467,7 +467,7 @@ int eFastScan::aplica(const std::vector<std::string> &sFnt, const std::vector<st
 			CheieTp cheie(sv.tsid, sv.onid);
 			std::map<CheieTp, int>::const_iterator p = pozitii.find(cheie);
 			if (p == pozitii.end())
-				continue; /* transponder necunoscut sau sarit */
+				continue; /* transponder unknown or skipped */
 			CheieSv cs(cheie, sv.sid);
 			int tip = sv.areDescriptor ? sv.tip : (tipFnt.count(cs) ? tipFnt[cs] : 1);
 			eServiceReferenceDVB ref(eDVBNamespace(p->second << 16), eTransportStreamID(sv.tsid), eOriginalNetworkID(sv.onid), eServiceID(sv.sid), tip);
@@ -489,7 +489,7 @@ int eFastScan::aplica(const std::vector<std::string> &sFnt, const std::vector<st
 			s->m_service_name = nume;
 			s->genSortName();
 			s->m_provider_name = furnizor;
-			/* PID-ul video si PCR-ul ajuta la prima pornire; PID-ul de sunet nu (tipul lui nu e in tabela) */
+			/* video PID and PCR help at first boot; audio PID does not (its type is not in the table) */
 			if (sv.pidVideo && sv.pidVideo != 0x1fff)
 				s->setCacheEntry(eDVBService::cVPID, sv.pidVideo);
 			if (sv.pidPcr && sv.pidPcr != 0x1fff)

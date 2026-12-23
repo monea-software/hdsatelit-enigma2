@@ -2,22 +2,22 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsReleuVideo.py (0.8.0, YTL0): adresele de pagini video puse in lista de canale (YouTube, Twitch, Dailymotion)
-# pornesc direct. Un canal 4097/5001/5002 a carui adresa e pagina (https://www.youtube.com/watch?v=..., youtu.be/...,
-# youtube.com/live/..., twitch.tv/<canal>, dailymotion.com/video/..., dai.ly/...) sau forma releului folosita de alte
-# imagini (http://127.0.0.1:8088/<adresa paginii>, la fel pe :88, si YT-DLP://<adresa>) nu mai da ecran negru: inainte
-# de redare, pe firul resolverelor de zap (Navigation._pluginuriChannelZap, fara serviciu pornit permanent), yt-dlp scoate
-# adresa fluxului si playerul o primeste pe ea.
+# HdsReleuVideo.py (0.8.0, YTL0): video page addresses placed in the channel list (YouTube, Twitch, Dailymotion) start
+# directly. A 4097/5001/5002 channel whose address is a page (https://www.youtube.com/watch?v=..., youtu.be/...,
+# youtube.com/live/..., twitch.tv/<channel>, dailymotion.com/video/..., dai.ly/...) or the relay form used by other images
+# (http://127.0.0.1:8088/<page address>, same on :88, and YT-DLP://<address>) no longer gives a black screen: before
+# playback, on the zap resolver thread (Navigation._pluginuriChannelZap, without a permanently running service), yt-dlp extracts
+# the stream address and the player receives it.
 #
-# yt-dlp nu e in imagine (e mare): pachetul python3-yt-dlp vine din feedul extern, cu yt-dlp-ejs si quickjs pentru
-# YouTube. Cand lipseste, primul canal de felul acesta il instaleaza o data pe un fir al lui, iar zap-ul spune pe loc sa
-# incerci peste un minut. yt-dlp ruleaza ca proces separat (python3 -m yt_dlp -j), nu in enigma2: memoria lui (~60 MB
-# masurati pe SF8008) se elibereaza dupa, iar la un zap pe alt canal procesul se opreste pe loc. Daca adresa nu se poate
-# scoate (pagina nu are flux, transmisiunea nu e pornita), pe ecran apare un mesaj scurt cu motivul, in loc de ecran negru.
+# yt-dlp is not in the image (it is large): the python3-yt-dlp package comes from the external feed, with yt-dlp-ejs and quickjs
+# for YouTube. When missing, the first channel of this type installs it once on its own thread, and the zap immediately says to try
+# again in a minute. yt-dlp runs as a separate process (python3 -m yt_dlp -j), not in enigma2: its memory (~60 MB measured on
+# SF8008) is freed afterwards, and upon a zap to another channel the process stops immediately. If the address cannot be extracted
+# (page has no stream, broadcast is not started), a short message with the reason appears on the screen instead of a black screen.
 #
-# Formatul: un flux cu sunet si imagine pe care il poate reda receptorul (H.264 intai, apoi HLS, apoi 18 = 360p MP4); numai
-# daca nu exista niciunul, imaginea H.264 fara sunet. YTDLPWrapper cere "b/bv*+ba/bv*", care la filmele YouTube fara format
-# cu sunet si imagine da numai imaginea (AV1 2160p pe SF8008: playerul nu porneste).
+# Format: a stream with audio and video that the receiver can play (H.264 first, then HLS, then 18 = 360p MP4); only if none
+# exist, the H.264 image without audio. YTDLPWrapper requests "b/bv*+ba/bv*", which for YouTube movies without a format with
+# audio and video gives only the image (AV1 2160p on SF8008: player does not start).
 
 import re
 import subprocess
@@ -30,11 +30,11 @@ except ImportError:  # pragma: no cover
 	from urllib import unquote
 
 FORMAT = "b[vcodec^=avc1]/b[protocol^=m3u8]/18/b/bv*[vcodec^=avc1][height<=1080]"
-PYTHON = "python3"      # interpretorul procesului yt-dlp (probele de pe PC dau altul)
-TERMEN_S = 180          # cat poate dura scoaterea adresei (provocarea JS a YouTube pe procesoarele receptoarelor)
+PYTHON = "python3"      # yt-dlp process interpreter (PC tests show another)
+TERMEN_S = 180          # how long address extraction can take (YouTube JS challenge on receiver processors)
 PACHET_YTDLP = "python3-yt-dlp"
 
-# adresele paginilor recunoscute (fara schema, dupa www./m.)
+# recognized page addresses (without schema, after www./m.)
 _SITURI = re.compile(
 	r"^(?:www\.|m\.|music\.)?(?:"
 	r"youtube\.com/(?:watch\?|live/|shorts/|embed/|channel/[^/]+/live|@[^/]+/live|c/[^/]+/live)"
@@ -43,12 +43,12 @@ _SITURI = re.compile(
 	r"|(?:www\.)?dailymotion\.com/(?:video|embed/video|live)/"
 	r"|dai\.ly/"
 	r")", re.I)
-# releele locale ale altor imagini: http://127.0.0.1:8088/<adresa>, :88, localhost; si prefixul pluginului YTDLPWrapper
+# local relays of other images: http://127.0.0.1:8088/<address>, :88, localhost; and YTDLPWrapper plugin prefix
 _RELEU = re.compile(r"^https?://(?:127\.0\.0\.1|localhost)(?::(?:8088|88))/+(?:\?url=)?", re.I)
 _PREFIXE = ("yt-dlp://", "ytdlp://")
 
-# instalarea lui yt-dlp: o singura data, pe un fir al ei (opkg poate dura minute); cat merge, zap-ul raspunde pe loc cu
-# T_SE_INSTALEAZA; un esec se tine minte REINCERCARE_S, apoi se poate incerca iar (internetul a revenit, opkg s-a eliberat)
+# yt-dlp installation: only once, on its own thread (opkg can take minutes); while running, zap responds immediately with
+# T_SE_INSTALEAZA; a failure is remembered for REINCERCARE_S, then it can be tried again (internet returned, opkg freed)
 REINCERCARE_S = 60
 _instalare = {"fir": None, "esuat_la": None}
 _lacat = threading.Lock()
@@ -65,8 +65,8 @@ T_EROARE = N_("Nu am putut porni linkul: %s")
 
 
 def adresaPagina(cale):
-	"""Adresa paginii video din calea unui serviciu (codata ca in lamedb/buchete: %3a pentru :), sau None. Recunoaste
-	adresa directa a paginii, forma releului altor imagini (127.0.0.1:8088/<adresa>, :88) si prefixul YT-DLP://."""
+	"""Video page address from a service path (encoded as in lamedb/bouquets: %3a for :), or None. Recognizes
+	direct page address, other images' relay form (127.0.0.1:8088/<address>, :88) and YT-DLP:// prefix."""
 	if not cale or not isinstance(cale, str):
 		return None
 	a = cale.strip()
@@ -95,7 +95,7 @@ def esteLink(cale):
 
 
 def adresaStreamlink(cale):
-	"""Prefixul din buchete desemneaza o pagina, nu un protocol al playerului."""
+	"""Prefix in bouquets designates a page, not a player protocol."""
 	if not isinstance(cale, str):
 		return None
 	a = unquote(cale.strip()) if "%3a" in cale.lower() else cale.strip()
@@ -118,7 +118,7 @@ T_RETEA = N_("Legătura cu sursa canalului a eșuat sau a expirat.")
 
 
 def motivResolver(text):
-	"""Numai motive cunoscute pentru TV/web, fara adrese sau datele contului."""
+	"""Only known reasons for TV/web, no addresses or account data."""
 	t = str(text or "").lower()[:4096]
 	trad = globals().get("_", None)
 	if trad is None:
@@ -138,10 +138,10 @@ def motivResolver(text):
 
 # The CLI cannot expose a MuxedHLSStream as one URL. Its public API retains the
 # original master, which the receiver plays with both the audio and video tracks.
-# STR0112A (AS344, LCI pe SF8008 0.8.0): CDN-ul LCI raspunde 403 la agentul playerului (master, liste si segmente) si 200
-# la agentul sesiunii streamlink. Cand masterul raspunde fara cookie-uri, numai cu acel agent, playerul il primeste pe el
-# cu agentul dupa # (servicemp3 il pune pe toate cererile HLS, ca la yt-dlp); altfel ramane masterul local de mai jos
-# (o cale locala nu poate duce antete HTTP). Agentul sesiunii insoteste si adresele obisnuite.
+# STR0112A (AS344, LCI on SF8008 0.8.0): LCI CDN responds 403 to the player agent (master, lists, and segments) and 200 to
+# the streamlink session agent. When the master responds without cookies, only with that agent, the player receives it with
+# the agent after # (servicemp3 puts it on all HLS requests, like yt-dlp); otherwise, it remains the local master below
+# (a local path cannot carry HTTP headers). The session agent also accompanies regular addresses.
 STREAMLINK_MASTER = '''import sys,json,logging
 from streamlink import Streamlink
 class Motive(logging.Handler):
@@ -199,19 +199,22 @@ print(json.dumps(result))
 # original master, which the receiver plays with both the audio and video tracks.
 
 
-def _masterLocal(pagina, parti):
+def _masterLocal(pagina, parti, variante=None):
 	"""A local HLS master with direct broadcaster URLs, no relay and no fixed token in the bouquet."""
 	import hashlib
 	import os
 	import tempfile
 	from urllib.parse import urlsplit
-	if len(parti) != 2 or not all(isinstance(u, str) and u.startswith(("http://", "https://"))
+	if (not variante and len(parti) != 2) or not all(isinstance(u, str) and u.startswith(("http://", "https://"))
 		and urlsplit(u).hostname and not any(c in u for c in ('"', '\r', '\n')) for u in parti):
 		return None
 	dosar = os.path.join(tempfile.gettempdir(), "hds-online-tv")
 	os.makedirs(dosar, exist_ok=True)
 	cale = os.path.join(dosar, hashlib.sha256(pagina.encode()).hexdigest()[:20] + ".m3u8")
-	text = '#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="Audio",DEFAULT=YES,AUTOSELECT=YES,URI="%s"\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,AUDIO="audio"\n%s\n' % (parti[1], parti[0])
+	if variante:
+		text = "#EXTM3U\n" + "".join("%s\n%s\n" % pair for pair in variante)
+	else:
+		text = '#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="Audio",DEFAULT=YES,AUTOSELECT=YES,URI="%s"\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,AUDIO="audio"\n%s\n' % (parti[1], parti[0])
 	with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=dosar, delete=False) as f:
 		f.write(text)
 		tmp = f.name
@@ -220,8 +223,8 @@ def _masterLocal(pagina, parti):
 
 
 def cuAgent(url, agent):
-	"""Adresa pentru player cu agentul sesiunii streamlink dupa # (servicemp3 il trimite la master, liste si segmente).
-	Fara agent, cu # deja in adresa sau cu un agent care ar strica forma (# & % sau semne de control): adresa ca atare."""
+	"""Address for player with streamlink session agent after # (servicemp3 sends it to master, lists, and segments). Without
+	agent, with # already in the address or with an agent that would break the format (# & % or control signs): address as is."""
 	if (isinstance(agent, str) and 0 < len(agent) <= 512 and "#" not in url
 			and all(32 <= ord(c) < 127 and c not in "#&%" for c in agent)):
 		return "%s#User-Agent=%s" % (url, agent)
@@ -229,7 +232,7 @@ def cuAgent(url, agent):
 
 
 def adresaFluxStreamlink(pagina, anulat=None, termen=30):
-	"""Proces separat, cu termen si anulare la zap. Iesirea privata nu intra in jurnal."""
+	"""Separate process, with timeout and cancellation on zap. Private output does not enter the log."""
 	inceput = time.monotonic()
 	comenzi = ([PYTHON, "-c", STREAMLINK_MASTER, pagina],
 		[PYTHON, "-m", "streamlink", "--stream-url", "--loglevel", "none", pagina, "best"])
@@ -273,7 +276,7 @@ def adresaFluxStreamlink(pagina, anulat=None, termen=30):
 
 
 def _instaleaza(porneste):
-	"""Pe firul instalarii: opkg install python3-yt-dlp (cu opkg update si a doua incercare daca prima cade)."""
+	"""On installation thread: opkg install python3-yt-dlp (with opkg update and a second attempt if the first fails)."""
 	print("[HdsReleuVideo] yt-dlp lipseste: il instalez din feed (%s)" % PACHET_YTDLP)
 	try:
 		r = porneste(["opkg", "install", PACHET_YTDLP], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -302,8 +305,8 @@ def _areYtDlp():
 
 
 def _yt_dlp(instaleaza=True, porneste=subprocess.run, asteapta=False):
-	"""(True, None) cand yt-dlp e instalat, altfel (None, textul pentru om). Daca lipseste, porneste o data instalarea pe
-	firul ei si raspunde pe loc (T_SE_INSTALEAZA); asteapta=True asteapta firul (probele)."""
+	"""(True, None) when yt-dlp is installed, otherwise (None, text for user). If missing, starts installation once on its thread
+	and responds immediately (T_SE_INSTALEAZA); asteapta=True waits for the thread (tests)."""
 	if _areYtDlp():
 		return True, None
 	if not instaleaza:
@@ -324,8 +327,8 @@ def _yt_dlp(instaleaza=True, porneste=subprocess.run, asteapta=False):
 
 
 def extrageProces(pagina, anulat=None, termen=TERMEN_S):
-	"""Informatia yt-dlp (dict) dintr-un proces separat: python3 -m yt_dlp -j. anulat(): True opreste procesul (alt canal
-	ales). Arunca RuntimeError cu ultima linie de eroare a lui yt-dlp."""
+	"""yt-dlp information (dict) from a separate process: python3 -m yt_dlp -j. anulat(): True stops the process (another channel
+	selected). Throws RuntimeError with the last error line of yt-dlp."""
 	import json
 	import shutil
 	js = []
@@ -357,8 +360,8 @@ def extrageProces(pagina, anulat=None, termen=TERMEN_S):
 
 
 def adresaFlux(pagina, extrage=None, anulat=None):
-	"""(adresa fluxului, None) sau (None, textul pentru om). extrage(pagina) -> dict se poate da (probele de pe PC);
-	altfel procesul yt-dlp (extrageProces)."""
+	"""(stream address, None) or (None, text for user). extrage(page) -> dict can be provided (PC tests); otherwise
+	yt-dlp process (extrageProces)."""
 	if extrage is None:
 		gata, eroare = _yt_dlp()
 		if not gata:
@@ -382,8 +385,8 @@ def adresaFlux(pagina, extrage=None, anulat=None):
 			url = cerute[0].get("url")
 			antete = cerute[0].get("http_headers") or antete
 	if info.get("acodec") == "none" or not url:
-		# fara flux cu sunet si imagine (filmele YouTube de azi): lista HLS principala a paginii, care are si sunetul
-		# (playerul alege singur varianta); altfel ramane imaginea fara sunet
+		# without audio+video stream (today's YouTube movies): main HLS list of the page, which also has the audio (player
+		# chooses the variant itself); otherwise, video without audio remains
 		for f in info.get("formats") or []:
 			if isinstance(f, dict) and str(f.get("protocol", "")).startswith("m3u8") and f.get("manifest_url"):
 				url = f["manifest_url"]
@@ -393,13 +396,176 @@ def adresaFlux(pagina, extrage=None, anulat=None):
 		return None, T_FARA_FLUX
 	agent = antete.get("User-Agent") if isinstance(antete, dict) else None
 	if agent and "#" not in url:
-		# GStreamer (servicemp3) ia antetul User-Agent dupa # din adresa, ca la celelalte canale IPTV
+		# GStreamer (servicemp3) takes the User-Agent header after # from the address, like other IPTV channels
 		url = "%s#User-Agent=%s" % (url, agent)
 	return url, None
 
 
+# Only one speculative worker. The actual zap takes ownership of an
+# extraction already in progress, including its cancellation callback.
+_cache = {}
+_lucru = {}
+_lacat_live = threading.Lock()
+_selectie = None
+_fir_selectie = None
+
+
+def _youtubeLive(pagina, anulat):
+	"""Resolve the current live ID, including after a broadcast rotates."""
+	if not re.fullmatch(r"https?://(?:www\.|m\.)?youtube\.com/(?:channel/[\w-]+|@[\w.-]+)/live/?(?:\?[^#]*)?", pagina, re.I):
+		return None
+	from Components import HdsYouTube as Y
+	def cere(url, date=None, antete=None):
+		if anulat():
+			raise OSError("oprit")
+		return Y.http_implicit(url, date, antete, termen=4)
+	yt = Y.YouTube(http=cere)
+	endpoint = yt._cere("navigation/resolve_url", yt.tabel["date"], {"url": pagina}).get("endpoint") or {}
+	vid = (endpoint.get("watchEndpoint") or {}).get("videoId")
+	if not vid or not re.fullmatch(r"[\w-]{11}", vid):
+		return None
+	client = next(c for c in Y.clienti_redare(yt.tabel) if c.get("live") and not c.get("vizitator"))
+	j = yt._player(client, vid)
+	detalii = j.get("videoDetails") or {}
+	master = (j.get("streamingData") or {}).get("hlsManifestUrl")
+	if not master or not detalii.get("isLive") or detalii.get("videoId") != vid:
+		return None
+	cod, corp = cere(master, None, {"User-Agent": client.get("ua", "")})
+	if cod == 200:
+		return _variante(corp.decode("utf-8", "replace"))
+
+
+def _variante(text):
+	"""Start with a small muxed AVC/AAC stream. Keep higher rates available to the adaptive demuxer."""
+	linii = text.splitlines()
+	optiuni = []
+	for tag, url in zip(linii, linii[1:]):
+		if not tag.startswith("#EXT-X-STREAM-INF:") or "AUDIO=" in tag or not url.startswith("https://"):
+			continue
+		if not ("avc1" in tag and "mp4a" in tag):
+			continue
+		m = re.search(r"RESOLUTION=\d+x(\d+)", tag)
+		if not m or int(m[1]) > 1080:
+			continue
+		# The local master does not contain the remote WebVTT group.
+		tag = re.sub(r',SUBTITLES="[^"]*"', "", tag)
+		optiuni.append((int(m[1]), tag, url))
+	optiuni.sort(key=lambda x: (x[0] > 480, abs(x[0]-480)))
+	return tuple((tag, url) for h, tag, url in optiuni)
+
+
+def _pentruPlayer(pagina, rezultat):
+	if isinstance(rezultat, tuple):
+		return _masterLocal(pagina, [u for tag, u in rezultat], rezultat)
+	return rezultat
+
+
+def _termen(url):
+	rest = 120
+	for val in re.findall(r"(?:[?&/])(?:expire|expires|exp)[=/](\d{10})(?=[/&#?]|$)", url, re.I):
+		rest = min(rest, int(val) - time.time() - 20)
+	return time.monotonic() + rest
+
+
+def _rezolva(cheie, anulat, anticipat=False):
+	streamlink, pagina = cheie
+	with _lacat_live:
+		gata = _cache.get(cheie)
+		if gata and gata[0] > time.monotonic():
+			import os
+			if not isinstance(gata[1], str) or not gata[1].startswith("/") or os.path.isfile(gata[1]):
+				return gata[1], None
+		eveniment = _lucru.get(cheie)
+		if not eveniment:
+			_lucru[cheie] = eveniment = threading.Event()
+			primul = True
+		else:
+			primul = False
+			if not anticipat:
+				eveniment.preluat = anulat
+	if not primul:
+		if anticipat:
+			return None, None
+		while not eveniment.wait(.1):
+			if anulat():
+				return None, None
+		if eveniment.rezultat[0] or anulat():
+			return eveniment.rezultat
+		# Selection was cancelled just before OK. Retry with the foreground request.
+		if not eveniment.anticipat:
+			return eveniment.rezultat
+		return _rezolva(cheie, anulat)
+
+	def oprit():
+		return getattr(eveniment, "preluat", anulat)()
+
+	url = eroare = None
+	try:
+		if not streamlink:
+			try:
+				url = _youtubeLive(pagina, oprit)
+			except Exception:
+				pass  # fall back to the normal extractor
+		if not url and not oprit():
+			if streamlink:
+				url, eroare = adresaFluxStreamlink(pagina, anulat=oprit)
+			elif not anticipat or _areYtDlp():
+				url, eroare = adresaFlux(pagina, anulat=oprit)
+		if url:
+			termen = min(_termen(u) for tag, u in url) if isinstance(url, tuple) else _termen(url)
+			with _lacat_live:
+				_cache.pop(cheie, None)
+				if len(_cache) >= 16:
+					del _cache[next(iter(_cache))]
+				_cache[cheie] = termen, url
+		return url, eroare
+	finally:
+		with _lacat_live:
+			eveniment.rezultat = (url, eroare)
+			eveniment.anticipat = anticipat
+			_lucru.pop(cheie, None)
+			eveniment.set()
+
+
+def _pregateste():
+	global _fir_selectie
+	while True:
+		with _lacat_live:
+			cheie = _selectie
+			if not cheie:
+				_fir_selectie = None
+				return
+		try:
+			_rezolva(cheie, lambda: _selectie != cheie, True)
+		except Exception:
+			pass
+		with _lacat_live:
+			if cheie == _selectie:
+				_fir_selectie = None
+				return
+
+
+def invalideaza(cale):
+	streamlink = adresaStreamlink(cale)
+	pagina = streamlink or adresaPagina(cale)
+	if pagina:
+		with _lacat_live:
+			_cache.pop((bool(streamlink), pagina), None)
+
+
+def selecteaza(cale):
+	global _selectie, _fir_selectie
+	streamlink = adresaStreamlink(cale)
+	pagina = streamlink or adresaPagina(cale)
+	with _lacat_live:
+		_selectie = (bool(streamlink), pagina) if pagina else None
+		if _selectie and not _fir_selectie and _selectie not in _lucru:
+			_fir_selectie = threading.Thread(target=_pregateste, name="HdsLive", daemon=True)
+			_fir_selectie.start()
+
+
 def _mesaj(text):
-	"""Mesajul pentru om pe receptor, de pe firul principal."""
+	"""Message for the user on the receiver, from the main thread."""
 	try:
 		from twisted.internet import reactor
 
@@ -416,8 +582,8 @@ def _mesaj(text):
 
 
 def zap(session=None, service=None, **kwargs):
-	"""Resolverul de zap al imaginii (aceeasi forma ca WHERE_CHANNEL_ZAP): (adresa fluxului, eroare) sau (None, None)
-	cand serviciul nu e o pagina video. Ruleaza pe firul resolverelor."""
+	"""Image zap resolver (same form as WHERE_CHANNEL_ZAP): (stream address, error) or (None, None) when the
+	service is not a video page. Runs on the resolver thread."""
 	try:
 		cale = service.getPath() if service is not None else ""
 	except Exception:
@@ -430,18 +596,26 @@ def zap(session=None, service=None, **kwargs):
 
 	def anulat():
 		try:
-			service.getPath()      # cererea anulata (alt canal ales intre timp) arunca aici
+			service.getPath()      # request cancelled (another channel selected in the meantime) throws here
 			return False
 		except Exception:
 			return True
 	inceput = time.time()
-	url, eroare = (adresaFluxStreamlink(pagina, anulat=anulat) if streamlink
-		else adresaFlux(pagina, anulat=anulat))
+	try:
+		if session is None:
+			# Headless probes request a fresh result and keep the original diagnostics.
+			rezultat, eroare = (adresaFluxStreamlink(pagina, anulat=anulat) if streamlink
+				else adresaFlux(pagina, anulat=anulat))
+		else:
+			rezultat, eroare = _rezolva((bool(streamlink), pagina), anulat)
+		url = _pentruPlayer(pagina, rezultat) if rezultat and not anulat() else None
+	except Exception:
+		url, eroare = None, T_FARA_FLUX
 	print("[HdsReleuVideo] %s dupa %.1f s" % ("flux gasit" if url else "fara flux", time.time() - inceput))
 	if url:
 		return url, None
 	try:
-		_t = _          # traducerea enigma2 (builtins)
+		_t = _          # enigma2 translation (builtins)
 	except NameError:
 		_t = lambda s: s
 	if isinstance(eroare, tuple):
@@ -449,8 +623,8 @@ def zap(session=None, service=None, **kwargs):
 	else:
 		text = _t(eroare or T_FARA_FLUX)
 	if anulat():
-		return None, text      # alt canal ales intre timp: fara mesaj pentru canalul vechi
-	_mesaj(text)
+		return None, text      # another channel selected in the meantime: no message for the old channel
+	_mesaj(text if session is None else _t(N_("Redarea nu a pornit.")))
 	return None, text
 
 

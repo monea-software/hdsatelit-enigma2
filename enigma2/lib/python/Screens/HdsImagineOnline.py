@@ -2,14 +2,14 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsImagineOnline: fereastra scurta pentru o versiune noua. Apare singura pe ecranul obisnuit (Components/HdsImagineOnline,
-# Verificare) sau din Meniu > Setari > Software, cu aceeasi logica ca pagina web /image-online. Spune versiunile cu datele
-# lor si are doua taste: VERDE (sau OK) „Da, actualizează”, ROSU „Nu acum”. O singura apasare: restul e al receptorului,
-# iar fereastra arata numai unde a ajuns. In timpul lucrului ROSU opreste (fisierul inceput ramane pe stick), EXIT numai
-# inchide fereastra. Fara stick spune o singura fraza si ramane deschisa, ca omul sa apese din nou. Din meniu, ALBASTRU
-# schimba ce se pune singur in standby, iar GALBEN, cand un plugin a dat imagini ale altor echipe, deschide lista lor
-# (HdsImagineOnlineStraine): fiecare cu starea „Neverificată”, iar la OK avertismentul, cu „Nu” ales. Skinul e scris aici, ca
-# sa arate la fel in orice tema.
+# HdsImagineOnline: short window for a new version. Appears alone on the usual screen (Components/HdsImagineOnline, Check)
+# or from Menu > Settings > Software, with the same logic as web page /image-online. Tells versions with their dates and
+# has two buttons: GREEN (or OK) "Yes, update", RED "Not now". A single press: the rest is the receiver's, and the
+# window shows only where it reached. While working RED stops (started file remains on stick), EXIT only closes the
+# window. Without stick it says one sentence and remains open, so the user presses again. From menu, BLUE changes
+# what is put in standby automatically, and YELLOW, when a plugin gave other teams' images, opens their list
+# (HdsImagineOnlineStraine): each with status "Unverified", and at OK the warning, with "No" selected. Skin is written here,
+# to look the same in any theme.
 
 from enigma import eTimer, getDesktop
 from Components.ActionMap import ActionMap
@@ -20,7 +20,7 @@ from Screens.Screen import Screen
 
 try:
 	from Components import HdsImagineOnline as IO
-except ImportError:  # in pachetul-punte, modulul sta langa acest fisier
+except ImportError:  # in the bridge-package, the module stays next to this file
 	from . import HdsImagineOnline as IO
 
 PAUZA_TASTE_MS = 1500
@@ -96,7 +96,7 @@ class HdsImagineOnline(Screen):
 		self.ceas_taste.stop()
 
 	def _jurnal(self, ce):
-		"""IMN0512A: deschiderea si raspunsul omului in hds-imagine-online.log (in pachetul-punte vechi functia poate lipsi)."""
+		"""IMN0512A: opening and user response in hds-imagine-online.log (in old bridge-package the function might be missing)."""
 		f = getattr(IO, "jurnal_fereastra", None)
 		o = getattr(self, "oferta", None)
 		if f is not None and o:
@@ -105,7 +105,7 @@ class HdsImagineOnline(Screen):
 	def _prima(self):
 		self._jurnal("deschisa")
 		if self.taste_oprite:
-			# fereastra apare singura: o tasta apasata chiar atunci, pentru altceva, nu porneste nimic
+			# window appears alone: a button pressed just then, for something else, doesn't start anything
 			self.ceas_taste.start(PAUZA_TASTE_MS, True)
 		if self.din_meniu and not self.io.ocupat():
 			self.io.cauta(self._dupa_cautare)
@@ -131,10 +131,13 @@ class HdsImagineOnline(Screen):
 			self[nume].hide()
 
 	def _loc_strain(self):
-		"""True cand oferta e o imagine si locul de scriere nu e bun; locul citit ramane in _tinta_loc (textul lui)."""
+		"""True when the offer is an image and the writing location is not good; read location remains in _target_loc (its text)."""
 		o = self.oferta
 		self._tinta_loc = getattr(IO, "citeste_tinta_afisare", IO.citeste_tinta)() if bool(o) and o.get("fel") == "imagine" else None
 		return self._tinta_loc is not None and not self._tinta_loc.get("bun")
+
+	def _fara_buton(self):
+		return getattr(IO, "motiv_fara_buton", lambda o: "")(self.oferta)
 
 	def _text_stare(self):
 		r = self.io.rezultat
@@ -163,23 +166,27 @@ class HdsImagineOnline(Screen):
 			pas = io.mesaj
 			rosu = _("Close")
 		elif o:
-			if self._loc_strain():
-				# garda pornirii: ce s-a intamplat sus, locul bun dedesubt; altfel textul de pana acum
+			if self._fara_buton():
+				# kernel step, NAND memory: nothing to confirm, only what the user can do
+				text, pas = io.explicatie_oferta(o) or io.text_oferta(o), self._fara_buton()
+				rosu = _("Close")
+			elif self._loc_strain():
+				# start guard: what happened above, good location below; otherwise text so far
 				t = self._tinta_loc
 				text, pas = IO.text_loc(t), ""
 				pas = "\n".join(x for x in (pas, getattr(io, "explicatie_oferta", lambda o: "")(o)) if x)
 				rosu = _("Close")
 			else:
 				text = io.text_oferta(o)
-				# IMN0512A: pe punte, dedesubt de ce meniurile arata deja versiunea oferita
+				# IMN0512A: on bridge, below what menus already show the offered version
 				explicatie = io.explicatie_oferta(o) if hasattr(io, "explicatie_oferta") else ""
 				pas = self.mesaj or io.mesaj or explicatie
 				verde, rosu = _(IO.T_DA), _(IO.T_NU)
 		else:
 			text = self._text_stare()
 			rosu = _("Close")
-		# Oferta completa poate fi ascunsa in favoarea feedului. Motivul ei
-		# ramane vizibil, fara a impiedica actualizarea pachetelor din feed.
+		# Full offer can be hidden in favor of the feed. Its reason remains
+		# visible, without preventing package updates from the feed.
 		originala = io.oferta or {}
 		if io.faza == "liber" and originala.get("treapta") and (o or {}).get("fel") != "imagine":
 			tinta = getattr(IO, "citeste_tinta_afisare", IO.citeste_tinta)()
@@ -209,7 +216,7 @@ class HdsImagineOnline(Screen):
 		return "%s: %s" % (_(IO.T_STANDBY), _(dict(IO.VALORI_STANDBY).get(v, "")))
 
 	def da(self):
-		if self.taste_oprite or self.lucrez_feed or self.io.ocupat() or not self.oferta or self._loc_strain():
+		if self.taste_oprite or self.lucrez_feed or self.io.ocupat() or not self.oferta or self._fara_buton() or self._loc_strain():
 			return
 		self._jurnal("omul a ales Da")
 		if self.oferta.get("fel") == "feed":
@@ -241,6 +248,8 @@ class HdsImagineOnline(Screen):
 	def iesire(self):
 		if self.io.faza == "liber" and not getattr(self, "_inchis", False):
 			self._jurnal("inchisa cu EXIT")
+			if self._fara_buton():
+				IO.amana_oferta(self.oferta)		# read, with nothing to answer: not again at every start
 		self.close()
 
 	def straine(self):
@@ -275,8 +284,8 @@ def skinStraine(latime, inaltime):
 
 
 class HdsImagineOnlineStraine(Screen):
-	"""Imaginile date de pluginuri (Components/HdsImagineOnline.inregistreaza_imagini), pe sectiuni, fiecare cu starea ei. OK sau
-	VERDE: avertismentul, cu „Nu” ales; la Da porneste lucrarea, iar fereastra de dedesubt arata unde a ajuns."""
+	"""Images given by plugins (Components/HdsImagineOnline.inregistreaza_imagini), by sections, each with its status. OK or
+	GREEN: warning, with "No" selected; at Yes it starts the work, and the window below shows where it reached."""
 
 	def __init__(self, session):
 		try:
@@ -288,7 +297,7 @@ class HdsImagineOnlineStraine(Screen):
 		self.setTitle(_(IO.T_ALTE))
 		self.io = IO.imagine_online
 		self.randuri = [{"local": True}]
-		randuri, sectiune = [_("Imagine nouă de pe stick")], None
+		randuri, sectiune = [_("Instalează o imagine de pe USB")], None
 		for x in IO.imagini_straine():
 			if x["sectiune"] != sectiune:
 				sectiune = x["sectiune"]

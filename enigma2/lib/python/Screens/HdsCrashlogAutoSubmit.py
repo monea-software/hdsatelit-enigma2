@@ -2,47 +2,47 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsCrashlogAutoSubmit.py: Jurnalele de cădere (bsod.cpp, Dreambox upstream, NEATINS aici).
-# Cod 100% propriu, scris de la zero.
+# HdsCrashlogAutoSubmit.py: Crash logs (bsod.cpp, Dreambox upstream, UNTOUCHED here). Proprietary
+# 100% code, written from scratch.
 #
-# DE CE UN ECRAN NOU: `main/bsod.cpp`, compilat, deja scrie un jurnal XML complet la o prabusire totala a
-# lui enigma2 (`bsodFatal()`) si deja citeste doua chei de configurare,
-# `config.plugins.crashlogautosubmit.sendAnonCrashlog` si `.addNetwork`, direct din
-# `/etc/enigma2/settings` (in siguranta, din interiorul handler-ului de semnal, fara Python) -- dar
-# NICIUN cod Python nu definea vreodata aceste chei, deci userul n-avea de unde sa le schimbe, si
-# NICIUN ecran nu arata jurnalele scrise. Acest fisier NU reimplementeaza mecanismul C++, doar il
-# configureaza si arata rezultatul.
+# WHY A NEW SCREEN: `main/bsod.cpp`, compiled, already writes a full XML log on a total crash of
+# enigma2 (`bsodFatal()`) and already reads two configuration keys,
+# `config.plugins.crashlogautosubmit.sendAnonCrashlog` and `.addNetwork`, directly
+# from `/etc/enigma2/settings` (safely, from inside the signal handler, without Python) -- but
+# NO Python code ever defined these keys, so the user had no way to change them, and NO screen
+# showed the written logs. This file does NOT reimplement the C++ mechanism, just configures
+# it and shows the result.
 #
-# NUME EXACT AL CHEILOR, obligatoriu identic cu bsod.cpp (linia ~190, ~194) -- daca as fi ales alt
-# spatiu de nume, codul C++ nu le-ar fi vazut niciodata, indiferent ce ar fi salvat userul aici.
+# EXACT NAME OF KEYS, must be identical to bsod.cpp (line ~190, ~194) -- if I had chosen another
+# namespace, the C++ code would never have seen them, regardless of what the user saved here.
 #
-# GOL REAL (verificat prin SSH, doar citire, pe receptorul de proba, NU o presupunere):
-# calea FIXA din bsod.cpp, "/media/hdd/enigma2_crash_<timestamp>.log", NU exista pe acest receptor --
-# `/media` e tmpfs gol, stick-ul de pornire e montat in alta parte
-# ("/run/media/<eticheta>-sda1"). `fopen()` esueaza silentios daca directorul lipseste: jurnalul de
-# cădere nu se scrie DELOC, fara nicio eroare vizibila. Reparat pe doua planuri:
-#   1. `hds-watchdog.py` (ruleaza deja la fiecare pornire, root, respawn din inittab) creeaza acum
-#      `/media/hdd` daca lipseste, chiar la pornirea lui -- INAINTE ca enigma2 sa apuce sa se
-#      prabuseasca (vezi ensure_crash_log_dir() acolo, adaugat).
-#   2. Acest ecran repeta aceeasi creare, best-effort, la deschidere -- util si in emulator (unde
-#      hds-watchdog.py nu ruleaza deloc, procesul de init fiind altul).
-# NU era o reparare definitiva: `/media` ramane tmpfs (RAM) -- un jurnal scris acolo NU supravietuieste
-# unei reporniri.
-# bsod.cpp scrie acum in CRASH_LOG_DIR = /home/root/logs (memoria
-# interna, unde stau si celelalte jurnale; rezerva /tmp), mytest.py la fel pentru ecranele cazute, iar hds-watchdog.py
-# creeaza dosarul la pornire si pastreaza numai ultimele 5 jurnale. CALE_PRINCIPALA de mai jos e aceeasi cale (testul
-# test_paznic_sistem o compara cu bsod.cpp); /tmp si vechiul /media/hdd se cauta in continuare.
+# REAL VOID (verified via SSH, read-only, on the test receiver, NOT an assumption): the
+# FIXED path in bsod.cpp, "/media/hdd/enigma2_crash_<timestamp>.log", does NOT exist on this receiver
+# -- `/media` is an empty tmpfs, the boot stick is mounted elsewhere
+# ("/run/media/<label>-sda1"). `fopen()` fails silently if the directory is missing: the crash log
+# is NOT written AT ALL, without any visible error. Repaired on two levels:
+#   1. `hds-watchdog.py` (already running at every boot, root, respawn from inittab) now
+#      creates `/media/hdd` if missing, right at its startup -- BEFORE enigma2 manages
+#      to crash (see ensure_crash_log_dir() there, added).
+#   2. This screen repeats the same creation, best-effort, at opening -- useful also in the emulator
+#      (where hds-watchdog.py does not run at all, the init process being
+# different). It was NOT a definitive fix: `/media` remains tmpfs (RAM) -- a log written there does not
+# survive a reboot.
+# bsod.cpp now writes to CRASH_LOG_DIR = /home/root/logs (internal
+# memory, where other logs reside; fallback /tmp), mytest.py the same for crashed screens, and hds-watchdog.py
+# creates the folder at boot and keeps only the last 5 logs. CALE_PRINCIPALA below is the same path (the test_paznic_sistem
+# test compares it with bsod.cpp); /tmp and the old /media/hdd are still searched.
 #
-# CAUTARE MAI LARGA DECAT DOAR "/media/hdd", tocmai din cauza golului de mai sus: acest ecran cauta
-# jurnale si in orice alt folder montat sub /media, /run/media, si in /home/root -- ca un jurnal scris
-# candva (alt receptor, alta configuratie de montare) sa tot fie gasit.
+# SEARCH BROADER THAN JUST "/media/hdd", precisely because of the void above: this screen searches for
+# logs in any other folder mounted under /media, /run/media, and in /home/root -- so that a log written
+# sometime (another receiver, another mount configuration) can still be found.
 #
-# TRIMITEREA AUTOMATA: numai prin programul de beta testeri (Components/HdsBetaTester.py, Setari > Beta tester), cu
-# acordul omului, curatata inainte de coada. In afara lui trimiterea ramane manuala:
-# `CRASH_EMAILADDR` din bsod.cpp e deja "https://hdsatelit.com" (o adresa web, nu un email, desi
-# comentariul C++ zice "email this crashlog to above address") -- nu exista nicaieri in bsod.cpp cod
-# de trimitere automata prin retea, doar scriere pe disc. Ecranul arata asta cinstit userului, nu
-# promite o trimitere care nu exista.
+# AUTOMATIC SENDING: only through the beta tester program (Components/HdsBetaTester.py, Settings > Beta tester), with the
+# user's consent, cleaned before the queue. Outside of it, sending remains manual:
+# `CRASH_EMAILADDR` from bsod.cpp is already "https://hdsatelit.com" (a web address, not an email, although
+# the C++ comment says "email this crashlog to above address") -- there is no automatic network sending code
+# anywhere in bsod.cpp, only disk writing. The screen shows this honestly to the user, it does not
+# promise a sending that does not exist.
 
 from .Screen import Screen
 from Components.ActionMap import ActionMap
@@ -56,17 +56,17 @@ from Components import HdsJurnale
 from Screens.MessageBox import MessageBox
 from .LogManager import HdsLogManagerViewLog
 
-# Logica (caile, cautarea, setarile config.plugins.crashlogautosubmit) e in Components/HdsJurnale.py, folosita si de
-# pagina web /crash-logs (HdsWebControl/jurnale_sistem_web.py). CALE_PRINCIPALA e aceeasi cale ca in bsod.cpp.
+# Logic (paths, search, config.plugins.crashlogautosubmit settings) is in Components/HdsJurnale.py, also used by the
+# web page /crash-logs (HdsWebControl/jurnale_sistem_web.py). CALE_PRINCIPALA is the same path as in bsod.cpp.
 CALE_PRINCIPALA = HdsJurnale.CALE_PRINCIPALA
 
-# Numele EXACTE cerute de bsod.cpp, facute la incarcare, ca inainte (HdsJurnale.initConfigCadere verifica in
-# config.plugins.content.items: o cheie lipsa da KeyError, nu AttributeError).
+# EXACT names required by bsod.cpp, made at load, as before (HdsJurnale.initConfigCadere checks in
+# config.plugins.content.items: a missing key gives KeyError, not AttributeError).
 HdsJurnale.initConfigCadere()
 
 
 def _asiguraDirectorPrincipal():
-	"""Best-effort, la deschiderea ecranului (vezi explicatia din capul fisierului)."""
+	"""Best-effort, at screen opening (see explanation at the top of the file)."""
 	HdsJurnale.asiguraDirectorPrincipal()
 
 
@@ -75,7 +75,7 @@ def _foldereCandidate():
 
 
 def _cautaJurnale():
-	"""Jurnalele 'enigma2_crash_*.log' din toate dosarele candidate: (cale, nume, marime, mtime), cele mai noi primele."""
+	"""'enigma2_crash_*.log' logs from all candidate folders: (path, name, size, mtime), newest first."""
 	return HdsJurnale.cautaJurnaleCadere()
 
 
@@ -122,8 +122,8 @@ class HdsCrashlogAutoSubmit(Screen):
 		getattr(self, "onLayoutFinish", []).append(self._textMarit)
 
 	def _textMarit(self):
-		"""Textul marit (Marimea textului peste 100 %, Components/HdsMarireText): textul de sus creste cat ii cere, iar
-		lista jurnalelor coboara si se scurteaza (la 130 % se pierdea ultimul rand). La 100 % nu se schimba nimic."""
+		"""Enlarged text (Text size over 100 %, Components/HdsMarireText): the top text grows as requested, and
+		the log list moves down and shortens (at 130 % the last row was lost). At 100 % nothing changes."""
 		try:
 			from Components import HdsMarireText as MT
 			if not MT.marit():
@@ -241,8 +241,8 @@ class HdsCrashlogSetari(Screen, ConfigListScreen):
 	def salveaza(self):
 		for c in self._campuri:
 			c.save()
-		# bsod.cpp citeste setarile direct din /etc/enigma2/settings, chiar la o cadere: fisierul se scrie acum, nu
-		# abia la oprirea interfetei (pagina web face la fel)
+		# bsod.cpp reads settings directly from /etc/enigma2/settings, even during a crash: the file is written now, not
+		# just at interface shutdown (the web page does the same).
 		configfile.save()
 		self.close(True)
 

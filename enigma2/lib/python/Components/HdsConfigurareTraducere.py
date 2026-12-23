@@ -2,52 +2,52 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsConfigurareTraducere - configurarea traducerii subtitrarilor (Components/HdsTraducereSubtitrari.py) dintr-o
-# cheie lipita sau dintr-o adresa de server: serviciul recunoscut dupa forma cheii, adresa adusa la forma buna, lista
-# modelelor citita si un model ales, o traducere de proba, apoi cheia si setarile salvate; cautarea serverelor din
-# casa (Ollama, LibreTranslate) in reteaua receptorului.
+# HdsConfigurareTraducere - subtitle translation configuration (Components/HdsTraducereSubtitrari.py)
+# from a pasted key or a server address: service recognized by key format, address normalized, model list read
+# and a model selected, a test translation, then key and settings saved; server discovery in the home
+# (Ollama, LibreTranslate) on the receiver's network.
 #
-# FIRELE: toate cererile HTTP merg pe un fir separat (niciodata pe firul enigma2). Rezultatul se pune intr-o lista sub
-# lacat, iar firul trezeste firul enigma2 prin T.Trezire (pipe + eSocketNotifier, plasa eTimer), ca Traducator.
-# Numai pe firul enigma2 (proceseaza): fotografia si publicarea obiectelor config, bariera TranzactieSetari,
-# T.instanta().ultima_proba si mesajul pe televizor. Scrierea/recitirea cheilor si settings merg pe lucratorul de disc,
-# cu depozit secundar si bariera nativa; succesul vine dupa confirmare. Valorile din setari (limba tinta, serviciul ales, cheia
-# pentru schimbarea modelului) se citesc pe firul care porneste lucrarea, inainte de fir.
+# THREADS: all HTTP requests run on a separate thread (never on the enigma2 thread). The result is placed in a locked
+# list, and the thread wakes the enigma2 thread via T.Wake (pipe + eSocketNotifier, eTimer net), as Translator.
+# Only on the enigma2 thread (processes): photo and config object publishing, TranzactieSetari barrier,
+# T.instance().ultima_proba and the message on the TV. Writing/reading keys and settings runs on the disk worker,
+# with secondary storage and native barrier; success comes after confirmation. Settings values (target language, selected
+# service, model change key) are read on the thread starting the job, before the thread.
 #
-# CHEILE: cheia nu apare niciodata in stare(), in jurnal sau in mesaje; orice text care vine de la un server trece
-# prin _faraCheie. O cheie nerecunoscuta nu pleaca nicaieri (omul alege serviciul); o cheie cu forma altui furnizor
-# cunoscut (sk-ant-, :adm) nu se trimite. HTTPS cu certificatele verificate, fara redirectionari (T.trimite). O cheie
-# noua pleaca numai pe https sau spre un server din reteaua de acasa; cheia deja salvata a unui server (libre, openai)
-# pleaca numai spre gazda de care e legata (T.cheiePentru), iar la salvare cheia noua se leaga de adresa probata.
-# ADRESELE: adresa receptorului insusi (127.x, localhost, 0.0.0.0, 169.254.x, IP-urile lui) e refuzata la scriere
-# (normalizeazaAdresa) si la conectare (T.verificaConexiunea, si pentru numele care se rezolva in receptor).
+# KEYS: the key never appears in state(), in the log, or in messages; any text coming from a server passes through
+# _noKey. An unrecognized key goes nowhere (the user chooses the service); a key with the format of another known
+# provider (sk-ant-, :adm) is not sent. HTTPS with verified certificates, no redirects (T.send). A new key only
+# leaves via https or to a server on the home network; a server's already saved key (libre, openai) only leaves to
+# the host it is bound to (T.cheiePentru), and upon saving, the new key is bound to the tested address. ADDRESSES:
+# the receiver's own address (127.x, localhost, 0.0.0.0, 169.254.x, its IPs) is refused for writing
+# (normalizeazaAdresa) and connecting (T.verificaConexiunea, also for names that resolve to the receiver).
 #
-# PRINCIPALUL: o cheie lipita pentru alt serviciu decat cel principal nu-i ia locul cand principalul merge
-# (_principalRamane: traducerea pornita, campurile lui complete, ultima lui proba fara cheie refuzata sau cota
-# terminata, nici oprit in lant pana la schimbarea setarilor, dupa refuzurile cheii sau pana a doua zi): serviciul
-# cheii intra in rezerve (primul, daca nu era deja in lista), cu cheia si campurile lui, iar mesajul spune ca
-# traducerea ramane pe principal
-# (stare(): rezerva, principal, principal_nume). Altfel serviciul cheii devine principal, ca inainte; tot asa la cheia
-# chiar a principalului, la serverul din casa ales anume (porneste_server) si la modelul schimbat (porneste_model).
-# Omul il face principal dupa aceea cu „Fă-l principal” (T.punePrincipal, pe televizor si in web).
-# FOSTUL PRINCIPAL nu iese din lant: cand serviciul cheii (sau serverul din casa ales) ia locul principalului, iar
-# fostul principal avea campurile complete (de exemplu cheia lui a fost refuzata la proba), fostul intra primul in
-# rezerve, ca la Fa-l principal; stare()["nota_rezerve"] spune asta (televizor, web).
+# MAIN: a pasted key for a service other than the main one does not replace it when the main one is working
+# (_mainRemains: translation started, its fields complete, its last test without a refused key or exhausted
+# quota, not stopped in the chain until settings change, after key refusals, or until the next day): the key's
+# service enters the reserves (first, if not already in the list), with its key and fields, and the message
+# says the translation remains on
+# the main (state(): reserve, main, principal_nume). Otherwise, the key's service becomes main, as before; same for
+# the main's own key, for a specifically chosen home server (porneste_server), and for a changed model (porneste_model).
+# The user makes it main afterwards with "Make it main" (T.punePrincipal, on TV and web). THE
+# FORMER MAIN does not exit the chain: when the key's service (or chosen home server) takes the main's place,
+# and the former main had complete fields (e.g., its key was refused during testing), the former enters the
+# reserves first, as with Make it main; state()["nota_rezerve"] says this (TV, web).
 #
-# GROQ SI CLOUDFLARE WORKERS (adresa fixa, modelul ales din T.MODELE_GROQ / T.MODELE_CLOUDFLARE): cheia gsk_ se
-# recunoaste ca Groq (lista modelelor citita cu cheia, fara cota, apoi proba cu modelul din setari sau primul propus);
-# Cloudflare se alege anume si cere ID-ul contului (cont, 32 de semne hex; gol = cel din setari).
+# GROQ AND CLOUDFLARE WORKERS (fixed address, model chosen from T.MODELE_GROQ / T.MODELE_CLOUDFLARE): the gsk_ key is
+# recognized as Groq (model list read with key, no quota, then test with model from settings or the first proposed); Cloudflare
+# is chosen specifically and requires the account ID (account, 32 hex signs; empty = the one in settings).
 #
-# API (ecranul de pe televizor, pagina pas cu pas din HdsWebControl):
-#   normalizeazaAdresa(serviciu, text) -> (adresa, eroare)
-#   recunoasteCheie(text) -> [{"serviciu", "adresa", "nume"}] in ordinea incercarilor
-#   alegeModel(fel, modele, implicit=None) -> nume ("" daca nu e niciunul potrivit)
+# API (TV screen, step-by-step page from HdsWebControl):
+#   normalizeazaAdresa(service, text) -> (address, error)
+#   recunoasteCheie(text) -> [{"service", "address", "name"}] in order of attempts
+#   alegeModel(type, models, default=None) -> name ("" if none are suitable)
 #   REGIUNI_AZURE, AJUTOR_RETEA
-#   configurator().porneste_cheie(cheie, serviciu="auto", regiune="", fara_proba=False, cont="") -> (ok, mesaj)
-#   configurator().porneste_server(serviciu, adresa, model="", cheie="") -> (ok, mesaj)
-#   configurator().porneste_model(model) -> (ok, mesaj)
-#   configurator().stare() -> dict fara cheie
-#   cautare().porneste(tinte=None, laGata=None) -> (ok, mesaj); cautare().stare() -> dict
+#   configurator().porneste_cheie(key, service="auto", region="", fara_proba=False, account="") -> (ok, message)
+#   configurator().porneste_server(service, address, model="", key="") -> (ok, message)
+#   configurator().porneste_model(model) -> (ok, message)
+#   configurator().state() -> dict without key
+#   search().start(targets=None, laGata=None) -> (ok, message); search().state() -> dict
 
 from __future__ import absolute_import
 
@@ -62,7 +62,7 @@ from collections import deque
 
 try:
 	import queue as _coada
-except ImportError:		# Python 2 (probele vechi); pe receptor e Python 3
+except ImportError:		# Python 2 (old tests); receiver uses Python 3
 	import Queue as _coada
 
 try:
@@ -72,24 +72,24 @@ except ImportError:
 	from urllib import quote
 
 def N_(text):
-	"""marcaj pentru xgettext (--keyword=N_), fara efect; textul se traduce la folosire cu _()"""
+	"""marker for xgettext (--keyword=N_), no effect; text is translated upon use with _()"""
 	return text
 
 
 # ------------------------------------------------------------------ reglaje
 
-TERMEN_LISTA_S = 10.0           # lista modelelor
-TERMEN_PROBA_S = 15.0           # proba la serviciile din internet
-TERMEN_PROBA_CASA_S = 10.0      # prima cerere spre un server din casa
-TERMEN_INCARCARE_S = 60.0       # reincercarea dupa termen depasit: modelul se incarca pe calculator
-PRAG_LENT_MS = 1000             # peste atat, subtitrarile traduse nu mai vin la timp
-MAX_PROBE_MODELE = 3            # modelele Ollama probate la o configurare
-PRAG_FAMILIE = 70               # scorul familiei de la care un model Ollama traduce bine in romana
-MAX_MILIARDE_PROBA = 14.5       # peste atatia parametri un model nu tine pasul cu subtitrarile pe un calculator obisnuit
+TERMEN_LISTA_S = 10.0           # model list
+TERMEN_PROBA_S = 15.0           # test on internet services
+TERMEN_PROBA_CASA_S = 10.0      # first request to a local server
+TERMEN_INCARCARE_S = 60.0       # retry after timeout: model loads on computer
+PRAG_LENT_MS = 1000             # beyond this, translated subtitles do not arrive in time
+MAX_PROBE_MODELE = 3            # thoughts delay the response
+PRAG_FAMILIE = 70               # family score from which an Ollama model translates well into Romanian
+MAX_MILIARDE_PROBA = 14.5       # above this many parameters a model cannot keep up with subtitles on a standard computer
 MAX_PAGINI_GEMINI = 5
 PAGINA_GEMINI = 1000
 PAGINA_GEMINI_MICA = 100
-MAX_MODELE = 300                # numele de modele tinute in stare
+MAX_MODELE = 300                # model names held in state
 MAX_CHEIE = 512
 
 CAUTARE_FIRE = 32
@@ -108,22 +108,22 @@ AGENT = "HDSatelit-receptor"
 GEMINI_MODELE = "https://generativelanguage.googleapis.com/v1beta/models"
 BAZA_GROQ = "https://api.groq.com/openai/v1"
 BAZA_OPENROUTER = "https://openrouter.ai/api/v1"
-# Grok (xAI): cheile incep cu xai-, se fac pe console.x.ai (API Keys); format compatibil OpenAI (chat/completions)
+# Grok (xAI): keys start with xai-, created on console.x.ai (API Keys); OpenAI compatible format (chat/completions)
 BAZA_XAI = "https://api.x.ai/v1"
 BAZA_OPENAI = "https://api.openai.com/v1"
 
-# (cod, numele din portal); "" = Global (primul). Lista comuna e T.REGIUNI_AZURE cand exista (regiuniAzure()); asta e
-# rezerva, aceeasi ca in Screens/HdsTraducereSubtitrari.py
+# (code, name from portal); "" = Global (first). Common list is T.REGIUNI_AZURE when it exists (regiuniAzure()); this
+# is reserve, same as in Screens/HdsTraducereSubtitrari.py
 REGIUNI_AZURE = (("", "Global"), ("westeurope", "West Europe"), ("northeurope", "North Europe"),
 	("germanywestcentral", "Germany West Central"), ("francecentral", "France Central"), ("swedencentral", "Sweden Central"),
 	("uksouth", "UK South"), ("switzerlandnorth", "Switzerland North"))
-TERMEN_REGIUNE_S = 6.0          # o cerere scurta pe regiune, cand regiunea resursei Azure se cauta singura
-# msgid, traduse la folosire cu _t() (ca toate textele pentru om din modul; jurnalul ramane netradus)
+TERMEN_REGIUNE_S = 6.0          # a short request per region, when Azure resource region is searched automatically
+# msgid, translated upon use with _t() (like all user-facing text in module; log remains untranslated)
 MESAJ_REGIUNE_LIPSA = N_("Lipsește regiunea resursei Azure: o găsești în portal, la resursa Translator, Overview › "
 	"Location (de exemplu Germany West Central = germanywestcentral).")
 MESAJ_REGIUNE_GRESITA = N_("Cheia sau regiunea nu se potrivesc: verifică amândouă în portal (Keys and Endpoint).")
 
-# pasii aratati cand cautarea nu gaseste niciun server (web si televizor: msgid, tradus la folosire cu _t(), in
+# steps shown when search finds no server (web and TV: msgid, translated upon use with _t(), in
 # Cautare._lucru)
 AJUTOR_RETEA = (
 	N_("Ollama ascultă din fabrică numai pe calculatorul lui. În Ollama 0.9.5 sau mai nou: Settings, pornește „Expose "
@@ -139,17 +139,17 @@ AJUTOR_RETEA = (
 )
 
 NUME = {"gemini": "Gemini", "google": "Google Cloud Translation", "deepl": "DeepL API", "azure": "Azure Translator",
-	"libre": "LibreTranslate", "openai": N_("Server compatibil OpenAI"), "groq": "Groq",
+	"libre": "LibreTranslate", "openai": N_("Server compatibil OpenAI"), "groq": "Groq", "nvidia": "NVIDIA",
 	"cloudflare": "Cloudflare Workers"}
 
 
 def _numeAfisat(serviciu):
-	"""numele serviciului pentru om; numai „Server compatibil OpenAI” se traduce, celelalte sunt nume de servicii"""
+	"""service name for the user; only "OpenAI compatible server" is translated, others are service names"""
 	return _t(NUME[serviciu]) if serviciu == "openai" else NUME.get(serviciu, serviciu)
 
-SERVICII_CHEIE = ("gemini", "google", "deepl", "azure", "openai", "libre", "groq", "cloudflare")
-# serviciile cu model ales de om la adresa lor fixa (lista propusa in T.MODELE_GROQ / T.MODELE_CLOUDFLARE)
-CU_MODEL_FIX = ("groq", "cloudflare")
+SERVICII_CHEIE = ("gemini", "google", "deepl", "azure", "openai", "libre", "groq", "nvidia", "cloudflare")
+# services with user-selected model at their fixed address (list proposed in T.MODELE_GROQ / T.MODELE_CLOUDFLARE)
+CU_MODEL_FIX = ("groq", "nvidia", "cloudflare")
 _CONT = re.compile(r"^[0-9a-f]{32}$")
 
 E_CHEIE, E_COTA, E_RETEA, E_TERMEN, E_RASPUNS, E_LIMBA, E_LIPSA, E_ADRESA = (
@@ -175,7 +175,7 @@ def _modulT(T=None):
 
 
 def _setare(s, camp, implicit=u""):
-	"""valoarea unei setari care poate lipsi (ConfigSubsection da KeyError, nu AttributeError)"""
+	"""value of a setting that may be missing (ConfigSubsection raises KeyError, not AttributeError)"""
 	try:
 		return getattr(s, camp).value
 	except (KeyError, AttributeError):
@@ -187,7 +187,7 @@ def _faraCheie(text, chei):
 
 
 class _Oprire(Exception):
-	"""o incercare care nu a mers: felul erorii, textul pentru om si ce sa faca"""
+	"""a failed attempt: error type, user-facing text, and recommended action"""
 
 	def __init__(self, fel, text, ce_faci=u"", cod=None, cod_intern=None, regiune_lipsa=False):
 		Exception.__init__(self, fel)
@@ -197,14 +197,14 @@ class _Oprire(Exception):
 
 
 def _oprireDin(e):
-	"""_Oprire dintr-o EroareTraducere: cu ceasul receptorului in urma (Components/HdsCeasHttps.py) cauza si ce sa faca
-	vin de acolo, nu „Verifică internetul receptorului”."""
+	"""_Stop from a EroareTraducere: with the receiver's clock behind (Components/HdsCeasHttps.py) the cause and what to
+	do come from there, not "Check receiver internet"."""
 	return _Oprire(e.fel, getattr(e, "cauza", None) or e.text, getattr(e, "ce_faci", u"") or u"", e.cod)
 
 
 def codIntern(corp, cod=None, chei=()):
-	"""codul de eroare al serviciului din corpul raspunsului (Azure: error.code, de ex. 401000; Google: error.status),
-	sau None"""
+	"""service error code from response body (Azure: error.code, e.g., 401000; Google: error.status),
+	or None"""
 	try:
 		j = json.loads(corp.decode("utf-8", "replace") if isinstance(corp, bytes) else corp)
 	except (ValueError, TypeError, AttributeError):
@@ -233,7 +233,7 @@ def codIntern(corp, cod=None, chei=()):
 
 
 def regiuniAzure(T=None):
-	"""[(cod, nume din portal)]: lista comuna T.REGIUNI_AZURE daca exista, altfel REGIUNI_AZURE; Global primul"""
+	"""[(code, name from portal)]: common list T.REGIUNI_AZURE if exists, otherwise REGIUNI_AZURE; Global first"""
 	try:
 		lista = getattr(_modulT(T), "REGIUNI_AZURE", None)
 	except Exception:
@@ -254,12 +254,12 @@ def regiuniAzure(T=None):
 
 
 def _regiuneScrisa(text):
-	"""regiunea scrisa de om: codul („westeurope”) sau numele din portal („West Europe”, „(Europe) West Europe”)"""
+	"""region written by user: code ("westeurope") or name from portal ("West Europe", "(Europe) West Europe")"""
 	r = re.sub(r"^\(.*?\)\s*", "", (text or "").strip())
 	return re.sub(r"[\s_\-]", "", r).lower()
 
 
-# ------------------------------------------------------------------ adresele serverelor
+# ------------------------------------------------------------------ server addresses
 
 _SUFIXE = {
 	"libre": ("/translate", "/languages"),
@@ -269,10 +269,10 @@ _GAZDA_BUNA = re.compile(r"^[a-z0-9._\-:]+$")
 
 
 def normalizeazaAdresa(serviciu, text, T=None):
-	"""adresa unui server LibreTranslate sau compatibil OpenAI, adusa la forma pe care o foloseste traducerea:
-	http:// pus daca lipseste, portul implicit daca lipsesc si schema si portul, fara „/” la final, fara caile
-	cererilor (/translate, /chat/completions...). Adresa receptorului insusi e refuzata (T.clasaGazda, fara DNS).
-	-> (adresa, "") sau ("", eroare pe intelesul omului)"""
+	"""address of a LibreTranslate or OpenAI compatible server, normalized to the format used by translation:
+	http:// added if missing, default port if schema and port missing, no trailing "/", no request
+	paths (/translate, /chat/completions...). Receiver's own address is rejected (T.clasaGazda, no DNS).
+	-> (address, "") or ("", user-friendly error)"""
 	if serviciu not in PORT_IMPLICIT:
 		return "", _t("Serviciul ales nu are adresă de server.")
 	a = (text or "").strip()
@@ -326,7 +326,7 @@ def _inCasa(adresa, T=None):
 		return False
 
 
-# ------------------------------------------------------------------ recunoasterea cheii
+# ------------------------------------------------------------------ key recognition
 
 _UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 _HEX32 = re.compile(r"^[0-9a-fA-F]{32}$")
@@ -335,8 +335,8 @@ _GHILIMELE = u"\"'`\u201c\u201d\u201e\u00ab\u00bb"
 
 
 def curataCheieLipita(text):
-	"""cheia asa cum a fost lipita, fara ghilimele, fara „Bearer ” / „DeepL-Auth-Key ” / „NUME_CHEIE=” in fata si fara
-	spatii; "" daca nu ramane nimic"""
+	"""key as it was pasted, without quotes, without "Bearer " / "DeepL-Auth-Key " / "NUME_CHEIE=" in front and without
+	spaces; "" if nothing remains"""
 	if text is None:
 		return ""
 	v = u"%s" % text
@@ -360,16 +360,18 @@ def _cand(serviciu, adresa="", nume=None):
 
 
 def recunoasteCheie(text):
-	"""serviciile la care se potriveste forma cheii, in ordinea incercarilor (gol daca forma nu se recunoaste)"""
+	"""services matching key format, in order of attempts (empty if format not recognized)"""
 	v = curataCheieLipita(text)
 	if not _cheieBuna(v):
 		return []
 	if v.endswith(":adm"):
-		return []			# cheie de administrare DeepL: nu traduce
+		return []			# DeepL admin key: does not translate
 	if v.endswith(":fx") or _UUID.match(v):
 		return [_cand("deepl")]
 	if v.startswith("AIza") or v.startswith("AQ."):
-		return [_cand("gemini"), _cand("google")]	# lista modelelor Gemini nu consuma cota: Gemini intai
+		return [_cand("gemini"), _cand("google")]	# Gemini model list does not consume quota: Gemini first
+	if v.startswith("nvapi-"):
+		return [_cand("nvidia")]
 	if v.startswith("gsk_"):
 		return [_cand("groq")]
 	if v.startswith("sk-or-"):
@@ -377,7 +379,7 @@ def recunoasteCheie(text):
 	if v.startswith("xai-"):
 		return [_cand("openai", BAZA_XAI, "Grok (xAI)")]
 	if v.startswith("sk-ant-"):
-		return []			# alt furnizor, fara traducere aici: cheia nu pleaca nicaieri
+		return []			# other provider, no translation here: key goes nowhere
 	if v.startswith("sk-"):
 		return [_cand("openai", BAZA_OPENAI, "OpenAI")]
 	if _HEX32.match(v) or _AZURE_LUNG.match(v):
@@ -385,7 +387,7 @@ def recunoasteCheie(text):
 	return []
 
 
-# ------------------------------------------------------------------ alegerea modelului
+# ------------------------------------------------------------------ model selection
 
 _NU_GEMINI = ("preview", "exp", "tts", "image", "live", "embed", "aqa", "audio", "veo", "imagen", "learnlm",
 	"robotics", "computer-use", "thinking", "native")
@@ -409,12 +411,14 @@ def _modelGeminiImplicit():
 
 
 def _modeleFixe(serviciu, T=None):
-	"""modelele propuse la Groq si la Cloudflare Workers (primul e cel din fabrica)"""
+	"""models proposed for Groq and Cloudflare Workers (first is factory default)"""
 	try:
 		M = _modulT(T)
+		if serviciu == "nvidia":
+			return list(M.MODELE_NVIDIA)
 		return list({"groq": M.MODELE_GROQ, "cloudflare": M.MODELE_CLOUDFLARE}[serviciu])
 	except Exception:
-		return {"groq": ["openai/gpt-oss-20b"], "cloudflare": ["@cf/google/gemma-4-26b-a4b-it"]}.get(serviciu, [])
+		return {"nvidia": ["qwen/qwen4-35b-a3b"], "groq": ["openai/gpt-oss-20b"], "cloudflare": ["@cf/google/gemma-4-26b-a4b-it"]}.get(serviciu, [])
 
 
 def _modelImplicit(serviciu, T=None):
@@ -436,8 +440,8 @@ def _alegeGemini(modele, implicit):
 	return nume[0] if nume else ""
 
 
-# Ollama: scorul familiei (dupa inceputul numelui, altfel dupa details.family). translategemma cere un prompt de alta
-# forma decat cel al traducerii: ramane in lista, dar nu se alege singur. qwen2.5 traduce slab in romana.
+# Ollama: family score (by name prefix, otherwise by details.family). translategemma requires a different prompt format
+# than translation: remains in list, but not auto-selected. qwen2.5 translates poorly into Romanian.
 _FAMILII_OLLAMA = (
 	("translategemma", 0), ("gemma3n", 78), ("gemma3", 90), ("gemma4", 86), ("gemma2", 70), ("aya-expanse", 80),
 	("aya", 74), ("qwen3", 72), ("qwen2.5", 45), ("qwen2", 40), ("mistral-nemo", 66), ("mistral-small", 68),
@@ -462,32 +466,32 @@ def _miliarde(m, nume):
 		return float(r.group(1))
 	marime = m.get("size")
 	if isinstance(marime, (int, float)) and marime > 0:
-		return marime / 0.6e9		# cam 0,6 GB pe miliard de parametri (Q4)
+		return marime / 0.6e9		# approx 0.6 GB per billion parameters (Q4)
 	return None
 
 
 def _inNor(m, nume):
-	"""modelele „cloud” din Ollama trimit textul in afara casei"""
+	""""cloud" models in Ollama send text outside the home"""
 	n = nume.lower()
 	return bool(m.get("remote_host") or m.get("remote_model")) or n.endswith(":cloud") or n.endswith("-cloud") \
 		or ":cloud" in n
 
 
 def scorOllama(m):
-	"""scorul unui model din /api/tags pentru traducere (None = nu se alege singur: embedding, in nor, fara text)"""
+	"""score of a model from /api/tags for translation (None = not auto-selected: embedding, cloud-based, no text)"""
 	r = _scoruriOllama(m)
 	return r[1] if r else None
 
 
 def potrivitOllama(m):
-	"""familia traduce bine (gemma, aya, qwen3), fara modelele de cod sau de gandire lunga, si modelul nu e prea mare
-	pentru un calculator de acasa"""
+	"""family translates well (gemma, aya, qwen3), excluding code or long-thought models, and model is not too
+	large for a home computer"""
 	r = _scoruriOllama(m)
 	return bool(r) and r[0] >= PRAG_FAMILIE and (r[2] is None or r[2] <= MAX_MILIARDE_PROBA)
 
 
 def _scoruriOllama(m):
-	"""(scorul familiei cu numele rele scazute, scorul intreg cu marimea, miliardele de parametri) sau None"""
+	"""(family score with bad names lowered, full score with size, billion parameters) or None"""
 	if not isinstance(m, dict):
 		return None
 	nume = u"%s" % (m.get("name") or m.get("model") or u"")
@@ -518,13 +522,13 @@ def _scoruriOllama(m):
 	if scor is None:
 		scor = 30
 	if baza.startswith("translategemma"):
-		return -1000, -1000, None	# numai ales de om
+		return -1000, -1000, None	# user-selected only
 	for r, s in _RAU_OLLAMA:
 		if r in n:
 			scor += s
 	familie = scor
 	if "thinking" in cap:
-		scor -= 8			# gandurile intarzie raspunsul
+		scor -= 8			# key, server, model
 	b = _miliarde(m, nume)
 	if b is None:
 		scor += 10
@@ -535,7 +539,7 @@ def _scoruriOllama(m):
 	elif b < 3:
 		scor += 15
 	elif b <= 5:
-		scor += 35			# mic si bun: gemma3:4b inaintea lui gemma3:12b
+		scor += 35			# small and good: gemma3:4b before gemma3:12b
 	elif b <= 9.5:
 		scor += 26
 	elif b <= 14.5:
@@ -548,8 +552,8 @@ def _scoruriOllama(m):
 
 
 def ordineOllama(modele, numai_potrivite=False):
-	"""modelele din /api/tags bune pentru traducere, cel mai bun intai (acelasi fisier sub doua nume: o data);
-	numai_potrivite: numai familiile care traduc bine si modelele nu prea mari (potrivitOllama)"""
+	"""models from /api/tags good for translation, best first (same file under two names: once);
+	numai_potrivite: only families that translate well and models not too large (potrivitOllama)"""
 	vazute = set()
 	lista = []
 	for m in modele or []:
@@ -571,7 +575,7 @@ def ordineOllama(modele, numai_potrivite=False):
 
 _PREFERINTE_OPENAI = ("gemma-3", "gemma3", "gemma-4", "gemma4", "llama-3.3-70b", "gpt-oss-20b", "llama-3.1-8b",
 	"qwen3", "gpt-4.1-mini", "gpt-4o-mini", "gpt-5-mini", "gpt-5-nano", "mistral-small", "llama", "mistral",
-	# Grok (xAI): modelul fara gandire (raspuns repede, pretul cel mai mic al listei), apoi oricare Grok
+	# Grok (xAI): model without thinking (fast response, lowest price in list), then any Grok
 	"non-reasoning", "grok")
 _NU_OPENAI = ("embed", "whisper", "tts", "guard", "moderation", "audio", "realtime", "image", "dall-e", "transcribe",
 	"search", "rerank", "code", "vision", "orpheus", "playai", "compound", "translategemma", "multi-agent", "grok-build")
@@ -590,7 +594,7 @@ def _alegeOpenAI(modele):
 
 
 def alegeModel(fel, modele, implicit=None):
-	"""fel "gemini" (nume models/...), "ollama" (dict din /api/tags) sau "openai" (id din /models) -> nume sau "" """
+	"""type "gemini" (name models/...), "ollama" (dict from /api/tags) or "openai" (id from /models) -> name or "" """
 	modele = list(modele or [])
 	if fel == "gemini":
 		return _alegeGemini(modele, implicit if implicit is not None else _modelGeminiImplicit())
@@ -602,7 +606,7 @@ def alegeModel(fel, modele, implicit=None):
 	return ""
 
 
-# ------------------------------------------------------------------ ce sa faca omul
+# ------------------------------------------------------------------ what the user should do
 
 def _serviciuOprit(corp):
 	t = corp.decode("utf-8", "replace") if isinstance(corp, bytes) else u"%s" % (corp or u"")
@@ -610,7 +614,7 @@ def _serviciuOprit(corp):
 
 
 def ceFaci(fel, serviciu, nume=u"", local=False, adresa=u"", corp=b"", cod=None, tinta=u""):
-	"""ce sa faca omul dupa o eroare (pagina web si televizor; tradus cu _t)"""
+	"""what the user should do after an error (web page and TV; translated with _t)"""
 	if fel == E_ADRESA:
 		return _t("Scrie adresa calculatorului din casă (de exemplu http://192.168.1.50:11434) sau a serverului din "
 			"internet, cu https://.")
@@ -639,6 +643,8 @@ def ceFaci(fel, serviciu, nume=u"", local=False, adresa=u"", corp=b"", cod=None,
 				"OpenAI": "platform.openai.com/settings/organization/api-keys", "Grok (xAI)": "console.x.ai"}.get(nume)
 			if pagina:
 				return _t("Copiaz-o întreagă din pagina cheilor (%s), fără spații.") % pagina
+		if serviciu == "nvidia":
+			return _t("Copiaz-o întreagă din pagina cheilor (%s), fără spații.") % "build.nvidia.com"
 		if serviciu == "groq":
 			return _t("Copiaz-o întreagă din pagina cheilor (%s), fără spații.") % "console.groq.com/keys"
 		if serviciu == "cloudflare":
@@ -684,7 +690,7 @@ def ceFaci(fel, serviciu, nume=u"", local=False, adresa=u"", corp=b"", cod=None,
 
 
 def sfatLent(ms, serviciu, local):
-	"""textul pentru o proba lenta (peste PRAG_LENT_MS), sau "" """
+	"""text for a slow test (above PRAG_LENT_MS), or "" """
 	if ms is None or ms <= PRAG_LENT_MS:
 		return ""
 	text = (_t("Proba a durat %s secunde: serverul e prea lent ca subtitrările traduse să apară la timp; vor veni "
@@ -697,27 +703,29 @@ def sfatLent(ms, serviciu, local):
 	return text + u" " + _t("Încearcă un model mai mic sau alt serviciu (Gemini, gratuit, fără card).")
 
 
-# ------------------------------------------------------------------ configuratorul
+# ------------------------------------------------------------------ configurator
 
 class _Lucrare(object):
-	"""o configurare pornita: ce s-a cerut si ce trebuie ca sa se salveze (cheia sta numai aici, in RAM)"""
+	"""a started configuration: what was requested and what is needed to save (key stays only here, in RAM)"""
 
 	def __init__(self, nr, fel):
 		self.id = nr
-		self.fel = fel				# cheie, server, model
-		self.cheie = ""				# cheia data acum (se salveaza la reusita)
-		self.cheie_veche = ""		# cheia deja salvata a serviciului (numai pentru cereri)
+		self.fel = fel				# Cloudflare account ID
+		self.cheie = ""				# key provided now (saved upon success)
+		self.cheie_veche = ""		# already saved service key (for requests only)
 		self.candidati = []
+		self.serviciu_ales = ""
 		self.regiune = ""
-		self.regiune_data = False	# omul a scris o regiune (si Global): nu se cauta alta
+		self.regiune_data = False	# user wrote a region (and Global): no other search
 		self.fara_proba = False
 		self.tinta = "ro"
 		self.adresa = ""
 		self.model = ""
 		self.serviciu = ""
 		self.local = False
-		self.cont = ""				# ID-ul contului Cloudflare
-		self.ultim = []				# [(cod, inceputul raspunsului)] al ultimei cereri, pentru diagnostic
+		self.cont = ""				# Cloudflare account ID
+		self.cota_groq = u""
+		self.ultim = []				# [(code, response start)] of last request, for diagnostics
 
 	def chei(self):
 		return (self.cheie, self.cheie_veche)
@@ -735,7 +743,7 @@ class Configurator(object):
 		self._stare = self._stareGoala()
 		self.trezire = self.T.Trezire(self.proceseaza) if cu_trezire else None
 
-	# ------------------------------------------------------------------ starea
+	# ------------------------------------------------------------------ state
 	def _stareGoala(self):
 		return {"stare": "nimic", "pas": u"", "pas_fel": u"", "serviciu": u"", "serviciu_nume": u"", "model": u"", "modele": [],
 			"adresa": u"", "regiune": u"", "proba": None, "ms": None, "lent": False, "sfat_lent": u"", "incercate": [],
@@ -756,7 +764,7 @@ class Configurator(object):
 		return s
 
 	def _pune(self, l, **campuri):
-		"""schimba starea lucrarii l (de pe orice fir); textele trec prin _faraCheie"""
+		"""change job l state (from any thread); texts pass through _faraCheie"""
 		chei = l.chei() if l is not None else ()
 		with self.lacat:
 			if l is not None and l.id != self._id:
@@ -769,13 +777,13 @@ class Configurator(object):
 			self._stare["ora"] = time.strftime("%H:%M:%S")
 
 	def _pas(self, l, text, fel=u""):
-		"""pasul de acum: textul (tradus, pentru om) si felul lui ("incarcare" = modelul se incarca pe calculator; pagina
-		web il recunoaste dupa fel, nu dupa cuvinte, ca sa mearga in orice limba)"""
+		"""current step: text (translated, for user) and its type ("loading" = model loading on computer;
+		web page recognizes by type, not words, to support any language)"""
 		self._pune(l, pas=text, pas_fel=fel)
 
-	# ------------------------------------------------------------------ pornirea
+	# ------------------------------------------------------------------ boot
 	def _incepe(self, fel):
-		"""-> _Lucrare sau None daca merge deja una (sub lacat)"""
+		"""-> _Lucrare or None if one is already running (locked)"""
 		with self.lacat:
 			if self._lucreaza:
 				return None
@@ -803,12 +811,12 @@ class Configurator(object):
 			return {}
 
 	def _cheiePoatePleca(self, adresa):
-		"""o cheie noua poate pleca spre adresa: https, sau http spre un server din reteaua de acasa"""
+		"""a new key can go to address: https, or http to a local network server"""
 		a = (adresa or u"").strip().lower()
 		return a.startswith("https://") or (a.startswith("http://") and _inCasa(adresa, self.T))
 
 	def _cheieVeche(self, serviciu, adresa):
-		"""cheia deja salvata a serviciului, numai daca e legata de gazda adresei (T.cheiePentru); altfel "" """
+		"""already saved service key, only if bound to address host (T.cheiePentru); otherwise "" """
 		try:
 			return self.T.cheiePentru(serviciu, adresa)[0]
 		except Exception:
@@ -836,8 +844,8 @@ class Configurator(object):
 			self.trezire.cereCeas(True)
 
 	def porneste_cheie(self, cheie, serviciu="auto", regiune="", fara_proba=False, cont=""):
-		"""o cheie lipita: serviciul recunoscut (sau cel ales), proba, apoi salvarea. La Cloudflare Workers si ID-ul
-		contului (cont; gol = cel din setari). -> (ok, mesaj)"""
+		"""a pasted key: service recognized (or chosen), test, then save. For Cloudflare Workers also account ID
+		(account; empty = from settings). -> (ok, message)"""
 		v = curataCheieLipita(cheie)
 		if not v:
 			return False, _t("Lipește cheia.")
@@ -852,8 +860,8 @@ class Configurator(object):
 					"a plecat nicăieri.")
 			candidati = recunoscute
 		elif serviciu in SERVICII_CHEIE:
-			ales = [c for c in recunoscute if c["serviciu"] == serviciu][:1] or [_cand(serviciu)]
-			candidati = ales + [c for c in recunoscute if c["serviciu"] != serviciu]
+			# Honor an explicit choice among compatible services (Gemini and Google share prefixes).
+			candidati = sorted(recunoscute, key=lambda c: c["serviciu"] != serviciu) or [_cand(serviciu)]
 		else:
 			return False, _t("Serviciu necunoscut.")
 		reg = _regiuneScrisa(regiune)
@@ -898,21 +906,26 @@ class Configurator(object):
 		if l is None:
 			return False, _t("Merge deja o configurare. Așteaptă să se termine.")
 		l.cheie = v
-		l.cheie_veche = cheile.get(candidati[0]["serviciu"], "")
 		l.candidati = candidati
+		l.serviciu_ales = "" if serviciu == "auto" else serviciu
 		l.regiune = reg
 		l.regiune_data = regiune_data
 		l.fara_proba = bool(fara_proba)
 		l.tinta = tinta
 		l.cont = cont
-		l.model = modele.get(candidati[0]["serviciu"], u"")
-		self._pune(l, pas=_t("Recunosc cheia..."), serviciu=candidati[0]["serviciu"], serviciu_nume=candidati[0]["nume"],
-			regiune=reg)
-		self._pornesteFir(l, self._lucruCheie)
-		return True, _t("Am pornit verificarea cheii.")
+		primul = candidati[0]
+		l.model = modele.get(primul["serviciu"], u"")
+		mesaj = u""
+		if l.serviciu_ales and l.serviciu_ales != primul["serviciu"]:
+			mesaj = _t("Ai ales %s. Verific cheia pentru %s.") % (_numeAfisat(serviciu), primul["nume"])
+		self._pune(l, pas=mesaj or _t("Recunosc cheia..."), serviciu=primul["serviciu"],
+			serviciu_nume=primul["nume"], regiune=reg)
+		vechi = {c["serviciu"]: cheile.get(c["serviciu"], "") for c in candidati}
+		self._pornesteFir(l, lambda lucrare: self._lucruCheie(lucrare, vechi))
+		return True, mesaj or _t("Am pornit verificarea cheii.")
 
 	def porneste_server(self, serviciu, adresa, model="", cheie=""):
-		"""un server LibreTranslate sau compatibil OpenAI (de ex. Ollama): modelele, proba, salvarea. -> (ok, mesaj)"""
+		"""a LibreTranslate or OpenAI compatible server (e.g., Ollama): models, test, save. -> (ok, message)"""
 		serviciu = (serviciu or "").strip().lower()
 		if serviciu not in ("libre", "openai"):
 			return False, _t("Serverul poate fi numai LibreTranslate sau compatibil OpenAI.")
@@ -946,7 +959,7 @@ class Configurator(object):
 		return True, _t("Am pornit verificarea serverului.")
 
 	def porneste_model(self, model):
-		"""alt model pentru serviciul ales acum (Gemini sau compatibil OpenAI): proba, apoi salvarea. -> (ok, mesaj)"""
+		"""another model for the currently chosen service (Gemini or OpenAI compatible): test, then save. -> (ok, message)"""
 		model = _numeGemini(model or "")
 		if not model or len(model) > 200 or any(c.isspace() or ord(c) < 33 for c in model):
 			return False, _t("Alege un model din listă.")
@@ -956,8 +969,7 @@ class Configurator(object):
 			return False, _t("Setările traducerii nu se pot citi.")
 		serv = cfg.get("serviciu")
 		if serv not in ("gemini", "openai") + CU_MODEL_FIX:
-			return False, _t("Modelul se schimbă numai la Gemini, Groq, Cloudflare Workers și la serverele compatibile "
-				"OpenAI.")
+			return False, _t("Nu poți schimba modelul pentru acest serviciu.")
 		if serv == "gemini" and not cfg.get("cheie"):
 			return False, _t("Pentru Gemini lipsește cheia. Pune întâi cheia.")
 		if serv == "openai" and not cfg.get("adresa"):
@@ -987,14 +999,15 @@ class Configurator(object):
 		self._pornesteFir(l, self._lucruModel)
 		return True, _t("Am pornit proba modelului.")
 
-	# ------------------------------------------------------------------ cererile (pe firul lucrarii)
+	# ------------------------------------------------------------------ requests (on the work thread)
 	def _trimitator(self, l):
 		baza = self._trimite or self.T.trimite
 
 		def trimite(adresa, antete, corp, termen_s):
-			cod, date = baza(adresa, antete, corp, termen_s)
+			r = baza(adresa, antete, corp, termen_s)
+			cod, date = r
 			l.ultim[:] = [(cod, (date or b"")[:8192])]
-			return cod, date
+			return r
 		return trimite
 
 	def _antete(self, alte=None):
@@ -1026,7 +1039,7 @@ class Configurator(object):
 				cod, date = trimite(adresa, antete, None, TERMEN_LISTA_S)
 			except self.T.EroareTraducere as e:
 				if e.fel == E_RASPUNS and marime > PAGINA_GEMINI_MICA and not nume and not token:
-					marime = PAGINA_GEMINI_MICA		# raspunsul a fost prea mare: pagini mai mici
+					marime = PAGINA_GEMINI_MICA		# response was too large: smaller pages
 					continue
 				raise
 			_jurnal("gemini: lista modelelor HTTP %s" % cod)
@@ -1046,7 +1059,7 @@ class Configurator(object):
 		return nume
 
 	def _modeleOpenAI(self, l, adresa, cheie, local):
-		"""-> (fel, lista bruta, nume): fel "ollama" (din /api/tags) sau "openai" (din /models)"""
+		"""-> (type, raw list, name): type "ollama" (from /api/tags) or "openai" (from /models)"""
 		trimite = self._trimitator(l)
 		antete = self._antete({"Authorization": "Bearer " + cheie} if cheie else None)
 		a = adresa.rstrip("/")
@@ -1092,7 +1105,7 @@ class Configurator(object):
 		return j
 
 	def _proba(self, l, cfg, nume, termen):
-		"""o traducere de proba -> {"original", "traducere", "ms"}; cota terminata -> None (cheia e buna)"""
+		"""Quota can confirm a key, but it cannot validate an explicit model change."""
 		T = self.T
 		texte, sursa = T.frazaProba(l.tinta)
 		inceput = time.monotonic()
@@ -1100,7 +1113,9 @@ class Configurator(object):
 			rez = T.traduceAcum(cfg, list(texte), sursa, l.tinta, (), termen, self._trimitator(l))
 		except T.EroareTraducere as e:
 			_jurnal("%s: proba eroare %s%s" % (cfg["serviciu"], e.fel, (" (HTTP %s)" % e.cod) if e.cod else ""))
-			if e.fel == E_COTA:
+			if e.fel == E_COTA and l.fel != "model":
+				if cfg["serviciu"] == "groq" and e.cod == 429 and e.pe_zi:
+					l.cota_groq = e.text
 				return None
 			raise
 		ms = int((time.monotonic() - inceput) * 1000)
@@ -1108,8 +1123,8 @@ class Configurator(object):
 		return {"original": u" ".join(texte), "traducere": u" ".join(rez), "ms": ms}
 
 	def _probaCasa(self, l, cfg, eticheta):
-		"""proba la un server din casa: termen depasit la prima cerere = modelul se incarca, o reincercare lunga; o
-		proba lenta se mai face o data (prima poate cuprinde incarcarea modelului) si ramane timpul mai bun"""
+		"""test on a local server: timeout on first request = model loading, a long retry; a slow
+		test is performed again (first may include model loading) and the better time remains"""
 		self._pas(l, _t("Probez traducerea cu %s...") % eticheta)
 		try:
 			p = self._proba(l, cfg, eticheta, TERMEN_PROBA_CASA_S)
@@ -1149,13 +1164,15 @@ class Configurator(object):
 		return {"stare": "eroare", "fel": e.fel, "mesaj": e.text, "ce_faci": ce, "cod": e.cod,
 			"cod_intern": getattr(e, "cod_intern", None) or (codIntern(corp, e.cod, l.chei()) if e.cod else None)}
 
-	# ------------------------------------------------------------------ lucrarile
-	def _lucruCheie(self, l):
+	# ------------------------------------------------------------------ tasks
+	def _lucruCheie(self, l, vechi):
 		T = self.T
 		refuzuri = []
 		cere_regiune = None
 		for cand in l.candidati:
 			serv, nume = cand["serviciu"], cand["nume"]
+			# Compare the eventual write against this provider's original value, even after a fallback.
+			l.cheie_veche = vechi[serv]
 			l.ultim[:] = []
 			self._pune(l, serviciu=serv, serviciu_nume=nume, adresa=cand["adresa"] if serv in ("libre", "openai") else u"",
 				model=u"", modele=[])
@@ -1180,13 +1197,13 @@ class Configurator(object):
 			return {"stare": "regiune", "serviciu": "azure", "serviciu_nume": NUME["azure"], "fel": E_CHEIE,
 				"mesaj": cere_regiune.text, "ce_faci": cere_regiune.ce_faci, "cod": cere_regiune.cod,
 				"cod_intern": cere_regiune.cod_intern}
-		# cel mai lamuritor refuz: API-ul Google oprit (cheia e buna), altfel primul candidat
+		# most explanatory rejection: Google API disabled (key is good), otherwise first candidate
 		alese = [r for r in refuzuri if r[3]] or refuzuri
 		cand, oprire, ce, _o = alese[0]
 		if len(refuzuri) > 1 and not alese[0][3]:
 			nume = refuzuri[0][0]["nume"]
 			for r in refuzuri[1:]:
-				nume = _t("%s și %s") % (nume, r[0]["nume"])		# = " și ".join(...), cu msgid-ul din po
+				nume = _t("%s și %s") % (nume, r[0]["nume"])		# = " and ".join(...), with msgid from po
 			mesaj = _t("Cheia nu a mers la %s.") % nume
 			ce = u" ".join([ce] + [_t("Dacă e cheie pentru %s: %s") % (r[0]["nume"], r[2]) for r in refuzuri[1:]
 				if r[2] != ce])
@@ -1243,7 +1260,7 @@ class Configurator(object):
 			return self._azure(l, cand)
 		if serv in CU_MODEL_FIX:
 			return self._modelFix(l, cand)
-		# google, deepl: numai traducerea de proba arata daca cheia e buna
+		# google, deepl: only test translation shows if key is good
 		if l.fara_proba:
 			return self._reusita(l, serv, nume, regiune=l.regiune if serv == "azure" else u"")
 		self._pas(l, _t("Probez traducerea cu %s...") % nume)
@@ -1252,21 +1269,27 @@ class Configurator(object):
 		return self._reusita(l, serv, nume, regiune=l.regiune if serv == "azure" else u"", proba=p, cota=p is None)
 
 	def _modeleGroq(self, l, cheie):
-		"""lista modelelor Groq (GET /models, cu cheia; nu consuma din cota) -> id-urile"""
+		"""Groq model list (GET /models, with key; does not consume quota) -> ids"""
 		trimite = self._trimitator(l)
-		cod, date = trimite(BAZA_GROQ + "/models", self._antete({"Authorization": "Bearer " + cheie}), None,
+		r = trimite(BAZA_GROQ + "/models", self._antete({"Authorization": "Bearer " + cheie}), None,
 			TERMEN_LISTA_S)
+		cod, date = r
 		_jurnal("groq: lista modelelor HTTP %s" % cod)
 		if cod != 200:
-			raise self._eroareHttp("groq", cod, date)
+			e = self._eroareHttp("groq", cod, date)
+			if cod == 429:
+				self.T.completeazaCota(e, "groq", r)
+				if e.pe_zi:
+					l.cota_groq = e.text
+			raise e
 		j = self._json(date)
 		if not isinstance(j, dict) or not isinstance(j.get("data"), list):
 			raise self.T.EroareTraducere(E_RASPUNS, self.T.textEroare(E_RASPUNS, "groq", cod), cod)
 		return [u"%s" % m.get("id") for m in j["data"] if isinstance(m, dict) and m.get("id")]
 
 	def _modelFix(self, l, cand):
-		"""Groq si Cloudflare Workers: modelul din setari (sau primul propus); la Groq intai lista modelelor (cheia se
-		verifica fara cota, iar un model scos din lista se inlocuieste cu primul propus care e acolo), apoi proba"""
+		"""Groq and Cloudflare Workers: model from settings (or first proposed); for Groq first model list (key verified
+		without quota, and a model removed from list is replaced by the first proposed one that is there), then test"""
 		T = self.T
 		serv, nume, cheie = cand["serviciu"], cand["nume"], l.cheie
 		propuse = _modeleFixe(serv, T)
@@ -1302,8 +1325,8 @@ class Configurator(object):
 			afisat=u"%s (%s)" % (nume, model))
 
 	def _azure(self, l, cand):
-		"""Azure: intai regiunea scrisa de om (sau Global); fara regiune si refuzat, regiunile uzuale pe rand, cate o
-		cerere scurta; prima care merge se salveaza"""
+		"""Azure: first user-written region (or Global); without region and rejected, usual regions one by one, one short
+		request each; first one that works is saved"""
 		T = self.T
 		serv, nume, cheie = "azure", cand["nume"], l.cheie
 		if l.fara_proba:
@@ -1334,7 +1357,7 @@ class Configurator(object):
 				rez = T.traduceAcum(cfg, texte, sursa, l.tinta, (), TERMEN_REGIUNE_S, self._trimitator(l))
 			except T.EroareTraducere as e:
 				_jurnal("azure: regiunea %s: %s%s" % (cod, e.fel, (" (HTTP %s)" % e.cod) if e.cod else ""))
-				if e.fel == E_COTA:			# cheia si regiunea sunt bune, cota s-a terminat
+				if e.fel == E_COTA:			# key and region are good, quota exhausted
 					return self._reusita(l, serv, nume, regiune=cod, cota=True, regiune_gasita=(cod, nume_reg))
 				if e.fel == E_CHEIE:
 					refuzate += 1
@@ -1346,8 +1369,8 @@ class Configurator(object):
 			p = {"original": u" ".join(texte), "traducere": u" ".join(rez), "ms": ms}
 			return self._reusita(l, serv, nume, regiune=cod, proba=p, regiune_gasita=(cod, nume_reg))
 		if incercate and refuzate == incercate and hasattr(T, "textAzureRefuzaPeste"):
-			# fara regiune (Global) si cu fiecare regiune din lista: tot cheie refuzata, deci cheia sau resursa
-			# (abonamentul) nu mai sunt bune, ori resursa e intr-o regiune din afara listei; omul poate alege regiunea
+			# without region (Global) and with each region from list: still key rejected, so key or resource
+			# (subscription) are no longer good, or resource is in a region outside the list; user can choose region
 			_jurnal("azure: cheia refuzata in toate cele %d regiuni" % (incercate + 1))
 			raise _Oprire(E_CHEIE, T.textAzureRefuzaPeste(), T.textCeFaciRefuz("azure"), prima_cod, prima_intern,
 				regiune_lipsa=True)
@@ -1389,8 +1412,8 @@ class Configurator(object):
 				raise _Oprire(E_LIPSA, _t("Modelul „%s” nu e pe server.") % l.model, _t("Alege un model din listă."))
 			ordine = [l.model]
 		elif fel == "ollama":
-			# se probeaza numai familiile care traduc bine (un model rapid dar slab la romana nu castiga); altfel
-			# cele mai bune dupa scor
+			# only families that translate well are tested (a fast but poor-at-Romanian model does not win);
+			# otherwise best by score
 			ordine = (ordineOllama(bruta, numai_potrivite=True) or ordineOllama(bruta))[:MAX_PROBE_MODELE]
 		else:
 			m = alegeModel("openai", bruta)
@@ -1417,7 +1440,7 @@ class Configurator(object):
 				if e.fel in (E_CHEIE, E_RETEA, E_ADRESA):
 					break
 				continue
-			if p is None:			# cota terminata (server din internet)
+			if p is None:			# quota exhausted (internet server)
 				return self._reusita(l, "openai", nume, model=model, modele=modele, adresa=l.adresa, cota=True,
 					incercate=incercate, afisat=u"%s (%s)" % (nume, model))
 			buna = bool(p["traducere"].strip()) and p["traducere"].strip() != p["original"].strip()
@@ -1430,7 +1453,7 @@ class Configurator(object):
 				ultima = _Oprire(E_RASPUNS, _t("Modelele probate nu au dat o traducere."),
 					_t("Alege alt model din listă, sau un serviciu din internet."))
 			raise ultima
-		# cel mai rapid care a tradus; la timpi apropiati (sub 15%) ramane cel cu scorul mai bun
+		# fastest one that translated; for similar times (under 15%) the one with better score remains
 		bune.sort()
 		ales = bune[0]
 		for b in bune[1:]:
@@ -1450,11 +1473,11 @@ class Configurator(object):
 			self._pas(l, _t("Probez traducerea cu %s...") % l.model)
 			p = self._proba(l, cfg, l.model, TERMEN_PROBA_S)
 		return self._reusita(l, l.serviciu, nume, model=l.model, adresa=l.adresa if l.serviciu == "openai" else u"",
-			proba=p, cota=p is None, afisat=u"%s (%s)" % (nume, l.model))
+			proba=p, afisat=u"%s (%s)" % (nume, l.model))
 
-	# ------------------------------------------------------------------ rezultatele (firul enigma2)
+	# ------------------------------------------------------------------ results (thread enigma2)
 	def asteapta(self, termen_s=10.0):
-		"""Numai probe PC: proceseaza pe proprietar pana la confirmarea discului."""
+		"""PC tests only: processes on owner until disk confirmation."""
 		sfarsit = time.monotonic() + termen_s
 		while time.monotonic() < sfarsit:
 			self.proceseaza()
@@ -1490,13 +1513,13 @@ class Configurator(object):
 									e.value = l.baza[k][0]
 								except Exception as e:
 									_jurnal("notificarea revenirii: %s" % e.__class__.__name__)
-					# Refacem si fotografia salvarilor deja consumate inaintea esecului.
+					# We redo the snapshot of saves already consumed before failure.
 					from Components.config import configfile
 					configfile.saveInBackground()
 					l.decizie.set()
 					continue
 				if rez.get("_disc") == "pregatit":
-					# Lucratorul tine bariera si depozitul pana la hotararea GUI.
+					# Worker holds barrier and storage until GUI decision.
 					valid = l.id == self._id and self._aceeasiBaza(l)
 					l.acceptat = valid
 					l.aplicate = []
@@ -1505,7 +1528,8 @@ class Configurator(object):
 						for k, v in l.campuri.items():
 							e = getattr(s, k)
 							l.aplicate.append(k)
-							e.value = v
+							if l.fel != "model" or e.value != v:
+								e.value = v
 							e.save()
 					l.cereri = l.bariera.preia() if valid else []
 					l.decizie.set()
@@ -1575,16 +1599,16 @@ class Configurator(object):
 			mesaj=_t(texte[motiv]), ce_faci=_t("Încearcă din nou."))
 
 	def _principalRamane(self, l, serv):
-		"""o cheie lipita (l.fel "cheie") pentru alt serviciu decat cel principal: codul principalului cand ramane (vezi
-		PRINCIPALUL, sus), altfel "" (serviciul cheii devine principal). Pe firul enigma2, inainte de orice scriere."""
+		"""a pasted key (l.type "key") for a service other than main: main code when it remains (see
+		MAIN, above), otherwise "" (key service becomes main). On enigma2 thread, before any write."""
 		if l.fel != "cheie":
 			return u""
 		T = self.T
 		try:
 			s = T.initConfig()
 			principal = s.serviciu.value
-			if not s.pornit.value or not principal or principal == serv:
-				return u""
+			if not s.pornit.value or not principal or principal == serv or principal in T.FARA_CHEIE:
+				return u""		# a key of the user goes before a service without one
 			cfg = T.configuratia(s)
 			if T.ceLipseste(cfg):
 				return u""
@@ -1602,8 +1626,8 @@ class Configurator(object):
 		return principal
 
 	def _fostulPrincipal(self, s, serv):
-		"""serviciul principal de acum, cand `serv` ii ia locul si el are campurile complete (cheia, adresa, modelul):
-		intra primul in rezerve (FOSTUL PRINCIPAL, sus), ca sa nu iasa din lant; altfel "" """
+		"""current main service, when `serv` takes its place and it has complete fields (key, address, model): enters
+		reserves first (FORMER MAIN, above), so it doesn't exit the chain; otherwise "" """
 		T = self.T
 		try:
 			vechi = s.serviciu.value
@@ -1637,12 +1661,16 @@ class Configurator(object):
 		lista = T.rezerve(s)
 		if principal:
 			if serv not in lista:
-				campuri["rezerve"] = u",".join([serv] + lista)
+				lista.insert(0, serv)
 		else:
 			fostul = self._fostulPrincipal(s, serv)
 			campuri["serviciu"] = serv
-			if fostul:
-				campuri["rezerve"] = u",".join([fostul] + [c for c in lista if c not in (serv, fostul)])
+			if fostul in T.FARA_CHEIE:
+				lista.append(fostul)
+			elif fostul:
+				lista.insert(0, fostul)
+		# rezerve() excluded the previous primary. Persist the final chain in the same transaction.
+		campuri["rezerve"] = u",".join(c for c in lista if c != (principal or serv))
 		if serv == "gemini" and rez["model"]:
 			campuri["model_gemini"] = rez["model"]
 		elif serv == "openai":
@@ -1686,8 +1714,8 @@ class Configurator(object):
 			raise
 
 	def _salveazaDisc(self, l, C):
-		"""Numai cai, octeti si depozit secundar. Obiectele config raman pe proprietar.
-		Bariera nativa retine salvarile concurente; acestea se reiau din fotografia GUI proaspata."""
+		"""Paths, bytes, and secondary storage only. Config objects remain on
+		owner. Native barrier holds concurrent saves; these resume from fresh GUI snapshot."""
 		def lucru():
 			motiv = "scriere"
 			copii, atinse = {}, []
@@ -1725,7 +1753,7 @@ class Configurator(object):
 							return None
 					copii[cale] = copie(cale)
 					if l.cheie or l.cheie_veche:
-						# Instanta proaspata citeste discul, fara snapshotul GUI sau cache.
+						# Fresh instance reads disk, without GUI snapshot or cache.
 						c = self.T.Chei(*l.context_chei[:3])
 						c._aflata = l.context_chei[3]
 						c._anuntaSchimbarea = lambda: None
@@ -1768,7 +1796,7 @@ class Configurator(object):
 						motiv = "depasit"
 						raise IOError("ciorna schimbata")
 					motiv = None
-					# O cerere concurenta poate fi deja retinuta de bariera.
+					# A concurrent request may already be held by the barrier.
 					l.bariera.termina(l.cereri)
 					while True:
 						self._livreaza(l, {"_disc": "coada"})
@@ -1777,7 +1805,7 @@ class Configurator(object):
 						if l.inchide:
 							break
 						l.bariera.termina(l.cereri)
-					# Confirmare dupa ultima cerere retinuta, nu doar dupa prima scriere.
+					# Confirmation after last held request, not just after first write.
 					with open(cale, "rb") as f:
 						citite = dict(r.split("=", 1) for r in f.read().decode("utf-8", "surrogateescape").splitlines() if "=" in r)
 					if any(citite.get(k) != v for k, v in l.serializat.items()):
@@ -1813,7 +1841,7 @@ class Configurator(object):
 		try:
 			motiv = l.bariera.ruleaza(lucru)
 		finally:
-			# Chiar la esec, GUI dreneaza salvarile retinute inainte de eliberare.
+			# Even on failure, GUI drains held saves before release.
 			if not getattr(l, "inchide", False):
 				while True:
 					self._livreaza(l, {"_disc": "coada"})
@@ -1835,15 +1863,20 @@ class Configurator(object):
 		p = rez.get("proba")
 		ms = p["ms"] if p else None
 		ora = time.strftime("%H:%M:%S")
-		# ultima_proba e a serviciului principal („Probează traducerea”): proba unei rezerve nu o inlocuieste
+		cota_groq = l.cota_groq if serv == "groq" and rez.get("cota") else u""
+		# ultima_proba is of the main service ("Test translation"): testing a reserve does not replace it
 		if p and not principal:
 			inst.ultima_proba = {"stare": "ok", "original": p["original"], "traducere": p["traducere"], "ms": ms,
 				"serviciu": T.numeServiciu(serv), "ora": ora}
 		elif rez.get("cota") and not principal:
-			inst.ultima_proba = {"stare": "eroare", "original": u"", "traducere": T.textEroare(E_COTA, serv),
+			inst.ultima_proba = {"stare": "eroare", "original": u"",
+				"traducere": cota_groq or T.textEroare(E_COTA, serv),
 				"ms": None, "serviciu": T.numeServiciu(serv), "ora": ora, "fel": E_COTA}
 		try:
-			inst.setariSchimbate()
+			if l.fel == "model":
+				inst.setariSchimbate(serv)
+			else:
+				inst.setariSchimbate()
 		except Exception:
 			pass
 		afisat = rez.get("afisat") or rez["serviciu_nume"]
@@ -1864,19 +1897,27 @@ class Configurator(object):
 			popup = _t("Traducerea subtitrărilor e pornită, cu %s (fără probă).") % afisat
 			mesaj = _t("Salvat fără probă: traducerea subtitrărilor e pornită, cu %s.") % afisat
 			ce = u""
+		if cota_groq:
+			popup = mesaj = (mesaj if principal else _t("Cheia Groq e salvată.")) + u" " + cota_groq
+			ce = u""
 		if rez.get("regiune_gasita"):
 			mesaj = _t("Am găsit regiunea: %s (%s). %s") % (rez["regiune_gasita"][0], rez["regiune_gasita"][1], mesaj)
 		nota = (_t("%s e acum serviciul principal; %s e primul la rezerve.") % (T.numeServiciu(serv),
 			T.numeServiciu(fostul))) if fostul else u""
 		if nota:
 			mesaj += u" " + nota
+		nota_cheie = u""
+		if l.serviciu_ales and l.serviciu_ales != serv:
+			nota_cheie = _t("Ai lipit o cheie %s.") % rez["serviciu_nume"]
+			mesaj = nota_cheie + u" " + mesaj
+			popup = nota_cheie + u" " + popup
 		local = serv in ("libre", "openai") and _inCasa(rez["adresa"], T)
 		self._pune(l, stare="ok", pas=u"", salvat=True, serviciu=serv, serviciu_nume=rez["serviciu_nume"],
 			model=rez["model"], modele=rez["modele"] or self._stare.get("modele") or [], adresa=rez["adresa"],
 			regiune=rez["regiune"], proba=dict(p) if p else None, ms=ms, lent=bool(ms is not None and ms > PRAG_LENT_MS),
 			sfat_lent=sfatLent(ms, serv, local), incercate=rez.get("incercate") or [], mesaj=mesaj, ce_faci=ce,
 			rezerva=bool(principal), principal=principal or serv, principal_nume=T.numeServiciu(principal or serv),
-			nota_rezerve=nota)
+			nota_rezerve=nota, nota_cheie=nota_cheie)
 		if principal:
 			_jurnal("configurare: salvat ca rezerva (%s), principalul ramane %s" % (serv, principal))
 		elif fostul:
@@ -1895,10 +1936,10 @@ class Configurator(object):
 			_jurnal("mesajul nu s-a putut arata: %s" % e.__class__.__name__)
 
 
-# ------------------------------------------------------------------ cautarea serverelor din casa
+# ------------------------------------------------------------------ searching for home servers
 
 def ipReceptor():
-	"""IP-ul receptorului in reteaua locala (socket UDP fara trimitere: connect() alege interfata), sau "" """
+	"""receiver IP in local network (UDP socket without send: connect() chooses interface), or "" """
 	try:
 		s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 		try:
@@ -1912,7 +1953,7 @@ def ipReceptor():
 
 
 def retePrivata(ip):
-	"""10/8, 172.16/12, 192.168/16 (nu 127, nu 169.254)"""
+	"""10/8, 172.16/12, 192.168/16 (not 127, not 169.254)"""
 	try:
 		p = [int(x) for x in ip.split(".")]
 	except (ValueError, AttributeError):
@@ -1962,7 +2003,7 @@ class Cautare(object):
 		return s
 
 	def porneste(self, tinte=None, laGata=None):
-		"""cauta serverele Ollama (11434) si LibreTranslate (5000) in /24 al receptorului. -> (ok, mesaj)"""
+		"""search for Ollama (11434) and LibreTranslate (5000) servers in receiver's /24. -> (ok, message)"""
 		with self.lacat:
 			if self._curenta is not None:
 				return False, _t("Caută deja. Așteaptă să se termine.")
@@ -2041,7 +2082,7 @@ class Cautare(object):
 		for fel in ordine:
 			cod, date = self._get(c, baza + ("/api/tags" if fel == "ollama" else "/languages"))
 			if cod is None or cod is False:
-				return None			# limita de cereri, timpul sau portul nu mai raspunde
+				return None			# request limit, time, or port no longer responding
 			if cod != 200:
 				continue
 			try:
@@ -2091,7 +2132,7 @@ class Cautare(object):
 			f.start()
 			fire.append(f)
 		for f in fire:
-			f.join(max(0.0, c.sfarsit + 0.5 - time.monotonic()))		# firele intarziate nu mai conteaza (inchisa)
+			f.join(max(0.0, c.sfarsit + 0.5 - time.monotonic()))		# delayed threads no longer matter (closed)
 		with self.lacat:
 			c.inchisa = True
 			gasite = sorted(c.gasite, key=lambda g: (_cheieIp(g["gazda"]), g["port"]))
@@ -2119,7 +2160,7 @@ class Cautare(object):
 			self.trezire.trezeste()
 
 	def asteapta(self, termen_s=20.0):
-		"""probele: pana se termina cautarea, apoi proceseaza()"""
+		"""tests: until search finishes, then process()"""
 		sfarsit = time.monotonic() + termen_s
 		while time.monotonic() < sfarsit:
 			with self.lacat:
@@ -2145,7 +2186,7 @@ class Cautare(object):
 					_jurnal("cautare: %s" % e.__class__.__name__)
 
 
-# ------------------------------------------------------------------ instantele
+# ------------------------------------------------------------------ instances
 
 _CONFIGURATOR = [None]
 _CAUTARE = [None]

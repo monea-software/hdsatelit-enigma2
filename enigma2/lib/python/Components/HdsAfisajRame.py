@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Transport propriu pentru rame in modul monitor. Fara scrieri de firmware."""
+"""Own transport for frames in monitor mode. No firmware writes."""
 import io
 import os
 import struct
@@ -13,7 +13,7 @@ SAMSUNG_MEMORIE = {0x2033: 0x2034, 0x2035: 0x2036}
 
 
 def memorieOcupata(dev):
-	"""Nu scoatem din modul disc o rama montata sau cu o partitie deschisa."""
+	"""We do not take a mounted frame or one with an open partition out of disk mode."""
 	radacina = "/sys/bus/usb/devices"
 	try:
 		with open("/proc/self/mountinfo") as f:
@@ -45,7 +45,7 @@ def pachetSamsung(imagine):
 	b = io.BytesIO()
 	imagine.convert("RGB").save(b, format="JPEG", quality=85, progressive=False)
 	jpeg = b.getvalue()
-	# Protocolul monitorului: semnatura, lungimea totala, tip imagine, JPEG.
+	# Monitor protocol: signature, total length, image type, JPEG.
 	return b"\xa5\x5a\x09\x04" + struct.pack("<II", len(jpeg) + 12, 0x17) + jpeg
 
 
@@ -97,7 +97,7 @@ class Rama:
 			if fel == "samsung":
 				self.marime = SAMSUNG[dev.idProduct]
 			else:
-				# Comanda firmware-ului DPF pentru geometrie; nu este o comanda de disc.
+				# DPF firmware command for geometry; not a disk command.
 				r = self.transfer(2, 0, citeste=5)
 				w, h = struct.unpack_from("<HH", r)
 				if not 32 <= w <= 1024 or not 32 <= h <= 1024 or r[4] != 2:
@@ -144,7 +144,7 @@ class Rama:
 		if imagine.size != self.marime:
 			raise ValueError("Marime rama")
 		if self.fel == "samsung":
-			# Cererea de control mentine modul monitor pe firmware-urile SPF-H.
+			# Control request maintains monitor mode on SPF-H firmwares.
 			self.dev.ctrl_transfer(0x80, 0x06, 0xfe, 0xfe, 254, timeout=1000)
 			pachet = pachetSamsung(imagine)
 			self.scrie(self.iesire, pachet + b"\x00" * (-len(pachet) % 131072))
@@ -165,7 +165,7 @@ class Rama:
 
 
 class Rame:
-	"""Detasarea si lipsa ramei sunt reluate rar; nicio operatie in interfata."""
+	"""Detachment and frame absence are retried rarely; no operation in the interface."""
 	def __init__(self):
 		self.active, self.urmator, self.stare = {}, {}, {}
 

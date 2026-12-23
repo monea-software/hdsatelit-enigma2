@@ -2,28 +2,28 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# subtitrari_film_web.py: „Subtitrările filmului” in interfata web (HdsWebControl), perechea tastei SUB la un film
-# redat din fisier (MKV, MP4, AVI).
+# subtitrari_film_web.py: "Movie subtitles" in the web interface (HdsWebControl), counterpart of the SUB key during a movie
+# played from a file (MKV, MP4, AVI).
 #
-# Pe televizor: tasta SUB in timpul filmului (Screens/AudioSelection.py, pagina subtitrarilor): pistele din film si
-# fisierele de langa film, „Fără subtitrări”, intarzierea, codarea fisierului text si cadrele pe secunda (MicroDVD).
-# Aici: aceleasi alegeri, din acelasi modul (Components/HdsSubtitrariFilm.py), cu tinerea minte pe film; la codare,
-# primele trei replici cu codarea aleasa, ca sa se vada pe loc daca ă ș ț ies bine. Setarile implicite (codarea
-# implicita, s t cu sedila -> ș ț, fisierul inaintea pistei, subdosarele) sunt in setup.xml (hds_subtitrari_filme), deci
-# in pagina generala a setarilor.
+# On the TV: SUB key during the movie (Screens/AudioSelection.py, subtitles page): tracks in the movie and files
+# next to the movie, "No subtitles", delay, text file encoding, and frames per second (MicroDVD). Here: same
+# choices, from the same module (Components/HdsSubtitrariFilm.py), with memory per movie; for encoding, the first
+# three lines with the chosen encoding, to see immediately if ă ș ț display correctly. Default settings (default
+# encoding, s t with cedilla -> ș ț, file before track, subfolders) are in setup.xml (hds_subtitrari_filme), so
+# in the general settings page.
 #
-# Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
-# ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/subtitles-movie                              filmul, subtitrarile, intarzierea, codarea, fps-ul
-#   POST /api/subtitles-movie-select?id=<fel-numar-tip-0>   o subtitrare (acelasi id ca in /tracks), sau ?id=oprit
-#   POST /api/subtitles-movie-delay?ms=N              intarzierea in ms (-600000..600000), sau ?pas=+/-N
-#   POST /api/subtitles-movie-encoding?cod=...[&numar=100]   codarea unui fisier text (implicit cel pornit)
-#   POST /api/subtitles-movie-fps?fps=...[&numar=100]      cadrele pe secunda ale unui fisier MicroDVD
-#   GET  /subtitles-movie                                  pagina
+# Routes (common gateway of HdsJsonResource: local network, then ?token= or associated browser cookie;
+# anything that changes something requires cookie, POST, same origin,
+#   and panel CSRF header): GET /api/subtitles-movie movie, subtitles, delay, encoding, fps POST
+#   /api/subtitles-movie-select?id=<type-number-kind-0> a subtitle (same id as in /tracks), or
+#   ?id=off POST /api/subtitles-movie-delay?ms=N delay in ms (-600000..600000), or ?step=+/-N
+#   POST /api/subtitles-movie-encoding?enc=...[&number=100] encoding of a text file (default
+#   the one started) POST /api/subtitles-movie-fps?fps=...[&number=100] frames per
+#   second of a MicroDVD file GET /subtitles-movie page
 #
-# FIRUL: render_GET / render_POST ruleaza pe firul enigma2 si sunt scurte; recitirea unui fisier cu alta codare se face
-# pe firul modulului, previzualizarea citeste numai inceputul fisierului (16 KB). Fisierul nu importa nimic din enigma2
-# la incarcare: probele de pe PC dau modulele lor (F, L) si sesiunea lor.
+# THREAD: render_GET / render_POST runs on the enigma2 thread and are short; re-reading a file with a different encoding
+# is done on the module thread, preview reads only the beginning of the file (16 KB). The file imports nothing from
+# enigma2 on load: PC tests provide their modules (F, L) and their session.
 
 MAX_TEXT = 60
 INTARZIERE_MAX_MS = 600000
@@ -31,12 +31,12 @@ PRIMUL_FISIER = 100
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele din tabel se traduc la folosire."""
+	"""Marker for xgettext (po/Makefile.am, --keyword=N_), no effect: table texts are translated upon use."""
 	return text
 
 
 def _t(text):
-	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (pe PC)."""
+	"""Translation of enigma2 (_ function from builtins), or the text itself if it does not exist (on PC)."""
 	if not text:
 		return text or ""
 	try:
@@ -60,7 +60,7 @@ def _l(L=None):
 
 
 def id_subtitrare(t):
-	"""Id-ul unei subtitrari in adresa: fel-numar-tip-0 (primele patru campuri ale tuplului, ca in /tracks)."""
+	"""Subtitle ID in the address: type-number-kind-0 (first four fields of the tuple, as in /tracks)."""
 	try:
 		return "-".join(["%d" % int(x) for x in t[:4]])
 	except Exception:
@@ -78,7 +78,7 @@ def _numeLimba(L, cod):
 
 
 def stare(F=None, L=None, sesiune=None):
-	"""GET /api/subtitles-movie: numai citire."""
+	"""GET /api/subtitles-movie: read-only."""
 	F = _f(F)
 	L = _l(L)
 	st = F.stare(sesiune)
@@ -120,8 +120,8 @@ def _faraFilm(F, L, sesiune):
 
 
 def alege(argumente, F=None, L=None, sesiune=None):
-	"""POST /api/subtitles-movie-select?id=...: o subtitrare din lista de acum, sau „oprit” (fara subtitrari); se tine
-	minte pe film, ca alegerea din tasta SUB."""
+	"""POST /api/subtitles-movie-select?id=...: a subtitle from the current list, or "off" (no subtitles); remembered on the
+	movie, like the choice from the SUB key."""
 	F = _f(F)
 	L = _l(L)
 	if not F.stare(sesiune)["film"]:
@@ -147,7 +147,7 @@ def _intreg(text):
 
 
 def intarziere(argumente, F=None, L=None, sesiune=None):
-	"""POST /api/subtitles-movie-delay?ms=N sau ?pas=N: se aplica pe loc si se tine minte pe film."""
+	"""POST /api/subtitles-movie-delay?ms=N or ?step=N: applied on the spot and remembered on the movie."""
 	F = _f(F)
 	L = _l(L)
 	if not F.stare(sesiune)["film"]:
@@ -170,7 +170,7 @@ def intarziere(argumente, F=None, L=None, sesiune=None):
 
 
 def _index(argumente, st):
-	"""Fisierul la care se refera cererea: ?numar=100+i, altfel cel pornit. -> index (0, 1, ...) sau None."""
+	"""File the request refers to: ?number=100+i, otherwise the started one. -> index (0, 1, ...) or None."""
 	if "numar" in argumente:
 		n = _intreg(argumente["numar"])
 		if n is None or n < PRIMUL_FISIER:
@@ -182,7 +182,7 @@ def _index(argumente, st):
 
 
 def codare(argumente, F=None, L=None, sesiune=None):
-	"""POST /api/subtitles-movie-encoding?cod=...: recitirea fisierului text cu alta codare, plus primele trei replici."""
+	"""POST /api/subtitles-movie-encoding?code=...: re-reading the text file with another encoding, plus the first three lines."""
 	F = _f(F)
 	L = _l(L)
 	st = F.stare(sesiune)
@@ -202,7 +202,7 @@ def codare(argumente, F=None, L=None, sesiune=None):
 
 
 def fps(argumente, F=None, L=None, sesiune=None):
-	"""POST /api/subtitles-movie-fps?fps=...: cadrele pe secunda ale unui fisier MicroDVD."""
+	"""POST /api/subtitles-movie-fps?fps=...: frames per second of a MicroDVD file."""
 	F = _f(F)
 	L = _l(L)
 	st = F.stare(sesiune)
@@ -218,7 +218,7 @@ def fps(argumente, F=None, L=None, sesiune=None):
 
 
 def argumente(request):
-	"""Argumentele cererii ca text: {cheie: text}, fara token; numai cheile cunoscute."""
+	"""Request arguments as text: {key: text}, no token; only known keys."""
 	permise = ("id", "ms", "pas", "cod", "numar", "fps")
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
@@ -234,8 +234,8 @@ def argumente(request):
 
 
 def rute(baza, resource, sesiune=None, F=None, L=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py; `sesiune`
-	e o functie care da sesiunea enigma2 (ecranul care are subtitrarile)."""
+	"""Resources: ({name: resource under /api}, page resource). `baza` is HdsJsonResource from plugin.py; `sesiune` is a function
+	that provides the enigma2 session (the screen that has the subtitles)."""
 
 	def _ses():
 		try:
@@ -244,7 +244,7 @@ def rute(baza, resource, sesiune=None, F=None, L=None):
 			return None
 
 	class StareResource(baza):
-		"""GET /api/subtitles-movie: numai citire."""
+		"""GET /api/subtitles-movie: read-only."""
 
 		def render_GET(self, request):
 			try:
@@ -263,7 +263,7 @@ def rute(baza, resource, sesiune=None, F=None, L=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+			return self.render_POST(request)   # only with ?token= (scripts); from browser the gate requires POST
 
 	class AlegeResource(_Schimba):
 		lucru = staticmethod(alege)
@@ -278,7 +278,7 @@ def rute(baza, resource, sesiune=None, F=None, L=None):
 		lucru = staticmethod(fps)
 
 	class PaginaResource(resource.Resource):
-		"""GET /subtitles-movie: pagina „Subtitrările filmului”."""
+		"""GET /subtitles-movie: "Movie subtitles" page."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -295,7 +295,7 @@ def rute(baza, resource, sesiune=None, F=None, L=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /languages si /tracks."""
+	"""Same gate as /languages and /tracks."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -313,7 +313,7 @@ def pagina(request):
 
 
 def _drumMeniu(id_intrare):
-	"""Drumul de pe televizor spre ecran (meniu_web.drumHtml); fara pachet (probele de pe PC) ramane „Meniu”."""
+	"""The path from the TV to the screen (meniu_web.drumHtml); without the package (PC tests) it remains "Menu"."""
 	try:
 		from .meniu_web import drumHtml
 	except ImportError:
@@ -529,9 +529,9 @@ setInterval(citeste, 5000);
 """
 
 
-# ---------------------------------------------------------------- traducerea paginilor
-# Textele sabloanelor de mai sus, traduse la cerere in limba receptorului (traducere_pagini.py). Un text
-# nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
+# ---------------------------------------------------------------- page translation
+# Template texts above, translated on request into the receiver's language (traducere_pagini.py). A new or
+# changed text in the template is written here too (web page text test requests it).
 TEXTE_PAGINA = {
 	"html": (
 		N_("Subtitrările filmului"),
@@ -576,10 +576,10 @@ TEXTE_PAGINA = {
 
 
 def _traducePagina(sablon, fel="pagina"):
-	"""Sablonul in limba receptorului; fara pachetul HdsWebControl (probele de pe PC), sablonul ca atare."""
+	"""Template in the receiver's language; without HdsWebControl package (PC tests), the template as is."""
 	try:
 		from .traducere_pagini import traduce
 	except ImportError:
 		return sablon
 	return traduce(sablon, TEXTE_PAGINA, fel)
-# ---------------------------------------------------------------- sfarsitul traducerii paginilor
+# ---------------------------------------------------------------- end of page translation

@@ -2,12 +2,12 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HDSatelit 0.7.5: ecranul "Sigle canale (piconuri)" (Meniu > Setari > Interfata si aspect, si OK pe setarea Siglele
-# canalelor cand nu e nicio sigla). Omul pune un set de sigle fara FTP: de la o adresa scrisa de el sau de pe un stick sau
-# disc (o arhiva sau un dosar). Totul dintr-o privire: locul (cu spatiul liber, ales singur), bifa "Numai canalele din
-# lista mea" (din fabrica da), apoi o tasta. Actualizarea (aceeasi sursa) si dezinstalarea (numai ce am pus noi), tot cu
-# o tasta; numai dezinstalarea cere confirmare. Logica si lucrul pe fir: Components/HdsPiconInstalare.py; pagina web:
-# /picons (HdsWebControl/piconuri_web.py), aceleasi functii.
+# HDSatelit 0.7.5: "Channel logos (picons)" screen (Menu > Settings > Interface and appearance, and OK on Channel
+# logos setting when no logo exists). User puts a logo set without FTP: from an address written by them or from a stick
+# or disk (an archive or folder). Everything at a glance: location (with free space, self-selected), "Only channels
+# in my list" checkbox (default Yes), then a key. Update (same source) and uninstall (only what we put), also with a
+# key; only uninstall requires confirmation. Logic and thread work: Components/HdsPiconInstalare.py; web page:
+# /picons (HdsWebControl/piconuri_web.py), same functions.
 import os
 
 from .Screen import Screen
@@ -22,8 +22,8 @@ from Screens.MessageBox import MessageBox
 from Tools.ScaledSkin import scaledSkin
 from enigma import eTimer
 
-# Asezarea dupa designul din Stitch (proiectul HD Satelit, ecranul "Sigle canale (piconuri)", 14.11.2026): lista la
-# stanga, la dreapta 4 sigle din locul ales (previzualizarea setului pus), starea sub o linie, legenda tastelor colorate.
+# Layout based on Stitch design (HD Satelit project, "Channel logos (picons)" screen, 14.11.2026): list on the
+# left, 4 logos from the chosen location on the right (preview of the set put), status under a line, colored key legend.
 SKIN = """
 <screen name="HdsPiconuri" position="center,center" size="1100,620" backgroundColor="hdsPanelDialog" title="Sigle canale (piconuri)">
 	<widget name="list" position="24,20" size="720,300" itemHeight="50" font="HdsRegular;24" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" backgroundColorSelected="hdsBrand" foregroundColorSelected="white" transparent="1" />
@@ -60,8 +60,8 @@ SKIN_ALEGERE = """
 
 ARHIVE = r"(?i)^.*\.(zip|tar|tgz|gz|xz|txz|bz2|tbz2|ipk)$"
 
-# randurile ecranului; PORNIT (0.7.5, LCF, dorinelu forumul 795 #2479): setarea Da/Nu Siglele canalelor
-# (config.usage.hds_piconuri), primul rand, ca sa fie unde omul cauta siglele, nu numai jos in Setari generale
+# screen rows; ON (0.7.5, LCF, dorinelu forum 795 #2479): Yes/No setting for Channel logos
+# (config.usage.hds_piconuri), first row, so it's where the user looks for logos, not just down in General settings
 LOC, NUMAI_LISTA, ADRESA, STICK, ACTUALIZARE, DEZINSTALARE, PORNIT = range(7)
 BARA, LISTA, SURSA = 7, 8, 9
 
@@ -75,7 +75,7 @@ def _pornite():
 
 
 class HdsPiconuriAlege(Screen):
-	"""Rasfoirea unui stick sau disc: OK pe o arhiva o alege, OK pe un dosar intra in el, VERDE alege dosarul de acum."""
+	"""Browsing a stick or disk: OK on an archive selects it, OK on a folder enters it, GREEN selects the current folder."""
 
 	def __init__(self, session, inceput="/media/"):
 		self.skin = scaledSkin(SKIN_ALEGERE)
@@ -273,7 +273,7 @@ class HdsPiconuri(Screen):
 			self.arataStarea()
 
 	def actualizeazaAlegeriSigle(self):
-		"""Reflecta inclusiv schimbarea din web, fara recitirea previzualizarilor."""
+		"""Reflects changes from web as well, without re-reading previews."""
 		if not self.randuri:
 			return
 		texte = {PORNIT: _("Siglele canalelor (piconuri)"),
@@ -286,7 +286,7 @@ class HdsPiconuri(Screen):
 		self["list"].moveToIndex(poz)
 
 	def arataSigle(self, j):
-		"""Cel mult 4 sigle din locul ales (intai cele puse de aici), ca previzualizare."""
+		"""At most 4 logos from the chosen location (first those put from here), as preview."""
 		nume = self._previzualizari.get(self.loc, [])
 		self["titluSigle"].setText(_("Previzualizare") if nume else _("Încă nicio siglă aici"))
 		from Tools.LoadPixmap import LoadPixmap
@@ -375,7 +375,7 @@ class HdsPiconuri(Screen):
 		return sigleContext(context)
 
 	def schimbaPornirea(self, context="general"):
-		"""Aceeasi salvare ca in pagina web, cu aplicare imediata."""
+		"""Same save as in web page, with immediate application."""
 		try:
 			from Components.HdsListaSetari import salveazaSigle
 			salveazaSigle(context, not self.sigleZona(context))

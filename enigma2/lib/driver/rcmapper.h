@@ -97,6 +97,7 @@ class eRCMapper: public sigc::trackable
 
 	eRCDevice *m_scanProducer;
 	int m_scan;
+	void notifyReader(const Event &event);
 
 	std::map<int, int> m_keyboardHeld;  /* tasta de tastatura apasata -> sensul primit la apasare */
 	int keyboardTarget(int code, int flags);
@@ -121,8 +122,9 @@ public:
 	static long long now();
 	/* din keyEvent(): true = tasta nu merge mai departe; altfel device si code sunt cele de dat lui eActionMap */
 	bool process(eRCDevice *producer, std::string &device, int &code, int flags);
-	/* din eRCDeviceInputDev::handleCode: codul brut EV_MSC/MSC_SCAN care vine inaintea tastei */
+	// EV_MSC/MSC_SCAN can also arrive without any EV_KEY in the frame.
 	void noteScan(eRCDevice *producer, int value);
+	void finishScan(eRCDevice *producer, const std::string &device, bool report);
 	/* din eRCDeviceInputDev: o tastatura asociata ca telecomanda (tastele neasociate oprite) se ia exclusiv si
 	   nu i se filtreaza codurile in kmAscii; codurile asociate ale unei tastaturi nu se filtreaza nici ele */
 	bool isRemote(const std::string &device) const;
@@ -156,9 +158,8 @@ public:
 	int getCaptureSecondsLeft();
 	void touch();
 
-	/* evenimentele cu numarul mai mare decat afterSequence: lista de tupluri
-	   (numar, ms, dispozitiv, cod, fel, tinta, scan); tinta = codul Viper in care se traduce (-1 niciunul),
-	   scan = codul brut MSC_SCAN (-1 niciunul) */
+	// (sequence, ms, device, code, flags, target, scan); code = flags = -1
+	// denotes a standalone scan, never a button. Missing target or scan is -1.
 	PyObject *getEvents(int afterSequence);
 	int getLastSequence();
 	/* numele dispozitivelor de intrare deschise acum, fara dubluri */

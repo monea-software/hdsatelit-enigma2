@@ -1,4 +1,4 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from .Screen import Screen
 from Components.Pixmap import Pixmap, MovingPixmap
 from Components.Label import Label
@@ -63,8 +63,8 @@ class HelpableScreen:
 
 
 def showDocumentation(session, filename, translateFunc, callback=None):
-	"""Documentatia XML a unui plugin din alte imagini (<help caption="..."><page title="..."><text value="..."/></page>):
-	aici un ecran de text cu titlul si paginile una dupa alta. Un fisier care nu se poate citi lasa totul cum era."""
+	"""XML documentation of a plugin from other images (<help caption="..."><page title="..."><text value="..."/></page>): here
+	a text screen with the title and pages one after another. A file that cannot be read leaves everything as it was."""
 	import xml.etree.ElementTree as ET
 	tradu = translateFunc if callable(translateFunc) else (lambda t: t)
 	try:
@@ -74,7 +74,7 @@ def showDocumentation(session, filename, translateFunc, callback=None):
 		return
 	bucati = []
 	for pagina in radacina.iter("page"):
-		# ca in OE-Alliance: titlul paginii din heading sau title; randurile noi scrise „/n” in valori (MPHelp, AutoTimer)
+		# as in OE-Alliance: page title from heading or title; new lines written "/n" in values (MPHelp, AutoTimer)
 		titlu_pagina = pagina.get("heading") or pagina.get("title")
 		if titlu_pagina:
 			bucati.append(tradu(titlu_pagina).replace("/n", "\n"))

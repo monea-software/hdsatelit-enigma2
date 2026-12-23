@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Tastele controlerului de jocuri (PlayStation, Xbox, alte controlere), pe cablu USB si prin Bluetooth (BTF1512A).
+"""Game controller buttons (PlayStation, Xbox, other controllers), via USB cable and Bluetooth (BTF1512A).
 
-Fiecare rand: o tasta a telecomenzii si butoanele controlerului care o dau. OK pe un rand: „Apasa pe controler butonul pe
-care il vrei” (ca la jocuri): butonul apasat primeste tasta randului (si nu mai da ce dadea inainte). GALBEN: profilul din fabrica. STANGA/DREAPTA: alta
-familie de controlere. Datele si logica: Components/HdsControlere.py; aceeasi pagina in web: /bluetooth.
+Each row: a remote control button and the controller buttons that trigger it. OK on a row: "Press the button you want on
+the controller" (like in games): the pressed button receives the row's key (and no longer performs its previous action). YELLOW: factory profile. LEFT/RIGHT:
+another controller family. Data and logic: Components/HdsControlere.py; same page on web: /bluetooth.
 """
 from Screens.Screen import Screen
 from Components.ActionMap import ActionMap
@@ -28,9 +28,9 @@ class HdsControlere(Screen):
 		self.m = H.manager()
 		H.porneste()
 		self.familie = familie or self.m.familie_implicita()
-		# BTF1512A 19:16: acelasi ecran e si „Invata telecomanda” pentru receptorul IR pe USB
+		# BTF1512A 19:16: the same screen is also "Learn remote" for the USB IR receiver.
 		self.setTitle(_("Învață telecomanda (receptor IR pe USB)") if self.familie == "ir_usb" else _("Controlere de jocuri"))
-		self.alege = None               # actiunea aleasa cu OK, pentru care se invata butonul
+		self.alege = None               # action chosen with OK, for which the button is being learned.
 		self["nota"] = Label("")
 		self["lista"] = MenuList([])
 		self["stare"] = Label("")

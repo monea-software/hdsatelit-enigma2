@@ -1,10 +1,10 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Opreste numai cititoare de retea cu esecuri explicite continue, timp de o ora.
+"""Stop only network readers with explicit continuous failures, for one hour.
 
-Workerul foloseste API-ul local al modulului. Nu modifica listele originale,
-nu inlocuieste conturi, nu considera lipsa ECM-urilor o eroare de conectare.
-Starea persistenta contine numai amprente, niciodata date de acces sau etichete.
+The worker uses the module's local API. Does not modify original lists,
+does not replace accounts, does not consider missing ECMs a connection error.
+Persistent state contains only fingerprints, never access data or labels.
 """
 import hashlib
 import json
@@ -33,10 +33,10 @@ def _amprenta(value):
 
 
 def identitati_server(path, server_id=None, etat=False):
-    """Identitati opace ale blocurilor curente; enable nu schimba identitatea.
+    """Opaque identities of current blocks; enable does not change identity.
 
-    Continutul este folosit numai local pentru amprenta, nu este returnat sau
-    jurnalizat. Etichetele duplicate nu pot fi actionate fara ambiguitate.
+    Content is used only locally for the fingerprint, not returned or
+    logged. Duplicate labels cannot be acted upon without ambiguity.
     """
     path = Path(path)
     with path.open('rb') as stream:
@@ -336,7 +336,9 @@ class Lucrator:
                                if (Path(system.cale(folder)) / (n + '.server')).is_file()), None)
                 if not server:
                     continue
-                server_id = folder.rstrip('/') + '/' + server.name
+                # The private copy of OSCam gets a new directory name with every list; the readers stopped here
+                # must still be found after that.
+                server_id = re.sub(r'(/\.hds-import)/gen-[^/]+$', r'\1', folder.rstrip('/')) + '/' + server.name
                 state_key = _amprenta(server_id)
                 state = self.stari.get(state_key)
                 if state is None:

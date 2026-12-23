@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Pregatiri fara obiecte grafice pentru contracte externe verificate."""
+"""Preparations without graphic objects for verified external contracts."""
 import hashlib
 import os
 import time
@@ -63,7 +63,7 @@ def adapteaza(modul):
 						with modul._LOCK:
 							if not modul._RELEASED:
 								modul._CODE.setdefault(cale, (semn, cod))
-					# Scrierea cache-ului extern ramane la autor; nu concuram cu temporarul lui.
+					# External cache writing remains with the author; we do not compete with their temporary.
 					time.sleep(.001)
 			except (OSError, ValueError, SyntaxError):
 				pass

@@ -2,40 +2,40 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsDecodare.py: inregistrarile "Decodează mai târziu" (logica comuna pentru televizor si interfata web).
+# HdsDecodare.py: "Decode later" recordings (common logic for TV and web interface).
 #
-# O inregistrare marcata asa nu se da modulului de acces conditionat: pachetele ajung pe disc criptate, neschimbate,
-# impreuna cu PID-urile ECM din PMT, EIT si TDT (lib/service/servicedvbrecord.cpp, setDecodareMaiTarziu). Langa fisier
-# se scrie <inregistrare>.ts.hdsdecodare (randuri cheie=valoare, ASCII): versiune, stare (criptat pana la decodare),
-# ecm=pastrat, serviciu, program, pmt_pid, caid (sistemele), ecm_pid (perechi PID:CAID), pid_inregistrate,
-# pe_televizor_la_pornire (1: acelasi serviciu era pe televizor la pornire, deci driverul a legat cheia lui si de
-# canalele inregistrarii: o parte din fisier poate fi deja clara). Programul de decodare il citeste si il pune la zi.
+# A recording marked this way is not given to the conditional access module: packets reach the disk encrypted,
+# unchanged, along with ECM PIDs from PMT, EIT and TDT (lib/service/servicedvbrecord.cpp, setDecodareMaiTarziu).
+# Next to the file, <recording>.ts.hdsdecodare is written (key=value rows, ASCII): version, state (encrypted until
+# decoding), ecm=kept, service, program, pmt_pid, caid (systems), ecm_pid (PID:CAID pairs), pid_inregistrate,
+# pe_televizor_la_pornire (1: same service was on TV at startup, so the driver linked its key to the
+# recording channels too: part of the file may already be clear). The decoding program reads it and updates it.
 #
-# ASCUNS PANA LA PROGRAMUL DE DECODARE: alegerea (fereastra inregistrarii, setarea generala, pagina web, /api/timeradd),
-# semnul din lista filmelor si mesajul de la pornire apar si se aplica numai daca pe receptor exista programul de
-# decodare (CALE_PROGRAM); fara el totul se poarta ca inainte, iar un temporizator marcat se inregistreaza decriptat.
-# Inregistrarea pornita de mana (REC, Screens/InfoBarGenerics.py) ramane mereu "Decriptează acum".
+# HIDDEN UNTIL DECODING PROGRAM: the choice (recording window, general setting, web page, /api/timeradd), the mark
+# in the movie list and the startup message appear and apply only if the decoding program exists on the
+# receiver (CALE_PROGRAM); without it everything behaves as before, and a marked timer is recorded decrypted.
+# Manually started recording (REC, Screens/InfoBarGenerics.py) always remains "Decode now".
 #
-# Fisierul nu importa nimic din enigma2 la incarcare (probele de pe PC il incarca direct).
+# The file imports nothing from enigma2 on load (PC tests load it directly).
 
 import os
 
-# programul de decodare (lotul lui il pune aici); fara el alegerea nu exista
+# decoding program (its batch puts it here); without it the choice does not exist
 CALE_PROGRAM = "/usr/bin/hds-decodare"
-# fisierul alaturat al inregistrarii (lib/service/servicedvbrecord.cpp, scrieDecodare)
+# recording sidecar file (lib/service/servicedvbrecord.cpp, scrieDecodare)
 SUFIX = ".hdsdecodare"
-# starea scrisa la inregistrare; programul de decodare o schimba in STARE_DECODAT (sau sterge fisierul) la sfarsit
+# state written at recording; the decoding program changes it to STARE_DECODAT (or deletes the file) at the end
 STARE_CRIPTAT = "criptat"
 STARE_DECODAT = "decodat"
-# valorile alegerii (config.recording.hds_decodare, timers.xml, pagina web, /api/timeradd)
+# choice values (config.recording.hds_decodare, timers.xml, web page, /api/timeradd)
 ACUM = "acum"
 MAI_TARZIU = "maitarziu"
-# cel mult atatia octeti se citesc din fisierul alaturat
+# at most this many bytes are read from the sidecar file
 MAX_FISIER = 8192
 
 
 def N_(text):
-	"""Marcheaza textul pentru xgettext; traducerea se face la folosire."""
+	"""Marks text for xgettext; translation is done at usage."""
 	return text
 
 
@@ -59,17 +59,17 @@ TXT_PORNIRE = N_("Înregistrarea aceasta e încă criptată: se decodează mai t
 
 
 def exista(cale=None):
-	"""Programul de decodare e pe receptor (un fisier executabil)."""
+	"""Decoding program is on the receiver (an executable file)."""
 	return os.access(cale or CALE_PROGRAM, os.X_OK) and os.path.isfile(cale or CALE_PROGRAM)
 
 
 def alegeri():
-	"""[(valoare, textul tradus)] pentru alegerea din fereastra inregistrarii si din setari."""
+	"""[(value, translated text)] for choice in recording window and settings."""
 	return [(ACUM, _(TXT_ACUM)), (MAI_TARZIU, _(TXT_MAI_TARZIU))]
 
 
 def implicit(config=None):
-	"""Alegerea unui temporizator nou: True numai cu programul de decodare si setarea generala pe "mai tarziu"."""
+	"""New timer choice: True only with decoding program and general setting on "later"."""
 	if not exista():
 		return False
 	try:
@@ -81,12 +81,12 @@ def implicit(config=None):
 
 
 def seAplica(t):
-	"""Temporizatorul `t` se inregistreaza criptat: marcat, nu doar comutare, programul de decodare exista."""
+	"""Timer `t` is recorded encrypted: marked, not just toggle, decoding program exists."""
 	return bool(getattr(t, "hdsDecodareMaiTarziu", False)) and not getattr(t, "justplay", False) and exista()
 
 
 def dinCerere(text):
-	"""Valoarea venita din web sau din aplicatii: True (mai tarziu), False (acum) sau None (lipsa ori necunoscuta)."""
+	"""Value from web or applications: True (later), False (now) or None (missing or unknown)."""
 	text = (text or "").strip().lower()
 	if text in (MAI_TARZIU, "mai_tarziu", "1"):
 		return True
@@ -100,8 +100,8 @@ def text(mai_tarziu):
 
 
 def caleDisc(cale):
-	"""Calea unui serviciu (textul UTF-8 dat de enigma2) ca nume de fisier pentru Python (enigma2 ruleaza cu locale-ul
-	C: un nume cu diacritice trece prin octetii lui), ca Screens/MovieSelection.caleDisc."""
+	"""Path of a service (UTF-8 text given by enigma2) as a filename for Python (enigma2 runs with C locale: a name
+	with diacritics passes through its bytes), like Screens/MovieSelection.caleDisc."""
 	try:
 		return os.fsdecode(cale.encode("utf-8", "surrogateescape"))
 	except (UnicodeError, AttributeError):
@@ -113,7 +113,7 @@ def fisierAlaturat(cale_ts):
 
 
 def citeste(cale_ts):
-	"""{cheie: valoare} din fisierul alaturat al inregistrarii, sau None daca lipseste ori nu se poate citi."""
+	"""{key: value} from recording's sidecar file, or None if missing or unreadable."""
 	try:
 		with open(fisierAlaturat(cale_ts), "rb") as f:
 			date = f.read(MAX_FISIER)
@@ -130,8 +130,8 @@ def citeste(cale_ts):
 
 
 def deDecodat(cale_ts):
-	"""Inregistrarea `cale_ts` asteapta decodarea: programul exista, fisierul alaturat exista si starea nu e "decodat".
-	Fara program: False (totul ca inainte)."""
+	"""Recording `cale_ts` awaits decoding: program exists, sidecar file exists and state is not "decoded". Without
+	program: False (everything as before)."""
 	if not cale_ts or not exista():
 		return False
 	date = citeste(cale_ts)
@@ -139,7 +139,7 @@ def deDecodat(cale_ts):
 
 
 def peTelevizor(ref_televizor, ref_inregistrare):
-	"""Acelasi serviciu (referintele comparate fara nume si cale) e pe televizor."""
+	"""Same service (references compared without name and path) is on TV."""
 	def cheie(ref):
 		if ref is None:
 			return None
@@ -154,7 +154,7 @@ def peTelevizor(ref_televizor, ref_inregistrare):
 
 
 def aplica(serviciu_inregistrare, pe_televizor=False):
-	"""Marcheaza inregistrarea (iRecordableService.setDecodareMaiTarziu): True daca serviciul a primit semnul."""
+	"""Mark the recording (iRecordableService.setDecodareMaiTarziu): True if the service received the sign."""
 	pune = getattr(serviciu_inregistrare, "setDecodareMaiTarziu", None)
 	if pune is None:
 		return False

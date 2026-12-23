@@ -4,7 +4,10 @@ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-2.0-only;md5=801f80980d171d
 PV = "1.0"
 # PYC1512A (15.12.2026): r1 cu .pyc facute aici (hds-pyc-pornire.py, data fixa), ca dupa actualizarea din feed
 # Python sa nu compileze plugin.py/__init__.py pe receptor (pachetul le avea fara .pyc)
-PR = "r1.pyc1512a"
+PR = "r3.can2212"
+# CAN2212A (22.12.2026): r3 because -continut no longer asks for enigma2-hdsatelit-oaweather-compat, now empty; the hard dependency
+# did not let the OAWeather plugin take its place.
+# GIS2012 (20.12.2026): r2 because -continut now also brings Edge TTS and PyGObject/pycairo.
 COMPATIBLE_MACHINE = "^dm800sev2$"
 PACKAGE_ARCH = "${MACHINE_ARCH}"
 SRC_URI = "file://plugin.py"
@@ -30,8 +33,10 @@ RDEPENDS:${PN}-continut = "ffmpeg hds-software-video gstreamer1.0-libav gstreame
     openvpn parted mtools exfatprogs \
     python3-future python3-pillow python3-image python3-trio python3-treq \
     python3-puremagic python3-pexpect python3-pyusb \
-    enigma2-hdsatelit-youtube enigma2-hdsatelit-oaweather-compat hdsatelit-opensubtitles \
-    enigma2-hdsatelit-po-toate hds-calibration-assets hdsatelit-ajutor hdsatelit-cauta-dictionar"
+    enigma2-hdsatelit-youtube hdsatelit-opensubtitles \
+    enigma2-hdsatelit-po-toate hds-calibration-assets hdsatelit-ajutor hdsatelit-cauta-dictionar \
+    hds-edge-tts python3-pygobject python3-pycairo"
+# GIS2012 (20.12.2026): Edge TTS (DUB1612A) and PyGObject/pycairo (FAM1612F) left the web NFI for its 120 MiB budget.
 include ecrane.inc
 
 do_configure[noexec] = "1"

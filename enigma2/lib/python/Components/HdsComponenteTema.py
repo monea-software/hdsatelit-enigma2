@@ -1,9 +1,9 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Pastreaza componentele cerute de XML-urile temelor la schimbarea pachetelor.
+"""Keeps components requested by theme XMLs during package changes.
 
-Nu importa si nu schimba codul temelor. Copia locala acopera sursele scoase de
-opkg la upgrade/remove si compilatele curatate de postrm. Fisierele noi castiga.
+Does not import or change theme code. Local copy covers sources removed by
+opkg at upgrade/remove and compiled files cleaned by postrm. New files win.
 """
 import ast
 import copy
@@ -32,7 +32,7 @@ def _sir_cache(value):
 
 
 def _rezultat_cache(fel, value):
-	"""Validare stricta a rezumatelor; niciun arbore sau obiect executabil."""
+	"""Strict validation of summaries; no tree or executable object."""
 	if fel == 'xml':
 		if type(value) is not dict or set(value) != {'refs', 'include'}:
 			return False
@@ -54,7 +54,7 @@ def _rezultat_cache(fel, value):
 
 
 class _CacheReferinte:
-	"""Rezultate pe continut; fisierul sursa este citit integral la fiecare cerere."""
+	"""Results based on content; source file is read in full at every request."""
 	def __init__(self, radacina):
 		self.cale = _cale(radacina, COPII + '/referinte.json')
 		self.intrari = {}
@@ -115,7 +115,7 @@ class _CacheReferinte:
 			return
 		temporar = None
 		try:
-			# Codificare o singura data pe intrare, cu plafon exact de octeti.
+			# Encoding only once per input, with exact byte ceiling.
 			inceput = '{"schema":%d,"sha256":"%s","intrari":{' % (_SCHEMA_REFERINTE, '0' * 64)
 			marime, parti = len(inceput) + 2, []
 			for cheie, value in reversed(tuple(self.intrari.items())):
@@ -161,6 +161,42 @@ def _xml_referinte(continut):
 	return rez
 
 
+def lipsaDinExtensie(cai, radacina='/'):
+	"""Check plugin XML against installed components without loading plugin code."""
+	import stat
+	import sys
+	from importlib.machinery import EXTENSION_SUFFIXES
+	prefix = '/usr/lib/enigma2/python/Plugins/'
+	limita = 1024 * 1024
+	cerute = set()
+	for cale in cai:
+		if not cale.startswith(prefix) or not cale.endswith('.xml') or '..' in cale.split('/'):
+			continue
+		try:
+			fisier = _cale(radacina, cale)
+			st = os.stat(fisier)
+			if not stat.S_ISREG(st.st_mode) or st.st_size > limita:
+				continue
+			with open(fisier, 'rb') as f:
+				xml = f.read(limita + 1)
+			if len(xml) <= limita and b'<widget' in xml:
+				cerute.update((fel, nume) for fel, nume in _xml_referinte(xml)['refs'] if nume.isidentifier())
+		except (OSError, ET.ParseError, ValueError, LookupError):
+			continue
+
+	# The image also provides virtual modules. Check the live registry and the
+	# filesystem anew after each installation, not the skin's startup cache.
+	virtuale = getattr(sys.modules.get('Components.Converter'), '_NUME', {})
+	sufixe = ['.py', '.pyc', '.so', '/__init__.py', '/__init__.pyc'] + EXTENSION_SUFFIXES
+	for fel, nume in sorted(cerute):
+		pachet = 'Components.' + fel
+		if nume in virtuale.get(pachet, ()):
+			continue
+		baza = _cale(radacina, COMPONENTE + '/' + fel + '/' + nume)
+		if not any(os.path.isfile(baza + ext) for ext in sufixe):
+			yield pachet + '.' + nume
+
+
 def _python_importuri(continut):
 	text = continut.decode('utf-8-sig').replace('\r\n', '\n').replace('\r', '\n')
 	rez = []
@@ -177,10 +213,10 @@ def _cale(radacina, cale):
 
 
 def referinte(radacina='/'):
-	"""{(Converter|Renderer, nume)}; None daca inventarul nu poate fi complet.
+	"""{(Converter|Renderer, name)}; None if inventory cannot be complete.
 
-	Toate temele, inclusiv cele nealese si legaturile spre un disc. Include-urile
-	cu alte nume se citesc si ele; identitatea reala opreste ciclurile.
+	All themes, including unselected ones and links to a disk. Includes
+	with other names are also read; real identity stops cycles.
 	"""
 	radacina = radacina or '/'
 	cache = _CacheReferinte(radacina)
@@ -216,14 +252,14 @@ def referinte(radacina='/'):
 					coada.append(inc)
 		return _dependinte(rez, radacina, cache)
 	except (OSError, ET.ParseError, ValueError):
-		# Nicio componenta nu e declarata nefolosita pe baza unei citiri incomplete.
+		# No component is declared unused based on an incomplete read.
 		return None
 	finally:
 		cache.scrie()
 
 
 def componenta(cale):
-	"""Identitatea unui .py/.pyc/.pyo/.py2 din dosarele comune ale temelor."""
+	"""Identity of a .py/.pyc/.pyo/.py2 from common theme folders."""
 	prefix = COMPONENTE + '/'
 	if not cale.startswith(prefix):
 		return None
@@ -263,7 +299,7 @@ def _inventar(radacina):
 
 
 def _dependinte(refs, radacina, cache=None):
-	"""Importuri locale citite static; niciun modul al temei nu se executa."""
+	"""Local imports read statically; no theme module is executed."""
 	cache = cache if cache is not None else _CacheReferinte(radacina)
 	inv = _inventar(radacina)
 	coada, vazute = list(refs), set()
@@ -287,7 +323,7 @@ def _dependinte(refs, radacina, cache=None):
 		surse = [r for r in inv.get((fel, nume), ()) if r.endswith('.py')]
 		if not surse:
 			if (fel, nume) in inv:
-				return None  # dependintele unui modul numai compilat nu se pot citi static
+				return None  # dependencies of a compiled-only module cannot be read statically
 			continue
 		try:
 			with open(_cale(radacina, COMPONENTE + '/' + surse[0]), 'rb') as f:
@@ -315,9 +351,9 @@ def folosita(cale, refs):
 
 
 def salveaza(radacina='/', dosar=None):
-	"""Copia componentelor folosite; None cand nu e nimic de pastrat.
+	"""Copy of used components; None when there is nothing to keep.
 
-	Erorile de copiere ajung la apelant: o mutatie nu porneste cu o copie incompleta.
+	Copy errors reach the caller: a mutation does not start with an incomplete copy.
 	"""
 	radacina = radacina or '/'
 	refs = referinte(radacina)
@@ -328,6 +364,16 @@ def salveaza(radacina='/', dosar=None):
 		baza = _cale(radacina, COPII)
 		os.makedirs(baza, mode=0o700, exist_ok=True)
 		dosar = tempfile.mkdtemp(prefix='opkg-', dir=baza)
+		try:
+			return _copiaza(grupuri, dosar, radacina)
+		except BaseException:
+			# EXD2212A: a partial copy must not keep the last free space of a full flash.
+			shutil.rmtree(dosar, ignore_errors=True)
+			raise
+	return _copiaza(grupuri, dosar, radacina)
+
+
+def _copiaza(grupuri, dosar, radacina):
 	os.makedirs(dosar, mode=0o700, exist_ok=True)
 	lista = []
 	manifest = os.path.join(dosar, 'lista.json')
@@ -338,7 +384,7 @@ def salveaza(radacina='/', dosar=None):
 		for rel in fisiere:
 			p = _cale(radacina, COMPONENTE + '/' + rel)
 			dest = os.path.join(dosar, rel)
-			# Mai multe scripturi ale aceleiasi tranzactii nu pierd copia initiala.
+			# Multiple scripts of the same transaction do not lose the initial copy.
 			if not os.path.exists(dest):
 				os.makedirs(os.path.dirname(dest), exist_ok=True)
 				shutil.copy2(p, dest)
@@ -350,7 +396,7 @@ def salveaza(radacina='/', dosar=None):
 
 
 def restaureaza(dosar, radacina='/'):
-	"""Readuce numai componente disparute; o sursa noua nu primeste compilate vechi."""
+	"""Restores only missing components; a new source does not receive old compiled files."""
 	if not dosar:
 		return []
 	with open(os.path.join(dosar, 'lista.json'), encoding='utf-8') as f:
@@ -381,7 +427,7 @@ def restaureaza(dosar, radacina='/'):
 def pachet_inainte(nume):
 	if not re.fullmatch(r'[a-z0-9][a-z0-9+.\-]*', nume):
 		raise ValueError('Nume de pachet nevalid')
-	# Recupereaza o operatie intrerupta inainte de a incepe o copie noua.
+	# Recovers an interrupted operation before starting a new copy.
 	pachet_dupa(nume)
 	return salveaza(dosar=COPII + '/' + nume)
 
